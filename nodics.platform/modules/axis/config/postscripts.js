@@ -11,7 +11,7 @@
 
 /**
  * @module axis/config/postscripts
- * @description Provides Axis backend-data post-start script registrations after Axis metadata is available to BackOffice.
+ * @description Reserves the extension point for axis post-start scripts. This file contributes no entries.
  * @layer config
  * @owner axis
  * @override Customer Axis-related completion hooks should be added through project modules or server configuration.

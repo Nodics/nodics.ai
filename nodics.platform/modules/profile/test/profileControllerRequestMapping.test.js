@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/profileControllerRequestMapping.test
+ * @description Checks controller mapping of original customer requests and employee authentication inputs.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const path = require('path');
 const repositoryRoot = path.resolve(__dirname, '../../../..');
@@ -239,6 +247,17 @@ const authorizationController = require('../src/controller/authorization/default
     assert.strictEqual(enterpriseRequest.tenant, 'defaultTenant');
     assert.deepStrictEqual(enterpriseRequest.query, { code: 'electronics' });
     assert.strictEqual(enterpriseRequest.options.recursive, true);
+    await enterpriseController.getEnterprise({ ...enterpriseRequest, options: { recursive: false } });
+    assert.strictEqual(calls.at(-1).request.options.recursive, false);
+    const deliveryError = new Error('response delivery failed');
+    const enterpriseRefusals = [];
+    const callback = error => { enterpriseRefusals.push(error); return Promise.reject(deliveryError); };
+    FACADE.DefaultEnterpriseFacade.resolveRuntimeEnterprise = async () => ({ result: 'verified' });
+    await assert.rejects(enterpriseController.resolveRuntimeEnterprise(enterpriseRequest, callback), error => error === deliveryError);
+    await assert.rejects(enterpriseController.getEnterprise({}, callback), error => error === deliveryError);
+    assert.strictEqual(enterpriseRefusals.length, 2);
+    assert.strictEqual(enterpriseRefusals[0], null);
+    assert.strictEqual(enterpriseRefusals[1].code, 'ERR_PRFL_00003');
 
     let missingEnterpriseError;
     try {
@@ -302,6 +321,7 @@ const authorizationController = require('../src/controller/authorization/default
         'rotateRefreshToken',
         'revokeSession',
         'getInternalAuthToken',
+        'getEnterprise',
         'getEnterprise',
         'getTenants',
         'isCustomerExist',

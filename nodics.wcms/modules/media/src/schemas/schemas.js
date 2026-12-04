@@ -12,7 +12,7 @@
 /**
  * @module nodics.wcms/media/src/schemas/schemas
  * @description Defines provider-neutral media lifecycle schemas.
- * @layer schemas
+ * @layer schema
  * @owner media
  * @override Later active modules may extend media metadata or references while preserving media ownership of binary lifecycle.
  */
@@ -588,6 +588,7 @@ module.exports = {
             },
         },
         mediaReplicationQueue: {
+            readProtection: { owner: 'DefaultMediaPublicationTransferService' },
             super: 'base',
             model: true,
             service: { enabled: true },
@@ -803,6 +804,7 @@ module.exports = {
             },
         },
         mediaCleanupCandidate: {
+            readProtection: { owner: 'DefaultMediaCleanupLifecycleService' },
             super: 'base',
             model: true,
             service: { enabled: true },
@@ -938,3 +940,17 @@ module.exports.media.mediaTransferManifest.backoffice = Object.assign({ descript
 module.exports.media.mediaPublicationReceipt.backoffice = Object.assign({ description: "Retained media publication acknowledgements. Receipts do not independently grant public delivery." }, module.exports.media.mediaPublicationReceipt.backoffice);
 module.exports.media.mediaCleanupCandidate.backoffice = Object.assign({ description: "Media cleanup eligibility evidence. Retention, legal hold and exact owner checks still control removal." }, module.exports.media.mediaCleanupCandidate.backoffice);
 module.exports.media.mediaReference.backoffice = Object.assign({ description: "Business-owner links to governed media or media sets. The reference explains usage without owning the stored file." }, module.exports.media.mediaReference.backoffice);
+
+/** Separates direct customer intake and delegated byte-storage decisions. */
+module.exports.media.mediaRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    router: { enabled: false },
+    runtimeReceiverApprovalScopes: {
+        customerUpload: null,
+        delegatedCustomerUpload: null,
+        retainedPublication: null,
+    },
+    runtimeReceiverApprovalValidators: { retainedPublication: 'DefaultMediaRetainedPublicationService.validateRetainedPublicationSelection' },
+};

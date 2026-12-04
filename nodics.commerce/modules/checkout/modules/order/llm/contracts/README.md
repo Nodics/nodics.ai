@@ -45,3 +45,30 @@ that order. Its provider-failure probe preserves the original error and the
 completed FULFILLMENT/INVENTORY compensation checkpoints. Customer fixture
 qualification must not duplicate these synthetic owner-port scenarios or claim
 that copying content objects proves publication execution.
+
+## Receiver contribution defaults
+
+order owns the complete reusable section lists at `data.dataReleases.contributionDefaults.order.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Physical Order delivery evidence
+
+A newly placed physical Order stores the Fulfillment-approved `shippingMethod` and the opaque `deliveryReference` beside its existing Cart, owner and merchant evidence. Fulfillment holds the private destination under the original shopper, Store, Order and Checkout command. The pair is optional for historical and digital-only Orders. Replay verifies the same original purchase and consignment. A half-populated or conflicting pair cannot be accepted as the original Order.
+
+## Original zero-value checkout cancellation
+
+Order verifies the authenticated customer, retained Store, application and channel, original checkout key, all four zero totals, and empty reservation, entry, consignment and lifecycle records. After Payment verifies the matching terminal void, Order moves the original record from PLACED revision zero to CANCELLED revision one with an evidence-preimage comparison. Recovery reads the original Order even when the shopper’s current Cart changes. An existing cancellation must carry the same retained void.

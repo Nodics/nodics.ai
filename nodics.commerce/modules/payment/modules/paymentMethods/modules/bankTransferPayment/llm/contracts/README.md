@@ -1,3 +1,3 @@
 # Bank Transfer Payment contracts
 
-Phase 1 fixes identity and ownership; behavior arrives only in its authorized phase.
+The Bank Transfer Payment method requires a tenant and a bank reference beginning with `bank_`. It returns an immutable `BANK_TRANSFER` request carrying the original amount, currency, idempotency key and correlation ID. Payment Core handles provider execution. [Method preparation](../../src/service/defaultBankTransferPaymentMethodService.js)

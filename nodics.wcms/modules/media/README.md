@@ -82,6 +82,8 @@ acceptance gates. Operators must not enable `media.publication.versionProviderEn
 until those gates pass. Business users continue using the existing governed
 publication workflow; there is no new approval UI or public route in this batch.
 
+Media writers resolve the effective metadata schema through nDatabase and verify the installed model for the original tenant. A receiver with versioned storage requires CURRENT reads. Physical cleanup stays blocked for retained or versioned storage, and an active owner with missing schema or model evidence refuses the operation.
+
 Qualified Staged operators can submit an exact metadata version through secured
 `POST /nodics/media/v0/publication/requests`; it captures retained content and
 delegates validation and approval to nPublish. See the
@@ -92,7 +94,7 @@ for composition, connection and API prerequisites.
 
 Deep documentation lives in:
 
-- `nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease003ComponentData.js`
+- `nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js`
 
 ## Verification
 
@@ -106,17 +108,22 @@ npm run quality:docs
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
-Customer photo operations preserve the authenticated customer bearer header when
-resolving the canonical owner through Profile. Missing credentials or a tenant
-mismatch are rejected; request-body credentials are never trusted. Runtime
-service credentials must not substitute for the customer session in this lookup.
+Customer photo operations resolve the signed-in customer through Profile’s
+`GET /customer/identity` route over verified HTTPS with redirects disabled.
+Media forwards the customer bearer and checks the signed tenant, Enterprise
+and login against the response and the original request before storing bytes.
+An absent, changed or unsuccessful identity response holds the operation.
 
 Process prerequisite diagnostics consume nService’s preserved response-owned code and HTTP status. A confirmed missing Media definition names its explicit workflow release; transport or authorization uncertainty stays blocked.
 
 Media Publication opens at the existing governed library picker. Choosing Inspect publication supplies the asset identity and opens the request tab for a fresh exact-version read; direct inspection handoffs use the same form. A tab choice never initiates publication.
+
+Remote Media reference validation requires nRouter’s internal-route permission and a service identity signed for the request tenant. Co-hosted CMS validates through Media with the original caller. Customer originals require the Profile-verified customer and matching Media owner.
 
 Media reference lookup declares nImport's bounded pre-write dependency retry only for an affirmative generated empty eligible-record read with the exact code/status query. Later phases may hydrate the Media row before CMS bindings run again. Ambiguous records, denied/provider reads, contradictory counts and malformed envelopes remain terminal; lookup never authorizes or applies the caller's write.
 
@@ -136,3 +143,17 @@ See the [exact retained review evidence reference](llm/contracts/media-library-p
 Folder allowedExtensions and allowedMimeTypes are native arrays, matching the storage-policy owner normalization and upload eligibility checks. They remain optional, owner-validated upload policy; saving them grants no public delivery or publication. Existing non-array installed values require explicit owner review before adoption; the Local acceptance baseline contained no folder rows before its disposable fixture.
 New retained uploads record the authenticated creator in the existing audit
 field. Re-uploads preserve the original creator and the existing version check.
+
+Media owns the access and Process sections at `data.dataReleases.contributionDefaults.media.accessDefinitions` and `data.dataReleases.contributionDefaults.media.processDefinitions`. nImport discovers eligible access definitions for the selected Init profile and admitted peer actions for an operational Workflow receiver. Explicit receiver contributions take precedence. nImport enforces EXPLICIT installation, tenant and destination checks. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+
+Replication and retention receipts carry recognized failure codes and operator-safe messages. Track retries on the queue record. Media logs placement-write failures without exposing provider text, storage paths or signed URLs.
+
+### Tenant-specific intake policies
+
+Axis policy actions change the authenticated tenant’s in-memory upload and set-entry rules on this receiver. Folder and format records are separate. Authorized operators can inspect and reactivate inactive folders. Persist deployment defaults through layered configuration. Each folder inherits the default storage key strategy unless it specifies its own.
+
+Media reference approval records the checksum and algorithm of the stored asset. An optional checksum supplied for review must match the stored value. If the asset changes before activation, review its current bytes and approve the reference again. Deactivation remains available for previously approved references.
+
+### Import an editorial image set
+
+In Axis, open **Imports and exports → Sample data** on WCMS Staged. Select the image set for the signed Enterprise and validate its current assets before installation. In **Media → Media sets**, select the set to inspect its entries. The set references the original Media codes. Asset ownership, access, versions and publication continue through Media.

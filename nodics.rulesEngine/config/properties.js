@@ -9,7 +9,7 @@
 
  */
 
-/** @module nodics.rulesEngine/config/properties @description Composes process-owned policy approval data-release contributions. @layer config @owner rulesEngine @override Later layers explicitly select source sections; destination owners retain admission. */
+/** @module nodics.rulesEngine/config/properties @description Composes process-owned policy approval data-release contributions. @layer config @owner nodics.rulesEngine @override Later layers explicitly select source sections; destination owners retain admission. */
 module.exports = {
   data: {
     dataReleases: {

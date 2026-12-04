@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module installer/test/fixtures/documentationMetadataBefore005/docs-v004/records/documentation/installerDocumentationPublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner installer
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation publication state metadata. */
 module.exports = {
   "record0": {

@@ -6,6 +6,17 @@ evidence remains immutable; an unavailable original owner requires reconciliatio
 never a replacement owner or a new financial effect. Preserve the owner-local
 `test/orderRefundOwnerRetirement.test.js` regression and explicit extension path.
 
+The Order owner accepts exact EXPLICIT first-use review policy adoption per
+tenant and physical receiver. Independently approved or revoked individual
+cases keep precedence. Removing an authored prefix or Store selector requires
+equivalent installed owner coverage for first use and original historical
+evidence, including proper Fulfillment activation and independent approval.
+
+The optional Order `applicationCode` and `channelCode` record the Store owner's
+verified placement origin. Preserve the distinct `salesChannelCode` record
+identity when available. Only the original Checkout insertion may set these
+fields. Preserve missing historical evidence through Order, refund, and replay.
+
 Own-order projections admit signed Profile purchasers, including Enterprise
 employees, and require typed owner continuity. Bound entry/lifecycle reads to the
 verified Order's tenant, merchant partition and original owner. Do not let a
@@ -54,25 +65,30 @@ behavior. Physical effects recheck current Profile permission/scope and persiste
 reviewed approval on every attempt. Do not treat manual warehouse evidence as live
 carrier or financial-provider qualification.
 
+Historical review admission can be adopted one Order and operation at a time.
+Order verifies the original tenant, Enterprise, buyer, Cart and Store before
+recording the prior decision. Keep exact private approval, permanent revocation
+and the independently authorized refund workflow. See the retained admission
+section of the manual purchase-review contract before removing legacy selectors.
+
 Keep reversal orchestration fail-closed on policy, approval, replay and owner
 responses. Validate all owner functions before effects, require explicit confirmed
 phase results and retain the uncertain phase alongside prior successful checkpoints.
 Never hide an owner failure with a compensation-recorder failure. Synthetic port
 success is not physical warehouse or financial-provider qualification.
 
-Missing retained coupon refund policy remains a refusal. The separate default-off
-deployment-selected `refund-exception` adjudication requires fresh exceptional Profile
-scope, exact deployment-pinned purchase/case/capture and one unused Promotion
-unit. Persist immutable case evidence by acknowledged CAS/readback; never change
-purchase terms or infer financial approval. Only the private Order phase object
-may consume that evidence in Digital; revalidate configuration, scope and original
-capture before every phase/replay. Read the exception section of the manual
-purchase-review contract and run `test/orderRefundExceptionContract.test.js`.
-Use the exact canonical environment-name allowlist, never LOCAL classification.
-Retain the immutable LOCAL_UNUSED_COUPON_MISSING_REFUND_POLICY audit identifier;
-it is compatibility metadata, not a class restriction or current approval.
-Malformed, duplicate, sparse or unselected environments refuse. Historical audits
-still require the same current exact deployment pins and every owner phase check.
+Missing retained coupon refund policy remains a refusal. Independent human
+approval and permanent revocation belong to the private Order record. The new
+approval permission is available as an explicit unassigned Profile permission
+definition. Generic schema access, startup data and former properties cannot
+approve a case. The adjudicating human must differ from the approving human.
+Fresh Profile scope, exact environment, case, purchase, capture and unused
+Promotion unit remain required. Persist immutable case evidence by acknowledged
+CAS/readback. Only the private Order phase object may consume that evidence in
+Digital. Revalidate the current unrevoked approval, signed scope and immutable
+owner evidence at every phase or replay. Keep the historical audit identifier
+and original purchase terms. Read the manual purchase-review contract and run
+`test/orderRefundExceptionContract.test.js`.
 
 Lifecycle updates must confirm exactly one acknowledged revision write and a
 cache-bypassing, tenant-scoped persisted readback. Return the confirmed request,
@@ -87,7 +103,8 @@ Preserve public paths, authorization and independent manual-review policy.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared categories `commerceCustomer`, `commerceManagement`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Advanced `specialAccessGroups` and `specialAccessRoles` definitions are owner data.
@@ -127,3 +144,10 @@ Order business Workbench navigation declares the Framework-owned OPERATIONAL
 publication role. Axis must use this same owner for counts and workspace reads;
 a Staged copy is never a fallback. Extend logical runtime facts through the shared
 BackOffice contract, not Kickoff defaults or a hardcoded frontend server name.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.order.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

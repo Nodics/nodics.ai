@@ -10,17 +10,68 @@
  */
 
 const _ = require('lodash');
+const { searchProviderStatusConfirmed, isSearchReceiptAcknowledged } = require('../../../search/src/utils/utils');
+const connectionOwner = require('../service/connection/defaultElasticSearchEngineConnectionHandlerService');
 
 
 /**
  * @module nodics.foundation/modules/nSearch/elastic/src/schemas/elasticSearchModel
  * @description Defines nSearch schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nSearch
+ * @layer schema
+ * @owner elastic
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
     default: {
+        /**
+         * Attaches the selected provider definition's query and client hooks to this index.
+         * @param {Object} searchModel Tenant and index scoped model under construction.
+         */
+        defineDefaultClientHelpers: function (searchModel) {
+            searchModel.invokeClient = this.invokeClient;
+            searchModel.normalizeQuery = this.normalizeQuery;
+            searchModel.searchOptionsQuery = this.searchOptionsQuery;
+            searchModel.documentChangeConfirmed = this.documentChangeConfirmed;
+            searchModel.indexOperationConfirmed = this.indexOperationConfirmed;
+        },
+        /** Elastic create-index and mapping changes both return their own affirmative acknowledgement. */
+        confirmedIndexMutation: function (receipt, index) {
+            const body = receipt?.body ?? receipt;
+            if (!isSearchReceiptAcknowledged(receipt) || !isSearchReceiptAcknowledged(body) ||
+                !searchProviderStatusConfirmed(receipt.statusCode) || !searchProviderStatusConfirmed(body.status) ||
+                body.acknowledged !== true || (body.index !== undefined && body.index !== index)) {
+                throw new Error('Elastic did not confirm the selected index mutation');
+            }
+            return receipt;
+        },
+        /** Interprets Elastic document receipts without changing the response returned to the caller. */
+        documentChangeConfirmed: function (operation, receipt, requireComplete, expectedId) {
+            const body = receipt?.body ?? receipt;
+            if (!body || body.error || body.acknowledged === false || body.success === false ||
+                !searchProviderStatusConfirmed(receipt?.statusCode) || !searchProviderStatusConfirmed(body.status)) return false;
+            if (requireComplete && body._shards?.failed !== undefined && body._shards.failed !== 0) return false;
+            if (operation === 'save') return (expectedId === undefined || body._id === expectedId) &&
+                (body.result === 'created' || body.result === 'updated');
+            if (operation === 'remove') return body.result === 'deleted';
+            if (operation !== 'removeByQuery' || !Number.isSafeInteger(body.deleted) || body.deleted < 1) return false;
+            if (!requireComplete) return true;
+            return (body.timed_out === undefined || body.timed_out === false) &&
+                (body.version_conflicts === undefined || body.version_conflicts === 0) &&
+                (body.failures === undefined || Array.isArray(body.failures) && body.failures.length === 0);
+        },
+        /** Confirms a refresh or a complete idempotent delete query independently of document-change events. */
+        indexOperationConfirmed: function (operation, receipt) {
+            const body = receipt?.body ?? receipt;
+            if (!body || body.failed === true || body.error || body.success === false || body.acknowledged === false ||
+                !searchProviderStatusConfirmed(receipt?.statusCode) || !searchProviderStatusConfirmed(body.status) || body._shards?.failed > 0) return false;
+            if (operation === 'refresh') {
+                const shards = body._shards;
+                return Number.isSafeInteger(shards?.total) && Number.isSafeInteger(shards.successful) &&
+                    shards.successful > 0 && shards.successful <= shards.total && shards.failed === 0;
+            }
+            return operation === 'removeByQuery' && Number.isSafeInteger(body.deleted) && body.deleted >= 0 &&
+                body.timed_out === false && body.version_conflicts === 0 && Array.isArray(body.failures) && !body.failures.length;
+        },
         /** Installs private provider-backed retirement; source owners retain policy and journal authority. */
         defineDefaultIndexRetirement: function (searchModel) {
             searchModel.inspectRetirement = function () { return SERVICE.DefaultElasticIndexRetirementService.inspect(this); };
@@ -33,20 +84,8 @@ module.exports = {
          * Invokes promise-based and callback-based search client operations.
          */
         invokeClient: function (target, method, parameters) {
-    if (target[method].constructor.name === 'AsyncFunction') {
-        try {
-            return Promise.resolve(target[method](parameters));
-        } catch (error) {
-            return Promise.reject(error);
-        }
-    }
-    return new Promise((resolve, reject) => {
-        target[method](parameters, (error, response) => {
-            if (error) reject(error);
-            else resolve(response);
-        });
-    });
-},
+            return connectionOwner.invoke(target, method, parameters);
+        },
 
         /**
          * Converts Nodics plain field filters into Elasticsearch query DSL while
@@ -82,9 +121,12 @@ module.exports = {
                         _self.LOG.debug('Creating index for indexName: ' + _self.indexDef.indexName.toLowerCase());
                         (searchModel.invokeClient || module.exports.default.invokeClient)
                             .call(searchModel, _self.searchEngine.getConnection().indices, 'create', indexQuery)
+                            .then(receipt => module.exports.default.confirmedIndexMutation(receipt, indexQuery.index))
                             .then(resolve).catch(error => {
                                 let errorType = error && error.meta && error.meta.body && error.meta.body.error && error.meta.body.error.type;
-                                if (errorType === 'resource_already_exists_exception') {
+                                const existingIndex = error?.meta?.body?.error?.index;
+                                if (errorType === 'resource_already_exists_exception' &&
+                                    (existingIndex === undefined || existingIndex === indexQuery.index)) {
                                     _self.LOG.warn('Search index already exists for indexName: ' + _self.indexDef.indexName.toLowerCase());
                                     resolve({ acknowledged: true, alreadyExists: true, index: _self.indexDef.indexName.toLowerCase() });
                                 } else {
@@ -160,21 +202,13 @@ module.exports = {
                         existQuery = _.merge(existQuery, input.options || {});
                         existQuery = _.merge(existQuery, {
                             index: _self.indexDef.indexName.toLowerCase(),
-                            type: _self.indexDef.typeName.toLowerCase(),
                             id: input.query.id
                         });
                         _self.LOG.debug('Executing health command with options');
                         _self.LOG.debug(existQuery);
-                        _self.searchEngine.getConnection().exists(existQuery, function (error, response) {
-                            if (error) {
-                                reject(error);
-                            }
-                            else {
-                                resolve({
-                                    available: response
-                                });
-                            }
-                        });
+                        (searchModel.invokeClient || module.exports.default.invokeClient)
+                            .call(searchModel, _self.searchEngine.getConnection(), 'exists', existQuery)
+                            .then(available => resolve({ available }), reject);
                     } catch (error) {
                         reject(error);
                     }
@@ -194,19 +228,13 @@ module.exports = {
                         getQuery = _.merge(getQuery, input.options || {});
                         getQuery = _.merge(getQuery, {
                             index: _self.indexDef.indexName.toLowerCase(),
-                            type: _self.indexDef.typeName.toLowerCase(),
                             id: input.query.id
                         });
                         _self.LOG.debug('Executing get command with options');
                         _self.LOG.debug(getQuery);
-                        _self.searchEngine.getConnection().get(getQuery, function (error, response) {
-                            if (error) {
-                                reject(error);
-                            }
-                            else {
-                                resolve(response);
-                            }
-                        });
+                        (searchModel.invokeClient || module.exports.default.invokeClient)
+                            .call(searchModel, _self.searchEngine.getConnection(), 'get', getQuery)
+                            .then(resolve, reject);
                     } catch (error) {
                         reject(error);
                     }
@@ -337,19 +365,31 @@ module.exports = {
                 let _self = this;
                 return new Promise((resolve, reject) => {
                     try {
-                        let bulkQuery = _.merge(_self.searchEngine.getOptions().bulkOptions || {}, _.merge(input.options || {}, {
-                            body: input.models
-                        }));
+                        const index = _self.indexDef.indexName.toLowerCase();
+                        const operations = input.models;
+                        if (!Array.isArray(operations) || !operations.length)
+                            throw new Error('Elasticsearch bulk action metadata is required');
+                        for (let i = 0; i < operations.length; i++) {
+                            const action = operations[i];
+                            const names = Object.keys(action || {});
+                            const name = names[0], metadata = action?.[name];
+                            if (names.length !== 1 || !['index', 'create', 'update', 'delete'].includes(name) ||
+                                !metadata || typeof metadata !== 'object' || Array.isArray(metadata) ||
+                                (Object.hasOwn(metadata, '_index') && metadata._index !== index))
+                                throw new Error('Elasticsearch bulk action must target the selected index');
+                            if (name !== 'delete' && ++i >= operations.length)
+                                throw new Error('Elasticsearch bulk document is required');
+                        }
+                        const bulkQuery = _.merge({}, _self.searchEngine.getOptions().bulkOptions, input.options);
+                        delete bulkQuery.op_type;
+                        delete bulkQuery.operations;
+                        bulkQuery.index = index;
+                        bulkQuery.body = operations;
                         _self.LOG.debug('Executing bulk command with options');
                         _self.LOG.debug(bulkQuery);
-                        _self.searchEngine.getConnection().bulk(bulkQuery, function (error, response) {
-                            if (error) {
-                                reject(error);
-                            }
-                            else {
-                                resolve(response);
-                            }
-                        });
+                        (searchModel.invokeClient || module.exports.default.invokeClient)
+                            .call(searchModel, _self.searchEngine.getConnection(), 'bulk', bulkQuery)
+                            .then(resolve, reject);
                     } catch (error) {
                         reject(error);
                     }
@@ -365,19 +405,14 @@ module.exports = {
                 let _self = this;
                 return new Promise((resolve, reject) => {
                     try {
-                        let updateQuery = _.merge(_self.searchEngine.getOptions().updateOptions || {}, _.merge(input.options || {}, {
-                            body: input.data
-                        }));
+                        const updateQuery = _.merge({}, _self.searchEngine.getOptions().updateOptions, input.options);
+                        updateQuery.index = _self.indexDef.indexName.toLowerCase();
+                        updateQuery.body = input.data;
                         _self.LOG.debug('Executing update with options');
                         _self.LOG.debug(updateQuery);
-                        _self.searchEngine.getConnection().update(updateQuery, function (error, response) {
-                            if (error) {
-                                reject(error);
-                            }
-                            else {
-                                resolve(response);
-                            }
-                        });
+                        (searchModel.invokeClient || module.exports.default.invokeClient)
+                            .call(searchModel, _self.searchEngine.getConnection(), 'update', updateQuery)
+                            .then(resolve, reject);
                     } catch (error) {
                         reject(error);
                     }
@@ -397,18 +432,13 @@ module.exports = {
                         removeQuery = _.merge(removeQuery, input.options || {});
                         removeQuery = _.merge(removeQuery, {
                             index: _self.indexDef.indexName.toLowerCase(),
-                            type: _self.indexDef.typeName.toLowerCase(),
                             id: input.query.id
                         });
                         _self.LOG.debug('Executing remove command with options');
                         _self.LOG.debug(removeQuery);
-                        _self.searchEngine.getConnection().delete(removeQuery, function (error, response) {
-                            if (error) {
-                                reject(error);
-                            } else {
-                                resolve(response);
-                            }
-                        });
+                        (searchModel.invokeClient || module.exports.default.invokeClient)
+                            .call(searchModel, _self.searchEngine.getConnection(), 'delete', removeQuery)
+                            .then(resolve, reject);
                     } catch (error) {
                         reject(error);
                     }
@@ -484,6 +514,7 @@ module.exports = {
                         });
                         (searchModel.invokeClient || module.exports.default.invokeClient)
                             .call(searchModel, _self.searchEngine.getConnection().indices, 'putMapping', schemaQuery)
+                            .then(receipt => module.exports.default.confirmedIndexMutation(receipt, schemaQuery.index))
                             .then(resolve).catch(reject);
                     } catch (error) {
                         reject(error);

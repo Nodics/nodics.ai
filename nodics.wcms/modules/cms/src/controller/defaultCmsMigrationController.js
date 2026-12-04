@@ -22,7 +22,7 @@ module.exports = {
         request.cmsMigration = request.httpRequest && request.httpRequest.body || request.cmsMigration || {};
         let promise = SERVICE.DefaultCmsMigrationService[operation](request);
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_SYS_00000', result: result })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_SYS_00000', result: result }), callback);
     },
     /** Returns a non-mutating migration preview. */
     previewMigration: function (request, callback) { return this.invoke('previewMigration', request, callback); },

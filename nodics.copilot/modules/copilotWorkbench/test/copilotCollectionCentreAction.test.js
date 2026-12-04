@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotWorkbench/test/copilotCollectionCentreAction.test
+ * @description Exercises collection-centre intake through review and the single admitted Waste execution
+ *   attempt.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Exercises Waste delegation through isolated action persistence; no live collection points are written. */
 'use strict';
 const { test, beforeEach } = require('node:test');

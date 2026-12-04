@@ -9,5 +9,11 @@
 
  */
 
-/** @module cyberSourceProvider/config/properties @layer config @owner cyberSourceProvider */
-module.exports = { cyberSourceProvider: { enabled: false, maturity: 'DECLARED', liveQualified: false } };
+/**
+ * @module cyberSourceProvider/config/properties
+ * @description Reserves the extension point for cyberSourceProvider property defaults. This file contributes no entries.
+ * @layer config
+ * @owner cyberSourceProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

@@ -18,7 +18,7 @@ const path = require('path');
  * schema-driven CRUD route templates and common platform routes that are expanded
  * per active schema and module by `DefaultRouterService`.
  * @layer router
- * @owner nRouter
+ * @owner router
  * @override Project modules may override or extend these route definitions in later
  * module layers to add routes, change access groups, change handlers, or adjust help metadata.
  *
@@ -26,7 +26,8 @@ const path = require('path');
  * @property {Object} default.commonGetterOperation Read operations generated for schema-enabled APIs.
  * @property {Object} default.commonRemoveOperations Delete operations generated for schema-enabled APIs.
  * @property {Object} default.commonSaveOperations Create/save operations generated for schema-enabled APIs.
- * @property {Object} default.commonUpdateOperations Update operations generated for schema-enabled APIs.
+ * @property {Object} default.commonUpdateOperations Empty, selectable extension group retained for existing overlays.
+ * @property {Object} default.schemaOperations Governed schema operations, including record updates.
  * @property {Object} common Common platform routes registered for router-enabled modules.
  * @property {boolean} route.secured Whether the route requires secured request pipeline execution.
  * @property {string[]} route.accessGroups User groups allowed to invoke the route.
@@ -64,8 +65,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Generated schema utility API for generic admin/schema-driven tooling only. Use module-owned domain APIs for business journeys; do not use this as a product, order, checkout, payment, fulfillment, promotion, engagement, or content lifecycle API.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/safe-search',
                     body: {
                         search: 'optional bounded text search',
                         filters: 'optional bounded browser-safe filter group',
@@ -91,8 +90,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Generated schema utility API for generic admin/schema-driven tooling only. Returns browser-safe schema capabilities without exposing raw database contracts; use module-owned domain APIs for business journeys.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/capabilities',
                 }
             },
             remove: {
@@ -107,8 +104,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/id/:id',
                     body: {
                         options: {
                             returnModified: 'true/false'
@@ -129,8 +124,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Generated schema utility API for generic admin/schema-driven tooling only. Previews technical reference impact before generated delete; use module-owned lifecycle APIs for business cancellation, return, refund, deactivation, publishing, or other governed business operations.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/delete-impact',
                     body: {
                         identity: 'Required safe record identity using the schema primary/display field and optional concurrency field'
                     }
@@ -148,8 +141,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName',
                     body: '{ complete model object }'
                 }
             },
@@ -165,8 +156,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PATCH',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName',
                     body: {
                         query: 'Required selector; include the original revision for managed counters',
                         model: 'Required object of editable schema fields',
@@ -200,8 +189,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/',
                 }
             },
             post: {
@@ -218,14 +205,14 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/',
                     body: {
-                        recursive: 'optional true/false - default is false',
-                        pageSize: 'optional default value is 10',
-                        pageNumber: 'optiona default value is 0',
-                        sort: '',
-                        select: '',
+                        options: { recursive: 'optional boolean' },
+                        searchOptions: {
+                            pageSize: 'optional page size; defaults to the database setting',
+                            pageNumber: 'optional one-based page number; defaults to the database setting',
+                            sort: 'optional sort order',
+                            projection: 'optional field projection'
+                        },
                         query: 'optional MongoDB based conditions can be put here, default is {}'
                     }
                 }
@@ -246,8 +233,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/id/:id',
                 }
             },
             getByCode: {
@@ -264,8 +249,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/code/:code',
                 }
             }
         },
@@ -282,8 +265,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/id/:id',
                 }
             },
             removeByIds: {
@@ -296,8 +277,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName',
                     body: {
                         options: {
                             returnModified: 'true/false'
@@ -316,8 +295,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/id/:id',
                 }
             },
             removeByCodes: {
@@ -330,8 +307,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/code',
                     body: {
                         options: {
                             returnModified: 'true/false'
@@ -353,8 +328,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/all',
                     body: '[{}, {}] array of models'
                 }
             }
@@ -374,14 +347,7 @@ module.exports = {
                 operation: 'ping',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/ping',
-                    body: {
-                        query: 'Required selector; include the original revision for managed counters',
-                        model: 'Required object of editable schema fields',
-                        options: { recursive: 'optional boolean', returnModified: 'optional boolean; true returns persisted records' }
-                    }
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         },
@@ -398,9 +364,7 @@ module.exports = {
                 operation: 'flushCache',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/cache/:channelName/flush/key/:key'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             flushPrefix: {
@@ -413,9 +377,7 @@ module.exports = {
                 operation: 'flushCache',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/cache/:channelName/flush/prefix/:prefix'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             flushAPIAll: {
@@ -428,9 +390,7 @@ module.exports = {
                 operation: 'flushCache',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/cache/:channelName/flush'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         },
@@ -447,8 +407,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/cache/api',
                     body: {
                         routerName: 'like get, getById or getByCode',
                         schemaName: 'like enterprise',
@@ -473,8 +431,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/cache/item',
                     body: {
                         schemaName: 'like enterprise',
                         cache: {

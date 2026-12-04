@@ -204,6 +204,8 @@ module.exports = {
     const record = row.record;
     const response = await SERVICE.DefaultModuleService.invokeModule({
       ...target,
+      secureTransport: { required: true },
+      followRedirects: false,
       tenant: request.tenant,
       local: false,
       methodName: "POST",
@@ -230,7 +232,8 @@ module.exports = {
     });
     const data = response?.data;
     const confirmed =
-      /^SUC_/.test(response?.code || "") &&
+      response?.code === "SUC_PRFL_00000" &&
+      (response.responseCode === undefined || /^2[0-9]{2}$/.test(String(response.responseCode))) &&
       !response.error &&
       response.success !== false &&
       response.acknowledged !== false &&
@@ -293,7 +296,7 @@ module.exports = {
       context,
       request,
       (row, key) => {
-        const current = CONFIG.get("copilot");
+        const current = CONFIG.get("copilot", request.tenant);
         this.authorize(request, current, true);
         if (JSON.stringify(this.target(current)) !== JSON.stringify(target))
           throw new CLASSES.NodicsError("ERR_CPW_00004");

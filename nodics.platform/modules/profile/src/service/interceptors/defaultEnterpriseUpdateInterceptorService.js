@@ -16,6 +16,8 @@
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { isAcknowledgedGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
     /** Retains Enterprise history; public physical removal cannot bypass session retirement and the governed lifecycle. */
     guardPublicRemoval: function (request) {
@@ -35,14 +37,11 @@ module.exports = {
      * @param {*} response Method input.
      * @returns {*} Method result.
      */
-    enterprisePreSave: function (request, response) {
-        return new Promise((resolve, reject) => {
-            if (request.options.returnModified === undefined)
-                request.options.returnModified = true;
-            if (request.options.recursive === undefined)
-                request.options.recursive = true;
-            resolve(true);
-        });
+    enterprisePreSave: function (request) {
+        const options = request.options ||= {};
+        if (options.returnModified === undefined) options.returnModified = true;
+        if (options.recursive === undefined) options.recursive = options.insertOnly !== true;
+        return Promise.resolve(true);
     },
 
     /**
@@ -217,8 +216,12 @@ module.exports = {
                 }).then(success => {
                     // This is an internal existence check after persistence, not
                     // an unauthenticated public read or cached inventory.
-                    if (!success || !/^SUC_/.test(success.code || '') || success.error || success.success === false ||
-                        (success.errors && (!Array.isArray(success.errors) || success.errors.length)) || !Array.isArray(success.result)) {
+                    if (success?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(success) ||
+                        !Array.isArray(success.result) || success.result.length > 1 ||
+                        [success.count, success.total, success.totalCount].some(total => total !== undefined &&
+                            (!Number.isSafeInteger(total) || total < 0 || Math.min(total, 1) !== success.result.length)) ||
+                        success.result.some(row => row?.active !== true ||
+                            (typeof row.tenant === 'object' ? row.tenant?.code : row.tenant) !== enterprise.tenant.code)) {
                         throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
                     }
                     if (success.result.length === 0) {

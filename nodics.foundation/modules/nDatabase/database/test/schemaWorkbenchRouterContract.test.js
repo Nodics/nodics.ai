@@ -14,7 +14,7 @@
  * @description Verifies that Schema Workbench discovery routes remain secured,
  * permissioned, exposure-governed, and metadata-only.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Later layers may add stricter route policy while retaining these
  * minimum security requirements.
  */

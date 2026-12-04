@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module nPublish/test/publicationWorkflowProvider @description Qualifies domain approval selection, legacy fallback and fail-closed provider resolution. @owner nPublish @layer test */
+/**
+ * @module nPublish/test/publicationWorkflowProvider
+ * @description Qualifies domain approval selection, legacy fallback and fail-closed provider resolution.
+ * @owner publish
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the publish owner checks.
+ */
 const assert = require('node:assert/strict');
 const { test, after } = require('node:test');
 const lifecycle = require('../src/service/defaultPublicationLifecycleService');

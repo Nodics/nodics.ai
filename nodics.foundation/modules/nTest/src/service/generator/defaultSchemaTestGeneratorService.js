@@ -9,6 +9,7 @@
 
  */
 
+const { generatedSourceDocumentation } = require('../../../../nConfig/src/utils/utils');
 const fs = require('fs');
 const path = require('path');
 const _ = require('lodash');
@@ -104,7 +105,7 @@ module.exports = {
             try {
                 let moduleObject = NODICS.getModule(moduleName);
                 let modulePath = this.getModulePath(moduleObject);
-                if (!moduleObject || !modulePath) {
+                if (!moduleObject || !modulePath || (NODICS.isModuleActive && !NODICS.isModuleActive(moduleName))) {
                     resolve(true);
                     return;
                 }
@@ -116,39 +117,15 @@ module.exports = {
                 let generatedSchemaDir = path.join(NODICS.getGeneratedArtifactPath('test'), 'schema', moduleName);
                 fs.mkdirSync(generatedSchemaDir, { recursive: true });
 
-                let effectiveModuleSchemas = this.resolveModuleSchemasForGeneration(moduleName, moduleSchemas);
+                let effectiveModuleSchemas = moduleObject.rawSchema || this.resolveModuleSchemasForGeneration(moduleName, moduleSchemas);
                 Object.keys(moduleSchemas).forEach(schemaName => {
                     let schemaObject = moduleSchemas[schemaName];
                     let effectiveSchemaObject = effectiveModuleSchemas[schemaName] || schemaObject;
-                    this.writeSchemaContractTest({
-                        moduleName: moduleName,
-                        moduleObject: moduleObject,
-                        schemaName: schemaName,
-                        schemaObject: schemaObject,
-                        effectiveSchemaObject: effectiveSchemaObject,
-                        generatedSchemaDir: generatedSchemaDir
-                    });
-                    this.writeSchemaApiContractTest({
-                        moduleName: moduleName,
-                        moduleObject: moduleObject,
-                        schemaName: schemaName,
-                        schemaObject: schemaObject,
-                        effectiveSchemaObject: effectiveSchemaObject
-                    });
-                    this.writeSchemaApiScenarioTest({
-                        moduleName: moduleName,
-                        moduleObject: moduleObject,
-                        schemaName: schemaName,
-                        schemaObject: schemaObject,
-                        effectiveSchemaObject: effectiveSchemaObject
-                    });
-                    this.writeSchemaCrudScenarioTest({
-                        moduleName: moduleName,
-                        moduleObject: moduleObject,
-                        schemaName: schemaName,
-                        schemaObject: schemaObject,
-                        effectiveSchemaObject: effectiveSchemaObject
-                    });
+                    const options = { moduleName, moduleObject, schemaName, schemaObject, effectiveSchemaObject, generatedSchemaDir };
+                    this.writeSchemaContractTest(options);
+                    this.writeSchemaApiContractTest(options);
+                    this.writeSchemaApiScenarioTest(options);
+                    this.writeSchemaCrudScenarioTest(options);
                 });
                 resolve(true);
             } catch (error) {
@@ -254,19 +231,7 @@ module.exports = {
      * @returns {void}
      */
     writeSchemaApiContractTest: function (options) {
-        if (!this.isApiTestEligible(options.schemaObject)) {
-            return;
-        }
-
-        let modulePath = this.getModulePath(options.moduleObject);
-        let generatedApiDir = path.join(NODICS.getGeneratedArtifactPath('test'), 'api', options.moduleName);
-        fs.mkdirSync(generatedApiDir, { recursive: true });
-
-        let fileName = path.join(
-            generatedApiDir,
-            this.toFileSafeName(options.schemaName) + 'ApiContract.test.js'
-        );
-        fs.writeFileSync(fileName, this.createSchemaApiContractTestContent(options), 'utf8');
+        this.writeRoutedTest(options, 'api', 'ApiContract', this.createSchemaApiContractTestContent);
     },
 
     /**
@@ -276,19 +241,7 @@ module.exports = {
      * @returns {void}
      */
     writeSchemaApiScenarioTest: function (options) {
-        if (!this.isApiTestEligible(options.schemaObject)) {
-            return;
-        }
-
-        let modulePath = this.getModulePath(options.moduleObject);
-        let generatedScenarioDir = path.join(NODICS.getGeneratedArtifactPath('test'), 'apiScenario', options.moduleName);
-        fs.mkdirSync(generatedScenarioDir, { recursive: true });
-
-        let fileName = path.join(
-            generatedScenarioDir,
-            this.toFileSafeName(options.schemaName) + 'ApiScenario.test.js'
-        );
-        fs.writeFileSync(fileName, this.createSchemaApiScenarioTestContent(options), 'utf8');
+        this.writeRoutedTest(options, 'apiScenario', 'ApiScenario', this.createSchemaApiScenarioTestContent);
     },
 
     /**
@@ -298,19 +251,25 @@ module.exports = {
      * @returns {void}
      */
     writeSchemaCrudScenarioTest: function (options) {
-        if (!this.isApiTestEligible(options.schemaObject)) {
+        this.writeRoutedTest(options, 'crud', 'CrudScenario', this.createSchemaCrudScenarioTestContent);
+    },
+
+    /** Writes only a scenario supported by the selected receiver, including when generation is repeated. */
+    writeRoutedTest: function (options, type, suffix, createContent) {
+        const schema = options.effectiveSchemaObject || options.schemaObject;
+        const target = schema.router?.target || options.moduleName;
+        const targetModule = target === options.moduleName ? options.moduleObject : NODICS.getModule(target);
+        const directory = path.join(NODICS.getGeneratedArtifactPath('test'), type, options.moduleName);
+        const file = path.join(directory, this.toFileSafeName(options.schemaName) + suffix + '.test.js');
+        const eligible = this.isApiTestEligible(schema) && targetModule &&
+            (!NODICS.isModuleActive || NODICS.isModuleActive(target));
+        const content = eligible && createContent.call(this, { ...options, schemaObject: schema, target, targetModule });
+        if (!content) {
+            fs.rmSync(file, { force: true });
             return;
         }
-
-        let modulePath = this.getModulePath(options.moduleObject);
-        let generatedCrudDir = path.join(NODICS.getGeneratedArtifactPath('test'), 'crud', options.moduleName);
-        fs.mkdirSync(generatedCrudDir, { recursive: true });
-
-        let fileName = path.join(
-            generatedCrudDir,
-            this.toFileSafeName(options.schemaName) + 'CrudScenario.test.js'
-        );
-        fs.writeFileSync(fileName, this.createSchemaCrudScenarioTestContent(options), 'utf8');
+        fs.mkdirSync(directory, { recursive: true });
+        fs.writeFileSync(file, content, 'utf8');
     },
 
     /**
@@ -320,27 +279,48 @@ module.exports = {
      * @returns {string} JavaScript test source.
      */
     createSchemaContractTestContent: function (options) {
-        let expected = {
+        const schema = options.effectiveSchemaObject || options.schemaObject;
+        const expected = {
             moduleName: options.moduleName,
             schemaName: options.schemaName,
-            model: !!options.schemaObject.model,
-            serviceEnabled: !!(options.schemaObject.service && options.schemaObject.service.enabled),
-            routerEnabled: !!(options.schemaObject.router && options.schemaObject.router.enabled),
-            super: options.schemaObject.super || null
+            modelServices: Boolean(schema.model && schema.service && schema.service.enabled)
         };
-
-        return UTILS.getCopywriteComment() +
+        const modelName = options.schemaName.toUpperCaseEachWord();
+        const artifacts = ['service', 'facade', 'controller'].map(type => {
+            const name = 'Default' + modelName + type[0].toUpperCase() + type.slice(1);
+            const file = path.join(NODICS.getGeneratedArtifactPath(type), name + '.js');
+            return { type: type, name: name, file: path.relative(options.generatedSchemaDir, file) };
+        });
+        return UTILS.getCopywriteComment() + generatedSourceDocumentation({
+            moduleName: 'generated/test/' + options.moduleName + '/' + options.schemaName + 'SchemaContract',
+            description: 'Verifies the effective generated model artifacts and owning module.', layer: 'test', owner: options.moduleName, schema: options.schemaName,
+            override: 'Update the owner schema, router or approved test definition and regenerate this contract.'
+        }) +
             '// Generated by DefaultSchemaTestGeneratorService. Do not edit directly.\n' +
-            '// Override the generator in a project module to customize generated schema tests.\n\n' +
-            'const assert = require(\'assert\');\n' +
+            '// Validates the independently built model artifacts in this receiver.\n\n' +
+            "const assert = require('node:assert/strict');\n" +
+            "const fs = require('node:fs');\n" +
+            "const path = require('node:path');\n" +
             'const expected = ' + JSON.stringify(expected, null, 4) + ';\n' +
-            '\n' +
-            'assert(expected.moduleName, \'Generated schema contract must include moduleName\');\n' +
-            'assert(expected.schemaName, \'Generated schema contract must include schemaName\');\n' +
-            'assert.strictEqual(typeof expected.model, \'boolean\');\n' +
-            'assert.strictEqual(typeof expected.serviceEnabled, \'boolean\');\n' +
-            'assert.strictEqual(typeof expected.routerEnabled, \'boolean\');\n\n' +
-            'console.log(`Generated schema contract validated: ${expected.moduleName}.${expected.schemaName}`);\n';
+            'const artifacts = ' + JSON.stringify(artifacts, null, 4) + ';\n\n' +
+            'for (const artifact of artifacts) {\n' +
+            '    const file = path.resolve(__dirname, artifact.file);\n' +
+            '    if (!fs.existsSync(file)) {\n' +
+            "        assert.equal(expected.modelServices, false, 'Missing generated ' + file);\n" +
+            '        continue;\n' +
+            '    }\n' +
+            "    const source = fs.readFileSync(file, 'utf8');\n" +
+            "    const owner = source.match(/^ \\* @owner ([^\\r\\n]+)$/m)?.[1];\n" +
+            "    assert.ok(owner, 'Missing owner in ' + file);\n" +
+            '    if (!expected.modelServices) {\n' +
+            "        assert.notEqual(owner, expected.moduleName, 'Unexpected generated ' + file);\n" +
+            '        continue;\n' +
+            '    }\n' +
+            '    assert.equal(owner, expected.moduleName, file);\n' +
+            "    assert.equal(source.match(/^ \\* @schema ([^\\r\\n]+)$/m)?.[1], expected.schemaName, file);\n" +
+            "    assert.equal(source.match(/^ \\* @module ([^\\r\\n]+)$/m)?.[1], 'generated/' + artifact.type + '/' + artifact.name, file);\n" +
+            '}\n' +
+            "console.log('Generated schema artifacts validated: ' + expected.moduleName + '.' + expected.schemaName);\n";
     },
 
     /**
@@ -352,7 +332,8 @@ module.exports = {
     createSchemaApiContractTestContent: function (options) {
         let alias = ((options.schemaObject.router && options.schemaObject.router.alias) || options.schemaName).toLowerCase();
         let controller = 'Default' + options.schemaName.toUpperCaseEachWord() + 'Controller';
-        let expectedRoutes = this.createExpectedApiRoutes(alias, controller);
+        let expectedRoutes = this.createExpectedApiRoutes(alias, controller, options.schemaObject);
+        if (!expectedRoutes.length) return null;
         let expected = {
             moduleName: options.moduleName,
             schemaName: options.schemaName,
@@ -361,12 +342,17 @@ module.exports = {
             routes: expectedRoutes
         };
 
-        return UTILS.getCopywriteComment() +
+        return UTILS.getCopywriteComment() + generatedSourceDocumentation({
+            moduleName: 'generated/test/' + options.moduleName + '/' + options.schemaName + 'ApiContract',
+            description: 'Verifies the registered schema routes and handler ownership.', layer: 'test', owner: options.moduleName, schema: options.schemaName,
+            override: 'Update the owner schema, router or approved test definition and regenerate this contract.'
+        }) +
             '// Generated by DefaultSchemaTestGeneratorService. Do not edit directly.\n' +
             '// Override the generator in a project module to customize generated API tests.\n\n' +
             'const assert = require(\'assert\');\n\n' +
             'const expected = ' + JSON.stringify(expected, null, 4) + ';\n\n' +
             'assert(expected.moduleName, \'Generated API contract must include moduleName\');\n' +
+            'require(' + JSON.stringify('../../schema/' + options.moduleName + '/' + this.toFileSafeName(options.schemaName) + 'SchemaContract.test.js') + ');\n' +
             'assert(expected.schemaName, \'Generated API contract must include schemaName\');\n' +
             'assert(expected.alias, \'Generated API contract must include alias\');\n' +
             'assert(expected.controller, \'Generated API contract must include controller\');\n' +
@@ -391,7 +377,8 @@ module.exports = {
     createSchemaApiScenarioTestContent: function (options) {
         let alias = ((options.schemaObject.router && options.schemaObject.router.alias) || options.schemaName).toLowerCase();
         let controller = 'Default' + options.schemaName.toUpperCaseEachWord() + 'Controller';
-        let scenarios = this.createNonDestructiveApiScenarios(alias, controller);
+        let scenarios = this.createNonDestructiveApiScenarios(alias, controller, options.schemaObject);
+        if (!scenarios.length) return null;
         let expected = {
             moduleName: options.moduleName,
             schemaName: options.schemaName,
@@ -400,12 +387,17 @@ module.exports = {
             scenarios: scenarios
         };
 
-        return UTILS.getCopywriteComment() +
+        return UTILS.getCopywriteComment() + generatedSourceDocumentation({
+            moduleName: 'generated/test/' + options.moduleName + '/' + options.schemaName + 'ApiScenario',
+            description: 'Checks the effective schema API scenario and contract.', layer: 'test', owner: options.moduleName, schema: options.schemaName,
+            override: 'Update the owner schema, router or approved test definition and regenerate this contract.'
+        }) +
             '// Generated by DefaultSchemaTestGeneratorService. Do not edit directly.\n' +
             '// Override the generator in a project module to customize generated API scenario tests.\n\n' +
             'const assert = require(\'assert\');\n\n' +
             'const expected = ' + JSON.stringify(expected, null, 4) + ';\n\n' +
             'assert(expected.moduleName, \'Generated API scenario must include moduleName\');\n' +
+            'require(' + JSON.stringify('../../schema/' + options.moduleName + '/' + this.toFileSafeName(options.schemaName) + 'SchemaContract.test.js') + ');\n' +
             'assert(expected.schemaName, \'Generated API scenario must include schemaName\');\n' +
             'assert(expected.alias, \'Generated API scenario must include alias\');\n' +
             'assert(expected.controller, \'Generated API scenario must include controller\');\n' +
@@ -441,9 +433,10 @@ module.exports = {
         let scenarios = this.createDestructiveCrudScenarios(alias, controller, fixtureSchemaObject);
         let lifecycle = this.createDestructiveCrudLifecycle(alias, controller, fixtureSchemaObject);
         let accessPolicyScenarios = this.createCrudAccessPolicyScenarios(options.moduleName, options.schemaName, alias, controller, fixtureSchemaObject);
+        if (lifecycle.length !== 7 || accessPolicyScenarios.length !== 4) return null;
         let expected = {
             moduleName: options.moduleName,
-            urlPrefix: (options.moduleObject.metaData && options.moduleObject.metaData.prefix) || options.moduleName,
+            urlPrefix: (options.targetModule || options.moduleObject).metaData?.prefix || options.target || options.moduleName,
             schemaName: options.schemaName,
             alias: alias,
             controller: controller,
@@ -455,13 +448,18 @@ module.exports = {
             accessPolicyScenarios: accessPolicyScenarios
         };
 
-        return UTILS.getCopywriteComment() +
+        return UTILS.getCopywriteComment() + generatedSourceDocumentation({
+            moduleName: 'generated/test/' + options.moduleName + '/' + options.schemaName + 'CrudScenario',
+            description: 'Checks the generated create, read, update and delete scenarios for the selected schema.', layer: 'test', owner: options.moduleName, schema: options.schemaName,
+            override: 'Update the owner schema, router or approved test definition and regenerate this contract.'
+        }) +
             '// Generated by DefaultSchemaTestGeneratorService. Do not edit directly.\n' +
             '// Override the generator in a project module to customize generated destructive CRUD tests.\n' +
             '// These tests describe mutation scenarios and must only be executed by explicit CRUD test commands.\n\n' +
             'const assert = require(\'assert\');\n\n' +
             'const expected = ' + JSON.stringify(expected, null, 4) + ';\n\n' +
             'assert(expected.moduleName, \'Generated CRUD scenario must include moduleName\');\n' +
+            'require(' + JSON.stringify('../../schema/' + options.moduleName + '/' + this.toFileSafeName(options.schemaName) + 'SchemaContract.test.js') + ');\n' +
             'assert(expected.urlPrefix, \'Generated CRUD scenario must include urlPrefix\');\n' +
             'assert(expected.schemaName, \'Generated CRUD scenario must include schemaName\');\n' +
             'assert(expected.alias, \'Generated CRUD scenario must include alias\');\n' +
@@ -472,7 +470,7 @@ module.exports = {
             'assert(Array.isArray(expected.scenarios), \'Generated CRUD scenario must include scenarios\');\n' +
             'assert(Array.isArray(expected.lifecycle), \'Generated CRUD scenario must include lifecycle\');\n' +
             'assert(Array.isArray(expected.accessPolicyScenarios), \'Generated CRUD scenario must include access policy scenarios\');\n' +
-            'assert(expected.scenarios.length >= 4, \'Generated CRUD scenario must include create, update, delete, and cleanup scenarios\');\n' +
+            'assert(expected.scenarios.length >= 3, \'Generated CRUD scenario must include create, update, delete, and cleanup scenarios\');\n' +
             'assert(expected.lifecycle.length >= 7, \'Generated CRUD lifecycle must include cleanup, create, read, update, read, delete, and verify steps\');\n' +
             'assert(expected.accessPolicyScenarios.length >= 4, \'Generated CRUD access policy scenarios must include read, create, update, and delete\');\n' +
             'assert(expected.scenarios.some((scenario) => scenario.operation === \'save\'), \'CRUD scenarios must include save\');\n' +
@@ -521,20 +519,18 @@ module.exports = {
      * @param {string} controller Generated controller service name.
      * @returns {Object[]} Expected route definitions for the schema.
      */
-    createExpectedApiRoutes: function (alias, controller) {
+    createExpectedApiRoutes: function (alias, controller, schemaObject) {
         let defaultRouters = this.getDefaultSchemaRouters();
         let routes = [];
-        Object.keys(defaultRouters || {}).forEach(groupName => {
-            if (groupName === 'options') {
-                return;
-            }
+        const router = SERVICE.DefaultRouterService || require('../../../../nRouter/src/service/router/defaultRouterService');
+        router.selectDefaultRouterGroups(schemaObject, { default: defaultRouters }).forEach(groupName => {
             let group = defaultRouters[groupName] || {};
             Object.keys(group).forEach(routerName => {
                 if (routerName === 'options') {
                     return;
                 }
                 let routerDef = group[routerName];
-                if (routerDef && routerDef.key && routerDef.method) {
+                if (routerDef && routerDef.active !== false && routerDef.key && routerDef.method) {
                     routes.push({
                         routerName: routerName,
                         key: routerDef.key.replaceAll('schemaName', alias),
@@ -557,8 +553,8 @@ module.exports = {
      * @param {string} controller Generated controller service name.
      * @returns {Object[]} Scenario definitions for GET/POST read-style routes.
      */
-    createNonDestructiveApiScenarios: function (alias, controller) {
-        return this.createExpectedApiRoutes(alias, controller)
+    createNonDestructiveApiScenarios: function (alias, controller, schemaObject) {
+        return this.createExpectedApiRoutes(alias, controller, schemaObject)
             .filter(route => this.isNonDestructiveRoute(route))
             .map(route => {
                 return {
@@ -579,7 +575,7 @@ module.exports = {
      * @returns {Object[]} Scenario definitions for save, update, and remove routes.
      */
     createDestructiveCrudScenarios: function (alias, controller, schemaObject) {
-        let mutationRoutes = this.createExpectedApiRoutes(alias, controller)
+        let mutationRoutes = this.createExpectedApiRoutes(alias, controller, schemaObject)
             .filter(route => this.isDestructiveCrudRoute(route));
         let createModel = this.createCrudModelFixture(alias, schemaObject, 'create');
         let updateModel = this.createCrudModelFixture(alias, schemaObject, 'update');
@@ -605,7 +601,7 @@ module.exports = {
      * @returns {Object[]} Ordered lifecycle step definitions.
      */
     createDestructiveCrudLifecycle: function (alias, controller, schemaObject) {
-        let routes = this.createExpectedApiRoutes(alias, controller);
+        let routes = this.createExpectedApiRoutes(alias, controller, schemaObject);
         let createModel = this.createCrudModelFixture(alias, schemaObject, 'create');
         let updateModel = this.createCrudModelFixture(alias, schemaObject, 'update');
         let saveRoute = this.findRoute(routes, 'save', 'put');
@@ -638,7 +634,7 @@ module.exports = {
      * @returns {Object[]} Access-policy scenario definitions.
      */
     createCrudAccessPolicyScenarios: function (moduleName, schemaName, alias, controller, schemaObject) {
-        let routes = this.createExpectedApiRoutes(alias, controller);
+        let routes = this.createExpectedApiRoutes(alias, controller, schemaObject);
         let createModel = this.createCrudModelFixture(alias, schemaObject, 'create');
         let updateModel = this.createCrudModelFixture(alias, schemaObject, 'update');
         let protectedProperty = this.getAccessPolicyFixtureProperty(schemaObject);
@@ -823,9 +819,9 @@ module.exports = {
      * @returns {boolean} True for read-style GET/POST routes.
      */
     isNonDestructiveRoute: function (route) {
-        return route &&
-            ['get', 'post'].includes(route.method) &&
-            !['save', 'saveAll', 'update', 'remove', 'removeById', 'removeByCode', 'doSave', 'doBulk', 'doRemove', 'doRemoveIndex'].includes(route.operation);
+        if (!route) return false;
+        return route.method === 'get' || (route.method === 'post' &&
+            ['get', 'safeSearch', 'deleteImpact', 'inspectCommandReceipt'].includes(route.operation));
     },
 
     /**

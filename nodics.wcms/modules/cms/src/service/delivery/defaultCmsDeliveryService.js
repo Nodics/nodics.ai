@@ -18,18 +18,61 @@ const _ = require('lodash');
  * @owner cms
  * @override Later modules may replace individual methods to customize routing, projection, or graph resolution.
  */
+const localizationOwner = require('../localization/defaultCmsContentLocalizationService');
+
+const deliveryDefaults = require('../../../config/properties').cms.delivery;
+
 module.exports = {
+    /** Recognizes the only immutable mode supported by CMS delivery. */
+    isImmutableDelivery: function (entries) {
+        return Array.isArray(entries) && entries.length === 1 && entries[0] === 'IMMUTABLE';
+    },
     /** Initializes the delivery service lifecycle. */
     init: function () { return Promise.resolve(true); },
     /** Completes the delivery service lifecycle. */
     postInit: function () { return Promise.resolve(true); },
+
+    /** Admits the exact immutable delivery mode on a participating publication receiver. */
+    validateImmutableDeliverySelection: function ({ entries }) {
+        const role = CONFIG.get('runtimeRole')?.publication;
+        return ['STAGED', 'ONLINE'].includes(role) && CONFIG.get('cms')?.publication?.runtimeRole === role &&
+            this.isImmutableDelivery(entries);
+    },
+
+    /** Reads the exact local deployment decision before selecting any delivery storage. */
+    immutableDelivery: async function (request) {
+        const policy = CONFIG.get('cms')?.publication || {};
+        if (typeof NODICS === 'undefined' || !NODICS.getModule?.('cms') ||
+            !['STAGED', 'ONLINE'].includes(policy.runtimeRole)) return policy.enabled === true;
+        const { tenant } = request;
+        if (!tenant || (request.authData?.tenant !== undefined && request.authData.tenant !== tenant))
+            throw this.error('ERR_CMS_00090', 'Publication delivery tenant is unavailable');
+        try {
+            const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+            const scope = owner.scope(tenant, 'cms', 'immutableDelivery');
+            const approval = await owner.read(scope);
+            if (tenant !== request.tenant || owner.scope(tenant, 'cms', 'immutableDelivery').code !== scope.code)
+                throw new Error('Publication selection changed');
+            if (!approval) {
+                if (policy.enabled != null || policy.runtimeRole !== 'ONLINE') return policy.enabled === true;
+                const requiresDecision = await owner.requiresOwnOnlineDecision(scope);
+                if (tenant !== request.tenant || typeof requiresDecision !== 'boolean') throw new Error();
+                if (!requiresDecision) return false;
+            } else if (policy.enabled !== false && approval.status === 'APPROVED' &&
+                this.isImmutableDelivery(approval.entries)) return true;
+        } catch (_) {
+            throw this.error('ERR_CMS_00090', 'Publication delivery selection is unavailable');
+        }
+        // A revoked selection does not fall back to mutable authoring content.
+        throw this.error('ERR_CMS_00090', 'Immutable publication delivery is disabled');
+    },
 
     /** Resolves one route into a versioned client-safe page graph. */
     resolvePage: async function (request) {
         let context = this.normalizeContext(request);
         let accessMode = this.resolveAccessMode(request);
         let composition = this.employeeCompositionScope(request, context, accessMode);
-        if ((((CONFIG.get('cms') || {}).publication || {}).enabled) === true) return this.resolvePublishedManifest(request, context, accessMode, composition);
+        if (await this.immutableDelivery(request)) return this.resolvePublishedManifest(request, context, accessMode, composition);
         if (composition) throw this.error('ERR_CMS_00090', 'shared composition requires Online publication');
         let route = await this.resolveRoute(request, context, accessMode);
         if (route.routeType === 'REDIRECT') {
@@ -48,7 +91,7 @@ module.exports = {
                 path: context.path,
                 locale: context.locale,
                 channel: context.channel,
-                page: this.projectPage(page, template, graph[page.code] || [])
+                page: this.documentationPageHeadings(this.projectPage(page, template, graph[page.code] || []))
             }
         };
     },
@@ -56,7 +99,7 @@ module.exports = {
     /** Proves a stable public Online page for governed knowledge ingestion, without exposing private manifests or accepting an authenticated access override. */
     publishedKnowledge: async function (request) {
         const publication = (CONFIG.get('cms') || {}).publication || {};
-        if (publication.enabled !== true || publication.runtimeRole !== 'ONLINE')
+        if (publication.runtimeRole !== 'ONLINE' || !await this.immutableDelivery(request))
             throw this.error('ERR_CMS_00090', 'Published knowledge requires Online delivery');
         const context = this.normalizeContext(request);
         const publicRequest = { ...request, router: { ...request.router, publicAccess: true },
@@ -88,7 +131,7 @@ module.exports = {
 
     /** Resolves an exact locale route before the configured legacy default route. */
     resolveRoute: async function (request, context, accessMode) {
-        let localization = this.localizationPolicy();
+        let localization = this.localizationPolicy(request.tenant);
         let locales = [context.locale];
         if (localization.legacyRouteLocale && localization.legacyRouteLocale !== context.locale) locales.push(localization.legacyRouteLocale);
         for (let locale of locales) {
@@ -135,8 +178,58 @@ module.exports = {
             snapshot.accessMode !== 'AUTHENTICATED' || pointer.accessMode !== 'AUTHENTICATED')) {
             throw this.error('ERR_CMS_00091', 'shared composition publication scope is invalid');
         }
-        return { result: snapshot };
+        const page = this.documentationPageHeadings(snapshot?.page);
+        return { result: page === snapshot?.page ? snapshot : { ...snapshot, page } };
     },
+
+    /** Allocates distinct public fragments for repeated headings in retained article snapshots. */
+    documentationHeadingProperties: function (properties) {
+        if (!Array.isArray(properties?.blocks) || !Array.isArray(properties.headings)) return properties;
+        const sections = properties.blocks.filter(block => block?.kind === 'heading' && typeof block.anchor === 'string' && block.anchor);
+        const reserved = new Set(sections.map(block => block.anchor));
+        if (reserved.size === sections.length) return properties;
+        const assigned = new Set();
+        const nextSuffix = new Map();
+        const fragments = new Map();
+        const identity = heading => JSON.stringify([heading.anchor, heading.text, heading.level]);
+        const blocks = properties.blocks.map(block => {
+            if (block?.kind !== 'heading' || !reserved.has(block.anchor)) return block;
+            let fragment = block.anchor;
+            if (assigned.has(fragment)) {
+                let suffix = nextSuffix.get(block.anchor) || 2;
+                do { fragment = block.anchor + '-' + suffix++; } while (reserved.has(fragment) || assigned.has(fragment));
+                nextSuffix.set(block.anchor, suffix);
+            }
+            assigned.add(fragment);
+            const key = identity(block);
+            if (!fragments.has(key)) fragments.set(key, []);
+            fragments.get(key).push(fragment);
+            return fragment === block.anchor ? block : { ...block, anchor: fragment };
+        });
+        const headings = properties.headings.map(heading => {
+            if (!heading || typeof heading !== 'object') return heading;
+            const fragment = fragments.get(identity(heading))?.shift();
+            return fragment && fragment !== heading.anchor ? { ...heading, anchor: fragment } : heading;
+        });
+        return { ...properties, blocks, headings };
+    },
+
+    /** Projects only article fragments on an already admitted page, leaving the stored snapshot untouched. */
+    documentationPageHeadings: function (page) {
+        const project = component => {
+            if (!component || typeof component !== 'object') return component;
+            const properties = component.renderer === 'documentation.component.article'
+                ? this.documentationHeadingProperties(component.properties) : component.properties;
+            const children = component.components;
+            const projected = Array.isArray(children) ? children.map(project) : undefined;
+            const changedChildren = projected?.some((child, index) => child !== children[index]);
+            if (properties === component.properties && !changedChildren) return component;
+            return { ...component, ...(properties === component.properties ? {} : { properties }),
+                ...(changedChildren ? { components: projected } : {}) };
+        };
+        return project(page);
+    },
+
     /** Limits documentation links to routes in this exact immutable publication scope. */
     filterDocumentationNavigation: function (snapshot, routes, sharedComponents) {
         const scopedRoutes = (routes || []).filter(route => ['site', 'locale', 'channel', 'accessMode']
@@ -216,8 +309,9 @@ module.exports = {
             throw this.error('ERR_CMS_00083', 'shared composition reader is unavailable');
         }
         const authData = identity.getSystemAuthData();
-        if (!authData) throw this.error('ERR_CMS_00083', 'shared composition reader is unavailable');
-        return { tenant: CONFIG.get('defaultTenant') || 'default', authData: authData };
+        const tenant = CONFIG.get('defaultTenant');
+        if (!authData || typeof tenant !== 'string' || !tenant.trim()) throw this.error('ERR_CMS_00083', 'shared composition reader is unavailable');
+        return { tenant, authData };
     },
     /** Reads exactly one private Online pointer or pinned manifest; never forwards caller options or reads business records. */
     readEmployeeCompositionRecord: async function (kind, scope, query, code) {
@@ -269,7 +363,7 @@ module.exports = {
         return {
             site: String(input.site),
             path: input.path.replace(/\/+/g, '/'),
-            locale: String(input.locale || this.localizationPolicy().defaultLocale || settings.defaultLocale),
+            locale: String(input.locale || this.localizationPolicy(request.tenant).defaultLocale || settings.defaultLocale),
             channel: String(input.channel || settings.defaultChannel)
         };
     },
@@ -296,8 +390,8 @@ module.exports = {
             let components = targetCodes.length ? await this.getMany(SERVICE.DefaultCmsComponentService, request, {
                 code: { $in: targetCodes }, active: true
             }) : [];
-            let variants = targetCodes.length && SERVICE.DefaultCmsComponentLocalizationService ?
-                await this.getMany(SERVICE.DefaultCmsComponentLocalizationService, request, { componentCode: { $in: targetCodes }, active: true }) : [];
+            const variants = targetCodes.length && SERVICE.DefaultCmsComponentLocalizationService ?
+                await this.readyDeliveryVariants(request, targetCodes, settings.maxComponents) : [];
             let variantsByComponent = variants.reduce((result, variant) => {
                 result[variant.componentCode] = result[variant.componentCode] || [];
                 result[variant.componentCode].push(variant);
@@ -315,7 +409,7 @@ module.exports = {
                 graph[source] = associations.filter(item => item.source === source).map(item => {
                     let target = byCode[this.codeOf(item.target)];
                     return target ? this.projectComponent(target, item, mediaByComponent[target.code] || [],
-                        variantsByComponent[target.code] || [], locale) : null;
+                        variantsByComponent[target.code] || [], locale, request.tenant) : null;
                 }).filter(Boolean);
             });
             frontier = components.map(component => component.code);
@@ -326,6 +420,25 @@ module.exports = {
         return graph;
     },
 
+    /** Selects complete, reviewed translations for mutable delivery before applying the locale chain. */
+    readyDeliveryVariants: async function (request, targetCodes, limit) {
+        const rows = await this.getMany(SERVICE.DefaultCmsComponentLocalizationService, request,
+            { componentCode: { $in: targetCodes }, active: true }, limit + 1);
+        if (rows.length > limit) throw this.error('ERR_CMS_00093', 'component localization lookup exceeds configured size');
+        const latest = new Map();
+        for (const row of rows) {
+            const version = row.versionId ?? 0;
+            if (!row.code || !targetCodes.includes(row.componentCode) || !Number.isSafeInteger(version) || version < 0)
+                throw this.error('ERR_CMS_00109', 'CMS localization identity is invalid');
+            const prior = latest.get(row.code);
+            if (!prior || prior.version < version) latest.set(row.code, { version, row, count: 1 });
+            else if (prior.version === version) prior.count++;
+        }
+        const heads = [...latest.values()];
+        if (heads.some(head => head.count !== 1)) throw this.error('ERR_CMS_00109', 'CMS localization identity is ambiguous');
+        return heads.map(head => head.row).filter(row => row.active === true && row.status === 'READY');
+    },
+
     /** Loads exactly one active record or throws a stable identity error. */
     getSingle: async function (service, request, query, code) {
         let models = await this.getMany(service, request, query);
@@ -334,13 +447,16 @@ module.exports = {
     },
 
     /** Loads records through an existing generated schema service. */
-    getMany: async function (service, request, query) {
+    getMany: async function (service, request, query, pageSize) {
         let settings = this.settings();
+        const tenant = request.tenant;
+        if (typeof tenant !== 'string' || !tenant.trim() || (request.authData?.tenant !== undefined && request.authData.tenant !== tenant))
+            throw this.error('ERR_CMS_00090', 'CMS delivery tenant is unavailable');
         let response = await service.get({
-            tenant: request.tenant || settings.defaultTenant || 'default',
+            tenant,
             authData: this.persistenceAuthData(request),
             options: Object.assign({}, request.options || {}, { recursive: false }),
-            searchOptions: { pageSize: settings.maxComponents },
+            searchOptions: { pageSize: pageSize ?? settings.maxComponents },
             query: query
         });
         return response && Array.isArray(response.result) ? response.result : [];
@@ -362,7 +478,7 @@ module.exports = {
     /** Resolves a public delivery URL for a media code without exposing provider storage details. */
     mediaDeliveryUrl: function (mediaCode) {
         let settings = this.settings();
-        let baseUrl = String(settings.mediaDeliveryBaseUrl || '/nodics/media/v0/content').replace(/\/+$/g, '');
+        let baseUrl = String(settings.mediaDeliveryBaseUrl || deliveryDefaults.mediaDeliveryBaseUrl).replace(/\/+$/g, '');
         return mediaCode ? baseUrl + '/' + encodeURIComponent(mediaCode) : undefined;
     },
 
@@ -388,7 +504,7 @@ module.exports = {
             active: true
         });
         references = SERVICE.DefaultCmsContentLocalizationService ?
-            SERVICE.DefaultCmsContentLocalizationService.selectMedia(references, locale) : references;
+            SERVICE.DefaultCmsContentLocalizationService.selectMedia(references, locale, request.tenant) : references;
         references.sort((left, right) => (left.position || 0) - (right.position || 0));
         let mediaByCode = await this.resolveMediaMetadata(request, references.map(item => item.mediaCode));
         return references.reduce((result, item) => {
@@ -409,12 +525,12 @@ module.exports = {
     },
 
     /** Projects safe component and association fields. */
-    projectComponent: function (component, association, componentMedia, variants, locale) {
+    projectComponent: function (component, association, componentMedia, variants, locale, tenant) {
         let result = this.pickDefined(component, ['code', 'typeCode', 'active', 'renderer', 'rendererContractVersion',
             'rendererChannels', 'rendererDeprecated', 'rendererReplacement', 'properties']);
         result.properties = this.deliveryProperties(result.properties);
         if (SERVICE.DefaultCmsContentLocalizationService) {
-            let resolved = SERVICE.DefaultCmsContentLocalizationService.resolve(component, variants, locale);
+            let resolved = SERVICE.DefaultCmsContentLocalizationService.resolve(component, variants, locale, tenant);
             result.properties = this.deliveryProperties(resolved.properties);
             result.localization = resolved.localization;
         }
@@ -460,16 +576,16 @@ module.exports = {
     settings: function () {
         let configured = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).delivery : {};
         if (!configured || !configured.defaultLocale || !configured.defaultChannel ||
-            !Number.isSafeInteger(configured.maxDepth) || !Number.isSafeInteger(configured.maxComponents)) {
+            !Number.isSafeInteger(configured.maxDepth) || configured.maxDepth < 1 ||
+            !Number.isSafeInteger(configured.maxComponents) || configured.maxComponents < 1) {
             throw this.error('ERR_CMS_00083', 'CMS delivery configuration is incomplete');
         }
         return Object.assign({}, configured);
     },
 
     /** Returns locale-delivery compatibility policy without exposing authoring configuration. */
-    localizationPolicy: function () {
-        let configured = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).localization : {};
-        return Object.assign({ legacyRouteLocale: 'default' }, configured || {});
+    localizationPolicy: function (tenant) {
+        return localizationOwner.currentPolicy(tenant);
     },
 
     /** Creates a stable CMS delivery error. */

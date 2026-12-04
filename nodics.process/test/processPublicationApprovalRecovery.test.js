@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.process/test/processPublicationApprovalRecovery.test
+ * @description Exercises recovery of an existing waiting human task in the publication approval workflow.
+ * @layer test
+ * @owner nodics.process
+ * @override Extend the nodics.process test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');

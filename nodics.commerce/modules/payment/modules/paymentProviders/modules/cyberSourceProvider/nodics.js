@@ -9,5 +9,22 @@
 
  */
 
-/** @module cyberSourceProvider/nodics @description Declares the CyberSource Provider capability lifecycle. @layer module @owner cyberSourceProvider */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module cyberSourceProvider/nodics
+ * @description Declares the CyberSource Provider capability lifecycle.
+ * @layer module
+ * @owner cyberSourceProvider
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of cyberSourceProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of cyberSourceProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

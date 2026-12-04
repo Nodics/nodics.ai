@@ -19,8 +19,35 @@
  * @override Projects and customer overlays may extend workflow capability defaults through standard Nodics configuration layering.
  */
 module.exports = {
+  commandReceipts: {
+    enabled: {
+      $config: "env",
+      definition: {
+        $config: "ref",
+        module: "database",
+        path: "commandReceipts.launchInputs.enabled",
+      },
+    },
+    owners: {
+      workflow: {
+        $config: "env",
+        definition: {
+          $config: "ref",
+          path: "commandReceipts.launchInputs.workflow",
+        },
+      },
+    },
+    launchInputs: {
+      workflow: {
+        name: "NODICS_WORKFLOW_RECEIPTS_ENABLED",
+        aliases: ["NODICS_LOCAL_WORKFLOW_RECEIPTS_ENABLED"],
+        type: "boolean",
+      },
+    },
+  },
+
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       workflow: {
         serviceNames: {
@@ -44,7 +71,8 @@ module.exports = {
     },
     runtime: {
       deadLetterRequeue: {
-        enabled: false,
+        // Null leaves exact deployment admission to the adopted owner decision.
+        enabled: null,
         maximumRequeues: 1,
       },
       internalRetirements: {
@@ -53,7 +81,6 @@ module.exports = {
         permission: "process.instance.retire.internal",
       },
       internalStarts: {
-        enabled: false,
         allowedDefinitions: [],
         permission: "process.instance.start.internal",
         maximumContextBytes: 16384,
@@ -69,8 +96,9 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "nodics.process.noop": {
-          moduleName: "nodics.process",
+          moduleName: "process",
           operation: "noop",
+          description: "Safe no-op adapter for framework smoke tests and beginner demos",
         },
         "cms.applyPublicationDecision": {
           moduleName: "cms",
@@ -79,57 +107,15 @@ module.exports = {
           method: "applyPublicationDecision",
           requiresCompletedTask: true,
         },
-        "editorial.applyDecision": {
-          moduleName: "editorial",
-          operation: "applyDecision",
-          remote: {
-            target: "editorial",
-            moduleName: "editorial",
-            targetAuthority: { publication: "STAGED" },
-            apiName: "/workflow/actions/applyDecision",
-            requiresCompletedTask: true,
-          },
-        },
-        "editorial.publishApproved": {
-          moduleName: "editorial",
-          operation: "publishApproved",
-          remote: {
-            target: "editorial",
-            moduleName: "editorial",
-            targetAuthority: { publication: "STAGED" },
-            apiName: "/workflow/actions/publishApproved",
-          },
-        },
-        "rulesApi.applyDecision": {
-          moduleName: "rulesApi",
-          operation: "applyDecision",
-          remote: {
-            target: "rulesApi",
-            moduleName: "rulesApi",
-            targetAuthority: { publication: "OPERATIONAL" },
-            apiName: "/workflow/actions/applyDecision",
-            requiresCompletedTask: true,
-          },
-        },
       },
 
       enabled: true,
-      allowUnregisteredActions: false,
-      allowedActions: [
-        {
-          moduleName: "nodics.process",
-          operation: "noop",
-          description:
-            "Safe no-op adapter for framework smoke tests and beginner demos",
-        },
-      ],
+      allowedActions: ["nodics.process.noop"],
     },
     remoteActions: {
       maximumExecutionAgeMs: 30000,
-      connectionType: "abstract",
       timeoutMs: 10000,
       runtimeEnterpriseScope: {
-        enabled: false,
         enterpriseCodes: [],
       },
       targets: {},
@@ -138,27 +124,18 @@ module.exports = {
       target: {
         targetAuthority: { publication: "STAGED" },
         moduleName: "cms",
-        connectionType: "abstract",
         timeoutMs: 10000,
         maxAttempts: 2,
       },
     },
 
     designer: {
-      enabled: false,
-      provider: "NODICS_NATIVE_GRAPH",
-      persistDrafts: false,
-      allowBpmnImport: false,
-      allowBpmnExport: false,
       maximumNodesPerDefinition: 250,
       maximumTransitionsPerDefinition: 500,
     },
   },
   apiExposure: {
     categories: {
-      moduleInternal: {
-        enabled: true,
-      },
       processManagement: {
         enabled: true,
       },
@@ -169,6 +146,16 @@ module.exports = {
     dataReleases: {
       installers: {
         PROCESS_DEFINITION: "DefaultProcessDefinitionContributionService",
+      },
+      contributionDefaults: {
+        workflow: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
       },
     },
   },

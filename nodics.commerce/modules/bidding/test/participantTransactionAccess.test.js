@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module bidding/test/participantTransactionAccess @description Guards exact authority, insertion semantics and immutable source hashes. @owner bidding @layer test */
+/**
+ * @module bidding/test/participantTransactionAccess
+ * @description Guards exact authority, insertion semantics and immutable source hashes.
+ * @layer test
+ * @owner bidding
+ * @override Exercise a new transaction role against its owning module’s release and exact scoped permissions.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

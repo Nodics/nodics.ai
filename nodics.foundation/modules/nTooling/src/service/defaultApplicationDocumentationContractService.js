@@ -85,7 +85,7 @@ const ALLOWED_VISUAL_REQUIREMENTS = new Set([
 /**
  * @module nTooling/service/defaultApplicationDocumentationContractService
  * @description Validates application-owned documentation sources and builds immutable WCMS Staged content-pack manifest sections without owning project renderers or runtime import behavior.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may narrow catalogue and release policy through a later tooling service while preserving path containment, immutable checksums, optional Axis administration, and Staged-to-Online publication.
  */

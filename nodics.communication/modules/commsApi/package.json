@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "index": "89.80",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "main": "nodics.js",
   "description": "Secured Communication customer and operator API.",
   "nodics": {
@@ -17,7 +18,8 @@
       "controller",
       "facade",
       "service",
-      "llm"
+      "llm",
+      "test"
     ],
     "runtime": {
       "router": true,

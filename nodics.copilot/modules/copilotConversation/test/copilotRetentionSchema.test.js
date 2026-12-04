@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotConversation/test/copilotRetentionSchema
- * @description Verifies generated MongoDB validation accepts the lifecycle's explicit cleared title while retaining required ownership and state fields.
- * @layer test @owner copilotConversation
+/**
+ * @module copilotConversation/test/copilotRetentionSchema
+ * @description Verifies generated MongoDB validation accepts the lifecycle's explicit cleared title while
+ *   retaining required ownership and state fields.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

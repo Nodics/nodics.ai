@@ -8,8 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nodics.docs/test/postReleaseSourceCorrections @description Qualifies corrected operational guidance and exact current metadata without rewriting historical source evidence. @owner nodics.docs @layer test */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/postReleaseSourceCorrections @description Qualifies corrected operational guidance and exact current metadata without rewriting historical source evidence. @owner nodics.docs @layer test */
+import assertReleaseMembers from './fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs';
+import exactMember from "./fixtures/releaseZeroLibraryReview/exactMember.cjs";
 import test from 'node:test';
+import { readHistoricalManifest } from './fixtures/releaseZeroLibraryReview/history.mjs';
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,28 +26,56 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const contract = require('../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService');
 const articles = new Map();
 const cases = [
-    ['nodics.foundation/modules/nData/nImport/import', 'documentationPolicyPredecessor', '0.0.3'],
-    ['nodics.platform/modules/installer', 'documentationMetadataBefore005', '0.0.5'],
-    ['nodics.wcms/modules/media', 'documentationCleanupBefore003', '0.0.3'],
-    ['nodics.process/modules/cronjob', 'documentationExecutionBefore005', '0.0.5']
+    ['nodics.foundation/modules/nData/nImport/import', 'documentationPolicyPredecessor', '0.0.4', 'importDocumentationFrozen003', '0.0.3'],
+    ['nodics.platform/modules/installer', 'documentationMetadataBefore005', '0.0.7', 'installerDocumentationFrozen006', '0.0.6'],
+    ['nodics.wcms/modules/media', 'documentationCleanupBefore003', '0.0.5', 'mediaDocumentationFrozen003', '0.0.3', 'mediaDocumentationFrozen004', '0.0.4'],
+    ['nodics.process/modules/cronjob', 'documentationExecutionBefore005', '0.0.6'],
+    ['nodics.foundation/modules/nNms', 'nmsDocumentationFrozen005', '0.0.6'],
+    ['nodics.foundation/modules/nOtp', 'otpDocumentationFrozen002', '0.0.3']
 ];
 
-for (const [owner, fixture, version] of cases) test(owner + ': forward source correction preserves history and aligns current projections', () => {
+const verifiedReleases = {
+    installer: 'installerDocumentationSearchFrozen007',
+    cronjob: 'cronjobDocumentationSearchFrozen006'
+};
+
+for (const [owner, fixture, version, ...interveningVersions] of cases) test(owner + ': forward source correction preserves history and aligns current projections', () => {
     const dir = path.join(root, owner);
-    const previous = require(path.join(dir, 'test/fixtures', fixture + '.json')).sections.documentation;
-    const active = require(path.join(dir, 'data/manifest.json')).sections.documentation;
-    assert.equal(active.version, version);
-    contract.validateGeneration(previous, active);
-    assert.throws(() => contract.validateGeneration(previous, { ...active, version: previous.version }));
+    const fixtureRoot = path.join(dir, 'test/fixtures', fixture);
+    const previousManifest = fs.existsSync(path.join(fixtureRoot, 'manifest.json'))
+        ? path.join(fixtureRoot, 'manifest.json') : fixtureRoot + '.json';
+    const previous = require(previousManifest).sections.documentation;
+    const activeSource = path.join(dir, 'data');
+    const active = require(path.join(activeSource, 'manifest.json')).sections.documentation;
+    const retained = readHistoricalManifest(dir).sections.documentation;
+    assert.equal(active.version, '0.0.0');
+    assertReleaseMembers(activeSource, active, retained);
+    const archive = verifiedReleases[path.basename(owner)];
+    const verifiedSource = archive ? path.join(dir, 'test/fixtures', archive) : activeSource;
+    const verified = archive ? require(path.join(verifiedSource, 'manifest.json')).sections.documentation : retained;
+    assert.equal(verified.version, version);
+    let predecessor = previous;
+    for (let index = 0; index < interveningVersions.length; index += 2) {
+        const retained = path.join(dir, 'test/fixtures', interveningVersions[index]);
+        const intervening = require(path.join(retained, 'manifest.json')).sections.documentation;
+        assert.equal(intervening.version, interveningVersions[index + 1]);
+        contract.validateGeneration(predecessor, intervening);
+        for (const [file, digest] of Object.entries(intervening.generatedHashes))
+            assert.equal(contract.sha256(exactMember(path.join(retained, file), digest)), digest, file);
+        predecessor = intervening;
+    }
+    contract.validateGeneration(predecessor, verified);
+    if (archive) contract.validateGeneration(verified, retained);
+    assert.throws(() => contract.validateGeneration(previous, { ...verified, version: previous.version }));
     for (const [file, hash] of Object.entries(previous.generatedHashes))
-        assert.equal(contract.sha256(fs.readFileSync(path.join(dir, 'test/fixtures', fixture, file))), hash, file);
-    for (const [file, hash] of Object.entries(active.generatedHashes))
-        assert.equal(contract.sha256(fs.readFileSync(path.join(dir, 'data', file))), hash, file);
-    const rows = suffix => Object.keys(active.generatedHashes).filter(file => file.endsWith(suffix + 'Data.js'))
-        .flatMap(file => Object.values(require(path.join(dir, 'data', file))));
-    const targets = new Map(Object.keys(active.generatedHashes).filter(file => file.includes('/records/') &&
+        assert.equal(contract.sha256(exactMember(path.join(dir, 'test/fixtures', fixture, file), hash)), hash, file);
+    for (const [file, hash] of Object.entries(verified.generatedHashes))
+        assert.equal(contract.sha256(exactMember(path.join(verifiedSource, file), hash)), hash, file);
+    const rows = suffix => Object.keys(verified.generatedHashes).filter(file => file.endsWith(suffix + 'Data.js'))
+        .flatMap(file => Object.values(require(path.join(verifiedSource, file))));
+    const targets = new Map(Object.keys(verified.generatedHashes).filter(file => file.includes('/records/') &&
         file.endsWith('Data.js') && !file.endsWith('PublicationStateData.js'))
-        .flatMap(file => Object.values(require(path.join(dir, 'data', file))).map(row => [row.code, row])));
+        .flatMap(file => Object.values(require(path.join(verifiedSource, file))).map(row => [row.code, row])));
     for (const row of rows('Component')) {
         const a = row.properties;
         if (!a?.blocks) continue;
@@ -58,7 +92,7 @@ for (const [owner, fixture, version] of cases) test(owner + ': forward source co
         assert.equal(page.wordCount, a.source.wordCount);
         assert.equal(page.sourceWordCount, a.source.wordCount);
         assert.equal(page.sourcePath, a.source.path);
-        assert.ok(Object.hasOwn(active.generatedHashes, a.source.path.replace(/^data\//, '')));
+        assert.ok(Object.hasOwn(verified.generatedHashes, a.source.path.replace(/^data\//, '')));
         assert.equal(rows('SearchMetadata').find(row => row.targetCode === page.code).searchText, a.searchText);
     }
     for (const state of rows('PublicationState')) {
@@ -68,7 +102,7 @@ for (const [owner, fixture, version] of cases) test(owner + ': forward source co
         assert.deepEqual(state.auditTrail, []);
     }
     const defaults = require('../config/properties').cms.publication.baselines;
-    assert.equal(defaults['docs-' + path.basename(owner)].releaseVersion, version);
+    assert.equal(defaults['docs-' + active.pack].releaseVersion, active.version);
     contract.validateDataRelease(dir);
 });
 
@@ -76,9 +110,26 @@ test('operational instructions reflect enforcing owners and retain recovery limi
     const text = id => contract.documentationText(articles.get(id).blocks);
     assert.match(text('data.import-export-provider-guides'), /requires DefaultSchemaReadAccessPolicyService.applyExportPolicies/);
     assert.doesNotMatch(text('data.import-export-provider-guides'), /returns the cloned records without that additional transform/);
-    assert.match(text('wcms.media-operations-runbook'), /cleanupLocations requires one current active RETIRED/);
-    assert.match(text('wcms.media-operations-runbook'), /Missing, malformed or active reference evidence refuses removal/);
+    const otp = text('security.otp-security-flow');
+    assert.match(otp, /OTP token type before delegating/);
+    assert.match(otp, /same tenant, key and purpose/);
+    assert.match(otp, /off-type row cannot spend an attempt/);
+    const monitoring = text('foundation.nms-runtime-monitoring');
+    assert.match(monitoring, /transport outage classified by the shared service client/);
+    assert.match(monitoring, /authorization refusal or other request failure preserves its previous state/);
+    assert.match(monitoring, /remaining eligible peers before reporting the first refusal/);
+    const media = text('wcms.media-operations-runbook');
+    assert.match(media, /Both operations require a fresh response from the Media reference service and stop when it is unavailable or cannot confirm the result/);
+    assert.match(media, /one current retired, unheld item with the original checksum, reads its active references again, and verifies its physical locations/);
+    assert.match(media, /Candidate scans and approved retention cleanup share the configured batch size/);
     assert.match(text('process.cronjob-data-authoring'), /configured cronjob.processTriggerConnection receives one authenticated POST/);
     assert.match(text('process.cronjob-data-authoring'), /STOPED when inactive, PAUSED when paused/);
-    assert.match(text('installer.installed-runtime-application-builder'), /dry-run plan is not execution/);
+    for (const id of ['installer.installed-runtime-application-builder', 'builder.workspace-generation']) {
+        const guide = text(id);
+        assert.match(guide, /info response always reports mutatingOperationsEnabled as false/);
+        assert.match(guide, /installer\.workspace\.build/);
+        assert.match(guide, /original actor and confirmed digest/);
+        assert.match(guide, /uncertain outcome requires inspection/);
+        assert.doesNotMatch(guide, /installer\.applicationBuilder\.mutatingOperationsEnabled/);
+    }
 });

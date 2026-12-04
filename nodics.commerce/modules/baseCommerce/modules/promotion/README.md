@@ -28,19 +28,17 @@ It preserves signed caller authority, admits no general service/anonymous scope,
 and checks real installed consent/private persistence prerequisites. Integration
 hooks and native acceptance remain explicit gates, not configuration flags.
 
-Independently prepared Stores may select exact retained policy roots through
-`publication.delivery.rootCodesByStore`. See
-[Store-scoped delivery](llm/contracts/promotion-lifecycle-and-publication.md#publication-qualification-boundary);
-selection is not publication or acceptance evidence.
+Independently prepared Stores use approved nPublish rollout records for their
+exact retained Promotion roots. The [Store-scoped delivery contract](llm/contracts/promotion-lifecycle-and-publication.md#isolated-delivery-qualification)
+defines the separate rollout, release and receipt checks.
 Ordinary Product quotes resolve mixed own/delegated roots through existing
 receipt-bound ownership, without treating every Store root as marketplace-owned.
 See [Product root ownership](llm/contracts/trusted-distribution-read-admission.md#product-root-ownership)
 for strict failure and source-adoption boundaries.
 
-Immutable operational snapshot releases do not grant coupon issuance. The
-target validator retains existing publication and seller qualification gates
-and refuses raw code/batch snapshots even when flags are enabled: governed
-issuer operations must establish issuance evidence. This adds no business
+The target validator refuses raw coupon and batch snapshots for immutable
+operational releases. Governed issuer operations establish issuance evidence
+through the approved Store rollout and independent seller qualification. This adds no business
 terms, grants, tokens or activation flags and does not authorize replay of
 single-use stock during a failed release repair.
 
@@ -51,7 +49,8 @@ retained rights, transactional LIMITED/UNLIMITED supply and lifetime purchasing
 owner allowances, bilateral redeemer participation and privacy-protected
 acquisition projections. See [the owner contract](llm/contracts/coupon-offers-and-acquisition.md)
 for commands, exact Digital integration ports and remaining integration boundaries.
-Reporting defaults inactive; no live schedules, imports or providers are enabled.
+Reporting refresh requires the admitted owner caller for the selected channel.
+Cron scheduling requires its own explicit selection and job activation.
 Search consumes `DefaultPromotionOperationService.couponIssuerMemberships` for
 complete public-safe canonical issuer association. The
 [membership contract](llm/contracts/trusted-distribution-read-admission.md#public-coupon-issuer-membership)
@@ -107,7 +106,7 @@ Promotion owns tenant-scoped promotion and coupon policy plus immutable discount
 
 Public coupon browsing exposes Promotion-validated acquisition requirements,
 never copied Product attributes. Unknown policy is explicit null and unavailable;
-known REWARDS, CERTIFICATES or BOTH rules exclude private price and stock references.
+known PAYMENT, REWARDS, CERTIFICATES or BOTH rules exclude private price and stock references.
 See [the exact read DTO](llm/contracts/coupon-offers-and-acquisition.md#public-acquisition-requirements).
 
 `acceptance:coupon-acquisition-report --execute` invokes the selected private
@@ -146,10 +145,22 @@ generated persistence queries until the recorded cleanup migration removes it.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared categories `commerceCustomer`, `commerceManagement`, `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+Publication reads dependency limits, source qualification and the peer connection from the routed tenant. The receiving deployment fixes the publication role.
 
 See [publication qualification](llm/contracts/README.md#publication-qualification-boundary):
 policy capture is a projection, not immutable storage proof. Mutable restoration
-is disabled; provider registration and activation require owner migration,
-retained target policy, durable receipts, pointer CAS and no-source-fallback reads.
+is disabled. STAGED selects the owner’s source providers. Target activation
+requires qualified storage, retained policy, durable receipts and pointer CAS.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.promotion.accessDefinitions` and `data.dataReleases.contributionDefaults.promotion.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

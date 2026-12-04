@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation page metadata. */
+/**
+ * @module loyaltyWallet/data/docs-v001/records/documentation/loyaltyWalletDocumentationPageMetadataData
+ * @owner loyaltyWallet
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsMetadataloyaltyWalletsRewardsLedger",

@@ -1,0 +1,20 @@
+{
+  "core-v001/headers/localization/defaultLocalizationRuntimeHeader.js": {
+    "originalSha256": "5b4f65ad5c2fcd98ae7b845d53931a8fa95701d1effdfda9973a11cec8aacc05",
+    "documentedSha256": "42d768d00b93827180f6e766f1d12d1d064c84e1a2452c3ffe0096055d1022f8",
+    "offset": 365,
+    "length": 400
+  },
+  "core-v001/records/localization/defaultLocalizationOnlinePointerData.js": {
+    "originalSha256": "19e7eb7b0d7a7e922c96db69c9f9b1500828ae0c320c13e59d8191043e35230f",
+    "documentedSha256": "21711a7182177464130fd2858963a6ab00c104284eb0f11e96ca5e401eb39bfa",
+    "offset": 365,
+    "length": 423
+  },
+  "core-v001/records/localization/defaultLocalizationReleaseData.js": {
+    "originalSha256": "81a9f710230b0dae06ae46b69e7488674065d908f2db8dfc3c4bdab791e47894",
+    "documentedSha256": "0b2e9b4ef2737a20ff0ee4413cd71d75fc271b1df2bf27cab029032893551323",
+    "offset": 365,
+    "length": 420
+  }
+}

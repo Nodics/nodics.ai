@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "localizationCore",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "localizationCore",
+      "version": "0.0.2",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "03148b68185b91031485724e8a895a2f063add4f13e94df92bece8f985de75fe",
+      "generatedHashes": {
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002NodeData.js": "5568cd579457b5086d3c2a867082e05f8f8b591d9dd3f0120cfa77903234f1c1",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002PageMetadataData.js": "789c9f06e50bc9c89c085238371ed94600722dd4f43d7e051f306ad003671735",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002PublicationStateData.js": "748b9cb30e99581f7ba144b78403ffd1bb5c0609ad94c52984c177bf0fc0bab7",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002SearchMetadataData.js": "c786ece3e708843e831eaff15c23b69d1a78a39c6b50a74641fcfb4cd0ebbfe7",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002ComponentData.js": "d7ac6eb639268616fe04b1a5644407fa6c3f4256a91c8a357af736b20c156be1",
+        "docs-v001/records/documentation/localizationCoreDocumentationPageData.js": "9b863316665653efe078147c6d4c5949e3230bdf9af62da0d6bb608743b366c5",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002RouteData.js": "a84c47ebf4de9ef6f4ccd5b98ec0ca143512fcc9734b961717cd168fd47e85a0",
+        "docs-v001/headers/100_localizationCoreDocumentationRelease002ContentPackHeader.js": "f8e73279ca4ec28a74b91b53d4f1964936be902adbdeb6b4ccce8be7ba4b80a6"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

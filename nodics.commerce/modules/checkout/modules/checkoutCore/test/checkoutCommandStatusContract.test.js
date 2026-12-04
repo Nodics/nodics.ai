@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module checkoutCore/test/checkoutCommandStatusContract @description Offline private original-command observation without placement or financial authority. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutCommandStatusContract
+ * @description Offline private original-command observation without placement or financial authority.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const recovery = require("../src/service/defaultCheckoutCompensationRecoveryService");
@@ -150,13 +156,24 @@ test("one uncached generated read returns only bounded original-command metadata
 
 test("actual completed checkpoint writer uses Order code, not placement key", async () => {
   const { request, state } = fixture();
-  SERVICE.DefaultCheckoutCheckpointService.save = async r => {
-    state.rows = [copy(r.model)]; return { code: "SUC_SAVE_00000", result: r.model };
-  };
-  const writer = { ...ports, closeCart: async () => ({ status: "PLACED" }) };
-  await writer.create().complete({ ...request, idempotencyKey: request.commandCode, results: {},
-    completed: ["VALIDATED", "CALCULATED", "RESERVED", "DIGITAL_RESERVED", "AUTHORIZED", "ORDERED", "DIGITAL_SOLD", "RELEASED", "DIGITAL_DELIVERED"] },
-  { order: { code: "original-order", cartCode: "original-cart" } });
+  const { basketClaim, cartPort, checkpointRepository } = require("./basketClaimFixture");
+  const original = { ...request, idempotencyKey: request.commandCode, results: {},
+    payload: { cartCode: "original-cart", orderCode: "original-order" },
+    completed: ["VALIDATED", "CALCULATED", "RESERVED", "DIGITAL_RESERVED", "AUTHORIZED", "ORDERED", "DIGITAL_SOLD", "RELEASED", "DIGITAL_DELIVERED"] };
+  original.cartWriteClaim = basketClaim(original);
+  state.rows = [];
+  SERVICE.DefaultCheckoutCheckpointService = checkpointRepository(() => state.rows[0], row => { state.rows = [row]; });
+  const resultOrder = { order: { code: "original-order", cartCode: "original-cart" } };
+  for (const closure of [undefined, { cartCode: "original-cart", cartClosed: false }, { cartCode: "another", cartClosed: true }]) {
+    state.rows = [];
+    SERVICE.DefaultCartOperationService = cartPort(original, async () => closure);
+    await assert.rejects(ports.create().complete(original, resultOrder), /closure is unconfirmed/);
+    assert.equal(state.rows.length, 1);
+    assert.equal(state.rows[0].status, "FINALIZING_CART");
+    assert.equal(state.rows[0].evidence.cartClosure, undefined);
+  }
+  SERVICE.DefaultCartOperationService = cartPort(original);
+  await ports.finishCartFinalization(original, state.rows[0]);
   assert.equal(state.rows[0].code, "original-order");
   SERVICE.DefaultCheckoutCheckpointService.save = async () => { state.effects++; throw new Error("Forbidden save"); };
   const result = await recovery.commandStatus(request);

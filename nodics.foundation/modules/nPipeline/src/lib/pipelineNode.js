@@ -14,8 +14,8 @@
  * @description Runtime wrapper for one pipeline node definition. A node stores
  * handler, type, success link, error link, and target routing metadata consumed
  * by `PipelineHead`.
- * @layer lib
- * @owner nPipeline
+ * @layer pipeline
+ * @owner pipeline
  * @override Project modules normally override pipeline definitions rather than
  * this class. If replaced, preserve getter methods consumed by `PipelineHead`.
  *

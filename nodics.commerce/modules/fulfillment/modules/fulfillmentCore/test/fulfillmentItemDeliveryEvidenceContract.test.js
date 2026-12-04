@@ -181,5 +181,5 @@ test("existing Promotion selector invokes real Fulfillment refusal rather than a
   const defaults = require("../config/properties").fulfillmentCore;
   assert.equal(defaults.carrierProvider.enabled, false);
   assert.equal(defaults.carrierProvider.liveQualified, false);
-  assert.equal(defaults.physicalOperations.enabled, false);
+  assert.equal(defaults.physicalOperations.enabled, undefined);
 });

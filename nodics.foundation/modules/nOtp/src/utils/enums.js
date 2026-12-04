@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nOtp/src/utils/enums.js
- * @description Provides shared otp enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for otp enumerations. This file contributes no entries.
+ * @layer config
  * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

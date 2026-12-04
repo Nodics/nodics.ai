@@ -9,7 +9,9 @@
 
  */
 
-/** @module database/test/installedVersionMigrationLive @description Opt-in isolated MongoDB qualification of owner orchestration, durable importRun checkpoints and interrupted recovery. @layer test @owner database */
+/** @module database/test/installedVersionMigrationLive @description Opt-in isolated MongoDB qualification of owner orchestration, durable importRun checkpoints and interrupted recovery. @layer test @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { randomUUID } = require('node:crypto');

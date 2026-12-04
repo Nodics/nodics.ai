@@ -15,6 +15,7 @@
  * @description Resolves project container operation inputs from existing environment configuration.
  * @layer tooling
  * @owner nTooling
+ * @override Supply container inputs through the selected customer environment and its declared topology.
  */
 
 import fs from 'node:fs';
@@ -83,10 +84,10 @@ export function resolveProjectCode(projectRoot) {
 }
 
 /** Selects declared environment configuration by exact identity or explicit policy, never a filename convention. @param {string} projectRoot Project root. @param {string} code Environment or container code. @param {boolean} container Container selection. @returns {Object} Selected identity and resolved properties. */
-export function selectEnvironmentConfiguration(projectRoot, code = '', container = false, inheritedProperties = {}) {
+export function selectEnvironmentConfiguration(projectRoot, code = '', container = false, inheritedProperties = {}, environmentVariables = process.env) {
   const environments = configuration.discoverDeploymentEnvironments(projectRoot);
   const explicit = environments.find(item => item.code === code);
-  const read = item => ({ code: item.code, properties: configuration.readDeploymentConfiguration({ projectRoot, environmentCode: item.code, inheritedProperties }) });
+  const read = item => ({ code: item.code, properties: configuration.readDeploymentConfiguration({ projectRoot, environmentCode: item.code, inheritedProperties, environmentVariables }) });
   if (explicit) return read(explicit);
   const candidates = environments.map(read).filter(item => container
     ? item.properties.tooling?.container?.code === code

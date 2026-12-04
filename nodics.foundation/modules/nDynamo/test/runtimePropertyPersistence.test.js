@@ -10,7 +10,9 @@
  */
 
 'use strict';
-/** @module dynamo/test/RuntimePropertyPersistence @description Covers durable approved property commits, recovery, concurrency, tenant isolation and customization using generated-service doubles. @layer test @owner dynamo */
+/** @module dynamo/test/RuntimePropertyPersistence @description Covers durable approved property commits, recovery, concurrency, tenant isolation and customization using generated-service doubles. @layer test @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const _ = require('lodash');
@@ -49,8 +51,9 @@ test('runtime property uniqueness is scoped to governed rows and default control
     assert.equal(value.router.enabled, false);
 });
 
-test('module restoration fails closed when opted-in owner or store is unavailable', async (t) => {
+test('module restoration defaults to durable storage and fails closed when the owner is unavailable', async (t) => {
     const f = fixture(t);
+    assert.equal(require('../config/properties').runtimePropertyGovernance.persistence.enabled, true);
     const system = require('../../nSystem/nodics');
     delete SERVICE.DefaultRuntimePropertyPersistenceService;
     await assert.rejects(system.postInit(), /persistence owner is required/);
@@ -105,7 +108,7 @@ function fixture(t) {
     };
     const store = {
         get: async ({ tenant, query }) => ({
-            code: 'SUC_TEST',
+            code: 'SUC_FIND_00000',
             result: rows.has(tenant + ':' + query.code)
                 ? [_.cloneDeep(rows.get(tenant + ':' + query.code))]
                 : [],
@@ -117,7 +120,7 @@ function fixture(t) {
             writes += 1;
             rows.set(key, _.cloneDeep(model));
             if (lose) throw new Error('unknown acknowledgement');
-            return { code: 'SUC_TEST', result: _.cloneDeep(model) };
+            return { code: 'SUC_SAVE_00000', result: _.cloneDeep(model) };
         },
         update: async ({ tenant, query, model }) => {
             const key = tenant + ':' + query.code,
@@ -138,8 +141,8 @@ function fixture(t) {
             }
             if (lose) throw new Error('unknown acknowledgement');
             return {
-                code: 'SUC_TEST',
-                result: { acknowledged: true, matchedCount: match ? 1 : 0 },
+                code: 'SUC_UPD_00000',
+                result: { acknowledged: true, matchedCount: match ? 1 : 0, modifiedCount: match ? 1 : 0 },
             };
         },
     };
@@ -159,7 +162,7 @@ function fixture(t) {
         DefaultEventService: {
             publish: async (event) => {
                 events.push(event);
-                return { code: 'SUC_TEST' };
+                return { code: 'SUC_EVNT_00000' };
             },
         },
     };
@@ -198,6 +201,32 @@ function fixture(t) {
             }),
     };
 }
+
+test('durable admission requires the original generated operation, scope and complete evidence', async (t) => {
+    const f = fixture(t);
+    const patch = { feature: { level: 2 } };
+    for (const read of [
+        { code: 'SUC_UPD_00000', result: [] },
+        { code: 'SUC_FIND_00000', result: [], failed: true },
+        { code: 'SUC_FIND_00000', result: [], total: 1 },
+    ]) {
+        const get = f.store.get;
+        try {
+            f.store.get = async () => read;
+            await assert.rejects(f.prepare(patch), /read was not acknowledged/);
+        } finally { f.store.get = get; }
+    }
+    const preview = await f.prepare(patch);
+    for (const modify of [
+        (receipt) => ({ ...receipt, code: 'SUC_UPD_00000' }),
+        (receipt) => ({ ...receipt, result: { ...receipt.result, tenant: 'other' } }),
+        (receipt) => ({ ...receipt, result: { ...receipt.result, governedProperties: {} } }),
+    ]) {
+        f.store.save = async ({ model }) => modify({ code: 'SUC_SAVE_00000', result: model });
+        await assert.rejects(f.owner.commit(f.request, patch, preview), { code: 'ERR_DYN_PROPERTY_RECOVERY_UNCONFIRMED' });
+        assert.equal(f.current().tenant.feature.level, 1);
+    }
+});
 
 test('property read fences preserve approved policy and audit until exact owner release', async (t) => {
     const f = fixture(t);
@@ -413,10 +442,13 @@ test('concurrent consumers cannot acquire the same revision and contradictory re
     });
     await assert.rejects(f.owner.read(f.request));
     for (const response of [
-        { code: 'SUC_TEST', error: 'failed', result: { matchedCount: 1 } },
-        { code: 'SUC_TEST', result: { matchedCount: 1, errors: ['partial'] } },
-        { code: 'SUC_TEST', result: { matchedCount: 0 } },
-        { code: 'SUC_TEST', result: { matchedCount: 1, acknowledged: false } },
+        { code: 'SUC_SAVE_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } },
+        { code: 'SUC_UPD_00000', failed: true, result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } },
+        { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 0 } },
+        { code: 'SUC_UPD_00000', error: 'failed', result: { matchedCount: 1 } },
+        { code: 'SUC_UPD_00000', result: { matchedCount: 1, errors: ['partial'] } },
+        { code: 'SUC_UPD_00000', result: { matchedCount: 0 } },
+        { code: 'SUC_UPD_00000', result: { matchedCount: 1, acknowledged: false } },
     ])
         assert.throws(() => fences.acknowledge(response));
 });
@@ -446,6 +478,53 @@ test('durable values and audit commit together and restore after restart without
     await f.owner.restore();
     assert.equal(f.current().tenant.feature.level, 2);
     assert.equal(f.current().tenant.unrelated, 'new default');
+});
+
+test('upgraded restore preserves historic evidence and applies only supported properties', async (t) => {
+    const f = fixture(t);
+    const bindings = SERVICE.DefaultConfigurationBindingService;
+    const legacyPatch = {
+        profileTenantProvisioning: { enabled: true },
+        redisLocalResetMaintenance: { maximumKeys: 1000 },
+        identityGovernance: {
+            migration: { runtimeDeploymentBootstrapEnabled: false },
+            serviceScopeManagement: { maximumScopes: 10 },
+        },
+        profileCouponNotifications: { enabled: true, maximumRecipients: 9 },
+        digitalCore: { couponReminders: { enabled: false, leadTimeSeconds: 60 } },
+    };
+    const legacyChange = { identityGovernance: { migration: { runtimeDeploymentBootstrapEnabled: true } } };
+    SERVICE.DefaultConfigurationBindingService = { ...bindings, getRetiredPropertyPaths: () => new Map() };
+    try {
+        await f.owner.commit(f.request, legacyPatch, await f.prepare(legacyPatch));
+        await f.owner.commit(f.request, legacyChange, await f.prepare(legacyChange));
+    } finally {
+        SERVICE.DefaultConfigurationBindingService = bindings;
+    }
+    const oldRecord = structuredClone([...f.rows.values()][0]);
+    assert.equal(oldRecord.governedProperties.values.find((entry) => entry.path === 'identityGovernance').value.migration.runtimeDeploymentBootstrapEnabled, true);
+
+    f.restart();
+    f.current().tenant.profile = { tenantProvisioning: { runtimeDeploymentBootstrapEnabled: true } };
+    await f.owner.restore();
+    assert.equal(f.current().tenant.profileTenantProvisioning, undefined);
+    assert.equal(f.current().tenant.redisLocalResetMaintenance, undefined);
+    assert.equal(f.current().tenant.identityGovernance.migration.runtimeDeploymentBootstrapEnabled, undefined);
+    assert.equal(f.current().tenant.identityGovernance.serviceScopeManagement.maximumScopes, 10);
+    assert.deepEqual(f.current().tenant.profileCouponNotifications, { maximumRecipients: 9 });
+    assert.deepEqual(f.current().tenant.digitalCore.couponReminders, { leadTimeSeconds: 60 });
+    assert.equal(f.current().tenant.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled, true);
+    assert.deepEqual(f.current().other, {});
+    assert.deepEqual(await f.owner.read(f.request), oldRecord);
+    assert.deepEqual(f.owner.appliedRevisions.get('tenant'), { sequence: 2, revision: oldRecord.revision });
+    assert.equal(f.writes(), 2);
+
+    await assert.rejects(f.owner.prepareRollback(f.request, oldRecord.revision), /Retired runtime property path/);
+    const supportedChange = { digitalCore: { couponReminders: { leadTimeSeconds: 90 } } };
+    await f.owner.commit(f.request, supportedChange, await f.prepare(supportedChange));
+    assert.equal(f.current().tenant.digitalCore.couponReminders.leadTimeSeconds, 90);
+    assert.equal(f.current().tenant.digitalCore.couponReminders.enabled, undefined);
+    assert.deepEqual((await f.owner.read(f.request)).governedProperties.audit.slice(0, 2), oldRecord.governedProperties.audit);
 });
 
 test('competing or stale reviewed changes cannot replace a committed revision', async (t) => {
@@ -636,15 +715,26 @@ test('missing state, damaged audit and overlapping persisted paths fail without 
     await assert.rejects(() => f.owner.refresh(f.request), /state is missing/);
 });
 
-test('a resolved publisher rejection is pending, not a propagation success', async (t) => {
-    const f = fixture(t),
-        patch = { feature: { level: 2 } };
-    SERVICE.DefaultEventService.publish = async () => ({ code: 'ERR_EVENT' });
-    assert.equal(
-        (await f.owner.commit(f.request, patch, await f.prepare(patch))).data
-            .propagation,
-        'PENDING',
-    );
+test('a skipped, partial or rejected publication leaves the acknowledged local commit pending propagation', async (t) => {
+    const f = fixture(t);
+    const receipts = [
+        { code: 'ERR_EVENT' },
+        { code: 'SUC_UPD_00000' },
+        { code: 'SUC_EVNT_00000', failed: true },
+        { code: 'SUC_EVNT_00000', result: { acknowledged: false } },
+        { code: 'SUC_EVNT_00000', result: { code: 'SUC_EVNT_00001' } },
+        { code: 'SUC_EVNT_00002', result: { skipped: true, reason: 'remote_event_publish_disabled' } },
+        { code: 'SUC_EVNT_00001' },
+        { code: 'SUC_CUSTOM_EVENT', result: { skipped: true } },
+    ];
+    for (const [index, response] of receipts.entries()) {
+        SERVICE.DefaultEventService.publish = async () => response;
+        const patch = { feature: { level: index + 2 } };
+        const { data } = await f.owner.commit(f.request, patch, await f.prepare(patch));
+        assert.equal(data.durable, true);
+        assert.equal(data.propagation, 'PENDING');
+        assert.equal(f.current().tenant.feature.level, index + 2);
+    }
 });
 
 test('replacing an object with a scalar and back never resurrects removed descendants after restart', async (t) => {
@@ -773,6 +863,32 @@ test('path commands reject unsafe, secret, overlapping, array-member and non-dur
         /durable persistence/,
     );
     assert.equal(f.writes(), 0);
+});
+
+test('retired paths reject new object proposals and path commands before commit', async (t) => {
+    const f = fixture(t);
+    const retiredProposals = [
+        { profileTenantProvisioning: { enabled: true } },
+        { identityGovernance: { migration: { runtimeDeploymentBootstrapEnabled: false } } },
+        { profileCouponNotifications: { enabled: true } },
+        { digitalCore: { couponReminders: { enabled: true } } },
+        { backofficeLocalReset: { enabled: true } },
+        { $propertyPatch: { version: 1, values: [], missingPaths: ['profileCouponNotifications.enabled'] } },
+        { $propertyPatch: { version: 1, values: [{ path: 'digitalCore', value: { couponReminders: { enabled: true } } }], missingPaths: [] } },
+    ];
+    for (const proposal of retiredProposals)
+        await assert.rejects(f.prepare(proposal), /Retired runtime property path/);
+    const allowed = {
+        profile: { tenantProvisioning: { runtimeDeploymentBootstrapEnabled: false } },
+        apiExposure: { categories: { profileTenantProvisioning: { enabled: true } } },
+        digitalCore: { couponReminders: { leadTimeSeconds: 90 } },
+    };
+    const approved = await f.prepare(allowed);
+    await assert.rejects(f.owner.commit(f.request, retiredProposals[0], approved), /Retired runtime property path/);
+    assert.equal(f.writes(), 0);
+    await f.owner.commit(f.request, allowed, approved);
+    assert.deepEqual(f.current().tenant.profile, allowed.profile);
+    assert.deepEqual(f.current().tenant.apiExposure, allowed.apiExposure);
 });
 
 test('rollback request preparation uses the owner and refuses mixed client patches', async (t) => {

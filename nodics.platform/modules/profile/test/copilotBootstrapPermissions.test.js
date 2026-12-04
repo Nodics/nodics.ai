@@ -12,7 +12,14 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 
-/** @module profile/test/copilotBootstrapPermissions @description Protects forward-only bootstrap Copilot administration and ordinary-user permission boundaries. @layer test @owner profile */
+/**
+ * @module profile/test/copilotBootstrapPermissions
+ * @description Protects forward-only bootstrap Copilot administration and ordinary-user permission
+ *   boundaries.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -39,7 +46,7 @@ test("module-owned bootstrap declares Copilot grants only for the runtime admini
   for (const group of groups.filter(group => group.code !== administrator.code))
     assert.deepEqual((group.permissions || []).filter(grant => added.includes(grant)).sort(),
       group.code === "adminGroup" ? [...historicalAdminReads].sort() : [], group.code + ' must preserve its exact historical boundary');
-  assert.equal(active.version, '0.0.1');
+  require('./helpers/identityCatalogueFixture').assertHistoricalRelease('profile:init-v001', active);
   assert(!Object.keys(active.files).some(file => file.includes('/records/groups/')));
   assert.equal(active.sourceRoot, "init-v001");
   assert.equal(manifest.retainedRoots, undefined);

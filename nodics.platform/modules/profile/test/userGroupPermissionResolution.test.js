@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module profile/test/userGroupPermissionResolution.test
+ * @description Checks group permission resolution and inherited grants through the Profile identity
+ *   catalogue.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require("assert");
 const path = require("path");
 const _ = require("lodash");
@@ -527,7 +536,7 @@ assert.strictEqual(apiAdminEmployee.principalType, "service");
 assert.strictEqual(apiAdminEmployee.apiKeyStatus, "active");
 assert.strictEqual(
   apiAdminEmployee.identityMigrationVersion,
-  authProperties.identityGovernance.migration.version,
+  require("../src/service/identity/defaultIdentityGovernanceMigrationService").getPolicy().version,
 );
 assert.equal(documentationAuthorEmployee, undefined);
 assert.equal(axisViewerEmployee, undefined);

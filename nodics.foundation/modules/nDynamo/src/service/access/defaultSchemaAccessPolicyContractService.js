@@ -119,6 +119,7 @@ module.exports = {
     validatePolicy: function (policy) {
         let normalized = this.normalizePolicy(policy);
         let errors = [];
+        this.collectScopeErrors(policy || {}, errors);
         this.collectRequiredFieldErrors(normalized, errors);
         this.collectActionErrors(normalized, errors);
         this.collectEffectErrors(normalized, errors);
@@ -128,6 +129,26 @@ module.exports = {
             errors: errors,
             policy: normalized
         };
+    },
+
+    /** Checks optional scope fields before normalization can turn malformed input into an unrestricted policy. */
+    collectScopeErrors: function (policy, errors) {
+        const invalid = field => errors.push(this.createValidationError(field, 'invalid', 'Invalid schema access policy ' + field));
+        for (const field of ['appliesToTenants', 'userGroups']) {
+            const values = policy[field];
+            if (values !== undefined && (!Array.isArray(values) || values.some(value => typeof value !== 'string' || !value.trim()))) invalid(field);
+        }
+        for (const field of ['moduleName', 'schemaName', 'propertyName', 'status']) {
+            if (policy[field] !== undefined && (typeof policy[field] !== 'string' || !policy[field].trim())) invalid(field);
+        }
+        if (policy.priority !== undefined && !Number.isFinite(policy.priority)) invalid('priority');
+        for (const field of ['effectiveFrom', 'effectiveUntil']) {
+            const value = policy[field];
+            if (value != null && (!(typeof value === 'string' || value instanceof Date) || !Number.isFinite(new Date(value).getTime()))) invalid(field);
+        }
+        if (policy.effectiveFrom != null && policy.effectiveUntil != null &&
+            new Date(policy.effectiveFrom).getTime() > new Date(policy.effectiveUntil).getTime()) invalid('effectiveUntil');
+        if (policy.condition !== undefined && (!policy.condition || typeof policy.condition !== 'object' || Array.isArray(policy.condition))) invalid('condition');
     },
 
     /**

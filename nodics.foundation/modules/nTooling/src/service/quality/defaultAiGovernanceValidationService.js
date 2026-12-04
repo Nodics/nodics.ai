@@ -15,7 +15,7 @@ const path = require('path');
 /**
  * @module nTooling/service/quality/defaultAiGovernanceValidationService
  * @description Validates portable AI-agent governance files, canonical module guidance, README casing, tool bridge files, and generated-context entrypoints across a Nodics workspace.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may add stricter AI governance checks, but must preserve AGENTS.md as the canonical portable instruction contract.
  */
@@ -316,6 +316,31 @@ module.exports = exportedService = {
         }
         if (manifest.canonicalInstructionFile !== 'AGENTS.md') {
             (this.fail || exportedService.fail).call(this, failures, 'AI manifest canonicalInstructionFile must be AGENTS.md');
+        }
+        if (manifest.moduleDocumentationDirectory !== 'data/docs-v001') {
+            (this.fail || exportedService.fail).call(this, failures, 'AI manifest must point module documentation to the owner CMS data release');
+        }
+        if (manifest.globalAiGuidance !== globalGuidanceIndex) {
+            (this.fail || exportedService.fail).call(this, failures, 'AI manifest must point to the repository nSetup guidance index');
+        }
+        for (const key of ['contractsDirectory', 'standardsDirectory', 'playbooksDirectory', 'templatesDirectory', 'promptsDirectory']) {
+            const directory = manifest[key];
+            if (directory !== path.posix.join(globalGuidanceRoot, key.replace('Directory', '')) ||
+                !fs.statSync(path.join(rootPath, directory), { throwIfNoEntry: false })?.isDirectory()) {
+                (this.fail || exportedService.fail).call(this, failures, 'AI manifest has an invalid repository guidance directory: ' + key);
+            }
+        }
+        if (!Array.isArray(manifest.generatedAiContextExclusions) || !manifest.generatedAiContextExclusions.includes(globalGuidanceRoot)) {
+            (this.fail || exportedService.fail).call(this, failures, 'AI manifest must exclude the authored nSetup guidance from generated context');
+        }
+        if (!Array.isArray(manifest.toolBridgeTemplates)) {
+            (this.fail || exportedService.fail).call(this, failures, 'AI manifest tool bridge templates must be a list');
+        }
+        for (const name of Array.isArray(manifest.toolBridgeTemplates) ? manifest.toolBridgeTemplates : []) {
+            if (typeof name !== 'string' || path.posix.normalize(name) !== name || !name.startsWith(manifest.templatesDirectory + '/') ||
+                !fs.statSync(path.join(rootPath, name), { throwIfNoEntry: false })?.isFile()) {
+                (this.fail || exportedService.fail).call(this, failures, 'AI manifest tool bridge template must resolve from the repository root: ' + name);
+            }
         }
         if (manifest.humanReadmeFile !== 'README.md') {
             (this.fail || exportedService.fail).call(this, failures, 'AI manifest humanReadmeFile must be README.md');

@@ -30,6 +30,20 @@ const runnerPath = path.join(repositoryRoot, 'nodics.foundation/modules/nTest/sr
 const cleanRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-generated-test-empty-'));
 
 try {
+    const runners = [
+        [require(runnerPath), 'collectGeneratedTests'],
+        [require('../src/service/tooling/defaultRouteContractTestRunnerService'), 'collectRouteContractTests'],
+        [require('../src/service/tooling/defaultCapabilityBehaviorTestRunnerService'), 'collectCapabilityBehaviorTests'],
+    ];
+    const testDir = path.join(cleanRoot, 'test', 'gen', 'api');
+    fs.mkdirSync(testDir, {recursive:true});
+    const regular = path.join(testDir, 'OwnerRouteContract.test.js');
+    fs.writeFileSync(regular, '// @nodics-capability-behavior');
+    fs.symlinkSync(regular, path.join(testDir, 'AliasRouteContract.test.js'));
+    for (const [runner, method] of runners) {
+        assert.deepStrictEqual(runner[method](testDir), [regular]);
+    }
+    fs.rmSync(path.join(cleanRoot, 'test'), {recursive:true});
     const result = spawnSync(process.execPath, [runnerPath], {
         cwd: cleanRoot,
         env: Object.assign({}, process.env, { NODICS_HOME: cleanRoot }),

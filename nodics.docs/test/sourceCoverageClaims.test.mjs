@@ -9,7 +9,9 @@
 
  */
 
-/** @module nodics.docs/test/sourceCoverageClaims @description Rejects invalid depth claims and preserves the distinction between documentation and implementation evidence. @layer test @owner nodics.docs */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/sourceCoverageClaims @description Rejects invalid depth claims and preserves the distinction between documentation and implementation evidence. @layer test @owner nodics.docs */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';

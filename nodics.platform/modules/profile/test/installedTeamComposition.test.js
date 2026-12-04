@@ -11,11 +11,14 @@
 "use strict";
 /**
  * @module profile/test/installedTeamComposition
- * @description Opt-in loopback disposable Team/Mongo generated-CAS/Redis-stamp composition. No installed business personas or qualification changes.
+ * @description Opt-in loopback disposable Team/Mongo generated-CAS/Redis-stamp composition. No installed
+ *   business personas or qualification changes.
  * @layer test
  * @owner profile
- * @sideEffects With both explicit provider opt-ins, writes random fixture records/keys and removes only those records/keys.
- * Run: NODICS_PROFILE_INSTALLED_TEAM_MONGO_URI=mongodb://127.0.0.1:27017 NODICS_PROFILE_INSTALLED_TEAM_REDIS_URL=redis://127.0.0.1:6379 node --test <this file>
+ * @sideEffects With both explicit provider opt-ins, writes random fixture records/keys and removes only
+ *   those records/keys. Run: NODICS_PROFILE_INSTALLED_TEAM_MONGO_URI=mongodb://127.0.0.1:27017
+ *   NODICS_PROFILE_INSTALLED_TEAM_REDIS_URL=redis://127.0.0.1:6379 node --test <this file>
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
@@ -84,6 +87,11 @@ test(
         "committed WITHDRAW lost ack repairs through original command without a second assignment write",
         async () => {
           const f = await installed.scenario();
+          await assert.rejects(f.m.verifyAdministrator(f.original, "unrelated"));
+          await assert.rejects(f.m.verifyAdministrator({ ...f.original, tenant: "unrelated" }, f.enterprise.code));
+          f.original.authData.permissions = [];
+          await assert.rejects(f.m.verifyAdministrator(f.original, f.enterprise.code));
+          f.original.authData.permissions = ["profile.enterpriseAccess.assign"];
           f.faults.assignmentAck = true;
           await assert.rejects(
             f.team.withdrawInvitation(f.original),

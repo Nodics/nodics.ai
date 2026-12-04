@@ -9,5 +9,22 @@
 
  */
 
-/** @module paypalProvider/nodics @description Declares the PayPal Provider capability lifecycle. @layer module @owner paypalProvider */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module paypalProvider/nodics
+ * @description Declares the PayPal Provider capability lifecycle.
+ * @layer module
+ * @owner paypalProvider
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of paypalProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of paypalProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

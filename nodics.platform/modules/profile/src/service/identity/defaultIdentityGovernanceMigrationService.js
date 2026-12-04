@@ -9,6 +9,9 @@
 
  */
 
+
+const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+
 /**
  * @module profile/service/identity/DefaultIdentityGovernanceMigrationService
  * @description Owns read-only cross-tenant identity assessment and legacy tenant-scoped migration, audit, rollback and service-key rotation.
@@ -16,6 +19,9 @@
  * @owner profile
  * @override Project modules may override migration policy and persistence while preserving preview safety, credential redaction, and change-set rollback.
  */
+const { confirmedModuleResult } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const structuralMigrationVersion = 5;
 const reviewedMigrationPlans = new WeakMap();
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
@@ -450,7 +456,7 @@ module.exports = {
       request.tenant !== tenant ||
       auth.entCode !== CONFIG.get("defaultEnterprise") ||
       !groups.includes("runtimeConfigAdminUserGroup") ||
-      groups.includes("serviceAccountUserGroup") ||
+      excludesHumanEligibilityByServiceGroup(groups) ||
       !Array.isArray(auth.permissions) ||
       !auth.permissions.includes("identity.migration.preview")
     ) {
@@ -610,13 +616,9 @@ module.exports = {
         ),
       );
       if (
-        !response ||
-        response.success === false ||
-        typeof response.code !== "string" ||
-        !response.code.startsWith("SUC_") ||
+        response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
         !Array.isArray(response.result) ||
-        (response.errors !== undefined &&
-          (!Array.isArray(response.errors) || response.errors.length)) ||
+        [response.total, response.totalCount].some(total => total !== undefined && total !== response.count) ||
         !Number.isSafeInteger(response.count) ||
         response.count < 0 ||
         response.result.length > context.policy.pageSize ||
@@ -1030,9 +1032,9 @@ module.exports = {
       this.rejectAssessment();
     }
   },
-  /** Returns the effective layered identity migration policy. */
+  /** Combines deployment admission controls with the revision of this structural migration algorithm. */
   getPolicy: function () {
-    return CONFIG.get("identityGovernance").migration || {};
+    return { ...CONFIG.get("identityGovernance")?.migration, version: structuralMigrationVersion };
   },
   /** Resolves the tenant receiving migration operations. */
   getTenant: function (request) {
@@ -1149,7 +1151,7 @@ module.exports = {
         isService &&
         (Boolean(principal.apiKey) ||
           !principal.apiKeyHash ||
-          principal.identityMigrationVersion !== (policy.version || 1)),
+          principal.identityMigrationVersion !== policy.version),
       revokeLegacyAPIKey: isService && Boolean(principal.apiKey),
       ownerId: type === "customer" ? principal.loginId : principal.ownerId,
       ownerType: type === "customer" ? "customer" : principal.ownerType,
@@ -1158,7 +1160,7 @@ module.exports = {
           ? principal.createdBy || principal.loginId
           : principal.createdBy,
       updatedBy: type === "customer" ? principal.loginId : principal.updatedBy,
-      identityMigrationVersion: policy.version || 1,
+      identityMigrationVersion: policy.version,
     };
   },
   /** Builds address and contact ownership backfill changes from customer references. */
@@ -1271,7 +1273,7 @@ module.exports = {
       }
     });
     return {
-      migrationVersion: this.getPolicy().version || 1,
+      migrationVersion: this.getPolicy().version,
       changes: changes,
       changeCount: changes.length,
       serviceKeyRotationsRequired: serviceKeyRotationsRequired,
@@ -1310,13 +1312,7 @@ module.exports = {
     }
     const acknowledged = (response) => {
       if (
-        !response ||
-        !/^SUC_/.test(response.code || "") ||
-        response.success === false ||
-        response.error ||
-        (response.errors &&
-          (!Array.isArray(response.errors) || response.errors.length)) ||
-        response.result?.acknowledged !== true ||
+        confirmedModuleResult(response, "SUC_UPD_00000")?.acknowledged !== true ||
         response.result?.matchedCount !== 1
       )
         throw new CLASSES.NodicsError(
@@ -1382,7 +1378,7 @@ module.exports = {
       const response = await SERVICE.DefaultIdentityMigrationAuditService.save(
         this.systemRequest(request, { model }),
       );
-      SERVICE.DefaultEnterpriseRegistrationService.assertWrite(response);
+      SERVICE.DefaultEnterpriseRegistrationService.assertWrite(response, "save");
     } catch (error) {
       failure = error;
     }
@@ -1563,10 +1559,11 @@ module.exports = {
         ),
       );
     return SERVICE.DefaultIdentityMigrationAuditService.get(
-      this.systemRequest(request, { query: { code: payload.auditCode } }),
+      this.systemRequest(request, { query: { code: payload.auditCode }, searchOptions: { pageSize: 2, pageNumber: 1 } }),
     ).then((result) => {
-      let audit = result.result && result.result[0];
-      if (!audit || !audit.preview || !Array.isArray(audit.preview.changes))
+      const audit = result?.result?.[0];
+      if (!isCompleteGeneratedFind(result, 1) || audit?.code !== payload.auditCode ||
+          (audit.tenant !== undefined && audit.tenant !== this.getTenant(request)) || !audit.preview || !Array.isArray(audit.preview.changes))
         throw new CLASSES.NodicsError(
           "ERR_AUTH_00003",
           "Identity migration audit change set was not found",
@@ -1824,8 +1821,7 @@ module.exports = {
           searchOptions: { pageSize: 2, pageNumber: 1 },
         }));
         bound();
-        if (!/^SUC_/.test(result?.code || "") || result.error || result.success === false ||
-          result.errors && (!Array.isArray(result.errors) || result.errors.length) || result.count !== 1 || result.result?.length !== 1) fail();
+        if (!isCompleteGeneratedFind(result, 1) || result.count !== 1 || result.result.length !== 1) fail();
         const person = result.result[0];
         if (!person?._id || person.code !== command.principalCode || person.loginId !== command.loginId ||
           person.active !== true || person.disabled || person.registrationSuspended || person.principalType !== "service" ||
@@ -1874,7 +1870,7 @@ module.exports = {
       }));
       bound();
       SERVICE.DefaultEnterpriseRegistrationService.assertWrite(updated);
-      if (updated.result?.acknowledged !== true || updated.result.matchedCount !== 1) fail();
+      if (!isConfirmedGeneratedRevisionUpdate(updated)) fail();
       stage = "READBACK";
       const saved = await read();
       if (!isDeepStrictEqual(saved.apiKeyScopes, command.scopeCodes) || saved.authVersion <= command.expectedAuthVersion ||
@@ -1890,99 +1886,57 @@ module.exports = {
   },
 
   /** Activates a client-generated replacement key for a verified service principal. */
-  rotateServiceKey: function (request) {
+  rotateServiceKey: async function (request) {
     const policy = this.getPolicy();
-    let payload = request.identityMigration || {};
-    if (
-      !payload.principalCode ||
-      typeof payload.newApiKey !== "string" ||
-      payload.newApiKey.length < 32
-    )
-      return Promise.reject(
-        new CLASSES.NodicsError(
-          "ERR_AUTH_00003",
-          "principalCode and a client-generated API key of at least 32 characters are required",
-        ),
+    const payload = structuredClone(request.identityMigration || {});
+    if (typeof payload.principalCode !== "string" || !payload.principalCode.trim())
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "A service principal code is required");
+    SERVICE.DefaultAPIKeyCredentialService.validateNewApiKey(payload.newApiKey);
+    const tenant = this.getTenant(request), actor = structuredClone(request.authData), authorization = request.authorization;
+    const assertBound = () => {
+      if (this.getTenant(request) !== tenant || !isDeepStrictEqual(request.authData, actor) || request.authorization !== authorization)
+        throw new CLASSES.NodicsError("ERR_AUTH_00003", "Credential mutation authority changed");
+    };
+    const read = await SERVICE.DefaultEmployeeService.get(this.systemRequest(request, {
+      query: { code: payload.principalCode }, options: { recursive: false, skipItemCache: true },
+      searchOptions: { pageSize: 2, pageNumber: 1 },
+    }));
+    assertBound();
+    const principal = read?.result?.[0];
+    if (!isCompleteGeneratedFind(read, 1) || read.count !== 1 || !principal?._id ||
+        principal.code !== payload.principalCode || !principal.loginId || principal.principalType !== "service" ||
+        !Array.isArray(principal.userGroups) || !principal.userGroups.includes(CONFIG.get("identityGovernance").principalPolicy.serviceGroup))
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "API keys may only be rotated for service principals");
+    const scopes = [...new Set([].concat(payload.apiKeyScopes || principal.apiKeyScopes || []).filter(Boolean))];
+    await SERVICE.DefaultIdentityCatalogueService.requirePermissions(scopes);
+    assertBound();
+    const keyPolicy = CONFIG.get("authSecurity").apiKey || {};
+    const credential = SERVICE.DefaultAPIKeyCredentialService.prepare(payload.newApiKey);
+    if (keyPolicy.requireScopes === true && scopes.length === 0)
+      throw new CLASSES.NodicsError(
+        "ERR_AUTH_00003",
+        "At least one governed API-key scope is required",
       );
-    return SERVICE.DefaultEmployeeService.get(
-      this.systemRequest(request, {
-        query: { code: payload.principalCode },
-      }),
-    ).then(async (result) => {
-      let principal = result.result && result.result[0];
-      if (
-        !principal ||
-        principal.principalType !== "service" ||
-        !(principal.userGroups || []).includes(CONFIG.get("identityGovernance").principalPolicy.serviceGroup)
-      )
-        throw new CLASSES.NodicsError(
-          "ERR_AUTH_00003",
-          "API keys may only be rotated for service principals",
-        );
-      let keyPolicy = CONFIG.get("authSecurity").apiKey || {};
-      let credential = SERVICE.DefaultAPIKeyCredentialService.prepare(
-        payload.newApiKey,
+    credential.apiKeyScopes = scopes;
+    if (keyPolicy.defaultLifetimeSeconds)
+      credential.apiKeyExpiresAt = new Date(
+        Date.now() + keyPolicy.defaultLifetimeSeconds * 1000,
       );
-      let scopes = Array.from(
-        new Set(
-          []
-            .concat(
-              payload.apiKeyScopes ||
-                principal.apiKeyScopes ||
-                [],
-            )
-            .filter(Boolean),
-        ),
-      );
-      await SERVICE.DefaultIdentityCatalogueService.requirePermissions(scopes);
-      if (keyPolicy.requireScopes === true && scopes.length === 0)
-        throw new CLASSES.NodicsError(
-          "ERR_AUTH_00003",
-          "At least one governed API-key scope is required",
-        );
-      credential.apiKeyScopes = scopes;
-      if (keyPolicy.defaultLifetimeSeconds)
-        credential.apiKeyExpiresAt = new Date(
-          Date.now() + keyPolicy.defaultLifetimeSeconds * 1000,
-        );
-      return SERVICE.DefaultEmployeeService.update(
-        this.systemRequest(request, {
-          query: { code: principal.code, loginId: principal.loginId },
-          model: {
-            $set: Object.assign(
-              {
-                principalType: principal.principalType,
-                userGroups: principal.userGroups,
-              },
-              credential,
-            ),
-            $unset: { apiKey: 1 },
-          },
-        }),
-      )
-        .then(() =>
-          this.saveAudit(request, {
-            code:
-              "serviceKeyRotation_" +
-              this.getTenant(request) +
-              "_" +
-              Date.now(),
-            active: true,
-            migrationVersion: policy.version || 1,
-            status: "CREDENTIAL_ROTATED",
-            tenant: this.getTenant(request),
-            requestedBy: this.getActor(request),
-            result: { principalCode: principal.code },
-            correlationId: request.correlationId,
-          }),
-        )
-        .then(() => ({
-          code: "SUC_SYS_00000",
-          data: {
-            principalCode: principal.code,
-            status: "CREDENTIAL_ROTATED",
-          },
-        }));
+    const match = { _id: principal._id, code: principal.code, loginId: principal.loginId,
+      principalType: principal.principalType, userGroups: principal.userGroups };
+    for (const key of ["authVersion", "apiKeyHash", "apiKeyStatus", "apiKeyScopes", "active"])
+      match[key] = Object.hasOwn(principal, key) ? principal[key] : { $exists: false };
+    const updated = await SERVICE.DefaultEmployeeService.update(this.systemRequest(request, {
+      query: match, model: { $set: credential, $unset: { apiKey: 1 } }, options: { upsert: false },
+    }));
+    assertBound();
+    if (!isConfirmedGeneratedRevisionUpdate(updated) || updated.result?.acknowledged !== true)
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "Credential rotation was not acknowledged");
+    await this.saveAudit(request, {
+      code: "serviceKeyRotation_" + tenant + "_" + crypto.randomUUID(), active: true,
+      migrationVersion: policy.version, status: "CREDENTIAL_ROTATED", tenant,
+      requestedBy: this.getActor(request), result: { principalCode: principal.code }, correlationId: request.correlationId,
     });
+    return { code: "SUC_SYS_00000", data: { principalCode: principal.code, status: "CREDENTIAL_ROTATED" } };
   },
 };

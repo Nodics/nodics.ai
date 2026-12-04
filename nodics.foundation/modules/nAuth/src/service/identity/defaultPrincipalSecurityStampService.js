@@ -14,7 +14,7 @@
  * @description Maintains tenant-scoped principal security stamps in the auth
  * cache. Production deployments should use a shared auth-cache engine.
  * @layer service
- * @owner nAuth
+ * @owner auth
  * @override Project modules may integrate distributed IAM session-version storage while preserving fail-closed validation.
  */
 module.exports = {
@@ -57,24 +57,20 @@ module.exports = {
             policy.allowMissingStamp !== true;
         if (!strictStamp && refreshPolicy.requireDistributedCache !== true)
             return Promise.resolve(true);
-        let cache = CONFIG.get("cache") || {};
-        let cacheModuleName = this.getCacheModuleName();
-        let moduleCache = cache[cacheModuleName] || {};
-        let channel = (moduleCache.channels && moduleCache.channels.auth) || {};
-        let profileEngines = moduleCache.engines || {};
-        let defaultEngines = (cache.default && cache.default.engines) || {};
-        let engine =
-            profileEngines[channel.engine] ||
-            defaultEngines[channel.engine] ||
-            {};
+        const cache = CONFIG.get("cache");
+        const owner = SERVICE.DefaultCacheConfigurationService;
+        const moduleCache = owner?.resolveModuleCacheConfiguration?.(this.getCacheModuleName(), cache);
+        const channel = moduleCache?.channels.auth || {};
+        const engine = moduleCache?.engines[channel.engine];
+        const capabilities = owner?.getEngineCapabilities?.(engine);
         if (
-            cache.enabled === false ||
-            channel.enabled === false ||
-            engine.enabled === false ||
+            cache?.enabled !== true ||
+            channel.enabled !== true ||
+            engine?.enabled !== true ||
             !channel.engine ||
-            engine.distributed !== true ||
-            engine.atomicConsume !== true ||
-            engine.atomicVersionWrite !== true ||
+            capabilities?.distributed !== true ||
+            capabilities?.atomicConsume !== true ||
+            capabilities?.atomicVersionWrite !== true ||
             channel.fallback === true
         ) {
             return Promise.reject(
@@ -219,29 +215,20 @@ module.exports = {
                       ),
                   );
         }
-        return SERVICE.DefaultAuthenticationProviderService.findToken(
-            this.getCacheModuleName(),
-            this.getKey(payload.tenant, principalId),
-        )
-            .then((stamp) => {
-                if (
-                    !stamp ||
-                    String(stamp.authVersion) !== String(payload.authVersion)
-                )
-                    throw new CLASSES.NodicsError(
-                        "ERR_AUTH_00001",
-                        "Authentication token security stamp is stale",
-                    );
-                return true;
-            })
-            .catch((error) => {
-                if (
-                    !runtimeBound &&
-                    (policy.failClosed === false ||
-                        policy.allowMissingStamp === true)
-                )
-                    return true;
+        let stamp;
+        try {
+            stamp = await SERVICE.DefaultAuthenticationProviderService.findToken(
+                this.getCacheModuleName(), this.getKey(payload.tenant, principalId),
+            );
+        } catch (error) {
+            if (error?.code !== "ERR_CACHE_00001") {
+                if (!runtimeBound && policy.failClosed === false) return true;
                 throw error;
-            });
+            }
+        }
+        if (stamp == null && !runtimeBound && policy.allowMissingStamp === true) return true;
+        if (!stamp || String(stamp.authVersion) !== String(payload.authVersion))
+            throw new CLASSES.NodicsError("ERR_AUTH_00001", "Authentication token security stamp is stale");
+        return true;
     },
 };

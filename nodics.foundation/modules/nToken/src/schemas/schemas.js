@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nToken/src/schemas/schemas
  * @description Defines nToken schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nToken
+ * @layer schema
+ * @owner token
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -48,6 +48,8 @@ module.exports = {
                     description: 'Generated token value',
                     default: 'DefaultTokenHandlerService.generateToken',
                 },
+                limit: { type: 'int', required: false, description: 'Remaining verification attempts for the issued token' },
+                singleUseToken: { type: 'boolean', required: false, description: 'Retire this token after its first verified use' },
                 expireAt: {
                     type: 'date',
                     required: true,

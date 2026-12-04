@@ -9,7 +9,13 @@
 
  */
 
-/** @module customerFeedback/service/DefaultCustomerFeedbackBackofficeCapabilityService @description Publishes the concrete customerFeedback-owned BackOffice capability projection. @layer service @owner customerFeedback */
+/**
+ * @module customerFeedback/service/DefaultCustomerFeedbackBackofficeCapabilityService
+ * @description Publishes the concrete customerFeedback-owned BackOffice capability projection.
+ * @layer service
+ * @owner customerFeedback
+ * @override A later active module can extend DefaultCustomerFeedbackBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "customer-engagement-customerFeedback",

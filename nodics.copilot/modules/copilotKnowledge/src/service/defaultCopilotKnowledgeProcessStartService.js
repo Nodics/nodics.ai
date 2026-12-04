@@ -25,7 +25,8 @@ module.exports = {
       moduleName: "workflow",
       local: false,
       connectionName: selected.target.connectionName,
-      targetAuthority: { publication: selected.target.publication },
+      targetAuthority: selected.target.authority || { publication: selected.target.publication },
+      secureTransport: { required: true }, followRedirects: false,
       tenant: request.tenant,
       header: { tenant: request.tenant },
       methodName: "POST",
@@ -33,7 +34,7 @@ module.exports = {
       timeoutMs: selected.target.timeoutMs,
       maxAttempts: 1,
       requestBody: {
-        sourceModule: "copilotApi",
+        sourceModule: selected.target.sourceModule || "copilotApi",
         definitionCode: selected.definitionCode,
         version: selected.version,
         instanceCode: selected.instanceCode,
@@ -45,8 +46,8 @@ module.exports = {
     });
     const instance = response?.data?.instance;
     if (
-      !/^SUC_/.test(response?.code || "") ||
-      [response, response?.data].some(
+      !["SUC_PROCESS_00007", "SUC_PROCESS_00000"].includes(response?.code) ||
+      [response, response?.data, instance].some(
         (value) =>
           !value ||
           value.error ||

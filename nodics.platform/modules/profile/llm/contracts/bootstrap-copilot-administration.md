@@ -1,7 +1,7 @@
 # Bootstrap Copilot Administration
 
 Profile owns employee groups and effective permissions; Copilot owns its API
-contracts. The unreleased `profile:init-v001` baseline `0.0.1` uses `init-v001`.
+contracts. The `profile:init-v001` source is selected from the [Profile manifest](../../data/manifest.json).
 Historical group snapshots are test fixtures, not additional importable releases.
 Human, guest, service identity and tenant placement records are preserved. No
 credential is reset by importing this data and no new identity store is introduced.
@@ -27,7 +27,7 @@ domain's own authorization remain additional checks.
 ## First Start And Upgrade
 
 1. Compose Profile and Copilot through the normal module hierarchy.
-2. Run the existing governed Init owner. A fresh install selects `0.0.1`.
+2. Preflight the Profile Init selection through nImport and verify its exact version and checksum before installation.
    Existing pre-rebase local installations require an approved fresh reset and
    re-import, not a downgrade, receipt edit or direct userGroup write. Future
    frozen releases advance through the normal forward-release contract.
@@ -35,10 +35,9 @@ domain's own authorization remain additional checks.
    A stale signed session is not proof that new permissions are effective.
 4. Refresh BackOffice discovery and open Copilot Settings and Knowledge Studio.
    Missing source/index or quota configuration still blocks the relevant action.
-5. Configure bounded provider accounting in the deployment layer and use local
-   Ollama for acceptance. Permission alone never enables paid-provider calls.
+5. Use the existing [Copilot budget administration](../../../../../nodics.copilot/modules/copilotProviders/modules/copilotProvider/llm/examples/allocation-administration.md) workflow for the Enterprise and its employees. Provider selection and budget allocation have independent owners.
 
-Bootstrap identity assessment pins `profile:init-v001` `0.0.1`. Its exact installed
+Bootstrap identity assessment pins `profile:init-v001` to the reviewed version in [Profile configuration](../../config/properties.js). Its exact installed
 provenance and review rules remain mandatory; advancing that selector does not
 qualify identity migration or customer onboarding.
 

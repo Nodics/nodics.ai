@@ -80,8 +80,10 @@ flowchart TD
     Check --> Prompt[Fresh evidence and current question]
 ```
 
-When groups are enabled, previous conversation messages are not resent to the
-provider. This conservative boundary prevents an old answer from restoring
+Axis reads the tenant's adopted group policy through the Knowledge owner for
+both its conversation context and its provider prompt. With active groups or
+an explicit group selection, the provider receives fresh evidence and the
+current question. This conservative boundary prevents an old answer from restoring
 knowledge excluded by current group selection or permissions. History remains
 visible through its existing owner-scoped conversation API; source-aware history
 redaction and a reauthorized multi-turn memory projection are not implemented.

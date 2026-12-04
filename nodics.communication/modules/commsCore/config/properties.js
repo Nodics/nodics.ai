@@ -8,7 +8,7 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsCore/config/properties @description Defines provider-neutral Communication delivery and retention defaults. @layer config @owner commsCore @override Projects configure providers and stricter policy through secured layered configuration. */
+/** @module commsCore/config/properties @description Defines provider-neutral Communication intent, rendering and delivery defaults. @layer config @owner commsCore @override Projects configure providers and stricter policy through secured layered configuration. */
 module.exports = {
   runtimeConfigurationSchemas: {
     telegramDelivery: {
@@ -29,7 +29,8 @@ module.exports = {
           type: "string",
           required: true,
           sensitive: true,
-          credentialReference: "telegram.bot.delivery",
+          credentialReferenceResolver: "DefaultCommunicationRuntimeService",
+          defaultCredentialReference: "telegram.bot.delivery",
           pattern: "^\\d+:[^\\s]+$",
           restartRequired: false,
           unconfiguredValues: ["", "sample", "placeholder", "changeme"],
@@ -46,6 +47,14 @@ module.exports = {
     },
   },
   communication: {
+    telegramDelivery: {
+      launchCredential: {
+        $config: "ref",
+        module: "profile",
+        path: "profileExternalIdentity.providers.TELEGRAM.launchCredential",
+        fallback: null,
+      },
+    },
     telegramInbound: {
       enabled: false,
       receivers: {},
@@ -53,13 +62,11 @@ module.exports = {
       maximumPayloadDepth: 16,
       maximumPayloadNodes: 4096,
     },
-    enabled: true,
-    defaultProvider: "local",
     trustedSourceModules: [],
     // Domain modules contribute fixed source-type validators; no delivery is enabled here.
     dispatchEligibilityOwners: {},
     sourceEligibilityTransport: {
-      timeoutMs: 10000, allowInsecureLoopback: false,
+      timeoutMs: 10000,
       maxResponseBytes: 8192,
       validation: { minimum: 1, maximum: 60000,
         responseBytes: { minimum: 1, maximum: 1048576 } },
@@ -99,9 +106,20 @@ module.exports = {
       dateTime: { locale: "en-GB", timeZone: "UTC" },
       maximumVariables: 50,
       maximumRenderedBytes: 65536,
-      rejectUnknownVariables: true,
     },
-    callbacks: { replayWindowSeconds: 300 },
-    retention: { evidenceDays: 365, inboxDays: 90 },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        commsCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
   },
 };

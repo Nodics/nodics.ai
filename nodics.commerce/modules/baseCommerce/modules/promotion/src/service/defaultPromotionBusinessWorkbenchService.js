@@ -11,8 +11,15 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { isAcknowledgedGeneratedFind } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
-/** @module promotion/service/defaultPromotionBusinessWorkbenchService @description Exposes fixed campaign discovery and safe search with separately qualified owner draft commands, without generic schema grants or financial/coupon evidence. @layer service @owner promotion */
+/**
+ * @module promotion/service/defaultPromotionBusinessWorkbenchService
+ * @description Exposes fixed campaign discovery and safe search with separately qualified owner draft commands, without generic schema grants or financial/coupon evidence.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionBusinessWorkbenchService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Refuses unconfirmed scope, descriptor or provider evidence without returning private data. */
     fail: function () { throw new CLASSES.NodicsError("ERR_PROMOTION_WORKBENCH_UNCONFIRMED"); },
@@ -104,12 +111,12 @@ module.exports = {
                 form: { sections: { details: { label: "Campaign draft", fields: draft.writableFields().filter(name => definition[name]) } },
                     defaultColumns: ["code", "name", "status", "versionId"] } };
             const projected = { ...schema, definition };
-            fields = utility.buildFields("promotion", projected, config);
+            fields = utility.buildFields("promotion", projected, config, context.tenant);
             editing = { operations: ["search", "read", "create", "update"],
                 // Existing Workbench editor shape; every write dispatches to the scoped owner, never raw CRUD.
                 mutationMode: "GENERATED_CRUD", mutationPolicy: { ...utility.buildMutationPolicy(config),
                     savePath: "PROMOTION_DRAFT_OWNER_COMMAND", lifecycle: "PUBLISHABLE", publishRequired: true, deleteStrategy: "NONE" },
-                authoring: { ...source.authoring, publishRequired: true, authoringAllowed: true }, form: utility.buildForm("promotion", projected, config),
+                authoring: { ...source.authoring, publishRequired: true, authoringAllowed: true }, form: utility.buildForm("promotion", projected, config, context.tenant),
                 concurrency: { mode: "COMPARE_AND_SET", field: "versionId", required: true, managed: true },
                 apiOperations: { capabilities, search, create, update,
                     delete: { method: "DELETE", path: "/business/promotions/drafts", apiVersion: "v0", active: false },
@@ -120,7 +127,7 @@ module.exports = {
             operations: ["search", "read"], mutationMode: "READ_ONLY", mutationPolicy: undefined,
             authoring: source.authoring ? { ...source.authoring, authoringAllowed: false } : undefined,
             relationships: [], aggregateOperations: [], form: undefined,
-            bulkCapabilities: { operations: [], maximumItems: 100, idempotencyRequired: true, outcomeMode: "AUTHORITATIVE_RESULT" },
+            bulkCapabilities: { ...source.bulkCapabilities, operations: [] },
             apiOperations: { capabilities, search }, ...editing,
             queryCapabilities: { ...query, searchableFields: [...new Set([
                 ...query.searchableFields.filter(name => visible.has(name)), ...(visible.has('name') ? ['name'] : [])])],
@@ -135,16 +142,15 @@ module.exports = {
         const context = this.context(request), descriptor = this.descriptor(request);
         const parser = SERVICE.DefaultSchemaSafeQueryService, service = SERVICE.DefaultPromotionService;
         if (!parser?.buildSearchInput || !service?.get) this.fail();
-        const input = parser.buildSearchInput(request.payload || {}, descriptor);
+        const input = parser.buildSearchInput(request.payload || {}, descriptor, context.tenant);
         if (!Number.isSafeInteger((input.pageNumber - 1) * input.pageSize)) this.fail();
         const response = await service.get({ tenant: context.tenant, authData: this.persistenceAuth(),
             query: { $and: [{ tenant: context.tenant, enterpriseCode: context.enterpriseCode }, input.query] },
             options: { recursive: false, skipItemCache: true },
             searchOptions: { ...input.searchOptions, projection: { ...input.searchOptions.projection, tenant: 1, enterpriseCode: 1 } } });
-        if (!isDeepStrictEqual(this.context(request), context) || !response ||
-            typeof response.code !== "string" || !response.code.startsWith("SUC_") || response.error || response.success === false ||
-            (Object.hasOwn(response, "acknowledged") && response.acknowledged !== true) ||
-            (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length)) ||
+        if (!isDeepStrictEqual(this.context(request), context) ||
+            response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+            Object.hasOwn(response, "data") || (Object.hasOwn(response, "acknowledged") && response.acknowledged !== true) ||
             !Array.isArray(response.result) || response.result.length > input.pageSize ||
             !Number.isSafeInteger(response.count) || response.count < response.result.length ||
             response.result.some(row => !row || typeof row !== "object" || Array.isArray(row) ||

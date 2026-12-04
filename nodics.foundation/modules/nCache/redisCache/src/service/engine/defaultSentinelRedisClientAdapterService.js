@@ -12,8 +12,8 @@
 /**
  * @module nCache/redisCache/service/engine/DefaultSentinelRedisClientAdapterService
  * @description Adapts an ioredis Sentinel client to the provider-neutral cache client contract.
- * @owner nCache/redisCache
- * @layer provider-adapter-service
+ * @owner redisCache
+ * @layer service
  * @override Later-loaded modules may replace individual adapter operations through the Nodics service registry.
  */
 module.exports = {
@@ -69,6 +69,11 @@ module.exports = {
     quit: async function (client) {
         if (client.status === 'end') return 'OK';
         const ended = new Promise(resolve => client.once('end', resolve));
+        if (client.status === 'wait') {
+            client.disconnect();
+            await ended;
+            return 'OK';
+        }
         try { return await client.quit(); }
         finally { client.disconnect(); await ended; }
     },

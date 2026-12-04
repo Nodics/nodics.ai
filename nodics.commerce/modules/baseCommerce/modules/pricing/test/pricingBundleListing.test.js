@@ -10,7 +10,15 @@
  */
 
 "use strict";
-/** @module pricing/test/pricingBundleListing @description Composes actual Digital listing coordination with Pricing immutable retention, pointer CAS, original receipts and activated price selection using isolated generated persistence and external owner I/O. @layer test @owner pricing */
+/**
+ * @module pricing/test/pricingBundleListing
+ * @description Composes actual Digital listing coordination with Pricing immutable retention, pointer CAS,
+ *   original receipts and activated price selection using isolated generated persistence and external owner
+ *   I/O.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const fixture = require("../../../../digitalCommerce/modules/digitalCore/test/bundlePublicationFixture.cjs");
 const digital = require("../../../../digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceAuctionService");
@@ -18,16 +26,46 @@ const prices = require("../src/service/defaultPricingBundleListingService");
 const publication = require("../src/service/defaultPricingPublicationService");
 const selection = require("../src/service/defaultPriceSelectionService");
 const clone = structuredClone;
+const { receiverFixture } = require("../../../../../test/helpers/policyRuntimeEnterprise");
+const concurrency = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultModelConcurrencyService");
+const targetSchemas = require("../src/schemas/schemas").pricing;
 
 /** Uses real Pricing target operations for initial book activation and every subsequent listing write. */
 async function setup(t, bookTerms = {}) {
   const f = fixture(t), pricing = clone(require("../config/properties").pricing), oldGet = CONFIG.get;
-  Object.assign(pricing.bundleListings, { enabled: true, qualified: true });
-  Object.assign(pricing.publication, { runtimeRole: "ONLINE", delivery: { enabled: true, rootCodes: ["rewards"] } });
+  pricing.bundleListings.enabled = true;
+  Object.assign(pricing.publication, { runtimeRole: "ONLINE" });
   CONFIG.get = key => key === "pricing" ? pricing : oldGet(key);
   Object.assign(SERVICE, { DefaultDigitalCommerceAuctionService: digital, DefaultPricingBundleListingService: prices,
     DefaultPricingPublicationService: publication, DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) } });
-  const tables = {}, state = { writes: 0 };
+  const tables = {}, state = { writes: 0, roots: ["rewards"], approvalEntries: [] };
+  SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({}, {
+    automaticBundleListing: () => {
+      if (state.revoked) throw Object.assign(new Error("Approval revoked"), { code: "ERR_AUTH_00003" });
+      return state.approvalEntries;
+    },
+  }, { product: { automaticBundlePublication: [] } });
+  const models = Object.fromEntries(["pricingPolicyRelease", "pricingPolicyPointer", "pricingPolicyReceipt"].map(schema => [
+    schema, { moduleName: "pricing", schemaName: schema, tenant: "tenant", primaryKey: "code",
+      versioned: false, rawSchema: clone(targetSchemas[schema]), compareAndSetItem() {} },
+  ]));
+  const findModels = NODICS.getModels, database = SERVICE.DefaultDatabaseModelHandlerService;
+  NODICS.getModels = (module, tenant) => module === "pricing" && tenant === "tenant" ? models : findModels(module, tenant);
+  const originalConcurrency = SERVICE.DefaultModelConcurrencyService;
+  SERVICE.DefaultModelConcurrencyService = { ...concurrency, getField: schema =>
+    schema?.backoffice ? concurrency.getField(schema) : originalConcurrency.getField(schema) };
+  SERVICE.DefaultDatabaseModelHandlerService = { ...database, inspectIndexes: async model => model.moduleName === "pricing"
+    ? { versioned: false, indexes: state.indexes ? state.indexes(model) : [{ unique: true, key: { code: 1 } }] }
+    : database.inspectIndexes(model) };
+  const moduleService = SERVICE.DefaultModuleService;
+  SERVICE.DefaultModuleService = { ...moduleService, isLocalModuleActive: name =>
+    ["pricing", "publish"].includes(name) || moduleService.isLocalModuleActive(name) };
+  SERVICE.DefaultPublicationDeliverySelectionService = { resolve: async (request, moduleName) => {
+    assert.equal(moduleName, "pricing");
+    assert.equal(request.tenant, "tenant");
+    return request.storeCode === "store" ?
+      { adopted: true, selected: true, rootCodes: [...state.roots], revision: 1 } : { adopted: true, selected: false };
+  } };
   for (const kind of ["Release", "Pointer", "Receipt"]) {
     const rows = tables[kind] = new Map();
     SERVICE["DefaultPricingPolicy" + kind + "Service"] = {
@@ -35,7 +73,7 @@ async function setup(t, bookTerms = {}) {
         assert.equal(r.authData.isSystem, true);
         const result = clone([...rows.values()].filter(row => Object.entries(r.query).every(([k, v]) => row[k] === v)));
         await state.onRead?.(kind, r);
-        return { code: state.failedRead ? "ERR_STORAGE" : "SUC_READ", result };
+        return { code: state.failedRead ? "ERR_STORAGE" : "SUC_FIND_00000", count: result.length, result };
       },
       save: async r => {
         assert.equal(r.authData.isSystem, true); state.writes++;
@@ -79,7 +117,7 @@ async function setup(t, bookTerms = {}) {
     currency: "POINTS", priceBookCode: "rewards", reward: { programCode: "program", rewardTypeCode: "points" } };
   SERVICE.DefaultDigitalBundleListingContextService = { get: async r => {
     const rows = Object.entries(r.query).every(([key, value]) => listingContext[key] === value) ? [clone(listingContext)] : [];
-    return { code: "SUC_READ", result: rows, count: rows.length };
+    return { code: "SUC_FIND_00000", result: rows, count: rows.length };
   } };
   const manifest = await f.create(), command = f.command(manifest);
   command.listingContextRef = { code: listingContext.code, revision: listingContext.revision };
@@ -87,7 +125,7 @@ async function setup(t, bookTerms = {}) {
   const input = () => ({ operationCode: f.row().code, terms: clone(f.row().evidence.listing.terms),
     product: clone(f.row().evidence.listing.product), idempotencyKey: f.row().code + ":price" });
   const request = () => ({ ...f.request, enterpriseCode: "market" });
-  return { ...f, pricing, tables, state, scope, records, command, input, request, listingContext,
+  return { ...f, pricing, tables, state, scope, records, command, input, request, listingContext, models,
     publish: () => digital.publish(f.request, command) };
 }
 
@@ -126,6 +164,72 @@ test("actual Digital/Pricing/Product/nPublish composition persists immutable gra
   assert.equal(f.state.writes, priceWrites); assert.equal(p.state.writes.length, productWrites);
   assert.deepEqual(f.row().evidence.listing, original);
   assert.equal(f.holds.size, 1); assert.deepEqual(f.effects, ["reserve"]);
+});
+
+test("isolated bundle publication uses both owner approvals with Framework defaults and recovers the original receipts", async t => {
+  const f = await setup(t), p = require("./helpers/bundleProductComposition")(t);
+  const apply = p.useOwnerApprovals(f.pricing);
+  assert.equal(f.pricing.bundleListings.enabled, null);
+  assert.equal(p.product.marketplaceAuthoring.bundlePublication.enabled, null);
+  assert.equal(p.product.marketplaceAuthoring.catalogVersion, null);
+  const business = { tenant: "tenant", enterpriseCode: "market", storeCode: "store" };
+  const caller = { projectCode: "project", environmentCode: "local", serverCode: "commerce", instanceCode: "instance",
+    assignmentCode: "grant", principalEnterpriseCode: "market", serviceId: "commerce-runtime" };
+  const productEntries = ["prepare", "publish", "inspect", "withdraw"].map(phase =>
+    ({ ...business, ...caller, catalogVersion: "catalog", phase }));
+  const pricingEntries = ["publish", "inspect"].map(phase => ({ ...business, priceBookCode: "rewards", phase }));
+  const productDecision = action => apply("product", "automaticBundlePublication", action, productEntries);
+  const pricingDecision = action => apply("pricing", "automaticBundleListing", action, pricingEntries);
+  await assert.rejects(f.publish(), /Product.*approval is unavailable/i);
+  assert.equal(p.state.writes.length, 0);
+  for (const [owner, scope, entry] of [
+    ["product", "automaticBundlePublication", productEntries[0]],
+    ["pricing", "automaticBundleListing", pricingEntries[0]],
+  ]) {
+    const { storeCode, ...missingStore } = entry;
+    for (const invalid of [[missingStore], [{ ...entry, extra: true }], [{ ...entry, tenant: "foreign" }],
+      [{ ...entry, phase: "unknown" }], [{ ...entry, storeCode: "*" }],
+      [entry, Object.fromEntries(Object.entries(entry).reverse())]]) {
+      await assert.rejects(apply(owner, scope, "ADOPT", invalid), { code: "ERR_AUTH_00003" });
+    }
+  }
+  assert.equal((await productDecision("ADOPT")).status, "APPROVED");
+  await assert.rejects(f.publish(), /Pricing.*approval is unavailable/i);
+  assert.equal(f.row().evidence.listing.price, undefined);
+  assert.equal((await pricingDecision("ADOPT")).status, "APPROVED");
+
+  p.state.afterTarget = method => {
+    if (method === "deploy") {
+      p.state.afterTarget = undefined;
+      throw Error("Activation acknowledgement lost");
+    }
+  };
+  await assert.rejects(f.publish(), /Activation acknowledgement lost/);
+  const originalPrice = clone(f.row().evidence.listing.price), priceWrites = f.state.writes;
+  const pointers = p.records.DefaultProductPublicationPointerService;
+  const originalPointers = clone([...pointers.entries()]);
+  assert.equal(originalPointers.length, 1);
+  assert.equal((await f.publish()).status, "PUBLISHED");
+  assert.deepEqual(f.row().evidence.listing.price, originalPrice);
+  assert.deepEqual([...pointers.entries()], originalPointers);
+  assert.equal(f.state.writes, priceWrites);
+
+  const productWrites = p.state.writes.length;
+  // Historical decisions remain replayable and revocable even if a later owner tightens first-use validation.
+  const originalPricingService = SERVICE.DefaultPricingBundleListingService;
+  SERVICE.DefaultPricingBundleListingService = { ...originalPricingService, validateBundleApproval: () => false };
+  try {
+    assert.equal((await pricingDecision("ADOPT")).status, "APPROVED");
+    assert.equal((await pricingDecision("REVOKE")).status, "REVOKED");
+  } finally {
+    SERVICE.DefaultPricingBundleListingService = originalPricingService;
+  }
+  await assert.rejects(f.publish(), { code: "ERR_AUTH_00003" });
+  assert.equal((await productDecision("REVOKE")).status, "REVOKED");
+  assert.deepEqual(f.row().evidence.listing.price, originalPrice);
+  assert.deepEqual([...pointers.entries()], originalPointers);
+  assert.equal(f.state.writes, priceWrites);
+  assert.equal(p.state.writes.length, productWrites);
 });
 
 test("actual composition recovers lost Product activation acknowledgement through the public listing command without new price or graph", async t => {
@@ -219,6 +323,52 @@ test("read-only inspection requires original receipt; missing implementation can
   assert.equal(f.state.writes, before);
 });
 
+test("governed Pricing approval binds exact Store, book, Enterprise, tenant and phase", async t => {
+  const f = await setup(t);
+  f.pricing.bundleListings.enabled = null;
+  const selection = { tenant: "tenant", enterpriseCode: "market", storeCode: "store", priceBookCode: "rewards", phase: "publish" };
+  const before = f.state.writes;
+  for (const entries of [[], [{ ...selection, tenant: "foreign" }], [{ ...selection, storeCode: "foreign" }],
+    [{ ...selection, enterpriseCode: "foreign" }], [{ ...selection, priceBookCode: "foreign" }],
+    [{ ...selection, phase: "inspect" }], [selection, selection]]) {
+    f.state.approvalEntries = entries;
+    await assert.rejects(f.publish(), /approval is unavailable/);
+    assert.equal(f.state.writes, before);
+  }
+  f.state.approvalEntries = [selection, { ...selection, phase: "inspect" }];
+  await f.publish();
+  const original = await prices.inspect(f.request(), f.input());
+  assert.equal(original.confirmed, true);
+  f.state.approvalEntries = [selection];
+  await assert.rejects(prices.inspect(f.request(), f.input()), /approval is unavailable/);
+  f.pricing.bundleListings.enabled = false;
+  await assert.rejects(prices.publish(f.request(), f.input()), /not qualified/);
+});
+
+test("a Pricing revocation after immutable retention stops receipt and pointer writes even with the legacy override", async t => {
+  const f = await setup(t);
+  const selection = { tenant: "tenant", enterpriseCode: "market", storeCode: "store", priceBookCode: "rewards", phase: "publish" };
+  f.state.approvalEntries = [selection];
+  const before = f.state.writes;
+  f.state.afterWrite = kind => { if (kind === "Release") f.state.revoked = true; };
+  await assert.rejects(f.publish(), { code: "ERR_AUTH_00003" });
+  assert.equal(f.state.writes, before + 1);
+  assert.equal(f.tables.Release.size, 2);
+  assert.equal(f.tables.Receipt.size, 1);
+});
+
+test("derived target readiness refuses an incompatible provider index or unprepared model before Pricing writes", async t => {
+  const f = await setup(t), before = f.state.writes;
+  f.state.indexes = model => [{ unique: true, key: { code: 1 },
+    ...(model.schemaName === "pricingPolicyPointer" ? { partialFilterExpression: { active: true } } : {}) }];
+  await assert.rejects(f.publish(), /target persistence is not qualified/);
+  assert.equal(f.state.writes, before);
+  delete f.state.indexes;
+  delete f.models.pricingPolicyReceipt.compareAndSetItem;
+  await assert.rejects(f.publish(), /target persistence is not qualified/);
+  assert.equal(f.state.writes, before);
+});
+
 test("lost receipt/pointer acknowledgements reconcile only actual persisted originals", async t => {
   for (const kind of ["Pointer", "Receipt"]) {
     const f = await setup(t); f.state.lostUpdate = kind;
@@ -244,8 +394,8 @@ test("changed source terms, unauthorized owner, unselected book and failed envel
   const before = f.state.writes, input = f.input();
   input.terms.amount = "11"; await assert.rejects(prices.publish(f.request(), input));
   await assert.rejects(prices.publish({ ...f.request(), authData: { ...f.request().authData, loginId: "foreign" } }, f.input()));
-  f.pricing.publication.delivery.rootCodes = ["foreign"]; await assert.rejects(prices.publish(f.request(), f.input()));
-  f.pricing.publication.delivery.rootCodes = ["rewards"]; f.state.failedRead = true;
+  f.state.roots = ["foreign"]; await assert.rejects(prices.publish(f.request(), f.input()));
+  f.state.roots = ["rewards"]; f.state.failedRead = true;
   await assert.rejects(prices.publish(f.request(), f.input()), /persistence response/);
   assert.equal(f.state.writes, before);
 });
@@ -412,4 +562,25 @@ test("factory-side credential mutation refuses before any Pricing persistence an
   await assert.rejects(publication.retain(SERVICE.DefaultPricingPolicyReceiptService,
     { tenant: "tenant", enterpriseCode: "market", code: "forged" }, retainedContext), /retired or changed/);
   assert.equal(f.state.writes, after);
+});
+
+test('the original tenant selects bundle, source, target and administrative Pricing policy', async t => {
+  const f = await setup(t);
+  const get = CONFIG.get, tenant = f.request().tenant;
+  const dedicated = clone(f.pricing);
+  dedicated.bundleListings.enabled = false;
+  dedicated.publication.maxDependencies = 7;
+  dedicated.publication.sourceVersioningQualified = false;
+  CONFIG.get = (key, scope) => key === 'pricing' && scope === tenant ? dedicated : get(key, scope);
+  await assert.rejects(prices.execute(f.request(), {}, 'inspect'), /not qualified/);
+  assert.equal(publication.maximumDependencies(tenant), 7);
+  assert.throws(() => publication.requireSource(tenant));
+  dedicated.bundleListings.enabled = true;
+  dedicated.bundleListings.maximumRecords = 7;
+  assert.equal(prices.settings(tenant).maximumRecords, 7);
+  dedicated.publication.runtimeRole = 'STAGED';
+  assert.throws(() => publication.requireSource(tenant), /deployed receiver/);
+  const admin = require('../src/service/defaultPricingAdministrativeAuthoringService');
+  dedicated.administrativeAuthoring = { readPermission: 'tenant.read' };
+  assert.equal(admin.policy(tenant).readPermission,'tenant.read');
 });

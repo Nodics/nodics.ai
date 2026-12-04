@@ -10,13 +10,21 @@
  */
 
 "use strict";
-/** @module digitalCore/test/digitalBundlePublication @description Exercises persisted bundle publication checkpoints with real Digital owners and isolated generated storage/remote owner I/O. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalBundlePublication
+ * @description Exercises persisted bundle publication checkpoints with real Digital owners and isolated
+ *   generated storage/remote owner I/O.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const listing = require('../src/service/defaultDigitalCommerceAuctionService');
 const bundles = require('../src/service/defaultDigitalBundleService');
 const persistence = require('../src/service/defaultDigitalCommerceEntitlementService');
 const defaults = require('../config/properties');
 const exact = require('../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService');
+const { receiverFixture } = require('../../../../../test/helpers/policyRuntimeEnterprise');
 const clone = structuredClone;
 
 test('bundle publication has one secured owner adapter and no duplicate customer alias', () => {
@@ -39,11 +47,13 @@ test('bundle publication has one secured owner adapter and no duplicate customer
 function fixture(t) {
   const before = { SERVICE: global.SERVICE, CONFIG: global.CONFIG, NODICS: global.NODICS, UTILS: global.UTILS, CLASSES: global.CLASSES };
   t.after(() => Object.assign(global, before));
-  const policy = clone(defaults.digitalCore); policy.bundleListings.enabled = true;
+  const policy = clone(defaults.digitalCore);
+  policy.bundleListings.productTarget.connectionName = 'stagedAuthoring';
   policy.bundles.ownerAuthorityService = 'Authority'; policy.bundles.componentProviders.CERTIFICATE = 'Components';
   const rows = {}, effects = [], holds = new Map(); let failPublish = false, failWithdraw = false;
   const publishPolicy = clone(require('../../../../../../nodics.foundation/modules/nPublish/config/properties').publish);
-  global.CONFIG = { get: k => k === 'digitalCore' ? policy : k === 'publish' ? publishPolicy : undefined };
+  const config = { digitalCore: policy, publish: publishPolicy, runtimeRole: { publication: 'OPERATIONAL' } };
+  global.CONFIG = { get: key => config[key] };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
   global.UTILS = { createModelName: n => n };
   global.NODICS = { getInternalAuthToken: () => 'runtime', getModels: () => Object.fromEntries(['digitalBundleManifest', 'digitalBundleOperation']
@@ -52,6 +62,7 @@ function fixture(t) {
     DefaultDigitalCommerceAuctionService: listing,
     DefaultServiceTokenService: { requireRuntimePrincipal: r => r.authData },
     DefaultPublicationApprovalWorkflowService: require('../../../../../../nodics.foundation/modules/nPublish/src/service/defaultPublicationApprovalWorkflowService'),
+    DefaultRuntimeReceiverApprovalService: receiverFixture(),
     DefaultDigitalBundleCompositionService: require('../src/service/defaultDigitalBundleCompositionService'),
     DefaultDigitalBundleSettlementService: require('../src/service/defaultDigitalBundleSettlementService'),
     DefaultExactAmountService: exact, DefaultDigitalBundleAuthorityService: require('../src/service/defaultDigitalBundleAuthorityService'),
@@ -67,14 +78,15 @@ function fixture(t) {
     SERVICE[name] = {
       get: async r => {
         const result = clone(rows[name].filter(row => Object.entries(r.query).every(([k, v]) => row[k] === v)));
-        return { code: 'SUC_TEST', result, count: result.length };
+        return { code: 'SUC_FIND_00000', result, count: result.length };
       },
       save: async r => { if (rows[name].some(row => row.code === r.model.code)) throw Error('Duplicate');
-        rows[name].push(clone(r.model)); return { code: 'SUC_TEST', result: clone(r.model) }; },
+        const inserted = clone(name === "DefaultDigitalBundleManifestService" || name === "DefaultDigitalBundleOperationService" ? { ...r.model, revision: 1 } : r.model);
+        rows[name].push(inserted); return { code: 'SUC_SAVE_00000', result: clone(inserted) }; },
       update: async r => {
         const row = rows[name].find(row => Object.entries(r.query).every(([k, v]) => row[k] === v));
         if (row) Object.assign(row, clone(r.model), { revision: r.query.revision + 1 });
-        return { code: 'SUC_TEST', result: { matchedCount: row ? 1 : 0 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
       },
     };
   }
@@ -93,7 +105,7 @@ function fixture(t) {
     priceBookCode: 'rewards', reward: { programCode: 'program', rewardTypeCode: 'points' } }];
   SERVICE.DefaultDigitalBundleListingContextService = { get: async r => {
     const result = clone(rows.DefaultDigitalBundleListingContextService.filter(row => Object.entries(r.query).every(([k,v]) => row[k] === v)));
-    return { code: 'SUC_TEST', result, count: result.length };
+    return { code: 'SUC_FIND_00000', result, count: result.length };
   } };
   const request = { tenant: 'tenant', enterpriseCode: 'seller-enterprise', authData: { tenant: 'tenant', enterpriseCode: 'seller-enterprise', loginId: 'seller' } };
   const row = () => rows.DefaultDigitalBundleOperationService[0];
@@ -133,17 +145,46 @@ function fixture(t) {
     listingContextRef: { code: 'binding', revision: 3 },
     name: 'Bundle', amount: '10', currency: 'POINTS', priceBookCode: 'rewards', storeCode: 'store', saleMode: 'AUCTION',
     startsAt: '2999-01-01T00:00:00.000Z', endsAt: null, categoryCodes: [], reward: { programCode: 'program', rewardTypeCode: 'points', scale: 2 } });
-  return { request, create, command, rows, row, holds, effects, publishPolicy, failPublish: value => { failPublish = value; },
+  return { request, create, command, rows, row, holds, effects, policy, publishPolicy, failPublish: value => { failPublish = value; },
     failWithdraw: value => { failWithdraw = value; } };
 }
 
-test('framework publication wiring is complete but activation remains an explicit override', t => {
-  assert.equal(defaults.digitalCore.bundleListings.enabled, false);
+test('bundle listing derives its approved Staged Product placement', t => {
+  assert.equal(defaults.digitalCore.bundleListings.enabled, undefined);
+  assert.equal(Object.hasOwn(defaults.digitalCore.bundleListings.productTarget, "connectionName"), false);
   fixture(t);
   const settings = listing.settings();
   assert.equal(settings.pricingService, 'DefaultPricingBundleListingService');
-  assert.equal(settings.productTarget.connectionName, 'commerceStaged');
+  assert.equal(settings.productTarget.connectionName, 'stagedAuthoring');
   assert.equal(settings.productTarget.apiVersion, 'v0');
+});
+
+test('bundle publication derives its exact Staged Product route and still requires verified HTTPS', async t => {
+  const f = fixture(t);
+  f.policy.bundleListings.productTarget.connectionName = null;
+  let peer = { connectionName: 'relocatedStagedAuthoring' };
+  let calls = 0;
+  SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (moduleName, authority) => {
+    assert.equal(moduleName, 'product');
+    assert.deepEqual(authority, { publication: 'STAGED' });
+    return peer;
+  } };
+  const invoke = SERVICE.DefaultModuleService.invokeModule;
+  SERVICE.DefaultModuleService.invokeModule = call => {
+    if (call.moduleName === 'product') {
+      calls++;
+      assert.equal(call.connectionName, 'relocatedStagedAuthoring');
+      assert.deepEqual(call.secureTransport, { required: true });
+      assert.equal(call.followRedirects, false);
+      assert.equal(call.header.Authorization, 'Bearer runtime');
+    }
+    return invoke(call);
+  };
+  const result = await listing.publish(f.request, f.command(await f.create()));
+  assert.equal(result.status, 'PUBLISHED');
+  assert.ok(calls > 0);
+  peer = undefined;
+  assert.throws(() => listing.settings(), /Bundle listing owners are not configured/);
 });
 
 test('future publication immediately holds original contents and retains a single quantity-one binding', async t => {
@@ -195,6 +236,12 @@ test('governed context revision and exact terms are revalidated before any holdi
     await assert.rejects(listing.publish(f.request, { ...command, ...patch }));
     assert.equal(f.holds.size, 0); assert.equal(f.rows.DefaultDigitalBundleOperationService.length, 0);
   }
+  const [context] = f.rows.DefaultDigitalBundleListingContextService;
+  context.active = false;
+  await assert.rejects(listing.publish(f.request, command), /Selected listing context is unavailable/);
+  assert.equal(f.holds.size, 0);
+  assert.equal(f.rows.DefaultDigitalBundleOperationService.length, 0);
+  context.active = true;
   const published = await listing.publish(f.request, command);
   assert.deepEqual(published.listingContextRef, command.listingContextRef);
   assert.deepEqual(f.row().evidence.listing.contextRef, command.listingContextRef);
@@ -213,12 +260,13 @@ async function proofFixture(t) {
   const f = fixture(t), command = f.command(await f.create());
   f.failPublish(true);
   await assert.rejects(listing.publish(f.request, command), /Activation unknown/);
-  f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['market'] };
+  const adoption = { entries: ['market'] };
+  SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture(adoption);
   const request = { tenant: 'tenant', enterpriseCode: 'deployment', authorization: 'Bearer original-runtime',
     authData: { tenant: 'tenant', entCode: 'deployment', enterpriseCode: 'deployment', tokenType: 'service',
       principalType: 'service', runtimeScope: { module: 'product' }, permissions: ['commerce.digital.bundle.publish'] },
     payload: { operationCode: f.row().code, storeCode: 'store' } };
-  return { ...f, proofRequest: request };
+  return { ...f, adoption, proofRequest: request };
 }
 
 test('proof resolves the selected Store namespace with exact bounded reads and unchanged runtime aliases', async t => {
@@ -243,11 +291,12 @@ test('proof resolves the selected Store namespace with exact bounded reads and u
 test('denied or absent business qualification refuses before operation lookup', async t => {
   const f = await proofFixture(t), r = f.proofRequest;
   SERVICE.DefaultDigitalBundleOperationService.get = async () => { assert.fail('Denied scope reached persistence'); };
-  for (const policy of [undefined, { enabled: false, enterpriseCodes: ['market'] }, { enabled: true, enterpriseCodes: ['other'] }]) {
-    f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope = policy;
-    await assert.rejects(listing.proof(r, r.payload), /not selected/);
+  for (const [adoption, code] of [[{}, 'ERR_AUTH_00003'], [{ entries: ['market'], revoked: true }, 'ERR_AUTH_00003'],
+    [{ entries: ['other'] }, 'ERR_PUB_00004']]) {
+    SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture(adoption);
+    await assert.rejects(listing.proof(r, r.payload), { code });
   }
-  f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['market'] };
+  SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture(f.adoption);
   delete SERVICE.DefaultPublicationApprovalWorkflowService;
   await assert.rejects(listing.proof(r, r.payload), /not qualified/);
 });
@@ -272,6 +321,8 @@ test('proof rejects duplicate, truncated, foreign and unrelated Store evidence',
     response => { response.count = 2; },
     response => { delete response.count; },
     response => { response.acknowledged = false; },
+    response => { response.failed = true; },
+    response => { response.code = 'SUC_SAVE_00000'; },
     response => { response.result[0].tenant = 'foreign'; },
     response => { response.result[0].enterpriseCode = 'foreign'; },
     response => { response.result[0].code = 'bundle-operation:' + 'f'.repeat(64); },
@@ -291,9 +342,10 @@ test('proof rechecks original authority and retained row across asynchronous rea
   await assert.rejects(listing.proof(r, r.payload), /runtime is required/);
   r.authData.enterpriseCode = 'deployment';
   SERVICE.DefaultDigitalBundleOperationService.get = async request => {
-    const response = await get(request); f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope.enterpriseCodes.push('other'); return response;
+    const response = await get(request); f.adoption.entries.push('other'); return response;
   };
-  await assert.rejects(listing.proof(r, r.payload), /authority changed/);
+  await assert.rejects(listing.proof(r, r.payload), { code: 'ERR_AUTH_00003' });
+  f.adoption.entries = ['market'];
   SERVICE.DefaultDigitalBundleOperationService.get = get;
   const manifestGet = SERVICE.DefaultDigitalBundleManifestService.get;
   SERVICE.DefaultDigitalBundleManifestService.get = async request => {
@@ -305,7 +357,7 @@ test('proof rechecks original authority and retained row across asynchronous rea
 test('same-Enterprise proof retains its existing admission without cross-scope selection', async t => {
   const f = await proofFixture(t), r = f.proofRequest;
   r.enterpriseCode = r.authData.entCode = r.authData.enterpriseCode = 'market';
-  delete f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope;
+  delete f.adoption.entries;
   delete SERVICE.DefaultPublicationApprovalWorkflowService;
   assert.equal((await listing.proof(r, r.payload)).enterpriseCode, 'market');
 });

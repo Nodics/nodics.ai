@@ -12,6 +12,8 @@
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
 const crypto = require("node:crypto");
+const settings = require('./defaultCopilotKnowledgeSettingsService');
+
 /** @module copilotKnowledge/service/DefaultCopilotKnowledgePublicationService
  * @description Binds eligible source chunks to Discovery-owned atomic generations and verifies durable index evidence.
  * @layer service @owner copilotKnowledge
@@ -78,7 +80,7 @@ module.exports = {
       : null;
   },
   /** Projects trusted source and index identity to Discovery. @param {Object} request Ingestion or retrieval scope. @param {Object} source Registered source. @returns {Object} Owner request. */
-  scope: function (request, source) {
+  scope: function (request, source, configurationSection = "ingestion") {
     return {
       tenant: request.indexTenant,
       guardedWrites: true,
@@ -86,11 +88,10 @@ module.exports = {
       ownerType: "COPILOT_KNOWLEDGE",
       ownerCode: source.code,
       indexName:
-        request.configuration.indexName ||
-        request.indexConfiguration?.indexName ||
-        "discoveryDocumentProjection",
+        settings.current().text("ingestion", "indexName",
+          request.configuration.indexName !== undefined ? request.configuration : request.indexConfiguration),
       indexConfigurationCode:
-        request.configuration.indexConfigurationCode || "copilotKnowledge",
+        settings.current().text(configurationSection, "indexConfigurationCode", request.configuration),
     };
   },
   /** Claims a generation after eligibility and bounded chunk construction. @param {Object} request Ingestion request. @param {Object[]} projections Safe derived documents. @returns {Promise<Object>} Discovery claim. */
@@ -177,9 +178,12 @@ module.exports = {
     const active = new Map();
     for (const source of sources) {
       if (["DATABASE", "EXTERNAL_LOG"].includes(source.sourceType)) continue;
-      const manifest = await owner.read(this.scope(request, source));
-      if (manifest?.currentGeneration?.digest === source.sourcePolicyDigest)
-        active.set(source.code, manifest.currentGeneration.token);
+      const manifest = await owner.read(this.scope(request, source, "retrieval"));
+      const current = manifest?.currentGeneration;
+      if (typeof current?.token === "string" && current.token &&
+          typeof source.sourcePolicyDigest === "string" && source.sourcePolicyDigest &&
+          current.digest === source.sourcePolicyDigest)
+        active.set(source.code, current.token);
     }
     return active;
   },

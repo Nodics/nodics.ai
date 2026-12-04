@@ -9,8 +9,9 @@
 
  */
 
-/** @module wasteCore/src/utils/statusDefinitions @description Defines stable Waste response and error codes. @layer utility @owner wasteCore @override Later modules may add codes while preserving existing meanings. */
+/** @module wasteCore/src/utils/statusDefinitions @description Defines stable Waste response and error codes. @layer config @owner wasteCore @override Later modules may add codes while preserving existing meanings. */
 module.exports = {
+  ERR_WASTE_OPENING_SAMPLE: { code: "409", message: "The opening sample does not match its approved release or prerequisites" },
   ERR_WASTE_INSPECTION_INVALID: { code: '400', message: 'Invalid installed-data inspection request' },
   ERR_WASTE_INSPECTION_CONFLICT: { code: '409', message: 'Installed Waste evidence differs from the qualified expectation' },
   ERR_WASTE_INSPECTION_FORBIDDEN: { code: '403', message: 'Installed-data inspection requires tenant-wide inspection authority' },

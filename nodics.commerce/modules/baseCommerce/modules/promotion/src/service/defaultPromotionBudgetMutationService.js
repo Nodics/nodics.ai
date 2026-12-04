@@ -11,6 +11,7 @@
 
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const writes = new WeakMap(), reads = new WeakMap();
 const failures = new WeakMap();
 const prefix = 'promotionBudgetMutation:';
@@ -28,7 +29,7 @@ module.exports = {
     /** Preserves exact explicit or natural command keys, including email-shaped principals, without code normalization. @param {*} value Key. @returns {boolean} Bounded printable key. */
     key: function (value) { return typeof value === 'string' && value.length > 0 && value.length <= 1024 && value === value.trim() && !/[\u0000-\u001f\u007f]/.test(value); },
     /** Captures original authenticated enterprise aliases, never replacing a foreign signed scope. @param {Object} request Original operation. @returns {Object} Detached own-enterprise context. */
-    context: function (request) {
+    context: async function (request) {
         SERVICE.DefaultPromotionOperationService.requireOperationalRuntime();
         const auth = request.authData || {}, enterpriseCode = auth.enterpriseCode || auth.entCode;
         if (SERVICE.DefaultModuleService?.isLocalModuleActive?.('promotion') !== true || CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' ||
@@ -37,7 +38,7 @@ module.exports = {
             [request.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
             !['human', 'customer', 'service'].includes(auth.principalType) ||
             !this.actor(auth.principalId || auth.loginId || auth.code) ||
-            !SERVICE.DefaultPromotionPublicationService?.deliveryEnabled(request)) this.fail();
+            !(await SERVICE.DefaultPromotionPublicationService?.deliveryEnabled(request))) this.fail();
         // Routed Express requests and opaque contexts are not cloneable business inputs.
         return { tenant: request.tenant, enterpriseCode, authData: structuredClone(auth), ownerId: request.ownerId,
             storeCode: request.storeCode, idempotencyKey: request.idempotencyKey, requestId: request.requestId,
@@ -64,7 +65,7 @@ module.exports = {
     },
     /** Requires actual generated schemas, installed identity indexes, hooks and atomic topology before any mutation or replay claim. @param {Object} r Original scoped context. @returns {Promise<void>} Admission. */
     persistence: async function (r) {
-        const transaction = SERVICE.DefaultDatabaseTransactionService, settings = CONFIG.get('databaseTransactions');
+        const transaction = SERVICE.DefaultDatabaseTransactionService, settings = CONFIG.get('database', r.tenant)?.transactions;
         if (!transaction?.execute || !transaction.capabilities || settings?.enabled !== true || settings.failClosed !== true ||
             !Number.isSafeInteger(settings.maximumCommitTimeMs) || settings.maximumCommitTimeMs < 1 ||
             transaction.capabilities({ moduleName: 'promotion', tenant: r.tenant }).multiRecordAtomic !== true ||
@@ -111,9 +112,8 @@ module.exports = {
         try {
             const response = await SERVICE[name].get(command);
             this.assertRead(command);
-            this.envelope(response);
-            if (!Array.isArray(response.result) || response.result.length > 1 ||
-                response.count !== undefined && response.count !== response.result.length || response.result.some(row =>
+            if (!isCompleteGeneratedFind(response, 1) || Object.hasOwn(response, 'data') || response.count !== response.result.length ||
+                response.totalCount !== undefined && response.totalCount !== response.count || response.result.some(row =>
                     Object.entries(selector).some(([key, value]) => !isDeepStrictEqual(row[key], value)))) this.fail();
             return structuredClone(response.result[0]);
         } finally { reads.delete(command); }
@@ -193,7 +193,11 @@ module.exports = {
         }));
         const expected = structuredClone({ tenant: command.tenant, authData: command.authData, query: command.query, model: command.model });
         writes.set(command, { ...expected, transactionContext: command.transactionContext });
-        try { this.envelope(await SERVICE.DefaultPromotionBudgetLedgerService.save(command)); }
+        try {
+            const row = confirmedGeneratedInsertRow(await SERVICE.DefaultPromotionBudgetLedgerService.save(command));
+            if (!row || row.code !== expected.model.code || row.tenant !== expected.tenant ||
+                row.enterpriseCode !== expected.model.enterpriseCode || !isDeepStrictEqual(row.budgetMutation, expected.model.budgetMutation)) this.fail();
+        }
         finally { writes.delete(command); }
     },
     /** Derives immutable command identity without spend, amount or timestamps. RELEASE has exactly one identity per original COMMIT. @param {Object} command Retained command. @returns {string} Unique ledger code. */
@@ -272,7 +276,7 @@ module.exports = {
     /** Selects exactly one retained policy from the configured root set, without mutable fallback. @param {Object} r Signed context. @param {string} code Campaign. @returns {Promise<Object>} Pure policy and root. */
     activated: async function (r, code) {
         const publication = SERVICE.DefaultPromotionPublicationService, matches = [];
-        const roots = publication.deliveryRoots(r);
+        const roots = (await publication.deliveryRoots(r));
         if (!Array.isArray(roots) || !roots.length || roots.length > 1000 || new Set(roots).size !== roots.length) this.fail();
         for (const rootCode of roots) {
             const records = await publication.readActivated({ rootType: 'promotion', rootCode }, r);
@@ -363,9 +367,7 @@ module.exports = {
                     query: { ...query, revision: current.revision, 'budget.spent': current.budget.spent },
                     model: { budget: { ...current.budget, spent: afterSpent }, revision: current.revision + 1 },
                 }, command => SERVICE.DefaultPromotionService.update(command));
-                this.envelope(response);
-                const result = SERVICE.DefaultPromotionOperationService.unwrap(response);
-                if (!result || result.acknowledged !== true || result.modifiedCount !== 1 || result.matchedCount !== 1) this.fail();
+                if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail();
                 stage = 'BUDGET_TX_READBACK';
                 const saved = await this.read('DefaultPromotionService', scoped, query);
                 if (!saved || saved.revision !== current.revision + 1 || saved.budget?.spent !== afterSpent ||
@@ -416,7 +418,7 @@ module.exports = {
                 details = { ...saved, mutationType: 'RELEASE', originalCommitCode: original.code };
             } else {
                 const publication = SERVICE.DefaultPromotionPublicationService;
-                if (!publication.deliveryRoots({ tenant: binding.tenant, storeCode: binding.storeCode }).includes(binding.rootCode)) this.fail();
+                if (!(await publication.deliveryRoots({ tenant: binding.tenant, storeCode: binding.storeCode })).includes(binding.rootCode)) this.fail();
                 if (!publication.readCouponBudgetPolicy) this.fail();
                 stage = 'BUDGET_POLICY';
                 const policy = await publication.readCouponBudgetPolicy(envelope);
@@ -448,7 +450,7 @@ module.exports = {
     },
     /** Consumes only an exact activated own-enterprise policy using stable command identity and an atomic counter/receipt transaction. @param {Object} request Original context. @param {Object} policy Selected activated policy. @param {string} amount Exact nonnegative benefit. @returns {Promise<Object>} Verified current budget row. */
     consume: async function (request, policy, amount) {
-        const r = this.context(request);
+        const r = (await this.context(request));
         if (policy?.tenant !== r.tenant || policy.enterpriseCode !== r.enterpriseCode)
             throw new CLASSES.NodicsError('ERR_PROMOTION_SELLER_UNCONFIRMED');
         policy = structuredClone(policy);
@@ -471,7 +473,7 @@ module.exports = {
     },
     /** Releases exactly one original own-enterprise COMMIT, never a supplied amount without durable original evidence. @param {Object} request Original reversal context. @param {Object} redemption Persisted redemption. @returns {Promise<Object>} Verified current budget row. */
     release: async function (request, redemption) {
-        const r = this.context(request);
+        const r = (await this.context(request));
         redemption = redemption && Object.fromEntries(['code', 'tenant', 'enterpriseCode', 'promotionCode', 'targetCode', 'targetType',
             'idempotencyKey', 'discountAmount', 'ownerId', 'currency'].map(key => [key, redemption[key]]));
         const secure = SERVICE.DefaultCouponSecureIssuanceService;

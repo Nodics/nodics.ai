@@ -9,14 +9,13 @@
 
  */
 
-const fs = require('fs');
 const path = require('path');
 const structureGeneratorService = require('./defaultStructureGeneratorService');
 
 /**
  * @module nTooling/service/generation/defaultTopologyPlanService
  * @description Creates approval-first Nodics project topology plans and optionally applies them through the structure generator.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may replace or wrap topology planning while preserving no-write-by-default behavior and structure-audit compatibility.
  */
@@ -55,34 +54,10 @@ module.exports = exportedService = {
     return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 },
 
-    /** Implements serverProperties as an overrideable service operation. */
-    serverProperties: function (moduleName, activeGroups, activeModules) {
-    return `/*
-    Nodics - Enterprice Micro-Services Management Framework
-
-    Copyright (c) 2026 Nodics All rights reserved.
-
-    This software is governed by the Nodics Source-Available Commercial License.
-    You may use, copy, modify, deploy, or distribute it only as permitted by the
-    root LICENSE file or a separate written agreement with Nodics.
-
- */
-
-/**
- * @module ${moduleName}/config/properties
- * @description Defines generated server topology configuration, active module selection, and process-owned defaults for ${moduleName}.
- * @layer config
- * @owner generated
- * @override Environment, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
- */
-module.exports = {
-    activeModules: {
-        groups: ${JSON.stringify(activeGroups, null, 8).replace(/\n/g, '\n        ')},
-        modules: ${JSON.stringify(activeModules, null, 8).replace(/\n/g, '\n        ')}
-    }
-};
-`;
-},
+    /** Supplies the normal empty server properties; existing project overrides receive their original plan arguments. */
+    serverProperties: function (moduleName) {
+        return structureGeneratorService.propertiesFile(moduleName);
+    },
 
     /**
      * Parses topology planning arguments.
@@ -218,11 +193,16 @@ module.exports = {
             if (entry.kind === 'project') {
                 args.push('--groupName=' + entry.groupName);
             }
-            structureGeneratorService.generate(structureGeneratorService.createOptions(args));
-            if (entry.kind === 'server') {
-                fs.writeFileSync(path.join(entry.path, 'config', 'properties.js'),
-                    (this.serverProperties || exportedService.serverProperties).call(this, entry.name, entry.activeGroups, entry.activeModules), 'utf8');
+            const options = structureGeneratorService.createOptions(args);
+            if (entry.kind !== 'server') {
+                structureGeneratorService.generate(options);
+                return;
             }
+            options.activeModules = { groups: entry.activeGroups, modules: entry.activeModules };
+            const serverGenerator = Object.create(structureGeneratorService);
+            serverGenerator.propertiesFile = name =>
+                (this.serverProperties || exportedService.serverProperties).call(this, name, entry.activeGroups, entry.activeModules);
+            serverGenerator.generate(options);
         });
         return plan;
     },

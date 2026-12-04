@@ -13,7 +13,7 @@
  * @module locationSearch/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for locationSearch.
  * @layer config
- * @owner generated
+ * @owner locationSearch
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module commsCore/data/sample-v001/commsSampleHeader @description Imports governed resource selectors through the existing schema owner. @owner commsCore @layer data-header */
+/**
+ * @module commsCore/data/sample-v001/headers/communication/commsSampleHeader
+ * @description Imports governed resource selectors through the existing schema owner.
+ * @owner commsCore
+ * @layer data
+ * @override Extend the Communication Sample Templates dataset through its owner’s Sample release and keep its ENGAGEMENT destination.
+ */
 module.exports = {
   commsSchema: {
     commsSampleTemplateData: {

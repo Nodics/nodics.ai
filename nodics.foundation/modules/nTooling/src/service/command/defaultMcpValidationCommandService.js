@@ -12,11 +12,13 @@
 /**
  * @module nTooling/service/command/defaultMcpValidationCommandService
  * @description Runs approved Nodics validation checks for MCP clients and prints structured JSON results.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Transport-specific MCP adapters may call the validation service directly, but command execution must remain allowlisted.
  */
 const toolingCommandService = require('../defaultToolingCommandService');
+
+const commandDefaults = require('../../../config/properties').tooling.commands;
 
 module.exports = {
     /**
@@ -36,7 +38,7 @@ module.exports = {
      * @returns {Object} Validation service.
      */
     resolveService: function (context) {
-        return toolingCommandService.loadMergedService(context.home, context.command.service || 'defaultMcpValidationService');
+        return toolingCommandService.loadMergedService(context.home, context.command.service || commandDefaults['mcp:validate'].service);
     },
 
     /**

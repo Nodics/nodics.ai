@@ -13,7 +13,8 @@
  * @module database/test/databaseConnectionHandlerRuntimeConfigContract
  * @description Verifies runtime database connection setup does not require unit-test configuration.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
  */
 'use strict';
 
@@ -33,6 +34,13 @@ class Database {
 global.UTILS = { isBlank: value => value === undefined || value === null };
 global.CLASSES = { Database, NodicsError: class NodicsError extends Error {} };
 global.CONFIG = { get: key => key === 'test' ? undefined : undefined };
+
+const NativeDatabase = require('../src/lib/database');
+const handle = new NativeDatabase();
+handle.setCollections([{name:'first'}, {name:'second'}]);
+assert.deepEqual(handle.getCollectionList(), ['first', 'second']);
+handle.setCollections([{name:'current'}]);
+assert.deepEqual(handle.getCollectionList(), ['current']);
 
 let registered;
 global.SERVICE = {

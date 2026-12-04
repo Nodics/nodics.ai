@@ -17,7 +17,7 @@ const _ = require('lodash');
  * active tenants and channels. This service supports admin-triggered schema
  * index maintenance after schema changes or deployment-time generation.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override index refresh behavior to support
  * alternate channel lists, tenant filtering, or database-specific scheduling
  * while preserving module and schema scoped operations.
@@ -129,18 +129,8 @@ module.exports = {
                     });
                 });
                 if (allPromise.length > 0) {
-                    Promise.all(allPromise).then(success => {
-                        let response = [];
-                        success.forEach(element => {
-                            response.push(element);
-                        });
-                        resolve(response);
-                    }).catch(error => {
-                        let response = [];
-                        error.forEach(element => {
-                            response.push(element);
-                        });
-                        reject(response);
+                    Promise.all(allPromise).then(resolve, error => {
+                        reject(Array.isArray(error) ? error : [error]);
                     });
                 } else {
                     reject(new CLASSES.NodicsError('ERR_DBS_00000', 'No schema found on name: ' + moduleName));
@@ -176,18 +166,8 @@ module.exports = {
                     });
                 });
                 if (allPromise.length > 0) {
-                    Promise.all(allPromise).then(success => {
-                        let response = [];
-                        success.forEach(element => {
-                            response.push(element);
-                        });
-                        resolve(response);
-                    }).catch(error => {
-                        let response = [];
-                        error.forEach(element => {
-                            response.push(element);
-                        });
-                        reject(response);
+                    Promise.all(allPromise).then(resolve, error => {
+                        reject(Array.isArray(error) ? error : [error]);
                     });
                 } else {
                     reject(new CLASSES.NodicsError('ERR_DBS_00003', 'Please your request, invalid arguments'));

@@ -13,7 +13,7 @@
  * @module mongodb/vMongodb/pipelines/VersionedMongoPipelines
  * @description Versioned MongoDB adapter pipeline extension slot.
  * @layer pipeline
- * @owner nDatabase
+ * @owner vMongodb
  * @override Project modules may define versioned MongoDB-specific pipelines.
  */
 module.exports = {

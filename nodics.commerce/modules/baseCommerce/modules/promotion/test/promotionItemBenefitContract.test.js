@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module promotion/test/promotionItemBenefitContract @description Tests exact item rights and independent delivered-item receipt gates with isolated evidence ports, not installed fulfillment qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionItemBenefitContract
+ * @description Tests exact item rights and independent delivered-item receipt gates with isolated evidence
+ *   ports, not installed fulfillment qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const owner = require("../src/service/defaultPromotionItemBenefitService");
@@ -130,6 +137,7 @@ test("mixed item and native pricing selections allow item handles without weaken
     validateMerchantCoupon: async () => ({ conditions: { benefit } }) };
   SERVICE.DefaultDigitalCommerceEntitlementService = { listEntitlements: async () => [item] };
   const effective = { ...merchant, staff: async () => r, merchant: async () => ({ code: "issuer", store: { code: "outlet", revision: 2 } }),
+    redemptionDecision: async () => ({ storeRequired: true }),
     withStore: async (_r, m) => m, scoped: () => true, targetCode: () => "redemption",
     summary: () => ({}), validationCode: () => "bound-validation" };
   const result = await effective.validate(r);

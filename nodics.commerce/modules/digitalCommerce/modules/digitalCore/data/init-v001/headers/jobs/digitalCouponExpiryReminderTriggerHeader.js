@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/data/digitalCouponExpiryReminderTriggerHeader @description Routes selected reminder data to its runtime owner. @owner digitalCore @layer module-data */
+/**
+ * @module digitalCore/data/init-v001/headers/jobs/digitalCouponExpiryReminderTriggerHeader
+ * @description Routes selected reminder data to its runtime owner.
+ * @owner digitalCore
+ * @layer data
+ * @override Extend the Coupon expiry reminder trigger dataset through its owner’s Init release and keep its PROCESS destination.
+ */
 module.exports = {
   "workflow": {
     "digitalCouponExpiryReminderTrigger": {

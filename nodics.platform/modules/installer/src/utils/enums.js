@@ -12,7 +12,7 @@
 /**
  * @module nodics.platform/modules/installer/src/utils/enums
  * @description Reserved Installer vocabulary registry; existing status definitions retain ownership.
- * @layer utils
+ * @layer config
  * @owner installer
  * @override Later modules may contribute explicit values through the existing loader.
  */

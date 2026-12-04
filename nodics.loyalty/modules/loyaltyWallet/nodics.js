@@ -11,11 +11,19 @@
 
 /** @module loyaltyWallet @description Declares the lifecycle boundary for loyaltyWallet. @layer module @owner loyaltyWallet @override Later active modules may override lifecycle behavior without modifying this boundary. */
 module.exports = {
-    /** Completes the module initialization hook without creating business records. */
+    /**
+     * Completes the module initialization hook without creating business records.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     init: function (options) {
         return Promise.resolve(true);
     },
-    /** Completes the post-initialization hook without starting an independent runtime. */
+    /**
+     * Completes the post-initialization hook without starting an independent runtime.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     postInit: function (options) {
         return Promise.resolve(true);
     }

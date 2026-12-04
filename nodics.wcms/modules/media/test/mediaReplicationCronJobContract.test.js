@@ -11,9 +11,11 @@
 
 /**
  * @module media/test/mediaReplicationCronJobContract
- * @description Validates that Media contributes a Cron-owned scheduled job for media replication retry without bypassing governed Media APIs.
+ * @description Validates that Media contributes a Cron-owned scheduled job for media replication retry
+ *   without bypassing governed Media APIs.
  * @layer test
  * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
  */
 
 const assert = require('assert');
@@ -24,7 +26,7 @@ const header = require('../data/init-v001/headers/jobs/mediaReplicationRetryJobH
 const job = jobData.record1;
 
 assert.strictEqual(job.code, 'mediaReplicationRetryJob');
-assert.strictEqual(job.active, true, 'Generic media retry job should be active when init data is installed');
+assert.strictEqual(job.active, false, 'Media retry starts inactive pending a reviewed schedule');
 assert.strictEqual(job.runOnInit, false, 'Generic media retry job must wait for its governed schedule');
 assert.strictEqual(job.runOnNode, 'node0', 'Generic media retry job should be node-owned to avoid duplicate schedulers');
 assert.strictEqual(job.logResult, true, 'Generic media retry job should retain execution evidence');

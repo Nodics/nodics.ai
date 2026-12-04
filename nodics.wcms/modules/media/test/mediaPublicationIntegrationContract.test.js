@@ -9,7 +9,14 @@
 
  */
 
-/** @module media/test/MediaPublicationIntegrationContract @description Verifies authenticated target transport, fixed Process callback scope, explicit graph contribution and read-only retention reconciliation. */
+/**
+ * @module media/test/MediaPublicationIntegrationContract
+ * @description Verifies authenticated target transport, fixed Process callback scope, explicit graph
+ *   contribution and read-only retention reconciliation.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -49,7 +56,7 @@ test('transport uses explicit remote Media authority and internal token; missing
                 operationKey: input.operationKey, publicationCode: 'pub',
                 receipt: { operationKey: input.operationKey, publicationCode: 'pub', sourceVersion: version, targetVersion: version, previousOnlineVersion: null } } :
             { version, receipt: { operationKey: input.operationKey, publicationCode: 'pub', sourceVersion: version, targetVersion: version, previousOnlineVersion: null } };
-        return request.responseSelector({ result });
+        return request.responseSelector({ code: 'SUC_SYS_00000', responseCode: '200', result });
     } };
     for (const method of ['deploy', 'getStatus', 'rollback', 'reconcile']) {
         await transport[method](input, f.context);
@@ -68,6 +75,8 @@ test('transport uses explicit remote Media authority and internal token; missing
     NODICS.getInternalAuthToken = () => 'token';
     SERVICE.DefaultModuleService.invokeModule = async request => request.responseSelector({ data: 'wrong envelope' });
     await assert.rejects(transport.getStatus({}, f.context), /not acknowledged/);
+    SERVICE.DefaultModuleService.invokeModule = async request => request.responseSelector({ code: 'SUC_SYS_00000', failed: true, result: null });
+    await assert.rejects(transport.getStatus({}, f.context), /not acknowledged/);
     f.policy.runtimeRole = 'ONLINE'; await assert.rejects(transport.getStatus({}, f.context));
     for (const operation of ['deploy', 'rollback']) assert.throws(() => transport.validateResult(operation, input, null), /not acknowledged/);
 });
@@ -83,7 +92,7 @@ test('pointer batches reuse authenticated target status and reject incomplete or
         assert.equal(request.apiName, '/publication/target/status');
         assert.equal(request.header.Authorization, 'Bearer scoped-internal-token');
         assert.deepEqual(request.requestBody, input);
-        return request.responseSelector({ result: valid });
+        return request.responseSelector({ code: 'SUC_SYS_00000', result: valid });
     } };
     assert.deepEqual(await transport.getStatuses(input, f.context), valid);
     assert.equal(calls, 1);
@@ -103,7 +112,7 @@ test('integrity batches reuse scoped reconciliation and require complete ordered
         assert.equal(request.header.Authorization, 'Bearer scoped-internal-token');
         assert.equal(request.header.tenant, 'one');
         assert.deepEqual(request.requestBody, input);
-        return request.responseSelector({ result: valid });
+        return request.responseSelector({ code: 'SUC_SYS_00000', result: valid });
     } };
     assert.deepEqual(await transport.reconcileVersions(input, f.context), valid);
     for (const result of [null, { results: [] }, { results: [...valid.results].reverse() },
@@ -155,7 +164,7 @@ test('target and callback routes require service tokens; Media Process release i
     }
     const props = require('../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService').resolve(
         require('../config/properties'), {}, { readRuntimeProperty: () => 'ONLINE' });
-    assert.equal(props.media.publication.versionProviderEnabled, false);
+    assert.equal(props.media.publication.versionProviderEnabled, null);
     assert.deepEqual(props.publish.providers, { domainAdapters: { media: null }, versionProviders: { media: null }, workflowProviders: { media: null } });
     const release = require('../data/manifest.json').sections.mediaPublicationWorkflow;
     assert.equal(release.selectionPolicy, 'EXPLICIT'); assert.equal(release.destinationRole, 'PROCESS');
@@ -282,7 +291,7 @@ test('provider reconciliation preserves in-flight identity without targetVersion
     assert.equal(sent.manifestCode, publication.sourceVersion); assert.equal(sent.operationKey, 'original-key');
     assert.equal(sent.expectedVersion, null); assert.equal(sent.operation, 'DEPLOY');
     assert.throws(() => transport.validateResult('reconcile', sent, { ...sent, status: 'ACTIVE', repaired: false }), /not acknowledged/);
-    assert.throws(() => provider.reconcile({ ...publication, state: 'ACTIVATING', activationOperation: undefined }, f.context), /missing/);
+    await assert.rejects(provider.reconcile({ ...publication, state: 'ACTIVATING', activationOperation: undefined }, f.context), /missing/);
 });
 
 test('governed operator entry captures once and delegates fixed-domain publication and approval with safe retries', async () => {

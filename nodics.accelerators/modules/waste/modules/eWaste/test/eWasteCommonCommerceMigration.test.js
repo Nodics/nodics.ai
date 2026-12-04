@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteCommonCommerceMigration @description Verifies new command delegation, protected historical state and absence of eWaste financial writers. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteCommonCommerceMigration @description Verifies new command delegation, protected historical state and absence of eWaste financial writers. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const sale = require("../src/service/defaultEWasteDigitalSaleService");
 const listing = require("../src/service/defaultEWasteListingService");

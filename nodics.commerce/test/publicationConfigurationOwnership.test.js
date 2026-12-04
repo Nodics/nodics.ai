@@ -11,7 +11,14 @@
 
 "use strict";
 
-/** @module nodics.commerce/test/publicationConfigurationOwnership @description Verifies owner registration, independent qualification and publication-context overrides without runtime startup. @owner nodics.commerce @layer test */
+/**
+ * @module nodics.commerce/test/publicationConfigurationOwnership
+ * @description Verifies owner registration, independent qualification and publication-context overrides
+ *   without runtime startup.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const bindings = require("../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
@@ -19,10 +26,10 @@ const publish = require("../../nodics.foundation/modules/nPublish/config/propert
 
 /** Uses canonical configuration bindings and effective publication context. */
 function resolve(owner, publication, overlay = {}) {
-  return bindings.resolve(bindings.merge(bindings.merge(publish, owner), overlay), {}, {
-    serverCode: "arbitraryCustomerRuntime", environmentVariables: {},
-    readRuntimeProperty: () => publication,
-  });
+  const context = { serverCode: "arbitraryCustomerRuntime", environmentVariables: {},
+    readRuntimeProperty: () => publication };
+  return [publish, owner, overlay].reduce((effective, layer) =>
+    bindings.merge(effective, bindings.resolve(layer, effective, context)), {});
 }
 
 for (const domain of ["product", "pricing", "tax", "inventory", "promotion"]) {
@@ -51,7 +58,7 @@ for (const domain of ["product", "pricing", "tax", "inventory", "promotion"]) {
         online.publish.setup.observation.targetObservers[domain],
         provider,
       );
-      assert.equal(online.publish.setup.observation.enabled, false);
+      assert.equal(online.publish.setup.observation.enabled, null);
       assert.equal(online.publish.providers.versionProviders[domain], null);
       assert.equal(operational.publish.providers.versionProviders[domain], null);
       assert.equal(operational[domain].publication.targetTransportProvider,
@@ -71,9 +78,9 @@ for (const domain of ["product", "pricing", "tax", "inventory", "promotion"]) {
       if (domain !== "product") {
         assert.equal(
           staged[domain].publication.sourceVersioningQualified,
-          false,
+          null,
         );
-        assert.equal(staged[domain].publication.delivery.enabled, false);
+        assert.equal(staged[domain].publication.delivery, undefined);
         assert.deepEqual(
           staged[domain].publication.target.callers,
           domain === "pricing" ? [] : undefined,

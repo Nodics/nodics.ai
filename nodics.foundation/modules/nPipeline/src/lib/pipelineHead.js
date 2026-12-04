@@ -17,8 +17,8 @@ const _ = require('lodash');
  * node instances from the effective pipeline definition, tracks execution state,
  * moves through success/error links, executes nested pipelines, and enriches
  * errors with contextual metadata for database, search, event, and import flows.
- * @layer lib
- * @owner nPipeline
+ * @layer pipeline
+ * @owner pipeline
  * @override Project modules may override pipeline definitions and handlers;
  * replacing this class should preserve `start`, `nextSuccess`, `stop`, `error`,
  * `resolve`, and `reject` contracts used by all generated runtime pipelines.
@@ -33,12 +33,13 @@ module.exports = function (name, pipelineDefinition) {
     let _pipelineName = name;
     let _startNode = pipelineDefinition.startNode;
     let _hardStop = pipelineDefinition.hardStop || false;
-    let _currentNode = {};
+    let _currentNode = null;
     let _preNode = {};
     let _handleError = {};
-    let _nodeList = {};
+    const _nodeList = Object.create(null);
     let _nextSuccessNode = {};
     let _successEndNode = {};
+    let settled = false;
     let _resolve = null;
     let _reject = null;
     let _nodeLog = SERVICE.DefaultLoggerService.createLogger('PipelineNode');
@@ -156,30 +157,26 @@ module.exports = function (name, pipelineDefinition) {
      * @sideEffects Initializes node list, success end node, and error handler node.
      */
     this.buildPipeline = function () {
-        try {
-            _.each(_pipelineDefinition.nodes, function (value, key) {
-                _nodeList[key] = new CLASSES.PipelineNode(key, value);
-                _nodeList[key].LOG = _nodeLog;
-            });
+        _.each(_pipelineDefinition.nodes, function (value, key) {
+            _nodeList[key] = new CLASSES.PipelineNode(key, value);
+            _nodeList[key].LOG = _nodeLog;
+        });
 
-            if (_pipelineDefinition.handleError) {
-                if (_nodeList[_pipelineDefinition.handleError]) {
-                    _handleError = _nodeList[_pipelineDefinition.handleError];
-                } else {
-                    _handleError = new CLASSES.PipelineNode('handleError', {
-                        type: 'function',
-                        pipeline: _pipelineDefinition.handleError
-                    });
-                    _handleError.LOG = _nodeLog;
-                }
+        if (_pipelineDefinition.handleError) {
+            if (_nodeList[_pipelineDefinition.handleError]) {
+                _handleError = _nodeList[_pipelineDefinition.handleError];
             } else {
-                _handleError = _nodeList.handleError;
+                _handleError = new CLASSES.PipelineNode('handleError', {
+                    type: 'function',
+                    handler: _pipelineDefinition.handleError
+                });
+                _handleError.LOG = _nodeLog;
             }
-            _successEndNode = _nodeList.successEnd;
-
-        } catch (error) {
-            this.LOG.error('While building pipeline: ', error);
+        } else {
+            _handleError = _nodeList.handleError;
         }
+        _successEndNode = _nodeList.successEnd;
+
     };
 
     /**
@@ -193,20 +190,15 @@ module.exports = function (name, pipelineDefinition) {
      * @returns {undefined}
      */
     this.start = function (id, request, response, resolve, reject) {
+        settled = false;
         _resolve = resolve;
         _reject = reject;
         _pipelineId = id;
         _currentNode = _nodeList[_startNode];
         if (!_currentNode) {
-            this.LOG.error('Node link is broken for node : ' + _startNode + ' for pipeline : ' + _pipelineName);
-            pipeline.exit(CONFIG.get('errorExitCode'));
+            const error = new CLASSES.NodicsError('ERR_PIPE_00000', 'Missing pipeline start node: ' + _startNode);
+            return this.reject(CLASSES.NodicsError.enrich(error, this.buildErrorContext(request)));
         }
-        // if (!response.success) {
-        //     response.success = [];
-        // }
-        // if (!response.errors) {
-        //     response.errors = [];
-        // }
         this.next(request, response);
     };
 
@@ -218,25 +210,19 @@ module.exports = function (name, pipelineDefinition) {
      * @returns {undefined}
      */
     this.nextSuccess = function (request, response) {
+        if (settled) return;
         _preNode = _currentNode;
-        if (!_nextSuccessNode || _nextSuccessNode === null) {
-            let targetNode = response.targetNode || 'default';
-            this.LOG.debug('Processing pipeline target node : ' + targetNode);
-            response.targetNode = 'none';
-            if (targetNode && targetNode !== 'none' && UTILS.isObject(_currentNode.getSuccess())) {
-                if (!_currentNode.getSuccess()[targetNode]) {
-                    this.LOG.error('Invalid node configuration for: ' + targetNode);
-                    this.error(request, response, 'Invalid node configuration for: ' + targetNode);
-                } else {
-                    _nextSuccessNode = _nodeList[_currentNode.getSuccess()[targetNode]];
-                    _currentNode = _nextSuccessNode;
-                    this.next(request, response);
-                }
+        if (!_nextSuccessNode) {
+            const branches = _currentNode.getSuccess();
+            const target = response.targetNode || 'default';
+            delete response.targetNode;
+            if (!UTILS.isObject(branches) || !Object.hasOwn(branches, target) || !_nodeList[branches[target]]) {
+                return this.error(request, response, 'Invalid success link for ' + _currentNode.getName() + ' at ' + target);
             }
-        } else {
-            _currentNode = _nextSuccessNode;
-            this.next(request, response);
+            _nextSuccessNode = _nodeList[branches[target]];
         }
+        _currentNode = _nextSuccessNode;
+        this.next(request, response);
     };
 
     /**
@@ -251,6 +237,8 @@ module.exports = function (name, pipelineDefinition) {
         if (success !== undefined) {
             response.success = success;
         }
+        if (settled) return;
+        if (!_successEndNode) return this.error(request, response, 'Missing pipeline successEnd node');
         _preNode = _currentNode;
         _currentNode = _successEndNode;
         this.next(request, response);
@@ -266,6 +254,7 @@ module.exports = function (name, pipelineDefinition) {
      * @sideEffects Writes or appends `response.error`.
      */
     this.error = function (request, response, error) {
+        if (settled) return;
         try {
             if (error) {
                 error = CLASSES.NodicsError.enrich(error, this.buildErrorContext(request));
@@ -275,12 +264,15 @@ module.exports = function (name, pipelineDefinition) {
                     response.error.add(error);
                 }
             }
-            _preNode = _currentNode;
-            if (_currentNode.getError() && _nodeList[_currentNode.getError()]) {
-                _currentNode = _nodeList[_currentNode.getError()];
-            } else {
-                _currentNode = _handleError;
+            const next = _nodeList[_currentNode.getError()] || _handleError;
+            if (!next || next === _currentNode) {
+                return this.reject(response.error || CLASSES.NodicsError.enrich(
+                    new CLASSES.NodicsError('ERR_PIPE_00000', 'Missing or recursive pipeline error handler'),
+                    this.buildErrorContext(request)
+                ));
             }
+            _preNode = _currentNode;
+            _currentNode = next;
             this.next(request, response);
         } catch (err) {
             this.LOG.error('Pipeline: ' + this.getPipelineName() + ' is broken, Please validate');
@@ -295,6 +287,7 @@ module.exports = function (name, pipelineDefinition) {
      * @returns {undefined}
      */
     this.resolve = function (response) {
+        settled = true;
         _resolve(response);
     };
 
@@ -305,6 +298,7 @@ module.exports = function (name, pipelineDefinition) {
      * @returns {undefined}
      */
     this.reject = function (response) {
+        settled = true;
         _reject(response);
     };
 
@@ -320,8 +314,8 @@ module.exports = function (name, pipelineDefinition) {
             if (_nodeList[_currentNode.getSuccess()]) {
                 _nextSuccessNode = _nodeList[_currentNode.getSuccess()];
             } else {
-                //this.LOG.error('Pipeline link is broken : invalid node line : ' + _currentNode.getSuccess());
                 this.error(request, response, 'Pipeline:' + this.getPipelineName() + ' link is broken : invalid node line : ' + _currentNode.getSuccess());
+                return false;
             }
         } else {
             _nextSuccessNode = null;
@@ -338,16 +332,26 @@ module.exports = function (name, pipelineDefinition) {
     this.next = function (request, response) {
         let _self = this;
         if (_currentNode) {
-            this.prepareNextNode(request, response);
+            if (this.prepareNextNode(request, response) === false) return;
             if (_currentNode.getType() === 'function') {
                 let serviceName = _currentNode.getHandler().substring(0, _currentNode.getHandler().lastIndexOf('.'));
                 let operation = _currentNode.getHandler().substring(_currentNode.getHandler().lastIndexOf('.') + 1, _currentNode.getHandler().length);
-                try {
-                    SERVICE[serviceName.toUpperCaseFirstChar()][operation](request, response, this);
-                } catch (err) {
+                const executingNode = _currentNode;
+                const onFailure = err => {
+                    if (settled || _currentNode !== executingNode) return;
                     _self.LOG.error('Error :: SERVICE.' + serviceName + '.' + operation + '(request, response, this)');
                     _self.LOG.error(SERVICE.DefaultLoggerService.isSensitiveRequest(request) ? '[SENSITIVE_REQUEST]' : err);
-                    _self.error(request, response, new CLASSES.NodicsError(err, 'Error :: SERVICE.' + serviceName + '.' + operation + '(request, response, this)'));
+                    const failure = new CLASSES.NodicsError(err, 'Error :: SERVICE.' + serviceName + '.' + operation);
+                    if (executingNode === _handleError) {
+                        return _self.reject(CLASSES.NodicsError.enrich(failure, this.buildErrorContext(request)));
+                    }
+                    _self.error(request, response, failure);
+                };
+                try {
+                    const result = SERVICE[serviceName.toUpperCaseFirstChar()][operation](request, response, this);
+                    if (result && typeof result.then === 'function') Promise.resolve(result).catch(onFailure);
+                } catch (err) {
+                    onFailure(err);
                 }
             } else {
                 try {

@@ -39,7 +39,7 @@ test("Carbon inherits complete owner defaults and range overrides without custom
   for (const range of [null, { maximum: 0 }, { minimum: 0 }, { maximum: NaN }]) {
     values = { validation: { operationalLimit: range } }; assert.throws(() => subject.settings(request), /configuration/);
   }
-  for (const key of ['limits', 'validation', 'profile']) {
+  for (const key of ['mock', 'limits', 'validation', 'profile']) {
     values = { [key]: null }; assert.throws(() => subject.settings(request), /configuration/);
   }
 });

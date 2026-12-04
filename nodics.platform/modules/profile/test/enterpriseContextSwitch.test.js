@@ -10,9 +10,11 @@
  */
 /**
  * @module profile/test/enterpriseContextSwitch
- * @description Independent switch-proof, cookie privacy, issuer cleanup and qualification fixtures; not installed auth-cache or browser acceptance.
+ * @description Independent switch-proof, cookie privacy, issuer cleanup and qualification fixtures; not
+ *   installed auth-cache or browser acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -9,7 +9,14 @@
 
  */
 
-/** @module cart/test/cartActivatedPolicyPorts @description Tests ordinary Cart ports against real domain activated readers with retained receipt fixtures; no runtime/database effects. @layer test @owner cart */
+/**
+ * @module cart/test/cartActivatedPolicyPorts
+ * @description Tests ordinary Cart ports against real domain activated readers with retained receipt
+ *   fixtures; no runtime/database effects.
+ * @layer test
+ * @owner cart
+ * @override Extend the cart test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -17,12 +24,12 @@ const path = require('node:path');
 const base = path.resolve(__dirname, '../../../../baseCommerce/modules');
 const portsService = require('../src/service/defaultCommerceCalculationPortsService');
 const owner = (domain, name) => require(path.join(base, domain, 'src/service', name));
-const cart = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a', jurisdiction: 'AE', code: 'cart-a', ownerId: 'customer-a', correlationId: 'cart-correlation' };
+const cart = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a', storeCode: 'store-a', jurisdiction: 'AE', code: 'cart-a', ownerId: 'customer-a', correlationId: 'cart-correlation' };
 const input = { tenant: cart.tenant, enterpriseCode: cart.enterpriseCode, productCode: 'product-a', sku: 'sku-a', quantity: '2', currency: 'USD', taxableAmount: '100', storeCode: 'store-a' };
 
 test('Store-scoped rollout uses persisted Cart store and leaves unrelated stores on legacy policies', async () => {
     const f = setup();
-    for (const domain of ['pricing', 'inventory', 'tax']) f.settings[domain].publication.delivery.storeCodes = ['qualified-store'];
+    for (const domain of ['pricing', 'inventory', 'tax']) f.selections[domain].storeCode = 'qualified-store';
     const qualified = portsService.create({ ...cart, storeCode: 'qualified-store' });
     assert.equal((await qualified.pricing({ ...input, storeCode: 'spoofed-store' })).unitAmount, '12');
     assert.equal((await qualified.tax(input)).taxAmount, '5');
@@ -34,7 +41,7 @@ test('Store-scoped rollout uses persisted Cart store and leaves unrelated stores
     await assert.rejects(legacy.pricing({ ...input, storeCode: 'qualified-store' }), /No eligible price/);
     assert.equal(legacyReads, 2);
     global.SERVICE.DefaultTaxPolicyService = { get: async () => ({ result: [{
-        tenant: cart.tenant, taxCode: 'LEGACY', jurisdiction: 'AE', status: 'ACTIVE', rate: '0.07', revision: 4
+        tenant: cart.tenant, enterpriseCode: cart.enterpriseCode, code: 'tax-legacy', taxCode: 'LEGACY', jurisdiction: 'AE', status: 'ACTIVE', rate: '0.07', revision: 4
     }] }) };
     assert.equal((await legacy.tax({ ...input, storeCode: 'qualified-store' })).taxAmount, '7');
     assert((await legacy.inventory(input)).candidates.some(row => row.warehouseCode === 'unpublished'));
@@ -42,14 +49,23 @@ test('Store-scoped rollout uses persisted Cart store and leaves unrelated stores
 
 /** Installs read-only retained policies and receipts, using the actual owner readers and decision engines. */
 function setup() {
-    const settings = {}, evidence = {}, balances = [
-        { ...cart, warehouseCode: 'warehouse-a', sku: 'sku-a', available: '3', revision: 1 },
-        { ...cart, warehouseCode: 'unpublished', sku: 'sku-a', available: '999', revision: 1 }
+    global.UTILS = { ...global.UTILS, readScopedGeneratedRows: require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils').readScopedGeneratedRows };
+    const settings = { runtimeRole: { publication: 'OPERATIONAL' } }, selections = {}, evidence = {}, balances = [
+        { ...cart, code: 'balance-a', warehouseCode: 'warehouse-a', sku: 'sku-a', available: '3', revision: 1 },
+        { ...cart, code: 'balance-unpublished', warehouseCode: 'unpublished', sku: 'sku-a', available: '999', revision: 1 }
     ];
     global.CONFIG = { get: domain => settings[domain] || {} };
     const forbidden = { get: async () => { assert.fail('Activated Cart must not read mutable source policies'); } };
     global.SERVICE = {
         DefaultPriceBookService: forbidden, DefaultPriceRowService: forbidden,
+        DefaultModuleService: { isLocalModuleActive: domain => domain === 'publish' || Object.hasOwn(selections, domain) },
+        DefaultPublicationDeliverySelectionService: { resolve: async (request, domain) => {
+            assert.equal(request.tenant, cart.tenant);
+            const selection = selections[domain];
+            if (!selection) return { adopted: false };
+            if (request.storeCode !== selection.storeCode) return { adopted: true, selected: false };
+            return { adopted: true, selected: true, rootCodes: [...selection.rootCodes], revision: 1 };
+        } },
         DefaultTaxPolicyService: forbidden, DefaultPromotionService: forbidden,
         DefaultExactAmountService: owner('pricing', 'defaultExactAmountService'),
         DefaultPriceSelectionService: owner('pricing', 'defaultPriceSelectionService'),
@@ -73,7 +89,8 @@ function setup() {
     };
     for (const [domain, definition] of Object.entries(definitions)) {
         const cap = domain[0].toUpperCase() + domain.slice(1);
-        settings[domain] = { publication: { runtimeRole: 'ONLINE', delivery: { enabled: true, rootCodes: [definition.rootCode] } } };
+        settings[domain] = { publication: { runtimeRole: 'ONLINE' } };
+        selections[domain] = { storeCode: cart.storeCode, rootCodes: [definition.rootCode] };
         const provider = { ...owner(domain, 'default' + cap + 'PublicationService') };
         const payload = { ...scope, ...definition }, code = provider.fingerprint(payload);
         const release = { ...scope, code, rootType: definition.rootType, rootCode: definition.rootCode, payload, fingerprint: code };
@@ -81,13 +98,19 @@ function setup() {
         const receipt = { ...scope, code: pointer.receiptCode, pointerCode: pointer.code, targetVersion: code, expectedRevision: 1, fingerprint: code, applied: true };
         const rows = { release: [release], pointer: [pointer], receipt: [receipt] };
         provider.targetServices = () => Object.fromEntries(Object.entries(rows).map(([key, records]) => [key, {
-            get: async ({ query }) => ({ result: records.filter(record => Object.entries(query).every(([field, value]) => record[field] === value)).map(record => structuredClone(record)) })
+            get: async ({ query }) => {
+                const result = records.filter(record => Object.entries(query).every(([field, value]) => record[field] === value)).map(record => structuredClone(record));
+                return { code: 'SUC_FIND_00000', count: result.length, result };
+            }
         }]));
         global.SERVICE['Default' + cap + 'PublicationService'] = provider;
         evidence[domain] = rows;
     }
-    settings.promotion = { publication: { delivery: { enabled: true } } };
-    return { ports: portsService.create(cart), settings, evidence, balances };
+    settings.pricing.publication.delivery = { rowReleases: false };
+    settings.promotion = { publication: { runtimeRole: 'ONLINE' } };
+    selections.promotion = { storeCode: cart.storeCode, rootCodes: ['offer-a'] };
+    SERVICE.DefaultPromotionPublicationService = owner('promotion', 'defaultPromotionPublicationService');
+    return { ports: portsService.create(cart), settings, selections, evidence, balances };
 }
 
 test('ordinary Cart Pricing and async Tax use retained receipts without source pre-reads', async () => {
@@ -142,14 +165,14 @@ test('Promotion delegates the existing quote owner and negotiated Pricing retain
     assert.equal((await ports.pricing({ ...input, priceQuoteCode: 'private-quote' })).quote, 'private-quote');
 });
 
-test('disabled delivery retains legacy reads and synchronous Tax compatibility', async () => {
-    const { ports, settings } = setup();
-    settings.pricing.publication.delivery.enabled = false;
-    settings.tax.publication.delivery.enabled = false;
+test('unselected delivery retains ordinary reads and synchronous Tax compatibility', async () => {
+    const { ports, selections } = setup();
+    selections.pricing.storeCode = 'other-store';
+    selections.tax.storeCode = 'other-store';
     let reads = 0;
     global.SERVICE.DefaultPriceBookService = { get: async () => { reads++; return { result: [{ ...cart, code: 'b', currency: 'USD', status: 'ACTIVE' }] }; } };
     global.SERVICE.DefaultPriceRowService = { get: async () => { reads++; return { result: [{ ...cart, code: 'r', productCode: 'product-a', priceBookCode: 'b', currency: 'USD', unitAmount: '2', minQuantity: '1' }] }; } };
-    global.SERVICE.DefaultTaxPolicyService = { get: async () => { reads++; return { result: [{ ...cart, taxCode: 'VAT', status: 'ACTIVE', rate: '0.02', revision: 1 }] }; } };
+    global.SERVICE.DefaultTaxPolicyService = { get: async () => { reads++; return { result: [{ ...cart, code: 'tax-vat', taxCode: 'VAT', status: 'ACTIVE', rate: '0.02', revision: 1 }] }; } };
     assert.equal((await ports.pricing(input)).unitAmount, '2');
     assert.equal((await ports.tax(input)).taxAmount, '2');
     assert.equal(reads, 3);
@@ -158,7 +181,7 @@ test('disabled delivery retains legacy reads and synchronous Tax compatibility',
 test('activated Promotion quote separates detached original authority from seller service auth', async t => {
     const previous = { SERVICE: global.SERVICE, CONFIG: global.CONFIG };
     t.after(() => Object.assign(global, previous));
-    const { settings } = setup();
+    const { selections } = setup();
     const authData = { tenant: cart.tenant, enterpriseCode: cart.enterpriseCode, tokenType: 'access',
         principalType: 'customer', principalId: cart.ownerId };
     const original = { ...input, ownerId: cart.ownerId, authData: structuredClone(authData) };
@@ -176,7 +199,7 @@ test('activated Promotion quote separates detached original authority from selle
     assert.notEqual(reads[0].source.authData, reads[1].source.authData);
     await assert.rejects(ports.promotion({ ...input, enterpriseCode: 'foreign' }), /scope mismatch/);
     assert.equal(reads.length, 2);
-    settings.promotion.publication.delivery.enabled = false;
+    selections.promotion.storeCode = 'other-store';
     await portsService.create(cart, original).promotion({ ...input, authData: { principalType: 'customer' } });
     assert.equal(reads[2].request.authData.principalType, 'service', 'Unselected defaults preserve existing internal calculation authority');
 });
@@ -185,7 +208,7 @@ test('row delivery Cart pricing obtains exact owner Product pins and ignores sup
     const previous = { SERVICE: global.SERVICE, CONFIG: global.CONFIG };
     t.after(() => Object.assign(global, previous));
     const f = setup(), reads = [], pins = [{ productCode: 'product-a', storeCode: 'store-a', targetVersion: 'a'.repeat(64) }];
-    f.settings.pricing.publication.delivery.rowReleases = true;
+    delete f.settings.pricing.publication.delivery.rowReleases;
     SERVICE.DefaultProductDiscoveryService = { consumerReferences: async (context, items) => {
         assert.equal(context.locale, 'en'); assert.equal(context.storeCode, 'store-a');
         assert.equal(context.authData.principalType, 'service');
@@ -193,7 +216,7 @@ test('row delivery Cart pricing obtains exact owner Product pins and ignores sup
         return structuredClone(pins);
     } };
     const publication = SERVICE.DefaultPricingPublicationService;
-    publication.rowProductCodes = async () => ['product-a'];
+    publication.rowProductCodes = async () => publication.rowDeliveryAllowed() ? ['product-a'] : [];
     const read = publication.readConfigured.bind(publication);
     publication.readConfigured = async request => { reads.push(structuredClone(request)); return read(request); };
     const ports = portsService.create({ ...cart, storeCode: 'store-a', locale: 'en' });
@@ -223,4 +246,14 @@ test('global row delivery leaves book-only and unrelated Cart prices unchanged w
         assert.equal((await ports.pricing({ ...input, productReferences: [{ targetVersion: 'forged' }] })).totalAmount, '24');
         f.evidence.pricing.pointer.pop();
     }
+});
+
+test('all calculation ports enforce the retained Cart tenant and merchant before choosing owner policies', async () => {
+    const f = setup(), ports = f.ports;
+    for (const selected of ['pricing', 'inventory', 'tax', 'promotion']) {
+        for (const change of [{ enterpriseCode: 'foreign' }, { tenant: 'foreign' }])
+            await assert.rejects(ports[selected]({ ...input, ...change }), /Cart calculation scope mismatch/);
+    }
+    await assert.rejects(ports.pricing({ ...input, priceQuoteCode: 'private-quote', enterpriseCode: 'foreign' }),
+        /Cart calculation scope mismatch/);
 });

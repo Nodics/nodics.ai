@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module product/test/productCatalogueQuery @description Verifies whole-query filtering, exact sorting, bounded reads and tenant/Store/locale scoping. @owner product */
+/**
+ * @module product/test/productCatalogueQuery
+ * @description Verifies whole-query filtering, exact sorting, bounded reads and tenant/Store/locale scoping.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const catalogue = require("../src/service/defaultProductCatalogueQueryService");
 const discovery = require("../src/service/defaultProductDiscoveryService");

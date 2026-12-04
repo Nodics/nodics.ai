@@ -16,6 +16,7 @@ const { isDeepStrictEqual } = require("node:util");
 const counters = ["available", "reserved", "earned", "spent", "expired", "reversed"];
 const persistenceSchemas = [["loyaltyWallet", "loyaltyWallet"], ["loyaltyWallet", "loyaltyWalletRewardBalance"], ["loyaltyLedger", "rewardLedgerEntry"]];
 const persistenceSchemaNames = new Set(persistenceSchemas.map(([moduleName, schemaName]) => moduleName + "." + schemaName));
+const approvalSchema = ["loyaltyWallet", "loyaltySampleCreditApprovalRecord"];
 
 /**
  * @module loyaltyWallet/service/DefaultLoyaltySampleCreditContributionService
@@ -50,21 +51,43 @@ module.exports = {
     }
   },
   /**
-   * Requires human sample-credit permission and an explicitly selected environment policy, independent of deployment class.
+   * Resolves the existing runtime environment. First approval requires an explicit matching
+   * nonproduction manifest scope. A credit release may be portable because the durable Wallet
+   * approval independently pins the exact environment code before posting.
+   * @param {Object} request Original nImport contribution request.
+   * @param {string} environment Canonical selected environment.
+   * @returns {boolean} Whether the execution or approval source may proceed to owner validation.
+   * @override Preserve deliberate environment denial and exact manifest admission.
+   */
+  environmentAllowed: function (request, environment) {
+    if (typeof environment !== "string" || !environment) return false;
+    const deploymentClass = CONFIG.get("environment")?.class;
+    const { environmentScope, installer } = request.contribution || {};
+    const sourceAdmits = typeof deploymentClass === "string" && /^[A-Z][A-Z0-9_]{1,31}$/.test(deploymentClass) &&
+      !["ALL", "PROD", "PRODUCTION"].includes(deploymentClass) &&
+      Array.isArray(environmentScope) && (environmentScope.includes(deploymentClass) ||
+        installer === "LOYALTY_SAMPLE_CREDITS" && environmentScope.includes("ALL"));
+    const admits = policy => policy && (policy.enabled === undefined || policy.enabled === true) &&
+      (policy.allowedEnvironments === undefined ? sourceAdmits :
+        Array.isArray(policy.allowedEnvironments) && policy.allowedEnvironments.includes(environment));
+    return Boolean(admits(CONFIG.get("loyalty")?.sampleCredits) &&
+      admits(CONFIG.get("loyalty", request.authData?.tenant)?.sampleCredits));
+  },
+  /**
+   * Requires human sample-credit permission and independent exact environment admission.
    * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
    * @returns {*} Requires human sample-credit permission and an explicitly selected environment policy, independent of deployment class.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   context: function (request) {
-    const auth = request.authData || {}, policy = CONFIG.get("loyalty")?.sampleCredits;
+    const auth = request.authData || {};
     const security = SERVICE.DefaultSecuredRequestPipelineService;
     const enterpriseCode = auth.enterpriseCode || auth.entCode;
     const actorCode = auth.principalId || auth.code || auth.loginId;
     const environment = NODICS.getSelectedEnvironmentName();
-    if (policy?.enabled !== true ||
+    if (!this.environmentAllowed(request, environment) ||
         (SERVICE.DefaultModuleService?.isLocalModuleActive?.("loyaltyWallet") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
-        !Array.isArray(policy.allowedEnvironments) || !policy.allowedEnvironments.includes(environment) ||
         auth.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem ||
         !auth.tenant || auth.tenant !== request.tenant || !enterpriseCode ||
         typeof actorCode !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:@-]{0,191}$/.test(actorCode) ||
@@ -104,35 +127,38 @@ module.exports = {
     const contribution = structuredClone(request.contribution);
     if (contribution?.destinationRole !== "LOYALTY" || contribution.lifecycle !== "OPERATIONAL_VERSIONED" ||
         contribution.selectionPolicy !== "EXPLICIT" || contribution.dataType !== "sample" ||
+        contribution.installer !== "LOYALTY_SAMPLE_CREDITS" ||
         !/^[a-f0-9]{64}$/.test(contribution.checksum || "")) this.fail();
     const payload = await SERVICE.DefaultDataReleaseService.readContributionPayload(contribution, "LOYALTY_SAMPLE_CREDITS", "loyaltyCredits.json");
-    const maximum = CONFIG.get("loyalty")?.sampleCredits?.maximumInstructions;
-    if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 1000 || !payload ||
+    const limits = [CONFIG.get("loyalty")?.sampleCredits?.maximumInstructions,
+      CONFIG.get("loyalty", request.authData.tenant)?.sampleCredits?.maximumInstructions];
+    if (limits.some(value => !Number.isSafeInteger(value) || value < 1 || value > 1000)) this.fail();
+    const maximum = Math.min(...limits);
+    if (!payload ||
         Object.keys(payload).sort().join(",") !== "contractVersion,credits" || payload.contractVersion !== 1 ||
         !Array.isArray(payload.credits) || !payload.credits.length || payload.credits.length > maximum) this.fail();
     const credits = payload.credits.map(row => this.instruction(row));
     if (new Set(credits.map(row => row.code)).size !== credits.length ||
         new Set(credits.map(row => [row.walletCode, row.programCode, row.rewardTypeCode].join("|"))).size !== credits.length) this.fail();
     const source = { releaseCode: contribution.releaseCode, version: contribution.version, checksum: contribution.checksum };
-    for (const input of credits) this.approval(request, input, source);
+    await this.persistence(request, [...persistenceSchemas, approvalSchema]);
+    for (const input of credits) await this.approval(request, input, source);
     return { request, credits, source };
   },
   /**
-   * Matches the exact source and human-reviewed instruction to deployment selection, never to body authority.
+   * Matches the exact source and human-reviewed instruction to the current owner record.
    * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
    * @param {Object} input Operation-specific command or evidence input described above; not authorization.
    * @param {Object} source Qualified source contribution or immutable evidence.
-   * @returns {*} Matches the exact source and human-reviewed instruction to deployment selection, never to body authority.
+   * @returns {Promise<Object>} Exact persisted approval. No configuration fallback.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   approval: function (request, input, source) {
-    const policy = CONFIG.get("loyalty")?.sampleCredits;
-    const grants = Array.isArray(policy?.approvedSources) ? policy.approvedSources : [];
-    if (grants.filter(row => row.environmentCode === request.environment && row.enterpriseCode === request.enterpriseCode &&
-        row.releaseCode === source.releaseCode && row.version === source.version && row.checksum === source.checksum &&
-        row.instructionCode === input.code && row.approvalReference === input.approvalReference).length !== 1)
+    const owner = SERVICE.DefaultLoyaltySampleCreditApprovalService;
+    if (typeof owner?.requireApproval !== "function")
       this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "PINNED_APPROVAL");
+    return owner.requireApproval(request, input, source);
   },
   /**
    * Rejects failed or ambiguous generated reads and retains the established private Loyalty storage actor.
@@ -148,8 +174,7 @@ module.exports = {
     if (typeof service?.get !== "function") this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "GENERATED_READ_OWNER");
     const response = await service.get({ ...operations.serviceRequest(request, { query: structuredClone(query) }),
       options: { skipItemCache: true, recursive: false }, searchOptions: { pageSize: 2, pageNumber: 1 } });
-    if (!/^SUC_/.test(response?.code || "") || response.error || response.success === false || response.acknowledged === false ||
-        response.errors?.length || !Array.isArray(response.result) || response.result.length > 1 ||
+    if (!UTILS.isCompleteGeneratedFind(response, 1) ||
         response.result.some(row => row.active === false || row.tenant !== undefined && row.tenant !== request.tenant ||
           Object.entries(query).some(([key, value]) => row[key] !== value))) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "GENERATED_READ_ENVELOPE");
     return response.result[0];
@@ -177,17 +202,18 @@ module.exports = {
   /**
    * Verifies installed atomic provider, eligible schemas and unique posting/balance identities without writes.
    * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
+   * @param {Array} participants Exact owner persistence participants for this operation.
    * @returns {Promise<*>} Verifies installed atomic provider, eligible schemas and unique posting/balance identities without writes.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  persistence: async function (request) {
+  persistence: async function (request, participants = persistenceSchemas) {
     const transaction = SERVICE.DefaultLoyaltyTransactionService;
-    if (CONFIG.get("loyalty")?.transactions?.enabled !== true || !transaction?.run || !transaction?.qualify)
+    if (typeof transaction?.runRequired !== "function" || typeof transaction?.qualify !== "function")
       this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "TRANSACTION_SELECTION");
-    const qualified = transaction.qualify(request);
     let database;
     try {
+      const qualified = transaction.qualify(request);
       database = qualified?.owner?.resolve(qualified.scope)?.database;
     } catch (_) {
       this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "DATABASE_OWNER");
@@ -195,7 +221,7 @@ module.exports = {
     if (!database) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "DATABASE_OWNER");
     const handler = SERVICE.DefaultDatabaseModelHandlerService;
     if (!handler?.inspectIndexes) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "INDEX_INSPECTION_OWNER");
-    for (const [moduleName, schemaName] of persistenceSchemas) {
+    for (const [moduleName, schemaName] of participants) {
       const model = NODICS.getModels(moduleName, request.tenant)?.[UTILS.createModelName(schemaName)];
       const conditions = [
         ["SCHEMA_MODEL", Boolean(model)],
@@ -204,7 +230,8 @@ module.exports = {
         ["SCHEMA_TRANSACTION", model?.rawSchema?.transaction?.enabled === true && model.rawSchema.transaction.sideEffects === "none"],
         ["SCHEMA_CACHE", model?.rawSchema?.cache?.enabled === false],
         ["SCHEMA_EVENT", model?.rawSchema?.event?.enabled === false],
-        ["SCHEMA_COMPARE_AND_SET", schemaName !== "loyaltyWalletRewardBalance" || typeof model?.compareAndSetItem === "function"],
+        ["SCHEMA_COMPARE_AND_SET", !["loyaltyWalletRewardBalance", approvalSchema[1]].includes(schemaName) ||
+          typeof model?.compareAndSetItem === "function"],
       ];
       const refused = conditions.find(([, admitted]) => !admitted);
       if (refused) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", refused[0], moduleName + "." + schemaName);
@@ -225,7 +252,8 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   inspect: async function (request, input, source, scale) {
-    request = this.context(request); this.approval(request, input, source);
+    request = this.context(request);
+    const approval = await this.approval(request, input, source);
     const wallet = await this.read(request, "DefaultLoyaltyWalletService", { code: input.walletCode, ownerType: "CUSTOMER", ownerCode: input.customerCode });
     if (!wallet || wallet.status !== ENUMS.LoyaltyWalletStatus.OPEN.key || wallet.metadata?.sample !== true) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", "SAMPLE_WALLET_ELIGIBILITY");
     const posting = this.posting(request, input, source, scale), operations = SERVICE.DefaultLoyaltyRewardOperationService;
@@ -242,7 +270,7 @@ module.exports = {
     }
     if (balance.revision !== input.expectedBalance.revision || counters.some(key =>
       this.amount().compare(balance[key], input.expectedBalance[key], scale) !== 0)) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_CONFLICT");
-    return { action: ENUMS.LoyaltyTestCreditStatus.CREDIT_ONCE.key, posting, balance };
+    return { action: ENUMS.LoyaltyTestCreditStatus.CREDIT_ONCE.key, posting, balance, approval };
   },
   /**
    * Resolves active POINT precision/program policy before any transaction; no carbon or other unit funding.
@@ -270,7 +298,6 @@ module.exports = {
   preflightContribution: async function (request) {
     try {
       const loaded = await this.load(request), plans = [];
-      await this.persistence(loaded.request);
       for (const input of loaded.credits) plans.push(await this.inspect(loaded.request, input, loaded.source, await this.scale(loaded.request, input)));
       return { ready: true, plan: { creditCount: plans.length, currentCount: plans.filter(row => row.action === ENUMS.LoyaltyTestCreditStatus.CURRENT.key).length } };
     } catch (error) {
@@ -294,27 +321,31 @@ module.exports = {
    */
   installContribution: async function (request) {
     const loaded = await this.load(request), plans = [];
-    await this.persistence(loaded.request);
     for (const input of loaded.credits) plans.push({ input, scale: await this.scale(loaded.request, input) });
     for (const row of plans) await this.inspect(loaded.request, row.input, loaded.source, row.scale);
     const receipts = [];
     for (const row of plans) {
       const scoped = { ...loaded.request };
-      const result = await SERVICE.DefaultLoyaltyTransactionService.run(scoped, async () => {
+      const result = await SERVICE.DefaultLoyaltyTransactionService.runRequired(scoped, async () => {
         const plan = await this.inspect(scoped, row.input, loaded.source, row.scale);
         const operations = SERVICE.DefaultLoyaltyRewardOperationService;
         if (plan.action === ENUMS.LoyaltyTestCreditStatus.CURRENT.key) return { ledgerEntryCode: plan.ledgerEntry.code, action: ENUMS.LoyaltyTestCreditStatus.CURRENT.key };
+        await SERVICE.DefaultLoyaltySampleCreditApprovalService.fencePosting(scoped, plan.approval);
         const after = operations.changeBalance(plan.balance, plan.posting, { available: plan.posting.amount, earned: plan.posting.amount });
         const entry = operations.ledgerEntry(plan.posting, after, ENUMS.LoyaltyLedgerEntryType.EARN.key);
-        const savedBalance = await operations.saveBalance(plan.posting, after);
+        let savedBalance;
+        try {
+          savedBalance = await operations.saveBalance(plan.posting, after);
+        } catch (error) {
+          if (error?.code === "ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED") this.fail("ERR_LOYALTY_SAMPLE_CREDIT_CONFLICT");
+          throw error;
+        }
         if (savedBalance?.error || savedBalance?.success === false || savedBalance?.acknowledged === false ||
             savedBalance?.errors?.length || /^ERR_/.test(savedBalance?.code || "")) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_CONFLICT");
         const service = SERVICE.DefaultRewardLedgerEntryService;
         if (!service?.save) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE");
         const savedEntry = await service.save({ ...operations.serviceRequest(plan.posting, { model: operations.persistenceModel(entry) }), options: { insertOnly: true } });
-        if (!/^SUC_/.test(savedEntry?.code || "") || savedEntry.error || savedEntry.success === false ||
-            savedEntry.acknowledged === false || savedEntry.errors?.length || savedEntry.result?.acknowledged === false)
-          this.fail("ERR_LOYALTY_SAMPLE_CREDIT_CONFLICT");
+        if (!operations.confirmedInsert(savedEntry, entry.code)) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_CONFLICT");
         const observed = await this.inspect(scoped, row.input, loaded.source, row.scale);
         if (observed.action !== ENUMS.LoyaltyTestCreditStatus.CURRENT.key || observed.balance.revision !== after.revision ||
             counters.some(key => this.amount().compare(observed.balance[key], after[key], row.scale) !== 0)) this.fail("ERR_LOYALTY_SAMPLE_CREDIT_CONFLICT");

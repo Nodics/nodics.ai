@@ -9,16 +9,24 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialPublicationVersionProviderService @description Supplies exact Editorial versions and atomic Online projection operations to nPublish. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialPublicationVersionProviderService
+ * @description Supplies exact Editorial versions and atomic Online projection operations to nPublish.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialPublicationVersionProviderService through the service loader using the same artifact name.
+ */
 module.exports = {
     targetReceiptContract: 'v1',
     targetCommandReceiptContract: 'v1',
     /** Loads the exact approved Editorial revision. */
     getVersion: async function (publication, request) {
-        let response = await SERVICE.DefaultEditorialArticleService.get({ tenant: request.tenant, authData: request.authData, options: { recursive: false }, query: { code: publication.rootCode, revision: Number(publication.sourceVersion) }, searchOptions: { limit: 1 } });
-        let article = response && response.result && response.result[0];
-        if (!article) throw new CLASSES.NodicsError('ERR_EDT_00003', 'Editorial article revision was not found');
-        return article;
+        const revision = Number(publication.sourceVersion);
+        if (!Number.isSafeInteger(revision) || revision < 1 || String(revision) !== String(publication.sourceVersion) ||
+            typeof publication.rootCode !== 'string' || !publication.rootCode.trim()) {
+            throw new CLASSES.NodicsError('ERR_EDT_00003', 'Editorial source identity is invalid');
+        }
+        return SERVICE.DefaultEditorialPublicationService.savedSource(request, publication.rootCode, revision, 'ERR_EDT_00003');
     },
     /** Returns the active Online projection for the publication scope. */
     getOnlineVersion: function (publication, request) { return SERVICE.DefaultEditorialOnlineProjectionService.getActive(publication, request); },

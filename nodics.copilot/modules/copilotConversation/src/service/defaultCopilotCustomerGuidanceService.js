@@ -13,7 +13,13 @@
  * Governed by the root LICENSE or a separate written agreement with Nodics. */
 "use strict";
 const crypto = require("node:crypto");
-/** @module copilotConversation/service/defaultCopilotCustomerGuidanceService @description Provides scoped customer advice through canonical conversation storage and governed knowledge retrieval, without executable model tools. @layer service @owner copilotConversation */
+/**
+ * @module copilotConversation/service/defaultCopilotCustomerGuidanceService
+ * @description Provides scoped customer advice through canonical conversation storage and governed knowledge retrieval, without executable model tools.
+ * @layer service
+ * @owner copilotConversation
+ * @override A later active module can extend DefaultCopilotCustomerGuidanceService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Resolves customer, project and channel from the authorized domain invocation. */
   context: function (request, settings) {
@@ -38,8 +44,13 @@ module.exports = {
       permissions: auth.permissions || [],
     });
   },
-  /** Replies using authorized evidence without domain mutations. @param {Object} request Authenticated customer and message, never trusted facts from a request body. @param {Object} settings Trusted domain adapter settings; context contains only owner-authorized minimized facts and stage. @returns {Promise<Object>} Persisted advisory response; failures return neutral guidance without claiming domain progress. */
-  reply: async function (request, settings) {
+  /** Replies using authorized evidence without domain mutations.
+   * @param {Object} request Authenticated customer and message, never trusted facts from a request body.
+   * @param {Object} settings Trusted domain adapter settings; context contains only owner-authorized minimized facts and stage.
+   * @param {Function} [resolveProvider] In-process domain provider resolver for a new model turn.
+   * @returns {Promise<Object>} Persisted advisory response; failures return neutral guidance without claiming domain progress.
+   */
+  reply: async function (request, settings, resolveProvider) {
     const context = this.context(request, settings);
     if (
       typeof request.message !== "string" ||
@@ -47,7 +58,7 @@ module.exports = {
       request.message.length > 1500
     )
       throw new Error("COPILOT_CUSTOMER_MESSAGE_INVALID");
-    const config = CONFIG.get("copilot") || {},
+    const config = CONFIG.get("copilot", request.tenant) || {},
       storage = config.conversation || {};
     const conversations = SERVICE.DefaultCopilotConversationService;
     const identity =
@@ -161,6 +172,7 @@ module.exports = {
         const evidence =
           await SERVICE.DefaultCopilotKnowledgeRuntimeService.search({
             query: request.message,
+            tenant: request.tenant,
             size: 4,
             indexTenant: request.tenant,
             securityContext: context,
@@ -210,9 +222,10 @@ module.exports = {
                 },
               ],
             },
-            {
+            resolveProvider ? await resolveProvider() : {
               configuration: config.providers,
               adapter: settings.adapter,
+              deriveLocalChatAdapter: settings.deriveLocalChatAdapter === true,
               profile: settings.profile || "customerGuidance",
             },
           );

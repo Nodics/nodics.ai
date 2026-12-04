@@ -18,7 +18,7 @@
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "engagementCore": {
                 "serviceNames": {
@@ -84,22 +84,17 @@ module.exports = {
         automation: {
             enabled: true, aiEnabled: false, policyVersion: '1', minimumConfidence: 0.75,
             humanReviewCapabilities: ['MODERATION_RECOMMENDATION', 'FRAUD_SIGNAL', 'ANOMALY_SIGNAL', 'RESPONSE_DRAFT'],
-            directActionAllowed: false, deterministicFallbackRequired: true,
+            deterministicFallbackRequired: true,
             prohibitedInputFields: ['password', 'accessToken', 'refreshToken', 'providerSecret'],
-            requiredEvidence: ['sourceHash', 'sourceRevision', 'policyVersion'],
             evaluation: { minimumSampleSize: 25, requiredMetrics: ['accuracy', 'precision', 'recall'], maximumErrorRate: 0.1 }
         },
         resilience: {
-            policyVersion: '1', defaultRegion: 'home', allowedRegions: ['home'], maximumPageSize: 100, maximumBatchSize: 100,
+            defaultRegion: 'home', allowedRegions: ['home'], maximumPageSize: 100,
             maximumInFlightDeliveries: 25, maximumDeliveryAttempts: 5, baseRetryMilliseconds: 1000, maximumRetryMilliseconds: 300000,
-            recoveryPointObjectiveMinutes: 15, recoveryTimeObjectiveMinutes: 60, archiveAfterDays: 365,
             webhook: { signatureAlgorithm: 'sha256', replayWindowSeconds: 300 },
-            compatibility: { supportedMajorVersions: [1], minimumDeprecationDays: 180 },
-            performanceBudgets: { listP95Milliseconds: 500, commandP95Milliseconds: 1000, projectionLagSeconds: 60 }
+            compatibility: { supportedMajorVersions: [1], minimumDeprecationDays: 180 }
         },
         lifecycle: {
-            initialStatus: 'RECEIVED',
-            requireExpectedRevision: true,
             transitions: {
                 RECEIVED: ['VALIDATING', 'REJECTED', 'SPAM', 'DUPLICATE'],
                 VALIDATING: ['ACCEPTED', 'REJECTED', 'SPAM', 'DUPLICATE'],
@@ -120,44 +115,39 @@ module.exports = {
             }
         },
         validation: {
-            maximumPayloadBytes: 65536,
-            maximumTextLength: 10000,
-            allowedChannels: ['WEB', 'MOBILE', 'API', 'BACKOFFICE', 'IMPORT', 'INTEGRATION'],
-            allowedAuthorityModes: ['ENGAGEMENT', 'EXTERNAL_CASE']
+            maximumPayloadBytes: 65536
         },
         protection: {
             deniedEvidenceKeys: ['authorization', 'cookie', 'credential', 'password', 'secret', 'token'],
             maximumEvidenceDepth: 8,
-            maximumCollectionItems: 100,
-            maskFields: ['email', 'phone', 'mobile']
+            maximumCollectionItems: 100
         },
         retention: {
-            requireConfiguredPolicy: true,
-            hardDeleteEnabled: false,
-            legalHoldOverridesExpiry: true,
             defaultRetentionDays: 365,
-            maximumBatchSize: 100,
-            schedulerOwner: 'cronjob',
-            executionOwner: 'domain'
-        },
-        providers: {
-            riskAdapterService: null,
-            classificationAdapterService: null,
-            processAdapterService: null,
-            publicationAdapterService: null,
-            submissionRepositoryService: 'DefaultEngagementSubmissionService',
-            activityRepositoryService: 'DefaultEngagementActivityService'
+            maximumBatchSize: 100
         },
         unifiedOperations: {
             enabled: true,
             policyVersion: '1',
             maximumBatchSize: 100,
-            batchPreviewRequired: true,
-            batchReasonRequired: true,
             maximumExportRecords: 10000,
             maskingPolicy: 'engagement-operator-export',
-            allowedExportFields: ['domainType', 'domainCode', 'status', 'queueCode', 'priority', 'dueAt', 'projectedAt'],
-            prohibitedWritableFields: ['status', 'queueCode', 'assigneeId', 'priority', 'dueAt', 'summary']
+            allowedExportFields: ['domainType', 'domainCode', 'status', 'queueCode', 'priority', 'dueAt', 'projectedAt']
         }
-    }
+    },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        engagementCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "accessGroups"
+            ]
+          },
+        },
+      },
+    },
+  },
 };

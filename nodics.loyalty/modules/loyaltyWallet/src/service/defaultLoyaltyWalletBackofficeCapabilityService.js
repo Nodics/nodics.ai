@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module loyaltyWallet/service/backoffice @description Registers implemented participant and isolated test-credit views without grants or activation. @layer service @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/service/backoffice
+ * @description Registers implemented participant and isolated test-credit views without grants or activation.
+ * @layer service
+ * @owner loyaltyWallet
+ * @override A later active module can extend DefaultLoyaltyWalletBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Uses the canonical module registration lifecycle.

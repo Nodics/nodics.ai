@@ -9,7 +9,13 @@
 
  */
 
-/* @module nSystem/test/runtimeConfigurationSchemaAdmission @description Rejects orphan credential schema overrides before secret reads and preserves valid masked owner contracts. @layer test @owner nSystem */
+/**
+ * @module system/test/runtimeConfigurationSchemaAdmission
+ * @description Checks schema registration, value masking, persistence readiness and refusal of invalid owner declarations before confidential reads.
+ * @layer test
+ * @owner system
+ * @override Supply candidate owner schemas and instrument the test configuration and persistence services when adding supported field types.
+ */
 const assert = require('node:assert/strict');
 const { test, beforeEach, afterEach } = require('node:test');
 const service = require('../src/service/config/defaultRuntimeConfigurationSchemaService');

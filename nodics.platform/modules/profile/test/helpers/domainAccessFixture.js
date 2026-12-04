@@ -10,7 +10,13 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/helpers/domainAccessFixture @description Resolves the canonical domain-owned access contribution for Profile integration tests. @layer test @owner profile */
+/**
+ * @module profile/test/helpers/domainAccessFixture
+ * @description Resolves the canonical domain-owned access contribution for Profile integration tests.
+ * @layer test
+ * @owner profile
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const path = require("node:path");
 const roots = {
   product: "nodics.commerce/modules/baseCommerce/modules/product",

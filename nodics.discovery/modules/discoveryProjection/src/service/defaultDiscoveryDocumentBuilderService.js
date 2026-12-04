@@ -13,7 +13,13 @@
 
 const crypto = require('node:crypto');
 
-/** @module discoveryProjection/service/defaultDiscoveryDocumentBuilderService @description Builds normalized generic Discovery document projections from safe domain payloads. @layer service @owner discoveryProjection */
+/**
+ * @module discoveryProjection/service/defaultDiscoveryDocumentBuilderService
+ * @description Builds normalized generic Discovery document projections from safe domain payloads.
+ * @layer service
+ * @owner discoveryProjection
+ * @override A later active module can extend DefaultDiscoveryDocumentBuilderService through the service loader using the same artifact name.
+ */
 module.exports = {
     queryMetadataFields: [
         'site',

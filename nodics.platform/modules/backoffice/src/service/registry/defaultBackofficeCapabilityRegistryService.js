@@ -22,10 +22,52 @@ module.exports = {
     /** Completes capability-registry initialization. */
     postInit: function () { return Promise.resolve(true); },
 
+    /**
+     * Aligns role-owned items that are intentionally absent from other runtime roles.
+     * Shared items, unrelated permissions, routes and lifecycle contracts retain their exact comparison.
+     */
+    alignRoleNavigation: function (moduleName, providers) {
+        const contributions = providers.map(instance => instance.backoffice);
+        if (providers.length < 2) return contributions;
+        const entriesById = new Map();
+        for (const instance of providers) {
+            for (const item of instance.backoffice.navigation || []) {
+                if (!entriesById.has(item.id)) entriesById.set(item.id, new Map());
+                entriesById.get(item.id).set(instance, item);
+            }
+        }
+        const roleRows = new Map();
+        for (const [id, entries] of entriesById) {
+            if (entries.size === providers.length) continue;
+            const first = entries.values().next().value;
+            const selector = first.workbenchPresentation?.ownerSelector || first.backendWorkspace?.ownerSelector;
+            const keys = Object.keys(selector || {});
+            const exactSelector = keys.length > 0 && keys.every(key =>
+                ['runtimeRoleCode', 'publicationRole'].includes(key) && typeof selector[key] === 'string' && selector[key]);
+            const verified = exactSelector && providers.every(instance => {
+                const role = instance.runtimeRole;
+                if (!role?.code || !role.publication) return false;
+                const matches = (!selector.runtimeRoleCode || selector.runtimeRoleCode === role.code) &&
+                    (!selector.publicationRole || selector.publicationRole === role.publication);
+                const row = entries.get(instance);
+                return matches ? row && JSON.stringify(row) === JSON.stringify(first) : !row;
+            });
+            if (!verified) throw new CLASSES.NodicsError('ERR_BOF_00000',
+                'Inconsistent BackOffice capability providers for module ' + moduleName);
+            roleRows.set(id, first);
+        }
+        if (!roleRows.size) return contributions;
+        const scoped = [...roleRows.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+        return contributions.map(metadata => ({
+            ...metadata, navigation: [...(metadata.navigation || []).filter(item => !roleRows.has(item.id)), ...scoped],
+        }));
+    },
+
     /** Selects one deterministic contribution and rejects inconsistent providers for the same module. */
     selectMetadata: function (moduleName, instances) {
-        let contributions = (instances || []).map(instance => instance.backoffice)
-            .filter(metadata => metadata && metadata.enabled !== false);
+        const providers = (instances || []).filter(instance =>
+            instance.backoffice && instance.backoffice.enabled !== false);
+        const contributions = this.alignRoleNavigation(moduleName, providers);
         if (contributions.length === 0) return undefined;
         let comparable = metadata => structuredClone(metadata);
         let normalized = contributions.map(metadata => {

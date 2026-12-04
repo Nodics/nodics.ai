@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nbpm/src/event/listeners
  * @description Documents nbpm listeners module behavior.
  * @layer event
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

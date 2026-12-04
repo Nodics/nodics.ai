@@ -12,7 +12,7 @@
 /**
  * @module product/search/indexes
  * @description Contributes the provider-neutral localized Product projection index to nSearch.
- * @layer search
+ * @layer config
  * @owner product
  * @override Later modules may extend fields or analyzer aliases through layered Product and nSearch configuration.
  */

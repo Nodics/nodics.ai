@@ -1,5 +1,5 @@
 # nFacade AI Examples
 
-This folder contains examples that help AI agents and developers work correctly inside the `nodics.foundation/modules/nFacade` module boundary.
+See the [module guide](../../README.md) for supported behavior and the [module contract](../../AGENTS.md) for ownership and extension rules.
 
 Prefer small examples that show proper layered customization, configuration overrides, service extension, schema/router changes, tests, and documentation updates without modifying unrelated Nodics code.

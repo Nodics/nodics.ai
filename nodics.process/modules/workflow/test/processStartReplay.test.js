@@ -10,7 +10,13 @@
  */
 'use strict';
 
-/** @module workflow/test/processStartReplay @description Qualifies create-only process start, exact replay and incomplete-start denial. @owner workflow @layer test */
+/**
+ * @module workflow/test/processStartReplay
+ * @description Qualifies create-only process start, exact replay and incomplete-start denial.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const lifecycle = require('../src/service/operation/defaultProcessRuntimeLifecycleService');
@@ -26,18 +32,18 @@ function fixture() {
     global.SERVICE = { DefaultModuleRegistrationAgentService: { assertModuleOperational: async () => { calls.admission++; } } };
     const key = input => input.tenant + ':' + (input.query ? input.query.code : input.model.code);
     const persistence = {
-        get: async input => ({ result: records.has(key(input)) ? [structuredClone(records.get(key(input)))] : [] }),
+        get: async input => ({ code: 'SUC_FIND_00000', result: records.has(key(input)) ? [structuredClone(records.get(key(input)))] : [] }),
         save: async input => {
             assert.equal(input.query, undefined, 'start must never upsert');
             if (records.has(key(input))) throw new Error('duplicate primary key');
             records.set(key(input), structuredClone(input.model));
-            return { result: structuredClone(input.model) };
+            return { code: 'SUC_SAVE_00000', result: structuredClone(input.model) };
         },
         update: async input => {
             const model = records.get(key(input));
-            if (!model || !Object.entries(input.query).every(([name, value]) => model[name] === value)) return { result: { modifiedCount: 0 } };
+            if (!model || !Object.entries(input.query).every(([name, value]) => model[name] === value)) return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
             Object.assign(model, input.model.$set);
-            return { result: { modifiedCount: 1 } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
         },
     };
     const service = Object.assign({}, lifecycle, {
@@ -137,4 +143,79 @@ test('same instance code in another tenant is independent and invalid codes neve
     await f.service.startInstance({ ...f.request, tenant: 'tenant-b' });
     await assert.rejects(f.service.startInstance({ ...f.request, runtimeOperation: { ...f.request.runtimeOperation, instanceCode: '../bad' } }), { code: 'ERR_PROCESS_00006' });
     assert.equal(f.records.size, 2);
+});
+
+test('start and race recovery require affirmative exact owner reads before side effects', async () => {
+    for (const mode of ['refused', 'duplicate', 'unrelated', 'missing-after-save', 'refused-after-conflict']) {
+        const f = fixture(), service = f.service.instanceService(), original = service.get;
+        const existing = { code: 'review-a', definitionCode: 'approval', version: 1, startCompleted: true };
+        existing.startFingerprint = f.service.startFingerprint(f.request, f.request.runtimeOperation, existing);
+        let reads = 0;
+        service.get = async input => {
+            reads++;
+            assert.equal(input.options.skipItemCache, true);
+            assert.equal(input.tenant, f.request.tenant);
+            if (mode === 'refused') return { code: 'ERR_DBS_00000', result: [existing] };
+            if (mode === 'duplicate') return { code: 'SUC_FIND_00000', count: 2, result: [existing] };
+            if (mode === 'unrelated') return { code: 'SUC_FIND_00000', result: [{ ...existing, code: 'another' }] };
+            if (reads > 1) return mode === 'missing-after-save' ? { code: 'SUC_FIND_00000', result: [] }
+                : { code: 'SUC_FIND_00000', success: false, result: [existing] };
+            return original(input);
+        };
+        if (mode === 'refused-after-conflict') service.save = async () => { throw new Error('uncertain insert'); };
+        await assert.rejects(f.service.startInstance(f.request), { code: 'ERR_PROCESS_00028' });
+        assert.equal(f.calls.entered, 0);
+        assert.equal(f.calls.audit, 0);
+    }
+});
+
+test('a missing or failed insert receipt cannot enter a retained in-progress start', async () => {
+    for (const bad of ['missing', 'different', 'refused']) {
+        const f = fixture(), repository = f.service.instanceService(), save = repository.save;
+        repository.save = async input => {
+            const original = await save(input);
+            if (bad === 'missing') return { code: 'SUC_FIND_00000', result: [] };
+            if (bad === 'different') return { ...original, result: { ...original.result, startFingerprint: 'other' } };
+            return { ...original, acknowledged: false };
+        };
+        await assert.rejects(f.service.startInstance(f.request), { code: 'ERR_PROCESS_00027' });
+        assert.deepEqual([f.calls.entered, f.calls.audit], [0, 0]);
+    }
+});
+
+test('a published Workflow version requires a complete FIND for the original tenant, definition and version', async () => {
+    const f = fixture();
+    const version = { code: 'approval_v1', definitionCode: 'approval', version: 1, tenant: 'tenant-a', status: 'PUBLISHED' };
+    const found = { code: 'SUC_FIND_00000', result: [version], count: 1, total: 1 };
+    let response = found;
+    f.service.versionService = () => ({ get: async input => {
+        assert.equal(input.tenant, 'tenant-a');
+        assert.equal(input.options.skipItemCache, true);
+        assert.deepEqual(input.query, { definitionCode: 'approval', version: 1 });
+        return response;
+    } });
+    assert.deepEqual(await f.service.requireVersion(f.request, 'approval', 1), version);
+    for (const delta of [{ code: 'SUC_SAVE_00000' }, { total: 2 }, { result: [{ ...version, tenant: 'tenant-b' }] },
+        { result: [{ ...version, definitionCode: 'other' }] }, { result: [{ ...version, version: 2 }] }]) {
+        response = { ...found, ...delta };
+        await assert.rejects(f.service.requireVersion(f.request, 'approval', 1), { code: 'ERR_PROCESS_00028' });
+    }
+});
+
+test('an audit insert has to confirm the original event and instance in the original tenant', async () => {
+    const f = fixture();
+    const input = { eventType: 'task.created', instanceCode: 'review-a', definitionCode: 'approval' };
+    const saved = { code: 'SUC_SAVE_00000', result: { ...input, _id: 'event-a', tenant: 'tenant-a' } };
+    let response = saved;
+    f.service.auditService = () => ({ save: async request => {
+        assert.equal(request.tenant, 'tenant-a');
+        assert.equal(request.model.instanceCode, 'review-a');
+        return response;
+    } });
+    assert.deepEqual(await lifecycle.audit.call(f.service, f.request, input), saved.result);
+    for (const delta of [{ code: 'SUC_UPD_00000' }, { result: { ...saved.result, tenant: 'tenant-b' } },
+        { result: { ...saved.result, eventType: 'task.closed' } }, { result: { ...saved.result, instanceCode: 'other' } }]) {
+        response = { ...saved, ...delta };
+        await assert.rejects(lifecycle.audit.call(f.service, f.request, input), { code: 'ERR_PROCESS_00027' });
+    }
 });

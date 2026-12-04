@@ -19,6 +19,7 @@
  * @override Preserve stage vocabulary and generic Process projection in later layers.
  */
 const test = require('node:test'), assert = require('node:assert/strict');
+const { intentCode: communicationIntentCode } = require('../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService');
 const delivery = require('../src/service/defaultDigitalCouponReminderDeliveryService');
 const reminder = require('../src/service/defaultDigitalCommerceCouponReminderService');
 const properties = require('../config/properties');
@@ -30,7 +31,6 @@ test.afterEach(() => { Object.assign(global, saved); });
 /** Keeps source selection and transport synthetic while executing the actual owner diagnostic path. */
 function fixture(stage, disposition) {
     const config = structuredClone(properties.digitalCore);
-    config.couponReminders.enabled = true;
     global.CONFIG = { get: name => name === 'digitalCore' ? config : undefined };
     const candidate = { sourceCode: 'entitlement', enterpriseCode: 'merchant', occurrenceKey: 'COUPON_EXPIRY_' + 'a'.repeat(64),
         ownerRef: { type: 'ENTERPRISE', code: 'owner' }, expiresAt: new Date(Date.now() + 3600000).toISOString() };
@@ -55,12 +55,18 @@ function fixture(stage, disposition) {
             submissions.push(structuredClone(body));
             if (stage === 'SUBMISSION') throw Object.assign(new Error('PRIVATE_SEND'), { failureStage: 'INJECTED', code: 'PRIVATE_ERROR' });
             return stage === 'RECEIPT' ? { intentCode: 'PRIVATE_RECEIPT', status: 'DELIVERED' }
-                : { intentCode: 'COMM_' + 'c'.repeat(64), status: 'DELIVERED' };
+                : { intentCode: communicationIntentCode(_r.tenant, body.idempotencyKey), status: 'DELIVERED' };
         }
     });
     const sweep = Object.assign(Object.create(reminder), { authority: () => r,
         candidates: async () => disposition === 'none' ? [] : [candidate] });
     global.SERVICE = { DefaultDigitalCouponReminderDeliveryService: owner,
+        DefaultRuntimeReceiverApprovalService: require('./helpers/runtimeReceiverApprovalFixture'),
+        DefaultDeploymentModuleOwnershipService: { staticModuleReceiver(moduleName, authority) {
+            assert.equal(moduleName,'commsApi');
+            assert.deepEqual(authority,{publication:'OPERATIONAL'});
+            return {connectionName:'notificationPeer'};
+        } },
         DefaultDigitalCommerceCouponAcquisitionService: { identifier() {} } };
     const context = { source: 'cronjob', cronJobTenant: 't', cronJobCode: 'job', firedAt: new Date().toISOString() };
     const instance = { code: 'instance', tenant: 't', definitionCode: 'definition', context };

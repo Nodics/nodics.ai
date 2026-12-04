@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const { isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require('../../utils/utils');
 const saveTokens = new WeakMap();
 const unchangedSaves = new WeakSet();
 const credentialRetirements = new WeakMap();
@@ -160,11 +161,8 @@ module.exports = {
             if (
                 !state.attempted ||
                 !state.acknowledged ||
-                !/^SUC_/.test(response?.code || '') ||
-                response.success === false ||
-                response.error ||
-                (response.errors && (!Array.isArray(response.errors) || response.errors.length)) ||
-                response.result?.matchedCount !== 1
+                response?.result?.matchedCount !== 1 ||
+                !isConfirmedGeneratedRevisionUpdate(response)
             ) {
                 if (!state.attempted) throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
                 return { attempted: true, acknowledged: false };
@@ -327,6 +325,8 @@ module.exports = {
 
     /** Reads at most two scoped records; ambiguous selectors never become a mass mutation. */
     readCurrent: async function (request, query) {
+        const key = request.schemaModel.primaryKey || 'code';
+        const identity = query[key];
         const result = await request.schemaModel.getItems({
             query: query,
             searchOptions: { limit: 2 },
@@ -335,7 +335,11 @@ module.exports = {
             transactionContext: request.transactionContext,
         });
         const records = Array.isArray(result) ? result : result && result.result;
-        if (!Array.isArray(records) || records.length > 1) throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
+        const returned = records?.[0]?.[key];
+        const returnedIdentity = key === '_id' && typeof returned?.toHexString === 'function' ? returned.toHexString() : returned;
+        if (!isAcknowledgedGeneratedFind(result) || !Array.isArray(records) || records.length > 1 ||
+            [result.count, result.total, result.totalCount].some(total => total !== undefined && total !== records.length) ||
+            (records.length === 1 && returnedIdentity !== identity)) throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
         return records[0];
     },
 
@@ -373,7 +377,8 @@ module.exports = {
                 if (SERVICE.DefaultSchemaWriteAccessPolicyService) {
                     await SERVICE.DefaultSchemaWriteAccessPolicyService.enforceUpdatePolicies(request, {});
                 }
-                if (!(await this.readCurrent(request, this.getIdentity(request, field)))) throw this.conflict();
+                const admitted = await this.readCurrent(request, this.getIdentity(request, field));
+                if (!admitted || admitted[field] !== current[field]) throw this.conflict();
             }
             const query = Object.assign(
                 {},

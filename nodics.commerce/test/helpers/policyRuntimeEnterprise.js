@@ -11,15 +11,53 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module commerce/test/helpers/policyRuntimeEnterprise @description Registers the four policy owners' shared runtime/business-scope regression contract using real admission and transport owners with isolated persistence/HTTP ports, not JWT or native qualification. @layer test @owner nodics.commerce */
+/**
+ * @module commerce/test/helpers/policyRuntimeEnterprise
+ * @description Registers the four policy owners' shared runtime/business-scope regression contract using real admission and transport owners with isolated persistence/HTTP ports, not JWT or native qualification.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const { isDeepStrictEqual } = require("node:util");
 const path = require("node:path");
 const root = path.resolve(__dirname, "../../..");
 const foundation = file => require(path.join(root, "nodics.foundation/modules", file));
 const runtime = foundation("nAuth/src/service/identity/defaultServiceTokenService");
 const workflow = foundation("nPublish/src/service/defaultPublicationApprovalWorkflowService");
 const identity = foundation("nAuth/src/service/identity/defaultIdentityGovernanceService");
+
+/** Supplies reviewed receiver evidence through an isolated fixture port. */
+function receiverFixture(adoption = {}, pricingScopes = {}, otherScopes = {}) {
+  const proofs = new WeakMap();
+  const fail = () => { throw new CLASSES.NodicsError("ERR_AUTH_00003"); };
+  return {
+    async open(request, moduleName, scopeCode, { requireAdopted = false } = {}) {
+      assert.equal(request.tenant, request.authData.tenant);
+      const publish = moduleName === "publish" && scopeCode === "runtimeEnterprises";
+      const scoped = moduleName === "pricing" ? pricingScopes : otherScopes[moduleName];
+      assert(publish || scoped && Object.hasOwn(scoped, scopeCode));
+      const selected = () => {
+        if (!publish) {
+          const value = scoped[scopeCode];
+          return typeof value === "function" ? value() : value;
+        }
+        if (adoption.revoked || requireAdopted && !Array.isArray(adoption.entries)) fail();
+        return adoption.entries ?? CONFIG.get("publish")?.approvalWorkflow?.runtimeEnterpriseScope?.enterpriseCodes ?? [];
+      };
+      const proof = { entries: structuredClone(selected()) };
+      proofs.set(proof, { request, moduleName, scopeCode, selected });
+      return proof;
+    },
+    async assertCurrent(approval, request, moduleName, scopeCode) {
+      const saved = proofs.get(approval);
+      assert(saved && (!request || saved.request === request && saved.moduleName === moduleName && saved.scopeCode === scopeCode));
+      if (!isDeepStrictEqual(approval.entries, saved.selected())) fail();
+      return true;
+    },
+  };
+}
 
 module.exports = function register({ domain, setup, request }) {
   const title = domain[0].toUpperCase() + domain.slice(1);
@@ -58,9 +96,11 @@ module.exports = function register({ domain, setup, request }) {
     global.SERVICE[transportName] = transport;
     global.SERVICE.DefaultServiceTokenService = runtime;
     global.SERVICE.DefaultIdentityGovernanceService = identity;
-    global.SERVICE.DefaultPublicationApprovalWorkflowService = { ...workflow, requireRuntimeEnterprise: function (auth, enterprise) {
-      state.selections.push({ auth: structuredClone(auth), enterprise });
-      return workflow.requireRuntimeEnterprise.call(this, auth, enterprise);
+    const adoption = {};
+    global.SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture(adoption, f.pricingReceiverScopes);
+    global.SERVICE.DefaultPublicationApprovalWorkflowService = { ...workflow, openRuntimeEnterprise: function (request, enterprise) {
+      state.selections.push({ auth: structuredClone(request.authData), enterprise });
+      return workflow.openRuntimeEnterprise.call(this, request, enterprise);
     } };
     const stored = structuredClone(publication);
     global.SERVICE.DefaultPublicationLifecycleService = { getRepository: () => ({ get: async (code, context) => {
@@ -116,11 +156,14 @@ module.exports = function register({ domain, setup, request }) {
         };
       }
     }
-    return { ...f, publication, stored, release, incoming, authData, policy, settings, state };
+    return { ...f, publication, stored, release, incoming, authData, policy, adoption, settings, state };
   }
 
   test("cross-enterprise runtime uses real admission, exact source authority and unchanged group-free deployment claims", async t => {
     const f = await fixture(t), original = structuredClone(f.incoming);
+    delete f.policy.enabled;
+    delete f.policy.enterpriseCodes;
+    f.adoption.entries = [request.enterpriseCode];
     assert.equal(runtime.requireRuntimePrincipal(f.incoming, domain), f.authData);
     await controller.prepare(f.incoming);
     assert.equal(f.targetStore.release.rows.size, 1);
@@ -145,7 +188,11 @@ module.exports = function register({ domain, setup, request }) {
 
   test("cross-enterprise selection, principal, scope and source corruption refuse before target writes", async t => {
     const scenarios = {
-      "default-off": f => { delete f.policy.enabled; },
+      "default-off": f => { delete f.policy.enabled; delete f.policy.enterpriseCodes; },
+      "revoked-review": f => {
+        delete f.policy.enabled; delete f.policy.enterpriseCodes;
+        f.adoption.entries = [request.enterpriseCode]; f.adoption.revoked = true;
+      },
       "disabled": f => { f.policy.enabled = false; },
       "unselected": f => { f.policy.enterpriseCodes = ["another-business"]; },
       "duplicate-selection": f => { f.policy.enterpriseCodes.push(request.enterpriseCode); },
@@ -228,3 +275,4 @@ module.exports = function register({ domain, setup, request }) {
     assert.deepEqual(human, original);
   });
 };
+module.exports.receiverFixture = receiverFixture;

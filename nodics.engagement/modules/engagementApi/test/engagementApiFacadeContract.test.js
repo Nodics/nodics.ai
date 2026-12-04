@@ -8,9 +8,18 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module engagementApi/test/engagementApiFacadeContract.test
+ * @description Checks the Engagement facade’s scoped submission reads and provider callback.
+ * @layer test
+ * @owner engagementApi
+ * @override Extend the engagementApi test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const configuration = require('../config/properties').engagementApi;
-global.CONFIG = { get: key => key === 'engagementApi' ? configuration : undefined };
+const { identityGovernance } = require('../../../../nodics.foundation/modules/nAuth/config/properties');
+global.CONFIG = { get: key => ({ engagementApi: configuration, identityGovernance })[key] };
 global.SERVICE = {
     DefaultEngagementApiPolicyService: require('../src/service/defaultEngagementApiPolicyService'),
     DefaultEngagementApiProjectionService: require('../src/service/defaultEngagementApiProjectionService'),

@@ -9,7 +9,13 @@
 
  */
 
-/** @module rulesDefinition/config/properties @description Configurable defaults for governed rule definitions. @layer config @owner rulesDefinition */
+/**
+ * @module rulesDefinition/config/properties
+ * @description Configurable defaults for governed rule definitions.
+ * @layer config
+ * @owner rulesDefinition
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The rulesDefinition defaults remain the base.
+ */
 module.exports = {
   rulesEngine: {
     limits: {
@@ -18,7 +24,7 @@ module.exports = {
       maximumGroupDepth: 5,
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       rulesDefinition: {
         serviceNames: {

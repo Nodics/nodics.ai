@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nbpm/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/bpmDocumentationPublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner nbpm
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation publication state metadata. */
 module.exports = {
   "record0": {

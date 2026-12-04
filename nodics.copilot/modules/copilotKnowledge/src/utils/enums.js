@@ -12,8 +12,8 @@
 /**
  * @module copilotKnowledge/src/utils/enums
  * @description Enum definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer config
+ * @owner copilotKnowledge
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

@@ -2,10 +2,9 @@
 
 **Maturity: Guarded capability.** Runtime-local CSV/JSON generation uses shared
 schema, safe-query, export-policy and Media owners. HTTP generation is disabled
-by default. Other formats and production delivery-provider qualification remain
-incomplete and must not be presented as production exporters.
+by default. The Excel module supplies a separate workbook renderer for already admitted rows. The standard HTTP command offers CSV and JSON. Production delivery providers require their own qualification.
 
-`nExport` is the data export module family under `nData`. It defines the export capability boundary, the shared executable export engine, and the format-specific adapter modules used to move governed Nodics data out of the platform.
+`nExport` is the data export module family under `nData`. It defines the export capability boundary, the shared executable export engine, and format-specific extension modules.
 
 Use this module family when implementing outbound data flows such as catalog feeds, tenant-specific content exports, reporting extracts, integration handoff files, or Data-as-a-Service delivery contracts. Keep export behavior definition-driven, tenant-aware, auditable, and safe for operational use.
 
@@ -14,12 +13,11 @@ Use this module family when implementing outbound data flows such as catalog fee
 The export family is split by responsibility:
 
 - `export` owns shared export request handling, facade/service delegation, access-policy application, and cross-format lifecycle contracts.
-- `csvExport` owns CSV-specific formatting and adapter behavior.
-- `excelExport` owns workbook, sheet, and spreadsheet-oriented output behavior.
-- `jsonExport` owns JSON serialization and payload-shape behavior.
-- `jsExport` owns JavaScript-oriented export behavior where a trusted active module needs executable transformation or rendering logic.
+- The shared `DataExportService` renders CSV and JSON for the standard export command.
+- `excelExport` renders previously authorized rows as an in-memory XLSX workbook.
+- `csvExport`, `jsonExport`, and `jsExport` provide extension slots. None adds another format to the standard command by itself.
 
-Format modules currently provide standard Nodics module structure and extension points. Production exporters must be completed through active framework/provider/project modules that implement the published export service contract and prove behavior with tests.
+The export engine passes each generated artifact to Media. A project adding another destination uses the selected owner service and qualifies its delivery behavior.
 
 ## Capability
 
@@ -43,7 +41,7 @@ A typical export flow should follow this shape:
 2. The request selects a governed export definition, format, tenant context, query, and destination policy.
 3. The shared export engine validates the request and delegates to the active export service.
 4. Schema/property access policy is applied before data leaves the platform.
-5. The selected format adapter renders CSV, Excel, JSON, JavaScript-driven output, or another project-owned format.
+5. The standard command renders one of its configured CSV or JSON formats. A format extension must provide a renderer and prove its integration with that command before advertising it.
 6. Delivery behavior writes to the governed destination, records diagnostics, and exposes traceable results.
 
 HTTP generation stays disabled until a deployment intentionally enables its
@@ -56,18 +54,7 @@ Export Process Framework (canonical documentation: `capability.data-exchange.tec
 
 ## Configuration
 
-Export configuration belongs in layered `properties.js` files or secret-governed runtime configuration. Good export configuration includes:
-
-- export definition name;
-- source schema or service;
-- tenant scope;
-- allowed filters;
-- format;
-- formatter options;
-- destination provider;
-- delivery path or target alias;
-- retry and timeout policy;
-- access group or permission requirements.
+The `export` module owns `dataExport` format and record limits and its Media folder and format defaults. The command obtains schema and field authority from Schema Workbench and the read/export policy, tenant and Enterprise from the authorized request, and artifact storage from Media. Projects override an owner default only when their deployment requires another supported value. A request may choose an admitted schema, filter and output format.
 
 Do not hardcode customer destinations, credentials, file paths, tenant mappings, or target-system contracts in framework source files.
 
@@ -102,7 +89,7 @@ Run:
 
 ```bash
 node nodics.foundation/modules/nData/nExport/export/test/dataExportCapabilityBehavior.test.js
-npm run test:export
+npm run test:suite -- --suite=export
 npm run quality:docs
 ```
 

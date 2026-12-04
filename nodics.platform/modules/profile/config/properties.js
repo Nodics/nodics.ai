@@ -56,10 +56,14 @@ module.exports = {
       recipientPermission: "commerce.bid.participate", capabilityCodes: ["bidding"],
     },
   },
+  commandReceipts: {
+    enabled: { $config: "env", name: "NODICS_PROFILE_COMMAND_RECEIPTS_ENABLED", aliases: ["NODICS_LOCAL_PROFILE_COMMAND_RECEIPTS_ENABLED"], type: "boolean" },
+    owners: { profile: { $config: "env", name: "NODICS_PROFILE_COMMAND_RECEIPTS_ENABLED", aliases: ["NODICS_LOCAL_PROFILE_COMMAND_RECEIPTS_ENABLED"], type: "boolean" } },
+  },
   profileCouponNotifications: {
-    enabled: false, sourceConnectionName: "commerce", timeoutMs: 10000,
+    sourceConnectionName: "commerce", timeoutMs: 10000,
     maxResponseBytes: 8192,
-    allowInsecureLoopback: false, maximumRecipients: 20,
+    maximumRecipients: 20,
     permission: "profile.commerce.notification.recipient.resolve",
     recipientSelection: {
       preferencesField: "couponReminderPreferences", recipientsField: "couponReminderRecipients",
@@ -106,21 +110,6 @@ module.exports = {
       nameLabel: "Display name",
     },
   },
-  profileAcceptance: {
-    enterpriseActorOwner: {
-      contractVersion: 1,
-      maximumRequiredScopes: 20,
-      refusalStatuses: [401, 403, 404],
-      routes: {
-        memberships: "/nodics/profile/v0/enterprise-memberships",
-        scopes: "/nodics/profile/v0/identity/scopes/me",
-        teamWorkspace: "/nodics/profile/v0/enterprise-team/workspace",
-        revokeMembership: "/nodics/profile/v0/enterprise-team/revoke",
-        administrationWorkspace:
-          "/nodics/profile/v0/enterprise-administration/{enterpriseCode}/workspace",
-      },
-    },
-  },
   runtimeConfigurationSchemas: {
     telegramExternalIdentity: {
       code: "telegramExternalIdentity",
@@ -138,7 +127,8 @@ module.exports = {
           type: "string",
           required: true,
           sensitive: true,
-          credentialReference: "telegram.bot.identity",
+          defaultCredentialReference: "telegram.bot.identity",
+          credentialReferenceResolver: "DefaultExternalIdentityService",
           pattern: "^\\d+:[^\\s]+$",
           restartRequired: false,
           unconfiguredValues: ["", "sample", "placeholder", "changeme"],
@@ -146,10 +136,8 @@ module.exports = {
       ],
     },
   },
-  profileRuntimeEnterpriseResolution: {
-    enabled: false,
-    callers: [],
-  },
+  // Only an effective Profile scope assignment can admit a runtime Enterprise lookup.
+  profileRuntimeEnterpriseResolution: { enabled: true },
   authSecurity: {
     bootstrapIdentity: {
       required: true,
@@ -164,8 +152,6 @@ module.exports = {
       minimumApiKeyLength: 32,
     },
     sessionContextValidation: {
-      qualified: false,
-      validatorService: "DefaultModuleSessionContextValidationService",
       localValidatorService: "DefaultProfileSessionContextValidationService",
       requiredPrincipalTypes: ["customer"],
     },
@@ -196,6 +182,9 @@ module.exports = {
       maximumLoginIdLength: 320,
     },
     customerRegistration: {
+      group: "customerUserGroup",
+      principalType: "customer",
+      active: true,
       importPlacement: {
         metadataOwnerService: "DefaultModelImportProcessService",
       },
@@ -222,7 +211,12 @@ module.exports = {
       recoveryInspectionQualified: false,
       recoveryInspectionMaximumChanges: 1000,
       assessment: {
-        enabled: false,
+        enabled: {
+          "$config": "env",
+          "name": "NODICS_IDENTITY_ASSESSMENT_ENABLED",
+          "type": "boolean",
+          "fallback": false
+        },
         bootstrapReview: {
           enabled: false,
           ownerService: "DefaultProfileBootstrapIdentityAssessmentService",
@@ -239,6 +233,27 @@ module.exports = {
   data: {
     dataReleases: {
       targetValidators: { profile: "DefaultCustomerRegistrationService" },
+      installers: {
+        PROFILE_REFERENCE_ROLE_ASSIGNMENTS: "DefaultProfileReferenceRoleAssignmentService",
+        RUNTIME_ENTERPRISE_LOOKUP: "DefaultRuntimeCallerApprovalService",
+        RUNTIME_CUSTOMER_EVIDENCE: "DefaultRuntimeCallerApprovalService",
+        CUSTOMER_BROWSER_SIGNUP_ADMISSION: "DefaultCustomerBrowserSignupAdmissionService",
+        EXTERNAL_APPLICATION_ENROLLMENT: "DefaultExternalApplicationEnrollmentService",
+      },
+      initializationProfiles: {
+        platformFoundation: { template: "platformFoundation" },
+      },
+      initializationProfileDefaults: {
+        "platformFoundation": {
+          "label": "Platform foundation",
+          "description": "Review the eligible identity and platform reference releases for this installation.",
+          "completionMessage": "Platform setup is current. Review optional application and demonstration releases separately.",
+          "steps": {
+            "$config": "ref",
+            "path": "data.dataReleases.initializationProfileDefaults.foundation.steps"
+          }
+        }
+      },
     },
   },
   profileCustomerParticipation: {
@@ -309,7 +324,6 @@ module.exports = {
     maximumVerifiedAgeSeconds: null,
     clockSkewSeconds: 0,
     transport: {
-      connectionName: "commsApi",
       timeoutMs: 5000,
       allowInsecureLoopback: false,
       targetAuthority: null,
@@ -361,10 +375,8 @@ module.exports = {
       suppressedLabel: "Suppress this notification",
     },
   },
-  profileCustomerEvidence: {
-    enabled: false,
-    callers: [],
-  },
+  // Exact stored approval and private capture remain mandatory for every evidence read.
+  profileCustomerEvidence: { enabled: true },
   profileReferenceRead: {
     maximumCodes: 100,
     types: {
@@ -391,7 +403,7 @@ module.exports = {
   },
   profileInitialization: { requiredEmployeeLogins: ["admin", "apiAdmin"] },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       profile: {
         serviceNames: {
@@ -453,12 +465,9 @@ module.exports = {
     },
   },
   attemptsToLockAccount: 5,
-  encryptSaltLength: 10,
   passwordLengthLimit: 128,
-  forceAPIKeyGenerate: false,
   profileCustomerRegistrationForm: {
     browser: {
-      enabled: false,
       rates: {
         request: { limit: 20, windowSeconds: 600 },
         identity: { limit: 5, windowSeconds: 3600 },
@@ -477,12 +486,14 @@ module.exports = {
     clockSkewSeconds: 30,
     maximumAssertionCharacters: 16384,
     providers: {
-      TELEGRAM: { service: "DefaultTelegramIdentityProviderService" },
+      TELEGRAM: {
+        service: "DefaultTelegramIdentityProviderService",
+        launchCredential: { name: "NODICS_TELEGRAM_BOT_TOKEN", type: "string", fallback: null },
+      },
     },
     applications: {},
   },
   profileCustomerBrowserSession: {
-    enabled: false,
     refreshCookieName: "nodics_customer_refresh",
     csrfCookieName: "nodics_customer_csrf",
     cookiePath: "/nodics/profile/v0/customer/browser",
@@ -493,7 +504,6 @@ module.exports = {
     maximumAgeSeconds: 86400,
   },
   profileBrowserSession: {
-    enabled: false,
     refreshCookieName: "nodics_axis_refresh",
     csrfCookieName: "nodics_axis_csrf",
     cookiePath: "/nodics/profile/v0/employee/browser",
@@ -505,10 +515,25 @@ module.exports = {
   },
 
   profileEmployeeRecovery: {
-    enabled: false,
+    enabled: {
+      "$config": "env",
+      "name": "NODICS_EMPLOYEE_RECOVERY_ENABLED",
+      "type": "boolean",
+      "fallback": false
+    },
     method: "PASSWORD",
-    inventoryQualified: false,
-    credentialWriteQualified: false,
+    inventoryQualified: {
+      "$config": "env",
+      "name": "NODICS_RECOVERY_INVENTORY_QUALIFIED",
+      "type": "boolean",
+      "fallback": false
+    },
+    credentialWriteQualified: {
+      "$config": "env",
+      "name": "NODICS_RECOVERY_CREDENTIAL_WRITE_QUALIFIED",
+      "type": "boolean",
+      "fallback": false
+    },
     requireDistributedRateLimit: true,
     verificationPurpose: "EMPLOYEE_PASSWORD_RECOVERY",
     continuationSeconds: {
@@ -536,12 +561,7 @@ module.exports = {
       path: "enterpriseManagement.registration.rates",
     },
     mail: {
-      connectionName: {
-        $config: "ref",
-        path: "enterpriseManagement.registration.mail.connectionName",
-      },
       templateCode: "profileEmployeeRecoveryCode",
-      allowInsecureLoopback: false,
       purpose: "EMPLOYEE_PASSWORD_RECOVERY",
       locale: "en",
       timeoutMilliseconds: {
@@ -644,9 +664,24 @@ module.exports = {
       successMessage: "Employee access updated.",
     },
     setupContinuation: {
-      inspectionQualified: false,
-      resumeQualified: false,
-      privateGuardsQualified: false,
+      inspectionQualified: {
+        "$config": "env",
+        "name": "NODICS_ENTERPRISE_SETUP_INSPECTION_QUALIFIED",
+        "type": "boolean",
+        "fallback": false
+      },
+      resumeQualified: {
+        "$config": "env",
+        "name": "NODICS_ENTERPRISE_SETUP_RESUME_QUALIFIED",
+        "type": "boolean",
+        "fallback": false
+      },
+      privateGuardsQualified: {
+        "$config": "env",
+        "name": "NODICS_ENTERPRISE_SETUP_PRIVACY_QUALIFIED",
+        "type": "boolean",
+        "fallback": false
+      },
       workspace: {
         presentation: {
           title: "Enterprise setup",
@@ -832,6 +867,19 @@ module.exports = {
         "createdAt",
         "updatedAt",
       ],
+      registrationVerification: {
+        enabled: {
+          "$config": "env",
+          "name": "NODICS_ENTERPRISE_ONBOARDING_ENABLED",
+          "type": "boolean",
+          "fallback": false
+        },
+        mode: "REMOTE",
+        connectionName: "commsApi",
+        purpose: "ENTERPRISE_EMPLOYEE_REGISTRATION",
+        timeoutMilliseconds: 10000,
+        maximumResponseBytes: 16384,
+      },
     },
     workspace: {
       contractVersion: 0,
@@ -1053,6 +1101,360 @@ module.exports = {
         },
       ],
     },
+    // Profile owns the invited-employee journey. Deployments opt in only after the
+    // referenced inventory, unique-claim index, cache and runtime grants are qualified.
+    // Qualification is evidence, not a customer-specific journey switch.
+    memberships: {
+      enabled: false,
+      inventoryQualified: false,
+      sessionBindingQualified: false,
+      assignmentClaimIndexQualified: false,
+      browserContextSwitchQualified: false,
+      presentation: {
+        title: "My enterprise memberships",
+        refreshLabel: "Refresh memberships",
+        enterpriseLabel: "Enterprise",
+        responsibilityLabel: "Responsibility",
+        statusLabel: "Status",
+        ACCEPT: "Accept invitation",
+        SWITCH: "Enter enterprise",
+        reviewTitle: "Review membership action",
+        reviewMessage: "Confirm the selected enterprise and responsibility.",
+        confirmLabel: "Confirm",
+        cancelLabel: "Cancel",
+        inspectLabel: "Inspect current state",
+        uncertainMessage:
+          "Acceptance may have completed. Refresh current state before another action.",
+        successMessage:
+          "Membership accepted. Entering an enterprise is a separate action.",
+        emptyMessage: "No memberships or invitations are available.",
+        PENDING: "Invitation pending",
+        ACTIVE: "Prepared",
+        REGISTERED: "Registered",
+        SUSPENDED: "Suspended",
+        REVOKED: "Revoked",
+      },
+      pageSize: 50,
+      maximumInventoryPages: 100,
+    },
+    teamAdministration: {
+      genericMutationGuard: {
+        enabled: false,
+        installedCoverageQualified: false,
+        maximumRecords: 100,
+        superAdministratorRoleCodes: ["ENTERPRISE_ADMIN"],
+        nativeSuperAdministratorGroupCodes: ["adminGroup", "platformAdministratorUserGroup"],
+      },
+      historicalLinkRetirementQualified: false,
+      enabled: {
+        "$config": "env",
+        "name": "NODICS_INVITATION_WITHDRAWAL_ENABLED",
+        "type": "boolean",
+        "fallback": false
+      },
+      serializedWritesQualified: {
+        "$config": "env",
+        "name": "NODICS_TEAM_SERIALIZATION_QUALIFIED",
+        "type": "boolean",
+        "fallback": false
+      },
+      operatorRecoveryQualified: false,
+      invitationWithdrawalQualified: {
+        "$config": "env",
+        "name": "NODICS_INVITATION_WITHDRAWAL_QUALIFIED",
+        "type": "boolean",
+        "fallback": false
+      },
+      recoveryPresentation: {
+        title: "Team operation recovery",
+        inspectLabel: "Inspect",
+        reviewTitle: "Review committed-operation recovery",
+        confirmLabel: "Reconcile committed operation",
+        cancelLabel: "Cancel",
+        unavailableMessage: "No committed operation is eligible for recovery.",
+        uncertainMessage:
+          "The operation outcome is unconfirmed. Inspect the same enterprise before another command.",
+      },
+      presentation: {
+        title: "Team administration",
+        refreshLabel: "Refresh team",
+        emailLabel: "Team member",
+        responsibilityLabel: "Responsibility",
+        statusLabel: "Status",
+        designatedLabel: "Default administrator",
+        emptyMessage: "No active team assignments in this enterprise.",
+        SUSPEND: "Suspend access",
+        REVOKE: "Revoke access",
+        RESUME: "Resume access",
+        HANDOVER: "Make default administrator",
+        WITHDRAW: "Withdraw invitation",
+        reviewTitle: "Review team change",
+        reviewMessage:
+          "Confirm the selected team change. It does not reset credentials or affect customer participation.",
+        confirmLabel: "Confirm change",
+        cancelLabel: "Cancel",
+        inspectLabel: "Inspect current state",
+        retryLabel: "Resume same operation",
+        uncertainMessage:
+          "The change may have applied. Inspect current state before explicitly resuming the same operation. Do not submit another change.",
+        pendingMessage:
+          "A team operation is pending. New changes are unavailable until its outcome is reconciled.",
+        successMessage:
+          "The team operation completed. Current team state has been refreshed.",
+        reconcileMessage:
+          "Registration or membership reconciliation is still required for this assignment.",
+        PENDING: "Invitation pending",
+        ACTIVE: "Prepared",
+        REGISTERED: "Registered",
+        SUSPENDED: "Suspended",
+        REVOKED: "Revoked",
+      },
+    },
+    notifications: {
+      enabled: false,
+      qualified: false,
+      timeoutMilliseconds: 10000,
+      INVITATION: {
+        templateCode: "profile.employee.invitation",
+        purpose: "EMPLOYEE_INVITATION",
+        locale: "en",
+        nextStep:
+          "Open your enterprise account page and verify the invited email to review access.",
+      },
+      ACCOUNT_READY: {
+        templateCode: "profile.employee.accountReady",
+        purpose: "EMPLOYEE_ACCOUNT_READY",
+        locale: "en",
+        nextStep:
+          "Sign in to your enterprise using your existing account credentials.",
+      },
+    },
+    registration: {
+      enabled: {
+        "$config": "env",
+        "name": "NODICS_ENTERPRISE_ONBOARDING_ENABLED",
+        "type": "boolean",
+        "fallback": false
+      },
+      method: "PASSWORD",
+      continuationSeconds: 1800,
+      maximumInventoryPages: 100,
+      pageSize: 100,
+      maximumNameLength: 128,
+      minimumPasswordLength: 12,
+      maximumPasswordLength: { $config: "ref", path: "passwordLengthLimit" },
+      requireDistributedRateLimit: true,
+      inventoryQualified: {
+        "$config": "env",
+        "name": "NODICS_REGISTRATION_INVENTORY_QUALIFIED",
+        "type": "boolean",
+        "fallback": false
+      },
+      assignmentClaimIndexQualified: {
+        "$config": "env",
+        "name": "NODICS_REGISTRATION_CLAIM_INDEX_QUALIFIED",
+        "type": "boolean",
+        "fallback": false
+      },
+      rates: {
+        request: { limit: 60, windowSeconds: 60 },
+        email: { limit: 5, windowSeconds: 600 },
+        complete: { limit: 10, windowSeconds: 600 },
+      },
+      mail: {
+        templateCode: "profile.employee.emailVerification",
+        purpose: "EMPLOYEE_EMAIL_VERIFICATION",
+        locale: "en",
+        timeoutMilliseconds: 10000,
+      },
+      endpoints: {
+        start: "/nodics/profile/v0/enterprise-access/start",
+        verify: "/nodics/profile/v0/enterprise-access/verify",
+        resend: "/nodics/profile/v0/enterprise-access/resend",
+        status: "/nodics/profile/v0/enterprise-access/status",
+        complete: "/nodics/profile/v0/enterprise-access/register",
+      },
+      presentation: {
+        title: "Join your enterprise",
+        subtitle: "Verify your work email, then complete your employee account.",
+        emailLabel: "Email address",
+        emailHelp: "Use the address your enterprise administrator invited.",
+        sendLabel: "Send verification code",
+        codeLabel: "Verification code",
+        codeHelp:
+          "Enter the code from your email. You can paste the complete code.",
+        verifyLabel: "Verify email",
+        resendLabel: "Send a new code",
+        statusLabel: "Check progress",
+        restartLabel: "Start again",
+        enterpriseLabel: "Enterprise",
+        firstNameLabel: "First name",
+        lastNameLabel: "Last name",
+        passwordLabel: "Password",
+        recoveryPasswordLabel: "Password you chose",
+        recoveryPasswordHelp:
+          "Enter the password from your original registration. Resuming setup does not change it.",
+        passwordHelp:
+          "Use at least 12 characters. When resuming, use the password you first submitted.",
+        existingAccountMessage:
+          "Use your existing account password to accept this enterprise invitation. Your account and password will stay unchanged.",
+        existingPasswordLabel: "Existing account password",
+        existingPasswordHelp: "Enter the password used for your original account.",
+        acceptMembershipLabel: "Accept enterprise invitation",
+        completeLabel: "Complete registration",
+        retryLabel: "Resume registration",
+        workingLabel: "Working…",
+        signInLabel: "Sign in",
+        recoveryLabel: "Forgot password",
+        signInPath: "/login",
+        recoveryPath: "/forgot-password",
+        emailStep: "Verify email",
+        detailsStep: "Your details",
+        completeStep: "Access ready",
+        sentMessage:
+          "Your verification request has been accepted. Check your email; delivery may take a moment.",
+        deliveryMessage:
+          "We could not confirm delivery. Use Send a new code when the resend period has passed.",
+        invalidCodeMessage:
+          "That code was not accepted. Check the code and try again.",
+        lockedCodeMessage:
+          "This code can no longer be used. Request a new code when available.",
+        resolvingMessage: "Email verified. Checking your enterprise invitation.",
+        existingMessage:
+          "You already have an account. Sign in rather than registering again. Enterprise membership remains separately authorised.",
+        noInvitationMessage:
+          "Your email is verified, but no eligible invitation is available. Ask your enterprise administrator to invite you.",
+        completeMessage:
+          "Registration is complete. Sign in to use your assigned enterprise access.",
+        recoveryMessage:
+          "Registration needs to finish. Your saved account will not be duplicated. Re-enter your original details and password to resume.",
+        statusErrorMessage:
+          "Progress could not be confirmed. Keep this page open and check again.",
+      },
+    },
+    // Application intake is independent of approval execution. No enablement is inherited from SMTP.
+    applications: {
+      enabled: false,
+      maximumChoices: 100,
+      maximumNoteLength: 1000,
+      pageSize: 25,
+      allowedRoleCodes: [
+        "OPERATOR",
+        "VIEWER",
+        "CONTENT_MANAGER",
+        "MERCHANT_OPERATOR",
+      ],
+      reviewPermission: "profile.enterpriseAccess.search",
+      submitPath: "/nodics/profile/v0/enterprise-access/apply",
+      lifecycle: {
+        qualified: false,
+        maximumAttempts: 5,
+        maximumHistoryBytes: 65536,
+        expiryDays: null,
+        withdrawPath: "/nodics/profile/v0/enterprise-access/withdraw-application",
+      },
+      presentation: {
+        title: "Request enterprise access",
+        description:
+          "Choose your enterprise and submit your details for review. This does not create an active employee account.",
+        enterpriseLabel: "Enterprise",
+        noteLabel: "Message to your administrator",
+        noteHelp:
+          "Explain which team you are joining. Do not include passwords or sensitive documents.",
+        submitLabel: "Submit for review",
+        pendingTitle: "Application submitted",
+        pendingMessage:
+          "Your request is saved and awaiting administrator review. You cannot use employee functions until approval and account setup are complete.",
+        previousTitle: "Your submitted applications",
+        submittedLabel: "Submitted",
+        deadlineLabel: "Deadline",
+        pendingLabel: "Awaiting review",
+        approvedLabel: "Approved; account setup pending",
+        rejectedLabel: "Rejected",
+        registeredLabel: "Account setup completed",
+        withdrawnLabel: "Withdrawn",
+        expiredLabel: "Expired",
+        withdrawLabel: "Withdraw application",
+        cancelLabel: "Cancel",
+        withdrawConfirm:
+          "Withdraw this application? It will no longer be eligible for approval.",
+        resubmitLabel: "Verify email again to submit a new attempt",
+        closedMessage:
+          "This application is closed. Verify your email again to submit corrected details if the enterprise still accepts applications.",
+        approvedMessage:
+          "Your request is approved. Start again with email verification to complete account setup. Approval is not an active login.",
+        rejectedMessage:
+          "Your request was rejected. Contact the enterprise administrator. This decision grants no employee access.",
+        reviewNotConfirmedMessage:
+          "Your request is saved, but review startup is not confirmed. Contact your administrator; do not submit a duplicate request.",
+      },
+      reviewWorkspace: {
+        id: "employee-applications",
+        label: "Employee applications",
+        icon: "users",
+        sections: [
+          {
+            id: "pending-employee-applications",
+            type: "listing",
+            title: "Employee applications awaiting review",
+            endpoint: {
+              method: "GET",
+              path: "/nodics/profile/v0/enterprise-access/applications",
+              resultPath: "items",
+            },
+            columns: [
+              { field: "name", label: "Applicant" },
+              { field: "email", label: "Email" },
+              { field: "enterpriseName", label: "Enterprise" },
+              { field: "status", label: "Status" },
+              { field: "submittedAt", label: "Submitted" },
+              { field: "note", label: "Message" },
+            ],
+            filters: [],
+          },
+        ],
+      },
+      // Domain review policy is inert until the deployment qualifies Process and its runtime grants.
+      review: {
+        enabled: false,
+        retirementQualified: false,
+        operatorRecoveryQualified: false,
+        recoveryPresentation: {
+          title: "Application review recovery",
+          inspectLabel: "Inspect",
+          reviewTitle: "Review application recovery",
+          RETRY_REVIEW_START: "Reconcile review start",
+          RETRY_NOTIFICATION: "Reconcile decision notification",
+          RETRY_REVIEW_RETIREMENT: "Reconcile closed review",
+          confirmLabel: "Confirm",
+          cancelLabel: "Cancel",
+          uncertainMessage:
+            "The outcome is unconfirmed. Inspect the application before another action.",
+        },
+        definitionCode: "profileEmployeeApplicationReview",
+        definitionVersion: 1,
+        connectionName: null,
+        timeoutMilliseconds: 10000,
+        decisionPermission: "profile.enterpriseAccess.assign",
+        callbackPermission: "profile.enterpriseAccess.applyDecision",
+        mail: {
+          enabled: false,
+          templateCode: "profile.employee.applicationOutcome",
+          purpose: "EMPLOYEE_APPLICATION_OUTCOME",
+          locale: "en",
+          approvedNextStep:
+            "Open Axis and complete your account setup. Approval alone does not create a login.",
+          rejectedNextStep:
+            "Contact your enterprise administrator for guidance. This decision grants no employee access.",
+        },
+      },
+    },
+    lifecycle: {
+      employeeFields: ["name", "description", "active", "addresses", "contacts"],
+      enterpriseFields: ["name", "description", "active", "addresses", "contacts"],
+      maximumPrincipals: 100,
+      maximumGroups: 100,
+    },
   },
 
   principalAuthorizationScopes: {
@@ -1062,6 +1464,8 @@ module.exports = {
     statuses: ["ACTIVE", "INACTIVE", "EXPIRED"],
     scopeTypes: [
       "RUNTIME_DEPLOYMENT",
+      "RUNTIME_ENTERPRISE_RESOLUTION",
+      "RUNTIME_CUSTOMER_EVIDENCE",
       "GLOBAL",
       "TENANT",
       "ENTERPRISE",
@@ -1080,403 +1484,82 @@ module.exports = {
   },
 
   profile: {
-    jwtSignOptions: {
-      expiresIn: "3h",
-      algorithm: "HS256", // RSASSA [ "RS256", "RS384", "RS512" ]
-    },
-    jwtVerifyOptions: {
-      algorithms: ["HS256"],
-    },
     loginIdFormat: "default",
     loginIdFormatValidators: {
       email: "DefaultLoginIdAsEmailValidatorService",
     },
-  },
-
-  profileTenantProvisioning: {
-    enabled: false,
-    runtimeRemoteModuleExtensions: [],
-    permission: "profile.tenant.namespace.bind",
-    inventoryPermission: "profile.enterprise.search",
-    allowInsecureLoopback: false,
+    tenantProvisioning: {
+      enabled: {
+        $config: "env",
+        name: "NODICS_TENANT_PROVISIONING_ENABLED",
+        type: "boolean",
+        fallback: false,
+      },
+      runtimeDeploymentBootstrapEnabled: true,
+      runtimeRemoteModuleExtensions: [],
+      permission: "profile.tenant.namespace.bind",
+      inventoryPermission: "profile.enterprise.search",
+    },
   },
   apiExposure: {
     categories: {
-      moduleInternal: { enabled: false },
-      profileTenantProvisioning: { enabled: false },
+      profileEmployeeBrowserSession: {
+        receiverSelectable: true,
+        compatibilityEnabledConfig: "profileBrowserSession.enabled",
+      },
+      profileCustomerBrowserSession: {
+        receiverSelectable: true,
+        compatibilityEnabledConfig: "profileCustomerBrowserSession.enabled",
+      },
+      profileTenantProvisioning: {
+        enabled: { $config: "ref", path: "profile.tenantProvisioning.enabled", fallback: false },
+      },
       profileManagement: {
         enabled: true,
       },
       profileRegistration: {
         enabled: true,
       },
-      profileEmployeeRecovery: { enabled: false },
+      profileEmployeeRecovery: {
+        enabled: { $config: "ref", path: "profileEmployeeRecovery.enabled", fallback: false },
+      },
       profileMembership: { enabled: false },
-      profileTeam: { enabled: false },
+      profileTeam: {
+        enabled: { $config: "ref", path: "enterpriseManagement.teamAdministration.enabled", fallback: false },
+      },
       profileVerifiedContacts: { enabled: false },
+      profileInternal: {
+        receiverSelectable: true,
+      },
     },
   },
-};
-
-// Profile owns the invited-employee journey. Deployments opt in only after the
-// referenced inventory, unique-claim index, cache and runtime grants are qualified.
-// Qualification is evidence, not a customer-specific journey switch.
-module.exports.enterpriseManagement.memberships = {
-  enabled: false,
-  inventoryQualified: false,
-  sessionBindingQualified: false,
-  assignmentClaimIndexQualified: false,
-  browserContextSwitchQualified: false,
-  presentation: {
-    title: "My enterprise memberships",
-    refreshLabel: "Refresh memberships",
-    enterpriseLabel: "Enterprise",
-    responsibilityLabel: "Responsibility",
-    statusLabel: "Status",
-    ACCEPT: "Accept invitation",
-    SWITCH: "Enter enterprise",
-    reviewTitle: "Review membership action",
-    reviewMessage: "Confirm the selected enterprise and responsibility.",
-    confirmLabel: "Confirm",
-    cancelLabel: "Cancel",
-    inspectLabel: "Inspect current state",
-    uncertainMessage:
-      "Acceptance may have completed. Refresh current state before another action.",
-    successMessage:
-      "Membership accepted. Entering an enterprise is a separate action.",
-    emptyMessage: "No memberships or invitations are available.",
-    PENDING: "Invitation pending",
-    ACTIVE: "Prepared",
-    REGISTERED: "Registered",
-    SUSPENDED: "Suspended",
-    REVOKED: "Revoked",
-  },
-  pageSize: 50,
-  maximumInventoryPages: 100,
-};
-module.exports.enterpriseManagement.teamAdministration = {
-  genericMutationGuard: {
-    enabled: false,
-    installedCoverageQualified: false,
-    maximumRecords: 100,
-    superAdministratorRoleCodes: ["ENTERPRISE_ADMIN"],
-    nativeSuperAdministratorGroupCodes: ["adminGroup", "platformAdministratorUserGroup"],
-  },
-  historicalLinkRetirementQualified: false,
-  enabled: false,
-  serializedWritesQualified: false,
-  operatorRecoveryQualified: false,
-  invitationWithdrawalQualified: false,
-  recoveryPresentation: {
-    title: "Team operation recovery",
-    inspectLabel: "Inspect",
-    reviewTitle: "Review committed-operation recovery",
-    confirmLabel: "Reconcile committed operation",
-    cancelLabel: "Cancel",
-    unavailableMessage: "No committed operation is eligible for recovery.",
-    uncertainMessage:
-      "The operation outcome is unconfirmed. Inspect the same enterprise before another command.",
-  },
-  presentation: {
-    title: "Team administration",
-    refreshLabel: "Refresh team",
-    emailLabel: "Team member",
-    responsibilityLabel: "Responsibility",
-    statusLabel: "Status",
-    designatedLabel: "Default administrator",
-    emptyMessage: "No active team assignments in this enterprise.",
-    SUSPEND: "Suspend access",
-    REVOKE: "Revoke access",
-    RESUME: "Resume access",
-    HANDOVER: "Make default administrator",
-    WITHDRAW: "Withdraw invitation",
-    reviewTitle: "Review team change",
-    reviewMessage:
-      "Confirm the selected team change. It does not reset credentials or affect customer participation.",
-    confirmLabel: "Confirm change",
-    cancelLabel: "Cancel",
-    inspectLabel: "Inspect current state",
-    retryLabel: "Resume same operation",
-    uncertainMessage:
-      "The change may have applied. Inspect current state before explicitly resuming the same operation. Do not submit another change.",
-    pendingMessage:
-      "A team operation is pending. New changes are unavailable until its outcome is reconciled.",
-    successMessage:
-      "The team operation completed. Current team state has been refreshed.",
-    reconcileMessage:
-      "Registration or membership reconciliation is still required for this assignment.",
-    PENDING: "Invitation pending",
-    ACTIVE: "Prepared",
-    REGISTERED: "Registered",
-    SUSPENDED: "Suspended",
-    REVOKED: "Revoked",
-  },
-};
-
-module.exports.enterpriseManagement.notifications = {
-  enabled: false,
-  qualified: false,
-  allowInsecureLoopback: false,
-  connectionName: "commsApi",
-  timeoutMilliseconds: 10000,
-  INVITATION: {
-    templateCode: "profile.employee.invitation",
-    purpose: "EMPLOYEE_INVITATION",
-    locale: "en",
-    nextStep:
-      "Open your enterprise account page and verify the invited email to review access.",
-  },
-  ACCOUNT_READY: {
-    templateCode: "profile.employee.accountReady",
-    purpose: "EMPLOYEE_ACCOUNT_READY",
-    locale: "en",
-    nextStep:
-      "Sign in to your enterprise using your existing account credentials.",
-  },
-};
-
-module.exports.enterpriseManagement.registration = {
-  enabled: false,
-  method: "PASSWORD",
-  continuationSeconds: 1800,
-  maximumInventoryPages: 100,
-  pageSize: 100,
-  maximumNameLength: 128,
-  minimumPasswordLength: 12,
-  maximumPasswordLength: { $config: "ref", path: "passwordLengthLimit" },
-  requireDistributedRateLimit: true,
-  inventoryQualified: false,
-  assignmentClaimIndexQualified: false,
-  rates: {
-    request: { limit: 60, windowSeconds: 60 },
-    email: { limit: 5, windowSeconds: 600 },
-    complete: { limit: 10, windowSeconds: 600 },
-  },
-  mail: {
-    connectionName: "commsApi",
-    templateCode: "profile.employee.emailVerification",
-    allowInsecureLoopback: false,
-    purpose: "EMPLOYEE_EMAIL_VERIFICATION",
-    locale: "en",
-    timeoutMilliseconds: 10000,
-  },
-  endpoints: {
-    start: "/nodics/profile/v0/enterprise-access/start",
-    verify: "/nodics/profile/v0/enterprise-access/verify",
-    resend: "/nodics/profile/v0/enterprise-access/resend",
-    status: "/nodics/profile/v0/enterprise-access/status",
-    complete: "/nodics/profile/v0/enterprise-access/register",
-  },
-  presentation: {
-    title: "Join your enterprise",
-    subtitle: "Verify your work email, then complete your employee account.",
-    emailLabel: "Email address",
-    emailHelp: "Use the address your enterprise administrator invited.",
-    sendLabel: "Send verification code",
-    codeLabel: "Verification code",
-    codeHelp:
-      "Enter the code from your email. You can paste the complete code.",
-    verifyLabel: "Verify email",
-    resendLabel: "Send a new code",
-    statusLabel: "Check progress",
-    restartLabel: "Start again",
-    enterpriseLabel: "Enterprise",
-    firstNameLabel: "First name",
-    lastNameLabel: "Last name",
-    passwordLabel: "Password",
-    recoveryPasswordLabel: "Password you chose",
-    recoveryPasswordHelp:
-      "Enter the password from your original registration. Resuming setup does not change it.",
-    passwordHelp:
-      "Use at least 12 characters. When resuming, use the password you first submitted.",
-    existingAccountMessage:
-      "Use your existing account password to accept this enterprise invitation. Your account and password will stay unchanged.",
-    existingPasswordLabel: "Existing account password",
-    existingPasswordHelp: "Enter the password used for your original account.",
-    acceptMembershipLabel: "Accept enterprise invitation",
-    completeLabel: "Complete registration",
-    retryLabel: "Resume registration",
-    workingLabel: "Working…",
-    signInLabel: "Sign in",
-    recoveryLabel: "Forgot password",
-    signInPath: "/login",
-    recoveryPath: "/forgot-password",
-    emailStep: "Verify email",
-    detailsStep: "Your details",
-    completeStep: "Access ready",
-    sentMessage:
-      "Your verification request has been accepted. Check your email; delivery may take a moment.",
-    deliveryMessage:
-      "We could not confirm delivery. Use Send a new code when the resend period has passed.",
-    invalidCodeMessage:
-      "That code was not accepted. Check the code and try again.",
-    lockedCodeMessage:
-      "This code can no longer be used. Request a new code when available.",
-    resolvingMessage: "Email verified. Checking your enterprise invitation.",
-    existingMessage:
-      "You already have an account. Sign in rather than registering again. Enterprise membership remains separately authorised.",
-    noInvitationMessage:
-      "Your email is verified, but no eligible invitation is available. Ask your enterprise administrator to invite you.",
-    completeMessage:
-      "Registration is complete. Sign in to use your assigned enterprise access.",
-    recoveryMessage:
-      "Registration needs to finish. Your saved account will not be duplicated. Re-enter your original details and password to resume.",
-    statusErrorMessage:
-      "Progress could not be confirmed. Keep this page open and check again.",
-  },
-};
-module.exports.enterpriseManagement.accessAssignments.registrationVerification =
-  {
-    enabled: false,
-    mode: "REMOTE",
-    connectionName: "commsApi",
-    allowInsecureLoopback: false,
-    purpose: "ENTERPRISE_EMPLOYEE_REGISTRATION",
-    timeoutMilliseconds: 10000,
-    maximumResponseBytes: 16384,
-  };
-
-// Application intake is independent of approval execution. No enablement is inherited from SMTP.
-module.exports.enterpriseManagement.applications = {
-  enabled: false,
-  maximumChoices: 100,
-  maximumNoteLength: 1000,
-  pageSize: 25,
-  allowedRoleCodes: [
-    "OPERATOR",
-    "VIEWER",
-    "CONTENT_MANAGER",
-    "MERCHANT_OPERATOR",
-  ],
-  reviewPermission: "profile.enterpriseAccess.search",
-  submitPath: "/nodics/profile/v0/enterprise-access/apply",
-  lifecycle: {
-    qualified: false,
-    maximumAttempts: 5,
-    maximumHistoryBytes: 65536,
-    expiryDays: null,
-    withdrawPath: "/nodics/profile/v0/enterprise-access/withdraw-application",
-  },
-  presentation: {
-    title: "Request enterprise access",
-    description:
-      "Choose your enterprise and submit your details for review. This does not create an active employee account.",
-    enterpriseLabel: "Enterprise",
-    noteLabel: "Message to your administrator",
-    noteHelp:
-      "Explain which team you are joining. Do not include passwords or sensitive documents.",
-    submitLabel: "Submit for review",
-    pendingTitle: "Application submitted",
-    pendingMessage:
-      "Your request is saved and awaiting administrator review. You cannot use employee functions until approval and account setup are complete.",
-    previousTitle: "Your submitted applications",
-    submittedLabel: "Submitted",
-    deadlineLabel: "Deadline",
-    pendingLabel: "Awaiting review",
-    approvedLabel: "Approved; account setup pending",
-    rejectedLabel: "Rejected",
-    registeredLabel: "Account setup completed",
-    withdrawnLabel: "Withdrawn",
-    expiredLabel: "Expired",
-    withdrawLabel: "Withdraw application",
-    cancelLabel: "Cancel",
-    withdrawConfirm:
-      "Withdraw this application? It will no longer be eligible for approval.",
-    resubmitLabel: "Verify email again to submit a new attempt",
-    closedMessage:
-      "This application is closed. Verify your email again to submit corrected details if the enterprise still accepts applications.",
-    approvedMessage:
-      "Your request is approved. Start again with email verification to complete account setup. Approval is not an active login.",
-    rejectedMessage:
-      "Your request was rejected. Contact the enterprise administrator. This decision grants no employee access.",
-    reviewNotConfirmedMessage:
-      "Your request is saved, but review startup is not confirmed. Contact your administrator; do not submit a duplicate request.",
-  },
-  reviewWorkspace: {
-    id: "employee-applications",
-    label: "Employee applications",
-    icon: "users",
-    sections: [
-      {
-        id: "pending-employee-applications",
-        type: "listing",
-        title: "Employee applications awaiting review",
-        endpoint: {
-          method: "GET",
-          path: "/nodics/profile/v0/enterprise-access/applications",
-          resultPath: "items",
-        },
-        columns: [
-          { field: "name", label: "Applicant" },
-          { field: "email", label: "Email" },
-          { field: "enterpriseName", label: "Enterprise" },
-          { field: "status", label: "Status" },
-          { field: "submittedAt", label: "Submitted" },
-          { field: "note", label: "Message" },
-        ],
-        filters: [],
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      profile: {
+        "profile:enterpriseRoles": {
+          "kind": "Enterprise team roles",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
-    ],
+    },
   },
-};
-
-// Domain review policy is inert until the deployment qualifies Process and its runtime grants.
-module.exports.enterpriseManagement.applications.review = {
-  enabled: false,
-  retirementQualified: false,
-  operatorRecoveryQualified: false,
-  recoveryPresentation: {
-    title: "Application review recovery",
-    inspectLabel: "Inspect",
-    reviewTitle: "Review application recovery",
-    RETRY_REVIEW_START: "Reconcile review start",
-    RETRY_NOTIFICATION: "Reconcile decision notification",
-    RETRY_REVIEW_RETIREMENT: "Reconcile closed review",
-    confirmLabel: "Confirm",
-    cancelLabel: "Cancel",
-    uncertainMessage:
-      "The outcome is unconfirmed. Inspect the application before another action.",
-  },
-  definitionCode: "profileEmployeeApplicationReview",
-  definitionVersion: 1,
-  connectionName: null,
-  timeoutMilliseconds: 10000,
-  decisionPermission: "profile.enterpriseAccess.assign",
-  callbackPermission: "profile.enterpriseAccess.applyDecision",
-  mail: {
-    enabled: false,
-    connectionName: "commsApi",
-    templateCode: "profile.employee.applicationOutcome",
-    allowInsecureLoopback: false,
-    purpose: "EMPLOYEE_APPLICATION_OUTCOME",
-    locale: "en",
-    approvedNextStep:
-      "Open Axis and complete your account setup. Approval alone does not create a login.",
-    rejectedNextStep:
-      "Contact your enterprise administrator for guidance. This decision grants no employee access.",
-  },
-};
-module.exports.process = {
-  actionAdapters: {
-    definitions: {
-      "profile.applyEmployeeApplicationDecision": {
-        moduleName: "profile",
-        operation: "applyEmployeeApplicationDecision",
-        remote: {
-          target: "profile",
+  process: {
+    actionAdapters: {
+      definitions: {
+        "profile.applyEmployeeApplicationDecision": {
           moduleName: "profile",
-          targetAuthority: { publication: "OPERATIONAL" },
-          apiName: "/enterprise-access/applications/process-decision",
-          requiresCompletedTask: true,
+          operation: "applyEmployeeApplicationDecision",
+          remote: {
+            target: "profile",
+            moduleName: "profile",
+            targetAuthority: { publication: "OPERATIONAL" },
+            apiName: "/enterprise-access/applications/process-decision",
+            requiresCompletedTask: true,
+          },
         },
       },
     },
   },
 };
-
-module.exports.enterpriseManagement.lifecycle = {
-    employeeFields: ["name", "description", "active", "addresses", "contacts"],
-    enterpriseFields: ["name", "description", "active", "addresses", "contacts"],
-    maximumPrincipals: 100,
-    maximumGroups: 100,
-  };

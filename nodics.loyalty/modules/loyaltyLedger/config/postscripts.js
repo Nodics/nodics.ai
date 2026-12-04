@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyLedger/config/postscripts @description Reserves loyaltyLedger post-start configuration. @layer config @owner loyaltyLedger */
+/**
+ * @module loyaltyLedger/config/postscripts
+ * @description Reserves loyaltyLedger post-start configuration.
+ * @layer config
+ * @owner loyaltyLedger
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {
 
 };

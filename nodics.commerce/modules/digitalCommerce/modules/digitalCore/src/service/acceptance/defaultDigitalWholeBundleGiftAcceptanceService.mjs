@@ -12,15 +12,20 @@
 /**
  * @module digitalCore/acceptance/defaultDigitalWholeBundleGiftAcceptanceService
  * @description Exercises whole-bundle send, reservation, accept, decline, cancel and expiry through
- * Digital's installed HTTP owners. It provisions no identities, holdings, permissions or scheduler jobs.
+ *   Digital's installed HTTP owners. It provisions no identities, holdings, permissions or scheduler jobs.
+ * @layer service
  * @owner digitalCore
- * @layer tooling
+ * @override Extend the runner through its existing acceptance inputs and preserve the digitalCore receiver
+ *   checks.
  */
+import { isDeepStrictEqual as same } from 'node:util';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import properties from '../../../config/properties.js';
+import digitalUtils from '../../utils/utils.js';
 import { pathToFileURL } from 'node:url';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, fetchAcceptanceReceiver, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'digitalWholeBundleGift';
 const outcomes = ['ACCEPT', 'DECLINE', 'CANCEL', 'EXPIRE'];
@@ -66,13 +71,10 @@ function bearer(value) {
   return typeof value === 'string' && /^Bearer [^\s]{1,16384}$/i.test(value);
 }
 
-function same(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
 
 function normalizeComponents(values) {
   return values.map(value => structuredClone(component(value)))
-    .sort((left, right) => JSON.stringify(left.reference).localeCompare(JSON.stringify(right.reference)));
+    .sort((left, right) => digitalUtils.digitalBundleComponentKey(left.reference).localeCompare(digitalUtils.digitalBundleComponentKey(right.reference)));
 }
 
 /** Resolves one bounded customer-owned acceptance profile name from CLI arguments. */
@@ -96,8 +98,7 @@ export function selectDigitalWholeBundleGiftAcceptance(profiles, name = defaultA
 export function digitalWholeBundleGiftSelection(options = {}) {
   requireEvidence(options.execute === true, 'EXPLICIT_GIFT_ACCEPTANCE_EXECUTION_REQUIRED');
   const baseUrl = new URL(options.baseUrl);
-  requireEvidence(['http:', 'https:'].includes(baseUrl.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(baseUrl.hostname) &&
-    !baseUrl.username && !baseUrl.password && baseUrl.pathname === '/' && !baseUrl.search && !baseUrl.hash,
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(baseUrl),
   'LOCAL_GIFT_ACCEPTANCE_TARGET_REQUIRED');
   const selection = structuredClone(options.selection);
   requireEvidence(exactKeys(selection, ['contractVersion', 'approvalReference', 'localDemo', 'isolatedPartition', 'tenant', 'runCode',
@@ -117,17 +118,19 @@ export function digitalWholeBundleGiftSelection(options = {}) {
     Number.isSafeInteger(selection.expiryMaximumWaitMilliseconds) && selection.expiryMaximumWaitMilliseconds >= 1 &&
     selection.expiryMaximumWaitMilliseconds <= 60000 && Array.isArray(selection.cases) && selection.cases.length === outcomes.length,
   'REVIEWED_GIFT_PARTITION_REQUIRED');
+  const maximumComponents = options.maximumComponents === undefined ? properties.digitalCore.bundles.maximumComponents : options.maximumComponents;
+  requireEvidence(Number.isSafeInteger(maximumComponents) && maximumComponents >= 1, 'GIFT_COMPONENT_BOUND_REQUIRED');
   const seenCases = new Set(), seenOutcomes = new Set(), seenComponents = new Set();
   for (const giftCase of selection.cases) {
     requireEvidence(exactKeys(giftCase, ['caseCode', 'outcome', 'components']) && identifier(giftCase.caseCode) &&
       giftCase.caseCode.length <= 40 && outcomes.includes(giftCase.outcome) && !seenCases.has(giftCase.caseCode) &&
       !seenOutcomes.has(giftCase.outcome) && Array.isArray(giftCase.components) && giftCase.components.length >= 2 &&
-      giftCase.components.length <= 100, 'REVIEWED_WHOLE_GIFT_CASE_REQUIRED');
+      giftCase.components.length <= maximumComponents, 'REVIEWED_WHOLE_GIFT_CASE_REQUIRED');
     seenCases.add(giftCase.caseCode);
     seenOutcomes.add(giftCase.outcome);
     for (const selected of giftCase.components) {
       component(selected);
-      const reference = JSON.stringify(selected.reference);
+      const reference = digitalUtils.digitalBundleComponentKey(selected.reference);
       requireEvidence(!seenComponents.has(reference), 'FRESH_GIFT_COMPONENT_REQUIRED');
       seenComponents.add(reference);
     }
@@ -145,15 +148,7 @@ export function digitalWholeBundleGiftSelection(options = {}) {
 
 /** Unwraps successful Nodics envelopes without accepting contradictory or error-shaped responses. */
 export function digitalWholeBundleGiftData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    requireEvidence(value && typeof value === 'object' && !value.error && value.success !== false &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'GIFT_OWNER_RESPONSE_REFUSED');
-    const data = Object.hasOwn(value, 'data'), result = Object.hasOwn(value, 'result');
-    requireEvidence(!(data && result), 'GIFT_OWNER_RESPONSE_AMBIGUOUS');
-    if (!data && !result) return value;
-    value = data ? value.data : value.result;
-  }
-  requireEvidence(false, 'GIFT_OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value, { prefix: 'GIFT_OWNER_RESPONSE', allowArray: true });
 }
 
 function assertManifest(value, selection, giftCase) {
@@ -197,13 +192,13 @@ export async function runDigitalWholeBundleGiftAcceptance(options = {}) {
     stage = 'POST:' + route;
     let response;
     try {
-      response = await fetchRequest(new URL('/nodics/digitalCore/v0' + route, baseUrl), {
-        method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(30000),
+      response = await fetchAcceptanceReceiver(baseUrl, '/nodics/digitalCore/v0' + route, {
+        method: 'POST', cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', tenant: selection.tenant,
           'x-enterprise-code': actor.enterpriseCode, Authorization: actor.authorization,
           'x-correlation-id': selection.runCode, ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
         body: JSON.stringify(body),
-      });
+      }, fetchRequest);
     } catch {
       requireEvidence(false, 'GIFT_HTTP_OUTCOME_UNCONFIRMED');
     }
@@ -290,8 +285,10 @@ export async function runDigitalWholeBundleGiftAcceptance(options = {}) {
 /** Loads customer-owned fixtures and externally supplied sessions for the module-owned command. */
 export async function runConfiguredDigitalWholeBundleGiftAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
+  const receiver = options.selection && options.configuration ? { properties: options.configuration } :
+    projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
   const selection = options.selection || selectDigitalWholeBundleGiftAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }),
+    receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName,
   );
   const token = value => value ? (value.startsWith('Bearer ') ? value : 'Bearer ' + value) : '';
@@ -301,7 +298,8 @@ export async function runConfiguredDigitalWholeBundleGiftAcceptance(options = {}
     scheduler: { authorization: token(context.environment.NODICS_DIGITAL_GIFT_EXPIRY_TOKEN), enterpriseCode: selection.scheduler?.enterpriseCode },
   };
   return runDigitalWholeBundleGiftAcceptance({ ...options, execute: options.execute, selection, sessions,
-    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }) });
+    maximumComponents: options.maximumComponents ?? receiver.properties.digitalCore?.bundles?.maximumComponents,
+    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure') });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

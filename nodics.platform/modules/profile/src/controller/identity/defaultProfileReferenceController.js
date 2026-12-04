@@ -9,13 +9,19 @@
 
  */
 
-/** @module profile/controller/defaultProfileReferenceController @description Preserves verified runtime context for Profile reference reads. @layer controller @owner profile */
+/**
+ * @module profile/controller/defaultProfileReferenceController
+ * @description Preserves verified runtime context for Profile reference reads.
+ * @layer controller
+ * @owner profile
+ * @override A later active module can extend DefaultProfileReferenceController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Maps only reference selectors from the body; identity remains server-owned. */
     read: function (request, callback) {
         const promise = SERVICE.DefaultProfileReferenceService.read({ tenant: request.tenant,
             authData: request.authData, payload: request.httpRequest?.body || {} });
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     }
 };

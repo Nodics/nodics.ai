@@ -10,6 +10,8 @@
  */
 
 const crypto = require('crypto');
+const { confirmedGeneratedInsertRow, isCompleteGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const mediaPolicy = require('../../utils/utils');
 
 /**
  * @module nodics.wcms/media/src/service/storage/defaultMediaUploadService
@@ -49,7 +51,7 @@ module.exports = {
         const versioned = lifecycle.isVersioned(request);
         const read = async () => {
             const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: request.mediaCode }, searchOptions: { limit: 2 } });
+                query: { code: request.mediaCode }, searchOptions: { pageSize: 2, pageNumber: 1 } });
             if (!response || !Array.isArray(response.result)) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Media inspection read was not acknowledged');
             }
@@ -103,10 +105,13 @@ module.exports = {
         const versioned = lifecycle && lifecycle.isVersioned(request);
         let previous;
         if (versioned) {
-            const rows = lifecycle.records(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: mediaCode }, searchOptions: { limit: 2 } }));
-            if (rows.length > 1) throw new CLASSES.NodicsError('ERR_MED_00014', 'Ambiguous current Media metadata');
-            previous = rows[0];
+            const found = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
+                query: { code: mediaCode }, options: { skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+            previous = found?.result?.[0];
+            if (!isCompleteGeneratedFind(found, 1) || found.count !== found.result.length ||
+                (previous && (previous.code !== mediaCode || (previous.tenant !== undefined && previous.tenant !== request.tenant)))) {
+                throw new CLASSES.NodicsError('ERR_MED_00014', 'Current Media metadata could not be confirmed');
+            }
             if (previous && (!Number.isSafeInteger(request.versionId) || request.versionId !== previous.versionId)) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Re-upload requires the current Media versionId');
             }
@@ -187,11 +192,14 @@ module.exports = {
             query: { code: mediaCode },
             model: media
         });
-        const saved = this.firstResult(response);
-        if (versioned && (!saved || saved.code !== mediaCode || saved.versionId !== 0 || saved.storageKey !== media.storageKey)) {
-            throw new CLASSES.NodicsError('ERR_MED_00014', 'Versioned Media upload was not acknowledged');
+        const saved = confirmedGeneratedInsertRow(response);
+        if (!saved || saved.code !== mediaCode || saved.storageKey !== media.storageKey || saved.checksum !== checksum ||
+            saved.enterpriseCode !== media.enterpriseCode || saved.folderCode !== media.folderCode ||
+            saved.providerCode !== media.providerCode || (saved.tenant !== undefined && saved.tenant !== request.tenant) ||
+            (versioned && saved.versionId !== 0)) {
+            throw new CLASSES.NodicsError('ERR_MED_00014', 'Media upload was not acknowledged');
         }
-        return saved || media;
+        return saved;
     },
 
     /**
@@ -221,9 +229,9 @@ module.exports = {
      * @returns {string} Hash algorithm.
      */
     resolveChecksumAlgorithm: function (request) {
-        let mediaConfig = SERVICE.DefaultMediaStoragePolicyService.getConfiguration();
+        let mediaConfig = SERVICE.DefaultMediaStoragePolicyService.getConfiguration(request.tenant);
         let upload = mediaConfig.upload || {};
-        return request.checksumAlgorithm || upload.checksumAlgorithm || 'sha256';
+        return mediaPolicy.mediaUploadChecksum(request.checksumAlgorithm === undefined ? upload : request);
     },
 
     /**
@@ -249,17 +257,4 @@ module.exports = {
         return fileName.replace(/\.[^.]+$/, '') + '-' + checksum.substring(0, 16);
     },
 
-    /**
-     * Extracts first generated service result.
-     *
-     * @param {Object} response Generated service response.
-     * @returns {Object|undefined} First persisted model when available.
-     */
-    firstResult: function (response) {
-        if (!response) return undefined;
-        if (Array.isArray(response.result)) return response.result[0];
-        if (response.result) return response.result;
-        if (Array.isArray(response.data)) return response.data[0];
-        return response.data;
-    }
 };

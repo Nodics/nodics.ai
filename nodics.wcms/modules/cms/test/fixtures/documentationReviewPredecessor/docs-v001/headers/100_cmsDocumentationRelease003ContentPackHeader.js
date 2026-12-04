@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cms/test/fixtures/documentationReviewPredecessor/docs-v001/headers/100_cmsDocumentationRelease003ContentPackHeader
+ * @description Defines the import header mapping CMS schema names to the original records selected for this historical publication review.
+ * @owner cms
+ * @layer test
+ * @override Record changed inputs in a successor fixture. Preserve the exact archived source for historical comparisons.
+ */
 /** @description Selects the provenance successor including matching Staged search metadata. */
 module.exports = {
   "cms": {

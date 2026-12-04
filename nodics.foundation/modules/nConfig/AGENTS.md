@@ -2,8 +2,13 @@
 
 Isolated deployment projection flushes its one private result and terminates
 the child despite module-level handles. Library projection must not terminate its
-caller. Child-process exceptions contain resolved secrets in stdout; replace them
+caller. Child-process failures may carry resolved secrets in private stdout. Replace them
 with bounded coordinate/error-code diagnostics before they reach tooling logs.
+
+Runtime-local operation discovery reads the same selected topology as
+functional placement. Keep node and instance identity in the projection and
+the effective policy in its own module. Active services do not run from
+configuration projections.
 
 Composition selects framework groups, shared modules and project packs only.
 Implementing owners contribute domain adapters through ordinary properties;
@@ -14,6 +19,8 @@ Apply the [sensitive request capture contract](../nRouter/llm/contracts/request-
 to logger or request-context changes. Preserve synchronous pre-buffer suppression,
 exact-object admission, disabled-capture qualification and bounded redaction.
 Ambient suppression, serialized flags and an APM send filter are not entry proof.
+The owner binding reads `NODICS_PRIVATE_CAPTURE_QUALIFIED` with a false fallback.
+The operator supplies the explicit value through the deployment’s launch input.
 
 Offline maintenance reuses `DefaultFrameworkInitializerService.loadMaintenanceServices`
 after effective configuration discovery. It loads utilities/classes/services in
@@ -25,7 +32,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -39,8 +46,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 - Derive server and node parentage and canonical topology identity from discovered physical ancestry. Do not duplicate that authority in `package.json`.
 - Permit same-name server and node packages only under validated topology parents. Resolve a server inside the selected environment and a node inside the selected server; never select by filesystem scan order.
 - Interactive startup may ask for an environment when a short server name is ambiguous. Non-interactive startup must fail with bounded candidates and require `ENV`; it must never wait for input.
-- Treat environment/server/node configuration as selected-runtime layers: environment group, environment/server-root, server, then optional node.
-- Preserve the selected-runtime sequence as environment group -> environment/server-root -> server -> optional node. Validate parent metadata for the whole chain and concrete environment/server/node index order without assuming environment-group index order.
+- Preserve the selected project, environment (server root), server and optional node as the deployment property layers. Discovery traverses structural containers without loading them as runtime layers. Validate the parent and index order of each selected pair.
 - Keep local module activation separate from remote endpoint coordinates: `activeModules` loads modules into the current process, while `servers.*` only describes how to reach local or remote module endpoints.
 - Put deployment-wide defaults in environment modules, process composition in server modules, and instance-specific overrides in node modules. Validate the `nodics.kind` and parent relationship instead of relying on names.
 - Update the concise `README.md`, canonical documentation content, `llm/contracts`, `llm/examples`, generated context, and tests whenever behavior or extension contracts change.
@@ -48,6 +54,11 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 - Generated files must be recreated from source definitions; do not hand-maintain generated artifacts as source of truth.
 
 Apply [minimal configuration and effective inheritance](llm/contracts/configuration-inheritance-contract.md) before adding or relocating defaults. Validate the active owner and index order, and preserve array merge semantics and explicit operational gates.
+
+Project static activation choices and explicit publication context from the
+selected server manifest. Keep inherited groups and required dependencies
+in their canonical metadata. Later ordinary overrides win. Use the same
+projection for startup, peer reads and offline tooling.
 
 Use ordinary owner namespaces for defaults and ordinary layered deployment
 values for intentional overrides. Reject retired `runtimeRoleProfiles` and
@@ -71,7 +82,11 @@ or widen `MODULE_ROOTS`. nImport retains manifest, version, checksum, execution
 capability and tenant admission. Missing, ambiguous or escaping sources fail
 closed; do not fall back to working-directory, network or arbitrary path discovery.
 
-Apply [server build and lifecycle ownership](../nConfig/llm/contracts/configuration-inheritance-contract.md#server-build-and-lifecycle-ownership).
+Use the existing module-qualified ordinary-property reader when a selected
+content pack supplies an inert recipe. Preserve the installed identity and
+canonical-file checks and keep activation and topology reads separate.
+
+Apply [server build and lifecycle ownership](llm/contracts/configuration-inheritance-contract.md#server-build-and-lifecycle-ownership).
 Keep generation, loading, cleanup and test discovery on the same selected server;
 prove authored override order, independent-server preservation and failure paths.
 
@@ -80,9 +95,16 @@ Register acquired-resource cleanup with the existing runtime lifecycle owner;
 see [failure ownership](llm/contracts/configuration-inheritance-contract.md#failed-startup-and-acquired-resources).
 
 Keep dynamic configuration declarative using [property bindings](llm/contracts/configuration-inheritance-contract.md#declarative-property-bindings).
+Select owner-defined environment and effective-property binding definitions through nConfig.
 Do not move composition algorithms into project configuration helpers. Tests that
 assert runtime behavior must resolve contributions through nConfig, including
-earlier-layer references and the selected runtime contributions.
+earlier-layer references and the selected runtime contributions. When a
+consumer needs one default from an inactive owner, name that module and exact
+path in a `ref` binding. Use the existing installed-source resolver. An
+explicit fallback may handle an absent value or an absent optional owner.
+Invalid declarations, unsafe sources and ambiguous owners still fail. Reserve
+runtime configuration selectors for owner defaults that need to merge under
+their original namespace before the deployment layers.
 
 Build and clean lifecycle writers acquire the selected server filesystem lock before any generated-output mutation and release it after hooks and manifest publication. A competing writer or startup rejects a held lock. Interrupted locks require operator verification and removal; never steal by timeout.
 
@@ -126,3 +148,18 @@ properties as private deployment input, not public metadata or approval proof.
 
 Retain validated running build identity through the existing Infra service; never
 recompute it from later disk edits. See the [inheritance contract](llm/contracts/configuration-inheritance-contract.md) and generated-artifact regression.
+
+
+Reuse an explicitly selected object through ordinary `ref`/`runtime`
+projections and their bounded `overrides` contribution. Preserve source
+immutability, normal merge timing and the consumer's distinct module/schema
+exceptions. Authority membership is explicit; active modules alone do not enroll
+members. Do not copy peer grants, qualification or API exposure with membership.
+
+The ownership service exposes functionalModulePlacements(moduleName) as a detached
+view of the assignments already computed from the canonical deployment graph.
+Runtime topology and enrollment projections retain their existing fields and
+meaning. The assignment view creates no registry, module activation or grant;
+consumers must still check actual runtime availability and operation admission.
+Missing/invalid derivation exposes no stale assignment. See
+[functional placement projection](llm/contracts/README.md#functional-placement-projection).

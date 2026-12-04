@@ -28,6 +28,11 @@ Never derive this limit from request bodies, headers or query parameters.
 - `permissionConfig` values must resolve through layered `properties.js` or
   runtime governance. Literal `permission` values are acceptable only for
   non-negotiable platform constants.
+- Resolve every declared permission path in the authenticated tenant's effective
+  properties when this receiver hosts that tenant. Missing or malformed
+  requirements deny the route. An unhosted forwarding receiver uses its
+  deployment requirements. A signed runtime caller must also satisfy the
+  receiver's deployment requirement for the same route.
 - Tests for secured routes should assert the configuration path when a route
   uses configurable permission metadata.
 
@@ -92,7 +97,19 @@ order. A route-precedence change requires a focused registration-order test and
 a fresh-runtime API probe because an already running Express stack retains its
 original binding order.
 
+OpenAPI can report multiple names for one route when the method and path reach
+the same controller or special handler and operation. The admission rules,
+caller, privacy, parser, response and cache choices must also agree. A shared
+help message describes the route and cannot establish that equivalence.
+
 ## HTTP boundary defaults
+
+The receiver's Express proxy trust policy determines the address used for rate
+limiting. A selected alternate identity header is accepted only from a trusted
+immediate proxy. Express resolves the forwarded address across trusted hops.
+`servers.options` supplies the default context root and endpoint hosts. The
+concrete `servers.default` paths remain available to bindings and support an
+explicit listener override.
 
 `httpHardening.cors.allowedHeaderOverrides` and `exposedHeaderOverrides` default
 to empty maps. A true entry includes a header; false removes it from the resolved
@@ -110,8 +127,7 @@ Test permitted/disallowed origins, later additions/removals, malformed input and
 unchanged source declarations. See `test/httpHardeningContract.test.js`.
 
 
-- Keep CORS closed in framework defaults. Select configured browser endpoints or
-  declare exact browser origins through environment/server properties. Never use wildcard origins with credentials.
+- nRouter enables CORS with empty origin collections. Only eligible applications and receivers supply derived origins. A receiving deployment may add an exact endpoint or deny an origin. Never use wildcard origins with credentials.
 - Because layered origin arrays may merge, use server-layer `deniedOrigins` to
   subtract inherited origins. Explicit denial always takes precedence.
 - Default API responses to the standard CSP/clickjacking/nosniff/referrer
@@ -156,6 +172,30 @@ through. Ordinary declared categories without neutral inheritance keep their
 existing common-default behavior. This declaration never grants service tokens,
 permissions, source access or execution qualification.
 
+A capability can declare a route with
+`apiExposure: { category, requireAdmission: true }`. For this route nRouter
+requires a declared category with explicit enablement or an exact receiver
+selection from the category owner's `receiverSelectable: true` declaration.
+Absent and neutral categories fail closed regardless of the common and unknown
+defaults. An existing compatibility switch may be read only through the
+owner's `compatibilityEnabledConfig` path. An explicit category value wins,
+then any configured compatibility value, then exact receiver selection.
+Direct service callers that need the same admission use the same nRouter check
+with `requireAdmission: true`. The exposure gate runs before special handlers.
+
+A standard Framework composition can select a bounded set of owner-declared
+receiver categories through existing nConfig metadata bindings. Base Commerce
+selects its five named source and authoring categories in the semantic Staged
+publication context. An unselected category remains closed even when its
+owner is loaded. A deployment can deny any selected category independently.
+
+Keep standard admissions and read-only delivery denials in the owning Framework
+composition. A private surface whose receiver remains a deployment decision can
+use an exact owner path in the server's existing
+`nodics.runtimeConfigurationContributions`. Apply the same nRouter decision in
+status, qualification and request paths when they describe that surface.
+Retain authentication, permissions and governed operation checks separately.
+
 OpenAPI options retain the canonical environment/server returned by nTooling runtime metadata resolution, including short aliases. Resolve before populating runtime E/S arguments; never pass an unresolved alias into nConfig. Invalid selected servers must fail rather than fall back to a different graph.
 
 Outbound module URLs use the existing discovered package `prefix`, matching route registration. Keep logical module identity and connection aliases unchanged; discover a remote capability source when its API prefix differs from its name.
@@ -164,10 +204,11 @@ Outbound module URLs use the existing discovered package `prefix`, matching rout
 ## Configured browser-origin construction
 
 nRouter owns `httpHardening.cors.originDefaults` (`protocol: 'http'`,
-`host: 'localhost'`), the framework Axis and Nexus `originEndpoints`, enabled CORS,
-and `originEndpointOverrides` (empty). Later layers may disable or replace this
-policy. Changing endpoints or headers does not override explicit disablement. No request Host/Origin/forwarded header, bound listener, filesystem
-scan, DNS result or running-process inspection can create an allowed endpoint.
+`host: 'localhost'`), enabled CORS, and empty endpoint and override collections.
+Later layers may disable or extend this policy. Changing endpoints or headers
+does not override explicit disablement.
+No request Host/Origin/forwarded header, bound listener, frontend workspace scan,
+DNS result or running-process inspection can create an allowed endpoint.
 The configured sources are browser-facing frontend addresses, including the
 published port seen through a proxy or container mapping.
 
@@ -181,12 +222,58 @@ fragments and malformed endpoints reject. Explicit legacy origin lists retain
 their existing matching behavior; the strict construction contract applies to
 configured endpoint sources.
 
-All configured endpoints are included by default. A known code mapped to false
-in `originEndpointOverrides` denies that endpoint, following its current address
-when the port or domain changes. True removes that code-specific denial; an
-explicit `deniedOrigins` entry still wins. Unknown codes, non-boolean overrides,
-duplicate codes and invalid collection shapes reject. Explicit `allowedOrigins`
-remain additive; derived and explicit denials override every allow entry.
+Explicit `originEndpoints` entries are included by default. Axis, Nexus, Apparel and eWaste contribute their browser endpoint definitions
+through their owning module properties. Each application declares browser-facing
+module/publication receivers under `nodics.storefrontCors` in its package
+metadata. Use `endpointCodes` for an untyped list or set `frontend` with an exact
+`packageName` and `endpoints.browser` and optional `endpoints.telegram` codes.
+These forms are exclusive and endpoint codes stay unique. The frontend roles
+identify the existing owner endpoint definitions for launch and link consumers.
+The receiver list determines admission. A receiver may declare a bounded
+`publicRoutes` list of exact `group.operation` keys from that module's router
+definitions. nRouter resolves the active local owner through the deployment
+graph. For each browser request and preflight it matches the requested method
+and path against the listener's mounted routes in dispatch order. The selected
+operation must be public, active, and admitted by its current exposure category.
+Unlisted operations remain closed, including others in the same public category.
+An explicit endpoint or origin denial closes the scoped operations as well.
+Nexus uses this contract for its two public Engagement reads and two submissions. An application can use the reusable receiver list of an
+exact installed `receiverOwner`. The administration experience can alternatively
+declare `registeredReceivers: true` to use local module ownership and the same
+`nodics.runtime.router` metadata as the BackOffice client-callable registrations.
+
+nConfig provides its existing validated deployment graph at startup, after
+layering properties. nRouter selects locally deployed application capabilities,
+explicitly selected application groups, and application groups directly adopted
+by active data packs. A group inherited through another accelerator does not
+activate its browser origin. A named receiver must locally own the declared API
+and match its publication. A receiver marked `localOwner: true` also requires
+the application selection on that receiver. For registry-routed Axis operations,
+the receiver needs a locally owned routable functional module or a routable
+runtime-local module. An omitted application contributes no derived origins.
+Live registry leases and frontend process state provide no admission authority.
+
+nRouter resolves the selected owner's endpoint values through nConfig’s
+[named module reference](../../../nConfig/llm/contracts/configuration-inheritance-contract.md#declarative-property-bindings)
+and applies layered address differences. A receiver can use that same binding in
+`originEndpoints` to select a deliberate additional origin. An explicit
+`originEndpoints` entry takes precedence over the default for its code.
+
+A known code mapped to false in `originEndpointOverrides` denies its effective
+address and follows it as the host or port changes. Explicit `deniedOrigins` entries
+continue to win. Unknown codes, non-boolean overrides, duplicate codes and invalid
+collection shapes reject. Explicit `allowedOrigins` entries remain additive.
+Partners can extend a normally inherited definition in `originEndpointDefaults`.
+For a referenced endpoint, override the changed fields of that `originEndpoints`
+entry in a later layer. A new code may use a full origin such as
+`https://shop.customer.example`.
+
+The development port bindings are shared deployment inputs. Start the backend and
+the storefront with the same `VITE_AGORA_APPAREL_PORT` or `VITE_CIRCA_PORT` input for
+the chosen app. The viewer-facing origin may differ from the local listener
+through an explicitly configured proxy. Storefront repositories carry a generated
+copy of their public binding for standalone Vite launch. The frontend workspace
+can regenerate or check those copies from the owner definition.
 
 Inherit the standard origins and declare differences through the existing layered
 `httpHardening.cors` policy. Runtime-specific application restrictions belong in
@@ -200,10 +287,11 @@ A frontend repository, process or health response is not required for backend
 startup, readiness or API acceptance. Frontends own rendering, outage/retry UI,
 and UI tests. Backend browser-session/CORS tests send HTTP requests directly.
 
-Use nConfig `replace` to replace an endpoint collection or clear inherited lists
-and override maps. Use `keyed` with key `code` for array endpoint updates. Removing
-an endpoint requires clearing any override entry that names it. This validation
-prevents a stale denial from silently ceasing to protect the selected frontend.
+Use nConfig `replace` to replace authored endpoint collections or inherited lists
+and overrides. Use `keyed` with key `code` for array endpoints. Use a keyed
+`false` override to withdraw a metadata-derived admission from one receiver.
+An override whose code has neither an explicit entry nor a known owner
+definition rejects.
 
 Validation lives in `test/httpHardeningContract.test.js`: defaults/closure,
 Local ports, custom HTTPS hosts, port changes, negative frontend selection,
@@ -212,7 +300,30 @@ rejection, independent declarations and initialization rejection. This capabilit
 changes browser reachability only; request authorization remains independently
 enforced by the route/authentication owners.
 
-nRouter supplies the framework browser origins, Axis 3100 and Nexus 3200. Customer application origins belong in project/environment CORS properties so all intended API compositions receive them independently of application activation or frontend health. Server denials and explicit disablement remain supported. nRouter never reads a frontend launch catalogue. Exact origins, header policy and route authorization remain enforced.
+Axis and Nexus supply owner-defined endpoint defaults. An active application and an eligible receiver derive admission from the deployment graph. Environment properties can
+override a shared endpoint address. The receiving server owns deliberate
+additional admissions and denials. Route authorization remains independent of
+the exact browser-origin allowlist.
+
+## Backend HTTPS listeners
+
+Reuse the selected module, runtime and node endpoint metadata for HTTPS URLs.
+Select the HTTPS host and port together with the same context root and discovered
+package prefix used when mounting the API. When nRouter terminates TLS, supply
+the private key and certificate chain as absolute paths through
+`NODICS_HTTPS_KEY_FILE` and `NODICS_HTTPS_CERT_FILE`. nRouter binds these
+inputs under `servers.options.tls`. With both paths absent, nRouter starts its
+HTTP listener. A partial or unreadable pair fails startup. The listener must
+be bound before its API URL can be advertised to the runtime registry. Peers
+must trust the issuing certificate, including when a private local certificate
+requires a process-level `NODE_EXTRA_CA_CERTS` bundle.
+
+A browser endpoint that uses the same launch certificate may select
+`useLaunchTls: true` alongside its existing host and port. nRouter uses
+HTTPS for that exact origin when both launch paths are configured. An explicit
+endpoint protocol wins. Other endpoint selections retain their protocol and
+admission policy. Browser TLS readiness and certificate trust are verified on
+the actual browser-facing listener.
 
 ## Public JSON transfer
 

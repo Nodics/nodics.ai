@@ -9,5 +9,18 @@
 
  */
 
-/** @module rulesEvaluation/src/utils/utils @description Generic evaluation utility extension surface. @layer utility @owner rulesEvaluation */
-module.exports = {};
+/**
+ * @module rulesEvaluation/src/utils/utils
+ * @description Generic evaluation utility extension surface.
+ * @layer module
+ * @owner rulesEvaluation
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
+module.exports = {
+    /** Resolves the deterministic evaluation request bound independently of governed definition authoring limits. */
+    maximumGroupDepth: function (input = 5) {
+        const value = typeof input === 'string' && input.trim() ? Number(input) : input;
+        if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Invalid Rules evaluation group depth');
+        return value;
+    }
+};

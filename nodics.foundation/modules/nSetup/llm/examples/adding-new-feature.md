@@ -49,6 +49,6 @@ Expected commands:
 npm run test:import
 npm run clean
 npm run build
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run test:basic
 ```

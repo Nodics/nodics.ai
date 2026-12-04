@@ -26,7 +26,8 @@ module.exports = {
      */
     customerPreUpdate: function (request, response) {
         return new Promise((resolve, reject) => {
-            request.options.returnModified = request.options.returnModified || true;
+            request.options ??= {};
+            request.options.returnModified ??= true;
             resolve(true);
         });
     },
@@ -39,7 +40,8 @@ module.exports = {
      */
     customerPreRemove: function (request, response) {
         return new Promise((resolve, reject) => {
-            request.options.returnModified = request.options.returnModified || true;
+            request.options ??= {};
+            request.options.returnModified ??= true;
             resolve(true);
         });
     }

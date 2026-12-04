@@ -10,9 +10,10 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module import/test/incrementalReleaseAcceptance @description Source qualification and isolated acceptance-coordinator sequencing; not live evidence. @layer test @owner import */
+/** @module import/test/incrementalReleaseAcceptance @description Source qualification and isolated acceptance-coordinator sequencing; not live evidence. @layer test @owner import @override Extend the owner-port scenarios and add exact archived pins for future fixture releases. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,24 +30,44 @@ test('shipping Import catalogue does not discover isolated acceptance releases',
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json')));
   assert.equal(manifest.sections[spec.sectionCode], undefined);
   assert.equal(manifest.retainedRoots, undefined);
-  for (const name of ['sample-v901', 'sample-v902']) assert.equal(fs.existsSync(path.join(root, 'data', name)), false);
+  for (const name of ['sample-v901', 'sample-v902', 'sample-v903', 'sample-v904', 'sample-v905', 'sample-v906']) assert.equal(fs.existsSync(path.join(root, 'data', name)), false);
 });
 
 test('API adapter reads only exact fixture codes and uses conditional owner updates', async () => {
   const calls = [];
+  const original = { _id: 'fixture', code: spec.codes[1], moduleName: 'import', schemaName: 'importDefinition', enabled: false, description: spec.initial };
+  const changed = { ...original, description: spec.businessEdit };
   const client = incrementalAcceptanceApiClient(async (url, options) => {
     calls.push({ url, options });
-    if (options?.method === 'PATCH') return { result: { matchedCount: 1, models: [{ _id: 'fixture' }] } };
-    return { result: [], data: [] };
+    if (options?.method === 'PATCH') return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1, models: [changed] } };
+    if (url.includes('/run/history')) return { code: 'SUC_IMP_00000', data: [] };
+    return { code: 'SUC_FIND_00000', result: [], count: 0 };
   });
   assert.deepEqual(await client.readRecords(spec.codes), []);
   assert(calls.every(call => call.url.startsWith('/nodics/import/v0/importdefinition/code/nodicsImportAcceptance')));
-  await client.updateDescription({ _id: 'fixture', code: spec.codes[1], enabled: false, description: spec.initial }, spec.businessEdit);
+  await client.updateDescription(original, spec.businessEdit);
   assert.equal(calls[2].options.method, 'PATCH');
-  assert.deepEqual(calls[2].options.body.query, { code: spec.codes[1], enabled: false, description: spec.initial });
+  assert.deepEqual(calls[2].options.body.query, original);
   await assert.rejects(client.updateDescription({ code: 'unrelated', enabled: false }, spec.changed));
   assert.deepEqual(await client.history(spec.releaseCode), []);
   assert(calls.at(-1).url.includes('/run/history?dataType=sample&moduleName=' + spec.moduleName));
+});
+
+test('record and release ports reject negative, unrelated and incomplete receipts', async () => {
+  const row = { _id: 'fixture', code: spec.codes[1], moduleName: 'import', schemaName: 'importDefinition', enabled: false, description: spec.initial };
+  const find = { code: 'SUC_FIND_00000', count: 1, result: [row] };
+  for (const receipt of [find, { ...find, success: false }, { ...find, count: 2 }, { ...find, code: 'SUC_IMP_00000' }])
+    await assert.rejects(incrementalAcceptanceApiClient(async () => receipt).readRecords(spec.codes));
+  const changed = { ...row, description: spec.businessEdit };
+  const update = { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1, models: [changed] } };
+  for (const receipt of [{ ...update, failed: true }, { ...update, result: { ...update.result, modifiedCount: 0 } },
+    { ...update, result: { ...update.result, models: [row] } }, { ...update, result: { ...update.result, models: [{ ...changed, _id: 'another' }] } }])
+    await assert.rejects(incrementalAcceptanceApiClient(async () => receipt).updateDescription(row, spec.businessEdit));
+  const data = { releases: [], importRun: { runId: 'original' }, result: { releases: [] } };
+  assert.deepEqual(await incrementalAcceptanceApiClient(async () => ({ code: 'SUC_IMP_00000', data })).install({}), data);
+  for (const receipt of [{ code: 'SUC_FIND_00000', data: [] }, { code: 'SUC_IMP_00000', failed: true, data: [] },
+    { code: 'SUC_IMP_00000', data: [], result: [] }])
+    await assert.rejects(incrementalAcceptanceApiClient(async () => receipt).catalogue());
 });
 
 test('fixture successor retains predecessor bytes, release identity and explicit Local scope', t => {
@@ -57,6 +78,9 @@ test('fixture successor retains predecessor bytes, release identity and explicit
   const before = incrementalAcceptanceSource('predecessor');
   const after = incrementalAcceptanceSource('successor');
   for (const [name, bytes] of Object.entries(before.files)) assert.equal(after.files[name], bytes);
+  for (const source of Object.values(after.files)) {
+    for (const tag of ['@module', '@description', '@layer', '@owner', '@override']) assert.ok(source.includes(tag));
+  }
   let predecessor;
   for (const fixture of [before, after]) {
     for (const [name, bytes] of Object.entries(fixture.files)) {
@@ -81,6 +105,62 @@ test('fixture successor retains predecessor bytes, release identity and explicit
     }
   }
 });
+
+const historicalFixtures = [
+  {
+    archive: 'historical-sources.json',
+    manifestSha256: 'edc61634a9bd96213a3c43b366c2bdc6f79655fa46ed1e2b2ba50b8f4a35bf41',
+    pins: {
+      '1.0.0': '66dfb64736863be23f0f33edee73e71824fb69ebe41620977ff5a2859789ef64',
+      '1.0.1': 'cd60ab019351d3fe1a51e85a742a0b5bf1321e0e555eb7d0041fd35aac129446',
+    },
+  },
+  {
+    archive: 'historical-sources-1.0.2-1.0.3.json',
+    manifestSha256: '04809289f2e7b16ba9aa3f8aff9cc70804f74dc4b0cffd4660d3a5fcc5d301dc',
+    pins: {
+      '1.0.2': 'bea75d0e85ce2ac3d5f249071763c61dc76b45f750ca853350af0580da69ec6e',
+      '1.0.3': 'e45462876cbf261087c885206ed9fa281392ec19929d31e08110afefebf870ed',
+    },
+  },
+];
+
+for (const history of historicalFixtures) {
+  test(`original releases ${Object.keys(history.pins).join(' and ')} replay and reject any changed member`, t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-historical-import-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const owner = require('../src/service/release/defaultDataReleaseService');
+    require('./helpers/releaseExecution')({ modules: { [spec.moduleName]: { name: spec.moduleName, path: root, index: '1' } }, runtimeRole: 'PLATFORM' });
+    const archive = JSON.parse(fs.readFileSync(new URL('./fixtures/incrementalAcceptance/' + history.archive, import.meta.url)));
+    const manifest = JSON.parse(archive.manifest);
+    const data = path.join(root, 'data');
+    const manifestFile = path.join(data, 'manifest.json');
+    assert.equal(createHash('sha256').update(archive.manifest).digest('hex'), history.manifestSha256);
+    for (const [name, source] of Object.entries(archive.files)) {
+      const destination = path.join(data, name);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(destination, source);
+    }
+    fs.writeFileSync(manifestFile, archive.manifest);
+    const pins = history.pins;
+    const sections = [...Object.values(manifest.retainedRoots).map(retained => retained.sections[spec.sectionCode]), manifest.sections[spec.sectionCode]];
+    assert.deepEqual(sections.map(section => section.version), Object.keys(pins));
+    assert.deepEqual(Object.keys(archive.files).sort(), sections.flatMap(section => Object.keys(section.files)).sort());
+    for (const section of sections) {
+      const inspect = () => owner.inspectSourceManifest({ name: spec.moduleName }, manifestFile, section, spec.sectionCode);
+      assert.equal(inspect().checksum, pins[section.version]);
+      for (const [name, digest] of Object.entries(section.files)) {
+        const member = path.join(data, name);
+        assert.equal(createHash('sha256').update(fs.readFileSync(member)).digest('hex'), digest);
+        fs.appendFileSync(member, '\n');
+        assert.throws(inspect, error => error.code === 'ERR_IMP_00003');
+        fs.writeFileSync(member, archive.files[name]);
+      }
+      const retained = { version: section.version, checksum: pins[section.version], status: 'CURRENT' };
+      assert.equal(owner.toCatalogueItem(inspect(), retained, false).status, 'CURRENT');
+    }
+  });
+}
 
 function fixture() {
   let release = { releaseCode: spec.releaseCode, dataType: spec.dataType, destinationRole: spec.destinationRole,

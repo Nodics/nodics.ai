@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module ollamaProvider/test/ollamaTransport @description Covers cancellation, body deadlines, incomplete results and usage with isolated transports. @layer test @owner ollamaProvider */
+/**
+ * @module ollamaProvider/test/ollamaTransport
+ * @description Covers cancellation, body deadlines, incomplete results and usage with isolated transports.
+ * @layer test
+ * @owner ollamaProvider
+ * @override Extend the ollamaProvider test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const adapter = require('../src/service/defaultOllamaCopilotProviderAdapterService');
@@ -168,4 +174,16 @@ test('completed stream assembles text and measured usage', async () => {
     assert.equal(result.content, 'hello world');
     assert.equal(events[0].usage.totalTokens, null);
     assert.equal(result.usage.totalTokens, 5);
+});
+
+test('both Ollama entry points enforce the shared limit on the encoded body before dispatch', async () => {
+    for (const maximumRequestBytes of [1, 0, false, 'invalid']) {
+        const input = request();
+        input.limits = { maximumRequestBytes };
+        let called = false;
+        const dependencies = { fetch: () => { called = true; throw new Error('unexpected dispatch'); } };
+        await assert.rejects(adapter.invoke(input, dependencies), /COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED/);
+        await assert.rejects(adapter.invokeStream(input, () => {}, dependencies), /COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED/);
+        assert.equal(called, false);
+    }
 });

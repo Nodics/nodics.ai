@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module order/src/facade/defaultOrderLifecycleFacade @description Enforces tenant and principal context before Order lifecycle services. @layer facade @owner order */
+/**
+ * @module order/src/facade/defaultOrderLifecycleFacade
+ * @description Enforces tenant and principal context before Order lifecycle services.
+ * @layer facade
+ * @owner order
+ * @override A later active module can extend DefaultOrderLifecycleFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Enriches an operation with trusted principal context. @param {string} operation Operation. @param {Object} request Request. @returns {Promise<Object>} Result. */
     invoke: async function (operation, request) {

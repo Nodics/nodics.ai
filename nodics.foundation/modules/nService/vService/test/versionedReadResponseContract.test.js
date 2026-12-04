@@ -14,6 +14,7 @@
  * @description Verifies opt-in current reads, exact versions, pre-cache rejection and unchanged generated response contracts.
  * @layer test
  * @owner vService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');

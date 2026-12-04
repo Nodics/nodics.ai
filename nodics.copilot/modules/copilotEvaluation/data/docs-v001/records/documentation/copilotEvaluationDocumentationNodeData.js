@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical module-owned documentation CMS component records. */
+/**
+ * @module copilotEvaluation/data/docs-v001/records/documentation/copilotEvaluationDocumentationNodeData
+ * @owner copilotEvaluation
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsNodePagecopilotEvaluationReleaseGates": {
     "code": "nodicsDocsNodePagecopilotEvaluationReleaseGates",

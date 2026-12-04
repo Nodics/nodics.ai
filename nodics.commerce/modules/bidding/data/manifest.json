@@ -31,7 +31,7 @@
     "auctionCloseSchedule": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Inactive auction close schedule",
       "description": "Explicit inactive Cron-owned auction end/grace and notification recovery schedule; no activation.",
       "owningDomain": "bidding",
@@ -49,8 +49,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/jobs/biddingAuctionCloseJobData.js": "1b4a65a8cb09be0a15cf46d85d6f6651f4a466dcc322d25fe0ce49826730f23f",
-        "init-v001/headers/jobs/biddingAuctionCloseJobHeader.js": "340cd0517fac4525aeeca9e094b97a83f4018f18a649d1b314433241c32e9dee"
+        "init-v001/records/jobs/biddingAuctionCloseJobData.js": "a1dca3fd00fe9edccf0c116b8385b76ae4ae8a9d4ab098e5b6aa6f57c3092a4d",
+        "init-v001/headers/jobs/biddingAuctionCloseJobHeader.js": "e5390f9f330ab622b840c2518f33d00441ad608285886f20aa93437f3518cfeb"
       }
     },
     "permissionCatalogue": {
@@ -81,7 +81,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "bidding",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -103,16 +103,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "1810bb159465110aed0b7520a1fc9ed8c570c8692c483c6f94bec8585e8cca4a",
+      "releaseChecksum": "b5f05ff85448193998460234f139e85c9a493afac539a9867a05accc3796195c",
       "generatedHashes": {
-        "docs-v001/records/documentation/biddingDocumentationComponentData.js": "adbef808672665fa47cbde16fbb550dd5679218a5301cb6eb4004b7c2186d301",
-        "docs-v001/records/documentation/biddingDocumentationPageMetadataData.js": "e80cfee4438e1d523097aec55779d7de5fb29e9e3a4cb0958dad7a3fec093a5b",
-        "docs-v001/records/documentation/biddingDocumentationNodeData.js": "7ecdabe293b92c571d0d935f09b594d40da587765e1b8c1f5df48f789efc3f1f",
-        "docs-v001/records/documentation/biddingDocumentationSearchMetadataData.js": "4b91d9229594793eed82902d73b22d730a8dd91f0b64d04931c290c5b43ee265",
-        "docs-v001/records/documentation/biddingDocumentationPageData.js": "aa1fc4f76c310c65b3f5805f9d27f54f45b97d1dcec3fdb6a4e2d97d6279f19f",
-        "docs-v001/records/documentation/biddingDocumentationRouteData.js": "97bf6a7d9d7b15cb20ad6e7a5e71f5e5cd98442bbc2a707e335bb13a258434a2",
-        "docs-v001/records/documentation/biddingDocumentationPublicationStateData.js": "6b80c649b3b1824a77dc6e6e1666aa4aabbc3bcb1e2fe135316a71d38dc412cd",
-        "docs-v001/headers/100_biddingDocumentationContentPackHeader.js": "d47112965a43c04ef1b89c091bdd58b88f09395b9fedf709b4b54cdb8db676d3"
+        "docs-v001/records/documentation/biddingDocumentationComponentData.js": "3aa91cd7f78e5e08e653f621044e94026ee4dc5d414bf7a0c35d99e57f9a4be0",
+        "docs-v001/records/documentation/biddingDocumentationPageMetadataData.js": "d7ac6a1a534f7d7d19062b444d8a3d66d2f1e19a12f4a23c969402c2b60e3d61",
+        "docs-v001/records/documentation/biddingDocumentationNodeData.js": "0f5d23c8b91112edc7b773f6b659bc40488762dbb0f5a7c91fd5bdcb6c783f82",
+        "docs-v001/records/documentation/biddingDocumentationSearchMetadataData.js": "cf04afcaf008be095dd4cd0d95630fb165e3b5d7773d5df9c55de0c8374ff2a6",
+        "docs-v001/records/documentation/biddingDocumentationPageData.js": "c0d687e1581189153d4c161e869ae0f382205ef1f2c8d2f73125d9499a5ecca2",
+        "docs-v001/records/documentation/biddingDocumentationRouteData.js": "7d1d5145aa5878721d0b8840904d12512527af27bcfe1006da1c60a36982b4bd",
+        "docs-v001/records/documentation/biddingDocumentationRelease003PublicationStateData.js": "41ed5caf023fcc95c4fafbdf0ef731dcc9991c9c7d1a37fb33154bc69c071c83",
+        "docs-v001/headers/100_biddingDocumentationRelease003ContentPackHeader.js": "848b23065d5b3c49701557dad9c44d05057116ec4384accbd6e222b2922c2c7c"
       },
       "includes": [
         {

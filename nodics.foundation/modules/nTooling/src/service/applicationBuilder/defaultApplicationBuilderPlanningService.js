@@ -12,14 +12,51 @@
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderPlanningService
  * @description Validates Builder solution specifications against a source-backed catalogue, resolves dependencies, enforces backend/frontend/data symmetry, and emits immutable non-executable generation plans.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may add domain-specific semantic validation through mergeable methods, but must preserve fail-closed dependency, secret, path, ownership, approval, and exclusion invariants.
  */
 const contractService = require("./defaultApplicationBuilderContractService");
 const catalogueService = require("./defaultApplicationBuilderCatalogueService");
+const configUtils = require("../../../../nConfig/src/utils/utils");
 
 module.exports = {
+  /**
+   * Canonicalizes authored capability and data-pack selectors before planning or binding a digest.
+   * @param {Object} solution Authored solution, whose other values remain unchanged.
+   * @param {Object} catalogue The current source-backed capability and pack catalogue.
+   * @returns {Object} Solution with exact registered codes in its selection lists.
+   */
+  canonicalizeSolution: function (solution, catalogue) {
+    if (!solution?.capabilities || !solution?.data) return solution;
+
+    const capabilityModules = Object.fromEntries((catalogue.capabilities || []).map(
+      ({ code, kind, runtimeModule }) => [code, { metaData: { nodics: { kind, runtimeModule } } }],
+    ));
+    const packModules = Object.fromEntries(
+      [...(catalogue.frameworkDataPacks || []), ...(catalogue.customerDataPacks || [])]
+        .map(({ code }) => [code, { metaData: { nodics: { kind: "content-pack" } } }]),
+    );
+    const resolve = (codes, modules, field) => {
+      if (!Array.isArray(codes)) return codes;
+      const names = codes.map(code => configUtils.resolveConfigurationModuleName(code, modules));
+      if (new Set(names).size !== names.length) {
+        throw new Error("Duplicate Builder selection in " + field);
+      }
+      return names;
+    };
+
+    const capabilities = {
+      ...solution.capabilities,
+      selected: resolve(solution.capabilities.selected, capabilityModules, "capabilities.selected"),
+    };
+    if (Object.hasOwn(capabilities, "excluded")) {
+      capabilities.excluded = resolve(capabilities.excluded, capabilityModules, "capabilities.excluded");
+    }
+    const data = { ...solution.data, packs: resolve(solution.data.packs, packModules, "data.packs") };
+    return { ...solution, capabilities, data };
+  },
+
   /**
    * Returns the source-backed capability lookup for dependency resolution.
    * @param {Object} catalogue Builder capability catalogue.
@@ -145,8 +182,20 @@ module.exports = {
     const domainCodes = (solution.capabilities.domains || []).map((domain) =>
       domain.toLowerCase(),
     );
+    const presets = Object.values(catalogue.presets || {});
+    const domainGroups = new Map();
+    for (const pack of catalogue.customerDataPacks || []) {
+      if (!pack.frameworkGroup) continue;
+      const domain = configUtils.referencePackDomain(pack.code, presets);
+      if (!domain) continue;
+      const group = pack.frameworkGroup;
+      if (domainGroups.has(domain) && domainGroups.get(domain) !== group) {
+        errors.push("Conflicting backend groups for declared domain: " + domain);
+      }
+      domainGroups.set(domain, group);
+    }
     domainCodes.forEach((domainCode) => {
-      if (!resolved.has(domainCode)) {
+      if (!resolved.has(domainGroups.get(domainCode) || domainCode)) {
         errors.push(
           "Selected domain is absent from the backend capability graph: " +
             domainCode,
@@ -161,9 +210,6 @@ module.exports = {
           "frontend composition active domains do not match selected domains",
         );
       }
-    }
-    if (resolved.has("telco") && !resolved.has("electronics")) {
-      errors.push("Telco must resolve its Electronics dependency");
     }
     (solution.data.packs || []).forEach((dataPack) => {
       if (!dataPacks.has(dataPack)) {
@@ -218,15 +264,22 @@ module.exports = {
    * @param {Object} catalogue Source-backed catalogue.
    * @returns {{valid:boolean,errors:string[],resolution:Object}} Validation result.
    */
-  validateSolution: function (solution, catalogue) {
-    const structural = contractService.validateDocument("solution", solution);
-    if (!structural.valid) {
-      return {
-        valid: false,
-        errors: structural.errors,
-        resolution: { capabilities: [], edges: [], errors: [] },
-      };
+  validateSolution: function (candidate, catalogue) {
+    const invalid = errors => ({
+      valid: false,
+      errors,
+      resolution: { capabilities: [], edges: [], errors: [] },
+    });
+    const structural = contractService.validateDocument("solution", candidate);
+    if (!structural.valid) return invalid(structural.errors);
+    let solution;
+    try {
+      solution = this.canonicalizeSolution(candidate, catalogue);
+    } catch (error) {
+      return invalid([error.message]);
     }
+    const canonical = contractService.validateDocument("solution", solution);
+    if (!canonical.valid) return invalid(canonical.errors);
     const resolution = this.resolveCapabilities(
       solution.capabilities.selected,
       catalogue,
@@ -585,14 +638,15 @@ module.exports = {
    * @param {Object} options Planning options including an injectable clock.
    * @returns {Object} Structurally valid non-executable generation plan.
    */
-  createPlan: function (solution, catalogue, options = {}) {
-    const validation = this.validateSolution(solution, catalogue);
+  createPlan: function (candidate, catalogue, options = {}) {
+    const validation = this.validateSolution(candidate, catalogue);
     if (!validation.valid) {
       throw new Error(
         "Application Builder solution is invalid:\n- " +
           validation.errors.join("\n- "),
       );
     }
+    const solution = this.canonicalizeSolution(candidate, catalogue);
     const createdAt = options.createdAt || new Date().toISOString();
     const expiresAt =
       options.expiresAt ||

@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module axis/scripts/validate-axis-content-pack
+ * @description Validates the Axis CMS content pack, its source records and their documentary evidence.
+ * @layer module
+ * @owner axis
+ * @override Change the canonical Axis content pack through its owning records and retain this validation
+ *   when extending the command.
+ */
+
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';

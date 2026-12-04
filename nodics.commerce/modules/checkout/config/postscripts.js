@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module checkout/config/postscripts @description Reserves Checkout lifecycle hooks. @layer config @owner checkout */
+/**
+ * @module checkout/config/postscripts
+ * @description Reserves Checkout lifecycle hooks.
+ * @layer config
+ * @owner checkout
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module nPublish/test/publicationSetupObservation @description Exact service/plan and uncached owner proof without runtime calls. @layer test @owner nPublish */
+/**
+ * @module nPublish/test/publicationSetupObservation
+ * @description Exact service/plan and uncached owner proof without runtime calls.
+ * @layer test
+ * @owner publish
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the publish owner checks.
+ */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,6 +26,37 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const base = require('../src/service/defaultPublicationSetupObservationService');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+test('a reviewed plan follows its exact owner recipe unless an explicit selection is authored', t => {
+    const previous = global.SERVICE;
+    t.after(() => previous === undefined ? delete global.SERVICE : global.SERVICE = previous);
+    const reads = { owner: 'partner', preparationSelection: 'reviewed' };
+    const read = ([namespace, entry, code, field]) => {
+        assert.equal(namespace, 'backofficeApplicationInitialization');
+        if (entry === 'profiles') {
+            assert.equal(code, 'partner');
+            return reads;
+        }
+        assert.equal(code, 'reviewed');
+        return reads[field];
+    };
+    let recipeReads = 0;
+    global.SERVICE = { DefaultDataReleaseService: { applicationPreparationRecipe(owner, code, options) {
+        recipeReads++;
+        assert.equal(owner, 'partner');
+        assert.equal(code, 'partner');
+        assert.deepEqual(options, { declarationOnly: true });
+        return { referencePreparation: { unrelated: { observationPlan: 'foreign' },
+            reviewed: { observationPlan: 'owner-reviewed' } } };
+    } } };
+    assert.equal(base.selectedPlanCode('partner', 'partner', read), 'owner-reviewed');
+    assert.equal(base.selectedPlanCode('partner', 'foreign', read), undefined);
+    reads.observationPlan = 'explicit-reviewed';
+    assert.equal(base.selectedPlanCode('partner', 'partner', read), 'explicit-reviewed');
+    reads.enabled = false;
+    assert.equal(base.selectedPlanCode('partner', 'partner', read), undefined);
+    assert.equal(recipeReads, 1);
+});
 
 function fixture(t) {
     const previous = Object.fromEntries(['CONFIG', 'SERVICE', 'CLASSES', 'NODICS'].map(key => [key, global[key]]));
@@ -51,7 +88,7 @@ function fixture(t) {
                     { code: item.code, revision: 4, targetVersion: 'digest', operationKey: 'activation-key', previousOnlineVersion: null }] },
         ] };
     const policy = { enabled: true, maximumPlanBytes: 100000, maximumSourceBytes: 8388608, maximumSourcePayloadBytes: 4194304,
-        targetObservers: { partner: 'PartnerProvider' }, profilePlans: { partner: plan.code }, plans: {}, callers: {
+        targetObservers: { partner: 'PartnerProvider' }, plans: {}, callers: {
         platform: { tenant: 'tenantA', enterpriseCode: 'platformEnterprise', serviceId: 'platform-service', projectCode: 'projectA',
             environmentCode: 'local', serverCode: 'platform', instanceCode: 'instanceA', assignmentCode: 'deploymentA', plans: [plan.code] },
     } };
@@ -78,7 +115,7 @@ function fixture(t) {
         assert.equal(r.authData.serviceId, authData.serviceId); assert.equal(r.options.skipItemCache, true); assert.equal(r.options.recursive, false);
         assert.equal(r.searchOptions.limit, 2); reads.push([kind, structuredClone(r.query)]);
         state.mutate?.(kind, reads.length);
-        return { code: 'SUC_FIND_00000', result: kind === 'publication' && state.missingPublication ? [] :
+        return { code: 'SUC_FIND_00000', result: (kind === 'publication' && state.missingPublication) || (kind === 'installation' && state.missingInstallation) ? [] :
             [structuredClone(kind === 'publication' ? row : installation)] };
     };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
@@ -117,6 +154,24 @@ function fixture(t) {
     return { service, request, authData, policy, plan, profile, release, installation, row, receipt, state, reads, input, root, writePlan, catalog };
 }
 
+test('an explicitly pinned module evidence path uses the same bounded reader and does not discover neighbors', t => {
+    const f = fixture(t), relative = 'test/evidence/setup-observation/reviewed.json';
+    const target = path.join(f.root, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(f.root, 'observation.json'), target);
+    const reference = { ...f.policy.plans[f.plan.code], path: relative };
+    fs.writeFileSync(path.join(path.dirname(target), 'unselected.json'), 'not a reviewed plan');
+    f.policy.plans[f.plan.code] = reference;
+    assert.deepEqual(f.service.resolvePlan(f.plan.code).plan, f.plan);
+    assert.equal(f.service.bytes(reference).equals(fs.readFileSync(target)), true);
+    assert.deepEqual(f.reads, [], 'reading selected bytes must not query or activate owners');
+    assert.throws(() => f.service.bytes({ ...reference, checksum: '0'.repeat(64) }));
+    assert.throws(() => f.service.bytes({ ...reference, path: 'test/evidence/../reviewed.json' }));
+    fs.unlinkSync(target);
+    fs.symlinkSync(path.join(f.root, 'observation.json'), target);
+    assert.throws(() => f.service.bytes(reference));
+});
+
 test('installation observes the exact release twice without full catalogue discovery', async t => {
     const f = fixture(t);
     const owner = global.SERVICE.DefaultDataReleaseService;
@@ -128,8 +183,39 @@ test('installation observes the exact release twice without full catalogue disco
     assert.equal(inspections, 2);
 });
 
+test('installation distinguishes genuine absence, exact attempts and unknown records without linking stale runs', async t => {
+    const f = fixture(t), input = f.input('INSTALLATION'), owner = global.SERVICE.DefaultDataReleaseService;
+    const check = async expected => {
+        const result = await f.service.observe(f.request, input);
+        assert.equal(result.installationStatus, expected);
+        assert.equal(result.ready, expected === 'CURRENT');
+        if (!result.ready) assert.equal(result.installationRunId, undefined);
+    };
+    await check('CURRENT');
+    f.state.missingInstallation = true;
+    await check('NOT_INSTALLED');
+    owner.activeExecutions = new Set(['tenantA:core']);
+    await check('UNKNOWN');
+    owner.activeExecutions.clear();
+    f.state.missingInstallation = false;
+    Object.assign(f.installation, { status: 'FAILED', availableVersion: f.release.version, availableChecksum: f.release.checksum });
+    await check('FAILED');
+    f.installation.status = 'RUNNING';
+    await check('RUNNING');
+    f.installation.availableChecksum = 'stale';
+    await check('UNKNOWN');
+    f.installation.availableChecksum = f.release.checksum;
+    f.installation.active = false;
+    await check('UNKNOWN');
+    f.installation.active = true;
+    f.installation.status = 'UNRECOGNIZED';
+    await check('UNKNOWN');
+});
+
 test('disabled policy and missing explicit permission refuse before owner reads', async t => {
     const f = fixture(t); f.policy.enabled = false;
+    await assert.rejects(f.service.observe(f.request, f.input()), { code: 'ERR_PUB_SETUP_OBSERVATION' });
+    f.policy.enabled = null;
     await assert.rejects(f.service.observe(f.request, f.input()), { code: 'ERR_PUB_SETUP_OBSERVATION' });
     f.policy.enabled = true; f.authData.permissions = [];
     await assert.rejects(f.service.observe(f.request, f.input()));
@@ -183,6 +269,109 @@ for (const field of ['projectCode', 'environmentCode', 'serverCode', 'instanceCo
         await assert.rejects(f.service.observe(f.request, f.input())); assert.deepEqual(f.reads, []);
     });
 }
+test('an assignment-only observer selects the exact local BackOffice owner and default service partition', async t => {
+    const f = fixture(t), scope = f.authData.runtimeScope;
+    f.policy.callers.platform = { assignmentCode: scope.assignmentCode, plans: [f.plan.code] };
+    f.authData.serviceId = 'apiAdmin';
+    const get = CONFIG.get;
+    CONFIG.get = key => key === 'defaultAuthDetail' ? { entCode: 'platformEnterprise' } : get(key);
+    const placement = { ...scope, runtimeRole: { publication: 'OPERATIONAL' }, modules: ['backoffice'], remoteModules: [] };
+    SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => [placement] };
+    assert.equal((await f.service.observe(f.request, f.input())).ready, true);
+    f.reads.length = 0;
+    for (const override of [{ projectCode: 'foreign' }, { instanceCode: 'other' }, { remoteModules: ['backoffice'] },
+        { runtimeRole: { publication: 'STAGED' } }, { modules: ['publish'] }]) {
+        SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology = () => [{ ...placement, ...override }];
+        await assert.rejects(f.service.observe(f.request, f.input()), { code: 'ERR_PUB_SETUP_OBSERVATION' });
+    }
+    assert.deepEqual(f.reads, []);
+});
+
+test('derives native observation for each locally active owner and its coordinator-selected plan', async t => {
+    const f = fixture(t), scope = f.authData.runtimeScope;
+    f.policy.callers = null;
+    f.policy.enabled = null;
+    f.authData.serviceId = 'apiAdmin';
+    scope.assignmentCode = SERVICE.DefaultServiceTokenService.runtimeDeploymentGrantCode(scope.environmentCode, scope.serverCode);
+    const get = CONFIG.get;
+    CONFIG.get = key => key === 'defaultAuthDetail' ? { entCode: 'platformEnterprise' } : get(key);
+
+    const alternate = { ...f.plan, code: 'second-reviewed', profileCode: 'second' };
+    const bytes = Buffer.from(JSON.stringify(alternate));
+    fs.writeFileSync(path.join(f.root, 'second.json'), bytes);
+    f.policy.plans[alternate.code] = { moduleName: 'second.owner', path: 'second.json', checksum: hash(bytes), revision: alternate.revision };
+    const getRawModule = NODICS.getRawModule;
+    NODICS.getRawModule = name => name === 'second.owner' ? { name, path: f.root } : getRawModule(name);
+    const alternateInput = { ...f.input(), planCode: alternate.code, checksum: hash(bytes) };
+
+    let placement = { ...scope, nodeCode: 'worker', runtimeRole: { publication: 'OPERATIONAL' },
+        modules: ['backoffice', 'partner', 'second.owner'], remoteModules: [] };
+    let topology = [placement];
+    SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => topology };
+    const coordinatorPolicy = { plans: structuredClone(f.policy.plans) };
+    const profiles = {
+        partner: { owner: 'partner', preparationSelection: 'partnerRecipe' },
+        second: { owner: 'second.owner', preparationSelection: 'secondRecipe' },
+    };
+    const referencePreparation = {
+        partnerRecipe: { observationPlan: f.plan.code },
+        secondRecipe: { observationPlan: alternate.code },
+    };
+    const configuration = { publish: { setup: { observation: coordinatorPolicy } },
+        backofficeApplicationInitialization: { profiles, referencePreparation } };
+    const initializer = require('../../nConfig/src/service/DefaultFrameworkInitializerService');
+    const { getPropertyBindingContext, discoverDeploymentServers } = initializer;
+    t.after(() => Object.assign(initializer, { getPropertyBindingContext, discoverDeploymentServers }));
+    NODICS.getServerPath = () => f.root;
+    initializer.discoverDeploymentServers = () => [{ code: scope.serverCode }];
+    initializer.getPropertyBindingContext = () => ({
+        projectCode: scope.projectCode, environmentCode: scope.environmentCode,
+        readRuntimeProperty: (server, property, node, owner) => {
+            assert.equal(server, scope.serverCode);
+            assert.equal(node, placement.nodeCode);
+            assert(['partner', 'second.owner'].includes(owner));
+            return property.reduce((current, key) => current?.[key], configuration);
+        },
+    });
+
+    assert.equal((await f.service.observe(f.request, f.input())).ready, true);
+    assert.equal(f.service.authorize(f.request, alternateInput).plan.code, alternate.code);
+    f.reads.length = 0;
+    const denied = { code: 'ERR_PUB_SETUP_OBSERVATION' };
+    delete profiles.second.preparationSelection;
+    assert.throws(() => f.service.authorize(f.request, alternateInput), denied);
+    profiles.second.preparationSelection = 'secondRecipe';
+    coordinatorPolicy.plans[alternate.code].revision++;
+    assert.throws(() => f.service.authorize(f.request, alternateInput), denied);
+    coordinatorPolicy.plans[alternate.code].revision--;
+    coordinatorPolicy.plans[alternate.code].checksum = '0'.repeat(64);
+    assert.throws(() => f.service.authorize(f.request, alternateInput), denied);
+    coordinatorPolicy.plans[alternate.code].checksum = alternateInput.checksum;
+    placement.remoteModules = ['second.owner'];
+    assert.throws(() => f.service.authorize(f.request, alternateInput), denied);
+    placement.remoteModules = [];
+    placement.modules = ['backoffice', 'partner'];
+    assert.throws(() => f.service.authorize(f.request, alternateInput), denied);
+    topology = [placement, { ...placement }];
+    assert.throws(() => f.service.authorize(f.request, f.input()), denied);
+    topology = [placement];
+    const assignment = scope.assignmentCode;
+    scope.assignmentCode = 'different-assignment';
+    assert.throws(() => f.service.authorize(f.request, f.input()), denied);
+    scope.assignmentCode = assignment;
+    coordinatorPolicy.enabled = false;
+    assert.throws(() => f.service.authorize(f.request, f.input()), denied);
+    delete coordinatorPolicy.enabled;
+    f.policy.enabled = true;
+    f.policy.callers = {};
+    assert.throws(() => f.service.authorize(f.request, f.input()), denied);
+    assert.deepEqual(f.reads, []);
+
+    f.policy.callers = null;
+    f.state.mutate = () => { delete profiles.partner.preparationSelection; };
+    await assert.rejects(f.service.observe(f.request, f.input()), denied);
+});
+
 test('human, system, wrong module, aliases, duplicate callers and foreign server are refused', async t => {
     const f = fixture(t);
     for (const mutate of [() => f.authData.tokenType = 'access', () => f.authData.isSystem = true,
@@ -202,6 +391,19 @@ test('unknown plan, checksum, revision and stage selectors refuse before reads',
         { stageCode: 'partner:foreign' }, { mode: 'TARGET' }, { enterpriseCode: 'caller-chosen' }])
         await assert.rejects(f.service.observe(f.request, { ...f.input(), ...patch }));
     assert.deepEqual(f.reads, []);
+});
+test('an omitted configuration revision is read from the verified plan bytes', async t => {
+    const f = fixture(t), input = f.input(), reference = f.policy.plans[input.planCode];
+    delete reference.revision;
+    assert.equal(f.service.resolvePlan(input.planCode).plan.revision, input.revision);
+    assert.equal((await f.service.observe(f.request, input)).ready, true);
+    const reads = f.reads.length;
+    await assert.rejects(f.service.observe(f.request, { ...input, revision: input.revision + 1 }));
+    reference.revision = input.revision + 1;
+    await assert.rejects(f.service.observe(f.request, input));
+    assert.equal(f.reads.length, reads);
+    reference.revision = input.revision;
+    assert.equal((await f.service.observe(f.request, input)).ready, true);
 });
 test('target plan authority is independent of globally discovered partial or absent BackOffice profiles', async t => {
     const f = fixture(t);
@@ -276,6 +478,17 @@ test('observation source budgets are bounded and private; global nImport install
     }
 });
 
+test('observation requires a complete successful generated lookup of the exact routed record', async t => {
+    const f = fixture(t), row = f.row, code = row.code, request = { tenant: f.request.tenant, authData: f.request.authData };
+    for (const response of [{ result: [row] }, { code: 'SUC_SAVE_00000', result: [row] },
+        { code: 'SUC_FIND_00000', failed: true, result: [row] }, { code: 'SUC_FIND_00000', totalCount: 2, result: [row] },
+        { code: 'SUC_FIND_00000', result: [row], data: [] }, { code: 'SUC_FIND_00000', result: [{ ...row, code: 'other' }] },
+        { code: 'SUC_FIND_00000', result: [{ ...row, tenant: 'other' }] }]) {
+        await assert.rejects(f.service.readOne({ get: async () => response }, request, { code }));
+    }
+    assert.equal(await f.service.readOne({ get: async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] }) }, request, { code }), undefined);
+});
+
 test('real group-free principal uses canonical private read authority through generated checkAccess, never external groups', async t => {
     const f = fixture(t), get = require('../../nDatabase/database/src/service/procs/get/defaultModelsGetInitializerService');
     const schemaAccess = require('../../nDatabase/database/src/service/schema/defaultSchemaAccessHandlerService');
@@ -287,7 +500,7 @@ test('real group-free principal uses canonical private read authority through ge
     global.SERVICE.DefaultRecordOwnershipPolicyService = require('../../nDatabase/database/src/service/access/defaultRecordOwnershipPolicyService');
     global.SERVICE.DefaultPublicationRequestService.get = request => new Promise((resolve, reject) => get.checkAccess.call(
         { LOG: { debug() {} } }, { ...request, schemaModel: { rawSchema: { accessGroups: { serviceAccountUserGroup: 5 } } } }, {},
-        { nextSuccess: () => resolve({ result: [f.row] }), error: (r, response, error) => reject(error) }));
+        { nextSuccess: () => resolve({ code: 'SUC_FIND_00000', count: 1, result: [f.row] }), error: (r, response, error) => reject(error) }));
     assert.equal((await f.service.observe(f.request, f.input())).ready, true);
     assert.deepEqual(f.authData.userGroups, []); assert.equal(f.authData.isSystem, undefined);
     assert.equal(f.reads.filter(row => row[0] === 'source').length, 2);
@@ -317,7 +530,7 @@ test('service-only observer has its own permission; human submission and all dec
     for (const name of ['setupStatus', 'setupSubmit', 'create', 'get', 'validate', 'requestApproval'])
         assert.deepEqual(routes[name].authTokenTypes, ['access']);
     for (const name of ['approve', 'reject', 'activate']) assert.deepEqual(routes[name].accessGroups, ['runtimeConfigAdminUserGroup']);
-    assert.equal(require('../config/properties').publish.setup.observation.enabled, false);
+    assert.deepEqual(require('../config/properties').publish.setup.observation.plans, {});
     const auth = structuredClone(require('../../nAuth/config/properties'));
     const permissions = Object.values(require('../data/init-v001/records/identity/publishPermissionData'));
     assert.equal(permissions.filter(permission => permission.code === 'publish.setup.observe' && permission.active).length, 1);
@@ -480,7 +693,8 @@ function generatedGate(t, f) {
     const initializer = require('../../nDatabase/database/src/service/procs/get/defaultModelsGetInitializerService');
     const oldUtils = global.UTILS, get = global.CONFIG.get;
     t.after(() => oldUtils === undefined ? delete global.UTILS : global.UTILS = oldUtils);
-    global.UTILS = { isBlank: value => !Object.keys(value).length, createModelName: name => name + 'Model' };
+    global.UTILS = { ...require('../../nDatabase/database/src/utils/utils'),
+        isBlank: value => !Object.keys(value).length, createModelName: name => name + 'Model' };
     global.CONFIG.get = key => key === 'accessPoints' ? { readAccessPoint: 5, fullAccessPoint: 7 } : get(key);
     global.SERVICE.DefaultSchemaAccessHandlerService = require('../../nDatabase/database/src/service/schema/defaultSchemaAccessHandlerService');
     global.SERVICE.DefaultRecordOwnershipPolicyService = require('../../nDatabase/database/src/service/access/defaultRecordOwnershipPolicyService');
@@ -579,8 +793,9 @@ test('Product actual sealed graph and target pointer descendants use generated p
     f.plan.stages[1].publications[0].targetVersion = version;
     f.policy.targetObservers.product = 'ActualProduct'; f.writePlan();
     const get = global.CONFIG.get;
-    global.CONFIG.get = key => key === 'product' ? { publication: { maximumDependencies: 10, target: { runtimeRole: 'COMMERCE' } },
-        localization: { requiredLocales: [] } } : key === 'runtimeRole' ? { ...get(key), publication: f.state.server === 'staged' ? 'STAGED' : 'OPERATIONAL' } :
+    const product = require(path.join(directory, 'config/properties')).product;
+    global.CONFIG.get = key => key === 'product' ? { ...product, publication: { ...product.publication, maximumDependencies: 10, target: { runtimeRole: 'COMMERCE' } },
+        localization: { ...product.localization, requiredLocales: [] } } : key === 'runtimeRole' ? { ...get(key), publication: f.state.server === 'staged' ? 'STAGED' : 'OPERATIONAL' } :
         key === 'publish' ? { setup: { observation: f.policy }, providers: { versionProviders: { product: 'ActualProduct' },
             domainAdapters: { product: 'Adapter' }, workflowProviders: { product: 'Workflow' } } } : get(key);
     global.NODICS.isModuleActive = code => code === 'product';

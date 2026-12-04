@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const { isDeepStrictEqual: same } = require('node:util');
 /**
  * @module digitalCore/service/defaultDigitalBundleRecoveryService
@@ -35,8 +36,8 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  settings: function () {
-    const p = CONFIG.get('digitalCore')?.bundles?.commandRecovery;
+  settings: function (tenant) {
+    const p = CONFIG.get('digitalCore', tenant)?.bundles?.commandRecovery;
     if (!Number.isSafeInteger(p?.maximumKeyLength) || p.maximumKeyLength < 1 ||
         !Number.isSafeInteger(p.exactReadPageSize) || p.exactReadPageSize < 2)
       throw new Error('Bundle recovery configuration is incomplete');
@@ -51,9 +52,9 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  key: function (value) {
-    this.settings();
-    return SERVICE.DefaultDigitalBundleService.commandKey(value);
+  key: function (value, tenant) {
+    this.settings(tenant);
+    return SERVICE.DefaultDigitalBundleService.commandKey(value, tenant);
   },
   /**
    * Normalize only the reviewed original instruction. This grants no hold, gift or publication
@@ -67,12 +68,12 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  composition: function (input, ownerRef) {
+  composition: function (input, ownerRef, tenant) {
     const b = SERVICE.DefaultDigitalBundleService;
     if (!input || !['GIFT', 'FIXED', 'AUCTION'].includes(input.mode) ||
         Object.keys(input).sort().join(',') !== (input.mode === 'GIFT' ? 'mode,operationKey,recipientRef' : 'mode,operationKey,terms'))
       throw new Error('Exact reviewed composition is required');
-    const operationKey = this.key(input.operationKey);
+    const operationKey = this.key(input.operationKey, tenant);
     if (input.mode === 'GIFT') {
       const recipientRef = b.owner(input.recipientRef);
       if (same(recipientRef, ownerRef)) throw new Error('Same-owner gift is prohibited');
@@ -80,7 +81,7 @@ module.exports = {
     }
     if (input.terms?.saleMode !== input.mode) throw new Error('Listing mode changed');
     const terms = SERVICE.DefaultDigitalCommerceAuctionService.terms(input.terms), ref = input.terms.listingContextRef;
-    this.key(ref?.code);
+    this.key(ref?.code, tenant);
     if (!Number.isSafeInteger(ref?.revision) || ref.revision < 0 || Object.keys(ref).sort().join(',') !== 'code,revision')
       throw new Error('Original listing context is required');
     return { mode: input.mode, operationKey, terms: { ...terms, listingContextRef: { code: ref.code, revision: ref.revision } } };
@@ -98,19 +99,19 @@ module.exports = {
    * evidence checks described above.
    */
   exact: async function (r, service, query) {
-    const policy = this.settings();
+    const policy = this.settings(r.tenant);
     const p = SERVICE.DefaultDigitalCommerceEntitlementService, expected = structuredClone({ ...query, tenant: r.tenant, active: true });
     const input = { tenant: r.tenant, authData: p.serviceAuthData(r), query: structuredClone(expected),
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: policy.exactReadPageSize, pageNumber: 1 } };
     const auth = structuredClone(input.authData), response = await SERVICE[service].get(input);
-    p.assertPersistence(response);
-    const rows = p.unwrap(response);
+    if (!isCompleteGeneratedFind(response, 1)) throw new Error('Exact original bundle evidence is unavailable');
+    const rows = response.result;
     const page = { pageSize: policy.exactReadPageSize, pageNumber: 1 };
     if (input.tenant !== r.tenant || !same(input.authData, auth) || !same(input.query, expected) ||
         !same(input.options, { recursive: false, skipItemCache: true }) ||
         ![page, { ...page, limit: policy.exactReadPageSize, skip: 0, snapshot: false }].some(p => same(p, input.searchOptions)) ||
-        !Array.isArray(rows) || rows.length > 1 || response.count !== rows.length ||
+        response.count !== rows.length ||
         [response.total, response.totalCount].some(n => n !== undefined && n !== rows.length) ||
         rows.some(row => Object.entries(expected).some(([k, v]) => !same(row[k], v))))
       throw new Error('Exact original bundle evidence is unavailable');
@@ -129,7 +130,7 @@ module.exports = {
   fence: function (r) {
     const snapshot = () => ({ tenant: r.tenant, enterpriseCode: r.enterpriseCode, authData: r.authData,
       authorization: r.authorization, headers: r.httpRequest?.headers, query: r.query, body: r.httpRequest?.body,
-      policy: CONFIG.get('digitalCore')?.bundles?.commandRecovery });
+      policy: CONFIG.get('digitalCore', r.tenant)?.bundles?.commandRecovery });
     const before = structuredClone(snapshot());
     return () => { if (!same(before, snapshot())) throw new Error('Bundle recovery authority changed'); };
   },
@@ -147,14 +148,14 @@ module.exports = {
    * evidence checks described above.
    */
   retained: async function (r, input) {
-    const b = SERVICE.DefaultDigitalBundleService, ownerRef = b.owner(input.ownerRef), manifestKey = this.key(input.manifestKey), check = this.fence(r);
+    const b = SERVICE.DefaultDigitalBundleService, ownerRef = b.owner(input.ownerRef), manifestKey = this.key(input.manifestKey, r.tenant), check = this.fence(r);
     await b.authorize(r, ownerRef, 'BUNDLE_CREATE'); check();
     const code = 'bundle:' + b.digest([r.tenant, r.enterpriseCode, ownerRef, manifestKey]);
     const row = await this.exact(r, 'DefaultDigitalBundleManifestService', { enterpriseCode: r.enterpriseCode, code }); check();
     if (row) {
       b.manifest(row);
       if (!same(row.ownerRef, ownerRef) || row.idempotencyKey !== manifestKey || !row.composition ||
-          !same(row.composition, this.composition(row.composition, ownerRef)) || row.compositionDigest !== b.digest(row.composition))
+          !same(row.composition, this.composition(row.composition, ownerRef, r.tenant)) || row.compositionDigest !== b.digest(row.composition))
         throw new Error('Original reviewed composition is unavailable');
     }
     await b.authorize(r, ownerRef, 'BUNDLE_CREATE'); check();
@@ -250,7 +251,7 @@ module.exports = {
       throw new Error('Exact gift reference is required');
     const b = SERVICE.DefaultDigitalBundleService, check = this.fence(r), ownerRef = b.owner(input.ownerRef);
     await b.authorize(r, ownerRef, 'HOLDINGS_READ'); check();
-    const row = await this.exact(r, 'DefaultDigitalBundleOperationService', { code: this.key(input.operationCode) }); check();
+    const row = await this.exact(r, 'DefaultDigitalBundleOperationService', { code: this.key(input.operationCode, r.tenant) }); check();
     if (!row || row.purpose !== 'GIFT' || ![row.ownerRef, row.recipientRef].some(o => same(o, ownerRef)))
       throw new CLASSES.NodicsError('ERR_AUTH_00003');
     const sender = same(row.ownerRef, ownerRef);

@@ -28,7 +28,7 @@ module.exports = {
       code: (http.params || {}).code,
     }).then((data) => ({ data: data }));
     if (!callback) return promise;
-    promise.then((value) => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /** Uploads customer photo evidence. */
   upload: function (request, callback) {

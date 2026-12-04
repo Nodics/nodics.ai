@@ -96,6 +96,38 @@ function runItemUpdate(request, success) {
     assert.strictEqual(decision.reason, 'accepted');
     assert.strictEqual(decision.reasonCode, 'RSN_CACHE_00000');
 
+    const resolvedConfig = global.CONFIG;
+    global.CONFIG = { get: () => { throw new Error('configuration unavailable'); } };
+    try {
+        assert.strictEqual(policyService.isApiCacheable(apiRequest(), { result: ['public'] }).reason, 'cacheabilityDisabled');
+        assert.strictEqual(policyService.isItemCacheable(itemRequest(), { result: ['public'] }).cacheable, false);
+    } finally {
+        global.CONFIG = resolvedConfig;
+    }
+
+    const TenantConfig = require('../../../nConfig/bin/config');
+    const registry = new TenantConfig();
+    registry.LOG = {error() {}};
+    registry.setProperties({cache:baseCacheConfig});
+    registry.setProperties({cache:{...baseCacheConfig,enabled:false,diagnostics:{enabled:false}}},'quiet');
+    registry.setProperties({cache:{...baseCacheConfig,cacheability:{...baseCacheConfig.cacheability,maxPayloadBytes:1},
+        diagnostics:{enabled:true,includeTenant:false}}},'small');
+    global.CONFIG = registry;
+    try {
+        const payload = {result:[{code:'sample'}]};
+        const diagnostic = require('../src/service/cache/defaultCacheService');
+        assert.equal(policyService.isApiCacheable({...apiRequest(),tenant:'quiet'},payload).reason,'cacheabilityDisabled');
+        assert.equal(policyService.isItemCacheable({...itemRequest(),tenant:'small'},payload).reason,'payloadTooLarge');
+        assert.equal(policyService.isSearchCacheable({tenant:'quiet',searchModel:{indexDef:{cache:{enabled:true}}}},payload).reason,'cacheabilityDisabled');
+        assert.equal(policyService.isApiCacheable({...apiRequest(),tenant:'unregistered'},payload).cacheable,false);
+        assert.equal(diagnostic.getCacheDiagnosticsOptions('small').includeTenant,false);
+        assert.equal(diagnostic.getCacheDiagnosticsOptions('quiet').enabled,false);
+        assert.equal(diagnostic.getCacheDiagnosticsOptions('unregistered').enabled,false);
+        assert.equal(policyService.getPolicyOptions().maxPayloadBytes,baseCacheConfig.cacheability.maxPayloadBytes);
+    } finally {
+        global.CONFIG = resolvedConfig;
+    }
+
     resetPolicy({ maxPayloadBytes: 10 });
     decision = policyService.isApiCacheable(apiRequest(), { code: 'SUC', result: [{ code: 'employee-a' }] });
     assert.strictEqual(decision.cacheable, false);
@@ -154,6 +186,12 @@ function runItemUpdate(request, success) {
     assert.strictEqual(decision.reason, 'tenantRuleDenied');
     assert.strictEqual(decision.reasonCode, 'RSN_TENANTCACHE_00001');
     assert.strictEqual(decision.handlerCode, 'tenant-cache-deny');
+    SERVICE.TenantCachePolicyService.evaluate = async () => ({ cacheable: false });
+    decision = policyService.isApiCacheable(apiRequest(), { result: [{code:'fixture'}] });
+    assert.equal(decision.cacheable, false);
+    assert.equal(decision.reason, 'handlerError');
+    assert.throws(() => policyService.resolvePolicyHandler('TenantCachePolicyService.evaluate.extra'));
+
 
     resetPolicy({
         policyHandlers: [
@@ -238,6 +276,39 @@ function runItemUpdate(request, success) {
     assert.strictEqual(modelRequest.cachePolicyDecision.reason, 'payloadTooLarge');
     assert.strictEqual(modelRequest.cachePolicyDecision.reasonCode, 'RSN_CACHE_00007');
 
+    resetPolicy();
+    const positive = {code: 'SUC_FIND_00000', result: [{code: 'row'}]};
+    const cached = {code: 'SUC_FIND_00000', result: [{code: 'row', token: 'fixture'}]};
+    SERVICE.DefaultCacheConfigurationService = {createApiKey: () => 'api', createItemKey: () => 'item'};
+    SERVICE.DefaultCacheService.get = async () => cached;
+    UTILS.generateHash = key => key;
+    function lookup(stage, request) {
+        return new Promise((resolve, reject) => stage.lookupCache(request, {}, {
+            nextSuccess: () => resolve('fresh'), stop: () => resolve('cached'),
+            error: (_request, _response, error) => reject(error)
+        }));
+    }
+    for (const [stage, request] of [[routerPipeline, apiRequest()], [itemPipeline, itemRequest()]]) {
+        resetPolicy();
+        UTILS.generateHash = key => key;
+        assert.equal(await lookup(stage, request), 'fresh');
+        resetPolicy({ allowSensitiveFields: true });
+        UTILS.generateHash = key => key;
+        assert.equal(await lookup(stage, request), 'cached');
+        delete SERVICE.DefaultCachePolicyService;
+        assert.equal(await lookup(stage, request), 'fresh');
+        SERVICE.DefaultCachePolicyService = policyService;
+    }
+    const utilities = global.UTILS;
+    try {
+        delete global.UTILS;
+        assert.equal(policyService.isItemCacheable(itemRequest(), positive).cacheable, true);
+        const disabled = itemRequest();
+        disabled.schemaModel.cache.enabled = false;
+        assert.equal(policyService.isItemCacheable(disabled, positive).cacheable, false);
+    } finally {
+        global.UTILS = utilities;
+    }
     console.log('Cache policy contracts validated');
 })().catch(error => {
     console.error(error);

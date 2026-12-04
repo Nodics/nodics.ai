@@ -12,6 +12,9 @@
 /**
  * @module backoffice/test/backofficeApplicationMediaRetryContract
  * @description Protects inspected asset reuse, one-shot CAS replacement and fail-closed preparation.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
@@ -47,7 +50,8 @@ describe("BackOffice preparation Media retries", function () {
     request = {
       tenant: "tenant-a",
       enterpriseCode: "enterprise-a",
-      authData: { principalId: "operator" },
+      authData: { principalId: "operator", loginId: "operator", principalType: "human", tokenType: "access",
+        tenant: "tenant-a", entCode: "enterprise-a" },
       httpRequest: { headers: { authorization: "Bearer human-token" } },
     };
     inspect = {

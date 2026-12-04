@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nNms/src/service/node/defaultNodeUpHandlerService
  * @description Implements nNms default node up handler service business behavior and extension logic.
  * @layer service
- * @owner nNms
+ * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -68,28 +67,18 @@ module.exports = {
         } else if (!event.remoteNode) {
             throw new Error('Invalid remoteNode value');
         } else {
-            let nmsData = NODICS.getModule(event.moduleName).nms.nodes[event.remoteNode];
-            if (nmsData && nmsData.remoteData) {
+            return SERVICE.DefaultNodeConfigurationService.runPeerTransition(event.moduleName, event.remoteNode, async () => {
+                const nmsData = NODICS.getModule(event.moduleName).nms.nodes[event.remoteNode];
+                if (!nmsData || !nmsData.remoteData) {
+                    return { success: true, code: 'SUC_EVNT_00000', message: 'Nothing to release' };
+                }
                 event.remoteData = nmsData.remoteData;
-                SERVICE.DefaultPipelineService.start(event.moduleConfig.nodeUpHandler, event, {}).then(success => {
-                    delete nmsData.remoteData;
-                    delete nmsData.granted;
-                    delete nmsData.responsibleNode;
-                    callback(null, {
-                        success: true,
-                        code: 'SUC_EVNT_00000',
-                        message: 'Event processed successfuly'
-                    });
-                }).catch(error => {
-                    callback(error);
-                });
-            } else {
-                callback(null, {
-                    success: true,
-                    code: 'SUC_EVNT_00000',
-                    message: 'Nothing to release'
-                });
-            }
+                await SERVICE.DefaultPipelineService.start(event.moduleConfig.nodeUpHandler, event, {});
+                delete nmsData.remoteData;
+                delete nmsData.granted;
+                delete nmsData.responsibleNode;
+                return { success: true, code: 'SUC_EVNT_00000', message: 'Event processed successfuly' };
+            }).then(result => callback(null, result), callback);
         }
     }
 };

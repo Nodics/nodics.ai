@@ -13,13 +13,33 @@
 module.exports = {
     /** Returns an exact memory match or a bounded provider suggestion with provenance. */
     suggest: async function (request) {
-        let memory = await SERVICE.DefaultLocalizationTranslationMemoryPortService.find(request);
-        if (memory) return Object.freeze({ message: memory.targetMessage, source: 'MEMORY', confidence: 1, publishable: false });
-        let authority = (CONFIG.get('localization') || {}).authority || {};
-        let provider = authority.machineTranslationEnabled && authority.machineTranslationProviderService && SERVICE[authority.machineTranslationProviderService];
+        if (typeof request?.tenant !== 'string' || !request.tenant ||
+            (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant) ||
+            typeof request.sourceMessage !== 'string' || !request.sourceMessage ||
+            typeof request.targetLocale !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(request.targetLocale)) {
+            throw this.error('ERR_LOC_00002', 'Translation suggestion scope is invalid');
+        }
+        const tenant = request.tenant;
+        const authority = CONFIG.get('localization', tenant)?.authority;
+        SERVICE.DefaultLocalizationMessageValidationService.validate(request.sourceMessage, request.parameters || [], request.tenant);
+        const memory = authority?.translationMemoryEnabled === true &&
+            await SERVICE.DefaultLocalizationTranslationMemoryPortService.find(request);
+        const current = CONFIG.get('localization', tenant)?.authority;
+        if (request.tenant !== tenant || request.authData?.tenant !== undefined && request.authData.tenant !== tenant)
+            throw this.error('ERR_LOC_00002', 'Translation suggestion scope is invalid');
+        if (memory && current?.translationMemoryEnabled === true) {
+            SERVICE.DefaultLocalizationMessageValidationService.validate(memory.targetMessage, request.parameters || [], request.tenant);
+            return Object.freeze({ message: memory.targetMessage, source: 'MEMORY', confidence: 1, publishable: false });
+        }
+        const name = current?.machineTranslationProviderService;
+        const provider = current?.machineTranslationEnabled === true && name && SERVICE[name];
         if (!provider || typeof provider.suggest !== 'function') throw this.error('ERR_LOC_00007', 'Machine translation provider is unavailable');
-        let suggestion = await provider.suggest(request);
-        SERVICE.DefaultLocalizationMessageValidationService.validate(suggestion.message, request.parameters || []);
+        const suggestion = await provider.suggest(request);
+        const observed = CONFIG.get('localization', tenant)?.authority;
+        if (request.tenant !== tenant || request.authData?.tenant !== undefined && request.authData.tenant !== tenant ||
+            observed?.machineTranslationEnabled !== true || observed.machineTranslationProviderService !== name || SERVICE[name] !== provider)
+            throw this.error('ERR_LOC_00007', 'Machine translation provider is unavailable');
+        SERVICE.DefaultLocalizationMessageValidationService.validate(suggestion?.message, request.parameters || [], request.tenant);
         return Object.freeze({ message: suggestion.message, source: 'MACHINE', provider: suggestion.provider,
             confidence: suggestion.confidence, publishable: false });
     },

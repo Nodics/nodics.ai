@@ -6,10 +6,9 @@ event listener and must assume delay, duplication, reordering, and failure.
 
 `nEms` owns enterprise messaging integration contracts and adapter modules.
 
-Messaging guidance covers producer and consumer flows plus configuration
-examples for providers such as Tibco, ActiveMQ, and Kafka. Implementations must
-keep provider-specific behavior behind adapter modules and layered
-configuration.
+The shipped broker adapters are ActiveMQ and Kafka. An additional broker
+uses the same provider-neutral publisher and consumer contracts and owns
+its connection settings in its adapter module.
 
 ## Choose A Messaging Module
 

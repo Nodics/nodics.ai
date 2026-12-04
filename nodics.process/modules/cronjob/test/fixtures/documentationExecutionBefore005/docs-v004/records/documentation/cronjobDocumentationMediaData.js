@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cronjob/test/fixtures/documentationExecutionBefore005/docs-v004/records/documentation/cronjobDocumentationMediaData
+ * @description Retains the media asset membership used to resolve documentation references in this archived owner pack.
+ * @owner cronjob
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Module-owned documentation images hydrated through Media provider storage. */
 module.exports = {
   "record0": {

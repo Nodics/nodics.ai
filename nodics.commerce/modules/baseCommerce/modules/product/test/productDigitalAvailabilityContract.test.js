@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module product/test/productDigitalAvailabilityContract @description Regresses live discovery/PDP coupon availability through retained Product and Promotion owners without runtime or stock writes. @layer test @owner product */
+/**
+ * @module product/test/productDigitalAvailabilityContract
+ * @description Regresses live discovery/PDP coupon availability through retained Product and Promotion
+ *   owners without runtime or stock writes.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const enrichment = require('../src/service/defaultProductSearchEnrichmentService');
@@ -34,7 +41,9 @@ function fixture() {
             availability: { available: false, status: 'OUT_OF_STOCK' } } };
     const rows = [row], coupons = [{ code: 'unit', tenant: 't', enterpriseCode: 'e', batchCode: 'batch', promotionCode: 'rule', status: 'ACTIVE' }];
     const calls = { retained: [], inventory: [], pool: [], batches: [], prices: [] };
-    const config = { product: { discovery: { activationService: 'ActiveReader' }, publication: { searchEnrichment: {} } },
+    const product = structuredClone(require('../config/properties').product);
+    product.discovery.activationService = 'ActiveReader';
+    const config = { product,
         digitalCore: { maximumCouponUnitsPerCheckout: 20 }, promotion: structuredClone(require('../../promotion/config/properties').promotion) };
     global.CONFIG = { get: key => config[key] };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
@@ -52,14 +61,15 @@ function fixture() {
         DefaultProductSearchEnrichmentService: enrichment,
         DefaultProductSearchProjectionService: { get: async input => {
             calls.retained.push(input);
-            return { code: 'SUC_GET', result: [...new Map(rows.map(item => [item.code, item])).values()]
-                .filter(item => input.query.code.$in.includes(item.code)) };
+            const result = [...new Map(rows.map(item => [item.code, item])).values()]
+                .filter(item => input.query.code.$in.includes(item.code));
+            return { code: 'SUC_FIND_00000', count: result.length, result };
         } },
         DefaultDigitalCommerceCheckoutService: digital,
         DefaultCouponOfferService: couponOffer,
         DefaultCouponOfferAllocationService: allocation,
         DefaultCouponAcquisitionPersistenceService: { read: async () => undefined },
-        DefaultStoreService: { get: async () => ({ result: [{ tenant: 't', code: 's', enterpriseRef: { code: 'e' }, status: 'ACTIVE', defaultCurrency: 'AED' }] }) },
+        DefaultStoreService: { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [{ tenant: 't', code: 's', enterpriseRef: { code: 'e' }, status: 'ACTIVE', defaultCurrency: 'AED' }] }) },
         DefaultCustomerPriceSummaryService: { summarize: async input => { calls.prices.push(input); return {}; } },
         DefaultCustomerAvailabilitySummaryService: { summarize: async input => {
             calls.inventory.push(input);
@@ -74,9 +84,9 @@ function fixture() {
         DefaultCouponBatchService: { get: async input => {
             calls.batches.push(input);
             assert.deepEqual(input.query, { tenant: 't', enterpriseCode: 'e', promotionCode: 'rule', status: 'GENERATED' });
-            return { code: 'SUC_GET', result: [{ tenant: 't', enterpriseCode: 'e', code: 'batch', promotionCode: 'rule', status: 'GENERATED' }] };
+            return { code: 'SUC_FIND_00000', count: 1, result: [{ tenant: 't', enterpriseCode: 'e', code: 'batch', promotionCode: 'rule', status: 'GENERATED' }] };
         } },
-        DefaultCouponService: { get: async input => { calls.pool.push(input); return { code: 'SUC_GET', result: coupons }; } },
+        DefaultCouponService: { get: async input => { calls.pool.push(input); return { code: 'SUC_FIND_00000', count: coupons.length, result: coupons }; } },
         DefaultInventoryBalanceService: { get: async () => assert.fail('Coupon summaries must not read warehouse stock') },
         DefaultCouponSecureRevealService: { reveal: async () => assert.fail('Availability must not reveal secrets') }
     };
@@ -127,7 +137,7 @@ test('selected public coupons use one exact original-authority Promotion batch a
     f.request.authData = { principalType: 'anonymous', tenant: 't' };
     f.rows.push({ ...structuredClone(f.row), code: 'other-projection', productCode: 'other' }, f.row,
         { ...structuredClone(f.row), code: 'physical-projection', productCode: 'physical', payload: { variantSkuMap: { a: 'PHYSICAL' } } });
-    SERVICE.DefaultPromotionDistributionAdmissionService = { selected: () => true, publicAvailability: () => assert.fail('No per-item public call'),
+    SERVICE.DefaultPromotionDistributionAdmissionService = { selected: async () => true, publicAvailability: () => assert.fail('No per-item public call'),
         publicAvailabilityBatch: async (request, codes) => {
             calls.push({ request: structuredClone(request), codes: [...codes] });
             assert.equal(request.projection, undefined);
@@ -139,6 +149,24 @@ test('selected public coupons use one exact original-authority Promotion batch a
     assert.equal(calls.length, 1); assert.deepEqual(calls[0].codes, ['offer', 'other']);
     assert.equal(f.calls.inventory.length, 1); assert.equal(f.calls.pool.length, 0);
     assert.equal(result.availability.offer.available, true); assert.equal(result.availability.other.available, true);
+    assert.deepEqual(f.request, before);
+});
+
+test('asynchronously unselected coupons skip public delivery and remain unavailable', async () => {
+    const f = fixture();
+    f.request.authData = { principalType: 'anonymous', tenant: 't' };
+    const before = structuredClone(f.request);
+    SERVICE.DefaultPromotionDistributionAdmissionService = {
+        selected: async request => {
+            assert.equal(request.tenant, f.request.tenant);
+            assert.equal(request.storeCode, f.request.storeCode);
+            assert.deepEqual(request.authData, before.authData);
+            return false;
+        },
+        publicAvailabilityBatch: () => assert.fail('Unselected Store must not enter public delivery')
+    };
+    const result = await enrichment.consumerSummaries(f.request, f.rows);
+    assert.deepEqual(result.availability.offer, unknown);
     assert.deepEqual(f.request, before);
 });
 
@@ -193,11 +221,25 @@ test('selected requirements reject malformed public DTOs without falling back to
 test('signed coupon enrichment refuses publication-selection withdrawal during owner read', async () => {
     const f = fixture(); let selected = true;
     f.request.authData = { tenant: 't', enterpriseCode: 'e', principalType: 'customer', tokenType: 'access' };
-    SERVICE.DefaultPromotionDistributionAdmissionService = { selected: () => selected };
+    SERVICE.DefaultPromotionDistributionAdmissionService = { selected: async () => selected };
     SERVICE.DefaultDigitalCommerceCheckoutService = { availabilityFromProjection: async () => {
         selected = false; return { available: true, purchaseRequirements: { type: 'REWARDS', priceRef: 'private' } };
     } };
     await assert.rejects(enrichment.consumerSummaries(f.request, f.rows), /publication selection changed/);
+});
+
+test('public coupon enrichment refuses asynchronous publication withdrawal after an exact batch', async () => {
+    const f = fixture();
+    let selected = true;
+    SERVICE.DefaultPromotionDistributionAdmissionService = {
+        selected: async () => selected,
+        publicAvailabilityBatch: async () => {
+            selected = false;
+            return new Map([['offer', structuredClone(known)]]);
+        }
+    };
+    await assert.rejects(enrichment.consumerSummaries(f.request, f.rows), /publication selection changed/);
+    assert.equal(f.calls.pool.length, 0);
 });
 
 test('selected out-of-stock batch summaries stay unavailable without Digital fallback', async () => {
@@ -224,12 +266,14 @@ test('sold or reserved pools replace stale available snapshots with unavailable 
 });
 
 test('digital owner faults reject delivery without indexed or physical-stock fallback', async () => {
-    for (const fault of ['digital', 'promotion', 'pool', 'binding', 'malformed']) {
+    for (const fault of ['digital', 'promotion', 'pool', 'binding', 'malformed', 'receipt', 'failed']) {
         const f = fixture(); f.row.payload.availability = { available: true, status: 'IN_STOCK' };
         if (fault === 'digital') delete SERVICE.DefaultDigitalCommerceCheckoutService;
         if (fault === 'promotion') delete SERVICE.DefaultPromotionOperationService;
         if (fault === 'pool') SERVICE.DefaultCouponService.get = async () => ({ code: 'ERR_READ', result: f.coupons });
         if (fault === 'binding') SERVICE.DefaultPromotionOperationService.promotions = async () => [];
+        if (fault === 'receipt') SERVICE.DefaultPromotionOperationService.couponPoolAvailability = async () => ({ code: 'SUC_SAVE_00000', available: true });
+        if (fault === 'failed') SERVICE.DefaultPromotionOperationService.couponPoolAvailability = async () => ({ failed: true, available: true });
         if (fault === 'malformed') SERVICE.DefaultPromotionOperationService.couponPoolAvailability = async () => ({ code: 'ERR_READ', available: true });
         await assert.rejects(f.reader.search(f.request, f.reader.query(f.request), {}));
         assert.equal(f.calls.inventory.length, 0);
@@ -237,10 +281,13 @@ test('digital owner faults reject delivery without indexed or physical-stock fal
 });
 
 test('retained classification and scope are required before any live coupon summary', async () => {
-    for (const fault of ['failed', 'missing', 'changed', 'enterprise', 'locale', 'CURRENT', 'sku']) {
+    for (const fault of ['failed', 'wrongOperation', 'ambiguous', 'count', 'missing', 'changed', 'enterprise', 'locale', 'CURRENT', 'sku']) {
         const f = fixture();
         let indexed = structuredClone(f.row);
         if (fault === 'failed') SERVICE.DefaultProductSearchProjectionService.get = async () => ({ code: 'ERR_GET', result: f.rows });
+        if (fault === 'wrongOperation') SERVICE.DefaultProductSearchProjectionService.get = async () => ({ code: 'SUC_SAVE_00000', count: 1, result: f.rows });
+        if (fault === 'ambiguous') SERVICE.DefaultProductSearchProjectionService.get = async () => ({ code: 'SUC_FIND_00000', count: 1, result: f.rows, data: f.rows });
+        if (fault === 'count') SERVICE.DefaultProductSearchProjectionService.get = async () => ({ code: 'SUC_FIND_00000', count: 4, result: f.rows });
         if (fault === 'missing') SERVICE.DefaultProductSearchProjectionService.get = async () => ({ result: [] });
         if (fault === 'changed') indexed.sourceHash = 'forged';
         if (fault === 'enterprise') f.request.authData = { enterpriseCode: 'foreign' };
@@ -373,11 +420,14 @@ test('Cart still requires an exact SKU even though Product summaries do not sele
 });
 
 test('coupon-only delivery requires no physical owner; physical activation failures remain errors', async () => {
-    const f = fixture(); f.config.inventory = { publication: { delivery: { enabled: true } } };
+    const f = fixture();
+    SERVICE.DefaultModuleService = { isLocalModuleActive: name => name === 'inventory' };
     delete SERVICE.DefaultCustomerAvailabilitySummaryService;
     assert.equal((await enrichment.consumerSummaries(f.request, f.rows)).availability.offer.available, false);
     f.row.payload.localizedAttributes = { productType: 'PHYSICAL' };
     await assert.rejects(enrichment.consumerSummaries(f.request, f.rows), /owner is unavailable/);
+    SERVICE.DefaultInventoryPublicationService = { deliveryEnabled: async () => true };
+    await assert.rejects(enrichment.consumerSummaries(f.request, f.rows), /summary provider is unavailable/);
 });
 
 test('conflicting physical/digital projections cannot downgrade an offer to Inventory', async () => {

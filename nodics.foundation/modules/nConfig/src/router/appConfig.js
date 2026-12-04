@@ -15,7 +15,7 @@
  * app middleware by default, but this file keeps the standard app configuration
  * extension point available in the active module hierarchy.
  * @layer router
- * @owner nConfig
+ * @owner config
  * @override Later-loaded modules may contribute app configuration hooks for nConfig
  * runtime behavior without changing framework code.
  */

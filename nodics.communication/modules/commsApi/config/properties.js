@@ -25,11 +25,6 @@ module.exports = {
     telegramInboundBodyParserHandler: "DefaultTelegramInboundBodyParserHandlerService",
   },
   communicationApi: {
-    acceptance: {
-      requestTimeoutMs: 30000,
-      maximumRetryWaitMs: 120000,
-      pollIntervalMs: 500,
-    },
     employeeInbox: { profileConnectionName: "profile", timeoutMs: 10000, maxResponseBytes: 8192 },
     projections: {
       inbox: [

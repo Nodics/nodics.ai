@@ -12,9 +12,11 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module media/test/MediaExactCurrentExportContract
- * @description Exercises qualified exact-current export integrity and legacy compatibility with in-memory providers only.
+ * @description Exercises qualified exact-current export integrity and legacy compatibility with in-memory
+ *   providers only.
  * @layer test
  * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -33,6 +35,7 @@ function fixture(t) {
     );
     const bytes = Buffer.from('exact media bytes');
     const policy = {
+        ...require('../config/properties').media.publication,
         versionProviderEnabled: true,
         runtimeRole: 'STAGED',
         maximumAssets: 3,

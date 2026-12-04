@@ -25,7 +25,7 @@ STAGED and ONLINE runtimes do not acquire operational read authority.
 Framework defaults are inert:
 
 ```js
-placementRead: { enabled: false, callers: [] }
+placementRead: { callers: [] }
 ```
 
 Each caller supplies exactly `tenant`, `principalEnterpriseCode`, `serviceId`,
@@ -36,6 +36,14 @@ Store exactly one pair. Wildcards, duplicate matches, contradictory namespace
 aliases and malformed bindings reject. Each array is bounded to 100 entries.
 The enterprise association comes from this operator policy and the real Store,
 never a caller-supplied enterprise or an inferred human membership.
+
+The private Store receiver approval owns the caller list after explicit
+adoption. During cutover, an acknowledged absent record uses the compatible
+property list. Review the exact legacy list during signed nImport preflight
+and adoption. Confirm the durable Store scope is `APPROVED` at the expected
+digest before retiring `store.placementRead.callers`. An omitted placement override requires a retained approved decision.
+Explicit false disables placement and explicit true preserves legacy compatibility. A revoked record
+refuses placement. Service enablement and route exposure remain independent.
 
 The admitted owner creates canonical target-local persistence authority only for
 two bounded generated reads of the selected tenant/code/ACTIVE Store. It does
@@ -81,6 +89,14 @@ a selector, not evidence. Digital Core remains the authority for fresh signed
 staff permission and Profile STORE scope; Promotion owns coupon eligibility.
 This source contract remains unqualified pending joint installed-owner acceptance.
 
+Version 2 of the same private placement operation returns the optional
+Store-owned `marketplaceCatalogVersion` as `store.catalogVersion`.
+A missing value returns null. An invalid value or a change during either
+owner read fails closed. The caller, signed tenant, approved Store placement
+and generated revision checks apply to both versions. Version 1 continues
+to return the original Store placement fields. Edit the existing Store record
+through its normal managed-revision operation to set a reviewed catalogue.
+
 ## Narrow Merchant Outlet Reads
 
 `DefaultStoreMerchantReadService.list/read` invokes Digital Core's canonical
@@ -114,20 +130,22 @@ Mongo invokes the protected result hook on its raw `query/options/count/result`
 envelope before the generated get initializer adds `SUC_FIND_00000`. Only the
 first projection on the exact live private read may omit `code`: the prepared
 receiver and query/options object references must still be the original ones.
-Any present code must be a string success code; even an explicitly undefined
+Any present code must equal `SUC_FIND_00000`; even an explicitly undefined
 code is not omission. Failure flags, negative acknowledgements, malformed error
 lists, mismatched count/rows and foreign or revoked scope still refuse. A later
 projection cannot reuse the omission. The final `readSelected` response always
-requires a string `SUC_` code and the private projection checkpoint; callers and
+requires `SUC_FIND_00000` and the private projection checkpoint; callers and
 arbitrary service overrides cannot obtain admission by returning a code-less
 envelope, copying a request or supplying a flag. Do not rewrite generic identity
 or weaken generated schema access to accommodate provider envelope timing.
 
 The cross-owner call is a fixed operation boundary: Store reuses Digital Core's
 existing merchant authority parser rather than copying Profile scope resolution
-or maintaining a second permission registry. There is no new route, credential,
-role installation, schema migration or qualification switch. Restart/generate
-the effective owner sources normally before native testing.
+or maintaining a second permission registry. With Store scope explicitly
+selected, qualification derives from the prepared Store model in the exact
+tenant of the local Operational owner. The generated read must still complete
+its private protection and projection. An explicit false continues to deny.
+No new route, credential, role installation or schema migration is required.
 
 Run `node --test nodics.commerce/modules/baseCommerce/modules/store/test/merchantReadAdmissionContract.test.js`
 from the framework root. These fixtures exercise real named schema policies,
@@ -169,6 +187,50 @@ reference and acceptance with one. Use existing schema/data layers, not a new
 dependency configuration or direct database writes. Runtime restart refreshes
 the generated collection validator without dropping records.
 
+## Sales Channel administration and Checkout
+
+The operational Store owns the existing Sales Channel records. Axis lists active
+Stores in the signed tenant and Enterprise scope and the channels already recorded
+for those Stores. Deployment metadata points to the installed application's
+existing business code or exact setup profile. The implementing module declares
+its supported channels and any ingress verification. A co-located application
+and owner, or an explicit declared extension between active placements, supplies
+eligible Axis choices. Metadata discovery does not create or activate channels.
+
+Sales Channel record identity, business application, sales channel, and Store
+serve different purposes. Preserve the row's original `code`. Store each new
+association with the exact `applicationCode`, the semantic `channelCode`, and
+the original Store. If a source reference is retained it records which application
+and technical ingress supplied the choice. An existing unbound row remains
+editable at its original revision. A scoped operator can adopt an unbound
+record once through the same PATCH path using `expectedRevision`,
+`applicationCode` and `channelCode` together. Store preserves the original
+record ID, Store, type, status and default selection. It checks the deployed
+candidate, existing channel type when present and the Store's other
+associations. A managed or historical association cannot be reassigned.
+Records with no verified application and channel keep those fields absent.
+
+The Store owner exposes `GET /sales-channels` under `commerce.store.read`.
+`POST /sales-channels` and `PATCH /sales-channels/:code` require
+`commerce.salesChannel.manage`. Import `store:salesChannelManagementPermission`
+through its existing explicit Init owner scope before assigning the permission.
+Creation, enablement and disablement use the existing managed revision and
+confirmed persisted readback. Channel Store, source and type remain stable.
+Sales Channel disables the generated schema-operation routes. Generic schema
+permissions do not confer Sales Channel authority. The generated model and
+service remain available to the Store owner and qualified nImport releases.
+
+Checkout receives a validated active channel from the same tenant and Store. A
+server-verified source requires its exact active channel. Without a verified
+source, a reviewed active web default or the unique eligible active web channel
+is used only when there is at most one eligible managed application for the
+Store. A shared Store with multiple eligible applications requires verified
+application context. A disabled explicit default, conflicting records,
+unavailable owner evidence or a missing verified association refuses. An
+authoritative absence of an ordinary channel keeps historical compatibility
+without assigning an application or semantic channel. Deployment coordinates,
+browser origins and client-provided channel strings do not authorize sales.
+
 ## Explicit store reference resolution
 
 `DefaultStoreContextService.resolveStoreCode(request, persistedStoreCode?)`
@@ -189,3 +251,26 @@ Test the Commerce foundation and Cart/Shopping List customer API contracts,
 including missing context, mismatches, independent stores and persisted IDs.
 
 Placement admission and missing or inconsistent Store evidence return the canonical authorization refusal (HTTP 403). Malformed exact selectors return canonical validation failure (HTTP 400). Provider transport failures retain their own failure; callers never see a success-shaped fallback or retry a denied read with broader authority.
+
+## Receiver contribution defaults
+
+store owns the complete reusable section lists at `data.dataReleases.contributionDefaults.store.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Sales channel uniqueness
+
+Store keeps one retained application/channel association per tenant and Store and one explicitly selected web default per tenant and Store. Revocation keeps the original ownership and Checkout denial. Missing association fields on historical rows permit separate unbound channels. An absent or false checkout default reserves no default. A signed operator may clear an old default before assigning a successor. The Store schema declares these independent constraints in nDatabase; the original code identity and per-record revision checks still apply. Reconcile all bound and default records before deployment. On duplicate history, retain it for owner review and withhold migration. Original Order attribution remains unchanged.

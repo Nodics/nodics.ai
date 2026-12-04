@@ -13,19 +13,19 @@
  * @module nodics.foundation/modules/nValidator/test/validatorServiceContract
  * @description Verifies persisted validator loading, tenant/item/trigger ordering, handler and script execution, and validator change-event refresh dispatch.
  * @layer test
- * @owner nValidator
+ * @owner validator
  * @override Project validators may be added through persisted validator records or layered modules, but must preserve type validation, trigger ordering, tenant isolation, and execution semantics.
  */
 
 const assert = require('assert');
 
+const Enum = require('../../nConfig/bin/enum');
+const enumService = require('../../nConfig/src/service/defaultEnumService');
+const { ValidatorType } = require('../src/utils/enums');
 global.ENUMS = {
-    ValidatorType: {
-        isDefined: function (type) {
-            return ['schema', 'import', 'export', 'search', 'workflow', 'job'].includes(type);
-        }
-    }
+    ValidatorType: new Enum(ValidatorType.definition, enumService.createEnumOptions('ValidatorType', ValidatorType)),
 };
+assert.strictEqual(global.ENUMS.ValidatorType.name, 'ValidatorType');
 
 global.CLASSES = {
     NodicsError: class NodicsError extends Error {
@@ -56,13 +56,7 @@ global.UTILS = {
             return result;
         }, {});
     },
-    evaluateScript: function (request, response, script) {
-        scriptCalls.push({ request, response, script });
-        if (script === 'request.model.active === true') {
-            return Promise.resolve(true);
-        }
-        return Promise.reject(false);
-    }
+
 };
 
 const handlerCalls = [];
@@ -70,6 +64,15 @@ const scriptCalls = [];
 const pipelineCalls = [];
 
 global.SERVICE = {
+    DefaultValidatorScriptExecutionService: {
+        evaluateScript: function (request, response, script) {
+            scriptCalls.push({ request, response, script });
+            if (script === 'request.model.active === true') {
+                return Promise.resolve(true);
+            }
+            return Promise.reject(false);
+        }
+    },
     DefaultValidatorConfigurationService: require('../src/service/config/defaultValidatorConfigurationService'),
     DefaultSampleValidatorService: {
         handlePreSave: function (request, response) {
@@ -115,7 +118,7 @@ service.LOG = {
             type: 'schema',
             item: 'address',
             trigger: 'preSave',
-            index: 5,
+            index: -5,
             handler: 'DefaultSampleValidatorService.handleAddressSave'
         }, {
             code: 'addressScript',
@@ -153,6 +156,15 @@ service.LOG = {
     assert.deepStrictEqual(tenantBValidators.preImport.map(item => item.code), ['tenantBImportValidator']);
     assert.throws(() => SERVICE.DefaultValidatorConfigurationService.prepareItemValidators('unknownTenant', 'address', 'schema'), /Tenant is not valid/);
 
+    const evaluator = SERVICE.DefaultValidatorScriptExecutionService;
+    SERVICE.DefaultValidatorScriptExecutionService = require('../src/service/validator/defaultValidatorScriptExecutionService');
+    const expressionOnly = [{ script: 'fixture' }];
+    await assert.rejects(service.executeValidators(expressionOnly.slice(), {}, {}), error => error.code === 'ERR_SYS_00001');
+    delete SERVICE.DefaultValidatorScriptExecutionService;
+    await assert.rejects(service.executeValidators(expressionOnly.slice(), {}, {}), error => error.code === 'ERR_SYS_00001');
+    SERVICE.DefaultValidatorScriptExecutionService = { evaluateScript: async () => false };
+    await assert.rejects(service.executeValidators(expressionOnly.slice(), {}, {}), error => error === false);
+    SERVICE.DefaultValidatorScriptExecutionService = evaluator;
     const request = { tenant: 'default', model: { active: true } };
     const response = {};
     await service.executeValidators(addressValidators.preSave.slice(), request, response);
@@ -165,17 +177,20 @@ service.LOG = {
         script: 'request.model.active === false'
     }], request, response));
 
-    await service.handleValidatorChangeEvent({
-        tenant: 'default',
-        moduleName: 'validator',
-        authData: { code: 'admin' },
-        event: {
-            data: ['address']
-        }
-    });
+    const model = { moduleName: 'validator', schemaName: 'validator', modelName: 'ValidatorModel',
+        rawSchema: { event: { enabled: true }, definition: { code: {} } } };
+    NODICS.getModels = () => ({ ValidatorModel: model });
+    SERVICE.DefaultDatabaseConfigurationService = require('../../nDatabase/database/src/service/config/defaultDatabaseConfigurationService');
+    const generated = { sourceName: 'validator', target: 'validator', tenant: 'default', event: 'validatorUpdated',
+        data: { schemaName: 'validator', modelName: 'ValidatorModel', propertyName: 'code', models: ['address'] } };
+    await service.handleValidatorChangeEvent({ tenant: 'default', moduleName: 'validator',
+        authData: { code: 'admin' }, event: generated });
     assert.strictEqual(pipelineCalls[0].pipelineName, 'validatorUpdatedPipeline');
     assert.strictEqual(pipelineCalls[0].request.tenant, 'default');
-    assert.deepStrictEqual(pipelineCalls[0].request.data, ['address']);
+    assert.deepStrictEqual(pipelineCalls[0].request.data, generated.data);
+    model.rawSchema.event.enabled = false;
+    await assert.rejects(service.handleValidatorChangeEvent({ tenant: 'default', event: generated }));
+    assert.strictEqual(pipelineCalls.length, 1);
 
     assert.throws(() => service.loadRawValidators({
         default: [{

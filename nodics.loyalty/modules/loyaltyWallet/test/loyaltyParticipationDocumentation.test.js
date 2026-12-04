@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyWallet/test/loyaltyParticipationDocumentation @description Validates the canonical Staged successor article and participant conversion evidence without importing a documentation or business release. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyParticipationDocumentation
+ * @description Validates the canonical Staged successor article and participant conversion evidence without
+ *   importing a documentation or business release.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict"), path = require("node:path");
 const contract = require("../../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService");
 test("Wallet successor documentation retains its identity and distinguishes source validation from partner qualification", () => {

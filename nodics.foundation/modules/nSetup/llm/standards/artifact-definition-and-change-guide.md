@@ -32,8 +32,7 @@ Define module configuration in `config/properties.js` as a declarative export:
 
 ```js
 module.exports = {
-    returnErrorStack: true,
-    externalDataLocation: NODICS.getServerPath() + '/data',
+    returnErrorStack: false,
     defaultErrorCodes: {
         NodicsError: 'ERR_SYS_00000'
     }
@@ -224,8 +223,10 @@ When adding or changing a cacheable feature:
   considering a full core policy-service override
 - distinguish immediate cache operations from governed runtime configuration:
   cache flush/configuration routes apply secured operational cache events, while
-  persisted business or tenant runtime decisions must use the `nDynamo`
-  preview/request/approve/activate/audit/rollback lifecycle
+  supported tenant runtime-property changes use nDynamo's approved activation
+  lifecycle. Administrators manage business decisions and approvals through the
+  implementing module's governed records, as required by the
+  [configuration classification contract](../contracts/customer-config-classification-contract.md)
 - invalidate both router/API-response and DAO/schema-item cache on schema save,
   update, and remove through `DefaultCacheService.invalidateResource`
 - test Local behavior deterministically and Redis behavior through the guarded

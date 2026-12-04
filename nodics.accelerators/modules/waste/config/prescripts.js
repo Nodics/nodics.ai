@@ -9,5 +9,11 @@
 
  */
 
-/** @module waste/config/prescripts @description Reserves Waste accelerator pre-start hooks. @layer config @owner waste */
+/**
+ * @module waste/config/prescripts
+ * @description Reserves Waste accelerator pre-start hooks.
+ * @layer config
+ * @owner waste
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/historicalIdentityReadPrivacyContract @description Deferred postGet public/nested/cache isolation, transient owner read and mutation-guard evidence fixtures; not installed interceptor/cache qualification. @layer test @owner profile */
+/**
+ * @module profile/test/historicalIdentityReadPrivacyContract
+ * @description Deferred postGet public/nested/cache isolation, transient owner read and mutation-guard
+ *   evidence fixtures; not installed interceptor/cache qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/identity/defaultCanonicalHistoricalIdentityLinkService");
@@ -32,7 +39,7 @@ test("Password binding readback uses the original generated owner and retains it
         assert.equal(owner.ownsRead(request), true);
         const response = {
           success: {
-            code: "SUC_READ",
+            code: "SUC_FIND_00000",
             count: 1,
             result: [
               { _id: "original-password", identityLinkRetirement: marker },
@@ -136,7 +143,7 @@ test("ordinary BSON scalars keep their representations and attached private scal
 
 test("all three principal guards and the private audit use the real stamp inventory with exact read admission", async () => {
   const stamp = require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService");
-  global.CONFIG = { get: () => ({ pageSize: 1, maximumPages: 2 }) };
+  global.CONFIG = { get: key => key === "identityGovernance" ? { securityStampInventory: { pageSize: 1, maximumPages: 2 } } : undefined };
   const owner = {
     ...source,
     fail: () => {
@@ -180,7 +187,7 @@ test("all three principal guards and the private audit use the real stamp invent
                     : { identityLinkRetirement: { fingerprint: "private" } }),
                 };
           const response = {
-            success: { code: "SUC_READ", result: [row], count: 2 },
+            success: { code: "SUC_FIND_00000", result: [row], count: 2 },
           };
           if (schema !== "identityMigrationAudit")
             owner.redactRetirement(request, response);
@@ -223,7 +230,7 @@ test("public nested postGet strips private markers and dotted representations wi
     ],
   });
   const cachedEnvelope = Object.freeze({
-    code: "SUC_READ",
+    code: "SUC_FIND_00000",
     result: [cachedRow],
     count: 1,
   });
@@ -266,7 +273,7 @@ test("private generated reads retain evidence only during the exact awaited requ
     settle = resolve;
   });
   const envelope = {
-    code: "SUC_READ",
+    code: "SUC_FIND_00000",
     count: 1,
     result: [
       {
@@ -358,7 +365,7 @@ test("private audit get bypass is scoped to reads rather than mutation admission
         const before = request.query;
         source.protectRead(request);
         assert.equal(request.query, before);
-        return { code: "SUC_READ", result: [] };
+        return { code: "SUC_FIND_00000", result: [] };
       },
     },
   };
@@ -376,7 +383,7 @@ test("private audit get bypass is scoped to reads rather than mutation admission
 test("the canonical stamp inventory stays marker-aware through exact transient generated reads", async () => {
   let lastRequest;
   const cached = {
-    code: "SUC_READ",
+    code: "SUC_FIND_00000",
     count: 1,
     result: [
       {
@@ -527,7 +534,7 @@ test("same active read request cannot be reused concurrently and scope survives 
     DefaultCustomerService: {
       get: async () => {
         await pending;
-        return { code: "SUC_READ", result: [] };
+        return { code: "SUC_FIND_00000", result: [] };
       },
     },
   };

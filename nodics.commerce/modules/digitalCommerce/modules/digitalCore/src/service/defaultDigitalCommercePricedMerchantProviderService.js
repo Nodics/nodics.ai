@@ -27,13 +27,13 @@ module.exports = {
         );
       redemption = request.redemption;
       const policy =
-          CONFIG.get("digitalCore")?.merchantRedemption?.pricedProvider,
+          CONFIG.get("digitalCore", request.tenant)?.merchantRedemption?.pricedProvider,
         item = request.entitlement,
         benefit = redemption.pricedBenefit;
       stage = "INSTRUCTION";
       if (
         policy?.qualified !== true ||
-        CONFIG.get("promotion")?.merchantBenefits?.enabled !== true ||
+        CONFIG.get("promotion", request.tenant)?.merchantBenefits?.enabled !== true ||
         request.authData?.principalType !== "human" ||
         request.payload?.confirmed !== true ||
         request.merchant?.mode !== "MERCHANT_SCREEN" ||

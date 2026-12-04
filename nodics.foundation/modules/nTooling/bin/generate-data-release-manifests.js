@@ -10,148 +10,99 @@
  */
 
 /**
- * Generates one immutable aggregate manifest for module-owned init, core,
- * sample, source, and content-pack data sections. Existing sections are validated and are never silently
- * rewritten because changing checksums requires an intentional version bump.
+ * @module nTooling/bin/generate-data-release-manifests
+ * @description Generates manifests for discovered data owners and requires an exact separately authored source before planning a successor.
+ * @layer module
+ * @owner nTooling
+ * @override Supply existing owner release data and request each version through the manifest command.
  */
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
-const releasePolicy = require('../../nData/nImport/import/src/service/release/defaultDataReleaseService');
-
-const root = path.resolve(__dirname, '../../../..');
-const dataTypes = new Set(['init', 'core', 'sample']);
-const requestedReleases = new Map();
-process.argv.forEach((argument, index) => {
-    if (argument !== '--release') return;
-    let requestedRelease = String(process.argv[index + 1] || '');
-    let separator = requestedRelease.lastIndexOf('=');
-    let requestedKey = requestedRelease.slice(0, separator);
-    let requestedVersion = requestedRelease.slice(separator + 1);
-    if (!/^[A-Za-z][A-Za-z0-9_-]{0,127}:(init|core|sample)$/.test(requestedKey) ||
-        !/^\d+\.\d+\.\d+$/.test(requestedVersion)) {
-        throw new Error('Use one or more --release <module>:<init|core|sample>=<major.minor.patch> arguments');
-    }
-    requestedReleases.set(requestedKey, requestedVersion);
-});
-
-function hash(filePath) {
-    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+/** Generates conventional source manifests. Historical changes require a distinct successor source and the owning release planner. */
+const fs = require('node:fs');
+const path = require('node:path');
+const project = require('../src/service/project/defaultProjectDataManifestService');
+const releases = project.sourceReleaseReader();
+const root = fs.realpathSync(path.resolve(__dirname, '../../../..'));
+const types = ['init', 'core', 'sample'];
+const requests = new Map();
+for (let index = 2; index < process.argv.length; index++) {
+    const argument = process.argv[index];
+    const match = argument === '--release' && /^([A-Za-z][A-Za-z0-9_.-]{0,127}):(init|core|sample)=(\d+\.\d+\.\d+)$/.exec(process.argv[++index] || '');
+    if (!match || requests.has(match[1] + ':' + match[2]))
+        throw new Error('Use one --release <module>:<init|core|sample>=<major.minor.patch> per requested owner and type');
+    requests.set(match[1] + ':' + match[2], match[3]);
 }
 
-/**
- * Compares manifest file maps by path and checksum without treating JSON key
- * insertion order as release content. Aggregate manifests remain readable in
- * an owner-chosen order while immutable file membership still fails closed.
- */
+/** Compares declared members independent of insertion order. */
 function sameFileMap(left, right) {
-    let leftEntries = Object.entries(left || {}).sort(([leftPath], [rightPath]) => leftPath.localeCompare(rightPath));
-    let rightEntries = Object.entries(right || {}).sort(([leftPath], [rightPath]) => leftPath.localeCompare(rightPath));
-    return JSON.stringify(leftEntries) === JSON.stringify(rightEntries);
+    return Object.keys(left || {}).length === Object.keys(right).length &&
+        Object.entries(right).every(([name, checksum]) => left?.[name] === checksum);
 }
 
-function filesBelow(folder, prefix = '') {
-    if (!fs.existsSync(folder)) return [];
-    return fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => {
-        let relative = prefix ? prefix + '/' + entry.name : entry.name;
-        let absolute = path.join(folder, entry.name);
-        return entry.isDirectory() ? filesBelow(absolute, relative) : [relative];
-    });
+/** Selects an unambiguous previous section and a separately authored successor; the owner validates both source trees. */
+function planRequestedRelease(dataRoot, manifest, dataType, roots, version) {
+    const sections = Object.entries(manifest.sections).filter(([, section]) =>
+        section.kind === 'DATA_RELEASE' && section.dataType === dataType);
+    if (sections.length !== 1) throw new Error('Select the exact section with planForwardRelease for this owner and data type');
+    const [sectionCode, previous] = sections[0];
+    if (version === previous.version) return manifest;
+    const candidates = roots.filter(item => releases.releaseSequence(item) > releases.releaseSequence(previous) &&
+        !manifest.retainedRoots?.[item.sourceRoot] && !Object.values(manifest.sections).some(section => section.sourceRoot === item.sourceRoot));
+    if (candidates.length !== 1) throw new Error('Author one distinct successor source tree or select its exact path with planForwardRelease');
+    return project.planForwardRelease({ dataRoot, manifest, sectionCode, sourceRoot: candidates[0].sourceRoot, version });
 }
 
-function releaseRootsFor(dataRoot, dataType) {
-    if (!fs.existsSync(dataRoot)) return [];
-    let releasePattern = new RegExp('^' + dataType + '-v\\d{3}$');
-    let roots = fs.readdirSync(dataRoot, { withFileTypes: true })
-        .filter(entry => entry.isDirectory() && releasePattern.test(entry.name))
-        .map(entry => ({ sectionCode: entry.name, sourceRoot: entry.name, root: path.join(dataRoot, entry.name) }))
-        .sort((left, right) => left.sectionCode.localeCompare(right.sectionCode));
-    let legacyRoot = path.join(dataRoot, dataType);
-    if (fs.existsSync(legacyRoot)) roots.unshift({ sectionCode: dataType, sourceRoot: dataType, root: legacyRoot });
-    return roots;
-}
-
-function visit(folder) {
-    if (['.git', 'node_modules', 'docs'].includes(path.basename(folder))) return [];
-    let packagePath = path.join(folder, 'package.json');
-    let generated = [];
-    if (fs.existsSync(packagePath)) {
-        let packageMetadata = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-        if (packageMetadata.nodics && packageMetadata.name) {
-            let dataRoot = path.join(folder, 'data');
-            let manifestPath = path.join(dataRoot, 'manifest.json');
-            let aggregate = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : {
-                contractVersion: 0,
-                module: packageMetadata.name,
-                sections: {}
+const changes = [];
+for (const owner of project.shippingPackages(root)) {
+    const moduleRoot = path.resolve(root, owner.moduleRoot);
+    const dataRoot = path.join(moduleRoot, 'data');
+    const dataStat = fs.lstatSync(dataRoot, { throwIfNoEntry: false });
+    if (!dataStat) continue;
+    if (!dataStat.isDirectory()) throw new Error('Data must be a physical directory of the selected owner');
+    const manifestPath = path.join(dataRoot, 'manifest.json');
+    const manifestStat = fs.lstatSync(manifestPath, { throwIfNoEntry: false });
+    if (manifestStat && !manifestStat.isFile()) throw new Error('Data manifest must be a regular owner file');
+    let manifest = releases.readAggregateManifest({ name: owner.name, path: moduleRoot }, manifestPath) ||
+        { contractVersion: 2, module: owner.name, sections: {} };
+    let changed = false;
+    for (const dataType of types) {
+        const roots = releases.releaseRootsForDataType(dataRoot, dataType);
+        const key = owner.name + ':' + dataType;
+        if (requests.has(key)) {
+            const proposed = planRequestedRelease(dataRoot, manifest, dataType, roots, requests.get(key));
+            changed ||= proposed !== manifest;
+            manifest = proposed;
+            requests.delete(key);
+        }
+        const retained = releases.validateRetainedRoots(dataRoot, manifest);
+        for (const { sectionCode, sourceRoot } of roots) {
+            if (retained.has(sourceRoot)) continue;
+            const existing = manifest.sections[sectionCode];
+            const others = Object.entries(manifest.sections).filter(([code]) => code !== sectionCode).map(([, section]) => section);
+            if (!existing && others.some(section => section.kind === 'CONTENT_PACK' && section.contentPath?.split('/')[0] === sourceRoot)) continue;
+            if (existing && (existing.kind !== 'DATA_RELEASE' || existing.dataType !== dataType ||
+                (existing.sourceRoot !== undefined && existing.sourceRoot !== sourceRoot))) continue;
+            const claimed = new Set(others.filter(section => section.kind === 'DATA_RELEASE' && section.dataType === dataType)
+                .flatMap(section => Object.keys(section.files || {})));
+            const files = Object.fromEntries(Object.entries(releases.sourceRootFiles(dataRoot, sourceRoot))
+                .filter(([name]) => name !== sourceRoot + '/release.descriptor.json' && !claimed.has(name)));
+            if (existing && sameFileMap(existing.files, files)) continue;
+            if (existing && existing.version !== '0.0.0') throw new Error('Restore immutable release bytes before planning a successor: ' + key);
+            if (!Object.keys(files).length) {
+                if (existing) throw new Error('Declared release has no remaining source files: ' + key);
+                continue;
+            }
+            manifest.sections[sectionCode] = existing ? { ...existing, files } : {
+                kind: 'DATA_RELEASE', dataType, sourceRoot, version: '0.0.0',
+                description: (owner.nodics.displayName || owner.name) + ' ' + dataType + ' data', files
             };
-            if (![0, 2].includes(aggregate.contractVersion) || aggregate.module !== packageMetadata.name ||
-                !aggregate.sections || typeof aggregate.sections !== 'object') {
-                throw new Error('Aggregate data manifest is incompatible: ' + manifestPath);
-            }
-            let contentOwnedRoots = new Set(Object.values(aggregate.sections)
-                .filter(section => section && section.kind === 'CONTENT_PACK' && section.contentPath)
-                .map(section => String(section.contentPath).split('/')[0]));
-            const retainedRoots = releasePolicy.validateRetainedRoots(dataRoot, aggregate);
-            let changed = false;
-            for (let dataType of dataTypes) {
-                for (let releaseRoot of releaseRootsFor(dataRoot, dataType)) {
-                    if (retainedRoots.has(releaseRoot.sourceRoot)) continue;
-                    if (contentOwnedRoots.has(releaseRoot.sourceRoot) && !aggregate.sections[releaseRoot.sectionCode]) continue;
-                    let contributionFiles = new Set(Object.entries(aggregate.sections)
-                        .filter(([sectionCode, contribution]) => sectionCode !== releaseRoot.sectionCode && contribution &&
-                            contribution.kind === 'DATA_RELEASE' && contribution.dataType === dataType)
-                        .flatMap(([, contribution]) => Object.keys(contribution.files || {}))
-                        .map(file => file.startsWith(releaseRoot.sourceRoot + '/') ? file.slice(releaseRoot.sourceRoot.length + 1) : file));
-                    let releaseFiles = filesBelow(releaseRoot.root).filter(file =>
-                        file !== 'release.descriptor.json' && !contributionFiles.has(file));
-                    if (releaseFiles.length === 0) continue;
-                    let files = Object.fromEntries(releaseFiles.map(file => [
-                        releaseRoot.sourceRoot + '/' + file,
-                        hash(path.join(releaseRoot.root, file))
-                    ]));
-                    let section = {
-                        kind: 'DATA_RELEASE',
-                        dataType: dataType,
-                        sourceRoot: releaseRoot.sourceRoot,
-                        version: '0.0.0',
-                        description: (packageMetadata.nodics.displayName || packageMetadata.name) + ' ' + dataType + ' data',
-                        files: files
-                    };
-                    let existing = aggregate.sections[releaseRoot.sectionCode];
-                    if (existing) {
-                        if (!sameFileMap(existing.files, files)) {
-                            let requestedVersion = requestedReleases.get(packageMetadata.name + ':' + dataType);
-                            if (requestedVersion && requestedVersion !== existing.version) {
-                                section.version = requestedVersion;
-                                aggregate.sections[releaseRoot.sectionCode] = Object.assign({}, existing, section);
-                                changed = true;
-                                continue;
-                            }
-                            if (existing.version === '0.0.0') {
-                                aggregate.sections[releaseRoot.sectionCode] = Object.assign({}, existing, section, { version: '0.0.0' });
-                                changed = true;
-                                continue;
-                            }
-                            throw new Error('Data release changed without an intentional manifest section version update: ' + manifestPath + '#' + releaseRoot.sectionCode);
-                        }
-                        continue;
-                    }
-                    aggregate.sections[releaseRoot.sectionCode] = section;
-                    changed = true;
-                }
-            }
-            if (changed) {
-                fs.writeFileSync(manifestPath, JSON.stringify(aggregate, null, 4) + '\n');
-                generated.push(path.relative(root, manifestPath));
-            }
+            changed = true;
         }
     }
-    for (let entry of fs.readdirSync(folder, { withFileTypes: true })) {
-        if (entry.isDirectory()) generated.push(...visit(path.join(folder, entry.name)));
+    if (changed) {
+        manifest.contractVersion = 2;
+        changes.push({ manifestPath, manifest });
     }
-    return generated;
 }
-
-let generated = visit(root);
-console.log('Generated data release manifests: ' + generated.length);
+if (requests.size) throw new Error('The requested release owner or source data is unavailable');
+for (const { manifestPath, manifest } of changes) fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 4) + '\n');
+console.log('Generated data release manifests: ' + changes.length);

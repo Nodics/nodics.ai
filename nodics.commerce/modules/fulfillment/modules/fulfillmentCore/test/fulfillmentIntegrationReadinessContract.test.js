@@ -5,6 +5,14 @@
  *  LICENSE file in the root directory of this source tree.
  */
 
+/**
+ * @module fulfillmentCore/test/fulfillmentIntegrationReadinessContract.test
+ * @description Checks Fulfillment integration readiness for carrier, warehouse and dispatch dependencies.
+ * @layer test
+ * @owner fulfillmentCore
+ * @override Extend the fulfillmentCore test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -56,4 +64,17 @@ test('Fulfillment integration readiness rejects carrier declarations without sec
             'productionTrafficApproved'
         ]
     });
+});
+
+test('Absent descriptors and malformed certification evidence produce readiness diagnostics', () => {
+    for (const candidate of [undefined, null, false, [], 'missing']) {
+        const result = readiness.validateAdapter(candidate);
+        assert.equal(result.ready, false);
+        assert(result.missing.includes('adapter'));
+    }
+    const invalid = readiness.validateAdapter({ providerCode: ' ', certifiedBy: {}, liveEvidenceReference: true, certifiedAt: 'invalid-instant' });
+    for (const key of ['providerCode', 'certifiedBy', 'liveEvidenceReference', 'certifiedAt']) assert(invalid.missing.includes(key));
+    for (const certifiedAt of [new Date('2026-08-15T10:00:00Z'), Date.parse('2026-08-15T10:00:00Z')]) {
+        assert(!readiness.validateAdapter({ certifiedAt }).missing.includes('certifiedAt'));
+    }
 });

@@ -10,9 +10,11 @@
  */
 /**
  * @module profile/test/enterpriseMembershipContract
- * @description Owner-injected fixtures for canonical credentials, private mutation guards and qualified team serialization; not installed persistence or browser acceptance.
+ * @description Owner-injected fixtures for canonical credentials, private mutation guards and qualified team
+ *   serialization; not installed persistence or browser acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -79,7 +81,7 @@ test('credential reads stay at the immutable original tenant and credential ID',
         get: async (request) => {
             calls.push(request);
             return {
-                code: 'SUC_READ',
+                code: 'SUC_FIND_00000',
                 result: [
                     {
                         loginId: 'person@example.test',
@@ -166,7 +168,7 @@ test('a completed team command can only be resumed with the original actor and i
                 skipItemCache: true
             });
             return {
-                code: 'SUC_READ',
+                code: 'SUC_FIND_00000',
                 result: [
                     {
                         code: 'target',
@@ -211,7 +213,7 @@ test('a pending operation is not stolen by another operation or an elapsed clock
     const m = fixture();
     SERVICE.DefaultEnterpriseService = {
         get: async () => ({
-            code: 'SUC_READ',
+            code: 'SUC_FIND_00000',
             result: [
                 {
                     code: 'target',
@@ -271,28 +273,28 @@ test('password invalidation follows the credential reference, not a same-email a
     SERVICE.DefaultPasswordService = {
         get: async (request) => {
             reads.push(request);
-            return { code: 'SUC_READ', result: [{ _id: 'credential-1' }] };
+            return { code: 'SUC_FIND_00000', result: [{ _id: 'credential-1' }] };
         }
     };
     SERVICE.DefaultEmployeeService = {
         get: async (request) => {
             reads.push(request);
-            return { code: 'SUC_READ', result: [] };
+            return { code: 'SUC_FIND_00000', result: [] };
         }
     };
     SERVICE.DefaultCustomerService = {
         get: async (request) => {
             reads.push(request);
             return {
-                code: 'SUC_READ',
+                code: 'SUC_FIND_00000',
                 result: [{ _id: 'original-customer', password: 'credential-1' }]
             };
         },
         update: async (request) => {
             writes.push(request);
             return {
-                code: 'SUC_UPDATE',
-                result: { acknowledged: true, matchedCount: 1 }
+                code: 'SUC_UPD_00000',
+                result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
             };
         }
     };

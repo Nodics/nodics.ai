@@ -20,15 +20,44 @@ const { isDeepStrictEqual } = require("node:util");
  * finalization.
  * Failure behavior: Unqualified transport, incomplete holdings or substituted receipt rejects; no guessed
  * carbon or success fallback.
- * Exported members: remote, inspect, command, receipt, reserve, transfer, finalize, release.
+ * Exported members: receiver, remote, inspect, command, receipt, reserve, transfer, finalize, release.
  * @owner digitalCore
  * @layer service
  * @override Select transport through owner config and preserve component identity and transfer-lock
  * semantics in overrides.
  * @see ../../llm/contracts/bundle-holdings-and-gifts.md
  */
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const configuration = require("../utils/configuration");
 module.exports = {
   retainsTransferLock: true,
+  /**
+   * Qualifies one admitted Carbon transport from the declared peer graph.
+   * @param {Object} policy Effective component transport.
+   * @param {string} path Fixed owner API path.
+   * @returns {Object|undefined} Pinned peer without granting route permissions or qualifying a lot.
+   */
+  receiver: function (policy, path) {
+    const identity = CONFIG.get("runtimeIdentity");
+    if (CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
+        !Array.isArray(identity?.remoteModules) || !identity.remoteModules.includes("wasteCarbon") ||
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true) return undefined;
+    const category = {
+      "/carbon/holdings": "carbonRead", "/carbon/operations/lookup": "carbonRead",
+      "/carbon/reservations": "carbonInternal", "/carbon/transfers": "carbonInternal",
+      "/carbon/transfers/finalize": "carbonInternal", "/carbon/releases": "carbonInternal",
+    }[path];
+    if (category !== "carbonRead" && category !== "carbonInternal") return undefined;
+    const peer = SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(
+      "wasteCarbon", policy.targetAuthority, {
+        connectionName: policy.connectionName,
+        ownerContribution: { path: ["apiExposure", "categories", category], expected: { enabled: true } },
+      });
+    if (!peer || peer.runtimeRole?.publication !== "OPERATIONAL" ||
+        peer.projectCode !== identity.projectCode || peer.environment !== identity.environmentCode ||
+        !peer.server || peer.server === identity.serverCode || !peer.connectionName) return undefined;
+    return peer;
+  },
   /**
    * Uses the qualified configured Waste runtime and original component identity.
    * @param {Object} r Admitted tenant and correlation context for the original bundle component.
@@ -43,15 +72,23 @@ module.exports = {
    */
   remote: async function (r, path, body) {
     const p = CONFIG.get("digitalCore")?.bundles?.carbon;
-    if (p?.qualified !== true || !p.connectionName || (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0 ||
+    if ((p?.qualified !== true && p?.qualified !== null) || !configuration.optionalPeer(p) ||
+        (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) =>
+          !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+        !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0 ||
         !Number.isSafeInteger(p.maximumHoldingPages) || p.maximumHoldingPages < 1) throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE");
+    const peer = p.qualified === null ? this.receiver(p, path) : undefined;
+    if (p.qualified === null && !peer) throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE");
+    const targetAuthority = peer
+      ? { ...p.targetAuthority, server: peer.server, environment: peer.environment } : p.targetAuthority;
     let result;
     try {
       result = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: "wasteCarbon",
-        connectionName: p.connectionName, targetAuthority: p.targetAuthority, apiName: path, methodName: "POST",
+        connectionName: peer?.connectionName || p.connectionName, targetAuthority, apiName: path, methodName: "POST",
         tenant: r.tenant, request: { tenant: r.tenant }, requestBody: body,
         header: { "Idempotency-Key": body.operationKey, "X-Correlation-Id": r.correlationId || body.operationKey },
-        timeoutMs: p.timeoutMilliseconds, maxAttempts: 1 });
+        timeoutMs: p.timeoutMilliseconds, maxAttempts: 1, followRedirects: false,
+        secureTransport: { required: true } });
     } catch (error) {
       const diagnostic = error?.metadata?.runtimeInvocationDiagnostic;
       const httpStatus = error?.metadata?.remoteHttpFailure?.httpStatus ?? error?.status;
@@ -63,14 +100,9 @@ module.exports = {
       // Forward only fixed adapter stages, never remote errors, tokens or diagnostic metadata.
       throw new CLASSES.NodicsError("ERR_DIGITAL_CARBON_" + stage);
     }
-    for (let n = 0; n < 8 && result; n++) {
-      if (result.error || result.success === false || result.acknowledged === false || /^ERR_/.test(result.code || "") ||
-          result.errors && (!Array.isArray(result.errors) || result.errors.length)) throw new CLASSES.NodicsError("ERR_DIGITAL_CARBON_EVIDENCE");
-      if (result.data !== undefined) result = result.data;
-      else if (result.result !== undefined) result = result.result;
-      else break;
-    }
-    return result;
+    const evidence = confirmedModuleResponsePayload(result, 8);
+    if (evidence === undefined) throw new CLASSES.NodicsError("ERR_DIGITAL_CARBON_EVIDENCE");
+    return evidence;
   },
   /**
    * Reads realized available quantity from complete bounded owner holdings, never impact estimates or reward
@@ -92,12 +124,14 @@ module.exports = {
       throw new Error("Canonical carbon lot is required");
     const exact = SERVICE.DefaultExactAmountService;
     if (!exact?.compare) throw new Error("Exact quantity owner is unavailable");
+    const ownerRef = structuredClone(input.ownerRef);
     let total, found, count = 0;
     const seen = new Set();
     for (let page = 1; ; page++) {
       if (page > CONFIG.get("digitalCore").bundles.carbon.maximumHoldingPages) throw new CLASSES.NodicsError("ERR_DIGITAL_CARBON_HOLDINGS");
-      const result = await this.remote(r, "/carbon/holdings", { ownerRef: input.ownerRef, page });
-      if (!Array.isArray(result?.items) || !Number.isSafeInteger(result.total) || result.total < 0 || result.page !== page ||
+      const result = await this.remote(r, "/carbon/holdings", { ownerRef: structuredClone(ownerRef), page });
+      if (!isDeepStrictEqual(result?.ownerRef, ownerRef) || !isDeepStrictEqual(input.ownerRef, ownerRef) ||
+          !Array.isArray(result?.items) || !Number.isSafeInteger(result.total) || result.total < 0 || result.page !== page ||
           !Number.isSafeInteger(result.limit) || result.limit < 1 || result.items.length > result.limit ||
           total !== undefined && total !== result.total) throw new CLASSES.NodicsError("ERR_DIGITAL_CARBON_HOLDINGS");
       total = result.total;
@@ -111,7 +145,7 @@ module.exports = {
       if (count === total) break;
     }
     return { available: !!found && found.state === "REALIZED" && found.unitOfMeasure === c.unitOfMeasure &&
-      exact.compare(found.available, c.quantity) >= 0, ownerRef: input.ownerRef, revision: found?.revision };
+      exact.compare(found.available, c.quantity) >= 0, ownerRef, revision: found?.revision };
   },
   /**
    * Binds the existing Carbon command to the immutable Digital manifest.

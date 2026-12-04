@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Selects the provenance successor including matching Staged search metadata. */
+/**
+ * @module config/data/docs-v001/headers/100_configDocumentationRelease003ContentPackHeader
+ * @owner config
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Selects the provenance successor including matching Staged search metadata. */
 module.exports = {
   "cms": {
     "configDocumentationNodeData": {

@@ -19,6 +19,13 @@ Handshake capability is not proof of a completed durable write: every operation
 must acknowledge the requested policy. See the
 [durability contract](llm/contracts/README.md#internal-durable-journal-persistence).
 
+For ordinary multi-record updates, returned models project the normalized MongoDB
+assignments onto the selected pre-write rows. A field replaced with an object or array
+returns the replacement as stored. Dotted assignments retain siblings. A missing
+write acknowledgement, a competing selector miss or an operation that requires
+the database to calculate a value cannot supply projected models. Use the existing
+single-document compare-and-set method when an atomic postimage is required.
+
 ## Offline Installed Version Migration
 
 `DefaultMongodbInstalledVersionMigrationService` supplies bounded, checkpointed
@@ -96,6 +103,8 @@ enabling hierarchical AI budgets or another multi-record atomic capability.
 4. Generated services call provider-neutral database abstractions.
 5. MongoDB model functions translate those requests into MongoDB operations such as `find`, `findOneAndUpdate`, `insertOne`, `updateMany`, and `deleteMany`.
 
+The MongoDB adapter returns a client to the database registry after it connects, lists collections and discovers topology capabilities. If acquisition fails, the adapter closes its provisional client and returns the original failure. If the first close also fails, the database lifecycle retains a cleanup callback for shutdown to retry. The failed client stays unavailable to readers. Startup diagnostics report the operation without printing the connection URI, which may contain credentials.
+
 ## Configuration
 
 MongoDB configuration must remain layered. Do not hardcode project database names, credentials, cluster URLs, TLS settings, or pool settings in source code.
@@ -154,14 +163,14 @@ Focused transaction tests:
 ```bash
 node nodics.foundation/modules/nDatabase/database/test/databaseTransactionContract.test.js
 node nodics.foundation/modules/nDatabase/mongodb/test/mongodbTransactionContract.test.js
-node nodics.assistant/modules/providers/test/aiMongoHierarchyRepositoryContract.test.js
+node --test nodics.copilot/modules/copilotProviders/modules/copilotProvider/test/copilotBudgets.test.js
 ```
 
 Run:
 
 ```bash
-npm run test:config
-npm run test:generated
+npm run test:suite -- --suite=config
+npm run test:suite -- --suite=generated
 npm run test:basic
 npm run quality:docs
 ```
@@ -196,3 +205,10 @@ DERIVED path fails closed without an exact stored deployment/server binding.
 Structured connection-string parsing supplies non-secret endpoint fingerprints;
 password rotation alone does not change them. Profile persistence/transport and
 installed physical-cluster identity proof remain separate integration gates.
+
+Index reconciliation inherits `cleanOrphan` from the selected module and
+tenant's database handle. A per-call Boolean overrides that selection.
+False preserves unrelated indexes. A malformed selection stops reconciliation
+before index discovery or mutation.
+
+MongoDB derives document identity from the effective schema field marked `primary`. Secondary indexes retain their own keys and uniqueness settings. A schema with a primary field receives its unique index even when it adds no secondary indexes. Existing collections are checked by the ordinary index reconciliation and adoption process.

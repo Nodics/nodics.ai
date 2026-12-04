@@ -12,7 +12,7 @@
 /**
  * @module nTest/service/tooling/defaultLiveTestTenantGuardService
  * @description Guards live and destructive test execution from missing tenant selection or accidental use of protected tenants.
- * @layer tooling
+ * @layer service
  * @owner nTest
  * @override Projects may configure protected tenants through environment variables or explicitly replace the owning test command.
  */

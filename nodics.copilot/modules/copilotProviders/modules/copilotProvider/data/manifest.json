@@ -2,11 +2,43 @@
   "contractVersion": 2,
   "module": "copilotProvider",
   "sections": {
+    "platformBudget": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.1",
+      "displayName": "Platform administrator Copilot budget",
+      "description": "Insert the default Enterprise token pool and the existing Platform administrator's allocation.",
+      "owningDomain": "copilotProvider",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "selectionPolicy": "DEFAULT",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "COPILOT_BUDGET_BOOTSTRAP",
+      "files": {
+        "init-v001/records/accounting/copilotBootstrapBudget.json": "7b0e6376c238be5d54713a1f5bf9c4770fd57c11901ee6f687140086038456a8"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "profile",
+          "sectionCode": "init-v001",
+          "version": "0.0.10",
+          "checksum": "02205db6393b2aa4a93ee291945910181206bd440bf758542317bcfa9fe83464"
+        }
+      ]
+    },
     "documentation": {
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "copilotProvider",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +60,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "a1e62d520f26d56adaca4afc78bbe6fcb8f319f01b775793347786db741cb683",
+      "releaseChecksum": "26d3e8f2bfb3053a3bbc9b8fd130d2cf26b3264c8c55d71aec34c95424dbdc6e",
       "generatedHashes": {
-        "docs-v001/records/documentation/copilotProviderDocumentationComponentData.js": "1c26283b572a21f03c34709373663195d4141e40dd40e3c6f8f0866eb3bc9dbe",
-        "docs-v001/records/documentation/copilotProviderDocumentationPageMetadataData.js": "39645596b3f6e403455c166873bb655d31d3b5594c368ddba01470f8dfdc81dc",
-        "docs-v001/records/documentation/copilotProviderDocumentationNodeData.js": "bc476b1420b4c771c36d305616e1c17b05f2286b1e4da7d94d92f1c6f31dc9de",
-        "docs-v001/records/documentation/copilotProviderDocumentationPageData.js": "6e57f6108d67eafe029ac1203e3240798abb4ce295d19d98baa312faf658c923",
-        "docs-v001/records/documentation/copilotProviderDocumentationRouteData.js": "7fe66dae5eb4de59be6a9e9ef44b5e64699c0852b06867ed72c1462c1e3a0638",
-        "docs-v001/records/documentation/copilotProviderDocumentationSearchMetadataData.js": "596110ec713ceaf5c328273c96c2af9436c7a21dcd1e41fd11c83cacde4435f5",
-        "docs-v001/records/documentation/copilotProviderDocumentationPublicationStateData.js": "8989da577baec5219f9fe7618301c75c3157ced567e3321fef9b6b450f3ab7d0",
-        "docs-v001/headers/100_copilotProviderDocumentationContentPackHeader.js": "31b7f1a4dc78943e7fe59223dcc4f9d3a3712ffd1b96e084f621d17d31b88892"
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease003ComponentData.js": "77685423e02e99ff86ff59fa2540c4a2bc23d06b86e5da8ac86170ceb48b6c7b",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease003PageMetadataData.js": "0862de517964092980e82092ec62f0e15556e5bd3ec0a3191b57edbf5c04f568",
+        "docs-v001/records/documentation/copilotProviderDocumentationNodeData.js": "512efcccec9e5f43f065c0a0af4ca758686bc6f6086bb6146a967a1dde58ae13",
+        "docs-v001/records/documentation/copilotProviderDocumentationPageData.js": "7dce7f8f8a484f9b49736fd78e54cfe40bf6029a67fe155584ac8953a8b825d2",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease002RouteData.js": "2aa00f071973de7d3de789642a428f95d49f53bf95e6579efc8806f39eeef2ee",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease003SearchMetadataData.js": "951c9e553cfa52f5312e9ae6c4d934c9085b5015e09f691bae65d234a0f546b8",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease003PublicationStateData.js": "7142cfe237467046d1ac9c78e4a1bc598ea77ae135b01da20cbc3f926737c9a8",
+        "docs-v001/headers/100_copilotProviderDocumentationRelease003ContentPackHeader.js": "6dd4f96604eb47616dbe5b4bf499eff30cb2419cfb1ccf1a77272ccda96e6c8a"
       },
       "includes": [
         {

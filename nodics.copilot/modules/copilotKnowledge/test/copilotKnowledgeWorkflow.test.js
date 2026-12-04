@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeWorkflow.test
+ * @description Verifies that a Knowledge workflow claim remains bound to the published source and original
+ *   Process authority.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Uses the real policy/group/runtime-principal contracts with an isolated Process claim and ingestion double. No schedules or indexes are provisioned. */
 'use strict';
 const { test, beforeEach } = require('node:test');
@@ -194,6 +203,105 @@ test('a single Process claim uses exact published source context and original se
     assert.equal(writes.length, 1);
 });
 
+test('Knowledge-owned refresh uses its private route and exact Process owner without enabling the employee API', async () => {
+    const definition = require('../data/init-v001/records/process/knowledgeSourceRefreshData').definitions[0];
+    const routing = require('../src/router/routers').copilotKnowledge.workflowActions.refreshKnowledge;
+    const controller = require('../src/controller/defaultCopilotKnowledgeWorkflowController');
+    assert.equal(routing.operation, 'refresh');
+    assert.equal(routing.requestPrivacy.sensitive, true);
+    assert.deepEqual(routing.authTokenTypes, ['service']);
+    assert.deepEqual(definition.policy.contextAllowlist, ['sourceCode', 'expectedPolicyDigest']);
+    configuration.api.enabled = false;
+    configuration.knowledge.workflowRefresh.enabled = false;
+    delete configuration.knowledge.workflowRefresh.actionAuthority.connectionName;
+    assert.equal(Object.hasOwn(require('../config/properties').copilot.knowledge.workflowRefresh.actionAuthority, 'connectionName'), false);
+    configuration.knowledge.workflowRefresh.assignments = [];
+    execution.instance.definitionCode = definition.code;
+    const target = { publication: 'OPERATIONAL', server: 'process', environment: 'test' };
+    const routePermission = 'auth.internal.token.read';
+    CONFIG.get = name => name === 'authSecurity' ? { internalToken: { routePermission } } : configuration;
+    request.authData.permissions = [routePermission, 'copilot.knowledge.restricted.read'];
+    request.authData.runtimeScope.assignmentCode = serviceToken.runtimeDeploymentGrantCode(target.environment, target.server);
+    const assignment = {
+        definitionCode: definition.code, enterpriseCode: request.authData.entCode, instanceCode: request.authData.runtimeInstanceId,
+        serverCode: target.server, sourceCode: execution.instance.context.sourceCode, version: execution.instance.version,
+    };
+    let entries = [], revoked = false;
+    SERVICE.DefaultRuntimeReceiverApprovalService = {
+        async open(input, owner, scope) {
+            assert.equal(input, request);
+            assert.equal(owner, 'copilotKnowledge');
+            assert.equal(scope, 'workflowSourceRefresh');
+            return { entries: structuredClone(entries) };
+        },
+        async assertCurrent(proof, input, owner, scope) {
+            assert.equal(input, request);
+            assert.equal(owner, 'copilotKnowledge');
+            assert.equal(scope, 'workflowSourceRefresh');
+            assert.deepEqual(proof.entries, entries);
+            if (revoked) throw Error('Owner withdrew approval');
+        },
+    };
+    const placement = {
+        projectCode: 'project', environmentCode: target.environment, serverCode: target.server,
+        instanceCode: request.authData.runtimeInstanceId, modules: ['workflow'], remoteModules: [],
+    };
+    SERVICE.DefaultDeploymentModuleOwnershipService = {
+        runtimeTopology: () => [placement],
+        staticModuleReceiver(moduleName, authority, options) {
+            assert.equal(moduleName, 'workflow');
+            assert.deepEqual(authority, options ? target : { publication: 'OPERATIONAL' });
+            if (options) assert.deepEqual(options, { connectionName: 'declared-process' });
+            return { projectCode: 'project', connectionName: 'declared-process', server: target.server, environment: target.environment };
+        },
+    };
+    SERVICE.DefaultModuleService.invokeModule = async (input) => {
+        claims.push(input);
+        return { code: 'SUC_PROCESS_00000', data: structuredClone(execution) };
+    };
+    SERVICE.DefaultLoggerService = { assertSensitiveRequest() { throw Error('Private request required'); } };
+    await assert.rejects(controller.refresh(request), /Private request required/);
+    assert.equal(claims.length, 0);
+    SERVICE.DefaultLoggerService.assertSensitiveRequest = (input) => assert.equal(input.tenant, request.tenant);
+    await assert.rejects(controller.refresh({
+        ...request, authData: { ...request.authData, modules: ['copilotKnowledge'] },
+    }), { code: 'ERR_CPK_00017' });
+    await assert.rejects(controller.refresh({
+        ...request, authData: { ...request.authData, permissions: ['copilot.knowledge.source.manage'] },
+    }), { code: 'ERR_CPK_00017' });
+    await assert.rejects(controller.refresh(request), { code: 'ERR_CPK_00017' });
+    entries = [{ ...assignment, enterpriseCode: 'other-enterprise' }];
+    await assert.rejects(controller.refresh(request), { code: 'ERR_CPK_00017' });
+    assert.equal(claims.length, 0, 'Absent and foreign scope approvals cannot claim');
+    entries = [assignment];
+    placement.instanceCode = 'other-instance';
+    await assert.rejects(controller.refresh(request), { code: 'ERR_CPK_00017' });
+    assert.equal(claims.length, 0, 'A foreign instance or missing signed Workflow authority never claims');
+    placement.instanceCode = request.authData.runtimeInstanceId;
+    const result = await controller.refresh(request);
+    assert.equal(result.data.adapter, 'copilotKnowledge.refreshKnowledge');
+    assert.equal(claims[0].requestBody.actionKey, result.data.adapter);
+    assert.equal(claims[0].connectionName, 'declared-process');
+    assert.deepEqual(claims[0].targetAuthority, target);
+    assert.deepEqual(claims[0].secureTransport, { required: true });
+    assert.equal(claims[0].followRedirects, false);
+    assert.equal(writes.length, 1);
+    assert.ok(writes[0].securityContext.permissions.includes('copilot.knowledge.source.manage'));
+    assert.ok(!writes[0].authData.permissions.includes('copilot.knowledge.source.manage'));
+    revoked = true;
+    await assert.rejects(writes[0].assertCurrent(), /Owner withdrew approval/);
+    await assert.rejects(controller.refresh(request), { code: 'ERR_CPK_00017' });
+    assert.equal(claims.length, 1, 'A revoked owner approval blocks the next claim');
+    revoked = false;
+
+    execution.instance.definitionCode = 'refresh-docs';
+    await assert.rejects(controller.refresh(request), { code: 'ERR_CPK_00017' });
+    assert.equal(writes.length, 1, 'An old definition cannot cross the new action boundary');
+    SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver = () => undefined;
+    await assert.rejects(controller.refresh(request), { code: 'ERR_CPK_00017' });
+    assert.equal(claims.length, 2, 'Ambiguous Process ownership never claims a handle');
+});
+
 test('unverified principals, caller source overrides, disabled policy and missing management grants never claim', async () => {
     for (const patch of [
         { tokenType: 'access' },
@@ -246,6 +354,17 @@ test('contradictory or partial claim envelopes cannot authorize ingestion or ret
             assert.equal(writes.length, 0);
         }
     }
+});
+
+test('a successful unrelated owner operation cannot claim the original Process execution', async () => {
+    let calls = 0;
+    SERVICE.DefaultModuleService.invokeModule = async () => {
+        calls++;
+        return { code: 'SUC_FIND_00000', data: structuredClone(execution) };
+    };
+    await assert.rejects(workflow.refresh(request));
+    assert.equal(calls, 1);
+    assert.equal(writes.length, 0);
 });
 
 test('foreign or stale execution evidence and lost claim acknowledgements never ingest', async () => {

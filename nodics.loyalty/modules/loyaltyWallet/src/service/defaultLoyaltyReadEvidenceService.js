@@ -44,32 +44,36 @@ module.exports = {
   /**
    * Uses the canonical runtime principal contract and independently checks scope and literal read permission.
    * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
-   * @returns {Object} Private invocation-scoped read context; cannot be reused outside this public call.
+   * @returns {Promise<Object>} Private invocation-scoped read context; cannot be reused outside this public call.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  authorize: function (request) {
+  authorize: async function (request) {
     if (SERVICE.DefaultModuleService?.isLocalModuleActive?.("loyaltyWallet") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") this.fail();
     if (invocations.getStore()?.active !== true || invocations.getStore().request !== request) this.fail();
     if (SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(request) !== true) this.fail();
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "loyaltyApi");
     const enterpriseCode = request.payload?.enterpriseCode ?? auth.entCode;
-    const policy = CONFIG.get("loyalty")?.api?.readEvidence;
+    const policy = structuredClone(CONFIG.get("loyalty", auth.tenant)?.api?.readEvidence);
+    const originalAuth = structuredClone(auth), payload = structuredClone(request.payload);
     const delegated = enterpriseCode !== auth.entCode;
     if (auth.principalType !== "service" || auth.isSystem || !auth.permissions?.includes("loyalty.wallet.read") || !this.identifier(enterpriseCode) ||
         (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
         [request.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
         [request.enterpriseCode, request.entCode, request.httpRequest?.headers?.["x-enterprise-code"]].some(value => value !== undefined && value !== auth.entCode) ||
         Object.keys(request.query || {}).length) this.fail();
+    let approval;
     if (delegated) {
-      const grants = (Array.isArray(policy?.callers) ? policy.callers : []).filter(g => g.tenant === auth.tenant &&
+      try { approval = await SERVICE.DefaultRuntimeReceiverApprovalService.open(request, "loyaltyWallet", "readEvidence"); }
+      catch (_) { this.fail(); }
+      const grants = approval.entries.filter(g => g && g.tenant === auth.tenant &&
         g.principalEnterpriseCode === auth.entCode && g.enterpriseCode === enterpriseCode && g.serviceId === auth.serviceId &&
         ["projectCode", "environmentCode", "serverCode", "instanceCode", "assignmentCode"].every(k => this.identifier(g[k]) && g[k] === auth.runtimeScope[k]) &&
         g.instanceCode === auth.runtimeInstanceId && g.environmentCode === NODICS.getSelectedEnvironmentName());
-      if (grants.length !== 1) this.fail();
+      if (grants.length !== 1 || !isDeepStrictEqual(request.authData, originalAuth) || !isDeepStrictEqual(request.payload, payload)) this.fail();
     }
     const r = { tenant: auth.tenant, enterpriseCode, authData: structuredClone(auth) };
-    admissions.set(r, { request, payload: structuredClone(request.payload), auth: structuredClone(auth), enterpriseCode, delegated, policy: structuredClone(policy) });
+    admissions.set(r, { request, payload, auth: originalAuth, enterpriseCode, delegated, policy, approval });
     invocations.getStore().context = r;
     return r;
   },
@@ -77,12 +81,12 @@ module.exports = {
    * Validates exact scalar selectors only; consumers cannot supply query operators, storage context or policy.
    * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
    * @param {string} kind Fixed operation or evidence discriminator.
-   * @returns {*} Validates exact scalar selectors only; consumers cannot supply query operators, storage context or policy.
+   * @returns {Promise<Object>} Exact read context and scalar selectors.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  selectors: function (request, kind) {
-    const r = this.authorize(request), p = request.payload;
+  selectors: async function (request, kind) {
+    const r = await this.authorize(request), p = request.payload;
     const common = [...(kind === "unit" ? [] : ["ownerType", "ownerCode"]), "programCode", "rewardTypeCode", ...(p?.enterpriseCode !== undefined ? ["enterpriseCode"] : [])];
     const fields = kind === "unit" ? common
       : kind === "wallet" ? [...common, ...(p && Object.hasOwn(p, "walletCode") ? ["walletCode"] : [])]
@@ -117,9 +121,16 @@ module.exports = {
       isDeepStrictEqual(admitted.request.authData, admitted.auth) && isDeepStrictEqual(r.authData, admitted.auth) &&
       [admitted.request.enterpriseCode, admitted.request.entCode, admitted.request.httpRequest?.headers?.["x-enterprise-code"]]
         .every(value => value === undefined || value === admitted.auth.entCode) &&
-      (!admitted.delegated || isDeepStrictEqual(CONFIG.get("loyalty")?.api?.readEvidence, admitted.policy) &&
+      (!admitted.delegated || isDeepStrictEqual(CONFIG.get("loyalty", admitted.auth.tenant)?.api?.readEvidence, admitted.policy) &&
         NODICS.getSelectedEnvironmentName() === admitted.auth.runtimeScope.environmentCode);
-    if (!unchanged()) this.fail();
+    const current = async () => {
+      if (!unchanged()) this.fail();
+      if (admitted.approval) {
+        try { await SERVICE.DefaultRuntimeReceiverApprovalService.assertCurrent(admitted.approval); } catch (_) { this.fail(); }
+        if (!unchanged()) this.fail();
+      }
+    };
+    await current();
     const operation = SERVICE.DefaultLoyaltyRewardOperationService;
     const expectedQuery = structuredClone(query);
     const request = operation.serviceRequest(r, { query: structuredClone(query), pageSize: 2 });
@@ -128,6 +139,7 @@ module.exports = {
     const storageAuth = structuredClone(request.authData);
     let result;
     try { result = await SERVICE[serviceName].get(request); } catch (_) { this.fail(); }
+    await current();
     // Generated get adds only these paging fields to the requested bounded first page.
     const expectedPage = { pageSize: 2, pageNumber: 1 };
     const boundedPage = [expectedPage, { ...expectedPage, limit: 2, skip: 0, snapshot: false }]
@@ -203,7 +215,7 @@ module.exports = {
     const invocation = { request, active: true };
     try {
       return await invocations.run(invocation, async () => {
-        const { r, p } = this.selectors(request, "unit");
+        const { r, p } = await this.selectors(request, "unit");
         const before = await this.readUnit(r, p), after = await this.readUnit(r, p);
         if (!isDeepStrictEqual(before, after)) this.fail();
         return after;
@@ -223,7 +235,7 @@ module.exports = {
     const invocation = { request, active: true };
     try {
       return await invocations.run(invocation, async () => {
-        const { r, p } = this.selectors(request, "wallet"), wallet = await this.wallet(r, p.walletCode, p, !Object.hasOwn(p, "walletCode"));
+        const { r, p } = await this.selectors(request, "wallet"), wallet = await this.wallet(r, p.walletCode, p, !Object.hasOwn(p, "walletCode"));
         const balances = await this.rows(r, "DefaultLoyaltyWalletRewardBalanceService", { walletCode: wallet.code, programCode: p.programCode, rewardTypeCode: p.rewardTypeCode });
         return { contractVersion: 1, tenant: r.tenant, enterpriseCode: r.enterpriseCode, ownerType: p.ownerType, ownerCode: p.ownerCode,
           programCode: p.programCode, rewardTypeCode: p.rewardTypeCode,
@@ -245,7 +257,7 @@ module.exports = {
     const invocation = { request, active: true };
     try {
       return await invocations.run(invocation, async () => {
-        const { r, p } = this.selectors(request, "reservation");
+        const { r, p } = await this.selectors(request, "reservation");
         const reservations = await this.rows(r, "DefaultRewardReservationService", {
           code: p.reservationCode, programCode: p.programCode, rewardTypeCode: p.rewardTypeCode,
         });
@@ -275,7 +287,7 @@ module.exports = {
     const invocation = { request, active: true };
     try {
       return await invocations.run(invocation, async () => {
-        const { r, p } = this.selectors(request, "redemption");
+        const { r, p } = await this.selectors(request, "redemption");
         const redemptions = await this.rows(r, "DefaultRewardRedemptionService", {
           code: p.redemptionCode, programCode: p.programCode, rewardTypeCode: p.rewardTypeCode,
         });
@@ -305,7 +317,7 @@ module.exports = {
     const invocation = { request, active: true };
     try {
       return await invocations.run(invocation, async () => {
-        const { r, p } = this.selectors(request, "ledger");
+        const { r, p } = await this.selectors(request, "ledger");
         if (p.earningIdempotencyKey) {
           const wallet = await this.wallet(r, undefined, p, true);
           const entries = await this.rows(r, "DefaultRewardLedgerEntryService", { walletCode: wallet.code,

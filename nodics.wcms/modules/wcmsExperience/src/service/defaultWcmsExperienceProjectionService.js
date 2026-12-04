@@ -9,6 +9,8 @@
 
  */
 
+const settings = require('./defaultWcmsExperienceSettingsService');
+
 /**
  * @module wcmsExperience/service/defaultWcmsExperienceProjectionService
  * @description Projection seam for locating indexed WCMS Experience placements.
@@ -19,37 +21,35 @@
 module.exports = {
     /** Finds candidate placements for resolver context. @param {Object} context Resolver context. @returns {Promise<Array<Object>>} Candidate placements. */
     findPlacements: async function (context) {
-        const preview = this.config().stagedPreview;
-        if (context.previewMode === true && preview) {
-            if (preview.enabled !== true || !SERVICE.DefaultWcmsExperiencePreviewPreparationService) throw this.unavailable();
+        if (this.projectionConfig(context.tenant).provider !== 'DISCOVERY') throw this.unavailable();
+        const preview = this.config(context.tenant).stagedPreview;
+        if (context.previewMode === true) {
+            if (preview?.enabled !== true || !SERVICE.DefaultWcmsExperiencePreviewPreparationService) throw this.unavailable();
             return SERVICE.DefaultWcmsExperiencePreviewPreparationService.readPrepared(context.sourceRequest, context);
         }
-        if (context.previewMode !== true && SERVICE.DefaultWcmsExperienceOnlinePublicationService)
-            return SERVICE.DefaultWcmsExperienceOnlinePublicationService.read(context).catch(() => { throw this.unavailable(); });
-        if (!this.shouldUseDiscovery()) throw this.unavailable();
+        const online = SERVICE.DefaultWcmsExperienceOnlinePublicationService;
+        if (typeof online?.read !== 'function') throw this.unavailable();
         try {
-            return await this.findDiscoveryPlacements(context);
-        } catch (error) {
-            // Provider details stay with the owner. Never turn a failed read into
-            // an empty match or serve authored fixtures as indexed content.
+            return await online.read(context);
+        } catch {
             throw this.unavailable();
         }
     },
 
     /** Returns WCMS Experience configuration. @returns {Object} Configuration. */
-    config: function () {
-        return typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('wcmsExperience') || {}) : {};
+    config: function (tenant) {
+        return settings.current().config(tenant);
     },
 
     /** Returns projection configuration. @returns {Object} Projection configuration. */
-    projectionConfig: function () {
-        return this.config().projection || {};
+    projectionConfig: function (tenant) {
+        return this.config(tenant).projection || {};
     },
 
     /** Determines whether the Discovery runtime adapter should be used. @returns {boolean} Discovery adapter state. */
-    shouldUseDiscovery: function () {
-        let projection = this.projectionConfig();
-        return projection.provider !== 'FIXTURE' &&
+    shouldUseDiscovery: function (tenant) {
+        let projection = this.projectionConfig(tenant);
+        return projection.provider === 'DISCOVERY' &&
             typeof SERVICE !== 'undefined' &&
             SERVICE.DefaultDiscoveryRuntimeService &&
             typeof SERVICE.DefaultDiscoveryRuntimeService.search === 'function';
@@ -57,22 +57,24 @@ module.exports = {
 
     /** Creates a client-safe owner error without provider internals. @returns {Error} Unavailable error. */
     unavailable: function () {
-        return SERVICE.DefaultWcmsExperienceResolverService.error('ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE');
+        const resolver = global.SERVICE?.DefaultWcmsExperienceResolverService || require('./defaultWcmsExperienceResolverService');
+        return resolver.error('ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE');
     },
 
     /** Finds placements through the generic Discovery runtime service. @param {Object} context Resolver context. @returns {Promise<Array<Object>>} Placements. */
     findDiscoveryPlacements: async function (context) {
-        let projection = this.projectionConfig();
+        if (!this.shouldUseDiscovery(context.tenant)) throw this.unavailable();
+        let projection = this.projectionConfig(context.tenant);
         let records = await SERVICE.DefaultDiscoveryRuntimeService.search({
             tenant: context.tenant,
             authData: context.authData,
             targetAuthority: {publication: context.previewMode === true ? 'STAGED' : 'ONLINE'},
-            ownerType: projection.ownerType || 'WCMS_EXPERIENCE',
+            ownerType: settings.current().text(projection, 'ownerType'),
             indexConfiguration: {
-                code: projection.indexConfigurationCode || 'cmsExperiencePlacement',
-                indexName: projection.indexName || 'discoveryDocumentProjection'
+                code: settings.current().text(projection, 'indexConfigurationCode'),
+                indexName: settings.current().text(projection, 'indexName')
             },
-            indexConfigurationCode: projection.indexConfigurationCode || 'cmsExperiencePlacement',
+            indexConfigurationCode: settings.current().text(projection, 'indexConfigurationCode'),
             query: this.discoveryQuery(context),
             searchOptions: this.discoverySearchOptions(context)
         });
@@ -81,15 +83,15 @@ module.exports = {
 
     /** Builds a narrow Discovery query for placement resolution. @param {Object} context Resolver context. @returns {Object} Query. */
     discoveryQuery: function (context) {
-        let projection = this.projectionConfig();
+        let projection = this.projectionConfig(context.tenant);
         let query = {
-            ownerType: projection.ownerType || 'WCMS_EXPERIENCE',
-            indexConfigurationCode: projection.indexConfigurationCode || 'cmsExperiencePlacement',
-            status: projection.status || 'CURRENT',
+            ownerType: settings.current().text(projection, 'ownerType'),
+            indexConfigurationCode: settings.current().text(projection, 'indexConfigurationCode'),
+            status: settings.current().text(projection, 'status'),
             site: context.site,
             pageType: context.pageType,
-            targetType: [context.targetType, (this.config().resolver || {}).fallbackTargetType || 'DEFAULT'],
-            targetCode: [context.targetCode, (this.config().resolver || {}).fallbackTargetCode || '*'],
+            targetType: [context.targetType, settings.current().text(this.config(context.tenant).resolver, 'fallbackTargetType')],
+            targetCode: [context.targetCode, settings.current().text(this.config(context.tenant).resolver, 'fallbackTargetCode')],
             locale: context.locale,
             channel: context.channel
         };
@@ -99,10 +101,10 @@ module.exports = {
     },
 
     /** Builds bounded Discovery search options for placement resolution. @returns {Object} Search options. */
-    discoverySearchOptions: function () {
-        let resolver = this.config().resolver || {};
+    discoverySearchOptions: function (context) {
+        let resolver = this.config(context?.tenant).resolver || {};
         return {
-            pageSize: Number(resolver.maxComponents || 200),
+            pageSize: settings.current().bound(resolver, 'maxComponents'),
             pageNumber: 1,
             sort: [
                 { specificity: 'desc' },

@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/enterpriseNotificationContract @description Injected lifecycle notification fixtures; not provider delivery or runtime qualification. @layer test @owner profile */
+/**
+ * @module profile/test/enterpriseNotificationContract
+ * @description Injected lifecycle notification fixtures; not provider delivery or runtime qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+const { intentCode: communicationIntentCode } = require("../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -42,7 +49,6 @@ function fixture() {
             notifications: {
               enabled: true,
               qualified: true,
-              connectionName: "commsApi",
               timeoutMilliseconds: 1000,
               INVITATION: {
                 templateCode: "profile.employee.invitation",
@@ -86,7 +92,7 @@ function fixture() {
       invokeModule: async (request) => {
         calls.push(request);
         if (calls.length === 1) throw Error("unknown delivery");
-        return { intentCode: "COMM_" + "a".repeat(64), status: "QUEUED" };
+        return { intentCode: communicationIntentCode(request.tenant, request.requestBody.idempotencyKey), status: "QUEUED" };
       },
     },
   };
@@ -105,6 +111,8 @@ test("uncertain intent creation retries the frozen recipient/message/key and rec
     (await f.owner.request("assignment", "INVITATION")).status,
     "QUEUED",
   );
+  assert.equal(f.calls[0].moduleName, "commsApi");
+  assert.equal(f.calls[0].connectionName, f.calls[0].moduleName);
   assert.deepEqual(f.calls[0].requestBody, f.calls[1].requestBody);
   assert.equal(
     JSON.stringify(f.item.lifecycleNotifications.INVITATION.message),
@@ -112,9 +120,17 @@ test("uncertain intent creation retries the frozen recipient/message/key and rec
   );
   assert.equal(
     (await f.owner.request("assignment", "INVITATION")).intentCode,
-    "COMM_" + "a".repeat(64),
+    communicationIntentCode(f.calls[0].tenant, f.calls[0].requestBody.idempotencyKey),
   );
   assert.equal(f.calls.length, 2);
+});
+test("a positive Communication receipt for another frozen command cannot be stored", async () => {
+  const f = fixture();
+  SERVICE.DefaultModuleService.invokeModule = async command => ({
+    intentCode: communicationIntentCode(command.tenant, "different-original-command"), status: "QUEUED"
+  });
+  assert.equal((await f.owner.request("assignment", "INVITATION")).status, "UNCONFIRMED");
+  assert.equal(f.item.lifecycleNotifications.INVITATION.intentCode, undefined);
 });
 test("withdrawn, claimed or expired invitations and incomplete ready events cannot request delivery", async () => {
   for (const patch of [

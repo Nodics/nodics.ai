@@ -109,13 +109,17 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   policy: async function (request, owner, programCode, rewardTypeCode, scale) {
-    const defaults = CONFIG.get("loyalty")?.transfers;
+    const defaults = CONFIG.get("loyalty", request.tenant)?.transfers;
     const record = await this.read("DefaultRewardTransferPolicyService", request,
       { ownerType: owner.ownerType, ownerCode: owner.ownerCode, programCode, rewardTypeCode });
     const allowed = ["outgoingEnabled", "incomingEnabled", "maximumAmount", "maximumDailyAmount", "maximumDailyCount"];
     if (!defaults || record && (record.active === false || !record.selections || Object.keys(record.selections).some(key => !allowed.includes(key))))
       this.fail("Transfer policy is unavailable");
+    this.validatePolicy(defaults, scale);
     const effective = this.validatePolicy({ ...defaults, ...(record?.selections || {}) }, scale);
+    for (const direction of ["outgoingEnabled", "incomingEnabled"]) {
+      if (!defaults[direction]) effective[direction] = false;
+    }
     for (const key of ["maximumAmount", "maximumDailyAmount", "maximumDailyCount"])
       if (defaults[key] !== null && (effective[key] === null || (key === "maximumDailyCount" ? effective[key] > defaults[key] : this.amount().compare(effective[key], defaults[key], scale) > 0)))
         effective[key] = defaults[key];
@@ -131,7 +135,7 @@ module.exports = {
    */
   validatePolicy: function (policy, scale) {
     for (const key of ["enabled", "incomingEnabled", "outgoingEnabled"])
-      if (typeof policy[key] !== "boolean") this.fail("Invalid transfer policy");
+      if (typeof policy?.[key] !== "boolean") this.fail("Invalid transfer policy");
     for (const key of ["maximumAmount", "maximumDailyAmount"])
       if (policy[key] !== null) {
         if (typeof policy[key] !== "string") this.fail("Transfer amount limits require exact decimal strings");
@@ -153,7 +157,7 @@ module.exports = {
    */
   administrativeSettingsContext: async function (request, updating = false) {
     const input = request.payload || request.body || {}, auth = structuredClone(request.authData || {});
-    const path = CONFIG.get("loyalty")?.transfers?.platformAdministratorEvidencePath;
+    const path = CONFIG.get("loyalty", request.tenant)?.transfers?.platformAdministratorEvidencePath;
     const pin = { input: structuredClone(input), tenant: request.tenant, authorization: request.authorization };
     const selectors = () => [request.headers, request.header, request.httpRequest?.headers]
       .filter(value => value && typeof value === "object")
@@ -174,7 +178,7 @@ module.exports = {
           key.toLowerCase() === "x-tenant-code" && value !== pin.tenant ||
           key.toLowerCase() === "authorization" && value !== pin.authorization) ||
         typeof path !== "string" || !/^\/[A-Za-z0-9/_-]+$/.test(path) ||
-        CONFIG.get("loyalty")?.transfers?.platformAdministratorEvidencePath !== path)
+        CONFIG.get("loyalty", request.tenant)?.transfers?.platformAdministratorEvidencePath !== path)
         this.fail("Administrative policy operation is not authorized");
     };
     if (Object.getPrototypeOf(input) !== Object.prototype ||
@@ -241,8 +245,11 @@ module.exports = {
       programCode: this.identifier(input.programCode), rewardTypeCode: this.identifier(input.rewardTypeCode) };
     const type = await this.read("DefaultLoyaltyRewardTypeService", request, { code: query.rewardTypeCode });
     if (!type || type.status !== ENUMS.LoyaltyRewardTypeStatus.ACTIVE.key) this.fail("Reward type is unavailable");
-    const scale = SERVICE.DefaultLoyaltyRewardTransferService.scale(type.precision), defaults = structuredClone(CONFIG.get("loyalty")?.transfers);
+    const scale = SERVICE.DefaultLoyaltyRewardTransferService.scale(type.precision), defaults = structuredClone(CONFIG.get("loyalty", request.tenant)?.transfers);
+    this.validatePolicy(defaults, scale);
     const policy = this.validatePolicy({ ...defaults, ...input.selections }, scale);
+    if ((!defaults.outgoingEnabled && policy.outgoingEnabled) || (!defaults.incomingEnabled && policy.incomingEnabled))
+      this.fail("Transfer selection exceeds framework limit");
     // Enterprise selections may narrow an administrator's framework ceiling, not silently lift it.
     for (const key of ["maximumAmount", "maximumDailyAmount", "maximumDailyCount"]) {
       if (defaults[key] !== null && (policy[key] === null || (key === "maximumDailyCount" ? policy[key] > defaults[key] : this.amount().compare(policy[key], defaults[key], scale) > 0)))
@@ -251,14 +258,14 @@ module.exports = {
     const work = { ...request, payload: undefined, body: undefined };
     return SERVICE.DefaultLoyaltyTransactionService.compose(work, async () => {
       if (administrative) await administrative.revalidate();
-      if (!isDeepStrictEqual(defaults, CONFIG.get("loyalty")?.transfers)) this.fail("Transfer policy configuration changed");
+      if (!isDeepStrictEqual(defaults, CONFIG.get("loyalty", request.tenant)?.transfers)) this.fail("Transfer policy configuration changed");
       const previous = await this.read("DefaultRewardTransferPolicyService", work, query);
       if ((previous?.revision ?? null) !== input.expectedRevision) this.fail("Transfer selections changed; reload before saving");
       const row = { ...query, code: this.code("TRANSFER_POLICY", Object.values(query)), selections: input.selections,
         revision: (previous?.revision ?? -1) + 1, updatedBy: administrative?.actorCode || owner.actorCode, updatedAt: new Date() };
       await this.write("DefaultRewardTransferPolicyService", work, row, previous);
       if (administrative) await administrative.revalidate();
-      if (!isDeepStrictEqual(defaults, CONFIG.get("loyalty")?.transfers)) this.fail("Transfer policy configuration changed");
+      if (!isDeepStrictEqual(defaults, CONFIG.get("loyalty", request.tenant)?.transfers)) this.fail("Transfer policy configuration changed");
       return { ...query, revision: row.revision, selections: row.selections, effective: policy };
     });
   },

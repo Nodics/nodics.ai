@@ -9,7 +9,13 @@
 
  */
 
-/** @module digitalCore/test/digitalWholeBundleGiftAcceptance @description Verifies the reusable live whole-gift runner with isolated HTTP owner doubles. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalWholeBundleGiftAcceptance
+ * @description Verifies the reusable live whole-gift runner with isolated HTTP owner doubles.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -115,7 +121,7 @@ function harness({ omitFinalize = false, extraExpired = false, deniedAt } = {}) 
 
 test('live runner proves reservation, exact whole transfer, releases, expiry and stable decision replay through owner APIs', async () => {
   const h = harness();
-  const result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'http://localhost:4350', selection, sessions,
+  const result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'https://localhost:4350', selection, sessions,
     fetch: h.fetch, sleep: async () => {} });
   assert.equal(result.state, 'PASSED');
   assert.equal(result.scenarioCount, 4);
@@ -127,7 +133,7 @@ test('live runner proves reservation, exact whole transfer, releases, expiry and
   assert.equal(h.calls.filter(call => call.path.endsWith('/gifts/decision')).length, 6);
   assert.equal(h.calls.filter(call => call.path.endsWith('/internal/bundles/gifts/expire')).length, 1);
   const firstCallCount = h.calls.length;
-  const replay = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'http://localhost:4350', selection, sessions,
+  const replay = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'https://localhost:4350', selection, sessions,
     fetch: h.fetch, sleep: async () => {} });
   assert.equal(replay.state, 'PASSED');
   assert(replay.summaries.every(value => value.resumedTerminal === true));
@@ -139,7 +145,7 @@ test('live runner proves reservation, exact whole transfer, releases, expiry and
 });
 
 test('selection is explicit, local, isolated, complete, fresh and session-bound before network execution', () => {
-  const options = { execute: true, baseUrl: 'http://localhost:4350', selection, sessions };
+  const options = { execute: true, baseUrl: 'https://localhost:4350', selection, sessions };
   assert.equal(digitalWholeBundleGiftSelection(options).selection.runCode, selection.runCode);
   assert.throws(() => digitalWholeBundleGiftSelection({ ...options, execute: false }), /EXPLICIT_GIFT_ACCEPTANCE/);
   assert.throws(() => digitalWholeBundleGiftSelection({ ...options, baseUrl: 'https://example.com' }), /LOCAL_GIFT_ACCEPTANCE/);
@@ -155,13 +161,13 @@ test('selection is explicit, local, isolated, complete, fresh and session-bound 
 
 test('incomplete transfer evidence and contaminated expiry partition remain recovery, never acceptance', async () => {
   let h = harness({ omitFinalize: true });
-  let result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'http://localhost:4350', selection, sessions,
+  let result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'https://localhost:4350', selection, sessions,
     fetch: h.fetch, sleep: async () => {} });
   assert.equal(result.state, 'RECOVERY_REQUIRED');
   assert.equal(result.reasonCode, 'EXACT_GIFT_COMPONENT_PHASES_REQUIRED');
   assert.equal(result.summaries.length, 0);
   h = harness({ extraExpired: true });
-  result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'http://localhost:4350', selection, sessions,
+  result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'https://localhost:4350', selection, sessions,
     fetch: h.fetch, sleep: async () => {} });
   assert.equal(result.state, 'RECOVERY_REQUIRED');
   assert.equal(result.reasonCode, 'EXACT_GIFT_EXPIRY_REQUIRED');
@@ -170,7 +176,7 @@ test('incomplete transfer evidence and contaminated expiry partition remain reco
 
 test('HTTP denial is bounded recovery and does not trigger provisioning or fallback', async () => {
   const h = harness({ deniedAt: '/nodics/digitalCore/v0/bundles' });
-  const result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'http://localhost:4350', selection, sessions,
+  const result = await runDigitalWholeBundleGiftAcceptance({ execute: true, baseUrl: 'https://localhost:4350', selection, sessions,
     fetch: h.fetch, sleep: async () => {} });
   assert.equal(result.state, 'RECOVERY_REQUIRED');
   assert.equal(result.reasonCode, 'GIFT_HTTP_403');
@@ -200,4 +206,13 @@ test('Digital owns the command and help path without a shared registry or projec
   assert.equal(result.status, 0);
   assert.match(result.stdout, /acceptance:digital-whole-bundle-gift --execute/);
   assert.equal(result.stderr, '');
+});
+
+test('whole gift uses the owner component bound and counts reordered references as the same holding', () => {
+  const options = { execute: true, baseUrl: 'https://localhost:4350', selection: structuredClone(selection), sessions };
+  assert.throws(() => digitalWholeBundleGiftSelection({ ...options, maximumComponents: 1 }), /WHOLE_GIFT_CASE/);
+  assert.throws(() => digitalWholeBundleGiftSelection({ ...options, maximumComponents: false }), /COMPONENT_BOUND/);
+  const { module, schema, code } = options.selection.cases[0].components[0].reference;
+  options.selection.cases[1].components[1].reference = { code, schema, module };
+  assert.throws(() => digitalWholeBundleGiftSelection(options), /FRESH_GIFT_COMPONENT/);
 });

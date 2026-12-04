@@ -11,7 +11,13 @@
 
 "use strict";
 const OWNERS = require("./defaultLoyaltyWalletOwnerService");
-/** @module loyaltyWallet/service/defaultLoyaltyRewardTransferService @description Coordinates resumable wallet-to-wallet movement using Loyalty reservations and ledger operations. @layer service @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/service/defaultLoyaltyRewardTransferService
+ * @description Coordinates resumable wallet-to-wallet movement using Loyalty reservations and ledger operations.
+ * @layer service
+ * @owner loyaltyWallet
+ * @override A later active module can extend DefaultLoyaltyRewardTransferService through the service loader using the same artifact name.
+ */
 module.exports = {
   /**
    * Resolves the effective Loyalty amount owner for every operation.

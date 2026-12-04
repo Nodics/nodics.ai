@@ -9,6 +9,7 @@
 
  */
 "use strict";
+const { isAcknowledgedGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const crypto = require("node:crypto");
 const { isDeepStrictEqual: same } = require("node:util");
 const recoveryConditions = new WeakMap();
@@ -25,7 +26,7 @@ const recoveryConditions = new WeakMap();
  * inventing a usable coupon.
  * Exported members: fail, recoveryFailure, sourceProof, settings, typedOwner, identifier, rows, one, authorize,
  * authorizeContinuation, allocation, allocationNamespace, commandForCoupon, certificates, prepare, reserveInputs,
- * certificatePhase, readCertificateEligibility, paymentEnterprise, consideration, completeInputs,
+ * certificatePhase, readCertificateEligibility, paymentEnterprise, assertPricedCouponPayment, pricedCouponCapture, consideration, completeInputs,
  * completion, purchasedCompletion, failureCheckpoint, inspectRecovery, released, releaseInputs, failed, reportContext, all,
  * reportSource, reportingEvents.
  * @owner digitalCore
@@ -71,9 +72,9 @@ module.exports = {
   sourceProof: async function (request, input) {
     let stage = "GATES";
     try {
-      const policy = structuredClone(CONFIG.get("digitalCore")?.couponAcquisition?.sourceProof);
+      const policy = structuredClone(CONFIG.get("digitalCore", request.tenant)?.couponAcquisition?.sourceProof);
       const role = CONFIG.get("runtimeRole"), logger = SERVICE.DefaultLoggerService;
-      if (policy?.enabled !== true || SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
+      if (!policy || (policy.enabled !== undefined && policy.enabled !== true) || SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
           logger?.hasPrivateCaptureProtection?.(request) !== true ||
           !input || Object.keys(input).sort().join(",") !== "certificateCodes,contractVersion,enterpriseCode,entryCode,idempotencyKey,operationKey,orderCode,ownerId,ownerRef,phase,productCode,promotionCode,requirements" ||
           input.contractVersion !== 1 || input.idempotencyKey !== input.operationKey ||
@@ -89,6 +90,8 @@ module.exports = {
       this.identifier(principalEnterprise); this.identifier(input.operationKey); this.identifier(input.orderCode);
       const before = structuredClone({ auth, input, tenant: request.tenant, enterpriseCode: request.enterpriseCode, entCode: request.entCode,
         headers: request.httpRequest?.headers, tenantCode: request.tenantCode });
+      const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+      const approval = await approvals.open(request, 'digitalCore', 'couponAcquisitionSource', { requireAdopted: policy.enabled !== true });
       const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService;
       stage = "ALLOCATION";
       const row = await persistence.acquisitionByCommand(request, input.operationKey, input.orderCode);
@@ -97,7 +100,7 @@ module.exports = {
       if (row.enterpriseCode !== row.evidence?.campaign?.issuerEnterpriseRef?.code) this.fail();
       this.identifier(merchant);
       stage = "GRANT";
-      const grants = (Array.isArray(policy.callers) ? policy.callers : []).filter(g =>
+      const grants = approval.entries.filter(g =>
         g.tenant === auth.tenant && g.principalEnterpriseCode === principalEnterprise && g.enterpriseCode === merchant &&
         g.serviceId === auth.serviceId && Array.isArray(g.phases) && g.phases.includes(input.phase) &&
         ["projectCode", "environmentCode", "serverCode", "instanceCode", "assignmentCode"].every(k =>
@@ -112,12 +115,12 @@ module.exports = {
           productCode: identity.productCode, sku: coupon.sku, certificateCodes: identity.certificateCodes } };
       stage = "ALLOCATION_BINDING";
       const a = await this.allocation(r);
-      if (!same(a.row, row) || coupon.offerAllocationCode !== row.code ||
+      if (a.offer.requirements.type === "PAYMENT" || !same(a.row, row) || coupon.offerAllocationCode !== row.code ||
           await SERVICE.DefaultCouponSecureIssuanceService.assertAcquisitionIssuance(request, r, coupon, row.evidence.campaign) !== true) this.fail();
       stage = "COMMAND";
       const command = { contractVersion: 1, ownerRef: r.ownerRef, ownerId: identity.ownerId, orderCode: input.orderCode,
         entryCode: identity.entryCode, productCode: identity.productCode, promotionCode: identity.promotionCode,
-        operationKey: input.operationKey, certificateCodes: this.certificates(identity.certificateCodes),
+        operationKey: input.operationKey, certificateCodes: this.certificates(identity.certificateCodes, auth.tenant),
         requirements: structuredClone(a.offer.requirements), idempotencyKey: input.operationKey };
       const { enterpriseCode: business, phase, ...submitted } = input;
       if (business !== r.enterpriseCode || !same(command, submitted)) this.fail();
@@ -137,10 +140,11 @@ module.exports = {
       const current = await persistence.read("couponAcquisitionReservation", r, row.code);
       const currentCoupon = await SERVICE.DefaultPromotionOperationService.readLifecycleCoupon(r, coupon.code);
       if (await SERVICE.DefaultCouponSecureIssuanceService.assertAcquisitionIssuance(request, r, currentCoupon, row.evidence.campaign) !== true) this.fail();
+      await approvals.assertCurrent(approval);
       if (!same(current, row) || !same(before, { auth: request.authData, input, tenant: request.tenant,
           enterpriseCode: request.enterpriseCode, entCode: request.entCode, headers: request.httpRequest?.headers, tenantCode: request.tenantCode }) ||
           !same(currentCoupon, coupon) || SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" || !same(role, CONFIG.get("runtimeRole")) ||
-          !same(policy, CONFIG.get("digitalCore")?.couponAcquisition?.sourceProof) ||
+          !same(policy, CONFIG.get("digitalCore", before.tenant)?.couponAcquisition?.sourceProof) ||
           logger.hasPrivateCaptureProtection(request) !== true || SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "digitalCore") !== request.authData ||
           NODICS.getSelectedEnvironmentName() !== auth.runtimeScope.environmentCode) this.fail();
       return { contractVersion: 1, tenant: r.tenant, enterpriseCode: r.enterpriseCode, phase, command, allowed: true };
@@ -156,8 +160,8 @@ module.exports = {
    * Failure behavior: Throws for missing/nonpositive/noninteger limits or hard safety ceiling violations.
    * @override Keep definitions/defaults in Digital and honor valid later-layer narrowing without fallback.
    */
-  settings: function () {
-    const p = CONFIG.get("digitalCore")?.couponAcquisition;
+  settings: function (tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.couponAcquisition;
     if (!p || !["maximumCertificates", "sourcePageSize", "maximumSourcePages", "maximumSnapshotAgeSeconds"].every(k =>
       Number.isSafeInteger(p[k]) && p[k] > 0) || p.maximumCertificates > 1000 || p.sourcePageSize > 1000 ||
       p.maximumSourcePages > 10000 || p.maximumSnapshotAgeSeconds > 3600) this.fail();
@@ -211,14 +215,15 @@ module.exports = {
     const service = SERVICE[name], identity = SERVICE.DefaultIdentityGovernanceService;
     if (!service?.get || !identity?.getSystemAuthData) this.fail();
     const fixed = { ...query, tenant: r.tenant };
-    const response = await service.get({ tenant: r.tenant, authData: await identity.getSystemAuthData(), query: fixed,
+    const response = await service.get({ tenant: r.tenant, authData: await identity.getSystemAuthData(), query: structuredClone(fixed),
       options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize, pageNumber, sort: { code: 1 } } });
-    if (!/^SUC_/.test(response?.code || "") || response.error || response.success === false || response.acknowledged === false ||
-      response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) || !Array.isArray(response.result) ||
-      !Number.isSafeInteger(response.count) || response.count < response.result.length || response.result.length > pageSize ||
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+      !Array.isArray(response.result) || !Number.isSafeInteger(response.count) || response.count < 0 ||
+      response.result.length !== Math.min(pageSize, Math.max(0, response.count - (pageNumber - 1) * pageSize)) ||
+      new Set(response.result.map(row => row?.code)).size !== response.result.length ||
       [response.total, response.totalCount].some(n => n !== undefined && n !== response.count)) this.fail();
     for (const row of response.result) {
-      if (!row || Object.entries(fixed).some(([key, value]) => !same(key.split(".").reduce((o, k) => o?.[k], row), value))) this.fail();
+      if (typeof row?.code !== "string" || !row.code || Object.entries(fixed).some(([key, value]) => !same(key.split(".").reduce((o, k) => o?.[k], row), value))) this.fail();
     }
     return response;
   },
@@ -262,6 +267,7 @@ module.exports = {
     if (crossMerchant && r.participantEnterpriseCode !== participant) this.fail();
     const admitted = await resolver.resolveContext(crossMerchant ? { ...r, enterpriseCode: participant } : r, "commerce.checkout.place");
     const context = crossMerchant ? await SERVICE.DefaultCartMerchantScopeService.retained(admitted) : admitted;
+    if (r.actorRef !== undefined && !same(context.actorRef, r.actorRef)) this.fail();
     if (context.tenant !== r.tenant || context.enterpriseCode !== r.enterpriseCode || context.ownerId !== r.ownerId ||
       !same(this.typedOwner(context.ownerRef), ownerRef)) this.fail();
     for (const v of [r.tenant, r.enterpriseCode, r.ownerId, r.payload?.orderCode, r.payload?.cartCode, r.idempotencyKey]) this.identifier(v);
@@ -310,7 +316,7 @@ module.exports = {
         order.evidence?.storeCode !== cart.storeCode || !same(order.evidence?.merchantScope, cart.merchantScope) ||
         !Array.isArray(order.evidence?.digitalReservationCodes) || !order.evidence.digitalReservationCodes.includes(a.coupon.code) ||
         a.coupon.cartCode !== cart.code || a.identity.entryCode !== r.payload.entryCode ||
-        a.identity.productCode !== r.payload.productCode || !same(a.identity.certificateCodes, this.certificates(r.payload.certificateCodes))) this.fail();
+        a.identity.productCode !== r.payload.productCode || !same(a.identity.certificateCodes, this.certificates(r.payload.certificateCodes, r.tenant))) this.fail();
     await this.consideration(r, a);
   },
   /**
@@ -334,7 +340,8 @@ module.exports = {
       i.orderCode !== r.payload?.orderCode || i.idempotencyKey !== r.idempotencyKey || !same(i.ownerRef, this.typedOwner(r.ownerRef)) ||
       coupon.orderCode !== i.orderCode || coupon.idempotencyKey !== i.idempotencyKey ||
       !["RESERVED", "COMPLETED"].includes(e.status)) this.fail();
-    const offer = SERVICE.DefaultCouponOfferService.validate(e.campaign?.couponOffer);
+    const offer = SERVICE.DefaultCouponOfferService.normalizeOffer(e.campaign?.couponOffer);
+    if (offer.requirements.type === "PAYMENT" && (!Array.isArray(i.certificateCodes) || i.certificateCodes.length)) this.fail();
     return { coupon, row, identity: i, offer };
   },
   /** Checks frozen issuer storage and vendor placement independently; neither namespace grants buyer authority. */
@@ -381,8 +388,8 @@ module.exports = {
    * Failure behavior: Throws on non-array, duplicates, over-bound selection or invalid identifier.
    * @override Keep exact membership and no inferred certificates.
    */
-  certificates: function (values) {
-    if (!Array.isArray(values) || values.length > this.settings().maximumCertificates || new Set(values).size !== values.length) this.fail();
+  certificates: function (values, tenant) {
+    if (!Array.isArray(values) || values.length > this.settings(tenant).maximumCertificates || new Set(values).size !== values.length) this.fail();
     return values.map(v => this.identifier(v)).sort();
   },
   /**
@@ -406,7 +413,7 @@ module.exports = {
       idempotencyKey: r.idempotencyKey + ":digital:" + unit.entryCode + ":" + unit.unitIndex,
       payload: { orderCode: r.payload.orderCode, cartCode: r.payload.cartCode, entryCode: unit.entryCode,
         productCode: unit.productCode, sku: unit.sku, promotionCode: unit.promotionCode,
-        ...(unit.couponBatchCode ? { batchCode: unit.couponBatchCode } : {}), certificateCodes: this.certificates(selected) } };
+        ...(unit.couponBatchCode ? { batchCode: unit.couponBatchCode } : {}), certificateCodes: this.certificates(selected, r.tenant) } };
     await this.authorize(command);
     return command;
   },
@@ -426,7 +433,7 @@ module.exports = {
     await this.authorize(r);
     const a = await this.allocation(r);
     if (a.row.evidence.status !== "RESERVED") this.fail();
-    if (a.offer.requirements.type !== "REWARDS") {
+    if (["CERTIFICATES", "BOTH"].includes(a.offer.requirements.type)) {
       const rows = await this.certificatePhase({ ...r, promotionCode: a.identity.promotionCode }, "reserve", a.offer.requirements, a.identity.certificateCodes);
       if (rows.some(c => c.consumed !== false || c.reservationCode !== r.idempotencyKey || !same(c.ownerRef, this.typedOwner(r.ownerRef)))) this.fail();
     }
@@ -450,11 +457,11 @@ module.exports = {
    */
   certificatePhase: async function (r, phase, requirements, codes) {
     await this.authorize(r);
-    if (!["inspect", "reserve", "consume", "release"].includes(phase)) this.fail();
+    if (requirements?.type === "PAYMENT" || !["inspect", "reserve", "consume", "release"].includes(phase)) this.fail();
     const command = { contractVersion: 1, ownerRef: this.typedOwner(r.ownerRef), ownerId: r.ownerId,
       orderCode: r.payload.orderCode, entryCode: r.payload.entryCode, productCode: r.payload.productCode,
       promotionCode: r.promotionCode || r.payload.promotionCode, operationKey: r.idempotencyKey,
-      certificateCodes: this.certificates(codes), requirements: structuredClone(requirements), idempotencyKey: r.idempotencyKey };
+      certificateCodes: this.certificates(codes, r.tenant), requirements: structuredClone(requirements), idempotencyKey: r.idempotencyKey };
     for (const key of ["entryCode", "productCode", "promotionCode"]) this.identifier(command[key]);
     const result = await SERVICE.DefaultDigitalCommerceOwnershipService.remote(r, "coupon-" + phase, command);
     if (result?.contractVersion !== 1 || result.tenant !== r.tenant || result.enterpriseCode !== r.enterpriseCode ||
@@ -500,6 +507,111 @@ module.exports = {
     return this.identifier(enterprise);
   },
   /**
+   * Checks a governed ordinary-payment offer against the original Cart Pricing decision before authorization,
+   * and again against retained facts on recovery. The amount and settlement currency come from Pricing and Cart.
+   * @param {Object} requirements Frozen normalized Promotion requirements with an exact priceRef.
+   * @param {Object} entry Original calculated Cart entry containing Pricing's decision.
+   * @param {Object} calculation Cart calculation owning the total amount and currency.
+   * @param {string} methodCode Checkout's selected payment method.
+   * @param {Object} scope Trusted tenant and Store from the admitted Cart or retained Order.
+   * @returns {boolean} True only for a positive priced entry payable through an immediately captured method.
+   * @override Use Payment's normal provider admission for execution; no provider, currency or price overrides.
+   */
+  assertPricedCouponPayment: function (requirements, entry, calculation, methodCode, scope) {
+    const exact = SERVICE.DefaultExactAmountService, price = entry?.priceDecision;
+    if (requirements?.type !== "PAYMENT" || requirements.certificates !== undefined ||
+        !["CARD", "WALLET"].includes(methodCode) || !price || !exact ||
+        price.priceRowCode !== this.identifier(requirements.priceRef) ||
+        price.tenant !== this.identifier(scope?.tenant) || calculation.tenant !== scope.tenant ||
+        price.storeCode !== this.identifier(scope.storeCode) || price.productCode !== this.identifier(entry.productCode) ||
+        price.currency !== this.identifier(calculation.currency) || exact.compare(price.unitAmount, "0") <= 0 ||
+        exact.compare(entry.quantity, "0") <= 0 || exact.compare(price.quantity, entry.quantity) !== 0 ||
+        exact.compare(price.totalAmount, exact.multiply(price.unitAmount, entry.quantity)) !== 0 ||
+        exact.compare(calculation.discountAmount, "0") < 0) this.fail();
+    if (exact.compare(calculation.discountAmount, "0") > 0) {
+      if (calculation.entries?.length !== 1 || calculation.entries[0].code !== entry.code ||
+          exact.compare(entry.quantity, "1") !== 0)
+        throw new CLASSES.NodicsError("ERR_DIGITAL_COUPON_DISCOUNT_SCOPE");
+      if (exact.compare(calculation.discountAmount, price.totalAmount) >= 0)
+        throw new CLASSES.NodicsError("ERR_DIGITAL_COUPON_DISCOUNT_VALUE");
+    }
+    if (exact.compare(calculation.totalAmount, "0") <= 0) this.fail();
+    return true;
+  },
+  /**
+   * Binds the exact authorized and captured Payment to the original participant, Order entry, finite coupon
+   * allocation, merchant, Store and calculated price. Any reversal or ambiguous receipt refuses fulfillment.
+   * @param {Object} r Trusted original request including typed buyer, separate signed actor and operation key.
+   * @param {Object} acquisition Promotion allocation and frozen offer.
+   * @param {Object} order Retained merchant Order including original Store and payment selection.
+   * @param {Object} calculation Retained Cart calculation.
+   * @param {Object} entry Exact calculated Cart entry.
+   * @returns {Promise<string>} Canonical persisted Payment capture code. Performs owner reads only.
+   * @override Preserve original capture and provider-mode validation on every new or recovered commitment.
+   */
+  pricedCouponCapture: async function (r, acquisition, order, calculation, entry) {
+    const evidence = order.evidence, exact = SERVICE.DefaultExactAmountService;
+    const method = evidence.paymentMethod, provider = this.identifier(evidence.paymentProvider);
+    this.assertPricedCouponPayment(acquisition.offer.requirements, entry, calculation, method,
+      { tenant: r.tenant, storeCode: evidence.storeCode });
+    if (!evidence.actorRef || !evidence.participantEnterpriseCode || !Array.isArray(acquisition.identity.certificateCodes)) this.fail();
+    const originalKey = this.identifier(order.idempotencyKey);
+    const prefix = originalKey + ":digital:" + entry.code + ":";
+    const unit = r.idempotencyKey.slice(prefix.length);
+    if (!r.idempotencyKey.startsWith(prefix) || !/^(0|[1-9][0-9]*)$/.test(unit) ||
+        exact.compare(unit, entry.quantity) >= 0 ||
+        acquisition.identity.certificateCodes.length || !Array.isArray(evidence.digitalReservationCodes) ||
+        !evidence.digitalReservationCodes.includes(acquisition.coupon.code) ||
+        !same(evidence.actorRef, r.actorRef) || evidence.participantEnterpriseCode !== r.participantEnterpriseCode ||
+        r.storeCode !== undefined && r.storeCode !== evidence.storeCode ||
+        r.merchantScope !== undefined && !same(r.merchantScope, evidence.merchantScope) ||
+        exact.compare(order.totalAmount, calculation.totalAmount) !== 0) this.fail();
+    const participant = SERVICE.DefaultPaymentExecutionService.participantIdentity({ ownerId: r.ownerId,
+      ownerRef: evidence.ownerRef, actorRef: evidence.actorRef, participantEnterpriseCode: evidence.participantEnterpriseCode });
+    if (!participant || !same(this.typedOwner(participant.ownerRef), this.typedOwner(r.ownerRef))) this.fail();
+    const placed = await this.one("DefaultCommerceOrderEntryService", r, { code: order.code + ":" + entry.code,
+      cartCode: order.cartCode, orderCode: order.code, enterpriseCode: order.enterpriseCode, ownerId: r.ownerId,
+      idempotencyKey: originalKey + ":order-entry:" + entry.code });
+    if (placed.active !== true || placed.status !== "PLACED" || placed.productCode !== entry.productCode ||
+        placed.sku !== entry.sku || exact.compare(placed.quantity, entry.quantity) !== 0 ||
+        !same(placed.evidence?.priceDecision, entry.priceDecision) ||
+        !same(placed.evidence.ownerRef, participant.ownerRef) || !same(placed.evidence.actorRef, participant.actorRef) ||
+        placed.evidence.participantEnterpriseCode !== participant.participantEnterpriseCode ||
+        !Array.isArray(placed.evidence.digitalReservationCodes) ||
+        !placed.evidence.digitalReservationCodes.includes(acquisition.coupon.code) ||
+        exact.compare(placed.unitAmount, entry.priceDecision.unitAmount) !== 0 ||
+        exact.compare(placed.evidence.lineAmount, entry.priceDecision.totalAmount) !== 0) this.fail();
+    // Query the whole order so partial reads, reversals, duplicate receipts and foreign participants fail closed.
+    const payments = await this.rows("DefaultPaymentTransactionEntryService", r, { orderCode: order.code }, 3);
+    if (payments.count !== 2 || payments.result.length !== 2) this.fail();
+    const selector = SERVICE.DefaultPaymentProviderSelectionService;
+    const readPhase = (operation, expectedStatus, suffix) => {
+      const row = payments.result.find(p => p.evidence?.operation === operation);
+      if (!row || row.active !== true || row.status !== expectedStatus || row.evidence.providerStatus !== expectedStatus ||
+          row.reconciliationRequired === true || row.evidence.auctionFunds || row.evidence.reservationDecision ||
+          !row.evidence.paymentIntent || !same(row.evidence.participant, participant)) this.fail();
+      const intent = selector.originalIntent(row);
+      if (intent.tenant !== r.tenant || intent.enterpriseCode !== order.enterpriseCode || intent.cartCode !== order.cartCode ||
+          intent.ownerId !== r.ownerId || intent.orderCode !== order.code || intent.idempotencyKey !== originalKey + suffix ||
+          intent.operation !== operation || intent.methodCode !== method || intent.providerCode !== provider ||
+          !intent.providerReference || intent.currency !== order.currency || exact.compare(intent.amount, order.totalAmount) !== 0)
+        this.fail();
+      return { row, intent };
+    };
+    const authorization = readPhase("AUTHORIZE", "AUTHORIZED", ":payment");
+    const capture = readPhase("CAPTURE", "CAPTURED", ":payment:capture");
+    if (evidence.paymentReference !== authorization.intent.providerReference ||
+        capture.row.evidence.paymentIntent.providerReference !== authorization.intent.providerReference ||
+        capture.intent.paymentMode !== authorization.intent.paymentMode) this.fail();
+    const adapter = selector.resolveOriginal(method, provider, "CAPTURE", capture.intent);
+    if (capture.row.evidence.originalCaptureReceipt || method === "CARD" && capture.intent.paymentMode === "LOCAL_SANDBOX_DEMO") {
+      const receipt = await adapter.confirmOriginalCapture({ ...capture.intent, captureCode: capture.row.code });
+      if (receipt.reference !== capture.intent.providerReference || receipt.authorizationReference !== authorization.intent.providerReference)
+        this.fail();
+    }
+    return this.identifier(capture.row.code);
+  },
+  /**
    * Reads immutable original order consideration in the purchasing participant's financial namespace.
    * @param {Object} r Original acquisition command: tenant, merchant enterpriseCode, typed owner/ownerId,
    * participant/actor/bearer, unit idempotencyKey and order/cart/entry/product/SKU payload.
@@ -525,6 +637,7 @@ module.exports = {
       price?.tenant !== r.tenant || price.productCode !== entry.productCode || price.currency !== order.currency ||
       price.storeCode !== order.evidence.storeCode ||
       (acquisition.offer.requirements.type !== "CERTIFICATES" && price.priceRowCode !== acquisition.offer.requirements.priceRef)) this.fail();
+    if (acquisition.offer.requirements.type === "PAYMENT") return this.pricedCouponCapture(r, acquisition, order, calculation, entry);
     const paymentEnterprise = this.paymentEnterprise(order);
     const payments = await this.rows("DefaultPaymentTransactionEntryService", r, { orderCode: order.code, ownerId: r.ownerId }, 100);
     if (payments.count !== payments.result.length || payments.result.some(p => p.enterpriseCode !== paymentEnterprise ||
@@ -560,7 +673,7 @@ module.exports = {
     const a = await this.allocation(r);
     await this.consideration(r, a);
     if (await SERVICE.DefaultCouponOfferAllocationService.fenceInputs(r, a.coupon, "COMMIT") !== "COMMIT") this.fail();
-    if (a.offer.requirements.type !== "REWARDS") {
+    if (["CERTIFICATES", "BOTH"].includes(a.offer.requirements.type)) {
       const rows = await this.certificatePhase({ ...r, promotionCode: a.identity.promotionCode }, "consume", a.offer.requirements, a.identity.certificateCodes);
       if (rows.some(c => c.consumed !== true || c.consumedBy !== r.idempotencyKey || c.consumedOrderCode !== r.payload.orderCode)) this.fail();
     }
@@ -581,15 +694,16 @@ module.exports = {
    */
   completion: async function (r) {
     const authority = await this.authorize(r), a = await this.allocation(r);
-    const rewardCaptureReference = await this.consideration(r, a);
-    if (a.offer.requirements.type !== "REWARDS") {
+    const capture = await this.consideration(r, a);
+    if (["CERTIFICATES", "BOTH"].includes(a.offer.requirements.type)) {
       const rows = await this.certificatePhase({ ...r, promotionCode: a.identity.promotionCode }, "inspect", a.offer.requirements, a.identity.certificateCodes);
       if (rows.some(c => c.consumed !== true || c.consumedBy !== r.idempotencyKey || c.consumedOrderCode !== r.payload.orderCode ||
         !same(c.ownerRef, authority.ownerRef))) this.fail();
     }
     await this.authorize(r);
     return { status: "COMPLETED", orderCode: authority.orderCode, ownerRef: authority.ownerRef,
-      certificateCodes: a.identity.certificateCodes.slice(), ...(rewardCaptureReference ? { rewardCaptureReference } : {}) };
+      certificateCodes: a.identity.certificateCodes.slice(),
+      ...(a.offer.requirements.type === "PAYMENT" ? { paymentCaptureReference: capture } : capture ? { rewardCaptureReference: capture } : {}) };
   },
   /**
    * Reads the atomic original allocation completion for reveal/notification without re-authorizing a new
@@ -598,6 +712,7 @@ module.exports = {
    * this read does not re-admit a new purchase.
    * @param {Object} item Persisted v2 entitlement with purchasePolicy and exact original unit/order
    * identity.
+   * @param {Object} [currentOrder] Owner-retained Order for present-day paid entitlement or notification use.
    * @returns {Promise<Object>} Cloned atomic acquisition completion plus requirementsType.
    * @remarks Effects: Reads original coupon/allocation to validate retained completion; neither starts a
    * purchase nor consumes again.
@@ -605,7 +720,7 @@ module.exports = {
    * reference.
    * @override Reveal/notification must use original atomic proof, not current coupon usability alone.
    */
-  purchasedCompletion: async function (r, item) {
+  purchasedCompletion: async function (r, item, currentOrder) {
     const coupon = await SERVICE.DefaultPromotionOperationService.readLifecycleCoupon(r, item.providerCode);
     const row = await SERVICE.DefaultCouponAcquisitionPersistenceService.read("couponAcquisitionReservation", r, coupon.offerAllocationCode);
     const e = row?.evidence, identity = e?.identity, proof = e?.completion;
@@ -619,9 +734,20 @@ module.exports = {
         !same(identity.ownerRef, ownerRef) || proof?.status !== "COMPLETED" || proof.orderCode !== item.orderCode ||
         !same(proof.ownerRef, ownerRef) || !same(proof.certificateCodes, identity.certificateCodes) ||
         !same(e.campaign?.couponOffer, item.purchasePolicy.couponOffer)) this.fail();
-    const offer = SERVICE.DefaultCouponOfferService.validate(e.campaign.couponOffer);
-    if (offer.requirements.type === "CERTIFICATES" ? proof.rewardCaptureReference !== undefined :
-        typeof proof.rewardCaptureReference !== "string" || !proof.rewardCaptureReference) this.fail();
+    const offer = SERVICE.DefaultCouponOfferService.normalizeOffer(e.campaign.couponOffer);
+    if (offer.requirements.type === "PAYMENT") {
+      if (!Array.isArray(proof.certificateCodes) || proof.certificateCodes.length || proof.rewardCaptureReference !== undefined ||
+          typeof proof.paymentCaptureReference !== "string") this.fail();
+      this.identifier(proof.paymentCaptureReference);
+      if (currentOrder) {
+        const original = { tenant: r.tenant, enterpriseCode: r.enterpriseCode, ownerId: r.ownerId, ownerRef,
+          actorRef: currentOrder.evidence?.actorRef, participantEnterpriseCode: currentOrder.evidence?.participantEnterpriseCode,
+          idempotencyKey: identity.idempotencyKey, payload: { orderCode: identity.orderCode, cartCode: coupon.cartCode, sku: coupon.sku } };
+        const capture = await this.consideration(original, { coupon, row, identity, offer });
+        if (capture !== proof.paymentCaptureReference) this.fail();
+      }
+    } else if (proof.paymentCaptureReference !== undefined || (offer.requirements.type === "CERTIFICATES" ? proof.rewardCaptureReference !== undefined :
+        typeof proof.rewardCaptureReference !== "string" || !proof.rewardCaptureReference)) this.fail();
     return { ...structuredClone(proof), requirementsType: offer.requirements.type };
   },
   /**
@@ -653,18 +779,23 @@ module.exports = {
     const ownerRef = this.typedOwner(r.ownerRef);
     const paymentEnterprise = this.identifier(ownerRef.type === "ENTERPRISE" ? ownerRef.code :
       e.participantEnterpriseCode || r.participantEnterpriseCode || r.enterpriseCode);
+    const priced = a.offer?.requirements.type === "PAYMENT" ||
+      a.row.evidence.campaign?.couponOffer?.requirements?.type === "PAYMENT";
+    const financialEnterprise = priced ? r.enterpriseCode : paymentEnterprise;
     const crossMerchant = paymentEnterprise !== r.enterpriseCode;
+    if (priced && (!same(e.actorRef, r.actorRef) || !same(this.typedOwner(e.ownerRef), ownerRef) ||
+        e.participantEnterpriseCode !== r.participantEnterpriseCode)) this.recoveryFailure('PARTICIPANT_BINDING');
     if (crossMerchant && (e.participantEnterpriseCode !== paymentEnterprise ||
       r.participantEnterpriseCode !== undefined && r.participantEnterpriseCode !== paymentEnterprise ||
       !same(this.typedOwner(e.ownerRef), ownerRef) || typeof e.actorRef?.loginId !== "string" || !e.actorRef.loginId ||
       r.actorRef !== undefined && !same(e.actorRef, r.actorRef))) this.recoveryFailure('PARTICIPANT_BINDING');
     let payments;
     try { payments = await this.rows("DefaultPaymentTransactionEntryService", r, { orderCode: r.payload.orderCode,
-      enterpriseCode: paymentEnterprise, ownerId: r.ownerId }, 100); }
+      enterpriseCode: financialEnterprise, ownerId: r.ownerId }, 100); }
     catch (_) { this.recoveryFailure('PAYMENT_READ'); }
     if (payments.count !== payments.result.length) this.recoveryFailure('PAYMENT_COUNT');
     if (e.paymentDenialDecision) {
-      if (ownerRef.type !== 'ENTERPRISE' || intent || e.couponAcquisitionRecovery?.paymentAttemptUnconfirmed !== false ||
+      if (priced || ownerRef.type !== 'ENTERPRISE' || intent || e.couponAcquisitionRecovery?.paymentAttemptUnconfirmed !== false ||
           !same(e.completed, ['VALIDATED', 'CALCULATED', 'SPENDING_ADMITTED', 'RESERVED', 'DIGITAL_RESERVED'])) this.recoveryFailure('DENIAL_PHASES');
       if (e.couponAcquisitionRecovery.orderCode !== r.payload.orderCode || e.couponAcquisitionRecovery.cartCode !== r.payload.cartCode)
         this.recoveryFailure('DENIAL_COMMAND');
@@ -690,6 +821,11 @@ module.exports = {
         intent.enterpriseCode !== r.enterpriseCode || intent.tenant !== r.tenant ||
         crossMerchant && (intent.participantEnterpriseCode !== paymentEnterprise ||
           !same(this.typedOwner(intent.ownerRef), ownerRef) || !same(intent.actorRef, e.actorRef))) this.recoveryFailure('REVERSAL_INTENT');
+      if (priced && (!["CARD", "WALLET"].includes(intent.methodCode) ||
+          payments.result.some(p => !same(p.evidence?.participant?.actorRef, e.actorRef) ||
+            !same(p.evidence?.participant?.ownerRef, e.ownerRef) ||
+            p.evidence?.participant?.participantEnterpriseCode !== e.participantEnterpriseCode ||
+            (p.methodCode || p.evidence?.methodCode) !== intent.methodCode))) this.recoveryFailure('REVERSAL_INTENT');
       const receipts = e.compensation.filter(c => c.type === "PAYMENT_" + intent.operation);
       const receipt = receipts[0], payment = payments.result.find(p => p.code === receipt?.paymentTransactionCode);
       if (receipts.length !== 1 || receipt.status !== "COMPLETED" || !payment ||
@@ -825,7 +961,7 @@ module.exports = {
     const a = await this.allocation(r);
     await this.failureCheckpoint(r, a);
     if (await SERVICE.DefaultCouponOfferAllocationService.fenceInputs(r, a.coupon, "RELEASE") !== "RELEASE") this.fail();
-    if (a.offer.requirements.type !== "REWARDS") {
+    if (["CERTIFICATES", "BOTH"].includes(a.offer.requirements.type)) {
       const rows = await this.certificatePhase({ ...r, promotionCode: a.identity.promotionCode }, "release", a.offer.requirements, a.identity.certificateCodes);
       if (rows.some(c => c.consumed !== false || c.reservationCode || c.available !== true)) this.fail();
     }
@@ -845,7 +981,7 @@ module.exports = {
     await this.authorize(r);
     const a = await this.allocation(r);
     await this.failureCheckpoint(r, a);
-    if (a.offer.requirements.type !== "REWARDS") {
+    if (["CERTIFICATES", "BOTH"].includes(a.offer.requirements.type)) {
       const rows = await this.certificatePhase({ ...r, promotionCode: a.identity.promotionCode }, "inspect", a.offer.requirements, a.identity.certificateCodes);
       if (rows.some(c => c.consumed !== false || c.reservationCode || c.available !== true || !same(c.ownerRef, this.typedOwner(r.ownerRef)))) this.fail();
     }
@@ -882,7 +1018,7 @@ module.exports = {
    * @override Never report a partial first page as complete history.
    */
   all: async function (name, r, query) {
-    const p = this.settings(), rows = [], seen = new Set();
+    const p = this.settings(r.tenant), rows = [], seen = new Set();
     let count;
     for (let page = 1; page <= p.maximumSourcePages; page++) {
       const result = await this.rows(name, r, query, p.sourcePageSize, page);
@@ -974,7 +1110,7 @@ module.exports = {
    * fabricate coverage.
    */
   reportingEvents: async function (r) {
-    const authority = this.reportContext(r), p = this.settings();
+    const authority = this.reportContext(r), p = structuredClone(this.settings(r.tenant));
     if (!Number.isSafeInteger(r.pageSize) || r.pageSize < 1 || r.pageSize > p.sourcePageSize ||
       r.cursor !== undefined && (typeof r.cursor !== "string" || !/^(0|[1-9][0-9]*)$/.test(r.cursor))) this.fail();
     let coverageThrough = new Date().toISOString();
@@ -985,7 +1121,7 @@ module.exports = {
       if (!Number.isFinite(age) || age < 0 || age > p.maximumSnapshotAgeSeconds * 1000) this.fail();
     } else if (r.cursor !== undefined) this.fail();
     const first = await this.reportSource(r, coverageThrough), second = await this.reportSource(r, coverageThrough);
-    if (!same(first, second) || !same(authority, this.reportContext(r))) this.fail();
+    if (!same(first, second) || !same(authority, this.reportContext(r)) || !same(p, this.settings(r.tenant))) this.fail();
     const snapshotId = coverageThrough + "|" + crypto.createHash("sha256").update(JSON.stringify([r.tenant, r.channelCode, first])).digest("hex");
     if (r.snapshotId !== undefined && r.snapshotId !== snapshotId) this.fail();
     const offset = Number(r.cursor || "0");

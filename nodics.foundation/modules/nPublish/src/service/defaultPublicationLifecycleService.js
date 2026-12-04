@@ -12,14 +12,17 @@
 const administrativeOperations = new WeakMap();
 const retryValidations = new WeakMap();
 const crypto = require('node:crypto');
+const { isAcknowledgedModuleResponse } = require('../../../nService/src/utils/utils');
 
 /**
  * @module nPublish/service/DefaultPublicationLifecycleService
  * @description Orchestrates the provider-neutral publication lifecycle with governed transitions, CAS revisions, audit, activation, and rollback.
  * @layer service
- * @owner nPublish
+ * @owner publish
  * @override Later modules may replace providers or orchestration while preserving lifecycle, audit, idempotency, tenant, and rollback contracts.
  */
+const lifecycleDefaults = require('../../config/properties').publish.lifecycle;
+
 module.exports = {
     /** Runs one native domain command through the ordinary lifecycle, with fresh domain proof at each journal write. */
     executeAdministrativeOperation: async function (publication, request, operation) {
@@ -53,7 +56,7 @@ module.exports = {
     /** Completes publication lifecycle initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns the effective layered publish configuration. */
-    getConfiguration: function () { return CONFIG.get('publish') || {}; },
+    getConfiguration: function (tenant) { return CONFIG.get('publish', tenant) || {}; },
     /** Resolves a provider object or named Nodics service. */
     resolveProvider: function (reference) {
         if (reference && typeof reference === 'object') return reference;
@@ -68,7 +71,9 @@ module.exports = {
     /** Resolves the configured immutable version provider. */
     getVersionProvider: function (domain) {
         let providers = this.getConfiguration().providers || {};
-        let provider = this.resolveProvider((providers.versionProviders || {})[domain] || providers.versionProvider);
+        const overrides = providers.versionProviders || {};
+        const reference = Object.hasOwn(overrides, domain) ? overrides[domain] : providers.versionProvider;
+        const provider = this.resolveProvider(reference);
         if (!provider) throw new CLASSES.NodicsError('ERR_PUB_00001', 'Publication version provider is unavailable');
         return provider;
     },
@@ -127,8 +132,7 @@ module.exports = {
                 if (provider.targetCommandReceiptContract === 'v1') {
                     if (typeof provider.getOnlineVersion !== 'function') throw new Error('Current target inspection is unavailable');
                     const current = await provider.getOnlineVersion(publication, request);
-                    if (!current || typeof current !== 'object' || Array.isArray(current) || current.success === false || current.acknowledged === false || current.error ||
-                        current.errors !== undefined && (!Array.isArray(current.errors) || current.errors.length) ||
+                    if (!isAcknowledgedModuleResponse(current) || Array.isArray(current) ||
                         [current.code, current.responseCode].some(code => typeof code === 'string' && code.startsWith('ERR_')) ||
                         !(current.version === null || typeof current.version === 'string' && current.version)) throw new Error('Current target evidence is unverified');
                     if (current.version !== publication.targetVersion) {
@@ -159,14 +163,17 @@ module.exports = {
     },
     /** Validates and returns the expected optimistic revision. */
     requireExpectedRevision: function (request, publication) {
-        let expected = request && request.expectedRevision;
-        if ((this.getConfiguration().lifecycle || {}).requireExpectedRevision !== false && expected === undefined) {
+        const expected = request?.expectedRevision;
+        if (expected === undefined || expected === null || (typeof expected === 'string' && !expected.trim())) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Expected publication revision is required');
         }
-        if (expected !== undefined && Number(expected) !== Number(publication.revision || 0)) {
+        const currentRevision = Number(publication.revision ?? 0);
+        if ((typeof expected !== 'number' && typeof expected !== 'string') ||
+            !Number.isSafeInteger(currentRevision) || currentRevision < 0 || currentRevision >= Number.MAX_SAFE_INTEGER ||
+            Number(expected) !== currentRevision) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication revision conflict');
         }
-        return Number(publication.revision || 0);
+        return currentRevision;
     },
     /** Classifies a failed operation from the current authoritative journal entry, never from error wording or caller flags. */
     failedOperation: function (publication) {
@@ -218,11 +225,9 @@ module.exports = {
         if (provider.targetCommandReceiptContract === undefined) return;
         const receipt = result && result.receipt;
         const targetVersion = proof?.operation === 'ROLLBACK' ? publication.previousOnlineVersion : publication.targetVersion;
-        if (provider.targetCommandReceiptContract !== 'v1' || !proof || !result || typeof result !== 'object' || Array.isArray(result) || !receipt || typeof receipt !== 'object' || Array.isArray(receipt) ||
-            result.success === false || result.acknowledged === false || result.error || receipt.success === false || receipt.acknowledged === false || receipt.error ||
-            receipt.errors !== undefined && (!Array.isArray(receipt.errors) || receipt.errors.length) ||
+        if (provider.targetCommandReceiptContract !== 'v1' || !proof || !isAcknowledgedModuleResponse(result) || Array.isArray(result) ||
+            !isAcknowledgedModuleResponse(receipt) || Array.isArray(receipt) ||
             [result.code, result.responseCode, receipt.code, receipt.responseCode].some(code => typeof code === 'string' && code.startsWith('ERR_')) ||
-            result.errors !== undefined && (!Array.isArray(result.errors) || result.errors.length) ||
             receipt.operationKey !== proof.operationKey || receipt.operation !== proof.operation || receipt.publicationCode !== publication.code ||
             receipt.rootCode !== publication.rootCode || receipt.sourceVersion !== publication.sourceVersion || receipt.targetVersion !== targetVersion ||
             typeof targetVersion !== 'string' || !targetVersion ||
@@ -269,7 +274,10 @@ module.exports = {
         });
         this.getDomainAdapter(input.domain);
         let actor = this.getActor(request);
-        let initialState = (this.getConfiguration().lifecycle || {}).initialState || 'STAGED';
+        const initialState = require('../schemas/schemas').publish.publicationRequest.definition.state.default;
+        const configured = this.getConfiguration(request.tenant).lifecycle?.initialState;
+        if (configured !== undefined && configured !== initialState)
+            throw new CLASSES.NodicsError('ERR_PUB_00005', 'Invalid publication initial state');
         let model = Object.assign({}, input, { active: true,
             state: initialState, revision: 0, requestedBy: actor, correlationId: request.correlationId || request.requestId,
             auditTrail: [{ publicationCode: input.code, toState: initialState, revision: 0,
@@ -290,9 +298,9 @@ module.exports = {
             let provider = this.getVersionProvider(publication.domain);
             let version = await provider.getVersion(publication, request);
             let dependencies = adapter.resolveDependencies ? await adapter.resolveDependencies(publication, version, request) : [];
-            let configuredMax = (this.getConfiguration().lifecycle || {}).maxDependencies;
-            let max = configuredMax === undefined ? 10000 : Number(configuredMax);
-            if (!Array.isArray(dependencies) || dependencies.length > max) throw new CLASSES.NodicsError('ERR_PUB_00006', 'Publication dependency boundary exceeded');
+            const { maxDependencies = lifecycleDefaults.maxDependencies } = this.getConfiguration(request.tenant).lifecycle || {};
+            const max = typeof maxDependencies === 'string' && maxDependencies.trim() ? Number(maxDependencies) : maxDependencies;
+            if (!Number.isSafeInteger(max) || max < 0 || !Array.isArray(dependencies) || dependencies.length > max) throw new CLASSES.NodicsError('ERR_PUB_00006', 'Publication dependency boundary exceeded');
             let validation = adapter.validate ? await adapter.validate(publication, version, request, dependencies) : { valid: true };
             if (!validation || validation.valid !== true) throw new CLASSES.NodicsError('ERR_PUB_00006', 'Publication validation failed');
             return await this.transition(publication, 'VALIDATED', this.copyRequest(request, { expectedRevision: publication.revision }),
@@ -414,7 +422,10 @@ module.exports = {
     activationReceipt: function (provider, publication, activation) {
         if (provider.targetReceiptContract === undefined) return null;
         const receipt = activation && activation.receipt;
-        if (provider.targetReceiptContract !== 'v1' || !receipt ||
+        if (provider.targetReceiptContract !== 'v1' ||
+            !isAcknowledgedModuleResponse(activation) || Array.isArray(activation) ||
+            !isAcknowledgedModuleResponse(receipt) || Array.isArray(receipt) ||
+            [activation.responseCode, receipt.responseCode].some(code => typeof code === 'string' && code.startsWith('ERR_')) ||
             receipt.operationKey !== publication.activationOperation.key ||
             receipt.publicationCode !== publication.code || receipt.sourceVersion !== publication.sourceVersion ||
             typeof receipt.targetVersion !== 'string' || !receipt.targetVersion ||

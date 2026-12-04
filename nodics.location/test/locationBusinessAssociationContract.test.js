@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.location/test/locationBusinessAssociationContract.test
+ * @description Checks that business records reference Location data without duplicating the address model.
+ * @layer test
+ * @owner nodics.location
+ * @override Extend the nodics.location test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');

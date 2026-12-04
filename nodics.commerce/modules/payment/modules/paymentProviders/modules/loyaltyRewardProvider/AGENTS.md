@@ -30,8 +30,8 @@ This module is a Commerce Payment provider adapter. It translates Commerce payme
 
 Own the complete reusable `acceptance:loyalty-reward-checkout` suite here, not in
 customer projects or Loyalty's domain APIs. Customer projects supply fixture
-identifiers, spending limits and ordinary configuration through
-`tooling.acceptance.loyaltyRewardCheckout`. Do not embed customer brands, runtime
+identifiers and spending limits in the `loyaltyRewardCheckout` profile
+in `test/fixtures/acceptance.json` or its environment overlay. Do not embed customer brands, runtime
 ports or sample products in the suite. Keep the command protected with
 `acceptanceContract: true` and `projectHome: true`.
 
@@ -66,3 +66,9 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

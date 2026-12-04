@@ -11,9 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/acquisitionRefreshPermissionCatalogue
- * @description Verifies refresh route authority resolves through the governed owner catalogue without granting business groups refresh rights.
- * @owner promotion @layer test
+/**
+ * @module promotion/test/acquisitionRefreshPermissionCatalogue
+ * @description Verifies refresh route authority resolves through the governed owner catalogue without
+ *   granting business groups refresh rights.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');

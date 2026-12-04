@@ -9,7 +9,13 @@
 
  */
 
-/** @module pricing/utils/statusDefinitions @description Declares stable negotiated-price and private merchant-evidence validation failures. @layer config @owner pricing */
+/**
+ * @module pricing/utils/statusDefinitions
+ * @description Declares stable negotiated-price and private merchant-evidence validation failures.
+ * @layer config
+ * @owner pricing
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   ERR_PRICING_AUTHORING_INPUT: { code: "400", message: "Invalid bounded price row command" },
   ERR_PRICING_AUTHORING_SCOPE: { code: "403", message: "Native Pricing administrator authority could not be confirmed" },

@@ -13,7 +13,8 @@
  * @module database/test/schemaTransactionGovernanceContract
  * @description Verifies nDatabase centrally validates transaction eligibility for static and runtime schemas.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
  */
 const assert = require('assert');
 

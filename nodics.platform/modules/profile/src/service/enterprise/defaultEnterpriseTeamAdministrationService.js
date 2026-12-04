@@ -13,11 +13,9 @@ const historicalLinkRetirements = new Set();
 const administratorOwnerWrites = new WeakMap();
 const enterpriseReads = new WeakMap();
 const { cloneDeep } = require("lodash");
-const { ObjectId } = require("mongodb");
+const { isAcknowledgedGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { types } = require("node:util");
-const objectIdScalarKeys = Reflect.ownKeys(
-  new ObjectId("000000000000000000000000"),
-);
+
 
 /**
  * @module profile/service/enterprise/DefaultEnterpriseTeamAdministrationService
@@ -122,7 +120,7 @@ module.exports = {
     );
   },
   /** Validates a bounded plain public projection before cloning or traversing provider values. @param {Object[]} rows Generated Enterprise rows. @returns {void} Rejects accessors, functions, custom serialization/classes, excess budgets and scalar adornments. */
-  validateEnterprisePublicRows: function (rows) {
+  validateEnterprisePublicRows: function (rows, schemaModel) {
     if (
       types.isProxy(rows) ||
       !Array.isArray(rows) ||
@@ -193,36 +191,7 @@ module.exports = {
         if (entries > 50000) this.fail("UNAVAILABLE");
         continue;
       }
-      if (proto === ObjectId.prototype) {
-        const descriptors = Object.getOwnPropertyDescriptors(value);
-        if (
-          Reflect.ownKeys(descriptors).some(
-            (key) =>
-              !objectIdScalarKeys.includes(key) ||
-              !Object.hasOwn(descriptors[key], "value"),
-          )
-        )
-          this.fail("UNAVAILABLE");
-        for (const key of objectIdScalarKeys) {
-          const scalar = descriptors[key]?.value;
-          if (
-            types.isProxy(scalar) ||
-            !(scalar instanceof Uint8Array) ||
-            scalar.length !== 12 ||
-            ![Buffer.prototype, Uint8Array.prototype].includes(
-              Object.getPrototypeOf(scalar),
-            ) ||
-            Reflect.ownKeys(scalar).some(
-              (name) =>
-                typeof name !== "string" ||
-                !/^(0|[1-9][0-9]*)$/.test(name) ||
-                Number(name) >= 12,
-            )
-          )
-            this.fail("UNAVAILABLE");
-        }
-        continue;
-      }
+      if (SERVICE.DefaultDatabaseConfigurationService?.isSafePublicScalar?.(schemaModel, value) === true) continue;
       if (
         (!Array.isArray(value) && ![Object.prototype, null].includes(proto)) ||
         (Array.isArray(value) && proto !== Array.prototype)
@@ -249,8 +218,12 @@ module.exports = {
       }
     }
   },
-  /** Removes Team authority evidence from public generated reads without mutating cached/shared rows; Consent retains independent admission and redaction. @param {Object} request Generated read. @param {Object} response Pipeline response. @returns {boolean} Original envelope with independently cloned public results. */
-  redactEnterprise: function (request, response) {
+  /** Removes Team authority evidence from public reads without mutating cached/shared rows; Consent retains independent admission and redaction. @param {Object} request Exact original read. @param {Object} response Pipeline response. @param {Object} [schemaModel] Prepared provider receiver, or the generated request model. @returns {boolean} Positive projection acknowledgement. */
+  redactEnterprise: function (
+    request,
+    response,
+    schemaModel = request.schemaModel,
+  ) {
     if (this.ownsEnterpriseRead(request)) return true;
     let projected = false;
     for (const [key, envelope] of [
@@ -259,7 +232,7 @@ module.exports = {
     ]) {
       if (!envelope || !Object.hasOwn(envelope, "result")) continue;
       if (!Array.isArray(envelope.result)) this.fail("UNAVAILABLE");
-      this.validateEnterprisePublicRows(envelope.result);
+      this.validateEnterprisePublicRows(envelope.result, schemaModel);
       projected = true;
       const rows = cloneDeep(envelope.result),
         seen = new WeakSet(),
@@ -432,7 +405,7 @@ module.exports = {
       )
         this.fail("CONFLICT");
       response = await work();
-      m.base().assertWrite(response);
+      m.base().assertWrite(response, operation);
       if (
         !(await this.admitsAdministratorOwnerMutation(
           request,
@@ -513,16 +486,9 @@ module.exports = {
         ? await this.readEnterpriseEnvelope(SERVICE[owner], request)
         : await SERVICE[owner].get(request);
     if (
-      !/^SUC_/.test(response?.code || "") ||
-      response.error ||
-      response.success === false ||
-      (response.errors !== undefined &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      !Array.isArray(response.result) ||
-      response.result.length > policy.maximumRecords ||
-      (response.count !== undefined &&
-        (!Number.isSafeInteger(response.count) ||
-          response.count !== response.result.length)) ||
+      response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+      !Array.isArray(response.result) || response.result.length > policy.maximumRecords ||
+      [response.count, response.total, response.totalCount].some(total => total !== undefined && total !== response.result.length) ||
       response.result.some((row) => !row || typeof row !== "object")
     )
       this.fail("UNAVAILABLE");
@@ -1611,9 +1577,7 @@ module.exports = {
   reconcileCommittedOperation: async function (request) {
     this.policy();
     if (
-      CONFIG.get(
-        "enterpriseManagement.teamAdministration.operatorRecoveryQualified",
-      ) !== true
+      CONFIG.get("enterpriseManagement")?.teamAdministration?.operatorRecoveryQualified !== true
     )
       this.fail("UNAVAILABLE");
     const m = this.memberships();
@@ -1700,9 +1664,7 @@ module.exports = {
   recoveryWorkspace: async function (request) {
     this.policy();
     if (
-      CONFIG.get(
-        "enterpriseManagement.teamAdministration.operatorRecoveryQualified",
-      ) !== true
+      CONFIG.get("enterpriseManagement")?.teamAdministration?.operatorRecoveryQualified !== true
     )
       this.fail("UNAVAILABLE");
     const m = this.memberships(),

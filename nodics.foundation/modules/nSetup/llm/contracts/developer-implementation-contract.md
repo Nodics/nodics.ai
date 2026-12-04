@@ -37,7 +37,7 @@ Before coding a non-trivial change, inspect and record:
 - root `README.md`, root `AGENTS.md`, `CONTRIBUTING.md`, and the root-to-leaf
   module README/AGENTS chain;
 - the nearest module `llm/contracts`, `llm/examples`, and generated context;
-- relevant `modules/nSetup/llm/contracts`, especially
+- relevant `nodics.foundation/modules/nSetup/llm/contracts`, especially
   `contracts/nodics-principles.md` and this implementation contract;
 - current source, tests, schemas, routers, controllers, facades, services,
   providers, pipelines, interceptors, configuration, metadata, topology, data,
@@ -137,8 +137,9 @@ formatting, generated artifacts, and default plus customization proof.
 
 ## Implementation Decision Order
 
-Before adding or changing behavior, identify the smallest owned layer that can
-own the change.
+Classify the capability owner first. For a customer-specific requirement,
+choose the smallest existing extension boundary in the following order. A
+reusable Framework or accelerator requirement belongs to its implementing owner.
 
 1. Customer/project module
 2. Environment, server, or node module
@@ -226,10 +227,10 @@ explain why enterprise association is not the business owner and which policy,
 service, or persistence boundary enforces isolation.
 
 Reusable policy names and operational defaults must also have one authority.
-Identity groups, roles, provider endpoints, retries, timeouts, cache locations,
-delivery bounds, and feature behavior belong in the owning module's layered
-`config/properties.js` contract (or governed runtime configuration when
-promoted). Services, controllers, and facades consume the effective value and
+Profile owns governed role and permission assignments. A runtime principal
+retains its exact signed scope. Provider endpoints, retries, timeouts, cache
+locations, delivery bounds and feature behavior use the implementing module’s
+existing layered defaults and any approved override. Services, controllers, and facades consume the effective value and
 fail closed when a required policy is absent; they must not repeat a fallback
 literal that silently creates a second authority. Stable protocol constants,
 schema validation contracts, error/status codes, and algorithmic security
@@ -250,9 +251,9 @@ exports, logs, schema maintenance, test execution, dynamic classes, cache
 operations, runtime configuration, or governance data.
 
 Every topology-sensitive control-plane route must also declare an `apiExposure`
-category. The request pipeline checks
-`apiExposure.categories.<category>.enabled` before route help, controller
-execution, or service behavior. Permissions decide who can call an exposed API;
+category. The request pipeline checks the owner’s effective category policy
+before route help, controller execution, or service behavior. Preserve explicit
+denials, receiver selection and the category’s existing compatibility rule. Permissions decide who can call an exposed API;
 `apiExposure` decides whether that API category is available in the current
 project, environment, server, or node.
 
@@ -289,10 +290,10 @@ secrets, API-key peppers, or service credentials into framework source,
 initializer data, generated context, logs, tests, or documentation examples.
 
 Active bootstrap identity credentials must come from declared governed sources.
-When creating or changing a project/environment/server/node that activates
-bootstrap users, define `bootstrapIdentity.source`, `adminPassword`,
-`servicePassword`, and `serviceApiKey` through layered configuration or a
-secret-backed external source. Production-like sources must be governed values
+Profile supplies the initial identity source and password bindings. Its
+`bootstrapIdentity.serviceApiKey` binding references nAuth’s existing runtime
+API key. Supply actual secrets through their private deployment inputs.
+Customer overrides are needed only for a different governed source. Production-like sources must be governed values
 such as `environment`, `externalProperty`, `secretManager`, or `runtimeSecret`.
 Local/test sources such as `localSample` or `test` require the explicit
 `authSecurity.compatibility.allowLocalBootstrapIdentity` flag and must not be
@@ -308,7 +309,7 @@ property subtree.
 
 The owning capability, provider, or functional module defines reusable defaults
 once. This applies to every property namespace, including `apiExposure`,
-import/export enablement, media management, provider settings, permissions,
+import/export enablement, media management, provider settings,
 policy defaults, operational limits, discovery metadata, and tooling gates.
 Shared reference data follows the same ownership direction: common data for a
 functional module belongs in that functional module's business anchor module,
@@ -354,9 +355,9 @@ project, environment, server, or node, inspect the owning module and the earlier
 effective layers; if the desired value is already inherited, add nothing. Tests
 must prove both the inherited behavior and any intentional override.
 
-Server and node properties must stay light. A server may describe what it hosts,
-where it listens, which modules it activates, which remote endpoints it calls,
-and which inherited capabilities it deliberately disables for that process. It
+Server and node properties must stay light. The server package declares its
+selected modules, runtime role and identity. Properties describe listener
+coordinates, true endpoint differences and intentional capability overrides. It
 must not become a second catalogue of framework/module defaults. If a copied
 server property would still be valid when the server name, port, or deployment
 changes, it probably belongs in the owning module instead.
@@ -434,7 +435,7 @@ tests, documentation, and generated artifacts together.
 Markdown documentation does not require the JavaScript block header at the top
 of every page, but JavaScript snippets that show Nodics skeletons or source
 templates must use the current 2026 header. Run `npm run quality:copyright` and
-`npm run quality:copyright:fix` for validation and normalization.
+`nodics quality:copyright --fix` for validation and normalization.
 
 ## Provider Implementation Contract
 
@@ -510,7 +511,7 @@ Each module guide should answer these questions for humans and AI tools:
 10. Which tests prove default behavior and override behavior?
 
 Module guides belong beside the module that owns the capability. Cross-module
-platform rules belong under `modules/nSetup/llm`.
+platform rules belong under `nodics.foundation/modules/nSetup/llm`.
 
 ## Capability Contract
 

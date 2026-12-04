@@ -16,6 +16,7 @@
  * @description Protects module-scoped runtime route identities from merchant/notification cross-wiring.
  * @layer test
  * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -298,6 +298,12 @@ inactive version evidence and invalidates prior draft readiness. Unknown outcome
 retain the reviewed target; inspection acknowledgement and a fresh review precede
 any separate submission. Do not add generic CRUD fallback, impact claims, lifecycle,
 revision locking or transactions that these existing owner commands do not provide.
+## Authenticated baseline publication requests
+
+Axis and BackOffice send the scoped BackOffice runtime bearer in the standard Authorization header for baseline initiation and approval reconciliation. On these two fixed, private HTTPS operations, the write-only JSON field `authToken` carries the employee access token. CMS consumes the credential at ingress and removes it from the parsed body before calling the business owner. The standard nConfig redaction and private-route capture qualification apply. CMS uses the same wire contract only for the fixed Process approval start. The request’s `requestedBy` must equal the employee’s verified login ID. CMS checks both credentials independently, including the employee’s current authorization, tenant and Enterprise. Baseline publication uses the employee’s signed grants. The request body cannot supply permissions or role membership.
+
+On the transition to pending approval, CMS saves the verified login, stable creator identity, Enterprise and tenant in the existing nPublish revision journal. The fixed Process start receives the same signed employee and the CMS runtime proof. Retrying that revision requires the same bound identity. Already-pending historical instances retain their original version. A reviewer’s eligibility and completion still depend on current `cms.publication.approve` and the pinned Process policy.
+
 # Retained Approval Recovery
 
 The same verified baseline controller owns install-only content-pack preparation
@@ -342,6 +348,15 @@ does not supply a target connection, installed qualification, actor grant or
 publication approval. Later deployment overrides retain normal inheritance.
 
 
+## Sample baseline Site roots
+
+A CMS baseline selecting an exact Sample release can omit a Site root when
+nImport can prove one matching `cmsSite` record from the selected immutable
+Staged source. A complete explicit root remains the selection. Partial root
+settings must agree with the derived Site. Keep the exact release and source
+versions. Site inference provides metadata for review and confers no install,
+mutate, approve or publish authority.
+
 ## Publication transport placement
 
 Publication transport uses the logical owning module and explicit destination
@@ -383,7 +398,7 @@ Designer HTTP entry forwards the original nRouter-authenticated Authorization he
 
 Designer metadata queries templates, slots, types and component groups by the authenticated enterprise and its explicitly owned Catalogs before the bounded generated read. Historical unowned references remain outside editable choices; documentation volume cannot consume another application's authoring lookup. This does not raise lookup limits or admit unowned writes.
 
-Designer bounded generated reads select the first page explicitly (`pageSize: 101`, `pageNumber: 1`) as well as the sentinel limit. The database owner normalizes `limit` from page size. Designer still rejects more than 100 matches, incomplete counts, changed tenant/query evidence and unauthorized requests; it never treats a truncated default page as complete metadata.
+Designer bounded generated reads select the first page explicitly (`pageSize: 101`, `pageNumber: 1`) as well as the sentinel limit. The database owner normalizes `limit` from page size. Designer still rejects more than 100 matches, incomplete counts, changed tenant/query evidence and unauthorized requests; it never treats a truncated default page as complete metadata. The read-only authoring response reports that fixed ceiling as `maximumReferenceLookupItems`. A value previously supplied in `cms.designerAuthoring` affected only that reported number. Reading the complete bounded history is required to detect a retired or conflicting head and to evaluate Site/Catalog ownership.
 
 CMS base BackOffice form metadata orders code and version before descriptive columns. Shared schema projection removes absent fields, and later-layer schema form metadata may customize the view. Preserve authorization, read-only policies and immutable source identity; presentation cannot permit generic writes to governed content.
 
@@ -547,7 +562,19 @@ coverage is not execution or installed-data evidence.
 ## Validation and operational safeguards
 
 Operator reconciliation with `publicationCode` processes only that publication's
-outbox events; unscoped startup recovery remains tenant-bounded. See the
+outbox events and preserves the operator's existing access. For automatic
+Online recovery, CMS registers a runtime-ready contributor. It enumerates the
+active tenants after Profile placement, database models and receiver credentials
+are ready. Each tenant's existing verified CMS receiver identity authorizes the
+owner-local outbox work. Reconciliation retains the configured batch and retry
+limits.
+
+A retried Experience notification inspects the site's current Discovery generation.
+A later rollback, withdrawal or publication may already have superseded the original
+manifest. Confirm the original event's stored `DELIVERED` status and timestamp,
+its original committed receipt and the site's current generation. This recovery
+requires no new publication or index build when the current generation already
+matches the active CMS pointers. See the
 [manifest contract](publication-manifest-contract.md) and
 `test/cmsPublicationOutboxReliability.test.js` for scope and failure coverage.
 
@@ -567,7 +594,9 @@ npm run quality:docs
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 CMS owns generic guided-publication acceptance defaults: select the WCMS_STAGED
@@ -605,6 +634,7 @@ Reference projections retain an explicit owning Catalog so Axis can scope templa
 slot and type choices without replacing the backend relationship guards.
 
 Entered translations stay DRAFT until explicitly reviewed and marked READY.
+Mutable delivery uses the latest active translation record for each identity. A newer DRAFT supersedes an older READY version, so delivery follows the next available locale or shared component values. Reject ambiguous current versions, duplicate canonical locales and incomplete reads. Private employee preview may inspect its separately authorized draft tree. Immutable Online delivery reads its stored manifest.
 Designer publication readiness reports unreviewed translations before creating a
 publication request; the publication adapter independently requires READY versions.
 Initial route version `0` remains part of the generated publication identity.
@@ -637,7 +667,7 @@ read before editing or publication. No new schema, permission or mutation API is
 introduced. See the Designer guidance in `llm/contracts/README.md` and the focused
 composition/access tests.
 
-Documentation provenance release 0.0.2 preserves article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](../../data/manifest.json) selects it; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The shipping `documentation@0.0.0` selection retains the source integrity and navigation corrections introduced in 0.0.2. The [manifest](../../data/manifest.json) identifies the current member bytes. Original releases remain available in the [recovery fixture](../../test/fixtures/preproductionDocumentationReview/manifest.json). Installation, approval and publication use the normal owner workflow.
 
 CMS selects dependencies from the exact sealed publication bundle and delegates retained-version, byte and activation-pointer qualification to Media’s `DefaultMediaDependencyReadinessService`. The existing dependency response, Media handoff and legacy publication identities are preserved.
 
@@ -661,3 +691,36 @@ Localized authoring validates against the newest persisted component and type co
 Saved page composition now includes bounded nested component-detail sections. CMS owns the depth and count defaults, exact source stamp, parent identities and recursive translation readiness. Reopened edits preserve unsupported attributes, reject cycles/reused identities and foreign references, and never retire omitted records. Active renderer mappings are projected with the configured typed content fields; rendering remains the consumer's responsibility. See [the authoring contract](README.md#nested-saved-composition) and cmsBusinessAuthoringAccess tests.
 
 Standard workflow copy belongs to this module in `src/service/localization/workflowMessages.json`. Its contribution exposes stable public-safe UI labels only, never records, permissions or internal errors. English definitions and Arabic reference values use the Localization contribution, draft, review, approval and release APIs; loading the module does not approve or publish translations. Later project layers may supply intentional scoped translations through the same owner workflow. Preserve exact message parameters, authorization and uncertainty guidance.
+
+## Guided foundation selection
+
+The guided-initialization command selects the WCMS-owned `wcmsFoundation`
+template. Deployments select an enabled profile using that template or supply
+an exact profile code for their intentional alternative. nImport resolves the
+standard foundation steps and CMS retains the governed publication checks.
+
+## Receiver contribution defaults
+
+cms owns the complete reusable section lists at `data.dataReleases.contributionDefaults.cms.accessDefinitions` and `data.dataReleases.contributionDefaults.cms.processDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

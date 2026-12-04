@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteAssetGiftTransferContract @description Verifies customer-to-customer Waste asset gift contracts stay policy-driven and externalize Wallet/Loyalty state. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteAssetGiftTransferContract
+ * @description Verifies customer-to-customer Waste asset gift contracts stay policy-driven and externalize
+ *   Wallet/Loyalty state.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const service = require('../src/service/defaultWasteAssetGiftTransferService');
 

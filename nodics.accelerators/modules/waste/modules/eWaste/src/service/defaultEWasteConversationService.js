@@ -12,6 +12,9 @@
 "use strict";
 
 /** @module eWaste/service/defaultEWasteConversationService @description Grounds customer conversation in a Waste-owned draft and allowlisted taxonomy; Copilot supplies advisory language, never executable actions. @layer service @owner eWaste @override Later layers may refine prompts and guidance while preserving owner, revision and confirmation boundaries. */
+const { conversationMessageLimit } = require('../utils/utils');
+const conversationDefaults = require('../../config/properties').eWaste.conversation;
+
 module.exports = {
   /** Minimizes owner-read Waste facts for shared advisory guidance. Never accepts customer context or changes domain state. @param {Object|null} draft Authorized draft. @returns {Object} Trusted domain context. */
   guidanceContext: function (draft) {
@@ -31,6 +34,51 @@ module.exports = {
         facts[key] = draft.submittedFacts[key];
     return { facts, stage: draft?.submissionStatus || "BEFORE_DRAFT" };
   },
+  /** Resolves both guidance entry points against their original tenant and composed application owner. */
+  guidanceSettings: function (tenant) {
+    const settings = CONFIG.get("eWaste", tenant) || {};
+    const conversation = settings.conversation || {};
+    return { ...conversation, project: Object.hasOwn(conversation, "project")
+      ? conversation.project : settings.application?.projectModuleName };
+  },
+  /** Resolves the dedicated customer guidance transport after the eWaste operation admits its owner scope. */
+  guidanceProvider: function (tenant, settings) {
+    const configured = CONFIG.get("copilot", tenant)?.providers;
+    if (!configured || (configured.enabled ?? true) !== true)
+      throw new Error("COPILOT_PROVIDERS_DISABLED");
+
+    // An explicit adapter must pass the very same loopback qualification.
+    const adapters = configured.adapters || {};
+    const candidates = settings.adapter
+      ? Object.fromEntries(Object.entries(adapters).filter(([name]) => name === settings.adapter))
+      : adapters;
+    const profile = settings.profile === undefined ? conversationDefaults.profile : settings.profile;
+    if (typeof profile !== "string" || !profile.trim()) throw new Error("COPILOT_PROVIDER_PROFILE_UNAVAILABLE");
+    const selected = SERVICE.DefaultCopilotProviderService.getEffectiveConfiguration({
+      configuration: { ...configured, adapters: candidates },
+      deriveLocalChatAdapter: true,
+      profile,
+    });
+    if (!selected.adapter) throw new Error("COPILOT_PROVIDER_UNAVAILABLE");
+    if (selected.profile?.structuredOutput !== true ||
+        Object.hasOwn(selected.profile, "imageDetail") ||
+        (selected.profile.webSearch !== undefined && selected.profile.webSearch !== false))
+      throw new Error("COPILOT_PROVIDER_PROFILE_UNAVAILABLE");
+
+    return {
+      configuration: {
+        enabled: true,
+        contractVersion: configured.contractVersion,
+        default: { ...configured.default, adapter: selected.adapterName,
+          profile: selected.profileName, fallbackAdapters: [] },
+        adapters: { [selected.adapterName]: selected.adapter },
+        profiles: { [selected.profileName]: selected.profile },
+      },
+      adapter: selected.adapterName,
+      profile: selected.profileName,
+    };
+  },
+
   /** Orchestrates guidance with trusted project copy, owner/revision checks and canonical correction routing. No reply advances or submits the journey. */
   guidance: async function (request, policy = {}) {
     const domain = SERVICE.DefaultEWasteExperienceService,
@@ -38,16 +86,17 @@ module.exports = {
     const draft = request.code ? await domain.readDraft(request) : null;
     if (draft) store.revision(draft, request.expectedRevision);
     const text = request.payload.message;
-    if (typeof text !== "string" || !text.trim() || text.length > 1500)
+    const maximum = conversationMessageLimit(CONFIG.get("eWaste", request.tenant)?.journey);
+    if (typeof text !== "string" || !text.trim() || text.length > maximum)
       store.fail(
         "ERR_EWASTE_MESSAGE_INVALID",
-        "Enter a message of at most 1500 characters.",
+        `Enter a message of at most ${maximum} characters.`,
       );
-    let message = policy.fixedMessage ? policy.fixedMessage(text) : undefined;
+    let message = policy.fixedMessage ? await policy.fixedMessage(text) : undefined;
     const explicitCorrection =
       draft && /^(?:it is|it's|this is)\s+/i.test(text.trim());
     if (!message && explicitCorrection) return this.message(request);
-    const settings = (CONFIG.get("eWaste") || {}).conversation || {};
+    const settings = this.guidanceSettings(request.tenant);
     const result = await SERVICE.DefaultCopilotCustomerGuidanceService.reply(
       {
         tenant: request.tenant,
@@ -63,6 +112,7 @@ module.exports = {
         fixedMessage: message,
         context: this.guidanceContext(draft),
       }),
+      () => this.guidanceProvider(request.tenant, settings),
     );
     message = result.message;
     if (!draft) return result;
@@ -93,10 +143,11 @@ module.exports = {
     const draft = await operations.read(request);
     store.revision(draft, request.expectedRevision);
     const text = request.payload.message;
-    if (typeof text !== "string" || !text.trim() || text.length > 1500)
+    const maximum = conversationMessageLimit(CONFIG.get("eWaste", request.tenant)?.journey);
+    if (typeof text !== "string" || !text.trim() || text.length > maximum)
       store.fail(
         "ERR_EWASTE_MESSAGE_INVALID",
-        "Enter a message of at most 1500 characters",
+        `Enter a message of at most ${maximum} characters`,
       );
     const editable = [
       "DRAFT",
@@ -129,6 +180,8 @@ module.exports = {
       (draft.metadata && draft.metadata.conversation) ||
       []
     ).slice(-12);
+    const guidanceSettings = this.guidanceSettings(request.tenant);
+    const context = this.guidanceContext(draft);
     let message,
       patch = {};
     if (/why.*(location|centre|center)|need.*location/i.test(text)) {
@@ -139,7 +192,7 @@ module.exports = {
       /\?|how|when|why/i.test(text)
     ) {
       message =
-        ((CONFIG.get("eWaste") || {}).conversation || {}).rewardGuidance ||
+        guidanceSettings.rewardGuidance ||
         "Reward and carbon terms depend on the configured programme. Review the confirmed assessment and offer terms.";
     } else if (!editable) {
       message =
@@ -168,18 +221,14 @@ module.exports = {
             {
               role: "user",
               content: JSON.stringify({
-                draft: draft.submittedFacts,
+                draft: context.facts,
                 history: history,
                 message: text,
               }),
             },
           ],
         },
-        {
-          configuration: (CONFIG.get("copilot") || {}).providers,
-          adapter: ((CONFIG.get("eWaste") || {}).conversation || {}).adapter,
-          profile: ((CONFIG.get("eWaste") || {}).conversation || {}).profile,
-        },
+        this.guidanceProvider(request.tenant, guidanceSettings),
       );
       let answer;
       try {
@@ -210,7 +259,6 @@ module.exports = {
       }
     }
     const changed = Object.keys(patch).length > 0;
-    const guidanceSettings = (CONFIG.get("eWaste") || {}).conversation || {};
     const recorded =
       guidanceSettings.project && SERVICE.DefaultCopilotCustomerGuidanceService
         ? await SERVICE.DefaultCopilotCustomerGuidanceService.reply(
@@ -221,10 +269,8 @@ module.exports = {
               conversationCode: draft.metadata?.conversationRef?.code,
               legacyHistory: history,
               idempotencyKey: request.idempotencyKey,
-              stage: draft.submissionStatus,
-              facts: draft.submittedFacts,
             },
-            { ...guidanceSettings, fixedMessage: message },
+            { ...guidanceSettings, context, fixedMessage: message },
           )
         : null;
     const next = await store.update("wasteSubmission", request, draft, {

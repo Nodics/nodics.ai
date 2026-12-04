@@ -1,5 +1,18 @@
 # commsSchema contracts
 
+## Communication receiver approvals
+
+`commsSchemaRuntimeReceiverApproval` uses nAuth's private receiver adoption and
+revocation service. Its two independent scopes are `intentSources` and
+`verificationSources`. Each records the exact tenant and receiver and the
+complete admitted list of module names. The original signed permissions and
+module scope, private capture and stored-verification rollout still apply.
+Only acknowledged absence can use the previous configured list. Revocation,
+storage failure and scope drift refuse the operation. Generic schema operations
+cannot read or change these records. Adopt each selected scope through the
+existing explicit nImport Sample and confirm both readbacks before retiring
+their matching properties.
+
 ## Source Eligibility
 
 `commsIntent.requiresSourceEligibility` freezes whether a current domain-owner

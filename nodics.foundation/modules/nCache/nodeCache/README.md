@@ -37,19 +37,17 @@ The local adapter supports:
 
 ## Configuration
 
-Provider-specific defaults are contributed through layered cache configuration owned by the cache module. This provider README describes the behavior; the effective channel and engine selection come from `cache.default`, module-specific cache configuration, and later project/environment/server/node overrides.
+The nodeCache module defines the local engine at `cache.default.engines.local`. The cache module defines shared channel selection. A deployment may override individual fields at the owning module, environment, server or node.
 
-Typical engine options include:
+To change only the local engine’s default TTL for Profile:
 
 ```js
-{
-    engine: 'local',
-    options: {
-        ttl: 30,
-        prefix: 'profile'
-    }
-}
+module.exports = {
+    cache: { profile: { engines: { local: { ttl: 30 } } } }
+};
 ```
+
+The default storage prefix already follows the owning module. Channel or request TTL overrides still take precedence.
 
 Keep provider selection configurable. Do not hardcode `nodeCache` in business services.
 
@@ -104,3 +102,8 @@ or capability.
 - Distributed cache: [redisCache](../redisCache/README.md)
 - Provider selection: [nCache](../README.md)
 - Public guide: [How Cache Works](https://github.com/Nodics/nodics.docs)
+
+The installed client uses `undefined` for a missing key. Ordinary reads and
+atomic consumes preserve stored false, zero, empty string and null values.
+Clearing a whole channel applies its existing storage namespace even when a
+sibling channel shares the same underlying NodeCache instance.

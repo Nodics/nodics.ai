@@ -16,10 +16,11 @@ generic lifecycle tolerance or introduce a second required phase/registry.
 The exported `wcms.importStartupData` compatibility helper delegates only to the
 selected canonical release owner. It must not invoke `importInitData` directly,
 force CURRENT replays, override destination selection or swallow installer errors.
-Legacy `wcmsStartupImport` disable options affect this helper only, not the
-framework's mandatory path. Missing canonical owner rejects rather than silently
-falling back. Projects customize immutable releases and existing nImport policy,
-not startup-body flags or revisions.
+The existing `wcmsStartupImport` helper reads `enabled`,
+`importInitDataOnReady` and `source`. It awaits the canonical release owner.
+The framework's mandatory path uses nImport's startup policy directly.
+A missing canonical owner rejects. Projects customize immutable releases and
+the existing nImport policy.
 
 `test/axisContentCatalogDataContract.test.js` composes actual framework startup,
 WCMS finalization and canonical discovery/installation of the actual Axis Init
@@ -27,3 +28,9 @@ sources with offline receipt/import/auth/listener ports. It proves first install
 repeat no-op with unchanged receipts, Online destination rejection, checksum drift,
 RUNNING rejection and mandatory failure blocking listeners/READY. It performs no
 runtime imports or database writes and is not live acceptance evidence.
+
+## Signed Online maintenance for delivery policies
+
+The local maintenance command accepts an exact release code, version, checksum, receiver and Enterprise. WCMS qualifies exactly one EXPLICIT reference Sample carrying the CMS immutable delivery and Media retained publication decisions. Profile resolves the authenticated Enterprise’s current tenant. nAuth checks the signed human, permissions, decision digests and revocation. nImport preflights and executes the selected release through its existing installer and records its normal receiver-local receipt. Execution and repeat use require fresh signed authority and exact durable results. The Online import category remains closed throughout.
+
+A new Enterprise in an admitted storage partition uses that partition's current receiver decision. A new dedicated partition requires its own signed adoption. Before that decision, a neutral Online CMS or Media reader checks only whether the same receiver and operation has an existing default-partition governance record. An approved or revoked baseline closes mutable fallback and physical cleanup until the new partition has its own exact decision. This check supplies no cross-partition read or publication authority. Explicitly configured modes and receivers without a baseline retain their original selection behavior.

@@ -12,7 +12,13 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
 
-/** @module cms/test/cmsDocumentationNavigationProjection @description Protects immutable, scoped navigation search derived only from reachable frozen articles. @layer test @owner cms */
+/**
+ * @module cms/test/cmsDocumentationNavigationProjection
+ * @description Protects immutable, scoped navigation search derived only from reachable frozen articles.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const owner = require('../src/service/publication/defaultCmsPublicationManifestOrchestrationService');

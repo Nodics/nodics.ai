@@ -13,7 +13,7 @@
  * @module copilotPolicy/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for copilotPolicy.
  * @layer config
- * @owner generated
+ * @owner copilotPolicy
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

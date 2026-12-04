@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module loyaltyWallet/data/sample-v001/records/loyaltyWalletLifecycleData @description Provides a local sample customer wallet without tenant or enterprise ownership fields. @layer data @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/data/sample-v001/records/loyalty/loyaltyWalletLifecycleData
+ * @description Provides a local sample customer wallet without tenant or enterprise ownership fields.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override Extend the Loyalty Wallet Lifecycle Sample dataset through its owner’s Sample release and keep its LOYALTY destination.
+ */
 module.exports = {
     record0: {
         code: 'sample-customer-wallet-001',

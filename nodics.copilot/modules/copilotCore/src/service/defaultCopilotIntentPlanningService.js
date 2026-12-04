@@ -665,8 +665,10 @@ module.exports = {
       },
     };
     const provider = SERVICE.DefaultCopilotProviderService;
+    const providerConfiguration =
+      SERVICE.DefaultCopilotOrchestrationService.providerConfiguration(configuration);
     const effective = provider.getEffectiveConfiguration({
-      configuration: configuration.providers,
+      configuration: providerConfiguration,
     });
     const maximumOutputTokens = Math.min(
       2048,
@@ -686,7 +688,7 @@ module.exports = {
         maximumOutputTokens,
       },
       {
-        configuration: configuration.providers,
+        configuration: providerConfiguration,
         accounting: {
           request,
           callId: turnCode + ":intent",
@@ -708,7 +710,7 @@ module.exports = {
         !command ||
         Array.isArray(command) ||
         !operations.includes(command.operation) ||
-        !this.allowed(request, CONFIG.get("copilot")).includes(
+        !this.allowed(request, CONFIG.get("copilot", request.tenant)).includes(
           command.operation,
         )
       )
@@ -716,7 +718,7 @@ module.exports = {
       this.assertEvidence(command, request.message);
       if (/^data\.record\.(create|update|delete)$/.test(command.operation)) {
         const adapter = SERVICE.DefaultCopilotSchemaActionService;
-        const currentConfiguration = CONFIG.get("copilot");
+        const currentConfiguration = CONFIG.get("copilot", request.tenant);
         const scope = await adapter.scope(
           request,
           currentConfiguration,
@@ -749,7 +751,7 @@ module.exports = {
           command,
           SERVICE.DefaultCopilotOrchestrationService.securityContext(
             request,
-            CONFIG.get("copilot"),
+            CONFIG.get("copilot", request.tenant),
           ),
         );
       }

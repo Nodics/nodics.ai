@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/config/properties
  * @description Defines default nDynamo configuration used during module startup and layering.
  * @layer config
- * @owner nDynamo
+ * @owner dynamo
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -27,7 +27,7 @@ module.exports = {
       maximumBatch: 25,
     },
     persistence: {
-      enabled: false,
+      enabled: true,
       requireDurableJournal: false,
       maximumChanges: 1000,
       maximumBytes: 1048576,
@@ -60,7 +60,7 @@ module.exports = {
       },
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       dynamo: {
         serviceNames: {

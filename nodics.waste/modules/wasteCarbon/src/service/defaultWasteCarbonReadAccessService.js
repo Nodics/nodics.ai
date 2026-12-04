@@ -57,7 +57,8 @@ module.exports = {
         let value;
         try {
             value = await SERVICE.DefaultModuleService.invokeModule({
-                local: false, moduleName: 'profile', connectionName: profile.connectionName, targetAuthority: profile.targetAuthority,
+                local: false, secureTransport: { required: true }, followRedirects: false,
+                moduleName: 'profile', connectionName: profile.connectionName, targetAuthority: profile.targetAuthority,
                 apiName: auth.principalType === 'customer' ? '/customer/identity' : '/identity/scopes/me', methodName: 'GET',
                 tenant, request: { tenant }, header: { Authorization: authorization, 'X-Enterprise-Code': enterpriseCode },
                 timeoutMs: profile.timeoutMs, maxAttempts: 1

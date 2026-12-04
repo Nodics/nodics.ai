@@ -9,10 +9,18 @@
 
  */
 "use strict";
-/** @module commsCore/test/communicationChannelMigration @description Proves all current email/SMS adoption records select resources, source gating and legacy text use one renderer, and v001 business releases remain separate from documentation. @owner commsCore @layer test */
+/**
+ * @module commsCore/test/communicationChannelMigration
+ * @description Proves all current email/SMS adoption records select resources, source gating and legacy text
+ *   use one renderer, and v001 business releases remain separate from documentation.
+ * @layer test
+ * @owner commsCore
+ * @override Extend the commsCore test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const templates = require("../src/service/defaultCommunicationTemplateService");
 const runtime = require("../src/service/defaultCommunicationRuntimeService");
@@ -179,13 +187,13 @@ test("published reference activation requires matching source, version and a com
     idempotencyKey: "C1",
     variables: { reference: "C1" },
   };
-  await owner.request({ tenant: "fixture" }, command);
+  await owner.request({ tenant: parent.tenant }, command);
   assert.match(stored.renderedContent.html, /C1/);
   assert.equal(stored.templateVersion, 2);
   assert.equal(creates, 1);
   await assert.rejects(
     owner.request(
-      { tenant: "fixture" },
+      { tenant: parent.tenant },
       { ...command, sourceModule: "customerReview" },
     ),
     /unavailable/,
@@ -200,8 +208,8 @@ test("published reference activation requires matching source, version and a com
           : [],
   };
   await assert.rejects(
-    wrongVersion.request({ tenant: "fixture" }, command),
-    /reference is unavailable/,
+    wrongVersion.request({ tenant: parent.tenant }, command),
+    /version identity is invalid/,
   );
   assert.equal(creates, 1);
 });
@@ -264,6 +272,12 @@ test("published records cannot bypass source ownership or mix resource and inlin
   };
   for (const [selectedParent, selectedVersion] of [
     [{ ...parent, sourceModules: undefined }, version],
+    [{ ...parent, tenant: "foreignTenant" }, version],
+    [{ ...parent, code: "OTHER" }, version],
+    [parent, { ...version, tenant: "foreignTenant" }],
+    [parent, { ...version, templateCode: "OTHER" }],
+    [parent, { ...version, locale: "fr" }],
+    [parent, { ...version, channel: "SMS" }],
     [parent, { ...version, bodyTemplate: "inline" }],
     [parent, { ...version, resourceCode: "OTHER" }],
   ]) {
@@ -279,10 +293,49 @@ test("published records cannot bypass source ownership or mix resource and inlin
       create: async () => assert.fail("invalid reference must not persist"),
     };
     await assert.rejects(
-      owner.request({ tenant: "fixture" }, command),
+      owner.request({ tenant: parent.tenant }, command),
       /unavailable|inline presentation|identity is invalid/,
     );
   }
+});
+test("an active published reference selects only its own inactive source in a split runtime", async () => {
+  const source = "contactSubmission";
+  const parent = require("../data/sample-v001/records/communication/commsSampleTemplateData").record0;
+  const version = require("../data/sample-v001/records/communication/commsSampleTemplateVersionData").record0;
+  NODICS.getIndexedModules = () => new Map([["commsCore", modules.commsCore]]);
+  policy.trustedSourceModules = [source, "customerReview"];
+  policy.templateResources.modules = {};
+  const command = {
+    sourceModule: source, sourceType: "CONTACT", sourceCode: "CONTACT1",
+    templateCode: parent.code, purpose: parent.purpose, channel: "EMAIL", locale: "en",
+    recipientId: "CONTACT1", recipientAddressReference: "recipient@example.test",
+    idempotencyKey: "CONTACT1", variables: { reference: "CONTACT1" },
+  };
+  let published = false, retired = false, persisted;
+  const owner = {
+    ...runtime,
+    read: async () => undefined,
+    list: async name => name === "CommsTemplate" ? [{ ...parent, ...(retired ? { status: "RETIRED" } : {}) }] :
+      name === "CommsTemplateVersion" && published ? [version] : [],
+    create: async (_name, _request, intent) => { persisted = intent; },
+    deliver: async () => ({ status: "ACCEPTED" }),
+  };
+  await assert.rejects(owner.request({ tenant: parent.tenant }, command), /unavailable/);
+  assert.equal(persisted, undefined);
+  published = true;
+  await owner.request({ tenant: parent.tenant }, command);
+  assert.equal(persisted.renderedContent.templateIdentity.ownerModule, source);
+  assert.equal(persisted.renderedContent.templateIdentity.checksum, version.checksum);
+  assert.deepEqual(policy.templateResources.modules, {});
+  policy.templateResources.modules[source] = true;
+  policy.templateResources.selections[command.templateCode] = true;
+  retired = true;
+  persisted = undefined;
+  await assert.rejects(owner.request({ tenant: parent.tenant }, command), /unavailable/);
+  assert.equal(persisted, undefined, "A retired governed template never falls back to its configured resource");
+  retired = false;
+  policy.templateResources.modules[source] = false;
+  await assert.rejects(owner.request({ tenant: parent.tenant }, command), /unavailable/);
 });
 test("current v001 business releases remain separate from documentation content packs", () => {
   for (const section of dataReleases) {
@@ -295,10 +348,16 @@ test("current v001 business releases remain separate from documentation content 
   }
   assert.equal(manifest.sections.documentation.kind, "CONTENT_PACK");
   assert.equal(manifest.sections.documentation.contentPath, "docs-v001");
-  assert.equal(manifest.sections.documentation.version, "0.0.3");
-  assert.ok(Object.keys(manifest.sections.documentation.generatedHashes).every(
-    (file) => file.startsWith(manifest.sections.documentation.contentPath + "/"),
-  ));
+  const documentation = manifest.sections.documentation;
+  const contentFiles = Object.entries(documentation.generatedHashes);
+  assert.ok(contentFiles.length > 0);
+  const businessFiles = new Set(dataReleases.flatMap(section => Object.keys(section.files)));
+  for (const [file, digest] of contentFiles) {
+    assert.ok(file.startsWith(documentation.contentPath + "/"), file);
+    assert.equal(businessFiles.has(file), false, file);
+    const contents = fs.readFileSync(path.join(__dirname, "../data", file));
+    assert.equal(crypto.createHash("sha256").update(contents).digest("hex"), digest, file);
+  }
   assert.ok(
     fs.existsSync(
       path.join(

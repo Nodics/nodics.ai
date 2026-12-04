@@ -53,8 +53,11 @@ The generated read requests maximumRecords plus one, requires explicit
 and refuses the entire choice set on overflow, duplicates, malformed records or
 foreign scope. Later layers may intentionally override these defined mechanics;
 Store/category/currency/pricebook/program selections belong only in governed
-records. Missing configuration has no fallback. `bundleListings.enabled` remains
-false by default and no configuration is enabled by this source change.
+records. Discovery with an empty owner result gives no destinations. New
+listings require the exact active context revision and current owner authority
+before any hold. Recovery uses the retained listing identity, terms and
+receipts. An explicit `bundleListings.enabled: false` still opts out of the
+listing flow without affecting gifts.
 
 Customer and Enterprise account shells mount the shared Circa composer at
 `/account/bundles`; Customer mobile uses `account=bundles`. Users explicitly select
@@ -99,9 +102,9 @@ runtime. The runtime Enterprise is deployment identity, not the listing partitio
 
 Digital independently obtains the selected active same-tenant Store through its
 existing Product Store-context handoff. A different Store Enterprise must pass
-`DefaultPublicationApprovalWorkflowService.requireRuntimeEnterprise` using the
-existing `publish.approvalWorkflow.runtimeEnterpriseScope` policy. There is no
-fallback to an unqualified cross-Enterprise search or rewritten signed claims.
+`DefaultPublicationApprovalWorkflowService.openRuntimeEnterprise`, which
+rechecks the receiver’s governed `publish / runtimeEnterprises` approval.
+The original signed claims and exact Store Enterprise remain bound through the call.
 Only a private persistence context selects the proven Store Enterprise; the
 original request, bearer and auth aliases remain unchanged.
 
@@ -142,14 +145,14 @@ The result includes `biddingMode` and, for auctions,
 `auction:{roundCode,storeCode}` for the consumer bridge. No browser calculation
 or fabricated round identity substitutes for Bidding's persisted response.
 
-Framework `digitalCore.bundleListings` owns enabled=false, the fixed Product
-transport and Pricing service selection. Customer/runtime config only overrides
-reviewed selections. Original terms/reward choices remain governed records.
-Keep a single complete `bundleListings` definition: a later partial object must
-not shadow inherited owner wiring. Unit fixtures clone the framework defaults
-and override activation only; they must not reconstruct missing owner defaults.
-The six fixed Product calls are not caller-selected URLs: placement, followed
-by `/internal/products/bundle-listings/{prepare,publish,inspect,withdraw}`.
+Digital owns the fixed Product transport, Pricing service and listing context
+bounds in `digitalCore.bundleListings`. When `enabled` is omitted, the
+OPERATIONAL publication context admits the owner path. Explicit false denies
+it. The original terms, reward choices and listing context come from governed
+records. Product placement resolves against the Staged deployment owner.
+Digital calls the Product placement route `/internal/products/listings/store-context`
+and the four fixed `/internal/products/bundle-listings/{prepare,publish,inspect,withdraw}`
+operations through the selected Product receiver.
 The source proof `/internal/bundle-listings/proof` is service-only, private and
 no-store, requires `commerce.digital.bundle.publish`, and uses signed runtime
 tenant/enterprise. No human token is forwarded as a publisher credential.
@@ -158,9 +161,9 @@ Pricing contract: `DefaultPricingBundleListingService.publish/inspect(request,
 {operationCode,terms,product,idempotencyKey})` returns exact
 `{confirmed:true,operationCode,productCode,variantCode,storeCode,currency,amount,receiptCode}`.
 The implementing Pricing owner persists/publishes and inspects original rows;
-there is no success fallback. The owner now implements a default-disabled automatic
-held-bundle amendment through its existing immutable retention, complete activated
-book, pointer CAS and receipts. It preserves every unrelated book row and refuses
+the automatic held-bundle amendment requires the Pricing receiver approval and
+qualified target storage for its original phase. It uses existing immutable
+retention, a complete activated book, pointer CAS and receipts. It preserves every unrelated book row and refuses
 changed source, uncommitted receipts and conflicting pointer history. See
 [Pricing's contract](../../../../../baseCommerce/modules/pricing/llm/contracts/bundle-listing-prices.md).
 The exact port is unchanged; installed runtime composition and qualification remain

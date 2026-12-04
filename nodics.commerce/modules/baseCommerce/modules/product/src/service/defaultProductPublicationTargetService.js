@@ -41,8 +41,8 @@ module.exports = {
     read: async function (name, code, request) {
         const response = await SERVICE[name].get({ tenant: request.tenant, authData: request.authData,
             options: { recursive: false, skipItemCache: true },
-            query: { code: code, tenant: request.tenant }, searchOptions: { limit: 2, pageSize: 2 } });
-        if (!response || !Array.isArray(response.result) || response.result.length > 1) throw new Error('Invalid Product target response');
+            query: { code: code, tenant: request.tenant }, searchOptions: { pageNumber: 1, limit: 2, pageSize: 2 } });
+        if (!UTILS.isCompleteGeneratedFind(response, 1)) throw new Error('Invalid Product target response');
         const record = response.result[0];
         if (record && (record.code !== code || record.tenant !== request.tenant)) throw new Error('Foreign Product target record');
         return record;
@@ -60,12 +60,15 @@ module.exports = {
     verifyInput: function (input, request) {
         const manifest = input.manifest, service = this.manifests();
         this.scopeCode(manifest && manifest.scope, request);
+        const maximumDependencies = service.policy().maximumDependencies;
+        if (!Number.isSafeInteger(maximumDependencies) || maximumDependencies < 1)
+            throw new Error('Product dependency bound is invalid');
         if (!input.operationKey || !input.publicationCode || !Array.isArray(input.projections) ||
             !manifest.root || manifest.root.code !== manifest.scope.productCode || manifest.root.tenant !== request.tenant ||
             input.sourceVersion !== String(manifest.root.versionId) ||
             !manifest.root.publicationReferences || manifest.root.publicationReferences.storeCode !== manifest.scope.storeCode ||
             !manifest.records || Object.values(manifest.records).some(rows => !Array.isArray(rows)) ||
-            Object.values(manifest.records).reduce((sum, rows) => sum + rows.length, 0) > service.policy().maximumDependencies) {
+            Object.values(manifest.records).reduce((sum, rows) => sum + rows.length, 0) > maximumDependencies) {
             throw new Error('Product target input is incomplete');
         }
         service.validateGraph(request, manifest.root, manifest.records);
@@ -79,7 +82,7 @@ module.exports = {
         }
         references.sort(service.compareReferences);
         const sealed = manifest.root.publicationReferences.records;
-        if (!Array.isArray(sealed) || sealed.length > service.policy().maximumDependencies ||
+        if (!Array.isArray(sealed) || sealed.length > maximumDependencies ||
             new Set(references.map(row => JSON.stringify([row.schema, row.code]))).size !== references.length ||
             service.hash(sealed.slice().sort(service.compareReferences)) !==
                 service.hash(references.filter(row => row.schema !== 'product'))) throw new Error('Product transported closure is not sealed');
@@ -117,6 +120,7 @@ module.exports = {
     prepare: async function (input, request) {
         this.assertOnline();
         const projections = this.verifyInput(input, request), manifest = input.manifest, service = this.manifests();
+        const publisher = SERVICE.DefaultProductSearchPublicationService, indexName = publisher.indexName(request.tenant);
         const evidence = { code: manifest.version, tenant: request.tenant, productCode: manifest.scope.productCode,
             storeCode: manifest.scope.storeCode, references: manifest.references,
             projections: projections.map(row => ({ code: row.code, hash: service.hash(this.projectionContent(row)) })) };
@@ -133,9 +137,8 @@ module.exports = {
             if (!existing || service.hash(this.projectionContent(existing)) !== service.hash(this.projectionContent(projection))) {
                 throw new Error('Product prepared projection needs reconciliation');
             }
-            const publisher = SERVICE.DefaultProductSearchPublicationService;
             publisher.assertSearchSaveSucceeded(await publisher.searchService().doSave({ tenant: request.tenant,
-                authData: request.authData, moduleName: 'product', indexName: publisher.policy().searchIndexName,
+                authData: request.authData, moduleName: 'product', indexName,
                 model: structuredClone(this.projectionContent(existing)) }), existing);
         }
         await SERVICE.DefaultProductSearchPublicationService.refreshPublishedIndex(request);
@@ -147,13 +150,13 @@ module.exports = {
         if (!record || record.productCode !== scope.productCode || record.storeCode !== scope.storeCode || !record.projections.length) {
             throw new Error('Retained Product manifest is unavailable');
         }
+        const publisher = SERVICE.DefaultProductSearchPublicationService, indexName = publisher.indexName(request.tenant);
         for (const reference of record.projections) {
             const projection = await this.read('DefaultProductSearchProjectionService', reference.code, request);
             if (!projection || projection.publicationVersion !== version ||
                 this.manifests().hash(this.projectionContent(projection)) !== reference.hash) throw new Error('Retained Product projection changed');
-            const publisher = SERVICE.DefaultProductSearchPublicationService;
             publisher.assertSearchSaveSucceeded(await publisher.searchService().doSave({ tenant: request.tenant,
-                authData: request.authData, moduleName: 'product', indexName: publisher.policy().searchIndexName,
+                authData: request.authData, moduleName: 'product', indexName,
                 model: structuredClone(this.projectionContent(projection)) }), projection);
         }
         await SERVICE.DefaultProductSearchPublicationService.refreshPublishedIndex(request);
@@ -224,10 +227,12 @@ module.exports = {
         const query = { tenant: request.tenant, storeCode: request.storeCode, active: true };
         if (request.productCode) query.productCode = request.productCode;
         const response = await SERVICE.DefaultProductPublicationPointerService.get({ tenant: request.tenant, authData: request.authData,
-            query: query, searchOptions: { limit: limit + 1, pageSize: limit + 1 } });
-        if (!response || !Array.isArray(response.result) || response.result.length > limit ||
-            (Number.isFinite(response.count) && response.count > limit) || response.result.some(row =>
-                row.tenant !== request.tenant || row.storeCode !== request.storeCode || !/^[a-f0-9]{64}$/.test(row.version))) {
+            query: query, searchOptions: { pageNumber: 1, limit: limit + 1, pageSize: limit + 1 } });
+        if (!UTILS.isCompleteGeneratedFind(response, limit) || response.result.some(row =>
+                row.tenant !== query.tenant || row.storeCode !== query.storeCode || row.active !== true ||
+                (query.productCode !== undefined && row.productCode !== query.productCode) ||
+                row.code !== this.scopeCode({ tenant: row.tenant, productCode: row.productCode, storeCode: row.storeCode }, request) ||
+                !/^[a-f0-9]{64}$/.test(row.version))) {
             throw new Error('Product active selection is incomplete or invalid');
         }
         return response.result.map(row => row.version);

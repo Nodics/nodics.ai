@@ -11,9 +11,10 @@
 
 /**
  * @module nTooling/test/projectRuntimeBootstrapLive
- * @description Qualifies selected runtimes with isolated real Profile, MongoDB, Redis, per-instance proof and full cleanup.
+ * @description Qualifies selected runtimes with isolated Profile, MongoDB, Redis, signed instance scopes and resource cleanup.
  * @layer test
  * @owner nTooling
+ * @override Extend the disposable fixture at its declared composition while preserving owner admission and isolation.
  */
 const fs = require("node:fs"),
   path = require("node:path"),
@@ -37,12 +38,25 @@ async function port() {
   await new Promise((r) => s.close(r));
   return p;
 }
+/** Supplies the same private HTTP and verified HTTPS coordinates to the fixture's listeners and peer clients. */
+async function loopbackEndpoints() {
+  return {
+    httpHost: "127.0.0.1", httpPort: await port(),
+    httpsHost: "127.0.0.1", httpsPort: await port(),
+  };
+}
+
+const { createFixtureTls } = require('./helpers/runtimeAcceptance/loopbackTls.cjs');
+
 (async () => {
   if (!process.argv.includes("--require-live")) {
     console.log(
       "Runtime bootstrap live acceptance NOT EXECUTED: use --require-live to start disposable MongoDB and Redis",
     );
     return;
+  }
+  if (process.env.NODICS_PRIVATE_CAPTURE_QUALIFIED !== "true") {
+    throw new Error("Qualify the disposable capture paths and set NODICS_PRIVATE_CAPTURE_QUALIFIED=true before live acceptance");
   }
   const evidenceRoot =
     process.env.NODICS_RUNTIME_ACCEPTANCE_OUTPUT ||
@@ -64,9 +78,7 @@ async function port() {
   )
     throw new Error("Unknown acceptance composition");
   const selected =
-    variant === "process"
-      ? ["cronjob", "workflow"]
-      : variant === "inventory"
+    variant === "inventory"
         ? ["inventory"]
         : variant === "commerce"
           ? [
@@ -85,11 +97,16 @@ async function port() {
   const c = Object.assign(composition.create(root), { variant }),
     db = path.join(c.root, "mongo"),
     redisDir = path.join(c.root, "redis");
+  // The disposable project contributes a receiver-local generated schema without exposing a callable API.
+  const projectFile = path.join(c.root, "package.json");
+  const project = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+  project.nodics.runtime = { ...project.nodics.runtime, ownership: "runtimeLocal" };
+  fs.writeFileSync(projectFile, JSON.stringify(project, null, 2) + "\n");
   fs.mkdirSync(db);
   fs.mkdirSync(redisDir);
   const mongoPort = await port(),
     redisPort = await port(),
-    httpPort = await port();
+    profileEndpoint = await loopbackEndpoints();
   const processes = [];
   const secrets = [];
   let providerError;
@@ -101,6 +118,7 @@ async function port() {
     return child;
   };
   try {
+    const tls = createFixtureTls(c.root);
     const mongo = spawn(
       process.env.NODICS_MONGOD_BINARY || "mongod",
       [
@@ -181,21 +199,6 @@ async function port() {
       runtimeRole: { code: "PLATFORM", publication: "OPERATIONAL" },
       runtimeIdentity: { instanceCode: "profile-1" },
       bootstrapIdentity,
-      ...(variant === "process"
-        ? {
-            identityGovernance: {
-              migration: {
-                servicePrincipalScopes: {
-                  apiAdmin: [
-                    "auth.internal.token.read",
-                    "import.release.validate",
-                    "import.core.run",
-                  ],
-                },
-              },
-            },
-          }
-        : {}),
       defaultAuthDetail: {
         apiKey: bootstrapIdentity.serviceApiKey,
         entCode: "default",
@@ -298,18 +301,9 @@ async function port() {
           },
           servers: {
             default: {
-              abstractEndpoint: {
-                httpHost: "127.0.0.1",
-                httpPort,
-                httpsHost: "127.0.0.1",
-                httpsPort: 0,
-              },
-              endpoint: {
-                httpHost: "127.0.0.1",
-                httpPort,
-                httpsHost: "127.0.0.1",
-                httpsPort: 0,
-              },
+              abstractEndpoint: profileEndpoint,
+              endpoint: profileEndpoint,
+              options: { tls },
             },
           },
         }) +
@@ -326,8 +320,7 @@ async function port() {
       ),
     );
     const workerName = "remoteWorkerServer",
-      workerRoot = path.join(c.environmentRoot, workerName),
-      workerKey = secret();
+      workerRoot = path.join(c.environmentRoot, workerName);
     const worker = { ...c, serverName: workerName, serverRoot: workerRoot };
     const workerMetadata = {
       ...metadata,
@@ -335,13 +328,12 @@ async function port() {
       index: "9000.21",
       nodics: {
         ...metadata.nodics,
-        extends: variant === "cms" ? ["nodics.wcms"] : ["nodics.foundation"],
+        extends: variant === "cms" ? ["nodics.wcms"] : variant === "process" ? ["process", "communication"] : ["nodics.foundation"],
       },
     };
     composition.writeModule(workerRoot, { packageJson: workerMetadata });
-    const workerHttp = await port(),
-      profileEndpoint = { httpHost: "127.0.0.1", httpPort };
-    console.log("PORTS " + JSON.stringify({ httpPort, workerHttp }));
+    const workerEndpoint = await loopbackEndpoints();
+    console.log("PORTS " + JSON.stringify({ profile: profileEndpoint.httpsPort, worker: workerEndpoint.httpsPort }));
     composition.writeFile(
       path.join(workerRoot, "config/properties.js"),
       "module.exports=" +
@@ -375,25 +367,14 @@ async function port() {
             remoteModules:
               variant === "process" ? ["profile", "backoffice"] : ["profile"],
           },
-          defaultAuthDetail: {
-            apiKey: workerKey,
-            entCode: "default",
-          },
           mandatoryBootstrapServices: {
             acceptanceGrant: { enabled: false },
           },
           servers: {
             default: {
-              endpoint: {
-                httpHost: "127.0.0.1",
-                httpPort: workerHttp,
-                httpsPort: 0,
-              },
-              abstractEndpoint: {
-                httpHost: "127.0.0.1",
-                httpPort: workerHttp,
-                httpsPort: 0,
-              },
+              endpoint: workerEndpoint,
+              abstractEndpoint: workerEndpoint,
+              options: { tls },
             },
             ...(variant === "process"
               ? {
@@ -415,19 +396,6 @@ async function port() {
     );
     const workerSelection = path.join(c.root, "worker-selection.json");
     fs.writeFileSync(workerSelection, JSON.stringify(worker));
-    const workerGrant = {
-      principalCode: "runtimeWorker",
-      remoteModules:
-        variant === "process" ? ["profile", "backoffice"] : ["profile"],
-      apiKey: workerKey,
-      password: secret(),
-      serverCode: workerName,
-      instanceCode: "worker-1",
-    };
-    fs.writeFileSync(
-      path.join(c.root, "worker-proof.json"),
-      JSON.stringify(workerGrant),
-    );
     composition.writeFile(
       path.join(
         c.root,
@@ -436,12 +404,10 @@ async function port() {
       "module.exports={reconcile:async function(){if(process.env.NODICS_TEST_FAILURE==='true')throw new Error('INJECTED_POST_RESOURCE_FAILURE');return true;}};",
     );
     if (variant === "cluster") {
-      const clusterProofs = [];
       c.clusterSelections = [];
       for (const index of [0, 1]) {
         const nodeName = "replica" + index,
-          nodePort = await port(),
-          key = secret();
+          nodeEndpoint = await loopbackEndpoints();
         composition.writeModule(path.join(workerRoot, nodeName), {
           packageJson: {
             ...workerMetadata,
@@ -453,31 +419,14 @@ async function port() {
             nodeId: nodeName,
             acceptanceNode: nodeName,
             runtimeIdentity: { instanceCode: "cluster-" + index },
-            defaultAuthDetail: { apiKey: key },
             servers: {
               default: {
-                endpoint: { httpPort: nodePort },
-                abstractEndpoint: { httpPort: nodePort },
-                nodes: {
-                  [nodeName]: {
-                    httpHost: "127.0.0.1",
-                    httpPort: nodePort,
-                    httpsPort: 0,
-                  },
-                },
+                endpoint: nodeEndpoint,
+                abstractEndpoint: nodeEndpoint,
+                nodes: { [nodeName]: nodeEndpoint },
               },
             },
           },
-        });
-        const grantCode = "cluster_grant_" + index;
-        clusterProofs.push({
-          ...workerGrant,
-          principalCode: "clusterWorker" + index,
-          apiKey: key,
-          password: secret(),
-          instanceCode: "cluster-" + index,
-          grantCode,
-          nodeName,
         });
         const selected = path.join(c.root, "node-" + index + ".json");
         fs.writeFileSync(
@@ -486,15 +435,10 @@ async function port() {
             ...worker,
             nodeName,
             instanceCode: "cluster-" + index,
-            grantCode,
           }),
         );
         c.clusterSelections.push(selected);
       }
-      fs.writeFileSync(
-        path.join(c.root, "cluster-proofs.json"),
-        JSON.stringify(clusterProofs),
-      );
     }
     composition.writeFile(
       path.join(c.root, "src/schemas/schemas.js"),
@@ -519,8 +463,8 @@ async function port() {
       "worker-build",
       "build",
       "start",
-      "restart",
       "failure",
+      "restart",
     ]) {
       const child = spawn(
         process.execPath,
@@ -532,7 +476,11 @@ async function port() {
         {
           cwd: root,
           env: {
-            ...process.env,
+            PATH: process.env.PATH,
+            HOME: c.root,
+            TMPDIR: os.tmpdir(),
+            NODE_EXTRA_CA_CERTS: tls.certificateFile,
+            NODICS_PRIVATE_CAPTURE_QUALIFIED: process.env.NODICS_PRIVATE_CAPTURE_QUALIFIED,
             NODICS_RUNTIME_ACCEPTANCE_ROOT: c.root,
             NODICS_TEST_FAILURE: mode === "failure" ? "true" : "false",
           },

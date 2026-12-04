@@ -18,6 +18,10 @@
  */
 const crypto = require('crypto');
 
+const runtimeSettings = require('../../utils/cmsRuntimeSettings');
+
+const { isAcknowledgedGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
     /** Initializes target publication operations. */
     init: function () { return Promise.resolve(true); },
@@ -34,7 +38,7 @@ module.exports = {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_TRANSACTION_UNAVAILABLE', 'CMS Online publication transaction authority is unavailable');
         }
         let capabilities = SERVICE.DefaultDatabaseTransactionService.capabilities({ tenant: request.tenant,
-            moduleName: publication.transactionModuleName || 'cms' });
+            moduleName: runtimeSettings.text(publication, runtimeSettings.defaults.publication, 'transactionModuleName') });
         if (!capabilities || capabilities.multiRecordAtomic !== true || capabilities.contextPropagation !== true) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_TRANSACTION_UNSUPPORTED',
                 'CMS Online publication requires atomic multi-record transactions with context propagation');
@@ -47,7 +51,7 @@ module.exports = {
         this.assertTransactionalReadiness(request);
         return SERVICE.DefaultDatabaseTransactionService.execute({
             tenant: request.tenant,
-            moduleName: publication.transactionModuleName || 'cms'
+            moduleName: runtimeSettings.text(publication, runtimeSettings.defaults.publication, 'transactionModuleName')
         }, transactionContext => work(Object.assign({}, request, { transactionContext: transactionContext })));
     },
     /** Preserves the Staged correlation identity across target request composition. */
@@ -78,7 +82,7 @@ module.exports = {
         const read = async () => {
             const response = await SERVICE.DefaultCmsPublicationDeploymentReceiptService.get({ tenant: request.tenant,
                 authData: request.authData, transactionContext: request.transactionContext,
-                options: { recursive: false, skipItemCache: true }, query: { code }, searchOptions: { limit: 2 } });
+                options: { recursive: false, skipItemCache: true }, query: { code }, searchOptions: { pageNumber: 1, pageSize: 2 } });
             const rows = response?.result;
             if (!Array.isArray(rows) || rows.length > 1) throw new CLASSES.NodicsError('ERR_CMS_00117');
             const receipt = rows[0];
@@ -104,8 +108,11 @@ module.exports = {
         this.applyCorrelation(request, input, input.manifest);
         let policy = ((((CONFIG.get('cms') || {}).publication || {}).target) || {});
         let bytes = Buffer.byteLength(JSON.stringify(input.manifest), 'utf8');
-        if (bytes > Number(policy.maxManifestBytes || 5242880)) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_BOUNDARY', 'CMS publication manifest exceeds target size policy');
-        if (![].concat(policy.supportedContractVersions || [1]).includes(input.manifest.snapshot && input.manifest.snapshot.contractVersion)) {
+        if (bytes > runtimeSettings.integer(policy, runtimeSettings.defaults.publication.target, 'maxManifestBytes')) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_BOUNDARY', 'CMS publication manifest exceeds target size policy');
+        const versions = policy.supportedContractVersions === undefined
+            ? runtimeSettings.defaults.publication.target.supportedContractVersions : policy.supportedContractVersions;
+        const version = input.manifest.snapshot?.contractVersion;
+        if (!Number.isSafeInteger(version) || ![].concat(versions).includes(version)) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_CONTRACT_UNSUPPORTED', 'CMS publication manifest contract is unsupported by target');
         }
         if (input.prepareOnly === true) {
@@ -183,7 +190,7 @@ module.exports = {
     findActiveSiteIndex: async function (site, pointers, request) {
         let response = await SERVICE.DefaultCmsPublicationManifestService.get({ tenant: request.tenant,
             options: { recursive: false, skipItemCache: true },
-            authData: request.authData, query: { rootCode: site, active: true }, searchOptions: { limit: 1000 } });
+            authData: request.authData, query: { rootCode: site, active: true }, searchOptions: { pageNumber: 1, pageSize: 1000 } });
         let pointerMap = new Map(pointers.map(pointer => [this.scopeIdentity(pointer), pointer.manifestCode]));
         return this.manifests().items(response).find(manifest => {
             if (!this.manifests().isSiteIndexManifest(manifest)) return false;
@@ -201,9 +208,9 @@ module.exports = {
             let manifest = await this.manifests().getManifest(input.manifestCode, request);
             if (!manifest) return undefined;
             let receipts = await SERVICE.DefaultCmsPublicationDeploymentReceiptService.get({ tenant: request.tenant,
-                authData: request.authData, transactionContext: request.transactionContext, options: { recursive: false, skipItemCache: true }, query: { manifestCode: input.manifestCode }, searchOptions: { limit: 100 } });
+                authData: request.authData, transactionContext: request.transactionContext, options: { recursive: false, skipItemCache: true }, query: { manifestCode: input.manifestCode }, searchOptions: { pageNumber: 1, pageSize: 100 } });
             let events = await SERVICE.DefaultCmsPublicationEventOutboxService.get({ tenant: request.tenant,
-                authData: request.authData, transactionContext: request.transactionContext, options: { recursive: false, skipItemCache: true }, query: { manifestCode: input.manifestCode }, searchOptions: { limit: 100 } });
+                authData: request.authData, transactionContext: request.transactionContext, options: { recursive: false, skipItemCache: true }, query: { manifestCode: input.manifestCode }, searchOptions: { pageNumber: 1, pageSize: 100 } });
             let safeReceipt = item => ({ code: item.code, active: item.active, publicationCode: item.publicationCode, manifestCode: item.manifestCode, sourceVersion: item.sourceVersion, operation: item.operation, status: item.status,
                 targetVersion: item.targetVersion, previousOnlineVersion: item.previousOnlineVersion,
                 operationKey: item.operationKey, correlationId: item.correlationId });
@@ -379,13 +386,14 @@ module.exports = {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_UNAVAILABLE', 'CMS Online media garbage collection service is unavailable');
         }
         let input = request.cmsPublicationTarget || request;
+        const retention = CONFIG.get('cms')?.publication?.mediaGarbageCollection;
+        const maximum = runtimeSettings.integer(retention, runtimeSettings.defaults.publication.mediaGarbageCollection, 'maximumProtectedManifests');
         let pointers = await this.manifests().getRetentionPointers(request);
         let manifestCodes = Array.from(new Set(pointers.reduce((codes, pointer) => {
             if (pointer.manifestCode) codes.push(pointer.manifestCode);
             if (pointer.previousManifestCode) codes.push(pointer.previousManifestCode);
             return codes;
         }, [])));
-        let maximum = Number((((((CONFIG.get('cms') || {}).publication || {}).mediaGarbageCollection || {}).maximumProtectedManifests) || 1000));
         if (manifestCodes.length > maximum) throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_BOUNDARY', 'CMS protected manifest boundary exceeded');
         let protectedCodes = new Set();
         for (let code of manifestCodes) {
@@ -419,12 +427,27 @@ module.exports = {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_UNAVAILABLE', 'CMS media replication queue service is unavailable');
         }
         let input = request.cmsPublicationTarget || request;
-        let maximum = Number(input.limit || ((((CONFIG.get('cms') || {}).publication || {}).mediaReplicationRetry || {}).maximumQueueRecords) || 25);
-        let statuses = input.statuses || ['REPLICATION_PENDING', 'REPLICATION_FAILED', 'REPLICATION_RETRY_SCHEDULED'];
-        let response = await SERVICE.DefaultMediaReplicationQueueService.get({ tenant: request.tenant,
-            authData: request.authData, query: { status: { $in: statuses } }, searchOptions: { limit: maximum } });
-        let rows = [].concat(response && response.result || []).filter(row => {
-            if (!row || !row.manifestCode) return false;
+        const policy = CONFIG.get('cms')?.publication?.mediaReplicationRetry;
+        const maximum = runtimeSettings.integer(policy, runtimeSettings.defaults.publication.mediaReplicationRetry, 'maximumQueueRecords');
+        const limit = runtimeSettings.integer(input, { limit: maximum }, 'limit');
+        if (limit > maximum) throw new CLASSES.NodicsError('ERR_CMS_00109', 'CMS media replication retry exceeds the queue boundary');
+        const admitted = ['REPLICATION_PENDING', 'REPLICATION_FAILED', 'REPLICATION_RETRY_SCHEDULED'];
+        const statuses = input.statuses === undefined ? admitted : input.statuses;
+        if (!Array.isArray(statuses) || statuses.length === 0 || statuses.some(status => typeof status !== 'string' || !status.trim())) {
+            throw new CLASSES.NodicsError('ERR_CMS_00109', 'Invalid Media replication retry states');
+        }
+        const response = await SERVICE.DefaultMediaReplicationQueueService.get({ tenant: request.tenant,
+            authData: request.authData, options: { recursive: false, skipItemCache: true },
+            query: { status: { $in: statuses } }, searchOptions: { pageNumber: 1, pageSize: limit } });
+        const candidates = response?.result;
+        if (!isAcknowledgedGeneratedFind(response) || !Array.isArray(candidates) || candidates.length > limit ||
+            [response.count, response.total, response.totalCount].some(total => total !== undefined &&
+                (!Number.isSafeInteger(total) || total < candidates.length)) ||
+            candidates.some(row => !row || typeof row.manifestCode !== 'string' || !row.manifestCode ||
+                !statuses.includes(row.status) || (row.tenant !== undefined && row.tenant !== request.tenant))) {
+            throw new CLASSES.NodicsError('ERR_CMS_00109', 'The Media replication queue could not confirm the selected records');
+        }
+        const rows = candidates.filter(row => {
             if (!row.nextRetryAt) return true;
             return new Date(row.nextRetryAt).getTime() <= Date.now();
         });
@@ -442,8 +465,11 @@ module.exports = {
                 result.skipped += Number(replay.skipped || 0);
                 result.escalated += Number(replay.escalated || 0);
             } catch (error) {
-                result.failures.push({ manifestCode: manifestCode, failureCode: error && (error.code || error.name) || 'CMS_MEDIA_REPLICATION_RETRY_FAILED',
-                    failureMessage: String(error && error.message || error).slice(0, 500) });
+                const media = SERVICE.DefaultMediaPublicationTransferService;
+                const unavailable = error?.code === 'CMS_PUBLICATION_MEDIA_UNAVAILABLE';
+                result.failures.push({ manifestCode,
+                    failureCode: unavailable ? error.code : media?.errorCode?.(error) || 'CMS_MEDIA_REPLICATION_RETRY_FAILED',
+                    failureMessage: unavailable ? 'CMS media replication is unavailable' : media?.errorMessage?.(error) || 'CMS media replication retry failed' });
             }
         }
         if (result.failures.length) result.status = 'RETRY_PARTIAL_FAILURE';

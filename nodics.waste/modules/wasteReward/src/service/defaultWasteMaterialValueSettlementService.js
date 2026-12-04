@@ -56,6 +56,8 @@ module.exports = {
     loyalty: async function (request, apiName, body) {
         const settings = this.assessment().settings(request).loyalty;
         const response = await SERVICE.DefaultModuleService.invokeModule({
+            secureTransport: { required: true },
+            followRedirects: false,
             local: false, moduleName: settings.moduleName, connectionName: settings.connectionName, targetAuthority: settings.targetAuthority,
             apiName, methodName: 'POST', tenant: request.tenant, request: { tenant: request.tenant },
             requireInternalAuth: true,
@@ -75,11 +77,14 @@ module.exports = {
      * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
      */
     payment: async function (request, batch, allocation) {
-        const owner = this.assessment(), settings = owner.settings(request);
+        const owner = this.assessment(), settings = await owner.evidenceSettings(request);
+        if (batch.synthetic && (!owner.same(batch.qualificationRef, settings.evidence.qualificationRef) ||
+            (batch.evidenceProviders && !owner.sameEvidenceIdentity(owner.retainedEvidenceIdentity(request, batch), settings.evidence))))
+            owner.fail('PAYMENT', 'Current simulation evidence source no longer matches the retained batch');
         const payment = await owner.evidence(request, 'payment', {
             evidenceRef: owner.reference(request.payload.paymentEvidenceRef), batchRef: batch.batchRef,
             valuationRef: batch.valuationRef, allocationCode: allocation.code
-        });
+        }, settings);
         if (payment.status !== ENUMS.WasteMaterialEvidenceStatus.CONFIRMED.key || !owner.same(payment.batchRef, batch.batchRef) ||
             !owner.same(payment.valuationRef, batch.valuationRef) || !owner.same(payment.payerRef, batch.payerRef) ||
             !owner.same(payment.payeeRef, batch.payeeRef) || payment.currency !== batch.currency ||
@@ -108,7 +113,7 @@ module.exports = {
         let committed = 0n;
         for (const code of union) committed += owner.minor(batch.allocations.find(item => item.code === code).attributedValue, batch.policy.currencyScale, settings);
         if (committed > paid) owner.fail('PAYMENT', 'Receipt coverage was already committed to other allocations');
-        return owner.copy(payment);
+        return payment;
     },
     /**
      * Reconciles a frozen release through the identical Loyalty source key and verifies returned ledger binding.
@@ -122,10 +127,11 @@ module.exports = {
     finish: async function (request, batch, release) {
         const owner = this.assessment(), store = owner.store();
         if (release.status === ENUMS.WasteMaterialReleaseStatus.COMPLETED.key) return release;
-        if (batch.synthetic && !owner.settings(request).evidence.allowSynthetic)
-            owner.fail('EVIDENCE', 'Synthetic settlement is not enabled');
+        const synthetic = batch.synthetic
+            ? await owner.syntheticApproval(request, owner.retainedEvidenceIdentity(request, batch)) : undefined;
         const allocation = batch.allocations.find(item => item.code === release.allocationCode), policy = batch.policy;
         if (!release.walletCode) {
+            await synthetic?.assertCurrent();
             const wallet = await this.loyalty(request, '/wallets', {
                 ownerType: allocation.ownerRef.schema === 'enterprise' ? 'ENTERPRISE' : 'CUSTOMER', ownerCode: allocation.ownerRef.code
             });
@@ -143,6 +149,7 @@ module.exports = {
                 if (release?.walletCode !== wallet.code) owner.fail('CONFLICT', 'Wallet binding must be reconciled before credit');
             }
         }
+        await synthetic?.assertCurrent();
         const result = await this.loyalty(request, '/reward-earnings', {
             walletCode: release.walletCode, programCode: policy.programCode, rewardTypeCode: policy.rewardTypeCode,
             amount: allocation.rewardAmount, scale: policy.rewardScale,
@@ -209,6 +216,7 @@ module.exports = {
         const paymentClaimCode = 'MATERIAL_PAYMENT_' + owner.hash([paymentRef.module, paymentRef.schema, paymentRef.code]);
         const priorClaim = await store.one('wasteMaterialValuePaymentClaim', request, paymentClaimCode);
         if (priorClaim && priorClaim.batchCode !== batch.code) owner.fail('PAYMENT', 'Payment receipt is already bound to a different batch');
+        await owner.assertEvidenceCurrent(payment);
         if (!priorClaim) await store.create('wasteMaterialValuePaymentClaim', request,
             { code: paymentClaimCode, batchCode: batch.code, paymentRef, revision: 0 });
         const release = { allocationCode: allocation.code, operationKey: allocation.code + ':material-value',
@@ -217,6 +225,7 @@ module.exports = {
             originalOwnerRef: allocation.ownerRef, actorRef: request.actorRef || null,
             sourceActor: { principalType: request.authData.principalType, principalCode: request.authData.loginId },
             recordedAt: new Date().toISOString() };
+        await owner.assertEvidenceCurrent(payment);
         const saved = await store.update('wasteMaterialValueBatch', request, batch, { releases: [...batch.releases, release] });
         const persisted = saved?.releases.find(item => item.allocationCode === allocation.code);
         if (!persisted || persisted.operationKey !== release.operationKey ||

@@ -13,7 +13,7 @@
  * @module nRouter/module/nodics
  * @description nRouter module lifecycle entrypoint that loads router definitions, initializes router services, applies configuration, registers routes, and loads persisted runtime routers.
  * @layer module
- * @owner nRouter
+ * @owner router
  * @override Project modules may contribute router definitions and persisted router records; this framework entrypoint should stay project-neutral.
  * @property {Object} SERVICE.DefaultRouterService Prepares module router configuration and registers routes.
  * @property {Object} SERVICE.DefaultRouterConfigurationService Owns raw and persisted router configuration.

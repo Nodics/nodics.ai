@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationCore/src/controller/defaultLocationCoreController @description Maps secured Location HTTP requests to the Location facade. @layer controller @owner locationCore */
+/**
+ * @module locationCore/src/controller/defaultLocationCoreController
+ * @description Maps secured Location HTTP requests to the Location facade.
+ * @layer controller
+ * @owner locationCore
+ * @override A later active module can extend DefaultLocationCoreController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Maps HTTP values and authenticated context into the owning Location request; transport values do not replace identity. */
     request: function (request) {
@@ -32,7 +38,7 @@ module.exports = {
     invoke: function (operation, request, callback) {
         let promise = FACADE.DefaultLocationCoreFacade[operation](this.request(request)).then(data => ({ data: data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
 
     /** Delegates semantic-place creation to the Location owner while preserving trusted request context. */

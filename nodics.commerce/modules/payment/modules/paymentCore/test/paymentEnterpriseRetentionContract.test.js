@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module paymentCore/test/paymentEnterpriseRetentionContract @description Verifies original operation enterprise and payment keys through real Payment execution with isolated persistence, without provider qualification. @layer test @owner paymentCore */
+/**
+ * @module paymentCore/test/paymentEnterpriseRetentionContract
+ * @description Verifies original operation enterprise and payment keys through real Payment execution with
+ *   isolated persistence, without provider qualification.
+ * @layer test
+ * @owner paymentCore
+ * @override Extend the paymentCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const execution = require("../src/service/defaultPaymentExecutionService");
 const schemas = require("../src/schemas/schemas").paymentCore;

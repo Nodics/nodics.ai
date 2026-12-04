@@ -8,7 +8,9 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module import/test/releaseGovernanceDefaults @description Proves required lifecycle and destination defaults, retired selector refusal and owner templates. @layer test @owner import */
+/** @module import/test/releaseGovernanceDefaults @description Proves required lifecycle and destination defaults, retired selector refusal and owner templates. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const definition = require('../src/service/release/defaultDataReleaseService');
@@ -18,8 +20,24 @@ test('release safeguards are owner defaults and retired destination allowances f
     const service = { ...definition, configuration: () => policy,
         error: (code, message) => Object.assign(new Error(message), { code }) };
     assert.equal(policy.lifecycleMetadataRequired, true);
+    assert.equal(Object.hasOwn(defaults, "destinationEnforced"), false);
     assert.throws(() => service.validateLifecycleMetadata({}, 'warehouse', 'core'), /incomplete/);
     assert.throws(() => service.validateDestination({}), /retired/);
+});
+
+test('detached manifest compatibility remains narrow and malformed configured version lists refuse', () => {
+    const policy = {};
+    const service = { ...definition, configuration: () => policy };
+    assert.equal(service.admitsManifestContract(2), true);
+    assert.equal(service.admitsManifestContract(1), false);
+    for (const invalid of [null, '12', [1, '2'], []]) {
+        policy.allowedContractVersions = invalid;
+        assert.equal(service.admitsManifestContract(1), false);
+        assert.equal(service.admitsManifestContract(2), false);
+    }
+    policy.allowedContractVersions = [1];
+    assert.equal(service.admitsManifestContract(1), true);
+    assert.equal(service.admitsManifestContract(2), false);
 });
 
 test('profile mechanics inherit from an inert owner template and later explicit steps replace it', () => {
@@ -55,6 +73,60 @@ test('profile mechanics inherit from an inert owner template and later explicit 
     assert.throws(() => service.initializationProfiles(), /template is unavailable/);
     policy.initializationProfiles.warehouse.enabled = false;
     assert.deepEqual(service.initializationProfiles(), {});
+});
+
+test('authored storefront owner selectors resolve to the exact independent Sample source', t => {
+    const previous = global.NODICS;
+    t.after(() => { global.NODICS = previous; });
+    const config = require('../../../../nConfig/src/utils/utils');
+    const pack = name => ({ name, path: '/fixture/' + name,
+        metaData: { nodics: { kind: 'content-pack', runtimeModule: true } } });
+    const owner = 'partner.collection';
+    const modules = { [owner]: pack(owner), 'partner.docs': pack('partner.docs') };
+    const aliases = [];
+    global.NODICS = {
+        getActiveModules: () => [owner],
+        getRawModule: code => modules[code],
+        resolveConfigurationModuleName: code => {
+            aliases.push(code);
+            return config.resolveConfigurationModuleName(code, modules);
+        },
+    };
+    const service = {
+        ...definition,
+        readAggregateManifest: selected => {
+            assert.equal(selected.name, owner);
+            return { sections: { storefrontPreparationRecipe: { kind: 'SOURCE_CONTRIBUTION' } } };
+        },
+        readSealedSampleSection: (selected, _manifest, section) => {
+            assert.equal(selected.name, owner);
+            assert.equal(section, 'storefrontPreparationRecipe');
+            return { applicationCode: 'storefront', dataPackages: [] };
+        },
+    };
+    const configured = {
+        storefront: { owner: 'collection' },
+        docs: { type: 'DOCUMENTATION_BUNDLE', owner: 'docs' },
+        inactive: { enabled: false, owner: 'collection' },
+    };
+    // A documentation profile can share the name and owner of a storefront recipe.
+    const documentation = { storefront: { type: 'DOCUMENTATION_BUNDLE', owner } };
+    assert.deepEqual(service.storefrontPreparationProfiles(documentation), documentation);
+    const selected = service.storefrontPreparationProfiles(configured);
+    assert.deepEqual(selected.storefront, {
+        type: 'STOREFRONT_DOMAIN_BUNDLE', owner, applicationCode: 'storefront', baselineCode: 'storefront',
+    });
+    assert.deepEqual(aliases, ['collection']);
+    assert.equal(selected.docs, configured.docs);
+    assert.equal(selected.inactive, configured.inactive);
+    assert.equal(configured.storefront.owner, 'collection');
+    const complete = { storefront: { ...selected.storefront, owner: 'collection' } };
+    assert.deepEqual(service.storefrontPreparationProfiles(complete), { storefront: selected.storefront });
+    assert.equal(service.applicationPreparationRecipe('collection', 'storefront', { declarationOnly: true }), undefined);
+    assert.equal(service.applicationPreparationRecipe(owner, 'storefront', { declarationOnly: true }).applicationCode, 'storefront');
+    modules['other.collection'] = pack('other.collection');
+    assert.throws(() => service.storefrontPreparationProfiles(configured), /Ambiguous configuration module name: collection/);
+    assert.deepEqual(service.storefrontPreparationProfiles({ storefront: { owner } }).storefront, selected.storefront);
 });
 
 test('catalogue items expose backend-owned preparation readiness guidance', () => {

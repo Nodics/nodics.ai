@@ -11,7 +11,13 @@
 
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyOperationEvidence @description Keeps domain ledger evidence separate from authenticated operation authority. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyOperationEvidence
+ * @description Keeps domain ledger evidence separate from authenticated operation authority.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const operations = require("../src/service/defaultLoyaltyRewardOperationService");
 const defaults = require("../../loyaltyCore/config/properties");
@@ -43,4 +49,49 @@ test("payload evidence is detached and projected without lifting authority", t =
   for (const metadata of [[], "text", null, new Date()])
     assert.throws(() => operations.operationRequest({ ...request, metadata }, "EARN"));
   assert.throws(() => operations.operationRequest({ ...request, reasonCode: "" }, "EARN"));
+});
+
+test("reward lookup requires an uncached complete find for the exact routed tenant and query", async () => {
+  const request = { tenant: "first", authData: { tenant: "first" }, query: { code: "original" } };
+  const record = { code: "original", tenant: "first" };
+  for (const receipt of [
+    { code: "SUC_SAVE_00000", result: [record] },
+    { code: "SUC_FIND_00000", result: [record], acknowledged: false },
+    { code: "SUC_FIND_00000", result: [record], total: 2 },
+    { code: "SUC_FIND_00000", result: [{ ...record, tenant: "second" }] },
+    { code: "SUC_FIND_00000", result: [{ ...record, code: "other" }] },
+  ]) {
+    const owner = { get: async input => {
+      assert.equal(input.tenant, request.tenant);
+      assert.equal(input.options.skipItemCache, true);
+      return receipt;
+    } };
+    await assert.rejects(operations.getOne(owner, request), { code: "ERR_LOYALTY_SERVICE_MISSING" });
+  }
+  let called = false;
+  await assert.rejects(operations.getOne({ get: async () => { called = true; } },
+    { ...request, authData: {tenant: "second"} }), { code: "ERR_LOYALTY_SERVICE_MISSING" });
+  assert.equal(called, false);
+});
+
+test("a requested Wallet update cannot insert a missing record or acknowledge a compare miss", async () => {
+  const request = { tenant: "first" }, model = { code: "original", revision: 2 };
+  const original = { code: model.code, revision: 1 };
+  let inserts = 0;
+  const save = async input => {
+    inserts++;
+    assert.equal(input.options.insertOnly, true);
+    return { code: "SUC_SAVE_00000", result: { ...model } };
+  };
+  await assert.rejects(operations.saveModel({ save }, request, model, original), { code: "ERR_LOYALTY_SERVICE_MISSING" });
+  const update = async input => {
+    assert.equal(input.options.upsert, false);
+    assert.deepEqual(input.query, original);
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
+  };
+  await assert.rejects(operations.saveModel({ save, update }, request, model, original),
+    { code: "ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED" });
+  assert.equal(inserts, 0);
+  assert.deepEqual(await operations.saveModel({ save }, request, model), model);
+  assert.equal(inserts, 1);
 });

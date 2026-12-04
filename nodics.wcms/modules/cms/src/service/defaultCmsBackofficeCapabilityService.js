@@ -9,7 +9,13 @@
 
  */
 
-/** @module cms/service/DefaultCmsBackofficeCapabilityService @description Publishes the concrete cms-owned BackOffice capability projection. @layer service @owner cms */
+/**
+ * @module cms/service/DefaultCmsBackofficeCapabilityService
+ * @description Publishes the concrete cms-owned BackOffice capability projection.
+ * @layer service
+ * @owner cms
+ * @override A later active module can extend DefaultCmsBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "content-management",

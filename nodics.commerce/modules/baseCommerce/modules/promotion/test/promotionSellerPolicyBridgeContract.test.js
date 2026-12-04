@@ -27,7 +27,14 @@ const productEnrichment = require('../../product/src/service/defaultProductSearc
 const digitalCheckout = require('../../../../digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceCheckoutService');
 const cartPorts = require('../../../../checkout/modules/cart/src/service/defaultCommerceCalculationPortsService');
 
-/** @module promotion/test/promotionSellerPolicyBridgeContract @description Exercises actual issued receipt, issuer consent and canonical activated-policy readers with isolated generated persistence/Profile ports. Not installed or customer acceptance. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionSellerPolicyBridgeContract
+ * @description Exercises actual issued receipt, issuer consent and canonical activated-policy readers with
+ *   isolated generated persistence/Profile ports. Not installed or customer acceptance.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 
 /** Builds real encrypted owner stock and consent, then installs isolated exact issuer publication records for the real reader. @param {Object} t Test context. @returns {Promise<Object>} Fixture and bounded read-only owner observations. */
 async function prepared(t, requirements, expiry = { mode: 'NONE' }) {
@@ -40,13 +47,13 @@ async function prepared(t, requirements, expiry = { mode: 'NONE' }) {
     if (requirements) f.policy.couponOffer = { version: 1, supply: { mode: 'LIMITED', quantity: 3 },
         expiry, terms: [], requirements };
     f.campaign.rootCode = f.policy.code;
-    f.settings.promotion.publication.delivery.rootCodesByStore.storeA = [f.policy.code];
+    f.delivery.roots.storeA = [f.policy.code];
     f.campaign.policyFingerprint = publication.fingerprint(f.policy);
     f.settings.promotion.sellerAuthorization = { enabled: true, qualified: true, maximumSellers: 10 };
     f.request.authorization = 'Bearer isolated-test-context';
     SERVICE.DefaultSecuredRequestPipelineService = { getGrantedPermissions: () => ['commerce.promotion.manage', 'commerce.coupon.seller.manage'],
         isPermissionGranted: (permission, granted) => granted.includes(permission) };
-    SERVICE.DefaultModuleService = { invokeModule: async request => {
+    SERVICE.DefaultModuleService = { ...SERVICE.DefaultModuleService, invokeModule: async request => {
         if (f.state.onProfile) await f.state.onProfile(request);
         if (request.apiName === '/identity/scopes/me') return { principalCode: 'operatorA', deniedScopes: [],
             scopes: [{ tenantCode: f.request.tenant, scopeType: 'ENTERPRISE', scopeCode: 'issuerA' }] };
@@ -101,7 +108,7 @@ async function prepared(t, requirements, expiry = { mode: 'NONE' }) {
                 assert.equal(request.options.skipItemCache, true);
                 if (f.state.onRead) await f.state.onRead(kind, request);
                 const row = f.retained[kind];
-                return { code: 'SUC_TEST', result: row && Object.entries(request.query).every(([key, value]) => row[key] === value)
+                return { code: 'SUC_FIND_00000', result: row && Object.entries(request.query).every(([key, value]) => row[key] === value)
                     ? [structuredClone(row)] : [] };
             } };
     SERVICE.DefaultPromotionPublicationService = publication;
@@ -112,7 +119,8 @@ async function prepared(t, requirements, expiry = { mode: 'NONE' }) {
         if (!request.query?.$or) return get(request);
         const { $or, ...query } = request.query;
         const response = await get({ ...request, query });
-        return { ...response, result: response.result.filter(row => $or.some(branch => f.matches(row, branch))) };
+        const result = response.result.filter(row => $or.some(branch => f.matches(row, branch)));
+        return { ...response, count: result.length, result };
     };
     f.customer = { tenant: f.request.tenant, enterpriseCode: 'sellerB', storeCode: 'storeA',
         authData: { tenant: f.request.tenant, enterpriseCode: 'sellerB', tokenType: 'access', principalType: 'customer', principalId: 'buyerA' } };
@@ -121,14 +129,21 @@ async function prepared(t, requirements, expiry = { mode: 'NONE' }) {
 
 /** Installs actual owner orchestration with isolated index/retained-storage ports that enforce every selector. @param {Object} f Issued-stock fixture. @returns {Object} Public request and retained Product. */
 function distributionOwners(f) {
-    f.settings.product = { discovery: { activationService: 'FixtureProductActivation', projectionStoreFallback: false },
-        publication: { searchEnrichment: { pricing: { enabled: false } } } };
+    f.settings.product = structuredClone(require('../../product/config/properties').product);
+    Object.assign(f.settings.product.discovery, { activationService: 'FixtureProductActivation', projectionStoreFallback: false });
+    f.settings.product.publication.searchEnrichment.pricing.enabled = false;
     f.settings.digitalCore = { maximumCouponUnitsPerCheckout: 20 };
     const row = { code: 'offer-projection', tenant: 'tenantA', enterpriseCode: 'sellerB', storeCode: 'storeA', locale: 'en',
         productCode: 'offerA', status: 'STALE', publicationVersion: 'b'.repeat(64), sourceHash: 'c'.repeat(64),
         payload: { variantCodes: ['variantA'], variantSkuMap: { variantA: 'SKU-A' }, localizedAttributes: {
             productType: 'DIGITAL', digitalDeliveryType: 'COUPON_CODE', inventoryStrategy: 'COUPON_CODE_POOL' } } };
     const state = { versions: [row.publicationVersion], selections: 0, reads: 0, ownerRequests: [], contexts: [] };
+    const rollout = SERVICE.DefaultPublicationDeliverySelectionService;
+    SERVICE.DefaultPublicationDeliverySelectionService = { resolve: async (request, owner) => {
+        if (request.tenant !== f.request.tenant) return { adopted: false };
+        if (owner !== 'product') return rollout.resolve(request, owner);
+        return { adopted: true, selected: request.storeCode === f.customer.storeCode, revision: 1 };
+    } };
     const matches = (item, query) => Object.entries(query).every(([key, value]) =>
         Array.isArray(value) ? value.includes(item[key]) :
             value && typeof value === 'object' && Array.isArray(value.$in) ? value.$in.includes(item[key]) : item[key] === value);
@@ -142,7 +157,8 @@ function distributionOwners(f) {
             get: async request => {
                 state.reads++;
                 assert.equal(request.options.skipItemCache, true);
-                return { code: 'SUC_TEST', result: matches(row, request.query) ? [structuredClone(row)] : [] };
+                const result = matches(row, request.query) ? [structuredClone(row)] : [];
+                return { code: 'SUC_FIND_00000', count: result.length, result };
             },
         },
         DefaultDigitalCommerceCheckoutService: digitalCheckout,
@@ -163,7 +179,7 @@ async function addProductStock(f, index) {
     const campaign = { ...f.campaign, promotionCode: policy.code, rootCode: policy.code,
         commandReference: 'admission' + index, policyFingerprint: publication.fingerprint(policy) };
     const intent = { ...f.intent, promotionCode: policy.code, batchCode: 'batch' + index, commandReference: 'issuance' + index };
-    f.settings.promotion.publication.delivery.rootCodesByStore.storeA.push(policy.code);
+    f.delivery.roots.storeA.push(policy.code);
     f.payload.campaigns.push(campaign); f.payload.couponBatches.push(intent);
     const previous = SERVICE.DefaultPromotionPublicationService;
     SERVICE.DefaultPromotionPublicationService = { ...publication, readActivated: async () => [{ schema: 'promotion', policy }] };
@@ -246,7 +262,7 @@ test('73-root membership bounds fresh Profile reads and isolates concurrent obse
         SERVICE[name].get = async request => {
             assert.equal(request.options.skipItemCache, true);
             if (f.state.onRead) await f.state.onRead(kind, request);
-            return { code: 'SUC_TEST', result: retained[kind].filter(row =>
+            return { code: 'SUC_FIND_00000', result: retained[kind].filter(row =>
                 Object.entries(request.query).every(([key, value]) => row[key] === value)).map(row => structuredClone(row)) };
         };
     }
@@ -320,7 +336,7 @@ test('ordinary Product root ownership refuses missing activation, corrupt receip
         'own-appeared', 'second-read-corruption', 'narrowed']) await t.test(fault, async t => {
         const f = await prepared(t), d = distributionOwners(f), quote = ordinaryQuote(f, d);
         if (fault === 'no-binding') f.rows.couponBatch.length = 0;
-        if (fault === 'missing-root') f.settings.promotion.publication.delivery.rootCodesByStore.storeA.push('missingRoot');
+        if (fault === 'missing-root') f.delivery.roots.storeA.push('missingRoot');
         if (fault === 'missing-issuer-pointer') f.retained.pointer = undefined;
         if (fault === 'unapplied') f.retained.receipt.applied = false;
         if (fault === 'fingerprint') f.retained.receipt.fingerprint = 'f'.repeat(64);
@@ -332,18 +348,18 @@ test('ordinary Product root ownership refuses missing activation, corrupt receip
             if (kind === 'release') f.rows.couponBatch[0].secureIssuance.command.commandReference = 'changed';
         };
         if (fault === 'root-drift') f.state.onRead = kind => {
-            if (kind === 'release') f.settings.promotion.publication.delivery.rootCodesByStore.storeA = ['differentRoot'];
+            if (kind === 'release') f.delivery.roots.storeA = ['differentRoot'];
         };
         if (fault === 'own-corrupt') {
             const get = SERVICE.DefaultPromotionPolicyPointerService.get;
             SERVICE.DefaultPromotionPolicyPointerService.get = request => request.query.enterpriseCode === 'sellerB'
-                ? { result: [{ ...request.query, version: null }] } : get(request);
+                ? { code: 'SUC_FIND_00000', count: 1, result: [{ ...request.query, version: null }] } : get(request);
         }
         if (fault === 'own-appeared') {
             const get = SERVICE.DefaultPromotionPolicyPointerService.get;
             let ownReads = 0;
             SERVICE.DefaultPromotionPolicyPointerService.get = request => request.query.enterpriseCode === 'sellerB' && ++ownReads > 1
-                ? { result: [{ ...request.query, version: null }] } : get(request);
+                ? { code: 'SUC_FIND_00000', count: 1, result: [{ ...request.query, version: null }] } : get(request);
         }
         if (fault === 'second-read-corruption') {
             let proofs = 0;
@@ -356,8 +372,10 @@ test('ordinary Product root ownership refuses missing activation, corrupt receip
             throw new Error('later-layer ownership refusal');
         };
         const writes = f.state.writes;
-        await assert.rejects(quote(), fault === 'no-binding' || fault === 'missing-root' || fault === 'missing-issuer-pointer' || fault === 'own-corrupt'
-            ? /No activated policy/ : undefined);
+        if (['no-binding', 'missing-root', 'missing-issuer-pointer'].includes(fault))
+            await assert.rejects(quote(), { code: 'ERR_PROMOTION_POLICY_NOT_ACTIVE' });
+        else if (fault === 'own-corrupt') await assert.rejects(quote(), /pointer is missing its version/);
+        else await assert.rejects(quote());
         assert.equal(f.state.writes, writes);
         for (const command of d.state.ownerRequests) assert.equal(distribution.resolveReadContext(command), undefined);
     });
@@ -381,15 +399,28 @@ test('mixed own and delegated roots retain applicable own Product promotions and
         ['pointer', 'DefaultPromotionPolicyPointerService'], ['receipt', 'DefaultPromotionPolicyReceiptService']]) {
         const get = SERVICE[name].get;
         SERVICE[name].get = request => Object.entries(request.query).every(([key, value]) => retained[kind][key] === value)
-            ? { result: [structuredClone(retained[kind])] } : get(request);
+            ? { code: 'SUC_FIND_00000', count: 1, result: [structuredClone(retained[kind])] } : get(request);
     }
     f.rows.promotion.push({ ...structuredClone(policy), budget: { ...policy.budget, spent: '9' } });
-    f.settings.promotion.publication.delivery.rootCodesByStore.storeA.push(policy.code);
+    f.delivery.roots.storeA.push(policy.code);
     const before = structuredClone(f.rows), writes = f.state.writes;
     assert.deepEqual(await quote(), [{ ...policy, budget: { ...policy.budget, spent: '9' } }]);
     assert.deepEqual(f.rows, before); assert.equal(f.state.writes, writes);
     retained.receipt.applied = false;
     await assert.rejects(quote());
+});
+
+test('seller campaign authorization refuses foreign rows, contradictory totals and unrelated success codes', async t => {
+    const f = await prepared(t);
+    const campaign = structuredClone(f.rows.promotion[0]);
+    for (const invalid of [
+        { code: 'SUC_FIND_00000', result: [{ ...campaign, tenant: 'other-tenant' }], count: 1 },
+        { code: 'SUC_FIND_00000', result: [campaign], count: 2 },
+        { code: 'SUC_SAVE_00000', result: [campaign], count: 1 },
+    ]) {
+        SERVICE.DefaultPromotionService.get = async () => invalid;
+        await assert.rejects(seller.campaign(f.request, campaign.code), { code: 'ERR_PROMOTION_SELLER_UNCONFIRMED' });
+    }
 });
 
 test('issuer membership refuses incomplete, over-bound, duplicate, foreign and revoked evidence as a complete batch', async t => {
@@ -458,7 +489,7 @@ test('38 real Product coupon summaries consolidate 152 Profile references to two
             assert.equal(request.authData.isSystem, true);
             assert.equal(request.options.skipItemCache, true);
             f.reads.push({ kind });
-            return { code: 'SUC_TEST', result: structuredClone(tables[kind].filter(row => f.matches(row, request.query))) };
+            return { code: 'SUC_FIND_00000', result: structuredClone(tables[kind].filter(row => f.matches(row, request.query))) };
         };
     }
     const matches = (row, query) => Object.entries(query).every(([key, value]) =>
@@ -466,8 +497,10 @@ test('38 real Product coupon summaries consolidate 152 Profile references to two
             value?.$in ? value.$in.includes(row[key]) : row[key] === value);
     SERVICE.DefaultProductSearchProjectionService.doSearch = async request => ({ code: 'SUC_TEST',
         result: structuredClone(projections.filter(row => matches(row, request.query))) });
-    SERVICE.DefaultProductSearchProjectionService.get = async request => ({ code: 'SUC_TEST',
-        result: structuredClone(projections.filter(row => matches(row, request.query))) });
+    SERVICE.DefaultProductSearchProjectionService.get = async request => {
+        const result = structuredClone(projections.filter(row => matches(row, request.query)));
+        return { code: 'SUC_FIND_00000', count: result.length, result };
+    };
     const profiles = [], before = structuredClone(f.rows), writes = f.state.writes;
     f.state.onProfile = request => { profiles.push(structuredClone(request)); };
     let consents = 0;
@@ -495,7 +528,7 @@ test('batch reference admission is exact, temporary and cannot authorize copies,
     f.state.onProfile = request => { profiles.push(request); };
     let context;
     d.state.afterProduct = async command => {
-        context = SERVICE.DefaultPromotionSellerPolicyService.context(command);
+        context = await SERVICE.DefaultPromotionSellerPolicyService.context(command);
         assert.equal(distribution.referenceReadAdmitted(context, ['issuerA', 'sellerB']), true);
         assert.equal(distribution.referenceReadAdmitted(structuredClone(context), ['issuerA', 'sellerB']), false);
         assert.equal(distribution.referenceReadAdmitted({ ...context, batchAdmitted: true }, ['issuerA', 'sellerB']), false);
@@ -576,13 +609,19 @@ test('fresh Profile reference chunks cover every code and reject incomplete, dup
     await seller.activeEnterprises(f.customer, codes);
     assert.deepEqual(calls.map(request => request.requestBody.codes.length), [100, 100, 5]);
     assert.deepEqual(calls.flatMap(request => request.requestBody.codes), codes);
-    f.settings.profileReferenceRead = { maximumCodes: 1 }; calls.length = 0;
+    const readConfig = CONFIG.get;
+    CONFIG.get = function (key, tenant) {
+        if (key === 'profileReferenceRead' && tenant === f.customer.tenant) return { maximumCodes: 1 };
+        return readConfig.call(this, key, tenant);
+    };
+    calls.length = 0;
     await seller.activeEnterprises(f.customer, codes.slice(0, 3));
     assert.deepEqual(calls.map(request => request.requestBody.codes.length), [1, 1, 1]);
-    delete f.settings.profileReferenceRead;
+    CONFIG.get = readConfig;
     for (const result of [[], [{ code: 'issuerA', active: true }, { code: 'issuerA', active: true }],
         [{ code: 'issuerA', active: true }, { code: 'foreign', active: true }],
         [{ code: 'issuerA', active: true }, { code: 'sellerB', active: false }],
+        { code: 'SUC_SYS_00000', data: { failed: true, result: [{ code: 'issuerA', active: true }, { code: 'sellerB', active: true }] } },
         { code: 'ERR_FAILED', result: [{ code: 'issuerA', active: true }, { code: 'sellerB', active: true }] }]) {
         SERVICE.DefaultModuleService.invokeModule = async () => result;
         await assert.rejects(seller.activeEnterprises(f.customer, ['issuerA', 'sellerB']));
@@ -611,7 +650,7 @@ test('batch bounds, unselected delivery and effective owner narrowing cannot cre
     } };
     await assert.rejects(narrowed.publicAvailabilityBatch(d.request, ['offerA']));
     assert.equal(d.state.ownerRequests.length, 1, 'Only the valid participant-scoped Product read reaches the policy owner');
-    f.settings.promotion.publication.delivery.enabled = false;
+    f.delivery.adopted = false;
     assert.deepEqual(await distribution.publicAvailabilityBatch(d.request, ['offerA']), new Map([['offerA', undefined]]));
 });
 
@@ -1064,7 +1103,7 @@ test('real receipt-bound finite coupon policies supply canonical requirements th
     SERVICE.DefaultCouponOfferAllocationService = require('../src/service/defaultCouponOfferAllocationService');
     SERVICE.DefaultCouponOfferSupplyService = { get: async r => {
         SERVICE.DefaultCouponAcquisitionPersistenceService.providerRead(r, { moduleName: 'promotion', schemaName: 'couponOfferSupply' });
-        return { code: 'SUC_READ', result: [], count: 0 };
+        return { code: 'SUC_FIND_00000', result: [], count: 0 };
     }, save: () => assert.fail('read only'), update: () => assert.fail('read only') };
     const before = structuredClone(f.rows), writes = f.state.writes;
     assert.deepEqual((await productEnrichment.consumerSummaries(d.request, [structuredClone(d.row)])).availability.offerA,
@@ -1103,7 +1142,7 @@ test('live public admission refuses real Root, Coupon, Budget and different Prod
     let exercised = false;
     d.state.afterProduct = async (request, result) => {
         exercised = true;
-        const context = SERVICE.DefaultPromotionSellerPolicyService.context(request);
+        const context = await SERVICE.DefaultPromotionSellerPolicyService.context(request);
         assert.equal(context.enterpriseCode, 'sellerB');
         assert.deepEqual(context.authData, {});
         for (const input of [request, context]) {
@@ -1147,7 +1186,7 @@ test('selected Operation supply rejects caller batch selectors and fabricated so
     const narrowed = { ...operation, couponPoolAdmission() { throw new Error('later-layer supply refusal'); } };
     await assert.rejects(narrowed.couponPoolAvailability({ ...f.customer, productCode: 'offerA' }), /later-layer supply refusal/);
     assert.equal(stockReads, 0);
-    f.settings.promotion.publication.delivery.enabled = false;
+    f.delivery.adopted = false;
     assert.equal((await operation.couponPoolAvailability({ ...f.customer, batchCode: f.intent.batchCode })).available, true);
 });
 
@@ -1199,7 +1238,7 @@ test('real Product customer summaries preserve anonymous and signed authority an
 });
 
 test('actual Product discovery route keeps missing eligible distribution unavailable without signed-policy fallback', async t => {
-    for (const kind of ['eligible', 'no-batch', 'other-product', 'other-root']) await t.test(kind, async t => {
+    for (const kind of ['eligible', 'no-batch', 'other-product', 'other-root', 'expired-original']) await t.test(kind, async t => {
         const f = await prepared(t), d = distributionOwners(f);
         const previous = Object.getOwnPropertyDescriptor(global, 'FACADE');
         t.after(() => previous ? Object.defineProperty(global, 'FACADE', previous) : delete global.FACADE);
@@ -1209,7 +1248,8 @@ test('actual Product discovery route keeps missing eligible distribution unavail
         assert.ok(Object.values(route).some(item => item.key === '/products/discovery' && item.operation === 'list'));
         if (kind === 'no-batch') f.rows.couponBatch.length = 0;
         if (kind === 'other-product') f.rows.promotion[0].conditions.sourceProductCode = 'other-product';
-        if (kind === 'other-root') f.settings.promotion.publication.delivery.rootCodesByStore.storeA = ['other-root'];
+        if (kind === 'other-root') f.delivery.roots.storeA = ['other-root'];
+        if (kind === 'expired-original') f.rows.promotion[0].sellerAuthorizations[0].expiresAt = '2000-01-01T00:00:00.000Z';
         const before = structuredClone(f.rows), writes = f.state.writes;
         let fallback = 0, couponReads = 0;
         SERVICE.DefaultPromotionOperationService = { ...operation, promotions: async function (request) {
@@ -1231,15 +1271,25 @@ test('actual Product discovery route keeps missing eligible distribution unavail
             });
             assert.deepEqual(request.authData, originalAuth);
             assert.ok(!/sellerAuthorizations|protectedToken|secureIssuance|private-batch/.test(JSON.stringify(result)));
+            if (kind === 'expired-original') {
+                const detail = await controller.detail({ tenant: 'tenantA', authData: structuredClone(authData), httpRequest: {
+                    params: { productCode: 'offerA' }, query: { storeCode: 'storeA', locale: 'en' },
+                } });
+                assert.deepEqual(detail.data.product.availability, result.data.products[0].availability);
+                assert.ok(!/sellerAuthorizations|protectedToken|secureIssuance|private-batch/.test(JSON.stringify(detail)));
+            }
         }
         assert.equal(fallback, 0, 'A Product-only read cannot enumerate signed/root policy');
         if (kind !== 'eligible') assert.equal(couponReads, 0, 'No eligible binding grants no coupon-unit read');
+        if (kind === 'expired-original') assert.equal(f.reads.length, 0, 'Expired consent grants no issuer publication access');
         assert.deepEqual(f.rows, before); assert.equal(f.state.writes, writes);
     });
 });
 
 test('actual discovery route does not turn foreign authority or broken owner proof into unavailable success', async t => {
-    for (const kind of ['revoked', 'corrupt-receipt', 'failed-publication', 'foreign-enterprise', 'foreign-tenant', 'service-principal'])
+    for (const kind of ['revoked', 'corrupt-receipt', 'failed-publication', 'foreign-enterprise', 'foreign-tenant',
+        'service-principal', 'expired-revoked', 'expired-new-revision', 'expired-corrupt-receipt', 'expired-unqualified',
+        'malformed-expiry', 'generic-seller-fault'])
         await t.test(kind, async t => {
             const f = await prepared(t), d = distributionOwners(f);
             const previous = Object.getOwnPropertyDescriptor(global, 'FACADE');
@@ -1248,8 +1298,16 @@ test('actual discovery route does not turn foreign authority or broken owner pro
             const controller = require('../../product/src/controller/defaultProductDiscoveryController');
             const request = { tenant: 'tenantA', authData: {},
                 httpRequest: { query: { storeCode: 'storeA', locale: 'en', pageSize: '100' } } };
-            if (kind === 'revoked') await f.review('REVOKE');
-            if (kind === 'corrupt-receipt') f.rows.couponBatch[0].secureIssuance.units[0].code = 'foreign-unit';
+            if (kind === 'revoked' || kind === 'expired-revoked') await f.review('REVOKE');
+            if (kind.startsWith('expired-')) f.rows.promotion[0].sellerAuthorizations[0].expiresAt = '2000-01-01T00:00:00.000Z';
+            if (kind === 'expired-new-revision') f.rows.promotion[0].sellerAuthorizations[0].revision++;
+            if (kind === 'corrupt-receipt' || kind === 'expired-corrupt-receipt')
+                f.rows.couponBatch[0].secureIssuance.units[0].code = 'foreign-unit';
+            if (kind === 'expired-unqualified') f.settings.log.requestPrivacy.qualified = false;
+            if (kind === 'malformed-expiry') f.rows.promotion[0].sellerAuthorizations[0].expiresAt = 'invalid';
+            if (kind === 'generic-seller-fault') f.state.onRead = () => {
+                throw new CLASSES.NodicsError('ERR_PROMOTION_SELLER_UNCONFIRMED', 'Issuer seller consent is unavailable or expired');
+            };
             if (kind === 'failed-publication') f.state.onRead = () => { throw new Error('retained-policy fault'); };
             if (kind === 'foreign-enterprise') request.authData = { ...f.customer.authData, enterpriseCode: 'foreign' };
             if (kind === 'foreign-tenant') d.row.tenant = 'foreign';
@@ -1262,6 +1320,26 @@ test('actual discovery route does not turn foreign authority or broken owner pro
             assert.deepEqual(request.authData, auth); assert.deepEqual(f.rows, before); assert.equal(f.state.writes, writes);
             for (const retained of d.state.ownerRequests) assert.equal(distribution.resolveReadContext(retained), undefined);
         });
+});
+
+test('only private public availability consumes exact original expiry while Cart and issuer membership still refuse', async t => {
+    const f = await prepared(t), d = distributionOwners(f);
+    f.rows.promotion[0].sellerAuthorizations[0].expiresAt = '2000-01-01T00:00:00.000Z';
+    const expected = { available: false, status: 'OUT_OF_STOCK', expiry: null, acquisitionRequirements: null };
+    const before = structuredClone(f.rows), writes = f.state.writes;
+    assert.deepEqual(await distribution.publicAvailability(d.request), expected);
+    assert.deepEqual(await distribution.publicAvailabilityBatch(d.request, ['offerA']), new Map([['offerA', expected]]));
+    await assert.rejects(operation.couponIssuerMemberships(d.request, ['offerA']), /ERR_PROMOTION_SELLER_UNCONFIRMED/);
+    const cart = { tenant: 'tenantA', enterpriseCode: 'sellerB', storeCode: 'storeA', locale: 'en', ownerId: 'buyerA' };
+    const original = { ...f.customer, ownerId: 'buyerA' }, originalBefore = structuredClone(original);
+    await assert.rejects(cartPorts.create(cart, original).inventory({
+        ...cart, productCode: 'offerA', sku: 'SKU-A', quantity: '2',
+    }), /ERR_PROMOTION_SELLER_UNCONFIRMED/);
+    assert.deepEqual(original, originalBefore);
+    assert.equal(f.reads.length, 0);
+    assert.deepEqual(f.rows, before);
+    assert.equal(f.state.writes, writes);
+    for (const request of d.state.ownerRequests) assert.equal(distribution.resolveReadContext(request), undefined);
 });
 
 test('real trusted Cart read without eligible receipt returns zero supply without root enumeration or auth changes', async t => {
@@ -1289,17 +1367,17 @@ test('real Cart to Digital to Promotion forwards detached signed authority and d
     assert.equal(result.available, true);
     assert.equal(result.availableQuantity, '3');
     assert.equal(d.state.ownerRequests.at(-1).authData.principalType, 'service');
-    d.state.afterProduct = request => {
-        const context = SERVICE.DefaultPromotionSellerPolicyService.context(request);
+    d.state.afterProduct = async request => {
+        const context = await SERVICE.DefaultPromotionSellerPolicyService.context(request);
         assert.deepEqual(context.authData, snapshot.authData);
         assert.notEqual(context.authData, snapshot.authData);
     };
     await ports.inventory(input);
     await assert.rejects(cartPorts.create(cart).inventory(input));
     await assert.rejects(cartPorts.create(cart, { ...snapshot, authData: { ...snapshot.authData, principalType: 'service' } }).inventory(input));
-    f.settings.promotion.publication.delivery.enabled = false;
+    f.delivery.adopted = false;
     delete d.state.afterProduct;
-    assert.equal(distribution.selected(input), false);
+    assert.equal(await distribution.selected(input), false);
     assert.equal(await distribution.publicAvailability(d.request), undefined);
     await assert.rejects(cartPorts.create(cart).inventory(input), /Coupon Product policy is missing or ambiguous/);
 });

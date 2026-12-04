@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteImpact/config/postscripts @description Reserves Waste Impact post-start hooks. @layer config @owner wasteImpact */
+/**
+ * @module wasteImpact/config/postscripts
+ * @description Reserves Waste Impact post-start hooks.
+ * @layer config
+ * @owner wasteImpact
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

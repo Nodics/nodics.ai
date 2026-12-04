@@ -12,10 +12,15 @@
 /**
  * @module cronjob/utils/utils
  * @description Reserved cronjob utility contribution point for scheduler helper functions.
- * @layer utility
+ * @layer module
  * @owner cronjob
  * @override Project modules may add cronjob utilities through later utility fragments.
  */
 module.exports = {
-
+    /** Returns the timestamp of a declared optional schedule boundary; malformed input is never open-ended. */
+    scheduleTime: function (value, absent) {
+        if (value == null) return absent;
+        if (typeof value !== 'string' && typeof value !== 'number' && !(value instanceof Date)) return NaN;
+        return new Date(value).getTime();
+    },
 };

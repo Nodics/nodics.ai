@@ -39,6 +39,7 @@ global.CLASSES = {
         constructor(code, message) {
             super(message || code);
             this.code = code;
+            this.responseCode = '422';
         }
     }
 };
@@ -148,5 +149,14 @@ assert.throws(
     () => validationService.assertValidGraph({ nodes: [], transitions: [] }),
     error => error.code === 'ERR_PROCESS_00004' && Array.isArray(error.errors),
 );
+
+const backwards = { nodes: validGraph.nodes, transitions: [{ code: 'back', source: 'end', target: 'start' }] };
+assert.throws(() => validationService.assertValidGraph(backwards), error => {
+    assert.deepStrictEqual(error.errors, [
+        { code: 'TRANSITION_FROM_END_INVALID', message: 'A workflow cannot continue after an end step.', responseCode: '422' },
+        { code: 'TRANSITION_TO_START_INVALID', message: 'A start step cannot follow another step.', responseCode: '422' }
+    ]);
+    return true;
+});
 
 console.log('Process graph validation service contract passed');

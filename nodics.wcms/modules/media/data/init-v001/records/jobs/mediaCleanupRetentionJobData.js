@@ -10,11 +10,11 @@
  */
 
 /**
- * @module media/data/init-v001/jobs/mediaCleanupRetentionJobData
+ * @module media/data/init-v001/records/jobs/mediaCleanupRetentionJobData
  * @description Contributes the Media-owned passive retention cleanup job for Cron execution.
- * @layer module-data
  * @owner media
- * @override Projects may override cadence, retention batch size, or approval policy through later data releases.
+ * @layer data
+ * @override Extend the Media Cleanup Retention Job dataset through its owner’s Init release and keep its CRON destination.
  */
 module.exports = {
     record1: {
@@ -23,7 +23,7 @@ module.exports = {
         description: 'Runs approved passive-retention cleanup for generic media artifacts across content, product, import, export, and custom media owners.',
         runOnNode: 'node0',
         runOnInit: false,
-        active: true,
+        active: false,
         logResult: true,
         jobDetail: {
             internal: {

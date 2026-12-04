@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.rulesEngine/test/rulesEngineModuleContract.test
+ * @description Checks the registered Rules Engine modules and their dependency structure.
+ * @layer test
+ * @owner nodics.rulesEngine
+ * @override Extend the nodics.rulesEngine test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');

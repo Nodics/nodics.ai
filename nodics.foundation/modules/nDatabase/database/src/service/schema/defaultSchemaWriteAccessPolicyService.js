@@ -16,7 +16,7 @@
  * update, and import payloads while remaining optional for module sets that do
  * not include the runtime policy resolver.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this service to customize property
  * write semantics, nested update handling, or policy error structure without
  * changing generated CRUD save/update pipelines.

@@ -9,11 +9,17 @@
 
  */
 'use strict';
-/** @module eWaste/test/eWasteOpenAiImpactProvider @description Tests sourced assessment validation and data minimization. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteOpenAiImpactProvider @description Tests sourced assessment validation and data minimization. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const provider = require('../src/service/defaultEWasteOpenAiImpactProviderService');
-const config = require('../config/properties').wasteImpact.calculation;
+const properties = require('../config/properties');
+const config = properties.wasteImpact.calculation;
+const providersRoot = '../../../../../../nodics.copilot/modules/copilotProviders/modules';
+const copilot = require(providersRoot + '/copilotProvider/src/service/defaultCopilotProviderService');
+const { openai } = require(providersRoot + '/openAiProvider/config/properties').copilot.providers.adapters;
 const definitions = Object.values(config.environmentalAssessment.indicators);
 const url = 'https://www.epa.gov/example';
 const response = { model: 'test-model', metadata: { sources: [{ url }], providerRequestId: 'test-request' } };
@@ -57,13 +63,48 @@ test('bundle count is excluded even if the model counts one submission as an ite
     const result = provider.normalize(data,response,{submissionUnit:'BUNDLE',quantity:1},definitions,config.openAiEnvironmental);
     assert.equal(result.metrics.some(value => value.metricCode === 'RECYCLING_INPUT_ITEM_COUNT'),false);
 });
-test('configured model call receives trusted tenant and cancellation', async () => {
+test('environmental assessment uses its exact qualified selection and honors shared denial', async () => {
     const signal = new AbortController().signal;
-    global.CONFIG = { get: (key, tenant) => { assert.equal(tenant, 'tenant-a'); return { providers: {} }; } };
-    SERVICE.DefaultCopilotProviderService = { invoke: async (request, options) => {
-        assert.equal(options.signal, signal); assert.equal(options.profile, 'eWasteEnvironmentalAssessment');
+    const providers = {
+        contractVersion: 1,
+        adapters: { openai: { ...structuredClone(openai), enabled: true } },
+        profiles: structuredClone(properties.copilot.providers.profiles),
+    };
+    global.CONFIG = { get: (key, tenant) => {
+        assert.equal(key, 'copilot');
+        assert.equal(tenant, 'tenant-a');
+        return { providers };
+    } };
+    let invocations = 0;
+    SERVICE.DefaultCopilotProviderService = copilot;
+    SERVICE.DefaultOpenAiCopilotProviderAdapterService = { invoke: async (request, options) => {
+        invocations += 1;
+        assert.equal(options.signal, signal);
+        assert.equal(options.adapter, 'openai');
+        assert.equal(options.profile, 'eWasteEnvironmentalAssessment');
+        assert.equal(request.profile.webSearch, true);
         assert.equal(request.responseSchema.schema.additionalProperties, false);
         return { ...response, content: JSON.stringify(assessment()) };
     } };
-    await provider.calculate({ facts: { weight: 1 } }, { settings: config, runtimeContext: { tenant: 'tenant-a' }, signal });
+    const calculate = (settings = config) => provider.calculate({ facts: { weight: 1 } },
+        { settings, runtimeContext: { tenant: 'tenant-a' }, signal });
+    assert.equal((await calculate()).calculationStatus, 'ESTIMATED');
+    assert.equal(Object.hasOwn(providers, 'enabled'), false);
+    providers.enabled = null;
+    assert.equal((await calculate()).calculationStatus, 'ESTIMATED');
+    for (const disabled of [false, 'true', 1]) {
+        providers.enabled = disabled;
+        await assert.rejects(calculate(), /COPILOT_PROVIDERS_DISABLED/);
+    }
+    delete providers.enabled;
+    await assert.rejects(calculate({ ...config, openAiEnvironmental: { profile: config.openAiEnvironmental.profile } }),
+        { code: 'ERR_WASTE_IMPACT_PROVIDER_RESULT_INVALID' });
+    providers.adapters.openai.enabled = false;
+    await assert.rejects(calculate(), /COPILOT_PROVIDER_UNAVAILABLE/);
+    providers.adapters.openai.enabled = true;
+    await assert.rejects(calculate({ ...config, openAiEnvironmental: { ...config.openAiEnvironmental, profile: 'eWastePhotoMetadata' } }),
+        { code: 'ERR_WASTE_IMPACT_PROVIDER_RESULT_INVALID' });
+    providers.adapters.openai.capabilities.strictResponseSchema = false;
+    await assert.rejects(calculate(), { code: 'ERR_WASTE_IMPACT_PROVIDER_RESULT_INVALID' });
+    assert.equal(invocations, 2);
 });

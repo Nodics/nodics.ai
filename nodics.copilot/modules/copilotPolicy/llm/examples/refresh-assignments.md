@@ -25,7 +25,7 @@ nDynamo. There is no Copilot-specific assignment database or approval shortcut.
 
 ## Administrator Steps
 
-1. Open **AI & Copilot > Settings** in the intended enterprise/runtime.
+1. Open **AI & Copilot > Copilot settings** in the intended enterprise/runtime.
 2. Choose **Assign source refresh workflow**.
 3. Select the knowledge source and enter the exact published Process definition
    and version from the Process owner. Leave **Assignment enabled** selected.

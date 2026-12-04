@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteCatalogueDiscovery @description Independent published catalogue paging, eligibility and safe projection coverage. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteCatalogueDiscovery @description Independent published catalogue paging, eligibility and safe projection coverage. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const service = require("../src/service/defaultEWasteCatalogueService");
@@ -55,23 +57,27 @@ function setup(products = [], assets = {}) {
       search: async (_, query, options) => products.slice((options.pageNumber - 1) * options.pageSize, options.pageNumber * options.pageSize),
     },
     DefaultEWasteMarketplaceService: require("../src/service/defaultEWasteMarketplaceService"),
+    DefaultEWasteMarketplaceBindingService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) },
     DefaultEWasteExperienceService: {
-      settings: () => config.eWaste,
+      settings: () => ({ applicationCode: "fixture-app", ...config.eWaste }),
       store: () => ({
+        context: request => ({ tenant: request.tenant }),
         one: async (schema, context, code) => {
           calls.push({ schema, tenant: context.tenant, code });
           return assets[code];
         },
       }),
-      remote: async (context, moduleName, connection, path, method) => {
+      remote: async (context, moduleName, connection, path, method, body, authorization, { params }) => {
         calls.push({
           tenant: context.tenant,
           moduleName,
           connection,
           path,
+          params,
           method,
         });
         const url = new URL(path, "http://owner");
+        url.search = params;
         return url.pathname === "/products/discovery"
           ? require('../../../../../../nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductCatalogueQueryService').list({
               tenant: context.tenant, storeCode: url.searchParams.get('storeCode'), locale: url.searchParams.get('locale'),
@@ -142,9 +148,9 @@ test("detail reads the product directly, independent of listing selectors and ca
   });
   assert.equal(result.code, "CPN_105");
   assert.equal(calls.length, 1);
-  assert(calls[0].path.startsWith("/products/CPN_105?"));
+  assert.equal(calls[0].path, "/products/CPN_105");
   assert.equal(
-    new URL(calls[0].path, "http://owner").searchParams.get("storeCode"),
+    calls[0].params.get("storeCode"),
     config.eWaste.marketplace.storeCode,
   );
 });

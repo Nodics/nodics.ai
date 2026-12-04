@@ -11,13 +11,15 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { isAcknowledgedGeneratedFind, generatedRevisionUpdateCount } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
+const { confirmedModuleResponsePayload } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const verifiedRequests = new WeakSet();
 const crypto = require("node:crypto");
 
 /**
  * @module profile/service/enterprise/defaultEnterpriseTenantProvisioningService
- * @description Binds new tenant namespace intent to the original enterprise setup; existing unmarked tenants require fresh absence-of-use evidence. No provider writes, identity copies or business grants.
+ * @description Binds tenant namespaces to the original Enterprise setup and deployment snapshot. First binding checks for prior use. An unmarked retained tenant cannot acquire that snapshot from current grants.
  * @owner profile
  * @layer service
  * @override Preserve exact setup provenance, canonical generated-owner reads and fail-closed established-tenant protection.
@@ -26,23 +28,78 @@ module.exports = {
   /** Emits only the fixed owner failure, never private provenance/provider diagnostics. */
   fail: function () { throw new CLASSES.NodicsError("ERR_PROFILE_TENANT_PROVISIONING_HELD"); },
 
-  /** Projects only the original enterprise binding for explicitly selected runtime authentication after protected namespace admission; never persists/copies a key or replaces explicit tenant configuration. @param {Object} tenant Fresh admitted canonical tenant. @returns {Object} Private runtime configuration view. */
-  runtimeBootstrapView: function (tenant) {
+  /** Projects the original Enterprise after a protected bind under current persisted approval. @param {Object} tenant Fresh admitted canonical tenant. @param {boolean} approved Current data-backed namespace approval. @returns {Object} Private runtime configuration view. */
+  runtimeBootstrapView: function (tenant, approved = false) {
+    if (tenant.properties?.enterpriseProvisioning?.namespaceSuccessors) {
+      tenant = structuredClone(tenant);
+      delete tenant.properties.enterpriseProvisioning.namespaceSuccessors;
+    }
     const properties = tenant.properties || {};
     const bootstrap = SERVICE.DefaultMandatoryIdentityBootstrapService;
     if (Object.hasOwn(properties, "defaultAuthDetail") ||
-        bootstrap?.isRuntimeDeploymentBootstrapEnabled?.() !== true ||
-        CONFIG.get("profileTenantProvisioning")?.enabled !== true) return tenant;
+        approved !== true || bootstrap?.isRuntimeDeploymentBootstrapEnabled?.() !== true ||
+        CONFIG.get("profile")?.tenantProvisioning?.enabled !== true) return tenant;
     const enterpriseCode = properties.enterpriseProvisioning?.enterpriseCode;
     if (typeof enterpriseCode !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(enterpriseCode)) this.fail();
     return { ...tenant, properties: { ...properties, defaultAuthDetail: { entCode: enterpriseCode } } };
+  },
+
+  /** Verifies any reviewed succession against fresh grants and the exact active deployment, leaving stored creation evidence intact. */
+  currentNamespace: async function (tenant, scopeKey, scope) {
+    const provenance = tenant.properties?.enterpriseProvisioning;
+    const original = provenance?.deploymentScopes?.[scopeKey];
+    const stored = tenant.properties?.database?.tenantNamespaceBindings?.[scopeKey];
+    if (!provenance?.namespaceSuccessors || !Object.hasOwn(provenance.namespaceSuccessors, scopeKey))
+      return { original, binding: stored, tenant };
+    const owner = SERVICE.DefaultTenantNamespaceSuccessorService;
+    const current = owner.effective(tenant, scopeKey);
+    const decision = current.history.at(-1).decision;
+    if (scope.instanceCode !== decision.instanceCode) this.fail();
+    const lineage = owner.lineage(decision.group, scope.serverCode);
+    if (!isDeepStrictEqual(lineage.changes, decision.changes) || !isDeepStrictEqual(lineage.next, decision.replacements) ||
+        !isDeepStrictEqual(lineage.previous, decision.replaced) || lineage.peer.instanceCode !== decision.instanceCode) this.fail();
+    const names = [...new Set([CONFIG.get("profileModuleName") || "profile", ...decision.replacements,
+      ...Object.keys(current.binding.modules).filter(name => name !== "default")])];
+    const grants = await owner.approvals(tenant.code, provenance.enterpriseCode, scope, names);
+    if (!isDeepStrictEqual(grants, decision.grants)) this.fail();
+    const properties = structuredClone(tenant.properties);
+    properties.database.tenantNamespaceBindings[scopeKey] = current.binding;
+    return { original: {...original, modules: current.modules}, binding: current.binding, tenant: {...tenant, properties} };
+  },
+
+  /** Rechecks the protected namespace and current target assignment for data-backed issuance and renewal. */
+  requireBoundRuntimeApproval: async function (auth, scope, modules, permission) {
+    const tenants = await this.rows("DefaultTenantService", { code: auth.tenant });
+    if (tenants.length !== 1 || tenants[0].active !== true) this.fail();
+    const properties = tenants[0].properties || {};
+    const provenance = properties.enterpriseProvisioning;
+    const stable = { projectCode: scope.projectCode, environmentCode: scope.environmentCode, serverCode: scope.serverCode };
+    const scopeKey = "deployment_" + crypto.createHash("sha256")
+      .update(JSON.stringify([stable.projectCode, stable.environmentCode, stable.serverCode])).digest("hex");
+    const { original, binding } = await this.currentNamespace(tenants[0], scopeKey, scope);
+    const database = SERVICE.DefaultDatabaseConfigurationService;
+    if (provenance?.version !== 1 || provenance.enterpriseCode !== auth.entCode ||
+        ![provenance.setupRequestKey, provenance.setupRequestHash].every(value => /^[a-f0-9]{64}$/.test(value || "")) ||
+        !isDeepStrictEqual(original?.scope, stable) || !Array.isArray(original.modules) ||
+        modules.some(name => !original.modules.includes(name)) ||
+        !isDeepStrictEqual(properties.database?.tenantNamespace, database.createTenantNamespaceIntent(auth.tenant).database.tenantNamespace) ||
+        database.validateTenantNamespaceBindingCandidate({ scopeKey, binding }, { tenantCode: auth.tenant, ...stable }) !== true ||
+        Object.keys(binding.modules).some(name => name !== "default" && !original.modules.includes(name))) this.fail();
+    const enterprises = await this.rows("DefaultEnterpriseService", { code: auth.entCode });
+    const [enterprise] = enterprises;
+    if (enterprises.length !== 1 || enterprise.active !== true ||
+        (typeof enterprise.tenant === "object" ? enterprise.tenant.code : enterprise.tenant) !== auth.tenant ||
+        enterprise.setupRequestKey !== provenance.setupRequestKey || enterprise.setupRequestHash !== provenance.setupRequestHash) this.fail();
+    const approval = await SERVICE.DefaultRuntimeAuthorizationService.approvedDeployment(auth, scope, modules, permission);
+    if (!approval) this.fail();
+    return approval;
   },
 
   /** Admits explicitly selected target grant preparation through original scope/pin evidence and current authenticated default-principal grants; declarations alone grant nothing. @param {string} tenantCode Target realm. @param {Object} scope Existing signed runtime scope. @returns {Promise<string>} Fresh canonical target enterprise. */
   authorizeRuntimeBootstrapScope: async function (tenantCode, scope) {
     try {
       const defaultTenant = CONFIG.get("defaultTenant") || "default";
-      if (tenantCode === defaultTenant || CONFIG.get("profileTenantProvisioning")?.enabled !== true ||
+      if (tenantCode === defaultTenant || CONFIG.get("profile")?.tenantProvisioning?.enabled !== true ||
           SERVICE.DefaultMandatoryIdentityBootstrapService?.isRuntimeDeploymentBootstrapEnabled?.() !== true) this.fail();
       const tenants = await this.rows("DefaultTenantService", { code: tenantCode });
       if (tenants.length !== 1 || tenants[0].active !== true) this.fail();
@@ -56,7 +113,7 @@ module.exports = {
       const stable = { projectCode: scope.projectCode, environmentCode: scope.environmentCode, serverCode: scope.serverCode };
       const scopeKey = "deployment_" + crypto.createHash("sha256")
         .update(JSON.stringify([stable.projectCode, stable.environmentCode, stable.serverCode])).digest("hex");
-      const original = provenance.deploymentScopes?.[scopeKey];
+      const { original } = await this.currentNamespace(tenant, scopeKey, scope);
       if (!original || !isDeepStrictEqual(original.scope, stable) || !Array.isArray(original.modules) ||
           !Array.isArray(scope.modules)) this.fail();
       this.assertRuntimeRemoteModuleExtensions(scope, original.modules);
@@ -74,7 +131,7 @@ module.exports = {
           "x-nodics-server": scope.serverCode, "x-nodics-runtime-instance": scope.instanceCode,
           "x-nodics-modules": scope.modules.join(",") } };
       const approved = await logger.runSensitiveOperation(request, () => SERVICE.DefaultRuntimeAuthorizationService.authorize(request));
-      const permission = CONFIG.get("profileTenantProvisioning")?.permission;
+      const permission = CONFIG.get("profile")?.tenantProvisioning?.permission;
       if (typeof permission !== "string" || !approved.permissions.includes(permission) ||
           !Array.isArray(scope.permissions) || scope.permissions.some(permission => !approved.permissions.includes(permission))) this.fail();
       return enterprise.code;
@@ -97,9 +154,10 @@ module.exports = {
       serverCode: scope.serverCode,
     });
     const identity = resolved.properties?.runtimeIdentity;
-    const allowed = resolved.properties?.profileTenantProvisioning?.runtimeRemoteModuleExtensions;
+    const policy = resolved.properties?.profile?.tenantProvisioning;
+    const allowed = policy?.runtimeRemoteModuleExtensions;
     if (!valid(allowed) || !valid(identity?.remoteModules) || !valid(resolved.modules) ||
-        resolved.properties?.identityGovernance?.migration?.runtimeDeploymentBootstrapEnabled !== true ||
+        policy?.runtimeDeploymentBootstrapEnabled !== true ||
         identity.instanceCode !== scope.instanceCode ||
         additions.some(module => !allowed.includes(module) || !identity.remoteModules.includes(module) ||
           resolved.modules.includes(module))) this.fail();
@@ -124,18 +182,22 @@ module.exports = {
       const projectCode = NODICS.getEnvironmentName(), environmentCode = NODICS.getSelectedEnvironmentName();
       const defaultTenant = CONFIG.get("defaultTenant") || "default";
       const enterpriseCode = CONFIG.get("defaultAuthDetail", defaultTenant)?.entCode;
-      const permission = CONFIG.get("profileTenantProvisioning")?.permission;
+      const permission = CONFIG.get("profile")?.tenantProvisioning?.permission;
       if (!enterpriseCode || !permission) this.fail();
       const placements = SERVICE.DefaultDeploymentModuleOwnershipService.runtimePlacements();
       if (!Array.isArray(placements) || !placements.length || placements.length > 512) this.fail();
+      const profileModule = CONFIG.get("profileModuleName") || "profile";
       const scopes = {};
       for (const scope of placements) {
         if (scope.projectCode !== projectCode || scope.environmentCode !== environmentCode ||
-            !Array.isArray(scope.modules) || !scope.modules.includes(CONFIG.get("profileModuleName") || "profile")) continue;
+            !Array.isArray(scope.modules) || !scope.modules.includes(profileModule)) continue;
+        const approval = await SERVICE.DefaultRuntimeAuthorizationService.approvedDeployment(
+          { tenant: defaultTenant, entCode: enterpriseCode, serviceId: "apiAdmin" }, scope, [profileModule], permission);
+        if (!approval) continue;
         const stable = { projectCode: scope.projectCode, environmentCode: scope.environmentCode, serverCode: scope.serverCode };
         const scopeKey = "deployment_" + crypto.createHash("sha256")
           .update(JSON.stringify([stable.projectCode, stable.environmentCode, stable.serverCode])).digest("hex");
-        const modules = [...scope.modules].sort();
+        const modules = scope.modules.filter(name => approval.modules.includes(name)).sort();
         if (scopes[scopeKey] && !isDeepStrictEqual(scopes[scopeKey].modules, modules)) this.fail();
         scopes[scopeKey] = { scope: stable, modules };
       }
@@ -145,13 +207,15 @@ module.exports = {
     } catch { this.fail(); }
   },
 
-  /** Reads a bounded fresh canonical envelope; missing owners and malformed evidence refuse. */
-  rows: async function (serviceName, query, pageSize = 2) {
+  /** Reads a bounded fresh envelope in the authority partition. Exact approval reads also reject truncation. */
+  rows: async function (serviceName, query, pageSize = 2, requireComplete = false) {
     try {
       if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 257) this.fail();
       const service = SERVICE[serviceName];
       if (typeof service?.get !== "function") this.fail();
-      const request = { tenant: CONFIG.get("defaultTenant") || "default",
+      const tenant = CONFIG.get("defaultTenant");
+      if (typeof tenant !== "string" || !tenant || tenant !== tenant.trim()) this.fail();
+      const request = { tenant,
         authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(), query,
         options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize, pageNumber: 1 } };
       const result = serviceName === "DefaultEnterpriseService"
@@ -159,9 +223,12 @@ module.exports = {
         : serviceName === "DefaultTenantService"
           ? await SERVICE.DefaultTenantProvisioningGuardService.invoke("get", request)
           : await service.get(request);
-      if (!result || !/^SUC_/.test(result.code || "") || result.success === false || result.error ||
-          (result.errors && (!Array.isArray(result.errors) || result.errors.length)) ||
-          !Array.isArray(result.result) || result.result.length >= (pageSize > 2 ? pageSize : pageSize + 1)) this.fail();
+      if (request.tenant !== tenant || CONFIG.get("defaultTenant") !== tenant ||
+          result?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(result) ||
+          !Array.isArray(result.result) || result.result.length >= (pageSize > 2 ? pageSize : pageSize + 1) ||
+          [result.count, result.total, result.totalCount].some(count => count !== undefined &&
+            (!Number.isSafeInteger(count) || count < 0 ||
+             (requireComplete ? count : Math.min(count, pageSize)) !== result.result.length))) this.fail();
       return result.result;
     } catch { this.fail(); }
   },
@@ -181,9 +248,9 @@ module.exports = {
           searchOptions: { pageSize, pageNumber: 1, sort: { code: 1 } } };
         const response = await SERVICE.DefaultEnterpriseTeamAdministrationService.readEnterpriseEnvelope(
           SERVICE.DefaultEnterpriseService, request);
-        if (!response || !/^SUC_/.test(response.code || "") || response.success === false || response.error ||
-            (response.errors && (!Array.isArray(response.errors) || response.errors.length)) ||
-            !Array.isArray(response.result) || !Number.isSafeInteger(response.count) || response.count < 0) this.fail();
+        if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+            !Array.isArray(response.result) || !Number.isSafeInteger(response.count) || response.count < 0 ||
+            [response.total, response.totalCount].some(count => count !== undefined && count !== response.count)) this.fail();
         if (total === undefined) total = response.count;
         if (total > budget || response.count !== total - rows.length ||
             response.result.length !== Math.min(pageSize, response.count)) this.fail();
@@ -253,13 +320,15 @@ module.exports = {
     const defaultTenant = CONFIG.get("defaultTenant") || "default";
     if (request.tenant !== defaultTenant) this.fail();
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, CONFIG.get("profileModuleName") || "profile");
-    const policy = CONFIG.get("profileTenantProvisioning") || {};
+    const policy = CONFIG.get("profile")?.tenantProvisioning || {};
     const permission = inventory ? policy.inventoryPermission : policy.permission;
     if (!permission || !Array.isArray(auth.permissions) || !auth.permissions.includes(permission)) this.fail();
     const scope = auth.runtimeScope;
     if (auth.serviceId !== "apiAdmin" || auth.entCode !== CONFIG.get("defaultAuthDetail", defaultTenant)?.entCode ||
         modules.some(name => !auth.modules.includes(name))) this.fail();
     SERVICE.DefaultRuntimeAuthorizationService.deployment(scope, auth.modules);
+    if (inventory && !await SERVICE.DefaultRuntimeAuthorizationService.approvedDeployment(
+          auth, scope, [CONFIG.get("profileModuleName") || "profile"], permission)) this.fail();
     return scope;
   },
 
@@ -275,15 +344,21 @@ module.exports = {
   runRuntimeCommand: async function (request, operation) {
     try {
       if (!["bind", "inventory"].includes(operation)) this.fail();
-      if (CONFIG.get("profileTenantProvisioning")?.enabled !== true ||
+      if (CONFIG.get("profile")?.tenantProvisioning?.enabled !== true ||
           CONFIG.get("apiExposure")?.categories?.profileTenantProvisioning?.enabled !== true) this.fail();
       const headers = request.httpRequest?.headers || request.headers || {};
       const header = headers.authorization || headers.Authorization;
       if (typeof header !== "string" || !/^Bearer [^\s]+$/.test(header)) this.fail();
+      const tenant = request.tenant;
+      const body = structuredClone(request.body);
+      const params = structuredClone(request.params);
       const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: header.slice(7) });
-      if (!/^SUC_/.test(verified?.code || "") || !verified.result) this.fail();
-      const admitted = { tenant: request.tenant, authData: structuredClone(verified.result),
-        body: structuredClone(request.body), params: structuredClone(request.params) };
+      const claims = confirmedModuleResponsePayload(verified, 1);
+      if (!/^SUC_/.test(verified?.code || "") || !claims || Array.isArray(claims) ||
+          claims !== verified.result || !tenant || claims.tenant !== tenant || request.tenant !== tenant ||
+          CONFIG.get("profile")?.tenantProvisioning?.enabled !== true ||
+          CONFIG.get("apiExposure")?.categories?.profileTenantProvisioning?.enabled !== true) this.fail();
+      const admitted = { tenant, authData: structuredClone(claims), body, params };
       verifiedRequests.add(admitted);
       try { return operation === "bind" ? await this.bind(admitted) : await this.inventory(admitted); }
       finally { verifiedRequests.delete(admitted); }
@@ -349,12 +424,18 @@ module.exports = {
           (typeof enterprise.tenant === "object" ? enterprise.tenant.code : enterprise.tenant) !== tenantCode ||
           provenance.setupRequestKey !== enterprise.setupRequestKey || provenance.setupRequestHash !== enterprise.setupRequestHash) this.fail();
       const bindings = properties.database.tenantNamespaceBindings;
-      const originalScope = provenance.deploymentScopes?.[candidate.scopeKey];
+      const currentNamespace = await this.currentNamespace(tenant, candidate.scopeKey, scope);
+      const originalScope = currentNamespace.original;
       if (!originalScope || !isDeepStrictEqual(originalScope.scope, candidate.binding.scope) ||
           !Array.isArray(originalScope.modules) || moduleNames.some(name => name !== "default" && !originalScope.modules.includes(name))) this.fail();
+      const neededModules = [...new Set([CONFIG.get("profileModuleName") || "profile",
+        ...moduleNames.filter(name => name !== "default")])];
+      const permission = CONFIG.get("profile").tenantProvisioning.permission;
+      const authorization = SERVICE.DefaultRuntimeAuthorizationService;
+      if (!await authorization.approvedDeployment(request.authData, scope, neededModules, permission)) this.fail();
       if (bindings && Object.hasOwn(bindings, candidate.scopeKey)) {
-        if (!isDeepStrictEqual(bindings[candidate.scopeKey], candidate.binding)) this.fail();
-        return this.runtimeBootstrapView(tenant);
+        if (!isDeepStrictEqual(currentNamespace.binding, candidate.binding)) this.fail();
+        return this.runtimeBootstrapView(currentNamespace.tenant, true);
       }
       // The original immutable deployment snapshot permits another approved
       // runtime to initialize after the first one; newly enrolled scopes do not.
@@ -384,12 +465,12 @@ module.exports = {
               !isDeepStrictEqual(actualBindings?.[key], binding))) this.fail();
         if (actualBindings && Object.hasOwn(actualBindings, candidate.scopeKey)) {
           if (!isDeepStrictEqual(actualBindings[candidate.scopeKey], candidate.binding)) this.fail();
-          return this.runtimeBootstrapView(confirmed[0]);
+          if (!await authorization.approvedDeployment(request.authData, scope, neededModules, permission)) this.fail();
+          return this.runtimeBootstrapView(confirmed[0], true);
         }
         // Retry only a positively acknowledged zero-match CAS, after proving
         // unchanged configuration/provenance and independently admitted additions.
-        if (!/^SUC_/.test(acknowledgement?.code || "") || acknowledgement.success === false ||
-            !(acknowledgement.result?.matchedCount === 0 || acknowledgement.result?.count === 0)) this.fail();
+        if (generatedRevisionUpdateCount(acknowledgement) !== 0) this.fail();
         for (const [key, binding] of Object.entries(actualBindings || {})) {
           const original = provenance.deploymentScopes?.[key];
           if (!original || database.validateTenantNamespaceBindingCandidate({ scopeKey: key, binding },

@@ -13,7 +13,7 @@
  * @module config/test/schemaOverrideGovernance
  * @description Verifies additive and replacement schema merging across ordered module layers, including property removal, type-change warnings, and contribution trace metadata.
  * @layer test
- * @owner nConfig
+ * @owner config
  * @override Project modules may add schema-specific scenarios while preserving generic layered schema governance.
  */
 const assert = require('assert');

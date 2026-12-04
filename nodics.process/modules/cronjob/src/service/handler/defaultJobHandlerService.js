@@ -21,67 +21,73 @@ module.exports = {
     /**
      * Logs cronjob start.
      *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {void}
+     * @param {Object} request Cron callback envelope or a directly supplied job definition.
+     * @returns {Object} Acknowledgement that this logging callback completed.
      */
-    handleCronJobStart: function (definition, cronJob) {
-        this.LOG.info('Job Started........ : ' + definition.name);
+    handleCronJobStart: function (request) {
+        const definition = request.definition || request;
+        this.LOG.info('Job ' + definition.name + ' started');
+        return { code: 'SUC_JOB_00000' };
     },
 
     /**
      * Logs cronjob end.
      *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {void}
+     * @param {Object} request Cron callback envelope or a directly supplied job definition.
+     * @returns {Object} Acknowledgement that this logging callback completed.
      */
-    handleCronJobEnd: function (definition, cronJob) {
-        this.LOG.info('Job End........ : ' + definition.name);
+    handleCronJobEnd: function (request) {
+        const definition = request.definition || request;
+        this.LOG.info('Job ' + definition.name + ' ended');
+        return { code: 'SUC_JOB_00000' };
     },
 
     /**
      * Logs cronjob pause.
      *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {void}
+     * @param {Object} request Cron callback envelope or a directly supplied job definition.
+     * @returns {Object} Acknowledgement that this logging callback completed.
      */
-    handleCronJobPaused: function (definition, cronJob) {
-        this.LOG.info('Job End........ : ' + definition.name);
+    handleCronJobPaused: function (request) {
+        const definition = request.definition || request;
+        this.LOG.info('Job ' + definition.name + ' paused');
+        return { code: 'SUC_JOB_00000' };
     },
 
     /**
      * Logs cronjob resume.
      *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {void}
+     * @param {Object} request Cron callback envelope or a directly supplied job definition.
+     * @returns {Object} Acknowledgement that this logging callback completed.
      */
-    handleCronJobResumed: function (definition, cronJob) {
-        this.LOG.info('Job End........ : ' + definition.name);
+    handleCronJobResumed: function (request) {
+        const definition = request.definition || request;
+        this.LOG.info('Job ' + definition.name + ' resumed');
+        return { code: 'SUC_JOB_00000' };
     },
 
     /**
      * Logs cronjob trigger.
      *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {void}
+     * @param {Object} request Cron callback envelope or a directly supplied job definition.
+     * @returns {Object} Acknowledgement that this logging callback completed.
      */
-    handleJobTriggered: function (definition, cronJob) {
-        this.LOG.info('Job Triggered........ : ' + definition.name);
+    handleJobTriggered: function (request) {
+        const definition = request.definition || request;
+        this.LOG.info('Job ' + definition.name + ' triggered');
+        return { code: 'SUC_JOB_00000' };
     },
 
     /**
      * Logs cronjob completion.
      *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {void}
+     * @param {Object} request Cron callback envelope or a directly supplied job definition.
+     * @returns {Object} Acknowledgement that this logging callback completed.
      */
-    handleJobCompleted: function (definition, cronJob) {
-        this.LOG.info('Job Completed........ : ' + definition.name);
+    handleJobCompleted: function (request) {
+        const definition = request.definition || request;
+        this.LOG.info('Job ' + definition.name + ' completed');
+        return { code: 'SUC_JOB_00000' };
     },
 
     /**
@@ -91,8 +97,10 @@ module.exports = {
      * @param {Object} job Runtime job wrapper.
      * @returns {void}
      */
-    handleSuccess: function (definition, job) {
-        this.LOG.info('Job: ' + definition.code + ' finished successfully');
+    handleSuccess: function (request) {
+        const definition = request.definition || request;
+        this.LOG.info('Job ' + definition.code + ' finished successfully');
+        return { code: 'SUC_JOB_00000' };
     },
 
     /**
@@ -103,7 +111,9 @@ module.exports = {
      * @param {*} error Error payload.
      * @returns {void}
      */
-    handleError: function (definition, job, error) {
-        this.LOG.error('Please validate job definition for: ' + definition.code + ' Error: ', error);
+    handleError: function (request) {
+        const definition = request.definition || request;
+        this.LOG.error('Job ' + definition.code + ' failed');
+        return { code: 'SUC_JOB_00000' };
     }
 };

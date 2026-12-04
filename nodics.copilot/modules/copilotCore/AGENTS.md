@@ -1,5 +1,10 @@
 # copilotCore Agents
 
+Core owns the neutral `customerProject` fallback. Preserve the authenticated
+scope and deliberate deployment aliases. Canonical project metadata describes
+placement. Any change to a governed Knowledge scope requires reconciling the
+existing registrations and approvals through their owner.
+
 Trigger proposals require explicit verbs, literal trigger/instance identities
 and explicit activation/context choices. Keep their exchanges out of provider
 history. Native manage/execute permissions and the configured Workflow target

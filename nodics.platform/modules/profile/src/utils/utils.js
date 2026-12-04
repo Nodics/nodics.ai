@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.platform/modules/profile/src/utils/utils
- * @description Provides shared profile utility exports for utils.
- * @layer utils
+ * @description Reserves the extension point for profile utility functions. This file contributes no entries.
+ * @layer module
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

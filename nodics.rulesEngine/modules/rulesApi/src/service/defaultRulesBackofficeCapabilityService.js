@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module rulesApi/src/service/defaultRulesBackofficeCapabilityService @description Publishes the rulesApi-owned BackOffice capability through the standard capability builder. @layer service @owner rulesApi */
+/**
+ * @module rulesApi/src/service/defaultRulesBackofficeCapabilityService
+ * @description Publishes the rulesApi-owned BackOffice capability through the standard capability builder.
+ * @layer service
+ * @owner rulesApi
+ * @override A later active module can extend DefaultRulesBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements init as an overrideable service operation. */
     init: function () {

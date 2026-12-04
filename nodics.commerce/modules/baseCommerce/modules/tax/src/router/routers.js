@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module tax/src/router/routers @description Declares internal Tax publication ingestion APIs. @layer router @owner tax */
+/**
+ * @module tax/src/router/routers
+ * @description Declares governed Tax policy authoring, operational restore and service-authenticated publication target operations.
+ * @layer router
+ * @owner tax
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
     tax: {
         operator: {
@@ -29,7 +35,7 @@ module.exports = {
 module.exports.tax.policyPublicationAuthoring = {
     createGoverned: { active: true, secured: true, authTokenTypes: ['access'],
         accessGroups: ['runtimeConfigAdminUserGroup'], permission: 'publish.lifecycle.create',
-        apiExposure: 'taxPublicationAuthoring', key: '/publication/policy', method: 'POST',
+        apiExposure: { category: 'taxPublicationAuthoring', requireAdmission: true }, key: '/publication/policy', method: 'POST',
         controller: 'DefaultTaxPublicationTargetController', operation: 'createGoverned' }
 };
 module.exports.tax.policyPublicationTarget = {

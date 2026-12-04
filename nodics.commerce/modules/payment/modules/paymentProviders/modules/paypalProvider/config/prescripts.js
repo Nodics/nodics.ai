@@ -9,5 +9,11 @@
 
  */
 
-/** @module paypalProvider/config/prescripts @layer config @owner paypalProvider */
+/**
+ * @module paypalProvider/config/prescripts
+ * @description Reserves the extension point for paypalProvider pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner paypalProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

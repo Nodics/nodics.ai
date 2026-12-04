@@ -9,7 +9,13 @@
 
  */
 
-/** @module inventory/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner inventory */
+/**
+ * @module inventory/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner inventory
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The inventory defaults remain the base.
+ */
 module.exports = {
   data: {
     dataReleases: {
@@ -17,6 +23,24 @@ module.exports = {
       installers: {
         INVENTORY_OPENING_RECEIPTS:
           "DefaultInventoryOpeningContributionService",
+      },
+      contributionDefaults: {
+        inventory: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "specialAccessRoles",
+              "specialAccessGroups",
+              "permissionCatalogue"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "inventoryPublicationWorkflow"
+            ]
+          },
+        },
       },
     },
   },
@@ -103,7 +127,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       inventory: {
         serviceNames: {
@@ -118,7 +142,6 @@ module.exports = {
   },
 
   inventory: {
-    "enabled": true,
     "openingReceipts": {
       "maximumInstructions": 1000
     },
@@ -139,11 +162,7 @@ module.exports = {
           "OPERATIONAL": "ONLINE"
         }
       },
-      "sourceVersioningQualified": false,
-      "delivery": {
-        "enabled": false,
-        "rootCodes": []
-      },
+      "sourceVersioningQualified": null,
       "legacyCasRecovery": {
         "enabled": false,
         "operations": []
@@ -153,13 +172,11 @@ module.exports = {
       "target": {
         "moduleName": "inventory",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "OPERATIONAL"
       },
       "sourceAuthority": {
         "moduleName": "inventory",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "STAGED"
       }
     }
@@ -232,12 +249,24 @@ module.exports = {
   },
   apiExposure: {
     categories: {
-      inventoryPublicationAuthoring: { enabled: false },
-      commerceManagement: {
-        enabled: true,
-      },
-      commercePublicationIngestion: {
-        enabled: true,
+      inventoryPublicationAuthoring: { receiverSelectable: true },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      inventory: {
+        "inventory:inventoryPublicationWorkflow": {
+          "kind": "Inventory publication approval workflow",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "inventory:specialAccessRoles": {
+          "kind": "Circa Local opening Inventory role",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
     },
   },

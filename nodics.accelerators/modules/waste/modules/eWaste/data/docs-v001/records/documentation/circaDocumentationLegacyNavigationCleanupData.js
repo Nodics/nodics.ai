@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Circa documentation legacy hierarchy cleanup marker. */
+/**
+ * @module eWaste/data/docs-v001/records/documentation/circaDocumentationLegacyNavigationCleanupData
+ * @owner eWaste
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Circa documentation legacy hierarchy cleanup marker. */
 module.exports = {
   "record0": {
     "code": "circaDocumentationLegacyNavigationCleanup",

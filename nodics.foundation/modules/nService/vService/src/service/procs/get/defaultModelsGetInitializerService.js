@@ -14,7 +14,7 @@
  * @description Selects schema-owned current-version reads while retaining the
  * generic secured get pipeline and response envelope.
  * @layer service
- * @owner nService
+ * @owner vService
  * @override Project modules may add version-aware get behavior here without
  * modifying the generic database get pipeline service.
  */

@@ -34,7 +34,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.wcms guidance is in `../../AGENTS.md`.
 - Follow the parent WCMS contract and the `nodics.foundation` runtime contracts.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -63,13 +63,16 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
-CMS owns generic guided-publication acceptance defaults: select the WCMS_STAGED
-runtime and an enabled initialization profile using the framework `foundation`
-template. Application publication selections, Site identities and delivery probes
-belong to their accelerator or customer pack. Defaults never install or publish data.
+CMS owns generic guided-publication acceptance defaults. The CMS manifest
+provides the `wcmsFoundation` template on the Staged CMS receiver, using the
+nImport foundation steps. Application publication selections, Site identities and delivery probes
+belong to the accelerator/customer testing scope, not runtime properties. Resolve
+selected composition through existing bindings. Defaults never install or publish data.
 
 CMS owns neutral publication target and Process transport mechanics in its
 properties. Connection names, enablement, provider selection and application
@@ -131,3 +134,11 @@ context or read latest authoring content to fill this projection.
 
 
 A selected page can restore its exact predecessor even when that predecessor was published as part of a larger Site release. The Online owner verifies the current pointer and its previous-manifest lineage inside the transaction, restores only the selected delivery scope and preserves sibling routes. It rejects a stale pointer, missing route, different Site or unrelated predecessor. Review of older Site releases without a catalog field uses the exact frozen Site dependency to prove catalog ownership; a latest authoring read cannot supply that proof.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.cms.accessDefinitions` and `data.dataReleases.contributionDefaults.cms.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

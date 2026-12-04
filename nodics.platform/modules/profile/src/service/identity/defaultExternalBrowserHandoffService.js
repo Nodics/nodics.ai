@@ -27,8 +27,8 @@ module.exports = {
     return request.httpRequest.headers.origin;
   },
   /** Resolves the bounded handoff lifetime; malformed configuration fails closed. */
-  lifetime: function () {
-    const seconds = (CONFIG.get("profileExternalIdentity") || {})
+  lifetime: function (tenant) {
+    const seconds = (CONFIG.get("profileExternalIdentity", tenant) || {})
       .browserHandoffLifetimeSeconds;
     if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > 300)
       throw new CLASSES.NodicsError("ERR_PROFILE_EXTERNAL_UNAVAILABLE");
@@ -62,7 +62,7 @@ module.exports = {
     if (String(link.authVersion) !== String(person.authVersion || 1))
       return { requiresProfileSession: true };
     const code = crypto.randomBytes(32).toString("base64url"),
-      seconds = this.lifetime();
+      seconds = this.lifetime(context.tenant);
     await SERVICE.DefaultAuthenticationProviderService.addToken(
       CONFIG.get("profileModuleName") || "profile",
       true,
@@ -100,7 +100,7 @@ module.exports = {
     if (
       !grant ||
       grant.purpose !== "EXTERNAL_BROWSER_SESSION" ||
-      grant.expiresAt <= Date.now() ||
+      !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= Date.now() ||
       grant.origin !== origin ||
       grant.entCode !== request.entCode
     )
@@ -128,7 +128,7 @@ module.exports = {
         principalCode: grant.principalCode,
         authVersion: grant.authVersion,
       },
-    });
+    }, { browserHandoff: true });
     if (tokens.requiresProfileSession)
       throw new CLASSES.NodicsError("ERR_PROFILE_EXTERNAL_ASSERTION");
     return tokens;

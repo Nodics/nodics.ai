@@ -9,7 +9,13 @@
 
  */
 
-/** @module profile/test/profileInitializationIdentitySelection @description Guards initializer identity checks independently of runtime authentication proof. @layer test @owner profile */
+/**
+ * @module profile/test/profileInitializationIdentitySelection
+ * @description Guards initializer identity checks independently of runtime authentication proof.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/profile/defaultProfileService');

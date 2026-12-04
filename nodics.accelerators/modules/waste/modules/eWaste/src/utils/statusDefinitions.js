@@ -9,7 +9,13 @@
 
  */
 
-/** @module eWaste/utils/statusDefinitions @description Declares owned operation error codes. @layer utility @owner eWaste */
+/**
+ * @module eWaste/utils/statusDefinitions
+ * @description Declares owned operation error codes.
+ * @layer config
+ * @owner eWaste
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   ERR_EWASTE_CATALOGUE_UNAVAILABLE: { code: "503", message: "The complete product catalogue is temporarily unavailable." },
   ERR_EWASTE_CATALOGUE_PRICING_UNAVAILABLE: { code: "503", message: "Published catalogue pricing is unavailable. Please try again after pricing delivery is restored." },

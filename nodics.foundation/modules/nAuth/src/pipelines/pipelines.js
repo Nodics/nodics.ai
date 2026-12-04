@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nAuth/src/pipelines/pipelines
- * @description Defines nAuth pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nAuth
+ * @description Reserves the extension point for auth pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner auth
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

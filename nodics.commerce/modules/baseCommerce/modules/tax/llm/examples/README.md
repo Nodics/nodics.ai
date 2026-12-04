@@ -1,3 +1,3 @@
 # Tax examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Tax publication qualification and recovery contracts](../contracts/README.md)

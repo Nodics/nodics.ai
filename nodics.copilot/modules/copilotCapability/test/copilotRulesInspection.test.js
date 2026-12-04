@@ -59,7 +59,7 @@ function fixture(t) {
   Object.assign(configuration.capability.rulesInspection, {
     enabled: true,
     connectionName: "rules",
-    targetAuthority: { runtimeRole: "RULES" },
+    targetAuthority: { publication: "OPERATIONAL", server: "selected-owner" },
     scopes: [
       {
         tenant: "default",
@@ -124,6 +124,7 @@ function fixture(t) {
     DefaultCopilotPolicyService: policy,
     DefaultCopilotConversationService: store,
     DefaultModuleService: {
+      ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
       invokeModule: async (input) => {
         calls.push(input);
         return f.response;

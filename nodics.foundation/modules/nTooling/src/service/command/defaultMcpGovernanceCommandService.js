@@ -12,11 +12,13 @@
 /**
  * @module nTooling/service/command/defaultMcpGovernanceCommandService
  * @description Prints the read-only Nodics governance payload that future MCP adapters can expose without owning source-of-truth behavior.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may explicitly replace this command handler for a transport adapter, but any replacement must preserve read-only source-of-truth boundaries.
  */
 const toolingCommandService = require('../defaultToolingCommandService');
+
+const commandDefaults = require('../../../config/properties').tooling.commands;
 
 module.exports = {
     /**
@@ -49,7 +51,7 @@ module.exports = {
      * @returns {Object} Governance service.
      */
     resolveService: function (context) {
-        return toolingCommandService.loadMergedService(context.home, context.command.service || 'defaultMcpGovernanceService');
+        return toolingCommandService.loadMergedService(context.home, context.command.service || commandDefaults['mcp:governance'].service);
     },
 
     /**

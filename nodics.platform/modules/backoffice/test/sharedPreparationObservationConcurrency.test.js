@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 
-/** @module backoffice/test/sharedPreparationObservationConcurrency @description Verifies bounded read-only preparation scheduling, ordered evidence and fresh request authority. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/sharedPreparationObservationConcurrency
+ * @description Verifies bounded read-only preparation scheduling, ordered evidence and fresh request
+ *   authority.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const owner = require("../src/service/defaultBackofficeApplicationInitializationService");
@@ -82,7 +89,7 @@ test("optional stages do not read owners; refusals and synchronous failures sett
       calls.push(step.code);
       if (step === input[0]) throw { code: "ERR_AUTH_00003", message: "private-secret" };
       if (step === input[2]) return Promise.reject(new Error("private-provider"));
-      if (step === input[3]) return Promise.resolve({ ready: false, status: "NOT_CURRENT" });
+      if (step === input[3]) return Promise.resolve({ ready: false, status: "NOT_CURRENT", installationStatus: "NOT_INSTALLED" });
       if (step === input[4]) {
         assert.equal(mode, "MEDIA");
         return Promise.resolve({ ready: true, evidenceKind: "PERSISTED_CURRENT_METADATA", items: [{ metadataMatched: true }] });
@@ -109,7 +116,7 @@ test("simultaneous actors and later reads re-observe authority without sharing r
     setupObservation: async (profile, request, step) => {
       calls.push([request, step.code]);
       await turn();
-      return { ready, status: ready ? "CURRENT" : "NOT_CURRENT" };
+      return { ready, status: ready ? "CURRENT" : "NOT_CURRENT", installationStatus: ready ? "CURRENT" : "NOT_INSTALLED" };
     },
     functionalModulePreparationStatus: async () => [],
   });
@@ -122,6 +129,35 @@ test("simultaneous actors and later reads re-observe authority without sharing r
   assert(next.steps.every(step => step.status === "NOT_INSTALLED"));
   assert.equal(calls.filter(([request]) => request === a).length, 12);
   assert.equal(calls.filter(([request]) => request === b).length, 6);
+});
+
+test("exact failure offers signed history while running, unavailable and older observations cannot start an import", async () => {
+  const input = stages(5), states = ["FAILED", "RUNNING", "UNKNOWN", undefined, "NOT_INSTALLED"], history = [];
+  const service = Object.assign(Object.create(owner), {
+    preparationSteps: () => input,
+    setupObservation: async (_profile, _request, step) => ({
+      ready: false, status: "NOT_CURRENT", installationStatus: states[input.indexOf(step)],
+      installationRunId: "old-private-run", executionId: "private-execution",
+    }),
+    importHistoryHandoff: async (step, request) => {
+      history.push(step.code);
+      return { available: request.history === true, readOnly: true };
+    },
+    functionalModulePreparationStatus: async () => [],
+  });
+  for (const admitted of [true, false]) {
+    const result = await service.sharedPreparationObservation({}, { history: admitted });
+    assert.deepEqual(result.steps.map(step => step.status), ["FAILED", "RUNNING", "UNKNOWN", "UNKNOWN", "NOT_INSTALLED"]);
+    const blockers = service.capabilityBlockers({ preparation: result });
+    assert.equal(blockers[0].code, "IMPORT_FAILED");
+    assert.equal(blockers[0].repair.available, admitted);
+    assert.equal(blockers[0].repair.operation, undefined);
+    assert.deepEqual(blockers.slice(1).map(b => b.code), ["IMPORT_IN_PROGRESS", "READINESS_UNKNOWN", "READINESS_UNKNOWN", "IMPORT_NOT_STARTED"]);
+    assert.equal(result.status, "BLOCKED");
+    assert.equal(blockers[4].repair.available, false);
+    assert(!JSON.stringify({ result, blockers }).includes("private-"));
+  }
+  assert.deepEqual(history, [input[0].code, input[0].code]);
 });
 
 test("owner policy overrides bound both profile and direct-stage reads; invalid values dispatch nothing", async () => {

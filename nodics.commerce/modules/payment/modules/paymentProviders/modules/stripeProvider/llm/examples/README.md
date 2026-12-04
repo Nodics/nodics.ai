@@ -1,3 +1,3 @@
 # Stripe Provider examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Payment Core contracts for card capture, provider qualification and recovery](../../../../../paymentCore/llm/contracts/README.md)

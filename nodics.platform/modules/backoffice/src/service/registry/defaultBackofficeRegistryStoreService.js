@@ -36,7 +36,7 @@ module.exports = {
         scans: 0, errors: 0, lastSuccessAt: null, lastErrorAt: null },
 
     /** Initializes the configured store without creating provider connections outside nCache. */
-    init: function () { return Promise.resolve(true); },
+    init: function () { this.getConfiguration(); return Promise.resolve(true); },
     /** Completes the standard service post-initialization contract. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns effective store policy from the BackOffice registry configuration. */
@@ -44,6 +44,9 @@ module.exports = {
         let config = (CONFIG.get('backofficeRegistry') || {}).store;
         if (!config || !config.mode || !config.moduleName || !config.engineName || !config.keyPrefix) {
             throw new Error('BackOffice registry store configuration is incomplete');
+        }
+        if (config.mode !== 'memory' && config.mode !== 'distributed') {
+            throw new Error('BackOffice registry store mode is invalid');
         }
         return config;
     },
@@ -70,7 +73,7 @@ module.exports = {
             this._metrics.lastErrorAt = new Date().toISOString();
             let audit = SERVICE.DefaultBackofficeAuditService;
             let event = { eventType: 'backoffice.registry.store', outcome: 'failure', reasonCode: 'STORE_OPERATION_FAILED',
-                operation: operation, storeMode: this.getConfiguration().mode || 'memory' };
+                operation: operation, storeMode: this.getConfiguration().mode };
             return Promise.resolve(audit && audit.record ? audit.record(event) : false).catch(() => false).then(() => { throw error; });
         });
     },
@@ -252,7 +255,7 @@ module.exports = {
                 available = client.isReady === undefined || client.isReady === true;
             } catch (error) { available = false; }
         }
-        return { mode: config.mode || 'memory', distributed: this.isDistributed(), available: available, metrics: Object.assign({}, this._metrics) };
+        return { mode: config.mode, distributed: this.isDistributed(), available: available, metrics: Object.assign({}, this._metrics) };
     },
     /** Clears all process-local observed leases; intended for controlled shutdown and tests. */
     clear: function () { this._instances.clear(); decodedStores.delete(this); }

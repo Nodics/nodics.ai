@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/finalizedImportDispatch.test
+ * @description Checks model dispatch from finalized files and propagation of failed records into the import run.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.UTILS = {

@@ -13,12 +13,12 @@
  * @module locationProjection/config/properties
  * @description Defines generated configurable defaults for locationProjection.
  * @layer config
- * @owner generated
+ * @owner locationProjection
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "locationProjection": {
                 "serviceNames": {

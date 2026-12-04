@@ -12,19 +12,25 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
-/** @module promotion/service/defaultCouponRedeemerParticipationService @description Persists bilateral redeemer decisions separately from distribution consent; purchases retain accepted store scope. @layer service @owner promotion */
+/**
+ * @module promotion/service/defaultCouponRedeemerParticipationService
+ * @description Persists bilateral redeemer decisions separately from distribution consent; purchases retain accepted store scope.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultCouponRedeemerParticipationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Rejects missing authority, one-sided consent or changed immutable agreements. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_COUPON_PARTICIPATION_UNCONFIRMED'); },
     /** Exact offer aggregate identity. */
     code: function (r, promotionCode) { return SERVICE.DefaultCouponOfferAllocationService.code('participation', [r.tenant, promotionCode]); },
     /** Validates selected versus all eligible stores as an explicit business choice. */
-    scope: function (value) {
+    scope: function (value, tenant, retainedStoreCount) {
         const rules = SERVICE.DefaultCouponOfferService;
         rules.object(value, ['mode', 'storeCodes']);
         if (value.mode === 'ALL_ELIGIBLE' && value.storeCodes === undefined) return { mode: 'ALL_ELIGIBLE' };
         if (value.mode !== 'SELECTED') this.fail();
-        return { mode: 'SELECTED', storeCodes: rules.codes(value.storeCodes, rules.settings().maximumStores) };
+        return { mode: 'SELECTED', storeCodes: rules.codes(value.storeCodes, retainedStoreCount ?? rules.settings(tenant).maximumStores) };
     },
     /** Reuses the signed administration permission and fresh Profile DENY checks for each deciding Enterprise. */
     authorize: async function (r, enterpriseCode) {
@@ -45,7 +51,6 @@ module.exports = {
             input.action === 'ACCEPT' ? actorEnterprise !== input.redeemerEnterpriseCode :
                 ![issuer, input.redeemerEnterpriseCode].includes(actorEnterprise)) this.fail();
         await this.authorize(r, actorEnterprise);
-        const storeScope = input.action === 'AUTHORIZE' ? this.scope(input.scope) : undefined;
         if (input.action !== 'AUTHORIZE' && input.scope !== undefined) this.fail();
         const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService, code = this.code(r, campaign.code);
         return persistence.transaction(r, ['couponRedeemerAgreement'], async scoped => {
@@ -59,8 +64,8 @@ module.exports = {
             if ((current?.revision || 0) !== input.expectedRevision) this.fail();
             let next;
             if (input.action === 'AUTHORIZE') {
-                if (previous) this.fail();
-                next = { enterpriseCode: input.redeemerEnterpriseCode, issuerEnterpriseCode: issuer, scope: storeScope,
+                if (previous || entries.length >= rules.settings(r.tenant).maximumParticipants) this.fail();
+                next = { enterpriseCode: input.redeemerEnterpriseCode, issuerEnterpriseCode: issuer, scope: this.scope(input.scope, r.tenant),
                     status: 'INVITED', agreementRevision: 1, authorizedBy: r.authData.loginId, authorizedAt: new Date().toISOString() };
             } else {
                 if (!previous || input.action === 'ACCEPT' && previous.status !== 'INVITED' ||
@@ -78,7 +83,6 @@ module.exports = {
             }
             next = { ...next, commandReference: input.commandReference, command: input, actorEnterprise };
             if (index < 0) entries.push(next); else entries[index] = next;
-            if (entries.length > rules.settings().maximumParticipants) this.fail();
             await this.authorize(r, actorEnterprise);
             await persistence.write('couponRedeemerAgreement', scoped, current,
                 SERVICE.DefaultCouponOfferAllocationService.record(scoped, campaign, code, { entries }, current));
@@ -89,7 +93,7 @@ module.exports = {
     capture: async function (r, campaign) {
         const issuer = campaign.issuerEnterpriseRef?.code;
         SERVICE.DefaultCouponOfferService.identifier(issuer);
-        const ownScope = campaign.conditions?.storeCodes ? this.scope({ mode: 'SELECTED', storeCodes: campaign.conditions.storeCodes }) :
+        const ownScope = campaign.conditions?.storeCodes ? this.scope({ mode: 'SELECTED', storeCodes: campaign.conditions.storeCodes }, r.tenant) :
             this.scope({ mode: 'ALL_ELIGIBLE' });
         const current = await SERVICE.DefaultCouponAcquisitionPersistenceService.read('couponRedeemerAgreement', r, this.code(r, campaign.code));
         if (r.transactionContext) {
@@ -101,10 +105,10 @@ module.exports = {
         for (const entry of current?.evidence.entries || []) {
             if (entry.issuerEnterpriseCode !== issuer || entry.enterpriseCode === issuer) this.fail();
             if (entry.status === 'ACCEPTED') accepted.push({ enterpriseCode: entry.enterpriseCode, issuerEnterpriseCode: issuer,
-                scope: this.scope(entry.scope), agreementRevision: entry.agreementRevision, acceptedAt: entry.acceptedAt,
+                scope: this.scope(entry.scope, r.tenant), agreementRevision: entry.agreementRevision, acceptedAt: entry.acceptedAt,
                 authorizedAt: entry.authorizedAt, participationCode: current.code });
         }
-        if (accepted.length > SERVICE.DefaultCouponOfferService.settings().maximumParticipants) this.fail();
+        if (accepted.length > SERVICE.DefaultCouponOfferService.settings(r.tenant).maximumParticipants) this.fail();
         return accepted;
     },
     /** Validates retained purchased scope against current signed staff and canonical live Store ownership. */
@@ -116,7 +120,7 @@ module.exports = {
             outlet.store?.enterpriseRef?.code !== undefined && outlet.store.enterpriseRef.code !== r.enterpriseCode) this.fail();
         const accepted = retained.participation.find(entry => entry.enterpriseCode === r.enterpriseCode);
         if (!accepted || accepted.issuerEnterpriseCode !== coupon.issuerEnterpriseRef?.code ||
-            this.scope(accepted.scope).mode === 'SELECTED' && !accepted.scope.storeCodes.includes(outlet.store.code)) this.fail();
+            this.scope(accepted.scope, r.tenant, accepted.scope?.storeCodes?.length).mode === 'SELECTED' && !accepted.scope.storeCodes.includes(outlet.store.code)) this.fail();
         return { issuerEnterpriseCode: coupon.issuerEnterpriseRef.code, redeemerEnterpriseCode: r.enterpriseCode,
             storeCode: outlet.store.code, storeRevision: outlet.store.revision, agreementRevision: accepted.agreementRevision };
     },

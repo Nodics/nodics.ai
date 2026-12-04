@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/couponCheckoutDelegatedForwardBoundary @description Actual Digital reserve/confirm and Promotion seller admission over isolated persistence, Product projections and retained policies. No live HTTP or installed qualification claimed. @owner promotion @layer test */
+/**
+ * @module promotion/test/couponCheckoutDelegatedForwardBoundary
+ * @description Actual Digital reserve/confirm and Promotion seller admission over isolated persistence,
+ *   Product projections and retained policies. No live HTTP or installed qualification claimed.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { setup } = require('../../../../digitalCommerce/modules/digitalCore/test/helpers/couponCheckoutFixture');
 const distribution = require('../src/service/defaultPromotionDistributionAdmissionService');
@@ -35,7 +42,7 @@ function boundary(t, enterprise) {
     SERVICE.DefaultPromotionPublicationService.deliveryEnabled = () => true;
     SERVICE.DefaultPromotionOperationService.serviceAuthData = operation.serviceAuthData;
     SERVICE.DefaultPromotionDistributionAdmissionService = distribution;
-    for (const name of ['policy', 'protect', 'protectRemove', 'protectCoupon', 'isSellerConsentWrite', 'authorizePolicyRead',
+    for (const name of ['selected', 'policy', 'verifyReadiness', 'requiresSaleProof', 'protect', 'protectRemove', 'protectCoupon', 'isSellerConsentWrite', 'authorizePolicyRead',
         'authorizeSale', 'proof', 'enterprise'])
         SERVICE.DefaultCouponSellerAuthorizationService[name] = seller[name];
     SERVICE.DefaultLoggerService.isRequestPrivacyQualified = () => true;
@@ -123,13 +130,13 @@ test('delegated LIMITED original paid forward recovery completes through actual 
         const matches = (row, query) => Object.entries(query).every(([key, value]) =>
             same(key.split('.').reduce((v, k) => v?.[k], row), value));
         SERVICE[name] ??= {
-            get: async r => { const result = rows.filter(row => matches(row, r.query)); return { code: 'SUC_READ', count: result.length, result: structuredClone(result) }; },
-            save: async r => { assert.equal(rows.some(row => row.code === r.model.code), false); rows.push(structuredClone(r.model)); return { code: 'SUC_SAVE' }; },
+            get: async r => { const result = rows.filter(row => matches(row, r.query)); return { code: 'SUC_FIND_00000', count: result.length, result: structuredClone(result) }; },
+            save: async r => { assert.equal(rows.some(row => row.code === r.model.code), false); rows.push(structuredClone(r.model)); return { code: 'SUC_SAVE_00000', result: structuredClone(r.model) }; },
         };
         SERVICE[name].update = async r => {
             const row = rows.find(row => matches(row, r.query));
             if (row) Object.assign(row, structuredClone(r.model.$set || r.model));
-            return { code: 'SUC_UPDATE', result: { matchedCount: row ? 1 : 0 } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
         };
     }
     const order = f.db.DefaultCommerceOrderService[0];

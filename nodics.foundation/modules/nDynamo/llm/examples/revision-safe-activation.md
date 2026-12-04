@@ -10,10 +10,10 @@ This contract provides one revision-checked activation claim per approved
 request. It does **not** provide durable scheduled execution, distributed
 property application, automatic recovery, or an atomic transaction between the
 runtime's in-memory property update and the separate activation log by itself.
-Opt-in [durable property activation](durable-property-activation.md) extends this
-lifecycle with atomic property/audit persistence, reviewed deletion and rollback,
-CronJob-invoked due dispatch and explicit evidence-only recovery. Its deployment
-prerequisites and acceptance limits apply independently.
+The governance owner enables [durable property activation](durable-property-activation.md)
+by default. It persists each committed override with its audit record and supports
+reviewed deletion, rollback and evidence-only recovery. Scheduled dispatch and
+committed-revision read fences have separate deployment prerequisites.
 
 ## Operator Journey
 
@@ -25,7 +25,7 @@ prerequisites and acceptance limits apply independently.
 3. Optionally supply `notBefore`, an exact UTC timestamp such as
    `2026-10-04T08:00:00.000Z`. This is an earliest-activation guard, **not** a
    scheduler. An authorized operator activates the request, or a separately
-   provisioned CronJob invokes the opt-in durable property's due-dispatch command.
+   provisioned CronJob invokes the opt-in scheduled activation command for durable properties.
 4. Approve or reject through the dedicated decision endpoint. The update matches
    code, revision, current status and approval status. Competing decisions cannot
    both win; refresh after a conflict, rather than resubmitting automatically.

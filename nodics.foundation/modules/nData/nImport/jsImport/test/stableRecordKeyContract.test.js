@@ -9,7 +9,9 @@
 
  */
 
-/** @module jsImport/test/StableRecordKeyContract @description Verifies layered source identity, isolated datasets and array replacement without business-code matching. @layer test @owner jsImport */
+/** @module jsImport/test/StableRecordKeyContract @description Verifies layered source identity, isolated datasets and array replacement without business-code matching. @layer test @owner jsImport
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');

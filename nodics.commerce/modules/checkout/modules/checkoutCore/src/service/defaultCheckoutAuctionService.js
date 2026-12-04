@@ -10,6 +10,8 @@
  */
 "use strict";
 const crypto = require("node:crypto");
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } =
+  require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { isDeepStrictEqual: same } = require("node:util");
 
 /**
@@ -49,8 +51,8 @@ module.exports = {
    * @sideEffects Reads configuration only; does not expire a hold or update existing commitments.
    * @override Keep configured bounds and representability checks; existing deadlines remain retained.
    */
-  purchaseDeadline: function (now) {
-    const policy = CONFIG.get("checkoutCore")?.auction, duration = policy?.purchaseValiditySeconds;
+  purchaseDeadline: function (now, tenant) {
+    const policy = CONFIG.get("checkoutCore", tenant)?.auction, duration = policy?.purchaseValiditySeconds;
     const range = policy?.validation?.purchaseValiditySeconds, timestamp = now + duration * 1000;
     if (!range || !Number.isSafeInteger(range.minimum) || range.minimum < 1 ||
         !Number.isSafeInteger(range.maximum) || range.maximum < range.minimum ||
@@ -63,22 +65,56 @@ module.exports = {
    * Selects an explicit deployment Cart jurisdiction for one exact auction Store binding.
    * @param {Object} request Admitted tenant and merchant context.
    * @param {Object} round Original governed Store and currency.
+   * @param {Object} store Exact Store decision supplied by Bidding's owner.
    * @returns {Object} Selected jurisdiction, or no override for an unselected Store.
    * @throws {Error} Refuses malformed configuration or a changed tenant/merchant/currency binding.
    * @override Keep definitions in Checkout and intentional deployment selections in environment configuration.
    */
-  cartContext: function (request, round) {
-    const selections = CONFIG.get("checkoutCore")?.auction?.cartContexts;
+  cartContext: function (request, round, store) {
+    const selections = CONFIG.get("checkoutCore", request.tenant)?.auction?.cartContexts;
     if (!selections || Object.getPrototypeOf(selections) !== Object.prototype)
       this.fail("Auction Cart context definitions are unavailable");
     if (!Object.hasOwn(selections, round.storeCode)) return {};
     const selected = selections[round.storeCode];
+    if (selected && Object.getPrototypeOf(selected) === Object.prototype && same(Object.keys(selected), ["jurisdiction"])) {
+      if (typeof selected.jurisdiction !== "string" || !selected.jurisdiction.trim() || selected.jurisdiction !== selected.jurisdiction.trim() ||
+          !request.tenant || round.tenant !== request.tenant || round.enterpriseCode !== request.enterpriseCode ||
+          !store || store.enterpriseCode !== request.enterpriseCode || store.currency !== round.currency)
+        this.fail("Auction Cart context does not match selected Store");
+      return { jurisdiction: selected.jurisdiction };
+    }
     if (!selected || Object.getPrototypeOf(selected) !== Object.prototype ||
         !same(Object.keys(selected).sort(), ["currency", "enterpriseCode", "jurisdiction", "tenant"]) ||
         Object.values(selected).some(value => typeof value !== "string" || !value.trim() || value !== value.trim()) ||
         selected.tenant !== request.tenant || selected.enterpriseCode !== request.enterpriseCode || selected.currency !== round.currency)
       this.fail("Auction Cart context does not match selected Store");
     return { jurisdiction: selected.jurisdiction };
+  },
+  /** Reads the current Bidding Store decision without replacing retained purchase authority. @param {Object} request Admitted context. @param {string} storeCode Exact Store. @returns {Promise<Object|undefined>} Store decision. */
+  auctionStore: async function (request, storeCode) {
+    const bidding = SERVICE.DefaultBiddingService;
+    if (typeof bidding?.storePolicy !== "function") this.fail("Auction Store policy is unavailable");
+    return bidding.storePolicy(request, storeCode);
+  },
+  /** Resolves exact published Tax jurisdiction for a new, adopted auction purchase. @param {Object} request Admitted merchant context. @param {Object} round Retained currency and Store. @returns {Promise<Object>} Cart creation context. */
+  purchaseCartContext: async function (request, round) {
+    const owner = SERVICE.DefaultBiddingStorePolicyService;
+    if (typeof owner?.isGoverned !== "function") this.fail("Auction Store policy is unavailable");
+    const store = await this.auctionStore(request, round.storeCode);
+    if (round.tenant !== request.tenant || round.enterpriseCode !== request.enterpriseCode ||
+        store?.enterpriseCode !== request.enterpriseCode)
+      this.fail("Auction Cart context does not match selected Store");
+    const governed = owner.isGoverned(store);
+    if (governed === false) return this.cartContext(request, round, store);
+    if (governed !== true || typeof owner.jurisdiction !== "function")
+      this.fail("Auction Store policy is unavailable");
+    if (store.storeCode !== round.storeCode || store.currency !== round.currency)
+      this.fail("Auction Cart context does not match selected Store");
+    const jurisdiction = await owner.jurisdiction(request.tenant, store);
+    const fresh = await this.auctionStore(request, round.storeCode);
+    if (!owner.isGoverned(fresh) || !same(fresh, store))
+      this.fail("Auction Store decision changed during Cart context read");
+    return { jurisdiction, governed: true };
   },
   /**
    * Builds private generated-persistence context after admission.
@@ -94,22 +130,23 @@ module.exports = {
       options: { recursive: false, skipItemCache: true } };
   },
   /**
-   * Unwraps up to eight persistence result/data envelopes.
-   * @param {*} value Owner acknowledgement or record envelope.
-   * @returns {*} Value reached without fabricating records.
-   * @throws {Error} Rejects explicit error, false success/acknowledgement, ERR code or invalid/nonempty errors.
-   * @sideEffects None; does not change the envelope.
-   * @override Preserve error refusal and bounded unwrapping; callers validate exact records.
+   * Reads one bounded generated page with the original private tenant and query.
+   * @param {Object} request Original admitted participant or merchant context.
+   * @param {Object} service Generated service for the fixed owner schema.
+   * @param {Object} query Owner-selected original partition and selectors.
+   * @returns {Promise<Array>} Complete generated page with up to two uniquely identified records.
+   * @throws {Error} Refuses partial reads, refused receipts or changed scope.
+   * @override Preserve exact generated FIND evidence and the original conditions.
    */
-  unwrap: function (value) {
-    for (let n = 0; n < 8 && value; n++) {
-      if (value.error || value.success === false || value.acknowledged === false || /^ERR_/.test(value.code || "") ||
-          value.errors && (!Array.isArray(value.errors) || value.errors.length)) this.fail("Auction purchase persistence failed");
-      if (value.result !== undefined) value = value.result;
-      else if (value.data !== undefined) value = value.data;
-      else return value;
-    }
-    return value;
+  findRows: async function (request, service, query) {
+    const scope = [request.tenant, request.enterpriseCode];
+    const command = { ...this.context(request), query: structuredClone(query),
+      searchOptions: { pageSize: 2, pageNumber: 1 } };
+    const response = await service.get(command);
+    if (!same(scope, [request.tenant, request.enterpriseCode]) || command.tenant !== scope[0] ||
+        !same(query, command.query) || !isCompleteGeneratedFind(response, 2) ||
+        !Number.isInteger(response.count ?? response.total)) this.fail("Auction purchase persistence read is unconfirmed");
+    return response.result;
   },
   /**
    * Reads one original record in a fixed tenant/Enterprise partition.
@@ -119,13 +156,10 @@ module.exports = {
    * @returns {Promise<Object|undefined>} Matching single row or undefined for no returned row.
    * @throws {Error} Propagates owner failures and rejects duplicates or mismatched code/tenant/Enterprise.
    * @sideEffects Bounded uncached read only.
-   * @override Keep the exact partition/query and this.unwrap checks; do not turn ambiguous results into absence.
+   * @override Keep the exact partition/query and confirmed generated read; do not turn ambiguous results into absence.
    */
   read: async function (request, service, code) {
-    const value = this.unwrap(await service.get({ ...this.context(request),
-      query: { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code },
-      searchOptions: { pageSize: 2, pageNumber: 1 } }));
-    const rows = value == null ? [] : Array.isArray(value) ? value : [value];
+    const rows = await this.findRows(request, service, { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code });
     if (rows.length > 1 || rows.some(row => row.code !== code || row.tenant !== request.tenant || row.enterpriseCode !== request.enterpriseCode))
       this.fail("Auction purchase identity is not unique");
     return rows[0];
@@ -175,8 +209,11 @@ module.exports = {
     model = this.durableData(model, true);
     let row = await this.read(request, service, model.code);
     if (!row) {
-      try { this.unwrap(await service.save({ ...this.context(request), model: this.durableData(model, true),
-        options: { insertOnly: true, recursive: false } })); }
+      try {
+        const response = await service.save({ ...this.context(request), model: this.durableData(model, true),
+          options: { insertOnly: true, recursive: false } });
+        if (confirmedGeneratedInsertRow(response)?.code !== model.code) this.fail("Auction purchase insert was not confirmed");
+      }
       catch (error) { row = await this.read(request, service, model.code); if (!row) throw error; }
       row = row || await this.read(request, service, model.code);
     }
@@ -194,12 +231,15 @@ module.exports = {
   insertCommitment: async function (request, model) {
     const service = SERVICE.DefaultCheckoutAuctionCommitmentService;
     if (Object.hasOwn(model, "revision")) this.fail("Managed commitment create cannot supply a revision");
-    const expected = { ...model, revision: 1 };
+    const expected = { ...structuredClone(model), revision: 1 };
     let row = await this.read(request, service, model.code);
     if (!row) {
-      try { this.unwrap(await service.save({ ...this.context(request),
-        query: { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code: model.code },
-        model: { ...model }, options: { recursive: false, skipItemCache: true } })); }
+      try {
+        const response = await service.save({ ...this.context(request),
+          query: { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code: model.code },
+          model: structuredClone(model), options: { recursive: false, skipItemCache: true } });
+        if (confirmedGeneratedInsertRow(response)?.code !== expected.code) this.fail("Auction commitment insert was not confirmed");
+      }
       catch (error) { row = await this.read(request, service, model.code); if (!row) throw error; }
       row = row || await this.read(request, service, model.code);
     }
@@ -219,12 +259,12 @@ module.exports = {
     await this.persistence(request);
     if (!Number.isSafeInteger(row.revision) || !Number.isSafeInteger(row.revision + 1)) this.fail("Auction purchase revision is invalid");
     const service = SERVICE.DefaultCheckoutAuctionCommitmentService;
-    const expected = { ...patch, code: row.code, revision: row.revision + 1 };
+    const expected = { ...structuredClone(patch), code: row.code, revision: row.revision + 1 };
     try {
-      const result = this.unwrap(await service.update({ ...this.context(request),
+      const result = await service.update({ ...this.context(request),
         query: { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code: row.code, revision: row.revision, status: row.status },
-        model: { ...patch, code: row.code, revision: row.revision } }));
-      if (result?.matchedCount !== 1) this.fail("Auction purchase decision lost its revision");
+        model: { ...structuredClone(patch), code: row.code, revision: row.revision }, options: { upsert: false, recursive: false, skipItemCache: true } });
+      if (!isConfirmedGeneratedRevisionUpdate(result)) this.fail("Auction purchase decision lost its revision");
     } catch (error) {
       try { return this.assertFields(await this.read(request, service, row.code), expected); } catch (_) { throw error; }
     }
@@ -244,7 +284,8 @@ module.exports = {
     const base = { ...input, storeCode: coordinates.storeCode, payload: { storeCode: coordinates.storeCode } };
     const request = input.authData?.principalType === "service" ? auctions.scheduler(base) : await auctions.participant(base);
     const round = await auctions.load(request, coordinates.roundCode), selection = round.selection;
-    if (round.storeCode !== coordinates.storeCode || CONFIG.get("bidding")?.stores?.[round.storeCode]?.enterpriseCode !== request.enterpriseCode)
+    const store = await this.auctionStore(request, round.storeCode);
+    if (round.storeCode !== coordinates.storeCode || store?.enterpriseCode !== request.enterpriseCode)
       this.fail("Auction Store partition changed");
     const bid = selection && round.bids?.[selection.bidCode];
     if (!(round.status === "SELECTED" || completed && round.status === "COMPLETED") || !round.cleanupComplete || !bid || bid.status !== "SELECTED" ||
@@ -256,7 +297,7 @@ module.exports = {
         bid.actorRef.enterpriseCode !== bid.actorRef.enterpriseCode.trim() ||
         input.authData?.principalType !== "service" && !auctions.same(request.buyerRef, bid.buyerRef) && !auctions.isSeller(request, round))
       this.fail("Original selected auction hold is unavailable");
-    return { request, round, bid, selection };
+    return { request, round, bid, selection, store };
   },
   /**
    * Resolves an owned auction purchase into its retained merchant partition.
@@ -278,8 +319,7 @@ module.exports = {
         this.fail("Auction purchase registry is unavailable");
       return request;
     }
-    const value = this.unwrap(await service.get({ ...this.context(request), query, searchOptions: { pageSize: 2, pageNumber: 1 } }));
-    const rows = value == null ? [] : Array.isArray(value) ? value : [value];
+    const rows = await this.findRows(request, service, query);
     if (rows.length > 1) this.fail("Auction purchase identity is not unique");
     if (!rows.length) {
       if ([cartCode, orderCode].some(code => typeof code === "string" && code.startsWith("AUCTION_CHECKOUT_")))
@@ -290,7 +330,7 @@ module.exports = {
     if (row.tenant !== request.tenant || !same(row.terms?.ownerRef, request.ownerRef) || row.terms.ownerId !== request.ownerId ||
         cartCode && row.cartCode !== cartCode || orderCode && row.orderCode !== orderCode ||
         commandCode && row.placement?.key !== commandCode ||
-        CONFIG.get("bidding")?.stores?.[row.terms.storeCode]?.enterpriseCode !== row.enterpriseCode)
+        (await this.auctionStore(request, row.terms.storeCode))?.enterpriseCode !== row.enterpriseCode)
       this.fail("Auction purchase is unavailable to this owner");
     return { ...request, enterpriseCode: row.enterpriseCode, storeCode: row.terms.storeCode,
       auctionFunds: { commitmentCode: row.code } };
@@ -313,14 +353,20 @@ module.exports = {
     const row = await this.read(request, SERVICE.DefaultCheckoutAuctionCommitmentService, request.auctionFunds.commitmentCode);
     if (!row.priceQuoteCode || !["BOUND", "CAPTURE_DECIDED", "RELEASE_DECIDED"].includes(row.status))
       this.fail("Auction purchase has not been bound");
-    const selected = await this.selected(request, row.terms, row.placement?.completed?.includes("COMPLETED") &&
-      row.placement?.results?.complete?.status === "COMPLETED" && !row.placement.pending);
+    const completed = row.placement?.completed?.includes("COMPLETED") &&
+      row.placement?.results?.complete?.status === "COMPLETED" && !row.placement.pending;
+    const selected = await this.selected(request, row.terms, completed);
     this.assertFields(row, { terms: this.terms(selected.round, selected.bid, selected.selection),
       priceQuoteCode: selected.selection.priceQuoteCode });
     if (!same(request.ownerRef, row.terms.ownerRef) || input.orderCode && input.orderCode !== row.orderCode ||
         input.cartCode && input.cartCode !== row.cartCode || input.currency && input.currency !== row.terms.currency ||
         input.amount !== undefined && SERVICE.DefaultExactAmountService.compare(input.amount, row.terms.amount) !== 0)
       this.fail("Auction payment does not match selected terms");
+    if (row.cartJurisdiction !== undefined && !completed && input.operation !== "VOID") {
+      const cart = await this.read(request, SERVICE.DefaultCartService, row.cartCode);
+      this.assertFields(cart, { jurisdiction: row.cartJurisdiction, storeCode: row.terms.storeCode,
+        currency: row.terms.currency, ownerId: row.terms.ownerId, ownerRef: row.terms.ownerRef });
+    }
     if (input.operation !== "VOID" && !row.placement && Date.parse(row.expiresAt) <= Date.now()) this.fail("Auction purchase intake expired");
     return { request, row, command: SERVICE.DefaultBiddingAuctionService.fundsPayload(selected.round, selected.bid, input.idempotencyKey),
       binding: { commitmentCode: row.code } };
@@ -422,8 +468,11 @@ module.exports = {
       expectedCartRevision: request.payload.expectedCartRevision, calculationCode: request.payload.calculationCode })
       .filter(([, value]) => value !== undefined));
     const digest = this.hash(command);
-    if (!row.placement) row = await this.update(admitted, row, { placement: { key: request.idempotencyKey, digest,
-      command, actorRef: admitted.actorRef, results: {}, completed: [] } });
+    if (!row.placement) {
+      const placementOrigin = await ports.resolvePlacementOrigin?.({ ...request, ...admitted, payload: request.payload }, row.terms.storeCode);
+      row = await this.update(admitted, row, { placement: { key: request.idempotencyKey, digest,
+        command, actorRef: admitted.actorRef, deliveryContractVersion: 1, ...(placementOrigin ? { placementOrigin } : {}), results: {}, completed: [] } });
+    }
     if (row.placement.key !== request.idempotencyKey || row.placement.digest !== digest || !same(row.placement.actorRef, admitted.actorRef))
       this.fail("Resume the original auction purchase command");
     const phaseNames = { validateCart: "VALIDATED", calculateCart: "CALCULATED", enforceParticipantSpend: "SPENDING_ADMITTED",
@@ -431,11 +480,18 @@ module.exports = {
       capturePayment: "PAYMENT_CAPTURED", commitPromotions: "PROMOTION_COMMITTED", confirmDigitalSale: "DIGITAL_SOLD",
       releaseFulfillment: "RELEASED", deliverDigitalUnits: "DIGITAL_DELIVERED", complete: "COMPLETED" };
     const wrapped = { ...ports };
+    // Existing in-progress purchases predate private delivery selection and replay their original contract.
+    if (row.placement.deliveryContractVersion === undefined) delete wrapped.preparePhysicalDelivery;
+    else if (row.placement.deliveryContractVersion !== 1) this.fail("Unsupported original purchase delivery contract");
+    const placementOrigin = row.placement.placementOrigin;
+    if (ports.pinPlacementOrigin)
+      wrapped.preparePlacementOrigin = current => ports.pinPlacementOrigin(current, row.terms.storeCode, placementOrigin);
     for (const [name, phase] of Object.entries(phaseNames)) {
       if (typeof ports[name] !== "function") continue;
       wrapped[name] = async (...args) => {
         row = await this.read(admitted, SERVICE.DefaultCheckoutAuctionCommitmentService, row.code);
         if (row.cancellation || row.terminal?.decision === "RELEASE") this.fail("Auction purchase was released or cancellation requires recovery");
+        if (!same(row.placement.placementOrigin, placementOrigin)) this.fail("Original auction placement origin changed");
         if (Object.hasOwn(row.placement.results, name)) return this.phaseResult(row.placement.results[name]);
         if (row.placement.pending && row.placement.pending !== name) this.fail("Original auction phase requires recovery");
         const pendingPlacement = { ...row.placement, pending: name,
@@ -508,13 +564,15 @@ module.exports = {
     if (row.cancellation.completed) return { code: row.orderCode, orderCode: row.orderCode, cartCode: row.cartCode,
       cancellationKey: row.cancellation.key, status: 'CANCELLED' };
     const terms = row.terms, ports = SERVICE.DefaultCheckoutPlacementPortsService;
+    const providerCode = SERVICE.DefaultLoyaltyRewardPaymentProviderService?.code;
+    const adapter = SERVICE.DefaultPaymentProviderSelectionService.resolveOriginal("LOYALTY_REWARD", providerCode, "VOID");
     const result = await SERVICE.DefaultPaymentExecutionService.execute({ ...request, operation: "VOID",
       enterpriseCode: request.participantEnterpriseCode,
-      orderCode: row.orderCode, cartCode: row.cartCode, methodCode: "LOYALTY_REWARD", providerCode: CONFIG.get("loyaltyRewardPayment").providerCode,
+      orderCode: row.orderCode, cartCode: row.cartCode, methodCode: "LOYALTY_REWARD", providerCode,
       walletCode: terms.reservation.walletCode, programCode: terms.reservation.programCode, rewardTypeCode: terms.reservation.rewardTypeCode,
       amount: terms.amount, currency: terms.currency, providerReference: terms.reservation.code,
       auctionFunds: { commitmentCode: row.code }, idempotencyKey: input.idempotencyKey + ":payment:void" },
-    SERVICE.DefaultLoyaltyRewardPaymentProviderService, ports.paymentRepository(request, row.orderCode + ":void", "LOYALTY_REWARD"));
+    adapter, ports.paymentRepository(request, row.orderCode + ":void", "LOYALTY_REWARD"));
     if (result.status !== "VOIDED") this.fail("Original auction release remains unconfirmed");
     row = await this.read(request, SERVICE.DefaultCheckoutAuctionCommitmentService, row.code);
     await this.update(request, row, { cancellation: { ...row.cancellation, completed: true } });
@@ -579,25 +637,33 @@ module.exports = {
     const { request, round, bid, selection } = await this.selected(input, { roundCode: payload.round?.code, storeCode: payload.round?.storeCode });
     if (payload.idempotencyKey !== selection.commandKey + ":checkout") this.fail("Original auction handoff key is required");
     const code = "AUCTION_CHECKOUT_" + this.hash([request.tenant, request.enterpriseCode, round.code, bid.code]);
+    const cartCode = code + "_CART";
     const terms = this.terms(round, bid, selection), service = SERVICE.DefaultCheckoutAuctionCommitmentService;
-    const cartContext = this.cartContext(request, round);
+    const makeCart = jurisdiction => SERVICE.DefaultCartOperationService.cartModel({ ...request, ownerId: bid.buyerId, ownerRef: bid.buyerRef,
+      actorRef: bid.actorRef, participantEnterpriseCode: bid.actorRef.enterpriseCode, cartCode,
+      payload: { cartCode, storeCode: round.storeCode, currency: round.currency,
+        ...(jurisdiction === undefined ? {} : { jurisdiction }) } });
+    const validJurisdiction = value => typeof value === "string" && value.length > 0 && value === value.trim();
     await this.persistence(request);
     let row = await this.read(request, service, code);
+    let newCart;
     if (!row) {
-      const expiresAt = this.purchaseDeadline(Date.now());
+      const { jurisdiction } = await this.purchaseCartContext(request, round);
+      newCart = makeCart(jurisdiction);
+      if (!validJurisdiction(newCart.jurisdiction)) this.fail("Original auction Cart jurisdiction is unavailable");
+      const expiresAt = this.purchaseDeadline(Date.now(), request.tenant);
       row = await this.insertCommitment(request, { code, tenant: request.tenant, enterpriseCode: request.enterpriseCode,
-        status: "PREPARED", active: true, terms, orderCode: code, cartCode: code + "_CART",
+        status: "PREPARED", active: true, terms, orderCode: code, cartCode, cartJurisdiction: newCart.jurisdiction,
         expiresAt, correlationId: round.code });
     }
-    this.assertFields(row, { terms });
-    const cartOwner = SERVICE.DefaultCartOperationService;
-    const cart = cartOwner.cartModel({ ...request, ownerId: bid.buyerId, ownerRef: bid.buyerRef, actorRef: bid.actorRef,
-      participantEnterpriseCode: bid.actorRef.enterpriseCode,
-      cartCode: row.cartCode, payload: { cartCode: row.cartCode, storeCode: round.storeCode, currency: round.currency, ...cartContext } });
+    this.assertFields(row, { terms, cartCode, orderCode: code });
     const existingCart = await this.read(request, SERVICE.DefaultCartService, row.cartCode);
-    if (existingCart) this.assertFields(existingCart, { code: cart.code, ownerId: bid.buyerId, ownerRef: bid.buyerRef,
-      storeCode: round.storeCode, currency: round.currency });
-    else await this.insert(request, SERVICE.DefaultCartService, cart);
+    const jurisdiction = row.cartJurisdiction === undefined ? existingCart?.jurisdiction : row.cartJurisdiction;
+    if (!validJurisdiction(jurisdiction)) this.fail("Original auction Cart jurisdiction is unavailable");
+    const cartIdentity = { code: row.cartCode, ownerId: bid.buyerId, ownerRef: bid.buyerRef, storeCode: round.storeCode,
+      currency: round.currency, jurisdiction };
+    if (existingCart) this.assertFields(existingCart, cartIdentity);
+    else await this.insert(request, SERVICE.DefaultCartService, this.assertFields(newCart ?? makeCart(jurisdiction), cartIdentity));
     return { confirmed: true, cartCode: row.cartCode, orderCode: row.orderCode, expiresAt: row.expiresAt };
   },
   /**
@@ -625,7 +691,8 @@ module.exports = {
         Date.parse(quote.expiresAt) !== Date.parse(row.expiresAt)) this.fail("Selected quote amount or deadline changed");
     const selectedCart = await this.read(request, SERVICE.DefaultCartService, row.cartCode);
     this.assertFields(selectedCart, { code: row.cartCode, ownerId: bid.buyerId, ownerRef: bid.buyerRef,
-      storeCode: round.storeCode, currency: round.currency });
+      storeCode: round.storeCode, currency: round.currency,
+      ...(row.cartJurisdiction === undefined ? {} : { jurisdiction: row.cartJurisdiction }) });
     if (typeof selectedCart.locale !== "string" || !selectedCart.locale.trim() || selectedCart.locale !== selectedCart.locale.trim())
       this.fail("Selected Cart locale is unavailable");
     const entry = await SERVICE.DefaultCartOperationService.entryModel({ ...request, ownerId: bid.buyerId,
@@ -748,10 +815,9 @@ module.exports = {
       const enterpriseCode = row.terms.actorRef?.enterpriseCode;
       if (typeof enterpriseCode !== "string" || !enterpriseCode.trim())
         this.fail("Original auction Payment partition is unavailable");
-      const payment = this.unwrap(await SERVICE.DefaultPaymentTransactionEntryService.get({ ...this.context({ ...request, enterpriseCode }),
-        query: { tenant: request.tenant, enterpriseCode, ownerId: row.terms.ownerId,
-          orderCode: row.orderCode, idempotencyKey: row.terminal.command.idempotencyKey },
-        searchOptions: { pageSize: 2, pageNumber: 1 } }));
+      const payment = await this.findRows({ ...request, enterpriseCode }, SERVICE.DefaultPaymentTransactionEntryService,
+        { tenant: request.tenant, enterpriseCode, ownerId: row.terms.ownerId,
+          orderCode: row.orderCode, idempotencyKey: row.terminal.command.idempotencyKey });
       if (Array.isArray(payment) && payment.length === 1 && payment[0].status === "VOIDED" &&
           payment[0].tenant === request.tenant && payment[0].enterpriseCode === enterpriseCode &&
           payment[0].orderCode === row.orderCode && payment[0].idempotencyKey === row.terminal.command.idempotencyKey &&

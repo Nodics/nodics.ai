@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/profileCouponRecipientHttpAdmission @description Composes private HTTP middleware, request envelope, secured pipeline admission and real coupon controller with bounded fixed diagnostics. @owner profile @layer test */
+/**
+ * @module profile/test/profileCouponRecipientHttpAdmission
+ * @description Composes private HTTP middleware, request envelope, secured pipeline admission and real
+ *   coupon controller with bounded fixed diagnostics.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -32,7 +39,6 @@ test("private HTTP coupon admission distinguishes policy/input and preserves gen
       log: { requestPrivacy: { qualified: true, captureMode: "disabled" } },
       responseHandler: { jsonResponseHandler: "TestResponse" },
       defaultErrorCodes: { NodicsError: "ERR_SYS_00000" } };
-    config.profileCouponNotifications.enabled = true;
     if (mode === "POLICY") config.profileNotificationRecipients.maximumGroups = 0;
     const definitions = { ...require("../src/utils/statusDefinitions"), ERR_AUTH_00003: { code: "403", message: "Access Denied" }, ERR_SYS_00000: { code: "500", message: "Unknown error" } };
     global.CONFIG = { get: key => key.split(".").reduce((value, part) => value?.[part], config) };
@@ -56,6 +62,10 @@ test("private HTTP coupon admission distinguishes policy/input and preserves gen
     global.SERVICE = {
       DefaultLoggerService: privacy, DefaultStatusService: { get: code => definitions[code] },
       DefaultServiceTokenService: require(foundation + "nAuth/src/service/identity/defaultServiceTokenService"),
+      DefaultDeploymentModuleOwnershipService: {
+        functionalModuleReceiver: () => ({ projectCode: "project", environment: "unit", server: "commerceServer" }),
+        runtimeTopology: () => [{ ...auth.runtimeScope, runtimeRole: { publication: "OPERATIONAL" }, modules: ["digitalCore"], remoteModules: [] }],
+      },
       DefaultProfileCouponNotificationRecipientService: coupon,
       DefaultProfileNotificationRecipientService: require("../src/service/identity/defaultProfileNotificationRecipientService"),
       DefaultProfileCommerceNotificationRecipientService: require("../src/service/customer/defaultProfileCommerceNotificationRecipientService"),

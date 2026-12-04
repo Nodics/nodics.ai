@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module order/test/helpers/orderBusinessAccessFixture @description Real security owners and persisted group contributions for isolated lifecycle tests. @layer test @owner order */
+/**
+ * @module order/test/helpers/orderBusinessAccessFixture
+ * @description Real security owners and persisted group contributions for isolated lifecycle tests.
+ * @layer test
+ * @owner order
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const root = '../../../../../../../';
 const security = require(root + 'nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
 const identity = require(root + 'nodics.foundation/modules/nAuth/src/service/identity/defaultIdentityGovernanceService');
@@ -42,7 +48,7 @@ function employeeAuth({ tenant = 'default', enterpriseCode = 'enterpriseX', acto
 /** Installs real authority services without replacing scenario-specific domain or persistence probes. */
 function install() {
     const existingConfig = global.CONFIG;
-    global.CONFIG = { get: key => key === 'identityGovernance' ? properties.identityGovernance : existingConfig?.get(key) };
+    global.CONFIG = { get: (key, tenant) => key === 'identityGovernance' ? properties.identityGovernance : existingConfig?.get(key, tenant) };
     global.UTILS = { ...require('lodash'), ...utils };
     Object.assign(global.SERVICE, {
         DefaultOrderBusinessAccessService: business,

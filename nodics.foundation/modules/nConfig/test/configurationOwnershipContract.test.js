@@ -19,7 +19,8 @@ const merge = require('lodash/merge');
  * @module nodics.foundation/modules/nConfig/test/configurationOwnershipContract
  * @description Prevents environment, server, and node properties from becoming copied snapshots of module defaults.
  * @layer test
- * @owner nConfig
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
  */
 
 const root = path.resolve(__dirname, '../../../..');

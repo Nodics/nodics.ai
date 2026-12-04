@@ -11,6 +11,10 @@
 
 "use strict";
 
+const { isDeepStrictEqual } = require('node:util');
+
+const productPolicy = require('../utils/utils');
+
 /**
  * @module product/service/defaultProductDiscoveryService
  * @description Projects Product search projections into discovery Home, PLP/Search, and PDP responses
@@ -45,8 +49,8 @@ module.exports = {
   },
 
   /** Returns the effective Product discovery policy. @returns {Object} Policy. */
-  policy: function () {
-    return (CONFIG.get("product") || {}).discovery || {};
+  policy: function (tenant) {
+    return productPolicy.productDiscoveryPolicy(CONFIG.get("product", tenant));
   },
 
   /** Builds service-account authorization context for internal Discovery configuration lookup. @param {Object} request Request. @returns {Object} Service authorization data. */
@@ -94,14 +98,14 @@ module.exports = {
         },
       );
     } catch (error) {
-      if (this.policy().configurationFailureBehavior === "error") throw error;
+      if (this.policy(request.tenant).configurationFailureBehavior === "error") throw error;
       return undefined;
     }
   },
 
   /** Builds response metadata proving Product discovery is served from governed Discovery/search configuration. @param {Object} request Request. @param {Object|undefined} configuration Index configuration. @returns {Object} Metadata. */
   discoveryMetadata: function (request, configuration) {
-    let policy = this.policy();
+    let policy = this.policy(request.tenant);
     return {
       source: request.discoveryServedFrom || "SEARCH_INDEX",
       flow: [
@@ -124,8 +128,7 @@ module.exports = {
         (request.query && request.query.rankingProfileCode),
       indexName:
         (configuration && configuration.indexName) ||
-        policy.searchIndexName ||
-        "productLocalized",
+        productPolicy.productRequiredText(policy.searchIndexName, "discovery.searchIndexName"),
       storeCode: request.storeCode,
       locale: request.locale,
     };
@@ -152,15 +155,16 @@ module.exports = {
 
   /** Builds bounded search options. @param {Object} request Nodics request. @returns {Object} Search options. */
   searchOptions: function (request) {
-    let policy = this.policy(),
+    let policy = this.policy(request.tenant),
       input = request.query || {},
-      maximum = Number(policy.maximumPageSize || 100);
+      limits = productPolicy.productPageLimits(policy);
     if (
       SERVICE.DefaultDiscoveryQueryBuilderService &&
       typeof SERVICE.DefaultDiscoveryQueryBuilderService.options === "function"
     ) {
       return SERVICE.DefaultDiscoveryQueryBuilderService.options(request, {
-        pageSizeLimit: maximum,
+        pageSizeLimit: limits.maximum,
+        defaultPageSize: limits.initial,
         sorts: [
           { code: "name-asc", sort: { "payload.name": 1 } },
           { code: "name-desc", sort: { "payload.name": -1 } },
@@ -170,9 +174,9 @@ module.exports = {
     return {
       pageSize: this.boundedInteger(
         input.pageSize || input.limit,
-        Number(policy.defaultPageSize || 24),
+        limits.initial,
         1,
-        maximum,
+        limits.maximum,
       ),
       pageNumber: this.boundedInteger(input.page, 1, 1, 10000),
       sort: this.sort(input.sort),
@@ -187,8 +191,22 @@ module.exports = {
   },
 
   /** Pins owner activation evidence once per request, including catalogue pagination. Explicit broken bindings fail closed. */
-  activeSelection: function (request) {
-    const policy = this.policy(), name = policy.activationService, scopes = policy.activationScopes;
+  activeSelection: async function (request) {
+    const policy = this.policy(request.tenant), name = policy.activationService, scopes = policy.activationScopes;
+    const resolver = SERVICE.DefaultPublicationDeliverySelectionService;
+    const role = CONFIG.get('runtimeRole')?.publication;
+    if (resolver && name && ['OPERATIONAL', 'ONLINE'].includes(role)) {
+      const selection = await resolver.resolve(request, 'product');
+      if (selection.adopted) {
+        if (!selection.selected) return undefined;
+        const versions = await this.activatedVersions(request, name, selection.revision);
+        const current = await resolver.resolve(request, 'product');
+        if (!current.adopted || !current.selected || current.revision !== selection.revision)
+          throw new Error('Approved Product delivery policy changed');
+        return versions;
+      }
+      if (scopes == null) throw new Error('Approved Product delivery policy is unavailable');
+    }
     if (scopes !== undefined && scopes !== null) {
       if (!Array.isArray(scopes) || scopes.length > 100 || scopes.some(scope =>
         !scope || Object.keys(scope).sort().join(',') !== 'storeCode,tenant' ||
@@ -199,12 +217,23 @@ module.exports = {
       if (!scopes.some(scope => scope.tenant === request.tenant && scope.storeCode === request.storeCode)) return Promise.resolve(undefined);
       if (!name) throw new Error('Product activation reader is unavailable for selected store');
     }
-    if (!name) return Promise.resolve(undefined);
+    if (!name) return undefined;
+    return this.activatedVersions(request, name);
+  },
+
+  /** Reads a pinned owner activation after independent delivery admission. @param {Object} request Exact tenant and Store. @param {string} name Registered activation service. @param {number} [revision] Approved delivery policy revision. @returns {Promise<Array<string>>} Retained active version identifiers. */
+  activatedVersions: function (request, name, revision) {
     if (!SERVICE[name] || typeof SERVICE[name].activeVersions !== 'function') throw new Error('Product activation reader is unavailable');
     if (!this.publicationSelections) this.publicationSelections = new WeakMap();
-    if (!this.publicationSelections.has(request)) this.publicationSelections.set(request, SERVICE[name].activeVersions(
-      Object.assign({}, request, { authData: this.serviceAuthData(request) })));
-    return this.publicationSelections.get(request);
+    const pin = JSON.stringify([request.tenant, request.storeCode, name, revision ?? null]);
+    const selection = this.publicationSelections.get(request);
+    if (selection) {
+      if (selection.pin !== pin) throw new Error('Product activation selection changed');
+      return selection.versions;
+    }
+    const versions = SERVICE[name].activeVersions({ ...request, authData: this.serviceAuthData(request) });
+    this.publicationSelections.set(request, { pin, versions });
+    return versions;
   },
 
   /** Restricts every search and fallback to the pinned activated versions; request parameters cannot select prepared content. */
@@ -236,6 +265,10 @@ module.exports = {
    * evidence checks described above.
    */
   search: async function (request, query, searchOptions) {
+    const { tenant, storeCode, locale } = request;
+    const authority = () => ({ tenantCode: request.tenantCode, enterpriseCode: request.enterpriseCode,
+      entCode: request.entCode, enterprise: request.enterprise?.code, authData: request.authData });
+    const originalAuthority = structuredClone(authority());
     const rows = await this.searchPinned(request, query, searchOptions);
     if (await this.activeSelection(request) === undefined) {
       if (request.query?.view === 'AVAILABLE_SHOP') throw new Error('Available Shop requires qualified Product activation and owner summaries');
@@ -243,10 +276,27 @@ module.exports = {
     }
     const enrichment = SERVICE.DefaultProductSearchEnrichmentService;
     if (!enrichment || typeof enrichment.consumerSummaries !== 'function') {
-        if (['pricing', 'inventory'].some(domain => (((CONFIG.get(domain) || {}).publication || {}).delivery || {}).enabled === true)) {
+      if (!rows.length) return rows;
+      if (request.query?.view === 'AVAILABLE_SHOP') throw new Error('Available Shop requires qualified Product activation and owner summaries');
+      const assertScope = () => {
+        if (request.tenant !== tenant || request.storeCode !== storeCode || request.locale !== locale ||
+            !isDeepStrictEqual(authority(), originalAuthority) || request.query?.view === 'AVAILABLE_SHOP')
+          throw new Error('Activated Product enrichment scope changed');
+      };
+      assertScope();
+      for (const [moduleName, serviceName] of [
+        ['pricing', 'DefaultPricingPublicationService'],
+        ['inventory', 'DefaultInventoryPublicationService'],
+      ]) {
+        const owner = SERVICE[serviceName];
+        if (!owner && SERVICE.DefaultModuleService?.isLocalModuleActive?.(moduleName) !== true) continue;
+        if (typeof owner?.deliveryEnabled !== 'function')
           throw new Error('Activated Product customer enrichment provider is unavailable');
-        }
-        return rows.map(row => ({ ...row, payload: { ...row.payload, price: undefined, availability: undefined } }));
+        const selected = await owner.deliveryEnabled({ tenant, storeCode });
+        assertScope();
+        if (selected !== false) throw new Error('Activated Product customer enrichment provider is unavailable');
+      }
+      return rows.map(row => ({ ...row, payload: { ...row.payload, price: undefined, availability: undefined } }));
     }
     const summaries = await enrichment.consumerSummaries(request, rows);
     return rows.map(row => ({ ...row, payload: { ...row.payload,
@@ -283,8 +333,7 @@ module.exports = {
             : item.sku !== undefined && !Object.values(map).includes(item.sku))) fail();
       references.push({ productCode, storeCode: row.storeCode, targetVersion: row.publicationVersion });
     }
-    const same = require('node:util').isDeepStrictEqual;
-    if (!same(request, snapshot) || !same(items, selected)) fail();
+    if (!isDeepStrictEqual(request, snapshot) || !isDeepStrictEqual(items, selected)) fail();
     return references;
   },
 
@@ -310,15 +359,14 @@ module.exports = {
     let service = SERVICE.DefaultProductSearchProjectionService;
     if (!service)
       throw new Error("Product search projection service is unavailable");
-    let policy = this.policy();
+    let policy = this.policy(request.tenant);
     let searchRequest = {
       tenant: request.tenant,
       authData: this.serviceAuthData(request),
       moduleName: "product",
       indexName:
         (request.indexConfiguration && request.indexConfiguration.indexName) ||
-        policy.searchIndexName ||
-        "productLocalized",
+        productPolicy.productRequiredText(policy.searchIndexName, "discovery.searchIndexName"),
       query: query,
       searchOptions: searchOptions,
       options: {},
@@ -346,14 +394,14 @@ module.exports = {
       Object.assign({}, searchRequest, {
         query: this.projectionStoreQuery(query),
         searchOptions: query.text
-          ? this.textSearchFallbackOptions(searchOptions)
+          ? this.textSearchFallbackOptions(searchOptions, request.tenant)
           : searchOptions,
       }),
     );
     return query.text
       ? this.paginateRecords(
           this.filterByText(records, query.text),
-          searchOptions,
+          searchOptions, request.tenant,
         )
       : records;
   },
@@ -379,7 +427,7 @@ module.exports = {
     )
       return records;
     if (
-      ((CONFIG.get("product") || {}).discovery || {})
+      ((CONFIG.get("product", request.tenant) || {}).discovery || {})
         .projectionStoreFallback === false
     )
       return records;
@@ -387,14 +435,14 @@ module.exports = {
       Object.assign({}, searchRequest, {
         query: this.projectionStoreQuery(query),
         searchOptions: query.text
-          ? this.textSearchFallbackOptions(searchOptions)
+          ? this.textSearchFallbackOptions(searchOptions, request.tenant)
           : searchOptions,
       }),
     );
     if (query.text)
       fallbackRecords = this.paginateRecords(
         this.filterByText(fallbackRecords, query.text),
-        searchOptions,
+        searchOptions, request.tenant,
       );
     if (fallbackRecords.length <= records.length) return records;
     request.discoveryServedFrom = "PROJECTION_STORE_FALLBACK";
@@ -402,13 +450,9 @@ module.exports = {
   },
 
   /** Expands only fallback text-search candidates before in-memory public text filtering. @param {Object} options Original page options. @returns {Object} Candidate options. */
-  textSearchFallbackOptions: function (options) {
-    let policy = this.policy(),
-      maximum = Number(
-        policy.textSearchFallbackCandidateLimit ||
-          policy.maximumPageSize ||
-          100,
-      );
+  textSearchFallbackOptions: function (options, tenant) {
+    const policy = this.policy(tenant);
+    const maximum = productPolicy.productPositiveLimit(policy.textSearchFallbackCandidateLimit ?? policy.maximumPageSize, 'discovery.textSearchFallbackCandidateLimit');
     return Object.assign({}, options || {}, {
       pageSize: maximum,
       limit: maximum,
@@ -418,12 +462,13 @@ module.exports = {
   },
 
   /** Applies the original public page window after fallback text filtering. @param {Array} records Candidate records. @param {Object} options Original page options. @returns {Array} Paged records. */
-  paginateRecords: function (records, options) {
+  paginateRecords: function (records, options, tenant) {
+    const limits = productPolicy.productPageLimits(this.policy(tenant));
     let pageSize = this.boundedInteger(
       options && (options.pageSize || options.limit),
-      Number(this.policy().defaultPageSize || 24),
+      limits.initial,
       1,
-      Number(this.policy().maximumPageSize || 100),
+      limits.maximum,
     );
     let pageNumber = this.boundedInteger(
       options && (options.pageNumber || options.page),
@@ -442,7 +487,7 @@ module.exports = {
         ? NODICS.getSearchModel(
             request.moduleName || "product",
             request.tenant,
-            request.indexName || "productLocalized",
+            request.indexName || productPolicy.productRequiredText(this.policy(request.tenant).searchIndexName, "discovery.searchIndexName"),
           )
         : undefined;
     if (!searchModel || typeof searchModel.doSearch !== "function") return [];
@@ -526,12 +571,13 @@ module.exports = {
 
   /** Reads published Product search projections from the owned projection store as a bounded fallback when nSearch is empty. @param {Object} request Read request. @returns {Promise<Array>} Projection records. */
   projectionStoreRecords: async function (request) {
+    const limits = productPolicy.productPageLimits(this.policy(request.tenant));
     let options = request.searchOptions || {},
       pageSize = this.boundedInteger(
         options.pageSize || options.limit,
-        Number(this.policy().defaultPageSize || 24),
+        limits.initial,
         1,
-        Number(this.policy().maximumPageSize || 100),
+        limits.maximum,
       );
     let pageNumber = this.boundedInteger(
       options.pageNumber || options.page,
@@ -725,7 +771,7 @@ module.exports = {
   },
 
   /** Whitelists customer-safe availability fields. @param {Object} availability Indexed availability summary. @returns {Object|undefined} Availability summary. */
-  availability: function (availability) {
+  availability: function (availability, tenant) {
     if (!availability) return undefined;
     return {
       available: availability.available === true,
@@ -734,26 +780,26 @@ module.exports = {
         SERVICE.DefaultCouponOfferService.expiry(availability.expiry) } : {}),
       ...(Object.hasOwn(availability, 'acquisitionRequirements') ? { acquisitionRequirements:
         availability.acquisitionRequirements === null ? null :
-          SERVICE.DefaultCouponOfferService.acquisitionRequirements(availability.acquisitionRequirements) } : {}),
+          SERVICE.DefaultCouponOfferService.acquisitionRequirements(availability.acquisitionRequirements, tenant) } : {}),
     };
   },
 
   /** Resolves the configured media delivery authority exposed to browser clients. @returns {string} Delivery base URL. */
-  mediaDeliveryBaseUrl: function () {
+  mediaDeliveryBaseUrl: function (tenant) {
     let value =
-      this.policy().mediaDeliveryBaseUrl || "/nodics/media/v0/content";
+      productPolicy.productRequiredText(this.policy(tenant).mediaDeliveryBaseUrl, "discovery.mediaDeliveryBaseUrl");
     return String(value).replace(/\/+$/g, "");
   },
 
   /** Builds a public/session-scoped media delivery URL without exposing provider storage coordinates. @param {string} mediaCode Media code. @returns {string|undefined} Delivery URL. */
-  mediaDeliveryUrl: function (mediaCode) {
+  mediaDeliveryUrl: function (mediaCode, tenant) {
     return mediaCode
-      ? this.mediaDeliveryBaseUrl() + "/" + encodeURIComponent(mediaCode)
+      ? this.mediaDeliveryBaseUrl(tenant) + "/" + encodeURIComponent(mediaCode)
       : undefined;
   },
 
   /** Resolves a client-safe product media descriptor. @param {*} candidate Media code or descriptor. @param {string} role Role. @param {string|undefined} altText Alternate text. @returns {Object|undefined} Media descriptor. */
-  mediaDescriptor: function (candidate, role, altText) {
+  mediaDescriptor: function (candidate, role, altText, tenant) {
     if (!candidate) return undefined;
     if (typeof candidate === "string") {
       if (/^https?:\/\//.test(candidate) || candidate.charAt(0) === "/") {
@@ -769,8 +815,8 @@ module.exports = {
         code: candidate,
         mediaCode: candidate,
         role: role,
-        deliveryUrl: this.mediaDeliveryUrl(candidate),
-        publicUrl: this.mediaDeliveryUrl(candidate),
+        deliveryUrl: this.mediaDeliveryUrl(candidate, tenant),
+        publicUrl: this.mediaDeliveryUrl(candidate, tenant),
         altText: altText,
       };
     }
@@ -778,7 +824,7 @@ module.exports = {
     let code = candidate.mediaCode || candidate.code;
     let directUrl = code ? undefined :
       candidate.deliveryUrl || candidate.publicUrl || candidate.url || candidate.image;
-    let deliveryUrl = this.mediaDeliveryUrl(code) || directUrl;
+    let deliveryUrl = this.mediaDeliveryUrl(code, tenant) || directUrl;
     let descriptor = {
       code: code,
       mediaCode: code,
@@ -806,24 +852,24 @@ module.exports = {
   },
 
   /** Resolves customer-safe product media metadata and render URLs. @param {Object} payload Indexed product payload. @returns {Object} Media projection. */
-  media: function (payload) {
+  media: function (payload, tenant) {
     let productMedia = payload.media || {};
     let primary = this.mediaDescriptor(
       productMedia.primary || productMedia.primaryImage,
       "primary",
-      productMedia.primaryAlt || payload.name,
+      productMedia.primaryAlt || payload.name, tenant,
     );
     let secondary = this.mediaDescriptor(
       productMedia.secondary || productMedia.secondaryImage,
       "secondary",
-      productMedia.primaryAlt || payload.name,
+      productMedia.primaryAlt || payload.name, tenant,
     );
     let gallery = (productMedia.gallery || [])
       .map((item) =>
         this.mediaDescriptor(
           item,
           "gallery",
-          productMedia.primaryAlt || payload.name,
+          productMedia.primaryAlt || payload.name, tenant,
         ),
       )
       .filter(Boolean);
@@ -849,20 +895,20 @@ module.exports = {
   },
 
   /** Resolves the primary customer-safe product visual URL. @param {Object} payload Indexed product payload. @returns {string|undefined} Product visual URL. */
-  image: function (payload) {
-    let primary = this.media(payload).primary;
+  image: function (payload, tenant) {
+    let primary = this.media(payload, tenant).primary;
     return primary && primary.deliveryUrl;
   },
 
   /** Resolves the customer-safe product visual gallery URLs. @param {Object} payload Indexed product payload. @returns {Array} Product visual gallery. */
-  gallery: function (payload) {
-    return this.media(payload)
+  gallery: function (payload, tenant) {
+    return this.media(payload, tenant)
       .gallery.map((item) => item.deliveryUrl)
       .filter(Boolean);
   },
 
   /** Projects one search projection into a customer-safe card. @param {Object} projection Product search projection. @returns {Object} Card. */
-  card: function (projection) {
+  card: function (projection, tenant) {
     let payload = projection.payload || {};
     const { acquisitionRequirements: ignoredRequirements, ...localizedAttributes } = payload.localizedAttributes || {};
     if (localizedAttributes.kind === 'COUPON' || localizedAttributes.digitalDeliveryType === 'COUPON_CODE') {
@@ -886,18 +932,16 @@ module.exports = {
       seo: payload.seo,
       localizedAttributes,
       ...(window ? { startDate: window.startsAt, endDate: window.endsAt } : {}),
-      media: this.media(payload),
+      media: this.media(payload, tenant),
       price: this.price(payload.price),
-      availability: this.availability(payload.availability),
-      apparel: payload.apparel,
-      electronics: payload.electronics,
-      telco: payload.telco,
+      availability: this.availability(payload.availability, tenant),
+      apparel: payload.catalogueDisplay?.apparel ?? payload.apparel,
     };
   },
 
   /** Projects one search projection into a customer-safe PDP detail. @param {Object} projection Product search projection. @returns {Object} Detail. */
-  detailProjection: function (projection) {
-    let card = this.card(projection),
+  detailProjection: function (projection, tenant) {
+    let card = this.card(projection, tenant),
       payload = projection.payload || {};
     return Object.assign({}, card, {
       description: payload.description,
@@ -943,7 +987,7 @@ module.exports = {
       if (this.LOG && typeof this.LOG.warn === "function")
         this.LOG.warn("Optional Product discovery ranking failed: " + reason);
       if (
-        ((CONFIG.get("product") || {}).discovery || {})
+        ((CONFIG.get("product", request.tenant) || {}).discovery || {})
           .rankingFailureBehavior === "error"
       )
         throw error;
@@ -954,12 +998,12 @@ module.exports = {
   /** Lists customer-safe Product cards. @param {Object} request Nodics request. @returns {Promise<Object>} Product card response. */
   list: async function (request) {
     request.indexConfiguration = await this.indexConfiguration(request);
-    if (request.query?.view !== undefined || this.policy().catalogue && this.policy().catalogue.enabled === true) {
+    if (request.query?.view !== undefined || this.policy(request.tenant).catalogue && this.policy(request.tenant).catalogue.enabled === true) {
       return SERVICE.DefaultProductCatalogueQueryService.list(request);
     }
     let searchOptions = this.searchOptions(request),
       records = await this.search(request, this.query(request), searchOptions);
-    let products = records.map(this.card.bind(this));
+    let products = records.map(record => this.card(record, request.tenant));
     return {
       tenant: request.tenant,
       storeCode: request.storeCode,
@@ -994,7 +1038,7 @@ module.exports = {
       error.statusCode = records.length === 0 ? 404 : 409;
       throw error;
     }
-    let product = this.detailProjection(records[0]);
+    let product = this.detailProjection(records[0], request.tenant);
     return {
       tenant: request.tenant,
       storeCode: request.storeCode,

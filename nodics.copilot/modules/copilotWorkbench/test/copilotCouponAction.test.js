@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotWorkbench/test/copilotCouponAction.test
+ * @description Checks that denied, foreign and duplicated coupon actions cannot authorize Copilot
+ *   confirmation.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies sensitive coupon preparation and governed one-attempt execution with synthetic Commerce evidence and isolated action persistence. */
 "use strict";
 const { test, beforeEach } = require("node:test");
@@ -691,6 +700,34 @@ test('coupon and notification targets reject legacy or wrong publication selecto
     assert.deepEqual(owner.target(settings).targetAuthority, { publication: 'OPERATIONAL' });
     for (const authority of [{}, { runtimeRole: 'COMMERCE' }, { publication: 'ONLINE' }, { publication: 'STAGED' }]) {
       target.targetAuthority = authority;
+      assert.throws(() => owner.target(settings));
+    }
+  }
+});
+
+test('coupon and order notifications resolve the enabled operational Digital owner and preserve an explicit deployment pin', t => {
+  const previous = global.SERVICE;
+  t.after(() => { global.SERVICE = previous; });
+  let selected = 'renamed-owner';
+  global.SERVICE = { ...previous, DefaultDeploymentModuleOwnershipService: { staticModuleReceiver(moduleName, target) {
+    assert.equal(moduleName, 'digitalCore');
+    assert.deepEqual(target, { publication: 'OPERATIONAL' });
+    return selected && { connectionName: selected };
+  } } };
+  for (const [key, name] of [['couponTarget','Coupon'], ['orderNotificationTarget','OrderNotification']]) {
+    const owner = require('../src/service/defaultCopilot' + name + 'ActionService');
+    const target = { ...require('../config/properties').copilot.workbench[key] };
+    const settings = { workbench: { [key]: target } };
+    assert.throws(() => owner.target(settings));
+    target.enabled = true;
+    selected = 'renamed-owner';
+    assert.equal(owner.target(settings).connectionName, selected);
+    selected = undefined;
+    assert.throws(() => owner.target(settings));
+    target.connectionName = 'intended-pin';
+    assert.equal(owner.target(settings).connectionName, 'intended-pin');
+    for (const denied of [null, '', 'default']) {
+      target.connectionName = denied;
       assert.throws(() => owner.target(settings));
     }
   }

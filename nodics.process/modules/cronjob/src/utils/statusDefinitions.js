@@ -12,7 +12,7 @@
 /**
  * @module cronjob/utils/statusDefinitions
  * @description Cronjob success and error status definitions used by lifecycle APIs and scheduler services.
- * @layer utility
+ * @layer config
  * @owner cronjob
  * @override Project modules may add later status definitions for custom cronjob behavior.
  */

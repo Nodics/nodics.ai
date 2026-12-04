@@ -13,7 +13,7 @@
  * @module locationSearch
  * @description Generated Nodics lifecycle entrypoint for locationSearch.
  * @layer module
- * @owner generated
+ * @owner locationSearch
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

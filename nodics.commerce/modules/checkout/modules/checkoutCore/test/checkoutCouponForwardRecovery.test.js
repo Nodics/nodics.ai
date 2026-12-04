@@ -9,9 +9,17 @@
 
  */
 "use strict";
-/** @module checkoutCore/test/checkoutCouponForwardRecovery @description Composes common Checkout recovery with actual Digital, Promotion and Waste owners over isolated generated persistence; no runtime or provider acceptance. @owner checkoutCore @layer test */
+/**
+ * @module checkoutCore/test/checkoutCouponForwardRecovery
+ * @description Composes common Checkout recovery with actual Digital, Promotion and Waste owners over
+ *   isolated generated persistence; no runtime or provider acceptance.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { isDeepStrictEqual: same } = require('node:util');
+const { installCartWriteClaimFixture } = require('../../cart/test/helpers/cartWriteClaimFixture');
 const { setup, realWaste } = require('../../../../digitalCommerce/modules/digitalCore/test/helpers/couponCheckoutFixture');
 const recovery = require('../src/service/defaultCheckoutBundleRecoveryService');
 const ports = require('../src/service/defaultCheckoutPlacementPortsService');
@@ -24,7 +32,7 @@ const clone = value => structuredClone(value);
 /** Retains real owner services and replaces only generated repositories, Payment dispatch and transport. */
 async function fixture(t, type = 'CERTIFICATES', enterprise = false) {
   const f = setup(t, type, enterprise, enterprise ? 'buyer-enterprise' : 'issuer');
-  f.db.DefaultCartService[0].locale = 'en';
+  Object.assign(f.db.DefaultCartService[0], { locale: 'en', status: 'ACTIVE', active: true });
   const prior = CONFIG.get;
   CONFIG.get = name => name === 'checkoutCore' ? require('../config/properties').checkoutCore : prior(name);
   f.r.actorRef = (await FACADE.DefaultCartCustomerFacade.resolveContext({ ...f.r, enterpriseCode: f.r.participantEnterpriseCode }, 'commerce.checkout.place')).actorRef;
@@ -38,7 +46,7 @@ async function fixture(t, type = 'CERTIFICATES', enterprise = false) {
     DefaultOrderPlacementService: require('../src/service/defaultOrderPlacementService'),
     DefaultExactAmountService: require('../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService'),
     DefaultPaymentExecutionService: { execute: async () => assert.fail('Original recovery must not execute Payment') },
-    DefaultCartOperationService: { cartSnapshot: async () => assert.fail('Original recovery must not reprice Cart') },
+    DefaultCartOperationService: { ...require('../../cart/src/service/defaultCartOperationService'), cartSnapshot: async () => assert.fail('Original recovery must not reprice Cart') },
   });
   SERVICE.DefaultLoggerService.assertSensitiveRequest = () => {};
   FACADE.DefaultCheckoutCustomerFacade = require('../src/facade/defaultCheckoutCustomerFacade');
@@ -47,8 +55,8 @@ async function fixture(t, type = 'CERTIFICATES', enterprise = false) {
     rows.forEach(row => { row.revision ??= 0; });
     const matches = (row, query) => Object.entries(query).every(([key, value]) => same(key.split('.').reduce((v, k) => v?.[k], row), value));
     SERVICE[name] ??= {
-      get: async r => { const result = rows.filter(row => matches(row, r.query)); return { code: 'SUC_READ', count: result.length, result: clone(result) }; },
-      save: async r => { assert.equal(rows.some(row => row.code === r.model.code), false); rows.push(clone(r.model)); return { code: 'SUC_SAVE' }; },
+      get: async r => { const result = rows.filter(row => matches(row, r.query)); return { code: 'SUC_FIND_00000', count: result.length, result: clone(result) }; },
+      save: async r => { assert.equal(rows.some(row => row.code === r.model.code), false); rows.push(clone(r.model)); return { code: 'SUC_SAVE_00000', result: structuredClone(r.model) }; },
     };
     SERVICE[name].update = async r => {
       if (name === 'DefaultCheckoutCheckpointService' && r.model.status === 'COMPLETED' && f.state.failTerminal) {
@@ -56,15 +64,23 @@ async function fixture(t, type = 'CERTIFICATES', enterprise = false) {
       }
       const row = rows.find(row => matches(row, r.query));
       if (row) Object.assign(row, clone(r.model.$set || r.model));
-      return { code: 'SUC_UPDATE', result: { matchedCount: row ? 1 : 0 } };
+      return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
     };
   }
+  installCartWriteClaimFixture();
+  SERVICE.DefaultStoreContextService = require('../../../../baseCommerce/modules/store/src/service/defaultStoreContextService');
+  Object.assign(f.db.DefaultCartService[0], { status: 'ACTIVE', active: true });
+  Object.assign(f.db.DefaultCartEntryService[0], { status: 'ACTIVE', active: true });
+  const entry = f.db.DefaultCartEntryService[0];
+  Object.assign(f.db.DefaultCommerceOrderEntryService[0], { cartCode: entry.cartCode, sku: entry.sku,
+    status: 'PLACED', idempotencyKey: f.r.idempotencyKey + ':order-entry:' + entry.code });
   const order = f.db.DefaultCommerceOrderService[0];
   order.idempotencyKey = f.r.idempotencyKey;
   Object.assign(order.evidence, { actorRef: f.r.actorRef, merchantScope: f.r.merchantScope, reservationCodes: [],
     ...(type === 'CERTIFICATES' ? { considerationType: type } : {}) });
   f.db.DefaultPaymentTransactionEntryService.forEach(p => { p.idempotencyKey = 'checkout:payment:capture'; });
   f.campaign.couponOffer.requirements.certificates.quantity = 2;
+  f.campaign.couponOffer.expiryReminderEnabled = true;
   f.campaign.couponOffer.expiry = { mode: 'FIXED', at: new Date(Date.now() + 3600000).toISOString() };
   f.entry.availability.purchaseRequirements = clone(f.campaign.couponOffer.requirements);
   f.r.payload.couponSelections.entry[0] = ['certificate', 'certificate2'];

@@ -14,6 +14,7 @@
 /** @module copilotKnowledge/test/runtimeFixture
  * @description Composes a disposable authenticated Copilot runtime using nTooling and provider-owned fixtures. Does not launch or test a frontend.
  * @layer test @owner copilotKnowledge
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -24,6 +25,8 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const ownedCleanup = require("./ownedCleanup");
 const root = path.resolve(__dirname, "../../../../../..");
+const { createFixtureTls, createFixtureRequest } = require(path.join(root,
+  "nodics.foundation/modules/nTooling/test/helpers/runtimeAcceptance/loopbackTls.cjs"));
 const composition = require(
   path.join(
     root,
@@ -163,6 +166,7 @@ async function start({
   const derivedDatabaseNames = [];
   const password = crypto.randomBytes(32).toString("hex");
   const secrets = [password];
+  let tls;
   let childSequence = 0;
   const cleanup = ownedCleanup.create(() => composition.remove(c));
   const diagnostics = [];
@@ -196,6 +200,9 @@ async function start({
       cwd: root,
       env: {
         ...process.env,
+        NODICS_HTTPS_KEY_FILE: tls.keyFile,
+        NODICS_HTTPS_CERT_FILE: tls.certificateFile,
+        NODE_EXTRA_CA_CERTS: tls.certificateFile,
         ELASTIC_APM_ACTIVE: "false",
         ELASTIC_APM_CAPTURE_BODY: "off",
         ELASTIC_APM_CAPTURE_HEADERS: "false",
@@ -290,6 +297,7 @@ async function start({
     return child;
   }
   try {
+    tls = createFixtureTls(c.root);
     provider = await elastic.start();
     cleanup.add("provider:elastic", () => provider.close());
     database = await journal.create(
@@ -302,6 +310,27 @@ async function start({
     );
     cleanup.add("database:journal", () => database.close());
     if (withEnterpriseActions) {
+      // Install a reviewed Profile release only in this disposable Framework source tree.
+      const isolated = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "copilot-profile-release-"));
+      cleanup.add("source:explicit-profile-grant", () => fs.rmSync(isolated, { recursive: true, force: true }));
+      for (const name of fs.readdirSync(root)) {
+        if (name === "node_modules") fs.symlinkSync(path.join(root, name), path.join(isolated, name));
+        else if (name.startsWith("nodics.") || name === "package.json")
+          fs.cpSync(path.join(root, name), path.join(isolated, name), { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
+      }
+      const profile = path.join(isolated, "nodics.platform/modules/profile");
+      const source = path.join(profile, "test/fixtures/dedicatedDeploymentGrant");
+      const section = JSON.parse(fs.readFileSync(path.join(source, "section.json"), "utf8"));
+      for (const file of Object.keys(section.files)) {
+        const target = path.join(profile, "data", file);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(path.join(source, file), target);
+      }
+      const manifestPath = path.join(profile, "data/manifest.json");
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      manifest.sections.acceptanceBusinessGrant = section;
+      composition.writeFile(manifestPath, JSON.stringify(manifest));
+      c.frameworkRoot = isolated;
       derivedDatabaseNames.push(
         await database.reserveTenantNamespace("acceptance_business"),
       );
@@ -328,7 +357,7 @@ async function start({
     if (fault)
       cleanup.add("transport:delete-acknowledgement", () => fault.close());
     secrets.push(native.auth.password);
-    const httpPort = await port();
+    const httpPort = await port(), httpsPort = await port();
     const redisPort = await port();
     redis = spawn(
       process.env.NODICS_REDIS_BINARY || "redis-server",
@@ -448,9 +477,6 @@ async function start({
       defaultAuthDetail: {
         apiKey: bootstrapIdentity.serviceApiKey,
         entCode: "default",
-      },
-      identityGovernance: {
-        migration: { runtimeDeploymentBootstrapEnabled: true },
       },
       authSecurity: {
         apiKey: { pepper: secret() },
@@ -727,10 +753,25 @@ async function start({
         });
     }
     if (withEnterpriseActions) {
+      props.data = { dataReleases: { contributions: {
+        $config: "keyed", key: "moduleName", entries: ["profile", "cms"].map(moduleName => ({
+          moduleName, sections: ["enterpriseRoles"],
+        })),
+      } } };
+      props.data.dataReleases.initializationProfiles = {
+        acceptanceBusinessGrant: {
+          label: "Disposable Enterprise deployment", description: "Install the exact Profile-owned test grant.",
+          completionMessage: "Reviewed disposable grant selected.",
+          steps: [{ dataType: "init", releaseCodes: ["profile:acceptanceBusinessGrant"] }],
+        },
+      };
+      props.data.dataReleases.types = { init: { startupProfileSelections: [{
+        environmentCode: c.environmentName, serverCode: c.serverName, profileCodes: ["acceptanceBusinessGrant"],
+      }] } };
       props.serviceCommunication = { timeoutMs: 30000 };
-      props.profileTenantProvisioning = {
-        enabled: true,
-        allowInsecureLoopback: true,
+      props.profile = {
+        ...props.profile,
+        tenantProvisioning: { enabled: true },
       };
       props.apiExposure = {
         categories: { profileTenantProvisioning: { enabled: true } },
@@ -919,7 +960,7 @@ async function start({
           },
         ],
       };
-      props.copilotAcceptance.refreshOrigin = "http://127.0.0.1:" + httpPort;
+      props.copilotAcceptance.refreshOrigin = "https://127.0.0.1:" + httpsPort;
       props.copilot.knowledge.eventRefresh = {
         enabled: true,
         publishers: [
@@ -944,7 +985,7 @@ async function start({
             {
               tenantCode: "default",
               enterpriseCode: "default",
-              sections: ["allocations", "groups"],
+              sections: ["groups"],
             },
           ],
         },
@@ -960,7 +1001,7 @@ async function start({
       };
     }
     if (withRetention) {
-      props.databaseTransactions = { enabled: true, failClosed: true };
+      props.database.transactions = { enabled: true, failClosed: true };
       Object.assign(props.copilot.conversation, {
         storage: "GENERATED_SERVICE",
         retentionDays: 1,
@@ -984,7 +1025,7 @@ async function start({
     if (withOllama) {
       props.copilot.providers = {
         enabled: true,
-        default: { adapter: "ollama", streaming: false, maximumRetries: 0 },
+        default: { adapter: "ollama", streaming: false },
         adapters: {
           ollama: {
             enabled: true,
@@ -1001,24 +1042,7 @@ async function start({
             temperature: 0,
           },
         },
-        accounting: {
-          enabled: true,
-          reconciliation: { enabled: withReconciliation },
-          tenantLimit: 100000,
-          enterprises: [
-            {
-              tenantCode: "default",
-              enterpriseCode: "default",
-              limit: 100000,
-              adapters: ["ollama"],
-              profiles: ["conversation"],
-              users: [
-                { principalCode: "copilot_acceptance_operator", limit: 10000 },
-                { principalCode: "copilot_acceptance_reader", limit: 0 },
-              ],
-            },
-          ],
-        },
+        accounting: { reconciliation: { enabled: withReconciliation } },
       };
       if (withEnterpriseActions || withSchemaActions || withProcessActions)
         props.copilot.core.intentPlanning = { enabled: true };
@@ -1052,7 +1076,7 @@ async function start({
       httpHost: "127.0.0.1",
       httpPort,
       httpsHost: "127.0.0.1",
-      httpsPort: 0,
+      httpsPort,
     };
     composition.writeFile(
       path.join(c.serverRoot, "config/properties.js"),
@@ -1204,7 +1228,7 @@ async function start({
       );
     const replacement = "acceptance-replacement-" + crypto.randomUUID();
     composition.writeFile(
-      path.join(c.root, "src/search/indexes.js"),
+      path.join(c.serverRoot, "src/search/indexes.js"),
       "module.exports=" +
         JSON.stringify({
           discoveryProjection: {
@@ -1215,7 +1239,10 @@ async function start({
               typeName: "acceptanceLegacy",
               properties: {},
               indexName: native.indexDef.indexName,
-              retirement: native.indexDef.retirement,
+              retirement: {
+                ...native.indexDef.retirement,
+                authority: require("../../../config/properties").copilot.knowledge.legacyMigration.authorityBinding,
+              },
             },
           },
         }) +
@@ -1307,6 +1334,7 @@ async function start({
                 ["nodics.wcms", "nodics.discovery"],
                 [
                   "axis",
+                  "catalog",
                   "cms",
                   "editorial",
                   "media",
@@ -1330,6 +1358,7 @@ async function start({
                 ["nodics.wcms", "nodics.discovery"],
                 [
                   "axis",
+                  "catalog",
                   "cms",
                   "editorial",
                   ...(withCollectionActions
@@ -1378,7 +1407,7 @@ async function start({
           serverName,
           serverRoot: path.join(c.environmentRoot, serverName),
         };
-        const httpPort = await port();
+        const httpPort = await port(), httpsPort = await port();
         const definition = structuredClone(metadata);
         definition.name = serverName;
         definition.index = "9000." + (21 + axisRuntimes.length);
@@ -1509,23 +1538,6 @@ async function start({
                         ...(withRefresh ? ["copilotApi.refreshKnowledge"] : []),
                       ],
                     },
-                    ...(withRefresh
-                      ? {
-                          definitions: {
-                            "copilotApi.refreshKnowledge": {
-                              moduleName: "copilotApi",
-                              operation: "refreshKnowledge",
-                              remote: {
-                                moduleName: "copilotApi",
-                                target: "copilotKnowledge",
-                                publication: "OPERATIONAL",
-                                apiName: "/workflow/actions/refreshKnowledge",
-                                recordAttempts: true,
-                              },
-                            },
-                          },
-                        }
-                      : {}),
                   },
                   ...(withRefresh
                     ? {
@@ -1563,28 +1575,6 @@ async function start({
                   scheduleDrafts: {
                     enabled: true,
                     activationEnabled: true,
-                    targets: [
-                      {
-                        code: "acceptance-refresh",
-                        label: "Disposable source refresh",
-                        tenantCode: "default",
-                        enterpriseCode: "default",
-                        runOnNode: "copilot-acceptance-process",
-                        triggerCode: "acceptance-refresh-trigger",
-                        expressions: ["*/5 * * * * *"],
-                        context: {
-                          sourceCode: "acceptance",
-                          expectedPolicyDigest:
-                            require("../../../src/service/defaultCopilotKnowledgeSourceRegistryService").normalize(
-                              props.copilot.knowledge.sourceRegistry.definitions
-                                .value[0],
-                              require("../../../config/properties").copilot
-                                .knowledge.sourceRegistry,
-                              require("../../../../copilotPolicy/src/service/defaultCopilotPolicyService"),
-                            ).sourcePolicyDigest,
-                        },
-                      },
-                    ],
                   },
                 },
               }
@@ -1595,13 +1585,13 @@ async function start({
                 httpHost: "127.0.0.1",
                 httpPort,
                 httpsHost: "127.0.0.1",
-                httpsPort: 0,
+                httpsPort,
               },
               abstractEndpoint: {
                 httpHost: "127.0.0.1",
                 httpPort,
                 httpsHost: "127.0.0.1",
-                httpsPort: 0,
+                httpsPort,
               },
             },
           },
@@ -1672,7 +1662,7 @@ async function start({
           selected,
           role,
           databaseName: store.databaseName,
-          origin: "http://127.0.0.1:" + httpPort,
+          origin: "https://127.0.0.1:" + httpsPort,
         });
       }
     }
@@ -1763,10 +1753,34 @@ async function start({
       await launch("build");
       runtime = await launch("start");
     }
+    const baseUrl = "https://127.0.0.1:" + httpsPort;
+    const receivers = new Map([baseUrl, ...axisRuntimes.map(item => item.origin)]
+      .map(origin => [origin, createFixtureRequest(origin, tls.certificateFile)]));
     return {
       root: c.root,
       diagnostics,
-      baseUrl: "http://127.0.0.1:" + httpPort,
+      baseUrl,
+      certificateFile: tls.certificateFile,
+      /** Sends private fixture data only to a verified receiver in this composition. */
+      fetch: function (url, options) {
+        const send = receivers.get(new URL(url).origin);
+        if (!send) return Promise.reject(new Error("Unknown private fixture receiver"));
+        return send(url, { ...options, redirect: "error" });
+      },
+      /** Authenticates the private Init administrator for owner-approved operations in this disposable registry. */
+      authenticateRegistrationAdministrator: async function () {
+        if (!withRegistration) throw new Error("Registration acceptance scope required");
+        const response = await this.fetch(baseUrl + "/nodics/profile/v0/employee/authenticate", {
+          method: "POST", signal: AbortSignal.timeout(60000),
+          headers: { "Content-Type": "application/json", "x-enterprise-code": "default" },
+          body: JSON.stringify({ loginId: "admin", password: bootstrapIdentity.adminPassword }),
+        });
+        const result = await response.json();
+        const authToken = (result.data || result.result)?.authToken;
+        if (!response.ok || typeof authToken !== "string" || !authToken)
+          throw new Error("Disposable registration administrator sign-in was not confirmed");
+        return authToken;
+      },
       projectCode: JSON.parse(
         fs.readFileSync(path.join(c.root, "package.json"), "utf8"),
       ).name,
@@ -1939,7 +1953,7 @@ async function start({
           ),
           runtime: {
             role: "PLATFORM",
-            origin: "http://127.0.0.1:" + httpPort,
+            origin: "https://127.0.0.1:" + httpsPort,
             pid: runtime.pid,
           },
           redis: { port: redisPort, pid: redis.pid },

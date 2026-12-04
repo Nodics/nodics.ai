@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module editorial/test/editorialLiveJourneyAcceptance.test
+ * @description Exercises the Editorial journey runner’s two explicit mutation gates before any I/O.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,12 +40,15 @@ function fixture(t, change = (_route, body) => body, deny = '') {
     environment: { NODICS_ACCEPTANCE_ORIGIN: 'https://partner.invalid', AXIS_PASSWORD: 'fixture-only' },
     configuration: { environment: 'partnerLocal', topology: { groups: { backends:
       ['PLATFORM', 'WCMS_STAGED', 'WCMS_ONLINE', 'PROCESS'].map((role, index) => ({
-        role, server: role === 'PROCESS' ? 'workflow' : role.toLowerCase(), host: 'runtime.invalid', port: 1200 + index,
+        role, server: role === 'PROCESS' ? 'workflow' : role.toLowerCase(), host: 'runtime.invalid', port: 2200 + index, httpsHost: 'secure.invalid', httpsPort: 1200 + index,
       })) } } },
     acceptance: { siteCode: 'partner.site', contributionCode: 'partner-process',
       contributionPath: 'contribution.cjs', manifestPath: 'manifest.cjs', contributionSection: 'process' },
     fetch: async (url, request = {}) => {
       const parsed = new URL(url);
+      assert.equal(parsed.protocol, 'https:');
+      assert.equal(parsed.hostname, 'secure.invalid');
+      assert.equal(request.redirect, 'error');
       const route = parsed.pathname;
       calls.push({ route, request, port: parsed.port });
       if (route === deny) return Response.json({ message: 'denied' }, { status: 403 });

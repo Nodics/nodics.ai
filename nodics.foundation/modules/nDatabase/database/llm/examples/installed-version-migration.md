@@ -26,7 +26,7 @@ node "$MIGRATION_CLI" \
 
 `qualityLocal`, `authoring`, `fixture`, `independent`, `entry` and `translation`
 are example names only. The real selected environment must have class LOCAL,
-native loopback MongoDB configuration and a complete backend topology. Do not
+native loopback MongoDB configuration and a complete backend topology. The command opens a direct connection and verifies that nImport history and the selected schema share the same provider, database and physical endpoint. A second loopback instance using the same database name cannot supply that journal. Do not
 pass a raw database URI or a channel flag; the command does not accept either.
 Review the artifact's scope, source hashes, identities/counts, limits, original
 indexes and every desired unique-index transition. Copy its exact checksum into

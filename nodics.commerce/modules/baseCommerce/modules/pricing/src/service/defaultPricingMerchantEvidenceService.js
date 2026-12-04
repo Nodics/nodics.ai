@@ -21,6 +21,13 @@ const admission = {
   fail: function () {
     throw new CLASSES.NodicsError("ERR_PRICING_MERCHANT_UNCONFIRMED");
   },
+  /** Preserves explicit deployment overrides and otherwise uses the exact nRouter capability admission. */
+  selected: function (policy) {
+    if (policy?.qualified !== undefined) return policy.qualified === true;
+    return SERVICE.DefaultRequestHandlerPipelineService?.isApiExposureEnabled?.(
+      "commerceMerchantPricing", { requireAdmission: true },
+    ) === true;
+  },
   /** Pins signed request coordinates without retaining bearer/header secrets. @param {Object} input Original private request. @returns {Object} Detached scope. */
   requestState: function (input) {
     const headers = input.httpRequest?.headers || {};
@@ -30,9 +37,12 @@ const admission = {
       headers: Object.fromEntries(["tenant", "x-tenant-code", "X-Tenant-Code", "entCode", "x-enterprise-code", "X-Enterprise-Code"]
         .map(key => [key, headers[key]])) });
   },
-  /** Admits an exact body business selector separately from the unchanged signed runtime namespace. @param {Object} input Private original request. @param {Object} body Detached selectors. @param {Object} auth Verified runtime snapshot. @returns {Object} In-flight read scope only. */
-  admit: function (input, body, auth) {
-    const policy = CONFIG.get("pricing")?.merchantEvidence;
+  /** Admits an exact body business selector separately from the unchanged signed runtime namespace. @param {Object} input Private original request. @param {Object} body Detached selectors. @param {Object} auth Verified runtime snapshot. @returns {Promise<Object>} In-flight read scope only. */
+  admit: async function (input, body, auth) {
+    const policy = structuredClone(CONFIG.get("pricing", auth.tenant)?.merchantEvidence);
+    if (!this.selected(policy)) this.fail();
+    const request = this.requestState(input);
+    const publication = structuredClone(CONFIG.get("pricing", auth.tenant)?.publication);
     const headers = input.httpRequest?.headers || {};
     if (!isDeepStrictEqual(input.authData, auth) || auth.isSystem || [input.tenantCode, auth.tenantCode, headers.tenant, headers["x-tenant-code"], headers["X-Tenant-Code"]]
       .some(value => value !== undefined && value !== input.tenant) ||
@@ -40,16 +50,21 @@ const admission = {
         .some(value => value !== undefined && value !== auth.entCode)) this.fail();
     const enterpriseCode = body.enterpriseCode === undefined ? auth.entCode : body.enterpriseCode;
     const delegated = enterpriseCode !== auth.entCode;
-    let environment;
+    let environment, approval;
     if (delegated) {
       const selection = policy?.businessCallers;
       environment = NODICS.getSelectedEnvironmentName();
       const coordinates = ["projectCode", "environmentCode", "serverCode", "instanceCode", "assignmentCode"];
       const fields = ["tenant", "principalEnterpriseCode", "enterpriseCode", "serviceId", ...coordinates];
       const identifier = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
-      const callers = selection?.callers;
-      if (selection?.enabled !== true || SERVICE.DefaultModuleService?.isLocalModuleActive?.("pricing") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
-          !Array.isArray(callers) || !callers.length || callers.length > 100 || callers.some(grant =>
+      const enabled = selection?.enabled;
+      if ((enabled !== undefined && enabled !== true) || SERVICE.DefaultModuleService?.isLocalModuleActive?.("pricing") !== true ||
+          CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") this.fail();
+      approval = await SERVICE.DefaultRuntimeReceiverApprovalService.open(input, "pricing", "merchantEvidence", {
+        requireAdopted: policy?.qualified !== true || enabled !== true,
+      });
+      const callers = approval.entries;
+      if (!Array.isArray(callers) || !callers.length || callers.length > 100 || callers.some(grant =>
             !grant || Object.keys(grant).sort().join(",") !== [...fields].sort().join(",") ||
             fields.some(key => !identifier(grant[key]))) ||
           callers.filter(grant => grant.tenant === auth.tenant && grant.principalEnterpriseCode === auth.entCode &&
@@ -58,20 +73,27 @@ const admission = {
             grant.instanceCode === auth.runtimeInstanceId && grant.environmentCode === environment).length !== 1) this.fail();
     }
     const context = { tenant: input.tenant, enterpriseCode, authData: auth };
-    admissions.set(context, { input, request: this.requestState(input), context: structuredClone(context),
-      body: structuredClone(body), policy: structuredClone(policy), delegated, environment,
-      publication: structuredClone(CONFIG.get("pricing")?.publication) });
-    this.admitted(context);
+    admissions.set(context, { input, request, context: structuredClone(context),
+      body: structuredClone(body), policy, delegated, environment, publication, approval });
+    await this.current(context);
     return context;
   },
   /** Rejects copied scopes and request, policy, privacy or deployment drift around every awaited read. @param {Object} context Original admitted scope. @returns {void} */
   admitted: function (context) {
     const pin = admissions.get(context);
     if (SERVICE.DefaultModuleService?.isLocalModuleActive?.("pricing") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" || !pin || !isDeepStrictEqual(context, pin.context) || !isDeepStrictEqual(this.requestState(pin.input), pin.request) ||
-        !isDeepStrictEqual(CONFIG.get("pricing")?.merchantEvidence, pin.policy) ||
-        !isDeepStrictEqual(CONFIG.get("pricing")?.publication, pin.publication) ||
+        !isDeepStrictEqual(CONFIG.get("pricing", pin.context.tenant)?.merchantEvidence, pin.policy) ||
+        !this.selected(pin.policy) ||
+        !isDeepStrictEqual(CONFIG.get("pricing", pin.context.tenant)?.publication, pin.publication) ||
         SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(pin.input) !== true ||
         pin.delegated && (NODICS.getSelectedEnvironmentName() !== pin.environment)) this.fail();
+  },
+  /** Rechecks a delegated operation's original governed approval at its asynchronous read boundary. */
+  current: async function (context) {
+    this.admitted(context);
+    const approval = admissions.get(context).approval;
+    if (approval) await SERVICE.DefaultRuntimeReceiverApprovalService.assertCurrent(approval);
+    this.admitted(context);
   },
   /** Supplies private owner persistence, never altered runtime claims or general schema access. @param {Object} context Exact admitted scope. @returns {Object} Local persistence auth. */
   ownerAuth: function (context) {
@@ -119,8 +141,8 @@ module.exports = {
     )
       this.fail();
     const tenant = input.tenant;
-    const state = admission.requestState(input), policy = structuredClone(CONFIG.get("pricing")?.merchantEvidence);
-    const publication = structuredClone(CONFIG.get("pricing")?.publication);
+    const state = admission.requestState(input), policy = structuredClone(CONFIG.get("pricing", tenant)?.merchantEvidence);
+    const publication = structuredClone(CONFIG.get("pricing", tenant)?.publication);
     const businessSelection = input.payload?.enterpriseCode !== undefined && input.payload.enterpriseCode !== input.authData?.entCode;
     const environment = businessSelection ? NODICS.getSelectedEnvironmentName() : undefined;
     const signed = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(
@@ -135,7 +157,7 @@ module.exports = {
       !Array.isArray(auth.permissions) ||
       !auth.permissions.includes("commerce.pricing.merchant.evidence") ||
       (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
-      CONFIG.get("pricing")?.merchantEvidence?.qualified !== true
+      !admission.selected(policy)
     )
       this.fail();
     for (const moduleName of ["pricing", "cart", "store", "promotion"]) {
@@ -146,8 +168,9 @@ module.exports = {
         input.tenant,
       );
       if (!isDeepStrictEqual(admission.requestState(input), state) ||
-          !isDeepStrictEqual(CONFIG.get("pricing")?.merchantEvidence, policy) ||
-          !isDeepStrictEqual(CONFIG.get("pricing")?.publication, publication) ||
+          !isDeepStrictEqual(CONFIG.get("pricing", tenant)?.merchantEvidence, policy) ||
+          !admission.selected(policy) ||
+          !isDeepStrictEqual(CONFIG.get("pricing", tenant)?.publication, publication) ||
           SERVICE.DefaultModuleService?.isLocalModuleActive?.("pricing") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
           SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(input) !== true ||
           businessSelection && (NODICS.getSelectedEnvironmentName() !== environment)) this.fail();
@@ -155,15 +178,16 @@ module.exports = {
     SERVICE.DefaultPromotionOperationService.requireOperationalRuntime();
     if (input.tenant !== tenant || !isDeepStrictEqual(input.authData, auth) ||
         !isDeepStrictEqual(admission.requestState(input), state) ||
-        !isDeepStrictEqual(CONFIG.get("pricing")?.merchantEvidence, policy) ||
-        !isDeepStrictEqual(CONFIG.get("pricing")?.publication, publication) ||
+        !isDeepStrictEqual(CONFIG.get("pricing", tenant)?.merchantEvidence, policy) ||
+        !admission.selected(policy) ||
+        !isDeepStrictEqual(CONFIG.get("pricing", tenant)?.publication, publication) ||
           SERVICE.DefaultModuleService?.isLocalModuleActive?.("pricing") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
         SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(input) !== true) this.fail();
     return auth;
   },
   /** Reads a complete bounded uncached canonical owner result, never client totals. @param {Object} service Owner service. @param {Object} r Scope. @param {Object} query Fixed query. @returns {Promise<Array>} */
   read: async function (service, r, query) {
-    admission.admitted(r);
+    await admission.current(r);
     if (typeof service?.get !== "function") this.fail();
     const fixed = structuredClone(query);
     const result = await service.get({
@@ -171,25 +195,14 @@ module.exports = {
       authData: admission.readAuth(r, service, query),
       query: { ...fixed, tenant: r.tenant },
       options: { recursive: false, skipItemCache: true },
-      searchOptions: { pageSize: 101, limit: 101 },
+      searchOptions: { pageNumber: 1, pageSize: 101, limit: 101 },
     });
-    admission.admitted(r);
+    await admission.current(r);
     if (!isDeepStrictEqual(query, fixed)) this.fail();
-    if (
-      !/^SUC_/.test(result?.code || "") ||
-      result.success === false ||
-      result.error ||
-      (result.errors && (!Array.isArray(result.errors) || result.errors.length))
-    )
-      this.fail();
+    if (!UTILS.isCompleteGeneratedFind(result, 100) || result.count !== result.result.length) this.fail();
     const rows = result.result;
     if (
-      !Array.isArray(rows) ||
-      rows.length > 100 ||
-      [result.total, result.count, result.totalCount].some(
-        (v) =>
-          v !== undefined && (!Number.isSafeInteger(v) || v !== rows.length),
-      ) ||
+      (result.totalCount !== undefined && result.totalCount !== rows.length) ||
       rows.some(
         (row) =>
           !row ||
@@ -215,7 +228,7 @@ module.exports = {
   },
   /** Resolves only the current fixed priced-source coupon. Delegated vendor persistence requires the existing Promotion private receipt owner, never an issuer-auth rewrite or a caller-selected vendor. @param {Object} r Exact in-flight verified runtime context. @param {string} code Original coupon selector. @returns {Promise<Object>} Canonical coupon plus original issuance binding fingerprint. */
   readCoupon: async function (r, code) {
-    admission.admitted(r);
+    await admission.current(r);
     const admitted = couponReads.get(r);
     if (!admitted || admitted.code !== code || !isDeepStrictEqual(r, admitted.context)) this.fail();
     const observed = await this.one(SERVICE.DefaultCouponService, r, { code });
@@ -233,15 +246,15 @@ module.exports = {
         observed.vendorEnterpriseRef?.moduleName !== "profile" || observed.vendorEnterpriseRef.schemaName !== "enterprise" ||
         observed.vendorEnterpriseRef.code !== observed.enterpriseCode) this.fail();
     await SERVICE.DefaultPromotionDistributionAdmissionService.assertInstalled(r);
-    admission.admitted(r);
+    await admission.current(r);
     const coupon = await scope.read("DefaultCouponService", r, { tenant: r.tenant, enterpriseCode: observed.enterpriseCode, code });
-    admission.admitted(r);
+    await admission.current(r);
     if (!coupon || coupon.tenant !== r.tenant || coupon.code !== code ||
         ["enterpriseCode", "soldTo", "promotionCode", "batchCode", "productCode", "orderCode", "status", "revision"].some(key =>
           coupon[key] !== observed[key]) || !isDeepStrictEqual(coupon.issuerEnterpriseRef, observed.issuerEnterpriseRef) ||
         !isDeepStrictEqual(coupon.vendorEnterpriseRef, observed.vendorEnterpriseRef)) this.fail();
     const binding = await scope.binding(r, coupon);
-    admission.admitted(r);
+    await admission.current(r);
     if (binding?.tenant !== r.tenant || binding.issuerEnterpriseCode !== r.enterpriseCode ||
         binding.sellerEnterpriseCode !== coupon.enterpriseCode || binding.promotionCode !== coupon.promotionCode ||
         binding.batchCode !== coupon.batchCode || !/^[a-f0-9]{64}$/.test(binding.issuanceFingerprint || "")) this.fail();
@@ -253,11 +266,11 @@ module.exports = {
     let readScope;
     try {
       const body = structuredClone(input.payload || {}), tenant = input.tenant;
-      const state = admission.requestState(input), settings = structuredClone(CONFIG.get("pricing"));
+      const state = admission.requestState(input), settings = structuredClone(CONFIG.get("pricing", tenant));
       const auth = await this.authorize(input);
       if (input.tenant !== tenant || !isDeepStrictEqual(admission.requestState(input), state) ||
-          !isDeepStrictEqual(CONFIG.get("pricing")?.merchantEvidence, settings?.merchantEvidence) ||
-          !isDeepStrictEqual(CONFIG.get("pricing")?.publication, settings?.publication)) this.fail();
+          !isDeepStrictEqual(CONFIG.get("pricing", tenant)?.merchantEvidence, settings?.merchantEvidence) ||
+          !isDeepStrictEqual(CONFIG.get("pricing", tenant)?.publication, settings?.publication)) this.fail();
       if (
         !["couponCode,sourceReference,storeCode", "couponCode,enterpriseCode,sourceReference,storeCode"]
           .includes(Object.keys(body).sort().join(",")) ||
@@ -269,7 +282,7 @@ module.exports = {
         !/^CART:[A-Za-z0-9_.-]{1,114}$/.test(body.sourceReference || "")
       )
         this.fail();
-      const r = admission.admit(input, body, auth);
+      const r = await admission.admit(input, body, auth);
       readScope = r;
       couponReads.set(r, { code: body.couponCode, context: structuredClone(r) });
       const couponEvidence = await this.readCoupon(r, body.couponCode),
@@ -340,26 +353,26 @@ module.exports = {
         now = new Date(),
         context = { ...r, authData: admission.ownerAuth(r), storeCode: store.code, currency: cart.currency, now };
       const publication = SERVICE.DefaultPricingPublicationService;
-      if (!publication.deliveryEnabled(context)) this.fail();
-      const rowDelivery = CONFIG.get('pricing')?.publication?.delivery?.rowReleases === true;
-      if (rowDelivery) {
-        if (typeof publication.rowProductCodes !== 'function') this.fail();
-        context.productCodes = [...new Set(entries.map(entry => entry.productCode))];
-        const needed = await publication.rowProductCodes(structuredClone(context));
-        admission.admitted(r);
-        if (!Array.isArray(needed) || needed.some(code => !context.productCodes.includes(code))) this.fail();
-        if (needed.length) {
-          const product = SERVICE.DefaultProductDiscoveryService;
-          if (typeof product?.consumerReferences !== 'function') this.fail();
-          context.locale = cart.locale;
-          context.productReferences = await product.consumerReferences({ ...context, authData: r.authData },
-            entries.filter(entry => needed.includes(entry.productCode))
-              .map(entry => ({ productCode: entry.productCode, sku: entry.sku, variantCode: entry.variantCode })));
-          admission.admitted(r);
-        }
+      const requireCurrentStore = settings?.merchantEvidence?.qualified !== true;
+      const storeApproval = requireCurrentStore ? await publication.selectedDelivery(structuredClone(context)) : undefined;
+      if (!requireCurrentStore && !(await publication.deliveryEnabled(context))) this.fail();
+      await admission.current(r);
+      if (typeof publication.rowProductCodes !== 'function') this.fail();
+      context.productCodes = [...new Set(entries.map(entry => entry.productCode))];
+      const needed = await publication.rowProductCodes(structuredClone(context));
+      await admission.current(r);
+      if (!Array.isArray(needed) || needed.some(code => !context.productCodes.includes(code))) this.fail();
+      if (needed.length) {
+        const product = SERVICE.DefaultProductDiscoveryService;
+        if (typeof product?.consumerReferences !== 'function') this.fail();
+        context.locale = cart.locale;
+        context.productReferences = await product.consumerReferences({ ...context, authData: r.authData },
+          entries.filter(entry => needed.includes(entry.productCode))
+            .map(entry => ({ productCode: entry.productCode, sku: entry.sku, variantCode: entry.variantCode })));
+        await admission.current(r);
       }
       const publicationContext = structuredClone(context);
-      admission.admitted(r);
+      await admission.current(r);
       if (!isDeepStrictEqual(context, publicationContext)) this.fail();
       const records = await publication.readConfigured(context),
         books = records
@@ -373,7 +386,7 @@ module.exports = {
           )
           .map((row) => row.policy),
         decisions = [];
-      admission.admitted(r);
+      await admission.current(r);
       if (!isDeepStrictEqual(context, publicationContext)) this.fail();
       let subtotalAmount = "0";
       for (const entry of entries.sort((a, b) =>
@@ -439,7 +452,8 @@ module.exports = {
           code: store.code,
         }),
         freshRecords = await publication.readConfigured(context);
-      admission.admitted(r);
+      if (requireCurrentStore) await publication.revalidateDelivery(structuredClone(context), storeApproval);
+      await admission.current(r);
       if (!isDeepStrictEqual(context, publicationContext)) this.fail();
       if (
         this.hash({

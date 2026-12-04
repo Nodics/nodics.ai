@@ -9,7 +9,9 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteSavedRewardRecovery @description Isolated generated-repository recovery qualification; no native data or provider calls. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteSavedRewardRecovery @description Isolated generated-repository recovery qualification; no native data or provider calls. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -22,12 +24,13 @@ const creation = require(waste + "wasteCore/src/service/defaultWasteAssetCreatio
 const rules = require("../../../../../../nodics.rulesEngine/modules/rulesEvaluation/src/service/defaultRuleEvaluationService");
 
 function fixture(t) {
-  const previous = { SERVICE: global.SERVICE, CONFIG: global.CONFIG };
+  const previous = { SERVICE: global.SERVICE, CONFIG: global.CONFIG, UTILS: global.UTILS };
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete global[key]; else global[key] = value;
     }
   });
+  global.UTILS = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
   const request = { tenant: "tenant-a", code: "submission-1", expectedRevision: 7, confirmed: true,
     authData: { tenant: "tenant-a", principalType: "human", loginId: "employee-a" } };
   const ref = { module: "wasteVerification", schema: "wasteVerification", code: "decision-1" };
@@ -87,8 +90,8 @@ function fixture(t) {
       assert.equal(input.options.skipItemCache, true);
       state.reads.push({ schema, query: input.query, pageSize: input.searchOptions.pageSize });
       await state.hook(schema, "get");
-      return { result: structuredClone(rows[schema].filter(row => Object.entries(input.query).every(([key, value]) => row[key] === value))
-        .slice(0, input.searchOptions.pageSize)) };
+      const selected = rows[schema].filter(row => Object.entries(input.query).every(([key, value]) => row[key] === value));
+      return { code: "SUC_FIND_00000", count: selected.length, result: structuredClone(selected.slice(0, input.searchOptions.pageSize)) };
     },
     save: () => assert.fail("Recovery cannot create assessment or decision records"),
     update: async input => {
@@ -98,14 +101,15 @@ function fixture(t) {
       if (!current) throw Error("CAS conflict");
       state.writes.push(schema);
       Object.assign(current, structuredClone(input.model), { revision: current.revision + 1 });
+      return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
     }
   };
   const experience = { ...xp, remote: async (_request, _module, _connection, path, _method, body) => {
     state.calls.push({ path, body });
-    if (path === "/wallets") return { code: "wallet-original-owner" };
+    if (path === "/wallets") return { ...body, code: "wallet-original-owner", status: "OPEN", active: true };
     assert.equal(path, "/reward-earnings");
-    if (!state.ledger.has(body.idempotencyKey)) state.ledger.set(body.idempotencyKey, { code: "ledger-1" });
-    return { ledgerEntry: state.ledger.get(body.idempotencyKey) };
+    if (!state.ledger.has(body.idempotencyKey)) state.ledger.set(body.idempotencyKey, { ...body, code: "ledger-1", entryType: "EARN" });
+    return { operation: "EARN", ledgerEntry: state.ledger.get(body.idempotencyKey) };
   } };
   return { request, submission, asset, decision, assessment, state, experience };
 }

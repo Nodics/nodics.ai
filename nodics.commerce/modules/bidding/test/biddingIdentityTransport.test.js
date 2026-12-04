@@ -9,7 +9,14 @@
 
  */
 
-/** @module bidding/test/biddingIdentityTransport @description Verifies full framework Profile transport validation and original authority forwarding for both participant kinds. @layer test @owner bidding */
+/**
+ * @module bidding/test/biddingIdentityTransport
+ * @description Verifies full framework Profile transport validation and original authority forwarding for
+ *   both participant kinds.
+ * @layer test
+ * @owner bidding
+ * @override Extend the bidding test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const identity = require('../src/service/defaultBiddingIdentityService');
 const defaults = require('../config/properties').bidding;
@@ -26,12 +33,20 @@ function fixture(t, kind) {
   t.after(() => { global.CONFIG = previous.CONFIG; global.SERVICE = previous.SERVICE; });
   return { config, request, calls };
 }
+for (const kind of ['customer', 'human']) test(kind + ' rejects foreign routed scope before any Profile read', async t => {
+  const f = fixture(t, kind);
+  for (const changes of [{ tenant: 'foreign' }, { tenantCode: 'foreign' }, { entCode: 'foreign' }, { participantEnterpriseCode: 'foreign' }]) {
+    await assert.rejects(identity.resolve({ ...f.request, ...changes }), /Authenticated Commerce participant/);
+  }
+  assert.equal(f.calls.length, 0);
+});
+
 for (const kind of ['customer', 'human']) test(kind + ' identity wires every default and intentional transport override without replacing original credentials', async t => {
   const f = fixture(t, kind);
   for (const customized of [false, true]) {
     if (customized) Object.assign(f.config.profileTransport, { connectionName: 'partnerProfile', apiVersion: 'v2', timeoutMs: 1234, maxAttempts: 2 });
     const result = await identity.resolve(f.request), call = f.calls.at(-1);
-    assert.deepEqual(call, { ...f.config.profileTransport, local: false, tenant: 'tenant', request: { tenant: 'tenant' }, methodName: 'GET',
+    assert.deepEqual(call, { ...f.config.profileTransport, connectionName: customized ? 'partnerProfile' : 'profile', secureTransport: { required: true }, local: false, tenant: 'tenant', request: { tenant: 'tenant' }, methodName: 'GET',
       apiName: kind === 'customer' ? '/customer/identity' : '/identity/scopes/me',
       header: { Authorization: 'Bearer original', 'X-Enterprise-Code': 'owner' } });
     assert.equal(result.buyerRef.schema, kind === 'customer' ? 'customer' : 'enterprise');
@@ -43,7 +58,7 @@ for (const kind of ['customer', 'human']) test(kind + ' refuses incomplete or un
   const invalid = [undefined, {}, ...Object.keys(valid).map(key => { const p = structuredClone(valid); delete p[key]; return p; }),
     ...[0, -1, NaN, Infinity, 0.5, 2147483648].map(timeoutMs => ({ ...valid, timeoutMs })),
     ...[0, -1, NaN, Infinity, 1.1].map(maxAttempts => ({ ...valid, maxAttempts })),
-    { ...valid, moduleName: 'checkout' }, { ...valid, connectionName: '' }, { ...valid, apiVersion: 'v0/other' },
+    { ...valid, moduleName: 'checkout' }, ...['', null, undefined, true].map(connectionName => ({ ...valid, connectionName })), { ...valid, apiVersion: 'v0/other' },
     { ...valid, targetAuthority: { publication: 'STAGED' } }, { ...valid, targetAuthority: { runtimeRole: 'PLATFORM' } }, { ...valid, targetAuthority: { runtimeRole: 'PLATFORM', address: 'foreign' } },
     { ...valid, followRedirects: true }, { ...valid, rejectUnauthorized: false }, { ...valid, header: { Authorization: 'Bearer forged' } }];
   for (const p of invalid) { f.config.profileTransport = p; await assert.rejects(identity.resolve(f.request), /transport configuration/); }
@@ -95,4 +110,28 @@ for (const kind of ['customer', 'human']) test(kind + ' identity binds exact pub
   assert.deepEqual(f.calls[0].targetAuthority, target);
   assert.deepEqual(f.request.authData, signed);
   assert.equal(f.calls[0].header.Authorization, 'Bearer original');
+});
+
+for (const kind of ['customer', 'human']) test(kind + ' requires affirmative unambiguous Profile evidence at every layer', async t => {
+  const f = fixture(t, kind), invoke = SERVICE.DefaultModuleService.invokeModule;
+  const receipt = await invoke({ apiName: kind === 'customer' ? '/customer/identity' : '/identity/scopes/me' });
+  for (const response of [{ failed: true, result: receipt }, { data: { ...receipt, acknowledged: false } },
+    { data: receipt, result: receipt }, { result: Array.from({ length: 7 }).reduce(value => ({ data: value }), receipt) }]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => response;
+    await assert.rejects(identity.resolve(f.request), /Profile identity is unavailable/);
+  }
+});
+
+test('Loyalty auction funds retain the original confirmed receipt and refuse contradictory owner evidence', async t => {
+  const f = fixture(t, 'customer');
+  const ports = require('../src/service/defaultBiddingAuctionPortsService');
+  const payload = { idempotencyKey: 'original', reservationCode: 'hold' };
+  const receipt = { reservationCode: 'hold' };
+  for (const response of [{ failed: true, data: receipt }, { data: { ...receipt, acknowledged: false } },
+    { data: receipt, result: receipt }]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => response;
+    await assert.rejects(ports.inspect(f.request, payload), /Auction owner evidence is unavailable/);
+  }
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ result: receipt });
+  assert.deepEqual(await ports.inspect(f.request, payload), receipt);
 });

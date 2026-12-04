@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module vDatabase/test/versionedSchemaSelectionContract.test
+ * @description Checks that versioned schemas use their registered owner and preserve record identities and versions.
+ * @layer test
+ * @owner vDatabase
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 /** Verifies that database versioning is selected per owning module schema. */
 const assert = require('assert');
 

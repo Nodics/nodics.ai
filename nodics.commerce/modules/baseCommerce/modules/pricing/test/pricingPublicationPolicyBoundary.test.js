@@ -9,7 +9,13 @@
 
  */
 
-/** @module pricing/test/pricingPublicationPolicyBoundary @description Tests policy-only capture and pre-write rejection of unqualified publication transport. @layer test @owner pricing */
+/**
+ * @module pricing/test/pricingPublicationPolicyBoundary
+ * @description Tests policy-only capture and pre-write rejection of unqualified publication transport.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

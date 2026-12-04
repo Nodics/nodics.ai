@@ -14,7 +14,7 @@
  * @description Reserved module initializer service for nConfig. It keeps the standard
  * service lifecycle contract available for future module-specific initialization logic.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules may override this service to add module initialization
  * behavior while preserving the standard `init` and `postInit` Promise contract.
  */

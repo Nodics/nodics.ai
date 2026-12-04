@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.copilot/test/copilotRefreshContribution.test
+ * @description Checks Process refresh contributions before admission and retains their originating owner.
+ * @layer test
+ * @owner nodics.copilot
+ * @override Extend the nodics.copilot test fixtures and expectations when this owner contract changes.
+ */
+
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
 /** @file Verifies the explicit Copilot workflow contribution through the real Process owner registry and graph contracts, without installation or runtime grants. */
@@ -33,7 +41,10 @@ test("explicit Process contribution is immutable, domain-owned and inert until s
       }
     },
   };
+  const framework = path.join(__dirname, "../..");
+  const utils = require("../../nodics.foundation/modules/nConfig/src/utils/utils");
   global.NODICS = {
+    resolveConfigurationModuleName: utils.createConfigurationSelectorReader({ framework, project: framework }),
     getRawModule: (name) =>
       name === "copilotApi" ? { path: ownerPath } : undefined,
   };
@@ -86,6 +97,15 @@ test("explicit Process contribution is immutable, domain-owned and inert until s
   assert.equal(registry.findAllowedAction(action.action), undefined);
   const declaration = registry.ownerDefinition("copilotApi.refreshKnowledge");
   assert.equal(declaration.remote.recordAttempts, true);
+  assert.equal(declaration.remote.moduleName, "copilotApi");
+  assert.deepEqual(declaration.remote.targetAuthority, { publication: "OPERATIONAL" });
+  const callback = require("../modules/copilotApi/src/router/routers").copilotApi.workflow.refreshKnowledge;
+  assert.deepEqual(callback.authTokenTypes, ["service"]);
+  assert.equal(callback.secured, true);
+  assert.equal(callback.permissionConfig, "authSecurity.internalToken.routePermission");
+  assert.equal(callback.apiExposure, "moduleInternal");
+  assert.equal(callback.key, declaration.remote.apiName);
+  assert.equal(callback.operation, "refreshWorkflowKnowledge");
   assert.equal(
     declaration.remote.apiName,
     "/workflow/actions/refreshKnowledge",

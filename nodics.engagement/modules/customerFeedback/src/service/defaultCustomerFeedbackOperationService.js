@@ -9,15 +9,95 @@
 
  */
 /** @module customerFeedback/src/service/defaultCustomerFeedbackOperationService @description Implements bounded public, customer, and operator feedback use cases. @layer service @owner customerFeedback @override Later modules may extend actions through secured engagement gateway contracts. */
+const ownerPolicy = require('../../config/properties').customerFeedback;
+const policyValues = require('../../../engagementCore/src/utils/engagementPolicyValues');
+
 module.exports = {
-    /** Verifies explicit project activation. */ assertEnabled: function () { let engagement = CONFIG.get('engagement') || {}; if (!(engagement.capabilities && engagement.capabilities.customerFeedback === true)) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00008', 'customer feedback is disabled'); },
+    /** Enforces the domain owner's rollout decision independently of operation authorization. */
+    assertEnabled: async function (request, publicOperation) {
+        const activation = SERVICE.DefaultEngagementCapabilityActivationService;
+        const deploymentSelection = CONFIG.get('engagement')?.capabilities?.customerFeedback;
+        const scopedSelection = CONFIG.get('engagement', request.tenant)?.capabilities?.customerFeedback;
+        const selected = scopedSelection === false ? false : deploymentSelection;
+        const enabled = activation
+            ? await activation.enabled(request, "customerFeedback", publicOperation, selected)
+            : typeof NODICS === 'undefined' && selected === true;
+        if (!enabled)
+            throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00008', 'customer feedback is disabled');
+    },
     /** Resolves the authenticated principal when available. */ principal: function (request) { let auth = request.authData || {}; return request.principalId || auth.principalId || auth.code || auth.loginId; },
-    /** Accepts one validated anonymous or identified submission. */ submit: function (request) { this.assertEnabled(); let policy = (CONFIG.get('customerFeedback') || {}).intake || {}; let principal = this.principal(request); let input = Object.assign({}, request.payload, { tenant: request.tenant, ownerId: principal, anonymous: request.payload.anonymous === true || !principal, correlationId: request.correlationId || request.requestId }); let value = SERVICE.DefaultCustomerFeedbackGovernanceService.validate(input, policy); return SERVICE.DefaultCustomerFeedbackRepositoryService.save('customerFeedback', request.tenant, value, principal ? request.authData : undefined); },
-    /** Lists feedback owned by the customer. */ listOwn: function (request) { this.assertEnabled(); return SERVICE.DefaultCustomerFeedbackRepositoryService.list('customerFeedback', request.tenant, { ownerId: this.principal(request) }, request.authData, request.query && request.query.limit); },
+    /** Records the effective retention policy alongside a fresh submission's tenant and owner. */
+    submit: async function (request) {
+        await this.assertEnabled(request, request.authData?.tokenType ? undefined : "submitFeedback");
+        const configuration = CONFIG.get('customerFeedback', request.tenant) || {};
+        const principal = this.principal(request);
+        const inputFields = ['type', 'targetType', 'targetCode', 'subject', 'message', 'structuredAnswers', 'scores', 'desiredOutcome',
+            'attachmentCodes', 'preferredChannel', 'formDefinitionCode', 'formVersion'];
+        const anonymous = request.payload.anonymous === true || !principal;
+        const customerFields = Object.fromEntries(inputFields.filter(field => Object.hasOwn(request.payload, field)).map(field => [field, request.payload[field]]));
+        const input = Object.assign(customerFields, {
+            tenant: request.tenant, ownerId: anonymous ? undefined : principal, anonymous,
+            retentionPolicyCode: policyValues.text(configuration.retention?.policyCode, ownerPolicy.retention.policyCode, 'retention.policyCode'),
+            correlationId: request.correlationId || request.requestId,
+        });
+        const value = SERVICE.DefaultCustomerFeedbackGovernanceService.validate(input, configuration.intake);
+        return SERVICE.DefaultCustomerFeedbackRepositoryService.save('customerFeedback', request.tenant, value, principal ? request.authData : undefined);
+    },
+    /** Lists only feedback attached to a known authenticated owner. */
+    listOwn: async function (request) {
+        await this.assertEnabled(request);
+        const ownerId = this.principal(request);
+        if (!ownerId) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00007', 'feedback owner is required');
+        return SERVICE.DefaultCustomerFeedbackRepositoryService.list('customerFeedback', request.tenant, { ownerId }, request.authData, request.query?.limit);
+    },
     /** Removes transport pagination controls before a query reaches persistence. */ filters: function (query) { let value = Object.assign({}, query || {}); ['limit', 'offset', 'page', 'pageSize', 'sort'].forEach(key => delete value[key]); return value; },
-    /** Lists operator-scoped feedback. */ list: function (request) { this.assertEnabled(); return SERVICE.DefaultCustomerFeedbackRepositoryService.list('customerFeedback', request.tenant, this.filters(request.query), request.authData, request.query && request.query.limit); },
-    /** Executes one governed lifecycle action. */ act: async function (request) { this.assertEnabled(); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let current = await repository.get('customerFeedback', request.tenant, request.feedbackCode, request.authData); if (!current) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let value = SERVICE.DefaultCustomerFeedbackLifecycleService.transition(current, Object.assign({}, request.payload, { action: request.actionCode, actorId: this.principal(request) }), CONFIG.get('customerFeedback') || {}); return repository.save('customerFeedback', request.tenant, value, request.authData); },
-    /** Records a manual or advisory classification with correction evidence. */ classify: async function (request) { this.assertEnabled(); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let feedback = await repository.get('customerFeedback', request.tenant, request.feedbackCode, request.authData); if (!feedback) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let value = Object.assign({}, request.payload, { tenant: request.tenant, feedbackCode: feedback.code, source: request.payload.source || 'OPERATOR', confidence: Number(request.payload.confidence || 1), policyVersion: request.payload.policyVersion || '1', correctedBy: this.principal(request), classifiedAt: new Date(), correlationId: feedback.correlationId }); return repository.save('customerFeedbackClassification', request.tenant, value, request.authData); },
-    /** Creates one source-traceable advisory insight for operator review. */ deriveInsight: async function (request) { this.assertEnabled(); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let values = await Promise.all((request.payload.feedbackCodes || []).map(code => repository.get('customerFeedback', request.tenant, code, request.authData))); let sources = values.filter(Boolean); let insight = SERVICE.DefaultCustomerFeedbackInsightService.derive(sources, Object.assign({}, request.payload, { tenant: request.tenant, correlationId: request.correlationId || request.requestId }), (CONFIG.get('customerFeedback') || {}).insight); return repository.save('customerFeedbackInsight', request.tenant, insight, request.authData); },
-    /** Executes a purpose-bound privacy operation on one feedback record. */ privacy: async function (request) { let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let record = await repository.get('customerFeedback', request.tenant, request.domainCode, request.authData); if (!record) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let command = Object.assign({}, request.payload, { actorId: request.authData && (request.authData.principalId || request.authData.code), domainType: 'FEEDBACK', correlationId: request.correlationId }); if (request.payload.operation === 'EXPORT') return { record: record, result: SERVICE.DefaultEngagementPrivacyService.exportRecord(record, command, ['code', 'type', 'targetType', 'targetCode', 'subject', 'message', 'structuredAnswers', 'scores', 'status', 'submittedAt', 'resolvedAt', 'closedAt']) }; let result = SERVICE.DefaultEngagementPrivacyService.anonymize(record, command, { redactFields: ['message', 'subject', 'desiredOutcome'], clearArrayFields: ['attachmentCodes'], removeFields: ['structuredAnswers', 'scores'] }); if (result.changed) result.record = await repository.save('customerFeedback', request.tenant, result.record, request.authData); return { record: record, result: result }; }
+    /** Lists operator-scoped feedback. */ list: async function (request) { await this.assertEnabled(request); return SERVICE.DefaultCustomerFeedbackRepositoryService.list('customerFeedback', request.tenant, this.filters(request.query), request.authData, request.query && request.query.limit); },
+    /** Executes one governed lifecycle action. */ act: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let current = await repository.get('customerFeedback', request.tenant, request.feedbackCode, request.authData); if (!current) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let value = SERVICE.DefaultCustomerFeedbackLifecycleService.transition(current, Object.assign({}, request.payload, { action: request.actionCode, actorId: this.principal(request) }), CONFIG.get('customerFeedback', request.tenant) || {}); const changes = { status: value.status, revision: value.revision };
+        if (value.status === 'RESOLVED') changes.resolvedAt = value.resolvedAt;
+        if (value.status === 'CLOSED') changes.closedAt = value.closedAt;
+        return repository.updateFeedback(request, current, { $set: changes });
+    },
+    /** Records a manual or advisory classification with correction evidence. */ classify: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let feedback = await repository.get('customerFeedback', request.tenant, request.feedbackCode, request.authData); if (!feedback) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let value = Object.assign({}, request.payload, { tenant: request.tenant, feedbackCode: feedback.code, source: request.payload.source || 'OPERATOR', confidence: policyValues.fraction(request.payload.confidence, 1, 'confidence'), policyVersion: request.payload.policyVersion || '1', correctedBy: this.principal(request), classifiedAt: new Date(), correlationId: feedback.correlationId }); return repository.save('customerFeedbackClassification', request.tenant, value, request.authData); },
+    /** Uses the complete signed set of visible, same-tenant sources for a new advisory insight. */
+    deriveInsight: async function (request) {
+        await this.assertEnabled(request);
+        const owner = SERVICE.DefaultCustomerFeedbackInsightService;
+        const policy = CONFIG.get('customerFeedback', request.tenant)?.insight;
+        owner.assertEnabled(policy);
+        const repository = SERVICE.DefaultCustomerFeedbackRepositoryService;
+        const codes = request.payload.feedbackCodes || [];
+        const readSources = async () => {
+            const rows = await Promise.all(codes.map(code => repository.get('customerFeedback', request.tenant, code, request.authData)));
+            if (rows.some((source, index) => source?.code !== codes[index]))
+                throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback source unavailable');
+            return rows;
+        };
+        const command = Object.assign({}, request.payload, { tenant: request.tenant, correlationId: request.correlationId || request.requestId });
+        const insight = owner.derive(await readSources(), command, policy);
+        // An interrupted generation contains no advisory value. Concurrent privacy can close this row before release.
+        const provisional = await repository.save('customerFeedbackInsight', request.tenant,
+            Object.assign({}, insight, { value: {}, status: 'DELETED', active: false }), request.authData);
+        await this.assertEnabled(request);
+        const verified = owner.derive(await readSources(), command, CONFIG.get('customerFeedback', request.tenant)?.insight);
+        return repository.completeInsight(request, provisional, verified);
+    },
+    /** Executes a purpose-bound export or redaction against the signed tenant and original item revision. */
+    privacy: async function (request) {
+        const repository = SERVICE.DefaultCustomerFeedbackRepositoryService;
+        const record = await repository.get('customerFeedback', request.tenant, request.domainCode, request.authData);
+        if (!record || record.tenant !== request.tenant)
+            throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found');
+        if (!['EXPORT', 'ANONYMIZE'].includes(request.payload.operation))
+            throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00002', 'unsupported privacy operation');
+        const output = await SERVICE.DefaultEngagementPrivacyService.applyToOwner(request, record, {
+            exportFields: ['code', 'type', 'targetType', 'targetCode', 'subject', 'message', 'structuredAnswers', 'scores', 'status', 'submittedAt', 'resolvedAt', 'closedAt'],
+            redactFields: ['message', 'subject', 'desiredOutcome'], clearArrayFields: ['attachmentCodes'],
+            removeFields: ['structuredAnswers', 'scores'],
+        }, change => repository.updatePrivacy(change), 'ERR_FEEDBACK_00004');
+        if (request.payload.operation === 'ANONYMIZE' && output.result.status === 'COMPLETED') {
+            // A retry finishes retiring derived rows even when the original is already confirmed private.
+            await repository.retireInsights(request, output.result.record, output.result.record.anonymizedAt);
+        }
+        return output;
+    },
 };

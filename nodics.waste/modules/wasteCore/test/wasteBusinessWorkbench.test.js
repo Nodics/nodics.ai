@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module wasteCore/test/wasteBusinessWorkbench @description Real groups, secured owner controller, metadata/query utilities and generated service reads over isolated provider doubles. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteBusinessWorkbench
+ * @description Real groups, secured owner controller, metadata/query utilities and generated service reads
+ *   over isolated provider doubles.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), Module = require('node:module'), path = require('node:path'), _ = require('lodash');
 const foundation = '../../../../nodics.foundation/modules/';
@@ -67,7 +74,7 @@ function fixture(t, level = 'view') {
     const reader = { ...getInitializer, LOG: { debug() {} } };
     global.CONFIG = { get: key => config[key] };
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
-    global.UTILS = { ...require(foundation + 'nCommon/src/utils/utils'), isBlank: value => value == null || !Object.keys(value).length,
+    global.UTILS = { ...require(foundation + 'nDatabase/database/src/utils/utils'), ...require(foundation + 'nCommon/src/utils/utils'), isBlank: value => value == null || !Object.keys(value).length,
         isObject: value => value !== null && typeof value === 'object', isArray: Array.isArray };
     global.SERVICE = { DefaultWasteBusinessWorkbenchService: owner, DefaultWasteOperationalAccessService: operational,
         DefaultWastePersistenceService: persistence, DefaultIdentityGovernanceService: identity,
@@ -167,6 +174,28 @@ for (const level of ['view', 'edit', 'fullControl']) test('real ' + level + ' gr
     assert(f.calls.every(call => call.tenant === 'tenant-a' && call.auth.isSystem === true));
     assert(f.scopeCalls.every(call => call.header.Authorization === 'Bearer opaque-original' && call.header['X-Enterprise-Code'] === 'enterprise-a'));
     assert(!security.getGrantedPermissions(f.request).includes('system.schema.view'));
+});
+
+test('Workbench descriptors, searches and policy rechecks use the signed tenant', async t => {
+    const f = fixture(t);
+    const tenantPolicy = structuredClone(f.config.waste);
+    const tenantSchema = { ...f.config.schemaApi, maximumPageSize: 3, defaultPageSize: 2,
+        allowedPageSizes: [1, 2, 3], maximumSearchLength: 3, maximumBulkItems: 4 };
+    global.CONFIG.get = (key, tenant) => {
+        if (tenant === f.request.authData.tenant && key === 'schemaApi') return tenantSchema;
+        if (tenant === f.request.authData.tenant && key === 'waste') return tenantPolicy;
+        return f.config[key];
+    };
+    const descriptor = (await run(f, 'capabilities')).data;
+    assert.equal(descriptor.queryCapabilities.maximumPageSize, 3);
+    assert.equal(descriptor.bulkCapabilities.maximumItems, 4);
+    assert.equal(descriptor.queryCapabilities.defaultPageSize, 2);
+    const schemas = (await run(f, 'schemas')).data.schemas;
+    assert(schemas.length > 0 && schemas.every(schema => schema.queryCapabilities.maximumPageSize === 3));
+    await assert.rejects(run(f, 'search', { query: { pageSize: 10 } }), { code: 'ERR_DBS_00003' });
+    await assert.rejects(run(f, 'search', { query: { search: 'asset' } }), { code: 'ERR_DBS_00003' });
+    f.setInject(() => { tenantPolicy.operations.maximumScopePoints++; });
+    await assert.rejects(run(f, 'search', { query: {} }), { code: 'ERR_WASTE_WORKBENCH_SCOPE' });
 });
 
 test('signed scope, original human proof and foreign provider rows fail closed', async t => {
@@ -289,7 +318,11 @@ test('shared page settings cannot exceed owner bounds and incomplete scope pages
 test('owner persistence preserves generated CAS writes with canonical identity, never invented service groups', async t => {
     const f = fixture(t, 'edit'), auth = structuredClone(f.request.authData), writes = [];
     const repository = SERVICE.DefaultWasteAssetService;
-    repository.update = async request => { writes.push(request); };
+    repository.update = async request => {
+        writes.push(request);
+        Object.assign(f.rows.wasteAsset.find(row => row.code === request.query.code), request.model, { revision: 3 });
+        return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
+    };
     await persistence.update('wasteAsset', f.request, { code: 'asset-a', revision: 2 }, { assetStatus: 'LOCKED' });
     assert.deepEqual(writes[0].authData, identity.getSystemAuthData());
     assert.deepEqual(writes[0].query, { code: 'asset-a', revision: 2 });
@@ -363,7 +396,79 @@ test('Profile scope routing retains the employee bearer and rejects retired auth
     }
     target.targetAuthority={publication:'OPERATIONAL',server:'combined',environment:'selected'};
     await operational.context({...f.request},true);
+    assert.equal(f.scopeCalls[0].connectionName, 'profile');
+    target.connectionName = 'reviewedProfile';
+    await operational.context({ ...f.request }, true);
+    assert.equal(f.scopeCalls[1].connectionName, 'reviewedProfile');
+    target.connectionName = null;
+    await assert.rejects(operational.context({ ...f.request }, true));
+    assert.equal(f.scopeCalls.length, 2);
     assert.deepEqual(f.scopeCalls[0].targetAuthority,target.targetAuthority);
     assert.equal(f.scopeCalls[0].header.Authorization,f.request.authorization);
     assert.deepEqual(f.request.authData,original);
+});
+
+test('generated persistence requires original scope, precise reads and the observed managed revision', async t => {
+    const f = fixture(t);
+    let gets = 0;
+    let row = { code: 'original', revision: 3, status: 'ACTIVE' };
+    let response = { code: 'SUC_FIND_00000', result: [row] };
+    const repo = SERVICE.DefaultWasteAssetService;
+    repo.get = async () => { gets++; return response; };
+    await assert.rejects(async () => persistence.one('wasteAsset', { ...f.request, tenant: 'other' }, row.code),
+        { code: 'ERR_WASTE_CONTEXT_REQUIRED' });
+    assert.equal(gets, 0);
+    for (const bad of [
+        { code: 'SUC_SAVE_00000', result: [] }, { code: 'SUC_FIND_00000', failed: true, result: [] },
+        { code: 'SUC_FIND_00000', count: 1, result: [] }, { code: 'SUC_FIND_00000', result: [{ code: 'other' }] },
+    ]) {
+        response = bad;
+        await assert.rejects(persistence.one('wasteAsset', f.request, row.code), { code: 'ERR_WASTE_RUNTIME_UNAVAILABLE' });
+    }
+    response = { code: 'SUC_FIND_00000', result: [row] };
+    repo.update = async () => ({ code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 0 } });
+    assert.equal((await persistence.update('wasteAsset', f.request, row, {status:'ACTIVE'})).revision, 3);
+    await assert.rejects(persistence.update('wasteAsset', f.request, row, {status:'HELD'}), { code: 'ERR_WASTE_REVISION_CONFLICT' });
+    repo.update = async () => {
+        Object.assign(row, { revision: 4, status: 'HELD' });
+        return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
+    };
+    assert.equal((await persistence.update('wasteAsset', f.request, row, {status:'HELD'})).revision, 4);
+    repo.update = async () => ({ code: 'SUC_UPD_00000', failed: true, result: { matchedCount: 1, modifiedCount: 1 } });
+    await assert.rejects(persistence.update('wasteAsset', f.request, row, {status:'HELD'}), { code: 'ERR_WASTE_REVISION_CONFLICT' });
+});
+
+test('original Waste creation and update read back through the same physical partition', async t => {
+    const f = fixture(t);
+    const original = f.request.tenant;
+    const repo = SERVICE.DefaultWasteAssetService;
+    let stored;
+    const selected = [];
+    repo.get = async input => {
+        selected.push(input.tenant);
+        input.schemaModel = { rawSchema: {} };
+        return { code: 'SUC_FIND_00000', result: stored ? [stored] : [] };
+    };
+    SERVICE.DefaultModelConcurrencyService = { getField: () => 'revision' };
+    const model = { code: 'asset', tags: ['initial'] };
+    repo.save = async input => {
+        stored = { ...input.model, revision: 1 };
+        model.code = 'replacement';
+        model.tags.push('replacement');
+        f.request.authData = { ...f.request.authData, tenant: 'different' };
+        f.request.tenant = 'different';
+        return { code: 'SUC_SAVE_00000', result: stored };
+    };
+    assert.deepEqual((await persistence.create('wasteAsset', f.request, model)).tags, ['initial']);
+    f.request.tenant = original;
+    f.request.authData = { ...f.request.authData, tenant: original };
+    repo.update = async () => {
+        stored = { ...stored, revision: 2, status: 'HELD' };
+        f.request.tenant = 'different';
+        f.request.authData = { ...f.request.authData, tenant: 'different' };
+        return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
+    };
+    assert.equal((await persistence.update('wasteAsset', f.request, stored, { status: 'HELD' })).revision, 2);
+    assert.deepEqual(selected, [original, original, original]);
+    assert.throws(() => persistence.context({ tenant: original, authData: { tenant: '' } }), { code: 'ERR_WASTE_CONTEXT_REQUIRED' });
 });

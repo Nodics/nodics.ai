@@ -45,17 +45,41 @@ module.exports = {
   now: function () { return new Date(); },
 
   /**
-   * Reads complete framework defaults and explicit later-layer choices.
+   * Resolves provider defaults against the owner-validated integration.
+   * @param {Object} selection Private integration snapshot.
    * @returns {Object} Validated new-quote policy; invalid/disabled policy refuses.
    */
-  policy: function () {
-    const policy = CONFIG.get("loyalty")?.partnerRewardConversion?.mock;
-    if (policy?.enabled !== true || typeof policy.outcome !== "string" ||
+  policy: function (selection) {
+    const policy = CONFIG.get("loyalty", selection?.tenant)?.partnerRewardConversion?.mock;
+    const integration = selection?.integration;
+    const governedSimulation = policy?.enabled === null && CONFIG.get("environment")?.class === "LOCAL" &&
+      integration?.active === true && integration.providerKey === "mock" &&
+      integration.status === ENUMS.LoyaltyPartnerIntegrationStatus.ACTIVE.key &&
+      integration.conversionEnabled === true && integration.rules?.simulated === true &&
+      integration.rules.testOnly === true && integration.providerBindingReference?.startsWith?.("simulated:") === true &&
+      integration.termsReference?.startsWith?.("simulated:") === true;
+    if ((!governedSimulation && policy?.enabled !== true) || typeof policy.outcome !== "string" ||
         ENUMS.LoyaltyPartnerCreditOutcome[policy.outcome]?.key !== policy.outcome ||
         !this.owner().identifier(policy.targetUnit) || !Number.isSafeInteger(policy.quoteLifetimeMs) ||
         policy.quoteLifetimeMs <= 0 || !Number.isFinite(new Date(this.now().getTime() + policy.quoteLifetimeMs).getTime()))
       this.owner().fail("UNAVAILABLE");
     return policy;
+  },
+
+  /**
+   * Reports whether the mock admits new quotes under its current policy.
+   * @param {Object} selection Private integration snapshot.
+   * @returns {boolean} Availability for discovery without creating a quote.
+   * @throws {Error} Unexpected provider failures are propagated.
+   * @override Use the same validation as new quotes and preserve retained operations.
+   */
+  canQuote: function (selection) {
+    try {
+      return Boolean(this.policy(selection));
+    } catch (error) {
+      if (error.code !== "ERR_LOYALTY_CONVERSION_UNAVAILABLE") throw error;
+      return false;
+    }
   },
 
   /**
@@ -80,7 +104,7 @@ module.exports = {
    * @throws {Error} Disabled/invalid policy or invalid canonical amounts refuse.
    */
   quote: async function (request) {
-    const policy = this.policy();
+    const policy = this.policy(request);
     const sourceAmount = SERVICE.DefaultLoyaltyAmountService.assertPositive(request.sourceAmount, request.sourceScale);
     const terms = { ...request, sourceAmount, targetAmount: sourceAmount,
       targetScale: request.sourceScale, targetUnit: policy.targetUnit };

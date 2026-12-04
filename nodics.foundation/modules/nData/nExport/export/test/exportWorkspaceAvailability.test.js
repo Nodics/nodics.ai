@@ -23,6 +23,7 @@ const controller = require('../src/controller/DataExportController');
 const facade = require('../src/facade/DataExportFacade');
 const routers = require('../src/router/routers').export.dataExport;
 const defaults = require('../config/properties');
+const routerPipeline = require('../../../../nRouter/src/service/request/defaultRequestHandlerPipelineService');
 
 const collaborators = [
     ['DefaultSchemaUtilityService', 'getSchema'],
@@ -34,12 +35,19 @@ const collaborators = [
 /** Builds active runtime metadata whose collaborators must never execute on a status read. */
 function runtime(values = {}) {
     let calls = 0;
+    const dataExport = { ...defaults.apiExposure.categories.dataExport };
+    if (values.receiverSelected === true) dataExport.receiverSelected = true;
+    if (values.exposed !== undefined) dataExport.enabled = values.exposed;
     global.CONFIG = {
-        get: key => ({ dataExport: { ...defaults.dataExport, ...values.dataExport }, apiExposure: { categories: { dataExport: { enabled: values.exposed === true } } } })[key],
+        get: key => ({
+            dataExport: { ...defaults.dataExport, ...values.dataExport },
+            apiExposure: { default: { enabled: true }, categories: { dataExport } }
+        })[key],
     };
     global.SERVICE = Object.fromEntries(collaborators.map(([name, method]) => [name, {
         [method]: () => { calls++; throw new Error('Availability must not read records or write media'); },
     }]));
+    global.SERVICE.DefaultRequestHandlerPipelineService = routerPipeline;
     global.CLASSES = { NodicsError: class extends Error {
         constructor(code, message) { super(message); this.code = code; }
     } };
@@ -64,6 +72,11 @@ test('an intentional exposure opt-in reports only supported configured formats w
     assert.deepEqual(result.data.formats, ['json']);
     assert.equal(result.data.reason, undefined);
     assert.equal(active.calls(), 0);
+});
+
+test('workspace uses exact receiver selection and honors a later explicit denial', async () => {
+    assert.equal((await runtime({ receiverSelected: true }).service.workspace({})).data.availability, 'AVAILABLE');
+    assert.equal((await runtime({ receiverSelected: true, exposed: false }).service.workspace({})).data.availability, 'DISABLED');
 });
 
 test('engine opt-out and missing formats cannot be overridden by HTTP exposure', async () => {
@@ -113,7 +126,7 @@ test('workspace keeps the generation permission and a distinct read-only exposur
     assert.equal(route.secured, true);
     assert.equal(route.permission, routers.exportPost.permission);
     assert.equal(route.apiExposure, 'dataExportStatus');
-    assert.equal(defaults.apiExposure.categories.dataExport.enabled, false);
+    assert.deepEqual(defaults.apiExposure.categories.dataExport, { receiverSelectable: true });
     assert.equal(defaults.apiExposure.categories.dataExportStatus.enabled, true);
 });
 

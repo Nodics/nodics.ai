@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nEms/emsClient/src/service/node/defaultEmsNodeDownHandlerService
  * @description Implements nEms default ems node down handler service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -82,13 +82,9 @@ module.exports = {
      */
 
     handleResponsibilities: function (request, response, process) {
-        this.startRemotePublishers(request.moduleName, request.remoteNode).then(() => {
-            return this.startRemoteConsumers(request.moduleName, request.remoteNode);
-        }).then(sucess => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        return this.startRemotePublishers(request.moduleName, request.remoteNode)
+            .then(() => this.startRemoteConsumers(request.moduleName, request.remoteNode))
+            .then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
     },
 
     /**
@@ -106,36 +102,9 @@ module.exports = {
      */
 
     startRemotePublishers: function (moduleName, remoteNode) {
-        return new Promise((resolve, reject) => {
-            let publishers = {};
-            if (!UTILS.isBlank(CONFIG.get('emsClient').publishers)) {
-                Object.keys(CONFIG.get('emsClient').publishers).forEach(publisherName => {
-                    let publisher = CONFIG.get('emsClient').publishers[publisherName];
-                    if (publisher.runOnNode === remoteNode) {
-                        publishers[publisherName] = _.merge({}, publisher);
-                        publishers[publisherName].tempNode = CONFIG.get('nodeId');
-                    }
-                });
-                if (!UTILS.isBlank(publishers)) {
-                    let publisherList = Object.keys(publishers);
-                    SERVICE.DefaultEmsClientConfigurationService.configurePublisher(Object.keys(publishers), publishers).then(success => {
-                        let moduleObject = NODICS.getModule(moduleName);
-                        let nodeConfig = moduleObject.nms.nodes[remoteNode];
-                        if (!nodeConfig.remoteData) {
-                            nodeConfig.remoteData = {};
-                        }
-                        nodeConfig.remoteData.publishers = publisherList;
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    resolve(true);
-                }
-            } else {
-                resolve(true);
-            }
-        });
+        const owner = SERVICE.DefaultEmsClientConfigurationService;
+        return this.startAssignments(moduleName, remoteNode, 'publishers', owner.emsPublishers,
+            (name, policy) => owner.configurePublisher([name], { [name]: policy }));
     },
 
     /**
@@ -153,36 +122,25 @@ module.exports = {
      */
 
     startRemoteConsumers: function (moduleName, remoteNode) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            let consumers = {};
-            if (!UTILS.isBlank(CONFIG.get('emsClient').consumers)) {
-                Object.keys(CONFIG.get('emsClient').consumers).forEach(consumerName => {
-                    let consumer = CONFIG.get('emsClient').consumers[consumerName];
-                    if (consumer && consumer.runOnNode === remoteNode) {
-                        consumers[consumerName] = _.merge({}, consumer);
-                        consumers[consumerName].tempNode = CONFIG.get('nodeId');
-                    }
-                });
-                if (!UTILS.isBlank(consumers)) {
-                    let comsumerList = Object.keys(consumers);
-                    SERVICE.DefaultEmsClientConfigurationService.registerConsumer(Object.keys(consumers), consumers).then(success => {
-                        let moduleObject = NODICS.getModule(moduleName);
-                        let nodeConfig = moduleObject.nms.nodes[remoteNode];
-                        if (!nodeConfig.remoteData) {
-                            nodeConfig.remoteData = {};
-                        }
-                        nodeConfig.remoteData.consumers = comsumerList;
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    resolve(true);
-                }
-            } else {
-                resolve(true);
-            }
-        });
+        const owner = SERVICE.DefaultEmsClientConfigurationService;
+        return this.startAssignments(moduleName, remoteNode, 'consumers', owner.emsConsumers,
+            (name, policy) => owner.registerConsumer([name], { [name]: policy }));
+    },
+
+    /** Records each acquired queue before acquiring the next one so a partial handoff can be resumed or released. */
+    startAssignments: async function (moduleName, remoteNode, kind, registry, start) {
+        const node = NODICS.getModule(moduleName).nms.nodes[remoteNode];
+        const localNode = CONFIG.get('nodeId');
+        const configured = CONFIG.get('emsClient')?.[kind] || {};
+        for (const [name, policy] of Object.entries(configured)) {
+            if (policy?.enabled !== true || policy.runOnNode !== remoteNode) continue;
+            if (!registry[name]) await start(name, { ..._.cloneDeep(policy), tempNode: localNode });
+            const active = registry[name]?.config;
+            if (active?.runOnNode !== remoteNode || active.tempNode !== localNode) continue;
+            node.remoteData ??= {};
+            const held = node.remoteData[kind] ??= [];
+            if (!held.includes(name)) held.push(name);
+        }
+        return true;
     }
 };

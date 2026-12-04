@@ -11,6 +11,8 @@
 
 const crypto = require('crypto');
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module media/service/publication/DefaultMediaPublicationTransferService
  * @description Exports referenced Staged media and imports it into Online through media-owned providers.
@@ -23,19 +25,33 @@ module.exports = {
     init: function () { return Promise.resolve(true); },
     /** Completes media publication transfer initialization. */
     postInit: function () { return Promise.resolve(true); },
+    /** Confirms the prepared evidence receiver; ordinary caller and schema access checks still apply. */
+    providerRead: function (request, model) {
+        return model?.moduleName === 'media' && model.schemaName === 'mediaReplicationQueue';
+    },
+    /** Projects stored provider failure fields before an authorized generated read or export returns. */
+    providerResult: function (request, response, model) {
+        return this.providerRead(request, model) && mediaPolicy.mediaProjectFailureRows(response, row => this.projectReplicationReceipt(row));
+    },
     /** Returns generated-service records. */
     items: function (response) { return response && Array.isArray(response.result) ? response.result : []; },
     /** Returns effective transfer policy. */
     policy: function () { return ((CONFIG.get('media') || {}).publication || {}); },
+    /** Admits each mandatory transfer bound before consulting the provider or decoding incoming content. */
+    transferPolicy: function (policy = this.policy()) {
+        for (const key of ['maximumAssets', 'maximumAssetBytes', 'maximumTotalBytes']) mediaPolicy.mediaPublicationLimit(policy, key);
+        return policy;
+    },
     /** Returns role-based production topology policy for target imports and replication. */
     topology: function () {
         let policy = this.policy();
         let topology = Object.assign({}, policy.topology || {});
         topology.policy = topology.policy || (topology.replicationEnabled ? 'PRIMARY_FIRST_WITH_DR_RECONCILIATION' : 'PRIMARY_ONLY');
-        topology.activeLocationRole = topology.activeLocationRole || 'ACTIVE_PROD_MEDIA_LOCATION';
-        topology.replicationLocationRole = topology.replicationLocationRole || 'REPLICATION_PROD_MEDIA_LOCATION';
-        topology.retryDelaySeconds = Number(topology.retryDelaySeconds || 300);
-        topology.maxRetryAttempts = Number(topology.maxRetryAttempts || 10);
+        topology.activeLocationRole = mediaPolicy.mediaPolicyText(topology, 'topology', 'activeLocationRole');
+        topology.replicationLocationRole = mediaPolicy.mediaPolicyText(topology, 'topology', 'replicationLocationRole');
+        if (topology.activeLocationRole === topology.replicationLocationRole) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media replication locations must have distinct roles');
+        topology.retryDelaySeconds = mediaPolicy.mediaPolicyInteger(topology, 'topology', 'retryDelaySeconds');
+        topology.maxRetryAttempts = mediaPolicy.mediaPolicyInteger(topology, 'topology', 'maxRetryAttempts');
         return topology;
     },
     /** Calculates the declared payload checksum. */
@@ -46,11 +62,11 @@ module.exports = {
     },
     /** Normalizes redacted error details for operator-visible receipts. */
     errorCode: function (error) {
-        return error && (error.code || error.name) || 'MEDIA_REPLICATION_FAILED';
+        return mediaPolicy.mediaFailureEvidence(error, 'MEDIA_REPLICATION_FAILED').failureCode;
     },
     /** Normalizes redacted error text without exposing provider paths or secrets. */
     errorMessage: function (error) {
-        return String(error && error.message || error || 'Media replication failed').slice(0, 500);
+        return mediaPolicy.mediaFailureEvidence(error, 'MEDIA_REPLICATION_FAILED').failureMessage;
     },
     /** Builds a request for publication evidence that must not join the caller's CMS transaction. */
     evidenceRequest: function (request, extension) {
@@ -63,26 +79,30 @@ module.exports = {
     },
     /** Exports only explicitly referenced READY media without provider paths or credentials. */
     exportReferenced: async function (mediaCodes, request) {
-        if (this.policy().versionProviderEnabled === true) return this.exportCurrentReferenced(mediaCodes, request);
+        const policy = this.policy();
+        const retained = SERVICE.DefaultMediaRetainedPublicationService;
+        if (await mediaPolicy.mediaRetainedPublicationEnabled(request, policy, retained))
+            return this.exportCurrentReferenced(mediaCodes, request);
+        this.transferPolicy(policy);
         let codes = Array.from(new Set([].concat(mediaCodes || []).filter(Boolean))).sort();
-        let policy = this.policy();
-        if (codes.length > Number(policy.maximumAssets || 100)) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication asset boundary exceeded');
+        if (codes.length > policy.maximumAssets) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication asset boundary exceeded');
         let assets = [];
         let total = 0;
         for (let code of codes) {
             let media = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: code, active: true, status: 'READY' }, searchOptions: { limit: 2 } }));
+                query: { code: code, active: true, status: 'READY' }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
             if (media.length !== 1) throw new CLASSES.NodicsError('ERR_MED_00013', 'Referenced media is unavailable or ambiguous: ' + code);
             media = media[0];
-            let maximumAsset = Number(policy.maximumAssetBytes || 52428800);
+            const maximumAsset = Math.min(policy.maximumAssetBytes, policy.maximumTotalBytes - total);
+            if (maximumAsset < 1) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total boundary exceeded');
             let buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ providerCode: media.providerCode,
                 storageKey: media.storageKey, maximumBytes: maximumAsset });
+            if (!Buffer.isBuffer(buffer) || buffer.length > maximumAsset) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication byte boundary exceeded');
             let algorithm = media.checksumAlgorithm || 'sha256';
             if (!media.checksum || this.checksum(buffer, algorithm) !== media.checksum) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Referenced media checksum validation failed');
             }
             total += buffer.length;
-            if (total > Number(policy.maximumTotalBytes || 104857600)) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total boundary exceeded');
             assets.push({ code: media.code, name: media.name, description: media.description, folderCode: media.folderCode,
                 formatCode: media.formatCode, originalFileName: media.originalFileName, mimeType: media.mimeType,
                 sizeBytes: buffer.length, checksum: media.checksum, checksumAlgorithm: algorithm, access: media.access,
@@ -97,12 +117,12 @@ module.exports = {
     exportCurrentReferenced: async function (mediaCodes, request) {
         const retained = SERVICE.DefaultMediaRetainedPublicationService;
         if (!retained) throw new CLASSES.NodicsError('ERR_MED_00014', 'Qualified Media export owner is unavailable');
-        retained.assertScope(request, 'STAGED');
+        await retained.assertScope(request, 'STAGED');
         retained.assertVersionedSource(request);
-        retained.transactionScope(request);
-        const policy = this.policy();
+        const policy = this.transferPolicy();
+        await retained.transactionScope(request);
         const codes = Array.from(new Set([].concat(mediaCodes || []).filter(Boolean))).sort();
-        if (codes.length > Number(policy.maximumAssets || 100) || codes.some(code => typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/.test(code))) {
+        if (codes.length > policy.maximumAssets || codes.some(code => typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/.test(code))) {
             throw new CLASSES.NodicsError('ERR_MED_00012', 'Invalid Media publication asset selection');
         }
         const assets = [];
@@ -123,8 +143,11 @@ module.exports = {
             if (!Number.isSafeInteger(asset.versionId) || asset.versionId < 0) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Exact current referenced Media version is unavailable');
             }
+            const remaining = Math.min(policy.maximumAssetBytes, policy.maximumTotalBytes - total);
+            if (remaining < 1) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total boundary exceeded');
             const buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ providerCode: media.providerCode,
-                storageKey: media.storageKey, maximumBytes: Number(policy.maximumAssetBytes || 52428800) });
+                storageKey: media.storageKey, maximumBytes: remaining });
+            if (!Buffer.isBuffer(buffer) || buffer.length > remaining) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total or asset boundary exceeded');
             retained.validateBytes(asset, buffer);
             const fresh = await read();
             if (fresh.providerCode !== media.providerCode || fresh.storageKey !== media.storageKey ||
@@ -132,7 +155,6 @@ module.exports = {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Referenced Media changed during exact export');
             }
             total += buffer.length;
-            if (total > Number(policy.maximumTotalBytes || 104857600)) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total boundary exceeded');
             assets.push({ ...asset, publicationCode: request.publicationCode, manifestCode: request.manifestCode,
                 contentBase64: buffer.toString('base64') });
         }
@@ -156,20 +178,25 @@ module.exports = {
             let response = await SERVICE.DefaultMediaPlacementService.save(this.evidenceRequest(request, {
                 tenant: request.tenant, authData: request.authData, query: { code: code }, model: model
             }));
+            if (!response || response.success === false || response.acknowledged === false ||
+                response.error || response.errors?.length || /^ERR_/.test(response.code || '')) throw response;
             return response && Array.isArray(response.result) ? response.result[0] : model;
         } catch (error) {
-            if (SERVICE.DefaultLoggerService && typeof SERVICE.DefaultLoggerService.warn === 'function') {
-                SERVICE.DefaultLoggerService.warn('Media placement evidence could not be saved', { code: code, error: this.errorCode(error) });
-            }
+            this.LOG.warn('Media placement evidence could not be saved', { placementCode: code, failureCode: this.errorCode(error) });
             return undefined;
         }
+    },
+    /** Retains stored retry evidence while safely projecting historical provider diagnostics. */
+    projectReplicationReceipt: function (receipt) {
+        if (!Object.hasOwn(receipt, 'failureCode') && !Object.hasOwn(receipt, 'failureMessage')) return receipt;
+        return { ...receipt, ...mediaPolicy.mediaFailureEvidence({ code: receipt.failureCode }, 'MEDIA_REPLICATION_FAILED') };
     },
     /** Records a durable replication obligation when the replication target cannot be synchronized now. */
     recordReplicationFailure: async function (asset, activeMedia, request, error) {
         if (!SERVICE.DefaultMediaReplicationQueueService || typeof SERVICE.DefaultMediaReplicationQueueService.save !== 'function') return undefined;
         let topology = this.topology();
         let retryCount = Number(request.retryCount || 0);
-        let delay = Math.max(1, Number(topology.retryDelaySeconds || 300));
+        let delay = topology.retryDelaySeconds;
         let code = this.recordCode([asset.code, asset.checksum, asset.manifestCode || request.manifestCode || request.correlationId,
             topology.activeLocationRole, topology.replicationLocationRole]);
         let model = { code: code, active: true, mediaCode: asset.code, mediaChecksum: asset.checksum,
@@ -188,7 +215,7 @@ module.exports = {
             failureCode: this.errorCode(error), failureMessage: this.errorMessage(error),
             retryCount: retryCount,
             nextRetryAt: new Date(Date.now() + delay * 1000),
-            status: retryCount >= Number(topology.maxRetryAttempts || 10) ? 'REPLICATION_ESCALATED' : 'REPLICATION_RETRY_SCHEDULED',
+            status: retryCount >= topology.maxRetryAttempts ? 'REPLICATION_ESCALATED' : 'REPLICATION_RETRY_SCHEDULED',
             evidence: { correlationId: request.correlationId || request.requestId,
                 operationKey: request.publicationOperationKey,
                 publicationPolicy: topology.policy,
@@ -196,7 +223,7 @@ module.exports = {
         let response = await SERVICE.DefaultMediaReplicationQueueService.save(this.evidenceRequest(request, {
             tenant: request.tenant, authData: request.authData, query: { code: code }, model: model
         }));
-        return response && Array.isArray(response.result) ? response.result[0] : model;
+        return this.projectReplicationReceipt(this.items(response)[0] || model);
     },
     /** Marks one replication obligation synchronized after a successful target placement. */
     markReplicationSynchronized: async function (asset, replicationMedia, request) {
@@ -225,10 +252,15 @@ module.exports = {
         let response = await SERVICE.DefaultMediaReplicationQueueService.save(this.evidenceRequest(request, {
             tenant: request.tenant, authData: request.authData, query: { code: code }, model: model
         }));
-        return response && Array.isArray(response.result) ? response.result[0] : model;
+        return this.projectReplicationReceipt(this.items(response)[0] || model);
     },
     /** Stores one physical target copy without changing the logical Online media identity. */
     storePlacementCopy: async function (asset, buffer, request, providerCode, sourceMedia) {
+        const size = Buffer.isBuffer(buffer) ? buffer.length : asset.sizeBytes;
+        const maximum = mediaPolicy.mediaPublicationLimit(this.policy(), 'maximumAssetBytes');
+        if (!Number.isSafeInteger(size) || size < 1 || size > maximum || (!buffer && !sourceMedia?.storageKey)) {
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Media placement size or source is unavailable');
+        }
         let storage = await SERVICE.DefaultMediaStorageProviderRegistryService.transfer({ tenant: request.tenant,
             authData: request.authData, enterpriseCode: asset.enterpriseCode, targetProviderCode: providerCode,
             sourceProviderCode: sourceMedia && sourceMedia.providerCode,
@@ -236,28 +268,33 @@ module.exports = {
             folderCode: asset.folderCode || 'default', formatCode: asset.formatCode || 'original',
             mediaCode: sourceMedia?.retained ? this.recordCode([asset.code, asset.manifestCode]) : asset.code,
             fileName: asset.originalFileName, originalFileName: asset.originalFileName,
-            mimeType: asset.mimeType, sizeBytes: buffer.length, maximumBytes: buffer.length, buffer: buffer });
+            mimeType: asset.mimeType, sizeBytes: size, maximumBytes: size, buffer: buffer });
         return Object.assign({ code: asset.code, checksum: asset.checksum, checksumAlgorithm: asset.checksumAlgorithm,
             folderCode: asset.folderCode, formatCode: asset.formatCode }, storage);
     },
     /** Imports path-free assets idempotently; Online generates its own provider locator. */
     importReferenced: async function (assets, request) {
-        let policy = this.policy();
+        let policy = this.transferPolicy();
         assets = [].concat(assets || []);
-        if (assets.length > Number(policy.maximumAssets || 100)) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication asset boundary exceeded');
+        if (assets.length > policy.maximumAssets) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication asset boundary exceeded');
         let imported = [];
         let total = 0;
         for (let asset of assets) {
-            let buffer = Buffer.from(String(asset.contentBase64 || ''), 'base64');
+            const remaining = Math.min(policy.maximumAssetBytes, policy.maximumTotalBytes - total);
+            if (!asset || typeof asset.contentBase64 !== 'string' || asset.contentBase64.length > 4 * Math.ceil(remaining / 3) ||
+                !Number.isSafeInteger(Number(asset.sizeBytes)) || Number(asset.sizeBytes) < 1 || Number(asset.sizeBytes) > remaining) {
+                throw new CLASSES.NodicsError('ERR_MED_00014', 'Published media payload exceeds its declared boundary');
+            }
+            let buffer = Buffer.from(asset.contentBase64, 'base64');
             total += buffer.length;
             if (!buffer.length || buffer.length !== Number(asset.sizeBytes) ||
-                buffer.length > Number(policy.maximumAssetBytes || 52428800) ||
-                total > Number(policy.maximumTotalBytes || 104857600) ||
+                buffer.length > policy.maximumAssetBytes ||
+                total > policy.maximumTotalBytes ||
                 this.checksum(buffer, asset.checksumAlgorithm) !== asset.checksum) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Published media payload integrity validation failed');
             }
             let existing = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: asset.code }, searchOptions: { limit: 2 } }));
+                query: { code: asset.code }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
             if (existing.length > 1) throw new CLASSES.NodicsError('ERR_MED_00015', 'Online media identity conflict');
             let activeMedia;
             if (existing.length === 1 && existing[0].checksum === asset.checksum) {
@@ -275,7 +312,7 @@ module.exports = {
                 enterpriseCode: asset.enterpriseCode, businessPurpose: asset.businessPurpose || 'CMS_PUBLICATION',
                 ownerType: asset.ownerType || 'CMS_PUBLICATION_ASSET',
                 ownerReference: asset.ownerReference || asset.checksum, reusable: asset.reusable !== false,
-                retentionUntil: asset.retentionUntil || new Date(Date.now() + Number(policy.retentionDays || 7) * 86400000),
+                retentionUntil: asset.retentionUntil || new Date(Date.now() + mediaPolicy.mediaPolicyInteger(policy, 'publication', 'retentionDays', 0) * 86400000),
                 files: [{ fieldName: 'publication', originalFileName: asset.originalFileName,
                     mimeType: asset.mimeType, sizeBytes: buffer.length, buffer: buffer }] });
             imported.push(activeMedia);
@@ -323,16 +360,20 @@ module.exports = {
             return this.markReplicationSynchronized(asset, replicationMedia, request);
         } catch (error) {
             let queued = await this.recordReplicationFailure(asset, activeMedia, request, error);
-            if (topology.strictReplication === true || topology.policy === 'STRICT_PROD_WITH_DR') throw error;
+            if (topology.strictReplication === true || topology.policy === 'STRICT_PROD_WITH_DR') {
+                const failure = new CLASSES.NodicsError('ERR_MED_00022', this.errorMessage(error));
+                failure.code = this.errorCode(error);
+                throw failure;
+            }
             return queued;
         }
     },
     /** Distinguishes a retained Online manifest from generic transfer manifests on the same runtime. */
     usesRetainedReplication: async function (manifestCode, request) {
         const policy = this.policy();
-        if (policy.runtimeRole !== 'ONLINE' || policy.versionProviderEnabled !== true ||
-            !/^[a-f0-9]{64}$/.test(manifestCode || '')) return false;
+        if (policy.runtimeRole !== 'ONLINE' || !/^[a-f0-9]{64}$/.test(manifestCode || '')) return false;
         const manifests = SERVICE.DefaultMediaRetainedPublicationService;
+        if (!await mediaPolicy.mediaRetainedPublicationEnabled(request, policy, manifests)) return false;
         const manifest = await manifests.one(SERVICE.DefaultMediaTransferManifestService, { code: manifestCode }, request);
         return Boolean(manifest?.artifacts?.asset);
     },
@@ -375,7 +416,7 @@ module.exports = {
                 continue;
             }
             let existing = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: asset.code, checksum: asset.checksum }, searchOptions: { limit: 2 } }));
+                query: { code: asset.code, checksum: asset.checksum }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
             if (existing.length !== 1) {
                 await this.recordReplicationFailure(asset, undefined, request,
                     new CLASSES.NodicsError('ERR_MED_00013', 'Active media is unavailable for replication replay'));
@@ -387,7 +428,7 @@ module.exports = {
             if (!buffer.length && activeMedia.providerCode && activeMedia.storageKey &&
                 SERVICE.DefaultMediaStorageProviderRegistryService &&
                 typeof SERVICE.DefaultMediaStorageProviderRegistryService.read === 'function') {
-                buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ providerCode: activeMedia.providerCode,
+                buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ tenant: request.tenant, authData: request.authData, providerCode: activeMedia.providerCode,
                     storageKey: activeMedia.storageKey, maximumBytes: Number(asset.sizeBytes || 0) || undefined });
             }
             if (!buffer.length || buffer.length !== Number(asset.sizeBytes) ||
@@ -416,12 +457,13 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_MED_00024', 'Media replication queue service is unavailable');
         }
         let statuses = request.statuses || ['REPLICATION_PENDING', 'REPLICATION_FAILED', 'REPLICATION_RETRY_SCHEDULED'];
-        let maximum = Math.min(Number(request.batchSize || 100), 500);
+        let maximum = mediaPolicy.mediaOperationalPageSize(request.batchSize);
         let now = request.now ? new Date(request.now) : new Date();
         let response = await SERVICE.DefaultMediaReplicationQueueService.get({ tenant: request.tenant, authData: request.authData,
             query: { active: true, status: { $in: statuses }, $or: [{ nextRetryAt: { $lte: now } }, { nextRetryAt: { $exists: false } }] },
-            searchOptions: { limit: maximum } });
-        let rows = this.items(response);
+            searchOptions: { pageNumber: 1, pageSize: maximum } });
+        if (!mediaPolicy.mediaPageConfirmed(response, response?.result, maximum)) throw new CLASSES.NodicsError('ERR_MED_00024', 'Media replication queue read could not be confirmed');
+        let rows = response.result;
         let result = { scanned: rows.length, synchronized: 0, queued: 0, skipped: 0, escalated: 0,
             status: 'MEDIA_REPLICATION_RETRY_COMPLETE' };
         for (let row of rows) {
@@ -445,7 +487,7 @@ module.exports = {
                 continue;
             }
             let active = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: row.mediaCode, checksum: row.mediaChecksum }, searchOptions: { limit: 2 } }));
+                query: { code: row.mediaCode, checksum: row.mediaChecksum }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
             if (active.length !== 1 || !active[0].storageKey) {
                 let missingAsset = { code: row.mediaCode, checksum: row.mediaChecksum, checksumAlgorithm: row.checksumAlgorithm,
                     ownerModule: row.ownerModule, ownerType: row.ownerType, ownerReference: row.ownerReference,
@@ -466,7 +508,7 @@ module.exports = {
                 ownerType: row.ownerType || media.ownerType, ownerReference: row.ownerReference || media.ownerReference,
                 publicationType: row.publicationType, publicationCode: row.publicationCode, manifestCode: row.manifestCode };
             try {
-                let target = await this.storePlacementCopy(asset, { length: Number(media.sizeBytes || 0) }, request,
+                let target = await this.storePlacementCopy(asset, undefined, request,
                     row.replicationProviderCode || this.topology().replicationProviderCode, {
                         providerCode: row.activeProviderCode || media.providerCode,
                         storageKey: row.sourceStorageKey || media.storageKey
@@ -492,18 +534,20 @@ module.exports = {
     },
     /** Deletes only expired Online copies owned by publication and absent from the CMS protected reference set. */
     collectGarbage: async function (request) {
-        if (SERVICE.DefaultMediaLifecycleCoordinationService) SERVICE.DefaultMediaLifecycleCoordinationService.assertPhysicalCleanup(request);
+        if (SERVICE.DefaultMediaLifecycleCoordinationService) await SERVICE.DefaultMediaLifecycleCoordinationService.assertPhysicalCleanup(request);
         let policy = this.policy();
         let protectedCodes = new Set([].concat(request.protectedMediaCodes || []).filter(Boolean));
-        let maximum = Number(policy.garbageCollectionBatchSize || 100);
-        let rows = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-            query: { businessPurpose: 'CMS_PUBLICATION', status: 'READY' }, searchOptions: { limit: maximum + 1 } }));
-        if (rows.length > maximum) throw new CLASSES.NodicsError('ERR_MED_00020', 'Published media garbage collection batch boundary exceeded');
-        let now = new Date(request.now || Date.now());
+        let maximum = mediaPolicy.mediaPolicyInteger(policy, 'publication', 'garbageCollectionBatchSize');
+        let response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
+            query: { businessPurpose: 'CMS_PUBLICATION', status: 'READY' }, searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
+        const rows = response?.result;
+        if (!mediaPolicy.mediaPageConfirmed(response, rows, maximum, true)) throw new CLASSES.NodicsError('ERR_MED_00020', 'Published media garbage collection batch boundary exceeded');
+        const now = new Date(request.now === undefined ? Date.now() : mediaPolicy.mediaTimestamp(request.now));
         let result = { scanned: rows.length, protected: 0, retained: 0, deleted: 0, deletedMediaCodes: [] };
         for (let media of rows) {
             if (protectedCodes.has(media.code)) { result.protected += 1; continue; }
-            if (media.legalHold === true || !media.retentionUntil || new Date(media.retentionUntil).getTime() > now.getTime()) {
+            const elapsed = mediaPolicy.mediaTimestamp(media.retentionUntil) <= now.getTime();
+            if (media.legalHold === true || !elapsed) {
                 result.retained += 1; continue;
             }
             if (request.dryRun === true) { result.retained += 1; continue; }

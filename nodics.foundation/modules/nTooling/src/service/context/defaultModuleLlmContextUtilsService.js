@@ -13,12 +13,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Enum = require('../../../../nConfig/bin/enum');
+const enumService = require('../../../../nConfig/src/service/defaultEnumService');
+const { isUnlinkedOwnedPath } = require('../../../../nConfig/src/utils/utils');
 const toolingProperties = require('../../../config/properties');
 
 /**
  * @module nTooling/service/context/defaultModuleLlmContextUtilsService
  * @description Shared project-aware discovery, ownership, schema bootstrap, fingerprint, and generated-directory utilities used by Nodics context and metadata commands.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Tooling commands may compose these utilities, but project-root resolution and module ownership rules must remain consistent.
  */
@@ -48,12 +50,14 @@ module.exports = exportedService = {
 
     /** Implements isModuleDirectory as an overrideable service operation. */
     isModuleDirectory: function (directory) {
-    return fs.existsSync(path.join(directory, 'nodics.js')) &&
-        fs.existsSync(path.join(directory, 'package.json'));
+    return ['nodics.js', 'package.json'].every(name => {
+        const file = path.join(directory, name);
+        return isUnlinkedOwnedPath(directory, file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile();
+    });
 },
 
     /** Implements scanModules as an overrideable service operation. */
-    scanModules: function (directory = rootPath, modules = []) {
+    scanModules: function (directory = rootPath, modules = [], parentModule) {
     if (!fs.existsSync(directory)) {
         return modules;
     }
@@ -68,18 +72,22 @@ module.exports = exportedService = {
         }
 
         let entryPath = path.join(directory, entry.name);
+        let owner = parentModule;
         if ((this.isModuleDirectory || exportedService.isModuleDirectory).call(this, entryPath)) {
             let packageJson = (this.readJson || exportedService.readJson).call(this, path.join(entryPath, 'package.json'));
-            modules.push({
+            owner = {
                 name: packageJson.name || entry.name,
+                children: [],
                 index: packageJson.index,
                 description: packageJson.description,
                 path: entryPath,
                 relativePath: (this.toRelative || exportedService.toRelative).call(this, entryPath),
                 packageJson: packageJson
-            });
+            };
+            modules.push(owner);
+            if (parentModule) parentModule.children.push(owner.name);
         }
-        (this.scanModules || exportedService.scanModules).call(this, entryPath, modules);
+        (this.scanModules || exportedService.scanModules).call(this, entryPath, modules, owner);
     });
 
     return modules.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
@@ -105,10 +113,12 @@ module.exports = exportedService = {
 
     fs.readdirSync(directory, { withFileTypes: true }).forEach(entry => {
         let entryPath = path.join(directory, entry.name);
+        if ((entry.isDirectory() || entry.isSymbolicLink()) && ignoredDirectories.has(entry.name)) {
+            return;
+        }
+        if (entry.isSymbolicLink()) throw new Error('Module context source must use its owning module path');
         if (entry.isDirectory()) {
-            if (!ignoredDirectories.has(entry.name)) {
-                (this.collectFiles || exportedService.collectFiles).call(this, entryPath, matcher, files);
-            }
+            (this.collectFiles || exportedService.collectFiles).call(this, entryPath, matcher, files);
             return;
         }
         if (ignoredFiles.has(entry.name)) {
@@ -138,15 +148,17 @@ module.exports = exportedService = {
             .sort((left, right) => left.name.localeCompare(right.name))
             .forEach(entry => {
                 const entryPath = path.join(directory, entry.name);
+                if ((entry.isDirectory() || entry.isSymbolicLink()) && ignoredModuleDirectories.has(entry.name)) {
+                    return;
+                }
+                if (entry.isSymbolicLink()) throw new Error('Module context source must use its owning module path');
                 if (entry.isDirectory()) {
-                    if (ignoredModuleDirectories.has(entry.name)) {
-                        return;
-                    }
                     if (entryPath !== modulePath && (this.isModuleDirectory || exportedService.isModuleDirectory).call(this, entryPath)) {
                         return;
                     }
                     if (entry.name === 'llm') {
                         const readmePath = path.join(entryPath, 'README.md');
+                        if (!isUnlinkedOwnedPath(modulePath, readmePath)) throw new Error('Module context guide must use its owning module path');
                         if (fs.existsSync(readmePath)) {
                             files.push((this.toRelative || exportedService.toRelative).call(this, readmePath));
                         }
@@ -195,6 +207,7 @@ module.exports = exportedService = {
     }
 
     try {
+        if (!isUnlinkedOwnedPath(modulePath, schemaPath)) throw new Error('Schema source must use its owning module path');
         delete require.cache[require.resolve(schemaPath)];
         return {
             schemas: require(schemaPath) || {},
@@ -210,16 +223,7 @@ module.exports = exportedService = {
 
     /** Implements createEnumOptions as an overrideable service operation. */
     createEnumOptions: function (enumName, enumDefinition) {
-    if (!enumDefinition || !enumDefinition._options) {
-        return undefined;
-    }
-    return {
-        name: enumDefinition._options.name || enumName,
-        separator: enumDefinition._options.separator || '|',
-        ignoreCase: enumDefinition._options.ignoreCase || false,
-        freez: enumDefinition._options.freez || false,
-        endianness: enumDefinition._options.endianness
-    };
+    return enumDefinition && enumService.createEnumOptions(enumName, enumDefinition);
 },
 
     /** Implements bootstrapSchemaGlobals as an overrideable service operation. */
@@ -230,6 +234,7 @@ module.exports = exportedService = {
         if (!fs.existsSync(enumPath)) {
             return;
         }
+        if (!isUnlinkedOwnedPath(module.path, enumPath)) throw new Error('Enum source must use its owning module path');
         delete require.cache[require.resolve(enumPath)];
         let enumScript = require(enumPath);
         Object.keys(enumScript || {}).forEach(enumName => {

@@ -689,8 +689,42 @@ test("legacy refresh waits for visible indexing and refuses incomplete owner ack
   let finished=false;const pending=ingestion.ingestSource(request,dependencies).then(v=>{finished=true;return v;});
   await new Promise(resolve=>setImmediate(resolve));assert.equal(writes,1);assert.equal(finished,false);
   release({code:"SUC_SRCH_00000",result:{_shards:{successful:1,failed:0}}});assert.equal((await pending).state,"PROJECTED");
-  for(const response of [undefined,{code:"SUC_SRCH_00000",result:{}},{code:"ERR_SRCH_00000",result:{_shards:{successful:1,failed:0}}},{code:"SUC_SRCH_00000",result:{_shards:{successful:1,failed:1}}},{code:"SUC_SRCH_00000",acknowledged:false,result:{_shards:{successful:1,failed:0}}}]){
+  for(const response of [undefined,{code:"SUC_FIND_00000",result:{_shards:{successful:1,failed:0}}},
+      {code:"SUC_SRCH_00000",result:{_shards:{successful:1,failed:0}},data:{_shards:{successful:1,failed:0}}},{code:"SUC_SRCH_00000",result:{}},{code:"ERR_SRCH_00000",result:{_shards:{successful:1,failed:0}}},{code:"SUC_SRCH_00000",result:{_shards:{successful:1,failed:1}}},{code:"SUC_SRCH_00000",acknowledged:false,result:{_shards:{successful:1,failed:0}}}]){
     const before=writes;dependencies.discoveryProjectionService.doRefresh=async()=>response;await assert.rejects(ingestion.ingestSource(request,dependencies),/VISIBILITY_UNCONFIRMED/);assert.equal(writes,before+1);
   }
   assert.equal(require('../../../../nodics.discovery/modules/discoveryProjection/src/search/indexes').discoveryProjection.discoveryDocumentProjection.cache.enabled,false);
+});
+
+test("runtime retrieval projects the inherited gate and rechecks an independent deny before returning evidence", async t => {
+  const owner = require("../src/service/defaultCopilotKnowledgeRuntimeService");
+  const previous = { SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete global[name];
+      else global[name] = value;
+    }
+  });
+  const configuration = {
+    knowledge: { ingestion: { enabled: true }, retrieval: { defaultSize: 10 } },
+  };
+  const scoped = {
+    ...owner,
+    configuration: () => configuration,
+    securityContext: () => ({ channel: "EMPLOYEE", tenant: "enterpriseTenant" }),
+    groupScope: () => ({ registry: { sources: [] } }),
+  };
+  global.CLASSES = { NodicsError: class extends Error {} };
+  global.SERVICE = {
+    DefaultCopilotKnowledgeRetrievalService: {
+      search: async input => {
+        assert.equal(input.configuration.enabled, true);
+        assert.equal(input.configuration.defaultSize, 10);
+        configuration.knowledge.retrieval.enabled = false;
+        input.assertCurrent();
+        assert.fail("A newly disabled read must not return evidence");
+      },
+    },
+  };
+  await assert.rejects(scoped.search({ indexTenant: "enterpriseTenant" }), /ERR_CPK_00014/);
 });

@@ -191,7 +191,9 @@ module.exports = {
       prompt: String(source.prompt).trim(),
       conversationId: source.conversationId || null,
       channel: source.channel || "axis",
-      locale: source.locale || "en",
+      locale: source.locale || (typeof CONFIG === "undefined"
+        ? require("../../config/properties").copilot.core.defaultLocale
+        : CONFIG.get("copilot", source.tenant)?.core?.defaultLocale),
       permissions: Array.isArray(source.permissions)
         ? source.permissions.slice()
         : [],

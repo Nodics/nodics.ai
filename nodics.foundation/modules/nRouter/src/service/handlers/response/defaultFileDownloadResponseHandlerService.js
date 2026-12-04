@@ -14,7 +14,7 @@
  * @description Response handler for routes that return downloadable files instead of
  * JSON payloads.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this handler through router configuration to
  * enforce file authorization, custom headers, streaming, or audit behavior.
  *
@@ -69,13 +69,13 @@ module.exports = exportedService = {
      * @returns {void}
      * @sideEffects Writes a file download HTTP response.
      */
-    handleSuccess: function (request, response, success) {
+    handleSuccess: function (request, response, success, _route, authenticated) {
         if (!success || !success.filePath) {
             (this.handleError || exportedService.handleError).call(this, request, response, this.normalizeError({
                 code: 'ERR_SYS_00000',
                 responseCode: '500',
                 message: 'File download response is missing filePath'
-            }));
+            }), authenticated);
             return;
         }
         if (success.mimeType && response.type) {
@@ -85,7 +85,7 @@ module.exports = exportedService = {
             response.set('Cache-Control', success.cacheControl);
         }
         let fileName = (this.safeHeaderFileName || exportedService.safeHeaderFileName).call(this, success.fileName || success.originalFileName || success.name);
-        let transferCallback = (this.handleTransferCallback || exportedService.handleTransferCallback).call(this, request, response);
+        let transferCallback = (this.handleTransferCallback || exportedService.handleTransferCallback).call(this, request, response, authenticated);
         if (fileName) {
             response.download(success.filePath, fileName, transferCallback);
         } else {
@@ -101,7 +101,7 @@ module.exports = exportedService = {
      * @param {Object} error Error produced by pipeline execution.
      * @returns {void}
      */
-    handleError: function (request, response, error) {
+    handleError: function (request, response, error, authenticated) {
         if (SERVICE.DefaultRouterOperationService?.sendPrivateError(request, response, error)) return;
         error = (this.normalizeError || exportedService.normalizeError).call(this, error);
         if (this.LOG && this.LOG.error) {
@@ -110,8 +110,9 @@ module.exports = exportedService = {
         if (response.headersSent) {
             return;
         }
-        response.status((this.toHttpStatus || exportedService.toHttpStatus).call(this, error.responseCode));
-        response.json((this.publicError || exportedService.publicError).call(this, error));
+        const projection = (this.publicError || exportedService.publicError).call(this, error, authenticated);
+        response.status((this.toHttpStatus || exportedService.toHttpStatus).call(this, projection.responseCode));
+        response.json(projection);
     },
 
     /**
@@ -122,10 +123,10 @@ module.exports = exportedService = {
      * @param {Object} response Express response.
      * @returns {Function} Express download callback.
      */
-    handleTransferCallback: function (request, response) {
+    handleTransferCallback: function (request, response, authenticated) {
         return error => {
             if (error) {
-                (this.handleError || exportedService.handleError).call(this, request, response, error);
+                (this.handleError || exportedService.handleError).call(this, request, response, error, authenticated);
             }
         };
     },
@@ -137,19 +138,14 @@ module.exports = exportedService = {
      * @param {Error|Object} error Error produced by routing or transfer.
      * @returns {Object} Public error object.
      */
-    publicError: function (error) {
+    publicError: function (error, authenticated) {
         if (typeof SERVICE !== 'undefined' &&
             SERVICE &&
             SERVICE.DefaultJsonResponseHandlerService &&
             SERVICE.DefaultJsonResponseHandlerService.publicError) {
-            return SERVICE.DefaultJsonResponseHandlerService.publicError(error);
+            return SERVICE.DefaultJsonResponseHandlerService.publicError(error, authenticated);
         }
-        return {
-            responseCode: error.responseCode || '500',
-            code: error.code || error.defaultCode || 'ERR_SYS_00000',
-            name: error.name || 'Error',
-            message: error.message || 'File download failed'
-        };
+        return SERVICE.DefaultRouterOperationService.publicStatusError(error);
     },
 
     /**

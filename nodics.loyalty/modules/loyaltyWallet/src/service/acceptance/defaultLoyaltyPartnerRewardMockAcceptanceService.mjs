@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module loyaltyWallet/acceptance @description Bounded installed Local simulated conversion acceptance. @owner loyaltyWallet @layer tooling */
+/**
+ * @module loyaltyWallet/acceptance
+ * @description Bounded installed Local simulated conversion acceptance.
+ * @layer service
+ * @owner loyaltyWallet
+ * @override Extend the runner through its existing acceptance inputs and preserve the loyaltyWallet receiver
+ *   checks.
+ */
 import { open } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";

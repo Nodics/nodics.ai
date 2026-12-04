@@ -32,11 +32,24 @@ The existing structured `/customer/signup` contract remains compatible.
 Anonymous browser consumers use `POST /customer/browser/register`, never the
 service-authenticated form route or an embedded service credential. The existing
 Customer browser controller enforces its exact credentialed origin policy and
-no-store response. `profileCustomerRegistrationForm.browser.enabled` defaults to
-false. Deployments may opt in; request and identity rate bounds remain Profile
-defaults and always use the distributed limiter. The server fixes placement to
-the configured default Tenant and Enterprise, rejects foreign selectors and
-rechecks active placement, policy and origin before its existing signup pipeline.
+no-store response. Profile separately requires a current browser signup
+admission for the selected application and canonical Enterprise. The record
+references already admitted nRouter endpoint aliases. The service resolves the
+request's exact origin against that existing topology and refuses ambiguity,
+disabled admission and inactive applications. Origins, auth enrollment and
+application discovery alone grant no signup. A deliberate legacy
+`profileCustomerRegistrationForm.browser.enabled: true` is honored only when
+there is no matching stored decision. A disabled matching record takes precedence.
+
+Request and identity rate bounds remain Profile defaults and always use the
+distributed limiter. The server fixes placement to the configured default Tenant
+and Enterprise, rejects foreign selectors and rechecks the admission revision,
+placement and origin before its existing signup pipeline. Configure admission
+through the native Profile administrator's `POST /identity/browser-signup/inspect`
+and `POST /identity/browser-signup/configure` commands or an explicit, reviewed
+application Sample. Configure uses an expected revision and needs the existing
+`profile.customer.register` permission plus fresh native administrator authority.
+A Sample installs only missing records and preserves an existing decision.
 Account creation issues no session and does not verify a contact address.
 Lost acknowledgements are reconciled through normal sign-in, without automatic
 registration replay. Both browser and service routes strip caller privilege fields.

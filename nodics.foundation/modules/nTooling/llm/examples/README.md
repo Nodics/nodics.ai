@@ -81,7 +81,7 @@ the mandatory final review rather than treating a root test as their acceptance.
 ## Additional capability selections
 
 A generated server with selected environment `preview` and server `worker`
-declares `activeModules: { groups: [], modules: ['applicationCore'] }` when the
+sets its package’s `nodics.activeModules` to `{ groups: [], modules: ['applicationCore'] }` when the
 operator selects that application module. It does not repeat `preview` or
 `worker`. With no optional modules/providers, `modules` remains empty. nConfig
 keeps the selected topology active; unrelated capabilities remain unselected.
@@ -101,7 +101,7 @@ Acceptance consumers read the selected environment through nTooling, then use
 Override an ambiguous role with an explicit server selection; reuse its port and
 launch descriptor rather than repeating either in environment acceptance metadata.
 
-nAuth owns `bootstrapIdentity` bindings. Customer projects may supply
+Profile owns the `bootstrapIdentity` bindings for its initial identity data. nAuth owns the runtime API-key binding and validates the effective bootstrap credentials. Customer projects may supply
 administrator bootstrap values through governed project/environment/server/node
 configuration or future runtime credential authority, but authored source must
 not carry live literal credentials. The value must meet nAuth strength policy.
@@ -109,3 +109,23 @@ Service credentials, signing/digest material and binding fallbacks retain
 deployment-input requirements. No credential values belong in examples,
 diagnostics or published documentation. Configuration changes apply to future
 initialization; existing accounts require Profile password operations.
+
+Acceptance input example: a partner may place the existing named profile
+`{"commercePublication":{"catalogs":{"$config":"replace","value":[]}}}` in
+`test/fixtures/acceptance.json` only when intentionally selecting an empty
+scenario. A real catalogue supplies independent productCodes and complete approved
+publication tuples; an empty array supplies no qualification. Environment-specific
+receipts belong in `test/fixtures/acceptance/<environment>.json`. Use existing
+`$config: "composition"` with `field: "projectPacks"` for selected pack facts,
+and existing `$config: "replace"` for an intentional complete replacement.
+Run the unchanged owner command with its existing named profile; missing receipt
+coverage must fail. See the [contract](../contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+A reference module may select an already reviewed plan with
+`publish.setup.observation.plans.reviewed = { moduleName: "partner.reference",
+path: "test/evidence/setup-observation/reviewed.json", checksum: "<exact-sha256>",
+revision: 1 }`. Keep the actual envelope outside config, retain the exact hash
+and let nPublish read only that selected file. This is an illustrative pin, not
+approved evidence or permission to enable receivers. Reject a plan envelope under
+config even when its JSON shape is valid; reject extra permission/default fields
+on the scalar reference. Later deployment selections still use existing layers.

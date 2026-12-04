@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module loyaltyWallet/test/loyaltyReservationDecision.test
+ * @description Checks governed reservation decision admission, including unmatched and revoked callers.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -19,6 +27,7 @@ const transaction = require('../src/service/defaultLoyaltyTransactionService');
 const clone = structuredClone;
 
 /** Actual owner services with isolated generated storage and optimistic atomic commit/rollback. */
+const loadLoyaltyPolicy = require("../../../test/helpers/effectiveLoyaltyPolicy.cjs");
 function fixture(available = '49.00') {
   require('./helpers/runtimeEnums')();
   global.UTILS = { createModelName: name => name + 'Model' };
@@ -28,8 +37,8 @@ function fixture(available = '49.00') {
   const grant = { tenant: 't', serviceId: 'commerce', entCode: 'platform', projectCode: 'project',
     environmentCode: 'Test', serverCode: 'commerce', instanceCode: 'instance', assignmentCode: 'assignment' };
   loyalty.reservationDecisions = { callers: [grant], maximumLedgerEntries: 10000 };
-  global.CONFIG = { get: key => key === 'loyalty' ? loyalty : key === 'databaseTransactions'
-    ? { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } : undefined };
+  global.CONFIG = { get: key => key === 'loyalty' ? loyalty : key === 'database'
+    ? { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } } : undefined };
   const request = { tenant: 't', authData: { tenant: 't', principalType: 'service', tokenType: 'service',
     serviceId: grant.serviceId, entCode: grant.entCode, runtimeScope: grant, runtimeInstanceId: grant.instanceCode,
     modules: ['loyaltyApi'], permissions: ['loyalty.rewards.reserve', 'loyalty.rewards.release', 'loyalty.wallet.read'] }, walletCode: 'wallet',
@@ -40,7 +49,7 @@ function fixture(available = '49.00') {
     entryType: 'EARN', amount: available };
   let db = { Balance: [{ ...operations.initialBalance(request), available, earned: available, revision: 1 }],
     Ledger: [genesis], Reservation: [], Decision: [], Redemption: [] };
-  let version = 0, loseCommit = false, failWrite, corruptRead = false;
+  let version = 0, loseCommit = false, failWrite, corruptRead = false, governedEntries, revoked = false;
   const database = {}, models = {};
   for (const [moduleName, schema] of [['loyaltyReservation', 'rewardReservationDecision'], ['loyaltyReservation', 'rewardReservation'],
     ['loyaltyWallet', 'loyaltyWalletRewardBalance'], ['loyaltyLedger', 'rewardLedgerEntry']]) {
@@ -53,6 +62,14 @@ function fixture(available = '49.00') {
     DefaultLoyaltyRewardOperationService: operations, DefaultLoyaltyReservationDecisionService: decisions,
     DefaultLoyaltyTransactionService: transaction,
     DefaultServiceTokenService: require('../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService'),
+    DefaultRuntimeReceiverApprovalService: {
+      open: async (_request, owner, scope) => {
+        assert.equal(owner, 'loyaltyWallet'); assert.equal(scope, 'reservationDecisions');
+        if (revoked) throw Error('Reservation caller approval revoked');
+        return { entries: clone(governedEntries ?? loyalty.reservationDecisions.callers ?? []) };
+      },
+      assertCurrent: async () => { if (revoked) throw Error('Reservation caller approval revoked'); }
+    },
     DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: [{ unique: true, key: { code: 1 } }] }) },
     DefaultDatabaseTransactionService: {
       capabilities: () => ({ multiRecordAtomic: true, contextPropagation: true }), resolve: () => ({ database }),
@@ -74,28 +91,46 @@ function fixture(available = '49.00') {
     const matches = (row, q) => Object.entries(q || {}).every(([k,v]) => same(row[k], v));
     SERVICE['Default' + suffix + 'Service'] = {
       get: async r => { const result = clone(rows(r).filter(row => matches(row, r.query)));
-        return { code: 'SUC_READ', count: corruptRead ? undefined : result.length, result }; },
+        return { code: 'SUC_FIND_00000', count: corruptRead ? undefined : result.length, result }; },
       save: async r => {
         assert.ok(r.transactionContext, 'every accounting/decision write uses the canonical transaction token');
         if (table === failWrite) throw Error('write failed');
         if (rows(r).some(row => row.code === r.model.code)) throw Error('duplicate code');
         if (table === 'Decision') assert.equal(r.options.insertOnly, true);
         rows(r).push(clone(r.model)); r.transactionContext.dirty = true;
-        return { code: 'SUC_SAVE', result: clone(r.model) };
+        return { code: 'SUC_SAVE_00000', result: clone(r.model) };
       },
       update: async r => {
         assert.ok(r.transactionContext);
         const row = rows(r).find(row => matches(row, r.query));
         if (!row) throw Error('CAS conflict');
         Object.assign(row, clone(r.model)); r.transactionContext.dirty = true;
-        return { code: 'SUC_UPDATE', result: clone(row) };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
       }
     };
   }
   return { request, get db() { return db; }, genesis, models, loyalty,
     loseCommit: () => { loseCommit = true; }, failWrite: name => { failWrite = name; },
-    corruptRead: () => { corruptRead = true; } };
+    corruptRead: () => { corruptRead = true; },
+    adopt: entries => { governedEntries = clone(entries); }, revoke: () => { revoked = true; } };
 }
+
+test('governed reservation decisions refuse unmatched or revoked callers without changing accounting history', async () => {
+  const f = fixture();
+  const before = clone(f.db);
+  f.adopt([]);
+  await assert.rejects(operations.reserve(f.request));
+  assert.deepEqual(f.db, before);
+  f.adopt(f.loyalty.reservationDecisions.callers);
+  const save = SERVICE.DefaultRewardReservationDecisionService.save;
+  SERVICE.DefaultRewardReservationDecisionService.save = async request => {
+    const result = await save(request);
+    f.revoke();
+    return result;
+  };
+  await assert.rejects(operations.reserve(f.request));
+  assert.deepEqual(f.db, before);
+});
 
 test('49 < 50 commits durable denial without ledger/balance effects and replay remains denied after funding changes', async () => {
   const f = fixture();
@@ -236,7 +271,7 @@ test('unselected, stale and same-tenant foreign runtime callers cannot fence ano
 test('decision save failure acknowledgement rolls back all owner writes', async () => {
   const f = fixture('119.00'), before = clone(f.db);
   const save = SERVICE.DefaultRewardReservationDecisionService.save;
-  SERVICE.DefaultRewardReservationDecisionService.save = async r => { await save(r); return { code: 'SUC_SAVE', acknowledged: false }; };
+  SERVICE.DefaultRewardReservationDecisionService.save = async r => { await save(r); return { code: 'SUC_SAVE_00000', acknowledged: false }; };
   await assert.rejects(operations.reserve(f.request)); assert.deepEqual(f.db, before);
 });
 test('complete captured ledger reconciles for a distinct insufficient-balance command without reversing purchase', async () => {
@@ -250,7 +285,7 @@ test('complete captured ledger reconciles for a distinct insufficient-balance co
 
 /** Uses the actual administrator proof consumer, Profile transport and native wrapper resolver without opening connections. */
 function readinessFixture() {
-  const f = fixture(), defaults = require('../config/properties').loyalty;
+  const f = fixture(), defaults = loadLoyaltyPolicy("loyaltyWallet");
   f.loyalty.enterpriseTestCredits = structuredClone(defaults.enterpriseTestCredits);
   f.loyalty.transfers = structuredClone(defaults.transfers);
   const request = { tenant: 't', authorization: 'Bearer isolated-test', payload: {},
@@ -310,7 +345,7 @@ function readinessFixture() {
 
 test('readiness reuses fresh Super Admin proof and actual native wrapper qualification without writes or credit opt-in', async () => {
   const f = readinessFixture();
-  assert.equal(f.loyalty.enterpriseTestCredits.enabled, false);
+  assert.equal(f.loyalty.enterpriseTestCredits.enabled, null);
   assert.deepEqual(await decisions.readiness(f.request), {
     contract: 'LOYALTY_RESERVATION_READINESS_V1', qualified: true, readOnly: true,
   });
@@ -437,7 +472,7 @@ async function realPersistence(f, corrupt) {
         r.transactionContext.dirty = true;
         return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
       } };
-    return { code: 'SUC_UPDATE', result: await update.persistUpdates({ ...r, schemaModel: model }) };
+    return { code: 'SUC_UPD_00000', result: await update.persistUpdates({ ...r, schemaModel: model }) };
   };
   SERVICE.DefaultLoyaltyWalletRewardBalanceService.update = updateTable('Balance');
   SERVICE.DefaultRewardReservationDecisionService.update = updateTable('Decision');
@@ -455,7 +490,7 @@ async function realPersistence(f, corrupt) {
         r.transactionContext.dirty = true;
         return { acknowledged: true, insertedId: id };
       } };
-    return { code: 'SUC_SAVE', result: await save.persistModel({ ...r, schemaModel: model }) };
+    return { code: 'SUC_SAVE_00000', result: await save.persistModel({ ...r, schemaModel: model }) };
   };
 }
 
@@ -565,7 +600,7 @@ test('reconciliation CAS failure and proof corruption roll back without a durabl
   for (const mode of ['miss', 'corrupt', 'unacknowledged']) {
     const f = fixture(); const before = clone(f.db), update = SERVICE.DefaultRewardReservationDecisionService.update;
     SERVICE.DefaultRewardReservationDecisionService.update = async r => {
-      if (mode === 'miss') return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 0 } };
+      if (mode === 'miss') return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0 } };
       const response = await update(r);
       if (mode === 'corrupt') r.transactionContext.db.Decision[0].reconciliation.ledgerDigest = 'changed';
       if (mode === 'unacknowledged') response.acknowledged = false;

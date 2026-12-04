@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module copilotWorkbench/test/copilotProcessTriggerAction @description Composed Core/approval/execution/recovery, real native trigger metadata lifecycle and receipt protocol; isolated stores are not live acceptance. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotProcessTriggerAction
+ * @description Composed Core/approval/execution/recovery, real native trigger metadata lifecycle and receipt
+ *   protocol; isolated stores are not live acceptance.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
@@ -59,7 +66,7 @@ function fixture(t, kind = "create") {
         enabled: true,
         moduleName: "workflow",
         connectionName: "processOwner",
-        targetAuthority: { runtimeRole: "PROCESS" },
+        targetAuthority: { publication: "OPERATIONAL", server: "selected-owner" },
       },
       receiptRecovery: {
         enabled: true,
@@ -105,8 +112,8 @@ function fixture(t, kind = "create") {
       ...commands[kind],
     },
   };
-  const envelope = (result) => ({
-    code: "SUC_DB",
+  const envelope = (code, result) => ({
+    code,
     result: structuredClone(result),
   });
   const matches = (row, query) =>
@@ -122,16 +129,16 @@ function fixture(t, kind = "create") {
     });
   const store = (key) => ({
     get: async (r) =>
-      envelope(matches(state[key], r.query) ? [state[key]] : []),
+      envelope("SUC_FIND_00000", matches(state[key], r.query) ? [state[key]] : []),
     save: async (r) => {
       if (state[key]) throw new Error("duplicate");
       state[key] = structuredClone(r.model);
-      return envelope(state[key]);
+      return envelope("SUC_SAVE_00000", state[key]);
     },
     update: async (r) => {
       const found = matches(state[key], r.query);
       if (found) Object.assign(state[key], structuredClone(r.model));
-      return envelope({ acknowledged: true, matchedCount: found ? 1 : 0 });
+      return envelope("SUC_UPD_00000", { acknowledged: true, matchedCount: found ? 1 : 0, modifiedCount: found ? 1 : 0 });
     },
   });
   global.CLASSES = {
@@ -170,7 +177,7 @@ function fixture(t, kind = "create") {
     get: async (r) => {
       assert.equal(r.options.skipItemCache, true);
       assert.equal(r.searchOptions.pageSize, 2);
-      return envelope(
+      return envelope("SUC_FIND_00000",
         state.trigger
           ? [
               state.failure === "foreign-read"
@@ -187,7 +194,7 @@ function fixture(t, kind = "create") {
       state.trigger = structuredClone(r.model);
       return state.failure === "save-envelope"
         ? { code: "ERR_DB", result: state.trigger }
-        : envelope(state.trigger);
+        : envelope("SUC_SAVE_00000", state.trigger);
     },
     update: async (r) => {
       assert.ok(Object.hasOwn(r.query, "schedule"));
@@ -197,7 +204,8 @@ function fixture(t, kind = "create") {
         state.writes++;
         Object.assign(state.trigger, structuredClone(r.model.$set));
       }
-      return envelope({
+      return envelope("SUC_UPD_00000", {
+        modifiedCount: found ? 1 : 0,
         acknowledged: state.failure !== "unacknowledged",
         matchedCount: found ? 1 : 0,
       });
@@ -246,6 +254,7 @@ function fixture(t, kind = "create") {
     DefaultCopilotActionService: store("action"),
     DefaultProcessCommandReceiptService: store("receipt"),
     DefaultModuleService: {
+      ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
       invokeModule: async (r) => {
         state.calls.push(r);
         assert.equal(r.local, false);

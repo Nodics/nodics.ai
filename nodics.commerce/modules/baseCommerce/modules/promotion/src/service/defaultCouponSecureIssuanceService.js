@@ -11,6 +11,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const reads = new WeakSet(), writes = new WeakSet(), retention = new WeakSet();
 
 /** @module promotion/service/defaultCouponSecureIssuanceService @description Owns atomic generated coupon issuance, encrypted retention on coupon aggregates, private reads and replay. Key material remains with the purpose-bound secret owner. @layer service @owner promotion @override Narrow issuance bounds or owner admission through exported members; retain immutable intent, original actor, generated transactions, authenticated scope and private read/write guards. */
@@ -128,21 +129,22 @@ module.exports = {
     read: async function (name, r, query, maximum = 1) {
         const service = SERVICE[name];
         if (!service?.get) this.fail();
-        const command = { tenant: r.tenant, authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(r), query,
-            options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: maximum + 1, limit: maximum + 1 },
+        const selector = structuredClone(query);
+        const command = { tenant: r.tenant, authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(r), query: structuredClone(selector),
+            options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: maximum + 1, limit: maximum + 1 },
             ...(r.transactionContext ? { transactionContext: r.transactionContext } : {}) };
         reads.add(command);
         try {
             const response = await service.get(command);
-            SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(response);
-            if (!Array.isArray(response.result) || response.result.length > maximum ||
-                response.result.some(row => Object.entries(query).some(([key, value]) => row[key] !== value))) this.fail();
+            if (!isCompleteGeneratedFind(response, maximum) || Object.hasOwn(response, 'data') || response.count !== response.result.length ||
+                response.totalCount !== undefined && response.totalCount !== response.count ||
+                response.result.some(row => Object.entries(selector).some(([key, value]) => row[key] !== value))) this.fail();
             return structuredClone(response.result);
         } finally { reads.delete(command); }
     },
     /** Requires actual installed identities, private hooks and side-effect-safe transaction schemas. @param {Object} r Scope. @returns {Promise<void>} Persistence admission. */
     persistence: async function (r) {
-        const config = CONFIG.get('databaseTransactions');
+        const config = CONFIG.get('database', r.tenant)?.transactions;
         if (config?.enabled !== true || config.failClosed !== true || !Number.isSafeInteger(config.maximumCommitTimeMs) || config.maximumCommitTimeMs < 1 ||
             SERVICE.DefaultDatabaseTransactionService?.capabilities({ moduleName: 'promotion', tenant: r.tenant }).multiRecordAtomic !== true)
             this.fail('ERR_PROMOTION_ISSUANCE_TRANSACTION_REQUIRED');
@@ -296,7 +298,11 @@ module.exports = {
             options: { insertOnly: true, recursive: false } };
         if (!command.transactionContext || !SERVICE[name]?.save) this.fail();
         writes.add(command);
-        try { SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(await SERVICE[name].save(command)); }
+        const scope = { tenant: r.tenant, enterpriseCode: model.enterpriseCode, code: model.code };
+        try {
+            const row = confirmedGeneratedInsertRow(await SERVICE[name].save(command));
+            if (!row || Object.entries(scope).some(([key, value]) => row[key] !== value)) this.fail();
+        }
         finally { writes.delete(command); }
     },
     /** Generates cryptographically random tokens once and atomically inserts batch/proof/encrypted units; exact replay never generates replacements. @param {Object} request Setup context. @param {Object} intent Batch intent. @param {Object} campaign Pinned campaign. @returns {Promise<Object>} Secret-free receipt. */

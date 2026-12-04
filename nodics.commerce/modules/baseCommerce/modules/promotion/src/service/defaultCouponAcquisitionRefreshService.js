@@ -26,31 +26,40 @@ module.exports = {
             range.maximum >= range.minimum && Number.isSafeInteger(value) && value >= range.minimum && value <= range.maximum;
     },
     /** Returns validated complete owner policy; missing or invalid definitions fail even while disabled. */
-    settings: function () {
-        const policy = CONFIG.get('promotion')?.acquisitionReporting, p = policy?.refresh;
-        if (!policy || typeof policy.enabled !== 'boolean' || !p || typeof p.enabled !== 'boolean' ||
+    settings: function (tenant) {
+        const policy = CONFIG.get('promotion', tenant)?.acquisitionReporting, p = policy?.refresh;
+        const connectionName = p?.target?.connectionName;
+        if (!policy || ![null, true, false].includes(policy.enabled) || !p || (p.enabled !== undefined && typeof p.enabled !== 'boolean') ||
             !['pageSize', 'maximumPages', 'minimumDistinctOwners', 'refreshIntervalSeconds', 'maximumProjectionBytes']
                 .every(key => this.integer(policy[key], p.validation?.[key])) || policy.minimumDistinctOwners < 2 ||
-            !this.integer(p.maximumCallers, p.validation.maximumCallers) || !Array.isArray(p.callers) || p.callers.length > p.maximumCallers ||
+            !this.integer(p.maximumCallers, p.validation.maximumCallers) ||
             p.startNode !== 'DefaultCouponAcquisitionRefreshService.run' ||
             p.target?.moduleName !== 'promotion' || p.target.apiName !== '/internal/acquisition-report/refresh' ||
-            typeof p.target.connectionName !== 'string' || !p.target.connectionName || p.target.apiVersion !== 'v0' ||
+            (connectionName != null && (typeof connectionName !== 'string' || !connectionName.trim() ||
+                ['default', 'options'].includes(connectionName))) || p.target.apiVersion !== 'v0' ||
             (p.target.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.target.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
             !this.integer(p.target.timeoutMs, p.validation.timeoutMs) || p.target.maxAttempts !== 1) this.fail();
-        const keys = ['tenant', 'principalEnterpriseCode', 'serviceId', 'projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'];
-        if (p.callers.some(c => !c || Object.keys(c).length !== keys.length || keys.some(key => typeof c[key] !== 'string' || !c[key]))) this.fail();
         return policy;
     },
-    /** Requires a selected original runtime assignment and existing analytics grants for the exact signed tenant. */
-    authority: function (request) {
-        const p = this.settings();
+    /** Requires the original signed runtime identity and the existing analytics scope. */
+    principal: function (request) {
         const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'promotion');
-        if (!p.enabled || !p.refresh.enabled || auth.principalType !== 'service' ||
+        const p = this.settings(auth.tenant);
+        if (p.enabled === false || p.refresh.enabled === false ||
+            (p.enabled === null && CONFIG.get('runtimeRole')?.publication !== p.refresh.target.targetAuthority.publication) ||
+            auth.principalType !== 'service' ||
             !auth.modules.includes('digitalCore') || !Array.isArray(auth.permissions) || !auth.permissions.includes('commerce.promotion.analytics') ||
-            [request.enterpriseCode, request.entCode, auth.enterpriseCode].some(value => value !== undefined && value !== auth.entCode) ||
-            !p.refresh.callers.some(c => c.tenant === request.tenant && c.principalEnterpriseCode === auth.entCode && c.serviceId === auth.serviceId &&
-                ['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'].every(key => c[key] === auth.runtimeScope[key]))) this.fail();
+            [request.enterpriseCode, request.entCode, auth.enterpriseCode].some(value => value !== undefined && value !== auth.entCode)) this.fail();
         return structuredClone(auth);
+    },
+    /** Requires an exact approved analytics caller for this signed tenant. */
+    requireCaller: function (auth, entries, maximumCallers) {
+        const coordinates = ['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'];
+        const keys = ['tenant', 'principalEnterpriseCode', 'serviceId', ...coordinates];
+        if (!Array.isArray(entries) || entries.length > maximumCallers ||
+            entries.some(c => !c || Object.keys(c).length !== keys.length || keys.some(key => typeof c[key] !== 'string' || !c[key])) ||
+            !entries.some(c => c.tenant === auth.tenant && c.principalEnterpriseCode === auth.entCode && c.serviceId === auth.serviceId &&
+                coordinates.every(key => c[key] === auth.runtimeScope[key]))) this.fail();
     },
     /**
      * Executes one exact-channel refresh or returns the retained watermark when not due.
@@ -60,16 +69,27 @@ module.exports = {
      * @throws {CLASSES.NodicsError} On invalid admission, policy drift or incomplete source. Failed writes preserve the prior projection.
      */
     refresh: async function (request, body) {
-        const p = structuredClone(this.settings()), auth = this.authority(request), selection = structuredClone(body);
+        const auth = this.principal(request), p = structuredClone(this.settings(auth.tenant)), selection = structuredClone(body);
         if (!body || Object.keys(body).length !== 1 || !Object.hasOwn(body, 'channelCode')) this.fail();
         SERVICE.DefaultCouponOfferService.identifier(body.channelCode);
         const r = { tenant: request.tenant, authData: auth, channelCode: body.channelCode };
-        const bound = () => {
-            if (!same(p, this.settings()) || !same(auth, this.authority(request)) || !same(selection, body) || request.tenant !== r.tenant) this.fail();
+        const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+        const proof = await approvals.open(request, 'promotion', 'acquisitionRefresh', {
+            requireAdopted: p.enabled !== true || p.refresh.enabled !== true,
+        });
+        const check = () => {
+            if (!same(p, this.settings(auth.tenant)) || !same(auth, this.principal(request)) || !same(selection, body) || request.tenant !== r.tenant) this.fail();
+            this.requireCaller(auth, proof.entries, p.refresh.maximumCallers);
+        };
+        const bound = async () => {
+            check();
+            await approvals.assertCurrent(proof, request, 'promotion', 'acquisitionRefresh');
+            check();
         };
         const reporting = SERVICE.DefaultCouponAcquisitionReportingService;
+        await bound();
         const current = await SERVICE.DefaultCouponAcquisitionPersistenceService.read('couponAcquisitionProjection', r, reporting.code(r));
-        bound();
+        await bound();
         if (current) {
             const refreshed = Date.parse(current.evidence?.refreshedAt), coverage = Date.parse(current.evidence?.coverageThrough), now = Date.now();
             if (!Number.isFinite(refreshed) || !Number.isFinite(coverage) || refreshed > now || coverage > refreshed) this.fail();
@@ -77,8 +97,8 @@ module.exports = {
                 return { contractVersion: 1, status: 'NOT_DUE', channelCode: r.channelCode,
                     dataUpdatedThrough: current.evidence.coverageThrough, timezone: 'UTC' };
         }
-        const result = await reporting.refresh(r);
-        bound();
+        const result = await reporting.refresh(r, bound);
+        await bound();
         return { contractVersion: 1, status: 'COMPLETE', channelCode: r.channelCode, ...result };
     },
     /**
@@ -88,8 +108,9 @@ module.exports = {
      * @throws {CLASSES.NodicsError} On disabled binding, changed definition/principal/token/policy or uncertain response; next invocation rechecks retained coverage.
      */
     run: async function (input) {
-        const p = structuredClone(this.settings()), definition = structuredClone(input.definition), tenant = definition?.tenant;
-        if (!p.enabled || !p.refresh.enabled || definition?.jobDetail?.startNode !== p.refresh.startNode ||
+        const definition = structuredClone(input.definition), tenant = definition?.tenant;
+        const p = structuredClone(this.settings(tenant));
+        if (p.enabled === false || p.refresh.enabled !== true || definition?.jobDetail?.startNode !== p.refresh.startNode ||
             Object.keys(definition.jobDetail).some(key => !['startNode', 'channelCode'].includes(key))) this.fail();
         SERVICE.DefaultCouponOfferService.identifier(tenant);
         SERVICE.DefaultCouponOfferService.identifier(definition.jobDetail.channelCode);
@@ -97,7 +118,7 @@ module.exports = {
         const token = NODICS.getInternalAuthToken(tenant);
         const bound = async () => {
             if (typeof token !== 'string' || !token || token !== NODICS.getInternalAuthToken(tenant) ||
-                !same(p, this.settings()) || !same(definition, input.definition) || !same(auth, input.authData) ||
+                !same(p, this.settings(tenant)) || !same(definition, input.definition) || !same(auth, input.authData) ||
                 !same(auth, await SERVICE.DefaultCronJobService.assertOperational(tenant))) this.fail();
         };
         await bound();
@@ -107,7 +128,7 @@ module.exports = {
             apiName: target.apiName, timeoutMs: target.timeoutMs, maxAttempts: target.maxAttempts,
             tenant, request: { tenant }, local: false, methodName: 'POST',
             header: { Authorization: 'Bearer ' + token, tenant }, requestBody: { channelCode: definition.jobDetail.channelCode },
-            followRedirects: false, rejectUnauthorized: true });
+            secureTransport: { required: true }, followRedirects: false });
         await bound();
         if (!response || response.error || response.success === false || response.acknowledged === false ||
             response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||

@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCache/hazelcastCache/src/schemas/schemas
- * @description Defines nCache schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nCache
+ * @description Reserves the extension point for hazelcastCache schema definitions. This file contributes no entries.
+ * @layer schema
+ * @owner hazelcastCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

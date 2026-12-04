@@ -11,14 +11,20 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module order/controller/defaultOrderBusinessWorkbenchController @description Maps fixed business projection routes to Order-owned immutable reads. @layer controller @owner order */
+/**
+ * @module order/controller/defaultOrderBusinessWorkbenchController
+ * @description Maps fixed business projection routes to Order-owned immutable reads.
+ * @layer controller
+ * @owner order
+ * @override A later active module can extend DefaultOrderBusinessWorkbenchController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Handles fixed schema selections, never a caller-provided service or schema name. */
   invoke: function (request, callback, operation, schemaName) {
     const service = SERVICE.DefaultOrderBusinessWorkbenchService;
     const promise = Promise.resolve().then(() => service[operation]({ ...request, payload: request.httpRequest?.body || {} }, schemaName)).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /** Discovers permitted business projections. */
   schemas: function (request, callback) { return this.invoke(request, callback, "schemas"); },

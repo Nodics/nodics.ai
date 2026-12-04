@@ -9,5 +9,11 @@
 
  */
 
-/** @module walletPayment/config/postscripts @layer config @owner walletPayment */
+/**
+ * @module walletPayment/config/postscripts
+ * @description Reserves the extension point for walletPayment post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner walletPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

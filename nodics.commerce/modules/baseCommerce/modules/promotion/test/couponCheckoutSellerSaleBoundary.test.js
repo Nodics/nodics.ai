@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/couponCheckoutSellerSaleBoundary @description Actual Digital reserve/confirm and Promotion seller admission over isolated persistence, Product projections and retained policies. No live HTTP or installed qualification claimed. @owner promotion @layer test */
+/**
+ * @module promotion/test/couponCheckoutSellerSaleBoundary
+ * @description Actual Digital reserve/confirm and Promotion seller admission over isolated persistence,
+ *   Product projections and retained policies. No live HTTP or installed qualification claimed.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { setup } = require('../../../../digitalCommerce/modules/digitalCore/test/helpers/couponCheckoutFixture');
 const distribution = require('../src/service/defaultPromotionDistributionAdmissionService');
@@ -35,7 +42,7 @@ function boundary(t, enterprise) {
     SERVICE.DefaultPromotionPublicationService.deliveryEnabled = () => true;
     SERVICE.DefaultPromotionOperationService.serviceAuthData = operation.serviceAuthData;
     SERVICE.DefaultPromotionDistributionAdmissionService = distribution;
-    for (const name of ['policy', 'protect', 'protectRemove', 'protectCoupon', 'isSellerConsentWrite', 'authorizePolicyRead',
+    for (const name of ['selected', 'policy', 'verifyReadiness', 'requiresSaleProof', 'protect', 'protectRemove', 'protectCoupon', 'isSellerConsentWrite', 'authorizePolicyRead',
         'authorizeSale', 'proof', 'enterprise'])
         SERVICE.DefaultCouponSellerAuthorizationService[name] = seller[name];
     SERVICE.DefaultLoggerService.isRequestPrivacyQualified = () => true;

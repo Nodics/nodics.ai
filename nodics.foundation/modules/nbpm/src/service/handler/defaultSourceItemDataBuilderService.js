@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nbpm/src/service/handler/defaultSourceItemDataBuilderService
  * @description Implements nbpm default source item data builder service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -67,7 +67,8 @@ module.exports = {
                 active: true
             };
             if (workflow.includeProperties && workflow.includeProperties.length > 0) {
-                itemData = _.merge(itemData, this.fatchData(model, [].concat(workflow.includeProperties)));
+                const selected = this.fatchData(model, workflow.includeProperties);
+                itemData = { ...itemData, ...selected, code: model.code, refId: model.workflow.refId };
             }
             items.push(itemData);
         });
@@ -92,16 +93,12 @@ module.exports = {
      */
 
     fatchData: function (model, properties = [], itemData = {}) {
-        if (properties.length > 0) {
-            let property = properties.shift();
-            if (property.indexOf(".") > 0) {
-                let firstProp = property.substring(0, property.indexOf(".", 1));
-                let restProps = property.substring(property.indexOf(".", 1) + 1, property.length);
-                itemData[firstProp] = _.merge(itemData[firstProp] || {}, this.fatchData(model[firstProp], [restProps]));
-            } else {
-                itemData[property] = model[property];
-            }
-            this.fatchData(model, properties, itemData);
+        for (const property of properties) {
+            if (typeof property !== 'string') throw new Error('Invalid workflow source property');
+            const path = property.split('.');
+            if (path.some(key => !key || key === 'prototype' || Object.hasOwn(Object.prototype, key)))
+                throw new Error('Invalid workflow source property');
+            if (_.has(model, path)) _.set(itemData, path, _.get(model, path));
         }
         return itemData;
     }

@@ -35,7 +35,7 @@ ALL:
 ## Business-user flow
 
 1. Prepare the next draft from an existing definition.
-2. Edit its JSON definition in the Axis Rules workspace.
+2. Edit its groups, conditions and outcomes in the Axis Rules workspace.
 3. Save, validate, and simulate with representative consumer input.
 4. Submit the draft to Process for maker-checker approval.
 5. After approval, consumers evaluate the immutable published version.

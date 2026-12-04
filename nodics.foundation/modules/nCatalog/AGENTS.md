@@ -4,7 +4,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -20,3 +20,10 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 This capability contributes an inert model-service inventory for [governed Local reset](../nSystem/llm/contracts/local-reset.md).
 Deployment selection, environment and tenant checks, confirmation and required services remain mandatory.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.catalog.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

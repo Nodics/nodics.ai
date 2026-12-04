@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module promotion/test/promotionPricedTransactionAdapterContract @description Deferred fixed Pricing transport, exact retained benefit and wrong-owner rejection fixtures. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionPricedTransactionAdapterContract
+ * @description Deferred fixed Pricing transport, exact retained benefit and wrong-owner rejection fixtures.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const adapter = require("../src/service/defaultPromotionPricedTransactionAdapterService"),
@@ -25,17 +31,9 @@ test("native adapter sends no buyer/price authority and calculates retained perc
   };
   t.after(() => Object.assign(global, previous));
   global.CLASSES = { NodicsError: class extends Error {} };
-  global.CONFIG = {
-    get: () => ({
-      merchantBenefits: {
-        pricedSource: {
-          qualified: true,
-          connectionName: "pricing",
-          timeoutMilliseconds: 10000,
-        },
-      },
-    }),
-  };
+  const pricedSource = { qualified: true, timeoutMilliseconds: 10000 };
+  global.CONFIG = { get: () => ({ merchantBenefits: { pricedSource } }) };
+  const clients = [];
   const r = {
     tenant: "t",
     enterpriseCode: "issuer",
@@ -83,6 +81,7 @@ test("native adapter sends no buyer/price authority and calculates retained perc
     DefaultPromotionMerchantBenefitService: benefit,
     DefaultModuleService: {
       invokeModule: async (command) => {
+        clients.push([command.moduleName, command.connectionName, command.targetAuthority.publication]);
         assert.deepEqual(command.requestBody, {
           enterpriseCode: "issuer",
           couponCode: "coupon",
@@ -101,7 +100,22 @@ test("native adapter sends no buyer/price authority and calculates retained perc
     },
   };
   assert.equal((await adapter.evaluate(r)).discountAmount, "5");
-  proof = { ...proof, ownerId: "wrong" };
+  pricedSource.connectionName = "reviewedPricing";
+  assert.equal((await adapter.evaluate(r)).discountAmount, "5");
+  pricedSource.connectionName = null;
+  await assert.rejects(adapter.evaluate(r), error => adapter.failureStage(error) === "PRICED_INPUT");
+  assert.deepEqual(clients, [["pricing", "pricing", "OPERATIONAL"], ["pricing", "reviewedPricing", "OPERATIONAL"]]);
+  delete pricedSource.connectionName;
+  const priced = proof;
+  for (const negative of [{ failed: true }, { acknowledged: false }, { errors: ["rejected"] }]) {
+    proof = { ...priced, ...negative };
+    await assert.rejects(adapter.evaluate(r), error => adapter.failureStage(error) === "PRICED_RESULT");
+    proof = { ...negative, data: priced };
+    await assert.rejects(adapter.evaluate(r), error => adapter.failureStage(error) === "PRICED_RESULT");
+  }
+  proof = { data: priced, result: priced };
+  await assert.rejects(adapter.evaluate(r), error => adapter.failureStage(error) === "PRICED_RESULT");
+  proof = { ...priced, ownerId: "wrong" };
   await assert.rejects(
     adapter.evaluate(r),
     error => {

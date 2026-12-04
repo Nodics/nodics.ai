@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module store/test/merchantGeneratedPipelineContract @description Connects the compiled generated Store get, real pipeline engine, Mongo adapter and protected Store hooks with isolated Profile/cursor fixtures. No native persistence or provider qualification. @layer test @owner store */
+/**
+ * @module store/test/merchantGeneratedPipelineContract
+ * @description Connects the compiled generated Store get, real pipeline engine, Mongo adapter and protected
+ *   Store hooks with isolated Profile/cursor fixtures. No native persistence or provider qualification.
+ * @layer test
+ * @owner store
+ * @override Extend the store test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
 const root = '../../../../../../';
@@ -34,7 +41,7 @@ const input = () => ({ tenant: 'tenant', authorization: 'Bearer fixture-only', p
 function generatedStore() {
     const filename = path.resolve(__dirname, foundation, 'nService/src/service/common.js');
     let source = fs.readFileSync(filename, 'utf8');
-    for (const [key, value] of Object.entries({ mdulnm: 'store', mdlnm: 'storeModel',
+    for (const [key, value] of Object.entries({ mdulnm: 'store', mdlnm: 'StoreModel',
         schmanm: 'store', srvcName: 'DefaultStoreService' })) source = source.replaceAll(key, value);
     const compiled = new Module(filename, module);
     compiled.paths = module.paths;
@@ -60,6 +67,7 @@ function fixture(t) {
     global._ = require('lodash');
     const log = { debug() {}, warn() {}, error() {}, info() {} };
     const state = { findCalls: 0, countCalls: 0, profileReads: 0, hooks: [], sameRequest: true,
+        storeScope: { enabled: true, qualified: null },
         records: [{ code: 'own', tenant: 'tenant', status: 'ACTIVE', active: true, name: 'Own outlet',
             revision: 1, enterpriseRef: { moduleName: 'profile', schemaName: 'enterprise', code: 'issuer' },
             privateField: 'must-not-escape', primaryLocationRef: { code: 'private-location' } }],
@@ -73,17 +81,18 @@ function fixture(t) {
     global.CLASSES = { NodicsError,
         PipelineHead: require(foundation + 'nPipeline/src/lib/pipelineHead'),
         PipelineNode: require(foundation + 'nPipeline/src/lib/pipelineNode') };
-    global.UTILS = { isBlank: value => value == null || _.isEmpty(value), isObject: _.isObject,
+    global.UTILS = { ...require(foundation + 'nDatabase/database/src/utils/utils'), isBlank: value => value == null || _.isEmpty(value), isObject: _.isObject,
+        createModelName: require(foundation + 'nDatabase/database/src/utils/utils').createModelName,
         generateUniqueCode: () => 'fixture-only' };
     global.CONFIG = { get: key => ({ schemaPolicies: properties.schemaPolicies,
         accessPoints: { readAccessPoint: 1, writeAccessPoint: 2, removeAccessPoint: 3, fullAccessPoint: 10 },
         runtimeRole: { code: 'COMMERCE', publication: 'OPERATIONAL' }, cache: { enabled: false }, promotion: {},
-        digitalCore: { merchantRedemption: { enabled: true, storeScope: { enabled: true, qualified: true },
+        digitalCore: { merchantRedemption: { enabled: true, storeScope: state.storeScope,
             presentation: { storeLabel: 'Outlet' } } } }[key]) };
     global.PIPELINE = { ...require(foundation + 'nPipeline/src/pipelines/pipelines'),
         ...require(foundation + 'nDatabase/database/src/pipelines/pipelines') };
     const effective = schemaOwner.applyNamedSchemaPolicies('store', clone(schemas));
-    const model = { ...mongo, moduleName: 'store', schemaName: 'store', rawSchema: effective.store,
+    const model = { ...mongo, moduleName: 'store', schemaName: 'store', tenant: 'tenant', rawSchema: effective.store,
         cache: { enabled: false },
         find(query) {
             state.findCalls++;
@@ -97,11 +106,12 @@ function fixture(t) {
         } };
     state.model = model;
     global.NODICS = { getModels: (moduleName, tenant) => {
-        assert.equal(moduleName, 'store'); assert.equal(tenant, 'tenant'); return { storeModel: model };
+        assert.equal(moduleName, 'store'); assert.equal(tenant, 'tenant'); return { StoreModel: model };
     } };
     const observe = request => { if (request !== state.request) state.sameRequest = false; };
     const generated = generatedStore();
     global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("../../../../digitalCommerce/modules/digitalCore/test/helpers/runtimeReceiverApprovalFixture"),
         DefaultLoggerService: { createLogger: () => log, inheritRequestPrivacy() {}, isSensitiveRequest: () => false },
         DefaultPipelineService: { ...pipeline, LOG: log },
         DefaultModelsGetInitializerService: { ...initializer, LOG: log },
@@ -162,6 +172,21 @@ test('real generated empty Store read confirms absence without fabricating an ou
     assert.deepEqual((await merchant.workspace(input())).stores, []);
     assert.equal(state.finalResult.code, 'SUC_FIND_00000');
     assert.equal(state.finalResult.count, 0); assert.equal(state.hooks.length, 2);
+});
+
+test('derived outlet readiness refuses a missing model guard and explicit denial before Store persistence', async t => {
+    const state = fixture(t);
+    const protection = state.model.rawSchema.readProtection;
+    delete state.model.rawSchema.readProtection;
+    await assert.rejects(merchant.workspace(input()), { code: 'ERR_DIGITAL_MERCHANT_INVALID' });
+    state.model.rawSchema.readProtection = protection;
+    state.model.tenant = 'foreign';
+    await assert.rejects(merchant.workspace(input()), { code: 'ERR_DIGITAL_MERCHANT_INVALID' });
+    state.model.tenant = 'tenant';
+    state.storeScope.qualified = false;
+    await assert.rejects(merchant.workspace(input()), { code: 'ERR_DIGITAL_MERCHANT_INVALID' });
+    assert.equal(state.findCalls, 0);
+    assert.equal(state.countCalls, 0);
 });
 
 test('real pipeline copied request loses private admission before any Mongo find or count', async t => {
@@ -225,6 +250,10 @@ for (const [name, change] of [
     ['error marker', result => { result.error = true; }],
     ['error list', result => { result.errors = ['failed']; }],
     ['count mismatch', result => { result.count = 0; }],
+    ['incomplete query', result => { result.total = 2; }],
+    ['wrong operation', result => { result.code = 'SUC_SAVE_00000'; }],
+    ['failed provider', result => { result.failed = true; }],
+    ['different projected outlet', result => { result.result[0].name = 'Unconfirmed'; }],
 ]) {
     test('strict final generated Store response rejects ' + name + ' after genuine projection', async t => {
         const state = fixture(t); state.afterGet = change;

@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation page metadata. */
+/**
+ * @module order/data/docs-v001/records/documentation/orderDocumentationPageMetadataData
+ * @owner order
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsMetadataorderManagementLifecycle",

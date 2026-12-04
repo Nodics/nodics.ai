@@ -17,9 +17,11 @@ const definition = require('../src/service/defaultEditorialPublicationModuleTran
 
 /**
  * @module editorial/test/editorialPublicationModuleTransportInternalAuth
- * @description Verifies Editorial publication target transport refreshes stale runtime identity without weakening target authorization.
+ * @description Verifies Editorial publication target transport refreshes stale runtime identity without
+ *   weakening target authorization.
  * @layer test
  * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
  */
 
 function installGlobals() {
@@ -48,6 +50,7 @@ test('Editorial publication transport refreshes stale internal auth once before 
             ...require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService'),
             invokeModule: async request => {
                 calls.push(request);
+                global.SERVICE.DefaultModuleService.assertSecureTransport({ ...request, uri: 'https://editorial.example.invalid/target' });
                 if (request.header.Authorization === 'Bearer stale-token') {
                     let error = new Error('Authentication token security stamp is stale');
                     error.code = 'ERR_AUTH_00001';
@@ -87,4 +90,32 @@ test('transport rejects absent local ownership, wrong context and wrong target p
         } };
         await assert.rejects(definition.send('status', {}, { tenant: 'default' }));
     }
+});
+
+test('publication binds the original tenant and requires the exact Online response before returning', async () => {
+    installGlobals();
+    const tokenLookups = [];
+    global.NODICS = { getInternalAuthToken: tenant => { tokenLookups.push(tenant); return 'fixture'; } };
+    const payload = { tenant: 'original', correlationId: 'payload-id', operationKey: 'operation' };
+    const ownerRequest = { tenant: 'original', requestId: 'owner-id' };
+    let response;
+    global.SERVICE = { DefaultModuleService: {
+        isLocalModuleActive: () => true, isCurrentRuntimeAuthority: () => true,
+        invokeModule: async options => {
+            assert.equal(options.tenant, 'original'); assert.equal(options.requestBody.tenant, 'original');
+            assert.equal(options.requestBody.correlationId, 'owner-id');
+            return options.responseSelector(response);
+        },
+    } };
+    await assert.rejects(definition.send('status', { ...payload, tenant: 'other' }, ownerRequest));
+    assert.deepEqual(tokenLookups, []);
+    const result = { version: 'original-version' };
+    for (response of [{code:'ERR_FIND_00005',result}, {code:'SUC_OTHER',result},
+        {code:'SUC_SYS_00000',result,failed:true}, {code:'SUC_SYS_00000',result,data:result},
+        {code:'SUC_SYS_00000',result:{...result,acknowledged:false}}, {code:'SUC_SYS_00000'}])
+        await assert.rejects(definition.send('status', payload, ownerRequest));
+    response = { code:'SUC_SYS_00000', responseCode: '200', result };
+    assert.deepEqual(await definition.send('status', payload, ownerRequest), result);
+    response.result = null;
+    await assert.rejects(definition.send('status', payload, ownerRequest));
 });

@@ -14,7 +14,13 @@ const assert = require('node:assert/strict');
 const participation = require('../../src/service/defaultDigitalParticipationService');
 const schemas = require('../../src/schemas/schemas').digitalCore;
 const clone = value => structuredClone(value);
-/** @module digitalCore/test/helpers/participationFixture @description Composes the real participation owner/private guards with isolated atomic generated repositories. No live persistence or activation. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/helpers/participationFixture
+ * @description Composes the real participation owner/private guards with isolated atomic generated repositories. No live persistence or activation.
+ * @layer test
+ * @owner digitalCore
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 /** Adds private participation records without replacing other owners' transaction fixtures. */
 module.exports = function install() {
   SERVICE.DefaultDigitalParticipationService = participation;
@@ -55,18 +61,18 @@ module.exports = function install() {
     get: async r => {
       participation.providerRead(r, models[schema]);
       const selected = rows[schema].filter(row => Object.entries(r.query).every(([k, v]) => row[k] === v));
-      return { code: 'SUC_READ', count: selected.length, result: clone(selected) };
+      return { code: 'SUC_FIND_00000', count: selected.length, result: clone(selected) };
     },
     save: async r => {
       participation.protect(r); assert.equal(r.options.insertOnly, true);
       if (rows[schema].some(row => row.code === r.model.code)) throw Error('duplicate');
-      rows[schema].push(clone(r.model)); return { code: 'SUC_SAVE' };
+      rows[schema].push(clone(r.model)); return { code: 'SUC_SAVE_00000', result: clone(r.model) };
     },
     update: async r => {
       participation.protect(r);
       const row = rows[schema].find(row => Object.entries(r.query).every(([k, v]) => row[k] === v));
       if (row) Object.assign(row, clone(r.model));
-      return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: row ? 1 : 0 } };
+      return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
     },
   };
   return { rows, loseAcknowledgement: () => { loseAcknowledgement = true; } };

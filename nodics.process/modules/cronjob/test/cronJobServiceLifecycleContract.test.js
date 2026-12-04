@@ -21,6 +21,8 @@ const assert = require('assert');
  */
 
 const runtimeCalls = [];
+global.CONFIG = { get: key => key === 'defaultPageSize' ? 20 : undefined };
+global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
 
 const cronJobRuntimeService = {
     createJobs: function (input) {
@@ -77,12 +79,12 @@ const service = require('../src/service/cronjob/defaultCronJobService');
 const getCalls = [];
 service.get = function (request) {
     getCalls.push(request);
-    return Promise.resolve({
-        result: [
-            { code: 'jobA', trigger: { expression: '* * * * * *' } },
-            { code: 'jobB', tenant: 'customTenant', trigger: { expression: '* * * * * *' } }
-        ]
-    });
+    const jobs = [
+        { code: 'jobA', active: true, trigger: { expression: '* * * * * *' } },
+        { code: 'jobB', active: true, tenant: 'tenantA', trigger: { expression: '* * * * * *' } }
+    ];
+    const result = jobs.filter(job => !request.query.code || request.query.code === job.code);
+    return Promise.resolve({ code: 'SUC_FIND_00000', result, count: result.length });
 };
 global.SERVICE.DefaultCronJobService = service;
 
@@ -100,18 +102,19 @@ async function assertLifecycleCall(operation, expectedContainerOperation) {
 }
 
 (async function run() {
-    const jobs = await service.getTenantsJobs({ query: { code: 'jobA' } }, ['tenantA']);
+    const jobs = await service.getTenantsJobs({ query: { active: true } }, ['tenantA']);
     assert.strictEqual(jobs.length, 2, 'getTenantsJobs should return tenant jobs');
     assert.strictEqual(jobs[0].tenant, 'tenantA', 'getTenantsJobs should default missing job tenant from request tenant');
-    assert.strictEqual(jobs[1].tenant, 'customTenant', 'getTenantsJobs should preserve explicit job tenant');
-    assert.deepStrictEqual(getCalls[0].query, { code: 'jobA' });
+    assert.strictEqual(jobs[1].tenant, 'tenantA', 'explicit stored placement must agree with the requested tenant');
+    await assert.rejects(service.getTenantsJobs({}, ['unrelated']), { code: 'ERR_JOB_00003' });
+    assert.deepStrictEqual(getCalls[0].query, { active: true });
 
     runtimeCalls.length = 0;
     const createResult = await service.createJob({ tenant: 'tenantA', query: { code: 'jobA' } });
     assert.strictEqual(createResult.code, 'SUC_JOB_00000');
     assert.strictEqual(runtimeCalls[0].operation, 'createJobs');
     assert.strictEqual(runtimeCalls[0].input.tenant, 'tenantA');
-    assert.strictEqual(runtimeCalls[0].input.definitions.length, 2);
+    assert.strictEqual(runtimeCalls[0].input.definitions.length, 1);
 
     runtimeCalls.length = 0;
     await service.updateJob({ tenant: 'tenantA', query: { code: 'jobA' } });

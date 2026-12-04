@@ -9,7 +9,13 @@
 
  */
 
-/** @module inventory/src/interceptors/interceptors @description Checks effective Staged policy storage before generated authoring writes. @layer interceptors @owner inventory */
+/**
+ * @module inventory/src/interceptors/interceptors
+ * @description Checks effective Staged policy storage before generated authoring writes.
+ * @layer interceptor
+ * @owner inventory
+ * @override A later active module can contribute interceptor declarations at src/interceptors/interceptors.js and retain their pipeline ordering.
+ */
 module.exports = {
     warehousePublicationpreSave: { type: 'schema', item: 'warehouse', trigger: 'preSave', active: 'true', index: -30,
         handler: 'DefaultInventoryPublicationService.validateSourceAuthoring' },

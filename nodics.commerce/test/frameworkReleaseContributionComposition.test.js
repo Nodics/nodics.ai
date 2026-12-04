@@ -11,20 +11,38 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module commerce/test/frameworkReleaseContributionComposition @description Qualifies selected cross-group source composition and destination ownership without runtime writes. @layer test @owner nodics.commerce */
+/**
+ * @module commerce/test/frameworkReleaseContributionComposition
+ * @description Qualifies selected cross-group source composition and destination ownership without runtime
+ *   writes.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
+const fs = require('node:fs'), os = require('node:os');
+const fixtureProject = fs.mkdtempSync(require('node:path').join(os.tmpdir(), 'nodics-group-defaults-'));
+fs.writeFileSync(require('node:path').join(fixtureProject, 'package.json'), JSON.stringify({ name: 'independentReceiver', nodics: { kind: 'application' } }));
+test.after(() => fs.rmSync(fixtureProject, { recursive: true, force: true }));
+const context = { roots: { framework: require('node:path').resolve(__dirname, '../..'), project: fixtureProject } };
+context.readModuleProperty = require('../../nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService').createModulePropertyReader(context);
 const bindings = require('../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService');
 const discovery = require('../../nodics.foundation/modules/nConfig/src/utils/utils');
 const base = require('../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService');
 const authoring = require('../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService');
 const groups = ['nodics.commerce', 'nodics.loyalty', 'nodics.wcms', 'nodics.waste', 'nodics.rulesEngine', 'nodics.platform/modules/axis'];
-const expectedCounts = [33, 8, 2, 6, 1, 2];
+const expectedCounts = [33, 10, 2, 4, 1, 1];
 const properties = groups.map(group => require(path.join(root, group, 'config/properties')));
-const compose = values => values.reduce((result, next) => bindings.merge(result, next),
-    { data: { dataReleases: structuredClone(require('../../nodics.foundation/modules/nData/nImport/import/config/properties').data.dataReleases) } });
+const importDefaults = require('../../nodics.foundation/modules/nData/nImport/import/config/properties').data.dataReleases;
+function compose(values) {
+    return values.reduce((result, next) => {
+        const layer = { data: { dataReleases: { contributions: next.data.dataReleases.contributions } } };
+        return bindings.merge(result, bindings.resolve(layer, result, context));
+    }, { data: { dataReleases: structuredClone(importDefaults) } });
+}
 const records = [], owners = {};
 for (const group of groups) discovery.collectModuleRecords(path.join(root, group), records, null);
 discovery.indexModuleRecords(records, owners);
@@ -79,9 +97,12 @@ test('all six ordinary contributions compose without positional replacement or d
     });
     for (const values of [properties, properties.slice().reverse()]) {
         const list = compose(values).data.dataReleases.contributions;
-        assert.equal(list.length, 21);
-        assert.equal(new Set(list.map(item => item.moduleName)).size, 21);
-        assert.equal(list.reduce((sum, item) => sum + item.sections.length, 0), 52);
+        assert.equal(list.length, 20);
+        assert.equal(new Set(list.map(item => item.moduleName)).size, list.length);
+        assert.equal(list.reduce((sum, item) => sum + item.sections.length, 0), 51);
+        const wallet = list.find(item => item.moduleName === 'loyaltyWallet');
+        const recipe = context.readModuleProperty('loyaltyWallet', 'data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions');
+        assert.deepEqual(wallet.sections, recipe);
     }
     assert.equal(JSON.stringify(properties), before);
 });
@@ -104,11 +125,11 @@ for (const host of ['profile', 'workflow', 'location', 'cms', 'unrelated']) {
             if (!f.active.includes(release.moduleName))
                 assert.notEqual(f.service.discoveryOwners().find(item => item.moduleName === release.moduleName).active, true);
         }
-        assert.equal(admitted, { profile: 41, workflow: 8, location: 1, cms: 2, unrelated: 0 }[host]);
+        assert.equal(admitted, { profile: 41, workflow: 8, location: 1, cms: 1, unrelated: 0 }[host]);
     });
 }
 
-test('CMS Online cannot admit either Axis release or inherit the retired empty role allowance', t => {
+test('CMS Online cannot admit the Axis Init release or inherit the retired empty role allowance', t => {
     const f = fixture(t, 'cms', 'ONLINE');
     assert.equal(f.config.data.dataReleases.allowedDestinationRoles, undefined);
     for (const { release } of f.selected.filter(item => item.release.moduleName === 'axis')) {
@@ -123,25 +144,28 @@ test('source discovery does not select inactive releases for startup or enable o
     assert.deepEqual(await f.service.installStartupReleases({ tenant: 'default', modules: before }),
         { skipped: true, reason: 'NO_INIT_RELEASES' });
     assert.deepEqual(f.active, before);
-    assert.deepEqual(f.config.data.dataReleases.initializationProfiles, {});
-    assert.deepEqual(f.config.data.dataReleases.types.init.startupProfileSelections, []);
+    assert.deepEqual(f.service.ownedInitializationProfiles(), {});
+    assert.deepEqual(f.service.selectedStartupProfileCodes(f.config.data.dataReleases.types.init), []);
 });
 
-test('customer keyed selection can narrow Axis exactly and remove an inherited source without positional tails', t => {
+test('customer keyed selection narrows a real two-section source and preserves the Axis baseline', t => {
     const f = fixture(t, 'profile');
     const selected = bindings.merge(f.config, { data: { dataReleases: { contributions: {
-        $config: 'keyed', key: 'moduleName', entries: [{ moduleName: 'axis',
-            sections: { $config: 'replace', value: ['axisBaseline'] } }], remove: ['product']
+        $config: 'keyed', key: 'moduleName', entries: [{ moduleName: 'cart',
+            sections: { $config: 'replace', value: ['permissionCatalogue'] } }], remove: ['product']
     } } } });
-    assert.deepEqual(selected.data.dataReleases.contributions.find(item => item.moduleName === 'axis').sections, ['axisBaseline']);
-    assert.equal(selected.data.dataReleases.contributions.some(item => item.moduleName === 'product'), false);
-    assert.deepEqual(f.config.data.dataReleases.contributions.find(item => item.moduleName === 'axis').sections, ['axisBaseline', 'core-v001']);
+    const original = f.config.data.dataReleases.contributions;
+    const narrowed = selected.data.dataReleases.contributions;
+    assert.deepEqual(original.find(item => item.moduleName === 'cart').sections, ['participantTransactionAccess', 'permissionCatalogue']);
+    assert.deepEqual(narrowed.find(item => item.moduleName === 'cart').sections, ['permissionCatalogue']);
+    assert.equal(narrowed.some(item => item.moduleName === 'product'), false);
+    assert.deepEqual(narrowed.find(item => item.moduleName === 'axis').sections, ['axisBaseline']);
 });
 
 test('offline property projection resolves the same bounded list through actual nConfig bindings', () => {
     const layers = properties.map((value, index) => ({ properties: value,
         directory: path.join(root, groups[index], 'config') }));
-    const projected = bindings.resolveLayeredProperty(layers, ['data', 'dataReleases', 'contributions'], {});
+    const projected = bindings.resolveLayeredProperty(layers, ['data', 'dataReleases', 'contributions'], context);
     assert.deepEqual(projected, compose(properties).data.dataReleases.contributions);
     assert(projected.every(entry => Array.isArray(entry.sections)));
 });

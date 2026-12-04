@@ -4,12 +4,21 @@
   "documents": {
     "accelerators.agora-industry-templates": {
       "owner": "nodics.docs",
-      "articleBlocksSha256": "dadf0ea1095edc7c9bc470d8b08b43ec7ea4b808c926f8ee67a6449690ce6f35",
+      "articleBlocksSha256": "6993d3315bc67dd6326e0a978dc11a0fb97c76beabeca42dfbfa90c2257de205",
       "references": {
-        "../../nodics.exp/nodics.agora.apparel/package.json": "nodics.agora.apparel/package.json",
-        "../../nodics.exp/nodics.agora.electronics/package.json": "nodics.agora.electronics/package.json",
-        "../../nodics.exp/nodics.agora.telco/package.json": "nodics.agora.telco/package.json"
-      }
+        "../../nodics.exp/nodics.agora.apparel/package.json": "nodics.agora.apparel/package.json"
+      },
+      "retainedArticles": [
+        {
+          "owner": "nodics.docs",
+          "articleBlocksSha256": "dadf0ea1095edc7c9bc470d8b08b43ec7ea4b808c926f8ee67a6449690ce6f35",
+          "references": {
+            "../../nodics.exp/nodics.agora.apparel/package.json": "nodics.agora.apparel/package.json",
+            "../../nodics.exp/nodics.agora.electronics/package.json": "nodics.agora.electronics/package.json",
+            "../../nodics.exp/nodics.agora.telco/package.json": "nodics.agora.telco/package.json"
+          }
+        }
+      ]
     },
     "commerce.data-authoring-fulfillment": {
       "owner": "nodics.docs",
@@ -26,8 +35,8 @@
       }
     },
     "accelerators.agora-apparel-product-data-authoring": {
-      "owner": "nodics.accelerators/modules/apparel/modules/apparelProduct",
-      "articleBlocksSha256": "ec9e9500017a5dd68686c643219bdb8a4a6c7c874a1278ea41f328ab72f349f7",
+      "owner": "nodics.accelerators/modules/agora/modules/agoraCatalog",
+      "articleBlocksSha256": "12ff428861cd87b49c5a2253b548b396e614ea49178c1b183907940fc5a4c927",
       "references": {
         "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/agoraApparelCatalogHeader.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/agoraApparelCatalogHeader.js",
         "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/content/headers/agoraApparelContentHeader.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/content/headers/agoraApparelContentHeader.js",
@@ -50,7 +59,7 @@
     },
     "accelerators.circa-source-inventory": {
       "owner": "nodics.accelerators/modules/waste/modules/eWaste",
-      "articleBlocksSha256": "98a7508e939ceb0b2a2296c100e028c06007c2c95fb5532f5fb7cd059767c442",
+      "articleBlocksSha256": "129d9883d911805dacb0f7d97b9b0bd235eb41a58a19bdbff4411bdcdc83c943",
       "references": {
         "../../../../../../nodics.kickoff/modules/circa.ewaste/data/manifest.json": "nodics.kickoff/modules/circa.ewaste/data/manifest.json",
         "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/commerce/headers/circaCommerceCatalogHeader.js": "nodics.kickoff/modules/circa.ewaste/data/sample-v001/commerce/headers/circaCommerceCatalogHeader.js",
@@ -269,14 +278,14 @@
     },
     "localization.runtime-authoring": {
       "owner": "nodics.localization/modules/localizationCore",
-      "articleBlocksSha256": "4a9399da9acd9c9e1e0bd8b9abfc1e9573ba1c3fc57ca984c4bd4ed709371e7d",
+      "articleBlocksSha256": "768e1f34f14f8ec8b45d7546895f9a29f8786143d2b9c17ceebcdd6ab060ab0e",
       "references": {
         "../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/records": "nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/records"
       }
     },
     "applications.axis-setup-error-contracts": {
       "owner": "nodics.platform/modules/backoffice",
-      "articleBlocksSha256": "538e837b2e3c96458362408b1c809c623307b2d3bf016814fb7712972c6ef556",
+      "articleBlocksSha256": "cbb0f59332912348b6dc6e65bd711a5a2c277c3065349a9f48214b0971b4d04c",
       "references": {
         "../../../../nodics.exp/nodics.axis/package.json": "nodics.axis/package.json"
       }
@@ -291,24 +300,6 @@
       "snapshot": "nodics.agora.apparel/package.json.txt",
       "sha256": "f288577c6bb308474d076f7d095689d60b5ce35fcba4fc97a779779342cf7d7b",
       "url": "https://github.com/Nodics/nodics.agora.apparel/blob/c78e4d0d31559f0524c8484ba727852b868dca73/package.json"
-    },
-    "nodics.agora.electronics/package.json": {
-      "repository": "nodics.agora.electronics",
-      "commit": "5d2a6cab30a90ef1e38ed5d8b01a1974fc9ac3ca",
-      "gitPath": "package.json",
-      "kind": "file",
-      "snapshot": "nodics.agora.electronics/package.json.txt",
-      "sha256": "4420b8dd5fb54d8a4431c31654678eb6750b9460bd72378dd86129c74547d473",
-      "url": "https://github.com/Nodics/nodics.agora.electronics/blob/5d2a6cab30a90ef1e38ed5d8b01a1974fc9ac3ca/package.json"
-    },
-    "nodics.agora.telco/package.json": {
-      "repository": "nodics.agora.telco",
-      "commit": "509e3570d3417b3f730a5a129200b394ee6c6404",
-      "gitPath": "package.json",
-      "kind": "file",
-      "snapshot": "nodics.agora.telco/package.json.txt",
-      "sha256": "f090dbcc52f7806f028f32fc899409bf2524ad777ff3f149f65f3c3e1f8d8f28",
-      "url": "https://github.com/Nodics/nodics.agora.telco/blob/509e3570d3417b3f730a5a129200b394ee6c6404/package.json"
     },
     "nodics.kickoff/modules/agora.apparel/data/manifest.json": {
       "repository": "nodics.kickoff",
@@ -1155,6 +1146,24 @@
       "snapshot": "nodics.axis/package.json.txt",
       "sha256": "8a7b2e2802c64f60b2b9f674b7756d6282c8cc2276a2d9135aa58ff4e8419dae",
       "url": "https://github.com/Nodics/nodics.axis/blob/567c3517a69231202fa630e54c26709aeb87e5e1/package.json"
+    },
+    "nodics.agora.electronics/package.json": {
+      "repository": "nodics.agora.electronics",
+      "commit": "5d2a6cab30a90ef1e38ed5d8b01a1974fc9ac3ca",
+      "gitPath": "package.json",
+      "kind": "file",
+      "snapshot": "nodics.agora.electronics/package.json.txt",
+      "sha256": "4420b8dd5fb54d8a4431c31654678eb6750b9460bd72378dd86129c74547d473",
+      "url": "https://github.com/Nodics/nodics.agora.electronics/blob/5d2a6cab30a90ef1e38ed5d8b01a1974fc9ac3ca/package.json"
+    },
+    "nodics.agora.telco/package.json": {
+      "repository": "nodics.agora.telco",
+      "commit": "509e3570d3417b3f730a5a129200b394ee6c6404",
+      "gitPath": "package.json",
+      "kind": "file",
+      "snapshot": "nodics.agora.telco/package.json.txt",
+      "sha256": "f090dbcc52f7806f028f32fc899409bf2524ad777ff3f149f65f3c3e1f8d8f28",
+      "url": "https://github.com/Nodics/nodics.agora.telco/blob/509e3570d3417b3f730a5a129200b394ee6c6404/package.json"
     }
   }
 }

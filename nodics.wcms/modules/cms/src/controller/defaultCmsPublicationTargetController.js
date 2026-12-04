@@ -28,7 +28,7 @@ module.exports = {
         request.correlationId = request.cmsPublicationTarget.correlationId || request.correlationId || request.requestId;
         let promise = SERVICE.DefaultCmsPublicationTargetService[operation](request);
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_SYS_00000', result: result || null })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_SYS_00000', result: result || null }), callback);
     },
     /** Imports and activates one immutable release. */
     deploy: function (request, callback) { return this.invoke('deploy', request, callback); },

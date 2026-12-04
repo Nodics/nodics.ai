@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteListingPublication @description New eWaste listing delegation through real persisted Digital publication; remote Product/Pricing owners use isolated receipts. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteListingPublication @description New eWaste listing delegation through real persisted Digital publication; remote Product/Pricing owners use isolated receipts. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const listing = require("../src/service/defaultEWasteListingService");
 const root = "../../../../../../";
@@ -20,7 +22,8 @@ const publisher = require(root + "nodics.commerce/modules/digitalCommerce/module
 const persistence = require(root + "nodics.waste/modules/wasteCore/src/service/defaultWastePersistenceService");
 
 function fixture(t) {
-  const f = setup(t), calls = [];
+  const f = setup(t), calls = [], productTargets = [], receiverLookups = [];
+  delete f.policy.bundleListings.productTarget.connectionName;
   const originalClasses = global.CLASSES;
   global.CLASSES = { ...originalClasses, NodicsError: class extends Error {
     constructor(code) { super(code); this.code = code; }
@@ -40,17 +43,33 @@ function fixture(t) {
     reward: { programCode: 'reviewed-program', rewardTypeCode: 'reviewed-points' } });
   f.rows.DefaultLoyaltyProgramService[0].code = 'reviewed-program';
   f.rows.DefaultLoyaltyRewardTypeService[0].code = 'reviewed-points';
+  SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (moduleName, authority) => {
+    receiverLookups.push(moduleName);
+    assert.equal(moduleName, "product");
+    assert.deepEqual(authority, { publication: "STAGED" });
+    return { connectionName: "commerceStaged" };
+  } };
+  const invokeModule = SERVICE.DefaultModuleService.invokeModule;
+  SERVICE.DefaultModuleService.invokeModule = async call => {
+    if (call.apiName.startsWith("/internal/products/bundle-listings/")) {
+      productTargets.push(call.connectionName);
+    }
+    return invokeModule(call);
+  };
   SERVICE.DefaultEWasteExperienceService = { store: () => ({ ...persistence, one: async () => structuredClone(asset) }) };
   SERVICE.DefaultEWasteMarketplaceService = { customerRemote: async (r, module, api, method, body) => {
     assert.strictEqual(r, request); assert.equal(module, "digitalCore"); assert.equal(method, "POST");
     calls.push({ api, body: structuredClone(body) });
     return api === "/bundles" ? bundles.create(r, body) : publisher.publish(r, body);
   } };
-  return { ...f, asset, request, calls };
+  return { ...f, asset, request, calls, productTargets, receiverLookups };
 }
 test("reviewed listing persists common manifest and exact decimal terms without a new legacy intent or private media", async t => {
   const f = fixture(t), original = structuredClone(f.asset), request = structuredClone(f.request);
   const result = await listing.list(f.request);
+  assert.ok(f.receiverLookups.length > 0);
+  assert.ok(f.productTargets.length > 0);
+  assert.deepEqual([...new Set(f.productTargets)], ["commerceStaged"]);
   assert.equal(result.status, "PUBLISHED"); assert.equal(result.quantity, "1");
   assert.deepEqual(f.calls.map(c => c.api), ["/bundles", "/bundles/listings"]);
   assert.equal(f.row().evidence.listing.terms.amount, "12.5");
@@ -62,6 +81,19 @@ test("reviewed listing persists common manifest and exact decimal terms without 
   assert.deepEqual(f.asset, original); assert.deepEqual(f.request, request);
   assert.equal(JSON.stringify(f.rows).includes("private-photo-sentinel"), false);
   assert.equal(f.rows.DefaultDigitalProductBindingService.length, 1);
+});
+test("an explicit Product placement overrides discovery while an unavailable derived owner refuses", async t => {
+  const pinned = fixture(t);
+  pinned.policy.bundleListings.productTarget.connectionName = "partnerProductStaged";
+  assert.equal((await listing.list(pinned.request)).status, "PUBLISHED");
+  assert.deepEqual(pinned.receiverLookups, []);
+  assert.ok(pinned.productTargets.length > 0);
+  assert.deepEqual([...new Set(pinned.productTargets)], ["partnerProductStaged"]);
+
+  const missing = fixture(t);
+  SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver = () => undefined;
+  await assert.rejects(listing.list(missing.request), /Bundle listing owners are not configured/);
+  assert.deepEqual(missing.productTargets, []);
 });
 test("explicit same-command replay retains one original manifest, publication and content hold", async t => {
   const f = fixture(t);

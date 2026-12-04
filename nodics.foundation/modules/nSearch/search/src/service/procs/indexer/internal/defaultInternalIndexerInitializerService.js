@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const { isAcknowledgedGeneratedFind } = require('../../../../../../../nDatabase/database/src/utils/utils');
 var sizeof = require('object-sizeof');
 const fse = require('fs-extra');
 
@@ -17,7 +18,7 @@ const fse = require('fs-extra');
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/indexer/internal/defaultInternalIndexerInitializerService
  * @description Implements nSearch default internal indexer initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -86,9 +87,9 @@ module.exports = {
             options: {
                 indexName: request.target.indexName,
                 typeName: request.target.typeName,
-                operation: request.indexerConfig.target.operation || CONFIG.get('search').defaultDoSaveOperation || 'doSave',
+                operation: SERVICE.DefaultIndexerService.targetOperation(request.indexerConfig.target, request.tenant),
                 tenants: [request.tenant],
-                moduleName: request.moduleName,
+                moduleName: request.target.moduleName || request.moduleName,
                 dataHandler: 'indexerDataHandlerPipeline',
                 userGroups: request.authData ? request.authData.userGroups : []
             },
@@ -200,7 +201,7 @@ module.exports = {
     buildQuery: function (request, response, process) {
         let indexerConfig = request.header.local.indexerConfig;
         let query = _.merge({}, indexerConfig.schema.query || {});
-        let queryOptions = _.merge({}, indexerConfig.schema.options || {});
+        let queryOptions = _.merge({}, indexerConfig.schema.queryOptions ?? indexerConfig.schema.options ?? {});
         queryOptions.projection = _.merge({ _id: 0 }, queryOptions.projection || {});
         if (indexerConfig.incremental && indexerConfig.lastSuccessTime) {
             query = _.merge(query, {
@@ -236,7 +237,7 @@ module.exports = {
             queryOptions: request.queryOptions,
             query: request.query,
             readBytes: 0,
-            readBufferSize: (request.options && request.options.readBufferSize && request.options.readBufferSize > 0) ? request.options.readBufferSize : CONFIG.get('data').readBufferSize,
+            readBufferSize: (request.options && request.options.readBufferSize && request.options.readBufferSize > 0) ? request.options.readBufferSize : CONFIG.get('data', request.tenant).readBufferSize,
             pageNumber: 1,
             finalData: [],
         }).then(success => {
@@ -261,44 +262,19 @@ module.exports = {
 
      */
 
-    fatchData: function (request, options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                options.queryOptions.pageNumber = options.pageNumber;
-                if (NODICS.isModuleActive(request.header.local.source.moduleName)) {
-                    request.header.local.schemaService.get({
-                        tenant: request.tenant,
-                        options: options.queryOptions,
-                        query: options.query
-                    }).then(data => {
-                        _self.processData(request, options, data, resolve, reject);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    SERVICE.DefaultModuleService.fetch(SERVICE.DefaultModuleService.buildRequest({
-                        moduleName: request.header.local.source.moduleName,
-                        methodName: 'POST',
-                        apiName: '/' + request.header.local.source.schemaName,
-                        requestBody: {
-                            options: options.queryOptions,
-                            query: options.query
-                        },
-                        responseType: true,
-                        header: {
-                            Authorization: 'Bearer ' + request.authToken
-                        }
-                    })).then(success => {
-                        _self.processData(request, options, data, resolve, reject);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }
-            } catch (error) {
-                reject(new CLASSES.SearchError(error, null, 'ERR_SRCH_00016'));
-            }
+    fatchData: async function (request, options) {
+        const { source, schemaService } = request.header.local;
+        if (!NODICS.isModuleActive(source.moduleName) || typeof schemaService?.get !== 'function') {
+            throw new CLASSES.SearchError('ERR_SRCH_00016', 'Indexing requires an active source schema owner');
+        }
+        const data = await schemaService.get({
+            tenant: request.tenant,
+            authData: request.authData,
+            options: { skipItemCache: true },
+            searchOptions: { ...options.queryOptions, pageNumber: options.pageNumber },
+            query: options.query
         });
+        return new Promise((resolve, reject) => this.processData(request, options, data, resolve, reject));
     },
     /**
      * Processes data behavior.
@@ -313,7 +289,20 @@ module.exports = {
     processData: function (request, options, data, resolve, reject) {
         let _self = this;
         try {
-            if (data.success && data.result && data.result.length > 0) {
+            const complete = data?.code === undefined ? data?.success === true : data.code === 'SUC_FIND_00000';
+            if (!complete || !isAcknowledgedGeneratedFind(data) || !Array.isArray(data.result)) {
+                throw new CLASSES.SearchError('Indexer source did not return a complete read');
+            }
+            const count = data.count ?? data.total ?? data.totalCount;
+            const seen = (options.rowsRead || 0) + data.result.length;
+            if ([data.count, data.total, data.totalCount].some(value => value !== undefined && value !== count) ||
+                (options.pageNumber > 1 && count !== options.reportedCount) ||
+                (count !== undefined && (!Number.isSafeInteger(count) || seen > count || (!data.result.length && seen !== count)))) {
+                throw new CLASSES.SearchError('Indexer source did not return a complete read');
+            }
+            options.reportedCount = count;
+            options.rowsRead = seen;
+            if (data.result.length > 0) {
                 options.readBytes = options.readBytes + sizeof(data.result);
                 if (options.readBytes > options.readBufferSize && options.finalData.length > 0) {
                     if (request.outputPath) {
@@ -321,7 +310,7 @@ module.exports = {
                     }
                     SERVICE.DefaultPipelineService.start('indexerDataHandlerPipeline', {
                         tenant: request.tenant,
-                        moduleName: request.moduleName,
+                        moduleName: request.header?.options?.moduleName || request.moduleName,
                         header: request.header,
                         models: options.finalData,
                         inputPath: request.inputPath,
@@ -347,14 +336,14 @@ module.exports = {
                         reject(error);
                     });
                 }
-            } else if (data.success && data.result && data.result.length <= 0) {
+            } else {
                 if (options.finalData && options.finalData.length > 0) {
                     if (request.outputPath) {
                         request.outputPath.version = request.outputPath.version + 1;
                     }
                     SERVICE.DefaultPipelineService.start('indexerDataHandlerPipeline', {
                         tenant: request.tenant,
-                        moduleName: request.moduleName,
+                        moduleName: request.header?.options?.moduleName || request.moduleName,
                         header: request.header,
                         models: options.finalData,
                         inputPath: request.inputPath,
@@ -367,8 +356,6 @@ module.exports = {
                 } else {
                     resolve(true);
                 }
-            } else {
-                reject(data);
             }
         } catch (error) {
             reject(new CLASSES.SearchError(error));

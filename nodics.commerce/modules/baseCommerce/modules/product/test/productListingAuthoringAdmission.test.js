@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module product/test/productListingAuthoringAdmission @description Exercises private listing admission with real runtime, privacy, identity and generated-save schema access owners; persistence is isolated, not native qualification. @layer test @owner product */
+/**
+ * @module product/test/productListingAuthoringAdmission
+ * @description Exercises private listing admission with real runtime, privacy, identity and generated-save
+ *   schema access owners; persistence is isolated, not native qualification.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -19,7 +26,22 @@ const routes = require("../src/router/routers");
 const properties = require("../config/properties");
 const schemas = require("../src/schemas/schemas").product;
 const foundation = "../../../../../../nodics.foundation/modules/";
+const verifyGeneratedRuntime = require(foundation + "nTooling/test/helpers/generatedRuntime.cjs");
+const listingServiceNames = ["DefaultProductService", "DefaultProductVariantService", "DefaultProductLocalizationService", "DefaultProductVariantLocalizationService"];
+const generatedListingServices = new Map();
+test.before(() => {
+  verifyGeneratedRuntime({ moduleRoots: ["nodics.commerce"], activeModules: ["product"], role: "COMMERCE_STAGED",
+    schemas: {} }, selectedServer => {
+    const path = require("node:path");
+    for (const name of listingServiceNames) {
+      const generated = require(path.join(selectedServer, "src/service/gen", name + ".js"));
+      assert.equal(typeof generated.save, "function", name);
+      generatedListingServices.set(name, generated);
+    }
+  });
+});
 const runtime = require(foundation + "nAuth/src/service/identity/defaultServiceTokenService");
+const runtimeApprovals = require(foundation + "nAuth/src/service/identity/defaultRuntimeReceiverApprovalService");
 const identity = require(foundation + "nAuth/src/service/identity/defaultIdentityGovernanceService");
 const logger = require(foundation + "nConfig/src/service/DefaultLoggerService");
 const schemaAccess = require(foundation + "nDatabase/database/src/service/schema/defaultSchemaAccessHandlerService");
@@ -32,6 +54,7 @@ const versionedWriter = require(foundation + "nService/vService/src/service/proc
 const mongodb = require(foundation + "nDatabase/mongodb/src/schemas/model").default;
 const versionedMongodb = require(foundation + "nDatabase/mongodb/vMongodb/src/schemas/model").default;
 const fs = require('node:fs'), vm = require('node:vm');
+const { receiverFixture } = require('../../../../../test/helpers/policyRuntimeEnterprise');
 
 /** Reuses the actual versioned writer with artificial human/source proof and exact Store ports. @param {Object} t Test lifecycle. @returns {Object} Isolated authoring fixture. */
 function humanFixture(t, expectedEnterprise = 'enterprise-a') {
@@ -55,9 +78,9 @@ function humanFixture(t, expectedEnterprise = 'enterprise-a') {
   const transports = [], stores = [], storeReads = [];
   let afterProof = () => {}, afterStore = () => {}, storeResponse;
   f.configuration.product.marketplaceAuthoring.intentSource = { moduleName: 'sourceOwner', connectionName: 'source-owner',
-    connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 15000, allowInsecureLoopback: false };
+    connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 15000 };
   f.configuration.product.marketplaceAuthoring.storeSource = { moduleName: 'store', connectionName: 'commerce',
-    connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 15000, allowInsecureLoopback: false };
+    connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 15000 };
   const staged = { principalType: 'service', tokenType: 'service', serviceId: 'staged-runtime', tenant: 'tenant-a', entCode: 'default',
     runtimeInstanceId: 'staged-instance', runtimeScope: { projectCode: 'project-a', environmentCode: 'projectLocal', serverCode: 'staged',
       instanceCode: 'staged-instance', assignmentCode: 'staged-assignment' }, modules: ['store'], permissions: ['commerce.store.read'] };
@@ -65,9 +88,16 @@ function humanFixture(t, expectedEnterprise = 'enterprise-a') {
   const storeConfig = { placementRead: { enabled: true, callers: [{ tenant: staged.tenant,
     principalEnterpriseCode: staged.entCode, serviceId: staged.serviceId, ...staged.runtimeScope, placements: [placementPair] }] } };
   // Separate receiver globals model the operational Store owner; only its generated I/O is synthetic.
-  const receiver = { exports: {}, require, structuredClone, CONFIG: { get: key => key === 'store' ? storeConfig :
+  const receiver = { exports: {}, require, structuredClone, UTILS: require(foundation + 'nDatabase/database/src/utils/utils'), CONFIG: { get: key => key === 'store' ? storeConfig :
     key === 'runtimeRole' ? { code: 'COMMERCE', publication: 'OPERATIONAL' } : f.configuration[key] },
     SERVICE: { DefaultModuleService: { isLocalModuleActive: name => name === "store" }, DefaultServiceTokenService: runtime, DefaultIdentityGovernanceService: identity, DefaultLoggerService: logger,
+      DefaultRuntimeReceiverApprovalService: {
+        open: async (_request, ownerName, scopeCode) => {
+          assert.equal(ownerName, 'store'); assert.equal(scopeCode, 'placementRead');
+          return { entries: structuredClone(storeConfig.placementRead.callers) };
+        },
+        assertCurrent: async proof => assert.deepEqual(proof.entries, storeConfig.placementRead.callers),
+      },
       DefaultStoreService: { get: async request => { storeReads.push(structuredClone(request));
         return { code: 'SUC_FIND_00000', result: [structuredClone(store)], count: 1 }; } } } };
   receiver.module = { exports: receiver.exports };
@@ -80,6 +110,7 @@ function humanFixture(t, expectedEnterprise = 'enterprise-a') {
   vm.runInNewContext(fs.readFileSync(require.resolve('../../store/src/controller/defaultStorePlacementController'), 'utf8'), storeController);
   NODICS.getInternalAuthToken = tenant => tenant === 'tenant-a' ? 'artificial-runtime-token' : undefined;
   Object.assign(SERVICE, { DefaultSecuredRequestPipelineService: security,
+    DefaultRuntimeReceiverApprovalService: receiverFixture(),
     DefaultStoreService: { get: async () => assert.fail('Product must never read a Staged-local Store') },
     DefaultModuleService: { invokeModule: async input => {
       if (input.apiName === '/internal/stores/placement') {
@@ -133,7 +164,7 @@ test('human listing uses independent original proof and actual version-zero writ
     assert.equal(input.header.tenant, 'tenant-a'); assert.equal(input.tenant, 'tenant-a');
     assert.equal(input.maxAttempts, 1); assert.equal(input.timeoutMs, 15000);
     assert.equal(input.followRedirects, false); assert.equal(input.rejectUnauthorized, true);
-    assert.deepEqual(input.secureTransport, { required: true, allowInsecureLoopback: false });
+    assert.deepEqual(input.secureTransport, { required: true });
     assert.deepEqual(input.requestBody, { contractVersion: 1, storeCode: 'store-a' });
     assert.deepEqual(input.targetAuthority, { publication: 'OPERATIONAL' });
   }
@@ -220,8 +251,29 @@ test('inert proof transport, unavailable runtime auth and failed owner reads can
     const f = humanFixture(t); mutate(f);
     await assert.rejects(owner.createHuman(f.request)); assert.equal(f.inserts.length, 0);
   }
-  assert.equal(properties.product.marketplaceAuthoring.enabled, false);
+  assert.equal(properties.product.marketplaceAuthoring.enabled, undefined);
   assert.equal(properties.product.marketplaceAuthoring.intentSource.connectionName, null);
+});
+
+test('Product derives the selected listing-intent owner and detects a changed receiver before writing', async t => {
+  for (const changed of [false, true]) await t.test(changed ? 'changed receiver' : 'declared receiver', async child => {
+    const f = humanFixture(child);
+    let alias = 'renamedSource';
+    f.configuration.product.marketplaceAuthoring.intentSource.connectionName = null;
+    SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (name, authority) => {
+      assert.equal(name, 'sourceOwner');
+      assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+      return { connectionName: alias };
+    } };
+    if (changed) {
+      f.setAfterProof(() => { alias = 'changedSource'; });
+      await assert.rejects(owner.createHuman(f.request), /transport changed/);
+      assert.equal(f.inserts.length, 0);
+    } else assert.equal((await owner.createHuman(f.request)).publicationRequired, true);
+    assert.ok(f.transports.length > 0);
+    assert(f.transports.every(call => call.connectionName === 'renamedSource' &&
+      call.secureTransport.required === true && call.followRedirects === false));
+  });
 });
 
 test('human authority/proof drift retires admission and genuine partial versioned graphs recover original key', async t => {
@@ -300,7 +352,18 @@ for (const crossEnterprise of [false, true]) test(`automatic held-bundle prepara
   const f = humanFixture(t, crossEnterprise ? 'foreign-enterprise' : 'enterprise-a'), automatic = require('../src/service/defaultProductBundlePublicationService');
   f.configuration.product.marketplaceAuthoring.bundlePublication = structuredClone(properties.product.marketplaceAuthoring.bundlePublication);
   f.configuration.product.marketplaceAuthoring.bundlePublication.enabled = true;
+  if (crossEnterprise) {
+    delete f.configuration.product.marketplaceAuthoring.catalogVersion;
+    f.store.marketplaceCatalogVersion = 'catalogStaged';
+  }
   SERVICE.DefaultProductBundlePublicationService = automatic;
+  SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({}, {}, { product: { automaticBundlePublication: [] } });
+  SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (name, authority) => {
+    assert.equal(name, 'digitalCore');
+    assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+    return { connectionName: 'commerce', environment: 'local', server: 'commerce',
+      runtimeRole: { publication: 'OPERATIONAL' } };
+  } };
   SERVICE.DefaultProductListingAuthoringService = owner;
   const operationCode = 'bundle-operation:' + 'a'.repeat(64);
   const proof = { confirmed: true, tenant: 'tenant-a', enterpriseCode: 'enterprise-a', operationCode,
@@ -345,6 +408,18 @@ test('Product dates remain explicit in discovery and invalid calendar normalizat
   assert.throws(() => discovery.card({ payload: { localizedAttributes: { listingWindow: { startsAt: null } } } }), /window/);
 });
 
+test('Store authoring inherits Product locales and honors an explicit narrower setting', async t => {
+  const f = humanFixture(t);
+  delete f.configuration.product.marketplaceAuthoring.locales;
+  f.configuration.product.localization = { supportedLocales: ['en', 'ar'] };
+  const request = listingRuntimeRequest(f, { contractVersion: 1, storeCode: 'store-a' }, 'listingStoreContext');
+  assert.deepEqual((await owner.storeContext(request)).authoring.locales, ['ar', 'en']);
+  f.configuration.product.marketplaceAuthoring.locales = ['en'];
+  assert.deepEqual((await owner.storeContext(request)).authoring.locales, ['en']);
+  f.configuration.product.marketplaceAuthoring.locales = [];
+  await assert.rejects(owner.storeContext(request), /Exact listing Store selection is required/);
+});
+
 test('fixed runtime Store context returns only bounded placement/configuration and cannot grant human membership', async t => {
   const f = humanFixture(t), request = listingRuntimeRequest(f, { contractVersion: 1, storeCode: 'store-a' }, 'listingStoreContext');
   f.store.enterpriseRef.code = 'foreign-enterprise';
@@ -362,6 +437,112 @@ test('fixed runtime Store context returns only bounded placement/configuration a
   await assert.rejects(owner.readStore(request, 'store-a'), /Private listing/);
   request.payload.enterpriseCode = 'foreign-enterprise';
   await assert.rejects(owner.storeContext(request), /selection/);
+});
+
+test('direct signed create without an override requires an exact adopted catalogue', async () => {
+  const f = fixture();
+  delete f.configuration.product.marketplaceAuthoring.enabled;
+  await assert.rejects(owner.create(f.request), /authoring is not enabled/);
+  delete f.configuration.product.marketplaceAuthoring.catalogVersion;
+  f.request.payload.catalogVersion = 'attempted-payload';
+  await assert.rejects(owner.create(f.request), /Exact direct Product catalogue is unavailable/);
+  assert.equal(f.inserts.length, 0);
+});
+
+test('direct signed create pins the adopted Enterprise catalogue before each write and return', async () => {
+  const guards = require('../src/interceptors/interceptors');
+  for (const [trigger, guard] of [['preGet', 'guardRead'], ['preSave', 'guardSave'],
+    ['preUpdate', 'guardUpdate'], ['preRemove', 'fail']]) {
+    assert.deepEqual(guards['productRuntimeReceiverApproval' + trigger], {
+      type: 'schema', item: 'productRuntimeReceiverApproval', trigger, active: 'true', index: -80,
+      handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    });
+  }
+  const f = fixture(true, true);
+  delete f.configuration.product.marketplaceAuthoring.catalogVersion;
+  delete f.configuration.product.marketplaceAuthoring.enabled;
+  f.request.payload.catalogVersion = 'attempted-payload';
+  const auth = structuredClone(f.request.authData), tenant = auth.tenant, scopeCode = 'directListingCatalogue';
+  const receiver = { project: 'project-a', environment: 'projectLocal', server: 'staged',
+    moduleName: 'product', publication: 'STAGED', role: 'COMMERCE_STAGED' };
+  const code = 'receiver-approval-' + runtimeApprovals.digest([tenant, receiver, scopeCode]);
+  Object.assign(NODICS, { getEnvironmentName: () => receiver.project, getSelectedEnvironmentName: () => receiver.environment,
+    getServerName: () => receiver.server, getModule: name => name === 'product' ? { rawSchema: schemas } : undefined });
+  let row;
+  let reads = 0;
+  let unavailable = false;
+  Object.assign(SERVICE, {
+    DefaultModuleService: { isLocalModuleActive: name => name === 'product' },
+    DefaultRuntimeReceiverApprovalService: runtimeApprovals,
+    DefaultProductRuntimeReceiverApprovalService: { get: async input => {
+      assert.equal(runtimeApprovals.guardRead(input), true);
+      assert.deepEqual(input.query, { code, tenant });
+      reads++;
+      if (unavailable) return { code: 'ERR_AUTH_00003' };
+      return { code: 'SUC_FIND_00000', result: row ? [structuredClone(row)] : [], count: row ? 1 : 0 };
+    } },
+  });
+  const approved = entries => ({ code, tenant, receiver, scopeCode, entries, digest: runtimeApprovals.digest(entries),
+    status: 'APPROVED', active: true, adoptedBy: 'operator-a',
+    adoptionSource: { moduleName: 'product', releaseCode: 'product:directListingCatalogue', version: '0.0.1', checksum: 'a'.repeat(64) } });
+  const entries = [{ enterpriseCode: auth.entCode, catalogVersion: 'catalogStaged' }];
+  await assert.rejects(owner.create(f.request), /ERR_AUTH_00003/);
+  row = approved([{ ...entries[0], enterpriseCode: 'other-enterprise' }]);
+  await assert.rejects(owner.create(f.request), /Exact direct Product catalogue is unavailable/);
+  row = approved([entries[0], { ...entries[0], catalogVersion: 'ambiguous' }]);
+  await assert.rejects(owner.create(f.request), /Exact direct Product catalogue is unavailable/);
+  assert.equal(f.inserts.length, 0);
+  row = approved(entries);
+  const revoke = () => { row = { ...row, status: 'REVOKED', active: false,
+    revokedBy: 'operator-a', revocationSource: { ...row.adoptionSource, releaseCode: 'product:revokeDirectCatalogue' } }; };
+  f.setAfterSave(() => { unavailable = true; });
+  await assert.rejects(owner.create(f.request), /ERR_AUTH_00003/);
+  assert.equal(f.inserts.length, 1, 'Unavailable approval must stop all later graph writes');
+  f.setAfterSave(() => {});
+  unavailable = false;
+  const result = await owner.create(f.request);
+  assert.equal(result.catalogVersion, 'catalogStaged');
+  assert.equal(f.inserts.length, 6, 'Matching approval resumes only absent graph nodes');
+  assert(reads > f.inserts.length);
+  assert.deepEqual(f.request.authData, auth);
+  revoke();
+  await assert.rejects(owner.create(f.request), /ERR_AUTH_00003/);
+  assert.equal(f.inserts.length, 6);
+});
+
+test('Store-owned catalogue drives Product context, human authoring, and original evidence', async t => {
+  const f = humanFixture(t);
+  delete f.configuration.product.marketplaceAuthoring.catalogVersion;
+  delete f.configuration.product.marketplaceAuthoring.enabled;
+  f.store.marketplaceCatalogVersion = 'circaStaged';
+  f.proof.authoringContext.catalogVersion = 'circaStaged';
+  const context = listingRuntimeRequest(f, { contractVersion: 1, storeCode: 'store-a' }, 'listingStoreContext');
+  assert.equal((await owner.storeContext(context)).authoring.catalogVersion, 'circaStaged');
+  assert.deepEqual(f.stores[0].requestBody, { contractVersion: 2, storeCode: 'store-a' });
+  const created = await owner.createHuman(f.request);
+  assert.equal(created.catalogVersion, 'circaStaged');
+  const root = f.records.get('DefaultProductService:' + created.productCode);
+  assert.equal(root.catalogVersion, 'circaStaged');
+  assert.equal(root.listingAuthoring.catalogVersion, 'circaStaged');
+  const evidence = listingRuntimeRequest(f, f.selectors, 'listingSourceEvidence');
+  assert.equal((await owner.sourceEvidence(evidence)).product.catalogVersion, 'circaStaged');
+  assert(f.stores.every(read => read.requestBody.contractVersion === 2));
+});
+
+test('missing, foreign and changed Store catalogue proof fails before Product writes', async t => {
+  const f = humanFixture(t);
+  delete f.configuration.product.marketplaceAuthoring.catalogVersion;
+  delete f.configuration.product.marketplaceAuthoring.enabled;
+  await assert.rejects(owner.createHuman(f.request), /catalogue is unavailable/);
+  f.store.marketplaceCatalogVersion = 'foreign';
+  await assert.rejects(owner.createHuman(f.request), /does not match the authenticated Store publisher/);
+  f.store.marketplaceCatalogVersion = f.proof.authoringContext.catalogVersion;
+  const firstSuccessfulRead = f.stores.length + 1;
+  f.setAfterStore(async count => {
+    if (count === firstSuccessfulRead) f.store.marketplaceCatalogVersion = 'changed';
+  });
+  await assert.rejects(owner.createHuman(f.request), /catalogue changed/);
+  assert.equal(f.inserts.length, 0);
 });
 
 test('Product remote placement accepts canonical enterprise reference forms only through the real Store owner', async t => {
@@ -413,7 +594,7 @@ test('remote Store transport defaults and invalid bindings refuse without local 
     type: f => { f.configuration.product.marketplaceAuthoring.storeSource.connectionType = 'http'; },
     role: f => { f.configuration.product.marketplaceAuthoring.storeSource.runtimeRole = ''; },
     timeout: f => { f.configuration.product.marketplaceAuthoring.storeSource.timeoutMs = 15001; },
-    loopback: f => { f.configuration.product.marketplaceAuthoring.storeSource.allowInsecureLoopback = 'true'; },
+    retiredLoopback: f => { f.configuration.product.marketplaceAuthoring.storeSource.allowInsecureLoopback = true; },
     extra: f => { f.configuration.product.marketplaceAuthoring.storeSource.Authorization = 'do-not-forward'; },
     token: () => { NODICS.getInternalAuthToken = () => undefined; },
     transport: () => { delete SERVICE.DefaultModuleService.invokeModule; },
@@ -426,7 +607,31 @@ test('remote Store transport defaults and invalid bindings refuse without local 
   assert.equal(properties.product.marketplaceAuthoring.storeSource.moduleName, 'store');
   assert.equal(properties.product.marketplaceAuthoring.storeSource.connectionName, null);
   assert.equal(properties.product.marketplaceAuthoring.storeSource.targetAuthority.publication, 'OPERATIONAL');
-  assert.equal(properties.product.marketplaceAuthoring.storeSource.allowInsecureLoopback, false);
+  assert.equal(Object.hasOwn(properties.product.marketplaceAuthoring.storeSource, 'allowInsecureLoopback'), false);
+});
+
+test('Product derives the installed operational Store peer and refuses a changed peer during the read', async t => {
+  for (const changed of [false, true]) await t.test(changed ? 'peer changed' : 'original peer', async child => {
+    const f = humanFixture(child);
+    let alias = 'renamedStore';
+    f.configuration.product.marketplaceAuthoring.storeSource.connectionName = null;
+    SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (name, authority) => {
+      assert.equal(name, 'store');
+      assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+      return { connectionName: alias };
+    } };
+    if (changed) {
+      f.setAfterStore(() => { alias = 'differentStore'; });
+      await assert.rejects(owner.createHuman(f.request), /Store placement authority changed/);
+      assert.equal(f.inserts.length, 0);
+    } else {
+      const result = await owner.createHuman(f.request);
+      assert.equal(result.publicationRequired, true);
+    }
+    assert.ok(f.stores.length > 0);
+    assert(f.stores.every(call => call.connectionName === 'renamedStore' &&
+      call.secureTransport.required === true && call.followRedirects === false));
+  });
 });
 
 test('remote Store consumer rejects failed malformed ambiguous and wrong-identity evidence without fallback', async t => {
@@ -482,7 +687,7 @@ test('remote Store transport failure is fixed private-safe, single attempt and r
 test('later-layer Store transport selection preserves the fixed owner route and original runtime credential', async t => {
   const f = humanFixture(t);
   Object.assign(f.configuration.product.marketplaceAuthoring.storeSource,
-    { connectionName: 'reviewed-commerce', timeoutMs: 3000, allowInsecureLoopback: true });
+    { connectionName: 'reviewed-commerce', timeoutMs: 3000 });
   const original = structuredClone(f.request);
   const layered = { ...owner, readStore: function (request, storeCode) { return owner.readStore.call(this, request, storeCode); } };
   assert.equal((await layered.createHuman(f.request)).publicationRequired, true);
@@ -490,7 +695,7 @@ test('later-layer Store transport selection preserves the fixed owner route and 
   assert.equal(f.stores.length, 2);
   for (const input of f.stores) {
     assert.equal(input.connectionName, 'reviewed-commerce'); assert.equal(input.timeoutMs, 3000);
-    assert.deepEqual(input.secureTransport, { required: true, allowInsecureLoopback: true });
+    assert.deepEqual(input.secureTransport, { required: true });
     assert.equal(input.apiName, '/internal/stores/placement'); assert.equal(input.moduleName, 'store');
     assert.equal(input.header.Authorization, 'Bearer artificial-runtime-token');
     assert.equal(input.maxAttempts, 1); assert.equal(input.followRedirects, false); assert.equal(input.rejectUnauthorized, true);
@@ -566,12 +771,14 @@ test('foreign source graph inspection requires original runtime business admissi
   f.placementPair.enterpriseCode = 'foreign-enterprise';
   const workflow = require(foundation + 'nPublish/src/service/defaultPublicationApprovalWorkflowService');
   SERVICE.DefaultPublicationApprovalWorkflowService = workflow;
-  await assert.rejects(owner.sourceEvidence(request), /business enterprise/);
-  f.configuration.publish = { approvalWorkflow: { runtimeEnterpriseScope: { enabled: true, enterpriseCodes: ['foreign-enterprise'] } } };
+  const adoption = {};
+  SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture(adoption);
+  await assert.rejects(owner.sourceEvidence(request), { code: 'ERR_AUTH_00003' });
+  adoption.entries = ['foreign-enterprise'];
   assert.equal((await owner.sourceEvidence(request)).product, null);
   assert.deepEqual(request, original); assert.equal(f.inserts.length, 0);
-  f.configuration.publish.approvalWorkflow.runtimeEnterpriseScope.enabled = false;
-  await assert.rejects(owner.sourceEvidence(request), /business enterprise/);
+  adoption.revoked = true;
+  await assert.rejects(owner.sourceEvidence(request), { code: 'ERR_AUTH_00003' });
 });
 
 test('source publication evidence uses only the exact sealed nPublish/Process and independently confirmed target version', async t => {
@@ -667,11 +874,18 @@ test('real Product and Pricing evidence projections cross the Waste consumer bou
   });
   publication.state = 'ONLINE';
   const reference = (await owner.sourceEvidence(productRequest)).productReference;
-  const settings = { runtimeRole: 'ONLINE', maxDependencies: 10,
-    delivery: { enabled: true, rowReleases: true, storeCodes: ['store-a'], rootCodesByStore: { 'store-a': ['book-a'] } } };
+  const settings = { runtimeRole: 'ONLINE', maxDependencies: 10 };
   f.configuration.pricing = { publication: settings };
+  f.configuration.runtimeRole = { code: 'COMMERCE', publication: 'OPERATIONAL' };
   f.configuration.authSecurity.internalToken.routePermission = 'internal.policy.read';
   const context = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a' };
+  SERVICE.DefaultModuleService.isLocalModuleActive = moduleName => ['pricing', 'publish'].includes(moduleName);
+  SERVICE.DefaultPublicationDeliverySelectionService = { resolve: async (request, moduleName) => {
+    assert.equal(moduleName, 'pricing');
+    assert.equal(request.tenant, context.tenant);
+    return request.storeCode === 'store-a' ?
+      { adopted: true, selected: true, rootCodes: ['book-a'], revision: 1 } : { adopted: true, selected: false };
+  } };
   const book = { ...context, code: 'book-a', versionId: 0, revision: 1, active: true, status: 'ACTIVE', currency: 'PTS' };
   const row = { ...context, code: 'row-a', versionId: 0, revision: 1, active: true, priceBookCode: book.code,
     productCode: created.productCode, currency: 'PTS', unitAmount: '6', minQuantity: '1' };
@@ -692,7 +906,7 @@ test('real Product and Pricing evidence projections cross the Waste consumer bou
   for (const [kind, name] of [['release', 'Release'], ['pointer', 'Pointer'], ['receipt', 'Receipt']]) {
     SERVICE['DefaultPricingPolicy' + name + 'Service'] = {
       get: async input => { const result = snapshots[kind].filter(value => Object.entries(input.query).every(([key, expected]) =>
-        value[key] === expected)).map(value => structuredClone(value)); return { code: 'SUC_GET_00000', result, count: result.length }; },
+        value[key] === expected)).map(value => structuredClone(value)); return { code: 'SUC_FIND_00000', result, count: result.length }; },
       save: async () => assert.fail('Cross-owner evidence must not save'), update: async () => assert.fail('Cross-owner evidence must not update'),
     };
   }
@@ -753,7 +967,11 @@ function fixture(protectedEntry = true, versioned = false, expectedEnterprise = 
   global.UTILS = { isBlank: value => !value || !Object.keys(value).length,
     isArray: Array.isArray, isObject: value => value !== null && typeof value === "object" };
   const models = {};
-  global.NODICS = { getServerState: () => "started", getModels: () => models };
+  global.NODICS = { getServerState: () => "started", getModels: (moduleName, tenant) => {
+    assert.equal(moduleName, "product");
+    assert.equal(tenant, "tenant-a");
+    return models;
+  } };
   global.CLASSES = { NodicsError: class extends Error {
     constructor(error, message, code) { super(message || error?.message || String(error)); this.code = code || error?.code || (typeof error === "string" ? error : undefined); }
   } };
@@ -779,7 +997,7 @@ function fixture(protectedEntry = true, versioned = false, expectedEnterprise = 
         { nextSuccess: resolve, error: (_request, _response, error) => reject(error) }));
     return response.success;
   } };
-  for (const name of ["DefaultProductService", "DefaultProductVariantService", "DefaultProductLocalizationService", "DefaultProductVariantLocalizationService"]) {
+  for (const name of listingServiceNames) {
     const modelName = name.replace(/^Default/, "").replace(/Service$/, "Model");
     const wrapper = models[modelName] = { rawSchema: { ...properties.schemaPolicies.product.tenantOwned,
       ...(versioned ? { versionedReadMode: "CURRENT" } : {}) }, versioned, primaryKey: "code" };
@@ -807,7 +1025,7 @@ function fixture(protectedEntry = true, versioned = false, expectedEnterprise = 
       if (readFailure) throw Error("Isolated read failure");
       const row = records.get(name + ":" + input.query.code);
       const result = row && Object.entries(input.query).every(([key, value]) => row[key] === value) ? [structuredClone(row)] : [];
-      const response = { code: "SUC_GET_00000", result, count: result.length };
+      const response = { code: "SUC_FIND_00000", result, count: result.length };
       await afterRead(response);
       return response;
     }, save: async input => {
@@ -820,7 +1038,7 @@ function fixture(protectedEntry = true, versioned = false, expectedEnterprise = 
       calls.push({ name, ...structuredClone(input) });
       const key = name + ":" + input.model.code;
       if (versioned) {
-        const generated = require(foundation + "nService/src/service/gen/" + name);
+        const generated = generatedListingServices.get(name);
         const result = await generated.save(input);
         await afterSave(input);
         return result;
@@ -1227,6 +1445,7 @@ test("versioned authoring refuses forged admission and foreign-scope immutable i
 
 test("actual projection builder retains complete digital ownership classification in every listing locale", async () => {
   const f = fixture(true, true);
+  f.configuration.product.localization = structuredClone(require('../config/properties').product.localization);
   const result = await owner.create(f.request);
   const builder = require("../src/service/defaultProductLocalizedProjectionBuilderService");
   SERVICE.DefaultProductLocalizationPolicyService = require("../src/service/defaultProductLocalizationPolicyService");

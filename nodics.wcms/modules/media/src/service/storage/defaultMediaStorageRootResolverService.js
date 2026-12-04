@@ -48,12 +48,23 @@ module.exports = {
         request = request || {};
         let provider = request.provider || {};
         let configuredPath = request.configuredPath !== undefined ? request.configuredPath : provider.basePath;
-        let fallback = provider.fallbackRelativeBasePath || 'temp/media';
+        const local = global.CONFIG?.get?.('media')?.storage?.providers?.local;
+        const defaults = require('../../../config/properties').media.storage.providers.local;
+        const { fallbackRelativeBasePath: fallback = local?.fallbackRelativeBasePath ?? defaults.fallbackRelativeBasePath } = provider;
+        if (!configuredPath && (typeof fallback !== 'string' || !fallback.trim() || path.isAbsolute(fallback) ||
+            path.normalize(fallback).split(path.sep)[0] === '..')) {
+            throw new Error('Invalid local Media fallback directory');
+        }
         let rawPath = configuredPath || fallback;
         if (path.isAbsolute(rawPath)) {
             return path.resolve(rawPath);
         }
-        return path.resolve(path.join(this.resolveServerRoot(), rawPath));
+        const serverRoot = path.resolve(this.resolveServerRoot());
+        const resolved = path.resolve(serverRoot, rawPath);
+        const relative = path.relative(serverRoot, resolved);
+        if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+            throw new Error('Relative local Media root must stay inside the active server directory');
+        return resolved;
     },
 
     /**

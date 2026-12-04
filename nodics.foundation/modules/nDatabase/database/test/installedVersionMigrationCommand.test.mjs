@@ -9,7 +9,9 @@
 
  */
 
-/** @module database/test/installedVersionMigrationCommand @description Verifies explicit local maintenance scope and mutation opt-in without connecting providers. @owner database @layer test */
+/** @module database/test/installedVersionMigrationCommand @description Verifies explicit local maintenance scope and mutation opt-in without connecting providers. @owner database @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseOptions, assertLocalConnection } from '../src/service/schema/defaultInstalledVersionMigrationCommand.mjs';
@@ -33,6 +35,7 @@ test('the native-local entry cannot select an arbitrary remote database', () => 
     for (const URI of ['mongodb://remote.example', 'mongodb+srv://localhost', 'http://localhost', 'mongodb://127.0.0.1,remote.example']) {
         assert.throws(() => assertLocalConnection({ URI, databaseName: 'fixture' }));
     }
+    assert.throws(() => parseOptions(scope.map(value => value.startsWith('--owner=') ? '--owner' : value)));
     assert.throws(() => assertLocalConnection({ URI: 'mongodb://localhost' }));
 });
 
@@ -43,7 +46,7 @@ test('maintenance context observes initialized owners only after the canonical p
     const projection = require('../../../nTooling/src/service/project/defaultProjectConfigurationProbeService');
     const credentials = require('../../../nTooling/src/service/project/defaultProjectLocalRuntimeCredentialService');
     const initializer = require('../../../nConfig/src/service/DefaultFrameworkInitializerService');
-    const before = { CONFIG: global.CONFIG, SERVICE: global.SERVICE, NODICS: global.NODICS };
+    const before = new Map(['CONFIG', 'SERVICE', 'NODICS'].map(key => [key, Object.getOwnPropertyDescriptor(global, key)]));
     const originals = { resolve: projection.resolve, mergeEnvironment: credentials.mergeEnvironment, load: initializer.loadMaintenanceServices };
     const events = [], raw = {};
     let release, ready = false, pending;
@@ -67,6 +70,35 @@ test('maintenance context observes initialized owners only after the canonical p
     } finally {
         release(); if (pending) await pending.catch(() => {});
         projection.resolve = originals.resolve; credentials.mergeEnvironment = originals.mergeEnvironment; initializer.loadMaintenanceServices = originals.load;
-        Object.assign(global, before);
+        for (const [key, descriptor] of before) {
+            if (descriptor) Object.defineProperty(global, key, descriptor); else delete global[key];
+        }
+    }
+});
+
+test('journal admission requires the same physical database and forces one direct local connection', async () => {
+    const { maintenanceTarget, closeMaintenanceHandles } = await import('../src/service/schema/defaultInstalledVersionMigrationCommand.mjs');
+    const { createRequire } = await import('node:module'), require = createRequire(import.meta.url);
+    const adapter = require('../../mongodb/src/service/connection/defaultMongodbDatabaseConnectionHandlerService');
+    const before = Object.getOwnPropertyDescriptor(global, 'SERVICE');
+    try {
+        global.SERVICE = { adapter, migration: { bindMaintenanceModel() {} } };
+        const config = { master: { URI: 'mongodb://127.0.0.1:27017', databaseName: 'tenantOne' },
+            options: { connectionHandler: 'adapter', installedVersionMigrationService: 'migration' } };
+        const target = maintenanceTarget(config);
+        assert.equal(target.channel.options.directConnection, true);
+        assert.equal(config.master.options, undefined);
+        assert.equal(maintenanceTarget(config, target).fingerprint, target.fingerprint);
+        for (const master of [{ ...config.master, databaseName: 'tenantTwo' }, { ...config.master, URI: 'mongodb://127.0.0.1:27018' }])
+            assert.throws(() => maintenanceTarget({ ...config, master }, target), /Cross-database/);
+        for (const master of [{ ...config.master, URI: 'mongodb://localhost/?directConnection=false' },
+            { ...config.master, options: { proxyHost: 'outside.example' } }])
+            assert.throws(() => maintenanceTarget({ ...config, master }), /direct loopback/);
+        const closed = [];
+        await assert.rejects(closeMaintenanceHandles([ { client: { close() { closed.push('one'); throw new Error('refused'); } } },
+            { client: { close() { closed.push('two'); } } } ]), /connections could not close/);
+        assert.deepEqual(closed, ['one', 'two']);
+    } finally {
+        if (before) Object.defineProperty(global, 'SERVICE', before); else delete global.SERVICE;
     }
 });

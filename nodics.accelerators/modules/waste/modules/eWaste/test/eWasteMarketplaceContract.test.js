@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteMarketplaceContract @description Keeps purchase mutation and recovery in common Commerce rather than a second domain payment flow. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteMarketplaceContract @description Keeps purchase mutation and recovery in common Commerce rather than a second domain payment flow. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const marketplace = require("../src/service/defaultEWasteMarketplaceService");

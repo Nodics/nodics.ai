@@ -130,28 +130,11 @@ Terminal, absent, uncertain and unobserved outcomes cannot enable a retry button
 
 ## Customization And Remaining Integration
 
-All business presentation defaults live in effective layered configuration at
-`digitalCore.notifications.workspace`, not source command definitions:
-
-```js
-workspace: {
-  title: "Order Notifications",
-  navigationLabel: "Order Notifications",
-  summary: "Inspect original notification delivery evidence independently of order financial state.",
-  fields: {
-    kind: "Event",
-    expectedRevision: "Order revision",
-    confirmed: "Confirm retry"
-  },
-  commands: {
-    inspect: "Inspect Notification",
-    retry: "Retry Original Notification"
-  }
-}
-```
-
-Override only desired leaves through the normal module/project/runtime layered
-configuration. Labels must be nonempty plain text, at most 192 characters; summary
+Digital Core owns the default labels in
+`data/backoffice/digitalWorkspacePresentationData.js` under `orderNotifications`.
+The navigation and workspace resolve the same copy. A project that changes a
+label can override that leaf in `digitalCore.notifications.workspace`. For
+example, `workspace.fields.kind` changes the event label. Labels must be nonempty plain text, at most 192 characters; summary
 is bounded to 512. Markup/control characters are refused. The service resolves and
 validates effective labels for both DTO and BackOffice presentation; it does not
 silently invent missing labels or use browser-supplied strings. Routes, command
@@ -187,6 +170,5 @@ default claim of settlement or a qualification switch substituting for a connect
 Fixtures in `test/digitalCommerceNotificationContract.test.js` cover historical
 redemption/refund inspection, partial/ambiguous commits, strict creation/retry
 refusal, retained refund proof, gated DTO/navigation and terminal retry hints.
-They are authored but **not executed**. Only static source/format checks are
-authorized here; connected behavior and visual acceptance remain for the joint
-session. No runtime writes, sends, business records or release actions occur.
+These tests run against isolated owner dependencies. Connected delivery and
+installed visual acceptance require their respective environments.

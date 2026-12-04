@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module copilotWorkbench/test/copilotProcessTaskAction @description Exercises real Core, approval, executor, recovery and native task receipt protocol with isolated persistence/transport. Not live runtime acceptance. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotProcessTaskAction
+ * @description Exercises real Core, approval, executor, recovery and native task receipt protocol with
+ *   isolated persistence/transport. Not live runtime acceptance.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
@@ -46,7 +53,7 @@ function fixture(t, kind = "claim") {
         enabled: true,
         moduleName: "workflow",
         connectionName: "processOwner",
-        targetAuthority: { runtimeRole: "PROCESS" },
+        targetAuthority: { publication: "OPERATIONAL", server: "selected-owner" },
       },
       receiptRecovery: {
         enabled: true,
@@ -217,6 +224,7 @@ function fixture(t, kind = "claim") {
       },
     },
     DefaultModuleService: {
+      ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
       invokeModule: async (r) => {
         state.calls.push(r);
         assert.equal(r.local, false);

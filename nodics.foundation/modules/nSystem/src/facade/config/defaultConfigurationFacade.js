@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSystem/src/facade/config/defaultConfigurationFacade
  * @description Coordinates facade-level delegation for nSystem default configuration facade operations.
  * @layer facade
- * @owner nSystem
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

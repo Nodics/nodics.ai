@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical cart documentation CMS records; business setup remains independently selectable. */
+/**
+ * @module cart/data/docs-v001/records/documentation/cartDocumentationNodeData
+ * @owner cart
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Canonical cart documentation CMS records; business setup remains independently selectable. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsNodePagecartCustomerIntentCalculation",

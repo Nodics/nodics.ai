@@ -13,12 +13,12 @@
  * @module config/config/prescripts
  * @description Baseline pre-start script contributions for nConfig. The default script installs legacy string-case helpers required by loaders and generated artifact naming before other modules initialize.
  * @layer config
- * @owner nConfig
+ * @owner config
  * @override Later modules may contribute additional pre-scripts through the layered script loader. Replacements must run before code that relies on these compatibility helpers.
  */
 module.exports = {
     /**
-     * Installs string case-conversion and replacement helpers used by legacy generation and loader code.
+     * Installs string case-conversion helpers used by legacy generation and loader code.
      *
      * @returns {void}
      * @sideEffects Adds helper functions to `String.prototype` for the current Node.js process.
@@ -44,10 +44,6 @@ module.exports = {
             return this.split(delim).map(function(v) {
                 return v.toLowerCaseFirstChar();
             }).join(delim);
-        };
-
-        String.prototype.replaceAll = function(match, replace) {
-            return this.replace(new RegExp(match, 'g'), replace);
         };
     }
 };

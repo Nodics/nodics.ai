@@ -24,7 +24,15 @@ const update = require(path.join(root, 'nodics.foundation/modules/nDatabase/data
 const get = require(path.join(root, 'nodics.foundation/modules/nDatabase/database/src/service/procs/get/defaultModelsGetInitializerService'));
 const remove = require(path.join(root, 'nodics.foundation/modules/nDatabase/database/src/service/procs/remove/defaultModelsRemoveInitializerService'));
 
-/** @module promotion/test/promotionActivatedBudgetMutationContract @description Exercises actual budget owners, schema hooks, read suppression, generated insert/update dispatch and opaque transactions with an isolated atomic adapter. Not native database or full Checkout acceptance. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionActivatedBudgetMutationContract
+ * @description Exercises actual budget owners, schema hooks, read suppression, generated insert/update
+ *   dispatch and opaque transactions with an isolated atomic adapter. Not native database or full Checkout
+ *   acceptance.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 
 function fixture(t) {
     const f = fixtureOwner.create(t), transaction = SERVICE.DefaultDatabaseTransactionService;
@@ -74,7 +82,7 @@ function fixture(t) {
                 if (f.state.failedRead) return { code: 'ERR_TEST', result: [] };
                 await model.guardProtectedRead(command);
                 const rows = scope(command, model)[name].filter(row => f.matches(row, command.query || {}));
-                const response = { success: { code: 'SUC_TEST', result: structuredClone(rows) } };
+                const response = { success: { code: 'SUC_FIND_00000', count: rows.length, result: structuredClone(rows) } };
                 await model.projectReadResult(command, response);
                 return response.success;
             },
@@ -82,13 +90,13 @@ function fixture(t) {
                 f.state.lastReceiptCommand = command;
                 if (f.state.tamperInsert) command.model.amount = '99';
                 await pre(save, command, model);
-                return { code: 'SUC_TEST', result: await save.persistModel(command) };
+                return { code: 'SUC_SAVE_00000', result: await save.persistModel(command) };
             },
             update: async command => {
                 f.state.lastCounterCommand = command;
                 if (f.state.tamperCounter) command.query = { tenant: command.tenant };
                 await pre(update, command, model);
-                return { code: 'SUC_TEST', result: await update.persistUpdates(command) };
+                return { code: 'SUC_UPD_00000', result: await update.persistUpdates(command) };
             },
             remove: async command => {
                 await pre(remove, command, model);
@@ -453,7 +461,7 @@ test('negative/malformed amounts and revision overflow never create receipts', a
 });
 
 test('unselected legacy mutation keeps its existing path and cannot touch retained receipt identities', async t => {
-    const f = fixture(t); f.settings.promotion.publication.delivery.enabled = false;
+    const f = fixture(t); f.delivery.adopted = false;
     SERVICE.DefaultPromotionBudgetMutationService.consume = async () => { throw new Error('unselected owner must not consume'); };
     const current = f.current(); delete current.budgetAdmission;
     await operation.consumeBudget(f.request, current, '3');
@@ -467,7 +475,7 @@ test('disabled or unselected delivery cannot downgrade an admitted counter into 
     for (const selection of ['disabled', 'otherStore']) await t.test(selection, async t => {
         const f = fixture(t); await f.consume();
         const original = structuredClone(f.rows);
-        if (selection === 'disabled') f.settings.promotion.publication.delivery.enabled = false;
+        if (selection === 'disabled') f.delivery.adopted = false;
         else f.request.storeCode = 'unselectedStore';
         await assert.rejects(operation.consumeBudget(f.request, f.current(), '10'),
             error => error.code === 'ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED');
@@ -482,7 +490,7 @@ test('legacy consumption and reversal cannot race a new admitted counter or appe
             const f = fixture(t), original = structuredClone(f.current());
             delete f.current().budgetAdmission;
             f.current().budget.spent = '10';
-            if (selection === 'disabled') f.settings.promotion.publication.delivery.enabled = false;
+            if (selection === 'disabled') f.delivery.adopted = false;
             else f.request.storeCode = 'unselectedStore';
             const legacy = structuredClone(f.current()), update = SERVICE.DefaultPromotionService.update;
             SERVICE.DefaultPromotionService.update = async command => {
@@ -509,9 +517,9 @@ test('legacy accounting requires a positive single-row update and never substitu
         { acknowledged: true, matchedCount: 1, modifiedCount: 0 },
     ]) await t.test(action + ':' + JSON.stringify(result), async t => {
         const f = fixture(t); delete f.current().budgetAdmission;
-        f.current().budget.spent = '10'; f.settings.promotion.publication.delivery.enabled = false;
+        f.current().budget.spent = '10'; f.delivery.adopted = false;
         const original = structuredClone(f.rows);
-        SERVICE.DefaultPromotionService.update = async () => ({ code: 'SUC_TEST', result });
+        SERVICE.DefaultPromotionService.update = async () => ({ code: 'SUC_UPD_00000', result });
         SERVICE.DefaultPromotionService.save = async () => assert.fail('legacy accounting must never upsert');
         await assert.rejects(action === 'consume' ? operation.consumeBudget(f.request, f.current(), '3') : f.release());
         assert.deepEqual(f.rows, original);

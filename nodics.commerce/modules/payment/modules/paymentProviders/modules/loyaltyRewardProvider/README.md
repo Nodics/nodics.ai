@@ -12,14 +12,14 @@ forbidden. See [auction Checkout](../../../../../checkout/modules/checkoutCore/l
 ## API checkout acceptance
 
 `nodics project:run acceptance:loyalty-reward-checkout --execute` uses running
-Platform, Commerce and Loyalty roles. The explicit flag authorizes a real reward
+Platform, Commerce and the Operational receiver for `loyaltyApi`. The explicit flag authorizes a real reward
 spend and digital coupon allocation; it does not authorize setup or permission
 changes. Use a dedicated funded test customer/wallet with no concurrent activity.
 No runtimes are started and no records are deleted or reset.
 
-Provide customer fixture values through
-`tooling.acceptance.loyaltyRewardCheckout` in the effective Platform configuration.
-Platform loads application fixture declarations; checkout still targets Commerce.
+At invocation, nTooling reads `loyaltyRewardCheckout` from the project’s
+`test/fixtures/acceptance.json` and its optional environment overlay using the
+Platform receiver context. Checkout targets Commerce.
 The [contract](llm/contracts/README.md) defines the fields and credential inputs;
 the [example](llm/examples/README.md) shows an unrelated partner fixture.
 
@@ -32,3 +32,9 @@ an API DTO. Denial, mismatched evidence and unmet prerequisites exit 1; help exi
 0. A failed run may
 leave a cart or a completed order. Review its correlated owner evidence before
 retrying; never delete wallet history or automatically repeat a payment.
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

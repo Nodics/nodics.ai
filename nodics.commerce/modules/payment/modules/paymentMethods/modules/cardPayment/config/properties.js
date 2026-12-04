@@ -9,5 +9,11 @@
 
  */
 
-/** @module cardPayment/config/properties @layer config @owner cardPayment */
-module.exports = { cardPayment: { enabled: true } };
+/**
+ * @module cardPayment/config/properties
+ * @description Reserves the extension point for cardPayment property defaults. This file contributes no entries.
+ * @layer config
+ * @owner cardPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

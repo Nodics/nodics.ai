@@ -1,6 +1,6 @@
 # nDefault
 
-`nDefault` is the minimal default framework baseline. It contributes empty but loader-visible configuration, schema, router, pipeline, enum, status, utility, lifecycle, test, documentation, and LLM structures that establish a safe default module contract.
+`nDefault` is the minimal default framework baseline. It contributes empty but loader-visible configuration, schema, router, pipeline, enum, status, utility, lifecycle and module guidance that establish a safe default module contract.
 
 Use this module only for framework baseline behavior that is intentionally generic, reusable, and safe for every Nodics runtime. Capability-specific defaults belong to the module that owns that capability.
 
@@ -16,7 +16,7 @@ The module provides:
 - `src/pipelines/pipelines.js` as an empty pipeline contribution;
 - `src/utils/enums.js` and `src/utils/statusDefinitions.js` as empty utility definition contributions;
 - `nodics.js` lifecycle hooks that resolve successfully;
-- module-owned test, docs, and LLM folders.
+- module-owned guidance in `llm/contracts` and `llm/examples`.
 
 ## Source Contracts
 
@@ -50,7 +50,7 @@ Add configuration to the module that owns the capability. For example:
 
 ## Tests
 
-The module has common and environment-local smoke tests to prove it remains loadable. Broader structure and documentation gates also enforce the expected module shape.
+The shared structure and module-metadata checks verify this baseline. Run the commands below from the Framework root.
 
 Run:
 

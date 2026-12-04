@@ -14,7 +14,14 @@
 import { pathToFileURL } from 'node:url';
 import { createAcceptanceContext } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { projectRuntime } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
-/** @module wasteCore/service/acceptance/defaultWasteBackofficeAcceptanceService @description Validates authorized Waste runtime discovery without changing grants or registration. @layer tooling @owner wasteCore */
+/**
+ * @module wasteCore/service/acceptance/defaultWasteBackofficeAcceptanceService
+ * @description Validates authorized Waste runtime discovery without changing grants or registration.
+ * @layer service
+ * @owner wasteCore
+ * @override Extend the runner through its existing acceptance inputs and preserve the wasteCore receiver
+ *   checks.
+ */
 const functionalModule = 'nodics.waste';
 const providerModule = 'wasteCore';
 const expectedCapabilityId = 'waste-management';

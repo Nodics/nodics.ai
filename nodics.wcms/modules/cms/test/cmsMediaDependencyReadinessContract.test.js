@@ -13,7 +13,11 @@
 
 /**
  * @module cms/test/cmsMediaDependencyReadinessContract
- * @description Protects exact-release dependency qualification, separate Media approval and fail-closed readiness.
+ * @description Protects exact-release dependency qualification, separate Media approval and fail-closed
+ *   readiness.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const { describe, it, beforeEach } = require('node:test');
@@ -301,6 +305,20 @@ describe('CMS retained Media dependency readiness', () => {
         assert.equal(result.status, 'UNAVAILABLE');
         assert.equal(JSON.stringify(result).includes('secret path'), false);
     });
+    it('keeps dependency readiness unqualified when an active Media receiver loses its selector', async t => {
+        const own = Object.hasOwn(global, 'NODICS');
+        const previous = global.NODICS;
+        t.after(() => { if (own) global.NODICS = previous; else delete global.NODICS; });
+        global.NODICS = { getModule: name => name === 'media' && {} };
+        policy.runtimeRole = 'ONLINE';
+        policy.versionProviderEnabled = null;
+        const expected = { contractVersion: 1, owner: 'media', status: 'UNAVAILABLE', qualified: false, dependencies: [] };
+        assert.deepEqual(await consumer.inspect(publication, request), expected);
+        delete SERVICE.DefaultCmsMediaDependencyReadinessService;
+        assert.deepEqual(await baseline.mediaDependencyStatus(publication, request), expected);
+        assert.equal(calls.length, 0);
+    });
+
     it('preserves explicitly non-retained deployment behavior without guessing another runtime', async () => {
         policy.versionProviderEnabled = false;
         assert.equal(
@@ -424,6 +442,8 @@ describe('CMS retained Media dependency readiness', () => {
                 return lifecycle;
             }
         };
+        request.baseline = { ...request.baseline, requestedBy: 'admin' };
+        await require('./helpers/signedBaselineOperator')(request);
         const result = await owner.initiate('site', request);
         assert.equal(result.readiness, 'PUBLICATION_PENDING');
         assert.equal(result.publication.state, 'PENDING_APPROVAL');

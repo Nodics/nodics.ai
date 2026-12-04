@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module wasteCore/test/enterpriseParticipantReadAccess @description Verifies canonical self-read composition on the existing Enterprise administrator group and exact permission prerequisites. @owner wasteCore @layer test */
+/**
+ * @module wasteCore/test/enterpriseParticipantReadAccess
+ * @description Verifies canonical self-read composition on the existing Enterprise administrator group and
+ *   exact permission prerequisites.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict'), crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
 const group = require('../data/init-v001/records/identity/wasteCoreUserGroupData').record1;
 const section = require('../data/manifest.json').sections.accessGroups;

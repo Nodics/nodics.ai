@@ -12,22 +12,44 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const crypto = require("node:crypto"), { isDeepStrictEqual: same } = require("node:util");
-/** @module profile/service/identity/defaultProfileCouponNotificationRecipientService @description Resolves source-proven coupon owners to current opted-in Customer or explicitly authorized Employee inboxes; no purchase actor or contact fallback. @layer service @owner profile */
+/**
+ * @module profile/service/identity/defaultProfileCouponNotificationRecipientService
+ * @description Resolves source-proven coupon owners to current opted-in Customer or explicitly authorized Employee inboxes; no purchase actor or contact fallback.
+ * @layer service
+ * @owner profile
+ * @override A later active module can extend DefaultProfileCouponNotificationRecipientService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Refuses unavailable authority without leaking identity or source details. */
   fail: function () { throw new CLASSES.NodicsError("ERR_AUTH_00003"); },
   /** Requires bounded canonical identifiers. */
   identifier: function (value) { if (typeof value !== "string" || value !== value.trim() || !/^[A-Za-z0-9_.:@|-]{1,128}$/.test(value)) this.fail(); return value; },
   /** Reads framework defaults only; business recipients and preferences remain persisted Profile records. */
-  policy: function () {
-    const p = CONFIG.get("profileCouponNotifications");
-    if (p?.enabled !== true || typeof p.allowInsecureLoopback !== "boolean" ||
+  policy: function (tenant) {
+    const p = SERVICE.DefaultProfileNotificationRecipientService.sourcePolicy("profileCouponNotifications", tenant);
+    if (!p ||
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1 || p.timeoutMs > 60000 ||
         !Number.isSafeInteger(p.maxResponseBytes) || p.maxResponseBytes < 1 ||
         !Number.isSafeInteger(p.maximumRecipients) || p.maximumRecipients < 1 || p.maximumRecipients > 100) this.fail();
     [p.sourceConnectionName, p.permission].forEach(v => this.identifier(v));
-    SERVICE.DefaultProfileNotificationRecipientService.policy({ ...p.recipientSelection, maximumRecipients: p.maximumRecipients });
+    SERVICE.DefaultProfileNotificationRecipientService.policy({ ...p.recipientSelection, maximumRecipients: p.maximumRecipients }, tenant);
     return structuredClone(p);
+  },
+  /** Match the private caller to a real Operational Digital Core instance, including replicas. */
+  assertDigitalCaller: function (auth) {
+    const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
+    const scope = auth.runtimeScope;
+    const owner = topology?.functionalModuleReceiver("digitalCore", "OPERATIONAL");
+    if (!scope || !owner || owner.projectCode !== scope.projectCode ||
+        owner.environment !== scope.environmentCode || owner.server !== scope.serverCode) this.fail();
+    const replicas = topology.runtimeTopology().filter(runtime =>
+      runtime.projectCode === scope.projectCode &&
+      runtime.environmentCode === scope.environmentCode &&
+      runtime.serverCode === scope.serverCode &&
+      runtime.instanceCode === scope.instanceCode &&
+      runtime.runtimeRole.publication === "OPERATIONAL" && runtime.modules.includes("digitalCore") &&
+      !runtime.remoteModules.includes("digitalCore"));
+    if (replicas.length !== 1) this.fail();
   },
   /** Independent Digital callback binds current entitlement, coupon, original owner and expiry. */
   source: async function (scope, body, p, checkpoint = () => {}) {
@@ -35,7 +57,7 @@ module.exports = {
       apiName: "/internal/coupons/reminder-source", methodName: "POST", tenant: scope.tenant, request: { tenant: scope.tenant },
       requestBody: { ...body.source, channel: body.channel }, requireInternalAuth: true, timeoutMs: p.timeoutMs,
       maxAttempts: 1, maxResponseBytes: p.maxResponseBytes, followRedirects: false,
-      secureTransport: { required: true, allowInsecureLoopback: p.allowInsecureLoopback } };
+      secureTransport: { required: true } };
     checkpoint("SOURCE_RPC");
     const response = await SERVICE.DefaultLoggerService.runSensitiveOperation(call,
       () => SERVICE.DefaultModuleService.invokeModule(call));
@@ -59,9 +81,10 @@ module.exports = {
       SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "profile");
       if (auth.principalType !== "service" || auth.isSystem || auth.tenant !== request.tenant || !Array.isArray(auth.modules) || !auth.modules.includes("digitalCore")) this.fail();
+      this.assertDigitalCaller(auth);
       admitted = true;
       checkpoint("POLICY");
-      const p = this.policy();
+      const p = this.policy(auth.tenant);
       if (!Array.isArray(auth.permissions) || !auth.permissions.includes(p.permission)) {
         admitted = false;
         this.fail();
@@ -76,7 +99,8 @@ module.exports = {
       const bound = () => {
         checkpoint("BOUND");
         SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-        if (!same(p, this.policy()) || !same(pin.auth, request.authData) || !same(pin.body, body) || request.tenant !== tenant ||
+        this.assertDigitalCaller(auth);
+        if (!same(p, this.policy(tenant)) || !same(pin.auth, request.authData) || !same(pin.body, body) || request.tenant !== tenant ||
             !same(pin.headers, request.httpRequest?.headers) ||
             [request.enterpriseCode, request.entCode, auth.enterpriseCode, auth.entCode, pin.headers?.["x-enterprise-code"]].some(v => v !== undefined && v !== enterprise) ||
             [request.tenantCode, auth.tenantCode, pin.headers?.["x-tenant-code"]].some(v => v !== undefined && v !== tenant) ||

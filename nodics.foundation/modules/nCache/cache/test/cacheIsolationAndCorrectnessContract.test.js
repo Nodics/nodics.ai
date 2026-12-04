@@ -61,6 +61,14 @@ function requestFor(tenant, principal, groups = ['reader'], permissions = ['prof
     assert.notStrictEqual(tenantA, principalB);
     assert.strictEqual(tenantA, reordered);
     assert(!tenantA.includes('Bearer'));
+    const browserRequest = requestFor('tenant-a', 'alice');
+    delete browserRequest.entCode;
+    const fromClaim = enterpriseCode => ({ ...browserRequest, authData: { ...browserRequest.authData, enterpriseCode } });
+    assert.notEqual(configurationService.createApiKey(fromClaim('a')), configurationService.createApiKey(fromClaim('b')));
+    assert.equal(configurationService.createApiKey({ ...browserRequest, enterpriseCode: 'a' }),
+        configurationService.createApiKey(fromClaim('a')));
+    assert.notEqual(configurationService.stableStringify({ when: new Date(1) }),
+        configurationService.stableStringify({ when: new Date(2) }));
 
     const values = new Map();
     const client = {
@@ -79,6 +87,7 @@ function requestFor(tenant, principal, groups = ['reader'], permissions = ['prof
     let stopped;
     global.SERVICE = {
         DefaultLoggerService: privacy,
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
         DefaultCacheConfigurationService: configurationService,
         DefaultCacheService: {
             getRouterCacheChannel: () => 'router',
@@ -102,6 +111,7 @@ function requestFor(tenant, principal, groups = ['reader'], permissions = ['prof
     global.CONFIG = { get: key => key === 'defaultTenant' ? 'default' : key === 'cache' ? { enabled: false } : undefined };
     global.SERVICE = {
         DefaultLoggerService: privacy,
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
         DefaultCacheConfigurationService: configurationService,
         DefaultCacheService: {
             getRouterCacheChannel: () => 'router',
@@ -122,6 +132,7 @@ function requestFor(tenant, principal, groups = ['reader'], permissions = ['prof
 
     stopped = undefined;
     global.SERVICE = {
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
         DefaultCacheConfigurationService: { createItemKey: () => 'employee_tenant-a_hash' },
         DefaultCacheService: {
             getSchemaCacheChannel: () => 'schema',
@@ -144,6 +155,7 @@ function requestFor(tenant, principal, groups = ['reader'], permissions = ['prof
     cacheBypassed = false;
     global.CONFIG = { get: key => key === 'defaultTenant' ? 'default' : key === 'cache' ? { enabled: false } : undefined };
     global.SERVICE = {
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
         DefaultCacheConfigurationService: { createItemKey: () => 'employee_tenant-a_hash' },
         DefaultCacheService: {
             getSchemaCacheChannel: () => 'schema',
@@ -166,6 +178,8 @@ function requestFor(tenant, principal, groups = ['reader'], permissions = ['prof
     let flushed = false;
     const cacheService = Object.assign({}, cacheServiceDefinition);
     global.SERVICE = {
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
+        DefaultCacheConfigurationService: configurationService,
         DefaultCacheEngineService: { getCacheEngine: () => ({ engineOptions: { cacheHandler: 'CustomCacheHandler' } }) },
         CustomCacheHandler: { routerFlushByKeys: options => { flushed = options.keys[0] === 'key-a'; return Promise.resolve(true); } }
     };
@@ -176,33 +190,50 @@ function requestFor(tenant, principal, groups = ['reader'], permissions = ['prof
     await cacheService.updateSchemaCacheConfiguration({});
     assert.strictEqual(schemaAlias, true);
 
-    const tenantModel = { cache: { enabled: false } };
+    const baseCache = { enabled: false };
+    const tenantModel = { cache: baseCache, tenant: 'tenant-a' };
+    const otherModel = { cache: baseCache, tenant: 'tenant-b' };
+    const route = { routerName: 'profile_get', cache: baseCache };
+    const policy = require('../src/service/policy/defaultCachePolicyService');
+    global.SERVICE.DefaultCachePolicyService = policy;
     global.UTILS.createModelName = () => 'EmployeeModel';
     global.NODICS = {
-        getActiveTenants: () => ['tenant-a'],
-        getModels: () => ({ EmployeeModel: tenantModel })
+        getActiveTenants: () => ['tenant-a', 'tenant-b'],
+        getRouter: (key, moduleName) => key === 'profile_get' && moduleName === 'profile' ? route : undefined,
+        getModels: (moduleName, tenant) => ({ EmployeeModel: tenant === 'tenant-a' ? tenantModel : otherModel })
     };
     const itemResult = await cacheServiceDefinition.handleItemCacheChangeEvent({
-        moduleName: 'profile',
+        tenant: 'tenant-a', moduleName: 'profile',
         config: { schemaName: 'employee', cache: { enabled: true, ttl: 30 } }
     });
     assert.strictEqual(itemResult.code, 'SUC_CACHE_00000');
     assert.strictEqual(tenantModel.cache.enabled, true);
 
+    assert.deepEqual(otherModel.cache, { enabled: false });
+    await cacheServiceDefinition.handleRouterCacheChangeEvent({
+        tenant: 'tenant-a', moduleName: 'profile', config: { routerName: 'get', cache: { enabled: true, ttl: 30 } }
+    });
+    assert.deepEqual(route.cache, { enabled: false });
+    assert.deepEqual(policy.getApiCacheOptions(route, 'tenant-a'), { enabled: true, ttl: 30 });
+    assert.deepEqual(policy.getApiCacheOptions(route, 'tenant-b'), { enabled: false });
+    assert.equal(policy.isApiCacheable({ router: route, tenant: 'tenant-a' }, { result: [1] }).cacheable, true);
+    assert.equal(policy.isApiCacheable({ router: route, tenant: 'tenant-b' }, { result: [1] }).cacheable, false);
+    assert.deepEqual(policy.getApiCacheOptions({ ...route }, 'tenant-a'), { enabled: false });
+    await assert.rejects(cacheServiceDefinition.handleItemCacheChangeEvent({
+        tenant: 'outside', moduleName: 'profile', config: { schemaName: 'employee', cache: { enabled: true } }
+    }));
     let eventTarget;
     global.SERVICE = {
         DefaultCacheService: {
             handleRouterCacheChangeEvent: request => { eventTarget = request; return Promise.resolve(true); }
         }
     };
-    await new Promise((resolve, reject) => eventService.handleRouterCacheChangeEvent({ tenant: 'tenant-a', target: 'profile', data: { routerName: 'get' } }, error => error ? reject(error) : resolve()));
-    assert.strictEqual(eventTarget.moduleName, 'profile');
-    assert.strictEqual(eventTarget.tenant, 'tenant-a');
-
-    global.SERVICE.DefaultCacheService.handleItemCacheChangeEvent = request => { eventTarget = request; return Promise.resolve(true); };
-    await new Promise((resolve, reject) => eventService.handleItemCacheChangeEvent({ tenant: 'tenant-a', target: 'profile', data: { schemaName: 'employee' } }, error => error ? reject(error) : resolve()));
-    assert.strictEqual(eventTarget.moduleName, 'profile');
-    assert.strictEqual(eventTarget.tenant, 'tenant-a');
+    // A flat listener payload has no verified receiver or initiating actor.
+    const naked = { tenant: 'tenant-a', target: 'profile', sourceName: 'profile', event: 'apiCacheChange', data: { routerName: 'get' } };
+    await eventService.handleRouterCacheChangeEvent(naked, error => assert.equal(error.message.code, 'ERR_CACHE_00010'));
+    await eventService.handleItemCacheChangeEvent({ ...naked, event: 'itemCacheChange' },
+        error => assert.equal(error.message.code, 'ERR_CACHE_00010'));
+    assert.equal(eventTarget, undefined);
     console.log('Cache isolation and correctness contracts validated');
 })().catch(error => {
     console.error(error);

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/import/test/multiFormatDataProcessors.test
  * @description Validates JavaScript, JSON, CSV, and Excel import data processors against shared import diagnostics behavior.
  * @layer test
- * @owner nData
+ * @owner import
  * @override Projects may add focused processor fixtures beside this test while preserving import format behavior.
  */
 const assert = require('assert');
@@ -192,22 +192,38 @@ function runProcessor(processor, files) {
     assert.strictEqual(jsonEmptyFirstRequest.importRun.summary.recordsRead, 1);
 
     pipelineCalls = [];
-    try {
-        await runProcessor(jsonProcessor, [invalidJsonFile]);
-        assert.fail('Expected malformed JSON import data to reject');
-    } catch (error) {
-        assert(error);
-    }
+    await assert.rejects(runProcessor(jsonProcessor, [invalidJsonFile]), error =>
+        error instanceof CLASSES.DataImportError && error.error === 'ERR_IMP_00003' &&
+        /top-level array of records/.test(error.message)
+    );
     assert.deepStrictEqual(pipelineCalls, []);
 
     pipelineCalls = [];
     let csvRequest = await runProcessor(csvProcessor, [csvFile]);
-    assert.deepStrictEqual(pipelineCalls.flatMap(call => call.models.map(model => model.code)), ['csvOne', 'csvTwo']);
+    assert.deepStrictEqual(pipelineCalls.flatMap(call => call.models), [
+        { code: 'csvOne', name: 'Csv One' }, { code: 'csvTwo', name: 'Csv Two' }
+    ]);
     assert.strictEqual(csvRequest.importRun.summary.recordsRead, 2);
+
+    const registrations = require('../../csvImport/src/interceptors/interceptors');
+    const [registeredService, method] = registrations.tenantActiveDataProcessor.handler.split('.');
+    assert.equal(registrations.tenantActiveDataProcessor.item, 'tenant');
+    const tenantFlags = { DefaultTenantImportInterceptorService: require('../../csvImport/src/service/processor/defaultTenantImportInterceptorService') };
+    global.SERVICE.DefaultModelImportProcessService = require('../src/service/process/model/defaultModelImportProcessService');
+    const models = [{ active: 'TRUE' }, { active: 'False' }, { active: true }, {}];
+    await tenantFlags[registeredService][method]({ models });
+    assert.deepEqual(models, [{ active: true }, { active: false }, { active: true }, {}]);
+    for (const invalid of ['misspelled', '', null, 0, {}]) {
+        const batch = [{ active: 'TRUE' }, { active: invalid }];
+        await assert.rejects(tenantFlags[registeredService][method]({ models: batch }), /Tenant active must be a boolean/);
+        assert.deepEqual(batch, [{ active: 'TRUE' }, { active: invalid }]);
+    }
 
     pipelineCalls = [];
     let csvEmptyFirstRequest = await runProcessor(csvProcessor, [emptyCsvFile, csvFileAfterEmpty]);
-    assert.deepStrictEqual(pipelineCalls.flatMap(call => call.models.map(model => model.code)), ['csvAfterEmpty']);
+    assert.deepStrictEqual(pipelineCalls.flatMap(call => call.models), [
+        { code: 'csvAfterEmpty', name: 'Csv After Empty' }
+    ]);
     assert.strictEqual(csvEmptyFirstRequest.importRun.summary.recordsRead, 1);
 
     pipelineCalls = [];

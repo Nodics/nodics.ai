@@ -9,7 +9,13 @@
 
  */
 'use strict';
-/** @module wasteApi/controller/DefaultWasteBusinessWorkbenchController @description Fixed read-only owner transport for the existing Workbench. @layer controller @owner wasteApi */
+/**
+ * @module wasteApi/controller/DefaultWasteBusinessWorkbenchController
+ * @description Fixed read-only owner transport for the existing Workbench.
+ * @layer controller
+ * @owner wasteApi
+ * @override A later active module can extend DefaultWasteBusinessWorkbenchController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Preserves original authentication and wraps the existing Workbench response contract. */
     invoke: function (request, operation, callback) {

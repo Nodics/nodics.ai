@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module database/test/schemaWriteAccessPolicyService.test
+ * @description Checks field mutation policy and error metadata before a generated write is admitted.
+ * @layer test
+ * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.SERVICE = {};

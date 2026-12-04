@@ -10,9 +10,14 @@
  */
 
 const crypto = require('crypto');
-/** @module editorial/service/DefaultEditorialOnlineProjectionService @description Builds and switches sanitized Editorial Online projections for nPublish. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialOnlineProjectionService
+ * @description Builds and switches sanitized Editorial Online projections for nPublish.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialOnlineProjectionService through the service loader using the same artifact name.
+ */
 module.exports = {
-    /** Normalizes generated-service results. */ items: function (response) { return response && Array.isArray(response.result) ? response.result : []; },
     /** Invokes only the configured distinct Online transport, or the same target owner on an explicit Online process. */
     targetOperation: function (operation, payload, request) {
         const config = (CONFIG.get('editorial') || {}).publication || {};
@@ -123,20 +128,22 @@ module.exports = {
     buildProjectionModels: async function (publication, request) {
         let article = await SERVICE.DefaultEditorialPublicationVersionProviderService.getVersion(publication, request);
         if (!article || article.code !== publication.rootCode || article.revision !== Number(publication.sourceVersion) || article.status !== 'APPROVED') throw new CLASSES.NodicsError('ERR_EDT_00008', 'The saved approved Editorial source changed before target preparation');
-        const maximum = CONFIG.get('editorial')?.publication?.maximumProjections;
+        const maximum = CONFIG.get('editorial', request.tenant)?.publication?.maximumProjections;
         if (!Number.isSafeInteger(maximum) || maximum < 1 || !Array.isArray(article.siteCodes) || !article.siteCodes.length ||
             new Set(article.siteCodes).size !== article.siteCodes.length) throw new CLASSES.NodicsError('ERR_EDT_00008', 'Editorial publication site or projection boundary is unverified');
-        let response = await SERVICE.DefaultEditorialArticleLocalizationService.get({ tenant: request.tenant, authData: request.authData, options: { recursive: false }, query: { articleCode: article.code, revision: article.revision, status: 'READY' }, searchOptions: { limit: maximum + 1 } });
+        let response = await SERVICE.DefaultEditorialArticleLocalizationService.get({ tenant: request.tenant, authData: request.authData, options: { recursive: false }, query: { articleCode: article.code, revision: article.revision, status: 'READY' }, searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
         this.positive(response);
         let localizations = response.result;
-        if (typeof response.code !== 'string' || !response.code.startsWith('SUC_') || !Array.isArray(localizations) || !localizations.length ||
+        if (!SERVICE.DefaultEditorialArticleAuthoringService.confirmedRead(response, maximum, request.tenant) || !localizations.length ||
             localizations.length * article.siteCodes.length > maximum || new Set(localizations.map(row => row?.localeCode)).size !== localizations.length ||
-            localizations.some(row => !row || row.articleCode !== article.code || row.revision !== article.revision || row.status !== 'READY')) throw new CLASSES.NodicsError('ERR_EDT_00005', 'Editorial publication requires the complete acknowledged ready localization set');
+            localizations.some(row => !row || (row.tenant !== undefined && row.tenant !== request.tenant) || row.articleCode !== article.code || row.revision !== article.revision || row.status !== 'READY')) throw new CLASSES.NodicsError('ERR_EDT_00005', 'Editorial publication requires the complete acknowledged ready localization set');
+        const authors = article.decisionEvidence?.byline === undefined ? undefined :
+            await SERVICE.DefaultEditorialAuthorPolicyService.verified(request, article);
         let projections = [];
         for (let siteCode of article.siteCodes || []) for (let localization of localizations) {
             let payload = { articleCode: article.code, contentTypeCode: article.contentTypeCode, siteCode: siteCode, localeCode: localization.localeCode,
                 slug: localization.slug || article.slug, title: localization.title, summary: localization.summary, body: localization.body, takeaways: localization.takeaways || [], seo: localization.seo,
-                authorCodes: article.authorCodes || [], taxonomyTermCodes: article.taxonomyTermCodes || [], seriesCode: article.seriesCode, featuredMediaCode: article.featuredMediaCode,
+                authorCodes: article.authorCodes || [], ...(authors ? { authors } : {}), taxonomyTermCodes: article.taxonomyTermCodes || [], seriesCode: article.seriesCode, featuredMediaCode: article.featuredMediaCode,
                 special: article.special === true, specialLabel: article.specialLabel, specialRank: article.specialRank, specialFrom: article.specialFrom,
                 specialUntil: article.specialUntil, specialVariant: article.specialVariant,
                 publishFrom: article.publishFrom, publishUntil: article.publishUntil, embargoAt: article.embargoAt };

@@ -35,6 +35,8 @@ const workspaceRequest = {
     }
 };
 
+// The effective Installer planning allowlist validates the selected preset.
+const acceleratorCode = { type: 'string', minLength: 1 };
 const setupPlanRequest = {
     type: 'object',
     required: ['workspaceRoot', 'applicationName'],
@@ -43,9 +45,9 @@ const setupPlanRequest = {
         applicationName: { type: 'string', minLength: 1 },
         companySiteName: { type: 'string' },
         companyName: { type: 'string' },
-        accelerator: { type: 'string', enum: ['apparel', 'electronics', 'telco'] },
-        applicationType: { type: 'string', enum: ['apparel', 'electronics', 'telco'] },
-        siteType: { type: 'string', enum: ['apparel', 'electronics', 'telco'] },
+        accelerator: acceleratorCode,
+        applicationType: acceleratorCode,
+        siteType: acceleratorCode,
         environment: { type: 'string' }
     }
 };
@@ -64,7 +66,7 @@ const evidenceReadRequest = {
  * @description Defines current installer API request and response schema fragments for route metadata.
  * @layer schema
  * @owner installer
- * @override Keep request contracts read-only until reserved mutating contracts are approved.
+ * @override Preserve the dry-run planning allowlist and the separate permission and scoped receipt for Local build commands.
  */
 module.exports = {
     responseEnvelope,

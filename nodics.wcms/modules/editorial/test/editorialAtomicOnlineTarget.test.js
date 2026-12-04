@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/editorialAtomicOnlineTarget @description Independent target atomicity, original receipt recovery, route collision and pointer concurrency checks using isolated generated-service ports. @layer test @owner editorial */
+/**
+ * @module editorial/test/editorialAtomicOnlineTarget
+ * @description Independent target atomicity, original receipt recovery, route collision and pointer
+ *   concurrency checks using isolated generated-service ports.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { fixture } = require('./helpers/editorialOnlineTargetFixture');
@@ -264,4 +271,35 @@ test('same-instant renewal of the currently deployed immutable source does not f
     changed.publication.activationOperation.key = changed.operationKey = first.publication.code + ':activate:16';
     changed.projections[0].accessGroups.push('different');
     const before = f.snapshot(); await assert.rejects(f.deploy(changed), /different content/); assert.deepEqual(f.snapshot(), before);
+});
+
+
+test('the Online owner retains the reviewed byline through exact replay and withdrawal', async t => {
+    const f = fixture(t), input = f.publish('story', 1);
+    for (const row of input.projections) {
+        row.payload.authorCodes = ['writer'];
+        row.payload.authors = [{ code: 'writer', displayName: 'Reviewed writer' }];
+        row.sourceHash = require('node:crypto').createHash('sha256').update(JSON.stringify(row.payload)).digest('hex');
+    }
+    input.result = await f.deploy(input);
+    const before = f.snapshot(), writes = f.state.writes.length;
+    assert.deepEqual(await f.deploy(input), input.result);
+    assert.equal(f.state.writes.length, writes);
+    assert.deepEqual(f.snapshot(), before);
+    await f.withdraw(input);
+    for (const row of f.state.projections.values()) {
+        assert.deepEqual(row.payload.authors, [{ code: 'writer', displayName: 'Reviewed writer' }]);
+        assert.equal(row.status, 'WITHDRAWN');
+    }
+});
+
+test('a correctly hashed payload with an extra author field cannot activate any target', async t => {
+    const f = fixture(t), input = f.publish('story', 1), before = f.snapshot();
+    for (const row of input.projections) {
+        row.payload.authorCodes = ['writer'];
+        row.payload.authors = [{ code: 'writer', displayName: 'Reviewed writer', privateField: true }];
+        row.sourceHash = require('node:crypto').createHash('sha256').update(JSON.stringify(row.payload)).digest('hex');
+    }
+    await assert.rejects(f.deploy(input), /does not match its immutable source/);
+    assert.deepEqual(f.snapshot(), before);
 });

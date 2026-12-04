@@ -14,7 +14,7 @@
  * @description Verifies that file logging resolves through independent log
  * storage configuration and is not coupled to media storage provider selection.
  * @layer test
- * @owner nConfig
+ * @owner config
  * @override Project, environment, server, and node layers may override
  * `log.storage` without changing `media.storage`.
  */

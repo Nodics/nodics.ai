@@ -11,6 +11,8 @@
 
 const Busboy = require('busboy');
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module nodics.wcms/media/src/service/storage/DefaultMediaMultipartUploadBodyParserHandlerService
  * @description media-owned multipart intake handler for governed media upload
@@ -91,7 +93,11 @@ module.exports = {
             finishOnce(new CLASSES.NodicsError(error, null, 'ERR_MED_00010'));
             return;
         }
-        parser.on('field', (fieldName, value) => {
+        parser.on('field', (fieldName, value, info) => {
+            if (info?.valueTruncated || info?.nameTruncated) {
+                finishOnce(new CLASSES.NodicsError('ERR_MED_00010', 'Media upload field exceeds configured limit'));
+                return;
+            }
             if (Object.prototype.hasOwnProperty.call(fields, fieldName)) {
                 if (!Array.isArray(fields[fieldName])) fields[fieldName] = [fields[fieldName]];
                 fields[fieldName].push(value);
@@ -147,10 +153,10 @@ module.exports = {
         let media = CONFIG && typeof CONFIG.get === 'function' ? CONFIG.get('media') || {} : {};
         let upload = media.upload || {};
         return {
-            maximumFileSizeBytes: Number(upload.maximumFileSizeBytes || 52428800),
-            maximumFiles: Number(upload.maximumFiles || 1),
-            maximumFields: Number(upload.maximumFields || 50),
-            maximumFieldSizeBytes: Number(upload.maximumFieldSizeBytes || 1048576)
+            maximumFileSizeBytes: mediaPolicy.mediaPolicyInteger(upload, 'upload', 'maximumFileSizeBytes', 0),
+            maximumFiles: mediaPolicy.mediaPolicyInteger(upload, 'upload', 'maximumFiles', 0),
+            maximumFields: mediaPolicy.mediaPolicyInteger(upload, 'upload', 'maximumFields', 0),
+            maximumFieldSizeBytes: mediaPolicy.mediaPolicyInteger(upload, 'upload', 'maximumFieldSizeBytes', 0)
         };
     }
 };

@@ -13,7 +13,7 @@
  * @module nexus/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for nexus.
  * @layer config
- * @owner generated
+ * @owner nexus
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

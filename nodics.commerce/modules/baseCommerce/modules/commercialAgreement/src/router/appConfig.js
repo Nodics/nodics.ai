@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/router/appConfig @description Uses standard framework HTTP middleware. @layer router @owner commercialAgreement */
+/**
+ * @module commercialAgreement/router/appConfig
+ * @description Uses standard framework HTTP middleware.
+ * @layer router
+ * @owner commercialAgreement
+ * @override A later active module can contribute HTTP application settings at the same registry path.
+ */
 module.exports = {};

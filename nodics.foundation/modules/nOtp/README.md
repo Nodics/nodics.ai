@@ -28,7 +28,7 @@ Both routes are secured and currently use `userGroup` access. The route help met
 
 OTP generation:
 
-1. The controller copies `request.httpRequest.body` into `request.model`.
+1. The controller maps the issued key and operation, and optional attempt and single-use choices. The token owner supplies the generated value and expiry.
 2. The facade delegates to `DefaultOtpService.generateOtp`.
 3. The service stamps `request.model.type = 'OTP'`.
 4. `DefaultTokenService.generateToken` runs the token generation pipeline.
@@ -37,10 +37,10 @@ OTP generation:
 
 OTP validation:
 
-1. The controller copies the request body into `request.model`.
-2. The facade delegates to `DefaultOtpService.validateOtp`.
+1. The controller maps the submitted key, operation and value.
+2. The facade delegates to `DefaultOtpService.validateOtp`, which selects the OTP type.
 3. `DefaultTokenService.validateToken` runs the token validation pipeline.
-4. Token expiry, value matching, attempt limit, and deactivation behavior are handled by `nToken`.
+4. `nToken` checks the routed tenant, expiry, value and remaining attempts. A single-use success waits for one acknowledged conditional update. A wrong value consumes one attempt and the last attempt deactivates the row. An uncertain write prevents a successful result.
 
 ## Source Contracts
 
@@ -70,7 +70,7 @@ module.exports = {
 };
 ```
 
-Projects may override these values in later active modules. A project that needs a different OTP algorithm should contribute a different handler service and point `token.OTP.tokenHandler` to that service.
+The selected tenant’s token-type attempt limit sets the ceiling. A trusted caller may request a smaller positive limit. Omitting the type-specific limit inherits the generic token limit. Projects may override these values in later active modules. A project that needs a different OTP algorithm should contribute a different handler service and point `token.OTP.tokenHandler` to that service.
 
 ## Extension Path
 
@@ -95,7 +95,7 @@ production OTP solution. The owning application must define:
   device, and destination signals;
 - resend/cooldown rules and concurrent-request behavior;
 - delivery-provider security, privacy, retry, and failure handling;
-- whether a successful validation is consumed atomically;
+- qualification of the conditional single-use update with the deployment’s persistence adapter;
 - audit and user notification for sensitive account actions.
 
 Do not expose the generated OTP in logs, metrics, audit, error responses, or a
@@ -126,7 +126,6 @@ Add tests when changing:
 
 Avoid:
 
-- treating OTP as `nOpt`; the module is `nOtp` and the optional group is `gOptional`;
 - exposing OTP routes without secured metadata;
 - hardcoding delivery channels in framework OTP services;
 - bypassing `nToken` token lifecycle behavior;

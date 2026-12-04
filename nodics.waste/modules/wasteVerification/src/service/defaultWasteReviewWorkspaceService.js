@@ -17,14 +17,14 @@
  */
 module.exports = {
   /** Returns owning defaults or a later module policy. */
-  settings: function () {
-    return (CONFIG.get("waste") || {}).reviewWorkspace || {};
+  settings: function (tenant) {
+    return (CONFIG.get("waste", tenant) || {}).reviewWorkspace || {};
   },
   /** Projects review presentation with Waste Material's vocabulary and explicit later-layer overrides. */
-  presentation: function () {
+  presentation: function (tenant) {
     return {
       descriptorOptions: structuredClone(require('../../../wasteMaterial/src/utils/descriptorDefinitions')),
-      ...this.settings(),
+      ...this.settings(tenant),
     };
   },
   /** Rejects malformed queries through the stable owner error. */
@@ -35,8 +35,8 @@ module.exports = {
     );
   },
   /** Validates scalar filters and bounded positive paging without accepting arbitrary query operators. */
-  filters: function (input = {}) {
-    const policy = this.settings(),
+  filters: function (input = {}, tenant) {
+    const policy = this.settings(tenant),
       allowed = [
         "viewCode",
         "q",
@@ -167,11 +167,11 @@ module.exports = {
     return result;
   },
   /** Describes recorded delivery and existing retry prerequisites without inventing historical review authority or pending work. */
-  outcomeNotification: function (record, delivery) {
+  outcomeNotification: function (record, delivery, tenant) {
     if (!["APPROVED", "REJECTED"].includes(record.submissionStatus)) return undefined;
     const key = record.metadata?.reviewKey;
     const recordedCommand = typeof key === "string" && /^[A-Za-z0-9._:-]{8,180}$/.test(key);
-    const labels = CONFIG.get("waste")?.reviewWorkspace?.labels || {};
+    const labels = this.settings(tenant).labels || {};
     const status = delivery && (recordedCommand || delivery.intentCode)
       ? delivery.status
       : "NOT_ESTABLISHED";
@@ -190,11 +190,11 @@ module.exports = {
     };
   },
   /** Projects customer/reviewer facts while excluding origin identifiers, private notes and command keys. */
-  project: function (record) {
+  project: function (record, tenant) {
     const metadata = record.metadata || {};
     const diagnostic = metadata.reviewDiagnostic;
     const outcomeDelivery = this.outcomeDelivery(metadata.outcomeDelivery);
-    const outcomeNotification = this.outcomeNotification(record, outcomeDelivery);
+    const outcomeNotification = this.outcomeNotification(record, outcomeDelivery, tenant);
     let reviewDiagnostic;
     if (diagnostic && typeof diagnostic.code === "string" && /^ERR_[A-Z0-9_]{1,100}$/.test(diagnostic.code) &&
       ["REWARD_ASSESSMENT", "REWARD_SETTLEMENT"].includes(diagnostic.stage)) {
@@ -214,7 +214,7 @@ module.exports = {
         facts: metadata.verificationPending.facts,
       } } : {}),
       submitterRef: record.submitterRef,
-      evidenceReview: SERVICE.DefaultWasteItemDescriptorService.evidenceReview(record),
+      evidenceReview: SERVICE.DefaultWasteItemDescriptorService.evidenceReview(record, tenant),
       reviewPending:
         record.submissionStatus === "UNDER_REVIEW" && metadata.reviewDecision
           ? {
@@ -288,7 +288,7 @@ module.exports = {
     const access = SERVICE.DefaultWasteOperationalAccessService,
       store = SERVICE.DefaultWastePersistenceService;
     const scope = await access.scopeQuery(request, "waste.review.queue.read"),
-      filters = this.filters(request.query || request.payload || {});
+      filters = this.filters(request.query || request.payload || {}, request.authData?.tenant);
     const clauses = [scope];
     let choices, catalogue;
     if (filters.dashboard || filters.area) choices = await this.choices(request);
@@ -345,7 +345,7 @@ module.exports = {
     return {
       contractVersion: 1,
       ...result,
-      items: result.items.map((record) => this.project(record)),
+      items: result.items.map((record) => this.project(record, request.authData?.tenant)),
       counts,
       ...(filters.dashboard ? { dashboard: { contractVersion: 1, dateBasis: 'SUBMITTED_AT_UTC', generatedAt: new Date().toISOString(), trend: await this.trend(request, clauses, filters), ...choices, families: catalogue.families.map(({ code, name }) => ({ code, name })), categories: catalogue.categories.map(({ code, name, familyCode }) => ({ code, name, familyCode })), materials: catalogue.materials.map(({code, name, materialKind}) => ({code, name, materialKind})), itemTypes: catalogue.items.map(({code, name, categoryCode, allowedConditionGrades}) => ({code, name, categoryCode, allowedConditionGrades})) } } : {}),
     };
@@ -359,9 +359,16 @@ module.exports = {
     if (!record || !this.statuses("ALL").includes(record.submissionStatus))
       store.fail("ERR_WASTE_RECORD_NOT_FOUND", "Submission was not found");
     await access.assertRecord(request, "waste.review.queue.read", record);
-    return { ...this.project(record),
+    const metadata = record.metadata || {};
+    const reviewRequiresVerification = await SERVICE.DefaultWasteVerificationOperationService?.reviewVerificationRequired?.(
+      request, record, {
+        replay: Boolean(metadata.reviewKey && metadata.reviewDigest),
+        completed: !this.statuses("OPEN").includes(record.submissionStatus),
+      });
+    return { ...this.project(record, request.authData?.tenant),
+      ...(typeof reviewRequiresVerification === "boolean" ? { reviewRequiresVerification } : {}),
       evidenceRejectionAvailable: await SERVICE.DefaultWasteEvidenceRejectionService?.available(request, record) === true,
-      descriptor: SERVICE.DefaultWasteItemDescriptorService.describe(record, await SERVICE.DefaultWasteItemDescriptorService.catalogue(request)) };
+      descriptor: SERVICE.DefaultWasteItemDescriptorService.describe(record, await SERVICE.DefaultWasteItemDescriptorService.catalogue(request), request.tenant) };
   },
   /** Enforces employee ownership; review mutations require a claim while claim commands may start from the queue. */
   assertAssignment: function (request, record, requireClaim = false) {
@@ -409,12 +416,12 @@ module.exports = {
         "An assignment command reference is required",
       );
     if (current.metadata && current.metadata.assignmentKey === key)
-      return this.project(current);
+      return this.project(current, request.authData?.tenant);
     if (request.payload.action === "RELEASE") this.assertAssignment(request, current, true);
     store.revision(current, request.expectedRevision);
     const assignment = {
       type: request.payload.action === "CLAIM" ? "EMPLOYEE" : "QUEUE",
-      queueCode: access.settings().defaultReviewQueue,
+      queueCode: access.settings(request.authData?.tenant).defaultReviewQueue,
       assignedAt: new Date().toISOString(),
       assignedBy: request.authData.loginId,
     };
@@ -429,6 +436,7 @@ module.exports = {
           assignmentKey: key,
         },
       }),
+      request.authData?.tenant,
     );
   },
 };

@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nNms/src/service/node/defaultNodeDownHandlerService
  * @description Implements nNms default node down handler service business behavior and extension logic.
  * @layer service
- * @owner nNms
+ * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -68,20 +67,12 @@ module.exports = {
         } else if (!event.remoteNode) {
             throw new Error('Invalid remoteNode value');
         } else {
-            let serverConfig = SERVICE.DefaultRouterService.getModuleServerConfig(event.moduleName);
-            this.requestResponsibility(event.moduleName, event.remoteNode, Object.keys(serverConfig.getNodes())).then(success => {
-                SERVICE.DefaultPipelineService.start(event.moduleConfig.nodeDownHandler, event, {}).then(success => {
-                    callback(null, {
-                        success: true,
-                        code: 'SUC_EVNT_00000',
-                        message: 'Event processed successfuly'
-                    });
-                }).catch(error => {
-                    callback(error);
-                });
-            }).catch(error => {
-                callback(error);
-            });
+            return SERVICE.DefaultNodeConfigurationService.runPeerTransition(event.moduleName, event.remoteNode, async () => {
+                const serverConfig = SERVICE.DefaultRouterService.getModuleServerConfig(event.moduleName);
+                await this.requestResponsibility(event.moduleName, event.remoteNode, Object.keys(serverConfig.getNodes()));
+                await SERVICE.DefaultPipelineService.start(event.moduleConfig.nodeDownHandler, event, {});
+                return { success: true, code: 'SUC_EVNT_00000', message: 'Event processed successfuly' };
+            }).then(result => callback(null, result), callback);
         }
     },
 
@@ -101,34 +92,22 @@ module.exports = {
 
      */
 
-    requestResponsibility: function (moduleName, downNode, nodes) {
-        return new Promise((resolve, reject) => {
-            let allPromise = [];
-            nodes.forEach(nodeId => {
-                if (nodeId !== CONFIG.get('nodeId') && SERVICE.DefaultNodeConfigurationService.isNodeActive(moduleName, nodeId)) {
-                    allPromise.push(SERVICE.DefaultModuleService.fetch(SERVICE.DefaultModuleService.buildRequest({
-                        nodeId: nodeId,
-                        moduleName: moduleName,
-                        methodName: 'GET',
-                        apiName: 'node/request/responsibility/' + downNode,
-                        requestBody: {},
-                        responseType: true,
-                        header: {
-                            Authorization: 'Bearer ' + NODICS.getInternalAuthToken(CONFIG.get('defaultTenant') || 'default')
-                        }
-                    })));
-                }
-            });
-
-            if (allPromise.length > 0) {
-                Promise.all(allPromise).then(success => {
-                    resolve(true);
-                }).catch(error => {
-                    reject(error);
-                });
-            } else {
-                resolve(true);
-            }
-        });
+    requestResponsibility: async function (moduleName, downNode, nodes) {
+        const peers = nodes.filter(nodeId => nodeId !== CONFIG.get('nodeId') && nodeId !== downNode &&
+            SERVICE.DefaultNodeConfigurationService.isNodeActive(moduleName, nodeId));
+        if (!peers.length) return true;
+        const transport = SERVICE.DefaultModuleService;
+        const header = transport.buildInternalAuthorizationHeader({ tenant: CONFIG.get('defaultTenant') });
+        const grants = await Promise.all(peers.map(nodeId => transport.fetch(transport.buildRequest({
+            nodeId, moduleName: 'system', connectionName: moduleName,
+            methodName: 'POST', apiName: 'node/request/responsibility/' + encodeURIComponent(downNode),
+            secureTransport: { required: true }, followRedirects: false,
+            requestBody: { monitoredModule: moduleName }, responseType: true, header,
+        }))));
+        if (grants.some(grant => grant?.code !== 'SUC_RES_00001' || grant.error || grant.success === false ||
+            (grant.responseCode !== undefined && ![200, '200'].includes(grant.responseCode)))) {
+            throw new CLASSES.NodicsError('ERR_RES_00001');
+        }
+        return true;
     }
 };

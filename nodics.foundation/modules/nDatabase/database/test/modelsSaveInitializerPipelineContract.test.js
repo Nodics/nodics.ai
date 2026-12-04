@@ -17,7 +17,7 @@ const assert = require('assert');
  * partial failures safely, and processes larger batches without recursive stack
  * growth while delegating each item to the single-model save pipeline.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Project modules may add layer-specific bulk save tests while
  * preserving the framework bulk-save request and response contract validated here.
  */

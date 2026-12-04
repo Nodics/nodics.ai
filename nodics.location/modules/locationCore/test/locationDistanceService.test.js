@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module locationCore/test/locationDistanceService.test
+ * @description Checks direct distances for coincident, known, date-line and antipodal coordinates.
+ * @layer test
+ * @owner locationCore
+ * @override Extend the locationCore test fixtures and expectations when this owner contract changes.
+ */
+
 "use strict";
 
 const test = require("node:test");

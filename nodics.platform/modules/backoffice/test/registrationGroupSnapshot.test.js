@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module backoffice/test/registrationGroupSnapshot @description Exercises complete project/tenant paging and serial revision guards when reconciling structural runtime declarations. @owner backoffice @layer test */
+/**
+ * @module backoffice/test/registrationGroupSnapshot
+ * @description Exercises complete project/tenant paging and serial revision guards when reconciling
+ *   structural runtime declarations.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const definition = require('../src/service/registry/defaultFunctionalModuleCatalogueService');
@@ -34,13 +41,13 @@ function fixture(failPage = false, conflict = false) {
             reads.push(read.searchOptions.pageNumber);
             if (failPage && read.searchOptions.pageNumber === 2) throw new Error('later page unavailable');
             const start = (read.searchOptions.pageNumber - 1) * read.searchOptions.pageSize;
-            return { result: structuredClone(rows.slice(start, start + read.searchOptions.pageSize)) };
+            return { code: "SUC_FIND_00000", count: rows.length, result: structuredClone(rows.slice(start, start + read.searchOptions.pageSize)) };
         },
         getRecord: async () => { throw new Error('one database lookup per structural group'); },
         updateRecord: async write => {
             assert.equal(write.tenant, 'tenant-a'); assert.equal(write.authData, persistence);
             writes.push(write);
-            return { result: { matchedCount: conflict ? 0 : 1, modifiedCount: conflict ? 0 : 1 } };
+            return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: conflict ? 0 : 1, modifiedCount: conflict ? 0 : 1 } };
         },
     };
     const batch = { project: 'project-a', registrations: Array.from({ length: 60 }, (_, index) =>

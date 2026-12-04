@@ -9,14 +9,11 @@
 
  */
 
-const { Kafka, logLevel } = require('kafkajs');
-
-
 /**
  * @module nodics.foundation/modules/nEms/kafka/src/service/kafka/defaultKafkaClientService
  * @description Implements nEms default kafka client service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner kafka
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 let exportedService;
@@ -34,39 +31,30 @@ module.exports = exportedService = {
 
     /** Implements toRetryOptions as an overrideable service operation. */
     toRetryOptions: function (connectionOptions) {
-    let retryOptions = connectionOptions.connectRetryOptions || connectionOptions.retry || {};
-    return {
-        retries: retryOptions.retries,
-        factor: retryOptions.factor,
-        multiplier: retryOptions.multiplier,
-        initialRetryTime: retryOptions.initialRetryTime || retryOptions.minTimeout,
-        maxRetryTime: retryOptions.maxRetryTime || retryOptions.maxTimeout
-    };
-},
+        const retry = connectionOptions.connectRetryOptions || connectionOptions.retry || {};
+        const mapped = {
+            retries: retry.retries,
+            factor: retry.factor,
+            multiplier: retry.multiplier,
+            initialRetryTime: retry.initialRetryTime ?? retry.minTimeout,
+            maxRetryTime: retry.maxRetryTime ?? retry.maxTimeout
+        };
+        return Object.fromEntries(Object.entries(mapped).filter(([, value]) => value !== undefined));
+    },
 
     /** Implements toMessageList as an overrideable service operation. */
     toMessageList: function (payload) {
-    let messages = payload.messages || payload.message;
-    if (!(messages instanceof Array)) {
-        messages = [messages];
-    }
-    return messages.map(message => {
-        if (message && typeof message === 'object' && Object.prototype.hasOwnProperty.call(message, 'value')) {
-            return {
-                key: message.key,
-                value: typeof message.value === 'object' ? JSON.stringify(message.value) : String(message.value)
-            };
-        }
-        if (message && typeof message === 'object') {
-            return {
-                value: JSON.stringify(message)
-            };
-        }
-        return {
-            value: String(message)
-        };
-    });
-},
+        const supplied = payload.messages !== undefined ? payload.messages : payload.message;
+        const messages = Array.isArray(supplied) ? supplied : [supplied];
+        if (!messages.length) throw new CLASSES.NodicsError('ERR_EMS_00000', 'A message is required');
+        return Array.from(messages, message => {
+            const keyed = message && typeof message === 'object' && Object.hasOwn(message, 'value');
+            const value = keyed ? message.value : message;
+            if (value === undefined) throw new CLASSES.NodicsError('ERR_EMS_00000', 'A message value is required');
+            const encoded = typeof value === 'object' ? JSON.stringify(value) : String(value);
+            return keyed ? { key: message.key, value: encoded } : { value: encoded };
+        });
+    },
 
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
@@ -102,51 +90,54 @@ module.exports = exportedService = {
 
      */
 
-    configureClient: function (config) {
-        return new Promise(async (resolve, reject) => {
-            if (!config.connectionOptions) {
-                reject(new CLASSES.NodicsError('ERR_EMS_00003'));
-                return;
-            }
-            try {
-                let brokers = (this.toBrokerList || exportedService.toBrokerList).call(this, config.connectionOptions);
-                if (brokers.length === 0) {
-                    reject(new CLASSES.NodicsError('ERR_EMS_00003', 'Kafka brokers are not configured'));
-                    return;
-                }
-                let kafka = new Kafka({
-                    clientId: config.connectionOptions.clientId || CONFIG.get('applicationName') || 'nodics',
-                    brokers: brokers,
-                    connectionTimeout: config.connectionOptions.connectTimeout,
-                    requestTimeout: config.connectionOptions.requestTimeout,
-                    retry: (this.toRetryOptions || exportedService.toRetryOptions).call(this, config.connectionOptions),
-                    logLevel: logLevel.NOTHING
-                });
-                let admin = kafka.admin();
-                await admin.connect();
-                let topics = await admin.listTopics();
-                let queues = {};
-                topics.forEach(topic => {
-                    queues[topic] = {
-                        existing: true
-                    };
-                });
-                resolve({
-                    connection: kafka,
-                    admin: admin,
-                    queues: queues
-                });
-            } catch (error) {
-                reject(new CLASSES.CacheError({
-                    code: 'ERR_EMS_00002',
-                    message: 'Kafka server is not reachable',
-                    metadata: {
-                        originalCode: error.code,
-                        originalMessage: error.message
-                    }
-                }, null, 'ERR_EMS_00002'));
-            }
-        });
+    configureClient: async function (config) {
+        if (!config.connectionOptions) throw new CLASSES.NodicsError('ERR_EMS_00003');
+        const connection = config.connectionOptions;
+        const brokers = (this.toBrokerList || exportedService.toBrokerList).call(this, connection);
+        if (!brokers.length) throw new CLASSES.NodicsError('ERR_EMS_00003', 'Kafka brokers are not configured');
+        let admin;
+        try {
+            const { Kafka, logLevel } = require('kafkajs');
+            const kafka = new Kafka({
+                clientId: connection.clientId || CONFIG.get('applicationName') || 'nodics',
+                brokers,
+                ssl: connection.ssl,
+                sasl: connection.sasl,
+                connectionTimeout: connection.connectTimeout,
+                requestTimeout: connection.requestTimeout,
+                retry: (this.toRetryOptions || exportedService.toRetryOptions).call(this, connection),
+                logLevel: logLevel.NOTHING
+            });
+            admin = kafka.admin();
+            await admin.connect();
+            const topics = await admin.listTopics();
+            return { connection: kafka, admin, queues: Object.fromEntries(topics.map(name => [name, { existing: true }])) };
+        } catch (error) {
+            await (this.disconnectUnregistered || exportedService.disconnectUnregistered).call(this, admin);
+            throw new CLASSES.NodicsError('ERR_EMS_00002', 'Kafka server is not reachable');
+        }
+    },
+
+    /** KafkaJS exposes separate producer and admin handles. Retain failed handles for retry. */
+    closeClient: async function (client) {
+        const results = await Promise.allSettled(['producer', 'admin'].map(async key => {
+            const handle = client[key];
+            if (!handle) return;
+            await handle.disconnect();
+            if (client[key] === handle) delete client[key];
+        }));
+        const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+        if (failures.length) throw new AggregateError(failures, 'Could not close all Kafka handles');
+    },
+
+    /** Releases a handle that failed before EMS could own it. */
+    disconnectUnregistered: async function (handle) {
+        if (!handle) return;
+        try {
+            await handle.disconnect();
+        } catch {
+            this.LOG.warn('Kafka could not disconnect an unregistered handle');
+        }
     },
 
     /**
@@ -163,19 +154,17 @@ module.exports = exportedService = {
 
      */
 
-    createProducer: function (client, options) {
-        let _self = this;
-        return new Promise(async (resolve, reject) => {
-            try {
-                let producer = client.connection.producer(options || {});
-                await producer.connect();
-                _self.LOG.debug('Kafka Producer is connected and ready.');
-                resolve(producer);
-            } catch (error) {
-                _self.LOG.error('While creating kafka publisher : ', error);
-                reject(new CLASSES.NodicsError(error, 'While creating kafka publisher', 'ERR_EMS_00003'));
-            }
-        });
+    createProducer: async function (client, options) {
+        let producer;
+        try {
+            producer = client.connection.producer(options || {});
+            await producer.connect();
+            this.LOG.debug('Kafka producer is ready');
+            return producer;
+        } catch (error) {
+            await (this.disconnectUnregistered || exportedService.disconnectUnregistered).call(this, producer);
+            throw new CLASSES.NodicsError('ERR_EMS_00003', 'Could not connect the Kafka producer');
+        }
     },
 
     /**
@@ -216,23 +205,21 @@ module.exports = exportedService = {
 
      */
 
-    publish: function (payload) {
-        return new Promise(async (resolve, reject) => {
-            try {
-                let publisher = SERVICE.DefaultEmsClientConfigurationService.getPublisher(payload.queue);
-                await publisher.publisher.send({
-                    topic: payload.queue,
-                    messages: (this.toMessageList || exportedService.toMessageList).call(this, payload),
-                    acks: payload.acks
-                });
-                resolve({
-                    code: 'SUC_EMS_00000',
-                    message: 'Message published to queue: ' + payload.queue
-                });
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, 'Either queue name : ' + payload.queue + ' is not valid or could not created publisher', 'ERR_EMS_00000'));
-            }
-        });
+    publish: async function (payload) {
+        const topic = payload?.queue;
+        try {
+            const assignment = SERVICE.DefaultEmsClientConfigurationService.getPublisher(topic);
+            const settings = assignment.config?.publisherOptions || {};
+            await assignment.publisher.send({
+                topic,
+                messages: (this.toMessageList || exportedService.toMessageList).call(this, payload),
+                acks: payload.acks ?? settings.requireAcks,
+                timeout: settings.ackTimeoutMs
+            });
+            return { code: 'SUC_EMS_00000', message: 'Message published to queue: ' + topic };
+        } catch (error) {
+            throw new CLASSES.NodicsError(error, 'Could not publish to queue: ' + topic, 'ERR_EMS_00000');
+        }
     },
 
     /**
@@ -247,50 +234,50 @@ module.exports = exportedService = {
 
      */
 
-    registerConsumer: function (options) {
-        let _self = this;
-        return new Promise(async (resolve, reject) => {
-            try {
-                await _self.checkQueue(options);
-                let queueName = options.consumerName;
-                let consumerConfig = options.consumer.consumerOptions || {};
-                let consumer = options.client.connection.consumer({
-                    groupId: consumerConfig.groupId || queueName + '-group'
-                });
-                await consumer.connect();
-                await consumer.subscribe({
-                    topic: queueName,
-                    fromBeginning: consumerConfig.fromBeginning || false
-                });
-                options.consumer.name = queueName;
-                await consumer.run({
-                    eachMessage: async ({ message }) => {
-                        let response = {
-                            key: message.key && message.key.toString(),
-                            value: message.value && message.value.toString()
-                        };
-                        _self.onConsume(options.consumer, response, (error, success) => {
-                            if (error) {
-                                _self.LOG.error('Failed to consume message : ' + options.consumer.name + ' : ERROR is ', error);
-                                response.errorType = 'FAILED_CONSUMED';
-                                response.error = error;
-                                _self.handleConsumerError({
-                                    consumer: consumer,
-                                    queue: options.consumer,
-                                    options: options.consumer.consumerOptions,
-                                    message: response
-                                });
-                            } else {
-                                _self.LOG.debug('Message Successfully consumed and commited: ' + options.consumer.name);
-                            }
+    registerConsumer: async function (options) {
+        let consumer;
+        try {
+            await this.checkQueue(options);
+            const queue = options.consumer;
+            const name = options.consumerName;
+            const settings = queue.consumerOptions || {};
+            consumer = options.client.connection.consumer({
+                groupId: settings.groupId || name + '-group',
+                maxWaitTimeInMs: settings.fetchMaxWaitMs,
+                maxBytes: settings.fetchMaxBytes
+            });
+            await consumer.connect();
+            await consumer.subscribe({ topic: name, fromBeginning: settings.fromBeginning || false });
+            queue.name = name;
+            await consumer.run({
+                autoCommit: settings.autoCommit,
+                eachMessage: async ({ message }) => {
+                    const response = {
+                        key: message.key && message.key.toString(settings.keyEncoding),
+                        value: message.value && message.value.toString()
+                    };
+                    const delivery = { queue, message: response.value };
+                    try {
+                        await new Promise((resolve, reject) => {
+                            const pending = this.onConsume(queue, response, (error, value) =>
+                                error ? reject(error) : resolve(value), delivery);
+                            if (pending && typeof pending.then === 'function') pending.then(resolve, reject);
                         });
+                    } catch (error) {
+                        response.errorType = 'FAILED_CONSUMED';
+                        try {
+                            await this.handleConsumerError({ consumer, queue, options: settings, message: response, translated: delivery.message });
+                        } finally {
+                            throw error;
+                        }
                     }
-                });
-                resolve(consumer);
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
-            }
-        });
+                }
+            });
+            return consumer;
+        } catch (error) {
+            await (this.disconnectUnregistered || exportedService.disconnectUnregistered).call(this, consumer);
+            throw new CLASSES.NodicsError(error, null, 'ERR_EMS_00000');
+        }
     },
 
     /**
@@ -305,37 +292,29 @@ module.exports = exportedService = {
 
      */
 
-    checkQueue: function (options) {
-        return new Promise(async (resolve, reject) => {
+    checkQueue: async function (options) {
+        try {
+            const { client, consumerName } = options;
+            if (Object.hasOwn(client.queues, consumerName)) return true;
+            let created;
             try {
-                let queueName = options.consumerName;
-                if (options.client.queues && options.client.queues[queueName]) {
-                    resolve(true);
-                    return;
-                }
-                await options.client.admin.createTopics({
-                    topics: [{
-                        topic: queueName,
-                        numPartitions: 1,
-                        replicationFactor: 1
-                    }],
+                created = await client.admin.createTopics({
+                    topics: [{ topic: consumerName, numPartitions: 1, replicationFactor: 1 }],
                     waitForLeaders: true
                 });
-                options.client.queues[queueName] = {
-                    created: true
-                };
-                resolve(true);
             } catch (error) {
-                if (error.type === 'TOPIC_ALREADY_EXISTS') {
-                    options.client.queues[options.consumerName] = {
-                        existing: true
-                    };
-                    resolve(true);
-                } else {
-                    reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
-                }
+                if (error?.type !== 'TOPIC_ALREADY_EXISTS') throw error;
+                created = false;
             }
-        });
+            if (typeof created !== 'boolean') throw new Error('Kafka topic creation was not confirmed');
+            Object.defineProperty(client.queues, consumerName, {
+                value: created === false ? { existing: true } : { created: true },
+                enumerable: true, configurable: true, writable: true
+            });
+            return true;
+        } catch (error) {
+            throw new CLASSES.NodicsError(error, null, 'ERR_EMS_00000');
+        }
     },
 
     /**
@@ -351,32 +330,9 @@ module.exports = exportedService = {
      */
 
     handleConsumerError: function (options) {
-        let _self = this;
-        try {
-            if (CONFIG.get('emsClient').logFailedMessages) {
-                let queueOptions = options.queue.options || {};
-                let header = queueOptions.header || {};
-                let tenant = options.message.tenant || header.tenant;
-                if (!tenant && (queueOptions.systemQueue || queueOptions.defaultTenantFallback)) {
-                    tenant = CONFIG.get('defaultTenant') || 'default';
-                }
-                if (!tenant) {
-                    _self.LOG.error('Failed to log message : ' + options.consumer.name + ' : tenant is missing');
-                    return;
-                }
-                options.message.active = true;
-                SERVICE.DefaultEmsFailedMessagesService.save({
-                    tenant: tenant,
-                    model: options.message
-                }).then(success => {
-                    _self.LOG.debug('Message Successfully logged: ' + options.consumer.name);
-                }).catch(error => {
-                    _self.LOG.error('Failed to log message : ' + options.consumer.name + ' : ERROR is ', error);
-                });
-            }
-        } catch (error) {
-            _self.LOG.error('Failed to log message : ' + options.consumer.name + ' : ERROR is ', error);
-        }
+        const body = Object.hasOwn(options, 'translated') ? options.translated : options.message;
+        return SERVICE.DefaultMessageProcessService.recordFailedMessage(options.queue, body, safe =>
+            safe ? { value: JSON.stringify(safe) } : {});
     },
 
     /**
@@ -395,31 +351,17 @@ module.exports = exportedService = {
 
      */
 
-    onConsume: function (queue, response, callback) {
-        try {
-            SERVICE.DefaultPipelineService.start('processConsumedMessagePipeline', {
-                queue: queue,
-                message: response.value
-            }, {}).then(success => {
-                if (callback) {
-                    callback(null, success);
-                } else {
-                    Promise.resolve(success);
-                }
-            }).catch(error => {
-                if (callback) {
-                    callback(error);
-                } else {
-                    Promise.reject(error);
-                }
-            });
-        } catch (error) {
-            if (callback) {
-                callback(error);
-            } else {
-                Promise.reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
-            }
-        }
+    onConsume: function (queue, response, callback, delivery) {
+        const pending = Promise.resolve().then(() => SERVICE.DefaultPipelineService.start(
+            'processConsumedMessagePipeline', delivery || { queue, message: response.value }, {}
+        ));
+        return callback ? pending.then(value => callback(null, value), error => callback(error)) : pending;
+    },
+
+    /** Resumes only the paused partitions of this assigned topic on repeat registration. */
+    resumeConsumer: function (name, consumer) {
+        const paused = consumer.paused().filter(entry => entry.topic === name);
+        if (paused.length) consumer.resume(paused);
     },
 
     /**
@@ -436,14 +378,12 @@ module.exports = exportedService = {
 
      */
 
-    closeConsumer: function (consumerName, consumer) {
-        return new Promise(async (resolve, reject) => {
-            try {
-                await consumer.consumer.disconnect();
-                resolve('Consumer: ' + consumerName + ' closed successfully');
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
-            }
-        });
+    closeConsumer: async function (consumerName, consumer) {
+        try {
+            await consumer.consumer.disconnect();
+            return 'Consumer: ' + consumerName + ' closed successfully';
+        } catch (error) {
+            throw new CLASSES.NodicsError(error, null, 'ERR_EMS_00000');
+        }
     }
 };

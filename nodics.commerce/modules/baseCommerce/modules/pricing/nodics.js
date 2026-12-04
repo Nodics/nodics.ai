@@ -9,5 +9,22 @@
 
  */
 
-/** @module pricing/nodics @description Declares the Pricing capability lifecycle. @layer module @owner pricing */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module pricing/nodics
+ * @description Declares the Pricing capability lifecycle.
+ * @layer module
+ * @owner pricing
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of pricing without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of pricing without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

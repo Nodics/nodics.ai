@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module wasteCore/test/wasteAssetTransferRecovery @description Covers optimistic ownership guards and recovery after an event persistence outage. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteAssetTransferRecovery
+ * @description Covers optimistic ownership guards and recovery after an event persistence outage.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   operation = require("../src/service/defaultWasteAssetTransferOperationService");

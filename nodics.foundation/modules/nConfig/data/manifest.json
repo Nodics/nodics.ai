@@ -216,7 +216,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "config",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -238,16 +238,16 @@
       "pages": 5,
       "components": 5,
       "routes": 5,
-      "releaseChecksum": "03f602fb9573b3a41daddcb366dd457113bcb02c1eb8db7aac8b0f21b94016ca",
+      "releaseChecksum": "19d3b6acd3b5019bf057a3507b67e8e64482758edebdda0e2be6feaf7d2df70b",
       "generatedHashes": {
-        "docs-v001/records/documentation/configDocumentationNodeData.js": "9a319d8cadc2a318b9d58f76978ecafbd38e671d2381e37ae1ad2a893fa97013",
-        "docs-v001/records/documentation/configDocumentationRelease003PageMetadataData.js": "2cca029ae1e48449870ae663c983fa2ddf57e5d4b37d13650dedf018b86a509f",
-        "docs-v001/records/documentation/configDocumentationRelease003PublicationStateData.js": "19123f672a284ee1a1ff5e15dba4e2f9fb187b2ea9ec0dd233998db6a241d77c",
-        "docs-v001/records/documentation/configDocumentationRelease003SearchMetadataData.js": "4a294a8be459865ad9b3f28f4c2617aaf9d508cf950befd0d4c419da8587e010",
-        "docs-v001/records/documentation/configDocumentationRelease003ComponentData.js": "1211ce0efab3993e3d60748c60b749998bfef72f8e5456afc10a53dceabfe56a",
-        "docs-v001/records/documentation/configDocumentationPageData.js": "be5c9f2074639a07d158e20a1d5f12108bb89b18c6983c2c54f73343c8058827",
-        "docs-v001/records/documentation/configDocumentationRouteData.js": "3dfa3d3938b9d7030029a51ec9fa460f3afb335ad1b4da3f47ddb4094125826b",
-        "docs-v001/headers/100_configDocumentationRelease003ContentPackHeader.js": "ec4ef3291e02577d926361d0fc7571984b02a6a0c45a09747039162bca37d4b4"
+        "docs-v001/records/documentation/configDocumentationNodeData.js": "2b92377f174fd379764043cb81d34e7e566923b16a99847d32e6c080fba81073",
+        "docs-v001/records/documentation/configDocumentationRelease003PageMetadataData.js": "26d5b9cbcd92110094fbc297c6b63c751aca0edba3270fa4e716e123187bfcb2",
+        "docs-v001/records/documentation/configDocumentationRelease003PublicationStateData.js": "b3bd7941ceacf59db83a2ce6561d60b1f31fe3ead2fc3f186c44ca4c916c2d7b",
+        "docs-v001/records/documentation/configDocumentationRelease003SearchMetadataData.js": "90dd0dcfeb242e7160fadca80f42987abf33c787d3ccf048fc73665ff6913b14",
+        "docs-v001/records/documentation/configDocumentationRelease003ComponentData.js": "629999a2c8651641dfc2acc96335ef492ff212d908f40c8af0ef6727be97d910",
+        "docs-v001/records/documentation/configDocumentationPageData.js": "18fe473c480af4d302a19dc8670910cc0237435e93d2124d7e47f42a6d6372d5",
+        "docs-v001/records/documentation/configDocumentationRouteData.js": "c551cb62d48545d2c46bef8f92e2ddacc04a7a488ce0c78da1fd8ac4694dad25",
+        "docs-v001/headers/100_configDocumentationRelease003ContentPackHeader.js": "032c978937e4b8aedd66a11d32a451ca72b621c7dcdc3c33674b9c12526be4fe"
       },
       "includes": [
         {

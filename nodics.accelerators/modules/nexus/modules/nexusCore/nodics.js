@@ -13,7 +13,7 @@
  * @module nexusCore
  * @description Generated Nodics lifecycle entrypoint for nexusCore.
  * @layer module
- * @owner generated
+ * @owner nexusCore
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module digitalCore/test/digitalCouponSourceDiagnostics.test
+ * @description Checks governed phase authority when Digital reads coupon-source diagnostics.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -64,6 +72,26 @@ for (const [stage, inject] of [
   });
   assert.deepEqual(f.tables, before);
   assert.deepEqual(f.state, effects);
+});
+
+test('source proof without an override requires adopted exact phase authority', async t => {
+  const f = await prepared(t), policy = f.config.couponAcquisition.sourceProof;
+  delete policy.enabled;
+  let adopted = false;
+  const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+  SERVICE.DefaultRuntimeReceiverApprovalService = { ...approvals,
+    open: async (request, moduleName, scope, options) => {
+      assert.equal(options.requireAdopted, true);
+      if (!adopted) throw new Error('Missing adopted scope');
+      return approvals.open(request, moduleName, scope);
+    },
+  };
+  await assert.rejects(acquisition.sourceProof(f.sourceRequest, f.body));
+  adopted = true;
+  const proof = await acquisition.sourceProof(f.sourceRequest, f.body);
+  assert.equal(proof.allowed, true);
+  policy.enabled = false;
+  await assert.rejects(acquisition.sourceProof(f.sourceRequest, f.body));
 });
 
 test('certificate-only private reserve and RELEASE proof preserve exact success and no Payment effects', async t => {

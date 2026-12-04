@@ -9,5 +9,11 @@
 
  */
 
-/** @module cyberSourceProvider/config/prescripts @layer config @owner cyberSourceProvider */
+/**
+ * @module cyberSourceProvider/config/prescripts
+ * @description Reserves the extension point for cyberSourceProvider pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner cyberSourceProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -10,9 +10,13 @@
  */
 
 "use strict";
-/** @module loyaltyWallet/test/loyaltyParticipantTransferNativePersistenceAcceptance
- * @description Opt-in native Loyalty acceptance for atomic participant fees, limits, concurrency, idempotency and recovery.
- * @layer test @owner loyaltyWallet
+/**
+ * @module loyaltyWallet/test/loyaltyParticipantTransferNativePersistenceAcceptance
+ * @description Opt-in native Loyalty acceptance for atomic participant fees, limits, concurrency,
+ *   idempotency and recovery.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

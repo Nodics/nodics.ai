@@ -1,0 +1,10 @@
+{
+  "enterpriseLimit": 100000,
+  "employeeLimit": 100000,
+  "principalCode": "admin",
+  "profiles": [
+    "conversation",
+    "structuredTool",
+    "evaluation"
+  ]
+}

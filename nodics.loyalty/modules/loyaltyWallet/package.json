@@ -14,7 +14,9 @@
         "owns": [
             "configuration",
             "data",
-            "schema",
+      "schema",
+      "pipeline",
+      "interceptor",
             "service",
             "utility",
             "test",

@@ -8,8 +8,12 @@ admit transport, not publication writes. Online `prepare`, `activate` and
 Staged `authorize` independently requires exactly one caller in
 `pricing.publication.target.callers`. These extend the existing explicitly selected
 transport bindings; they are not a new credential, publication lifecycle or registry.
-The binding must retain explicit module, non-default connection and publication
-authority. The source must be Staged. The target must be Online or Operational.
+The binding identifies Pricing and its publication authority. The source must be
+Staged. The target must be Online or Operational. Without a connection override,
+the existing deployment ownership graph must resolve one peer. Its project,
+environment and server must agree with the exact signed caller. Revalidate the
+resolved binding across awaits. An intentional non-default connection can still
+bind a separately managed deployment.
 Each caller has exactly these fields, supplied only by a reviewed deployment layer:
 
 ```json
@@ -123,12 +127,12 @@ row publication cannot move that row identity to another book/Product/Store.
 It does not change the book pointer, source rows or unrelated rows. Product
 activation revision changes, including ABA back to the same digest, fail closed.
 
-Delivery remains inert in `pricing.publication.delivery.rowReleases: false`.
-After installed qualification, `true` extends the existing `rootCodes` or exact
-`rootCodesByStore` book selection; it does not replace either selector or create
-a second registry. The existing private pointer schema has optional
+Individual-row delivery derives from the matching committed row pointers for
+books in the Store's approved nPublish rollout. An explicit customer
+`pricing.publication.delivery.rowReleases: false` continues to restrict delivery
+to whole books. The existing private pointer schema has optional
 `priceBookCode`, `productCode`, `storeCode` selectors derived only from an approved
-row release. Qualify generated schemas/installed validators before deployment.
+row release. An unprepared or uncommitted row cannot extend the rollout.
 Delivery reads at most the existing dependency bound plus one row pointer per
 selected book/Store and rejects overflow, incomplete pages or foreign results.
 It verifies the current row receipt and exact immutable book anchor before
@@ -205,8 +209,9 @@ The Product reference is the five-key independently resolved immutable reference
 not latest lookup or classification. Admission requires the original private
 `requireRuntimePrincipal(pricing)`, existing `authSecurity.internalToken.routePermission`,
 signed tenant/namespace consistency and, for a distinct business namespace, the
-existing `publish.approvalWorkflow.runtimeEnterpriseScope` admission. No new
-runtime/business grant or namespace conversion is contributed.
+existing nPublish `openRuntimeEnterprise` admission for the signed runtime
+and target Enterprise. A revoked decision or explicit deployment denial refuses
+the read. The owner preserves both namespaces through its final check.
 
 The owner requires Online role, selected individual-row delivery/Store/book,
 exact row pointer/release/book/Product anchor, effective quantity-one price without
@@ -270,8 +275,10 @@ signed runtime claims and all supplied request enterprise aliases consistent;
 derive business scope from `publication.enterpriseCode`, or `enterpriseCode` on
 the source authorization command. Require the actual service-token owner for this
 module. Cross-business scope additionally requires nPublish's shared
-`requireRuntimeEnterprise` and explicit `publish.approvalWorkflow.runtimeEnterpriseScope`
-selection; default-off, malformed or unselected scope refuses before target writes.
+`openRuntimeEnterprise`, which checks the approved Enterprise in the tenant’s
+governed `publish / runtimeEnterprises` scope and rechecks its decision before
+continuing. A deployment can explicitly deny cross-Enterprise use. The prior
+compatibility list is eligible only after confirmed absence with legacy enablement.
 
 The source independently checks its qualified Staged role and exact stored
 nPublish intent: domain, tenant, business enterprise, root, source version,
@@ -350,23 +357,13 @@ not permission to repair live records or a claim of database qualification.
 
 ## Isolated Delivery Qualification
 
-For independently prepared Stores, set `rootCodesByStore` to an exact map of
-every selected `storeCodes` entry to its nonempty, unique retained root list.
-This map takes precedence over legacy `rootCodes`; missing/extra Stores or invalid
-roots reject before reads, with no fallback. A Store reads only its mapped roots,
-so another Store's missing pointer cannot block it. This selection does not grant
-authority, create releases, approve publication or establish runtime acceptance.
-Later deployment layers may replace the entire map through nConfig.
-
-Use `pricing.publication.delivery = {enabled:true,
-storeCodes:[reviewedStore], rootCodes:[reviewedRoot]}` for a bounded Store rollout.
-Every unselected or missing Store retains its existing consumer path; a selected
-Store uses retained policies without mutable fallback. Invalid empty/duplicate
-Store selections reject. Omitting storeCodes preserves the original global
-enabled behavior and must not be used for isolated qualification. Direct
-readConfigured calls also enforce Store selection. Cart forwards its persisted
-Store and ignores conflicting calculation-body Store selectors. Product must
-forward its resolved Store and authenticated enterprise to summary owners.
+Approve the exact Store and its nonempty, unique Pricing roots through the
+existing nPublish rollout. A selected Store requires retained policies and
+current publication evidence for those roots. Ordinary consumers retain their
+existing path for unselected Stores and before adoption. Revocations, corrupt
+rollouts, read failures and approval changes refuse. Direct `readConfigured`
+calls require selection. Cart forwards the persisted Store. Product forwards
+its resolved Store and authenticated Enterprise to summary owners.
 Exercise ordinary customer routes through their existing owner consumers,
 including Product summaries, Cart calculation and Promotion preview as applicable.
 Stock/reservations, coupon state and budget consumption must remain unchanged.
@@ -381,11 +378,11 @@ activated readers or source tests alone do not establish customer-route delivery
 ### Local Governed API Qualification
 
 The owner route `POST /publication/policy` (beneath the configured module API
-prefix) invokes exact capture and nPublish creation, not approval. It is bound
-but disabled by owner category `apiExposure.categories.pricingPublicationAuthoring.enabled:false`.
-After installed qualification, set that property true on Staged only. Existing
-nRouter exposure enforcement is the activation gate; no router copies or global
-enablement are needed, and a false override immediately denies the API.
+prefix) invokes exact capture and nPublish creation. The owner declares
+`pricingPublicationAuthoring` as a selectable receiver. nConfig derives admission
+for the selected Staged publication owner. nRouter requires that exact category
+admission. A deployment can set the category's `enabled` value to `false` to deny
+the route.
 It requires an access token, runtimeConfigAdminUserGroup and
 `publish.lifecycle.create`; its facade derives tenant, enterprise and actor
 from authenticated context, never body fields.
@@ -402,13 +399,14 @@ previous retained target. Do not call internal target mutation routes manually.
 
 Staged binds this owner's domain/version provider and shared
 `DefaultPublicationApprovalWorkflowService`, with
-`publication.targetTransportProvider` selecting the owner transport and a
-non-default Online `target` connection. Online selects its explicit Staged
-`sourceAuthority` connection. Transport forces remote invocation with the
+`publication.targetTransportProvider` selecting the owner transport and the Online
+`target` authority. Online selects its Staged `sourceAuthority`. Both directions
+resolve their connection from the deployment graph or an explicit override.
+Transport forces remote invocation with the
 trusted tenant; runtime credentials and existing service grants remain required.
 Process needs the installed, published forward approval definition and the
-fixed callback action adapter. Enable configured delivery roots only when
-their pointers are active. This source wiring does not prove installed/live
+fixed callback action adapter. Approve Store delivery roots through nPublish
+after their pointers are active. This source wiring does not prove installed/live
 qualification or authorize schema migrations.
 
 Applied receipt replay is successful only while the current root pointer matches
@@ -427,8 +425,9 @@ Disabled/default and operational target behavior remain unchanged. Source tests
 exercise the guards and existing versioned writer contracts; installed HTTP
 authoring and immutable-history verification remain live qualification gates.
 
-The owner declares disabled `schemaPolicies.pricing.publicationVersioned` only
-on its exact capture sources. No model fields or base definitions are changed.
+The owner applies `schemaPolicies.pricing.publicationVersioned` only to
+its exact capture sources. The STAGED publication context selects versioned
+CURRENT reads and writes. ONLINE and OPERATIONAL keep these sources unversioned.
 Capture additionally requires the effective tenant model returned by
 `NODICS.getModels` to have `versioned === true` and
 `rawSchema.versionedReadMode === 'CURRENT'`; a qualification flag alone fails.
@@ -437,11 +436,10 @@ plans/checksums before approval. No installed migration is implied.
 
 Exact source schemas are `priceBook` and `priceRow`. Qualify Staged-only version history, exact-version reads and complete selected book/row membership. Pricing decisions remain operational and unversioned.
 
-Live activation remains blocked. Retained release immutability does not create
-historical source versions. Keep sourceVersioningQualified false, registrations
-null and delivery disabled until installed owner migration, version indexes,
-exact historical reads, write routing and target CAS/recovery are qualified.
-Use existing framework versioning, not a customer flag as substitute evidence.
+Existing unversioned source rows require the reviewed owner migration before
+versioned writes can be used. Exact historical reads, write routing and target
+CAS and recovery remain independently verified. Retained releases preserve only
+the exact past source versions they captured.
 A replica-set transaction can protect a multi-record boundary but cannot invent
 source history or separate policy authority from operational writers.
 
@@ -503,30 +501,33 @@ Domain readers are `selectActivated` (Pricing), `decideActivated` (Tax),
 `readActivatedWithConsumption` (Promotion), on their respective services.
 Inventory combines warehouse policy with current balances. Promotion combines
 retained rule/budget-limit policy with current spent from the existing Promotion
-record; missing consumption rejects instead of assuming zero. Neither publication
-nor rollback updates those live records. Existing legacy callers are not silently
-redirected: effective consumer wiring must adopt these readers before registration.
+record; missing consumption rejects instead of assuming zero. Publication and rollback preserve those live records. Each ordinary consumer
+checks its Store’s approved nPublish rollout before selecting retained policy.
 
 ### Deployment And Qualification
 
-Defaults remain inert in `pricing.publication`: runtimeRole is null,
-sourceVersioningQualified is false, targetTransportProvider is null.
-Installed source qualification and effective current-record reads are required
-before setting sourceVersioningQualified true on Staged. This flag records an
-operator decision; it is not automated migration proof.
+The inherited `pricing.publication.sourceVersioningQualified` value is `null`.
+The derived path requires strict `pricingPublicationAuthoring` receiver admission
+on the active local Staged owner. For fresh capture, nPublish verifies the exact
+tenant's generated CURRENT, history and versioned write dispatch, installed
+version uniqueness and absence of unversioned rows. Explicit `false` denies source
+use. Explicit `true` retains compatibility for separately qualified deployments.
+Keep signed operation checks, publication approval, previously retained evidence
+and normal migration and restore procedures. The derived check creates no
+migration journal, approval or publication.
 
 The owner module transport uses DefaultModuleService and the runtime internal
-token, with an explicit non-default target connection and target runtime role.
+token. The owner resolves the target connection from module ownership and
+publication context, with support for an explicit deployment connection.
 The internal-service routes under `/publication/policy` expose prepare, status,
 activate and reconcile. Target controllers preserve authenticated tenant/enterprise
 context and do not take identity from the body. Deployment must qualify that
 scope propagation and service grants; missing enterprise context rejects.
 There is no source fallback and no new authentication/provider registry.
 
-Provider registration remains absent. Main integration must generate the new
-schemas, qualify their managed CAS/unique indexes, pin the shared pointer revision,
-wire actual consumers, and prove cross-runtime authorization and installed
-migration. No runtime/database operation was performed by this implementation.
+Before using the Staged provider in a deployment, verify the installed
+schemas, managed revision and unique indexes, retained pointer revision,
+cross-runtime admission and migration evidence.
 
 ### Validation And Extension
 
@@ -541,28 +542,30 @@ or live Process acceptance evidence.
 Later layers may extend policy fields or replace configured transport/persistence
 through the existing service composition; preserve exact identities, scope,
 counter exclusions, receipt atomicity, root CAS and nPublish authority. Operators
-must not enable registration solely on these unit results. Partner developers,
+must qualify the actual receiver and retained source before activation. Partner developers,
 maintainers and AI tools must qualify the effective overrides; business users
 continue to receive publication authority through the existing Process journey.
 
 ## Configured Consumers And Process Callback
 
-`pricing.publication.delivery` defaults to
-`{ enabled: false, rootCodes: [] }`. An enabled empty/duplicate root selection,
-missing active pointer/receipt or unavailable retained policy rejects without
-mutable-source fallback. `readActivated` verifies the pointer's durable receipt
-identity, committed revision, target version and content fingerprint.
+The approved nPublish Store rollout selects delivery roots. Each selected root
+requires an active pointer, durable receipt and retained policy. `readActivated`
+verifies receipt identity, committed revision, target version and content
+fingerprint. Rollout and evidence failures refuse.
 
-The ordinary `DefaultCustomerPriceSummaryService.summarize` path loads configured activated books/rows once, then invokes the existing price selector. It never reads mutable price sources when delivery is enabled.
+`DefaultCustomerPriceSummaryService.summarize` loads the selected Store's
+retained books and rows before invoking the existing price selector. Unselected
+Stores use the ordinary Pricing read path.
 
-All three `publish.providers` entries for this domain default to null.
-After qualification, select this domain's publication service as domain adapter
-and version provider, and `DefaultPublicationApprovalWorkflowService` as the
-per-domain workflow provider. The action callback delegates directly to
+The Pricing module binds its domain adapter and version provider to
+`DefaultPricingPublicationService` in STAGED and its workflow provider to
+`DefaultPublicationApprovalWorkflowService`. ONLINE and OPERATIONAL resolve
+all three to null. Receiver admission, reviewer authority and installed data
+qualification are independent. The action callback delegates directly to
 `DefaultPublicationApprovalCallbackService.applyDecision` with a fixed domain
 and action key; it never accepts a body-selected domain or approval decision.
-The domain's new explicit Process data release is version 1.0.1 under
-`data/init-v001`; no historical checksums were changed.
+The owner manifest declares the EXPLICIT Process definition
+`pricing:pricingPublicationWorkflow@0.0.1` under `data/init-v001`.
 
 Private pointer and receipt storage omits unset optional string fields. Never
 persist null for initial pointer version/receiptCode or first-release
@@ -599,8 +602,8 @@ ACLs, JWTs, operational records, or general-purpose model access. Negative
 principal/scope/operation checks must fail before requesting local system authority.
 
 Target mutation routes additionally require a runtime principal and independent
-Staged authorization through `publication.sourceAuthority` (explicit module,
-non-default connection and Staged runtimeRole). Source authorization reads the
+Staged authorization through `publication.sourceAuthority` (Pricing, a unique
+derived or explicitly selected connection, and Staged publication). Source authorization reads the
 stored nPublish record and validates exact root, source, operation and pointer
 preconditions. Caller-supplied approval and internal tokens alone cannot authorize
 a mutation. The existing module transport propagates trusted tenant/enterprise

@@ -2,7 +2,8 @@
 
 Store placement reads require local Store ownership through DefaultModuleService
 and explicit OPERATIONAL runtime publication. Display role code grants no authority.
-Projects supply explicit enablement, qualified capture and exact caller/placement scope.
+Preserve private capture qualification and require an adopted receiver approval for
+the exact caller and Store/Enterprise pair on the default path. Honor explicit denials.
 
 Fixed HTTP controllers must support nRouter's callback dispatch as well as direct
 Promise callers. A returned Promise alone does not complete the HTTP pipeline.
@@ -41,6 +42,13 @@ points must work without Location. Enforce genuine physical-location requirement
 in the owning operation or later-loaded project schema. Retain reference metadata;
 never fabricate a location or weaken tenant/security validation to import data.
 
+Sales Channels remain Store-owned operational data. Discovery reads declared
+application sources from the selected deployment graph. A declaration is an
+eligible candidate; only an active exact Store record selects a channel.
+Checkout may use a server-verified ingress source or the Store's reviewed web
+default. Keep management on the owner API, protect revisioned enablement,
+and preserve retained Order attribution on edits and replays.
+
 Store owns explicit store-reference validation through its existing context
 service. Keep identity and operation context consistent; no policy-selected
 fallback, fabricated record, second resolver authority or privileged read bypass.
@@ -48,3 +56,10 @@ Identifier validation and master Store/Channel validation have distinct contract
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.store.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

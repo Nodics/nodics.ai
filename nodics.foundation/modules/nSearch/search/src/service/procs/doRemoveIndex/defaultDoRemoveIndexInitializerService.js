@@ -13,9 +13,11 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/doRemoveIndex/defaultDoRemoveIndexInitializerService
  * @description Implements nSearch default do remove index initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const searchPolicy = require('../../../utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -57,8 +59,11 @@ module.exports = {
 
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating do remove index request');
-        if (!request.searchModel) {
-            process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid search model or search is not active for this schema'));
+        const model = request.searchModel;
+        if (!model || typeof request.tenant !== 'string' || !request.tenant.trim() ||
+            (model.tntCode && model.tntCode !== request.tenant) ||
+            (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant)) {
+            process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid tenant or index for search model removal'));
         } else {
             process.nextSuccess(request, response);
         }
@@ -255,32 +260,8 @@ module.exports = {
      */
 
     invalidateRouterCache: function (request, response, process) {
-        this.LOG.debug('Invalidating router cache for removed index');
-        try {
-            let searchModel = request.searchModel;
-            let prefix = searchModel.indexName;
-            if (request.schemaModel) {
-                prefix = request.schemaModel.schemaName;
-            }
-            if (response.success.success) {
-                SERVICE.DefaultCacheService.invalidateResource({
-                    tenant: request.tenant,
-                    authData: request.authData,
-                    moduleName: searchModel.moduleName,
-                    cacheType: 'router',
-                    resourceName: prefix
-                }).then(success => {
-                    this.LOG.debug('Cache for router: ' + searchModel.indexName + ' has been flushed cuccessfully');
-                }).catch(error => {
-                    this.LOG.error('Cache for router: ' + searchModel.indexName + ' has not been flushed cuccessfully');
-                    this.LOG.error(error);
-                });
-            }
-        } catch (error) {
-            this.LOG.error('Facing issue while invalidating router cache ');
-            this.LOG.error(error);
-        }
-        process.nextSuccess(request, response);
+        return this.invalidateAcknowledgedIndexCache(request, response, process, 'router',
+            request.schemaModel?.schemaName || request.searchModel.indexName);
     },
 
     /**
@@ -300,29 +281,35 @@ module.exports = {
      */
 
     invalidateSearchCache: function (request, response, process) {
-        this.LOG.debug('Invalidating item cache for removed index');
-        try {
-            let searchModel = request.searchModel;
-            let cache = searchModel.indexDef.cache;
-            if (response.success.success && cache && cache.enabled) {
-                SERVICE.DefaultCacheService.invalidateResource({
-                    tenant: request.tenant,
-                    authData: request.authData,
-                    moduleName: searchModel.moduleName,
-                    cacheType: 'search',
-                    resourceName: searchModel.indexName
-                }).then(success => {
-                    this.LOG.debug('Cache for index: ' + searchModel.indexName + ' has been flushed cuccessfully');
-                }).catch(error => {
-                    this.LOG.error('Cache for index: ' + searchModel.indexName + ' has not been flushed cuccessfully');
-                    this.LOG.error(error);
-                });
+        const model = request.searchModel;
+        if (model.indexDef?.cache?.enabled !== true) return process.nextSuccess(request, response);
+        return this.invalidateAcknowledgedIndexCache(request, response, process, 'search', model.indexName);
+    },
+
+    /** Returns true when the provider acknowledged removal for the same request, model and authenticated tenant. */
+    acknowledgedRemoval: function (request, response) {
+        const success = response.success;
+        const result = success?.result;
+        const body = result?.body ?? result;
+        return searchPolicy.searchModelOwnsRequestTenant(request) && success?.code === 'SUC_SRCH_00000' &&
+            [success, result, body].every(searchPolicy.isSearchReceiptAcknowledged) &&
+            searchPolicy.searchProviderStatusConfirmed(result.statusCode) && searchPolicy.searchProviderStatusConfirmed(body.status) && body.acknowledged === true;
+    },
+
+    /** Evicts only the routed tenant’s resource after the selected provider acknowledges index removal. */
+    invalidateAcknowledgedIndexCache: async function (request, response, process, cacheType, resourceName) {
+        const tenant = request.tenant;
+        const cache = SERVICE.DefaultCacheService;
+        if (this.acknowledgedRemoval(request, response) &&
+            typeof cache?.invalidateResource === 'function') {
+            try {
+                await cache.invalidateResource({ tenant, authData: request.authData,
+                    moduleName: request.searchModel.moduleName, cacheType, resourceName });
+            } catch (error) {
+                this.LOG.error('Failed to invalidate ' + cacheType + ' cache after index removal', error);
             }
-        } catch (error) {
-            this.LOG.error('Facing issue while invalidating item cache ');
-            this.LOG.error(error);
         }
-        process.nextSuccess(request, response);
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -345,11 +332,9 @@ module.exports = {
         this.LOG.debug('Triggering event for modified model');
         try {
             let searchModel = request.searchModel;
-            if (response.success.success &&
-                searchModel.indexDef.event &&
-                searchModel.indexDef.event.enabled) {
+            if (this.acknowledgedRemoval(request, response) && searchModel.indexDef?.event?.enabled === true) {
                 let event = {
-                    tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+                    tenant: request.tenant,
                     event: 'indexRemoved',
                     sourceName: searchModel.moduleName,
                     sourceId: CONFIG.get('nodeId'),
@@ -363,7 +348,7 @@ module.exports = {
                         result: response.success.result
                     }
                 };
-                this.LOG.debug('Pushing event for item created : ' + searchModel.indexName);
+                this.LOG.debug('Publishing index removal for ' + searchModel.indexName);
                 SERVICE.DefaultEventService.publish(event).then(success => {
                     this.LOG.debug('Event successfully posted');
                 }).catch(error => {
@@ -371,7 +356,7 @@ module.exports = {
                 });
             }
         } catch (error) {
-            this.LOG.error('Facing issue while pushing save event : ', error);
+            this.LOG.error('Could not publish the index removal event: ', error);
         }
         process.nextSuccess(request, response);
     }

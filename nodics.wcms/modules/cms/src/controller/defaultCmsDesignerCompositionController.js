@@ -33,7 +33,7 @@ module.exports = {
         request.authorization = headers.authorization || headers.Authorization;
         let promise = FACADE.DefaultCmsDesignerCompositionFacade.invoke(operation, request);
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
 
     /** Returns the client-safe designer authoring model. */

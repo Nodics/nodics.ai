@@ -11,6 +11,11 @@
 
 'use strict';
 
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { isDeepStrictEqual } = require('node:util');
+
+const ownerDefaults = require('../../config/properties').inventory;
+
 /**
  * @module inventory/src/service/defaultInventoryPublicationService
  * @description Owns retained Inventory policy capture, hidden target preparation,
@@ -58,14 +63,15 @@ module.exports = {
     /** Independently authorizes target commands against stored nPublish intent, never caller-supplied approval. */
     authorizeTarget: async function (command, request) {
         command = structuredClone(command);
-        this.requireSource();
+        this.requireSource(request.tenant);
         const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'inventory');
         const scope = this.scope(request);
         if (auth.tenant !== scope.tenant) throw new Error('Publication runtime tenant mismatch');
+        let checkEnterprise;
         if (auth.entCode !== scope.enterpriseCode) {
             const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
-            if (!workflow?.requireRuntimeEnterprise) throw new Error('Cross-enterprise publication is not selected');
-            workflow.requireRuntimeEnterprise(auth, scope.enterpriseCode);
+            if (!workflow?.openRuntimeEnterprise) throw new Error('Cross-enterprise publication is not selected');
+            checkEnterprise = await workflow.openRuntimeEnterprise(request, scope.enterpriseCode);
         }
         if (command.enterpriseCode !== undefined && command.enterpriseCode !== scope.enterpriseCode)
             throw new Error('Publication business enterprise mismatch');
@@ -99,11 +105,12 @@ module.exports = {
             activation.previousOnlineRevision === 0 && command.expectedVersion === null &&
             command.expectedRevision === 0 && command.targetVersion === publication.sourceVersion
             ? recovery : undefined;
+        await checkEnterprise?.();
         return { authorized: true, fingerprint: this.fingerprint(command), legacyCasRecovery };
     },
     /** Selects a reviewed exact operation, never a wildcard or caller-controlled recovery flag. */
     legacyRecoverySelection: function (command, request) {
-        const config = this.publicationSettings().legacyCasRecovery || {};
+        const config = this.publicationSettings(request.tenant).legacyCasRecovery || {};
         if (config.enabled !== true) return undefined;
         if (!Array.isArray(config.operations) || config.operations.length > 100) throw new Error('Invalid legacy CAS recovery selection');
         const identity = { ...this.scope(request), publicationCode: command.publicationCode,
@@ -144,9 +151,10 @@ module.exports = {
             }
         }
         const history = await this.targetServices().receipt.get({ tenant: request.tenant, authData: request.authData,
-            query: { ...this.scope(request), pointerCode }, searchOptions: { limit: 2 } });
-        if (!history || !Array.isArray(history.result) || history.result.length !== 1 ||
-            history.result[0].code !== receiptCode) throw new Error('Legacy CAS recovery has competing history');
+            query: { ...this.scope(request), pointerCode }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+        if (!isCompleteGeneratedFind(history, 1) || history.result.length !== 1 ||
+            history.result[0].code !== receiptCode || history.result[0].pointerCode !== pointerCode ||
+            history.result[0].tenant !== receipt.tenant || history.result[0].enterpriseCode !== receipt.enterpriseCode) throw new Error('Legacy CAS recovery has competing history');
         const evidence = { kind: 'PRE_FIX_UNMANAGED_CAS', ...selection,
             recordedAt: new Date().toISOString(),
             pointerCode, receiptCode, priorPointerRevision: 0, priorReceiptRevision: 0,
@@ -165,44 +173,39 @@ module.exports = {
             this.fingerprint(recovered.legacyCasRecovery) !== this.fingerprint(evidence)) throw new Error('Legacy CAS recovery was not committed');
         return recovered;
     },
-    /** Optional explicit Store rollout leaves every unselected Store on its existing consumer path. */
+    /** Resolves governed Store rollout on an eligible local publication receiver. */
+    approvedDelivery: function (request) {
+        const modules = typeof SERVICE === 'undefined' ? undefined : SERVICE.DefaultModuleService;
+        if (!['OPERATIONAL', 'ONLINE'].includes(typeof CONFIG === 'undefined' ? undefined : CONFIG.get('runtimeRole')?.publication) ||
+            modules?.isLocalModuleActive?.('inventory') !== true || modules.isLocalModuleActive('publish') !== true) return undefined;
+        const service = SERVICE.DefaultPublicationDeliverySelectionService;
+        if (typeof service?.resolve !== 'function') throw new Error('Approved publication delivery policy is unavailable');
+        return service.resolve(request, 'inventory');
+    },
+    /** Determines Store admission from the approved rollout. @param {Object} request Exact tenant and Store. @returns {boolean|Promise<boolean>} Whether published delivery is selected. */
     deliveryEnabled: function (request) {
-        const delivery = this.publicationSettings().delivery || {};
-        if (delivery.enabled !== true) return false;
-        if (delivery.storeCodes === undefined) return true;
-        if (!Array.isArray(delivery.storeCodes) || !delivery.storeCodes.length ||
-            delivery.storeCodes.some(code => typeof code !== 'string' || !code) ||
-            new Set(delivery.storeCodes).size !== delivery.storeCodes.length) throw new Error('Explicit delivery Store selection required');
-        return Boolean(request && delivery.storeCodes.includes(request.storeCode));
+        const approved = this.approvedDelivery(request);
+        return approved ? approved.then(result => result.adopted === true && result.selected === true) : false;
     },
-    /** Resolves an explicit configured delivery set; empty/duplicate roots never fall back to authoring data. */
-    deliveryRoots: function (request) {
-        const delivery = this.publicationSettings().delivery || {};
-        if (delivery.rootCodesByStore !== undefined) {
-            const mapping = delivery.rootCodesByStore;
-            const maximum = this.publicationSettings().maxDependencies || 1000;
-            if (!this.deliveryEnabled(request) || !Array.isArray(delivery.storeCodes) ||
-                !mapping || typeof mapping !== 'object' || Array.isArray(mapping) ||
-                Object.keys(mapping).length !== delivery.storeCodes.length ||
-                delivery.storeCodes.some(store => !Object.hasOwn(mapping, store) ||
-                    !Array.isArray(mapping[store]) || !mapping[store].length ||
-                    mapping[store].length > maximum ||
-                    mapping[store].some(code => typeof code !== 'string' || !code.trim()) ||
-                    new Set(mapping[store]).size !== mapping[store].length))
-                throw new Error('Activated delivery roots require an exact Store mapping');
-            return [...mapping[request.storeCode]];
-        }
-        if (!this.deliveryEnabled(request) || !Array.isArray(delivery.rootCodes) || !delivery.rootCodes.length ||
-            delivery.rootCodes.length > (this.publicationSettings().maxDependencies || 1000) ||
-            delivery.rootCodes.some(code => typeof code !== 'string' || !code) ||
-            new Set(delivery.rootCodes).size !== delivery.rootCodes.length) throw new Error('Activated delivery roots are required');
-        return delivery.rootCodes;
+    /** Returns the approved, bounded root selection. @param {Object} request Exact tenant and Store. @returns {Promise<Array<string>>} Eligible roots that still require active publication. */
+    deliveryRoots: async function (request) {
+        return this.requireApprovedRoots(await this.approvedDelivery(request), request.tenant);
     },
-    /** Loads each configured root once and rejects ambiguous policy membership across releases. */
+    /** Refuses published-only reads without bounded approved roots. */
+    requireApprovedRoots: function (approved, tenant) {
+        if (approved?.adopted !== true || approved.selected !== true ||
+            !Array.isArray(approved.rootCodes) || !approved.rootCodes.length ||
+            approved.rootCodes.length > (this.maximumDependencies(tenant)))
+            throw new Error('Activated delivery roots are unavailable');
+        return [...approved.rootCodes];
+    },
+    /** Loads each approved root once and rejects ambiguous membership or approval changes. */
     readConfigured: async function (request) {
+        const context = { ...request, authData: structuredClone(request?.authData || {}) };
+        const approved = await this.approvedDelivery(context);
         const result = [], identities = new Set();
-        for (const rootCode of this.deliveryRoots(request)) {
-            const records = await this.readActivated({ rootType: 'warehouse', rootCode }, request);
+        for (const rootCode of this.requireApprovedRoots(approved, request.tenant)) {
+            const records = await this.readActivated({ rootType: 'warehouse', rootCode }, context);
             for (const item of records) {
                 const identity = item.schema + ':' + item.policy.code;
                 if (identities.has(identity)) throw new Error('Activated policy membership conflict');
@@ -210,16 +213,18 @@ module.exports = {
                 result.push(item);
             }
         }
+        if (!isDeepStrictEqual(await this.approvedDelivery(context), approved))
+            throw new Error('Approved Store delivery policy changed during read');
         return result;
     },
     /** Joins activated warehouse configuration to current balances without capturing or mutating stock. */
     sourceActivated: async function (request, rootCode) {
         const records = await this.readActivated({ rootType: 'warehouse', rootCode }, request);
         const warehouses = new Map(records.filter(item => item.schema === 'warehouse' && item.policy.status === 'ACTIVE').map(item => [item.policy.code, item.policy]));
-        const maximum = this.publicationSettings().maxDependencies || 1000;
+        const maximum = this.maximumDependencies(request.tenant);
         const response = await SERVICE.DefaultInventoryBalanceService.get({ tenant: request.tenant, authData: request.authData,
-            query: { ...this.scope(request), sku: request.sku, warehouseCode: { $in: [...warehouses.keys()] } }, searchOptions: { limit: maximum + 1 } });
-        if (!response || !Array.isArray(response.result) || response.result.length > maximum ||
+            query: { ...this.scope(request), sku: request.sku, warehouseCode: { $in: [...warehouses.keys()] } }, searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
+        if (!isCompleteGeneratedFind(response, maximum) ||
             response.result.some(item => item.tenant !== request.tenant || item.enterpriseCode !== this.scope(request).enterpriseCode ||
                 item.sku !== request.sku || !warehouses.has(item.warehouseCode))) throw new Error('Live inventory scope or bound invalid');
         return SERVICE.DefaultInventorySourcingService.source(request, response.result.map(item =>
@@ -227,15 +232,29 @@ module.exports = {
     },
 targetReceiptContract: 'v1',
     /** Returns layered domain settings; no default enables registration or installed versioning. */
-    publicationSettings: function () { return (CONFIG.get('inventory') || {}).publication || {}; },
+    publicationSettings: function (tenant) {
+        const publication = CONFIG.get('inventory', tenant)?.publication || {};
+        if (tenant && publication.runtimeRole !== undefined && publication.runtimeRole !== CONFIG.get('inventory')?.publication?.runtimeRole)
+            throw new Error('Inventory publication role differs from the deployed receiver');
+        return publication;
+    },
+    /** Returns the positive dependency ceiling owned by this publication domain. */
+    maximumDependencies: function (tenant) {
+        const { maxDependencies: maximum = ownerDefaults.publication.maxDependencies } = this.publicationSettings(tenant);
+        if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Publication dependency limit is unavailable');
+        return maximum;
+    },
     /** Checks deployment role and explicit installed-source qualification before authoring capture. */
-    requireSource: function () {
-        const settings = this.publicationSettings();
-        if (settings.runtimeRole !== 'STAGED' || settings.sourceVersioningQualified !== true) throw new Error('Inventory immutable source is not qualified');
+    requireSource: function (tenant) {
+        const settings = this.publicationSettings(tenant);
+        if (settings.runtimeRole !== 'STAGED' ||
+            settings.sourceVersioningQualified !== true && (settings.sourceVersioningQualified !== null ||
+                SERVICE.DefaultPublicationSourceReadinessService?.admitted('inventory', 'inventoryPublicationAuthoring') !== true))
+            throw new Error('Inventory immutable source is not qualified');
     },
     /** Guards ordinary Staged authoring against an unqualified effective model before persistence. */
     validateSourceAuthoring: function (request) {
-        if (this.publicationSettings().runtimeRole !== 'STAGED') return true;
+        if (this.publicationSettings(request.tenant).runtimeRole !== 'STAGED') return true;
         const schema = request.schemaModel && request.schemaModel.schemaName;
         if (!Object.hasOwn(this.policyFields(), schema) || !request.tenant) throw new Error('Policy authoring schema and tenant are required');
         const model = (NODICS.getModels('inventory', request.tenant) || {})[UTILS.createModelName(schema)];
@@ -245,8 +264,8 @@ targetReceiptContract: 'v1',
         return true;
     },
     /** Rejects target operations outside an explicitly selected Online runtime. */
-    requireTarget: function () {
-        if (this.publicationSettings().runtimeRole !== 'ONLINE') throw new Error('Inventory publication target requires Online role');
+    requireTarget: function (tenant) {
+        if (this.publicationSettings(tenant).runtimeRole !== 'ONLINE') throw new Error('Inventory publication target requires Online role');
     },
     /** Computes stable content identity, including nested policy objects, independent of key order. */
     fingerprint: function (value) {
@@ -266,7 +285,7 @@ targetReceiptContract: 'v1',
     sourcePersistenceAuth: function (request) {
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
         if (auth.principalType !== 'human' || !security?.getGrantedPermissions || !security.isPermissionGranted ||
-            !['publish.lifecycle.create', 'commerce.product.publish', CONFIG.get('publish')?.setup?.permissions?.inventory]
+            !['publish.lifecycle.create', 'commerce.product.publish', CONFIG.get('publish', request.tenant)?.setup?.permissions?.inventory]
                 .every(permission => typeof permission === 'string' && permission &&
                     security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}))) return request.authData;
         const enterpriseCode = auth.enterpriseCode || auth.entCode;
@@ -275,14 +294,14 @@ targetReceiptContract: 'v1',
             typeof enterpriseCode !== 'string' || !enterpriseCode ||
             [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode))
             throw new Error('Authenticated Inventory publisher scope is required');
-        this.requireSource();
+        this.requireSource(request.tenant);
         const owner = SERVICE.DefaultIdentityGovernanceService;
         if (!owner?.getSystemAuthData) throw new Error('Inventory publication persistence owner is unavailable');
         return owner.getSystemAuthData();
     },
     /** Admits Online human publication reads only for this owner's fixed retained services; never grants source capture or writes. */
     activatedReadAuth: function (request, service) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
         if (!['human', 'customer'].includes(auth.principalType)) return request.authData;
         const enterpriseCode = auth.enterpriseCode || auth.entCode;
@@ -293,7 +312,7 @@ targetReceiptContract: 'v1',
             [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode))
             throw new Error('Authenticated Inventory activated reader scope is required');
         if (auth.principalType !== 'human' || !security?.getGrantedPermissions || !security.isPermissionGranted ||
-            !['commerce.product.publish', CONFIG.get('publish')?.setup?.permissions?.inventory]
+            !['commerce.product.publish', CONFIG.get('publish', request.tenant)?.setup?.permissions?.inventory]
                 .every(permission => typeof permission === 'string' && permission &&
                     security.isPermissionGranted(permission, security.getGrantedPermissions(request), {})) ||
             !Object.values(this.targetServices()).includes(service)) return request.authData;
@@ -303,14 +322,15 @@ targetReceiptContract: 'v1',
     },
     /** Reads at most one scoped record through generated services, rejecting malformed or ambiguous results. */
     readRecord: async function (service, code, request) {
-        const authData = this.publicationSettings().runtimeRole === 'ONLINE'
+        const authData = this.publicationSettings(request.tenant).runtimeRole === 'ONLINE'
             ? this.activatedReadAuth(request, service) : this.sourcePersistenceAuth(request);
-        const response = await service.get({ tenant: request.tenant, authData,
-            query: { ...this.scope(request), code }, searchOptions: { limit: 2, pageSize: 2 },
+        const scope = this.scope(request);
+        const response = await service.get({ tenant: scope.tenant, authData,
+            query: { ...scope, code }, searchOptions: { pageNumber: 1, limit: 2, pageSize: 2 },
             options: { recursive: false, skipItemCache: true } });
-        if (!response || !Array.isArray(response.result) || response.result.length > 1) throw new Error('Invalid publication persistence response');
+        if (!isCompleteGeneratedFind(response, 1)) throw new Error('Invalid publication persistence response');
         const item = response.result[0];
-        if (item && (item.code !== code || item.tenant !== request.tenant || item.enterpriseCode !== this.scope(request).enterpriseCode)) throw new Error('Publication persistence scope mismatch');
+        if (item && (item.code !== code || item.tenant !== scope.tenant || item.enterpriseCode !== scope.enterpriseCode)) throw new Error('Publication persistence scope mismatch');
         return item;
     },
     /** Resolves domain-owned generated retention, pointer and receipt services. */
@@ -345,11 +365,15 @@ targetReceiptContract: 'v1',
     capture: async function (request, input) {
         request = { ...request, authData: structuredClone(request.authData || {}) };
         input = structuredClone(input);
-        this.requireSource();
+        this.requireSource(request.tenant);
         const services = {"warehouse":"DefaultWarehouseService"};
-        const maximum = this.publicationSettings().maxDependencies || 1000;
+        const maximum = this.maximumDependencies(request.tenant);
         if (!Number.isSafeInteger(maximum) || maximum < 1 || !input || !Object.hasOwn(services, input.rootType) || typeof input.rootCode !== 'string' || !input.rootCode ||
             !Array.isArray(input.references) || !input.references.length || input.references.length > maximum) throw new Error('Exact policy references required');
+        const assertAdmitted = this.publicationSettings(request.tenant).sourceVersioningQualified === null
+            ? await SERVICE.DefaultPublicationSourceReadinessService.captureAdmission(
+                'inventory', request.tenant, Object.keys(services), () => this.publicationSettings(request.tenant), () => this.requireSource(request.tenant))
+            : undefined;
         const seen = new Set(), records = [];
         for (const ref of input.references) {
             if (!ref || !Object.hasOwn(services, ref.schema) || typeof ref.code !== 'string' || !ref.code ||
@@ -360,8 +384,9 @@ targetReceiptContract: 'v1',
                 throw new Error('Inventory publication requires qualified CURRENT versioned storage: ' + ref.schema);
             }
             const response = await SERVICE[services[ref.schema]].get({ tenant: request.tenant, authData: this.sourcePersistenceAuth(request),
-                query: { ...this.scope(request), code: ref.code, versionId: ref.versionId }, searchOptions: { limit: 2 } });
-            if (!response || !Array.isArray(response.result) || response.result.length !== 1 ||
+                query: { ...this.scope(request), code: ref.code, versionId: ref.versionId }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+            assertAdmitted?.();
+            if (!isCompleteGeneratedFind(response, 1) || response.result.length !== 1 ||
                 response.result[0].code !== ref.code || response.result[0].versionId !== ref.versionId) throw new Error('Exact policy version unavailable');
             records.push({ schema: ref.schema, policy: this.capturePolicy(ref.schema, response.result[0], request) });
         }
@@ -369,6 +394,7 @@ targetReceiptContract: 'v1',
         records.sort((a,b) => (a.schema + ':' + a.policy.code).localeCompare(b.schema + ':' + b.policy.code));
         const payload = { ...this.scope(request), rootType: input.rootType, rootCode: input.rootCode, records };
         const code = this.fingerprint(payload);
+        assertAdmitted?.();
         return this.retain(this.targetServices().release, { ...this.scope(request), code, rootType: input.rootType,
             rootCode: input.rootCode, payload, fingerprint: code }, request);
     },
@@ -380,7 +406,7 @@ targetReceiptContract: 'v1',
     },
     /** Implements nPublish exact source lookup. */
     getVersion: async function (publication, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         const release = await this.retainedVersion(publication.sourceVersion, request);
         if (publication.domain !== 'inventory' || release.rootType !== publication.rootType || release.rootCode !== publication.rootCode) throw new Error('Publication root mismatch');
         return release;
@@ -395,19 +421,19 @@ targetReceiptContract: 'v1',
         return { valid: retained.fingerprint === release.fingerprint };
     },
     /** Resolves the configured owner transport. An absent transport never falls back to local source. */
-    transport: function () {
-        const name = this.publicationSettings().targetTransportProvider;
+    transport: function (tenant) {
+        const name = this.publicationSettings(tenant).targetTransportProvider;
         const transport = name && SERVICE[name];
         if (!transport) throw new Error('Inventory target transport unavailable');
         return transport;
     },
     /** Reads the target's authoritative pointer for nPublish's pre-activation evidence. */
-    getOnlineVersion: function (publication, request) { return this.transport().getTargetStatus(publication, request); },
+    getOnlineVersion: function (publication, request) { return this.transport(request.tenant).getTargetStatus(publication, request); },
     /** Prepares immutable content without changing the target pointer. */
     prepareTarget: async function (release, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         if (!release || !release.payload || !Array.isArray(release.payload.records) || !release.payload.records.length ||
-            release.payload.records.length > (this.publicationSettings().maxDependencies || 1000) ||
+            release.payload.records.length > (this.maximumDependencies(request.tenant)) ||
             release.payload.rootType !== release.rootType || release.payload.rootCode !== release.rootCode ||
             release.payload.tenant !== request.tenant || release.payload.enterpriseCode !== this.scope(request).enterpriseCode ||
             this.fingerprint(release.payload) !== release.code || release.fingerprint !== release.code ||
@@ -426,13 +452,13 @@ targetReceiptContract: 'v1',
     },
     /** Reads Online version and optimistic pointer token; absent pointer means no published content. */
     getTargetStatus: async function (publication, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const pointer = await this.readRecord(this.targetServices().pointer, this.pointerCode(publication, request), request);
         return pointer ? { version: pointer.version ?? null, revision: pointer.revision } : { version: null, revision: 0 };
     },
     /** Pure exact target observation; never settles or repairs an incomplete activation receipt. */
     observeSetupTarget: async function (publication, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const services = this.targetServices();
         const pointer = await this.readRecord(services.pointer, this.pointerCode(publication, request), request);
         if (!pointer || pointer.active === false || !pointer.version) return { version: null, revision: pointer?.revision, receipt: null };
@@ -469,7 +495,7 @@ targetReceiptContract: 'v1',
      * @returns {Promise<Object>} nPublish-compatible receipt and retained target identity.
      */
     switchTarget: async function (command, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const { publication, operationKey, targetVersion, expectedVersion, expectedRevision } = command;
         if (typeof operationKey !== 'string' || !operationKey || typeof publication.code !== 'string' ||
             !(expectedVersion === null || typeof expectedVersion === 'string')) throw new Error('Target operation binding required');
@@ -515,25 +541,25 @@ targetReceiptContract: 'v1',
     },
     /** Performs approved nPublish activation; target preparation alone is not visible. */
     activate: async function (publication, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         if (publication.state !== 'ACTIVATING' || !publication.activationOperation) throw new Error('nPublish activation operation required');
         const release = await this.getVersion(publication, request);
-        await this.transport().prepareTarget(release, request, publication);
-        return this.transport().switchTarget({ publication, operationKey: publication.activationOperation.key,
+        await this.transport(request.tenant).prepareTarget(release, request, publication);
+        return this.transport(request.tenant).switchTarget({ publication, operationKey: publication.activationOperation.key,
             targetVersion: release.code, expectedVersion: publication.activationOperation.previousOnlineVersion,
             expectedRevision: publication.activationOperation.previousOnlineRevision }, request);
     },
     /** Restores retained policy through target CAS without touching operational state. */
     rollback: async function (publication, targetVersion, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         if (publication.state !== 'ROLLING_BACK' || !targetVersion || !publication.targetVersion) throw new Error('Retained rollback target required');
-        const status = await this.transport().getTargetStatus(publication, request);
-        return this.transport().switchTarget({ publication, operationKey: publication.code + ':rollback:' + publication.revision,
+        const status = await this.transport(request.tenant).getTargetStatus(publication, request);
+        return this.transport(request.tenant).switchTarget({ publication, operationKey: publication.code + ':rollback:' + publication.revision,
             targetVersion, expectedVersion: publication.targetVersion, expectedRevision: status.revision }, request);
     },
     /** Reconciles a known operation only; never repairs pointer identity or resolves latest source. */
     reconcileTarget: async function (publication, operationKey, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const services = this.targetServices(), pointerCode = this.pointerCode(publication, request);
         const code = this.fingerprint({ ...this.scope(request), pointerCode, operationKey });
         const receipt = await this.readRecord(services.receipt, code, request);
@@ -543,13 +569,13 @@ targetReceiptContract: 'v1',
     },
     /** Implements the existing provider reconciliation hook for the pinned activation operation. */
     reconcile: function (publication, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         if (!publication.activationOperation) throw new Error('Activation operation required');
-        return this.transport().reconcileTarget(publication, publication.activationOperation.key, request);
+        return this.transport(request.tenant).reconcileTarget(publication, publication.activationOperation.key, request);
     },
     /** Resolves one activated policy release, rejecting absence rather than querying source data. */
     readActivated: async function (publication, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         request = { ...request, authData: structuredClone(request.authData || {}) };
         publication = { ...publication };
         const services = this.targetServices();

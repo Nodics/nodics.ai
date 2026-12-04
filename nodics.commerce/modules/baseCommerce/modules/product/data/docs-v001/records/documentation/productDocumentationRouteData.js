@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Owner-authored auction documentation CMS Route records; Staged pending review. */
+/**
+ * @module product/data/docs-v001/records/documentation/productDocumentationRouteData
+ * @owner product
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Owner-authored auction documentation CMS Route records; Staged pending review. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsRoutecatalogProductDiscoveryManagement",

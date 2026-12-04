@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/projectDocumentationIdentityContract @description Verifies canonical CMS records, read-only commands, Media declarations and integrity failures for arbitrary application owners. @layer test @owner nTooling */
+/** @module nTooling/test/projectDocumentationIdentityContract @description Verifies canonical CMS records, read-only commands, Media declarations and integrity failures for arbitrary application owners. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');

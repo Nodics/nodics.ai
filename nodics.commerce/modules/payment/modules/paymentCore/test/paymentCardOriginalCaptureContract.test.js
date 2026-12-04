@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module paymentCore/test/paymentCardOriginalCaptureContract @description Proves current CARD provider contracts cannot authorize an original-capture financial refund. Offline sandbox probes are conformance evidence only, never network or settlement qualification. @layer test @owner paymentCore */
+/**
+ * @module paymentCore/test/paymentCardOriginalCaptureContract
+ * @description Proves current CARD provider contracts cannot authorize an original-capture financial refund.
+ *   Offline sandbox probes are conformance evidence only, never network or settlement qualification.
+ * @layer test
+ * @owner paymentCore
+ * @override Extend the paymentCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const refund = require("../src/service/defaultPaymentRefundExecutionService");
@@ -44,9 +51,9 @@ function fixture(providerCode = "stripe-sandbox") {
       return structuredClone(authority);
     } },
     DefaultExactAmountService: exact, DefaultPaymentExecutionService: execution,
-    DefaultPaymentTransactionEntryService: { get: async () => ({ code: "SUC_GET", result: [structuredClone(capture)] }), save: write },
-    DefaultPaymentTransactionService: { get: async () => ({ code: "SUC_GET", result: [] }), save: write },
-    DefaultPaymentReconciliationService: { get: async () => ({ code: "SUC_GET", result: [] }), save: write },
+    DefaultPaymentTransactionEntryService: { get: async () => ({ code: "SUC_FIND_00000", count: 1, result: [structuredClone(capture)] }), save: write },
+    DefaultPaymentTransactionService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }), save: write },
+    DefaultPaymentReconciliationService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }), save: write },
     DefaultStripeSandboxAdapterService: provider,
     DefaultLoyaltyRewardPaymentProviderService: provider,
     DefaultModuleService: { invokeModule: provider.execute },

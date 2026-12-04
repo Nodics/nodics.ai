@@ -11,10 +11,15 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotWorkbench/test/copilotPriceRuntime
- * @description Qualifies standalone price preparation and native Staged persistence using actual employee authority and private receipts.
- * @layer test @owner copilotWorkbench
- * @sideEffects Creates only synthetic records in owned disposable databases; never publishes a customer price.
+/**
+ * @module copilotWorkbench/test/copilotPriceRuntime
+ * @description Qualifies standalone price preparation and native Staged persistence using actual employee
+ *   authority and private receipts.
+ * @layer test
+ * @owner copilotWorkbench
+ * @sideEffects Creates only synthetic records in owned disposable databases; never publishes a customer
+ *   price.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -49,7 +54,7 @@ for (const scenario of ["normal", "response-loss", "natural-language"])
         origin = runtime.baseUrl,
         method = body === undefined ? "GET" : "POST",
       ) {
-        const response = await fetch(origin + "/nodics/" + path, {
+        const response = await runtime.fetch(origin + "/nodics/" + path, {
           method,
           redirect: "error",
           signal: AbortSignal.timeout(120000),

@@ -34,6 +34,7 @@ const fields = ['giftingEnabled', 'receivingEnabled', 'couponPurchasingEnabled']
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const workspaceCopy = require("../../data/backoffice/digitalWorkspacePresentationData").enterpriseParticipation;
 module.exports = {
   /**
    * Fails closed without disclosing private policy or command evidence.
@@ -53,11 +54,14 @@ module.exports = {
    * evidence checks described above.
    */
   settings: function () {
-    const p = CONFIG.get('digitalCore')?.enterpriseParticipation;
+    const policy = CONFIG.get('digitalCore')?.enterpriseParticipation;
+    const overrides = policy?.presentation;
+    if (overrides !== undefined && (!overrides || typeof overrides !== "object" || Array.isArray(overrides))) this.fail();
+    const p = policy && { ...policy, presentation: { ...workspaceCopy, ...overrides } };
     if (!p || typeof p.couponPurchasingEnabled !== 'boolean' ||
         ![p.maximumReasonLength, p.maximumCommandKeyLength, p.maximumCopyLength].every(v => configuration.integer(v, p.validation?.length)) ||
         !configuration.integer(p.exactReadPageSize, p.validation?.readPageSize) || p.exactReadPageSize < 2 ||
-        p.transactionModuleName !== 'digitalCore' || !p.presentation || Object.values(p.presentation).some(v =>
+        (Object.hasOwn(p, 'transactionModuleName') && p.transactionModuleName !== 'digitalCore') || !p.presentation || Object.values(p.presentation).some(v =>
           typeof v !== 'string' || !v.trim() || v.length > p.maximumCopyLength)) this.fail();
     return p;
   },
@@ -192,7 +196,7 @@ module.exports = {
     reads.add(command);
     try {
       const result = await this.service(schema).get(command);
-      owner.assertPersistence(result);
+      owner.assertPersistence(result, "SUC_FIND_00000");
       if (!Array.isArray(result.result) || result.count !== result.result.length || result.count > 1 ||
           result.result.some(row => row.tenant !== r.tenant || row.code !== code || row.active !== true)) this.fail();
       return structuredClone(result.result[0]);
@@ -219,7 +223,7 @@ module.exports = {
     const command = { tenant: r.tenant, authData: owner.serviceAuthData(r), transactionContext: r.transactionContext,
       query: { tenant: r.tenant, code: model.code, ...(prior ? { revision: prior.revision } : {}) },
       model: prior ? { ...model, active: true, updated: new Date() } : owner.persistenceModel(model),
-      options: { recursive: false, ...(prior ? {} : { insertOnly: true }) } };
+      options: { recursive: false, ...(prior ? { upsert: false } : { insertOnly: true }) } };
     if (!prior) {
       command.schemaModel = NODICS.getModels('digitalCore', r.tenant)?.[UTILS.createModelName(schema)];
       const initializer = SERVICE.DefaultModelSaveInitializerService;
@@ -232,8 +236,7 @@ module.exports = {
       identity: structuredClone({ tenant: command.tenant, authData: command.authData, query: command.query, model: command.model }) });
     try {
       const result = await this.service(schema)[prior ? 'update' : 'save'](command);
-      owner.assertPersistence(result);
-      if (prior && (result.result?.acknowledged !== true || result.result.matchedCount !== 1)) this.fail();
+      owner.assertPersistence(result, prior ? "SUC_UPD_00000" : "SUC_SAVE_00000", model.code);
     } finally { writes.delete(command); }
     const saved = await this.read(r, schema, model.code);
     if (!saved || Object.keys(model).some(k => !same(saved[k], model[k]))) this.fail();
@@ -254,7 +257,8 @@ module.exports = {
    */
   transaction: async function (r, work) {
     await this.installed(r);
-    return SERVICE.DefaultDatabaseTransactionService.execute({ moduleName: this.settings().transactionModuleName, tenant: r.tenant },
+    this.settings();
+    return SERVICE.DefaultDatabaseTransactionService.execute({ moduleName: 'digitalCore', tenant: r.tenant },
       transactionContext => work({ ...r, transactionContext }));
   },
   /**

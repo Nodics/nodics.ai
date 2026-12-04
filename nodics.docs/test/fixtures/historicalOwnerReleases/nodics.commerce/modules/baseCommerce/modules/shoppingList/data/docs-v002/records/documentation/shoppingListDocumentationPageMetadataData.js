@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation page metadata. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationPageMetadataData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsMetadatacommerceShoppingListCommerceBoundary",

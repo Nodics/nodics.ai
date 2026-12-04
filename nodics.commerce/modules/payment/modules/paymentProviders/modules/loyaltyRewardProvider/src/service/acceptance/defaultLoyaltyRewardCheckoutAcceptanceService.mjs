@@ -9,14 +9,18 @@
 
  */
 
-/** @module loyaltyRewardProvider/acceptance/defaultLoyaltyRewardCheckoutAcceptanceService
+/**
+ * @module loyaltyRewardProvider/acceptance/defaultLoyaltyRewardCheckoutAcceptanceService
  * @description Opt-in Commerce/Loyalty checkout conformance through existing owner APIs.
- * @owner loyaltyRewardProvider @layer tooling
+ * @layer service
+ * @owner loyaltyRewardProvider
+ * @override Extend the runner through its existing acceptance inputs and preserve the loyaltyRewardProvider
+ *   receiver checks.
  */
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createAcceptanceContext } from "../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs";
-import { projectRuntimeAcceptance } from "../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs";
+import { projectRuntime, projectRuntimeAcceptance } from "../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs";
 import amounts from "../../../../../../../../../../nodics.loyalty/modules/loyaltyCore/src/service/defaultLoyaltyAmountService.js";
 
 const defaultAcceptanceName = "loyaltyRewardCheckout";
@@ -39,7 +43,7 @@ function requiredString(value, label, maximum = 256) {
 function validateFixture(fixture) {
   requireValue(
     fixture && typeof fixture === "object",
-    "tooling.acceptance.loyaltyRewardCheckout fixture is required",
+    "A Loyalty reward checkout project fixture is required",
   );
   for (const field of [
     "customerCode",
@@ -80,7 +84,7 @@ function validateFixture(fixture) {
 
 /**
  * Selects one bounded customer-owned acceptance profile without embedding its identity in the provider.
- * @param {Object<string,Object>} acceptance Effective `tooling.acceptance` configuration.
+ * @param {Object<string,Object>} acceptance Effective named project acceptance profiles.
  * @param {string} acceptanceName Exact acceptance property key.
  * @returns {Object} Selected fixture for owner validation.
  */
@@ -102,7 +106,7 @@ export function selectLoyaltyRewardCheckoutAcceptance(
   const selected = acceptance[acceptanceName];
   requireValue(
     selected && typeof selected === "object" && !Array.isArray(selected),
-    "tooling.acceptance." + acceptanceName + " fixture is required",
+    "Project acceptance fixture " + acceptanceName + " is required",
   );
   return selected;
 }
@@ -110,7 +114,7 @@ export function selectLoyaltyRewardCheckoutAcceptance(
 /**
  * Resolves one bounded customer-owned acceptance profile name from CLI arguments.
  * @param {string[]} argv Command-line arguments.
- * @returns {string} Exact `tooling.acceptance` property key.
+ * @returns {string} Exact project acceptance profile name.
  */
 export function loyaltyRewardCheckoutAcceptanceArgument(argv = []) {
   const options = argv.filter(
@@ -174,6 +178,20 @@ function walletProjection(projection, fixture) {
   return balances[0];
 }
 
+function loyaltyReceiverRole(configuration) {
+  const receivers = configuration.topology?.groups?.backends || [];
+  if (!receivers.some(receiver => Object.hasOwn(receiver, "functionalModules"))) {
+    // Earlier topology descriptors identify the dedicated receiver by role only.
+    return projectRuntime(configuration, { role: "LOYALTY" }).role;
+  }
+  const owners = receivers.filter(receiver =>
+    receiver.enabled !== false && receiver.publication === "OPERATIONAL" &&
+    Array.isArray(receiver.functionalModules) && receiver.functionalModules.includes("loyaltyApi"));
+  requireValue(owners.length === 1, "Select exactly one Operational receiver for loyaltyApi");
+  // The protected HTTP context addresses each receiver by its unique role.
+  return projectRuntime(configuration, { role: owners[0].role }).role;
+}
+
 /** Runs only after explicit execution consent; accepts injected runtime configuration, fixtures and fetch for isolated tests. */
 export async function runLoyaltyRewardCheckoutAcceptance({
   execute = false,
@@ -203,7 +221,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
     ? undefined
     : projectRuntimeAcceptance(projectRoot, context.configuration, {
         role: "PLATFORM",
-      });
+      }, environment);
   const selected = validateFixture(
     fixture ||
       selectLoyaltyRewardCheckoutAcceptance(acceptance, acceptanceName),
@@ -225,6 +243,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
       "Provisioning prerequisite: customer password",
     );
   }
+  const loyaltyRole = loyaltyReceiverRole(context.configuration);
   const { request } = context;
   const serviceHeaders = { Authorization: "Bearer " + serviceToken };
   const employeeHeaders = await context.authenticate();
@@ -244,7 +263,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
       ],
     ],
     [
-      "LOYALTY",
+      loyaltyRole,
       [
         "/nodics/loyaltyApi/v0/wallets/{walletCode}",
         "/nodics/loyaltyApi/v0/wallet-projections",
@@ -297,7 +316,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
       body: JSON.stringify(body),
     });
   const wallet = await request(
-    "LOYALTY",
+    loyaltyRole,
     "/nodics/loyaltyApi/v0/wallets/" + encodeURIComponent(selected.walletCode),
     { headers: serviceHeaders },
   );
@@ -310,7 +329,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
   );
   const projectWallet = () =>
     post(
-      "LOYALTY",
+      loyaltyRole,
       "/nodics/loyaltyApi/v0/wallet-projections",
       { ownerType: "CUSTOMER", ownerCode: selected.customerCode },
       serviceHeaders,
@@ -511,7 +530,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
       rewardTypeCode: selected.rewardTypeCode,
     };
     const reservationEvidence = await post(
-      "LOYALTY",
+      loyaltyRole,
       "/nodics/loyaltyApi/v0/reward-reservation-evidence",
       { ...evidenceSelector, reservationCode: capture[0].reservationCode },
       serviceHeaders,
@@ -532,7 +551,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
       "Independent Loyalty reservation evidence mismatch",
     );
     const redemptionEvidence = await post(
-      "LOYALTY",
+      loyaltyRole,
       "/nodics/loyaltyApi/v0/reward-redemption-evidence",
       { ...evidenceSelector, redemptionCode: capture[0].redemptionCode },
       serviceHeaders,
@@ -571,12 +590,14 @@ export async function runLoyaltyRewardCheckoutAcceptance({
         paymentEvidence.ownerId === selected.customerCode &&
         authorizations?.length === 1 &&
         captures?.length === 1 &&
+        authorizations[0].status === "AUTHORIZED" &&
+        captures[0].status === "CAPTURED" &&
         authorizations[0].methodCode === "LOYALTY_REWARD" &&
         captures[0].methodCode === "LOYALTY_REWARD" &&
         authorizations[0].providerCode === selected.providerCode &&
         captures[0].providerCode === selected.providerCode &&
         authorizations[0].providerReference === capture[0].reservationCode &&
-        captures[0].providerReference === capture[0].redemptionCode &&
+        captures[0].providerReference === redemption.captureLedgerEntryCode &&
         [authorizations[0], captures[0]].every(
           (row) =>
             row.walletCode === selected.walletCode &&
@@ -640,7 +661,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
 export async function main(argv = process.argv.slice(2)) {
   if (argv.includes("--help")) {
     console.log(
-      "acceptance:loyalty-reward-checkout --execute [--acceptance=<name>]\nDefaults to tooling.acceptance.loyaltyRewardCheckout and permits one bounded customer-owned named acceptance profile. Requires running PLATFORM/COMMERCE/LOYALTY, customer fixture, funded wallet and pre-authorized service token. No permission grants or wallet seeding.",
+      "acceptance:loyalty-reward-checkout --execute [--acceptance=<name>]\nDefaults to the loyaltyRewardCheckout project fixture and permits one bounded customer-owned named acceptance profile. Requires Platform, Commerce, the Operational loyaltyApi receiver, a customer fixture, funded wallet and pre-authorized service token. No permission grants or wallet seeding.",
     );
     return;
   }

@@ -9,14 +9,13 @@
 
  */
 
-const _ = require('lodash');
 const path = require('path');
 
 /**
  * @module nodics.foundation/modules/nData/nImport/import/src/service/header/defaultHeaderProcessService
  * @description Implements nData default header process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -83,25 +82,15 @@ module.exports = {
 
      */
 
-    processHeaderFiles: function (request, response, process) {
-        this.LOG.debug('Triggering process to import all files for header');
+    processHeaderFiles: async function (request, response, process) {
         try {
-            let header = request.header;
-            if (!UTILS.isBlank(header.dataFiles)) {
-                this.processFiles(request, response, {
-                    pendingFileList: Object.keys(header.dataFiles)
-                }).then(success => {
-                    process.nextSuccess(request, response);
-                }).catch(error => {
-                    process.error(request, response, error);
-                });
-            } else {
-                this.LOG.debug('There is no data to import for header : ' + request.headerName);
-                process.nextSuccess(request, response);
-            }
+            if (!request.header) throw new CLASSES.DataImportError('ERR_IMP_00003', 'Invalid header parameter');
+            const files = request.header.dataFiles;
+            if (!UTILS.isBlank(files)) await this.processFiles(request, response, { pendingFileList: Object.keys(files) });
         } catch (error) {
-            process.error(request, response, new CLASSES.DataImportError(error, 'Invalid header parameter'));
+            return process.error(request, response, error);
         }
+        return process.nextSuccess(request, response);
     },
 
     /**

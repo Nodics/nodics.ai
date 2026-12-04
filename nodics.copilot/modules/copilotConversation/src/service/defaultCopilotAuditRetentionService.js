@@ -38,14 +38,14 @@ module.exports = {
     const scope = SERVICE.DefaultCopilotActivityService.scope(request);
     const actor =
       SERVICE.DefaultCopilotConversationService.identity(request).principalCode;
-    const config = CONFIG.get("copilot")?.conversation;
+    const config = CONFIG.get("copilot", request.tenant)?.conversation;
     const durable = SERVICE.DefaultRuntimePropertyPersistenceService?.policy();
     const tx = SERVICE.DefaultDatabaseTransactionService?.capabilities({
       moduleName: "copilotConversation",
       tenant: request.tenant,
     });
     const fence = CONFIG.get("runtimePropertyGovernance")?.readFence;
-    const policy = CONFIG.get("databaseTransactions");
+    const policy = CONFIG.get("database", request.tenant)?.transactions;
     if (
       !request.authData?.permissions?.some((value) =>
         ["*", "copilot.audit.retention.execute"].includes(value),
@@ -72,7 +72,7 @@ module.exports = {
   policy: function (
     scope,
     kind,
-    config = CONFIG.get("copilot")?.conversation?.auditRetention,
+    config = CONFIG.get("copilot", scope.tenantCode)?.conversation?.auditRetention,
   ) {
     const policies = config?.enterprisePolicies;
     if (
@@ -153,7 +153,7 @@ module.exports = {
         kinds,
         canDelete,
         presentation:
-          CONFIG.get("copilot").conversation.auditRetention.presentation,
+          CONFIG.get("copilot", request.tenant).conversation.auditRetention.presentation,
       };
     } catch {
       return undefined;

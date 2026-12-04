@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module fulfillmentCore/src/service/defaultFulfillmentReturnExecutionService @description Coordinates Fulfillment-owned return shipment, receipt, inspection, and disposition evidence. @layer service @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/src/service/defaultFulfillmentReturnExecutionService
+ * @description Coordinates Fulfillment-owned return shipment, receipt, inspection, and disposition evidence.
+ * @layer service
+ * @owner fulfillmentCore
+ * @override A later active module can extend DefaultFulfillmentReturnExecutionService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Builds service credentials for Fulfillment-owned operational persistence. @param {Object} request Return request. @returns {Object} Service auth data. */
     serviceAuthData: function (request) {

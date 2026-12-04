@@ -13,7 +13,13 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const router = require('../src/service/router/defaultRouterService');
 const definitions = require('../src/router/routers');
-/** @module nRouter/test/schemaRouteGroupContract @description Verifies selective group configuration fails closed without enabling broad CRUD. @layer test @owner nRouter */
+/**
+ * @module nRouter/test/schemaRouteGroupContract
+ * @description Verifies selective group configuration fails closed without enabling broad CRUD.
+ * @layer test
+ * @owner router
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the router owner checks.
+ */
 global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
 
 test('explicit schema route groups replace broad defaults and allow keyed disablement', () => {

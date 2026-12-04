@@ -1,7 +1,7 @@
 {
     "name": "cms",
     "index": "50.20",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to cms",
+    "description": "Owns CMS page and component authoring, governed publication and storefront content delivery.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "cms"
@@ -18,7 +18,9 @@
     "dependencies": {},
     "nodics": {
         "kind": "capability",
+        "authorityContextOwner": { "family": "wcms" },
         "runtimeModule": true,
+    "initializationProfiles": true,
         "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",

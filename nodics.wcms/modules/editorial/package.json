@@ -8,6 +8,7 @@
     "license": "SEE LICENSE IN LICENSE",
     "nodics": {
         "kind": "capability",
+        "authorityContextOwner": { "family": "wcms" },
         "displayName": "Editorial",
         "runtimeModule": true,
         "loadableByNodicsModuleLoader": true,

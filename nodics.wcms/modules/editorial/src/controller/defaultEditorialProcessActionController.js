@@ -29,20 +29,26 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial process execution handle is invalid');
         }
         const target = ((CONFIG.get('editorial') || {}).workflow || {}).actionAuthority || {};
-        if (target.publication !== 'OPERATIONAL' || !target.connectionName || target.connectionName === 'default' ||
-            !SERVICE.DefaultModuleService?.isLocalModuleActive('editorial') ||
+        if (target.publication !== 'OPERATIONAL' || !SERVICE.DefaultModuleService?.isLocalModuleActive('editorial') ||
             !SERVICE.DefaultModuleService.isCurrentRuntimeAuthority({ publication: 'STAGED' })) {
             throw new CLASSES.NodicsError(
                 'ERR_EDT_00003',
                 'Editorial Process action authority is unavailable',
             );
         }
+        const targetAuthority = { publication: target.publication };
+        const connectionName = target.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+            ?.staticModuleReceiver?.('workflow', targetAuthority)?.connectionName;
+        if (typeof connectionName !== 'string' || !connectionName.trim() || ['default', 'options'].includes(connectionName))
+            throw new CLASSES.NodicsError('ERR_EDT_00003', 'Editorial Process action authority is unavailable');
         return SERVICE.DefaultModuleService.invokeModule({
             moduleName: 'workflow',
-            connectionName: target.connectionName,
+            connectionName,
             connectionType: target.connectionType,
-            targetAuthority: { publication: target.publication },
+            targetAuthority,
             local: false,
+            secureTransport: { required: true },
+            followRedirects: false,
             tenant: request.tenant,
             header: { tenant: request.tenant },
             methodName: 'POST',
@@ -60,6 +66,7 @@ module.exports = {
 
     /** Validates the claimed source revision before invoking its existing domain owner. */
     invoke: async function (operation, request, callback) {
+        let result;
         try {
             const execution = await this.claimExecution(operation, request);
             const instance = (execution && execution.instance) || {};
@@ -81,7 +88,7 @@ module.exports = {
                     SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
                 ),
             });
-            const result =
+            result =
                 operation === 'applyDecision'
                     ? await SERVICE.DefaultEditorialWorkflowAdapterService.applyProcessDecision(
                           domainRequest,
@@ -91,12 +98,11 @@ module.exports = {
                           domainRequest,
                           execution,
                       );
-            if (callback) return callback(null, { code: 'SUC_SYS_00000', result: result });
-            return result;
         } catch (error) {
             if (callback) return callback(error);
             throw error;
         }
+        return callback ? callback(null, { code: 'SUC_SYS_00000', result }) : result;
     },
     /** Applies one Process-owned completed review decision. */
     applyDecision: function (request, callback) {

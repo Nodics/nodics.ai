@@ -9,27 +9,39 @@
 
  */
 
+/**
+ * @module editorial/test/editorialWorkflowAdapter.test
+ * @description Exercises Editorial workflow submission, decision application and notification against the
+ *   admitted article.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 class NodicsError extends Error {}
 global.CLASSES = { NodicsError };
-global.CONFIG = { get: name => name === 'editorial' ? { publication: { runtimeRole: 'STAGED', maximumDependencies: 500 }, workflow: { definitionCode: 'editorialApproval', processBaseUrl: 'http://process.local/' } } : {} };
+global.CONFIG = { get: name => name === 'editorial' ? { publication: { runtimeRole: 'STAGED', maximumDependencies: 500 }, workflow: { definitionCode: 'editorialApproval', processBaseUrl: 'https://process.local/' } } : {} };
 let articleUpdates = [];
 global.SERVICE = {
         ...require('./helpers/editorialOwnerServices.js'),
     DefaultEditorialReadinessService: { evaluate: () => ({ ready: true }) },
     DefaultEditorialArticleAuthoringService: require('../src/service/defaultEditorialArticleAuthoringService'),
     DefaultModelsUpdateInitializerService: require('../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/update/defaultModelsUpdateInitializerService'),
+    DefaultEditorialAuthorService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'writer', displayName: 'Article Writer', active: true, status: 'ACTIVE' }] }) },
     DefaultEditorialArticleService: {
-        get: async () => ({ result: [{ code: 'article', internalName: 'Article', contentTypeCode: 'NEWS', status: 'READY', revision: 3 }] }),
+        get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'article', internalName: 'Article', contentTypeCode: 'NEWS', status: 'READY', revision: 3, authorCodes: ['writer'] }] }),
         update: request => { articleUpdates.push(request); return Promise.resolve({ modifiedCount: 1 }); }
     },
-    DefaultEditorialArticleLocalizationService: { get: async () => ({ result: [] }) },
-    DefaultEditorialContentTypeService: { get: async () => ({ result: [{ code: 'NEWS', active: true }] }) },
-    DefaultProcessRuntimeLifecycleService: { startInstance: request => Promise.resolve({ data: { instance: { code: request.runtimeOperation.instanceCode } } }) }
+    DefaultEditorialArticleLocalizationService: { get: async () => ({ code: 'SUC_FIND_00000', result: [] }) },
+    DefaultEditorialContentTypeService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'NEWS', active: true }] }) },
+    DefaultProcessRuntimeLifecycleService: { startInstance: request => Promise.resolve({ data: { instance: { code: request.runtimeOperation.instanceCode, context: request.runtimeOperation.context } } }) }
 };
 const adapter = require('../src/service/defaultEditorialWorkflowAdapterService');
+const selectWorkflow = require('./helpers/editorialWorkflowPlacement');
+selectWorkflow(true);
 (async () => {
-    let request = { editorial: { article: { code: 'article', internalName: 'Article', contentTypeCode: 'NEWS', status: 'READY', revision: 3 }, localizations: [] }, requestId: 'request' };
+    let request = { tenant: 'default', authData: { tenant: 'default', entCode: 'default', tokenType: 'access', principalType: 'human' }, editorial: { article: { code: 'article', internalName: 'Article', contentTypeCode: 'NEWS', status: 'READY', revision: 3, authorCodes: ['writer'] }, localizations: [] }, requestId: 'request' };
     let result = await adapter.submit(request);
     assert.equal(result.workflowInstanceCode, 'editorial-article-r3');
     assert.equal(result.articleRevision, 3);
@@ -41,6 +53,16 @@ const adapter = require('../src/service/defaultEditorialWorkflowAdapterService')
     assert.equal(adapter.applyDecision({ code: 'article', revision: 3 }, { articleRevision: 3, action: 'APPROVE' }).status, 'APPROVED');
     assert.equal(adapter.applyDecision({ code: 'article', revision: 3 }, { articleRevision: 3, action: 'REJECT', reason: '  Clarify the scope.  ' }).decisionEvidence.reason, 'Clarify the scope.');
     assert.throws(() => adapter.applyDecision({ code: 'article', revision: 4 }, { articleRevision: 3, action: 'APPROVE' }));
+
+    const notifications = [];
+    global.SERVICE.DefaultCommunicationRequestService = { request: async command => { notifications.push(command); } };
+    for (const channel of [undefined, 'EMAIL']) {
+        await adapter.submit({ ...request, communicationPorts: {}, editorial: { ...request.editorial, notification: {
+            templateCode: 'workflow', recipientId: 'reviewer', ...(channel ? { channel } : {})
+        } } });
+    }
+    assert.deepEqual(notifications.map(item => item.channel), ['IN_APP', 'EMAIL']);
+    assert(notifications.every(item => item.tenant === request.tenant && item.idempotencyKey === 'editorial-article-r3:created'));
 
     let reviewCalls = [];
     global.SERVICE.DefaultProcessOperationsInspectionService = {
@@ -55,11 +77,11 @@ const adapter = require('../src/service/defaultEditorialWorkflowAdapterService')
         return Promise.resolve({ taskCode: request.taskCode, status: 'COMPLETED' });
     };
     const readyArticle = global.SERVICE.DefaultEditorialArticleService.get;
-    global.SERVICE.DefaultEditorialArticleService.get = async () => ({ result: [{ code: 'article', contentTypeCode: 'NEWS', status: 'IN_REVIEW', revision: 3, workflowInstanceCode: 'editorial-article-r3' }] });
-    let reviewResult = await adapter.decideReview({ editorial: { article: { code: 'article', revision: 3, status: 'IN_REVIEW', workflowInstanceCode: 'editorial-article-r3' } }, httpRequest: { body: {} } }, 'APPROVE');
+    global.SERVICE.DefaultEditorialArticleService.get = async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'article', contentTypeCode: 'NEWS', status: 'IN_REVIEW', revision: 3, workflowInstanceCode: 'editorial-article-r3' }] });
+    let reviewResult = await adapter.decideReview({ ...request, editorial: { article: { code: 'article', revision: 3, status: 'IN_REVIEW', workflowInstanceCode: 'editorial-article-r3' } }, httpRequest: { body: {} } }, 'APPROVE');
     assert.equal(reviewResult.article.status, 'APPROVED');
     assert.deepEqual(reviewCalls.map(item => item.operation), ['claim', 'complete']);
-    await assert.rejects(adapter.decideReview({ editorial: { article: { code: 'article', revision: 2, status: 'IN_REVIEW', workflowInstanceCode: 'editorial-article-r3' } } }, 'APPROVE'));
+    await assert.rejects(adapter.decideReview({ ...request, editorial: { article: { code: 'article', revision: 2, status: 'IN_REVIEW', workflowInstanceCode: 'editorial-article-r3' } } }, 'APPROVE'));
     assert.equal(reviewCalls.length, 2);
     global.SERVICE.DefaultEditorialArticleService.get = readyArticle;
 
@@ -67,14 +89,15 @@ const adapter = require('../src/service/defaultEditorialWorkflowAdapterService')
     let originalFetch = global.fetch;
     global.fetch = async (url, options) => {
         calls.push({ url, options });
-        return { ok: true, text: async () => JSON.stringify({ data: { instance: { code: 'editorial-article-r3' } } }) };
+        return { ok: true, text: async () => JSON.stringify({ data: { instance: { code: 'editorial-article-r3', context: JSON.parse(options.body).context } } }) };
     };
+    selectWorkflow(false);
     delete global.SERVICE.DefaultProcessRuntimeLifecycleService;
     let remoteResult = await adapter.submit(Object.assign({}, request, {
         httpRequest: { headers: { authorization: 'Bearer token', tenant: 'default', 'x-enterprise-code': 'default' } }
     }));
     assert.equal(remoteResult.workflowInstanceCode, 'editorial-article-r3');
-    assert.equal(calls[0].url, 'http://process.local/nodics/process/v0/instances');
+    assert.equal(calls[0].url, 'https://process.local/nodics/process/v0/instances');
     assert.equal(calls[0].options.headers.authorization, 'Bearer token');
     assert.equal(JSON.parse(calls[0].options.body).definitionCode, 'editorialApproval');
     global.fetch = originalFetch;

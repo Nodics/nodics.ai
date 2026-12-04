@@ -1,0 +1,93 @@
+{
+  "contractVersion": 2,
+  "module": "promotion",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "promotion",
+      "version": "0.0.6",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "5b0225bd6304294e8d79dea1d4f6b5d619b4e790b3d8afcae4df151d0a5e3c97",
+      "generatedHashes": {
+        "docs-v001/records/documentation/promotionDocumentationRelease003NodeData.js": "cbecdaff8f193a36f1d99c88528853568319ed872782a042844941f75666aab9",
+        "docs-v001/records/documentation/promotionDocumentationRelease006PageMetadataData.js": "bbb121ae2b0fcf7177a7d8feb0f9faec92a948c382142ed62594fab3f68d9161",
+        "docs-v001/records/documentation/promotionDocumentationRelease006SearchMetadataData.js": "4a6c71b8f06b65410602c11280a044eba958ae6af2b9e344fbfd862982aa371e",
+        "docs-v001/records/documentation/promotionDocumentationRelease006ComponentData.js": "b985702e883258a2af859798b685f22b2cf0041870e2dcab29bc128da5ccc06b",
+        "docs-v001/records/documentation/promotionDocumentationRelease003PageData.js": "aecc25e90613da55fd644c230556b109d9204a2a145a921cfd616ce2d69c989c",
+        "docs-v001/records/documentation/promotionDocumentationRelease003RouteData.js": "867ccb2000c80b835b76a3f6bd3b6a48cd79c3f43390f3278b84310b48ca6f5c",
+        "docs-v001/records/documentation/promotionDocumentationRelease006PublicationStateData.js": "2fa8a620faa432fa261f7e7989bb4697aec934f88fd9b7ed35eb3eaae3699d1f",
+        "docs-v001/headers/100_promotionDocumentationRelease006ContentPackHeader.js": "9cd61a0def37758987c07e2c6e29b5950cf7c0b0b0ec74a779166084873254ea"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ],
+      "referenceCatalogues": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "cart",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "digitalCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "fulfillmentCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        }
+      ]
+    }
+  }
+}

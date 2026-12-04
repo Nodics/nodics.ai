@@ -14,7 +14,7 @@
 /**
  * @module nodics.process/modules/workflow/src/utils/enums
  * @description Provides the workflow lifecycle vocabulary owned by the active workflow module.
- * @layer utils
+ * @layer config
  * @owner workflow
  * @override Later active modules may add enum definitions without weakening the standard process lifecycle vocabulary.
  */

@@ -18,7 +18,7 @@ CANCELLED/noEffects:false to terminal denial. See Wallet's
 
 Super Admin PUT `/admin/enterprise-test-wallets` delegates zero-only provisioning
 to Wallet. Preserve original bearer, private response and the independent
-default-off provisioning selection. Never call credit or service-wallet opening
+governed provisioning selection. An exact adopted Wallet approval is required by default; a deployment denial still applies. Never call credit or service-wallet opening
 from this route. Wallet owns all qualification and replay decisions.
 
 Follow the parent contract: `../../AGENTS.md`.

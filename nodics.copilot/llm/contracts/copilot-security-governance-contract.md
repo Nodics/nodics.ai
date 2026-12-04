@@ -169,6 +169,14 @@ execution atomically, and avoid automatic replay when the outcome is uncertain.
 
 ## Provider And Conversation Isolation
 
+Resolve provider access through the capability that owns the operation.
+Employee inference uses the employee API selection, text profiles and its
+authorized accounting context. Image metadata uses the photo owner's exact
+selection and typed image input. A shared adapter can transport both requests
+while each owner controls its own input, profile, budget or usage scope,
+readiness and fallback. A photo selection must never become the employee
+assistant's implicit provider.
+
 Provider switching must not alter security behavior. Every adapter receives
 only the already-authorized, minimized prompt context and permitted tool
 catalogue. Provider credentials come only from the runtime secret resolver.

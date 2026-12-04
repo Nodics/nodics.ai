@@ -145,6 +145,27 @@ let importReport = createReport({
 assert.deepStrictEqual(importReport.modules, ['import']);
 assert(importReport.tests.every(test => test.moduleName === 'import'));
 
+const counters = ['tests 5', 'suites 1', 'pass 1', 'fail 1', 'cancelled 1', 'skipped 1', 'todo 1', 'duration_ms 12.2'];
+const mixed = ['> nodics.ai@0.0.0 test:basic', 'Running module/test/failed.test.js',
+    ...counters.map(line => 'ℹ ' + line), ...counters.map(line => '# ' + line), '# tests 9000'].join('\n');
+const measured = parseOutput(mixed, { completed: false }).summary;
+assert.deepEqual(measured, { suiteCount: 1, testCount: 10, passedCount: 2, failedCount: 2, skippedCount: 2,
+    cancelledCount: 2, todoCount: 2, countSource: 'node:test' });
+assert.equal(parseOutput('# tests 5\n# pass 5').summary.testCount, 0, 'incomplete summaries have no observed outcomes');
+
+const failedRun = parseOutput('> nodics.ai@0.0.0 test:basic\nRunning example/test/owner.test.js', { completed: false });
+assert.strictEqual(failedRun.summary.suiteCount, 1);
+assert.strictEqual(failedRun.summary.passedCount, 0);
+const { spawnSync } = require('node:child_process');
+const reporterPath = require.resolve('../src/service/tooling/defaultTestSuiteReportRunnerService');
+const interrupted = spawnSync(process.execPath, [reporterPath, '--suite=interrupted', '--', process.execPath,
+    '-e', "process.kill(process.pid, 'SIGTERM')"], { encoding: 'utf8' });
+assert(interrupted.status > 0, 'an interrupted child must fail the reporter');
+const [reportFile] = fs.readdirSync(serverReportDir).filter(name => name.startsWith('interrupted-'));
+const interruptedReport = JSON.parse(fs.readFileSync(path.join(serverReportDir, reportFile), 'utf8'));
+assert.strictEqual(interruptedReport.status, 'FAILED');
+assert.strictEqual(interruptedReport.exitCode, interrupted.status);
+
 let report = createReport({
     suiteName: 'basic',
     command: ['npm', 'run', 'test:basic'],
@@ -166,6 +187,17 @@ assert.strictEqual(report.environment.server, 'monoServer');
 assert.strictEqual(report.environment.node, 'monoNode0');
 assert.strictEqual(report.environment.tenant, 'nodicsTest');
 
-fs.rmSync(fixtureRoot, { recursive: true, force: true });
+// A managed application's selector and environment follow the same resolver as startup.
+writeFixture('package.json', JSON.stringify({ name: 'example.reports', nodics: { kind: 'application' } }));
+writeFixture('envs/reportsLocal/workerServer/package.json', JSON.stringify({
+    name: 'workerServer', nodics: { kind: 'server', runtimeModuleRoots: [] }
+}));
+const managed = parseArgs(['--server=platform', '--environment=localEnvironment', '--', 'node']);
+assert.strictEqual(managed.serverName, 'platformServer');
+assert.strictEqual(managed.reportDir, serverReportDir);
+const generated = require('../src/service/tooling/defaultGeneratedTestRunnerService');
+const selectedRoot = generated.resolveTestRoot([], { NODICS_HOME: fixtureRoot, SERVER: 'worker', E: 'reportsLocal' });
+assert.strictEqual(selectedRoot, path.join(fixtureRoot, 'envs/reportsLocal/workerServer/test/gen'));
 
+fs.rmSync(fixtureRoot, { recursive: true, force: true });
 console.log('Test suite reporter validated');

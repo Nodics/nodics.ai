@@ -4,7 +4,9 @@ Ordered fallback uses the existing dispatcher and trusted `fallbackProviderServi
 Validate each candidate before accepting it, preserve attempt provenance and prohibit
 mock fallback. See the provider contract; there is no second registry or persistence owner.
 Reusable provider chains live in their owning module's `wasteImpact.providerProfiles`.
-Deployments select a profile explicitly and override only intentional differences.
+An authorized Item operation can resolve an existing owner chain from its active
+same-tenant Impact profile. An explicit deployment selection remains an override.
+The generic calculation facade has no access to stored-profile selection.
 
 Follow the parent contract: `../../AGENTS.md`.
 
@@ -53,3 +55,10 @@ The generic dispatcher preserves these scalars; domain providers own their formu
 
 Unreleased documentation is consolidated in docs-v001 with latest content,
 stable identities and current hashes. It remains STAGED; source checks do not publish it.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteImpact.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

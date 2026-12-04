@@ -16,6 +16,7 @@
  * @description Routes fixed projection operations through the canonical module transport.
  * @layer service
  * @owner discoveryProjection
+ * @override A later active module can extend DefaultDiscoveryDocumentProjectionService through the service loader using the same artifact name.
  */
 module.exports = {
     /** Resolves the explicit owner publication and optional deployment pins.
@@ -23,8 +24,8 @@ module.exports = {
      * @returns {Object} Canonical target authority.
      * @throws {Error} If the selected publication or authority fields are invalid.
      */
-    targetAuthority: function (explicit) {
-        const configured = explicit || ((CONFIG.get('discovery') || {}).projection || {}).targetAuthority;
+    targetAuthority: function (explicit, tenant) {
+        const configured = explicit === undefined ? CONFIG.get('discovery', tenant)?.projection?.targetAuthority : explicit;
         if (!configured) throw new Error('Discovery projection requires explicit publication authority');
         const authority = Object.fromEntries(Object.entries(configured).filter(([key, value]) =>
             !(['server', 'environment'].includes(key) && value === null)));
@@ -41,11 +42,13 @@ module.exports = {
         if (!Object.hasOwn(paths, operation)) throw new Error('Unsupported Discovery projection operation');
         const body = SERVICE.DefaultDiscoveryProjectionTransportService.body(operation, request);
         return SERVICE.DefaultModuleService.invokeModule({
+            secureTransport: { required: true },
+            followRedirects: false,
             // Actorless domain reads (for example public delivery) must enter the
             // existing service-token boundary, even when the owner is cohosted.
             // Never invent authData or retry locally after denied admission.
             local: request.authData ? undefined : false,
-            moduleName: 'discoveryProjection', targetAuthority: this.targetAuthority(request.targetAuthority),
+            moduleName: 'discoveryProjection', targetAuthority: this.targetAuthority(request.targetAuthority, request.tenant),
             serviceName: 'DefaultDiscoveryProjectionTransportService', operationName: operation,
             apiName: '/internal/projection/' + paths[operation], methodName: 'POST', tenant: request.tenant,
             request: {...body, authData: request.authData}, requestBody: body

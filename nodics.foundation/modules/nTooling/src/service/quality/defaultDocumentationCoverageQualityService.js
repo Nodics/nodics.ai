@@ -10,6 +10,7 @@
  */
 
 const fs = require('fs');
+const acorn = require('acorn');
 const path = require('path');
 
 /**
@@ -21,6 +22,11 @@ const path = require('path');
  */
 
 const frameworkRootDir = path.resolve(__dirname, '../../../../..');
+
+const documentedLayers = new Set([
+    'module', 'config', 'schema', 'router', 'controller', 'facade', 'service',
+    'pipeline', 'event', 'interceptor', 'validator', 'data', 'test'
+]);
 
 
 const excludedDirs = new Set([
@@ -109,7 +115,7 @@ module.exports = exportedService = {
             (this.walk || exportedService.walk).call(this, fullPath, files, includeTests, includeGenerated, rootDir);
             return;
         }
-        if (entry.isFile() && entry.name.endsWith('.js')) {
+        if (entry.isFile() && /\.(?:js|cjs|mjs)$/.test(entry.name)) {
             files.push(fullPath);
         }
     });
@@ -120,20 +126,27 @@ module.exports = exportedService = {
     return (this.relative || exportedService.relative).call(this, filePath, coverageRootDir).split(path.sep);
 },
 
-    /** Resolves the nearest package directory for scoped coverage across nested module layouts. */
-    getModuleName: function (filePath, coverageRootDir) {
+    /** Returns the nearest package folder, or a selected ancestor that declares itself a module group. */
+    getModuleName: function (filePath, coverageRootDir, selectedGroups = []) {
         const root = path.resolve(coverageRootDir || frameworkRootDir);
         let directory = path.dirname(path.resolve(filePath));
+        let owner = '';
         while (directory === root || directory.startsWith(root + path.sep)) {
-            if (fs.existsSync(path.join(directory, 'package.json'))) {
-                // Gate filters name source folders (nConfig), not legacy npm aliases (config).
-                return path.basename(directory);
+            const name = path.basename(directory);
+            const manifest = path.join(directory, 'package.json');
+            if ((!owner || selectedGroups.includes(name)) && fs.existsSync(manifest)) {
+                if (!owner) {
+                    owner = name;
+                    if (!selectedGroups.length || selectedGroups.includes(name)) return owner;
+                } else if (JSON.parse(fs.readFileSync(manifest, 'utf8')).nodics?.kind === 'group') {
+                    return name;
+                }
             }
             if (directory === root) break;
             directory = path.dirname(directory);
         }
-        return '';
-},
+        return owner;
+    },
 
     /** Implements getLayer as an overrideable service operation. */
     getLayer: function (filePath, coverageRootDir) {
@@ -185,7 +198,7 @@ module.exports = exportedService = {
     matchesScope: function (filePath, options) {
     const parts = (this.pathParts || exportedService.pathParts).call(this, filePath, options.rootDir);
     const layer = (this.getLayer || exportedService.getLayer).call(this, filePath, options.rootDir);
-    const moduleName = (this.getModuleName || exportedService.getModuleName).call(this, filePath, options.rootDir);
+    const moduleName = (this.getModuleName || exportedService.getModuleName).call(this, filePath, options.rootDir, options.moduleFilter);
 
     if (options.moduleFilter.length > 0 && !options.moduleFilter.includes(moduleName)) {
         return false;
@@ -215,16 +228,50 @@ module.exports = exportedService = {
     throw new Error('Unknown documentation coverage scope: ' + options.scope);
 },
 
-    /** Implements hasModuleDocumentation as an overrideable service operation. */
-    hasModuleDocumentation: function (content) {
-    const exportIndex = content.indexOf('module.exports');
-    if (exportIndex < 0) {
-        return true;
-    }
-    const beforeExport = content.slice(0, exportIndex);
-    const docBlocks = beforeExport.match(/\/\*\*[\s\S]*?\*\//g) || [];
-    return docBlocks.some(block => block.includes('@module') || block.includes('@description'));
-},
+    /**
+     * Checks the mandatory inline JSDoc for module-owned JavaScript, including scripts, tests and ECMAScript modules.
+     * @param {string} content Authored module source to inspect without executing it.
+     * @returns {boolean} Whether the module header satisfies the file documentation standard.
+     */
+    hasModuleDocumentation: function (content, filePath) {
+        const comments = [];
+        let previous;
+        let earlier;
+        let qualifier;
+        let exportStart = content.length;
+        try {
+            for (const token of acorn.tokenizer(content, { ecmaVersion: 'latest', onComment: comments })) {
+                if (token.type.label === 'export' && previous?.type.label !== '.' && previous?.type.label !== '?.') {
+                    exportStart = token.start;
+                    break;
+                }
+                if (earlier?.type.label === 'name' && earlier.value === 'module' &&
+                    qualifier?.type.label !== '.' && qualifier?.type.label !== '?.' &&
+                    previous?.type.label === '.' && token.type.label === 'name' && token.value === 'exports') {
+                    exportStart = earlier.start;
+                    break;
+                }
+                qualifier = earlier;
+                earlier = previous;
+                previous = token;
+            }
+        } catch {
+            return false;
+        }
+        return comments.some(comment => {
+            if (comment.type !== 'Block' || !comment.value.startsWith('*') || comment.end > exportStart) return false;
+            const body = comment.value.split('\n').map(line => line.trim().replace(/^\*+\s*/, '')).join(' ');
+            const fields = new Map();
+            for (const match of body.matchAll(/(?:^|\s)@(\w+)\b([\s\S]*?)(?=\s+@\w+\b|$)/g)) {
+                fields.set(match[1], match[2].trim());
+            }
+            return ['module', 'description', 'owner', 'override'].every(field => fields.get(field)) &&
+                (documentedLayers.has(fields.get('layer')) ||
+                    (fields.get('layer') === 'template' && /^\/src\/(controller|facade|service)\/common\.js$/.test(fields.get('sourceTemplate') || '') &&
+                        (!filePath || filePath.split(path.sep).join('/').endsWith(fields.get('sourceTemplate')))) ||
+                    (fields.get('layer') === 'tooling' && /\/src\/service\/.+Service\.(?:[cm]?js)$/.test((filePath || fields.get('module')).split(path.sep).join('/'))));
+        });
+    },
 
     /** Implements hasGeneratedDocumentation as an overrideable service operation. */
     hasGeneratedDocumentation: function (content) {
@@ -316,9 +363,6 @@ module.exports = exportedService = {
             return;
         }
         const content = fs.readFileSync(filePath, 'utf8');
-        if (!content.includes('module.exports')) {
-            return;
-        }
 
         report.filesChecked += 1;
         if (options.scope === 'generated') {
@@ -327,7 +371,7 @@ module.exports = exportedService = {
             }
             return;
         }
-        if (!(this.hasModuleDocumentation || exportedService.hasModuleDocumentation).call(this, content)) {
+        if (!(this.hasModuleDocumentation || exportedService.hasModuleDocumentation).call(this, content, filePath)) {
             report.filesMissingModuleDocs.push((this.relative || exportedService.relative).call(this, filePath, options.rootDir));
         }
 

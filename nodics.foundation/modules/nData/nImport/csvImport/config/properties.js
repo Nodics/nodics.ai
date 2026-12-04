@@ -13,11 +13,12 @@
  * @module nodics.foundation/modules/nData/nImport/csvImport/config/properties
  * @description Defines default nData configuration used during module startup and layering.
  * @layer config
- * @owner nData
+ * @owner csvImport
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     data: {
+        importDataConvertEncoding: "utf8",
         csvTypeParserOptions: {
             output: "json",
             trim: true,

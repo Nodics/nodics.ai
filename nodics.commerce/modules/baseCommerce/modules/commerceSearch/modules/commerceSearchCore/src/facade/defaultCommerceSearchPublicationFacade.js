@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module commerceSearchCore/facade/defaultCommerceSearchPublicationFacade @description Applies operator tenant context for Commerce Search publication. @layer facade @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/facade/defaultCommerceSearchPublicationFacade
+ * @description Applies operator tenant context for Commerce Search publication.
+ * @layer facade
+ * @owner commerceSearchCore
+ * @override A later active module can extend DefaultCommerceSearchPublicationFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Initializes the Commerce Search publication facade.

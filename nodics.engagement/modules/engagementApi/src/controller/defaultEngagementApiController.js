@@ -18,7 +18,7 @@ module.exports = {
         request.query = http.query || request.query || {}; request.payload = http.body || request.payload || {}; if (request.privacyAction) request.payload.operation = String(request.privacyAction).toUpperCase();
         request.idempotencyKey = request.idempotencyKey || (http.headers && http.headers['idempotency-key']);
         let promise = FACADE.DefaultEngagementApiFacade[operation](request).then(result => ({ data: result }));
-        if (!callback) return promise; promise.then(result => callback(null, result)).catch(callback);
+        if (!callback) return promise; return promise.then(result => callback(null, result), callback);
     },
     /** Handles get active form within the module-owned contract. */
     getActiveForm: function (request, callback) { return this.invoke('getActiveForm', request, callback); },

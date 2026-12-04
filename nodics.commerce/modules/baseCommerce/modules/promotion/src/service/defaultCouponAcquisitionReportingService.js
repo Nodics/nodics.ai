@@ -12,14 +12,20 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
-/** @module promotion/service/defaultCouponAcquisitionReportingService @description Persists bounded complete-source acquisition projections and returns protected issuer/redeemer aggregates with explicit coverage. @layer service @owner promotion */
+/**
+ * @module promotion/service/defaultCouponAcquisitionReportingService
+ * @description Persists bounded complete-source acquisition projections and returns protected issuer/redeemer aggregates with explicit coverage.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultCouponAcquisitionReportingService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Rejects uncertain coverage without changing the last successful projection. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED'); },
     /** Central policy is framework-defined; absent privacy settings never expose rows. */
-    settings: function () {
-        const p = CONFIG.get('promotion')?.acquisitionReporting;
-        if (!p || typeof p.enabled !== 'boolean' ||
+    settings: function (tenant) {
+        const p = CONFIG.get('promotion', tenant)?.acquisitionReporting;
+        if (!p || ![null, true, false].includes(p.enabled) ||
             !['pageSize', 'maximumPages', 'minimumDistinctOwners', 'refreshIntervalSeconds', 'maximumProjectionBytes'].every(key =>
                 Number.isSafeInteger(p[key]) && p[key] > 0) || p.minimumDistinctOwners < 2) this.fail();
         return p;
@@ -61,22 +67,25 @@ module.exports = {
             return { ...event, classification };
         });
     },
-    /** Reads a stable bounded complete snapshot from Digital's canonical confirmed-event source. */
-    refresh: async function (request) {
-        const p = structuredClone(this.settings()), auth = structuredClone(request.authData);
-        if (!p.enabled || auth?.principalType !== 'service' || !['service', 'internal'].includes(auth.tokenType) ||
+    /** Reads a complete Digital snapshot and rechecks the enclosing receiver admission at persistence boundaries. */
+    refresh: async function (request, assertCallerCurrent) {
+        const p = structuredClone(this.settings(request.tenant)), auth = structuredClone(request.authData);
+        if (p.enabled === false || (p.enabled === null && typeof assertCallerCurrent !== 'function') ||
+            auth?.principalType !== 'service' || !['service', 'internal'].includes(auth.tokenType) ||
             auth.tenant !== request.tenant || !SERVICE.DefaultDigitalCommerceCouponAcquisitionService?.reportingEvents) this.fail();
         SERVICE.DefaultCouponOfferService.identifier(request.channelCode);
         const r = { tenant: request.tenant, channelCode: request.channelCode, authData: structuredClone(auth) }, rows = [], seen = new Map(), cursors = new Set();
-        const bound = () => {
-            if (!isDeepStrictEqual(p, this.settings()) || !isDeepStrictEqual(auth, request.authData) ||
+        const bound = async () => {
+            if (assertCallerCurrent) await assertCallerCurrent();
+            if (!isDeepStrictEqual(p, this.settings(r.tenant)) || !isDeepStrictEqual(auth, request.authData) ||
                 request.tenant !== r.tenant || request.channelCode !== r.channelCode) this.fail();
         };
         let cursor, snapshotId, coverageThrough, complete = false;
         for (let page = 0; page < p.maximumPages; page++) {
+            await bound();
             const response = await SERVICE.DefaultDigitalCommerceCouponAcquisitionService.reportingEvents({ ...r,
                 pageSize: p.pageSize, cursor, snapshotId });
-            bound();
+            await bound();
             if (!response || !Array.isArray(response.events) || response.events.length > p.pageSize ||
                 response.tenant !== r.tenant || response.historyComplete !== true || typeof response.snapshotId !== 'string' ||
                 !Number.isFinite(Date.parse(response.coverageThrough)) || Date.parse(response.coverageThrough) > Date.now() ||
@@ -100,19 +109,19 @@ module.exports = {
         if (Buffer.byteLength(JSON.stringify(evidence)) > p.maximumProjectionBytes) this.fail();
         const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService;
         await persistence.transaction(r, ['couponAcquisitionProjection'], async scoped => {
-            bound();
+            await bound();
             const code = this.code(r), current = await persistence.read('couponAcquisitionProjection', scoped, code);
-            bound();
+            await bound();
             if (current && Date.parse(current.evidence.coverageThrough) > Date.parse(evidence.coverageThrough)) this.fail();
             await persistence.write('couponAcquisitionProjection', scoped, current, { code, tenant: r.tenant,
                 revision: current ? current.revision + 1 : 0, evidence });
-            bound();
+            await bound();
         });
         return { dataUpdatedThrough: evidence.coverageThrough, timezone: 'UTC' };
     },
     /** Resolves complete framework query defaults without customer copies or caller-selected privacy limits. */
-    querySettings: function () {
-        const p = CONFIG.get('promotion')?.acquisitionReportQuery;
+    querySettings: function (tenant) {
+        const p = CONFIG.get('promotion', tenant)?.acquisitionReportQuery;
         if (!p || !p.validation || !['ISSUER', 'REDEEMER'].includes(p.defaultView) ||
             !['ENTERPRISE', 'GROUP', 'OUTLET'].includes(p.defaultScope) ||
             !['NONE', 'DAY', 'OUTLET', 'ENTERPRISE'].includes(p.defaultBreakdown)) this.fail();
@@ -125,8 +134,8 @@ module.exports = {
         return p;
     },
     /** Admits whole UTC days only, so neighboring windows cannot expose sub-day protected activity. End date is exclusive. */
-    filters: function (request, context) {
-        const p = this.querySettings(), input = request.payload || {}, rules = SERVICE.DefaultCouponOfferService;
+    filters: function (request, context, p = this.querySettings(context.tenant)) {
+        const input = request.payload || {}, rules = SERVICE.DefaultCouponOfferService;
         rules.object(input, ['promotionCode', 'channelCode', 'view', 'fromDate', 'toDate', 'scopeType', 'scopeCode', 'breakdown']);
         rules.identifier(input.channelCode); rules.identifier(context.promotionCode);
         const view = input.view === undefined ? p.defaultView : input.view,
@@ -170,16 +179,16 @@ module.exports = {
         return [...groups.values()].some(size => size < threshold);
     },
     /** Produces exact count-derived percentage evidence, never floating financial arithmetic or an inferred denominator. */
-    rate: function (numerator, denominator) {
+    rate: function (numerator, denominator, rateScale) {
         if (numerator === null || denominator === null) return { numerator: null, denominator: null, percent: null };
         if (![numerator, denominator].every(n => Number.isSafeInteger(n) && n >= 0) || numerator > denominator) this.fail();
-        const scale = this.querySettings().rateScale, factor = 10n ** BigInt(scale);
+        const scale = rateScale ?? this.querySettings().rateScale, factor = 10n ** BigInt(scale);
         const units = denominator ? BigInt(numerator) * 100n * factor / BigInt(denominator) : null;
         const value = units === null ? null : units.toString().padStart(scale + 1, '0');
         return { numerator, denominator, percent: value === null ? null : scale ? value.slice(0, -scale) + '.' + value.slice(-scale) : value };
     },
     /** Computes distinct redeemed-owner cohorts and linked purchase-cohort redemption rates; all related fields share suppression. */
-    aggregate: function (events, threshold, view, history = events, forceProtected = false, issuanceKnown = false) {
+    aggregate: function (events, threshold, view, history = events, forceProtected = false, issuanceKnown = false, rateScale) {
         const purchases = events.filter(e => e.kind === 'PURCHASE'), redemptions = events.filter(e => e.kind === 'REDEMPTION'), cohorts = new Map();
         for (const event of redemptions) {
             const key = this.ownerKey(event);
@@ -212,10 +221,10 @@ module.exports = {
             // An unlinked redemption can belong to this cohort; do not represent incomplete linkage as zero conversion.
             if (!history.some(e => e.kind === 'REDEMPTION' && !e.acquisitionCode)) { numerator = redeemed.size; denominator = purchases.length; }
         }
-        const rates = { redemptionRate: this.rate(numerator, denominator),
-            newThroughChannelRate: this.rate(counts.newThroughChannel, counts.distinctOwners),
-            returningThroughChannelRate: this.rate(counts.returningThroughChannel, counts.distinctOwners),
-            unknownRate: this.rate(counts.unknown, counts.distinctOwners) };
+        const rates = { redemptionRate: this.rate(numerator, denominator, rateScale),
+            newThroughChannelRate: this.rate(counts.newThroughChannel, counts.distinctOwners, rateScale),
+            returningThroughChannelRate: this.rate(counts.returningThroughChannel, counts.distinctOwners, rateScale),
+            unknownRate: this.rate(counts.unknown, counts.distinctOwners, rateScale) };
         if (protect) {
             for (const key of Object.keys(counts)) counts[key] = null;
             for (const key of Object.keys(rates)) rates[key] = this.rate(null, null);
@@ -224,11 +233,13 @@ module.exports = {
     },
     /** Dashboard and exports share this exact server-side aggregate, never raw attribution rows. */
     query: async function (request) {
-        const context = SERVICE.DefaultPromotionOperationService.analyticsContext(request), p = this.settings(), q = this.querySettings();
-        const filters = this.filters(request, context), original = structuredClone({ authData: request.authData, payload: request.payload,
+        const context = SERVICE.DefaultPromotionOperationService.analyticsContext(request);
+        const p = structuredClone(this.settings(context.tenant)), q = structuredClone(this.querySettings(context.tenant));
+        const filters = this.filters(request, context, q), original = structuredClone({ authData: request.authData, payload: request.payload,
             authorization: request.authorization, promotionCode: request.promotionCode });
         const bound = () => {
             if (!isDeepStrictEqual(SERVICE.DefaultPromotionOperationService.analyticsContext(request), context) ||
+                !isDeepStrictEqual(p, this.settings(context.tenant)) || !isDeepStrictEqual(q, this.querySettings(context.tenant)) ||
                 !isDeepStrictEqual({ authData: request.authData, payload: request.payload, authorization: request.authorization,
                     promotionCode: request.promotionCode }, original)) this.fail();
         };
@@ -259,7 +270,7 @@ module.exports = {
             (!filters.period.toDate || e.confirmedAt.slice(0, 10) < filters.period.toDate);
         const selected = campaign.filter(e => period(e) && (filters.scope.type !== 'OUTLET' || e.storeCode === filters.scope.code));
         const protect = this.privacy(campaign, p.minimumDistinctOwners);
-        const result = this.aggregate(selected, p.minimumDistinctOwners, filters.view, history, protect, saved.evidence.issuanceComplete === true);
+        const result = this.aggregate(selected, p.minimumDistinctOwners, filters.view, history, protect, saved.evidence.issuanceComplete === true, q.rateScale);
         const buckets = new Map();
         if (filters.breakdown !== 'NONE') for (const e of selected) {
             const key = filters.breakdown === 'DAY' ? e.confirmedAt.slice(0, 10) :
@@ -268,9 +279,9 @@ module.exports = {
             if (buckets.size > q.maximumBreakdownRows) this.fail();
         }
         let rows = [...buckets].sort(([a], [b]) => a.localeCompare(b)).map(([key, events]) => ({ key,
-            ...this.aggregate(events, p.minimumDistinctOwners, filters.view, history, result.protected, saved.evidence.issuanceComplete === true) }));
+            ...this.aggregate(events, p.minimumDistinctOwners, filters.view, history, result.protected, saved.evidence.issuanceComplete === true, q.rateScale) }));
         if (rows.some(row => row.protected)) Object.assign(result, this.aggregate(selected, p.minimumDistinctOwners,
-            filters.view, history, true, saved.evidence.issuanceComplete === true));
+            filters.view, history, true, saved.evidence.issuanceComplete === true, q.rateScale));
         if (result.protected) rows = [];
         if (!isDeepStrictEqual(await scopeOwner.resolve(request, filters.scope), proof)) this.fail();
         bound();

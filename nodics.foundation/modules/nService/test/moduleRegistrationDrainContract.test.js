@@ -9,7 +9,9 @@
 
  */
 
-/** @module nService/test/moduleRegistrationDrainContract @description Verifies drain waits for an in-flight registration and prevents heartbeat resurrection. @layer test @owner nService */
+/** @module nService/test/moduleRegistrationDrainContract @description Verifies drain waits for an in-flight registration and prevents heartbeat resurrection. @layer test @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const definition = require('../src/service/module/defaultModuleRegistrationAgentService');

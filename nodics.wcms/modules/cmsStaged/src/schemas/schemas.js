@@ -14,8 +14,9 @@
 /**
  * @module cmsStaged/src/schemas/schemas
  * @description Enables immutable versions only for CMS records transferred from Staged to Online.
- * @layer schemas
- * @owner cms
+ * @layer schema
+ * @owner cmsStaged
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
  */
 const versioned = Object.freeze({ isVersionedEnabled: true });
 

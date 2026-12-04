@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module digitalCore/test/digitalCouponReservationRecoveryContract @description Exact original Cart scope and uncertain coupon cleanup admission. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCouponReservationRecoveryContract
+ * @description Exact original Cart scope and uncertain coupon cleanup admission.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultDigitalCommerceCheckoutService');
@@ -25,7 +31,7 @@ function fixture() {
     const get = row => async r => {
         assert.equal(r.options.skipItemCache, true);
         assert.deepEqual(r.searchOptions, { pageSize: 2, pageNumber: 1 });
-        return state.mutation({ code: 'SUC_GET', count: 1, result: [structuredClone(row)] }, r);
+        return state.mutation({ code: 'SUC_FIND_00000', count: 1, result: [structuredClone(row)] }, r);
     };
     global.SERVICE = { DefaultCheckoutPlacementPortsService: { serviceAuthData: () => ({ code: 'owner' }) },
         DefaultProductDiscoveryService: { query: r => r, searchPinned: async () => [] },
@@ -55,6 +61,8 @@ for (const [name, change] of Object.entries({
     'missing count': s => { s.mutation = r => { delete r.count; return r; }; },
     'truncated count': s => { s.mutation = r => ({ ...r, count: 2 }); },
     'failed envelope': s => { s.mutation = r => ({ ...r, code: 'ERR_READ' }); },
+    'wrong operation': s => { s.mutation = r => ({ ...r, code: 'SUC_SAVE_00000' }); },
+    'ambiguous receipt': s => { s.mutation = r => ({ ...r, data: r.result }); },
     'negative acknowledgement': s => { s.mutation = r => ({ ...r, acknowledged: false }); },
     'extra active entry': s => { s.mutation = r => ({ ...r, count: 2, result: [...r.result, r.result[0]] }); },
 })) test('uncertain coupon recovery refuses ' + name + ' before Promotion effects', async () => {

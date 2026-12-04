@@ -16,9 +16,11 @@ const test = require('node:test');
 
 /**
  * @module order/test/orderReverseLifecycleDepthContract
- * @description Verifies Order-owned reverse lifecycle eligibility, RMA, refund preview, and evidence boundaries.
+ * @description Verifies Order-owned reverse lifecycle eligibility, RMA, refund preview, and evidence
+ *   boundaries.
  * @layer test
  * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
  */
 
 const service = require('../src/service/defaultOrderLifecycleOperationService');
@@ -62,7 +64,7 @@ test.beforeEach(() => {
         assert.equal(request.query.tenant, 'default');
         assert.equal(request.query.enterpriseCode, 'enterpriseX');
         assert.deepEqual(request.authData, accessFixture.identity.getSystemAuthData());
-        return { code: 'SUC_GET', result: structuredClone(storedLifecycle.filter(row =>
+        return { code: 'SUC_FIND_00000', result: structuredClone(storedLifecycle.filter(row =>
             Object.entries(request.query).every(([key, value]) => row[key] === value))) };
     } };
 });

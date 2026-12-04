@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module localizationApi/test/localizationRuntimeBundleContract.test
+ * @description Checks that runtime bundles are assembled from the selected Localization release.
+ * @layer test
+ * @owner localizationApi
+ * @override Extend the localizationApi test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('assert');
 const bundleService = require('../src/service/defaultLocalizationBundleService');

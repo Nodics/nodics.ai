@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nEvent/config/prescripts
- * @description Defines default nEvent configuration used during module startup and layering.
+ * @description Reserves the extension point for event pre-start scripts. This file contributes no entries.
  * @layer config
- * @owner nEvent
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner event
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

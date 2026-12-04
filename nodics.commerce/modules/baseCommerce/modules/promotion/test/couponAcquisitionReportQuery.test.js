@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/couponAcquisitionReportQuery @description Exercises actual persisted report query, all-time cohorts, typed owners, related suppression and exact rates over isolated owners. @owner promotion @layer test */
+/**
+ * @module promotion/test/couponAcquisitionReportQuery
+ * @description Exercises actual persisted report query, all-time cohorts, typed owners, related suppression
+ *   and exact rates over isolated owners.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fixture = require('./helpers/couponAcquisitionFixture');
@@ -108,6 +115,25 @@ test('typed Enterprise and Customer equal codes remain distinct; unknown owner s
     assert.equal((await report.query(f.request())).counts.distinctOwners, 10);
     const result = report.aggregate([event(null, 'x', '2026-10-01', { ownerRef: null })], 5, 'ISSUER');
     assert.equal(result.protected, true);
+});
+
+test('the signed tenant controls privacy, rate precision and the maximum Profile group size', async t => {
+    const f = await setup(t, five((owner, i) => event(owner, 'r-' + i, '2026-10-01')));
+    const dedicated = structuredClone(f.settings);
+    const get = CONFIG.get;
+    CONFIG.get = (key, tenant) => key === 'promotion' && tenant === 't' ? dedicated : get(key, tenant);
+    dedicated.acquisitionReporting.minimumDistinctOwners = 6;
+    assert.equal((await report.query(f.request())).protected, true);
+    dedicated.acquisitionReporting.minimumDistinctOwners = 5;
+    dedicated.acquisitionReportQuery.rateScale = 2;
+    assert.equal((await report.query(f.request())).rates.newThroughChannelRate.percent, '100.00');
+    dedicated.acquisitionReportQuery.maximumScopeMembers = 1;
+    await assert.rejects(report.query(f.request({ scopeType: 'GROUP', scopeCode: 'redeemer' })));
+    SERVICE.DefaultCouponAcquisitionReportScopeService = { resolve: async () => {
+        dedicated.acquisitionReporting.minimumDistinctOwners = 6;
+        return { basis: 'SIGNED_ENTERPRISE', enterpriseCodes: ['redeemer'] };
+    } };
+    await assert.rejects(report.query(f.request()), { code: 'ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED' });
 });
 
 test('scope denial/drift, request mutation, malformed dates and absent defaults fail closed', async t => {

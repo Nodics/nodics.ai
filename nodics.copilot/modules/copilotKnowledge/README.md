@@ -1,6 +1,6 @@
 # copilotKnowledge
 
-The [Knowledge Progress and Recovery guide](data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease002ComponentData.js)
+The [Knowledge Progress and Recovery guide](data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js)
 also covers reviewed dedicated legacy-index retirement, verified replacements,
 native provider barriers, original inspection and retained-data limitations.
 
@@ -44,7 +44,7 @@ safe-search APIs. See [Live Database Sources](llm/examples/live-database-sources
 for registration, exclusions, Axis steps, contracts, recovery and customization.
 Selected collection fields/capabilities and technical deletion-impact previews
 also run through these native owners in conversation. See the canonical
-[collection inspection guide](data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease002ComponentData.js).
+[collection inspection guide](data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js).
 An impact preview is not deletion, business cancellation or permission to execute.
 
 [Runtime-bound partitions](llm/examples/runtime-source-partitions.md) reuse the
@@ -83,6 +83,8 @@ customer projects, and missing secret-scan requirements.
 `DefaultCopilotKnowledgeSourceRegistryService` produces a policy-filtered query
 scope containing only authorized source codes and classifications.
 
+Knowledge reads configured ingestion, chunking and retrieval limits from its effective module settings. A registered source may narrow its file and byte limits. Zero chunk overlap is valid. Model ingestion keeps its independent 5,000-record ceiling. Combined legacy and approved-model evidence observes the request limit, retrieval maximum and evidence maximum. Copilot Core supplies the default locale, and the existing startup override applies only to unattended ingestion.
+
 The implemented ingestion path reads registered non-public repository sources
 through bounded roots, rejects symlinks and path escapes, applies file and byte
 limits, detects high-confidence secrets, creates deterministic chunks and
@@ -116,7 +118,7 @@ for opt-in gates, failure semantics and authorization boundaries.
 
 Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.
 
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.
 
 Repository ingestion excludes standard server-generated service/controller/facade `gen` directories and `generated` output before counting files. These are derived copies, not authored repository knowledge. Preserve the existing classification, secret inspection and file/byte bounds; a generated build must not exhaust a source partition budget.
 ## Durable Refresh Inspection
@@ -131,7 +133,7 @@ for setup, permission boundaries, uncertain outcomes and customization. This doe
 not provision schedules or replace Process incident recovery.
 
 Source managers can optionally prepare a fingerprint-bound inactive schedule
-through the existing Cron owner. See [source-aware schedule setup](data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease002ComponentData.js#prepare-a-draft-from-knowledge-studio).
+through the existing Cron owner. See [source-aware schedule setup](data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js#prepare-a-draft-from-knowledge-studio).
 `studio.sourceScheduleDraftsEnabled` defaults false; the Axis surface additionally
 requires authorized Cron navigation and an exact approved target binding. Saving
 a draft never proves activation or bypasses source callback admission.
@@ -143,13 +145,15 @@ covers disposable Profile operators, actual source publication, native retiremen
 and removal, gate-disabled restart inspection and separately owned Axis browser
 testing. It distinguishes real component evidence from full application admission.
 
+The employee command, physical Projection receiver and Knowledge authority callback all require private request admission. A local service call inherits the exact admitted request. Remote receivers establish private admission before reading the original credential. Each fresh source check still verifies the signed employee and current owner decisions.
+
 Physical legacy migration remains portable across module owners through bounded
 Discovery commands. See [migration transport](llm/contracts/physical-migration-transport-contract.md)
 for fresh source authority, module-owned defaults and offline verification limits.
 
 
-Internal routes declare their `moduleInternal` exposure default here with neutral
-`inheritUnknown: true` policy. Registration preserves nRouter's existing unknown
+Internal routes use the shared `moduleInternal` category. nRouter supplies
+its `inheritUnknown: true` default. Registration preserves nRouter's existing unknown
 category denial or common default; it never enables a service, grants permissions
 or qualifies a provider. Later explicit category overrides remain supported.
 See nRouter's capability-owned exposure contract and
@@ -158,9 +162,9 @@ See nRouter's capability-owned exposure contract and
 Published customer guidance uses the CMS Online provider and governed exact content
 pins. See [the publication contract](llm/contracts/secure-ingestion-and-retrieval-contract.md#published-customer-guidance).
 
-Published content uses the Framework `knowledge.publishedContent.connectionName`
-default `cmsOnline` through nService. Deployment aliases retain their own host and
-port mapping; source records and caller input cannot choose an arbitrary endpoint.
-The public proof endpoint and explicit Online authority remain fixed.
+Knowledge requests the CMS Online owner through nService using module ownership
+and publication metadata. A deployment that needs a specific peer can set
+`copilot.knowledge.publishedContent.connectionName`. The public proof route,
+tenant and Online publication scope remain fixed. A missing receiver fails closed.
 
 Legacy source refresh must await the existing Discovery/nSearch visibility acknowledgement before reporting PROJECTED. A rejected, missing or failed-shard refresh remains unconfirmed; never retry writes automatically. Governed Discovery projections default to uncached reads so a cached empty or prior result cannot override refreshed source or generation evidence. Source policy and published Online digest checks still run before and after retrieval.

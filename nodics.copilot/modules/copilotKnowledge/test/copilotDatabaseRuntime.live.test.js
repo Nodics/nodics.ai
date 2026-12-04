@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/copilotDatabaseRuntime
- * @description Exercises live collection discovery and bounded native-owner queries using real Profile employee credentials.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/copilotDatabaseRuntime
+ * @description Exercises live collection discovery and bounded native-owner queries using real Profile
+ *   employee credentials.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -35,7 +39,7 @@ test(
     let token;
     /** Calls only existing authenticated APIs with bounded waiting and no retry. */
     async function request(path, body, status = 200) {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(60000),
         headers: {

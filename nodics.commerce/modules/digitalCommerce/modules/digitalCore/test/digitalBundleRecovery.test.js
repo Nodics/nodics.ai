@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/test/digitalBundleRecovery @description Exercises exact retained-command recovery through real Digital owners with isolated storage and provider I/O. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalBundleRecovery
+ * @description Exercises exact retained-command recovery through real Digital owners with isolated storage
+ *   and provider I/O.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fixture = require('./bundlePublicationFixture.cjs');
 const recovery = require('../src/service/defaultDigitalBundleRecoveryService');
@@ -81,7 +88,7 @@ test('unknown key never grants replacement or resume; malformed, denied and trun
   await assert.rejects(recovery.query(f.request, { ...ref, tenant: 'foreign' }));
   await assert.rejects(recovery.resume(f.request, { ...ref, confirmed: false }));
   await assert.rejects(recovery.query({ ...f.request, authData: { ...f.request.authData, loginId: 'other' } }, ref), /denied/);
-  SERVICE.DefaultDigitalBundleManifestService.get = async () => ({ code: 'SUC_TEST', result: [], count: 1 });
+  SERVICE.DefaultDigitalBundleManifestService.get = async () => ({ code: 'SUC_FIND_00000', result: [], count: 1 });
   await assert.rejects(recovery.query(f.request, ref), /unavailable/);
   assert.deepEqual(f.effects, []);
 });
@@ -212,4 +219,21 @@ test('Enterprise gift inspection uses read authority across sender namespaces wi
     return result;
   };
   await assert.rejects(recovery.inspectGift(request, input), { code: 'ERR_AUTH_00003', responseCode: '403' });
+});
+
+test('recovery uses the original tenant policy and requires the exact generated find receipt even for absence', async t => {
+  const f = fixture(t), get = CONFIG.get;
+  const rejectedPolicy = structuredClone(f.policy);
+  rejectedPolicy.bundles.commandRecovery.maximumKeyLength = 1;
+  CONFIG.get = (name, tenant) => name === 'digitalCore'
+    ? (tenant === f.request.tenant ? f.policy : rejectedPolicy) : get(name, tenant);
+  assert.throws(() => recovery.key('normal-key'));
+  assert.equal(recovery.key('normal-key', f.request.tenant), 'normal-key');
+  assert.equal((await recovery.query(f.request, ref)).status, 'UNCONFIRMED');
+  for (const changed of [{ failed: true }, { acknowledged: false }, { code: 'SUC_SAVE_00000' }]) {
+    SERVICE.DefaultDigitalBundleManifestService.get = async () => ({ code: 'SUC_FIND_00000', count: 0, result: [], ...changed });
+    await assert.rejects(recovery.query(f.request, ref), /unavailable/);
+    await assert.rejects(recovery.resume(f.request, { ...ref, confirmed: true }), /unavailable/);
+  }
+  assert.deepEqual(f.effects, []);
 });

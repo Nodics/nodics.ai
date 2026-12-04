@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/profilePlatformAdministratorEvidence @description Real HTTP facade/service and identity-owner contracts using isolated generated storage and credential/stamp ports. @layer test @owner profile */
+/**
+ * @module profile/test/profilePlatformAdministratorEvidence
+ * @description Real HTTP facade/service and identity-owner contracts using isolated generated storage and
+ *   credential/stamp ports.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict"), crypto = require("node:crypto");
 const evidence = require("../src/service/identity/defaultProfilePlatformAdministratorEvidenceService");
 const facade = require("../src/facade/identity/defaultProfilePlatformAdministratorEvidenceFacade");
@@ -25,6 +32,7 @@ const groups = require("../src/service/group/defaultUserGroupGovernanceService")
 const inventory = require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService");
 const router = require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService");
 const routes = require("../src/router/routers").profile;
+const loadLoyaltyPolicy = require("../../../../nodics.loyalty/test/helpers/effectiveLoyaltyPolicy.cjs");
 const groupCode = "platformAdministratorUserGroup", permission = "loyalty.wallet.testCredit";
 const copy = value => structuredClone(value);
 
@@ -82,7 +90,7 @@ function fixture(t) {
       const result = rows[name].filter(row => Object.entries(r.query).every(([key, value]) =>
         value && Array.isArray(value.$in) ? value.$in.includes(row[key]) : row[key] === value));
       const start = (r.searchOptions.pageNumber - 1) * r.searchOptions.pageSize;
-      const response = { code: "SUC_READ", count: result.length, result: copy(result.slice(start, start + r.searchOptions.pageSize)) };
+      const response = { code: "SUC_FIND_00000", count: result.length, result: copy(result.slice(start, start + r.searchOptions.pageSize)) };
       state.reads.push({ name, query: copy(r.query) });
       state.onRead?.(name, response);
       return response;
@@ -171,7 +179,7 @@ test("Wallet original-token proof transport interoperates with the actual Profil
   const f = fixture(t);
   const wallet = require("../../../../nodics.loyalty/modules/loyaltyWallet/src/service/defaultLoyaltyEnterpriseTestCreditService");
   SERVICE.DefaultLoyaltyParticipantService = require("../../../../nodics.loyalty/modules/loyaltyWallet/src/service/defaultLoyaltyParticipantService");
-  f.config.loyalty = copy(require("../../../../nodics.loyalty/modules/loyaltyWallet/config/properties").loyalty);
+  f.config.loyalty = loadLoyaltyPolicy("loyaltyWallet");
   f.config.loyalty.enterpriseTestCredits = { ...f.config.loyalty.enterpriseTestCredits, enabled: true, allowedEnvironments: ["isolated-test"] };
   f.config.runtimeRole = { code: "COHOST", publication: "OPERATIONAL" };
   NODICS.isModuleActive = name => name === "loyaltyWallet";
@@ -199,8 +207,8 @@ test("Program eligibility reads compose real native Profile proof, permission vo
   const program = require("../../../../nodics.loyalty/modules/loyaltyProgram/src/service/defaultLoyaltyProgramEligibilityAdministrationService");
   const participant = require("../../../../nodics.loyalty/modules/loyaltyWallet/src/service/defaultLoyaltyParticipantService");
   const programPermission = "loyalty.program.partnerEligibility.manage";
-  f.config.loyalty = { ...copy(require("../../../../nodics.loyalty/modules/loyaltyWallet/config/properties").loyalty),
-    ...copy(require("../../../../nodics.loyalty/modules/loyaltyProgram/config/properties").loyalty) };
+  f.config.loyalty = { ...loadLoyaltyPolicy("loyaltyWallet"),
+    ...loadLoyaltyPolicy("loyaltyProgram") };
   f.rows.Permission.push({ _id: "program-permission", code: programPermission, active: true, ownerModule: "loyaltyProgram" });
   SERVICE.DefaultLoyaltyParticipantService = participant;
   const source = { tenant: "authority", authData: copy(f.request.authData), authorization: "Bearer original", payload: { programCode: "program" } };
@@ -215,7 +223,7 @@ test("Program eligibility reads compose real native Profile proof, permission vo
   } };
   SERVICE.DefaultLoyaltyProgramService = { get: async request => {
     assert.deepEqual(request.authData, source.authData, "Program persistence retains the actual human identity");
-    return { code: "SUC_READ", count: 1, result: [{ code: "program", active: true, status: "ACTIVE", revision: 2 }] };
+    return { code: "SUC_FIND_00000", count: 1, result: [{ code: "program", active: true, status: "ACTIVE", revision: 2 }] };
   } };
   assert.equal((await program.read(source)).revision, 2);
   assert.equal(nonces.length, 2); assert.equal(new Set(nonces).size, 2);
@@ -287,7 +295,7 @@ test("Wallet target policy admission uses native admin proof and exact same-tena
   const directory = require("../src/service/customer/defaultProfileParticipantDirectoryService");
   f.config.enterpriseManagement = { ...f.config.enterpriseManagement,
     memberships: { ...f.config.enterpriseManagement?.memberships, enabled: false } };
-  f.config.loyalty = copy(require("../../../../nodics.loyalty/modules/loyaltyWallet/config/properties").loyalty);
+  f.config.loyalty = loadLoyaltyPolicy("loyaltyWallet");
   f.rows.Permission.push({ _id: "policy-id", code: "loyalty.transfers.manage", ownerModule: "loyaltyWallet", active: true });
   f.rows.Enterprise.push({ _id: "target-id", code: "TARGET", tenant: "authority", active: true });
   SERVICE.DefaultLoyaltyParticipantService = participant;
@@ -533,7 +541,7 @@ function serviceScopeFixture(t) {
     assert.equal(request.authData.isSystem, true);
     assert.equal(request.options.skipItemCache, true);
     const result = f.rows.Employee.filter(row => matches(row, request.query));
-    return { code: 'SUC_READ', count: result.length, result: copy(result) };
+    return { code: 'SUC_FIND_00000', count: result.length, result: copy(result) };
   };
   f.state.writes = []; f.state.registered = [];
   SERVICE.DefaultPrincipalSecurityStampService.reserveVersion = async (_tenant, minimum) => minimum;
@@ -543,26 +551,26 @@ function serviceScopeFixture(t) {
     request.schemaModel = { schemaName: 'employee' };
     await inventory.preparePrincipalUpdate(request);
     f.state.beforePersist?.(target);
-    if (!matches(target, request.query)) return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 0 } };
+    if (!matches(target, request.query)) return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
     f.state.writes.push(copy(request.model)); Object.assign(target, copy(request.model));
     await inventory.registerPreparedPrincipalUpdate(request);
     f.state.afterPersist?.(target);
-    return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+    return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
   };
   SERVICE.DefaultIdentityMigrationAuditService = {
     get: async request => {
       const result = f.rows.IdentityMigrationAudit.filter(row => matches(row, request.query));
-      return { code: 'SUC_READ', count: result.length, result: copy(result) };
+      return { code: 'SUC_FIND_00000', count: result.length, result: copy(result) };
     },
     save: async request => {
       if (f.state.auditFailure) throw Error('audit unavailable');
       const row = { _id: 'audit-' + f.rows.IdentityMigrationAudit.length, ...copy(request.model) };
-      f.rows.IdentityMigrationAudit.push(row); return { code: 'SUC_SAVE', result: row };
+      f.rows.IdentityMigrationAudit.push(row); return { code: 'SUC_SAVE_00000', result: row };
     },
     update: async request => {
       const row = f.rows.IdentityMigrationAudit.find(item => matches(item, request.query));
       if (row) Object.assign(row, copy(request.model.$set));
-      return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: row ? 1 : 0 } };
+      return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0 } };
     },
   };
   SERVICE.DefaultIdentityGovernanceMigrationService = migration;

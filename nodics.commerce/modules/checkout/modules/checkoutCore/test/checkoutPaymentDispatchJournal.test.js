@@ -11,13 +11,26 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module checkoutCore/test/checkoutPaymentDispatchJournal @description Durable original Payment dispatch ownership and crash fences using actual Checkout services and isolated atomic storage. @owner checkoutCore @layer test */
+/**
+ * @module checkoutCore/test/checkoutPaymentDispatchJournal
+ * @description Durable original Payment dispatch ownership and crash fences using actual Checkout services
+ *   and isolated atomic storage.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict'), { isDeepStrictEqual: same } = require('node:util');
 const ports = require('../src/service/defaultCheckoutPlacementPortsService');
 const placement = require('../src/service/defaultOrderPlacementService');
 const recovery = require('../src/service/defaultCheckoutCompensationRecoveryService');
 const forward = require('../src/service/defaultCheckoutBundleRecoveryService');
 const clone = structuredClone;
+const { basketClaim, cartPort } = require('./basketClaimFixture');
+const settledPhases = ['AUTHORIZED','ORDERED','PAYMENT_CAPTURED','PROMOTION_COMMITTED','DIGITAL_SOLD','RELEASED','DIGITAL_DELIVERED'];
+function finishCommercialPhases(f) {
+  f.checkpoint.completed.push(...settledPhases);
+}
+
 function fixture(t) {
   const previous = Object.fromEntries(['SERVICE','NODICS','UTILS','CLASSES'].map(k => [k, global[k]]));
   t.after(() => Object.assign(global, previous));
@@ -29,16 +42,18 @@ function fixture(t) {
   const unit = { code: 'purchase', idempotencyKey: 'original:digital:entry:0', digitalDeliveryType: 'DIGITAL_OWNERSHIP', providerOwner: 'digitalCore', manifestCode: 'manifest' };
   const checkpoint = { ...clone(request), completed: ['VALIDATED','CALCULATED','SPENDING_ADMITTED','RESERVED','DIGITAL_RESERVED'],
     results: { reservation: [], digitalReservation: [unit], paymentAttempted: true } };
+  checkpoint.cartWriteClaim = basketClaim(request);
   const method = { ...clone(request), orderCode: 'order', cartCode: 'cart', methodCode: 'LOYALTY_REWARD',
     enterpriseCode: 'buyer', idempotencyKey: 'original:payment', walletCode: 'wallet', programCode: 'program', rewardTypeCode: 'points', amount: '1.00', currency: 'POINTS' };
   const state = { rows: [], calls: [], dispatches: 0, failSave: false, loseSave: false, failRead: false, alterRead: false, loseCAS: false, conflict: false, missingIndex: false, saveCount: 0 };
-  const owner = { ...ports, certificateOnly: async () => false, preparePaymentMethod: () => clone(method), paymentAdapter: () => ({}), paymentRepository: () => ({}), closeCart: async () => ({ confirmed: true }) };
+  const owner = { ...ports, certificateOnly: async () => false, preparePaymentMethod: () => clone(method), closeCart: async input => ({ cartClosed: true, cartCode: input.payload.cartCode }) };
   global.UTILS = { createModelName: v => v };
   global.NODICS = { getModels: () => ({ checkoutCheckpoint: { primaryKey: 'code', rawSchema: { definition: { revision: { type: 'int' } } }, compareAndSetItem() {}, updateItems() {} } }) };
   global.SERVICE = {
+    DefaultCartOperationService: cartPort(request),
     DefaultCheckoutPlacementPortsService: owner, DefaultCheckoutCompensationRecoveryService: recovery,
     DefaultCheckoutBundleRecoveryService: forward,
-    DefaultPaymentTransactionEntryService: { get: async () => ({ code: 'SUC_READ', count: 0, result: [] }) },
+    DefaultPaymentTransactionEntryService: { get: async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] }) },
     DefaultModelConcurrencyService: { getField: () => undefined },
     DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: state.missingIndex ? [] : [{ unique: true, key: { code: 1 } }] }) },
     DefaultCheckoutCheckpointService: {
@@ -47,28 +62,31 @@ function fixture(t) {
         if (state.failSave) throw Error('insert unavailable');
         if (state.rows.some(row => row.code === r.model.code)) throw Error('duplicate key');
         state.rows.push(clone(r.model)); if (state.loseSave) throw Error('lost insert acknowledgement');
-        return { code: 'SUC_SAVE', result: { acknowledged: !state.negativeAck, ...(state.writeConcern ? { writeConcernError: { code: 64 } } : {}) } };
+        return { code: 'SUC_SAVE_00000', result: { ...clone(r.model), acknowledged: !state.negativeAck, ...(state.writeConcern ? { writeConcernError: { code: 64 } } : {}) } };
       },
       get: async r => {
         state.calls.push('read'); if (state.failRead) throw Error('read unavailable');
         const result = clone(state.rows.filter(row => Object.entries(r.query).every(([k,v]) => same(row[k],v))));
         if (state.alterRead && result[0]) result[0].evidence.originalAuthorization.amount = '9.00';
-        return { code: 'SUC_READ', count: result.length, result };
+        return { code: 'SUC_FIND_00000', count: result.length, result };
       },
       update: async r => {
         state.calls.push('cas'); assert.equal(r.options.upsert, false);
         const row = state.conflict ? undefined : state.rows.find(row => Object.entries(r.query).every(([k,v]) => same(row[k],v)));
-        if (row) Object.assign(row, clone(r.model));
+        if (row) Object.assign(row, clone(r.model.$set || r.model));
         if (state.loseCAS) throw Error('lost CAS acknowledgement');
-        return { code: 'SUC_UPDATE', result: { matchedCount: row ? 1 : 0 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
       }
     },
-    DefaultPaymentExecutionService: { execute: async () => {
+    DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection,
+    DefaultLoyaltyRewardPaymentProviderService: { code: 'loyalty-reward-points', admitNew: () => true,
+      execute: async () => { throw Error('Execution is isolated in the journal fixture'); } },
+    DefaultPaymentExecutionService: { execute: async request => {
       state.calls.push('dispatch'); state.dispatches++;
       assert.equal(state.rows.length, 1); assert.equal(state.rows[0].evidence.originalAuthorization.amount, '1.00');
       assert.equal(state.rows[0].evidence.originalPaymentDispatch.paymentKey, 'original:payment');
       if (state.providerFailure) throw Error('lost provider acknowledgement');
-      return { status: 'AUTHORIZED' };
+      return require('./paymentOwnerFixture').receipt(request, 'AUTHORIZED', 'hold');
     } },
     DefaultDigitalBundleSettlementService: { fenceCompensation: async () => ({ confirmed: true, compensationAllowed: true, code: unit.code }) },
     DefaultDigitalCommerceCheckoutService: {},
@@ -130,9 +148,9 @@ for(const field of ['tenant','ownerId','ownerRef','actorRef','participantEnterpr
 
 test('successful completion CAS advances the same command row and preserves original journal',async t=>{
   const f=fixture(t);await f.dispatch();const journal=clone(f.state.rows[0].evidence.originalPaymentDispatch);
-  f.checkpoint.completed.push('AUTHORIZED','ORDERED','PAYMENT_CAPTURED','PROMOTION_COMMITTED','DIGITAL_SOLD','RELEASED','DIGITAL_DELIVERED');
+  finishCommercialPhases(f);
   const result=await f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'},digitalReservation:[f.unit]});
-  assert.equal(result.code,'original');assert.equal(result.status,'COMPLETED');assert.equal(result.revision,1);
+  assert.equal(result.code,'original');assert.equal(result.status,'COMPLETED');assert.equal(result.revision,2);
   assert.equal(f.state.rows.length,1);assert.equal(f.state.saveCount,1);assert.deepEqual(result.evidence.originalPaymentDispatch,journal);
   assert.equal((await placement.place(f.request,f.owner.create())).code,'original');assert.equal(f.state.dispatches,1);
   assert.equal((await recovery.commandStatus(f.scope)).status,'COMPLETED');
@@ -148,8 +166,10 @@ test('uncertain provider failure compensation CAS retains original journal on th
 });
 
 for(const flag of ['conflict','loseCAS']) test(`${flag} cannot overwrite or reset terminal journal on compensation`,async t=>{
-  const f=fixture(t);await f.dispatch();f.state[flag]=true;
-  await assert.rejects(f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'}}));
+  const f=fixture(t);await f.dispatch();finishCommercialPhases(f);f.state[flag]=true;
+  const completion=f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'}});
+  if (flag === 'loseCAS') assert.equal((await completion).status,'COMPLETED');
+  else await assert.rejects(completion);
   const rows=clone(f.state.rows);
   await assert.rejects(f.owner.create().compensate(f.checkpoint, Error('terminal failure'),f.request));
   assert.deepEqual(f.state.rows,rows);assert.equal(f.state.saveCount,1);assert.equal(f.state.dispatches,1);
@@ -218,27 +238,29 @@ function realPersistence(f) {
   const generated=SERVICE.DefaultCheckoutCheckpointService, get=generated.get;
   generated.save=async r=>{
     const request={...r,schemaModel:adapter};await interceptor.setUpdatedTimestamp(request,{});
-    return{code:'SUC_INSERT',result:await save.persistModel(request)};
+    return{code:'SUC_SAVE_00000',result:await save.persistModel(request)};
   };
   generated.update=async r=>{
     const request={...r,schemaModel:adapter};await interceptor.setUpdatedTimestamp(request,{});
-    return{code:'SUC_UPDATE',result:await update.persistUpdates(request)};
+    return{code:'SUC_UPD_00000',result:await update.persistUpdates(request)};
   };
-  generated.get=async r=>{ const result=f.state.rows.filter(row=>Object.entries(r.query).every(([k,v])=>same(k.split('.').reduce((x,p)=>x?.[p],row),v))); return bson({code:'SUC_READ',count:result.length,result}); };
+  generated.get=async r=>{ const result=f.state.rows.filter(row=>Object.entries(r.query).every(([k,v])=>same(k.split('.').reduce((x,p)=>x?.[p],row),v))); return bson({code:'SUC_FIND_00000',count:result.length,result}); };
 }
 
 test('real generated insert-only and owner revision update survive BSON metadata without resetting the original row',async t=>{
   const f=fixture(t);realPersistence(f);await f.dispatch();
   const id=f.state.rows[0]._id.toHexString();const second=clone(f.checkpoint);delete second.results.paymentJournal;
   await assert.rejects(f.owner.create().authorizePayment(f.request,{},[f.unit],second));assert.equal(f.state.dispatches,1);
+  finishCommercialPhases(f);
   const result=await f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'}});
-  assert.equal(result.status,'COMPLETED');assert.equal(result.revision,1);assert.equal(result._id.toHexString(),id);assert.equal(f.state.rows.length,1);
+  assert.equal(result.status,'COMPLETED');assert.equal(result.revision,2);assert.equal(result._id.toHexString(),id);assert.equal(f.state.rows.length,1);
 });
 
 for(const flag of ['loseSave','loseCAS'])test(`real adapter ${flag} preserves the durable record without redispatch or resetting`,async t=>{
   const f=fixture(t);realPersistence(f);
   if(flag==='loseSave'){f.state.loseSave=true;await assert.rejects(f.dispatch());assert.equal(f.state.dispatches,0);}
-  else{await f.dispatch();f.state.loseCAS=true;await assert.rejects(f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'}}));}
+  else{await f.dispatch();finishCommercialPhases(f);f.state.loseCAS=true;
+    assert.equal((await f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'}})).status,'COMPLETED');}
   const before=JSON.stringify(f.state.rows);await assert.rejects(f.owner.create().compensate(f.checkpoint,Error('lost acknowledgement'),f.request));
   assert.equal(JSON.stringify(f.state.rows),before);assert.equal(f.state.rows.length,1);
 });
@@ -248,7 +270,7 @@ async function completedJournalReadFixture(t) {
  const f=fixture(t);realPersistence(f);
  const merchantScope={contractVersion:1,storeCode:'store',enterpriseCode:'merchant',revision:1};
  f.request.merchantScope=merchantScope;f.checkpoint.merchantScope=clone(merchantScope);
- await f.dispatch();await f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'}});
+ await f.dispatch();finishCommercialPhases(f);await f.owner.create().complete(f.checkpoint,{order:{code:'order',cartCode:'cart'}});
  SERVICE.DefaultCartMerchantScopeService=require('../../cart/src/service/defaultCartMerchantScopeService');
  SERVICE.DefaultStoreContextService={resolveStoreCode:(_r,code)=>code};
  const scope=require('../src/service/defaultCheckoutMerchantScopeService');

@@ -9,6 +9,8 @@
 
  */
 
+const { isCompleteGeneratedFind } = require('../../../../nDatabase/database/src/utils/utils');
+
 /**
  * @module dynamo/service/audit/DefaultRuntimeConfigurationActivationPolicyService
  * @description Applies approval governance before runtime schema and router
@@ -60,7 +62,7 @@ module.exports = {
                 return;
             }
             this.resolvePreview(request, options).then(preview => {
-                this.resolveApproval(request, options).then(approval => {
+                this.resolveApproval(request, options, preview).then(approval => {
                     let destructive = preview && preview.destructive;
                     if (destructive && !approval.approved) {
                         reject(this.createPolicyError(options, preview, approval));
@@ -154,7 +156,7 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Verified approval payload.
      */
-    resolveApproval: function (request, options) {
+    resolveApproval: function (request, options, preview) {
         let eventData = request.event && request.event.data ? request.event.data : {};
         let approval = request.activationApproval || eventData.activationApproval || {};
         let activationRequestCode = approval.activationRequestCode || request.activationRequestCode;
@@ -162,16 +164,27 @@ module.exports = {
             return Promise.resolve({ approved: false, activationRequestCode: activationRequestCode });
         }
         let authData = SERVICE.DefaultIdentityGovernanceService && SERVICE.DefaultIdentityGovernanceService.getSystemAuthData ? SERVICE.DefaultIdentityGovernanceService.getSystemAuthData() : request.authData;
+        const tenant = request.tenant || CONFIG.get('defaultTenant') || 'default';
         return SERVICE.DefaultConfigurationActivationRequestService.get({
-            tenant: request.tenant || CONFIG.get('defaultTenant') || 'default', authData: authData,
-            query: { code: activationRequestCode }, options: { recursive: false }
+            tenant, authData,
+            query: { code: activationRequestCode }, options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageNumber: 1, pageSize: 2 }
         }).then(result => {
-            let persisted = result.result && result.result[0];
-            let valid = persisted && persisted.approvalStatus === 'APPROVED' && persisted.status === 'ACTIVATING' &&
+            if (!isCompleteGeneratedFind(result, 1)) return { approved: false, activationRequestCode };
+            let persisted = result.result[0];
+            let valid = persisted && persisted.code === activationRequestCode &&
+                (persisted.tenant === undefined || persisted.tenant === tenant) && persisted.approvalStatus === 'APPROVED' && persisted.status === 'ACTIVATING' &&
                 Number.isSafeInteger(request.activationRevision) && persisted.revision === request.activationRevision &&
                 persisted.activatedBy === this.resolveRequestedBy(request) &&
                 persisted.configurationType === options.configurationType && persisted.configurationCode === options.configurationCode;
             if (!valid) return { approved: false, activationRequestCode: activationRequestCode };
+            if (options.configurationType === 'schemaConfiguration') {
+                const requests = SERVICE.DefaultRuntimeConfigurationActivationRequestService;
+                if (!persisted.preview || !preview || !requests ||
+                    requests.createConfigurationDigest(persisted.preview) !== requests.createConfigurationDigest(preview)) {
+                    throw this.createPolicyError(options, preview || {}, approval);
+                }
+            }
             if (!this.resolveRequestedBy(request)) {
                 throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Runtime activation requires an authenticated actor');
             }
@@ -187,8 +200,7 @@ module.exports = {
      */
     isPolicyBypassed: function (request) {
         return request.runtimeActivationSource === 'startup' ||
-            request.runtimeActivationSource === 'rollback' ||
-            request.skipRuntimeActivationPolicy === true;
+            request.runtimeActivationSource === 'rollback';
     },
 
     /**

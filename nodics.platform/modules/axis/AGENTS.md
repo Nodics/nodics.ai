@@ -22,12 +22,24 @@
 - Do not turn this module into BackOffice API authority. BackOffice owns
   registry/bootstrap/discovery APIs; this module contributes Axis-specific
   metadata and data for those APIs to aggregate.
+- Axis owns its backend CORS endpoint default. Admission follows nConfig's
+  deployed, locally callable receivers using the metadata that backs
+  BackOffice registration and leaves receiver overrides with nRouter.
 - Documentation content that describes Axis belongs here. Framework capability
   detail belongs with its owning backend module; `nodics.docs` owns central
   discovery and cross-framework guidance. Accelerator guides belong with their
   accelerators, and actual customer differences belong with the customer project.
 
 ## Data Rules
+
+Axis declares its identity and content-access initialization profiles in
+`data/manifest.json` and advertises `nodics.initializationProfiles` in
+`package.json`. nImport resolves the owner's startup profiles against the active
+modules and the selected receiver. An explicit receiver selection takes
+precedence. The Axis identity profile includes the existing peer access recipes.
+Keep acceptance and installation under nImport's existing actor and destination
+checks. [Contribution contract](../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults)
+
 
 - Backend-importable Axis records must be generated or authored here, never in
   `nodics.axis`.
@@ -56,11 +68,13 @@
 Axis owns the inert BackOffice documentation setup descriptors, including the
 Framework Documentation entry. Capability documentation remains with its
 implementing module; nodics.docs owns shared scaffolding and cross-framework
-guides. Both documentation entries default disabled; projects explicitly
-select them through their Platform profiles.
+guides. Standard documentation setup availability follows the selected pack,
+its matching CMS baseline and the existing Staged receiver. Preserve an
+intentional explicit override. Listing a setup entry leaves import and
+publication subject to their normal permissions and approval.
 
 Axis owns only its own documentation acceptance pack descriptor under
-`tooling.acceptance.localBootstrap.documentationPacks`. Framework documentation
+`tooling.acceptance.applicationBootstrap.documentationPacks`. Framework documentation
 content acceptance metadata belongs to nodics.docs; customer metadata and the
 explicit pack selection belong to the customer. These inert descriptors do not
 import or publish documentation and are distinct from setup presentation above.
@@ -80,8 +94,9 @@ Publication and data installation remain CMS-owned and explicitly governed.
 
 
 Axis release discovery uses ordinary `data.dataReleases.contributions` with the
-single source module `axis` and sections `axisBaseline` / `core-v001`. Keep the
-Init/Core split and existing inert initialization template. Admission requires
+single source module `axis` and section `axisBaseline`. Fold prerelease changes to
+existing Assistant CMS records into that owner baseline and keep the manifest-owned
+guided documentation recipe. Admission requires
 actual CMS/Catalog schema owners and explicit STAGED publication context; never
 infer it from a runtime name, activate Axis on CMS, or import/publish from config.
 The separate `cms.publication` baseline descriptor remains CMS delivery composition.

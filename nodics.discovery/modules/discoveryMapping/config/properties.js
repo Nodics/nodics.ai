@@ -9,10 +9,16 @@
 
  */
 
-/** @module discoveryMapping/config/properties @description Defines Discovery mapping access policies. @layer config @owner discoveryMapping */
+/**
+ * @module discoveryMapping/config/properties
+ * @description Defines Discovery mapping access policies.
+ * @layer config
+ * @owner discoveryMapping
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryMapping defaults remain the base.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "discoveryMapping": {
                 "serviceNames": {

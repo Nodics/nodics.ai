@@ -19,18 +19,15 @@
 module.exports = {
 
     /**
-
-     * Executes refresh validators behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
+     * Delegates only when the active service implements this extension.
+     * @param {Object} request Trusted caller request.
+     * @returns {Promise} The selected service result.
      */
-
     refreshValidators: function (request) {
-        return SERVICE.DefaultValidatorService.refreshValidators(request);
+        const service = SERVICE.DefaultValidatorService;
+        if (typeof service?.refreshValidators !== 'function') {
+            return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00002', 'Direct validator refresh is unavailable on this runtime'));
+        }
+        return service.refreshValidators(request);
     },
 };

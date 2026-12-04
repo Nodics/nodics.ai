@@ -14,7 +14,13 @@
 const assert = require('node:assert/strict');
 const runtime = require('../src/service/defaultDiscoveryRuntimeService');
 
-/** @module discoveryRuntime/test/discoveryRuntimeContract @description Verifies generic Discovery runtime nSearch delegation. @layer test @owner discoveryRuntime */
+/**
+ * @module discoveryRuntime/test/discoveryRuntimeContract
+ * @description Verifies generic Discovery runtime nSearch delegation.
+ * @layer test
+ * @owner discoveryRuntime
+ * @override Extend the discoveryRuntime test fixtures and expectations when this owner contract changes.
+ */
 
 let requestSeen;
 global.SERVICE = {

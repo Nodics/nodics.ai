@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module order/test/orderBusinessWorkbenchContract @description Exercises actual business grants, schema metadata, safe-query parsing and owner read boundaries. @layer test @owner order */
+/**
+ * @module order/test/orderBusinessWorkbenchContract
+ * @description Exercises actual business grants, schema metadata, safe-query parsing and owner read
+ *   boundaries.
+ * @layer test
+ * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -29,7 +36,7 @@ function fixture(t, level = 0) {
   const old = Object.fromEntries(keys.map(key => [key, global[key]]));
   t.after(() => Object.assign(global, old));
   const settings = {
-    schemaApi: { defaultModelOperations: ["search", "read"], defaultMutationMode: "READ_ONLY", allowedPageSizes: [10, 25, 50], defaultPageSize: 25 },
+    schemaApi: { maximumBulkItems: 17, defaultModelOperations: ["search", "read"], defaultMutationMode: "READ_ONLY", allowedPageSizes: [10, 25, 50], defaultPageSize: 25 },
     accessPoints: { fullAccessPoint: 10, readAccessPoint: 1, writeAccessPoint: 5, removeAccessPoint: 8 },
     identityGovernance: { systemAccessGroups: ["serviceAccountUserGroup"] },
     authSecurity: { jwt: {}, compatibility: {}, bootstrapIdentity: { required: false } },
@@ -43,7 +50,7 @@ function fixture(t, level = 0) {
   global.NODICS = { getModule: name => name === "order" ? { rawSchema: schemas } : undefined,
     getRouters: () => routes, getServerState: () => "started" };
   const reads = [], state = { rows: [{ code: "case", tenant: "t", enterpriseCode: "A", status: "SUBMITTED", revision: 0,
-    evidence: { private: true }, correlationId: "private" }], count: 1, code: "SUC_GET", after: () => {} };
+    evidence: { private: true }, correlationId: "private" }], count: 1, code: "SUC_FIND_00000", after: () => {} };
   const generated = { get: async request => {
     reads.push(request);
     assert.equal(SERVICE.DefaultSchemaAccessHandlerService.getAccessPoint(request.authData, schemas.commerceOrder.accessGroups), 10);
@@ -73,6 +80,8 @@ for (let level = 0; level < 3; level++) test(groups[level].code + " reads actual
   for (const schema of result.data.schemas) {
     assert.deepEqual(schema.operations, ["search", "read"]);
     assert.equal(schema.mutationMode, "READ_ONLY");
+    assert.deepEqual(schema.bulkCapabilities.operations, []);
+    assert.equal(schema.bulkCapabilities.maximumItems, 17);
     assert.equal(schema.fields.some(field => ["evidence", "tenant", "enterpriseCode", "correlationId"].includes(field.name)), false);
     assert(schema.apiOperations.search.path.startsWith("/business/"));
     const response = await workbench.search(f.request, schema.schemaName);
@@ -110,7 +119,7 @@ test("Order owner reads refuse foreign, neutral, unconfirmed, oversized and drif
   f.state.count = 1;
   f.state.code = "ERR_GET";
   await assert.rejects(workbench.search(f.request, "commerceOrder"), /unconfirmed/i);
-  f.state.code = "SUC_GET";
+  f.state.code = "SUC_FIND_00000";
   f.state.count = undefined;
   await assert.rejects(workbench.search(f.request, "commerceOrder"), /count/);
   f.state.count = 1;

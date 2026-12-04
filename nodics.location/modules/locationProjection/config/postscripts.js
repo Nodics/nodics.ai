@@ -13,7 +13,7 @@
  * @module locationProjection/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for locationProjection.
  * @layer config
- * @owner generated
+ * @owner locationProjection
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

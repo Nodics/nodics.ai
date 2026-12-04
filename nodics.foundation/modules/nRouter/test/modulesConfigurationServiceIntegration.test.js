@@ -16,7 +16,8 @@ const assert = require('assert');
  * @description Verifies that router topology preparation and module fallback
  * delegate to the nService-owned singleton registry.
  * @layer test
- * @owner nRouter
+ * @owner router
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the router owner checks.
  */
 
 let preparationCount = 0;
@@ -58,6 +59,9 @@ const routerService = require('../src/service/router/defaultRouterService');
         assert.strictEqual(routerService.prepareUrl(options), `http://remote.test:8123/enterprise/${prefix}`);
         assert.strictEqual(options.moduleName, moduleName, 'Routing must retain logical module identity');
     }
+    routerService.LOG = { error: () => undefined };
+    cmsDescriptor.getAbstractEndpoint = () => ({ getHttpHost: () => undefined, getHttpPort: () => 8123 });
+    assert.strictEqual(routerService.prepareUrl({ moduleName: 'workflow', connectionName: 'cms' }), '');
     console.log('Router modules configuration service integration validated');
 })().catch(error => {
     console.error(error);

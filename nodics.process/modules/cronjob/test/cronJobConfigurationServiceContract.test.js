@@ -27,6 +27,7 @@ global.UTILS = {
 };
 
 global.ENUMS = {
+    ValidatorType: { job: { key: 'job' } },
     InterceptorType: {
         job: { key: 'job' },
         schema: { key: 'schema' }
@@ -58,7 +59,7 @@ const validators = service.getJobValidators('default', 'dailyJob');
 assert.deepStrictEqual(validators, { preRun: [], postRun: [] }, 'Cron should lazily prepare validator cache');
 assert.deepStrictEqual(prepared, [
     { kind: 'interceptor', jobCode: 'dailyJob', type: 'job' },
-    { kind: 'validator', tenant: 'default', jobCode: 'dailyJob', type: 'schema' }
+    { kind: 'validator', tenant: 'default', jobCode: 'dailyJob', type: 'job' }
 ]);
 
 const query = service.getDefaultQuery();
@@ -66,3 +67,39 @@ assert.strictEqual(query.$and[0].active, true, 'Cron default query should requir
 assert(query.$and[1].start.$lt instanceof Date, 'Cron default query should enforce started jobs only');
 
 console.log('CronJob configuration service contract validated');
+
+for (const method of ['handleJobInterceptorUpdated', 'handleJobValidatorUpdated']) {
+    let completions = 0;
+    const receiverFailure = new Error('consumer completion refused');
+    assert.throws(() => service[method]({ tenant: 'tenantA', event: { data: [] } }, (error, result) => {
+        completions++;
+        assert.ifError(error);
+        assert.equal(result.code, 'SUC_EVNT_00000');
+        throw receiverFailure;
+    }), error => error === receiverFailure);
+    assert.equal(completions, 1);
+}
+
+const registry = require('../../../../nodics.foundation/modules/nValidator/src/service/config/defaultValidatorConfigurationService');
+const raw = {};
+for (const tenant of ['one', 'two']) {
+    raw[tenant] = {
+        job: { dailyJob: { selectedJob: { trigger: 'start', index: 10, origin: tenant } } },
+        schema: { dailyJob: { unrelatedSchema: { trigger: 'start', index: 10, origin: 'schema' } } },
+    };
+}
+global.NODICS = { getActiveTenants: () => Object.keys(raw) };
+global._ = require('lodash');
+global.UTILS.sortObject = require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').sortObject;
+global.SERVICE.DefaultValidatorConfigurationService = { ...registry, getTenantRawValidators: tenant => raw[tenant] };
+service.setJobValidators({});
+for (const tenant of ['one', 'two']) {
+    assert.deepStrictEqual(service.getJobValidators(tenant, 'dailyJob').start.map(row => row.origin), [tenant]);
+}
+raw.one.job.dailyJob.selectedJob.origin = 'changed-one';
+service.refreshJobValidators('one', ['dailyJob']);
+assert.strictEqual(service.getJobValidators('one', 'dailyJob').start[0].origin, 'changed-one');
+raw.one.job.dailyJob.selectedJob.origin = 'all-one';
+service.refreshJobValidators('one', ['default']);
+assert.strictEqual(service.getJobValidators('one', 'dailyJob').start[0].origin, 'all-one');
+assert.strictEqual(service.getJobValidators('two', 'dailyJob').start[0].origin, 'two');

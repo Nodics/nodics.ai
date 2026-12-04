@@ -10,9 +10,11 @@
  */
 /**
  * @module profile/test/nativeInvitationWorkspace
- * @description Protects independent unused-invitation projection and qualification without enabling membership operations.
+ * @description Protects independent unused-invitation projection and qualification without enabling
+ *   membership operations.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test'), assert = require('node:assert/strict');
 const source = require('../src/service/enterprise/defaultEnterpriseTeamAdministrationService');
@@ -60,7 +62,9 @@ test('native invitation task publishes withdrawal only for the exact unused non-
 });
 
 test('default Team exposure stays off; a selected withdrawal task does not advertise personal membership switching', () => {
-    assert.equal(properties.apiExposure.categories.profileTeam.enabled, false);
+    assert.deepEqual(properties.apiExposure.categories.profileTeam.enabled, {
+        $config: 'ref', path: 'enterpriseManagement.teamAdministration.enabled', fallback: false,
+    });
     const configuration = structuredClone(properties.enterpriseManagement);
     delete configuration.workspace; // Aggregate authoring has its own owner; this fixture isolates Team discovery.
     Object.assign(configuration.teamAdministration, { enabled: true, serializedWritesQualified: true, invitationWithdrawalQualified: true });

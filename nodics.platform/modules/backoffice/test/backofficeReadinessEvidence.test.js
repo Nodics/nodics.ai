@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/test/backofficeReadinessEvidence @description Restart, isolation and failed-persistence evidence contracts. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/backofficeReadinessEvidence
+ * @description Restart, isolation and failed-persistence evidence contracts.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test, after } = require('node:test');
 const template = require('../src/service/operations/defaultBackofficeReadinessEvidenceService');

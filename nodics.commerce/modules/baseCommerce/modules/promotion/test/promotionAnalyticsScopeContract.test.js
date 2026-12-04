@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/promotionAnalyticsScopeContract @description Tests actual business groups, route admission and scoped generated analytics reads over isolated cursors, without native persistence. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionAnalyticsScopeContract
+ * @description Tests actual business groups, route admission and scoped generated analytics reads over
+ *   isolated cursors, without native persistence.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const operation = require('../src/service/defaultPromotionOperationService');
 const controller = require('../src/controller/defaultPromotionController');
@@ -192,6 +199,22 @@ for (const mutate of [response => { delete response.code; }, response => { respo
         assert.equal(f.state.reads.length, 1);
     });
 }
+
+for (const pricing of ['registered', 'absent']) test('analytics sums canonical ledger amounts with Pricing ' + pricing, async t => {
+    const f = fixture(t);
+    if (pricing === 'absent') delete SERVICE.DefaultExactAmountService;
+    const base = f.records.promotionBudgetLedger[0];
+    f.records.promotionBudgetLedger = [
+        { ...base, code: 'a', amount: '9999999999999999.1' },
+        { ...base, code: 'b', amount: '0.2' },
+        { ...base, code: 'c', amount: '9999999999999999.25', mutationType: 'RELEASE' },
+    ];
+    const { data } = await controller.analytics(nativeRequest());
+    assert.deepEqual([data.budgetCommitted, data.budgetReleased, data.budgetExposure],
+        ['9999999999999999.3', '9999999999999999.25', '0.05']);
+    f.records.promotionBudgetLedger[0].amount = 'invalid';
+    await assert.rejects(controller.analytics(nativeRequest()), unconfirmed);
+});
 
 test('captured scope survives caller and earlier provider mutation across awaits', async t => {
     const f = fixture(t), input = nativeRequest();

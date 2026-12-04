@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module product/service/defaultProductPublicationAdapterService @description Contributes exact Product catalogue validation to nPublish without owning lifecycle state. @layer service @owner product */
+/**
+ * @module product/service/defaultProductPublicationAdapterService
+ * @description Contributes exact Product catalogue validation to nPublish without owning lifecycle state.
+ * @layer service
+ * @owner product
+ * @override A later active module can extend DefaultProductPublicationAdapterService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Supplies immutable dependency identities to nPublish's authoritative journal. */
     resolveDependencies: function (publication, manifest) { return manifest.references; },

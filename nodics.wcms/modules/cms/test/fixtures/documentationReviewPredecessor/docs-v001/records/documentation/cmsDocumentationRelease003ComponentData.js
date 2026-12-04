@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cms/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/cmsDocumentationRelease003ComponentData
+ * @description Retains the article components and ordered content blocks used to compare the historical owner documentation with its successor.
+ * @owner cms
+ * @layer test
+ * @override Record changed inputs in a successor fixture. Preserve the exact archived source for historical comparisons.
+ */
 /** @description Immutable documentation provenance correction 0.0.2; article bodies preserved, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {

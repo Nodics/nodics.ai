@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Owner-authored auction documentation CMS Page records; Staged pending review. */
+/**
+ * @module product/data/docs-v001/records/documentation/productDocumentationPageData
+ * @owner product
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Owner-authored auction documentation CMS Page records; Staged pending review. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsPagecatalogProductDiscoveryManagement",

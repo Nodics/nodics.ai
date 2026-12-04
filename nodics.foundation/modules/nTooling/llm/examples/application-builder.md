@@ -3,17 +3,17 @@
 The beginner path should feel like this:
 
 ```text
-What are you building?            Telco commerce storefront
-Project name?                     acme-mobile
+What are you building?            Apparel commerce storefront
+Project name?                     acme-clothing
 Market, locale, currency?         AE, en-AE, AED
 Frontends?                        Selected storefront + administration
 Sample data?                      Yes, local demo catalogue
-Output folder?                    /workspace/generated/acme-mobile
+Output folder?                    /workspace/generated/acme-clothing
 
 Builder explains:
-- Backend: Telco with Electronics, Commerce, and Foundation dependencies.
-- Storefront: Customer-declared Telco composition.
-- Customer data: mobileData.
+- Backend: Apparel with Commerce and Foundation dependencies.
+- Storefront: Customer-declared Apparel composition.
+- Customer data: clothingData.
 - Qualification: generated skeleton first, reference runtime evidence optional.
 - Next command: create and review the plan.
 ```
@@ -24,7 +24,7 @@ For command-line automation, save those answers as JSON and run:
 node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:questionnaire \
   --frontend=/workspace/customer-frontend \
   --customer=/workspace/customer-backend \
-  --output=/workspace/answers/acme-mobile.json \
+  --output=/workspace/answers/acme-clothing.json \
   --dry-run=true
 ```
 
@@ -36,16 +36,16 @@ can still parse the structured result.
 node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:answers-template \
   --frontend=/workspace/customer-frontend \
   --customer=/workspace/customer-backend \
-  --project-code=acmeMobile \
+  --project-code=acmeClothing \
   --customer-code=acme \
-  --display-name="Acme Mobile" \
-  --preset=telco \
+  --display-name="Acme Clothing" \
+  --preset=apparel \
   --country=AE \
   --locale=en-AE \
   --currency=AED \
   --frontends=STOREFRONT,ADMIN \
   --sample-data=true \
-  --output=/workspace/answers/acme-mobile.json \
+  --output=/workspace/answers/acme-clothing.json \
   --dry-run=true
 ```
 
@@ -59,8 +59,8 @@ After the answers are saved, create a review pack:
 node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:guide \
   --frontend=/workspace/customer-frontend \
   --customer=/workspace/customer-backend \
-  --answers=/workspace/answers/acme-mobile.json \
-  --workspace=/workspace/reviews/acme-mobile
+  --answers=/workspace/answers/acme-clothing.json \
+  --workspace=/workspace/reviews/acme-clothing
 ```
 
 `builder:guide` returns the full solution, the approval-required plan, and
@@ -82,13 +82,10 @@ Before approval or generation, a new user can ask for a no-write dry run:
 node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:dry-run \
   --frontend=/workspace/customer-frontend \
   --customer=/workspace/customer-backend \
-  --answers=/workspace/answers/acme-mobile.json
+  --answers=/workspace/answers/acme-clothing.json
 ```
 
-For a Telco preset, the dry run explains that Telco is the active customer
-experience, Electronics is resolved as backend behavior, and only
-`mobileData` data pack is selected unless the user asks
-for Electronics or Combined.
+An Apparel preview lists the enabled storefront, its required backend modules and the selected customer data pack.
 
 The low-level command path still exists for auditability. From the `nodics.ai`
 repository root, provide explicit source roots:
@@ -105,7 +102,7 @@ Validate a solution without changing any repository:
 node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:validate \
   --frontend=/workspace/customer-frontend \
   --customer=/workspace/customer-backend \
-  --solution=/workspace/solutions/acme-telco.json
+  --solution=/workspace/solutions/acme-apparel.json
 ```
 
 Create an approval-required plan:
@@ -114,11 +111,11 @@ Create an approval-required plan:
 node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:plan \
   --frontend=/workspace/customer-frontend \
   --customer=/workspace/customer-backend \
-  --solution=/workspace/solutions/acme-telco.json
+  --solution=/workspace/solutions/acme-apparel.json
 ```
 
-A Telco solution selects `telco`; discovery and planning resolve `electronics`,
-`nodics.commerce`, and `nodics.foundation` transitively. Its declared composition
+The `apparel` customer preset selects the registered `agora` backend.
+Discovery follows its Commerce and Foundation dependencies. Its declared composition
 and customer data pack must also exist. The plan lists proposed relative
 operations and writes nothing. Save that JSON, then bind an external approval
 reference:
@@ -156,16 +153,13 @@ npm run verify:runtime
 `README.md` is for the beginner. `builder-handoff.json` is the
 machine-readable summary for future Builder, AI, or CI workflows.
 
-The same approved workflow supports Electronics, Telco, and Combined solutions.
-Telco resolves Electronics in its backend graph but generates the Telco frontend
-composition and Telco customer data pack. Combined generates the exact union of
-Apparel, Electronics, and Telco contributions.
+Each additional frontend uses the data packs declared by its source owner.
 
 Generated output is self-contained enough to boot its generated backend and
 starter storefront probes:
 
 ```bash
-cd /workspace/generated/reference-combined
+cd /workspace/generated/reference-commerce
 npm test
 npm run verify:runtime
 ```
@@ -176,9 +170,9 @@ Qualify a generated output after generation:
 node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:qualify \
   --frontend=/workspace/customer-frontend \
   --customer=/workspace/customer-backend \
-  --solution=/workspace/solutions/combined.json \
-  --plan=/workspace/plans/combined-approved.json \
-  --output=/workspace/generated/reference-combined
+  --solution=/workspace/solutions/commerce.json \
+  --plan=/workspace/plans/commerce-approved.json \
+  --output=/workspace/generated/reference-commerce
 ```
 
 Without `--reference-evidence`, the lock is qualified only as
@@ -228,16 +222,16 @@ property. This example intentionally chooses its own frontend and pack codes.
 {
   "applicationBuilder": {
     "frontends": [{"code":"STOREFRONT","role":"Retail"},{"code":"ADMIN","role":"Operations"}],
-    "compositions": [{"code":"mobile","frontend":"STOREFRONT","domains":["telco"],"rendererKeys":["retail.mobile.card"],"dataPacks":["mobileData"]}],
+    "compositions": [{"code":"clothing","frontend":"STOREFRONT","domains":["apparel"],"rendererKeys":["retail.clothing.card"],"dataPacks":["clothingData"]}],
     "presets": {
-      "telco": {
-        "label":"Mobile retail", "explanation":"A customer-selected mobile retail starter.",
-        "selected":["nodics.commerce","telco"], "domains":["TELCO"], "excluded":["apparel"],
-        "storefront":"STOREFRONT", "frontends":["STOREFRONT","ADMIN"], "composition":"mobile",
-        "routes":["/","/mobile"], "renderers":["retail.mobile.card"],
-        "rendererByDomain":{"telco":"retail.mobile.card"},
-        "stores":["mobileStore"], "catalogs":["mobileCatalog"], "packs":["mobileData"],
-        "packDomains":{"mobileData":"telco"}, "journeys":["mobile.discovery"],
+      "apparel": {
+        "label":"Clothing retail", "explanation":"A customer-selected clothing retail starter.",
+        "selected":["commerce","agora"], "domains":["APPAREL"], "excluded":[],
+        "storefront":"STOREFRONT", "frontends":["STOREFRONT","ADMIN"], "composition":"clothing",
+        "routes":["/","/clothing"], "renderers":["retail.clothing.card"],
+        "rendererByDomain":{"apparel":"retail.clothing.card"},
+        "stores":["clothingStore"], "catalogs":["clothingCatalog"], "packs":["clothingData"],
+        "packDomains":{"clothingData":"apparel"}, "journeys":["clothing.discovery"],
         "backendRuntimes":["PLATFORM","COMMERCE"],
         "market":{"country":"AE","locale":"en-AE","currency":"AED"}
       }
@@ -246,8 +240,8 @@ property. This example intentionally chooses its own frontend and pack codes.
 }
 ```
 
-The customer data module `modules/mobileData/package.json` declares its own name
-`mobileData` and `nodics.applicationBuilder.dataPack: true`. Missing that module
+The customer data module `modules/clothingData/package.json` declares its own name
+`clothingData` and `nodics.applicationBuilder.dataPack: true`. Missing that module
 or selecting an undeclared renderer fails planning. Changing the module name
 requires changing the explicit declaration and solution; no suffix convention
 can substitute for that ownership mapping. Markets and stores in this example

@@ -12,6 +12,41 @@ failure object. An unknown substage is omitted, never copied into the response.
 Private nRouter responses use only the registered status message, not custom
 exception text. The append-only status map preserves this suppression boundary.
 
+## Redemption And Outlet Selection
+
+The existing private Digital receiver approval scope `merchantRedemption` is
+bound to the current Operational receiver and signed tenant. A new business
+entry contains exactly `enterpriseCode` and `outletPolicy`. The outlet policy is
+`ENTERPRISE_ONLY` or `STORE_REQUIRED`. During signed EXPLICIT nImport adoption,
+nAuth supplies the receiver partition. Digital asks Profile for the current
+placement of every distinct Enterprise and refuses the selection if any belongs
+to another tenant, is unavailable or has multiple entries. At use, the original
+signed Enterprise selects its outlet policy. Digital rechecks Profile placement
+and the nAuth decision on each continuation. Historical records with a tenant
+field retain their exact entries and digest for replay and revocation. Their
+recorded partition must also match on business use. Selection never grants
+employee permissions, coupon consent or Store access. In Store-required mode
+the employee still needs one exact current Store grant and owner read. An
+Enterprise-only transaction still refuses caller-supplied outlet evidence.
+Customer eligibility and claim preserve their original purchased-unit checks.
+
+Axis registration describes the Operational Digital route synchronously. With
+the neutral Framework default, BackOffice may show the entry to an employee
+who holds `commerce.coupon.pos.redeem`. Opening it checks the signed tenant
+and Enterprise through Digital. An employee with only the navigation permission
+can see the label and will receive a refusal when the owner has no applicable
+decision. A disabled, remote or Staged receiver omits the entry.
+
+The default is inert without an active matching decision. Legacy
+`merchantRedemption.enabled: true` and its outlet setting apply only on
+acknowledged absence. Explicit merchant denial and explicit outlet opt-out
+remain enforceable; an outlet opt-out cannot downgrade an adopted Store-required
+scope. A mismatch, new adoption, drift or revocation refuses the current
+continuation. Digital, Store and Promotion recheck the same original decision.
+Only the in-flight Promotion action can link a vendor-side marker write to
+its signed issuer request. Existing markers, receipts, consent and provider
+qualifications remain separate, immutable evidence for original replay.
+
 ## Staff And Persisted Identity Admission
 
 `DefaultDigitalCommerceMerchantService.context` retains the original signed
@@ -197,9 +232,13 @@ guide for its separately authorized action CAS and user workflow.
 
 ## Qualified Outlet Increment
 
-`digitalCore.merchantRedemption.storeScope` defaults disabled/unqualified. Disabled
-policy rejects supplied storeCode instead of ignoring it. Qualified activation
-requires joint acceptance of Store, Profile scopes, Promotion and provider contracts.
+`digitalCore.merchantRedemption.storeScope.enabled` defaults to `null`. The
+Enterprise's adopted outlet policy determines whether a Store is required.
+Enterprise-only fulfillment rejects a supplied storeCode. An explicit false
+continues to refuse a Store-required transaction. Once Store scope is selected, the local
+Store owner checks the exact employee tenant's prepared model and private
+projection. An explicit false qualification continues to deny outlet reads.
+Activation still requires Store, Profile, Promotion and provider acceptance.
 
 GET `/merchant/redemptions/workspace` returns at most 100 live authorized Store
 choices using caller Store read permission and current Profile STORE ALLOW. Broader
@@ -226,13 +265,13 @@ executed but no receipt was saved, its original operation-key idempotency and
 reconciliation remain required. This is not an exactly-once external POS guarantee.
 Receipt correlation is the persisted redemption operation, not a new retry's
 transport correlation. Duplicate entitlements and conflicting receipt evidence
-fail closed. New receipt-authority/replay fixtures remain unexecuted.
+fail closed. The owner fixtures exercise original receipt binding and replay.
 
 Delivery evidence retains the outlet reference. Circa displays an outlet only from
 REDEEMED evidence with canonical Store reference and positive revision. No new
 purchase/debit or frontend authorization is introduced. Customize owning backend
-policy, Store data and Promotion restrictions through later layers. New outlet-scope
-and extended Circa history fixtures are authored, not executed acceptance.
+policy, Store data and Promotion restrictions through later layers. Isolated owner fixtures exercise outlet scope and Circa history. Installed
+merchant acceptance requires the reviewed original scope.
 
 Every merchant is a Profile enterprise. Its registered employees perform the
 merchant journey in Axis at `/commerce/coupons/fulfillment`. The Profile
@@ -277,14 +316,20 @@ not change attached asset carbon or invoke a refund.
 
 These owning operations support the future merchant POS integration boundary.
 External connectors, provider credentials and public POS qualification remain a
-separate integration task. The framework defaults merchant redemption off.
+separate integration task. Merchant redemption requires the approved Enterprise decision on the
+operational Digital owner or an explicitly configured compatibility selection
+after confirmed absence. Revocation denies further use.
 
 Validation: `test/digitalCommerceMerchantContract.test.js` and the connected Axis
 employee journey with persisted customer receipt history.
 
-Promotion retains canonical `TENANT_UPPERCASE_SHA256` issuance. A deployment may
-explicitly enable `promotion.legacyTokenHashPolicies` with
-`TENANT_COLON_UPPERCASE_SHA256` for previously issued coupons. Lookup stays inside
-Promotion and accepts exactly one matching purchased row. No plaintext lookup or
-reissue is performed. New Circa sample data uses the canonical digest; its project
-configuration enables compatibility for existing sample purchases.
+Promotion issues coupons using `TENANT_UPPERCASE_SHA256`. Its Framework default
+for `promotion.legacyTokenHashPolicies` also recognizes the historical
+`TENANT_COLON_UPPERCASE_SHA256` digest when looking up previously issued coupons.
+Merchant redemption accepts exactly one matching purchased row under the
+existing scope and lifecycle checks. New Circa Samples use the canonical digest.
+
+A deployment that needs canonical-only lookup can replace
+`promotion.legacyTokenHashPolicies` with `{ $config: "replace", value: [] }` in
+the consuming runtime. Lookup hashes the presented token and leaves issued
+coupons unchanged.

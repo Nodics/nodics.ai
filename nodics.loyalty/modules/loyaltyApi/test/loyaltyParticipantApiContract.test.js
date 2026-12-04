@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyApi/test/loyaltyParticipantApiContract @description Distinct access-token participant routes preserve identity and private command evidence. @layer test @owner loyaltyApi */
+/**
+ * @module loyaltyApi/test/loyaltyParticipantApiContract
+ * @description Distinct access-token participant routes preserve identity and private command evidence.
+ * @layer test
+ * @owner loyaltyApi
+ * @override Extend the loyaltyApi test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const routes = require("../src/router/routers").loyaltyApi;
 const controller = require("../src/controller/defaultLoyaltyInternalController");
@@ -73,7 +79,8 @@ test("test-credit command is platform-admin-only and defaults do not activate fu
   assert.deepEqual(route.accessGroups, ["platformAdministratorUserGroup"]);
   assert.equal(route.permission, "loyalty.wallet.testCredit");
   const defaults = require("../../loyaltyWallet/config/properties").loyalty.enterpriseTestCredits;
-  assert.equal(defaults.enabled, false); assert.deepEqual(defaults.allowedEnvironments, []);
+  assert.equal(defaults.enabled, null);
+  assert.equal(defaults.allowedEnvironments, null);
   const schemas = require("../../loyaltyWallet/src/schemas/schemas").loyaltyWallet;
   assert.equal(schemas.rewardTestCreditOperation.router.enabled, false);
   assert.equal(schemas.rewardTestCreditOperation.backoffice.enabled, false);
@@ -86,7 +93,7 @@ test("zero-only PUT preserves authority, delegates provisioning alone and propag
   assert.equal(route.method, "PUT"); assert.equal(route.key, "/admin/enterprise-test-wallets");
   assert.deepEqual(route.accessGroups, ["platformAdministratorUserGroup"]);
   assert.equal(route.permission, "loyalty.wallet.testCredit");
-  assert.equal(require("../../loyaltyWallet/config/properties").loyalty.enterpriseTestCredits.provisioningEnabled, false);
+  assert.equal(require("../../loyaltyWallet/config/properties").loyalty.enterpriseTestCredits.provisioningEnabled, null);
   const auth = { principalType: "human", tokenType: "access", tenant: "tenant", entCode: "default", loginId: "admin" };
   const payload = { enterpriseCode: "TARGET", programCode: "program", rewardTypeCode: "points", reason: "Reviewed test setup", confirmed: true };
   let calls = 0, cache, refuse = false;

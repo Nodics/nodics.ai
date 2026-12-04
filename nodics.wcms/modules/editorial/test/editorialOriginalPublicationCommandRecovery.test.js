@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/editorialOriginalPublicationCommandRecovery @description Qualifies original rollback/withdrawal identity through actual lifecycle, source/target services and managed persistence owners, using isolated approved-source and repository ports. @layer test @owner editorial */
+/**
+ * @module editorial/test/editorialOriginalPublicationCommandRecovery
+ * @description Qualifies original rollback/withdrawal identity through actual lifecycle, source/target
+ *   services and managed persistence owners, using isolated approved-source and repository ports.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { lifecycleFixture } = require('./helpers/editorialPublicationLifecycleFixture');

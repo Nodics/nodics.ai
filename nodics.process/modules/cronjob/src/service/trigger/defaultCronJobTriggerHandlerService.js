@@ -168,19 +168,23 @@ module.exports = {
         } else if (jobDetail.startNode) {
             let serviceName = jobDetail.startNode.substring(0, jobDetail.startNode.indexOf('.'));
             let functionName = jobDetail.startNode.substring(jobDetail.startNode.indexOf('.') + 1, jobDetail.startNode.length);
-            SERVICE[serviceName][functionName]({
-                job: request.job,
-                definition: request.definition,
-                authData: request.authData
-            }).then(success => {
+            let dispatched;
+            try {
+                dispatched = SERVICE[serviceName][functionName]({
+                    job: request.job,
+                    definition: request.definition,
+                    authData: request.authData
+                });
+            } catch (error) {
+                process.error(request, response, error);
+                return;
+            }
+            Promise.resolve(dispatched).then(success => {
                 response.success = success;
                 process.nextSuccess(request, response);
-            }).catch(error => {
-                process.error(request, response, error);
-            });
+            }).catch(error => process.error(request, response, error));
         } else if (jobDetail.internal) {
-            let uri = this.prepareInternalURL(request.definition);
-            SERVICE.DefaultModuleService.fetch(uri).then(success => {
+            Promise.resolve().then(() => SERVICE.DefaultModuleService.fetch(this.prepareInternalURL(request.definition))).then(success => {
                 response.success = success;
                 process.nextSuccess(request, response);
             }).catch(error => {
@@ -258,7 +262,7 @@ module.exports = {
         return dms.invokeModule({
             moduleName: 'workflow', connectionName: target, local: false, targetAuthority,
             methodName: 'POST', apiName: '/internal/triggers/' + encodeURIComponent(triggerCode) + '/fire',
-            tenant: definition.tenant, requireInternalAuth: true, followRedirects: false,
+            tenant: definition.tenant, requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false,
             header: { 'x-enterprise-code': authData.entCode },
             requestBody: runtimeOperation, maxAttempts: 1
         });
@@ -273,7 +277,12 @@ module.exports = {
     prepareInternalURL: function (definition) {
         let jobDetail = definition.jobDetail.internal;
         let useNode = jobDetail.connectionType === 'node';
+        if (!jobDetail.module || !SERVICE.DefaultModuleService.isModuleEndpointAvailable({ moduleName: jobDetail.module, connectionName: jobDetail.connectionName })) {
+            throw new CLASSES.NodicsError('ERR_JOB_00008', 'Selected internal job endpoint is unavailable');
+        }
         return SERVICE.DefaultModuleService.buildRequest({
+            secureTransport: { required: true },
+            followRedirects: false,
             connectionType: jobDetail.connectionType || 'abstract',
             connectionName: jobDetail.connectionName,
             nodeId: useNode ? (jobDetail.nodeId || CONFIG.get('nodeId')) : undefined,
@@ -283,9 +292,7 @@ module.exports = {
             requestBody: jobDetail.body || {},
             responseType: true,
             timeoutMs: jobDetail.timeoutMs,
-            header: {
-                Authorization: 'Bearer ' + NODICS.getInternalAuthToken(definition.tenant)
-            }
+            header: SERVICE.DefaultModuleService.buildInternalAuthorizationHeader({ tenant: definition.tenant })
         });
     },
 
@@ -423,26 +430,24 @@ module.exports = {
      * @param {Object} process Pipeline process controller.
      * @returns {void}
      */
-    handleErrorEnd: function (request, response, process) {
+    handleErrorEnd: async function (request, response, process) {
         this.LOG.error('Request has been processed and got errors');
         let definition = request.definition;
         if (definition.jobDetail && definition.jobDetail.errorNode) {
-            let errorNode = definition.jobDetail.errorNode;
-            let serviceName = errorNode.substring(0, errorNode.indexOf('.'));
-            let functionName = errorNode.substring(errorNode.indexOf('.') + 1, errorNode.length);
-            SERVICE[serviceName][functionName]({
-                job: request.job,
-                definition: definition,
-                errors: response.error
-            }).then(success => {
-                this.handleError(request, response, process);
-            }).catch(error => {
-                response.error.add(error);
-                this.handleError(request, response, process);
-            });
-        } else {
-            this.handleError(request, response, process);
+            const errorNode = definition.jobDetail.errorNode;
+            try {
+                const serviceName = errorNode.substring(0, errorNode.indexOf('.'));
+                const functionName = errorNode.substring(errorNode.indexOf('.') + 1);
+                await SERVICE[serviceName][functionName]({
+                    job: request.job,
+                    definition,
+                    errors: response.error
+                });
+            } catch (handlerError) {
+                response.error?.add?.(handlerError);
+            }
         }
+        this.handleError(request, response, process);
     },
 
     /**

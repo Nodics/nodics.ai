@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nbpm/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/bpmDocumentationPageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner nbpm
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {

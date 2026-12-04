@@ -1,0 +1,10 @@
+{
+  "newPageTitle": "New page",
+  "pageNameLabel": "Page name",
+  "pageNameHelp": "Use a name your team will recognise in the page library.",
+  "createdMessage": "Page draft saved. Continue with the saved page to edit it and prepare it for publication.",
+  "continueLabel": "Continue with saved page",
+  "knownSavedMessage": "Continue in the saved-page editor to change this saved page.",
+  "changedAfterCreationMessage": "This form has edits after the saved version. These entries remain here while you inspect the saved copy.",
+  "publicationUnconfirmedMessage": "The publication outcome is unconfirmed. Inspect the original request in Publishing before taking another action."
+}

@@ -13,10 +13,11 @@
 "use strict";
 /**
  * @module commsApi/test/communicationIntegrationAuthority
- * @description Covers signed source-module admission, tenant/permission refusal,
- * private intent retry isolation and effective later-layer facade overrides.
+ * @description Covers signed source-module admission, tenant/permission refusal, private intent retry
+ *   isolation and effective later-layer facade overrides.
  * @layer test
  * @owner commsApi
+ * @override Extend the commsApi test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -102,6 +103,25 @@ test("configured source names cannot impersonate another signed module", () => {
   assert.deepEqual(effects, []);
 });
 
+test("stored receiver selection is separate from signed source admission", async () => {
+  CONFIG.get = () => ({ trustedSourceModules: [] });
+  const owner = SERVICE.DefaultCommunicationRuntimeService;
+  let allowed = true;
+  owner.sourceApproval = async (original, source, scope) => {
+    assert.equal(original.authData.tenant, "test");
+    assert.equal(source, "profile");
+    assert.equal(scope, "intentSources");
+    return () => {
+      if (!allowed) throw new Error("Revoked");
+    };
+  };
+  assert.equal((await facade.requestCommunication(request())).status, "QUEUED");
+  assert.throws(() => facade.requestCommunication(request("order")), /ERR_COMMS_INTEGRATION_CONTEXT/);
+  allowed = false;
+  await assert.rejects(facade.requestCommunication(request()), /ERR_COMMS_INTEGRATION_CONTEXT/);
+  assert.deepEqual(effects, [["request", "profile", "test"]]);
+});
+
 test("human, missing module, wildcard-only permission and tenant drift reject before effects", () => {
   for (const change of [
     { principalType: "human" },
@@ -165,9 +185,11 @@ function resolutionRequest() {
     status: "UNCERTAIN", revision: 4, attempt: 1 }];
   CONFIG.get = () => ({ trustedSourceModules: ["eWaste", "profile"], maximumAttempts: 3 });
   SERVICE.DefaultLoggerService.assertSensitiveRequest = () => {};
+  SERVICE.DefaultCommunicationCoreService = require("../../commsCore/src/service/defaultCommunicationCoreService");
   global.FACADE = { DefaultCommunicationApiFacade: facade };
   Object.assign(SERVICE.DefaultCommunicationRuntimeService, {
     resolveUncertain: runtime.resolveUncertain,
+    context: runtime.context,
     read: async () => structuredClone(intents[0]),
     update: async (context, current, changes) => {
       effects.push(["resolve", changes]);

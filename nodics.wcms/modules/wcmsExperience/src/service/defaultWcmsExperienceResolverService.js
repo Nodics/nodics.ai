@@ -9,6 +9,8 @@
 
  */
 
+const settings = require('./defaultWcmsExperienceSettingsService');
+
 /**
  * @module wcmsExperience/service/defaultWcmsExperienceResolverService
  * @description Resolves published CMS experience placements into storefront-safe slots.
@@ -19,8 +21,8 @@
 module.exports = {
     /** Resolves experience slots for a request. @param {Object} request Nodics request. @returns {Promise<Object>} Resolved experience payload. */
     resolve: function (request) {
+        if (!this.isEnabled(request?.tenant)) return Promise.reject(this.error('ERR_WCMS_EXPERIENCE_RESOLVER_DISABLED', 'WCMS Experience resolver is disabled.'));
         let context = this.normalizeContext(request);
-        if (!this.isEnabled()) return Promise.reject(this.error('ERR_WCMS_EXPERIENCE_RESOLVER_DISABLED', 'WCMS Experience resolver is disabled.'));
         let validation = this.validateContext(context);
         if (!validation.valid) return Promise.reject(this.error('ERR_WCMS_EXPERIENCE_INPUT_INVALID', validation.message));
         return SERVICE.DefaultWcmsExperienceProjectionService.findPlacements(context)
@@ -28,31 +30,31 @@ module.exports = {
     },
 
     /** Returns whether the resolver is enabled. @returns {boolean} Enabled state. */
-    isEnabled: function () {
-        let config = this.config();
-        return config.enabled !== false && (!config.resolver || config.resolver.enabled !== false);
+    isEnabled: function (tenant) {
+        const config = this.config(tenant);
+        return config.enabled === true && config.resolver?.enabled === true;
     },
 
     /** Returns WCMS Experience configuration. @returns {Object} Configuration. */
-    config: function () {
-        return typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('wcmsExperience') || {}) : {};
+    config: function (tenant) {
+        return settings.current().config(tenant);
     },
 
     /** Normalizes resolver context from request. @param {Object} request Nodics request. @returns {Object} Context. */
     normalizeContext: function (request) {
         let input = request && request.experience ? request.experience : {};
-        let defaults = (this.config().resolver || {});
+        let defaults = (this.config(request?.tenant).resolver || {});
         const context = {
             tenant: request && request.tenant,
             authData: request && request.authData,
             site: this.string(input.site),
             pageType: this.string(input.pageType),
-            targetType: this.string(input.targetType || defaults.fallbackTargetType || 'DEFAULT').toUpperCase(),
-            targetCode: this.string(input.targetCode || defaults.fallbackTargetCode || '*'),
-            locale: this.string(input.locale || defaults.defaultLocale || 'en-US'),
+            targetType: this.string(input.targetType || settings.current().text(defaults, 'fallbackTargetType', 'ERR_WCMS_EXPERIENCE_INPUT_INVALID')).toUpperCase(),
+            targetCode: this.string(input.targetCode || settings.current().text(defaults, 'fallbackTargetCode', 'ERR_WCMS_EXPERIENCE_INPUT_INVALID')),
+            locale: this.string(input.locale || settings.current().text(defaults, 'defaultLocale', 'ERR_WCMS_EXPERIENCE_INPUT_INVALID')),
             region: this.string(input.region),
-            channel: this.string(input.channel || defaults.defaultChannel || 'web'),
-            device: this.string(input.device || defaults.defaultDevice || 'desktop'),
+            channel: this.string(input.channel || settings.current().text(defaults, 'defaultChannel', 'ERR_WCMS_EXPERIENCE_INPUT_INVALID')),
+            device: this.string(input.device || settings.current().text(defaults, 'defaultDevice', 'ERR_WCMS_EXPERIENCE_INPUT_INVALID')),
             customerSegments: Array.isArray(input.customerSegments) ? input.customerSegments.map(item => this.string(item)).filter(Boolean) : [],
             previewMode: input.previewMode === true,
             now: input.now ? new Date(input.now) : new Date()
@@ -84,15 +86,17 @@ module.exports = {
         let fallback = active.filter(placement => this.matchesFallback(context, placement));
         let selected = this.selectPlacements(exact, fallback);
         selected = selected.slice().sort((left, right) => this.comparePlacements(left, right));
-        const limits = this.config().resolver || {};
-        if (selected.length > Number(limits.maxComponents || 200) || new Set(selected.map(item=>item.slot)).size > Number(limits.maxSlots || 20))
+        const limits = this.config(context.tenant).resolver || {};
+        const maximumSlots = settings.current().bound(limits, 'maxSlots');
+        if (selected.length > settings.current().bound(limits, 'maxComponents') ||
+            new Set(selected.map(item => item.slot || 'default')).size > maximumSlots)
             throw this.error('ERR_WCMS_EXPERIENCE_INPUT_INVALID','Experience resolution exceeds configured bounds');
         return {
             site: context.site,
             pageType: context.pageType,
             release: this.release(selected),
             indexVersion: this.indexVersion(selected),
-            slots: this.groupSlots(selected),
+            slots: this.groupSlots(selected, context.tenant),
             diagnostics: {
                 matched: exact.length > 0,
                 fallbackUsed: exact.length === 0 && fallback.length > 0,
@@ -134,9 +138,9 @@ module.exports = {
 
     /** Determines fallback target match. @param {Object} context Context. @param {Object} placement Placement. @returns {boolean} Fallback match. */
     matchesFallback: function (context, placement) {
-        let defaults = (this.config().resolver || {});
-        return placement.targetType === (defaults.fallbackTargetType || 'DEFAULT') &&
-            placement.targetCode === (defaults.fallbackTargetCode || '*');
+        let defaults = (this.config(context.tenant).resolver || {});
+        return placement.targetType === (settings.current().text(defaults, 'fallbackTargetType', 'ERR_WCMS_EXPERIENCE_INPUT_INVALID')) &&
+            placement.targetCode === (settings.current().text(defaults, 'fallbackTargetCode', 'ERR_WCMS_EXPERIENCE_INPUT_INVALID'));
     },
 
     /** Compares placements by specificity, priority, updatedAt, and code. @param {Object} left Left. @param {Object} right Right. @returns {number} Sort result. */
@@ -151,17 +155,25 @@ module.exports = {
     },
 
     /** Groups placements into renderer-safe slots. @param {Array<Object>} placements Selected placements. @returns {Object} Slot map. */
-    groupSlots: function (placements) {
+    groupSlots: function (placements, tenant) {
+        const budget = this.componentBudget(tenant);
         return placements.reduce((slots, placement) => {
             let slot = placement.slot || 'default';
             slots[slot] = slots[slot] || [];
-            slots[slot].push(this.toSlotComponent(placement));
+            slots[slot].push(this.toSlotComponent(placement, budget));
             return slots;
         }, {});
     },
 
+    /** Counts roots and descendants across every slot in this resolution. */
+    componentBudget: function (tenant) {
+        const resolver = this.config(tenant).resolver;
+        return { remaining: settings.current().bound(resolver, 'maxComponents'), maxDepth: settings.current().bound(resolver, 'maxDepth') };
+    },
+
     /** Projects placement into a storefront-safe component contract. @param {Object} placement Placement. @returns {Object} Component payload. */
-    toSlotComponent: function (placement) {
+    toSlotComponent: function (placement, budget = this.componentBudget()) {
+        if (--budget.remaining < 0) throw this.error('ERR_WCMS_EXPERIENCE_INPUT_INVALID', 'Experience resolution exceeds configured bounds');
         return {
             placementCode: placement.code,
             componentCode: placement.componentCode || placement.component,
@@ -169,17 +181,17 @@ module.exports = {
             contractVersion: Number(placement.contractVersion ?? 1),
             properties: Object.assign({}, placement.properties || {}),
             media: Array.isArray(placement.media) ? placement.media.slice() : [],
-            components: this.projectChildren(placement.components || [], 0)
+            components: this.projectChildren(placement.components || [], 0, budget)
         };
     },
 
     /** Projects nested approved CMS components with bounded depth and renderer-safe fields only. */
-    projectChildren: function (items, depth) {
-        const limits=this.config().resolver || {};
-        if (!Array.isArray(items) || items.length > Number(limits.maxComponents || 200) || depth > Number(limits.maxDepth || 10))
+    projectChildren: function (items, depth, budget = this.componentBudget()) {
+        if (!Array.isArray(items) || items.length > budget.remaining || (items.length && depth >= budget.maxDepth))
             throw this.error('ERR_WCMS_EXPERIENCE_INPUT_INVALID','Nested experience exceeds configured bounds');
+        budget.remaining -= items.length;
         return items.map(item=>({componentCode:item.code,rendererKey:item.renderer,contractVersion:Number(item.rendererContractVersion??1),
-            slot:item.slot,properties:{...(item.properties || {})},media:Array.isArray(item.media)?item.media:[],components:this.projectChildren(item.components || [],depth+1)}));
+            slot:item.slot,properties:{...(item.properties || {})},media:Array.isArray(item.media)?item.media:[],components:this.projectChildren(item.components || [], depth + 1, budget)}));
     },
 
     /** Resolves release from selected placements. @param {Array<Object>} placements Selected placements. @returns {string|null} Release. */

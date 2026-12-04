@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationPublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner workflow
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation publication state metadata. */
 module.exports = {
   "record0": {

@@ -35,6 +35,7 @@ let mediaQuery;
 global.CONFIG = { get: (key) => key === 'media' ? { cleanup: { passiveRetentionDays: 1, cleanupApprovalRequired: true } } : undefined };
 global.CLASSES = { NodicsError: class NodicsError extends Error { constructor(code, message) { super(message); this.code = code; } } };
 global.SERVICE = {
+    DefaultMediaLifecycleCoordinationService: require('../src/service/storage/defaultMediaLifecycleCoordinationService'),
     DefaultMediaService: {
         get: (request) => {
             mediaQuery = request.query;
@@ -61,6 +62,17 @@ global.SERVICE = {
     const now = '2026-01-03T00:00:00.000Z';
     await assert.rejects(service.previewCandidates({ now, mediaCode: { $ne: '' } }), { code: 'ERR_MED_00025' });
     await assert.rejects(service.runRetentionCleanup({ now, candidateCode: { $ne: '' } }), { code: 'ERR_MED_00025' });
+    const candidateReader = SERVICE.DefaultMediaCleanupCandidateService.get;
+    const candidate = (await candidateReader({ query: {} })).result[0];
+    for (const changes of [{ purgeEligibleAt: 'invalid' }, { purgeEligibleAt: '2030-01-01T00:00:00Z' },
+        { legalHold: true }, { code: 'other' }, { active: false }, { status: 'CLEANED' }]) {
+        SERVICE.DefaultMediaCleanupCandidateService.get = async () => ({ result: [{ ...candidate, ...changes }] });
+        await assert.rejects(service.runRetentionCleanup({ now, candidateCode: candidate.code }), { code: 'ERR_MED_00019' });
+    }
+    SERVICE.DefaultMediaCleanupCandidateService.get = candidateReader;
+    await assert.rejects(service.runRetentionCleanup({ now: null }), { code: 'ERR_MED_00019' });
+    assert.deepStrictEqual(removed, []);
+    assert.deepStrictEqual(savedCandidates, []);
     let preview = await service.previewCandidates({ now, mediaCode: 'product-image-old' });
     assert.strictEqual(mediaQuery.code, 'product-image-old', 'a scoped preview must query the exact Media code');
     assert.strictEqual(preview.previewOnly, true, 'preview must be dry-run only');
@@ -113,6 +125,8 @@ global.SERVICE = {
     assert.strictEqual(cleanup.failed, 1, 'an unacknowledged removal must not report success');
     assert.strictEqual(savedCandidates.at(-1).status, 'CLEANUP_FAILED');
     assert(manifest.sections.mediaCleanupRetentionJob, 'media cleanup retention job must be declared in media manifest');
+    assert.strictEqual(jobData.record1.active, false, 'Retention cleanup starts inactive pending a reviewed schedule');
+    assert.strictEqual(jobData.record1.runOnInit, false, 'Installing a release must not run retention cleanup');
     assert.strictEqual(jobData.record1.jobDetail.internal.module, 'media', 'cleanup job must call Media module');
     assert.strictEqual(jobData.record1.jobDetail.internal.uri, '/cleanup/retention/run', 'cleanup job must call retention cleanup route');
     assert.strictEqual(jobHeader.cronjob.mediaCleanupRetentionJob.options.schemaName, 'cronJob', 'cleanup job header must install Cron job');

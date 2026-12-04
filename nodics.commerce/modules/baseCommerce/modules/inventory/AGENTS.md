@@ -34,9 +34,11 @@ read/write access point below remove, independent HTTP schema guards, existing
 group maps and application-owned exact memberships. Do not apply it to broad
 tenant/operational policies, reservations, warehouses or publication storage.
 
-Keep Store-specific `publication.delivery.rootCodesByStore` exact and fail-closed.
-Do not union another Store's roots or fall back to mutable policy when a mapped
-root is unavailable. Preserve legacy `rootCodes` when no map is supplied.
+Resolve Store rollout from the approved nPublish `publicationDeliveryPolicy`
+record for this owner. Keep the exact tenant, Store and root set. Revoked,
+unavailable and changed approvals refuse delivery. A previously unselected
+Store retains its ordinary workflow. Keep rollout flags and root lists out
+of layered properties.
 
 - Follow `../../../../../AGENTS.md` and `../../../../../nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`.
 - Follow ancestor contracts and read local guidance.
@@ -67,7 +69,9 @@ is separate from isolated source tests.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared categories `commerceManagement`, `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 See [publication qualification](llm/contracts/README.md#publication-qualification-boundary):
@@ -106,3 +110,11 @@ merchant binding. Preserve the signed Customer namespace, typed owner and actor;
 never substitute merchant identity into the bearer. Changed owner, merchant,
 headers or in-flight context refuse before stock access. Same-enterprise legacy
 admission and atomic balance/hold/movement requirements remain unchanged.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.inventory.accessDefinitions` and `data.dataReleases.contributionDefaults.inventory.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

@@ -9,8 +9,16 @@
 
  */
 "use strict";
-/** @module checkoutCore/test/checkoutAuctionContract @description Exercises persisted auction handoff, Payment adoption and recovery with actual owner services and isolated generated storage/remote funds. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutAuctionContract
+ * @description Exercises persisted auction handoff, Payment adoption and recovery with actual owner services
+ *   and isolated generated storage/remote funds.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
+const { installCartWriteClaimFixture } = require('../../cart/test/helpers/cartWriteClaimFixture');
 const checkout = require("../src/service/defaultCheckoutAuctionService");
 const controller = require("../src/controller/defaultCheckoutAuctionController");
 const portsOwner = require("../src/service/defaultCheckoutPlacementPortsService");
@@ -36,7 +44,8 @@ function fixture(t, enterprise = false) {
     ...clone(require("../../../../payment/modules/paymentProviders/modules/loyaltyRewardProvider/config/properties")),
     ...clone(require("../../../../payment/modules/paymentMethods/modules/loyaltyRewardPayment/config/properties")),
     bidding: { ...clone(require("../../../../bidding/config/properties").bidding), enabled: true,
-      stores: { store: { enterpriseCode: "merchant", currency: "POINTS", locale: "en" } } }, runtimeRole: "COMMERCE" };
+      stores: { store: { enterpriseCode: "merchant", currency: "POINTS", locale: "en" } } },
+    runtimeRole: { code: "COMMERCE", publication: "OPERATIONAL" } };
   const ownerRef = { module: "profile", schema: enterprise ? "enterprise" : "customer", code: enterprise ? "buyer-enterprise" : "buyer" };
   const auth = { tenant: "T", principalType: enterprise ? "human" : "customer", tokenType: "access",
     enterpriseCode: "buyer-enterprise", principalId: "buyer", loginId: "buyer" };
@@ -52,14 +61,21 @@ function fixture(t, enterprise = false) {
   const rows = {}, effects = [], state = { lostCapture: false, fakeReceipt: false, deny: false };
   global.CONFIG = { get: key => properties[key] };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
-  global.UTILS = { createModelName: value => value };
+  global.UTILS = { ...require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), createModelName: value => value };
   global.NODICS = { getModels: () => ({ checkoutAuctionCommitment: { primaryKey: "code", compareAndSetItem() {}, rawSchema: {} } }) };
   global.FACADE = { DefaultCartCustomerFacade: participant };
   global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) }, DefaultCheckoutAuctionService: checkout, DefaultCheckoutPlacementPortsService: portsOwner,
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection, DefaultCheckoutAuctionService: checkout, DefaultCheckoutPlacementPortsService: portsOwner,
+    DefaultFulfillmentCheckoutDeliveryService: {
+      select: async () => ({ shippingMethod: "COLLECT", deliveryReference: "test-original-delivery" }),
+      retained: async (_request, _scope, original) => original,
+    },
+    DefaultCheckoutBundleRecoveryService: require("../src/service/defaultCheckoutBundleRecoveryService"),
     DefaultOrderPlacementService: placement, DefaultCartOperationService: cart, DefaultNegotiatedPriceService: pricing,
     DefaultCheckoutCompensationRecoveryService: require("../src/service/defaultCheckoutCompensationRecoveryService"),
     DefaultExactAmountService: exact, DefaultBiddingAuctionService: auctions, DefaultBiddingService: bidOwner,
+    DefaultBiddingStorePolicyService: {
+      ...require("../../../../bidding/src/service/defaultBiddingStorePolicyService"), read: async () => null },
     DefaultBiddingIdentityService: identity, DefaultBiddingAuctionFundsEvidenceService: bidProof,
     DefaultBiddingAuctionPortsService: require("../../../../bidding/src/service/defaultBiddingAuctionPortsService"),
     DefaultStoreContextService: require("../../../../baseCommerce/modules/store/src/service/defaultStoreContextService"),
@@ -80,22 +96,22 @@ function fixture(t, enterprise = false) {
     rows[name] = [];
     SERVICE["Default" + name + "Service"] = {
       get: async request => { const result = clone(rows[name].filter(row => match(row, request.query)));
-        return { code: "SUC_READ", result, count: result.length }; },
+        return { code: "SUC_FIND_00000", result, count: result.length }; },
       save: async request => {
         if (rows[name].some(row => row.code === request.model.code)) throw Error("duplicate identity");
         if (name === "CheckoutAuctionCommitment" && request.model.revision === undefined) request.model.revision = 1;
-        rows[name].push(clone(request.model)); return { code: "SUC_SAVE", result: clone(request.model) };
+        rows[name].push(clone(request.model)); return { code: "SUC_SAVE_00000", result: clone(request.model) };
       },
       update: async request => {
         const row = rows[name].find(row => match(row, request.query));
         if (row) Object.assign(row, clone(request.model.$set || request.model), { revision: row.revision + 1 });
-        return { code: "SUC_UPDATE", result: { matchedCount: row ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
       }
     };
   }
   rows.BiddingAuctionRound.push(round);
   const receipts = new Map();
-  SERVICE.DefaultModuleService = { invokeModule: async call => {
+  SERVICE.DefaultModuleService = { isLocalModuleActive: name => name === "bidding" || name === "checkoutCore", invokeModule: async call => {
     if (call.moduleName === "profile") return call.apiName === "/customer/identity"
       ? { contractVersion: 1, tenant: "T", enterpriseCode: "buyer-enterprise", customer: { code: "buyer", loginId: "buyer" } }
       : { principalCode: "buyer", scopes: [{ scopeType: "ENTERPRISE", scopeCode: "buyer-enterprise" }], deniedScopes: state.deny ? [{ scopeType: "GLOBAL", scopeCode: "*" }] : [] };
@@ -136,6 +152,7 @@ function fixture(t, enterprise = false) {
     return { ...request(), idempotencyKey: "original-placement", payload: { ...prepared, confirmed: true,
       paymentMethod: "LOYALTY_REWARD" } };
   }
+  installCartWriteClaimFixture();
   return { request, bind, rows, effects, state, round, bid, ownerRef, properties };
 }
 
@@ -313,7 +330,7 @@ test("cancellation reconciliation reads the retained purchaser Payment partition
   assert.equal(reads[0].query.ownerId, f.bid.buyerId);
   assert.deepEqual(f.effects, ["release"]);
 
-  paymentService.get = async () => ({ code: "SUC_READ", count: 1,
+  paymentService.get = async () => ({ code: "SUC_FIND_00000", count: 1,
     result: [{ ...f.rows.PaymentTransactionEntry[0], enterpriseCode: "foreign" }] });
   const unconfirmed = await checkout.reconcile(f.request(), { round: f.round });
   assert.notEqual(unconfirmed.fundsReconciled, true);
@@ -475,9 +492,9 @@ function managedCommitment(f) {
   SERVICE.DefaultModelValidatorService={validateMandate:async()=>true,validateDataType:async()=>true};
   NODICS.getModels=()=>({checkoutAuctionCommitment:model});
   SERVICE.DefaultCheckoutAuctionCommitmentService={
-    get:async r=>{const result=await model.getItems(r);return{code:'SUC_READ',result,count:result.length};},
-    save:async r=>{r={...r,schemaModel:model};concurrency.initializeSave(r);await timestamp.setUpdatedTimestamp(r,{});return{code:'SUC_SAVE',result:await initializer.persistModel(r)};},
-    update:async r=>{r={...r,schemaModel:model};await timestamp.setUpdatedTimestamp(r,{});return{code:'SUC_UPDATE',result:await update.persistUpdates(r)};}
+    get:async r=>{const result=await model.getItems(r);return{code:'SUC_FIND_00000',result,count:result.length};},
+    save:async r=>{r={...r,schemaModel:model};concurrency.initializeSave(r);await timestamp.setUpdatedTimestamp(r,{});return{code:'SUC_SAVE_00000',result:await initializer.persistModel(r)};},
+    update:async r=>{r={...r,schemaModel:model};await timestamp.setUpdatedTimestamp(r,{});return{code:'SUC_UPD_00000',result:await update.persistUpdates(r)};}
   };
   return state;
 }
@@ -516,7 +533,8 @@ function activatedProductSku(f) {
  const reader=require('../../../../baseCommerce/modules/product/src/service/defaultProductDiscoveryService');
  SERVICE.DefaultProductDiscoveryService={...reader};
  const version='a'.repeat(64),state={calls:0,foreign:false,missingVariant:false,observed:[]};
- f.properties.product={discovery:{activationService:'TestActivatedProduct',activationScopes:[{tenant:'T',storeCode:'store'}],projectionStoreFallback:false}};
+ f.properties.product=structuredClone(require('../../../../baseCommerce/modules/product/config/properties').product);
+ Object.assign(f.properties.product.discovery,{activationService:'TestActivatedProduct',activationScopes:[{tenant:'T',storeCode:'store'}],projectionStoreFallback:false});
  SERVICE.TestActivatedProduct={activeVersions:async request=>{
    state.observed.push({storeCode:request.storeCode,locale:request.locale,enterpriseCode:request.enterpriseCode});return[version];
  }};
@@ -570,15 +588,28 @@ test('historical auction participant metadata is not backfilled or used as Payme
  assert.equal(cart.assertOwner(admitted.request,f.rows.Cart[0]),f.rows.Cart[0]);
  assert.deepEqual({cart:f.rows.Cart,entries:f.rows.CartEntry},before);assert.deepEqual(f.effects,[]);
 });
-test('auction creation selects exact governed jurisdiction without changing defaults or retained Cart',async t=>{
+test('declarative Cart jurisdiction uses the admitted auction and the effective Store', t => {
+ const f=fixture(t,true), scope={tenant:'T',enterpriseCode:'merchant'};
+ f.properties.checkoutCore.auction.cartContexts={store:{jurisdiction:'APPROVED_POINTS'}};
+ const store={enterpriseCode:'merchant',currency:'POINTS'};
+ assert.deepEqual(checkout.cartContext(scope,f.round,store),{jurisdiction:'APPROVED_POINTS'});
+ assert.throws(()=>checkout.cartContext({...scope,tenant:'other'},f.round,store),/selected Store/);
+ assert.throws(()=>checkout.cartContext(scope,f.round,{...store,currency:'USD'}),/selected Store/);
+});
+test('auction creation pins the effective configured jurisdiction without changing Cart defaults',async t=>{
  const f=fixture(t,true),defaultJurisdiction=f.properties.cart.customerApi.defaultJurisdiction;
  f.properties.checkoutCore.auction.cartContexts={store:{tenant:'T',enterpriseCode:'merchant',currency:'POINTS',jurisdiction:'APPROVED_POINTS'}};
  await f.bind();assert.equal(f.rows.Cart[0].jurisdiction,'APPROVED_POINTS');assert.equal(f.properties.cart.customerApi.defaultJurisdiction,defaultJurisdiction);
- f.rows.Cart[0].jurisdiction='ORIGINAL';const before=clone(f.rows.Cart[0]);
+ assert.equal(f.rows.CheckoutAuctionCommitment[0].cartJurisdiction,'APPROVED_POINTS');
+ const before=clone(f.rows.Cart[0]);
+ f.properties.checkoutCore.auction.cartContexts.store.jurisdiction='CHANGED_POLICY';
  await checkout.prepare(f.request(),{round:f.round,idempotencyKey:'selection-key:checkout'});
  assert.deepEqual(f.rows.Cart[0],before);assert.deepEqual(f.effects,[]);
  const context=await checkout.partition(await participant.resolveContext({...f.request(),cartCode:before.code},'commerce.cart.own'));
  await assert.rejects(cart.create({...context,payload:{cartCode:before.code,jurisdiction:'APPROVED_POINTS'}}),/immutable/);
+ f.rows.Cart.splice(0);
+ await checkout.prepare(f.request(),{round:f.round,idempotencyKey:'selection-key:checkout'});
+ assert.equal(f.rows.Cart[0].jurisdiction,'APPROVED_POINTS');
 });
 for(const field of ['tenant','enterpriseCode','currency','jurisdiction'])test('auction context rejects wrong '+field+' before creation',async t=>{
  const f=fixture(t,true),selection={tenant:'T',enterpriseCode:'merchant',currency:'POINTS',jurisdiction:'APPROVED_POINTS'};
@@ -586,6 +617,63 @@ for(const field of ['tenant','enterpriseCode','currency','jurisdiction'])test('a
  await assert.rejects(checkout.prepare(f.request(),{round:f.round,idempotencyKey:'selection-key:checkout'}));
  assert.equal(f.rows.Cart.length,0);assert.equal(f.rows.CheckoutAuctionCommitment.length,0);assert.deepEqual(f.effects,[]);
 });
+test('adopted Tax jurisdiction remains pinned across missing-Cart recovery and change', async t => {
+ const f = fixture(t, true);
+ const store = { storeCode: 'store', enterpriseCode: 'merchant', currency: 'POINTS', taxRootCode: 'approvedTax' };
+ let ownerReads = 0;
+ SERVICE.DefaultBiddingStorePolicyService = {
+   selected: async () => structuredClone(store),
+   isGoverned: entry => entry?.taxRootCode === store.taxRootCode,
+   jurisdiction: async () => { ownerReads++; return 'APPROVED_POINTS'; },
+ };
+ const input = { round: f.round, idempotencyKey: 'selection-key:checkout' };
+ await checkout.prepare(f.request(), input);
+ assert.equal(f.rows.CheckoutAuctionCommitment[0].cartJurisdiction, 'APPROVED_POINTS');
+ assert.equal(f.rows.Cart[0].jurisdiction, 'APPROVED_POINTS');
+ f.rows.Cart.splice(0);
+ SERVICE.DefaultBiddingStorePolicyService.jurisdiction = async () => assert.fail('replay must use the original jurisdiction');
+ await checkout.prepare(f.request(), input);
+ assert.equal(ownerReads, 1);
+ assert.equal(f.rows.Cart[0].jurisdiction, 'APPROVED_POINTS');
+ f.rows.Cart[0].jurisdiction = 'CHANGED';
+ await assert.rejects(checkout.prepare(f.request(), input));
+ assert.equal(f.rows.Cart[0].jurisdiction, 'CHANGED');
+ assert.deepEqual(f.effects, []);
+});
+for (const jurisdiction of ['ORIGINAL_MARKET', 'REVISED_MARKET']) {
+ test(`legacy ${jurisdiction} replay uses the original Cart and missing evidence refuses`, async t => {
+   const f = fixture(t, true);
+   const input = { round: f.round, idempotencyKey: 'selection-key:checkout' };
+   await checkout.prepare(f.request(), input);
+   delete f.rows.CheckoutAuctionCommitment[0].cartJurisdiction;
+   f.rows.Cart[0].jurisdiction = jurisdiction;
+   const originalCommitment = clone(f.rows.CheckoutAuctionCommitment[0]);
+   const originalCart = clone(f.rows.Cart[0]);
+   f.properties.checkoutCore.auction.cartContexts = { store: { jurisdiction: 'GUESS' } };
+   f.properties.bidding.stores = {};
+   const governed = { storeCode: 'store', enterpriseCode: 'merchant', currency: 'POINTS', taxRootCode: 'newTax' };
+   SERVICE.DefaultBiddingStorePolicyService = {
+     selected: async () => governed,
+     isGoverned: () => true,
+     jurisdiction: async () => assert.fail('historical recovery cannot infer jurisdiction from current Tax'),
+   };
+   const existing = await checkout.prepare(f.request(), input);
+   assert.equal(existing.cartCode, originalCart.code);
+   assert.deepEqual(f.rows.Cart[0], originalCart);
+   assert.deepEqual(f.rows.CheckoutAuctionCommitment[0], originalCommitment);
+
+   f.rows.Cart.splice(0);
+   await assert.rejects(checkout.prepare(f.request(), input), /Original auction Cart jurisdiction is unavailable/);
+   assert.deepEqual(f.rows.Cart, []);
+   assert.deepEqual(f.rows.CheckoutAuctionCommitment[0], originalCommitment);
+   assert.deepEqual(f.effects, []);
+
+   // A verified readback of the original owner backup is sufficient for replay.
+   f.rows.Cart.push(originalCart);
+   assert.deepEqual(await checkout.prepare(f.request(), input), existing);
+   assert.deepEqual(f.rows.Cart[0], originalCart);
+ });
+}
 
 /** Installs real Bidding managed persistence while retaining actual Checkout cancellation/reconciliation. */
 async function buyerReconciliationFixture(t, completed = false) {
@@ -614,8 +702,8 @@ async function buyerReconciliationFixture(t, completed = false) {
  findOneAndUpdate:async(q,patch)=>{const row=state.conflict?undefined:f.rows.BiddingAuctionRound.find(row=>Object.entries(q).every(([k,v])=>row[k]===v));
  if(!row)return{ok:1,value:null};assert.equal(patch.$set._id,undefined);Object.assign(row,copy(patch.$set));state.writes++;return{ok:1,value:copy(row)};}};
  SERVICE.DefaultModelConcurrencyService=concurrency;
- SERVICE.DefaultBiddingAuctionRoundService.get=async r=>({result:await model.getItems(r)});
- SERVICE.DefaultBiddingAuctionRoundService.update=async r=>({result:await update.persistUpdates({...r,schemaModel:model})});
+ SERVICE.DefaultBiddingAuctionRoundService.get=async r=>{const result=await model.getItems(r);return {code:"SUC_FIND_00000",count:result.length,result};};
+ SERVICE.DefaultBiddingAuctionRoundService.update=async r=>({code:"SUC_UPD_00000",result:await update.persistUpdates({...r,schemaModel:model})});
  SERVICE.DefaultBiddingAuctionNotificationService={capture:(_r,p)=>p,flush:async()=>{}};
  const digital=require('../../../../digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceAuctionService');
  const listing={code:'published',status:'HELD',ownerRef:clone(f.round.sellerRef),evidence:{listing:{
@@ -981,14 +1069,14 @@ function auctionInsertModels(f) {
        return{acknowledged:true,insertedId:stored._id};}};
    SERVICE['Default'+name+'Service']={...original,
      get:async r=>{const rows=f.rows[name].filter(row=>Object.entries(r.query||{}).every(([k,v])=>require('node:util').isDeepStrictEqual(row[k],v)));
-       return{code:'SUC_READ',count:rows.length,result:rows.map(copy)};},
+       return{code:'SUC_FIND_00000',count:rows.length,result:rows.map(copy)};},
      save:async r=>{assert.equal(r.options.insertOnly,true);const request={...r,schemaModel:model};
-       await timestamp.setUpdatedTimestamp(request,{});return{code:'SUC_SAVE',result:await initializer.persistModel(request)};}};
+       await timestamp.setUpdatedTimestamp(request,{});return{code:'SUC_SAVE_00000',result:await initializer.persistModel(request)};}};
  }
  return state;
 }
 test('auction insert owner models persist Cart entry Order entry Consignment checkpoint through actual BSON pipeline',async t=>{
- const f=fixture(t,true);managedCommitment(f);const state=auctionInsertModels(f),input=await f.bind();
+ const f=fixture(t,true);managedCommitment(f);installCartWriteClaimFixture();const state=auctionInsertModels(f),input=await f.bind();
  const r=await checkout.partition(await participant.resolveContext(input,'commerce.checkout.place')),ports=portsOwner.create();
  const snapshot=await cart.cartSnapshot({...r,cartCode:r.payload.cartCode}),entry=snapshot.entries[0];
  const calculation={code:'calculation',enterpriseCode:'merchant',currency:'POINTS',subtotal:'25.00',discountAmount:'0',taxAmount:'0',totalAmount:'25.00',
@@ -1047,4 +1135,18 @@ for(const defect of ['revoked','foreign','pending','checkpoint','payment','deliv
  if(defect==='revoked-after-proof'){const ports=SERVICE.DefaultBiddingAuctionPortsService,original=ports.reconcileCheckout;ports.reconcileCheckout=async(...args)=>{const proof=await original.apply(ports,args);f.state.revoked=true;return proof;};}
  await assert.rejects(f.closing.reconcileBuyer(f.request()));assert.equal(f.round.status,'SELECTED');
  assert.equal(f.state.writes,0);assert.equal(f.state.cleanup,0);assert.deepEqual(f.effects,effects);
+});
+
+test("auction Checkout only treats a complete generated owner read as an empty commitment partition", async t => {
+  const f = fixture(t, true), request = f.request();
+  request.enterpriseCode = "merchant";
+  for (const response of [undefined, { code: "SUC_SAVE_00000", count: 0, result: [] },
+    { code: "SUC_FIND_00000", count: 1, result: [] }, { code: "SUC_FIND_00000", result: [] },
+    { code: "SUC_FIND_00000", count: 0, result: [], data: [] },
+    { code: "SUC_FIND_00000", count: 0, result: [], acknowledged: false }]) {
+    const service = { get: async () => response };
+    await assert.rejects(checkout.read(request, service, "original"), /persistence read is unconfirmed/);
+  }
+  assert.equal(await checkout.read(request, { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) }, "original"), undefined);
+  assert.deepEqual(f.effects, []);
 });

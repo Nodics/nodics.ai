@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/doMapping/defaultDoUpdateSchemaInitializerService
  * @description Implements nSearch default do update schema initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -209,8 +209,11 @@ module.exports = {
         this.LOG.debug('Applying post do update schema validators');
         let indexName = request.indexName || request.searchModel.indexName;
         let validators = SERVICE.DefaultSearchConfigurationService.getSearchValidators(request.tenant, indexName);
-        if (validators && validators.postDoUpdateSchema) {
-            SERVICE.DefaultValidatorService.executeValidators([].concat(validators.postDoUpdateSchema), request, response).then(success => {
+        // This phase admits registered service handlers. Stored-script execution has separate approval.
+        const handlers = [].concat(validators?.postDoUpdateSchema || []).filter(rule =>
+            typeof rule?.handler === 'string' && rule.handler.trim());
+        if (handlers.length) {
+            SERVICE.DefaultValidatorService.executeValidators(handlers, request, response).then(success => {
                 process.nextSuccess(request, response);
             }).catch(error => {
                 process.error(request, response, new CLASSES.SearchError(error, null, 'ERR_SRCH_00008'));

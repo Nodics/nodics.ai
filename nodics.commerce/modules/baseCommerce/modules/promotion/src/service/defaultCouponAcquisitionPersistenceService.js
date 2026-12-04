@@ -12,8 +12,14 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
-const reads = new WeakSet(), writes = new WeakMap();
-/** @module promotion/service/defaultCouponAcquisitionPersistenceService @description Generated persistence boundary for private coupon allocation, participation and attribution records. @layer service @owner promotion */
+const reads = new WeakMap(), writes = new WeakMap();
+/**
+ * @module promotion/service/defaultCouponAcquisitionPersistenceService
+ * @description Generated persistence boundary for private coupon allocation, participation and attribution records.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultCouponAcquisitionPersistenceService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Refuses incomplete persistence evidence. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_COUPON_PERSISTENCE_UNCONFIRMED'); },
@@ -29,7 +35,7 @@ module.exports = {
     },
     /** Requires transaction topology, private hooks, no side effects and unique identities. */
     installed: async function (r, names) {
-        const transaction = SERVICE.DefaultDatabaseTransactionService, config = CONFIG.get('databaseTransactions');
+        const transaction = SERVICE.DefaultDatabaseTransactionService, config = CONFIG.get('database', r.tenant)?.transactions;
         if (config?.enabled !== true || config.failClosed !== true || !transaction?.execute ||
             transaction.capabilities({ moduleName: 'promotion', tenant: r.tenant }).multiRecordAtomic !== true) this.fail();
         for (const name of names) {
@@ -51,7 +57,11 @@ module.exports = {
     },
     /** Denies generic access, including service-account exports and counts. */
     providerRead: function (r, model) {
-        if (!reads.has(r) || model.moduleName !== 'promotion' || !this.schemas().includes(model.schemaName)) this.fail();
+        const original = reads.get(r);
+        if (!original || model.moduleName !== 'promotion' || model.schemaName !== original.schema ||
+            original.tenant !== r.tenant || (model.tenant !== undefined && model.tenant !== r.tenant) ||
+            original.transactionContext !== r.transactionContext || !isDeepStrictEqual(original.authData, r.authData) ||
+            !isDeepStrictEqual(original.query, r.query)) this.fail();
         return true;
     },
     /** Retains provider read admission through projection. */
@@ -75,11 +85,12 @@ module.exports = {
         const command = { tenant: r.tenant, authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(r),
             query: { tenant: r.tenant, code }, options: { recursive: false, skipItemCache: true },
             searchOptions: { pageSize: 2, pageNumber: 1 }, ...(r.transactionContext ? { transactionContext: r.transactionContext } : {}) };
-        reads.add(command);
+        reads.set(command, { schema, tenant: command.tenant, transactionContext: command.transactionContext,
+            query: structuredClone(command.query), authData: structuredClone(command.authData) });
         try {
             const response = await this.service(schema).get(command);
             this.envelope(response);
-            if (!Array.isArray(response.result) || response.result.length > 1 || response.count !== response.result.length ||
+            if (!UTILS.isCompleteGeneratedFind(response, 1) || response.count !== response.result.length ||
                 response.result.some(row => row.tenant !== r.tenant || row.code !== code)) this.fail();
             return structuredClone(response.result[0]);
         } finally { reads.delete(command); }
@@ -91,11 +102,12 @@ module.exports = {
         const command = { tenant: r.tenant, authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(r),
             query: { tenant: r.tenant, 'evidence.identity.idempotencyKey': operationKey, 'evidence.identity.orderCode': orderCode },
             options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } };
-        reads.add(command);
+        reads.set(command, { schema: 'couponAcquisitionReservation', tenant: command.tenant, transactionContext: command.transactionContext,
+            query: structuredClone(command.query), authData: structuredClone(command.authData) });
         try {
             const response = await this.service('couponAcquisitionReservation').get(command);
             this.envelope(response);
-            if (!Array.isArray(response.result) || response.result.length !== 1 || response.count !== 1 ||
+            if (!UTILS.isCompleteGeneratedFind(response, 1) || response.result.length !== 1 || response.count !== 1 ||
                 response.result[0].tenant !== r.tenant || response.result[0].evidence?.identity?.idempotencyKey !== operationKey ||
                 response.result[0].evidence.identity.orderCode !== orderCode) this.fail();
             return structuredClone(response.result[0]);
@@ -108,7 +120,7 @@ module.exports = {
         const command = { tenant: r.tenant, authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(r),
             transactionContext: r.transactionContext, query: { tenant: r.tenant, code: model.code,
                 ...(current ? { revision: current.revision } : {}) }, model: structuredClone(model),
-            options: { recursive: false, ...(current ? {} : { insertOnly: true }) } };
+            options: { recursive: false, ...(current ? { upsert: false } : { insertOnly: true }) } };
         if (!current) {
             command.schemaModel = NODICS.getModels('promotion', r.tenant)?.[UTILS.createModelName(schema)];
             const initializer = SERVICE.DefaultModelSaveInitializerService;
@@ -121,8 +133,14 @@ module.exports = {
             model: structuredClone(command.model), transactionContext: command.transactionContext });
         try {
             const response = await this.service(schema)[current ? 'update' : 'save'](command);
-            this.envelope(response);
-            if (current && (response.result?.acknowledged !== true || response.result.matchedCount !== 1)) this.fail();
+            const expected = writes.get(command);
+            if (current) {
+                if (!UTILS.isConfirmedGeneratedRevisionUpdate(response)) this.fail();
+            } else {
+                const row = UTILS.confirmedGeneratedInsertRow(response);
+                if (!row || row.code !== expected.model.code || row.tenant !== expected.tenant ||
+                    row.enterpriseCode !== expected.model.enterpriseCode) this.fail();
+            }
         } finally { writes.delete(command); }
         const saved = await this.read(schema, r, model.code);
         if (!saved || Object.keys(model).some(key => !isDeepStrictEqual(saved[key], model[key]))) this.fail();

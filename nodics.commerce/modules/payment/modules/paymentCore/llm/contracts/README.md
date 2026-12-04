@@ -10,6 +10,8 @@ Payment owns original capture evidence, financial replay identity and provider
 outcomes. Order owns signed staff scope, independent refund policy, approval and
 domain checkpoints. Neither browser fields nor a sandbox provider token confer
 refund authority. Generated Payment reads remain protected and owner-scoped.
+Payment transaction entries allow generic read and search only. Owning service
+writes retain the existing generated persistence path.
 
 Fresh Payment transaction and entry evidence retains the original operation's
 `enterpriseCode` and unchanged operation `idempotencyKey`. Legacy records are not
@@ -57,8 +59,9 @@ dispatch requires recovery with the original identity, never a fresh refund key.
 
 Missing gates remain explicit: generic/partial/real-CARD/split-capture authority,
 qualified physical reversal and provider-confirmed recovery/native acceptance.
-Do not enable disabled `order.refunds`, fabricate customer/Profile context, accept
-arbitrary provider tokens or relax protected reads to work around those gates.
+Order requires local ownership on the OPERATIONAL receiver, current signed staff
+authority and the original approved scope. An explicit `order.refunds.enabled: false`
+denies the operation. Payment requires the original capture and provider evidence.
 
 Validation: `test/paymentRefundSafetyContract.test.js`,
 `test/paymentRefundExecutionContract.test.js`, and the real Order/Payment
@@ -117,9 +120,8 @@ retained refund receipts fail closed. Missing durable persistence/readback is
 recovery work; retry never changes the financial key. Local in-flight guards are
 not proof of cross-worker exactly-once execution or provider/database atomicity.
 
-Native checkout integration is outside Payment: its capturePayment must set the
-explicit mode from trusted local-demo configuration, not browser payload, while
-keeping signed owner, Order, amount/currency and enterprise context. Legacy checkout
+Checkout's capturePayment uses the retained authorization mode and preserves
+signed owner, Order, amount, currency and enterprise context. Legacy checkout
 compensation REFUND against a new bound capture is refused; an owning guarded
 compensation bridge or manual recovery is required, not manufactured approval.
 Payment does not grant policy, fabricate Profile context or relax protected reads.
@@ -156,12 +158,56 @@ for typed-owner propagation, private-field stripping and conflicting replay.
 
 ## Provider selection
 
-Payment Core owns `providerSelection` and `providerBindings`. CARD/WALLET default
-to the existing offline `stripe-sandbox` adapter; LOYALTY_REWARD selects the Loyalty
-provider. These defaults do not activate a provider or qualify real settlement.
-Projects may select an implemented provider through explicit configuration overrides.
-Unknown providers, unavailable adapters and unsupported method bindings fail closed.
-Checkout delegates selection to Payment and preserves the original provider code
-for capture and compensation after configuration changes. Offline labels, activation
-gates and original-capture refund authority remain unchanged. Run
-`test/paymentProviderSelectionContract.test.js` and the Checkout payment regressions.
+Payment Core owns the method-to-provider contract at
+`commerce.payment.providerSelection` and selects `loyalty-reward-points` by
+default for `LOYALTY_REWARD`. Each provider contributes its binding under
+`commerce.payment.providerBindings` and declares its supported methods and
+operations. The active module graph supplies available implementations.
+The provider separately confirms eligibility for new payments and supplies its
+mode when applicable. A runtime changes only the method selection it needs.
+The functional namespace leaves the `paymentCore` module, schema and data
+identities intact.
+
+`newIntent` resolves the current admitted adapter and returns its provider
+identity and mode for the original authorization. Checkout uses that same
+decision to project customer-facing availability before any payment starts.
+`resolveOriginal` uses the retained method, provider and requested operation
+for capture, void and guarded recovery. Capture passes the original authorization
+evidence and requires its mode when the adapter declares one. A changed
+selection or new-payment denial leaves an installed original adapter addressable. Unknown or missing
+original providers and unsupported operations require reconciliation.
+
+Payment stores the exact non-secret operation identity and admitted mode in
+the existing `evidence.paymentIntent`. A marked authorization reads the
+generated record back before returning. Replays and concurrent operations
+must retain the original identity and existing keys. Historical records retain
+their original scope; absence of an authorization mode cannot opt an old
+capture into the offline binding. Existing Stripe offline captures still
+require the original capture receipt and the independent Order refund authority.
+
+Run `test/paymentProviderSelectionContract.test.js` and the Checkout payment
+regressions. The tests use isolated generated owners and do not qualify
+live settlement.
+
+## Receiver contribution defaults
+
+paymentCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.paymentCore.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Recovery of an empty offline checkout
+
+Payment requires verified Order evidence, original typed buyer and Store scope, exactly the original authorization, zero amount, and an admitted offline provider receipt. It checks all original operation keys and the complete Order payment ledger before permitting a single insert-only VOID at the original key. A concurrent insert or interrupted acknowledgement qualifies only after exact protected readback under the unique code. Completed commands revalidate the original and terminal rows. A capture, refund, positive amount, different provider, uncertain receipt or inconsistent scope keeps the command held.

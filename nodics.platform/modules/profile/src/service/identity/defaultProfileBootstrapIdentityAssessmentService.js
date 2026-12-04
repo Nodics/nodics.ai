@@ -9,6 +9,9 @@
 
  */
 
+
+const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 /**
@@ -98,7 +101,7 @@ module.exports = {
       actor["authenticationIdentity.recordId"] !== undefined ||
       Number(actor.authVersion || 1) !== Number(auth.authVersion) ||
       !actor.userGroups?.includes("runtimeConfigAdminUserGroup") ||
-      actor.userGroups.includes("serviceAccountUserGroup")
+      excludesHumanEligibilityByServiceGroup(actor.userGroups)
     )
       this.reject();
     const userState = await SERVICE.DefaultUserStateService.findUserState({

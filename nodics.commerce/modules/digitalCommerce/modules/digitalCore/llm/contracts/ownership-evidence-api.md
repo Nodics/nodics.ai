@@ -17,10 +17,14 @@ network capture path or financial provider. No existing `qualified` flag changes
 
 Select only after reviewing actual signed deployment evidence:
 
-- `apiExposure.categories.commerceOwnershipEvidence.enabled: true` on Commerce.
-- `digitalCore.ownershipEvidence.enabled: true`, DMS local `digitalCore` ownership, and explicit `runtimeRole.publication: OPERATIONAL`. Physical role labels/membership do not grant authority; the obsolete local `ownershipEvidence.runtimeRole` selection is removed. Revalidate local ownership before/after generated reads. Product pointer reads independently require local Product serving ownership with ONLINE or OPERATIONAL publication.
+- Admitted `commerceOwnershipEvidence` receiver on standard Operational Commerce.
+  Explicit exposure denials take precedence over the inherited selection.
+- Current adopted `digitalCore/ownershipEvidence` approval, DMS local `digitalCore` ownership, and explicit `runtimeRole.publication: OPERATIONAL`. Physical role labels/membership do not grant authority; the obsolete local `ownershipEvidence.runtimeRole` selection is removed. Revalidate local ownership before/after generated reads. Product pointer reads independently require local Product serving ownership with ONLINE or OPERATIONAL publication.
 - Qualified Logger private request capture with capture disabled, as required by all private owner APIs.
-- One exact `ownershipEvidence.callers` entry for each approved tenant/business
+- Explicit false for the existing evidence or binding enablement disables the
+  operation. Existing deployments using the legacy lists must enable the
+  relevant branch explicitly.
+- One exact adopted approval entry per permitted operation kind and tenant/business
   enterprise and service deployment. Required fields are `tenant`,
   `principalEnterpriseCode`, `enterpriseCode`, `serviceId`, `projectCode`,
   `environmentCode`, `serverCode`, `instanceCode`, `assignmentCode`, and `kinds`.
@@ -31,12 +35,16 @@ Select only after reviewing actual signed deployment evidence:
   `commerce.digital.own.read` for queries; `commerce.product.publish` for admission.
   Route metadata uses nRouter's existing `runtimeAccessGroups` mechanism. Never
   append service groups to real claims or broaden generated schema ACLs.
-- For admission only, explicitly select `ownershipEvidence.bindingAdmission`:
-  `enabled`, `moduleName`, `connectionName`, `targetAuthority`, `apiName`.
-  targetAuthority is `{server, publication:"OPERATIONAL", environment?}`. Preserve
-  the exact server/environment selection; role strings and runtimeRole objects
-  are rejected. The inactive eWaste namespace supplies only the logical module,
-  fixed API and publication; it does not select a server or enable admission.
+- Binding admission requires the exact adopted owner decision for `ADMIT_BINDING`.
+  The standard adopted path inherits the binding descriptor without a project
+  enablement override. With legacy caller-list fallback, both
+  `ownershipEvidence.enabled` and `ownershipEvidence.bindingAdmission.enabled`
+  must be true. An explicit denial still takes precedence.
+  The selected integration supplies the module, fixed API and Operational
+  publication. Digital resolves the unique declared receiver and adds its exact
+  server to the request authority. Deployment overrides may select an existing
+  connection or pin the server or environment. Role strings and runtimeRole
+  objects are rejected. Discovery leaves the independent approval checks in place.
   The existing eWaste plan path is `/internal/digital-listings/plan`; its current
   permission is `waste.asset.marketplace.project`. The outgoing Commerce runtime
   must independently hold the actual approved eWaste capability/permission.

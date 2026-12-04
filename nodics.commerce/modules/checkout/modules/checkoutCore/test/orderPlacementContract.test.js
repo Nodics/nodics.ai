@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module checkoutCore/test/orderPlacementContract.test
+ * @description Checks the authoritative Enterprise spending total and original signed identity during Order
+ *   placement.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -28,7 +37,7 @@ test('Enterprise spending uses the authoritative total and original signed parti
     const events = [];
     let outcome = { confirmed: true, policyRevision: 3 };
     global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) }, DefaultCommerceParticipantSpendService: { enforce: async (context, terms) => {
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection, DefaultCommerceParticipantSpendService: { enforce: async (context, terms) => {
         events.push('admit'); assert.equal(context, request);
         assert.deepEqual(terms, { ownerRef: request.ownerRef, actorRef: request.actorRef,
             amount: calculation.totalAmount, currency: calculation.currency });
@@ -57,41 +66,42 @@ test('Enterprise spending uses the authoritative total and original signed parti
     assert.equal(await placement.place(request, ports), existing);
 });
 
-test('Checkout derives bound offline capture only from reviewed server policy, never browser mode', async t => {
+test('Checkout capture uses the retained adapter and original mode, ignoring browser selections and fresh policy', async t => {
     const previous = { CONFIG: global.CONFIG, SERVICE: global.SERVICE };
     t.after(() => { global.CONFIG = previous.CONFIG; global.SERVICE = previous.SERVICE; });
-    let policy = { enabled: true, sandboxOnly: true, liveQualified: false, maturity: 'OFFLINE_CONFORMANCE' };
-    let role = { code: 'LOCAL_PAYMENTS', publication: 'OPERATIONAL' }, localOwner = true, captured;
-    const adapter = { code: 'stripe-sandbox', execute: async () => { throw new Error('Payment execution is isolated in this routing fixture'); } };
-    global.CONFIG = { get: key => key === 'runtimeRole' ? role : key === 'stripeProvider' ? policy : {} };
+    const fixture = require('./paymentOwnerFixture');
+    const adapter = { code: 'stripe-sandbox', paymentMode: 'LOCAL_SANDBOX_DEMO', execute: async () => { throw new Error('Isolated Payment adapter'); } };
+    global.CONFIG = { get: () => { throw new Error('Current policy cannot reselect an original charge'); } };
+    let dispatched, stored, terminal = 'CAPTURED';
     global.SERVICE = {
-      DefaultModuleService: { isLocalModuleActive: moduleName => localOwner && moduleName === 'checkoutCore' },
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) }, DefaultStripeSandboxAdapterService: adapter,
-        DefaultPaymentExecutionService: { execute: async request => { captured = request; return request; } } };
-    const owner = { ...placementPorts, paymentRepository: () => ({}) }, ports = owner.create();
+        DefaultPaymentProviderSelectionService: fixture.selection, DefaultStripeSandboxAdapterService: adapter,
+        DefaultPaymentExecutionService: { execute: async (request, selected) => {
+            assert.equal(selected, adapter); dispatched = request;
+            return fixture.receipt(request, terminal, 'original-capture');
+        } },
+    };
+    const owner = { ...placementPorts, paymentRepository: () => ({ find: async () => stored }) }, ports = owner.create();
     const request = { tenant: 't', enterpriseCode: 'e', ownerId: 'buyer', authData: { entCode: 'e' },
         idempotencyKey: 'placement-command', payload: { orderCode: 'order', cartCode: 'cart',
             sandboxMode: 'FORGED_BROWSER_MODE', sandboxRefundOutcome: 'REFUND_SUCCEEDED', originalCaptureReceipt: {} } };
-    const authorization = { methodCode: 'CARD', providerCode: 'stripe-sandbox', providerReference: 'original-authorization', amount: '12.00', currency: 'USD' };
-    await ports.capturePayment(request, { code: 'order' }, authorization);
-    assert.equal(captured.sandboxMode, 'LOCAL_SANDBOX_DEMO');
-    assert.equal(captured.enterpriseCode, 'e'); assert.equal(captured.ownerId, 'buyer');
-    assert.equal(captured.idempotencyKey, 'placement-command:payment:capture');
-    assert.equal(captured.providerReference, 'original-authorization');
-    assert.equal(captured.originalCaptureReceipt, undefined); assert.equal(captured.sandboxRefundOutcome, undefined);
-    for (const patch of [{ enabled: false }, { sandboxOnly: false }, { liveQualified: true }, { maturity: 'LIVE' }]) {
-        const original = policy; policy = { ...policy, ...patch };
-        await ports.capturePayment(request, { code: 'order' }, authorization);
-        assert.equal(captured.sandboxMode, undefined); policy = original;
-    }
-    for (const candidate of ['COMMERCE', 'COMMERCE_STAGED', { code: 'COMMERCE' }, { publication: 'STAGED' }]) {
-        role = candidate;
-        await ports.capturePayment(request, { code: 'order' }, authorization);
-        assert.equal(captured.sandboxMode, undefined);
-    }
-    role = { publication: 'OPERATIONAL' }; localOwner = false;
-    await ports.capturePayment(request, { code: 'order' }, authorization);
-    assert.equal(captured.sandboxMode, undefined, 'a remote-only checkout cannot authorize offline capture');
+    const authorization = fixture.receipt({ tenant: 't', enterpriseCode: 'e', ownerId: 'buyer', orderCode: 'order',
+        cartCode: 'cart', idempotencyKey: 'placement-command:payment', operation: 'AUTHORIZE',
+        methodCode: 'CARD', providerCode: 'stripe-sandbox', amount: '12.00', currency: 'USD',
+        paymentMode: 'LOCAL_SANDBOX_DEMO' }, 'AUTHORIZED', 'original-authorization');
+    const order = { code: 'order', cartCode: 'cart' };
+    stored = await ports.capturePayment(request, order, authorization);
+    assert.equal(dispatched.sandboxMode, 'LOCAL_SANDBOX_DEMO'); assert.equal(dispatched.enterpriseCode, 'e');
+    assert.equal(dispatched.ownerId, 'buyer'); assert.equal(dispatched.idempotencyKey, 'placement-command:payment:capture');
+    assert.equal(dispatched.providerReference, 'original-authorization');
+    assert.equal(dispatched.originalCaptureReceipt, undefined); assert.equal(dispatched.sandboxRefundOutcome, undefined);
+    dispatched = undefined; assert.deepEqual(await ports.capturePayment(request, order, authorization), stored);
+    assert.equal(dispatched, undefined);
+    stored = undefined; terminal = 'CAPTURE_PENDING';
+    await assert.rejects(ports.capturePayment(request, order, authorization), { code: 'ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED' });
+    dispatched = undefined;
+    delete authorization.evidence.paymentIntent.mode;
+    await assert.rejects(ports.capturePayment(request, order, authorization));
+    assert.equal(dispatched, undefined);
 });
 
 test('Order placement passes authenticated context into idempotency checkpoint lookup', async () => {
@@ -230,4 +240,35 @@ test('Order placement records digital sale and delivery after payment authorizat
     assert.equal(result.finalResult.promotionCommit.redemption.code, 'redemption-1');
     assert.equal(result.finalResult.digitalSale[0].status, 'SOLD');
     assert.equal(result.finalResult.digitalDelivery[0].status, 'DELIVERED');
+});
+
+
+test('Cart validation and payment decisions need affirmative owner evidence before acquiring the next effect', async () => {
+    const request = { tenant: 'default', idempotencyKey: 'owner-decisions' };
+    for (const [name, value, expected, message] of [
+        ['validateCart', undefined, [], /Cart validation failed/],
+        ['validateCart', { status: 'SKIPPED' }, [], /Cart validation failed/],
+        ['validateCart', { status: 'VALID', success: false }, [], /Cart validation failed/],
+        ['requiresPayment', undefined, ['calculate', 'reserve'], /Payment requirement/],
+        ['requiresPayment', 'false', ['calculate', 'reserve'], /Payment requirement/],
+        ['requiresProviderCapture', null, ['calculate', 'reserve', 'authorize'], /capture requirement/],
+    ]) {
+        const effects = [];
+        let checkpoint;
+        const ports = {
+            findPlacement: async () => undefined, validateCart: async () => ({ status: 'VALID' }),
+            calculateCart: async () => { effects.push('calculate'); return {}; },
+            reserveInventory: async () => { effects.push('reserve'); return []; },
+            requiresPayment: () => true,
+            authorizePayment: async () => { effects.push('authorize'); return { status: 'AUTHORIZED' }; },
+            createOrder: async () => { effects.push('order'); throw Error('unexpected order'); },
+            compensate: async original => { checkpoint = original; },
+            [name]: async () => value,
+        };
+        await assert.rejects(placement.place(request, ports), message);
+        assert.deepEqual(effects, expected);
+        assert.equal(checkpoint.completed.includes('VALIDATED'), name !== 'validateCart');
+        assert.equal(checkpoint.results.paymentAttempted === true, name === 'requiresProviderCapture');
+        assert.equal(checkpoint.results.authorization?.status, name === 'requiresProviderCapture' ? 'AUTHORIZED' : undefined);
+    }
 });

@@ -68,6 +68,13 @@ Common Waste reference data belongs here when it serves the whole Waste
 functional module. Do not place material records, submissions, receipts, impact
 results, movement, or partner policy here.
 
+Waste Core owns opening-release admission evidence through its private
+`openingSamples` receiver approval. Preserve the exact immutable release
+checksum, tenant and Enterprise for each selected release. An acknowledged
+missing record may use the legacy review during migration. Revocation rejects
+the run even when legacy settings remain. The opening installer still requires
+both original human permissions, local owners, source checks and exact readback.
+
 `holdLegacyRequest` owns only the managed asset audit receipt for a domain-qualified
 legacy request. Require original human/tenant identity, fresh domain revalidation,
 revision/snapshot admission and exact successor recovery. Preserve status,
@@ -78,6 +85,9 @@ Keep generic verification presentation policy-neutral: verification does not
 imply a different approver. Preserve the explicit `differentApproverRequired`
 label for the owner-enforced separate-actor gate. Presentation never changes
 permissions or decision policy. See [the presentation contract](llm/contracts/README.md#verification-presentation).
+Staff queues, detail, counts and record mutations always use current Profile
+scopes. Missing scope cannot fall back to an unscoped query. Waste Verification
+resolves record-specific review policy and strict fallback independently.
 
 Waste Core owns only the generic Waste Management dashboard anchor and its All submissions and Review queue links. Accelerator subgroups and family-specific view properties belong to their accelerator. Apply `../../../nodics.foundation/modules/nSetup/llm/contracts/module-owned-ui-contribution-contract.md`; never add placeholders for future accelerators.
 
@@ -128,3 +138,10 @@ with optional exact server/environment pins. Reject physical-role selectors.
 Preserve original bearer for participant reads and internal authentication for
 settlement/evidence. See the relocatable transport contract; do not infer grants
 from cohosting or rewrite persisted transaction evidence.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

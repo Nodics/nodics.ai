@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteAssetCouponRedemptionContract @description Verifies Waste coupon redemption emits external settlement and entitlement intents without owning coupon or wallet state. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteAssetCouponRedemptionContract
+ * @description Verifies Waste coupon redemption emits external settlement and entitlement intents without
+ *   owning coupon or wallet state.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const service = require('../src/service/defaultWasteAssetCouponRedemptionService');
 

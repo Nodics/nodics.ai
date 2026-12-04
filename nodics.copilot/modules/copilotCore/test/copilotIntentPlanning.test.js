@@ -9,15 +9,26 @@
 
  */
 
+/**
+ * @module copilotCore/test/copilotIntentPlanning.test
+ * @description Checks preservation of requested quantities, exact monetary values and inactive selections
+ *   during intent planning.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Proves permission-filtered, usage-accounted interpretation never creates actions or business data and never accepts invented material values. */
 "use strict";
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const planner = require("../src/service/defaultCopilotIntentPlanningService");
 const core = require("../src/service/defaultCopilotOrchestrationService");
+const provider = require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService");
 let request, configuration, calls, proposal;
 beforeEach(() => {
   configuration = {
+    api: { enabled: true },
     core: {
       intentPlanning: {
         enabled: true,
@@ -30,7 +41,11 @@ beforeEach(() => {
     },
     providers: {
       default: { profile: "conversation" },
-      profiles: { conversation: { maximumOutputTokens: 2048 } },
+      adapters: {
+        local: { enabled: true, locality: "LOCAL_PROCESS" },
+        photo: { enabled: true, locality: "EXTERNAL" },
+      },
+      profiles: { conversation: { maximumOutputTokens: 2048 }, photo: { imageDetail: "high" } },
     },
   };
   request = {
@@ -68,9 +83,7 @@ beforeEach(() => {
     DefaultCopilotEnterpriseActionService: require("../../copilotWorkbench/src/service/defaultCopilotEnterpriseActionService"),
     DefaultCopilotCollectionCentreActionService: require("../../copilotWorkbench/src/service/defaultCopilotCollectionCentreActionService"),
     DefaultCopilotProviderService: {
-      getEffectiveConfiguration:
-        require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService")
-          .getEffectiveConfiguration,
+      ...provider,
       invoke: async (input, options) => {
         calls.push({ input, options });
         return {
@@ -109,6 +122,9 @@ test("products preserve explicit quantity, exact money and inactive choice throu
     proposal,
   );
   assert.equal(calls[0].options.accounting.callId, "turn:intent");
+  assert.equal(calls[0].options.configuration.enabled, true);
+  assert.deepEqual(Object.keys(calls[0].options.configuration.adapters), ["local"]);
+  assert.deepEqual(Object.keys(calls[0].options.configuration.profiles), ["conversation"]);
   assert.match(calls[0].input.messages[0].content, /commerce.product.create/);
 });
 test("allowlisted selected schema updates preserve literal source, identity, revision and changed fields", async () => {
@@ -154,7 +170,7 @@ test("notification retry planning advertises only a qualified owner and preserve
     enabled: true,
     moduleName: "digitalCore",
     connectionName: "commerce",
-    targetAuthority: { runtimeRole: "COMMERCE" },
+    targetAuthority: { publication: "OPERATIONAL" },
   };
   request.authData.permissions = [
     "copilot.mutation.prepare",

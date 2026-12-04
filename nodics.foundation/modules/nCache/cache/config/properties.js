@@ -13,7 +13,7 @@
  * @module nCache/cache/config/Properties
  * @description Defines layered cache channels, adapters, capability metadata, TTL defaults, and schema/router/auth channel mappings.
  * @layer config
- * @owner nCache/cache
+ * @owner cache
  * @override Project, environment, server, and node modules may replace engines and channels while preserving the declared adapter capability contract.
  */
 
@@ -24,11 +24,6 @@ module.exports = {
         diagnostics: {
             enabled: true,
             includeTenant: true
-        },
-        benchmark: {
-            iterations: 12,
-            simulatedControllerDelayMs: 4,
-            simulatedDaoDelayMs: 4
         },
         cacheability: {
             enabled: true,
@@ -55,18 +50,15 @@ module.exports = {
             eventName: 'cacheInvalidation'
         },
         schemaCacheChannelNameMapping: {
-            //enterprise: 'cacheChannelName'
+            // Maps a schema or index name to a registered cache channel.
         },
         routerCacheChannelNameMapping: {
-            //routerName: 'cacheChannelName'
+            // Maps a route name to a registered cache channel.
         },
         authCacheChannelNameMapping: {
-            //tenantName: 'cacheChannelName'
+            // Maps a tenant name to its authentication cache channel.
         },
         default: {
-            options: {
-
-            },
             channels: {
                 router: {
                     enabled: true,
@@ -82,94 +74,6 @@ module.exports = {
                     enabled: true,
                     fallback: true,
                     engine: 'local'
-                }
-            },
-            engines: {
-                local: {
-                    enabled: true,
-                    contractVersion: 0,
-                    connectionHandler: 'DefaultLocalCacheEngineService',
-                    cacheHandler: 'DefaultLocalCacheService',
-                    distributed: false,
-                    atomicConsume: true,
-                    atomicBoundedIncrement: true,
-                    atomicVersionWrite: true,
-                    capabilities: {
-                        distributed: false,
-                        atomicConsume: true,
-                        atomicBoundedIncrement: true,
-                        atomicVersionWrite: true,
-                        ttl: true,
-                        nonExpiringTtl: true,
-                        prefixFlush: true,
-                        keyFlush: true,
-                        serialization: 'clone'
-                    },
-                    ttl: 100,
-                    options: {
-                        stdTTL: 100,
-                        checkperiod: 10,
-                        errorOnMissing: false,
-                        useClones: true
-                    }
-                },
-                redis: {
-                    enabled: false,
-                    contractVersion: 0,
-                    connectionHandler: 'DefaultRedisCacheEngineService',
-                    cacheHandler: 'DefaultRedisCacheService',
-                    distributed: true,
-                    atomicConsume: true,
-                    atomicBoundedIncrement: true,
-                    atomicVersionWrite: true,
-                    capabilities: {
-                        distributed: true,
-                        atomicConsume: true,
-                        atomicBoundedIncrement: true,
-                        atomicVersionWrite: true,
-                        ttl: true,
-                        nonExpiringTtl: true,
-                        prefixFlush: true,
-                        keyFlush: true,
-                        serialization: 'json'
-                    },
-                    ttl: 100,
-                    options: {
-                        host: 'localhost',
-                        port: 6379,
-                        prefix: 'localRuntimeAuth',
-                        sentinel: { enabled: false, name: null, endpoints: [] }
-                    }
-                },
-                hazelcast: {
-                    enabled: false,
-                    contractVersion: 0,
-                    connectionHandler: 'DefaultHazelcastCacheEngineService',
-                    cacheHandler: 'DefaultHazelcastCacheService',
-                    distributed: true,
-                    atomicConsume: true,
-                    atomicBoundedIncrement: true,
-                    atomicVersionWrite: true,
-                    capabilities: {
-                        distributed: true,
-                        atomicConsume: true,
-                        atomicBoundedIncrement: true,
-                        atomicVersionWrite: true,
-                        ttl: true,
-                        nonExpiringTtl: true,
-                        prefixFlush: true,
-                        keyFlush: true,
-                        serialization: 'json'
-                    },
-                    ttl: 100,
-                    dbIndex: 0,
-                    options: {
-                        clusterName: 'dev',
-                        clusterMembers: ['127.0.0.1:5701'],
-                        connectionTimeoutMs: 5000,
-                        lockTimeoutMs: 5000,
-                        mapNamePrefix: 'nodics'
-                    }
                 }
             }
         }

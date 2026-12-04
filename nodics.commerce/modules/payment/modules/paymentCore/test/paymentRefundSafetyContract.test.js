@@ -9,11 +9,20 @@
 
  */
 'use strict';
-/** @module paymentCore/test/paymentRefundSafetyContract @description Verifies guarded original capture authority, remaining refund bounds and stable replay with isolated generated owners. @layer test @owner paymentCore */
+/**
+ * @module paymentCore/test/paymentRefundSafetyContract
+ * @description Verifies guarded original capture authority, remaining refund bounds and stable replay with
+ *   isolated generated owners.
+ * @layer test
+ * @owner paymentCore
+ * @override Extend the paymentCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const refund = require('../src/service/defaultPaymentRefundExecutionService');
 const execution = require('../src/service/defaultPaymentExecutionService');
+const selection = require('../src/service/defaultPaymentProviderSelectionService');
+const loyaltySettings = require('../../paymentProviders/modules/loyaltyRewardProvider/config/properties').commerce.payment;
 const exact = require('../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService');
 
 /** Installs isolated Order authority, Payment generated owners and provider evidence. @returns {Object} Mutable test context. */
@@ -24,13 +33,19 @@ function fixture() {
     authority.originalCapture = { captureCode: 'capture', amount: '12', currency: 'POINTS', providerCode: 'loyalty-reward-points', methodCode: 'LOYALTY_REWARD', walletCode: 'wallet', programCode: 'program', rewardTypeCode: 'points', reversalOfEntryCode: 'capture-ledger' };
     authority.approvalCommandKey = 'human-command';
     const matches = (row, query) => Object.entries(query).every(([key, value]) => key.split('.').reduce((v, k) => v?.[k], row) === value);
-    const reader = rows => async r => state.readFailure ? { code: 'ERR_READ', result: [] } : { code: 'SUC_GET', result: structuredClone(rows.filter(row => matches(row, r.query))) };
+    const reader = rows => async r => {
+        if (state.readFailure) return { code: 'ERR_READ', result: [] };
+        const result = structuredClone(rows.filter(row => matches(row, r.query)));
+        return { code: 'SUC_FIND_00000', count: result.length, result };
+    };
+    global.CONFIG = { get: key => key === 'commerce' ? { payment: loyaltySettings } : {} };
     global.SERVICE = {
+        DefaultPaymentProviderSelectionService: selection,
         DefaultExactAmountService: exact, DefaultPaymentExecutionService: execution,
         DefaultOrderRefundRecoveryService: { paymentAuthority: async () => structuredClone(authority) },
         DefaultPaymentTransactionEntryService: { get: reader(state.entries) },
-        DefaultPaymentTransactionService: { get: reader(state.transactions), save: async r => { state.transactions.push(structuredClone(r.model)); return { code: 'SUC_SAVE', result: r.model }; } },
-        DefaultPaymentReconciliationService: { get: reader(state.reconciliations), save: async r => { state.reconciliations.push(structuredClone(r.model)); return { code: 'SUC_SAVE', result: r.model }; } },
+        DefaultPaymentTransactionService: { get: reader(state.transactions), save: async r => { assert.equal(r.options.insertOnly, true); state.transactions.push(structuredClone(r.model)); return { code: 'SUC_SAVE_00000', result: r.model }; } },
+        DefaultPaymentReconciliationService: { get: reader(state.reconciliations), save: async r => { assert.equal(r.options.insertOnly, true); state.reconciliations.push(structuredClone(r.model)); return { code: 'SUC_SAVE_00000', result: r.model }; } },
         DefaultLoyaltyRewardPaymentProviderService: { code: 'loyalty-reward-points', execute: async r => { state.calls.push(structuredClone(r)); return { status: state.status, reference: 'refund-ledger', ...state.responsePatch }; } }
     };
     return { state, authority, request: { tenant: 't', enterpriseCode: 'e', ownerId: 'buyer', orderCode: 'order', idempotencyKey: 'human-command', authData: { tenant: 't', entCode: 'e', loginId: 'staff', principalType: 'human' }, payload: {} } };
@@ -53,6 +68,18 @@ test('original Order authority replaces caller totals and stable refund identity
     assert.equal(f.state.calls[0].currency, 'POINTS');
     assert.equal(f.state.calls[0].reversalOfEntryCode, 'capture-ledger');
     assert.equal(f.state.calls[0].providerToken, undefined);
+});
+
+test('guarded Loyalty capture verifies canonical amount and currency after generated entry projection', async () => {
+    const f = fixture();
+    const capture = f.state.entries[0];
+    capture.evidence.paymentIntent = { amount: capture.totalAmount, currency: capture.currency };
+    delete capture.totalAmount;
+    delete capture.currency;
+    assert.deepEqual(await refund.orderCapture(f.request), f.authority.originalCapture);
+    capture.evidence.paymentIntent.currency = 'USD';
+    await assert.rejects(refund.orderCapture(f.request), /total and currency/);
+    assert.equal(f.state.calls.length, 0);
 });
 
 test('unavailable guarded authority and caller provider/token overrides cannot dispatch', async () => {
@@ -91,11 +118,14 @@ test('failed owner reads never mean there are no prior refunds', async () => {
 
 test('error arrays unknown codes and negative acknowledgments never mean an empty financial ledger', async () => {
     for (const envelope of [
-        { code: 'SUC_GET', errors: [{ message: 'ledger read failed' }], result: [] },
+        { code: 'SUC_FIND_00000', errors: [{ message: 'ledger read failed' }], result: [] },
         { code: 'UNKNOWN_GET', result: [] },
+        { code: 'SUC_SAVE_00000', count: 0, result: [] },
+        { code: 'SUC_FIND_00000', count: 1, result: [] },
+        { code: 'SUC_FIND_00000', count: 0, data: [], result: [] },
         { code: 500, result: [] },
-        { code: 'SUC_GET', result: { acknowledged: false, result: [] } },
-        { code: 'SUC_GET', acknowledged: false, result: [] }
+        { code: 'SUC_FIND_00000', result: { acknowledged: false, result: [] } },
+        { code: 'SUC_FIND_00000', acknowledged: false, result: [] }
     ]) {
         const f = fixture();
         SERVICE.DefaultPaymentTransactionService.get = async () => structuredClone(envelope);
@@ -135,7 +165,7 @@ test('concurrent delayed replays share one provider result and one recovery reco
 });
 
 test('explicit provider errors cannot masquerade as success merely because a receipt exists', async () => {
-    for (const responsePatch of [{ error: 'provider failed' }, { loyalty: { code: 'ERR_PROVIDER', ledgerEntry: { code: 'refund-ledger' } } }]) {
+    for (const responsePatch of [{ error: 'provider failed' }, { failed: true }, { loyalty: { acknowledged: false } }, { loyalty: { code: 'ERR_PROVIDER', ledgerEntry: { code: 'refund-ledger' } } }]) {
         const f = fixture(); f.state.responsePatch = responsePatch;
         assert.equal((await refund.refundOrder(f.request)).status, 'REFUND_RECONCILIATION_REQUIRED');
         assert.equal(f.state.calls.length, 1);
@@ -165,3 +195,14 @@ for (const [providerStatus, status] of [['REFUND_PENDING', 'REFUND_DELAYED'], ['
         assert.equal(f.state.reconciliations.length, 1);
     });
 }
+
+test('negative insert acknowledgment never confirms a refund even if the record was written', async () => {
+    const f = fixture();
+    const owner = SERVICE.DefaultPaymentTransactionService;
+    const write = owner.save;
+    owner.save = async request => ({ ...await write(request), acknowledged: false });
+    await assert.rejects(refund.refundOrder(f.request), /persist|reconcil/i);
+    assert.equal(f.state.transactions.length, 1);
+    assert.equal((await refund.refundOrder(f.request)).status, 'REFUND_SUCCEEDED');
+    assert.equal(f.state.calls.length, 1);
+});

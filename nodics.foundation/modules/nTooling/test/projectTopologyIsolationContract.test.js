@@ -10,7 +10,9 @@
  */
 
 const writeEnvironment = require('./helpers/environmentFixture.cjs');
-/** @module nTooling/test/projectTopologyIsolationContract @description Proves independent post-start runtime failure with real isolated child processes. @layer test @owner nTooling */
+/** @module nTooling/test/projectTopologyIsolationContract @description Proves independent post-start runtime failure with real isolated child processes. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -36,7 +38,7 @@ async function scenario(startupFailure) {
     while (ports.length < 3) { const port = await freePort(); if (!ports.includes(port)) ports.push(port); }
     const runtimes = ports.map((port, i) => ({ code: `runtime-${i}`, label: `Runtime ${i}`, port,
         command: process.execPath, args: ['-e', startupFailure && i === 1 ? 'process.exit(1)' :
-            `require('node:http').createServer((req,res)=>res.end(JSON.stringify({data:{status:'UP'}}))).listen(${port},'127.0.0.1')`] }));
+            `const http=require('node:http').createServer((req,res)=>res.end(JSON.stringify({data:{status:'UP'}}))).listen(${port},'127.0.0.1');process.once('SIGTERM',()=>setTimeout(()=>process.exit(0),350))`] }));
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'isolated.project' }));
     fs.mkdirSync(path.join(dir, 'envs/local'), { recursive: true });
     writeEnvironment(path.join(dir, 'envs/local'), { environment: 'isolated', topology: {
@@ -66,6 +68,15 @@ async function scenario(startupFailure) {
         }
         const failed = JSON.parse(fs.readFileSync(statePath)).children.find(entry => entry.code === 'runtime-1');
         assert.equal(failed.exited, true);
+        supervisor.kill('SIGTERM');
+        await until(() => output.includes('after SIGTERM'), 'supervisor did not start shutdown');
+        supervisor.kill('SIGINT');
+        await until(() => exited, 'repeated signals did not finish shutdown');
+        assert.equal(supervisor.exitCode, 0);
+        assert.equal(fs.existsSync(statePath), false);
+        for (const index of [0, 2]) {
+            await assert.rejects(fetch(`http://127.0.0.1:${ports[index]}`, { signal: AbortSignal.timeout(1000) }));
+        }
     } catch (error) {
         error.message += '\nSupervisor output:\n' + output;
         throw error;

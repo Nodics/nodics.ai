@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module digitalCore/test/digitalParticipationBsonReadback @description Actual participation admission with the installed MongoDB BSON codec and isolated transactional storage; no live database. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalParticipationBsonReadback
+ * @description Actual participation admission with the installed MongoDB BSON codec and isolated
+ *   transactional storage; no live database.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { BSON } = require('mongodb');

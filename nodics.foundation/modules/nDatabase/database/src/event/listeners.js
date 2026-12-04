@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDatabase/database/src/event/listeners
  * @description Documents nDatabase listeners module behavior.
  * @layer event
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

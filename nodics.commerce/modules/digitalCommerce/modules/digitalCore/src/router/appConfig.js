@@ -9,5 +9,11 @@
 
  */
 
-/** @module digitalCore/src/router/appConfig @description Digital Commerce customer API router contribution marker. @layer router @owner digitalCore */
+/**
+ * @module digitalCore/src/router/appConfig
+ * @description Digital Commerce customer API router contribution marker.
+ * @layer router
+ * @owner digitalCore
+ * @override A later active module can contribute HTTP application settings at the same registry path.
+ */
 module.exports = {};

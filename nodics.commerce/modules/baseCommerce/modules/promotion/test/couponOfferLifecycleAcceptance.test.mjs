@@ -9,11 +9,20 @@
 
  */
 
+/**
+ * @module promotion/test/couponOfferLifecycleAcceptance.test
+ * @description Exercises the offer lifecycle runner against immutable purchase terms, shared supply and
+ *   allocation limits.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import properties from '../config/properties.js';
-import { runCouponOfferLifecycleAcceptance, selectCouponOfferLifecycleAcceptance } from
+import { runConfiguredCouponOfferLifecycleAcceptance, runCouponOfferLifecycleAcceptance, selectCouponOfferLifecycleAcceptance } from
   '../src/service/acceptance/defaultCouponOfferLifecycleAcceptanceService.mjs';
 
 const expiry = '2027-12-31T23:59:59.000Z';
@@ -70,7 +79,7 @@ function harness(fault = {}, quantity = 2, ownerLimit = 1) {
     readPurchasedCoupon: async input => { calls.push(['readPurchasedCoupon', input]); const value = coupons.get(input.couponCode);
       return { couponCode: input.couponCode, retainedRights: true, usable: true, purchasePolicy: value.purchasePolicy }; },
   };
-  return { calls, options: { execute: true, baseUrl: 'http://localhost:4350', selection: selected, operations } };
+  return { calls, options: { execute: true, baseUrl: 'https://localhost:4350', selection: selected, operations } };
 }
 
 test('owner acceptance proves immutable terms, shared supply, lifetime allowance and retained withdrawal rights', async () => {
@@ -80,7 +89,7 @@ test('owner acceptance proves immutable terms, shared supply, lifetime allowance
   assert.equal(result.evidence.lifetimeOwnerAllowance, 'ENFORCED');
   assert.equal(result.evidence.withdrawal.retainedRights, true);
   assert.equal(result.evidence.sharedSupply.exhaustion, 'ENFORCED');
-  assert(h.calls.every(([, input]) => input.baseUrl === 'http://localhost:4350' && input.tenant === 'default'));
+  assert(h.calls.every(([, input]) => input.baseUrl === 'https://localhost:4350' && input.tenant === 'default'));
 });
 
 test('an accepted immutable mutation or changed reread fails before purchases', async () => {
@@ -168,4 +177,11 @@ test('partially issued stock below configured supply remains valid', async () =>
   assert.deepEqual(result.evidence.sharedSupply.initial, { available: true, remaining: 84, reserved: 4, completed: 7 });
   assert.equal(result.evidence.sharedSupply.remaining, 82);
   assert.equal(result.evidence.sharedSupply.completed, 9);
+});
+
+test('configured coupon acceptance refuses before loading project configuration or operations without execution', async () => {
+  await assert.rejects(runConfiguredCouponOfferLifecycleAcceptance({
+    projectRoot: '/unresolved-project',
+    createOperations: async () => assert.fail('project adapter must not run'),
+  }), /EXPLICIT_EXECUTION_REQUIRED/);
 });

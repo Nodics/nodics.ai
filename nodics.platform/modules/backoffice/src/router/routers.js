@@ -12,7 +12,7 @@
 /**
  * @module backoffice/src/router/routers
  * @description Router definition registry for this boundary.
- * @layer definition
+ * @layer router
  * @owner backoffice
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
@@ -1279,7 +1279,7 @@ module.exports = {
         responses: {
           200: {
             description:
-              "Every configured owner acknowledged its bounded Local reset",
+              "Every discovered and preflighted owner acknowledged its bounded Local reset",
             content: {
               "application/json": {
                 schema: {

@@ -12,10 +12,23 @@
 'use strict';
 const assert = require('node:assert/strict');
 const persistence = require('../../wasteCore/src/service/defaultWastePersistenceService');
-/** @module wasteReward/test/repositoryFixture @description Unit-only generated-repository boundary with atomic revision conflicts and fault injection. No database or external access. @owner wasteReward @layer test */
+/**
+ * @module wasteReward/test/repositoryFixture
+ * @description Unit-only generated-repository boundary with atomic revision conflicts and fault injection. No database or external access.
+ * @owner wasteReward
+ * @layer test
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 module.exports = {
+    /** Models a verified absence for compatibility-only fixtures. */
+    absentReceiverApprovals: {
+        open: async () => ({ entries: [] }),
+        assertCurrent: async () => true,
+    },
     /** Creates fresh tenant-separated fake generated repositories behind the real Waste persistence adapter. */
     create: function (schemas) {
+        global.UTILS = { ...global.UTILS, ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
+        const ownerSchemas = require('../src/schemas/schemas').wasteReward;
         const db = new Map(), calls = [], failures = [];
         const copy = value => value === undefined ? undefined : structuredClone(value);
         const key = (tenant, schema, code) => [tenant, schema, code].join(':');
@@ -29,6 +42,7 @@ module.exports = {
             if (at !== -1) { failures.splice(at, 1); throw new Error('injected ' + phase); }
         };
         const services = {
+            DefaultModelConcurrencyService: require('../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultModelConcurrencyService'),
             DefaultWastePersistenceService: persistence,
             DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: 'service', loginId: 'system-owner' }) },
             DefaultSecuredRequestPipelineService: {
@@ -38,22 +52,27 @@ module.exports = {
         };
         for (const schema of schemas) services['Default' + schema[0].toUpperCase() + schema.slice(1) + 'Service'] = {
             get: async input => {
+                input.schemaModel = { rawSchema: ownerSchemas[schema] };
                 assert.equal(input.authData.loginId, 'system-owner');
                 const rows = [...db.entries()].filter(([name, row]) => name.startsWith(input.tenant + ':' + schema + ':') && matches(row, input.query)).map(([, row]) => copy(row));
                 const page = input.searchOptions?.pageNumber || 1, size = input.searchOptions?.pageSize || 100;
-                return { result: rows.slice((page - 1) * size, page * size), count: rows.length };
+                return { code: 'SUC_FIND_00000', result: rows.slice((page - 1) * size, page * size), count: rows.length };
             },
             save: async input => {
                 calls.push({ schema, operation: 'save', input: copy(input) }); fail(schema, 'before-save', input);
                 const id = key(input.tenant, schema, input.model.code);
                 if (db.has(id)) throw Object.assign(new Error('duplicate'), { code: 'ERR_CONCURRENCY_00001' });
-                db.set(id, { ...copy(input.model), revision: 1 }); fail(schema, 'after-save', input);
+                const counter = services.DefaultModelConcurrencyService.getField(ownerSchemas[schema]);
+                const row = { ...copy(input.model), ...(counter ? { [counter]: 1 } : {}) };
+                db.set(id, row); fail(schema, 'after-save', input);
+                return { code: 'SUC_SAVE_00000', result: copy(row) };
             },
             update: async input => {
                 calls.push({ schema, operation: 'update', input: copy(input) }); fail(schema, 'before-update', input);
                 const id = key(input.tenant, schema, input.query.code), row = db.get(id);
                 if (!row || row.revision !== input.query.revision) throw Object.assign(new Error('conflict'), { code: 'ERR_CONCURRENCY_00001' });
                 db.set(id, { ...row, ...copy(input.model), revision: row.revision + 1 }); fail(schema, 'after-update', input);
+                return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
             }
         };
         return { db, calls, failures, services,

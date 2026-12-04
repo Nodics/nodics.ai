@@ -9,7 +9,13 @@
 
  */
 
-/** @module rulesEvaluation/src/utils/enums @description Stable generic evaluation enums. @layer utility @owner rulesEvaluation */
+/**
+ * @module rulesEvaluation/src/utils/enums
+ * @description Stable generic evaluation enums.
+ * @layer config
+ * @owner rulesEvaluation
+ * @override A later active module can contribute named values through src/utils/enums.js while preserving existing value identities.
+ */
 module.exports = {
   INPUT_QUALITY: {
     definition: Object.freeze({

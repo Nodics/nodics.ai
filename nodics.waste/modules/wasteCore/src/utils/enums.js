@@ -9,7 +9,7 @@
 
  */
 
-/** @module wasteCore/src/utils/enums @description Defines provider-neutral Waste enum contributions. @layer utility @owner wasteCore @override Later modules may add supported values without redefining meanings. */
+/** @module wasteCore/src/utils/enums @description Defines provider-neutral Waste enum contributions. @layer config @owner wasteCore @override Later modules may add supported values without redefining meanings. */
 module.exports = {
     WasteAssetStatus: { definition: ['PENDING_ASSET_CREATION', 'OWNED', 'LISTING_REQUESTED', 'LISTED', 'LISTING_FAILED', 'BID_RECEIVED', 'SALE_PENDING', 'SOLD', 'GIFT_PENDING', 'GIFTED', 'REDEMPTION_PENDING', 'REDEEMED', 'DONATION_PENDING', 'DONATED', 'LOCKED', 'DISPUTED', 'ARCHIVED'] },
     WasteCertificateOperationStatus: { definition: ["RESERVED","TRANSFERRING","TRANSFERRED","COMPLETED","RELEASING","RELEASED","CONSUMING","CONSUMED","CANCELLED"] },

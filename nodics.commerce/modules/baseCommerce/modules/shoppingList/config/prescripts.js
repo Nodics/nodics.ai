@@ -9,5 +9,11 @@
 
  */
 
-/** @module shoppingList/config/prescripts @layer config @owner shoppingList */
+/**
+ * @module shoppingList/config/prescripts
+ * @description Reserves the extension point for shoppingList pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner shoppingList
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

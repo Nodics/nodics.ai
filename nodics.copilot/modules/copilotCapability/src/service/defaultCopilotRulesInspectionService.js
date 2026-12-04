@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { isCopilotModuleTarget } = require("../../../copilotCore/src/utils/utils");
 
 /** @module copilotCapability/service/DefaultCopilotRulesInspectionService
  * @description Inspects explicitly scoped Rules metadata through fixed native GET operations under the original employee credential.
@@ -151,12 +152,7 @@ module.exports = {
       !context.environment ||
       !policy.hasPermission(context, "copilot.data.query") ||
       !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(settings.connectionName || "") ||
-      !/^[A-Z][A-Z0-9_]{0,63}$/.test(
-        settings.targetAuthority?.runtimeRole || "",
-      ) ||
-      Object.keys(settings.targetAuthority).some(
-        (key) => key !== "runtimeRole",
-      ) ||
+      !isCopilotModuleTarget(settings.targetAuthority) ||
       !Number.isInteger(settings.maximumRows) ||
       settings.maximumRows < 1 ||
       settings.maximumRows > 25 ||
@@ -467,6 +463,8 @@ module.exports = {
     let response;
     try {
       response = await SERVICE.DefaultModuleService.invokeModule({
+        secureTransport: { required: true },
+        followRedirects: false,
         moduleName: "rulesApi",
         connectionName: binding.connectionName,
         targetAuthority: binding.targetAuthority,

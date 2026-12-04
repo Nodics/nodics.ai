@@ -22,8 +22,11 @@ module.exports = {
     /** Renders bounded authorized rows to an XLSX buffer with neutralized cells; source queries and delivery remain outside this renderer. */
     render: async function (rows, options) {
         const values = Array.isArray(rows) ? rows : [];
-        const maximumRows = Number(options && options.maximumRows || 10000);
-        if (values.length > maximumRows) throw new Error('EXPORT_ROW_LIMIT_EXCEEDED');
+        const configuredLimit = options?.maximumRows ?? 10000;
+        const maximumRows = typeof configuredLimit === 'string' ? Number(configuredLimit) : configuredLimit;
+        if (!Number.isSafeInteger(maximumRows) || maximumRows < 1 || values.length > maximumRows) {
+            throw new Error('EXPORT_ROW_LIMIT_EXCEEDED');
+        }
         const ExcelJS = require('exceljs'), workbook = new ExcelJS.Workbook();
         workbook.creator = 'Nodics nExport'; workbook.created = new Date();
         const sheet = workbook.addWorksheet(String(options && options.sheetName || 'Export').slice(0, 31));

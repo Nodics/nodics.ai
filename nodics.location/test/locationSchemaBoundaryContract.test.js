@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.location/test/locationSchemaBoundaryContract.test
+ * @description Verifies the registered Location schemas and their individual namespace boundaries.
+ * @layer test
+ * @owner nodics.location
+ * @override Extend the nodics.location test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -38,7 +46,13 @@ function schemas() {
 }
 
 function assertNoDomainTenantField(definition, label) {
-    assert.strictEqual(definition.tenant, undefined, `${label} must not use tenant as a business field`);
+    if (label === 'locationMap.locationMapUsage') {
+        assert.strictEqual(definition.tenant?.type, 'string');
+        assert.strictEqual(definition.tenant.required, false);
+        assert.strictEqual(definition.publicApplicationSurfaceCodes.type, 'array');
+    } else {
+        assert.strictEqual(definition.tenant, undefined, `${label} must not use tenant as a business field`);
+    }
     assert.strictEqual(definition.tenantCode, undefined, `${label} must not use tenantCode as a business field`);
 }
 

@@ -33,11 +33,11 @@ const fixtureRoot = path.join(__dirname, "fixtures", "applicationBuilder");
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const request = JSON.parse(
   fs.readFileSync(
-    path.join(fixtureRoot, "valid", "guided-request-telco.json"),
+    path.join(fixtureRoot, "valid", "guided-request-apparel.json"),
     "utf8",
   ),
 );
@@ -86,36 +86,36 @@ assert(
   result.dryRunPlan.beginnerQuestions.some(
     (question) =>
       question.id === "domain" &&
-      question.answer === "Telco commerce storefront",
+      question.answer === "Apparel commerce storefront",
   ),
   "Dry run must explain the selected business-facing domain preset",
 );
 assert.deepStrictEqual(
   result.dryRunPlan.selectedResult.explicitBackendSelections.sort(),
-  ["nodics.commerce", "telco"],
-  "Telco dry run must explicitly select only Commerce and Telco from beginner answers",
+  ["agora", "nodics.commerce"],
+  "Apparel dry run must explicitly select only Commerce and Apparel from beginner answers",
 );
 assert(
   result.dryRunPlan.selectedResult.transitiveBackendDependencies.includes(
-    "electronics",
+    "nodics.foundation",
   ),
-  "Telco dry run must show Electronics as backend behavior resolved by dependency",
+  "Apparel dry run must show Foundation as backend behavior resolved by dependency",
 );
 assert.deepStrictEqual(
   result.dryRunPlan.selectedResult.activeDomains,
-  ["TELCO"],
-  "Telco dry run must activate only the Telco customer experience",
+  ["APPAREL"],
+  "Apparel dry run must activate only the Apparel customer experience",
 );
 assert.deepStrictEqual(
   result.dryRunPlan.selectedResult.dataPacks,
-  ["agora.telco"],
-  "Telco dry run must not include the Electronics data pack unless the user selected that domain",
+  ["agora.apparel"],
+  "Apparel dry run must use its customer data pack",
 );
 assert(
   !result.dryRunPlan.selectedResult.rendererKeys.includes(
-    "agora.electronics.product-card",
+    "partner.unavailable.card",
   ),
-  "Telco dry run must not include Electronics renderers unless the user selected Electronics",
+  "Apparel dry run must exclude unavailable renderers",
 );
 assert.deepStrictEqual(
   result.dryRunPlan.selectedResult.frontends
@@ -166,9 +166,9 @@ const cliResult = JSON.parse(
       cli,
       "builder:dry-run",
       "--exp=" + expRoot,
-      "--kickoff=" + kickoffRoot,
+      "--customer=" + kickoffRoot,
       "--answers=" +
-        path.join(fixtureRoot, "valid", "guided-request-telco.json"),
+        path.join(fixtureRoot, "valid", "guided-request-apparel.json"),
     ],
     { cwd: frameworkRoot, encoding: "utf8" },
   ),
@@ -185,9 +185,9 @@ assert.strictEqual(
 );
 assert(
   cliResult.dryRunPlan.selectedResult.transitiveBackendDependencies.includes(
-    "electronics",
+    "nodics.foundation",
   ),
-  "Governed CLI dry run must explain Telco dependency resolution",
+  "Governed CLI dry run must explain Apparel dependency resolution",
 );
 assert.strictEqual(
   cliResult.beginnerWorkflow.currentOperation,

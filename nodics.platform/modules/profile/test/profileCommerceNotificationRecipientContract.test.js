@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/profileCommerceNotificationRecipientContract @description Deferred financial-source and verified-contact admission fixtures; not live delivery acceptance. @layer test @owner profile */
+/**
+ * @module profile/test/profileCommerceNotificationRecipientContract
+ * @description Deferred financial-source and verified-contact admission fixtures; not live delivery
+ *   acceptance.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -62,6 +69,7 @@ function fixture() {
   };
   const reads = [];
   global.SERVICE = {
+    DefaultProfileNotificationRecipientService: require("../src/service/identity/defaultProfileNotificationRecipientService"),
     DefaultLoggerService: {
       assertSensitiveRequest: () => {},
       inheritRequestPrivacy: () => {},
@@ -155,4 +163,31 @@ test("signed scope is retained across asynchronous mutable request changes", asy
   const result = await owner.resolve(request);
   assert.equal(result.tenant, "tenant");
   assert.equal(reads[0].enterpriseCode, "enterprise");
+});
+
+test("signed Commerce tenant limits and qualification are rechecked before returning contact information", async () => {
+  for (const stage of ["source", "contact", "finalProof"]) {
+    const { owner, request, proof, reads } = fixture();
+    const deployed = CONFIG.get();
+    const scoped = { ...deployed, timeoutMs: 25 };
+    CONFIG.get = (key, tenant) => {
+      assert.equal(key, "profileCommerceNotifications");
+      return tenant === "tenant" ? scoped : deployed;
+    };
+    let calls = 0;
+    owner.source = async (_scope, _body, policy) => {
+      assert.equal(policy.timeoutMs, 25);
+      calls++;
+      if (stage === "source" || stage === "finalProof" && calls === 2) scoped.qualified = false;
+      return structuredClone(proof);
+    };
+    const verified = SERVICE.DefaultProfileVerifiedContactService.resolveCanonicalContact;
+    SERVICE.DefaultProfileVerifiedContactService.resolveCanonicalContact = input => {
+      if (stage === "contact") scoped.qualified = false;
+      return verified(input);
+    };
+    await assert.rejects(owner.resolve(request), { code: "ERR_AUTH_00003" });
+    assert.equal(reads.length, stage === "source" ? 0 : 1);
+    assert.equal(calls, stage === "finalProof" ? 2 : 1);
+  }
 });

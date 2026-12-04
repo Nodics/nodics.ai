@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentProviderCore/config/properties @layer config @owner paymentProviderCore */
-module.exports = { paymentProviderCore: { enabled: true } };
+/**
+ * @module paymentProviderCore/config/properties
+ * @description Reserves the extension point for paymentProviderCore property defaults. This file contributes no entries.
+ * @layer config
+ * @owner paymentProviderCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

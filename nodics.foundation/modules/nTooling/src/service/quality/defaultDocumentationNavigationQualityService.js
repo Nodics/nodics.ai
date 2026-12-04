@@ -11,11 +11,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const navigationDefaults = require('../../../config/properties').tooling.documentationGovernance.navigation;
 
 /**
  * @module nTooling/service/quality/defaultDocumentationNavigationQualityService
  * @description Validates public documentation links, path case, entry-point reachability, page continuation, and exhaustive module README navigation.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may change navigation roots and required entry points through `tooling.documentationGovernance.navigation`.
  */
@@ -55,7 +56,8 @@ module.exports = exportedService = {
     while ((match = pattern.exec(content)) !== null) {
         const target = match[1].trim().replace(/^<|>$/g, '').split('#')[0];
         if (target && !/^[a-z]+:/i.test(target)) {
-            links.push(decodeURIComponent(target));
+            try { links.push(decodeURIComponent(target)); }
+            catch (error) { if (!(error instanceof URIError)) throw error; links.push(target); }
         }
     }
     return links;
@@ -107,11 +109,11 @@ module.exports = exportedService = {
             missingModuleReadmes: []
         };
     }
-    const entryPoint = policy.entryPoint || 'README.md';
-    const publicRoot = policy.publicRoot || 'publicDocs';
-    const publicIndex = policy.publicIndex || 'publicDocs/README.md';
-    const moduleCatalog = policy.moduleCatalog || 'publicDocs/reference/standards/module-catalog.md';
-    const excluded = new Set(policy.excludedPublicPages || []);
+    const entryPoint = policy.entryPoint || navigationDefaults.entryPoint;
+    const publicRoot = policy.publicRoot || navigationDefaults.publicRoot;
+    const publicIndex = policy.publicIndex || navigationDefaults.publicIndex;
+    const moduleCatalog = policy.moduleCatalog || navigationDefaults.moduleCatalog;
+    const excluded = new Set(policy.excludedPublicPages || navigationDefaults.excludedPublicPages);
     const markdownFiles = [entryPoint].concat((this.walkFiles || exportedService.walkFiles).call(this,
         rootDir,
         path.join(rootDir, publicRoot),
@@ -154,7 +156,7 @@ module.exports = exportedService = {
     const unreachablePages = publicPages.filter(filePath => !reachable.has(filePath));
     const deadEndPages = publicPages.filter(filePath => filePath !== publicIndex &&
         !fs.readFileSync(path.join(rootDir, filePath), 'utf8').includes('\n## Continue\n'));
-    const missingRequiredEntryPoints = (policy.requiredEntryPoints || []).filter(filePath =>
+    const missingRequiredEntryPoints = (policy.requiredEntryPoints || navigationDefaults.requiredEntryPoints).filter(filePath =>
         !fs.existsSync(path.join(rootDir, filePath)) || !reachable.has(filePath));
 
     const catalogContent = fs.existsSync(path.join(rootDir, moduleCatalog)) ?
@@ -194,7 +196,7 @@ module.exports = exportedService = {
     printReport: function (report) {
     if (report.disabled === true) {
         console.log('\nSKIPPED: public documentation navigation');
-        console.log('Reason: canonical public content is governed outside this repository.');
+        console.log('Reason: this project has disabled Markdown navigation validation.');
         return;
     }
     console.log('\nENFORCED: public documentation navigation');

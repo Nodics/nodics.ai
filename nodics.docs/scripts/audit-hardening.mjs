@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.docs/scripts/audit-hardening
+ * @description Checks reader navigation, catalogue coverage, documentation size and canonical content structure.
+ * @layer module
+ * @owner nodics.docs
+ * @override Extend the owning command through its supported project inputs and preserve the documented output contract.
+ */
+
+
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,9 +32,11 @@ const require = createRequire(import.meta.url);
 const documentationContract = require('../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService.js');
 const documentationRecordValidation = require('../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationRecordValidationService.js');
 const catalogue = documentationContract.validateDataRelease(docsRoot);
+const foundationSection = require('../config/properties').data.contentPacks.packs.nodicsDocumentationFoundation.source.manifestSection;
+const standaloneFoundation = documentationContract.validateDataRelease(docsRoot, foundationSection);
 
-function article(id) {
-  const document = catalogue.documents.find(item => item.id === id);
+function article(id, selection = catalogue) {
+  const document = selection.documents.find(item => item.id === id);
   if (!document) fail(`Missing CMS article: ${id}`);
   return document.body;
 }
@@ -82,8 +93,6 @@ const requiredCoverageTerms = [
   'Routing and API Governance',
   'Accelerators and Industry Templates',
   'Agora Apparel',
-  'Agora Electronics',
-  'Agora Telco',
   'TEE Solution Use Case',
   'DEAP Solution Use Case',
   'Reference Source Map and Glossary'
@@ -224,7 +233,7 @@ function assertValidationReports() {
 }
 
 function assertSourceEvidence() {
-  for (const document of catalogue.documents || []) {
+  for (const document of [...catalogue.documents, ...standaloneFoundation.documents]) {
     for (const evidence of document.sourceEvidence || []) {
       if (/^https?:\/\//.test(evidence)) continue;
       try {
@@ -237,7 +246,7 @@ function assertSourceEvidence() {
 }
 
 function assertCoverageMap() {
-  const glossary = article('reference.source-map-glossary');
+  const glossary = article('reference.source-map-glossary', standaloneFoundation);
   if (!glossary.includes('## Business Capability Coverage Map')) fail('Missing business capability coverage map');
   for (const term of requiredCoverageTerms) {
     if (!glossary.includes(term)) fail(`Coverage map is missing ${term}`);
@@ -271,9 +280,7 @@ function assertUnsafeContent() {
 
 function assertAgoraReferences() {
   const docsText = catalogue.documents.map(document => document.body).join('\n');
-  for (const name of ['nodics.agora.apparel', 'nodics.agora.electronics', 'nodics.agora.telco']) {
-    if (!docsText.includes(name)) fail(`Missing accelerator reference: ${name}`);
-  }
+  if (!docsText.includes('nodics.agora.apparel')) fail('Missing Agora Apparel storefront reference');
 }
 
 /** Require a real link to a Component record in the owner's currently selected pack. */

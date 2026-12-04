@@ -11,11 +11,42 @@
 
 /**
  * @module nTest/router/routers
- * @description Reserved route definition contribution for test execution APIs.
+ * @description Contributes secured test execution routes to the system API when nTest is active.
  * @layer router
  * @owner nTest
  * @override Project modules may add later routes for governed test execution.
  */
 module.exports = {
-
+    system: {
+        testRunner: {
+            runAllUTest: {
+                secured: true,
+                accessGroups: ['userGroup'],
+                permission: 'system.test.unit.run',
+                apiExposure: 'testExecution',
+                key: '/test/runUTest',
+                method: 'POST',
+                controller: 'TestExecutionController',
+                operation: 'runUTest',
+                help: {
+                    requestType: 'secured',
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
+                }
+            },
+            runAllNTest: {
+                secured: true,
+                accessGroups: ['userGroup'],
+                permission: 'system.test.nodics.run',
+                apiExposure: 'testExecution',
+                key: '/test/runNTest',
+                method: 'POST',
+                controller: 'TestExecutionController',
+                operation: 'runNTest',
+                help: {
+                    requestType: 'secured',
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
+                }
+            }
+        },
+    }
 };

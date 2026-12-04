@@ -12,7 +12,7 @@
 /**
  * @module nodics.foundation/modules/nData/nExport/export/src/utils/statusDefinitions.js
  * @description Provides shared export status and error definition exports.
- * @layer utils
+ * @layer config
  * @owner export
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

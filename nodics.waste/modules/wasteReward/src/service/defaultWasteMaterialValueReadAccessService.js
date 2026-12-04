@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const { getModuleClientTarget } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isDeepStrictEqual } = require('node:util');
 const DEFAULTS = require('../../config/properties').wasteMaterialValue.profile;
 
@@ -48,7 +49,8 @@ module.exports = {
         };
         bound();
         const profile = { ...DEFAULTS, ...(CONFIG.get('wasteMaterialValue', tenant) || {}).profile };
-        if (typeof profile.connectionName !== 'string' || !profile.connectionName ||
+        const client = getModuleClientTarget('profile', profile);
+        if (!client ||
             !profile.targetAuthority || profile.targetAuthority.publication !== 'OPERATIONAL' ||
             Object.keys(profile.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
             Object.values(profile.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()) ||
@@ -57,7 +59,8 @@ module.exports = {
         let value;
         try {
             value = await SERVICE.DefaultModuleService.invokeModule({
-                local: false, moduleName: 'profile', connectionName: profile.connectionName, targetAuthority: profile.targetAuthority,
+                local: false, secureTransport: { required: true }, followRedirects: false,
+                ...client, targetAuthority: profile.targetAuthority,
                 apiName: auth.principalType === 'customer' ? '/customer/identity' : '/identity/scopes/me', methodName: 'GET',
                 tenant, request: { tenant }, header: { Authorization: authorization, 'X-Enterprise-Code': enterpriseCode },
                 timeoutMs: profile.timeoutMs, maxAttempts: 1

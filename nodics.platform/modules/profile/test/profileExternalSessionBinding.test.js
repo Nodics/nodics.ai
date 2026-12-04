@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/profileExternalSessionBinding @description Verifies trusted external binding issuance and preservation/revalidation during normal Profile refresh rotation. @owner profile @layer test */
+/**
+ * @module profile/test/profileExternalSessionBinding
+ * @description Verifies trusted external binding issuance and preservation/revalidation during normal
+ *   Profile refresh rotation.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const security = require("../../../../nodics.foundation/modules/nAuth/src/service/security/defaultAuthSecurityService");
@@ -59,14 +66,14 @@ beforeEach(() => {
         });
         return person;
       },
-      get: async () => ({ code: "SUC_GET", count: 1, result: [person] }),
+      get: async () => ({ code: "SUC_FIND_00000", count: 1, result: [person] }),
     },
     DefaultEmployeeService: {
-      get: async () => ({ code: "SUC_GET", count: 0, result: [] }),
+      get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }),
     },
     DefaultPasswordService: {
       get: async () => ({
-        code: "SUC_GET",
+        code: "SUC_FIND_00000",
         count: 1,
         result: [
           {

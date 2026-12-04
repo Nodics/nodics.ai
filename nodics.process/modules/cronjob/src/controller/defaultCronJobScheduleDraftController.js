@@ -30,8 +30,7 @@ module.exports = {
       }),
     );
     if (callback) {
-      promise.then((result) => callback(null, result), callback);
-      return;
+      return promise.then((result) => callback(null, result), callback);
     }
     return promise;
   },
@@ -50,6 +49,18 @@ module.exports = {
   /** Inspects without replay. @param {Object} request Trusted context. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Inspection. */
   inspect: function (request, callback) {
     return this.dispatch(request, "inspectScheduleDraft", callback);
+  },
+  /** Approves one scoped target for inactive draft review. */
+  approveTarget: function (request, callback) {
+    return this.dispatch(request, "approveScheduleTarget", callback);
+  },
+  /** Revokes one scoped draft target approval. */
+  revokeTarget: function (request, callback) {
+    return this.dispatch(request, "revokeScheduleTarget", callback);
+  },
+  /** Inspects original target approval without replay. */
+  inspectTarget: function (request, callback) {
+    return this.dispatch(request, "inspectScheduleTarget", callback);
   },
   /** Reviews a governed lifecycle command. @param {Object} request Trusted request. @param {Function} callback Optional callback. @returns {*} Owner response. */
   lifecyclePreview: function (request, callback) { return this.dispatch(request, 'previewScheduleLifecycle', callback); },

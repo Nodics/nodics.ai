@@ -1,6 +1,6 @@
 # Inventory examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Inventory and Stock Management](../../data/docs-v001/records/documentation/inventoryDocumentationComponentData.js)
 
 For an independent partner Store, a selected sample `inventoryOpening.json` may
 declare `{ "contractVersion": 1, "receipts": [{ "code": "initial-shirt-small",

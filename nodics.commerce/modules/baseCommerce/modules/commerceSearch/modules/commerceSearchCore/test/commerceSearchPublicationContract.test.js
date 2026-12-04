@@ -19,6 +19,7 @@ const test = require('node:test');
  * @description Verifies Commerce Search approved rules publish to customer-runtime nSearch projections.
  * @layer test
  * @owner commerceSearchCore
+ * @override Extend the commerceSearchCore test fixtures and expectations when this owner contract changes.
  */
 
 const properties = require('../config/properties');
@@ -67,6 +68,8 @@ let saved;
 let indexed;
 
 test.beforeEach(() => {
+    global.UTILS = { ...require('../../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), ...require('../../../../../../../../nodics.foundation/modules/nSearch/search/src/utils/utils') };
+    const history = new Map();
     readRequests = [];
     saved = [];
     indexed = [];
@@ -76,17 +79,18 @@ test.beforeEach(() => {
         DefaultCommerceSearchPublicationService: publication,
         DefaultCommerceSearchProjectionBuilderService: builder,
         DefaultCommerceSearchRuleVersionService: {
-            get: async () => ({ result: [] }),
-            save: async request => { publication.protectHistory(request); return { result: request.model }; }
+            get: async request => ({ code: 'SUC_FIND_00000', result: history.has(request.query.code) ? [history.get(request.query.code)] : [] }),
+            save: async request => { publication.protectHistory(request); history.set(request.model.code, structuredClone(request.model)); return { result: request.model }; }
         },
         DefaultCommerceSearchRuleService: {
             get: async request => {
                 readRequests.push(request);
-                return { result: rules.filter(rule => rule.status === 'APPROVED' || rule.status === 'PUBLISHED') };
+                return { code: 'SUC_FIND_00000', result: rules.filter(rule => rule.status === 'APPROVED' || rule.status === 'PUBLISHED') };
             }
         },
         DefaultCommerceSearchRuleProjectionService: {
             save: async request => saved.push(request),
+            get: async request => ({ code: 'SUC_FIND_00000', result: saved.filter(row => row.model.code === request.query.code).slice(-1).map(row => row.model) }),
             doSave: async request => { indexed.push(request); return { result: [{ _id: request.model.code, result: 'created', _shards: { failed: 0 } }] }; },
             doSearch: async () => ({ result: { hits: { total: { value: 1, relation: 'eq' }, hits: [{
                 _id: indexed.at(-1).model.code, _source: JSON.parse(JSON.stringify(indexed.at(-1).model))
@@ -145,7 +149,8 @@ test('snapshot replay and lost insert acknowledgement use effective validation w
     const request = { tenant: 'tenant-a', authData: { tenant: 'tenant-a' } };
     const rule = { code: 'rule-a', revision: 1 };
     const projection = { sourceHash: 'original-source' };
-    const row = { tenant: request.tenant, ruleCode: rule.code, sourceHash: projection.sourceHash };
+    const row = { code: projection.sourceHash, version: projection.sourceHash, tenant: request.tenant, ruleCode: rule.code,
+        sourceHash: projection.sourceHash, status: 'APPROVED', revision: rule.revision, snapshot: projection };
     let checks = 0;
     const effective = { ...publication, assertSnapshotSource: function (...args) {
         checks++;
@@ -154,7 +159,7 @@ test('snapshot replay and lost insert acknowledgement use effective validation w
     for (const recovered of [false, true]) {
         let reads = 0, inserted;
         SERVICE.DefaultCommerceSearchRuleVersionService = {
-            get: async () => ({ result: recovered && reads++ === 0 ? [] : [row] }),
+            get: async () => ({ code: 'SUC_FIND_00000', result: recovered && reads++ === 0 ? [] : [row] }),
             save: async command => {
                 inserted = command;
                 publication.protectHistory(command);
@@ -167,7 +172,7 @@ test('snapshot replay and lost insert acknowledgement use effective validation w
     assert.equal(checks, 2);
     assert.throws(() => publication.protectHistory({ ...request, model: row }), /publication owner/);
     for (const patch of [{ tenant: 'foreign' }, { ruleCode: 'foreign' }, { sourceHash: 'foreign' }]) {
-        SERVICE.DefaultCommerceSearchRuleVersionService.get = async () => ({ result: [{ ...row, ...patch }] });
+        SERVICE.DefaultCommerceSearchRuleVersionService.get = async () => ({ code: 'SUC_FIND_00000', result: [{ ...row, ...patch }] });
         await assert.rejects(effective.snapshot(request, rule, projection), /conflicts/);
     }
     const stricter = { ...effective, assertSnapshotSource: () => { throw new Error('Later-layer evidence rejected'); } };

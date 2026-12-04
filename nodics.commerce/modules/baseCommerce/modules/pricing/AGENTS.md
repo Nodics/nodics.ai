@@ -31,14 +31,15 @@ nPublish and Process. Capture exactly one immutable row plus its exact existing
 book and independently proven approved Product; never publish a replacement
 single-row book. Preserve the original signed human book-owner enterprise and
 separate source authoring from approval. No runtime namespace delegation, header
-rewrite, token conversion or service self-approval is contributed. Delivery is
-default-disabled, retains configured book roots and requires actual consumed
-Product version pins plus fresh owner proof and pointer/receipt checks. Preserve
+rewrite, token conversion or service self-approval is contributed. Derive delivery
+from committed row pointers within approved Store book roots. Preserve explicit
+whole-book overrides and require actual consumed Product version pins plus fresh
+owner proof and pointer/receipt checks. Preserve
 the real managed-writer regressions and [row release contract](llm/contracts/pricing-lifecycle-and-publication.md#individual-row-releases).
 
 Cart/merchant Product pin reads must first use the shared bounded configured
-book/Store candidate gate and select only matching basket Products. Global row
-delivery cannot acquire Product authority for unrelated/book-only baskets.
+book/Store candidate gate and select only matching basket Products. Acquire
+Product authority only for Products with matching committed row pointers.
 Keep final delivery's independent fresh enumeration: a relevant row appearing
 after an empty gate must refuse without a pin, never return its old book price.
 Pricing-only cross-namespace delegation remains sufficient for unrelated book
@@ -84,6 +85,10 @@ through owner reads and every managed save/update, including CAS, receipt comple
 and reviewed legacy recovery. No body callback/flag may register it. Copied or retired
 contexts refuse; cleanup always retires the continuation. Preserve target-read drift
 regressions proving zero subsequent writes, not only transport-boundary checks.
+Automatic bundle amendments use a separate exact tenant/Enterprise/Store/book
+and phase selection in Pricing's existing private receiver approval. Recheck the
+decision at existing target guards, including before pointer CAS and receipt
+completion. See the [bundle listing contract](llm/contracts/bundle-listing-prices.md).
 Keep row/status reads independent; no role blacklist, discovery-lease authority,
 wildcard, compatibility bypass or grant migration. Qualify existing publisher and
 callback mappings before deploying the guard; preserve the existing enterprise policy.
@@ -99,9 +104,10 @@ consent/privacy qualification. Never rewrite auth or accept vendor/buyer selecto
 Reread original issuance/consent and bind vendor evidence into source identity.
 See [native priced evidence](llm/contracts/native-merchant-priced-evidence-v1.md).
 
-Keep Store-specific `publication.delivery.rootCodesByStore` exact and fail-closed.
-Do not union another Store's roots or fall back to mutable policy when a mapped
-root is unavailable. Preserve legacy `rootCodes` when no map is supplied.
+Resolve exact Pricing roots through the existing approved nPublish Store
+rollout. Refuse missing retained evidence for a selected Store, failed rollout
+reads, revoked selections and approval changes during reads. Ordinary
+unselected Stores keep their existing Pricing path.
 
 - Follow `../../../../../AGENTS.md` and `../../../../../nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`.
 - Follow ancestor contracts and read local guidance.
@@ -131,7 +137,9 @@ Preserve Commerce ownership, tenant security, exact evidence, idempotency, audit
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 See [publication qualification](llm/contracts/README.md#publication-qualification-boundary):
@@ -161,3 +169,19 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+Activation routing is owned here: administrativeAuthoringPermission and administrativePublicationPermission use the Profile receiver.
+Declare only the logical targetModule in the existing module-owned activation-data
+configuration. nService derives its unique importable server from nConfig's
+canonical deployment ownership. Keep manifest-required/USER/ACTIVATION policy,
+permissions and installed provenance unchanged; routing does not select an
+EXPLICIT release or grant access. Projects override only genuine deployment
+differences. See [activation routing](llm/contracts/README.md#activation-routing).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.pricing.accessDefinitions` and `data.dataReleases.contributionDefaults.pricing.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

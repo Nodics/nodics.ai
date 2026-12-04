@@ -14,6 +14,7 @@
 /** @module copilotKnowledge/test/DefaultCopilotAcceptanceBootstrapService
  * @description Provisions only disposable acceptance identities through generated Profile services. Never loaded by a production module.
  * @layer test @owner copilotKnowledge
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 module.exports = {
   /** Refuses use outside the existing disposable acceptance database contract. */
@@ -395,11 +396,29 @@ module.exports = {
         password: { loginId: code, password: fixture.password, active: true },
       });
     }
+    if (fixture.withOllama) await this.seedBudgets(request);
     if (fixture.withRetention) await this.seedExpiredConversation({
       ...request,
       authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
     });
     return true;
+  },
+  /** Installs test-only allocations for the synthetic Employees through the budget owner. */
+  seedBudgets: async function (request) {
+    const owner = SERVICE.DefaultCopilotRecurringBudgetService;
+    const scope = { tenantCode: request.tenant, enterpriseCode: request.authData.entCode };
+    if (!(await owner.find(request, scope))?.active)
+      throw new Error("Fixture must inherit the Framework Platform budget Init");
+    for (const [principalCode, limit] of [
+      ["copilot_acceptance_operator", 10000],
+      ["copilot_acceptance_reader", 0],
+    ]) {
+      if (await owner.find(request, scope, principalCode)) continue;
+      await owner.save(request, scope, null, {
+        ...scope, code: owner.code(scope, principalCode), ownerType: "EMPLOYEE",
+        principalCode, parentBudgetCode: owner.code(scope), active: true, limit, defaultLimit: limit, changes: [],
+      });
+    }
   },
   /** Creates aged synthetic content once through generated persistence; a retained tombstone prevents resurrection on restart. */
   seedExpiredConversation: async function (request) {
@@ -510,7 +529,7 @@ module.exports = {
         query: { code: model.code },
         model,
       });
-      if (!/^SUC_/.test(saved?.code || "") || saved.result?.code !== model.code)
+      if (UTILS.confirmedGeneratedInsertRow(saved)?.code !== model.code)
         throw new Error("Expired fixture insert unacknowledged");
     }
   },
@@ -521,23 +540,16 @@ module.exports = {
       authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
     };
     const code = "copilot_acceptance_foreign";
-    const existing = await SERVICE.DefaultEnterpriseService.get({
-      ...request,
-      query: { code },
+    await this.save(SERVICE.DefaultEnterpriseService, request, {
+      code, name: "Disposable foreign acceptance enterprise", active: true, tenant: "default",
     });
-    if (
-      !existing ||
-      !/^SUC_/.test(existing.code) ||
-      !Array.isArray(existing.result)
-    )
-      throw new Error("Fixture enterprise lookup failed");
-    if (!existing.result.length)
-      await this.save(SERVICE.DefaultEnterpriseService, request, {
-        code,
-        name: "Disposable foreign acceptance enterprise",
-        active: true,
-        tenant: "default",
-      });
+    const loginId = "copilot_acceptance_foreign_employee";
+    await this.save(SERVICE.DefaultEmployeeService, await this.administratorRequest(), {
+      code: loginId, loginId, active: true, principalType: "human", enterpriseCode: code,
+      name: { firstName: "Copilot", lastName: "Enterprise participant" },
+      userGroups: ["copilot_acceptance_foreign"],
+      password: { loginId, password: this.fixture().password, active: true },
+    });
   },
   /** Preserves existing disposable records and creates through generated insert-only saves, including credential and security-stamp hooks. */
   save: async function (service, request, model) {
@@ -548,19 +560,16 @@ module.exports = {
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 2, pageNumber: 1 },
     });
-    if (!/^SUC_/.test(existing?.code || "") || existing.success === false || existing.error ||
-        existing.errors && (!Array.isArray(existing.errors) || existing.errors.length) ||
-        !Array.isArray(existing.result) || existing.count !== existing.result.length ||
-        existing.result.length > 1 || existing.result.some((row) => row.code !== model.code))
+    if (!UTILS.isCompleteGeneratedFind(existing, 1) || existing.result.some(row => row.code !== model.code))
       throw new Error("Fixture Profile lookup failed");
     if (existing.result.length) return;
     const response = await service.save({
       ...request,
       options: { insertOnly: true },
+      query: { code: model.code },
       model,
     });
-    if (!/^SUC_/.test(response?.code || "") || response.success === false || response.error ||
-        response.errors && (!Array.isArray(response.errors) || response.errors.length) || response.result?.code !== model.code)
+    if (UTILS.confirmedGeneratedInsertRow(response)?.code !== model.code)
       throw new Error("Fixture Profile save failed");
   },
 };

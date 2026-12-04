@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module promotion/controller/defaultPromotionBusinessWorkbenchController @description Maps fixed campaign discovery, capabilities and safe search to the Promotion owner. @layer controller @owner promotion */
+/**
+ * @module promotion/controller/defaultPromotionBusinessWorkbenchController
+ * @description Maps fixed campaign discovery, capabilities and safe search to the Promotion owner.
+ * @layer controller
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionBusinessWorkbenchController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Maps native HTTP input without accepting a caller-selected schema, service or operation. */
     invoke: function (request, callback, operation) {
@@ -19,7 +25,7 @@ module.exports = {
             ...request, payload: request.httpRequest?.body || {}, query: request.httpRequest?.query || {},
         })).then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /** Returns the ordinary business schema list envelope. */
     schemas: function (request, callback) { return this.invoke(request, callback, "schemas"); },
@@ -32,7 +38,7 @@ module.exports = {
         const promise = Promise.resolve().then(() => SERVICE.DefaultPromotionDraftService.execute(request, operation, request.httpRequest?.body))
             .then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /** Creates an inert qualified Staged draft, not an operational campaign. */
     create: function (request, callback) { return this.draft(request, callback, "create"); },
@@ -43,7 +49,7 @@ module.exports = {
         const promise = Promise.resolve().then(() => SERVICE.DefaultPromotionDraftService.administrativeAuthoring(request, operation))
             .then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /** Reads one explicitly selected issuer's campaign without operational secrets. */
     administrativeRead: function (request, callback) { return this.administrative(request, callback, 'read'); },

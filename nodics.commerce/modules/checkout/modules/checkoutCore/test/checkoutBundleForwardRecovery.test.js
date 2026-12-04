@@ -11,9 +11,17 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module checkoutCore/test/checkoutBundleForwardRecovery @description Actual Checkout, Digital whole-bundle settlement and Loyalty earning source recovery with isolated generated persistence and component transport. @owner checkoutCore @layer test */
+/**
+ * @module checkoutCore/test/checkoutBundleForwardRecovery
+ * @description Actual Checkout, Digital whole-bundle settlement and Loyalty earning source recovery with
+ *   isolated generated persistence and component transport.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const { isDeepStrictEqual: same } = require("node:util");
+const { installCartWriteClaimFixture } = require('../../cart/test/helpers/cartWriteClaimFixture');
 const fixture = require("../../../../digitalCommerce/modules/digitalCore/test/bundleSettlementFixture.cjs");
 const recovery = require("../src/service/defaultCheckoutBundleRecoveryService");
 const compensation = require("../src/service/defaultCheckoutCompensationRecoveryService");
@@ -39,7 +47,7 @@ async function setup(t, capture = true) {
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultLoggerService: { ...SERVICE.DefaultLoggerService, assertSensitiveRequest: () => {} },
     DefaultPaymentExecutionService: { execute: async () => { throw Error("Recovery must never execute Payment"); } },
-    DefaultCartOperationService: { cartSnapshot: async () => { throw Error("Recovery must not calculate or read mutable Cart terms"); } },
+    DefaultCartOperationService: { ...require('../../cart/src/service/defaultCartOperationService'), cartSnapshot: async () => { throw Error("Recovery must not calculate or read mutable Cart terms"); } },
   });
   let admitted = 0;
   Object.assign(FACADE, { DefaultCheckoutCustomerFacade: require("../src/facade/defaultCheckoutCustomerFacade"),
@@ -49,20 +57,30 @@ async function setup(t, capture = true) {
     const match = (row, q) => Object.entries(q || {}).every(([key, value]) => same(row[key], value));
     SERVICE["Default" + name + "Service"] = {
       get: async r => { const rows = f.rows[name].filter(row => match(row, r.query));
-        return { code: "SUC_UNIT", count: rows.length, result: clone(rows) }; },
+        return { code: "SUC_FIND_00000", count: rows.length, result: clone(rows) }; },
       save: async r => { if (f.rows[name].some(row => row.code === r.model.code)) throw Error("duplicate");
-        f.rows[name].push(clone(r.model)); return { code: "SUC_UNIT", result: clone(r.model) }; },
+        f.rows[name].push(clone(r.model)); return { code: "SUC_SAVE_00000", result: clone(r.model) }; },
       update: async r => { const row = f.rows[name].find(row => match(row, r.query));
         if (row) Object.assign(row, clone(r.model.$set || r.model));
-        return { code: "SUC_UNIT", result: { matchedCount: row ? 1 : 0 } }; },
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } }; },
     };
   }
   const update = SERVICE.DefaultCartEntryService.update;
   SERVICE.DefaultCartEntryService.update = r => update({ ...r, model: r.model.$set || r.model });
-  f.rows.Cart.push({ code: "cart", tenant: "T", enterpriseCode: "market", ownerId: "buyer", revision: 0, status: "ACTIVE" });
+  installCartWriteClaimFixture();
+  f.rows.Cart.push({ code: "cart", tenant: "T", enterpriseCode: "market", ownerId: "buyer", revision: 0,
+    storeCode: f.r.storeCode, merchantScope: clone(f.r.merchantScope), ownerRef: clone(f.r.ownerRef),
+    participantEnterpriseCode: f.r.participantEnterpriseCode, status: "ACTIVE", active: true });
   f.rows.CartEntry[0].revision = 0;
   const unit = await f.reserve();
-  if (capture) await f.seedCapture(unit);
+  if (capture) {
+    await f.seedCapture(unit);
+    const entry = f.rows.CartEntry[0];
+    Object.assign(f.rows.CommerceOrderEntry[0], { status: 'PLACED',
+      idempotencyKey: f.r.idempotencyKey + ':order-entry:' + entry.code });
+    Object.assign(f.rows.CommerceOrder[0].evidence, { merchantScope: clone(f.r.merchantScope),
+      actorRef: clone(f.r.actorRef), participantEnterpriseCode: f.r.participantEnterpriseCode });
+  }
   const checkpoint = { ...f.r, completed: ["VALIDATED", "CALCULATED", "RESERVED", "DIGITAL_RESERVED", "AUTHORIZED", "ORDERED", "PAYMENT_CAPTURED"],
     results: { digitalReservation: [unit], reservation: [], order: f.rows.CommerceOrder[0],
       capture: f.rows.PaymentTransactionEntry.find(p => p.evidence.operation === "CAPTURE") } };
@@ -221,7 +239,8 @@ test("actual placement failure retains forward obligation before any refund or r
   f.failTransfer('a');
   const bound = ports.create();
   await assert.rejects(owner.place(f.r, { ...bound, findPlacement: async () => undefined,
-    validateCart: async () => ({ status: 'VALID' }), calculateCart: async () => ({ totalAmount: '12.50', currency: 'POINTS' }),
+    validateCart: async () => ({ status: 'VALID' }), calculateCart: async () => ({ cartCode: f.r.payload.cartCode, cartRevision: f.rows.Cart[0].revision, totalAmount: '12.50', currency: 'POINTS',
+      entries: [{ availability: { inventoryStrategy: 'DIGITAL_COMMERCE', digitalDeliveryType: 'DIGITAL_OWNERSHIP', productType: 'DIGITAL' } }] }),
     reserveInventory: async () => [], reserveDigitalUnits: async () => [f.unit], requiresPayment: async () => true,
     authorizePayment: async () => f.rows.PaymentTransactionEntry[0], createOrder: async () => f.rows.CommerceOrder[0],
     capturePayment: async () => f.rows.PaymentTransactionEntry[1], commitPromotions: async () => undefined,

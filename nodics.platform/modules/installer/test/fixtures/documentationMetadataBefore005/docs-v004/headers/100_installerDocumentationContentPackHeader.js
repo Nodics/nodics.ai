@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module installer/test/fixtures/documentationMetadataBefore005/docs-v004/headers/100_installerDocumentationContentPackHeader
+ * @description Maps owner CMS record files to schema import operations and scopes in the archived content-pack header.
+ * @owner installer
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Imports module-owned documentation Media followed by CMS records. */
 module.exports = {
   "cms": {

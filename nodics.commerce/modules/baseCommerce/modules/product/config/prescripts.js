@@ -9,5 +9,11 @@
 
  */
 
-/** @module product/config/prescripts @layer config @owner product */
+/**
+ * @module product/config/prescripts
+ * @description Reserves the extension point for product pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner product
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

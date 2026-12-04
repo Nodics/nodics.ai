@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "nexus.web",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "nexus.web",
+      "version": "0.0.1",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "5f7eafe6eaf7243739f501b46d26e51d872862ee643b1a7eee562b0a21c2b4e1",
+      "generatedHashes": {
+        "docs-v001/records/documentation/nexus_webDocumentationNodeData.js": "fe34c2cf557b71214e6577d80926efc70b99dfbb3e9a1a57066acc51ac2b9d3b",
+        "docs-v001/records/documentation/nexus_webDocumentationPageMetadataData.js": "c25ae48f943837cb6a52bf49150e6cf9aaf728cc1b67b4da4f5124f3e010387b",
+        "docs-v001/records/documentation/nexus_webDocumentationPublicationStateData.js": "963a490734ffb339eb91853889672cde591e9262906672dee80f36aac73c8939",
+        "docs-v001/records/documentation/nexus_webDocumentationSearchMetadataData.js": "d41b6b2d7272f699fffbe598d982f9a25ddce5a7093cdf701346052dfe7238da",
+        "docs-v001/records/documentation/nexus_webDocumentationComponentData.js": "e001ccba136f298f929ff9360932f1fca83223e004e40113ed67553b203940bb",
+        "docs-v001/records/documentation/nexus_webDocumentationPageData.js": "905bfdd8a55d67b34d8479b5a1c89aef6691d5cb830ad13794b10a14e9ecc56d",
+        "docs-v001/records/documentation/nexus_webDocumentationRouteData.js": "9ea85fd97a9238d8b5344cf93820b721589cf193284db3190ef78c32f72f141f",
+        "docs-v001/headers/100_nexus_webDocumentationContentPackHeader.js": "b1096c99a5a2a99b81162238a2d251d0b2c910cf597d072fef2363503f86dfd4"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

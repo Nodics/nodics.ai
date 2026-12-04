@@ -37,9 +37,9 @@ module.exports = {
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    config: function () {
-        const config = CONFIG.get('loyaltyRewardPayment');
-        if (!config || config.enabled !== true || ['providerCode', 'defaultProgramCode', 'defaultRewardTypeCode', 'defaultCurrency']
+    config: function (tenant) {
+        const config = CONFIG.get('loyaltyRewardPayment', tenant);
+        if (!config || config.enabled !== true || ['defaultProgramCode', 'defaultRewardTypeCode']
             .some(key => typeof config[key] !== 'string' || !config[key].trim())) this.fail('Complete Loyalty reward payment configuration is required');
         return config;
     },
@@ -66,8 +66,8 @@ module.exports = {
      * evidence checks described above.
      */
     prepare: function (request) {
-        const config = this.config();
-        if (!request || !request.tenant) this.fail('Loyalty reward payment requires tenant context');
+        if (!request || !request.tenant || request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant) this.fail('Loyalty reward payment requires tenant context');
+        const config = this.config(request.tenant);
         const walletCode = this.required(request.walletCode, 'walletCode');
         const amount = this.required(request.amount, 'calculated amount');
         const exact = SERVICE.DefaultExactAmountService;
@@ -87,7 +87,6 @@ module.exports = {
             orderCode: request.orderCode,
             cartCode: request.cartCode,
             methodCode: 'LOYALTY_REWARD',
-            providerCode: config.providerCode,
             providerToken: undefined,
             walletCode,
             programCode: request.programCode ?? config.defaultProgramCode,

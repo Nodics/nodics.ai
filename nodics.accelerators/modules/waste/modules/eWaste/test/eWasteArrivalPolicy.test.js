@@ -12,12 +12,13 @@
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");
-/** @module eWaste/test/eWasteArrivalPolicy @description Independent arrival, evidence, accuracy and confirmation contracts. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteArrivalPolicy @description Independent arrival, evidence, accuracy and confirmation contracts. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const service = require("../src/service/defaultEWasteJourneyService");
 const settings = {
   ...require("../config/properties").eWaste.journey,
   arrivalRadiusMetres: 75,
-  reviewAssignment: { queueCode: "INDEPENDENT_REVIEW", label: "Review team" },
   depositInstruction: "Deposit at {centreName}.",
 };
 let draft, seen, centres;
@@ -37,9 +38,11 @@ test.beforeEach(() => {
       location: { latitude: 25, longitude: 55, status: "ACTIVE" },
     },
   ];
-  global.CONFIG = { get: () => ({ journey: settings }) };
+  global.CONFIG = { get: () => ({ journey: settings, applicationCode: "EWASTE" }) };
   global.SERVICE = {
+    DefaultEWasteJourneyPolicyService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) },
     DefaultWastePersistenceService: {
+      context: (request) => ({ tenant: request.tenant || "default" }),
       fail: (code, message) => {
         throw Object.assign(new Error(message), { code });
       },
@@ -165,6 +168,10 @@ test("submission rechecks current centre state and never trusts the stored dista
   assert(!seen.includes("confirm"));
 });
 test("successful submission records queue handoff and replay does not submit twice", async () => {
+  SERVICE.DefaultEWasteJourneyPolicyService.get = async () => ({ code: "SUC_FIND_00000", count: 1, result: [{
+    code: "EWASTE", tenant: "default", arrivalRadiusMetres: 75,
+    reviewAssignment: { queueCode: "INDEPENDENT_REVIEW", label: "Review team" },
+  }] });
   await service.arrival({
     expectedRevision: 1,
     payload: { position: position() },
@@ -206,7 +213,7 @@ test("radius is inclusive without rounding and policy can be customized", async 
     "TRAVEL",
   );
   global.CONFIG = {
-    get: () => ({ journey: { ...settings, arrivalRadiusMetres: 120 } }),
+    get: () => ({ application: { code: "EWASTE" }, journey: { ...settings, arrivalRadiusMetres: 120 } }),
   };
   assert.equal(
     (
@@ -226,6 +233,24 @@ test("invalid deployment policy fails closed instead of accepting unchecked loca
   assert.throws(() => service.position(position()), {
     code: "ERR_EWASTE_JOURNEY_UNAVAILABLE",
   });
+});
+
+test("arrival preview and final deposit use the selected centre's current database policy", async () => {
+  centres[0].arrivalRadiusMetres = 110;
+  centres.push({ ...centres[0], code: "c2", arrivalRadiusMetres: 70 });
+  const journey = { ...service, distance: () => 100 };
+  const payload = { position: position(), collectionPointCode: "c1", arrivalRadiusMetres: 1000 };
+  const preview = await journey.previewArrival({ payload });
+  assert.equal(preview.policy.arrivalRadiusMetres, 110);
+  assert.deepEqual(preview.nearbyCentres.map(centre => centre.code), ["c1"]);
+  await journey.arrival({ expectedRevision: 1, payload });
+  centres[0].arrivalRadiusMetres = 80;
+  await assert.rejects(journey.confirm({
+    expectedRevision: draft.revision, idempotencyKey: "command-key"
+  }), { code: "ERR_EWASTE_ARRIVAL_REQUIRED" });
+  assert.equal(seen.length, 0);
+  centres[0].arrivalRadiusMetres = -1;
+  await assert.rejects(journey.previewArrival({ payload }), { code: "ERR_EWASTE_ARRIVAL_REQUIRED" });
 });
 
 test("unavailable or inactive Location projection cannot be replaced by copied centre coordinates", async () => {

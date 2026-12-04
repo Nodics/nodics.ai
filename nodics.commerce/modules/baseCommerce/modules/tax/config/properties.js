@@ -9,7 +9,13 @@
 
  */
 
-/** @module tax/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner tax */
+/**
+ * @module tax/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner tax
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The tax defaults remain the base.
+ */
 module.exports = {
   publish: {
     "setup": {
@@ -94,7 +100,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       tax: {
         serviceNames: {
@@ -106,7 +112,6 @@ module.exports = {
   },
 
   tax: {
-    "enabled": true,
     "publication": {
       "runtimeRole": {
         "$config": "context",
@@ -117,11 +122,7 @@ module.exports = {
           "OPERATIONAL": "ONLINE"
         }
       },
-      "sourceVersioningQualified": false,
-      "delivery": {
-        "enabled": false,
-        "rootCodes": []
-      },
+      "sourceVersioningQualified": null,
       "legacyCasRecovery": {
         "enabled": false,
         "operations": []
@@ -131,13 +132,11 @@ module.exports = {
       "target": {
         "moduleName": "tax",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "OPERATIONAL"
       },
       "sourceAuthority": {
         "moduleName": "tax",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "STAGED"
       }
     }
@@ -205,9 +204,38 @@ module.exports = {
   },
   apiExposure: {
     categories: {
-      taxPublicationAuthoring: { enabled: false },
-      commercePublicationIngestion: {
-        enabled: true,
+      taxPublicationAuthoring: { receiverSelectable: true },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      tax: {
+        "tax:taxPublicationWorkflow": {
+          "kind": "Tax publication approval workflow",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        tax: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "taxPublicationWorkflow"
+            ]
+          },
+        },
       },
     },
   },

@@ -14,6 +14,7 @@
 /** @module eWaste/test/eWasteDigitalListing
  * @description Source-only publication/policy/admission and Waste relationship orchestration coverage. Injected provider rows and transport are not native Digital binding or financial proof.
  * @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require("node:test"), assert = require("node:assert/strict");
 const listing = require("../src/service/defaultEWasteDigitalListingService");
@@ -31,6 +32,8 @@ const assetSchema = schemas.wasteAsset;
 const concurrency = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultModelConcurrencyService");
 
 function fixture(t) {
+  const unexpectedRemoteRoutes = [];
+  t.after(() => assert.deepEqual(unexpectedRemoteRoutes, [], "Listing must use the typed owner capabilities"));
   const previous = Object.fromEntries(["CONFIG", "SERVICE", "NODICS", "UTILS"].map(key => [key, global[key]]));
   t.after(() => { for (const [key, value] of Object.entries(previous)) if (value === undefined) delete global[key]; else global[key] = value; });
   const ref = code => ({ module: "profile", schema: "customer", code });
@@ -62,7 +65,7 @@ function fixture(t) {
   const match = (record, query) => Object.entries(query).every(([key, value]) => key === "$or" ? value.some(branch => match(record, branch)) : record[key] === value);
   const calls = [], state = { writes: 0, version: "a".repeat(64), pointerReads: 0, drift: false };
   global.CONFIG = { get: key => key === 'identityGovernance' ? require('../../../../../../nodics.foundation/modules/nAuth/config/properties').identityGovernance : key === "eWaste" ? config : undefined };
-  global.UTILS = { createModelName: value => value };
+  global.UTILS = { ...require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), createModelName: value => value };
   const models = Object.fromEntries(["wasteAsset", "wasteAssetMarketplaceProjection", "wasteAssetOwnershipEvent"].map(schema => [schema,
     { primaryKey: "code", versioned: false, compareAndSetItem() {}, rawSchema: schemas[schema] }]));
   global.NODICS = { getModels: () => models };
@@ -75,6 +78,10 @@ function fixture(t) {
     DefaultWasteInstalledDataInspectionService: inspection,
     DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: [{ unique: true, key: { code: 1 } }] }) },
     DefaultModelConcurrencyService: concurrency,
+    DefaultRuntimeReceiverApprovalService: {
+      open: () => ({ entries: config.marketplace.digitalOwnership.allowedServicePrincipals }),
+      assertCurrent: async () => undefined,
+    },
     DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => ["waste.asset.marketplace.project"], isPermissionGranted: (key, grants) => grants.includes(key) },
     DefaultModuleService: { invokeModule: async input => {
       calls.push(input); assert.equal(input.maxAttempts, 1);
@@ -96,18 +103,21 @@ function fixture(t) {
         return { data: { version: state.drift && state.pointerReads % 2 === 0 ? "b".repeat(64) : state.version,
           revision: 1, scope: input.requestBody.scope } };
       }
-      const schema = Object.keys(rows).find(name => "/" + name.toLowerCase() === input.apiName);
-      assert.ok(schema, "Only existing lowercase owner reads or authoritative Product status allowed");
-      assert.equal(input.methodName, "POST");
-      return { data: structuredClone(rows[schema].filter(value => match(value, input.requestBody.query))) };
+      unexpectedRemoteRoutes.push(input.apiName);
+      throw new Error("No typed evidence fixture for " + input.apiName);
     } } };
   for (const schema of Object.keys(rows).filter(name => name.startsWith("waste"))) SERVICE["Default" + schema[0].toUpperCase() + schema.slice(1) + "Service"] = {
-    get: async input => ({ code: "SUC_GET", result: structuredClone(rows[schema].filter(value => match(value, input.query))) }),
+    get: async input => {
+      input.schemaModel = models[schema];
+      const result = structuredClone(rows[schema].filter(value => match(value, input.query)));
+      return { code: "SUC_FIND_00000", count: result.length, result };
+    },
     save: async input => { state.writes++; if (rows[schema].some(value => value.code === input.model.code)) throw Error("Create conflict");
-      rows[schema].push({ ...structuredClone(input.model), revision: 1 }); return { code: "SUC_SAVE" }; },
+      const inserted = { ...structuredClone(input.model), revision: 1 };
+      rows[schema].push(inserted); return { code: "SUC_SAVE_00000", result: structuredClone(inserted) }; },
     update: async input => { state.writes++; const record = rows[schema].find(value => match(value, input.query));
-      if (!record) return { code: "SUC_UPDATE", result: { matchedCount: 0 } };
-      Object.assign(record, structuredClone(input.model), { revision: record.revision + 1 }); return { code: "SUC_UPDATE", result: { matchedCount: 1 } }; },
+      if (!record) return { code: "SUC_UPD_00000", result: { matchedCount: 0, modifiedCount: 0 } };
+      Object.assign(record, structuredClone(input.model), { revision: record.revision + 1 }); return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } }; },
   };
   return { request, p, config, rows, calls, state, models };
 }
@@ -115,7 +125,16 @@ function fixture(t) {
 function pendingFixture(t) {
   const f = fixture(t), asset = f.rows.wasteAsset[0], h = SERVICE.DefaultEWasteListingHandoffService;
   f.config.applicationCode = "partner";
-  f.config.marketplace.listingHandoff = { enabled: true };
+  f.config.marketplace.listingHandoff = { enabled: null };
+  const binding = { tenant: f.request.tenant, code: "partner", active: true, storeCode: f.p.storeCode,
+    programCode: "program", rewardTypeCode: "points", listingHandoffEnabled: true };
+  f.state.marketplaceBinding = binding;
+  SERVICE.DefaultEWasteMarketplaceService = require("../src/service/defaultEWasteMarketplaceService");
+  SERVICE.DefaultEWasteExperienceService.store = () => SERVICE.DefaultWastePersistenceService;
+  SERVICE.DefaultEWasteMarketplaceBindingService = { get: async ({ query }) => {
+    assert.deepEqual(query, { tenant: binding.tenant, code: binding.code });
+    return { code: "SUC_FIND_00000", count: 1, result: [structuredClone(binding)] };
+  } };
   f.config.targetAuthorities = { commerceStaged: { publication: "STAGED" } };
   f.p.expectedAssetRevision = 1; f.p.idempotencyKey = "c".repeat(64); asset.revision = 1; asset.assetStatus = "LISTING_REQUESTED";
   const context = { storeContext: { code: "store", enterpriseCode: "e", revision: 1 },
@@ -159,6 +178,18 @@ test("retained pending listing plans only exact approved Product and individual 
   assert.equal(pricing.header["X-Enterprise-Code"], undefined); assert.equal(pricing.maxAttempts, 1);
 });
 
+test("retained listing requires its exact adopted Store and current handoff throughout owner reads", async t => {
+  const f = pendingFixture(t);
+  assert.equal(f.config.marketplace.listingHandoff.enabled, null);
+  assert.ok((await listing.preview(f.request)).command.listingIntent);
+  f.state.marketplaceBinding.storeCode = "foreign";
+  await assert.rejects(listing.preview(f.request));
+  f.state.marketplaceBinding.storeCode = f.p.storeCode;
+  f.state.ownerReadHook = () => { f.state.marketplaceBinding.listingHandoffEnabled = false; };
+  await assert.rejects(listing.preview(f.request));
+  assert.equal(f.state.writes, 0);
+});
+
 test("actual Pricing row-evidence owner/controller supplies retained digest consumed by Waste", async t => {
   const f = pendingFixture(t), commerce = "../../../../../../nodics.commerce/modules/baseCommerce/modules/pricing/";
   const pricing = require(commerce + "src/service/defaultPricingPublicationService"), controller = require(commerce + "src/controller/defaultPricingPublicationTargetController");
@@ -179,8 +210,8 @@ test("actual Pricing row-evidence owner/controller supplies retained digest cons
   const receipt = { code: "receipt", applied: true, pointerCode: "pointer", targetVersion: digest, sourceVersion: digest,
     fingerprint: digest, expectedRevision: 0, publicationCode: "price-publication", operationKey: "price-activation" };
   const get = CONFIG.get;
-  CONFIG.get = key => key === "pricing" ? { publication: { runtimeRole: "ONLINE", delivery: { enabled: true, rowReleases: true,
-    storeCodes: ["store"], rootCodesByStore: { store: ["book"] } } } }
+  CONFIG.get = key => key === "pricing" ? { publication: { runtimeRole: "ONLINE", delivery: { rowReleases: true } } }
+    : key === "runtimeRole" ? { publication: "ONLINE" }
     : key === "authSecurity" ? { internalToken: { routePermission: "internal.policy.read" } } : get(key);
   const target = { ...pricing, targetServices: () => ({ pointer: "pointer", receipt: "receipt", release: "release" }),
     pointerCode: () => "pointer", readRecord: async service => structuredClone(service === "pointer" ? pointer : service === "receipt" ? receipt : release),
@@ -188,6 +219,12 @@ test("actual Pricing row-evidence owner/controller supplies retained digest cons
     readConfigured: async () => [{ schema: "priceBook", policy: structuredClone(book) }, { schema: "priceRow", policy: structuredClone(row) }],
     productStatus: async () => structuredClone(productStatus) };
   SERVICE.DefaultPricingPublicationService = target;
+  SERVICE.DefaultModuleService.isLocalModuleActive = name => ["pricing", "publish"].includes(name);
+  SERVICE.DefaultPublicationDeliverySelectionService = { resolve: async (request, capability) => {
+    assert.equal(capability, "pricing");
+    assert.equal(request.tenant, "t");
+    return { adopted: true, selected: true, rootCodes: ["book"] };
+  } };
   SERVICE.DefaultServiceTokenService = require(foundation + "nAuth/src/service/identity/defaultServiceTokenService");
   SERVICE.DefaultLoggerService = logger;
   SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
@@ -447,4 +484,18 @@ test("listing route remains service-only with existing project authority and rou
   assert.equal(result.data.state, "READ_ONLY_DOMAIN_LISTING_PLAN");
   assert.deepEqual(result, planned);
   await assert.rejects(controller.invoke({ httpRequest: { params: { phase: "create-binding" } } }), /Unsupported/);
+});
+
+test("completion retains the originally reviewed listing digest across the owner lookup", async t => {
+  const f = fixture(t), plan = await listing.plan(f.request);
+  const input = { ...f.request, payload: { ...f.p, bindingCode: "binding", reviewedPlanDigest: "0".repeat(64) } };
+  f.rows.digitalProductBinding.push({ ...plan, code: "binding", tenant: "t", enterpriseCode: "e", active: true, status: "ACTIVE", revision: 1 });
+  const review = Object.create(listing);
+  review.preview = async request => {
+    const result = await listing.preview(request);
+    input.payload.reviewedPlanDigest = plan.planDigest;
+    return result;
+  };
+  await assert.rejects(review.complete(input), /plan changed/);
+  assert.equal(f.state.writes, 0);
 });

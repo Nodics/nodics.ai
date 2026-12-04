@@ -10,7 +10,9 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module import/test/helpers/isolatedIncrementalRuntimeWorker @description Normal build/start child for a private test deployment; no registry substitution or custom authority. @layer test @owner import */
+/** @module import/test/helpers/isolatedIncrementalRuntimeWorker @description Normal build/start child for a private test deployment; no registry substitution or custom authority. @layer test @owner import
+ * @override Supply isolated caller, receiver and persistence doubles in a project-owned test.
+ */
 const fs = require('node:fs');
 const path = require('node:path');
 

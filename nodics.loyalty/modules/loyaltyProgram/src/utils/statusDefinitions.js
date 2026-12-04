@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module loyaltyProgram/statusDefinitions @description Private-safe targeted administration refusals. @owner loyaltyProgram @layer utility */
+/**
+ * @module loyaltyProgram/statusDefinitions
+ * @description Private-safe targeted administration refusals.
+ * @owner loyaltyProgram
+ * @layer config
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   ERR_LOYALTY_PROGRAM_INVALID: { code: "400", message: "Invalid Program eligibility command" },
   ERR_LOYALTY_PROGRAM_FORBIDDEN: { code: "403", message: "Program administration is not authorized" },

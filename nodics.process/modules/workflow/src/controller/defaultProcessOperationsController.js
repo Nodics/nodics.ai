@@ -49,7 +49,7 @@ module.exports = {
       httpRequest.body || request.runtimeOperation || {};
     let promise = FACADE.DefaultProcessOperationsFacade[operation](request);
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then(result => callback(null, result), callback);
   },
 
   /** Preserves the verified scheduler principal and the selected trigger coordinate. */
@@ -78,7 +78,10 @@ module.exports = {
   },
   /** Starts the fixed internally requested CMS publication approval workflow. */
   startPublicationApproval: function (request, callback) {
-    return this.invoke("startPublicationApproval", request, callback);
+    const promise = SERVICE.DefaultProcessPublicationApprovalService.withPrivateStartInput(
+      request, () => this.invoke("startPublicationApproval", request),
+    );
+    return callback ? promise.then(result => callback(null, result), callback) : promise;
   },
   /** Diagnoses the fixed internally requested CMS publication approval workflow. */
   diagnosePublicationApproval: function (request, callback) {
@@ -98,7 +101,7 @@ module.exports = {
     const result = SERVICE.DefaultProcessPublicationDecisionCallbackService.readReview(request)
       .then(data => ({ code: "SUC_PROCESS_00000", data }));
     if (!callback) return result;
-    result.then(value => callback(null, value)).catch(callback);
+    return result.then(value => callback(null, value), callback);
   },
   /** Cancels a governed runtime instance. */
   cancelInstance: function (request, callback) {

@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module profile/test/employeeEnterpriseReadScope @description Checks generated Employee scope intersection and provider admission without database writes. @owner profile @layer test */
+/**
+ * @module profile/test/employeeEnterpriseReadScope
+ * @description Checks generated Employee scope intersection and provider admission without database writes.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const source = require('../src/service/interceptors/defaultEmployeeGetInterceptorService');

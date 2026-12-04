@@ -56,7 +56,7 @@ const requiredDocuments = {
     'governance/RELEASE.md': [
         'development',
         'master',
-        'npm run release:check -- --execute',
+        'npm run release:check -- --execute --full',
         'npm audit --omit=dev',
         'GitHub Actions must delegate'
     ],

@@ -3,7 +3,7 @@
 **Maturity: Placeholder or scaffold.** The module owns the future format
 boundary but does not yet provide a production writer.
 
-`jsonExport` provides JSON-specific export support for the `nData/nExport` family. It owns JSON serialization defaults, JSON export adapter wiring, and format-specific contracts used by the shared export engine.
+`jsonExport` is the extension point for JSON field selection, encoding and serialization. The shared Export module owns run admission and orchestration.
 
 Keep cross-format export orchestration in `nData/nExport/export`. This module should only contain behavior that is specific to JSON payload shape, encoding, schema mapping, or JSON export configuration.
 
@@ -16,8 +16,7 @@ The module currently contributes standard Nodics structure for a JSON export ada
 - layered configuration extension files;
 - schema, router, and pipeline extension slots;
 - enum, status, and utility files;
-- common and environment-local smoke tests;
-- generated LLM context.
+- module-owned contracts and examples for the loader-visible extension points.
 
 It does not currently provide a complete JSON writer service. A production JSON exporter should be implemented through this module or a later active project/provider module.
 

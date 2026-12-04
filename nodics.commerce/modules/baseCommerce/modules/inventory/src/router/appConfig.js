@@ -11,5 +11,11 @@
 
 'use strict';
 
-/** @module inventory/src/router/appConfig @description Inventory route runtime metadata. @layer router @owner inventory */
-module.exports = { inventory: { basePath: '/nodics/inventory/v0', secured: true } };
+/**
+ * @module inventory/src/router/appConfig
+ * @description Reserves the inventory Express middleware contribution.
+ * @layer router
+ * @owner inventory
+ * @override A later active module can contribute application hooks through src/router/appConfig.js. Route admission remains independent.
+ */
+module.exports = {};

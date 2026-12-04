@@ -9,54 +9,60 @@
 
  */
 
+const { isAcknowledgedGeneratedFind } = require('../../utils/utils');
+
 /**
  * @module database/service/model/DefaultReferenceIntegrityService
  * @description Enforces schema-owned inbound reference policies before a
  * generated remove operation. It derives policies from effective `refSchema`
  * contracts and does not maintain a parallel relationship registry.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Deployments may replace this service with a distributed reference
  * index implementation while preserving the fail-closed remove contract.
  */
 module.exports = {
+    /** Resolves the registered tenant's bounds before a reference inspection or removal. */
+    policy: function (tenant) {
+        const config = CONFIG.get('referenceIntegrity', tenant);
+        if (!config || !Number.isSafeInteger(config.maximumRelationships) || config.maximumRelationships < 0 ||
+            !Number.isSafeInteger(config.maximumTargetRecords) || config.maximumTargetRecords < 0 ||
+            !Number.isSafeInteger(config.maximumTargetRecords + 1)) {
+            throw new CLASSES.NodicsError('ERR_DEL_00008', 'Reference integrity configuration is incomplete');
+        }
+        return config;
+    },
+
+    /** Reads at most the target cap plus one using the selected database provider's cursor. */
+    readTargets: async function (request, maximum) {
+        const result = await request.schemaModel.getItems({
+            query: request.query,
+            options: { recursive: false },
+            searchOptions: { limit: maximum + 1 },
+            tenant: request.tenant,
+            authData: request.authData
+        });
+        if (!isAcknowledgedGeneratedFind(result) || !Array.isArray(result.result) || result.result.length > maximum ||
+            (result.count !== undefined && result.count !== result.result.length) ||
+            (result.total !== undefined && result.total !== result.result.length)) {
+            throw new CLASSES.NodicsError('ERR_DEL_00008', 'Reference integrity target evidence incomplete or exceeds limit');
+        }
+        return result.result;
+    },
+
     /**
      * Returns a bounded, non-mutating preview of inbound RESTRICT references.
      * @param {Object} request Generated-style target request.
      * @returns {Promise<Object>} Safe impact summary.
      */
     inspectRemove: async function (request) {
-        let config = CONFIG.get('referenceIntegrity');
-        if (!config || !Number.isSafeInteger(config.maximumRelationships) ||
-            !Number.isSafeInteger(config.maximumTargetRecords)) {
-            throw new CLASSES.NodicsError('ERR_DEL_00008',
-                'Reference integrity configuration is incomplete');
-        }
+        const config = this.policy(request.tenant);
         let relationships = this.findInboundRelationships(request.schemaModel);
         if (relationships.length > config.maximumRelationships) {
             throw new CLASSES.NodicsError('ERR_DEL_00008',
                 'Reference integrity relationship limit exceeded');
         }
-        let properties = Array.from(new Set(relationships.map(item => {
-            return item.reference.propertyName || 'code';
-        })));
-        let targetResult = await request.schemaModel.getItems({
-            query: request.query,
-            options: {
-                pageSize: config.maximumTargetRecords + 1,
-                pageNumber: 0,
-                recursive: false
-            },
-            searchOptions: {},
-            tenant: request.tenant,
-            authData: request.authData
-        });
-        let targets = targetResult && Array.isArray(targetResult.result) ?
-            targetResult.result : [];
-        if (targets.length > config.maximumTargetRecords) {
-            throw new CLASSES.NodicsError('ERR_DEL_00008',
-                'Reference integrity target limit exceeded');
-        }
+        const targets = await this.readTargets(request, config.maximumTargetRecords);
         let impacts = [];
         for (let relationship of relationships) {
             let propertyName = relationship.reference.propertyName || 'code';
@@ -85,12 +91,7 @@ module.exports = {
      * @returns {Promise<boolean>} True when removal is safe.
      */
     enforceRemove: async function (request) {
-        let config = CONFIG.get('referenceIntegrity');
-        if (!config || !Number.isSafeInteger(config.maximumRelationships) ||
-            !Number.isSafeInteger(config.maximumTargetRecords)) {
-            throw new CLASSES.NodicsError('ERR_DEL_00008',
-                'Reference integrity configuration is incomplete');
-        }
+        const config = this.policy(request.tenant);
         if (config.enabled === false) return true;
 
         let relationships = this.findInboundRelationships(request.schemaModel);
@@ -100,24 +101,7 @@ module.exports = {
                 'Reference integrity relationship limit exceeded');
         }
 
-        let properties = Array.from(new Set(relationships.map(item => item.reference.propertyName || 'code')));
-        let targetResult = await request.schemaModel.getItems({
-            query: request.query,
-            options: {
-                pageSize: config.maximumTargetRecords + 1,
-                pageNumber: 0,
-                recursive: false
-            },
-            searchOptions: {},
-            tenant: request.tenant,
-            authData: request.authData
-        });
-        let targets = targetResult && Array.isArray(targetResult.result) ? targetResult.result : [];
-        if (targets.length > config.maximumTargetRecords) {
-            throw new CLASSES.NodicsError('ERR_DEL_00008',
-                'Reference integrity target limit exceeded');
-        }
-
+        const targets = await this.readTargets(request, config.maximumTargetRecords);
         for (let relationship of relationships) {
             let propertyName = relationship.reference.propertyName || 'code';
             let values = targets.map(target => target[propertyName]).filter(value => value !== undefined && value !== null);
@@ -188,7 +172,7 @@ module.exports = {
         let tenantModels = moduleObject && moduleObject.models && moduleObject.models[request.tenant];
         let sourceModel = tenantModels && tenantModels.master && tenantModels.master[modelName];
         if (!sourceModel || typeof sourceModel.getItems !== 'function') {
-            let config = CONFIG.get('referenceIntegrity') || {};
+            const config = this.policy(request.tenant);
             if (config.failClosed !== false) {
                 throw new CLASSES.NodicsError('ERR_DEL_00008',
                     'Reference source is unavailable: ' +
@@ -203,16 +187,20 @@ module.exports = {
                     $in: values
                 }
             },
-            options: {
-                pageSize: 1,
-                pageNumber: 0,
-                recursive: false
-            },
-            searchOptions: {},
+            options: { recursive: false },
+            searchOptions: { limit: 1 },
             tenant: request.tenant,
             authData: request.authData
         });
-        let matches = result && Array.isArray(result.result) ? result.result : [];
-        return Number(result && result.count || matches.length || 0);
+        if (!isAcknowledgedGeneratedFind(result) || !Array.isArray(result.result) || result.result.length > 1) {
+            throw new CLASSES.NodicsError('ERR_DEL_00008', 'Reference source returned incomplete evidence');
+        }
+        const count = result.count ?? result.total ?? result.result.length;
+        if (!Number.isSafeInteger(count) || count < result.result.length ||
+            (result.count !== undefined && result.count !== count) || (result.total !== undefined && result.total !== count) ||
+            (count > 0 && !result.result.length)) {
+            throw new CLASSES.NodicsError('ERR_DEL_00008', 'Reference source returned inconsistent evidence');
+        }
+        return count;
     }
 };

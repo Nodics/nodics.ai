@@ -9,7 +9,9 @@
 
  */
 
-/** @module eWaste/test/eWastePreparation @description Proves preparation failure/cancellation precedes persistence, and successful/replayed/replaced photos preserve ownership. @owner eWaste @layer test */
+/** @module eWaste/test/eWastePreparation @description Proves preparation failure/cancellation precedes persistence, and successful/replayed/replaced photos preserve ownership. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const preparation = require("../src/service/defaultEWasteSubmissionPreparationService");
@@ -41,8 +43,16 @@ beforeEach(() => {
     DefaultWasteSubmissionOperationService: operation,
     DefaultWasteMetadataAnalysisService: { ...analyzer, inspect: (...args) => inspect(...args) },
     DefaultWasteItemDescriptorService: descriptor,
-    DefaultEWasteExperienceService: { unwrap: value => value },
-    DefaultModuleService: { invokeModule: async () => { mediaCalls++; return { code: "PHOTO", ownerReference: "owner", mimeType: "image/png" }; } },
+    DefaultEWasteExperienceService: { unwrap: value => value, targetAuthority: (connection, tenant) => {
+      assert.equal(connection, "wcms"); assert.equal(tenant, "runtime");
+      return { publication: "STAGED" };
+    } },
+    DefaultModuleService: { invokeModule: async options => {
+      assert.deepEqual(options.targetAuthority, { publication: "STAGED" });
+      assert.deepEqual(options.secureTransport, { required: true });
+      assert.equal(options.tenant, "runtime");
+      assert.equal(options.requestBody.owner.tenant, "runtime");
+      mediaCalls++; return { code: "PHOTO", ownerReference: "owner", mimeType: "image/png" }; } },
   };
 });
 afterEach(() => { delete global.CONFIG; delete global.SERVICE; });
@@ -76,6 +86,33 @@ test("recognition provider unavailability saves the photo for manual review fall
   assert.equal(prepared.metadata.evidenceReview.manualApprovalRequired, true);
   assert.deepEqual(writes, ["wasteEvidence", "wasteMetadataSuggestion", "wasteSubmission"]);
   assert.equal(mediaCalls, 1);
+});
+test("an adopted photo opt-out keeps Media and manual review without running recognition", async () => {
+  const journey = require("../src/service/defaultEWasteJourneyService");
+  const provider = require("../../../../../../nodics.waste/modules/wasteSubmission/src/service/defaultWastePhotoMetadataProviderService");
+  const get = CONFIG.get;
+  CONFIG.get = key => key === "wasteSubmission" ? { metadataSuggestion: { ...get(key).metadataSuggestion, enabled: true } } : get(key);
+  SERVICE.DefaultWastePhotoMetadataProviderService = { ...provider, invoke: () => assert.fail("Photo opt-out cannot reach the provider") };
+  SERVICE.DefaultEWasteJourneyService = { ...journey, readPolicy: async original => {
+    assert.equal(original.tenant, "runtime");
+    return { tenant: "runtime", code: "example", active: true, photoMetadataSuggestionEnabled: false };
+  } };
+  inspect = (...args) => analyzer.inspect(...args);
+  const submission = await preparation.prepare(request());
+  assert.equal(submission.metadata.manualReviewRequired, true);
+  assert.equal(submission.metadata.suggestion.recognition.analysisStatus, "UNAVAILABLE");
+  assert.equal(submission.metadata.suggestion.recognition.evidenceRef.code, "PHOTO");
+  assert.deepEqual(writes, ["wasteEvidence", "wasteMetadataSuggestion", "wasteSubmission"]);
+  assert.equal(mediaCalls, 1);
+});
+test("the authenticated tenant upload bound applies before recognition and Media transport", async () => {
+  const get = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === "eWaste" && tenant === "runtime"
+    ? { ...get(key), preparation: { maximumPhotoBytes: 1 } } : get(key, tenant);
+  inspect = async () => assert.fail("Oversized dedicated-tenant photo reached recognition");
+  await assert.rejects(preparation.prepare(request()), { code: "ERR_WASTE_EVIDENCE_INVALID" });
+  assert.equal(mediaCalls, 0);
+  assert.deepEqual(writes, []);
 });
 test("invalid input and rejected collection eligibility leave no records", async () => {
   await assert.rejects(preparation.prepare(request({ payload: { photo: { mimeType: "image/png", contentBase64: "invalid" } } })));

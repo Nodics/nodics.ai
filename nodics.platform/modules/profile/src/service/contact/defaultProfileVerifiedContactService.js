@@ -8,6 +8,10 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+const { isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { intentCode: communicationIntentCode } = require("../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { getModuleClientTarget, confirmedModuleResponsePayload } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto");
 const privateReads = new WeakSet();
 const privateWrites = new WeakSet();
@@ -57,8 +61,8 @@ module.exports = {
   },
 
   /** Requires independently qualified existing schema, hooks and CAS; omission is false. @returns {Object} Effective owner policy. */
-  policy: function () {
-    const p = CONFIG.get("profileVerifiedContacts") || {};
+  policy: function (tenant) {
+    const p = CONFIG.get("profileVerifiedContacts", tenant) || {};
     if (
       [
         "enabled",
@@ -87,9 +91,9 @@ module.exports = {
   },
 
   /** Resolves an explicitly reviewed transactional purpose; category never creates consent. @param {string} purpose Purpose. @param {string} channel Channel. @returns {Object} Frozen descriptor. */
-  purpose: function (purpose, channel) {
+  purpose: function (purpose, channel, tenant) {
     this.reference(purpose);
-    const p = this.policy(),
+    const p = this.policy(tenant),
       entry = Object.hasOwn(p.purposes, purpose) && p.purposes[purpose];
     if (
       !entry ||
@@ -141,17 +145,10 @@ module.exports = {
     privateReads.add(request);
     try {
       const response = await owner.get(request);
-      if (
-        !response ||
-        !/^SUC_/.test(response.code || "") ||
-        response.success === false ||
-        response.error ||
-        (response.errors !== undefined &&
-          (!Array.isArray(response.errors) || response.errors.length)) ||
-        !Array.isArray(response.result) ||
-        response.result.length > limit
-      )
-        this.fail();
+      if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+          !Array.isArray(response.result) || response.result.length > limit ||
+          [response.count, response.total, response.totalCount].some(total =>
+            total !== undefined && total !== response.result.length)) this.fail();
       return response.result;
     } finally {
       privateReads.delete(request);
@@ -195,8 +192,8 @@ module.exports = {
 
   /** Freshly resolves an active canonical Customer and its uniquely selected associated contact. @param {Object} input Trusted owner selector. @returns {Promise<Object>} Current private selection and binding. */
   select: async function (input) {
-    const p = this.policy();
     this.reference(input.tenant);
+    this.policy(input.tenant);
     this.reference(input.ownerId);
     if (!["EMAIL", "SMS"].includes(input.channel)) this.fail();
     const rows = await this.records("DefaultCustomerService", input.tenant, {
@@ -236,7 +233,8 @@ module.exports = {
 
   /** Selects only contacts attached to the original typed anchor, without recursive eligibility evaluation. @param {Object} canonical Fresh existing membership anchor. @param {Object} input Owner selector. @returns {Promise<Object>} Bound canonical Contact. */
   selectContacts: async function (canonical, input) {
-    const p = this.policy();
+    const tenant = input.tenant ?? canonical.identity.tenantCode;
+    const p = this.policy(tenant);
     const refs = canonical.person.contacts;
     if (
       !Array.isArray(refs) ||
@@ -306,7 +304,7 @@ module.exports = {
       binding,
       destination,
       channel: input.channel,
-      tenant: input.tenant,
+      tenant,
       ownerId: input.ownerId,
     };
   },
@@ -392,7 +390,7 @@ module.exports = {
 
   /** Commits one actual Contact CAS and requires exactly one acknowledgement plus full own-command readback. @param {Object} selected Fresh original selection. @param {Object} proposed Intended state. @param {Function} [validate] Owner-only fresh policy assertion before write and after readback. @returns {Promise<Object>} Matching reread selection. */
   persist: async function (selected, proposed, validate) {
-    this.policy();
+    this.policy(selected.tenant);
     if (validate !== undefined && typeof validate !== "function") this.fail();
     validate?.();
     const old = this.state(selected, true);
@@ -407,7 +405,7 @@ module.exports = {
     const eligibility =
       SERVICE.DefaultCustomerEligibilityDecisionGovernanceService;
     if (
-      (CONFIG.get("profileCustomerEligibility") || {}).enabled === true &&
+      (CONFIG.get("profileCustomerEligibility", selected.identity.tenantCode) || {}).enabled === true &&
       (typeof eligibility?.prepareCanonicalContactChange !== "function" ||
         typeof eligibility.completeCanonicalContactChange !== "function")
     )
@@ -445,16 +443,7 @@ module.exports = {
     try {
       validate?.();
       const response = await SERVICE.DefaultContactService.update(request);
-      if (
-        !response ||
-        !/^SUC_/.test(response.code || "") ||
-        response.success === false ||
-        response.error ||
-        (response.errors !== undefined &&
-          (!Array.isArray(response.errors) || response.errors.length)) ||
-        response.result?.matchedCount !== 1
-      )
-        this.fail();
+      if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail();
     } catch {
       this.fail();
     } finally {
@@ -479,7 +468,7 @@ module.exports = {
 
   /** Applies the existing distributed limiter with stable canonical/destination keys. @param {Object} selected Canonical selection. @param {string} operation Fixed operation. @returns {Promise<void>} Admission. */
   rate: async function (selected, operation) {
-    const value = this.policy().rates?.[operation];
+    const value = this.policy(selected.tenant).rates?.[operation];
     if (
       !value ||
       !Number.isSafeInteger(value.limit) ||
@@ -536,11 +525,12 @@ module.exports = {
       await SERVICE.DefaultEnterpriseMembershipService.actor(request);
     if (this.digest(actor.identity) !== this.digest(selected.identity))
       this.fail();
-    const p = this.policy(),
+    const p = this.policy(selected.tenant),
       t = p.transport;
+    const client = getModuleClientTarget("commsApi", t);
     if (
       !t ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(t.connectionName || "") ||
+      !client || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(client.connectionName) ||
       !Number.isSafeInteger(t.timeoutMs) ||
       t.timeoutMs < 1 ||
       t.timeoutMs > 60000 ||
@@ -555,8 +545,7 @@ module.exports = {
         () =>
           SERVICE.DefaultModuleService.invokeModule({
             local: false,
-            moduleName: "commsApi",
-            connectionName: t.connectionName,
+            ...client,
             targetAuthority: t.targetAuthority || undefined,
             apiName: "/internal/verification/commands",
             methodName: "POST",
@@ -578,23 +567,8 @@ module.exports = {
     } catch {
       this.fail();
     }
-    for (let depth = 0; depth < 6; depth++) {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        Array.isArray(value) ||
-        value.success === false ||
-        value.error ||
-        /^ERR_/.test(value.code || "") ||
-        (value.errors !== undefined &&
-          (!Array.isArray(value.errors) || value.errors.length))
-      )
-        this.fail();
-      if (value.contractVersion === 1) break;
-      if (Object.hasOwn(value, "data") === Object.hasOwn(value, "result"))
-        this.fail();
-      value = Object.hasOwn(value, "data") ? value.data : value.result;
-    }
+    value = confirmedModuleResponsePayload(value, 6);
+    if (!value || Array.isArray(value)) this.fail();
     if (
       value.contractVersion !== 1 ||
       !/^CV_[a-f0-9]{64}$/.test(value.challengeCode || "") ||
@@ -656,7 +630,7 @@ module.exports = {
       "channel",
       "expectedRevision",
     ]);
-    this.deliveryPolicy();
+    this.deliveryPolicy(selected.tenant);
     const old = this.state(selected, true);
     this.revision(old, command.expectedRevision);
     if (old && old.verification.phase !== "VERIFIED") this.fail();
@@ -695,7 +669,7 @@ module.exports = {
 
   /** Issues only the stored binding and hands a fresh transient code directly to Communication. @param {Object} request Private self request. @param {Object} selected Pending selection. @returns {Promise<Object>} Content-free delivery progress. */
   issuePending: async function (request, selected) {
-    this.deliveryPolicy();
+    this.deliveryPolicy(selected.tenant);
     const state = this.state(selected),
       checkpoint = state.verification;
     if (checkpoint.phase !== "ISSUE_PENDING") this.fail();
@@ -719,26 +693,27 @@ module.exports = {
   },
 
   /** Requires separately approved delivery and bounded transport; never configures a sender. @returns {Object} Effective transport. */
-  deliveryPolicy: function () {
-    const p = this.policy(),
+  deliveryPolicy: function (tenant) {
+    const p = this.policy(tenant),
       t = p.transport;
+    const client = getModuleClientTarget("commsApi", t);
     if (
       p.deliveryQualified !== true ||
       !t ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(t.connectionName || "") ||
+      !client || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(client.connectionName) ||
       !Number.isSafeInteger(t.timeoutMs) ||
       t.timeoutMs < 1 ||
       t.timeoutMs > 60000
     )
       this.fail();
-    return t;
+    return { ...t, ...client };
   },
 
   /** Sends once through existing signed-source Communication with fixed Contact resources. @param {Object} request Protected self request. @param {Object} selected Held delivery checkpoint. @param {string} secret Transient issued code. @returns {Promise<Object>} Safe progress, no secret handoff. */
   deliverVerification: async function (request, selected, secret) {
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     if (request.authData?.principalType !== "customer") this.fail();
-    const t = this.deliveryPolicy(),
+    const t = this.deliveryPolicy(selected.tenant),
       state = this.state(selected),
       cp = state.verification;
     if (
@@ -752,8 +727,7 @@ module.exports = {
     if (this.digest(actor.identity) !== this.digest(selected.identity))
       this.fail();
     const idempotencyKey = "profile-contact:" + cp.commandId;
-    const intentCode =
-      "COMM_" + this.digest([selected.identity.tenantCode, idempotencyKey]);
+    const intentCode = communicationIntentCode(selected.identity.tenantCode, idempotencyKey);
     const command = {
       sourceModule: "profile",
       sourceType: "PROFILE_CONTACT_VERIFICATION",
@@ -789,7 +763,7 @@ module.exports = {
         () =>
           SERVICE.DefaultModuleService.invokeModule({
             local: false,
-            moduleName: "commsApi",
+            moduleName: t.moduleName,
             connectionName: t.connectionName,
             targetAuthority: t.targetAuthority || undefined,
             apiName: "/internal/communications",
@@ -831,23 +805,8 @@ module.exports = {
 
   /** Projects only real durable Communication statuses from bounded wrappers. @param {Object} value Owner reply. @param {string} intentCode Bound intent. @returns {Object} Content-free owner outcome. */
   deliveryResult: function (value, intentCode) {
-    for (let depth = 0; depth < 6; depth++) {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        Array.isArray(value) ||
-        value.success === false ||
-        value.error ||
-        /^ERR_/.test(value.code || "") ||
-        (value.errors !== undefined &&
-          (!Array.isArray(value.errors) || value.errors.length))
-      )
-        this.fail();
-      if (value.intentCode) break;
-      if (Object.hasOwn(value, "data") === Object.hasOwn(value, "result"))
-        this.fail();
-      value = Object.hasOwn(value, "data") ? value.data : value.result;
-    }
+    value = confirmedModuleResponsePayload(value, 6);
+    if (!value || Array.isArray(value)) this.fail();
     if (
       value.intentCode !== intentCode ||
       ![
@@ -894,9 +853,9 @@ module.exports = {
     let state = this.state(selected, true);
     if (!state) return { revision: 0, status: "NOT_STARTED", verified: false };
     if (state.verification.delivery) {
-      const t = this.deliveryPolicy(),
+      const t = this.deliveryPolicy(selected.tenant),
         intentCode = state.verification.delivery.intentCode;
-      if (!/^COMM_[a-f0-9]{64}$/.test(intentCode || "")) this.fail();
+      if (intentCode !== communicationIntentCode(selected.identity.tenantCode, "profile-contact:" + state.verification.commandId)) this.fail();
       const envelope = { tenant: selected.identity.tenantCode };
       let value;
       try {
@@ -905,7 +864,7 @@ module.exports = {
           () =>
             SERVICE.DefaultModuleService.invokeModule({
               local: false,
-              moduleName: "commsApi",
+              moduleName: t.moduleName,
               connectionName: t.connectionName,
               targetAuthority: t.targetAuthority || undefined,
               apiName: "/internal/communications/" + intentCode + "/inspect",
@@ -1044,7 +1003,7 @@ module.exports = {
         completion: {
           verifiedAt: new Date(at).toISOString(),
           verifiedExpiresAt: new Date(
-            at + this.policy().maximumVerifiedAgeSeconds * 1000,
+            at + this.policy(selected.tenant).maximumVerifiedAgeSeconds * 1000,
           ).toISOString(),
         },
       };
@@ -1073,7 +1032,7 @@ module.exports = {
   repairConsumedVerification: async function (request, command) {
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     if (
-      (CONFIG.get("profileVerifiedContacts") || {}).receiptRepairQualified !==
+      (CONFIG.get("profileVerifiedContacts", request.tenant) || {}).receiptRepairQualified !==
       true
     )
       this.fail();
@@ -1145,9 +1104,9 @@ module.exports = {
       !Number.isFinite(at) ||
       !Number.isFinite(expires) ||
       expires <= this.now() ||
-      consumed < at - this.policy().clockSkewSeconds * 1000 ||
+      consumed < at - this.policy(selected.tenant).clockSkewSeconds * 1000 ||
       expires <= at ||
-      expires - at > this.policy().maximumVerifiedAgeSeconds * 1000 ||
+      expires - at > this.policy(selected.tenant).maximumVerifiedAgeSeconds * 1000 ||
       consumed >=
         Math.min(Date.parse(cp.expiresAt), Date.parse(cp.proofExpiresAt)) ||
       !Number.isFinite(consumed)
@@ -1178,7 +1137,7 @@ module.exports = {
       !Number.isFinite(Date.parse(v.consumedAt)) ||
       !Number.isFinite(Date.parse(v.verifiedAt)) ||
       Date.parse(v.verifiedAt) >
-        this.now() + this.policy().clockSkewSeconds * 1000 ||
+        this.now() + this.policy(selected.tenant).clockSkewSeconds * 1000 ||
       !Number.isFinite(Date.parse(v.verifiedExpiresAt)) ||
       Date.parse(v.verifiedExpiresAt) <= this.now() ||
       state.binding !== selected.binding ||
@@ -1186,7 +1145,7 @@ module.exports = {
       v.verifiedExpiresAt !== v.completion?.verifiedExpiresAt ||
       Date.parse(v.verifiedExpiresAt) <= Date.parse(v.verifiedAt) ||
       Date.parse(v.verifiedExpiresAt) - Date.parse(v.verifiedAt) >
-        this.policy().maximumVerifiedAgeSeconds * 1000 ||
+        this.policy(selected.tenant).maximumVerifiedAgeSeconds * 1000 ||
       !/^[a-f0-9]{64}$/.test(v.proofDigest || "") ||
       v.commandDigest !==
         this.digest(
@@ -1247,7 +1206,7 @@ module.exports = {
     this.revision(state, command.expectedRevision);
     const reviewedPurpose = command.purpose,
       reviewedVersion = command.purposeVersion;
-    const purpose = this.purpose(reviewedPurpose, selected.channel);
+    const purpose = this.purpose(reviewedPurpose, selected.channel, selected.tenant);
     if (
       !Number.isSafeInteger(reviewedVersion) ||
       reviewedVersion < 1 ||
@@ -1256,7 +1215,7 @@ module.exports = {
     )
       this.fail();
     const assertReviewedPurpose = () => {
-      const current = this.purpose(reviewedPurpose, selected.channel);
+      const current = this.purpose(reviewedPurpose, selected.channel, selected.tenant);
       if (
         current.version !== reviewedVersion ||
         this.digest(current) !== this.digest(purpose)
@@ -1317,7 +1276,7 @@ module.exports = {
     };
     if (command.purpose === "ALL") suppression.all = command.suppressed;
     else {
-      this.purpose(command.purpose, selected.channel);
+      this.purpose(command.purpose, selected.channel, selected.tenant);
       suppression.purposes[command.purpose] = command.suppressed;
     }
     const saved = await this.persist(selected, { ...state, suppression });
@@ -1338,7 +1297,7 @@ module.exports = {
       "purpose",
       "enterpriseCode",
     ]);
-    const descriptor = this.purpose(input.purpose, input.channel);
+    const descriptor = this.purpose(input.purpose, input.channel, input.tenant);
     const selected = await this.select(input),
       state = this.state(selected);
     this.verified(selected, state);
@@ -1355,14 +1314,14 @@ module.exports = {
       grants[0].actor !== this.digest(selected.identity) ||
       !Number.isFinite(Date.parse(grants[0].at)) ||
       Date.parse(grants[0].at) >
-        this.now() + this.policy().clockSkewSeconds * 1000
+        this.now() + this.policy(selected.tenant).clockSkewSeconds * 1000
     )
       this.fail();
     const current = await this.select(input);
     if (
       current.binding !== selected.binding ||
       this.digest(this.state(current)) !== this.digest(state) ||
-      this.digest(this.purpose(input.purpose, input.channel)) !==
+      this.digest(this.purpose(input.purpose, input.channel, input.tenant)) !==
         this.digest(descriptor)
     )
       this.fail();

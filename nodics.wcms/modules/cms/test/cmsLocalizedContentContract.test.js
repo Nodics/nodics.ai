@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module cms/test/cmsLocalizedContentContract.test
+ * @description Checks exact and fallback locale resolution of a single CMS component.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
@@ -112,8 +120,80 @@ test('retained version history validates variants against the newest persisted t
  const component = {code:'homeBanner',typeCode:'banner',versionId:4};
  const types = [0,1,2,3].map(versionId => ({code:'banner',versionId,propertySchema:versionId===3?{caption:{localized:true}}:{title:{localized:true}}}));
  const calls=[];
- const get = rows => async request => {calls.push(request);const ordered=request.searchOptions.sort?.versionId===-1?[...rows].sort((a,b)=>b.versionId-a.versionId):rows;return {result:ordered.slice(0,request.searchOptions.limit)};};
+ const get = rows => async request => {calls.push(request);const ordered=request.searchOptions.sort?.versionId===-1?[...rows].sort((a,b)=>b.versionId-a.versionId):rows;return {result:ordered.slice(0,request.searchOptions.pageSize)};};
  global.SERVICE={DefaultCmsComponentService:{get:get([{...component,versionId:0},component])},DefaultCmsTypeCodeService:{get:get(types)},DefaultCmsContentLocalizationService:service()};
  try { assert.equal(await contract.validateComponentLocalization({tenant:'tenantA',authData:{user:'reviewed'},model:{componentCode:'homeBanner',locale:'ar',properties:{caption:'عنوان'}}}),true);assert(calls.every(r=>r.tenant==='tenantA'&&r.authData.user==='reviewed')); }
  finally {global.SERVICE=previous;}
+});
+
+test('one owner policy drives Axis and publication while exact historical route locales remain unchanged', t => {
+    const previous = global.CONFIG, services = global.SERVICE;
+    t.after(() => { global.CONFIG = previous; global.SERVICE = services; });
+    const owner = require('../config/properties').cms;
+    const policy = {...owner.localization, legacyRouteLocale:'shared', defaultLocale:'fr', supportedLocales:['fr','de'], fallbackLocales:['fr']};
+    const config = {localization:policy, publication:{...owner.publication, maxBundleRoutes:2}, delivery:{...owner.delivery}};
+    global.CONFIG = {get:key => key === 'cms' ? config : undefined};
+    global.SERVICE = {DefaultCmsContentLocalizationService:serviceContract};
+    const designer = require('../src/service/designer/defaultCmsDesignerCompositionService');
+    const delivery = require('../src/service/delivery/defaultCmsDeliveryService');
+    const manifests = require('../src/service/publication/defaultCmsPublicationManifestOrchestrationService');
+    assert.deepEqual(designer.clientLocalizationPolicy(), {supportedLocales:['fr','de'], defaultLocale:'fr', routeLocale:'shared', fallbackLocales:['fr']});
+    assert.equal(delivery.localizationPolicy(), policy);
+    assert.deepEqual(manifests.routePublicationLocales({locale:'shared'}), ['fr','de']);
+    assert.deepEqual(manifests.routePublicationLocales({locale:'historical'}), ['historical']);
+    const component={code:'a'}, variant={componentCode:'a',locale:'fr',properties:{title:'A'}};
+    assert.equal(serviceContract.resolve(component,[variant],'de').properties.title,'A');
+    assert.throws(() => serviceContract.resolve(component,[variant,{...variant,locale:'FR'}],'fr'), {code:'ERR_CMS_00109'});
+    for (const value of [undefined, -1, NaN, '100']) {
+        policy.maximumLocalizedProperties=value;
+        assert.throws(() => serviceContract.validateVariant(variant,bannerType,component), {code:'ERR_CMS_00109'});
+    }
+    config.delivery.maxComponents = 0;
+    assert.throws(() => delivery.settings(), {code:'ERR_CMS_00083'});
+});
+
+test('mutable delivery localizes only the latest active READY translation and rejects incomplete evidence', async t => {
+    const before = global.SERVICE;
+    t.after(() => { global.SERVICE = before; });
+    global.SERVICE = {DefaultCmsComponentLocalizationService:{}};
+    const delivery = require('../src/service/delivery/defaultCmsDeliveryService');
+    const approved = {code:'a-fr', componentCode:'a', active:true, status:'READY', versionId:0, locale:'fr', properties:{title:'Approved'}};
+    const draft = {...approved, versionId:1, status:'DRAFT', properties:{title:'Draft'}};
+    const de = {...approved, code:'a-de', locale:'de'};
+    let rows = [draft, de, approved];
+    const request = {tenant:'one', authData:{tenant:'one'}};
+    const reader = {...delivery, getMany:async (service, original, query, size) => {
+        assert.equal(service, SERVICE.DefaultCmsComponentLocalizationService);
+        assert.equal(original,request);
+        assert.deepEqual(query,{componentCode:{$in:['a']},active:true});
+        assert.equal(size,4);
+        return rows;
+    }};
+    assert.deepEqual(await reader.readyDeliveryVariants(request,['a'],3),[de]);
+    rows = [de,de];
+    await assert.rejects(reader.readyDeliveryVariants(request,['a'],3), {code:'ERR_CMS_00109'});
+    rows = [approved, draft, de, de];
+    await assert.rejects(reader.readyDeliveryVariants(request,['a'],3), {code:'ERR_CMS_00093'});
+});
+
+test('delivery, authoring and publication use the trusted tenant locale policy', () => {
+    const originals = { config: global.CONFIG, services: global.SERVICE };
+    const foundation = require('../../../../nodics.foundation/modules/nLocalization/src/service/defaultLocaleCanonicalizationService');
+    const standard = require('../../../../nodics.foundation/modules/nLocalization/config/properties').localization;
+    const delivery = require('../src/service/delivery/defaultCmsDeliveryService');
+    const designer = require('../src/service/designer/defaultCmsDesignerCompositionService');
+    const manifests = require('../src/service/publication/defaultCmsPublicationManifestOrchestrationService');
+    const cms = require('../config/properties').cms;
+    global.CONFIG = { get: (name, tenant) => name === 'cms' ? { ...cms, localization: {
+        ...cms.localization, supportedLocales: [tenant === 'selected' ? 'ar' : 'en'],
+        defaultLocale: tenant === 'selected' ? 'ar' : 'en', fallbackLocales: []
+    } } : { ...standard, limits: { ...standard.limits, maximumLocaleLength: tenant === 'selected' ? 2 : 64 } } };
+    global.SERVICE = { DefaultLocaleCanonicalizationService: foundation, DefaultCmsContentLocalizationService: serviceContract };
+    try {
+        assert.equal(delivery.normalizeContext({ tenant: 'selected', delivery: { site: 'site', path: '/' } }).locale, 'ar');
+        assert.equal(designer.clientLocalizationPolicy('selected').defaultLocale, 'ar');
+        assert.deepEqual(manifests.routePublicationLocales({ locale: cms.localization.legacyRouteLocale }, 'selected'), ['ar']);
+        assert.deepEqual(serviceContract.localeChain('en'), ['en']);
+        assert.throws(() => serviceContract.localeChain('ar-AE', 'selected'), { code: 'ERR_L10N_00000' });
+    } finally { global.CONFIG = originals.config; global.SERVICE = originals.services; }
 });

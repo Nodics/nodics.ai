@@ -1,13 +1,17 @@
 # Digital Core
 
+For a purchase, refund, gift or expiry reminder, Digital reads notification
+settings from the tenant of the admitted operation. The same tenant supplies
+limits, gift and recipient qualification, and the presentation used by the
+Order notification workspace. A retry checks that tenant again. The stored
+intent continues to identify the original recipient and channel. Startup
+registration uses the runtime view because it has no employee request.
+
+
 Explicit [Enterprise participant transaction access](llm/contracts/participant-transaction-access.md)
 contributes parent-free owner roles without assigning users or qualifying finance.
 
-The explicit `participantReadAccess` release defines `COMMERCE_OWN_ENTITLEMENT_READER` with only
-`commerce.digital.own.read` and no inherited groups. It installs definitions through
-Profile; assignment requires a separately reviewed Enterprise-scoped operation.
-It grants no mutation, provisioning, funding or reveal authority. See
-[participant reader access](llm/contracts/participant-read-access.md).
+[Participant reader access](llm/contracts/participant-read-access.md) installs the parent-free `COMMERCE_OWN_ENTITLEMENT_READER` definition in Profile with only `commerce.digital.own.read`. Enterprise assignment requires separate approval.
 
 Exact `/gifts/inspect` uses that same Digital read permission with fresh Profile
 admission and retained sender/recipient checks. It can inspect an incoming gift
@@ -28,6 +32,10 @@ Profile ownership before and after the read, keeps merchant Enterprise placement
 separate from owner identity, rejects broad discovery and returns a bounded safe
 projection. It grants no reveal permission and exposes no coupon secret.
 
+Digital supplies default Axis labels for Enterprise participation, merchant outlets and order notifications from
+[its workspace data](data/backoffice/digitalWorkspacePresentationData.js). A deployment can override individual labels.
+Signed permissions, Store scope, qualification and fixed command destinations are evaluated by their existing owners.
+
 Gift expiry has an [inactive module-owned Cron definition and callable binding](llm/contracts/gift-expiry-schedule.md).
 The existing Cron trigger reaches the secured persisted expiry owner; both the
 record and framework binding remain disabled until separately qualified.
@@ -36,7 +44,7 @@ Whole-gift pending, cancellation, acceptance, decline and expiry notifications
 use [postcommit Communication delivery](llm/contracts/bundle-gift-notifications.md).
 Explicit Profile opt-in recipients and frozen intent replay remain separate from
 holdings mutations. Delivery defaults off/unqualified; source tests do not assert
-installed delivery. Bundle proceeds target the canonical LOYALTY runtime role.
+installed delivery. Bundle proceeds target the operational Loyalty API owner selected by the deployment.
 
 [Coupon expiry reminders](llm/contracts/coupon-expiry-reminders.md) connect the
 bounded Cron-to-Process sweep to Profile's opted-in Customer or explicitly
@@ -116,11 +124,7 @@ Reservations, pending payments, revoked/expired stock and another buyer cannot r
 See [secure reveal](llm/contracts/README.md#secure-purchased-coupon-reveal) for key
 ownership, replay and native qualification boundaries.
 
-The staged increment strengthens generated write/readback and partial reservation
-compensation, retains Promotion purchase-derived expiry/terms, and supplies inert
-layered purchase/refund EMAIL/SMS resources. This is not installed qualification;
-see [owning contracts](llm/contracts/README.md) for remaining provenance, receipt,
-seller-authority and lifecycle-trigger gates.
+Digital retains Promotion purchase terms and coordinates reservation compensation. [Purchase and refund evidence](llm/contracts/README.md)
 
 Post-commit messaging and original-intent recovery are described in
 [committed coupon notifications](llm/contracts/committed-coupon-notifications.md).
@@ -136,7 +140,9 @@ original service token without enabling a schedule.
 
 For coupon products, it identifies calculation entries backed by a `COUPON_CODE_POOL`, asks Promotion to reserve one code per purchased unit during checkout placement, confirms the sale after payment authorization, and marks delivery after fulfillment release.
 
-Merchant fulfillment follows [the merchant redemption contract](llm/contracts/merchant-redemption-contract.md).
+Operational Digital contributes Merchant Fulfillment navigation for permitted staff.
+Opening it uses the current signed Enterprise's approved fulfillment mode and the
+Store owner's current outlet scope. [Merchant redemption contract](llm/contracts/merchant-redemption-contract.md)
 Its explicitly deployment-selected ITEM simulation exercises the same coordination
 without claiming verified goods delivery. Responses retain simulation labels;
 already-redeemed benefit reversals are not supported.
@@ -161,24 +167,18 @@ authorized Gift composition remains reachable. See
 [composition context](llm/contracts/bundle-publication.md#participant-composition-context)
 for governance, bounds, failures and test coverage.
 
-Composer manifests retain the reviewed follow-on instruction for exact
-`/bundles/commands/query` and explicit `/bundles/commands/resume` recovery.
-Gift decisions have exact `/gifts/inspect` independent of paged history. These
-capabilities reuse existing manifests/operations and current Profile authority;
-browser references are not instructions, grants or receipts. Unknown outcomes
-never authorize replacement. See [recovery](llm/contracts/bundle-holdings-and-gifts.md#recovery-and-integration-limits).
+Composer recovery uses `/bundles/commands/query` and explicit `/bundles/commands/resume`. Gift decisions use `/gifts/inspect` independently of paged history. Profile checks the current authority. Browser references confer no grant or receipt. Unknown outcomes prohibit replacement. [Recovery](llm/contracts/bundle-holdings-and-gifts.md#recovery-and-integration-limits)
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
-Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+Digital owns route-category defaults. nRouter enforces effective exposure and independent route authorization. [Exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults)
 
-A selected digital-ownership provider may expose a published listing before its
-genuine owner binding exists. Zero retained bindings return explicit unavailable
-supply and never call the remote owner. Duplicate, malformed, stale or remote-owner
-evidence still fails closed, and checkout cannot reserve an unbound listing.
+A published listing can precede its digital-ownership binding. With zero bindings, supply is unavailable and checkout makes no remote reservation. Duplicate, malformed, stale or contradictory owner evidence fails closed.
 
-The explicit [Enterprise capability definitions](llm/contracts/enterprise-participation-role.md)
-retain internal settings groups without adding a selectable profile. Permission
-vocabulary is a pinned Init prerequisite, not dependent on record filename order.
-Installing its definitions assigns nobody and does not enable business policies.
+The pinned Init release installs permission vocabulary independently of filename order. Enterprise capability definitions retain internal groups without a selectable profile. Installation grants no permission or business approval. [Enterprise capability definitions](llm/contracts/enterprise-participation-role.md)
 
-Documentation provenance release 0.0.4 preserves article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](data/manifest.json) selects it; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The shipping documentation section selects version `0.0.0` with the current Digital activation guide. Historical sources remain in the owner test fixtures. [Documentation manifest](data/manifest.json)
+
+Coupon reminders use Workflow for workflows and triggers, and Cronjob for schedules. nService resolves the target through nConfig. [Activation routing](llm/contracts/README.md#activation-routing)
+
+Coupon-reminder acceptance checks the Process Workflow, trigger and inactive schedule, tenant-scoped Digital and Communication approval sources, the template version and Profile route admission. First-use approval, revocation, installed presentation and inbox delivery need separate evidence.
+
+Digital supplies the access and process sections. Each receiver selects its releases through nImport. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)

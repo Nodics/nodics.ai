@@ -120,7 +120,7 @@ Do not hardcode project-specific route lists in documentation tooling. A project
 Generate the current foundation contract with:
 
 ```bash
-npm run docs:openapi
+nodics docs:openapi
 ```
 
 The generator initializes Nodics through the build-style module hierarchy, loads effective schema and router definitions, expands schema-driven CRUD routes plus common/module routers, and writes a rebuildable OpenAPI artifact under the active server or node module at `generated/openapi`. By default it emits file-backed contracts so documentation can be regenerated without requiring a live database.
@@ -143,7 +143,7 @@ needs a branded UI, filtered operation list, or different asset policy, override
 Use runtime persisted schemas only when the backing database is intentionally available:
 
 ```bash
-npm run docs:openapi -- --runtime-schemas
+nodics docs:openapi --runtime-schemas
 ```
 
 ## Layered Schema Customization
@@ -200,7 +200,7 @@ The normal build runs this report after generated artifacts are rebuilt. The rep
 
 Generated artifacts are disposable build output and must not be hand-documented directly. Their documentation comes from the generator, effective schema metadata, and the common source template.
 
-Generated runtime files under `src/service/gen`, `src/facade/gen`, and `src/controller/gen` must include a generated header containing:
+Generated runtime files under the selected server’s `src/service/gen`, `src/facade/gen`, and `src/controller/gen` directories must include a generated header containing:
 
 - `@generated`
 - `@module generated/...`
@@ -230,7 +230,7 @@ Example:
 Generated files are verified after build with:
 
 ```bash
-npm run docs:coverage:generated
+nodics docs:coverage --scope=generated
 ```
 
 The normal source documentation gates intentionally run before generation. The build sequence validates source documentation first, generates artifacts, then validates generated-file headers.
@@ -248,13 +248,13 @@ The normal source documentation gates intentionally run before generation. The b
 Run:
 
 ```bash
-npm run docs:coverage
+nodics docs:coverage
 ```
 
 This reports files and exported methods missing documentation blocks. It is intentionally non-blocking at first. Later we can enforce it in CI with:
 
 ```bash
-npm run docs:coverage -- --fail
+nodics docs:coverage --fail
 ```
 
 The module-owned machine context provides the corresponding per-file view:
@@ -266,24 +266,24 @@ npm run llm:validate
 
 Each module's `llm/generated/module-context.md` inventories all owned files and marks documentation as `documented`, `partially-documented`, or `undocumented`. These statuses never indicate that the file or runtime capability is absent. This inventory does not replace JSDoc review and must not generate fictional descriptions for undocumented code.
 
-Root `docs/` is excluded from source documentation coverage. It may contain local reference material, migration notes, captured documentation content, or planning files; those files are not framework source and must not distort module documentation coverage. A module keeps one concise `README.md`; detailed permanent human documentation belongs in the canonical documentation content pack, while cross-cutting developer and AI contracts belong under `modules/nSetup/llm`.
+Root `docs/` is excluded from source documentation coverage. It may contain local reference material, migration notes, captured documentation content, or planning files; those files are not framework source and must not distort module documentation coverage. A module keeps one concise `README.md`; detailed permanent human documentation belongs in the canonical documentation content pack, while cross-cutting developer and AI contracts belong under `nodics.foundation/modules/nSetup/llm`.
 
 Use scoped checks during rollout:
 
 ```bash
-npm run docs:coverage:framework-core
-npm run docs:coverage:generated
-npm run docs:coverage:runtime
-npm run docs:coverage:contracts
-npm run docs:coverage:source
+nodics docs:coverage --scope=framework-core
+nodics docs:coverage --scope=generated
+nodics docs:coverage --scope=runtime
+nodics docs:coverage --scope=contracts
+nodics docs:coverage --scope=source
 ```
 
 The scanner also supports module and layer filters:
 
 ```bash
-npm run docs:coverage -- --scope=runtime --module=nRouter --layer=service
-npm run docs:coverage -- --scope=contracts --module=profile --fail
-npm run docs:coverage -- --scope=generated --fail
+nodics docs:coverage --scope=runtime --module=nRouter --layer=service
+nodics docs:coverage --scope=contracts --module=profile --fail
+nodics docs:coverage --scope=generated --fail
 ```
 
 This keeps documentation governance compatible with Nodics layering. Core Nodics modules, project modules, environment modules, servers, and nodes can all be documented with the same rules without hardcoding a product-specific module hierarchy.
@@ -293,7 +293,7 @@ This keeps documentation governance compatible with Nodics layering. Core Nodics
 Documentation enforcement is controlled by:
 
 ```bash
-modules/nTooling/config/properties.js#tooling.documentationGovernance
+nodics.foundation/modules/nTooling/config/properties.js#tooling.documentationGovernance
 ```
 
 Run governed checks with:

@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module commsVerification/utils/statusDefinitions @description Stable recipient-safe verification error contracts. @layer utils @owner commsVerification */
+/**
+ * @module commsVerification/utils/statusDefinitions
+ * @description Stable recipient-safe verification error contracts.
+ * @layer config
+ * @owner commsVerification
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   "ERR_COMMS_VERIFY_INPUT": {
     "code": "400",

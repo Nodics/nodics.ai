@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/controller @description Maps authenticated transport without accepting body authority. @layer controller @owner commercialAgreement */
+/**
+ * @module commercialAgreement/controller
+ * @description Maps authenticated transport without accepting body authority.
+ * @layer controller
+ * @owner commercialAgreement
+ * @override A later active module can extend DefaultCommercialAgreementController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Dispatches only declared commands and retains the original authenticated context. */
     dispatch: function (request, operation, callback) {
@@ -17,7 +23,7 @@ module.exports = {
             payload: request.httpRequest?.body || request.payload };
         const result = FACADE.DefaultCommercialAgreementFacade[operation](input).then(data => ({ data }));
         if (!callback) return result;
-        result.then(value => callback(null, value), error => callback(error));
+        return result.then(value => callback(null, value), error => callback(error));
     },
     /** Records an explicitly agreed creation or amendment. */
     workspace: function (request, callback) { return this.dispatch(request, 'workspace', callback); },

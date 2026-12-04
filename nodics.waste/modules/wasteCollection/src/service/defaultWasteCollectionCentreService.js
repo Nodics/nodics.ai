@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module wasteCollection/src/service/defaultWasteCollectionCentreService @description Searches Waste-owned collection-centre contracts through role-aware enterprise associations. @layer service @owner wasteCollection */
+/**
+ * @module wasteCollection/src/service/defaultWasteCollectionCentreService
+ * @description Searches Waste-owned collection-centre contracts through role-aware enterprise associations.
+ * @layer service
+ * @owner wasteCollection
+ * @override A later active module can extend DefaultWasteCollectionCentreService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Throws a Nodics-compatible error when available. */
     fail: function (code, message) {
@@ -96,7 +102,7 @@ module.exports = {
             typeof SERVICE.DefaultModuleService.invokeModule !== 'function') {
             return Promise.reject(new Error('DefaultModuleService is required for collection-centre enrichment'));
         }
-        return SERVICE.DefaultModuleService.invokeModule(options);
+        return SERVICE.DefaultModuleService.invokeModule({ ...options, secureTransport: { required: true }, followRedirects: false });
     },
 
     /** Resolves Location-owned records through DefaultModuleService. */

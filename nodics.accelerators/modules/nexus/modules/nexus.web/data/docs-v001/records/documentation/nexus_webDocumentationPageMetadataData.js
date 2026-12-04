@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation page metadata. */
+/**
+ * @module nexus.web/data/docs-v001/records/documentation/nexus_webDocumentationPageMetadataData
+ * @owner nexus.web
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsMetadataapplicationsNexusDataContentGuide",

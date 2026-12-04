@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseAdministrationTransport
- * @description Deferred fixed transport, target mapping and redacted error fixtures for the qualified administration workspace.
+ * @description Deferred fixed transport, target mapping and redacted error fixtures for the qualified
+ *   administration workspace.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

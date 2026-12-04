@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteSubmission/test/wasteEmptyDraftDiscard @description Verifies empty-only, owner-checked and revisioned legacy cleanup. @owner wasteSubmission @layer test */
+/**
+ * @module wasteSubmission/test/wasteEmptyDraftDiscard
+ * @description Verifies empty-only, owner-checked and revisioned legacy cleanup.
+ * @layer test
+ * @owner wasteSubmission
+ * @override Extend the wasteSubmission test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach, afterEach } = require("node:test"), assert = require("node:assert/strict");
 const operations = require("../src/service/defaultWasteSubmissionOperationService");
 const persistence = require("../../wasteCore/src/service/defaultWastePersistenceService");

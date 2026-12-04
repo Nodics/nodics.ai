@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "nms",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "d124f29db650bbc638c59f98a09d9c79dbfdcc2440b4d3c62a97fdf2e05a726d",
+      "releaseChecksum": "3d84e741bf68deba3fee9d5012889d27422f70bb55576956e75976644891c6f7",
       "generatedHashes": {
-        "docs-v001/records/documentation/nmsDocumentationNodeData.js": "21c1e5376435ed3de3115da53a2d2b7a6875b9992719bae5b9d4f88aae2737f7",
-        "docs-v001/records/documentation/nmsDocumentationPageMetadataData.js": "1a88f746a7c6c4f16b0466fd334e2ef144dc1b30c44d478da19e851df3c8513c",
-        "docs-v001/records/documentation/nmsDocumentationPublicationStateData.js": "dcc16e20513d57a6521a7bdee80c31ef1087bdcdc6f635a0ba90eec3ca06233b",
-        "docs-v001/records/documentation/nmsDocumentationSearchMetadataData.js": "5fda6efde71f6cb791383d383dcdef452db81c98ba393d4a6b235d6855778d50",
-        "docs-v001/records/documentation/nmsDocumentationComponentData.js": "cded044cd128a480ef00d3dafbd92fcfac1aeab01cc4f819f71377685e873109",
-        "docs-v001/records/documentation/nmsDocumentationPageData.js": "0d10074217bee4adbe30fee68a1ab64e07936f5e2c6b395e6c517b395815d726",
-        "docs-v001/records/documentation/nmsDocumentationRouteData.js": "3c5c7f213b7ff6ecec136a05b00f846f8ecca165c9492db9d153f584d99f7537",
-        "docs-v001/headers/100_nmsDocumentationContentPackHeader.js": "8e767227b7e4ee2bc20c625a3624b49985c56db1576022adb98145d99726e2f4"
+        "docs-v001/records/documentation/nmsDocumentationRelease002NodeData.js": "da9a7c1205fabf9b9975b008c7b9978db6c3890a83022a3f88dfce19331cbed7",
+        "docs-v001/records/documentation/nmsDocumentationRelease002PageData.js": "3e49402fa55f68bf7b5704cd7a0358108dd4cdd589c1b26fa4c2187af82ea817",
+        "docs-v001/records/documentation/nmsDocumentationRelease002RouteData.js": "7e54fcbb3c20815285498d7d48eeb8d94b2c7ca3ee9095b3e06c4b5ca7fb1119",
+        "docs-v001/records/documentation/nmsDocumentationRelease006PageMetadataData.js": "5b8f957fb2dce392a86939cddbdd2e8ca3cc7d07857bb7263800a3d75cd4fa8c",
+        "docs-v001/records/documentation/nmsDocumentationRelease006PublicationStateData.js": "3415eb225e665e8d1320d1e425ce5a85a042e7ff2696907962a62093bb7318b8",
+        "docs-v001/records/documentation/nmsDocumentationRelease006SearchMetadataData.js": "23f74b1466a3566658e9872512572caa940dfa9da2d718cfc61c256bad158d5c",
+        "docs-v001/records/documentation/nmsDocumentationRelease006ComponentData.js": "38c48e2b794b8eff94916b2a57ef5debe24e045e3a52e8c1ea6d76ff8922419e",
+        "docs-v001/headers/100_nmsDocumentationRelease006ContentPackHeader.js": "4859c277f2a7d2a4dc2db2369e2544d7a4fc5af7071a2f43ae0399a87f7cc3c2"
       },
       "includes": [
         {

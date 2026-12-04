@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const path = require('node:path');
 const fileLoader = require('./defaultFilesLoaderService');
 
 /**
@@ -17,7 +18,7 @@ const fileLoader = require('./defaultFilesLoaderService');
  * @description Loads class exports from active module `src/lib` folders into the global
  * `CLASSES` registry and executes class generalization scripts.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules may add or override classes in later module layers by
  * providing files under `src/lib` or class generalizers in `src/lib/classes.js`.
  *
@@ -72,18 +73,17 @@ module.exports = {
      * @sideEffects Adds or merges class exports into global `CLASSES`.
      */
     loadModuleClasses: function (module) {
-        let _self = this;
-        let path = module.path + '/src/lib';
-        fileLoader.processFiles(path, "*", (file) => {
-            if (!file.endsWith('classes.js')) {
-                let className = UTILS.getFileNameWithoutExtension(file);
-                if (CLASSES[className]) {
-                    CLASSES[className] = _.merge(CLASSES[className], require(file));
-                } else {
-                    CLASSES[className] = require(file);
-                }
+        const directory = module.path + '/src/lib';
+        fileLoader.processFiles(directory, '*', file => {
+            if (path.basename(file) === 'classes.js') return;
+            const className = UTILS.getFileNameWithoutExtension(file);
+            const contribution = require(file);
+            if (typeof contribution === 'function' || !CLASSES[className]) {
+                CLASSES[className] = contribution;
+            } else {
+                CLASSES[className] = _.merge(CLASSES[className], contribution);
             }
-        }, 'classes.js');
+        });
     },
 
     /**

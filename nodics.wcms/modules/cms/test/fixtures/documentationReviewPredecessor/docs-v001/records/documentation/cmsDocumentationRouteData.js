@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cms/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/cmsDocumentationRouteData
+ * @description Preserves the canonical CMS route and page relationships used by the archived content pack.
+ * @owner cms
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation routes. */
 module.exports = {
   "record0": {

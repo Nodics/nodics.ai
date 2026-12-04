@@ -12,10 +12,19 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const exactAmount = require("../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount");
+const { isCompleteGeneratedFind, isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } =
+  require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const budgetWrites = new WeakMap();
 const merchantValidationFailures = new WeakMap();
 
-/** @module promotion/src/service/defaultPromotionOperationService @description Provides bounded promotion eligibility, preview, redemption, reversal, lifecycle, coupon, budget, and analytics operations across caller contexts. @layer service @owner promotion */
+/**
+ * @module promotion/src/service/defaultPromotionOperationService
+ * @description Provides bounded promotion eligibility, preview, redemption, reversal, lifecycle, coupon, budget, and analytics operations across caller contexts.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionOperationService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Returns only the original merchant-rights failure's fixed owner stage, never error details or authority. */
   merchantValidationFailureStage: function (error) {
@@ -50,20 +59,15 @@ module.exports = {
       throw new CLASSES.NodicsError("ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED");
     command.query = { ...command.query, budgetAdmission: { $exists: false } };
     const response = await service.update(command);
-    this.assertLifecycleEnvelope(response);
-    const result = this.unwrap(response);
-    if (response.acknowledged === false || !result || result.acknowledged !== true ||
-        result.matchedCount !== 1 || result.modifiedCount !== 1)
+    if (!isConfirmedGeneratedRevisionUpdate(response))
       throw new CLASSES.NodicsError("ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED");
     const readback = await service.get({
       tenant: command.tenant, authData: command.authData,
       query: { ...command.query }, options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 2 },
     });
-    this.assertLifecycleEnvelope(readback);
-    const rows = readback.result;
-    if (!Array.isArray(rows) || rows.length !== 1 || readback.acknowledged === false ||
-        readback.count !== undefined && readback.count !== 1 || rows[0].budgetAdmission ||
+    const rows = readback?.result;
+    if (!isCompleteGeneratedFind(readback, 1) || rows.length !== 1 || rows[0].budgetAdmission ||
         ['code', 'tenant', 'enterpriseCode'].some(key => command.query[key] !== undefined && rows[0][key] !== command.query[key]) ||
         rows[0].revision !== command.model.revision ||
         !require('node:util').isDeepStrictEqual(rows[0].budget, command.model.budget))
@@ -94,6 +98,9 @@ module.exports = {
    * @override Later layers may extend admission without weakening runtime guards.
    */
   validateImportTarget: function (request) {
+    if (request.schemaName === "promotionReportChannelCatalogue") {
+      return false;
+    }
     if (
       [
         "coupon",
@@ -105,11 +112,6 @@ module.exports = {
     ) {
       this.requireOperationalRuntime();
       if (request.lifecycle === "OPERATIONAL_VERSIONED") {
-        const policy = CONFIG.get("promotion") || {};
-        if (policy.sellerAuthorization?.enabled !== true ||
-            policy.sellerAuthorization.qualified !== true ||
-            policy.publication?.delivery?.enabled !== true)
-          throw new Error("Operational coupon release requires published policy and qualified issuer authorization");
         // Raw token/batch snapshots are not equivalent to an issuer-approved issuance.
         throw new Error("Operational coupon snapshots require governed issuance; direct release import is not approved");
       }
@@ -301,11 +303,7 @@ module.exports = {
    * @override Later-loaded modules may replace this member through the standard merge contract.
    */
   exact: function () {
-    return (
-      SERVICE.DefaultExactAmountService || {
-        normalize: (value) => Number(value || 0).toFixed(2),
-      }
-    );
+    return SERVICE.DefaultExactAmountService || exactAmount;
   },
   /**
    * Executes `enterpriseQuery` as a loader-visible operation owned by this module.
@@ -366,6 +364,14 @@ module.exports = {
     }
     return tokens;
   },
+  /** Resolves current Store rollout through the Promotion owner before choosing a policy path. */
+  publishedDeliverySelected: function (request) {
+    const publication = SERVICE.DefaultPromotionPublicationService;
+    if (typeof publication?.deliveryEnabled === "function") return publication.deliveryEnabled(request);
+    if (SERVICE.DefaultModuleService?.isLocalModuleActive?.("publish") === true)
+      throw new Error("Promotion publication owner is unavailable");
+    return false;
+  },
   /**
    * Executes `promotions` as a loader-visible operation owned by this module.
    * @param {*} request Value defined by the owning module contract.
@@ -373,20 +379,22 @@ module.exports = {
    * @override Later-loaded modules may replace this member through the standard merge contract.
    */
   promotions: async function (request) {
-    const delivery =
-      typeof CONFIG === "undefined"
-        ? {}
-        : ((CONFIG.get("promotion") || {}).publication || {}).delivery || {};
-    if (
-      delivery.enabled === true &&
-      SERVICE.DefaultPromotionPublicationService.deliveryEnabled(request)
-    ) {
-      const publication = SERVICE.DefaultPromotionPublicationService;
+    if (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant)
+      throw new Error("Authenticated Promotion policy scope mismatch");
+    const publication = SERVICE.DefaultPromotionPublicationService;
+    if (typeof publication?.approvedDelivery !== "function" &&
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("publish") === true)
+      throw new Error("Promotion publication owner is unavailable");
+    const scope = { tenant: request.tenant, storeCode: request.storeCode };
+    const approved = await publication?.approvedDelivery?.(scope);
+    if (approved?.adopted === true && approved.selected === true) {
       const auth = request.authData || {};
       const enterpriseCode = auth.enterpriseCode || auth.entCode;
       if (
         !auth.tenant ||
         request.tenant !== auth.tenant ||
+        request.tenant !== scope.tenant ||
+        request.storeCode !== scope.storeCode ||
         !enterpriseCode ||
         [
           auth.enterpriseCode,
@@ -399,10 +407,10 @@ module.exports = {
       }
       const context = { ...request, enterpriseCode };
       context.authData = this.serviceAuthData(context);
-      const sellerReader = this.sellerPolicyReader(request);
+      const sellerReader = (await this.sellerPolicyReader(request));
       const policies = [],
         seen = new Set();
-      for (const rootCode of publication.deliveryRoots(request)) {
+      for (const rootCode of publication.approvedRoots(approved)) {
         const delegated = sellerReader ? await sellerReader.readRoot(request, rootCode) : undefined;
         for (const policy of delegated === undefined
           ? await publication.readActivatedWithConsumption(context, rootCode)
@@ -413,6 +421,10 @@ module.exports = {
           policies.push(policy);
         }
       }
+      const current = await publication.approvedDelivery(scope);
+      if (request.tenant !== scope.tenant || request.storeCode !== scope.storeCode ||
+          !require("node:util").isDeepStrictEqual(current, approved))
+        throw new Error("Approved Store delivery policy changed during Promotion read");
       return policies;
     }
     const response = await SERVICE.DefaultPromotionService.get({
@@ -437,10 +449,25 @@ module.exports = {
       throw new CLASSES.NodicsError('ERR_PROMOTION_SELLER_UNCONFIRMED');
     return owner.couponIssuerMemberships(request, productCodes);
   },
+  /** Resolves the effective seller owner's selection without granting receipt or campaign access. */
+  sellerAuthorizationSelected: function (tenant) {
+    if (typeof CONFIG === "undefined") return false;
+    const owner = SERVICE.DefaultCouponSellerAuthorizationService;
+    if (typeof owner?.selected === "function") return owner.selected(tenant);
+    if (typeof NODICS !== "undefined" && NODICS.getActiveModules?.()?.includes("promotion"))
+      throw new CLASSES.NodicsError("ERR_PROMOTION_SELLER_UNCONFIRMED", "Coupon seller authorization owner is unavailable");
+    return false;
+  },
+  /** Requires live authorization for selected, original receipt-bound or known delegated stock. */
+  sellerSaleProofRequired: function (coupon, tenant = coupon.tenant) {
+    const owner = SERVICE.DefaultCouponSellerAuthorizationService;
+    if (typeof owner?.requiresSaleProof === "function") return owner.requiresSaleProof(coupon, tenant);
+    return Boolean(coupon.sellerAuthorizationProof || this.sellerAuthorizationSelected(tenant));
+  },
   /** Selects the receipt-bound reader only for independently enabled activated seller distribution. Missing selected ownership refuses rather than falling back to mutable or foreign policy. @param {Object} request Original authenticated Store context. @returns {Object|undefined} Canonical read owner. @override Preserve original signed scope and qualification checks inside the owner. */
-  sellerPolicyReader: function (request) {
-    if (typeof CONFIG === "undefined" || CONFIG.get("promotion")?.sellerAuthorization?.enabled !== true ||
-        SERVICE.DefaultPromotionPublicationService?.deliveryEnabled(request) !== true)
+  sellerPolicyReader: async function (request) {
+    if (!this.sellerAuthorizationSelected(request.tenant) ||
+        (await this.publishedDeliverySelected(request)) !== true)
       return undefined;
     const owner = SERVICE.DefaultPromotionSellerPolicyService;
     if (!["readRoot", "readCoupon", "readProduct"].every(name => typeof owner?.[name] === "function"))
@@ -469,7 +496,7 @@ module.exports = {
   tokenHashSelector: function (tenant, token) {
     const canonical = this.hashToken(tenant, token);
     const policies =
-      ((typeof CONFIG !== "undefined" && CONFIG.get("promotion")) || {})
+      ((typeof CONFIG !== "undefined" && CONFIG.get("promotion", tenant)) || {})
         .legacyTokenHashPolicies || [];
     if (!policies.length) return canonical;
     if (policies.some((policy) => policy !== "TENANT_COLON_UPPERCASE_SHA256"))
@@ -533,18 +560,18 @@ module.exports = {
     const service = SERVICE.DefaultCouponService;
     if (!service?.get)
       throw new Error("Coupon persistence owner is unavailable");
+    const query = this.enterpriseQuery(request, { tenant: request.tenant, code });
     const response = await service.get({
       tenant: request.tenant,
       authData: this.serviceAuthData(request),
-      query: this.enterpriseQuery(request, { tenant: request.tenant, code }),
+      query: { ...query },
       ...(request.transactionContext ? { transactionContext: request.transactionContext } : {}),
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 2 },
     });
-    this.assertLifecycleEnvelope(response);
-    const value = response.result;
-    const rows = Array.isArray(value) ? value : value?.code ? [value] : [];
-    if (rows.length !== 1 || rows[0].code !== code)
+    const rows = response?.result;
+    if (!isCompleteGeneratedFind(response, 1) || rows.length !== 1 ||
+        Object.entries(query).some(([key, value]) => rows[0][key] !== value))
       throw new Error("Coupon lifecycle evidence is missing or ambiguous");
     return rows[0];
   },
@@ -603,11 +630,7 @@ module.exports = {
           command,
         )
       : await service.update(command);
-    this.assertLifecycleEnvelope(response);
-    if (
-      response.result?.acknowledged !== true ||
-      response.result?.matchedCount !== 1
-    )
+    if (!isConfirmedGeneratedRevisionUpdate(response))
       throw new Error(
         "Coupon lifecycle write lost its revision; inspect before retrying",
       );
@@ -632,33 +655,26 @@ module.exports = {
   },
   /** Reads the exact active owner campaign for a coupon purchase using the existing activated or legacy selection, never caller policy. @param {Object} request Trusted Store and partition context. @param {Object} coupon Owner unit with promotion identity. @returns {Promise<Object>} Active campaign and its activated selection flag; no mutation or purchase-time capture. @override Preserve exact selection, bounded uncached reads and no mutable fallback for activated policy. */
   couponPurchaseCampaign: async function (request, coupon) {
-    const sellerReader = this.sellerPolicyReader(request);
+    const sellerReader = (await this.sellerPolicyReader(request));
     const delegated = sellerReader ? await sellerReader.readCoupon(request, coupon) : undefined;
     if (delegated !== undefined) return delegated;
     const service = SERVICE.DefaultPromotionService;
     if (!service?.get) throw new Error("Coupon campaign owner is required");
     const governedSeller = Boolean(
       coupon.sellerAuthorizationProof ||
-      CONFIG.get("promotion")?.sellerAuthorization?.enabled === true,
+      this.sellerAuthorizationSelected(request.tenant),
     );
-    const publication = SERVICE.DefaultPromotionPublicationService;
-    const activated = publication?.deliveryEnabled(request) === true;
+    const activated = (await this.publishedDeliverySelected(request)) === true;
+    const original = { tenant: request.tenant, code: coupon.promotionCode };
+    const query = governedSeller ? original : this.enterpriseQuery(request, original);
     const response = activated ? undefined : await service.get({
       tenant: request.tenant,
       authData: this.serviceAuthData(request),
-      query: governedSeller
-        ? {
-            tenant: request.tenant,
-            code: coupon.promotionCode,
-          }
-        : this.enterpriseQuery(request, {
-            tenant: request.tenant,
-            code: coupon.promotionCode,
-          }),
+      query: { ...query },
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 2 },
     });
-    if (!activated) this.assertLifecycleEnvelope(response);
+    if (!activated && !isCompleteGeneratedFind(response, 1)) throw new Error("Coupon campaign evidence is incomplete");
     const value = activated
       ? (await this.promotions(request)).filter(policy => policy.code === coupon.promotionCode)
       : response.result,
@@ -666,7 +682,7 @@ module.exports = {
     const campaign = rows.length === 1 ? rows[0] : undefined;
     if (
       !campaign ||
-      (!activated && campaign.budgetAdmission) ||
+      (!activated && (campaign.budgetAdmission || Object.entries(query).some(([key, value]) => campaign[key] !== value))) ||
       campaign.code !== coupon.promotionCode ||
       campaign.status !== "ACTIVE" ||
       campaign.active === false
@@ -677,7 +693,7 @@ module.exports = {
   /** Resolves an exact checkout coupon campaign without conflating participant authentication with seller business scope. */
   trustedCouponPurchaseCampaign: async function (request, coupon) {
     const authenticatedEnterprise = request.authData?.enterpriseCode || request.authData?.entCode;
-    if (!this.sellerPolicyReader(request) ||
+    if (!(await this.sellerPolicyReader(request)) ||
         (authenticatedEnterprise && authenticatedEnterprise === request.enterpriseCode))
       return this.couponPurchaseCampaign(request, coupon);
     const owner = SERVICE.DefaultPromotionDistributionAdmissionService;
@@ -709,10 +725,7 @@ module.exports = {
   },
   /** Captures bounded rights from selected owner policy with fresh operational consent rechecks, never caller policy or published grants. @param {Object} request Context. @param {Object} coupon Reserved unit. @param {Date} purchasedAt Original successful sale time. @returns {Promise<Object>} Retained rights patch or legacy empty patch. */
   capturePurchasedRights: async function (request, coupon, purchasedAt) {
-    const governedSeller = Boolean(
-      coupon.sellerAuthorizationProof ||
-      CONFIG.get("promotion")?.sellerAuthorization?.enabled === true,
-    );
+    const governedSeller = this.sellerSaleProofRequired(coupon, request.tenant);
     let sellerProof;
     if (governedSeller) {
       if (!SERVICE.DefaultCouponSellerAuthorizationService?.authorizeSale)
@@ -766,11 +779,11 @@ module.exports = {
       }
       return window;
     }
-    const qualification = CONFIG.get("promotion").purchasedRights;
-    if (qualification?.enabled !== true || qualification.qualified !== true)
-      throw new Error("Purchased coupon rights are not qualified");
+    const tenant = request.tenant;
+    const qualification = structuredClone(CONFIG.get("promotion", tenant)?.purchasedRights);
+    if (!this.purchasedRightsAllowed(qualification)) throw new Error("Purchased coupon rights are not qualified");
     const days = policy.validityDays,
-      maximum = qualification.maximumValidityDays;
+      maximum = qualification?.maximumValidityDays;
     if (
       !Number.isSafeInteger(maximum) ||
       maximum < 1 ||
@@ -812,6 +825,10 @@ module.exports = {
         ))
     )
       throw new Error("Purchased refund policy is invalid");
+    await this.assertPurchasedRightsCapture(request);
+    if (request.tenant !== tenant || !require("node:util").isDeepStrictEqual(
+      qualification, CONFIG.get("promotion", tenant)?.purchasedRights,
+    )) throw new Error("Purchased coupon rights qualification has changed");
     const snapshot = {
       version: 1,
       promotionCode: campaign.code,
@@ -834,19 +851,61 @@ module.exports = {
       purchasePolicy: JSON.parse(JSON.stringify(snapshot)),
     };
   },
-  /** Resolves retained campaign rules only under independent qualification; legacy codes keep legacy policy. @param {Object} coupon Purchased code. @param {Object} campaign Current campaign. @returns {Object} Authoritative redemption rules. */
-  purchasedCampaign: function (coupon, campaign) {
+  /** Retains explicit deployment denial without treating a true override as installed proof. @param {Object} policy Effective owner settings. @returns {boolean} Whether the V1 path may reach its own admission. */
+  purchasedRightsAllowed: function (policy) {
+    return [policy?.enabled, policy?.qualified].every(value => value === undefined || value === true);
+  },
+  /** Verifies the installed coupon owner before capturing an original V1 policy. @param {Object} request Original owner scope. @returns {Promise<void>} Installed persistence qualification. */
+  assertPurchasedRightsCapture: async function (request) {
+    this.requireOperationalRuntime();
+    const fail = () => { throw new Error("Purchased coupon rights are not qualified"); };
+    const secure = SERVICE.DefaultCouponSecureIssuanceService,
+      seller = SERVICE.DefaultCouponSellerAuthorizationService,
+      persistence = SERVICE.DefaultCouponService,
+      database = SERVICE.DefaultDatabaseConfigurationService;
+    if (CONFIG.get("runtimeRole")?.publication === "STAGED" || !request.tenant ||
+        typeof secure?.persistence !== "function" || typeof seller?.writeCoupon !== "function" ||
+        typeof seller.isCouponWrite !== "function" || typeof persistence?.get !== "function" ||
+        typeof persistence.update !== "function" || typeof database?.getSchemaInterceptors !== "function") fail();
+    const model = (NODICS.getModels("promotion", request.tenant) || {})[UTILS.createModelName("coupon")];
+    const schema = model?.rawSchema?.definition;
+    const hooks = database.getSchemaInterceptors("coupon");
+    if (schema?.purchasePolicy?.type !== "object" || schema.revision?.type !== "int" ||
+        ["preSave", "preUpdate", "preRemove"].some(trigger => !hooks?.[trigger]?.some(item =>
+          [true, "true"].includes(item.active) && item.handler === "DefaultPromotionOperationService.protectPurchasedRights"))) fail();
+    await secure.persistence(request);
+  },
+  /** Fences ordinary generated saves, updates and deletes against retained terms and their original coupon identity. @param {Object} request Generated coupon command. @returns {boolean} Private lifecycle write or unpurchased row selection. */
+  protectPurchasedRights: function (request) {
+    if (SERVICE.DefaultCouponSellerAuthorizationService?.isCouponWrite?.(request) ||
+        SERVICE.DefaultCouponSecureIssuanceService?.isIssuanceWrite?.(request)) return true;
+    for (const model of [].concat(request.models ?? [], request.model ?? [])) {
+      if (!model || typeof model !== "object" || Array.isArray(model) ||
+          Object.keys(model).some(key => key.startsWith("$") && !["$set", "$unset", "$setOnInsert"].includes(key)))
+        throw new Error("Purchased coupon rights are owner-managed");
+      for (const fields of [model, model.$set, model.$unset, model.$setOnInsert]) {
+        if (Object.keys(fields || {}).some(key => key === "purchasePolicy" || key.startsWith("purchasePolicy.")))
+          throw new Error("Purchased coupon rights are owner-managed");
+      }
+    }
+    request.query = { ...(request.query || {}), purchasePolicy: { $exists: false } };
+    return true;
+  },
+  /** Verifies immutable V1 terms from the owner's original coupon. V2 uses its own allocation and retained evidence. @param {Object} coupon Purchased code. @param {Object} campaign Current campaign when supplied. @returns {Object} Authoritative redemption rules. */
+  purchasedCampaign: function (coupon, campaign, tenant = coupon.tenant) {
+    if (coupon.tenant !== undefined && coupon.tenant !== tenant)
+      throw new Error("Purchased coupon rights cannot be verified");
     if (coupon.purchasePolicy?.version === 2) return SERVICE.DefaultCouponOfferService.retained(coupon, campaign);
     if (!coupon.purchasePolicy) {
       if (campaign?.budgetAdmission)
         throw new CLASSES.NodicsError("ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED");
       return campaign;
     }
-    const p = CONFIG.get("promotion").purchasedRights,
+    const p = CONFIG.get("promotion", tenant)?.purchasedRights,
       snapshot = coupon.purchasePolicy;
     if (
-      p?.enabled !== true ||
-      p.qualified !== true ||
+      (this.isStagedPolicyRuntime() || CONFIG.get("runtimeRole")?.publication === "STAGED") ||
+      !this.purchasedRightsAllowed(p) ||
       snapshot.version !== 1 ||
       snapshot.promotionCode !== coupon.promotionCode ||
       (campaign !== undefined && campaign?.code !== coupon.promotionCode) ||
@@ -1260,11 +1319,9 @@ module.exports = {
       },
       response = await SERVICE.DefaultPromotionBudgetLedgerService.get(command);
     if (
-      !response || typeof response.code !== "string" || !response.code.startsWith("SUC_") ||
-      response.error || response.success === false ||
-      (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length > 0)) ||
-      !Number.isSafeInteger(response.count) || response.count < 0 ||
-      !Array.isArray(response.result) ||
+      response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+      !Number.isSafeInteger(response.count) || response.count < 0 || !Array.isArray(response.result) ||
+      [response.total, response.totalCount].some(total => total !== undefined && total !== response.count) ||
       response.result.length !== Math.min(pageSize, Math.max(0, response.count - offset)) ||
       command.transactionContext !== undefined || command.internalPersistence !== undefined ||
       response.options?.limit !== pageSize || response.options?.skip !== offset ||
@@ -1334,10 +1391,11 @@ module.exports = {
       options: { skipItemCache: true, recursive: false },
       searchOptions: { pageSize: 1000, pageNumber: 1, sort: { code: 1 } },
     });
-    if (!response || typeof response.code !== "string" || !response.code.startsWith("SUC_") ||
-      response.error || response.success === false ||
-      (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length > 0)) ||
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
       !Array.isArray(response.result) || response.result.length > 1000 ||
+      [response.count, response.total, response.totalCount].some(total => total !== undefined &&
+        (!Number.isSafeInteger(total) || total < response.result.length ||
+          (response.count !== undefined && total !== response.count))) ||
       !response.result.every(row => row && typeof row === "object" && !Array.isArray(row) &&
         row.tenant === tenant && row.enterpriseCode === enterpriseCode && row.promotionCode === promotionCode))
       throw new CLASSES.NodicsError("ERR_PROMOTION_ANALYTICS_UNCONFIRMED");
@@ -1360,12 +1418,17 @@ module.exports = {
     const reversed = redemptions.filter(
       (item) => item.status === "REVERSED",
     ).length;
-    const committedAmount = ledger
-      .filter((item) => item.mutationType === "COMMIT")
-      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    const releasedAmount = ledger
-      .filter((item) => item.mutationType === "RELEASE")
-      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const exact = this.exact();
+    let committedAmount = "0", releasedAmount = "0", exposure;
+    try {
+      for (const item of ledger) {
+        if (item.mutationType === "COMMIT") committedAmount = exact.add(committedAmount, item.amount);
+        if (item.mutationType === "RELEASE") releasedAmount = exact.add(releasedAmount, item.amount);
+      }
+      exposure = exact.add(committedAmount, exact.multiply(releasedAmount, "-1"));
+    } catch {
+      throw new CLASSES.NodicsError("ERR_PROMOTION_ANALYTICS_UNCONFIRMED");
+    }
     return {
       promotionCode,
       redemptionCount: redemptions.length,
@@ -1376,11 +1439,9 @@ module.exports = {
         .length,
       couponRedeemedCount: coupons.filter((item) => item.status === "REDEEMED")
         .length,
-      budgetCommitted: this.exact().normalize(String(committedAmount)),
-      budgetReleased: this.exact().normalize(String(releasedAmount)),
-      budgetExposure: this.exact().normalize(
-        String(committedAmount - releasedAmount),
-      ),
+      budgetCommitted: committedAmount,
+      budgetReleased: releasedAmount,
+      budgetExposure: exposure,
     };
   },
   /**
@@ -1491,19 +1552,18 @@ module.exports = {
       query,
       options: { recursive: false, skipItemCache: true },
       ...(request.transactionContext ? { transactionContext: request.transactionContext } : {}),
-      searchOptions: { pageSize: maximum + 1, limit: maximum + 1 },
+      searchOptions: { pageNumber: 1, pageSize: maximum + 1, limit: maximum + 1 },
     });
-    this.assertLifecycleEnvelope(response);
-    const coupons = response.result;
-    if (!Array.isArray(coupons) || coupons.length > maximum ||
+    const coupons = response?.result;
+    if (!isCompleteGeneratedFind(response, maximum) ||
         new Set(coupons.map(coupon => coupon.code)).size !== coupons.length ||
         coupons.some(coupon => !coupon.code || Object.entries(query).some(([key, value]) => coupon[key] !== value)))
       throw new Error("Coupon pool evidence is incomplete or foreign");
     return coupons.sort((a, b) => String(a.code).localeCompare(String(b.code)));
   },
   /** Requires selected supply reads to retain signed or private Product authority before any batch query; unselected legacy callers keep their existing path. @param {Object} request Original availability request. @returns {undefined} Guard complete. @override Narrow admission without accepting caller-selected batches or manufacturing service/public authority. */
-  couponPoolAdmission: function (request) {
-    if (!this.sellerPolicyReader(request)) return;
+  couponPoolAdmission: async function (request) {
+    if (!(await this.sellerPolicyReader(request))) return;
     const seller = SERVICE.DefaultCouponSellerAuthorizationService;
     if (typeof seller?.sellerReadContext !== "function")
       throw new CLASSES.NodicsError("ERR_PROMOTION_SELLER_UNCONFIRMED");
@@ -1520,16 +1580,19 @@ module.exports = {
    * @override Later-loaded modules may replace this member through the standard merge contract.
    */
   couponPoolAvailability: async function (request) {
-    this.couponPoolAdmission(request);
+    (await this.couponPoolAdmission(request));
     if (request.productCode && !(request.batchCode || request.payload?.batchCode)) {
       if (!request.tenant || !request.enterpriseCode || !request.storeCode)
         throw new Error("Coupon Product scope is required");
-      const sellerReader = this.sellerPolicyReader(request);
+      const sellerReader = (await this.sellerPolicyReader(request));
       const delegated = sellerReader ? await sellerReader.readProduct(request, request.productCode) : undefined;
       if (delegated === undefined && sellerReader &&
           SERVICE.DefaultPromotionDistributionAdmissionService?.resolveReadContext(request)) {
-        // Product-only admission cannot fall through to signed root enumeration or claim unproven stock.
-        SERVICE.DefaultPromotionDistributionAdmissionService.assertReadPurpose(request, "PRODUCT", request.productCode);
+        // Only the original signed Cart participant may inspect a retained same-issuer offer.
+        const admission = SERVICE.DefaultPromotionDistributionAdmissionService;
+        admission.assertReadPurpose(request, "PRODUCT", request.productCode);
+        const direct = await admission.ownCartOfferAvailability(request);
+        if (direct !== undefined) return direct;
         return { available: false, availableQuantity: "0", inventoryStrategy: "COUPON_CODE_POOL",
           strategy: "COUPON_CODE_POOL", reservableAt: "CHECKOUT_BEFORE_PAYMENT", guaranteed: false };
       }
@@ -1542,9 +1605,8 @@ module.exports = {
       if (delegated) query.code = delegated.batchCode;
       const response = await SERVICE.DefaultCouponBatchService.get({ tenant: request.tenant,
         authData: this.serviceAuthData(request), query, options: { recursive: false, skipItemCache: true },
-        searchOptions: { pageSize: 2, limit: 2 } });
-      this.assertLifecycleEnvelope(response);
-      if (!Array.isArray(response.result) || response.result.length !== 1 ||
+        searchOptions: { pageNumber: 1, pageSize: 2, limit: 2 } });
+      if (!isCompleteGeneratedFind(response, 1) || response.result.length !== 1 ||
           Object.entries(query).some(([key, value]) => response.result[0][key] !== value))
         throw new Error("Coupon Product batch is missing or ambiguous");
       request = { ...request, batchCode: response.result[0].code, promotionCode: policies[0].code };
@@ -1588,8 +1650,7 @@ module.exports = {
       const query = { tenant: request.tenant, idempotencyKey: request.idempotencyKey };
       const response = await SERVICE.DefaultCouponService.get({ tenant: request.tenant, authData: this.serviceAuthData(request),
         query, options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
-      this.assertLifecycleEnvelope(response);
-      if (response.acknowledged === false || !Array.isArray(response.result) || response.result.length > 1 ||
+      if (!isCompleteGeneratedFind(response, 1) ||
           response.count !== response.result.length || [response.total, response.totalCount].some(n => n !== undefined && n !== response.result.length) ||
           response.result.some(row => Object.entries(query).some(([k, v]) => row[k] !== v))) fail();
       return response.result;
@@ -1632,7 +1693,7 @@ module.exports = {
   reserveCouponCodeForCheckout: async function (request) {
     this.requireOperationalRuntime();
     if (request.payload?.promotionCode) {
-      const sellerReader = this.sellerPolicyReader(request);
+      const sellerReader = (await this.sellerPolicyReader(request));
       // Allocation owns the typed reference; seller-policy admission uses Profile references.
       const purchaser = sellerReader && Object.hasOwn(request.ownerRef || {}, 'type')
         ? SERVICE.DefaultCouponOfferAllocationService.owner(request) : undefined;
@@ -1702,7 +1763,7 @@ module.exports = {
     if (selectedCampaign.couponOffer) return SERVICE.DefaultCouponOfferAllocationService.reserve({ ...request,
       payload: { ...payload, promotionCode: selectedCampaign.code } }, selectedCampaign);
     if (
-      CONFIG.get("promotion")?.sellerAuthorization?.enabled === true &&
+      this.sellerSaleProofRequired(coupon, request.tenant) &&
       !SERVICE.DefaultCouponSellerAuthorizationService?.authorizeSale
     )
       throw new Error("Coupon seller authorization owner is unavailable");
@@ -1822,7 +1883,7 @@ module.exports = {
             "customerOwnsCouponCode",
             "sourceProductCode",
             "storeCodes",
-            ...(CONFIG.get("promotion")?.merchantBenefits?.enabled === true
+            ...(CONFIG.get("promotion", request.tenant)?.merchantBenefits?.enabled === true
               ? ["minimumSubtotal"]
               : []),
           ].includes(k),
@@ -1894,7 +1955,7 @@ module.exports = {
       throw new Error("The coupon is bound to another fulfillment target");
     stage = "CAMPAIGN";
     let campaign = await this.merchantCampaign(request, coupon);
-    campaign = this.purchasedCampaign(coupon, campaign);
+    campaign = this.purchasedCampaign(coupon, campaign, request.tenant);
     if (
       !campaign ||
       campaign.status !== "ACTIVE" ||
@@ -1932,12 +1993,12 @@ module.exports = {
         const itemOwner = SERVICE.DefaultPromotionItemBenefitService;
         if (typeof itemOwner?.assertPolicy !== "function" || typeof itemOwner?.validate !== "function")
           throw new CLASSES.NodicsError("ERR_PROMOTION_BENEFIT_UNCONFIRMED");
-        itemOwner.assertPolicy(campaign);
+        itemOwner.assertPolicy(campaign, request.tenant);
       }
     }
     this.validateMerchantConditions(campaign, coupon, request);
     if (
-      CONFIG.get("promotion")?.merchantBenefits?.enabled === true &&
+      CONFIG.get("promotion", request.tenant)?.merchantBenefits?.enabled === true &&
       campaign.actions?.benefitType !== "ITEM" &&
       !SERVICE.DefaultPromotionMerchantBenefitService?.validate
     )
@@ -2021,8 +2082,7 @@ module.exports = {
         throw new Error("Only a sold coupon can be delivered");
       if (targetStatus === "SOLD") {
         if (
-          (coupon.sellerAuthorizationProof ||
-            CONFIG.get("promotion")?.sellerAuthorization?.enabled === true) &&
+          this.sellerSaleProofRequired(coupon, request.tenant) &&
           !SERVICE.DefaultCouponSellerAuthorizationService?.authorizeSale
         )
           throw new Error("Coupon seller authorization owner is unavailable");
@@ -2057,7 +2117,7 @@ module.exports = {
             "A reviewed POS fulfillment target is required",
           );
         let campaign = await this.merchantCampaign(request, coupon);
-        campaign = this.purchasedCampaign(coupon, campaign);
+        campaign = this.purchasedCampaign(coupon, campaign, request.tenant);
         if (!campaign || campaign.active === false)
           throw new CLASSES.NodicsError(
             "ERR_PROMOTION_POS_INVALID",
@@ -2088,7 +2148,7 @@ module.exports = {
       if (targetStatus === "REDEEMED" && coupon.status !== "CLAIMED")
         throw new Error("Only a claimed coupon can be redeemed");
       if (coupon.purchasePolicy) {
-        this.purchasedCampaign(coupon);
+        this.purchasedCampaign(coupon, undefined, request.tenant);
         if (Date.parse(coupon.validTo) <= Date.now())
           throw new Error("The purchased coupon has expired");
       }
@@ -2444,26 +2504,13 @@ module.exports = {
     if (promotion.budgetAdmission)
       throw new CLASSES.NodicsError("ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED");
     if (!promotion.budget) return promotion;
-    const delivery =
-      typeof CONFIG === "undefined"
-        ? {}
-        : ((CONFIG.get("promotion") || {}).publication || {}).delivery || {};
-    if (
-      delivery.enabled === true &&
-      SERVICE.DefaultPromotionPublicationService.deliveryEnabled(request)
-    )
+    if (await this.publishedDeliverySelected(request))
       return this.consumeActivatedBudget(request, promotion, amount);
     const exact = this.exact();
     const spent = exact.normalize(String(promotion.budget.spent || "0.00"));
     const limit = exact.normalize(String(promotion.budget.limit || "0.00"));
-    const nextSpent = exact.add
-      ? exact.add(spent, amount)
-      : String(Number(spent) + Number(amount));
-    if (
-      exact.compare
-        ? exact.compare(nextSpent, limit) > 0
-        : Number(nextSpent) > Number(limit)
-    )
+    const nextSpent = exact.add(spent, amount);
+    if (exact.compare(nextSpent, limit) > 0)
       throw new Error("Promotion budget exhausted");
     const model = this.withSchemaBase(
       Object.assign({}, promotion, {
@@ -2545,18 +2592,11 @@ module.exports = {
    */
   releaseBudget: async function (request, redemption) {
     this.requireOperationalRuntime();
-    const publication = SERVICE.DefaultPromotionPublicationService;
-    const delivery = typeof CONFIG === "undefined" ? {} :
-      ((CONFIG.get("promotion") || {}).publication || {}).delivery || {};
-    if (delivery.enabled === true) {
-      if (!publication?.deliveryEnabled)
+    if (await this.publishedDeliverySelected(request)) {
+      const owner = SERVICE.DefaultPromotionBudgetMutationService;
+      if (!owner?.release)
         throw new CLASSES.NodicsError("ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED");
-      if (publication.deliveryEnabled(request)) {
-        const owner = SERVICE.DefaultPromotionBudgetMutationService;
-        if (!owner?.release)
-          throw new CLASSES.NodicsError("ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED");
-        return owner.release(request, redemption);
-      }
+      return owner.release(request, redemption);
     }
     const promotion = await this.getOne(SERVICE.DefaultPromotionService, {
       tenant: request.tenant,
@@ -2575,17 +2615,8 @@ module.exports = {
     const discountAmount = exact.normalize(
       String(redemption.discountAmount || "0.00"),
     );
-    let nextSpent = exact.add
-      ? exact.add(
-          spent,
-          discountAmount.startsWith("-")
-            ? discountAmount.slice(1)
-            : `-${discountAmount}`,
-        )
-      : String(Number(spent) - Number(discountAmount));
-    if (
-      exact.compare ? exact.compare(nextSpent, "0") < 0 : Number(nextSpent) < 0
-    )
+    let nextSpent = exact.add(spent, exact.multiply(discountAmount, "-1"));
+    if (exact.compare(nextSpent, "0") < 0)
       nextSpent = "0";
     const patch = {
       budget: Object.assign({}, promotion.budget, { spent: nextSpent }),

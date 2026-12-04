@@ -9,7 +9,13 @@
 
  */
 
-/** @module order/data/specialAccessRoles @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner order @layer data */
+/**
+ * @module order/data/init-v001/headers/identity/orderSpecialAccessRoleHeader
+ * @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay.
+ * @owner order
+ * @layer data
+ * @override Extend the Refund Exception Reviewer Role dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 const authorityTenant = (typeof CONFIG !== "undefined" && CONFIG.get("defaultTenant")) || "default";
 module.exports = {
   "profile": {

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalBundleSettlement @description Tests persisted bundle settlement with real Loyalty and isolated storage. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalBundleSettlement
+ * @description Tests persisted bundle settlement with real Loyalty and isolated storage.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const fixture = require("./bundleSettlementFixture.cjs");
 const settlement = require("../src/service/defaultDigitalBundleSettlementService");
@@ -39,17 +45,27 @@ test("bundle browsing resolves the retained variant without accepting a foreign 
   assert.deepEqual(request, original);
 });
 
-test("bundle capture honors the Payment owner's effective provider and refuses foreign receipts", async t => {
+test("bundle capture ignores a changed fresh selection and refuses unknown original providers", async t => {
   const f = await fixture(t), unit = await f.reserve();
-  f.paymentConfig.loyaltyRewardPayment.providerCode = "selected-reward-provider";
   await f.seedCapture(unit);
+  f.paymentConfig.commerce.payment.providerSelection = { LOYALTY_REWARD: "selected-reward-provider" };
+  for (const receipt of f.rows.PaymentTransactionEntry) {
+    delete receipt.amount;
+    delete receipt.totalAmount;
+    delete receipt.currency;
+  }
   const row = f.rows.DigitalBundleOperation.find(value => value.code === unit.code);
   assert.equal((await settlement.capture(f.r, row)).amount, "12.50");
+  const capture = f.rows.PaymentTransactionEntry.find(receipt => receipt.evidence.operation === "CAPTURE");
+  capture.evidence.paymentIntent.providerReference = "foreign-authorization";
+  await assert.rejects(settlement.capture(f.r, row), /payment provider is unconfirmed/);
+  capture.evidence.paymentIntent.providerReference = "buyer-reservation";
   for (const receipt of f.rows.PaymentTransactionEntry) {
     receipt.providerCode = "foreign-provider";
     receipt.evidence.providerCode = "foreign-provider";
+    receipt.evidence.paymentIntent.providerCode = "foreign-provider";
   }
-  await assert.rejects(settlement.capture(f.r, row), /payment is unconfirmed/);
+  await assert.rejects(settlement.capture(f.r, row), /payment provider is unconfirmed/);
   assert.equal(f.effects.some(effect => effect.startsWith("transfer:")), false);
   assert.equal(f.loyalty.rows.RewardLedgerEntry.some(entry => entry.entryType === "EARN"), false);
 });
@@ -261,7 +277,7 @@ async function auctionCaptureFixture(t) {
    roundCode:'round',bidCode:'bid',reservationCode:'buyer-reservation',idempotencyKey:'checkout:payment:capture',
    sourceType:'BIDDING',sourceCode:'bid',targetType:'AUCTION_ROUND',targetCode:'round'};
  const execution=require('../../../../payment/modules/paymentCore/src/service/defaultPaymentExecutionService');
- const captured=execution.transactionModel({...payment,auctionFunds:{commitmentCode:'commitment'},
+ const captured=execution.transactionModel({...payment,providerReference:binding.reservationCode,auctionFunds:{commitmentCode:'commitment'},
    walletCode:payment.evidence.walletCode,programCode:payment.evidence.programCode,rewardTypeCode:payment.evidence.rewardTypeCode},
    {code:payment.providerCode},{reference:'capture-ledger',status:'CAPTURED',auctionCapture:payment.evidence.auctionCapture});
  Object.assign(payment,structuredClone(captured));
@@ -288,4 +304,14 @@ for(const defect of ['commitment','bid','round','hold','reference','provenance',
  await assert.rejects(settlement.capture(f.r,f.row));
  assert.equal(f.effects.some(e=>e.startsWith('transfer:')),false);
  assert.equal(f.loyalty.rows.RewardLedgerEntry.some(e=>e.entryType==='EARN'),false);
+});
+
+test("settlement requires a complete generated read under the original tenant and merchant", async t => {
+  const f = await fixture(t), name = "DefaultPaymentTransactionEntryService";
+  for (const reply of [{ code: "SUC_SAVE_00000", result: [], count: 0 },
+      { code: "SUC_FIND_00000", result: [], count: 0, data: [] },
+      { code: "SUC_FIND_00000", result: [], count: 0, failed: true }]) {
+    SERVICE[name].get = async () => reply;
+    await assert.rejects(settlement.rows(f.r, name, {}, 2), /Complete bundle purchase evidence/);
+  }
 });

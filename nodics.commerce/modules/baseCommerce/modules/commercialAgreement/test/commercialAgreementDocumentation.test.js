@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module commercialAgreement/test/commercialAgreementDocumentation.test
+ * @description Checks the canonical Agreement article, its scope, original hashes and draft publication
+ *   status.
+ * @layer test
+ * @owner commercialAgreement
+ * @override Extend the commercialAgreement test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 
 const test = require('node:test');
@@ -55,8 +64,9 @@ test('agreement canonical CMS guide is scoped, hashed and draft without invented
         for (const id of issue.target.split(', ')) assert(inherited.has(id), id);
     }
     assert(report.summary.passed >= 24);
-    const states = require('../data/docs-v001/records/documentation/commercialAgreementDocumentationPublicationStateData');
-    for (const state of Object.values(states)) {
+    const states = contract.readDataRecords(root, Object.keys(records.manifestHashes), 'PublicationState').records;
+    assert(states.length > 0);
+    for (const state of states) {
         assert.equal(state.lifecycleState, 'DRAFT');
         for (const field of ['reviewer', 'approver', 'publisher', 'onlineVersion']) assert(!Object.hasOwn(state, field));
     }

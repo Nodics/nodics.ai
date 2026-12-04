@@ -23,10 +23,10 @@ const securedRead = {
 
 /**
  * @module installer/router/routers
- * @description Declares secured read-only Application Builder routes for installed Nodics runtimes.
+ * @description Declares secured Application Builder discovery, workspace inspection, dry-run planning, evidence reads and scoped Local build commands.
  * @layer router
  * @owner installer
- * @override Do not add mutating routes until command execution, audit, idempotency, and rollback contracts exist.
+ * @override Preserve the workspace permissions and the Local builder’s owner-scoped generation and rollback contract.
  */
 module.exports = {
   installer: {

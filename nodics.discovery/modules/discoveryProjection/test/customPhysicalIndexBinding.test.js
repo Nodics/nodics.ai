@@ -11,9 +11,11 @@
 
 /**
  * @module discoveryProjection/test/customPhysicalIndexBinding
- * @description Verifies Discovery resolves logical models while provider indexes remain customized and scoped.
+ * @description Verifies Discovery resolves logical models while provider indexes remain customized and
+ *   scoped.
  * @layer test
  * @owner discoveryProjection
+ * @override Extend the discoveryProjection test fixtures and expectations when this owner contract changes.
  */
 'use strict';
 

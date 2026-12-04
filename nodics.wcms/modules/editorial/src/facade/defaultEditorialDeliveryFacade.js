@@ -9,7 +9,13 @@
 
  */
 
-/** @module editorial/facade/DefaultEditorialDeliveryFacade @description Delegates public delivery to the sanitized Editorial Online service. @layer facade @owner editorial */
+/**
+ * @module editorial/facade/DefaultEditorialDeliveryFacade
+ * @description Delegates public delivery to the sanitized Editorial Online service.
+ * @layer facade
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialDeliveryFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Lists visible articles. */ list: function (request) { return SERVICE.DefaultEditorialDeliveryService.list(request); },
     /** Reads one visible article. */ detail: function (request) { return SERVICE.DefaultEditorialDeliveryService.detail(request); },
@@ -19,6 +25,6 @@ module.exports = {
     /** Lists visible articles for one series. */ bySeries: function (request) { request.delivery.filters = { 'payload.seriesCode': request.delivery.seriesCode }; return SERVICE.DefaultEditorialDeliveryService.list(request); },
     /** Lists visible featured articles. */ featured: function (request) { request.delivery.filters = { 'payload.featuredMediaCode': { $ne: null } }; return SERVICE.DefaultEditorialDeliveryService.list(request); },
     /** Lists visible articles with structured data. */ listStructured: async function (request) { let result = await SERVICE.DefaultEditorialDeliveryService.list(request); return { items: result.items.map(item => ({ article: item, structuredData: SERVICE.DefaultEditorialStructuredDataService.project(item) })), limit: result.limit }; },
-    /** Builds a bounded RSS projection. */ rss: async function (request) { return SERVICE.DefaultEditorialSyndicationService.rss((await SERVICE.DefaultEditorialDeliveryService.list(request)).items); },
-    /** Builds a bounded sitemap projection. */ sitemap: async function (request) { return SERVICE.DefaultEditorialSyndicationService.sitemap((await SERVICE.DefaultEditorialDeliveryService.list(request)).items); }
+    /** Builds a bounded RSS projection. */ rss: async function (request) { return SERVICE.DefaultEditorialSyndicationService.rss((await SERVICE.DefaultEditorialDeliveryService.list(request)).items, request.tenant); },
+    /** Builds a bounded sitemap projection. */ sitemap: async function (request) { return SERVICE.DefaultEditorialSyndicationService.sitemap((await SERVICE.DefaultEditorialDeliveryService.list(request)).items, request.tenant); }
 };

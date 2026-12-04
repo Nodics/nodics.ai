@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.platform/modules/profile/config/postscripts
- * @description Defines default profile configuration used during module startup and layering.
+ * @description Reserves the extension point for profile post-start scripts. This file contributes no entries.
  * @layer config
  * @owner profile
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

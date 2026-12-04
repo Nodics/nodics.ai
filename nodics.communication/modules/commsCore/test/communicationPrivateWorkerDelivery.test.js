@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module commsCore/test/communicationPrivateWorkerDelivery @description Deferred exact-private non-HTTP worker entry fixtures; not run and not external capture certification. @owner commsCore @layer test */
+/**
+ * @module commsCore/test/communicationPrivateWorkerDelivery
+ * @description Deferred exact-private non-HTTP worker entry fixtures; not run and not external capture
+ *   certification.
+ * @layer test
+ * @owner commsCore
+ * @override Extend the commsCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const runtime = require("../src/service/defaultCommunicationRuntimeService");

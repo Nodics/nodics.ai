@@ -9,5 +9,22 @@
 
  */
 
-/** @module store/nodics @description Declares the Store capability lifecycle. @layer module @owner store */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module store/nodics
+ * @description Declares the Store capability lifecycle.
+ * @layer module
+ * @owner store
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of store without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of store without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

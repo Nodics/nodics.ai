@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nLocalization/test/localeCanonicalizationContract.test
+ * @description Verifies locale normalization, ordered fallbacks and consistent locale descriptions.
+ * @layer test
+ * @owner nLocalization
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = { get: () => ({

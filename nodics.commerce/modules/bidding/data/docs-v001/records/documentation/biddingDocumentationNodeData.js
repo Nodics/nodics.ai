@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Owner-authored auction documentation CMS Node records; Staged pending review. */
+/**
+ * @module bidding/data/docs-v001/records/documentation/biddingDocumentationNodeData
+ * @owner bidding
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Owner-authored auction documentation CMS Node records; Staged pending review. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsNodePagecommerceAuctionRounds",

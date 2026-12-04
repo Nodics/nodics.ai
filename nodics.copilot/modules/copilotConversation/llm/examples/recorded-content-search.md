@@ -20,7 +20,7 @@ in component memory. The HTTP command uses POST and no-store, not URL query text
 3. Provision `copilot.activity.read`, `copilot.activity.transcript.read` and
    `copilot.activity.content.search` through Profile. Missing any grant denies
    search before persistence. Choose the enterprise using normal Axis context.
-4. Open **AI & Copilot > Activity**, then **Search recorded content**. The control
+4. Open **AI & Copilot > Conversation activity**, then **Search recorded content**. The control
    appears only when the backend advertises search and transcript inspection.
 5. Enter exact text, both local date/time endpoints and an inspection purpose.
    The browser sends UTC instants. Matching is case-sensitive literal substring,

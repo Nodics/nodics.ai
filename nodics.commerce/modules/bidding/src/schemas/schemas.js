@@ -9,7 +9,13 @@
 
  */
 
-/** @module bidding/src/schemas/schemas.js @description Owns durable Commerce bids; the existing checkoutBid storage identity is preserved. @layer schema @owner bidding */
+/**
+ * @module bidding/src/schemas/schemas.js
+ * @description Owns durable Commerce bids; the existing checkoutBid storage identity is preserved.
+ * @layer schema
+ * @owner bidding
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = { bidding: {} };
 /** Persists a two-party pre-checkout negotiation without duplicating Product or Pricing. */
 module.exports.bidding.checkoutBid = {
@@ -19,9 +25,8 @@ module.exports.bidding.checkoutBid = {
   service: {
     enabled: true,
   },
-  router: { groups: { schemaOperations: true },
-    enabled: true,
-  },
+  router: { enabled: false },
+  backoffice: { enabled: false },
   cache: {
     enabled: false,
   },
@@ -210,6 +215,22 @@ module.exports.bidding.checkoutBid.definition.sellerId.description =
   "Seller business code retained for existing consumers; sellerRef is the full authorization identity.";
 module.exports.bidding.checkoutBid.definition.status.description =
   "OPEN, ACCEPTING, ACCEPTED, REJECTED or WITHDRAWN; EXPIRED is a time-based projection.";
+
+/** Private tenant-owned scope for governed bid and auction contexts. */
+module.exports.bidding.biddingAuctionStorePolicy = {
+  super: "base", model: true, isVersionedEnabled: false, schemaPolicies: ["operational"],
+  service: { enabled: true }, router: { enabled: false }, backoffice: { enabled: false },
+  cache: { enabled: false }, event: { enabled: false }, search: { enabled: false },
+  indexes: { individual: { storePolicyIdentity: { name: "code", enabled: true, options: { unique: true } } } },
+  definition: {
+    code: { type: "string", required: true, description: "Exact tenant Store policy identity for the approved receiver." },
+    tenant: { type: "string", required: true, description: "Original scope of the reviewed Store policy." },
+    placement: { type: "object", required: false, description: "Exact Staged receiver for a publication-only Store scope." },
+    stores: { type: "array", required: true, description: "Reviewed Store terms for Operational purchases or Staged publication reads." },
+    source: { type: "object", required: true, description: "Original immutable explicit Sample identity and checksum." },
+    baseChecksum: { type: "string", required: false, description: "Original Operational Store policy digest required by a separately approved terms addition." },
+  },
+};
 
 /** One bounded aggregate makes offer changes, funding intents and selection share the same CAS fence. */
 module.exports.bidding.biddingAuctionRound = {

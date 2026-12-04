@@ -14,6 +14,7 @@
  * @description Composes actual outer/file phase owners and diagnostics with offline capability/archival boundaries.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");
@@ -248,6 +249,8 @@ test("actual macro owner declares missing reference before write, not malformed/
     return this.charAt(0).toUpperCase() + this.slice(1);
   };
   global.CLASSES = { DataImportError: FixtureError };
+  global.UTILS = require("../../../../nDatabase/database/src/utils/utils");
+  global._ = require("lodash");
   const request = {
     tenant: "default",
     header: { options: { userGroups: [] } },
@@ -260,7 +263,7 @@ test("actual macro owner declares missing reference before write, not malformed/
     },
   };
   global.SERVICE = {
-    DefaultItemService: { get: async () => ({ result: [] }) },
+    DefaultItemService: { get: async () => ({ code: "SUC_FIND_00000", result: [] }) },
   };
   await assert.rejects(model.fetchModel(request, {}, options), (error) =>
     policy.canRetry(error),
@@ -270,6 +273,35 @@ test("actual macro owner declares missing reference before write, not malformed/
     model.fetchModel(request, {}, options),
     (error) => !policy.canRetry(error),
   );
+  const queries = [];
+  global.SERVICE.DefaultItemService.get = async input => { queries.push(input.query); assert.equal(input.options.skipItemCache, true); assert.deepEqual(input.searchOptions.projection, { amount: 1, active: 1, _id: 1 }); return { code: "SUC_FIND_00000", result: [{ ...input.query, _id: "reference" }] }; };
+  const typed = { value: "2.75:FALSE", macro: { options: { model: "item" },
+    rule: { amount: { type: "Number", index: 0 }, active: { type: "Bool", index: 1 } } } };
+  assert.deepEqual(await model.fetchModel(request, {}, typed), ["reference"]);
+  assert.deepEqual(queries, [{ amount: 2.75, active: false }]);
+  for (const value of ["2.75:typo", "2bad:false", "2.75", "Infinity:true"]) {
+    await assert.rejects(model.fetchModel(request, {}, { ...typed, value }), error => !policy.canRetry(error));
+  }
+  assert.equal(queries.length, 1);
+  const row = { code: "reference", _id: "id" };
+  for (const receipt of [{ code: "SUC_FIND_00000", success: false, result: [] },
+    { code: "SUC_FIND_00000", totalCount: 2, result: [row] },
+    { code: "SUC_FIND_00000", result: [{ ...row, tenant: "other" }] },
+    { code: "SUC_FIND_00000", total: 2, result: [row] }, { code: "SUC_FIND_00000", result: [row, row] },
+    { code: "SUC_FIND_00000", result: [{ ...row, code: "other" }] }, { code: "SUC_FIND_00000", result: [{ code: "reference" }] }]) {
+    global.SERVICE.DefaultItemService.get = async () => receipt;
+    await assert.rejects(model.fetchModel(request, {}, options), error => !policy.canRetry(error));
+  }
+  const members = [{ related: ["first", "later"] }];
+  const batch = { models: members, refSchema: { related: { type: "many" } }, macros: { related: options.macro } };
+  let ready = false;
+  global.SERVICE.DefaultItemService.get = async ({ query }) => ({ code: "SUC_FIND_00000", result:
+    query.code === "later" && !ready ? [] : [{ ...query, _id: "verified-" + query.code }] });
+  await assert.rejects(model.resolveRelationsForModels(request, {}, batch), error => policy.canRetry(error));
+  assert.deepEqual(members, [{ related: ["first", "later"] }]);
+  ready = true;
+  await model.resolveRelationsForModels(request, {}, batch);
+  assert.deepEqual(members, [{ related: ["verified-first", "verified-later"] }]);
   global.SERVICE.DefaultItemService.save = async () => undefined;
   await assert.rejects(
     model.insertLocalSchemaModel(
@@ -421,14 +453,10 @@ test("actual Axis slot/template sources and CMS owner recover through actual ini
       response,
       request.models,
     );
-    return {
-      result: response.success || [],
-      errors: (response.failed || []).map((error) =>
-        bulkSave.serializeFailure(error),
-      ),
-    };
+    return new Promise(resolve => bulkSave.handleSucessEnd(request, response, { resolve }));
   }
   Object.assign(SERVICE, {
+    DefaultModelsSaveInitializerService: bulkSave,
     DefaultImportRetryPolicyService: policy,
     DefaultImportDiagnosticsService: diagnostics,
     DefaultImportUtilityService: {
@@ -522,6 +550,33 @@ test("actual Axis slot/template sources and CMS owner recover through actual ini
   assert.equal(dispatchedTemplates.length, storedTemplates.size);
   assert.equal(request.importRun.summary.recordsFailed || 0, 0);
   assert.equal(request.importRun.failures?.length || 0, 0);
+  const logger = require("../../../../nConfig/src/service/DefaultLoggerService");
+  SERVICE.DefaultLoggerService = logger;
+  const readConfig = CONFIG.get;
+  CONFIG.get = key => key === "log" ? { requestPrivacy: { qualified: true, captureMode: "disabled" } } : readConfig(key);
+  storedSlots.clear();
+  storedTemplates.clear();
+  dispatchedTemplates.length = 0;
+  phases.length = 0;
+  const fresh = { ...request, importRun: { summary: {} }, dataFiles: {
+    slots: { file: physicalFile, processed: [], done: false },
+    templates: { file: physicalFile, processed: [], done: false },
+  } };
+  await logger.runSensitiveOperation({}, async () => {
+    const error = new NodicsError("ERR_CMS_00095");
+    error.metadata = { importRetry: safe().metadata.importRetry, failedModel: { name: "private test label" } };
+    const receipt = await new Promise(resolve => bulkSave.handleSucessEnd({}, { failed: [error] }, { resolve }));
+    assert.deepEqual(receipt.errors, ["[SENSITIVE_REQUEST]"]);
+    assert.equal(JSON.stringify(receipt).includes("private test label"), false);
+    assert.equal(bulkSave.takePrivateRetryDeclarations?.(structuredClone(receipt)), undefined);
+    error.responseCode = 403;
+    const refused = await new Promise(resolve => bulkSave.handleSucessEnd({}, { failed: [error] }, { resolve }));
+    assert.throws(() => model.readSchemaOperationResult(refused, "saveAll", false), cause => !policy.canRetry(cause));
+    await phaseOwner.processFiles(fresh, {}, { phase: 0, phaseLimit: 5, pendingFiles: ["slots", "templates"] });
+  });
+  assert.deepEqual(phases, [["slots", 0], ["templates", 0], ["slots", 1]]);
+  assert.equal(storedSlots.size, Object.keys(sources.slots).length);
+  assert.equal(dispatchedTemplates.length, storedTemplates.size);
   const forgedModel = {
     code: "offline-forged-proof",
     importRetry: { kind: "DEPENDENCY", writeOutcome: "NOT_APPLIED" },

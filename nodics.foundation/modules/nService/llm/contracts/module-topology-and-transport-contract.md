@@ -12,7 +12,10 @@ Default-only enterprise inventory binds the local request and remote
 `x-enterprise-code` header to the enterprise in the verified runtime credential.
 Forwarding a bearer token alone is insufficient: Profile independently requires
 the request enterprise to match its grant. Keep proof-selected tenant inventory
-on its separate bootstrap route; do not infer or broaden enterprise authority.
+on its separate bootstrap route. Both lookup paths use the registered Profile
+service locally or verified HTTPS remotely. API-key exchange and the resulting
+remote inventory request reject an HTTP-only receiver and refuse redirects.
+The original enterprise claim and independent provisioning admission still apply.
 
 ## Module topology registry
 
@@ -103,6 +106,27 @@ idempotency and layered `serviceCommunication` policy; do not bypass discovery.
 
 Native business workspaces reuse the concrete module capability builder. `nativeWorkspace` projects the same common navigation fields while replacing the schema target with bounded, non-executable workspace/view keys. Ownership remains the publishing module; registration and BackOffice validation remain mandatory.
 
+## Verified module transport
+
+Dispatch to the service when the current runtime owns the requested authority.
+For a remote call requiring verified HTTPS, use the configured HTTPS host and
+port during static resolution. For a registered owner, use its advertised
+`httpsEndpoint` or its primary endpoint if the primary already uses HTTPS.
+The secure address comes from the selected runtime, including its module prefix.
+If the registry selects an HTTP-only lease, refuse before sending credentials.
+Preserve authority selection, certificate verification and redirect refusal.
+
+Provisioning inventory and binding, its API-key credential exchange, Profile
+private Communication and coupon proof calls, Digital coupon reminder delivery,
+Product listing intent and Store placement reads, and remote Communication
+source eligibility use this rule. These callers require verified HTTPS in
+their service contracts. Operations requiring independent receiver admission
+continue through their authenticated API. Source eligibility can use its local
+service when the current runtime owns the requested authority.
+
+The deployment selects any required connection and supplies listener and trust
+inputs through the existing infrastructure. Receiver permissions, private
+capture qualification and feature enablement remain separate.
 
 ## Runtime-local mechanics and functional owners
 
@@ -137,6 +161,11 @@ module grants nor physical database namespaces. Source dependency loading and
 qualified DefaultModuleService remote invocation retain their existing owners.
 
 
+The callable system owner may attach its nSystem Local reset policy digest to
+the authenticated lease. BackOffice uses it alongside the expected nConfig
+placement and owner preflight. Use the existing registry endpoint builder for
+that operation with exact lease pins, one attempt and redirects disabled.
+
 ## Canonical target authority
 
 DMS `normalizeTargetAuthority` is the single selector validator reused by the
@@ -149,6 +178,27 @@ Validate before local/remote selection and even when no registry candidates exis
 BackOffice delegates to this same canonical resolver when no layered resolver is
 present; it never falls back to filtering only by module and newest timestamp.
 Diagnostics expose targetPublication, not a target role authority.
+
+Before a matching registry lease is available, a typed invocation without a
+connection uses the installed nConfig activation graph. Resolve one logical
+module owner in the requested publication and honor explicit environment,
+server and node pins. Runtime-local modules require an explicit server. A
+selected server's declared connections and endpoint supply its route, and the
+installed module supplies its API prefix. Reject absent or ambiguous placement,
+contradictory pins and reserved connections before dispatch. A connection
+recognized by the installed graph must belong to the selected peer. Existing
+explicit connections outside the local graph remain supported for unpinned
+compatibility calls. The typed static projection does not grant admission,
+refresh a lease or authorize any fallback after a failed HTTP request.
+
+Some capabilities use the logical module itself as their named client. Their
+owner calls `getModuleClientTarget` with the fixed receiver and effective
+transport settings. With an omitted `connectionName`, the outgoing descriptor
+still includes the module name. This preserves a named client’s configured
+endpoint and its preference among matching observed leases. A reviewed override
+selects the supplied client. An invalid explicit value fails owner validation.
+Capabilities that select the deployment receiver directly continue to let
+nService resolve the typed peer without a named client.
 
 
 Registration ownership discovery is operation-scoped. nService's

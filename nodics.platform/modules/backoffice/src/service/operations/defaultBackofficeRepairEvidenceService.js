@@ -14,6 +14,7 @@
     Copyright (c) 2026 Nodics. Governed by the root LICENSE.
  */
 "use strict";
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 /**
@@ -83,10 +84,11 @@ module.exports = {
   /** Reads one scoped revision and rejects ambiguous or mismatched repair intent. */
   read: async function (scope, kind, transactionContext) {
     const query = kind === "lock" ? { code: scope.targetKey, scopeKey: scope.sharedKey } : { code: scope.code, scopeKey: scope.scopeKey };
-    const response = await this.store(kind).get({ ...this.persistence(scope, transactionContext), query, searchOptions: { limit: 2 } });
-    if (!Array.isArray(response?.result) || response.result.length > 1) throw this.fail();
+    const response = await this.store(kind).get({ ...this.persistence(scope, transactionContext), query, searchOptions: { pageSize: 2, pageNumber: 1 } });
+    if (!isCompleteGeneratedFind(response, 1)) throw this.fail();
     const row = response.result[0];
-    if (row && (!Number.isSafeInteger(row.revision) || row.revision < 1)) throw this.fail();
+    if (row && (!Number.isSafeInteger(row.revision) || row.revision < 1 || row.code !== query.code ||
+        row.scopeKey !== query.scopeKey || (row.tenant !== undefined && row.tenant !== scope.tenant))) throw this.fail();
     if (row && kind !== "lock" && row.requestHash !== scope.requestHash) throw this.fail("ERR_BOF_00102");
     return row;
   },
@@ -95,11 +97,21 @@ module.exports = {
     const response = await this.store(kind).update({ ...this.persistence(scope, transactionContext),
       query: { code: row.code, scopeKey: row.scopeKey, revision: row.revision },
       model: { ...patch, updatedAt: new Date().toISOString() } });
-    if (response?.result?.matchedCount !== 1) throw this.fail("ERR_BOF_00102");
+    if (!isConfirmedGeneratedRevisionUpdate(response)) throw this.fail("ERR_BOF_00102");
     const current = await this.read(scope, kind, transactionContext);
     if (!current || current.revision !== row.revision + 1 ||
         Object.keys(patch).some(key => !isDeepStrictEqual(current[key], patch[key]))) throw this.fail();
     return current;
+  },
+  /** Creates one managed revision through the original transaction and verifies the returned owner identity. */
+  create: async function (scope, kind, model, transactionContext) {
+    const { code, scopeKey } = model;
+    const reply = await this.store(kind).save({ ...this.persistence(scope, transactionContext),
+      query: { code, scopeKey, revision: 0 }, model: { ...model } });
+    const row = confirmedGeneratedInsertRow(reply);
+    if (!row || row.code !== code || row.scopeKey !== scopeKey || row.revision !== 1 ||
+        (row.tenant !== undefined && row.tenant !== scope.tenant) ||
+        (kind === "lock" ? row.executionCode !== scope.code : row.requestHash !== scope.requestHash)) throw this.fail();
   },
   /** Create-only intent and target lock commit together. Claims never expire into replay. */
   claim: async function (request, repair) {
@@ -112,16 +124,14 @@ module.exports = {
         if (lock?.executionCode) return undefined;
         const now = new Date().toISOString();
         if (lock) await this.update(scope, "lock", lock, { executionCode: scope.code }, tx);
-        else await this.store("lock").save({ ...this.persistence(scope, tx),
-          query: { code: scope.targetKey, scopeKey: scope.sharedKey, revision: 0 },
-          model: { code: scope.targetKey, scopeKey: scope.sharedKey, executionCode: scope.code, updatedAt: now } });
+        else await this.create(scope, "lock",
+          { code: scope.targetKey, scopeKey: scope.sharedKey, executionCode: scope.code, updatedAt: now }, tx);
         const model = { code: scope.code, scopeKey: scope.scopeKey, targetKey: scope.targetKey,
           requestHash: scope.requestHash, idempotencyKey: repair.idempotencyKey, requestedBy: scope.principal,
           ownerModule: repair.ownerModule, operation: repair.operation, action: repair.action,
           targetIdentifiers: repair.targetIdentifiers, status: "READY", createdAt: now, updatedAt: now,
           buildIdentity: scope.buildIdentity };
-        await this.store("receipt").save({ ...this.persistence(scope, tx),
-          query: { code: scope.code, scopeKey: scope.scopeKey, revision: 0 }, model });
+        await this.create(scope, "receipt", model, tx);
         const stored = await this.read(scope, "receipt", tx), held = await this.read(scope, "lock", tx);
         if (!stored || held?.executionCode !== scope.code) throw this.fail();
         return stored;

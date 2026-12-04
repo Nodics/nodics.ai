@@ -220,7 +220,43 @@ async function verifyNestedAssociationIdentity() {
     }
 }
 
+/** Checks controller completion through the same dual callback/promise boundary as nRouter. */
+async function verifyDeliveryCallback() {
+    const prior = global.FACADE;
+    const controller = require('../src/controller/defaultCmsDeliveryController');
+    const delivery = { result: { page: 'home' } };
+    const denial = new Error('Delivery denied');
+    const transport = new Error('Response write refused');
+    try {
+        global.FACADE = { DefaultCmsDeliveryFacade: { resolvePage: async () => delivery } };
+        assert.strictEqual(await controller.resolvePage({}), delivery);
+        let calls = 0;
+        await assert.rejects(controller.resolvePage({}, (error, response) => {
+            calls++;
+            assert.strictEqual(error, null);
+            assert.deepStrictEqual(response, { code: 'SUC_CMS_00000', result: delivery.result });
+            throw transport;
+        }), error => error === transport);
+        assert.strictEqual(calls, 1);
+
+        const custom = { ...controller, success() { throw denial; } };
+        const collected = [];
+        await custom.resolvePage({}, error => { collected.push(error); });
+        global.FACADE.DefaultCmsDeliveryFacade.resolvePage = async () => { throw denial; };
+        await assert.rejects(controller.resolvePage({}, error => {
+            collected.push(error);
+            return Promise.reject(transport);
+        }), error => error === transport);
+        assert.deepStrictEqual(collected, [denial, denial]);
+        await assert.rejects(controller.resolvePage({}), error => error === denial);
+    } finally {
+        if (prior === undefined) delete global.FACADE;
+        else global.FACADE = prior;
+    }
+}
+
 (async () => {
+    await verifyDeliveryCallback();
     await verifyNestedAssociationIdentity();
     await validation.validateRenderer({ model: { renderer: 'component.hero-banner' } });
     await validation.validateRenderer({ model: { renderer: 'agora.heroBanner' } });
@@ -328,7 +364,8 @@ async function verifyNestedAssociationIdentity() {
     const service = list => ({ get: request => {
         deliverySearchOptions.push(request.searchOptions);
         deliveryAuthData.push(request.authData);
-        return Promise.resolve({ result: list.filter(model => matches(model, request.query)) });
+        const result = list.filter(model => matches(model, request.query));
+        return Promise.resolve({ code: "SUC_FIND_00000", count: result.length, result });
     } });
     global.SERVICE = {
         DefaultIdentityGovernanceService: { getSystemAuthData: () => systemAuthData },
@@ -343,6 +380,17 @@ async function verifyNestedAssociationIdentity() {
     const rendererInterceptor = require(path.join(root, 'modules/cms/src/service/interceptors/defaultItemRendererInterceptorService'));
     await rendererInterceptor.fatchItemRenderer({ tenant: 'tenant-a', authData: {}, options: {} }, data.pages);
     await rendererInterceptor.fatchItemRenderer({ tenant: 'tenant-a', authData: {}, options: {} }, data.components);
+    assert.equal(data.pages[0].rendererContractVersion, 1);
+    const originalMappings = SERVICE.DefaultCmsTypeCode2RendererService;
+    for (const response of [
+        { code: 'SUC_FIND_00000', failed: true, result: data.rendererMappings.slice(0, 1) },
+        { code: 'SUC_FIND_00000', result: [{ code: 'wrong' }] },
+        { code: 'SUC_FIND_00000', result: [{ code: 'homePage', tenant: 'foreign' }] },
+    ]) {
+        SERVICE.DefaultCmsTypeCode2RendererService = { get: async () => response };
+        await assert.rejects(rendererInterceptor.fatchItemRenderer({ tenant: 'tenant-a' }, [{ typeCode: 'homePage' }]));
+    }
+    SERVICE.DefaultCmsTypeCode2RendererService = originalMappings;
     const deliveryPath = path.join(root, 'modules/cms/src/service/delivery/defaultCmsDeliveryService');
     delete require.cache[require.resolve(deliveryPath)];
     const delivery = require(deliveryPath);

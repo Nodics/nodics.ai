@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryPublication/service/defaultDiscoveryIndexRetirementService @description Fixed physical command facade; callbacks, journals and live models never cross transport. @layer service @owner discoveryPublication */
+/**
+ * @module discoveryPublication/service/defaultDiscoveryIndexRetirementService
+ * @description Fixed physical command facade; callbacks, journals and live models never cross transport.
+ * @layer service
+ * @owner discoveryPublication
+ * @override A later active module can extend DefaultDiscoveryIndexRetirementService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Dispatches one fixed command through the Projection owner, preserving unknown outcomes.
      * @param {string} operation Fixed physical command.
@@ -23,11 +29,13 @@ module.exports = {
     invoke: function(operation, request, reviewDigest) {
         if(!['preview','execute','inspect','previewErasure','erase','inspectErasure'].includes(operation))throw new Error('Unsupported physical command');
         const body = SERVICE.DefaultDiscoveryPhysicalRetirementBoundaryService.body(request, reviewDigest);
-        return SERVICE.DefaultModuleService.invokeModule({moduleName: 'discoveryProjection',
-            targetAuthority: SERVICE.DefaultDiscoveryDocumentProjectionService.targetAuthority(),
+        const input = { ...body, authData: request.authData };
+        SERVICE.DefaultLoggerService.inheritRequestPrivacy(input, request);
+        return SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName: 'discoveryProjection',
+            targetAuthority: SERVICE.DefaultDiscoveryDocumentProjectionService.targetAuthority(undefined, request.tenant),
             serviceName: 'DefaultDiscoveryPhysicalRetirementBoundaryService', operationName: operation,
             apiName: '/internal/retirement/' + operation, methodName: 'POST', tenant: request.tenant,
-            request: {...body, authData: request.authData}, requestBody: body,
+            request: input, requestBody: body,
             maxAttempts: 1});
     },
     /** Runs fixed preview command. @param {Object} request Declaration. @param {string} [reviewDigest] Reviewed digest. @returns {Promise<Object>} Public result. @throws {Error} Owner denial or unknown outcome. */

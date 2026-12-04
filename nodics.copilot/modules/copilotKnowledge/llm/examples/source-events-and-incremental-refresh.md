@@ -76,7 +76,7 @@ Approved publisher -> Copilot source-event API
                        <- START_ACKNOWLEDGED, instance reference
 ```
 
-`START_ACKNOWLEDGED` confirms Process's exact completed-start acknowledgement,
+`START_ACKNOWLEDGED` confirms the Process start response (`SUC_PROCESS_00007`) or the original completed-start replay (`SUC_PROCESS_00000`),
 not successful indexing or a completed business workflow. Inspect Process attempts
 and Knowledge durable status for those outcomes. The minimized receipt includes
 the instance reference, definition/version, source/fingerprint and evidence label.

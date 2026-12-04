@@ -12,7 +12,14 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyAuctionFunds @description Exercises real auction accounting and canonical composition against isolated transactional storage and owner evidence doubles. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyAuctionFunds
+ * @description Exercises real auction accounting and canonical composition against isolated transactional
+ *   storage and owner evidence doubles.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const auctions = require("../src/service/defaultLoyaltyAuctionFundsService");
 const operations = require("../src/service/defaultLoyaltyRewardOperationService");
@@ -66,13 +73,15 @@ function fixture(t) {
     ...clone(require("../../loyaltyReservation/config/properties").loyalty), ...defaults,
     transactions: { ...defaults.transactions, enabled: true },
     auctions: { ...defaults.auctions, enabled: true, maximumCommands: 20 } },
-    databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } };
+    database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } } };
   const rows = {}, state = { commits: 0, writes: 0, token: undefined, checkout: false };
   global.CONFIG = { get: key => configuration[key] };
   global.SERVICE = { DefaultLoyaltyAmountService: require("../../loyaltyCore/src/service/defaultLoyaltyAmountService"), DefaultLoyaltyAuctionFundsService: auctions, DefaultLoyaltyRewardOperationService: operations,
     DefaultLoyaltyTransactionService: transactions, DefaultLoyaltyParticipantService: participant,
     DefaultModuleService: { invokeModule: async r => {
       assert.equal(r.header.Authorization, "Bearer original");
+      assert.deepEqual(r.secureTransport, { required: true });
+      assert.equal(r.followRedirects, false);
       assert.equal(r.tenant, "tenant");
       assert.equal(state.token, undefined, "owner network reads precede the database transaction");
       if (state.ownerError) return { code: "ERR_OWNER" };
@@ -81,12 +90,14 @@ function fixture(t) {
       assert.equal(r.moduleName, checkout ? 'checkoutCore' : 'bidding');
       assert.equal(r.apiName, checkout ? '/checkout/auction-funds/evidence' : '/auctions/funds-evidence');
       assert.equal(r.apiVersion, 'v0');
-      assert.equal(r.connectionName, 'commerce');
+      assert.equal(r.connectionName, undefined);
+      assert.equal(r.targetAuthority.publication, 'OPERATIONAL');
       if (checkout) return { confirmed: true, tenant: "tenant", operation,
         orderCode: command.orderCode, roundCode: command.roundCode, bidCode: command.sourceCode,
         reservationCode: command.reservationCode, amount: command.amount, idempotencyKey: command.idempotencyKey,
         decision: operation === "capture" ? "CAPTURE" : "RELEASE", receiptCode: "checkout-receipt", terminalFence: !state.unfenced };
       return { confirmed: !state.denied, tenant: "tenant", operation, command: clone(command), checkoutRequired: state.checkout,
+        ...(state.governedStore ? { governedStore: true } : {}),
         spendAdmission: { confirmed: true, ownerRef: clone(command.ownerRef), actorRef: clone(command.actorRef),
           amount: command.amount, currency: command.currency, actorAuthorized: state.actorAuthorized !== false,
           withinLimit: state.withinLimit !== false } };
@@ -115,7 +126,7 @@ function fixture(t) {
     const write = async r => {
       check(r, true); state.writes++;
       if (state.failWrite === name || state.failReceipt && r.model.metadata?.auction) throw Error("synthetic interruption");
-      if (state.fakeWrite === name) return { code: "SUC_WRITE", result: clone(r.model) };
+      if (state.fakeWrite === name) return { code: "SUC_SAVE_00000", result: clone(r.model) };
       if (r.query) {
         const old = rows[name].find(row => match(row, r.query));
         if (!old) throw Error("revision conflict");
@@ -124,12 +135,13 @@ function fixture(t) {
         if (rows[name].some(row => row.code === r.model.code)) throw Error("duplicate");
         rows[name].push(clone(r.model));
       }
-      return { code: "SUC_WRITE", result: clone(rows[name].find(row => row.code === r.model.code)) };
+      if (r.query) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+      return { code: "SUC_SAVE_00000", result: clone(rows[name].find(row => row.code === r.model.code)) };
     };
     SERVICE["Default" + name + "Service"] = {
       get: async r => { check(r); if (state.readError === name) return { code: "ERR_READ", result: [], count: 0 };
         const result = clone(rows[name].filter(row => match(row, r.query)));
-        return { code: "SUC_READ", result, count: result.length }; }, save: write, update: write,
+        return { code: "SUC_FIND_00000", result, count: result.length }; }, save: write, update: write,
     };
   }
   const add = (name, row) => rows[name].push({ active: true, ...row });
@@ -154,7 +166,11 @@ function fixture(t) {
 }
 
 test("Enterprise qualification uses canonical owner and precision with Commerce-owned spend evidence", async t => {
-  const f = fixture(t), q = await auctions.qualify(f.request());
+  const f = fixture(t);
+  delete f.configuration.loyalty.auctions.enabled;
+  await assert.rejects(auctions.qualify(f.request()), { code: "ERR_LOYALTY_AUCTION_FORBIDDEN" });
+  f.state.governedStore = true;
+  const q = await auctions.qualify(f.request());
   assert.equal(q.eligible, true); assert.equal(q.scale, 2); assert.equal(q.ownerRef.code, "buyer-enterprise");
   f.state.withinLimit = false;
   assert.equal((await auctions.qualify(f.request({ amount: "9.00" }))).withinLimit, false);
@@ -289,7 +305,7 @@ test('auction reserve persists explicit null expiry through real save initialize
   const mongo = require(root + 'mongodb/src/schemas/model').default;
   const handler = require(root + 'mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService');
   const rawSchema = require('../../loyaltyReservation/src/schemas/schemas').loyaltyReservation.rewardReservation;
-  const { BSON } = require('mongodb');
+  const { BSON, ObjectId } = require('mongodb');
   const previousUtils = global.UTILS;
   t.after(() => { global.UTILS = previousUtils; });
   global.UTILS = { ...previousUtils, isBlank: value => value == null || !Object.keys(value).length };
@@ -304,14 +320,15 @@ test('auction reserve persists explicit null expiry through real save initialize
       const actual = persisted.expiresAt === null ? 'null' : persisted.expiresAt instanceof Date ? 'date' : typeof persisted.expiresAt;
       const allowed = [].concat(handler.resolveBsonType(rawSchema.definition.expiresAt.type));
       assert.ok(allowed.includes(actual), 'expiresAt must satisfy generated BSON schema');
+      persisted._id = new ObjectId();
       await originalSave({ ...pending, model: persisted });
-      return { acknowledged: true };
+      return { acknowledged: true, insertedId: persisted._id };
     } };
   let pending;
   SERVICE.DefaultRewardReservationService.save = async request => {
     pending = request;
     const result = await initializer.persistModel({ ...request, schemaModel: model });
-    return { code: 'SUC_SAVE', result };
+    return { code: 'SUC_SAVE_00000', result };
   };
   const before = clone(f.rows);
   await assert.rejects(f.reserve(), /expiresAt/);
@@ -342,15 +359,15 @@ for (const operation of ['release', 'capture']) for (const corrupt of [false, tr
     updateMany: async (query, patch) => {
       assert.equal(patch.$set._id, undefined);
       const row = f.rows.LoyaltyWalletRewardBalance.find(row => Object.entries(query).every(([k,v]) => row[k] === v));
-      if (!row) return { acknowledged: true, modifiedCount: 0 };
+      if (!row) return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
       Object.assign(row, BSON.deserialize(BSON.serialize(patch.$set)));
       if (corrupt) row.available = '999.00';
-      return { acknowledged: true, modifiedCount: 1 };
+      return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
     } };
   SERVICE.DefaultLoyaltyWalletRewardBalanceService.update = async request => {
     assert.equal(request.transactionContext, f.state.token);
     const input = { ...request, schemaModel: schema }; await timestamp.setUpdatedTimestamp(input, {});
-    return { code: 'SUC_UPDATE', result: await update.persistUpdates(input) };
+    return { code: 'SUC_UPD_00000', result: await update.persistUpdates(input) };
   };
   const before = clone(f.rows), command = f.command('original:payment:'+operation, { orderCode: 'original-order' });
   if (corrupt) { await assert.rejects(auctions[operation](command)); assert.deepEqual(f.rows, before); return; }
@@ -401,6 +418,23 @@ for(const operation of ['capture','release']) test('inspect proof cannot authori
  assert.deepEqual(f.rows,before);
 });
 
+test("Wallet checks both concrete auction evidence owners and refuses invalid descriptors before transport", async t => {
+  const f = fixture(t), targets = f.configuration.loyalty.auctions;
+  let calls = 0;
+  SERVICE.DefaultModuleService.invokeModule = async () => { calls++; };
+  for (const key of ["biddingEvidence", "checkoutEvidence"]) {
+    const original = targets[key];
+    targets[key] = { ...original, moduleName: key === "biddingEvidence" ? "checkoutCore" : "bidding" };
+    await assert.rejects(f.reserve(), {code: "ERR_LOYALTY_AUCTION_CONFIGURATION"});
+    targets[key] = original;
+    for (const delta of [{apiVersion: ""}, {apiName: "//fixture.invalid"}, {apiName: "/a/../b"},
+      {connectionName: null}, {uri: "https://fixture.invalid"}]) {
+      await assert.rejects(auctions.remote({tenant: "tenant"}, {...original, ...delta}, {}), {code: "ERR_LOYALTY_AUCTION_CONFIGURATION"});
+    }
+  }
+  assert.equal(calls, 0);
+  assert.equal(f.state.writes, 0);
+});
 test('auction owner routing rejects physical-role selectors and malformed publication before any ledger writes', async t => {
   const f = fixture(t);
   for (const authority of [{runtimeRole:'COMMERCE'}, {publication:'STAGED'}, {publication:'OPERATIONAL',server:''}, {publication:'OPERATIONAL',runtimeRole:'COMMERCE'}]) {

@@ -10,12 +10,14 @@
  */
 
 "use strict";
+const { getModuleClientTarget } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
 /** @module wasteCore/service/defaultWasteOperationalAccessService @description Enforces granular staff permissions and Profile-owned operational scopes before Waste records or evidence are exposed or mutated. @layer service @owner wasteCore @override Configure the owning Profile transport and scope policy without accepting caller-supplied grants. */
+const { isDeepStrictEqual } = require("node:util");
 const contexts = new WeakMap();
 module.exports = {
-  /** Returns the layered operational access policy. */
-  settings: function () {
-    return (CONFIG.get("waste") || {}).operations || {};
+  /** Reads operational policy for the authenticated tenant. @param {string} tenant Signed tenant code. @returns {Object} Effective Waste operations policy. */
+  settings: function (tenant) {
+    return (CONFIG.get("waste", tenant) || {}).operations || {};
   },
   /** Resolves current grants through the existing router permission authority. */
   permissions: function (request) {
@@ -54,40 +56,96 @@ module.exports = {
     const auth = request.authData || {};
     if (
       auth.principalType !== "human" ||
-      !auth.loginId ||
+      !auth.loginId || typeof auth.tenant !== "string" || !auth.tenant.trim() ||
+      (request.tenant !== undefined && request.tenant !== auth.tenant) ||
       !this.granted(request, permission)
     )
       await this.deny(request, permission);
   },
+  /** Applies the loaded Profile self-read route and original bearer before local service dispatch. */
+  localProfileScopeRequest: async function (request) {
+    const route = NODICS.getRouter("profile_principalscopes_mine", "profile");
+    const router = SERVICE.DefaultRequestHandlerPipelineService;
+    const secured = SERVICE.DefaultSecuredRequestPipelineService;
+    if (
+      route?.active !== true ||
+      route.secured !== true ||
+      route.moduleName !== "profile" ||
+      route.method !== "get" ||
+      route.operation !== "mine" ||
+      route.key !== "/identity/scopes/me" ||
+      route.controller !== "DefaultPrincipalScopeController" ||
+      !router.isApiExposureEnabled(router.getApiExposureCategory(route), {
+        requireAdmission: route.apiExposure?.requireAdmission === true,
+      })
+    ) return this.deny(request, "PROFILE_SCOPE_ROUTE_UNAVAILABLE");
+
+    const authToken = router.getBearerToken(request.authorization);
+    if (!authToken) return this.deny(request, "PROFILE_SCOPE_TOKEN_REQUIRED");
+    const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({
+      authToken,
+      moduleName: "profile",
+      router: route,
+    });
+    const authData = verified?.result;
+    const scopedRequest = {
+      tenant: request.tenant,
+      authData,
+      authorization: request.authorization,
+    };
+    const gate = { ...scopedRequest, router: route };
+    if (
+      verified?.code !== "SUC_SYS_00000" || verified.error || verified.success === false ||
+      (verified.errors !== undefined && (!Array.isArray(verified.errors) || verified.errors.length > 0)) ||
+      authData?.tenant !== request.tenant ||
+      authData?.runtimeScope ||
+      !isDeepStrictEqual(authData, request.authData) ||
+      !secured.hasAcceptedTokenType(gate) ||
+      !secured.hasAccessGroup(gate) ||
+      !secured.hasRoutePermission(gate)
+    ) return this.deny(request, "PROFILE_SCOPE_LOCAL_ACTOR_INVALID");
+    return scopedRequest;
+  },
   /** Reads only this authenticated employee's scopes from Profile and keeps them request-local. */
-  context: async function (request, requireScopes = false) {
-    if (!requireScopes && !this.settings().requireScopes)
-      return { scopes: [], deniedScopes: [], unscoped: true };
+  context: async function (request) {
     if (contexts.has(request)) return contexts.get(request);
     const promise = (async () => {
       if (!request.authorization || !/^Bearer /i.test(request.authorization))
         await this.deny(request, "PROFILE_SCOPE_TOKEN_REQUIRED");
-      const target = this.settings().profileTarget || {};
-      if (Object.hasOwn(target, 'runtimeRole') || !target.connectionName || !target.targetAuthority || target.targetAuthority.publication !== 'OPERATIONAL' ||
+      const target = this.settings(request.authData?.tenant).profileTarget || {};
+      const client = getModuleClientTarget("profile", target);
+      if (Object.hasOwn(target, 'runtimeRole') || !client || !target.targetAuthority || target.targetAuthority.publication !== 'OPERATIONAL' ||
             Object.keys(target.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
             Object.values(target.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()))
         await this.deny(request, "PROFILE_SCOPE_TARGET_INVALID");
-      const response = await SERVICE.DefaultModuleService.invokeModule({
-        local: false,
-        moduleName: "profile",
-        connectionName: target.connectionName,
-        targetAuthority: { ...target.targetAuthority },
-        apiName: "/identity/scopes/me",
-        methodName: "GET",
-        tenant: request.tenant,
-        request: { tenant: request.tenant },
-        header: {
-          Authorization: request.authorization,
-          "X-Enterprise-Code": request.authData.entCode,
-        },
-        timeoutMs: 10000,
-        maxAttempts: 1,
-      });
+      const modules = SERVICE.DefaultModuleService;
+      const targetAuthority = { ...target.targetAuthority };
+      const owner = { ...client, targetAuthority };
+      const local = modules.isLocalModuleActive?.(client.moduleName, client.connectionName) === true &&
+        modules.isCurrentRuntimeAuthority?.(targetAuthority) === true;
+      const response = local
+        ? await modules.invokeLocalModule({
+            ...owner,
+            serviceName: "DefaultPrincipalScopeGovernanceService",
+            operationName: "getCurrentPrincipalScopes",
+            request: await this.localProfileScopeRequest(request),
+          })
+        : await modules.invokeModule({
+            ...owner,
+            local: false,
+            apiName: "/identity/scopes/me",
+            methodName: "GET",
+            tenant: request.tenant,
+            request: { tenant: request.tenant },
+            header: {
+              Authorization: request.authorization,
+              "X-Enterprise-Code": request.authData.entCode,
+            },
+            secureTransport: { required: true },
+            followRedirects: false,
+            timeoutMs: 10000,
+            maxAttempts: 1,
+          });
       let value = response;
       for (let n = 0; n < 6 && value && !Array.isArray(value); n++) {
         if (value.data !== undefined) value = value.data;
@@ -153,7 +211,6 @@ module.exports = {
   visible: async function (request, permission, records) {
     await this.authorize(request, permission);
     const context = await this.context(request);
-    if (context.unscoped) return records;
     const codes = [
       ...new Set(
         records.map((record) => this.pointCode(record)).filter(Boolean),
@@ -210,7 +267,6 @@ module.exports = {
   scopeQuery: async function (request, permission) {
     await this.authorize(request, permission);
     const context = await this.context(request);
-    if (context.unscoped) return {};
     const applicable = (values) =>
       values.filter((scope) =>
         this.matchesOperation(scope, permission, request),
@@ -236,7 +292,7 @@ module.exports = {
     ];
     const points = [];
     if (enterpriseCodes.length || directCodes.length) {
-      const maximum = this.settings().maximumScopePoints;
+      const maximum = this.settings(request.authData?.tenant).maximumScopePoints;
       if (!Number.isSafeInteger(maximum) || maximum < 1)
         await this.deny(request, "SCOPE_LIMIT_UNCONFIGURED");
       for (let page = 1; ; page++) {
@@ -281,13 +337,14 @@ module.exports = {
     const context = await this.context(request);
     const applicable = values => (values || []).filter(scope => this.matchesOperation(scope, permission, request));
     const allow = applicable(context.scopes), deny = applicable(context.deniedScopes);
-    const maximum = this.settings().maximumScopePoints;
+    const maximum = this.settings(request.authData?.tenant).maximumScopePoints;
     if (!Number.isSafeInteger(maximum) || maximum < 1) return this.deny(request, 'SCOPE_LIMIT_UNCONFIGURED');
     const records = [];
     for (let page = 1; ; page++) {
       const result = await SERVICE.DefaultWastePersistenceService.page('wasteCollectionPoint', request, {}, page, Math.min(500, maximum));
       if (result.total > maximum) return this.deny(request, 'SCOPE_RESOLUTION_LIMIT');
-      records.push(...result.items.filter(point => context.unscoped || allow.some(scope => this.matchesPoint(scope, point, request)) && !deny.some(scope => this.matchesPoint(scope, point, request))));
+      records.push(...result.items.filter(point => allow.some(scope => this.matchesPoint(scope, point, request)) &&
+        !deny.some(scope => this.matchesPoint(scope, point, request))));
       if (page * Math.min(500, maximum) >= result.total) break;
       if (!result.items.length) return this.deny(request, 'SCOPE_RESOLUTION_INCOMPLETE');
     }
@@ -302,10 +359,12 @@ module.exports = {
   describe: async function (request) {
     await this.authorize(request, "waste.review.queue.read");
     await this.context(request);
+    const tenant = request.authData.tenant;
+    const policy = this.settings(tenant);
     return {
-      impactAssessment: { labels: (CONFIG.get('wasteImpact') || {}).assessments?.presentation || {} },
+      impactAssessment: { labels: (CONFIG.get('wasteImpact', tenant) || {}).assessments?.presentation || {} },
       principalCode: request.authData.loginId,
-      presentation: this.settings().presentation || {},
+      presentation: policy.presentation || {},
       canVerify: this.granted(request, "waste.verification.record"),
       canApprove: this.granted(request, "waste.review.approve"),
       canReadEvidence: this.granted(request, "waste.review.evidence.read"),
@@ -314,11 +373,11 @@ module.exports = {
         this.granted(request, "waste.verification.record") ||
         this.granted(request, "waste.review.approve"),
       reviewWorkspace: SERVICE.DefaultWasteReviewWorkspaceService?.presentation
-        ? SERVICE.DefaultWasteReviewWorkspaceService.presentation()
-        : (CONFIG.get("waste") || {}).reviewWorkspace || {},
-      requireVerification: this.settings().requireVerification === true,
+        ? SERVICE.DefaultWasteReviewWorkspaceService.presentation(tenant)
+        : (CONFIG.get("waste", tenant) || {}).reviewWorkspace || {},
+      requireVerification: policy.requireVerification !== false,
       requireDifferentApprover:
-        this.settings().requireDifferentApprover === true,
+        policy.requireDifferentApprover === true,
     };
   },
 };

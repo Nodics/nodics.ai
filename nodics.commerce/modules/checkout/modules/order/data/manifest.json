@@ -2,6 +2,30 @@
   "contractVersion": 2,
   "module": "order",
   "sections": {
+    "refundExceptionApprovalPermission": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.0",
+      "displayName": "Order refund exception approval permission",
+      "description": "Optional independent approval and revocation permission definition. No assignment or refund authority is granted.",
+      "owningDomain": "order",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "files": {
+        "init-v001/headers/identity/orderRefundExceptionApprovalPermissionHeader.js": "4198571edb61ae787b170a6f6f22d68e3125039676c57f55c450fb80af0217d3",
+        "init-v001/records/identity/orderRefundExceptionApprovalPermissionData.js": "15b448d3edc2259812a864bf5373344278fd7b9cf04ad43c8990e4e94de19201"
+      }
+    },
     "participantTransactionAccess": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
@@ -81,55 +105,6 @@
           "sectionCode": "accessGroups",
           "version": "0.0.4",
           "checksum": "214c4a0b8ed588a745a3a5046d79ac826e711cde0d2e788339ad6c331f071048"
-        }
-      ]
-    },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "order",
-      "version": "0.0.1",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 2,
-      "components": 2,
-      "routes": 2,
-      "releaseChecksum": "c6b6ee84d1d2eeb3238b790404b75c9dc16381a1fc880cfc8168750695d5935c",
-      "generatedHashes": {
-        "docs-v001/records/documentation/orderDocumentationNodeData.js": "db37cf30b93deb1bfbaad8043d885ef5efce087612655127b88367c4c5190496",
-        "docs-v001/records/documentation/orderDocumentationPageMetadataData.js": "566417564da662c4e9da8031d1ced63cf3a99853b575d1a363c1249a480253cc",
-        "docs-v001/records/documentation/orderDocumentationPublicationStateData.js": "c985c4da77348ad40f66bc679f8c946acaa19781395b0b0b64208dfaca842ba0",
-        "docs-v001/records/documentation/orderDocumentationSearchMetadataData.js": "2b787c0012f7263b3b43c0ee8505237611ca196a0332da84f87a409d9e3c42ed",
-        "docs-v001/records/documentation/orderDocumentationComponentData.js": "91e9d50bd9c7eb9b07e271191ec6e093b994d1ae9ac19de6900151ce393bb0d9",
-        "docs-v001/records/documentation/orderDocumentationPageData.js": "fa6303f8407341d6476ef30d956026db62ca9d3e0665464d502b0472025f16ab",
-        "docs-v001/records/documentation/orderDocumentationRouteData.js": "4a86f74baa8954bd09c4b08f92b9d0c71fa1af67c4e0c9158e51d8a5c7af3f14",
-        "docs-v001/headers/100_orderDocumentationContentPackHeader.js": "c54d3c092c391f3aaa8bb97828fc32ce50ce2dfbdda9bb9acc9940a6239b6bf5"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
         }
       ]
     },
@@ -242,7 +217,7 @@
     "specialAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Refund Exception Reviewer Role",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "order",
@@ -259,8 +234,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/orderSpecialAccessRoleHeader.js": "fde1f6e889b261f86bd6b9255d06d68255672682197d300899f5ecb0687ff674",
-        "init-v001/records/identity/orderSpecialAccessRoleData.js": "e49dfab6ad3493b22c1fdf7c76d496e354384f4e2915294b69c547ab9cd27356"
+        "init-v001/headers/identity/orderSpecialAccessRoleHeader.js": "a7c2066fdf2e9cd5d6a188cf973910d6024ecccd3c1dac6cf5cf7ee35bb4dff2",
+        "init-v001/records/identity/orderSpecialAccessRoleData.js": "e7664cb753cb60f0c6a16235ea42a696cebae6da39b10ad1870676e40e330770"
       },
       "prerequisites": [
         {
@@ -374,6 +349,55 @@
         "init-v001/records/identity/orderParticipantReadGroupData.js": "0ba8cecd09a64100c852c1e00eb10cad4cb5868ad9200ee13cd224c103118afb",
         "init-v001/records/identity/orderParticipantReadRoleData.js": "aca28ef0eba1c1bc27c23203ad1479340beb79b6590eb15068b1f7cc9afd48dc"
       }
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "order",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "1604b0442cc6a0c3cb2a1b91fded74916a03b501df57ad8c5637dd8b652b786f",
+      "generatedHashes": {
+        "docs-v001/records/documentation/orderDocumentationNodeData.js": "2383fc0c435fe8eef15f3837405d21a12b40dbece82559151fa41dfe64d763a6",
+        "docs-v001/records/documentation/orderDocumentationPageMetadataData.js": "1a1fba041583c7d2f046d035ab3b7535ee76202280dd2c21117986125d0a163e",
+        "docs-v001/records/documentation/orderDocumentationPublicationStateData.js": "80730e795a02b0f826366800348be745168bebf5d74107e3f5098e6823a1ee7f",
+        "docs-v001/records/documentation/orderDocumentationSearchMetadataData.js": "c5e624867a7a551806deba46be82fb7c3187783aad3ad3abf338393619759462",
+        "docs-v001/records/documentation/orderDocumentationComponentData.js": "fec0244257176516de17e858e15b26329525154b3b0428b9988a79d9d0a16601",
+        "docs-v001/records/documentation/orderDocumentationPageData.js": "54ed33f8fcb0d7fd29627624c3d2b2262ebe62687d185137fe724dc3ffd90f5b",
+        "docs-v001/records/documentation/orderDocumentationRouteData.js": "13e2703e257590cdbf2a160c754efdaadceaeac09c7380af1be243c785051c51",
+        "docs-v001/headers/100_orderDocumentationContentPackHeader.js": "7902e47abc0ba1c3b47cd2c8b28277d92624c04f40abaa31f9351ca9f3a8be85"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
     }
   }
 }

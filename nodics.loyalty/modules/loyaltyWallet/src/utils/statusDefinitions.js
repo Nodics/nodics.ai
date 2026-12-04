@@ -11,8 +11,15 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyWallet/utils/statusDefinitions @description Stable participant and transfer refusals. @layer utils @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/utils/statusDefinitions
+ * @description Stable participant and transfer refusals.
+ * @layer config
+ * @owner loyaltyWallet
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
+  ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED: { code: "409", message: "Reward write could not be confirmed" },
   ERR_LOYALTY_RESERVATION_DECISION: { code: "409", message: "Original reservation decision cannot be confirmed" },
   ERR_LOYALTY_AUCTION_CONFIGURATION: { code: "503", message: "Auction funds configuration is unavailable" },
   ERR_LOYALTY_AUCTION_FORBIDDEN: { code: "403", message: "Auction funds operation is not authorized" },

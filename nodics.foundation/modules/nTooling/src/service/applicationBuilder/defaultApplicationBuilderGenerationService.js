@@ -12,13 +12,14 @@
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderGenerationService
  * @description Approves and executes deterministic minimal Builder plans inside a new explicit output root with containment, hash, ownership, and rollback guards.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling may contribute templates, but must preserve plan binding, absent-root generation, symlink rejection, customer-owned non-overwrite, artifact hashing, and created-root-only rollback.
  */
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const source = require("../../../../nConfig/src/utils/utils");
 const contractService = require("./defaultApplicationBuilderContractService");
 const catalogueService = require("./defaultApplicationBuilderCatalogueService");
 const planningService = require("./defaultApplicationBuilderPlanningService");
@@ -102,9 +103,6 @@ module.exports = {
     if (Date.parse(plan?.expiresAt) <= Date.parse(now)) {
       errors.push("Approved Builder plan has expired");
     }
-    if (plan?.solutionDigest !== catalogueService.digest(solution)) {
-      errors.push("Approved Builder plan does not match the supplied solution");
-    }
     if (plan?.catalogueDigest !== catalogue.catalogueDigest) {
       errors.push(
         "Approved Builder plan does not match the current capability catalogue",
@@ -114,7 +112,11 @@ module.exports = {
       errors.push("Approved Builder plan digest is invalid");
     }
     try {
-      const canonical = planningService.createPlan(solution, catalogue, {
+      const canonicalSolution = planningService.canonicalizeSolution(solution, catalogue);
+      if (plan?.solutionDigest !== catalogueService.digest(canonicalSolution)) {
+        errors.push("Approved Builder plan does not match the supplied solution");
+      }
+      const canonical = planningService.createPlan(canonicalSolution, catalogue, {
         createdAt: plan.createdAt,
         expiresAt: plan.expiresAt,
       });
@@ -216,44 +218,6 @@ module.exports = {
         },
         rendererKey:
           solution.experience.rendererByDomain?.apparel ||
-          solution.experience.rendererKeys[0],
-      });
-    }
-    if (domains.includes("electronics")) {
-      products.push({
-        code: solution.identity.projectCode + "-electronics-device-001",
-        domain: "electronics",
-        name: "Starter Smart Device",
-        price: { amount: 499, currency: solution.commerce.currencies[0] },
-        attributes: {
-          brand: "Customer electronics",
-          warrantyMonths: 24,
-          specs: ["OLED display", "128GB storage"],
-        },
-        rendererKey:
-          solution.experience.rendererByDomain?.electronics ||
-          solution.experience.rendererKeys[0],
-      });
-    }
-    if (domains.includes("telco")) {
-      products.push({
-        code: solution.identity.projectCode + "-telco-device-plan-001",
-        domain: "telco",
-        name: "Starter Device + Mobile Plan",
-        price: {
-          amount: 125,
-          currency: solution.commerce.currencies[0],
-          recurring: "MONTHLY",
-        },
-        attributes: {
-          device: "5G smartphone",
-          planType: "postpaid",
-          dataAllowance: "25GB",
-          minutes: "unlimited",
-          provisioning: "SIM_OR_ESIM",
-        },
-        rendererKey:
-          solution.experience.rendererByDomain?.telco ||
           solution.experience.rendererKeys[0],
       });
     }
@@ -414,11 +378,8 @@ module.exports = {
       return Object.assign({}, base, {
         inventory: products.map((product) => ({
           productCode: product.code,
-          stockStatus:
-            product.domain === "telco"
-              ? "available-with-provisioning"
-              : "in-stock",
-          quantity: product.domain === "telco" ? null : 25,
+          stockStatus: "in-stock",
+          quantity: 25,
         })),
       });
     }
@@ -578,9 +539,12 @@ module.exports = {
     );
   },
 
-  /** Produces deterministic content for one planned generated file. */
+  /** Produces documented, deterministic content for one planned generated file. */
   renderFile: function (relativePath, solution, plan, catalogue) {
     const projectCode = solution.identity.projectCode;
+    const header = (layer, description, override) => source.getCopywriteComment() + source.generatedSourceDocumentation({
+      moduleName: projectCode + "/" + relativePath.slice(0, -3), layer, owner: projectCode, description, override
+    });
     const displayName = solution.identity.displayName || projectCode;
     const locale = (solution.commerce.locales || ["en"])[0];
     const currency = (solution.commerce.currencies || ["USD"])[0];
@@ -719,7 +683,11 @@ module.exports = {
         .map((operation) => operation.targetPath)
         .sort();
       const excluded = plan.excludedCapabilityAssertions.slice().sort();
-      return (
+      return header(
+        "test",
+        "Validates generated project files, capability assertions and dependency lock.",
+        "Change the approved Builder plan and generate a fresh project."
+      ) + (
         "const fs = require('fs');\nconst path = require('path');\n" +
         "const expected = " +
         JSON.stringify(expected, null, 2) +
@@ -750,7 +718,11 @@ module.exports = {
       );
     }
     if (relativePath === "verify-runtime.js") {
-      return (
+      return header(
+        "test",
+        "Verifies the generated backend and storefront through their private smoke-test servers.",
+        "Extend project tests for additional customer runtime checks."
+      ) + (
         "const http = require('http');\n" +
         "const backend = require('./backend/src/server');\n" +
         "const storefront = require('./storefront/src/server');\n\n" +
@@ -815,7 +787,11 @@ module.exports = {
       );
     }
     if (relativePath === "backend/src/customerHooks.js") {
-      return (
+      return header(
+        "service",
+        "Provides the customer extension hooks for product, cart and checkout previews.",
+        "Implement project-specific behavior in these customer-owned hooks."
+      ) + (
         "'use strict';\n\n" +
         "// Customer-owned extension hooks. Keep reusable framework/domain behavior in nodics.ai.\n" +
         "function enrichProduct(product) {\n" +
@@ -831,7 +807,11 @@ module.exports = {
       );
     }
     if (relativePath === "backend/src/starterData.js") {
-      return (
+      return header(
+        "data",
+        "Supplies selected starter catalogue records to the generated project backend.",
+        "Replace the selected starter data with customer-owned records."
+      ) + (
         "'use strict';\n\n" +
         "const composition = " +
         JSON.stringify(
@@ -862,7 +842,11 @@ module.exports = {
       );
     }
     if (relativePath === "backend/src/server.js") {
-      return (
+      return header(
+        "module",
+        "Starts the generated project backend and serves its preview API.",
+        "Extend the project backend through its customer hooks."
+      ) + (
         "const http = require('http');\n" +
         "const starterData = require('./starterData');\n" +
         "const hooks = require('./customerHooks');\n\n" +
@@ -901,7 +885,11 @@ module.exports = {
       );
     }
     if (relativePath === "backend/test/runtime-contract.test.js") {
-      return (
+      return header(
+        "test",
+        "Checks the generated backend composition and cold-start behavior.",
+        "Add customer tests for project-specific backend behavior."
+      ) + (
         "const assert = require('assert');\n" +
         "const backend = require('../src/server');\n\n" +
         "assert.strictEqual(typeof backend.createServer, 'function', 'Backend must expose a bootable server factory');\n" +
@@ -923,7 +911,11 @@ module.exports = {
           this.starterProducts(solution).map((product) => product.domain),
         ),
       ).sort();
-      return (
+      return header(
+        "test",
+        "Checks responses and scope of the generated backend preview API.",
+        "Add customer API contract tests alongside the generated checks."
+      ) + (
         "const assert = require('assert');\n" +
         "const backend = require('../src/server');\n" +
         "const hooks = require('../src/customerHooks');\n\n" +
@@ -1010,7 +1002,11 @@ module.exports = {
       );
     }
     if (relativePath === "storefront/src/renderers.js") {
-      return (
+      return header(
+        "module",
+        "Renders the selected storefront product cards.",
+        "Extend project-owned renderers to change how selected products are shown."
+      ) + (
         "'use strict';\n\n" +
         "const rendererLabels = " +
         JSON.stringify(
@@ -1038,7 +1034,11 @@ module.exports = {
       );
     }
     if (relativePath === "storefront/src/pages.js") {
-      return (
+      return header(
+        "module",
+        "Composes the customer storefront pages and selected data-pack summaries.",
+        "Extend the project-owned storefront pages and display components."
+      ) + (
         "'use strict';\n\n" +
         "const { renderProductCard } = require('./renderers');\n\n" +
         "function renderDataPackSummary(dataPackSamples) {\n" +
@@ -1064,7 +1064,11 @@ module.exports = {
       );
     }
     if (relativePath === "storefront/src/server.js") {
-      return (
+      return header(
+        "module",
+        "Serves the generated storefront using the customer composition and product renderers.",
+        "Extend the storefront through its project-owned pages and renderers."
+      ) + (
         "const http = require('http');\n" +
         "const { page } = require('./pages');\n\n" +
         "const composition = " +
@@ -1122,7 +1126,11 @@ module.exports = {
       );
     }
     if (relativePath === "storefront/test/storefront-contract.test.js") {
-      return (
+      return header(
+        "test",
+        "Checks the generated storefront composition and product presentation.",
+        "Add project-specific storefront tests alongside these checks."
+      ) + (
         "const assert = require('assert');\n" +
         "const storefront = require('../src/server');\n\n" +
         "assert.strictEqual(typeof storefront.createServer, 'function', 'Storefront must expose a bootable server factory');\n" +
@@ -1140,7 +1148,11 @@ module.exports = {
       );
     }
     if (relativePath === "storefront/test/domain-rendering-contract.test.js") {
-      return (
+      return header(
+        "test",
+        "Checks the rendered storefront content for the selected domain capabilities.",
+        "Extend project tests when changing domain-specific presentation."
+      ) + (
         "const assert = require('assert');\n" +
         "const storefront = require('../src/server');\n" +
         "const renderers = require('../src/renderers');\n\n" +
@@ -1265,10 +1277,10 @@ module.exports = {
   },
 
   /** Executes an approved minimal plan and returns generation evidence. */
-  generate: function (plan, solution, catalogue, configuredRoot, options = {}) {
+  generate: function (plan, candidate, catalogue, configuredRoot, options = {}) {
     const validation = this.validateApprovedPlan(
       plan,
-      solution,
+      candidate,
       catalogue,
       options.now,
     );
@@ -1278,6 +1290,7 @@ module.exports = {
           validation.errors.join("\n- "),
       );
     }
+    const solution = planningService.canonicalizeSolution(candidate, catalogue);
     const outputRoot = this.resolveOutputRoot(
       configuredRoot,
       options.protectedRoots || [],

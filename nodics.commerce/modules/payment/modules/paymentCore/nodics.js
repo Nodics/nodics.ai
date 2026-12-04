@@ -9,5 +9,22 @@
 
  */
 
-/** @module paymentCore/nodics @description Declares the Payment Core capability lifecycle. @layer module @owner paymentCore */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module paymentCore/nodics
+ * @description Declares the Payment Core capability lifecycle.
+ * @layer module
+ * @owner paymentCore
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of paymentCore without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of paymentCore without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

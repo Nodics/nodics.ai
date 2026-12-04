@@ -14,7 +14,7 @@
  * @description Cassandra database adapter router app configuration extension
  * slot.
  * @layer router
- * @owner nDatabase
+ * @owner cassandradb
  * @override Project modules may add Cassandra-specific router app configuration.
  */
 module.exports = {

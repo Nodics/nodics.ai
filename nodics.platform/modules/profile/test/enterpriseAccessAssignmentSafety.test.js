@@ -13,11 +13,12 @@
 
 /**
  * @module profile/test/enterpriseAccessAssignmentSafety
- * @description Exercises assignment identity and registered-state guards through
- * the real Profile service with isolated generated-service fixtures. These are
- * not live persistence, concurrent provisioning or complete registration tests.
+ * @description Exercises assignment identity and registered-state guards through the real Profile service
+ *   with isolated generated-service fixtures. These are not live persistence, concurrent provisioning or
+ *   complete registration tests.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");
@@ -83,7 +84,8 @@ function matching(requestValue) {
         ([key, value]) => row[key] === value,
       ),
     )
-    .slice(0, requestValue.searchOptions.pageSize);
+    .slice((requestValue.searchOptions.pageNumber - 1) * requestValue.searchOptions.pageSize,
+      requestValue.searchOptions.pageNumber * requestValue.searchOptions.pageSize);
 }
 
 test.beforeEach(() => {
@@ -131,7 +133,7 @@ test.beforeEach(() => {
     DefaultEnterpriseService: {
       ...enterprise,
       get: async (input) => ({
-        code: "SUC_FIXTURE",
+        code: "SUC_FIND_00000",
         result: [
           { code: input.query.code, active: true, tenant: "test-tenant" },
         ],
@@ -139,7 +141,7 @@ test.beforeEach(() => {
     },
     DefaultTenantService: {
       get: async (input) => ({
-        code: "SUC_FIXTURE",
+        code: "SUC_FIND_00000",
         result:
           input.query.code === "test-tenant"
             ? [{ code: "test-tenant", active: true }]
@@ -152,7 +154,7 @@ test.beforeEach(() => {
         if (readFailure) throw new Error("fixture owner unavailable");
         if (malformedRead) return { result: null };
         return {
-          code: "SUC_FIXTURE",
+          code: "SUC_FIND_00000",
           result: matching(input).map((row) => structuredClone(row)),
         };
       },
@@ -161,7 +163,7 @@ test.beforeEach(() => {
         const index = rows.findIndex((row) => row.code === input.model.code);
         if (index === -1) rows.push(structuredClone(input.model));
         else rows[index] = structuredClone(input.model);
-        return { result: structuredClone(input.model) };
+        return { code: "SUC_SAVE_00000", result: structuredClone(input.model) };
       },
     },
   };
@@ -295,6 +297,19 @@ test("registered-state query is exact and cannot be hidden by a first page of pe
   assert.equal(guard.options.skipItemCache, true);
   assert.equal(guard.searchOptions.pageSize, 1);
   assert.equal(writes.length, 0);
+});
+
+test("an active invitation beyond the first expired page is refreshed under its original code", async () => {
+  for (let index = 0; index < 26; index++) rows.push(assignment({ code: "expired-" + index, expiresAt: past }));
+  rows.push(assignment({ code: "retained-invitation", expiresAt: future }));
+  assert.equal((await service.preAssignAccess(request())).code, "retained-invitation");
+  assert.ok(reads.some(read => read.searchOptions.pageNumber === 2));
+});
+
+test("an unsuccessful saved invitation cannot solicit a notification or count as an admission", async () => {
+  const original = SERVICE.DefaultEnterpriseAccessAssignmentService.save;
+  SERVICE.DefaultEnterpriseAccessAssignmentService.save = async command => ({ ...(await original(command)), failed: true });
+  await assert.rejects(service.preAssignAccess(request()), /invitation could not be confirmed/);
 });
 
 test("completed assignment remains excluded from public pending-registration resolution", async () => {

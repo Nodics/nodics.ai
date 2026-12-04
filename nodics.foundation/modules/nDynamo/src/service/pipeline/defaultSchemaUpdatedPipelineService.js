@@ -9,13 +9,14 @@
 
  */
 
+
 const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaUpdatedPipelineService
  * @description Implements nDynamo default schema updated pipeline service business behavior and extension logic.
  * @layer service
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -84,22 +85,16 @@ module.exports = {
      */
 
     retrieveSchema: function (request, response, process) {
-        this.LOG.debug('Fatching updated schema object : ' + request.schemaName);
-        SERVICE.DefaultSchemaConfigurationService.get({
-            tenant: CONFIG.get('defaultTenant') || 'default',
-            query: {
-                code: request.schemaCode
+        this.LOG.debug('Fetching updated schema configuration: ' + request.schemaCode);
+        SERVICE.DefaultSchemaConfigurationService.readActivationSource(request, request.schemaCode).then(definition => {
+            if (request.expectedRuntimeSchema && !_.isEqual(request.expectedRuntimeSchema, definition)) {
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Schema configuration changed after activation policy evaluation');
             }
-        }).then(success => {
-            if (success.result && success.result.length > 0) {
-                request.runtimeSchema = success.result[0];
-                process.nextSuccess(request, response);
-            } else {
-                _self.LOG.error('Could not found any data for schema name ' + request.schemaName);
-                process.error(request, response, new CLASSES.NodicsError('ERR_SYS_00000', 'Could not found any data for schema name ' + request.schemaName));
-            }
+            request.runtimeSchema = definition;
+            return process.nextSuccess(request, response);
         }).catch(error => {
-            process.error(request, response, error);
+            this.LOG.error('Unable to resolve the reviewed schema configuration: ' + request.schemaCode);
+            return process.error(request, response, error);
         });
     },
 
@@ -121,7 +116,7 @@ module.exports = {
 
     redirectRequest: function (request, response, process) {
         this.LOG.debug('Validating request for schema : ' + request.runtimeSchema.code);
-        if (!request.runtimeSchema.active) {
+        if (request.runtimeSchema.active === false) {
             response.targetNode = 'schemaDeActivated';
         } else {
             response.targetNode = 'schemaActivated';

@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/customerReferenceGroupImport @description Verifies credential-free additive customer group adoption through Profile governance. @layer test @owner profile */
+/**
+ * @module profile/test/customerReferenceGroupImport
+ * @description Verifies credential-free additive customer group adoption through Profile governance.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const customer = require("../src/service/customer/defaultCustomerService");
@@ -45,7 +51,7 @@ function fixture(t) {
     userGroups: [...instruction.expectedGroupCodes] }];
   const groups = [...instruction.expectedGroupCodes, ...instruction.groupCodes].map((code) => ({ code, active: true }));
   const writes = [], registered = [];
-  const envelope = (result) => ({ code: "SUC_OWNER_READ", count: result.length, result: structuredClone(result) });
+  const envelope = (result) => ({ code: "SUC_FIND_00000", count: result.length, result: structuredClone(result) });
   const port = (rows) => ({ get: async (request) => envelope(rows.filter((row) => matches(row, request.query))) });
   const owner = { ...customer, ...port(records), update: async (request) => {
     writes.push(structuredClone(request));
@@ -55,7 +61,7 @@ function fixture(t) {
     const selected = records.filter((row) => matches(row, request.query));
     selected.forEach((row) => Object.assign(row, structuredClone(request.model)));
     if (selected.length === 1) await stamps.registerPreparedPrincipalUpdate(request);
-    return { code: "SUC_OWNER_UPDATE", result: { acknowledged: true, matchedCount: selected.length } };
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: selected.length, modifiedCount: selected.length } };
   } };
   global.SERVICE = {
     DefaultCustomerService: owner,
@@ -95,4 +101,22 @@ test("customer group adoption rejects missing group definitions", async (t) => {
   f.groups.pop();
   await assert.rejects(f.owner.addReferenceGroupsAll(f.request));
   assert.equal(f.writes.length, 0);
+});
+
+test("a failed group lookup and an unconfirmed group change cannot report adoption", async t => {
+  const f = fixture(t);
+  const originalRead = f.owner.get;
+  f.owner.get = async request => ({ ...await originalRead(request), acknowledged: false });
+  await assert.rejects(f.owner.addReferenceGroupsAll(f.request), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+  assert.equal(f.writes.length, 0);
+  f.owner.get = originalRead;
+  const originalUpdate = f.owner.update;
+  f.owner.update = async request => {
+    const receipt = await originalUpdate(request);
+    return { ...receipt, result: { ...receipt.result, modifiedCount: 0 } };
+  };
+  await assert.rejects(f.owner.addReferenceGroupsAll(f.request), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+  assert.equal(f.writes.length, 1);
+  assert.deepEqual(await f.owner.addReferenceGroupsAll(f.request), { result: [{ code: f.instruction.code }] });
+  assert.equal(f.writes.length, 1);
 });

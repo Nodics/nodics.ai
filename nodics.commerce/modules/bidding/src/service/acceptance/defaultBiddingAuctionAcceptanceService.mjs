@@ -12,12 +12,15 @@
 /**
  * @module bidding/acceptance/defaultBiddingAuctionAcceptanceService
  * @description Executes reviewed live auction cases through canonical Bidding HTTP owner APIs.
- * @layer tooling
+ * @layer service
  * @owner bidding
  * @remarks The caller owns actor sessions, Product publication fixtures, deadline scheduling and the
- * Product-owned republish operation. The runner never provisions identities, funds wallets, edits
- * publications, activates Cron or substitutes direct persistence for owner APIs.
+ *   Product-owned republish operation. The runner never provisions identities, funds wallets, edits
+ *   publications, activates Cron or substitutes direct persistence for owner APIs.
+ * @override Extend the runner through its existing acceptance inputs and preserve the bidding receiver
+ *   checks.
  */
+import { isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -36,15 +39,7 @@ const sameAmount = (left, right) => amount(left) && amount(right) && exact.compa
 
 /** Unwraps bounded owner envelopes without accepting contradictory or unsuccessful responses. */
 export function biddingAuctionData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    requireEvidence(value && typeof value === 'object' && !Array.isArray(value) && value.success !== false && !value.error &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'OWNER_RESPONSE_REFUSED');
-    const hasData = Object.hasOwn(value, 'data'), hasResult = Object.hasOwn(value, 'result');
-    requireEvidence(!(hasData && hasResult), 'OWNER_RESPONSE_AMBIGUOUS');
-    if (!hasData && !hasResult) return value;
-    value = hasData ? value.data : value.result;
-  }
-  requireEvidence(false, 'OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value);
 }
 
 function listing(value, label) {
@@ -57,8 +52,7 @@ function selectionOf(options) {
   requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   let url;
   try { url = new URL(options.baseUrl); } catch { requireEvidence(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  requireEvidence(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'LOCAL_HTTP_TARGET_REQUIRED');
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
   const selected = structuredClone(options.selection);
   const rootKeys = ['contractVersion', 'approvalReference', 'tenant', 'runCode', 'storeCode', 'maximumWaitMs', 'cases'];
   requireEvidence(exactKeys(selected, rootKeys) && selected.contractVersion === 1 &&
@@ -106,7 +100,6 @@ function selectionOf(options) {
   }
   requireEvidence(new Set([sessions.seller.authorization, sessions.bidderA.authorization, sessions.bidderB.authorization]).size === 3,
     'DISTINCT_PARTICIPANT_SESSIONS_REQUIRED');
-  requireEvidence(typeof options.advanceRepublish === 'function', 'PRODUCT_REPUBLISH_OWNER_CALLBACK_REQUIRED');
   const policy = { ...properties.bidding.acceptance, ...(options.policy || {}) };
   requireEvidence(exactKeys(policy, ['requestTimeoutMs', 'maximumDuePages', 'deadlineSafetyMs']) &&
     Number.isSafeInteger(policy.requestTimeoutMs) && policy.requestTimeoutMs >= 1 && policy.requestTimeoutMs <= 300000 &&
@@ -125,6 +118,7 @@ function selectionOf(options) {
  */
 export async function runBiddingAuctionAcceptance(options = {}) {
   const { selected: s, sessions, baseUrl, policy } = selectionOf(options);
+  requireEvidence(typeof options.advanceRepublish === 'function', 'PRODUCT_REPUBLISH_OWNER_CALLBACK_REQUIRED');
   const fetchRequest = options.fetch || globalThis.fetch;
   const now = options.now || Date.now;
   const sleep = options.sleep || delay;
@@ -349,21 +343,25 @@ export async function main(argv = process.argv.slice(2), environment = process.e
     return 0;
   }
   const args = biddingAuctionAcceptanceArguments(argv);
+  requireEvidence(args.execute, 'EXPLICIT_EXECUTION_REQUIRED');
   const projectRoot = environment.NODICS_PROJECT_ROOT || process.cwd();
   const selectionFile = await projectFile(projectRoot, args.selection || environment.NODICS_BIDDING_ACCEPTANCE_SELECTION,
     'REVIEWED_AUCTION_SELECTION');
+  const selection = JSON.parse(await readFile(selectionFile, 'utf8'));
+  const session = prefix => {
+    const token = environment[prefix + '_TOKEN'];
+    return { authorization: typeof token === 'string' && token.length ? 'Bearer ' + token : undefined,
+      enterpriseCode: environment[prefix + '_ENTERPRISE_CODE'] };
+  };
+  const options = { execute: args.execute, selection,
+    baseUrl: args.baseUrl || environment.NODICS_BIDDING_ACCEPTANCE_ORIGIN,
+    sessions: { seller: session('NODICS_BIDDING_SELLER'), bidderA: session('NODICS_BIDDING_BIDDER_A'),
+      bidderB: session('NODICS_BIDDING_BIDDER_B'), scheduler: session('NODICS_BIDDING_SCHEDULER') } };
+  selectionOf(options);
   const adapterFile = await projectFile(projectRoot, args.republishAdapter ||
     environment.NODICS_BIDDING_ACCEPTANCE_REPUBLISH_ADAPTER, 'PRODUCT_REPUBLISH_ADAPTER');
   const adapter = await import(pathToFileURL(adapterFile).href);
-  requireEvidence(typeof adapter.advanceRepublish === 'function', 'PRODUCT_REPUBLISH_OWNER_CALLBACK_REQUIRED');
-  const selection = JSON.parse(await readFile(selectionFile, 'utf8'));
-  const session = prefix => ({ authorization: 'Bearer ' + environment[prefix + '_TOKEN'],
-    enterpriseCode: environment[prefix + '_ENTERPRISE_CODE'] });
-  const report = await runBiddingAuctionAcceptance({ execute: args.execute, selection,
-    baseUrl: args.baseUrl || environment.NODICS_BIDDING_ACCEPTANCE_ORIGIN,
-    sessions: { seller: session('NODICS_BIDDING_SELLER'), bidderA: session('NODICS_BIDDING_BIDDER_A'),
-      bidderB: session('NODICS_BIDDING_BIDDER_B'), scheduler: session('NODICS_BIDDING_SCHEDULER') },
-    advanceRepublish: adapter.advanceRepublish });
+  const report = await runBiddingAuctionAcceptance({ ...options, advanceRepublish: adapter.advanceRepublish });
   console.log(JSON.stringify(report, null, 2));
   return report.state === 'PASSED' ? 0 : 2;
 }

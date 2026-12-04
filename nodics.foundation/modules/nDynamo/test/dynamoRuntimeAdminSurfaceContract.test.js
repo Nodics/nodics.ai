@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/test/dynamoRuntimeAdminSurfaceContract
  * @description Verifies nDynamo exposes only the intended runtime administration API surfaces and keeps activation request/log governance records internal to services.
  * @layer test
- * @owner nDynamo
+ * @owner dynamo
  * @override Projects may add custom runtime governance APIs in later modules, but the base nDynamo surface must keep dynamic class routes secured and canonical schema operations separate from explicit activation commands.
  */
 

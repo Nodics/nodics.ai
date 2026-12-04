@@ -49,11 +49,7 @@ module.exports = {
     getImportRunHistory: function (request, callback) {
         request.filters = this.resolveFilters(request);
         if (callback) {
-            FACADE.DefaultImportRunHistoryFacade.getImportRunHistory(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultImportRunHistoryFacade.getImportRunHistory(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultImportRunHistoryFacade.getImportRunHistory(request);
         }
@@ -68,13 +64,9 @@ module.exports = {
      */
     getImportRun: function (request, callback) {
         request.filters = this.resolveFilters(request);
-        request.runId = request.runId || (request.httpRequest && request.httpRequest.params && request.httpRequest.params.runId);
+        request.runId = request.httpRequest ? request.httpRequest.params?.runId : request.runId;
         if (callback) {
-            FACADE.DefaultImportRunHistoryFacade.getImportRun(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultImportRunHistoryFacade.getImportRun(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultImportRunHistoryFacade.getImportRun(request);
         }

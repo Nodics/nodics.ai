@@ -14,7 +14,7 @@
  * @description Verifies ordinary system imports discover versioned data roots
  * without an explicit release plan, preserving fresh-schema bootstrap support.
  * @layer test
- * @owner nData
+ * @owner import
  * @override Projects may add more versioned release folders while preserving
  * deterministic discovery of headers and records.
  */

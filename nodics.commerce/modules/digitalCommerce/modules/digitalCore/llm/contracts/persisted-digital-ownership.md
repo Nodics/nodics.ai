@@ -97,8 +97,8 @@ Public Product enrichment must keep its existing safe DTO allowlist; these
 private binding fields are not a new public asset-record API.
 
 Only `DefaultDigitalCommerceOwnershipService.availability` treats an unselected
-integration as expected unavailable supply. When `enabled !== true` or
-`qualified !== true`, it returns `available:false`, `status:UNAVAILABLE`,
+integration as expected unavailable supply. When activation or exact owner
+qualification is absent, it returns `available:false`, `status:UNAVAILABLE`,
 `guaranteed:false`, `reservableAt:CHECKOUT_BEFORE_PAYMENT` and the canonical three
 classification fields before any binding or HTTP read. Its bounded `reasonCode`
 is `DIGITAL_OWNERSHIP_NOT_SELECTED` when enabled is not exactly true, otherwise
@@ -107,12 +107,12 @@ It includes no asset, binding, SKU or retained pin evidence. Product reduces thi
 to its existing `available:false/status:OUT_OF_STOCK` summary for that item;
 coupon and physical Products keep their independent owners and remain visible.
 
-With both flags exactly true, `settings()` and all existing retained binding,
-authorization, transport and owner-response checks still run and throw on failure.
+After activation and owner qualification, `settings()` and all existing retained
+binding, authorization, transport and owner-response checks still run and throw on failure.
 Malformed selected configuration, corrupt bindings or owner faults never become
 expected unavailable supply. `settings`, reserve, Checkout and writes retain
 their strict admission; this read result grants no allocation or mutation right.
-No configuration or qualification flag is changed. Focused DigitalCore metadata,
+Focused DigitalCore metadata,
 Product mixed-discovery/PDP and eWaste bridge regressions cover this distinction;
 they establish source behavior, not native or installed acceptance.
 
@@ -280,13 +280,19 @@ acceptance gates.
 
 ## Admission, Extension And Verification
 
-`digitalCore.digitalOwnership` defaults to `enabled:false`, `qualified:false`,
-with null `owner.moduleName/connectionName/targetAuthority/apiPrefix`. Those
-fields are integration admission controls, not evidence of provider or native
-qualification. Effective service registration, secured routes, installed CAS and
-unique identity, exact approved policies, retained binding and publication must
-be qualified separately. Do not enable generic reads or synthesize grants to
-make an unavailable owner appear installed.
+DigitalCore supplies `enabled:null`, `qualified:false` and a 15-second timeout.
+It leaves the owner unspecified. With the eWaste contribution selected, the
+sender can derive selection from its runtime metadata. eWaste supplies the owner,
+private API prefix and Operational publication, and defers qualification to the
+receiver. An explicit `enabled:false` closes the integration. An explicitly qualified adaptor retains
+its existing on-wire contract. For receiver-owned qualification, the implementing
+module's installed Digital ownership contribution must declare `qualified:null`
+and match its own exact module, private API prefix and Operational publication.
+Digital verifies the current Operational execution owner and the unique destination
+in the nConfig graph, then pins the environment and server for trusted HTTPS.
+An explicit `qualified:false` denies the integration. The receiver independently
+admits the signed caller, Enterprise, tenant and phase on every request. Retained
+binding, approval and publication checks continue to apply to the original command.
 
 Partners customize their project-owned layers through ordinary module/config
 inheritance and approved bindings/policies, not copies of these services.

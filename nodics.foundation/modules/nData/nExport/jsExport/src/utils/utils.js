@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/jsExport/src/utils/utils
- * @description Provides shared nData utility exports for utils.
- * @layer utils
- * @owner nData
+ * @description Reserves the extension point for jsExport utility functions. This file contributes no entries.
+ * @layer module
+ * @owner jsExport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

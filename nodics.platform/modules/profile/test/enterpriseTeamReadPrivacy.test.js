@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseTeamReadPrivacy
- * @description Deferred Team read privacy and explicit shared-reader integration fixtures; qualification stays off.
+ * @description Deferred Team read privacy and explicit shared-reader integration fixtures; qualification
+ *   stays off.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -52,7 +54,10 @@ function fixture() {
     base: () => base,
     authority: () => "platform",
   };
-  const team = { ...teamSource, memberships: () => memberships };
+  const team = { ...teamSource, memberships: () => memberships,
+    validateEnterprisePublicRows: function (rows, schemaModel = { dataBase: { getOptions: () => ({ modelHandler: 'PublicScalarFixtureHandler' }) } }) {
+      return teamSource.validateEnterprisePublicRows.call(this, rows, schemaModel);
+    } };
   const row = Object.freeze({
     code: "business",
     active: true,
@@ -76,6 +81,8 @@ function fixture() {
     searchOptions: { pageSize: 2, pageNumber: 1 },
   });
   global.SERVICE = {
+    DefaultDatabaseConfigurationService: require('../../../../nodics.foundation/modules/nDatabase/database/src/service/config/defaultDatabaseConfigurationService'),
+    PublicScalarFixtureHandler: require('../../../../nodics.foundation/modules/nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService'),
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
     DefaultEnterpriseTeamAdministrationService: team,
     DefaultEnterpriseMembershipService: memberships,
@@ -88,7 +95,7 @@ function fixture() {
     get: async (command) => {
       reads.push(command);
       const response = {
-        success: { code: "SUC_READ", count: 1, result: [row] },
+        success: { code: "SUC_FIND_00000", count: 1, result: [row] },
       };
       team.redactEnterprise(command, response);
       // Isolated Consent owner substitute. Its actual source is not modified here.
@@ -108,7 +115,7 @@ function fixture() {
     get: async (command) => {
       assert.equal(team.ownsEnterpriseRead(command), false);
       return {
-        code: "SUC_READ",
+        code: "SUC_FIND_00000",
         result: [{ code: "businessTenant", active: true }],
       };
     },
@@ -158,7 +165,7 @@ test("public redaction clones nested populated rows and envelope while preservin
     buffer = Buffer.from("id");
   const nested = Object.freeze({ ...f.row, created: date, bytes: buffer });
   const cached = Object.freeze({
-    code: "SUC_READ",
+    code: "SUC_FIND_00000",
     count: 1,
     result: Object.freeze([{ code: "child", superEnterprise: nested }]),
   });
@@ -368,7 +375,7 @@ test("public shape, record count, depth, traversal budget and cycles are bounded
     /UNAVAILABLE/,
   );
   assert.throws(
-    () => f.team.redactEnterprise({}, { success: { code: "SUC_READ" } }),
+    () => f.team.redactEnterprise({}, { success: { code: "SUC_FIND_00000" } }),
     /UNAVAILABLE/,
   );
   assert.throws(

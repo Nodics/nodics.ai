@@ -10,9 +10,9 @@
  */
 
 /**
- * @module nodics.weWaste/modules/eWaste/src/utils/enums.js
- * @description Provides shared eWaste enum definition exports.
- * @layer utils
+ * @module nodics.accelerators/modules/waste/modules/eWaste/src/utils/enums.js
+ * @description Reserves the extension point for eWaste enumerations. This file contributes no entries.
+ * @layer config
  * @owner eWaste
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

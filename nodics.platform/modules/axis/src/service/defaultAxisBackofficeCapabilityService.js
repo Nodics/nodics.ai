@@ -9,7 +9,13 @@
 
  */
 
-/** @module axis/service/DefaultAxisBackofficeCapabilityService @description Publishes the concrete axis-owned BackOffice capability projection. @layer service @owner axis */
+/**
+ * @module axis/service/DefaultAxisBackofficeCapabilityService
+ * @description Publishes the concrete axis-owned BackOffice capability projection.
+ * @layer service
+ * @owner axis
+ * @override A later active module can extend DefaultAxisBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "axis-product-data",
@@ -78,11 +84,14 @@ module.exports = {
     getCapability: function () { return JSON.parse(JSON.stringify(capability)); },
     /** Contributes Axis shell copy to the Framework Localization owner. */
     getLocalizationContribution: function () {
+        const workflowEntries = require('./localization/workflowMessages.json').entries
+            .map(({ translations, ...definition }) => structuredClone(definition));
+        // Preserve the established first shell key while taking its copy from the owner resource.
+        const isSkipLink = entry => entry.namespace === 'common' && entry.key === 'skip-to-main-content';
         return {
             formatVersion: 1,
             ownerModule: 'axis',
-            entries: [
-                ['skip-to-main-content', 'Skip to main content'],
+            entries: workflowEntries.filter(isSkipLink).concat([
                 ['unsaved.area-title', 'Switch documentation area?'],
                 ['unsaved.description', 'Changes you have not saved will be lost.'],
                 ['unsaved.keep-editing', 'Keep editing'],
@@ -132,9 +141,7 @@ module.exports = {
                 ['authentication.axisemployeeloginformcomponent.enterpriselabel', 'Enterprise code'],
                 ['authentication.axisemployeeloginformcomponent.usernamelabel', 'Username'],
                 ['authentication.axisemployeeloginformcomponent.usernameplaceholder', 'Enter your username'],
-                ['authentication.axisemployeeloginformcomponent.passwordlabel', 'Password'],
                 ['authentication.axisemployeeloginformcomponent.passwordplaceholder', 'Enter your password'],
-                ['authentication.axisemployeeloginformcomponent.submitlabel', 'Sign in'],
                 ['authentication.axisforgotpasswordlinkcomponent.label', 'Forgot password?'],
                 ['authentication.axisloginsecuritycomponent.title', 'Employee access only'],
                 ['authentication.axisloginsecuritycomponent.message', 'Customer accounts cannot access this application.'],
@@ -153,9 +160,7 @@ module.exports = {
                 ['authentication.axisemployeeloginformcomponent.enterpriselabel.source', 'Enterprise code'],
                 ['authentication.axisemployeeloginformcomponent.usernamelabel.source', 'Username'],
                 ['authentication.axisemployeeloginformcomponent.usernameplaceholder.source', 'Enter your username'],
-                ['authentication.axisemployeeloginformcomponent.passwordlabel.source', 'Password'],
                 ['authentication.axisemployeeloginformcomponent.passwordplaceholder.source', 'Enter your password'],
-                ['authentication.axisemployeeloginformcomponent.submitlabel.source', 'Sign in'],
                 ['authentication.axisforgotpasswordlinkcomponent.label.source', 'Forgot password?'],
                 ['authentication.axisloginsecuritycomponent.title.source', 'Employee access only'],
                 ['authentication.axisloginsecuritycomponent.message.source', 'Customer accounts cannot access this application.'],
@@ -167,7 +172,7 @@ module.exports = {
                 ['help.summary', '{label} help', ['label']]
             ].map(([key, defaultMessage, parameters = []]) => ({
                 namespace: 'common', key, defaultMessage, parameters, exposure: 'PUBLIC'
-            })).concat(require('./localization/workflowMessages.json').entries.filter(entry => entry.namespace !== 'common' || entry.key !== 'skip-to-main-content').map(({ translations, ...entry }) => entry))
+            })), workflowEntries.filter(entry => !isSkipLink(entry)))
         };
     }
 };

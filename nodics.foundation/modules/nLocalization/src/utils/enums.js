@@ -12,7 +12,7 @@
 /**
  * @module nLocalization/src/utils/enums
  * @description Stable localization context and authority vocabulary.
- * @layer definition
+ * @layer config
  * @owner nLocalization
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */

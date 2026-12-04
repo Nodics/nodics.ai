@@ -9,7 +9,13 @@
 
  */
 
-/** @module nConfig/test/ScriptsCompletionContract @description Verifies ordered async lifecycle scripts and original failure propagation. @layer test @owner nConfig */
+/**
+ * @module nConfig/test/ScriptsCompletionContract
+ * @description Verifies ordered async lifecycle scripts and original failure propagation.
+ * @layer test
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const service = require('../src/service/DefaultScriptsHandlerService');

@@ -15,7 +15,7 @@
  * delegates module-wide and schema-specific validator refresh requests to the
  * schema validator facade.
  * @layer controller
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this controller to customize admin
  * authorization, request shape, or response handling while preserving facade
  * delegation contracts.
@@ -36,21 +36,13 @@ module.exports = {
         let moduleName = body.moduleName || body.targetModule || request.moduleName;
         if (request.httpRequest.params.schema) {
             if (callback) {
-                FACADE.DefaultSchemaValidatorFacade.updateSchemaValidator(moduleName, request.httpRequest.params.schema).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultSchemaValidatorFacade.updateSchemaValidator(moduleName, request.httpRequest.params.schema).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultSchemaValidatorFacade.updateSchemaValidator(moduleName, request.httpRequest.params.schema);
             }
         } else {
             if (callback) {
-                FACADE.DefaultSchemaValidatorFacade.updateModuleSchemaValidators(moduleName).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultSchemaValidatorFacade.updateModuleSchemaValidators(moduleName).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultSchemaValidatorFacade.updateModuleSchemaValidators(moduleName);
             }
@@ -66,11 +58,7 @@ module.exports = {
      */
     updateModulesSchemaValidators: function (request, callback) {
         if (callback) {
-            FACADE.DefaultSchemaValidatorFacade.updateModulesSchemaValidators().then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultSchemaValidatorFacade.updateModulesSchemaValidators().then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultSchemaValidatorFacade.updateModulesSchemaValidators();
         }

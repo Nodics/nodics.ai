@@ -10,7 +10,9 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module nService/test/runtimeCredentialLifecycleContract @description Verifies explicit runtime identities, bounded tenant renewal, expiry-aware scheduling and drain completion. @layer test @owner nService */
+/** @module nService/test/runtimeCredentialLifecycleContract @description Verifies explicit runtime identities, bounded tenant renewal, expiry-aware scheduling and drain completion. @layer test @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const source = require('../src/service/authentication/defaultInternalAuthenticationProviderService');
@@ -84,4 +86,69 @@ test('revocation reads and writes share the configured security-stamp namespace 
     assert.deepEqual(namespaces, ['auth', 'auth']);
     delete configuration.authSecurity.securityStamp;
     assert.equal(owner.getAuthStateCacheModuleName(), 'profile');
+});
+
+test('remote credential exchange requires verified HTTPS independently of tenant provisioning', async (t) => {
+    const previous = { CONFIG: global.CONFIG, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+    t.after(() => Object.assign(global, previous));
+    const transport = require('../src/service/module/defaultModuleService');
+    global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
+    const originalHeaders = { 'x-nodics-instance': 'worker' };
+    const issuer = { ...require('../src/service/authentication/defaultInternalAuthenticationProviderService'),
+        buildRuntimeIdentityHeaders: () => originalHeaders };
+    let provisioning, origin, sent;
+    global.CONFIG = { get: key => ({ profileModuleName: 'profile',
+        profile: { tenantProvisioning: { enabled: provisioning } },
+        defaultAuthDetail: { apiKey: 'fixture-api-key', entCode: 'enterprise-a' } })[key] };
+    global.SERVICE = { DefaultModuleService: {
+        isLocalModuleActive: () => false,
+        buildRequest(options) {
+            assert.equal(options.moduleName, 'profile');
+            assert.equal(options.apiName, '/auth/token/tenant-a');
+            assert.deepEqual(options.header, { ...originalHeaders, 'x-api-key': 'fixture-api-key', 'x-enterprise-code': 'enterprise-a' });
+            assert.deepEqual(options.secureTransport, { required: true });
+            assert.equal(options.followRedirects, false);
+            return { ...options, uri: origin + options.apiName };
+        },
+        async fetch(request) {
+            transport.assertSecureTransport(request);
+            sent++;
+            return { code: 'SUC_AUTH_00000', result: { authToken: 'fixture-token' } };
+        },
+    } };
+    const issued = { code: 'SUC_AUTH_00000', result: { authToken: 'fixture-token' } };
+    for (const receipt of [{ ...issued, success: false }, { ...issued, acknowledged: false },
+        { ...issued, code: 'SUC_FIND_00000' }, { ...issued, result: { authToken: {} } }]) {
+        assert.throws(() => issuer.confirmIssuedToken(receipt), { code: 'ERR_AUTH_00001' });
+    }
+    for (provisioning of [false, true]) {
+        origin = 'http://127.0.0.1'; sent = 0;
+        await assert.rejects(issuer.fetchInternalAuthToken('tenant-a'), { code: 'ERR_AUTH_00001' });
+        assert.equal(sent, 0);
+        origin = 'https://profile.example.test';
+        assert.deepEqual(await issuer.fetchInternalAuthToken('tenant-a'), { authToken: 'fixture-token' });
+        assert.equal(sent, 1);
+    }
+});
+
+test('renewal reads the layered owner defaults and refuses malformed controls before issuing credentials', async t => {
+    const original = global.CONFIG, nodics = global.NODICS;
+    t.after(() => { global.CONFIG = original; global.NODICS = nodics; });
+    const defaults = require('../../nAuth/config/properties').authSecurity;
+    const policy = { internalToken: { ...defaults.internalToken }, jwt: { ...defaults.jwt } };
+    global.CONFIG = {get: key => key === 'authSecurity' ? policy : 'default'};
+    global.NODICS = {getInternalAuthTokens: () => ({})};
+    const owner = {...source, _refreshFailures: 0, fetchInternalAuthToken() { assert.fail('unexpected credential issuance'); }};
+    assert.ok(owner.getInternalTokenRefreshDelay() >= 1000);
+    for (const invalid of [undefined, null, false, true, 0, '', Infinity]) {
+        policy.internalToken.renewalConcurrency = invalid;
+        await assert.rejects(owner.refreshInternalAuthTokens(), /Invalid runtime renewal concurrency/);
+        policy.jwt.serviceTokenRefreshIntervalMs = invalid;
+        assert.throws(() => owner.getInternalTokenRefreshDelay(), /Invalid runtime renewal interval/);
+    }
+    policy.jwt.serviceTokenRefreshIntervalMs = defaults.jwt.serviceTokenRefreshIntervalMs;
+    for (const invalid of [undefined, null, true, 0, '300', Infinity]) {
+        policy.internalToken.maximumLifetimeSeconds = invalid;
+        assert.throws(() => owner.getInternalTokenRefreshDelay(), /Invalid runtime renewal interval/);
+    }
 });

@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module backoffice/test/navigationCompositionLifecycle @description Verifies scoped revision fencing and module-default restoration through the real navigation lifecycle. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/navigationCompositionLifecycle
+ * @description Verifies scoped revision fencing and module-default restoration through the real navigation
+ *   lifecycle.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const owner = require('../src/service/registry/defaultBackofficeRegistryService');
@@ -103,6 +110,12 @@ test('navigation write stages require the existing Axis administration authority
         const route = flattened.find(value => value.operation === operation);
         assert.ok(route, operation);
         assert.equal(route.permission, 'backoffice.axis.policy.update', operation + ' must not be admitted by bootstrap viewing');
+    }
+    const controller = require('../src/controller/defaultBackofficeRegistryController');
+    const facade = require('../src/facade/defaultBackofficeRegistryFacade');
+    for (const layer of [controller, facade]) {
+        assert.equal(typeof layer.getNavigationCompositionSnapshot, 'function');
+        assert.equal(Object.hasOwn(layer, 'exportNavigationComposition'), false);
     }
     for (const operation of ['effectiveNavigationComposition', 'navigationCompositionAuthoringStatus', 'previewNavigationComposition', 'getNavigationCompositionSnapshot'])
         assert.equal(flattened.find(value => value.operation === operation).permission, 'backoffice.bootstrap.view');

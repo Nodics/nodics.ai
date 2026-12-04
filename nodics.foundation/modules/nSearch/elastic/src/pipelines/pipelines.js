@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nSearch/elastic/src/pipelines/pipelines
- * @description Defines nSearch pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nSearch
+ * @description Reserves the extension point for elastic pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner elastic
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

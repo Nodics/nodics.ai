@@ -13,8 +13,9 @@
 /**
  * @module commsApi/test/communicationVerificationCustomization
  * @description Proves later projection overrides preserve authorization and single dispatch.
- * @owner commsApi
  * @layer test
+ * @owner commsApi
+ * @override Extend the commsApi test fixtures and expectations when this owner contract changes.
  */
 const { test, afterEach } = require("node:test");
 const assert = require("node:assert/strict");

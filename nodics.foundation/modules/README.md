@@ -75,7 +75,7 @@ Capabilities are sacred, implementations are negotiable. A project should overri
 
 When changing Nodics, first identify the owning module and artifact type:
 
-- configurable value: `config/properties.js`;
+- reusable technical default: the implementing module’s `config/properties.js`. First check existing module metadata, loaded properties and governed owner data; customer configuration contains only an intentional deployment difference.
 - HTTP/API contract: `src/router`;
 - request mapping: `src/controller`;
 - orchestration: `src/facade`;

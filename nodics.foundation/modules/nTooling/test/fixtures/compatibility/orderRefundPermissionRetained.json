@@ -1,0 +1,17 @@
+{
+  "releaseCode": "order:refundExceptionApprovalPermission",
+  "version": "0.0.1",
+  "checksum": "b7c5370ad099eac6a10c6c3752d95c52317e2c859eed470a6f7cfe3ea068fdbd",
+  "members": [
+    {
+      "file": "init-v001/headers/identity/orderRefundExceptionApprovalPermissionHeader.js",
+      "sha256": "ea0b04f0e9c7046c652f9e2169a5380aa1923763f552696b6c170ffc8b1ce0ba",
+      "source": "/*\n    Nodics - Enterprice Micro-Services Management Framework\n\n    Copyright (c) 2026 Nodics All rights reserved.\n    Governed by the root LICENSE.\n */\n\n/** @module order/data/refundExceptionApprovalPermission @description Creates the Order-owned approval permission without assigning it. @layer data @owner order */\nconst authorityTenant = (typeof CONFIG !== \"undefined\" && CONFIG.get(\"defaultTenant\")) || \"default\";\nmodule.exports = {\n  profile: {\n    orderRefundExceptionApprovalPermission: {\n      options: {\n        enabled: true,\n        schemaName: \"permission\",\n        operation: \"ensureReferenceAll\",\n        dataFilePrefix: \"orderRefundExceptionApprovalPermissionData\",\n        userGroups: [\"adminGroup\"],\n        tenants: [authorityTenant],\n      },\n      query: { code: \"$code\" },\n    },\n  },\n};\n"
+    },
+    {
+      "file": "init-v001/records/identity/orderRefundExceptionApprovalPermissionData.js",
+      "sha256": "44640a83b60730bdd4e61d8ab5cda6a2a5afcbd49dc50b79dd82a6f7c2cdd46d",
+      "source": "/*\n    Nodics - Enterprice Micro-Services Management Framework\n\n    Copyright (c) 2026 Nodics All rights reserved.\n    Governed by the root LICENSE.\n */\n\n/** @module order/data/refundExceptionApprovalPermissionData @description Declares independent Order exception approval and revocation permission. @layer data @owner order */\nmodule.exports = {\n  record0: {\n    code: \"commerce.refund.exception.approve\",\n    name: \"commerce.refund.exception.approve\",\n    ownerModule: \"order\",\n    active: true,\n  },\n};\n"
+    }
+  ]
+}

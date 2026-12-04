@@ -10,14 +10,20 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module wcmsExperience/test/wcmsExperienceGuidedAuthoring @description Exact owner scope, revision and one-attempt guided placement regression. @owner wcmsExperience @layer test */
+/**
+ * @module wcmsExperience/test/wcmsExperienceGuidedAuthoring
+ * @description Exact owner scope, revision and one-attempt guided placement regression.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const service=require('../src/service/defaultWcmsExperienceAuthoringService');
 const routes=require('../src/router/routers').wcmsExperience.experienceAuthoring;
 function fixture(){const rows=['one','two'].map((code,index)=>({code,site:'site',pageType:'PRODUCT_LISTING',slot:'hero',targetType:'DEFAULT',targetCode:'*',component:'hero',rendererKey:'content',contractVersion:0,priority:index+1,revision:0,locale:'en',channel:'web'}));
  const calls=[];let allow=true;global.CLASSES={NodicsError:class extends Error{constructor(code){super(code);this.code=code;}}};
  const deny=()=>{throw new CLASSES.NodicsError('ERR_AUTH_00003');};
- global.CONFIG={get:key=>({runtimeRole:{publication:'STAGED'},wcmsExperience:{stagedPreview:{maximumPlacements:100},authoring:{maximumAbsolutePriority:100000}}})[key]};
+ global.CONFIG={get:key=>({runtimeRole:{publication:'STAGED'},wcmsExperience:{...require('../config/properties').wcmsExperience,stagedPreview:{maximumPlacements:100},authoring:{maximumAbsolutePriority:100000}}})[key]};
  global.SERVICE={DefaultCmsDesignerAccessService:{authorize:()=>{if(!allow)deny();},deny,scope:async r=>{if(r.tenant!=='tenant'||r.body.siteCode!=='site'||r.body.catalogCode!=='catalog')deny();return {siteCode:'site',catalogCode:'catalog',enterpriseCode:'tenant'};},records:async(_name,r,q)=>{assert.equal(r.tenant,'tenant');assert.deepEqual(q,{site:'site',active:true});return structuredClone(rows);},matches:()=>true,persistenceAuth:()=>({principalType:'service'})},
  DefaultCmsDesignerReadService:{stable:JSON.stringify,getDraft:async()=>({result:{editable:true,sourceVersion:'a'.repeat(64),draft:{page:{name:'Page'},sections:[{components:[{code:'hero',properties:{title:'Hero'}}]}]}}})},
  DefaultSecuredRequestPipelineService:{getGrantedPermissions:()=>[],isPermissionGranted:()=>allow},

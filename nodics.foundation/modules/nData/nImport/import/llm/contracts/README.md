@@ -193,16 +193,14 @@ new placement authority from this source-header contract.
 
 ## Release Target Admission And Partial Recovery
 
-Automatic Init discovery must respect the effective runtime role's explicit
-`allowedDestinationRoles`, including an empty list, as well as exact destination
-and environment ownership. Folder-based synthetic releases do not override an
-Online runtime's no-import policy. An omitted allowance retains the existing
-current-role default; a declared empty allowance admits nothing automatically.
-Explicit manual selectors still pass throwing destination validation and must
-refuse excluded releases, never silently skip them. No source bytes, manifest,
-publication boundary or permission is changed by automatic selection. The
-actual WCMS/nConfig composition is covered by
-`test/startupDestinationOwnership.test.js`.
+nImport checks the effective publication context, the release's environment
+scope and its selected header targets against active module and schema owners.
+Publishable releases require STAGED. An explicit receiver import denial still
+applies. Both a conventional source folder and an explicit manual selection
+go through destination validation. The retired `allowedDestinationRoles` field
+causes a configuration error even when its list is empty. The
+[owner regression](../../test/startupDestinationOwnership.test.js) exercises
+these boundaries with WCMS and nConfig.
 
 The manifest's destination applies to every included header target, not merely
 the release label. Before planning and again before executing a prepared plan,
@@ -289,8 +287,7 @@ provider directories. See the contract for the command and prerequisites.
 checks the secured sample catalogue and validation APIs using employee authority.
 Start the selected Platform and Staged runtimes through the project's topology
 tooling first. The suite never starts or stops servers. `--help` is inert.
-Application `dataPackages` in effective Platform profiles select the releases;
-the module allowlist ignores inactive applications but fails when nothing matches.
+The effective Platform preparation profile supplies enabled `DATA_RELEASE` steps for the selected modules and Staged receiver. An omitted step type defaults to `DATA_RELEASE`. BackOffice sends `GOVERNED_PUBLICATIONS` steps to the nPublish setup status or submit operation and routes `MEDIA_ASSET_MANIFEST` steps to Media. The nImport acceptance command selects only data imports and fails when none match. It authenticates through the shared acceptance transport and uses the selected Staged receiver’s verified HTTPS listener for signed catalogue, validation, installation and readback requests.
 Application data and fixture selections remain with their owners.
 
 The default is validation-only. `--execute-install` explicitly permits installation;
@@ -367,3 +364,10 @@ Public catalogue action eligibility is actor-bound through existing command rout
 Generic Media-backed file imports preserve every source row until validation.
 Repeated identities and owner-managed fields are reported by row. Direct
 installation applies the same validation before any record dispatch.
+
+## Receiver contribution defaults
+
+The [receiver default contract](import-release-contracts.md#receiver-contribution-defaults)
+separates inert source-owned bounded section lists from receiver admission. Reuse
+existing nConfig refs, keyed contributions and nImport validation; never infer
+selection of every installed/active release or promote EXPLICIT/Sample data.

@@ -9,5 +9,11 @@
 
  */
 
-/** @module visaProvider/config/postscripts @layer config @owner visaProvider */
+/**
+ * @module visaProvider/config/postscripts
+ * @description Reserves the extension point for visaProvider post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner visaProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

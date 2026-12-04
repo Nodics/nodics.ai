@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nToken/src/service/handler/defaultTokenHandlerService
  * @description Implements nToken default token handler service business behavior and extension logic.
  * @layer service
- * @owner nToken
+ * @owner token
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -45,17 +45,18 @@ module.exports = {
 
      *
 
-     * @param {*} request Method input.
+     * @param {*} request Model or direct service request.
+     * @param {Object} [context] Trusted save context when invoked as a model default.
 
      * @returns {*} Method result.
 
      */
 
-    generateToken: function (request) {
+    generateToken: function (request, context) {
         let _self = this;
         try {
-            let tokenConfig = CONFIG.get('token')[request.type];
-            let generatedToken = SERVICE[tokenConfig.tokenHandler]['generateToken'](request);
+            let tokenConfig = CONFIG.get('token', context ? context.tenant : request.tenant)?.[request.type];
+            let generatedToken = SERVICE[tokenConfig.tokenHandler]['generateToken'](request, context);
             _self.LOG.debug('Generated token for type: ', request.type);
             return String(generatedToken);
         } catch (error) {
@@ -65,14 +66,15 @@ module.exports = {
     /**
      * Executes generate expiry behavior.
      *
-     * @param {*} request Method input.
+     * @param {*} request Model or direct service request.
+     * @param {Object} [context] Trusted save context when invoked as a model default.
      * @returns {*} Method result.
      */
-    generateExpiry: function (request) {
+    generateExpiry: function (request, context) {
         let _self = this;
         try {
-            let tokenConfig = CONFIG.get('token')[request.type];
-            let life = SERVICE[tokenConfig.tokenHandler]['generateExpiry'](request);
+            let tokenConfig = CONFIG.get('token', context ? context.tenant : request.tenant)?.[request.type];
+            let life = SERVICE[tokenConfig.tokenHandler]['generateExpiry'](request, context);
             _self.LOG.debug('Token Expire at: ', life);
             return life;
         } catch (error) {

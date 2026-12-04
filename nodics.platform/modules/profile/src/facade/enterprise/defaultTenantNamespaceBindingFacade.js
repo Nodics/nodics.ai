@@ -12,6 +12,10 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 /** @module profile/facade/enterprise/DefaultTenantNamespaceBindingFacade @description Verifies actual retained bearer proof for local and HTTP namespace admission before Profile persistence. @layer facade @owner profile @override Preserve verified-token, deployment-grant and protected Tenant-owner boundaries. */
 module.exports = {
+  /** Routes the signed operator confirmation into the bearer-verifying Profile owner. */
+  successor: function (request, adopt) {
+    return SERVICE.DefaultTenantNamespaceSuccessorService.execute(request, adopt);
+  },
   /** Fixed proof-bound inventory; no browser selectors or generic query forwarding. */
   inventory: function (request) {
     return SERVICE.DefaultEnterpriseTenantProvisioningService.inventoryWithProof(request);

@@ -2,7 +2,7 @@
 
 ## Supported activation
 
-A runtime activates `nodics.engagement`; the group resolves all seven children in index order. A project may leave `engagement.capabilities.customerReview` disabled while retaining the stable package graph.
+A runtime that loads `nodics.engagement` resolves its seven declared children. Customer Review checks the routed tenant’s receiver approval for the public or signed operation. A deployment can explicitly disable `engagement.capabilities.customerReview` while keeping the same package graph.
 
 ## Supported customization
 
@@ -10,7 +10,7 @@ A customer project adds a later-loaded contact extension module and overrides on
 
 ## Safe Communication absence
 
-Before `nodics.communication` is restored, an accepted domain action must not claim delivery. `engagementComms` stays dormant or returns a recoverable deferred outcome without rolling back valid Engagement data.
+When the bridge is disabled, `engagementComms` returns `DEFERRED` with `BRIDGE_DISABLED`. If the selected Communication port is unavailable, it returns `DEFERRED` with `COMMUNICATION_UNAVAILABLE`. Both outcomes preserve the accepted Engagement record. Communication owns delivery evidence.
 
 ## Rejected designs
 

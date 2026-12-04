@@ -1,4 +1,4 @@
-# Payment Foundation Agent Contract
+# paymentCore Agent Contract
 
 Original reservation reconciliation calls Loyalty's protected exact-key decision
 owner; never dispatch AUTHORIZE again to discover its outcome. Canonical atomic DENIED/noEffects:true or the distinct proven
@@ -39,5 +39,16 @@ blocks historical cancellation cleanup. Never reconstruct it from current Cart,
 caller fields or balances; never relabel cancellation as DENIED or release seller
 listing content holds. Preserve original checkpoint/claim and monotonic CAS.
 
-Provider selection belongs to Payment Core. Preserve original provider identity for
-capture/recovery, fail closed on unbound selections, and retain offline maturity labels.
+Payment Core owns `commerce.payment.providerSelection`. Each provider owns its
+entry in `commerce.payment.providerBindings` and its new-payment admission.
+Capture, void and guarded recovery resolve the retained original method, provider
+and mode. Preserve stable keys, exact owner scope and offline maturity labels.
+A runtime can override only the inherited selection it needs to change.
+The `paymentCore` module and schema identities retain their existing ownership.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.paymentCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

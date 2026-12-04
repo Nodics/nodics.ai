@@ -27,9 +27,9 @@ platform-administrator authority; loyaltyApi remains transport only.
 }
 ```
 
-In addition to every native Super Admin, environment, POINT program and persistence
-gate below, `loyalty.enterpriseTestCredits.provisioningEnabled` must be exactly
-true (default false). Profile resolves the existing target Enterprise using the
+First provisioning requires the exact Wallet `enterpriseTestProvisioning`
+approval as well as the native Super Admin, environment, POINT program and
+persistence checks below. Profile resolves the existing target Enterprise using the
 original credential. The selector never changes the signed administrator's
 Enterprise or tenant. No amount, test marker, actor, wallet code, environment,
 transaction handle or additional payload field is accepted.
@@ -43,7 +43,11 @@ is the replay key: the first program/type/reason intent is retained for that tes
 wallet. This command cannot extend it to another program or change its reason.
 
 Exact replay returns CURRENT with the original actor and time, including after
-later credit/spending; it never resets counters. Existing ordinary/unmarked,
+later credit or spending. First use checks the current Program and Reward Type
+and records the approved precision. Replay validates the original precision and
+matching wallet and balance audit even if the Program later withdraws eligibility
+for new provisioning. It still requires current signed Super Admin authority,
+the selected test environment and the same qualified transaction owner. Existing ordinary/unmarked,
 foreign, ambiguous, partial or contradictory wallet/balance evidence refuses.
 There is no adoption, repair or relabeling branch. Lost acknowledgement requires
 the identical PUT. Unique code indexes and one qualified transaction protect
@@ -154,23 +158,36 @@ or enable funding:
 
 ```js
 enterpriseTestCredits: {
-  enabled: false,
-  provisioningEnabled: false,
-  allowedEnvironments: [],
+  enabled: null,
+  provisioningEnabled: null,
+  allowedEnvironments: null,
   maximumReasonLength: 500,
   platformAdministratorEvidencePath: '/identity/platform-administrator/evidence',
 },
 ```
 
-There is no inline production fallback. The reader validates the enabled value,
+An unset allowlist derives the exact selected environment only when its trusted
+deployment class is LOCAL. An explicit list still narrows admission, including
+an empty list to deny all environments. The reader validates the enabled value,
 DMS local `loyaltyWallet` ownership and explicit OPERATIONAL publication, unique
 bounded environment identifiers, positive integer
 reason limit and absolute owner path; absent/malformed/unselected configuration
-refuses. Customer/runtime configuration may carry only intentional overriding
-values, never copies of definitions/defaults. Programs carry business reward
-selections. Do not activate a test environment, grant permission or enable
-transactions as part of integrating these definitions. Existing framework
-`loyalty.transactions.moduleName` and Core amount defaults remain authoritative.
+refuses. Programs carry eligible reward types. For first use, adopt the exact
+`enterpriseTestFunding` or `enterpriseTestProvisioning` entry through the existing
+`RUNTIME_RECEIVER_APPROVALS` EXPLICIT Sample installer. Each entry identifies
+`enterpriseCode`, `programCode`, and `rewardTypeCode` in the exact signed tenant
+and Wallet receiver. Program eligibility, a previously seeded balance and the
+operator's native permission supply independent evidence.
+
+The signed tenant can deny an otherwise admitted environment or require an adopted approval. The deployment and tenant both have to permit legacy first use. The stricter reason limit applies, and both selections use the same Profile administrator evidence route. Each original-command check rereads these selections.
+
+An explicit false retains the deployment denial. An explicit true permits
+legacy first use only during acknowledged absence of that operation's approval.
+A current persisted snapshot governs when present. Revocation stops new writes
+while exact recorded replay still validates its original proof and data. New
+writes recheck approval before writes and transaction completion. The two stores
+do not provide a distributed lock. Existing Framework transaction and Core
+amount definitions stay authoritative.
 
 ## Integrated Schemas
 

@@ -9,10 +9,22 @@
 
  */
 
-/** @module bidding/nodics @description Declares the Bidding capability lifecycle. @layer module @owner bidding */
+/**
+ * @module bidding/nodics
+ * @description Declares the Bidding capability lifecycle.
+ * @layer module
+ * @owner bidding
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
 module.exports = {
-  /** Completes initialization without opening an additional resource. */
+  /**
+   * Completes initialization without opening an additional resource.
+   * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+   */
   init: function () { return Promise.resolve(true); },
-  /** Completes post-initialization after dependencies are available. */
+  /**
+   * Completes post-initialization after dependencies are available.
+   * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+   */
   postInit: function () { return Promise.resolve(true); },
 };

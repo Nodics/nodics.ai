@@ -1,10 +1,9 @@
 # loyaltyWallet Examples
 
-For a governed simulation deployment, override only
-`loyalty.partnerRewardConversion.enabled: true` and
-`loyalty.partnerRewardConversion.mock.enabled: true`; select `providerKey: "mock"`
-on the governed integration. Framework registration and other defaults are
-inherited, not copied. Use existing verified links and sample/test-only wallets.
+For a governed Local simulation, select `providerKey: "mock"` on the active
+integration and record the simulation and test-only markers and simulated
+binding references. Inherit the Wallet adaptor registration and defaults.
+Use existing verified links and sample/test-only wallets.
 To exercise a terminal refusal on a new quote, override `.mock.outcome` to
 `"NOT_CREDITED"`. Existing quotes keep their original outcomes.
 

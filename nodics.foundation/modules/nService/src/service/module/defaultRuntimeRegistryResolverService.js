@@ -45,7 +45,7 @@ module.exports = {
         this._owners = this._owners.filter(item => this.getOwnerKey(item) !== key);
         this._owners.push(normalized);
         this.refreshSnapshot(this._owners);
-        return normalized;
+        return this.normalizeOwner(normalized);
     },
 
     /** Replaces the resolver snapshot used by already-running runtimes between heartbeats. */
@@ -61,25 +61,26 @@ module.exports = {
     getSnapshot: function () {
         return {
             generatedAt: this._snapshot.generatedAt,
-            owners: (this._snapshot.owners || []).map(owner => Object.assign({}, owner))
+            owners: (this._snapshot.owners || []).map(owner => this.normalizeOwner(owner))
         };
     },
 
     /** Returns a defensive local owner snapshot. */
     getOwners: function () {
-        return this._owners.map(owner => Object.assign({}, owner));
+        return this._owners.map(owner => this.normalizeOwner(owner));
     },
 
     /** Builds one stable owner key from module and runtime-instance coordinates. */
     getOwnerKey: function (owner) {
-        return [
+        return JSON.stringify([
+            owner.projectCode || '',
             owner.moduleName,
             owner.instanceId || '',
             owner.environment || '',
             owner.server || '',
             owner.node || '',
             owner.endpoint || ''
-        ].join(':');
+        ]);
     },
 
     /** Converts one observed lease or static owner into the resolver's common shape. */
@@ -93,13 +94,14 @@ module.exports = {
             environment: owner.environment ? String(owner.environment) : undefined,
             server: owner.server ? String(owner.server) : undefined,
             node: owner.node ? String(owner.node) : undefined,
-            runtimeRole: owner.runtimeRole,
+            runtimeRole: structuredClone(owner.runtimeRole),
             endpoint: String(owner.endpoint),
+            ...(owner.httpsEndpoint ? { httpsEndpoint: String(owner.httpsEndpoint) } : {}),
             state: owner.state ? String(owner.state) : 'UP',
             lastSeenAt: owner.lastSeenAt,
             expiresAt: owner.expiresAt !== undefined ? Number(owner.expiresAt) : undefined,
             clientCallable: owner.clientCallable !== false,
-            authorityClaims: Array.isArray(owner.authorityClaims) ? owner.authorityClaims.slice() : []
+            authorityClaims: Array.isArray(owner.authorityClaims) ? structuredClone(owner.authorityClaims) : []
         };
     },
 
@@ -108,14 +110,14 @@ module.exports = {
         if (!owner || owner.moduleName !== options.moduleName || !owner.endpoint) return false;
         if (owner.clientCallable === false) return false;
         if (['DOWN', 'UNAVAILABLE', 'DRAINED'].includes(String(owner.state || '').toUpperCase())) return false;
-        if (owner.expiresAt !== undefined && Number(owner.expiresAt) <= Date.now()) return false;
+        if (owner.expiresAt !== undefined && (!Number.isFinite(Number(owner.expiresAt)) || Number(owner.expiresAt) <= Date.now())) return false;
         let authority = this.normalizeTargetAuthority(options.targetAuthority);
         if (authority.environment && String(authority.environment) !== String(owner.environment || '')) return false;
         if (authority.server && String(authority.server) !== String(owner.server || '')) return false;
         if (authority.node && String(authority.node) !== String(owner.node || '')) return false;
         if (authority.publication && authority.publication !== owner.runtimeRole?.publication) return false;
         if (options.connectionName && options.connectionName !== options.moduleName &&
-            owner.connectionName && owner.connectionName !== options.connectionName &&
+            (owner.connectionName || !authority.server) && owner.connectionName !== options.connectionName &&
             owner.server !== options.connectionName) {
             return false;
         }
@@ -167,7 +169,6 @@ module.exports = {
         if (registry && registry !== this && typeof registry.resolveRuntimeOwner === 'function') {
             return registry.resolveRuntimeOwner(options);
         }
-        let snapshot = this.getSnapshot();
-        return Promise.resolve(this.resolveFromOwners(options, snapshot.owners.length ? snapshot.owners : this._owners));
+        return Promise.resolve(this.resolveFromOwners(options, this.getSnapshot().owners));
     }
 };

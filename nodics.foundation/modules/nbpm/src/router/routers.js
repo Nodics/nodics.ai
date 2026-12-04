@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nbpm/src/router/routers
  * @description Defines nbpm route registration and HTTP exposure metadata.
  * @layer router
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -29,12 +29,10 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/system/workflow/to/schema',
                     body: {
-                        workflowCode: 'Code of the workflow needs to be triggered for this schema',
-                        schemaName: 'Name of schema',
-                        moduleName: 'Module Name of the schema'
+                        workflowCode: 'Workflow code for this schema binding',
+                        schemaName: 'Logical schema name',
+                        moduleName: 'Owning module when the schema name is ambiguous'
                     }
                 }
             },
@@ -48,11 +46,9 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PATCH',
-                    url: 'http://host:port/nodics/system/workflow/to/schema',
                     body: {
-                        query: 'Query to filter targetted items',
-                        model: 'Data to update'
+                        query: 'Selector for the workflow binding',
+                        model: 'Changes to the selected binding'
                     }
                 }
             }

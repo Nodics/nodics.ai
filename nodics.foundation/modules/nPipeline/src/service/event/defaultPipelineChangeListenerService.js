@@ -15,7 +15,7 @@
  * events. It adapts event callbacks into `DefaultPipelineService` registry
  * updates so behavior overrides can be applied without restarting every caller.
  * @layer service
- * @owner nPipeline
+ * @owner pipeline
  * @override Project modules may override this listener to add audit, approval,
  * rollback, or tenant filtering while preserving Node-style callback behavior.
  *
@@ -33,13 +33,13 @@ module.exports = {
      */
     handlePipelineChangeEvent: function (request, callback) {
         try {
-            SERVICE.DefaultPipelineService.handlePipelineChangeEvent(request).then(success => {
-                callback(null, { code: 'SUC_EVNT_00000', message: success });
-            }).catch(error => {
-                callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
+            return SERVICE.DefaultPipelineService.handlePipelineChangeEvent(request).then(success => {
+                return callback(null, { code: 'SUC_EVNT_00000', message: success });
+            }, error => {
+                return callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
             });
         } catch (error) {
-            callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
+            return callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
         }
     },
     /**
@@ -51,13 +51,13 @@ module.exports = {
      */
     handlePipelineRemovedEvent: function (request, callback) {
         try {
-            SERVICE.DefaultPipelineService.handlePipelineRemovedEvent(request).then(success => {
-                callback(null, { code: 'SUC_EVNT_00000', message: success });
-            }).catch(error => {
-                callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
+            return SERVICE.DefaultPipelineService.handlePipelineRemovedEvent(request).then(success => {
+                return callback(null, { code: 'SUC_EVNT_00000', message: success });
+            }, error => {
+                return callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
             });
         } catch (error) {
-            callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
+            return callback(new CLASSES.EventError(error, 'Unable to handle workflow2schema update handler', 'ERR_EVNT_00000'));
         }
     }
 };

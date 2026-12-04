@@ -9,10 +9,11 @@
 
  */
 
-/** @module loyaltyApi/src/router/appConfig @description Declares Loyalty API router application metadata. @layer router @owner loyaltyApi */
-module.exports = {
-    loyaltyApi: {
-        path: '/api/loyalty',
-        enabled: true
-    }
-};
+/**
+ * @module loyaltyApi/src/router/appConfig
+ * @description Reserves the loyaltyApi Express middleware contribution.
+ * @layer router
+ * @owner loyaltyApi
+ * @override A later active module can contribute application hooks through src/router/appConfig.js. Route admission remains independent.
+ */
+module.exports = {};

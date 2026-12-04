@@ -7,7 +7,7 @@ distribution checks. A copied admission, service label, caller projection or
 narrow the catalogue and is called through the effective service. See the
 [integration and recovery examples](../contracts/trusted-distribution-read-admission.md).
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Promotion Campaigns and Secure Coupon Issuance](../../data/docs-v001/records/documentation/promotionDocumentationRelease006ComponentData.js)
 
 For a selectable accelerator setup instruction and successful, rejected, retry,
 scale and later-layer examples, read the [owner contribution contract](../contracts/accelerator-setup-contributions.md).

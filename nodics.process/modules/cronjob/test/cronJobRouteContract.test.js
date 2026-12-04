@@ -25,6 +25,15 @@ const routerConfig = require('../src/router/routers');
 const cronJobController = 'DefaultCronJobController';
 const cronJobLifecyclePermission = 'cronjob.lifecycle.manage';
 const expectedRoutes = [
+    ...['approve', 'revoke', 'inspect'].map(action => ({
+        key: '/schedules/targets/' + action,
+        method: 'POST',
+        controller: 'DefaultCronJobScheduleDraftController',
+        operation: action + 'Target',
+        secured: true,
+        permission: cronJobLifecyclePermission,
+        apiExposure: 'processManagement'
+    })),
     { key: '/schedules/drafts/capabilities', method: 'GET', controller: 'DefaultCronJobScheduleDraftController', operation: 'capabilities', secured: true, permission: cronJobLifecyclePermission },
     { key: '/schedules/drafts/preview', method: 'POST', controller: 'DefaultCronJobScheduleDraftController', operation: 'preview', secured: true, permission: cronJobLifecyclePermission },
     { key: '/schedules/drafts', method: 'POST', controller: 'DefaultCronJobScheduleDraftController', operation: 'create', secured: true, permission: cronJobLifecyclePermission },
@@ -47,6 +56,36 @@ const expectedRoutes = [
 ];
 
 assertRouteContracts(routerConfig, expectedRoutes);
+require('node:test')('Cron target administration preserves standalone and shared exposure policy', t => {
+    const routerRoot = '../../../../nodics.foundation/modules/nRouter';
+    const pipeline = require(routerRoot + '/src/service/request/defaultRequestHandlerPipelineService');
+    const bindings = require('../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService');
+    const router = require(routerRoot + '/config/properties').apiExposure;
+    const cron = require('../config/properties').apiExposure;
+    const workflow = require('../../workflow/config/properties').apiExposure;
+    const previous = global.CONFIG;
+    t.after(() => { if (previous === undefined) delete global.CONFIG; else global.CONFIG = previous; });
+
+    let exposure = bindings.merge(router, cron);
+    global.CONFIG = { get: key => key === 'apiExposure' ? exposure : undefined };
+    const routes = routerConfig.cronjob.scheduleTargetAdmin;
+    assert.deepStrictEqual(Object.keys(routes).sort(), ['approve', 'inspect', 'revoke']);
+    for (const route of Object.values(routes)) {
+        assert.strictEqual(route.apiExposure, 'processManagement');
+        assert.deepStrictEqual(route.authTokenTypes, ['access']);
+        assert.deepStrictEqual(route.accessGroups, ['runtimeConfigAdminUserGroup', 'platformAdministratorUserGroup']);
+    }
+    const admitted = () => pipeline.isApiExposureEnabled(routes.approve.apiExposure);
+    assert.strictEqual(admitted(), true, 'standalone Cron inherits the router default');
+    exposure = bindings.merge(exposure, { default: { enabled: false } });
+    assert.strictEqual(admitted(), false, 'standalone Cron honors a closed common default');
+    exposure = bindings.merge(bindings.merge(router, cron), { unknown: { enabled: false } });
+    assert.strictEqual(admitted(), false, 'standalone Cron preserves an unknown-category denial');
+    exposure = bindings.merge(exposure, workflow);
+    assert.strictEqual(admitted(), true, 'Workflow supplies its own explicit enablement when loaded');
+    exposure = bindings.merge(exposure, { categories: { processManagement: { enabled: false } } });
+    assert.strictEqual(admitted(), false, 'explicit deployment denial still wins');
+});
 flattenRoutes(routerConfig).forEach(route => {
     const draftCapabilities = route.key === '/schedules/drafts/capabilities' &&
         route.controller === 'DefaultCronJobScheduleDraftController' && route.operation === 'capabilities';

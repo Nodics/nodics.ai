@@ -12,11 +12,13 @@
 /**
  * @module nTooling/service/command/defaultMcpRuntimeContextCommandService
  * @description Prints source-backed runtime hierarchy and override-path context for MCP clients.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Runtime-aware transport adapters may wrap this command, but effective runtime mutation must stay outside this explanatory surface.
  */
 const toolingCommandService = require('../defaultToolingCommandService');
+
+const commandDefaults = require('../../../config/properties').tooling.commands;
 
 module.exports = {
     /**
@@ -38,7 +40,7 @@ module.exports = {
      * @returns {Object} Runtime context service.
      */
     resolveService: function (context) {
-        return toolingCommandService.loadMergedService(context.home, context.command.service || 'defaultMcpRuntimeContextService');
+        return toolingCommandService.loadMergedService(context.home, context.command.service || commandDefaults['mcp:runtime-context'].service);
     },
 
     /**
@@ -50,6 +52,7 @@ module.exports = {
         const service = this.resolveService(context);
         const report = service.createRuntimeContext({
             home: context.home,
+            framework: context.frameworkHome,
             server: this.readOption(context.args, '--server', ''),
             path: this.readOption(context.args, '--path', '.')
         });

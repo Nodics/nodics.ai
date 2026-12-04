@@ -11,7 +11,14 @@
 
 'use strict';
 require("./runtimeEnums.js")();
-/** @module wasteReward/test/materialValue @description Focused immutable attribution, qualified payment and idempotent Loyalty release unit tests. No live funds or repositories. @owner wasteReward @layer test */
+/**
+ * @module wasteReward/test/materialValue
+ * @description Focused immutable attribution, qualified payment and idempotent Loyalty release unit tests.
+ *   No live funds or repositories.
+ * @layer test
+ * @owner wasteReward
+ * @override Extend the wasteReward test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const assessment = require('../src/service/defaultWasteMaterialValueAssessmentService');
@@ -152,6 +159,7 @@ beforeEach(() => {
     global.CONFIG = { get: () => settings };
     global.SERVICE = { ...f.services, DefaultWasteMaterialValueAssessmentService: assessment, DefaultWasteMaterialValueSettlementService: settlement,
         DefaultWasteMaterialValueReadAccessService: require('../src/service/defaultWasteMaterialValueReadAccessService'),
+        DefaultRuntimeReceiverApprovalService: fixture.absentReceiverApprovals,
         ValuationFixtureService: { readValuation: async () => structuredClone(valuation) },
         PaymentFixtureService: { readPayment: async () => structuredClone(payment) },
         DefaultModuleService: { invokeModule: async input => {
@@ -440,6 +448,146 @@ test('mock material activation, tenant, qualification and record kind gates fail
     settings.evidence.qualificationRef = ref('other');
     await assert.rejects(mock.assess(), { code: 'ERR_MATERIAL_VALUE_EVIDENCE' });
     assert.equal(f.calls.length, 0);
+});
+function installGovernedMock() {
+    const mock = installMock();
+    const service = require('../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService');
+    const schemas = require('../src/schemas/schemas').wasteReward;
+    const qualificationRef = mock.mock.reference('valuation');
+    const entry = {
+        valuationProviderService: 'DefaultWasteMaterialValueMockProviderService',
+        paymentProviderService: 'DefaultWasteMaterialValueMockProviderService',
+        qualificationRef,
+    };
+    const put = (code, evidence) => f.put('wasteMaterialValueMockEvidence', {
+        code, active: true, synthetic: true, qualificationRef, evidence
+    });
+    put('valuation', { ...valuation, kind: 'valuation' });
+    delete settings.mock;
+    settings.evidence = {};
+    const rows = new Map(), reads = [];
+    const receiver = { project: 'testProject', environment: 'nativeLocal', server: 'wasteServer',
+        moduleName: 'wasteReward', publication: 'OPERATIONAL', role: 'waste' };
+    global.CLASSES = { ...global.CLASSES, NodicsError: class extends Error {
+        constructor(code) { super(code); this.code = code; }
+    } };
+    global.NODICS = {
+        getModule: () => ({ rawSchema: schemas }),
+        getEnvironmentName: () => receiver.project,
+        getSelectedEnvironmentName: () => receiver.environment,
+        getServerName: () => receiver.server,
+    };
+    CONFIG.get = key => ({
+        environment: { class: 'LOCAL' },
+        runtimeRole: { code: receiver.role, publication: receiver.publication },
+        wasteMaterialValue: settings
+    })[key];
+    SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'wasteReward';
+    SERVICE.DefaultRuntimeReceiverApprovalService = service;
+    SERVICE.DefaultWasteRewardRuntimeReceiverApprovalService = {
+        get: async input => {
+            assert.equal(service.guardRead(input), true);
+            assert.equal(input.query.tenant, input.tenant);
+            assert.equal(input.options.skipItemCache, true);
+            reads.push(input.query.code);
+            const row = rows.get(input.query.code);
+            return { code: 'SUC_FIND_00000', count: Number(Boolean(row)), result: row ? [structuredClone(row)] : [] };
+        }
+    };
+    const source = { moduleName: 'simulationFixture', releaseCode: 'simulationFixture:approved',
+        version: '0.0.0', checksum: 'a'.repeat(64) };
+    const code = scope => 'receiver-approval-' + service.digest(['T', receiver, scope]);
+    const approve = (scope, entries = [entry]) => rows.set(code(scope), { code: code(scope), tenant: 'T',
+        receiver: { ...receiver }, scopeCode: scope, active: true, status: 'APPROVED', entries,
+        digest: service.digest(entries), adoptedBy: 'reviewed-user', adoptionSource: source });
+    const revoke = scope => Object.assign(rows.get(code(scope)), { active: false, status: 'REVOKED',
+        revokedBy: 'reviewed-user', revocationSource: source });
+    return { ...mock, put, approve, revoke, entry, code, reads };
+}
+test('governed simulation requires exact independent provider and synthetic approvals', async () => {
+    const mock = installGovernedMock();
+    mock.approve('mockEvidenceProvider');
+    await assert.rejects(mock.assess(), { code: 'ERR_MATERIAL_VALUE_UNAVAILABLE' });
+    mock.approve('syntheticEvidence', [{ ...mock.entry, paymentProviderService: 'UnexpectedService' }]);
+    await assert.rejects(mock.assess(), { code: 'ERR_MATERIAL_VALUE_UNAVAILABLE' });
+    mock.approve('syntheticEvidence', [{ ...mock.entry, qualificationRef: mock.mock.reference('different') }]);
+    await assert.rejects(mock.assess(), { code: 'ERR_MATERIAL_VALUE_UNAVAILABLE' });
+    assert.equal(f.calls.length, 0);
+    mock.approve('syntheticEvidence');
+    assert.equal((await assessment.evidenceSettings({ ...request({}), tenant: 'OTHER',
+        authData: { ...request({}).authData, tenant: 'OTHER' } })).evidence.qualificationRef, null);
+    await assert.rejects(assessment.evidenceSettings({ ...request({}), tenant: 'OTHER' }),
+        { code: 'ERR_MATERIAL_VALUE_UNAVAILABLE' });
+    const batch = await mock.assess();
+    assert.deepEqual(batch.qualificationRef, mock.entry.qualificationRef);
+    assert.deepEqual(batch.evidenceProviders, {
+        valuationProviderService: mock.entry.valuationProviderService, paymentProviderService: mock.entry.paymentProviderService
+    });
+    settings.mock = { enabled: true }; settings.evidence.allowSynthetic = true;
+    mock.revoke('mockEvidenceProvider');
+    await assert.rejects(mock.assess(), { code: 'ERR_MATERIAL_VALUE_UNAVAILABLE' });
+});
+test('frozen settlement needs synthetic approval only and completed replay needs neither scope', async () => {
+    const mock = installGovernedMock();
+    mock.approve('mockEvidenceProvider'); mock.approve('syntheticEvidence');
+    const batch = await mock.assess(), command = mock.command(batch);
+    cover(batch); mock.put('payment', { ...payment, kind: 'payment' });
+    loseCreditResponse = true;
+    await assert.rejects(settlement.release(command), /lost credit response/);
+    const frozen = f.get('wasteMaterialValueBatch', batch.code).releases[0];
+    assert.equal(frozen.status, 'CREDIT_PENDING');
+    mock.revoke('mockEvidenceProvider');
+    mock.reads.length = 0;
+    const done = await settlement.release(command);
+    assert.equal(done.status, 'COMPLETED');
+    assert.equal(done.operationKey, frozen.operationKey);
+    assert.ok(mock.reads.length > 0);
+    assert.ok(mock.reads.every(code => code === mock.code('syntheticEvidence')));
+    mock.revoke('syntheticEvidence');
+    mock.reads.length = 0;
+    assert.deepEqual(await settlement.release(command), done);
+    assert.deepEqual(mock.reads, []);
+    assert.equal(credits.size, 1);
+});
+test('mock admission revoked while checking a new payment claim prevents freezing the release', async () => {
+    const mock = installGovernedMock();
+    mock.approve('mockEvidenceProvider'); mock.approve('syntheticEvidence');
+    const batch = await mock.assess();
+    cover(batch); mock.put('payment', { ...payment, kind: 'payment' });
+    const claims = SERVICE.DefaultWasteMaterialValuePaymentClaimService, read = claims.get;
+    claims.get = async input => {
+        const result = await read(input);
+        mock.revoke('mockEvidenceProvider');
+        return result;
+    };
+    await assert.rejects(settlement.release(mock.command(batch)), { code: 'ERR_MATERIAL_VALUE_UNAVAILABLE' });
+    assert.equal(creditCalls.length, 0);
+    assert.equal(f.calls.some(row => row.schema === 'wasteMaterialValuePaymentClaim'), false);
+    assert.deepEqual(f.get('wasteMaterialValueBatch', batch.code).releases, []);
+});
+test('revoked synthetic consumption cannot resume a frozen payment through legacy flags', async () => {
+    const mock = installGovernedMock();
+    mock.approve('mockEvidenceProvider'); mock.approve('syntheticEvidence');
+    const batch = await mock.assess(), command = mock.command(batch);
+    cover(batch); mock.put('payment', { ...payment, kind: 'payment' });
+    loseCreditResponse = true;
+    await assert.rejects(settlement.release(command), /lost credit response/);
+    mock.revoke('syntheticEvidence');
+    settings.evidence.allowSynthetic = true;
+    await assert.rejects(settlement.release(command), { code: 'ERR_MATERIAL_VALUE_UNAVAILABLE' });
+    assert.equal(creditCalls.length, 1);
+    assert.equal(f.get('wasteMaterialValueBatch', batch.code).releases[0].status, 'CREDIT_PENDING');
+});
+test('qualified real evidence is independent of unavailable simulation approvals', async () => {
+    valuation.synthetic = false;
+    let reads = 0;
+    SERVICE.DefaultRuntimeReceiverApprovalService = { open: async () => { reads++; throw Error('unavailable'); } };
+    const batch = await assess();
+    assert.equal(batch.synthetic, false);
+    assert.equal(batch.evidenceProviders, undefined);
+    cover(batch); payment.synthetic = false;
+    assert.equal((await settlement.release(releaseRequest(batch))).status, 'COMPLETED');
+    assert.equal(reads, 0);
 });
 test('canonical earning must retain synthetic provenance before completion', async () => {
     const mock = installMock(), batch = await mock.assess();

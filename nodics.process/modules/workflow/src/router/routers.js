@@ -36,8 +36,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "List governed process definitions",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/definitions",
         },
       },
       getDefinition: {
@@ -53,8 +51,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Read one governed process definition",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/definitions/:definitionCode",
         },
       },
       createDefinition: {
@@ -71,8 +67,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Create a draft process definition after backend graph validation",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/definitions",
         },
       },
       updateDraft: {
@@ -88,8 +82,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Update only a draft process definition",
-          method: "PATCH",
-          url: "http://host:port/nodics/process/v0/definitions/:definitionCode/draft",
         },
       },
       validateDraft: {
@@ -105,8 +97,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Validate a draft process graph without publishing",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/definitions/:definitionCode/draft/validate",
         },
       },
       publishDraft: {
@@ -123,8 +113,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Publish a valid draft process definition as an immutable version",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/definitions/:definitionCode/draft/publish",
         },
       },
       prepareNextDraft: {
@@ -141,8 +129,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Prepare the next editable draft from the latest published process version",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/definitions/:definitionCode/draft/prepare",
         },
       },
       deleteOrArchive: {
@@ -159,8 +145,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Delete a draft definition or archive a published definition",
-          method: "DELETE",
-          url: "http://host:port/nodics/process/v0/definitions/:definitionCode",
         },
       },
       listVersions: {
@@ -177,8 +161,6 @@ module.exports = {
           requestType: "secured",
           message:
             "List immutable published versions for one process definition",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/definitions/:definitionCode/versions",
         },
       },
       inspectDefinitionCommand: {
@@ -218,6 +200,8 @@ module.exports = {
         accessGroups: ["userGroup"],
         permissionConfig: "authSecurity.internalToken.routePermission",
         apiExposure: "moduleInternal",
+        requestPrivacy: { sensitive: true },
+        cache: { enabled: false },
         key: "/instances/publication-approval",
         method: "POST",
         controller: "DefaultProcessOperationsController",
@@ -226,8 +210,6 @@ module.exports = {
           requestType: "internal",
           message:
             "Start the fixed CMS publication approval workflow from bounded context",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/instances/publication-approval",
         },
       },
       diagnosePublicationApproval: {
@@ -244,8 +226,6 @@ module.exports = {
           requestType: "internal",
           message:
             "Diagnose the fixed CMS publication approval workflow without mutating runtime state",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/instances/publication-approval/diagnose",
         },
       },
       startInstance: {
@@ -262,8 +242,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Start a published process definition and create the first runtime task when needed",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/instances",
         },
       },
       listInstances: {
@@ -279,8 +257,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "List governed process runtime instances",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/instances",
         },
       },
       getInstance: {
@@ -296,8 +272,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Read one governed process runtime instance",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/instances/:instanceCode",
         },
       },
       claimRemoteAction: {
@@ -336,8 +310,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Read process instance detail with tasks and audit timeline",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/instances/:instanceCode/detail",
         },
       },
       cancelInstance: {
@@ -353,8 +325,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Cancel a running or waiting process instance",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/instances/:instanceCode/cancel",
         },
       },
       retryInstance: {
@@ -370,8 +340,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Retry the failed ACTION for a governed process incident",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/instances/:instanceCode/retry",
         },
       },
       compensateInstance: {
@@ -388,8 +356,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Execute the failed node declarative domain compensation adapter",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/instances/:instanceCode/compensate",
         },
       },
       inspectInstanceCommand: {
@@ -417,8 +383,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "List Process-owned recovery incidents",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/incidents",
         },
       },
       getIncident: {
@@ -434,8 +398,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Read one Process-owned recovery incident",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/incidents/:incidentCode",
         },
       },
       listTasks: {
@@ -451,8 +413,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "List governed human workflow tasks",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/tasks",
         },
       },
       getTask: {
@@ -468,8 +428,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Read one governed human workflow task",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/tasks/:taskCode",
         },
       },
       readCmsPublicationReview: {
@@ -497,8 +455,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Claim an open process task",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/tasks/:taskCode/claim",
         },
       },
       inspectTaskCommand: {
@@ -514,8 +470,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Inspect an original human task command without replay",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/tasks/:taskCode/commands/:command/receipt/query",
         },
       },
       assignTask: {
@@ -531,8 +485,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Assign or reassign an open process task",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/tasks/:taskCode/assign",
         },
       },
       completeTask: {
@@ -548,8 +500,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Complete a process task and advance the instance",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/tasks/:taskCode/complete",
         },
       },
       cancelTask: {
@@ -566,8 +516,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Cancel a process task without cancelling the whole instance",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/tasks/:taskCode/cancel",
         },
       },
       listTriggers: {
@@ -584,8 +532,6 @@ module.exports = {
           requestType: "secured",
           message:
             "List Process-owned scheduled trigger metadata while Cron owns actual jobs",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/triggers",
         },
       },
       createTrigger: {
@@ -602,8 +548,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Create Process-owned trigger metadata for a published process",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/triggers",
         },
       },
       inspectTriggerCommand: {
@@ -619,8 +563,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Inspect an original trigger command without executing it",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/triggers/:triggerCode/commands/:command/receipt/query",
         },
       },
       updateTrigger: {
@@ -637,8 +579,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Update Process-owned trigger metadata without moving Cron job ownership",
-          method: "PATCH",
-          url: "http://host:port/nodics/process/v0/triggers/:triggerCode",
         },
       },
       archiveTrigger: {
@@ -654,8 +594,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Archive Process-owned trigger metadata",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/triggers/:triggerCode/archive",
         },
       },
       fireScheduledTrigger: {
@@ -683,8 +621,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Execute an active Process trigger and start the referenced process instance",
-          method: "POST",
-          url: "http://host:port/nodics/process/v0/triggers/:triggerCode/execute",
         },
       },
       listAuditEvents: {
@@ -700,8 +636,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "List bounded process audit events",
-          method: "GET",
-          url: "http://host:port/nodics/process/v0/audit-events",
         },
       },
     },

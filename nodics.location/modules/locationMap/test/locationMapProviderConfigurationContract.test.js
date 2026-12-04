@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module locationMap/test/locationMapProviderConfigurationContract @description Verifies Location Map owns schema-driven provider configuration and exposes only frontend-safe effective settings. @layer test @owner locationMap */
+/**
+ * @module locationMap/test/locationMapProviderConfigurationContract
+ * @description Verifies Location Map owns schema-driven provider configuration and exposes only
+ *   frontend-safe effective settings.
+ * @layer test
+ * @owner locationMap
+ * @override Extend the locationMap test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
@@ -60,6 +67,7 @@ assert.strictEqual(routers.reverseGeocode.key, '/location/maps/reverse-geocode')
 assert.strictEqual(routers.reverseGeocode.method, 'GET');
 assert.strictEqual(routers.reverseGeocode.permission, 'system.schema.view');
 
+const found = rows => ({ code: 'SUC_FIND_00000', count: rows.length, result: rows });
 const registered = [];
 const repositoryCalls = [];
 const externalRequests = [];
@@ -68,6 +76,7 @@ let configurationRecords = [Object.assign({}, seedConfigurations.record0, {
     publicAccessToken: 'pk.test-public-token',
     setupStatus: 'ACTIVE'
 })];
+global.UTILS = require(path.join(repositoryRoot, 'nodics.foundation/modules/nDatabase/database/src/utils/utils'));
 global.CONFIG = { get: key => require('../config/properties')[key] };
 global.SERVICE = {
     DefaultLocationMapPresentationService: require('../src/service/defaultLocationMapPresentationService'),
@@ -82,27 +91,24 @@ global.SERVICE = {
         get: function (request) {
             repositoryCalls.push({ operation: 'provider-get', request });
             assert.strictEqual(request.tenant, 'default');
+            const selected = request.query.code?.$in;
+            if (selected) {
+                assert.ok(selected.every(code => [providers.record0.code, providers.record1.code].includes(code)));
+                return Promise.resolve(found(providerRecords.filter(provider => selected.includes(provider.code))));
+            }
             assert.deepStrictEqual(request.query, { status: 'ACTIVE' });
-            return Promise.resolve({
-                records: providerRecords
-            });
+            return Promise.resolve(found(providerRecords.filter(provider => provider.status === 'ACTIVE')));
         }
     },
     DefaultLocationMapProviderConfigurationService: {
         get: function (request) {
             repositoryCalls.push({ operation: 'get', request });
             assert.strictEqual(request.tenant, 'default');
-            if (request.query.code) {
-                assert.strictEqual(request.query.code, 'SHARED_COLLECTION_CENTRE_MAP');
-            } else {
-                assert.deepStrictEqual(request.query, {
-                    usageCode: 'COLLECTION_CENTRE_MAP',
-                    ...(request.query.status ? {status: {$in:['ACTIVE','DRAFT','INACTIVE']}} : {})
-                });
-            }
-            return Promise.resolve({
-                records: configurationRecords
+            assert.deepStrictEqual(request.query, {
+                usageCode: 'COLLECTION_CENTRE_MAP',
+                ...(request.query.status ? { status: { $in: ['ACTIVE', 'DRAFT', 'INACTIVE'] } } : {})
             });
+            return Promise.resolve({ code: 'SUC_FIND_00000', count: configurationRecords.length, result: configurationRecords });
         },
         update: function (request) {
             repositoryCalls.push({ operation: 'update', request });
@@ -110,12 +116,16 @@ global.SERVICE = {
             assert.deepStrictEqual(request.query, { code: 'SHARED_COLLECTION_CENTRE_MAP', surfaceCode: 'SHARED', usageCode: 'COLLECTION_CENTRE_MAP', revision: configurationRecords[0].revision });
             assert.strictEqual(request.model.publicAccessToken, 'pk.updated-public-token');
             configurationRecords[0] = Object.assign({}, configurationRecords[0], request.model, {revision: (configurationRecords[0].revision || 0) + 1});
-            return Promise.resolve({ updated: 1 });
+            return Promise.resolve({ code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } });
         },
         save: function (request) {
             repositoryCalls.push({ operation: 'save', request });
             assert.strictEqual(request.tenant, 'default');
-            return Promise.resolve({ saved: 1 });
+            assert.deepStrictEqual(request.query, { code: 'SHARED_COLLECTION_CENTRE_MAP', surfaceCode: 'SHARED', usageCode: 'COLLECTION_CENTRE_MAP' });
+            assert.equal(Object.hasOwn(request.model, 'revision'), false);
+            const saved = { ...request.model, revision: 1 };
+            configurationRecords.push(saved);
+            return Promise.resolve({ code: 'SUC_SAVE_00000', result: saved });
         }
     },
     DefaultModuleService: {
@@ -239,6 +249,12 @@ service.getEffectiveConfiguration({
     assert(externalRequests.some(call => call.operation === 'fetch'), 'reverse geocode must use the shared Nodics external transport');
     assert(externalRequests.some(call => call.request.uri && call.request.uri.includes('nominatim.openstreetmap.org/reverse')), 'OSM reverse geocode URL must be used for the OSM renderer');
     assert(externalRequests.some(call => call.request.uri && call.request.uri.includes('accept-language=ar')), 'OSM reverse geocode URL must request the selected Axis locale');
+    configurationRecords = [];
+    return service.saveConfiguration({ tenant: 'default', payload: { ...seedConfigurations.record0, expectedRevision: 0 } });
+}).then(result => {
+    assert.equal(repositoryCalls.filter(call => call.operation === 'save').length, 1);
+    assert.equal(result.code, seedConfigurations.record0.code);
+    assert.equal(result.revision, 1);
     console.log('Location Map provider configuration contract validated');
 }).catch(error => {
     console.error(error);

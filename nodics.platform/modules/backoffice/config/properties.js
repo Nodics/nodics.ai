@@ -36,8 +36,6 @@ module.exports = {
         acceptance: {
             "capabilityRegistry": {
                 "requestTimeoutMs": 120000,
-                "foundationModule": "nodics.foundation",
-                "retiredModule": "nodics.core",
                 "functionalModule": "nodics.process",
                 "technicalModules": ["workflow", "cronjob"],
                 "runtime": {
@@ -47,7 +45,7 @@ module.exports = {
         },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       backoffice: {
         serviceNames: {
@@ -66,8 +64,13 @@ module.exports = {
       fallback: { $config: "context", name: "projectCode" },
     },
     projectRoot: { $config: "path", base: "project", relative: "" },
-    dataReleaseTimeoutMs: 120000,
+    dataReleaseTimeoutMs: 360000,
     preparationStepDefaults: { batchBoundaryBefore: false },
+    presentationDefaults: {
+      project: { kind: "PROJECT", activationPolicy: { approvalRequiredForOnline: true, sampleDataTrigger: "USER" } },
+      documentation: { kind: "DOCUMENTATION", category: "documentation", requiredServers: ["Platform", "WCMS Staged", "WCMS Online", "Process"],
+        activationPolicy: { approvalRequiredForOnline: true, requiredDataTrigger: "USER", sampleDataTrigger: "USER" } },
+    },
     readinessWorkers: 4,
     browserReadiness: { concurrency: 1, priorityBurst: 1 },
     planPresentation: {
@@ -79,14 +82,17 @@ module.exports = {
     },
     target: {
       moduleName: "cms",
+      // Historical setup profile digests include this target coordinate.
       connectionType: "abstract",
       publication: "STAGED",
       timeoutMs: 120000,
       maxAttempts: 1,
     },
     profiles: {},
+    preparationReleases: {},
   },
   backofficeFunctionalModuleActivationData: {
+    timeoutMs: 30000,
     modules: {},
   },
   backofficeFunctionalModuleCatalogue: {
@@ -126,19 +132,15 @@ module.exports = {
       expiredMessage: "Your session has expired. Sign in again to inspect saved records and retained checkpoints. Other unsaved edits may be lost. Submitted actions may have completed; inspect their status before trying again.",
     },
   },
-  backofficeLocalReset: {
+  backofficeReset: {
     enabled: false,
     environmentAllowlist: [],
     confirmation: "RESET_LOCAL_NODICS_DATA",
     maximumTargets: 16,
-    providers: [],
-    providerDefaults: {
-      moduleName: "system",
-    },
+    providerTimeoutMs: 30000,
   },
   backofficeRegistry: {
     documentationReaderSource: "framework",
-    enabled: true,
     leaseTtlMs: 30000,
     operationalStateTtlMs: 30000,
     sweepIntervalMs: 5000,
@@ -147,7 +149,12 @@ module.exports = {
       mode: "memory",
       moduleName: "backoffice",
       engineName: "redis",
-      keyPrefix: "registry:lease:",
+      keyPrefix: {
+        $config: "context",
+        name: "environmentCode",
+        suffix: ":registry:lease:",
+        fallback: "registry:lease:",
+      },
       maximumDecodedBytes: 16777216, // Derived immutable bytes only; every provider read remains fresh.
     },
     modulePermissions: {},
@@ -162,7 +169,6 @@ module.exports = {
         profile: "profile",
         cms: {
           moduleName: "cms",
-          server: "wcmsOnlineServer",
           runtimeRole: "ONLINE",
         },
       },
@@ -170,21 +176,9 @@ module.exports = {
         engagement: "engagementApi",
         editorial: {
           moduleName: "editorial",
-          server: "wcmsOnlineServer",
           runtimeRole: "ONLINE",
         },
         localization: "localizationApi",
-      },
-      uiComposition: {
-        site: "axisCmsSite",
-        catalog: "axisContentCatalog",
-        defaultPublicPage: "/login",
-        defaultAuthenticatedPage: "/dashboard",
-        locale: "en",
-        supportedLocales: ["en", "ar"],
-        fallbackLocales: ["en"],
-        channel: "web",
-        fallbackMode: "STATIC_RECOVERY_SHELL",
       },
     },
     discovery: {
@@ -194,7 +188,6 @@ module.exports = {
       maxResponseBytes: 5242880,
       maxPaths: 5000,
       maxOperations: 10000,
-      allowRedirects: false,
       allowedHosts: [],
     },
     availability: {
@@ -239,27 +232,15 @@ module.exports = {
       requireAcknowledgement: false,
     },
     administration: {
-      rejectServiceTokens: true,
-      requirePrincipal: true,
       refreshWindowMs: 60000,
       refreshMaxPerWindow: 5,
       idempotencyTtlMs: 60000,
       maxIdempotencyEntries: 1000,
     },
-    benchmark: {
-      registrationModules: 128,
-      registryLeases: 2000,
-      hostedModulesPerInstance: 64,
-      concurrentRefreshRequests: 32,
-      maxAdminResultPage: 100,
-      maxAdminStoreScans: 3,
-      maxAvailabilityProbesPerInstance: 1,
-      maxRefreshExecutionsPerIdempotencyKey: 1,
-    },
     operations: {
       requireDistributedStore: false,
       minimumSamples: 10,
-      production: {
+      hardening: {
         enabled: false,
         requireHttpsOnly: true,
         requireHostAllowlists: true,
@@ -398,12 +379,5 @@ module.exports = {
       "lastSeenAt",
       "backoffice",
     ],
-  },
-  apiExposure: {
-    categories: {
-      serviceRegistry: {
-        enabled: true,
-      },
-    },
   },
 };

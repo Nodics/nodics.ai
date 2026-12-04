@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nConfig/test/deploymentProjectionLifetime @description Verifies isolated CLI completion with retained handles and bounded failure output without loading runtime providers. @owner nConfig @layer test */
+/**
+ * @module nConfig/test/deploymentProjectionLifetime
+ * @description Verifies isolated CLI completion with retained handles and bounded failure output without loading runtime providers.
+ * @owner config
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");

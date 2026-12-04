@@ -14,6 +14,7 @@
  * @description Proves layered JavaScript source-key identity before persistence dispatch.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');

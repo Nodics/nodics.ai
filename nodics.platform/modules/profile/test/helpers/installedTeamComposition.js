@@ -15,6 +15,7 @@
  * @layer test
  * @owner profile
  * @sideEffects Explicit loopback opt-in writes only random fixture collections and exact namespaced Redis keys, then removes their records/keys.
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const assert = require("node:assert/strict");
 const { randomUUID, createHash } = require("node:crypto");
@@ -99,17 +100,15 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
       recoveryPresentation: { title: "Disposable fixture" },
     },
   };
-  global.CONFIG = {
-    get: (key) =>
-      ({
-        enterpriseManagement: policy,
-        accessPoints,
-        identityGovernance: identity,
-        "enterpriseManagement.teamAdministration.operatorRecoveryQualified": true,
-        defaultEnterprise: "platform",
-        profileModuleName: "profile",
-      })[key],
-  };
+  const Config = require(foundation + "nConfig/bin/config");
+  global.CONFIG = new Config();
+  CONFIG.setProperties({
+    enterpriseManagement: policy,
+    accessPoints,
+    identityGovernance: identity,
+    defaultEnterprise: "platform",
+    profileModuleName: "profile",
+  });
   global.SERVICE = {
     DefaultLoggerService: {
       createLogger: () => log,
@@ -155,6 +154,7 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
       ),
       LOG: log,
     },
+    DefaultSchemaUtilityService: require(foundation + "nDatabase/database/src/service/schema/defaultSchemaUtilityService"),
     DefaultPipelineService: {
       ...require(
         foundation + "nPipeline/src/service/pipeline/defaultPipelineService",
@@ -163,6 +163,9 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
     },
     // No deployed Profile hook set is claimed. Private owner guards execute at the fixed adapters below.
     DefaultDatabaseConfigurationService: {
+      isSafePublicScalar: require(
+        foundation + "nDatabase/database/src/service/config/defaultDatabaseConfigurationService",
+      ).isSafePublicScalar,
       getSchemaInterceptors: () => ({}),
       getSchemaValidators: () => ({}),
     },
@@ -275,6 +278,10 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
       foundation +
         "nDatabase/mongodb/src/service/model/defaultMongodbInstalledVersionMigrationService",
     );
+    const mongoOptions = require(foundation + "nDatabase/mongodb/config/properties").database.default.mongodb.options;
+    SERVICE[mongoOptions.modelHandler] = require(
+      foundation + "nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService",
+    );
     for (const kind of ["enterprise", "assignment"]) {
       const schema = {
         definition: {
@@ -307,7 +314,8 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
           schemaName: kind,
         },
         databaseOptions: {
-          defaultIndexes: ["_id"],
+          modelHandler: mongoOptions.modelHandler,
+          defaultIndexes: mongoOptions.defaultIndexes,
           modelRemoveOptions: { j: true },
           modelUpdateOptions: { upsert: false },
         },
@@ -359,6 +367,9 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
       },
     };
     SERVICE.DefaultPrincipalSecurityStampService = stampOwner;
+    SERVICE.DefaultSecuredRequestPipelineService = require(
+      foundation + "nRouter/src/service/request/defaultSecuredRequestPipelineService",
+    );
     SERVICE.DefaultEnterpriseRegistrationService = { ...registrationSource };
     SERVICE.DefaultEnterpriseManagementService = {
       commandDigest: (value) =>
@@ -405,10 +416,11 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
       const m = {
         ...membershipSource,
         authority: () => "fixture",
-        administrator: async (request, code) => {
+        verifyAuthenticatedActor: async (request) => {
           const identity = actors.get(request.authData);
           assert(
-            identity && identity.active && code === enterprise.code,
+            identity?.active && request.tenant === "fixture" && request.authData.tenant === request.tenant &&
+              request.authData.tokenType === "access" && request.authData.loginId === identity.id,
             "fixture actor denied",
           );
           return {
@@ -493,7 +505,7 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
             code: "SUC_FIND_00000",
             ...(await models.enterprise.getItems(request)),
           };
-          team.redactEnterprise(request, response);
+          team.redactEnterprise(request, response, models.enterprise);
           return response;
         },
         update: update("enterprise"),
@@ -514,7 +526,12 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
         update: update("assignment"),
       };
       const original = {
+        tenant: "fixture",
         authData: {
+          tenant: "fixture",
+          tokenType: "access",
+          loginId: "fixture-original",
+          permissions: ["profile.enterpriseAccess.assign"],
           principalType: "human",
           authenticationMethod: "PASSWORD",
           entCode: enterprise.code,
@@ -526,7 +543,12 @@ async function installedTeam(mongoEndpoint, redisEndpoint) {
         },
       };
       const operator = {
+        tenant: "fixture",
         authData: {
+          tenant: "fixture",
+          tokenType: "access",
+          loginId: "fixture-operator",
+          permissions: ["profile.enterpriseAccess.assign"],
           principalType: "human",
           authenticationMethod: "PASSWORD",
           entCode: "platform",

@@ -10,14 +10,13 @@
  */
 
 const ExcelJS = require('exceljs');
-const fs = require('fs');
-const util = require('util');
+const defaults = require('../../../config/properties').data.excelTypeParserOptions;
 
 /**
  * @module nodics.foundation/modules/nData/nImport/excelImport/src/service/init/defaultExcelFileDataProcessService
  * @description Implements nData default excel file data process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner excelImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -77,13 +76,11 @@ module.exports = {
      * @param {*} process Method input.
      * @returns {*} Method result.
      */
-    processDataChunk: function (request, response, process) {
+    processDataChunk: async function (request, response, process) {
         this.LOG.debug('Starting processing data chunks');
-        this.handleFiles(request, response, [].concat(request.files), 0).then(success => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        try { await this.handleFiles(request, response, [].concat(request.files), 0); }
+        catch (error) { return process.error(request, response, error); }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -110,9 +107,7 @@ module.exports = {
         return new Promise((resolve, reject) => {
             if (files.length > 0) {
                 let file = files.shift();
-                this.convertExcelFile(file, CONFIG.get('data').excelTypeParserOptions || {}).then(jsonData => {
-                    //console.log('======================== ');
-                    //console.log(util.inspect(jsonData, showHidden = false, depth = 8, colorize = true));
+                this.convertExcelFile(file, CONFIG.get('data', request.tenant)?.excelTypeParserOptions || {}).then(jsonData => {
                     request.models = jsonData;
                     if (SERVICE.DefaultImportDiagnosticsService) {
                         SERVICE.DefaultImportDiagnosticsService.increment(request, 'recordsRead', request.models.length);
@@ -143,43 +138,28 @@ module.exports = {
      * @param {*} parserOptions Excel parser options from layered configuration.
      * @returns {Promise<Array>} Parsed row models.
      */
-    convertExcelFile: function (file, parserOptions) {
-        return new Promise((resolve, reject) => {
-            let workbook = new ExcelJS.Workbook();
-            workbook.xlsx.readFile(file).then(() => {
-                let sheetIndex = parserOptions && parserOptions.sheet ? Number(parserOptions.sheet) : 1;
-                let worksheet = workbook.worksheets[sheetIndex - 1] || workbook.worksheets[0];
-                if (!worksheet) {
-                    resolve([]);
-                    return;
-                }
-                let headers = [];
-                let records = [];
-                worksheet.eachRow((row, rowNumber) => {
-                    let values = row.values.slice(1);
-                    if (rowNumber === 1) {
-                        headers = values.map(value => value === undefined || value === null ? '' : String(value).trim());
-                    } else {
-                        let record = {};
-                        values.forEach((value, valueIndex) => {
-                            let header = headers[valueIndex];
-                            if (!header) {
-                                return;
-                            }
-                            if ((value === undefined || value === null || value === '') && parserOptions.omitEmptyFields) {
-                                return;
-                            }
-                            record[header] = value && value.text ? value.text : value;
-                        });
-                        if (Object.keys(record).length > 0) {
-                            records.push(record);
-                        }
-                    }
-                });
-                resolve(records);
-            }).catch(error => {
-                reject(error);
+    convertExcelFile: async function (file, parserOptions = {}) {
+        const selected = parserOptions.sheet === undefined ? defaults.sheet : parserOptions.sheet;
+        const sheet = typeof selected === 'string' && selected.trim() ? Number(selected) : selected;
+        const omitEmpty = parserOptions.omitEmptyFields === undefined ? defaults.omitEmptyFields : parserOptions.omitEmptyFields;
+        if (!Number.isSafeInteger(sheet) || sheet < 1 || typeof omitEmpty !== 'boolean')
+            throw new Error('Invalid Excel import worksheet settings');
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.readFile(file);
+        const worksheet = workbook.worksheets[sheet - 1];
+        if (!worksheet) throw new Error('The selected Excel import worksheet is unavailable');
+        const headers = worksheet.getRow(1).values.slice(1).map(value => value == null ? '' : String(value).trim());
+        const records = [];
+        worksheet.eachRow((row, number) => {
+            if (number === 1) return;
+            const record = {};
+            row.values.slice(1).forEach((value, i) => {
+                const header = headers[i];
+                if (!header || (omitEmpty && (value == null || value === ''))) return;
+                Object.defineProperty(record, header, { value: value && value.text ? value.text : value, enumerable: true, writable: true, configurable: true });
             });
+            if (Object.keys(record).length) records.push(record);
         });
+        return records;
     }
 };

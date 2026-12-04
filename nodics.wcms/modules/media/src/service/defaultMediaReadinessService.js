@@ -16,6 +16,8 @@
  * @owner media
  * @override Domains may add collector evidence, but Media owns object/reference/physical lifecycle readiness.
  */
+const mediaPolicy = require('../utils/utils');
+
 module.exports = {
     /** Initializes the service. */
     init: function () { return Promise.resolve(true); },
@@ -43,18 +45,22 @@ module.exports = {
         if (!SERVICE.DefaultMediaService || typeof SERVICE.DefaultMediaService.get !== 'function') {
             return { providerAvailable: false, records: [] };
         }
+        const pageSize = mediaPolicy.mediaOperationalPageSize(request.limit);
         let response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-            query: Object.assign({ active: true }, request.mediaQuery || {}), searchOptions: { limit: Math.min(Number(request.limit || 100), 500) } });
-        return { providerAvailable: true, records: this.items(response) };
+            query: Object.assign({ active: true }, request.mediaQuery || {}), searchOptions: { pageNumber: 1, pageSize } });
+        return mediaPolicy.mediaPageConfirmed(response, response?.result, pageSize) ?
+            { providerAvailable: true, records: response.result } : { providerAvailable: false, records: [] };
     },
     /** Loads a bounded set of media references for readiness diagnostics. */
     mediaReferences: async function (request) {
         if (!SERVICE.DefaultMediaReferenceService || typeof SERVICE.DefaultMediaReferenceService.get !== 'function') {
             return { providerAvailable: false, records: [] };
         }
+        const pageSize = mediaPolicy.mediaOperationalPageSize(request.limit);
         let response = await SERVICE.DefaultMediaReferenceService.get({ tenant: request.tenant, authData: request.authData,
-            query: Object.assign({ active: true }, request.referenceQuery || {}), searchOptions: { limit: Math.min(Number(request.limit || 100), 500) } });
-        return { providerAvailable: true, records: this.items(response) };
+            query: Object.assign({ active: true }, request.referenceQuery || {}), searchOptions: { pageNumber: 1, pageSize } });
+        return mediaPolicy.mediaPageConfirmed(response, response?.result, pageSize) ?
+            { providerAvailable: true, records: response.result } : { providerAvailable: false, records: [] };
     },
     /** Builds read-only cleanup candidate evidence through the existing Media cleanup lifecycle contract. */
     cleanupPreview: async function (request) {

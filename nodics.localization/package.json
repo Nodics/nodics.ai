@@ -23,7 +23,7 @@
       "web": false
     },
     "extends": [
-      "nodics.foundation"
+      "foundation"
     ],
     "functionalModule": {
       "identity": "nodics.localization",
@@ -38,7 +38,7 @@
   ],
   "scripts": {
     "check:syntax": "find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n 50 node --check",
-    "test": "npm run check:syntax && node test/localizationCompositionContract.test.js && node test/localizationModuleMetadataContract.test.js && node test/localizationCustomizationContract.test.js && node test/localizationAdopterContributionContract.test.js && node test/localizationReleaseAcceptanceContract.test.js && npm --prefix modules/localizationCore test && npm --prefix modules/localizationApi test",
+    "test": "npm run check:syntax && node test/localizationCompositionContract.test.js && node test/localizationModuleMetadataContract.test.js && node test/localizationCustomizationContract.test.js && node test/localizationAdopterContributionContract.test.js && node test/localizationReleaseAcceptanceContract.test.js && node --test test/localizationTenantPolicyContract.test.js && npm --prefix modules/localizationCore test && npm --prefix modules/localizationApi test",
     "qualification:verify": "npm test"
   }
 }

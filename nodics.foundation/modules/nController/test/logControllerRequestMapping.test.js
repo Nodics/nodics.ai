@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nController/test/logControllerRequestMapping.test
+ * @description Verifies that log level, entity identity and caller scope reach the logging owner through its controller.
+ * @layer test
+ * @owner nController
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 // @nodics-capability-behavior @nodics-area system
@@ -42,6 +49,26 @@ const controller = require('../src/controller/log/defaultLogController');
     assert.strictEqual(request.logLevel, 'debug');
     assert.strictEqual(calls.length, 1);
     assert.strictEqual(calls[0], request);
+
+    const callbackFailure = new Error('downstream callback failed');
+    let deliveries = 0;
+    await assert.rejects(controller.changeLogLevel(request, (error, value) => {
+        deliveries++;
+        assert.ifError(error);
+        assert.strictEqual(value.code, 'SUC_SYS_00000');
+        throw callbackFailure;
+    }), error => error === callbackFailure);
+    assert.strictEqual(deliveries, 1);
+
+    const ownerFailure = new Error('log owner refused');
+    FACADE.DefaultLogFacade.changeLogLevel = async () => { throw ownerFailure; };
+    await assert.rejects(controller.changeLogLevel(request), error => error === ownerFailure);
+    await controller.changeLogLevel(request, (error, value) => {
+        deliveries++;
+        assert.strictEqual(error, ownerFailure);
+        assert.strictEqual(value, undefined);
+    });
+    assert.strictEqual(deliveries, 2);
 
     console.log('System log controller request mapping validated');
 })().catch((error) => {

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module pricing/test/pricingAdministrativeAuthoring @description Isolated native proof and real generated/versioned writer regressions; no live qualification. @layer test @owner pricing */
+/**
+ * @module pricing/test/pricingAdministrativeAuthoring
+ * @description Isolated native proof and real generated/versioned writer regressions; no live qualification.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), Module = require("node:module"), crypto = require("node:crypto");
 const _ = require("lodash");
@@ -49,10 +55,12 @@ function fixture(t) {
     isArray: Array.isArray, isObject: v => v !== null && typeof v === "object" };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || String(code)); this.code = code; } } };
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require('../../../../../test/helpers/policyRuntimeEnterprise').receiverFixture(),
     DefaultPricingAdministrativeAuthoringService: owner, DefaultExactAmountService: require("../src/service/defaultExactAmountService"),
     DefaultIdentityGovernanceService: require(foundation + "nAuth/src/service/identity/defaultIdentityGovernanceService"),
     DefaultSchemaAccessHandlerService: require(db + "src/service/schema/defaultSchemaAccessHandlerService"),
     DefaultRecordOwnershipPolicyService: require(db + "src/service/access/defaultRecordOwnershipPolicyService"),
+    DefaultPropertyInitialValueProviderService: require(db + "src/service/init/defaultPropertyInitialValueProviderService"),
     DefaultModelSaveInitializerService: writer, DefaultModelsGetInitializerService: reader,
     DefaultLoggerService: { assertSensitiveRequest() {} },
   };
@@ -130,6 +138,32 @@ test("native create uses the real generated service, versioned pipeline and immu
   assert.equal(f.proofs.length, 6);
   for (const p of f.proofs) assert.deepEqual(p.header, { Authorization: "Bearer native-test", "X-Enterprise-Code": "platform" });
   assert.equal((await f.read()).result.code, "new-price");
+});
+
+test("inherited Pricing qualification inspects installed tenant models before ordinary administrative writes", async t => {
+  const f = fixture(t);
+  f.config.pricing.publication.sourceVersioningQualified = null;
+  f.config.runtimeRole.publication = "STAGED";
+  f.config.apiExposure = { categories: { pricingPublicationAuthoring: { enabled: true } } };
+  UTILS.createModelName = name => name[0].toUpperCase() + name.slice(1) + "Model";
+  for (const model of Object.values(f.models)) Object.assign(model, { moduleName: "pricing", tenant: f.request.tenant });
+  let missingVersionCount = 1;
+  Object.assign(SERVICE, {
+    DefaultPricingPublicationService: require("../src/service/defaultPricingPublicationService"),
+    DefaultPublicationSourceReadinessService: require(foundation + "nPublish/src/service/defaultPublicationSourceReadinessService"),
+    DefaultRequestHandlerPipelineService: require(foundation + "nRouter/src/service/request/defaultRequestHandlerPipelineService"),
+    DefaultModelsUpdateInitializerService: require(foundation + "nService/vService/src/service/procs/update/defaultModelsUpdateInitializerService"),
+    DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({
+      versioned: true, recordCount: 1, missingVersionCount,
+      indexes: [{ key: { code: 1, versionId: 1 }, unique: true }],
+    }) },
+  });
+  SERVICE.DefaultModuleService.isLocalModuleActive = name => name === "pricing";
+  await assert.rejects(f.create(), { code: "ERR_PRICING_AUTHORING_STORAGE" });
+  assert.equal(f.history.priceRow.length, 0);
+  missingVersionCount = 0;
+  assert.equal((await f.create()).result.versionId, 0);
+  assert.equal(f.history.priceRow.length, 1);
 });
 
 test("actual MongoDB insert preparation mutates the writer model with ObjectId without contaminating expected fields", async t => {
@@ -215,6 +249,25 @@ test("lost save response is reconciled through read; repeated create cannot dupl
   f.request.httpRequest.body.command = command; f.hooks.afterSave = () => {};
   await assert.rejects(f.create()); assert.equal(f.history.priceRow.length, 1);
 });
+test("typed Profile lookup inherits the receiver, ignores unrelated transport fields and rejects invalid explicit peers", async t => {
+  const f = fixture(t), target = f.config.pricing.administrativeAuthoring.identityTarget;
+  assert.equal(Object.hasOwn(target, "connectionName"), false);
+  target.local = true;
+  await f.create();
+  assert.ok(f.proofs.length > 0);
+  for (const call of f.proofs) {
+    assert.equal(call.local, false); assert.equal(call.connectionName, undefined); assert.equal(call.moduleName, "profile");
+    assert.deepEqual(call.targetAuthority, { publication: "OPERATIONAL" });
+    assert.deepEqual(call.secureTransport, { required: true }); assert.equal(call.followRedirects, false);
+  }
+  const reads = f.proofs.length;
+  for (const invalid of [null, "", "  ", "default", "options"]) {
+    target.connectionName = invalid;
+    await assert.rejects(f.create());
+    assert.equal(f.proofs.length, reads);
+  }
+});
+
 test("customized Profile connection and decimal bound are effective owner properties", async t => {
   const f = fixture(t);
   Object.assign(f.config.pricing.administrativeAuthoring, { maximumDecimalLength: 3, timeoutMs: 1234 });
@@ -238,8 +291,11 @@ test("postwrite proof revocation returns no false success and exact read recover
 });
 test("read of absent row is confirmed null and failed provider responses never look empty", async t => {
   const f = fixture(t); assert.equal((await f.read()).result, null);
-  f.hooks.afterRead = (_i, r) => { r.success = false; };
-  await assert.rejects(f.read()); assert.equal(f.history.priceRow.length, 0);
+  for (const invalid of [{ success: false }, { failed: true }, { total: 5 }, { data: [] }]) {
+    f.hooks.afterRead = (_i, r) => Object.assign(r, invalid);
+    await assert.rejects(f.read());
+  }
+  assert.equal(f.history.priceRow.length, 0);
 });
 test("save failure markers refuse plausible persisted payload and do not retry", async t => {
   const f = fixture(t); f.hooks.afterSave = (_i, r) => { r.result.error = true; };
@@ -434,7 +490,9 @@ async function nativeRowLifecycleFixture(t) {
   const root = { ...base, code: "new-product", status: "ACTIVE", publicationReferences: { storeCode: "store", records: [reference] } };
   const scope = { tenant: "tenant-a", productCode: root.code, storeCode: "store" };
   const targetVersion = graph.hash({ scope, references: [{ schema: "product", code: root.code, versionId: 0, hash: graph.hash(root) }, reference].sort(graph.compareReferences) });
-  f.config.product = { publication: { maximumDependencies: 20 }, localization: { supportedLocales: ["en"], requiredLocales: ["en"] } };
+  f.config.product = structuredClone(require("../../product/config/properties").product);
+  f.config.product.publication.maximumDependencies = 20;
+  Object.assign(f.config.product.localization, { supportedLocales: ["en"], requiredLocales: ["en"] });
   f.config.runtimeRole.publication = "STAGED";
   const getModels = NODICS.getModels;
   NODICS.getModels = (module, tenant) => module === "product" ? {

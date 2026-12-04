@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/import/src/service/interceptor/import/defaultSampleImportInterceptorService
  * @description Implements nData default sample import interceptor service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

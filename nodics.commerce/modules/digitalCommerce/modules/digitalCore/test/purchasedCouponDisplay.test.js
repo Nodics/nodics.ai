@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module digitalCore/test/purchasedCouponDisplay.test
+ * @description Checks that purchased coupons display the retained offer name after acquisition.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
+
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');

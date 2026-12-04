@@ -21,7 +21,7 @@
  * persistence.
  * Inputs and outputs are specified on each exported member below.
  * Effects and failures remain in the existing owner flow; missing evidence is never synthetic success.
- * Exported members: context, commandStatus, recoverCompensation, resumeBundle, status, place.
+ * Exported members: context, commandStatus, recoverCompensation, resumeBundle, status, paymentMethods, place.
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
@@ -103,6 +103,10 @@ module.exports = {
     status: async function (request) {
         return SERVICE.DefaultCheckoutOperationService.status(await this.context(request));
     },
+    /** Projects available methods after current Profile and retained Cart merchant admission. */
+    paymentMethods: async function (request) {
+        return SERVICE.DefaultCheckoutPaymentAvailabilityService.read(await this.context(request));
+    },
     /**
      * Preserves canonical owner and separate actor through common placement.
      * @param {Object} request Original owner request with tenant, authData and operation selectors;
@@ -117,6 +121,9 @@ module.exports = {
      * evidence checks described above.
      */
     place: async function (request) {
-        return SERVICE.DefaultCheckoutOperationService.place(await this.context(request));
+        const place = async input => SERVICE.DefaultCheckoutOperationService.place(await this.context(input));
+        if (Object.hasOwn(request.payload || {}, 'shippingAddress'))
+            return SERVICE.DefaultCheckoutPlacementPortsService.withPrivateDeliveryInput(request, place);
+        return place(request);
     },
 };

@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module order/test/orderReverseSafetyContract @description Exercises generic reverse preflight refusal and immutable submission replay before owner side effects. @layer test @owner order */
+/**
+ * @module order/test/orderReverseSafetyContract
+ * @description Exercises generic reverse preflight refusal and immutable submission replay before owner side
+ *   effects.
+ * @layer test
+ * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultOrderLifecycleOperationService');
@@ -50,7 +57,7 @@ function fixture(type, evidence = {}) {
     SERVICE.DefaultOrderLifecycleRequestService = { get: async request => {
         assert.deepEqual(request.query, { code: 'case', tenant: 't', enterpriseCode: 'e' });
         assert.deepEqual(request.authData, accessFixture.identity.getSystemAuthData());
-        return { code: 'SUC_GET', result: [structuredClone(row)] };
+        return { code: 'SUC_FIND_00000', result: [structuredClone(row)] };
     } };
     return { calls, row: () => row, request: { tenant: 't', enterpriseCode: 'e', actorId: 'staff', requestCode: 'case', actionCode: 'APPROVE', payload: {},
         authData: accessFixture.employeeAuth({ tenant: 't', enterpriseCode: 'e', actorId: 'staff' }) } };
@@ -111,13 +118,111 @@ test('submission replay binds the original order type reason and selected quanti
     ]) await assert.rejects(service.create(changed), /original|intent|replay/i);
 });
 
+test('customer lifecycle creation requires conclusive original intent evidence before and after insert', async () => {
+    const customer = require('../src/facade/defaultOrderLifecycleFacade');
+    const caller = { tenant: 'customer-a', enterpriseCode: 'shop', ownerId: 'participant-a', actorRef: { code: 'participant-a' },
+        orderCode: 'order-a', idempotencyKey: 'intent-a', payload: { code: 'appeal-a', requestType: 'APPEAL', reasonCode: 'REVIEW' } };
+    const reads = [], writes = [];
+    let reply = { code: 'ERR_STORAGE', result: [] };
+    let saveResponse;
+    global.FACADE = { DefaultCartCustomerFacade: {
+        resolveContext: async (_request, permission) => {
+            assert.equal(permission, 'commerce.lifecycle.own.create');
+            return structuredClone(caller);
+        }
+    } };
+    const unique = { key: { tenant: 1, ownerId: 1, idempotencyKey: 1 }, unique: true,
+        partialFilterExpression: { 'evidence.submissionIntent': { $type: 'object' } } };
+    let installed = [];
+    const selected = { tenant: caller.tenant };
+    global.NODICS = { getModels(owner, tenant) {
+        assert.equal(owner, 'order'); assert.equal(tenant, caller.tenant); return { OrderLifecycleRequestModel: selected };
+    } };
+    global.UTILS = { ...global.UTILS, createModelName(schema) { assert.equal(schema, 'orderLifecycleRequest'); return 'OrderLifecycleRequestModel'; } };
+    global.SERVICE = {
+        DefaultDatabaseModelHandlerService: { async inspectIndexes(model) {
+            assert.equal(model, selected); return { versioned: false, indexes: installed };
+        } },
+        DefaultOrderLifecycleRepositoryService: repository, DefaultOrderLifecycleOperationService: service,
+        DefaultOrderOperationService: { orders: async () => [{ code: caller.orderCode, enterpriseCode: caller.enterpriseCode }] },
+        DefaultOrderLifecycleRequestService: {
+            get: async input => { reads.push(input); return reply; },
+            save: async input => { writes.push(input); return saveResponse || { code: 'SUC_SAVE', result: structuredClone(input.model) }; }
+        }
+    };
+    await assert.rejects(customer.create({}), /unconfirmed/);
+    assert.equal(writes.length, 0);
+    assert.equal(reads[0].tenant, caller.tenant);
+    assert.deepEqual(reads[0].searchOptions, { pageSize: 2, pageNumber: 1 });
+    assert.deepEqual(reads[0].query, { tenant: caller.tenant, ownerId: caller.ownerId, idempotencyKey: caller.idempotencyKey });
+    const scoped = { tenant: caller.tenant, ownerId: caller.ownerId, idempotencyKey: caller.idempotencyKey };
+    for (const result of [
+        { result: [], count: 1 },
+        { result: [{ ...scoped, tenant: 'another' }], count: 1 },
+        { result: [{ ...scoped, code: 'first' }, { ...scoped, code: 'second' }], count: 2 }
+    ]) {
+        reply = { code: 'SUC_FIND_00000', ...result };
+        await assert.rejects(customer.create({}), /unconfirmed|ambiguous/);
+    }
+    assert.equal(writes.length, 0);
+    reply = { code: 'SUC_FIND_00000', result: [], count: 0 };
+    for (const indexes of [[], [{ ...unique, unique: false }], [{ ...unique, key: { code: 1 } }],
+        [{ ...unique, partialFilterExpression: { active: true } }], [{ ...unique, sparse: true }],
+        [{ ...unique, expireAfterSeconds: 60 }], [{ ...unique, collation: { locale: 'en', strength: 1 } }]]) {
+        installed = indexes;
+        await assert.rejects(customer.create({}), /uniqueness is unconfirmed/); assert.equal(writes.length, 0);
+    }
+    installed = [unique];
+    saveResponse = { code: 'ERR_STORAGE', result: { code: 'appeal-a' } };
+    await assert.rejects(customer.create({}), /unconfirmed/);
+    assert.equal(writes.length, 1);
+    saveResponse = undefined;
+    const record = await customer.create({});
+    assert.deepEqual(writes[1].options, { insertOnly: true });
+    assert.equal(record.status, 'SUBMITTED');
+    assert.equal(record.tenant, caller.tenant);
+    reply = { code: 'SUC_FIND_00000', count: 1, result: [record] };
+    installed = []; // A historical replay performs no new insert.
+    assert.deepEqual(await customer.create({}), record);
+    assert.equal(writes.length, 2);
+});
+
+test('an uncertain insert reuses only independently confirmed original evidence', async () => {
+    const request = { tenant: 'tenant', enterpriseCode: 'ent', ownerId: 'participant', orderCode: 'order',
+        idempotencyKey: 'one', payload: { code: 'case', requestType: 'APPEAL' } };
+    const fault = new Error('insert response lost');
+    const owner = { ...service, serviceAuthData: () => ({ tenant: request.tenant }),
+        preview: async () => ({ tenant: request.tenant, enterpriseCode: request.enterpriseCode,
+            ownerId: request.ownerId, orderCode: request.orderCode, requestType: 'APPEAL' }) };
+    for (const mode of ['committed', 'differentIntent', 'absent', 'readFailed']) {
+        let count = 0, writes = 0, persisted;
+        owner.repository = () => ({
+            list: async (tenant, query, auth, limit) => {
+                assert.equal(tenant, request.tenant); assert.equal(auth.tenant, tenant); assert.equal(limit, 2);
+                assert.deepEqual(query, { ownerId: request.ownerId, idempotencyKey: request.idempotencyKey });
+                if (++count === 1 || mode === 'absent') return [];
+                if (mode === 'readFailed') throw new Error('read unavailable');
+                return [persisted];
+            },
+            save: async (_tenant, value) => {
+                writes++; persisted = structuredClone(value);
+                if (mode === 'differentIntent') persisted.evidence.submissionIntent.code = 'another-case';
+                throw fault;
+            }
+        });
+        if (mode === 'committed') assert.equal((await owner.create(request)).code, 'case');
+        else await assert.rejects(owner.create(request), error => error === fault);
+        assert.equal(count, 2); assert.equal(writes, 1);
+    }
+});
+
 /** Models the generated owner's acknowledged write and independent persisted readback. */
 function repositoryFixture() {
     const record = { tenant: 't', code: 'case', enterpriseCode: 'e', ownerId: 'buyer', orderCode: 'order', revision: 0, status: 'SUBMITTED' };
     const patch = { revision: 1, status: 'SUBMITTED', evidence: { execution: { status: 'BLOCKED' } } };
     const calls = { writes: [], reads: [] };
     const fixture = { record, patch, calls, acknowledgement: { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } },
-        readback: { code: 'SUC_GET', result: [{ ...record, ...patch }] } };
+        readback: { code: 'SUC_FIND_00000', result: [{ ...record, ...patch }] } };
     global.SERVICE = { DefaultOrderLifecycleRequestService: {
         update: async request => { calls.writes.push(request); return fixture.acknowledgement; },
         get: async request => { calls.reads.push(request); return fixture.readback; }
@@ -206,6 +311,12 @@ test('reverse orchestration requires explicit policy and approval decisions befo
     }
 });
 
+test('a failed lifecycle read or write cannot supply a Workbench row or recovery receipt', () => {
+    for (const result of [[{ code: 'original' }], { acknowledged: true, matchedCount: 1, modifiedCount: 1 }]) {
+        assert.throws(() => repository.confirmedResult({ code: 'SUC_TEST', failed: true, result }), /unconfirmed/);
+    }
+});
+
 test('reverse orchestration preflights owner functions before any irreversible step', async () => {
     for (const name of ['fulfillmentIntent', 'inventoryDisposition', 'paymentIntent', 'complete']) {
         const f = orchestrationFixture(); delete f.ports[name];
@@ -218,7 +329,8 @@ test('unconfirmed owner outcomes stop later owners and preserve the ambiguous ph
     const steps = ['FULFILLMENT', 'INVENTORY', 'PAYMENT'];
     for (const [index, name] of ['fulfillmentIntent', 'inventoryDisposition', 'paymentIntent'].entries()) {
         for (const value of [undefined, {}, { status: 'PENDING' }, { status: 'COMPLETED', error: 'refused' },
-            { status: 'COMPLETED', errors: ['refused'] }, { status: 'COMPLETED', acknowledged: false }]) {
+            { status: 'COMPLETED', errors: ['refused'] }, { status: 'COMPLETED', failed: true },
+            { status: 'REFUND_SUCCEEDED', transactionCode: 'original', failed: true }, { status: 'COMPLETED', acknowledged: false }]) {
             const f = orchestrationFixture(); f.ports[name] = async () => { f.calls.push(steps[index]); return value; };
             await assert.rejects(lifecycle.process(f.request, f.ports), /unconfirmed/i);
             assert.deepEqual(f.calls, steps.slice(0, index + 1));

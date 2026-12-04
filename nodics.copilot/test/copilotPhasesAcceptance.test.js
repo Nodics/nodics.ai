@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module nodics.copilot/test/copilotPhasesAcceptance.test
+ * @description Checks early Copilot module identity, request context and provider safety together.
+ * @layer test
+ * @owner nodics.copilot
+ * @override Extend the nodics.copilot test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -19,7 +27,7 @@ const load = (relative) => require(path.join(moduleRoot, relative));
 
 test("Phase 0-2: module identity, request context, and provider safety are explicit", async () => {
   const metadata = require("../package.json");
-  assert.deepEqual(metadata.nodics.extends, ["nodics.foundation"]);
+  assert.deepEqual(metadata.nodics.extends, ["foundation"]);
   const requestService = load(
     "copilotCore/src/service/defaultCopilotRequestService",
   );
@@ -277,18 +285,29 @@ test("conversation titles describe the first request without exposing internal i
   assert.equal(conversations.titleFromMessage("x".repeat(80)).length, 64);
 });
 
-test("Axis capability is module owned and API responses use the standard data envelope", async () => {
+test("Axis capability is module owned and API responses use the standard data envelope", async (t) => {
+  const previous = { config: global.CONFIG, service: global.SERVICE };
+  t.after(() => {
+    global.CONFIG = previous.config;
+    global.SERVICE = previous.service;
+  });
+  const defaults = load("copilotApi/config/properties").copilot;
+  const configuration = { ...defaults, api: { ...defaults.api } };
+  global.CONFIG = { get: key => key === "copilot" ? configuration : undefined };
   const capability = load(
     "copilotApi/src/service/defaultCopilotBackofficeCapabilityService",
   );
+  assert.equal(capability.getCapability().enabled, false);
+  configuration.api.enabled = true;
   const metadata = capability.getCapability();
+  assert.equal(metadata.enabled, true);
   assert.equal(metadata.navigation[0].id, "copilot-workspace");
   assert.equal(
     metadata.navigation[0].backendWorkspace.workspaceCode,
     "copilot.workspace",
   );
   assert.equal(metadata.navigation[0].route, "/copilot");
-  assert.equal(metadata.navigation[1].label, "Copilot Conversation");
+  assert.equal(metadata.navigation[1].label, "Ask Copilot");
   assert.equal(metadata.navigation[1].route, "/assistant");
   assert.equal(metadata.navigation[0].group.id, "ai-copilot");
   assert.equal(metadata.navigation[0].group.label, "AI & Copilot");
@@ -303,15 +322,11 @@ test("Axis capability is module owned and API responses use the standard data en
       createConversation: () => ({ conversation: { conversationCode: "c1" } }),
     },
   };
-  try {
-    const facade = load("copilotApi/src/facade/defaultCopilotFacade");
-    assert.deepEqual(await facade.createConversation({}), {
-      code: "SUC_SYS_00000",
-      data: { conversation: { conversationCode: "c1" } },
-    });
-  } finally {
-    delete global.SERVICE;
-  }
+  const facade = load("copilotApi/src/facade/defaultCopilotFacade");
+  assert.deepEqual(await facade.createConversation({}), {
+    code: "SUC_SYS_00000",
+    data: { conversation: { conversationCode: "c1" } },
+  });
 });
 
 test("Axis turns retrieve authorized evidence before invoking the provider and preserve citations", async () => {
@@ -337,38 +352,60 @@ test("Axis turns retrieve authorized evidence before invoking the provider and p
     events: new Map(),
     idempotency: new Map(),
   };
-  global.CONFIG = {
-    get: () => ({
-      core: {
-        maximumMessageCharacters: 32000,
-        systemPrompt: "Nodics system prompt",
-      },
-      api: { enabled: true },
-      conversation: {
-        storage: "VOLATILE_LOCAL",
-        allowVolatileLocalStorage: true,
-      },
-      knowledge: { retrieval: { enabled: true, defaultSize: 5 } },
-      providers: { enabled: true },
-    }),
+  const configured = {
+    core: {
+      maximumMessageCharacters: 32000,
+      systemPrompt: "Nodics system prompt",
+    },
+    api: { enabled: true },
+    conversation: {
+      storage: "VOLATILE_LOCAL",
+      allowVolatileLocalStorage: true,
+    },
+    knowledge: { retrieval: { defaultSize: 5 } },
   };
+  global.CONFIG = { get: key => key === "copilot" ? configured : undefined };
+  const adoptedGroups = { enabled: false };
+  const knowledgeRuntime = load("copilotKnowledge/src/service/defaultCopilotKnowledgeRuntimeService");
+  let selectedGroups;
   global.SERVICE = {
+    DefaultCopilotPolicyService: load("copilotPolicy/src/service/defaultCopilotPolicyService"),
+    DefaultCopilotKnowledgeDefinitionService: {
+      migratedConfiguration: async (request, configuration) => {
+        assert.equal(request.tenant, "default");
+        return {
+          ...configuration,
+          knowledge: {
+            ...configuration.knowledge,
+            groups: adoptedGroups,
+            retrieval: { ...configuration.knowledge.retrieval, enabled: true },
+          },
+        };
+      },
+      evidenceSources: async () => [],
+    },
     DefaultCopilotConversationService: conversations,
     DefaultCopilotRequestService: load(
       "copilotCore/src/service/defaultCopilotRequestService",
     ),
     DefaultCopilotKnowledgeRuntimeService: {
-      search: async () => ({
-        evidence: [
-          {
+      ...knowledgeRuntime,
+      searchRegistered: async (request) => {
+        assert.equal(request.indexTenant, request.securityContext.tenant);
+        assert.equal(request.securityContext.enterprise, "enterprise");
+        selectedGroups = request.knowledgeGroupCodes;
+        if (!request.securityContext.permissions.includes("copilot.knowledge.internal.read"))
+          return { evidence: [], citations: [], insufficientEvidence: true };
+        return {
+          evidence: [{
             id: "source-1",
             title: "Nodics Framework",
             excerpt: "Nodics is a modular enterprise application framework.",
-          },
-        ],
-        citations: [citation],
-        insufficientEvidence: false,
-      }),
+          }],
+          citations: [citation],
+          insufficientEvidence: false,
+        };
+      },
     },
     DefaultCopilotProviderService: {
       invoke: async (request) => {
@@ -386,6 +423,7 @@ test("Axis turns retrieve authorized evidence before invoking the provider and p
       tenant: "default",
       authData: {
         loginId: "admin",
+        enterpriseCode: "enterprise",
         permissions: ["copilot.knowledge.internal.read"],
       },
     };
@@ -413,18 +451,17 @@ test("Axis turns retrieve authorized evidence before invoking the provider and p
         role: "assistant",
         content: "PRIOR_RESTRICTED_MARKER",
         sequence: 100,
+        providerContextEligible: true,
+        turnCode: "earlier-turn",
       });
-    const configured = global.CONFIG.get();
-    configured.knowledge.groups = { enabled: true };
-    global.CONFIG.get = () => configured;
-    const search = global.SERVICE.DefaultCopilotKnowledgeRuntimeService.search;
-    let selectedGroups;
-    global.SERVICE.DefaultCopilotKnowledgeRuntimeService.search = async (
-      request,
-    ) => {
-      selectedGroups = request.knowledgeGroupCodes;
-      return search(request);
-    };
+    adoptedGroups.enabled = true;
+    await orchestration.submitTurn({
+      ...identity, conversationCode: created.conversation.conversationCode,
+      idempotencyKey: "assigned-groups", message: "Explain the framework?",
+    });
+    assert.equal(selectedGroups, undefined);
+    assert.equal(providerRequest.messages.length, 3);
+    assert.doesNotMatch(JSON.stringify(providerRequest), /PRIOR_RESTRICTED_MARKER/);
     await orchestration.submitTurn({
       ...identity,
       conversationCode: created.conversation.conversationCode,
@@ -439,7 +476,7 @@ test("Axis turns retrieve authorized evidence before invoking the provider and p
       /PRIOR_RESTRICTED_MARKER/,
     );
     configured.conversation.recording = { enabled: false, version: "2" };
-    configured.knowledge.groups.enabled = false;
+    adoptedGroups.enabled = false;
     const privateInput = {
       ...identity,
       conversationCode: created.conversation.conversationCode,
@@ -468,6 +505,13 @@ test("Axis turns retrieve authorized evidence before invoking the provider and p
     const priorRequest = providerRequest;
     const repeated = await orchestration.submitTurn(privateInput);
     assert.deepEqual(repeated.delivery.events, []);
+    assert.equal(providerRequest, priorRequest);
+    const denied = await orchestration.submitTurn({
+      ...privateInput,
+      authData: { ...identity.authData, permissions: [] },
+      idempotencyKey: "no-authorized-evidence",
+    });
+    assert.equal(denied.insufficientEvidence, true);
     assert.equal(providerRequest, priorRequest);
   } finally {
     global.SERVICE = originalService;
@@ -609,7 +653,7 @@ test("workbench mutations cross the runtime boundary through the owning secured 
       },
       {
         connectionName: "commerceStaged",
-        targetAuthority: { runtimeRole: "COMMERCE_STAGED" },
+        targetAuthority: { publication: "STAGED" },
       },
       "product",
       "product",
@@ -647,7 +691,7 @@ test("PriceRow creation uses the canonical lowercase resource and propagates rej
         assert.equal(options.apiName, "/pricerow");
         assert.equal(options.methodName, "PUT");
         assert.deepEqual(options.request, { code: "ROW-ONE" });
-        assert.equal(options.targetAuthority.runtimeRole, "COMMERCE_STAGED");
+        assert.equal(options.targetAuthority.publication, "STAGED");
         throw rejection;
       },
     },
@@ -662,7 +706,7 @@ test("PriceRow creation uses the canonical lowercase resource and propagates rej
         },
         {
           connectionName: "selected",
-          targetAuthority: { runtimeRole: "COMMERCE_STAGED" },
+          targetAuthority: { publication: "STAGED" },
         },
         "regionalPricing",
         "priceRow",

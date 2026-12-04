@@ -9,10 +9,19 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationWorkflowService.test
+ * @description Exercises publication approval requests and immutable CMS delivery through the selected
+ *   Process workflow.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Validates bounded, authenticated, idempotent Staged-to-Process approval submission. */
 const assert = require('assert');
 const publicationDefaults = require('../config/properties').cms.publication;
-assert.strictEqual(publicationDefaults.enabled, false, 'Publication remains opt-in');
+assert.strictEqual(publicationDefaults.enabled, null, 'The exact receiver approval governs immutable delivery');
 assert.strictEqual(publicationDefaults.workflow.target.connectionName, null, 'Deployment chooses Process connection');
 assert.strictEqual(publicationDefaults.target.connectionName, null, 'Deployment chooses Online connection');
 class NodicsError extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -35,7 +44,9 @@ const request = { tenant: 'default', environment: 'local', correlationId: 'corre
     authData: { loginId: 'creator-a', tenant: 'default', enterpriseCode: 'enterprise-a' } };
 const publication = { code: 'home-v2', revision: 4, sourceVersion: '0', tenantCode: 'default',
     enterpriseCode: 'enterprise-a', profileCode: 'nexus', siteCode: 'site', catalogCode: 'catalog' };
-service.requestApproval(publication, request).then(result => {
+service.requestApproval(publication, request).then(async result => {
+    const delivery = require('../src/service/delivery/defaultCmsDeliveryService');
+    assert.strictEqual(await delivery.immutableDelivery(request), false, 'Without receiver admission or an explicit opt-in the source remains mutable');
     assert.strictEqual(result.instance.code, 'approval-1');
     assert.deepStrictEqual(descriptor.targetAuthority, { publication: 'OPERATIONAL' });
     assert.strictEqual(descriptor.connectionName, 'process');
@@ -51,6 +62,30 @@ service.requestApproval(publication, request).then(result => {
         /tenant scope is invalid/);
     assert.throws(() => service.requestApproval(Object.assign({}, publication, { enterpriseCode: 'enterprise-b' }), request),
         /enterprise scope is invalid/);
+    const native = {...request, authData:{ tokenType:'access', principalType:'human', loginId:'creator-a',
+        principalId:'employee-code', tenant:'default', entCode:'enterprise-a' },
+        httpRequest:{headers:{ authorization:'Bearer employee-original' },body:{requestedBy:'forged'}}};
+    const pending = {...publication, state:'PENDING_APPROVAL', requestedBy:'employee-code'};
+    pending.workflowRef = service.reference(pending);
+    SERVICE.DefaultPublicationLifecycleService = {getActor: r => r.authData.principalId};
+    const evidence = service.approvalEvidence(pending,native);
+    assert.deepEqual(evidence.cmsEmployee, {requestedBy:'creator-a',requestedActor:'employee-code',
+        tenantCode:'default',enterpriseCode:'enterprise-a'});
+    pending.auditTrail = [{toState:'PENDING_APPROVAL', revision:pending.revision,
+        details:{workflow:{instanceCode:pending.workflowRef,...evidence}}}];
+    await service.requestApproval(pending,native);
+    assert.equal(descriptor.header.Authorization,'Bearer service-token');
+    assert.equal(descriptor.header.accesstoken,undefined);
+    assert.equal(descriptor.requestBody.authToken,'employee-original');
+    assert.equal(descriptor.requestBody.requestedBy,'creator-a');
+    assert.equal(descriptor.requestBody.enterpriseCode,'enterprise-a');
+    assert.equal(JSON.stringify([evidence,pending]).includes('employee-original'),false);
+    const duplicate={...pending,auditTrail:[...pending.auditTrail,...pending.auditTrail]};
+    assert.throws(()=>service.requestApproval(duplicate,native),{code:'ERR_PUB_00004'});
+    for(const change of [{entCode:'other'},{tenant:'other'},{loginId:'other'},{tokenType:'service'}]) {
+        assert.throws(()=>service.requestApproval(pending,{...native,authData:{...native.authData,...change}}));
+    }
+    assert.throws(()=>service.approvalEvidence(pending,{...native,httpRequest:{headers:{}}}),{code:'ERR_AUTH_00003'});
     role = 'ONLINE';
     assert.throws(() => service.requestApproval(publication, request), /only from CMS Staged/);
     console.log('CMS publication workflow submission validated');

@@ -11,6 +11,7 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+const { getModuleClientTarget } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 const failures = new WeakMap();
 /** @module promotion/service/defaultPromotionPricedTransactionAdapterService @description Resolves canonical native basket pricing via the Pricing owner and computes only retained coupon monetary rights. @layer service @owner promotion @override Later layers may select a true POS evidence owner; never accept buyer amounts or remove source membership. */
@@ -25,7 +26,7 @@ module.exports = {
   evaluate: async function (r) {
     try {
       const privateRequest = { tenant: r.tenant };
-      const snapshot = structuredClone(r), policy = structuredClone(CONFIG.get("promotion")?.merchantBenefits?.pricedSource);
+      const snapshot = structuredClone(r), policy = structuredClone(CONFIG.get("promotion", r.tenant)?.merchantBenefits?.pricedSource);
       if (
         typeof SERVICE.DefaultLoggerService?.runSensitiveOperation !==
         "function"
@@ -35,7 +36,7 @@ module.exports = {
         privateRequest,
         () => {
           if (!isDeepStrictEqual(r, snapshot) ||
-              !isDeepStrictEqual(CONFIG.get("promotion")?.merchantBenefits?.pricedSource, policy)) this.fail();
+              !isDeepStrictEqual(CONFIG.get("promotion", r.tenant)?.merchantBenefits?.pricedSource, policy)) this.fail();
           return this.evaluatePrivate(r, privateRequest);
         },
       );
@@ -58,11 +59,12 @@ module.exports = {
         ) !== true
       )
         this.fail();
-      const p = CONFIG.get("promotion")?.merchantBenefits?.pricedSource;
+      const p = CONFIG.get("promotion", r.tenant)?.merchantBenefits?.pricedSource;
       const policy = structuredClone(p);
+      const client = getModuleClientTarget("pricing", p);
       if (
         p?.qualified !== true ||
-        !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(p.connectionName || "") ||
+        !client || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(client.connectionName) ||
         !Number.isSafeInteger(p.timeoutMilliseconds) ||
         p.timeoutMilliseconds < 1 ||
         p.timeoutMilliseconds > 60000 ||
@@ -92,8 +94,7 @@ module.exports = {
       stage = "PRICED_TRANSPORT";
       let value = await SERVICE.DefaultModuleService.invokeModule({
         local: false,
-        moduleName: "pricing",
-        connectionName: p.connectionName,
+        ...client,
         tenant: r.tenant,
         request: privateRequest,
         targetAuthority: { publication: "OPERATIONAL" },
@@ -117,21 +118,19 @@ module.exports = {
       });
       stage = "PRICED_RESULT";
       if (!isDeepStrictEqual(original, snapshot) ||
-          !isDeepStrictEqual(CONFIG.get("promotion")?.merchantBenefits?.pricedSource, policy) ||
+          !isDeepStrictEqual(CONFIG.get("promotion", r.tenant)?.merchantBenefits?.pricedSource, policy) ||
           privateRequest.tenant !== r.tenant ||
           SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(privateRequest) !== true) this.fail();
-      for (let depth = 0; depth < 7 && value; depth++) {
-        if (
-          value.success === false ||
-          value.error ||
-          /^ERR_/.test(value.code || "") ||
-          (value.errors &&
-            (!Array.isArray(value.errors) || value.errors.length))
-        )
+      for (let depth = 0; ; depth++) {
+        if (!value || typeof value !== "object" || Array.isArray(value) ||
+            value.success === false || value.failed === true || value.acknowledged === false ||
+            value.error || /^ERR_/.test(value.code || "") ||
+            (value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length)))
           this.fail();
-        if (value.data !== undefined) value = value.data;
-        else if (value.result !== undefined) value = value.result;
-        else break;
+        const data = value.data !== undefined, result = value.result !== undefined;
+        if (!data && !result) break;
+        if (depth >= 7 || (data && result)) this.fail();
+        value = data ? value.data : value.result;
       }
       if (
         value?.contractVersion !== 1 ||

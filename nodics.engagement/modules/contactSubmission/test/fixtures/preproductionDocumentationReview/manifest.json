@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "contactSubmission",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "contactSubmission",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "ab98cbac76403080f2c9edb1eb7e4183ed364a65300cda1fc74008902fb266e3",
+      "generatedHashes": {
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002NodeData.js": "8754a7e7f03797925e70de6f05d181e0a0b12d152f7cd00b2ed41893a07f1816",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease003PageMetadataData.js": "c0cc97d5b31c3264c962c23286d4f682f3c698e95158a13807a572f01d54851b",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease003PublicationStateData.js": "341b69dfad4b40eb5e353feeade959a499365c8a2c9e628c2a0f3ef00647319b",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease003SearchMetadataData.js": "b76f323a4b334f223ef2ecbdcca15e6227b9a944d9aa6f238540811766bfe151",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease003ComponentData.js": "2ded2180baa8cbe243b7c62dafce85d95a27e3ae0105816c8f989ceb9a75f710",
+        "docs-v001/records/documentation/contactSubmissionDocumentationPageData.js": "3f2001f41c55e57157b99ed4b4ef5eea5d05cf55b4398ae560fb3da777a52b6d",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002RouteData.js": "64167e2252c706432962e6c2c6d5759c02d5b31462b8155055376bb99c12ca7a",
+        "docs-v001/headers/100_contactSubmissionDocumentationRelease003ContentPackHeader.js": "da005e876612a05d5e4365ee898579fddebc1835584efed991ac16cb99f01ec3"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

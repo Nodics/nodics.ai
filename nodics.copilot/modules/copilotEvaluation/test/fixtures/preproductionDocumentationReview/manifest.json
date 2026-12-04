@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "copilotEvaluation",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "copilotEvaluation",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "607c69bd5f7503e8772fc760b188126caa0a0ecf70e9b0239b0792e40c4a74b9",
+      "generatedHashes": {
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003ComponentData.js": "d90fda7919526b62151725a1ec9da579f7ee1e99457885a1360d035e040d94a3",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003PageMetadataData.js": "2735c625be73c30fdb4773b0e6f8e6db62521ac320cd5e70d28d378c37782038",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationNodeData.js": "864e391e668f26f0980b1ae33803c3d08566fa0d176d78a143f675c81c4f2acb",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationPageData.js": "548540a57a2e4e3df73a4afeab58a6116a710c612798fceecd42c2fc4ef20571",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease002RouteData.js": "bd04bb0c6dfe30d881ebbd0ada9367fde0f441079220c8df5eb75b51712c77a4",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003SearchMetadataData.js": "a32ce47f450dd3f3a614678ce39defb122cc1dd08bdb75cd8cd5d022d088cb80",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003PublicationStateData.js": "b33e368cacaf47e0448016a4217b7891b957dc5b048b8445c33bc9234d843a6a",
+        "docs-v001/headers/100_copilotEvaluationDocumentationRelease003ContentPackHeader.js": "3471afad080230cbf0b1de95afda0c1984314f036a9262f5c8ac1d1c7c50bbfd"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Documentation asset declarations for governed Media import. */
+/**
+ * @module cronjob/data/docs-v001/assets/documentation/cronjobDocumentationAssetManifest
+ * @owner cronjob
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Documentation asset declarations for governed Media import. */
 module.exports = [
   {
     "mediaCode": "nodicsDocsImage_184c785bf4691137f89888b7",

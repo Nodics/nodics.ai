@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module installer/test/fixtures/documentationMetadataBefore005/docs-v004/records/documentation/installerDocumentationRouteData
+ * @description Preserves the canonical CMS route and page relationships used by the archived content pack.
+ * @owner installer
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation routes. */
 module.exports = {
   "record0": {

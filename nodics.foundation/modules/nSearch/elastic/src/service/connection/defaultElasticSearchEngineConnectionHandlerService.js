@@ -9,14 +9,11 @@
 
  */
 
-const _ = require('lodash');
-let elasticsearch = require('@elastic/elasticsearch');
-
 /**
  * @module nodics.foundation/modules/nSearch/elastic/src/service/connection/defaultElasticSearchEngineConnectionHandlerService
  * @description Implements nSearch default elastic search engine connection handler service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner elastic
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -27,6 +24,34 @@ module.exports = {
      */
     openLocalResetMaintenance: function (request) {
         return SERVICE.DefaultElasticLocalResetMaintenanceService.open(request);
+    },
+
+    /**
+     * Reads the exact registered physical index identity through the existing Elastic connection.
+     * @param {Object} model Tenant-owned search model.
+     * @returns {Promise<Object>} Bounded physical index name and UUID.
+     * @throws {Error} If the physical index is absent, aliased to another index, retired or unverified.
+     */
+    inspectLocalResetIndex: async function (model) {
+        const index = model?.indexDef?.indexName?.toLowerCase();
+        const engine = model?.searchEngine;
+        const indices = engine?.getConnection()?.indices;
+        if (!/^[a-z0-9][a-z0-9._-]{0,199}$/.test(index || "") ||
+            model.indexDef.retirement || engine?.isActive() !== true || typeof indices?.get !== "function") {
+            throw new Error("Local reset search index binding is unavailable");
+        }
+        const response = await indices.get({
+            index, allow_no_indices: false, ignore_unavailable: false, expand_wildcards: "none", flat_settings: true,
+        }, { maxRetries: 0 });
+        const body = response?.body || response;
+        const record = body?.[index];
+        const uuid = record?.settings?.["index.uuid"];
+        if (!record || Object.keys(body).length !== 1 || record.data_stream ||
+            !/^[A-Za-z0-9_-]{10,128}$/.test(uuid || "") ||
+            [true, "true"].includes(record.settings["index.blocks.write"])) {
+            throw new Error("Local reset search index binding is unavailable");
+        }
+        return { index, uuid };
     },
 
     /**
@@ -69,10 +94,11 @@ module.exports = {
             }
         }
         return new Promise((resolve, reject) => {
-            target[method](parameters, (error, response) => {
+            const result = target[method](parameters, (error, response) => {
                 if (error) reject(error);
                 else resolve(response);
             });
+            if (result && typeof result.then === 'function') result.then(resolve, reject);
         });
     },
 
@@ -127,32 +153,37 @@ module.exports = {
 
      */
 
-    createSearchConnection: function (searchOptions) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
+    createSearchConnection: async function (searchOptions) {
+        let client;
+        let searchEngine;
+        try {
+            const tenant = searchOptions.tenant ?? searchOptions.tntCode;
+            if (typeof tenant !== 'string' || !tenant ||
+                (searchOptions.tntCode !== undefined && searchOptions.tntCode !== tenant))
+                throw new Error('A single routed Search tenant is required');
+            const config = CONFIG.get('search', tenant);
+            searchEngine = new CLASSES.SearchEngine();
+            searchEngine.setOptions(searchOptions.options);
+            searchEngine.setConnectionOptions(searchOptions.connection);
+            const { Client } = require('@elastic/elasticsearch');
+            client = new Client(this.getClientOptions(searchOptions.connection, config.requestTimeout));
+        } catch (error) {
+            throw new CLASSES.SearchError(error, null, 'ERR_SRCH_00000');
+        }
+        try {
+            await this.invoke(client, 'ping', {});
+            searchEngine.setConnection(client);
+            searchEngine.setIndexes(await this.getIndexes(searchEngine));
+            searchEngine.setActive(true);
+            return searchEngine;
+        } catch (error) {
             try {
-                let defaultSearchConfig = CONFIG.get('search', searchOptions.tntCode);
-                let searchEngine = new CLASSES.SearchEngine();
-                searchEngine.setOptions(searchOptions.options);
-                searchEngine.setConnectionOptions(searchOptions.connection);
-                let client = new elasticsearch.Client(this.getClientOptions(
-                    searchOptions.connection,
-                    defaultSearchConfig.requestTimeout
-                ));
-                this.invoke(client, 'ping', {}).then(() => {
-                    searchEngine.setConnection(client);
-                    searchEngine.setActive(true);
-                    return _self.getIndexes(searchEngine);
-                }).then(indexes => {
-                    searchEngine.setIndexes(indexes);
-                    resolve(searchEngine);
-                }).catch(error => {
-                    reject(new CLASSES.SearchError(error, null, 'ERR_SRCH_00009'));
-                });
-            } catch (err) {
-                reject(new CLASSES.SearchError(err, null, 'ERR_SRCH_00000'));
+                await client.close();
+            } catch {
+                this.LOG.warn('Could not close an unregistered Elasticsearch client after startup failed');
             }
-        });
+            throw new CLASSES.SearchError(error, null, 'ERR_SRCH_00009');
+        }
     },
 
     /**

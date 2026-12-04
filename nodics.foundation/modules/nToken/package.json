@@ -1,7 +1,7 @@
 {
     "name": "token",
     "index": "1.16",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to nToken",
+    "description": "Generates, stores, validates and expires reusable token records.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "nToken"
@@ -28,7 +28,6 @@
             "pipeline",
             "interceptor",
             "utility",
-            "test",
             "llm"
         ],
         "runtime": {

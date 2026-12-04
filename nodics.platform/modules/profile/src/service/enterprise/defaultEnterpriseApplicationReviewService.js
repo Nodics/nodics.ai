@@ -9,6 +9,8 @@
 
  */
 "use strict";
+const { intentCode: communicationIntentCode } = require("../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { confirmedModuleResponsePayload, getModuleClientTarget } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 /**
  * @module profile/service/enterprise/DefaultEnterpriseApplicationReviewService
  * @description Correlates existing employee applications with Process-owned review
@@ -141,7 +143,6 @@ module.exports = {
           local: false,
           moduleName: "workflow",
           connectionName: p.connectionName,
-          connectionType: "abstract",
           targetAuthority: { publication: "OPERATIONAL" },
           tenant: current.tenantCode,
           header: { "X-Enterprise-Code": current.enterpriseCode },
@@ -161,7 +162,7 @@ module.exports = {
           timeoutMs: p.timeoutMilliseconds,
           maxResponseBytes: 16384,
           maxAttempts: 1,
-          followRedirects: false,
+          secureTransport: { required: true }, followRedirects: false,
           requireInternalAuth: true,
         }),
       );
@@ -365,25 +366,9 @@ module.exports = {
    * @returns {Object} Successful bounded transport payload; error/ambiguous envelopes throw.
    */
   result: function (response) {
-    let value = response;
-    for (let depth = 0; depth < 4; depth++) {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        Array.isArray(value) ||
-        value.success === false ||
-        value.error ||
-        /^ERR_/.test(value.code || "") ||
-        (value.errors && (!Array.isArray(value.errors) || value.errors.length))
-      )
-        this.fail();
-      if (!Object.hasOwn(value, "data") && !Object.hasOwn(value, "result"))
-        return value;
-      if (Object.hasOwn(value, "data") === Object.hasOwn(value, "result"))
-        this.fail();
-      value = Object.hasOwn(value, "data") ? value.data : value.result;
-    }
-    this.fail();
+    const payload = confirmedModuleResponsePayload(response, 3);
+    if (!payload || Array.isArray(payload)) this.fail();
+    return payload;
   },
   /**
    * Starts/reconciles only the exact review of a mailbox-proven submitted application.
@@ -437,7 +422,6 @@ module.exports = {
         local: false,
         moduleName: "workflow",
         connectionName: p.connectionName,
-        connectionType: "abstract",
         targetAuthority: { publication: "OPERATIONAL" },
         tenant: current.tenantCode,
         header: { "X-Enterprise-Code": current.enterpriseCode },
@@ -458,7 +442,7 @@ module.exports = {
         timeoutMs: p.timeoutMilliseconds,
         maxResponseBytes: 16384,
         maxAttempts: 1,
-        followRedirects: false,
+        secureTransport: { required: true }, followRedirects: false,
         requireInternalAuth: true,
       }),
     );
@@ -566,7 +550,6 @@ module.exports = {
         local: false,
         moduleName: "workflow",
         connectionName: p.connectionName,
-        connectionType: "abstract",
         targetAuthority: { publication: "OPERATIONAL" },
         tenant: request.tenant,
         header: { "X-Enterprise-Code": auth.entCode },
@@ -583,7 +566,7 @@ module.exports = {
         timeoutMs: p.timeoutMilliseconds,
         maxResponseBytes: 16384,
         maxAttempts: 1,
-        followRedirects: false,
+        secureTransport: { required: true }, followRedirects: false,
         requireInternalAuth: true,
       }),
     );
@@ -954,7 +937,7 @@ module.exports = {
         typeof review.notification.intentCode === "string"
       ) {
         if (
-          !/^COMM_[a-f0-9]{64}$/.test(review.notification.intentCode) ||
+          review.notification.intentCode !== communicationIntentCode(CONFIG.get("defaultTenant"), "application-decision:" + review.decisionHash) ||
           ![
             "ACCEPTED",
             "QUEUED",
@@ -1043,20 +1026,22 @@ module.exports = {
    */
   notify: async function (record, message) {
     const mail = this.settings().mail;
+    const client = getModuleClientTarget("commsApi", mail);
     if (
       !mail ||
       mail.enabled !== true ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(mail.connectionName || "")
+      !client || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(client.connectionName)
     )
       this.fail();
     this.assertDecisionRecord(record);
+    const tenant = CONFIG.get("defaultTenant"), idempotencyKey = "application-decision:" + record.application.review.decisionHash;
+    const expectedIntent = communicationIntentCode(tenant, idempotencyKey);
     const response = this.result(
       await SERVICE.DefaultEnterpriseManagementService.invokePrivateCommunication(
         {
           local: false,
-          moduleName: "commsApi",
-          connectionName: mail.connectionName,
-          tenant: CONFIG.get("defaultTenant"),
+          ...client,
+          tenant,
           header: {
             "X-Enterprise-Code": CONFIG.get("defaultEnterprise"),
           },
@@ -1074,8 +1059,7 @@ module.exports = {
               "application:" + this.base().digest(record.normalizedEmail),
             recipientAddressReference: record.normalizedEmail,
             variables: message.variables,
-            idempotencyKey:
-              "application-decision:" + record.application.review.decisionHash,
+            idempotencyKey,
           },
           timeoutMs: this.settings().timeoutMilliseconds,
           maxResponseBytes: 8192,
@@ -1083,13 +1067,10 @@ module.exports = {
           followRedirects: false,
           requireInternalAuth: true,
         },
-        mail,
       ),
     );
     if (
-      typeof response.intentCode !== "string" ||
-      !response.intentCode ||
-      response.intentCode.length > 192 ||
+      response.intentCode !== expectedIntent ||
       ![
         "ACCEPTED",
         "QUEUED",

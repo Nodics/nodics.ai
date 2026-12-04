@@ -1,0 +1,7 @@
+{
+  "pages/home/sampleHomePage.html": "page.home",
+  "pages/product/sampleProductDetailPage.html": "page.product-detail",
+  "pages/product/sampleProductListingPage.html": "page.product-listing",
+  "pages/cart/sampleCartDetailPage.html": "page.cart-detail",
+  "pages/components/sampleHeaderComponent.html": "component.header"
+}

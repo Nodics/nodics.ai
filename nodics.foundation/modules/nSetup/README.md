@@ -10,7 +10,6 @@ It is excluded from runtime startup by `package.json` metadata:
 
 ```json
 {
-    "runtimeModule": false,
     "nodics": {
         "runtimeModule": false,
         "loadableByNodicsModuleLoader": false
@@ -36,7 +35,7 @@ Current contents:
 When starting any AI-assisted Nodics project, ask the LLM to read:
 
 ```text
-modules/nSetup/llm/ai-enablement-index.md
+nodics.foundation/modules/nSetup/llm/ai-enablement-index.md
 ```
 
 Then ask it to follow the linked principles, standards, playbooks, examples,

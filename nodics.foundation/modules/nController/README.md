@@ -37,7 +37,7 @@ negative, access-control, and override scenarios.
 
 - generated controller templates for schema CRUD routes;
 - generated controller artifacts under `src/controller/gen`;
-- specialized controllers for cache, log, ping, validator, and interceptor behavior;
+- controllers for cache, log and ping, plus delegation to service-owned validator and interceptor refresh extensions;
 - request mapping from HTTP params, headers, query, and body into Nodics request objects;
 - callback and promise-style controller execution support;
 - utility, enum, and status extension slots;

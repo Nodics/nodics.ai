@@ -16,6 +16,7 @@
  * @description Installs the real common error class and Auth/Digital status definitions for isolated tests.
  * @owner digitalCore
  * @layer test
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 module.exports = function installAuthorizationErrors(t) {
   const root = '../../../../../../../nodics.foundation/modules/';
@@ -26,7 +27,7 @@ module.exports = function installAuthorizationErrors(t) {
   const defaults = require(root + 'nCommon/config/properties');
   const definitions = { ...require(root + 'nAuth/src/utils/statusDefinitions'),
     ...require('../../src/utils/statusDefinitions') };
-  CONFIG.get = key => key === 'defaultErrorCodes' ? defaults[key] : get(key);
+  CONFIG.get = (key, ...args) => key === 'defaultErrorCodes' ? defaults[key] : get.call(config, key, ...args);
   SERVICE.DefaultStatusService = { get: code => definitions[code] };
   global.CLASSES = { ...previous, NodicsError: require(root + 'nCommon/src/lib/nodicsError') };
   t.after(() => {

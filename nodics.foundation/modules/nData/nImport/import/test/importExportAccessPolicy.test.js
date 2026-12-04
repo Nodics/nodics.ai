@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/importExportAccessPolicy.test
+ * @description Checks tenant and model permissions before Import or Export can invoke the generated owner.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.SERVICE = {};

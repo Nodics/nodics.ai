@@ -11,7 +11,15 @@
 
 'use strict';
 
-/** @module rulesApi/src/service/defaultRuleManagementService @description Read and simulation orchestration over Rules definition/evaluation owners. @layer service @owner rulesApi */
+const { confirmedGeneratedFindRows } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
+/**
+ * @module rulesApi/src/service/defaultRuleManagementService
+ * @description Read and simulation orchestration over Rules definition/evaluation owners.
+ * @layer service
+ * @owner rulesApi
+ * @override A later active module can extend DefaultRuleManagementService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements lifecycle as an overrideable service operation. */
     lifecycle: function () { return SERVICE.DefaultRuleDefinitionLifecycleService; },
@@ -21,13 +29,24 @@ module.exports = {
         return this.lifecycle().serviceRequest(request, additions);
     },
 
+    /** Verifies the generated page before exposing rows from this Rules owner. */
+    listRows: function (response, request, selectors = {}) {
+        const tenant = this.lifecycle().tenant(request);
+        const rows = confirmedGeneratedFindRows(response);
+        if (rows.some(row => !row || typeof row !== 'object' || Array.isArray(row) ||
+            (row.tenant !== undefined && row.tenant !== tenant) ||
+            Object.entries(selectors).some(([field, value]) => row[field] !== value)))
+            throw new Error('Rule management page did not match its selection');
+        return rows;
+    },
+
     /** Implements listDefinitions as an overrideable service operation. */
     listDefinitions: async function (request) {
         let response = await SERVICE.DefaultRuleSetService.get(this.serviceRequest(request, {
             query: request.query || {},
-            searchOptions: Object.assign({ limit: 100 }, request.searchOptions || {})
+            searchOptions: { pageSize: 100, pageNumber: 1, ...request.searchOptions }
         }));
-        return { code: 'RULE_SET_LIST', data: response.result || [] };
+        return { code: 'RULE_SET_LIST', data: this.listRows(response, request) };
     },
 
     /** Projects existing route admission only; a detail response never grants write authority. */
@@ -55,9 +74,9 @@ module.exports = {
         this.lifecycle().assertCode(request.ruleSetCode);
         let response = await SERVICE.DefaultRuleSetVersionService.get(this.serviceRequest(request, {
             query: { ruleSetCode: request.ruleSetCode },
-            searchOptions: { limit: 100, sort: { version: -1 } }
+            searchOptions: { pageSize: 100, pageNumber: 1, sort: { version: -1 } }
         }));
-        return { code: 'RULE_SET_VERSIONS', data: response.result || [] };
+        return { code: 'RULE_SET_VERSIONS', data: this.listRows(response, request, { ruleSetCode: request.ruleSetCode }) };
     },
 
     /** Implements listAudit as an overrideable service operation. */
@@ -65,9 +84,9 @@ module.exports = {
         this.lifecycle().assertCode(request.ruleSetCode);
         let response = await SERVICE.DefaultRuleAuditEventService.get(this.serviceRequest(request, {
             query: { ruleSetCode: request.ruleSetCode },
-            searchOptions: { limit: 200, sort: { createdAt: -1 } }
+            searchOptions: { pageSize: 200, pageNumber: 1, sort: { createdAt: -1 } }
         }));
-        return { code: 'RULE_SET_AUDIT', data: response.result || [] };
+        return { code: 'RULE_SET_AUDIT', data: this.listRows(response, request, { ruleSetCode: request.ruleSetCode }) };
     },
 
     /** Implements propertyCatalogue as an overrideable service operation. */
@@ -92,7 +111,7 @@ module.exports = {
                     groupOperators: ['ALL', 'ANY'],
                     inputQualities: Object.keys(SERVICE.DefaultRuleQualityService.ranks()),
                     missingValueBehaviors: ['REQUIRED', 'OPTIONAL', 'FALLBACK_ALLOWED'],
-                    limits: SERVICE.DefaultRuleDefinitionValidationService.limits(),
+                    limits: SERVICE.DefaultRuleDefinitionValidationService.limits(request.tenant),
                     operators: SERVICE.DefaultRuleOperatorService.definitions(),
                     outcomeTypes: Object.entries(SERVICE.DefaultRuleOutcomeRegistryService.definitions)
                         .filter(([, definition]) => definition.authoring)
@@ -125,9 +144,9 @@ module.exports = {
     listBandSets: async function (request) {
         let response = await SERVICE.DefaultScoreBandSetService.get(this.serviceRequest(request, {
             query: request.query || {},
-            searchOptions: Object.assign({ limit: 100 }, request.searchOptions || {})
+            searchOptions: { pageSize: 100, pageNumber: 1, ...request.searchOptions }
         }));
-        return { code: 'SCORE_BAND_SET_LIST', data: response.result || [] };
+        return { code: 'SCORE_BAND_SET_LIST', data: this.listRows(response, request) };
     },
 
     /** Implements getBandSet as an overrideable service operation. */
@@ -140,9 +159,9 @@ module.exports = {
         this.lifecycle().assertCode(request.bandSetCode);
         let response = await SERVICE.DefaultScoreBandSetVersionService.get(this.serviceRequest(request, {
             query: { bandSetCode: request.bandSetCode },
-            searchOptions: { limit: 100, sort: { version: -1 } }
+            searchOptions: { pageSize: 100, pageNumber: 1, sort: { version: -1 } }
         }));
-        return { code: 'SCORE_BAND_SET_VERSIONS', data: response.result || [] };
+        return { code: 'SCORE_BAND_SET_VERSIONS', data: this.listRows(response, request, { bandSetCode: request.bandSetCode }) };
     },
 
     /** Implements simulateDraft as an overrideable service operation. */
@@ -184,10 +203,10 @@ module.exports = {
             propertyCatalogueCode: simulationRequest.propertyCatalogueCode,
             propertyCatalogueVersion: String(simulationRequest.propertyCatalogueVersion || '')
         };
-        await SERVICE.DefaultRuleSetService.update(this.serviceRequest(request, {
+        this.lifecycle().assertDraftWrite(await SERVICE.DefaultRuleSetService.update(this.serviceRequest(request, {
             query: { code: ruleSet.code, status: 'DRAFT', draftRevision: Number(ruleSet.draftRevision || 1) },
             model: { $set: { lastSimulation: simulation } }
-        }));
+        })));
         if (SERVICE.DefaultRuleAuditService) {
             await SERVICE.DefaultRuleAuditService.record(request, {
                 ruleSetCode: ruleSet.code,

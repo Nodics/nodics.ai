@@ -14,9 +14,11 @@
 
 /**
  * @module copilotWorkbench/test/copilotOrderNotificationAction
- * @description Verifies owner-bound notification retry preparation, fresh execution checks, denial, drift and inspection-only uncertain recovery.
+ * @description Verifies owner-bound notification retry preparation, fresh execution checks, denial, drift
+ *   and inspection-only uncertain recovery.
  * @layer test
  * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

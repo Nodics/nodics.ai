@@ -12,6 +12,7 @@
 /** @module profile/test/helpers/identityCatalogueFixture
  * @description Supplies isolated persisted-role doubles to existing owner journey tests; production never consults test definitions.
  * @layer test @owner profile
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const clone = require("lodash/cloneDeep");
 const fs = require("node:fs"), path = require("node:path");
@@ -58,4 +59,16 @@ function catalogue(records, permissions) {
     async roles() { const result = {}; for (const code of Object.keys(current())) result[code] = await this.role(code); return result; },
   };
 }
-module.exports = { roles, properties, catalogue, records };
+/** Compares the selected release to the immutable receipt reconstructed from its owner commit. */
+function assertHistoricalRelease(code, section) {
+  const assert = require("node:assert/strict");
+  const original = require("../fixtures/compatibility/identityReleaseReceipts.json")[code];
+  const release = require("../../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService");
+  const service = { ...release, configuration: () => require("../../../../../nodics.foundation/modules/nData/nImport/import/config/properties").data.dataReleases };
+  const checksum = service.releaseFileChecksum(section.files, service.validatePrerequisites(section.prerequisites));
+  assert.equal(original.version, "0.0.1");
+  assert.ok(service.compareVersions(section.version, original.version) >= 0, code);
+  assert.equal(service.validateUpgradePolicy({ version: section.version, checksum }, original), true);
+  return { version: section.version, checksum };
+}
+module.exports = { roles, properties, catalogue, records, assertHistoricalRelease };

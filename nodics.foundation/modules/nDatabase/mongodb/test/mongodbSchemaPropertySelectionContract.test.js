@@ -9,7 +9,9 @@
 
  */
 
-/** @module mongodb/test/SchemaPropertySelectionContract @description Verifies keyed MongoDB property inheritance, removal and zero-valued constraints. @layer test @owner mongodb */
+/** @module mongodb/test/SchemaPropertySelectionContract @description Verifies keyed MongoDB property inheritance, removal and zero-valued constraints. @layer test @owner mongodb
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const _ = require('lodash');
@@ -42,4 +44,20 @@ test('malformed or retired array selections fail instead of silently dropping va
     for (const value of [['minimum'], { minimum: 'true' }, 'minimum', null, false]) {
         await assert.rejects(service.prepareDatabaseOptions(options(value)), error => /keyed object/.test(error.cause.message));
     }
+});
+
+test('only declared primary fields identify records and secondary indexes remain independently installed', async () => {
+    const selection = options(defaults);
+    const schema = selection.moduleObject.rawSchema.measurement;
+    schema.indexes = { individual: { lookup: { enabled: true, name: 'label' } } };
+    await service.prepareDatabaseOptions(selection);
+    const withoutPrimary = schema.schemaOptions['tenant-one'];
+    assert.deepEqual(withoutPrimary.primaryKeys, []);
+    assert.deepEqual(withoutPrimary.indexedFields, [{ fields: { label: 1 }, options: {} }]);
+    delete schema.indexes;
+    schema.definition.value.primary = true;
+    await service.prepareDatabaseOptions(selection);
+    const withPrimary = schema.schemaOptions['tenant-one'];
+    assert.deepEqual(withPrimary.primaryKeys, ['value']);
+    assert.deepEqual(withPrimary.indexedFields, [{ fields: { value: 1 }, options: { unique: true } }]);
 });

@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteCarbon/utils/utils @description Carbon utility contribution. @owner wasteCarbon @layer utility */
+/**
+ * @module wasteCarbon/utils/utils
+ * @description Carbon utility contribution.
+ * @layer module
+ * @owner wasteCarbon
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

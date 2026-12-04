@@ -30,7 +30,6 @@ global.CLASSES = { CacheError };
 global.CONFIG = { get: () => undefined };
 global.UTILS = { isBlank: value => value === undefined || value === null };
 
-const properties = require('../config/properties');
 const configurationService = require('../src/service/config/defaultCacheConfigurationService');
 const engineService = require('../src/service/engine/defaultCacheEngineService');
 const cacheService = require('../src/service/cache/defaultCacheService');
@@ -49,7 +48,11 @@ global.SERVICE = {
     DefaultHazelcastCacheEngineService: hazelcastEngine
 };
 
-const engines = properties.cache.default.engines;
+const engines = {
+    ...require('../../nodeCache/config/properties').cache.default.engines,
+    ...require('../../redisCache/config/properties').cache.default.engines,
+    ...require('../../hazelcastCache/config/properties').cache.default.engines
+};
 const enabledRedisEngine = Object.assign({}, engines.redis, { enabled: true });
 const enabledHazelcastEngine = Object.assign({}, engines.hazelcast, { enabled: true });
 assert.strictEqual(engineService.validateEngineContract('local', engines.local, 'schema').serialization, 'clone');
@@ -175,6 +178,19 @@ function hazelcastClient() {
     await localService.flushByPrefix({ tenant: 'tenant-a', channel: actualLocalChannel });
     await assert.rejects(localService.get({ tenant: 'tenant-a', channel: actualLocalChannel, key: 'actual' }));
     assert.strictEqual((await localService.get({ tenant: 'tenant-b', channel: actualLocalChannel, key: 'actual' })).result, 'b');
+    for (const value of [false, 0, '', null]) {
+        const input = { channel: actualLocalChannel, key: 'primitive', value, ttl: 0 };
+        await localService.put(input);
+        assert.equal(await localService.get(input), value);
+        await assert.rejects(localService.putVersioned({ ...input, value: {revision:1} }), /Invalid stored cache version/);
+        assert.equal(await localService.consume(input), value);
+        await assert.rejects(localService.get(input), error => error.code === 'ERR_CACHE_00001');
+    }
+    const otherChannel = { ...actualLocalChannel, channelName: 'router' };
+    await localService.put({ channel: otherChannel, key: 'shared-client', value: 'kept', ttl: 0 });
+    await localService.flushByPrefix({ channel: actualLocalChannel });
+    await assert.rejects(localService.get({ channel: actualLocalChannel, tenant: 'tenant-b', key: 'actual' }));
+    assert.equal(await localService.get({ channel: otherChannel, key: 'shared-client' }), 'kept');
     actualLocalClient.close();
 
     let now = 0;
@@ -200,6 +216,45 @@ function hazelcastClient() {
     assert.strictEqual(redis.writes[1].options, undefined);
     await redisService.flushByKeys({ channel: redisChannel, keys: ['forever'] });
     assert.strictEqual(redis.values.has('schema_profile_forever'), false);
+
+    const versioned = { channel: redisChannel, key: 'version', value: {revision: 3}, ttl: 0 };
+    for (const unconfirmed of [null, undefined, false, [], '03', ' 3', '3.0', '9007199254740992', 0, 2, 4, 3.5]) {
+        redis.eval = async () => unconfirmed;
+        await assert.rejects(redisService.putVersioned(versioned), /Unconfirmed/);
+    }
+    redis.eval = async () => -1;
+    await assert.rejects(redisService.putVersioned(versioned), /Stale/);
+    redis.eval = async () => '3';
+    assert.equal((await redisService.putVersioned(versioned)).result.revision, 3);
+    redis.eval = async () => 4;
+    assert.equal((await redisService.putVersioned({ ...versioned, advance: true })).result.revision, 4);
+    const counter = { channel: redisChannel, key: 'limit', amount: 2, maximum: 5, ttl: 10 };
+    for (const unconfirmed of [null, '11', [], [1, 2, 3], [1, 1], [1, 6], [0, 1], [true, 2], [0, NaN], [0, -1]]) {
+        redis.eval = async () => unconfirmed;
+        await assert.rejects(redisService.incrementBounded(counter), /Unconfirmed/);
+    }
+    redis.eval = async () => [1, 2];
+    assert.deepEqual(await redisService.incrementBounded(counter), { allowed: true, value: 2, maximum: 5 });
+    redis.eval = async () => [0, '7'];
+    assert.deepEqual(await redisService.incrementBounded(counter), { allowed: false, value: 7, maximum: 5 });
+    for (const value of [false, '2', -1, 0.5, null]) {
+        local.values.set('schema_profile_limit', value);
+        await assert.rejects(localService.incrementBounded({ ...counter, channel: localChannel }), /Invalid stored/);
+        assert.equal(local.values.get('schema_profile_limit'), value);
+    }
+    const prefix = 'sections[en]';
+    const exactKey = 'schema_profile_' + prefix + ':first';
+    const actualPatterns = [];
+    let deleted;
+    redis.del = async keys => { deleted = keys; return keys.length; };
+    redis.scanIterator = async function* ({ MATCH }) { actualPatterns.push(MATCH); yield exactKey; };
+    await redisService.flushByPrefix({ channel: redisChannel, prefix });
+    assert.deepEqual(actualPatterns, ['schema_profile_sections\\[en\\]*']);
+    assert.deepEqual(deleted, [exactKey]);
+    deleted = undefined;
+    redis.scanIterator = async function* () { yield exactKey; yield 'unrelated'; };
+    await assert.rejects(redisService.flushByPrefix({ channel: redisChannel, prefix }), /inventory is unconfirmed/);
+    assert.equal(deleted, undefined);
 
     const hazelcast = hazelcastClient();
     const hazelcastChannel = { channelName: 'schema', channelOptions: { ttl: 7 },

@@ -9,6 +9,7 @@
 
  */
 'use strict';
+const providerOwner = require('../../../copilotProvider/src/service/defaultCopilotProviderService');
 /** @module openAiProvider/service/DefaultOpenAiCopilotProviderAdapterService @description Maps the provider-neutral contract to the OpenAI Responses API without retaining provider state. @layer service @owner openAiProvider @override Projects may override transport while preserving secret and response contracts. */
 module.exports = {
     /** Builds the configured HTTPS Responses endpoint. */
@@ -38,8 +39,14 @@ module.exports = {
             return { role: message.role, content: [{ type: 'input_text', text: message.content }].concat(message.images.map(image => ({ type: 'input_image', image_url: this.imageUrl(image), detail: detail }))) };
         });
         const body = { model: adapter.model.name, input: input, store: adapter.model.store === true, max_output_tokens: profile.maximumOutputTokens };
-        if ((adapter.generation || {}).reasoningEffort) body.reasoning = { effort: adapter.generation.reasoningEffort };
-        if (profile.reasoningEffort) body.reasoning = { effort: profile.reasoningEffort };
+        const modelDefaults = profile.defaultReasoningEffortByModel || {};
+        const defaultEffort = profile.reasoningEffort === undefined && Object.hasOwn(modelDefaults, body.model)
+            ? modelDefaults[body.model] : undefined;
+        const effort = profile.reasoningEffort || adapter.generation?.reasoningEffort || defaultEffort;
+        if (effort) {
+            if (typeof effort !== 'string') throw new Error('COPILOT_OPENAI_REASONING_EFFORT_INVALID');
+            body.reasoning = { effort };
+        }
         if (profile.webSearch === true) {
             body.tools = [{ type: 'web_search' }];
             body.include = ['web_search_call.action.sources'];
@@ -54,33 +61,46 @@ module.exports = {
         return body;
     },
     /** Extracts normalized text and usage from a Responses payload. */
-    normalize: function (payload) { if (payload.status && payload.status !== 'completed') throw new Error('COPILOT_OPENAI_RESPONSE_INCOMPLETE'); if ((payload.output || []).some(item => (item.content || []).some(part => part.type === 'refusal'))) throw new Error('COPILOT_OPENAI_RESPONSE_REFUSED'); const content = []; (payload.output || []).forEach(item => (item.content || []).forEach(part => { if (part.type === 'output_text' && part.text) content.push(part.text); })); const usage = payload.usage || {}; return { model: payload.model, content: content.join(''), toolCalls: [], usage: { inputTokens: (usage.input_tokens ?? null), outputTokens: (usage.output_tokens ?? null), totalTokens: (usage.total_tokens ?? null) }, finishReason: payload.status || 'complete', metadata: { providerRequestId: payload.id } }; },
+    normalize: function (payload) {
+        if (payload?.status !== 'completed' || payload.error || payload.incomplete_details || !Array.isArray(payload.output))
+            throw new Error('COPILOT_OPENAI_RESPONSE_INCOMPLETE');
+        const content = [];
+        for (const item of payload.output) {
+            if (!item || (item.status !== undefined && item.status !== 'completed') ||
+                (item.content !== undefined && !Array.isArray(item.content)))
+                throw new Error('COPILOT_OPENAI_RESPONSE_INCOMPLETE');
+            for (const part of item.content || []) {
+                if (part?.type === 'refusal') throw new Error('COPILOT_OPENAI_RESPONSE_REFUSED');
+                if (part?.type === 'output_text') {
+                    if (typeof part.text !== 'string') throw new Error('COPILOT_OPENAI_RESPONSE_INCOMPLETE');
+                    content.push(part.text);
+                }
+            }
+        }
+        const usage = payload.usage || {};
+        return { model: payload.model, content: content.join(''), toolCalls: [], usage: {
+            inputTokens: usage.input_tokens ?? null, outputTokens: usage.output_tokens ?? null,
+            totalTokens: usage.total_tokens ?? null
+        }, finishReason: payload.status, metadata: { providerRequestId: payload.id } };
+    },
     /** Executes one bounded Responses API request. */
     invoke: async function (request, dependencies) {
-        const serialized = JSON.stringify(this.body(request));
-        if (Buffer.byteLength(serialized) > Number((request.limits || {}).maximumRequestBytes || 262144)) throw new Error('COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED');
+        const connection = request.adapter.connection;
+        const owner = global.SERVICE?.DefaultCopilotProviderService || providerOwner;
+        const serialized = owner.serializeRequest(this.body(request), request.limits);
         const key = await this.secret(request.adapter, dependencies);
-        const controller = new AbortController();
-        const abort = () => controller.abort();
-        const external = dependencies && dependencies.signal;
-        if (external) { if (external.aborted) abort(); else external.addEventListener('abort', abort, { once: true }); }
-        const timer = setTimeout(abort, Number(request.adapter.connection.timeoutMs || 120000));
-        try {
-            const response = await (dependencies && dependencies.fetch || fetch)(this.url(request.adapter), {
-                method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', accept: 'application/json' },
-                body: serialized, signal: controller.signal
-            });
-            const text = await response.text();
-            if (Buffer.byteLength(text) > Number(request.adapter.connection.maximumResponseBytes)) throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_EXCEEDED');
+        return owner.requestHttp(this.url(request.adapter), {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', accept: 'application/json' },
+            body: serialized
+        }, connection, dependencies, async response => {
+            const text = await owner.readResponseText(response, connection.maximumResponseBytes);
             if (!response.ok) throw new Error('COPILOT_OPENAI_HTTP_' + response.status);
             const payload = JSON.parse(text);
             const result = this.normalize(payload);
             result.metadata.sources = this.sources(payload);
             return result;
-        } finally {
-            clearTimeout(timer);
-            if (external) external.removeEventListener('abort', abort);
-        }
+        });
     },
     /** Preserves bounded HTTP source references returned by search, never model-invented citations. */
     sources: function (payload) {

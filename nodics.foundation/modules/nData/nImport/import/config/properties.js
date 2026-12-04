@@ -39,7 +39,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       import: {
         serviceNames: {
@@ -54,8 +54,6 @@ module.exports = {
 
   data: {
     dataImportPhasesLimit: 5,
-    finalizeImportDataAsync: true,
-    importDataConvertEncoding: "utf8",
     readBufferSize: 1024,
     stopImportOnFailure: false,
     batchImport: {
@@ -69,14 +67,10 @@ module.exports = {
       retry: {
         maxAttempts: 0,
       },
-      rollback: {
-        enabled: true,
-      },
     },
     dataReleases: {
       allowedContractVersions: [1, 2],
       lifecycleMetadataRequired: true,
-      destinationEnforced: true,
       contributions: [],
       installers: {},
       targetValidators: {},
@@ -118,6 +112,7 @@ module.exports = {
           },
         },
       },
+      contributionDefaults: {},
     },
     contentPacks: {
       enabled: false,
@@ -143,43 +138,6 @@ module.exports = {
           importAction: "Import content",
           updateAction: "Update content",
           retryAction: "Retry import",
-        },
-      },
-      packs: {
-        nodicsDocumentation: {
-          manifestPack: "nodics.docs",
-          source: {
-            type: "LOCAL_SIBLING",
-            repositoryName: "nodics.docs",
-            manifestSection: "documentation",
-          },
-          presentation: {
-            title: "Nodics documentation",
-            unavailableMessage:
-              "Documentation has not been installed for this environment.",
-            disabledMessage:
-              "Documentation imports are not enabled for this environment.",
-            importAction: "Import documentation",
-            updateAction: "Update documentation",
-          },
-        },
-        axisDocumentation: {
-          manifestPack: "nodics.platform.axis",
-          source: {
-            type: "LOCAL_SIBLING",
-            repositoryName: "nodics.platform",
-            manifestPath: "modules/axis/data/manifest.json",
-            manifestSection: "documentation",
-          },
-          presentation: {
-            title: "Nodics Axis documentation",
-            unavailableMessage:
-              "Nodics Axis documentation has not been installed for this environment.",
-            disabledMessage:
-              "Documentation imports are not enabled for this environment.",
-            importAction: "Import Nodics Axis documentation",
-            updateAction: "Update Nodics Axis documentation",
-          },
         },
       },
     },
@@ -208,6 +166,18 @@ module.exports = {
   apiExposure: {
     categories: {
       dataImport: {},
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      import: {
+        "import:specialAccessRoles": {
+          "kind": "Sample import responsibility",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
     },
   },
 };

@@ -32,7 +32,7 @@ module.exports = {
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
    * @param {string} phase Fixed owner lifecycle phase; never arbitrary executable input.
-   * @returns {Promise<Object>} Owner result envelope; optional callback observes the same
+   * @returns {Promise<*>} Owner result envelope; optional callback observes the same
    * completion/error.
    * @remarks Effects: Delegates the fixed Product phase; the owner may author/publish/withdraw original
    * records under private admission.
@@ -51,11 +51,7 @@ module.exports = {
       return { data };
     });
     if (!callback) return promise;
-    promise
-      .then(function (result) {
-        callback(null, result);
-      })
-      .catch(callback);
+    return promise.then(result => callback(null, result), callback);
   },
   /**
    * Prepares the original immutable Product graph.
@@ -63,7 +59,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Owner result envelope; optional callback observes the same
+   * @returns {Promise<*>} Owner result envelope; optional callback observes the same
    * completion/error.
    * @remarks Effects: Delegates the fixed Product phase; the owner may author/publish/withdraw original
    * records under private admission.
@@ -81,7 +77,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Owner result envelope; optional callback observes the same
+   * @returns {Promise<*>} Owner result envelope; optional callback observes the same
    * completion/error.
    * @remarks Effects: Delegates the fixed Product phase; the owner may author/publish/withdraw original
    * records under private admission.
@@ -99,7 +95,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Owner result envelope; optional callback observes the same
+   * @returns {Promise<*>} Owner result envelope; optional callback observes the same
    * completion/error.
    * @remarks Effects: Read-only owner receipt inspection.
    * Failure behavior: Synchronous dispatch may throw; owner rejection rejects the Promise and reaches
@@ -116,7 +112,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Owner result envelope; optional callback observes the same
+   * @returns {Promise<*>} Owner result envelope; optional callback observes the same
    * completion/error.
    * @remarks Effects: Delegates the fixed Product phase; the owner may author/publish/withdraw original
    * records under private admission.

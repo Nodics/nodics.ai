@@ -11,9 +11,11 @@
 
 /**
  * @module media/test/mediaArtifactPublicationContract
- * @description Validates generic physical media artifact manifests, receipts, non-publishable policy, and PROD/DR role switching.
+ * @description Validates generic physical media artifact manifests, receipts, non-publishable policy, and
+ *   PROD/DR role switching.
  * @layer test
  * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const service = require('../src/service/publication/defaultMediaArtifactPublicationService');

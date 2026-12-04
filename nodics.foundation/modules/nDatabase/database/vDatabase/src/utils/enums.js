@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/database/vDatabase/src/utils/enums.js
- * @description Provides shared vDatabase enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for vDatabase enumerations. This file contributes no entries.
+ * @layer config
  * @owner vDatabase
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

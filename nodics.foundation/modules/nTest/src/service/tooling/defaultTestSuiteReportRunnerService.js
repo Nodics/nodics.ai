@@ -16,7 +16,7 @@ const { spawn } = require('child_process');
 /**
  * @module nTest/service/tooling/defaultTestSuiteReportRunnerService
  * @description Runs an arbitrary project test command, streams its output, extracts Nodics test metrics, and writes a structured report under the selected server module.
- * @layer tooling
+ * @layer service
  * @owner nTest
  * @override Projects may explicitly replace report parsing or command execution while retaining truthful exit status and output traceability.
  */
@@ -26,15 +26,41 @@ const rootPath = path.resolve(process.env.NODICS_HOME || process.cwd());
 
 let exportedService;
 module.exports = exportedService = {
+    /** Uses the application startup owner for managed project coordinates. */
+    projectRuntime: function () {
+        const metadata = path.join(rootPath, 'package.json');
+        if (fs.existsSync(metadata) && JSON.parse(fs.readFileSync(metadata, 'utf8')).nodics?.kind === 'application') {
+            return require('../../../../nTooling/src/service/project/defaultProjectRuntimeStartService');
+        }
+    },
+
+    /** Resolves the repository build receiver for Framework-owned verification. */
+    repositoryCoordinates: function () {
+        const packageFile = path.join(rootPath, 'package.json');
+        if (!fs.existsSync(packageFile) || JSON.parse(fs.readFileSync(packageFile, 'utf8')).nodics?.kind !== 'framework') {
+            return undefined;
+        }
+        const owner = require('../../../../nTooling/src/service/command/defaultRepositoryBuildCompositionService');
+        return owner.persistentCoordinates(rootPath);
+    },
+
     /** Implements loadProjectDefaults as an overrideable service operation. */
     loadProjectDefaults: function () {
-    let envPath = path.join(rootPath, 'env.js');
-    if (!fs.existsSync(envPath)) {
-        return {};
+    const repository = (this.repositoryCoordinates || exportedService.repositoryCoordinates).call(this);
+    if (repository) {
+        return { defaultEnvironment: path.basename(repository.environmentRoot), defaultServer: path.basename(repository.serverRoot) };
     }
-    delete require.cache[require.resolve(envPath)];
-    let projectEnv = require(envPath);
-    return projectEnv && projectEnv.defaultOptions ? projectEnv.defaultOptions : {};
+    const envPath = path.join(rootPath, 'env.js');
+    let defaults = {};
+    if (fs.existsSync(envPath)) {
+        delete require.cache[require.resolve(envPath)];
+        defaults = require(envPath)?.defaultOptions || {};
+    }
+    const runtime = (this.projectRuntime || exportedService.projectRuntime).call(this);
+    if (runtime && !defaults.defaultEnvironment) {
+        return { ...defaults, defaultEnvironment: runtime.resolveEnvironmentName(rootPath, process.env) };
+    }
+    return defaults;
 },
 
     /** Implements findModulePath as an overrideable service operation. */
@@ -73,6 +99,20 @@ module.exports = exportedService = {
     if (!selectedEnvironment) {
         throw new Error('An environment must be selected with --environment, ENV, E, or defaultOptions.defaultEnvironment');
     }
+    const repository = (this.repositoryCoordinates || exportedService.repositoryCoordinates).call(this);
+    if (repository) {
+        if (selectedServer !== defaults.defaultServer || selectedEnvironment !== defaults.defaultEnvironment ||
+            !fs.existsSync(path.join(repository.serverRoot, 'package.json'))) {
+            throw new Error('Select the Framework build server and run the repository build before reporting');
+        }
+        return repository.serverRoot;
+    }
+    const runtime = (this.projectRuntime || exportedService.projectRuntime).call(this);
+    if (runtime) {
+        runtime.readManifest(rootPath);
+        const selected = runtime.resolveServer(rootPath, selectedServer, { ...process.env, ENV: selectedEnvironment });
+        return path.join(rootPath, 'envs', selected.environment, selected.server);
+    }
     let environmentPath = (this.findModulePath || exportedService.findModulePath).call(this, selectedEnvironment, rootPath);
     if (!environmentPath) {
         throw new Error('Unable to resolve environment module: ' + selectedEnvironment);
@@ -107,7 +147,7 @@ module.exports = exportedService = {
     runCli: function () {
     let args = (this.parseArgs || exportedService.parseArgs).call(this, process.argv.slice(2));
     if (!args.command.length) {
-        console.error('Usage: npm run test:full:report -- --suite=<name> -- <command> [args...]');
+        console.error('Usage: npm run test:report -- --suite=<name> -- <command> [args...]');
         process.exit(1);
     }
 
@@ -135,13 +175,14 @@ module.exports = exportedService = {
     child.on('error', error => {
         output += error.stack || error.message;
     });
-    child.on('close', code => {
+    child.on('close', (code, signal) => {
+        const exitCode = code ?? (128 + (require('node:os').constants.signals[signal] || 0));
         let endedAt = new Date();
         let report = (this.createReport || exportedService.createReport).call(this, {
             suiteName: args.suiteName,
             command: args.command,
             output: output,
-            exitCode: code,
+            exitCode,
             startedAt: startedAt,
             endedAt: endedAt,
             env: Object.assign({}, process.env, {
@@ -151,7 +192,7 @@ module.exports = exportedService = {
         });
         let reportPath = (this.writeReport || exportedService.writeReport).call(this, report, args.reportDir);
         console.log('\nTest report:', path.relative(rootPath, reportPath));
-        process.exit(code || 0);
+        process.exitCode = exitCode;
     });
 },
 
@@ -180,6 +221,11 @@ module.exports = exportedService = {
     let defaults = (this.loadProjectDefaults || exportedService.loadProjectDefaults).call(this, );
     serverName = serverName || process.env.SERVER || process.env.S || defaults.defaultServer;
     environmentName = environmentName || process.env.ENV || process.env.E || defaults.defaultEnvironment;
+    if (serverName && (this.projectRuntime || exportedService.projectRuntime).call(this)) {
+        const selected = (this.resolveServerModulePath || exportedService.resolveServerModulePath).call(this, serverName, environmentName);
+        serverName = path.basename(selected);
+        environmentName = path.basename(path.dirname(selected));
+    }
     reportDir = reportDir || process.env.NODICS_TEST_REPORT_DIR || (this.resolveServerReportDir || exportedService.resolveServerReportDir).call(this, serverName, environmentName);
     reportDir = (this.assertServerOwnedReportDir || exportedService.assertServerOwnedReportDir).call(this, reportDir, serverName, environmentName);
 
@@ -195,7 +241,8 @@ module.exports = exportedService = {
     /** Implements createReport as an overrideable service operation. */
     createReport: function (options) {
     let parsed = (this.parseOutput || exportedService.parseOutput).call(this, options.output || '', {
-        fallbackModuleName: options.suiteName
+        fallbackModuleName: options.suiteName,
+        completed: options.exitCode === 0
     });
     return {
         reportType: 'nodics-test-suite',
@@ -220,6 +267,7 @@ module.exports = exportedService = {
     /** Implements parseOutput as an overrideable service operation. */
     parseOutput: function (output, options) {
     let lines = String(output || '').split(/\r?\n/);
+    const native = (this.nodeTestSummary || exportedService.nodeTestSummary).call(this, lines);
     let suites = [];
     let tests = [];
     let modules = new Set();
@@ -232,7 +280,7 @@ module.exports = exportedService = {
     let failures = [];
 
     lines.forEach(line => {
-        let npmMatch = line.match(/^> nodics@[^ ]+ ([^ ]+)/);
+        let npmMatch = line.match(/^> \S+@\d+\.\d+\.\S+ (\S+)/);
         if (npmMatch) {
             suites.push({
                 name: npmMatch[1],
@@ -241,7 +289,7 @@ module.exports = exportedService = {
         }
 
         let runningMatch = line.match(/^Running (.+\.test\.js)$/);
-        if (runningMatch) {
+        if (runningMatch && options?.completed !== false) {
             let testPath = runningMatch[1];
             tests.push({
                 name: path.basename(testPath),
@@ -263,7 +311,8 @@ module.exports = exportedService = {
         }
     });
 
-    topology.communication.forEach(item => {
+    const completedLinks = options?.completed === false ? [] : topology.communication;
+    completedLinks.forEach(item => {
         let moduleName = (this.inferModuleNameFromUrl || exportedService.inferModuleNameFromUrl).call(this, item);
         tests.push({
             name: 'topology-communication',
@@ -276,7 +325,7 @@ module.exports = exportedService = {
             modules.add(moduleName);
         }
     });
-    if (tests.length === 0 && suites.length > 0) {
+    if (!native && tests.length === 0 && suites.length > 0 && options?.completed !== false) {
         suites.forEach(suite => {
             let moduleName = (options && options.fallbackModuleName) || (this.inferModuleNameFromSuite || exportedService.inferModuleNameFromSuite).call(this, suite.name);
             tests.push({
@@ -298,7 +347,8 @@ module.exports = exportedService = {
             testCount: tests.length,
             passedCount: tests.length,
             failedCount: 0,
-            skippedCount: 0
+            skippedCount: 0,
+            ...native
         },
         topology: topology,
         modules: Array.from(modules).sort(),
@@ -307,6 +357,37 @@ module.exports = exportedService = {
         failures: failures
     };
 },
+
+    /** Accumulates complete Node TAP/spec result summaries. Wrapped file, suite and generated banners
+     * can describe the same tests, so their observations stay in tests without inflating these counts. */
+    nodeTestSummary: function (lines) {
+        const strip = require('node:util').stripVTControlCharacters;
+        const totals = { testCount: 0, passedCount: 0, failedCount: 0, cancelledCount: 0, skippedCount: 0, todoCount: 0 };
+        const fields = { tests: 'testCount', pass: 'passedCount', fail: 'failedCount', cancelled: 'cancelledCount',
+            skipped: 'skippedCount', todo: 'todoCount' };
+        let block;
+        let observed = false;
+        for (const line of lines) {
+            const match = /^(?:#|ℹ) (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) (\d+(?:\.\d+)?)$/.exec(strip(line));
+            if (!match) { block = undefined; continue; }
+            const [, name, number] = match;
+            if (name === 'tests') block = {};
+            if (!block || name === 'suites') continue;
+            if (name === 'duration_ms') {
+                if (Object.keys(block).length === Object.keys(fields).length &&
+                    block.testCount === block.passedCount + block.failedCount + block.cancelledCount + block.skippedCount + block.todoCount) {
+                    for (const key of Object.keys(totals)) totals[key] += block[key];
+                    observed = true;
+                }
+                block = undefined;
+            } else {
+                const value = Number(number);
+                if (!Number.isSafeInteger(value) || Object.hasOwn(block, fields[name])) block = undefined;
+                else block[fields[name]] = value;
+            }
+        }
+        return observed ? { ...totals, countSource: 'node:test' } : undefined;
+    },
 
     /** Implements collectCountTests as an overrideable service operation. */
     collectCountTests: function (line, tests, modules) {

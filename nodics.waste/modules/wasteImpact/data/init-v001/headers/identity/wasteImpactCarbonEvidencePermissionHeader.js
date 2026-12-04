@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteImpact/data/carbonEvidencePermissionHeader @description Governed forward Profile permission definition; does not grant access. @owner wasteImpact @layer data */
+/**
+ * @module wasteImpact/data/init-v001/headers/identity/wasteImpactCarbonEvidencePermissionHeader
+ * @description Governed forward Profile permission definition; does not grant access.
+ * @owner wasteImpact
+ * @layer data
+ * @override Extend the wasteImpact capability permissions dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = { profile: { wasteImpactCarbonEvidencePermission: {
     options: { enabled: true, schemaName: 'permission', operation: 'ensureReferenceAll', dataFilePrefix: 'wasteImpactCarbonEvidencePermissionData',
         userGroups: ['adminGroup'], ...(typeof CONFIG !== 'undefined' ? { tenants: [CONFIG.get('defaultTenant')] } : {}) },

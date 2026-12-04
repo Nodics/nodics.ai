@@ -11,7 +11,13 @@
 
 /* Nodics - governed by the root LICENSE file. */
 'use strict';
-/** @module nPublish/test/publicationSetupOwners @description Integrates configured setup permissions and exact retained-source hooks with existing domain owners using independent partner data. @layer test @owner nPublish */
+/**
+ * @module nPublish/test/publicationSetupOwners
+ * @description Integrates configured setup permissions and exact retained-source hooks with existing domain owners using independent partner data.
+ * @layer test
+ * @owner publish
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the publish owner checks.
+ */
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
 const commerce = path.resolve(__dirname, '../../../../nodics.commerce/modules/baseCommerce/modules');
 for (const domain of ['pricing', 'inventory', 'tax', 'promotion']) {

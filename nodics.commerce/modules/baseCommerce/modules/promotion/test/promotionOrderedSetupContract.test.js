@@ -17,7 +17,14 @@ const fixture = require('./helpers/secureIssuanceFixture');
 const setup = require('../src/service/defaultPromotionSetupContributionService');
 const secure = require('../src/service/defaultCouponSecureIssuanceService');
 
-/** @module promotion/test/promotionOrderedSetupContract @description Tests separately pinned budget and issuance packs through generated owners and isolated atomic persistence, not live acceptance. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionOrderedSetupContract
+ * @description Tests separately pinned budget and issuance packs through generated owners and isolated
+ *   atomic persistence, not live acceptance.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 
 /** Selects a later immutable issuance pack referencing the first admission; no receipt is changed. @param {Object} f Isolated fixture. @returns {Object} Original provenance. */
 function selectIssuance(f) {
@@ -75,8 +82,7 @@ test('wrong original provenance, command or policy cannot adopt an installed bud
     f.campaign.admissionContribution = original;
     for (const key of ['commandReference', 'rootCode', 'storeCode', 'policyFingerprint']) {
         const value = f.campaign[key]; f.campaign[key] = key === 'policyFingerprint' ? 'd'.repeat(64) : 'foreign';
-        await assert.rejects(setup.installContribution(f.request), key === 'storeCode'
-            ? /exact Store mapping/ : { code: 'ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED' });
+        await assert.rejects(setup.installContribution(f.request), { code: 'ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED' });
         f.campaign[key] = value;
     }
     delete f.campaign.admissionContribution;

@@ -73,10 +73,16 @@ literal belongs in this module.
 | `maximumAttempts`                   |     `5` | Per-generation failed attempts; bounded integer 1–100.                                |
 | `secretBytes`                       |     `6` | Random code entropy in bytes; 6–64. Default code is hex, not an assumed six-digit UX. |
 | `stored.enabled`                    | `false` | Separate explicit opt-in for persisted internal methods.                              |
-| `stored.trustedSourceModules`       |    `[]` | Permitted purpose-owner labels, in addition to real caller authorisation.             |
+| `stored.trustedSourceModules`       |    `[]` | Permitted purpose-owner labels before governed adoption.                               |
 | `stored.proofTtlSeconds`            |   `300` | Proof lifetime, not longer than the code's configured lifetime or remaining expiry.   |
 | `stored.resendCooldownSeconds`      |    `60` | Minimum time before replacement.                                                      |
 | `stored.maximumIssues`              |     `3` | Maximum generations for the same continuation; 1–100.                                 |
+
+The stored verifier reads its independent `commsSchema.verificationSources`
+receiver approval before touching challenge records. Only acknowledged absence
+uses the configured source list. Adoption leaves `stored.enabled`, the signed
+verification permission, private capture, current binding and single-use proof
+checks independent.
 
 The limits are not a global abuse/rate-limiting service. The public purpose owner
 must reuse the existing throttle/admission mechanisms across IP, destination and

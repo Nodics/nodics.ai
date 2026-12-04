@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/commerceSetupRoles @description Proves explicit least-privilege setup roles against real group governance and permission owners without live effects. @layer test @owner profile */
+/**
+ * @module profile/test/commerceSetupRoles
+ * @description Proves explicit least-privilege setup roles against real group governance and permission
+ *   owners without live effects.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -32,10 +39,12 @@ const common = ["backoffice.application.initialization.view", "backoffice.applic
 const fixtures = [
   {
     role: "COMMERCE_SETUP_PUBLISHER", owner: "product", prefix: "commerceSetupPublisher",
+    groupChecksum: "e702568a18f90f8f7a20e75434f8a6a0415e18e221b975afc3b58b2e7dd98a01",
     permissions: ["publish.lifecycle.create", "publish.lifecycle.view", "publish.lifecycle.validate", "publish.lifecycle.requestApproval", "commerce.product.publish", "commerce.product.read", "commerce.promotion.read", "profile.scope.read", ...common],
   },
   {
     role: "COMMERCE_COUPON_ISSUER", owner: "promotion", prefix: "commerceCouponIssuer",
+    groupChecksum: "490b9cee8df6a20e71f9dd7f20845af0b97028f83b045a9b6d9e88ec81be35f7",
     permissions: ["commerce.promotion.manage", "commerce.coupon.seller.manage", "commerce.promotion.read", "profile.scope.read", "import.sample.run", "import.release.view", "import.release.validate", ...common],
   },
 ];
@@ -65,7 +74,8 @@ for (const [index, fixture] of fixtures.entries()) {
     const release = source.section;
     assert.equal(release.kind, "DATA_RELEASE");
     assert.equal(release.dataType, "init");
-    assert.equal(release.version, "0.0.1");
+    assert.equal(release.version, "0.0.4");
+    assert.equal(release.files[`init-v001/records/identity/${fixture.owner}UserGroupData.js`], fixture.groupChecksum);
     assert.equal(release.sourceRoot, "init-v001");
     assert.equal(release.destinationRole, "PLATFORM");
     assert.equal(release.selectionPolicy, "EXPLICIT");
@@ -119,9 +129,10 @@ test("real nImport route policy admits issuer release reads/validation without g
 });
 
 test("role installation changes no Init payload, employee assignment or onboarding qualification", async () => {
-  assert.equal(properties.enterpriseManagement.registration.enabled, false);
-  assert.equal(properties.enterpriseManagement.registration.inventoryQualified, false);
-  assert.equal(properties.enterpriseManagement.registration.assignmentClaimIndexQualified, false);
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const { enabled, inventoryQualified, assignmentClaimIndexQualified } = properties.enterpriseManagement.registration;
+  const effective = bindings.resolve({ enabled, inventoryQualified, assignmentClaimIndexQualified }, {}, { environmentVariables: {} });
+  assert.deepEqual(effective, { enabled: false, inventoryQualified: false, assignmentClaimIndexQualified: false });
   for (const [file, checksum] of Object.entries(manifest.sections["init-v001"].files))
     assert.equal(createHash("sha256").update(fs.readFileSync(path.join(__dirname, "../data", file))).digest("hex"), checksum);
 });
@@ -158,7 +169,7 @@ test("persisted role narrowing overrides retired configuration without changing 
   assert.deepEqual(narrowed.COMMERCE_COUPON_ISSUER.groupCodes, roles.COMMERCE_COUPON_ISSUER.groupCodes);
 });
 
-test("documented Employee HTTP PATCH uses plain fields and the real generated model guard rejects service operators", async t => {
+test("generated Employee HTTP PATCH admits ordinary fields and strips group authority", async t => {
   const utility = require("../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultSchemaUtilityService");
   const previousEnums = global.ENUMS;
   t.after(() => { global.ENUMS = previousEnums; });
@@ -183,18 +194,15 @@ test("documented Employee HTTP PATCH uses plain fields and the real generated mo
   global.CLASSES = { NodicsError: class extends Error {
     constructor(code, message) { super(message); this.code = code; }
   } };
-  const guide = fs.readFileSync(path.join(__dirname, "../llm/contracts/commerce-setup-roles.md"), "utf8");
-  const example = guide.match(/```json\s*\n([\s\S]*?)\n\s*```/);
-  assert(example, "Employee PATCH must retain a parseable JSON example");
-  const body = JSON.parse(example[1]), original = structuredClone(body);
-  assert.deepEqual(body.query, { code: "employee-code", loginId: "immutable-login", userGroups: ["original-group"] });
-  const request = { moduleName: "profile", tenant: "testTenant", authData: { principalType: "human" } };
-  assert.deepEqual(owner.buildGeneratedMutationModel(body.model, request, "employee"), {
-    userGroups: ["original-group", "commerceSetupPublisherUserGroup", "commercePublicationStarterUserGroup"],
-  });
-  assert.deepEqual(body, original);
-  for (const model of [{ $set: body.model }, { "userGroups.0": groups[0].code }]) {
-    assert.throws(() => owner.buildGeneratedMutationModel(model, request, "employee"), error =>
+  t.mock.method(global.CONFIG, "get", key => require("../config/properties")[key]);
+  const request = { moduleName: "profile", tenant: "testTenant", authData: { principalType: "human" },
+    httpRequest: { method: "PATCH" } };
+  const name = { firstName: "Reviewed" };
+  const model = { name, userGroups: [groups[0].code] };
+  assert.deepEqual(owner.buildGeneratedMutationModel(model, request, "employee", "update"), { name });
+  assert.deepEqual(model, { name, userGroups: [groups[0].code] });
+  for (const unsafe of [{ $set: model }, { "userGroups.0": groups[0].code }]) {
+    assert.throws(() => owner.buildGeneratedMutationModel(unsafe, request, "employee", "update"), error =>
       error.code === "ERR_DBS_00003" && error.message === "Schema HTTP mutation models require plain fields");
   }
 });

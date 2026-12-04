@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCatalog/src/interceptors/interceptors
- * @description Registers nCatalog interceptor wiring for pipeline extension points.
- * @layer interceptors
- * @owner nCatalog
+ * @description Reserves the extension point for catalog interceptor definitions. This file contributes no entries.
+ * @layer interceptor
+ * @owner catalog
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -12,6 +12,7 @@
 /** @module database/test/schemaMutationScopePreservation
  * @description Confirms explicit create/update normalization preserves original record placement and cannot be selected by body flags.
  * @layer test @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -47,6 +48,30 @@ test('update field policy preserves required creation input while protecting ord
  assert.deepEqual(owner.buildMutationModel({key:'forged',mail:'changed@example.test',title:'Changed'},{fields},request,'update'),{title:'Changed'});
  assert.throws(()=>owner.buildFields('independent',schema,{updateFields:{configurationPath:'missing.policy'}}),{code:'ERR_DBS_00004'});
 });
+test('generated updates use the original routed tenant and preserve the deployment field limit', t => {
+ const Config = require('../../../nConfig/bin/config');
+ const saved = { CONFIG: global.CONFIG, CLASSES: global.CLASSES };
+ t.after(() => {
+  for (const [key, value] of Object.entries(saved)) {
+   if (value === undefined) delete global[key]; else global[key] = value;
+  }
+ });
+ global.CONFIG = new Config();
+ const policy = fields => ({ independent: { lifecycle: { fields } } });
+ CONFIG.setProperties(policy(['title', 'summary']));
+ CONFIG.setProperties(policy(['summary', 'external']), request.tenant);
+ CONFIG.setProperties(policy(['title']), 'other');
+ global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
+ const schema = { model: true, definition: { title: {}, summary: {}, external: {} },
+  backoffice: { updateFields: { configurationPath: 'independent.lifecycle.fields' } } };
+ const owner = { ...definition, resolveSchemaModule: () => ({ moduleName: 'independent', moduleObject: { rawSchema: { entry: schema } } }) };
+ const input = { title: 'Title', summary: 'Summary', external: 'Outside both policies', tenant: 'other' };
+ assert.deepEqual(owner.buildGeneratedMutationModel(input, request, 'entry', 'update'), { summary: 'Summary' });
+ assert.deepEqual(owner.buildGeneratedMutationModel(input, { ...request, tenant: 'other' }, 'entry', 'update'), { title: 'Title' });
+ CONFIG.setProperties(policy(null), request.tenant);
+ assert.throws(() => owner.buildGeneratedMutationModel(input, request, 'entry', 'update'), { code: 'ERR_DBS_00004' });
+});
+
 test('a protected update-only fixed value cannot be injected into an update',()=>{const d={fields:[{name:'key',readOnly:false,readOnlyOnUpdate:true,fixedValue:'new-default'},{name:'name',readOnly:false}]};assert.deepEqual(definition.buildMutationModel({name:'Changed'},d,request,'update'),{name:'Changed'});});
 
 test('a permitted structured root retains its inline child fields during update',t=>{const old=global.CONFIG;t.after(()=>{if(old===undefined)delete global.CONFIG;else global.CONFIG=old;});global.CONFIG={get:()=>undefined};const allowed=definition.resolveUpdateFields({definition:{name:{type:'object'},'name.firstName':{type:'string'},'name.lastName':{type:'string'},code:{type:'string'}}},{updateFields:['name']});assert.deepEqual([...allowed],['name','name.firstName','name.lastName']);});
@@ -64,4 +89,32 @@ test('schema HTTP discovery and generated mutations refuse a contradictory enter
  assert.doesNotThrow(()=>definition.assertSchemaHttpEnterpriseScope({...request,httpRequest:{headers:{'x-enterprise-code':'acting-enterprise'}}}));
  assert.doesNotThrow(()=>definition.assertSchemaHttpEnterpriseScope(request));
  assert.equal(definition.getEnterpriseCode({...request,entCode:'foreign-enterprise'}),'acting-enterprise');
+});
+
+test('generated forms retain signed placement as read-only schema metadata and preserve explicit owner creation', t => {
+    const previousConfig = global.CONFIG;
+    const previousNodics = global.NODICS;
+    t.after(() => { global.CONFIG = previousConfig; global.NODICS = previousNodics; });
+    global.CONFIG = { get: () => undefined };
+    global.NODICS = { getRouters: () => ({}) };
+    const schema = { definition: {
+        name: { type: 'string', required: true },
+        tenant: { type: 'string', required: true },
+        enterpriseCode: { type: 'string', required: true },
+    } };
+    const generic = definition.buildFields('example', schema, {});
+    assert.deepEqual(generic.map(field => [field.name, field.readOnly]), [
+        ['name', false], ['tenant', true], ['enterpriseCode', true],
+    ]);
+    const form = definition.buildForm('example', schema, {});
+    assert.deepEqual(form.sections.flatMap(section => section.fields), ['name']);
+    const configured = { form: { createOperation: 'enrol' },
+        aggregateOperations: { enrol: { controller: 'Owner', operation: 'enrol', purpose: 'CREATE' } } };
+    const ownerFields = definition.buildFields('example', schema, configured);
+    for (const field of ownerFields.filter(item => item.name !== 'name')) {
+        assert.equal(field.readOnly, false);
+        assert.equal(field.readOnlyOnUpdate, true);
+    }
+    configured.aggregateOperations.enrol.enabled = false;
+    assert.equal(definition.buildFields('example', schema, configured).find(field => field.name === 'tenant').readOnly, true);
 });

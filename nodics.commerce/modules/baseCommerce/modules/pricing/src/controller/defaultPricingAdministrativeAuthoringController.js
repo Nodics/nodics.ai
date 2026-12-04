@@ -13,7 +13,9 @@
 "use strict";
 /** @module pricing/controller/defaultPricingAdministrativeAuthoringController
  * @description Maps fixed native administrator commands without changing signed identity.
- * @layer controller @owner pricing */
+ * @layer controller @owner pricing
+ * @override A later active module can extend DefaultPricingAdministrativeAuthoringController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Preserves original request aliases for owner validation and disables response caching. */
   execute: function (request, operation, callback) {

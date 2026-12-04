@@ -16,7 +16,7 @@ const { isDeepStrictEqual } = require('node:util');
 /** @module fulfillmentCore/service/defaultPhysicalOrderReversalService @description Owns reviewed full-order physical cancellation and returned-goods logistics; Inventory owns atomic stock effects and Order owns approval and financial recovery. @layer service @owner fulfillmentCore @override Preserve retained consignment, current Profile scope, immutable command identity, installed transaction qualification and exact stock proof. Manual handover attestation is not live-carrier confirmation. */
 module.exports = {
     /** Reads explicit physical-operation selection, independently disabled by default. */
-    policy: function () { return (CONFIG.get('fulfillmentCore') || {}).physicalOperations || {}; },
+    policy: function (tenant) { return (CONFIG.get('fulfillmentCore', tenant) || {}).physicalOperations || {}; },
     /** Resolves the effective owner status vocabulary. */
     status: function (name) { return ENUMS.PhysicalFulfillmentStatus[name].key; },
     /** Refuses unqualified evidence without manufacturing operational success. */
@@ -25,8 +25,10 @@ module.exports = {
     identity: function (value) { return typeof value === 'string' && value.length > 0 && value.length <= 192 && !/[\u0000-\u0020\u007f]/.test(value); },
     /** Reuses current Profile-backed employee scope and existing fulfillment-return permission. */
     operator: async function (input) {
-        const policy = this.policy();
-        if (policy.enabled !== true || policy.evidenceMode !== 'MANUAL_ATTESTATION' ||
+        if (!this.identity(input.tenant) || input.authData?.tenant !== undefined && input.authData.tenant !== input.tenant)
+            this.fail('Physical owner scope is not permitted');
+        const policy = this.policy(input.tenant);
+        if (policy.enabled !== undefined && policy.enabled !== true || policy.evidenceMode !== 'MANUAL_ATTESTATION' ||
             !Number.isSafeInteger(policy.maximumLines) || policy.maximumLines < 1 || policy.maximumLines > 100 ||
             !Number.isSafeInteger(policy.maximumReceipts) || policy.maximumReceipts < 1 || policy.maximumReceipts > 100 ||
             SERVICE.DefaultModuleService?.isLocalModuleActive?.('fulfillmentCore') !== true || CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL') this.fail('Physical owner operations are unavailable');
@@ -39,8 +41,13 @@ module.exports = {
     },
     /** Reloads Order's original case, entries and reviewed approval, ignoring caller copies of authority. */
     authority: async function (input, execution = true) {
-        await this.operator(input);
-        return SERVICE.DefaultOrderRefundRecoveryService.physicalAuthority(input, execution);
+        const operator = await this.operator(input);
+        const authority = await SERVICE.DefaultOrderRefundRecoveryService.physicalAuthority(input, execution);
+        if (authority.tenant !== operator.tenant || authority.enterpriseCode !== operator.enterpriseCode)
+            this.fail('Physical authority does not match the admitted scope');
+        if (this.policy(operator.tenant).enabled !== true && authority.adoptedReviewAdmission !== true)
+            this.fail('Governed physical refund authority is required');
+        return authority;
     },
     /** Creates scoped internal model access, never a customer impersonation. */
     storage: function (r) {
@@ -126,7 +133,7 @@ module.exports = {
     source: async function (r) {
         const consignment = await this.read('DefaultConsignmentService', r, {}), codes = r.order.evidence?.reservationCodes;
         if (!consignment || consignment.totalAmount !== r.order.totalAmount || consignment.currency !== r.order.currency ||
-            !Array.isArray(codes) || !codes.length || codes.length > this.policy().maximumLines ||
+            !Array.isArray(codes) || !codes.length || codes.length > this.policy(r.tenant).maximumLines ||
             new Set(codes).size !== codes.length || codes.some(code => typeof code !== 'string' || !code) ||
             !Array.isArray(r.entries) || r.entries.length !== codes.length || r.order.evidence?.digitalReservationCodes?.length)
             this.fail('Full physical Order and retained consignment evidence are required');
@@ -222,14 +229,40 @@ module.exports = {
             this.fail('Scoped dispatch Order is unavailable');
         const order = rows[0];
         if (!['PLACED','FULFILLED','COMPLETED'].includes(order.status) || order.evidence?.refundCode) this.fail('Order is locked for reversal');
-        await SERVICE.DefaultOrderDisputeService.policyAdmission(request, order, SERVICE.DefaultOrderDisputeService.policy());
+        const reviews = SERVICE.DefaultOrderDisputeService;
+        const admission = await reviews.resolvePolicyAdmission(request, order, reviews.policy(request.tenant), 'DISPUTE');
         const r = { ...request, order, orderCode: order.code, ownerId: order.ownerId };
         r.entries = await SERVICE.DefaultOrderOperationService.entries(r, order.code);
+        if (this.policy(request.tenant).enabled !== true) {
+            if (admission.adopted !== true || !admission.storeCode || order.evidence?.storeCode !== admission.storeCode)
+                this.fail('Governed physical dispatch Store authority is required');
+            if (admission.physicalAllowed !== true) {
+                if (admission.storeAllowed !== false || admission.ownerPort !== null)
+                    this.fail('Governed physical dispatch Store authority is required');
+                r.retainedDispatch = await this.retainedDispatch(r);
+            }
+        }
         return r;
+    },
+    /** Reads an exactly completed legacy handover without admitting new or pending stock effects. */
+    retainedDispatch: async function (request) {
+        const { consignment, lines } = await this.source(request), command = this.command(request);
+        const dispatch = consignment.evidence?.dispatch;
+        if (!dispatch || consignment.status !== this.status('SHIPPED') || consignment.evidence?.reversal ||
+            dispatch.commandKey !== command.commandKey || dispatch.reason !== command.reason ||
+            dispatch.handoverReference !== request.payload.handoverReference || !this.identity(dispatch.handoverReference) ||
+            dispatch.shipmentCode !== this.code(request, 'shipment', command.commandKey) ||
+            dispatch.evidenceMode !== 'MANUAL_ATTESTATION' || !isDeepStrictEqual(dispatch.lines, lines))
+            this.fail('Governed physical dispatch Store authority is required');
+        const shipment = await this.shipment(request, consignment);
+        await SERVICE.DefaultInventoryPhysicalReversalService.verify(request, lines, 'CONSUMED', shipment.code);
+        return { status: 'SHIPPED', shipmentCode: shipment.code, consignmentCode: consignment.code, evidenceMode: 'MANUAL_ATTESTATION' };
     },
     /** Revalidates the durable reviewed dispatch lock for Inventory's shipment operation. */
     dispatchStockAuthority: async function (input) {
-        const r = await this.dispatchAuthority(input), source = await this.source(r), command = this.command(r), p = r.payload;
+        const r = await this.dispatchAuthority(input);
+        if (r.retainedDispatch) this.fail('Current Store authority is required for Inventory effects');
+        const source = await this.source(r), command = this.command(r), p = r.payload;
         const dispatch = source.consignment.evidence?.dispatch;
         if (!dispatch || ![this.status('DISPATCH_PENDING'),this.status('SHIPPED')].includes(source.consignment.status) ||
             source.consignment.evidence?.reversal || dispatch.commandKey !== command.commandKey || dispatch.reason !== command.reason ||
@@ -239,7 +272,9 @@ module.exports = {
     },
     /** Records a confirmed manual warehouse handover, consumes original holds once, and issues the retained shipment after stock proof. */
     dispatch: async function (input) {
-        const r = await this.dispatchAuthority(input), command = this.command(r), p = r.payload;
+        const r = await this.dispatchAuthority(input);
+        if (r.retainedDispatch) return r.retainedDispatch;
+        const command = this.command(r), p = r.payload;
         if (!this.identity(p.handoverReference)) this.fail('An actual handover reference is required');
         const { consignment, lines } = await this.source(r), shipmentCode = this.code(r,'shipment',command.commandKey);
         const verifyLock = async () => (await this.dispatchStockAuthority(input)).consignment;
@@ -272,7 +307,7 @@ module.exports = {
     /** Validates receipt lines against the original shipment; no requested amount or total can increase authority. */
     receiptLines: function (r, input) {
         const exact = SERVICE.DefaultExactAmountService;
-        if (!Array.isArray(input) || !input.length || input.length > this.policy().maximumLines ||
+        if (!Array.isArray(input) || !input.length || input.length > this.policy(r.tenant).maximumLines ||
             new Set(input.map(line => line?.reservationCode)).size !== input.length) this.fail('Receipt lines are invalid');
         return input.map(line => {
             const original = r.lines.find(item => item.reservationCode === line?.reservationCode);
@@ -286,7 +321,7 @@ module.exports = {
     /** Reads every retained receipt and enforces exact remaining shipped authority across concurrent commands. */
     receipts: async function (r) {
         const codes = r.consignment.evidence?.receiptCodes || [], result = [];
-        if (!Array.isArray(codes) || codes.length > this.policy().maximumReceipts || new Set(codes).size !== codes.length)
+        if (!Array.isArray(codes) || codes.length > this.policy(r.tenant).maximumReceipts || new Set(codes).size !== codes.length)
             this.fail('Receipt journal is unconfirmed');
         const totals = new Map(), exact = SERVICE.DefaultExactAmountService;
         for (const code of codes) {
@@ -327,7 +362,7 @@ module.exports = {
             if (consignment.status !== this.status('RETURN_PENDING')) this.fail('Return receipt window is closed');
             const receiptState = await this.receipts({...r,transactionContext:tx.transactionContext,consignment});
             if (receiptState.rows.some(row=>row.evidence.receiptReference === p.receiptReference)) this.fail('This returned package already has a receipt');
-            if (receiptState.rows.length >= this.policy().maximumReceipts) this.fail('Receipt limit reached');
+            if (receiptState.rows.length >= this.policy(r.tenant).maximumReceipts) this.fail('Receipt limit reached');
             const exact = SERVICE.DefaultExactAmountService;
             for (const line of lines) if (exact.compare(exact.add(receiptState.totals.get(line.reservationCode)||'0',line.quantity),
                 r.lines.find(item=>item.reservationCode===line.reservationCode).quantity)>0) this.fail('Receipt exceeds remaining shipped quantity');

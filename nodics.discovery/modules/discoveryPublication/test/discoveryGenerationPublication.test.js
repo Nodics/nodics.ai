@@ -9,8 +9,18 @@
 
  */
 
+/**
+ * @module discoveryPublication/test/discoveryGenerationPublication.test
+ * @description Exercises guarded generation retirement, new-dispatch refusal and positive owner
+ *   acknowledgement.
+ * @layer test
+ * @owner discoveryPublication
+ * @override Extend the discoveryPublication test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Proves publication isolation, CAS, explicit uncertainty recovery and exact-generation cleanup using generated-service fixtures. */
 "use strict";
+global.UTILS = { ...global.UTILS, ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/defaultDiscoveryGenerationPublicationService");
@@ -138,7 +148,7 @@ beforeEach(() => {
     },
     DefaultDiscoveryGenerationService: {
       get: async (r) => ({
-        code: "SUC_DB",
+        code: "SUC_FIND_00000",
         result: records.has(r.query.code)
           ? [structuredClone(records.get(r.query.code))]
           : [],
@@ -146,7 +156,7 @@ beforeEach(() => {
       save: async (r) => {
         if (records.has(r.model.code)) throw new Error("duplicate");
         records.set(r.model.code, structuredClone(r.model));
-        return { code: "SUC_DB", result: r.model };
+        return { code: "SUC_SAVE_00000", result: r.model };
       },
       update: async (r) => {
         const current = records.get(r.query.code);
@@ -157,8 +167,8 @@ beforeEach(() => {
             ...structuredClone(r.model),
           });
         return {
-          code: "SUC_DB",
-          result: { matchedCount: matched ? 1 : 0 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 },
         };
       },
     },
@@ -445,4 +455,32 @@ test("reviewed cleanup removes only proven published origins and rejects stale r
     abandoned.pendingGeneration.token,
   ]);
   assert.deepEqual(result.publishedObsoleteGenerations, []);
+});
+
+test("generation admission distinguishes confirmed absence and an actual revision change", async () => {
+  const repository = SERVICE.DefaultDiscoveryGenerationService;
+  const get = repository.get;
+  const update = repository.update;
+  const scope = service.scope(request);
+  const current = { ...scope, active: true, revision: 0, currentGeneration: null,
+    pendingGeneration: null, obsoleteGenerations: [], publishedObsoleteGenerations: [] };
+  for (const response of [
+    { code: "SUC_SAVE_00000", result: [] },
+    { code: "SUC_FIND_00000", count: 1, result: [] },
+    { code: "SUC_FIND_00000", failed: true, result: [current] },
+  ]) {
+    repository.get = async () => response;
+    await assert.rejects(service.read(request), /READ_UNCONFIRMED/);
+  }
+  repository.get = async () => ({ code: "SUC_FIND_00000", result: [current] });
+  for (const result of [
+    { acknowledged: false, matchedCount: 1, modifiedCount: 1 },
+    { acknowledged: true, matchedCount: 1, modifiedCount: 0 },
+    { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: "other" },
+  ]) {
+    repository.update = async () => ({ code: "SUC_UPD_00000", result });
+    await assert.rejects(service.transition(request, current, {}), /TRANSITION_UNCONFIRMED/);
+  }
+  repository.get = get;
+  repository.update = update;
 });

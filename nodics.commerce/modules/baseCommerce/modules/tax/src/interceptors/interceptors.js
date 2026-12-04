@@ -9,7 +9,13 @@
 
  */
 
-/** @module tax/src/interceptors/interceptors @description Checks effective Staged policy storage before generated authoring writes. @layer interceptors @owner tax */
+/**
+ * @module tax/src/interceptors/interceptors
+ * @description Checks effective Staged policy storage before generated authoring writes.
+ * @layer interceptor
+ * @owner tax
+ * @override A later active module can contribute interceptor declarations at src/interceptors/interceptors.js and retain their pipeline ordering.
+ */
 module.exports = {
     taxPolicyPublicationpreSave: { type: 'schema', item: 'taxPolicy', trigger: 'preSave', active: 'true', index: -30,
         handler: 'DefaultTaxPublicationService.validateSourceAuthoring' },

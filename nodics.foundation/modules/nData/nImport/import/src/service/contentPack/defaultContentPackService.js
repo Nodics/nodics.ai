@@ -11,8 +11,11 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const { isUnlinkedOwnedPath } = require('../../../../../../nConfig/src/utils/utils');
 const fse = require('fs-extra');
+const contentPackDefaults = require('../../../config/properties').data.contentPacks;
 const path = require('path');
+const { resolveImportTenant } = require('../../utils/utils');
 const _ = require('lodash');
 
 /**
@@ -27,6 +30,10 @@ const _ = require('lodash');
  * manifest validation, tenant authorization, import history, and nImport
  * execution.
  */
+const dataWorkspace = require('../../../../../dataCore/src/utils/utils');
+
+const { readPartitionedGeneratedRows } = require('../../../../../../nDatabase/database/src/utils/utils');
+
 module.exports = {
     activeImports: new Map(),
     recentCompletions: new Map(),
@@ -48,18 +55,14 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Status response.
      */
-    getStatus: function (request) {
+    getStatus: async function (request) {
+        const tenant = this.resolveTenant(request);
         let packCode = this.resolvePackCode(request);
-        let context;
-        try {
-            context = this.resolvePackContext(packCode);
-        } catch (error) {
-            return Promise.reject(error);
-        }
-        let tenant = this.resolveTenant(request);
+        let context = this.resolvePackContext(packCode);
         let activeKey = this.createTenantPackKey(tenant, packCode);
         let activeRun = this.activeImports.get(activeKey);
         let availableRelease = this.inspectRelease(context);
+        if (!context.enabled) return { code: 'SUC_IMP_00000', data: this.buildStatusData(context, availableRelease) };
         return this.findInstalledRelease(tenant, packCode, availableRelease).then(installedRelease => {
             installedRelease = installedRelease || this.recentCompletions.get(activeKey);
             return {
@@ -75,13 +78,13 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Completed import result and current status.
      */
-    importPack: function (request) {
+    importPack: async function (request) {
+        const tenant = this.resolveTenant(request);
         let packCode = this.resolvePackCode(request);
         let context = this.resolvePackContext(packCode);
         if (!context.enabled) {
             return Promise.reject(this.createError('ERR_IMP_00002', 'Content-pack import is disabled'));
         }
-        let tenant = this.resolveTenant(request);
         let activeKey = this.createTenantPackKey(tenant, packCode);
         if (this.activeImports.has(activeKey)) {
             return Promise.reject(this.createError('ERR_IMP_00003', 'Content-pack import is already running'));
@@ -91,6 +94,8 @@ module.exports = {
             return Promise.reject(this.createError('ERR_IMP_00004', 'Configured content-pack release is unavailable'));
         }
         return this.findInstalledRelease(tenant, packCode, release).then(installedRelease => {
+            // An earlier request may have started while the persisted history was being read.
+            if (this.activeImports.has(activeKey)) throw this.createError('ERR_IMP_00003', 'Content-pack import is already running');
             this.validateUpdatePolicy(context, release, installedRelease);
             if (installedRelease &&
                 installedRelease.contentPackVersion === release.version &&
@@ -133,7 +138,14 @@ module.exports = {
                 },
                 importRun: importRun
             });
-            return SERVICE.DefaultImportService.importLocalData(importRequest).then(result => {
+            return Promise.resolve().then(() => SERVICE.DefaultImportService.importLocalData(importRequest)).then(result => {
+                const confirmed = result?.importRun;
+                if (!confirmed || confirmed.runId !== runId || confirmed.tenant !== tenant ||
+                    confirmed.contentPackCode !== packCode || confirmed.contentPackVersion !== release.version ||
+                    confirmed.contentPackChecksum !== release.checksum || confirmed.status !== 'COMPLETED' ||
+                    result.error || result.failed === true || result.success === false || result.acknowledged === false) {
+                    throw this.createError('ERR_IMP_00003', 'The content-pack import did not confirm its original completed run');
+                }
                 let completion = {
                     runId: runId,
                     status: 'COMPLETED',
@@ -169,23 +181,199 @@ module.exports = {
     },
 
     /** Resolves effective configured source and policy for a pack. */
-    resolvePackContext: function (packCode) {
+    resolvePackContext: function (packCode, metadataOnly = false) {
         let data = CONFIG.get('data') || {};
         let configuration = data.contentPacks || {};
         let pack = configuration.packs && configuration.packs[packCode];
         if (!pack) {
             throw this.createError('ERR_IMP_00004', 'Content pack is not configured');
         }
+        const explicitSource = pack.source;
+        const directSource = explicitSource && explicitSource.type && explicitSource.manifestPath &&
+            (explicitSource.type !== 'LOCAL_SIBLING' || explicitSource.repositoryName);
         // Resolve capability defaults first; later per-pack choices override individual fields.
         // Never mutate nConfig's contribution or make an unselected pack discoverable.
         pack = _.merge({}, configuration.defaults || {}, pack);
+        const enabled = configuration.enabled === true && pack.enabled !== false;
+        if ((enabled || (metadataOnly && pack.enabled !== false)) && pack.sourceFromManifest != null && !directSource &&
+            (explicitSource === undefined || (explicitSource && typeof explicitSource === 'object' && !Array.isArray(explicitSource)))) {
+            pack.source = _.merge({}, this.resolveManifestChildSource(configuration, pack.manifestPack,
+                pack.sourceFromManifest), explicitSource);
+        }
         return {
             code: packCode,
-            enabled: configuration.enabled === true && pack.enabled !== false,
+            enabled: enabled,
             configuration: configuration,
             pack: pack,
             source: pack.source || {}
         };
+    },
+    /**
+     * Resolves a CMS baseline's exact site from the selected release manifest.
+     * @param {Object} baseline Effective CMS baseline.
+     * @param {Object} manifest Selected content-pack manifest.
+     * @param {string} releaseVersion Version observed by the manifest reader.
+     * @returns {string|undefined} The matched site, without qualifying payload bytes.
+     */
+    contentPackBaselineSite: function (baseline, manifest, releaseVersion) {
+        const sites = manifest?.sites;
+        if (typeof releaseVersion !== 'string' || !releaseVersion ||
+            (baseline.releaseVersion === undefined ? manifest?.versioningPolicy !== 'IMMUTABLE'
+                : releaseVersion !== baseline.releaseVersion) ||
+            manifest?.destinationRole !== 'WCMS_STAGED' || manifest.lifecycle !== 'PUBLISHABLE' ||
+            manifest.initialPublicationPolicy !== 'ADMIN_INITIATED' ||
+            !Array.isArray(sites) || sites.length !== 1 || typeof sites[0] !== 'string' || !sites[0] ||
+            (baseline.rootType && baseline.rootType !== 'site') ||
+            (baseline.rootCode && baseline.rootCode !== sites[0])) return undefined;
+        return sites[0];
+    },
+    /**
+     * Reads the declared site identity of one selected local documentation baseline.
+     * @param {Object} baseline Effective CMS baseline selecting the content pack.
+     * @returns {string|undefined} Site from the confined immutable manifest envelope.
+     * @override This metadata read never enables imports, qualifies staged bytes or grants publication.
+     */
+    documentationBaselineSite: function (baseline) {
+        return this.documentationBaselineSource(baseline)?.site;
+    },
+
+    /** Reads a confined manifest without granting content import or publication authority. */
+    documentationBaselineSource: function (baseline, includeSibling = false) {
+        const packCode = baseline?.contentPackCode;
+        const packs = CONFIG.get('data')?.contentPacks?.packs || {};
+        if (!packCode || !Object.hasOwn(packs, packCode)) return undefined;
+        const context = this.resolvePackContext(packCode, includeSibling);
+        if ((!includeSibling && context.source.type !== 'LOCAL_PROJECT') ||
+            (includeSibling && context.pack.enabled === false) || !context.source.manifestSection) return undefined;
+        const repository = this.resolveRepositoryPath(context.source);
+        const pathToManifest = this.resolveContainedPath(repository, context.source.manifestPath, 'manifest');
+        if (!fs.existsSync(pathToManifest)) return undefined;
+        try {
+            const manifest = this.resolveManifestSection(context, JSON.parse(fs.readFileSync(pathToManifest, 'utf8')));
+            this.validateManifestIdentity(context, manifest, repository);
+            const site = this.contentPackBaselineSite(baseline, manifest, manifest.version);
+            if (!site || !/^[a-f0-9]{64}$/.test(manifest.releaseChecksum || '') ||
+                manifest.releaseChecksum !== this.createReleaseChecksum(manifest.generatedHashes))
+                throw this.createError('ERR_IMP_00003', 'Documentation baseline requires one exact manifest site');
+            return { site, manifest, fileRoot: path.dirname(pathToManifest), packEnabled: context.pack.enabled !== false };
+        } catch (error) {
+            if (error && String(error.code || '').startsWith('ERR_IMP_')) throw error;
+            throw this.createError('ERR_IMP_00003', 'Configured documentation manifest is invalid');
+        }
+    },
+
+    /** Reads one checksum-bound generated record family as data without executing source JavaScript. */
+    documentationRecords: function (source, suffix) {
+        const invalid = () => this.createError('ERR_IMP_00003', 'Documentation reader records are invalid');
+        const directory = path.posix.join(source.manifest.contentPath, 'records/documentation');
+        const matching = Object.entries(source.manifest.generatedHashes).filter(([file]) =>
+            path.posix.dirname(file) === directory && file.endsWith(suffix + 'Data.js'));
+        if (matching.length !== 1) return [];
+        const [name, expected] = matching[0];
+        const recordsRoot = this.resolveContainedPath(source.fileRoot, directory, 'documentation records');
+        const file = this.resolveContainedPath(recordsRoot, path.posix.basename(name), 'documentation record');
+        if (!fs.existsSync(file)) throw invalid();
+        const bytes = fs.readFileSync(file);
+        if (crypto.createHash('sha256').update(bytes).digest('hex') !== expected) throw invalid();
+        const text = bytes.toString('utf8').trimEnd();
+        const envelope = /module\.exports\s*=\s*/.exec(text);
+        if (!envelope || envelope.index > 8192 || !text.endsWith(';') ||
+            !/^\s*(?:\/\*[^]*?\*\/\s*)?(?:['"]use strict['"];\s*)?(?:\/\*[^]*?\*\/\s*)?$/
+                .test(text.slice(0, envelope.index))) throw invalid();
+        try {
+            const records = JSON.parse(text.slice(envelope.index + envelope[0].length, -1));
+            if (!records || Object.getPrototypeOf(records) !== Object.prototype) throw invalid();
+            return Object.values(records);
+        } catch (_) {
+            throw invalid();
+        }
+    },
+
+    /** Projects the exact public project Site, landing page and its mounted navigation. */
+    documentationBaselineReader: function (baseline, owner) {
+        const source = this.documentationBaselineSource(baseline);
+        if (!source?.packEnabled || source.manifest.pack !== owner || source.manifest.contentPath !== 'docs-v001' ||
+            source.manifest.sourceMode !== 'cms-records' || source.manifest.accessMode !== 'PUBLIC') return undefined;
+        const one = (suffix, matches) => {
+            const rows = this.documentationRecords(source, suffix).filter(matches);
+            if (rows.length !== 1) throw this.createError('ERR_IMP_00003', 'Documentation reader source is unavailable or ambiguous');
+            return rows[0];
+        };
+        const site = one('Site', record => record?.code === source.site && record.active === true);
+        const product = one('Product', record => record?.site === site.code && record.ownerFunctionalModule === owner &&
+            record.active === true && record.accessMode === 'PUBLIC');
+        const route = one('Route', record => record?.site === site.code && record.path === product.publicRootPath &&
+            record.active === true && record.accessMode === 'PUBLIC' && record.routeType === 'PAGE');
+        const page = one('Page', record => record?.code === route.page && record.active === true &&
+            Array.isArray(record.cmsSite) && record.cmsSite.includes(site.code));
+        const guide = one('Component', record => record?.active === true && record.accessMode === 'PUBLIC' &&
+            record.renderer === 'documentation.component.navigation' && Array.isArray(page.cmsComponents) &&
+            page.cmsComponents.some(item => item?.active === true && item.target === record.code)).properties?.readerGuide;
+        const channelReferences = guide?.channelReferences ?? [];
+        if (typeof site.name !== 'string' || !site.name || typeof route.path !== 'string' ||
+            guide?.guide !== 'project' || typeof guide.projectId !== 'string' || typeof guide.label !== 'string' ||
+            !Array.isArray(channelReferences) || channelReferences.length > 128 ||
+            channelReferences.some(ref => !ref || ['site', 'id', 'channelId', 'channelLabel'].some(key =>
+                typeof ref[key] !== 'string' || !ref[key]))) {
+            throw this.createError('ERR_IMP_00003', 'Documentation navigation is invalid');
+        }
+        return { title: site.name,
+            reader: { route: route.path, guide: guide.guide, projectId: guide.projectId, projectLabel: guide.label },
+            channelReferences };
+    },
+
+    /** Joins one registered public reader route to its immutable CMS article identity. */
+    documentationReaderArticle: function (baseline, reader) {
+        const source = this.documentationBaselineSource(baseline, true);
+        if (!source || source.site !== reader.site || source.manifest.contentPath !== 'docs-v001' ||
+            source.manifest.sourceMode !== 'cms-records' || source.manifest.accessMode !== 'PUBLIC') return undefined;
+        const routes = this.documentationRecords(source, 'Route').filter(record => record?.site === source.site &&
+            record.path === reader.route && record.routeType === 'PAGE' && record.active === true && record.accessMode === 'PUBLIC');
+        if (routes.length !== 1) return undefined;
+        const [route] = routes;
+        const articles = this.documentationRecords(source, 'PageMetadata').filter(record =>
+            record?.targetRoute === route.code && record.targetPage === route.page);
+        return articles.length === 1 ? articles[0].documentId : undefined;
+    },
+
+    /**
+     * Resolves one explicit child source from its parent manifest without inspecting the parent payload or other children.
+     * @param {Object} configuration Effective content-pack policy.
+     * @param {string} manifestPack Exact configured child pack identity.
+     * @param {Object} selection Existing parent locator with its explicit pack identity.
+     * @returns {Object} Exact child source passed to ordinary release inspection.
+     */
+    resolveManifestChildSource: function (configuration, manifestPack, selection) {
+        if (!selection || typeof selection !== 'object' || Array.isArray(selection) ||
+            !/^[A-Za-z0-9._-]+$/.test(selection.manifestSection || '') ||
+            !/^[A-Za-z0-9._-]+$/.test(selection.manifestPack || '') ||
+            !/^[A-Za-z0-9._-]+$/.test(manifestPack || '')) {
+            throw this.createError('ERR_IMP_00003', 'Content-pack manifest selection requires exact parent and child identities');
+        }
+        const { manifestPack: parentPack, ...source } = selection;
+        const repository = this.resolveRepositoryPath(source);
+        const manifestPath = this.resolveContainedPath(repository, source.manifestPath, 'manifest');
+        if (!fs.existsSync(manifestPath) || !fs.statSync(manifestPath).isFile()) {
+            throw this.createError('ERR_IMP_00004', 'Content-pack parent manifest is unavailable');
+        }
+        const parent = { configuration, pack: { manifestPack: parentPack }, source };
+        let document;
+        try {
+            document = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        } catch (_) {
+            throw this.createError('ERR_IMP_00003', 'Content-pack parent manifest is invalid');
+        }
+        if (!document?.sections) throw this.createError('ERR_IMP_00003', 'Content-pack parent requires a selected manifest section');
+        const manifest = this.resolveManifestSection(parent, document);
+        this.validateManifestIdentity(parent, manifest, repository);
+        if (!Array.isArray(manifest.includes) || manifest.includes.length > 256) {
+            throw this.createError('ERR_IMP_00003', 'Content-pack composition is invalid');
+        }
+        const matches = manifest.includes.filter(include => include?.manifestPack === manifestPack);
+        if (matches.length !== 1 || !matches[0].source || !['LOCAL_PROJECT', 'LOCAL_SIBLING'].includes(matches[0].source.type)) {
+            throw this.createError('ERR_IMP_00003', 'Content-pack child source is missing, ambiguous or invalid');
+        }
+        return { ...matches[0].source };
     },
 
     /** Inspects and validates the available immutable pack release. */
@@ -312,12 +500,8 @@ module.exports = {
         if (resolved !== rootPath && !resolved.startsWith(rootPath + path.sep)) {
             throw this.createError('ERR_IMP_00003', 'Content-pack ' + label + ' path escapes its repository');
         }
-        if (fs.existsSync(resolved)) {
-            let realRoot = fs.realpathSync(rootPath);
-            let realPath = fs.realpathSync(resolved);
-            if (realPath !== realRoot && !realPath.startsWith(realRoot + path.sep)) {
-                throw this.createError('ERR_IMP_00003', 'Content-pack ' + label + ' path escapes through a symlink');
-            }
+        if (!isUnlinkedOwnedPath(rootPath, resolved)) {
+            throw this.createError('ERR_IMP_00003', 'Content-pack ' + label + ' path escapes through a symlink');
         }
         return resolved;
     },
@@ -346,17 +530,7 @@ module.exports = {
 
     /** Validates manifest identity, contract, files, and hashes. */
     validateManifest: function (context, manifest, fileRoot, repositoryPath) {
-        let allowedVersions = context.configuration.allowedContractVersions || [0, 1];
-        let expectedManifestPack = this.resolveExpectedManifestPack(context, repositoryPath);
-        if (manifest.pack !== expectedManifestPack ||
-            typeof manifest.version !== 'string' ||
-            !allowedVersions.includes(manifest.contractVersion) ||
-            !manifest.generatedHashes ||
-            typeof manifest.generatedHashes !== 'object' ||
-            Array.isArray(manifest.generatedHashes) ||
-            (!Object.keys(manifest.generatedHashes).length && !(Array.isArray(manifest.includes) && manifest.includes.length))) {
-            throw this.createError('ERR_IMP_00003', 'Content-pack manifest is incompatible');
-        }
+        this.validateManifestIdentity(context, manifest, repositoryPath);
         Object.keys(manifest.generatedHashes).forEach(relativeFile => {
             let filePath = this.resolveContainedPath(fileRoot, relativeFile, 'generated file');
             if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
@@ -369,6 +543,24 @@ module.exports = {
         });
     },
 
+    /** Checks the exact selected manifest identity, supported version and declared payload shape. */
+    validateManifestIdentity: function (context, manifest, repositoryPath) {
+        // Detached legacy content packs supported contracts 0 and 1 before composition was available.
+        const allowedVersions = context.configuration.allowedContractVersions;
+        const admitted = allowedVersions === undefined ? [0, 1].includes(manifest?.contractVersion) :
+            Array.isArray(allowedVersions) && allowedVersions.every(Number.isSafeInteger) && allowedVersions.includes(manifest?.contractVersion);
+        let expectedManifestPack = this.resolveExpectedManifestPack(context, repositoryPath);
+        if (!manifest || manifest.pack !== expectedManifestPack ||
+            typeof manifest.version !== 'string' ||
+            !admitted ||
+            !manifest.generatedHashes ||
+            typeof manifest.generatedHashes !== 'object' ||
+            Array.isArray(manifest.generatedHashes) ||
+            (!Object.keys(manifest.generatedHashes).length && !(Array.isArray(manifest.includes) && manifest.includes.length))) {
+            throw this.createError('ERR_IMP_00003', 'Content-pack manifest is incompatible');
+        }
+    },
+
     /** Creates the deterministic aggregate release checksum. */
     createReleaseChecksum: function (generatedHashes) {
         let value = Object.keys(generatedHashes).sort()
@@ -376,15 +568,45 @@ module.exports = {
         return crypto.createHash('sha256').update(value).digest('hex');
     },
 
+    /** Allocates a fresh import run beneath the deployment's existing server data authority. */
+    createStagingRoot: function (directory, runId) {
+        const invalid = () => this.createError('ERR_IMP_00003', 'Content-pack staging directory or run identity is invalid');
+        if (typeof directory !== 'string' || !directory.trim() || path.win32.isAbsolute(directory) ||
+            directory.includes('\\') || !dataWorkspace.isImportRunDirectoryName(runId)) throw invalid();
+        const segments = directory.split('/').filter(name => name && name !== '.');
+        if (segments.some(name => name === '..' || /[\x00-\x1f]/.test(name))) throw invalid();
+        let directoryName;
+        try { directoryName = dataWorkspace.dataDirectoryName(); } catch { throw invalid(); }
+        const dataRoot = path.resolve(NODICS.getServerPath(), directoryName);
+        fse.ensureDirSync(dataRoot);
+        let parent = fs.realpathSync(dataRoot);
+        const root = parent;
+        for (const segment of segments) {
+            const next = path.join(parent, segment);
+            try {
+                fs.mkdirSync(next, { mode: 0o700 });
+            } catch (error) {
+                if (error.code !== 'EEXIST') throw error;
+            }
+            parent = fs.realpathSync(next);
+            if ((parent !== root && !parent.startsWith(root + path.sep)) || !fs.statSync(parent).isDirectory()) throw invalid();
+        }
+        const run = path.join(parent, runId);
+        // A caller can clean up only a run directory that this operation created.
+        try {
+            fs.mkdirSync(run, { mode: 0o700 });
+        } catch (error) {
+            if (error.code === 'EEXIST') throw invalid();
+            throw error;
+        }
+        return run;
+    },
+
     /** Copies a validated immutable release into server-owned staging. */
     prepareStaging: function (context, release, runId) {
-        let directory = context.configuration.stagingDirectory || 'import/content-packs';
-        let rootPath = path.resolve(
-            NODICS.getServerPath(),
-            (CONFIG.get('data').dataDirName || 'temp'),
-            directory,
-            runId
-        );
+        const directory = context.configuration.stagingDirectory === undefined
+            ? contentPackDefaults.stagingDirectory : context.configuration.stagingDirectory;
+        const rootPath = this.createStagingRoot(directory, runId);
         // Header finalization resolves Media assets from the enclosing data release.
         let inputPath = path.join(rootPath, 'input', 'data', 'content-pack');
         let outputPath = path.join(rootPath, 'output');
@@ -434,46 +656,26 @@ module.exports = {
     },
 
     /** Finds the installed release from authoritative import history. */
-    findInstalledRelease: function (tenant, packCode, availableRelease) {
-        let historyService = SERVICE.DefaultImportRunHistoryService;
-        if (!historyService || typeof historyService.getImportRunService !== 'function') {
-            return Promise.resolve(undefined);
-        }
-        let modelService = historyService.getImportRunService();
-        if (!modelService || typeof modelService.get !== 'function') {
-            return Promise.resolve(undefined);
-        }
-        let findLatestRelease = () => modelService.get({
-            tenant: tenant,
-            query: {
-                contentPackCode: packCode,
-                status: 'COMPLETED'
-            },
-            searchOptions: {
-                limit: 100
+    findInstalledRelease: async function (tenant, packCode, availableRelease) {
+        const model = SERVICE.DefaultImportRunHistoryService?.getImportRunService?.();
+        if (!model?.get) throw this.createError('ERR_IMP_00003', 'Content-pack history is unavailable');
+        const pageSize = CONFIG.get('defaultPageSize', tenant);
+        const reader = { get: async request => {
+            const page = await model.get(request);
+            if (page?.code !== 'SUC_FIND_00000' || !Number.isSafeInteger(page.count)) {
+                throw this.createError('ERR_IMP_00003', 'Content-pack history could not be confirmed');
             }
-        }).then(result => this.selectLatestInstalledRelease(result && result.result))
-            .catch(() => undefined);
-        if (!availableRelease || !availableRelease.available ||
-            !availableRelease.version || !availableRelease.checksum) {
-            return findLatestRelease();
+            return page;
+        } };
+        const rows = await readPartitionedGeneratedRows(reader, {
+            tenant, query: { contentPackCode: packCode, status: 'COMPLETED' }, options: { skipItemCache: true }
+        }, pageSize);
+        if (rows.some(row => row.tenant !== tenant || !row.contentPackVersion || !row.contentPackChecksum)) {
+            throw this.createError('ERR_IMP_00003', 'Content-pack history does not identify the selected release');
         }
-        return modelService.get({
-            tenant: tenant,
-            query: {
-                contentPackCode: packCode,
-                contentPackVersion: availableRelease.version,
-                contentPackChecksum: availableRelease.checksum,
-                status: 'COMPLETED'
-            },
-            searchOptions: {
-                limit: 1
-            }
-        }).then(result => {
-            let exactMatches = result && result.result || [];
-            if (exactMatches.length > 0) return exactMatches[0];
-            return findLatestRelease();
-        }).catch(() => findLatestRelease());
+        const exact = availableRelease?.available && rows.filter(row => row.contentPackVersion === availableRelease.version &&
+            row.contentPackChecksum === availableRelease.checksum);
+        return this.selectLatestInstalledRelease(exact?.length ? exact : rows);
     },
 
     /**
@@ -572,9 +774,9 @@ module.exports = {
             request.httpRequest && request.httpRequest.params && request.httpRequest.params.packCode);
     },
 
-    /** Resolves trusted tenant context. */
+    /** Uses the tenant supplied by the secured route or trusted caller and checks any authenticated tenant claim. */
     resolveTenant: function (request) {
-        return request && request.tenant || CONFIG.get('defaultTenant') || 'default';
+        return resolveImportTenant(request);
     },
 
     /** Creates a process-local tenant and pack execution key. */

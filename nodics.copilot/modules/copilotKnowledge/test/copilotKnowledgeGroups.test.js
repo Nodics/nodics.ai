@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module copilotKnowledge/test/copilotKnowledgeGroups @description Proves restrictive group assignment, source ceilings and pre-search isolation with canonical policy and retrieval. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeGroups
+ * @description Proves restrictive group assignment, source ceilings and pre-search isolation with canonical
+ *   policy and retrieval.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const groups = require('../src/service/defaultCopilotKnowledgeGroupService');

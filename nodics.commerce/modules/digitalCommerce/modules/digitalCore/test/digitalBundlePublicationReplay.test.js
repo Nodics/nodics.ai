@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module digitalCore/test/digitalBundlePublicationReplay @description Real managed-concurrency publication replay before the original Bidding handoff. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalBundlePublicationReplay
+ * @description Real managed-concurrency publication replay before the original Bidding handoff.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test=require('node:test'),assert=require('node:assert/strict'),{isDeepStrictEqual:same}=require('node:util');
 const fixture=require('./bundlePublicationFixture.cjs');
 const listing=require('../src/service/defaultDigitalCommerceAuctionService');
@@ -42,11 +48,11 @@ function managed(f,t){
     }};
   SERVICE.DefaultDigitalBundleOperationService.update=async input=>{
     state.updates++;const r={...input,schemaModel:adapter};await interceptor.setUpdatedTimestamp(r,{});
-    return{code:'SUC_UPDATE',result:await update.persistUpdates(r)};
+    return{code:'SUC_UPD_00000',result:await update.persistUpdates(r)};
   };
   SERVICE.DefaultDigitalBundleOperationService.get=async r=>{
     const result=f.rows.DefaultDigitalBundleOperationService.filter(row=>match(row,r.query)).map(copy);
-    return{code:'SUC_READ',count:result.length,result};
+    return{code:'SUC_FIND_00000',count:result.length,result};
   };
   return state;
 }
@@ -101,6 +107,54 @@ test('actual auction checkpoint changes still fail on managed CAS conflict',asyn
 
 test('generic managed no-op still requires an actual successor; publication fix does not weaken bundle CAS',async t=>{
   const f=await interrupted(t),revision=f.row().revision;
-  await assert.rejects(bundles.update({...f.request,enterpriseCode:'market'},f.row(),{evidence:structuredClone(f.row().evidence)}),/readback changed/);
+  await assert.rejects(bundles.update({...f.request,enterpriseCode:'market'},f.row(),{evidence:structuredClone(f.row().evidence)}),/Bundle lifecycle write lost its revision/);
   assert.equal(f.row().revision,revision);assert.equal(f.state.writes,0);
+});
+
+test('first use cannot overwrite a historical revision-zero operation inserted between lookup and managed save', async t => {
+  const f = fixture(t), store = SERVICE.DefaultDigitalBundleOperationService;
+  const concurrency = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultModelConcurrencyService');
+  const request = { ...f.request, enterpriseCode: 'market' }, code = 'original-operation';
+  const prior = { code, tenant: request.tenant, enterpriseCode: 'market', active: true, revision: 0, commandDigest: 'original' };
+  const row = structuredClone(prior);
+  const rawSchema = require('../src/schemas/schemas').digitalCore.digitalBundleOperation;
+  const before = global.CLASSES;
+  t.after(() => { global.CLASSES = before; });
+  global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
+  let writes = 0, reads = 0, generatedConflict;
+  store.get = async () => {
+    const result = reads++ === 0 ? [] : [structuredClone(row)];
+    return { code: 'SUC_FIND_00000', result, count: result.length };
+  };
+  store.save = async input => {
+    assert.equal(Object.hasOwn(input.model, 'revision'), false);
+    assert.equal(input.options.insertOnly, undefined);
+    input.schemaModel = { rawSchema,
+      primaryKey: 'code', getItems: async () => [structuredClone(row)], compareAndSetItem: async () => { writes++; } };
+    concurrency.initializeSave(input);
+    try {
+      return { code: 'SUC_SAVE_00000', result: await concurrency.execute(input, 'save') };
+    } catch (error) {
+      generatedConflict = error.code;
+      throw error;
+    }
+  };
+  await assert.rejects(bundles.insert(request, 'DefaultDigitalBundleOperationService',
+    { ...prior, revision: 0, commandDigest: 'replacement' }), /conflicts with original operation/);
+  assert.equal(generatedConflict, 'ERR_CONCURRENCY_00002');
+  assert.equal(writes, 0);
+  assert.deepEqual(row, prior);
+});
+
+test('a persistence adapter cannot change the expected nested bundle successor through its input', async t => {
+  const f = await interrupted(t), store = SERVICE.DefaultDigitalBundleOperationService;
+  const original = store.update;
+  store.update = input => {
+    input.model.evidence.listing.phase = 'unexpected';
+    return original(input);
+  };
+  const patch = { evidence: structuredClone(f.row().evidence) };
+  patch.evidence.listing.phase = 'expected';
+  await assert.rejects(bundles.update({ ...f.request, enterpriseCode: 'market' }, f.row(), patch), /readback changed/);
+  assert.equal(patch.evidence.listing.phase, 'expected');
 });

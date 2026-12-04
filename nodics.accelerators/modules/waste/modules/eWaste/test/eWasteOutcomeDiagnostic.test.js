@@ -9,7 +9,9 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteOutcomeDiagnostic @description Proves human-scoped exact-source diagnostic composition without delivery effects. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteOutcomeDiagnostic @description Proves human-scoped exact-source diagnostic composition without delivery effects. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const experience = require("../src/service/defaultEWasteExperienceService");

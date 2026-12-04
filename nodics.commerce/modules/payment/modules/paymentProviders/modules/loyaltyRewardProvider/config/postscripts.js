@@ -11,5 +11,11 @@
 
 'use strict';
 
-/** @module loyaltyRewardProvider/config/postscripts @description Declares no Loyalty Reward Provider postscripts. @layer config @owner loyaltyRewardProvider */
+/**
+ * @module loyaltyRewardProvider/config/postscripts
+ * @description Declares no Loyalty Reward Provider postscripts.
+ * @layer config
+ * @owner loyaltyRewardProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

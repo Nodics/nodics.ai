@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/jsonImport/src/schemas/schemas
- * @description Defines nData schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nData
+ * @description Reserves the extension point for jsonImport schema definitions. This file contributes no entries.
+ * @layer schema
+ * @owner jsonImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -13,9 +13,41 @@
  * @module nodics.foundation/modules/nCache/nodeCache/config/properties
  * @description Defines default nCache configuration used during module startup and layering.
  * @layer config
- * @owner nCache
+ * @owner nodeCache
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
 
+  cache: {
+    default: {
+      engines: {
+        local: {
+          "enabled": true,
+          "contractVersion": 0,
+          "connectionHandler": "DefaultLocalCacheEngineService",
+          "cacheHandler": "DefaultLocalCacheService",
+          "distributed": false,
+          "atomicConsume": true,
+          "atomicVersionWrite": true,
+          "capabilities": {
+            "distributed": false,
+            "atomicConsume": true,
+            "atomicBoundedIncrement": true,
+            "atomicVersionWrite": true,
+            "ttl": true,
+            "nonExpiringTtl": true,
+            "prefixFlush": true,
+            "keyFlush": true,
+            "serialization": "clone"
+          },
+          "ttl": 100,
+          "options": {
+            "stdTTL": 100,
+            "checkperiod": 10,
+            "useClones": true
+          }
+        },
+      },
+    },
+  },
 };

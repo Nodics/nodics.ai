@@ -47,11 +47,12 @@ Sensitive system routes must declare action-specific permissions:
 
 Sensitive system routes also declare `apiExposure` categories so topology can
 disable complete API families before permission checks or controller execution.
-Current categories include `dataImport`, `logManagement`, `testExecution`,
+Current categories include `dataImport`, `logManagement`,
 `schemaMaintenance`, `runtimeConfiguration`, `operationalHealth`, and
 `openApiContract`. Project, environment, server, or node configuration must
 explicitly enable categories that are not part of the framework default runtime
-surface.
+surface. The optional nTest module contributes its two test routes to the system API
+and owns their disabled-by-default `testExecution` category.
 
 Do not expose system/control-plane behavior with only a broad group such as
 `userGroup`. Add the permission to the catalog and a route contract test when a
@@ -105,10 +106,14 @@ lifecycle as runtime schemas and routers:
 
 1. preview the tenant-effective change;
 2. persist a request bound to the exact property patch;
-3. approve or reject with a different authenticated actor;
-4. activate with an operator separated from requester and approver;
+3. approve or reject through the authorized decision route;
+4. activate the approved request through the authorized operator route. The current nDynamo owner records the actor at each step and permits the same authenticated actor to hold these permissions;
 5. write correlated activation audit; and
 6. rollback only the affected property paths.
+
+An ordinary System configuration record stores its declared string value. Its named
+pre-save hook leaves the model intact. The guarded endpoint and its approval flow
+handle changes to effective runtime properties.
 
 The endpoint requires `runtime.config.request.create`. The request body accepts
 `configuration` and `requestReason`; a legacy plain configuration object is
@@ -143,7 +148,7 @@ node nodics.foundation/modules/nSystem/test/systemRouteContract.test.js
 node nodics.foundation/modules/nSystem/test/systemHealthService.test.js
 node nodics.foundation/modules/nSystem/test/systemApiContractService.test.js
 node nodics.foundation/modules/nSystem/test/systemConfigurationCapabilityBehavior.test.js
-npm run test:runtime-overrides
+npm run test:suite -- --suite=runtime-overrides
 npm run quality:docs
 ```
 
@@ -197,7 +202,7 @@ unbounded diagnostic endpoint.
 ## Governed Local reset
 
 The disabled-by-default Local reset provider uses a server-owned model-service
-allowlist and may also declare `localResetProvider.searchIndexes` as
+allowlist and may also declare `dataResetProvider.searchIndexes` as
 `{ moduleName, indexName }` entries. The service-token and environment gates apply
 to both. It resolves all search targets from the existing nSearch registry before
 mutation, removes only the requested tenant through nSearch pipelines, refreshes
@@ -214,7 +219,9 @@ The existing Local reset provider accepts inert capability-owned inventories and
 explicit server module selection. Preserve final-scope validation before mutation;
 see [Local reset](llm/contracts/local-reset.md#capability-owned-inventories).
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared categories `moduleInternal`, `schemaMaintenance`, `serviceRegistry`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Secured service-registry API exposure defaults to enabled for runtime registration/contract retrieval. Exposure never bypasses service-token, grant or route permissions. Standalone deployments can explicitly disable the category.

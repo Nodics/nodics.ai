@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nConfig/test/fixtures/documentationAdoptionPredecessor/docs-v001/records/documentation/configDocumentationRelease002PageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner nConfig
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Immutable documentation provenance correction 0.0.2; article bodies preserved, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {

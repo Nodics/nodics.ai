@@ -13,11 +13,11 @@ const { assertRouteContracts } = require('../../../nRouter/test/routerContractTe
 const routerConfig = require('../src/router/routers');
 
 /**
- * @module nodics.foundation/modules/nEms/emsClient/test/emsClientRouteContract.test
+ * @module emsClient/test/emsClientRouteContract
  * @description Validates EMS client route metadata for publish, register, and close operations.
  * @layer test
- * @owner nEms
- * @override Project modules may add route contracts for custom EMS endpoints while preserving this base client route surface.
+ * @owner emsClient
+ * @override Verify additional messaging routes against the contributing adapter and its routed operations.
  */
 
 const emsController = 'DefaultEmsClientController';

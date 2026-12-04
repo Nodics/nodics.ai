@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/project/defaultProjectQualificationEvidenceService @description Reusable execution and evidence mechanics. Plans, credentials and deployment identities remain caller-owned. @owner nTooling @layer tooling */
+/** @module nTooling/project/defaultProjectQualificationEvidenceService @description Reusable execution and evidence mechanics. Plans, credentials and deployment identities remain caller-owned. @owner nTooling @layer tooling
+ * @override Pass the approved deployment coordinates and owner evidence to the qualification helpers.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';

@@ -39,7 +39,9 @@ module.exports = {
   /** Returns counts for an authorized window with stable blockers; this is not provider connectivity or full-registry acceptance. @param {Object} request Original employee request. @returns {Promise<Object>} Bounded aggregate evidence. */
   readiness: async function (request) {
     try {
-      const configuration = CONFIG.get("copilot") || {};
+      const base = CONFIG.get("copilot", request.tenant) || {};
+    const configuration = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+      ?.migratedConfiguration(request, base) ?? base);
       if (configuration.knowledge?.generationPublication?.enabled !== true)
         throw new Error("GENERATION_REQUIRED");
       const context = structuredClone(this.context(request, configuration));
@@ -51,10 +53,12 @@ module.exports = {
           statusLimit: 100,
         },
       );
-      const fresh = CONFIG.get("copilot") || {};
+      const freshBase = CONFIG.get("copilot", request.tenant) || {};
+      const fresh = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+        ?.migratedConfiguration(request, freshBase) ?? freshBase);
       if (
         fresh.knowledge?.generationPublication?.enabled !== true ||
-        (fresh.knowledge.retrieval?.enabled === true) !== report.enabled ||
+        SERVICE.DefaultCopilotKnowledgeRuntimeService.retrievalEnabled(fresh) !== report.enabled ||
         JSON.stringify(this.context(request, fresh)) !== JSON.stringify(context)
       )
         throw new Error("SCOPE_CHANGED");
@@ -73,14 +77,9 @@ module.exports = {
         )
       )
         throw new Error("EVIDENCE_UNCONFIRMED");
-      const providers = fresh.providers || {};
-      const adapters = providers.adapters || {};
-      const selectedCode = providers.default?.adapter;
-      const selected =
-        typeof selectedCode === "string" &&
-        Object.hasOwn(adapters, selectedCode)
-          ? adapters[selectedCode]
-          : undefined;
+      const providers = SERVICE.DefaultCopilotOrchestrationService?.providerConfiguration?.(fresh) || {};
+      const { adapterName: selectedCode, adapter: selected } =
+        SERVICE.DefaultCopilotProviderService?.getEffectiveConfiguration({ configuration: providers }) || {};
       const providerConfigured =
         providers.enabled === true && selected?.enabled === true;
       const modelConfigured =
@@ -169,7 +168,7 @@ module.exports = {
         cleanupPendingSourceCount: cleanup,
         lastRefreshAt: report.lastRefreshAt,
         providerConfigured,
-        enabledProviderCount: Object.values(adapters).filter(
+        enabledProviderCount: Object.values(providers.adapters || {}).filter(
           (adapter) => adapter?.enabled === true,
         ).length,
         selectedProviderCode:

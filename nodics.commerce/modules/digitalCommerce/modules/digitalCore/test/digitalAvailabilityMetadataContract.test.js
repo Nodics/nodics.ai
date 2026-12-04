@@ -11,9 +11,17 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalAvailabilityMetadataContract @description Pins strict retained Digital metadata classification without saleMode inference, qualification or physical fallback. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalAvailabilityMetadataContract
+ * @description Pins strict retained Digital metadata classification without saleMode inference,
+ *   qualification or physical fallback.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const { isDeepStrictEqual } = require("node:util");
 const checkout = require("../src/service/defaultDigitalCommerceCheckoutService");
 const ownership = require("../src/service/defaultDigitalCommerceOwnershipService");
 
@@ -97,6 +105,85 @@ test("unselected ownership returns bounded unavailable evidence before binding o
     assert.deepEqual({ request: f.request, projection: f.projection }, before);
     assert.deepEqual(policy, original);
   }
+});
+
+test("receiver-owned qualification requires the matching local sender, installed owner contribution and exact private peer", async t => {
+  const f = fixture(t, { productType: "DIGITAL", digitalDeliveryType: "DIGITAL_OWNERSHIP", inventoryStrategy: "DIGITAL_COMMERCE" });
+  const contribution = require("../../../../../../nodics.accelerators/modules/waste/modules/eWaste/config/properties").digitalCore.digitalOwnership;
+  const policy = { ...structuredClone(contribution), enabled: true, timeoutMilliseconds: 15000 };
+  const runtimeRole = { publication: "OPERATIONAL" };
+  CONFIG.get = key => ({ digitalCore: { digitalOwnership: policy }, runtimeRole })[key];
+  let local = true;
+  const calls = [];
+  const placement = { server: "relocatedWaste", environment: "integrated", connectionName: "wastePeer", runtimeRole: { ...runtimeRole } };
+  const resolve = (moduleName, authority, options) => {
+    assert.deepEqual(options.ownerContribution.path, ["digitalCore", "digitalOwnership"]);
+    if (moduleName !== contribution.owner.moduleName ||
+        authority.publication !== placement.runtimeRole.publication ||
+        !isDeepStrictEqual(options.ownerContribution.expected, contribution)) return undefined;
+    return placement;
+  };
+  let resolution = resolve;
+  SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (...args) => resolution(...args) };
+  SERVICE.DefaultModuleService = {
+    isLocalModuleActive: moduleName => moduleName === "digitalCore" && local,
+    invokeModule: async call => { calls.push(call); return result(call); },
+  };
+  const command = { idempotencyKey: "retained" };
+  const refusal = { available: false, status: "OWNER_CHECKED", reason: "COMMON_COMMERCE_BUNDLE_REQUIRED" };
+  let result = () => ({ data: refusal });
+  assert.deepEqual(await ownership.remote(f.request, "availability", command), refusal);
+  assert.deepEqual(calls[0], {
+    local: false, moduleName: contribution.owner.moduleName, connectionName: "wastePeer",
+    targetAuthority: { publication: "OPERATIONAL", server: "relocatedWaste", environment: "integrated" },
+    apiName: contribution.owner.apiPrefix + "/availability", methodName: "POST", tenant: f.request.tenant,
+    request: { tenant: f.request.tenant }, requestBody: { ...command, enterpriseCode: f.request.enterpriseCode },
+    header: { "Idempotency-Key": "retained", "X-Correlation-Id": "retained" }, timeoutMs: 15000,
+    maxAttempts: 1, followRedirects: false, secureTransport: { required: true },
+  });
+
+  for (const [change, restore] of [
+    [() => { policy.enabled = false; }, () => { policy.enabled = true; }],
+    [() => { policy.qualified = false; }, () => { policy.qualified = null; }],
+    [() => { local = false; }, () => { local = true; }],
+    [() => { runtimeRole.publication = "STAGED"; }, () => { runtimeRole.publication = "OPERATIONAL"; }],
+    [() => { policy.owner.moduleName = "other-owner"; }, () => { policy.owner.moduleName = contribution.owner.moduleName; }],
+    [() => { policy.owner.apiPrefix = "/another-private-route"; }, () => { policy.owner.apiPrefix = contribution.owner.apiPrefix; }],
+    [() => { policy.owner.targetAuthority.server = "foreignServer"; }, () => { delete policy.owner.targetAuthority.server; }],
+    [() => { resolution = () => undefined; }, () => { resolution = resolve; }],
+  ]) {
+    change();
+    await assert.rejects(ownership.remote(f.request, "availability", command), /owner is not qualified/);
+    restore();
+  }
+  assert.equal(calls.length, 1);
+  const previousNodics = global.NODICS;
+  t.after(() => {
+    if (previousNodics === undefined) delete global.NODICS;
+    else global.NODICS = previousNodics;
+  });
+  const metadata = { runtimeConfigurationContributions: [] };
+  global.NODICS = {
+    getServerName: () => "selected-sender",
+    getRawModule: name => name === "selected-sender" ? { metaData: { nodics: metadata } } : undefined,
+  };
+  const explicit = ownership.settings();
+  policy.enabled = null;
+  assert.throws(() => ownership.settings(), /not qualified/);
+  metadata.runtimeConfigurationContributions.push({ moduleName: contribution.owner.moduleName, namespace: "digitalCore", path: ["ownershipEvidence"] });
+  assert.throws(() => ownership.settings(), /not qualified/);
+  metadata.runtimeConfigurationContributions.push({ moduleName: contribution.owner.moduleName, namespace: "digitalCore", path: ["digitalOwnership"] });
+  assert.deepEqual(ownership.settings(), explicit);
+  policy.enabled = false;
+  assert.throws(() => ownership.settings(), /not qualified/);
+  policy.enabled = null;
+  result = () => ({ code: "ERR_AUTH_00003" });
+  await assert.rejects(ownership.remote(f.request, "compensation-resolve", command), /owner failed/);
+  result = () => { placement.server = "reassignedWaste"; return { data: refusal }; };
+  await assert.rejects(ownership.remote(f.request, "compensation-resolve", command), /owner changed/);
+  result = () => { f.request.enterpriseCode = "other-business"; return { data: refusal }; };
+  await assert.rejects(ownership.remote(f.request, "compensation-resolve", command), /owner changed/);
+  assert.equal(calls.length, 4);
 });
 
 test("selected ownership still validates owner configuration, binding and exact remote evidence", async t => {

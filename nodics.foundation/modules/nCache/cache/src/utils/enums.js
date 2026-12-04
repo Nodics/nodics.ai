@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nCache/cache/src/utils/enums.js
- * @description Provides shared cache enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for cache enumerations. This file contributes no entries.
+ * @layer config
  * @owner cache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

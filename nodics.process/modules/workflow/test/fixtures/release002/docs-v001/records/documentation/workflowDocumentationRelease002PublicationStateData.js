@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module workflow/test/fixtures/release002/docs-v001/records/documentation/workflowDocumentationRelease002PublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner workflow
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Workflow 0.0.2 source editorial successor; changed records require normal Staged review and Online publication. */
 module.exports = {
   "record0": {

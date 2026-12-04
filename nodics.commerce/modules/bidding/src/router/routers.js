@@ -9,7 +9,13 @@
 
  */
 
-/** @module bidding/src/router/routers.js @description Declares participant-scoped Commerce bid commands. @layer router @owner bidding */
+/**
+ * @module bidding/src/router/routers.js
+ * @description Declares participant bids and auctions, published auction information, and internal close, evidence and notification operations.
+ * @layer router
+ * @owner bidding
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 /** Bidding APIs require the participant permission and repeat participant checks in the service. */
 module.exports = { bidding: { bids: {} } };
 module.exports.bidding.bids.list = {
@@ -69,6 +75,11 @@ module.exports.bidding.auctions = {
     secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'], permission: 'commerce.bid.participate',
     apiExposure: 'commerceCustomer', cache: { enabled: false },
     key: '/internal/auctions/publication', method: 'POST', controller: 'DefaultBiddingController', operation: 'publicAuctionPublication',
+  },
+  publicStoreTerms: {
+    secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
+    permission: "commerce.bid.participate", apiExposure: "commerceCustomer", cache: { enabled: false },
+    key: "/internal/auctions/store-terms", method: "POST", controller: "DefaultBiddingController", operation: "publicAuctionStoreTerms",
   },
   closeDue: {
     secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'], permission: 'commerce.bid.manage',

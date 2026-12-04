@@ -25,13 +25,9 @@ module.exports = {
   loyalty: {
     amount: {
       scale: 2,
-      roundingMode: "HALF_UP",
-    },
-    idempotency: {
-      required: true,
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       loyaltyCore: {
         serviceNames: {

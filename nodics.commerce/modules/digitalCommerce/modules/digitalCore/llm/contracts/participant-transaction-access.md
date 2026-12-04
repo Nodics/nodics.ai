@@ -1,7 +1,7 @@
 # Enterprise Participant Transactions
 
-Explicit Init section `digitalCore:participantTransactionAccess` version `0.0.1`
-from `init-v001` contributes `COMMERCE_OWN_DIGITAL_PARTICIPANT` and
+Use the current version of `digitalCore:participantTransactionAccess` in the [owner manifest](../../data/manifest.json).
+This explicit Platform Init release from `init-v001` contributes `COMMERCE_OWN_DIGITAL_PARTICIPANT` and
 `commerceOwnDigitalParticipantUserGroup` through Profile's insert-preserve `ensureReferenceAll`.
 The exact permissions are `commerce.digital.own.reveal`, `commerce.digital.bundle.manage`.
 No parent group, customer identity, scope, wallet or funding is supplied.

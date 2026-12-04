@@ -15,7 +15,7 @@ const path = require('path');
 /**
  * @module nTooling/service/generation/defaultStructureGeneratorService
  * @description Generates contract-driven Nodics project, group, capability, environment, server, and node scaffolds from the canonical structure matrix.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may replace or wrap generation methods through the standard service merge path while preserving structure-audit compatibility.
  */
@@ -98,7 +98,7 @@ const defaultOwnsByKind = {
     group: ['composition', 'configuration', 'llm'],
     capability: ['configuration'].concat(sourceOwns, ['test', 'llm']),
     provider: ['configuration', 'service', 'test', 'llm'],
-    environment: ['composition', 'configuration', 'data', 'llm'],
+    environment: ['composition', 'configuration', 'llm'],
     server: ['composition', 'configuration', 'router', 'service', 'pipeline', 'utility', 'test', 'llm'],
     node: ['configuration', 'router', 'service', 'pipeline', 'interceptor', 'utility', 'test', 'llm']
 };
@@ -146,14 +146,26 @@ module.exports = exportedService = {
     fs.writeFileSync(filePath, content, 'utf8');
 },
 
-    /** Implements blankObjectFile as an overrideable service operation. */
-    blankObjectFile: function (modulePath, description) {
+    /**
+     * Renders an empty contribution with its implementing layer and owning package.
+     * @param {string} modulePath The module-qualified artifact path without its file extension.
+     * @param {string} description The type of declaration this registry can contribute.
+     * @param {string} moduleName The owning module's registered name.
+     * @returns {string} Module source containing the empty registry.
+     */
+    blankObjectFile: function (modulePath, description, moduleName = modulePath.split('/')[0]) {
+    const relativePath = modulePath.slice(moduleName.length + 1) + '.js';
+    const ownership = registryOwnership[relativePath];
+    let layer = ownership || 'module';
+    if (ownership === 'search' || ownership === 'utility') {
+        layer = relativePath === 'src/utils/utils.js' ? 'module' : 'config';
+    }
     return copyrightHeader + '\n' +
         '/**\n' +
         ' * @module ' + modulePath + '\n' +
         ' * @description ' + description + '\n' +
-        ' * @layer definition\n' +
-        ' * @owner generated\n' +
+        ' * @layer ' + layer + '\n' +
+        ' * @owner ' + moduleName + '\n' +
         ' * @override Later active modules may extend or replace this registry through Nodics layering.\n' +
         ' */\n' +
         'module.exports = {\n' +
@@ -166,10 +178,10 @@ module.exports = exportedService = {
     return copyrightHeader + '\n' +
         '/**\n' +
         ' * @module ' + moduleName + '/' + layer + '\n' +
-        ' * @description Defines generated ' + layer + ' startup extension declarations for ' + moduleName + '.\n' +
+        ' * @description Reserves the ' + layer + ' extension point for ' + moduleName + '. This file contributes no entries.\n' +
         ' * @layer config\n' +
-        ' * @owner generated\n' +
-        ' * @override Later active modules may override these declarations through configuration layering.\n' +
+        ' * @owner ' + moduleName + '\n' +
+        ' * @override A later indexed module may contribute or replace named functions in this startup phase.\n' +
         ' */\n' +
         'module.exports = {\n' +
         '\n' +
@@ -181,10 +193,10 @@ module.exports = exportedService = {
     return copyrightHeader + '\n' +
         '/**\n' +
         ' * @module ' + moduleName + '/config/properties\n' +
-        ' * @description Defines generated configurable defaults for ' + moduleName + '.\n' +
+        ' * @description Reserves the extension point for ' + moduleName + ' property defaults. This file contributes no entries.\n' +
         ' * @layer config\n' +
-        ' * @owner generated\n' +
-        ' * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.\n' +
+        ' * @owner ' + moduleName + '\n' +
+        ' * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.\n' +
         ' */\n' +
         'module.exports = {\n' +
         '\n' +
@@ -207,7 +219,7 @@ module.exports = exportedService = {
         ' * @module ' + moduleName + '\n' +
         ' * @description Generated Nodics lifecycle entrypoint for ' + moduleName + '.\n' +
         ' * @layer module\n' +
-        ' * @owner generated\n' +
+        ' * @owner ' + moduleName + '\n' +
         ' * @override Later active modules may override lifecycle behavior without modifying this generated boundary.\n' +
         ' */\n' +
         'module.exports = {\n' +
@@ -238,7 +250,7 @@ module.exports = exportedService = {
         ' * @module ' + moduleName + '/src/service/defaultSampleService\n' +
         ' * @description Empty module-creation placeholder that demonstrates the service lifecycle shape until concrete services are added.\n' +
         ' * @layer service\n' +
-        ' * @owner generated\n' +
+        ' * @owner ' + moduleName + '\n' +
         ' * @override Later active modules may override these methods through the standard service merge path.\n' +
         ' */\n' +
         'module.exports = {\n' +
@@ -295,7 +307,7 @@ module.exports = exportedService = {
         '',
         'Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.',
         '',
-        'For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.',
+        'Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.',
         ''
     ].join('\n');
 },
@@ -317,6 +329,8 @@ module.exports = exportedService = {
         const kind = (this.readOption || exportedService.readOption).call(this, args, '--kind', 'capability');
         const name = (this.readOption || exportedService.readOption).call(this, args, '--name', '');
         const targetPath = (this.readOption || exportedService.readOption).call(this, args, '--path', name);
+        const owns = (this.parseList || exportedService.parseList).call(this, this.readOption(args, '--owns', ''), defaultOwnsByKind[kind] || defaultOwnsByKind.capability);
+        const withData = args.includes('--with-data') || owns.includes('data');
         return {
             kind: kind,
             name: name,
@@ -324,9 +338,9 @@ module.exports = exportedService = {
             index: (this.readOption || exportedService.readOption).call(this, args, '--index', ''),
             groupName: (this.readOption || exportedService.readOption).call(this, args, '--groupName', ''),
             description: (this.readOption || exportedService.readOption).call(this, args, '--description', ''),
-            owns: (this.parseList || exportedService.parseList).call(this, this.readOption(args, '--owns', ''), defaultOwnsByKind[kind] || defaultOwnsByKind.capability),
+            owns: withData && !owns.includes('data') ? owns.concat('data') : owns,
             withSource: !args.includes('--no-src') && ['capability', 'provider', 'server', 'node'].includes(kind),
-            withData: args.includes('--with-data') || ['environment'].includes(kind),
+            withData,
             withTest: !args.includes('--no-test') && ['capability', 'provider', 'server', 'node'].includes(kind)
         };
     },
@@ -359,6 +373,9 @@ module.exports = exportedService = {
         if (fs.existsSync(options.targetPath) && fs.readdirSync(options.targetPath).length > 0) {
             throw new Error('Target path is not empty: ' + options.targetPath);
         }
+        if (options.kind === 'project' && options.withData) {
+            throw new Error('Place project data in the concrete owning module or environment.');
+        }
         if (options.kind === 'project' && !options.groupName) {
             throw new Error('Project generation requires --groupName=<companyOrProjectGroup>.');
         }
@@ -385,8 +402,8 @@ module.exports = exportedService = {
                     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
                     .replace(/[-_]+/g, ' ')
                     .replace(/\b\w/g, character => character.toUpperCase()),
-                runtimeModule: true,
-                loadableByNodicsModuleLoader: true,
+                runtimeModule: options.runtimeModule !== false,
+                loadableByNodicsModuleLoader: options.runtimeModule !== false,
                 owns: options.owns,
                 runtime: Object.assign({}, runtimeFlags)
             },
@@ -394,6 +411,9 @@ module.exports = exportedService = {
         };
         if (options.kind === 'project') {
             packageJson.groupName = options.groupName;
+        }
+        if (options.kind === 'server' && options.activeModules) {
+            packageJson.nodics.activeModules = options.activeModules;
         }
         return packageJson;
     },
@@ -418,12 +438,21 @@ module.exports = exportedService = {
         });
         guidanceFiles.forEach(relativePath => {
             (this.writeFile || exportedService.writeFile).call(this, path.join(options.targetPath, relativePath),
-                (this.readme || exportedService.readme).call(this, options.name + ' ' + path.basename(path.dirname(relativePath)), 'Generated documentation entry for ' + options.name + '.'));
+                (this.readme || exportedService.readme).call(this, options.name + ' ' + path.basename(path.dirname(relativePath)), 'See the [module guide](../../README.md) for supported behavior and the [module contract](../../AGENTS.md) for ownership and extension rules.'));
         });
         (this.ensureDirectory || exportedService.ensureDirectory).call(this, path.join(options.targetPath, 'llm/generated'));
         if (options.kind === 'project') {
-            (this.ensureDirectory || exportedService.ensureDirectory).call(this, path.join(options.targetPath, 'modules'));
-            (this.ensureDirectory || exportedService.ensureDirectory).call(this, path.join(options.targetPath, 'envs'));
+            ['modules', 'envs'].forEach((directory, position) => {
+                this.generate({
+                    kind: 'group',
+                    name: options.name + '.' + directory,
+                    index: options.index + '.' + (position + 1),
+                    targetPath: path.join(options.targetPath, directory),
+                    runtimeModule: false,
+                    owns: ['composition', 'llm'],
+                    description: 'Structural container for project ' + directory + '. Runtime discovery traverses its children.',
+                });
+            });
         }
         if (options.withSource) {
             const owns = new Set(options.owns);
@@ -432,7 +461,7 @@ module.exports = exportedService = {
                     return;
                 }
                 (this.writeFile || exportedService.writeFile).call(this, path.join(options.targetPath, relativePath),
-                    (this.blankObjectFile || exportedService.blankObjectFile).call(this, options.name + '/' + this.toPosix(relativePath).replace(/\.js$/, ''), registryFiles[relativePath]));
+                    (this.blankObjectFile || exportedService.blankObjectFile).call(this, options.name + '/' + this.toPosix(relativePath).replace(/\.js$/, ''), registryFiles[relativePath], options.name));
             });
             if (owns.has('service')) {
                 (this.writeFile || exportedService.writeFile).call(this, path.join(options.targetPath, 'src/service/defaultSampleService.js'), this.defaultSampleService(options.name));

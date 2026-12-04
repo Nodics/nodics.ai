@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/controller/customer/defaultProfileParticipantDirectoryController @description Private recipient directory transport. @layer controller @owner profile */
+/**
+ * @module profile/controller/customer/defaultProfileParticipantDirectoryController
+ * @description Private recipient directory transport.
+ * @layer controller
+ * @owner profile
+ * @override A later active module can extend DefaultProfileParticipantDirectoryController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Maps only fixed operations and prevents caching identity projections. */
   execute: function (request, callback, operation) {

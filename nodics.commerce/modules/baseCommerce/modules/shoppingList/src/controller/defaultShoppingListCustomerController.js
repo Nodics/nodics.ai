@@ -9,7 +9,13 @@
 
  */
 
-/** @module shoppingList/src/controller/defaultShoppingListCustomerController @description Maps Shopping List HTTP inputs to the secured facade. @layer controller @owner shoppingList */
+/**
+ * @module shoppingList/src/controller/defaultShoppingListCustomerController
+ * @description Maps Shopping List HTTP inputs to the secured facade.
+ * @layer controller
+ * @owner shoppingList
+ * @override A later active module can extend DefaultShoppingListCustomerController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Executes `applyHttp` as a loader-visible operation owned by this module.
@@ -37,7 +43,7 @@ module.exports = {
     invoke: function (operation, request, callback) {
         const promise = FACADE.DefaultShoppingListCustomerFacade[operation](this.applyHttp(request)).then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /**
      * Executes `read` as a loader-visible operation owned by this module.

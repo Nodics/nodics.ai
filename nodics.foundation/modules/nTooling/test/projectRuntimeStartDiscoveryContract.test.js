@@ -14,6 +14,7 @@
  * @description Verifies project runtime startup derives server facts from environment server package metadata.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 'use strict';
@@ -36,15 +37,15 @@ function writeJson(file, value) {
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 }
 
-writeJson(path.join(frameworkRoot, 'package.json'), { name: 'nodics.ai' });
-writeJson(path.join(frameworkRoot, 'nodics.foundation', 'package.json'), { name: 'nodics.foundation' });
-writeJson(path.join(frameworkRoot, 'nodics.loyalty', 'package.json'), { name: 'nodics.loyalty' });
+writeJson(path.join(frameworkRoot, 'package.json'), { name: 'nodics.ai', nodics: { kind: 'framework' } });
+writeJson(path.join(frameworkRoot, 'nodics.foundation', 'package.json'), { name: 'nodics.foundation', nodics: { kind: 'group' } });
+writeJson(path.join(frameworkRoot, 'rewards-source', 'package.json'), { name: 'partner.loyalty', nodics: { kind: 'group' } });
 writeJson(path.join(frameworkRoot, 'nodics.waste', 'package.json'), { name: 'nodics.waste' });
 writeJson(path.join(frameworkRoot, 'nodics.accelerators/modules/waste', 'package.json'), { name: 'waste' });
-writeJson(path.join(projectRoot, 'package.json'), { name: 'customer' });
+writeJson(path.join(projectRoot, 'package.json'), { name: 'customer', nodics: { kind: 'application' } });
 writeJson(path.join(serverRoot, 'package.json'), {
     name: 'loyaltyServer',
-    nodics: { kind: 'server', extends: ['nodics.loyalty'] }
+    nodics: { kind: 'server', extends: ['foundation', 'loyalty'] }
 });
 writeJson(path.join(environmentRoot, 'wasteServer', 'package.json'), {
     name: 'wasteServer',
@@ -60,19 +61,19 @@ writeJson(path.join(retiredRoot, 'package.json'), {
 });
 
 service.readManifest(projectRoot);
-const server = service.resolveServer(projectRoot, 'loyalty', {});
+const server = service.resolveServer(projectRoot, 'loyalty', { NODICS_FRAMEWORK_ROOT: frameworkRoot });
 assert.equal(server.environment, 'customerLocal');
 assert.equal(server.server, 'loyaltyServer');
-assert.deepEqual(server.moduleRoots, ['nodics.foundation', 'nodics.loyalty', '{project}']);
+assert.deepEqual(server.moduleRoots, ['nodics.foundation', 'rewards-source', '{project}']);
 
 const moduleRoots = service.resolveModuleRoots(projectRoot, frameworkRoot, server);
 assert.deepEqual(moduleRoots, [
     path.join(frameworkRoot, 'nodics.foundation'),
-    path.join(frameworkRoot, 'nodics.loyalty'),
+    path.join(frameworkRoot, 'rewards-source'),
     projectRoot
 ]);
 
-const dockerServer = service.resolveServer(projectRoot, 'loyalty', { ENV: 'customerLocal' });
+const dockerServer = service.resolveServer(projectRoot, 'loyalty', { ENV: 'customerLocal', NODICS_FRAMEWORK_ROOT: frameworkRoot });
 assert.equal(dockerServer.server, 'loyaltyServer');
 
 const wasteServer = service.resolveServer(projectRoot, 'waste', {});
@@ -114,13 +115,19 @@ const strictService = Object.assign({}, service, {
     const calls = [];
     const effective = Object.assign({}, service, {
         runtimeOrigin: function (runtime) { calls.push(['origin', runtime.code]); return 'https://dependency.example.test'; },
-        boundedFetch: async function (url, options) { calls.push([url, options]); return { ok: true }; }
+        boundedFetch: async function (url, options) { calls.push([url, options]); return url.endsWith('/admission') ? new Response('', {status: 403}) : Response.json({data:{status:'UP'}}); }
     });
     await effective.probeStartupDependency({ code: 'customAuthority', dependencyTimeoutMs: 123,
-        readinessChecks: [{ path: '/admission', headers: { 'x-contract': 'fixture' } }] });
+        readinessChecks: [{ path: '/admission', expectedStatuses: [403], headers: { 'x-contract': 'fixture' } }] });
     assert.deepEqual(calls, [['origin', 'customAuthority'],
         ['https://dependency.example.test/nodics/system/v0/health/ready', { headers: {}, timeoutMs: 123 }],
         ['https://dependency.example.test/admission', { headers: { 'x-contract': 'fixture' }, timeoutMs: 123 }]]);
+    for (const body of [{}, {data:{status:'DOWN'}}, {code:'SUC_SYS_HEALTH_LIVE',data:{status:'UP'}}]) {
+        let count = 0;
+        const unready = Object.assign({}, service, {boundedFetch: async () => { count++; return Response.json(body); }});
+        await assert.rejects(unready.probeStartupDependency({code:'peer', port:1234, readinessChecks:[{path:'/unused'}]}), /not UP/);
+        assert.equal(count, 1);
+    }
     const originalFetch = Object.getOwnPropertyDescriptor(global, 'fetch');
     try {
         global.fetch = async (url, options) => {

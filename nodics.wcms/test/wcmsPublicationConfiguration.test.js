@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module wcms/test/wcmsPublicationConfiguration @description Proves canonical publication context selects owner defaults independently of deployment labels and never qualifies targets. @owner wcms @layer test */
+/**
+ * @module wcms/test/wcmsPublicationConfiguration
+ * @description Proves canonical publication context selects owner defaults independently of deployment labels and never qualifies targets.
+ * @owner nodics.wcms
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the nodics.wcms owner checks.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const bindings = require('../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService');

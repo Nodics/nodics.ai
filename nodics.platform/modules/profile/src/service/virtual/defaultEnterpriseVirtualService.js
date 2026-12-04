@@ -52,6 +52,6 @@ module.exports = {
      */
 
     getFullName: function (doc) {
-        return doc.name + ' Nodics Framework';
+        return doc.name || doc.code;
     }
 };

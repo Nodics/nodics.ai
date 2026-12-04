@@ -8,13 +8,13 @@ Checkout Core owns two registered, project-independent commands:
 Both commands execute
 `src/service/acceptance/defaultCouponJourneyHttpAcceptanceService.mjs`. Importing
 the service is inert. Execution requires `--execute`, one reviewed project
-acceptance profile, existing runtime sessions, running owner APIs and an atomic
+profile in `test/fixtures/acceptance.json` or its environment overlay, existing runtime sessions, running owner APIs and an atomic
 tooling checkpoint. The runner never creates identities, permissions, balances,
 coupon stock, offers, certificates, outlets or reusable defaults.
 
 ## Acquisition
 
-The selected profile defaults to `tooling.acceptance.couponAcquisition` and may
+The command selects `couponAcquisition` from the project acceptance fixtures by default and may
 be changed with `--acceptance=<name>`. It must identify exactly three existing
 published coupon products, one for each canonical consideration type:
 `REWARDS`, `CERTIFICATES` and `BOTH`.
@@ -40,7 +40,7 @@ Runtime-only sessions:
 
 ## Staff Redemption
 
-The selected profile defaults to `tooling.acceptance.couponRedemption`. It names
+The command selects `couponRedemption` from the same project acceptance fixtures by default. It names
 existing purchased entitlements by their immutable Order, Cart, entry, Product,
 SKU and Promotion bindings, plus the expected issuer outlet and ITEM or PRICED
 benefit.

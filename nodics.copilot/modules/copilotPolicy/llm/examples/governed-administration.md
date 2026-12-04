@@ -8,11 +8,9 @@ Settings are proposals, not direct writes. Copilot Policy checks editable fields
 nDynamo owns approval, persistence and activation; nConfig owns effective values.
 Domain APIs still authorize every business read and operation independently.
 
-The current forms cover recurring defaults, enterprise ceilings, delegation,
-provider/model selection, recording, group authoring, enterprise group/source
-ceilings, active groups and source paths/exclusions. Current-period allocation
-adjustments remain in Usage. Credentials, endpoints, employee provisioning and
-tenant-wide accounting activation remain with their existing deployment owners.
+The current forms cover provider and model tuning, recording, group authoring,
+enterprise knowledge ceilings, active groups and source paths. Copilot Provider
+owns [recurring budgets and current-period allocation administration](../../../copilotProviders/modules/copilotProvider/llm/examples/allocation-administration.md).
 
 ## Prerequisites
 
@@ -32,31 +30,9 @@ tenant-wide accounting activation remain with their existing deployment owners.
 5. Refresh authenticated BackOffice discovery. The module-owned native binding is
    `copilot.administration/overview`; a typed URL never grants navigation.
 
-## Recurring Budgets
-
-1. Select the enterprise through the existing Axis context selector.
-2. Open **Recurring allocations**. Every number shows its default and ceiling.
-   Zero is a real zero allowance; blank is invalid.
-3. Edit defaults and enter a reason. Choose **Review proposal** and inspect every
-   before/after value. Editing any value or reason invalidates the review.
-4. Choose **Submit for approval** once and retain the request reference.
-5. A separately authorized operator reviews, approves and activates that request
-   through the existing runtime configuration lifecycle.
-6. Refresh Settings and Usage. Current-period overrides still win for their
-   period. Defaults apply where there is no override and recur in later periods.
-   No usage is erased, no reservation is released and no unused capacity carries.
-
-Elevated administrators use **Enterprise ceilings** for the current enterprise
-and its configured employees. Tenant limits bound enterprise limits; enterprise
-limits bound employee limits. Defaults must fit proposed ceilings: reduce them
-first when needed. These forms do not enroll employees or edit other enterprises.
-
-**Enterprise administration** independently delegates recurring-default editing,
-active-group selection and enterprise-owned group authoring. Delegation is a
-ceiling, not a permission grant: read/manage grants are still required. It never
-delegates provider, recording, global-group or source-ceiling changes.
-Revocation is rechecked on review and submission. Runtime
-approval and activation remain independently authorized.
+Delegation covers active-group selection and enterprise-owned group authoring.
+The runtime reviewer still checks the author's read and manage permissions,
+the exact scope and current delegation before approving or activating a proposal.
 
 ## Providers And Recording
 

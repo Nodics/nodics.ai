@@ -13,7 +13,7 @@
  * @module nRouter/utils/statusDefinitions
  * @description Status and error definitions for router help, route governance, and override validation.
  * @layer data
- * @owner nRouter
+ * @owner router
  * @override Project modules may contribute additional router status definitions or localized messages through later modules.
  */
 module.exports = {

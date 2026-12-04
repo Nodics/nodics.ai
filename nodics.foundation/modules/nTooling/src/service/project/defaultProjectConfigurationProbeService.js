@@ -11,7 +11,13 @@
 
 "use strict";
 
-/** @module nTooling/project/defaultProjectConfigurationProbeService @description Backward-compatible tooling entry for nConfig's canonical isolated deployment projection; owns no runtime loader. @owner nTooling @layer tooling */
+/**
+ * @module nTooling/project/defaultProjectConfigurationProbeService
+ * @description Backward-compatible tooling entry for nConfig's canonical isolated deployment projection; owns no runtime loader.
+ * @owner nTooling
+ * @layer service
+ * @override A later active module can extend DefaultProjectConfigurationProbeService through the service loader using the same artifact name.
+ */
 module.exports = require("../../../../nConfig/src/service/defaultDeploymentConfigurationProjectionService");
 
 if (require.main === module) {

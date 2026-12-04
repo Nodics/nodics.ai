@@ -11,7 +11,13 @@
 
 'use strict';
 const crypto = require('crypto');
-/** @module engagementCore/src/service/defaultEngagementOperationsExecutionService @description Executes approved, idempotent operational plans only through domain-owned command and evidence ports. @layer service @owner engagementCore */
+/**
+ * @module engagementCore/src/service/defaultEngagementOperationsExecutionService
+ * @description Executes approved, idempotent operational plans only through domain-owned command and evidence ports.
+ * @layer service
+ * @owner engagementCore
+ * @override A later active module can extend DefaultEngagementOperationsExecutionService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Resolves the authenticated approving actor. */
     actor: function (command) { return command.actorId || command.approvedBy; },
@@ -22,8 +28,11 @@ module.exports = {
         this.assertApproval(command); ports = ports || {};
         if (!preview || preview.preview !== true || preview.requiresApproval !== true) throw new Error('an immutable batch preview is required');
         let existing = ports.findReceipt && await ports.findReceipt(command.tenant, command.idempotencyKey); if (existing) return Object.assign({}, existing, { duplicate: true });
+        if (command.resumeFrom !== undefined && command.resumeFrom !== null &&
+            command.resumeFrom !== 0 && command.resumeFrom !== '0')
+            throw new Error('A fresh Engagement batch cannot skip commands without a stored checkpoint');
         let run = { tenant: command.tenant, idempotencyKey: command.idempotencyKey, action: command.action, reason: command.approvalReason, requestedBy: command.requestedBy || this.actor(command), approvedBy: this.actor(command), status: 'IN_PROGRESS', total: preview.commands.length, succeeded: 0, failed: 0, cursor: 0, results: [], correlationId: command.correlationId, startedAt: command.now || new Date() };
-        for (let index = Number(command.resumeFrom || 0); index < preview.commands.length; index += 1) { let item = preview.commands[index]; try { let result = await ports.dispatch(Object.assign({}, item, { tenant: command.tenant, correlationId: command.correlationId })); run.results.push({ domainType: item.domainType, domainCode: item.domainCode, status: 'SUCCEEDED', revision: result && result.revision }); run.succeeded += 1; } catch (error) { run.results.push({ domainType: item.domainType, domainCode: item.domainCode, status: 'FAILED', errorCode: error.code || 'OPERATION_FAILED' }); run.failed += 1; if (command.continueOnError !== true) { run.cursor = index; break; } } run.cursor = index + 1; }
+        for (let index = 0; index < preview.commands.length; index += 1) { let item = preview.commands[index]; try { let result = await ports.dispatch(Object.assign({}, item, { tenant: command.tenant, correlationId: command.correlationId })); run.results.push({ domainType: item.domainType, domainCode: item.domainCode, status: 'SUCCEEDED', revision: result && result.revision }); run.succeeded += 1; } catch (error) { run.results.push({ domainType: item.domainType, domainCode: item.domainCode, status: 'FAILED', errorCode: error.code || 'OPERATION_FAILED' }); run.failed += 1; if (command.continueOnError !== true) { run.cursor = index; break; } } run.cursor = index + 1; }
         run.status = run.failed ? (run.succeeded ? 'PARTIAL' : 'FAILED') : 'COMPLETED'; run.completedAt = command.now || new Date();
         return ports.saveReceipt ? ports.saveReceipt(run) : run;
     },

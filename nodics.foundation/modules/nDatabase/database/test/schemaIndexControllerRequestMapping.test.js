@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module database/test/schemaIndexControllerRequestMapping.test
+ * @description Verifies the schema index controller passes module and schema selections to the index updater.
+ * @layer test
+ * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 // @nodics-capability-behavior @nodics-area system

@@ -9,5 +9,11 @@
 
  */
 
-/** @module walletPayment/config/properties @layer config @owner walletPayment */
-module.exports = { walletPayment: { enabled: true } };
+/**
+ * @module walletPayment/config/properties
+ * @description Reserves the extension point for walletPayment property defaults. This file contributes no entries.
+ * @layer config
+ * @owner walletPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

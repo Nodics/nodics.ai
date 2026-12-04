@@ -40,7 +40,7 @@ const fixtureRoot = path.join(
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: sourceWorkspace.customer,
+  customer: sourceWorkspace.customer,
 });
 const tempParent = fs.mkdtempSync(
   path.join(os.tmpdir(), "nodics-builder-wp-b4-"),
@@ -165,19 +165,9 @@ try {
     );
     const expectedDomain = fileName.includes("apparel");
     assert.strictEqual(
-      graph.capabilities.includes("apparel"),
+      graph.capabilities.includes("agora"),
       expectedDomain,
       "Generated graph must include Apparel only for the Apparel solution",
-    );
-    assert.strictEqual(
-      graph.capabilities.includes("electronics"),
-      false,
-      "WP-B4 outputs must exclude Electronics",
-    );
-    assert.strictEqual(
-      graph.capabilities.includes("telco"),
-      false,
-      "WP-B4 outputs must exclude Telco",
     );
     const lock = JSON.parse(
       fs.readFileSync(path.join(outputRoot, "solution-lock.json"), "utf8"),
@@ -192,6 +182,14 @@ try {
       approved.approval.approvedPlanDigest,
       "Solution lock must bind the approved plan",
     );
+    for (const { targetPath: file } of approved.operations.filter(item => item.targetPath.endsWith(".js"))) {
+      const text = fs.readFileSync(path.join(outputRoot, file), "utf8");
+      const header = text.match(/\/\*\*([\s\S]*?)\*\//)?.[1];
+      for (const tag of ["module", "description", "layer", "owner", "override"]) {
+        assert(header?.includes("@" + tag + " "), file + " must document its " + tag);
+      }
+      assert(header.includes("@owner " + solutionObject.identity.projectCode));
+    }
     const readme = fs.readFileSync(path.join(outputRoot, "README.md"), "utf8");
     assert(
       readme.includes("Nodics Application Builder"),
@@ -405,6 +403,23 @@ try {
     "Generation must require an absolute output path",
   );
 
+  const canonicalApparel = solution("solution-apparel.json");
+  const shortApparel = structuredClone(canonicalApparel);
+  shortApparel.capabilities.selected[0] = "commerce";
+  shortApparel.data.packs[0] = "apparel";
+  const shortApparelRoot = path.join(tempParent, "short-apparel");
+  generationService.generate(
+    approvedPlan(canonicalApparel, "WP-B4-TEST-" + canonicalApparel.identity.projectCode),
+    shortApparel,
+    catalogue,
+    shortApparelRoot,
+    { now: "2026-08-16T08:10:00.000Z", protectedRoots: [frameworkRoot] },
+  );
+  assert.deepStrictEqual(generatedTree(shortApparelRoot),
+    generatedTree(path.join(tempParent, canonicalApparel.identity.projectCode)),
+    "Equivalent input selectors must produce the same canonical generated files and lock",
+  );
+
   const cliPlanPath = path.join(tempParent, "cli-plan.json");
   const cliApprovedPath = path.join(tempParent, "cli-approved.json");
   const cliSolutionPath = path.join(fixtureRoot, "solution-commerce.json");
@@ -424,7 +439,7 @@ try {
     frameworkRoot,
     "nodics.foundation/modules/nTooling/bin/nodics-tool.js",
   );
-  const roots = ["--exp=" + expRoot, "--kickoff=" + sourceWorkspace.customer];
+  const roots = ["--exp=" + expRoot, "--customer=" + sourceWorkspace.customer];
   const approvedOutput = childProcess.execFileSync(
     process.execPath,
     [cli, "builder:approve"].concat(roots, [

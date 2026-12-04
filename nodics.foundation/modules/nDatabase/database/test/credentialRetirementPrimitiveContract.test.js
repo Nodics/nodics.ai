@@ -16,6 +16,7 @@
  * @description Deferred generated revision CAS and metadata-only credential retirement fixtures; not installed qualification.
  * @layer test
  * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -190,6 +191,21 @@ test("reset wins the atomic revision race without retirement or credential overw
   assert.equal(f.row.active, true);
   assert.equal(f.row.identityLinkRetirement, undefined);
   assert.equal(f.row.password, "concurrent-reset-hash");
+});
+
+test("a completed private CAS with an unconfirmed dispatch receipt requires original-state reconciliation", async () => {
+  for (const revise of [
+    reply => ({ ...reply, code: "SUC_FIND_00000" }),
+    reply => ({ ...reply, failed: true }),
+    reply => ({ ...reply, result: { ...reply.result, modifiedCount: 0 } }),
+    reply => ({ ...reply, data: reply.result }),
+  ]) {
+    const f = fixture();
+    const receipt = await f.primitive.retireCredential(f.request, async () => revise(await f.dispatch()));
+    assert.deepEqual(receipt, { attempted: true, acknowledged: false });
+    assert.equal(f.row.revision, 5);
+    assert.equal(f.primitive.ownsCredentialRetirement(f.request), false);
+  }
 });
 
 test("lost provider acknowledgement retains exact next revision/marker but reports uncertainty", async () => {

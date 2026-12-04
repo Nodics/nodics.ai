@@ -20,7 +20,8 @@
       "test",
       "documentation",
       "llm",
-      "data"
+      "data",
+      "utility"
     ],
     "runtime": {
       "router": true,

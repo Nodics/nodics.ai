@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module profile/data/transferNotificationPermission @description Explicit private source permission definition only, without runtime grants. @layer data @owner profile */
+/**
+ * @module profile/data/init-v001/records/identity/profileTransferNotificationPermissionData
+ * @description Explicit private source permission definition only, without runtime grants.
+ * @owner profile
+ * @layer data
+ * @override Extend the Transfer notification source permission dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = { record0: { code: "profile.transfer.notification.recipient.resolve", name: "profile.transfer.notification.recipient.resolve", active: true, ownerModule: "profile" } };

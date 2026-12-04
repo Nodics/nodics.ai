@@ -32,11 +32,13 @@ override behavior.
 
 - generated facade templates for schema CRUD behavior;
 - generated facade artifacts under `src/facade/gen`;
-- specialized facades for API key, cache, log, validator, and interceptor behavior;
+- cache and log facades, plus optional service extensions for explicit API-key updates and validator/interceptor refresh;
 - orchestration boundaries between request controllers and business services;
 - utility, enum, and status extension slots.
 
 Generated facades delegate standard CRUD calls to generated services. Handwritten facades should coordinate service calls, enforce capability-level ordering, and keep controllers transport-focused.
+
+API-key update and validator/interceptor refresh extensions require the later active service to implement the matching method. The base facade rejects an unavailable operation with `ERR_SYS_00002`. Profile owns governed service-key rotation. nCommon and nValidator own the lifecycle of their registries.
 
 ## Runtime Flow
 
@@ -66,7 +68,7 @@ Run:
 
 ```bash
 npm run quality:docs
-npm run docs:coverage:source -- --limit=20
+nodics docs:coverage --scope=source --limit=20
 ```
 
 Generated facade behavior is primarily validated through generated API and CRUD tests in the owning schema modules.

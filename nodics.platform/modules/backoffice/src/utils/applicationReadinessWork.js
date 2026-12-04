@@ -10,7 +10,13 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module backoffice/utils/applicationReadinessWork @description Resolves owner scheduling policy and prevents nested profile fanout; retains no authority evidence. @layer utils @owner backoffice */
+/**
+ * @module backoffice/utils/applicationReadinessWork
+ * @description Resolves owner scheduling policy and prevents nested profile fanout; retains no authority evidence.
+ * @layer module
+ * @owner backoffice
+ * @override This helper is imported by its owner. Customize the calling capability through its supported extension point.
+ */
 const defaults = require("../../config/properties").backofficeApplicationInitialization;
 const compositions = new WeakSet();
 

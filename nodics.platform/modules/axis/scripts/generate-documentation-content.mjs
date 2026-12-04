@@ -8,6 +8,16 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module axis/scripts/generate-documentation-content
+ * @description Validates the current Axis CMS release through the documentation owner and reports its page
+ *   count.
+ * @layer module
+ * @owner axis
+ * @override Change the canonical Axis content pack through its owning records and retain this validation
+ *   when extending the command.
+ */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

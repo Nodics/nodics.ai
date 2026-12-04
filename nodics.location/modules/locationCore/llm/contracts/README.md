@@ -78,5 +78,25 @@ Run:
 
 ```bash
 npm --prefix nodics.location test
-node test/runtime-prepare.test.js locationServer
+NODICS_FRAMEWORK_ROOT="$PWD" npm --prefix ../nodics.kickoff run nodics:build -- --environment=kickoffLocal --server=platformServer
+NODICS_FRAMEWORK_ROOT="$PWD" npm --prefix ../nodics.kickoff run nodics:build -- --environment=kickoffLocal --server=wasteServer
 ```
+
+## Receiver contribution defaults
+
+locationCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.locationCore.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module publish/test/publicationLifecycleService.test
+ * @description Checks publication transitions, their version provider, revision history and audit records.
+ * @layer test
+ * @owner publish
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 /** Validates publication lifecycle success, concurrency, idempotency, provider, boundary, failure, and rollback behavior. */
 const assert = require('assert');
 const properties = require('../config/properties').publish;
@@ -19,6 +26,20 @@ class NodicsError extends Error {
 global.CLASSES = { NodicsError: NodicsError };
 global.CONFIG = { get: key => key === 'publish' ? properties : key === 'defaultTenant' ? 'default' : undefined };
 global.SERVICE = {};
+
+// A receiver can decline version ownership for a domain while other domains use its default.
+const scopedLifecycle = Object.create(require('../src/service/defaultPublicationLifecycleService'));
+const defaultVersion = { getVersion: async () => 'fallback' };
+const domainVersion = { getVersion: async () => 'selected' };
+scopedLifecycle.getConfiguration = () => ({ providers: {
+    versionProvider: defaultVersion,
+    versionProviders: { draft: domainVersion, online: null, missingOwner: 'UnregisteredVersionService' }
+} });
+assert.strictEqual(scopedLifecycle.getVersionProvider('other'), defaultVersion);
+assert.strictEqual(scopedLifecycle.getVersionProvider('draft'), domainVersion);
+for (const domain of ['online', 'missingOwner']) {
+    assert.throws(() => scopedLifecycle.getVersionProvider(domain), error => error.code === 'ERR_PUB_00001');
+}
 
 const records = new Map();
 const audits = new Map();
@@ -74,7 +95,10 @@ const request = (revision, extra) => Object.assign({ tenant: 'tenant-a', publica
         code: 'page-home', domain: 'cms', rootType: 'page', rootCode: 'home', sourceVersion: '0'
     } }))).code, 'page-home', 'create must be idempotent');
 
-    let validated = await service.validate(request(0));
+    for (const expected of [undefined, null, '', ' ', false, -1, 0.5, 1]) {
+        await assert.rejects(service.validate(request(expected)), error => error.code === 'ERR_PUB_00004');
+    }
+    let validated = await service.validate(request('0'));
     assert.strictEqual(validated.state, 'VALIDATED');
     assert.deepStrictEqual(validated.dependencies, ['component-a']);
     assert.strictEqual(validated.validation.secret, undefined, 'stored validation evidence must remove secrets');
@@ -156,6 +180,21 @@ const request = (revision, extra) => Object.assign({ tenant: 'tenant-a', publica
     assert.strictEqual((await service.rollback(request(7, { publicationCode: 'rollback-recovery' }))).state, 'ROLLED_BACK',
         'rollback retries must resume an in-progress provider operation');
 
+    const resolved = CONFIG.get;
+    const dedicated = { ...properties, lifecycle: { ...properties.lifecycle, maxDependencies: 0 } };
+    CONFIG.get = (key, tenant) => key === 'publish' && tenant === 'testBounds' ? dedicated : resolved(key, tenant);
+    const create = { code: 'guarded-create', domain: 'cms', rootType: 'page', rootCode: 'home', sourceVersion: '0' };
+    dedicated.lifecycle.initialState = 'not-a-publication-state';
+    await assert.rejects(service.create({ ...request(), tenant: 'testBounds', publication: create }), /initial state/);
+    assert.strictEqual(records.has(create.code), false);
+    delete dedicated.lifecycle.initialState;
+    for (const cap of [0, 'invalid', null, false, 1.5]) {
+        dedicated.lifecycle.maxDependencies = cap;
+        records.set('tenant-bound', { code: 'tenant-bound', domain: 'cms', state: 'STAGED', revision: 0, sourceVersion: '0' });
+        await assert.rejects(service.validate(request(0, { tenant: 'testBounds', publicationCode: 'tenant-bound' })), /dependency boundary/);
+        assert.strictEqual(records.get('tenant-bound').state, 'FAILED');
+    }
+    CONFIG.get = resolved;
     properties.lifecycle.maxDependencies = 0;
     records.set('bounded', { code: 'bounded', domain: 'cms', state: 'STAGED', revision: 0, sourceVersion: '0' });
     await assert.rejects(service.validate(request(0, { publicationCode: 'bounded' })), /dependency boundary/);

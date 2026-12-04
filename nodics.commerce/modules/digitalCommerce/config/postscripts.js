@@ -9,5 +9,11 @@
 
  */
 
-/** @module digitalCommerce/config/postscripts @description Reserves Digital Commerce lifecycle hooks. @layer config @owner digitalCommerce */
+/**
+ * @module digitalCommerce/config/postscripts
+ * @description Reserves Digital Commerce lifecycle hooks.
+ * @layer config
+ * @owner digitalCommerce
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

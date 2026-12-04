@@ -11,6 +11,8 @@ Command status exposes validated original Cart/Order bindings. See
 
 Selected auctions use the existing placement and Payment owners with a persisted
 original-hold commitment, immutable terminal evidence and same-command recovery.
+Each new commitment pins the Cart jurisdiction before Cart insertion. Historical
+restore requires the verified original Cart or the retained commitment pin.
 See [selected auction Checkout](llm/contracts/auction-checkout.md) for owner DTOs,
 signed participant versus merchant partition, cancellation and consumer behavior.
 
@@ -23,7 +25,8 @@ persisted failure and any required terminal Payment reversal. See
 The protected `acceptance:commerce-journey --execute` command runs the complete
 customer journey against already-running PLATFORM and COMMERCE roles. Its inert
 export accepts injected configuration and fetch for isolated testing. Customer
-applications supply only fixtures through `tooling.acceptance.commerceJourney`.
+applications supply the `commerceJourney` profile in `test/fixtures/acceptance.json`
+or its environment overlay.
 Promotion acceptance consumes an existing `promotionCode` using the authenticated
 persisted cart's Store, products and calculated subtotal. It never authors campaigns
 or issues coupons. Every campaign is previewed and quoted before Checkout alone
@@ -38,6 +41,10 @@ Payment compensation requires confirmed terminal original-intent evidence;
 pending, failed or unconfirmed responses retain `COMPENSATION_REQUIRED`. Matching
 retained recovery replays without repeating owner actions. See the
 [compensation contract](llm/contracts/README.md#payment-compensation-confirmation).
+
+Cart serializes shopper edits and placement for each signed basket. Checkout reuses the reviewed revision and original command across an interruption. Its `FINALIZING_CART` checkpoint retains confirmed commercial effects while the Cart owner completes closure. [Basket ownership and closure](llm/contracts/README.md#basket-ownership-and-closure)
+
+Checkout requires at least one calculated Cart line before placement. A historical empty Order with a zero-value offline card authorization can be recovered under its original command. Payment verifies the original authorization and terminal void, and Order verifies the empty Order before cancellation. [Empty Order recovery](llm/contracts/README.md#empty-order-with-an-offline-card-authorization)
 
 Bidding lifecycle belongs to [Bidding](../../../bidding/README.md). Checkout validates accepted Pricing quote bindings before normal reservation and payment.
 
@@ -59,7 +66,8 @@ imports or assignments ran. See [Axis control](llm/contracts/axis-enterprise-spe
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceCustomer`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 # Original Purchase Recovery
@@ -71,3 +79,18 @@ selected auctions resume their original phase journal and protected hold.
 
 Payment Core owns configurable provider selection; Checkout preserves original
 provider identity during capture and recovery. See [the owner contract](llm/contracts/README.md).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.checkoutCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+Cash-on-delivery placement forwards the shopper’s explicit `acceptTerms: true` to the Payment method before recording offline authorization. The customer review screen explains the payment obligation at confirmation. Completed purchases replay their retained result. [Payment method selection](test/checkoutPaymentMethodSelectionContract.test.js)

@@ -33,7 +33,7 @@ module.exports = {
         request.delivery = Object.assign({}, request.delivery || {}, query);
         let operation = FACADE.DefaultCmsDeliveryFacade.resolvePage(request);
         if (!callback) return operation;
-        operation.then(success => callback(null, this.success(success))).catch(error => callback(error));
+        return operation.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
 
     /** Reads only public Online publication evidence; no employee or customer private composition is admitted. */
@@ -42,14 +42,14 @@ module.exports = {
         request.delivery = { site: query.site, path: query.path, locale: query.locale, channel: query.channel };
         const operation = SERVICE.DefaultCmsDeliveryService.publishedKnowledge(request);
         if (!callback) return operation;
-        operation.then(value => callback(null, this.success(value))).catch(error => callback(error));
+        return operation.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
 
     /** Reads the published guide menu using only server-selected delivery scope. */
     documentationGuides: function (request, callback) {
         const operation = SERVICE.DefaultCmsDocumentationReaderService.guides(request);
         if (!callback) return operation;
-        operation.then(value => callback(null, this.success(value))).catch(error => callback(error));
+        return operation.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
 
     /** Resolves a page path only after deriving Site, locale, channel, and authority from Storefront introspection. */
@@ -59,6 +59,6 @@ module.exports = {
         let operation = SERVICE.DefaultCmsStorefrontContextProviderService.apply(request)
             .then(() => FACADE.DefaultCmsDeliveryFacade.resolvePage(request));
         if (!callback) return operation;
-        operation.then(success => callback(null, this.success(success))).catch(error => callback(error));
+        return operation.then(value => this.success(value)).then(value => callback(null, value), callback);
     }
 };

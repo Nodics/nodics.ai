@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nCache/hazelcastCache/src/utils/statusDefinitions.js
- * @description Provides shared hazelcastCache status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for hazelcastCache status definitions. This file contributes no entries.
+ * @layer config
  * @owner hazelcastCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

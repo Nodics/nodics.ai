@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/search/src/router/routers
  * @description Defines nSearch route registration and HTTP exposure metadata.
  * @layer router
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -29,8 +29,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/refresh',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -47,8 +45,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/check/health',
                 }
             },
 
@@ -62,8 +58,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/check/health',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -80,8 +74,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/exists/id/:id',
                 }
             },
 
@@ -95,8 +87,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/exists',
                     body: {
                         options: '{ object of options required for this option }',
                         query: {
@@ -116,8 +106,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/get/id/:id',
                 }
             },
 
@@ -131,8 +119,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/get',
                     body: {
                         options: '{ object of options required for this option }',
                         query: {
@@ -152,8 +138,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/:id',
                 }
             },
 
@@ -167,8 +151,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search',
                     body: {
                         options: '{ object of options required for this option }',
                         query: '{ object of elastic search query }'
@@ -186,8 +168,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search',
                     body: {
                         options: '{ options to pass to save these items }',
                         models: '[ array of models to save ]'
@@ -205,8 +185,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search',
                     body: {
                         options: '{ options to pass to save these items }',
                         data: [{ // action description
@@ -246,8 +224,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/id/:id',
                 }
             },
 
@@ -261,8 +237,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search',
                     body: {
                         options: '{ object of options required for this option }',
                         query: '{ object of elastic search query }'
@@ -280,8 +254,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/schema',
                 }
             },
 
@@ -295,8 +267,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/schema',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -313,10 +283,9 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/schema/update',
                     body: {
-                        options: '{ object of options required for this option }'
+                        schema: 'index mapping supplied to the Search owner',
+                        options: 'optional provider options'
                     }
                 }
             },
@@ -331,8 +300,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/index',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -348,8 +315,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schemaName/search/index',
                     body: {
                         options: '{ object of options required for this option }',
                         indexerCode: ''
@@ -370,8 +335,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/refresh',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -388,8 +351,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/check/health',
                 }
             },
 
@@ -403,8 +364,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/check/health',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -421,8 +380,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/exists/id/:id',
                 }
             },
 
@@ -436,8 +393,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/exists',
                     body: {
                         options: '{ object of options required for this option }',
                         query: {
@@ -457,8 +412,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/get/id/:id',
                 }
             },
 
@@ -472,8 +425,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/get',
                     body: {
                         options: '{ object of options required for this option }',
                         query: {
@@ -493,8 +444,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/:id',
                 }
             },
 
@@ -508,8 +457,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search',
                     body: {
                         options: '{ object of options required for this option }',
                         query: '{ object of elastic search query }'
@@ -527,8 +474,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search',
                     body: {
                         options: '{ options to pass to save these items }',
                         models: '[ array of models to save ]'
@@ -546,8 +491,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search',
                     body: {
                         options: '{ options to pass to save these items }',
                         data: [{ // action description
@@ -587,8 +530,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/id/:id',
                 }
             },
 
@@ -602,8 +543,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search',
                     body: {
                         options: '{ object of options required for this option }',
                         query: '{ object of elastic search query }'
@@ -621,8 +560,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/schema',
                 }
             },
 
@@ -636,8 +573,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/schema',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -654,10 +589,9 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/schema/update',
                     body: {
-                        options: '{ object of options required for this option }'
+                        schema: 'index mapping supplied to the Search owner',
+                        options: 'optional provider options'
                     }
                 }
             },
@@ -672,8 +606,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/{moduleName}/:indexName/search/type',
                     body: {
                         options: '{ object of options required for this option }'
                     }
@@ -689,8 +621,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/search/index',
                     body: {
                         options: '{ object of options required for this option }',
                         indexerCode: ''

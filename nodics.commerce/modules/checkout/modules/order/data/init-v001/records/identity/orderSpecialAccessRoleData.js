@@ -9,7 +9,13 @@
 
  */
 
-/** @module order/data/specialAccessRoles @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner order @layer data */
+/**
+ * @module order/data/init-v001/records/identity/orderSpecialAccessRoleData
+ * @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay.
+ * @owner order
+ * @layer data
+ * @override Extend the Refund Exception Reviewer Role dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = {
   "record0": {
     "code": "COMMERCE_REFUND_EXCEPTION_REVIEW",

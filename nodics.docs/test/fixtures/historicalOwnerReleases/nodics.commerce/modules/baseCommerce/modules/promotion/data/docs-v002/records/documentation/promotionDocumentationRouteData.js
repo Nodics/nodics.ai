@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical promotion documentation CMS records; business setup remains independently selectable. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRouteData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Canonical promotion documentation CMS records; business setup remains independently selectable. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsRoutepromotionCampaignsCouponIssuance",

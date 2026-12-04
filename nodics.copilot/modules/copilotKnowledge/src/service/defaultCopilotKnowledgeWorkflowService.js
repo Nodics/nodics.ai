@@ -11,15 +11,67 @@
 
 'use strict';
 
+const { isDeepStrictEqual } = require('node:util');
+const ownerModule = 'copilotKnowledge';
+const approvalScope = 'workflowSourceRefresh';
+const managePermission = 'copilot.knowledge.source.manage';
+
 /** @module copilotKnowledge/service/DefaultCopilotKnowledgeWorkflowService
  * @description Performs one approved source refresh behind an existing Process single-use remote action; Process/Cronjob retain schedules, claims, history and recovery.
  * @layer service @owner copilotKnowledge
  * @override Preserve runtime identity, published definition selection, exact source fingerprint, service source authorization and no blind retry.
  */
+const { confirmedModuleResponsePayload } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
+
 module.exports = {
     /** Raises a safe failure without returning provider or claim payloads. @returns {never} Throws. */
     fail: function () {
         throw new CLASSES.NodicsError('ERR_CPK_00017');
+    },
+    /** Keeps historical API definitions on their original attempt key. */
+    actionModule: function (definitionCode) {
+        return definitionCode === 'knowledgeSourceRefresh' ? 'copilotKnowledge' : 'copilotApi';
+    },
+    /** Resolves the Process owner for a Knowledge-owned action using standard deployment metadata. */
+    processTarget: function (target, moduleName) {
+        if (target?.publication !== 'OPERATIONAL' ||
+            !Number.isSafeInteger(target.timeoutMs) || target.timeoutMs < 1 || target.timeoutMs > 30000)
+            this.fail();
+        const authority = { publication: target.publication };
+        if (target.connectionName == null && moduleName === 'copilotKnowledge') {
+            const owner = SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver('workflow', authority);
+            if (!owner) this.fail();
+            return {
+                publication: target.publication, connectionName: owner.connectionName, timeoutMs: target.timeoutMs,
+                authority: { ...authority, server: owner.server, environment: owner.environment },
+                sourceModule: moduleName,
+            };
+        }
+        if (!/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(target.connectionName || '') ||
+            target.connectionName === 'default' || (moduleName === 'copilotKnowledge' && target.connectionName === 'options'))
+            this.fail();
+        return moduleName === 'copilotKnowledge' ? { ...target, authority, sourceModule: moduleName } : { ...target };
+    },
+    /** Pins a Knowledge claim to the signed Process instance that owns the selected Workflow connection. */
+    ownedProcessTarget: function (request, target) {
+        const credentials = SERVICE.DefaultServiceTokenService;
+        const auth = credentials.requireRuntimePrincipal(request, 'workflow');
+        const { projectCode, environmentCode, serverCode, instanceCode, assignmentCode } = auth.runtimeScope;
+        const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
+        const authority = { publication: target.authority.publication, server: serverCode, environment: environmentCode };
+        const owner = topology?.staticModuleReceiver('workflow', authority, { connectionName: target.connectionName });
+        const placements = topology?.runtimeTopology?.() || [];
+        const exact = placements.filter(placement =>
+            placement.projectCode === projectCode && placement.environmentCode === environmentCode &&
+            placement.serverCode === serverCode && placement.instanceCode === instanceCode &&
+            placement.modules?.includes('workflow') && !placement.remoteModules?.includes('workflow'));
+        if (!owner || owner.projectCode !== projectCode || owner.server !== serverCode ||
+            owner.environment !== environmentCode || owner.connectionName !== target.connectionName ||
+            (target.authority.server !== undefined && target.authority.server !== serverCode) ||
+            (target.authority.environment !== undefined && target.authority.environment !== environmentCode) ||
+            exact.length !== 1 || assignmentCode !== credentials.runtimeDeploymentGrantCode(environmentCode, serverCode))
+            this.fail();
+        return { ...target, authority };
     },
     /** Validates source intent plus inert Process/Cron provenance; transport metadata never grants source authority. @param {Object} input Persisted Process context. @param {Object} context Verified scope. @returns {void} Throws for arbitrary fields or foreign schedule metadata. */
     validateContext: function (input, context) {
@@ -62,7 +114,7 @@ module.exports = {
             this.fail();
     },
     /** Derives source authority exclusively from a router-verified workflow runtime. @param {Object} request Trusted callback. @returns {Object} Runtime principal and policy context. */
-    identity: function (request) {
+    identity: function (request, moduleName = 'copilotApi') {
         const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(
             request,
             'workflow',
@@ -81,38 +133,54 @@ module.exports = {
                     roles: auth.roles,
                     groups: auth.groups,
                 },
-                CONFIG.get('copilot')?.policy,
+                CONFIG.get('copilot', request.tenant)?.policy,
             );
-        if (
-            !SERVICE.DefaultCopilotPolicyService.hasPermission(
-                context,
-                'copilot.knowledge.source.manage',
-            )
-        )
-            this.fail();
+        const permission = moduleName === ownerModule
+            ? CONFIG.get('authSecurity')?.internalToken?.routePermission
+            : managePermission;
+        if (!permission || !SERVICE.DefaultCopilotPolicyService.hasPermission(context, permission)) this.fail();
         return { auth, context };
     },
+    /** Narrows the receiver's active approval to this signed Process instance and Enterprise. */
+    ownedAssignments: function (proof, auth, context) {
+        const code = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+        const fields = ['definitionCode', 'enterpriseCode', 'instanceCode', 'serverCode', 'sourceCode'];
+        if (!Array.isArray(proof?.entries) || !proof.entries.length || proof.entries.length > 100 ||
+            proof.entries.some(entry => !entry ||
+                Object.keys(entry).sort().join(',') !== [...fields, 'version'].join(',') ||
+                fields.some(key => typeof entry[key] !== 'string' || !code.test(entry[key])) ||
+                this.actionModule(entry.definitionCode) !== ownerModule ||
+                !Number.isSafeInteger(entry.version) || entry.version < 1)) this.fail();
+        const assignments = proof.entries.filter(entry => entry.enterpriseCode === context.enterprise &&
+            entry.serverCode === auth.runtimeScope.serverCode && entry.instanceCode === auth.runtimeScope.instanceCode);
+        if (!assignments.length) this.fail();
+        return assignments;
+    },
+    /** Supplies internal automation authority only after matching the receiver proof. */
+    ingestionContext: function (context) {
+        return { ...context, permissions: [...new Set([...context.permissions, managePermission])] };
+    },
     /** Validates approved source/definition scope and fresh source visibility, independently of Process start permission. @param {Object} execution Claimed authoritative execution. @param {Object} context Verified service context. @returns {Object} Current source. */
-    source: function (execution, context) {
-        const configuration = CONFIG.get('copilot') || {};
+    source: function (execution, context, configuration = CONFIG.get('copilot', context.tenant) || {}, moduleName = 'copilotApi', ownerAssignments) {
         const settings = configuration.knowledge?.workflowRefresh;
         const instance = execution?.instance;
         const input = instance?.context;
+        const assignments = moduleName === ownerModule ? ownerAssignments : settings?.assignments;
         if (
-            configuration.api?.enabled !== true ||
-            settings?.enabled !== true ||
-            !Array.isArray(settings.assignments) ||
-            settings.assignments.length > 100 ||
+            (moduleName === 'copilotApi' && (configuration.api?.enabled !== true || settings?.enabled !== true)) ||
+            this.actionModule(instance?.definitionCode) !== moduleName ||
+            !Array.isArray(assignments) ||
+            assignments.length > 100 ||
             !input
         )
             this.fail();
         this.validateContext(input, context);
-        const matches = settings.assignments.filter(
+        const matches = assignments.filter(
             (item) =>
-                item.tenantCode === context.tenant &&
-                item.enterpriseCode === context.enterprise &&
-                item.projectCode === context.customerProject &&
-                item.environmentCode === context.environment &&
+                (moduleName === ownerModule || (item.tenantCode === context.tenant &&
+                    item.enterpriseCode === context.enterprise &&
+                    item.projectCode === context.customerProject &&
+                    item.environmentCode === context.environment)) &&
                 item.definitionCode === instance.definitionCode &&
                 item.version === instance.version &&
                 item.sourceCode === input.sourceCode,
@@ -131,7 +199,7 @@ module.exports = {
                 ? SERVICE.DefaultCopilotKnowledgeGroupService.resolve(
                       registry,
                       groups,
-                      context,
+                      moduleName === ownerModule ? this.ingestionContext(context) : context,
                       SERVICE.DefaultCopilotPolicyService,
                       configuration.policy,
                       undefined,
@@ -154,24 +222,20 @@ module.exports = {
             this.fail();
         return source;
     },
+    /** Executes the new owner action without requiring employee Copilot API activation. */
+    refreshOwned: function (request) {
+        return this.refresh(request, 'copilotKnowledge');
+    },
     /** Claims one opaque published action and refreshes its exact source once; an uncertain claim or write never retries. @param {Object} request Verified runtime callback with two opaque handles. @returns {Promise<Object>} Minimized Process result. */
-    refresh: async function (request) {
+    refresh: async function (request, moduleName = 'copilotApi') {
         try {
-            const { auth, context } = this.identity(request);
+            const owned = moduleName === ownerModule;
+            if (!owned && moduleName !== 'copilotApi') this.fail();
+            const { auth, context } = this.identity(request, moduleName);
             const input = request.body || {};
-            const settings = CONFIG.get('copilot')?.knowledge?.workflowRefresh;
-            const target = settings?.actionAuthority;
+            const settings = CONFIG.get('copilot', request.tenant)?.knowledge?.workflowRefresh;
             if (
-                settings?.enabled !== true ||
-                !target ||
-                !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(
-                    target.connectionName || '',
-                ) ||
-                target.connectionName === 'default' ||
-                target.publication !== 'OPERATIONAL' ||
-                !Number.isSafeInteger(target.timeoutMs) ||
-                target.timeoutMs < 1 ||
-                target.timeoutMs > 30000 ||
+                (!owned && settings?.enabled !== true) ||
                 Object.keys(input).length !== 2 ||
                 Object.keys(input).some(
                     (key) => !['instanceCode', 'executionCode'].includes(key),
@@ -185,10 +249,25 @@ module.exports = {
                 )
             )
                 this.fail();
+            const qualifiedTarget = () => {
+                const current = CONFIG.get('copilot', request.tenant)?.knowledge?.workflowRefresh;
+                if (!owned && current?.enabled !== true) this.fail();
+                const selected = this.processTarget(current?.actionAuthority, moduleName);
+                return owned ? this.ownedProcessTarget(request, selected) : selected;
+            };
+            const target = qualifiedTarget();
+            const grants = SERVICE.DefaultRuntimeReceiverApprovalService;
+            const proof = owned && await grants.open(request, ownerModule, approvalScope);
+            if (owned) {
+                this.ownedAssignments(proof, auth, context);
+                await grants.assertCurrent(proof, request, ownerModule, approvalScope);
+            }
+            const actionKey = moduleName + '.refreshKnowledge';
             const response = await SERVICE.DefaultModuleService.invokeModule({
                 moduleName: 'workflow',
                 connectionName: target.connectionName,
-                targetAuthority: { publication: target.publication },
+                targetAuthority: target.authority || { publication: target.publication },
+                secureTransport: { required: true }, followRedirects: false,
                 local: false,
                 tenant: request.tenant,
                 header: { tenant: request.tenant },
@@ -199,45 +278,51 @@ module.exports = {
                     '/actions/claim',
                 requestBody: {
                     executionCode: input.executionCode,
-                    actionKey: 'copilotApi.refreshKnowledge',
+                    actionKey,
                     sourceRuntimeInstanceId: auth.runtimeInstanceId,
                 },
                 timeoutMs: target.timeoutMs,
                 maxAttempts: 1,
             });
             if (
-                !/^SUC_/.test(response?.code || '') ||
-                [response, response?.data].some(
-                    (value) =>
-                        !value ||
-                        Array.isArray(value) ||
-                        value.error ||
-                        value.success === false ||
-                        value.acknowledged === false ||
-                        (value.errors !== undefined &&
-                            (!Array.isArray(value.errors) ||
-                                value.errors.length > 0)),
-                ) ||
+                response?.code !== 'SUC_PROCESS_00000' || !response.data ||
+                confirmedModuleResponsePayload(response, 1) !== response.data ||
                 response.data?.executionCode !== input.executionCode ||
                 response.data?.attemptRecorded !== true ||
                 response.data?.instance?.code !== input.instanceCode
             )
                 this.fail();
             const execution = response.data;
-            const source = this.source(execution, context);
+            const sourceFor = async () => {
+                const current = this.identity(request, moduleName);
+                let assignments;
+                if (owned) {
+                    if (!isDeepStrictEqual(qualifiedTarget(), target)) this.fail();
+                    await grants.assertCurrent(proof, request, ownerModule, approvalScope);
+                    assignments = this.ownedAssignments(proof, current.auth, current.context);
+                }
+                const base = CONFIG.get('copilot', request.tenant) || {};
+                const owner = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+                const configuration = owner ? await owner.migratedConfiguration(request, base) : base;
+                return this.source(execution, current.context, configuration, moduleName, assignments);
+            };
+            const source = await sourceFor();
+            // The verified owner proof delegates only this internal ingest. The original signed
+            // permissions are still used for source access, and no management authority is exported.
+            const ingestContext = owned
+                ? this.ingestionContext(context)
+                : context;
             const report =
                 await SERVICE.DefaultCopilotKnowledgeRuntimeService.ingest({
                     sourceCode: source.code,
                     indexTenant: context.tenant,
                     indexVersion: source.version,
-                    securityContext: context,
+                    securityContext: ingestContext,
                     authData: request.authData,
-                    assertCurrent: () =>
-                        this.source(execution, this.identity(request).context),
+                    assertCurrent: sourceFor,
                 });
-            const current = this.identity(request).context;
             if (
-                this.source(execution, current).sourcePolicyDigest !==
+                (await sourceFor()).sourcePolicyDigest !==
                     source.sourcePolicyDigest ||
                 report.state !== 'PROJECTED' ||
                 report.sourceCode !== source.code ||
@@ -246,7 +331,7 @@ module.exports = {
                 this.fail();
             return {
                 status: 'COMPLETED',
-                adapter: 'copilotApi.refreshKnowledge',
+                adapter: actionKey,
                 output: {
                     sourceCode: source.code,
                     sourceVersion: source.version,

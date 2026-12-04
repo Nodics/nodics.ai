@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module backoffice/test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/backofficeDocumentationPageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner backoffice
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {

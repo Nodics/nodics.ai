@@ -4,17 +4,18 @@
   "sections": {
     "localizationSource": {
       "kind": "SOURCE_CONTRIBUTION",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "description": "Canonical common localization source contribution.",
       "files": {
-        "core-v001/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
-      }
+        "core-v002/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+      },
+      "sourceRoot": "core-v002"
     },
     "core-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.1",
-      "description": "Localization Core core data",
+      "version": "0.0.3",
+      "description": "Activate the shipped English and Arabic bundles for Axis.",
       "owningDomain": "localization",
       "lifecycle": "OPERATIONAL_VERSIONED",
       "destinationRole": "PLATFORM",
@@ -27,20 +28,25 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "core-v001/records/localization/defaultLocalizationKeyData.js": "d7b974f063b851f5e529b9eec830fdae89c8437fe64388ca8722c5a48d5afbad",
-        "core-v001/records/localization/defaultLocalizationOnlinePointerData.js": "19e7eb7b0d7a7e922c96db69c9f9b1500828ae0c320c13e59d8191043e35230f",
-        "core-v001/records/localization/defaultLocalizationReleaseData.js": "81a9f710230b0dae06ae46b69e7488674065d908f2db8dfc3c4bdab791e47894",
-        "core-v001/records/localization/defaultLocalizationValueData.js": "f4f530e3da11c6740488699b4332d7bf7f3b9c46e0f17cd444654da3162b10d2",
-        "core-v001/headers/localization/defaultLocalizationRuntimeHeader.js": "5b4f65ad5c2fcd98ae7b845d53931a8fa95701d1effdfda9973a11cec8aacc05",
-        "core-v001/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+        "core-v002/records/localization/bootstrapLocalizationOnlinePointerData.js": "4c3c8a456f4f85313e79f917af4d885cc807554961662b7956c7e19ee384b495",
+        "core-v002/headers/localization/bootstrapLocalizationOnlineHeader.js": "c72abaaa80421eba2f77a399aa1cbb09fdc8628f9a9beb9d5cca08b54e706d06"
       },
-      "sourceRoot": "core-v001"
+      "sourceRoot": "core-v002",
+      "displayName": "Axis language setup",
+      "prerequisites": [
+        {
+          "moduleName": "localizationCore",
+          "sectionCode": "bootstrapRuntimeBundles",
+          "version": "0.0.1",
+          "checksum": "dbc227319aa20954e847f34941e0a0c862b60b7f54952f5df56f20d5d115bf11"
+        }
+      ]
     },
     "documentation": {
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "localizationCore",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -62,16 +68,16 @@
       "pages": 2,
       "components": 2,
       "routes": 2,
-      "releaseChecksum": "776251b3b0d8ba7924926fca6822831272e2eaa3afa5e0c494d811efd02fec2f",
+      "releaseChecksum": "ba34b2a79061222d42052858abad246248a947928126b291366824a7e9677802",
       "generatedHashes": {
-        "docs-v001/records/documentation/localizationCoreDocumentationNodeData.js": "1fbca4f3fd4f8007ce540b1940953e8cc42bc67a01a777f02ef6daa5d64f21a4",
-        "docs-v001/records/documentation/localizationCoreDocumentationPageMetadataData.js": "e6c3b3f76be1a31c4eb8d10d899fa49134dd3c3ba7443247ddb0c08ff99467d4",
-        "docs-v001/records/documentation/localizationCoreDocumentationPublicationStateData.js": "4d2aab51f9b3e5eef09abd34c0373a7b6499dbbb260de02b1abeeb2650526e87",
-        "docs-v001/records/documentation/localizationCoreDocumentationSearchMetadataData.js": "b351abe05a63c9c1c1bd3b7212ad46c0b17bc0f86b776c9f5899d1c6d84a612a",
-        "docs-v001/records/documentation/localizationCoreDocumentationComponentData.js": "09d5c4e290979b634210e1981b7a2ce97ae556c4d6234cb30e523a3cf6de6824",
-        "docs-v001/records/documentation/localizationCoreDocumentationPageData.js": "9b863316665653efe078147c6d4c5949e3230bdf9af62da0d6bb608743b366c5",
-        "docs-v001/records/documentation/localizationCoreDocumentationRouteData.js": "3cc4cb06cbcfc97cff9664efa9041b18610849c4aed22ab44cf2015145fd41ed",
-        "docs-v001/headers/100_localizationCoreDocumentationContentPackHeader.js": "1d7b82ade4c55e5db0441a7fa1016e0b86fd36614e4cdfa0ee7847227793fc8d"
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002NodeData.js": "27528ea8a350112365e025d9961e58a12a3d1d166f718c53e1148b1f51692666",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002PageMetadataData.js": "bfa8abb9403bfeac001f4336bbcd6eeb6aaeee15c74a632b60f202fb20b1e4c7",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002PublicationStateData.js": "f488bdff1c8c29effb1a4b88f331baec3311ecdf7f5652baeda1d0713cad3bc9",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002SearchMetadataData.js": "043c655cffe5c32dc00236e71046e79acdcf9a556a38f6e82adfcbbaab73e1c6",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002ComponentData.js": "5bc53a82cf0b5acd10224f8368893708b8d078b7cdb24757daa9bb7431983488",
+        "docs-v001/records/documentation/localizationCoreDocumentationPageData.js": "5631e870439481ab23cb181c0a05119e4d94ac00985353b846bd564061ae54c5",
+        "docs-v001/records/documentation/localizationCoreDocumentationRelease002RouteData.js": "3bb5d747c72c37bd1cdfef2151e0f022771c0f3ffd87d271e1c38f50f34248dc",
+        "docs-v001/headers/100_localizationCoreDocumentationRelease002ContentPackHeader.js": "686ee41695fff1b1a4ff0ef4871e8f1cedc81b1f495279f23a8ce03ea4064067"
       },
       "includes": [
         {
@@ -84,6 +90,72 @@
           }
         }
       ]
+    },
+    "bootstrapRuntimeBundles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "core",
+      "version": "0.0.1",
+      "description": "Immutable Axis localization bundles and their authoring defaults.",
+      "owningDomain": "localization",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "files": {
+        "core-v002/records/localization/defaultLocalizationKeyData.js": "c5eb07c0ace4eba2d6605ee48d8048e9be81f444c82f49dee04e980317efe859",
+        "core-v002/records/localization/bootstrapLocalizationReleaseData.js": "f96552059d36c2df1fa7987ac625056b565314df377727f75b8f9e4aba77b9a6",
+        "core-v002/records/localization/defaultLocalizationValueData.js": "465c964b752433d99d7dd4e008c4332cb3beb33d0be1a9fd3cf5570d6969a63d",
+        "core-v002/headers/localization/bootstrapLocalizationBundleHeader.js": "cd948bae3542904e602e681a05bb44b009199c0f97df63d3974b988159f363df"
+      },
+      "sourceRoot": "core-v002",
+      "displayName": "Axis translation bundles",
+      "selectionPolicy": "EXPLICIT"
+    }
+  },
+  "retainedRoots": {
+    "core-v001": {
+      "files": {
+        "core-v001/records/localization/defaultLocalizationKeyData.js": "d7b974f063b851f5e529b9eec830fdae89c8437fe64388ca8722c5a48d5afbad",
+        "core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js": "74e32b6718a75b8558749e3f1f2283b07db0418152f68031ebbf7773a9acaf64",
+        "core-v001/records/localization/bootstrapLocalizationReleaseData.js": "fa83ea203c3400a9ef7e9ccac09512da16a77c901d7c072d5b38ae6b7aba5fde",
+        "core-v001/records/localization/defaultLocalizationValueData.js": "f4f530e3da11c6740488699b4332d7bf7f3b9c46e0f17cd444654da3162b10d2",
+        "core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js": "e98e89255bd43953e6c2f8359bda5a5c14e39ada377b924e90120a969b0fe03f",
+        "core-v001/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+      },
+      "sections": {
+        "core-v001": {
+          "kind": "DATA_RELEASE",
+          "dataType": "core",
+          "version": "0.0.2",
+          "description": "Localization Core core data",
+          "owningDomain": "localization",
+          "lifecycle": "OPERATIONAL_VERSIONED",
+          "destinationRole": "PLATFORM",
+          "environmentScope": [
+            "ALL"
+          ],
+          "sensitivity": "INTERNAL",
+          "versioningPolicy": "IMMUTABLE",
+          "publicationPolicy": "NONE",
+          "initialPublicationPolicy": "NONE",
+          "removalPolicy": "RETAIN",
+          "files": {
+            "core-v001/records/localization/defaultLocalizationKeyData.js": "d7b974f063b851f5e529b9eec830fdae89c8437fe64388ca8722c5a48d5afbad",
+            "core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js": "74e32b6718a75b8558749e3f1f2283b07db0418152f68031ebbf7773a9acaf64",
+            "core-v001/records/localization/bootstrapLocalizationReleaseData.js": "fa83ea203c3400a9ef7e9ccac09512da16a77c901d7c072d5b38ae6b7aba5fde",
+            "core-v001/records/localization/defaultLocalizationValueData.js": "f4f530e3da11c6740488699b4332d7bf7f3b9c46e0f17cd444654da3162b10d2",
+            "core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js": "e98e89255bd43953e6c2f8359bda5a5c14e39ada377b924e90120a969b0fe03f",
+            "core-v001/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+          },
+          "sourceRoot": "core-v001"
+        }
+      }
     }
   }
 }

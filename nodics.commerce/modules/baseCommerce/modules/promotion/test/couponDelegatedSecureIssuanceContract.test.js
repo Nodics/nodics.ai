@@ -21,7 +21,15 @@ const setup = require('../src/service/defaultPromotionSetupContributionService')
 const release = require('../../../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService');
 const releaseController = require('../../../../../../nodics.foundation/modules/nData/nImport/import/src/controller/release/defaultDataReleaseController');
 
-/** @module promotion/test/couponDelegatedSecureIssuanceContract @description Proves issuer-authorized encrypted vendor stock through actual seller management, generated transaction and nSystem owners with isolated persistence/Profile ports. No native qualification, secrets or business data. @layer test @owner promotion */
+/**
+ * @module promotion/test/couponDelegatedSecureIssuanceContract
+ * @description Proves issuer-authorized encrypted vendor stock through actual seller management, generated
+ *   transaction and nSystem owners with isolated persistence/Profile ports. No native qualification, secrets
+ *   or business data.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 
 /** Prepares an isolated admitted issuer campaign and issuer-reviewed consent through the existing owner, never imported grants. @param {Object} t Test context. @param {boolean} grant Whether to grant consent. @returns {Promise<Object>} Owner fixture. */
 async function delegated(t, grant = true) {
@@ -38,7 +46,7 @@ async function delegated(t, grant = true) {
         isPermissionGranted: (permission, granted) => f.state.allowed && granted.includes(permission),
     };
     const scope = { tenantCode: f.request.tenant, scopeType: 'ENTERPRISE', scopeCode: 'issuerA' };
-    SERVICE.DefaultModuleService = {isLocalModuleActive: moduleName => ["promotion"].includes(moduleName),  invokeModule: async request => {
+    SERVICE.DefaultModuleService = { ...SERVICE.DefaultModuleService, invokeModule: async request => {
         assert.equal(request.tenant, f.request.tenant);
         if (f.state.onProfile) await f.state.onProfile(request);
         if (request.apiName === '/identity/scopes/me') {
@@ -48,12 +56,13 @@ async function delegated(t, grant = true) {
         }
         assert.equal(request.apiName, '/references/read');
         assert.equal(request.methodName, 'POST');
-        const code = request.requestBody?.codes?.[0];
-        assert.ok(['issuerA', 'sellerB'].includes(code));
-        assert.deepEqual(request.requestBody, { type: 'enterprise', codes: [code] });
+        const { codes } = request.requestBody;
+        assert.ok(Array.isArray(codes) && codes.length > 0 && new Set(codes).size === codes.length);
+        assert.ok(codes.every(code => ['issuerA', 'sellerB'].includes(code)));
+        assert.deepEqual(request.requestBody, { type: 'enterprise', codes });
         assert.deepEqual(request.request, { tenant: f.request.tenant });
         assert.equal(request.header, undefined);
-        return [{ code, active: code !== f.state.inactive }];
+        return codes.map(code => ({ code, active: code !== f.state.inactive }));
     } };
     const update = SERVICE.DefaultPromotionService.update;
     SERVICE.DefaultPromotionService.update = async command => {
@@ -80,8 +89,11 @@ test('nImport HTTP contribution preflight and install retain original issuer bea
     const body = { releaseCodes: [f.request.contribution.releaseCode] };
     const http = { ...f.request, authorization: undefined, dataReleasePlan: [f.request.contribution],
         httpRequest: { headers: { authorization: f.request.authorization }, body } };
-    const signed = structuredClone(http.authData), profileCalls = [];
-    f.state.onProfile = command => { if (command.apiName === '/identity/scopes/me') profileCalls.push(command); };
+    const signed = structuredClone(http.authData), profileCalls = [], referenceReads = [];
+    f.state.onProfile = command => {
+        if (command.apiName === '/identity/scopes/me') profileCalls.push(command);
+        if (command.apiName === '/references/read') referenceReads.push(command.requestBody.codes);
+    };
     global.FACADE = { DefaultDataReleaseFacade: {
         preflight: async request => {
             assert.deepEqual(request.releaseRequest, { ...body, dataType: 'sample' });
@@ -95,6 +107,7 @@ test('nImport HTTP contribution preflight and install retain original issuer bea
     assert.equal(f.state.writes, writes);
     assert.deepEqual(f.rows, originalRows);
     assert(profileCalls.length >= 2);
+    assert.deepEqual(referenceReads, profileCalls.map(() => ['issuerA', 'sellerB']));
     assert(profileCalls.every(command => command.header.Authorization === f.request.authorization &&
         command.header['X-Enterprise-Code'] === signed.enterpriseCode));
     assert.equal(http.authorization, undefined);
@@ -105,6 +118,7 @@ test('nImport HTTP contribution preflight and install retain original issuer bea
     assert.equal(f.rows.couponBatch[0].secureIssuance.command.actorId, signed.loginId);
     assert.equal(f.rows.couponBatch[0].secureIssuance.command.enterpriseCode, signed.enterpriseCode);
     assert.equal(f.rows.couponBatch[0].enterpriseCode, 'sellerB');
+    assert.deepEqual(referenceReads, profileCalls.map(() => ['issuerA', 'sellerB']));
     assert(!JSON.stringify(installed).includes(f.request.authorization));
     const committed = structuredClone(f.rows), count = f.state.writes;
     assert.equal((await releaseController.executeSample(http)).contributions[0].data.couponBatches[0].replayed, true);
@@ -264,7 +278,7 @@ test('grant changes during Profile resolution or encryption are observed before 
     SERVICE.DefaultSecretProtectionService = owner;
     changed = false;
     f.state.onProfile = async request => {
-        if (!changed && request.apiName === '/references/read' && request.requestBody.codes[0] === 'sellerB') {
+        if (!changed && request.apiName === '/references/read' && request.requestBody.codes.includes('sellerB')) {
             changed = true;
             f.state.onProfile = undefined;
             await f.review('REVOKE');

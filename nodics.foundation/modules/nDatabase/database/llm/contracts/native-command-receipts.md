@@ -4,6 +4,10 @@ The abstract `commandReceipt` schema and `DefaultModelCommandReceiptService`
 provide a bounded private persistence protocol, not domain authorization or a
 second mutation dispatcher. Journals belong to the concrete native module.
 Admission defaults off through `commandReceipts.enabled` and exact `owners`.
+The reusable `commandReceipts.launchInputs.enabled` descriptor defines the
+boolean `NODICS_COMMAND_RECEIPTS_ENABLED` input. A consuming deployment may
+reference it to select the master policy at launch. Absent input retains the
+inherited policy. The descriptor alone leaves admission disabled.
 
 Require the original human/access-token tenant, enterprise and login identity,
 stable key, canonical bounded JSON input, current native authorization callback,
@@ -48,7 +52,7 @@ the pre-existing record, reinterpret it as an update, or retry automatically.
 Runtime service variants must retain the shared insert/journal guards described
 in [insert-only saves](../examples/insert-only-save.md#qualify-runtime-variants).
 
-See [business operation recovery](../../data/docs-v001/records/documentation/databaseDocumentationComponentData.js).
+See [schema command replay and recovery](../../data/docs-v001/records/documentation/databaseDocumentationRelease003ComponentData.js).
 Run `test/modelCommandReceipt.test.js`, generated controller/router contracts,
 Copilot selected-schema action tests, and provider durable-journal tests after
 modifications.

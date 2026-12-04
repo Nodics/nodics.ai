@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { getModuleClientTarget } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 
 /** @module loyaltyWallet/service/defaultLoyaltyParticipantService @description Resolves personal or represented Enterprise ownership from current Profile evidence. @layer service @owner loyaltyWallet @override Keep original credentials, exact scope and permission admission. */
@@ -49,19 +50,21 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   profile: async function (request, path, enterpriseCode, body) {
-    const p = CONFIG.get("loyalty")?.transfers, timeoutMs = p?.identityTimeoutMs, target = p?.identityTarget;
+    const p = CONFIG.get("loyalty", request.tenant)?.transfers, timeoutMs = p?.identityTimeoutMs, target = p?.identityTarget;
+    const client = getModuleClientTarget(target?.moduleName, target);
     const bounded = (value, range) => range && Number.isSafeInteger(range.minimum) && range.minimum > 0 &&
       Number.isSafeInteger(range.maximum) && range.maximum >= range.minimum &&
       Number.isSafeInteger(value) && value >= range.minimum && value <= range.maximum;
     if (!bounded(timeoutMs, p?.validation?.identityTimeoutMs) || !bounded(target?.maxAttempts, p?.validation?.identityMaxAttempts) ||
-      target.moduleName !== "profile" || typeof target.connectionName !== "string" || !target.connectionName.trim() ||
+      target.moduleName !== "profile" || !client ||
       !target.targetAuthority || target.targetAuthority.publication !== 'OPERATIONAL' ||
             Object.keys(target.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
             Object.values(target.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()) ||
       !/^v[0-9]+$/.test(target.apiVersion || "")) this.fail();
     return this.unwrap(await SERVICE.DefaultModuleService.invokeModule({ local: false,
-      moduleName: target.moduleName, connectionName: target.connectionName, targetAuthority: target.targetAuthority, apiVersion: target.apiVersion,
+      ...client, targetAuthority: target.targetAuthority, apiVersion: target.apiVersion,
       apiName: path, methodName: body ? "POST" : "GET", requestBody: body, tenant: request.tenant, request: { tenant: request.tenant },
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: request.authorization, "X-Enterprise-Code": enterpriseCode },
       timeoutMs, maxAttempts: target.maxAttempts }));
   },

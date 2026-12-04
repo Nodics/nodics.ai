@@ -48,6 +48,7 @@ module.exports = function fixture(t) {
     DefaultTelegramCommunicationProviderService: require("../../src/service/defaultTelegramCommunicationProviderService"),
     DefaultTelegramInboundService: require("../../src/service/defaultTelegramInboundService"),
     DefaultTelegramInboundBodyParserHandlerService: require("../../../commsApi/src/service/defaultTelegramInboundBodyParserHandlerService"),
+    DefaultHttpHardeningService: require("../../../../../nodics.foundation/modules/nRouter/src/service/defaultHttpHardeningService"),
     DefaultJsonBodyParserHandlerService: require("../../../../../nodics.foundation/modules/nRouter/src/service/handlers/parser/defaultJsonBodyParserHandlerService"),
     DefaultRouterOperationService: router,
     DefaultJsonResponseHandlerService: require("../../../../../nodics.foundation/modules/nRouter/src/service/handlers/response/defaultJsonResponseHandlerService"),
@@ -82,14 +83,14 @@ module.exports = function fixture(t) {
       logger.assertSensitiveRequest(input);
       assert.equal(input.authData.groups.includes("serviceAccountUserGroup"), true);
       const result = await save.persistModel({ ...input, schemaModel: model(input.tenant) });
-      return { code: "SUC_FIXTURE_SAVE", result };
+      return { code: "SUC_SAVE_00000", result };
     },
     get: async (input) => {
       logger.assertSensitiveRequest(input);
       const request = { ...input, schemaModel: model(input.tenant) };
       const reader = { ...get, LOG: { debug() {} } };
       await new Promise((resolve, reject) => reader.buildOptions(request, {}, { nextSuccess: resolve, error: (req, res, error) => reject(error) }));
-      return { code: "SUC_FIXTURE_GET", ...(await reader.readItems(request)) };
+      return { code: "SUC_FIND_00000", ...(await reader.readItems(request)) };
     },
   };
   const response = () => ({ status(value) { this.httpStatus = value; return this; }, json(value) { this.data = value; return this; }, setHeader(name, value) { (this.headers ||= {})[name] = value; }, type(value) { this.contentType = value; return this; } });

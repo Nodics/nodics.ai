@@ -12,9 +12,10 @@
 /**
  * @module loyaltyWallet/acceptance/defaultLoyaltyParticipantTransferAcceptanceService
  * @description Opt-in live acceptance for canonical Customer and Enterprise participant reward transfers.
- * @layer tooling
+ * @layer service
  * @owner loyaltyWallet
- * @override Preserve participant authority, exact owner separation, immutable command recovery and existing Loyalty APIs.
+ * @override Preserve participant authority, exact owner separation, immutable command recovery and existing
+ *   Loyalty APIs.
  */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";

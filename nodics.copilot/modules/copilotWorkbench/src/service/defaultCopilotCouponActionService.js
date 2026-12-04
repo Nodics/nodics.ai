@@ -84,15 +84,16 @@ module.exports = {
     if (
       target?.enabled !== true ||
       target.moduleName !== "digitalCore" ||
-      typeof target.connectionName !== "string" ||
-      target.connectionName === "default" ||
-      !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(target.connectionName) ||
       target.targetAuthority?.publication !== "OPERATIONAL"
     )
       this.fail();
+    const connectionName = Object.hasOwn(target, "connectionName") ? target.connectionName
+      : SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(target.moduleName, target.targetAuthority)?.connectionName;
+    if (typeof connectionName !== "string" || connectionName === "default" || !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(connectionName))
+      this.fail();
     return {
       moduleName: "digitalCore",
-      connectionName: target.connectionName,
+      connectionName,
       targetAuthority: structuredClone(target.targetAuthority),
     };
   },
@@ -200,6 +201,8 @@ module.exports = {
         ...target,
         tenant: request.tenant,
         local: false,
+        secureTransport: { required: true },
+        followRedirects: false,
         apiName,
         methodName: body === undefined ? "GET" : "POST",
         maxAttempts: 1,
@@ -263,7 +266,7 @@ module.exports = {
     });
     if (new Set(stores.map((store) => store.code)).size !== stores.length)
       this.fail();
-    const fresh = CONFIG.get("copilot");
+    const fresh = CONFIG.get("copilot", request.tenant);
     this.authorize(request, fresh);
     if (JSON.stringify(target) !== JSON.stringify(this.target(fresh)))
       this.fail();
@@ -346,7 +349,7 @@ module.exports = {
           .map((key) => [key, row[key]]),
       ), ...this.simulationTags(row) };
     });
-    const fresh = CONFIG.get("copilot");
+    const fresh = CONFIG.get("copilot", request.tenant);
     this.authorizeQueue(request, fresh);
     if (JSON.stringify(target) !== JSON.stringify(this.target(fresh)))
       this.fail();
@@ -558,7 +561,7 @@ module.exports = {
         .includes(input.couponToken.trim().toUpperCase())
     )
       this.fail();
-    const fresh = CONFIG.get("copilot");
+    const fresh = CONFIG.get("copilot", request.tenant);
     this.authorize(request, fresh);
     if (JSON.stringify(target) !== JSON.stringify(this.target(fresh)))
       this.fail();
@@ -634,7 +637,7 @@ module.exports = {
       },
       key,
     );
-    const fresh = CONFIG.get("copilot");
+    const fresh = CONFIG.get("copilot", request.tenant);
     this.authorize(request, fresh, true);
     if (
       JSON.stringify(target) !== JSON.stringify(this.target(fresh)) ||
@@ -734,7 +737,7 @@ module.exports = {
       context,
       request,
       async (row, key) => {
-        const current = CONFIG.get("copilot");
+        const current = CONFIG.get("copilot", request.tenant);
         this.authorize(request, current, true);
         if (
           JSON.stringify(this.target(current)) !== JSON.stringify(target) ||

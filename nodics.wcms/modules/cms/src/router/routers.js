@@ -9,9 +9,11 @@
 
  */
 
+const routeMetadata = require('../utils/utils');
+
 /**
  * @module cms/router/routers
- * @description Reserved CMS route contribution for custom CMS APIs beyond generated schema routes.
+ * @description Declares CMS authoring, migration, discovery and delivery routes, with governed publication, Workflow decisions and baseline management.
  * @layer router
  * @owner cms
  * @override Project modules may add, remove, or replace CMS routes through governed router hierarchy contributions.
@@ -122,12 +124,11 @@ module.exports = {
             method: 'GET',
             controller: 'DefaultCmsDeliveryController',
             operation: 'resolvePage',
-            cache: { enabled: true, ttl: 30000 },
+            cache: { enabled: false },
             help: {
                 requestType: 'public',
                 message: 'Resolve an Online CMS page graph by site, path, locale, and channel.',
-                method: 'GET',
-                url: 'http://host:port/nodics/cms/delivery/pages/resolve?site=siteCode&path=/home&locale=en&channel=web'
+                parameters: routeMetadata.cmsPageResolutionParameters('/home')
             }
         },
         resolveAuthenticatedPage: {
@@ -138,12 +139,11 @@ module.exports = {
             method: 'GET',
             controller: 'DefaultCmsDeliveryController',
             operation: 'resolvePage',
-            cache: { enabled: true, ttl: 30000 },
+            cache: { enabled: false },
             help: {
                 requestType: 'secured',
                 message: 'Resolve an authenticated CMS page graph within the authorized tenant context.',
-                method: 'GET',
-                url: 'http://host:port/nodics/cms/delivery/pages/resolve/authenticated?site=siteCode&path=/account&locale=en&channel=web'
+                parameters: routeMetadata.cmsPageResolutionParameters('/account')
             }
         },
         resolveStorefrontPage: {
@@ -251,12 +251,14 @@ module.exports = {
     },
     cmsPublicationBaseline: {
         reconcileApproval: {
+            requestPrivacy: { sensitive: true }, cache: { enabled: false },
             secured: true, authTokenTypes: ['service'], accessGroups: ['userGroup'],
             permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: 'moduleInternal',
             key: '/publication/baselines/:baselineCode/reconcile-approval', method: 'POST',
             controller: 'DefaultCmsPublicationBaselineController', operation: 'reconcileApproval',
             requestBody: { required: true, content: { 'application/json': { schema: {
-                type: 'object', additionalProperties: false, required: ['requestedBy', 'approvalRepairBinding'], properties: {
+                type: 'object', additionalProperties: false, required: ['authToken', 'requestedBy', 'approvalRepairBinding'], properties: {
+                    authToken: { type: 'string', writeOnly: true, minLength: 1, maxLength: 32768 },
                     requestedBy: { type: 'string', minLength: 1, maxLength: 256 },
                     reason: { type: 'string', maxLength: 1000 },
                     correlationId: { type: 'string', maxLength: 256 },
@@ -280,12 +282,14 @@ module.exports = {
             controller: 'DefaultCmsPublicationBaselineController', operation: 'status'
         },
         initiate: {
+            requestPrivacy: { sensitive: true }, cache: { enabled: false },
             secured: true, authTokenTypes: ['service'], accessGroups: ['userGroup'],
             permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: 'moduleInternal',
             key: '/publication/baselines/:baselineCode/initiate', method: 'POST',
             controller: 'DefaultCmsPublicationBaselineController', operation: 'initiate',
             requestBody: { required: true, content: { 'application/json': { schema: {
-                type: 'object', additionalProperties: false, required: ['requestedBy'], properties: {
+                type: 'object', additionalProperties: false, required: ['authToken', 'requestedBy'], properties: {
+                    authToken: { type: 'string', writeOnly: true, minLength: 1, maxLength: 32768 },
                     requestedBy: { type: 'string', minLength: 1, maxLength: 256 },
                     reason: { type: 'string', maxLength: 1000 },
                     correlationId: { type: 'string', maxLength: 256 },

@@ -11,17 +11,23 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module cart/src/service/defaultCommerceCalculationPortsService @description Resolves Pricing, Promotion, Tax, and Inventory owner evidence for Cart. @layer service @owner cart */
+/**
+ * @module cart/src/service/defaultCommerceCalculationPortsService
+ * @description Resolves Pricing, Promotion, Tax, and Inventory owner evidence for Cart.
+ * @layer service
+ * @owner cart
+ * @override A later active module can extend DefaultCommerceCalculationPortsService through the service loader using the same artifact name.
+ */
 module.exports = {
-    /** Reads the domain's disabled-by-default delivery selection without a Cart-owned policy copy. */
-    activatedDelivery: function (domain, cart) {
-        const settings = typeof CONFIG === 'undefined' ? {} : CONFIG.get(domain) || {};
-        const delivery = (settings.publication || {}).delivery || {};
-        if (delivery.enabled !== true) return false;
-        if (delivery.storeCodes === undefined) return true;
+    /** Resolves published delivery through the implementing owner's Store policy. */
+    activatedDelivery: async function (domain, cart) {
         const owner = SERVICE['Default' + domain[0].toUpperCase() + domain.slice(1) + 'PublicationService'];
-        if (!owner || typeof owner.deliveryEnabled !== 'function') throw new Error('Scoped delivery owner unavailable');
-        return owner.deliveryEnabled(cart);
+        if (typeof owner?.deliveryEnabled !== 'function') {
+            if (owner || SERVICE.DefaultModuleService?.isLocalModuleActive?.(domain) === true)
+                throw new Error('Scoped delivery owner unavailable');
+            return false;
+        }
+        return (await owner.deliveryEnabled(cart)) === true;
     },
     /** Preserves persisted Cart scope while forwarding calculation inputs and existing internal auth. */
     ownerContext: function (request, cart, authData) {
@@ -44,7 +50,11 @@ module.exports = {
         };
     },
     /** Reads a bounded owner projection. @param {Object} service Generated owner service. @param {string} tenant Tenant code. @param {Object} query Owner query. @param {number} limit Result limit. @returns {Promise<Array>} Matching records. */
-    list: function (service, tenant, query, limit, authData) { return service.get({ tenant, authData, query: Object.assign({ tenant }, query), pageSize: limit || 20 }).then(this.unwrap).then(items => Array.isArray(items) ? items : items ? [items] : []); },
+    list: function (service, tenant, query, limit, authData) {
+        if (!tenant || (authData?.tenant !== undefined && authData.tenant !== tenant))
+            return Promise.reject(new Error('A matching calculation tenant is required'));
+        return UTILS.readScopedGeneratedRows(service, { tenant, authData, query: { ...query, tenant } }, limit, limit);
+    },
     /** Adds enterprise business scope when available. @param {Object} cart Cart context. @param {Object} query Owner query. @returns {Object} Scoped query. */
     scopedQuery: function (cart, query) {
         const scoped = Object.assign({}, query);
@@ -61,6 +71,7 @@ module.exports = {
     },
     /** Selects a governed price row and returns replayable Pricing decision evidence. @param {Object} request Pricing request. @param {Object} cart Cart context. @param {Object} authData Internal auth data. @returns {Promise<Object>} Pricing decision. */
     price: async function (request, cart, authData) {
+        request = this.ownerContext(request, cart, authData);
         if (request.priceQuoteCode) {
             if (!SERVICE.DefaultNegotiatedPriceService) throw new Error('Negotiated Pricing is unavailable');
             return SERVICE.DefaultNegotiatedPriceService.decide({...request, correlationId:cart.correlationId});
@@ -68,23 +79,20 @@ module.exports = {
         if (!SERVICE.DefaultPriceSelectionService) throw new Error('Price selection service is required');
         const exact = SERVICE.DefaultExactAmountService;
         let books, rows;
-        if (this.activatedDelivery('pricing', cart)) {
-            request = this.ownerContext(request, cart, authData);
-            if (CONFIG.get('pricing')?.publication?.delivery?.rowReleases === true) {
-                const publication = SERVICE.DefaultPricingPublicationService;
-                if (typeof publication.rowProductCodes !== 'function') throw new Error('Pricing row selection owner unavailable');
-                request = { ...request, productReferences: undefined };
-                const needed = await publication.rowProductCodes(structuredClone(request));
-                if (!Array.isArray(needed) || needed.some(code => code !== request.productCode)) throw new Error('Pricing row selection mismatch');
-                if (needed.length) {
-                    const product = SERVICE.DefaultProductDiscoveryService;
-                    if (typeof product?.consumerReferences !== 'function') throw new Error('Consumed Product publication owner unavailable');
-                    request = { ...request, locale: cart.locale,
-                        productReferences: await product.consumerReferences({ ...request, locale: cart.locale },
-                            [{ productCode: request.productCode, sku: request.sku, variantCode: request.variantCode }]) };
-                }
+        if ((await this.activatedDelivery('pricing', cart))) {
+            const publication = SERVICE.DefaultPricingPublicationService;
+            if (typeof publication.rowProductCodes !== 'function') throw new Error('Pricing row selection owner unavailable');
+            request = { ...request, productReferences: undefined };
+            const needed = await publication.rowProductCodes(structuredClone(request));
+            if (!Array.isArray(needed) || needed.some(code => code !== request.productCode)) throw new Error('Pricing row selection mismatch');
+            if (needed.length) {
+                const product = SERVICE.DefaultProductDiscoveryService;
+                if (typeof product?.consumerReferences !== 'function') throw new Error('Consumed Product publication owner unavailable');
+                request = { ...request, locale: cart.locale,
+                    productReferences: await product.consumerReferences({ ...request, locale: cart.locale },
+                        [{ productCode: request.productCode, sku: request.sku, variantCode: request.variantCode }]) };
             }
-            const records = await SERVICE.DefaultPricingPublicationService.readConfigured(request);
+            const records = await publication.readConfigured(request);
             books = records.filter(item => item.schema === 'priceBook').map(item => item.policy);
             rows = records.filter(item => item.schema === 'priceRow').map(item => item.policy);
         } else {
@@ -109,16 +117,16 @@ module.exports = {
                 return self.price(request, cart, authData);
             },
             inventory: async request => {
+                request = self.ownerContext(request, cart, authData);
                 const digital = SERVICE.DefaultDigitalCommerceCheckoutService;
                 if (digital) {
                     if (typeof digital.availability !== 'function') throw new Error('Digital availability owner unavailable');
-                    const availability = await digital.availability({ ...self.ownerContext(request, cart, authData), locale: cart.locale },
+                    const availability = await digital.availability({ ...request, locale: cart.locale, ownerRef: structuredClone(cart.ownerRef) },
                         original ? { ...original, productCode: request.productCode } : undefined);
                     if (availability !== undefined) return availability;
                 }
                 let warehouses;
-                if (self.activatedDelivery('inventory', cart)) {
-                    request = self.ownerContext(request, cart, authData);
+                if ((await self.activatedDelivery('inventory', cart))) {
                     const records = await SERVICE.DefaultInventoryPublicationService.readConfigured(request);
                     warehouses = new Map(records.filter(item => item.schema === 'warehouse' && item.policy.status === 'ACTIVE')
                         .map(item => [item.policy.code, item.policy]));
@@ -130,9 +138,8 @@ module.exports = {
                 return { available: candidates.some(value => exact.compare(value.available, request.quantity) >= 0), strategy: 'PHYSICAL_STOCK', inventoryStrategy: 'PHYSICAL_STOCK', reservableAt: 'CHECKOUT_BEFORE_PAYMENT', guaranteed: false, candidates };
             },
             promotion: async request => {
-                const activated = self.activatedDelivery('promotion', cart);
-                if (activated)
-                    request = self.ownerContext(request, cart, authData);
+                request = self.ownerContext(request, cart, authData);
+                const activated = await self.activatedDelivery('promotion', cart);
                 const owner = SERVICE.DefaultPromotionOperationService;
                 if (activated && original && typeof owner?.trustedQuote === 'function') {
                     return owner.trustedQuote(structuredClone(original), {
@@ -170,9 +177,9 @@ module.exports = {
                 return SERVICE.DefaultPromotionDecisionService.decide(Object.assign({}, request, { promotionCode: selected.code, targetType: 'CART', targetCode: cart.code, discountAmount: selected.actions.discountAmount, reasonCode: selected.actions.reasonCode || 'APPLIED', correlationId: cart.correlationId }), selected, exact);
             },
             tax: async request => {
-                if (self.activatedDelivery('tax', cart)) {
-                    const context = self.ownerContext(request, cart, authData);
-                    return await SERVICE.DefaultTaxDecisionEngineService.decide({ ...context,
+                request = self.ownerContext(request, cart, authData);
+                if ((await self.activatedDelivery('tax', cart))) {
+                    return await SERVICE.DefaultTaxDecisionEngineService.decide({ ...request,
                         jurisdiction: cart.jurisdiction, correlationId: cart.correlationId }, undefined, exact);
                 }
                 const values = await self.list(SERVICE.DefaultTaxPolicyService, request.tenant, self.scopedQuery(cart, { jurisdiction: cart.jurisdiction, status: 'ACTIVE' }), 10, authData);

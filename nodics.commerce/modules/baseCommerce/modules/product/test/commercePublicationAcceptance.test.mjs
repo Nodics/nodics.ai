@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module product/test/commercePublicationAcceptance.test
+ * @description Exercises Commerce publication acceptance across module-owned references and their shared CMS
+ *   media.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
+
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -21,6 +30,7 @@ import {
   commercePublicationAcceptanceArgument,
   readCommercePublicationCatalogue,
   resolveCommercePublicationFixtures,
+  commercePublicationPlanProducts,
   runCommercePublicationAcceptance,
   selectCommercePublicationAcceptance,
 } from '../src/service/acceptance/defaultCommercePublicationAcceptanceService.mjs';
@@ -31,7 +41,7 @@ const fixture = { catalogs: [{ catalogVersion: 'partnerStaged', storeCode: 'part
   publications: Object.fromEntries(domains.map(domain => [domain, { code: domain + '-release', rootCode: domain === 'product' ? 'partnerLamp' : domain + '-root', sourceVersion: '1.2.3', targetVersion: domain === 'product' ? 'a'.repeat(64) : '1.2.3' }])),
   media: [{ mediaCode: 'partnerLampPhoto', checksum: createHash('sha256').update(bytes).digest('hex') }],
 }] };
-const configuration = { topology: { groups: { backends: ['PLATFORM', 'COMMERCE_STAGED', 'COMMERCE', 'WCMS_STAGED', 'WCMS_ONLINE'].map((role, i) => ({ role, server: 'partner' + i, host: 'localhost', port: 18000 + i })) } } };
+const configuration = { topology: { groups: { backends: ['PLATFORM', 'COMMERCE_STAGED', 'COMMERCE', 'WCMS_STAGED', 'WCMS_ONLINE'].map((role, i) => ({ role, server: 'partner' + i, host: 'localhost', protocol: 'https', port: 18000 + i })) } } };
 const contract = { paths: {
   '/nodics/product/v0/products/publication/search': { post: {} },
   '/nodics/product/v0/internal/products/publication/search/restore': { post: {} },
@@ -87,6 +97,76 @@ test('module references qualify shared CMS-owned media without changing ownershi
   options.profiles.partner.dataPackages[0].manifestPath = '../manifest.js';
   assert.throws(() => resolveCommercePublicationFixtures(config, {}, options), /module-relative/);
 });
+test('an active owner Sample supplies exact Store roots independently of Online receipts', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'commerce-publication-plan-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const name = 'partner.shop', section = 'reviewed', store = 'partnerRetail';
+  const file = 'sample-v001/publication/records/plan.json';
+  const item = (code,storeCode) => ({code:'pub-'+code,domain:'product',rootType:'product',rootCode:code,sourceVersion:'1',
+    input:{publicationCode:'pub-'+code,productCode:code,storeCode,versionId:0}});
+  const plan = {contractVersion:1,items:[item('lamp',store),item('desk',store),item('unrelated','another')]};
+  fs.mkdirSync(path.dirname(path.join(root,'data',file)),{recursive:true});
+  fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({name,nodics:{kind:'content-pack'}}));
+  const bytes = JSON.stringify(plan);
+  fs.writeFileSync(path.join(root,'data',file),bytes);
+  fs.writeFileSync(path.join(root,'data/manifest.json'), JSON.stringify({contractVersion:2,module:name,sections:{
+    [section]:{kind:'DATA_RELEASE',dataType:'sample',sourceRoot:'sample-v001',version:'0.0.0',owningDomain:name,
+      lifecycle:'PUBLISHABLE',destinationRole:'COMMERCE_STAGED',selectionPolicy:'EXPLICIT',versioningPolicy:'IMMUTABLE',
+      publicationPolicy:'REQUIRED',initialPublicationPolicy:'ADMIN_INITIATED',removalPolicy:'UNPUBLISH_OR_RETIRE',
+      environmentScope:['LOCAL'],sensitivity:'INTERNAL',files:{[file]:createHash('sha256').update(bytes).digest('hex')}}}}));
+  const step = {type:'GOVERNED_PUBLICATIONS',phase:'AFTER_PUBLICATION',targetRuntimeRole:'COMMERCE_STAGED',
+    dataType:'sample',code:name+':'+section,publicationPlan:plan};
+  const manifestFile = path.join(root,'data/manifest.json'), manifest = JSON.parse(fs.readFileSync(manifestFile));
+  const seal = (sectionCode, value) => {
+    const member = 'sample-v001/publication/records/'+sectionCode+'.json', content = JSON.stringify(value);
+    fs.writeFileSync(path.join(root,'data',member),content);
+    manifest.sections[sectionCode] = {kind:'SOURCE_CONTRIBUTION',version:'0.0.0',sourceRoot:'sample-v001',
+      files:{[member]:createHash('sha256').update(content).digest('hex')}};
+    fs.writeFileSync(manifestFile,JSON.stringify(manifest));
+  };
+  const base = {code:step.code,preparationTemplate:'sharedPublication',publicationSource:true};
+  seal('reviewedPreparationRecipe',{dataPackages:[base]});
+  const profile = {owner:name,dataPackages:[step]}, modules = [{name,path:root}];
+  assert.deepEqual(commercePublicationPlanProducts(store,{reviewed:profile},modules),['lamp','desk']);
+  assert.throws(() => commercePublicationPlanProducts(store,{reviewed:{...profile,enabled:false}},modules));
+  assert.throws(() => commercePublicationPlanProducts(store,{one:profile,two:profile},modules));
+  assert.throws(() => commercePublicationPlanProducts(store,{reviewed:{...profile,owner:'wrong'}},modules));
+  assert.throws(() => commercePublicationPlanProducts('absent',{reviewed:profile},modules));
+  step.publicationPlan = {...plan,items:[plan.items[0]]};
+  assert.throws(() => commercePublicationPlanProducts(store,{reviewed:profile},modules));
+  const descriptor = {type:step.type,phase:step.phase,code:step.code,publicationSource:'reviewedCatalogue'};
+  const reference = {prerequisites:[descriptor]}, declarations = {reviewed:{preparationSelection:'current'}};
+  seal('reviewedPreparationRecipe',{dataPackages:[],referencePreparation:{current:reference}});
+  const variant = structuredClone(plan);
+  variant.items[0].code = variant.items[0].input.publicationCode = 'approved-lamp-v2';
+  variant.items[0].sourceVersion = '2'; variant.items[0].input.versionId = 1;
+  seal('reviewedCatalogue',variant);
+  step.publicationPlan = variant;
+  const enabled = {reviewed:{owner:name,dataPackages:[],preparation:{prerequisites:[step]}}};
+  assert.deepEqual(commercePublicationPlanProducts(store,enabled,modules,declarations),['lamp','desk']);
+  assert.throws(() => commercePublicationPlanProducts('wrong',enabled,modules,declarations));
+  const actual = step.publicationPlan;
+  step.publicationPlan = {...variant,items:[variant.items[0]]};
+  assert.throws(() => commercePublicationPlanProducts(store,enabled,modules,declarations), /selected Sample/);
+  step.publicationPlan = plan;
+  assert.throws(() => commercePublicationPlanProducts(store,enabled,modules,declarations), /selected Sample/);
+  step.publicationPlan = actual;
+  assert.throws(() => commercePublicationPlanProducts(store,enabled,modules,{reviewed:{preparationSelection:'absent'}}));
+  seal('reviewedPreparationRecipe',{dataPackages:[base],referencePreparation:{current:reference,other:{prerequisites:[{...descriptor,publicationSource:true}]}}});
+  assert.deepEqual(commercePublicationPlanProducts(store,enabled,modules,declarations),['lamp','desk']);
+  assert.throws(() => commercePublicationPlanProducts(store,enabled,modules,{reviewed:{preparationSelection:'other'}}), /selected Sample/);
+  seal('reviewedPreparationRecipe',{dataPackages:[],referencePreparation:{current:{prerequisites:[descriptor,descriptor]}}});
+  assert.throws(() => commercePublicationPlanProducts(store,enabled,modules,declarations), /one exact/);
+  seal('reviewedPreparationRecipe',{dataPackages:[],referencePreparation:{withdrawn:{prerequisites:[]}}});
+  assert.throws(() => commercePublicationPlanProducts(store,enabled,modules,declarations));
+  seal('reviewedPreparationRecipe',{dataPackages:[],referencePreparation:{current:reference}});
+  fs.appendFileSync(path.join(root,'data/sample-v001/publication/records/reviewedCatalogue.json'),' ');
+  assert.throws(() => commercePublicationPlanProducts(store,enabled,modules,declarations));
+  step.publicationPlan = plan;
+  fs.appendFileSync(path.join(root,'data',file),' ');
+  assert.throws(() => commercePublicationPlanProducts(store,{reviewed:profile},modules));
+});
+
 test('inline media and module references cannot create two fixture authorities', () => {
   assert.throws(() => resolveCommercePublicationFixtures({ catalogs: [{ ...fixture.catalogs[0], mediaModules: ['partner.shop'] }] }, {}), /not both/);
 });
@@ -340,4 +420,27 @@ test('help is inert without a configured customer project', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /--approve-publications/);
   assert.match(result.stdout, /--acceptance=<name>/);
+});
+
+test('bundle republish mechanics use an arbitrary partner selection and stop on an uncertain owner receipt', async () => {
+  const { advanceBundleRepublish } = await import('../src/service/acceptance/defaultCommercePublicationAcceptanceService.mjs');
+  const selected = { tenant: 'partnerTenant', enterpriseCode: 'partnerMerchant', storeCode: 'partnerStore' };
+  const evidence = { caseCode: 'cancellationRepublish', productCode: 'partnerProduct', previousPublicationCode: 'old',
+    replacementPublicationCode: 'bundle-operation:' + 'a'.repeat(64), cancelledRoundCode: 'partnerRound' };
+  const environment = { NODICS_BIDDING_PRODUCT_ORIGIN: 'https://127.0.0.1:18000', NODICS_BIDDING_PRODUCT_TOKEN: 'isolated-token', NODICS_BIDDING_PRODUCT_TIMEOUT_MS: '1000' };
+  const calls = [];
+  const fetch = async (url, options) => {
+    calls.push(url.pathname); assert.equal(options.headers.tenant, selected.tenant);
+    assert.equal(options.headers['x-enterprise-code'], selected.enterpriseCode);
+    assert.deepEqual(JSON.parse(options.body), { operationCode: evidence.replacementPublicationCode, storeCode: selected.storeCode });
+    return Response.json({ confirmed: true, publicationCode: evidence.replacementPublicationCode, productCode: evidence.productCode,
+      status: 'ONLINE', storeCode: selected.storeCode, receiptCode: 'ownerReceipt' });
+  };
+  assert.equal((await advanceBundleRepublish(evidence, selected, { environment, fetch })).receiptCode, 'ownerReceipt');
+  assert.deepEqual(calls.map(value => value.split('/').at(-1)), ['prepare', 'publish']);
+  let failures = 0;
+  await assert.rejects(advanceBundleRepublish(evidence, selected, { environment, fetch: async () => { failures++; return Response.json({ confirmed: false }); } }), /UNCONFIRMED/);
+  assert.equal(failures, 1, 'uncertain preparation is never retried or followed by publication');
+  await assert.rejects(advanceBundleRepublish(evidence, { ...selected, arbitrary: 'extra' }, { environment, fetch }), /EXACT_PRODUCT_SELECTION/);
+  assert.equal(calls.length, 2);
 });

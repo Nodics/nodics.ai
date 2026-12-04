@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module profile/test/membershipAvailability.test
+ * @description Checks independent membership qualification and the defaults Profile reports before granting
+ *   access.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const provider = require('../src/service/defaultProfileBackofficeCapabilityService');

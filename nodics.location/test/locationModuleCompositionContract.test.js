@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.location/test/locationModuleCompositionContract.test
+ * @description Checks package ownership, dependencies and module presence in the Location composition.
+ * @layer test
+ * @owner nodics.location
+ * @override Extend the nodics.location test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -32,7 +40,7 @@ assert.strictEqual(packageJson.name, 'nodics.location');
 assert.strictEqual(packageJson.index, '65.99');
 assert.strictEqual(packageJson.nodics.kind, 'group');
 assert.strictEqual(packageJson.nodics.displayName, 'Nodics Location');
-assert.deepStrictEqual(packageJson.nodics.extends, ['nodics.foundation']);
+assert.deepStrictEqual(packageJson.nodics.extends, ['foundation']);
 assert.strictEqual(packageJson.nodics.functionalModule.identity, 'nodics.location');
 assert.strictEqual(packageJson.nodics.functionalModule.displayName, 'Location');
 assert.deepStrictEqual(packageJson.requiredModules, expectedModules.map(item => item[0]));

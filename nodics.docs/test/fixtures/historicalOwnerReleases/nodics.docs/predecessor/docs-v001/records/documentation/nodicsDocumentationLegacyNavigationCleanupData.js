@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated cleanup marker for retired multi-level documentation navigation records. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationLegacyNavigationCleanupData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Generated cleanup marker for retired multi-level documentation navigation records. */
 module.exports = {
   "record0": {
     "code": "nodicsDocumentationLegacyNavigationCleanup",

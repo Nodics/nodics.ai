@@ -13,7 +13,7 @@
 
 /**
  * @module modules/nexus.web/data/sample-v001/content/records/wcms/corporate/nexusCatalogData
- * @description Defines Kickoff project-owned data records for this module data pack.
+ * @description Defines Nexus-owned data records for this module data pack.
  * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.

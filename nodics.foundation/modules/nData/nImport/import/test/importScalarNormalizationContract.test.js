@@ -50,6 +50,12 @@ const [nonzeroVersion] = service.normalizeModelsForSchema(header, [{ version: '3
 assert.strictEqual(nonzeroVersion.version, 3, 'Scalar normalization preserves business versions rather than incrementing them');
 assert.strictEqual(model.enabled, true);
 assert.strictEqual(model.ratio, 1.5);
+for (const invalid of ['12-units', '1.5', '9007199254740993', 'Infinity', false, 3.5, NaN])
+    assert.throws(() => service.normalizeModelsForSchema(header, [{ version: invalid }]), /safe integer/);
+for (const invalid of ['1e999', '2-parts', 'Infinity', Infinity, '', {}])
+    assert.throws(() => service.normalizeModelsForSchema(header, [{ ratio: invalid }]), /finite number/);
+assert.deepEqual(service.normalizeModelsForSchema(header, [{ version: ' +12.0 ', ratio: '-.25e2' }, { version: null }]),
+    [{ version: 12, ratio: -25 }, { version: null }]);
 assert.strictEqual(model.name, 'Nexus');
 
 global.NODICS = {
@@ -83,4 +89,29 @@ assert(resolvedModel.validFrom instanceof Date);
 assert.strictEqual(resolvedModel.validFrom.toISOString(), '2026-01-01T00:00:00.000Z');
 assert.strictEqual(resolvedModel.revision, 0);
 
+const firstOwner = { rawSchema: { promotion: resolvedSchema } };
+const secondOwner = { rawSchema: { promotion: { definition: {} } } };
+global.NODICS = { getModule: name => name === 'first' ? firstOwner : undefined,
+    getModules: () => ({ first: firstOwner, alias: firstOwner, second: secondOwner }) };
+global.CLASSES = { DataImportError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
+assert.equal(service.resolveRawSchema('first', 'promotion'), resolvedSchema);
+assert.throws(() => service.resolveRawSchema('header', 'promotion'), { code: 'ERR_IMP_00003' });
+NODICS.isModuleActive = name => name !== 'second';
+assert.equal(service.resolveRawSchema('header', 'promotion'), resolvedSchema);
+assert.equal(service.resolveSchemaModuleName('header', 'promotion'), 'first');
+assert.equal(service.resolveRawSchema('header', 'toString'), undefined);
+
 console.log('Import scalar normalization contract validated');
+
+// Finalized JSON holds retain the persisted target type, including protected null and absent expiration.
+const reservation = { definition: { expiresAt: { type: ['date', 'null'] } } };
+const stamp = '2026-09-01T10:20:00.000Z';
+const [ordinary, auction, external] = service.normalizeModelsForSchema({ rawSchema: reservation }, [
+    { expiresAt: stamp }, { expiresAt: null }, {},
+]);
+assert.deepEqual(ordinary.expiresAt, new Date(stamp));
+assert.equal(auction.expiresAt, null);
+assert.equal(Object.hasOwn(external, 'expiresAt'), false);
+assert.deepEqual(service.normalizeScalarValue(['null', 'date'], stamp), new Date(stamp));
+assert.equal(service.normalizeScalarValue(['date', 'string'], stamp), stamp);
+assert.equal(service.normalizeScalarValue(['date', 'null'], 'invalid'), 'invalid');

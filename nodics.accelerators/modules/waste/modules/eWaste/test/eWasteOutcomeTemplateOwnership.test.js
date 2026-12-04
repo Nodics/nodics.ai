@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module eWaste/test/eWasteOutcomeTemplateOwnership @description Verifies layered outcome presentation without enabling delivery or mutating frozen intents. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteOutcomeTemplateOwnership @description Verifies layered outcome presentation without enabling delivery or mutating frozen intents. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -74,6 +76,6 @@ test('Telegram and in-app outcomes come from the same selected domain resource c
     assert.deepEqual(policy.providers, {});
     assert.equal(
         require('../config/properties').eWaste.outcomeCommunication.enabled,
-        false,
+        null,
     );
 });

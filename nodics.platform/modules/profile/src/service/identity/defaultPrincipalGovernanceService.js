@@ -16,13 +16,16 @@
  * @owner profile
  * @override Project modules may add principal categories while preserving least privilege and active-group validation.
  */
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
     /** Returns the effective layered principal policy owned by nAuth identity governance. */
     getPrincipalPolicy: function () {
         let governance = CONFIG.get('identityGovernance') || {};
         let policy = governance.principalPolicy;
-        if (!policy || !Array.isArray(policy.allowedTypes) || !policy.serviceType ||
-            !policy.serviceGroup || !Number.isSafeInteger(policy.minimumServiceApiKeyLength)) {
+        if (!policy || !Array.isArray(policy.allowedTypes) ||
+            typeof policy.serviceType !== 'string' || !policy.serviceType.trim() || !policy.allowedTypes.includes(policy.serviceType) ||
+            typeof policy.serviceGroup !== 'string' || !policy.serviceGroup.trim()) {
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Principal governance policy is incomplete');
         }
         return policy;
@@ -47,15 +50,14 @@ module.exports = {
     validateModels: function (models) {
         let policy = this.getPrincipalPolicy();
         models.forEach(model => {
+            if (model.userGroups != null && !Array.isArray(model.userGroups)) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Principal groups must be an array');
             if (model.principalType && !policy.allowedTypes.includes(model.principalType)) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid principal type: ' + model.principalType);
             if ((model.apiKeyScopes || []).includes('*')) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Service credentials cannot receive Platform full access');
             if (model.principalType === policy.serviceType && !(model.userGroups || []).includes(policy.serviceGroup)) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Service principals require configured service group: ' + policy.serviceGroup);
             if (model.principalType !== policy.serviceType && (model.userGroups || []).includes(policy.serviceGroup)) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Only service principals may use configured service group: ' + policy.serviceGroup);
             if (model.principalType !== policy.serviceType && (model.apiKey || model.apiKeyHash)) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'API keys are restricted to service principals');
-            if (model.principalType === policy.serviceType && model.apiKey &&
-                (typeof model.apiKey !== 'string' || model.apiKey.length < policy.minimumServiceApiKeyLength)) {
-                throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Service API keys must contain at least ' + policy.minimumServiceApiKeyLength + ' characters');
-            }
+            if (model.principalType === policy.serviceType && model.apiKey !== undefined && model.apiKey !== null)
+                SERVICE.DefaultAPIKeyCredentialService.validateNewApiKey(model.apiKey);
         });
     },
     /** Rejects platform authority on enterprise-scoped, linked, customer or service identities. No mutation. */
@@ -89,9 +91,16 @@ module.exports = {
         let updates = this.normalizeModels(request.model);
         let effectiveOperation = operation || (request.query ? 'update' : 'save');
         let service = effectiveOperation === 'update' && request.query && this.getPrincipalService(request);
+        const tenant = request.tenant;
         let load = service ? service.get({ tenant: request.tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(), query: request.query, options: { recursive: false, skipItemCache: true } }) : Promise.resolve({ result: [] });
         return load.then(async result => {
-            let existing = result && result.result || [];
+            const existing = service ? result?.result : [];
+            if (service && (result?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(result) ||
+                !Array.isArray(existing) || [result.count, result.total, result.totalCount].some(count => count !== undefined && count !== existing.length) ||
+                existing.some(principal => !principal || typeof principal !== 'object' || Array.isArray(principal) ||
+                    ['_id', 'code', 'loginId'].some(key => typeof request.query[key] === 'string' &&
+                        String(principal[key]) !== request.query[key])) || request.tenant !== tenant))
+                throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Principal update requires a confirmed owner read');
             if (service && existing.length === 0) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Principal update requires an existing record');
             let models = service ? existing.map(principal => this.applyUpdate(principal, updates[0])) : updates.map(update => this.applyUpdate({}, update));
             this.validateModels(models);
@@ -120,7 +129,10 @@ module.exports = {
                 searchOptions: { pageSize: requestedGroups.length + 1, pageNumber: 1 },
                 query: { code: { $in: requestedGroups }, active: true }
             }).then(groupResult => {
-                let activeGroups = (groupResult && groupResult.result || []).map(group => group.code);
+                if (request.tenant !== tenant || !isCompleteGeneratedFind(groupResult, requestedGroups.length) ||
+                    groupResult.result.some(group => group.active !== true || !requestedGroups.includes(group.code)))
+                    throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Principal groups require confirmed active owner records');
+                let activeGroups = groupResult.result.map(group => group.code);
                 let missing = requestedGroups.filter(group => !activeGroups.includes(group));
                 if (missing.length > 0) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Unknown or inactive user groups: ' + missing.join(', '));
                 return true;

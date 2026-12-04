@@ -10,7 +10,13 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module pricing/service/DefaultPricingBackofficeCapabilityService @description Publishes the Pricing-owned BackOffice workspace. @layer service @owner pricing */
+/**
+ * @module pricing/service/DefaultPricingBackofficeCapabilityService
+ * @description Publishes the Pricing-owned BackOffice workspace.
+ * @layer service
+ * @owner pricing
+ * @override A later active module can extend DefaultPricingBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers the Pricing BackOffice capability provider. */
     init: function () { SERVICE.DefaultModuleRegistrationAgentService.registerBackofficeCapabilityProvider('pricing', this); return Promise.resolve(true); },

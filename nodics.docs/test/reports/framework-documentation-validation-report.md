@@ -1,7 +1,7 @@
 # Documentation Validation Readiness Report
 
 Generated At: 2026-08-26T00:00:00.000Z
-Release: 0.0.8
+Release: 0.0.0
 Source: nodics.docs/data/manifest.json
 Owner: nodics.docs
 
@@ -35,4 +35,4 @@ No blocking or advisory issues were found.
 
 ## Integrity
 
-Checksum: 6ffcbfe779bd235b6785542c2638b983a6967e749f78af6955d9d186dba047c3
+Checksum: ddf91d580bce33f1932c11e6dd8131d5ce6b46dd6bc2557932330f3cb662be40

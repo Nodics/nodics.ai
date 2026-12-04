@@ -13,7 +13,7 @@
 
 /**
  * @module nodics.process/modules/workflow/nodics
- * @description Registers workflow module lifecycle hooks for schemas, services, and APIs.
+ * @description Provides the workflow lifecycle hooks. Both resolve without adding startup work.
  * @layer module
  * @owner workflow
  * @override Customer process overlays may extend workflow behavior through later active modules instead of modifying this module directly.

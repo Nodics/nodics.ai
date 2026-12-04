@@ -106,6 +106,10 @@ global.SERVICE = {
     eventConfig.remotePublishEnabled = true;
     await cacheService.propagateInvalidation(propagation);
     assert.strictEqual(published.length, 2, 'Selected remote event publication enables peer invalidation');
+    cacheConfig.invalidation.crossNode = 'false';
+    const publishedBeforeInvalidSelection = published.length;
+    await assert.rejects(cacheService.propagateInvalidation(propagation), error => error.code === 'ERR_CACHE_00009');
+    assert.strictEqual(published.length, publishedBeforeInvalidSelection);
     cacheConfig.invalidation.crossNode = false;
     await cacheService.propagateInvalidation(propagation);
     assert.strictEqual(published.length, 2, 'Explicit deployment disablement must win');
@@ -114,12 +118,10 @@ global.SERVICE = {
     global.SERVICE.DefaultCacheService = {
         flushCache: request => { peerRequest = request; return Promise.resolve(true); }
     };
-    await new Promise((resolve, reject) => listenerService.handleCacheInvalidationEvent({
+    await listenerService.handleCacheInvalidationEvent({
         tenant: 'tenant-a', target: 'profile', data: { channelName: 'schemaCustom', prefix: 'employee' }
-    }, error => error ? reject(error) : resolve()));
-    assert.strictEqual(peerRequest.suppressPropagation, true);
-    assert.strictEqual(peerRequest.internalCacheOperation, true);
-    assert.strictEqual(peerRequest.tenant, 'tenant-a');
+    }, error => assert.equal(error.message.code, 'ERR_CACHE_00010'));
+    assert.equal(peerRequest, undefined);
 
     await new Promise(resolve => listenerService.handleCacheInvalidationEvent({
         tenant: 'tenant-a', target: 'profile', data: { prefix: 'employee' }
@@ -136,13 +138,29 @@ global.SERVICE = {
         'nodics.foundation/modules/nDatabase/database/src/service/procs/remove/defaultModelsRemoveInitializerService.js',
         'nodics.foundation/modules/nSearch/search/src/service/procs/dosave/defaultDoSaveModelInitializerService.js',
         'nodics.foundation/modules/nSearch/search/src/service/procs/doremove/defaultDoRemoveModelsInitializerService.js',
-        'nodics.foundation/modules/nSearch/search/src/service/procs/doremove/defaultDoRemoveModelsByQueryInitializerService.js',
-        'nodics.foundation/modules/nSearch/search/src/service/procs/doRemoveIndex/defaultDoRemoveIndexInitializerService.js'
+        'nodics.foundation/modules/nSearch/search/src/service/procs/doremove/defaultDoRemoveModelsByQueryInitializerService.js'
     ].forEach(relativePath => {
         const source = fs.readFileSync(path.join(repositoryRoot, relativePath), 'utf8');
         assert(source.includes('DefaultCacheService.invalidateResource'), relativePath + ' must use governed resource invalidation');
         assert(!source.includes('DefaultCacheService.flushCache({'), relativePath + ' must not bypass tenant-aware resource invalidation');
     });
+    const indexRemoval = require('../../../nSearch/search/src/service/procs/doRemoveIndex/defaultDoRemoveIndexInitializerService');
+    const invalidations = [];
+    SERVICE.DefaultCacheService = { invalidateResource: async selection => { invalidations.push(selection); } };
+    const request = { tenant: 'tenant-a', authData: { tenant: 'tenant-a' },
+        schemaModel: { schemaName: 'employee' },
+        searchModel: { tntCode: 'tenant-a', moduleName: 'profile', indexName: 'employees', indexDef: { cache: { enabled: true } } } };
+    const expected = { tenant: request.tenant, authData: request.authData, moduleName: 'profile' };
+    const route = { nextSuccess() {} };
+    for (const acknowledged of [false, true]) {
+        const response = { success: { code: 'SUC_SRCH_00000', result: { acknowledged } } };
+        await indexRemoval.invalidateRouterCache(request, response, route);
+        await indexRemoval.invalidateSearchCache(request, response, route);
+        assert.deepStrictEqual(invalidations, acknowledged ? [
+            { ...expected, cacheType: 'router', resourceName: 'employee' },
+            { ...expected, cacheType: 'search', resourceName: 'employees' },
+        ] : []);
+    }
     console.log('Cache invalidation contracts validated');
 })().catch(error => {
     console.error(error);

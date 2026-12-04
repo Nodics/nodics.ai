@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/jsonExport/src/utils/statusDefinitions.js
- * @description Provides shared jsonExport status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for jsonExport status definitions. This file contributes no entries.
+ * @layer config
  * @owner jsonExport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

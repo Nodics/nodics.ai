@@ -16,9 +16,11 @@ const test = require('node:test');
 
 /**
  * @module pricing/test/customerPriceSummaryContract
- * @description Verifies customer-safe price summaries retain Pricing authority and hide price-row internals by default.
+ * @description Verifies customer-safe price summaries retain Pricing authority and hide price-row internals
+ *   by default.
  * @layer test
  * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
  */
 
 const properties = require('../config/properties');
@@ -41,6 +43,7 @@ let bookRequests;
 let rowRequests;
 
 test.beforeEach(() => {
+    global.UTILS = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
     bookRequests = [];
     rowRequests = [];
     global.CONFIG = { get: key => key === 'pricing' ? properties.pricing : undefined };
@@ -51,6 +54,14 @@ test.beforeEach(() => {
         DefaultPriceBookService: { get: async request => { bookRequests.push(request); return { result: books }; } },
         DefaultPriceRowService: { get: async request => { rowRequests.push(request); return { result: rows }; } }
     };
+});
+
+test('the routed tenant may decline its public summary without a generated read', async () => {
+    const get = CONFIG.get, scoped = { ...properties.pricing, customerSummary: { ...properties.pricing.customerSummary, enabled: false } };
+    CONFIG.get = (key, tenant) => key === 'pricing' && tenant === 'dedicated' ? scoped : get(key);
+    const result = await summary.summarize({ tenant: 'dedicated', enterpriseCode: 'enterprise-a', productCodes: ['sampleProduct'] });
+    assert.deepEqual(result, {});
+    assert.equal(rowRequests.length, 0);
 });
 
 test('customer price summary selects effective tenant price and hides price-row evidence by default', async () => {
@@ -94,4 +105,28 @@ test('customer price summary fails open when generated price services are unavai
     let result = await summary.summarize({ tenant: 'default', productCodes: ['sampleProduct'], currency: 'USD' });
 
     assert.deepEqual(result, {});
+});
+
+test('customer summary honors its owner bound and rejects an invalid active limit', async () => {
+    const inputs = ["a", "b"];
+    let settings = { ...properties.pricing.customerSummary, maximumProductsPerRequest: 1 };
+    global.CONFIG = { get: key => key === 'pricing' ? { customerSummary: settings } : undefined };
+    assert.equal(summary.productCodes(inputs).length, 1);
+    for (const invalid of [0, -1, undefined, 1.5, 'unbounded']) {
+        settings.maximumProductsPerRequest = invalid;
+        assert.throws(() => summary.productCodes(inputs), /product limit/);
+    }
+    settings = { enabled: false };
+    assert.deepEqual(await summary.summarize({ tenant: 'default' }), {});
+});
+
+test('customer summary accepts confirmed rows and rejects failures before interpreting their contents', () => {
+    const rows = [{ code: 'one' }];
+    for (const page of [rows, { result: rows }, { data: rows }, { data: { code: 'SUC_FIND_00000', result: rows } }])
+        assert.deepEqual(summary.records(page), rows);
+    for (const error of [{ code: 'ERR_FIND_00001' }, { success: false }, { failed: true }, { acknowledged: false }, { errors: ['failure'] }]) {
+        assert.throws(() => summary.records({ ...error, data: { result: rows } }), /not confirmed/);
+        assert.throws(() => summary.records({ data: { ...error, result: rows } }), /not confirmed/);
+    }
+    assert.throws(() => summary.records({}), /not confirmed/);
 });

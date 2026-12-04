@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module rulesDefinition/test/ruleDefinitionValidationContract.test
+ * @description Checks Rule Definition validation and diagnostic evidence for unsupported operators and
+ *   properties.
+ * @layer test
+ * @owner rulesDefinition
+ * @override Extend the rulesDefinition test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');
@@ -78,6 +87,13 @@ assert(conditionIssues({ propertyCode: 'weight', operatorCode: 'IN', value: ['on
 assert(conditionIssues({ propertyCode: 'category', operatorCode: 'EQUALS', value: 'FORGED' }).some(issue => issue.code === 'CONDITION_VALUE_NOT_ALLOWED'));
 assert.equal(conditionIssues({ propertyCode: 'weight', operatorCode: 'BETWEEN', value: 1, valueTo: 10 }).length, 0);
 assert.equal(validator.validateDefinition({ propertyProviderCode: 'sample', definition: { groups: {} } }).valid, false);
+const inheritedProperties = Object.create({ unrelated: { code: 'unrelated', dataType: 'STRING' } });
+const inheritedIssues = [];
+validator.validateCondition({ code: 'C', propertyCode: 'unrelated', operatorCode: 'EQUALS', value: 'test', missingValueBehavior: 'REQUIRED' },
+    inheritedProperties, inheritedIssues, 'condition');
+assert.deepEqual(inheritedIssues.map(issue => issue.code), ['PROPERTY_UNAVAILABLE']);
+assert.equal(Object.getPrototypeOf(validator.propertyMap('sample')), null);
+
 
 delete global.CONFIG;
 console.log('Rules definition validation contracts validated');

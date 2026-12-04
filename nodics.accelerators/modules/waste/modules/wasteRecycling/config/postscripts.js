@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteRecycling/config/postscripts @description Reserves Waste Recycling post-start hooks. @layer config @owner wasteRecycling */
+/**
+ * @module wasteRecycling/config/postscripts
+ * @description Reserves Waste Recycling post-start hooks.
+ * @layer config
+ * @owner wasteRecycling
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

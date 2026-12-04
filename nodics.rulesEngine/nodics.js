@@ -17,11 +17,19 @@
  * @override Later framework/customer layers may extend child capabilities while this group remains composition-only.
  */
 module.exports = {
-    /** Implements init as an overrideable service operation. */
+    /**
+     * Implements init as an overrideable service operation.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     init: function (options) {
         return Promise.resolve(true);
     },
-    /** Implements postInit as an overrideable service operation. */
+    /**
+     * Implements postInit as an overrideable service operation.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     postInit: function (options) {
         return Promise.resolve(true);
     }

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/connection/defaultSearchEngineConnectionHandlerService
  * @description Implements nSearch default search engine connection handler service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -75,29 +75,12 @@ module.exports = {
 
      */
 
-    createTenantsSearchEngines: function (tntCodes) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                if (tntCodes && tntCodes.length > 0) {
-                    let tntCode = tntCodes.shift();
-                    let modules = SERVICE.DefaultSearchConfigurationService.getSearchActiveModules();
-                    _self.createModulesSearchEngines(modules, tntCode).then(success => {
-                        _self.createTenantsSearchEngines(tntCodes).then(success => {
-                            resolve(true);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    resolve(true);
-                }
-            } catch (error) {
-                reject(new CLASSES.SearchError(error));
-            }
-        });
+    createTenantsSearchEngines: async function (tntCodes) {
+        for (const tenant of tntCodes || []) {
+            const modules = SERVICE.DefaultSearchConfigurationService.getSearchActiveModules(tenant);
+            await this.createModulesSearchEngines(modules, tenant);
+        }
+        return true;
     },
 
     /**
@@ -114,28 +97,9 @@ module.exports = {
 
      */
 
-    createModulesSearchEngines: function (modules, tntCode) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                if (modules && modules.length > 0) {
-                    let moduleName = modules.shift();
-                    _self.createModuleSearchEngines(moduleName, tntCode).then(success => {
-                        _self.createModulesSearchEngines(modules, tntCode).then(success => {
-                            resolve(true);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    resolve(true);
-                }
-            } catch (error) {
-                reject(new CLASSES.SearchError(error));
-            }
-        });
+    createModulesSearchEngines: async function (modules, tenant) {
+        for (const name of modules || []) await this.createModuleSearchEngines(name, tenant);
+        return true;
     },
 
     /**
@@ -152,38 +116,30 @@ module.exports = {
 
      */
 
-    createModuleSearchEngines: function (moduleName, tntCode) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
+    createModuleSearchEngines: async function (moduleName, tenant) {
+        const owner = SERVICE.DefaultSearchConfigurationService;
+        let selected;
+        try {
+            selected = owner.getSearchConfiguration(moduleName, tenant);
+        } catch (error) {
+            this.LOG.error('Facing issue to connect with search cluster');
+            this.LOG.error(error);
+            throw new CLASSES.SearchError(error);
+        }
+        if (!selected?.options?.enabled) {
+            if (selected?.options?.enabled === false) this.LOG.debug('Search is not enabled for module: ' + moduleName);
+            else this.LOG.warn('Search is not enabled for module: ' + moduleName);
+            return true;
+        }
+        const provider = SERVICE[selected.options.connectionHandler];
+        if (typeof provider?.createSearchConnection !== 'function')
+            throw new CLASSES.SearchError('ERR_SRCH_00000', 'Invalid connection handler configuration for : ' + moduleName + ', tenant: ' + tenant);
+        return owner.openTenantSearchEngine(moduleName, tenant, () => {
             try {
-                let searchOptions = SERVICE.DefaultSearchConfigurationService.getSearchConfiguration(moduleName, tntCode);
-                if (searchOptions && searchOptions.options.enabled) {
-                    if (searchOptions.options.connectionHandler &&
-                        SERVICE[searchOptions.options.connectionHandler] &&
-                        SERVICE[searchOptions.options.connectionHandler].createSearchConnection &&
-                        typeof SERVICE[searchOptions.options.connectionHandler].createSearchConnection === 'function') {
-                        searchOptions.moduleName = moduleName;
-                        searchOptions.tenant = tntCode;
-                        SERVICE[searchOptions.options.connectionHandler].createSearchConnection(searchOptions).then(searchEngine => {
-                            SERVICE.DefaultSearchConfigurationService.addTenantSearchEngine(moduleName, tntCode, searchEngine);
-                            resolve(true);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    } else {
-                        reject(new CLASSES.SearchError('ERR_SRCH_00000', 'Invalid connection handler configuration for : ' + moduleName + ', tenant: ' + tntCode));
-                    }
-                } else {
-                    if (searchOptions?.options?.enabled === false)
-                        _self.LOG.debug('Search is not enabled for module: ' + moduleName);
-                    else
-                        _self.LOG.warn('Search is not enabled for module: ' + moduleName);
-                    resolve(true);
-                }
-            } catch (err) {
-                _self.LOG.error('Facing issue to connect with search cluster');
-                _self.LOG.error(err);
-                reject(new CLASSES.SearchError(error));
+                return provider.createSearchConnection({ ...selected, moduleName, tenant });
+            } catch (error) {
+                this.LOG.error(error);
+                throw new CLASSES.SearchError(error);
             }
         });
     },

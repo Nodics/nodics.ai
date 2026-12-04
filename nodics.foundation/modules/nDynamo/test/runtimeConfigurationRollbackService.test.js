@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationRollbackService.test
+ * @description Checks that rollback uses the approved source configuration and retains the result for recovery.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
@@ -36,7 +43,7 @@ global.SERVICE = {
         get: function (request) {
             if (request.query.code === 'schemaAudit') {
                 return Promise.resolve({
-                    result: [{
+                    code: 'SUC_FIND_00000', result: [{
                         code: 'schemaAudit',
                         configurationType: 'schemaConfiguration',
                         configurationCode: 'tenant',
@@ -66,7 +73,7 @@ global.SERVICE = {
                 });
             }
             return Promise.resolve({
-                result: [{
+                code: 'SUC_FIND_00000', result: [{
                     code: 'routerAudit',
                     configurationType: 'routerConfiguration',
                     configurationCode: 'runtimeUser',
@@ -109,7 +116,7 @@ global.SERVICE = {
         save: function (request) {
             savedModels.push(request.model);
             return Promise.resolve({
-                saved: request.model.code
+                code: 'SUC_SAVE_00000', result: request.model
             });
         },
         handleSchemaUpdate: function (request, schemas) {
@@ -124,7 +131,7 @@ global.SERVICE = {
         save: function (request) {
             savedModels.push(request.model);
             return Promise.resolve({
-                saved: request.model.code
+                code: 'SUC_SAVE_00000', result: request.model
             });
         },
         registerRoutersFromDatabase: function (request) {
@@ -145,7 +152,7 @@ service.rollbackActivation({
         code: 'admin'
     },
     correlationId: 'schema-rollback'
-}).then(success => {
+}).then(async success => {
     assert.strictEqual(success.code, 'SUC_SYS_00000');
     assert.strictEqual(savedModels.length, 1);
     assert.strictEqual(savedModels[0].code, 'tenant');
@@ -166,7 +173,7 @@ service.rollbackActivation({
         },
         correlationId: 'router-rollback'
     });
-}).then(success => {
+}).then(async success => {
     assert.strictEqual(success.code, 'SUC_SYS_00000');
     assert.strictEqual(savedModels.length, 1);
     assert.strictEqual(savedModels[0].code, 'runtimeUser');
@@ -176,6 +183,29 @@ service.rollbackActivation({
     assert.strictEqual(auditEntries[0].action, 'rollback');
     assert.strictEqual(auditEntries[0].previousSnapshot.controller, 'RuntimeUserController');
     assert.strictEqual(auditEntries[0].nextSnapshot.controller, 'OldUserController');
+    const request = { tenant: 'default', activationCode: 'routerAudit' };
+    const owner = SERVICE.DefaultConfigurationActivationLogService;
+    const actual = await owner.get({ query: { code: 'routerAudit' } });
+    const row = actual.result[0];
+    for (const failed of [
+        { code: 'SUC_UPD_00000', result: [row] },
+        { ...actual, total: 2 }, { ...actual, result: [{ ...row, tenant: 'other' }] },
+        { ...actual, result: [{ ...row, code: 'other' }] }
+    ]) {
+        owner.get = async () => failed;
+        await assert.rejects(() => service.rollbackActivation(request), /not confirmed/);
+    }
+    for (const changed of [{ code: 'wrong' }, { moduleName: 'different' }, { tenant: 'other' }]) {
+        owner.get = async () => ({ ...actual, result: [{ ...row, previousSnapshot: { ...row.previousSnapshot, ...changed } }] });
+        await assert.rejects(() => service.rollbackActivation(request), /original activation scope/);
+    }
+    owner.get = async () => actual;
+    SERVICE.DefaultRouterConfigurationService.save = async req => ({
+        code: 'SUC_SAVE_00000', result: { ...req.model, controller: 'DifferentController' }
+    });
+    await assert.rejects(() => service.rollbackActivation(request), /save was not confirmed/);
+    assert.equal(routerActivationRequests.length, 1);
+    assert.equal(auditEntries.at(-1).status, 'FAILED');
     console.log('Runtime configuration rollback service validated');
 }).catch(error => {
     console.error(error);

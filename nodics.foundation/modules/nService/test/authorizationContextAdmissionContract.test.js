@@ -11,7 +11,9 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module nService/test/authorizationContextAdmissionContract @description Deferred isolated authorization-provider fixtures proving stamps cannot bypass live context admission. @layer test @owner nService */
+/** @module nService/test/authorizationContextAdmissionContract @description Deferred isolated authorization-provider fixtures proving stamps cannot bypass live context admission. @layer test @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

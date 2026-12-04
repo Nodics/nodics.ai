@@ -17,6 +17,7 @@
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 const { isDeepStrictEqual } = require("node:util");
+const { confirmedGeneratedInsertRow, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
   /** Preserves installed bootstrap identities; only private nImport Init may create missing records. */
   ensureBootstrapAll: function (request) {
@@ -122,14 +123,8 @@ module.exports = {
             request.options?.recursive === false;
           if (
             fresh &&
-            (!/^SUC_/.test(customers?.code || "") ||
-              customers.success === false ||
-              customers.error ||
-              (customers.errors &&
-                (!Array.isArray(customers.errors) ||
-                  customers.errors.length)) ||
+            (!isCompleteGeneratedFind(customers, 1) ||
               customers.count !== 1 ||
-              !Array.isArray(customers.result) ||
               customers.result[0]?.loginId !== request.loginId ||
               !customers.result[0]?._id)
           )
@@ -169,39 +164,20 @@ module.exports = {
    * @param {*} request Method input.
    * @returns {*} Method result.
    */
-  isCustomerExist: function (request) {
-    return new Promise((resolve, reject) => {
-      this.get({
-        tenant: request.tenant,
-        authData:
-          request.authData ||
-          SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-        options: {
-          recursive: false,
-        },
-        query: {
-          loginId: request.loginId,
-        },
-      })
-        .then((customers) => {
-          if (customers.result.length > 1) {
-            reject(
-              new CLASSES.NodicsError("ERR_PRFL_00003", "Invalid login id"),
-            );
-          } else if (customers.result.length < 1) {
-            reject(
-              new CLASSES.NodicsError("ERR_PRFL_00005", "Customer not exist"),
-            );
-          } else {
-            resolve({
-              code: "SUC_PRFL_00002",
-            });
-          }
-        })
-        .catch((error) => {
-          reject(error);
-        });
+  isCustomerExist: async function (request) {
+    const customers = await this.get({
+      tenant: request.tenant,
+      authData: request.authData || SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
+      query: { loginId: request.loginId },
+      options: { recursive: false, skipItemCache: true },
+      searchOptions: { pageNumber: 1, pageSize: 2 },
     });
+    if (!isCompleteGeneratedFind(customers, 1) ||
+        customers.result.some(customer => customer.loginId !== request.loginId))
+      throw new CLASSES.NodicsError("ERR_PRFL_00003", "Customer lookup could not be confirmed");
+    if (!customers.result.length)
+      throw new CLASSES.NodicsError("ERR_PRFL_00005", "Customer not found");
+    return { code: "SUC_PRFL_00002" };
   },
   /** Adds reviewed reference groups to existing native customers without replaying credentials. */
   addReferenceGroupsAll: async function (request) {
@@ -214,12 +190,8 @@ module.exports = {
     const codes = (value) => Array.isArray(value) && value.length > 0 &&
       value.length <= 100 && value.every((item) => key(item)) &&
       new Set(value).size === value.length;
-    const success = (response) => /^SUC_/.test(response?.code || "") &&
-      response.success !== false && !response.error &&
-      (!response.errors || (Array.isArray(response.errors) && !response.errors.length));
     const rows = (response, maximum) => {
-      if (!success(response) || !Array.isArray(response.result) ||
-          response.count !== response.result.length || response.result.length > maximum) fail();
+      if (!isCompleteGeneratedFind(response, maximum) || response.count !== response.result.length) fail();
       return response.result;
     };
     const reference = (value) => typeof value === "string" ? value :
@@ -288,8 +260,7 @@ module.exports = {
           },
           model: { userGroups: desired }, options: { returnModified: true },
         });
-        if (!success(updated) || updated.result?.acknowledged !== true ||
-            updated.result.matchedCount !== 1) fail();
+        if (!isConfirmedGeneratedRevisionUpdate(updated)) fail();
         const current = await customerRead(instruction);
         if (String(current._id) !== String(original._id) ||
             reference(current.password) !== reference(original.password) ||
@@ -328,11 +299,14 @@ module.exports = {
           tenant: request.tenant,
           authData: request.authData,
           query: { loginId: model.loginId },
-          options: { recursive: false },
+          options: { recursive: false, skipItemCache: true },
+          searchOptions: { pageNumber: 1, pageSize: 2 },
         });
-        const existing = response && response.result && response.result[0];
+        if (!isCompleteGeneratedFind(response, 1))
+          throw new CLASSES.NodicsError("ERR_PRFL_00003", "Customer lookup could not be confirmed");
+        const [existing] = response.result;
         if (existing) {
-          if (model.code && existing.code !== model.code)
+          if (existing.loginId !== model.loginId || (model.code && existing.code !== model.code))
             throw new CLASSES.NodicsError(
               "ERR_PRFL_00003",
               "Customer login is already registered under a different identity",
@@ -342,12 +316,15 @@ module.exports = {
           const child = Object.assign({}, request, {
             model: Object.assign({}, model),
           });
-          await registration.withRegistrationPlacement(
+          const saved = await registration.withRegistrationPlacement(
             request,
             child,
             (current) => this.signUp(current),
           );
-          result.push({ code: model.code });
+          const created = confirmedGeneratedInsertRow(saved);
+          if (!created?._id || created.loginId !== model.loginId || (model.code && created.code !== model.code))
+            throw new CLASSES.NodicsError("ERR_PRFL_00003", "Customer registration could not be confirmed");
+          result.push({ code: created.code });
         }
       }
       return { result: result };

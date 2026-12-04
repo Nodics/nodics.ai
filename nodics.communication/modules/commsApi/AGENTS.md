@@ -69,7 +69,8 @@ belongs in this diagnostic. See the source-scoped intent contract.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Durable-delivery acceptance belongs to Comms API and must use the existing
-source-bound request, retry and inspection routes. Register defaults here;
-projects provide reviewed scenario selections and runtime service sessions.
+source-bound request, retry and inspection routes. Register the command in
+`config/properties.js` and keep timing defaults in the acceptance service.
+Projects provide reviewed scenario selections and runtime service sessions.
 Exercise and post-restart inspection are separate phases. Never import a domain
 eligibility service, create an acceptance outbox or replay a send during inspect.

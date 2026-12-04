@@ -11,17 +11,26 @@
 
 'use strict';
 
-/** @module checkoutCore/test/checkoutLoyaltyRewardJourneyContract @description Verifies checkout can buy a digital item with Loyalty reward points through Payment-owned method and provider boundaries. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutLoyaltyRewardJourneyContract
+ * @description Verifies checkout can buy a digital item with Loyalty reward points through Payment-owned
+ *   method and provider boundaries.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const placement = require('../src/service/defaultOrderPlacementService');
 const portsService = require('../src/service/defaultCheckoutPlacementPortsService');
 const installLoyaltyEnums = require('../../../../../../nodics.loyalty/modules/loyaltyWallet/test/helpers/runtimeEnums');
 let priorEnums;
-test.beforeEach(() => { priorEnums = [Object.hasOwn(global, 'ENUMS'), global.ENUMS]; });
+test.beforeEach(() => { priorEnums = Object.fromEntries(['ENUMS','NODICS','UTILS'].map(k => [k, global[k]])); });
 test.afterEach(() => {
-    if (priorEnums[0]) global.ENUMS = priorEnums[1];
-    else delete global.ENUMS;
+    for (const [key, value] of Object.entries(priorEnums)) {
+        if (value === undefined) delete global[key];
+        else global[key] = value;
+    }
 });
 
 test('digital reservation selects the authenticated persisted Cart Store before owner effects', async t => {
@@ -34,7 +43,7 @@ test('digital reservation selects the authenticated persisted Cart Store before 
     const before = structuredClone(request), calculation = { entries: [] }, calls = [];
     let cart = { code: 'cartA', storeCode: 'saved-store' };
     global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) },
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection,
         DefaultCartOperationService: { cartSnapshot: async context => {
             assert.equal(context.cartCode, 'cartA'); assert.equal(context.ownerId, 'buyer-login');
             assert.equal(context.authData, request.authData); return cart;
@@ -68,7 +77,7 @@ test('promotion commitment uses the persisted Cart Store and rejects unavailable
         payload: { cartCode: 'cart-1', storeCode: 'untrusted-body-store' } };
     let cart = { code: 'cart-1', storeCode: 'saved-store' };
     global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) },
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection,
         DefaultCartOperationService: { cartSnapshot: async selected => {
             assert.equal(selected.cartCode, 'cart-1');
             assert.equal(selected.ownerId, 'buyer');
@@ -102,6 +111,7 @@ const loyaltyProvider = require('../../../../payment/modules/paymentProviders/mo
 const loyaltyOperations = require('../../../../../../nodics.loyalty/modules/loyaltyWallet/src/service/defaultLoyaltyRewardOperationService');
 const loyaltyAmount = require('../../../../../../nodics.loyalty/modules/loyaltyCore/src/service/defaultLoyaltyAmountService');
 const loyaltyCoreDefaults = require('../../../../../../nodics.loyalty/modules/loyaltyCore/config/properties');
+const loyaltyWalletDefaults = require('../../../../../../nodics.loyalty/modules/loyaltyWallet/config/properties');
 const loyaltyReservationDefaults = require('../../../../../../nodics.loyalty/modules/loyaltyReservation/config/properties');
 const methodDefaults = require('../../../../payment/modules/paymentMethods/modules/loyaltyRewardPayment/config/properties');
 const providerDefaults = require('../../../../payment/modules/paymentProviders/modules/loyaltyRewardProvider/config/properties');
@@ -110,22 +120,25 @@ const exact = require('../../../../baseCommerce/modules/pricing/src/service/defa
 /** Models generated owner persistence for isolated scoped journey evidence. @returns {Object} In-memory owner. */
 function store() {
     const rows = [];
-    const matches = (row, query) => Object.keys(query || {}).every(key => row[key] === query[key]);
+    const view = request => request.transactionContext?.get(rows) || rows;
+    const matches = (row, query) => Object.entries(query || {}).every(([key, value]) => require('node:util').isDeepStrictEqual(row[key], value));
     return {
         rows,
         get: async request => {
-            const result = rows.filter(row => matches(row, request.query || {}));
+            const result = view(request).filter(row => matches(row, request.query));
             return { code: 'SUC_FIND_00000', cache: 'item mis', query: request.query, options: request.options, count: result.length, result };
         },
         save: async request => {
-            rows.push(Object.assign({}, request.model));
-            return { result: Object.assign({}, request.model) };
+            const scoped = view(request);
+            if (request.options?.insertOnly && scoped.some(row => row.code === request.model.code)) throw new Error('duplicate owner code');
+            scoped.push(structuredClone(request.model));
+            return { code: 'SUC_SAVE_00000', result: structuredClone(request.model) };
         },
         update: async request => {
-            const index = rows.findIndex(row => matches(row, request.query || {}));
-            if (index >= 0) rows[index] = Object.assign({}, rows[index], request.model.$set || request.model);
-            else rows.push(Object.assign({}, request.model));
-            return { result: Object.assign({}, request.model) };
+            const scoped = view(request);
+            const index = scoped.findIndex(row => matches(row, request.query));
+            if (index >= 0) scoped[index] = { ...scoped[index], ...structuredClone(request.model.$set || request.model) };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: Number(index >= 0), modifiedCount: Number(index >= 0) } };
         }
     };
 }
@@ -139,7 +152,36 @@ async function setup(overrides) {
     const reservationStore = store();
     const redemptionStore = store();
     const paymentStore = store();
+    const decisionStore = store();
     const checkoutCheckpointStore = store();
+    const insert = checkoutCheckpointStore.save;
+    checkoutCheckpointStore.save = async request => {
+        if (request.options?.insertOnly !== true || checkoutCheckpointStore.rows.some(row => row.code === request.model.code))
+            throw new Error('Expected original insert-only Checkout journal');
+        return { code: 'SUC_SAVE_00000', result: (await insert(request)).result };
+    };
+    checkoutCheckpointStore.update = async request => {
+        assert.equal(request.options.upsert, false);
+        const row = checkoutCheckpointStore.rows.find(item =>
+            Object.entries(request.query).every(([key, value]) => require("node:util").isDeepStrictEqual(item[key], value)));
+        if (row) Object.assign(row, structuredClone(request.model.$set || request.model));
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: Number(!!row), modifiedCount: Number(!!row) } };
+    };
+    global.UTILS = { createModelName: name => name };
+    const database = {}, models = { checkoutCore: { checkoutCheckpoint: { primaryKey: 'code',
+        rawSchema: { definition: { revision: { type: 'int' } } }, compareAndSetItem() {}, updateItems() {} } } };
+    for (const [owner, schema] of [['loyaltyReservation', 'rewardReservationDecision'], ['loyaltyReservation', 'rewardReservation'],
+        ['loyaltyWallet', 'loyaltyWalletRewardBalance'], ['loyaltyLedger', 'rewardLedgerEntry']]) {
+        models[owner] ||= {};
+        models[owner][schema] = { dataBase: database, versioned: false, compareAndSetItem() {},
+            rawSchema: { transaction: { enabled: true, sideEffects: 'none' }, cache: { enabled: false }, event: { enabled: false } } };
+    }
+    const grant = { tenant: 'runtimeTenantFromToken', serviceId: 'commerce', entCode: 'platform',
+        projectCode: 'project', environmentCode: 'Test', serverCode: 'commerce', instanceCode: 'node', assignmentCode: 'commerce-deployment' };
+    const receiver = { tenant: grant.tenant, serviceId: grant.serviceId, entCode: grant.entCode,
+        principalType: 'service', tokenType: 'service', runtimeScope: grant, runtimeInstanceId: grant.instanceCode,
+        modules: ['loyaltyApi'], permissions: ['loyalty.rewards.reserve', 'loyalty.rewards.release', 'loyalty.wallet.read'] };
+    global.NODICS = { getModels: owner => models[owner], getSelectedEnvironmentName: () => grant.environmentCode };
     const orderStore = store();
     const orderEntryStore = store();
     const cartStore = store();
@@ -147,15 +189,17 @@ async function setup(overrides) {
     const digitalEvents = [];
     const options = overrides || {};
     await cartStore.save({ model: { code: options.orderCode + ':cart', tenant: 'runtimeTenantFromToken',
-        enterpriseCode: 'enterprise-1', ownerId: 'customer-1', storeCode: 'published-store', locale: 'en', currency: 'POINTS', status: 'ACTIVE', revision: 1 } });
+        enterpriseCode: 'enterprise-1', ownerId: 'customer-1', storeCode: 'published-store', locale: 'en', currency: 'POINTS', status: 'ACTIVE', active: true, revision: 1 } });
     await cartEntryStore.save({ model: { code: 'entry-1', cartCode: options.orderCode + ':cart', tenant: 'runtimeTenantFromToken',
-        enterpriseCode: 'enterprise-1', ownerId: 'customer-1', productCode: 'coupon-product', quantity: '1', status: 'ACTIVE', revision: 1 } });
+        enterpriseCode: 'enterprise-1', ownerId: 'customer-1', productCode: 'coupon-product', sku: 'COUPON-SKU', quantity: '1', active: true, status: 'ACTIVE', revision: 1 } });
 
     const defaults = structuredClone({ ...methodDefaults, ...providerDefaults,
-        loyalty: { ...loyaltyCoreDefaults.loyalty, ...loyaltyReservationDefaults.loyalty } });
+        loyalty: { ...loyaltyCoreDefaults.loyalty, ...loyaltyReservationDefaults.loyalty, ...loyaltyWalletDefaults.loyalty } });
+    defaults.database = { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } };
+    defaults.loyalty.transactions = { enabled: true, moduleName: 'loyaltyWallet' };
     global.CONFIG = { get: key => defaults[key] };
     global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) },
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection,
         DefaultExactAmountService: exact,
         DefaultLoyaltyAmountService: loyaltyAmount,
         DefaultCheckoutPlacementPortsService: portsService,
@@ -167,6 +211,30 @@ async function setup(overrides) {
         DefaultRewardLedgerEntryService: ledgerStore,
         DefaultRewardReservationService: reservationStore,
         DefaultRewardRedemptionService: redemptionStore,
+        DefaultRewardReservationDecisionService: decisionStore,
+        DefaultLoyaltyRewardOperationService: loyaltyOperations,
+        DefaultLoyaltyTransactionService: require('../../../../../../nodics.loyalty/modules/loyaltyWallet/src/service/defaultLoyaltyTransactionService'),
+        DefaultServiceTokenService: require('../../../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService'),
+        DefaultRuntimeReceiverApprovalService: {
+            open: async (request, owner, scope) => {
+                assert.equal(request.authData, receiver);
+                assert.equal(owner, 'loyaltyWallet'); assert.equal(scope, 'reservationDecisions');
+                return { entries: [grant] };
+            },
+            assertCurrent: async () => {},
+        },
+        DefaultDatabaseTransactionService: {
+            capabilities: () => ({ multiRecordAtomic: true, contextPropagation: true }),
+            resolve: () => ({ database }),
+            execute: async (scope, work) => {
+                assert.deepEqual(scope, { tenant: grant.tenant, moduleName: 'loyaltyWallet' });
+                const transaction = new Map([balanceStore, ledgerStore, reservationStore, redemptionStore, decisionStore]
+                    .map(owner => [owner.rows, structuredClone(owner.rows)]));
+                const result = await work(transaction);
+                for (const [original, committed] of transaction) original.splice(0, original.length, ...committed);
+                return result;
+            },
+        },
         DefaultModuleService: {
             invokeModule: options => {
                 if (options.moduleName === 'profile') {
@@ -177,17 +245,24 @@ async function setup(overrides) {
                 }
                 if (options.methodName === 'GET') return Promise.resolve({ data: {
                     code: 'wallet-1', status: 'OPEN', active: true, ownerType: 'CUSTOMER', ownerCode: 'customer-1' } });
-                return loyaltyOperations[options.operationName](options.request);
+                assert.equal(options.local, false);
+                assert.deepEqual(options.secureTransport, { required: true });
+                return loyaltyOperations[options.operationName]({ ...options.request, authData: receiver });
             }
         },
         DefaultPaymentTransactionEntryService: paymentStore,
         DefaultCheckoutCheckpointService: checkoutCheckpointStore,
+        DefaultModelConcurrencyService: { getField: () => undefined },
+        DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: [{ unique: true, key: { code: 1 } }] }) },
+        DefaultLoyaltyReservationDecisionService: require('../../../../../../nodics.loyalty/modules/loyaltyWallet/src/service/defaultLoyaltyReservationDecisionService'),
         DefaultCartService: cartStore,
         DefaultCartEntryService: cartEntryStore,
         DefaultCommerceOrderService: options.orderService || orderStore,
         DefaultCommerceOrderEntryService: orderEntryStore,
         DefaultConsignmentService: options.consignmentService || store(),
-        DefaultCartOperationService: {
+        DefaultStoreContextService: require('../../../../baseCommerce/modules/store/src/service/defaultStoreContextService'),
+        DefaultCheckoutOperationService: require('../src/service/defaultCheckoutOperationService'),
+        DefaultCartOperationService: { ...require('../../cart/src/service/defaultCartOperationService'),
             cartSnapshot: async request => {
                 const rows = (await cartStore.get({ query: { code: request.cartCode, tenant: request.tenant,
                     enterpriseCode: request.enterpriseCode, ownerId: request.ownerId } })).result;
@@ -196,7 +271,7 @@ async function setup(overrides) {
             },
             validateDirect: async () => ({ status: 'VALID' }),
             calculate: async request => ({
-                code: request.payload.calculationCode || 'calc-1',
+                code: request.payload.calculationCode || 'calc-1', cartCode: request.cartCode, cartRevision: 1,
                 currency: 'POINTS',
                 subtotal: '25.00',
                 discountAmount: '0.00',
@@ -207,9 +282,9 @@ async function setup(overrides) {
             })
         },
         DefaultDigitalCommerceCheckoutService: {
-            reserveForCheckout: async () => {
+            reserveForCheckout: async request => {
                 digitalEvents.push('RESERVED');
-                return [{ code: 'coupon-row-1', entryCode: 'entry-1', status: 'RESERVED' }];
+                return [{ code: 'coupon-row-1', entryCode: 'entry-1', status: 'RESERVED', idempotencyKey: request.idempotencyKey + ':digital:entry-1:0' }];
             },
             confirmSale: async (request, order, reservations) => {
                 assert.equal(request.storeCode, 'published-store');
@@ -227,6 +302,8 @@ async function setup(overrides) {
         }
     };
 
+    const { installCartWriteClaimFixture } = require('../../cart/test/helpers/cartWriteClaimFixture');
+    installCartWriteClaimFixture();
     await loyaltyOperations.earn({
         tenant: 'runtimeTenantFromToken',
         authData: { tenant: 'runtimeTenantFromToken' },

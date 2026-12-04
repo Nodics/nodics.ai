@@ -8,5 +8,5 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module engagementApi/src/utils/enums @description Defines loader-compatible Engagement API audience and token categories. @layer utility @owner engagementApi @override Later modules may add audiences without weakening token meanings. */
+/** @module engagementApi/src/utils/enums @description Defines loader-compatible Engagement API audience and token categories. @layer config @owner engagementApi @override Later modules may add audiences without weakening token meanings. */
 module.exports = { EngagementApiAudience: { definition: ['PUBLIC', 'CUSTOMER', 'OPERATOR', 'INTEGRATION'] }, EngagementApiTokenType: { definition: ['access', 'service'] } };

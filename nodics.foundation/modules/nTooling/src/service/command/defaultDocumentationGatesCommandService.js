@@ -14,7 +14,7 @@ const documentationGates = require('../quality/defaultDocumentationGatesQualityS
 /**
  * @module nTooling/service/command/defaultDocumentationGatesCommandService
  * @description Tooling command adapter for governed project documentation gates.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override A later project tooling contribution may replace this handler explicitly.
  */

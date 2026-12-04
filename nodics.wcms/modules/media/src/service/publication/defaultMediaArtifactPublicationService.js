@@ -11,6 +11,8 @@
 
 const crypto = require('crypto');
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module media/service/publication/DefaultMediaArtifactPublicationService
  * @description Builds generic media artifact dependencies, transfer manifests, and target receipts for publication domains.
@@ -79,10 +81,17 @@ module.exports = {
     collectDependencies: async function (request) {
         let mediaCodes = Array.from(new Set([].concat(request.mediaCodes || []).filter(Boolean)));
         let collected = [];
-        if (mediaCodes.length && SERVICE.DefaultMediaService && typeof SERVICE.DefaultMediaService.get === 'function') {
+        if (mediaCodes.length) {
+            const maximum = mediaPolicy.mediaPolicyInteger(CONFIG.get('media', request.tenant)?.publication, 'publication', 'maximumAssets');
+            if (mediaCodes.length > maximum || !SERVICE.DefaultMediaService?.get) throw new CLASSES.NodicsError('ERR_MED_00020', 'Publication Media dependency selection is unavailable');
             let response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: { $in: mediaCodes }, active: true }, searchOptions: { limit: mediaCodes.length } });
-            collected = collected.concat(this.items(response).map(media => this.normalizeArtifact(media, request)));
+                query: { code: { $in: mediaCodes }, active: true }, searchOptions: { pageNumber: 1, pageSize: mediaCodes.length } });
+            const rows = response?.result;
+            if (!mediaPolicy.mediaPageConfirmed(response, rows, mediaCodes.length, true) || rows.length !== mediaCodes.length ||
+                new Set(rows.map(row => row?.code)).size !== rows.length || rows.some(row => !mediaCodes.includes(row.code) ||
+                    row.active === false || row.tenant !== undefined && row.tenant !== request.tenant))
+                throw new CLASSES.NodicsError('ERR_MED_00020', 'Publication Media dependencies are incomplete');
+            collected = collected.concat(rows.map(media => this.normalizeArtifact(media, request)));
         }
         let collectorNames = [].concat(request.collectorServices || []).filter(Boolean);
         for (let serviceName of collectorNames) {
@@ -130,8 +139,13 @@ module.exports = {
     },
     /** Resolves active and replication role switching for PROD/DR failover or failback. */
     switchProdDrRoles: function (request) {
-        let active = request.activeLocationRole || 'ACTIVE_PROD_MEDIA_LOCATION';
-        let replication = request.replicationLocationRole || 'REPLICATION_PROD_MEDIA_LOCATION';
+        const effective = { ...global.CONFIG?.get?.('media')?.publication?.topology };
+        for (const role of ['activeLocationRole', 'replicationLocationRole']) {
+            if (request[role] !== undefined) effective[role] = request[role];
+        }
+        const active = mediaPolicy.mediaPolicyText(effective, 'topology', 'activeLocationRole');
+        const replication = mediaPolicy.mediaPolicyText(effective, 'topology', 'replicationLocationRole');
+        if (active === replication) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media replication locations must have distinct roles');
         return { activeLocationRole: replication, replicationLocationRole: active, previousActiveLocationRole: active,
             previousReplicationLocationRole: replication, status: 'PROD_DR_ROLE_SWITCH_READY', evidence: { switchedAt: new Date().toISOString(), reason: request.reason || 'DR_FAILOVER' } };
     }

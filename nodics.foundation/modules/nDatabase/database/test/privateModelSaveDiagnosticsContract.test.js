@@ -14,8 +14,8 @@
  * @module database/test/privateModelSaveDiagnosticsContract
  * @description Exercises actual saveModel driver failures, private logger ingress and fixed HTTP errors in base and merged vService compositions without a database.
  * @layer test
- * @owner nDatabase
- * @override Preserve exact private-object and ordinary-error behavior when selecting the base initializer in later layers.
+ * @owner database
+ * @override Preserve exact private-object and ordinary-error behavior for each selected save layer.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,19 +24,19 @@ const variant = require('../../../nService/vService/src/service/procs/save/defau
 const mongo = require('../../mongodb/src/schemas/model').default;
 const logger = require('../../../nConfig/src/service/DefaultLoggerService');
 const router = require('../../../nRouter/src/service/router/defaultRouterOperationService');
+const NodicsError = require('../../../nCommon/src/lib/nodicsError');
 const statuses = require('../src/utils/statusDefinitions');
 
 /** Builds a synthetic driver and real private logger boundary; restores all global state. */
 function fixture(t, members) {
-    const previous = ['SERVICE', 'CONFIG', 'CLASSES'].map(key => [key, Object.getOwnPropertyDescriptor(global, key)]);
+    const previous = ['SERVICE', 'CONFIG', 'CLASSES', 'UTILS'].map(key => [key, Object.getOwnPropertyDescriptor(global, key)]);
     t.after(() => previous.forEach(([key, descriptor]) => {
         if (descriptor) Object.defineProperty(global, key, descriptor);
         else delete global[key];
     }));
     global.CONFIG = { get: key => key === 'log' ? { requestPrivacy: { qualified: true, captureMode: 'disabled' } } : undefined };
-    global.CLASSES = { NodicsError: class extends Error {
-        constructor(code, message) { super(message || code); this.code = code; }
-    } };
+    global.CLASSES = { NodicsError };
+    global.UTILS = { isArray: Array.isArray, isObject: value => value !== null && typeof value === 'object' };
     global.SERVICE = {
         DefaultLoggerService: logger,
         DefaultStatusService: { get: code => statuses[code] || { code: '500', message: 'Request failed' } },
@@ -64,7 +64,7 @@ function fixture(t, members) {
     return { owner, request, driverError, diagnostic, consoleCalls, loggerInputs, loggerRecords };
 }
 
-/** Drives the actual generated save pipeline node and retains its original error identity. */
+/** Drives the actual generated save pipeline node and captures the selected owner’s response or failure. */
 function save(owner, request) {
     return new Promise(resolve => owner.saveModel(request, {}, {
         nextSuccess: (input, output) => resolve({ input, output }),
@@ -79,14 +79,25 @@ function privateResponse(request, error) {
     return response;
 }
 
-for (const [name, members] of [
-    ['base', base],
-    ['merged vService selecting base saveModel', { ...base, ...variant, saveModel: base.saveModel }],
+/** Checks the selected owner's existing pipeline error envelope. */
+function assertPipelineError(error, original, variantSelected) {
+    if (variantSelected) {
+        assert.ok(error instanceof NodicsError);
+        assert.equal(error.code, original.code);
+        assert.equal(error.metadata, original.metadata);
+    } else {
+        assert.equal(error, original);
+    }
+}
+
+for (const [name, members, variantSelected] of [
+    ['base', base, false],
+    ['merged vService', { ...base, ...variant }, true],
 ]) {
     test(name + ': private driver diagnostics never reach console/logger and HTTP errors remain fixed', async t => {
         const f = fixture(t, members);
         const result = await logger.runSensitiveOperation(f.request, () => save(f.owner, f.request));
-        assert.equal(result.error, f.driverError);
+        assertPipelineError(result.error, f.driverError, variantSelected);
         assert.equal(result.input, f.request);
         assert.deepEqual(f.consoleCalls, []);
         assert.deepEqual(f.loggerInputs, [['ERR_SAVE_00000']]);
@@ -105,20 +116,20 @@ for (const [name, members] of [
         const f = fixture(t, members);
         logger.runSensitiveOperation(f.request, () => true);
         const result = await save(f.owner, f.request);
-        assert.equal(result.error, f.driverError);
+        assertPipelineError(result.error, f.driverError, variantSelected);
         assert.deepEqual(f.loggerInputs, [['ERR_SAVE_00000']]);
         assert.deepEqual(f.consoleCalls, []);
         assert.equal(JSON.stringify(f.loggerRecords).includes(f.diagnostic), false);
         assert.equal(JSON.stringify(privateResponse(f.request, result.error).body).includes(f.diagnostic), false);
     });
 
-    test(name + ': ordinary failures retain original error identity and canonical diagnostic logging', async t => {
+    test(name + ': ordinary failures preserve their pipeline envelope and canonical diagnostic logging', async t => {
         const f = fixture(t, members);
         // Enumerable caller flags cannot select the private diagnostic branch.
         f.request.requestPrivacy = { sensitive: true };
         f.request.captureProtectionQualified = true;
         const result = await save(f.owner, f.request);
-        assert.equal(result.error, f.driverError);
+        assertPipelineError(result.error, f.driverError, variantSelected);
         assert.equal(result.input, f.request);
         assert.equal(result.output.success, undefined);
         assert.deepEqual(f.loggerInputs, [[f.driverError]]);

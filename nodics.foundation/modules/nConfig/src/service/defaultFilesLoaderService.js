@@ -19,7 +19,7 @@ const path = require('path');
  * from indexed active modules and recursively processes artifact directories for the
  * dynamic service, facade, controller, class, router, pipeline, and schema loaders.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules usually extend behavior by contributing files to expected
  * locations. Replacing this service changes a core layering contract and should preserve
  * deterministic module index order.

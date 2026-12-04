@@ -11,14 +11,14 @@
 
 /**
  * @module customerFeedback/config/properties
- * @description Reserves the layered configuration boundary for customerFeedback; no active business defaults are enabled.
+ * @description Defines Feedback intake, transitions, follow-up limits, advisory insight and retention defaults.
  * @layer config
  * @owner customerFeedback
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "customerFeedback": {
                 "serviceNames": {
@@ -38,11 +38,24 @@ module.exports = {
         operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } }
     } },
     customerFeedback: {
-        enabled: false,
         intake: { types: ['SUGGESTION', 'COMPLAINT', 'EXPERIENCE', 'SURVEY_RESPONSE', 'PRAISE', 'OTHER'], anonymousAllowed: true, maximumAttachments: 5, defaultPriority: 'NORMAL' },
         lifecycle: { transitions: { RECEIVED: { TRIAGE: 'TRIAGED', REJECT: 'REJECTED' }, TRIAGED: { ASSIGN: 'ASSIGNED', ESCALATE: 'ESCALATED', REJECT: 'REJECTED' }, ASSIGNED: { START: 'IN_PROGRESS', ESCALATE: 'ESCALATED' }, IN_PROGRESS: { REQUEST_INFORMATION: 'WAITING_CUSTOMER', HANDOFF: 'WAITING_INTERNAL', RESOLVE: 'RESOLVED', ESCALATE: 'ESCALATED' }, WAITING_CUSTOMER: { RECEIVE_INFORMATION: 'IN_PROGRESS', RESOLVE: 'RESOLVED' }, WAITING_INTERNAL: { RESUME: 'IN_PROGRESS', RESOLVE: 'RESOLVED' }, ESCALATED: { ASSIGN: 'ASSIGNED', START: 'IN_PROGRESS', RESOLVE: 'RESOLVED' }, RESOLVED: { CONFIRM: 'CLOSED', REOPEN: 'IN_PROGRESS' }, CLOSED: { REOPEN: 'IN_PROGRESS' }, REJECTED: {} } },
         followUp: { channels: ['SAME', 'PREFERRED', 'EMAIL', 'SMS', 'PHONE', 'IN_APP'], maximumAttempts: 3 },
-        insight: { enabled: true, policyVersion: '1', minimumConfidence: 0.6, aiRequired: false },
+        insight: { policyVersion: '1', minimumConfidence: 0.6 },
         retention: { policyCode: 'customer-feedback-default' }
-    }
+    },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        customerFeedback: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
+  },
 };

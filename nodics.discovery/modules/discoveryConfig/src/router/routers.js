@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryConfig/router/routers @description Fixed internal read APIs only; no generic CRUD exposure. @layer router @owner discoveryConfig */
+/**
+ * @module discoveryConfig/router/routers
+ * @description Fixed internal read APIs only; no generic CRUD exposure.
+ * @layer router
+ * @owner discoveryConfig
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {discoveryConfig: {configurationRead: {
     readIndex: {secured:true, authTokenTypes:['service'], accessGroups:['serviceAccountUserGroup'],
         permission:'discovery.config.read', apiExposure:'moduleInternal', cache:{enabled:false},

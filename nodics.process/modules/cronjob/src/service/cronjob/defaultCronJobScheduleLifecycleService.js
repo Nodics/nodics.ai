@@ -18,6 +18,8 @@ const commands = new Set();
  * @layer service @owner cronjob
  * @override Preserve actor/scope, immutable review, exact CAS, current target qualification and no automatic command replay.
  */
+const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
   /** Resolves the existing draft contract owner. @returns {Object} Owner. */
   drafts: function () {
@@ -32,8 +34,7 @@ module.exports = {
     const owner = this.drafts();
     const scope = owner.scope(request);
     const code = owner.code(request.body?.code);
-    const rows = owner.result(
-      await SERVICE.DefaultCronJobService.get({
+    const response = await SERVICE.DefaultCronJobService.get({
         tenant: request.tenant,
         authData: request.authData,
         query: {
@@ -44,11 +45,10 @@ module.exports = {
         },
         options: { skipItemCache: true },
         searchOptions: { pageNumber: 1, pageSize: 2 },
-      }),
-    );
-    if (!Array.isArray(rows) || rows.length !== 1) this.fail();
-    const row = rows[0];
-    owner.result({ code: "SUC_JOB_00000", result: row });
+    });
+    if (!isCompleteGeneratedFind(response, 1) || !response.result.length) this.fail();
+    const row = response.result[0];
+    owner.assertStoredRow(row);
     const receipt = row.jobDetail?.scheduleDraft;
     if (
       row.code !== code ||
@@ -90,7 +90,7 @@ module.exports = {
       status: "NEW",
     });
   },
-  /** Reviews current configuration and published Process evidence; deactivation does not require the target to remain enabled. @param {Object} request Exact lifecycle review input. @returns {Promise<Object>} Private reviewed selection. */
+  /** Reviews the current Cron approval and published Process evidence; deactivation does not require the target to remain enabled. @param {Object} request Exact lifecycle review input. @returns {Promise<Object>} Private reviewed selection. */
   prepare: async function (request) {
     const selected = await this.read(request);
     const { row, lifecycle, revision, scope } = selected;
@@ -115,8 +115,7 @@ module.exports = {
           row.jobDetail.scheduleDraft.definitionDigest
       )
         this.fail();
-      target = this.drafts()
-        .targets(scope)
+      target = (await this.drafts().targets(request))
         .find((item) => item.code === row.jobDetail.scheduleDraft.targetCode);
       if (
         !target ||
@@ -136,6 +135,7 @@ module.exports = {
         this.fail();
       await SERVICE.DefaultCronJobService.assertOperational(request.tenant);
     } else if (row.active !== true || !lifecycle) this.fail();
+    this.drafts().assertScope(request, scope);
     const reviewDigest = this.drafts().digest({
       scope,
       code: row.code,
@@ -175,9 +175,9 @@ module.exports = {
   },
   /** Conditionally writes lifecycle evidence on the original Cron record; counts are not execution proof. @param {Object} request Trusted request. @param {Object} value Selected job. @param {Object} operation Next receipt. @param {Object} patch Job changes. @returns {Promise<void>} Exact update acknowledgement. */
   transition: async function (request, value, operation, patch = {}) {
+    this.drafts().assertScope(request, value.scope);
     const row = value.row;
-    const result = this.drafts().result(
-      await SERVICE.DefaultCronJobService.update({
+    const response = await SERVICE.DefaultCronJobService.update({
         tenant: request.tenant,
         authData: request.authData,
         query: {
@@ -197,9 +197,8 @@ module.exports = {
           ...patch,
           jobDetail: { ...row.jobDetail, scheduleLifecycle: operation },
         },
-      }),
-    );
-    if (result.matchedCount !== 1 || result.acknowledged === false) this.fail();
+    });
+    if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail();
   },
   /** Projects current local runtime evidence without confusing a lifecycle success string with an active timer. @param {Object} value Scoped persisted job. @returns {Object} Inert receipt. */
   project: function (value) {
@@ -352,21 +351,18 @@ module.exports = {
         await SERVICE.DefaultCronJobService.assertOperational(request.tenant);
         if (CONFIG.get("cronjob")?.scheduleDrafts?.activationEnabled !== true)
           this.fail();
-        const target = this.drafts()
-          .targets(value.scope)
-          .find(
-            (item) =>
-              item.code === value.row.jobDetail.scheduleDraft.targetCode,
-          );
+        const published = await SERVICE.DefaultProcessRuntimeLifecycleService.inspectScheduleTrigger(
+          request,
+          reviewed.target.triggerCode,
+        );
+        const target = (await this.drafts().targets(request)).find(
+          (item) => item.code === value.row.jobDetail.scheduleDraft.targetCode,
+        );
+        this.drafts().assertScope(request, value.scope);
         if (
           !target ||
           JSON.stringify(target) !== JSON.stringify(reviewed.target) ||
-          JSON.stringify(
-            await SERVICE.DefaultProcessRuntimeLifecycleService.inspectScheduleTrigger(
-              request,
-              target.triggerCode,
-            ),
-          ) !== JSON.stringify(reviewed.published)
+          JSON.stringify(published) !== JSON.stringify(reviewed.published)
         )
           this.fail();
         const existing = runtime.jobPool?.[request.tenant]?.[value.row.code];
@@ -380,10 +376,12 @@ module.exports = {
             this.fail();
           await runtime.removeJob(request.tenant, value.row.code);
         }
+        this.drafts().assertScope(request, value.scope);
         await runtime.createJob(NODICS.getInternalAuthToken(request.tenant), {
           ...structuredClone(value.row),
           tenant: request.tenant,
         });
+        this.drafts().assertScope(request, value.scope);
         await runtime.startJob(request.tenant, value.row.code);
       } else await runtime.stopJob(request.tenant, value.row.code);
       value = await this.read(request);

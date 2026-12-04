@@ -21,6 +21,8 @@ const { isDeepStrictEqual } = require("node:util");
  * @owner workflow
  * @override Customer process overlays may override individual lifecycle methods for policy, approvals, or versioning while preserving backend validation and audit rules.
  */
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
   /**
    * Rejects malformed or non-success generated-service envelopes.
@@ -28,21 +30,31 @@ module.exports = {
    * @param {Object} response Generated-service response.
    * @returns {Object} Verified response.
    */
-  assertResponse: function (response) {
-    if (
-      !response ||
-      !/^SUC_/.test(response.code || "") ||
-      response.error ||
-      response.success === false ||
-      (response.errors !== undefined &&
-        (!Array.isArray(response.errors) || response.errors.length))
-    ) {
-      throw new CLASSES.NodicsError(
-        "ERR_PROCESS_00027",
-        "Process definition persistence was not acknowledged",
-      );
+  assertResponse: function (response, expectedCode) {
+    if (!expectedCode || response?.code !== expectedCode || [response, response.result].some(value =>
+      !value || value.error || value.failed === true || value.success === false || value.acknowledged === false ||
+      (value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length)))) {
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027", "Process definition persistence was not acknowledged");
     }
     return response;
+  },
+
+  /** Validates the generated receipt and the original tenant, filter and request bounds before exposing definitions. */
+  readSelection: async function (service, input, unique = false) {
+    const response = await service.get(input);
+    const records = response?.result;
+    const totals = [response?.count, response?.total, response?.totalCount].filter(value => value !== undefined);
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+        !Array.isArray(records) || records.length > input.searchOptions.pageSize ||
+        totals.some(total => !Number.isSafeInteger(total) || total < records.length || total !== totals[0]) ||
+        (unique && !isCompleteGeneratedFind(response, 1)) ||
+        records.some(row => typeof row?.code !== "string" || !row.code ||
+          (row.tenant !== undefined && row.tenant !== input.tenant) ||
+          Object.entries(input.query).some(([key, value]) =>
+            !key.startsWith("$") && !key.includes(".") && (value === null || typeof value !== "object") && row[key] !== value)) ||
+        new Set(records.map(row => row.code)).size !== records.length)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027", "Process definition selection was not confirmed");
+    return records;
   },
 
   /**
@@ -51,18 +63,12 @@ module.exports = {
    * @param {Object} response Generated-service response.
    * @returns {Object} Verified response.
    */
-  assertOneWrite: function (response) {
-    this.assertResponse(response);
-    if (
-      SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(
-        response,
-      ) !== 1
-    ) {
-      throw new CLASSES.NodicsError(
-        "ERR_PROCESS_00027",
-        "Process definition changed concurrently",
-      );
-    }
+  assertOneWrite: function (response, expectedCode = "SUC_UPD_00000") {
+    this.assertResponse(response, expectedCode);
+    const confirmed = expectedCode === "SUC_DEL_00000"
+      ? response.result.acknowledged === true && response.result.deletedCount === 1
+      : isConfirmedGeneratedRevisionUpdate(response);
+    if (!confirmed) throw new CLASSES.NodicsError("ERR_PROCESS_00027", "Process definition changed concurrently");
     return response;
   },
 
@@ -74,26 +80,14 @@ module.exports = {
    * @returns {Promise<Object>} Fresh owner record.
    */
   readDefinition: async function (request, code) {
-    let response = this.assertResponse(
-      await this.definitionService().get(
-        this.serviceRequest(request, {
-          query: { code: this.assertCode(code) },
-          options: { recursive: false, skipItemCache: true },
-          searchOptions: { pageSize: 2, pageNumber: 1 },
-        }),
-      ),
-    );
-    if (
-      !Array.isArray(response.result) ||
-      response.result.length !== 1 ||
-      response.result[0].code !== code
-    ) {
+    const row = await this.findDefinition(request, code);
+    if (!row) {
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00027",
         "Process definition identity is uncertain",
       );
     }
-    return response.result[0];
+    return row;
   },
   /**
    * Resolves the tenant for process definition operations without crossing request authorization.
@@ -102,9 +96,10 @@ module.exports = {
    * @returns {string} Tenant code.
    */
   getTenant: function (request) {
-    return (
-      (request && request.tenant) || CONFIG.get("defaultTenant") || "default"
-    );
+    const signed = request?.authData?.tenant;
+    if (signed && request.tenant && signed !== request.tenant)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027", "Process definition tenant does not match its authorized request");
+    return request?.tenant || signed || CONFIG.get("defaultTenant") || "default";
   },
 
   /**
@@ -205,14 +200,11 @@ module.exports = {
    * @returns {Promise<Object|undefined>} Matching definition.
    */
   findDefinition: async function (request, code) {
-    let response = await this.definitionService().get(
-      this.serviceRequest(request, {
-        query: { code: this.assertCode(code) },
-        searchOptions: { limit: 2 },
-      }),
-    );
-    let definitions = (response && response.result) || [];
-    return definitions[0];
+    const rows = await this.readSelection(this.definitionService(), this.serviceRequest(request, {
+      query: { code: this.assertCode(code) }, options: { recursive: false, skipItemCache: true },
+      searchOptions: { pageSize: 2, pageNumber: 1 },
+    }), true);
+    return rows[0];
   },
 
   /**
@@ -242,16 +234,10 @@ module.exports = {
    * @throws {CLASSES.NodicsError} When no published version exists.
    */
   requireLatestVersion: async function (request, definition) {
-    let response = await this.versionService().get(
-      this.serviceRequest(request, {
-        query: {
-          definitionCode: definition.code,
-          version: Number(definition.currentVersion || 0),
-        },
-        searchOptions: { limit: 1 },
-      }),
-    );
-    let version = response && response.result && response.result[0];
+    const [version] = await this.readSelection(this.versionService(), this.serviceRequest(request, {
+      query: { definitionCode: definition.code, version: Number(definition.currentVersion || 0) },
+      options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 },
+    }), true);
     if (!version)
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00002",
@@ -286,16 +272,16 @@ module.exports = {
    * @returns {Promise<Object>} Process definitions.
    */
   listDefinitions: async function (request) {
-    let response = await this.definitionService().get(
-      this.serviceRequest(request, {
-        query: request.query || {},
-        searchOptions: Object.assign(
-          { limit: 100 },
-          request.searchOptions || {},
-        ),
-      }),
-    );
-    return { code: "SUC_PROCESS_00000", data: response.result || [] };
+    const options = request.searchOptions || {};
+    const pageSize = Math.min(Number(options.pageSize ?? options.limit ?? 100), 100);
+    const pageNumber = Number(options.pageNumber ?? 1);
+    if (!Number.isSafeInteger(pageSize) || pageSize < 1 || !Number.isSafeInteger(pageNumber) || pageNumber < 1 ||
+        !Number.isSafeInteger(pageSize * pageNumber))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00006", "Process definition pagination is invalid");
+    const data = await this.readSelection(this.definitionService(), this.serviceRequest(request, {
+      query: request.query || {}, searchOptions: { ...options, pageSize, pageNumber },
+    }));
+    return { code: "SUC_PROCESS_00000", data };
   },
 
   /**
@@ -341,6 +327,7 @@ module.exports = {
           options: { insertOnly: true },
         }),
       ),
+      "SUC_SAVE_00000",
     );
     let saved = await this.readDefinition(request, model.code);
     if (
@@ -449,12 +436,7 @@ module.exports = {
       );
     }
     if (!validation.valid) {
-      let error = new CLASSES.NodicsError(
-        "ERR_PROCESS_00004",
-        "Process graph validation failed",
-      );
-      error.errors = validation.issues;
-      throw error;
+      throw SERVICE.DefaultProcessGraphValidationService.graphValidationError(validation);
     }
     return { code: "SUC_PROCESS_00003", data: validation };
   },
@@ -508,6 +490,7 @@ module.exports = {
           options: { insertOnly: true },
         }),
       ),
+      "SUC_SAVE_00000",
     );
     this.assertOneWrite(
       await this.definitionService().update(
@@ -712,6 +695,7 @@ module.exports = {
             },
           }),
         ),
+        "SUC_DEL_00000",
       );
       return {
         code: "SUC_PROCESS_00005",
@@ -741,6 +725,7 @@ module.exports = {
           options: { recursive: true },
         }),
       ),
+      "SUC_UPD_00000",
     );
     let saved = await this.readDefinition(request, definition.code);
     if (saved.status !== "ARCHIVED" || saved.active !== false) {
@@ -763,12 +748,10 @@ module.exports = {
    */
   listVersions: async function (request) {
     this.assertCode(request.definitionCode);
-    let response = await this.versionService().get(
-      this.serviceRequest(request, {
-        query: { definitionCode: request.definitionCode },
-        searchOptions: { pageSize: 100, pageNumber: 1, sort: { version: -1 } },
-      }),
-    );
-    return { code: "SUC_PROCESS_00000", data: response.result || [] };
+    const data = await this.readSelection(this.versionService(), this.serviceRequest(request, {
+      query: { definitionCode: request.definitionCode },
+      searchOptions: { pageSize: 100, pageNumber: 1, sort: { version: -1 } },
+    }));
+    return { code: "SUC_PROCESS_00000", data };
   },
 };

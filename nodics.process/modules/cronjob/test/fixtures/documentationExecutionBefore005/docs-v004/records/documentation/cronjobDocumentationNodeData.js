@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cronjob/test/fixtures/documentationExecutionBefore005/docs-v004/records/documentation/cronjobDocumentationNodeData
+ * @description Preserves the navigation node identities, hierarchy and ordering used by the archived documentation pack.
+ * @owner cronjob
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation hierarchy nodes. */
 module.exports = {
   "record0": {

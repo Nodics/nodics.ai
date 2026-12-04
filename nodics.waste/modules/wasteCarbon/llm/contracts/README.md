@@ -50,7 +50,7 @@ Unit tests cover customer codes distinct from login IDs, represented Enterprise 
 
 ## Trusted evidence adapter
 
-Configured wasteCarbon.evidence.providerService implements readLot({evidenceRef}, context) and eligibility({lotCode, issuanceRef}, context). context contains tenant, qualificationRef and AbortSignal. It must resolve authoritative evidence, enforce its program/source scope, and never trust request flags. Settings selection is CONFIG only. readLot returns {code, evidenceRef, issuanceRef, providerRef, programRef, unitOfMeasure, scale, issuedQuantity, state: 'PROSPECTIVE' | 'REALIZED', synthetic, allocations: [{code, ownerRef, quantity, kind: 'CONTRIBUTOR' | 'PARTNER', contributionRef, allocationRef}]}. Each allocationRef is authoritative and stable; contributor references point to wasteSubmission records and must match their original owner. Partner shares require a separate agreementRef. Impact references may accompany evidence but cannot replace issuanceRef.
+Configured wasteCarbon.evidence.providerService implements readLot({evidenceRef}, context) and eligibility({lotCode, issuanceRef}, context). context contains tenant, qualificationRef and AbortSignal. It must resolve authoritative evidence, enforce its program/source scope, and never trust request flags. Real provider selection remains in owner configuration. Simulation admission follows the separate receiver approvals below. readLot returns {code, evidenceRef, issuanceRef, providerRef, programRef, unitOfMeasure, scale, issuedQuantity, state: 'PROSPECTIVE' | 'REALIZED', synthetic, allocations: [{code, ownerRef, quantity, kind: 'CONTRIBUTOR' | 'PARTNER', contributionRef, allocationRef}]}. Each allocationRef is authoritative and stable; contributor references point to wasteSubmission records and must match their original owner. Partner shares require a separate agreementRef. Impact references may accompany evidence but cannot replace issuanceRef.
 
 readLot is cumulative: issued quantity may grow, existing allocation identities and terms are immutable, and new allocations must fit the cumulative issued quantity. Prospective records do not become holdings; realization replaces prospective evidence with separately evidenced issued allocations. The adapter must reconcile serial/range uniqueness across lots; lot identity is bound to authoritative issuanceRef, not arbitrary customer codes. eligibility returns {lotCode, issuanceRef, status: 'ELIGIBLE' | 'INELIGIBLE', evidenceRef}. Qualification includes registry custody/transfer rules: this internal owner records platform beneficial ownership only for programs that permit it. A program requiring external registry transfer needs a separately qualified adapter workflow before activation; no external transfer is fabricated.
 
@@ -76,12 +76,23 @@ Override the configured provider through a later module's registered service, wi
 
 ## Permanent Mock Provider
 
-For E15 simulation, select `DefaultWasteCarbonMockProviderService` using the
-existing `wasteCarbon.evidence.providerService`. Both `wasteCarbon.mock.enabled`
-(default false) and `wasteCarbon.evidence.allowSynthetic` (default false) must
-be explicitly true. The existing qualificationRef remains required and defaults
-to null. These definitions and all limits stay in owner properties. Later layers
-supply only intentional overrides; there are no customer/program/quantity defaults.
+The private Carbon receiver approval has two scopes, `mockEvidenceProvider` for
+the permanent mock adapter and `syntheticEvidence` for synthetic evidence.
+Each scope contains one exact provider service and qualification reference.
+Use the existing reviewed nImport receiver approval installer for the
+admitted tenant and deployed receiver. The permanent mock needs both scopes
+and an active, owner-local, self-qualified evidence row in a Local receiver.
+A qualified custom synthetic adapter needs the synthetic evidence scope for
+its configured provider and qualification.
+
+Each scope permits its matching legacy opt-in only on an acknowledged absent
+approval. Both compatibility flags default to false. If both legacy opt-ins
+are effective and no explicit provider or qualification is configured, select
+exactly one active self-qualified tenant-local evidence row. An unavailable,
+revoked, malformed, or changed approval refuses the new operation. Retain the
+exact qualification on the lot and preserve original-key release, finalization
+and recovery after revocation. Real registry evidence follows its existing
+provider qualification and business authorization.
 
 The provider implements the existing readLot/eligibility interface. The input
 evidenceRef must identify wasteCarbon/wasteCarbonMockEvidence. This governed,
@@ -100,9 +111,9 @@ a registry. REALIZED and ELIGIBLE describe only the simulated contract outcome.
 Both holding and component-operation projections retain synthetic:true.
 Synthetic eligibility cannot qualify a non-synthetic lot.
 
-Administrators provision governed scenario records through approved owner import
-or generated service mechanisms, separately from selecting configuration. There
-is no public scenario-write route. A separate tenant record is required in each
+Scenario provisioning is separate from approval and requires an admitted owner
+write path. Generic Sample imports refuse the read-only mock evidence schema.
+There is no public scenario-write route. A separate tenant record is required in each
 simulation tenant. Missing/wrong qualification, wrong namespace, non-synthetic
 records, malformed settings, cancellation and missing repositories fail closed.
 Revoking recorded eligibility blocks new reserve/transfer; existing finalization
@@ -113,8 +124,8 @@ and recipient holds remain enforced by the canonical holding owner.
 Local adoption requires an isolated simulation runtime/data scope, active
 wasteCarbon/wasteCore/wasteSubmission, generated mock and lot repositories,
 canonical persistence identity, explicit permission definitions and separately
-approved service grants. Configure the three explicit selections above plus the
-qualificationRef; provision scenario and original-beneficiary evidence separately.
+approved service grants. Adopt both receiver approvals and provision scenario
+and original-beneficiary evidence through their separate governed releases.
 Do not activate simulation against real registry holdings. Switching providers
 does not promote a synthetic lot to real issuance. Live registry qualification,
 external custody/transfer acceptance and deployment validation remain separate.
@@ -173,8 +184,8 @@ Transport refuses redirects, disables caching, bounds response envelopes and
 sanitizes failures. Requests are sequential. There is no automatic retry or
 compensating cleanup after timeout/unknown acknowledgement. Retain the original
 selection and keys; inspect owner state before explicitly rerunning.
-Installed providers must already be the enabled permanent mock services with
-allowSynthetic:true and qualification-matched governed records. Real evidence
+Installed providers must already be the permitted permanent mock services with
+synthetic evidence admission and qualification-matched records. Real evidence
 cannot pass the runner's synthetic and mock-reference assertions.
 
 Tests use injected HTTP over actual owner services and permanent mock providers,
@@ -232,3 +243,22 @@ Profile participant/scope reads retain the original signed bearer and enterprise
 Settlement and certificate evidence retain internal credentials, exact APIs,
 operation keys and original source evidence. Relocation never widens permission,
 changes wallet ownership, rewrites receipts or authorizes a business operation.
+
+## Receiver contribution defaults
+
+wasteCarbon owns the complete reusable section lists at `data.dataReleases.contributionDefaults.wasteCarbon.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.

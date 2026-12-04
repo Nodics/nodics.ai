@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCore/test/copilotConfigurationRuntime
- * @description Qualifies reviewed provider configuration through nSystem/nDynamo and actual durable restart, without a Copilot configuration store.
- * @layer test @owner copilotCore
+/**
+ * @module copilotCore/test/copilotConfigurationRuntime
+ * @description Qualifies reviewed provider configuration through nSystem/nDynamo and actual durable restart,
+ *   without a Copilot configuration store.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -34,7 +38,7 @@ test(
     let token;
     /** Calls existing owner routes with a real Profile token and no automatic retries. */
     async function request(path, body, status = 200) {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(60000),
         headers: {
@@ -78,6 +82,10 @@ test(
     await login("reader");
     await request(route, proposal, 403);
     await login();
+    const adminRoute = "copilotApi/v0/administration";
+    const initial = await request(adminRoute);
+    const providerSection = summary => (summary.data || summary.result).sections.find(item => item.code === "provider");
+    const originalModel = providerSection(initial).fields.find(field => field.id === "model.ollama").value;
     const created = await request(route, proposal);
     const model = created.data || created.result;
     assert.equal(model.status, "REQUESTED");
@@ -85,7 +93,8 @@ test(
       activationRequestCode: model.code,
       reason: "Reviewed disposable model selection",
     };
-    await request(route + "/activate", command, 503);
+    const unapproved = await request(route + "/activate", command, 409);
+    assert.equal(unapproved.code, "ERR_DYN_PROPERTY_NOT_ACTIVATABLE");
     await request(route + "/approve", command);
     await request(route + "/activate", command);
     const providerRoute = "copilotApi/v0/providers/check";
@@ -99,7 +108,6 @@ test(
       route + "?activationRequestCode=" + encodeURIComponent(model.code),
     );
     assert.match(JSON.stringify(original), /ACTIVATED/);
-    const adminRoute = "copilotApi/v0/administration";
     const adminEnvelope = await request(adminRoute);
     const admin = adminEnvelope.data || adminEnvelope.result;
     assert.ok(admin.sections.some((x) => x.code === "provider" && x.editable));
@@ -116,63 +124,33 @@ test(
       ),
       false,
     );
-    const allocations = manager.sections.find((x) => x.code === "allocations");
-    assert.equal(allocations.editable, true);
-    const values = Object.fromEntries(
-      allocations.fields.map((x) => [x.id, x.value]),
-    );
-    const allocationCommand = {
-      section: "allocations",
-      revision: manager.revision,
-      reason: "Narrow the enterprise recurring allowance",
-      values: { ...values, enterprise: 90000 },
+    assert.equal(manager.sections.some(section => ["allocations", "ceilings", "provider-access"].includes(section.code)), false);
+    const settings = Object.fromEntries(providerSection(adminEnvelope).fields.map(field => [field.id, field.value]));
+    const providerCommand = {
+      section: "provider", revision: admin.revision,
+      reason: "Restore the original disposable local model",
+      values: { ...settings, "model.ollama": originalModel },
     };
-    await request(
-      adminRoute + "/preview",
-      { ...allocationCommand, values: { ...values, enterprise: 100001 } },
-      400,
-    );
-    await request(
-      adminRoute + "/preview",
-      {
-        ...allocationCommand,
-        section: "provider-access",
-        values: { adapters: ["ollama"], profiles: ["conversation"] },
-      },
-      403,
-    );
-    const reviewEnvelope = await request(
-      adminRoute + "/preview",
-      allocationCommand,
-    );
+    await request(adminRoute + "/preview", { ...providerCommand, revision: manager.revision }, 403);
+    await login();
+    const reviewEnvelope = await request(adminRoute + "/preview", providerCommand);
     const review = reviewEnvelope.data || reviewEnvelope.result;
     assert.equal(review.approvalRequired, true);
-    const submittedEnvelope = await request(adminRoute + "/requests", {
-      ...allocationCommand,
-      previewDigest: review.previewDigest,
-    });
+    const submittedEnvelope = await request(adminRoute + "/requests", { ...providerCommand, previewDigest: review.previewDigest });
     const submitted = submittedEnvelope.data || submittedEnvelope.result;
     assert.equal(submitted.status, "REQUESTED");
-    const activation = {
-      activationRequestCode: submitted.code,
-      reason: "Approve scoped narrowing",
-    };
+    const activation = { activationRequestCode: submitted.code, reason: "Approve restoration of the original model" };
+    await login("manager");
     await request(route + "/approve", activation, 403);
     await login();
     await request(route + "/approve", activation);
     await request(route + "/activate", activation);
     await runtime.restart();
-    await login("manager");
-    const finalEnvelope = await request(adminRoute);
-    const final = finalEnvelope.data || finalEnvelope.result;
-    assert.equal(
-      final.sections
-        .find((x) => x.code === "allocations")
-        .fields.find((x) => x.id === "enterprise").value,
-      90000,
-    );
-    assert.notEqual(final.revision, manager.revision);
-    await request(adminRoute + "/preview", allocationCommand, 409);
+    await login();
+    const final = await request(adminRoute);
+    assert.equal(providerSection(final).fields.find(field => field.id === "model.ollama").value, originalModel);
+    assert.notEqual((final.data || final.result).revision, admin.revision);
+    await request(adminRoute + "/preview", providerCommand, 409);
     t.diagnostic("REAL_GOVERNED_PROVIDER_APPROVAL_DURABLE_RESTART_PASS");
   },
 );

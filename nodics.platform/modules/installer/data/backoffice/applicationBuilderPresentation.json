@@ -1,0 +1,19 @@
+{
+  "introduction": "Inspect an approved workspace and review a dry-run application plan.",
+  "preview": "Planning preview",
+  "reserved": "Application creation is not available. Execution requires an owner-qualified build, audit and rollback contract. Reviewing this plan creates no files or application data.",
+  "prerequisite": "An administrator must select an approved workspace before planning is available.",
+  "formTitle": "Prepare a dry-run plan",
+  "workspaceRoot": "Approved workspace folder",
+  "applicationName": "Application name",
+  "companySiteName": "Company site name (optional)",
+  "accelerator": "Application family",
+  "environment": "Environment",
+  "plan": "Review plan",
+  "refresh": "Refresh Builder availability",
+  "planTitle": "Reviewed plan",
+  "vendorRepositories": "Required vendor repositories",
+  "customerProjects": "Proposed customer projects",
+  "firstEnvironment": "First environment",
+  "dryRun": "Dry run only — nothing was created or installed."
+}

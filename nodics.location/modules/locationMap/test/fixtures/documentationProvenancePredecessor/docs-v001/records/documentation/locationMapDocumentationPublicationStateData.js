@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module locationMap/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/locationMapDocumentationPublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner locationMap
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsPublicationnodenodicsdocsnodepagelocationsharedmapconfiguration": {

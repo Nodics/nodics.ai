@@ -29,7 +29,13 @@ const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0
 
 
 
-/** @module installer/service/defaultInstallerLocalBuildService @description Governs one reversible nTooling generation in a private Local runtime directory. @layer service @owner installer */
+/**
+ * @module installer/service/defaultInstallerLocalBuildService
+ * @description Governs one reversible nTooling generation in a private Local runtime directory.
+ * @layer service
+ * @owner installer
+ * @override A later active module can extend DefaultInstallerLocalBuildService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Hashes source bytes or a serialized review identity. */
     digest: function (value) { return createHash('sha256').update(value).digest('hex'); },
@@ -53,19 +59,25 @@ module.exports = {
     selection: function () {
         const config = configOwner.getApplicationBuilderConfig();
         const selected = config.buildExecution;
-        if (!config.enabled || !config.apiOperationsEnabled || selected?.enabled !== true ||
+        const environment = configOwner.getDeploymentEnvironment();
+        if (environment.class !== 'LOCAL' || !configOwner.isEnvironmentCode(environment.code) ||
+            !config.enabled || !config.apiOperationsEnabled || selected?.enabled !== true ||
             typeof selected.experienceRoot !== 'string' || !path.isAbsolute(selected.experienceRoot) ||
-            typeof selected.frontendCode !== 'string' || !Array.isArray(selected.allowedPresets) ||
+            (selected.frontendCode != null && (typeof selected.frontendCode !== 'string' || !selected.frontendCode)) ||
             !selected.allowedPresets.length) throw this.error('INSTALLER_API_DISABLED');
-        return selected;
+        return { ...selected, environmentCode: environment.code };
     },
 
     /** Declares only the workflow qualified by the current permission and runtime selection. */
     available: function (request) {
         try {
-            this.selection();
+            const selected = this.selection();
             permissions.assertPermission(request, 'installer.workspace.build');
-            return true;
+            const source = this.source(selected);
+            boundary.resolveWorkspace({ payload: { workspaceRoot: source.customer } });
+            source.catalogueOwner.resolveRepositoryCoordinates(this.catalogueInput(source, selected));
+            const presets = source.catalogueOwner.readBuilderMetadata(source.customer).presets;
+            return selected.allowedPresets.every(preset => Object.hasOwn(presets, preset));
         } catch { return false; }
     },
 
@@ -78,6 +90,12 @@ module.exports = {
         const load = (name) => require(path.join(root, 'defaultApplicationBuilder' + name + 'Service.js'));
         return { customer, framework, experience, catalogueOwner: load('Catalogue'), guided: load('Guided'),
             planner: load('Planning'), generator: load('Generation') };
+    },
+
+    /** Uses nTooling's installed source selection for both review and generation. */
+    catalogueInput: function (source, selected) {
+        return { framework: source.framework, customer: source.customer,
+            experience: source.experience, frontendCode: selected.frontendCode };
     },
 
     /** Keeps receipt and artifacts under a private directory of the selected runtime. */
@@ -93,7 +111,7 @@ module.exports = {
     },
 
     /** Rejects unrecognized selectors; owner claims are never accepted as input. */
-    input: function (request, command) {
+    input: function (request, command, environmentCode) {
         const body = request.payload || request.body || {};
         const extras = command === 'prepare'
             ? ['workspaceRoot', 'applicationName', 'accelerator', 'environment']
@@ -104,7 +122,7 @@ module.exports = {
         if (command === 'prepare' && (
             typeof body.workspaceRoot !== 'string' || body.workspaceRoot.length > 4096 ||
             typeof body.applicationName !== 'string' || !/^[a-z][a-z0-9.-]{1,79}$/.test(body.applicationName) ||
-            typeof body.accelerator !== 'string' || body.environment !== 'local')) this.invalid();
+            typeof body.accelerator !== 'string' || body.environment !== environmentCode)) this.invalid();
         if (['generate', 'rollback'].includes(command) &&
             (body.confirmed !== true || !/^sha256:[a-f0-9]{64}$/.test(body.reviewDigest || ''))) this.invalid();
         return body;
@@ -182,7 +200,8 @@ module.exports = {
     /** Projects review and audit evidence, omitting filesystem locations and private source data. */
     projection: function (receipt) {
         return { runId: receipt.runId, state: receipt.state, applicationName: receipt.applicationName,
-            accelerator: receipt.accelerator, environment: 'local', reviewDigest: receipt.reviewDigest,
+            // Receipts issued before the deployment code was recorded used this fixed wire value.
+            accelerator: receipt.accelerator, environment: receipt.environment ?? 'local', reviewDigest: receipt.reviewDigest,
             capabilities: receipt.plan.resolvedCapabilities.map(item => item.code),
             plannedFiles: receipt.plan.operations.filter(item => item.operation !== 'CREATE_DIRECTORY').length,
             artifactCount: receipt.output?.count ?? 0, artifactDigest: receipt.output?.digest ?? null,
@@ -194,14 +213,15 @@ module.exports = {
         const source = this.source(selected);
         const workspace = boundary.resolveWorkspace({ payload: body });
         if (workspace.workspaceRoot !== source.customer || !selected.allowedPresets.includes(body.accelerator)) this.invalid();
-        const inputs = { applicationName: body.applicationName, accelerator: body.accelerator };
+        const inputs = { applicationName: body.applicationName, accelerator: body.accelerator, environment: selected.environmentCode };
         if (this.stat(run)) {
             const old = this.read(run, actor);
-            if (old.applicationName !== inputs.applicationName || old.accelerator !== inputs.accelerator) this.reject();
+            if (old.applicationName !== inputs.applicationName || old.accelerator !== inputs.accelerator ||
+                (old.environment !== undefined && old.environment !== inputs.environment)) this.reject();
             return old;
         }
-        const catalogue = source.catalogueOwner.discover({ framework: source.framework, customer: source.customer,
-            experience: source.experience, frontendCode: selected.frontendCode });
+        const catalogue = source.catalogueOwner.discover(this.catalogueInput(source, selected));
+        if (!Object.hasOwn(catalogue.presets, inputs.accelerator)) this.invalid();
         const answers = source.guided.createAnswersTemplate({ projectCode: inputs.applicationName,
             customerCode: inputs.applicationName, preset: inputs.accelerator, sampleData: false }, catalogue);
         const solution = source.guided.createSolution(answers, catalogue);
@@ -217,10 +237,10 @@ module.exports = {
     /** Executes the exact reviewed canonical plan once, preserving unknown outcomes. */
     generate: function (run, receipt, selected) {
         if (receipt.state === 'GENERATED' || receipt.state === 'ROLLED_BACK') return;
-        if (receipt.state !== 'REVIEWED') this.reject();
+        if (receipt.state !== 'REVIEWED' || !selected.allowedPresets.includes(receipt.accelerator)) this.reject();
         const source = this.source(selected);
-        const catalogue = source.catalogueOwner.discover({ framework: source.framework, customer: source.customer,
-            experience: source.experience, frontendCode: selected.frontendCode });
+        boundary.resolveWorkspace({ payload: { workspaceRoot: source.customer } });
+        const catalogue = source.catalogueOwner.discover(this.catalogueInput(source, selected));
         const plan = source.generator.approvePlan(receipt.plan, 'local-build:' + receipt.runId);
         if (plan.approval.approvedPlanDigest !== receipt.reviewDigest ||
             !source.generator.validateApprovedPlan(plan, receipt.solution, catalogue).valid) this.reject();
@@ -254,7 +274,7 @@ module.exports = {
         permissions.assertPermission(request, 'installer.workspace.build');
         if (!['prepare', 'read', 'generate', 'rollback'].includes(command)) this.invalid();
         const actor = this.actor(request);
-        const body = this.input(request, command);
+        const body = this.input(request, command, selected.environmentCode);
         const run = path.join(this.receiptRoot(), body.runId);
         let result;
         if (command === 'prepare') result = this.prepare(run, body, actor, selected);

@@ -17,10 +17,10 @@ persisted `metadata.sample: true` and `metadata.testOnly: true`. The conversion
 owner checks these markers at quote and confirmation; public wallet projection
 does not expose them. Never fund or relabel a wallet to make acceptance pass.
 
-Separately select `loyalty.partnerRewardConversion.enabled: true` and
-`loyalty.partnerRewardConversion.mock.enabled: true` in the approved Local
-deployment. Both framework defaults remain false. Keep `providers.mock` inherited
-from Wallet and select the governed integration's `providerKey: "mock"`.
+Use the approved Local deployment and inherit `providers.mock` from Wallet.
+The active governed integration selects `providerKey: "mock"`, marks the
+binding simulation-only and test-only, and supplies simulated provider and
+terms references.
 This runner covers the default CREDITED mock scenario only. PENDING/UNKNOWN
 retain holds and must not be converted into success by changing configuration.
 Program eligibility requires `partnerConversionRewardTypeCodes` to explicitly
@@ -155,8 +155,9 @@ Use the existing signed participant bearer and its matching Enterprise transport
 
 These routes require `loyalty.wallet.read` and
 `loyalty.partnerConversion.read` respectively and native human participant
-admission. The options owner filters issuer-ineligible rewards, so an empty
-options list does not disprove a successful integration/account import. Private
+admission. The options owner filters issuer-ineligible rewards and integrations
+whose adaptor declines new quotes. Check the mock opt-in and reward eligibility
+when an imported integration is absent from options. Private
 account references are deliberately absent. Do not use quote/confirm to discover
 fixtures, or treat conversion status as a read-only probe: status can reconcile
 an already confirmed operation. Without an existing authorized session, installed

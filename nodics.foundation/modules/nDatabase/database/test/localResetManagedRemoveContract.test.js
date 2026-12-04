@@ -11,7 +11,9 @@
 
 "use strict";
 
-/** @module database/test/localResetManagedRemoveContract @description Verifies opaque Local reset authority with managed schemas while rejecting forged bulk-delete requests. @layer test @owner database */
+/** @module database/test/localResetManagedRemoveContract @description Verifies opaque Local reset authority with managed schemas while rejecting forged bulk-delete requests. @layer test @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const pipeline = require("../src/service/procs/remove/defaultModelsRemoveInitializerService");
@@ -53,7 +55,7 @@ test("only the Local reset provider can bulk-clear a managed schema", async () =
       assert.equal(request.tenant, "testTenant");
       assert.deepEqual(request.query, { _id: { $ne: null } });
       writes++;
-      return { deletedCount: 2 };
+      return { acknowledged: true, deletedCount: 2 };
     },
   };
   pipeline.LOG = { debug() {} };

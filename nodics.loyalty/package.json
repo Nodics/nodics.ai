@@ -20,7 +20,7 @@
         "kind": "group",
         "displayName": "Nodics Loyalty",
         "extends": [
-            "nodics.foundation"
+            "foundation"
         ],
         "runtimeModule": true,
         "loadableByNodicsModuleLoader": true,

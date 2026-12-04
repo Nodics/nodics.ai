@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module paymentCore/facade/defaultPaymentReadEvidenceFacade @description Delegates exact read-only Payment evidence without rewriting identity. @layer facade @owner paymentCore */
+/**
+ * @module paymentCore/facade/defaultPaymentReadEvidenceFacade
+ * @description Delegates exact read-only Payment evidence without rewriting identity.
+ * @layer facade
+ * @owner paymentCore
+ * @override A later active module can extend DefaultPaymentReadEvidenceFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** @param {Object} request Original private service request. @returns {Promise<Object>} Safe Payment evidence. */
     query: function (request) { return SERVICE.DefaultPaymentReadEvidenceService.query(request); },

@@ -11,16 +11,20 @@
 
 /**
  * @module digitalCore/acceptance/defaultDigitalFixedBundleSaleAcceptanceService
- * @description Exercises one reviewed fixed-price bundle purchase through Cart, Checkout and Digital
- * owner APIs. It provisions no identity, balance, holding, listing, Cart or permission.
+ * @description Exercises one reviewed fixed-price bundle purchase through Cart, Checkout and Digital owner
+ *   APIs. It provisions no identity, balance, holding, listing, Cart or permission.
+ * @layer service
  * @owner digitalCore
- * @layer tooling
+ * @override Extend the runner through its existing acceptance inputs and preserve the digitalCore receiver
+ *   checks.
  */
+import { isDeepStrictEqual as same } from 'node:util';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import properties from '../../../config/properties.js';
 import exact from '../../../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService.js';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'digitalFixedBundleSale';
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/;
@@ -38,7 +42,6 @@ function exactKeys(value, keys) {
 
 function identifier(value) { return typeof value === 'string' && identifierPattern.test(value); }
 function bearer(value) { return typeof value === 'string' && /^Bearer [^\s]{1,16384}$/i.test(value); }
-function same(left, right) { return JSON.stringify(left) === JSON.stringify(right); }
 function amount(value) { return typeof value === 'string' && amountPattern.test(value) && value.length <= 128; }
 
 function owner(value) {
@@ -69,8 +72,7 @@ export function selectDigitalFixedBundleSaleAcceptance(profiles, name = defaultA
 export function digitalFixedBundleSaleSelection(options = {}) {
   requireEvidence(options.execute === true, 'EXPLICIT_BUNDLE_SALE_ACCEPTANCE_EXECUTION_REQUIRED');
   const url = new URL(options.baseUrl);
-  requireEvidence(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash,
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url),
   'LOCAL_BUNDLE_SALE_ACCEPTANCE_TARGET_REQUIRED');
   const s = structuredClone(options.selection);
   requireEvidence(exactKeys(s, ['contractVersion', 'approvalReference', 'localDemo', 'isolatedPartition', 'tenant', 'runCode',
@@ -105,22 +107,14 @@ export function digitalFixedBundleSaleSelection(options = {}) {
 
 /** Unwraps successful Nodics envelopes without accepting contradictory response shapes. */
 export function digitalFixedBundleSaleData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    requireEvidence(value && typeof value === 'object' && !value.error && value.success !== false &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'BUNDLE_SALE_OWNER_RESPONSE_REFUSED');
-    const data = Object.hasOwn(value, 'data'), result = Object.hasOwn(value, 'result');
-    requireEvidence(!(data && result), 'BUNDLE_SALE_OWNER_RESPONSE_AMBIGUOUS');
-    if (!data && !result) return value;
-    value = data ? value.data : value.result;
-  }
-  requireEvidence(false, 'BUNDLE_SALE_OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value, { prefix: 'BUNDLE_SALE_OWNER_RESPONSE', allowArray: true });
 }
 
 /** Runs one exact sale. Unconfirmed Checkout is reported for owner recovery and is never retried here. */
 export async function runDigitalFixedBundleSaleAcceptance(options = {}) {
   const { selection: s, sessions, baseUrl } = digitalFixedBundleSaleSelection(options);
   const fetchRequest = options.fetch || globalThis.fetch;
-  const timeout = options.requestTimeoutMs ?? 30000;
+  const timeout = options.requestTimeoutMs ?? properties.tooling.commands['acceptance:digital-fixed-bundle-sale'].policy.requestTimeoutMs;
   requireEvidence(Number.isSafeInteger(timeout) && timeout >= 1 && timeout <= 60000, 'BUNDLE_SALE_TIMEOUT_INVALID');
   let stage = 'START';
   async function http(actor, module, route, method = 'GET', body, key) {
@@ -208,18 +202,18 @@ export async function runDigitalFixedBundleSaleAcceptance(options = {}) {
 /** Loads only project-selected fixture identities and externally supplied sessions. */
 export async function runConfiguredDigitalFixedBundleSaleAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
-  const profiles = projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' });
-  const selection = options.selection || selectDigitalFixedBundleSaleAcceptance(profiles,
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const selection = options.selection || selectDigitalFixedBundleSaleAcceptance(receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName);
   const token = value => value ? (value.startsWith('Bearer ') ? value : 'Bearer ' + value) : '';
   const sessions = options.sessions || {
     buyer: { authorization: token(context.environment.NODICS_DIGITAL_BUNDLE_BUYER_TOKEN), enterpriseCode: selection.buyer?.enterpriseCode },
     seller: { authorization: token(context.environment.NODICS_DIGITAL_BUNDLE_SELLER_TOKEN), enterpriseCode: selection.seller?.enterpriseCode },
   };
-  const defaults = context.configuration?.digitalCore?.bundleSettlement?.acceptance || {};
+  const defaults = options.configuration?.tooling?.commands?.['acceptance:digital-fixed-bundle-sale']?.policy ?? receiver.properties.tooling?.commands?.['acceptance:digital-fixed-bundle-sale']?.policy ?? properties.tooling.commands['acceptance:digital-fixed-bundle-sale'].policy;
   return runDigitalFixedBundleSaleAcceptance({ ...options, execute: options.execute, selection, sessions,
     requestTimeoutMs: options.requestTimeoutMs ?? defaults.requestTimeoutMs,
-    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }) });
+    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure') });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

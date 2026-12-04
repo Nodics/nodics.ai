@@ -10,7 +10,13 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module copilotConversation/test/copilotAuditRetention @description Independent audit policy, holds, transaction rollback and original-operation recovery. @layer test @owner copilotConversation */
+/**
+ * @module copilotConversation/test/copilotAuditRetention
+ * @description Independent audit policy, holds, transaction rollback and original-operation recovery.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -113,8 +119,8 @@ function fixture(t, kind = "TRANSCRIPT_ACCESS") {
   global.CLASSES = { NodicsError: class extends Error {} };
   global.CONFIG = {
     get: (key) =>
-      key === "databaseTransactions"
-        ? { enabled: true, failClosed: true }
+      key === "database"
+        ? { transactions: { enabled: true, failClosed: true } }
         : key === "runtimePropertyGovernance"
           ? {
               readFence: {
@@ -344,4 +350,19 @@ test("action audit excludes running, approved and uncertain operations", async (
     f.state.rows.map((row) => row.state),
     ["APPROVED", "EXECUTING", "OUTCOME_UNKNOWN"],
   );
+});
+
+test('the routed tenant can veto new retention deletion independently of the deployment transaction default', t => {
+    const f = fixture(t);
+    const get = global.CONFIG.get.bind(global.CONFIG);
+    const selection = [];
+    global.CONFIG.get = (key, tenant) => {
+        if (key === 'database') {
+            selection.push(tenant);
+            return { transactions: { enabled: tenant !== f.request.tenant, failClosed: true } };
+        }
+        return get(key, tenant);
+    };
+    assert.throws(() => owner.scope(f.request, true));
+    assert.deepEqual(selection, [f.request.tenant]);
 });

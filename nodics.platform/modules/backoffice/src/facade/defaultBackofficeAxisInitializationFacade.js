@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/facade/DefaultBackofficeAxisInitializationFacade @description Delegates Axis initialization to the Platform Axis-owned service. */
+/**
+ * @module backoffice/facade/DefaultBackofficeAxisInitializationFacade
+ * @description Delegates Axis initialization to the Platform Axis-owned service.
+ * @layer facade
+ * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeAxisInitializationFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Executes the documented bounded module operation. */
     init: function () { return Promise.resolve(true); },

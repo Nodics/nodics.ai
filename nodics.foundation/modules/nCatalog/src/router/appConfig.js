@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCatalog/src/router/appConfig
- * @description Defines nCatalog route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for catalog HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nCatalog
+ * @owner catalog
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

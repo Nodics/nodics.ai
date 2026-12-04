@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nNms/config/properties
  * @description Defines default nNms configuration used during module startup and layering.
  * @layer config
- * @owner nNms
+ * @owner nms
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {

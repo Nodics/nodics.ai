@@ -21,7 +21,7 @@
  * instructions.
  * Inputs and outputs are specified on each exported member below.
  * Effects and failures remain in the existing owner flow; missing evidence is never synthetic success.
- * Exported members: resumeBundle, commandStatus, recoverCompensation, status, place.
+ * Exported members: resumeBundle, commandStatus, recoverCompensation, status, paymentMethods, place.
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
@@ -32,7 +32,7 @@ module.exports = {
      * payload is not authority.
      * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
      * the same success/error as owner dispatch.
-     * @returns {Promise<Object>} Original recovery response; optional callback observes the same
+     * @returns {Promise<*>} Original recovery response; optional callback observes the same
      * success/error.
      * @remarks Effects: Delegates confirmed original-key continuation; never starts a replacement
      * purchase.
@@ -54,7 +54,7 @@ module.exports = {
                 commandCode: http.params?.commandCode, payload: { confirmed: true } });
         }).then(data => ({ data })).catch(() => { throw new CLASSES.NodicsError('ERR_CHECKOUT_COMPENSATION_UNCONFIRMED'); });
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /** Accepts only the path original command; no body/query financial or persistence selectors. */
     commandStatus: function (request, callback) {
@@ -69,7 +69,7 @@ module.exports = {
             return FACADE.DefaultCheckoutCustomerFacade.commandStatus({ ...request, commandCode: http.params?.commandCode });
         }).then(data => ({ data })).catch(() => { throw new CLASSES.NodicsError('ERR_CHECKOUT_COMPENSATION_UNCONFIRMED'); });
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /** Maps only the original placement command; recovery accepts no replacement financial or digital selectors. */
     recoverCompensation: function (request, callback) {
@@ -78,7 +78,7 @@ module.exports = {
         request.payload = http.body || {};
         const promise = FACADE.DefaultCheckoutCustomerFacade.recoverCompensation(request).then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /**
      * Maps an owned checkout reference into the recovery status read.
@@ -86,7 +86,7 @@ module.exports = {
      * payload is not authority.
      * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
      * the same success/error as owner dispatch.
-     * @returns {Promise<Object>} Owned checkout status response; optional callback observes the same
+     * @returns {Promise<*>} Owned checkout status response; optional callback observes the same
      * success/error.
      * @remarks Effects: Read-only owner lookup; no placement, financial execution or automatic retry.
      * Failure behavior: Foreign/missing/invalid status requests reject and are sent to the optional
@@ -94,11 +94,28 @@ module.exports = {
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    status:function(request,callback){request.httpResponse?.setHeader?.('Cache-Control','no-store');request.httpResponse?.setHeader?.('Pragma','no-cache');request.orderCode=(request.httpRequest.params||{}).orderCode;const promise=FACADE.DefaultCheckoutCustomerFacade.status(request).then(data=>({data}));if(!callback)return promise;promise.then(v=>callback(null,v)).catch(callback);},
+    status:function(request,callback){request.httpResponse?.setHeader?.('Cache-Control','no-store');request.httpResponse?.setHeader?.('Pragma','no-cache');request.orderCode=(request.httpRequest.params||{}).orderCode;const promise=FACADE.DefaultCheckoutCustomerFacade.status(request).then(data=>({data}));if(!callback)return promise;return promise.then(v=>callback(null,v), callback);},
+    /** Reads current Checkout method availability using the owned Cart path only. */
+    paymentMethods: function (request, callback) {
+        const http = request.httpRequest || {};
+        request.httpResponse?.setHeader?.('Cache-Control', 'no-store');
+        request.httpResponse?.setHeader?.('Pragma', 'no-cache');
+        const promise = Promise.resolve().then(() => {
+            SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+            const cartCode = http.params?.cartCode;
+            if (typeof cartCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@|-]{0,191}$/.test(cartCode) ||
+                [http.query, http.body].some(value => value !== undefined &&
+                    (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length)))
+                throw new CLASSES.NodicsError('ERR_AUTH_00003');
+            return FACADE.DefaultCheckoutCustomerFacade.paymentMethods({ ...request, cartCode });
+        }).then(data => ({ data }));
+        if (!callback) return promise;
+        return promise.then(value => callback(null, value), callback);
+    },
     /** Maps HTTP placement input and the idempotency header to the authenticated Checkout facade. */
     place: function (request, callback) {
     const http = request.httpRequest || {}; request.payload = http.body || request.payload || {};
     request.idempotencyKey = request.idempotencyKey || (http.headers && http.headers['idempotency-key']);
     const promise = FACADE.DefaultCheckoutCustomerFacade.place(request).then(data => ({ data }));
-    if (!callback) return promise; promise.then(value => callback(null, value)).catch(callback);
+    if (!callback) return promise; return promise.then(value => callback(null, value), callback);
 } };

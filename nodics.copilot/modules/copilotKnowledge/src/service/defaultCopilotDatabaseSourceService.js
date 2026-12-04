@@ -16,30 +16,26 @@
  * @layer service @owner copilotKnowledge
  * @override Preserve original employee transport, source/group/collection intersection, advertised schema operations and live owner record/field authorization.
  */
+const { confirmedModuleResponsePayload } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
+
 module.exports = {
+    /** Resolves the current database-owned source selection after legacy adoption. */
+    currentConfiguration: function (request, configuration) {
+        return SERVICE.DefaultCopilotKnowledgeDefinitionService
+            ?.migratedConfiguration(request, configuration) ?? configuration;
+    },
     /** Requires a truthful native success envelope before inspecting its data. @param {Object} response Native response. @returns {Object} Owner data. */
     responseData: function (response) {
-        for (const value of [response, response?.data]) {
-            if (
-                !value ||
-                typeof value !== 'object' ||
-                Array.isArray(value) ||
-                value.error ||
-                value.success === false ||
-                value.acknowledged === false ||
-                (value.errors !== undefined &&
-                    (!Array.isArray(value.errors) || value.errors.length))
-            )
-                throw new CLASSES.NodicsError('ERR_CPK_00016');
-        }
-        if (!/^SUC_/.test(response.code || ''))
+        if (response?.code !== 'SUC_DBS_00000' || !response.data || Array.isArray(response.data) ||
+            confirmedModuleResponsePayload(response, 1) !== response.data)
             throw new CLASSES.NodicsError('ERR_CPK_00016');
         return response.data;
     },
     /** Rechecks selection and independent impact admission after an awaited owner call. @param {Object} request Trusted request. @param {Object} source Original source. @param {string} kind Fixed inspection intent. @returns {Object} Current source. */
-    reauthorize: function (request, source, kind) {
-        const configuration =
-            SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration();
+    reauthorize: async function (request, source, kind) {
+        const configuration = await this.currentConfiguration(
+            request, SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration(),
+        );
         const current = this.authorizeInspection(request, configuration, kind);
         if (current.sourcePolicyDigest !== source.sourcePolicyDigest)
             throw new CLASSES.NodicsError('ERR_CPK_00002');
@@ -175,6 +171,7 @@ module.exports = {
     },
     /** Performs selected schema/capability/impact inspection using current native authority and no model or mutation. @param {Object} request Trusted command. @param {Object} configuration Effective config. @param {string} kind Fixed adapter intent. @returns {Promise<Object>} Minimized live metadata. */
     inspect: async function (request, configuration, kind) {
+        configuration = await this.currentConfiguration(request, configuration);
         try {
             const source = this.authorizeInspection(
                 request,
@@ -218,11 +215,11 @@ module.exports = {
                       ),
                   }
                 : undefined;
-            this.reauthorize(request, source, kind);
+            await this.reauthorize(request, source, kind);
             const data = this.responseData(
                 await this.invoke(request, source, operation, payload),
             );
-            this.reauthorize(request, source, kind);
+            await this.reauthorize(request, source, kind);
             let items;
             let operations;
             if (impact) {
@@ -334,6 +331,8 @@ module.exports = {
         )
             throw new CLASSES.NodicsError('ERR_CPK_00016');
         return SERVICE.DefaultModuleService.invokeModule({
+            secureTransport: { required: true },
+            followRedirects: false,
             moduleName: source.module,
             tenant: request.tenant,
             local: false,
@@ -393,13 +392,16 @@ module.exports = {
     },
     /** Projects collection choices without records or secret schema internals. @param {Object} request Trusted request. @param {Object} configuration Copilot config. @returns {Promise<Object>} Collection inventory. */
     inventory: async function (request, configuration) {
+        configuration = await this.currentConfiguration(request, configuration);
         try {
             const source = this.authorize(request, configuration);
             const rows = await this.descriptors(request, source);
             if (
                 this.authorize(
                     request,
-                    SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration(),
+                    await this.currentConfiguration(
+                        request, SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration(),
+                    ),
                 ).sourcePolicyDigest !== source.sourcePolicyDigest
             )
                 throw new CLASSES.NodicsError('ERR_CPK_00002');
@@ -422,6 +424,7 @@ module.exports = {
     },
     /** Performs one bounded safe search, with current source reauthorization before delivering owner-filtered data. @param {Object} request Trusted command. @param {Object} configuration Copilot config. @returns {Promise<Object>} Live records, not static knowledge. */
     query: async function (request, configuration) {
+        configuration = await this.currentConfiguration(request, configuration);
         try {
             const source = this.authorize(request, configuration);
             const body = request.body || {};
@@ -465,7 +468,9 @@ module.exports = {
             if (
                 this.authorize(
                     request,
-                    SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration(),
+                    await this.currentConfiguration(
+                        request, SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration(),
+                    ),
                 ).sourcePolicyDigest !== source.sourcePolicyDigest
             )
                 throw new CLASSES.NodicsError('ERR_CPK_00002');
@@ -476,10 +481,8 @@ module.exports = {
                     pageNumber: body.page ?? 1,
                 },
             });
-            const data = response?.data;
+            const data = this.responseData(response);
             if (
-                !/^SUC_/.test(response?.code || '') ||
-                response.error ||
                 !Array.isArray(data?.records) ||
                 data.records.length > pageSize ||
                 data.pageSize !== pageSize ||
@@ -515,7 +518,9 @@ module.exports = {
             });
             const current = this.authorize(
                 request,
-                SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration(),
+                await this.currentConfiguration(
+                    request, SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration(),
+                ),
             );
             if (current.sourcePolicyDigest !== source.sourcePolicyDigest)
                 throw new CLASSES.NodicsError('ERR_CPK_00002');

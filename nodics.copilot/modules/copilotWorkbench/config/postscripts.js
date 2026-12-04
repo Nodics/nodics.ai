@@ -13,7 +13,7 @@
  * @module copilotWorkbench/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for copilotWorkbench.
  * @layer config
- * @owner generated
+ * @owner copilotWorkbench
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

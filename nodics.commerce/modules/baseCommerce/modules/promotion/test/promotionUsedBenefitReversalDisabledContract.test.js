@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/promotionUsedBenefitReversalDisabledContract @description Verifies disabled used-benefit reversal at the actual private merchant boundary and preserves unused purchase revocation with isolated persistence ports. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionUsedBenefitReversalDisabledContract
+ * @description Verifies disabled used-benefit reversal at the actual private merchant boundary and preserves
+ *   unused purchase revocation with isolated persistence ports.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict'), crypto = require('node:crypto');
 const bridge = require('../src/service/defaultPromotionMerchantScopeService');
 const receiver = require('../src/service/defaultPromotionCouponBudgetService');
@@ -59,7 +66,7 @@ test.beforeEach(() => {
         ownerId: coupon.soldTo, productCode: coupon.productCode, orderCode: coupon.orderCode, claimStatus: 'REDEEMED',
         evidence: { merchantRedemption: marker, claimTargetCode: marker.code, claimTargetType: 'POS' } };
     receipt = { code: 'RECEIPT_original:benefit', tenant: 'runtime', enterpriseCode: 'vendor', benefit: clone(benefit) };
-    const success = rows => ({ code: 'SUC_READ', result: clone(rows), count: rows.length });
+    const success = rows => ({ code: 'SUC_FIND_00000', result: clone(rows), count: rows.length });
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     global.CONFIG = { get: key => key === 'runtimeRole' ? 'COMMERCE' : key === 'promotion' ?
         { sellerAuthorization: { enabled: true, qualified: true, maximumSellers: 100 } } : {} };
@@ -79,13 +86,14 @@ test.beforeEach(() => {
             assert.equal(equal(r.query, coupon), true);
             assert.equal(r.query.enterpriseCode, 'vendor');
             coupon = { ...coupon, ...clone(r.model) }; counts.writes++;
-            return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
         } },
         DefaultCouponBatchService: { get: async r => success(equal(r.query, batch) ? [batch] : []) },
         DefaultDigitalEntitlementService: { get: async r => success(equal(r.query, item) ? [item] : []) },
         DefaultDigitalCommerceEntitlementService: { listEntitlements: async () => [clone(item)],
             redeem: async () => { counts.digital++; return { claimStatus: 'REDEEMED' }; } },
         DefaultDigitalCommerceMerchantService: {
+            redemptionDecision: async () => ({ storeRequired: true }),
             staff: async r => { assert.equal(r.authorization, staff.authorization); assert.equal(r.enterpriseCode, 'issuer'); return r; },
             withStore: async () => ({ enterpriseCode: 'issuer', store: { code: 'outlet', revision: 1 } }), scoped: () => true,
             assertEntitlement: (r, row) => { assert.equal(r.enterpriseCode, 'vendor'); assert.equal(row.code, item.code); },

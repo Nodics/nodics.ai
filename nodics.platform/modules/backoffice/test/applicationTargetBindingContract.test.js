@@ -14,6 +14,7 @@
  * @description Verifies deployment-declared aliases against exact runtime lease authority.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -47,7 +48,7 @@ function server(code, aliases = [], retired = false, publication = "STAGED") {
 }
 beforeEach(() => {
   previous = Object.fromEntries(
-    ["NODICS", "SERVICE", "CLASSES"].map((key) => [key, global[key]]),
+    ["NODICS", "SERVICE", "CLASSES", "CONFIG"].map((key) => [key, global[key]]),
   );
   projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bo-target-binding-"));
   root = path.join(projectRoot, "envs", "fixtureLocal");
@@ -60,6 +61,9 @@ beforeEach(() => {
     getEnvironmentPath: () => projectRoot,
     getSelectedEnvironmentName: () => "fixtureLocal",
     getRawModule: () => ({ metaData: { prefix: "import" } }),
+  };
+  global.CONFIG = {
+    get: key => key === "servers" ? { options: { contextRoot: "nodics" } } : undefined,
   };
   const urls = {
     wcmsStaged: "https://staged.example.test",

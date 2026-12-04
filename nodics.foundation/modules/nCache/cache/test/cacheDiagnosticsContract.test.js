@@ -48,6 +48,7 @@ const channel = {
 
 let cacheValue = { code: 'SUC_TEST_00000', result: [{ code: 'employee-a' }] };
 global.SERVICE = {
+    DefaultCacheConfigurationService: require('../src/service/config/defaultCacheConfigurationService'),
     DefaultCacheEngineService: { getCacheEngine: () => channel },
     DiagnosticsCacheHandler: {
         put: () => Promise.resolve({ code: 'SUC_CACHE_00000' }),
@@ -108,6 +109,8 @@ global.SERVICE = {
     assert.strictEqual(snapshot.operations['search|tenant-a|search|policyDecision'].results.accepted, 1);
     assert.strictEqual(snapshot.operations['search|tenant-a|search|policyDecision'].reasonCodes.RSN_CACHE_00000, 1);
 
+    const dimensions = cacheService.buildCacheMetricDimensions('flushByPrefix', {prefix: 'private-test-prefix'}, {});
+    assert.equal(dimensions.resourceName, '<unknown>');
     cacheService.recordCacheMetric('invalidateResource', {
         tenant: 'tenant-a',
         moduleName: 'profile',
@@ -124,6 +127,13 @@ global.SERVICE = {
     assert(filtered.operations['profile|tenant-a|router|get']);
 
     cacheService.resetCacheMetrics();
+    const resolvedConfig = global.CONFIG;
+    global.CONFIG = { get: () => { throw new Error('configuration unavailable'); } };
+    try {
+        assert.deepStrictEqual(cacheService.getCacheDiagnosticsOptions(), { enabled: false, includeTenant: false });
+    } finally {
+        global.CONFIG = resolvedConfig;
+    }
     cacheConfig = { diagnostics: { enabled: true, includeTenant: false } };
     await cacheService.get({ tenant: 'tenant-secret', moduleName: 'profile', channelName: 'router', key: 'hit' });
     cacheService.recordPolicyDecision({

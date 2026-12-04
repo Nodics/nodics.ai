@@ -11,12 +11,31 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module store/test/merchantReadAdmissionContract @description Exercises actual generated access and protected-read seams with canonical Digital staff parsing; fixtures do not qualify native Profile or persistence. @layer test @owner store */
+/**
+ * @module store/test/merchantReadAdmissionContract
+ * @description Exercises actual generated access and protected-read seams with canonical Digital staff
+ *   parsing; fixtures do not qualify native Profile or persistence.
+ * @layer test
+ * @owner store
+ * @override Extend the store test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const root = '../../../../../../';
 const merchant = require('../../../../digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService');
 const owner = require('../src/service/defaultStoreMerchantReadService');
 const context = require('../src/service/defaultStoreContextService');
+test('Store confirms the generated outlet response and active channel before establishing selling context', async t => {
+    const old = global.SERVICE; t.after(() => { global.SERVICE = old; });
+    const request = { tenant: 't', storeCode: 's', authData: { principalType: 'service' } };
+    const store = { code: 's', tenant: 't', enterpriseRef: 'e', status: 'ACTIVE', revision: 1 };
+    const channel = { tenant: 't', code: 'web', status: 'ACTIVE', storeCode: 's' };
+    for (const flags of [{failed:true}, {acknowledged:false}, {total:2}]) {
+        global.SERVICE = { DefaultStoreService: { get: async () => ({ code:'SUC_FIND_00000', count:1, result:[store], ...flags }) } };
+        await assert.rejects(context.resolveMerchantStore(request, 'e'));
+    }
+    assert.throws(() => context.resolve(request, {...store, active:false}, channel));
+    assert.throws(() => context.resolve(request, store, {...channel, active:false}));
+});
 const schemas = require('../src/schemas/schemas').store;
 const properties = require('../config/properties');
 const access = require(root + 'nodics.foundation/modules/nDatabase/database/src/service/schema/defaultSchemaAccessHandlerService');
@@ -40,15 +59,20 @@ test.beforeEach(() => {
         revision: 3, enterpriseRef: { moduleName: 'profile', schemaName: 'enterprise', code: 'issuer' },
         privateField: 'must-not-escape', defaultCurrency: 'AED', primaryLocationRef: { code: 'private-location' } }];
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
-    global.UTILS = { isBlank: value => !value || Object.keys(value).length === 0 };
+    global.UTILS = { ...require(root + 'nodics.foundation/modules/nDatabase/database/src/utils/utils'), isBlank: value => !value || Object.keys(value).length === 0 };
     const digitalCore = { merchantRedemption: { enabled: true, storeScope: { enabled: true, qualified: true },
         presentation: { storeLabel: 'Outlet' } } };
     global.CONFIG = { get: key => ({ schemaPolicies: properties.schemaPolicies, accessPoints: {
         readAccessPoint: 1, writeAccessPoint: 2, removeAccessPoint: 3, fullAccessPoint: 10 },
         runtimeRole: { code: 'COMMERCE', publication: 'OPERATIONAL' }, digitalCore, promotion: {} }[key]) };
     const effective = schemaOwner.applyNamedSchemaPolicies('store', clone(schemas));
-    model = { moduleName: 'store', schemaName: 'store', rawSchema: effective.store };
+    model = { moduleName: 'store', schemaName: 'store', tenant: 'tenant', rawSchema: effective.store };
     global.SERVICE = {
+        DefaultEnterpriseProviderService: { resolveEnterpriseTenant: async code => {
+            assert.equal(code, 'issuer');
+            return 'tenant';
+        } },
+    DefaultRuntimeReceiverApprovalService: require("../../../../digitalCommerce/modules/digitalCore/test/helpers/runtimeReceiverApprovalFixture"),
         DefaultDigitalCommerceMerchantService: merchant, DefaultStoreMerchantReadService: owner,
         DefaultStoreContextService: context, DefaultSchemaAccessHandlerService: access,
         DefaultSchemaReadAccessPolicyService: policy,
@@ -82,6 +106,44 @@ test('workspace reads only exact Profile Store grants with original narrow auth 
     assert(profileReads >= 2, 'fresh Profile authority before query and before response');
     assert(!JSON.stringify(result).includes('privateField'));
     assert.equal(original.scopes, undefined);
+});
+
+test('governed Digital outlet mode reaches the real Store reader without either configuration switch', async () => {
+    const { receiverFixture } = require('../../../../../test/helpers/policyRuntimeEnterprise');
+    const get = CONFIG.get;
+    CONFIG.get = key => key === 'digitalCore' ? { merchantRedemption: {
+        ...get(key).merchantRedemption, enabled: null, storeScope: { enabled: null, qualified: true }
+    } } : get(key);
+    const selected = { tenant: 'tenant', enterpriseCode: 'issuer', outletPolicy: 'STORE_REQUIRED' };
+    let entries = [];
+    SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({}, {}, { digitalCore: {
+        merchantRedemption: () => entries
+    } });
+    for (const invalid of [[], [{ ...selected, enterpriseCode: 'foreign' }],
+        [{ ...selected, tenant: 'foreign' }], [selected, { ...selected, outletPolicy: 'ENTERPRISE_ONLY' }]]) {
+        entries = invalid;
+        await assert.rejects(merchant.workspace(input()), { code: 'ERR_DIGITAL_MERCHANT_INVALID' });
+        assert.equal(calls.length, 0);
+    }
+    entries = [{ ...selected, outletPolicy: 'ENTERPRISE_ONLY' }];
+    assert.deepEqual((await merchant.workspace(input())).stores, []);
+    await assert.rejects(owner.list(input()), { code: 'ERR_AUTH_00003' });
+    entries = [selected];
+    const outlet = await merchant.workspace(input());
+    assert.equal(outlet.storeRequired, true);
+    assert.deepEqual(outlet.stores, [{ code: 'own', name: 'Own outlet', revision: 3 }]);
+    await assert.rejects(merchant.withStore(input(), { enterpriseCode: 'issuer' }), { code: 'ERR_SYS_00001' });
+    mutate = () => { entries = [{ ...selected, outletPolicy: 'ENTERPRISE_ONLY' }]; };
+    await assert.rejects(merchant.workspace(input()), { code: 'ERR_AUTH_00003' });
+});
+
+test('merchant outlet reads honor the effective Digital override before reading Store or Profile', async () => {
+    SERVICE.DefaultDigitalCommerceMerchantService = { ...merchant, policy: () => ({
+        ...merchant.policy(), storeScope: { enabled: false, qualified: true }
+    }) };
+    await assert.rejects(owner.list(input()), { code: 'ERR_AUTH_00003' });
+    assert.equal(calls.length, 0);
+    assert.equal(profileReads, 0);
 });
 
 test('exact merchant outlet resolution uses the same private generated read', async () => {
@@ -181,5 +243,14 @@ test('customer, missing permission and failed Profile responses refuse before St
 
 test('forged scope context cannot directly invoke the selected generated-read helper', async () => {
     await assert.rejects(owner.readSelected({ ...input(), enterpriseCode: 'issuer', scopes: clone(scopes) }, 'own'));
+    assert.equal(calls.length, 0);
+});
+
+test('an explicit tenant outlet veto retains priority over the default qualified policy', async () => {
+    const get = CONFIG.get;
+    CONFIG.get = (key, tenant) => key === 'digitalCore' && tenant === 'tenant'
+        ? { merchantRedemption: { ...get(key).merchantRedemption, storeScope: { enabled: false, qualified: false } } }
+        : get(key, tenant);
+    await assert.rejects(owner.read(input(), 'own'), { code: 'ERR_AUTH_00003' });
     assert.equal(calls.length, 0);
 });

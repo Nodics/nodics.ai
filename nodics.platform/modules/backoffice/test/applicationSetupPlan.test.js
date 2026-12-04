@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/test/applicationSetupPlan @description Read-only, extensible setup-scope projection. */
+/**
+ * @module backoffice/test/applicationSetupPlan
+ * @description Read-only, extensible setup-scope projection.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultBackofficeApplicationInitializationService');
 const defaults = require('../config/properties').backofficeApplicationInitialization;

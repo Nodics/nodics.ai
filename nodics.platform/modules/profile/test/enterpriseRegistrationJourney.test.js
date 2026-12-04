@@ -9,10 +9,16 @@
 
  */
 'use strict';
-/** @module profile/test/enterpriseRegistrationJourney @owner profile @layer test
- * Executes actual Profile, Communication RPC and verification source. Storage,
- * cache, mail transport, hashing provider and HTTP origin policy are explicit
- * controlled fixtures. No live database, SMTP or deployed-router claim is made.
+/**
+ * @module profile/test/enterpriseRegistrationJourney
+ * @description Exercises Enterprise registration with the real Profile services and the fixture’s scoped
+ *   persistence.
+ * @layer test
+ * @owner profile
+ * @remarks Executes actual Profile, Communication RPC and verification source. Storage, cache, mail
+ *   transport, hashing provider and HTTP origin policy are explicit controlled fixtures. No live database,
+ *   SMTP or deployed-router claim is made.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -45,7 +51,7 @@ function generated(name) {
       if (faults[name + '.get']) throw Object.assign(Error('injected private storage error'), { code: 'ERR_FIXTURE' });
       const all = [...table(name).values()].filter(row => row.tenant === req.tenant && matches(row, req.query || {}));
       const size = req.searchOptions && req.searchOptions.pageSize || 100, page = req.searchOptions && req.searchOptions.pageNumber || 1;
-      return { code: 'SUC_FIXTURE_READ', count: all.length, result: clone(all.sort((a, b) => a.code.localeCompare(b.code)).slice((page - 1) * size, page * size)) };
+      return { code: 'SUC_FIND_00000', count: all.length, result: clone(all.sort((a, b) => a.code.localeCompare(b.code)).slice((page - 1) * size, page * size)) };
     },
     save: async req => {
       calls.push(name + '.save');
@@ -60,14 +66,14 @@ function generated(name) {
       if (['Assignment', 'Challenge'].includes(name)) model.revision = 1;
       table(name).set(k, model);
       if (faults[name + '.save.after']) { faults[name + '.save.after']--; throw Error('response lost after write'); }
-      return { code: 'SUC_FIXTURE_SAVE', result: clone(model) };
+      return { code: 'SUC_SAVE_00000', result: clone(model) };
     },
     update: async req => {
       calls.push(name + '.update');
       if (faults[name + '.update.before']) { faults[name + '.update.before']--; throw Error('before update'); }
       if (faults[name + '.update.hook']) await faults[name + '.update.hook'](req);
       const row = [...table(name).values()].find(row => row.tenant === req.tenant && matches(row, req.query));
-      if (!row) return { code: 'SUC_FIXTURE_UPDATE', result: { matchedCount: 0, modifiedCount: 0 } };
+      if (!row) return { code: 'SUC_UPD_00000', result: { matchedCount: 0, modifiedCount: 0 } };
       const model = { ...row, ...clone(req.model) };
       if (['Assignment', 'Challenge'].includes(name)) model.revision = (row.revision || 0) + 1;
       if (name === 'Assignment' && model.identityClaimed && [...table(name).values()].some(other => other.code !== row.code && other.tenant === row.tenant && other.normalizedEmail === row.normalizedEmail && other.identityClaimed)) throw Error('unique active identity claim');
@@ -75,7 +81,7 @@ function generated(name) {
       if (name === 'Challenge' && model.status === 'CONSUMED') consumeWrites++;
       table(name).set(key(req.tenant, row.code), model);
       if (faults[name + '.update.after']) { faults[name + '.update.after']--; throw Error('response lost after update'); }
-      return { code: 'SUC_FIXTURE_UPDATE', result: { matchedCount: 1, modifiedCount: 1 } };
+      return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
     },
   };
 }
@@ -178,7 +184,7 @@ test.beforeEach(() => {
       { code: 'business-a', tenant: 'business-a', name: 'Business A', active: true },
       ...(faults.extraEnterprises || [])];
     const size = req.searchOptions.pageSize, page = req.searchOptions.pageNumber;
-    return { code: 'SUC_READ', count: all.length, result: clone(all.slice((page - 1) * size, page * size)) };
+    return { code: 'SUC_FIND_00000', count: all.length, result: clone(all.slice((page - 1) * size, page * size)) };
   };
   management.retrieveEnterpriseForAccess = async code => {
     if (faults.inactiveEnterprise) throw Error('enterprise unavailable');

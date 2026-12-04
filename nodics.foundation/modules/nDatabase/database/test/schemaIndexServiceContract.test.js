@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDatabase/database/test/schemaIndexServiceContract
  * @description Verifies schema index maintenance fans out across active tenants, master/test channels, modules, and schema-scoped model lookups.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Database provider modules may override index creation, but schema index maintenance must preserve module, tenant, channel, and schema scoping.
  */
 
@@ -199,8 +199,78 @@ const service = require('../src/service/schema/defaultSchemaIndexService');
     assert.strictEqual((await handler.inspectIndexes(selectedModel)).recordCount, 7);
     delete SERVICE.SelectedProvider;
     await assert.rejects(handler.inspectIndexes(selectedModel), { code: 'ERR_DBS_00004' });
+    await verifyMaintenanceProviderOutcomes();
     console.log('Schema index service contract validated');
 })().catch(error => {
     console.error(error);
     process.exit(1);
 });
+
+
+async function verifyMaintenanceProviderOutcomes() {
+    const controllers = {
+        DefaultSchemaIndexController: require('../src/controller/schema/defaultSchemaIndexController'),
+        DefaultSchemaValidatorController: require('../src/controller/schema/defaultSchemaValidatorController')
+    };
+    const routes = require('../src/router/routers').common;
+    const model = {
+        tenant: 'tenantB', channel: 'master', modelName: 'itemModel', schemaName: 'item',
+        rawSchema: { schemaOptions: { tenantB: { indexedFields: [{ fields: { code: 1 } }] } } },
+        dataBase: { getOptions: () => ({ modelHandler: 'Mongo', cleanOrphan: false }), getConnection: () => ({
+            command: async () => { throw new Error('fixture validator unavailable'); }
+        }) },
+        indexes: callback => callback(new Error('fixture index unavailable'))
+    };
+    global.NODICS.getModels = (owner, tenant, channel) =>
+        owner === 'profile' && tenant === model.tenant && channel === model.channel ? { itemModel: model } : {};
+    global.UTILS.isBlank = value => value == null || Object.keys(value).length === 0;
+    SERVICE.DefaultSchemaValidatorService = require('../src/service/schema/defaultSchemaValidatorService');
+    SERVICE.DefaultDatabaseModelHandlerService = require('../src/service/model/defaultDatabaseModelHandlerService');
+    SERVICE.Mongo = require('../../mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService');
+    FACADE.DefaultSchemaValidatorFacade = require('../src/facade/schema/defaultSchemaValidatorFacade');
+    const request = { moduleName: 'profile', httpRequest: { params: {} } };
+    const validatorRoute = routes.schemaValidation.updateSchemaValidatorByModuleName;
+    const indexRoute = routes.schemaIndexes.updateSchemaIndexesByModuleName;
+    const invoke = route => controllers[route.controller][route.operation](request);
+    for (const [route, permission] of [[validatorRoute, 'system.schema.validator.rebuild'], [indexRoute, 'system.schema.index.rebuild']]) {
+        assert.strictEqual(route.secured, true);
+        assert.strictEqual(route.permission, permission);
+        assert.strictEqual(route.apiExposure, 'schemaMaintenance');
+    }
+    await assert.rejects(invoke(validatorRoute), errors => {
+        assert.deepStrictEqual(errors, [{ item_tenantB_master: 'Validator update failed' }]);
+        return true;
+    });
+    await assert.rejects(invoke(indexRoute), errors => {
+        assert.strictEqual(errors.length, 1);
+        assert.strictEqual(errors[0].code, 'ERR_DBS_00000');
+        return true;
+    });
+
+    // A database adapter may reject with an Error, keyed row, or a list of per-item failures.
+    const samples = [new Error('unconfirmed index'), { item: 'validator failed' }, [{ item: 'index failed' }, { other: 'unavailable' }], []];
+    const item = { item: 'updated' };
+    for (const [route, allOperation, method] of [
+        [indexRoute, 'updateModulesIndexes', 'createIndexes'],
+        [validatorRoute, 'updateModulesSchemaValidators', 'updateValidator']
+    ]) {
+        const ctrl = controllers[route.controller];
+        SERVICE.Mongo = { [method]: async selected => { assert.strictEqual(selected, model); return item; } };
+        assert.deepStrictEqual(await invoke(route), [item]);
+        assert.deepStrictEqual(await ctrl[allOperation](request), [item]);
+        for (const reason of samples) {
+            SERVICE.Mongo[method] = async () => { throw reason; };
+            const expected = Array.isArray(reason) ? reason : [reason];
+            await assert.rejects(invoke(route), errors => {
+                assert.deepStrictEqual(errors, expected);
+                expected.forEach((value, index) => assert.strictEqual(errors[index], value));
+                return true;
+            });
+            const fromCallback = await new Promise(resolve => {
+                ctrl[allOperation](request, (error, result) => resolve({ error, result }));
+            });
+            assert.deepStrictEqual(fromCallback.error, expected);
+            assert.strictEqual(fromCallback.result, undefined);
+        }
+    }
+}

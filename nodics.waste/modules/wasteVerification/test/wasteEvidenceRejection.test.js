@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module wasteVerification/test/wasteEvidenceRejection @description Proves evidence-only decision admission, immutable audit, recovery and zero physical/financial effects using isolated repositories. @layer test @owner wasteVerification */
+/**
+ * @module wasteVerification/test/wasteEvidenceRejection
+ * @description Proves evidence-only decision admission, immutable audit, recovery and zero
+ *   physical/financial effects using isolated repositories.
+ * @layer test
+ * @owner wasteVerification
+ * @override Extend the wasteVerification test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const rejection = require("../src/service/defaultWasteEvidenceRejectionService");

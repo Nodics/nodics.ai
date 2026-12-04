@@ -17,6 +17,11 @@
  * @override Project, environment, server, or node layers may override test activation and discovery paths.
  */
 module.exports = {
+    apiExposure: {
+        categories: {
+            testExecution: { enabled: false }
+        }
+    },
     test: {
         enabled: false,
         layeredDiscovery: {
@@ -24,12 +29,10 @@ module.exports = {
             paths: []
         },
         uTest: {
-            enabled: true,
-            runOnStartup: true
+            enabled: true
         },
         nTest: {
-            enabled: true,
-            runOnStartup: true
+            enabled: true
         }
     },
     tooling: {

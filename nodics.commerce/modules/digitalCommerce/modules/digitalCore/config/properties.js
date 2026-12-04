@@ -9,7 +9,13 @@
 
  */
 
-/** @module digitalCore/config/properties @description Defines Digital Commerce capability and schema access policies. @layer config @owner digitalCore */
+/**
+ * @module digitalCore/config/properties
+ * @description Defines Digital Commerce capability and schema access policies.
+ * @layer config
+ * @owner digitalCore
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The digitalCore defaults remain the base.
+ */
 module.exports = {
   tooling: {
     commands: {
@@ -24,18 +30,21 @@ module.exports = {
         projectHome: true,
         handler: "@nTooling/node-script",
         script: "src/service/acceptance/defaultDigitalFixedBundleSaleAcceptanceService.mjs",
+        policy: { requestTimeoutMs: 30000 },
       },
       "acceptance:digital-bundle-publication": {
         acceptanceContract: true,
         projectHome: true,
         handler: "@nTooling/node-script",
         script: "src/service/acceptance/defaultDigitalBundlePublicationAcceptanceService.mjs",
+        policy: { requestTimeoutMs: 30000 },
       },
       "acceptance:digital-coupon-reminder-source": {
         acceptanceContract: true,
         projectHome: true,
         handler: "@nTooling/node-script",
         script: "src/service/acceptance/defaultDigitalCouponReminderSourceAcceptanceService.mjs",
+        policy: { requestTimeoutMs: 30000, maximumSources: 100 },
       },
     },
   },
@@ -65,7 +74,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       digitalCore: {
         serviceNames: {
@@ -79,15 +88,13 @@ module.exports = {
   },
 
   digitalCore: {
-    enabled: true,
     couponAccess: {
       maximumOwnEntitlements: 100,
-      profile: { connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" }, timeoutMilliseconds: 15000 },
+      profile: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMilliseconds: 15000 },
     },
     bundleListings: {
-      enabled: false,
-      acceptance: { requestTimeoutMs: 30000 },
-      productTarget: { moduleName: "product", connectionName: "commerceStaged", targetAuthority: { publication: "STAGED" },
+      // Active listing contexts select business destinations. Deployment metadata identifies admitted owners.
+      productTarget: { moduleName: "product", targetAuthority: { publication: "STAGED" },
         apiVersion: "v0", timeoutMs: 15000, maxAttempts: 1 },
       pricingService: "DefaultPricingBundleListingService",
       // Read-only composition projects governed bindings, never configured business IDs.
@@ -97,8 +104,6 @@ module.exports = {
       },
     },
     couponReminders: {
-      enabled: false,
-      acceptance: { requestTimeoutMs: 30000, maximumSources: 100 },
       validation: {
         leadTimeSeconds: { minimum: 1, maximum: 31536000 }, maximumCandidates: { minimum: 1, maximum: 1000 },
         maximumTriggerAgeSeconds: { minimum: 1, maximum: 3600 },
@@ -110,25 +115,22 @@ module.exports = {
       sourceCallers: [],
       sweepCallers: [],
       dispatchCallers: [],
-      actionAuthority: { connectionName: "workflow", targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 10000, maxResponseBytes: 32768 },
+      actionAuthority: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 10000, maxResponseBytes: 32768 },
       delivery: {
         validation: { timeoutMs: { minimum: 1, maximum: 60000 }, maximumRecipients: { minimum: 1, maximum: 100 } },
-        profileConnectionName: "profile", communicationConnectionName: "communication",
-        timeoutMs: 10000, maximumRecipients: 20, allowInsecureLoopback: false,
+        communicationConnectionName: null,
+        timeoutMs: 10000, maximumRecipients: 20,
         channel: "IN_APP", locale: "en", templateCode: "DIGITAL_COUPON_EXPIRING_IN_APP",
       },
     },
     bundleSettlement: {
-      loyalty: { connectionName: "loyalty", targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 15000 },
+      loyalty: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 15000 },
       maximumPaymentRecords: 16,
-      feeAmount: "0",
-      acceptance: { requestTimeoutMs: 30000 },
     },
     giftNotifications: {
       enabled: false, qualified: false, sourceCallers: [],
       validation: { timeoutMs: { minimum: 1, maximum: 60000 }, maximumRecipients: { minimum: 1, maximum: 100 } },
-      profileConnectionName: "profile", communicationConnectionName: "communication",
-      timeoutMs: 10000, maximumRecipients: 20, allowInsecureLoopback: false,
+      timeoutMs: 10000, maximumRecipients: 20,
       locale: "en", channel: "IN_APP",
       templates: {
         PENDING: "DIGITAL_BUNDLE_GIFT_PENDING_IN_APP", CANCELLED: "DIGITAL_BUNDLE_GIFT_CANCELLED_IN_APP",
@@ -137,7 +139,7 @@ module.exports = {
       },
     },
     couponAcquisition: {
-      sourceProof: { enabled: false, callers: [] },
+      sourceProof: { callers: [] },
       maximumCertificates: 100,
       sourcePageSize: 200,
       maximumSourcePages: 100,
@@ -150,18 +152,6 @@ module.exports = {
       maximumCommandKeyLength: 200,
       exactReadPageSize: 2,
       maximumCopyLength: 1000,
-      transactionModuleName: "digitalCore",
-      presentation: {
-        title: "Enterprise participation", navigationLabel: "Enterprise participation",
-        summary: "Manage new gifts and coupon purchases for the selected Enterprise.",
-        giftingEnabled: "Send gifts", receivingEnabled: "Receive gifts", couponPurchasingEnabled: "Buy coupons",
-        reason: "Reason for change", review: "Review changes", confirm: "Confirm", cancel: "Cancel",
-        refresh: "Refresh", inspect: "Check original change", retry: "Retry original change", saved: "Settings saved.",
-        unavailable: "Enterprise participation settings are unavailable.",
-        uncertain: "The change is unconfirmed. Check its original result before making another change.",
-        conflict: "Settings changed. Review the current values before submitting again.",
-        owner: "Enterprise", revision: "Revision", inherited: "Framework defaults", enabled: "Enabled", disabled: "Disabled",
-      },
     },
     bundles: {
       validation: {
@@ -175,17 +165,16 @@ module.exports = {
       giftExpirySeconds: 259200,
       giftExpirySweep: { maximumOperations: 100, pageSize: 50 },
       giftExpiryScheduler: {
-        enabled: false, startNode: "DefaultDigitalGiftExpirySchedulerService.sweep", maximumBatches: 10,
-        target: { moduleName: "digitalCore", connectionName: "commerce", targetAuthority: { publication: "OPERATIONAL" },
+        enabled: false, maximumBatches: 10,
+        target: { moduleName: "digitalCore", targetAuthority: { publication: "OPERATIONAL" },
           apiVersion: "v0", apiName: "/internal/bundles/gifts/expire", timeoutMs: 60000, maxAttempts: 1 },
       },
       ownerAuthorityService: "DefaultDigitalBundleAuthorityService",
       certificatePageSize: 25,
-      profile: { connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" }, timeoutMilliseconds: 15000 },
+      profile: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMilliseconds: 15000 },
       componentProviders: { CERTIFICATE: "DefaultDigitalCertificateComponentService", REALIZED_CARBON: "DefaultDigitalCarbonComponentService" },
       carbon: {
-        qualified: false,
-        connectionName: "waste",
+        qualified: null,
         targetAuthority: { publication: "OPERATIONAL" },
         timeoutMilliseconds: 15000,
         maximumHoldingPages: 100,
@@ -195,24 +184,12 @@ module.exports = {
     },
     maximumCouponUnitsPerCheckout: 100,
     ownershipEvidence: {
-      enabled: false,
       callers: [],
-      bindingAdmission: {
-        enabled: false,
-        connectionName: null,
-        targetAuthority: null,
-      },
     },
     digitalOwnership: {
-      enabled: false,
+      enabled: null,
       qualified: false,
       timeoutMilliseconds: 15000,
-      owner: {
-        moduleName: null,
-        apiPrefix: null,
-        connectionName: null,
-        targetAuthority: null,
-      },
     },
     notifications: {
       presentation: { noExpiry: "No expiry" },
@@ -220,45 +197,20 @@ module.exports = {
       enabled: false,
       qualified: false,
       workspaceQualified: false,
-      connectionName: "communication",
       timeoutMilliseconds: 10000,
       recipientService: "DefaultDigitalCommerceNotificationRecipientService",
       recipientResolution: {
         qualified: false,
-        connectionName: null,
         timeoutMilliseconds: 10000,
         allowInsecureLoopback: false,
       },
       events: { PURCHASED: [], REFUNDED: [] },
-      workspace: {
-        title: "Order Notifications",
-        navigationLabel: "Order Notifications",
-        summary:
-          "Inspect original notification delivery evidence independently of order financial state.",
-        fields: {
-          kind: "Event",
-          expectedRevision: "Order revision",
-          confirmed: "Confirm retry",
-        },
-        commands: {
-          inspect: "Inspect Notification",
-          retry: "Retry Original Notification",
-        },
-      },
     },
     merchantRedemption: {
-      enabled: false,
+      enabled: null,
       providerService: "DefaultDigitalCommerceMerchantScreenProviderService",
       pricedProvider: { qualified: false },
-      storeScope: { enabled: false, qualified: false },
-      presentation: {
-        storeLabel: "Fulfillment outlet",
-        pricedSourceLabel: "Native basket reference",
-        itemSourceLabel: "Item fulfillment reference",
-        simulatedItemSourceLabel: "ITEM simulation reference",
-        mixedItemSourceLabel: "Basket or item fulfillment reference",
-        mixedSimulatedItemSourceLabel: "Basket or simulated fulfillment reference",
-      },
+      storeScope: { enabled: null, qualified: null },
     },
   },
   schemaPolicies: {
@@ -302,17 +254,94 @@ module.exports = {
 
   apiExposure: {
     categories: {
-      moduleInternal: { enabled: true },
       commerceBundleMaintenance: { enabled: false },
-      commerceOwnershipEvidence: { enabled: false },
-      commerceCouponAcquisitionEvidence: { enabled: false },
+      commerceOwnershipEvidence: { receiverSelectable: true },
+      commerceCouponAcquisitionEvidence: { receiverSelectable: true },
       commerceNotificationManagement: { enabled: false },
       commerceNotificationSources: { enabled: false },
-      commerceCustomer: {
-        enabled: true,
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      digitalCore: {
+        "digitalCore:bundleParticipantPermissions": {
+          "kind": "Digital bundle participant permissions",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "digitalCore:participantAccessGroups": {
+          "kind": "Digital bundle customer participation access",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "digitalCore:enterpriseParticipationAccess": {
+          "kind": "Internal capability definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "digitalCore:enterpriseRoles": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
-      commerceManagement: {
-        enabled: true,
+    },
+  },
+  backofficeFunctionalModuleActivationData: {
+    "modules": {
+      "nodics.commerce": {
+        "dataPackages": {
+          "$config": "keyed",
+          "key": "code",
+          "entries": [
+            {
+              "code": "digitalCore:couponReminderWorkflow",
+              "targetModule": "workflow"
+            },
+            {
+              "code": "digitalCore:couponReminderTrigger",
+              "targetModule": "workflow"
+            },
+            {
+              "code": "digitalCore:couponReminderSchedule",
+              "targetModule": "cronjob"
+            }
+          ]
+        }
+      }
+    }
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        digitalCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "bundleParticipantPermissions",
+              "participantAccessGroups",
+              "enterpriseParticipationAccess",
+              "enterpriseRoles",
+              "permissionCatalogue",
+              "participantReadAccess",
+              "participantTransactionAccess",
+              "enterpriseParticipationPermissions",
+              "accessGroups"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "couponReminderWorkflow",
+              "couponReminderTrigger",
+              "couponReminderSchedule"
+            ]
+          },
+        },
       },
     },
   },

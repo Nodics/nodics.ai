@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module digitalCore/test/digitalCommerceCheckoutContract.test
+ * @description Verifies the link between a Digital purchase and the individual coupon code reserved by
+ *   Promotion.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
+
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -148,11 +157,10 @@ test("Digital Commerce creates entitlements records delivery and reveals only th
     DefaultDigitalEntitlementService: {
       save: async (request) => {
         entitlements.push(request.model);
-        return { code: "SUC_SAVE", result: request.model };
+        return { code: "SUC_SAVE_00000", result: request.model };
       },
-      get: async (request) => ({
-        code: "SUC_GET",
-        result: entitlements.filter(
+      get: async (request) => {
+        const selectedRows = entitlements.filter(
           (item) =>
             item.tenant === request.query.tenant &&
             (!request.query.enterpriseCode ||
@@ -163,17 +171,18 @@ test("Digital Commerce creates entitlements records delivery and reveals only th
             (!request.query.providerCode ||
               item.providerCode === request.query.providerCode) &&
             (!request.query.status || item.status === request.query.status),
-        ),
-      }),
+        );
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
     },
     DefaultDigitalDeliveryService: {
-      get: async (request) => ({
-        code: "SUC_GET",
-        result: deliveries.filter((item) => item.code === request.query.code),
-      }),
+      get: async (request) => {
+        const selectedRows = deliveries.filter((item) => item.code === request.query.code);
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
       save: async (request) => {
         deliveries.push(request.model);
-        return { code: "SUC_SAVE", result: request.model };
+        return { code: "SUC_SAVE_00000", result: request.model };
       },
     },
     DefaultCouponSecureRevealService: {
@@ -352,9 +361,8 @@ test("Digital Commerce customer APIs list owned entitlements and reveal through 
       customer: { code: 'customer-1', loginId: 'customer-1' } }) },
     DefaultDigitalCommerceEntitlementService: entitlementService,
     DefaultDigitalEntitlementService: {
-      get: async (request) => ({
-        code: "SUC_GET",
-        result: entitlements.filter(
+      get: async (request) => {
+        const selectedRows = entitlements.filter(
           (item) =>
             item.tenant === request.query.tenant &&
             (!request.query.enterpriseCode ||
@@ -363,8 +371,9 @@ test("Digital Commerce customer APIs list owned entitlements and reveal through 
               item.ownerId === request.query.ownerId) &&
             (!request.query.code || item.code === request.query.code) &&
             (!request.query.status || item.status === request.query.status),
-        ),
-      }),
+        );
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
     },
     DefaultCouponSecureRevealService: {
       reveal: async (request) => ({
@@ -434,9 +443,8 @@ test("Digital Commerce claim redeem and reversal policies follow coupon benefit 
   const reversals = [];
   global.SERVICE = {
     DefaultDigitalEntitlementService: {
-      get: async (request) => ({
-        code: "SUC_GET",
-        result: entitlements.filter(
+      get: async (request) => {
+        const selectedRows = entitlements.filter(
           (item) =>
             item.tenant === request.query.tenant &&
             (!request.query.enterpriseCode ||
@@ -447,8 +455,9 @@ test("Digital Commerce claim redeem and reversal policies follow coupon benefit 
             (!request.query.ownerId ||
               item.ownerId === request.query.ownerId) &&
             (!request.query.status || item.status === request.query.status),
-        ),
-      }),
+        );
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
       update: async (request) => {
         const index = entitlements.findIndex(
           (item) => item.code === request.query.code,
@@ -458,19 +467,19 @@ test("Digital Commerce claim redeem and reversal policies follow coupon benefit 
           ...request.model,
         };
         return {
-          code: "SUC_UPDATE",
-          result: { acknowledged: true, matchedCount: 1 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         };
       },
     },
     DefaultDigitalReversalService: {
-      get: async (request) => ({
-        code: "SUC_GET",
-        result: reversals.filter((item) => item.code === request.query.code),
-      }),
+      get: async (request) => {
+        const selectedRows = reversals.filter((item) => item.code === request.query.code);
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
       save: async (request) => {
         reversals.push(request.model);
-        return { code: "SUC_SAVE", result: request.model };
+        return { code: "SUC_SAVE_00000", result: request.model };
       },
     },
     DefaultPromotionOperationService: {

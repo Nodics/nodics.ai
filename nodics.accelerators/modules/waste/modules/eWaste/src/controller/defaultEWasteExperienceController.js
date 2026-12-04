@@ -27,7 +27,7 @@ module.exports = {
       .then(() => SERVICE.DefaultEWasteAcceptanceReadinessService.readiness(request))
       .then((data) => ({ data }));
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then((result) => callback(null, result), callback);
   },
   /** Maps authorized assessment history reads. */
   impactHistory: function (request, callback) { return this.invoke('impactHistory', request, callback); },
@@ -83,7 +83,7 @@ module.exports = {
       authorization: http.headers?.authorization || request.authorization,
       payload: http.body || {}, query: http.query || {} })).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(result => callback(null, result)).catch(callback);
+    return promise.then(result => callback(null, result), callback);
   },
 
   /** Uses one trusted request mapper for domain routes. */
@@ -100,6 +100,8 @@ module.exports = {
   },
   /** Maps owned coupon reveal. */
   revealCoupon: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    request.httpResponse?.setHeader?.("Pragma", "no-cache");
     return this.invoke("revealCoupon", request, callback);
   },
   /** Maps confirmed listing creation. */
@@ -133,6 +135,16 @@ module.exports = {
   /** Maps marketplace composition. */
   marketplace: function (request, callback) {
     return this.invoke("marketplace", request, callback);
+  },
+  /** Revalidates checkout source using only the Store selector and original launch proof. */
+  checkoutChannelSource: function (request, callback) {
+    const { storeCode, proof } = request.httpRequest?.body || {};
+    const promise = Promise.resolve().then(() => {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+      return SERVICE.DefaultEWasteMarketplaceService.checkoutChannelSource({ ...request, payload: { storeCode, proof } });
+    }).then(data => ({ data }));
+    if (!callback) return promise;
+    return promise.then(result => callback(null, result), callback);
   },
   /** Maps purchase history. */
   purchases: function (request, callback) {

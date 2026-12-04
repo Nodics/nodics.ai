@@ -11,7 +11,9 @@
 
 "use strict";
 
-/** @module eWaste/test/eWasteRewardSettlementContract @description Verifies approval settles only immutable confirmed Rules evidence through Loyalty-owned wallet operations. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteRewardSettlementContract @description Verifies approval settles only immutable confirmed Rules evidence through Loyalty-owned wallet operations. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const service = require("../src/service/defaultEWasteExperienceService");
 const rewardOwner = require("../src/service/defaultEWasteRewardAssessmentOperationService");
@@ -87,9 +89,11 @@ service.store = () => store;
 global.SERVICE = { DefaultWastePersistenceService: store, DefaultEWasteRewardAssessmentOperationService: rewardOwner };
 service.remote = async (request, moduleName, connectionName, apiName, methodName, body) => {
   requests.push({ moduleName, connectionName, apiName, methodName, body });
-  if (apiName === "/wallets") return { code: "wallet-1" };
-  if (apiName === "/reward-earnings")
-    return { ledgerEntry: { code: "rewardLedgerEntry-1" } };
+  if (apiName === "/wallets") return { ...body, code: "wallet-1", status: "OPEN", active: true };
+  if (apiName === "/reward-earnings") {
+    assert.equal(request.idempotencyKey, body.idempotencyKey);
+    return { operation: "EARN", ledgerEntry: { ...body, code: "rewardLedgerEntry-1", amount: "200", entryType: "EARN" } };
+  }
   throw new Error("unexpected remote operation");
 };
 
@@ -151,11 +155,39 @@ service.remote = async (request, moduleName, connectionName, apiName, methodName
   await assert.rejects(service.settle({ tenant: "default" }, asset), /different asset/);
   store.one = originalOne;
 
+  const validRemote = service.remote;
+  for (const [path, patch] of [
+    ["/wallets", { ownerCode: "other" }], ["/wallets", { status: "CLOSED" }], ["/wallets", { tenant: "other" }],
+    ["/reward-earnings", { tenantCode: "other" }], ["/reward-earnings", { walletCode: "other" }],
+    ["/reward-earnings", { amount: "200.000000000000000001" }], ["/reward-earnings", { amount: " " }],
+    ["/reward-earnings", { sourceCode: "other" }], ["/reward-earnings", { targetCode: "other" }],
+    ["/reward-earnings", { programCode: "other" }], ["/reward-earnings", { entryType: "RESERVE" }],
+    ["/reward-earnings", { idempotencyKey: "other" }],
+  ]) {
+    const before = requests.length;
+    service.remote = async (...args) => {
+      const result = await validRemote(...args);
+      if (args[3] !== path) return result;
+      if (path === "/wallets") return { ...result, ...patch };
+      return { ...result, ledgerEntry: { ...result.ledgerEntry, ...patch } };
+    };
+    await assert.rejects(service.settle(request, asset), { code: "ERR_EWASTE_REWARD_SETTLEMENT_INVALID" });
+    assert.equal(requests.length - before, path === "/wallets" ? 1 : 2);
+    assert.equal(saved, result);
+  }
+  service.remote = validRemote;
+  for (const rewardAmount of [" ", "0x0", "1e-999", [], false, null]) {
+    store.one = async () => ({ ...assessment, rewardAmount });
+    const before = requests.length;
+    await assert.rejects(service.settle(request, asset), { code: "ERR_EWASTE_REWARD_OUTCOME_INVALID" });
+    assert.equal(requests.length, before);
+    assert.equal(saved, result);
+  }
   const zeroAssessment = { ...assessment, code: "ASSESSMENT_ZERO", rewardAmount: "0" };
   store.one = async () => zeroAssessment;
   const callsBeforeZero = requests.length;
   const zeroResult = await service.settle(
-    { tenant: "default" },
+    request,
     {
       ...asset,
       metadata: {

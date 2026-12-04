@@ -9,5 +9,11 @@
 
  */
 
-/** @module bidding/config/prescripts.js @description Reserves layered module lifecycle hooks. @layer config @owner bidding */
+/**
+ * @module bidding/config/prescripts.js
+ * @description Reserves layered module lifecycle hooks.
+ * @layer config
+ * @owner bidding
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

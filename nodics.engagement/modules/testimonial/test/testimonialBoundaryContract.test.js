@@ -14,6 +14,7 @@
  * @description Verifies that the implemented Testimonial package is documented and metadata-aligned.
  * @layer test
  * @owner testimonial
+ * @override Extend the testimonial test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const fs = require('fs');

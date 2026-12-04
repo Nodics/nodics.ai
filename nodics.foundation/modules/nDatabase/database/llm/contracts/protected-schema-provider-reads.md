@@ -147,3 +147,12 @@ query identity, old standard cache exclusion and mapped public channels.
 PATCH rejection. Mocked fixture executions and static syntax/documentation checks
 do not prove live provider privacy, distributed safety or installed acceptance.
 All source and installed qualification remains false pending the joint session.
+
+## Public provider scalar validation
+
+Domain redaction may ask `DefaultDatabaseConfigurationService.isSafePublicScalar`
+with the already resolved schema model. The database owner selects that model's
+provider and delegates scalar validation. A missing provider method refuses the
+value. MongoDB validates the exact ObjectId prototype and bounded own data in its
+model handler; domain modules must not import the MongoDB driver. This grants no
+additional read authority and does not replace domain field redaction.

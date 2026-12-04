@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/passwordOwnershipPipelineContract @description Isolates generated nested credential selector propagation using actual pipeline heads, generic wrappers, save/query steps and historical guards with in-memory persistence only. @layer test @owner profile */
+/**
+ * @module profile/test/passwordOwnershipPipelineContract
+ * @description Isolates generated nested credential selector propagation using actual pipeline heads,
+ *   generic wrappers, save/query steps and historical guards with in-memory persistence only.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -272,6 +279,7 @@ function fixture(guarded = true) {
     DefaultModelsSaveInitializerService: { ...bulk, LOG: logger },
     DefaultModelConcurrencyService: concurrency,
     DefaultProfileService: { getProfileModuleName: () => "profile" },
+    DefaultSchemaUtilityService: require(foundation + "nDatabase/database/src/service/schema/defaultSchemaUtilityService"),
     DefaultModelsUpdateInitializerService: { ...update, LOG: logger },
     DefaultModelSaveInitializerService: { ...single, LOG: logger },
     DefaultPrincipalSecurityStampGovernanceService: inventory,
@@ -337,7 +345,7 @@ function fixture(guarded = true) {
           matches(row, request.query),
         );
         return {
-          code: "SUC_GET_00000",
+          code: "SUC_FIND_00000",
           count: rows.length,
           result: lodash.cloneDeep(rows),
         };
@@ -1164,7 +1172,7 @@ test("registration checkpoint uses generated assignment CAS and source partial i
       assert.equal(request.options.skipItemCache, true);
       const found = rows.filter((row) => matches(row, request.query));
       return {
-        code: "SUC_GET_00000",
+        code: "SUC_FIND_00000",
         count: found.length,
         result: structuredClone(found),
       };
@@ -1284,6 +1292,7 @@ test("actual native principal finders bypass stale cached principals and resolve
     const f = fixture();
     const principal = {
       _id: "fresh-principal",
+      code: "current-principal",
       loginId: "admin",
       password: "password-admin",
       active: true,
@@ -1302,7 +1311,7 @@ test("actual native principal finders bypass stale cached principals and resolve
         assert.equal(request.options.recursive, true);
         assert.deepEqual(request.query, { code: { $in: ["currentGroup"] } });
         return {
-          code: "SUC_GET",
+          code: "SUC_FIND_00000",
           count: 1,
           result: [
             {
@@ -1319,7 +1328,7 @@ test("actual native principal finders bypass stale cached principals and resolve
       get: async (request) => {
         reads.push(request);
         return {
-          code: "SUC_GET",
+          code: "SUC_FIND_00000",
           count: 1,
           result: [
             request.options.skipItemCache
@@ -1781,7 +1790,7 @@ test("actual scope pre/post propagation advances native principal stamps while c
     await inventory.registerPreparedPrincipalUpdate(request);
     return {
       code: "SUC_UPD_00000",
-      result: { acknowledged: true, matchedCount: 1 },
+      result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
     };
   };
   SERVICE.DefaultPasswordService.get = async () => {

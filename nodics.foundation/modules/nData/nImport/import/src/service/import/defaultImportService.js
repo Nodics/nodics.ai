@@ -19,6 +19,8 @@ const path = require('path');
  * @owner import
  * @override Projects may override individual import operations while preserving tenant scope, diagnostics, trusted headers, and cleanup behavior.
  */
+const { importWorkTenant, importReleaseWorkTenant, finalizedImportInput } = require('../../utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -129,13 +131,9 @@ module.exports = {
     /** Builds the finalized-data processing request for a system import. */
     createSystemProcessRequest: function (request) {
         return {
-            tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+            tenant: importReleaseWorkTenant(request),
             importRun: request.importRun,
-            inputPath: {
-                rootPath: NODICS.getServerPath() + '/' + CONFIG.get('data').dataDirName + '/import',
-                dataType: request.dataType,
-                postFix: 'data'
-            }
+            inputPath: finalizedImportInput(request.outputPath, request.dataType)
         };
     },
 
@@ -164,25 +162,9 @@ module.exports = {
                             finalizer: success,
                             importRun: request.importRun
                         };
-                        let inputPath = {};
-                        if (request.outputPath && request.outputPath.rootPath) {
-                            inputPath = {
-                                rootPath: request.outputPath.rootPath,
-                                dataPath: request.outputPath.rootPath + '/data',
-                                successPath: request.outputPath.successPath || request.outputPath.rootPath + '/success',
-                                errorPath: request.outputPath.errorPath || request.outputPath.rootPath + '/error',
-                                dataType: 'local',
-                                postFix: 'data'
-                            };
-                        } else {
-                            inputPath = {
-                                rootPath: NODICS.getServerPath() + '/' + CONFIG.get('data').dataDirName + '/import',
-                                dataType: 'local',
-                                postFix: 'data'
-                            };
-                        }
+                        const inputPath = finalizedImportInput(request.outputPath, 'local');
                         SERVICE.DefaultImportService.processImportData({
-                            tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+                            tenant: importWorkTenant(request),
                             importRun: request.importRun,
                             inputPath: inputPath
                         }).then(success => {
@@ -216,7 +198,7 @@ module.exports = {
                 }
                 let result = { finalizer: success, importRun: request.importRun };
                 this.processImportData({
-                    tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+                    tenant: importWorkTenant(request),
                     importRun: request.importRun,
                     inputPath: {
                         rootPath: request.outputPath.rootPath,
@@ -244,7 +226,7 @@ module.exports = {
     },
 
     /** Imports one media-owned upload through a selected governed import definition. */
-    importMediaData: function (request) {
+    importMediaData: async function (request) {
         request = request || {};
         request.dataType = 'media';
         request.options = request.options || {};
@@ -299,7 +281,7 @@ module.exports = {
                         }
                     }
                     this.processImportData({
-                        tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+                        tenant: importWorkTenant(request),
                         importRun: request.importRun,
                         inputPath: {
                             rootPath: request.outputPath.rootPath,
@@ -394,8 +376,18 @@ module.exports = {
         let definition = rawSchema.definition || {};
         let allowedProperties = new Set(Object.keys(definition));
         let queryRequiredProperties = new Set(this.extractRequiredQueryProperties(header.query || {}));
+        // A generic file cannot write a field controlled by the owner during both creation and editing.
+        const backoffice = rawSchema.backoffice || {};
+        const form = backoffice.form || {};
+        const creation = backoffice.aggregateOperations?.[form.createOperation];
+        const managedOnCreate = creation?.enabled === true && creation.purpose === 'CREATE' &&
+            Array.isArray(form.managedCreateFields) ? form.managedCreateFields : [];
+        const protectedFields = new Set(managedOnCreate.filter(name => backoffice.fields?.[name]?.readOnly === true));
+        for (const name of allowedProperties) {
+            if (definition[name]?.readOnly === true) protectedFields.add(name);
+        }
         let requiredProperties = this.requiredSchemaProperties(definition)
-            .filter(propertyName => !queryRequiredProperties.has(propertyName));
+            .filter(propertyName => !queryRequiredProperties.has(propertyName) && !protectedFields.has(propertyName));
         const identityFields = [...queryRequiredProperties];
         const identityRows = new Map();
         Object.keys(models).forEach((recordKey, index) => {
@@ -435,7 +427,7 @@ module.exports = {
                         rowNumber: index + 1,
                         tenant: request && request.tenant
                     }));
-                } else if (definition[propertyName]?.readOnly === true) {
+                } else if (protectedFields.has(propertyName)) {
                     errors.push(this.createFinalizedValidationError({
                         code: 'ERR_IMP_VALIDATE_00012',
                         message: 'The selected model manages "' + propertyName + '".',

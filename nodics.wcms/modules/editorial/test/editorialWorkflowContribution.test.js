@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/editorialWorkflowContribution @description Verifies neutral destination-qualified graphs through nImport inspection and Process validation. @layer test @owner editorial */
+/**
+ * @module editorial/test/editorialWorkflowContribution
+ * @description Verifies neutral destination-qualified graphs through nImport inspection and Process
+ *   validation.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
@@ -71,7 +78,7 @@ test('Process operator inspection qualifies the actual Editorial release through
         DefaultProcessDefinitionService: { get: async request => {
             assert.equal(request.tenant, 'tenantA');
             assert.equal(request.authData.loginId, 'operator');
-            return { result: [] };
+            return { code: "SUC_FIND_00000", count: 0, result: [] };
         } }
     };
     const request = { tenant: 'tenantA', authData: { loginId: 'operator' },

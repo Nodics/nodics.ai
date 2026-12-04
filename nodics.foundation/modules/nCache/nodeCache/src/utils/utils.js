@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCache/nodeCache/src/utils/utils
- * @description Provides shared nCache utility exports for utils.
- * @layer utils
- * @owner nCache
+ * @description Reserves the extension point for nodeCache utility functions. This file contributes no entries.
+ * @layer module
+ * @owner nodeCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

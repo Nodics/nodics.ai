@@ -9,6 +9,9 @@
 
  */
 "use strict";
+
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const { applicationCode } = require("../utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 /** @module eWaste/service/defaultEWasteListingHandoffService
  * @description Reads seller-approved retained listing intent for scoped moderators and independently admitted Product owners; never authors, approves or activates another owner's records.
@@ -17,8 +20,8 @@ const { isDeepStrictEqual } = require("node:util");
  */
 module.exports = {
   /** Returns the inert handoff selection and bounded paging policy. */
-  settings: function () {
-    return CONFIG.get("eWaste")?.marketplace?.listingHandoff || {};
+  settings: function (tenant) {
+    return CONFIG.get("eWaste", tenant)?.marketplace?.listingHandoff || {};
   },
   /** Throws only fixed registered owner diagnostics. */
   fail: function (suffix) {
@@ -74,14 +77,13 @@ module.exports = {
     );
   },
   /** Admits the original human moderator or private read-only runtime before any storage/transport read. */
-  pin: function (request, privateRead = false) {
+  pin: async function (request, privateRead = false) {
     const scope = this.scope(request),
       a = request.authData,
-      policy = this.settings();
+      policy = this.settings(scope.tenant);
     if (
-      policy.enabled !== true ||
-      !this.identifier(CONFIG.get("eWaste")?.applicationCode) ||
-      !this.identifier(CONFIG.get("eWaste")?.marketplace?.storeCode)
+      policy.enabled === false ||
+      !this.identifier(applicationCode(CONFIG.get("eWaste", request.tenant)))
     )
       this.fail("OWNER_UNAVAILABLE");
     if (privateRead) {
@@ -106,25 +108,46 @@ module.exports = {
       !this.granted(request, "waste.marketplace.moderate")
     )
       this.fail("FORBIDDEN");
-    return {
+    const pin = {
       scope,
       privateRead,
       auth: structuredClone(a),
       policy: structuredClone(policy),
-      config: structuredClone(CONFIG.get("eWaste")),
+      config: structuredClone(CONFIG.get("eWaste", request.tenant)),
       input: structuredClone({
         body: request.httpRequest?.body,
         query: request.query,
         code: request.code,
       }),
     };
+    pin.storeCode = await this.marketplaceStore(request);
+    this.checkScope(request, pin);
+    return pin;
+  },
+  /** Uses the same governed Store as the public marketplace. */
+  marketplaceStore: async function (request) {
+    let binding;
+    try {
+      binding = await SERVICE.DefaultEWasteMarketplaceService.readBinding(request);
+    } catch {
+      this.fail("OWNER_UNAVAILABLE");
+    }
+    if (!this.identifier(binding?.storeCode) || (binding.listingHandoff ?? this.settings(request.tenant)).enabled !== true)
+      this.fail("OWNER_UNAVAILABLE");
+    return binding.storeCode;
   },
   /** Retires changed authority, input or owner selection across every asynchronous boundary. */
-  check: function (request, pin) {
+  check: async function (request, pin) {
+    this.checkScope(request, pin);
+    if (await this.marketplaceStore(request) !== pin.storeCode) this.fail("OWNER_UNAVAILABLE");
+    this.checkScope(request, pin);
+  },
+  /** Verifies the original signed request without taking any persistence authority. */
+  checkScope: function (request, pin) {
     this.scope(request);
     if (
       !isDeepStrictEqual(request.authData, pin.auth) ||
-      !isDeepStrictEqual(CONFIG.get("eWaste"), pin.config) ||
+      !isDeepStrictEqual(CONFIG.get("eWaste", pin.scope.tenant), pin.config) ||
       !isDeepStrictEqual(
         {
           body: request.httpRequest?.body,
@@ -164,16 +187,18 @@ module.exports = {
     input,
     check = () => {},
   ) {
-    const config = structuredClone(CONFIG.get("eWaste")),
+    const config = structuredClone(CONFIG.get("eWaste", request.tenant)),
       target = config?.targetAuthorities?.[connectionName];
     if (connectionName !== "commerceStaged" || moduleName !== "product" ||
         target?.publication !== "STAGED" || Object.entries(target).some(([key, value]) =>
           !["publication", "server", "environment"].includes(key) || typeof value !== "string" ||
           !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) this.fail("OWNER_UNAVAILABLE");
-    check();
+    await check();
     let value;
     try {
       value = await SERVICE.DefaultModuleService.invokeModule({
+        secureTransport: { required: true },
+        followRedirects: false,
         local: false,
         moduleName,
         connectionName,
@@ -189,22 +214,10 @@ module.exports = {
     } catch (_) {
       this.fail("OWNER_UNAVAILABLE");
     }
-    check();
-    if (!isDeepStrictEqual(CONFIG.get("eWaste"), config))
+    await check();
+    if (!isDeepStrictEqual(CONFIG.get("eWaste", request.tenant), config))
       this.fail("OWNER_UNAVAILABLE");
-    for (let depth = 0; depth < 6 && value; depth++) {
-      if (
-        value.error ||
-        value.success === false ||
-        value.acknowledged === false ||
-        /^ERR_/.test(value.code || "") ||
-        (value.errors && (!Array.isArray(value.errors) || value.errors.length))
-      )
-        this.fail("OWNER_UNAVAILABLE");
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else break;
-    }
+    value = confirmedModuleResponsePayload(value, 6);
     if (
       !value ||
       value.contractVersion !== 1 ||
@@ -258,13 +271,13 @@ module.exports = {
   },
   /** Pins supported active Waste policy records at original request capture, without exposing their private records. */
   policyPins: async function (request, policy, check = () => {}) {
-    check();
+    await check();
     const policies = await SERVICE.DefaultEWasteDigitalSaleService.policies(
       request,
       policy,
       policy,
     );
-    check();
+    await check();
     if (
       policies.transfer.metadata?.digitalOwnership?.refund !==
         "ORIGINAL_TRANSFER_REVERSAL_ONLY_BEFORE_ONWARD_TRANSFER" ||
@@ -277,43 +290,17 @@ module.exports = {
   },
   /** Strict generated reads remain within the canonical Waste persistence boundary and verified tenant partition. */
   rows: async function (request, schema, query, page, limit, check = () => {}) {
-    check();
-    const store = SERVICE.DefaultWastePersistenceService;
-    const envelope = {
-      ...store.context(request),
-      query: structuredClone(query),
-      options: { recursive: false, skipItemCache: true },
-      searchOptions: { pageSize: limit, pageNumber: page, sort: { code: 1 } },
-    };
-    let response;
+    await check();
+    let result;
     try {
-      response = await store.repository(schema).get(envelope);
+      result = await SERVICE.DefaultWastePersistenceService.page(schema, request, query, page, limit);
     } catch (_) {
       this.fail("OWNER_UNAVAILABLE");
     }
-    check();
-    if (
-      envelope.tenant !== request.tenant ||
-      !/^SUC_/.test(response?.code || "") ||
-      response.error ||
-      response.success === false ||
-      response.acknowledged === false ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      !Number.isSafeInteger(response.count) ||
-      response.count < 0 ||
-      !Array.isArray(response.result) ||
-      response.result.length !==
-        Math.min(limit, Math.max(0, response.count - (page - 1) * limit)) ||
-      response.result.some(
-        (row, i, rows) =>
-          !this.identifier(row?.code) ||
-          (row.tenant !== undefined && row.tenant !== request.tenant) ||
-          (i && rows[i - 1].code >= row.code),
-      )
-    )
+    await check();
+    if (result.items.some((row, i, rows) => !this.identifier(row.code) || (i && rows[i - 1].code >= row.code)))
       this.fail("OWNER_UNAVAILABLE");
-    return { items: structuredClone(response.result), total: response.count };
+    return { items: result.items, total: result.total };
   },
   /** Validates retained v2 intent; historical unknown terms are never backfilled from today's configuration. */
   intent: function (asset) {
@@ -421,7 +408,7 @@ module.exports = {
     return result.items[0];
   },
   /** Projects content-free reconciliation evidence; a held request never advertises relisting or an absence proof. */
-  reconciliationView: function (asset) {
+  reconciliationView: function (asset, tenant) {
     const receipt = asset.metadata?.listingReconciliation;
     if (receipt && (receipt.contractVersion !== 1 || receipt.state !== "RECONCILING" ||
       receipt.requestDisposition !== "WITHDRAWN" || receipt.economicEffects !== "UNKNOWN" ||
@@ -438,7 +425,7 @@ module.exports = {
       originalRevision: receipt?.command?.expectedRevision ?? asset.revision,
       originalSnapshotDigest: receipt?.command?.snapshotDigest || this.digest(asset),
       requiredOwnerChecks: ["PRODUCT_SOURCE_AND_PUBLICATION", "DIGITAL_BINDINGS_AND_ENTITLEMENTS", "ORDERS_AND_CHECKOUT", "INVENTORY_RESERVATIONS", "CROSS_OWNER_WRITER_FENCE"],
-      canWithdraw: this.settings().reconciliation?.enabled === true && !receipt &&
+      canWithdraw: this.settings(tenant).reconciliation?.enabled === true && !receipt &&
         asset.metadata?.listingIntent?.contractVersion !== 2 && !asset.metadata?.pendingTransferCode &&
         !asset.metadata?.pendingRefundCode && asset.ownerRef?.module === "profile" &&
         asset.ownerRef.schema === "customer" && !!asset.ownerRef.code && isDeepStrictEqual(asset.ownerRef, asset.digitalOwnerRef),
@@ -446,12 +433,12 @@ module.exports = {
   },
   /** Inspects a legacy request without assuming external effects are absent or issuing publication proof. */
   reconciliation: async function (request) {
-    const pin = this.pin(request);
-    return this.reconciliationView(await this.reconciliationAsset(request, pin));
+    const pin = await this.pin(request);
+    return this.reconciliationView(await this.reconciliationAsset(request, pin), pin.scope.tenant);
   },
   /** Records an explicit scoped staff withdrawal with retained audit and original-key recovery; no external cancellation or automatic relisting. */
   reconcile: async function (request) {
-    const pin = this.pin(request), input = request.httpRequest?.body;
+    const pin = await this.pin(request), input = request.httpRequest?.body;
     if (pin.policy.reconciliation?.enabled !== true) this.fail("OWNER_UNAVAILABLE");
     if (!input || Array.isArray(input) || Object.keys(input).sort().join() !==
       "confirmed,contractVersion,expectedRevision,idempotencyKey,reason,snapshotDigest" ||
@@ -470,16 +457,16 @@ module.exports = {
     if (!this.identifier(command.actor.code)) this.fail("FORBIDDEN");
     const asset = await this.reconciliationAsset(request, pin);
     const revalidate = async () => {
-      this.check(request, pin);
+      await this.check(request, pin);
       const current = await this.reconciliationAsset(request, pin);
       if (!isDeepStrictEqual(current, asset)) this.fail("PROOF_REQUIRED");
       return structuredClone(command);
     };
     await SERVICE.DefaultWasteDigitalListingOperationService.holdLegacyRequest(request, command, revalidate);
-    this.check(request, pin);
+    await this.check(request, pin);
     const saved = await this.reconciliationAsset(request, pin);
     if (!isDeepStrictEqual(saved.metadata?.listingReconciliation?.command, command)) this.fail("PROOF_REQUIRED");
-    return this.reconciliationView(saved);
+    return this.reconciliationView(saved, pin.scope.tenant);
   },
   /** Accepts only the exact six readonly proof selectors, with fresh asset revision distinct from retained request revision. */
   selectors: function (input) {
@@ -530,7 +517,7 @@ module.exports = {
   },
   /** Independently authenticates original runtime/business admission and freshly verifies exact saved intent and Store placement. */
   proof: async function (request) {
-    const pin = this.pin(request, true),
+    const pin = await this.pin(request, true),
       p = this.selectors(request.httpRequest?.body),
       check = () => this.check(request, pin);
     if (Object.keys(request.query || {}).length) this.fail("PROOF_REQUIRED");
@@ -550,7 +537,7 @@ module.exports = {
       asset.metadata?.pendingTransferCode ||
       asset.metadata?.pendingRefundCode ||
       i.tenant !== request.tenant ||
-      i.applicationCode !== pin.config.applicationCode ||
+      i.applicationCode !== applicationCode(pin.config) ||
       asset.revision !== p.expectedRevision ||
       p.listingKey !== i.listingKey ||
       p.intentDigest !== this.digest(i) ||
@@ -558,7 +545,7 @@ module.exports = {
     )
       this.fail("PROOF_REQUIRED");
     const sale = SERVICE.DefaultEWasteDigitalSaleService;
-    const r = sale.authority(
+    const r = await sale.authority(
       {
         tenant: request.tenant,
         authData: request.authData,
@@ -568,12 +555,12 @@ module.exports = {
       },
       "waste.asset.listing.intent.read",
     );
-    check();
-    sale.recheckAuthority(r);
-    const fresh = await this.storeContext(request, p.storeCode, () => {
-      check();
-      sale.recheckAuthority(r);
-    });
+    const checkScope = async () => {
+      await sale.recheckAuthority(r);
+      await check();
+    };
+    await checkScope();
+    const fresh = await this.storeContext(request, p.storeCode, checkScope);
     if (
       !isDeepStrictEqual(fresh, {
         storeContext: i.storeContext,
@@ -587,7 +574,7 @@ module.exports = {
       { code: p.assetCode, active: true },
       1,
       2,
-      check,
+      checkScope,
     );
     if (after.total !== 1 || !isDeepStrictEqual(after.items[0], asset))
       this.fail("PROOF_REQUIRED");
@@ -598,7 +585,7 @@ module.exports = {
     const access = SERVICE.DefaultWasteOperationalAccessService,
       check = () => this.check(request, pin);
     const query = await access.scopeQuery(request, "waste.review.queue.read");
-    check();
+    await check();
     const maximum = pin.policy.maximumInspectorSources;
     if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 10000)
       this.fail("OWNER_UNAVAILABLE");
@@ -608,7 +595,7 @@ module.exports = {
       {
         $and: [
           query,
-          { "sourceContext.applicationCode": pin.config.applicationCode },
+          { "sourceContext.applicationCode": applicationCode(pin.config) },
         ],
       },
       1,
@@ -624,7 +611,7 @@ module.exports = {
   readScope: async function (request, pin) {
     const context = await this.storeContext(
       request,
-      pin.config.marketplace?.storeCode,
+      pin.storeCode,
       () => this.check(request, pin),
     );
     if (pin.scope.enterpriseCode === context.storeContext.enterpriseCode)
@@ -632,7 +619,7 @@ module.exports = {
         context,
         query: {
           "metadata.listingIntent.contractVersion": 2,
-          "metadata.listingIntent.applicationCode": pin.config.applicationCode,
+          "metadata.listingIntent.applicationCode": applicationCode(pin.config),
           "metadata.listingIntent.storeContext.code": context.storeContext.code,
           "metadata.listingIntent.storeContext.enterpriseCode":
             context.storeContext.enterpriseCode,
@@ -657,7 +644,7 @@ module.exports = {
     const matches =
       i &&
       i.tenant === request.tenant &&
-      i.applicationCode === CONFIG.get("eWaste").applicationCode &&
+      i.applicationCode === applicationCode(CONFIG.get("eWaste", request.tenant)) &&
       isDeepStrictEqual(scope.context, {
         storeContext: i.storeContext,
         authoringContext: i.authoringContext,
@@ -728,11 +715,11 @@ module.exports = {
     };
   },
   /** Projects only fixed module-owned view copy; optional authoring copy never supplies authorization or execution authority. */
-  describe: function (request) {
-    this.pin(request);
+  describe: async function (request) {
+    await this.pin(request);
     if (Object.keys(request.query || {}).length) this.fail("PROOF_REQUIRED");
     const view =
-      CONFIG.get("waste")?.listingWorkspace?.views?.["ewaste.listingRequests"];
+      CONFIG.get("waste", request.tenant)?.listingWorkspace?.views?.["ewaste.listingRequests"];
     const labels = [
       "title",
       "refresh",
@@ -818,7 +805,7 @@ module.exports = {
   },
   /** Returns a versioned Store-scoped queue with authorization applied before generated paging/counting. */
   queue: async function (request) {
-    const pin = this.pin(request),
+    const pin = await this.pin(request),
       q = request.query || {},
       check = () => this.check(request, pin);
     if (Object.keys(q).some((k) => !["page", "limit"].includes(k)))
@@ -838,7 +825,7 @@ module.exports = {
     )
       this.fail("PROOF_REQUIRED");
     const scope = await this.readScope(request, pin);
-    check();
+    await check();
     const result = await this.rows(
       request,
       "wasteAsset",
@@ -866,7 +853,7 @@ module.exports = {
   },
   /** Resolves one same-identity detail and independent Product source evidence; absence is qualified only by that owner. */
   detail: async function (request) {
-    const pin = this.pin(request),
+    const pin = await this.pin(request),
       check = () => this.check(request, pin);
     if (
       !this.identifier(request.code) ||
@@ -908,7 +895,7 @@ module.exports = {
         check,
       );
     } catch (_) {
-      check();
+      await check();
       return {
         ...dto,
         state: "OWNER_UNAVAILABLE",

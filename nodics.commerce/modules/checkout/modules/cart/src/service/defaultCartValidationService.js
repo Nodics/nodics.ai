@@ -10,8 +10,16 @@
  */
 
 'use strict';
+const { cartOwnerDecisionMatches } = require('../utils/utils');
+const exactAmount = require('../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount');
 
-/** @module cart/src/service/defaultCartValidationService @description Performs non-mutating Cart validation before every customer-visible calculation. @layer service @owner cart */
+/**
+ * @module cart/src/service/defaultCartValidationService
+ * @description Performs non-mutating Cart validation before every customer-visible calculation.
+ * @layer service
+ * @owner cart
+ * @override A later active module can extend DefaultCartValidationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Builds a validation reason. @param {string} code Reason code. @param {Object} entry Cart entry. @param {Object} details Additional details. @returns {Object} Reason. */
     reason: function (code, entry, details) {
@@ -20,13 +28,21 @@ module.exports = {
     /** Validates one cart entry without reserving stock or digital units. @param {Object} cart Cart. @param {Object} entry Cart entry. @param {Object} ports Owner read ports. @returns {Promise<Object>} Entry validation result. */
     validateEntry: async function (cart, entry, ports) {
         const blockingReasons = [];
-        const quantity = Number(entry && entry.quantity || 0);
+        const quantity = entry?.quantity;
+        let validQuantity = false;
+        if (typeof quantity === 'string' && Number.isFinite(Number(quantity))) {
+            try { validQuantity = exactAmount.parse(quantity).units > 0n; }
+            catch { /* An invalid stored quantity remains an editable Cart validation reason. */ }
+        }
         if (!entry || !entry.productCode || !entry.sku) blockingReasons.push(this.reason('MISSING_PRODUCT_OR_SKU', entry));
-        if (!Number.isFinite(quantity) || quantity <= 0) blockingReasons.push(this.reason('INVALID_QUANTITY', entry, { quantity: entry && entry.quantity }));
+        if (!validQuantity) blockingReasons.push(this.reason('INVALID_QUANTITY', entry, { quantity: entry && entry.quantity }));
         let availability;
-        if (blockingReasons.length === 0 && ports && typeof ports.inventory === 'function') {
+        if (blockingReasons.length === 0) {
+            if (typeof ports?.inventory !== 'function') throw new Error('Cart Inventory owner is unavailable');
             availability = await ports.inventory({ tenant: cart.tenant, enterpriseCode: cart.enterpriseCode, ownerId: cart.ownerId, cartCode: cart.code, entryCode: entry.code, productCode: entry.productCode, variantCode: entry.variantCode, sku: entry.sku, quantity: entry.quantity, storeCode: cart.storeCode });
-            if (!availability || availability.available !== true) blockingReasons.push(this.reason('STOCK_UNAVAILABLE', entry, { inventoryStrategy: availability && (availability.inventoryStrategy || availability.strategy) }));
+            if (typeof availability?.available !== 'boolean' || !cartOwnerDecisionMatches(cart, availability))
+                throw new Error('Inventory availability decision is unavailable');
+            if (!availability.available) blockingReasons.push(this.reason('STOCK_UNAVAILABLE', entry, { inventoryStrategy: availability && (availability.inventoryStrategy || availability.strategy) }));
         }
         return {
             entryCode: entry && entry.code,

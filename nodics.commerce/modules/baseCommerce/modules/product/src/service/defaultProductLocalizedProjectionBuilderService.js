@@ -14,19 +14,24 @@ const crypto = require('node:crypto');
 /** @module product/service/defaultProductLocalizedProjectionBuilderService @description Builds deterministic locale-specific Product search records. @layer service @owner product @override Later modules may replace payload projection while preserving tenant/store/locale identity. */
 module.exports = {
     /** Builds one tenant, Product, Store, and locale scoped search projection. */
-    build: function (request, input) {
+    build: function (request, input, resolveCategoryCodes) {
         if (!request || !request.tenant || !input || !input.product || input.product.tenant !== request.tenant || !input.storeCode) {
             throw new Error('Tenant-scoped Product and Store are required');
         }
         let projectedAt = request.now ? new Date(request.now) : new Date();
-        let resolved = SERVICE.DefaultProductLocalizationPolicyService.resolve(request, input.localizations, input.locale);
+        const policy = SERVICE.DefaultProductLocalizationPolicyService;
+        let resolved = policy.resolve(request, policy.productRows(request, input.product, input.localizations), input.locale);
         if (!resolved.value) throw new Error('Ready Product localization is required for search projection');
         let localized = resolved.value;
+        const localizedCodes = localized.classificationValues?.categoryCodes;
+        let categoryCodes = input.categoryCodes || (Array.isArray(localizedCodes) ? localizedCodes : []);
+        if (!input.categoryCodes && resolveCategoryCodes) categoryCodes = resolveCategoryCodes([localized]);
         let payload = { code: input.product.code, name: localized.name, description: localized.description,
             slug: localized.slug, seo: localized.seo, localizedAttributes: localized.attributes,
             media: localized.media || {},
             classificationValues: localized.classificationValues,
-            categoryCodes: input.categoryCodes || [], variantCodes: input.variantCodes || [] };
+            categoryCodes: categoryCodes,
+            variantCodes: input.variantCodes || [] };
         if (Array.isArray(input.variants) && input.variants.length > 0) {
             payload.variantSkuMap = input.variants.reduce((map, variant) => {
                 if (variant && variant.code && variant.sku) map[variant.code] = variant.sku;

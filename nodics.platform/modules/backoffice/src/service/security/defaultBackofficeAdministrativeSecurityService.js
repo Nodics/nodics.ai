@@ -16,6 +16,8 @@
  * @owner backoffice
  * @override Projects may replace policy while preserving fail-closed identity, tenant, bounded-abuse, and redaction contracts.
  */
+const bounds = require('../../utils/operationBounds');
+
 module.exports = {
     _counters: new Map(),
     _inflight: new Map(),
@@ -59,16 +61,14 @@ module.exports = {
     },
     /** Rejects service identities, missing principals, and cross-tenant administrative requests. */
     validate: function (request) {
-        let policy = this.getConfiguration();
         let auth = request && request.authData || {};
         let principal = this.getPrincipal(request);
-        if (policy.rejectServiceTokens !== false &&
-            (auth.tokenType === 'service' || auth.principalType === 'service' || Boolean(auth.serviceId))) {
+        if (auth.tokenType === 'service' || auth.principalType === 'service' || auth.serviceId || auth.runtimeScope) {
             this._metrics.rejected++;
             this.audit(request, 'rejected', 'SERVICE_IDENTITY_FORBIDDEN', 'authorize');
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Service identities cannot perform BackOffice administration');
         }
-        if (policy.requirePrincipal !== false && !principal) {
+        if (!principal) {
             this._metrics.rejected++;
             this.audit(request, 'rejected', 'PRINCIPAL_REQUIRED', 'authorize');
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Administrative principal is required');
@@ -83,7 +83,10 @@ module.exports = {
     /** Resolves a caller-supplied idempotency key without retaining authorization headers. */
     getIdempotencyKey: function (request) {
         let headers = request && (request.headers || request.httpRequest && request.httpRequest.headers) || {};
-        return String(headers['idempotency-key'] || headers['Idempotency-Key'] || '').slice(0, 256);
+        const value = headers['idempotency-key'] || headers['Idempotency-Key'] || '';
+        if (typeof value !== 'string' || value.length > 256)
+            throw new CLASSES.NodicsError('ERR_BOF_00000', 'Invalid refresh idempotency key');
+        return value;
     },
     /** Removes expired bounded counters and completed idempotency results. */
     cleanup: function () {
@@ -96,9 +99,13 @@ module.exports = {
         let context = this.validate(request);
         this.cleanup();
         let policy = this.getConfiguration();
-        let scope = [context.tenant || 'default', context.principalId, moduleName].join(':');
+        if (!bounds.valid(policy.refreshWindowMs) ||
+            !['refreshMaxPerWindow', 'maxIdempotencyEntries', 'idempotencyTtlMs'].every(key => bounds.valid(policy[key], 0))) {
+            throw new CLASSES.NodicsError('ERR_BOF_00000', 'BackOffice refresh policy is invalid');
+        }
+        const scope = JSON.stringify([context.tenant || 'default', context.principalId, moduleName]);
         let suppliedKey = this.getIdempotencyKey(request);
-        let idempotencyKey = suppliedKey ? scope + ':' + suppliedKey : '';
+        let idempotencyKey = suppliedKey ? JSON.stringify([scope, suppliedKey]) : '';
         if (idempotencyKey && this._results.has(idempotencyKey)) {
             this._metrics.idempotentResultReuses++;
             return Promise.resolve(this._results.get(idempotencyKey).result);
@@ -109,18 +116,18 @@ module.exports = {
         }
         let now = Date.now();
         let counter = this._counters.get(scope);
-        if (!counter || counter.resetAt <= now) counter = { count: 0, resetAt: now + Number(policy.refreshWindowMs || 60000) };
+        if (!counter || counter.resetAt <= now) counter = { count: 0, resetAt: now + policy.refreshWindowMs };
         counter.count++;
         this._counters.set(scope, counter);
-        if (counter.count > Number(policy.refreshMaxPerWindow || 5)) {
+        if (counter.count > policy.refreshMaxPerWindow) {
             this._metrics.throttled++;
             this.audit(request, 'throttled', 'REFRESH_RATE_LIMITED', 'refresh');
             throw new CLASSES.NodicsError('ERR_RTR_00004', 'BackOffice refresh rate limit exceeded');
         }
         let promise = Promise.resolve().then(executor).then(result => {
             if (idempotencyKey) {
-                this._results.set(idempotencyKey, { result: result, expiresAt: Date.now() + Number(policy.idempotencyTtlMs || 60000) });
-                let max = Number(policy.maxIdempotencyEntries || 1000);
+                this._results.set(idempotencyKey, { result: result, expiresAt: Date.now() + policy.idempotencyTtlMs });
+                let max = policy.maxIdempotencyEntries;
                 while (this._results.size > max) this._results.delete(this._results.keys().next().value);
             }
             return result;

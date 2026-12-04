@@ -8,6 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+/**
+ * @module nTooling/test/generatedRuntimeDriverContract.test
+ * @description Covers the case “independent server schema customization is materialized and temporary output is cleaned on success/failure”.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

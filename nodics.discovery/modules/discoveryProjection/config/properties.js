@@ -9,15 +9,20 @@
 
  */
 
-/** @module discoveryProjection/config/properties @description Defines Discovery projection access policies. @layer config @owner discoveryProjection */
+/**
+ * @module discoveryProjection/config/properties
+ * @description Defines Discovery projection access policies.
+ * @layer config
+ * @owner discoveryProjection
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryProjection defaults remain the base.
+ */
 module.exports = {
   // Declare ownership without overriding existing unknown-category exposure policy.
-  apiExposure: { categories: { moduleInternal: { inheritUnknown: true } } },
-    discovery: { projection: { retirement: { authorityDefaults: { moduleName: null, serviceName: null, operationName: 'validateRetirementAuthority', apiName: '/internal/discovery/retirement-authority', targetAuthority: { publication: {$config: 'context', name: 'publication'} } }, receiptTargetAuthority: { publication: {$config: 'context', name: 'publication'}, server: null, environment: null } }, targetAuthority: { publication: {$config: 'context', name: 'publication'}, server: null, environment: null } } },
+    discovery: { projection: { retirement: { authorityDefaults: { operationName: 'validateRetirementAuthority', apiName: '/internal/discovery/retirement-authority', targetAuthority: { publication: {$config: 'context', name: 'publication'} } }, receiptTargetAuthority: { publication: {$config: 'context', name: 'publication'} } }, targetAuthority: { publication: {$config: 'context', name: 'publication'} } } },
   // Search participation follows this capability, independently of runtime role labels.
   search: { discoveryProjection: { options: { enabled: true } } },
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "discoveryProjection": {
                 "serviceNames": {

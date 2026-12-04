@@ -12,10 +12,12 @@
 'use strict';
 /**
  * @module wasteReward/test/wasteMaterialValueNativePersistenceAcceptance
- * @description Opt-in native material-value assessment, payment intent, Loyalty handoff idempotency and restart recovery.
- * Valuation, payment and Loyalty ports are explicitly synthetic and qualify only Waste owner persistence and recovery.
+ * @description Opt-in native material-value assessment, payment intent, Loyalty handoff idempotency and
+ *   restart recovery. Valuation, payment and Loyalty ports are explicitly synthetic and qualify only Waste
+ *   owner persistence and recovery.
  * @layer test
  * @owner wasteReward
+ * @override Extend the wasteReward test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -76,6 +78,7 @@ test('native Material value: payment-gated reward recovers one frozen earning af
     Object.assign(SERVICE, {
         DefaultWasteMaterialValueAssessmentService: assessment,
         DefaultWasteMaterialValueSettlementService: settlement,
+        DefaultRuntimeReceiverApprovalService: require('./repositoryFixture').absentReceiverApprovals,
         DefaultSecuredRequestPipelineService: {
             getGrantedPermissions: input => input.authData.permissions || [],
             isPermissionGranted: (permission, granted) => granted.includes(permission),

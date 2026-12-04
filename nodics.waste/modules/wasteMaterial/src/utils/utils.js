@@ -12,7 +12,7 @@
 /**
  * @module wasteMaterial/utils/utils
  * @description Reserved utils contribution registry for wasteMaterial.
- * @layer utils
+ * @layer module
  * @owner wasteMaterial
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

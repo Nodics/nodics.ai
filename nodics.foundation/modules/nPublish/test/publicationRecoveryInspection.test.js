@@ -9,7 +9,13 @@
 
  */
 
-/** @module nPublish/test/publicationRecoveryInspection @description Qualifies nonpersistent operator eligibility, declared transports and independent BackOffice permission filtering without invoking lifecycle mutations or granting approval. @layer test @owner nPublish */
+/**
+ * @module nPublish/test/publicationRecoveryInspection
+ * @description Qualifies nonpersistent operator eligibility, declared transports and independent BackOffice permission filtering without invoking lifecycle mutations or granting approval.
+ * @layer test
+ * @owner publish
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the publish owner checks.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const lifecycle = require('../src/service/defaultPublicationLifecycleService');
 function fixture(t) {
@@ -54,6 +60,22 @@ test('validation and activation failures offer only ordinary retry while termina
         f.record.state = state; assert.deepEqual((await f.inspect()).operatorOperations, []);
     }
 });
+test('declined target command and activation evidence cannot confirm the original operation', t => {
+    const { record, provider } = fixture(t);
+    const proof = lifecycle.captureTargetCommand(record, 'ROLLBACK');
+    const receipt = { ...proof, targetVersion: record.previousOnlineVersion, affected: 1 };
+    const target = { version: record.targetVersion, receipt: { operationKey: record.activationOperation.key,
+        publicationCode: record.code, sourceVersion: record.sourceVersion, targetVersion: record.targetVersion, previousOnlineVersion: null } };
+    for (const denial of [{ failed: true }, { errors: ['denied'] }, { acknowledged: false }]) {
+        for (const response of [{ ...denial, receipt }, { receipt: { ...receipt, ...denial } }]) {
+            assert.throws(() => lifecycle.targetCommandReceipt(provider, record, proof, response), { code: 'ERR_PUB_00006' });
+        }
+        for (const response of [{ ...target, ...denial }, { ...target, receipt: { ...target.receipt, ...denial } }]) {
+            assert.throws(() => lifecycle.activationReceipt({ targetReceiptContract: 'v1' }, record, response), { code: 'ERR_PUB_00006' });
+        }
+    }
+});
+
 test('real capability actions use existing secured human routes and BackOffice removes permissions independently', () => {
     const capability = require('../src/service/defaultPublishBackofficeCapabilityService').getCapability();
     const request = capability.navigation.find(item => item.id === 'publishing-requests');
@@ -75,7 +97,7 @@ test('a historical Online request or unavailable current target never offers rol
     const f = fixture(t);
     f.provider.getOnlineVersion = async () => ({ version: 'a-newer-version' });
     const old = await f.inspect(); assert.deepEqual(old.operatorOperations, []); assert.match(old.operatorGuidance, /historical request/);
-    for (const response of [{ version: f.record.targetVersion, acknowledged: false }, { version: f.record.targetVersion, errors: ['denied'] }, {}]) {
+    for (const response of [{ version: f.record.targetVersion, acknowledged: false }, { version: f.record.targetVersion, failed: true }, { version: f.record.targetVersion, errors: ['denied'] }, {}]) {
         f.provider.getOnlineVersion = async () => response;
         const result = await f.inspect(); assert.deepEqual(result.operatorOperations, []); assert.equal(result.code, f.record.code); assert.match(result.operatorGuidance, /unverified/);
     }

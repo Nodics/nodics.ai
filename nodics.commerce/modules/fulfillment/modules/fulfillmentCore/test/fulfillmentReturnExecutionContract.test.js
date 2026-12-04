@@ -19,6 +19,7 @@ const test = require('node:test');
  * @description Verifies Fulfillment-owned return shipment, receipt, inspection, and disposition evidence.
  * @layer test
  * @owner fulfillmentCore
+ * @override Extend the fulfillmentCore test fixtures and expectations when this owner contract changes.
  */
 
 const service = require('../src/service/defaultFulfillmentReturnExecutionService');

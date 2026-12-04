@@ -8,4 +8,9 @@ bundle summaries, and Axis-facing operation metadata. Do not include executable
 frontend code or commands that mutate a customer workspace without the matching
 backend API contract.
 
-Select only a deployment-specific `installer.applicationBuilder.workspace.allowedRoots` value. A customer/environment can select its own project root through the existing `$config: path` binding. Inherit all limits, planning defaults, copy and vendor protections. Refresh owner availability, submit a read-only plan, inspect its dependencies, and keep application creation explicitly unavailable. Run owner and Axis regressions; do not create or modify a project through a shell to imitate an API receipt.
+For the selected Local project, use the workspace root already registered by
+the runtime. An explicit `installer.applicationBuilder.workspace.allowedRoots`
+list replaces that default. Open a read-only plan through the owner's
+permission and review the source and dependencies. To expose generation,
+supply the Installer launch opt-in, the trusted experience checkout, and the
+approved presets through the [scope contract](../contracts/installer-api-scope-contract.md#qualified-local-generation-and-reversal-k04).

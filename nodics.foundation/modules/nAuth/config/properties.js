@@ -13,11 +13,19 @@
  * @module nAuth/config/Properties
  * @description Defines layered authentication security, principal classification, migration controls and auth-cache defaults; persisted Profile records own permissions and grants.
  * @layer config
- * @owner nAuth
+ * @owner auth
  * @override Later layers may tighten security policy; permission contributions belong in module-owned data packs, never configuration grants.
  */
 
 module.exports = {
+  tooling: { commands: {
+    "auth:preview-receiver-approval": {
+      projectHome: true, handler: "@nTooling/node-script", script: "src/tooling/previewReceiverApproval.js",
+    },
+  } },
+  data: { dataReleases: { installers: {
+    RUNTIME_RECEIVER_APPROVALS: "DefaultRuntimeReceiverApprovalService",
+  } } },
   defaultAuthDetail: {
     apiKey: { $config: "env", name: "NODICS_API_KEY", fallback: null },
   },
@@ -52,7 +60,6 @@ module.exports = {
     },
     refreshToken: {
       expiresInSeconds: 2592000,
-      rotateOnUse: true,
       requireDistributedCache: true,
     },
     browserAccess: {
@@ -91,8 +98,6 @@ module.exports = {
       renewalConcurrency: 4,
       runtimeAccessGroups: ["userGroup", "serviceAccountUserGroup"],
       routePermission: "auth.internal.token.read",
-      crossTenantPermissions: ["auth.internal.token.read.anyTenant"],
-      crossTenantGroups: [],
       maxDeclaredModules: 512,
       moduleNamePattern: "^[A-Za-z][A-Za-z0-9_.-]{0,127}$",
     },
@@ -116,8 +121,6 @@ module.exports = {
             expired:
               "DefaultAuthTokenInvalidationService.publishTokenExpiredEvent",
             del: "DefaultAuthTokenInvalidationService.publishTokenDeletedEvent",
-            flushed:
-              "DefaultAuthTokenInvalidationService.publishTokenFlushedEvent",
           },
         },
       },
@@ -130,24 +133,11 @@ module.exports = {
       "serviceAccountUserGroup",
     ],
     systemAccessGroups: ["serviceAccountUserGroup"],
-    groupValidationPageSize: 10000,
     principalPolicy: {
       allowedTypes: ["human", "service", "customer"],
       serviceType: "service",
       serviceGroup: "serviceAccountUserGroup",
       minimumServiceApiKeyLength: 32,
-    },
-    customerRegistration: {
-      group: "customerUserGroup",
-      principalType: "customer",
-      active: true,
-    },
-    migration: {
-      version: 5,
-      runtimeDeploymentBootstrapEnabled: false,
-    },
-    separationOfDuties: {
-      requireActor: true,
     },
   },
 };

@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module discoveryPublication/test/inspectErasureChild
- * @description Independent read-only process reconstructing original erasure evidence from real providers. No inherited JavaScript receipt state and no mutation command.
- * @layer test @owner discoveryPublication
+/**
+ * @module discoveryPublication/test/inspectErasureChild
+ * @description Independent read-only process reconstructing original erasure evidence from real providers.
+ *   No inherited JavaScript receipt state and no mutation command.
+ * @layer test
+ * @owner discoveryPublication
+ * @override Extend the discoveryPublication test fixtures and expectations when this owner contract changes.
  */
 const owner = require("../../../discoveryProjection/src/service/defaultDiscoveryPhysicalRetirementService");
 const provider = require("../../../../../nodics.foundation/modules/nSearch/elastic/test/helpers/isolatedRetirementProvider");

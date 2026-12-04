@@ -1,0 +1,197 @@
+{
+  "date": "2026-11-15",
+  "reviewer": "Codex source editorial review",
+  "boundary": "Source and existing canonical article review only; no new publication or live browser acceptance claimed.",
+  "previousClosureSha256": "f2ff7b25fb2f81af19c7ffe04829978cc892fd4ff69aae93767ef43c419fe719",
+  "changedSources": [
+    {
+      "path": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+      "previousReviewedSha256": "ad56a71b2aa0aa963d5d198aa7c60e04215ac5d21eb384f239594516b2e0516f",
+      "reviewedSha256": "ec84834760a4d7cee6ecc93cb71861a6f605fd00c5549cf6e8367ae9eb0a41ea",
+      "changedInThisBatch": true
+    },
+    {
+      "path": "nodics.foundation/modules/nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService.js",
+      "previousReviewedSha256": "2a02c04ea34b5a7bc025abbd89ff42bb75913a272208d8c504ebe0e12a05ac58",
+      "reviewedSha256": "8dc6465fd500cda836cc8e0515b4102cd3e7afe468036f01b36028e1e3a37d6a",
+      "changedInThisBatch": true
+    },
+    {
+      "path": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+      "previousReviewedSha256": "fde0d8aa29292b7aab9c1319791d841418b2153a2948ed173dfad07ec85f0826",
+      "reviewedSha256": "66eed29352df234839e6692f6803793303d448da0fd79723d9128c97dd5b318b",
+      "changedInThisBatch": true
+    },
+    {
+      "path": "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js",
+      "previousReviewedSha256": "0effe7711a18fa315e80fd60021a96411d560586562eeb94ce1575faa46d307f",
+      "reviewedSha256": "b001e2989c5e42cc0fb9c2673c43f1ee238aa731aecd1c69dac7cbe14a6fbe84",
+      "changedInThisBatch": true
+    },
+    {
+      "path": "nodics.discovery/modules/discoveryMapping/package.json",
+      "previousReviewedSha256": "55599977e8f5d3a50269a7ef161cb94ac468562394457e32db70fbd83a86b556",
+      "reviewedSha256": "75fba925c5af071b895c330dbca7a9dd631d91568e906294ac0dd0444e8aa8f2",
+      "changedInThisBatch": false
+    },
+    {
+      "path": "nodics.foundation/modules/nDatabase/database/src/service/config/defaultDatabaseConfigurationService.js",
+      "previousReviewedSha256": "047ec67731634faa295a54dc22329684d96c70f90a83cc2e2537649a773ab6e4",
+      "reviewedSha256": "bffd0654c039caa7cce5b9e7e5e31771ba0933529d55cfa1f7616c5cdc67a6cb",
+      "changedInThisBatch": true
+    },
+    {
+      "path": "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md",
+      "previousReviewedSha256": "c22741b705f48955e6c54c650b14c91201f836a50e28cf4a81bba5673661c57f",
+      "reviewedSha256": "c07fd66f1c9456e60cb393a2a281abeafca2e796eb5d811d5bbb75829d510bc3",
+      "changedInThisBatch": true
+    }
+  ],
+  "reviews": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "requestedAction": "Document status states, setup blockers, retry actions, technical evidence, and user-safe message rules.",
+      "review": "Reviewed BackOffice resolveProfile and its shared presentation defaults against the setup state, selected-stage and approval sections. Project identity and stage selection remain authored choices; defaults do not grant import, publish or repair authority. Resolution preserves the approved Native profile digests. No CMS article change is required for this internal consolidation.",
+      "canonicalEvidence": [
+        {
+          "documentId": "applications.axis-setup-error-contracts",
+          "anchors": [
+            "applicationsAxisSetupErrorContracts-1-source-map",
+            "applicationsAxisSetupErrorContracts-2-state-model",
+            "applicationsAxisSetupErrorContracts-3-error-contract",
+            "applicationsAxisSetupErrorContracts-4-setup-flow",
+            "applicationsAxisSetupErrorContracts-5-customization-and-extension-guidance",
+            "applicationsAxisSetupErrorContracts-6-common-mistakes",
+            "applicationsAxisSetupErrorContracts-7-verification",
+            "axis-setup-publication-phases",
+            "axis-deferred-setup-recovery",
+            "axis-setup-phase-customization",
+            "axis-signed-operator-selection",
+            "axis-selection-and-authority-pending",
+            "axis-aggregate-read-observation",
+            "axis-selected-stage-verification"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js"
+      ]
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "requestedAction": "Document canonical CMS data, optional CONTENT_PACK selection, Staged import, review, Online publication, rollback, and rendering.",
+      "review": "Reviewed nImport retained-source admission and the canonical CMS authoring steps. Canonical docs-vNNN retention now matches the existing CONTENT_PACK contract; no installed identities, selected documentation records, review or publication authority change. Relocated developer guides are not a second publishable source.",
+      "canonicalEvidence": [
+        {
+          "documentId": "docs.documentation-publishing-runbook",
+          "anchors": [
+            "docsDocumentationPublishingRunbook-1-source-map",
+            "docsDocumentationPublishingRunbook-2-publishing-model",
+            "docsDocumentationPublishingRunbook-3-authoring-steps",
+            "docsDocumentationPublishingRunbook-4-generated-data-contract",
+            "docsDocumentationPublishingRunbook-5-review-and-online-activation",
+            "docsDocumentationPublishingRunbook-6-customization-and-extension-guidance",
+            "docsDocumentationPublishingRunbook-7-common-mistakes",
+            "docsDocumentationPublishingRunbook-8-verification",
+            "docs-publishing-module-ownership-composition",
+            "docs-publishing-references-pictures-checks",
+            "docsPublishingRunbook-functional-visibility-and-record-ownership"
+          ]
+        },
+        {
+          "documentId": "wcms.publishing-lifecycle",
+          "anchors": [
+            "wcmsPublishingLifecycle-3-running-example"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js"
+      ]
+    },
+    {
+      "item": "Database provider boundaries",
+      "requestedAction": "Document MongoDB, virtual DB, Cassandra, Elasticsearch, configuration, provider contracts, and validation.",
+      "review": "Reviewed database provider dispatch, generated identifier handling and MongoDB scalar validation against the published provider-neutral boundary. Domain redaction still owns field filtering; only the selected model provider recognizes its scalar. This does not claim Cassandra or Elasticsearch adapter readiness. Existing published guidance remains accurate.",
+      "canonicalEvidence": [
+        {
+          "documentId": "foundation.database-provider-boundaries",
+          "anchors": [
+            "foundationDatabaseProviderBoundaries-1-source-map",
+            "foundationDatabaseProviderBoundaries-2-boundary-model",
+            "foundationDatabaseProviderBoundaries-4-provider-comparison",
+            "foundationDatabaseProviderBoundaries-8-customizing-mongodb-schema-keyword-selection"
+          ]
+        },
+        {
+          "documentId": "persistence.provider-data-access-layer",
+          "anchors": [
+            "persistenceProviderDataAccessLayer-2-runtime-model",
+            "persistenceProviderDataAccessLayer-3-mongodb-provider-detail",
+            "persistenceProviderDataAccessLayer-5-operations-and-governance",
+            "persistenceProviderDataAccessLayer-7-verification"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.foundation/modules/nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService.js",
+        "nodics.foundation/modules/nDatabase/database/src/service/config/defaultDatabaseConfigurationService.js"
+      ]
+    },
+    {
+      "item": "Cron job data authoring",
+      "requestedAction": "Document job records, schedules, execution policy, retry, idempotency, and Process server ownership.",
+      "review": "Reviewed the inactive draft contract link changes against schedule activation and reconciliation guidance. Only stale developer links changed; job schema, reviewed lifecycle, admission, dispatch and no-replay recovery remain unchanged. Archived unselected source cannot activate or alter a job.",
+      "canonicalEvidence": [
+        {
+          "documentId": "process.cronjob-data-authoring",
+          "anchors": [
+            "processCronjobDataAuthoring-2-data-shape",
+            "processCronjobDataAuthoring-3-header-contract",
+            "processCronjobDataAuthoring-4-runtime-behavior",
+            "processCronjobDataAuthoring-5-customization-and-extension-guidance",
+            "processCronjobDataAuthoring-6-implementation-handoff",
+            "processCronjobDataAuthoring-8-verification"
+          ]
+        },
+        {
+          "documentId": "process.runtime-lifecycle",
+          "anchors": [
+            "processRuntimeLifecycle-6-scheduled-triggers"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md"
+      ]
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "requestedAction": "Document version freeze, upgrade path, rollback, checksum drift, generated manifest policy, and customer extension compatibility.",
+      "review": "Reviewed the manifest-selected source reader, immutable retained-root validation and existing release planning methods. New source prerequisite inspection is read-only and executes no payload. Historical files with no exact prior manifest proof remain inert test fixtures; the exact Rules predecessor is retained through nImport. Existing immutable release and forward planning guidance remains accurate.",
+      "canonicalEvidence": [
+        {
+          "documentId": "framework.release-upgrade-compatibility",
+          "anchors": [
+            "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+            "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+            "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+            "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+            "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+            "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+            "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+        "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js"
+      ]
+    }
+  ],
+  "unchangedCanonicalArticles": true,
+  "baselineMetadataNote": "discoveryMapping/package.json already matches the starting Git revision; its old evidence pin was stale. Current functional metadata was inspected.",
+  "liveAcceptance": {
+    "status": "NOT_EXECUTED"
+  }
+}

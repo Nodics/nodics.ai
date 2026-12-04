@@ -11,25 +11,33 @@
 
 'use strict';
 
-/** @module rulesCore/src/service/defaultRulePropertyCatalogueRegistryService @description Registers server-owned consumer property-catalogue providers without embedding domain semantics in Rules Engine. @layer service @owner rulesCore */
+/**
+ * @module rulesCore/src/service/defaultRulePropertyCatalogueRegistryService
+ * @description Registers server-owned consumer property-catalogue providers without embedding domain semantics in Rules Engine.
+ * @layer service
+ * @owner rulesCore
+ * @override A later active module can extend DefaultRulePropertyCatalogueRegistryService through the service loader using the same artifact name.
+ */
 module.exports = {
     providers: {},
 
     /** Implements registerProvider as an overrideable service operation. */
     registerProvider: function (code, provider) {
-        if (!code || !provider || typeof provider.getCatalogue !== 'function' || typeof provider.resolveProperty !== 'function') {
+        if (typeof code !== 'string' || !code.trim() || !provider || typeof provider.getCatalogue !== 'function' || typeof provider.resolveProperty !== 'function') {
             throw new Error('Rule property provider must expose getCatalogue and resolveProperty');
         }
-        if (this.providers[code] && this.providers[code] !== provider) {
+        if (Object.hasOwn(this.providers, code) && this.providers[code] !== provider) {
             throw new Error('Rule property provider is already registered: ' + code);
         }
-        this.providers[code] = provider;
+        if (!Object.hasOwn(this.providers, code)) Object.defineProperty(this.providers, code, {
+            value: provider, enumerable: true, writable: true, configurable: true,
+        });
         return true;
     },
 
     /** Implements getProvider as an overrideable service operation. */
     getProvider: function (code) {
-        let provider = this.providers[code];
+        let provider = Object.hasOwn(this.providers, code) ? this.providers[code] : undefined;
         if (!provider) throw new Error('Rule property provider is unavailable: ' + code);
         return provider;
     },

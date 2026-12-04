@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/config/properties
- * @description Defines default nData configuration used during module startup and layering.
+ * @description Reserves the extension point for nImport property defaults. This file contributes no entries.
  * @layer config
- * @owner nData
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner nImport
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 module.exports = {
 

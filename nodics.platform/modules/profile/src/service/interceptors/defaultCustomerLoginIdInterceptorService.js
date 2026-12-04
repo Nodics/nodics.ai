@@ -25,12 +25,13 @@ module.exports = {
      * @returns {*} Method result.
      */
     validateLoginId: function (request, response) {
-        let loginIdFormat = CONFIG.get('profile').loginIdFormat;
-        let loginIdFormatValidator = CONFIG.get('profile').loginIdFormatValidators[loginIdFormat];
-        if (!UTILS.isBlank(loginIdFormatValidator)) {
-            return SERVICE[loginIdFormatValidator].validateLoginId(request, response);
-        } else {
-            return Promise.resolve(true);
-        }
+        const policy = CONFIG.get('profile', request.tenant);
+        const validators = policy.loginIdFormatValidators || {};
+        const serviceName = Object.hasOwn(validators, policy.loginIdFormat) && validators[policy.loginIdFormat];
+        if (!serviceName) return Promise.resolve(true);
+        const validator = SERVICE[serviceName];
+        if (typeof validator?.validateLoginId !== 'function')
+            return Promise.reject(new Error('Customer login format validator is unavailable'));
+        return validator.validateLoginId(request, response);
     }
 };

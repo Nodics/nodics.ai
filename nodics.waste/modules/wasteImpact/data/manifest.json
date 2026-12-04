@@ -5,7 +5,7 @@
     "carbonEvidencePermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "wasteImpact capability permissions",
       "description": "Explicit owner permission definitions; preserve existing Profile-managed assignments.",
       "owningDomain": "wasteImpact",
@@ -22,8 +22,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/wasteImpactCarbonEvidencePermissionHeader.js": "6f2b47ecb2266ba9c105c7d11a4258ede1c28f1d92d2b8305aba4fcbf8d0b917",
-        "init-v001/records/identity/wasteImpactCarbonEvidencePermissionData.js": "0189107008647a2236c97a7b5e9453efe1fc7b548332a13259a963ca9471e010"
+        "init-v001/headers/identity/wasteImpactCarbonEvidencePermissionHeader.js": "ffd35fb48722b622f13710a50498041afce91946dc8de4ad0fee45500e6ed613",
+        "init-v001/records/identity/wasteImpactCarbonEvidencePermissionData.js": "c5a959ad192f2faa644da38b466be7733b5f544a4a764f51193dd21e5fc72f3e"
       }
     },
     "permissionCatalogue": {
@@ -54,7 +54,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "wasteImpact",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -76,16 +76,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "893a2ca660b932d5206b9484d5f116fcc622cc5c2ea7af436a95ec740fdb11cf",
+      "releaseChecksum": "fda0464c75e97d6ebc2d7ba0c71c3b2f27ec71a2aa6d6afb78c0baa232f78f17",
       "generatedHashes": {
-        "docs-v001/records/documentation/wasteImpactDocumentationComponentData.js": "cc53ea61917589f7d27db91ece5f81b7fbbce733cbd3288974c91c2f118456d8",
-        "docs-v001/records/documentation/wasteImpactDocumentationNodeData.js": "dfeb974054c516a129f0224bb430131894c3f00ede6d429b8fc5330c1c74227b",
-        "docs-v001/records/documentation/wasteImpactDocumentationPageData.js": "6ed4021bbf9efea397605e0c50c4a51b58e4f417e4ec6f69493a3b54c4a0f132",
-        "docs-v001/records/documentation/wasteImpactDocumentationPageMetadataData.js": "834e4cbee4150f6b8dcf671ca480b2fa518e99d9c0cc28979563f02e20750034",
-        "docs-v001/records/documentation/wasteImpactDocumentationSearchMetadataData.js": "e2243b9454009f051b54e63ab06b2ad406788ea351395c77684e84207e384bac",
-        "docs-v001/records/documentation/wasteImpactDocumentationPublicationStateData.js": "f80fe568a93b6f677cb0fab9181ea2c7fd6846999c7555a08fc1f567fdd82aa1",
-        "docs-v001/records/documentation/wasteImpactDocumentationRouteData.js": "2177f964cc1b4989ed0e51f5fe2c9689542ec04f5b91e56100f18bb3f36415f0",
-        "docs-v001/headers/100_wasteImpactDocumentationContentPackHeader.js": "028bdd359dbb484f7ca6f5a4ce25b2c2f6dd06d95ba0c6243eb020f90de46ad8"
+        "docs-v001/records/documentation/wasteImpactDocumentationComponentData.js": "13b08d10a1f5c1d53c0d83376016318a3eb1ba3170da28f4014e8d0e05f53291",
+        "docs-v001/records/documentation/wasteImpactDocumentationNodeData.js": "d6d07c7dad2596e230a50f5e0de3c30c3fe9a81cf5f80b70918dc99f2caa0580",
+        "docs-v001/records/documentation/wasteImpactDocumentationPageData.js": "2ba8f63d5faedbdbb308601baa75c700737628f11427874ce7950f79d2160aa9",
+        "docs-v001/records/documentation/wasteImpactDocumentationPageMetadataData.js": "18c72c9c26ff7a921042d996df62e51670656544a728be74b4da7e77b77961fe",
+        "docs-v001/records/documentation/wasteImpactDocumentationSearchMetadataData.js": "b3942b149b1da49875d61aad621a18ffb5ff8894f420e26ab77e91e282212dd1",
+        "docs-v001/records/documentation/wasteImpactDocumentationPublicationStateData.js": "a33f82901f8cd2518a0c5c232aa3bc1fa2529e7071c2e48977cb73e0bc6e2664",
+        "docs-v001/records/documentation/wasteImpactDocumentationRouteData.js": "4f4a911e25f1770c73f7cd77d20e6cdadcc8ee69041df9d93b1699c0cdef49b0",
+        "docs-v001/headers/100_wasteImpactDocumentationContentPackHeader.js": "af2e57a4fb6544e4c250eedaa68f65bd0d1f43e7137576e55ca9afa4e422023c"
       },
       "includes": [
         {

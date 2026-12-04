@@ -8,7 +8,9 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module import/test/dataReleaseReadinessRepairService @description Proves nImport owner repair provider delegates readiness repair to data-release authority. @layer test @owner import */
+/** @module import/test/dataReleaseReadinessRepairService @description Proves nImport owner repair provider delegates readiness repair to data-release authority. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const provider = require("../src/service/release/defaultDataReleaseReadinessRepairService");
@@ -65,7 +67,7 @@ test("dry-run delegates to nImport preflight and maps the business result", asyn
           code: "SUC_IMP_00000",
           data: {
             dataType: "core",
-            releases: [{ releaseCode: "profile:core-v001" }],
+            releases: [{ releaseCode: "profile:core-v001", version: "1.0.0" }],
             dryRun: {
               summary: { install: 1, update: 0, retry: 0, skip: 0, wait: 0, blocked: 0 },
               messages: ["Dry-run validated the selected release plan. No data was imported."],
@@ -107,9 +109,9 @@ test("execution delegates to nImport execute and returns receipt-friendly eviden
           code: "SUC_IMP_00000",
           data: {
             dataType: "core",
-            releases: [{ releaseCode: "profile:core-v001" }],
+            releases: [{ releaseCode: "profile:core-v001", version: "1.0.0" }],
             importRun: "run-100",
-            execution: { code: "releaseExecution_" + "a".repeat(64), status: "COMPLETED", steps: [{ status: "COMPLETED" }] },
+            execution: { code: "releaseExecution_" + "a".repeat(64), status: "COMPLETED", steps: [{ releaseCode: "profile:core-v001", status: "COMPLETED" }] },
           },
         };
       },
@@ -134,8 +136,10 @@ test("status refresh remains validation-only even when the caller is not in dry-
       preflight: async () => {
         preflightCalls += 1;
         return {
+          code: "SUC_IMP_00000",
           data: {
-            releases: [{ releaseCode: "profile:core-v001" }],
+            dataType: "core",
+            releases: [{ releaseCode: "profile:core-v001", version: "1.0.0" }],
             dryRun: { summary: { install: 0, update: 0, retry: 0, skip: 1, wait: 0, blocked: 0 } },
           },
         };
@@ -167,7 +171,7 @@ test("infers release data type from discovered releases when context omits it", 
           : [],
       preflight: async (operationRequest) => {
         captured = operationRequest;
-        return { data: { releases: [], dryRun: { summary: { blocked: 0, wait: 0 } } } };
+        return { code: "SUC_IMP_00000", data: { dataType: "sample", releases: [{ releaseCode: "circa.ewaste:sample-v001" }], dryRun: { summary: { blocked: 0, wait: 0 } } } };
       },
       execute: async () => ({}),
     },
@@ -212,9 +216,11 @@ test("returns governed guidance when target identity or source repair is missing
 });
 
 test("unconfirmed or queued execution never becomes a completed repair", () => {
-  for (const execution of [undefined, { status: "RUNNING", steps: [] }, { status: "UNCERTAIN", steps: [] }]) {
+  for (const execution of [undefined, { status: "RUNNING", steps: [] }, { status: "UNCERTAIN", steps: [] },
+    { code: "releaseExecution_" + "a".repeat(64), status: "READY", steps: [{ releaseCode: "profile:core-v001", status: "PENDING" }] },
+    { code: "releaseExecution_" + "a".repeat(64), status: "COMPLETED", steps: [{ releaseCode: "other", status: "COMPLETED" }] }]) {
     const result = provider.toRepairResult(repair({ dryRun: false }), { releaseCode: "profile:core-v001" },
-      { data: { releases: [{ releaseCode: "profile:core-v001" }], execution } }, false);
+      { code: "SUC_IMP_00000", data: { releases: [{ releaseCode: "profile:core-v001" }], execution } }, false);
     assert.equal(result.state, "RECONCILIATION_REQUIRED");
     assert.equal(result.completionVerified, false);
     assert.equal(result.retryPolicy.safeToRetry, false);
@@ -234,7 +240,7 @@ test("reconciliation acknowledges only the original immutable owner plan without
   t.after(() => { global.SERVICE = previousService; });
   let calls = 0;
   const plan = { identity: "reviewed" }, row = { status: "COMPLETED", planHash: "plan-hash",
-    steps: [{ status: "COMPLETED" }], code: "releaseExecution_" + "b".repeat(64) };
+    steps: [{ releaseCode: "profile:core-v001", status: "COMPLETED" }], code: "releaseExecution_" + "b".repeat(64) };
   global.SERVICE = {
     DefaultDataReleaseService: { clientActions: () => ["install"], preparePlan: async () => plan,
       execute: async () => { calls++; } },
@@ -242,7 +248,8 @@ test("reconciliation acknowledges only the original immutable owner plan without
       find: async () => ({ code: row.code }), scope: () => ({}), load: async () => row,
       identity: value => { assert.equal(value, plan); return value; }, hash: () => "plan-hash",
       reconcile: async (_, original) => original,
-      response: async original => ({ data: { execution: original } })
+      response: async original => ({ code: "SUC_IMP_00000", data: { dataType: "core",
+        releases: [{ releaseCode: "profile:core-v001", version: "1.0.0" }], execution: original } })
     }
   };
   const result = await provider.reconcileRepair(repair({ dryRun: false }), request());

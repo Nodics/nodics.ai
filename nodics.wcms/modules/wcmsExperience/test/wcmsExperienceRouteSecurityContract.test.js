@@ -16,7 +16,13 @@ const routes = require('../src/router/routers');
 const delivery = require('../src/controller/defaultWcmsExperienceDeliveryController');
 const authoring = require('../src/controller/defaultWcmsExperienceAuthoringController');
 
-/** @module wcmsExperience/test/wcmsExperienceRouteSecurityContract @description Verifies public delivery and Axis preview/status boundaries. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/wcmsExperienceRouteSecurityContract
+ * @description Verifies public delivery and Axis preview/status boundaries.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 
 const deliveryRoute = routes.wcmsExperience.experienceDelivery.resolve;
 const previewRoute = routes.wcmsExperience.experienceAuthoring.preview;

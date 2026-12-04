@@ -83,7 +83,7 @@ contain only deliberate overrides and business selections, never defaults.
 Permission vocabulary is the framework-default init release
 `loyaltyProgram:partnerEligibilityAdministrationPermission@0.0.1`, targeting
 PLATFORM. Loyalty's PLATFORM contribution selects this owner section for discovery;
-`selectionPolicy: DEFAULT` includes it in the existing `localPlatformFoundation`
+`selectionPolicy: DEFAULT` includes it in the existing `platformFoundation`
 init step and normal Init prerequisite planning without a manual feature import.
 The release defines only the permission through Profile and grants no roles.
 Its two header/record fixture hashes are unchanged; no business selection, wallet,
@@ -113,3 +113,15 @@ fresh identity evidence and its consumer allowlist. No customer data, funding,
 generic router exposure or parallel identity authority is introduced. Business
 operators receive only the narrow selection and audit projection. Developers and
 AI tools must preserve these boundaries when extending the capability.
+
+## Activation routing
+
+partnerEligibilityAdministrationPermission uses the Profile receiver. The existing
+backofficeFunctionalModuleActivationData contribution declares the logical receiver,
+with no fixed runtime name and no change to release eligibility. Missing/ambiguous
+placement remains unresolved; the consuming runtime may select an actual target
+through its existing keyed package override. Owner registration supplies package
+facts before a routing-only descriptor can participate. Original permissions,
+tenant/destination checks, source checksums, lifecycle and receipt guards remain
+independent. See nService's Optional release projection contract and its
+activationDataRouting.test.js for default, override, replica and refusal coverage.

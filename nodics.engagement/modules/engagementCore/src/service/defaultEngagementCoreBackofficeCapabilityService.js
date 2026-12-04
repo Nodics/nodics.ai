@@ -9,7 +9,13 @@
 
  */
 
-/** @module engagementCore/service/DefaultEngagementCoreBackofficeCapabilityService @description Publishes the concrete engagementCore-owned BackOffice capability projection. @layer service @owner engagementCore */
+/**
+ * @module engagementCore/service/DefaultEngagementCoreBackofficeCapabilityService
+ * @description Publishes the concrete engagementCore-owned BackOffice capability projection.
+ * @layer service
+ * @owner engagementCore
+ * @override A later active module can extend DefaultEngagementCoreBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "customer-engagement",

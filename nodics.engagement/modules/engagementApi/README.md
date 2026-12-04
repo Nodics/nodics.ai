@@ -4,11 +4,11 @@ Secured public, customer, operator, projection, and integration API capability.
 
 Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.
 
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.
 
 ## Capability status
 
-This package implements the secured Engagement API foundation. Anonymous access is explicitly limited to active-form lookup and contact submission; customer, operator, and integration routes remain secured.
+The public routes cover contact forms and submissions, published testimonials and reviews, testimonial candidates, review aggregates and feedback intake. Each anonymous operation needs both its public router declaration and its entry in the effective Engagement API allowlist. The receiver’s exposure policy and the domain’s own eligibility checks still apply. Customer, operator and integration routes require their respective credentials.
 
 ## Ownership
 
@@ -19,6 +19,8 @@ It must not own domain persistence, lifecycle authority, provider delivery, Axis
 ## Dependencies and extension
 
 This capability depends on domain facades/services and engagementCore security contracts; it never reaches domain persistence directly. Customer and project customization belongs in later-loaded modules and layered configuration; archived CRES or gNotify files are reference evidence only.
+
+Integration callbacks require a service token carrying the service group selected by nAuth in the effective `identityGovernance.principalPolicy.serviceGroup` policy. The receiver also enforces its own route group, permission and exposure rules. When a deployment uses another service group, its ingress rule and the verified principal must both admit that group.
 
 ## Verification
 

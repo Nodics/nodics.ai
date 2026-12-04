@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cronjob/test/fixtures/documentationExecutionBefore005/docs-v004/records/documentation/cronjobDocumentationRelease003ComponentData
+ * @description Retains article components, ordered content blocks and their source references for historical publication comparisons.
+ * @owner cronjob
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Immutable documentation provenance correction 0.0.3; scheduler execution evidence updated, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {

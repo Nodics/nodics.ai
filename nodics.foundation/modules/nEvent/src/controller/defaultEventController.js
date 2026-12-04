@@ -11,17 +11,20 @@
 
 /**
  * @module nodics.foundation/modules/nEvent/src/controller/defaultEventController
- * @description Exposes request handlers for nEvent default event controller operations.
+ * @description Receive a routed POST event and pass its original request to the Event facade.
+ * @property {Object} FACADE.DefaultEventFacade Delegates to the selected nEvent service.
+ * @property {Object} CONTROLLER.DefaultEventController Supplies the effective body validator.
+ * @property {Object} CLASSES.EventError Wraps invalid request or dispatch errors.
  * @layer controller
- * @owner nEvent
+ * @owner event
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
 
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
+     * Complete the entity loader’s initialization hook.
+     * @param {Object} [options] Loader options, unused by this implementation.
+     * @returns {Promise<boolean>} Resolves to true without allocating resources.
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -30,9 +33,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
+     * Complete the entity loader’s post-initialization hook.
+     * @param {Object} [options] Loader options, unused by this implementation.
+     * @returns {Promise<boolean>} Resolves to true without allocating resources.
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -41,17 +44,11 @@ module.exports = {
     },
 
     /**
-
-     * Validates event rules.
-
-     *
-
-     * @param {*} event Method input.
-
-     * @returns {*} Method result.
-
+     * Check that the routed event body contains a value.
+     * @param {Object} event Candidate event from the route body.
+     * @returns {boolean} True when the body is present.
+     * @throws {EventError} Blank input fails with ERR_EVNT_00003.
      */
-
     validateEvent: function (event) {
         if (UTILS.isBlank(event)) {
             throw new CLASSES.EventError('ERR_EVNT_00003', 'Event definition can not be null or empty');
@@ -60,29 +57,17 @@ module.exports = {
     },
 
     /**
-
-     * Processes event behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} callback Method input.
-
-     * @returns {*} Method result.
-
+     * Validate the body, assign it to request.event and call the effective Event facade.
+     * @param {Object} request Original routed request with httpRequest.body.
+     * @param {Function} [callback] Receives (null, result) or the dispatch error.
+     * @returns {Promise|undefined} Returns the facade promise when the callback is omitted.
      */
-
     handleEvent: function (request, callback) {
         try {
             CONTROLLER.DefaultEventController.validateEvent(request.httpRequest.body);
             request.event = request.httpRequest.body;
             if (callback) {
-                FACADE.DefaultEventFacade.handleEvent(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultEventFacade.handleEvent(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultEventFacade.handleEvent(request);
             }

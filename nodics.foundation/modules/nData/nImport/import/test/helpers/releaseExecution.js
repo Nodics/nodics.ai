@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module import/test/helpers/releaseExecution @description Shared offline release execution ports extracted from the owner contract. @layer test @owner import */
+/**
+ * @module import/test/helpers/releaseExecution
+ * @description Shared offline release execution ports extracted from the owner contract.
+ * @layer test
+ * @owner import
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 
 /** Installs in-memory receipt/import ports; callers supply module and runtime selections. No importer or database is started. */
 module.exports = function releaseExecution({ modules, configuration, environment = 'testEnvironment',
@@ -48,19 +54,19 @@ module.exports = function releaseExecution({ modules, configuration, environment
                     (!request.query.code || item.code === request.query.code));
                 const size = request.searchOptions?.pageSize || 10;
                 const skip = size * ((request.searchOptions?.pageNumber || 1) - 1);
-                return { code: 'SUC_DBS_00000', result: matched.slice(skip, skip + size) };
+                return { code: 'SUC_FIND_00000', result: matched.slice(skip, skip + size) };
             },
             save: async request => {
                 const stored = { ...request.model, revision: 1 };
                 installations.push(stored);
-                return { code: 'SUC_DBS_00000', result: stored };
+                return { code: 'SUC_SAVE_00000', result: stored };
             },
             update: async request => {
                 const index = installations.findIndex(item => item.code === request.query.code &&
                     (item.revision || 0) === request.query.revision);
-                if (index < 0) return { code: 'SUC_DBS_00000', result: { matchedCount: 0, modifiedCount: 0 } };
+                if (index < 0) return { code: 'SUC_UPD_00000', result: { matchedCount: 0, modifiedCount: 0 } };
                 installations[index] = { ...request.model, revision: (installations[index].revision || 0) + 1 };
-                return { code: 'SUC_DBS_00000', result: { matchedCount: 1, modifiedCount: 1 } };
+                return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
             }
         },
         DefaultImportService: { importInitData: importData, importCoreData: importData, importSampleData: importData }

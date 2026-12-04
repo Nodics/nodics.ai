@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nEms/kafka/config/properties
  * @description Defines default nEms configuration used during module startup and layering.
  * @layer config
- * @owner nEms
+ * @owner kafka
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -22,15 +22,9 @@ module.exports = {
             kafka: {
                 enabled: false,
                 handler: 'DefaultKafkaClientService',
-                publisherType: 1, // 0 for normal, 1 for HighLevel Producer
                 eventOptions: {
                     nodeId: 'node0',
                     eventType: 'ASYNC'
-                },
-                publisherOptions: {
-                    requireAcks: 1,
-                    ackTimeoutMs: 3000,
-                    partitionerType: 0
                 },
                 consumerOptions: {
                     autoCommit: true,
@@ -42,15 +36,11 @@ module.exports = {
                     kafkaHost: 'localhost:9092',
                     connectTimeout: 10000,
                     requestTimeout: 30000,
-                    autoConnect: true,
-                    idleConnection: 5000,
-                    maxAsyncRequests: 10,
                     connectRetryOptions: {
                         retries: 5,
                         factor: 3,
                         minTimeout: 10,
                         maxTimeout: 600,
-                        randomize: true,
                     }
                 },
             }

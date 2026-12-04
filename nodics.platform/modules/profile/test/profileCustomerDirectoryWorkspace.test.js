@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/profileCustomerDirectoryWorkspace.test
+ * @description Checks the scoped customer-directory workspace and its bounded name and reference projection.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Composes Profile's existing directory presentation with the real BackOffice metadata validator. */
 const test = require('node:test'), assert = require('node:assert/strict');
 const defaults = require('../config/properties').profileParticipantDirectory;

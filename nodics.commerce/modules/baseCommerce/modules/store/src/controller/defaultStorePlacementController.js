@@ -18,6 +18,6 @@ module.exports = {
             .then(() => SERVICE.DefaultStorePlacementService.placement(request))
             .then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value), callback);
+        return promise.then(value => callback(null, value), callback);
     }
 };

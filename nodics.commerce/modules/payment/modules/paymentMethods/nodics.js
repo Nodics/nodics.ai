@@ -8,5 +8,20 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module paymentMethods/nodics @description Declares the Payment Methods composition lifecycle without owning business source. @layer module @owner paymentMethods */
-module.exports = { /** Initializes the group. */ init: function () { return Promise.resolve(true); }, /** Finalizes the group. */ postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module paymentMethods/nodics
+ * @description Declares the Payment Methods composition lifecycle without owning business source.
+ * @layer module
+ * @owner paymentMethods
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Initializes the group.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */ init: function () { return Promise.resolve(true); },
+    /**
+     * Finalizes the group.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */ postInit: function () { return Promise.resolve(true); }
+};

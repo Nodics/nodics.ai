@@ -156,11 +156,6 @@ module.exports = {
             await SERVICE.DefaultRouterService.startServers();
             NODICS.setEndTime(new Date());
             await SERVICE.DefaultRuntimeLifecycleService.markStarted({ reason: 'startup' });
-            if (CONFIG.get('activateNodePing')) {
-                SERVICE.DefaultNodeManagerService.notifyNodeStarted().then(() => {
-                    SERVICE.DefaultNodeManagerService.checkActiveNodes();
-                }).catch(error => NODICS.LOG.error('Failed to notify nodes about runtime startup', error));
-            }
             NODICS.LOG.info('Nodics started successfully in (', NODICS.getStartDuration(), ') ms \n');
             return true;
         } catch (error) {
@@ -173,6 +168,12 @@ module.exports = {
                     lifecycle.logError(cleanupError);
                 }
             }
+            // Bootstrap loggers can acquire a sink before lifecycle contributors are registered.
+            try {
+                await require('./modules/nConfig/src/service/DefaultLoggerService').closeElasticLogTransports();
+            } catch (cleanupError) {
+                lifecycle?.logError?.(cleanupError);
+            }
             throw error;
         }
     },
@@ -180,69 +181,59 @@ module.exports = {
     /** Runs the legacy application generator through the layered infrastructure service. */
     genApp: function (options) {
         options = this.resolveOptions(options);
-        config.start(options).then(() => {
+        return config.start(options).then(() => {
             return config.initUtilities(options);
         }).then(() => {
             return config.loadModules();
         }).then(() => {
             return SERVICE.DefaultInfraService.generateApp(options);
-        }).catch(error => {
-            console.error(error);
         });
     },
 
     /** Runs the module-group generator using active default options. */
     genGroup: function (options) {
         options = this.resolveOptions(options);
-        config.start(options).then(() => {
+        return config.start(options).then(() => {
             return config.initUtilities(options);
         }).then(() => {
             return config.loadModules();
         }).then(() => {
             return SERVICE.DefaultInfraService.generateModuleGroup(options);
-        }).catch(error => {
-            console.error(error);
         });
     },
 
     /** Runs the backend module generator using active default options. */
     genModule: function (options) {
         options = this.resolveOptions(options);
-        config.start(options).then(() => {
+        return config.start(options).then(() => {
             return config.initUtilities(options);
         }).then(() => {
             return config.loadModules();
         }).then(() => {
             return SERVICE.DefaultInfraService.generateModule(options);
-        }).catch(error => {
-            console.error(error);
         });
     },
     /** Runs the optional React-client module generator through the infrastructure extension point. */
     genReactModule: function (options) {
         options = this.resolveOptions(options);
-        config.start(options).then(() => {
+        return config.start(options).then(() => {
             return config.initUtilities(options);
         }).then(() => {
             return config.loadModules();
         }).then(() => {
             return SERVICE.DefaultInfraService.generateReactModule(options);
-        }).catch(error => {
-            console.error(error);
         });
     },
 
     /** Runs the optional Vue-client module generator through the infrastructure extension point. */
     genVueModule: function (options) {
         options = this.resolveOptions(options);
-        config.start(options).then(() => {
+        return config.start(options).then(() => {
             return config.initUtilities(options);
         }).then(() => {
             return config.loadModules();
         }).then(() => {
             return SERVICE.DefaultInfraService.generateVueModule(options);
-        }).catch(error => {
-            console.error(error);
         });
     },
 
@@ -279,20 +270,11 @@ module.exports = {
         }).then(() => {
             return (async () => {
                 if (options.sourceOnly === true) return true;
-                const defaultTenant = CONFIG.get('defaultTenant') || 'default';
-                let originalError;
-                try {
-                    await SERVICE.DefaultDatabaseConnectionHandlerService.createDatabaseConnection(defaultTenant, true);
-                    const runtimeSchema = await SERVICE.DefaultDatabaseConnectionHandlerService.getRuntimeSchema();
-                    SERVICE.DefaultDatabaseConfigurationService.setRawSchema(SERVICE.DefaultFilesLoaderService.mergeRuntimeSchemaFiles(
-                        SERVICE.DefaultDatabaseConfigurationService.getRawSchema(), runtimeSchema));
-                } catch (error) {
-                    originalError = error;
-                    throw error;
-                } finally {
-                    try { await SERVICE.DefaultDatabaseConnectionHandlerService.closeConnection('default', defaultTenant); }
-                    catch (cleanupError) { if (!originalError) throw cleanupError; else console.error('Build connection cleanup failed', cleanupError); }
-                }
+                let runtimeSchema;
+                try { runtimeSchema = await SERVICE.DefaultDatabaseConnectionHandlerService.readRuntimeSchemasForBuild(); }
+                catch (_) { throw new Error('Build could not read persisted runtime schemas or release the temporary database connection'); }
+                SERVICE.DefaultDatabaseConfigurationService.setRawSchema(SERVICE.DefaultFilesLoaderService.mergeRuntimeSchemaFiles(
+                    SERVICE.DefaultDatabaseConfigurationService.getRawSchema(), runtimeSchema));
                 return true;
             })();
         }).then(() => {

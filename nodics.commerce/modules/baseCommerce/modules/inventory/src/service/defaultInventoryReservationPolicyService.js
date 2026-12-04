@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module inventory/src/service/defaultInventoryReservationPolicyService @description Validates tenant-safe idempotent reservation intent. @layer service @owner inventory */
+/**
+ * @module inventory/src/service/defaultInventoryReservationPolicyService
+ * @description Validates tenant-safe idempotent reservation intent.
+ * @layer service
+ * @owner inventory
+ * @override A later active module can extend DefaultInventoryReservationPolicyService through the service loader using the same artifact name.
+ */
 module.exports = { prepare: function (request, balance, exactAmountService) {
     if (!request || !balance || request.tenant !== balance.tenant) throw new Error('Tenant-scoped balance is required');
     const quantity = exactAmountService.normalize(request.quantity);

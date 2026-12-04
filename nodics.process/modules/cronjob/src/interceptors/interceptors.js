@@ -34,3 +34,18 @@ module.exports = {
         handler: 'DefaultJobActivatorInterceptorService.activateJob'
     }
 };
+for (const [trigger, handler] of [
+    ['preGet', 'guardRead'],
+    ['preSave', 'guardWrite'],
+    ['preUpdate', 'guardWrite'],
+    ['preRemove', 'guardWrite'],
+]) {
+    module.exports['cronJobScheduleTargetRecord_' + trigger] = {
+        type: 'schema',
+        item: 'cronJobScheduleTargetRecord',
+        trigger,
+        active: 'true',
+        index: -40,
+        handler: 'DefaultCronJobScheduleTargetService.' + handler,
+    };
+}

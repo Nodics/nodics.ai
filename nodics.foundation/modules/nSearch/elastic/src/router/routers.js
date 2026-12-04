@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nSearch/elastic/src/router/routers
- * @description Defines nSearch route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for elastic HTTP routes. This file contributes no entries.
  * @layer router
- * @owner nSearch
+ * @owner elastic
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -11,7 +11,9 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module nService/test/moduleOwnershipClassification @description Prevents materialized non-callable authority from escaping the metadata-only deployment planner. @layer test @owner nService */
+/** @module nService/test/moduleOwnershipClassification @description Prevents materialized non-callable authority from escaping the metadata-only deployment planner. @layer test @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const agent = require('../src/service/module/defaultModuleRegistrationAgentService');

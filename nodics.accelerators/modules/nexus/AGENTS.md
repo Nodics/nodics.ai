@@ -1,6 +1,8 @@
 # nexus Agent Contract
 
-Follow the Nodics root and accelerator ancestor contracts. Keep this boundary composition-only; Nexus Core and the Nexus content pack own reusable configuration and data.
+Follow the Nodics root and accelerator ancestor contracts. The Nexus group owns
+composition, including its browser endpoint and required receiver metadata.
+Nexus Core and the Nexus content pack own initialization configuration and data.
 
 Standard framework groups must never depend on this accelerator. Explicit customer selection controls activation. Preserve stable content identities, release checksums, tenant scope, publication approval and frontend ownership.
 

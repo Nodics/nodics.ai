@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/src/utils/enums @description Stable Waste reward assessment enums. @layer utility @owner wasteReward */
+/**
+ * @module wasteReward/src/utils/enums
+ * @description Stable Waste reward assessment enums.
+ * @layer config
+ * @owner wasteReward
+ * @override A later active module can contribute named values through src/utils/enums.js while preserving existing value identities.
+ */
 module.exports = {
     WasteMaterialReleaseStatus: { definition: ["AWAITING_PAYMENT","CREDIT_PENDING","COMPLETED"] },
     WasteMaterialEvidenceStatus: { definition: ["CONFIRMED","NOT_CONFIRMED"] },

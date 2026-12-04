@@ -9,20 +9,24 @@
 
  */
 
-/** @module smsCommsProvider/config/properties @description Defines secret-reference-only SMS sandbox defaults. @layer config @owner smsCommsProvider */
+/**
+ * @module smsCommsProvider/config/properties
+ * @description Defines secret-reference-only SMS sandbox defaults.
+ * @layer config
+ * @owner smsCommsProvider
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The smsCommsProvider defaults remain the base.
+ */
 module.exports = {
   communication: {
     providerTypes: {
       SMS_SANDBOX: {
         code: "sms-sandbox",
         service: "DefaultSmsCommunicationProviderService",
-        timeoutMilliseconds: 5000,
       },
     },
   },
   smsCommsProvider: {
     enabled: false,
-    maturity: "SANDBOX_CAPABLE",
     sandboxOnly: true,
     liveQualified: false,
     endpoint: "",

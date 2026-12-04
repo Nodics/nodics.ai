@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module nSystem/test/runtimeCredentialPathOwnership @description Proves credential selectors derive the same masked-read and persisted-write path without credential copies. @owner nSystem @layer test */
+/**
+ * @module nSystem/test/runtimeCredentialPathOwnership
+ * @description Proves credential selectors derive the same masked-read and persisted-write path without credential copies.
+ * @owner system
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the system owner checks.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/config/defaultRuntimeConfigurationSchemaService');
@@ -33,6 +39,7 @@ test('logical credential names remain indivisible and independent of identity/de
     global.CONFIG = { get: (key) => properties[key] };
     const field = {
         code: 'botToken',
+        type: 'string',
         credentialReference: 'example.identity',
         sensitive: true,
     };

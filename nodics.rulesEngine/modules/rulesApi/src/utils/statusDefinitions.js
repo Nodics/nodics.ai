@@ -9,7 +9,13 @@
 
  */
 
-/** @module rulesApi/src/utils/statusDefinitions @description Status and error definitions owned by rulesApi. @layer utility @owner rulesApi */
+/**
+ * @module rulesApi/src/utils/statusDefinitions
+ * @description Status and error definitions owned by rulesApi.
+ * @layer config
+ * @owner rulesApi
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
     RULE_SET_LIST: { code: '200', message: 'Rule definitions returned successfully' },
     RULE_SET_DETAIL: { code: '200', message: 'Rule definition returned successfully' },

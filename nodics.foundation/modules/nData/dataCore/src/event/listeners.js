@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/dataCore/src/event/listeners
  * @description Documents nData listeners module behavior.
  * @layer event
- * @owner nData
+ * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

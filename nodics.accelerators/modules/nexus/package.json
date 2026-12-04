@@ -11,6 +11,17 @@
     "displayName": "Nexus",
     "runtimeModule": true,
     "loadableByNodicsModuleLoader": true,
+    "storefrontCors": {
+      "endpointCodes": ["nexus"],
+      "receivers": [
+        { "moduleName": "backoffice", "publication": "OPERATIONAL" },
+        { "moduleName": "cms", "publication": "ONLINE" },
+        { "moduleName": "editorial", "publication": "ONLINE" },
+        { "moduleName": "engagementApi", "publication": "OPERATIONAL",
+          "publicRoutes": ["publicForms.getActiveForm", "publicForms.listTestimonials",
+            "publicForms.submitContact", "publicForms.submitTestimonialCandidate"] }
+      ]
+    },
     "owns": [
       "composition",
       "configuration",
@@ -22,12 +33,12 @@
       "web": false
     },
     "extends": [
-      "nodics.wcms"
+      { "functionalModule": "wcms" }
     ]
   },
   "scripts": {},
   "requiredModules": [
     "nexusCore",
-    "nexus.web"
+    "web"
   ]
 }

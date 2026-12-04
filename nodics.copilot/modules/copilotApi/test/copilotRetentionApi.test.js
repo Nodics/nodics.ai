@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module copilotApi/test/copilotRetentionApi.test
+ * @description Checks private employee audit-retention commands and their scoped Copilot permissions.
+ * @layer test
+ * @owner copilotApi
+ * @override Extend the copilotApi test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies private retention routing, original employee mapping and non-cacheable command delegation. */
 "use strict";
 const { test } = require("node:test");

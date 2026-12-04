@@ -71,7 +71,7 @@ The framework catalog is intentionally generic. It can support product catalogs,
 1. Catalog schema metadata generates service, router, controller, facade, and tests.
 2. Init data creates default product and content catalog records.
 3. Sample data can create richer catalog hierarchy for development or demos.
-4. Catalog reads may resolve active sub-catalogs through the resolver service.
+4. The optional resolver reads active child codes from each parent’s `subCatalogs` references in order, using the original tenant and caller. A project with an explicitly declared `superCatalog` field can use its inverse relationship when the parent has no forward list. A failed child read leaves the parent response untouched.
 5. Project modules add domain-specific catalog schemas, search indexes, import/export headers, and publish/versioning behavior.
 
 ## DaaS And Catalog Use Case
@@ -103,3 +103,10 @@ Avoid:
 
 This capability contributes an inert model-service inventory for [governed Local reset](../nSystem/llm/contracts/local-reset.md).
 Deployment selection, environment and tenant checks, confirmation and required services remain mandatory.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.catalog.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

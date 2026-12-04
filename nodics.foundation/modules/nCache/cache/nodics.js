@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nCache/cache/nodics
  * @description Registers the nCache module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nCache
+ * @owner cache
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {

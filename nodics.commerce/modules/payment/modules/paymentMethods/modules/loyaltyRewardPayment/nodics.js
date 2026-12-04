@@ -9,5 +9,22 @@
 
  */
 
-/** @module loyaltyRewardPayment/nodics @description Declares the Loyalty Reward Payment capability lifecycle. @layer module @owner loyaltyRewardPayment */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module loyaltyRewardPayment/nodics
+ * @description Declares the Loyalty Reward Payment capability lifecycle.
+ * @layer module
+ * @owner loyaltyRewardPayment
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of loyaltyRewardPayment without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of loyaltyRewardPayment without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

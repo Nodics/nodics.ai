@@ -13,9 +13,8 @@
  * @module import/test/directImportRouteContract
  * @description Verifies direct import API routes are owned by nImport, not nSystem.
  * @layer test
- * @owner nImport
- * @override Project modules may add governed import entry points, but framework-owned
- * import execution routes must stay in nImport to avoid duplicate authority paths.
+ * @owner import
+ * @override Verify project import entry points against their selected receiver, permission and schema owner.
  */
 
 const assert = require('assert');
@@ -38,10 +37,16 @@ expectedImportRoutes.forEach((expectedRoute) => {
 });
 
 const mediaImportRoute = importRoutes.find(route => route.key === '/media' && route.method === 'POST');
-assert.strictEqual(mediaImportRoute.help.url, 'http://host:port/nodics/import/v0/media');
+assert.strictEqual(Object.hasOwn(mediaImportRoute.help, 'url'), false);
 assert.strictEqual(mediaImportRoute.help.body.moduleName.includes('generic schema-backed'), true, 'Media import must advertise generic module/schema target ownership');
 assert.strictEqual(mediaImportRoute.help.body.schemaName.includes('schema/model'), true, 'Media import must advertise selected target model ownership');
-assert.strictEqual(mediaImportRoute.help.body.definitionCode.includes('Optional future'), true, 'Media import templates must remain optional instead of primary authority');
+assert.match(mediaImportRoute.help.body.definitionCode, /Optional.*active import definition.*tenant/);
+assert.match(mediaImportRoute.help.body.definitionCode, /Omit it to use moduleName and schemaName/);
+
+for (const route of importRoutes.filter(route => route.method === 'POST' && ['/init', '/core', '/sample'].includes(route.key))) {
+    assert.match(route.help.body.modules, /^Required/);
+    assert.equal(route.help.body.path, undefined);
+}
 
 const systemRoutes = assertRouteContracts(systemRouterConfig, []);
 expectedImportRoutes.forEach((expectedRoute) => {

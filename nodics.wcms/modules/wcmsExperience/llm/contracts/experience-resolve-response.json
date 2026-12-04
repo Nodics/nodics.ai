@@ -1,8 +1,8 @@
 {
-  "site": "agora-apparel",
+  "site": "agoraApparelSite",
   "pageType": "PRODUCT_LISTING",
   "release": "cmsBaseline_agora_apparel_0_0_12",
-  "indexVersion": "2026-08-31T10:15:00.000Z",
+  "indexVersion": "manifest-v12",
   "slots": {
     "hero": [
       {
@@ -23,7 +23,8 @@
             "url": "/media/agora/summer-edit-hero.webp",
             "alt": "Summer edit apparel hero"
           }
-        ]
+        ],
+        "components": []
       }
     ]
   },

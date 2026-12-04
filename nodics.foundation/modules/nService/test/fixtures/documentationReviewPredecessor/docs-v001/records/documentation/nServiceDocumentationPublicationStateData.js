@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nService/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/nServiceDocumentationPublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner nService
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation publication state metadata. */
 module.exports = {
   "record0": {

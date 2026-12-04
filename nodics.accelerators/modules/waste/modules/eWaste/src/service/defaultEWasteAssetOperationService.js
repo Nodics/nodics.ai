@@ -13,6 +13,7 @@
 /** @module eWaste/service/defaultEWasteAssetOperationService
  * @description Delegates a selected certificate to the common Digital manifest/gift lifecycle. No wallet or carbon reward mutation.
  * @owner eWaste @layer service
+ * @override A later active module can extend DefaultEWasteAssetOperationService through the service loader using the same artifact name.
  */
 module.exports = {
   /** Returns a pending recipient-acceptance gift, never immediate ownership transfer. */

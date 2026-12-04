@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module inventory/src/router/routers @description Declares internal Inventory publication ingestion APIs. @layer router @owner inventory */
+/**
+ * @module inventory/src/router/routers
+ * @description Declares stock balance operations, governed policy authoring, and publication restore, target and decision routes.
+ * @layer router
+ * @owner inventory
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
     inventory: {
         operator: {
@@ -32,11 +38,11 @@ module.exports = {
     }
 };
 
-// Runtime service grants and explicit Online role are required; no customer authoring route.
+// Staged authoring requires human admission. Online target operations use the existing runtime grant.
 module.exports.inventory.policyPublicationAuthoring = {
     createGoverned: { active: true, secured: true, authTokenTypes: ['access'],
         accessGroups: ['runtimeConfigAdminUserGroup'], permission: 'publish.lifecycle.create',
-        apiExposure: 'inventoryPublicationAuthoring', key: '/publication/policy', method: 'POST',
+        apiExposure: { category: 'inventoryPublicationAuthoring', requireAdmission: true }, key: '/publication/policy', method: 'POST',
         controller: 'DefaultInventoryPublicationTargetController', operation: 'createGoverned' }
 };
 module.exports.inventory.policyPublicationTarget = {

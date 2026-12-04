@@ -19,6 +19,8 @@
  * search, messaging, storage, or deployment-specific readiness checks while
  * preserving sanitized response envelopes and topology gates.
  */
+const readinessDefaults = require('../../../config/properties').readiness;
+
 module.exports = {
     _readinessContributors: {},
     _readinessCache: null,
@@ -117,7 +119,10 @@ module.exports = {
             throw new Error('Readiness contributor requires a name and check function');
         }
         if (this._readinessContributors[name]) throw new Error('Readiness contributor already registered: ' + name);
-        this._readinessContributors[name] = Object.assign({ required: true, order: 1000 }, contributor);
+        this._readinessContributors = {
+            ...this._readinessContributors,
+            [name]: Object.assign({ required: true, order: 1000 }, contributor)
+        };
         this._readinessCache = null;
         return this._readinessContributors[name];
     },
@@ -138,20 +143,31 @@ module.exports = {
     getContributorReadinessChecks: function () {
         let config = this.getReadinessConfig();
         let now = Date.now();
-        if (this._readinessCache && now - this._readinessCache.createdAt < Number(config.cacheTtlMs || 1000)) {
+        const setting = config.cacheTtlMs === undefined ? readinessDefaults.cacheTtlMs : config.cacheTtlMs;
+        const ttl = typeof setting === 'string' && setting.trim() ? Number(setting) : setting;
+        if (!Number.isSafeInteger(ttl) || ttl < 0) throw new RangeError("Invalid readiness cache TTL");
+        if (this._readinessCache && now - this._readinessCache.createdAt < ttl) {
             return Promise.resolve(this._readinessCache.checks);
         }
-        let contributors = Object.keys(this._readinessContributors).map(name => Object.assign({ name }, this._readinessContributors[name]))
+        const registry = this._readinessContributors;
+        let contributors = Object.keys(registry).map(name => Object.assign({ name }, registry[name]))
             .sort((left, right) => Number(left.order) - Number(right.order) || left.name.localeCompare(right.name));
         return Promise.all(contributors.map(contributor => this.evaluateReadinessContributor(contributor))).then(checks => {
-            this._readinessCache = { createdAt: Date.now(), checks };
+            if (registry === this._readinessContributors) this._readinessCache = { createdAt: Date.now(), checks };
             return checks;
         });
     },
 
     /** Runs one contributor without allowing a slow dependency to stall probes. */
     evaluateReadinessContributor: function (contributor) {
-        let timeoutMs = Number(contributor.timeoutMs || this.getReadinessConfig().contributorTimeoutMs || 1000);
+        const configured = this.getReadinessConfig().contributorTimeoutMs;
+        const inherited = configured === undefined ? readinessDefaults.contributorTimeoutMs : configured;
+        const value = contributor.timeoutMs === undefined ? inherited : contributor.timeoutMs;
+        const timeoutMs = typeof value === 'string' && value.trim() ? Number(value) : value;
+        if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
+            return Promise.resolve(this.createCheck(contributor.name, false,
+                contributor.description || 'Runtime dependency readiness', contributor.required !== false));
+        }
         let timeout;
         return Promise.race([
             Promise.resolve().then(() => contributor.check()).then(result => {

@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/router/appConfig
- * @description Defines nEms route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for emsClient HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -10,8 +10,9 @@
  */
 
 const _ = require('lodash');
-const util = require('util');
 const crypto = require('node:crypto');
+const { isCompleteGeneratedFind } = require('../../utils/utils');
+const { definitionChangeItems } = require('../../../../../nCommon/src/utils/utils');
 
 // Private acquisition evidence; never persisted as tenant configuration or binding.
 const acquiredConfigurations = new WeakMap();
@@ -29,7 +30,7 @@ const configurationObservations = new WeakMap();
  * This service is part of the schema-driven persistence layer and must remain
  * compatible with layered module overrides.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this service to customize database
  * configuration resolution, connection registry behavior, or schema-level
  * interceptor/validator caching while preserving tenant and module isolation.
@@ -108,20 +109,46 @@ module.exports = {
         this.rawSchema = rawSchema;
     },
 
+    /** Checks for a connection fragment while reserving the runtime transaction policy key. */
+    hasConnectionFragment: function (database, name) {
+        return name !== 'transactions' && Object.hasOwn(database, name);
+    },
+
     /**
      * Finds active modules that have database configuration.
      *
      * @returns {string[]} Active module names with a database configuration block.
      */
     getDatabaseActiveModules: function () {
-        let modules = NODICS.getModules();
-        let dbModules = [];
-        _.each(modules, (value, moduleName) => {
-            if (Object.hasOwn(CONFIG.get('database') || {}, moduleName)) {
-                dbModules.push(moduleName);
-            }
-        });
-        return dbModules;
+        const database = CONFIG.get('database') || {};
+        return Object.keys(NODICS.getModules() || {}).filter(moduleName =>
+            this.hasConnectionFragment(database, moduleName) || this.databaseGroupFragment(database, moduleName));
+    },
+
+    /**
+     * Finds the canonical immediate group that declares a member as its own dependency.
+     * @param {string} moduleName Exact runtime package name.
+     * @returns {string|undefined} Group package name when membership is declared and physical.
+     */
+    getDatabaseGroupName: function (moduleName) {
+        if (typeof NODICS === 'undefined') return undefined;
+        const member = NODICS.getRawModule?.(moduleName);
+        const parentKey = member?.parentKey || member?.parent;
+        const group = parentKey && NODICS.getRawModule?.(parentKey);
+        const required = group?.metaData?.requiredModules;
+        if (member?.name === moduleName && group?.metaData?.nodics?.kind === 'group' &&
+            Array.isArray(required) && required.some(name =>
+                (NODICS.resolveConfigurationModuleName?.(name) ?? name) === moduleName)) return group.name;
+    },
+
+    /** Reads an opted-in physical group override for this exact member. @param {Object} database Effective tenant configuration. @param {string} moduleName Exact member. @returns {Object|undefined} Applicable group override. */
+    databaseGroupFragment: function (database, moduleName) {
+        const groupName = this.getDatabaseGroupName(moduleName);
+        if (!groupName || !this.hasConnectionFragment(database, groupName) || database[groupName]?.inheritToMembers !== true)
+            return undefined;
+        const enrollment = CONFIG.get('database') || {};
+        if (this.hasConnectionFragment(enrollment, groupName) && enrollment[groupName]?.inheritToMembers === true)
+            return database[groupName];
     },
 
     /**
@@ -245,8 +272,8 @@ module.exports = {
                 const base = this.resolveObservedConfiguration(this, moduleName, defaultTenant);
                 const baseConfig = CONFIG.get('database', defaultTenant);
                 const targetConfig = CONFIG.get('database', tenantCode);
-                const baseType = _.merge({}, baseConfig.default, baseConfig[moduleName] || {}).options.databaseType;
-                const databaseType = _.merge({}, targetConfig.default, targetConfig[moduleName] || {}).options.databaseType;
+                const baseType = this.mergeDatabaseFragments(baseConfig, moduleName).options.databaseType;
+                const databaseType = this.mergeDatabaseFragments(targetConfig, moduleName).options.databaseType;
                 const channels = {};
                 for (const channel of ['master', 'test']) {
                     if (!destination[channel]) continue;
@@ -338,6 +365,76 @@ module.exports = {
     },
 
     /**
+     * Projects the current peer owner in an isolated process before Profile compares a reviewed
+     * successor. The canonical project and tenant inputs are internal Profile data.
+     * @param {Object} selection Server, environment and original tenant database fragment.
+     * @returns {Promise<Object>} Complete non-secret candidate for the selected peer.
+     */
+    projectTenantNamespaceBinding: async function ({ projectRoot, environmentCode, serverCode, tenantCode, tenantDatabase }) {
+        const fail = () => { throw new CLASSES.NodicsError('ERR_DATABASE_TENANT_BINDING', 'Cannot project tenant namespace binding'); };
+        const intent = this.createTenantNamespaceIntent(tenantCode).database.tenantNamespace;
+        if (typeof projectRoot !== 'string' || !projectRoot || projectRoot !== NODICS.getCustomHome() ||
+            environmentCode !== NODICS.getSelectedEnvironmentName() || typeof serverCode !== 'string' ||
+            !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(serverCode) || !_.isPlainObject(tenantDatabase) ||
+            !_.isEqual(tenantDatabase.tenantNamespace, intent)) fail();
+        const expected = { tenantCode, projectCode: NODICS.getEnvironmentName(), environmentCode, serverCode };
+        // Historical durable pins are compared by Profile. They are never an input to derivation.
+        const { tenantNamespaceBindings, ...fragment } = tenantDatabase;
+        const projection = require('../../lib/tenantNamespaceProjection');
+        const path = require('node:path');
+        try {
+            const candidate = await projection.read({
+                projectRoot, frameworkRoot: path.dirname(NODICS.getNodicsHome()), environment: environmentCode,
+                server: serverCode, tenantCode, database: fragment,
+            });
+            this.validateTenantNamespaceBindingCandidate(candidate, expected);
+            return candidate;
+        } catch { fail(); }
+    },
+
+    /**
+     * Compares two complete pins under the same independently verified tenant/deployment scope.
+     * Profile supplies the durable original and approved owner changes. This pure comparison
+     * grants no runtime access and never persists, selects, or opens a database.
+     * @param {Object} predecessor Original complete scoped pin.
+     * @param {Object} successor Complete scoped replacement pin.
+     * @param {Object} expected Independently established tenant and deployment.
+     * @param {Object} changes Exact one-to-one module renames and separately reviewed retirements.
+     * @returns {boolean} True only for the exact changes with identical database configurations.
+     */
+    validateTenantNamespaceBindingSuccessor: function (predecessor, successor, expected, changes) {
+        this.validateTenantNamespaceBindingCandidate(predecessor, expected);
+        this.validateTenantNamespaceBindingCandidate(successor, expected);
+        const fail = () => { throw new CLASSES.NodicsError('ERR_DATABASE_TENANT_BINDING', 'Invalid tenant namespace binding succession'); };
+        if (!_.isPlainObject(changes) || !_.isEqual(Object.keys(changes).sort(), ['renames', 'retirements']) ||
+            !Array.isArray(changes.renames) || !Array.isArray(changes.retirements)) fail();
+
+        const before = predecessor.binding.modules;
+        const after = successor.binding.modules;
+        const changeCount = changes.renames.length + changes.retirements.length;
+        if (!changeCount || changeCount >= Object.keys(before).length) fail();
+        const removed = new Set(), added = new Set();
+        const remove = name => {
+            if (typeof name !== 'string' || name === 'default' || !Object.hasOwn(before, name) ||
+                Object.hasOwn(after, name) || removed.has(name)) fail();
+            removed.add(name);
+        };
+        for (const rename of changes.renames) {
+            if (!_.isPlainObject(rename) || !_.isEqual(Object.keys(rename).sort(), ['from', 'to'])) fail();
+            remove(rename.from);
+            if (typeof rename.to !== 'string' || !Object.hasOwn(after, rename.to) || Object.hasOwn(before, rename.to) ||
+                added.has(rename.to) || !_.isEqual(before[rename.from], after[rename.to])) fail();
+            added.add(rename.to);
+        }
+        for (const name of changes.retirements) remove(name);
+        for (const [name, definition] of Object.entries(before)) {
+            if (!removed.has(name) && (!Object.hasOwn(after, name) || !_.isEqual(after[name], definition))) fail();
+        }
+        if (Object.keys(after).some(name => !Object.hasOwn(before, name) && !added.has(name))) fail();
+        return true;
+    },
+
+    /**
      * Admits DERIVED access only against a previously owner-persisted exact complete binding.
      * Missing pins never adopt configuration or connect storage. Legacy explicit tenants are unchanged.
      * @param {string} tenant Tenant code.
@@ -383,34 +480,7 @@ module.exports = {
         if (!_.isPlainObject(tenantConfig) || !_.isPlainObject(tenantConfig.default)) {
             throw new CLASSES.NodicsError('ERR_DBS_00003', 'Tenant database configuration must define database.default for tenant: ' + tenant);
         }
-        if (Object.hasOwn(tenantConfig, moduleName) && !_.isPlainObject(tenantConfig[moduleName])) {
-            throw new CLASSES.NodicsError('ERR_DBS_00003', 'Invalid database module configuration: ' + moduleName);
-        }
-        let dbConfig = _.merge({}, tenantConfig.default, tenantConfig[moduleName]);
-        // Lodash merge ignores explicit undefined. Reject malformed authored destinations
-        // before they can disappear into otherwise-valid inherited endpoint values.
-        for (const fragment of [tenantConfig.default, tenantConfig[moduleName]]) {
-            if (!fragment) continue;
-            const fail = () => { throw new CLASSES.NodicsError('ERR_DBS_00003', 'Invalid database destination for module: ' + moduleName); };
-            if (Object.hasOwn(fragment, 'options') && !_.isPlainObject(fragment.options)) fail();
-            if (fragment.options && Object.hasOwn(fragment.options, 'databaseType') &&
-                (typeof fragment.options.databaseType !== 'string' || !fragment.options.databaseType.trim())) fail();
-            const type = dbConfig.options?.databaseType;
-            if (!Object.hasOwn(fragment, type)) continue;
-            const adapter = fragment[type];
-            if (!_.isPlainObject(adapter)) fail();
-            if (Object.hasOwn(adapter, 'options') && !_.isPlainObject(adapter.options)) fail();
-            if (adapter.options && Object.hasOwn(adapter.options, 'connectionHandler') &&
-                (typeof adapter.options.connectionHandler !== 'string' || !adapter.options.connectionHandler.trim())) fail();
-            for (const channel of ['master', 'test']) {
-                if (!Object.hasOwn(adapter, channel)) continue;
-                if (!_.isPlainObject(adapter[channel])) fail();
-                for (const key of ['URI', 'databaseName']) {
-                    if (Object.hasOwn(adapter[channel], key) &&
-                        (typeof adapter[channel][key] !== 'string' || !adapter[channel][key].trim())) fail();
-                }
-            }
-        }
+        let dbConfig = this.mergeDatabaseFragments(tenantConfig, moduleName);
         let connConfig = this.validateDatabaseConfiguration(moduleName, tenant, dbConfig);
         connConfig.options = _.merge({}, dbConfig.options, connConfig.options);
         const defaultTenant = CONFIG.get('defaultTenant') || 'default';
@@ -427,7 +497,7 @@ module.exports = {
         if (!baseConfig || !baseConfig.default) {
             throw new CLASSES.NodicsError('ERR_DATABASE_TENANT_NAMESPACE', 'Missing base database namespace');
         }
-        const base = _.merge({}, baseConfig.default, baseConfig[moduleName] || {});
+        const base = this.mergeDatabaseFragments(baseConfig, moduleName);
         const baseAdapter = this.validateDatabaseConfiguration(moduleName, defaultTenant, base);
         const sameProvider = base.options.databaseType === dbConfig.options.databaseType;
         const provider = typeof SERVICE === 'undefined' ? undefined : SERVICE[connConfig.options.connectionHandler];
@@ -448,6 +518,46 @@ module.exports = {
             }
         }
         return connConfig;
+    },
+
+    /**
+     * Merges the default, selected group, and exact member in precedence order.
+     * @param {Object} database Effective base or tenant database properties.
+     * @param {string} moduleName Exact module owning the connection.
+     * @returns {Object} Validated independent provider configuration fragments.
+     */
+    mergeDatabaseFragments: function (database, moduleName) {
+        const fail = () => { throw new CLASSES.NodicsError('ERR_DBS_00003', 'Invalid database destination for module: ' + moduleName); };
+        if (!_.isPlainObject(database) || !_.isPlainObject(database.default)) fail();
+        const fragments = [database.default];
+        const group = this.databaseGroupFragment(database, moduleName);
+        if (group) fragments.push(group);
+        if (moduleName !== 'default' && this.hasConnectionFragment(database, moduleName)) fragments.push(database[moduleName]);
+        if (fragments.some(fragment => !_.isPlainObject(fragment))) fail();
+        const merged = _.merge({}, ...fragments);
+        const type = merged.options?.databaseType;
+        // Check authored fragments before Lodash can hide explicit undefined values.
+        for (const fragment of fragments) {
+            if (Object.hasOwn(fragment, 'inheritToMembers') && typeof fragment.inheritToMembers !== 'boolean') fail();
+            if (Object.hasOwn(fragment, 'options') && !_.isPlainObject(fragment.options)) fail();
+            if (fragment.options && Object.hasOwn(fragment.options, 'databaseType') &&
+                (typeof fragment.options.databaseType !== 'string' || !fragment.options.databaseType.trim())) fail();
+            if (!Object.hasOwn(fragment, type)) continue;
+            const adapter = fragment[type];
+            if (!_.isPlainObject(adapter)) fail();
+            if (Object.hasOwn(adapter, 'options') && !_.isPlainObject(adapter.options)) fail();
+            if (adapter.options && Object.hasOwn(adapter.options, 'connectionHandler') &&
+                (typeof adapter.options.connectionHandler !== 'string' || !adapter.options.connectionHandler.trim())) fail();
+            for (const channel of ['master', 'test']) {
+                if (!Object.hasOwn(adapter, channel)) continue;
+                if (!_.isPlainObject(adapter[channel])) fail();
+                for (const key of ['URI', 'databaseName']) {
+                    if (Object.hasOwn(adapter[channel], key) &&
+                        (typeof adapter[channel][key] !== 'string' || !adapter[channel][key].trim())) fail();
+                }
+            }
+        }
+        return merged;
     },
 
     /**
@@ -541,7 +651,7 @@ module.exports = {
     /** Returns the existing framework test-channel selection, without defining new defaults. */
     isTestDatabaseEnabled: function () {
         const test = CONFIG.get('test');
-        return !!(test && test.enabled && test.uTest && test.uTest.enabled);
+        return test?.enabled === true && test.uTest?.enabled === true;
     },
 
     /**
@@ -655,6 +765,54 @@ module.exports = {
         return true;
     },
 
+    /** Validates an owner-generated notification against its selected model before an exact reread. */
+    modelChangeIdentifiers: function (request, model) {
+        const event = request?.event;
+        const data = event?.data;
+        const field = model?.rawSchema?.definition?.code ? 'code' : '_id';
+        if (model?.rawSchema?.event?.enabled !== true || !model.moduleName || !model.schemaName || !model.modelName ||
+            !request.tenant || event?.tenant !== request.tenant ||
+            (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant) ||
+            (request.moduleName !== undefined && request.moduleName !== model.moduleName) ||
+            event.sourceName !== model.moduleName || event.target !== model.moduleName ||
+            (event.moduleName !== undefined && event.moduleName !== model.moduleName) ||
+            ![model.schemaName + 'Save', model.schemaName + 'Updated'].includes(event.event) ||
+            data?.schemaName !== model.schemaName || data.modelName !== model.modelName ||
+            data.propertyName !== field || !Array.isArray(data.models) || !data.models.length) {
+            throw new CLASSES.NodicsError('ERR_DBS_00004', 'Model notification has no matching active owner');
+        }
+        const ids = data.models.map(id => typeof id === 'string' ? id :
+            field === '_id' && typeof id?.toHexString === 'function' ? id.toHexString() : undefined);
+        if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) {
+            throw new CLASSES.NodicsError('ERR_DBS_00004', 'Model notification identities are invalid');
+        }
+        return { field, ids };
+    },
+
+    /** Reads the exact acknowledged identities without relabeling foreign records or applying partial results. */
+    readModelChangeRows: async function (request, model, owner) {
+        const { field, ids } = this.modelChangeIdentifiers(request, model);
+        const wanted = new Set(ids);
+        const result = await owner.get({ tenant: request.tenant, authData: request.authData,
+            query: { [field]: { $in: field === '_id' ? ids.map(id => this.toObjectId(model, id)) : ids } },
+            options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageSize: wanted.size, pageNumber: 1 } });
+        if (!isCompleteGeneratedFind(result, wanted.size) || result.result.length !== wanted.size) {
+            throw new CLASSES.NodicsError('ERR_DBS_00004', 'Changed records could not be confirmed');
+        }
+        return result.result.map(row => {
+            const value = row?.[field];
+            const id = typeof value === 'string' ? value : field === '_id' && value?.toHexString?.();
+            if (typeof row?.code !== 'string' || !row.code || Object.hasOwn(Object.prototype, row.code) ||
+                row.code === 'prototype' || !wanted.delete(id) ||
+                (row.tenant !== undefined && row.tenant !== request.tenant)) {
+                throw new CLASSES.NodicsError('ERR_DBS_00004', 'Changed record identity or tenant is invalid');
+            }
+            const { _id, ...definition } = row;
+            return definition;
+        });
+    },
+
     /**
      * Converts a value into the configured database object id type when required.
      *
@@ -671,6 +829,13 @@ module.exports = {
         } else {
             return value;
         }
+    },
+
+    /** Admits a non-plain public scalar only through the already selected schema provider, never caller type markers. */
+    isSafePublicScalar: function (schemaModel, value) {
+        const handler = schemaModel?.dataBase?.getOptions?.().modelHandler;
+        return typeof handler === 'string' && typeof SERVICE[handler]?.isSafePublicScalar === 'function' &&
+            SERVICE[handler].isSafePublicScalar(value) === true;
     },
 
     /**
@@ -730,11 +895,13 @@ module.exports = {
      */
     handleSchemaInterceptorUpdated: function (request, callback) {
         try {
-            this.refreshSchemaInterceptors(request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const items = definitionChangeItems(request, 'schemaInterceptorUpdated', { interceptor: true });
+            this.refreshSchemaInterceptors(items);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 
     /**
@@ -798,10 +965,12 @@ module.exports = {
      */
     handleSchemaValidatorUpdated: function (request, callback) {
         try {
-            this.refreshSchemaValidators(request.tenant, request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const items = definitionChangeItems(request, 'schemaValidatorUpdated', { interceptor: false });
+            this.refreshSchemaValidators(request.tenant, items);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 };

@@ -28,6 +28,6 @@ module.exports = {
       request.httpResponse?.setHeader?.("Cache-Control", "no-store");
       return SERVICE.DefaultEWasteDraftMediaRetentionService.run(request);
     }).then(data => ({ data }));
-    return callback ? result.then(value => callback(null, value)).catch(callback) : result;
+    return callback ? result.then(value => callback(null, value), callback) : result;
   },
 };

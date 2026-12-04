@@ -13,7 +13,8 @@
 "use strict";
 /** @module search/test/retirementBindingStartup
  * @description Proves historical retirement bindings remain inspectable without recreating erased indexes, modifying mappings or replacing active schema routing.
- * @layer test @owner nSearch
+ * @layer test @owner search
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the search owner checks.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

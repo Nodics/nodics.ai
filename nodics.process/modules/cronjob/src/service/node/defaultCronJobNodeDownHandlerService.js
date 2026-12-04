@@ -9,8 +9,6 @@
 
  */
 
-const _ = require('lodash');
-
 /**
  * @module cronjob/service/node/DefaultCronJobNodeDownHandlerService
  * @description Handles cronjob responsibility takeover when a remote node goes down.
@@ -84,48 +82,39 @@ module.exports = {
      * @param {string[]} tenants Tenants to scan for jobs.
      * @returns {Promise<Object>} Creation and start results.
      */
-    startTenantSpecificJobs: function (moduleName, remoteNode, tenants) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            let output = {};
-            SERVICE.DefaultCronJobService.getTenantsJobs({
-                searchOptions: {
-                    noLimit: true,
-                    projection: { _id: 0 }
-                },
-                query: _.merge({
-                    runOnNode: remoteNode
-                }, SERVICE.DefaultCronJobConfigurationService.getDefaultQuery())
-            }, tenants).then(jobs => {
-                let allJobCodes = [];
-                let moduleObject = NODICS.getModule(moduleName);
-                let nodeConfig = moduleObject.nms.nodes[remoteNode];
-                if (!nodeConfig.remoteData) {
-                    nodeConfig.remoteData = {};
+    startTenantSpecificJobs: async function (moduleName, remoteNode, tenants) {
+        const localNode = CONFIG.get('nodeId');
+        const nodes = NODICS.getModule(moduleName)?.nms?.nodes;
+        if (!localNode || !remoteNode || remoteNode === localNode || !nodes || !Object.hasOwn(nodes, remoteNode)) {
+            throw new CLASSES.NodicsError('ERR_JOB_00003', 'Invalid failed node placement');
+        }
+        const node = nodes[remoteNode];
+        const remoteData = node.remoteData ??= Object.create(null);
+        const jobs = SERVICE.DefaultCronJobService;
+        const runtime = jobs.getCronJobRuntimeService();
+        const query = { ...SERVICE.DefaultCronJobConfigurationService.getDefaultQuery(), runOnNode: remoteNode };
+        const result = [];
+        for (const tenant of tenants) {
+            const definitions = await jobs.getTenantsJobs({ query, searchOptions: { noLimit: true, projection: { _id: 0 } } }, [tenant]);
+            if (definitions.some(job => !job.code || job.tenant !== tenant || job.runOnNode !== remoteNode)) {
+                throw new CLASSES.NodicsError('ERR_JOB_00003', 'Job does not belong to the failed tenant and node');
+            }
+            for (const definition of definitions) {
+                const admitted = jobs.assertAcceptingWork();
+                if (admitted) await admitted;
+                const created = await runtime.createJob(NODICS.getInternalAuthToken(tenant), { ...definition, tempNode: localNode });
+                if (!runtime.isTemporaryJob(tenant, definition.code, remoteNode)) {
+                    throw new CLASSES.NodicsError('ERR_JOB_00003', 'Temporary scheduler ownership differs');
                 }
-                nodeConfig.remoteData[tenant] = [];
-                jobs.forEach(job => {
-                    nodeConfig.remoteData[job.tenant].push(job.code);
-                    job.tempNode = CONFIG.get('nodeId');
-                    allJobCodes.push(job.code);
-                });
-                SERVICE.DefaultCronJobService.getCronJobRuntimeService().createJobs({
-                    tenant: request.tenant,
-                    definitions: jobs
-                }).then(success => {
-                    output.createJobs = success;
-                    SERVICE.DefaultCronJobService.getCronJobRuntimeService().startAllJobs(allJobCodes, tenants).then(success => {
-                        output.startJobs = success;
-                        resolve(output);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            }).catch(error => {
-                reject(error);
-            });
-        });
+                if (!Object.hasOwn(remoteData, tenant)) {
+                    Object.defineProperty(remoteData, tenant, { value: [], enumerable: true, configurable: true });
+                }
+                const codes = remoteData[tenant];
+                if (!codes.includes(definition.code)) codes.push(definition.code);
+                await runtime.startJob(tenant, definition.code);
+                result.push(created);
+            }
+        }
+        return { createJobs: { result, failed: [] }, startJobs: true };
     }
 };

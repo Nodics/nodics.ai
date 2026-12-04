@@ -10,9 +10,11 @@
  */
 /**
  * @module backoffice/test/bootstrapProjection
- * @description Proves diagnostic projection never skips fresh admission gates or accepts invalid query values.
+ * @description Proves diagnostic projection never skips fresh admission gates or accepts invalid query
+ *   values.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');

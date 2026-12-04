@@ -1,4 +1,4 @@
-# Checkout Foundation Agent Contract
+# checkoutCore Agent Contract
 
 Follow [durable payment denial cleanup](llm/contracts/payment-denial-cleanup.md).
 Original Enterprise recovery fences the exact Loyalty key, then requires canonical
@@ -23,6 +23,13 @@ generic failure status. Preserve original capture/consideration, typed owner,
 actor, Cart/Order and merchant binding. Complete the retained checkpoint in place.
 Selected auctions must resume their original phase journal and hold, not a second
 financial command. Keep the UI action union and route contract synchronized.
+
+Resolve a new purchase's application and placement channel through the Store
+owner after buyer and merchant admission. Preserve the original application,
+semantic channel and optional Sales Channel record identity in Checkout evidence.
+Use the pinned origin on auction continuation and exact replay. Preserve absent
+origin evidence on historical Orders. The Cart's starting channel supplies no
+placement provenance.
 
 Follow [fixed-price merchant scope](../cart/llm/contracts/merchant-scope.md).
 New purchases use Profile's canonical purchasing owner code, independently of
@@ -77,9 +84,9 @@ must never enter placement compensation; consult Digital Core's committed
 notification contract. No message may be requested from a pre-commit UI result.
 
 Complete Commerce customer journey acceptance belongs here, not in customer scripts.
-Keep app identifiers, sandbox payment inputs and shipping addresses in customer
-`tooling.acceptance.commerceJourney`; use semantic runtime roles and shared
-nTooling context. Preserve all reverse-lifecycle and non-owner rejection checks.
+Keep application identifiers, sandbox payment inputs and shipping addresses in the
+project’s `commerceJourney` testing fixture. nTooling selects the Commerce receiver
+and reads `test/fixtures/acceptance.json` followed by its environment overlay. Preserve all reverse-lifecycle and non-owner rejection checks.
 Run only with explicit execution intent; do not start runtimes or conceal signup
 denials. See the local acceptance contract in `llm/contracts/README.md`.
 Consume existing campaign fixtures through customer Promotion APIs using persisted
@@ -112,7 +119,8 @@ See the [Payment compensation contract](llm/contracts/README.md#payment-compensa
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceCustomer`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Prepayment uncertain-unit recovery is bounded to the original prepayment phases
@@ -174,11 +182,12 @@ Cart/Product SKU resolver after exact Cart identity/owner/Store/currency checks.
 Do not mock resolveVariantSku in the integration regression, invent a SKU, or
 substitute caller locale. Missing or foreign Product evidence remains a refusal.
 
-Auction Cart context definitions belong to checkoutCore.auction.cartContexts;
-exact tenant/merchant/Store/currency deployment selections supply jurisdiction.
-New Cart/entry participant scope is the retained bid actor's enterprise. Preserve
-historical selected Carts and holds; no configuration edit or prepare replay may
-backfill them. Keep creation-context and original-actor scope regressions.
+Auction Cart context definitions belong to checkoutCore.auction.cartContexts.
+Adopted Stores use the exact governed Tax jurisdiction. Checkout pins the
+effective jurisdiction on every new commitment before Cart creation. Historical
+replay requires the original Cart or an existing commitment pin. It holds when
+both are missing. The retained bid actor supplies Cart/entry participant scope.
+Preserve historical selected Carts and holds without prepare-time backfills.
 
 Auction placement constructs its allowlisted command with undefined fields omitted
 before hashing and journaling. Preserve supplied null, empty string and revision
@@ -270,3 +279,16 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.checkoutCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

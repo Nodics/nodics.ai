@@ -12,6 +12,8 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
 
+const mediaPolicy = require('../utils/utils');
+
 /**
  * @module media/service/DefaultMediaLibraryService
  * @description Supplies bounded path-free library reads and exact-version publication initiation through existing Media and nPublish owners.
@@ -121,12 +123,16 @@ module.exports = {
         return model;
     },
     /** Reports fixed, safe failed source checks without disclosing provider errors, paths or credentials. */
-    publicationSourceBlockers: function (request) {
+    publicationSourceBlockers: async function (request) {
         const blockers = [];
         const add = (code, owner, message) =>
             blockers.push({ code, owner, message });
         const policy = (CONFIG.get('media') || {}).publication || {};
-        if (policy.versionProviderEnabled !== true)
+        const retained = SERVICE.DefaultMediaRetainedPublicationService;
+        let enabled;
+        try { enabled = await mediaPolicy.mediaRetainedPublicationEnabled(request, policy, retained); }
+        catch (_) { enabled = false; }
+        if (!enabled)
             add(
                 'MEDIA_PROVIDER_UNSELECTED',
                 'media',
@@ -146,7 +152,6 @@ module.exports = {
             );
         const lifecycle = SERVICE.DefaultPublicationLifecycleService;
         const provider = SERVICE.DefaultMediaPublicationVersionProviderService;
-        const retained = SERVICE.DefaultMediaRetainedPublicationService;
         if (
             !provider ||
             typeof provider.createGoverned !== 'function' ||
@@ -173,11 +178,11 @@ module.exports = {
             );
         }
         if (
-            policy.versionProviderEnabled === true &&
+            enabled &&
             policy.runtimeRole === 'STAGED'
         ) {
             try {
-                retained.transactionScope(request);
+                await retained.transactionScope(request);
             } catch (_) {
                 add(
                     'MEDIA_ATOMIC_STORAGE_REQUIRED',
@@ -206,10 +211,6 @@ module.exports = {
         }
         return blockers;
     },
-    /** Reports installation prerequisites without enabling a provider or manufacturing a version. */
-    publicationReady: function (request) {
-        return this.publicationSourceBlockers(request).length === 0;
-    },
     /** Names only fixed operation grants absent from the caller's canonical current authority. */
     publicationPermissionBlockers: function (request) {
         const missing = [
@@ -233,15 +234,15 @@ module.exports = {
               ]
             : [];
     },
-    /** All permissions for the existing combined create/validate/request-approval operation are required. */
-    canRequest: function (request) {
-        return (
-            this.publicationReady(request) &&
-            this.publicationPermissionBlockers(request).length === 0
-        );
+    /** Resolves current source prerequisites and the caller's exact operation grants. */
+    publicationBlockers: async function (request) {
+        return [
+            ...await this.publicationSourceBlockers(request),
+            ...this.publicationPermissionBlockers(request)
+        ];
     },
     /** Proves the selected workflow's published current version using its existing authenticated Process read boundary. */
-    workflowReadiness: async function (request) {
+    workflowReadiness: async function (request, blockers) {
         const evidence = {
             code: 'mediaPublicationApproval',
             availability: 'UNCONFIRMED',
@@ -252,10 +253,7 @@ module.exports = {
             blocker:
                 'Verify or explicitly install and publish the selected Media approval definition in Process'
         };
-        const blockers = [
-            ...this.publicationSourceBlockers(request),
-            ...this.publicationPermissionBlockers(request)
-        ];
+        blockers = blockers || await this.publicationBlockers(request);
         if (blockers.length) {
             evidence.availability = 'NOT_INSPECTED';
             evidence.blockerCode = blockers[0].code;
@@ -331,6 +329,8 @@ module.exports = {
             );
             const read = async (suffix) =>
                 SERVICE.DefaultModuleService.invokeModule({
+                    secureTransport: { required: true },
+                    followRedirects: false,
                     moduleName: 'workflow',
                     connectionName: target.connectionName,
                     connectionType: target.connectionType,
@@ -448,7 +448,7 @@ module.exports = {
         return evidence;
     },
     /** Whitelists business metadata; no locator, bytes, provider credentials or private evidence enters this DTO. */
-    project: function (record, request, workflow) {
+    project: function (record, request, workflow, publicationBlockers) {
         if (!this.inScope(record, request) || !this.identifier(record.code))
             this.fail();
         const dto = { code: record.code };
@@ -477,23 +477,20 @@ module.exports = {
                 ? record.versionId
                 : null;
         dto.publicationRequestAvailable =
-            this.canRequest(request) &&
+            publicationBlockers.length === 0 &&
             workflow.availability === 'PUBLISHED_CURRENT' &&
             record.active === true &&
             record.status === 'READY' &&
             dto.versionId !== null;
         dto.publicationReadiness = {
-            sourcePrerequisites: this.canRequest(request)
+            sourcePrerequisites: publicationBlockers.length === 0
                 ? 'SATISFIED'
                 : 'BLOCKED',
             installedQualification: 'UNCONFIRMED',
             workflowDefinition: workflow,
             onlinePublication: 'UNCONFIRMED'
         };
-        const blockers = [
-            ...this.publicationSourceBlockers(request),
-            ...this.publicationPermissionBlockers(request)
-        ];
+        const blockers = [...publicationBlockers];
         if (
             workflow.availability !== 'PUBLISHED_CURRENT' &&
             blockers.length === 0
@@ -567,7 +564,6 @@ module.exports = {
             searchOptions: {
                 pageSize,
                 pageNumber,
-                limit: pageSize,
                 sort: { code: 1 }
             }
         });
@@ -577,10 +573,11 @@ module.exports = {
             response.result.length > pageSize
         )
             this.fail();
-        const workflow = await this.workflowReadiness(request);
+        const blockers = await this.publicationBlockers(request);
+        const workflow = await this.workflowReadiness(request, blockers);
         return {
             items: response.result.map((record) =>
-                this.project(record, request, workflow)
+                this.project(record, request, workflow, blockers)
             ),
             pageNumber,
             pageSize,
@@ -614,10 +611,10 @@ module.exports = {
     inspect: async function (input, request) {
         this.assertOperator(request, 'media.storage.policy.view');
         this.assertInput(input, ['mediaCode']);
+        const record = await this.current(input.mediaCode, request);
+        const blockers = await this.publicationBlockers(request);
         return this.project(
-            await this.current(input.mediaCode, request),
-            request,
-            await this.workflowReadiness(request)
+            record, request, await this.workflowReadiness(request, blockers), blockers
         );
     },
     /** Initiates existing nPublish approval from an explicit freshly verified version; never approves or activates. */
@@ -639,11 +636,12 @@ module.exports = {
             typeof input.publicationCode !== 'string' ||
             !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(
                 input.publicationCode
-            ) ||
-            !this.canRequest(request) ||
-            (await this.workflowReadiness(request)).availability !==
-                'PUBLISHED_CURRENT'
+            )
         )
+            this.fail();
+        const blockers = await this.publicationBlockers(request);
+        if (blockers.length ||
+            (await this.workflowReadiness(request, blockers)).availability !== 'PUBLISHED_CURRENT')
             this.fail();
         const versionId = this.integer(
             input.versionId,

@@ -11,7 +11,7 @@
 
 /**
  * @module nodics.commerce/config/properties
- * @description Composes explicit Commerce identity and publication workflow source selectors.
+ * @description Composes standard Commerce receiver, identity and workflow source selections.
  * @layer config
  * @owner nodics.commerce
  * @override Project, environment, server, node, and tenant layers may override
@@ -145,22 +145,51 @@ module.exports = {
             "moduleName": "pricing",
             "sections": {
               "$config": "replace",
-              "value": [
-                "pricingPublicationWorkflow"
-              ]
+              "value": {
+                "$config": "ref",
+                "module": "pricing",
+                "path": "data.dataReleases.contributionDefaults.pricing.processDefinitions"
+              }
             }
           },
           {
             "moduleName": "tax",
             "sections": {
               "$config": "replace",
-              "value": [
-                "taxPublicationWorkflow"
-              ]
+              "value": {
+                "$config": "ref",
+                "module": "tax",
+                "path": "data.dataReleases.contributionDefaults.tax.processDefinitions"
+              }
             }
           }
         ],
         "remove": []
+      },
+    },
+  },
+  apiExposure: {
+    categories: {
+      commerceCustomer: { enabled: true },
+      commerceManagement: { enabled: true },
+      commercePublicationIngestion: { enabled: true },
+      productPublicationTarget: {
+        receiverSelected: { $config: "context", name: "publication", cases: { OPERATIONAL: true, STAGED: false, ONLINE: false } },
+      },
+      storePlacementRead: {
+        receiverSelected: { $config: "context", name: "publication", cases: { OPERATIONAL: true, STAGED: false, ONLINE: false } },
+      },
+      commerceSellerAuthorizationManagement: {
+        receiverSelected: { $config: "context", name: "publication", cases: { OPERATIONAL: true, STAGED: false, ONLINE: false } },
+      },
+      commerceMerchantPricing: {
+        receiverSelected: { $config: "context", name: "publication", cases: { OPERATIONAL: true, STAGED: false, ONLINE: false } },
+      },
+      commerceOwnershipEvidence: {
+        receiverSelected: { $config: "context", name: "publication", cases: { OPERATIONAL: true, STAGED: false, ONLINE: false } },
+      },
+      commerceCouponAcquisitionEvidence: {
+        receiverSelected: { $config: "context", name: "publication", cases: { OPERATIONAL: true, STAGED: false, ONLINE: false } },
       },
     },
   },

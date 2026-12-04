@@ -25,7 +25,10 @@ const definitions = {
 };
 module.exports = {
     /** @returns {object} Defensive copy of all Order lifecycle workflow definitions. */
-    getDefinitions: function () { return JSON.parse(JSON.stringify(definitions)); },
+    getDefinitions: function () { return structuredClone(definitions); },
     /** @param {string} type Lifecycle type. @returns {object|null} Defensive definition copy or null. */
-    getDefinition: function (type) { let value = definitions[String(type || '').toLowerCase()]; return value ? JSON.parse(JSON.stringify(value)) : null; }
+    getDefinition: function (type) {
+        const key = typeof type === 'string' ? type.toLowerCase() : '';
+        return Object.hasOwn(definitions, key) ? structuredClone(definitions[key]) : null;
+    }
 };

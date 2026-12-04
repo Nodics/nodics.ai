@@ -1,0 +1,74 @@
+{
+  "owner": "copilotCapability",
+  "predecessorSection": "documentation",
+  "predecessorVersion": "0.0.0",
+  "predecessorLocalChecksum": "b9fa0bee01fd3585eac1465992931da50ca56e560f9da252074ca36d4907615a",
+  "sectionName": "documentationReaderCorrections",
+  "section": {
+    "kind": "CONTENT_PACK",
+    "contentPath": "docs-v001",
+    "pack": "copilotCapability",
+    "version": "0.0.12",
+    "owningDomain": "documentation",
+    "lifecycle": "PUBLISHABLE",
+    "destinationRole": "WCMS_STAGED",
+    "environmentScope": [
+      "ALL"
+    ],
+    "sensitivity": "PUBLIC",
+    "versioningPolicy": "IMMUTABLE",
+    "publicationPolicy": "REQUIRED",
+    "initialPublicationPolicy": "ADMIN_INITIATED",
+    "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+    "removalPolicy": "UNPUBLISH_OR_RETIRE",
+    "sourceMode": "cms-records",
+    "sourceAuthority": "data/docs-v001/records/documentation",
+    "sites": [
+      "nodicsDocumentationSite"
+    ],
+    "accessMode": "PUBLIC",
+    "pages": 3,
+    "components": 3,
+    "routes": 3,
+    "releaseChecksum": "bfa9341d0334cd3b4c307ca804200e9ec2c7fab7e373ffa2cff7d5e98d7641de",
+    "generatedHashes": {
+      "docs-v001/records/documentation/copilotCapabilityDocumentationNodeData.js": "3eb6f4895711d8ab7afbc709cc6341c549356784d7027c9fe0d4d37aa8b18aee",
+      "docs-v001/records/documentation/copilotCapabilityDocumentationPageData.js": "a56d38816006558ce475a909c2dc1e1aa27f8130a6da00f59b89f58320f6eae5",
+      "docs-v001/records/documentation/copilotCapabilityDocumentationRouteData.js": "398b31396a985a12e117a04b01752748cb975a62e30a1958d704fbcbe77ef5a8",
+      "docs-v001/records/documentation/copilotCapabilityDocumentationMediaData.js": "db9ff05e1404fe02c5454bdafd0c92e4abe4bc384efe8ab3c40e317091ca4ed7",
+      "docs-v001/assets/documentation/files/images/full-axis-inspection-mobile-restart.png": "13e7608ae078c2a9626c48f9f13a15479048dbf3fe17536e4f2c504acb27ba1f",
+      "docs-v001/assets/documentation/files/images/full-axis-inspection-reader-denied.png": "5a684b97630b13347333e7287cfd7b61b964a36bd89f64735ed5313461c8a4f3",
+      "docs-v001/assets/documentation/files/images/full-axis-process-inspection-desktop.png": "14f712cef83c1ef616fb9972412c9f20fa4cea97ff2823d0b4cd4d03fa852049",
+      "docs-v001/assets/documentation/files/images/full-axis-process-inspection-mobile.png": "8c3f0c8c18648d2b0766aa965b9c03145e69fbc4a8268216c93836461233d312",
+      "docs-v001/assets/documentation/files/images/full-axis-rules-inspection-desktop.png": "fbcc50b88a0785c0d739e15a1b5773bc2d7b786b5810822a60864f0d7a4da17f",
+      "docs-v001/assets/documentation/files/images/process-inspection-desktop.png": "8ca6274851ef29f4c573b8562c142f571764eb89650e3307e04f2ccbae96d7fd",
+      "docs-v001/assets/documentation/files/images/process-inspection-mobile.png": "fe40e522f93fcbbfd3919f60f71cd655157ae66bf23c9925a564e9d79f3b4b02",
+      "docs-v001/assets/documentation/files/images/rules-inspection-desktop.png": "2488b2e141953db92d3a295ba4cc7db5247094654c969f6c407cebab136677b6",
+      "docs-v001/assets/documentation/files/images/rules-inspection-mobile.png": "2d65b3c0efc982f8d5281043f3812208310988f870bc77c49c7233bf4458f078",
+      "docs-v001/assets/documentation/copilotCapabilityDocumentationAssetManifest.js": "700a7d80337382ed5f2ceb422ca2e16d6467e2ae8a7831cbd12417874c8b908b",
+      "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsComponentData.js": "45880a39e636cf886724601eb21a8d81c687dc160bb18cd64ec9b406bb172a58",
+      "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsPageMetadataData.js": "5bb4a08b4e991fe2a50b6ce873da0ac4dec497435ef0ee6905406cfdbe35acf7",
+      "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsSearchMetadataData.js": "d0ff5fcbaa976ca1025c59834056a8c402e58b799b270f41db9268fb50992ab3",
+      "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsPublicationStateData.js": "6ac7cc0f1cf8cf84df12e72c8198772e44a0d6668b6d95e33a274e563fe36073",
+      "docs-v001/headers/100_copilotCapabilityDocumentationReaderCorrectionsContentPackHeader.js": "146c38f5f12b68541a6b025c302214cfec1559e98ad79e2d8a80c59d252dcbfd"
+    },
+    "includes": [
+      {
+        "manifestPack": "nodics.docs",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.docs/data/manifest.json",
+          "manifestSection": "foundation"
+        }
+      }
+    ]
+  },
+  "reviewedMembers": [
+    "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsComponentData.js",
+    "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsPageMetadataData.js",
+    "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsSearchMetadataData.js",
+    "docs-v001/records/documentation/copilotCapabilityDocumentationReaderCorrectionsPublicationStateData.js",
+    "docs-v001/headers/100_copilotCapabilityDocumentationReaderCorrectionsContentPackHeader.js"
+  ]
+}

@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/copilotMigrationPermissionCatalog
- * @description Ensures migration grants are assignable through Profile without granting them to default roles or enabling mutations.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/copilotMigrationPermissionCatalog
+ * @description Ensures migration grants are assignable through Profile without granting them to default
+ *   roles or enabling mutations.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

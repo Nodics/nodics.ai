@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module digitalCore/test/fixtures/documentationProvenancePredecessor/docs-v001/headers/100_digitalCoreDocumentationRelease003ContentPackHeader
+ * @description Maps owner CMS record files to schema import operations and scopes in the archived content-pack header.
+ * @owner digitalCore
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical digitalCore documentation import header; shared foundation is selected by the content-pack manifest. */
 module.exports = {
   "cms": {

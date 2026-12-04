@@ -12,7 +12,7 @@
 /**
  * @module nImport/test/fixtures/multi-format/records-array-base
  * @description Base JavaScript import fixture proving array refresh semantics.
- * @layer test-fixture
+ * @layer test
  * @owner import
  * @override Test fixtures may change sample values while preserving import-parser coverage.
  */

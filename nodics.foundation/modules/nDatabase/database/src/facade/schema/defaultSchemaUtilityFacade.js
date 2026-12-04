@@ -13,7 +13,7 @@
  * @module database/facade/schema/DefaultSchemaUtilityFacade
  * @description Stable discovery facade for the existing schema utility owner.
  * @layer facade
- * @owner nDatabase
+ * @owner database
  * @override Keep shared metadata and access decisions in the effective Schema Utility service.
  */
 module.exports = {

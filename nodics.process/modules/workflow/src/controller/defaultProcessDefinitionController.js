@@ -37,7 +37,7 @@ module.exports = {
     request.query = httpRequest.query || request.query || {};
     let promise = FACADE.DefaultProcessDefinitionFacade[operation](request);
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then(result => callback(null, result), callback);
   },
 
   /** Reads private original-command evidence without cache or replay. */

@@ -37,11 +37,7 @@ module.exports = {
             request.authToken = request.httpRequest.body.authToken;
         }
         if (callback) {
-            SERVICE.DefaultAuthorizationProviderService.authorizeToken(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return SERVICE.DefaultAuthorizationProviderService.authorizeToken(request).then(success => callback(null, success), callback);
         } else {
             return SERVICE.DefaultAuthorizationProviderService.authorizeToken(request);
         }

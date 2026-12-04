@@ -11,11 +11,15 @@
 
 /**
  * @module wcms/config/properties
- * @description Reserved WCMS property contribution for workflow-backed content management behavior.
+ * @description Defines the policy for explicitly invoking the WCMS startup import helper.
  * @layer config
  * @owner wcms
  * @override Project content modules may provide later property fragments for WCMS behavior.
  */
 module.exports = {
-
+    wcmsStartupImport: {
+        enabled: true,
+        importInitDataOnReady: true,
+        source: 'nodics.wcms.runtimeReady'
+    }
 };

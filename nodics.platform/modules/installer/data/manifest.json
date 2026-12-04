@@ -4,9 +4,9 @@
   "sections": {
     "documentation": {
       "kind": "CONTENT_PACK",
-      "contentPath": "docs-v005",
+      "contentPath": "docs-v001",
       "pack": "installer",
-      "version": "0.0.5",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -20,7 +20,7 @@
       "installationPolicy": "OPTIONAL_AXIS_INITIATED",
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v005/records/documentation",
+      "sourceAuthority": "data/docs-v001/records/documentation",
       "sites": [
         "nodicsDocumentationSite"
       ],
@@ -28,16 +28,16 @@
       "pages": 2,
       "components": 2,
       "routes": 2,
-      "releaseChecksum": "70bda749a730ed706080e140afc804a244d3ded396e2d2fdb67a3e7bd20496e2",
+      "releaseChecksum": "271efdb6af061fa9e08e97feb7895a3c05a962620274c4af2d4ab096bfe92e41",
       "generatedHashes": {
-        "docs-v005/records/documentation/installerDocumentationNodeData.js": "af72577c90517828b0abfb5115ffeeb5f7677b806e92ddb54d1ca67204852d71",
-        "docs-v005/records/documentation/installerDocumentationPageMetadataData.js": "5b5bba972dbec14adb0341c8a2d227e7edd59d6efea6d38f84eacb415f3706d2",
-        "docs-v005/records/documentation/installerDocumentationPublicationStateData.js": "9636cbb398296dc2ac150e99b688b649425221a3d118dc8eb9c3905fc8aaae7a",
-        "docs-v005/records/documentation/installerDocumentationSearchMetadataData.js": "4aa6acdbcd459c3365bc2b1ceb0b94cfad624226700b419743f71ad5cbc0aa23",
-        "docs-v005/records/documentation/installerDocumentationComponentData.js": "b490a8505b6be350bbba6cc8c35b55e73363f6ae8467108f6f04d39f47140c5b",
-        "docs-v005/records/documentation/installerDocumentationPageData.js": "a110df4b671a0defbd4937fbeb555f70ebd3e7f9e5c8e291f417e8e5ef1544df",
-        "docs-v005/records/documentation/installerDocumentationRouteData.js": "5028ad92d41583a8542b3705976d74631e565049ea6816fea198560c7ac8a9ce",
-        "docs-v005/headers/100_installerDocumentationContentPackHeader.js": "51a79346d2d1059c75f2975d6eb411b2cf888fcf019094b779f0837b36e56099"
+        "docs-v001/records/documentation/installerDocumentationNodeData.js": "8eeeb4b4492683fdeb73098ef272c397c8d6e40f2a0c3f982955d3aaba63c470",
+        "docs-v001/records/documentation/installerDocumentationRelease007PageMetadataData.js": "08b5b1f64f51e65c64bd79715f62e715098835aeb9b03d7dc3213b5ed2f4ab69",
+        "docs-v001/records/documentation/installerDocumentationRelease008PublicationStateData.js": "0a6ec06c3fe2ab9f7bd84ee702c3e52935b118a74fadb1fcd7e79c44a29355a0",
+        "docs-v001/records/documentation/installerDocumentationRelease008SearchMetadataData.js": "e009341e74a238ff775093367e7eed13c786796f22e7eab59b4d5db0e46a26f9",
+        "docs-v001/records/documentation/installerDocumentationRelease007ComponentData.js": "dd8da235617cda8157e1f752efa4900a0ae26de0a195e23787d232e52af4052a",
+        "docs-v001/records/documentation/installerDocumentationPageData.js": "e3515513f4555a76a91d7ead7ae0ef8846d6b6cc31500274c663fff9ef525dca",
+        "docs-v001/records/documentation/installerDocumentationRouteData.js": "2b0f681ad42ee7dfde42ef7250f19691d997f2e988b0ca4f447b8d7d62e8e883",
+        "docs-v001/headers/100_installerDocumentationRelease008ContentPackHeader.js": "416608e1b4a2220ffc175aebd2012763193e9cd3dec42949450d09b3f1867d35"
       },
       "includes": [
         {

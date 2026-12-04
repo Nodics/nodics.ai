@@ -22,6 +22,8 @@ Those responsibilities belong to `nConfig`. `nCommon` contributes shared
 runtime primitives after `nConfig` has prepared the active module hierarchy and
 effective layered configuration.
 
+When wrapping a native error, nCommon retains its message once, appends distinct caller context, and uses the status message if the native message is empty. The original stack and native cause remain available to server code. Serialized stack fields, including those nested in metadata and causes, require Boolean stack enablement or an explicit diagnostic request.
+
 Common error DTOs reuse nConfig's canonical bounded diagnostic sanitizer for
 messages, stacks, metadata and nested causes. See the
 [outward error contract](llm/contracts/README.md#outward-error-privacy);
@@ -131,6 +133,8 @@ trace propagation rather than moving all error meaning into `nCommon`.
   and safe diagnostic context.
 - Avoid hidden I/O, network calls, mutable global state, or provider selection
   in a function presented as a general utility.
+
+System interceptor maintenance rereads the exact records named by the generated model notification in the original tenant. Partial records, owner mismatches and failed database reads reject the update. An interceptor override can disable a hook with the Boolean value `active: false`. Each request executes the prepared hooks in order and can reuse the same list. A failure stops the remaining hooks and records the failing handler, module, schema and tenant in the error context.
 
 ## Verification
 

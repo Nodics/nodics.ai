@@ -9,7 +9,9 @@
 
  */
 
-/** @module import/test/dataReleaseContributionPreflight @description Exercises the secured route/controller/facade preflight contract with real release discovery and Process evidence over isolated read services. @layer test @owner import */
+/** @module import/test/dataReleaseContributionPreflight @description Exercises the secured route/controller/facade preflight contract with real release discovery and Process evidence over isolated read services. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
@@ -49,7 +51,8 @@ function fixture() {
         reads++;
         assert.equal(request.tenant, 'tenantA');
         assert.deepEqual(request.authData, { loginId: 'operator' });
-        return { result: structuredClone(rows.filter(item => Object.entries(request.query).every(([key, value]) => item[key] === value))) };
+        const result = rows.filter(item => Object.entries(request.query).every(([key, value]) => item[key] === value));
+        return { code: 'SUC_FIND_00000', count: result.length, result: structuredClone(result) };
     } });
     global.SERVICE = { DefaultDataReleaseService: service, DefaultProcessDefinitionContributionService: contribution,
         DefaultProcessDefinitionLifecycleService: lifecycle, DefaultProcessGraphValidationService: graph,

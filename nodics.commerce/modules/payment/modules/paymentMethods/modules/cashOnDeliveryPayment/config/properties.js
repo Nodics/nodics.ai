@@ -9,5 +9,11 @@
 
  */
 
-/** @module cashOnDeliveryPayment/config/properties @layer config @owner cashOnDeliveryPayment */
-module.exports = { cashOnDeliveryPayment: { enabled: true } };
+/**
+ * @module cashOnDeliveryPayment/config/properties
+ * @description Reserves the extension point for cashOnDeliveryPayment property defaults. This file contributes no entries.
+ * @layer config
+ * @owner cashOnDeliveryPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

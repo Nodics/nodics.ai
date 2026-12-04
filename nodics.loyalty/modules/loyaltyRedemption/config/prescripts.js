@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyRedemption/config/prescripts @description Reserves loyaltyRedemption pre-start configuration. @layer config @owner loyaltyRedemption */
+/**
+ * @module loyaltyRedemption/config/prescripts
+ * @description Reserves loyaltyRedemption pre-start configuration.
+ * @layer config
+ * @owner loyaltyRedemption
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {
 
 };

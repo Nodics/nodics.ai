@@ -12,13 +12,11 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 /** @module order/src/service/defaultOrderLifecycleService @description Coordinates cancellation, return, and refund intents while preserving domain ownership and recording recoverable partial-failure evidence. @layer service @owner order @override Customer Order modules may override individual orchestration steps while retaining idempotency, owner ports, and compensation evidence. */
+const { affirmative } = require("../utils/utils");
 module.exports = {
     /** Rejects errored owner envelopes before interpreting an explicit lifecycle result. */
     affirmative: function (value) {
-        return !!value && typeof value === 'object' && !Array.isArray(value) && !value.error &&
-            value.success !== false && value.acknowledged !== false &&
-            (value.code === undefined || typeof value.code === 'string' && !value.code.startsWith('ERR_')) &&
-            !(value.errors && (!Array.isArray(value.errors) || value.errors.length > 0));
+        return affirmative(value);
     },
     /** Requires an explicit owner success; a Payment success additionally needs its retained transaction reference. */
     confirmed: function (owner, value) {

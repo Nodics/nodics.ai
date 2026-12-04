@@ -38,8 +38,8 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  leaseMs: function () {
-    const value = CONFIG.get("checkoutCore")?.bundleRecovery?.leaseMs;
+  leaseMs: function (tenant) {
+    const value = CONFIG.get("checkoutCore", tenant)?.bundleRecovery?.leaseMs;
     if (!Number.isSafeInteger(value) || value <= 0 || !Number.isSafeInteger(Date.now() + value))
       throw new Error("Checkout bundle recovery lease is unavailable");
     return value;
@@ -79,6 +79,7 @@ module.exports = {
     if (existing.length) {
       const row = recovery.assertOwner(scope, existing[0]);
       if (row.cartCode !== request.payload.cartCode || row.evidence?.orderCode !== request.payload.orderCode ||
+          !same(row.evidence?.deliverySelection, checkpoint.deliverySelection) ||
           row.status !== "COMPLETED" && (!same(row.evidence?.bundleForwardRecovery?.purchaseCodes, units.map(u => u.code)) ||
             row.evidence.bundleForwardRecovery.kind !== kind))
         throw recovery.failure();
@@ -90,6 +91,8 @@ module.exports = {
       correlationId: checkpoint.correlationId || checkpoint.idempotencyKey,
       evidence: { ownerRef: checkpoint.ownerRef, actorRef: checkpoint.actorRef,
         participantEnterpriseCode: checkpoint.participantEnterpriseCode, merchantScope: checkpoint.merchantScope,
+        ...(checkpoint.placementOrigin ? { placementOrigin: checkpoint.placementOrigin } : {}),
+        ...(checkpoint.deliverySelection ? { deliverySelection: checkpoint.deliverySelection } : {}),
         orderCode: request.payload.orderCode, completed: checkpoint.completed, compensation: [],
         bundleForwardRecovery: { contractVersion: 1, kind, purchaseCodes: units.map(u => u.code), status: "READY" } } };
     const ports = SERVICE.DefaultCheckoutPlacementPortsService;
@@ -113,7 +116,7 @@ module.exports = {
    * evidence checks described above.
    */
   qualify: async function (request, row) {
-    this.leaseMs();
+    this.leaseMs(request.tenant);
     const recovery = SERVICE.DefaultCheckoutCompensationRecoveryService, plan = row.evidence?.bundleForwardRecovery;
     recovery.assertOwner(request, row);
     if (request.auctionFunds || row.status !== "COMPENSATION_REQUIRED" || row.code !== request.commandCode ||
@@ -205,7 +208,8 @@ module.exports = {
    */
   assertFulfillment: function (scope, order, row) {
     if (!row || row.orderCode !== order.code || row.idempotencyKey !== scope.idempotencyKey + ":fulfillment" ||
-        row.currency !== order.currency || row.totalAmount !== order.totalAmount)
+        row.currency !== order.currency || row.totalAmount !== order.totalAmount ||
+        row.shippingMethod !== order.shippingMethod || row.deliveryReference !== order.deliveryReference)
       throw SERVICE.DefaultCheckoutCompensationRecoveryService.failure();
     return row;
   },
@@ -222,16 +226,23 @@ module.exports = {
    */
   fulfillment: async function (scope, order) {
     const recovery = SERVICE.DefaultCheckoutCompensationRecoveryService;
+    const selection = order.shippingMethod === undefined && order.deliveryReference === undefined ? undefined :
+      await SERVICE.DefaultCheckoutPlacementPortsService.verifyDelivery(scope, order);
     const query = { code: order.code + ":1", ownerId: scope.ownerId, enterpriseCode: scope.enterpriseCode };
     const rows = await recovery.rows(SERVICE.DefaultConsignmentService, scope, query);
     if (rows.length > 1) throw recovery.failure();
     if (rows.length) return this.assertFulfillment(scope, order, rows[0]);
     const ports = SERVICE.DefaultCheckoutPlacementPortsService;
-    await SERVICE.DefaultConsignmentService.save({ tenant: scope.tenant, authData: ports.serviceAuthData(scope),
-      model: ports.persistenceModel({ ...query, tenant: scope.tenant, orderCode: order.code, status: 'READY', revision: 0,
-        idempotencyKey: scope.idempotencyKey + ':fulfillment', correlationId: scope.correlationId || scope.idempotencyKey,
-        currency: order.currency, totalAmount: order.totalAmount }), options: { insertOnly: true, recursive: false } });
-    return this.assertFulfillment(scope, order, await recovery.one(SERVICE.DefaultConsignmentService, scope, query));
+    try {
+      await SERVICE.DefaultConsignmentService.save({ tenant: scope.tenant, authData: ports.serviceAuthData(scope),
+        model: ports.persistenceModel({ ...query, ...selection, tenant: scope.tenant, orderCode: order.code, status: 'READY', revision: 0,
+          idempotencyKey: scope.idempotencyKey + ':fulfillment', correlationId: scope.correlationId || scope.idempotencyKey,
+          currency: order.currency, totalAmount: order.totalAmount }), options: { insertOnly: true, recursive: false } });
+    } catch {
+      // The original insert may have committed before its acknowledgement arrived.
+    }
+    const retained = await recovery.one(SERVICE.DefaultConsignmentService, scope, query);
+    return this.assertFulfillment(scope, order, retained);
   },
   /**
    * Reuses post-commit notification ownership outside financial compensation and exposes only the
@@ -271,10 +282,14 @@ module.exports = {
     if (!same(original.evidence?.actorRef, request.actorRef)) throw recovery.failure();
     if (this.completed(original)) return this.result(request, original);
     const { scope, units, order } = await this.qualify(request, original);
+    if (original.evidence.deliverySelection || order.shippingMethod !== undefined || order.deliveryReference !== undefined) {
+      const selected = await SERVICE.DefaultCheckoutPlacementPortsService.verifyDelivery(scope, order);
+      if (!same(selected, original.evidence.deliverySelection)) throw recovery.failure();
+    }
     const codes = units.map(unit => unit.code), kind = original.evidence.bundleForwardRecovery.kind;
     let row = await recovery.transition(request, original, "COMPENSATION_REQUIRED", { ...original.evidence,
       bundleForwardRecovery: { ...original.evidence.bundleForwardRecovery, status: "RUNNING",
-        attemptCode: randomUUID(), leaseUntil: Date.now() + this.leaseMs() } });
+        attemptCode: randomUUID(), leaseUntil: Date.now() + this.leaseMs(request.tenant) } });
     try {
       const digital = SERVICE.DefaultDigitalCommerceCheckoutService;
       const sales = await digital.confirmSale(scope, order, units);

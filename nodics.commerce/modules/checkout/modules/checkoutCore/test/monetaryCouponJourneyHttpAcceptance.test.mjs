@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module checkoutCore/test/monetaryCouponJourneyHttpAcceptance.test
+ * @description Exercises the monetary coupon runner’s plan and execution phases, including network and
+ *   checkpoint boundaries.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
+
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -124,7 +133,7 @@ function harness(fault = {}) {
         assert.equal(durable.cases[c.caseCode][outlet ? 'outletCart' : 'purchaseCart'], 'ENTRY_PENDING');
         assert(!body.variantCode && !body.priceQuoteCode && !body.price && !body.ownerId);
         drop('entry-before');
-        cart.entries.push(await cartOwner.entryModel.call({ resolveSku: async () => body.sku }, {
+        cart.entries.push(await cartOwner.entryModel.call({ ...cartOwner, resolveSku: async () => body.sku }, {
           tenant: 'default', enterpriseCode: cart.enterpriseCode, ownerId: selection.customer.ownerId, cartCode: code, payload: body }));
         drop('entry-after');
       }
@@ -216,7 +225,7 @@ function harness(fault = {}) {
     }
     assert.fail('Unexpected owner route');
   };
-  const options = { baseUrl: 'http://localhost:19999', selection, sessions, fetch,
+  const options = { baseUrl: 'https://localhost:19999', selection, sessions, fetch,
     fundingObservation: { available: '1483', observedAt: new Date().toISOString(), walletCode: selection.payment.walletCode,
       ownerId: selection.customer.ownerId, enterpriseCode: 'vendor', programCode: selection.payment.programCode, rewardTypeCode: selection.payment.rewardTypeCode },
     saveCheckpoint: async cp => {
@@ -368,7 +377,7 @@ test('invalid reviewed selectors, credentials and freshness refuse before dispat
     o => { o.selection.payment.paymentMethod = 'CARD'; }, o => { o.selection.monetaryCases[0].expectedNet = '0'; },
     o => { o.selection.monetaryCases[0].caseCode = 'invalid:cart'; }, o => { o.selection.runCode = 'r'.repeat(51); },
     o => { o.selection.allowRedeemedBenefitReversal = true; }, o => { o.selection.privateCaptureQualified = false; },
-    o => { o.baseUrl = 'https://example.test'; }, o => { o.baseUrl = 'http://localhost:19999/path'; },
+    o => { o.baseUrl = 'https://example.test'; }, o => { o.baseUrl = 'https://localhost:19999/path'; },
     o => { o.sessions.outletBuyer0.enterpriseCode = 'vendor'; }, o => { delete o.sessions.ledgerReader0; },
     o => { o.fundingObservation.observedAt = '2020-01-01'; }, o => { o.fundingObservation.ownerId = 'foreign'; },
     o => { o.selection.monetaryCases[0].outletCustomerSessionKey = 'customer'; }];

@@ -1,0 +1,33 @@
+/*
+    Nodics - Enterprice Micro-Services Management Framework
+
+    Copyright (c) 2026 Nodics All rights reserved.
+
+    This software is governed by the Nodics Source-Available Commercial License.
+    You may use, copy, modify, deploy, or distribute it only as permitted by the
+    root LICENSE file or a separate written agreement with Nodics.
+
+ */
+
+/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
+'use strict';
+/**
+ * @module publish/interceptors/interceptors
+ * @description Protects governed delivery and runtime approvals from generic operations.
+ * @layer interceptor
+ * @owner publish
+ * @override A later active module can contribute interceptor declarations at src/interceptors/interceptors.js and retain their pipeline ordering.
+ */
+module.exports = Object.fromEntries(['preSave', 'preUpdate', 'preRemove'].map(trigger => ['publicationDeliveryPolicy' + trigger, {
+    type: 'schema', item: 'publicationDeliveryPolicy', trigger, active: 'true', index: -70,
+    handler: 'DefaultPublicationDeliverySelectionService.protect',
+}]));
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['publishRuntimeReceiverApproval' + trigger] = {
+        type: 'schema', item: 'publishRuntimeReceiverApproval', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}

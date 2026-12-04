@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module bidding/data/jobs/biddingAuctionCloseJobHeader @description Contributes an inactive definition to the existing Cron owner only on explicit installation. @layer module-data @owner bidding */
+/**
+ * @module bidding/data/init-v001/headers/jobs/biddingAuctionCloseJobHeader
+ * @description Contributes an inactive definition to the existing Cron owner only on explicit installation.
+ * @owner bidding
+ * @layer data
+ * @override Extend the Inactive auction close schedule dataset through its owner’s Init release and keep its CRON destination.
+ */
 module.exports = { cronjob: { biddingAuctionCloseJob: {
   options: { enabled: true, schemaName: 'cronJob', operation: 'saveAll', dataFilePrefix: 'biddingAuctionCloseJobData' },
   query: { code: '$code' },

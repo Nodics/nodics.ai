@@ -13,7 +13,7 @@
  * @module locationType
  * @description Generated Nodics lifecycle entrypoint for locationType.
  * @layer module
- * @owner generated
+ * @owner locationType
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

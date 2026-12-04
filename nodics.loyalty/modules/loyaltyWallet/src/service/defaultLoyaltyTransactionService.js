@@ -55,8 +55,8 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   compose: async function (request, operation) {
-    this.qualify(request);
-    return this.run(request, async () => {
+    if (typeof operation !== "function") this.fail("ERR_LOYALTY_TRANSACTION_OPERATION");
+    return this.runRequired(request, async () => {
       const token = request.transactionContext;
       composedContexts.set(token, { tenant: request.tenant });
       try { return await operation(); }
@@ -65,12 +65,13 @@ module.exports = {
   },
   /**
    * Reads effective optional Loyalty transaction selection without enabling it.
+   * @param {string} [tenant] Original request or signed principal tenant.
    * @returns {Object} The layered loyalty.transactions policy, or an empty policy.
    *
    * @override Preserve private admission, original context and owner side effects.
    */
-  policy: function () {
-    return ((typeof CONFIG !== "undefined" && CONFIG.get("loyalty")) || {}).transactions || {};
+  policy: function (tenant) {
+    return ((typeof CONFIG !== "undefined" && CONFIG.get("loyalty", tenant)) || {}).transactions || {};
   },
 
   /**
@@ -114,7 +115,7 @@ module.exports = {
    * @override Additional qualification may narrow this gate; no fallback is permitted.
    */
   admission: function (scope) {
-    const configuration = typeof CONFIG !== "undefined" && CONFIG.get("databaseTransactions");
+    const configuration = typeof CONFIG !== "undefined" && CONFIG.get("database", scope.tenant)?.transactions;
     const owner = typeof SERVICE !== "undefined" && SERVICE.DefaultDatabaseTransactionService;
     if (configuration?.enabled !== true || configuration.failClosed !== true ||
         !Number.isSafeInteger(configuration.maximumCommitTimeMs) || configuration.maximumCommitTimeMs < 1 ||
@@ -142,8 +143,8 @@ module.exports = {
    * @override Narrow admission here while preserving canonical token authority.
    */
   qualify: function (request) {
-    const policy = this.policy();
-    if (policy.enabled !== true) this.fail("ERR_LOYALTY_TRANSACTION_UNAVAILABLE");
+    const policy = this.policy(request?.tenant ?? request?.authData?.tenant);
+    if (policy.enabled !== true && policy.enabled !== null) this.fail("ERR_LOYALTY_TRANSACTION_UNAVAILABLE");
     if (!request || typeof request !== "object" || Array.isArray(request)) {
       this.fail("ERR_LOYALTY_TRANSACTION_SCOPE");
     }
@@ -172,7 +173,20 @@ module.exports = {
    */
   run: async function (request, operation) {
     if (typeof operation !== "function") this.fail("ERR_LOYALTY_TRANSACTION_OPERATION");
-    if (this.policy().enabled !== true) return operation();
+    const tenant = request?.tenant ?? request?.authData?.tenant;
+    const enabled = this.policy(tenant).enabled;
+    const database = typeof CONFIG !== "undefined" ? CONFIG.get("database", tenant)?.transactions : undefined;
+    if (enabled !== true && (enabled !== null || database?.enabled === false)) {
+      if (request?.tenant !== undefined && request.authData?.tenant !== undefined &&
+          request.tenant !== request.authData.tenant) this.fail("ERR_LOYALTY_TRANSACTION_SCOPE");
+      return operation();
+    }
+    return this.runRequired(request, operation);
+  },
+
+  /** Executes a mandatory owner transaction and never runs work after failed admission. */
+  runRequired: async function (request, operation) {
+    if (typeof operation !== "function") this.fail("ERR_LOYALTY_TRANSACTION_OPERATION");
     const { scope, owner } = this.qualify(request);
     const previous = Object.getOwnPropertyDescriptor(request, "transactionContext");
     return owner.execute(scope, async (transactionContext) => {

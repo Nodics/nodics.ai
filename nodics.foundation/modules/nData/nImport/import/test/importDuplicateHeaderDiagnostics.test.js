@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/importDuplicateHeaderDiagnostics.test
+ * @description Verifies duplicate import definitions report their conflicting headers on the original run.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 const initializer = require('../src/service/system/defaultSystemDataImportInitializerService');

@@ -1,7 +1,7 @@
 {
   "name": "bpm",
   "index": "1.40",
-  "description": "Nodics applicaion module. This module hold all configuration and business logic related to bpm",
+  "description": "Binds workflows to tenant-owned schemas and dispatches their lifecycle events and initialization requests.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "bpm"

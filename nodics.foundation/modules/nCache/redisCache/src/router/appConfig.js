@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCache/redisCache/src/router/appConfig
- * @description Defines nCache route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for redisCache HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nCache
+ * @owner redisCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

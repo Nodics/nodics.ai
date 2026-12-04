@@ -14,7 +14,7 @@
  * @description Text response handler for routes that return plain text or already
  * formatted textual payloads.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this handler through router configuration to
  * customize content type, status handling, or text serialization.
  */
@@ -72,8 +72,12 @@ module.exports = {
      * @param {Object} error Error produced by pipeline execution.
      * @returns {void}
      */
-    handleError: function (request, response, error) {
+    handleError: function (request, response, error, authenticated) {
         if (SERVICE.DefaultRouterOperationService?.sendPrivateError(request, response, error)) return;
-        response.json(error);
+        if (response.headersSent) return;
+        const json = SERVICE.DefaultJsonResponseHandlerService;
+        if (typeof json?.handleError === 'function') return json.handleError(request, response, error, authenticated);
+        const projection = SERVICE.DefaultRouterOperationService.publicStatusError(error);
+        response.status(Number(projection.responseCode)).json(projection);
     }
 };

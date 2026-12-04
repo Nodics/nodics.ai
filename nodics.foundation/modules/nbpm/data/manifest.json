@@ -4,9 +4,9 @@
   "sections": {
     "documentation": {
       "kind": "CONTENT_PACK",
-      "contentPath": "docs-v003",
+      "contentPath": "docs-v001",
       "pack": "bpm",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -20,7 +20,7 @@
       "installationPolicy": "OPTIONAL_AXIS_INITIATED",
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v003/records/documentation",
+      "sourceAuthority": "data/docs-v001/records/documentation",
       "sites": [
         "nodicsDocumentationSite"
       ],
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "2a17c99544cdabf800a1c6738ee67b73cc3ab15009e3885a44f7ed22261d13f9",
+      "releaseChecksum": "8af45a53657e73fc03703680beb1bddc1ce04358710f797ea346db7d7bf0837c",
       "generatedHashes": {
-        "docs-v003/records/documentation/bpmDocumentationNodeData.js": "7809c81d2a46576cb27234c2007f7fba55316c0e25faf75cbeb37ea8bd72925e",
-        "docs-v003/records/documentation/bpmDocumentationRelease002PageMetadataData.js": "af342a6a1f3c8932790efe17f9e86aaf846f898f85e66ba8d1a88702384f4061",
-        "docs-v003/records/documentation/bpmDocumentationRelease002PublicationStateData.js": "bb5f442dad0a0cba6c6144bc5b161778271bf704d15a271fee14ad530e4fb93b",
-        "docs-v003/records/documentation/bpmDocumentationRelease002SearchMetadataData.js": "c27e70a8ba24681383892013fb3036a91700e9c8f341eaa27aee73bb72d00aed",
-        "docs-v003/records/documentation/bpmDocumentationRelease002ComponentData.js": "9ba757bec9878e0d538f7685d49f34245bfd18c1b5e56675a5f491fe75368849",
-        "docs-v003/records/documentation/bpmDocumentationPageData.js": "9e9f520c2396420f1c8bd16aeb03e69ec2d765e6d4900e51f7aa8a674a27feca",
-        "docs-v003/records/documentation/bpmDocumentationRouteData.js": "6c6cafbd24b08982deaf5e7dff12aa20d9bfd1263bbc9657c861ea26d930a0c6",
-        "docs-v003/headers/100_bpmDocumentationRelease002ContentPackHeader.js": "ed5300c3fa547e27292b974cbb5d43aefc57890aabf4f28a2f84bad76544b7a9"
+        "docs-v001/records/documentation/bpmDocumentationRelease005NodeData.js": "0d0d430c5689d59fa17a1f520d85fb6a64ababce1ee871671b96be52e5d63119",
+        "docs-v001/records/documentation/bpmDocumentationPageData.js": "b1271d24a9dd24f8d62a2d028c2f41160562673f585e10602045e280eb59dff8",
+        "docs-v001/records/documentation/bpmDocumentationRelease005RouteData.js": "443f33e44028844283ffbfcbaa6b92cd4f2f24363896a05c6243f6a0a96e036a",
+        "docs-v001/records/documentation/bpmDocumentationRelease007ComponentData.js": "a9919182dd8e59ef3add7ab151ff67cc2b6bd5b2c8fdc570f7ea9983db5d41ac",
+        "docs-v001/records/documentation/bpmDocumentationRelease007PageMetadataData.js": "5081dfe7a2301d4bfc41bef1db78a17c9e561e03f51b4f6fd011d3e4a6c6b3a8",
+        "docs-v001/records/documentation/bpmDocumentationRelease007PublicationStateData.js": "bb6cba3227f2b73b304bf632d56b3fd002bc02470f33c960cd3899dd4e6c30f2",
+        "docs-v001/records/documentation/bpmDocumentationRelease007SearchMetadataData.js": "9abc2da0166ec9b503515c0242f7845b92fcf0651075e6d9f3788041dc88cab3",
+        "docs-v001/headers/100_bpmDocumentationRelease007ContentPackHeader.js": "b9e5ee7aa419bad537e90946101f342b4ac15994a4671236ad3af5d44ef078bb"
       },
       "includes": [
         {

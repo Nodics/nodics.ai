@@ -10,12 +10,13 @@
  */
 
 const _ = require('lodash');
+const { isAcknowledgedGeneratedFind } = require('../../../../../nDatabase/database/src/utils/utils');
 
 /**
  * @module nodics.foundation/modules/nSearch/search/src/service/schema/defaultSearchSchemaHandlerService
  * @description Implements nSearch default search schema handler service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -141,7 +142,7 @@ module.exports = {
 
      */
 
-    prepareFromSchema: function (moduleName, schemaName, tntCode) {
+    prepareFromSchema: function (moduleName, schemaName, tntCode, register = true) {
         const _self = this;
         let moduleObject = NODICS.getModule(moduleName);
         let rawSchema = moduleObject.rawSchema[schemaName];
@@ -153,19 +154,32 @@ module.exports = {
                     SERVICE[searchOptions.schemaHandler] &&
                     SERVICE[searchOptions.schemaHandler].prepareFromSchema &&
                     typeof SERVICE[searchOptions.schemaHandler].prepareFromSchema === 'function') {
-                    let searchSchema = SERVICE[searchOptions.schemaHandler].prepareFromSchema(moduleName, schemaName);
+                    let searchSchema = SERVICE[searchOptions.schemaHandler].prepareFromSchema(moduleName, schemaName, false, [], tntCode);
                     if (searchSchema && !UTILS.isBlank(searchSchema)) {
+                        // The caller supplies the schema owner and tenant registry for this binding.
+                        if ((searchSchema.moduleName !== undefined && searchSchema.moduleName !== moduleName) ||
+                            (searchSchema.schemaName !== undefined && searchSchema.schemaName !== schemaName)) {
+                            throw new CLASSES.SearchError('ERR_SRCH_00003', 'Search schema owner mismatch for ' + moduleName + '.' + schemaName);
+                        }
+                        searchSchema.moduleName = moduleName;
+                        searchSchema.schemaName = schemaName;
+                        const configuration = SERVICE.DefaultSearchConfigurationService;
+                        const namespace = configuration.getIndexNameNamespace?.();
+                        if (namespace)
+                            searchSchema.indexName = configuration.resolveAuthoredIndexName(rawSchema.search,
+                                searchSchema.indexName, namespace);
                         if (rawSchema.cache) {
                             searchSchema.cache = _.merge(_.merge({}, rawSchema.cache), rawSchema.search.cache || {});
                         }
                         searchSchema.event = rawSchema.search.event || rawSchema.event || false;
+                        if (!register) return searchSchema;
                         let schemaModel = NODICS.getModels(moduleName, tntCode)[schemaName.toUpperCaseFirstChar() + 'Model'];
                         if (schemaModel) {
                             schemaModel.typeName = searchSchema.typeName;
                         }
                         SERVICE.DefaultSearchConfigurationService.addTenantRawSearchSchema(moduleName, tntCode, searchSchema);
                     }
-                } else {
+                } else if (searchOptions.enabled) {
                     _self.LOG.error('Invalid connection handler configuration for : ' + moduleName + ', tenant: ' + tntCode);
                 }
             }
@@ -184,14 +198,17 @@ module.exports = {
 
      */
 
-    loadSearchSchema: function (tenants = NODICS.getActiveTenants()) {
+    loadSearchSchema: function (tenants = NODICS.getActiveTenants(), selection) {
         let _self = this;
         try {
             let searchSchemas = {};
             SERVICE.DefaultFilesLoaderService.loadFiles('/src/search/indexes.js', searchSchemas);
             if (!UTILS.isBlank(searchSchemas) && tenants && tenants.length > 0) {
+                const configuration = SERVICE.DefaultSearchConfigurationService;
+                const namespace = configuration.getIndexNameNamespace?.();
                 tenants.forEach(tntCode => {
                     Object.keys(searchSchemas).forEach(moduleName => {
+                        if (selection && !selection.includes(moduleName, tntCode)) return;
                         let searchEngine = SERVICE.DefaultSearchConfigurationService.getTenantSearchEngine(moduleName, tntCode);
                         if (searchEngine) {
                             let searchOptions = searchEngine.getOptions();
@@ -201,14 +218,21 @@ module.exports = {
                                 typeof SERVICE[searchOptions.schemaHandler].prepareFromDefinitions === 'function') {
                                 let moduleIndexSchemas = searchSchemas[moduleName];
                                 Object.keys(moduleIndexSchemas).forEach(typeName => {
-                                    let source = moduleIndexSchemas[typeName];
-                                    let target = SERVICE.DefaultSearchConfigurationService.getTenantRawSearchSchema(moduleName, tntCode, source.typeName || typeName);
+                                    const definition = moduleIndexSchemas[typeName];
+                                    const logicalName = definition.typeName || typeName;
+                                    if (selection && !selection.includes(moduleName, tntCode, logicalName)) return;
+                                    const registry = selection || configuration;
+                                    const target = registry.getTenantRawSearchSchema(moduleName, tntCode, logicalName);
+                                    const source = namespace ? {
+                                        ...definition,
+                                        indexName: configuration.resolveAuthoredIndexName(definition, typeName, namespace),
+                                    } : definition;
                                     let mergedTypeSchema = SERVICE[searchOptions.schemaHandler].prepareFromDefinitions(moduleName, tntCode, source, target, typeName);
                                     if (mergedTypeSchema && !UTILS.isBlank(mergedTypeSchema)) {
-                                        SERVICE.DefaultSearchConfigurationService.addTenantRawSearchSchema(moduleName, tntCode, mergedTypeSchema);
+                                        registry.addTenantRawSearchSchema(moduleName, tntCode, mergedTypeSchema);
                                     }
                                 });
-                            } else {
+                            } else if (searchOptions.enabled) {
                                 _self.LOG.error('Invalid connection handler configuration for : ' + moduleName + ', tenant: ' + tntCode);
                             }
                         }
@@ -221,57 +245,110 @@ module.exports = {
     },
 
     /**
-
-     * Retrieves search schema from database information.
-
-     *
-
-     * @param {*} tenants Method input.
-
-     * @returns {*} Method result.
-
+     * Reads one stable, complete set of persisted definitions using generated get pagination.
+     * @param {Object} indexService Generated index service.
+     * @param {string} tenant Selected tenant.
+     * @returns {Promise<Object[]>} Acknowledged index definitions.
+     * @throws {Error} If the response is invalid or the inventory changes during paging.
      */
-
-    loadSearchSchemaFromDatabase: function (tenants = NODICS.getActiveTenants()) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                if (!SERVICE.DefaultIndexService || typeof SERVICE.DefaultIndexService.get !== 'function') {
-                    _self.LOG.warn('Persisted search index loading skipped; no index model service is available');
-                    resolve(true);
-                    return;
-                }
-                tenants.forEach(tntCode => {
-                    SERVICE.DefaultIndexService.get({
-                        tenant: tntCode,
-                    }).then(indexers => {
-                        if (indexers && indexers.success && indexers.result && indexers.result.length > 0) {
-                            indexers.result.forEach(definition => {
-                                let searchEngine = SERVICE.DefaultSearchConfigurationService.getTenantSearchEngine(definition.moduleName, tntCode);
-                                if (searchEngine) {
-                                    let searchOptions = searchEngine.getOptions();
-                                    if (searchOptions.enabled && searchOptions.schemaHandler &&
-                                        SERVICE[searchOptions.schemaHandler] &&
-                                        SERVICE[searchOptions.schemaHandler].prepareFromDefinitions &&
-                                        typeof SERVICE[searchOptions.schemaHandler].prepareFromDefinitions === 'function') {
-                                        let target = SERVICE.DefaultSearchConfigurationService.getTenantRawSearchSchema(definition.moduleName, tntCode, definition.typeName) || {};
-                                        let mergedTypeSchema = SERVICE[searchOptions.schemaHandler].loadSearchSchemaFromDatabase(definition.moduleName, tntCode, definition, target, definition.typeName);
-                                        if (mergedTypeSchema && !UTILS.isBlank(mergedTypeSchema)) {
-                                            SERVICE.DefaultSearchConfigurationService.addTenantRawSearchSchema(definition.moduleName, tntCode, mergedTypeSchema);
-                                        }
-                                    }
-                                }
-                            });
-                        }
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                });
-            } catch (error) {
-                reject(new CLASSES.SearchError(error));
+    readPersistedIndexDefinitions: async function (indexService, tenant) {
+        const definitions = [];
+        const seen = new Set();
+        let expectedCount;
+        for (let pageNumber = 1; ; pageNumber++) {
+            const response = await indexService.get({
+                tenant, options: { skipItemCache: true }, searchOptions: { pageNumber, sort: { code: 1 } }
+            });
+            const acknowledged = response?.code === 'SUC_FIND_00000' ||
+                (response?.code === undefined && response?.success === true);
+            if (!acknowledged || !isAcknowledgedGeneratedFind(response) || !Array.isArray(response.result)) {
+                throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid persisted index response');
             }
-        });
+            const count = response.count ?? response.total ?? response.totalCount;
+            if ([response.count, response.total, response.totalCount].some(value => value !== undefined && value !== count)) {
+                throw new CLASSES.SearchError('ERR_SRCH_00003', 'Conflicting persisted index counts');
+            }
+            if (pageNumber === 1) expectedCount = count;
+            for (const row of response.result) {
+                if (!row || (row.tenant !== undefined && row.tenant !== tenant)) {
+                    throw new CLASSES.SearchError('ERR_SRCH_00003', 'Persisted index has a different tenant');
+                }
+                const key = typeof row.code === 'string' && row.code ? JSON.stringify(row.code) :
+                    JSON.stringify([this.persistedIndexOwner(row), row.typeName || row.indexName]);
+                if (seen.has(key)) throw new CLASSES.SearchError('ERR_SRCH_00003', 'Repeated persisted index identity');
+                seen.add(key);
+                definitions.push(row);
+            }
+            if (count !== expectedCount || (count !== undefined && (!Number.isSafeInteger(count) ||
+                definitions.length > count || (definitions.length < count && response.result.length === 0)))) {
+                throw new CLASSES.SearchError('ERR_SRCH_00003', 'Persisted index inventory changed during preparation');
+            }
+            if (definitions.length === count || !response.result.length) return definitions;
+        }
+    },
+
+    /**
+     * Resolves the stored owner, accepting the historical spelling for retained records.
+     * @param {Object} definition Persisted index definition.
+     * @returns {string} Exact module owner.
+     * @throws {Error} When an owner is absent or conflicting.
+     */
+    persistedIndexOwner: function (definition) {
+        const canonical = definition?.moduleName;
+        const legacy = definition?.moduleNane;
+        const owner = canonical ?? legacy;
+        if (typeof owner !== 'string' || !owner.trim() || (canonical != null && legacy != null && canonical !== legacy)) {
+            throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid persisted index module owner');
+        }
+        return owner;
+    },
+
+    /**
+     * Prepares enabled persisted indexes only after every selected tenant has been read.
+     * @param {string[]} tenants Selected tenants.
+     * @returns {Promise<boolean>} Completion of the persisted preparation phase.
+     */
+    loadSearchSchemaFromDatabase: async function (tenants = NODICS.getActiveTenants(), selection) {
+        if (tenants.length === 0) return true;
+        const indexService = SERVICE.DefaultIndexService;
+        if (typeof indexService?.get !== 'function') {
+            this.LOG.warn('Persisted search index loading skipped; no index model service is available');
+            return true;
+        }
+
+        const configuration = SERVICE.DefaultSearchConfigurationService;
+        const prepared = [];
+        for (const tenant of tenants) {
+            const definitions = await this.readPersistedIndexDefinitions(indexService, tenant);
+            const owners = new Map();
+            for (const definition of definitions) {
+                const moduleName = this.persistedIndexOwner(definition);
+                const typeName = definition.typeName || definition.indexName;
+                if (selection && !selection.includes(moduleName, tenant, typeName)) continue;
+                if (!NODICS.isModuleActive(moduleName)) continue;
+                const options = configuration.getTenantSearchEngine(moduleName, tenant)?.getOptions();
+                if (!options?.enabled) continue;
+                const handler = SERVICE[options.schemaHandler];
+                if (typeof handler?.loadSearchSchemaFromDatabase !== 'function') {
+                    throw new CLASSES.SearchError('ERR_SRCH_00003', 'Configured search adapter cannot load persisted indexes');
+                }
+                if (!owners.has(moduleName)) owners.set(moduleName, new Set());
+                const types = owners.get(moduleName);
+                if (typeof typeName !== 'string' || !typeName.trim() || types.has(typeName)) {
+                    throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid or duplicate persisted search model');
+                }
+                types.add(typeName);
+                const target = (selection || configuration).getTenantRawSearchSchema(moduleName, tenant, typeName) || {};
+                const merged = handler.loadSearchSchemaFromDatabase(
+                    moduleName, tenant, { ...definition, moduleName }, target, typeName
+                );
+                if (merged && !UTILS.isBlank(merged)) prepared.push({ moduleName, tenant, merged });
+            }
+        }
+        for (const { moduleName, tenant, merged } of prepared) {
+            (selection || configuration).addTenantRawSearchSchema(moduleName, tenant, merged);
+        }
+        return true;
     },
 
     /**
@@ -284,8 +361,7 @@ module.exports = {
 
      */
 
-    extractSchemaOptions: function () {
-        let searchSchemas = SERVICE.DefaultSearchConfigurationService.getAllRawSearchSchema();
+    extractSchemaOptions: function (searchSchemas = SERVICE.DefaultSearchConfigurationService.getAllRawSearchSchema()) {
         if (searchSchemas && !UTILS.isBlank(searchSchemas)) {
             _.each(searchSchemas, (moduleObject, ModuleName) => {
                 _.each(moduleObject, (tenantObject, tenantName) => {
@@ -297,7 +373,7 @@ module.exports = {
                         for (let count = 0; count < properties.length; count++) {
                             let propertyName = properties[count];
                             let propertyObject = schemaObject.properties[propertyName];
-                            if (propertyObject.default && !UTILS.isBlank(propertyObject.default)) {
+                            if (Object.hasOwn(propertyObject, 'default') && propertyObject.default != null) {
                                 defaultProps[propertyName] = propertyObject.default;
                             }
                             if (propertyObject.valueProvider && !UTILS.isBlank(propertyObject.valueProvider)) {

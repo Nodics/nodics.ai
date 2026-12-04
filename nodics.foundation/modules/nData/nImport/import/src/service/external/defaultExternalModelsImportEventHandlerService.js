@@ -10,67 +10,17 @@
  */
 
 /**
- * @module nodics.foundation/modules/nData/nImport/import/src/service/external/defaultExternalModelsImportEventHandlerService
- * @description Implements nData default external models import event handler service business behavior and extension logic.
+ * @module import/service/external/defaultExternalModelsImportEventHandlerService
+ * @description Preserves the legacy entry point while refusing model writes without an admitted release.
  * @layer service
- * @owner nData
- * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
+ * @owner import
+ * @override Use the selected receiver's governed release API for cross-runtime imports.
  */
 module.exports = {
-    /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
-     */
-    init: function (options) {
-        return new Promise((resolve, reject) => {
-            resolve(true);
-        });
-    },
-
-    /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
-     */
-    postInit: function (options) {
-        return new Promise((resolve, reject) => {
-            resolve(true);
-        });
-    },
-
-    /**
-
-     * Processes models import event behavior.
-
-     *
-
-     * @param {*} event Method input.
-
-     * @param {*} callback Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    handleModelsImportEvent: function (event, callback) {
-        try {
-            SERVICE.DefaultPipelineService.start('processModelImportPipeline', {
-                tenant: event.tenant,
-                moduleName: event.moduleName,
-                header: event.data.header,
-                dataModel: event.data.models
-            }, {}).then(success => {
-                callback(null, {
-                    code: 'SUC_EVNT_00000',
-                    result: success
-                });
-            }).catch(error => {
-                callback(error);
-            });
-        } catch (error) {
-            callback(new CLASSES.EventError(error));
-        }
-
+    /** Returns the existing admission failure to a legacy event caller without consuming caller-supplied headers or rows. */
+    handleModelsImportEvent: function (_request, callback) {
+        const error = new CLASSES.DataImportError('ERR_IMP_00003', 'A raw event cannot authorize a model import');
+        if (typeof callback === 'function') return callback(error);
+        return Promise.reject(error);
     }
 };

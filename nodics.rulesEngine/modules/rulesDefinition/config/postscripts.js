@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesDefinition/config/postscripts @description Post-start extension declarations for rulesDefinition. @layer config @owner rulesDefinition */
+/**
+ * @module rulesDefinition/config/postscripts
+ * @description Post-start extension declarations for rulesDefinition.
+ * @layer config
+ * @owner rulesDefinition
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

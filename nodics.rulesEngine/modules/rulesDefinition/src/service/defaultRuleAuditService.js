@@ -11,11 +11,14 @@
 
 'use strict';
 
+const { confirmedRuleWrite } = require('../utils/utils');
+
 /**
  * @module rulesDefinition/src/service/defaultRuleAuditService
  * @description Persists bounded append-only Rules lifecycle/governance evidence through the generated audit service.
  * @layer service
  * @owner rulesDefinition
+ * @override A later active module can extend DefaultRuleAuditService through the service loader using the same artifact name.
  */
 module.exports = {
     /** Implements actor as an overrideable service operation. */
@@ -51,10 +54,14 @@ module.exports = {
         };
         Object.keys(model).forEach(key => model[key] === undefined && delete model[key]);
         if (!model.eventType) throw new Error('Rules audit event type is required');
-        if (!SERVICE.DefaultRuleAuditEventService) return model;
-        let response = await SERVICE.DefaultRuleAuditEventService.save(
-            this.serviceRequest(request, { model: model })
+        const response = await SERVICE.DefaultRuleAuditEventService?.save?.(
+            this.serviceRequest(request, { model })
         );
-        return response && response.result || response;
+        const saved = confirmedRuleWrite(response, 'SUC_SAVE_00000');
+        if (!saved || (saved.tenant !== undefined && saved.tenant !== request?.tenant) ||
+            ['ruleSetCode', 'bandSetCode', 'version', 'draftRevision', 'eventType', 'outcome', 'actor',
+                'correlationId'].some(key => saved[key] !== model[key]))
+            throw new Error('Rules audit persistence could not be confirmed');
+        return saved;
     }
 };

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module loyaltyRedemption/data/sample-v001/records/loyaltyRedemptionLifecycleData @description Provides redemption evidence for the local sample lifecycle. @layer data @owner loyaltyRedemption */
+/**
+ * @module loyaltyRedemption/data/sample-v001/records/loyalty/loyaltyRedemptionLifecycleData
+ * @description Provides redemption evidence for the local sample lifecycle.
+ * @owner loyaltyRedemption
+ * @layer data
+ * @override Extend the Loyalty Redemption Lifecycle Sample dataset through its owner’s Sample release and keep its LOYALTY destination.
+ */
 module.exports = {
     record0: {
         code: 'sample-redemption-001',

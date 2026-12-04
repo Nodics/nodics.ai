@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module inventory/test/inventoryOpeningHumanAdmission @description Proves narrow named schema admission through real generated checks while preserving independent HTTP and opening-owner guards. @layer test @owner inventory */
+/**
+ * @module inventory/test/inventoryOpeningHumanAdmission
+ * @description Proves narrow named schema admission through real generated checks while preserving
+ *   independent HTTP and opening-owner guards.
+ * @layer test
+ * @owner inventory
+ * @override Extend the inventory test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const path = require('node:path');
 const foundation = path.resolve(__dirname, '../../../../../../nodics.foundation/modules');

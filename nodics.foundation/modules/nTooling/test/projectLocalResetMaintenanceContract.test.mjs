@@ -8,7 +8,9 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nTooling/test/projectLocalResetMaintenanceContract @description Isolated preflight/refusal tests using actual configuration consumers; no providers, runtime probes or mutations. @owner nTooling @layer test */
+/** @module nTooling/test/projectLocalResetMaintenanceContract @description Isolated preflight/refusal tests using actual configuration consumers; no providers, runtime probes or mutations. @owner nTooling @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -634,6 +636,27 @@ test('search binding owner merges canonical schema/index layers and refuses shar
   definitions.product = { productProjection: { indexName: 'acmelocal_product_projection' } };
   definitions.product.productProjection.indexName = 'shared_projection';
   assert.throws(() => selected.readLocalResetBindings({ environment: 'acmeLocal', tenant: 'default' }));
+});
+
+test('offline binding discovery reads only the configured default layer with no live tenant registry', t => {
+  const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+  t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete global[key]; else global[key] = value; } });
+  const owner = require('../../nSearch/search/src/service/config/defaultSearchConfigurationService');
+  const source = { default: { options: { enabled: true, engine: 'elastic', connectionHandler: 'SearchConnector' }, elastic: {} } };
+  global.CONFIG = { get(key, tenant) {
+    if (key === 'search') { assert.equal(tenant, undefined); return source; }
+    if (key === 'defaultTenant') return 'base';
+  } };
+  global.NODICS = { getModules: () => ({ product: {} }), isModuleActive: name => name === 'product', getActiveTenants: () => [] };
+  global.CLASSES = { SearchError: Error };
+  global.SERVICE = { DefaultFilesLoaderService: {
+    loadFiles: () => ({ product: { productProjection: { indexName: 'acmelocal_products' } } }), loadSchemaFiles: () => ({}),
+  } };
+  const selected = owner.readLocalResetBindings({ environment: 'acmeLocal', tenant: 'base' });
+  assert.deepEqual(selected.map(binding => [binding.tenant, binding.index]), [['base', 'acmelocal_products']]);
+  assert.throws(() => owner.readLocalResetBindings({ environment: 'acmeLocal', tenant: 'other' }), /RESET_SEARCH_BINDING_UNQUALIFIED/);
+  assert.throws(() => owner.getSearchConfiguration('product', 'base'), /ERR_SRCH_00003/);
+  assert.throws(() => owner.getSearchConfiguration('product', 'base', Symbol('offlineDefaultSearchScope')), /ERR_SRCH_00003/);
 });
 
 test('search bindings require process-local caches rather than silently retaining external cache state', async () => {

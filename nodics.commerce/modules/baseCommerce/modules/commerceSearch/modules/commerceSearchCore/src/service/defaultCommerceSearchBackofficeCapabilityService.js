@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module commerceSearchCore/service/defaultCommerceSearchBackofficeCapabilityService @description Publishes Commerce Search Axis capability metadata. @layer service @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/service/defaultCommerceSearchBackofficeCapabilityService
+ * @description Publishes Commerce Search Axis capability metadata.
+ * @layer service
+ * @owner commerceSearchCore
+ * @override A later active module can extend DefaultCommerceSearchBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Registers Commerce Search as a BackOffice capability provider.

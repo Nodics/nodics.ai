@@ -9,5 +9,11 @@
 
  */
 
-/** @module order/config/postscripts @layer config @owner order */
+/**
+ * @module order/config/postscripts
+ * @description Reserves the extension point for order post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner order
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

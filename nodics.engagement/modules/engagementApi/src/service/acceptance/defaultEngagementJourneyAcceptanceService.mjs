@@ -9,7 +9,14 @@
 
  */
 
-/** @module engagementApi/acceptance/defaultEngagementJourneyAcceptanceService @description Owns feedback lifecycle and public projection acceptance. @owner engagementApi @layer tooling */
+/**
+ * @module engagementApi/acceptance/defaultEngagementJourneyAcceptanceService
+ * @description Owns feedback lifecycle and public projection acceptance.
+ * @layer service
+ * @owner engagementApi
+ * @override Extend the runner through its existing acceptance inputs and preserve the engagementApi receiver
+ *   checks.
+ */
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createAcceptanceContext } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';

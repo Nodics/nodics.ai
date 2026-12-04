@@ -45,8 +45,10 @@ signed runtime claims and all supplied request enterprise aliases consistent;
 derive business scope from `publication.enterpriseCode`, or `enterpriseCode` on
 the source authorization command. Require the actual service-token owner for this
 module. Cross-business scope additionally requires nPublish's shared
-`requireRuntimeEnterprise` and explicit `publish.approvalWorkflow.runtimeEnterpriseScope`
-selection; default-off, malformed or unselected scope refuses before target writes.
+`openRuntimeEnterprise`, which checks the approved Enterprise in the tenant’s
+governed `publish / runtimeEnterprises` scope and rechecks its decision before
+continuing. A deployment can explicitly deny cross-Enterprise use. The prior
+compatibility list is eligible only after confirmed absence with legacy enablement.
 
 The source independently checks its qualified Staged role and exact stored
 nPublish intent: domain, tenant, business enterprise, root, source version,
@@ -63,7 +65,7 @@ service-token, workflow, source/target and transport owners with group-free
 deployment claims and isolated persistence/HTTP ports. It proves source
 regressions, not JWT verification, native topology or installed qualification.
 
-Phase 1 fixes identity and ownership; behavior arrives only in its authorized phase.
+The activated owner reads and target recovery below use retained policy revisions.
 
 ## Reviewed Pre-Fix CAS Recovery
 
@@ -106,23 +108,19 @@ not permission to repair live records or a claim of database qualification.
 
 ## Isolated Delivery Qualification
 
-For independently prepared Stores, set `rootCodesByStore` to an exact map of
-every selected `storeCodes` entry to its nonempty, unique retained root list.
-This map takes precedence over legacy `rootCodes`; missing/extra Stores or invalid
-roots reject before reads, with no fallback. A Store reads only its mapped roots,
-so another Store's missing pointer cannot block it. This selection does not grant
-authority, create releases, approve publication or establish runtime acceptance.
-Later deployment layers may replace the entire map through nConfig.
+Use the existing nPublish approval flow on the Online or Operational receiver.
+The tenant's approved `publicationDeliveryPolicy:tax` snapshot selects each
+Store, owning Enterprise and its exact nonempty retained root list. A draft
+requires separate approval before it can affect delivery. A local receiver
+without an adopted policy and a healthy unselected Store retain their ordinary
+consumer path. A revoked Store, an invalid policy and an unreadable policy
+refuse delivery. Published-only reads require an approved Store and recheck
+its selection after loading the retained roots.
 
-Use `tax.publication.delivery = {enabled:true,
-storeCodes:[reviewedStore], rootCodes:[reviewedRoot]}` for a bounded Store rollout.
-Every unselected or missing Store retains its existing consumer path; a selected
-Store uses retained policies without mutable fallback. Invalid empty/duplicate
-Store selections reject. Omitting storeCodes preserves the original global
-enabled behavior and must not be used for isolated qualification. Direct
-readConfigured calls also enforce Store selection. Cart forwards its persisted
-Store and ignores conflicting calculation-body Store selectors. Product must
-forward its resolved Store and authenticated enterprise to summary owners.
+Tax uses only retained policy from the approved roots.
+The Store policy does not grant publication authority or establish runtime
+acceptance. Cart forwards its persisted Store. Product forwards resolved
+Store and Enterprise context to the summary owner.
 Exercise ordinary customer routes through their existing owner consumers,
 including Product summaries, Cart calculation and Promotion preview as applicable.
 Stock/reservations, coupon state and budget consumption must remain unchanged.
@@ -137,11 +135,11 @@ activated readers or source tests alone do not establish customer-route delivery
 ### Local Governed API Qualification
 
 The owner route `POST /publication/policy` (beneath the configured module API
-prefix) invokes exact capture and nPublish creation, not approval. It is bound
-but disabled by owner category `apiExposure.categories.taxPublicationAuthoring.enabled:false`.
-After installed qualification, set that property true on Staged only. Existing
-nRouter exposure enforcement is the activation gate; no router copies or global
-enablement are needed, and a false override immediately denies the API.
+prefix) invokes exact capture and nPublish creation. The owner declares
+`taxPublicationAuthoring` as a selectable receiver. nConfig derives admission
+for the selected Staged publication owner. nRouter requires that exact category
+admission. A deployment can set the category's `enabled` value to `false` to deny
+the route.
 It requires an access token, runtimeConfigAdminUserGroup and
 `publish.lifecycle.create`; its facade derives tenant, enterprise and actor
 from authenticated context, never body fields.
@@ -158,14 +156,14 @@ previous retained target. Do not call internal target mutation routes manually.
 
 Staged binds this owner's domain/version provider and shared
 `DefaultPublicationApprovalWorkflowService`, with
-`publication.targetTransportProvider` selecting the owner transport and a
-non-default Online `target` connection. Online selects its explicit Staged
-`sourceAuthority` connection. Transport forces remote invocation with the
-trusted tenant; runtime credentials and existing service grants remain required.
-Process needs the installed, published forward approval definition and the
-fixed callback action adapter. Enable configured delivery roots only when
-their pointers are active. This source wiring does not prove installed/live
-qualification or authorize schema migrations.
+`publication.targetTransportProvider` selecting the owner transport. The
+deployment graph resolves the Online target and its Staged source authority.
+An operator may override a connection. Remote calls retain the trusted tenant
+and require the existing runtime credentials and service grants.
+Process uses its installed approval definition and fixed callback adapter.
+An nPublish reviewer approves delivery for the Store and its exact retained
+roots once their pointers are active. Installed qualification and schema
+migration approval remain separate.
 
 Applied receipt replay is successful only while the current root pointer matches
 the receipt's pointer identity, receipt code, target version and committed revision.
@@ -183,8 +181,9 @@ Disabled/default and operational target behavior remain unchanged. Source tests
 exercise the guards and existing versioned writer contracts; installed HTTP
 authoring and immutable-history verification remain live qualification gates.
 
-The owner declares disabled `schemaPolicies.tax.publicationVersioned` only
-on its exact capture sources. No model fields or base definitions are changed.
+The owner applies `schemaPolicies.tax.publicationVersioned` only to
+its exact capture sources. The STAGED publication context selects versioned
+CURRENT reads and writes. ONLINE and OPERATIONAL keep these sources unversioned.
 Capture additionally requires the effective tenant model returned by
 `NODICS.getModels` to have `versioned === true` and
 `rawSchema.versionedReadMode === 'CURRENT'`; a qualification flag alone fails.
@@ -193,11 +192,10 @@ plans/checksums before approval. No installed migration is implied.
 
 The exact source schema is `taxPolicy`. Qualify Staged-only version history and exact-version reads. `taxDecision` remains operational and unversioned.
 
-Live activation remains blocked. Retained release immutability does not create
-historical source versions. Keep sourceVersioningQualified false, registrations
-null and delivery disabled until installed owner migration, version indexes,
-exact historical reads, write routing and target CAS/recovery are qualified.
-Use existing framework versioning, not a customer flag as substitute evidence.
+Existing unversioned source rows require the reviewed owner migration before
+versioned writes can be used. Exact historical reads, write routing and target
+CAS and recovery remain independently verified. Retained releases preserve only
+the exact past source versions they captured.
 A replica-set transaction can protect a multi-record boundary but cannot invent
 source history or separate policy authority from operational writers.
 
@@ -227,8 +225,8 @@ remain the approval/lifecycle authorities. Capture reads explicitly selected
 `{schema, code, versionId}` references, including exact zero, through generated
 services; it retains the policy-only content under a canonical SHA256 identity.
 Use that release code as `publication.sourceVersion`, not a mutable revision.
-Pricing binds one selected book to its explicitly selected rows; callers must
-review that complete selected membership before approval.
+The selected references must include the exact `taxPolicy` root and matching
+version. The release excludes operational tax decisions.
 
 The domain owns `taxPolicyRelease`, `taxPolicyPointer`, and
 `taxPolicyReceipt` schemas. Generated managed concurrency provides
@@ -251,7 +249,7 @@ targetVersion, previousOnlineVersion and applied evidence. nPublish must persist
 `activationOperation.previousOnlineRevision` from `getOnlineVersion().revision`
 alongside its existing key and previousOnlineVersion. This prevents ABA changes
 from being accepted merely because the root returns to the same version.
-Without that revision, first execution rejects; registration must remain gated.
+First execution requires that revision before changing the target pointer.
 
 `readActivated` loads only the retained version selected by the root pointer.
 Domain readers are `selectActivated` (Pricing), `decideActivated` (Tax),
@@ -259,30 +257,33 @@ Domain readers are `selectActivated` (Pricing), `decideActivated` (Tax),
 `readActivatedWithConsumption` (Promotion), on their respective services.
 Inventory combines warehouse policy with current balances. Promotion combines
 retained rule/budget-limit policy with current spent from the existing Promotion
-record; missing consumption rejects instead of assuming zero. Neither publication
-nor rollback updates those live records. Existing legacy callers are not silently
-redirected: effective consumer wiring must adopt these readers before registration.
+record; missing consumption rejects instead of assuming zero. Publication and rollback preserve those live records. Each ordinary consumer
+checks its Store’s approved nPublish rollout before selecting retained policy.
 
 ### Deployment And Qualification
 
-Defaults remain inert in `tax.publication`: runtimeRole is null,
-sourceVersioningQualified is false, targetTransportProvider is null.
-Installed source qualification and effective current-record reads are required
-before setting sourceVersioningQualified true on Staged. This flag records an
-operator decision; it is not automated migration proof.
+The inherited `tax.publication.sourceVersioningQualified` value is `null`.
+The derived path requires strict `taxPublicationAuthoring` receiver admission
+on the active local Staged owner. For fresh capture, nPublish verifies the exact
+tenant's generated CURRENT, history and versioned write dispatch, installed
+version uniqueness and absence of unversioned rows. Explicit `false` denies source
+use. Explicit `true` retains compatibility for separately qualified deployments.
+Keep signed operation checks, publication approval, previously retained evidence
+and normal migration and restore procedures. The derived check creates no
+migration journal, approval or publication.
 
 The owner module transport uses DefaultModuleService and the runtime internal
-token, with an explicit non-default target connection and target runtime role.
+token. The owner resolves the target connection from module ownership and
+publication context, with support for an explicit deployment connection.
 The internal-service routes under `/publication/policy` expose prepare, status,
 activate and reconcile. Target controllers preserve authenticated tenant/enterprise
 context and do not take identity from the body. Deployment must qualify that
 scope propagation and service grants; missing enterprise context rejects.
 There is no source fallback and no new authentication/provider registry.
 
-Provider registration remains absent. Main integration must generate the new
-schemas, qualify their managed CAS/unique indexes, pin the shared pointer revision,
-wire actual consumers, and prove cross-runtime authorization and installed
-migration. No runtime/database operation was performed by this implementation.
+Before using the Staged provider in a deployment, verify the installed
+schemas, managed revision and unique indexes, retained pointer revision,
+cross-runtime admission and migration evidence.
 
 ### Validation And Extension
 
@@ -297,28 +298,32 @@ or live Process acceptance evidence.
 Later layers may extend policy fields or replace configured transport/persistence
 through the existing service composition; preserve exact identities, scope,
 counter exclusions, receipt atomicity, root CAS and nPublish authority. Operators
-must not enable registration solely on these unit results. Partner developers,
+must qualify the actual receiver and retained source before activation. Partner developers,
 maintainers and AI tools must qualify the effective overrides; business users
 continue to receive publication authority through the existing Process journey.
 
 ## Configured Consumers And Process Callback
 
-`tax.publication.delivery` defaults to
-`{ enabled: false, rootCodes: [] }`. An enabled empty/duplicate root selection,
-missing active pointer/receipt or unavailable retained policy rejects without
-mutable-source fallback. `readActivated` verifies the pointer's durable receipt
-identity, committed revision, target version and content fingerprint.
+An adopted Store reads the roots selected by its approved nPublish rollout
+record. Missing active pointers, mismatched receipts and unavailable retained
+policy reject the read. `readActivated` verifies the durable receipt identity,
+committed revision, target version and content fingerprint.
 
-The ordinary `DefaultTaxDecisionEngineService.decide` ignores supplied mutable policy when delivery is enabled, resolves configured activated policy and returns a Promise. Disabled mode retains its synchronous result; callers enabling delivery must await it. The pure `calculate` primitive is reused after policy resolution. Evidence reports exact versionId when present.
+`DefaultTaxDecisionEngineService.decide` consults the rollout on eligible local
+receivers. A selected Store calculates from the retained policy and reports the
+exact version when present. An ordinary unselected calculation uses the
+supplied active policy. The pure `calculate` and no-publication path remain
+synchronous. Cart awaits the rollout decision.
 
-All three `publish.providers` entries for this domain default to null.
-After qualification, select this domain's publication service as domain adapter
-and version provider, and `DefaultPublicationApprovalWorkflowService` as the
-per-domain workflow provider. The action callback delegates directly to
+The Tax module binds its domain adapter and version provider to
+`DefaultTaxPublicationService` in STAGED and its workflow provider to
+`DefaultPublicationApprovalWorkflowService`. ONLINE and OPERATIONAL resolve
+all three to null. Receiver admission, reviewer authority and installed data
+qualification are independent. The action callback delegates directly to
 `DefaultPublicationApprovalCallbackService.applyDecision` with a fixed domain
 and action key; it never accepts a body-selected domain or approval decision.
-The domain's new explicit Process data release is version 1.0.1 under
-`data/init-v001`; no historical checksums were changed.
+The owner manifest declares the EXPLICIT Process definition
+`tax:taxPublicationWorkflow@0.0.1` under `data/init-v001`.
 
 Private pointer and receipt storage omits unset optional string fields. Never
 persist null for initial pointer version/receiptCode or first-release
@@ -355,8 +360,9 @@ ACLs, JWTs, operational records, or general-purpose model access. Negative
 principal/scope/operation checks must fail before requesting local system authority.
 
 Target mutation routes additionally require a runtime principal and independent
-Staged authorization through `publication.sourceAuthority` (explicit module,
-non-default connection and Staged runtimeRole). Source authorization reads the
+Staged authorization through `publication.sourceAuthority` for this owner and
+the STAGED publication context. Active deployment ownership supplies the
+non-default connection unless the deployment overrides it. Source authorization reads the
 stored nPublish record and validates exact root, source, operation and pointer
 preconditions. Caller-supplied approval and internal tokens alone cannot authorize
 a mutation. The existing module transport propagates trusted tenant/enterprise

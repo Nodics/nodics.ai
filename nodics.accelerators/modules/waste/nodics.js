@@ -11,8 +11,16 @@
 
 /** @module waste/nodics @description Declares the Waste accelerator umbrella lifecycle without owning common Waste framework behavior. @layer module @owner waste @override Later scenario accelerators may be composed under this group. */
 module.exports = {
-    /** Initializes this accelerator umbrella. */
+    /**
+     * Initializes this accelerator umbrella.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     init: function (options) { return Promise.resolve(true); },
-    /** Completes this accelerator umbrella startup. */
+    /**
+     * Completes this accelerator umbrella startup.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     postInit: function (options) { return Promise.resolve(true); }
 };

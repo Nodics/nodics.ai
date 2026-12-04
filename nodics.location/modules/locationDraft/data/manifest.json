@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "locationDraft",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "7cd53a6ea8c757c2db2f00bc8a920eba2b19e53eef09452c600c6816f4dda993",
+      "releaseChecksum": "26ece5c399ea6e5e23f91e43111f518f4ee9ecdefbf44b91e368cfb9bab62104",
       "generatedHashes": {
-        "docs-v001/records/documentation/locationDraftDocumentationComponentData.js": "b79a13ae0b094bd4d108a577f3e662c70adce96fe8ebf981645f2acdfabaf33b",
-        "docs-v001/records/documentation/locationDraftDocumentationPageMetadataData.js": "ee9e30ee134c073e404fc07cd5f2c3ccea5474ea1c55f3ce4619634d23f01e9a",
-        "docs-v001/records/documentation/locationDraftDocumentationNodeData.js": "9748114cdd69a2ee603fe7d6957d88de481e241ec482047720300b1c3e3067d6",
-        "docs-v001/records/documentation/locationDraftDocumentationPageData.js": "19d8f98c3ca89ea9f41f29be2cfdb5101f559b9a31ee7f4746dec4d61450ec0a",
-        "docs-v001/records/documentation/locationDraftDocumentationRouteData.js": "336f6040d0ed11740596c34e400a448e4690a08ddf787cba6e585a3bdcabdf3c",
-        "docs-v001/records/documentation/locationDraftDocumentationSearchMetadataData.js": "f31dd73b77b4b2a2b2bd0e9b85780104082df13019e4cd5db2330c8ee6bcd5ef",
-        "docs-v001/records/documentation/locationDraftDocumentationPublicationStateData.js": "281d69ec46c790a4f5cf44f30911c34a8706bcd1e3ee8a132b76309ee8d199a8",
-        "docs-v001/headers/100_locationDraftDocumentationContentPackHeader.js": "b0b0543e19752d107b36900ca56371c325a0d1a9940ad85b817f5ce01a0c22b7"
+        "docs-v001/records/documentation/locationDraftDocumentationComponentData.js": "ffa15516e4bdf82fa04ba13ff649c94420a16c5e56b508a3ce0197ab9759c62f",
+        "docs-v001/records/documentation/locationDraftDocumentationPageMetadataData.js": "43a0c5f9fa7aaf133338925f97c3e7c4ee81e71c19ddd94f6581eb0b78f57014",
+        "docs-v001/records/documentation/locationDraftDocumentationNodeData.js": "5d3803f056b0be2fc62d95dede539b71a10fadcca3486a6fbeb96583e5675390",
+        "docs-v001/records/documentation/locationDraftDocumentationPageData.js": "5e1225e97b64e2ea41907a8c5237eeb938cf23cd4cb559473e75af8571e1282e",
+        "docs-v001/records/documentation/locationDraftDocumentationRouteData.js": "2a5bdd4a4155a717d1f892c129dfadbce561aa71952600a54f86a9742e8cd566",
+        "docs-v001/records/documentation/locationDraftDocumentationSearchMetadataData.js": "47136d4750ccb8ff503ecb5a2ea930a0e1ac0dd9fc1e96e3a06247f732195cf9",
+        "docs-v001/records/documentation/locationDraftDocumentationRelease002PublicationStateData.js": "4939d41c02cdb6133cbcfc7e7a2ef99d48d2dbfa933eedd4fed4bfce53fe37d1",
+        "docs-v001/headers/100_locationDraftDocumentationRelease002ContentPackHeader.js": "40e1bd0a28429ccd86cebd9a9b9aa9eaf262986c066db598c5b7bb19c64b6a7b"
       },
       "includes": [
         {

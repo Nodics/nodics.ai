@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nRouter/src/utils/enums.js
- * @description Provides shared router enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for router enumerations. This file contributes no entries.
+ * @layer config
  * @owner router
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

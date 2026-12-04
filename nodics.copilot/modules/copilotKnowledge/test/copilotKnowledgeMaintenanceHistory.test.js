@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeMaintenanceHistory.test
+ * @description Checks maintenance history visibility for the original Enterprise and source under
+ *   independent write gates.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Covers scoped maintenance receipt inspection, minimization, denied reads and uncertain persistence without replaying any command. */
 "use strict";
 const { test, beforeEach } = require("node:test");

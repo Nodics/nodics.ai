@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Nodics framework documentation template bootstrap without unresolved slot relations. */
+/**
+ * @module nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationTemplateBootstrapData
+ * @owner nodics.docs
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Nodics framework documentation template bootstrap without unresolved slot relations. */
 module.exports = {
   "record0": {
     "code": "nodicsDocumentationArticleTemplate",

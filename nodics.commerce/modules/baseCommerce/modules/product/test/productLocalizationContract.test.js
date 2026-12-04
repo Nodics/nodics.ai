@@ -107,3 +107,21 @@ test('sample release persists bilingual content without duplicating Product, Cat
         'sampleProductLocalizationData', 'sampleCategoryLocalizationData', 'sampleProductVariantLocalizationData'
     ]);
 });
+
+test('Product validation, publication and exports pass the request tenant to the registered locale canonicalizer', () => {
+    const previous = SERVICE.DefaultLocaleCanonicalizationService;
+    const calls = [];
+    SERVICE.DefaultLocaleCanonicalizationService = { canonicalize(value, tenant) {
+        calls.push(tenant);
+        assert.equal(tenant, request.tenant);
+        return Intl.getCanonicalLocales(value)[0];
+    } };
+    try {
+        localization.validate(request, { ...variants[0] }, 'product');
+        localization.completeness(request, variants, 'product');
+        localization.resolve(request, variants, 'ar');
+        const bulk = require('../src/service/defaultProductLocalizationBulkService');
+        assert.equal(bulk.prepareExport(request, { rows: variants, locales: ['ar'] }).length, 1);
+        assert.ok(calls.length > variants.length);
+    } finally { SERVICE.DefaultLocaleCanonicalizationService = previous; }
+});

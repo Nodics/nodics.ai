@@ -1,6 +1,61 @@
 {
   "contractVersion": 2,
   "module": "eWaste",
+  "initializationProfileTemplates": {
+    "wasteFoundation": {
+      "label": "Waste foundation",
+      "description": "Install Waste Management reference releases for schema-driven family, category, material, collection, evidence, receipt, and impact presets.",
+      "completionMessage": "The Waste foundation is ready. Operators can validate collection eligibility, submissions, evidence, receipts, and impact calculations.",
+      "steps": [
+        {
+          "dataType": "core",
+          "releaseCodes": [
+            "wasteMaterial:core-v001",
+            "eWaste:core-reference"
+          ]
+        }
+      ]
+    },
+    "eWasteIdentityDefinitions": {
+      "label": "Electronic waste identity definitions",
+      "description": "Install the selected Framework identity definitions required by the electronic waste journey. Existing installations retain governed identity state.",
+      "completionMessage": "Identity definitions are current. Principal assignments remain separate governed operations.",
+      "steps": [
+        {
+          "dataType": "init",
+          "releaseCodes": [
+            "profile:enterpriseRoles",
+            "cms:accessGroups",
+            "cms:enterpriseRoles",
+            "cms:businessAccessRoles",
+            "store:accessGroups",
+            "product:enterpriseRoles",
+            "product:businessAccessRoles",
+            "promotion:enterpriseRoles",
+            "promotion:businessAccessRoles",
+            "order:enterpriseRoles",
+            "order:businessAccessRoles",
+            "digitalCore:enterpriseRoles",
+            "wasteCore:enterpriseRoles",
+            "wasteCore:businessAccessRoles",
+            "digitalCore:bundleParticipantPermissions",
+            "digitalCore:participantAccessGroups",
+            "loyaltyWallet:participantAccessGroups",
+            "loyaltyWallet:specialAccessGroups",
+            "loyaltyWallet:specialAccessRoles",
+            "wasteCarbon:participantAccessGroups",
+            "wasteReward:participantAccessGroups",
+            "import:specialAccessGroups",
+            "import:specialAccessRoles",
+            "inventory:specialAccessGroups",
+            "inventory:specialAccessRoles",
+            "order:specialAccessGroups",
+            "order:specialAccessRoles"
+          ]
+        }
+      ]
+    }
+  },
   "sections": {
     "core-reference": {
       "kind": "DATA_RELEASE",
@@ -50,136 +105,7 @@
       "description": "eWaste owned declarative BackOffice capability source; not an executable import.",
       "sourceRoot": "backoffice",
       "files": {
-        "backoffice/eWasteBackofficeCapabilityData.js": "cb80ab2865b7f84aad317ac6ec866f3221101f251a78049644e0d75807e41eba"
-      }
-    },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "eWaste",
-      "version": "0.0.9",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 12,
-      "components": 12,
-      "routes": 12,
-      "releaseChecksum": "a3fb555da785573bdf5b361ba85961f8a5199626214a2030743ac53caabb6e02",
-      "generatedHashes": {
-        "docs-v001/records/documentation/eWasteDocumentationMediaData.js": "94b36113e804aca304ea35630fbb07de2d426a5fa3a7ae63e08b119cb2c6ced1",
-        "docs-v001/assets/documentation/files/images/circa-architecture.png": "8a863434057ea442ca58bae03f235c9fe72f022fe8ba5d2abd07f903ba68f67b",
-        "docs-v001/assets/documentation/files/images/circa-coupon.png": "d7e3133701b51b866ebc288b35e93847aec0f637cb02ca196e4fe94e4f434b4c",
-        "docs-v001/assets/documentation/files/images/circa-layers.png": "761e5c607da7b3952ab0688486f2d706b1fcf217ad19b78f9ac7ccac1c387099",
-        "docs-v001/assets/documentation/files/images/circa-notification-authority.png": "e3ee17309744359228b0ac4aacee771a6f83cb057b5f7c088e2e89897f3c5c69",
-        "docs-v001/assets/documentation/files/images/circa-record-network.png": "04cc18321002883fc61a7d995c773e4ab41b2213b4f8b2e74581e67f792f54a3",
-        "docs-v001/assets/documentation/files/images/circa-submission.png": "fa3273ca875807769edfe105d75c172c7854e7df5751935cf2e34a47de6d5518",
-        "docs-v001/assets/documentation/files/diagrams/README.md": "9275c4a7b5191158d57981c00b224d9e1818968833c3a44e00c1e78a9f1f3f36",
-        "docs-v001/assets/documentation/files/diagrams/circa-architecture.dot": "24564c7320b82d9e9142483a60af536850a6745c1181e32c9db1b822c9ba8b6c",
-        "docs-v001/assets/documentation/files/diagrams/circa-coupon.dot": "1698d77f0ff05a9bf197acb59a0a47c8f3548f64c2562ba05b29f336e32ebc5e",
-        "docs-v001/assets/documentation/files/diagrams/circa-layers.dot": "f61eb4f2032f13245e0ee666d811d8a677ba902aaa7ac6a5873334d00e4f6ba7",
-        "docs-v001/assets/documentation/files/diagrams/circa-notification-authority.dot": "4047aef061ffaf43b91189ee52a13b2c501a9ad772418ee30aa4432567dfaede",
-        "docs-v001/assets/documentation/files/diagrams/circa-record-network.dot": "169012cb095d4bb539d1b9d03f46d4be2607d9546b5a3efb585b355b322c9dad",
-        "docs-v001/assets/documentation/files/diagrams/circa-submission.dot": "943945139f1af85ccfb3bc7de1192f9134d233163a5184989ab707208edc6ce8",
-        "docs-v001/assets/documentation/files/images/circa-architecture.svg": "175ecb79857001cb8d117f9d4cf2388a4008a1eeba865f657e9c5c2e577a797c",
-        "docs-v001/assets/documentation/files/images/circa-coupon.svg": "0106542c34f2f14cf882e1db60360567a80d86a3a170d57914c3ae2b30ff49fa",
-        "docs-v001/assets/documentation/files/images/circa-layers.svg": "6290712ff115b9612f00dd3e53fb19672c5002dd2c2f541b99ec7a98d717a535",
-        "docs-v001/assets/documentation/files/images/circa-notification-authority.svg": "6df1bb6b8d0a3a7b2b6c6716cc8c31a6f51b8855b82fbfd8b5c9106b32ac3f43",
-        "docs-v001/assets/documentation/files/images/circa-record-network.svg": "38de130b5605c374a58e6f0db2d7bbb4f58339c9fbb48817210cc20be88e61c9",
-        "docs-v001/assets/documentation/files/images/circa-submission.svg": "a460135ceba159518a6325d129b4774ea33ce9fab32b611e4f1c572aee1298cd",
-        "docs-v001/assets/documentation/eWasteDocumentationAssetManifest.js": "ff625a27a0eabc7409d0613cc414a662e0a25f4e93835a892d5fb6fc5e1db09e",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008NodeData.js": "d3195bfd0a455ef5e475b034eb2f5fdfcdd2c0c17bbbd01bb8241d378407849f",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008PageMetadataData.js": "077d0831fa6ea666cc7f8fecb8d0ecab6f02efca0bec3289a85bc4a54d8999cd",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008SearchMetadataData.js": "825edeae006955567bb31a9f920315c0b0284b656b358664b8aecb0ac992e16c",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008ComponentData.js": "ac46d1eac287559ced494b24feab2e974f82a15fb953dcb6c645d273230e21ad",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008PageData.js": "b2a2445166e63de59910b8d46f495cf091684d075a5562a04214c52346568826",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008RouteData.js": "b1ffc78f274db545fbe4063abd1a682073843d4eaafa95739ad792f955d20333",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008PublicationStateData.js": "98003553c9d98d5089d5734646ea0030d4b3722a62239e13a5f879ae9f4d5366",
-        "docs-v001/headers/103_eWasteDocumentationRelease008ContentPackHeader.js": "b6c7baa2bac7fbfbdfa6a620beffcaf4c20493da238d872b768fbf16c866baef"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ]
-    },
-    "referenceDocumentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "eWaste",
-      "version": "0.0.5",
-      "owningDomain": "eWaste",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "referenceCatalogues": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        }
-      ],
-      "sites": [
-        "circaDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 4,
-      "components": 5,
-      "routes": 4,
-      "releaseChecksum": "0257a772dace844e5a83621806e0ff30b766cf4df9f5faa6169e6ed8a920b3cb",
-      "generatedHashes": {
-        "docs-v001/records/documentation/circaDocumentationSiteData.js": "709889ce61cbc23538aaa3321bc2be89b584b5a11393ab856ec3221068852ce1",
-        "docs-v001/records/documentation/circaDocumentationProductData.js": "1557a5771d7fcd0bddabca7cf5bbd9b0999d1520a2e5a7398973e2790a3b1a54",
-        "docs-v001/records/documentation/circaDocumentationAccessPolicyData.js": "ea95af1c769a6f0d5711f278d39c14e85bb478a7f6e858d85f5b1ee0d2a99d0a",
-        "docs-v001/records/documentation/circaDocumentationNavigationData.js": "9bc66557d17a72a46381c1da422059d23a0630332cafb0699a39a034f32d2a13",
-        "docs-v001/records/documentation/circaDocumentationDashboardData.js": "ace9957354f9631414a0859a9cfa03e9885a54871d200e3eddec27a68dcb4386",
-        "docs-v001/records/documentation/circaDocumentationLegacyNavigationCleanupData.js": "7d0830a19f0bba6845d4aeadb693a9d8b6eeffa42fdd7014026b089b723bc633",
-        "docs-v001/records/documentation/circaDocumentationNodeData.js": "ae5bc82c2b8510819727eeeadf9545576de87b10b2fbd41d13e920a3c8ae005a",
-        "docs-v001/records/documentation/circaDocumentationTypeCodeData.js": "979d539c0c5a5806a43878aace4b70334ce7ed182c534ecb0baacba71e23598b",
-        "docs-v001/records/documentation/circaDocumentationRendererData.js": "3d75676b9c83f5c9c72b20039c67de0a39b2ac1a6032ed3d9b172f712c5b1a57",
-        "docs-v001/records/documentation/circaDocumentationSlotData.js": "7a75a1c0ffe12cdd6bace80fa53247c36f64b1c31af547255bc79511f06e5351",
-        "docs-v001/records/documentation/circaDocumentationTemplateData.js": "16288f09d3b50c26c2df4dbc0a946a83108c487cfc78b116c53ca2d6a3393d93",
-        "docs-v001/records/documentation/circaDocumentationPageData.js": "0f8c3e99bc74aa87e9b6800fc8bb68a0a0300dac907d23b67b5c5ddee759e965",
-        "docs-v001/records/documentation/circaDocumentationRouteData.js": "f746046d5a3479585650c2921204af3781eaddfc277af83797e8513795e77176",
-        "docs-v001/records/documentation/circaDocumentationRelease004ComponentData.js": "1870d70b38abb88ab36c2082de6e11c06e9db9fbee33b67ab19b6076ffb82eb0",
-        "docs-v001/records/documentation/circaDocumentationRelease004PageMetadataData.js": "74acf63749895928639f5f2100d888c0a4718d7da2dc09acf87b5a59cbd72997",
-        "docs-v001/records/documentation/circaDocumentationRelease004SearchMetadataData.js": "801294d88b148873fbc5182cf65838e16f6381b00d2f128186bf09c822c3738e",
-        "docs-v001/records/documentation/circaDocumentationRelease004PublicationStateData.js": "f85b666dd833b9c6ae9b485180dbe57c112f00a43777583a62dd500729550bf6",
-        "docs-v001/headers/circaDocumentationRelease004ContentPackHeader.js": "dc84c92d1228fffc9c561a3284317e51ebbbaf2a27358634133b3c3df226e647"
+        "backoffice/eWasteBackofficeCapabilityData.js": "a3f35a9aadc138728b540db6c6d754518b929178aac7268a1ea08a3f41b4dcc7"
       }
     },
     "permissionCatalogue": {
@@ -230,6 +156,135 @@
       },
       "sourceRoot": "core-v001",
       "selectionPolicy": "EXPLICIT"
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "eWaste",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 12,
+      "components": 12,
+      "routes": 12,
+      "releaseChecksum": "ce58ea0e4e653df87bc0b6097475f58c28f08cc63bbed79feeab84e7dc427857",
+      "generatedHashes": {
+        "docs-v001/records/documentation/eWasteDocumentationMediaData.js": "63c58ccac0adbcf9a4252cfb12a43fc4f33c95fa9418063e499386c473d8f6d8",
+        "docs-v001/assets/documentation/files/images/circa-architecture.png": "8a863434057ea442ca58bae03f235c9fe72f022fe8ba5d2abd07f903ba68f67b",
+        "docs-v001/assets/documentation/files/images/circa-coupon.png": "d7e3133701b51b866ebc288b35e93847aec0f637cb02ca196e4fe94e4f434b4c",
+        "docs-v001/assets/documentation/files/images/circa-layers.png": "761e5c607da7b3952ab0688486f2d706b1fcf217ad19b78f9ac7ccac1c387099",
+        "docs-v001/assets/documentation/files/images/circa-notification-authority.png": "e3ee17309744359228b0ac4aacee771a6f83cb057b5f7c088e2e89897f3c5c69",
+        "docs-v001/assets/documentation/files/images/circa-record-network.png": "04cc18321002883fc61a7d995c773e4ab41b2213b4f8b2e74581e67f792f54a3",
+        "docs-v001/assets/documentation/files/images/circa-submission.png": "fa3273ca875807769edfe105d75c172c7854e7df5751935cf2e34a47de6d5518",
+        "docs-v001/assets/documentation/files/diagrams/README.md": "9275c4a7b5191158d57981c00b224d9e1818968833c3a44e00c1e78a9f1f3f36",
+        "docs-v001/assets/documentation/files/diagrams/circa-architecture.dot": "24564c7320b82d9e9142483a60af536850a6745c1181e32c9db1b822c9ba8b6c",
+        "docs-v001/assets/documentation/files/diagrams/circa-coupon.dot": "1698d77f0ff05a9bf197acb59a0a47c8f3548f64c2562ba05b29f336e32ebc5e",
+        "docs-v001/assets/documentation/files/diagrams/circa-layers.dot": "f61eb4f2032f13245e0ee666d811d8a677ba902aaa7ac6a5873334d00e4f6ba7",
+        "docs-v001/assets/documentation/files/diagrams/circa-notification-authority.dot": "4047aef061ffaf43b91189ee52a13b2c501a9ad772418ee30aa4432567dfaede",
+        "docs-v001/assets/documentation/files/diagrams/circa-record-network.dot": "169012cb095d4bb539d1b9d03f46d4be2607d9546b5a3efb585b355b322c9dad",
+        "docs-v001/assets/documentation/files/diagrams/circa-submission.dot": "943945139f1af85ccfb3bc7de1192f9134d233163a5184989ab707208edc6ce8",
+        "docs-v001/assets/documentation/files/images/circa-architecture.svg": "175ecb79857001cb8d117f9d4cf2388a4008a1eeba865f657e9c5c2e577a797c",
+        "docs-v001/assets/documentation/files/images/circa-coupon.svg": "0106542c34f2f14cf882e1db60360567a80d86a3a170d57914c3ae2b30ff49fa",
+        "docs-v001/assets/documentation/files/images/circa-layers.svg": "6290712ff115b9612f00dd3e53fb19672c5002dd2c2f541b99ec7a98d717a535",
+        "docs-v001/assets/documentation/files/images/circa-notification-authority.svg": "6df1bb6b8d0a3a7b2b6c6716cc8c31a6f51b8855b82fbfd8b5c9106b32ac3f43",
+        "docs-v001/assets/documentation/files/images/circa-record-network.svg": "38de130b5605c374a58e6f0db2d7bbb4f58339c9fbb48817210cc20be88e61c9",
+        "docs-v001/assets/documentation/files/images/circa-submission.svg": "a460135ceba159518a6325d129b4774ea33ce9fab32b611e4f1c572aee1298cd",
+        "docs-v001/assets/documentation/eWasteDocumentationAssetManifest.js": "30da7f022c6176330fa2f631ed43dfb480c78a0af786cda41f316b1e058e4124",
+        "docs-v001/records/documentation/eWasteDocumentationRelease008NodeData.js": "62942aa52e3182b7d59560ae5f98c2da3b1246103b20e64acfef7d5ecc52e23b",
+        "docs-v001/records/documentation/eWasteDocumentationPageMetadataData.js": "a51faf875458b0474305ee61e86a9c621f6bffd37b34112e8873e91a096e3189",
+        "docs-v001/records/documentation/eWasteDocumentationRelease008SearchMetadataData.js": "7da66ddaf61437f912fd55506156cc796e086b69a57c4fcee5b321e4009df84f",
+        "docs-v001/records/documentation/eWasteDocumentationComponentData.js": "89e47b54c5d22be13b0368c9bf495c12a143762968bc78a398c9daad80e8a445",
+        "docs-v001/records/documentation/eWasteDocumentationRelease008PageData.js": "907aa0fe376ca515e5e3bc9e5ab45db5904967f5bf52502fb6543033885e44ca",
+        "docs-v001/records/documentation/eWasteDocumentationRelease008RouteData.js": "79a401455b83333756e9e51a72234d9d78c9b232742fc69d43ec30d1f893e371",
+        "docs-v001/records/documentation/eWasteDocumentationPublicationStateData.js": "c7c35c1efa85f4a91388cf4d71ae4b565747e7c16ddf6e828e1a20df03aea5cc",
+        "docs-v001/headers/103_eWasteDocumentationContentPackHeader.js": "86dfca07e700dcdfdb6e8cc7986d950444e93a316f7240b9c9a9db739553a46d"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    },
+    "referenceDocumentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "eWaste",
+      "version": "0.0.0",
+      "owningDomain": "eWaste",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "referenceCatalogues": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        }
+      ],
+      "sites": [
+        "circaDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 4,
+      "components": 5,
+      "routes": 4,
+      "releaseChecksum": "2bed2d279839810bbe24b72f30ff8140f9874dd96dde6e41a89834e1d05b3a1d",
+      "generatedHashes": {
+        "docs-v001/records/documentation/circaDocumentationSiteData.js": "fce3682649b5e3d13d1c5c6ab67600b7adb863ef9098dfadef73c29b7abbf9f7",
+        "docs-v001/records/documentation/circaDocumentationProductData.js": "ef6b74f3d02f74c51feffbaf8f4194cbe45dc205c99394d44e3bdf62a839439f",
+        "docs-v001/records/documentation/circaDocumentationAccessPolicyData.js": "4c19bada63ecce024dca002a9350161114521381a18c3757abc17203be8f6d22",
+        "docs-v001/records/documentation/circaDocumentationNavigationData.js": "dfaa3d44073f4f0915e934ba1bb28d393fc865b604292738fe64a82f13140c84",
+        "docs-v001/records/documentation/circaDocumentationDashboardData.js": "98c32a43e925047ede8c5b3cb1e5935d76f7ab0dd37f518071e2d4c1cc875847",
+        "docs-v001/records/documentation/circaDocumentationLegacyNavigationCleanupData.js": "66fa606e9690d3e29d86c5e653c7508141950c06e96341bcf473c28efb67c814",
+        "docs-v001/records/documentation/circaDocumentationNodeData.js": "a5ca8ffd90096faf5e9093252f7ea34e3e7c6467735cec1ac99cf04295472cb9",
+        "docs-v001/records/documentation/circaDocumentationTypeCodeData.js": "151128cf6b7c49839e35926cddb65f410da3ca56a3c52604a197a35156402673",
+        "docs-v001/records/documentation/circaDocumentationRendererData.js": "bf852401cb0aea31b47d469a07885bcde51c0176cbe9d457d9b0242687c1a29e",
+        "docs-v001/records/documentation/circaDocumentationSlotData.js": "18f38ef131da8db51c4684913c614cf3e49fb6602eacc329b96c6b1e322532e2",
+        "docs-v001/records/documentation/circaDocumentationTemplateData.js": "d86b4fb5d8a6c0eb97548c29467ba969038a737ce3d4745ae6dffb6a2cbcad98",
+        "docs-v001/records/documentation/circaDocumentationPageData.js": "59610be8523c39edd6ec96742445e0a3700e1abd123774b4eb76a5dd7d437b42",
+        "docs-v001/records/documentation/circaDocumentationRouteData.js": "ed1b9853e88aeafdaa6550a3cf3988ad0676906c226ee42816ddd7ad19b93365",
+        "docs-v001/records/documentation/circaDocumentationComponentData.js": "0deec27898708ccb8e2fd967aad86ce6d75316d29e2e226b63b7c9278f1b34b3",
+        "docs-v001/records/documentation/circaDocumentationPageMetadataData.js": "cdb4d94488d738a7ccdd72a8804424858417b7bbba4f753d2f56c673530f3f36",
+        "docs-v001/records/documentation/circaDocumentationSearchMetadataData.js": "fa5b68c8c10d1415d16158d6f1d7c64b1a6e1ffdc22816056ec58c5902987baa",
+        "docs-v001/records/documentation/circaDocumentationPublicationStateData.js": "2a7f5235084de5ff07a8ca9b553b8abc280015e12b68f3282586770a2de82d35",
+        "docs-v001/headers/circaDocumentationContentPackHeader.js": "297759d77344db26a6470eff725467735ea77185c6ae787396e6adc5872d7eeb"
+      }
     }
   }
 }

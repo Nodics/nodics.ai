@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/principalAuthorizationScopeContract.test
+ * @description Checks principal scope validation, assignment resolution and security-stamp behavior.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require("assert");
 const path = require("path");
 const repositoryRoot = path.resolve(__dirname, "../../../..");
@@ -203,7 +211,7 @@ assert.strictEqual(resolved.deniedScopes[0].scopeCode, "defaultContentCatalog");
 (async function () {
   global.SERVICE = {
     DefaultEmployeeService: {
-      get: async () => ({ code: "SUC_READ", count: 0, result: [] }),
+      get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }),
     },
     DefaultPrincipalSecurityStampGovernanceService: require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService"),
     DefaultIdentityGovernanceService: {
@@ -215,7 +223,7 @@ assert.strictEqual(resolved.deniedScopes[0].scopeCode, "defaultContentCatalog");
           code: "adminDefaultEnterprise",
         });
         return Promise.resolve({
-          code: "SUC_READ",
+          code: "SUC_FIND_00000",
           count: 1,
           result: [
             {

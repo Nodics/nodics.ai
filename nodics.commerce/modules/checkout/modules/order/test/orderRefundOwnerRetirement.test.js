@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module order/test/orderRefundOwnerRetirement @description Proves absent external reversal owners refuse without effects while explicit owner-port extensions remain supported. @layer test @owner order */
+/**
+ * @module order/test/orderRefundOwnerRetirement
+ * @description Proves absent external reversal owners refuse without effects while explicit owner-port
+ *   extensions remain supported.
+ * @layer test
+ * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/defaultOrderRefundRecoveryService");

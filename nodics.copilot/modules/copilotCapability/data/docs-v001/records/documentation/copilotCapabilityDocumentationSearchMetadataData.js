@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation search metadata. */
+/**
+ * @module copilotCapability/data/docs-v001/records/documentation/copilotCapabilityDocumentationSearchMetadataData
+ * @owner copilotCapability
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation search metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsSearchnodenodicsdocsnodepagecopilotimportinspection",

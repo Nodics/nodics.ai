@@ -14,7 +14,9 @@
 /** @module digitalCore/test/helpers/installedOwnerAcceptance
  * @description Runs reviewed original merchant confirmation/replay and original delivered ownership recovery in the actual LOCAL runtime. No provider/caller double, configuration writes, new financial key or used-benefit inverse.
  * @layer test @owner digitalCore
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
+const { getModuleClientTarget } = require('../../../../../../../nodics.foundation/modules/nService/src/utils/utils');
 const native = require('../../../../../baseCommerce/modules/promotion/test/helpers/installedOwnerAcceptance');
 
 /** Confirms only the main workflow's already validated, reviewed staff command through the genuine merchant owner. */
@@ -26,14 +28,20 @@ async function confirmMerchant(request) {
         typeof request.payload.validationCode === 'string' && typeof request.payload.validationExpiresAt === 'string',
         'original validated reviewed human merchant command required');
     await native.assertLocalTarget({ moduleName: 'profile', connectionName: 'profile', tenant: request.tenant,
-        targetAuthority: { runtimeRole: 'PLATFORM' } });
-    const benefits = CONFIG.get('promotion')?.merchantBenefits;
+        targetAuthority: { publication: 'OPERATIONAL' } });
+    const benefits = CONFIG.get('promotion', request.tenant)?.merchantBenefits;
     const simulated = /^SIM:/.test(request.payload.merchantReceiptReference || '');
     native.requireEvidence(simulated || /^CART:/.test(request.payload.merchantReceiptReference || ''), 'original native CART or SIM source required');
     if (simulated)
-        native.requireEvidence(SERVICE.DefaultFulfillmentItemSimulationService?.assertSelected() === true, 'real selected LOCAL simulator required');
-    else await native.assertLocalTarget({ moduleName: 'pricing', connectionName: benefits?.pricedSource?.connectionName,
-        tenant: request.tenant, targetAuthority: { runtimeRole: 'COMMERCE' } });
+        native.requireEvidence(SERVICE.DefaultFulfillmentItemSimulationService?.assertSelected(request.tenant) === true, 'real selected LOCAL simulator required');
+    else {
+        const pricing = getModuleClientTarget('pricing', benefits?.pricedSource);
+        native.requireEvidence(pricing, 'selected pricing source required');
+        await native.assertLocalTarget({ ...pricing, tenant: request.tenant, targetAuthority: { publication: 'OPERATIONAL' },
+            apiName: '/internal/merchant/priced-transaction', secureTransport: {
+                required: true, allowInsecureLoopback: benefits.pricedSource.allowInsecureLoopback === true,
+            } });
+    }
     const owner = SERVICE.DefaultDigitalCommerceMerchantService;
     native.requireEvidence(owner?.confirm && owner.inspectReceipt, 'native merchant owner required');
     return SERVICE.DefaultCouponSecureIssuanceService.privateOperation(request, async () => {
@@ -66,7 +74,7 @@ async function recoverDeliveredOwnership(request, order, unit) {
         unit.digitalDeliveryType === 'DIGITAL_OWNERSHIP' && unit.orderCode === order?.code &&
         unit.evidence?.physicalCustodyTransferred === false, 'original delivered ownership unit required');
     const owner = SERVICE.DefaultDigitalCommerceOwnershipService;
-    const settings = owner.settings();
+    const settings = owner.settings(request.tenant);
     await native.assertLocalTarget({ moduleName: settings.owner.moduleName, connectionName: settings.owner.connectionName,
         tenant: request.tenant, targetAuthority: settings.owner.targetAuthority });
     return SERVICE.DefaultCouponSecureIssuanceService.privateOperation(request, async () => {

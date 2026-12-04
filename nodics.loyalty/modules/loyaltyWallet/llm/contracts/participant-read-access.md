@@ -1,7 +1,7 @@
 # Enterprise Participant Reader
 
-`loyaltyWallet:participantReadAccess` version `0.0.1` is an explicit Platform
-Init release from `init-v001`. It inserts missing Profile user-group and
+Use the current version of `loyaltyWallet:participantReadAccess` in the [owner manifest](../../data/manifest.json).
+This explicit Platform Init release from `init-v001` inserts missing Profile user-group and
 Enterprise-role definitions using `ensureReferenceAll`; existing definitions
 remain governed and are never widened on replay.
 

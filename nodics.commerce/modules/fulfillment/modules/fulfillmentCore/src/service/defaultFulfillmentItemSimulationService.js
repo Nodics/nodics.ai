@@ -17,9 +17,9 @@ module.exports = {
     throw new CLASSES.NodicsError("ERR_FULFILLMENT_ITEM_DELIVERY_UNCONFIRMED", "ITEM_SIMULATION_NOT_ADMITTED");
   },
   /** Requires explicit layered selection and exact canonical environment admission, never a deployment class, request flag or name heuristic. @returns {boolean} Exact simulation selection. */
-  assertSelected: function () {
-    const policy = CONFIG.get("fulfillmentCore")?.itemSimulation;
-    const benefits = CONFIG.get("promotion")?.merchantBenefits;
+  assertSelected: function (tenant) {
+    const policy = CONFIG.get("fulfillmentCore", tenant)?.itemSimulation;
+    const benefits = CONFIG.get("promotion", tenant)?.merchantBenefits;
     const environment = typeof NODICS !== "undefined" &&
       (typeof NODICS.getSelectedEnvironmentName === "function" ? NODICS.getSelectedEnvironmentName() :
         typeof NODICS.getEnvironmentName === "function" ? NODICS.getEnvironmentName() : undefined);
@@ -48,10 +48,10 @@ module.exports = {
   },
   /** Simulates the exact selected bundle without asserting an immutable receipt or real delivery. Same context deterministically yields the same hash; no physical replay guarantee is claimed. @param {Object} input Bounded Promotion context. @returns {Promise<Object>} Clearly simulated, unverified projection. */
   evaluate: async function (input) {
-    this.assertSelected();
     const context = this.context(input);
+    this.assertSelected(context.tenant);
     const hash = crypto.createHash("sha256").update(JSON.stringify({ protocol: "ITEM_SIMULATION_V1", context })).digest("hex");
-    this.assertSelected();
+    this.assertSelected(context.tenant);
     return { ...structuredClone(context), eligible: true, simulated: true, verified: false, immutable: false,
       status: "SIMULATED", sourceType: "ITEM_SIMULATION", sourceStage: "SIMULATED_ITEMS",
       sourceReference: context.merchantReceiptReference, sourceHash: hash, sourceRevision: 0 };

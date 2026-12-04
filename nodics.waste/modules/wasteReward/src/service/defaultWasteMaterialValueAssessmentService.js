@@ -13,6 +13,11 @@
 const crypto = require('node:crypto');
 const exactAmount = require('../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount');
 const DEFAULTS = require('../../config/properties').wasteMaterialValue;
+const mockProviderDefaults = DEFAULTS.mock.evidenceDefaults;
+const mockProviderName = mockProviderDefaults.valuationProviderService;
+const mockSelections = new WeakMap();
+const mockContexts = new WeakMap();
+const evidenceApprovals = new WeakMap();
 
 /**
  * @module wasteReward/service/defaultWasteMaterialValueAssessmentService
@@ -83,11 +88,21 @@ module.exports = {
         for (const key of ['evidence', 'limits', 'validation', 'profile', 'loyalty'])
             if (supplied[key] !== undefined && (!supplied[key] || Object.getPrototypeOf(supplied[key]) !== Object.prototype))
                 this.fail('CONFIGURATION', 'Invalid material-value configuration object');
-        const settings = { evidence: { ...DEFAULTS.evidence, ...supplied.evidence },
+        const settings = { mock: supplied.mock ?? DEFAULTS.mock,
+            evidence: { ...DEFAULTS.evidence, ...supplied.evidence },
             limits: { ...DEFAULTS.limits, ...supplied.limits }, loyalty: { ...DEFAULTS.loyalty, ...supplied.loyalty },
             validation: Object.fromEntries(Object.entries(DEFAULTS.validation).map(([key, range]) =>
                 [key, supplied.validation?.[key] === undefined ? range : supplied.validation[key] && typeof supplied.validation[key] === 'object'
                     ? { ...range, ...supplied.validation[key] } : supplied.validation[key]])) };
+        const reference = settings.evidence.qualificationRef;
+        if (supplied.mock?.enabled === true && reference && Object.keys(reference).length === 1 && Object.hasOwn(reference, 'code')) {
+            const overrides = supplied.mock.evidenceDefaults || {};
+            const defaults = { ...DEFAULTS.mock.evidenceDefaults, ...overrides,
+                qualificationRef: { ...DEFAULTS.mock.evidenceDefaults.qualificationRef, ...overrides.qualificationRef } };
+            settings.evidence.valuationProviderService ??= defaults.valuationProviderService;
+            settings.evidence.paymentProviderService ??= defaults.paymentProviderService;
+            settings.evidence.qualificationRef = { ...defaults.qualificationRef, code: reference.code };
+        }
         for (const [key, range] of Object.entries(settings.validation))
             if (!this.bounded(range?.minimum, range, key === 'amountScale')) this.fail('CONFIGURATION', 'Invalid material-value range');
         for (const [key, value] of Object.entries(settings.limits))
@@ -104,6 +119,114 @@ module.exports = {
             Object.values(settings.loyalty.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()))
             this.fail('CONFIGURATION', 'Canonical Loyalty transport authority is required');
         return settings;
+    },
+    /** Opens a current owner proof for the signed tenant and exact receiver scope. */
+    simulationApproval: async function (request, scope) {
+        const service = SERVICE.DefaultRuntimeReceiverApprovalService;
+        const refuse = () => this.fail('UNAVAILABLE', 'Material-value simulation approval could not be confirmed');
+        if (typeof service?.open !== 'function' || typeof service?.assertCurrent !== 'function') refuse();
+        const confirm = async work => {
+            try { return await work(); } catch { return refuse(); }
+        };
+        const proof = await confirm(() => service.open(request, 'wasteReward', scope));
+        if (SERVICE.DefaultRuntimeReceiverApprovalService !== service ||
+            !Array.isArray(proof?.entries) || proof.entries.length > 1) refuse();
+        const [entry] = proof.entries;
+        if (proof.entries.length && (!entry || Object.getPrototypeOf(entry) !== Object.prototype ||
+            Object.keys(entry).sort().join(',') !== 'paymentProviderService,qualificationRef,valuationProviderService' ||
+            ![entry.valuationProviderService, entry.paymentProviderService].every(name =>
+                typeof name === 'string' && /^[A-Za-z][A-Za-z0-9]*Service$/.test(name)) ||
+            !entry.qualificationRef || Object.getPrototypeOf(entry.qualificationRef) !== Object.prototype ||
+            Object.keys(entry.qualificationRef).sort().join(',') !== 'code,module,schema' ||
+            !Object.values(entry.qualificationRef).every(value => typeof value === 'string' &&
+                value.length > 0 && value.length <= 180 && value.trim() === value))) refuse();
+        return {
+            entry,
+            assertCurrent: async () => {
+                if (SERVICE.DefaultRuntimeReceiverApprovalService !== service ||
+                    await confirm(() => service.assertCurrent(proof, request, 'wasteReward', scope)) !== true ||
+                    SERVICE.DefaultRuntimeReceiverApprovalService !== service) refuse();
+            }
+        };
+    },
+    /** Compares the complete exact provider pair and its governed qualification. */
+    sameEvidenceIdentity: function (a, b) {
+        return Boolean(a && b && a.valuationProviderService === b.valuationProviderService &&
+            a.paymentProviderService === b.paymentProviderService && this.same(a.qualificationRef, b.qualificationRef));
+    },
+    /** Checks the independent permission to consume or settle synthetic evidence. */
+    syntheticApproval: async function (request, identity, disabledCode = 'EVIDENCE') {
+        const approval = await this.simulationApproval(request, 'syntheticEvidence');
+        const admitted = () => approval.entry ? this.sameEvidenceIdentity(approval.entry, identity) :
+            this.settings(request).evidence.allowSynthetic;
+        if (!admitted()) this.fail(disabledCode, 'Synthetic material-value evidence is not approved');
+        return { adopted: Boolean(approval.entry), assertCurrent: async () => {
+            await approval.assertCurrent();
+            if (!admitted()) this.fail(disabledCode, 'Synthetic material-value evidence is not approved');
+        } };
+    },
+    /** Resolves the simulation provider only for automatic or explicitly selected mock evidence. */
+    evidenceSettings: async function (request) {
+        const settings = this.settings(request), { evidence } = settings;
+        const automatic = evidence.qualificationRef === null &&
+            evidence.valuationProviderService === null && evidence.paymentProviderService === null;
+        const mockSelected = [evidence.valuationProviderService, evidence.paymentProviderService].includes(mockProviderName);
+        if (!automatic && !mockSelected) return settings;
+
+        const approval = await this.simulationApproval(request, 'mockEvidenceProvider');
+        const baseline = { ...evidence };
+        const approvedQualification = approval.entry?.qualificationRef;
+        const legacyEnabled = () => this.settings(request).mock?.enabled === true;
+        if (!approval.entry && !legacyEnabled()) {
+            if (automatic) return settings;
+            this.fail('UNAVAILABLE', 'Material-value simulation provider is not approved');
+        }
+        if (approvedQualification && CONFIG.get('environment')?.class !== 'LOCAL')
+            this.fail('UNAVAILABLE', 'Material simulation approval requires an isolated Local receiver');
+        const derived = automatic || Boolean(approvedQualification);
+        if (derived) {
+            const provider = SERVICE[mockProviderName];
+            if (typeof provider?.activeQualification !== 'function')
+                this.fail('UNAVAILABLE', 'Material simulation provider is unavailable');
+            const qualificationRef = await provider.activeQualification(request, approvedQualification);
+            if (automatic) Object.assign(evidence, mockProviderDefaults, { qualificationRef });
+            else if (!this.same(evidence.qualificationRef, qualificationRef))
+                this.fail('UNAVAILABLE', 'Material simulation qualification changed');
+        }
+        if (approval.entry && !this.sameEvidenceIdentity(approval.entry, evidence))
+            this.fail('UNAVAILABLE', 'Material-value simulation provider is outside the approved scope');
+        mockSelections.set(settings, { request, derived, approvedQualification, assertCurrent: async () => {
+            await approval.assertCurrent();
+            const current = this.settings(request).evidence;
+            if ((approvedQualification && CONFIG.get('environment')?.class !== 'LOCAL') ||
+                (!approvedQualification && !legacyEnabled()) ||
+                current.valuationProviderService !== baseline.valuationProviderService ||
+                current.paymentProviderService !== baseline.paymentProviderService ||
+                !(current.qualificationRef === null && baseline.qualificationRef === null ||
+                    this.same(current.qualificationRef, baseline.qualificationRef)))
+                this.fail('UNAVAILABLE', 'Material-value simulation provider admission changed');
+        } });
+        return settings;
+    },
+    /** Gives only the privately admitted provider invocation access to the original signed request. */
+    mockContext: function (context) {
+        const admitted = mockContexts.get(context);
+        if (!admitted || context.signal.aborted) this.fail('EVIDENCE', 'Approved simulation provider context is required');
+        return admitted;
+    },
+    /** Resolves the frozen provider pair, including prior owner-local self-referential receipts. */
+    retainedEvidenceIdentity: function (request, batch) {
+        if (batch.evidenceProviders) return { ...batch.evidenceProviders, qualificationRef: batch.qualificationRef };
+        if (batch.qualificationRef?.module === mockProviderDefaults.qualificationRef.module &&
+            batch.qualificationRef.schema === mockProviderDefaults.qualificationRef.schema &&
+            this.same(batch.qualificationRef, batch.valuationRef))
+            return { ...mockProviderDefaults, qualificationRef: batch.qualificationRef };
+        const { evidence } = this.settings(request);
+        if (this.same(evidence.qualificationRef, batch.qualificationRef)) return evidence;
+    },
+    /** Revalidates a synthetic result's original proof before saving derived state. */
+    assertEvidenceCurrent: async function (evidence) {
+        await evidenceApprovals.get(evidence)?.assertCurrent();
     },
     /**
      * Requires existing service or canonical native Platform Admin authority and the exact capability permission.
@@ -221,27 +344,52 @@ module.exports = {
      * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
      * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
      */
-    evidence: async function (request, kind, input) {
-        const settings = this.settings(request), policy = settings.evidence;
+    evidence: async function (request, kind, input, selection) {
+        const settings = selection ?? await this.evidenceSettings(request), policy = settings.evidence;
         const serviceName = policy[kind === 'valuation' ? 'valuationProviderService' : 'paymentProviderService'];
         if (!serviceName || !policy.qualificationRef) this.fail('UNAVAILABLE', 'Financial evidence source is not qualified');
         this.reference(policy.qualificationRef);
         const provider = SERVICE[serviceName], operation = kind === 'valuation' ? 'readValuation' : 'readPayment';
         if (typeof provider?.[operation] !== 'function') this.fail('UNAVAILABLE', 'Financial evidence provider is unavailable');
+        const mock = mockSelections.get(settings);
+        const simulation = serviceName === mockProviderName;
+        if (simulation && mock?.request !== request) this.fail('EVIDENCE', 'Approved simulation provider selection is required');
         const abort = new AbortController();
+        const context = { tenant: request.tenant, qualificationRef: this.copy(policy.qualificationRef), signal: abort.signal };
         let timer;
         try {
+            let synthetic;
+            if (simulation) {
+                synthetic = await this.syntheticApproval(request, policy, 'UNAVAILABLE');
+                await mock.assertCurrent();
+                await synthetic.assertCurrent();
+                mockContexts.set(context, mock);
+            }
             const result = await Promise.race([
-                provider[operation](this.copy(input), { tenant: request.tenant, qualificationRef: this.copy(policy.qualificationRef), signal: abort.signal }),
+                provider[operation](this.copy(input), context),
                 new Promise((resolve, reject) => { timer = setTimeout(() => { abort.abort(); const error = new Error('Financial evidence timeout'); error.code = 'ERR_MATERIAL_VALUE_UNAVAILABLE'; reject(error); }, settings.limits.providerTimeoutMs); })
             ]);
-            if (!result || typeof result.synthetic !== 'boolean' || (result.synthetic && !policy.allowSynthetic))
+            if (!result) this.fail('EVIDENCE', 'Financial evidence is unavailable');
+            const snapshot = this.copy(result);
+            if (typeof snapshot.synthetic !== 'boolean' || (simulation && !snapshot.synthetic))
                 this.fail('EVIDENCE', 'Financial evidence synthetic status is invalid');
-            return result;
+            if (snapshot.synthetic) {
+                synthetic ??= await this.syntheticApproval(request, policy);
+                const approval = { adopted: synthetic.adopted, assertCurrent: async () => {
+                    if (simulation) await mock.assertCurrent();
+                    await synthetic.assertCurrent();
+                } };
+                await approval.assertCurrent();
+                evidenceApprovals.set(snapshot, approval);
+            }
+            return snapshot;
         } catch (error) {
             if (error?.code === 'ERR_MATERIAL_VALUE_EVIDENCE') throw error;
             this.fail('UNAVAILABLE', 'Qualified financial evidence could not be confirmed');
-        } finally { clearTimeout(timer); }
+        } finally {
+            mockContexts.delete(context);
+            clearTimeout(timer);
+        }
     },
     /**
      * Resolves original owners and accepted physical facts from their repositories, never valuation caller fields.
@@ -291,8 +439,9 @@ module.exports = {
      */
     assess: async function (request) {
         this.authorize(request, 'waste.materialValue.assess');
-        const settings = this.settings(request);
-        const evidence = await this.evidence(request, 'valuation', { evidenceRef: this.reference(request.payload?.evidenceRef) });
+        const evidenceRef = this.reference(request.payload?.evidenceRef);
+        const settings = await this.evidenceSettings(request);
+        const evidence = await this.evidence(request, 'valuation', { evidenceRef }, settings);
         if (evidence.status !== ENUMS.WasteMaterialEvidenceStatus.CONFIRMED.key || !Array.isArray(evidence.contributions) || !evidence.contributions.length ||
             evidence.contributions.length > settings.limits.contributionsPerBatch) this.fail('EVIDENCE', 'Partner-confirmed valuation is required');
         for (const key of ['valuationRef', 'batchRef', 'payerRef', 'payeeRef', 'confirmationRef']) this.reference(evidence[key]);
@@ -313,7 +462,10 @@ module.exports = {
         const existing = await this.store().one('wasteMaterialValueBatch', request, code);
         const evidenceHash = this.hash({ evidence, policy });
         if (existing) {
-            if (existing.evidenceHash !== evidenceHash) this.fail('CONFLICT', 'Batch assessment terms are immutable; reconcile changed valuations');
+            if (existing.evidenceHash !== evidenceHash ||
+                (existing.synthetic && !this.same(existing.qualificationRef, settings.evidence.qualificationRef)) ||
+                (existing.evidenceProviders && !this.sameEvidenceIdentity(this.retainedEvidenceIdentity(request, existing), settings.evidence)))
+                this.fail('CONFLICT', 'Batch assessment terms are immutable; reconcile changed valuations');
             return existing;
         }
         const contributions = [], seen = new Set();
@@ -350,6 +502,11 @@ module.exports = {
             synthetic: evidence.synthetic, evidenceHash, allocations, releases: [], recordedAt: new Date().toISOString(),
             assessedBy: { principalType: request.authData.principalType, principalCode: request.authData.loginId },
             qualificationRef: settings.evidence.qualificationRef };
+        if (evidenceApprovals.get(evidence)?.adopted) record.evidenceProviders = {
+            valuationProviderService: settings.evidence.valuationProviderService,
+            paymentProviderService: settings.evidence.paymentProviderService
+        };
+        await this.assertEvidenceCurrent(evidence);
         // Claim original contributions before creating the immutable batch; a crash resumes these same claims.
         for (const allocation of allocations) {
             const ref = allocation.contributionRef;
@@ -360,6 +517,7 @@ module.exports = {
             if (!prior) await this.store().create('wasteMaterialValueContributionClaim', request,
                 { code: claimCode, batchCode: code, evidenceHash, contributionRef: ref, revision: 0 });
         }
+        await this.assertEvidenceCurrent(evidence);
         const saved = await this.store().create('wasteMaterialValueBatch', request, record);
         if (!saved || saved.evidenceHash !== evidenceHash) this.fail('CONFLICT', 'Assessment persistence requires reconciliation');
         return saved;

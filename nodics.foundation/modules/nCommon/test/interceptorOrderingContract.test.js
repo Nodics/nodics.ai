@@ -15,6 +15,7 @@
  * @description Verifies actual configured interceptor ordering across signed indexes and stable later-layer ties without runtime providers.
  * @layer test
  * @owner nCommon
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -76,4 +77,41 @@ test("prepared default and schema contributions keep each trigger independently 
     ["capture", "stamp"],
   );
   assert.deepEqual(owner.sortInterceptors({}), {});
+});
+
+test("prepared hooks can be reused and each failed handler retains its identity", async (t) => {
+  const dispatcher = require("../src/service/interceptor/defaultInterceptorService");
+  if (!String.prototype.toUpperCaseFirstChar) {
+    Object.defineProperty(String.prototype, "toUpperCaseFirstChar", {
+      configurable: true,
+      value() { return this.charAt(0).toUpperCase() + this.slice(1); },
+    });
+    t.after(() => { delete String.prototype.toUpperCaseFirstChar; });
+  }
+  const trace = [];
+  t.after(() => { delete global.CLASSES; delete global.SERVICE; });
+  global.CLASSES = { NodicsError: { enrich(error, metadata) { return Object.assign(error, { metadata }); } } };
+  global.SERVICE = { Probe: {
+    async first(request) { await Promise.resolve(); trace.push(request.scope + "-first"); },
+    second(request) { trace.push(request.scope + "-second"); },
+    syncFailure() { throw new Error("declined"); },
+    async asyncFailure() { throw new Error("declined"); },
+  } };
+  const hooks = Object.freeze([{handler: "Probe.first"}, {handler: "Probe.second"}]);
+  await Promise.all(["one", "two"].map(scope => dispatcher.executeInterceptors(hooks, { scope }, {})));
+  for (const scope of ["one", "two"]) {
+    assert.deepEqual(trace.filter(entry => entry.startsWith(scope)), [scope + "-first", scope + "-second"]);
+  }
+  for (const operation of ["syncFailure", "asyncFailure", "unavailable"]) {
+    await assert.rejects(dispatcher.executeInterceptors([{ handler: "Probe." + operation }, ...hooks], {
+      tenant: "branch", moduleName: "owner", schemaModel: {schemaName: "entry"}
+    }, {}), error => {
+      assert.deepEqual(error.metadata, {
+        layer: "interceptor", handler: "Probe." + operation, serviceName: "Probe", operation,
+        tenant: "branch", moduleName: "owner", schemaName: "entry"
+      });
+      return true;
+    });
+  }
+  assert.equal(trace.length, 4);
 });

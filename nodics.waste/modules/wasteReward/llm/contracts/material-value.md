@@ -22,7 +22,7 @@ POST /waste/material-value/allocations is also available to access-token custome
 
 The response is {data:{ownerRef,items,total,page,limit,source:'PERSISTED_ASSESSMENTS'}}. Each item has batchCode, sourceLabel:'Material value', currency/currencyScale, rewardScale, synthetic, valuationRef, policyRef, programCode/rewardTypeCode and only the owner's allocations. Allocation fields include code, contributionRef, receiptRef, attributedValue, beneficiaryValue, rewardAmount, status, paymentStatus, paymentRef, ledgerRef and completedAt. Status progresses AWAITING_PAYMENT to CREDIT_PENDING to COMPLETED; paymentStatus is NOT_CONFIRMED until a qualified frozen release exists, then CONFIRMED. A CREDIT_PENDING outcome may already have posted in Loyalty but lack reconciled acknowledgement. Never infer spendable value here: spendableHere is always false and Loyalty remains the balance authority. Other beneficiaries, batch payer/payee and raw financial evidence are not projected.
 
-Paths are relative to the deployed wasteReward API mount. wasteMaterialValueRead exposure is separate from internal commands; the allocation route is sensitive, uncached and sends Cache-Control: no-store. Profile transport definitions and complete defaults live in wasteMaterialValue.profile in config/properties.js. Invalid transport settings, stale/mismatched identity, conflicting scope, failed nested responses and authority drift reject before domain reads. No new permission definitions, shared group composition or grant assignments are necessary for these routes; the parent must select existing grants and Profile scope access in its governed deployment.
+Paths are relative to the deployed wasteReward API mount. wasteMaterialValueRead exposure is separate from internal commands; the allocation route is sensitive, uncached and sends Cache-Control: no-store. `wasteMaterialValue.profile` owns the publication and timeout in `config/properties.js`. The read uses the logical `profile` client unless the deployment selects another connection. Invalid transport settings, stale/mismatched identity, conflicting scope, failed nested responses and authority drift reject before domain reads. No new permission definitions, shared group composition or grant assignments are necessary for these routes; the parent must select existing grants and Profile scope access in its governed deployment.
 
 DefaultWasteMaterialValueAssessmentService persists wasteMaterialValueBatch and original-contribution claims through generated repositories. DefaultWasteMaterialValueSettlementService persists one release per allocation in the same batch with optimistic CAS. Shared group composition is unchanged; wasteReward already participates in Waste. Standalone deployments need Waste Core persistence/repositories and configured Loyalty remote authority. API exposure is owner-configured; deployment and provider qualification remain separate.
 
@@ -68,7 +68,7 @@ and never rewrite original scopes or forward the participant bearer.
 `materialTransportContract.test.js` exercises the real internal-header builder,
 unchanged input aliases/scopes and missing-token refusal with no live transport.
 
-Defaults, timeouts, bounds, remote transport and disabled provider selections live only in config/properties.js; validate intentional overrides. Synthetic fixtures require allowSynthetic and are always labelled; never present them as real payment. Permission imports, assignments, deployed module activation, UI composition, provider qualification and runtime/end-to-end acceptance are separate parent work. No live import, provider, database, server or release action belongs to focused unit verification.
+Defaults, timeouts, bounds, remote transport and disabled provider selections live only in config/properties.js; validate intentional overrides. Synthetic fixtures require current receiver approval and are always labelled. Never present them as real payment. Permission imports, assignments, deployed module activation, UI composition, provider qualification and runtime/end-to-end acceptance are separate parent work. No live import, provider, database, server or release action belongs to focused unit verification.
 
 Back up batch, contribution claims and payment claims together. One canonical payment receipt is bound to one batch; an adapter requiring cross-batch receipts must provide independently authoritative split receipt identities before qualification. The canonical wallet identity is frozen in the release before the first earning, so recovery cannot redirect an uncertain credit into a newly opened wallet. Retain pending releases for original-source reconciliation. Capacity rejects extra contributions before persistence. Operators inspect immutable evidence and release state through read APIs; no paid checkbox or editable reward balance is exposed. Later adapters implement these exact contracts through normal SERVICE/CONFIG composition and require the same positive and negative qualification tests.
 
@@ -76,13 +76,22 @@ Original ownership prefers the uniquely matched asset.originalOwnerRef by source
 
 ## Permanent Mock Valuation And Payment Provider
 
-For E16 simulation, select `DefaultWasteMaterialValueMockProviderService` for both
-existing `wasteMaterialValue.evidence.valuationProviderService` and
-`paymentProviderService`. Set `wasteMaterialValue.mock.enabled:true` and
-`wasteMaterialValue.evidence.allowSynthetic:true`, with an explicit qualificationRef.
-Both flags default false; all provider selections and qualification default null.
-Owner properties define these defaults. Later configuration supplies only choices,
-never scenario amounts, rates, beneficiaries, policies or program defaults.
+Waste Reward reads two independent private nAuth receiver approvals through
+the existing `RUNTIME_RECEIVER_APPROVALS` installer. `mockEvidenceProvider`
+admits new reads from the built-in mock. `syntheticEvidence` permits use and
+settlement of synthetic evidence. Each approval identifies the exact tenant,
+runtime receiver, valuation and payment provider service names, and qualification
+reference. The original signed request supplies admission. A missing, changed,
+revoked, or unavailable approval fails closed. A verified absence may use the
+corresponding legacy default-false opt-in during cutover.
+
+When provider selection is derived, exactly one active synthetic valuation in
+the admitted tenant must reference itself as its qualification. Each payment
+links to that valuation and its retained batch terms. The owner rechecks
+qualification when reading evidence and refuses new work for a missing,
+ambiguous or inactive selection. Explicit qualified provider selection still
+uses the existing owner settings. Qualified non-synthetic providers can operate
+independently of the simulation approvals.
 
 The provider implements readValuation/readPayment. Each evidenceRef identifies
 wasteReward/wasteMaterialValueMockEvidence, a tenant-isolated governed record with
@@ -96,9 +105,11 @@ payer/payee/currency/amount and exact coverage. The adapter sets paymentRef and
 confirmationRef to the payment mock record reference. It cannot infer payment from
 a valuation, accepted receipt, release request or caller paid flag.
 
-No records, values, imports or assignments are supplied by this implementation.
-Operators provision scenarios through approved owner import/generated services;
-the schema has no public mutation route. Non-synthetic evidence, missing records,
+The simulation approval admits reads of matching evidence. Each simulation tenant
+needs its own valuation and payment records. The evidence schema exposes search
+and read operations only, and generic Sample import rejects it. Provisioning these
+records requires a separate, approved Waste owner write path. The module currently
+provides no scenario-write operation. Non-synthetic evidence, missing records,
 wrong kind, foreign tenant/qualification, malformed config and aborted reads fail
 closed. Settlement continues to verify currency, payer/payee, complete attributed
 coverage, receipt uniqueness and original beneficiary before freezing intent.
@@ -106,10 +117,12 @@ Synthetic evidence cannot settle a real valuation because synthetic modes must m
 
 Release responses retain synthetic:true and canonical Loyalty earning metadata
 must return the exact synthetic flag before completion. A missing/changed flag
-leaves CREDIT_PENDING for original-key reconciliation. Turning allowSynthetic off
-blocks unfinished synthetic settlement before further Loyalty calls. Completed
-history remains readable. Mock enablement controls new provider reads; frozen
-intents retain their original payment and earning identity during recovery.
+leaves CREDIT_PENDING for original-key reconciliation. Revoking the synthetic
+evidence approval blocks unfinished synthetic settlement before further Loyalty
+calls. Completed history remains readable. Revoking mock provider approval
+blocks new reads. A frozen pending intent uses its original payment, provider
+pair, qualification, and earning identity to reconcile under current synthetic
+evidence approval.
 
 Local adoption requires an isolated simulation tenant/runtime and Loyalty program,
 active wasteReward/wasteCore plus submission/receipt owners, generated mock/policy/
@@ -177,7 +190,7 @@ sanitizes failures. Requests are sequential. There is no automatic retry or
 compensating cleanup after timeout/unknown acknowledgement. Retain the original
 selection and keys; inspect owner state before explicitly rerunning.
 Installed providers must already be the enabled permanent mock services with
-allowSynthetic:true and qualification-matched governed records. Real evidence
+approved synthetic evidence and qualification-matched governed records. Real evidence
 cannot pass the runner's synthetic and mock-reference assertions.
 
 Tests use injected HTTP over actual owner services and permanent mock providers,

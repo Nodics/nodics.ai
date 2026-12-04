@@ -11,20 +11,32 @@ never by a second WCMS ready-phase import. The compatibility startup helper uses
 the canonical release installer, retaining destination, immutable-version and
 already-CURRENT guards. See [the startup contract](llm/contracts/README.md#canonical-startup-installation).
 
-The existing CMS page and component approval workflows now route successful
-manual review into an automatic publication action. The action reuses nPublish
-to validate the associated immutable release, record workflow approval, and
-deploy it through the configured Staged-to-Online CMS transport. Rejection and
-error channels continue using the existing workflow terminal authorities.
+## Publication review
 
-Every mutable CMS authoring schema is associated with one of the default page
-or component approval flows. A save creates an unreleased carrier containing
-the changed immutable version. The business user or BackOffice process may add
-other affected items and the target page-route release definition before
-releasing the carrier. Only the successful terminal approval channel invokes
-`nPublish`; rejection and errors never deploy content.
+CMS contributes the `cmsPublicationApproval` Process definition through its
+[Init manifest](../cms/data/manifest.json). Its review task requires
+`cms.publication.approve`. Process sends the decision for the original
+publication, definition, version and instance to CMS Staged. A draft save alone
+does not request review or publish a route.
 
-Projects may add manual, automatic, parallel, external API, or AI-assisted
-actions by overriding workflow action/channel initializer data. They must keep
-the final publish action behind successful approval and preserve the existing
-workflow and `nPublish` authorities.
+The [CMS decision handler](../cms/src/service/publication/defaultCmsPublicationWorkflowCallbackService.js)
+checks the signed Workflow caller, tenant, exact publication revision and
+recorded Process binding. Rejection records the decision. Approval uses the
+nPublish lifecycle to deploy the reviewed immutable manifest to its selected
+Online receiver and records the target version. An identical replay must
+match the original journal. Operators can extend the Process definition
+through its existing release lifecycle and keep the final decision with CMS.
+
+## Startup import
+
+Framework startup waits for nImport to install each selected mandatory Init release before opening listeners. Projects select releases through the existing nImport policy and the owning data manifest.
+
+An extension that calls `wcms.importStartupData()` directly uses the settings in this module’s `config/properties.js`. Setting either `wcmsStartupImport.enabled` or `wcmsStartupImport.importInitDataOnReady` to `false` skips that explicit call. With both enabled, the helper passes the active modules, configured default tenant and `wcmsStartupImport.source` to nImport. The source identifies the caller. The installer still enforces the release destination, receipt and replay checks.
+
+## Native Local delivery-policy maintenance
+
+Use the signed maintenance command during a planned outage of the selected WCMS Online receiver. Leave Profile running. After changing Framework or project source, build the selected receiver with its normal project build command and current release sources before starting maintenance. The normal startup manifest validator also runs in the maintenance process. The command starts the receiver through its normal Framework launcher, verifies each reviewed release through its owners, reports its durable receipt, and shuts down the maintenance worker. Restore the ordinary receiver launcher afterward. All normal startup checks and the Online `dataImport` denial apply.
+
+From the customer project root, invoke the installed Framework's `nodics.wcms/modules/wcms/src/service/maintenance/defaultWcmsDeliveryMaintenanceCommand.mjs` with `--environment`, `--server` and `--mode=preflight` or `--mode=execute`. For one instruction, pass `--enterprise`, `--release`, `--version` and `--checksum` using the `--name=value` form. Supply the signed human access token on private standard input. For a group, omit the four single-release options and pipe a private JSON array of objects with `enterpriseCode`, `releaseCode`, `version`, `checksum` and `token`. Each instruction uses its own current human and Profile resolves the Enterprise placement.
+
+An execute pass preflights every selected release at its point of use. Each printed `WCMS_RECEIVER_APPROVAL` row describes one verified result. On interruption, review the emitted receipts and restart with the original exact releases. A revoked or changed decision holds the operation. Keep tokens in a protected pipe and retain only the bounded outcomes in the operations ledger.

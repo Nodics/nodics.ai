@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Nodics framework documentation site. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationSiteData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Nodics framework documentation site. */
 module.exports = {
   "record0": {
     "code": "nodicsDocumentationSite",

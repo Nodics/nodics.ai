@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module loyaltyProgram/utils @description Reserved mergeable utilities. @layer utility @owner loyaltyProgram */
+/**
+ * @module loyaltyProgram/utils
+ * @description Reserved mergeable utilities.
+ * @layer module
+ * @owner loyaltyProgram
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

@@ -14,6 +14,7 @@
  * @description Delegates secured Axis policy operations to the BackOffice-owned policy service.
  * @layer facade
  * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeAxisPolicyFacade through the facade loader using the same artifact name.
  */
 module.exports = {
     /** Initializes the Axis policy facade. */

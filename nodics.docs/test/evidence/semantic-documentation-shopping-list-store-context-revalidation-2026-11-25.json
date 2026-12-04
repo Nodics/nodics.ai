@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-11-25",
+  "reviewType": "MANUAL_SEMANTIC_SOURCE_EDITORIAL_REVIEW",
+  "reviewStatus": "COMPLETED_BOUNDED_SOURCE_EDITORIAL_REVIEW",
+  "boundary": "The dated disposition covers the Base Commerce and Profile ownership explanation, using the five stated sections, the six original implementing files and the Shopping List configuration owner. The current guide also gives one supported customer difference and the schema, policy and implementation changes needed for new list types. Browser acceptance and runtime adoption remain separate.",
+  "items": [
+    {
+      "item": "Shopping List Commerce boundary",
+      "backlogPriority": "P1",
+      "requestedAction": "Document why shopping-intent lists belong to Base Commerce and what Profile owns.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "shoppingIntentBaseCommerceOwnership": "COVERED",
+        "profileOwnership": "COVERED"
+      },
+      "rationale": "The guide assigns product intent, Store references, lists and entries to Base Commerce. It assigns identity, authentication and permissions to Profile. The customer router, facade and list operations implement that split, and both Commerce schemas enforce a customer ownership policy. Shopping List calls Store.resolveStoreCode for the explicit Store identifier. The additional ownership check in Store.resolveMerchantStore is on a separate path and leaves that explanation accurate. The worked example now uses the actual customerApi limit and documents both schema extensions and per-type limit behavior.",
+      "evidence": [
+        {
+          "documentId": "commerce.shopping-list-commerce-boundary",
+          "anchors": [
+            "commerceShoppingListCommerceBoundary-2-ownership-model",
+            "commerceShoppingListCommerceBoundary-3-contract",
+            "commerceShoppingListCommerceBoundary-8-migration-principle",
+            "commerceShoppingListCommerceBoundary-10-store-context-and-upgrade-behavior",
+            "commerceShoppingListCommerceBoundary-6-extending-product-keeping-journeys"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/router/routers.js",
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/controller/defaultShoppingListCustomerController.js",
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/facade/defaultShoppingListCustomerFacade.js",
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/service/defaultShoppingListOperationService.js",
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/schemas/schemas.js",
+        "nodics.commerce/modules/baseCommerce/modules/store/src/service/defaultStoreContextService.js",
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/config/properties.js"
+      ],
+      "sourceFindings": [
+        "The four commerceCustomer customer routes require an access token, the customer group and the commerce.shoppingList.own permission.",
+        "The controller passes the list type, entry identifier, payload and query to the facade. The facade prefers the verified tenant and principal context. The browser payload supplies neither list owner nor tenant.",
+        "The Commerce service keys a list by tenant, owner, type and explicit Store, loads entries by tenant, owner and list, and uses generated Commerce services. The two schemas retain their customerOwned policy and enumerate the three supported list types.",
+        "DefaultShoppingListOperationService.storeCode calls DefaultStoreContextService.resolveStoreCode. That method compares the supplied and persisted identifiers and rejects missing, blank, untrimmed or conflicting Store codes. It has no Store-selection fallback.",
+        "The only change to a previously reviewed file is in resolveMerchantStore. A contradiction between an optional enterpriseCode and the owner in enterpriseRef now fails the merchant Store check. Shopping List does not call this method.",
+        "The corrected example overrides only shoppingList.customerApi.maximumCompareItems. Both storage models require a listType enum extension for a new type, and a distinct new type-specific cap requires changing the operation service limit method."
+      ],
+      "correctnessAndCoverageLimitations": [],
+      "remediation": [],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "boundary": "Source, manifest and documentation checks only. No deployed or browser journey was exercised."
+      },
+      "remediationPriority": null,
+      "reviewedAt": "2026-11-25"
+    }
+  ],
+  "canonicalDocuments": {
+    "commerce.shopping-list-commerce-boundary": {
+      "owner": "nodics.commerce/modules/baseCommerce/modules/shoppingList",
+      "componentFile": "nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationRelease003ComponentData.js",
+      "articleBlocksSha256": "9906d758dc6b73f8dc8bd7e0f27bdcdc91d78f40e7c2cf51c1d7f2ed703123cc",
+      "sections": [
+        {
+          "anchor": "commerceShoppingListCommerceBoundary-2-ownership-model",
+          "title": "Ownership model"
+        },
+        {
+          "anchor": "commerceShoppingListCommerceBoundary-3-contract",
+          "title": "Contract"
+        },
+        {
+          "anchor": "commerceShoppingListCommerceBoundary-8-migration-principle",
+          "title": "Migration principle"
+        },
+        {
+          "anchor": "commerceShoppingListCommerceBoundary-10-store-context-and-upgrade-behavior",
+          "title": "Store context and upgrade behavior"
+        },
+        {
+          "anchor": "commerceShoppingListCommerceBoundary-6-extending-product-keeping-journeys",
+          "title": "Extending product-keeping journeys"
+        }
+      ]
+    }
+  },
+  "sourceFileSha256": {
+    "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/router/routers.js": "1e3725794649b34cc17bbd3a53f8878b5facd7b08cdd874552911871f1c54a91",
+    "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/controller/defaultShoppingListCustomerController.js": "64c5f64215227937599197017be15aee55243e9424ef7601c610a7dea33c8f40",
+    "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/facade/defaultShoppingListCustomerFacade.js": "7a2d24fbe5af5a769537425bc69eb1891d030f8f767fbd8788029cbf8f96a3a1",
+    "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/service/defaultShoppingListOperationService.js": "42f3d84587f5fd781498bbd6f0f088ac6d8663b8f9097ed83f2a0e88cc400a71",
+    "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/schemas/schemas.js": "341e00298f55c495060d11d54e5575a3fe43aeb5bb3d98db393c8a722dcfdacd",
+    "nodics.commerce/modules/baseCommerce/modules/store/src/service/defaultStoreContextService.js": "c203d0b9284140e1d6f2e2234e614a7874b347571ad47cfbd5ced13aa6e09954",
+    "nodics.commerce/modules/baseCommerce/modules/shoppingList/config/properties.js": "b8094c30a19b367004b7da5da551acd8393984b87e650efd36ea07bca976dc08"
+  },
+  "liveAcceptance": {
+    "status": "NOT_EXECUTED",
+    "boundary": "Owner tests use in-memory fixtures; native documentation publication is separate evidence."
+  },
+  "provenanceRevalidation": {
+    "previousReview": "semantic-documentation-shopping-list-provenance-revalidation-2026-11-04.json",
+    "articleBlocksUnchanged": false,
+    "previousArticleBlocksSha256": "2bed7aeaf1cfbfc07e0bb0d523fdc1d2490936006b3dbcdcf7d0439cb7ace129",
+    "changedBlocks": [
+      3,
+      24,
+      27,
+      28,
+      29
+    ],
+    "inspectedSourceBytesUnchanged": false,
+    "changedSource": "nodics.commerce/modules/baseCommerce/modules/store/src/service/defaultStoreContextService.js",
+    "beforeSha256": "47aa52c6c42b382d294adc57981c55bad54732425e496babf43c70f46e943aed",
+    "afterSha256": "c203d0b9284140e1d6f2e2234e614a7874b347571ad47cfbd5ced13aa6e09954",
+    "releaseVersion": "0.0.0",
+    "reviewedAt": "2026-11-25"
+  },
+  "reviewer": "Codex (code-assisted source editorial review)"
+}

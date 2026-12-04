@@ -16,9 +16,11 @@ const crypto = require('crypto');
  * @module nodics.foundation/modules/nSystem/src/service/config/defaultRuntimeConfigurationSchemaService
  * @description Exposes module-declared runtime configuration contracts and masked effective values for admin control planes.
  * @layer service
- * @owner nSystem
+ * @owner system
  * @override Project modules may extend `runtimeConfigurationSchemas` through layered properties; they must not create a parallel configuration authority.
  */
+const { confirmedGeneratedInsertRow, generatedRevisionUpdateCount, isCompleteGeneratedFind } = require('../../../../nDatabase/database/src/utils/utils');
+
 module.exports = {
     /** Initializes the runtime configuration schema service. */
     init: function () {
@@ -41,22 +43,20 @@ module.exports = {
         for (const tenant of tenants) {
             const schemas = CONFIG.get('runtimeConfigurationSchemas', tenant) || {};
             for (const schemaCode of Object.keys(schemas).sort()) {
-                this.assertSchemaContract(schemaCode, schemas[schemaCode]);
+                const declaration = schemas[schemaCode];
+                const validated = await this.resolveSchemaCredentials(schemaCode, declaration, tenant, { declarationsOnly: true });
                 const request = { tenant };
                 const code = this.runtimeRecordCode(request, schemaCode);
-                const response = await store.get({ tenant, query: { code }, pageSize: 2, searchOptions: { limit: 2 } });
-                const records = response.result;
-                if (!Array.isArray(records) || records.length > 1) {
-                    throw new CLASSES.NodicsError('ERR_SYS_00002', 'Ambiguous runtime configuration record');
-                }
-                const record = records[0];
-                if (!record || record.active === false) continue;
+                const record = await this.readRuntimeConfigurationRecord(store, request, code);
+                if (!record) continue;
                 if (record.code !== code || record.tenant !== tenant || record.schemaCode !== schemaCode ||
-                    record.ownerModule !== schemas[schemaCode].ownerModule ||
+                    record.ownerModule !== validated.ownerModule ||
                     record.scope?.level !== 'tenant' || record.scope?.code !== tenant) {
                     throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope mismatch');
                 }
-                const patch = this.createEffectiveRuntimePatch(record, schemas[schemaCode]);
+                if (record.active === false) continue;
+                const schema = await this.resolveSchemaCredentials(schemaCode, declaration, tenant, { record });
+                const patch = this.createEffectiveRuntimePatch(record, schema);
                 if (Object.keys(patch).length) CONFIG.changeTenantProperties({ runtimeConfiguration: patch }, tenant);
             }
         }
@@ -69,9 +69,12 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Runtime configuration schema response.
      */
-    listSchemas: function (request) {
-        let schemas = this.getSchemaRegistry();
-        let data = Object.keys(schemas).sort().map(code => this.describeSchema(code, schemas[code]));
+    listSchemas: async function (request) {
+        const tenant = this.getTenant(request);
+        const schemas = this.getSchemaRegistry(tenant);
+        const data = await Promise.all(Object.keys(schemas).sort().map(async code =>
+            this.describeSchema(code, await this.resolveSchemaCredentials(code, schemas[code], tenant))
+        ));
         return Promise.resolve({
             code: 'SUC_SYS_00000',
             message: 'Runtime configuration schemas fetched successfully',
@@ -89,9 +92,10 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Runtime configuration schema response.
      */
-    getSchema: function (request) {
+    getSchema: async function (request) {
+        const tenant = this.getTenant(request);
         let schemaCode = this.getSchemaCode(request);
-        let schema = this.resolveSchema(schemaCode);
+        let schema = await this.resolveSchema(schemaCode, tenant);
         return Promise.resolve({
             code: 'SUC_SYS_00000',
             message: 'Runtime configuration schema fetched successfully',
@@ -108,13 +112,24 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Masked effective configuration response.
      */
-    getEffectiveConfiguration: function (request) {
+    getEffectiveConfiguration: async function (request) {
+        const tenant = this.getTenant(request);
         let schemaCode = this.getSchemaCode(request);
-        let schema = this.resolveSchema(schemaCode);
+        let schema = await this.resolveSchema(schemaCode, tenant);
         let values = {};
         let missingRequired = [];
-        (schema.fields || []).forEach(field => {
-            let value = this.resolveFieldValue(field);
+        const declaration = this.getSchemaRegistry(tenant)[schemaCode];
+        for (const field of schema.fields || []) {
+            let value = this.resolveFieldValue(field, tenant);
+            if (value === undefined && field.sensitive === true && field.credentialReference &&
+                field.sources === undefined) {
+                const fieldDeclaration = declaration.fields.find(entry => entry.code === field.code);
+                const selector = fieldDeclaration?.credentialReferenceResolver;
+                const owner = selector && typeof SERVICE !== 'undefined' ? SERVICE[selector] : undefined;
+                value = await owner?.resolveRuntimeCredentialLaunchValue?.(
+                    schemaCode, field.code, field.credentialReference, tenant
+                );
+            }
             let configured = this.isConfigured(field, value);
             values[field.code] = {
                 configured: configured,
@@ -126,7 +141,7 @@ module.exports = {
             if (field.required === true && !configured) {
                 missingRequired.push(field.code);
             }
-        });
+        }
         return Promise.resolve({
             code: 'SUC_SYS_00000',
             message: 'Runtime configuration effective values fetched successfully',
@@ -150,10 +165,11 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Validation response.
      */
-    validateUpdate: function (request) {
+    validateUpdate: async function (request) {
+        const tenant = this.getTenant(request);
         let payload = this.getPayload(request);
         let schemaCode = payload.schemaCode || payload.code || this.getSchemaCode(request);
-        let schema = this.resolveSchema(schemaCode);
+        let schema = await this.resolveSchema(schemaCode, tenant);
         let values = payload.values || payload.configuration || {};
         let validation = this.validateValues(schema, values);
         return Promise.resolve({
@@ -171,75 +187,60 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Save response with masked values only.
      */
-    saveUpdate: function (request) {
-        return new Promise((resolve, reject) => {
-            try {
-                let payload = this.getPayload(request);
-                let schemaCode = payload.schemaCode || payload.code || this.getSchemaCode(request);
-                let schema = this.resolveSchema(schemaCode);
-                let values = payload.values || payload.configuration || {};
-                let validation = this.validateValues(schema, values, { allowSensitivePlainValue: true });
-                if (!validation.valid) {
-                    reject(new CLASSES.NodicsError('ERR_SYS_00002', validation.errors.join('; ')));
-                    return;
-                }
-                let record = this.createRuntimeConfigurationRecord(request, schemaCode, schema, values);
-                this.persistRuntimeConfigurationRecord(request, record).then(result => {
-                    this.applyRuntimeConfigurationRecord(request, record);
-                    return this.publishRuntimeConfigurationChanged(request, record).then(eventResult => {
-                        resolve({
-                            code: 'SUC_SYS_00000',
-                            message: 'Runtime configuration saved successfully',
-                            data: this.describeRuntimeConfigurationRecord(record),
-                            result: result,
-                            event: eventResult
-                        });
-                    });
-                }).catch(reject);
-            } catch (error) {
-                reject(error);
-            }
-        });
+    saveUpdate: async function (request) {
+        const payload = this.getPayload(request);
+        const schemaCode = payload.schemaCode || payload.code || this.getSchemaCode(request);
+        const schema = await this.resolveSchema(schemaCode, this.getTenant(request));
+        const values = payload.values || payload.configuration || {};
+        const validation = this.validateValues(schema, values, { allowSensitivePlainValue: true });
+        if (!validation.valid) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', validation.errors.join('; '));
+        }
+        const record = this.createRuntimeConfigurationRecord(request, schemaCode, schema, values);
+        const result = await this.persistRuntimeConfigurationRecord(request, record);
+        await this.applyRuntimeConfigurationRecord(request, record);
+        const eventResult = await this.publishRuntimeConfigurationChanged(request, record);
+        return {
+            code: 'SUC_SYS_00000',
+            message: 'Runtime configuration saved successfully',
+            data: this.describeRuntimeConfigurationRecord(record),
+            result: { code: result.code, result: this.describeRuntimeConfigurationRecord(record) },
+            event: eventResult
+        };
     },
 
-    /**
-     * Reloads one persisted runtime configuration record and applies it to the effective config layer.
-     *
-     * @param {Object} request Event request containing data.code.
-     * @returns {Promise<string>} Reload result.
-     */
-    reloadRuntimeConfigurationRecord: function (request) {
-        return new Promise((resolve, reject) => {
-            let payload = request && request.event && request.event.data ? request.event.data : request && request.data || {};
-            let code = payload.code;
-            if (!code) {
-                resolve('Runtime configuration reload skipped; event has no record code');
-                return;
-            }
-            let service = SERVICE.DefaultRuntimeConfigurationValueService;
-            if (!service || typeof service.get !== 'function') {
-                resolve('Runtime configuration value service is not available; reload skipped');
-                return;
-            }
-            service.get({
-                tenant: this.getTenant(request),
-                query: { code: code },
-                searchOptions: { limit: 1 }
-            }).then(success => {
-                let record = success.result && success.result[0];
-                if (!record) {
-                    resolve('Runtime configuration record not found; reload skipped: ' + code);
-                    return;
-                }
-                this.applyRuntimeConfigurationRecord(request, record);
-                resolve('Runtime configuration reloaded: ' + code);
-            }).catch(reject);
-        });
+    /** Reloads one persisted runtime configuration record in the event's trusted tenant. */
+    reloadRuntimeConfigurationRecord: async function (request) {
+        const payload = request?.event?.data || request?.data || {};
+        const code = payload.code;
+        if (!code) return 'Runtime configuration reload skipped; event has no record code';
+        const service = SERVICE.DefaultRuntimeConfigurationValueService;
+        if (!service || typeof service.get !== 'function') {
+            return 'Runtime configuration value service is not available; reload skipped';
+        }
+        const record = await this.readRuntimeConfigurationRecord(service, request, code);
+        if (!record || record.active === false) return 'Runtime configuration record not found; reload skipped: ' + code;
+        await this.applyRuntimeConfigurationRecord(request, record);
+        return 'Runtime configuration reloaded: ' + code;
+    },
+
+    /** Reads one original runtime value from the trusted tenant without using a cached row. */
+    readRuntimeConfigurationRecord: async function (service, request, code) {
+        const tenant = this.getTenant(request);
+        const response = await service.get({ tenant, authData: request.authData, query: { code, tenant },
+            searchOptions: { pageSize: 2, pageNumber: 1 }, options: { recursive: false, skipItemCache: true } });
+        if (!isCompleteGeneratedFind(response, 1)) throw new CLASSES.NodicsError('ERR_SYS_00002', 'Ambiguous runtime configuration record');
+        const record = response.result[0];
+        if (record && (record.code !== code || record.tenant !== tenant || !record.schemaCode || !record.scope?.level ||
+            !record.scope.code || [tenant, record.scope.level, record.scope.code, record.schemaCode].join(':') !== code)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope mismatch');
+        }
+        return record;
     },
 
     /** Returns the effective active schema registry from layered configuration. */
-    getSchemaRegistry: function () {
-        return (CONFIG && typeof CONFIG.get === 'function' && CONFIG.get('runtimeConfigurationSchemas')) || {};
+    getSchemaRegistry: function (tenant) {
+        return (CONFIG && typeof CONFIG.get === 'function' && CONFIG.get('runtimeConfigurationSchemas', tenant)) || {};
     },
 
     /** Rejects incomplete owner declarations before metadata, values or persisted records can be consumed. */
@@ -280,19 +281,40 @@ module.exports = {
         }
     },
 
+    /** Applies the declared owner’s credential selector while preserving explicit field paths and references. */
+    resolveSchemaCredentials: async function (schemaCode, schema, tenant, { record, declarationsOnly = false } = {}) {
+        if (!Array.isArray(schema?.fields) || !schema.fields.some(field => field?.credentialReferenceResolver !== undefined))
+            return this.assertSchemaContract(schemaCode, schema);
+        const fields = await Promise.all(schema.fields.map(async field => {
+            if (field?.credentialReferenceResolver === undefined) return field;
+            const { credentialReferenceResolver, defaultCredentialReference, ...resolved } = field;
+            if (resolved.credentialReference !== undefined || resolved.path !== undefined) return resolved;
+            if (typeof credentialReferenceResolver !== "string" || !/^Default[A-Za-z0-9]+Service$/.test(credentialReferenceResolver))
+                throw new CLASSES.NodicsError("ERR_SYS_00002", "Runtime credential selector is invalid");
+            const owner = typeof SERVICE !== "undefined" && SERVICE[credentialReferenceResolver];
+            if (typeof owner?.resolveRuntimeCredentialReference !== "function")
+                throw new CLASSES.NodicsError("ERR_SYS_00002", "Runtime credential selector is unavailable");
+            if (declarationsOnly) return { ...resolved, credentialReference: defaultCredentialReference };
+            const selectedReference = record?.fields?.[resolved.code]?.credentialReference;
+            const selected = await owner.resolveRuntimeCredentialReference(schemaCode, resolved.code, tenant, { selectedReference });
+            return { ...resolved, credentialReference: selected === undefined ? defaultCredentialReference : selected };
+        }));
+        return this.assertSchemaContract(schemaCode, { ...schema, fields });
+    },
+
     /** Resolves one schema or raises the stable system error. */
-    resolveSchema: function (schemaCode) {
-        let schemas = this.getSchemaRegistry();
+    resolveSchema: function (schemaCode, tenant, record) {
+        let schemas = this.getSchemaRegistry(tenant);
         let schema = schemaCode ? schemas[schemaCode] : undefined;
         if (!schema) {
             throw new CLASSES.NodicsError('ERR_SYS_00001', 'Runtime configuration schema is not available: ' + (schemaCode || 'unknown'));
         }
-        return this.assertSchemaContract(schemaCode, schema);
+        return this.resolveSchemaCredentials(schemaCode, schema, tenant, { record });
     },
 
     /** Projects a schema for API output without sample or placeholder values. */
     describeSchema: function (schemaCode, schema) {
-        this.assertSchemaContract(schemaCode, schema);
+        schema = this.assertSchemaContract(schemaCode, schema);
         let described = _.cloneDeep(schema || {});
         described.code = described.code || schemaCode;
         described.fields = (described.fields || []).map(field => {
@@ -342,12 +364,12 @@ module.exports = {
     },
 
     /** Resolves one field from runtime, secure, or credential configuration sources. */
-    resolveFieldValue: function (field) {
+    resolveFieldValue: function (field, tenant) {
         this.assertCredentialSensitivity(field);
         const fieldPath = this.resolveFieldPath(field);
-        let runtime = CONFIG.get('runtimeConfiguration') || {};
-        let secure = CONFIG.get('secureConfiguration') || {};
-        let generic = CONFIG.get('credentials') || {};
+        let runtime = CONFIG.get('runtimeConfiguration', tenant) || {};
+        let secure = CONFIG.get('secureConfiguration', tenant) || {};
+        let generic = CONFIG.get('credentials', tenant) || {};
         let candidates = field.sources || [
             { root: 'runtimeConfiguration', path: fieldPath },
             { root: 'secureConfiguration', path: fieldPath },
@@ -490,6 +512,7 @@ module.exports = {
             restartRequired: field.restartRequired === true,
             updatedAt: new Date().toISOString()
         };
+        if (field.credentialReference !== undefined) record.credentialReference = field.credentialReference;
         if (field.sensitive === true) {
             record.encryptedValue = this.encryptSensitiveValue(String(value));
             record.maskedValue = this.maskValue(value, field);
@@ -547,36 +570,77 @@ module.exports = {
     },
 
     /** Persists the runtime configuration record through the generated value service. */
-    persistRuntimeConfigurationRecord: function (request, record) {
+    persistRuntimeConfigurationRecord: async function (request, record) {
         let service = SERVICE.DefaultRuntimeConfigurationValueService;
-        if (!service || typeof service.save !== 'function') {
+        if (!service || typeof service.get !== 'function' || typeof service.save !== 'function') {
             return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Runtime configuration value service is not available'));
         }
-        return service.save({
-            tenant: this.getTenant(request),
-            model: record
-        });
+        const tenant = this.getTenant(request);
+        const current = await this.readRuntimeConfigurationRecord(service, request, record.code);
+        if (current) {
+            if (current.ownerModule !== record.ownerModule || current.schemaCode !== record.schemaCode ||
+                !_.isEqual(current.scope, record.scope) || !current.revision || !_.isPlainObject(current.fields) ||
+                typeof service.update !== 'function') {
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope or revision is unavailable');
+            }
+            const merged = { ...record, fields: { ...current.fields, ...record.fields } };
+            const response = await service.update({ tenant, authData: request.authData,
+                query: { code: record.code, tenant, ownerModule: record.ownerModule, schemaCode: record.schemaCode, revision: current.revision },
+                model: merged, options: { upsert: false, recursive: false } });
+            if (generatedRevisionUpdateCount(response) !== 1) {
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration update was not acknowledged; reload before retrying');
+            }
+            return response;
+        }
+        const response = await service.save({ tenant, authData: request.authData, model: record,
+            options: { insertOnly: true, recursive: false } });
+        const saved = confirmedGeneratedInsertRow(response);
+        if (!saved || ['code', 'tenant', 'ownerModule', 'schemaCode', 'scope', 'revision', 'fields', 'active'].some(
+            key => !_.isEqual(saved[key], record[key]))) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration save was not acknowledged');
+        }
+        return response;
     },
 
     /** Applies a persisted record into the effective tenant runtime configuration layer. */
-    applyRuntimeConfigurationRecord: function (request, record) {
-        let patch = this.createEffectiveRuntimePatch(record);
+    applyRuntimeConfigurationRecord: async function (request, record) {
+        const tenant = this.getTenant(request);
+        if (record.tenant !== tenant) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope mismatch');
+        }
+        const schema = await this.resolveSchema(record.schemaCode, tenant, record);
+        if (record.ownerModule !== schema.ownerModule) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope mismatch');
+        }
+        // The effective writer operates at tenant scope. Other selections retain their own persisted records.
+        if (record.scope?.level !== 'tenant' || record.scope.code !== tenant) return {};
+        let patch = this.createEffectiveRuntimePatch(record, schema);
         if (Object.keys(patch).length > 0 && CONFIG && typeof CONFIG.changeTenantProperties === 'function') {
-            CONFIG.changeTenantProperties({ runtimeConfiguration: patch }, this.getTenant(request));
+            CONFIG.changeTenantProperties({ runtimeConfiguration: patch }, tenant);
         }
         return patch;
     },
 
     /** Creates the effective runtime configuration patch represented by a record. */
     createEffectiveRuntimePatch: function (record, schema) {
-        schema = schema || this.resolveSchema(record.schemaCode);
         let patch = {};
         (schema.fields || []).forEach(field => {
             let fieldRecord = record.fields && record.fields[field.code];
             if (!fieldRecord) {
                 return;
             }
-            let value = fieldRecord.sensitive ? this.decryptSensitiveValue(fieldRecord.encryptedValue, record.tenant) : fieldRecord.value;
+            if (fieldRecord.credentialReference !== undefined && fieldRecord.credentialReference !== field.credentialReference)
+                throw new CLASSES.NodicsError("ERR_SYS_00002", "Stored runtime credential slot changed");
+            if ((field.sensitive === true) !== (fieldRecord.sensitive === true) ||
+                (field.sensitive === true && (Object.hasOwn(fieldRecord, 'value') || !fieldRecord.encryptedValue))) {
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Stored runtime field protection does not match its schema');
+            }
+            let value = field.sensitive ? this.decryptSensitiveValue(fieldRecord.encryptedValue, record.tenant) : fieldRecord.value;
+            if (field.sensitive && field.type === 'boolean' && (value === 'true' || value === 'false')) value = value === 'true';
+            if (field.sensitive && field.type === 'number' && typeof value === 'string' && value.trim()) value = Number(value);
+            if (typeof value !== field.type || (field.type === 'number' && !Number.isFinite(value))) {
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Stored runtime field type does not match its schema');
+            }
             const fieldPath = this.resolveFieldPath(field);
             if (fieldPath) {
                 if (this.fieldPathTargetsValue(fieldPath)) {
@@ -622,6 +686,7 @@ module.exports = {
     describeRuntimeConfigurationRecord: function (record) {
         let copy = _.cloneDeep(record);
         Object.keys(copy.fields || {}).forEach(fieldCode => {
+            delete copy.fields[fieldCode].credentialReference;
             if (copy.fields[fieldCode].sensitive) {
                 delete copy.fields[fieldCode].encryptedValue;
                 copy.fields[fieldCode].value = copy.fields[fieldCode].maskedValue;

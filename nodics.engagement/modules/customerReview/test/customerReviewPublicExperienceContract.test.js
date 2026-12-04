@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module customerReview/test/customerReviewPublicExperienceContract.test
+ * @description Exercises public review reads through the selected experience projection and capability
+ *   gates.
+ * @layer test
+ * @owner customerReview
+ * @override Extend the customerReview test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const aggregate = require('../src/service/defaultCustomerReviewAggregateService');
 const projection = require('../src/service/defaultCustomerReviewProjectionService');
@@ -18,7 +27,32 @@ const records = {
     customerReviewResponse: [],
     customerReviewAggregate: []
 };
+const repositoryOwner = require('../src/service/defaultCustomerReviewRepositoryService');
+const pages = [];
+let alterPage;
 const repository = {
+    ...repositoryOwner,
+    service(type) {
+        return {
+            get: async request => {
+                pages.push({ type, ...request });
+                const { pageNumber, pageSize, sort } = request.searchOptions;
+                const value = (row, key) => key === 'authenticity.verified' ? row.authenticity?.verified : row[key];
+                const selected = records[type].filter(row => Object.entries(request.query).every(([key, expected]) =>
+                    expected === null ? value(row, key) == null : value(row, key) === expected));
+                selected.sort((left, right) => {
+                    for (const [key, direction] of Object.entries(sort)) {
+                        if (left[key] < right[key]) return -direction;
+                        if (left[key] > right[key]) return direction;
+                    }
+                    return 0;
+                });
+                const offset = (pageNumber - 1) * pageSize;
+                const response = { code: 'SUC_FIND_00000', count: selected.length, result: selected.slice(offset, offset + pageSize) };
+                return alterPage ? alterPage(type, request, response) : response;
+            },
+        };
+    },
     list: async (type, tenant, query) => (records[type] || []).filter(item => item.tenant === tenant && Object.keys(query || {}).every(key => query[key] === undefined || item[key] === query[key])),
     save: async (type, tenant, value) => { let list = records[type]; let index = list.findIndex(item => item.code === value.code); let saved = Object.assign({ code: value.code || type + '-' + (list.length + 1) }, value); if (index >= 0) list[index] = saved; else list.push(saved); return saved; }
 };
@@ -32,6 +66,26 @@ global.SERVICE = {
 const experience = require('../src/service/defaultCustomerReviewPublicExperienceService');
 
 async function run() {
+    const feedbackOwner = require('../../customerFeedback/src/service/defaultCustomerFeedbackRepositoryService');
+    for (const [owner, failure] of [[repositoryOwner, 'ERR_REVIEW_00001'], [feedbackOwner, 'ERR_FEEDBACK_00007']]) {
+        let response;
+        const adapter = { ...owner, service: () => ({ get: async () => response, save: async () => response }) };
+        const original = { tenant: 't1', code: 'one', ownerId: 'writer', status: 'APPROVED' };
+        response = { code: 'SUC_FIND_00000', count: 1, result: [original] };
+        assert.equal(await adapter.get('entry', 't1', 'one'), original);
+        for (const denied of [{ ...response, acknowledged: false }, { ...response, count: 2 },
+            { ...response, result: [{ ...original, tenant: 'other' }] }, { ...response, result: [{ ...original, code: 'other' }] }]) {
+            response = denied;
+            await assert.rejects(adapter.get('entry', 't1', 'one'), { code: failure });
+        }
+        response = { code: 'SUC_FIND_00000', result: [{ ...original, ownerId: 'different' }] };
+        await assert.rejects(adapter.list('entry', 't1', { ownerId: 'writer' }), { code: failure });
+        response = { code: 'SUC_SAVE_00000', result: original };
+        assert.equal(await adapter.save('entry', 't1', original), original);
+        response = { ...response, success: false };
+        await assert.rejects(adapter.save('entry', 't1', original), { code: failure });
+    }
+
     const approved = { code: 'r1', tenant: 't1', targetType: 'PRODUCT', targetCode: 'p1', site: 'main', locale: 'en', channel: 'WEB', status: 'APPROVED', correlationId: 'corr' };
     let published = await experience.reconcile(approved, { now: new Date('2026-08-10T03:00:00Z') });
     assert.strictEqual(published.projection.status, 'PUBLISHED');
@@ -44,6 +98,71 @@ async function run() {
     let restored = await experience.reconcile(approved, { now: new Date('2026-08-10T05:00:00Z') });
     assert.strictEqual(restored.aggregate.count, 1);
     assert.strictEqual(records.customerReviewProjection.length, 1, 'retry and restore update the projection rather than duplicating it');
+    const operations = require('../src/service/defaultCustomerReviewOperationService');
+    const governance = require('../src/service/defaultCustomerReviewGovernanceService');
+    const activation = require('../../engagementCore/src/service/defaultEngagementCapabilityActivationService');
+    const defaults = require('../config/properties').customerReview;
+    const policy = { ...defaults, review: { ...defaults.review, allowRatingOnly: false }, publicExperience: { ...defaults.publicExperience, enabled: false } };
+    global.CONFIG = { get: name => name === 'customerReview' ? policy : undefined };
+    Object.assign(global.SERVICE, {
+        DefaultCustomerReviewGovernanceService: governance,
+        DefaultEngagementCapabilityActivationService: activation,
+        DefaultRuntimeReceiverApprovalService: {
+            scope: (tenant, owner, kind) => ({ code: [tenant, owner, kind].join('/') }),
+            read: async () => ({ status: 'APPROVED', entries: ['ENABLED'] }),
+        },
+    });
+    const signed = { tenant: 't1', authData: { tenant: 't1', tokenType: 'access', principalId: 'member' }, payload: { targetType: 'PRODUCT', overallRating: 2 } };
+    await assert.rejects(operations.submit(signed), error => error.code === 'ERR_REVIEW_00002');
+    const routed = { tenant: 't1', entCode: 'ent', enterprise: { code: 'ent', tenant: { code: 't1' } }, router: { secured: false, apiExposure: 'engagementPublic', operation: 'listReviews' } };
+    const disabledStatus = require('../src/utils/statusDefinitions').ERR_REVIEW_00012;
+    assert.deepEqual(disabledStatus, { code: '404', message: 'Customer reviews are unavailable' });
+    await assert.rejects(operations.listPublished(routed), error => error.code === 'ERR_REVIEW_00012' && error.responseCode === disabledStatus.code && error.message === disabledStatus.message);
+    policy.publicExperience.enabled = true;
+    assert.strictEqual((await operations.listPublished(routed)).total, 1);
+    const scoped = { ...approved, variantCode: 'red' };
+    const fixtureProjection = (code, changes) => ({ ...published.projection, ...scoped, status: 'PUBLISHED',
+        code, reviewCode: code, reviewVersion: 1, overallRating: 5, sourceHash: code, ...changes });
+    for (let index = 0; index < 103; index++)
+        records.customerReviewProjection.push(fixtureProjection('review-' + String(index).padStart(3, '0')));
+    for (const [index, changed] of [{ variantCode: 'blue' }, { locale: 'fr' }, { site: 'another' },
+        { tenant: 'foreign' }, { status: 'HIDDEN' }, { targetCode: 'other' }].entries())
+        records.customerReviewProjection.push(fixtureProjection('other-' + index, { ...changed, overallRating: 1 }));
+    const exact = await experience.aggregate(scoped);
+    assert.equal(exact.count, 103);
+    assert.equal(exact.average, 5);
+    assert.equal((await experience.aggregate(approved)).count, 1);
+    const readPage = pages.find(item => item.query.variantCode === 'red' && item.searchOptions.pageNumber === 2);
+    assert.equal(readPage.query.tenant, 't1');
+    assert.equal(readPage.query.locale, 'en');
+    assert.deepEqual(readPage.searchOptions.sort, { code: 1 });
+    assert.equal(readPage.options.skipItemCache, true);
+    const routedPage = { ...routed, query: { targetCode: 'p1', variantCode: 'red', site: 'main',
+        locale: 'en', rating: 5, verified: 'true', sort: 'RATING_HIGH', offset: '98', limit: '4' } };
+    const result = await operations.listPublished(routedPage);
+    assert.equal(result.total, 103);
+    assert.deepEqual(result.items.map(item => item.code), ['review-098', 'review-099', 'review-100', 'review-101']);
+    assert.deepEqual((await operations.listPublished({ ...routedPage, query: { ...routedPage.query, offset: 104 } })).items, []);
+    const routedAggregate = { ...routed, router: { ...routed.router, operation: 'getReviewAggregate' },
+        targetType: 'PRODUCT', targetCode: 'p1', query: { site: 'main', variantCode: 'red', locale: 'en' } };
+    assert.equal((await operations.getAggregate(routedAggregate)).count, 103);
+    assert.equal(await operations.getAggregate({ ...routedAggregate, query: { ...routedAggregate.query, locale: 'fr' } }), undefined);
+    await assert.rejects(operations.getAggregate({ ...routedAggregate, query: {} }), /ambiguous review aggregate/);
+    const retained = structuredClone(records.customerReviewAggregate);
+    for (const change of [
+        response => ({ ...response, code: 'ERR_FIND_00005' }),
+        response => ({ ...response, result: [] }),
+        response => ({ ...response, result: response.result.map(row => ({ ...row, locale: 'fr' })) }),
+        response => ({ ...response, result: response.result.map(row => ({ ...row, code: 'review-000' })) }),
+        response => ({ ...response, count: response.count + 1 }),
+    ]) {
+        alterPage = (type, request, response) => type === 'customerReviewProjection' && request.searchOptions.pageNumber === 2 ? change(response) : response;
+        await assert.rejects(experience.aggregate(scoped), error => error.code === 'ERR_REVIEW_00001');
+        assert.deepEqual(records.customerReviewAggregate, retained);
+    }
+    alterPage = undefined;
+    global.SERVICE.DefaultRuntimeReceiverApprovalService.read = async () => ({ status: 'REVOKED', entries: ['ENABLED'] });
+    await assert.rejects(operations.listPublished(routed), error => error.code === 'ERR_REVIEW_00012' && error.responseCode === disabledStatus.code && error.message === disabledStatus.message);
     console.log('customerReview public experience reconciliation validated');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

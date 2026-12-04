@@ -14,6 +14,9 @@
  * @description Verifies disabled defaults, manifest and checksum validation,
  * source-safe staging, tenant-scoped import state, update detection, immutable
  * same-version releases, and downgrade rejection.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const assert = require('assert');
@@ -128,7 +131,7 @@ function createHarness(fixture, enabled) {
         }
     };
     global.CONFIG = {
-        get: property => config[property]
+        get: property => property === 'defaultPageSize' ? 1 : config[property]
     };
     global.NODICS = {
         getNodicsHome: () => fixture.nodicsHome,
@@ -151,7 +154,9 @@ function createHarness(fixture, enabled) {
                         record.tenant === request.tenant &&
                         Object.entries(request.query || {}).every(([key, value]) => record[key] === value)
                     );
-                    return Promise.resolve({ result: matches });
+                    const { pageNumber, pageSize } = request.searchOptions;
+                    const offset = (pageNumber - 1) * pageSize;
+                    return Promise.resolve({ code: 'SUC_FIND_00000', count: matches.length, result: matches.slice(offset, offset + pageSize) });
                 }
             })
         },
@@ -162,7 +167,8 @@ function createHarness(fixture, enabled) {
                 records.push(Object.assign({ tenant: request.tenant }, request.importRun, {
                     status: 'COMPLETED'
                 }));
-                return Promise.resolve({ imported: true });
+                request.importRun.status = 'COMPLETED';
+                return Promise.resolve({ importRun: request.importRun });
             }
         }
     };
@@ -180,13 +186,37 @@ function createHarness(fixture, enabled) {
     let fixture = createFixture();
     try {
         let disabled = createHarness(fixture, false);
-        let disabledStatus = await disabled.service.getStatus({ packCode: 'nodicsDocumentation' });
+        let disabledStatus = await disabled.service.getStatus({ packCode: 'nodicsDocumentation', tenant: 'tenant-a' });
         assert.strictEqual(disabledStatus.data.state, 'DISABLED');
         assert.deepStrictEqual(disabledStatus.data.allowedOperations, []);
 
         let harness = createHarness(fixture, true);
+        const controller = require('../src/controller/contentPack/defaultContentPackController');
+        global.FACADE = { DefaultContentPackFacade: require('../src/facade/contentPack/defaultContentPackFacade') };
+        let tenantReads = 0;
+        const guarded = Object.assign({}, harness.service, {
+            resolvePackContext() { tenantReads++; throw new Error('Unexpected pack context read'); }
+        });
+        global.SERVICE.DefaultContentPackService = guarded;
+        for (const context of [{}, { tenant: '   ' }, { tenant: ' tenant-a' }, { tenant: 1 },
+            { tenant: 'tenant-a', authData: { tenant: 'tenant-b' } },
+            { httpRequest: { body: { tenant: 'tenant-a' } } }]) {
+            for (const operation of ['getStatus', 'importPack']) {
+                const request = { ...context, packCode: 'nodicsDocumentation' };
+                await assert.rejects(controller[operation](request), error => error.code === 'ERR_AUTH_00002');
+                await new Promise((resolve, reject) => controller[operation](request, (error, value) => {
+                    try { assert.equal(error?.code, 'ERR_AUTH_00002'); assert.equal(value, undefined); resolve(); }
+                    catch (failure) { reject(failure); }
+                }));
+            }
+        }
+        assert.equal(tenantReads, 0);
+        global.SERVICE.DefaultContentPackService = harness.service;
+        const verified = await controller.getStatus({ packCode: 'nodicsDocumentation', tenant: 'tenant-b',
+            authData: { tenant: 'tenant-b' } });
+        assert.equal(verified.data.state, 'NOT_INSTALLED');
         await assert.rejects(
-            harness.service.getStatus({ packCode: 'unknownPack' }),
+            harness.service.getStatus({ packCode: 'unknownPack', tenant: 'tenant-a' }),
             error => error.code === 'ERR_IMP_00004'
         );
         let initial = await harness.service.getStatus({
@@ -215,6 +245,18 @@ function createHarness(fixture, enabled) {
         });
         assert.strictEqual(customerProjectStatus.data.state, 'NOT_INSTALLED');
 
+        const historyOwner = SERVICE.DefaultImportRunHistoryService;
+        SERVICE.DefaultImportRunHistoryService = { getImportRunService: () => ({ get: async () =>
+            ({ code: 'ERR_IMP_00003', count: 0, result: [] }) }) };
+        await assert.rejects(harness.service.importPack({ packCode: 'nodicsDocumentation', tenant: 'tenant-a' }), /confirmed/);
+        assert.equal(harness.records.length, 0);
+        SERVICE.DefaultImportRunHistoryService = historyOwner;
+        const localOwner = SERVICE.DefaultImportService;
+        SERVICE.DefaultImportService = { importLocalData: async input => ({ importRun: { ...input.importRun, status: 'PARTIAL' } }) };
+        await assert.rejects(harness.service.importPack({ packCode: 'nodicsDocumentation', tenant: 'tenant-a' }), /completed run/);
+        assert.equal(harness.service.recentCompletions.size, 0);
+        assert.equal(harness.service.activeImports.size, 0);
+        SERVICE.DefaultImportService = localOwner;
         let imported = await harness.service.importPack({
             packCode: 'nodicsDocumentation',
             tenant: 'tenant-a'
@@ -231,7 +273,7 @@ function createHarness(fixture, enabled) {
         assert.deepStrictEqual(current.data.allowedOperations, []);
 
         harness.records.unshift({
-            tenant: 'tenant-a',
+            code: 'prior-completed-import', tenant: 'tenant-a',
             contentPackCode: 'nodicsDocumentation',
             contentPackVersion: '0.8.0',
             contentPackChecksum: 'older-release',
@@ -386,11 +428,11 @@ function createHarness(fixture, enabled) {
                 assert.throws(() => minimal.service.inspectRelease({ ...context, source: { ...context.source, contentPath: '../outside' } }), /content path/);
                 assert.equal(minimal.service.inspectRelease({ ...context, source: { ...context.source, contentPath: 'data/' + releaseFolder } }).contentPath, releasePath);
                 settings.enabled = false;
-                assert.equal((await minimal.service.getStatus({ packCode: 'customerProjectDocumentation' })).data.state, 'DISABLED');
-                await assert.rejects(minimal.service.importPack({ packCode: 'customerProjectDocumentation' }), /disabled/);
+                assert.equal((await minimal.service.getStatus({ packCode: 'customerProjectDocumentation', tenant: 'tenant-a' })).data.state, 'DISABLED');
+                await assert.rejects(minimal.service.importPack({ packCode: 'customerProjectDocumentation', tenant: 'tenant-a' }), /disabled/);
                 settings.enabled = true;
                 settings.packs.customerProjectDocumentation.enabled = false;
-                assert.equal((await minimal.service.getStatus({ packCode: 'customerProjectDocumentation' })).data.state, 'DISABLED');
+                assert.equal((await minimal.service.getStatus({ packCode: 'customerProjectDocumentation', tenant: 'tenant-a' })).data.state, 'DISABLED');
                 console.log('Minimal manifest-backed pack and overrides validated:', name, releaseFolder);
             } finally {
                 fs.rmSync(minimalFixture.workspace, { recursive: true, force: true });

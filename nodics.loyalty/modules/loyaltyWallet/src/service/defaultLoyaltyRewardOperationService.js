@@ -15,6 +15,7 @@ const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const LEDGER = require("../../../loyaltyLedger/src/service/defaultLoyaltyLedgerPostingService");
 const UTILS = require("../../../loyaltyCore/src/utils/utils");
+const databaseUtils = require("nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
 /** @module loyaltyWallet/src/service/defaultLoyaltyRewardOperationService @description Coordinates reward earn, reserve, capture, release, and reverse operations against wallet balances and append-only ledger evidence. @layer service @owner loyaltyWallet @override Later modules may wrap persistence in stronger storage transactions while preserving ledger-backed balance semantics. */
 module.exports = {
@@ -143,23 +144,33 @@ module.exports = {
     };
     if (options.query) serviceRequest.query = options.query;
     if (options.model) serviceRequest.model = options.model;
-    if (options.pageSize) serviceRequest.pageSize = options.pageSize;
+    if (options.pageSize) {
+      serviceRequest.pageSize = options.pageSize;
+      serviceRequest.searchOptions = { pageSize: options.pageSize, pageNumber: 1 };
+    }
     if (request.transactionContext)
       serviceRequest.transactionContext = request.transactionContext;
     return serviceRequest;
   },
   /**
-   * Unwraps the first record returned by a generated-service read.
+   * Reads one exact reward record or confirmed absence in the original tenant.
    * @param {Object|string} service Effective generated persistence service or its registered name.
    * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
-   * @returns {Promise<*>} Unwraps the first record returned by a generated-service read.
+   * @returns {Promise<*>} Reads one exact reward record or confirmed absence in the original tenant.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   getOne: async function (service, request) {
-    if (!service || !service.get) return undefined;
-    let result = this.unwrap(await service.get(request));
-    return Array.isArray(result) ? result[0] : result;
+    if (typeof service?.get !== "function" || !request.tenant ||
+        (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant))
+      this.fail("ERR_LOYALTY_SERVICE_MISSING", "Reward record lookup is unavailable");
+    const response = await service.get({ ...request, pageSize: 2, options: { ...request.options, recursive: false, skipItemCache: true },
+      searchOptions: { ...request.searchOptions, pageNumber: 1, pageSize: 2 } });
+    if (!databaseUtils.isCompleteGeneratedFind(response, 1) || response.result.some(row =>
+      (row.tenant !== undefined && row.tenant !== request.tenant) ||
+      Object.entries(request.query).some(([field, value]) => row[field] !== value)))
+      this.fail("ERR_LOYALTY_SERVICE_MISSING", "Reward record lookup was not confirmed");
+    return response.result[0];
   },
   /**
    * Removes transport and runtime-context fields from the model sent to owning persistence.
@@ -181,26 +192,42 @@ module.exports = {
     return copy;
   },
   /**
-   * Uses the generated service update or save operation; optional absent persistence returns the supplied model.
+   * Requires the generated owner to confirm creation or a change of the existing snapshot.
    * @param {Object|string} service Effective generated persistence service or its registered name.
    * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
    * @param {Object} model Owner-built persistence model.
    * @param {Object} query Owner-built exact persistence selector, never a client query.
-   * @returns {Promise<*>} Uses the generated service update or save operation; optional absent persistence returns the supplied model.
+   * @returns {Promise<*>} Requires the generated owner to confirm creation or a change of the existing snapshot.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   saveModel: async function (service, request, model, query) {
-    if (!service) return model;
-    let serviceRequest = this.serviceRequest(request, {
-      model: this.persistenceModel(model),
-      query: query,
-    });
-    if (query && service.update)
-      return this.unwrap(await service.update(serviceRequest));
-    if (service.save) return this.unwrap(await service.save(serviceRequest));
-    return model;
+    const op = query ? "update" : "save";
+    const tenant = request.tenant || request.authData?.tenant;
+    if (typeof service?.[op] !== "function" || !tenant ||
+        (request.authData?.tenant !== undefined && request.authData.tenant !== tenant))
+      this.fail("ERR_LOYALTY_SERVICE_MISSING", "Reward record persistence is unavailable");
+    const write = this.serviceRequest(request, { model: this.persistenceModel(model), query });
+    write.options = query ? { upsert: false, recursive: false } : { insertOnly: true, recursive: false };
+    const response = await service[op](write);
+    if (query) {
+      if (!databaseUtils.isConfirmedGeneratedRevisionUpdate(response))
+        this.fail("ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED", "Reward record update was not confirmed");
+      const record = await this.getOne(service, this.serviceRequest(request, { query: { code: model.code } }));
+      if (!record || record.revision !== model.revision)
+        this.fail("ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED", "Updated reward record was not confirmed");
+      return record;
+    }
+    if (!this.confirmedInsert(response, model.code))
+      this.fail("ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED", "Reward record creation was not confirmed");
+    return response.result;
   },
+  /** Requires acknowledgement of a single generated insert for the original operation or wallet identity. */
+  confirmedInsert: function (response, code) {
+    const row = databaseUtils.confirmedGeneratedInsertRow(response);
+    return Boolean(row && typeof code === "string" && code && row.code === code);
+  },
+
   /**
    * Derives a stable prefixed identity from the ordered operation parts for replay-safe record references.
    * @param {string} prefix Stable identity namespace.
@@ -497,7 +524,7 @@ module.exports = {
       this.service("DefaultRewardReservationService"),
       request,
       reservation,
-      existing ? { code: reservation.code } : undefined,
+      existing ? { code: reservation.code, revision: reservation.revision - 1 } : undefined,
     );
     let persisted = await this.getOne(
       this.service("DefaultRewardReservationService"),
@@ -859,7 +886,7 @@ module.exports = {
         reservationCode: request.reservationCode,
       });
       let now = this.schemaDate(request.now);
-      const ttlSeconds = typeof CONFIG !== "undefined" && CONFIG.get("loyalty")?.reservations?.ttlSeconds;
+      const ttlSeconds = typeof CONFIG !== "undefined" && CONFIG.get("loyalty", request.tenant)?.reservations?.ttlSeconds;
       if (!protectedHold && (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1))
         this.fail("ERR_LOYALTY_RESERVATION_STATUS", "Reservation duration is unavailable");
       let reservation = {

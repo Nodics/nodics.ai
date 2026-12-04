@@ -51,22 +51,10 @@ module.exports = {
      *
      * @param {string} commandName Generator command that was requested.
      * @returns {Promise<boolean>} Never resolves successfully because legacy templates are removed.
-     * @sideEffects Logs replacement guidance and terminates CLI execution with exit code 1.
      */
-    rejectRetiredTemplateGenerator: function (commandName) {
-        return new Promise((resolve, reject) => {
-            const message = [
-                'Nodics legacy template generation is retired.',
-                'Command: ' + commandName + '.',
-                'The old nCommon/templates scaffold folder has been removed so custom project modules,',
-                'environment modules, server modules, and node modules can be generated later from',
-                'explicit Nodics contracts instead of copied placeholder folders.',
-                'Track the replacement through the LLM/developer module-generation backlog before',
-                're-enabling this command.'
-            ].join(' ');
-            this.LOG.error(message);
-            process.exit(1);
-        });
+    rejectRetiredTemplateGenerator: async function (commandName) {
+        throw new Error('Legacy template generation is retired (' + commandName +
+            '). Use npm run structure:plan to review a supported Nodics project or module structure.');
     },
 
     /**
@@ -130,28 +118,14 @@ module.exports = {
      * @returns {void}
      */
     moduleGenHelp: function () {
-        console.log('');
-        console.log('');
-        console.log('------------------------------------------------------------------------------------------');
-        console.log('Legacy template generation is retired until contract-driven project scaffolding is implemented.');
-        console.log('');
-        console.log('==> Disabled commands: app, group, module, module:react, module:vue');
-        console.log('{');
-        console.log(' - Replacement: generate custom project structures from explicit Nodics contracts,');
-        console.log('   metadata, active-module registration, layered configuration, tests, and docs.');
-        console.log(' - Backlog: LLM/developer guidance will define custom project module, environment,');
-        console.log('   server, and node generation before these commands are re-enabled.');
-        console.log('}');
-        console.log('------------------------------------------------------------------------------------------');
-        console.log('');
-
+        console.log('Use npm run structure:plan to review a supported structure, then npm run structure:generate to create it.');
     },
 
     /**
      * Parses retired module generation CLI arguments for compatibility with old callers.
      *
      * @returns {Object} Parsed command with name, path, index, and no template path.
-     * @sideEffects Exits process when required arguments are missing.
+     * @throws {Error} When required arguments are missing.
      */
     parseCommand: function () {
         let name, path, index;
@@ -173,14 +147,10 @@ module.exports = {
             }
         });
         if (!name || name === '') {
-            this.LOG.error('Name can not be null or empty');
-            this.moduleGenHelp();
-            process.exit(1);
+            throw new Error('Name can not be null or empty. See npm run structure:plan.');
         }
         if (name === 'app' && !index) {
-            this.LOG.error('Index can not be null or empty');
-            this.moduleGenHelp();
-            process.exit(1);
+            throw new Error('Index can not be null or empty. See npm run structure:plan.');
         }
         this.LOG.debug('Retired generation command parsed for folder: ' + name + ', at: ' + path);
         let moduleObject = NODICS.getIndexedModules().get(path);
@@ -202,10 +172,9 @@ module.exports = {
      * @param {Object} command Parsed legacy command.
      * @param {string} templateName Template folder name requested by an old caller.
      * @returns {void}
-     * @sideEffects Logs an error and exits process with code 1.
+     * @throws {Error} The requested template is retired.
      */
     generateTarget: function (command, templateName) {
-        this.LOG.error('Legacy template folder `' + templateName + '` is retired; generation must use the future contract-driven scaffolding flow.');
-        process.exit(1);
+        throw new Error('Legacy template folder ' + templateName + ' is retired. Use npm run structure:plan.');
     }
 };

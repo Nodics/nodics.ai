@@ -12,7 +12,7 @@
 /** @module wasteCompliance/config/properties @description Provides Waste Compliance schema policy defaults. @layer config @owner wasteCompliance @override Partner modules may add jurisdiction-specific profiles. */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "wasteCompliance": {
                 "serviceNames": {

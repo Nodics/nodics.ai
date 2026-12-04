@@ -11,6 +11,7 @@
 
 const _ = require('lodash');
 const crypto = require('crypto');
+const { resolveImportTenant } = require('../../utils/utils');
 
 /**
  * @module import/service/history/DefaultImportRunHistoryService
@@ -23,6 +24,9 @@ const crypto = require('crypto');
  * failures, change retention rules, publish audit events, or store import run
  * history in a dedicated observability platform without changing Nodics foundation.
  */
+const ownerDefaults = require('../../../config/properties');
+const database = require('../../../../../../nDatabase/database/src/utils/utils');
+
 module.exports = {
     /**
      * Initializes the import run history service.
@@ -51,63 +55,56 @@ module.exports = {
      * @param {Object} request.importRun Finalized import run summary.
      * @returns {Promise<Object>} Persistence result or skipped status.
      */
-    recordRun: function (request) {
-        return new Promise(resolve => {
-            // Strict migration evidence is never writable through best-effort history.
-            const run = request && request.importRun;
-            if (run && (run.dataType === 'INSTALLED_MIGRATION'
-                || ['code', 'runId'].some(key => /^installedMigration_/i.test(String(run[key] || '')))
-                || ['migration', 'migrationRevision', 'migrationAttempt'].some(key => Object.prototype.hasOwnProperty.call(run, key)))) {
-                resolve({ skipped: true, reason: 'RESERVED_MIGRATION_HISTORY' });
-                return;
-            }
-            let importRun = this.prepareImportRunRecord(request || {});
-            if (!importRun) {
-                resolve({
-                    skipped: true,
-                    reason: 'MISSING_IMPORT_RUN'
-                });
-                return;
-            }
-            let importRunService = this.getImportRunService();
-            if (!importRunService || typeof importRunService.save !== 'function') {
-                this.warn('Import run history skipped; DefaultImportRunService is not available');
-                resolve({
-                    skipped: true,
-                    entry: importRun
-                });
-                return;
-            }
-            this.findDuplicateRun(importRun, importRunService).then(duplicate => {
-                if (duplicate) {
-                    resolve({
-                        skipped: true,
-                        reason: 'DUPLICATE_IMPORT_RUN',
-                        duplicate: {
-                            runId: duplicate.runId,
-                            code: duplicate.code,
-                            status: duplicate.status,
-                            fingerprint: duplicate.fingerprint
-                        },
-                        entry: importRun
-                    });
-                    return;
-                }
-                importRunService.save({
-                    tenant: importRun.tenant || this.getDefaultTenant(),
-                    model: importRun
-                }).then(success => {
-                    resolve(success);
-                }).catch(error => {
-                    this.error('Import run history persistence failed', error);
-                    resolve({
-                        skipped: true,
-                        error: error,
-                        entry: importRun
-                    });
-                });
-            });
-        });
+    recordRun: async function (request) {
+        if (this.isMigrationRecord(request?.importRun)) return { skipped: true, reason: 'RESERVED_MIGRATION_HISTORY' };
+        const entry = this.prepareImportRunRecord(request || {});
+        if (!entry) return { skipped: true, reason: 'MISSING_IMPORT_RUN' };
+        const store = this.getImportRunService();
+        if (typeof store?.save !== 'function') {
+            this.warn('Import run history skipped; DefaultImportRunService is not available');
+            return { skipped: true, entry };
+        }
+        try {
+            const duplicate = await this.findDuplicateRun(entry, store);
+            if (duplicate) return { skipped: true, reason: 'DUPLICATE_IMPORT_RUN', duplicate: {
+                runId: duplicate.runId, code: duplicate.code, status: duplicate.status, fingerprint: duplicate.fingerprint
+            }, entry };
+            const receipt = await store.save({ tenant: entry.tenant, model: entry });
+            const row = database.confirmedGeneratedInsertRow(receipt);
+            if (!row || ['code', 'runId', 'status', 'fingerprint', 'tenant'].some(field => row[field] !== entry[field]))
+                throw this.createUnavailableError('Import history save was not confirmed');
+            return receipt;
+        } catch (error) {
+            this.error('Import run history persistence failed', error);
+            return { skipped: true, error, entry };
+        }
+    },
+
+    /** Strict maintenance records use the private journal, including records restored from older installs. */
+    isMigrationRecord: function (row) {
+        return Boolean(row && (row.dataType === 'INSTALLED_MIGRATION' ||
+            ['code', 'runId'].some(field => typeof row[field] === 'string' && /^installedMigration_/i.test(row[field])) ||
+            ['migration', 'migrationRevision', 'migrationAttempt'].some(field => Object.hasOwn(row, field))));
+    },
+
+    /** Scope ordinary history at the owner before storage projection and pagination. */
+    ordinaryHistoryQuery: function (query) {
+        return { $and: [query, { dataType: { $ne: 'INSTALLED_MIGRATION' },
+            code: { $not: /^installedMigration_/i }, runId: { $not: /^installedMigration_/i },
+            migration: { $exists: false }, migrationRevision: { $exists: false }, migrationAttempt: { $exists: false } }] };
+    },
+
+    /** Confirms a generated page in its original routed partition before projecting ordinary history. */
+    historyPage: function (receipt, tenant, maximum) {
+        const rows = receipt?.result;
+        if (receipt?.code !== 'SUC_FIND_00000' || !database.isAcknowledgedGeneratedFind(receipt) ||
+            !Array.isArray(rows) || rows.length > maximum ||
+            [receipt.count, receipt.total].some(value => value !== undefined &&
+                (!Number.isSafeInteger(value) || value < rows.length)) ||
+            rows.some(row => !row || typeof row !== 'object' || Array.isArray(row) ||
+                (row.tenant !== undefined && row.tenant !== tenant) || this.isMigrationRecord(row)))
+            throw this.createUnavailableError('Import history did not return a confirmed exact result');
+        return rows;
     },
 
     /**
@@ -123,21 +120,19 @@ module.exports = {
                 reject(this.createUnavailableError('Import run history service is not available'));
                 return;
             }
+            const tenant = this.resolveTenant(request);
             let query = this.prepareImportRunHistoryQuery(request || {});
             let searchOptions = Object.assign({}, this.prepareImportRunHistorySearchOptions(request || {}), request.searchOptions);
             const filters = this.getImportRunHistoryFilters(request || {});
             const pageSize = Number(searchOptions.pageSize || CONFIG.get('defaultPageSize'));
             const pageOffset = request.searchOptions?.pageNumber !== undefined ? 0 : (Number(filters.skip) || 0) % pageSize;
-            const readPage = (options) => importRunService.get({
-                tenant: this.resolveTenant(request || {}),
-                query: query,
-                searchOptions: options
-            });
-            readPage(searchOptions).then(async success => {
-                let records = success.result || [];
+            const readPage = async options => this.historyPage(await importRunService.get({
+                tenant, query: this.ordinaryHistoryQuery(query), searchOptions: options
+            }), tenant, pageSize);
+            readPage(searchOptions).then(async first => {
+                let records = first;
                 if (pageOffset && records.length === pageSize) {
-                    const next = await readPage({ ...searchOptions, pageNumber: searchOptions.pageNumber + 1 });
-                    records = records.concat(next.result || []);
+                    records = records.concat(await readPage({ ...searchOptions, pageNumber: searchOptions.pageNumber + 1 }));
                 }
                 if (pageOffset) records = records.slice(pageOffset, pageOffset + pageSize);
                 resolve({
@@ -147,7 +142,7 @@ module.exports = {
                     metadata: {
                         query: query,
                         count: records.length,
-                        tenant: this.resolveTenant(request || {})
+                        tenant: tenant
                     }
                 });
             }).catch(error => {
@@ -162,20 +157,29 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Import run detail response.
      */
-    getImportRun: function (request) {
-        request = request || {};
-        let runId = request.runId || (request.httpRequest && request.httpRequest.params && request.httpRequest.params.runId);
-        request.filters = _.merge({}, request.filters || {}, {
-            runId: runId
-        });
-        return this.getImportRunHistory(request).then(history => {
-            return {
-                code: history.code,
-                message: 'Import run fetched successfully',
-                data: history.data && history.data.length > 0 ? history.data[0] : null,
-                metadata: history.metadata
-            };
-        });
+    getImportRun: async function (request) {
+        const tenant = this.resolveTenant(request);
+        const runId = request.httpRequest ? request.httpRequest.params?.runId : request.runId;
+        if (typeof runId !== 'string' || !runId.trim() || runId !== runId.trim()) {
+            throw this.createUnavailableError('An exact import run identifier is required');
+        }
+        const owner = this.getImportRunService();
+        if (!owner || typeof owner.get !== 'function') {
+            throw this.createUnavailableError('Import run history service is not available');
+        }
+        const query = { runId };
+        const receipt = await owner.get({ tenant, query: this.ordinaryHistoryQuery(query), searchOptions: { pageSize: 2, pageNumber: 1 } });
+        const rows = this.historyPage(receipt, tenant, 1);
+        if ([receipt.count, receipt.total].some(value => value !== undefined && value !== rows.length) ||
+            rows.some(row => row.runId !== runId)) {
+            throw this.createUnavailableError('Import run history did not return one exact result');
+        }
+        return {
+            code: 'SUC_IMP_00000',
+            message: 'Import run fetched successfully',
+            data: rows[0] || null,
+            metadata: { query, count: rows.length, tenant }
+        };
     },
 
     /**
@@ -192,7 +196,9 @@ module.exports = {
         importRun.code = importRun.code || importRun.runId || this.createImportRunCode(importRun);
         importRun.runId = importRun.runId || importRun.code;
         importRun.active = importRun.active !== undefined ? importRun.active : true;
-        importRun.tenant = importRun.tenant || request.tenant || this.getDefaultTenant();
+        const groupTenant = global.SERVICE?.DefaultDataReleaseService?.tenantAccessTarget?.(request);
+        importRun.tenant = resolveImportTenant(groupTenant === undefined ? request : { tenant: groupTenant },
+            () => importRun.tenant ?? this.getDefaultTenant(), importRun.tenant);
         importRun.dataType = importRun.dataType || request.dataType;
         importRun.modules = importRun.modules || request.modules || [];
         importRun.requestedBy = importRun.requestedBy || this.resolveRequestedBy(request);
@@ -212,29 +218,30 @@ module.exports = {
      * @returns {Promise<Object|undefined>} Matching duplicate run when found.
      */
     findDuplicateRun: function (importRun, importRunService) {
-        let governance = this.getImportGovernanceConfig();
+        let governance = this.getImportGovernanceConfig(importRun.tenant);
         if (governance.duplicateProtection === false || !importRun.fingerprint || !importRunService || typeof importRunService.get !== 'function') {
             return Promise.resolve(undefined);
         }
         return importRunService.get({
-            tenant: importRun.tenant || this.getDefaultTenant(),
+            tenant: importRun.tenant,
             query: {
                 fingerprint: importRun.fingerprint,
+                runId: { $ne: importRun.runId },
                 status: {
-                    $in: governance.duplicateStatuses || ['COMPLETED', 'VALIDATED']
+                    $in: governance.duplicateStatuses ?? ownerDefaults.data.importGovernance.duplicateStatuses
                 }
             },
             searchOptions: {
-                limit: 1
+                pageSize: 1,
+                pageNumber: 1
             }
         }).then(result => {
-            let matches = result && result.result || [];
-            let duplicate = matches.find(match => match.runId !== importRun.runId && match.fingerprint === importRun.fingerprint);
-            return duplicate;
-        }).catch(error => {
-            this.warn('Import duplicate-run lookup skipped; history query failed');
-            this.error('Import duplicate-run lookup failed', error);
-            return undefined;
+            const [match] = this.historyPage(result, importRun.tenant, 1);
+            if (match && (typeof match.runId !== 'string' || !match.runId || match.runId === importRun.runId ||
+                match.fingerprint !== importRun.fingerprint ||
+                !(governance.duplicateStatuses ?? ownerDefaults.data.importGovernance.duplicateStatuses).includes(match.status)))
+                throw this.createUnavailableError('Import duplicate history was not confirmed');
+            return match;
         });
     },
 
@@ -288,10 +295,18 @@ module.exports = {
      * @returns {Object} Retry metadata.
      */
     prepareRetryMetadata: function (request, importRun) {
-        let governance = this.getImportGovernanceConfig();
+        let governance = this.getImportGovernanceConfig(importRun.tenant);
         let retry = _.merge({}, governance.retry || {}, request.retry || {}, importRun.retry || {});
-        retry.attempt = Number(retry.attempt || request.retryAttempt || importRun.retryAttempt || 0);
-        retry.maxAttempts = Number(retry.maxAttempts || retry.max || 0);
+        const count = (value, field) => {
+            const parsed = typeof value === 'string' && value.trim() ? Number(value) : value;
+            if (!Number.isSafeInteger(parsed) || parsed < 0)
+                throw new CLASSES.DataImportError('ERR_IMP_00003', 'Invalid import retry ' + field);
+            return parsed;
+        };
+        retry.attempt = count(importRun.retry?.attempt ?? request.retry?.attempt ?? request.retryAttempt ?? importRun.retryAttempt ?? 0, 'attempt');
+        retry.maxAttempts = count(importRun.retry?.maxAttempts ?? importRun.retry?.max ??
+            request.retry?.maxAttempts ?? request.retry?.max ?? governance.retry?.maxAttempts ??
+            governance.retry?.max ?? ownerDefaults.data.importGovernance.retry.maxAttempts, 'maxAttempts');
         retry.retryable = retry.maxAttempts > 0 && retry.attempt < retry.maxAttempts;
         return retry;
     },
@@ -316,8 +331,8 @@ module.exports = {
      *
      * @returns {Object} Governance configuration.
      */
-    getImportGovernanceConfig: function () {
-        let data = typeof CONFIG !== 'undefined' && CONFIG.get ? CONFIG.get('data') || {} : {};
+    getImportGovernanceConfig: function (tenant) {
+        let data = typeof CONFIG !== 'undefined' && CONFIG.get ? CONFIG.get('data', tenant) || {} : {};
         return data.importGovernance || {};
     },
 
@@ -424,8 +439,8 @@ module.exports = {
      * @returns {string} Tenant code.
      */
     resolveTenant: function (request) {
-        let filters = this.getImportRunHistoryFilters(request);
-        return request.tenant || filters.tenant || this.getDefaultTenant();
+        const filters = this.getImportRunHistoryFilters(request || {});
+        return resolveImportTenant(request, undefined, filters.tenant);
     },
 
     /**
@@ -438,15 +453,12 @@ module.exports = {
     },
 
     /**
-     * Returns the configured default tenant with a safe fallback.
+     * Returns the bootstrap tenant configured by nConfig for an internal history record.
      *
      * @returns {string} Default tenant code.
      */
     getDefaultTenant: function () {
-        if (typeof CONFIG !== 'undefined' && CONFIG.get) {
-            return CONFIG.get('defaultTenant') || 'default';
-        }
-        return 'default';
+        return typeof CONFIG !== 'undefined' ? CONFIG.get('defaultTenant') : undefined;
     },
 
     /**

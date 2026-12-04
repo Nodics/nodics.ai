@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/copilotErasureRecoveryRuntime
- * @description Loses real provider or durable journal acknowledgements and proves authenticated original-result recovery, no replay and restart persistence.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/copilotErasureRecoveryRuntime
+ * @description Loses real provider or durable journal acknowledgements and proves authenticated
+ *   original-result recovery, no replay and restart persistence.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -40,7 +44,7 @@ for (const scenario of ["PROVIDER", "STARTED", "ERASED", "UUID"])
       let token;
       /** Sends one authenticated command without transport retry. */
       async function request(path, body, expected = 200) {
-        const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+        const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
           method: "POST",
           signal: AbortSignal.timeout(60000),
           headers: {

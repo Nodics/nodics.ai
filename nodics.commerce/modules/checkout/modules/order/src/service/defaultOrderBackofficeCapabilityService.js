@@ -10,7 +10,13 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module order/service/DefaultOrderBackofficeCapabilityService @description Publishes Order-owned BackOffice order and reverse-lifecycle workspaces. @layer service @owner order */
+/**
+ * @module order/service/DefaultOrderBackofficeCapabilityService
+ * @description Publishes Order-owned BackOffice order and reverse-lifecycle workspaces.
+ * @layer service
+ * @owner order
+ * @override A later active module can extend DefaultOrderBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers the Order BackOffice capability provider. */
     init:function(){SERVICE.DefaultModuleRegistrationAgentService.registerBackofficeCapabilityProvider('order',this);return Promise.resolve(true);},

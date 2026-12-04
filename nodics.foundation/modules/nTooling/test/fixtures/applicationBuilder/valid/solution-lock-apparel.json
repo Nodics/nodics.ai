@@ -5,7 +5,7 @@
   "builder": { "engineVersion": "0.1.0", "contractVersion": 1, "mode": "WORKSPACE" },
   "packages": [
     { "code": "nodics.commerce", "version": "0.0.0", "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "source": "WORKSPACE" },
-    { "code": "apparel", "version": "0.0.0", "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "source": "WORKSPACE" }
+    { "code": "agora", "version": "0.0.0", "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "source": "WORKSPACE" }
   ],
   "templates": [{ "code": "customer.backend", "version": "0.0.0", "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "source": "WORKSPACE" }],
   "artifacts": [
@@ -13,7 +13,7 @@
     { "path": "backend/customer/README.md", "ownership": "CUSTOMER_OWNED", "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111" }
   ],
   "effectiveGraphs": {
-    "backend": { "nodes": ["nodics.commerce", "apparel"], "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222" },
+    "backend": { "nodes": ["nodics.commerce", "agora"], "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222" },
     "frontend": { "nodes": ["agora.commerce", "agora.apparel"], "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333" }
   },
   "dataPacks": [{ "code": "agora.apparel", "version": "0.0.0", "manifestDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444444" }],

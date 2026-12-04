@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module engagementApi/test/engagementJourneyAcceptance.test
+ * @description Exercises the Engagement journey runner’s explicit execution admission and operational
+ *   checks.
+ * @layer test
+ * @owner engagementApi
+ * @override Extend the engagementApi test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runEngagementJourneyAcceptance as run } from '../src/service/acceptance/defaultEngagementJourneyAcceptanceService.mjs';
@@ -20,7 +29,7 @@ function fixture(change = () => {}, deny = '') {
   const options = {
     execute: true,
     environment: { NODICS_AUTH_TOKEN: 'isolated-token', NODICS_ACCEPTANCE_ORIGIN: 'https://partner.invalid' },
-    configuration: { topology: { groups: { backends: [{ role: 'ENGAGEMENT', server: 'engage', host: 'engage.invalid', port: 1234 }] } } },
+    configuration: { topology: { groups: { backends: [{ role: 'ENGAGEMENT', server: 'engage', host: 'engage.invalid', protocol: 'https', port: 1234 }] } } },
     fetch: async (url, request) => {
       const route = new URL(url).pathname;
       calls.push({ route, request });

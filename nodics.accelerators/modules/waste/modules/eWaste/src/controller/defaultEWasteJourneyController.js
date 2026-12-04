@@ -9,7 +9,13 @@
 
  */
 
-/** @module eWaste/controller/defaultEWasteJourneyController @description Applies domain journey policy through the trusted eWaste request mapper. @layer controller @owner eWaste */
+/**
+ * @module eWaste/controller/defaultEWasteJourneyController
+ * @description Applies domain journey policy through the trusted eWaste request mapper.
+ * @layer controller
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteJourneyController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Keeps service selection server-owned and reuses canonical customer resolution. */
   invoke: function (operation, request, callback) {
@@ -17,12 +23,17 @@ module.exports = {
       const raw = ((request.httpRequest && request.httpRequest.headers) || {})[
         "x-ewaste-telegram-launch"
       ];
-      const origin = ['createDraft', 'prepareSubmission'].includes(operation) && raw
-        ? await SERVICE.DefaultEWasteChannelAuthenticationService.origin(raw, request, "TELEGRAM")
-        : { channel: "WEB" };
+      const usesProof = ['createDraft', 'prepareSubmission'].includes(operation) && raw;
+      let origin = { channel: "WEB" };
+      if (usesProof) {
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+        origin = await SERVICE.DefaultEWasteChannelAuthenticationService.origin(raw, request, "TELEGRAM");
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+      }
       const trusted = Object.assign({}, request, {
         authData: Object.assign({}, request.authData, { eWasteOrigin: origin }),
       });
+      if (usesProof) SERVICE.DefaultLoggerService.inheritRequestPrivacy(trusted, request);
       return SERVICE.DefaultEWasteRequestService.invoke(
         operation,
         trusted,
@@ -31,7 +42,7 @@ module.exports = {
       );
     });
     if (!callback) return promise;
-    promise.then((value) => callback(null, value)).catch(callback);
+    return promise.then((value) => callback(null, value), callback);
   },
   /** Handles optional contextual help. */
   message: function (request, callback) {

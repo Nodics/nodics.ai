@@ -9,5 +9,11 @@
 
  */
 
-/** @module walletPayment/config/prescripts @layer config @owner walletPayment */
+/**
+ * @module walletPayment/config/prescripts
+ * @description Reserves the extension point for walletPayment pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner walletPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

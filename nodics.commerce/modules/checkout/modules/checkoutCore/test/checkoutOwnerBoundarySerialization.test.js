@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module checkoutCore/test/checkoutOwnerBoundarySerialization @description Actual owner-built Payment HTTP payload and Order schema/BSON boundaries; transport authentication and storage are isolated, no live funds. @owner checkoutCore @layer test */
+/**
+ * @module checkoutCore/test/checkoutOwnerBoundarySerialization
+ * @description Actual owner-built Payment HTTP payload and Order schema/BSON boundaries; transport
+ *   authentication and storage are isolated, no live funds.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { BSON } = require('mongodb');
 const path = require('node:path');
@@ -110,7 +117,7 @@ test('actual Order and entry writes preserve canonical ownership through BSON an
       assert.deepEqual(persisted.evidence.actorRef, request.actorRef);
       assert.equal(persisted.enterpriseCode, 'merchant');
       assert.equal(persisted.evidence.participantEnterpriseCode, 'participant');
-      writes.push(persisted); return { code: 'SUC_SAVE', result: persisted };
+      writes.push(persisted); return { code: 'SUC_SAVE_00000', result: persisted };
     } };
   }
   await ports.create().createOrder(request, { code: 'calculation', currency: 'POINTS', subtotal: '50', taxAmount: '0', totalAmount: '50',

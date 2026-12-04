@@ -26,7 +26,7 @@ module.exports = {
     /** Throws a stable Product-domain error without echoing private records. */
     fail: function (code) { throw new CLASSES.NodicsError('ERR_PRODUCT_AUTHORING_' + code); },
     /** Reads the effective Product command policy. */
-    policy: function () { return CONFIG.get('product')?.businessAuthoring || {}; },
+    policy: function (tenant) { return CONFIG.get('product', tenant)?.businessAuthoring || {}; },
     /** Checks owner permissions through the existing authenticated permission resolver. */
     permitted: function (request, permission) {
         const security = SERVICE.DefaultSecuredRequestPipelineService;
@@ -71,11 +71,11 @@ module.exports = {
             !this.validGroups(auth.userGroups) ||
             !security?.getEffectiveUserGroupCodes(auth.userGroups).includes('employeeUserGroup') ||
             [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value =>
-                value !== undefined && value !== enterpriseCode) || !this.permitted(request, this.policy().readPermission)) this.fail('SCOPE');
+                value !== undefined && value !== enterpriseCode) || !this.permitted(request, this.policy(request.tenant).readPermission)) this.fail('SCOPE');
         if (['create', 'update', 'archive'].includes(operation)) {
             if (CONFIG.get('runtimeRole')?.publication !== 'STAGED' ||
                 !SERVICE.DefaultSchemaAuthoringPolicyService?.describe(this.schema()).authoringAllowed ||
-                !this.permitted(request, operation === 'archive' ? this.policy().archivePermission : this.policy().writePermission)) this.fail('SCOPE');
+                !this.permitted(request, operation === 'archive' ? this.policy(request.tenant).archivePermission : this.policy(request.tenant).writePermission)) this.fail('SCOPE');
         }
         return { tenant: auth.tenant, enterpriseCode, principal };
     },
@@ -132,7 +132,7 @@ module.exports = {
         const authoring = utility.getAuthoringAuthority(schema);
         const writable = CONFIG.get('runtimeRole')?.publication === 'STAGED' && authoring.authoringAllowed &&
             (!administrativeRequests.has(request) || administrativeRequests.get(request).writeQualified === true) &&
-            this.permitted(request, this.policy().writePermission);
+            this.permitted(request, this.policy(request.tenant).writePermission);
         const route = operation => {
             if (administrativeRequests.has(request)) return {method:'POST',path:'/business/products/administrative/'+operation,apiVersion:'v0',active:true};
             const target = utility.findOperationRoute('product', 'DefaultProductBusinessAuthoringController', operation);
@@ -149,12 +149,12 @@ module.exports = {
             mutationMode: writable ? 'GENERATED_CRUD' : 'READ_ONLY',
             mutationPolicy: { ...utility.buildMutationPolicy(config), savePath: 'PRODUCT_OWNER_COMMAND',
                 lifecycle: 'PUBLISHABLE', publishRequired: true, deleteStrategy: 'NONE' },
-            authoring, fields: utility.buildFields('product', projected, config).map(field => field.name === 'status'
+            authoring, fields: utility.buildFields('product', projected, config, scope.tenant).map(field => field.name === 'status'
                 ? { ...field, enumOptions: (field.enumOptions || []).filter(option => statuses.includes(option.value)) }
-                : field), form: utility.buildForm('product', projected, config),
+                : field), form: utility.buildForm('product', projected, config, scope.tenant),
             relationships: [], aggregateOperations: [], concurrency: { mode: 'COMPARE_AND_SET', field: 'versionId', required: true, managed: true },
-            queryCapabilities: utility.buildQueryCapabilities(projected, config, 'code'),
-            bulkCapabilities: utility.buildBulkCapabilities({ bulkOperations: [] }),
+            queryCapabilities: utility.buildQueryCapabilities(projected, config, 'code', scope.tenant),
+            bulkCapabilities: utility.buildBulkCapabilities({ bulkOperations: [] }, scope.tenant),
             apiOperations: { capabilities: route('capabilities'), search: route('search'),
                 create: { ...route('create'), active: writable && route('create').active },
                 update: { ...route('update'), active: writable && route('update').active },
@@ -197,7 +197,7 @@ module.exports = {
         if (!['search', 'read', 'create', 'update', 'archive'].includes(operation)) this.fail('INPUT');
         const scope = this.scope(request, operation), storage = this.storage(scope), token = {};
         const context = { request, operation, scope, storage, auth: structuredClone(request.authData),
-            role: structuredClone(CONFIG.get('runtimeRole')), policy: structuredClone(this.policy()), schema: this.schema(),
+            role: structuredClone(CONFIG.get('runtimeRole')), policy: structuredClone(this.policy(request.tenant)), schema: this.schema(),
             schemaSnapshot: structuredClone(this.schema()) };
         admissions.set(token, context);
         try {
@@ -216,7 +216,7 @@ module.exports = {
         if (!context) this.fail('SCOPE');
         const { request, operation, scope, storage } = context;
         if (!isDeepStrictEqual(request.authData, context.auth) || !isDeepStrictEqual(this.scope(request, operation), scope) ||
-            !isDeepStrictEqual(CONFIG.get('runtimeRole'), context.role) || !isDeepStrictEqual(this.policy(), context.policy) ||
+            !isDeepStrictEqual(CONFIG.get('runtimeRole'), context.role) || !isDeepStrictEqual(this.policy(context.request.tenant), context.policy) ||
             this.schema() !== context.schema || !isDeepStrictEqual(this.schema(), context.schemaSnapshot) ||
             Object.entries(this.storage(scope)).some(([key, value]) => storage[key] !== value)) this.fail('SCOPE');
         return context;
@@ -243,7 +243,7 @@ module.exports = {
     },
     /** Rejects failure markers even when a generated success code or plausible payload accompanies them. */
     assertOutcome: function (value) {
-        if (!value || Object.getPrototypeOf(value) !== Object.prototype || value.error ||
+        if (!value || Object.getPrototypeOf(value) !== Object.prototype || value.error || value.failed === true ||
             (value.success !== undefined && value.success !== true) ||
             (value.acknowledged !== undefined && value.acknowledged !== true) ||
             (value.errors !== undefined && value.errors !== null &&
@@ -253,14 +253,15 @@ module.exports = {
     /** Requires the exact generated operation success envelope; missing outcomes require operator reconciliation. */
     envelope: function (response, code) {
         this.assertOutcome(response);
-        if (response.code !== code || !Object.hasOwn(response, 'result')) this.fail('CONFLICT');
+        if (response.code !== code || Object.hasOwn(response, 'data') || !Object.hasOwn(response, 'result') ||
+            code === 'SUC_FIND_00000' && [response.total, response.totalCount].some(total => total !== undefined && total !== response.count)) this.fail('CONFLICT');
         return response.result;
     },
     /** Reads one current enterprise root; no history or neutral dependency fallback. */
     loadRoot: async function (token, code, optional = false) {
         const { scope, storage } = this.admitted(token);
         const response = await storage.service.get({ ...this.local(token),
-            query: { tenant: scope.tenant, enterpriseCode: scope.enterpriseCode, code }, searchOptions: { limit: 2, pageSize: 2 } });
+            query: { tenant: scope.tenant, enterpriseCode: scope.enterpriseCode, code }, searchOptions: { pageNumber: 1, limit: 2, pageSize: 2 } });
         this.admitted(token);
         this.envelope(response, 'SUC_FIND_00000');
         if (!Array.isArray(response?.result) || response.result.length > 1 ||
@@ -273,8 +274,8 @@ module.exports = {
         this.object(payload, ['query']);
         this.object(payload.query || {}, ['search', 'pageNumber', 'pageSize', 'sort', 'filters']);
         const { request, scope, storage } = this.admitted(token), descriptor = this.descriptor(request);
-        const input = SERVICE.DefaultSchemaSafeQueryService.buildSearchInput(payload.query || {}, descriptor);
-        const max = this.policy().maximumPageNumber;
+        const input = SERVICE.DefaultSchemaSafeQueryService.buildSearchInput(payload.query || {}, descriptor, scope.tenant);
+        const max = this.policy(request.tenant).maximumPageNumber;
         if (!Number.isSafeInteger(max) || max < 1 || input.pageNumber > max) this.fail('INPUT');
         const response = await storage.service.get({ ...this.local(token),
             query: { $and: [{ tenant: scope.tenant, enterpriseCode: scope.enterpriseCode }, input.query] },
@@ -282,15 +283,16 @@ module.exports = {
         this.admitted(token);
         this.envelope(response, 'SUC_FIND_00000');
         if (!Array.isArray(response?.result) || response.result.length > input.pageSize || !Number.isSafeInteger(response.count) ||
-            response.count < response.result.length || new Set(response.result.map(row => row?.code)).size !== response.result.length) this.fail('CONFLICT');
+            response.result.length !== Math.min(input.pageSize, Math.max(0, response.count - (input.pageNumber - 1) * input.pageSize)) ||
+            new Set(response.result.map(row => row?.code)).size !== response.result.length) this.fail('CONFLICT');
         return { records: response.result.map(row => this.project(this.assertRow(token, row))), totalCount: response.count,
             pageNumber: input.pageNumber, pageSize: input.pageSize, sort: input.sort };
     },
     /** Validates ordinary fields against the effective schema; scope, lifecycle seals and archive remain owner-managed. */
-    writableModel: function (input, creating) {
+    writableModel: function (input, creating, tenant) {
         const schema = this.schema(), allowed = schema.backoffice.businessAuthoring.writableFields;
         this.object(input, allowed);
-        const limit = this.policy().maximumTextLength;
+        const limit = this.policy(tenant).maximumTextLength;
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 4000) this.fail('STORAGE');
         const model = {};
         for (const [name, value] of Object.entries(input)) {
@@ -318,7 +320,7 @@ module.exports = {
         const { operation, scope, storage, request } = this.admitted(token);
         const revalidate = async () => { await administrativeRequests.get(request)?.revalidate(); this.admitted(token); };
         if (operation === 'create') {
-            const model = this.writableModel(payload, true);
+            const model = this.writableModel(payload, true, request.tenant);
             if (await this.loadRoot(token, model.code, true)) this.fail('CONFLICT');
             await revalidate();
             const response = await storage.service.save({ ...this.local(token), query: { tenant: scope.tenant, enterpriseCode: scope.enterpriseCode, code: model.code },
@@ -345,7 +347,7 @@ module.exports = {
             this.object(payload.options, ['recursive', 'returnModified']);
             if (payload.options.recursive !== false || payload.options.returnModified !== true) this.fail('INPUT');
         }
-        const model = operation === 'archive' ? { status: 'ARCHIVED' } : this.writableModel(payload.model, false);
+        const model = operation === 'archive' ? { status: 'ARCHIVED' } : this.writableModel(payload.model, false, request.tenant);
         const current = await this.loadRoot(token, selected.code);
         if (current.versionId !== selected.versionId || current.revision === Number.MAX_SAFE_INTEGER ||
             current.status === 'ARCHIVED' || current.listingAuthoring !== undefined ||

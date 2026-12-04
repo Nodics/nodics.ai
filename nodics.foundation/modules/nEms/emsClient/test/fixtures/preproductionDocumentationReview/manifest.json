@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "emsClient",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "emsClient",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "b02ddb09812d50e4091a92af9c6e345022d006321bca55c35d422c732a3c8831",
+      "generatedHashes": {
+        "docs-v001/records/documentation/emsClientDocumentationRelease002NodeData.js": "5215e849b00aa60799c31a02466fb244ef7dfbf827961c818235c75ad8b2bb75",
+        "docs-v001/records/documentation/emsClientDocumentationRelease003PageMetadataData.js": "7e9cedd738cb7de96bf92b71524dcc9535feb7e0c07374bd67012ef99d088489",
+        "docs-v001/records/documentation/emsClientDocumentationRelease003PublicationStateData.js": "0176049e009198cd95c1875f43c2a3b76308ae01b50c54011636addbe057d59a",
+        "docs-v001/records/documentation/emsClientDocumentationRelease003SearchMetadataData.js": "c8f26cfc61f1b6ffac8aa8272e246b39125583f2e03075f06577108a6a99f04c",
+        "docs-v001/records/documentation/emsClientDocumentationRelease003ComponentData.js": "78b64397ecd2bcdf4d8da838cd082cbadeb24e35c92a166fe9eace2cf296a833",
+        "docs-v001/records/documentation/emsClientDocumentationRelease002PageData.js": "35503a8a42d779f0b8c05ba9a9b1e00a49ebdfae2f0535638aec04a28a38ee75",
+        "docs-v001/records/documentation/emsClientDocumentationRelease002RouteData.js": "785d44253b9c4774468716f7a60a91bd465063ef2b4c2bc0c889322098f2b7c9",
+        "docs-v001/headers/100_emsClientDocumentationRelease003ContentPackHeader.js": "08f76505891132c06a0551f7c601448dbb197eb7b9e84d016bccc32a57c13c57"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

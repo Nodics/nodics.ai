@@ -10,5 +10,22 @@
  */
 
 'use strict';
-/** @module smsCommsProvider/nodics @description Declares the optional SMS provider lifecycle. @layer module @owner smsCommsProvider */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module smsCommsProvider/nodics
+ * @description Declares the optional SMS provider lifecycle.
+ * @layer module
+ * @owner smsCommsProvider
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of smsCommsProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of smsCommsProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

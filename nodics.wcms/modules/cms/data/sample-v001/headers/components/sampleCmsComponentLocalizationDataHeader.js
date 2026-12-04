@@ -9,7 +9,13 @@
 
  */
 
-/** @module cms/data/sample-v001/sampleCmsComponentLocalizationDataHeader @description Imports representative component locale variants through the generated CMS service. @layer data @owner cms */
+/**
+ * @module cms/data/sample-v001/headers/components/sampleCmsComponentLocalizationDataHeader
+ * @description Imports representative component locale variants through the generated CMS service.
+ * @owner cms
+ * @layer data
+ * @override Extend the cms:sample-v001 dataset through its owner’s Sample release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
     cms: {
         sampleCmsComponentLocalizationData: {

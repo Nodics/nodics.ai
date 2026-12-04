@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Circa documentation hierarchy nodes. */
+/**
+ * @module eWaste/data/docs-v001/records/documentation/circaDocumentationNodeData
+ * @owner eWaste
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Circa documentation hierarchy nodes. */
 module.exports = {
   "record0": {
     "code": "circaDocsNodeRoot",

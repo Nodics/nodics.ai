@@ -32,8 +32,7 @@ module.exports = {
    * @param {Object} request Exact private runtime request; body/payload contains persisted-command
    * comparison fields and phase.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback.
-   * @returns {Promise<Object>|undefined} Read-only acquisition proof in {data}, or undefined in callback
-   * mode.
+   * @returns {Promise<*>} Read-only acquisition proof in {data}, or the callback return value.
    * @remarks Effects: Sets no-store; forwards original request provenance and selected body without
    * allocating or consuming inputs.
    * Failure behavior: Private grant, immutable-command or consideration failure rejects/calls callback.
@@ -44,6 +43,6 @@ module.exports = {
     const promise = Promise.resolve().then(() => SERVICE.DefaultDigitalCommerceCouponAcquisitionService.sourceProof(
       request, request.httpRequest?.body || request.payload || {})).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
 };

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module loyaltyWallet/test/auctionFundingSelection @description Exact native administration, CAS and isolated Mongo readback. @owner loyaltyWallet @layer test */
+/**
+ * @module loyaltyWallet/test/auctionFundingSelection
+ * @description Exact native administration, CAS and isolated Mongo readback.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test=require('node:test'),assert=require('node:assert/strict');
 const service=require('../src/service/defaultLoyaltyAuctionFundingSelectionService');
 const {BSON,ObjectId}=require('mongodb'),copy=v=>BSON.deserialize(BSON.serialize(v));

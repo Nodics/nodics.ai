@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/editorialProcessActionCallback @description Checks internal-only routing and denies the original human callback bypass without touching persistence. @layer test @owner editorial */
+/**
+ * @module editorial/test/editorialProcessActionCallback
+ * @description Checks internal-only routing and denies the original human callback bypass without touching
+ *   persistence.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const controller = require('../src/controller/defaultEditorialProcessActionController');
@@ -26,6 +33,7 @@ test('Process callbacks require scoped runtime authority; user access cannot app
     };
     let reads = 0;
     global.SERVICE = {
+        ...require('./helpers/editorialOwnerServices'),
         DefaultServiceTokenService: tokens,
         DefaultEditorialArticleService: {
             get: async () => {
@@ -76,6 +84,7 @@ test('Online target uses internal persistence authority only after scoped Editor
     global.CONFIG = { get: key => key === 'editorial' ? { publication: { ...publicationDefaults, runtimeRole } } :
         key === 'identityGovernance' ? defaults.identityGovernance : undefined };
     global.SERVICE = {
+        ...require('./helpers/editorialOwnerServices'),
         DefaultServiceTokenService: tokens,
         DefaultEditorialPublicationTargetService: targetService,
         DefaultDatabaseTransactionService: {
@@ -118,29 +127,71 @@ test('Online target uses internal persistence authority only after scoped Editor
 
 test('Editorial claims bind Workflow publication and reject remote or incompatible local context', async () => {
     let local = true, publication = 'STAGED', destination = 'OPERATIONAL', calls = 0;
+    let configuredConnection = 'renamed-process';
+    let discoveredConnection = 'declared-process';
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     global.CONFIG = { get: key => key === 'runtimeRole' ? { code: 'RENAMED_CONTENT', publication } :
-        key === 'editorial' ? { workflow: { actionAuthority: { connectionName: 'renamed-process', connectionType: 'abstract', publication: destination, timeoutMs: 1000 } } } : undefined };
+        key === 'editorial' ? { workflow: { actionAuthority: { connectionName: configuredConnection, connectionType: 'abstract', publication: destination, timeoutMs: 1000 } } } : undefined };
     global.NODICS = { isModuleActive: name => local && name === 'editorial' };
     const body = { instanceCode: 'review', executionCode: '12345678-1234-1234-1234-123456789abc' };
     const request = { tenant: 'tenantA', httpRequest: { body }, authData: {
         tokenType: 'service', serviceId: 'process', entCode: 'enterpriseA', tenant: 'tenantA', modules: ['workflow'],
         runtimeInstanceId: 'process-instance', runtimeScope: { instanceCode: 'process-instance', projectCode: 'project', environmentCode: 'test', serverCode: 'renamed-process', assignmentCode: 'grant' },
     } };
-    global.SERVICE = { DefaultServiceTokenService: tokens, DefaultModuleService: {
+    global.SERVICE = { DefaultServiceTokenService: tokens, DefaultDeploymentModuleOwnershipService: {
+        staticModuleReceiver: (name, authority) => {
+            assert.equal(name, 'workflow');
+            assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+            return discoveredConnection ? { connectionName: discoveredConnection } : undefined;
+        },
+    }, DefaultModuleService: {
         ...require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService'),
         invokeModule: async call => {
             calls++;
             assert.equal(call.moduleName, 'workflow');
+            assert.equal(call.connectionName, configuredConnection ?? discoveredConnection);
             assert.deepEqual(call.targetAuthority, { publication: 'OPERATIONAL' });
             assert.equal(call.local, false); assert.equal(call.tenant, 'tenantA'); assert.equal(call.maxAttempts, 1);
+            assert.deepEqual(call.secureTransport, { required: true });
+            assert.equal(call.followRedirects, false);
             assert.deepEqual(call.requestBody, { executionCode: body.executionCode, actionKey: 'editorial.applyDecision', sourceRuntimeInstanceId: 'process-instance' });
             return { claimed: true };
         },
     } };
     assert.deepEqual(await controller.claimExecution('applyDecision', request), { claimed: true });
+    configuredConnection = null;
+    assert.deepEqual(await controller.claimExecution('applyDecision', request), { claimed: true });
+    discoveredConnection = null;
+    await assert.rejects(controller.claimExecution('applyDecision', request), /action authority is unavailable/);
     local = false; await assert.rejects(controller.claimExecution('applyDecision', request));
     local = true; publication = 'ONLINE'; await assert.rejects(controller.claimExecution('applyDecision', request));
     publication = 'STAGED'; destination = 'STAGED'; await assert.rejects(controller.claimExecution('applyDecision', request));
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
+});
+
+test('Editorial returns caller exceptions once after successful target and Process operations', async t => {
+    const previous = global.SERVICE;
+    t.after(() => { global.SERVICE = previous; });
+    const target = require('../src/controller/defaultEditorialPublicationTargetController');
+    const action = { ...controller, claimExecution: async () => ({ instance: { code: 'original',
+        context: { articleCode: 'guide', articleRevision: 1 } } }) };
+    global.SERVICE = {
+        ...require('./helpers/editorialOwnerServices'),
+        DefaultServiceTokenService: { requireRuntimePrincipal() {} },
+        DefaultIdentityGovernanceService: { getSystemAuthData: () => ({}) },
+        DefaultEditorialPublicationTargetService: { assertOnlineRuntime() {}, status: async () => 'ORIGINAL' },
+        DefaultEditorialWorkflowAdapterService: { applyProcessDecision: async () => 'ORIGINAL' },
+    };
+    for (const operation of [callback => target.status({ tenant: 'routed' }, callback),
+                             callback => action.applyDecision({ tenant: 'routed' }, callback)]) {
+        const failure = new Error('caller completion refused');
+        let completions = 0;
+        await assert.rejects(operation((error, result) => {
+            completions++;
+            assert.ifError(error);
+            assert.equal(result.result, 'ORIGINAL');
+            throw failure;
+        }), error => error === failure);
+        assert.equal(completions, 1);
+    }
 });

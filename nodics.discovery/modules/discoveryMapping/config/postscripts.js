@@ -9,5 +9,11 @@
 
  */
 
-/** @module discoveryMapping/config/postscripts @description Declares no Discovery Mapping postscripts. @layer config @owner discoveryMapping */
+/**
+ * @module discoveryMapping/config/postscripts
+ * @description Declares no Discovery Mapping postscripts.
+ * @layer config
+ * @owner discoveryMapping
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

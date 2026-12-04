@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics Axis documentation publication state metadata. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationPublicationStateData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics Axis documentation publication state metadata. */
 module.exports = {
   "record0": {
     "code": "axisDocsPublicationproductaxisdocumentationproduct",
@@ -1764,7 +1769,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "publicationCode": "axisDocumentation",
     "workflowReference": "axisDocumentationReviewWorkflow",
-    "stagedVersion": "0.0.3",
+    "stagedVersion": "0.0.0",
     "previousOnlineVersion": "",
     "validationResult": {
       "generated": true,
@@ -1772,7 +1777,7 @@ module.exports = {
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "5de98e3b2986b29b1e1fb3a18bffe8b0ec7f70f2465fb01ec417371dd8734298",
+    "checksum": "e36a2b8da9cd433a4305665ca4b1b35147b61a1e1c310d1edd96d36c8440bc8c",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.draft.update"
@@ -2809,7 +2814,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "publicationCode": "axisDocumentation",
     "workflowReference": "axisDocumentationReviewWorkflow",
-    "stagedVersion": "0.0.3",
+    "stagedVersion": "0.0.0",
     "previousOnlineVersion": "",
     "validationResult": {
       "generated": true,
@@ -2817,7 +2822,7 @@ module.exports = {
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "22854d1c5cf62923f5f9fa9dd95cb144d9472421ccd2b9df71709346f97d2961",
+    "checksum": "d2ebb1304ab445b2bc09454bf0074aa713b39b43699272459a37764f9ba1a452",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.search.preview"
@@ -3793,7 +3798,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "publicationCode": "axisDocumentation",
     "workflowReference": "axisDocumentationReviewWorkflow",
-    "stagedVersion": "0.0.3",
+    "stagedVersion": "0.0.0",
     "previousOnlineVersion": "",
     "validationResult": {
       "generated": true,
@@ -3801,7 +3806,7 @@ module.exports = {
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "d78c94d2f034cdc3e76ffb7d344c054a5561ab3080ea3678891d72c8f1745e83",
+    "checksum": "45301bb0de6b0263a3ce501d1780677bc9d9725809a1d629a01a4212730eb2d7",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.search.preview"

@@ -9,5 +9,11 @@
 
  */
 
-/** @module discoveryRuntime/config/properties @description Defines Discovery runtime defaults. @layer config @owner discoveryRuntime */
-module.exports = { discovery: { runtime: { failOpen: true, profiles: {} } } };
+/**
+ * @module discoveryRuntime/config/properties
+ * @description Defines Discovery runtime defaults.
+ * @layer config
+ * @owner discoveryRuntime
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryRuntime defaults remain the base.
+ */
+module.exports = { discovery: { runtime: { profiles: {} } } };

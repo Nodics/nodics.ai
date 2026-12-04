@@ -16,3 +16,9 @@ Before implementing non-trivial behavior here, record the business outcome, owni
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+Location Type makes its code and category code eligible for same-Enterprise
+Knowledge evidence through the existing schema descriptor. The Knowledge
+owner manages source selection, field selection and builds from approved
+database records. Keep localized names, registration metadata and arbitrary
+objects out of this scalar field admission.

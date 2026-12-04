@@ -13,13 +13,10 @@
 
 /**
  * @module nodics.platform/config/properties
- * Platform owns the BackOffice service-registry capability and the System
- * content-pack import surface used by Axis documentation. Core keeps these
- * exposure categories disabled so runtimes that do not include Platform cannot
- * accidentally expose control-plane registration or import/update routes.
+ * @description Contributes the Profile enterprise-role data release to BackOffice activation of the Platform module group.
  * @layer config
  * @owner nodics.platform
- * @override Customer projects may disable or narrow API categories from their server/environment configuration.
+ * @override A customer module can extend the keyed activation release list. Profile retains ownership of the enterpriseRoles release.
  */
 module.exports = {
   backofficeFunctionalModuleActivationData: {

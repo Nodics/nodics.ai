@@ -17,7 +17,7 @@ const Express = require('express');
  * @description Initializes Express application and router instances for router-enabled
  * modules according to the selected consolidated or modular runtime topology.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service to customize Express app creation,
  * module router creation, or server topology initialization.
  *

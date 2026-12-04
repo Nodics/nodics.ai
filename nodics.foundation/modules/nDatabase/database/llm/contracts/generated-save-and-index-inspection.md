@@ -1,5 +1,11 @@
 # Generated Save and Index Inspection
 
+## Independent compound indexes
+
+An owner may declare `indexes.compounds` as a map from stable index name to an ordered `fields` object and optional `options`. Keys must be declared schema fields, with at least two ascending or descending keys. The MongoDB provider supports `unique` and `partialFilterExpression` on declared fields. These groups do not inherit common index keys, change the primary identity or add a query selector. A versioned unique group must include its version identity.
+
+Both new and existing collections must complete the normal model-registration index check. Missing named constraints build together. A conflicting installed definition under the same name requires explicit operator review. Changed key order, uniqueness or partial membership is material. Use the existing scoped index inspection to check installed definitions. For an additive migration, preflight all historical members and preserve unrelated indexes by using reconciliation with orphan cleanup disabled. Keep historical ambiguities denied by the business owner.
+
 ## Nested Save Replacement Isolation
 
 `DefaultModelService.saveNestedModels` copies ordinary options but strips

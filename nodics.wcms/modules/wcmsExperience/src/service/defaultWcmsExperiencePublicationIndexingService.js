@@ -17,34 +17,36 @@
  * @override Projects may override loading/projecting while preserving idempotency, rollback, and alias-safety contracts.
  */
 'use strict';
+const settings = require('./defaultWcmsExperienceSettingsService');
 
 const crypto = require('node:crypto');
 
 module.exports = {
     /** Returns effective WCMS Experience configuration. @returns {Object} Configuration. */
-    config: function () {
-        return typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('wcmsExperience') || {}) : {};
+    config: function (tenant) {
+        return settings.current().config(tenant);
     },
 
     /** Returns projection configuration. @returns {Object} Projection configuration. */
-    projectionConfig: function () {
-        return this.config().projection || {};
+    projectionConfig: function (tenant) {
+        return this.config(tenant).projection || {};
     },
 
     /** Determines whether publication indexing is enabled. @returns {boolean} Enabled state. */
-    isEnabled: function () {
-        let config = this.config();
-        let projection = this.projectionConfig();
-        return config.enabled !== false && projection.provider !== 'FIXTURE';
+    isEnabled: function (tenant) {
+        const config = this.config(tenant);
+        return config.enabled === true && config.projection?.provider === 'DISCOVERY';
     },
 
     /** Handles a committed CMS Online publication event. @param {Object} event Outbox event. @param {Object} request Nodics request. @returns {Promise<Object>} Indexing result. */
-    handlePublicationEvent: async function (event, request) {
-        if (!this.isEnabled()) return { skipped: true, reason: 'DISABLED' };
+    handlePublicationEvent: async function (event, request, projectionActor) {
+        if (!this.isEnabled(request?.tenant)) return { skipped: true, reason: 'DISABLED' };
         if (!event || event.eventType !== 'CMS_ONLINE_CHANGED') return { skipped: true, reason: 'UNSUPPORTED_EVENT' };
         if (!['DEPLOY', 'ROLLBACK', 'WITHDRAW'].includes(event.operation)) return { skipped: true, reason: 'UNSUPPORTED_OPERATION' };
         let context = await this.loadPublicationContext(event, request || {});
-        const result = await SERVICE.DefaultWcmsExperienceOnlinePublicationService.publish(context.site, request || {}, {inspectOnly:Number(event.attempts || 0)>0});
+        const result = await SERVICE.DefaultWcmsExperienceOnlinePublicationService.publish(context.site, request || {}, {
+            inspectOnly: Number(event.attempts || 0) > 0, projectionActor
+        });
         return {...result, skipped:false, eventCode:event.code, publicationCode:event.publicationCode,manifestCode:event.manifestCode,operation:event.operation};
     },
 
@@ -85,19 +87,19 @@ module.exports = {
 
     /** Builds deterministic Discovery document projections. @param {Array<Object>} placements Placements. @param {Object} context Context. @param {Object} request Request. @returns {Array<Object>} Documents. */
     buildProjectionDocuments: function (placements, context, request) {
-        let projection = this.projectionConfig();
+        let projection = this.projectionConfig(context.tenant ?? request?.tenant);
         return [].concat(placements || []).filter(Boolean).map(placement => {
             let payload = this.toProjectionPayload(placement, context);
             let builder = SERVICE.DefaultDiscoveryDocumentBuilderService;
             let base = {
                 code: this.documentCode(payload, context),
                 tenant: context.tenant || request.tenant,
-                ownerType: projection.ownerType || 'WCMS_EXPERIENCE',
+                ownerType: settings.current().text(projection, 'ownerType'),
                 ownerCode: payload.code,
-                indexConfigurationCode: projection.indexConfigurationCode || 'cmsExperiencePlacement',
+                indexConfigurationCode: settings.current().text(projection, 'indexConfigurationCode'),
                 storeCode: payload.site,
                 locale: payload.locale,
-                status: projection.status || 'CURRENT',
+                status: settings.current().text(projection, 'status'),
                 site: payload.site,
                 pageType: payload.pageType,
                 slot: payload.slot,
@@ -176,21 +178,29 @@ module.exports = {
 
     /** Builds generic Discovery publication plan. @param {Object} context Context. @param {Array<Object>} documents Documents. @param {Object} request Request. @returns {Object} Plan. */
     planPublication: function (context, documents, request) {
-        let projection = this.projectionConfig();
-        let indexConfiguration = {
-            code: projection.indexConfigurationCode || 'cmsExperiencePlacement',
-            indexName: projection.indexName || 'discoveryDocumentProjection',
-            aliasName: this.aliasName(context)
+        const tenant = context.tenant || request.tenant;
+        const projection = this.projectionConfig(tenant);
+        const indexConfiguration = {
+            code: settings.current().text(projection, 'indexConfigurationCode'),
+            indexName: settings.current().text(projection, 'indexName'),
+            aliasName: this.aliasName({ ...context, tenant })
         };
-        let planner = SERVICE.DefaultDiscoveryPublicationPlannerService;
-        let plan = planner && typeof planner.plan === 'function' ? planner.plan({
-            tenant: context.tenant || request.tenant,
-            ownerType: projection.ownerType || 'WCMS_EXPERIENCE',
-            indexConfiguration: indexConfiguration,
-            publicationPolicy: projection.publicationPolicy || {}
-        }) : { tenant: context.tenant || request.tenant, ownerType: projection.ownerType || 'WCMS_EXPERIENCE',
-            indexConfigurationCode: indexConfiguration.code, indexName: indexConfiguration.indexName,
-            aliasSwitch: true, rollbackEnabled: true };
+        const ownerType = settings.current().text(projection, 'ownerType');
+        const publicationPolicy = projection.publicationPolicy || {};
+        const planner = SERVICE.DefaultDiscoveryPublicationPlannerService;
+        let plan;
+        if (typeof planner?.plan === 'function') {
+            plan = planner.plan({ tenant, ownerType, indexConfiguration, publicationPolicy });
+        } else {
+            const discovery = global.CONFIG?.get?.('discovery', tenant)?.publication || {};
+            // Detached plans historically permit both operations when no owner settings are loaded.
+            const selected = (override, inherited = true) => (override === undefined ? inherited : override) === true;
+            plan = {
+                tenant, ownerType, indexConfigurationCode: indexConfiguration.code, indexName: indexConfiguration.indexName,
+                aliasSwitch: selected(publicationPolicy.aliasSwitch, discovery.aliasSwitchEnabled),
+                rollbackEnabled: selected(publicationPolicy.rollbackEnabled, discovery.rollbackEnabled)
+            };
+        }
         plan.documentCount = documents.length;
         plan.indexVersion = context.indexVersion;
         plan.aliasName = indexConfiguration.aliasName;
@@ -199,9 +209,9 @@ module.exports = {
 
     /** Resolves alias name from status and site. @param {Object} context Context. @returns {string} Alias name. */
     aliasName: function (context) {
-        let indexing = this.config().indexing || {};
-        let template = context.publicationStatus === 'ONLINE' ? indexing.onlineAliasTemplate : indexing.stagedAliasTemplate;
-        return String(template || 'cms_experience_${site}_online_current').replace('${site}', context.site || 'global');
+        let indexing = this.config(context.tenant).indexing || {};
+        const template = settings.current().text(indexing, context.publicationStatus === 'ONLINE' ? 'onlineAliasTemplate' : 'stagedAliasTemplate');
+        return template.replace('${site}', context.site || 'global');
     },
 
     /** Persists documents through generic Discovery projection service. @param {Array<Object>} documents Documents. @param {Object} plan Plan. @param {Object} context Context. @param {Object} request Request. @returns {Promise<Array<Object>>} Saved documents. */

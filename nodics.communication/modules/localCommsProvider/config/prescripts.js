@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module localCommsProvider/config/prescripts @description Reserves governed localCommsProvider lifecycle hooks. @layer config @owner localCommsProvider */
+/**
+ * @module localCommsProvider/config/prescripts
+ * @description Reserves governed localCommsProvider lifecycle hooks.
+ * @layer config
+ * @owner localCommsProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

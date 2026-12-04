@@ -9,7 +9,13 @@
 
  */
 
-/** @module localizationCore/service/DefaultLocalizationCoreBackofficeCapabilityService @description Publishes the concrete localizationCore-owned BackOffice capability projection. @layer service @owner localizationCore */
+/**
+ * @module localizationCore/service/DefaultLocalizationCoreBackofficeCapabilityService
+ * @description Publishes the concrete localizationCore-owned BackOffice capability projection.
+ * @layer service
+ * @owner localizationCore
+ * @override A later active module can extend DefaultLocalizationCoreBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "localization",

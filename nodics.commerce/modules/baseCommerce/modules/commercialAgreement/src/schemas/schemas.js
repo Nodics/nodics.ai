@@ -9,7 +9,13 @@
 
  */
 'use strict';
-/** @module commercialAgreement/schemas @description One atomic agreement aggregate retains all immutable term versions. @layer schema @owner commercialAgreement */
+/**
+ * @module commercialAgreement/schemas
+ * @description One atomic agreement aggregate retains all immutable term versions.
+ * @layer schema
+ * @owner commercialAgreement
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = { commercialAgreement: { commercialAgreement: {
     super: 'base', model: true, schemaPolicies: ['operational'],
     service: { enabled: true }, router: { enabled: false },

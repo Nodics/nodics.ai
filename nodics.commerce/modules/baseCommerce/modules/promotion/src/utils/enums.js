@@ -12,7 +12,7 @@
 /**
  * @module promotion/utils/enums
  * @description Reserved enums contribution registry for promotion.
- * @layer utils
+ * @layer config
  * @owner promotion
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

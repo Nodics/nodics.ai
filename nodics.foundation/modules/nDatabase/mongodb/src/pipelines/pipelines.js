@@ -15,7 +15,7 @@
  * module owns core CRUD pipelines; MongoDB-specific projects may add adapter
  * pipelines here.
  * @layer pipeline
- * @owner nDatabase
+ * @owner mongodb
  * @override Project modules may define MongoDB-specific pipelines without
  * changing generic database pipeline definitions.
  */

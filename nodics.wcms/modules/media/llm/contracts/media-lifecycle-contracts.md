@@ -19,7 +19,9 @@ There is no new manifest/configuration authority. Empty selection, conflicting
 codes, ambiguous owners and path/symlink escape fail before authentication.
 
 Explicit `--execute` authorizes Staged upload only. Human authority, tenant context
-and Media router policy remain mandatory. A successful upload must return the
+and Media router policy remain mandatory. Employee sign-in uses the selected
+Platform HTTPS receiver. Multipart uploads use the selected WCMS Staged HTTPS
+receiver with certificate verification and redirects disabled. A successful upload must return the
 selected code and matching SHA-256 integrity evidence. Duplicate error text is
 not idempotency evidence. Partial uploads remain governed Media records and may
 be retried through the same save API after resolving the failure. The suite never
@@ -51,11 +53,11 @@ Media owns asset metadata, source context, provider configuration, storage root 
 
 ## Documentation
 
-Deep documentation lives in:
+The Media and Import manifests identify the component records for their current documentation releases. The Framework documentation manifest identifies the composed collection.
 
-- `nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationComponentData.js`
-- `nodics.foundation/modules/nData/nImport/import/data/docs-v001/records/documentation/importDocumentationComponentData.js`
-- `nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js`
+- [Media documentation release](../../data/manifest.json)
+- [Import documentation release](../../../../../nodics.foundation/modules/nData/nImport/import/data/manifest.json)
+- [Framework documentation collection](../../../../../nodics.docs/data/manifest.json)
 
 ## Verification
 
@@ -189,7 +191,7 @@ versions through existing cleanup ownership, not create another lifecycle.
 
 ### Enablement And Shared Integration Gaps
 
-Defaults remain `versionProviderEnabled:false`, empty runtime role and empty
+The neutral `versionProviderEnabled` default leaves retained publication unselected, with an empty runtime role and empty
 transport selection. No `publish.providers.versionProviders.media` registration
 is added. Owner properties declare the fixed Media approval policy/action and
 an EXPLICIT Process release, but do not install it or select workflow providers.
@@ -267,8 +269,11 @@ normal configuration composition, not copied source or a second registry.
 
 The workflow is an explicit `media:mediaPublicationWorkflow` contribution in the
 unreleased `0.0.1` baseline, with its payload under `init-v001`. It does not replace
-Cron job releases: each manifest section retains its own identity and checksum.
-Select its current version from the existing init catalogue. Numeric published
+the separate Media retry and retention schedule specifications. Both are inactive
+and require the `CRON_JOB` installer, which Native Local does not register. Cron's
+reviewed schedule path accepts approved Process triggers. The Media internal
+HTTP targets need a reviewed mapping before they can run through that path.
+Select the workflow version from the existing Init catalogue. Numeric published
 Process graph versions are separate from executable data release versions.
 Future changes after installation require a higher version of the same release
 identity and a new source root; never edit installed graph bytes/checksums.
@@ -282,7 +287,7 @@ offline installed-state simulation, not evidence of a live upgrade.
 
 Concrete enablement requirements and test paths (relative to framework root):
 
-- **Transactions:** `databaseTransactions.enabled:true`, `failClosed:true`,
+- **Transactions:** `database.transactions.enabled:true`, `failClosed:true`,
   positive safe-integer `maximumCommitTimeMs`; the selected `media` tenant
   database must report atomic multi-record transactions with context propagation.
   MongoDB must support logical sessions and be a replica set or sharded cluster;
@@ -343,8 +348,8 @@ does not require version modules unconditionally for ordinary unversioned
 upload/import runtimes. Activate them explicitly for this migration. This API
 handoff does not change raw schemas or versioning policy defaults.
 
-After approved metadata backfill/index qualification, Staged selects the
-metadata-only policy documented below. Evidence collections remain unversioned
+Staged derives the metadata-only schema selection from its publication context.
+Qualify the installed model and any required backfill before admitting source writes. Evidence collections remain unversioned
 and must retain their unique identities, transaction participation and disabled
 cache/events. Both runtimes require qualified transactions and local retained
 storage; verify generated service writes under actual scoped identities without
@@ -414,15 +419,17 @@ installation are main/runtime-owner work, not performed by this framework change
 
 ### Source metadata migration policy
 
-Only the `media` metadata schema selects the owner policy
-`schemaPolicies.media.publicationVersioned`, whose default is
-`{ isVersionedEnabled: false }`. This also leaves Staged disabled by default;
-there is no implicit runtime-role opt-in. After an approved backfill, index and
-writer qualification, a later configuration layer may select
-`{ isVersionedEnabled: true, versionedReadMode: 'CURRENT' }`. This is a schema
-composition option, not a migration implementation or evidence that an installed
-database is ready. Placement, transfer manifest, artifact, receipt and other
-operational schemas do not select this policy. Provider registration remains off.
+Only the `media` metadata schema selects
+`schemaPolicies.media.publicationVersioned`. The owner publication-context binding
+selects CURRENT versioning for STAGED and ordinary metadata for ONLINE and
+OPERATIONAL. A deployment can override that owner selection through normal
+schema layering. The final nDatabase schema describes the requested storage
+mode. The installed tenant model supplies the actual mode. An old or populated
+database still requires its approved backfill, index and writer qualification
+before rollout. Selecting a source schema never performs those operations.
+Placement, transfer manifest, artifact and receipt schemas remain operational.
+Staged can register its provider implementations while activation and transport
+continue to require their independently qualified authorities.
 
 Before exact source lookup, `capture` resolves the installed model using
 `NODICS.getModels('media', tenant)` and the canonical Media model name. It rejects

@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module copilotWorkbench/test/copilotTargetConfigurationOwnership @description Proves capability-owned logical target defaults without selecting a deployment or activating commands. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotTargetConfigurationOwnership
+ * @description Proves capability-owned logical target defaults without selecting a deployment or activating
+ *   commands.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const binding = require('../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService');
@@ -25,8 +32,8 @@ test('logical owner module defaults select no connection, authority or write ena
         });
         assert.equal(configuration.workbench.standalonePricesEnabled, false);
         assert.equal(configuration.workbench.standaloneInvitationsEnabled, false);
-        assert.equal(configuration.workbench.requireValidation, true);
-        assert.equal(configuration.workbench.requireConfirmation, true);
+        for (const invariant of ['requireValidation', 'requireConfirmation', 'apiOnlyExecution', 'maximumRecordsPerPlan'])
+            assert.equal(Object.hasOwn(configuration.workbench, invariant), false);
     }
     for (const connectionName of ['catalogueSource', 'recoverySource']) {
         const customized = binding.merge(properties, { copilot: {

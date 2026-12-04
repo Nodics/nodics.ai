@@ -9,7 +9,14 @@
 
  */
 
-/** @module loyaltyRewardProvider/test/loyaltyRewardCheckoutAcceptance @description API-only success and rejection conformance. @owner loyaltyRewardProvider @layer test */
+/**
+ * @module loyaltyRewardProvider/test/loyaltyRewardCheckoutAcceptance
+ * @description API-only success and rejection conformance.
+ * @layer test
+ * @owner loyaltyRewardProvider
+ * @override Extend the loyaltyRewardProvider test fixtures and expectations when this owner contract
+ *   changes.
+ */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
@@ -58,6 +65,7 @@ const configuration = {
         code: role,
         role,
         host: "127.0.0.1",
+        protocol: "https",
         port: 19000 + i,
       })),
     },
@@ -242,6 +250,7 @@ function harness(mode = "") {
           {
             code: "payment-authorize",
             operation: "AUTHORIZE",
+            status: mode === "authorization-status" ? "DECLINED" : "AUTHORIZED",
             methodCode: "LOYALTY_REWARD",
             providerCode: fixture.providerCode,
             providerReference: "reservation-test",
@@ -253,9 +262,10 @@ function harness(mode = "") {
           {
             code: "payment-capture",
             operation: "CAPTURE",
+            status: mode === "capture-status" ? "RECONCILIATION_REQUIRED" : "CAPTURED",
             methodCode: "LOYALTY_REWARD",
             providerCode: fixture.providerCode,
-            providerReference: "redemption-test",
+            providerReference: mode === "capture-reference" ? "redemption-test" : "CAPTURE",
             walletCode: fixture.walletCode,
             programCode: fixture.programCode,
             rewardTypeCode: fixture.rewardTypeCode,
@@ -390,6 +400,30 @@ test("uses partner fixtures, scoped credentials and independent owner evidence f
   );
 });
 
+test("Loyalty evidence uses its unique Operational receiver, including when it shares Commerce", async () => {
+  const [platform, commerce, loyalty] = configuration.topology.groups.backends;
+  const commerceOwner = { ...commerce, functionalModules: ["loyaltyApi"], publication: "OPERATIONAL" };
+  const staged = { ...loyalty, role: "COMMERCE_STAGED", functionalModules: ["loyaltyApi"], publication: "STAGED" };
+  const disabled = { ...loyalty, functionalModules: ["loyaltyApi"], publication: "OPERATIONAL", enabled: false };
+  const topology = backends => ({ topology: { groups: { backends } } });
+  const success = harness();
+  const result = await success.run({ configuration: topology([platform, commerceOwner, staged, disabled]) });
+  assert.equal(result.fullAcceptance, true);
+  const calls = success.calls.filter(call => call.route.includes("/loyaltyApi/"));
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every(call => call.role === String(commerce.port) && call.headers.Authorization === "Bearer service-token"));
+  const secondOwner = { ...loyalty, functionalModules: ["loyaltyApi"], publication: "OPERATIONAL" };
+  for (const receivers of [[platform, staged, disabled], [platform, commerceOwner, secondOwner]]) {
+    const denied = harness();
+    await assert.rejects(denied.run({ configuration: topology(receivers) }), /exactly one Operational receiver/);
+    assert.equal(denied.calls.length, 0);
+  }
+  const ambiguousRole = { ...loyalty, role: commerce.role, functionalModules: [], publication: "OPERATIONAL" };
+  const denied = harness();
+  await assert.rejects(denied.run({ configuration: topology([platform, commerceOwner, ambiguousRole]) }), /Select one configured endpoint/);
+  assert.equal(denied.calls.length, 0);
+});
+
 test("execution and credential prerequisites reject before API activity", async () => {
   for (const overrides of [
     { execute: false },
@@ -486,6 +520,9 @@ for (const [mode, pattern] of [
   ["reservation-evidence", /reservation evidence mismatch/],
   ["redemption-evidence", /redemption evidence mismatch/],
   ["payment-evidence", /Payment transaction evidence mismatch/],
+  ["capture-reference", /Payment transaction evidence mismatch/],
+  ["authorization-status", /Payment transaction evidence mismatch/],
+  ["capture-status", /Payment transaction evidence mismatch/],
   ["delivery-evidence", /Digital delivery evidence mismatch/],
   ["over-limit", /spending limit/],
 ])

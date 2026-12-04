@@ -11,7 +11,13 @@
 
 "use strict";
 const diagnostics = require("../utils/digitalSaleDiagnostics");
-/** @module eWaste/controller/defaultEWasteDigitalSaleController @description Admits only trusted service context into persisted digital-sale orchestration. @layer controller @owner eWaste */
+/**
+ * @module eWaste/controller/defaultEWasteDigitalSaleController
+ * @description Admits only trusted service context into persisted digital-sale orchestration.
+ * @layer controller
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteDigitalSaleController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Preserves router-derived identity; body fields cannot replace tenant, enterprise, actor or phase. */
   invoke: function (request, callback) {
@@ -33,6 +39,6 @@ module.exports = {
         throw new CLASSES.NodicsError({ code, message });
       throw error;
     });
-    return callback ? result.then(value => callback(null, value)).catch(callback) : result;
+    return callback ? result.then(value => callback(null, value), callback) : result;
   },
 };

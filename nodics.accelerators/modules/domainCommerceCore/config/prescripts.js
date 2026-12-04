@@ -13,7 +13,7 @@
  * @module domainCommerceCore/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for domainCommerceCore.
  * @layer config
- * @owner generated
+ * @owner domainCommerceCore
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

@@ -1,7 +1,7 @@
 {
     "name": "dataCore",
     "index": "1.17.0",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to dataCore",
+    "description": "Provides shared data configuration, filtering, schema handling and file-writing pipeline services.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "dataCore"
@@ -28,7 +28,6 @@
             "pipeline",
             "event",
             "utility",
-            "test",
             "llm"
         ],
         "runtime": {

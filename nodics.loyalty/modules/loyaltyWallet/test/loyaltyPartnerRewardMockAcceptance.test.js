@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module loyaltyWallet/test @description Isolated installed-runner contracts; no live acceptance. @owner loyaltyWallet @layer test */
+/**
+ * @module loyaltyWallet/test
+ * @description Isolated installed-runner contracts; no live acceptance.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const load = () => import("../src/service/acceptance/defaultLoyaltyPartnerRewardMockAcceptanceService.mjs");

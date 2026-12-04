@@ -27,7 +27,7 @@ module.exports = {
         r.payload.merchantReceiptReference !== redemption.merchantReceiptReference ||
         redemption.pricedBenefit?.benefitType !== "ITEM" ||
         redemption.pricedBenefit?.sourceStage !== stage ||
-        (simulated ? SERVICE.DefaultPromotionItemBenefitService?.simulationSelected() !== true ||
+        (simulated ? SERVICE.DefaultPromotionItemBenefitService?.simulationSelected(r.tenant) !== true ||
           redemption.pricedBenefit.simulated !== true || redemption.pricedBenefit.verified !== false :
           redemption.pricedBenefit?.simulated === true) ||
         !/^[a-f0-9]{64}$/.test(redemption.pricedBenefit?.sourceHash || "") ||

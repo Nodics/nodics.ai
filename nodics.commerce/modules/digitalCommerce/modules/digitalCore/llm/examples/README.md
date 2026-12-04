@@ -11,7 +11,7 @@ retained purchase rights. Missing refund terms require manual review.
 
 A later Digital Core layer can narrow maximumCouponUnitsPerCheckout. Fixtures
 cover invalid fractions, failed owner reads, zero-match coupon writes and partial
-reservation handoff. They are authored, not executed acceptance. An uncertain
+reservation handoff with isolated owner dependencies. An uncertain
 second acquisition remains recovery-required even after the first is released.
 
 Override only `src/templates/email/digital-coupon-purchased/en/email.html` for

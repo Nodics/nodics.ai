@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics Axis documentation pages. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationPageData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics Axis documentation pages. */
 module.exports = {
   "record0": {
     "code": "axisDocsPageoverview",

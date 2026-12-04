@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nbpm/nodics
  * @description Registers the nbpm module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nbpm
+ * @owner bpm
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {

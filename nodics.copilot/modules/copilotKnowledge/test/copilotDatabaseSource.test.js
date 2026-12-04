@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module copilotKnowledge/test/copilotDatabaseSource @description Verifies default eligible collection inclusion, explicit exclusions and current domain API authority without direct persistence. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotDatabaseSource
+ * @description Verifies default eligible collection inclusion, explicit exclusions and current domain API
+ *   authority without direct persistence.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const database = require('../src/service/defaultCopilotDatabaseSourceService');
@@ -119,7 +126,7 @@ function fixture(t) {
                 calls.push(input);
                 return input.apiName === '/schemas'
                     ? {
-                          code: 'SUC_TEST',
+                          code: 'SUC_DBS_00000',
                           data: {
                               moduleName: 'sample',
                               schemas: [
@@ -140,7 +147,7 @@ function fixture(t) {
                           },
                       }
                     : {
-                          code: 'SUC_TEST',
+                          code: 'SUC_DBS_00000',
                           data: { records, pageSize: 25, pageNumber: 1 },
                       };
             },
@@ -422,10 +429,10 @@ function inspectionFixture(t) {
                 input.apiName,
             )
         )
-            return { code: 'SUC_TEST', data: structuredClone(f.descriptor) };
+            return { code: 'SUC_DBS_00000', data: structuredClone(f.descriptor) };
         if (input.apiName === '/employee/delete-impact')
             return {
-                code: 'SUC_TEST',
+                code: 'SUC_DBS_00000',
                 data: {
                     targetCount: 1,
                     blocked: true,
@@ -500,7 +507,14 @@ test('deletion impact requires independent preparation admission and exact nativ
         identity: { code: 'one', revision: 2 },
     });
     assert.deepEqual(result.items, [{ targetCount: 1, blocked: true }]);
-    assert.doesNotMatch(JSON.stringify(result), /excluded|42|relationships/);
+    assert.deepEqual(Object.keys(result).sort(), [
+        'contractVersion', 'inspection', 'items', 'observedAt', 'schemaName', 'sourceCode', 'sourcePolicyDigest',
+    ]);
+    assert.equal(result.sourceCode, 'business-data');
+    assert.equal(result.schemaName, 'employee');
+    assert.equal(result.inspection, 'deleteImpact');
+    assert.match(result.sourcePolicyDigest, /^[a-f0-9]{64}$/);
+    assert.equal(new Date(result.observedAt).toISOString(), result.observedAt);
 });
 
 for (const kind of ['schema', 'capabilities', 'deleteImpact']) {
@@ -660,6 +674,8 @@ test('malformed, contradictory and foreign metadata never become conversational 
     const f = inspectionFixture(t);
     const invoke = SERVICE.DefaultModuleService.invokeModule;
     for (const modify of [
+        (response) => { response.code = 'SUC_FIND_00000'; },
+        (response) => { response.result = response.data; },
         (response) => {
             response.error = 'denied';
         },

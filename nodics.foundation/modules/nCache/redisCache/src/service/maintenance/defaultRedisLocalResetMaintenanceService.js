@@ -15,13 +15,13 @@
 /**
  * @module redisCache/service/maintenance/defaultRedisLocalResetMaintenanceService
  * @description Bounded offline auth namespace inventory and exact reviewed-key deletion. Scope/count receipts only; no global flush or startup erasure.
- * @owner nCache @layer service
+ * @owner redisCache @layer service
  * @override Preserve operator attestations, bounded scans, unchanged-key checks, native-only configuration and closed owned clients.
  */
 module.exports = {
-  /** Resolves bounded provider-owned defaults after normal Nodics layering. */
-  resolvePolicy: function () {
-    const selected = global.CONFIG?.get?.("redisLocalResetMaintenance") || {};
+  /** Validates cleanup limits in the effective auth engine supplied by nCache. @param {Object} engine Resolved Redis engine. @returns {Object} Bounded cleanup policy. */
+  resolvePolicy: function (engine) {
+    const selected = engine?.authNamespaceCleanup || {};
     const limits = {
       maximumKeys: 100000,
       maximumKeyBytes: 67108864,
@@ -29,7 +29,7 @@ module.exports = {
       inventoryTimeoutMs: 300000,
       operationTimeoutMs: 60000,
       scanCount: 1000,
-      deleteBatchSize: 1000,
+      deleteBatchSize: 100,
     };
     const policy = {};
     for (const [name, maximum] of Object.entries(limits)) {
@@ -56,10 +56,10 @@ module.exports = {
         url.protocol !== "redis:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
         url.search || url.hash || (url.pathname && url.pathname !== "/") ||
         !Number.isSafeInteger(source.database ?? source.db ?? 0) || (source.database ?? source.db ?? 0) < 0 ||
-        (source.url && ((source.host && source.host !== url.hostname) ||
+        ((source.host && source.host !== url.hostname) ||
           (source.socket?.host && source.socket.host !== url.hostname) ||
           (source.port && Number(source.port) !== Number(url.port || 6379)) ||
-          (source.socket?.port && Number(source.socket.port) !== Number(url.port || 6379)))))
+          (source.socket?.port && Number(source.socket.port) !== Number(url.port || 6379))))
       throw new Error("RESET_REDIS_SCOPE_INVALID");
     return namespace;
   },
@@ -85,10 +85,10 @@ module.exports = {
   /** Holds bounded exact keys privately and refuses namespace drift; no key name/value leaves a receipt. */
   bind: function (options, client) {
     const namespace = this.validate(options);
-    const policy = this.resolvePolicy();
+    const policy = this.resolvePolicy(options.engine);
     if (!client || typeof client.scan !== "function" || typeof client.del !== "function" || typeof client.disconnect !== "function")
       throw new Error("RESET_REDIS_CAPABILITY_UNAVAILABLE");
-    let reviewed = null, closed = false, closeOutcome;
+    let reviewed = null, busy = false, closed = false, closeOutcome;
     const close = () => {
       if (!closeOutcome) closeOutcome = Promise.resolve().then(() => client.disconnect()).then(() => {
         closed = true;
@@ -116,6 +116,7 @@ module.exports = {
       do {
         if (++pages > policy.maximumScanPages || Date.now() > deadline) throw new Error("RESET_REDIS_SCAN_BOUND_EXCEEDED");
         const result = await call(() => client.scan(cursor, { MATCH: namespace + "*", COUNT: policy.scanCount }));
+        if (Date.now() > deadline) throw new Error("RESET_REDIS_SCAN_BOUND_EXCEEDED");
         if (!result || !Number.isSafeInteger(result.cursor) || result.cursor < 0 || !Array.isArray(result.keys))
           throw new Error("RESET_REDIS_SCAN_UNCONFIRMED");
         cursor = result.cursor;
@@ -129,17 +130,29 @@ module.exports = {
       } while (cursor !== 0);
       return [...keys].sort();
     };
+    const exclusive = async operation => {
+      if (busy) throw new Error("RESET_REDIS_OPERATION_IN_PROGRESS");
+      busy = true;
+      try { return await operation(); }
+      finally { busy = false; }
+    };
     return {
       contractVersion: 1,
-      inspect: async () => { reviewed = await inventory(); return { keyCount: reviewed.length }; },
-      clear: async () => {
+      inspect: () => exclusive(async () => {
+        reviewed = null;
+        reviewed = await inventory();
+        return { keyCount: reviewed.length };
+      }),
+      clear: () => exclusive(async () => {
         if (!reviewed) throw new Error("RESET_REDIS_INSPECTION_REQUIRED");
+        const original = reviewed;
+        reviewed = null;
         const current = await inventory();
-        if (JSON.stringify(current) !== JSON.stringify(reviewed)) throw new Error("RESET_REDIS_NAMESPACE_CHANGED");
+        if (JSON.stringify(current) !== JSON.stringify(original)) throw new Error("RESET_REDIS_NAMESPACE_CHANGED");
         let removedCount = 0;
         try {
-          for (let offset = 0; offset < reviewed.length; offset += policy.deleteBatchSize) {
-            const batch = reviewed.slice(offset, offset + policy.deleteBatchSize);
+          for (let offset = 0; offset < original.length; offset += policy.deleteBatchSize) {
+            const batch = original.slice(offset, offset + policy.deleteBatchSize);
             const result = await call(() => client.del(batch));
             if (!Number.isSafeInteger(result) || result < 0 || result > batch.length) throw new Error("RESET_REDIS_DELETE_UNCONFIRMED");
             removedCount += result;
@@ -150,14 +163,13 @@ module.exports = {
           error.removedCount = removedCount;
           throw error;
         }
-        reviewed = null;
         return { removedCount };
-      },
-      verifyEmpty: async () => {
+      }),
+      verifyEmpty: () => exclusive(async () => {
         const keys = await inventory();
         if (keys.length) throw new Error("RESET_REDIS_NOT_EMPTY");
         return { keyCount: 0 };
-      },
+      }),
       close,
     };
   },

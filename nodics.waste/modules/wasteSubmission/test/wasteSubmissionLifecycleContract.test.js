@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module wasteSubmission/test/wasteSubmissionLifecycleContract @description Verifies submission lifecycle transitions remain separate from receipt and impact. @layer test @owner wasteSubmission */
+/**
+ * @module wasteSubmission/test/wasteSubmissionLifecycleContract
+ * @description Verifies submission lifecycle transitions remain separate from receipt and impact.
+ * @layer test
+ * @owner wasteSubmission
+ * @override Extend the wasteSubmission test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const lifecycle = require('../src/service/defaultWasteSubmissionLifecycleService');
 

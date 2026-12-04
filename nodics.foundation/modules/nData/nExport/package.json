@@ -1,7 +1,7 @@
 {
     "name": "nExport",
     "index": "1.17.10.99",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to nExport",
+    "description": "Groups the shared Export capability and its format-specific adapter packages.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "server",

@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "copilotEvaluation",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "3ae09491d03acef5c266a0485f7f6032322200ab2dca1444bbf05ee64fcb25a6",
+      "releaseChecksum": "7760248a940f460501d2ffaceda7955062ddc37a711dfba93ed8da9502795803",
       "generatedHashes": {
-        "docs-v001/records/documentation/copilotEvaluationDocumentationComponentData.js": "65a49aa0b8c80ee799e77077362bb31034e54c8f13802efb3ac2f4ec365d80b1",
-        "docs-v001/records/documentation/copilotEvaluationDocumentationPageMetadataData.js": "ed46bcff904214dc33d32d0ef83dbbdfa975cdef687832fe1c02b0e3e7f3c9c6",
-        "docs-v001/records/documentation/copilotEvaluationDocumentationNodeData.js": "864e391e668f26f0980b1ae33803c3d08566fa0d176d78a143f675c81c4f2acb",
-        "docs-v001/records/documentation/copilotEvaluationDocumentationPageData.js": "548540a57a2e4e3df73a4afeab58a6116a710c612798fceecd42c2fc4ef20571",
-        "docs-v001/records/documentation/copilotEvaluationDocumentationRouteData.js": "1d0c018879567256bc341f7420e1ebe35b7420d6dc9310230fd99b9306626a79",
-        "docs-v001/records/documentation/copilotEvaluationDocumentationSearchMetadataData.js": "14ee159e765d5f5a2c95a696c6573a38528c0e7bec4445edc34856cde7e3a93b",
-        "docs-v001/records/documentation/copilotEvaluationDocumentationPublicationStateData.js": "b500e3690bf189e863dc404aaacae5cc42bcf7cac42f4bc8f3840d143ba73d5f",
-        "docs-v001/headers/100_copilotEvaluationDocumentationContentPackHeader.js": "4ae1cf80eeb13fab361f394de9259c1cedb9249d01efb1a955a763db3b3559cd"
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003ComponentData.js": "d90fda7919526b62151725a1ec9da579f7ee1e99457885a1360d035e040d94a3",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003PageMetadataData.js": "2735c625be73c30fdb4773b0e6f8e6db62521ac320cd5e70d28d378c37782038",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationNodeData.js": "2a65a6bea19843e7d726179e70a1166e5a5b5146386ee41df2b7cae0381878ba",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationPageData.js": "f43ddd57754bd66c07904300f1d8c2c6edf70937f581c2937f7b75eb8321eabb",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease002RouteData.js": "e7dacf203d62f095bc5cc9c465bdc241e6f1aa32b4ff749051fe82f44e378062",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003SearchMetadataData.js": "a32ce47f450dd3f3a614678ce39defb122cc1dd08bdb75cd8cd5d022d088cb80",
+        "docs-v001/records/documentation/copilotEvaluationDocumentationRelease003PublicationStateData.js": "b33e368cacaf47e0448016a4217b7891b957dc5b048b8445c33bc9234d843a6a",
+        "docs-v001/headers/100_copilotEvaluationDocumentationRelease003ContentPackHeader.js": "3471afad080230cbf0b1de95afda0c1984314f036a9262f5c8ac1d1c7c50bbfd"
       },
       "includes": [
         {

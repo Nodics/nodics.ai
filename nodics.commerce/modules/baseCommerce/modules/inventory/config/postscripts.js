@@ -9,5 +9,11 @@
 
  */
 
-/** @module inventory/config/postscripts @layer config @owner inventory */
+/**
+ * @module inventory/config/postscripts
+ * @description Reserves the extension point for inventory post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner inventory
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

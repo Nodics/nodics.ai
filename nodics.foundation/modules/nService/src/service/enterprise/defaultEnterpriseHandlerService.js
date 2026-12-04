@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const { confirmedModuleResponsePayload } = require('../../utils/utils');
 
 /**
  * @module service/enterprise/DefaultEnterpriseHandlerService
@@ -64,13 +65,15 @@ module.exports = {
             const defaultTenant = CONFIG.get('defaultTenant') || 'default';
             const issued = await SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken(defaultTenant);
             if (typeof issued?.authToken !== 'string' || !issued.authToken) throw new Error();
-            const selected = CONFIG.get('profileTenantProvisioning')?.enabled === true;
+            const selected = CONFIG.get('profile')?.tenantProvisioning?.enabled === true;
             let legacyRequest;
             if (!selected) {
                 stage = 'VERIFY_RUNTIME_CREDENTIAL';
                 const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: issued.authToken });
-                if (!/^SUC_/.test(verified?.code || '') || !verified.result || verified.result.tenant !== defaultTenant) throw new Error();
-                legacyRequest = { tenant: defaultTenant, entCode: verified.result.entCode, authData: verified.result };
+                const auth = confirmedModuleResponsePayload(verified, 1);
+                if (!/^SUC_/.test(verified?.code || '') || !auth || auth !== verified.result || auth.tenant !== defaultTenant ||
+                    typeof auth.entCode !== 'string' || !auth.entCode) throw new Error();
+                legacyRequest = { tenant: defaultTenant, entCode: auth.entCode, authData: auth };
             }
             const invocation = {
                 moduleName: CONFIG.get('profileModuleName') || 'profile',
@@ -80,8 +83,8 @@ module.exports = {
                 authToken: issued.authToken, requestBody: {}, responseType: true, maxAttempts: 1,
                 header: selected ? undefined : { 'x-enterprise-code': legacyRequest.entCode },
                 request: selected ? { tenant: defaultTenant, headers: { Authorization: 'Bearer ' + issued.authToken }, body: {} } : legacyRequest,
-                secureTransport: selected ? { required: true, allowInsecureLoopback: CONFIG.get('profileTenantProvisioning')?.allowInsecureLoopback === true } : undefined,
-                followRedirects: selected ? false : undefined,
+                secureTransport: { required: true },
+                followRedirects: false,
             };
             stage = 'ENTER_PRIVATE_CONTEXT';
             const logger = SERVICE.DefaultLoggerService;
@@ -91,9 +94,18 @@ module.exports = {
                 return SERVICE.DefaultModuleService.invokeModule(invocation);
             });
             stage = 'VALIDATE_ENTERPRISE_INVENTORY';
-            if (!/^SUC_/.test(response?.code || '') || response.success === false ||
-                !Array.isArray(response.result) || !response.result.length || response.result.length > 256) throw new Error();
-            return response.result;
+            const rows = confirmedModuleResponsePayload(response, 1);
+            if (response?.code !== (selected ? 'SUC_PRFL_00000' : 'SUC_FIND_00000') || rows !== response.result ||
+                !Array.isArray(rows) || !rows.length || rows.length > 256) throw new Error();
+            const enterprises = new Set();
+            for (const row of rows) {
+                if (typeof row?.code !== 'string' || !row.code || enterprises.has(row.code) || row.active !== true ||
+                    typeof row.tenant?.code !== 'string' || !row.tenant.code || row.tenant.active !== true) throw new Error();
+                enterprises.add(row.code);
+            }
+            if (!selected && (rows.length !== 1 || rows[0].code !== legacyRequest.entCode ||
+                rows[0].tenant.code !== defaultTenant)) throw new Error();
+            return rows;
         } catch {
             // Static stage names only: upstream errors can contain credentials or private data.
             try { this.LOG?.error?.('Tenant startup held at ' + stage); } catch {}
@@ -120,7 +132,7 @@ module.exports = {
      * @returns {Promise<boolean>} True only after canonical runtime readiness.
      */
     ensureAuthenticatedEnterprise: async function (request) {
-        if (CONFIG.get('profileTenantProvisioning')?.enabled !== true) return true;
+        if (CONFIG.get('profile')?.tenantProvisioning?.enabled !== true) return true;
         try {
             const auth = request.authData;
             if (typeof auth?.tenant !== 'string' || !auth.tenant ||
@@ -177,7 +189,7 @@ module.exports = {
     prepareEnterpriseTenant: async function (enterprise) {
         const tenant = enterprise.tenant.code;
         const defaultTenant = CONFIG.get('defaultTenant') || 'default';
-        const subjectProvisioning = tenant !== defaultTenant && CONFIG.get('profileTenantProvisioning')?.enabled === true;
+        const subjectProvisioning = tenant !== defaultTenant && CONFIG.get('profile')?.tenantProvisioning?.enabled === true;
         try {
             let tenantRecord = enterprise.tenant;
             if (tenant !== (CONFIG.get('defaultTenant') || 'default') &&
@@ -213,7 +225,7 @@ module.exports = {
                 await SERVICE.DefaultSearchModelHandlerService.prepareSearchModels(Object.keys(NODICS.getModules()), [tenant]);
                 await SERVICE.DefaultSearchModelHandlerService.updateIndexesSchema();
             }
-            if (SERVICE.DefaultCronJobService && CONFIG.get('cronjob') && CONFIG.get('cronjob').runOnStartup) {
+            if (SERVICE.DefaultCronJobService && CONFIG.get('cronjob')?.runOnStartup === true) {
                 await SERVICE.DefaultCronJobService.createAllJobs([tenant]);
             }
             if (NODICS.isModuleActive(CONFIG.get('profileModuleName') || 'profile')) {
@@ -242,7 +254,7 @@ module.exports = {
             !NODICS.getActiveTenants().includes(tenant) || this._tenantPreparations?.has(tenant) ||
             NODICS.getTenantForEnterprise?.(enterprise.code) !== tenant) return false;
         const defaultTenant = CONFIG.get('defaultTenant') || 'default';
-        const subjectProvisioning = tenant !== defaultTenant && CONFIG.get('profileTenantProvisioning')?.enabled === true;
+        const subjectProvisioning = tenant !== defaultTenant && CONFIG.get('profile')?.tenantProvisioning?.enabled === true;
         if (!NODICS.getInternalAuthTokens?.()[tenant]) return false;
         if (subjectProvisioning) {
             try {
@@ -269,13 +281,14 @@ module.exports = {
                 request: { tenant: defaultTenant, headers: { Authorization: 'Bearer ' + issued.authToken },
                     params: { tenantCode: tenant }, body: candidate },
                 requestBody: candidate, responseType: true, maxAttempts: 1,
-                secureTransport: { required: true, allowInsecureLoopback: CONFIG.get('profileTenantProvisioning')?.allowInsecureLoopback === true },
+                secureTransport: { required: true },
                 followRedirects: false,
             };
             const logger = SERVICE.DefaultLoggerService;
             if (typeof logger?.runSensitiveOperation !== 'function') throw new Error();
             const response = await logger.runSensitiveOperation(invocation, () => SERVICE.DefaultModuleService.invokeModule(invocation));
-            const record = response?.result || response;
+            const record = confirmedModuleResponsePayload(response, 1);
+            if (record !== response && (response?.code !== 'SUC_PRFL_00000' || record !== response.result)) throw new Error();
             if (!record || record.code !== tenant || record.active !== true ||
                 !_.isEqual(record.properties?.database?.tenantNamespaceBindings?.[candidate.scopeKey], candidate.binding)) throw new Error();
             return record;

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nOtp/src/facade/DefaultOtpFacade
  * @description Coordinates facade-level delegation for nOtp default otp facade operations.
  * @layer facade
- * @owner nOtp
+ * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

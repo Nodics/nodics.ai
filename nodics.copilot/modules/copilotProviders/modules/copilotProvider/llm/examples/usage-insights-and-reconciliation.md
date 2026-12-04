@@ -104,9 +104,7 @@ copilot: {
 }
 ```
 
-This is an override fragment, not a full provider configuration. Existing provider,
-accounting, assignment and API opt-ins still apply. Do not copy defaults or
-credentials into customer code. Malformed reconciliation enablement fails closed.
+This extension enables receipt-backed recovery only. Provider admission, API exposure, active budget assignments, private storage and the independent reconciliation grant still apply. The owner rejects malformed enablement.
 
 8. Start acceptance with local Ollama. Verify receipt/ledger count parity for a
    successful call, then use controlled persistence fault injection to verify
@@ -202,8 +200,4 @@ review/confirmation, denial, missing evidence, offline behavior and ambiguous
 acknowledgements. Use `usage-recovery.visual.html` for synthetic desktop/mobile
 inspection, then perform separate authenticated runtime acceptance.
 
-Recurring/default allocation policy and superadmin delegation remain pending:
-the studied nSystem save path lacks scheduled activation, guarded revision
-updates and atomic policy audit. Extend that existing authority and its migration
-contract before exposing those administration controls; do not hide recurring
-configuration inside accounting-period journals.
+Enterprise administrators and super administrators use the [recurring budget commands](allocation-administration.md#recurring-budgets) to manage Enterprise pools and Employee assignments in Profile's resolved tenant. Current-period adjustments and reconciliation use their own grants and leave those recurring budget records intact.

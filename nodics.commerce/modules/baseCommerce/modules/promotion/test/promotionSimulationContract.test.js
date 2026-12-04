@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module promotion/test/promotionSimulationContract.test
+ * @description Exercises Promotion simulation and checks how the selected rules and priorities appear in its
+ *   explanation.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('assert');
 const simulation = require('../src/service/defaultPromotionSimulationService');
@@ -28,4 +37,24 @@ const couponMissing = simulation.simulate({ tenant: 't1', context: { subtotal: 1
 ]);
 assert.deepStrictEqual(couponMissing.selected, []);
 assert.strictEqual(couponMissing.explanation[0].reason, 'COUPON_REQUIRED');
+const exactPolicy = { code: 'exact', tenant: 't1', status: 'ACTIVE', conditions: { minimumSubtotal: '9999999999999999.02' },
+    budget: { spent: '9999999999999999.01', limit: '9999999999999999.02' } };
+const comparePolicy = (campaign, subtotal) => simulation.simulate({ tenant: 't1', context: { subtotal } }, [campaign]).explanation[0].reason;
+assert.equal(comparePolicy(exactPolicy, '9999999999999999.01'), 'MINIMUM_SUBTOTAL');
+assert.equal(comparePolicy(exactPolicy, '9999999999999999.02'), 'ELIGIBLE');
+assert.equal(comparePolicy({ ...exactPolicy, budget: { ...exactPolicy.budget, spent: exactPolicy.budget.limit } },
+    '9999999999999999.02'), 'BUDGET_EXHAUSTED');
+for (const bad of [undefined, null, '', 'bad', {}, false, NaN, Infinity, 2 ** 53]) {
+    assert.equal(comparePolicy(exactPolicy, bad), 'MINIMUM_SUBTOTAL');
+    assert.equal(comparePolicy({ ...exactPolicy, budget: { limit: bad } }, exactPolicy.conditions.minimumSubtotal), 'BUDGET_EXHAUSTED');
+}
+assert.equal(comparePolicy({ ...exactPolicy, conditions: { minimumSubtotal: 1e-7 }, budget: { limit: '1' } }, '0.0000001'), 'ELIGIBLE');
+const operands = [];
+const extension = { ...simulation, operand: function (value) {
+    operands.push(value);
+    return simulation.operand(value);
+} };
+assert.equal(extension.eligible({ status: 'ACTIVE', conditions: { minimumSubtotal: '4' } }, { subtotal: 5 }), 'ELIGIBLE');
+assert.deepEqual(operands, [5, '4']);
+
 console.log('Promotion simulation and explainability contract passed');

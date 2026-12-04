@@ -10,7 +10,6 @@
  */
 
 const _ = require('lodash');
-const util = require('util');
 
 /**
  * @module common/service/interceptor/DefaultInterceptorService
@@ -71,24 +70,28 @@ module.exports = {
     /**
      * Starts the interceptor update pipeline after a persisted interceptor change event.
      *
-     * @param {Object} interceptor Updated interceptor payload.
+     * @param {Object} request Generated System notification and original caller scope.
      * @returns {Promise<string>} Resolves when interceptor update processing completes.
      * @throws Rejects when update pipeline fails.
      */
-    handleInterceptorChangeEvent: function (interceptor) {
-        return new Promise((resolve, reject) => {
-            SERVICE.DefaultPipelineService.start('interceptorUpdatedPipeline', {
-                authData: request.authData,
-                tenant: request.tenant,
-                moduleName: request.moduleName,
-                event: request.event,
-                data: request.event.data
-            }, {}).then(success => {
-                resolve('Interceptor updated successfully');
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    handleInterceptorChangeEvent: async function (request) {
+        const owner = CONFIG.get('systemModuleName');
+        const tenant = CONFIG.get('defaultTenant');
+        const event = request?.event;
+        const data = event?.data;
+        const model = owner && tenant && NODICS.getModels(owner, tenant)?.InterceptorModel;
+        if (!model || event?.sourceName !== owner || event.target !== owner || event.tenant !== tenant ||
+            request.tenant !== tenant || (request.moduleName !== undefined && request.moduleName !== owner) ||
+            (request.authData?.tenant !== undefined && request.authData.tenant !== tenant) ||
+            !['interceptorSave', 'interceptorUpdated'].includes(event.event) || data?.schemaName !== 'interceptor' ||
+            data.modelName !== model.modelName || !['code', '_id'].includes(data.propertyName) ||
+            !Array.isArray(data.models) || !data.models.length || data.models.some(id => typeof id !== 'string' || !id)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Interceptor notification has no matching System tenant or model');
+        }
+        await SERVICE.DefaultPipelineService.start('interceptorUpdatedPipeline', {
+            authData: request.authData, tenant, moduleName: owner, event, data
+        }, {});
+        return 'Interceptor updated successfully';
     },
 
     /**
@@ -100,40 +103,28 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves after all interceptors execute.
      * @throws Rejects with enriched NodicsError containing interceptor layer context.
      */
-    executeInterceptors: function (interceptorList, request, response) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
+    executeInterceptors: async function (interceptorList, request, response) {
+        for (const interceptor of interceptorList || []) {
+            let serviceName;
+            let functionName;
             try {
-                if (interceptorList && interceptorList.length > 0) {
-                    let interceptor = interceptorList.shift();
-                    let serviceName = interceptor.handler.substring(0, interceptor.handler.indexOf('.'));
-                    let functionName = interceptor.handler.substring(interceptor.handler.indexOf('.') + 1, interceptor.handler.length);
-                    Promise.resolve(SERVICE[serviceName.toUpperCaseFirstChar()][functionName](request, response)).then(success => {
-                        _self.executeInterceptors(interceptorList, request, response).then(success => {
-                            resolve(success);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => reject(CLASSES.NodicsError.enrich(error, {
-                        layer: 'interceptor',
-                        handler: interceptor.handler,
-                        serviceName: serviceName,
-                        operation: functionName,
-                        tenant: request && request.tenant,
-                        moduleName: request && request.moduleName,
-                        schemaName: request && request.schemaModel && request.schemaModel.schemaName
-                    })));
-                } else {
-                    resolve(true);
-                }
+                const handler = interceptor.handler;
+                const separator = handler.indexOf('.');
+                serviceName = handler.substring(0, separator);
+                functionName = handler.substring(separator + 1);
+                await SERVICE[serviceName.toUpperCaseFirstChar()][functionName](request, response);
             } catch (error) {
-                reject(CLASSES.NodicsError.enrich(error, {
+                throw CLASSES.NodicsError.enrich(error, {
                     layer: 'interceptor',
-                    tenant: request && request.tenant,
-                    moduleName: request && request.moduleName,
-                    schemaName: request && request.schemaModel && request.schemaModel.schemaName
-                }));
+                    handler: interceptor?.handler,
+                    serviceName,
+                    operation: functionName,
+                    tenant: request?.tenant,
+                    moduleName: request?.moduleName,
+                    schemaName: request?.schemaModel?.schemaName
+                });
             }
-        });
+        }
+        return true;
     }
 };

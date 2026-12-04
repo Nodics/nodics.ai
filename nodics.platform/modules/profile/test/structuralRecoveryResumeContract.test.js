@@ -13,10 +13,11 @@
 "use strict";
 /**
  * @module profile/test/structuralRecoveryResumeContract
- * @description Covers reviewed structural crash resumption, original operation
- * fences, monotonic checkpoints and exact-state refusal. No runtime apply occurs.
+ * @description Covers reviewed structural crash resumption, original operation fences, monotonic checkpoints
+ *   and exact-state refusal. No runtime apply occurs.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

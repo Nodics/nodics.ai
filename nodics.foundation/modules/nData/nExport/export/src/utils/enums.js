@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/export/src/utils/enums.js
- * @description Provides shared export enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for export enumerations. This file contributes no entries.
+ * @layer config
  * @owner export
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

@@ -9,7 +9,13 @@
 
  */
 
-/** @module contactSubmission/service/DefaultContactSubmissionBackofficeCapabilityService @description Publishes the concrete contactSubmission-owned BackOffice capability projection. @layer service @owner contactSubmission */
+/**
+ * @module contactSubmission/service/DefaultContactSubmissionBackofficeCapabilityService
+ * @description Publishes the concrete contactSubmission-owned BackOffice capability projection.
+ * @layer service
+ * @owner contactSubmission
+ * @override A later active module can extend DefaultContactSubmissionBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "customer-engagement-contactSubmission",

@@ -15,7 +15,7 @@ const crypto = require('crypto');
  * @module nCache/cache/service/rate/DefaultRateLimitService
  * @description Enforces tenant-scoped operation limits through cache adapters that provide atomic bounded increments.
  * @layer service
- * @owner nCache/cache
+ * @owner cache
  * @override Customer modules may replace key derivation or limit behavior while preserving tenant isolation, atomicity, and fail-closed production semantics.
  */
 module.exports = {
@@ -27,10 +27,10 @@ module.exports = {
         const channel = SERVICE.DefaultCacheEngineService.getCacheEngine(moduleName, channelName);
         if (!channel) throw this.error('ERR_CACHE_00012');
 
-        const capabilities = channel.engineOptions && channel.engineOptions.capabilities || {};
-        const distributed = capabilities.distributed === true || channel.engineOptions && channel.engineOptions.distributed === true;
+        const capabilities = SERVICE.DefaultCacheConfigurationService.getEngineCapabilities(channel.engineOptions);
+        const distributed = capabilities.distributed === true;
         if (options.requireDistributed === true && !distributed) throw this.error('ERR_CACHE_00012');
-        if (capabilities.atomicBoundedIncrement !== true && channel.engineOptions.atomicBoundedIncrement !== true) {
+        if (capabilities.atomicBoundedIncrement !== true) {
             throw this.error('ERR_CACHE_00012');
         }
 
@@ -43,6 +43,11 @@ module.exports = {
             maximum: options.limit,
             ttl: options.windowSeconds
         });
+        if (typeof result?.allowed !== 'boolean' || result.maximum !== options.limit ||
+            !Number.isSafeInteger(result.value) ||
+            (result.allowed ? result.value < 1 || result.value > options.limit : result.value < options.limit)) {
+            throw this.error('ERR_CACHE_00012');
+        }
         if (!result.allowed) {
             const error = this.error('ERR_CACHE_00011');
             error.retryAfterSeconds = options.windowSeconds;
@@ -85,7 +90,7 @@ module.exports = {
         if (!options || !options.tenant || !options.capability || !options.operation || options.identity === undefined || options.identity === null) {
             throw this.error('ERR_CACHE_00009');
         }
-        if (!Number.isInteger(options.limit) || options.limit <= 0 || !Number.isInteger(options.windowSeconds) || options.windowSeconds <= 0) {
+        if (!Number.isSafeInteger(options.limit) || options.limit <= 0 || !Number.isSafeInteger(options.windowSeconds) || options.windowSeconds <= 0) {
             throw this.error('ERR_CACHE_00009');
         }
     },

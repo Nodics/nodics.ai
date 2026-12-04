@@ -9,15 +9,17 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteListingHandoff @description Tests actual proof, privacy, runtime admission and generated read boundaries through isolated owner transport; no installed services or writes. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteListingHandoff @description Tests actual proof, privacy, runtime admission and generated read boundaries through isolated owner transport; no installed services or writes. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test } = require("node:test"),
   assert = require("node:assert/strict"),
   lodash = require("lodash");
 const root = "../../../../../../";
 const handoff = require("../src/service/defaultEWasteListingHandoffService");
-const listing = require("../src/service/defaultEWasteListingService");
 const controller = require("../src/controller/defaultEWasteListingHandoffController");
 const sale = require("../src/service/defaultEWasteDigitalSaleService");
+const receiverApproval = require("./helpers/receiverApproval.cjs");
 const persistence = require(
   root +
     "nodics.waste/modules/wasteCore/src/service/defaultWastePersistenceService",
@@ -72,7 +74,7 @@ function fixture(t) {
       else global[k] = v;
   });
   global._ = lodash;
-  global.UTILS = { isBlank: lodash.isEmpty };
+  global.UTILS = { ...require(root + "nodics.foundation/modules/nDatabase/database/src/utils/utils"), isBlank: lodash.isEmpty };
   const config = {
     applicationCode: "partner",
     marketplace: {
@@ -166,17 +168,19 @@ function fixture(t) {
     },
     authoringContext: { catalogVersion: "catalog", locales: ["en"] },
   };
-  asset.metadata.listingIntent = listing.intent(
-    {
-      tenant: "t",
-      authData: { entCode: "customer-enterprise" },
-      idempotencyKey: "original",
-      payload: { rewardPrice: 6 },
-    },
-    { ...asset, revision: 4 },
+  // Existing persisted v2 record, independent of today's listing command and configuration.
+  asset.metadata.listingIntent = {
+    contractVersion: 2,
+    tenant: "t",
+    enterpriseCode: "customer-enterprise",
+    applicationCode: config.applicationCode,
+    assetCode: asset.code,
+    requestRevision: asset.revision,
     ownerRef,
-    "a".repeat(64),
-    {
+    listingKey: "a".repeat(64),
+    idempotencyKey: "original",
+    rewardPrice: 6,
+    policy: {
       storeCode: "store",
       catalogVersion: "catalog",
       priceBookCode: "book",
@@ -185,8 +189,15 @@ function fixture(t) {
       rewardSettlementPolicyCode: "reward",
       carbonSettlementPolicyCode: "carbon",
     },
-    context,
-  );
+    ...context,
+    priceRowIntent: {
+      code: "WASTE_PRICE_" + "a".repeat(64), priceBookCode: "book", currency: "POINTS", unitAmount: "6", minQuantity: "1",
+    },
+    productCommand: {
+      sourceRef: { module: "wasteCore", schema: "wasteAsset", code: asset.code }, ownerRef, biddingEnabled: true,
+      name: "Seller approved item", description: "Seller approved item", sample: false, idempotencyKey: "a".repeat(64),
+    },
+  };
   asset.metadata.listingIntent.policyPins = Object.fromEntries(
     Object.entries(require("./helpers/listingPolicyFixtures").rows()).map(
       ([schema, row]) => [
@@ -294,6 +305,8 @@ function fixture(t) {
       },
     },
   };
+  receiverApproval();
+  SERVICE.DefaultEWasteMarketplaceService = { readBinding: async () => config.marketplace };
   for (const schema of [
     "wasteAsset",
     "wasteSubmission",
@@ -376,11 +389,11 @@ function reconciliationFixture(t) {
     assert.equal(input.tenant, "t");
     if (f.state.beforeWrite) await f.state.beforeWrite(input);
     if (input.query.code !== f.asset.code || input.query.revision !== f.asset.revision)
-      return { code: "SUC_UPDATE", result: { matchedCount: 0 } };
+      return { code: "SUC_UPD_00000", result: { matchedCount: 0, modifiedCount: 0 } };
     assert.deepEqual(Object.keys(input.model).sort(), ["code", "metadata", "revision"]);
     Object.assign(f.asset, structuredClone(input.model), { revision: f.asset.revision + 1 });
     if (f.state.loseReply) throw Error("Lost response");
-    return { code: "SUC_UPDATE", result: { matchedCount: 1 } };
+    return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
   };
   f.http = (body) => {
     const r = f.human("review-centre");
@@ -659,6 +672,18 @@ test("deferred owner responses cannot survive authority, grant, config, selector
 });
 
 test("failed envelopes, duplicate generated identities and malformed Store evidence refuse", async (t) => {
+  const pristine = fixture(t).state.response;
+  for (const wrap of [good => ({ failed: true, data: good }), good => ({ data: good, result: good })]) {
+    const f = fixture(t);
+    f.state.response = wrap(pristine);
+    await assert.rejects(f.run());
+  }
+  for (const mutate of [(_, e) => { e.code = "SUC_SAVE_00000"; }, (_, e) => { e.failed = true; },
+      (command) => { command.query.code = "other"; }]) {
+    const f = fixture(t);
+    f.state.readHook = mutate;
+    await assert.rejects(f.run());
+  }
   for (const response of [
     { success: false },
     { code: "ERR_SYNTHETIC", data: {} },
@@ -903,7 +928,7 @@ test("default configuration is inert and a later-layer reader can narrow paging 
   const f = fixture(t);
   assert.equal(
     require("../config/properties").eWaste.marketplace.listingHandoff.enabled,
-    false,
+    null,
   );
   f.config.marketplace.listingHandoff.enabled = false;
   await assert.rejects(f.run());
@@ -953,7 +978,6 @@ test("actual Product source-evidence owner emits supported lifecycle states and 
               connectionType: "abstract",
               targetAuthority: { publication: "OPERATIONAL" },
               timeoutMs: 15000,
-              allowInsecureLoopback: false,
             },
           },
         }
@@ -1036,6 +1060,9 @@ test("actual Product source-evidence owner emits supported lifecycle states and 
     if (input.apiName === "/internal/stores/placement") {
       assert.equal(input.moduleName, "store");
       assert.equal(input.connectionName, "commerce");
+      assert.deepEqual(input.secureTransport, { required: true });
+      assert.equal(input.followRedirects, false);
+      assert.equal(input.rejectUnauthorized, true);
       assert.equal(input.header.Authorization, "Bearer synthetic-staged-token");
       assert.deepEqual(Object.keys(input.header).sort(), [
         "Authorization",
@@ -1175,6 +1202,11 @@ test("runtime listing presentation is admitted and allowlisted without owner rea
       controller.describe(r),
     );
   assert.equal(result.data.workspaceCode, "waste.listing");
+  const ownerView = defaults.waste.listingWorkspace.views["ewaste.listingRequests"];
+  assert.deepEqual(Object.keys(ownerView).sort(), [
+    "authoring", "labels", "mode", "ownerModule", "reconciliation", "states",
+  ]);
+  assert.deepEqual(Object.keys(result.data.presentation.labels).sort(), Object.keys(ownerView.labels).sort());
   assert.equal(result.data.viewCode, "ewaste.listingRequests");
   assert.equal(
     result.data.presentation.labels.title,
@@ -1187,15 +1219,15 @@ test("runtime listing presentation is admitted and allowlisted without owner rea
   assert.equal(f.state.calls.length, 0);
   assert.equal(f.state.reads.length, 0);
   r.authData.permissions = [];
-  assert.throws(() => handoff.describe(r));
+  await assert.rejects(handoff.describe(r));
   r.authData.permissions = ["waste.marketplace.moderate"];
   delete view.labels.refresh;
-  assert.throws(() => handoff.describe(r), {
+  await assert.rejects(handoff.describe(r), {
     code: "ERR_EWASTE_LISTING_OWNER_UNAVAILABLE",
   });
 });
 
-test("optional authoring copy projects exactly seven later-layer strings without action authority", (t) => {
+test("optional authoring copy projects exactly seven later-layer strings without action authority", async (t) => {
   const f = fixture(t),
     defaults = require("../config/properties"),
     get = CONFIG.get,
@@ -1223,7 +1255,7 @@ test("optional authoring copy projects exactly seven later-layer strings without
     privateUnknown: "PRIVATE_SENTINEL",
     actions: ["AUTHOR_PRODUCT"],
   };
-  const result = handoff.describe(f.human());
+  const result = await handoff.describe(f.human());
   assert.deepEqual(result.presentation.authoring, expected);
   assert.deepEqual(Object.keys(result.presentation).sort(), [
     "authoring",
@@ -1235,14 +1267,14 @@ test("optional authoring copy projects exactly seven later-layer strings without
   assert(!JSON.stringify(result).includes("AUTHOR_PRODUCT"));
   assert.equal(f.state.calls.length, 0);
   assert.equal(f.state.reads.length, 0);
-  assert.equal(defaults.eWaste.marketplace.listingHandoff.enabled, false);
+  assert.equal(defaults.eWaste.marketplace.listingHandoff.enabled, null);
   f.config.marketplace.listingHandoff.enabled = false;
-  assert.throws(() => handoff.describe(f.human()), {
+  await assert.rejects(handoff.describe(f.human()), {
     code: "ERR_EWASTE_LISTING_OWNER_UNAVAILABLE",
   });
 });
 
-test("absent authoring copy preserves read-only presentation and moderator admission", (t) => {
+test("absent authoring copy preserves read-only presentation and moderator admission", async (t) => {
   const f = fixture(t),
     defaults = require("../config/properties"),
     get = CONFIG.get,
@@ -1253,21 +1285,21 @@ test("absent authoring copy preserves read-only presentation and moderator admis
     key === "waste"
       ? { listingWorkspace: { views: { "ewaste.listingRequests": view } } }
       : get(key);
-  const current = handoff.describe(f.human()).presentation;
+  const current = (await handoff.describe(f.human())).presentation;
   delete view.authoring;
-  assert.deepEqual(handoff.describe(f.human()).presentation, {
+  assert.deepEqual((await handoff.describe(f.human())).presentation, {
     labels: current.labels,
     states: current.states,
     reconciliation: current.reconciliation,
   });
   const denied = f.human();
   denied.authData.permissions = [];
-  assert.throws(() => handoff.describe(denied));
+  await assert.rejects(handoff.describe(denied));
   assert.equal(f.state.calls.length, 0);
   assert.equal(f.state.reads.length, 0);
 });
 
-test("present authoring copy uses the same complete bounded string validation as labels and states", (t) => {
+test("present authoring copy uses the same complete bounded string validation as labels and states", async (t) => {
   const f = fixture(t),
     defaults = require("../config/properties"),
     get = CONFIG.get,
@@ -1283,7 +1315,7 @@ test("present authoring copy uses the same complete bounded string validation as
   for (const key of Object.keys(original)) {
     view.authoring = { ...original, [key]: "x".repeat(500) };
     assert.equal(
-      handoff.describe(f.human()).presentation.authoring[key].length,
+      (await handoff.describe(f.human())).presentation.authoring[key].length,
       500,
     );
     for (const invalid of [
@@ -1299,19 +1331,19 @@ test("present authoring copy uses the same complete bounded string validation as
       "private\u007fvalue",
     ]) {
       view.authoring = { ...original, [key]: invalid };
-      assert.throws(() => handoff.describe(f.human()), unavailable, key);
+      await assert.rejects(handoff.describe(f.human()), unavailable, key);
     }
     view.authoring = { ...original };
     delete view.authoring[key];
-    assert.throws(() => handoff.describe(f.human()), unavailable, key);
+    await assert.rejects(handoff.describe(f.human()), unavailable, key);
   }
   view.authoring = null;
-  assert.throws(() => handoff.describe(f.human()), unavailable);
+  await assert.rejects(handoff.describe(f.human()), unavailable);
   assert.equal(f.state.calls.length, 0);
   assert.equal(f.state.reads.length, 0);
 });
 
-test("optional reconciliation copy is bounded, allowlisted and never grants withdrawal authority", t => {
+test("optional reconciliation copy is bounded, allowlisted and never grants withdrawal authority", async t => {
   const f = fixture(t), defaults = require("../config/properties"), get = CONFIG.get;
   const view = structuredClone(defaults.waste.listingWorkspace.views["ewaste.listingRequests"]);
   const keys = ["inspectLabel", "withdrawLabel", "reasonLabel", "confirmLabel",
@@ -1325,32 +1357,32 @@ test("optional reconciliation copy is bounded, allowlisted and never grants with
   assert.equal(defaults.eWaste.marketplace.listingHandoff.reconciliation.enabled, false);
   const expected = Object.fromEntries(keys.map(key => [key, "Custom " + key]));
   view.reconciliation = { ...expected, canWithdraw: true, privateUnknown: "PRIVATE_SENTINEL" };
-  const presentation = handoff.describe(f.human()).presentation;
+  const presentation = (await handoff.describe(f.human())).presentation;
   assert.deepEqual(presentation.reconciliation, expected);
   assert(!JSON.stringify(presentation).includes("PRIVATE_SENTINEL"));
   assert(!JSON.stringify(presentation).includes("canWithdraw"));
   delete view.reconciliation;
   const { reconciliation, ...without } = presentation;
-  assert.deepEqual(handoff.describe(f.human()).presentation, without);
+  assert.deepEqual((await handoff.describe(f.human())).presentation, without);
   const unavailable = { code: "ERR_EWASTE_LISTING_OWNER_UNAVAILABLE" };
   for (const key of keys) {
     view.reconciliation = { ...expected, [key]: "x".repeat(500) };
-    assert.equal(handoff.describe(f.human()).presentation.reconciliation[key].length, 500);
+    assert.equal((await handoff.describe(f.human())).presentation.reconciliation[key].length, 500);
     for (const invalid of [undefined, null, false, 7, {}, "", "  ", "x".repeat(501), "bad\u0000text", "bad\u007ftext"]) {
       view.reconciliation = { ...expected, [key]: invalid };
-      assert.throws(() => handoff.describe(f.human()), unavailable, key);
+      await assert.rejects(handoff.describe(f.human()), unavailable, key);
     }
     view.reconciliation = { ...expected };
     delete view.reconciliation[key];
-    assert.throws(() => handoff.describe(f.human()), unavailable, key);
+    await assert.rejects(handoff.describe(f.human()), unavailable, key);
   }
   for (const invalid of [null, false, [], "copy"]) {
     view.reconciliation = invalid;
-    assert.throws(() => handoff.describe(f.human()), unavailable);
+    await assert.rejects(handoff.describe(f.human()), unavailable);
   }
   view.reconciliation = expected;
   const denied = f.human(); denied.authData.permissions = [];
-  assert.throws(() => handoff.describe(denied));
+  await assert.rejects(handoff.describe(denied));
   assert.equal(f.state.calls.length, 0);
   assert.equal(f.state.reads.length, 0);
 });

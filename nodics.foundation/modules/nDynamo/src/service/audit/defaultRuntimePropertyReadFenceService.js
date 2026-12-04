@@ -12,6 +12,7 @@
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
 const crypto = require('node:crypto');
+const { generatedRevisionUpdateCount } = require('../../../../nDatabase/database/src/utils/utils');
 
 /** @module dynamo/service/audit/DefaultRuntimePropertyReadFenceService
  * @description Holds an existing committed tenant-property revision for one explicitly admitted framework operation through generated CAS, without another settings store.
@@ -62,24 +63,7 @@ module.exports = {
     },
     /** Requires exactly one acknowledged atomic match with no contradictory failure details. @param {Object} response Generated result. @returns {void} Throws when uncertain. */
     acknowledge: function (response) {
-        const result = response?.result;
-        if (
-            !/^SUC_/.test(response?.code || '') ||
-            response.error ||
-            response.success === false ||
-            response.acknowledged === false ||
-            (response.errors !== undefined &&
-                (!Array.isArray(response.errors) || response.errors.length)) ||
-            !result ||
-            Array.isArray(result) ||
-            result.error ||
-            result.success === false ||
-            (result.errors !== undefined &&
-                (!Array.isArray(result.errors) || result.errors.length)) ||
-            result.acknowledged === false ||
-            result.matchedCount !== 1
-        )
-            this.fail();
+        if (generatedRevisionUpdateCount(response) !== 1) this.fail();
     },
     /** Acquires one new fence only at the previously reviewed committed revision; existing fences never expire or replay implicitly. @param {Object} request Trusted owner. @param {Object} intent Owner, operation and revision. @returns {Promise<Object>} Private opaque-token receipt; consumer must keep it out of browser/model/log output. */
     acquire: async function (request, intent) {

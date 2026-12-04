@@ -9,12 +9,44 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationManifestContract.test
+ * @description Checks compilation and transport of the CMS publication manifest and its ordered dependency
+ *   records.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Validates exact-version CMS dependency, immutable manifest, Online pointer, delivery, and rollback contracts. */
 const assert = require('assert');
 const schemas = require('../src/schemas/schemas').cms;
 const properties = require('../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService').resolve(
     require('../config/properties'), {}, { readRuntimeProperty: () => 'STAGED' });
 const routes = require('../src/router/routers').cms;
+
+// The new reviewer contract applies to new immutable definitions. Retained tasks replay their original bytes.
+{
+    const manifest = require('../data/manifest.json');
+    const predecessor = manifest.retainedRoots['init-v001'].sections.cmsPublicationApproval;
+    const successor = manifest.sections.cmsPublicationApproval;
+    const path = require('node:path');
+    const dataRoot = path.resolve(__dirname, '../data');
+    const releaseOwner = require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService');
+    releaseOwner.validateRetainedRoots(dataRoot, manifest);
+    const [originalPath] = Object.keys(predecessor.files);
+    const [successorPath] = Object.keys(successor.files);
+    const original = require(path.join(dataRoot, originalPath)).definitions[0];
+    const current = require(path.join(dataRoot, successorPath)).definitions[0];
+    assert.strictEqual(predecessor.version, '0.0.1');
+    assert.strictEqual(predecessor.files[originalPath], '79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e');
+    assert.ok(!Object.hasOwn(original.policy, 'actorPolicy'));
+    assert.deepStrictEqual(current.graph, original.graph);
+    assert.deepStrictEqual(current.policy, {
+        ...original.policy,
+        actorPolicy: { permission: original.policy.taskPermission, enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' }
+    });
+}
 
 class NodicsError extends Error {
     constructor(code, message) { super(message || code); this.code = code; }
@@ -23,6 +55,7 @@ global.CLASSES = { NodicsError: NodicsError };
 global._ = require('lodash');
 global.CONFIG = { get: key => {
     if (key === 'cms') return properties.cms;
+    if (key === 'wcmsExperience') return require('../../wcmsExperience/config/properties').wcmsExperience;
     if (key === 'runtimeRole') return { code: 'RENAMED_CONTENT', publication: properties.cms.publication.runtimeRole };
 } };
 
@@ -113,8 +146,8 @@ const transactionContexts = [];
 const generated = list => ({
     get: async request => {
         let matched = list.filter(item => matches(item, request.query));
-        let limit = request.searchOptions && (request.searchOptions.limit || request.searchOptions.pageSize) || 10;
-        return { result: matched.slice(0, Number(limit)) };
+        let limit = request.searchOptions && request.searchOptions.pageSize || 10;
+        return { code: 'SUC_FIND_00000', count: matched.length, result: matched.slice(0, Number(limit)) };
     },
     save: async request => {
         if (request.transactionContext) transactionContexts.push(request.transactionContext);
@@ -631,7 +664,7 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
         ...require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService'),
         invokeModule: async options => {
             transportDescriptor = options;
-            return options.responseSelector({ result: { version: 'target-v1' } });
+            return options.responseSelector({ code: 'SUC_SYS_00000', result: { version: 'target-v1' } });
         }
     };
     global.NODICS = { isModuleActive: name => name === 'cms', getInternalAuthToken: () => undefined };

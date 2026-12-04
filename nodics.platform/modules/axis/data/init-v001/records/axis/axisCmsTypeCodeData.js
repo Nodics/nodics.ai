@@ -134,7 +134,7 @@ module.exports = withAxisOwnership({
     "record10": {
         "code": "axisAssistantWorkspaceComponentType",
         "kind": "COMPONENT",
-        "contractVersion": 0,
+        "contractVersion": 1,
         "propertySchema": {
             "title": "string",
             "welcomeMessage": "string",
@@ -172,7 +172,14 @@ module.exports = withAxisOwnership({
             "cachedTokensLabel": "string",
             "reasoningTokensLabel": "string",
             "embeddingTokensLabel": "string",
-            "reconciliationLabel": "string"
+            "reconciliationLabel": "string",
+            "knowledgeTitle": "string",
+            "knowledgeSourcesLabel": "string",
+            "knowledgeChunksLabel": "string",
+            "knowledgeLastRefreshLabel": "string",
+            "knowledgeRefreshLabel": "string",
+            "knowledgeRefreshingLabel": "string",
+            "knowledgeUnavailableLabel": "string"
         },
         "active": true
     },

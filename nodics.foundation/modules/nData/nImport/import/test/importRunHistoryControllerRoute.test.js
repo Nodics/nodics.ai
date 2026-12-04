@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/importRunHistoryControllerRoute.test
+ * @description Verifies filter mapping and run identity from the history routes into the import controller.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const { assertRouteContracts } = require('../../../../nRouter/test/routerContractTestUtils');
 
@@ -82,7 +89,19 @@ const schemas = require('../src/schemas/schemas');
     );
     assert(schemas.import.importRun.model);
     assert(schemas.import.importRun.service.enabled);
-    assert(schemas.import.importRun.router.enabled);
+    assert.strictEqual(schemas.import.importRun.router.enabled, false);
+    const router = require('../../../../nRouter/src/service/router/defaultRouterService');
+    const runtime = Object.getOwnPropertyDescriptor(global, 'NODICS');
+    try {
+        global.NODICS = { getModules: () => ({ import: { rawSchema: schemas.import } }) };
+        router.registerRuntimeSchemaRoutes.call({
+            isLocalActiveModule: name => name === 'import',
+            prepareDefaultRouter() { assert.fail('Import storage does not register generic record routes'); },
+        }, 'import', 'importRun');
+    } finally {
+        if (runtime) Object.defineProperty(global, 'NODICS', runtime);
+        else delete global.NODICS;
+    }
     assert.strictEqual(schemas.import.importRun.definition.runId.required, true);
     assert.strictEqual(schemas.import.importRun.definition.summary.type, 'object');
 
@@ -105,6 +124,7 @@ const schemas = require('../src/schemas/schemas');
     });
 
     let detailRequest = {
+        runId: 'unbound-request-id',
         httpRequest: {
             params: {
                 runId: 'importRun_sample_1'

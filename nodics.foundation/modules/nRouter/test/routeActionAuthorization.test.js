@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module router/test/routeActionAuthorization.test
+ * @description Verifies a route action admits the original authenticated credential before the request pipeline continues.
+ * @layer test
+ * @owner router
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 let routeActionAuthorization = {
@@ -94,6 +101,12 @@ routeActionAuthorization = {
     strict: false,
     groupPermissions: {}
 };
+for (const strict of [undefined, null, 'off']) {
+    routeActionAuthorization.strict = strict;
+    const result = executeCheckAccess(createRequest({ permission: 'runtime.config.request.approve', permissions: [] }));
+    assert.strictEqual(result.success, false);
+}
+routeActionAuthorization.strict = false;
 let backwardCompatible = executeCheckAccess(createRequest({
     permission: 'runtime.config.request.approve',
     permissions: []
@@ -247,6 +260,30 @@ let configuredPermissionGranted = executeCheckAccess({
 });
 assert.strictEqual(configuredPermissionGranted.success, true, 'Configured route permission should resolve from layered properties');
 
+// Real per-tenant layering must preserve the exact signed runtime requirement.
+{
+    const registry = require('../../nConfig/bin/config');
+    const original = global.CONFIG;
+    const effective = new registry();
+    effective.setProperties({ selection: { grant: 'scope.base' }, routeActionAuthorization: { enabled: true, strict: true } });
+    effective.setProperties({ selection: { grant: 'scope.partner' } }, 'partner');
+    effective.setProperties({ selection: {} }, 'incomplete');
+    global.CONFIG = effective;
+    try {
+        const can = (tenant, permissions, extra = {}, router = { permissionConfig: 'selection.grant' }) =>
+            service.hasRoutePermission({ tenant, authData: { tenant, permissions, ...extra }, router });
+        assert.equal(can('partner', ['scope.partner']), true);
+        assert.equal(can('partner', ['scope.base']), false);
+        assert.equal(can('incomplete', ['scope.base']), false);
+        assert.equal(can('remote', ['scope.base']), true);
+        assert.equal(can('partner', ['scope.partner'], { runtimeScope: {} }), false);
+        assert.equal(can('partner', ['scope.partner', 'scope.base'], { runtimeScope: {} }), true);
+        assert.equal(can('partner', ['scope.partner'], { tenant: 'another' }), false);
+        assert.equal(can('partner', ['scope.partner'], {}, { permissionConfig: ['selection.grant', 'selection.absent'] }), false);
+        assert.equal(can('partner', [], {}, {}), true);
+    } finally { global.CONFIG = original; }
+}
+
 let configuredPermissionDenied = executeCheckAccess({
     authData: {
         entCode: 'defaultEnterprise',
@@ -278,7 +315,6 @@ let missingTokenTypeDenied = executeCheckAccess(createRequest({
 }));
 assert.strictEqual(missingTokenTypeDenied.success, false, 'Service-only routes must fail closed when token type is absent');
 
-let capturedAuthorizedRequest;
 global.UTILS = {
     getUserGroupCodes: function (groups) {
         return groups.map(group => group.code);
@@ -287,36 +323,35 @@ global.UTILS = {
         return groups.reduce((permissions, group) => permissions.concat(group.permissions || []), []);
     }
 };
-global.SERVICE = {
-    DefaultAuthorizationProviderService: {
-        authorizeAPIKey: function () {
-            return {
-                then: function (resolve) {
-                    resolve({
-                        enterprise: { code: 'defaultEnterprise', tenant: { code: 'default' } },
-                        person: {
-                            userGroups: [{ code: 'serviceAccountUserGroup', permissions: ['auth.internal.token.read'] }],
-                            apiKeyScopes: []
-                        }
-                    });
-                    return { catch: function () {} };
-                }
-            };
-        }
+require('node:test').test('actual original credential receipts precede admission and pipeline continuation', async t => {
+    const existing = Object.getOwnPropertyDescriptor(global, 'SERVICE');
+    t.after(() => { if (existing) Object.defineProperty(global, 'SERVICE', existing); else delete global.SERVICE; });
+    const principal = { enterprise: { code: 'defaultEnterprise', tenant: { code: 'default' } },
+        person: { userGroups: [{ code: 'serviceAccountUserGroup', permissions: ['auth.internal.token.read'] }], apiKeyScopes: [] } };
+    const claims = { tenant: 'default', entCode: principal.enterprise.code };
+    const auth = { authorizeAPIKey: async () => principal, authorizeToken: async () => ({ code: 'SUC_SYS_00000', result: claims }) };
+    global.SERVICE = { DefaultAuthorizationProviderService: auth };
+    const advance = { nextSuccess: r => r.authData, error: (_r, _s, error) => { throw error; } };
+    const captured = await service.authorizeAPIKey({ apiKey: 'fixture' }, {}, advance);
+    assert.deepEqual(captured.permissions, ['auth.internal.token.read']);
+    assert.deepEqual(captured.apiKeyScopes, []);
+    assert.equal(await service.authorizeAuthToken({ authToken: 'fixture' }, {}, advance), claims);
+    const observer = new Error('completion failed');
+    for (const [method, input] of [['authorizeAPIKey', { apiKey: 'fixture' }], ['authorizeAuthToken', { authToken: 'fixture' }]]) {
+        let again = 0;
+        await assert.rejects(service[method](input, {}, { nextSuccess() { throw observer; }, error() { again++; } }), e => e === observer);
+        assert.equal(again, 0);
     }
-};
-service.authorizeAPIKey({ apiKey: 'bootstrap-key' }, {}, {
-    nextSuccess: function (request) {
-        capturedAuthorizedRequest = request;
-    },
-    error: function (request, response, error) {
-        throw error;
+    for (const receipt of [{ ...principal, failed: true }, { ...principal, tenant: 'foreign' }]) {
+        auth.authorizeAPIKey = async () => receipt;
+        await assert.rejects(service.authorizeAPIKey({ apiKey: 'fixture' }, {}, advance));
+    }
+    for (const receipt of [{ code: 'SUC_SYS_00000', result: claims, failed: true },
+        { code: 'SUC_SYS_00000', result: claims, data: claims }, { code: 'ERR_AUTH_00001', result: claims }]) {
+        auth.authorizeToken = async () => receipt;
+        await assert.rejects(service.authorizeAuthToken({ authToken: 'fixture' }, {}, advance));
     }
 });
-assert.deepStrictEqual(capturedAuthorizedRequest.authData.permissions, ['auth.internal.token.read'],
-    'API-key authorization should preserve group-derived permissions when apiKeyScopes is an empty array');
-assert.deepStrictEqual(capturedAuthorizedRequest.authData.apiKeyScopes, [],
-    'API-key scopes should remain separately visible for diagnostics and policy checks');
 
 let accessGroupDenied = executeCheckAccess(createRequest({
     userGroups: ['runtimeApproverGroup'],

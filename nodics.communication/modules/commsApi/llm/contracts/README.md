@@ -224,13 +224,15 @@ customisation must retain the allowlist, truthful result and no-fallback invaria
 ## Durable source delivery acceptance
 
 `acceptance:communication-source-delivery` is the Comms API-owned live evidence
-runner. Reusable command registration, timeout and polling defaults belong in
-this module's `config/properties.js`. A consuming project supplies reviewed
-delivery, retry and suppression commands as an acceptance selection; it must not
-copy defaults or commit credentials. The runner uses only the secured request,
-retry and source-scoped inspection APIs. Exact replay must retain the same intent
-and revision, suppression must record `SUPPRESSED` without an attempt, and retry
-must advance the existing intent's attempt and revision.
+runner. Comms API registers the command in `config/properties.js`. The runner
+owns request and retry time limits and its retry polling margin. Explicit
+`policy` values override those defaults within the existing command bounds.
+A consuming project supplies reviewed delivery, retry and suppression commands
+as an acceptance selection and provides credentials through the signed service
+session. The runner uses the secured request, retry and source-scoped
+inspection APIs. Exact replay retains the same intent and revision.
+Suppression records `SUPPRESSED` without an attempt. Retry advances the existing
+intent's attempt and revision.
 
 The exercise phase intentionally reports that restart inspection remains due.
 After restarting the Communication runtime, run the inspect phase with the same

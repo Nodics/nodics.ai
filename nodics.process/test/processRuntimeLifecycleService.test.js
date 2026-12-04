@@ -19,6 +19,11 @@
  * @override Customer process overlays may customize assignment or execution policy while preserving published-version runtime ownership and transition validation.
  */
 const assert = require("assert");
+const Nodics = require("../../nodics.foundation/modules/nConfig/bin/nodics");
+const processModule = require("../package.json");
+
+global.NODICS = new Nodics();
+NODICS.addRawModules({ [processModule.name]: { name: processModule.name, metaData: processModule } });
 
 global.CONFIG = {
   get: function (key) {
@@ -55,17 +60,19 @@ function matches(model, query) {
   });
 }
 
-function createGeneratedService(store) {
+function createGeneratedService(store, databaseIdentity = false) {
   return {
     get: async function (request) {
       return {
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: store.filter((item) => matches(item, request.query)).map(clone),
       };
     },
     save: async function (request) {
-      store.push(clone(request.model));
-      return { code: "SUC_DBS_00000", result: clone(request.model) };
+      const row = clone(request.model);
+      if (databaseIdentity) row._id = "audit-" + String(store.length + 1);
+      store.push(row);
+      return { code: "SUC_SAVE_00000", result: clone(row) };
     },
     update: async function (request) {
       let update = (request.model && request.model.$set) || request.model || {};
@@ -77,9 +84,9 @@ function createGeneratedService(store) {
         }
       });
       return {
-        code: "SUC_DBS_00000",
+        code: "SUC_UPD_00000",
         acknowledged: true,
-        result: { acknowledged: true, matchedCount: count, n: count },
+        result: { acknowledged: true, matchedCount: count, modifiedCount: count },
       };
     },
   };
@@ -198,7 +205,7 @@ global.SERVICE = {
   DefaultProcessDefinitionVersionService: createGeneratedService(versions),
   DefaultProcessInstanceService: createGeneratedService(instances),
   DefaultProcessTaskService: createGeneratedService(tasks),
-  DefaultProcessAuditEventService: createGeneratedService(auditEvents),
+  DefaultProcessAuditEventService: createGeneratedService(auditEvents, true),
   DefaultProcessIncidentService: createGeneratedService(incidents),
   DefaultProcessTriggerService: createGeneratedService(triggers),
   DefaultProcessOperationsInspectionService: require("../modules/workflow/src/service/operation/defaultProcessOperationsInspectionService"),

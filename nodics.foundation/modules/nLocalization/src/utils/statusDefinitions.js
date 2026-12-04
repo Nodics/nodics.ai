@@ -12,7 +12,7 @@
 /**
  * @module nLocalization/src/utils/statusDefinitions
  * @description Stable errors for locale, context, and provider-neutral authority failures.
- * @layer definition
+ * @layer config
  * @owner nLocalization
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */

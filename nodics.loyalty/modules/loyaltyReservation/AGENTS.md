@@ -24,3 +24,10 @@ Protected auction reservations persist expiresAt:null. Keep the schema BSON unio
 Optional is not nullable. Wallet's private hold admission remains mandatory; this
 schema declaration grants no caller protected-hold authority. Preserve the real
 save-initializer/BSON regression in loyaltyWallet/test/loyaltyAuctionFunds.test.js.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.loyaltyReservation.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

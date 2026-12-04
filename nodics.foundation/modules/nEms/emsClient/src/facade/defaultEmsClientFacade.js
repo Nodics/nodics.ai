@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nEms/emsClient/src/facade/defaultEmsClientFacade
  * @description Coordinates facade-level delegation for nEms default ems client facade operations.
  * @layer facade
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

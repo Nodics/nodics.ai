@@ -22,6 +22,41 @@ Communication renders and transports; this domain retains business decisions.
 - Restrictive moderation requires a policy reason and negative sentiment alone is prohibited as a rejection, hiding, or quarantine reason.
 - Incentive, sampling, insider/material relationship, guest, purchase, imported, and AI-assistance evidence remains explicit and versioned.
 - Archived CRES sources are read-only migration evidence. Mapping is dry-run/cutover, idempotent, hash-checked, reconcilable, and rollback-evidenced; dual-write defaults off.
-- Aggregates, helpfulness, public review projections, solicitation, and syndication remain later-phase behavior.
+- Signed submissions respect the owner’s allowed target types, rating bounds and independent rating-only/text-only selections. An existing CRES record keeps its historical content format during mapping and replay.
+- Moderation records hold their actual reasons. The restrictive-action reason requirement, sentiment protection, and duplicate-open abuse report check always apply. Authenticity evidence supplies its own provenance and policy version. CRES migration derives its mode from the approved execution path and preserves the source identity.
+- Published projections and helpfulness use the existing approved receiver scope. An explicit public-experience denial is honored. Page sizes, supported sorting and gallery limits belong to the review projection owner. A disabled public read does not suppress withdrawal or recovery. Solicitation and syndication retain independent admission. Each new syndicated import requires the license and disclosure fields defined by the owner schema before quarantine. The Google reference descriptor reads the effective owner settings and never enables import by itself.
+- Signed-in customer routes accept submissions and withdrawals. Guest verification, order-level uniqueness, a review editing window, response notification delivery and a projection cache do not have dedicated enablement settings in this module.
 - Later layers customize through governed configuration and loader-visible overrides without editing this framework package.
 - Security, tenant isolation, audit, failure/recovery, and generated-artifact tests are mandatory when implementation begins.
+
+## Receiver contribution defaults
+
+customerReview owns the complete reusable section lists at `data.dataReleases.contributionDefaults.customerReview.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Reviewed activation
+
+The CustomerReview owner separates public and signed operation activation in
+private receiver records. The public reader reuses the current nRouter
+Enterprise and its exact tenant. It never creates an authenticated principal.
+Signed paths retain the original token, tenant, permission and business checks.
+Only an exact `ENABLED` entry in the selected approved scope activates the
+capability. Revoked or invalid records refuse. The neutral Framework default
+leaves first use disabled until a reviewed adoption. Explicit false still
+denies. An explicitly enabled existing deployment can proceed only after
+acknowledged absence until it adopts its exact decisions. Retained records
+and purpose-bound privacy operations preserve their existing ownership.

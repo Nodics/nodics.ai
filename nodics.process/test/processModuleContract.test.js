@@ -13,9 +13,11 @@
 
 /**
  * @module nodics.process/test/processModuleContract
- * @description Protects the initial Process functional module metadata, Axis navigation contract, and visual-designer safety defaults.
+ * @description Protects the initial Process functional module metadata, Axis navigation contract, and
+ *   visual-designer safety defaults.
  * @layer test
  * @owner nodics.process
+ * @override Extend the nodics.process test fixtures and expectations when this owner contract changes.
  */
 const assert = require("assert");
 const fs = require("fs");
@@ -29,7 +31,6 @@ const workflowPackage = require("../modules/workflow/package.json");
 const capability =
   require("../modules/workflow/src/service/defaultWorkflowBackofficeCapabilityService").getCapability();
 const rootDir = path.resolve(__dirname, "..");
-const frameworkRootDir = path.resolve(rootDir, "..");
 
 /**
  * Resolves a path under nodics.process.
@@ -43,7 +44,7 @@ function processPath(...segments) {
 
 assert.deepStrictEqual(
   packageJson.nodics.extends,
-  ["nodics.foundation"],
+  ["foundation"],
   "nodics.process must extend nodics.foundation directly",
 );
 assert.strictEqual(
@@ -105,50 +106,25 @@ assert(
     `Expected process artifact to exist under correct workflow module: ${relativePath}`,
   );
 });
-[
-  "ProcessDefinition",
-  "ProcessDefinitionVersion",
-  "ProcessInstance",
-  "ProcessTask",
-  "ProcessTrigger",
-  "ProcessIncident",
-  "ProcessAuditEvent",
-].forEach((schemaName) => {
-  [
-    path.join(
-      frameworkRootDir,
-      "nodics.foundation/modules/nService/src/service/gen/Default" +
-        schemaName +
-        "Service.js",
-    ),
-    path.join(
-      frameworkRootDir,
-      "nodics.foundation/modules/nFacade/src/facade/gen/Default" +
-        schemaName +
-        "Facade.js",
-    ),
-    path.join(
-      frameworkRootDir,
-      "nodics.foundation/modules/nController/src/controller/gen/Default" +
-        schemaName +
-        "Controller.js",
-    ),
-  ].forEach((generatedPath) => {
-    const source = fs.readFileSync(generatedPath, "utf8");
-    assert(
-      !source.includes("flowSchema") &&
-        !source.includes("flowApi") &&
-        !source.includes("flowCore"),
-      "Generated Process artifacts must not reference removed flow* modules: " +
-        generatedPath,
-    );
-    assert(
-      source.includes("@owner workflow") ||
-        source.includes("request.moduleName || 'workflow'"),
-      "Generated Process artifacts must be owned by the workflow module: " +
-        generatedPath,
-    );
-  });
+const verifyGeneratedRuntime = require("../../nodics.foundation/modules/nTooling/test/helpers/generatedRuntime.cjs");
+verifyGeneratedRuntime({
+  moduleRoots: ["nodics.process"],
+  activeModules: ["workflow"],
+  role: "process",
+  schemas: {},
+  layers: ["service", "facade", "controller"],
+}, receiver => {
+  for (const schema of ["ProcessDefinition", "ProcessDefinitionVersion", "ProcessInstance", "ProcessTask",
+    "ProcessTrigger", "ProcessIncident", "ProcessAuditEvent"]) {
+    for (const layer of ["service", "facade", "controller"]) {
+      const suffix = layer[0].toUpperCase() + layer.slice(1);
+      const generatedPath = path.join(receiver, "src", layer, "gen", "Default" + schema + suffix + ".js");
+      const source = fs.readFileSync(generatedPath, "utf8");
+      assert(!/flowSchema|flowApi|flowCore/.test(source), "Retired Flow reference in " + generatedPath);
+      assert(source.includes("@owner workflow") || source.includes("request.moduleName || 'workflow'"),
+        "Wrong generated Process owner in " + generatedPath);
+    }
+  }
 });
 assert.strictEqual(
   capability.capabilityId,
@@ -184,14 +160,9 @@ assert(
   "process navigation must stay in the Process and Automations group",
 );
 assert.strictEqual(
-  properties.process.designer.enabled,
-  false,
-  "visual designer must stay disabled until process validation and persistence APIs exist",
-);
-assert.strictEqual(
-  properties.process.designer.provider,
-  "NODICS_NATIVE_GRAPH",
-  "initial designer provider must prefer the Nodics-native graph contract",
+  capability.navigation.find((item) => item.id === "process-designer").featureState,
+  "PREVIEW",
+  "Process Designer readiness comes from its capability metadata",
 );
 
 const cronCoreRelease = require("../modules/cronjob/data/manifest.json")

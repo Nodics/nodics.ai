@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module cronjob/service/node/DefaultCronJobNodeUpHandlerService
@@ -70,7 +69,7 @@ module.exports = {
      * @returns {void}
      */
     shutdownResponsibilities: function (request, response, process) {
-        this.removeRemoteJobs(NODICS.getActiveTenants(), request.remoteData).then(success => {
+        this.removeRemoteJobs(NODICS.getActiveTenants(), request.remoteData, request.remoteNode).then(success => {
             process.nextSuccess(request, response);
         }).catch(error => {
             process.error(request, response, error);
@@ -82,29 +81,18 @@ module.exports = {
      *
      * @param {string[]} tenants Tenants to process.
      * @param {Object} remoteData Job-code map by tenant.
+     * @param {string} remoteNode Original runtime placement returning to service.
      * @returns {Promise<boolean>} Resolves after temporary jobs are removed.
      */
-    removeRemoteJobs: function (tenants, remoteData) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (tenants && tenants.length > 0) {
-                let tenant = tenants.shift();
-                let jobCodes = remoteData[tenant];
-                SERVICE.DefaultCronJobService.removeJob({
-                    tenant: tenant,
-                    jobCodes: jobCodes
-                }).then(success => {
-                    _self.removeRemoteJobs(tenants, remoteData).then(success => {
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            } else {
-                resolve(true);
+    removeRemoteJobs: async function (tenants, remoteData, remoteNode) {
+        if (!remoteNode || remoteNode === CONFIG.get('nodeId')) throw new CLASSES.NodicsError('ERR_JOB_00003', 'Invalid returning node');
+        const runtime = SERVICE.DefaultCronJobService.getCronJobRuntimeService();
+        for (const tenant of tenants) {
+            if (!Object.hasOwn(remoteData, tenant)) continue;
+            for (const code of remoteData[tenant]) {
+                if (runtime.isTemporaryJob(tenant, code, remoteNode)) await runtime.removeJob(tenant, code);
             }
-        });
+        }
+        return true;
     }
 };

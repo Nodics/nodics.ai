@@ -11,7 +11,12 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @description Immutable documentation provenance correction 0.0.3; article bodies preserved, normal Staged review and Online publication required. */
+/**
+ * @module profile/data/docs-v001/records/documentation/profileDocumentationRelease003PublicationStateData
+ * @owner profile
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Immutable documentation provenance correction 0.0.3; article bodies preserved, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsPublicationnodenodicsdocsnodepageplatformoverview",

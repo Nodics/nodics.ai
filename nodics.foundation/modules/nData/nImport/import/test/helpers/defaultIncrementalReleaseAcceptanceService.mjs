@@ -10,15 +10,17 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module import/acceptance/defaultIncrementalReleaseAcceptanceService @description Explicit owner-port acceptance for immutable upgrade, conflict and partial retry. @layer tooling @owner import */
+/** @module import/acceptance/defaultIncrementalReleaseAcceptanceService @description Explicit owner-port acceptance for immutable upgrade, conflict and partial retry. @layer test @owner import @override Inject the authenticated owner ports into the isolated test coordinator. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import database from '../../../../../nDatabase/database/src/utils/utils.js';
+import { unwrapAcceptanceOwnerData } from '../../../../../nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 
 export const incrementalAcceptance = Object.freeze({
   moduleName: 'importAcceptanceFixture',
   releaseCode: 'importAcceptanceFixture:incrementalAcceptance', sectionCode: 'incrementalAcceptance',
-  predecessor: '1.0.0', successor: '1.0.1', dataType: 'sample', destinationRole: 'PLATFORM',
+  predecessor: '1.0.4', successor: '1.0.5', dataType: 'sample', destinationRole: 'PLATFORM',
   codes: ['nodicsImportAcceptanceFirst', 'nodicsImportAcceptanceEdited'],
   initial: 'Governed acceptance predecessor', changed: 'Governed acceptance successor',
   businessEdit: 'Operator edit retained until explicit conflict resolution',
@@ -27,42 +29,59 @@ const spec = incrementalAcceptance;
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 /** Binds existing HTTP owners; request supplies the caller's authenticated transport and rejects HTTP errors. */
-export function incrementalAcceptanceApiClient(request) {
+export function incrementalAcceptanceApiClient(request, identityQuery = id => ({ _id: id })) {
   assert.equal(typeof request, 'function');
   const root = '/nodics/import/v0';
+  const importData = async (route, options, allowArray = false) => {
+    const response = await request(root + route, options);
+    assert.equal(response?.code, 'SUC_IMP_00000', 'Affirmative Import receipt required');
+    assert(Object.hasOwn(response, 'data'), 'Import data is required');
+    unwrapAcceptanceOwnerData(response, { allowArray });
+    assert.equal(Array.isArray(response.data), allowArray, 'Unexpected Import receipt shape');
+    return response.data;
+  };
   return {
-    catalogue: async () => (await request(root + '/sample')).data,
+    catalogue: () => importData('/sample', undefined, true),
     readRecords: async codes => {
       assert.deepEqual(codes, spec.codes);
       const rows = [];
       for (const code of codes) {
         const response = await request(root + '/importdefinition/code/' + encodeURIComponent(code));
-        assert(Array.isArray(response.result), 'Owner record response required');
+        assert(database.isCompleteGeneratedFind(response, 1) && response.result.every(row =>
+          row.code === code && typeof row._id === 'string' && row._id.length &&
+          row.enabled === false && row.moduleName === 'import' && row.schemaName === 'importDefinition'),
+          'Exact disabled fixture read required');
         rows.push(...response.result);
       }
       return rows;
     },
     updateDescription: async (row, description) => {
-      assert(spec.codes.includes(row.code) && row.enabled === false, 'Only disabled acceptance definitions may be edited');
+      assert(row?.code === spec.codes[1] && row.enabled === false && row.moduleName === 'import' &&
+        row.schemaName === 'importDefinition' && typeof row._id === 'string' && row._id.length &&
+        ((row.description === spec.initial && description === spec.businessEdit) ||
+          (row.description === spec.businessEdit && description === spec.initial)),
+        'Only the reviewed edit or resolution of the second disabled fixture is allowed');
       const response = await request(root + '/importdefinition', { method: 'PATCH', body: {
-        query: { code: row.code, enabled: false, description: row.description },
+        query: { ...identityQuery(row._id), code: row.code, moduleName: row.moduleName, schemaName: row.schemaName, enabled: false, description: row.description },
         model: { description }, options: { recursive: false, returnModified: true },
       } });
-      assert.equal(response.result?.matchedCount, 1, 'Conditional owner update must match exactly one record');
+      assert(database.isConfirmedGeneratedRevisionUpdate(response), 'Affirmative conditional update required');
       assert.equal(response.result?.models?.length, 1, 'Owner update must return the changed record');
-      assert.equal(response.result.models[0]._id, row._id, 'Owner update changed identity');
+      const changed = response.result.models[0];
+      for (const key of ['_id', 'code', 'moduleName', 'schemaName', 'enabled']) assert.equal(changed?.[key], row[key]);
+      assert.equal(changed.description, description, 'Owner did not confirm the requested edit');
       return response;
     },
-    validate: async plan => (await request(root + '/sample/validate', { method: 'POST', body: plan })).data,
-    install: async plan => (await request(root + '/sample/install', { method: 'POST', body: plan })).data,
+    validate: plan => importData('/sample/validate', { method: 'POST', body: plan }),
+    install: plan => importData('/sample/install', { method: 'POST', body: plan }),
     history: async releaseCode => {
       assert.equal(releaseCode, spec.releaseCode);
       const rows = [];
       for (let skip = 0; skip < 2000; skip += 100) {
-        const response = await request(root + '/run/history?dataType=sample&moduleName=' + spec.moduleName + '&limit=100&skip=' + skip);
-        assert(Array.isArray(response.data), 'Owner run history required');
-        rows.push(...response.data.filter(run => run.dataReleases?.some(item => item.releaseCode === releaseCode)));
-        if (response.data.length < 100) return rows;
+        const page = await importData('/run/history?dataType=sample&moduleName=' + spec.moduleName + '&limit=100&skip=' + skip, undefined, true);
+        assert(page.length <= 100, 'Run history exceeded the requested page');
+        rows.push(...page.filter(run => run.dataReleases?.some(item => item.releaseCode === releaseCode)));
+        if (page.length < 100) return rows;
       }
       throw new Error('Bounded owner history exhausted; narrow the owner query before continuing');
     },
@@ -74,7 +93,11 @@ export function incrementalAcceptanceSource(stage) {
   assert(['predecessor', 'successor'].includes(stage), 'Unknown acceptance source stage');
   const root = new URL('../fixtures/incrementalAcceptance/data/', import.meta.url);
   const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', root), 'utf8'));
-  const predecessor = manifest.retainedRoots['sample-v901'].sections[spec.sectionCode];
+  const sections = Object.values(manifest.retainedRoots).map(retained => retained.sections[spec.sectionCode]);
+  const predecessors = sections.filter(section => section?.version === spec.predecessor);
+  assert.equal(predecessors.length, 1, 'Expected one exact incremental fixture predecessor');
+  const predecessor = predecessors[0];
+  assert.equal(manifest.sections[spec.sectionCode].version, spec.successor);
   const section = stage === 'predecessor' ? predecessor : manifest.sections[spec.sectionCode];
   const hashes = stage === 'predecessor' ? predecessor.files : { ...predecessor.files, ...section.files };
   const files = Object.fromEntries(Object.entries(hashes).map(([name, checksum]) => {

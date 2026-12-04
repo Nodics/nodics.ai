@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCache/hazelcastCache/src/router/appConfig
- * @description Defines nCache route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for hazelcastCache HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nCache
+ * @owner hazelcastCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -9,10 +9,16 @@
 
  */
 
-/** @module discoverySource/config/properties @description Defines Discovery source-provider access policies. @layer config @owner discoverySource */
+/**
+ * @module discoverySource/config/properties
+ * @description Defines Discovery source-provider access policies.
+ * @layer config
+ * @owner discoverySource
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoverySource defaults remain the base.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "discoverySource": {
                 "serviceNames": {

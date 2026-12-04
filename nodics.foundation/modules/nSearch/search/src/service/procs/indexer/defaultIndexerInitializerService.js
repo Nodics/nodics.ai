@@ -9,15 +9,17 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/indexer/defaultIndexerInitializerService
  * @description Implements nSearch default indexer initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../../nDatabase/database/src/utils/utils');
+const dataWorkspace = require('../../../../../../nData/dataCore/src/utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -59,12 +61,13 @@ module.exports = {
 
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating indexer request');
-        if (request.indexerConfig.state === ENUMS.IndexerState.RUNNING.key) {
+        if (!request.indexerConfig) {
+            process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid indexer configuration found'));
+        } else if (request.indexerConfig.state === ENUMS.IndexerState.RUNNING.key) {
             process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Currently indexer: ' + request.indexerConfig.code + ' is on RUNNING state'));
         } else if (!request.moduleName) {
             process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid module name'));
-        } else if (!request.indexerConfig) {
-            process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid indexer configuration found'));
+
         } else {
             process.nextSuccess(request, response);
         }
@@ -86,20 +89,32 @@ module.exports = {
 
      */
 
-    changeIndexerState: function (request, response, process) {
-        this.LOG.debug('Changing state of current indexer: ' + request.indexerConfig.code);
-        let indexerConfig = request.indexerConfig;
-        indexerConfig.lastSuccessTime = indexerConfig.lastSuccessTime;
-        indexerConfig.state = ENUMS.IndexerState.RUNNING.key;
-        indexerConfig.startTime = new Date();
-        SERVICE.DefaultIndexerService.save({
+    changeIndexerState: async function (request, response, process) {
+        try {
+            const current = request.indexerConfig;
+            if (current.state === ENUMS.IndexerState.RUNNING.key) throw new CLASSES.SearchError('ERR_SRCH_00014');
+            const observed = { state: current.state ?? { $exists: false } };
+            if (current.updated !== undefined) observed.updated = current.updated;
+            await this.updateState(request, observed, { state: ENUMS.IndexerState.RUNNING.key, startTime: new Date() });
+        } catch (error) {
+            return process.error(request, response, new CLASSES.SearchError(error, null, 'ERR_SRCH_00014'));
+        }
+        return process.nextSuccess(request, response);
+    },
+
+    /** Updates only the original tenant's observed indexer run and retains its checkpoint after acknowledgement. */
+    updateState: async function (request, observed, changes) {
+        const current = request.indexerConfig;
+        const query = { code: current.code, ...observed };
+        if (current._id !== undefined) query._id = current._id;
+        const result = await SERVICE.DefaultIndexerService.update({
             tenant: request.tenant,
-            model: indexerConfig
-        }).then(success => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, new CLASSES.SearchError(error, null, 'ERR_SRCH_00014'));
+            query,
+            model: { $set: changes },
+            options: { upsert: false, returnModified: false }
         });
+        if (!isConfirmedGeneratedRevisionUpdate(result)) throw new CLASSES.SearchError('ERR_SRCH_00014');
+        Object.assign(current, changes);
     },
 
     /**
@@ -129,6 +144,9 @@ module.exports = {
                     moduleName: indexerConfig.schema.moduleName || request.moduleName,
                     tenant: request.tenant
                 };
+                if (!NODICS.isModuleActive(request.source.moduleName)) {
+                    throw new CLASSES.SearchError('Indexing requires an active source schema owner');
+                }
                 request.schemaModel = NODICS.getModels(request.source.moduleName, request.source.tenant)[request.source.schemaName.toUpperCaseFirstChar() + 'Model'];
                 if (!request.schemaModel) {
                     throw new CLASSES.SearchError('Invalid schema name: ' + request.source.schemaName + ' within indexer configuration');
@@ -145,12 +163,13 @@ module.exports = {
                 };
             }
             if (indexerConfig.target) {
+                request.searchModel = SERVICE.DefaultIndexerService.targetModel(request, indexerConfig.target);
                 request.target = {
                     indexName: indexerConfig.target.indexName || request.indexName,
                     typeName: indexerConfig.target.typeName || indexerConfig.target.indexName || request.indexName,
-                    moduleName: indexerConfig.target.moduleName || request.moduleName
+                    moduleName: request.searchModel.moduleName
                 };
-                let tempRootPath = NODICS.getServerPath() + '/' + CONFIG.get('data').dataDirName + '/import/search';
+                let tempRootPath = NODICS.getServerPath() + '/' + dataWorkspace.dataDirectoryName() + '/import/search';
                 if (indexerConfig.target.tempRootPath) {
                     tempRootPath = indexerConfig.target.tempRootPath;
                 }
@@ -158,10 +177,6 @@ module.exports = {
                 request.target.dataPath = tempRootPath + '/' + request.target.indexName;
                 request.target.successPath = indexerConfig.target.successPath || tempRootPath + '/success';
                 request.target.errorPath = indexerConfig.target.errorPath || tempRootPath + '/error';
-                request.searchModel = NODICS.getSearchModel(request.moduleName, request.tenant, request.target.indexName);
-                if (!request.searchModel) {
-                    throw new CLASSES.SearchError('Invalid index name: ' + request.target.indexName + ' within indexer configuration');
-                }
                 if (request.target.indexName) {
                     request.searchService = SERVICE['Default' + request.target.indexName.toUpperCaseFirstChar() + 'Service'] || SERVICE.DefaultSearchService;
                 } else {
@@ -225,21 +240,16 @@ module.exports = {
 
      */
 
-    successHandler: function (request, response, process) {
-        this.LOG.debug('Updating indexer successfully completed state');
-        let indexerConfig = request.indexerConfig;
-        indexerConfig.state = ENUMS.IndexerState.SUCCESS.key;
-        indexerConfig.endTime = new Date();
-        indexerConfig.lastSuccessTime = indexerConfig.startTime;
-        indexerConfig.lastErrorLog = [];
-        SERVICE.DefaultIndexerService.save({
-            tenant: request.tenant,
-            model: indexerConfig
-        }).then(success => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, new CLASSES.SearchError(error, null, 'ERR_SRCH_00000'));
-        });
+    successHandler: async function (request, response, process) {
+        const { startTime } = request.indexerConfig;
+        try {
+            await this.updateState(request, { state: ENUMS.IndexerState.RUNNING.key, startTime }, {
+                state: ENUMS.IndexerState.SUCCESS.key, endTime: new Date(), lastSuccessTime: startTime, lastErrorLog: []
+            });
+        } catch (error) {
+            return process.error(request, response, new CLASSES.SearchError(error, null, 'ERR_SRCH_00000'));
+        }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -258,23 +268,16 @@ module.exports = {
 
      */
 
-    errorHandler: function (request, response, process) {
-        this.LOG.debug('Updating indexer completed with error state');
-        let indexerConfig = request.indexerConfig;
-        indexerConfig.state = ENUMS.IndexerState.ERROR.key;
-        indexerConfig.endTime = new Date();
-        if (response.errors && response.errors.length > 0) {
-            indexerConfig.lastErrorLog = response.errors;
-        } else {
-            indexerConfig.lastErrorLog = [response.error];
+    errorHandler: async function (request, response, process) {
+        const { startTime } = request.indexerConfig;
+        try {
+            await this.updateState(request, { state: ENUMS.IndexerState.RUNNING.key, startTime }, {
+                state: ENUMS.IndexerState.ERROR.key, endTime: new Date(),
+                lastErrorLog: response.errors?.length ? response.errors : [response.error]
+            });
+        } catch (error) {
+            return process.error(request, response, new CLASSES.SearchError(error, null, 'ERR_SRCH_00000'));
         }
-        SERVICE.DefaultIndexerService.save({
-            tenant: request.tenant,
-            model: indexerConfig
-        }).then(success => {
-            process.error(request, response);
-        }).catch(error => {
-            process.error(request, response, new CLASSES.SearchError(error, null, 'ERR_SRCH_00000'));
-        });
+        return process.error(request, response);
     }
 };

@@ -10,13 +10,16 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module database/test/credentialWriterRevisionContract @description Deferred generic credential create/change/remove/import revision and retired-state fixtures; not installed coverage. @owner database @layer test */
+/** @module database/test/credentialWriterRevisionContract @description Deferred generic credential create/change/remove/import revision and retired-state fixtures; not installed coverage. @owner database @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/schema/defaultModelConcurrencyService");
 const importer = require("../../../nData/nImport/import/src/service/process/model/defaultModelImportProcessService");
 
 function fixture() {
+  global.UTILS = require('../src/utils/utils');
   global.CLASSES = {
     NodicsError: class extends Error {
       constructor(code) {
@@ -205,7 +208,7 @@ test("managed imports capture fresh original tokens once and reject inactive/leg
       get: async (command) => {
         reads++;
         assert.equal(command.options.skipItemCache, true);
-        return { result: [{ ...f.row() }] };
+        return { code: "SUC_FIND_00000", result: [{ ...f.row() }] };
       },
     };
     if (variant !== "active") {

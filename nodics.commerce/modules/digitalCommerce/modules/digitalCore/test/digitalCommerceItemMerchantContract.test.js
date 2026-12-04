@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module digitalCore/test/digitalCommerceItemMerchantContract @description Exercises the actual ITEM provider and merchant validation dispatcher with identity-bound isolated Promotion ports; no delivery-provider or installed qualification is claimed. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCommerceItemMerchantContract
+ * @description Exercises the actual ITEM provider and merchant validation dispatcher with identity-bound
+ *   isolated Promotion ports; no delivery-provider or installed qualification is claimed.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const provider = require("../src/service/defaultDigitalCommerceItemMerchantProviderService");

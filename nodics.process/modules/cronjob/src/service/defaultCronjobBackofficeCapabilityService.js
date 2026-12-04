@@ -9,7 +9,13 @@
 
  */
 
-/** @module cronjob/service/DefaultCronjobBackofficeCapabilityService @description Publishes the concrete cronjob-owned BackOffice capability projection. @layer service @owner cronjob */
+/**
+ * @module cronjob/service/DefaultCronjobBackofficeCapabilityService
+ * @description Publishes the concrete cronjob-owned BackOffice capability projection.
+ * @layer service
+ * @owner cronjob
+ * @override A later active module can extend DefaultCronjobBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "job-scheduling",
@@ -33,6 +39,10 @@ const capability = {
             "id": "cronjob",
             "label": "Cron jobs",
             "route": "/cron",
+            "help": {
+                "summary": "Review scheduled jobs, their triggers and recent results.",
+                "documentationRoute": "/docs/framework/cron-operations"
+            },
             "icon": "cronjob",
             "order": 1530,
             "group": {

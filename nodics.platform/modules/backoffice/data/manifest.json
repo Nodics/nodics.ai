@@ -30,7 +30,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "backoffice",
-      "version": "0.0.5",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -52,16 +52,16 @@
       "pages": 4,
       "components": 4,
       "routes": 4,
-      "releaseChecksum": "72bb063b858f965c87908e9ff6c5306526bc4680953065e37e9938ae10239444",
+      "releaseChecksum": "8ae14174fdbc88836e720910bd96fbe6f84659fcb0a0a3b388d51a2a363909da",
       "generatedHashes": {
-        "docs-v001/records/documentation/backofficeDocumentationRelease002NodeData.js": "0a67722745e13eb90f2e1ed2fba73d4bafaf7c800c644185bd03ee34d86e0457",
-        "docs-v001/records/documentation/backofficeDocumentationPageData.js": "6b659fabcefc24463e74f03fa5c23bfed0407714c2d6b0ef506db47157258c7d",
-        "docs-v001/records/documentation/backofficeDocumentationRouteData.js": "524c21a379fcee5d5b41fb2029bea0bb90b61121df093113bb468c971cfa4078",
-        "docs-v001/records/documentation/backofficeDocumentationRelease005PageMetadataData.js": "9c2051e84d653b96c8dceced13cff3b0e59dffdbccbf1d8c20d79a2cabfab2a6",
-        "docs-v001/records/documentation/backofficeDocumentationRelease005PublicationStateData.js": "3f3f03ec9e8aa08b02683d597bd18f9610add10540bea0c127b40089216679d5",
-        "docs-v001/records/documentation/backofficeDocumentationRelease005SearchMetadataData.js": "468c7f74f6954cc9314cbe019a96662e6b9b0473e379364d79205a6eddce99f5",
-        "docs-v001/records/documentation/backofficeDocumentationRelease005ComponentData.js": "ad03f9dae2ec4fd9f07aa30799939cbc90e4b4a3f90d4aaec4da7caf660a4682",
-        "docs-v001/headers/102_backofficeDocumentationRelease005ContentPackHeader.js": "436caea6fa39c64259954f2f0261a97316d80117258901672344398cdcb9163c"
+        "docs-v001/records/documentation/backofficeDocumentationRelease006NodeData.js": "b022d6d7f7389e8d692b24805d274ef7a570ed3e60cfaa5ac7db182b17adafe8",
+        "docs-v001/records/documentation/backofficeDocumentationPageData.js": "cfed402f842bcf644a20f8817551b39d7f8a1de27c35a7d3e2857fe59bd51716",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006RouteData.js": "a6d8ce18b7df14bc07652f203e6ddf2a0b3eda45ef3cc7ed345faabfa42db14f",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006PageMetadataData.js": "0824445e7b54bb6be723d557df899f408a5725538e19fe92149b695598b9707e",
+        "docs-v001/records/documentation/backofficeDocumentationRelease007PublicationStateData.js": "2a0afe9e4e00e6fa5801396e71b5db07e378f6029306b4cb55469404855a25b2",
+        "docs-v001/records/documentation/backofficeDocumentationRelease007SearchMetadataData.js": "f680c10c88fe13aef0cafdb1b5727cbdd4552f8ff64cbc2dd3054a0161a9c3a9",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006ComponentData.js": "d13009963fa33d294e3401146fa2db5b90d6e6cf5b00a47decc9975ff3f33ef1",
+        "docs-v001/headers/102_backofficeDocumentationRelease007ContentPackHeader.js": "a976d0ff45f2f081cee422d6b37aa782e9ff9031c29f5f9a64488b050af423e2"
       },
       "includes": [
         {

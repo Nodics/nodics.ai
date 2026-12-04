@@ -1,6 +1,30 @@
 {
   "contractVersion": 2,
   "module": "locationMap",
+  "initializationProfiles": {
+    "locationFoundation": {
+      "template": "locationFoundation",
+      "receiver": {
+        "moduleName": "locationMap",
+        "publication": "OPERATIONAL"
+      }
+    }
+  },
+  "initializationProfileTemplates": {
+    "locationFoundation": {
+      "label": "Location map references",
+      "description": "Install the provider, style and control references used by the collection centre map.",
+      "completionMessage": "Map references are current. Check the effective collection centre map configuration.",
+      "steps": [
+        {
+          "dataType": "core",
+          "releaseCodes": [
+            "locationMap:core-map-reference"
+          ]
+        }
+      ]
+    }
+  },
   "sections": {
     "core-map-reference": {
       "kind": "DATA_RELEASE",
@@ -33,7 +57,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "locationMap",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -55,16 +79,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "1dc70796a0b3e58b0358dfafb425f1179ca3990fd96369511136d1294c470aa1",
+      "releaseChecksum": "7c7fd002c9282528568963d22e5825eca33480ee5d8bf270d63fe04db3c605f9",
       "generatedHashes": {
-        "docs-v001/records/documentation/locationMapDocumentationRelease002ComponentData.js": "ffec66e6fc88a1fd688690ff4971698b40e6c0595393b9ec8a7380c917c58364",
-        "docs-v001/records/documentation/locationMapDocumentationRelease002PageMetadataData.js": "1ec4f9c8f469f321deb395421cdd64afe9f3b129d18626e74c32179b43a815eb",
-        "docs-v001/records/documentation/locationMapDocumentationNodeData.js": "f867e7dae9cebc4fe992944e0742f183631adbcac14e5903d4a5eaafb43c98fa",
-        "docs-v001/records/documentation/locationMapDocumentationPageData.js": "19a2e6bfaf609803bb1b203554ff0e7d000c261cf8868ff628529b05fb1d8159",
-        "docs-v001/records/documentation/locationMapDocumentationRouteData.js": "7453d1f109f1c4fb026ac90b78453448ab1d9a781920017baf93347406a7a98a",
-        "docs-v001/records/documentation/locationMapDocumentationSearchMetadataData.js": "a6d1d4e83465c326d16b0ad0fd8347b2594c4cb50786d51da318198a51fc474d",
-        "docs-v001/records/documentation/locationMapDocumentationRelease002PublicationStateData.js": "57922125d286cd603906142a0d7c20452e4e3711fb88836c35e8a202d5b11da7",
-        "docs-v001/headers/100_locationMapDocumentationRelease002ContentPackHeader.js": "2670b9459d9e5f0184c8bcd588b91c115fc8d68d0bb33dd5a05898be3890b8e5"
+        "docs-v001/records/documentation/locationMapDocumentationRelease003ComponentData.js": "e9f3fc3c105ddf5471556df2bb5592cd8c4cb758397b6a1e9d371d1e36248be7",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003PageMetadataData.js": "3255897d4fb611ec893b28c50626903a703d3c10f4cd694e590ff1930aca2cbd",
+        "docs-v001/records/documentation/locationMapDocumentationNodeData.js": "8c4d7919aaaf584a852b78973e824d5d00e142103b2982b1b7f6f3293aba557d",
+        "docs-v001/records/documentation/locationMapDocumentationPageData.js": "6c172c34577c2c6bc8b396303fdc2fca164c2f1350d68b606919c0c381b202dc",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003RouteData.js": "52c184cb98bb911d9b3d76d876155f4dad349128f4981728ec97d5fd42747b16",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003SearchMetadataData.js": "7b3fb89e752c79f9bf391a72d80ae4fa7c486f6d5b7635acaec332e0de632726",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003PublicationStateData.js": "9a40295451a7398faa1c0c364efd6c7c1347a1e7d439f81081bd875b08123b00",
+        "docs-v001/headers/100_locationMapDocumentationRelease003ContentPackHeader.js": "790f0d364808828dbf4cbc768c689f3fafb1d1ac09357b9f3aaf6b6ffad7f989"
       },
       "includes": [
         {

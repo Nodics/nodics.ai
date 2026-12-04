@@ -29,8 +29,8 @@ live with the owning module; later layers carry only the delta.
 
 Use this order:
 
-1. Identify the owning capability and property namespace.
-2. Confirm the property already exists or add it to the owning module's `config/properties.js`.
+1. Trace the consumer and check whether module ownership, deployment metadata, existing properties or governed owner data already supply the value.
+2. If a technical setting is still necessary, locate its owning capability and reuse its namespace. Define any missing default and its validation there.
 3. If the request is project-, environment-, server-, or node-specific, add
    only the changed subtree in that later layer. Do not copy the whole inherited
    block.
@@ -67,8 +67,8 @@ Add tests for:
 ## Verification
 
 ```bash
-npm run test:config
-npm run test:dynamo
+npm run test:suite -- --suite=config
+npm run test:suite -- --suite=dynamo
 npm run llm:generate
 npm run llm:validate
 npm run quality:docs

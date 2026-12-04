@@ -23,8 +23,10 @@ module.exports = {
     throw new CLASSES.NodicsError("ERR_CPK_00021");
   },
   /** Authorizes the publisher and exact source using current scope and existing workflow source policy. @param {Object} request Verified runtime event. @returns {Object} Immutable selected identity and destination. */
-  select: function (request) {
-    const configuration = CONFIG.get("copilot") || {};
+  select: async function (request) {
+    const base = CONFIG.get("copilot", request.tenant) || {};
+    const configuration = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+      ?.migratedConfiguration(request, base) ?? base);
     const policy = configuration.knowledge?.eventRefresh;
     const input = request.body;
     if (
@@ -94,7 +96,9 @@ module.exports = {
         },
         configuration.policy,
       );
-    const source = SERVICE.DefaultCopilotKnowledgeWorkflowService.source(
+    const workflow = SERVICE.DefaultCopilotKnowledgeWorkflowService;
+    const actionModule = workflow.actionModule(selected.definitionCode);
+    const source = workflow.source(
       {
         instance: {
           definitionCode: selected.definitionCode,
@@ -105,19 +109,9 @@ module.exports = {
           },
         },
       },
-      context,
+      context, configuration, actionModule,
     );
-    const target = configuration.knowledge.workflowRefresh.actionAuthority;
-    if (
-      !target ||
-      !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(target.connectionName || "") ||
-      target.connectionName === "default" ||
-      target.publication !== "OPERATIONAL" ||
-      !Number.isSafeInteger(target.timeoutMs) ||
-      target.timeoutMs < 1 ||
-      target.timeoutMs > 30000
-    )
-      this.fail();
+    const target = workflow.processTarget(configuration.knowledge.workflowRefresh.actionAuthority, actionModule);
     const identity = { ...scope, eventId: input.eventId };
     const instanceCode =
       "knowledge-event-" +
@@ -131,16 +125,16 @@ module.exports = {
       version: selected.version,
       sourceCode: source.code,
       sourcePolicyDigest: source.sourcePolicyDigest,
-      target: structuredClone(target),
+      target,
       scope,
     };
   },
   /** Starts or inspects the exact Process event identity once; uncertain acknowledgements never trigger a second dispatch. @param {Object} request Authenticated source event. @returns {Promise<Object>} Minimized Process start receipt, not an indexing success claim. */
   notify: async function (request) {
     try {
-      const selected = this.select(request);
+      const selected = await this.select(request);
       const receipt = await SERVICE.DefaultCopilotKnowledgeProcessStartService.start(request, selected);
-      if (JSON.stringify(this.select(request)) !== JSON.stringify(selected))
+      if (JSON.stringify(await this.select(request)) !== JSON.stringify(selected))
         this.fail();
       return receipt;
     } catch {

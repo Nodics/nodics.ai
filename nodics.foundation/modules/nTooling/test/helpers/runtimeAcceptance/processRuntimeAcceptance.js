@@ -14,6 +14,7 @@
  * @description Exercises real registry HTTP lifecycle decisions and owning-module admission against disposable storage.
  * @layer test
  * @owner nTooling
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const assert = require("node:assert/strict");
 /** Awaits one parent instruction without polling a production endpoint. */
@@ -24,22 +25,20 @@ module.exports = {
   /** Runs the worker side against the actual registration agent, authentication cache and Process owners. */
   worker: async function () {
     const agent = SERVICE.DefaultModuleRegistrationAgentService;
-    assert(await agent.runRegistration(), JSON.stringify(agent._metrics));
-    await assert.rejects(
-      SERVICE.DefaultCronJobService.assertOperational("default"),
-      /inactive/,
-    );
-    await assert.rejects(
-      SERVICE.DefaultProcessRuntimeLifecycleService.startInstance({
-        tenant: "default",
-      }),
-      /inactive/,
-    );
+    if (!await agent.runRegistration()) {
+      // Raise a source ownership or metadata error directly when the public registration attempt reports only its safe code.
+      for (const moduleName of agent.getLocalModules()) agent.buildRegistration(moduleName);
+      assert.fail("Process registration failed: " + agent._metrics.lastFailureCode);
+    }
+    await SERVICE.DefaultCronJobService.assertOperational("default");
+    await agent.assertModuleOperational("workflow", "default");
+    await assert.rejects(agent.assertModuleOperational("commsCore", "default"), /inactive/);
     process.send({ phase: "registered" });
     const activated = await instruction();
     assert.equal(activated.phase, "activated");
     assert(await agent.runRegistration(), JSON.stringify(agent._metrics));
     await SERVICE.DefaultCronJobService.assertOperational("default");
+    await agent.assertModuleOperational("commsCore", "default");
     const adminAuth = (
       await SERVICE.DefaultAuthorizationProviderService.authorizeToken({
         authToken: activated.adminToken,
@@ -105,13 +104,12 @@ module.exports = {
     process.send({ phase: "running" });
     assert.equal((await instruction()).phase, "deactivated");
     assert(await agent.runRegistration());
+    await assert.rejects(agent.assertModuleOperational("commsCore", "default"), /inactive/);
+    await agent.assertModuleOperational("workflow", "default");
+    await SERVICE.DefaultCronJobService.drainWorkload();
     await trigger();
     assert.equal(executed, 1);
-    assert.match(outcome[0], /inactive/);
-    await assert.rejects(
-      SERVICE.DefaultProcessRuntimeLifecycleService.startInstance(request),
-      /inactive/,
-    );
+    assert.match(outcome[0], /draining/);
     completeJob({ completed: true });
     await new Promise(setImmediate);
     assert(
@@ -121,19 +119,17 @@ module.exports = {
     process.send({ phase: "deactivation-enforced" });
     assert.equal((await instruction()).phase, "deregistered");
     assert(await agent.runRegistration());
-    await assert.rejects(
-      SERVICE.DefaultCronJobService.assertOperational("default"),
-      /inactive/,
-    );
+    await assert.rejects(agent.assertModuleOperational("commsCore", "default"), /inactive/);
+    await assert.rejects(SERVICE.DefaultCronJobService.assertOperational("default"), /draining/);
     console.log("PROCESS_REGISTRY_LIFECYCLE_PASS");
   },
   /** Uses a real authenticated employee session for revision-protected lifecycle HTTP decisions. */
   authority: function (remote) {
     let adminToken;
-    const transition = async (action) => {
+    const transition = async (action, identity = "nodics.communication") => {
       const catalogue = SERVICE.DefaultFunctionalModuleCatalogueService;
       const project = NODICS.getEnvironmentName();
-      const record = await catalogue.getRecord(project, "nodics.process", {
+      const record = await catalogue.getRecord(project, identity, {
         tenant: "default",
       });
       assert(
@@ -142,8 +138,9 @@ module.exports = {
       );
       const request = SERVICE.DefaultModuleService.buildRequest({
         moduleName: "backoffice",
+        secureTransport: { required: true }, followRedirects: false,
         methodName: "POST",
-        apiName: "/runtime/modules/registrations/nodics.process/" + action,
+        apiName: "/runtime/modules/registrations/" + identity + "/" + action,
         header: { Authorization: "Bearer " + adminToken },
         requestBody: {
           project,
@@ -167,6 +164,8 @@ module.exports = {
               );
             adminToken = session.result.authToken;
             assert(adminToken);
+            await assert.rejects(transition("deactivate", "nodics.process"));
+            await assert.rejects(transition("deregister", "nodics.process"));
             await transition("register");
             await transition("activate");
             remote.send({ phase: "activated", adminToken });

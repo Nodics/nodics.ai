@@ -6,4 +6,4 @@ A tenant may override feedback categories and routing policy without changing th
 
 ## Rejected shortcut
 
-Do not add business behavior to this inactive scaffold, call archived/generated residue as a service authority, expose schema CRUD directly, or hardcode project, tenant, provider, permission, or retention policy.
+Use the current module service and its supported customization points. Archived or generated residue cannot supply service authority. Direct schema CRUD and hardcoded project, tenant, provider, permission or retention policy bypass the owner contract.

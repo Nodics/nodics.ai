@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/dataCore/src/service/proc/process/defaultImportDataFilterProcessService
  * @description Implements nData default import data filter process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

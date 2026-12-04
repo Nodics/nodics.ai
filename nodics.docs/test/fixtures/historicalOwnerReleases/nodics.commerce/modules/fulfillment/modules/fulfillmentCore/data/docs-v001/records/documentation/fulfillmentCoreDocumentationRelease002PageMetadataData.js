@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation page metadata. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PageMetadataData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsMetadatafulfillmentShippingManagement",

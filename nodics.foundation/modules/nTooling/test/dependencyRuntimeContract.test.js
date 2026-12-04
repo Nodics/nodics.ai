@@ -36,10 +36,8 @@ assert(packageJson.engines, 'Root package.json must declare Node.js and npm engi
 assert.strictEqual(packageJson.engines.node, '>=22 <27', 'Node engine range must cover the supported/forward validation matrix');
 assert.strictEqual(packageJson.engines.npm, '>=10 <12', 'npm engine range must be explicit');
 assert.strictEqual(packageJson.packageManager, 'npm@11.6.2', 'packageManager must pin the npm client used for lockfile updates');
-assert(devDependencies.chai && devDependencies.mocha,
-    'Test-only assertion and runner libraries must be devDependencies');
-assert(!runtimeDependencies.chai && !runtimeDependencies.mocha,
-    'Test-only dependencies must not be mandatory runtime dependencies');
+assert(devDependencies.mocha, 'The Mocha test runner must be a devDependency');
+assert(!runtimeDependencies.mocha, 'The test runner must not be a mandatory runtime dependency');
 [
     '@elastic/elasticsearch',
     'hazelcast-client',

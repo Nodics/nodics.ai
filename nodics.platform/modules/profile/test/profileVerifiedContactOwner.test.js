@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module profile/test/profileVerifiedContactOwner @description Deferred Contact owner lifecycle, secret privacy, exact admission and CAS refusal fixtures. @owner profile @layer test */
+/**
+ * @module profile/test/profileVerifiedContactOwner
+ * @description Deferred Contact owner lifecycle, secret privacy, exact admission and CAS refusal fixtures.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const owner = require("../src/service/contact/defaultProfileVerifiedContactService");
@@ -121,13 +127,13 @@ function harness(run) {
     DefaultRateLimitService: { enforce: async () => undefined },
     DefaultCustomerService: {
       get: async () => ({
-        code: "SUC_READ",
+        code: "SUC_FIND_00000",
         result: [structuredClone(customer)],
       }),
     },
     DefaultContactService: {
       get: async () => ({
-        code: "SUC_READ",
+        code: "SUC_FIND_00000",
         result: [structuredClone(contact)],
       }),
       update: async (value) => {
@@ -140,7 +146,7 @@ function harness(run) {
           contact.profileVerifiedContact = structuredClone(
             value.model.profileVerifiedContact,
           );
-        return { code: "SUC_WRITE", result: { matchedCount: match } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: match, modifiedCount: match } };
       },
     },
     DefaultModuleService: {
@@ -148,6 +154,7 @@ function harness(run) {
         const cmd = value.requestBody;
         calls.push({
           kind: "RPC",
+          connectionName: value.connectionName,
           path: value.apiName,
           operation: cmd.operation,
           template: cmd.templateCode,
@@ -278,7 +285,7 @@ test("canonical link/retirement/deactivation PATCH cannot reinterpret retained C
   harness(async (h) => {
     h.contact.profileVerifiedContact = { version: 1 };
     global.SERVICE.DefaultCustomerService.get = async () => ({
-      code: "SUC_READ",
+      code: "SUC_FIND_00000",
       result: [{ _id: "c1", contacts: [h.contact.code] }],
     });
     for (const model of [
@@ -355,7 +362,7 @@ test("trusted code-less Customer/Employee insert supports unmarked associations 
 test("generated $set keeps unmarked ordinary association update usable and blocks incoming protected Contact", () =>
   harness(async (h) => {
     global.SERVICE.DefaultCustomerService.get = async () => ({
-      code: "SUC_READ",
+      code: "SUC_FIND_00000",
       result: [{ contacts: [h.contact.code] }],
     });
     const request = {
@@ -380,7 +387,7 @@ test("Employee replacement/removal checks original Employee associations even wh
       get: async () => {
         employeeReads++;
         return {
-          code: "SUC_READ",
+          code: "SUC_FIND_00000",
           result: [{ _id: "employee1", contacts: [h.contact.code] }],
         };
       },
@@ -612,7 +619,7 @@ test("original EMPLOYEE anchor is reachable only through a customer participatio
       participationPolicy: () => ({ terms }),
     };
     global.SERVICE.DefaultCustomerService.get = async () => ({
-      code: "SUC_READ",
+      code: "SUC_FIND_00000",
       result: [
         {
           _id: "c1",
@@ -789,7 +796,7 @@ test("protected Contact lookup preserves ordinary unmarked mutation shape while 
     let query;
     global.SERVICE.DefaultContactService.get = async (request) => {
       query = request.query;
-      return { code: "SUC_READ", result: [] };
+      return { code: "SUC_FIND_00000", result: [] };
     };
     assert.equal(
       await h.service.guardContactMutation({
@@ -808,4 +815,43 @@ test("protected Contact lookup preserves ordinary unmarked mutation shape while 
         "INSERT",
       ),
     );
+  }));
+
+test("verified contact delivery uses its named Comms client and rejects a malformed explicit override", async () => {
+  for (const alias of [undefined, "reviewedComms", null]) {
+    await harness(async h => {
+      if (alias === undefined) delete h.policy.transport.connectionName;
+      else h.policy.transport.connectionName = alias;
+      const send = () => h.service.beginAndDeliver(h.request, { ownerId: "c1", channel: "EMAIL", expectedRevision: 0 });
+      if (alias === null) {
+        await assert.rejects(send());
+        assert.equal(h.calls.filter(call => call.kind === "RPC").length, 0);
+        return;
+      }
+      await send();
+      const calls = h.calls.filter(call => call.kind === "RPC");
+      assert.ok(calls.length >= 2);
+      assert.ok(calls.every(call => call.connectionName === (alias || "commsApi")));
+    });
+  }
+});
+
+test("dedicated Contact purpose versions and delivery qualification use the selected tenant", () =>
+  harness(async (h) => {
+    const dedicated = structuredClone(h.policy);
+    dedicated.deliveryQualified = false;
+    dedicated.purposes.RECEIPT.version = 3;
+    const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+    const registry = new Config();
+    registry.setProperties({ profileVerifiedContacts: h.policy });
+    registry.setProperties({ profileVerifiedContacts: dedicated }, h.request.tenant);
+    global.CONFIG = registry;
+
+    assert.equal(h.service.purpose("RECEIPT", "EMAIL", h.request.tenant).version, 3);
+    assert.equal(h.service.purpose("RECEIPT", "EMAIL").version, 1);
+    await assert.rejects(h.service.beginVerification(h.request, {
+      ownerId: "c1", channel: "EMAIL", expectedRevision: 0,
+    }));
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.contact.profileVerifiedContact, undefined);
   }));

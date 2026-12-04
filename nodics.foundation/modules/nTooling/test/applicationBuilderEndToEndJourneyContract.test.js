@@ -11,7 +11,7 @@
 
 /**
  * @module nTooling/test/applicationBuilderEndToEndJourneyContract
- * @description Proves the beginner Builder path from questionnaire through dry-run, review, approval, generation, and qualification for Telco and Combined domain journeys.
+ * @description Proves the beginner Builder path from questionnaire through dry-run, review, approval, generation, and qualification for Apparel with and without Nexus.
  * @layer test
  * @owner nTooling
  * @override Future Builder UX layers must delegate to this governed journey rather than bypassing answer, approval, generation, lock, handoff, and qualification gates.
@@ -34,7 +34,7 @@ const kickoffRoot = sourceWorkspace.customer;
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const tempParent = fs.mkdtempSync(
   path.join(os.tmpdir(), "nodics-builder-wp-b15-"),
@@ -45,22 +45,20 @@ const cases = [
     projectCode: "acmeMobile",
     customerCode: "acme",
     displayName: "Acme Mobile",
-    preset: "telco",
+    preset: "apparel",
     frontends: "AGORA,AXIS",
-    expectedDomains: ["TELCO"],
-    expectedPacks: ["agora.telco"],
+    expectedDomains: ["APPAREL"],
+    expectedPacks: ["agora.apparel"],
   },
   {
     projectCode: "acmeMarketplace",
     customerCode: "acme",
     displayName: "Acme Marketplace",
-    preset: "combined",
+    preset: "apparel",
     frontends: "AGORA,AXIS,NEXUS",
-    expectedDomains: ["APPAREL", "ELECTRONICS", "TELCO"],
+    expectedDomains: ["APPAREL"],
     expectedPacks: [
       "agora.apparel",
-      "agora.electronics",
-      "agora.telco",
       "nexus.web",
     ],
   },

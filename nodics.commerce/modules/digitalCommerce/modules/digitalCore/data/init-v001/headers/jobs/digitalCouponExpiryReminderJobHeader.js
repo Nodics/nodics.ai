@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/data/digitalCouponExpiryReminderJobHeader @description Routes selected reminder data to its runtime owner. @owner digitalCore @layer module-data */
+/**
+ * @module digitalCore/data/init-v001/headers/jobs/digitalCouponExpiryReminderJobHeader
+ * @description Routes selected reminder data to its runtime owner.
+ * @owner digitalCore
+ * @layer data
+ * @override Extend the Coupon expiry reminder sweep dataset through its owner’s Init release and keep its CRON destination.
+ */
 module.exports = {
   "cronjob": {
     "digitalCouponExpiryReminderJob": {

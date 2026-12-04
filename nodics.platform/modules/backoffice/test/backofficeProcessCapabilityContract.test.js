@@ -14,6 +14,7 @@
  * @description Protects the process/workflow capability metadata consumed by Axis through BackOffice.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("assert");
 const service = require("../src/service/contract/defaultBackofficeContractService");

@@ -12,6 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 /**
+ * @module commsCore/test/fixtures/documentationRelease002/docs-v001/records/documentation/commsCoreDocumentationComponentData
+ * @description Retains article components, ordered content blocks and their source references for historical publication comparisons.
+ * @owner commsCore
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
+/**
  * @module commsCore/data/docs-v001/records/documentation/commsCoreDocumentationComponentData
  * @description Owns canonical commsCoreDocumentationComponentData successor records; installation and publication remain governed.
  * @layer data

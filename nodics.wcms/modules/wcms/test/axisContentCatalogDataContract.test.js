@@ -21,6 +21,11 @@ const path = require('path');
  */
 
 const wcmsProperties = require('../../../config/properties');
+const startupDefaults = require('../config/properties').wcmsStartupImport;
+assert.equal(Object.hasOwn(wcmsProperties, 'wcmsStartupImport'), false);
+assert.deepStrictEqual(startupDefaults, {
+    enabled: true, importInitDataOnReady: true, source: 'nodics.wcms.runtimeReady'
+});
 const moduleRoot = path.resolve(__dirname, '..');
 const axisModuleRoot = path.resolve(moduleRoot, '../../../nodics.platform/modules/axis');
 const load = name => require(path.join(axisModuleRoot, 'data/init-v001/records/axis', name));
@@ -41,32 +46,86 @@ const axisDataSets = [catalog, sites, types, renderers, slots, templates, compon
 const frameworkRoot = path.resolve(moduleRoot, '../../..');
 const exportProperties = require(path.join(frameworkRoot, 'nodics.foundation/modules/nData/nExport/export/config/properties'));
 const mediaProperties = require('../../media/config/properties');
-assert.strictEqual(exportProperties.apiExposure.categories.dataExport.enabled, false,
-    'Export must remain closed until a deployment explicitly enables governed data exports');
+assert.deepStrictEqual(exportProperties.apiExposure.categories.dataExport, { receiverSelectable: true },
+    'Export must remain closed until a deployment explicitly selects governed data exports');
 assert.strictEqual(mediaProperties.apiExposure.categories.mediaManagement.enabled, true,
     'Media must own its mediaManagement route default');
-assert.strictEqual(wcmsProperties.apiExposure, undefined, 'WCMS group must not duplicate capability route defaults');
-assert.strictEqual(wcmsProperties.data.contentPacks.enabled, true,
-    'WCMS must enable documentation content packs because CMS owns documentation routes and pages');
-assert.deepStrictEqual(wcmsProperties.data.contentPacks.packs.axisDocumentation.source, {
-    type: 'LOCAL_SIBLING',
-    repositoryName: 'nodics.platform',
-    manifestPath: 'modules/axis/data/manifest.json',
-    manifestSection: 'documentation'
-}, 'Axis documentation pack must be imported by WCMS from the Platform axis backend module');
-assert.deepStrictEqual(wcmsProperties.data.contentPacks.packs.nodicsDocumentation.source, {
-    type: 'LOCAL_SIBLING',
-    repositoryName: 'nodics.docs',
-    manifestPath: 'data/manifest.json',
-    manifestSection: 'documentation'
-}, 'Framework documentation pack must be imported by WCMS from the nodics.docs backend documentation module');
-assert.deepStrictEqual(wcmsProperties.data.contentPacks.packs.customerProjectDocumentation.source, {
-    type: 'LOCAL_PROJECT',
-    manifestPath: 'data/manifest.json',
-    manifestSection: 'documentation'
-}, 'Customer project documentation pack must be imported by WCMS from the active customer project');
-assert.strictEqual(wcmsProperties.data.contentPacks.packs.customerProjectDocumentation.manifestPack, undefined,
-    'Customer project documentation pack must derive manifest identity from the active project package metadata');
+assert.deepStrictEqual(wcmsProperties.apiExposure.categories, {
+    $config: 'context',
+    name: 'publication',
+    cases: {
+        STAGED: {},
+        ONLINE: {
+            schemaApi: { enabled: false },
+            schemaMaintenance: { enabled: false },
+            dataImport: { enabled: false },
+            mediaManagement: { enabled: false }
+        },
+        OPERATIONAL: {}
+    }
+}, 'The WCMS composition supplies the bounded Online delivery overlay');
+/** Verifies documentation pack ownership and the nImport configuration consumed by WCMS. */
+function verifyDocumentationPackComposition() {
+    const configBinding = require(path.join(frameworkRoot, 'nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService'));
+    const importRoot = path.join(frameworkRoot, 'nodics.foundation/modules/nData/nImport/import');
+    const importProperties = require(path.join(importRoot, 'config/properties'));
+    const contentPackService = require(path.join(importRoot, 'src/service/contentPack/defaultContentPackService'));
+    const axisProperties = require(path.join(axisModuleRoot, 'config/properties'));
+    const docsProperties = require(path.join(frameworkRoot, 'nodics.docs/config/properties'));
+    const wcmsPacks = wcmsProperties.data.contentPacks;
+
+    assert.strictEqual(wcmsPacks.enabled, true, 'WCMS enables governed documentation content packs');
+    assert.strictEqual(wcmsPacks.packs.axisDocumentation, undefined, 'Axis owns its documentation pack');
+    assert.strictEqual(wcmsPacks.packs.nodicsDocumentation, undefined, 'nodics.docs owns the Framework documentation pack');
+
+    const hadConfig = Object.hasOwn(global, 'CONFIG');
+    const originalConfig = global.CONFIG;
+    let contentPacks = configBinding.merge(importProperties.data.contentPacks, wcmsPacks);
+    global.CONFIG = { get: key => key === 'data' ? { contentPacks } : undefined };
+    try {
+        assert.throws(() => contentPackService.resolvePackContext('axisDocumentation'), { code: 'ERR_IMP_00004' });
+        assert.throws(() => contentPackService.resolvePackContext('nodicsDocumentation'), { code: 'ERR_IMP_00004' });
+
+        const customer = contentPackService.resolvePackContext('customerProjectDocumentation');
+        assert.strictEqual(customer.enabled, true);
+        assert.deepStrictEqual(customer.source, {
+            type: 'LOCAL_PROJECT',
+            manifestPath: 'data/manifest.json',
+            manifestSection: 'documentation'
+        }, 'Customer project documentation comes from the active customer project');
+        assert.strictEqual(customer.pack.manifestPack, undefined,
+            'Customer project documentation must derive manifest identity from the active project package metadata');
+
+        contentPacks = configBinding.merge(importProperties.data.contentPacks, axisProperties.data.contentPacks);
+        assert.strictEqual(contentPackService.resolvePackContext('axisDocumentation').enabled, false,
+            'The Axis descriptor does not enable installation without later composition');
+
+        contentPacks = [wcmsPacks, axisProperties.data.contentPacks, docsProperties.data.contentPacks]
+            .reduce((effective, contribution) => configBinding.merge(effective, contribution), importProperties.data.contentPacks);
+        const axis = contentPackService.resolvePackContext('axisDocumentation');
+        assert.strictEqual(axis.enabled, true);
+        assert.strictEqual(axis.pack.manifestPack, 'nodics.platform.axis');
+        assert.deepStrictEqual(axis.source, {
+            type: 'LOCAL_SIBLING',
+            repositoryName: 'nodics.platform',
+            manifestPath: 'modules/axis/data/manifest.json',
+            manifestSection: 'documentation'
+        }, 'Axis supplies the Platform Axis backend manifest');
+        const docs = contentPackService.resolvePackContext('nodicsDocumentation');
+        assert.strictEqual(docs.enabled, true);
+        assert.strictEqual(docs.pack.manifestPack, 'nodics.docs');
+        assert.deepStrictEqual(docs.source, {
+            type: 'LOCAL_SIBLING',
+            repositoryName: 'nodics.docs',
+            manifestPath: 'data/manifest.json',
+            manifestSection: 'documentation'
+        }, 'nodics.docs supplies the Framework documentation manifest');
+    } finally {
+        if (hadConfig) global.CONFIG = originalConfig;
+        else delete global.CONFIG;
+    }
+}
+verifyDocumentationPackComposition();
 
 axisDataSets.flat().forEach(item => {
     assert.strictEqual(item.functionalModule, 'nodics.platform', item.code + ' must be owned by nodics.platform');
@@ -314,7 +373,7 @@ async function verifyCanonicalWcmsStartup() {
         state.installations[0].checksum = 'offline-drift';
         const beforeListeners = listeners;
         const beforeGrants = grants;
-        await assert.rejects(runtime.start({}), /changed without a version change/);
+        await assert.rejects(runtime.start({}), { code: 'ERR_IMP_00003', message: /Init release content changed without a new version/ });
         assert.strictEqual(listeners, beforeListeners);
         assert.strictEqual(grants, beforeGrants);
         assert.strictEqual(serverState, 'stopped');
@@ -340,6 +399,9 @@ async function verifyCanonicalWcmsStartup() {
         state.runtimeRole = 'WCMS_ONLINE';
         state.publication = 'ONLINE';
         const beforeOnline = state.imports.length;
+        await assert.rejects(wcms.importStartupData(), { code: 'ERR_IMP_00004' },
+            'Online rejects an explicit Staged-only startup release');
+        selectedPolicy.types.init.startupProfileSelections = [];
         assert.strictEqual(await wcms.importStartupData(), true);
         assert.strictEqual(state.imports.length, beforeOnline, 'Online must not receive Staged Init through compatibility delegation');
         await assert.rejects(releaseOwner.preparePlan({ tenant: 'default', releaseRequest: {

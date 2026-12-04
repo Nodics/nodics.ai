@@ -35,7 +35,13 @@ const ADDRESS_FIELDS = [
     'displayPolicy'
 ];
 
-/** @module locationCore/src/service/defaultLocationOperationService @description Validates and delegates reusable Location operations to generated persistence services. @layer service @owner locationCore */
+/**
+ * @module locationCore/src/service/defaultLocationOperationService
+ * @description Validates and delegates reusable Location operations to generated persistence services.
+ * @layer service
+ * @owner locationCore
+ * @override A later active module can extend DefaultLocationOperationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Throws a Nodics-compatible error when available. */
     fail: function (code, message) {
@@ -55,7 +61,7 @@ module.exports = {
     /** Normalizes and validates one coordinate. */
     coordinate: function (value, field, min, max) {
         if (value === undefined || value === null || value === '') this.fail('ERR_LOCATION_COORDINATE_REQUIRED', field + ' is required');
-        let numeric = typeof value === 'number' ? value : Number(value);
+        const numeric = typeof value === 'string' && value.trim() ? Number(value) : value;
         if (!Number.isFinite(numeric) || numeric < min || numeric > max) {
             this.fail('ERR_LOCATION_COORDINATE_INVALID', field + ' must be a number between ' + min + ' and ' + max);
         }
@@ -111,6 +117,8 @@ module.exports = {
         request = request || {};
         let tenant = request.tenant || request.authData && request.authData.tenant;
         if (!tenant) this.fail('ERR_LOCATION_RUNTIME_TENANT_REQUIRED', 'Runtime tenant context is required');
+        if (request.authData?.tenant !== undefined && request.authData.tenant !== tenant)
+            this.fail('ERR_AUTH_00003', 'Location access requires the routed tenant');
         return { tenant: tenant, authData: request.authData };
     },
 
@@ -135,7 +143,7 @@ module.exports = {
         let code = request && request.params && request.params.locationCode || request && request.locationCode || request && request.code;
         if (typeof code !== 'string' || !code.trim() || code.length > 191) this.fail('ERR_LOCATION_CODE_REQUIRED', 'Location code is required');
         context = this.readContext(context);
-        return this.repository().get(Object.assign({}, context, { query: { code: code }, searchOptions: { limit: 1 } }));
+        return this.repository().get(Object.assign({}, context, { query: { code: code }, searchOptions: { pageSize: 1, pageNumber: 1 } }));
     },
 
     /** Authorizes a scoped runtime read before using the Location owner's private persistence actor. */
@@ -163,7 +171,9 @@ module.exports = {
         allowed.forEach(field => {
             if (filters[field] !== undefined) query[field] = filters[field];
         });
-        let limit = Math.min(Math.max(Number(filters.limit || 25), 1), 100);
-        return this.repository().get(Object.assign({}, context, { query: query, searchOptions: { limit: limit } }));
+        const requestedSize = Number(filters.limit || 25);
+        if (!Number.isSafeInteger(requestedSize)) throw new RangeError('Location search limit must be an integer');
+        const pageSize = Math.min(Math.max(requestedSize, 1), 100);
+        return this.repository().get(Object.assign({}, context, { query: query, searchOptions: { pageSize, pageNumber: 1 } }));
     }
 };

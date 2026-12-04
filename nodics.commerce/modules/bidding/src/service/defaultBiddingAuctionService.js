@@ -9,6 +9,7 @@
 
  */
 "use strict";
+const { isDeepStrictEqual } = require("node:util");
 
 /**
  * @module bidding/service/defaultBiddingAuctionService
@@ -59,8 +60,8 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  policy: function () {
-    const p = CONFIG.get("bidding").auction;
+  policy: function (tenant) {
+    const p = CONFIG.get("bidding", tenant).auction;
     if (!p || !["RESERVE_ON_BID", "RESERVE_ON_SELECTION"].includes(p.holdTiming) ||
         !Number.isFinite(p.graceHours) || p.graceHours < 0 || !Number.isSafeInteger(p.graceHours * 3600000) ||
         !Number.isFinite(new Date(p.graceHours * 3600000).getTime()) ||
@@ -96,8 +97,8 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  ports: function () {
-    const ports = SERVICE[this.policy().portsService];
+  ports: function (tenant) {
+    const ports = SERVICE[this.policy(tenant).portsService];
     if (!ports) this.fail("Auction ports are unavailable");
     return ports;
   },
@@ -139,18 +140,32 @@ module.exports = {
    * evidence checks described above.
    */
   records: async function (request, query, options) {
+    const { tenant, enterpriseCode } = request;
+    const selector = structuredClone({ ...query, enterpriseCode });
+    const search = structuredClone(options || { pageSize: 1, pageNumber: 1 });
     let result;
     try {
       result = await SERVICE.DefaultBiddingAuctionRoundService.get({
         ...SERVICE.DefaultBiddingService.context(request),
-        query: { ...query, enterpriseCode: request.enterpriseCode },
-        searchOptions: options || { pageSize: 1, pageNumber: 1 },
+        query: structuredClone(selector), searchOptions: structuredClone(search),
       });
+      const rows = result?.result;
+      if (!tenant || !enterpriseCode || tenant !== request.tenant || enterpriseCode !== request.enterpriseCode ||
+          result?.code !== 'SUC_FIND_00000' || !UTILS.isAcknowledgedGeneratedFind(result) || Object.hasOwn(result, 'data') ||
+          !Number.isSafeInteger(result.count) || result.count < 0 || !Array.isArray(rows) ||
+          rows.length !== Math.min(result.count, search.pageSize) || result.total !== undefined && result.total !== result.count ||
+          (typeof selector.code === 'string' || selector.listingKey) && result.count > 1 ||
+          new Set(rows.map(row => row?.code)).size !== rows.length ||
+          rows.some((row, index) => typeof row?.code !== 'string' || !row.code || row.enterpriseCode !== enterpriseCode ||
+            row.tenant !== undefined && row.tenant !== tenant || search.sort?.code === 1 && index && row.code <= rows[index - 1].code ||
+            selector.code?.$gt !== undefined && row.code <= selector.code.$gt ||
+            Object.entries(selector).some(([key, value]) => typeof value === 'string' &&
+              key.split('.').reduce((record, part) => record?.[part], row) !== value)))
+        throw new Error('Unconfirmed auction page');
     } catch (_) {
       throw new CLASSES.NodicsError('ERR_BIDDING_ROUND_READ_UNAVAILABLE');
     }
-    const value = SERVICE.DefaultBiddingAuctionPortsService.unwrap(result);
-    return (Array.isArray(value) ? value : value ? [value] : []).map(row => {
+    return result.result.map(row => {
       const result = { ...row };
       for (const field of ['startsAt', 'endsAt', 'graceEndsAt'])
         if (result[field] instanceof Date) result[field] = result[field].toISOString();
@@ -187,14 +202,20 @@ module.exports = {
    * evidence checks described above.
    */
   save: async function (request, round, patch) {
-    patch = SERVICE.DefaultBiddingAuctionNotificationService.capture(round, patch);
-    await SERVICE.DefaultBiddingAuctionRoundService.update({
+    const { code, revision } = round, { tenant, enterpriseCode } = request;
+    const expected = structuredClone(SERVICE.DefaultBiddingAuctionNotificationService.capture(round, patch));
+    const receipt = await SERVICE.DefaultBiddingAuctionRoundService.update({
       ...SERVICE.DefaultBiddingService.context(request),
-      query: { code: round.code, enterpriseCode: request.enterpriseCode, revision: round.revision },
-      model: { ...patch, code: round.code, revision: round.revision },
+      query: { code, enterpriseCode, revision },
+      model: { ...structuredClone(expected), code, revision },
     });
-    const next = await this.load(request, round.code);
-    if (next.revision !== round.revision + 1) this.fail("Auction changed; retry the original command");
+    if (!UTILS.isConfirmedGeneratedRevisionUpdate(receipt) || request.tenant !== tenant || request.enterpriseCode !== enterpriseCode)
+      this.fail("Auction changed; retry the original command");
+    const next = await this.load(request, code);
+    // Round commands and events are JSON data. BSON omits optional undefined object members.
+    const successor = Object.fromEntries(Object.keys(expected).map(key => [key, next[key]]));
+    if (next.revision !== revision + 1 || !isDeepStrictEqual(JSON.parse(JSON.stringify(successor)), JSON.parse(JSON.stringify(expected))))
+      this.fail("Auction changed; retry the original command");
     return next;
   },
   /**
@@ -210,9 +231,10 @@ module.exports = {
   participant: async function (input) {
     const request = await SERVICE.DefaultBiddingService.participantContext(input);
     const storeCode = input.payload?.storeCode || input.storeCode;
-    const store = CONFIG.get("bidding").stores[storeCode];
+    const store = await SERVICE.DefaultBiddingService.storePolicy(request, storeCode);
     if (!store?.enterpriseCode) this.fail("A governed auction store is required");
-    return { ...request, storeCode, participantEnterpriseCode: request.enterpriseCode, enterpriseCode: store.enterpriseCode };
+    const governedStore = SERVICE.DefaultBiddingStorePolicyService?.isGoverned?.(store) === true;
+    return { ...request, storeCode, governedStore, participantEnterpriseCode: request.enterpriseCode, enterpriseCode: store.enterpriseCode };
   },
   /**
    * Scheduled recovery is restricted to the configured runtime and an explicitly granted service
@@ -227,11 +249,14 @@ module.exports = {
    * evidence checks described above.
    */
   scheduler: function (input) {
-    const auth = input.authData || {}, policy = CONFIG.get("bidding");
+    const auth = input.authData || {}, policy = CONFIG.get("bidding", input.tenant);
     const groups = (auth.userGroups || auth.groups || []).map((g) => typeof g === "string" ? g : g.code);
     const router = SERVICE.DefaultSecuredRequestPipelineService;
-    if (!policy.enabled || SERVICE.DefaultModuleService?.isLocalModuleActive?.("bidding") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
+    if (policy?.enabled !== undefined && policy.enabled !== true ||
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("bidding") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
         auth.principalType !== "service" || auth.tokenType !== "service" || auth.tenant !== input.tenant ||
+        [input.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
+        [input.enterpriseCode, input.entCode].some(value => value !== undefined && value !== (auth.enterpriseCode || auth.entCode)) ||
         !groups.includes("serviceAccountUserGroup") || !input.tenant ||
         !auth.loginId || !(auth.enterpriseCode || auth.entCode) ||
         (auth.enterpriseCode && auth.entCode && auth.enterpriseCode !== auth.entCode) ||
@@ -277,7 +302,7 @@ module.exports = {
    * evidence checks described above.
    */
   publication: async function (request, round) {
-    const evidence = await this.ports().publication(request, { round });
+    const evidence = await this.ports(request.tenant).publication(request, { round });
     if (evidence?.confirmed !== true || evidence.publicationCode !== round.publicationCode || evidence.termsMatch !== true)
       this.fail("Auction publication terms or holdings changed");
   },
@@ -297,10 +322,10 @@ module.exports = {
     if (auth.principalType !== 'service' || auth.tenant !== request.tenant || !auth.permissions?.includes('commerce.bid.participate') ||
         !p || Object.keys(p).sort().join(',') !== 'productCode,publicationCode,storeCode' ||
         Object.values(p).some(value => typeof value !== 'string' || !/^[A-Za-z0-9._:-]{1,180}$/.test(value))) this.fail('Public auction source is unavailable');
-    const store = CONFIG.get('bidding').stores[p.storeCode];
+    const store = await SERVICE.DefaultBiddingService.storePolicy(request, p.storeCode);
     if (!store?.enterpriseCode) this.fail('Governed auction store is unavailable');
     const r = { tenant: request.tenant, authData: auth, enterpriseCode: store.enterpriseCode, storeCode: p.storeCode };
-    const offer = await SERVICE[CONFIG.get('bidding').offerService].auction(r, p.productCode, p.storeCode);
+    const offer = await SERVICE[CONFIG.get('bidding', r.tenant).offerService].auction(r, p.productCode, p.storeCode);
     if (offer.publicationCode !== p.publicationCode) this.fail('Published auction revision changed');
     const listingKey = 'AUCTION_LISTING_' + this.hash([r.tenant, r.enterpriseCode, p.storeCode, p.productCode]);
     const code = 'AUCTION_' + this.hash([listingKey, p.publicationCode]);
@@ -323,7 +348,7 @@ module.exports = {
    */
   publicationContext: async function (input) {
     const request = await this.participant(input);
-    const offer = await SERVICE[CONFIG.get('bidding').offerService].auction(request, input.code, request.storeCode);
+    const offer = await SERVICE[CONFIG.get('bidding', request.tenant).offerService].auction(request, input.code, request.storeCode);
     const listingKey = 'AUCTION_LISTING_' + this.hash([request.tenant, request.enterpriseCode, request.storeCode, input.code]);
     const code = 'AUCTION_' + this.hash([listingKey, offer.publicationCode]);
     const existing = (await this.records(request, { code }))[0];
@@ -349,9 +374,9 @@ module.exports = {
    * evidence checks described above.
    */
   open: async function (input) {
-    const request = await this.participant(input), p = request.payload || {}, policy = this.policy();
+    const request = await this.participant(input), p = structuredClone(request.payload || {}), policy = this.policy(request.tenant);
     SERVICE.DefaultBiddingService.command(request);
-    const offerOwner = SERVICE[CONFIG.get("bidding").offerService];
+    const offerOwner = SERVICE[CONFIG.get("bidding", request.tenant).offerService];
     const offer = await offerOwner.auction(request, p.productCode, p.storeCode);
     const graceEndsAt = this.graceDeadline(offer.endsAt, policy);
     if (p.publicationCode !== undefined && p.publicationCode !== offer.publicationCode) this.fail('Published auction terms changed; review the new publication');
@@ -359,9 +384,15 @@ module.exports = {
     if (!(offer.product.variantCodes || []).includes(p.variantCode)) this.fail("Choose a published offer variant");
     const listingKey = "AUCTION_LISTING_" + this.hash([request.tenant, request.enterpriseCode, p.storeCode, p.productCode]);
     const code = "AUCTION_" + this.hash([listingKey, offer.publicationCode]);
+    const published = structuredClone({ tenant: request.tenant, enterpriseCode: request.enterpriseCode, publicationCode: offer.publicationCode,
+      productCode: p.productCode, variantCode: p.variantCode, storeCode: p.storeCode, sellerRef: offer.sellerRef,
+      sourceRef: offer.sourceRef ?? null, floor: offer.floor, currency: offer.store.currency, startsAt: offer.startsAt, endsAt: offer.endsAt });
+    const samePublication = row => Object.keys(published).every(key =>
+      isDeepStrictEqual(key === 'sourceRef' ? row[key] ?? null : row[key], published[key]));
     const existing = (await this.records(request, { code }))[0];
     if (existing) {
       if (existing.variantCode !== p.variantCode) this.fail("Round belongs to another published variant");
+      if (!samePublication(existing)) this.fail("Auction opening does not match the reviewed publication");
       return this.project(request, existing);
     }
     if (offer.endsAt !== null && Date.parse(offer.endsAt) <= this.now()) this.fail("Auction publication already ended");
@@ -369,7 +400,7 @@ module.exports = {
     if (prior?.pending) this.fail("Previous round has unresolved commands");
     if (prior && !["CANCELLED", "UNSOLD", "SELECTED", "FAILED"].includes(prior.status)) this.fail("Cancel the existing round before editing or republishing");
     if (prior && !prior.cleanupComplete) this.fail("Previous round releases remain unresolved");
-    const proof = await this.ports().publication(request, { offer, previousRound: prior || null });
+    const proof = await this.ports(request.tenant).publication(request, { offer, previousRound: prior || null });
     if (proof?.confirmed !== true || proof.publicationCode !== offer.publicationCode ||
         (["SELECTED", "FAILED"].includes(prior?.status) && proof.previousPurchaseReconciled !== true))
       this.fail("Listing publication or previous purchase is not reconciled");
@@ -384,16 +415,25 @@ module.exports = {
       graceEndsAt: graceEndsAt === null ? null : new Date(graceEndsAt),
       policy: { holdTiming: policy.holdTiming, graceHours: policy.graceHours,
         maximumBids: policy.maximumBids, maximumCommands: policy.maximumCommands },
-      status: "OPEN", revision: 0, sequence: 0, bids: {}, commands: {}, pending: null,
+      status: "OPEN", sequence: 0, bids: {}, commands: {}, pending: null,
       selection: null, cleanupComplete: false, active: true, createdAt: new Date(this.now()),
     };
+    // The managed schema rejects an existing code only when the initial save omits a revision.
+    let stored;
     try {
-      await SERVICE.DefaultBiddingAuctionRoundService.save({ ...SERVICE.DefaultBiddingService.context(request), model });
+      const saved = await SERVICE.DefaultBiddingAuctionRoundService.save({
+        ...SERVICE.DefaultBiddingService.context(request), model: structuredClone(model),
+      });
+      if (UTILS.confirmedGeneratedInsertRow(saved)?.code !== code) this.fail("Auction opening was not confirmed");
     } catch (error) {
-      const raced = (await this.records(request, { code }))[0];
-      if (!raced) throw error;
+      stored = (await this.records(request, { code }))[0];
+      if (!stored) throw error;
     }
-    return this.project(request, await this.load(request, code));
+    stored ||= await this.load(request, code);
+    // A lost acknowledgement and a concurrent open may recover only the same immutable publication.
+    if (!samePublication(stored) || stored.listingKey !== listingKey || stored.graceEndsAt !== graceEndsAt)
+      this.fail("Auction opening does not match the reviewed publication");
+    return this.project(request, stored);
   },
   /**
    * Returns complete seller/own offers but only aggregate values to other participants.
@@ -473,7 +513,7 @@ module.exports = {
    * evidence checks described above.
    */
   list: async function (input) {
-    const request = await this.participant(input), size = this.policy().duePageSize;
+    const request = await this.participant(input), size = this.policy(request.tenant).duePageSize;
     if (input.afterCode !== undefined && (typeof input.afterCode !== "string" || input.afterCode.length > 200))
       this.fail("Auction continuation is invalid");
     const rows = await this.records(request, { storeCode: request.storeCode,
@@ -629,7 +669,7 @@ module.exports = {
       pending.amount = amount;
       if (old?.amount === amount) pending.unchanged = true;
       else {
-        const qualification = await this.ports().qualify(request, {
+        const qualification = await this.ports(request.tenant).qualify(request, {
           ownerRef: request.buyerRef, actorRef: request.actorRef, amount, currency: round.currency,
           roundCode: round.code, storeCode: round.storeCode, productCode: round.productCode,
           reservationCode: old?.reservation?.code, funding: p.funding,
@@ -708,7 +748,7 @@ module.exports = {
    * evidence checks described above.
    */
   notify: async function (request, round) {
-    if (CONFIG.get('bidding').auction.notifications?.enabled !== true || !round.notificationPending) return round;
+    if (CONFIG.get('bidding', request.tenant)?.auction?.notifications?.enabled !== true || !round.notificationPending) return round;
     try { await SERVICE.DefaultBiddingAuctionNotificationService.flush(request, round.code); } catch (_) { /* Retained evidence remains due. */ }
     return this.load(request, round.code);
   },
@@ -731,7 +771,7 @@ module.exports = {
       amount: p.amount, funding: p.funding, status: "OPEN", revision: old ? old.revision + 1 : 0 };
     if (!p.fundedBid && round.policy.holdTiming === "RESERVE_ON_BID") {
       const payload = this.fundsPayload(round, bid, p.key + ":funds");
-      const result = old ? await this.ports().adjust(request, payload) : await this.ports().reserve(request, payload);
+      const result = old ? await this.ports(request.tenant).adjust(request, payload) : await this.ports(request.tenant).reserve(request, payload);
       bid.reservation = this.reservation(result, bid);
       round = await this.save(request, round, { pending: { ...p, fundedBid: bid } });
     }
@@ -742,7 +782,7 @@ module.exports = {
     if (!this.intake(round)) {
       if (old) {
         if (round.policy.holdTiming === "RESERVE_ON_BID") {
-          const restored = this.reservation(await this.ports().adjust(request,
+          const restored = this.reservation(await this.ports(request.tenant).adjust(request,
             this.fundsPayload(round, old, p.key + ":restore-original")), old);
           round = await this.save(request, round, { bids: { ...round.bids, [old.code]: { ...old, reservation: restored } } });
         }
@@ -793,7 +833,7 @@ module.exports = {
   releaseBid: async function (request, round, code, key) {
     const bid = round.bids[code];
     if (!bid.reservation || bid.release) return round;
-    const result = await this.ports().release(request, this.fundsPayload(round, bid, key + ":release:" + code));
+    const result = await this.ports(request.tenant).release(request, this.fundsPayload(round, bid, key + ":release:" + code));
     const reservation = result?.reservation;
     if (reservation?.code !== bid.reservation.code || reservation.status !== "RELEASED") this.fail("Auction hold release is not confirmed");
     return this.save(request, round, { bids: { ...round.bids, [code]: { ...bid, release: { reservationCode: reservation.code, status: "RELEASED" } } } });
@@ -814,7 +854,7 @@ module.exports = {
     await this.publication(request, round);
     const result = [];
     for (const bid of Object.values(round.bids).filter((item) => item.status === "OPEN")) {
-      const evidence = await this.ports().inspect(request, this.fundsPayload(round, bid, round.pending.key + ":inspect:" + bid.code));
+      const evidence = await this.ports(request.tenant).inspect(request, this.fundsPayload(round, bid, round.pending.key + ":inspect:" + bid.code));
       if (!evidence || typeof evidence.eligible !== "boolean" || evidence.confirmed !== true ||
           !this.same(evidence.ownerRef, bid.buyerRef) || !this.equalAmount(evidence.amount, bid.amount))
         this.fail("Auction eligibility is uncertain; recover the original command");
@@ -853,7 +893,7 @@ module.exports = {
       round = await this.save(request, round, { pending: { ...round.pending, chosenBidCode: winner.code } });
     }
     if (round.policy.holdTiming === "RESERVE_ON_SELECTION") {
-      winner = { ...winner, reservation: this.reservation(await this.ports().reserve(request,
+      winner = { ...winner, reservation: this.reservation(await this.ports(request.tenant).reserve(request,
         this.fundsPayload(round, winner, round.pending.key + ":winner-funds")), winner) };
     }
     const selection = { bidCode: winner.code, bidRevision: winner.revision, amount: winner.amount,
@@ -882,7 +922,7 @@ module.exports = {
       if (bid.code !== round.selection?.bidCode) round = await this.releaseBid(request, round, bid.code, round.pending.key);
     }
     if (["CANCELLED", "UNSOLD", "FAILED"].includes(round.status)) {
-      const result = await this.ports().releaseListing(request, { round, idempotencyKey: round.code + ":listing-release" });
+      const result = await this.ports(request.tenant).releaseListing(request, { round, idempotencyKey: round.code + ":listing-release" });
       if (result?.confirmed !== true || result.publicationCode !== round.publicationCode || result.status !== "RELEASED")
         this.fail("Listing holdings release is not confirmed");
     }
@@ -904,7 +944,7 @@ module.exports = {
     let selection = round.selection;
     const bid = round.bids[selection.bidCode];
     if (!selection.checkout) {
-      const checkout = await this.ports().prepareCheckout(request, { round, bid, selection, idempotencyKey: selection.commandKey + ":checkout" });
+      const checkout = await this.ports(request.tenant).prepareCheckout(request, { round, bid, selection, idempotencyKey: selection.commandKey + ":checkout" });
       if (checkout?.confirmed !== true || !checkout.orderCode || !checkout.cartCode ||
           !Number.isFinite(Date.parse(checkout.expiresAt)) || Date.parse(checkout.expiresAt) <= this.now())
         this.fail("Checkout has not confirmed selected purchase validity");
@@ -925,7 +965,7 @@ module.exports = {
       selection = round.selection;
     }
     if (!selection.handoff) {
-      const result = await this.ports().bindCheckout(request, { round, bid, selection, priceQuoteCode,
+      const result = await this.ports(request.tenant).bindCheckout(request, { round, bid, selection, priceQuoteCode,
         idempotencyKey: selection.commandKey + ":bind" });
       if (result?.confirmed !== true || result.reservationCode !== selection.reservation.code ||
           result.orderCode !== selection.checkout.orderCode) this.fail("Original winner hold handoff is not confirmed");

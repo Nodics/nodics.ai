@@ -13,12 +13,12 @@
  * @module locationMap/config/properties
  * @description Defines generated configurable defaults for locationMap.
  * @layer config
- * @owner generated
+ * @owner locationMap
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       locationMap: {
         serviceNames: {
@@ -33,6 +33,12 @@ module.exports = {
     },
   },
 
+  data: {
+    dataReleases: {
+      installers: { LOCATION_MAP_USAGE_TENANT_PIN: "DefaultLocationMapUsageTenantPinService" },
+    },
+  },
+
   locationMapConfiguration: {
     defaultSelection: {
       providerCode: "OSM",
@@ -42,15 +48,21 @@ module.exports = {
       defaultZoom: 2,
       minimumZoom: 0,
       maximumZoom: 18,
-      enabledControls: ["FILTERS", "ZOOM", "SCALE", "GEOLOCATE", "DIRECTIONS"],
+      enabledControls: [...require("../data/core-v001/records/location/locationMapControlPresetData").record0.enabledControls],
     },
     providerDefaults: {
-      OSM: { stylePresetCode: "OSM_HOT", styleUrl: "https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png" },
-      MAPBOX: { stylePresetCode: "MAPBOX_STREETS", styleUrl: "mapbox://styles/mapbox/streets-v12" },
+      OSM: {
+        stylePresetCode: require("../data/core-v001/records/location/locationMapStylePresetData").record1.code,
+        styleUrl: require("../data/core-v001/records/location/locationMapStylePresetData").record1.styleUrl,
+      },
+      MAPBOX: {
+        stylePresetCode: require("../data/core-v001/records/location/locationMapStylePresetData").record0.code,
+        styleUrl: require("../data/core-v001/records/location/locationMapStylePresetData").record0.styleUrl,
+      },
     },
     projectOverrides: {},
     applicationOverrides: {},
-    publicSurfaceCodes: ["SHARED", "CIRCA"],
+    publicSurfaceCodes: null,
     refreshIntervalMs: 15000,
     providerAttributions: {
       MAPBOX: "© Mapbox · © OpenStreetMap contributors",
@@ -100,11 +112,20 @@ module.exports = {
   },
   apiExposure: {
     categories: {
-      locationInternal: {
-        enabled: true,
-      },
       locationPublic: {
         enabled: true,
+      },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      locationMap: {
+        "locationMap:core-map-reference": {
+          "kind": "Map styles and layers",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "core"
+        }
       },
     },
   },

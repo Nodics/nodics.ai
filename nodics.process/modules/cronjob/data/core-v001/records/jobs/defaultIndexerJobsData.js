@@ -27,16 +27,14 @@ module.exports = {
             internal: {
                 nodeId: 'node0',
                 module: 'cronjob',
-                method: 'GET',
-                uri: '/cronJobLog/search/index/jobLogFullIndexer'
+                method: 'POST',
+                uri: '/cronJobLog/search/index',
+                body: { indexerCode: 'jobLogFullIndexer' }
             }
         },
         trigger: {
             expression: "0 0 1 * * *"
         },
-        emails: [{
-            email: "nodics.framework@nodics.com"
-        }],
         priority: 1000,
         status: "NEW",
         state: "NEW"
@@ -52,16 +50,14 @@ module.exports = {
             internal: {
                 nodeId: 'node0',
                 module: 'cronjob',
-                method: 'GET',
-                uri: '/cronJobLog/search/index/jobLogIncrementalIndexer'
+                method: 'POST',
+                uri: '/cronJobLog/search/index',
+                body: { indexerCode: 'jobLogIncrementalIndexer' }
             }
         },
         trigger: {
             expression: "0 */1 * * * *"
         },
-        emails: [{
-            email: "nodics.framework@nodics.com"
-        }],
         priority: 1000,
         status: "NEW",
         state: "NEW"

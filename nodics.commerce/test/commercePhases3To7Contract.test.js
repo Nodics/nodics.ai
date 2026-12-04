@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commercePhases3To7Contract.test
+ * @description Exercises Cart calculation, order placement and payment execution across the Commerce
+ *   lifecycle.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('node:assert/strict'); const path = require('node:path'); const crypto = require('node:crypto');
@@ -30,7 +39,7 @@ const lifecycle = require(path.join(root, 'checkout/modules/order/src/service/de
     const completed = [];
     const placed = await placement.place({ tenant: 't1', idempotencyKey: 'i', correlationId: 'x' }, {
         findPlacement: async () => null, calculateCart: async () => 'calc', reserveInventory: async () => 'reserve',
-        authorizePayment: async () => 'auth', createOrder: async () => ({ code: 'o1' }), releaseFulfillment: async () => 'release',
+        authorizePayment: async () => ({ status: 'AUTHORIZED', providerReference: 'auth' }), createOrder: async () => ({ code: 'o1' }), releaseFulfillment: async () => 'release',
         complete: async (checkpoint, result) => { completed.push(...checkpoint.completed); return result; }, compensate: async () => { throw new Error('unexpected compensation'); }
     });
     assert.equal(placed.order.code, 'o1');
@@ -60,7 +69,35 @@ const lifecycle = require(path.join(root, 'checkout/modules/order/src/service/de
     assert.equal((await stripeSandbox.execute({ tenant: 't1', operation: 'REFUND', providerToken: 'tok_test_ok', idempotencyKey: 'sandbox-2' })).status, 'REFUNDED');
     const secret = 'test-secret'; const timestamp = Date.now(); const body = '{"id":"1"}'; const signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');
     assert.equal((await callback.verify({ signature, timestamp, body, eventId: 'evt1' }, secret, { exists: async () => false, record: async () => true }, timestamp)).verified, true);
+    const noReplayAccess = {
+        exists: () => assert.fail('Invalid callback time must be rejected before replay storage'),
+        record: () => assert.fail('Invalid callback time must not be recorded')
+    };
+    for (const invalidTime of ['unknown', ' ', Infinity, timestamp - 300001, timestamp + 300001]) {
+        await assert.rejects(callback.verify({ signature, timestamp: invalidTime, body, eventId: 'evt2' },
+            secret, noReplayAccess, timestamp), /Callback expired/u);
+    }
+    await assert.rejects(callback.verify({ signature, timestamp, body, eventId: 'evt1' },
+        secret, noReplayAccess, NaN), /Callback expired/u);
+    await assert.rejects(callback.verify({ signature, timestamp, body, eventId: 'evt1' }, secret,
+        { exists: async () => true, record: () => assert.fail('Duplicate must not be recorded') }, timestamp), /Callback replay/u);
+    const bytes = Buffer.from([0xff, 0, 0x01]);
+    const rawSignature = crypto.createHmac('sha256', secret).update(String(timestamp) + '.').update(bytes).digest('hex');
+    let recorded = 0; const concurrentStore = { exists: async () => false, record: async () => { recorded++; } };
+    const event = { signature: rawSignature, timestamp, body: bytes, eventId: 'binary-event' };
+    const deliveries = await Promise.allSettled([callback.verify(event, secret, concurrentStore, timestamp),
+        callback.verify(event, secret, concurrentStore, timestamp)]);
+    assert.equal(deliveries.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(recorded, 1);
+    await assert.rejects(callback.verify({ ...event, signature: 'invalid-signature' }, secret, noReplayAccess, timestamp), /evidence/);
+    await assert.rejects(callback.verify({ ...event, body: {} }, secret, noReplayAccess, timestamp), /evidence/);
+    await assert.rejects(callback.verify(event, secret, { exists: async () => false, record: async () => false }, timestamp), /receipt was refused/);
+    await assert.rejects(callback.verify(event, secret, { exists: async () => undefined, record: () => assert.fail('Unknown replay state') }, timestamp), /unconfirmed/);
     assert.throws(() => fulfillment.transition({ tenant: 't1', status: 'READY', revision: 1 }, 'DELIVERED', 'u1'), /Invalid/u);
+    assert.equal(fulfillment.transition({ tenant: 't1', status: 'READY', revision: '1' }, 'SHIPPED', 'u1').revision, 2);
+    for (const revision of [undefined, null, false, '1x', 1.5, -1, Number.MAX_SAFE_INTEGER])
+        assert.throws(() => fulfillment.transition({ tenant: 't1', status: 'READY', revision }, 'SHIPPED', 'u1'), /Invalid fulfillment transition/);
+    assert.throws(() => fulfillment.transition({ tenant: 't1', status: 'constructor', revision: 0 }, 'SHIPPED', 'u1'), /Invalid fulfillment transition/);
     assert.equal(fulfillment.transition({ tenant: 't1', orderCode: 'o1', status: 'READY', revision: 1, correlationId: 'x' }, 'SHIPPED', 'u1').toStatus, 'SHIPPED');
     const reversed = await lifecycle.process({ tenant: 't1', orderCode: 'o1', requestType: 'RETURN', idempotencyKey: 'r1' }, {
         find: async () => null, evaluatePolicy: async () => ({ eligible: true, requiresApproval: false }),

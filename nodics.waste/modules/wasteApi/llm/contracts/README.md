@@ -12,8 +12,8 @@ No body-supplied tenant, query, grant, file path or release selector is accepted
 ## Canonical Waste Acceptance
 
 Waste API owns the protected `acceptance:waste-management` command and its
-complete exported suite. Customer fixture data is supplied through effective
-WASTE runtime `tooling.acceptance.wasteManagement.fixture`, resolved by nConfig.
+complete exported suite. nTooling selects the Waste receiver and resolves `wasteManagement.fixture`
+from `test/fixtures/acceptance.json` and its optional environment overlay.
 Declarative fixture properties contain `dataModule`, `ruleRecordsPath`,
 `impactProfileRecordsPath` and `impactProfileCode`. The existing module registry
 must identify exactly one owner. Paths are owner-relative JS/JSON data files;
@@ -38,6 +38,9 @@ The journey proves acceptance, receipt policy, SUBMITTED -> UNDER_REVIEW ->
 APPROVED transitions, exact impact metric identities/values and ownership bounds.
 It reports `SECURED_WASTE_API_CONTRACT`, not durable submission persistence.
 The present generic facade returns contracts; it does not persist that journey.
+Runtime facade operations dispatch through the effective registered Waste owner
+service. Standalone use can exercise the module exports before a registry
+exists. In a loaded runtime an absent owner rejects the call.
 Data installation and exact release CURRENT verification remain nImport-owned
 gates. Accelerator manifest/header/record checks remain accelerator-owned tests;
 customer overlay records and expected values remain customer-owned.

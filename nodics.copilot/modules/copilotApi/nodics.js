@@ -13,7 +13,7 @@
  * @module copilotApi
  * @description Generated Nodics lifecycle entrypoint for copilotApi.
  * @layer module
- * @owner generated
+ * @owner copilotApi
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {
@@ -32,6 +32,6 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves when post-initialization completes.
      */
     postInit: function (options) {
-        return SERVICE.DefaultCopilotBackofficeCapabilityService.init(options);
+        return Promise.resolve(true);
     }
 };

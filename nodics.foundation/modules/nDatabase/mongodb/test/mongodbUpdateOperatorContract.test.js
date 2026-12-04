@@ -40,7 +40,7 @@ async function run() {
         dataBase: { getOptions: () => ({}) },
         updateMany: (query, update, options) => {
             writes.push({ query, update, options });
-            return Promise.resolve({ modifiedCount: 1 });
+            return Promise.resolve({ acknowledged: true, matchedCount: 1, modifiedCount: 1 });
         },
         find: () => ({
             toArray: callback => callback(null, [{
@@ -55,6 +55,13 @@ async function run() {
         query: { code: 'runtimeConfigAdminUserGroup' },
         model: { permissions: ['payment.backoffice.read'] }
     });
+    const defaults = require('../config/properties').database.default.mongodb.options;
+    assert.deepStrictEqual(writes[0].options, defaults.modelUpdateOptions);
+    const save = { ...context, findOneAndUpdate: async (_query, _update, options) => {
+        assert.deepStrictEqual(options, defaults.modelSaveOptions);
+        return { ok: 1, value: { code: 'new' } };
+    } };
+    assert.deepStrictEqual(await save.saveItems({ query: { code: 'new' }, model: { code: 'new' } }), { code: 'new' });
     assert.deepStrictEqual(writes[0].update, {
         $set: { permissions: ['payment.backoffice.read'] }
     });
@@ -133,8 +140,46 @@ async function run() {
     assert.strictEqual(result.models[0].apiKey, undefined);
     assert.deepStrictEqual(result.models[0].permissions, ['payment.backoffice.read']);
 
+    const original = { privateDetails: { stale: 1 }, locations: ['old', 'stale'],
+        tree: { siblings: 1, nested: { old: 1 } }, tags: ['one', 'two'], stale: true };
+    const normalized = dateContext.mergeUpdatedSnapshot(original, {
+        $set: { privateDetails: {}, locations: ['new'], 'tree.nested': { current: 1 }, 'tags.3': 'four',
+            'newRecord.0': 'field', publishFrom: '2026-09-15T00:00:00.000Z' },
+        $unset: { 'tags.0': true }, stale: false
+    });
+    assert.deepEqual(normalized, {
+        privateDetails: {}, locations: ['new'], tree: { siblings: 1, nested: { current: 1 } },
+        tags: [null, 'two', null, 'four'], newRecord: { 0: 'field' }, stale: false,
+        publishFrom: new Date('2026-09-15T00:00:00.000Z')
+    });
+    assert.equal(dateContext.mergeUpdatedSnapshot({ counter: 4 }, { $inc: { counter: 1 } }), null);
+    for (const write of [{ acknowledged: true, matchedCount: 0, modifiedCount: 0 },
+        { acknowledged: false }, { modifiedCount: 1 }]) {
+        const missed = await model.updateItems.call({ ...context, updateMany: async () => ({ ...write }) },
+            { query: { code: 'same', revision: 1 }, model: { revision: 2 }, options: { returnModified: true } });
+        assert.deepEqual(missed.models, []);
+    }
+
+    const engineUpdateOptions = { upsert: true, returnDocument: 'after' };
+    const conditional = Object.assign({}, context, {
+        dataBase: { getOptions: () => ({ modelUpdateOptions: engineUpdateOptions }) },
+    });
+    const change = { query: { _id: 'conditional-owner' }, model: { active: true } };
+    for (const returnModified of [false, true]) {
+        await model.updateItems.call(conditional, {
+            ...change, options: { returnModified, upsert: false },
+        });
+        assert.deepStrictEqual(writes.at(-1).options, { upsert: false, returnDocument: 'after' });
+        await model.updateItems.call(conditional, { ...change, options: { returnModified } });
+        assert.deepStrictEqual(writes.at(-1).options, { upsert: true, returnDocument: 'after' });
+    }
+    assert.deepStrictEqual(engineUpdateOptions, { upsert: true, returnDocument: 'after' });
+
     let removedWithoutModified = await model.removeItems.call(Object.assign({}, context, {
-        deleteMany: () => Promise.resolve({ deletedCount: 0, acknowledged: true })
+        deleteMany: async (_query, options) => {
+            assert.deepStrictEqual(options, defaults.modelRemoveOptions);
+            return { deletedCount: 0, acknowledged: true };
+        }
     }), {
         query: { nodeLevel: { $in: ['GROUP', 'SUBGROUP'] } }
     });
@@ -144,7 +189,10 @@ async function run() {
     });
 
     let removedWithModified = await model.removeItems.call(Object.assign({}, context, {
-        deleteMany: () => Promise.resolve({ deletedCount: 1, acknowledged: true }),
+        deleteMany: async (_query, options) => {
+            assert.deepStrictEqual(options, defaults.modelRemoveOptions);
+            return { deletedCount: 1, acknowledged: true };
+        },
         find: () => ({
             toArray: callback => callback(null, [{ code: 'legacy-navigation-node' }])
         })

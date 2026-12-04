@@ -65,6 +65,18 @@ Independently versioned product groups such as `nodics.foundation` and
 declares functional availability; numeric module indexes independently control
 load and service-merge order.
 
+Package declarations can use an unambiguous short name in `nodics.extends`,
+`requiredModules` and server activation. The loader resolves selections from
+registered metadata before expanding dependencies or planning peers. Prefer
+the short name where it selects the intended package. When two packages share
+a suffix, an exact registered name takes precedence and a qualified name selects
+the other package. Within `nodics.extends`, `{ "functionalModule": "waste" }`
+selects the group declaring that functional identity. The string `"waste"`
+selects the package of that name. The loader checks the installed hierarchy
+and rejects ambiguous owners, including in partner namespaces. Keep a package's
+registered name, its physical directory and its authoring selector distinct.
+See the [configuration inheritance contract](../../../nConfig/llm/contracts/configuration-inheritance-contract.md#authored-module-selectors).
+
 ## Structural Non-Runtime Module Groups
 
 A structural group standardizes organization and tooling without becoming part

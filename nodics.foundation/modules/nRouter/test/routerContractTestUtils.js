@@ -10,14 +10,40 @@
  */
 
 const assert = require('assert');
+const fs = require('node:fs');
+const path = require('node:path');
 
 /**
  * @module nRouter/test/routerContractTestUtils
  * @description Shared router test helpers for flattening nested route definitions and asserting route contract fields.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override Tests may reuse these helpers when validating project or framework route contracts without duplicating route traversal logic.
  */
+
+/** Resolves the explicit test target, or the owning Framework checkout when run from another working directory. */
+function routeContractRoot() {
+    return path.resolve(process.env.NODICS_HOME || path.join(__dirname, '../../../..'));
+}
+
+/** Collects the authored router sources under the requested root, omitting tooling outputs and test fixtures. */
+function collectRouterFiles(root) {
+    const files = [];
+    const ignored = new Set(['.git', 'docs', 'generated', 'node_modules', 'test']);
+    function visit(directory) {
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+            const location = path.join(directory, entry.name);
+            if (entry.isDirectory()) {
+                if (!ignored.has(entry.name)) visit(location);
+            } else if (['router.js', 'routers.js'].includes(entry.name) &&
+                path.basename(directory) === 'router' && path.basename(path.dirname(directory)) === 'src') {
+                files.push(location);
+            }
+        }
+    }
+    visit(root);
+    return files.sort();
+}
 
 /**
  * Flattens nested router configuration into route entries.
@@ -85,8 +111,23 @@ function assertRouteContracts(routerConfig, expectedRoutes) {
     return routes;
 }
 
+/** Materializes a schema's public contract through nRouter's source-only OpenAPI compiler. */
+function schemaRouteDefinitions(moduleName, schemaName, schema, routers = require('../src/router/routers')) {
+    const compiler = require('../src/service/tooling/defaultOpenapiContractGeneratorService');
+    const definitions = [];
+    const collector = { ...compiler, addRoute: (paths, definition) => definitions.push(definition) };
+    collector.addDefaultRoutes({}, {
+        routers, schemaName, schemaOwner: moduleName, schemaObject: schema, alias: schema.router.alias || schemaName,
+        moduleName: schema.router.target || moduleName, contextRoot: 'nodics', urlPrefix: schema.router.target || moduleName
+    });
+    return definitions;
+}
+
 module.exports = {
+    routeContractRoot,
+    collectRouterFiles,
     assertRoute,
     assertRouteContracts,
-    flattenRoutes
+    flattenRoutes,
+    schemaRouteDefinitions
 };

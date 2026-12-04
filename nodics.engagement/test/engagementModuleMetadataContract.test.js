@@ -14,13 +14,15 @@
  * @description Verifies the Customer Engagement ownership and dormant-capability metadata contract.
  * @layer test
  * @owner nodics.engagement
+ * @override Extend the nodics.engagement test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const groupRoot = path.resolve(__dirname, '..');
-const properties = require('../config/properties');
+const groupCapabilities = require('../config/properties').engagement?.capabilities || {};
+const contactCapabilities = require('../modules/contactSubmission/config/properties').engagement.capabilities;
 const backofficeContract = require('../../nodics.platform/modules/backoffice/src/service/contract/defaultBackofficeContractService');
 const engagementCapabilities = [
     require('../modules/engagementCore/src/service/defaultEngagementCoreBackofficeCapabilityService').getCapability(),
@@ -67,9 +69,45 @@ assert.deepStrictEqual(engagementNavigation.slice(18, 23).map(item => item.workb
 assert(engagementNavigation[18].lifecycleActions.every(action => action.ownerModule === 'engagementApi' && action.operationRoute.startsWith('/operator/feedback/')));
 assert.deepStrictEqual(engagementNavigation.slice(23).map(item => item.workbenchTarget.schemaName), ['engagementUnifiedQueueItem', 'engagementDashboardSnapshot', 'engagementRepairCase', 'engagementExportEvidence', 'engagementPrivacyCase', 'engagementAutomationDecision', 'engagementAutomationEvaluation', 'engagementDeliveryAttempt', 'engagementRecoveryCheckpoint', 'engagementCompatibilityRecord']);
 assert(engagementNavigation.slice(23).every(item => item.workbenchTarget.moduleName === 'engagementCore'));
-assert.strictEqual(properties.engagement.capabilities.contactSubmission, true);
-Object.entries(properties.engagement.capabilities).filter(([name]) => name !== 'contactSubmission').forEach(([, enabled]) => {
-    assert.strictEqual(enabled, false, 'Unimplemented experiences must default inactive');
-});
-
-console.log('Customer Engagement module metadata contract validated');
+assert.equal(Object.hasOwn(groupCapabilities, 'contactSubmission'), false);
+assert.strictEqual(contactCapabilities.contactSubmission, true);
+const activation = require('../modules/engagementCore/src/service/defaultEngagementCapabilityActivationService');
+/** Checks first-use denial and each exact governed capability without performing an adoption. */
+async function checkGovernedCapabilities() {
+    const request = { tenant: 'review', authData: { tenant: 'review', tokenType: 'access' } };
+    for (const owner of ['customerReview', 'customerFeedback']) {
+        const configured = groupCapabilities[owner];
+        assert.equal(Object.hasOwn(groupCapabilities, owner), false);
+        let decision;
+        global.SERVICE = { DefaultRuntimeReceiverApprovalService: {
+            scope: (tenant, module, scopeCode) => {
+                assert.deepStrictEqual([tenant, module, scopeCode], ['review', owner, 'signedActivation']);
+                return { code: owner };
+            },
+            read: async () => decision,
+        } };
+        assert.strictEqual(await activation.enabled(request, owner, undefined, configured), false);
+        const domain = require('../modules/' + owner + '/src/service/default' + owner[0].toUpperCase() + owner.slice(1) + 'OperationService');
+        const governance = 'Default' + owner[0].toUpperCase() + owner.slice(1) + 'GovernanceService';
+        let deployment, scoped = true;
+        global.CONFIG = { get: (key, tenant) => key === 'engagement' ? { capabilities: { [owner]: tenant ? scoped : deployment } } : {} };
+        global.SERVICE.DefaultEngagementCapabilityActivationService = activation;
+        global.SERVICE[governance] = { error: code => Object.assign(new Error(code), { code }) };
+        await assert.rejects(domain.assertEnabled(request));
+        deployment = true;
+        await domain.assertEnabled(request);
+        scoped = false;
+        await assert.rejects(domain.assertEnabled(request));
+        decision = { status: 'APPROVED', entries: ['ENABLED'] };
+        await assert.rejects(domain.assertEnabled(request));
+        scoped = undefined; deployment = undefined;
+        await domain.assertEnabled(request);
+        assert.strictEqual(await activation.enabled(request, owner, undefined, configured), true);
+        decision = { ...decision, status: 'REVOKED' };
+        deployment = true; scoped = true;
+        await assert.rejects(domain.assertEnabled(request));
+        assert.strictEqual(await activation.enabled(request, owner, undefined, configured), false);
+    }
+}
+checkGovernedCapabilities().then(() => console.log('Customer Engagement module metadata contract validated'))
+    .catch(error => { console.error(error); process.exitCode = 1; });

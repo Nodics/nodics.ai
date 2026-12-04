@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module nAuth/test/sessionContextValidationContract @description Deferred owner-injected fixtures for qualified live session admission; no runtime/remote acceptance is claimed. @layer test @owner nAuth */
+/**
+ * @module nAuth/test/sessionContextValidationContract
+ * @description Deferred owner-injected fixtures for qualified live session admission; no runtime/remote acceptance is claimed.
+ * @layer test
+ * @owner auth
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the auth owner checks.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const security = require("../src/service/security/defaultAuthSecurityService");
@@ -302,4 +308,20 @@ test("non-JSON and excessive claims reject before entering the owner", async (t)
         service.validateAuthorizationContext({ ...payload, nested }),
         { code: "ERR_AUTH_00001" },
     );
+});
+
+test("hosted tenant restricts context admission before and after a positive owner read", async t => {
+  const {service,payload,policy} = fixture(t);
+  const Config = require("../../nConfig/bin/config");
+  global.CONFIG = new Config();
+  CONFIG.setProperties({authSecurity:{sessionContextValidation:policy}});
+  const scoped = {...policy, requiredPrincipalTypes:["human"]};
+  CONFIG.setProperties({authSecurity:{sessionContextValidation:scoped}},payload.tenant);
+  await assert.rejects(service.validateAuthorizationContext({...payload,sessionContext:undefined}),{code:"ERR_AUTH_00001"});
+  const validator = SERVICE.SelectedContextOwner;
+  validator.validate = async input => {
+    scoped.qualified = false;
+    return {valid:true,...input.sessionContext};
+  };
+  await assert.rejects(service.validateAuthorizationContext(payload),{code:"ERR_AUTH_00001"});
 });

@@ -1,7 +1,7 @@
 {
   "name": "pipeline",
   "index": "1.6",
-  "description": "Generate Pipelines configurations",
+  "description": "Loads pipeline definitions and executes their ordered service steps and failure paths.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "Nodics",
@@ -12,7 +12,7 @@
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,
-  "license": "GNU General Public License v3",
+  "license": "SEE LICENSE IN LICENSE",
   "scripts": {},
   "repository": {
     "type": "git",
@@ -31,7 +31,8 @@
       "event",
       "utility",
       "llm",
-      "data"
+      "data",
+      "test"
     ],
     "runtime": {
       "router": false,

@@ -14,6 +14,7 @@
  * @description Ensures every executable framework data section declares complete, coherent lifecycle and destination policy.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('assert');
 const fs = require('fs');

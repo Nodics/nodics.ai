@@ -24,7 +24,7 @@ Use this order:
 3. Map request and response concerns in `src/controller`.
 4. Put orchestration in `src/facade` when the API crosses capability boundaries.
 5. Put business behavior in `src/service`.
-6. Put policy defaults, permission names, limits, or feature flags in `config/properties.js`.
+6. Reuse the owner’s permissions, policy, and effective metadata. Put a necessary reusable technical default in the owning module’s properties and keep review decisions in the owner’s governed records.
 7. Add tests in the owning module's `test` folder.
 8. Update the module `README.md`, public documentation when user-facing, and generated LLM context.
 
@@ -45,18 +45,14 @@ Login routes are pre-authentication routes. Internal token, module-to-module, an
 
 ## Service Style
 
-Service behavior must be loader-visible and overrideable:
-
-```js
-module.exports = {
-    approveRecord: function (request) {
-        return new Promise((resolve, reject) => {
-            // Validate input, resolve tenant, call generated services, emit events, and return a standard response.
-            resolve({ code: request.code, status: 'APPROVED' });
-        });
-    }
-};
-```
+Use mergeable named service members. For an existing example, follow the
+[publication approval route](../../../nPublish/src/router/routers.js) through
+[its controller](../../../nPublish/src/controller/defaultPublicationLifecycleController.js)
+to [the publication lifecycle service](../../../nPublish/src/service/defaultPublicationLifecycleService.js).
+Process owns the human workflow decision. The callback route admits an authorized
+service principal, and the lifecycle owner checks the existing publication and
+records its governed transition. An endpoint must return the owner's outcome
+or propagate its refusal before reporting approval.
 
 Do not export anonymous classes, hidden closures, or ad hoc helper modules when the behavior is intended to be customized by later modules.
 
@@ -78,7 +74,7 @@ Use the smallest applicable gates first, then the broader gates before commit:
 
 ```bash
 npm run test:suite -- --suite=route-contracts
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run llm:generate
 npm run llm:validate
 npm run quality:docs

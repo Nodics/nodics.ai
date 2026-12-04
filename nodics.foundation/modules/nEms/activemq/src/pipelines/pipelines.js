@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nEms/activemq/src/pipelines/pipelines
- * @description Defines nEms pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nEms
+ * @description Reserves the extension point for activemq pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner activemq
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

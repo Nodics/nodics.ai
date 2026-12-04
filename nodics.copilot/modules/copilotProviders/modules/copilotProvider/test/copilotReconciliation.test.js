@@ -10,9 +10,17 @@
  */
 
 'use strict';
-/** @module copilotProvider/test/copilotReconciliation @description Evidence-backed repair, concurrency, scope and analytics contracts using isolated generated-service fixtures. @layer test @owner copilotProvider */
+/**
+ * @module copilotProvider/test/copilotReconciliation
+ * @description Evidence-backed repair, concurrency, scope and analytics contracts using isolated
+ *   generated-service fixtures.
+ * @layer test
+ * @owner copilotProvider
+ * @override Extend the copilotProvider test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const budgetRecords = require('./helpers/budgetRecords');
 const usage = require('../src/service/defaultCopilotUsageService');
 const repair = require('../src/service/defaultCopilotReconciliationService');
 const provider = require('../src/service/defaultCopilotProviderService');
@@ -73,6 +81,7 @@ function fixture(t) {
         tenant: 'tenant',
         authData: {
             loginId: 'employee',
+            principalType: 'human',
             enterpriseCode: 'enterprise',
             permissions: [
                 'copilot.assistant.read',
@@ -83,20 +92,19 @@ function fixture(t) {
     };
     const policy = {
         ...structuredClone(defaults.accounting),
-        enabled: true,
         reconciliation: { enabled: true },
-        tenantLimit: 10000,
-        enterprises: [
-            {
-                tenantCode: 'tenant',
-                enterpriseCode: 'enterprise',
-                limit: 10000,
-                users: [{ principalCode: 'employee', limit: 10000 }],
-                adapters: ['test'],
-                profiles: ['conversation'],
-            },
-        ],
     };
+    const enterprises = [
+        {
+            tenantCode: 'tenant',
+            enterpriseCode: 'enterprise',
+            limit: 10000,
+            users: [{ principalCode: 'employee', limit: 10000 }],
+            adapters: ['test'],
+            profiles: ['conversation'],
+        },
+    ];
+    budgetRecords(enterprises);
     const input = {
         request,
         callId: 'call',
@@ -115,6 +123,7 @@ function fixture(t) {
     return {
         request,
         policy,
+        enterprises,
         input,
         measured,
         rows,
@@ -203,7 +212,7 @@ test('connection checks enforce permission and configured enterprise eligibility
     const request = { ...f.request, authData: { ...f.request.authData, permissions: ['copilot.provider.check'] } };
     await assert.rejects(() => provider.checkConnection({ ...request, body: { url: 'http://arbitrary' } }, config), /ERR_CPP_00005/);
     await assert.rejects(() => provider.checkConnection({ ...request, body: [] }, config), /ERR_CPP_00005/);
-    await assert.rejects(() => provider.checkConnection(request, { ...config, accounting: { enabled: 'true' } }), /ERR_CPP_00001/);
+    await assert.rejects(() => provider.checkConnection(request, { ...config, accounting: { period: 'invalid' } }), /ERR_CPP_00001/);
     await assert.rejects(() => provider.checkConnection({ ...request, authData: { ...request.authData, enterpriseCode: 'foreign' } }, config), /ERR_CPP_00002/);
     const result = await provider.checkConnection(request, config);
     assert.equal(probes, 1);
@@ -212,7 +221,7 @@ test('connection checks enforce permission and configured enterprise eligibility
     config.adapters.secondary = { ...config.adapters.test, model: { name: 'secondary-model' } };
     await assert.rejects(() => provider.checkConnection({ ...request, body: { adapter: 'secondary' } }, config), /ERR_CPP_00002/);
     assert.equal(probes, 1);
-    const assigned = f.policy.enterprises.find(item => item.enterpriseCode === request.authData.enterpriseCode);
+    const assigned = f.enterprises.find(item => item.enterpriseCode === request.authData.enterpriseCode);
     assigned.adapters.push('secondary');
     const secondary = await provider.checkConnection({ ...request, body: { adapter: 'secondary' } }, config);
     assert.equal(secondary.model, 'secondary-model');

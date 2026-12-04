@@ -11,19 +11,23 @@
 
 /**
  * @module promotion/acceptance/defaultCouponOfferLifecycleAcceptanceService
- * @description Proves immutable coupon terms, shared supply, lifetime owner allowance and retained rights after participation withdrawal.
- * @layer tooling
+ * @description Proves immutable coupon terms, shared supply, lifetime owner allowance and retained rights
+ *   after participation withdrawal.
+ * @layer service
  * @owner promotion
- * @remarks Project adapters invoke canonical owner APIs. This runner owns assertions only; it provisions no offer,
- * identity, coupon, entitlement, permission or inventory and never reads private persistence directly.
+ * @remarks Project adapters invoke canonical owner APIs. This runner owns assertions only; it provisions no
+ *   offer, identity, coupon, entitlement, permission or inventory and never reads private persistence
+ *   directly.
+ * @override Extend the runner through its existing acceptance inputs and preserve the promotion receiver
+ *   checks.
  */
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import properties from '../../../config/properties.js';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'couponOfferLifecycle';
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/;
@@ -49,7 +53,7 @@ function fixedOffer(value, label, options = {}) {
     value.expectedOffer.supply.mode === 'LIMITED' && Number.isSafeInteger(value.expectedOffer.supply.quantity) &&
     value.expectedOffer.supply.quantity > 0 && (!Object.hasOwn(value.expectedOffer, 'ownerLimit') ||
       Number.isSafeInteger(value.expectedOffer.ownerLimit) && value.expectedOffer.ownerLimit > 0) && plain(value.expectedOffer.requirements) &&
-    ['REWARDS', 'CERTIFICATES', 'BOTH'].includes(value.expectedOffer.requirements.type) &&
+    ['REWARDS', 'CERTIFICATES', 'BOTH', 'PAYMENT'].includes(value.expectedOffer.requirements.type) &&
     Array.isArray(value.expectedOffer.terms) && value.expectedOffer.terms.length > 0 &&
     value.expectedOffer.terms.every(term => typeof term === 'string' && term.trim()) && plain(value.benefitMutation) &&
     value.expectedOffer.expiry?.mode === 'FIXED' &&
@@ -88,8 +92,7 @@ function selectionOf(options) {
   requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   let url;
   try { url = new URL(options.baseUrl); } catch { requireEvidence(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  requireEvidence(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'LOCAL_HTTP_TARGET_REQUIRED');
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
   const selection = structuredClone(options.selection);
   requireEvidence(exactKeys(selection, ['contractVersion', 'approvalReference', 'tenant', 'runCode', 'limitedOffer', 'withdrawalOffer']) &&
     selection.contractVersion === 1 && ['approvalReference', 'tenant', 'runCode'].every(key => identifier(selection[key])) &&
@@ -103,11 +106,7 @@ function selectionOf(options) {
     Number.isSafeInteger(policy.requestTimeoutMs) && policy.requestTimeoutMs >= 1 && policy.requestTimeoutMs <= 300000 &&
     Number.isSafeInteger(policy.maximumOperations) && policy.maximumOperations >= 12 && policy.maximumOperations <= 100,
   'COUPON_LIFECYCLE_ACCEPTANCE_POLICY_REQUIRED');
-  const requiredOperations = ['inspectOffer', 'attemptBenefitMutation', 'purchase', 'availability',
-    'withdrawParticipation', 'readPurchasedCoupon'];
-  requireEvidence(exactKeys(options.operations, requiredOperations) &&
-    requiredOperations.every(key => typeof options.operations[key] === 'function'), 'CANONICAL_COUPON_OPERATIONS_REQUIRED');
-  return { selection, policy, operations: options.operations, baseUrl: url.origin };
+  return { selection, policy, baseUrl: url.origin };
 }
 
 function offerSnapshot(value, expected, code) {
@@ -133,7 +132,12 @@ function refusedPurchase(value, reason) {
 
 /** Executes the reviewed lifecycle through canonical operations supplied by the project-owned adapter. */
 export async function runCouponOfferLifecycleAcceptance(options = {}) {
-  const { selection: s, policy, operations, baseUrl } = selectionOf(options);
+  const { selection: s, policy, baseUrl } = selectionOf(options);
+  const operations = options.operations;
+  const requiredOperations = ['inspectOffer', 'attemptBenefitMutation', 'purchase', 'availability',
+    'withdrawParticipation', 'readPurchasedCoupon'];
+  requireEvidence(exactKeys(operations, requiredOperations) &&
+    requiredOperations.every(key => typeof operations[key] === 'function'), 'CANONICAL_COUPON_OPERATIONS_REQUIRED');
   let calls = 0;
   const invoke = async (operation, input) => {
     calls += 1;
@@ -248,16 +252,24 @@ async function projectAdapter(projectRoot, selected) {
 
 /** Resolves project fixture and adapter while retaining all reusable policy in Promotion. */
 export async function runConfiguredCouponOfferLifecycleAcceptance(options = {}) {
+  requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   const context = await createAcceptanceContext(options);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
   const selection = options.selection || selectCouponOfferLifecycleAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }),
+    receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName);
-  const createOperations = options.createOperations || await projectAdapter(context.projectRoot,
-    options.operationsAdapter || context.environment.NODICS_COUPON_OFFER_LIFECYCLE_ADAPTER);
-  const baseUrl = options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' });
-  const operations = options.operations || await createOperations(Object.freeze({ baseUrl, selection: structuredClone(selection),
-    environment: context.environment, policy: structuredClone(properties.promotion.acceptance.couponOfferLifecycle) }));
-  return runCouponOfferLifecycleAcceptance({ ...options, selection, operations, baseUrl });
+  const baseUrl = options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure');
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(new URL(baseUrl)), 'LOCAL_HTTP_TARGET_REQUIRED');
+  const policy = { ...properties.promotion.acceptance.couponOfferLifecycle, ...receiver.properties.promotion?.acceptance?.couponOfferLifecycle, ...options.policy };
+  selectionOf({ ...options, selection, baseUrl, policy });
+  let operations = options.operations;
+  if (!operations) {
+    const createOperations = options.createOperations || await projectAdapter(context.projectRoot,
+      options.operationsAdapter || context.environment.NODICS_COUPON_OFFER_LIFECYCLE_ADAPTER);
+    operations = await createOperations(Object.freeze({ baseUrl, selection: structuredClone(selection),
+      environment: context.environment, policy: structuredClone(policy) }));
+  }
+  return runCouponOfferLifecycleAcceptance({ ...options, selection, operations, baseUrl, policy });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module backoffice/test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/backofficeDocumentationNodeData
+ * @description Preserves the navigation node identities, hierarchy and ordering used by the archived documentation pack.
+ * @owner backoffice
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation hierarchy nodes. */
 module.exports = {
   "record0": {

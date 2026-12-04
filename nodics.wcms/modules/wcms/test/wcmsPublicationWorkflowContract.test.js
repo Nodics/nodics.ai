@@ -9,8 +9,17 @@
 
  */
 
-/** Validates the current Process-owned CMS approval definition and authenticated Staged-to-Online publication handoff. */
+/**
+ * @module wcms/test/wcmsPublicationWorkflowContract
+ * @description Verifies Process-owned CMS approval and the authenticated Staged-to-Online publication handoff.
+ * @layer test
+ * @owner wcms
+ * @override Extend workflow evidence while retaining the actual module authority and dispatch checks.
+ */
 const assert = require('assert');
+const cmsDefaults = require('../../cms/config/properties').cms.publication;
+const moduleService = require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
+const transport = require('../../cms/src/service/publication/defaultCmsPublicationModuleTransportService');
 class NodicsError extends Error {
     constructor(code, message) { super(message || code); this.code = code; }
 }
@@ -28,31 +37,59 @@ assert.strictEqual(require('../data/manifest.json').sections['init-v001'], undef
 global.SERVICE = {};
 
 (async () => {
-    let outbound;
-    global.CONFIG = { get: key => key === 'cms' ? { publication: { target: {
-        moduleName: 'cms', connectionName: 'cmsOnline', connectionType: 'server', nodeId: 'online-node', timeoutMs: 1000, maxAttempts: 2
-    }, runtimeRole: 'STAGED' } } : undefined };
-    global.NODICS = { getInternalAuthToken: tenant => 'internal-' + tenant };
-    SERVICE.DefaultModuleService = {
-        invokeModule: options => {
-            outbound = options;
-            return Promise.resolve(options.responseSelector({ result: { version: 'target-release-a' } }));
+    const calls = [];
+    const publication = {
+        runtimeRole: 'STAGED',
+        target: {
+            ...cmsDefaults.target,
+            connectionName: 'cmsOnline',
+            connectionType: 'server',
+            nodeId: 'online-node',
+            timeoutMs: 1000,
+            maxAttempts: 2
         }
     };
-    const transport = require('../../cms/src/service/publication/defaultCmsPublicationModuleTransportService');
-    await transport.deploy({ manifest: { code: 'release-a' } }, { tenant: 'tenant-a' });
-    assert.deepStrictEqual(outbound.targetAuthority, { runtimeRole: 'WCMS_ONLINE' });
+    const runtimeRole = { code: 'contentAuthoring', publication: 'STAGED' };
+    const properties = { cms: { publication }, runtimeRole };
+    global.CONFIG = { get: key => properties[key] };
+    global.NODICS = {
+        isModuleActive: name => name === 'cms',
+        getInternalAuthToken: tenant => 'internal-' + tenant
+    };
+    SERVICE.DefaultModuleService = {
+        ...moduleService,
+        invokeLocalModule: () => assert.fail('Online deployment must use remote dispatch'),
+        invokeRemoteModule: async options => {
+            calls.push(options);
+            return options.responseSelector({ code: 'SUC_SYS_00000', result: { version: 'target-release-a' } });
+        }
+    };
+    const manifest = { code: 'release-a' };
+    const request = { tenant: 'tenant-a', correlationId: 'approval-a' };
+    const result = await transport.deploy({ manifest }, request);
+    assert.deepStrictEqual(result, { version: 'target-release-a' });
+    assert.strictEqual(calls.length, 1);
+    const [outbound] = calls;
+    assert.deepStrictEqual(outbound.targetAuthority, { publication: 'ONLINE' });
+    assert.strictEqual(outbound.local, false);
     assert.strictEqual(outbound.connectionType, 'server');
     assert.strictEqual(outbound.moduleName, 'cms');
     assert.strictEqual(outbound.connectionName, 'cmsOnline');
     assert.strictEqual(outbound.nodeId, 'online-node');
     assert.strictEqual(outbound.header.Authorization, 'Bearer internal-tenant-a');
+    assert.strictEqual(outbound.methodName, 'POST');
     assert.strictEqual(outbound.apiName, '/publication/target/deploy');
+    assert.deepStrictEqual(outbound.requestBody, { tenant: 'tenant-a', correlationId: 'approval-a', manifest });
     assert.strictEqual(outbound.idempotencyKey, 'release-a');
+    assert.strictEqual(outbound.timeoutMs, 1000);
+    assert.strictEqual(outbound.maxAttempts, 2);
 
-    global.CONFIG = { get: key => key === 'cms' ? { publication: { runtimeRole: 'ONLINE', target: { moduleName: 'cms', connectionName: 'cmsOnline' } } } : undefined };
-    await assert.rejects(() => transport.deploy({ manifest: { code: 'invalid-source' } }, { tenant: 'tenant-a' }),
-        error => error.code === 'CMS_PUBLICATION_SOURCE_ROLE_INVALID');
+    runtimeRole.publication = 'ONLINE';
+    await assert.rejects(() => transport.deploy({ manifest }, request), { code: 'CMS_PUBLICATION_SOURCE_ROLE_INVALID' });
+    runtimeRole.publication = 'STAGED';
+    publication.runtimeRole = 'ONLINE';
+    await assert.rejects(() => transport.deploy({ manifest }, request), { code: 'CMS_PUBLICATION_SOURCE_ROLE_INVALID' });
+    assert.strictEqual(calls.length, 1);
 
     console.log('WCMS approval-to-publication workflow contract validated');
 })().catch(error => { console.error(error); process.exit(1); });

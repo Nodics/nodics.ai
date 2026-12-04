@@ -9,7 +9,7 @@ qualify a deployment, change a campaign policy, approve a request or activate da
 
 ## Explicit Installation And Assignment
 
-Select the relevant Init `0.0.1` contributions through nImport on Platform:
+Select the relevant Init contributions through nImport on Platform. Check each owner’s selected version and checksum in the preflight result.
 
 | Release | Invitation role | New group |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ repeat a Process start or substitute a service identity to complete a review.
 New employees use Profile's existing enterprise access-assignment invitation and
 proof-bound registration after its independent onboarding prerequisites are
 actually qualified. Existing native employees may receive an explicitly reviewed
-group change through the authorized generated Employee update described below.
+group change through the reference release described below.
 Do not import replacement identities, replay a credential-bearing sample pack,
 forge an invitation completion or enable membership to make setup proceed.
 
@@ -106,6 +106,36 @@ exercises the real principal-governance, employee interceptor, stamp owner and
 nImport dispatch with isolated persistence ports. Circa's separate data test uses
 the real layered Kickoff configuration and approved source identities. These are
 source/contract checks, not native installation or browser evidence.
+
+### Reviewed Assignments in Dedicated Tenants
+
+Use the existing nImport Init validation and installation commands on Operational
+Platform with the exact release code and version. The immutable `EXPLICIT` Init
+contribution uses the Profile-owned `PROFILE_REFERENCE_ROLE_ASSIGNMENTS`
+installer. Its checksummed JSON supplies the exact employee code, login, tenant,
+Enterprise, role, group, and intended direct permission set. The request selects
+the contribution through the existing release command. Caller-supplied identity,
+role, permission and tenant inputs confer no authority. There is no public role
+assignment endpoint for this operation.
+
+Install the reviewed group and role definitions in the Profile authority first.
+Use the existing insert-only tenant-group Init command to install the exact
+counterpart group in each target tenant. The role is active, delegable within an
+Enterprise and requires `identity.migration.apply`. Its one group matches the
+reviewed direct permission set in both partitions and has no inherited groups.
+The regular business-access editor continues to apply its own high-impact
+permission exclusions.
+
+The installer revalidates the original, current native Platform actor in the
+authority tenant. Profile resolves the active Enterprise and its runtime-ready
+dedicated tenant. It verifies the native Employee through the existing
+Enterprise binding and checks retained registration evidence when present.
+All target reviews finish before the first write. Write admission uses nImport's
+in-flight release claim and an exact private Employee command that retains the
+original actor and expires when the owner returns. Each update uses the existing
+generated compare-and-set, fresh cache-bypassing reads and normal security stamp
+invalidation. Audit events retain the original actor and exact reviewed target.
+After adoption, each affected employee signs in again to obtain the new grants.
 
 ## Exact Permission Boundaries
 
@@ -187,61 +217,15 @@ No financial, privacy, onboarding or provider qualification flag changes here.
 
 ## Existing Native Employee Adoption
 
-Use the current human administrator and authoritative Profile runtime/tenant;
-never replace enterprise headers on a bearer minted for a different enterprise.
-The generated schema routes retain administrative schema access (configured
-Administrator/runtime administrator/service groups), effective descriptor
-authorization and owner mutation guards. The new roles themselves cannot edit
-employees or scope assignments. Discover effective capabilities before mutation;
-source-defined route availability is not proof of installed exposure.
-
-1. Read one active native human with `POST /nodics/profile/v0/employee` and body
-   `{"query":{"code":"employee-code","loginId":"immutable-login"},"options":{"recursive":false,"skipItemCache":true},"searchOptions":{"pageSize":2}}`.
-   Require the successful generated `{code, result}` envelope and exactly one
-   identity; use a private response path and do not emit credentials or personal
-   fields. Preserve all current groups. Linked `authenticationIdentity` records
-   are not eligible for generic group replacement.
-2. Submit `PATCH /nodics/profile/v0/employee` with body
-
-   ```json
-   {
-     "query": {
-       "code": "employee-code",
-       "loginId": "immutable-login",
-       "userGroups": ["original-group"]
-     },
-     "model": {
-       "userGroups": ["original-group", "commerceSetupPublisherUserGroup", "commercePublicationStarterUserGroup"]
-     }
-   }
-   ```
-
-   HTTP mutation models require plain fields. Do not wrap `userGroups` in
-   `$set` or use dotted field names: `DefaultSchemaUtilityService` rejects
-   those shapes with `ERR_DBS_00003` before persistence. Internal service
-   update operators are not the generated HTTP contract.
-   Use the complete freshly observed original group array in the selector and
-   retain all of it in the new array. Do not send passwords, login changes,
-   activation, caller-selected tenant/authentication or an `authVersion` value.
-   The stamp owner allocates the new persisted `authVersion`; callers must not
-   manufacture that value or mistake this path for managed-revision CAS.
-3. Require one acknowledged matched update and perform a fresh exact-record
-   readback. An unchanged group list needs no write. On uncertainty inspect;
-   do not blindly retry or infer success from a token. This is a guarded generated
-   update, not managed-revision CAS or a Team/membership command. The original
-   group selector bounds concurrent group replacement but is not a general
-   account transaction.
-4. Obtain a new normal employee session before using the new responsibility.
-
-`DefaultPrincipalGovernanceService.validateUpdate` materializes the existing
-principal and rejects missing/inactive group references. Membership guards reject
-generic group changes to linked identities. The Employee `preUpdate` interceptor
-`DefaultPrincipalSecurityStampGovernanceService.preparePrincipalUpdate` allocates
-a new monotonic version in the update model before the provider write;
-`postUpdate.registerPreparedPrincipalUpdate` registers principal
-and identity stamps after persistence. Do not bypass these hooks with raw database
-writes or acceptance-owned assignments. A hook/provider failure is not successful
-credential invalidation and requires inspection.
+Use the current human administrator and the Profile owner release that admits the
+target tenant. The generated Employee HTTP PATCH is limited to ordinary lifecycle
+fields. Membership and privileges use the appropriate Profile owner operation.
+For reviewed reference assignments, `addReferenceGroupsAll` preserves existing
+groups, login and credentials, rechecks the exact active native employee, and uses
+Profile's generated Employee compare-and-set and security-stamp hooks. The owner
+returns code-only acknowledgements and treats an unchanged assignment as a no-op.
+Inspect the current record and release receipt after an uncertain outcome. Obtain
+new employee sessions after acknowledged adoption.
 
 ## Direct Outlet Scope Shape
 
@@ -292,9 +276,9 @@ definitions; invitation choices are delivered by the backend, not a static enum.
 Run `node --test nodics.platform/modules/profile/test/commerceSetupRoles.test.js`
 with the existing refund-role, scope and security-stamp suites. Tests exercise
 real group governance/catalogue, source checksums, domain permission mappings,
-nRouter's nImport OR semantics, the real generated HTTP mutation-model guard,
-the documented plain-field Employee PATCH, default-off onboarding and Profile's layered role
-resolver. No live installation, employee adoption, outlet creation, publication,
+nRouter's nImport OR semantics, the generated HTTP authority-field guard,
+default-off onboarding and Profile's layered role resolver. No live installation,
+employee adoption, outlet creation, publication,
 budget, issuance, purchase, redemption or refund is claimed by these source tests.
 
 ## Complete Enterprise Participation Profiles

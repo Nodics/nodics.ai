@@ -15,6 +15,7 @@
  * @description Supervises environment-declared project local topology from framework tooling.
  * @layer tooling
  * @owner nTooling
+ * @override Define the customer topology in the deployment metadata consumed by this command.
  */
 
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
@@ -31,6 +32,14 @@ import { resolveTemplate } from './defaultProjectContainerConfigurationService.m
 
 const require = createRequire(import.meta.url);
 const localRuntimeCredentials = require('./defaultProjectLocalRuntimeCredentialService');
+const runtimeStart = require('./defaultProjectRuntimeStartService');
+
+const invokedAsCli = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const commandArgs = invokedAsCli ? tooling.normalizeArguments(process.argv.slice(3)) : [];
+if (invokedAsCli) {
+  const selectedEnvironment = tooling.readOption(commandArgs, '--environment');
+  if (selectedEnvironment) process.env.ENV = selectedEnvironment;
+}
 
 export const projectRoot = process.cwd();
 export const workspaceRoot = path.resolve(projectRoot, '..');
@@ -38,8 +47,7 @@ export const workspaceRoot = path.resolve(projectRoot, '..');
 function readTopology() {
   const profile = readProjectEnvironmentConfiguration(projectRoot, process.env.ENV || '');
   const topology = profile.topology || {};
-  const environment = profile.environment || 'local';
-  const stateDirectory = profile.stateDirectory || path.resolve(projectRoot, resolveTemplate(projectRoot, topology.stateDirectory || `envs/${environment}/generated/local-topology`));
+  const { environment, stateDirectory } = profile;
   const backendRuntimes = Object.freeze([].concat((topology.groups || {}).backends || []).map(normalizeRuntime));
   return { manifest: profile, topology, environment, stateDirectory, statePath: path.join(stateDirectory, 'processes.json'), backendRuntimes };
 }
@@ -229,8 +237,9 @@ export async function preflight() {
     checks.push({ id: `project:${runtime.code}`, state: fs.existsSync(path.join(cwd, 'package.json')) ? 'PASSED' : 'FAILED', path: cwd });
     checks.push({ id: `port:${runtime.code}`, state: await portListening(runtime.port) ? 'BUSY' : 'AVAILABLE', port: runtime.port });
   }
-  const frameworkRoot = process.env.NODICS_FRAMEWORK_ROOT || path.join(workspaceRoot, 'nodics.ai');
-  checks.push({ id: 'framework-root', state: fs.existsSync(path.join(frameworkRoot, 'AGENTS.md')) ? 'PASSED' : 'FAILED', path: frameworkRoot });
+  const framework = runtimeStart.inspectFrameworkRoot(projectRoot, process.env);
+  checks.push({ id: 'framework-root', state: framework.available && fs.existsSync(path.join(framework.path, 'AGENTS.md'))
+    ? 'PASSED' : 'FAILED', path: framework.path });
   checks.push({ id: 'database-authority', state: 'DEFERRED_TO_RUNTIME_READINESS', detail: 'Database connectivity and credentials are validated by Nodics runtime services; preflight never performs direct database access.' });
   return { environment: topology.environment, checkedAt: new Date().toISOString(), checks,
     ready: checks.every(check => !['FAILED', 'BUSY'].includes(check.state)) };
@@ -239,17 +248,7 @@ export async function preflight() {
 /** Checks nSystem readiness and declared supplemental probes without process operations. */
 export async function checkRuntimeReadiness(runtime, { fetchResponse = fetch } = {}) {
   const response = await fetchResponse(healthUrl(runtime), { redirect: 'error', signal: AbortSignal.timeout(5000) });
-  let body;
-  try { body = await response.json(); } catch (error) { if (response.ok) throw error; }
-  if (body?.data?.status === 'DOWN' && Array.isArray(body.data.checks) && body.data.checks.some(check =>
-    check?.name === 'backofficeRegistration' && check.required === true && check.status === 'DOWN' &&
-    check.reasonCode === 'BACKOFFICE_REGISTRATION_REPAIR_REQUIRED')) {
-    const error = new Error(`${runtime.label || runtime.code} registration requires metadata or deployment scope repair`);
-    error.code = 'BACKOFFICE_REGISTRATION_REPAIR_REQUIRED';
-    throw error;
-  }
-  if (!response.ok) throw new Error(`${runtime.label || runtime.code} HTTP ${response.status}`);
-  if (body?.data?.status !== 'UP') throw new Error(`${runtime.label || runtime.code} nSystem readiness is not UP`);
+  const body = await runtimeStart.assertSystemReadinessResponse(response, runtime.label || runtime.code);
   for (const check of runtime.readinessChecks || []) {
     const result = await fetchResponse(readinessCheckUrl(runtime, check), {
       method: check.method || 'GET', headers: check.headers || {}, redirect: 'error', signal: AbortSignal.timeout(5000),
@@ -286,6 +285,27 @@ export async function assertTopologyReadiness(codes, {
   const results = [];
   for (const runtime of selected) results.push({ code: runtime.code, readiness: await probe(runtime) });
   return results;
+}
+
+/** Runs only read-only readiness for the chosen composition on an already supervised project. */
+export async function smokeSelectedTopology(mode, selectors, {
+  topology = readTopology(), assertReady = assertTopologyReadiness,
+} = {}) {
+  const reviewed = topology.manifest.runtimeTopology;
+  const entries = selectors ?? (mode === 'consolidated' && reviewed?.monoServer
+    ? [reviewed.monoServer] : mode === 'modular' ? reviewed?.modularServers : undefined);
+  if (!Array.isArray(entries) || (mode === 'consolidated' ? entries.length !== 1 : mode !== 'modular' || entries.length < 2))
+    throw new Error('Select one consolidated server or at least two modular servers through --server or test.runtimeTopology');
+  const runtimes = entries.map(selector => {
+    const candidates = topology.backendRuntimes.filter(runtime => runtime.code === selector || runtime.server === selector);
+    if (candidates.length !== 1) throw new Error('Unknown or ambiguous topology server: ' + selector);
+    return candidates[0];
+  });
+  if (runtimes.some(runtime => (runtime.readinessChecks || []).some(check => !['GET', 'HEAD'].includes(check.method || 'GET'))))
+    throw new Error('Topology smoke supports read-only GET and HEAD probes');
+  const codes = runtimes.map(runtime => runtime.code);
+  await assertReady(codes, { runtimes: topology.backendRuntimes });
+  return { environment: topology.environment, mode, scope: 'SUPERVISED_RUNTIME_READINESS', runtimeCodes: codes };
 }
 
 /** Waits through transient readiness failures; only the exact required registration repair outcome is terminal. */
@@ -341,15 +361,13 @@ async function start() {
   fs.mkdirSync(topology.stateDirectory, { recursive: true });
   for (const runtime of runtimes) buildSelectedRuntime(runtime, topology);
   const children = [];
-  let stopping = false;
+  let shutdown;
   let started = false;
   const persist = () => fs.writeFileSync(topology.statePath, JSON.stringify({ contractVersion: 0, environment: topology.environment, projectRoot,
     supervisorPid: process.pid, startedAt: new Date().toISOString(), children: children.map(entry => ({ code: entry.runtime.code,
       pid: entry.child.pid, port: entry.runtime.port, exited: entry.child.exitCode !== null || entry.child.signalCode !== null })) }, null, 2) + '\n');
 
-  const stop = async signal => {
-    if (stopping) return;
-    stopping = true;
+  const stopChildren = async signal => {
     process.stdout.write(`[topology] stopping ${topology.environment} after ${signal}\n`);
     const terminating = children.filter(entry => entry.child.exitCode === null && entry.child.signalCode === null);
     for (const entry of [...terminating].reverse()) signalRuntimeProcess(entry.child.pid, 'SIGTERM');
@@ -359,17 +377,25 @@ async function start() {
     const killDeadline = Date.now() + 5000;
     while (await childrenStillActive(children) && Date.now() < killDeadline) await sleep(250);
     const busyPorts = await findListeningPorts(children.map(entry => entry.runtime.port).filter(port => Number.isInteger(port)));
-    if (busyPorts.length > 0) {
-      process.stderr.write(`[topology] WARN ${topology.environment} stopped with runtime ports still listening: ${busyPorts.join(', ')}\n`);
-      return;
+    if (busyPorts.length || children.some(({ child }) => child.exitCode === null && child.signalCode === null)) {
+      throw new Error(`Incomplete shutdown for ${topology.environment}; remaining runtime ports: ${busyPorts.join(', ')}`);
     }
     try { fs.unlinkSync(topology.statePath); } catch {}
   };
-  process.on('SIGINT', () => stop('SIGINT').then(() => process.exit(0)));
-  process.on('SIGTERM', () => stop('SIGTERM').then(() => process.exit(0)));
+  const stop = signal => {
+    if (!shutdown) shutdown = stopChildren(signal);
+    return shutdown;
+  };
+  const stopAndExit = (signal, code) => stop(signal).then(() => process.exit(code), error => {
+    process.stderr.write(`[topology] ${error.message}\n`);
+    process.exit(1);
+  });
+  process.on('SIGINT', () => stopAndExit('SIGINT', 0));
+  process.on('SIGTERM', () => stopAndExit('SIGTERM', 0));
 
   try {
     for (const runtime of runtimes) {
+      if (shutdown) return shutdown;
       const cwd = runtime.cwd || projectRoot;
       if (!fs.existsSync(path.join(cwd, 'package.json'))) throw new Error(`${runtime.label} project is unavailable at ${cwd}`);
       const command = runtime.command || 'npm';
@@ -381,10 +407,10 @@ async function start() {
       children.push({ runtime, child });
       persist();
       child.once('exit', code => {
-        if (!stopping) {
+        if (!shutdown) {
           if (!started) {
             process.stderr.write(`[topology] ${runtime.label} exited during startup; log: ${logPath}\n`);
-            stop(`${runtime.label} startup exit`).then(() => process.exit(code === 0 ? 1 : code || 1));
+            stopAndExit(`${runtime.label} startup exit`, code || 1);
             return;
           }
           signalRuntimeProcess(child.pid, 'SIGTERM');
@@ -436,9 +462,13 @@ async function stop() {
 
 async function main() {
   const command = process.argv[2] || 'status';
-  const args = tooling.normalizeArguments(process.argv.slice(3));
-  const environment = tooling.readOption(args, '--environment');
-  if (environment) process.env.ENV = environment;
+  if (command === 'smoke-consolidated' || command === 'smoke-modular') {
+    const mode = command.slice('smoke-'.length);
+    const selection = tooling.readOption(commandArgs, '--server');
+    const result = await smokeSelectedTopology(mode, selection ? selection.split(',') : undefined);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
   if (process.argv.includes('--include-frontends')) throw new Error('Frontend lifecycle belongs to the frontend application');
   if (command === 'start') return start();
   if (command === 'stop') return stop();
@@ -447,6 +477,6 @@ async function main() {
   throw new Error(`Unknown topology command: ${command}`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedAsCli) {
   main().catch(error => { console.error(`[topology] FAIL ${error.message}`); process.exitCode = 1; });
 }

@@ -16,6 +16,7 @@
  * @description Normalizes submitted/verified eWaste facts and environmental assessments into the property-provider input contract.
  * @layer service
  * @owner eWaste
+ * @override A later active module can extend DefaultEWasteRewardContextService through the service loader using the same artifact name.
  */
 module.exports = {
     /** Implements provider as an overrideable service operation. */
@@ -65,14 +66,20 @@ module.exports = {
         return metrics.find(metric => wanted.includes(metric.metricCode || metric.code));
     },
 
+    /** Resolves measured numbers and their historical numeric strings without turning missing observations into zero. */
+    numeric: function (value) {
+        if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
+        const numeric = Number(value);
+        return Number.isFinite(numeric) ? numeric : undefined;
+    },
+
     /** Implements metricValue as an overrideable service operation. */
     metricValue: function (metric) {
         if (!metric) return undefined;
         let value = metric.value;
         if (value === undefined) value = metric.amount;
         if (value === undefined) value = metric.valueMin;
-        let numeric = Number(value);
-        return Number.isFinite(numeric) ? numeric : value;
+        return this.numeric(value);
     },
 
     /** Implements carbonQuality as an overrideable service operation. */
@@ -90,7 +97,7 @@ module.exports = {
     /** Implements rangeMidpoint as an overrideable service operation. */
     rangeMidpoint: function (range) {
         if (!range || typeof range !== 'object') return undefined;
-        let min = Number(range.min), max = Number(range.max);
+        let min = this.numeric(range.min), max = this.numeric(range.max);
         return Number.isFinite(min) && Number.isFinite(max) && max >= min ? (min + max) / 2 : undefined;
     },
 
@@ -154,7 +161,7 @@ module.exports = {
         let approximateWeight = typeof approximateRange === 'number' ? approximateRange : this.rangeMidpoint(approximateRange);
         let dimensions = facts.dimensionsEstimate || suggestionFacts.dimensionsEstimate ||
             this.descriptorValue(descriptor, 'physical.dimensionsEstimate') || {};
-        let recordedWeight = facts.weight !== undefined && facts.weight !== null ? Number(facts.weight) : undefined;
+        let recordedWeight = this.numeric(facts.weight);
         let materials = this.codes(
             facts.materials && facts.materials.length ? facts.materials :
             facts.materialTypeCodes && facts.materialTypeCodes.length ? facts.materialTypeCodes :
@@ -172,11 +179,17 @@ module.exports = {
         );
         let lowConfidenceFields = this.codes(
             metadataQuality.lowConfidenceFields || descriptor.lowConfidenceFields || recognition.lowConfidenceFields ||
-            (descriptorOwner && descriptorOwner.lowConfidenceFields ? descriptorOwner.lowConfidenceFields(facts) : [])
+            (descriptorOwner && descriptorOwner.lowConfidenceFields ? descriptorOwner.lowConfidenceFields(facts, request.tenant) : [])
         );
         let qualityFlags = this.codes(evidence.qualityFlags || descriptor.qualityFlags || recognition.qualityFlags);
-        let completeness = metadataQuality.completenessScore || descriptor.metadataCompleteness || descriptor.completenessScore;
-        if (!Number.isFinite(Number(completeness))) completeness = Math.max(0, 1 - unknownFields.length / 7);
+        let completeness = this.numeric(metadataQuality.completenessScore ?? descriptor.metadataCompleteness ?? descriptor.completenessScore);
+        if (completeness === undefined && typeof descriptorOwner?.unknownFields === 'function') {
+            const knownFields = descriptorOwner.unknownFields({});
+            if (knownFields.length) completeness = 1 - knownFields.filter(field => unknownFields.includes(field)).length / knownFields.length;
+        }
+        const imageReview = typeof evidence.manualApprovalRequired === 'boolean' ? evidence.manualApprovalRequired : undefined;
+        const manualVerification = typeof metadataQuality.manualVerificationRequired === 'boolean'
+            ? metadataQuality.manualVerificationRequired : imageReview;
         let properties = {
             'asset.domain': this.resolution('ELECTRONICS','REFERENCE_DEFAULT',1,'EWASTE_ACCELERATOR'),
             'asset.family': this.resolution(facts.familyCode || suggestionFacts.familyCode || 'ELECTRONICS',
@@ -196,7 +209,7 @@ module.exports = {
             'asset.quantity': this.resolution(facts.quantity || suggestionFacts.quantity || 1, factQuality,1,'FACTS'),
             'asset.handlingSize': this.resolution(facts.sizeClass || suggestionFacts.sizeClass, this.provenanceQuality(facts,'size', facts.sizeClass ? factQuality : 'AI_INFERRED'), descriptor.confidence,'FACTS_OR_AI'),
             'asset.recordedWeight': this.resolution(recordedWeight, this.provenanceQuality(facts,'weight', confirmed ? 'VERIFIED_MEASUREMENT' : factQuality),1,'FACTS'),
-            'asset.approximateWeight': this.resolution(Number(approximateWeight), 'AI_INFERRED', descriptor.confidence,'IMAGE_AI'),
+            'asset.approximateWeight': this.resolution(approximateWeight, 'AI_INFERRED', descriptor.confidence,'IMAGE_AI'),
             'asset.length': this.resolution(this.rangeMidpoint(dimensions.length), 'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
             'asset.width': this.resolution(this.rangeMidpoint(dimensions.width), 'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
             'asset.height': this.resolution(this.rangeMidpoint(dimensions.height), 'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
@@ -210,14 +223,14 @@ module.exports = {
             'materials': this.resolution(materials,'AI_INFERRED',descriptor.confidence,'IMAGE_AI_OR_FACTS'),
             'components': this.resolution(components,'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
             'hazards': this.resolution(hazards,'AI_OBSERVED',descriptor.confidence,'IMAGE_AI'),
-            'metadata.overallConfidence': this.resolution(Number(descriptor.confidence),'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
-            'metadata.completenessScore': this.resolution(Number(completeness),'AI_INFERRED',descriptor.confidence,'SYSTEM_DERIVED'),
-            'metadata.manualVerificationRequired': this.resolution(Boolean(evidence.manualApprovalRequired),'AI_OBSERVED',1,'EVIDENCE_POLICY'),
+            'metadata.overallConfidence': this.resolution(this.numeric(descriptor.confidence),'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
+            'metadata.completenessScore': this.resolution(completeness,'AI_INFERRED',descriptor.confidence,'SYSTEM_DERIVED'),
+            'metadata.manualVerificationRequired': this.resolution(manualVerification,'AI_OBSERVED',1,'EVIDENCE_POLICY'),
             'metadata.unknownFields': this.resolution(unknownFields,'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
             'metadata.lowConfidenceFields': this.resolution(lowConfidenceFields,'AI_INFERRED',descriptor.confidence,'IMAGE_AI'),
             'evidence.imageEvidenceType': this.resolution(evidence.sourceType || recognition.imageEvidence && recognition.imageEvidence.sourceType,'AI_OBSERVED',evidence.confidence || recognition.imageEvidence && recognition.imageEvidence.confidence,'EVIDENCE_POLICY'),
-            'evidence.imageEvidenceConfidence': this.resolution(Number(evidence.confidence !== undefined ? evidence.confidence : recognition.imageEvidence && recognition.imageEvidence.confidence),'AI_OBSERVED',1,'EVIDENCE_POLICY'),
-            'evidence.manualReviewRequired': this.resolution(Boolean(evidence.manualApprovalRequired),'AI_OBSERVED',1,'EVIDENCE_POLICY'),
+            'evidence.imageEvidenceConfidence': this.resolution(this.numeric(evidence.confidence ?? recognition.imageEvidence?.confidence),'AI_OBSERVED',1,'EVIDENCE_POLICY'),
+            'evidence.manualReviewRequired': this.resolution(imageReview,'AI_OBSERVED',1,'EVIDENCE_POLICY'),
             'evidence.qualityFlags': this.resolution(qualityFlags,'AI_OBSERVED',1,'EVIDENCE_POLICY'),
             'verification.status': this.resolution(request.verification && request.verification.verificationStatus, confirmed ? 'OPERATOR_VERIFIED':'UNAVAILABLE',1,'WASTE_VERIFICATION')
         };

@@ -19,9 +19,20 @@
  * emissions coefficient. Disable the default fallback factor by setting it to null.
  */
 module.exports = {
-  data: { dataReleases: { installers: { WASTE_OPENING_IMPACT: "DefaultWasteOpeningImpactContributionService" } } },
+  data: { dataReleases: { installers: { WASTE_OPENING_IMPACT: "DefaultWasteOpeningImpactContributionService" },
+    contributionDefaults: {
+      wasteImpact: {
+        accessDefinitions: {
+          "$config": "replace",
+          "value": [
+            "permissionCatalogue"
+          ]
+        },
+      },
+    },
+  } },
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "wasteImpact": {
                 "serviceNames": {
@@ -42,10 +53,9 @@ module.exports = {
             confirmTitle: 'Confirm assessment action', confirm: 'Confirm', cancel: 'Cancel', refresh: 'Refresh assessments',
             explanation: 'A new calculation preserves previous results. Accepting an assessment changes the environmental view only; original approval rewards remain unchanged.',
             pending: 'The previous command needs recovery. Retry it with the same details.', previous: 'Previous page', next: 'Next page',
-            empty: 'No saved assessment is available.', saved: 'Assessment saved. Review it before acceptance.', selected: 'Accepted assessment updated.',
-            provider: 'Provider', dataset: 'Dataset version', baseline: 'Baseline', treatment: 'Treatment', weight: 'Calculation weight', factor: 'Factor', potential: 'Potential CO₂e savings', equivalent: 'Carbon equivalent (tCO₂e)', basis: 'Calculation basis', source: 'Source', region: 'Region', legacy: 'Unvalidated calculation', unavailable: 'Unavailable', loading: 'Loading assessments…'
+            saved: 'Assessment saved. Review it before acceptance.', selected: 'Accepted assessment updated.',
+            dataset: 'Dataset version', baseline: 'Baseline', treatment: 'Treatment', weight: 'Calculation weight', factor: 'Factor', potential: 'Potential CO₂e savings', equivalent: 'Carbon equivalent (tCO₂e)', basis: 'Calculation basis', source: 'Source', region: 'Region', legacy: 'Unvalidated calculation', unavailable: 'Unavailable', loading: 'Loading assessments…'
         } },
-        defaultStatus: 'ESTIMATED',
         providerProfiles: {},
         calculation: {
             providerProfile: null,

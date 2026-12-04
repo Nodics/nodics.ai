@@ -9,7 +9,13 @@
 
  */
 
-/** @module digitalCore/utils/statusDefinitions @description Stable merchant authorization and fulfillment failures. @layer config @owner digitalCore */
+/**
+ * @module digitalCore/utils/statusDefinitions
+ * @description Stable merchant authorization and fulfillment failures.
+ * @layer config
+ * @owner digitalCore
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   ERR_DIGITAL_CARBON_CREDENTIAL: { code: "503", message: "Carbon component unconfirmed at CREDENTIAL." },
   ERR_DIGITAL_CARBON_TARGET: { code: "503", message: "Carbon component unconfirmed at TARGET." },
@@ -17,6 +23,8 @@ module.exports = {
   ERR_DIGITAL_CARBON_TRANSPORT: { code: "503", message: "Carbon component unconfirmed at TRANSPORT." },
   ERR_DIGITAL_CARBON_EVIDENCE: { code: "503", message: "Carbon component unconfirmed at EVIDENCE." },
   ERR_DIGITAL_CARBON_HOLDINGS: { code: "503", message: "Carbon component unconfirmed at HOLDINGS." },
+  ERR_DIGITAL_COUPON_DISCOUNT_SCOPE: { code: "409", message: "The cart discount cannot be assigned to this coupon. Buy one coupon in a separate cart or remove the discount." },
+  ERR_DIGITAL_COUPON_DISCOUNT_VALUE: { code: "409", message: "This coupon requires a payment. Remove the discount or use a smaller discount." },
   ERR_DIGITAL_COUPON_SOURCE_GATES: { code: "409", message: "Coupon acquisition source proof is unconfirmed at GATES" },
   ERR_DIGITAL_COUPON_SOURCE_AUTH: { code: "409", message: "Coupon acquisition source proof is unconfirmed at AUTH" },
   ERR_DIGITAL_COUPON_SOURCE_ALLOCATION: { code: "409", message: "Coupon acquisition source proof is unconfirmed at ALLOCATION" },

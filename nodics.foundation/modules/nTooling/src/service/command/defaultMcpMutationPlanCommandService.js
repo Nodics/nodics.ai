@@ -12,11 +12,13 @@
 /**
  * @module nTooling/service/command/defaultMcpMutationPlanCommandService
  * @description Prints guarded mutation and generation plans for MCP clients without executing writes by default.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Future executors may consume these plans only with explicit approval and the same guardrails.
  */
 const toolingCommandService = require('../defaultToolingCommandService');
+
+const commandDefaults = require('../../../config/properties').tooling.commands;
 
 module.exports = {
     /**
@@ -57,7 +59,7 @@ module.exports = {
      * @returns {Object} Mutation guard service.
      */
     resolveService: function (context) {
-        return toolingCommandService.loadMergedService(context.home, context.command.service || 'defaultMcpMutationGuardService');
+        return toolingCommandService.loadMergedService(context.home, context.command.service || commandDefaults['mcp:mutation-plan'].service);
     },
 
     /**
@@ -70,7 +72,7 @@ module.exports = {
         const plan = service.createPlan({
             home: context.home,
             action: this.readOption(context.args, '--action', 'module-skeleton'),
-            target: this.readOption(context.args, '--target', '.'),
+            target: this.readOption(context.args, '--target'),
             inputs: this.readInputs(context.args)
         });
         console.log(JSON.stringify(plan, null, 2));

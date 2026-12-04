@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteImpact/src/utils/statusDefinitions @description Defines stable impact-provider errors for validation, execution and recovery. @layer utility @owner wasteImpact */
+/**
+ * @module wasteImpact/src/utils/statusDefinitions
+ * @description Defines stable impact-provider errors for validation, execution and recovery.
+ * @layer config
+ * @owner wasteImpact
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
     ERR_WASTE_IMPACT_CONFIGURATION_INVALID: { code: '422', message: 'Waste impact provider configuration is invalid' },
     ERR_WASTE_IMPACT_INPUT_INVALID: { code: '422', message: 'Waste impact calculation input is invalid or unresolved' },

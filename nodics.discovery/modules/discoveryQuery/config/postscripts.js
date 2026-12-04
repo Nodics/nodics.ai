@@ -9,5 +9,11 @@
 
  */
 
-/** @module discoveryQuery/config/postscripts @description Declares no Discovery Query postscripts. @layer config @owner discoveryQuery */
+/**
+ * @module discoveryQuery/config/postscripts
+ * @description Declares no Discovery Query postscripts.
+ * @layer config
+ * @owner discoveryQuery
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

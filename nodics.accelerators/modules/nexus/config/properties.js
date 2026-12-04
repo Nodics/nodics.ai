@@ -10,4 +10,12 @@
  */
 
 /** @module nexus/config/properties @description Owns reusable Nexus configuration. @layer config @owner nexus @override Later project and deployment layers may override intentional differences. */
-module.exports = {};
+module.exports = {
+  httpHardening: {
+    cors: {
+      originEndpointDefaults: {
+        nexus: { port: 3200 },
+      },
+    },
+  },
+};

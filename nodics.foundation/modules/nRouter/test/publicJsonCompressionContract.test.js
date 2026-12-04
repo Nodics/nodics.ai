@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module router/test/publicJsonCompressionContract.test
+ * @description Verifies the real HTTP response headers and body for eligible and excluded public JSON compression.
+ * @layer test
+ * @owner router
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const zlib = require('node:zlib');
@@ -24,6 +31,7 @@ const app = express();
 app.all('/:kind', (req,res) => {
   const kind=req.params.kind;
   res.setHeader('Vary','Origin');
+  if(kind==='validated')res.setHeader('ETag','"owner-content"');
   if(kind==='cookie')res.setHeader('Set-Cookie','test=1');
   if(kind==='no-transform')res.setHeader('Cache-Control','private, no-transform');
   if(kind==='private')req.fixturePrivate=true;
@@ -43,6 +51,15 @@ const request=(port,kind,headers={},method='GET')=>new Promise((resolve,reject)=
     for(const [kind,headers,method] of [['secured',{},'GET'],['sensitive',{},'GET'],['private',{},'GET'],['cookie',{},'GET'],['unknown',{},'GET'],['no-transform',{},'GET'],['error',{},'GET'],['public',{authorization:'synthetic'},'GET'],['public',{cookie:'synthetic'},'GET'],['public',{authToken:'synthetic'},'GET'],['public',{apiKey:'synthetic'},'GET'],['public',{'X-API-Key':'synthetic'},'GET'],['public',{},'POST'],['public',{'accept-encoding':'gzip;q=0, identity;q=1'},'GET'],['public',{'accept-encoding':'identity'},'GET'],['small',{},'GET']]) {
       const r=await request(port,kind,headers,method);assert.equal(r.headers['content-encoding'],undefined,kind);assert.equal(JSON.parse(r.body).code,payload.code,kind);
     }
+    const identity = await request(port, 'validated', {'accept-encoding':'identity'});
+    const gzip = await request(port, 'validated');
+    assert.equal(identity.headers.etag, '"owner-content"');
+    assert.equal(gzip.headers['content-encoding'], 'gzip');
+    const digest = require('node:crypto').createHash('sha256').update(gzip.body).digest('hex');
+    assert.equal(gzip.headers.etag, '"' + digest + '"');
+    assert.equal((await request(port, 'validated', {'if-none-match': gzip.headers.etag})).status, 304);
+    assert.equal((await request(port, 'validated', {'if-none-match': identity.headers.etag})).status, 200);
+    assert.equal((await request(port, 'validated', {'accept-encoding':'identity', 'if-none-match': gzip.headers.etag})).status, 200);
     policy={...defaults,enabled:false};assert.equal((await request(port,'public')).headers['content-encoding'],undefined);
     policy={...defaults,maximumBytes:2048};assert.equal((await request(port,'public')).headers['content-encoding'],undefined);
     policy={...defaults,level:99};assert.equal((await request(port,'public')).headers['content-encoding'],undefined);

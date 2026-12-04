@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nSearch/config/properties
- * @description Defines default nSearch configuration used during module startup and layering.
+ * @description Reserves the extension point for nSearch property defaults. This file contributes no entries.
  * @layer config
  * @owner nSearch
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 module.exports = {
 

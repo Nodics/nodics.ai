@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/functionalModuleOptionalityContract @description Enforces the standard mandatory boundary without a runtime dependency registry. @layer test @owner nTooling */
+/** @module nTooling/test/functionalModuleOptionalityContract @description Enforces the standard mandatory boundary without a runtime dependency registry. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,11 +27,11 @@ for (const name of fs.readdirSync(root).filter(name => name.startsWith('nodics.'
     count++;
     assert.equal(identity.protected, protectedRoots.includes(identity.identity), `${name} mandatory boundary differs from principles`);
     if (name !== 'nodics.accelerators') {
-        assert(!(pkg.nodics.extends || []).includes('nodics.accelerators'), 'standard groups must not load accelerators');
+        assert(!(pkg.nodics.extends || []).some(name => ['accelerators', 'nodics.accelerators'].includes(name)), 'standard groups must not load accelerators');
     }
 }
 const accelerator = require(path.join(root, 'nodics.accelerators/package.json'));
-assert.deepEqual(accelerator.nodics.extends, ['nodics.foundation'], 'the umbrella must not load unrelated Commerce/Discovery authorities');
+assert.deepEqual(accelerator.nodics.extends, ['foundation'], 'the umbrella must not load unrelated Commerce/Discovery authorities');
 const wcms = require(path.join(root, 'nodics.wcms/package.json'));
 assert(!wcms.requiredModules.includes('wcmsExperience'), 'indexed experience remains an explicitly selected local integration');
 assert(count >= 14);

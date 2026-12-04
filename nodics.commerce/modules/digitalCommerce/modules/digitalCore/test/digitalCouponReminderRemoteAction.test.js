@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module digitalCore/test/digitalCouponReminderRemoteAction @description Exercises actual Process action discovery and Digital remote claim admission without native calls. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalCouponReminderRemoteAction
+ * @description Exercises actual Process action discovery and Digital remote claim admission without native
+ *   calls.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultDigitalCouponReminderProcessService');
@@ -18,7 +25,6 @@ const properties = require('../config/properties');
 const registry = require('../../../../../../nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService');
 function fixture() {
   const policy = structuredClone(properties.digitalCore.couponReminders);
-  policy.enabled = true;
   const scope = {projectCode:'project',environmentCode:'Local',serverCode:'process',instanceCode:'process-1',assignmentCode:'process-assignment'};
   const auth = {principalType:'service',tenant:'t',enterpriseCode:'default',entCode:'default',serviceId:'apiAdmin',runtimeInstanceId:'process-1',runtimeScope:scope,modules:['workflow','digitalCore'],permissions:['commerce.digital.notification.read']};
   policy.sweepCallers = [{tenant:'t',principalEnterpriseCode:'default',enterpriseCode:'shop',serviceId:'apiAdmin',...scope}];
@@ -29,7 +35,7 @@ function fixture() {
   global.CONFIG = {get:k=>k==='digitalCore'?{couponReminders:policy}:k==='runtimeRole'?{ code: "COMMERCE", publication: "OPERATIONAL" }:k==='process'?{actionAdapters:{enabled:true,allowedActions:['digitalCore.couponExpirySweep'],definitions:properties.process.actionAdapters.definitions}}:undefined};
   global.NODICS = {getSelectedEnvironmentName:()=> 'Local'};
   global.CLASSES = {NodicsError:class extends Error{constructor(code){super(code)}}};
-  global.SERVICE = {DefaultServiceTokenService:{requireRuntimePrincipal:r=>r.authData},DefaultLoggerService:{assertSensitiveRequest:()=>{}},
+  global.SERVICE = { DefaultRuntimeReceiverApprovalService: require("./helpers/runtimeReceiverApprovalFixture"),DefaultServiceTokenService:{requireRuntimePrincipal:r=>r.authData},DefaultLoggerService:{assertSensitiveRequest:()=>{}},
     DefaultModuleService:{isLocalModuleActive: moduleName => ["digitalCore"].includes(moduleName), invokeModule:async call=>{calls.push(call);return {data:reply}}},
     DefaultDigitalCommerceCouponReminderService:{sweep:async (request,execution)=>{calls.push({request,execution});return {status:'COMPLETED'}}},
     DefaultProcessRemoteActionAdapterService:{execute:async (_r,_e,declaration)=>declaration}};
@@ -91,7 +97,7 @@ function privateEntryFixture(qualified = true) {
  SERVICE.DefaultDigitalCouponReminderProcessService=service;
  let invoked=0;
  SERVICE.DefaultModuleService={isLocalModuleActive: moduleName => ["digitalCore"].includes(moduleName), invokeModule:async call=>{
-   invoked++;assert.equal(call.moduleName,'workflow');assert.equal(call.connectionName,'workflow');
+   invoked++;assert.equal(call.moduleName,'workflow');assert.equal(call.connectionName,undefined);
    assert.equal(call.requireInternalAuth,true);assert.equal(call.header,undefined);
    const moduleOwner=require('../../../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
    NODICS.getInternalAuthToken=tenant=>{assert.equal(tenant,'t');return 'isolated-test-token'};
@@ -143,11 +149,33 @@ test('postclaim proof and source failures have fixed stages, never supplied erro
  f=fixture();SERVICE.DefaultDigitalCommerceCouponReminderService.sweep=async()=>{throw new Error('PRIVATE_SOURCE')};
  await assert.rejects(service.sweep(f.r),error=>error.message==='ERR_DIGITAL_REMINDER_SOURCE'&&!error.stack.includes('PRIVATE_SOURCE'));
 });
+test('Digital requires an unambiguous successful claim before running a reminder sweep', async () => {
+ for (const failure of [{success:false}, {failed:true}, {acknowledged:false}, {code:'ERR_PROCESS_00019'}, {error:true}, {errors:['refused']}]) {
+  for (const terminal of [true,false]) {
+   const f=fixture();
+   SERVICE.DefaultModuleService.invokeModule=async () => terminal
+     ? {data:{...f.reply,...failure}} : {...failure,data:f.reply};
+   await assert.rejects(service.sweep(f.r),{message:'ERR_DIGITAL_REMINDER_CLAIM_PROOF'});
+   assert.equal(f.calls.length,0);
+  }
+ }
+ for (const wrap of [row=>({data:row,result:row}), row=>Array.from({length:7}).reduce(value=>({data:value}),row)]) {
+  const f=fixture();
+  SERVICE.DefaultModuleService.invokeModule=async () => wrap(f.reply);
+  await assert.rejects(service.sweep(f.r),{message:'ERR_DIGITAL_REMINDER_CLAIM_PROOF'});
+  assert.equal(f.calls.length,0);
+ }
+ const f=fixture();
+ SERVICE.DefaultModuleService.invokeModule=async () => ({code:'SUC_PROCESS_00000',data:f.reply});
+ assert.deepEqual(await service.sweep(f.r),{status:'COMPLETED'});
+});
+
 test('configuration regression C2: Process claim response-byte defaults, overrides and invalid bounds',async()=>{
  for(const maximum of [properties.digitalCore.couponReminders.actionAuthority.maxResponseBytes,65536]){
   const f=fixture();f.policy.actionAuthority.maxResponseBytes=maximum;
   await service.sweep(f.r);assert.equal(f.calls[0].maxResponseBytes,maximum);
   assert.equal(f.calls[0].requireInternalAuth,true);assert.equal(f.calls[0].maxAttempts,1);assert.equal(f.calls[0].followRedirects,false);
+  assert.deepEqual(f.calls[0].secureTransport,{required:true});
  }
  for(const change of [p=>{delete p.actionAuthority.maxResponseBytes},p=>{p.actionAuthority.maxResponseBytes=0},p=>{p.actionAuthority.maxResponseBytes='32768'},
   p=>{delete p.validation.claimResponseBytes},p=>{p.validation.claimResponseBytes={minimum:0,maximum:100}},p=>{p.validation.claimResponseBytes={minimum:2,maximum:1}},

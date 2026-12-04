@@ -9,14 +9,13 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module service/lib/ModuleConfiguration
  * @description Runtime topology descriptor for one module in a distributed
  * Nodics deployment. It stores module-level request options, server endpoint,
  * abstract server endpoint, node endpoints, and server-running state.
- * @layer lib
+ * @layer module
  * @owner nService
  * @override Project modules may replace this class only if they preserve the
  * endpoint getters consumed by `DefaultRouterService` and `DefaultModuleService`.
@@ -26,7 +25,7 @@ const _ = require('lodash');
  * @property {Object} abstractConfig Abstract/load-balanced server endpoint configuration.
  * @property {Object} nodeConfig Individual node endpoint configuration.
  */
-module.exports = function (moduleName) {
+module.exports = function (moduleName, discoveryLogger) {
 
     let _moduleName = moduleName;
     let _options = {};
@@ -34,7 +33,7 @@ module.exports = function (moduleName) {
     let _abstractEndpoint = {};
     let _nodes = {};
     let _isServerRunning = false;
-    this.LOG = SERVICE.DefaultLoggerService.createLogger('ExternalModule');
+    this.LOG = discoveryLogger || SERVICE.DefaultLoggerService.createLogger('ExternalModule');
 
     this.getModuleName = function () {
         return _moduleName;
@@ -52,7 +51,7 @@ module.exports = function (moduleName) {
             endpointConfig.httpHost,
             endpointConfig.httpsHost,
             endpointConfig.httpPort,
-            endpointConfig.httpsPort);
+            endpointConfig.httpsPort, discoveryLogger);
     };
     this.getEndpoint = function () {
         return _endpoint;
@@ -63,32 +62,22 @@ module.exports = function (moduleName) {
             abstractConfig.httpHost,
             abstractConfig.httpsHost,
             abstractConfig.httpPort,
-            abstractConfig.httpsPort);
+            abstractConfig.httpsPort, discoveryLogger);
     };
     this.getAbstractEndpoint = function () {
         return _abstractEndpoint;
     };
 
     this.addNode = function (nodeId, nodeConfig) {
-        if (UTILS.isBlank(_nodes)) {
-            _nodes[nodeId] = new CLASSES.NodeConfiguration(nodeId,
-                nodeConfig.httpHost,
-                nodeConfig.httpsHost,
-                nodeConfig.httpPort,
-                nodeConfig.httpsPort);
-        } else {
-            _.each(_nodes, (node, id) => {
-                if (node.getHttpPort() === nodeConfig.httpPort ||
-                    node.getHttpsPort() === nodeConfig.httpsPort) {
-                    throw new Error('Invalid node configuration for ' + nodeId + ' in module : ' + _moduleName);
-                }
-            });
-            _nodes[nodeId] = new CLASSES.NodeConfiguration(nodeId,
-                nodeConfig.httpHost,
-                nodeConfig.httpsHost,
-                nodeConfig.httpPort,
-                nodeConfig.httpsPort);
+        for (const node of Object.values(_nodes)) {
+            const sameHttpPort = nodeConfig.httpPort != null && node.getHttpPort() === nodeConfig.httpPort;
+            const sameHttpsPort = nodeConfig.httpsPort != null && node.getHttpsPort() === nodeConfig.httpsPort;
+            if (sameHttpPort || sameHttpsPort) {
+                throw new Error('Invalid node configuration for ' + nodeId + ' in module : ' + _moduleName);
+            }
         }
+        _nodes[nodeId] = new CLASSES.NodeConfiguration(nodeId,
+            nodeConfig.httpHost, nodeConfig.httpsHost, nodeConfig.httpPort, nodeConfig.httpsPort, discoveryLogger);
     };
     this.getNodes = function () {
         return _nodes;

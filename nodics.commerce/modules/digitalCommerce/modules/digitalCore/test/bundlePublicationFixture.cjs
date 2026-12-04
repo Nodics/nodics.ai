@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/test/digitalBundlePublication @description Exercises persisted bundle publication checkpoints with real Digital owners and isolated generated storage/remote owner I/O. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalBundlePublication
+ * @description Exercises persisted bundle publication checkpoints with real Digital owners and isolated
+ *   generated storage/remote owner I/O.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const listing = require('../src/service/defaultDigitalCommerceAuctionService');
 const bundles = require('../src/service/defaultDigitalBundleService');
@@ -37,6 +44,7 @@ function fixture(t) {
   global.ENUMS = {};
   installLoyaltyEnums();
   const policy = clone(defaults.digitalCore); policy.bundleListings.enabled = true;
+  policy.bundleListings.productTarget.connectionName = 'staged-product';
   const loyaltyPolicy = clone(loyaltyDefaults.loyalty);
   policy.bundles.ownerAuthorityService = 'Authority'; policy.bundles.componentProviders.CERTIFICATE = 'Components';
   const rows = {}, effects = [], holds = new Map(); let failPublish = false, failWithdraw = false;
@@ -67,14 +75,16 @@ function fixture(t) {
     SERVICE[name] = {
       get: async r => {
         const result = clone(rows[name].filter(row => Object.entries(r.query).every(([k, v]) => row[k] === v)));
-        return { code: 'SUC_TEST', count: result.length, result };
+        return { code: 'SUC_FIND_00000', count: result.length, result };
       },
       save: async r => { if (rows[name].some(row => row.code === r.model.code)) throw Error('Duplicate');
-        rows[name].push(clone(r.model)); return { code: 'SUC_TEST', result: clone(r.model) }; },
+        const inserted = clone(name === "DefaultDigitalBundleManifestService" || name === "DefaultDigitalBundleOperationService" ? { ...r.model, revision: 1 } : r.model);
+        rows[name].push(inserted);
+        return { code: "SUC_SAVE_00000", result: clone(inserted) }; },
       update: async r => {
         const row = rows[name].find(row => Object.entries(r.query).every(([k, v]) => row[k] === v));
         if (row) Object.assign(row, clone(r.model), { revision: r.query.revision + 1 });
-        return { code: 'SUC_TEST', result: { matchedCount: row ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
       },
     };
   }
@@ -93,7 +103,7 @@ function fixture(t) {
     priceBookCode: 'rewards', reward: { programCode: 'program', rewardTypeCode: 'points' } }];
   SERVICE.DefaultDigitalBundleListingContextService = { get: async r => {
     const result = clone(rows.DefaultDigitalBundleListingContextService.filter(row => Object.entries(r.query).every(([k,v]) => row[k] === v)));
-    return { code: 'SUC_TEST', result, count: result.length };
+    return { code: 'SUC_FIND_00000', result, count: result.length };
   } };
   rows.DefaultLoyaltyProgramService = [{ code: 'program', active: true, status: 'ACTIVE', spendEnabled: true, revision: 1 }];
   rows.DefaultLoyaltyRewardTypeService = [{ code: 'points', active: true, status: 'ACTIVE', precision: 2, revision: 2 }];
@@ -101,7 +111,7 @@ function fixture(t) {
     assert.equal(r.authData.principalId, 'loyaltyRewardOperationService');
     assert.equal(r.searchOptions.pageSize, 2);
     const result = clone(rows[name].filter(row => Object.entries(r.query).every(([k,v]) => row[k] === v)));
-    return { code: 'SUC_TEST', count: result.length, result };
+    return { code: 'SUC_FIND_00000', count: result.length, result };
   } };
   const request = { tenant: 'tenant', enterpriseCode: 'seller-enterprise', authData: { tenant: 'tenant', enterpriseCode: 'seller-enterprise', loginId: 'seller' } };
   const row = () => rows.DefaultDigitalBundleOperationService[0];

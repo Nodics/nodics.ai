@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module eWaste/test/eWasteDataManifestContract @description Verifies eWaste data manifest integrity and destination contract. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteDataManifestContract @description Verifies eWaste data manifest integrity and destination contract. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -29,7 +31,7 @@ assert.strictEqual(section.owningDomain, 'waste');
 assert.strictEqual(section.destinationRole, 'WASTE');
 assert.strictEqual(section.lifecycle, 'REFERENCE');
 assert.strictEqual(section.sourceRoot, 'core-v001');
-assert.strictEqual(section.version, '0.0.1');
+assert.strictEqual(Object.hasOwn(manifest, 'retainedRoots'), false);
 assert.strictEqual(section.selectionPolicy, 'EXPLICIT');
 
 Object.keys(section.files).forEach(function (relativeFilePath) {

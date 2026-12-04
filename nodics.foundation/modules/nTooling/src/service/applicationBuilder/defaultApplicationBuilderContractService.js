@@ -12,7 +12,7 @@
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderContractService
  * @description Loads and validates versioned, non-runtime Application Builder document contracts without bootstrapping Nodics or introducing a runtime persistence schema.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may extend semantic validation through the standard mergeable service contract without weakening structural, secret, path, or ownership safeguards.
  */
@@ -25,6 +25,41 @@ const contractRoot = path.resolve(
 );
 
 module.exports = {
+  /** Checks the complete calendar date, clock time and offset used by Builder timestamp consumers. */
+  isBuilderDateTime: function (value) {
+    const match = /^(\d{4}-\d{2}-(\d{2}))[tT](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:[zZ]|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value);
+    if (!match || !Number.isFinite(Date.parse(value))) return false;
+    const day = new Date(match[1] + "T00:00:00Z").getUTCDate();
+    return day === Number(match[2]);
+  },
+
+  /**
+   * Produces stable JSON text by recursively sorting object keys.
+   * @param {*} value Serializable value.
+   * @returns {string} Canonical JSON text.
+   */
+  stableStringify: function (value) {
+    if (Array.isArray(value)) {
+      return (
+        "[" + value.map((item) => this.stableStringify(item)).join(",") + "]"
+      );
+    }
+    if (value && typeof value === "object") {
+      return (
+        "{" +
+        Object.keys(value)
+          .sort()
+          .map(
+            (key) =>
+              JSON.stringify(key) + ":" + this.stableStringify(value[key]),
+          )
+          .join(",") +
+        "}"
+      );
+    }
+    return JSON.stringify(value);
+  },
+
   /**
    * Returns the source-controlled Builder contract catalogue.
    * @returns {Object<string,string>} Contract kind to absolute schema path.
@@ -49,11 +84,11 @@ module.exports = {
    * @returns {Object} Parsed JSON Schema.
    */
   loadSchema: function (kind) {
-    const schemaPath = this.getContractPaths()[kind];
-    if (!schemaPath) {
+    const paths = this.getContractPaths();
+    if (!Object.hasOwn(paths, kind)) {
       throw new Error("Unsupported Application Builder contract kind: " + kind);
     }
-    return JSON.parse(fs.readFileSync(schemaPath, "utf8"));
+    return JSON.parse(fs.readFileSync(paths[kind], "utf8"));
   },
 
   /**
@@ -141,8 +176,13 @@ module.exports = {
         return errors;
       }
     }
+    if (typeof value === "number" && value < schema.minimum) {
+      errors.push(location + " must be at least " + schema.minimum);
+    }
     if (typeof value === "string") {
-      if (schema.minLength !== undefined && value.length < schema.minLength) {
+      const length = schema.minLength !== undefined || schema.maxLength !== undefined
+        ? [...value].length : 0;
+      if (schema.minLength !== undefined && length < schema.minLength) {
         errors.push(
           location +
             " must contain at least " +
@@ -150,7 +190,7 @@ module.exports = {
             " characters",
         );
       }
-      if (schema.maxLength !== undefined && value.length > schema.maxLength) {
+      if (schema.maxLength !== undefined && length > schema.maxLength) {
         errors.push(
           location +
             " must contain at most " +
@@ -161,7 +201,7 @@ module.exports = {
       if (schema.pattern && !new RegExp(schema.pattern).test(value)) {
         errors.push(location + " does not match required pattern");
       }
-      if (schema.format === "date-time" && Number.isNaN(Date.parse(value))) {
+      if (schema.format === "date-time" && !this.isBuilderDateTime(value)) {
         errors.push(location + " must be an ISO date-time");
       }
       if (schema.format === "uri") {
@@ -179,7 +219,7 @@ module.exports = {
         );
       }
       if (schema.uniqueItems) {
-        const identities = value.map((item) => JSON.stringify(item));
+        const identities = value.map((item) => this.stableStringify(item));
         if (new Set(identities).size !== identities.length) {
           errors.push(location + " must contain unique items");
         }
@@ -215,7 +255,7 @@ module.exports = {
         );
       }
       Object.keys(value).forEach((propertyName) => {
-        if (properties[propertyName]) {
+        if (Object.hasOwn(properties, propertyName)) {
           this.validateValue(
             value[propertyName],
             properties[propertyName],

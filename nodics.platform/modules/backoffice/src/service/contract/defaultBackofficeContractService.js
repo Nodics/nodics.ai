@@ -1297,6 +1297,26 @@ module.exports = {
   isSafeDocumentationRoute: function (value) {
     return this.isSafePath(value) && value.startsWith("/docs");
   },
+  /** Projects the declared public composition fields and validates each supplied value before publishing it. */
+  projectPublicUiComposition: function (value) {
+    const schema = this.getContracts().publicBootstrapData.properties.uiComposition;
+    const composition = {};
+    for (const [key, rule] of Object.entries(schema.properties)) {
+      if (!value || !Object.hasOwn(value, key)) continue;
+      const field = value[key];
+      let valid;
+      if (rule.type === "array") {
+        valid = Array.isArray(field) && field.every(item => typeof item === "string" && item.trim()) &&
+          new Set(field).size === field.length && field.length >= (rule.minItems || 0);
+      } else {
+        valid = typeof field === "string" && !!field.trim() &&
+          (!rule.pattern || this.isSafePath(field)) && (!rule.enum || rule.enum.includes(field));
+      }
+      if (!valid) throw new CLASSES.NodicsError("ERR_BOF_00000", "Invalid public bootstrap composition setting: " + key);
+      composition[key] = Array.isArray(field) ? field.slice() : field;
+    }
+    return composition;
+  },
   /** Validates explicitly public, inert feature observations; never permission grants. */
   validatePublicFeatureAvailability: function (value) {
     return Boolean(value && value.contractVersion === 1 &&
@@ -1437,6 +1457,7 @@ module.exports = {
       (registration.moduleIndex === undefined ||
         this.isString(registration.moduleIndex, 64)) &&
       typeof registration.clientCallable === "boolean" &&
+      (registration.httpsEndpoint === undefined || this.isString(registration.httpsEndpoint, 2048)) &&
       (registration.healthPath === undefined ||
         (this.isString(registration.healthPath, 512) &&
           registration.healthPath.startsWith("/") &&
@@ -1471,6 +1492,12 @@ module.exports = {
             registration.functionalModule.type,
           ) &&
           typeof registration.functionalModule.protected === "boolean")) &&
+      (registration.localReset === undefined ||
+        (registration.moduleName === "system" && registration.clientCallable === true &&
+          registration.localReset && typeof registration.localReset === "object" &&
+          Object.keys(registration.localReset).length === 1 &&
+          typeof registration.localReset.policyDigest === "string" &&
+          /^[a-f0-9]{64}$/.test(registration.localReset.policyDigest))) &&
       this.validateAuthorityClaims(
         registration.authorityClaims,
         registration.moduleName,
@@ -1555,7 +1582,7 @@ module.exports = {
       !this.isString(batch.instanceId, 512) ||
       !Array.isArray(batch.registrations) ||
       batch.registrations.length === 0 ||
-      batch.registrations.length > Number(limit || 512)
+      !Number.isSafeInteger(limit) || limit < 0 || batch.registrations.length > limit
     )
       return false;
     let moduleNames = batch.registrations.map(

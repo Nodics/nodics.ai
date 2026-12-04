@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nSystem/src/interceptors/interceptors
  * @description Registers nSystem interceptor wiring for pipeline extension points.
- * @layer interceptors
- * @owner nSystem
+ * @layer interceptor
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -21,7 +21,7 @@ module.exports = {
         type: 'schema',
         item: 'configuration',
         trigger: 'preSave',
-        active: 'true',
+        active: true,
         index: 0,
         handler: 'DefaultConfigurationSaveInterceptorService.mergeExisting'
     }

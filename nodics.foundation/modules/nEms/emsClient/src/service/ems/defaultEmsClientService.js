@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nEms/emsClient/src/service/ems/defaultEmsClientService
  * @description Implements nEms default ems client service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -55,17 +55,17 @@ module.exports = {
 
     publish: function (request) {
         return new Promise((resolve, reject) => {
-            if (!request.payloads) {
+            if (!request?.payloads) {
                 reject(new CLASSES.NodicsError('ERR_EMS_00002'));
             } else if (request.payloads instanceof Array && request.payloads.length > 0) {
                 let allPayloads = [];
                 let failed = [];
                 request.payloads.forEach(element => {
-                    let publisher = SERVICE.DefaultEmsClientConfigurationService.getPublisher(element.queue);
+                    let publisher = SERVICE.DefaultEmsClientConfigurationService.getPublisher(element?.queue);
                     if (publisher && publisher.client && publisher.client.config && publisher.client.config.handler) {
-                        allPayloads.push(SERVICE[publisher.client.config.handler].publish(element));
+                        allPayloads.push(Promise.resolve().then(() => SERVICE[publisher.client.config.handler].publish(element)));
                     } else {
-                        failed.push(new CLASSES.NodicsError('ERR_EMS_00000', 'Invalid queue name: ' + element.queue));
+                        failed.push(new CLASSES.NodicsError('ERR_EMS_00000', 'Invalid queue name: ' + element?.queue));
                     }
                 });
                 if (allPayloads.length > 0) {
@@ -80,7 +80,7 @@ module.exports = {
                             failed: response.errors
                         });
                     }).catch(error => {
-                        reject(new CLASSES.NodicsError(error, null, 'SUC_EMS_00000'));
+                        reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
                     });
                 } else {
                     resolve({
@@ -157,23 +157,8 @@ module.exports = {
      * @param {*} request Method input.
      * @returns {*} Method result.
      */
-    closeConsumers: function (request) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (UTILS.isBlank(request.consumers)) {
-                reject(new CLASSES.NodicsError('ERR_EMS_00005', 'Consumer object can not be null or empty'));
-            } else {
-                try {
-                    SERVICE.DefaultEmsClientConfigurationService.closeConsumers(request.consumers).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } catch (error) {
-                    reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
-                }
-            }
-        });
+    closeConsumers: async function (request) {
+        return SERVICE.DefaultEmsClientConfigurationService.closeConsumers(this.closeNames(request.consumers, 'consumers'));
     },
 
     /**
@@ -238,22 +223,16 @@ module.exports = {
 
      */
 
-    closePublishers: function (request) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (UTILS.isBlank(request.publishers)) {
-                reject(new CLASSES.NodicsError('ERR_EMS_00005', 'Publishers object can not be null or empty'));
-            } else {
-                try {
-                    SERVICE.DefaultEmsClientConfigurationService.closePublishers(request.publishers).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } catch (error) {
-                    reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
-                }
-            }
-        });
+    closePublishers: async function (request) {
+        return SERVICE.DefaultEmsClientConfigurationService.closePublishers(this.closeNames(request.publishers, 'publishers'));
+    },
+
+    /** Validates the full selection before asking the owner to close any named resource. */
+    closeNames: function (input, field) {
+        const names = Array.isArray(input) ? input : input?.[field];
+        if (!Array.isArray(names) || !names.length || !names.every(name => typeof name === 'string' && name.trim())) {
+            throw new CLASSES.NodicsError('ERR_EMS_00005', 'Closing ' + field + ' requires a list of names');
+        }
+        return names;
     }
 };

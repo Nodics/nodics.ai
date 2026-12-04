@@ -1,0 +1,24 @@
+{
+  "release": "0.0.0",
+  "originalSource": "9b2d9ab70d2c39569bf776afecfbea1e0f6e2366",
+  "installedLibrary": {
+    "version": "0.0.8",
+    "checksum": "aa8ec65bb50aab2e267fcf3202ac37f84294011a79db232a6d34cfd0990023c9"
+  },
+  "installedCache": {
+    "version": "0.0.3",
+    "checksum": "20dbff161a56eb3a8cf70ee29bd9716df9e6db1447d40953af638fd39bec23b0"
+  },
+  "fullLibraryChecksum": "61c7f4263f41b4236529267e3c5e7fa3628a21112630c4f482782199cd0d88b3",
+  "separateOwners": [
+    "nodics.commerce/modules/bidding/data/manifest.json",
+    "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/manifest.json",
+    "nodics.waste/modules/wasteCarbon/data/manifest.json",
+    "nodics.waste/modules/wasteReward/data/manifest.json"
+  ],
+  "sharedSourceCitations": {
+    "source": "nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+    "citingModuleCount": 44
+  },
+  "beforeInlineDocumentationChecksum": "f084d4b501da4e45537bb55bca18d439a5caf3e73445d6a38ae490f8ded167e8"
+}

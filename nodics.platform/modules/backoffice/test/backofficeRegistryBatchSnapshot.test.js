@@ -35,6 +35,7 @@ function fixture(hooks = {}) {
     let scans = 0;
     let claimChecks = 0;
     const store = {
+        isDistributed: () => hooks.distributed === true,
         get: async key => records.get(key),
         deleteIfExpiresAt: async (key, expiry) =>
             records.get(key)?.expiresAt === expiry && records.delete(key),
@@ -462,4 +463,59 @@ test('one lazy installed-source snapshot serves a whole batch and retries; later
     await assert.rejects(f.registry.registerBatch(batch, f.auth(batch)), /Ambiguous installed source/);
     assert.equal(scans, 5, 'failed discovery must not trigger N rescans');
     assert.equal(f.records.size, 56, 'rejected operations cannot install challenger leases');
+});
+
+test('a ready singleton memory owner reconciles after one lease window without peer traffic', async t => {
+    const previous = global.NODICS;
+    t.after(() => { global.NODICS = previous; });
+    let now = 100000;
+    t.mock.method(Date, 'now', () => now);
+    const scope = { projectCode: 'fixtureProject', environmentCode: 'fixtureEnvironment' };
+    const owner = { ...scope, serverCode: 'platform', nodeCode: null, modules: ['backoffice'], remoteModules: [] };
+    const peer = { ...scope, serverCode: 'peer', nodeCode: null, modules: ['backoffice'], remoteModules: ['backoffice'] };
+    global.NODICS = {
+        getEnvironmentName: () => scope.projectCode,
+        getSelectedEnvironmentName: () => scope.environmentCode,
+        getServerName: () => owner.serverCode,
+        getNodeName: () => undefined,
+    };
+    const calls = [];
+    const f = fixture({ reconcileActive: async (...args) => {
+        calls.push(args);
+        if (calls.length === 1) throw Error('catalogue unavailable');
+    } });
+    let ready;
+    SERVICE.DefaultRuntimeLifecycleService = { registerContributor: (name, contributor) => { ready = contributor.ready; } };
+    SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => [owner, peer] };
+    f.registry.startSweeper = () => {};
+    await f.registry.init();
+    await f.registry.expireStale(true);
+    assert.equal(calls.length, 0);
+    ready();
+    now += 29999;
+    await f.registry.expireStale(true);
+    assert.equal(calls.length, 0);
+    now += 1;
+    await assert.rejects(f.registry.expireStale(true), /catalogue unavailable/);
+    await f.registry.expireStale(true);
+    await f.registry.expireStale(true);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], [[], [scope.projectCode], {}, {
+        completeSnapshot: false, completeScope: scope, snapshotAt: now, removedLeases: [],
+    }]);
+    assert.equal(f.registry.catalogueSnapshotPolicy(now - 1).completeScope, undefined);
+    assert.deepEqual(f.registry.catalogueSnapshotPolicy(now).completeScope, scope);
+
+    for (const topology of [[], [peer], [owner, { ...owner, nodeCode: 'another' }],
+        [owner, { ...peer, remoteModules: undefined }]]) {
+        const ambiguous = fixture();
+        SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => topology };
+        ambiguous.registry.prepareSingletonMemory();
+        assert.equal(ambiguous.registry.catalogueSnapshotPolicy(now + 30000).completeScope, undefined);
+    }
+    const shared = fixture({ distributed: true });
+    SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => [owner] };
+    shared.registry.prepareSingletonMemory();
+    assert.equal(shared.registry.catalogueSnapshotPolicy(now + 30000).completeSnapshot, true);
+    assert.equal(shared.registry.catalogueSnapshotPolicy(now + 30000).completeScope, undefined);
 });

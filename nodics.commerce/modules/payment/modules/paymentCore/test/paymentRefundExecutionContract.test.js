@@ -10,7 +10,15 @@
  */
 
 "use strict";
-/** @module paymentCore/test/paymentRefundExecutionContract @description Locks out former unscoped full, partial, failure, delayed and caller-selected Loyalty refund inputs before owner or provider effects. Guarded positive execution is covered in paymentRefundSafetyContract and composed Order recovery tests. @layer test @owner paymentCore */
+/**
+ * @module paymentCore/test/paymentRefundExecutionContract
+ * @description Locks out former unscoped full, partial, failure, delayed and caller-selected Loyalty refund
+ *   inputs before owner or provider effects. Guarded positive execution is covered in
+ *   paymentRefundSafetyContract and composed Order recovery tests.
+ * @layer test
+ * @owner paymentCore
+ * @override Extend the paymentCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const refund = require("../src/service/defaultPaymentRefundExecutionService");

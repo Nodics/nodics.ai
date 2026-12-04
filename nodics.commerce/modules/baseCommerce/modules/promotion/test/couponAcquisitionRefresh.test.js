@@ -54,10 +54,21 @@ function composed(t) {
         reads.push({ name, request: clone(r) });
         const rows = db[name].filter(row => Object.entries(r.query).every(([key, value]) => row[key] === value)).sort((a, b) => a.code.localeCompare(b.code));
         const start = (r.searchOptions.pageNumber - 1) * r.searchOptions.pageSize;
-        return { code: 'SUC_READ', count: rows.length, result: clone(rows.slice(start, start + r.searchOptions.pageSize)) };
+        return { code: 'SUC_FIND_00000', count: rows.length, result: clone(rows.slice(start, start + r.searchOptions.pageSize)) };
     } };
     Object.assign(SERVICE, {
         DefaultCouponAcquisitionRefreshService: refresh, DefaultDigitalCommerceCouponAcquisitionService: digital,
+        DefaultRuntimeReceiverApprovalService: {
+            open: async (_request, ownerName, scopeCode, options) => {
+                assert.equal(ownerName, 'promotion'); assert.equal(scopeCode, 'acquisitionRefresh');
+                if (options?.requireAdopted && !f.approvedEntries) throw new Error('No adopted refresh');
+                return { entries: clone(f.approvedEntries ?? p.refresh.callers) };
+            },
+            assertCurrent: async proof => {
+                if (f.approvalRevoked) throw new Error('Promotion acquisition caller approval revoked');
+                assert.deepEqual(proof.entries, f.approvedEntries ?? p.refresh.callers);
+            },
+        },
         DefaultServiceTokenService: require(path.join(root, 'nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService')),
         DefaultIdentityGovernanceService: { getSystemAuthData: async () => ({ isSystem: true }) },
         DefaultCronJobService: { assertOperational: async tenant => { assert.equal(tenant, 't'); return clone(auth); } },
@@ -65,6 +76,11 @@ function composed(t) {
             calls.push(clone(call));
             assert.deepEqual(call.header, { Authorization: 'Bearer original', tenant: 't' });
             assert.equal(call.apiName, '/internal/acquisition-report/refresh'); assert.equal(call.maxAttempts, 1);
+            assert.equal(call.moduleName, 'promotion');
+            assert.equal(call.local, false);
+            assert.deepEqual(call.targetAuthority, { publication: 'OPERATIONAL' });
+            assert.deepEqual(call.secureTransport, { required: true });
+            assert.equal(call.followRedirects, false);
             const response = await controller.refresh({ tenant: 't', authData: clone(auth), httpRequest: { body: clone(call.requestBody) } });
             if (f.lostAck) { f.lostAck = false; throw Error('lost acknowledgement'); }
             return response;
@@ -78,14 +94,34 @@ function composed(t) {
     return Object.assign(f, { p, auth, definition, db, calls, reads, run, projection, due });
 }
 
+test('an adopted manual refresh works without enabling the Cron sender', async t => {
+    const f = composed(t);
+    f.p.enabled = defaults.promotion.acquisitionReporting.enabled;
+    delete f.p.refresh.enabled;
+    const invoke = () => controller.refresh({ tenant: 't', authData: clone(f.auth),
+        httpRequest: { body: { channelCode: f.definition.jobDetail.channelCode } } });
+    await assert.rejects(invoke(), /No adopted refresh/);
+    await assert.rejects(f.run());
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.reads.length, 0);
+    f.approvedEntries = clone(f.p.refresh.callers);
+    assert.equal((await invoke()).data.status, 'COMPLETE');
+    f.p.enabled = false;
+    await assert.rejects(invoke());
+    f.p.enabled = null;
+    f.p.refresh.enabled = false;
+    await assert.rejects(invoke());
+});
+
 test('inactive job invokes actual Cron dispatcher, private route, real complete Digital source and guarded persisted projection', async t => {
     const f = composed(t);
     assert.equal(f.definition.active, false); assert.equal(f.definition.runOnInit, false);
-    assert.equal(defaults.promotion.acquisitionReporting.refresh.enabled, false);
+    assert.equal(defaults.promotion.acquisitionReporting.refresh.enabled, undefined);
     const route = require('../src/router/routers').promotion.acquisitionRefresh.refresh;
     assert.equal(route.controller, 'DefaultCouponAcquisitionRefreshController'); assert.equal(route.operation, 'refresh');
     assert.deepEqual(route.authTokenTypes, ['service']); assert.equal(route.permission, 'commerce.promotion.analytics');
     const result = await f.run();
+    assert.equal(f.calls[0].connectionName, undefined);
     assert.equal(result.status, 'COMPLETE'); assert.equal(f.projection().evidence.events.length, 2);
     assert.equal(result.dataUpdatedThrough, f.projection().evidence.coverageThrough);
     assert.ok(f.projection().evidence.events.every(event => event.ownerRef.type === 'ENTERPRISE'));
@@ -143,12 +179,16 @@ test('disabled or invalid framework policy rejects; inherited defaults and expli
         p => { p.maximumPages = Number.MAX_SAFE_INTEGER; }, p => { delete p.refresh.validation.timeoutMs; },
         p => { p.refresh.target.timeoutMs = 300001; }, p => { p.refresh.target.maxAttempts = 2; },
         p => { p.refresh.target.apiName = '/injected'; }, p => { p.refreshIntervalSeconds = Infinity; },
+        p => { p.refresh.target.connectionName = 'default'; },
+        p => { p.refresh.target.targetAuthority.publication = 'STAGED'; },
         p => { p.refresh.callers = []; }]) {
         const original = clone(f.p); change(f.p); await assert.rejects(f.run()); Object.assign(f.p, original);
     }
     f.p.refresh.validation.timeoutMs.maximum = 400000; f.p.refresh.target.timeoutMs = 300001;
+    f.p.refresh.target.connectionName = 'promotionOperations';
     assert.equal((await f.run()).status, 'COMPLETE');
     assert.equal(f.calls.at(-1).timeoutMs, 300001);
+    assert.equal(f.calls.at(-1).connectionName, 'promotionOperations');
 });
 
 test('definition, principal, credential and policy drift refuse; mid-source policy changes cannot commit a watermark', async t => {
@@ -160,6 +200,60 @@ test('definition, principal, credential and policy drift refuse; mid-source poli
     await assert.rejects(f.run()); assert.equal(f.projection(), undefined); SERVICE.DefaultDigitalEntitlementService.get = read;
     SERVICE.DefaultModuleService.invokeModule = async call => { const result = await invoke(call); NODICS.getInternalAuthToken = () => 'rotated'; return result; };
     await assert.rejects(f.run()); assert.ok(f.projection());
+});
+
+test('confirmed Promotion approval is authoritative and revocation during a refresh withholds the projection', async t => {
+    const f = composed(t), authored = clone(f.p.refresh.callers);
+    const approvals = require(path.join(root, 'nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService'));
+    const rawSchema = require('../src/schemas/schemas').promotion;
+    const get = CONFIG.get;
+    let publication = 'OPERATIONAL';
+    CONFIG.get = key => key === 'runtimeRole' ? { code: 'COMMERCE', publication } : get(key);
+    Object.assign(NODICS, {
+        getModule: name => name === 'promotion' ? { rawSchema } : undefined,
+        getEnvironmentName: () => 'project', getSelectedEnvironmentName: () => 'unit',
+        getServerName: () => 'commerce',
+    });
+    SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'promotion';
+    let row;
+    SERVICE.DefaultRuntimeReceiverApprovalService = approvals;
+    SERVICE.DefaultPromotionRuntimeReceiverApprovalService = { get: async request => {
+        assert.equal(approvals.guardRead(request), true);
+        const result = row && request.query.code === row.code && request.query.tenant === row.tenant ? [clone(row)] : [];
+        return { code: 'SUC_FIND_00000', count: result.length, result };
+    } };
+    f.p.enabled = null;
+    await assert.rejects(f.run(), /ERR_AUTH_00003/);
+    assert.equal(f.projection(), undefined);
+    const scope = approvals.scope('t', 'promotion', 'acquisitionRefresh');
+    const source = { moduleName: 'testRelease', releaseCode: 'testRelease:reporting', version: '0.0.1', checksum: 'a'.repeat(64) };
+    const foreign = [{ ...authored[0], serverCode: 'foreign' }];
+    row = { code: scope.code, tenant: scope.tenant, receiver: scope.receiver, scopeCode: scope.scopeCode,
+        status: 'APPROVED', active: true, adoptedBy: 'reviewer', adoptionSource: source,
+        entries: foreign, digest: approvals.digest(foreign) };
+    f.p.refresh.callers = [];
+    await assert.rejects(f.run(), /ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED/);
+    assert.equal(f.projection(), undefined);
+    row = { ...row, entries: authored, digest: approvals.digest(authored) };
+    publication = 'STAGED';
+    await assert.rejects(f.run(), /ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED/);
+    assert.equal(f.projection(), undefined);
+    publication = 'OPERATIONAL';
+    assert.equal((await f.run()).status, 'COMPLETE');
+    f.due();
+    const before = clone(f.projection()), read = SERVICE.DefaultDigitalEntitlementService.get;
+    f.p.refresh.callers = authored;
+    SERVICE.DefaultDigitalEntitlementService.get = async r => {
+        const result = await read(r);
+        row = { ...row, status: 'REVOKED', active: false, revokedBy: 'reviewer', revocationSource: source };
+        return result;
+    };
+    await assert.rejects(f.run());
+    assert.deepEqual(f.projection(), before);
+    SERVICE.DefaultDigitalEntitlementService.get = read;
+    row = undefined;
+    await assert.rejects(f.run());
+    assert.deepEqual(f.projection(), before);
 });
 
 test('failed or overbroad transport envelopes never report successful coverage', async t => {

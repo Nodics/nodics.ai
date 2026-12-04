@@ -27,7 +27,7 @@ module.exports = {
   scope: function (request) {
     const context = SERVICE.DefaultCopilotOrchestrationService.securityContext(
       request,
-      CONFIG.get("copilot"),
+      CONFIG.get("copilot", request.tenant),
     );
     if (
       ![context.tenant, context.enterprise, context.actor].every(
@@ -61,9 +61,13 @@ module.exports = {
       authData: request.authData,
     });
     return {
-      configuration: CONFIG.get("copilot") || {},
+      configuration: CONFIG.get("copilot", request.tenant) || {},
       revision: record?.revision || null,
     };
+  },
+  /** Resolves the employee provider settings used for display and proposal validation. */
+  providerConfiguration: function (configuration) {
+    return SERVICE.DefaultCopilotOrchestrationService?.providerConfiguration?.(configuration) || {};
   },
   /** Builds a bounded field descriptor without exposing credentials or endpoint configuration. @param {string} id Field id. @param {string} label Label. @param {string} kind Control kind. @param {*} value Effective value. @param {Object} extra Constraints. @returns {Object} Descriptor. */
   field: function (id, label, kind, value, extra = {}) {
@@ -99,97 +103,6 @@ module.exports = {
     const allowed = (code) =>
       scope.canManage &&
       (scope.superadmin || delegation?.sections?.includes(code));
-    const accounting = configuration.providers?.accounting;
-    const enterprise = accounting?.enterprises?.find(
-      (item) =>
-        item.tenantCode === scope.tenant &&
-        item.enterpriseCode === scope.enterprise,
-    );
-    if (enterprise) {
-      if (scope.superadmin)
-        sections.push({
-          code: "provider-access",
-          title: "Enterprise provider access",
-          editable: allowed("provider-access"),
-          fields: [
-            this.field(
-              "adapters",
-              "Allowed providers",
-              "multiple",
-              enterprise.adapters,
-              {
-                options: [
-                  ...new Set([
-                    ...Object.keys(configuration.providers.adapters || {}),
-                    ...enterprise.adapters,
-                  ]),
-                ],
-              },
-            ),
-            this.field(
-              "profiles",
-              "Allowed usage profiles",
-              "multiple",
-              enterprise.profiles,
-              {
-                options: [
-                  ...new Set([
-                    ...Object.keys(configuration.providers.profiles || {}),
-                    ...enterprise.profiles,
-                  ]),
-                ],
-              },
-            ),
-          ],
-        });
-      sections.push({
-        code: "allocations",
-        title: "Recurring allocations",
-        editable: allowed("allocations"),
-        fields: [
-          this.field(
-            "enterprise",
-            "Enterprise default",
-            "number",
-            enterprise.defaultLimit ?? enterprise.limit,
-            { maximum: enterprise.limit },
-          ),
-          ...enterprise.users.map((user, index) =>
-            this.field(
-              "user." + index,
-              user.principalCode,
-              "number",
-              user.defaultLimit ?? user.limit,
-              { maximum: user.limit },
-            ),
-          ),
-        ],
-      });
-      if (scope.superadmin)
-        sections.push({
-          code: "ceilings",
-          title: "Enterprise ceilings",
-          editable: allowed("ceilings"),
-          fields: [
-            this.field(
-              "enterprise",
-              "Enterprise maximum",
-              "number",
-              enterprise.limit,
-              { maximum: accounting.tenantLimit },
-            ),
-            ...enterprise.users.map((user, index) =>
-              this.field(
-                "user." + index,
-                user.principalCode,
-                "number",
-                user.limit,
-                { maximum: accounting.tenantLimit },
-              ),
-            ),
-          ],
-        });
-    }
     if (
       configuration.conversation?.auditRetention &&
       SERVICE.DefaultCopilotAuditRetentionService
@@ -361,7 +274,7 @@ module.exports = {
           ],
         });
       }
-      const providers = configuration.providers || {};
+      const providers = this.providerConfiguration(configuration);
       const adapters = Object.entries(providers.adapters || {}).filter(
         ([, adapter]) => adapter.enabled === true,
       );
@@ -374,7 +287,7 @@ module.exports = {
             "adapter",
             "Default provider",
             "select",
-            providers.default?.adapter || "",
+            SERVICE.DefaultCopilotProviderService?.selectDefaultAdapter(providers) || "",
             { options: adapters.map(([code]) => code) },
           ),
           this.field(
@@ -384,12 +297,12 @@ module.exports = {
             providers.default?.profile || "",
             { options: Object.keys(providers.profiles || {}) },
           ),
-          ...adapters.map(([code, adapter]) =>
+          ...adapters.filter(([, adapter]) => typeof adapter.model?.name === "string").map(([code, adapter]) =>
             this.field(
               "model." + code,
               code + " model",
               "text",
-              adapter.model?.name || "",
+              adapter.model.name,
             ),
           ),
         ],
@@ -460,12 +373,6 @@ module.exports = {
         title: "Enterprise administration",
         editable: allowed("delegation"),
         fields: [
-          this.field(
-            "allocations",
-            "Delegate recurring allocations",
-            "boolean",
-            delegation?.sections?.includes("allocations") === true,
-          ),
           this.field(
             "groups",
             "Delegate active group selection",
@@ -741,13 +648,10 @@ module.exports = {
       ...section,
       scope:
         [
-          "allocations",
-          "ceilings",
           "delegation",
           "groups",
           "knowledge-ceilings",
           "retention",
-          "provider-access",
         ].includes(section.code) ||
         section.code.startsWith("enterprise-") ||
         section.code.startsWith("audit-retention-") ||
@@ -756,11 +660,19 @@ module.exports = {
           : "TENANT_RUNTIME",
     }));
   },
+  /** Identifies settings that belonged to the retired property-backed source editor. */
+  legacyDefinitionSection: function (code) {
+    return ["groups", "new-group", "enterprise-new-group", "knowledge-ceilings", "new-runtime-sources"].includes(code) ||
+      ["source-", "group-", "enterprise-group-"].some(prefix => code.startsWith(prefix));
+  },
   /** Returns only the current enterprise projection and bounded committed metadata. @param {Object} request Trusted context. @returns {Promise<Object>} Settings. */
   get: async function (request) {
     this.scope(request);
     const current = await this.current(request);
     const scope = this.scope(request);
+    const effective = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+      ?.migratedConfiguration(request, current.configuration) ?? current.configuration);
+    const migrated = effective !== current.configuration;
     return {
       contractVersion: 1,
       enterpriseCode: scope.enterprise,
@@ -770,7 +682,8 @@ module.exports = {
       },
       canCheckProvider:
         SERVICE.DefaultCopilotProviderService?.canCheck(request) === true,
-      sections: this.sections(current.configuration, scope),
+      sections: this.sections(effective, scope)
+        .filter(section => !migrated || !this.legacyDefinitionSection(section.code)),
       approvalRequired: true,
     };
   },
@@ -955,54 +868,12 @@ module.exports = {
           value: values.recovery,
         },
       );
-    } else if (section === "provider-access") {
-      const accounting = _.cloneDeep(configuration.providers.accounting);
-      const enterprise = accounting.enterprises.find(
-        (item) =>
-          item.tenantCode === scope.tenant &&
-          item.enterpriseCode === scope.enterprise,
-      );
-      enterprise.adapters = values.adapters;
-      enterprise.profiles = values.profiles;
-      SERVICE.DefaultCopilotUsageService.validate({
-        ...accounting,
-        enabled: true,
-      });
-      entries.push({
-        path: "copilot.providers.accounting.enterprises",
-        value: accounting.enterprises,
-      });
-    } else if (["allocations", "ceilings"].includes(section)) {
-      const accounting = _.cloneDeep(configuration.providers.accounting);
-      const enterprise = accounting.enterprises.find(
-        (item) =>
-          item.tenantCode === scope.tenant &&
-          item.enterpriseCode === scope.enterprise,
-      );
-      const key = section === "allocations" ? "defaultLimit" : "limit";
-      enterprise[key] = values.enterprise;
-      enterprise.users.forEach((user, index) => {
-        user[key] = values["user." + index];
-      });
-      SERVICE.DefaultCopilotUsageService.validate({
-        ...accounting,
-        enabled: true,
-      });
-      entries.push({
-        path: "copilot.providers.accounting.enterprises",
-        value: accounting.enterprises,
-      });
     } else if (section === "provider") {
-      entries.push(
-        {
-          path: "copilot.providers.default.adapter",
-          value: values.adapter,
-        },
-        {
-          path: "copilot.providers.default.profile",
-          value: values.profile,
-        },
-      );
+      const providers = this.providerConfiguration(configuration);
+      const selected = SERVICE.DefaultCopilotProviderService?.selectDefaultAdapter(providers);
+      if (values.adapter !== selected)
+        entries.push({ path: "copilot.providers.default.adapter", value: values.adapter });
+      entries.push({ path: "copilot.providers.default.profile", value: values.profile });
       for (const [key, value] of Object.entries(values))
         if (key.startsWith("model.")) {
           const adapter = key.slice(6);
@@ -1013,12 +884,13 @@ module.exports = {
           });
         }
     } else if (/^profile-[0-9]+$/.test(section)) {
-      const name = Object.keys(configuration.providers.profiles || {})[
+      const profiles = this.providerConfiguration(configuration).profiles || {};
+      const name = Object.keys(profiles)[
         Number(section.slice(8))
       ];
       if (!name || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(name)) this.fail();
       const profile = {
-        ...configuration.providers.profiles[name],
+        ...profiles[name],
         ...values,
       };
       SERVICE.DefaultCopilotProviderService.validateProfile(profile);
@@ -1399,6 +1271,14 @@ module.exports = {
     const current = await this.current(request);
     const scope = this.scope(request);
     const body = request.body || {};
+    const knowledge = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+    if (knowledge) {
+      const effective = await knowledge.migratedConfiguration(request, current.configuration);
+      const section = typeof body.section === "string" ? body.section : "";
+      if (effective !== current.configuration && this.legacyDefinitionSection(section))
+        this.fail();
+      current.configuration = effective;
+    }
     const authority = JSON.stringify(scope);
     if (
       body.notBefore !== undefined &&

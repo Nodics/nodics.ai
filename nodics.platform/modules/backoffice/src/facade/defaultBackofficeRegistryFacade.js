@@ -57,8 +57,6 @@ module.exports = {
     navigationCompositionAuthoringStatus: function (request) { return SERVICE.DefaultBackofficeRegistryService.navigationCompositionAuthoringStatus(request); },
     /** Delegates safe navigation composition preview validation. */
     previewNavigationComposition: function (request) { return SERVICE.DefaultBackofficeRegistryService.previewNavigationComposition(request); },
-    /** Delegates effective navigation composition export. */
-    exportNavigationComposition: function (request) { return SERVICE.DefaultBackofficeRegistryService.exportNavigationComposition(request); },
     /** Delegates effective navigation composition snapshot. */
     getNavigationCompositionSnapshot: function (request) { return SERVICE.DefaultBackofficeRegistryService.getNavigationCompositionSnapshot(request); },
     /** Delegates import payload validation without persistence. */

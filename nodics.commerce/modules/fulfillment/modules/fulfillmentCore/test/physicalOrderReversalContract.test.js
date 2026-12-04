@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module fulfillmentCore/test/physicalOrderReversalContract @description Connects actual Order, Fulfillment and Inventory owners through rollback-capable isolated generated stores; does not claim native database, warehouse or financial-provider qualification. @layer test @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/test/physicalOrderReversalContract
+ * @description Connects actual Order, Fulfillment and Inventory owners through rollback-capable isolated
+ *   generated stores; does not claim native database, warehouse or financial-provider qualification.
+ * @layer test
+ * @owner fulfillmentCore
+ * @override Extend the fulfillmentCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const physical = require('../src/service/defaultPhysicalOrderReversalService');
 const inventory = require('../../../../baseCommerce/modules/inventory/src/service/defaultInventoryPhysicalReversalService');
@@ -42,7 +49,7 @@ async function fixture(resolution = 'CANCELLATION') {
     const request = {tenant:'t',code:'case',authorization:'Bearer isolated-test',authData:{tenant:'t',enterpriseCode:'e',principalType:'human',loginId:'reviewer',tokenType:'access'},
         idempotencyKey:'refund-command',payload:{confirmed:true,reason:'Reviewed original physical purchase',expectedRevision:0}};
     const clone = value=>structuredClone(value), matches = (row,query)=>Object.entries(query || {}).every(([key,value])=>row[key]===value);
-    global.CONFIG = {get:key=>key==='runtimeRole'?{ code: "COMMERCE", publication: "OPERATIONAL" }:key==='databaseTransactions'?{enabled:true,failClosed:true,maximumCommitTimeMs:1000}:policies[key] || {}};
+    global.CONFIG = {get:key=>key==='runtimeRole'?{ code: "COMMERCE", publication: "OPERATIONAL" }:key==='database'?{transactions:{enabled:true,failClosed:true,maximumCommitTimeMs:1000}}:policies[key] || {}};
     global.CLASSES = {NodicsError:class extends Error {constructor(code,message){super(message || code);this.code=code;}}};
     global.UTILS = {createModelName:value=>value};
     global.ENUMS = {PhysicalFulfillmentStatus:Object.fromEntries(require('../src/utils/enums').PhysicalFulfillmentStatus.definition.map(key=>[key,{key}]))};
@@ -53,6 +60,9 @@ async function fixture(resolution = 'CANCELLATION') {
         DefaultPhysicalOrderReversalService:physical,DefaultInventoryPhysicalReversalService:inventory,
         DefaultInventoryReservationOperationService:reservation,DefaultInventoryOperationService:inventoryOperations,
         DefaultExactAmountService:exact,DefaultOrderRefundRecoveryService:recovery,DefaultOrderDisputeService:dispute,
+        DefaultOrderRefundExceptionService:require('../../../../checkout/modules/order/src/service/defaultOrderRefundExceptionService'),
+        DefaultOrderReviewAdmissionService:{decision:async()=>undefined},
+        DefaultOrderReviewPolicyService:{firstUse:async(_request,_operation,policy)=>({policy,governed:false})},
         DefaultOrderLifecycleService:lifecycle,DefaultFulfillmentReturnExecutionService:legacyReturns,
         DefaultOrderLifecycleOperationService:{serviceAuthData:r=>({...r.authData,principalType:'service'})},
         DefaultOrderOperationService:require('../../../../checkout/modules/order/src/service/defaultOrderOperationService'),
@@ -84,19 +94,19 @@ async function fixture(resolution = 'CANCELLATION') {
             get:async r=>{
                 if(r.transactionContext)assert.equal(r.transactionContext.moduleName,group,'transaction tokens never cross owner databases');
                 const result=clone(data[group][name].filter(row=>matches(row,r.query)));
-                return{code:'SUC_GET',result,count:result.length};
+                return{code:'SUC_FIND_00000',result,count:result.length};
             },
             save:async r=>{
                 if(['inventory','fulfillmentCore'].includes(group)){assert.equal(r.transactionContext?.moduleName,group);assert.equal(r.options.insertOnly,true);}
                 if(state.failSave===name)throw Error('Injected insert failure');
                 if(data[group][name].some(row=>row.code===r.model.code))throw Error('Duplicate identity');
-                data[group][name].push(clone(r.model));return{code:'SUC_SAVE',result:r.model};
+                data[group][name].push(clone(r.model));return{code:'SUC_SAVE_00000',result:r.model};
             },
             update:async r=>{
                 if(['inventory','fulfillmentCore'].includes(group))assert.equal(r.transactionContext?.moduleName,group);
                 const row=data[group][name].find(row=>matches(row,r.query));
-                if(!row||state.lostCas)return{code:'SUC_UPDATE',result:{acknowledged:true,matchedCount:0,modifiedCount:0}};
-                Object.assign(row,clone(r.model.$set || r.model));return{code:'SUC_UPDATE',result:{acknowledged:true,matchedCount:1,modifiedCount:1}};
+                if(!row||state.lostCas)return{code:'SUC_UPD_00000',result:{acknowledged:true,matchedCount:0,modifiedCount:0}};
+                Object.assign(row,clone(r.model.$set || r.model));return{code:'SUC_UPD_00000',result:{acknowledged:true,matchedCount:1,modifiedCount:1}};
             }
         };
     }
@@ -171,6 +181,56 @@ test('Store policies read original retained Cart Store, reject cross-Store drift
     SERVICE.DefaultModuleService.invokeModule=async r=>r.moduleName==='profile'?{data:{principalCode:'reviewer',scopes:[{scopeType:'ENTERPRISE',scopeCode:'e'}],deniedScopes:[]}}:{result:{eligible:true,kind:'EXTERNAL'}};
     f.data.order.orderLifecycleRequest[0].evidence.requestedResolution='REFUND';
     assert.equal((await recovery.plan(await recovery.load(f.request))).provider,'selected');
+});
+
+test('dispatch without a legacy switch requires an exact governed physical Store and replays the original handover', async () => {
+    const f = await fixture('RETURN'), order = f.data.order.commerceOrder[0], cart = f.data.cart.cart[0];
+    delete f.policies.fulfillmentCore.physicalOperations.enabled;
+    delete f.policies.order.disputes.enabled;
+    const decision = { storeAllowed: false, ownerPort: null, physicalAllowed: false };
+    SERVICE.DefaultOrderReviewAdmissionService.decision = async (request, stored, storeCode, operation) => {
+        assert.equal(request.tenant, order.tenant);
+        assert.equal(stored.code, order.code);
+        assert.equal(operation, 'DISPUTE');
+        assert.equal(storeCode, cart.storeCode);
+        return decision;
+    };
+    await assert.rejects(f.dispatch(), /Governed physical dispatch Store/);
+    assert.equal(f.data.fulfillmentCore.shipment.length, 0);
+    Object.assign(decision, { storeAllowed: true, physicalAllowed: true });
+    assert.equal((await f.dispatch()).status, 'SHIPPED');
+    assert.equal((await f.dispatch()).status, 'SHIPPED');
+    assert.equal(f.data.fulfillmentCore.shipment.length, 1);
+    decision.physicalAllowed = false;
+    await assert.rejects(f.dispatch(), /Governed physical dispatch Store/);
+    decision.storeAllowed = false;
+    const retained = structuredClone(f.data);
+    assert.equal((await f.dispatch()).status, 'SHIPPED');
+    assert.deepEqual(f.data, retained);
+    f.data.fulfillmentCore.consignment[0].status = 'DISPATCH_PENDING';
+    await assert.rejects(f.dispatch(), /Governed physical dispatch Store/);
+    f.data.fulfillmentCore.consignment[0].status = 'SHIPPED';
+    f.data.cart.cart[0].storeCode = 'different-store';
+    await assert.rejects(f.dispatch(), /Store/);
+});
+
+test('a governed refund Store permits the original reviewed reversal and replays each effect once', async () => {
+    const f = await fixture();
+    delete f.policies.fulfillmentCore.physicalOperations.enabled;
+    delete f.policies.order.disputes.enabled;
+    delete f.policies.order.refunds.enabled;
+    await assert.rejects(physical.authority(f.request, false));
+    SERVICE.DefaultOrderReviewPolicyService.firstUse = async (request, operation) => {
+        assert.equal(request.tenant, 't');
+        assert.equal(operation, 'REFUND');
+        return { policy: { enabled: true, storeCodes: { 'apparel-store': true },
+            ownerByStore: { 'apparel-store': 'fulfillmentCore' } }, governed: true };
+    };
+    const approved = await f.approve();
+    assert.equal((await recovery.execute(approved)).status, 'COMPLETED');
+    assert.equal((await recovery.execute(approved)).status, 'COMPLETED');
+    assert.equal(f.state.payments, 1);
+    assert.equal(f.data.inventory.inventoryMovement.filter(row => row.movementType === 'RELEASE').length, 1);
 });
 
 test('dispatch and cancellation locks are mutually exclusive and stale preview cannot reverse a shipment',async()=>{
@@ -290,4 +350,24 @@ test('physical HTTP mapping ignores caller owner and enterprise fields and prese
     for(const name of ['consignment','shipment','fulfillmentReturn','returnReceipt','returnInspection']){
         assert.equal(schemas[name].router.enabled,false);assert.equal(schemas[name].isVersionedEnabled,false);assert.equal(schemas[name].transaction.sideEffects,'none');
     }
+});
+
+test('physical review, dispatch and refund read only the admitted tenant policies', async () => {
+    const f = await fixture();
+    const own = CONFIG.get, reads = new Set();
+    CONFIG.get = (key, tenant) => {
+        if (key === 'fulfillmentCore' || key === 'order') {
+            assert.equal(tenant, 't');
+            reads.add(key);
+        }
+        return own(key, tenant);
+    };
+    await f.dispatch();
+    assert.deepEqual([...reads].sort(), ['fulfillmentCore', 'order']);
+    reads.clear();
+    const foreign = { ...f.request, tenant: 'other' };
+    await assert.rejects(physical.operator(foreign));
+    await assert.rejects(recovery.context(foreign));
+    assert.throws(() => dispute.context(foreign));
+    assert.equal(reads.size, 0);
 });

@@ -25,6 +25,8 @@ environment, permission, role, and group restrictions. Public contexts discard
 presented permissions and can receive only explicitly public read-only
 capabilities and Online public sources.
 
+The effective channel list can narrow the four supported identity channels. A deployment can add a classified-source permission alongside the owner's required grant. Source and capability classifications, mutation grants and protected fields follow their owning contracts. The default confirmation expires after five minutes. A deployment can shorten this with `copilot.policy.confirmationTtlMs`. Invalid values prevent preparation or recovery from issuing a challenge; current grants and the original plan digest are still checked at execution.
+
 Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.
 
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.

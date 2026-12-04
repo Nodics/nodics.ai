@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module promotion/utils/statusDefinitions @description Defines actionable campaign validity failures for merchant redemption. @layer utility @owner promotion */
+/**
+ * @module promotion/utils/statusDefinitions
+ * @description Defines actionable campaign validity failures for merchant redemption.
+ * @layer config
+ * @owner promotion
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   SUC_PROMOTION_SETUP_00001: { code: "200", message: "Promotion setup instructions were verified and applied" },
   ERR_PROMOTION_SETUP_INVALID: { code: "422", message: "An explicit immutable Promotion setup contribution is required" },
@@ -46,6 +52,9 @@ module.exports = {
   ERR_PROMOTION_BUDGET_ADMISSION_INVALID: {
     code: "422",
     message: "A pinned first-use promotion budget instruction is required",
+  },
+  ERR_PROMOTION_POLICY_NOT_ACTIVE: {
+    code: '409', message: 'Store offers are not ready. Please check the order total again later.',
   },
   ERR_PROMOTION_BENEFIT_UNCONFIRMED: {
     code: "409",

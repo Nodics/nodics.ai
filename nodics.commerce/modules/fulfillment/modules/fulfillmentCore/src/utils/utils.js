@@ -9,5 +9,11 @@
 
  */
 
-/** @module fulfillmentCore/src/utils/utils @description Reserves the canonical Fulfillment utility registry alongside enums and status definitions. @layer utils @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/src/utils/utils
+ * @description Reserves the canonical Fulfillment utility registry alongside enums and status definitions.
+ * @layer module
+ * @owner fulfillmentCore
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

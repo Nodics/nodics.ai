@@ -11,7 +11,13 @@
 
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyRewardTransferRecovery @description Verifies transfer recovery does not duplicate a debit and rejects changed counterparties. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyRewardTransferRecovery
+ * @description Verifies transfer recovery does not duplicate a debit and rejects changed counterparties.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   transfer = require("../src/service/defaultLoyaltyRewardTransferService"),
@@ -21,20 +27,21 @@ function repo() {
   return {
     rows,
     get: async (r) => ({
+      code: "SUC_FIND_00000",
       result: rows.filter((v) =>
         Object.entries(r.query || {}).every(([k, x]) => v[k] === x),
       ),
     }),
     save: async (r) => {
       rows.push({ ...r.model });
-      return { result: r.model };
+      return { code: "SUC_SAVE_00000", result: r.model };
     },
     update: async (r) => {
       const row = rows.find((v) =>
         Object.entries(r.query || {}).every(([k, x]) => v[k] === x),
       );
       Object.assign(row, r.model);
-      return { result: row };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   };
 }
@@ -46,11 +53,11 @@ test("different wallet codes cannot transfer to the same canonical owner", async
   let writes = 0;
   global.CONFIG = { get: () => ({ amount: { scale: 2 } }) };
   global.SERVICE = { DefaultLoyaltyAmountService: require("../../loyaltyCore/src/service/defaultLoyaltyAmountService"),
-    DefaultLoyaltyWalletService: { get: async r => ({ result: [{ code: r.query.code,
+    DefaultLoyaltyWalletService: { get: async r => ({ code: "SUC_FIND_00000", result: [{ code: r.query.code,
       status: "OPEN", ownerType: "ENTERPRISE", ownerCode: "same-enterprise" }] }) },
     DefaultLoyaltyRewardOperationService: { ...ops, reserve: async () => { writes++; } },
   };
-  await assert.rejects(transfer.transfer({ authData: { principalType: "service" },
+  await assert.rejects(transfer.transfer({ tenant: "runtime", authData: { tenant: "runtime", principalType: "service" },
     fromWalletCode: "one", toWalletCode: "two", programCode: "p", rewardTypeCode: "points",
     amount: "1", idempotencyKey: "same-owner" }), /Distinct wallet owners/);
   assert.equal(writes, 0);

@@ -11,7 +11,10 @@
 
 'use strict';
 
-/** @module eWaste/test/eWasteDocumentationForwardRelease @description Protects consolidated CMS content, historical fixture seals and current asset-inclusive release selection. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteDocumentationForwardRelease @description Protects consolidated CMS content, historical fixture seals and current asset-inclusive release selection. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
+const exactMember = require("../../../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/exactMember.cjs");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -41,12 +44,13 @@ function article(section, code) {
     return result.properties;
 }
 
-test('forward packs preserve canonical identities and stage exactly one selected header each', () => {
+test('current packs preserve canonical identities and stage exactly one selected header each', () => {
     for (const [name, previous] of Object.entries(baseline.sections)) {
         const selected = release(name);
         const headers = Object.keys(selected.manifest.generatedHashes).filter(file => /\/headers\/.*Headers?\.js$/.test(file));
         assert.equal(headers.length, 1);
-        assert.ok(headers[0].includes(name === 'documentation' ? 'Release008' : 'Release004'));
+        assert.equal(path.basename(headers[0]), name === 'documentation'
+            ? '103_eWasteDocumentationContentPackHeader.js' : 'circaDocumentationContentPackHeader.js');
         const selectedFiles = Object.keys(selected.manifest.generatedHashes);
         const header = require(path.join(root, 'data', headers[0]));
         for (const entries of Object.values(header)) {
@@ -139,7 +143,9 @@ test('derived source metadata, navigation and article search targets match the c
             assert.equal(page.sourcePath, properties.source.sourcePath);
             assert.equal(properties.source.path, page.sourcePath);
             assert.equal(properties.source.wordCount, page.sourceWordCount);
-            assert.ok(page.sourcePath.includes(name === 'documentation' ? 'Release008ComponentData.js' : 'Release004ComponentData.js'));
+            assert.equal(path.basename(page.sourcePath), name === 'documentation'
+                ? 'eWasteDocumentationComponentData.js' : 'circaDocumentationComponentData.js');
+            if (name === 'documentation') assert.ok(page.technicalSummary.includes(page.sourcePath));
             assert.deepEqual(page.sourceEvidence, properties.sourceEvidence);
             const searchTargets = new Set([page.code, ...nodes.filter(node => node.targetDocumentationPage === page.code).map(node => node.code)]);
             for (const search of searches.filter(record => searchTargets.has(record.targetCode))) {
@@ -161,7 +167,11 @@ test('corrected articles and publication metadata are Staged without fabricated 
         const pages = family(name, 'PageMetadata').filter(page => codes.includes(page.articleComponent));
         const nodes = family(name, 'Node').filter(node => pages.some(page => page.code === node.targetDocumentationPage));
         const searches = family(name, 'SearchMetadata').filter(search => pages.some(page => page.code === search.targetCode) || nodes.some(node => node.code === search.targetCode));
-        for (const code of codes) assert.equal(article(name, code).lifecycleState, 'STAGED');
+        for (const code of codes) {
+            const authored = article(name, code);
+            assert.equal(authored.lifecycleState, 'STAGED');
+            assert.equal(authored.version, manifest.sections[name].version);
+        }
         for (const record of [...pages, ...nodes, ...searches]) assert.equal(record.lifecycleState, 'STAGED');
         const records = new Map([...pages, ...nodes, ...searches].map(record => [record.code, record]));
         const states = family(name, 'PublicationState').filter(state => records.has(state.targetCode));
@@ -177,7 +187,7 @@ test('corrected articles and publication metadata are Staged without fabricated 
     }
 });
 
-test('complete forward catalogues and owner-qualified references validate without importing anything', () => {
+test('current catalogues and owner-qualified references validate without importing anything', () => {
     const capability = contract.validateDataRelease(root, 'documentation');
     const reference = contract.validateDataRelease(root, 'referenceDocumentation');
     assert.equal(capability.documents.filter(document => document.ownerRoot === root).length, 12);
@@ -185,31 +195,40 @@ test('complete forward catalogues and owner-qualified references validate withou
     assert.equal(contract.validateReferenceCatalogues(root, manifest.sections.referenceDocumentation, reference), true);
 });
 
-test('reviewed deployment adoption selects the exact current successors for both guide packs', () => {
+test('both guide packs resolve their exact selected baseline through BackOffice and the active release manifest', t => {
     const configuration = require(path.join(framework, 'nodics.docs/config/properties'));
-    for (const [profileCode, packCode, sectionName] of [
-        ['docs-ewaste', 'eWasteDocumentation', 'documentation'],
-        ['circadocs', 'circaDocumentation', 'referenceDocumentation']
+    const previous = { CONFIG: global.CONFIG, _: global._ };
+    t.after(() => Object.assign(global, previous));
+    const contentPacks = { ...configuration.data.contentPacks, enabled: true, allowedContractVersions: [0, 1, 2] };
+    const sourceService = contract.documentationSourceService(root);
+    const backoffice = require(path.join(framework, 'nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService'));
+    global.CONFIG = { get: key => key === 'data' ? { contentPacks } : configuration[key] };
+    global._ = require('lodash');
+    for (const [profileCode, packCode, sectionName, expectedVersion] of [
+        ['docs-ewaste', 'eWasteDocumentation', 'documentation', '0.0.0'],
+        ['circadocs', 'circaDocumentation', 'referenceDocumentation', '0.0.0']
     ]) {
-        const profile = configuration.backofficeApplicationInitialization.profiles[profileCode];
+        const profile = backoffice.resolveProfileIdentity(configuration.backofficeApplicationInitialization.profiles[profileCode], profileCode);
         const descriptor = configuration.cms.publication.baselines[profileCode];
-        const pack = configuration.data.contentPacks.packs[packCode];
+        const context = sourceService.resolvePackContext(packCode);
         assert.equal(profile.baselineCode, profileCode);
         assert.equal(profile.contentPackCode, packCode);
         assert.equal(descriptor.contentPackCode, packCode);
-        assert.equal(pack.source.manifestSection, sectionName);
-        assert.equal(descriptor.releaseVersion, manifest.sections[sectionName].version);
-        assert.equal(descriptor.releaseVersion, sectionName === 'documentation' ? '0.0.9' : '0.0.5');
-        contract.validateGeneration(latestPredecessor.sections[sectionName], manifest.sections[sectionName]);
-        assert.ok(manifest.sections[sectionName].sites.includes(descriptor.rootCode));
-        assert.equal(typeof descriptor.sourceVersion, 'string');
-        assert.ok(descriptor.sourceVersion.length > 0, 'Actual Staged source-version qualification remains native-owner work');
+        assert.equal(context.source.manifestSection, sectionName);
+        const selected = sourceService.inspectRelease(context);
+        assert.equal(selected.available, true);
+        assert.equal(selected.version, expectedVersion);
+        assert.equal(selected.version, manifest.sections[sectionName].version);
+        assert.equal(selected.version, descriptor.releaseVersion);
+        assert.equal(sourceService.contentPackBaselineSite(descriptor, selected.manifest, selected.version), descriptor.rootCode);
+        assert.equal(sourceService.contentPackBaselineSite({ ...descriptor, releaseVersion: '0.0.1' }, selected.manifest,
+            selected.version), undefined);
+        assert.equal(descriptor.sourceVersion, '0');
     }
 });
 
 test('consolidated guides remove retired selectors from all current record families', () => {
-    for (const [name, old] of Object.entries(frozen005.sections)) {
-        contract.validateGeneration(old, manifest.sections[name]);
+    for (const name of Object.keys(frozen005.sections)) {
         const selected = release(name);
         for (const suffix of ['Component', 'PageMetadata', 'SearchMetadata']) {
             const records = contract.readReleaseRecords({ ...selected, children: [] }, suffix).records;
@@ -221,7 +240,7 @@ test('consolidated guides remove retired selectors from all current record famil
     }
 });
 
-test('every successor publication state seals its selected target without claiming Online approval', () => {
+test('every development publication state seals its selected target without claiming Online approval', () => {
     for (const name of ['documentation', 'referenceDocumentation']) {
         const selected = release(name);
         const targets = new Map();
@@ -304,6 +323,103 @@ test('historical fixture seals remain self-consistent without shipping predecess
     for (const fixture of [baseline, predecessor, latestPredecessor, frozen004, frozen005, frozen006])
         for (const section of Object.values(fixture.sections))
             assert.equal(contract.releaseChecksum(section.generatedHashes), section.releaseChecksum);
+});
+
+test('historical release descriptors and bytes retain their exact checksums under the development baselines', () => {
+    const predecessors = [
+        { section: 'referenceDocumentation', archive: 'circaReferenceDocumentationFrozen005', version: '0.0.5',
+            checksum: '0257a772dace844e5a83621806e0ff30b766cf4df9f5faa6169e6ed8a920b3cb' },
+        { section: 'documentation', archive: 'eWasteDocumentationFrozen009', version: '0.0.9',
+            checksum: 'a3fb555da785573bdf5b361ba85961f8a5199626214a2030743ac53caabb6e02' },
+    ];
+    for (const { section, archive, version, checksum } of predecessors) {
+        const historyRoot = path.join(__dirname, 'fixtures', archive);
+        const previous = require(path.join(historyRoot, 'manifest.json')).sections[section];
+        const selected = manifest.sections[section];
+        assert.equal(previous.version, version);
+        assert.equal(previous.releaseChecksum, checksum);
+        assert.equal(contract.releaseChecksum(previous.generatedHashes), checksum);
+        assert.equal(selected.version, '0.0.0');
+        contract.validateReleaseSection(selected);
+        contract.validateGeneration(latestPredecessor.sections[section], previous);
+        contract.validateGeneration(frozen005.sections[section], previous);
+        assert.throws(() => contract.validateGeneration(previous, selected), { code: 'ERR_TOOL_DOC_00006' });
+        for (const [file, digest] of Object.entries(previous.generatedHashes)) {
+            const archived = path.join(historyRoot, file);
+            const source = fs.existsSync(archived) ? archived : path.join(root, 'data', file);
+            const member = exactMember(source, digest);
+            assert.ok(member, 'Missing exact historical member: ' + file);
+            assert.equal(contract.sha256(member), digest, file);
+        }
+    }
+});
+
+test('technical guide citations follow the current reference article without changing guide text', () => {
+    const directory = 'docs-v001/records/documentation/';
+    const archived = Object.values(require(path.join(__dirname, 'fixtures/eWasteDocumentationFrozen009',
+        directory, 'eWasteDocumentationRelease008ComponentData.js')));
+    const previousEvidence = 'data/' + directory + 'circaDocumentationRelease004ComponentData.js';
+    const currentEvidence = 'data/' + directory + 'circaDocumentationComponentData.js';
+    const affected = archived.filter(row => row.properties?.sourceEvidence?.includes(previousEvidence));
+    assert.deepEqual(affected.map(row => row.code).sort(), [
+        'nodicsDocsComponentacceleratorsCircaCouponsCommerce',
+        'nodicsDocsComponentacceleratorsCircaDeploymentVerification',
+    ]);
+    contract.validateSourceEvidence(root, currentEvidence);
+    for (const { code, properties } of affected) {
+        const current = article('documentation', code);
+        assert.deepEqual(current.blocks, properties.blocks, code);
+        assert.deepEqual(current.sourceEvidence, properties.sourceEvidence.map(evidence =>
+            evidence === previousEvidence ? currentEvidence : evidence), code);
+    }
+});
+
+test('purchase history guidance carries exact Store evidence into the current article and search', () => {
+    const section = 'referenceDocumentation';
+    const code = 'circaDocsComponentcircaCustomerJourney';
+    const body = contract.documentationText(article(section, code).blocks);
+    const page = family(section, 'PageMetadata').find(record => record.articleComponent === code);
+    assert.ok(page);
+    const search = family(section, 'SearchMetadata').find(record => record.targetCode === page.code);
+    assert.ok(search);
+    for (const text of ['retained Store evidence', 'exact Order lookup', 'original signed buyer, tenant and Enterprise scope']) {
+        assert.ok(body.includes(text), text);
+        assert.ok(search.searchText.includes(text), text);
+    }
+    for (const name of ['documentation', 'referenceDocumentation']) {
+        const current = { ...release(name), children: [] };
+        for (const suffix of ['Component', 'PageMetadata', 'SearchMetadata']) {
+            const records = contract.readReleaseRecords(current, suffix).records;
+            assert.doesNotMatch(JSON.stringify(records), /orderCodePrefix/, name + ' ' + suffix);
+        }
+    }
+});
+
+
+test('Circa guides and search select the manifest version of the core reference release', () => {
+    const reference = 'referenceDocumentation';
+    const guidance = /Select eWaste:core-reference explicitly[^.\r\n]+current release version declared in the eWaste data manifest/;
+    const pages = family(reference, 'PageMetadata');
+    const nodes = family(reference, 'Node');
+    const searches = family(reference, 'SearchMetadata');
+    for (const code of ['circaDocsComponentcircaCustomerJourney', 'circaDocsComponentcircaDemoData']) {
+        assert.match(contract.documentationText(article(reference, code).blocks), guidance, code);
+        const page = pages.find(record => record.articleComponent === code);
+        assert.ok(page, code);
+        const targets = new Set([page.code, ...nodes.filter(node => node.targetDocumentationPage === page.code).map(node => node.code)]);
+        const projections = searches.filter(record => targets.has(record.targetCode));
+        assert.equal(projections.length, 2, code);
+        for (const projection of projections) assert.match(projection.searchText, guidance, projection.code);
+    }
+
+    const fixedVersion = /\b(?:eWaste:core-reference\b|core-v001\s+version\b)[^.\r\n;]{0,120}\bv?\d+\.\d+\.\d+\b/i;
+    for (const section of ['documentation', reference]) {
+        for (const suffix of ['Component', 'PageMetadata', 'SearchMetadata']) {
+            for (const record of family(section, suffix)) {
+                assert.doesNotMatch(JSON.stringify(record), fixedVersion, record.code);
+            }
+        }
+    }
 });
 
 test('only selected documentation files ship and Circa guides use the consolidated catalogue', () => {

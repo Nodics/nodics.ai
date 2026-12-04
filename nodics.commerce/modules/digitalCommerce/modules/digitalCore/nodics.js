@@ -8,5 +8,20 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module digitalCore/nodics @description Declares Digital Core lifecycle. @layer module @owner digitalCore */
-module.exports = { /** Initializes the capability. */ init: function () { return Promise.resolve(true); }, /** Finalizes the capability. */ postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module digitalCore/nodics
+ * @description Declares Digital Core lifecycle.
+ * @layer module
+ * @owner digitalCore
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Initializes the capability.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */ init: function () { return Promise.resolve(true); },
+    /**
+     * Finalizes the capability.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */ postInit: function () { return Promise.resolve(true); }
+};

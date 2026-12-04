@@ -11,6 +11,8 @@
 
 'use strict';
 
+const ownerDefaults = require('../../config/properties').promotion;
+
 /**
  * @module promotion/service/defaultPromotionSetupContributionService
  * @description Processes immutable, explicitly selected nImport setup instructions
@@ -21,12 +23,12 @@
  * retain the fixed nImport reader, provenance, private writes and security gates.
  */
 module.exports = {
-    /** Resolves trusted transport pacing, never caller-selected delays or authority. @returns {Object} Bounded delays before fresh batch admission. */
-    batchPacing: function () {
-        const configured = CONFIG.get('promotion')?.setupPacing;
+    /** Resolves trusted transport pacing, never caller-selected delays or authority. @param {string} tenant Selected owner tenant. @returns {Object} Bounded delays before fresh batch admission. */
+    batchPacing: function (tenant) {
+        const configured = CONFIG.get('promotion', tenant)?.setupPacing;
         if (configured !== undefined && (!configured || typeof configured !== 'object' || Array.isArray(configured)))
             throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
-        const pacing = { preflightDelayMs: configured?.preflightDelayMs ?? 0, issuanceDelayMs: configured?.issuanceDelayMs ?? 0 };
+        const pacing = { ...ownerDefaults.setupPacing, ...configured };
         if (Object.values(pacing).some(value => !Number.isSafeInteger(value) || value < 0 || value > 10000))
             throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
         return pacing;
@@ -68,7 +70,7 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
         const payload = await SERVICE.DefaultDataReleaseService.readContributionPayload(
             contribution, 'PROMOTION_CAMPAIGN_ISSUANCE', 'promotionSetup.json');
-        const maximum = CONFIG.get('promotion')?.budgetAdmission?.maximumCampaignsPerContribution;
+        const maximum = CONFIG.get('promotion', request.tenant)?.budgetAdmission?.maximumCampaignsPerContribution;
         if (!payload || Object.keys(payload).sort().join(',') !== 'campaigns,couponBatches' ||
             !Number.isSafeInteger(maximum) || maximum < 1 || maximum > 50 ||
             !Array.isArray(payload.campaigns) || !payload.campaigns.length || payload.campaigns.length > maximum ||
@@ -121,7 +123,7 @@ module.exports = {
     /** Plans every campaign without writes; unsupported secure issuance blocks the whole contribution. @param {Object} request Qualified immutable contribution. @returns {Promise<Object>} Read-only readiness and pinned plan. */
     preflightContribution: async function (request) {
         request = this.snapshot(request);
-        const pacing = this.batchPacing();
+        const pacing = this.batchPacing(request.tenant);
         const payload = await this.payload(request);
         if (payload.couponBatches.length && !SERVICE.DefaultCouponSecureIssuanceService?.prepare) return { ready: false,
             blocker: { code: 'ERR_PROMOTION_SETUP_TOKEN_OWNER_REQUIRED', message: 'Generated coupon issuance requires a qualified private token retention owner' } };
@@ -149,7 +151,7 @@ module.exports = {
     /** Rechecks all immutable bytes and campaign admissions before owner mutation, then rechecks each insert. @param {Object} request nImport install request. @returns {Promise<Object>} Verified owner receipts, not publication or coupon sales. */
     installContribution: async function (request) {
         request = this.snapshot(request);
-        const pacing = this.batchPacing();
+        const pacing = this.batchPacing(request.tenant);
         const preflight = await this.preflightContribution(request);
         if (!preflight.ready) throw new CLASSES.NodicsError(preflight.blocker.code);
         const payload = await this.payload(request), campaigns = [], couponBatches = [];

@@ -14,6 +14,7 @@
  * @description Provides one finalized record for import diagnostics propagation tests.
  * @layer test
  * @owner import
+ * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
  */
 module.exports = {
     header: {

@@ -9,8 +9,16 @@
 
  */
 "use strict";
-/** @module profile/test/enterpriseApplicationIntake @description Exercises actual intake, continuation, projection and permission owners with controlled generated-storage fixtures; not deployed database or browser acceptance. @layer test @owner profile */
+/**
+ * @module profile/test/enterpriseApplicationIntake
+ * @description Exercises actual intake, continuation, projection and permission owners with controlled
+ *   generated-storage fixtures; not deployed database or browser acceptance.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
+const { intentCode: communicationIntentCode } = require("../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const assert = require("node:assert/strict");
 const Enum = require("../../../../nodics.foundation/modules/nConfig/bin/enum");
 global.ENUMS = Object.fromEntries(
@@ -71,7 +79,7 @@ function fixture() {
       roleCode: "OPERATOR",
     },
   });
-  const ok = (result) => ({ code: "SUC_DBS_00000", result });
+  const ok = (result, code = "SUC_FIND_00000") => ({ code, result });
   const matches = (row, query) =>
     Object.entries(query).every(
       ([key, value]) =>
@@ -165,12 +173,12 @@ function fixture() {
         counts.saved++;
         const saved = { ...structuredClone(model), revision: 1 };
         rows.set(model.code, saved);
-        return ok(saved);
+        return ok(saved, "SUC_SAVE_00000");
       },
       update: async ({ query, model }) => {
         const old = rows.get(query.code);
         if (faults.updateBefore || !old || !matches(old, query))
-          return ok({ matchedCount: 0 });
+          return ok({ acknowledged: true, matchedCount: 0, modifiedCount: 0 }, "SUC_UPD_00000");
         counts.updated++;
         const saved = {
           ...old,
@@ -182,7 +190,7 @@ function fixture() {
           faults.updateAfter = false;
           throw new Error("Lost update response");
         }
-        return ok({ matchedCount: 1 });
+        return ok({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }, "SUC_UPD_00000");
       },
     },
   };
@@ -893,9 +901,8 @@ async function reviewFixture() {
       ? {
           runtime: {
             internalStarts: {
-              enabled: true,
               permission: "process.instance.start.internal",
-              allowedDefinitions: [definitionSource.code],
+              allowedDefinitions: [],
               maximumContextBytes: 16384,
             },
           },
@@ -926,6 +933,25 @@ async function reviewFixture() {
   f.profileRuntime = runtime("profile-runtime");
   f.processRuntime = runtime("process-runtime");
   global.SERVICE.DefaultServiceTokenService = runtimeAuthority;
+  const ownedStarts = new WeakMap();
+  global.SERVICE.DefaultRuntimeReceiverApprovalService = {
+    open: async (request, owner, scope, options) => {
+      assert.equal(request.authData, f.profileRuntime);
+      assert.equal(request.tenant, f.profileRuntime.tenant);
+      assert.equal(owner, "workflow");
+      assert.equal(scope, "ownedStarts");
+      assert.deepEqual(options, { requireAdopted: true });
+      const proof = { entries: [definitionSource.code] };
+      ownedStarts.set(proof, request);
+      return proof;
+    },
+    assertCurrent: async (proof, request, owner, scope) => {
+      assert.equal(ownedStarts.get(proof), request);
+      assert.equal(owner, "workflow");
+      assert.equal(scope, "ownedStarts");
+      return true;
+    },
+  };
   f.reviewer = {
     kind: "Employee",
     tenant: "companyTenant",
@@ -961,7 +987,7 @@ async function reviewFixture() {
   ];
   global.SERVICE.DefaultPrincipalScopeGovernanceService = { ...scopeSource };
   global.SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => ({
-    code: "SUC_DBS_00000",
+    code: "SUC_FIND_00000",
     result: f.scopeRows,
   });
   f.instances = new Map();
@@ -977,7 +1003,7 @@ async function reviewFixture() {
     );
   const persistence = {
     get: async ({ query }) => ({
-      code: "SUC_DBS_00000",
+      code: "SUC_FIND_00000",
       result: [...f.instances.values()]
         .filter((row) => match(row, query))
         .map((row) => structuredClone(row)),
@@ -986,11 +1012,11 @@ async function reviewFixture() {
       if (f.instances.has(model.code)) throw new Error("Duplicate");
       f.processWrites++;
       f.instances.set(model.code, structuredClone(model));
-      return { result: structuredClone(model) };
+      return { code: "SUC_SAVE_00000", result: structuredClone(model) };
     },
     update: async ({ query, model }) => {
       const row = f.instances.get(query.code);
-      if (!row || !match(row, query)) return { code: "SUC_DBS_00000", result: { modifiedCount: 0 } };
+      if (!row || !match(row, query)) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
       for (const [key, value] of Object.entries(model.$set)) {
         const parts = key.split(".");
         const last = parts.pop();
@@ -998,10 +1024,11 @@ async function reviewFixture() {
         for (const part of parts) object = object[part];
         object[last] = value;
       }
-      return { code: "SUC_DBS_00000", result: { modifiedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   };
   const version = {
+    code: definitionSource.code + "_v1",
     definitionCode: definitionSource.code,
     version: 1,
     status: "PUBLISHED",
@@ -1012,14 +1039,14 @@ async function reviewFixture() {
     ...processSource,
     definitionService: () => ({
       get: async () => ({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000", count: 1,
         result: [
           { ...definitionSource, status: "PUBLISHED", currentVersion: 1 },
         ],
       }),
     }),
     versionService: () => ({
-      get: async () => ({ code: "SUC_DBS_00000", result: [version] }),
+      get: async () => ({ code: "SUC_FIND_00000", count: 1, result: [version] }),
     }),
     instanceService: () => persistence,
     audit: async () => {},
@@ -1100,7 +1127,7 @@ async function reviewFixture() {
         assert.equal(command.followRedirects, false);
         f.mailCommand = command;
         if (f.faults.mail) throw new Error("Provider unavailable");
-        return { intentCode: "intent", status: "ACCEPTED" };
+        return { intentCode: communicationIntentCode(command.tenant, command.requestBody.idempotencyKey), status: "ACCEPTED" };
       }
       throw new Error("Unexpected module operation");
     },

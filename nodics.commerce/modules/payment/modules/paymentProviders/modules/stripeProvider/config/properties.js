@@ -9,12 +9,23 @@
 
  */
 
-/** @module stripeProvider/config/properties @layer config @owner stripeProvider */
+/**
+ * @module stripeProvider/config/properties
+ * @layer config
+ * @owner stripeProvider
+ * @description Registers the Stripe sandbox CARD adapter for authorization, capture, void and refund through the Commerce payment provider registry.
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The stripeProvider defaults remain the base.
+ */
 module.exports = {
-  stripeProvider: {
-    enabled: false,
-    maturity: "OFFLINE_CONFORMANCE",
-    sandboxOnly: true,
-    liveQualified: false,
+  commerce: {
+    payment: {
+      providerBindings: {
+        "stripe-sandbox": {
+          serviceName: "DefaultStripeSandboxAdapterService",
+          methods: ["CARD"],
+          operations: ["AUTHORIZE", "CAPTURE", "VOID", "REFUND"],
+        },
+      },
+    },
   },
 };

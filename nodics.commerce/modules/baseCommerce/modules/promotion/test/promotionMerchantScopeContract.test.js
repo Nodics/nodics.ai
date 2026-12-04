@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/promotionMerchantScopeContract @description Exercises private issuer staff admission against actual Digital merchant coordination, secure receipt membership and live consent with isolated persistence ports. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionMerchantScopeContract
+ * @description Exercises private issuer staff admission against actual Digital merchant coordination, secure
+ *   receipt membership and live consent with isolated persistence ports.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict'), crypto = require('node:crypto');
 const bridge = require('../src/service/defaultPromotionMerchantScopeService');
 const secureOwner = require('../src/service/defaultCouponSecureIssuanceService');
@@ -55,10 +62,15 @@ test.beforeEach(() => {
         providerOwner: 'promotion', providerCode: coupon.code, status: 'ACTIVE', claimStatus: 'UNCLAIMED', revision: 0, evidence: {} };
     receipts = new Map();
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
-    global.CONFIG = { get: key => key === 'runtimeRole' ? 'COMMERCE' : key === 'promotion' ?
+    global.CONFIG = { get: key => key === 'runtimeRole' ? { code: 'COMMERCE', publication: 'OPERATIONAL' } : key === 'promotion' ?
         { sellerAuthorization: { enabled: true, qualified, maximumSellers: 100 } } : key === 'digitalCore' ? { merchantRedemption: { enabled: true } } : {} };
-    const success = rows => ({ code: 'SUC_READ', result: clone(rows), count: rows.length });
+    const success = rows => ({ code: 'SUC_FIND_00000', result: clone(rows), count: rows.length });
     global.SERVICE = {
+        DefaultEnterpriseProviderService: { resolveEnterpriseTenant: async code => {
+            assert.equal(code, 'issuer');
+            return 'runtime';
+        } },
+    DefaultRuntimeReceiverApprovalService: require("../../../../digitalCommerce/modules/digitalCore/test/helpers/runtimeReceiverApprovalFixture"),
         DefaultDigitalCommerceMerchantService: merchant, DefaultDigitalCommerceEntitlementService: digital,
         DefaultPromotionMerchantScopeService: bridge, DefaultCouponSellerAuthorizationService: seller,
         DefaultPromotionSellerPolicyService: sellerPolicy, DefaultDigitalCommerceMerchantScreenProviderService: provider,
@@ -66,7 +78,7 @@ test.beforeEach(() => {
         DefaultLoggerService: { isRequestPrivacyQualified: () => true, hasPrivateCaptureProtection: () => true,
             runSensitiveOperation: async (_r, action) => action() },
         DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => ['commerce.coupon.pos.redeem'], isPermissionGranted: (p, all) => all.includes(p) },
-        DefaultModuleService: { invokeModule: async r => {
+        DefaultModuleService: { isLocalModuleActive: name => name === 'digitalCore', invokeModule: async r => {
             if (r.apiName === '/identity/scopes/me') {
                 profileHeaders.push(clone(r.header));
                 return { data: { principalCode: 'employee', scopes: [{ scopeType: 'ENTERPRISE', scopeCode: 'issuer' }],
@@ -85,11 +97,11 @@ test.beforeEach(() => {
                 assert.equal(r.authData.enterpriseCode, 'vendor'); assert.equal(r.authData.isSystem, true);
                 assert.equal(r.query.enterpriseCode, 'vendor'); assert.equal(r.query.revision, item.revision);
                 item = { ...item, ...clone(r.model) }; writes++;
-                return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+                return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
             } },
         DefaultDigitalDeliveryService: { get: async r => success(receipts.has(r.query.code) ? [receipts.get(r.query.code)] : []),
             save: async r => { assert.equal(r.model.enterpriseCode, 'vendor'); receipts.set(r.model.code, clone(r.model)); writes++;
-                return { code: 'SUC_SAVE', result: clone(r.model) }; } },
+                return { code: 'SUC_SAVE_00000', result: clone(r.model) }; } },
         DefaultPromotionOperationService: { ...operation,
             validateMerchantCoupon: async r => { assert.equal(r.enterpriseCode, 'vendor'); assert.equal(r.couponCode, coupon.code); return { eligible: true, conditions: {} }; },
             claimPurchasedCouponCode: async r => { assert.equal(r.enterpriseCode, 'vendor'); coupon.status = 'CLAIMED'; writes++; return clone(coupon); },
@@ -100,6 +112,24 @@ async function validated() {
     const result = await merchant.validate(employee({ couponToken: 'CUSTOMER-CODE' }));
     return employee({ expectedRevision: result.revision, validationCode: result.validationCode, validationExpiresAt: result.validationExpiresAt });
 }
+test('receipt-bound merchant read checks live Distribution readiness when seller switches are absent', async () => {
+    const get = CONFIG.get;
+    CONFIG.get = name => name === 'promotion' ? { sellerAuthorization: { maximumSellers: 100 } } :
+        name === 'apiExposure' ? { categories: { commerceSellerAuthorizationManagement: { enabled: true } } } : get(name);
+    SERVICE.DefaultRequestHandlerPipelineService = require('../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService');
+    let readinessReads = 0;
+    SERVICE.DefaultPromotionDistributionAdmissionService = { assertInstalled: async request => {
+        assert.equal(request.tenant, 'runtime');
+        ++readinessReads;
+        await SERVICE.DefaultCouponSecureIssuanceService.persistence(request);
+        return true;
+    } };
+    assert.equal((await merchant.validate(employee({ couponToken: 'CUSTOMER-CODE' }))).eligible, true);
+    assert(readinessReads > 0);
+    persistenceReady = false;
+    await assert.rejects(merchant.validate(employee({ couponToken: 'CUSTOMER-CODE' })));
+    assert.equal(writes, 0);
+});
 test('v2 accepted participant gets only exact purchased stock admission, independent of mutable seller consent, with current outlet denial enforced', async () => {
     const rules = require('../src/service/defaultCouponOfferService');
     const participation = require('../src/service/defaultCouponRedeemerParticipationService');
@@ -181,7 +211,7 @@ function participantRecording(actor = 'partner') {
     }, merchantStores: async () => [{ code: 'outlet', name: 'Partner outlet', revision: 2 }] };
     if (actor === 'issuer') SERVICE.DefaultCouponService.get = async r => {
         assert.equal(r.authData.principalType, 'service');
-        return { code: 'SUC_READ', result: equal(r.query, coupon) ? [clone(coupon)] : [],
+        return { code: 'SUC_FIND_00000', result: equal(r.query, coupon) ? [clone(coupon)] : [],
             count: equal(r.query, coupon) ? 1 : 0 };
     };
     SERVICE.DefaultCouponService.update = async r => {
@@ -189,19 +219,19 @@ function participantRecording(actor = 'partner') {
         assert.equal(r.query.enterpriseCode, 'issuer');
         assert.equal(r.query.code, coupon.code); assert.equal(r.query.revision, coupon.revision);
         coupon = { ...coupon, ...clone(r.model) }; writes++;
-        return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
     SERVICE.DefaultDigitalEntitlementService.update = async r => {
         if (actor !== 'issuer') assert.equal(r.authData.isSystem, true);
         assert.equal(r.query.enterpriseCode, 'issuer');
         assert.equal(r.query.code, item.code); assert.equal(r.query.revision, item.revision);
         item = { ...item, ...clone(r.model) }; writes++;
-        return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
     SERVICE.DefaultDigitalDeliveryService.save = async r => {
         assert.equal(r.model.enterpriseCode, 'issuer');
         receipts.set(r.model.code, clone(r.model)); writes++;
-        return { code: 'SUC_SAVE', result: clone(r.model) };
+        return { code: 'SUC_SAVE_00000', result: clone(r.model) };
     };
     Object.assign(SERVICE.DefaultPromotionOperationService, {
         validateMerchantCoupon: operation.validateMerchantCoupon,
@@ -350,7 +380,7 @@ for (const reason of ['staff', 'outlet', 'participation', 'expiry', 'terms']) {
 test('issuer validation compares detached BSON entitlement snapshots without dropping purchase fields', async () => {
     const { ObjectId } = require('mongodb');
     const id = '0123456789abcdef01234567';
-    SERVICE.DefaultDigitalEntitlementService.get = async request => ({ code: 'SUC_READ', count: equal(request.query, item) ? 1 : 0,
+    SERVICE.DefaultDigitalEntitlementService.get = async request => ({ code: 'SUC_FIND_00000', count: equal(request.query, item) ? 1 : 0,
         result: equal(request.query, item) ? [{ ...item, _id: new ObjectId(id), created: new Date('2026-10-01T00:00:00Z') }] : [] });
     const result = await merchant.validate(employee({ couponToken: 'CUSTOMER-CODE' }));
     assert.equal(result.eligible, true);
@@ -506,6 +536,57 @@ test('signed issuer staff completes exact vendor unit through existing claim, du
     assert(profileHeaders.length > 5);
     assert(profileHeaders.every(value => value.Authorization === 'Bearer original-staff-token' && value['X-Enterprise-Code'] === 'issuer'));
 });
+test('adopted merchant mode admits first use and exact vendor replay, and revocation overrides legacy enablement', async () => {
+    const { receiverFixture } = require('../../../../../test/helpers/policyRuntimeEnterprise');
+    const get = CONFIG.get;
+    const policy = { enabled: null, storeScope: { enabled: null } };
+    CONFIG.get = key => key === 'digitalCore' ? { merchantRedemption: policy } : get(key);
+    const approved = { tenant: 'runtime', enterpriseCode: 'issuer', outletPolicy: 'ENTERPRISE_ONLY' };
+    let revoked = false;
+    SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({}, {}, { digitalCore: {
+        merchantRedemption: () => {
+            if (revoked) throw new CLASSES.NodicsError('ERR_AUTH_00003');
+            return [approved];
+        }
+    } });
+    const request = await validated();
+    const original = await merchant.confirm(request);
+    assert.equal(original.claimStatus, 'REDEEMED');
+    assert.equal(item.enterpriseCode, 'vendor');
+    const prior = writes;
+    assert.deepEqual(await merchant.confirm(request), original);
+    assert.equal((await merchant.inspectReceipt(request)).state, 'COMPLETED');
+    assert.equal(writes, prior);
+    policy.enabled = true;
+    revoked = true;
+    await assert.rejects(merchant.confirm(request), { code: 'ERR_AUTH_00003' });
+    await assert.rejects(bridge.queue(request), { code: 'ERR_AUTH_00003' });
+    assert.equal(writes, prior);
+    assert.equal(receipts.size, 1);
+});
+
+test('merchant revocation after provider acknowledgement retains the original claimed marker and refuses new receipt writes', async () => {
+    const { receiverFixture } = require('../../../../../test/helpers/policyRuntimeEnterprise');
+    let revoked = false;
+    SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({}, {}, { digitalCore: {
+        merchantRedemption: () => {
+            if (revoked) throw new CLASSES.NodicsError('ERR_AUTH_00003');
+            return [{ tenant: 'runtime', enterpriseCode: 'issuer', outletPolicy: 'ENTERPRISE_ONLY' }];
+        }
+    } });
+    SERVICE.DefaultDigitalCommerceMerchantScreenProviderService = { ...provider, confirm: async (...args) => {
+        const result = await provider.confirm(...args);
+        revoked = true;
+        return result;
+    } };
+    const request = await validated();
+    await assert.rejects(merchant.confirm(request), { code: 'ERR_AUTH_00003' });
+    assert.equal(item.claimStatus, 'CLAIMED');
+    assert.equal(item.evidence.merchantRedemption.confirmationKey, request.idempotencyKey);
+    assert.equal(receipts.size, 0);
+    assert.equal(coupon.status, 'CLAIMED');
+});
+
 test('explicit portable ITEM simulation preserves private issuer admission, original encrypted stock and unverified receipt labels through actual merchant redemption', async () => {
     const previousNodics = global.NODICS;
     try {
@@ -612,7 +693,7 @@ test('actual Promotion validation and lifecycle receive only the exact private i
         assert.equal(r.authData.isSystem, true); assert.equal(r.query.enterpriseCode, 'vendor');
         assert.equal(r.query.code, coupon.code); assert.equal(r.query.revision, coupon.revision);
         coupon = { ...coupon, ...clone(r.model) }; writes++;
-        return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
     const r = await validated();
     await merchant.confirm(r);
@@ -645,7 +726,7 @@ function actualMerchantLifecycle() {
         assert.equal(r.authData.isSystem, true); assert.equal(r.query.enterpriseCode, 'vendor');
         assert.equal(r.query.code, coupon.code); assert.equal(r.query.revision, coupon.revision);
         coupon = { ...coupon, ...clone(r.model) }; writes++;
-        return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
 }
 test('actual secure write guards preserve encrypted issuance during confirmed claim and redemption', async () => {
@@ -689,7 +770,7 @@ test('private lifecycle snapshot verifies original retention through the secure 
     SERVICE.DefaultCouponService.update = async r => { seller.protectCoupon(r); secureOwner.protect(r); return update(r); };
     let genericReads = 0, privateReads = 0;
     SERVICE.DefaultCouponService.get = async r => {
-        const response = { code: 'SUC_READ', result: equal(r.query, coupon) ? [clone(coupon)] : [], count: 1 };
+        const response = { code: 'SUC_FIND_00000', result: equal(r.query, coupon) ? [clone(coupon)] : [], count: 1 };
         secureOwner.providerResult(r, { success: response }, { moduleName: 'promotion', schemaName: 'coupon' });
         if (response.result[0]?.protectedToken) privateReads++; else genericReads++;
         return response;
@@ -714,7 +795,7 @@ function protectedLifecycleFixture() {
     };
     SERVICE.DefaultCouponService.get = async r => {
         assert.deepEqual(r.query, { tenant: 'runtime', code: original.code, enterpriseCode: 'vendor' });
-        const response = { code: 'SUC_READ', result: equal(r.query, coupon) ? [clone(coupon)] : [], count: 1 };
+        const response = { code: 'SUC_FIND_00000', result: equal(r.query, coupon) ? [clone(coupon)] : [], count: 1 };
         secureOwner.providerResult(r, { success: response }, { moduleName: 'promotion', schemaName: 'coupon' });
         return response;
     };
@@ -939,10 +1020,29 @@ function monetaryFixture() {
     SERVICE.DefaultCouponService.update = async r => {
         assert.equal(r.query.enterpriseCode, 'vendor'); assert.equal(r.query.revision, coupon.revision);
         coupon = { ...coupon, ...clone(r.model) }; writes++;
-        return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
     return employee({ storeCode: 'outlet', merchantReceiptReference: 'CART:basket', benefit: { discountAmount: '999' } });
 }
+test('monetary validation refuses a denied receipt, a substituted basket or withdrawn tenant qualification', async () => {
+    for (const change of ['failed','basket','qualification']) {
+        const input = monetaryFixture(), original = SERVICE.TestPricedEvidence.evaluate;
+        SERVICE.TestPricedEvidence.evaluate = async command => {
+            const proof = await original(command);
+            if (change === 'failed') return { ...proof, failed:true };
+            if (change === 'basket') return { ...proof, sourceReference:'CART:other' };
+            const get = CONFIG.get;
+            CONFIG.get = (key, tenant) => {
+                const value = get(key, tenant);
+                return key === 'promotion' && tenant === command.tenant
+                  ? { ...value, merchantBenefits:{ ...value.merchantBenefits, qualified:false } } : value;
+            };
+            return proof;
+        };
+        await assert.rejects(merchant.validate({ ...input, payload:{ ...input.payload, couponToken:'CUSTOMER-CODE' } }));
+        assert.equal(receipts.size,0);
+    }
+});
 test('monetary redemption dispatches original issuer budget handoff only after durable receipt and before vendor coupon redemption', async () => {
     const input = monetaryFixture(), validation = await merchant.validate({ ...input, payload: { ...input.payload, couponToken: 'CUSTOMER-CODE' } });
     const r = { ...input, payload: { ...input.payload, expectedRevision: validation.revision,

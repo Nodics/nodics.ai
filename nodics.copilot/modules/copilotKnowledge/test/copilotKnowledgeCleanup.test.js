@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeCleanup.test
+ * @description Verifies non-mutating cleanup review and the publication owner used for execution.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Checks employee/source authorization, exact reviewed cleanup and uncertain outcomes without a real index. */
 'use strict';
 const { test, beforeEach } = require('node:test');

@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation images hydrated through Media provider storage. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationMediaData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Module-owned documentation images hydrated through Media provider storage. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsImage_3a3376a50bb770d9ed24d036",

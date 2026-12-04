@@ -11,9 +11,14 @@
 
 /**
  * @module digitalCore/utils/utils
- * @description Reserved utils contribution registry for digitalCore.
- * @layer utils
+ * @description Supplies the Digital owner representation for whole-bundle component identities.
+ * @layer module
  * @owner digitalCore
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */
-module.exports = {};
+module.exports = {
+    /** Produces the existing immutable manifest reference key independently of input object property order. */
+    digitalBundleComponentKey: function ({ module, schema, code }) {
+        return JSON.stringify({ module, schema, code });
+    },
+};

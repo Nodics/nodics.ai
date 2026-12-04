@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nOtp/src/service/handler/defaultOtpHandlerService
  * @description Implements nOtp default otp handler service business behavior and extension logic.
  * @layer service
- * @owner nOtp
+ * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 const crypto = require('crypto');
@@ -47,17 +47,22 @@ module.exports = {
 
      *
 
-     * @param {*} request Method input.
+     * @param {*} request Model or direct service request.
+     * @param {Object} [context] Trusted save context when invoked as a model default.
 
      * @returns {*} Method result.
 
      */
 
-    generateToken: function (request) {
+    generateToken: function (request, context) {
         let _self = this;
         try {
-            let otpConfig = CONFIG.get('token').OTP;
-            let generatedOtp = crypto.randomInt(Number(otpConfig.rangeStart), Number(otpConfig.rangeEnd));
+            let otpConfig = CONFIG.get('token', context ? context.tenant : request.tenant)?.OTP;
+            const start = Number(otpConfig.rangeStart), end = Number(otpConfig.rangeEnd);
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start ||
+                [otpConfig.rangeStart, otpConfig.rangeEnd].some(v => typeof v !== 'number' && (typeof v !== 'string' || !v.trim())))
+                throw new Error('Invalid OTP range');
+            let generatedOtp = crypto.randomInt(start, end);
             _self.LOG.debug('Generated OTP using cryptographically secure randomness');
             return generatedOtp;
         } catch (error) {
@@ -67,14 +72,18 @@ module.exports = {
     /**
      * Executes generate expiry behavior.
      *
-     * @param {*} request Method input.
+     * @param {*} request Model or direct service request.
+     * @param {Object} [context] Trusted save context when invoked as a model default.
      * @returns {*} Method result.
      */
-    generateExpiry: function (request) {
+    generateExpiry: function (request, context) {
         let _self = this;
         try {
-            let otpConfig = CONFIG.get('token').OTP;
-            let life = new Date((new Date()).getTime() + otpConfig.validUpTo * 1000);
+            let otpConfig = CONFIG.get('token', context ? context.tenant : request.tenant)?.OTP;
+            const seconds = typeof otpConfig.validUpTo === 'string' && otpConfig.validUpTo.trim() ? Number(otpConfig.validUpTo) : otpConfig.validUpTo;
+            if (!Number.isSafeInteger(seconds) || seconds < 1) throw new Error('Invalid OTP lifetime');
+            const life = new Date(Date.now() + seconds * 1000);
+            if (!Number.isFinite(life.getTime())) throw new Error('Invalid OTP lifetime');
             _self.LOG.debug(' Otp Expire at: ', life);
             return life;
         } catch (error) {

@@ -9,7 +9,14 @@
 
  */
 
-/** @module store/test/coreReferenceLocationContract @description Checks Commerce core-reference completeness and project-strengthened physical-place requirements. @layer test @owner store */
+/**
+ * @module store/test/coreReferenceLocationContract
+ * @description Checks Commerce core-reference completeness and project-strengthened physical-place
+ *   requirements.
+ * @layer test
+ * @owner store
+ * @override Extend the store test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');

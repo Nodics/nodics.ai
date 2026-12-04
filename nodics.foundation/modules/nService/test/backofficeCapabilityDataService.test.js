@@ -16,6 +16,7 @@
  * @description Verifies declarative module-owned BackOffice capability data is normalized without bypassing active-module registration.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 
@@ -67,6 +68,14 @@ const capabilityData = {
 
 const capability = capabilityDataService.capability(capabilityData);
 assert.equal(capability.capabilityId, 'sample-capability');
+assert.equal(capability.contractVersion, 1);
+assert.equal(capability.minimumClientContractVersion, 1);
+const initialVersion = capabilityDataService.capability({
+    ...capabilityData,
+    capability: { ...capabilityData.capability, contractVersion: 0, minimumClientContractVersion: 0 }
+});
+assert.equal(initialVersion.contractVersion, 0);
+assert.equal(initialVersion.minimumClientContractVersion, 0);
 assert.equal(capability.navigation.length, 1);
 assert.equal(capability.navigation[0].id, 'sample-records');
 assert.equal(capability.navigation[0].requiredPermissions[0], 'sample.read');

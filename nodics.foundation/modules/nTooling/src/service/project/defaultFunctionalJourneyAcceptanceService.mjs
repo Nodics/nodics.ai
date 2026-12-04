@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/project/defaultFunctionalJourneyAcceptanceService @description Composes capability-owned suites without owning their assertions. @owner nTooling @layer tooling */
+/** @module nTooling/project/defaultFunctionalJourneyAcceptanceService @description Composes capability-owned suites without owning their assertions. @owner nTooling @layer tooling
+ * @override Contribute assertions to the owning capability suite and select its deployment in the acceptance run.
+ */
 import { pathToFileURL } from 'node:url';
 import { runEngagementJourneyAcceptance } from '../../../../../../nodics.engagement/modules/engagementApi/src/service/acceptance/defaultEngagementJourneyAcceptanceService.mjs';
 import { runCheckoutContractAcceptance } from '../../../../../../nodics.commerce/modules/checkout/modules/checkoutCore/src/service/acceptance/defaultCheckoutContractAcceptanceService.mjs';

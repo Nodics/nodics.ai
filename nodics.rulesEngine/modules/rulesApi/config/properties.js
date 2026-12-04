@@ -11,13 +11,19 @@
 
 'use strict';
 
-/** @module rulesApi/config/properties @description Rules API exposure defaults and BackOffice presentation settings. @layer config @owner rulesApi */
+/**
+ * @module rulesApi/config/properties
+ * @description Rules API exposure defaults and BackOffice presentation settings.
+ * @layer config
+ * @owner rulesApi
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The rulesApi defaults remain the base.
+ */
 module.exports = {
     rulesEngine: {
         approval: {
             definitionCode: 'rulesPolicyApproval',
-            processTarget: { connectionName: null, connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' } },
-            actionAuthority: { connectionName: null, connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' } }
+            processTarget: { targetAuthority: { publication: 'OPERATIONAL' } },
+            actionAuthority: { targetAuthority: { publication: 'OPERATIONAL' } }
         }
     },
     process: {
@@ -39,9 +45,23 @@ module.exports = {
     },
     apiExposure: {
         categories: {
-            rulesManagement: { enabled: true },
-            rulesInternal: { enabled: true },
-            moduleInternal: { enabled: true }
+            rulesManagement: { enabled: true }
         }
+    },
+  backofficeFunctionalModuleActivationData: {
+    "modules": {
+      "nodics.rulesEngine": {
+        "dataPackages": {
+          "$config": "keyed",
+          "key": "code",
+          "entries": [
+            {
+              "code": "rulesApi:rulesPolicyApproval",
+              "targetModule": "workflow"
+            }
+          ]
+        }
+      }
     }
+  },
 };

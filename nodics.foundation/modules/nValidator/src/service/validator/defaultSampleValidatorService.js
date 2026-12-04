@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nValidator/src/service/validator/defaultSampleValidatorService
  * @description Implements nValidator default sample validator service business behavior and extension logic.
  * @layer service
- * @owner nValidator
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -14,6 +14,7 @@
  * @description Checks that required tenant preparation completes before advancing and token rotation drains without overlapping work.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -46,6 +47,9 @@ test('tenant search setup is awaited and failure prevents dependent jobs and ide
     delete SERVICE.DefaultSearchEngineConnectionHandlerService;
     await enterprise.buildEnterprise([record]);
     assert.deepEqual(calls, ['jobs', 'auth', 'token']);
+    global.CONFIG.get = name => name === 'cronjob' ? { runOnStartup: 'false' } : undefined;
+    await enterprise.buildEnterprise([{ ...record, code: 'other-enterprise', tenant: { ...record.tenant, code: 'other-tenant' } }]);
+    assert.deepEqual(calls, ['jobs', 'auth', 'token', 'auth', 'token']);
     const owner = Object.assign({}, enterprise, { fetchEnterprise: async () => { throw failure; } });
     await assert.rejects(owner.buildEnterprises(), error => error === failure);
 });
@@ -116,7 +120,8 @@ test('token rotation admits one refresh at a time and drain waits for it after c
     const service = Object.assign({}, auth, { _refreshTimer: null, _refreshPromise: null,
         LOG: { error() {} }, refreshInternalAuthTokens: () => { calls++; return new Promise(resolve => { finish = resolve; }); } });
     global.SERVICE = { DefaultRuntimeLifecycleService: { registerContributor: (name, value) => { contributor = value; } } };
-    global.CONFIG = { get: () => ({ jwt: { serviceTokenRefreshIntervalMs: 1000 } }) };
+    const authPolicy = require('../../nAuth/config/properties').authSecurity;
+    global.CONFIG = { get: () => ({ ...authPolicy, jwt: { ...authPolicy.jwt, serviceTokenRefreshIntervalMs: 1000 } }) };
     NODICS.getInternalAuthTokens = () => ({});
     global.setTimeout = callback => { tick = callback; return { unref() {} }; };
     global.clearTimeout = () => { cleared++; };

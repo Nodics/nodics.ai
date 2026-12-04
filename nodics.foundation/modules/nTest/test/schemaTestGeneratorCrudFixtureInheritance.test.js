@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nTest/test/schemaTestGeneratorCrudFixtureInheritance.test
+ * @description Verifies that generated CRUD fixture records retain inherited schema fields and required identity data.
+ * @layer test
+ * @owner nTest
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 // @nodics-capability-behavior @nodics-area testing

@@ -13,7 +13,8 @@
  * @module database/test/fixtures/ReadinessConfiguration
  * @description Later-layer configuration admission used by the actual startup composition regression.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
  */
 module.exports = {
     /** Models a later-layer configuration refusal. @returns {never} Throws before any handle admission. */

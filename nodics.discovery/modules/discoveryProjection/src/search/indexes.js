@@ -12,8 +12,9 @@
 /**
  * @module discoveryProjection/search/indexes
  * @description Contributes the provider-neutral generic Discovery document projection index to nSearch.
- * @layer search
+ * @layer config
  * @owner discoveryProjection
+ * @override A later active module can extend the index declarations through src/search/indexes.js. Search retains indexing and publication control.
  */
 module.exports = {
     discoveryProjection: {

@@ -9,6 +9,8 @@
 
  */
 
+const { getModuleClientTarget, confirmedModuleResponsePayload } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
 /**
  * @module bidding/service/defaultBiddingIdentityService
  * @description Resolves signed Commerce participants into typed buyer and seller references using Profile-owned identity and scopes.
@@ -21,68 +23,59 @@
 module.exports = {
   /**
    * Validates the complete implementing-owner Profile transport.
-   * @returns {Object} Detached clone of the allowed Profile connection, PLATFORM authority, API version and request bounds.
+   * @returns {Object} Detached clone of the allowed Profile connection, Operational authority, API version and request bounds.
    * @throws {Error} Bidding failure for missing/extra fields, wrong target, invalid bounds, redirects or disabled TLS verification.
    * @sideEffects Reads effective configuration only; does not invoke Profile or enable it.
    * @override Preserve the allowlist and validation; later configuration may intentionally change supported transport values.
    */
-  profileTransport: function () {
-    const p = CONFIG.get('bidding')?.profileTransport;
+  profileTransport: function (tenant) {
+    const p = CONFIG.get('bidding', tenant)?.profileTransport;
+    const client = getModuleClientTarget(p?.moduleName, p);
     const allowed = ['moduleName', 'connectionName', 'targetAuthority', 'apiVersion', 'timeoutMs', 'maxAttempts', 'followRedirects', 'rejectUnauthorized'];
     if (!p || Object.keys(p).some(key => !allowed.includes(key)) || p.moduleName !== 'profile' ||
-        typeof p.connectionName !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,191}$/.test(p.connectionName) ||
+        !client || !/^[A-Za-z][A-Za-z0-9_.-]{0,191}$/.test(client.connectionName) ||
         (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
         typeof p.apiVersion !== 'string' || !/^v\d+$/.test(p.apiVersion) ||
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1 || p.timeoutMs > 2147483647 ||
         !Number.isSafeInteger(p.maxAttempts) || p.maxAttempts < 1 ||
         p.followRedirects !== false || p.rejectUnauthorized !== true)
       SERVICE.DefaultBiddingService.fail('Profile transport configuration is invalid');
-    return structuredClone(p);
+    return { ...structuredClone(p), ...client };
   },
   /**
    * Reads Profile with original authority and rejects request/configuration drift.
    * @param {Object} request Signed tenant, enterpriseCode, authorization and authData.
    * @param {string} apiName Owner-selected Profile GET path, not a public payload selector.
    * @returns {Promise<*>} Profile result normalized by this.unwrap.
-   * @throws {Error} Rejects transport/authority drift or owner error envelopes; transport failures propagate.
+   * @throws {Error} Rejects transport/authority drift or owner refusal; transport failures propagate.
    * @sideEffects Invokes a remote Profile GET; does not mutate request or persistence.
    * @override Resolve transport and unwrapping through effective members and retain before/after pins.
    */
   profileRead: async function (request, apiName) {
-    const transport = this.profileTransport(), same = require('node:util').isDeepStrictEqual;
+    const transport = this.profileTransport(request.tenant), same = require('node:util').isDeepStrictEqual;
     const context = () => ({ tenant: request.tenant, enterpriseCode: request.enterpriseCode,
       authorization: request.authorization, authData: request.authData });
     const pin = structuredClone(context());
     const response = await SERVICE.DefaultModuleService.invokeModule({ ...transport, local: false, apiName, methodName: 'GET',
       tenant: pin.tenant, request: { tenant: pin.tenant },
+      secureTransport: { required: true },
       header: { Authorization: pin.authorization, 'X-Enterprise-Code': pin.enterpriseCode } });
-    if (!same(pin, context()) || !same(transport, this.profileTransport()))
+    if (!same(pin, context()) || !same(transport, this.profileTransport(request.tenant)))
       SERVICE.DefaultBiddingService.fail('Profile identity context changed');
     return this.unwrap(response);
   },
   /**
    * Unwraps up to seven Profile data/result envelopes.
    * @param {*} response Raw owner response; arrays terminate unwrapping.
-   * @returns {*} Innermost value reached, including null/undefined when returned by the owner.
-   * @throws {Error} Bidding failure for detected error, false success, ERR code or nonempty/malformed errors.
+   * @returns {*} Confirmed owner payload at the terminal layer.
+   * @throws {Error} Bidding failure for a refused, ambiguous or incomplete owner response.
    * @sideEffects None; response values are not modified or fabricated.
    * @override Preserve refusal checks and envelope bound; record-shape validation remains with the consuming member.
    */
   unwrap: function (response) {
-    let value = response;
-    for (let n = 0; n < 7 && value && !Array.isArray(value); n++) {
-      if (
-        value.success === false ||
-        value.error ||
-        /^ERR_/.test(value.code || "") ||
-        (value.errors && (!Array.isArray(value.errors) || value.errors.length))
-      )
-        SERVICE.DefaultBiddingService.fail("Profile identity is unavailable");
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else break;
-    }
-    return value;
+    const evidence = confirmedModuleResponsePayload(response, 7);
+    if (evidence === undefined) SERVICE.DefaultBiddingService.fail("Profile identity is unavailable");
+    return evidence;
   },
   /**
    * Builds typed purchasing and selling references from authenticated identity.
@@ -101,6 +94,8 @@ module.exports = {
       !["customer", "human"].includes(auth.principalType) ||
       !auth.loginId ||
       !input.tenant ||
+      [auth.tenant, auth.tenantCode, input.tenantCode].some(value => value !== undefined && value !== input.tenant) ||
+      [input.participantEnterpriseCode, input.entCode].some(value => value !== undefined && value !== enterpriseCode) ||
       !enterpriseCode ||
       (auth.enterpriseCode !== undefined &&
         auth.entCode !== undefined &&

@@ -31,9 +31,9 @@ const metadata = {
     clothing: {
       label: "Independent clothing application",
       explanation: "Customer-selected retail composition.",
-      selected: ["nodics.commerce", "apparel"],
+      selected: ["nodics.commerce", "agora"],
       domains: ["APPAREL"],
-      excluded: ["electronics", "telco"],
+      excluded: [],
       storefront: "BAZAAR",
       frontends: ["BAZAAR", "CONTROL"],
       composition: "customLook",
@@ -77,7 +77,7 @@ fs.writeFileSync(
   path.join(packRoot, "package.json"),
   JSON.stringify({
     name: "clothingData",
-    nodics: { applicationBuilder: { dataPack: true } },
+    nodics: { extends: ["agora"], applicationBuilder: { dataPack: true } },
   }),
 );
 const input = {

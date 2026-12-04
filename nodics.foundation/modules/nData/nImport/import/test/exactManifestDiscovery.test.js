@@ -10,7 +10,9 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module import/test/exactManifestDiscovery @description Exact readiness discovery retains admission and fresh inspection without scanning sibling releases. @owner import @layer test */
+/** @module import/test/exactManifestDiscovery @description Exact readiness discovery retains admission and fresh inspection without scanning sibling releases. @owner import @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const base = require('../src/service/release/defaultDataReleaseService');

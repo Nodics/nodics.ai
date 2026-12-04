@@ -80,8 +80,8 @@ function fixture(t) {
     let revision = 'a'.repeat(64);
     global.CONFIG = {
         get: (key) =>
-            key === 'databaseTransactions'
-                ? { enabled: true, failClosed: true }
+            key === 'database'
+                ? { transactions: { enabled: true, failClosed: true } }
                 : key === 'runtimePropertyGovernance'
                   ? {
                         readFence: {
@@ -749,4 +749,19 @@ test('lost stop acknowledgement keeps the fence until explicit original-operatio
         f.calls.filter((call) => call.startsWith('remove:')).length,
         1,
     );
+});
+
+test('the routed tenant can veto new retention deletion independently of the deployment transaction default', t => {
+    const f = fixture(t);
+    const get = global.CONFIG.get.bind(global.CONFIG);
+    const selection = [];
+    global.CONFIG.get = (key, tenant) => {
+        if (key === 'database') {
+            selection.push(tenant);
+            return { transactions: { enabled: tenant !== f.request.tenant, failClosed: true } };
+        }
+        return get(key, tenant);
+    };
+    assert.throws(() => service.admission(f.request, true));
+    assert.deepEqual(selection, [f.request.tenant]);
 });

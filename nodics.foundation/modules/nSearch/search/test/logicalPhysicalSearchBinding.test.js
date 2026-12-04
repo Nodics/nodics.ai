@@ -13,7 +13,8 @@
  * @module nSearch/search/test/logicalPhysicalSearchBinding
  * @description Verifies real model registration and generated service lookup retain logical identities with customized physical indexes.
  * @layer test
- * @owner nSearch
+ * @owner search
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the search owner checks.
  */
 'use strict';
 
@@ -21,6 +22,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const handler = require('../src/service/model/defaultSearchModelHandlerService');
 const common = require('../src/service/common');
+const SearchEngine = require('../src/lib/searchEngine');
 
 test('customized physical indexes preserve logical contributors, schema pointers and provider bookkeeping', async (t) => {
     const saved = { NODICS: global.NODICS, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
@@ -33,7 +35,7 @@ test('customized physical indexes preserve logical contributors, schema pointers
     });
     const schemaModel = {};
     const moduleObject = { searchModels: { fixtureTenant: {} } };
-    const active = new Set();
+    const engine = new SearchEngine();
     let created = 0;
     let physicalContributor = 0;
     global.NODICS = { getModels: () => ({ SampleProjectionModel: schemaModel }) };
@@ -48,8 +50,15 @@ test('customized physical indexes preserve logical contributors, schema pointers
         moduleName: 'fixtureOwner', tntCode: 'fixtureTenant', moduleObject,
         moduleTenantSearchRawSchema: { sampleProjection: { indexName: 'fixture_sampleprojection', schemaName: 'sampleProjection' } },
         rawSearchModelDef: definitions,
-        searchEngine: { isActiveIndex: name => active.has(name), addIndex: name => active.add(name) },
+        searchEngine: engine,
     };
+    const create = definitions.default.defineDefaultCreate;
+    definitions.default.defineDefaultCreate = model => { model.doCreateIndex = async () => ({ acknowledged: false }); };
+    await assert.rejects(handler.prepareTypeSearchModels({ ...options, indexNames: ['sampleProjection'] }));
+    assert.deepEqual(moduleObject.searchModels.fixtureTenant, {});
+    assert.deepEqual(schemaModel, {});
+    assert.equal(engine.isActiveIndex('fixture_sampleprojection'), false);
+    definitions.default.defineDefaultCreate = create;
     await handler.prepareTypeSearchModels({ ...options, indexNames: ['sampleProjection'] });
     const registered = moduleObject.searchModels.fixtureTenant.SampleProjectionSearchModel;
     assert.equal(registered.typeName, 'sampleProjection');
@@ -59,9 +68,24 @@ test('customized physical indexes preserve logical contributors, schema pointers
     assert.equal(schemaModel.typeName, 'sampleProjection');
     assert.equal(schemaModel.indexName, 'fixture_sampleprojection');
     assert.equal(schemaModel.searchModelName, 'SampleProjectionSearchModel');
-    assert.deepEqual([...active], ['fixture_sampleprojection']);
+    assert.equal(engine.isActiveIndex('fixture_sampleprojection'), true);
     await handler.prepareTypeSearchModels({ ...options, indexNames: ['sampleProjection'] });
     assert.equal(created, 1);
+    const ownedDescriptor = { schemas: { sampleProjection: { active: true } } };
+    const inventory = Object.assign(Object.create({ offline: {} }), {fixture_sampleprojection: ownedDescriptor});
+    engine.setIndexes(inventory);
+    assert.equal(engine.isActiveIndex('offline'), false);
+    assert.equal(engine.getIndex('offline'), undefined);
+    options.moduleTenantSearchRawSchema.sampleProjection.indexName = 'FIXTURE_sampleprojection';
+    await handler.prepareTypeSearchModels({ ...options, indexNames: ['sampleProjection'] });
+    assert.equal(created, 1);
+    assert.equal(engine.getIndex('fixture_sampleprojection'), ownedDescriptor);
+    global.NODICS.getSearchModels = () => moduleObject.searchModels.fixtureTenant;
+    const savedLog = handler.LOG;
+    handler.LOG = { debug() {} };
+    t.after(() => { handler.LOG = savedLog; });
+    await handler.updateIndexTypeSchema({ ...options, searchModelsName: ['SampleProjectionSearchModel'] });
+    options.moduleTenantSearchRawSchema.sampleProjection.indexName = 'fixture_sampleprojection';
     delete definitions.sampleProjection;
     await handler.prepareTypeSearchModels({ ...options, indexNames: ['sampleProjection'] });
     assert.equal(physicalContributor, 1);

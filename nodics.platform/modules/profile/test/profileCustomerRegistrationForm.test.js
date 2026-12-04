@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/profileCustomerRegistrationForm @description Proves canonical account normalization, server validation, caller-field isolation and later-layer policy customization through the existing signup facade. @owner profile @layer test */
+/**
+ * @module profile/test/profileCustomerRegistrationForm
+ * @description Proves canonical account normalization, server validation, caller-field isolation and
+ *   later-layer policy customization through the existing signup facade.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const registration = require("../src/service/customer/defaultCustomerRegistrationService");

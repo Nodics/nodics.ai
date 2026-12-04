@@ -9,7 +9,13 @@
 
  */
 
-/** @module nodics.loyalty/test/loyaltyModuleCompositionContract @description Verifies Loyalty group composition and deterministic package order. @layer test @owner nodics.loyalty */
+/**
+ * @module nodics.loyalty/test/loyaltyModuleCompositionContract
+ * @description Verifies Loyalty group composition and deterministic package order.
+ * @layer test
+ * @owner nodics.loyalty
+ * @override Extend the nodics.loyalty test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -31,7 +37,7 @@ const expectedModules = [
 assert.strictEqual(groupPackage.name, 'nodics.loyalty');
 assert.strictEqual(groupPackage.index, '80.99');
 assert.deepStrictEqual(groupPackage.requiredModules, expectedModules.map(item => item[0]));
-assert.deepStrictEqual(groupPackage.nodics.extends, ['nodics.foundation']);
+assert.deepStrictEqual(groupPackage.nodics.extends, ['foundation']);
 assert.strictEqual(groupPackage.nodics.functionalModule.identity, 'nodics.loyalty');
 assert.strictEqual(groupPackage.nodics.kind, 'group');
 assert.strictEqual(groupPackage.nodics.runtime.router, false);

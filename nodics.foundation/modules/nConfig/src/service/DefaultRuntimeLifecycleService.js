@@ -9,13 +9,15 @@
 
  */
 
+const lifecycleDefaults = require('../../config/properties').runtimeLifecycle;
+
 /**
  * @module config/service/DefaultRuntimeLifecycleService
  * @description Owns process-wide Nodics lifecycle state, signal handling, and
  * ordered drain/shutdown contributors without introducing provider-specific
  * behavior into the foundational runtime.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Projects may change lifecycle deadlines and register later-layer
  * contributors, but exactly one service must own process signal handlers.
  */
@@ -41,6 +43,21 @@ module.exports = {
     /** Returns the effective layered lifecycle configuration. */
     getConfig: function () {
         return (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.get('runtimeLifecycle')) || {};
+    },
+
+    /**
+     * Resolves a deadline from the contributor, deployment, then nConfig defaults.
+     * Node timers accept positive signed 32-bit millisecond values.
+     * @param {string} field Runtime lifecycle timeout name.
+     * @param {number|string} [override] Optional caller deadline.
+     * @returns {number} Effective bounded milliseconds.
+     */
+    resolveTimeout: function (field, override) {
+        for (const value of [override, this.getConfig()[field], lifecycleDefaults[field]]) {
+            const delay = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+            if (Number.isInteger(delay) && delay > 0 && delay <= 2147483647) return delay;
+        }
+        throw new Error('Missing runtime lifecycle deadline: ' + field);
     },
 
     /** Returns allowed state transitions while preserving the existing `started` ready state. */
@@ -89,7 +106,7 @@ module.exports = {
     /** Executes one contributor hook with a bounded timeout. */
     executeContributor: function (contributor, phase, context) {
         if (typeof contributor[phase] !== 'function') return Promise.resolve({ name: contributor.name, skipped: true });
-        let timeoutMs = Number(contributor.timeoutMs || this.getConfig().contributorTimeoutMs || 10000);
+        let timeoutMs = this.resolveTimeout('contributorTimeoutMs', contributor.timeoutMs);
         let timeout;
         return Promise.race([
             Promise.resolve().then(() => contributor[phase](context)).then(() => ({ name: contributor.name, completed: true })),
@@ -124,29 +141,33 @@ module.exports = {
             signal: options.signal || null,
             startedAt: new Date().toISOString()
         };
-        let timeoutMs = Number(options.timeoutMs || this.getConfig().shutdownTimeoutMs || 30000);
+        let timeoutMs = this.resolveTimeout('shutdownTimeoutMs', options.timeoutMs);
+        let deadlineExceeded = false;
         let shutdownWork = Promise.resolve().then(() => {
             if (!['draining', 'failed'].includes(NODICS.getServerState())) this.transition('draining');
             return this.executePhase('drain', context);
         }).then(drainResults => {
-            this.transition('stopping');
+            if (!deadlineExceeded) this.transition('stopping');
             return this.executePhase('shutdown', context).then(shutdownResults => ({ drainResults, shutdownResults }));
-        }).then(result => {
-            this.transition('stopped');
-            return result;
         }).catch(error => {
             this.logError(error);
             let state = NODICS.getServerState();
-            if (state !== 'failed' && state !== 'stopped') this.transition('failed');
+            if (!deadlineExceeded && state !== 'failed' && state !== 'stopped') this.transition('failed');
             throw error;
         });
         let deadline;
         this._shutdownPromise = Promise.race([
             shutdownWork,
             new Promise((resolve, reject) => {
-                deadline = setTimeout(() => reject(new Error('Runtime shutdown deadline exceeded after ' + timeoutMs + 'ms')), timeoutMs);
+                deadline = setTimeout(() => {
+                    deadlineExceeded = true;
+                    reject(new Error('Runtime shutdown deadline exceeded after ' + timeoutMs + 'ms'));
+                }, timeoutMs);
             })
-        ]).catch(error => {
+        ]).then(result => {
+            this.transition('stopped');
+            return result;
+        }).catch(error => {
             if (!['failed', 'stopped'].includes(NODICS.getServerState())) this.transition('failed');
             throw error;
         }).finally(() => {

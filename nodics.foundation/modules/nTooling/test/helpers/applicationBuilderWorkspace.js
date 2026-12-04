@@ -51,13 +51,10 @@ module.exports = function createBuilderWorkspace() {
     name: "fixture.customer",
     nodics: { applicationBuilder: metadata },
   });
-  ["agora.apparel", "agora.electronics", "agora.telco"].forEach(
-    (code) =>
-      write(path.join(customer, "modules", code, "package.json"), {
-        name: code,
-        nodics: { applicationBuilder: { dataPack: true } },
-      }),
-  );
+  write(path.join(customer, "modules", "agora.apparel", "package.json"), {
+    name: "agora.apparel",
+    nodics: { extends: ["agora"], applicationBuilder: { dataPack: true } },
+  });
   process.once("exit", () => fs.rmSync(root, { recursive: true, force: true }));
   return { root, experience, frontend, customer };
 };

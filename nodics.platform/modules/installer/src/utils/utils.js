@@ -12,7 +12,7 @@
 /**
  * @module nodics.platform/modules/installer/src/utils/utils
  * @description Reserved utility contributions for Installer; build behavior remains service-owned.
- * @layer utils
+ * @layer module
  * @owner installer
  * @override Later modules may contribute explicit values through the existing loader.
  */

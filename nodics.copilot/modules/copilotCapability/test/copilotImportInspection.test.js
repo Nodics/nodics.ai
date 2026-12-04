@@ -50,7 +50,7 @@ function fixture(t) {
   Object.assign(configuration.capability.importInspection, {
     enabled: true,
     connectionName: "importRuntime",
-    targetAuthority: { runtimeRole: "IMPORT" },
+    targetAuthority: { publication: "OPERATIONAL", server: "selected-owner" },
     scopes: [
       {
         tenant: "default",
@@ -101,6 +101,7 @@ function fixture(t) {
         context.permissions.includes(permission),
     },
     DefaultModuleService: {
+      ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
       invokeModule: async (input) => {
         f.calls.push(input);
         return f.response;
@@ -241,6 +242,10 @@ test("nine fixed Import inspections preserve employee authority and never expose
           ? encodeURIComponent(code) + operation.suffix
           : ""),
     );
+    if (operation.kind === "HISTORY") {
+      assert.ok(call.params instanceof URLSearchParams);
+      assert.deepEqual(Object.fromEntries(call.params), { limit: "25" });
+    } else assert.equal(call.params, undefined);
     assert.deepEqual(call.header, {
       Authorization: "Bearer original-employee",
       "x-enterprise-code": "acme",

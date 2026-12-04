@@ -1,7 +1,7 @@
 {
     "name": "nFacade",
     "index": "1.9",
-    "description": "Generate facade layer for application",
+    "description": "Supplies common facade templates for dispatch from controllers into schema services.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "Nodics",
@@ -12,7 +12,7 @@
     "main": "nodics.js",
     "version": "0.0.0",
     "private": true,
-    "license": "GNU General Public License v3",
+    "license": "SEE LICENSE IN LICENSE",
     "scripts": {},
     "repository": {
         "type": "git",
@@ -27,7 +27,8 @@
             "configuration",
             "facade",
             "utility",
-            "llm"
+            "llm",
+            "test"
         ],
         "runtime": {
             "router": false,

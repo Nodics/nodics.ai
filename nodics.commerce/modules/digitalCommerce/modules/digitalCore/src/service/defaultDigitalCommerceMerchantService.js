@@ -16,6 +16,12 @@ const confirmations = new WeakMap(), delegatedActions = new WeakMap();
 const validationFailures = new WeakMap();
 const confirmationFailures = new WeakMap();
 const merchantFailures = new WeakMap();
+const redemptionApprovals = new WeakMap();
+const redemptionScope = "merchantRedemption";
+
+const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const ownerDefaults = require('../../config/properties').digitalCore;
+
 /**
  * @module digitalCore/service/defaultDigitalCommerceMerchantService
  * @description Supports enterprise employees validating customer-presented purchased coupons and
@@ -29,9 +35,9 @@ const merchantFailures = new WeakMap();
  * and provider selection cannot grant redemption authority.
  * Inputs and outputs are specified on each exported member below.
  * Effects and failures remain in the existing owner flow; missing evidence is never synthetic success.
- * Exported members: policy, fail, validationDiagnostic, confirmationDiagnostic, merchantFailureStage,
+ * Exported members: policy, validateRedemptionEnrollment, redemptionDecision, fail, validationDiagnostic, confirmationDiagnostic, merchantFailureStage,
  * delegation, admitDelegation, delegatedAction, resolveDelegatedAction, validateCoupon, fulfillCoupon,
- * readBoundMerchantReceipt, persistBoundMerchantReceipt, withStore, workspace, context, storage,
+ * readBoundMerchantReceipt, persistBoundMerchantReceipt, storeReadAvailable, withStore, workspace, context, storage,
  * unwrap, entitlement, assertEntitlement, merchant, summary, update, command, targetCode,
  * eligibleMerchants, claim, staff, scoped, validationCode, pricedBinding, nativeBasketReference,
  * nativePricingSelected, itemEvidenceSelected, pricedAuthority, validate, queue, inspectReceipt,
@@ -40,10 +46,126 @@ const merchantFailures = new WeakMap();
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const workspaceCopy = require("../../data/backoffice/digitalWorkspacePresentationData").merchantRedemption;
 module.exports = {
+  /** Checks the bounded Enterprise code used in signed merchant selections. */
+  validRedemptionEnterprise: function (code) {
+    return typeof code === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(code);
+  },
+  /** Matches the Enterprise decision, including the original partition on historical records. */
+  matchesRedemptionEntry: function (entry, historicalTenant, enterpriseCode) {
+    if (!["ENTERPRISE_ONLY", "STORE_REQUIRED"].includes(entry?.outletPolicy)) return false;
+    const decision = { enterpriseCode, outletPolicy: entry.outletPolicy };
+    return isDeepStrictEqual(entry, decision) ||
+      (historicalTenant !== undefined && isDeepStrictEqual(entry, { tenant: historicalTenant, ...decision }));
+  },
+  /**
+   * Checks the Enterprise's current Profile placement against the signed receiver partition.
+   * @param {string} enterpriseCode Exact Enterprise from the governed entry.
+   * @param {string} tenant Partition bound by nAuth to the operation.
+   * @returns {Promise<boolean>} Whether Profile confirms the original placement.
+   */
+  redemptionEnterpriseInTenant: async function (enterpriseCode, tenant) {
+    const profile = SERVICE.DefaultEnterpriseProviderService;
+    try {
+      return typeof profile?.resolveEnterpriseTenant === "function" &&
+        await profile.resolveEnterpriseTenant(enterpriseCode) === tenant &&
+        SERVICE.DefaultEnterpriseProviderService === profile;
+    } catch {
+      return false;
+    }
+  },
   /** Resolves deployment fulfillment policy without a merchant identity catalogue. */
-  policy: function () {
-    return (CONFIG.get("digitalCore") || {}).merchantRedemption || {};
+  policy: function (tenant) {
+    return (CONFIG.get("digitalCore", tenant) || {}).merchantRedemption || {};
+  },
+  /**
+   * Validates first adoption against the same exact entries used for signed redemption.
+   * @param {Object} selection Receiver tenant and detached entries presented by nAuth.
+   * @returns {Promise<boolean>} Whether each Enterprise has one outlet decision in its Profile partition.
+   */
+  validateRedemptionEnrollment: async function (selection) {
+    const { tenant, entries } = selection || {};
+    if (typeof tenant !== "string" || !tenant || !Array.isArray(entries) || !entries.length) return false;
+    const enterprises = new Set();
+    for (const entry of entries) {
+      const enterpriseCode = entry?.enterpriseCode;
+      if (!this.validRedemptionEnterprise(enterpriseCode) || enterprises.has(enterpriseCode) ||
+          !this.matchesRedemptionEntry(entry, undefined, enterpriseCode)) return false;
+      enterprises.add(enterpriseCode);
+    }
+    for (const enterpriseCode of enterprises) {
+      if (!await this.redemptionEnterpriseInTenant(enterpriseCode, tenant)) return false;
+    }
+    return true;
+  },
+  /**
+   * Opens and refreshes the private exact-Enterprise approval for one original merchant request.
+   * @param {Object} request Existing routed merchant or customer request with original auth.
+   * @returns {Promise<Object>} The effective outlet requirement, with no record or credential exposed.
+   */
+  redemptionDecision: async function (request) {
+    const policy = () => {
+      const p = this.policy(request?.tenant);
+      return { enabled: p.enabled, outlets: p.storeScope?.enabled, qualified: p.storeScope?.qualified };
+    };
+    const snapshot = () => ({
+      tenant: request?.tenant, tenantCode: request?.tenantCode, enterpriseCode: request?.enterpriseCode,
+      entCode: request?.entCode, authData: request?.authData, authorization: request?.authorization,
+      storeCode: request?.storeCode, payloadStore: request?.payload?.storeCode, queryStore: request?.query?.storeCode,
+    });
+    let admitted = redemptionApprovals.get(request);
+    if (!admitted) {
+      const configured = policy(), signature = structuredClone(snapshot()), approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+      if (![true, null].includes(configured.enabled) || !this.ownsOperationalRuntime() ||
+          typeof signature.tenant !== "string" || !signature.tenant ||
+          !["human", "customer"].includes(signature.authData?.principalType) || signature.authData.isSystem === true ||
+          ![undefined, "access"].includes(signature.authData.tokenType) ||
+          !approvals?.open || !approvals?.assertCurrent) this.fail("Merchant redemption is unavailable");
+      const enterpriseCode = signature.authData.enterpriseCode || signature.authData.entCode;
+      if (!this.validRedemptionEnterprise(enterpriseCode) ||
+          [signature.tenantCode, signature.authData.tenantCode, signature.authData.tenant].some(value =>
+            value !== undefined && value !== signature.tenant) ||
+          [signature.enterpriseCode, signature.entCode, signature.authData.enterpriseCode, signature.authData.entCode]
+            .some(value => value !== undefined && value !== enterpriseCode))
+        this.fail("Merchant redemption is unavailable");
+      const check = () => {
+        if (SERVICE.DefaultRuntimeReceiverApprovalService !== approvals || !this.ownsOperationalRuntime() ||
+            !isDeepStrictEqual(configured, policy()) || !isDeepStrictEqual(signature, snapshot()))
+          this.fail("Merchant redemption authority changed");
+      };
+      admitted = (async () => {
+        const proof = await approvals.open(request, "digitalCore", redemptionScope);
+        check();
+        if (!Array.isArray(proof?.entries)) this.fail("Merchant redemption approval is unavailable");
+        let storeRequired = configured.outlets === true;
+        if (proof.entries.length) {
+          const matches = proof.entries.filter(entry => this.matchesRedemptionEntry(entry, signature.tenant, enterpriseCode));
+          if (matches.length !== 1) this.fail("Merchant redemption approval is unavailable");
+          storeRequired = matches[0].outletPolicy === "STORE_REQUIRED";
+          if (storeRequired && configured.outlets === false) this.fail("Outlet fulfillment is unavailable");
+        } else if (configured.enabled !== true) this.fail("Merchant redemption approval is unavailable");
+        return { storeRequired, check, approvals, proof, tenant: signature.tenant,
+          governedEnterprise: proof.entries.length ? enterpriseCode : undefined };
+      })();
+      redemptionApprovals.set(request, admitted);
+    }
+    const value = await admitted;
+    value.check();
+    if (value.governedEnterprise !== undefined) {
+      if (!await this.redemptionEnterpriseInTenant(value.governedEnterprise, value.tenant))
+        this.fail("Merchant redemption approval is unavailable");
+      value.check();
+    }
+    if (await value.approvals.assertCurrent(value.proof, request, "digitalCore", redemptionScope) !== true)
+      this.fail("Merchant redemption approval is unavailable");
+    value.check();
+    return { storeRequired: value.storeRequired };
+  },
+  /** Checks whether this runtime owns the Operational merchant operation. */
+  ownsOperationalRuntime: function () {
+    return SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") === true &&
+      CONFIG.get("runtimeRole")?.publication === "OPERATIONAL";
   },
   /** Rejects inaccessible merchant actions without leaking coupon secrets. */
   fail: function (message) {
@@ -61,14 +183,14 @@ module.exports = {
   merchantFailureStage: function (error) {
     return error && typeof error === "object" ? merchantFailures.get(error) : undefined;
   },
-  /** Selects Promotion's exact private issuer-to-stock owner, never changes generic enterprise scope. @param {Object} r Original context. @returns {Object|undefined} Selected owner. */
-  delegation: function (r) {
+  /** Selects Promotion's exact private issuer-to-stock owner, never changes generic enterprise scope. @param {Object} r Original context. @returns {Promise<Object|undefined>} Selected owner. */
+  delegation: async function (r) {
     const owner = SERVICE.DefaultPromotionMerchantScopeService;
-    return r.authData?.principalType === "human" && owner?.enabled() ? owner : undefined;
+    return r.authData?.principalType === "human" && await owner?.enabled?.(r) ? owner : undefined;
   },
   /** Admits only the exact token or entitlement for original issuer staff. @param {Object} r Signed staff. @param {Object} selection Exact lookup. @returns {Promise<boolean>} Private admission. */
   admitDelegation: async function (r, selection) {
-    const owner = this.delegation(r);
+    const owner = await this.delegation(r);
     return owner ? owner.admitted(r) || await owner.admit(r, selection) : false;
   },
   /** Dispatches a fixed vendor mutation only within this owner's actual confirmed flow and original phase. Read admission alone is insufficient. @param {Object} r Original in-flight confirmation. @param {string} operation Fixed mutation. @param {Object} args Exact owner arguments. @returns {Promise<Object>} Mutation result. */
@@ -78,7 +200,7 @@ module.exports = {
     if (!session || session.phase !== phases[operation]) this.fail("Confirmed fulfillment phase is required");
     const command = { operation };
     delegatedActions.set(command, { request: r, session, phase: session.phase, operation, args: structuredClone(args) });
-    try { return await this.delegation(r).execute(r, operation, args, command); }
+    try { return await (await this.delegation(r)).execute(r, operation, args, command); }
     finally { delegatedActions.delete(command); }
   },
   /** Recognizes only the unchanged in-flight phase command minted by canonical confirmation. @param {Object} command Private action. @param {Object} r Original staff identity. @param {string} operation Fixed action. @param {Object} args Exact values. @returns {boolean} Admission, never a credential/context. */
@@ -92,7 +214,7 @@ module.exports = {
   },
   /** Validates original unit rights through the exact private handoff when delegated. @param {Object} r Original signed staff. @param {Object} item Purchased entitlement. @param {Object} merchant Current outlet. @returns {Promise<Object>} Promotion validation. */
   validateCoupon: async function (r, item, merchant) {
-    const owner = this.delegation(r);
+    const owner = await this.delegation(r);
     if (owner?.admitted(r)) return owner.execute(r, "validate", { item });
     return SERVICE.DefaultPromotionOperationService.validateMerchantCoupon({ ...r,
       ownerId: item.ownerId, couponCode: item.providerCode, productCode: item.productCode,
@@ -102,7 +224,8 @@ module.exports = {
   },
   /** Claims or redeems only the purchased unit and original persisted target. @param {Object} r Signed context. @param {Object} item Purchased unit. @param {string} operation Fixed lifecycle action. @returns {Promise<Object>} Owner result. */
   fulfillCoupon: async function (r, item, operation) {
-    const owner = this.delegation(r);
+    await this.redemptionDecision(r);
+    const owner = await this.delegation(r);
     if (!["claim", "redeem"].includes(operation)) this.fail("Invalid fulfillment action");
     if (owner?.admitted(r)) return this.delegatedAction(r, operation, { item });
     return SERVICE.DefaultDigitalCommerceEntitlementService[operation]({ ...r, ownerId: item.ownerId,
@@ -110,21 +233,28 @@ module.exports = {
         targetType: "POS", ...(operation === "redeem" ? { fulfillmentStatus: "COMPLETED" } : {}) } });
   },
   /** Reads the exact original receipt with its admitted stock owner. @param {Object} r Original signed context. @param {Object} model Original receipt. @returns {Promise<Object|undefined>} Receipt. */
-  readBoundMerchantReceipt: function (r, model) {
-    const owner = this.delegation(r);
+  readBoundMerchantReceipt: async function (r, model) {
+    await this.redemptionDecision(r);
+    const owner = await this.delegation(r);
     return owner?.admitted(r) ? owner.execute(r, "readReceipt", { model }) :
       this.readMerchantReceipt({ ...r, ownerId: model.ownerId }, model);
   },
   /** Persists only the exact admitted unit receipt, never a generic vendor write. @param {Object} r Original context. @param {Object} model Original receipt. @returns {Promise<Object>} Receipt. */
-  persistBoundMerchantReceipt: function (r, model) {
-    const owner = this.delegation(r);
+  persistBoundMerchantReceipt: async function (r, model) {
+    await this.redemptionDecision(r);
+    const owner = await this.delegation(r);
     return owner?.admitted(r) ? this.delegatedAction(r, "persistReceipt", { model }) :
       this.persistMerchantReceipt({ ...r, ownerId: model.ownerId }, model);
   },
-  /** Resolves Store-owned outlet facts only under explicit qualification; caller strings are never evidence. @param {Object} request Fresh staff context. @param {Object} merchant Canonical issuer. @returns {Promise<Object>} Merchant with optional current outlet. */
+  /** Tests scoped Store read readiness while preserving explicit deployment qualification choices. */
+  storeReadAvailable: function (request, policy) {
+    return policy.qualified === true ||
+      (policy.qualified == null && SERVICE.DefaultStoreMerchantReadService?.isPrepared?.(request) === true);
+  },
+  /** Resolves Store-owned outlet facts through the qualified private read. @param {Object} request Fresh staff context. @param {Object} merchant Canonical issuer. @returns {Promise<Object>} Merchant with optional current outlet. */
   withStore: async function (request, merchant) {
-    const p = this.policy().storeScope || {};
-    if (p.enabled !== true) {
+    const p = this.policy(request.tenant).storeScope || {};
+    if (!(await this.redemptionDecision(request)).storeRequired) {
       if (
         request.storeCode !== undefined ||
         request.payload?.storeCode !== undefined ||
@@ -133,27 +263,31 @@ module.exports = {
         this.fail("Outlet fulfillment is unavailable");
       return merchant;
     }
-    if (p.qualified !== true || !SERVICE.DefaultStoreContextService)
+    if (!this.storeReadAvailable(request, p) || !SERVICE.DefaultStoreContextService)
       this.fail("Outlet fulfillment is unavailable");
     const store = await SERVICE.DefaultStoreContextService.resolveMerchantStore(
       request,
       merchant.enterpriseCode,
     );
+    await this.redemptionDecision(request);
     return { ...merchant, store };
   },
   /** Supplies bounded live authorized Store choices; not a merchant registry or configured fallback. @param {Object} input Signed staff request. @returns {Promise<Object>} Inert outlet selection. */
   workspace: async function (input) {
-    const r = await this.staff(input),
-      p = this.policy().storeScope || {};
-    const presentation = this.policy().presentation,
-      itemEvidence = this.itemEvidenceSelected(),
-      mixedEvidence = itemEvidence && this.nativePricingSelected(),
-      simulated = itemEvidence && CONFIG.get("promotion")?.merchantBenefits?.itemEvidenceMode === "SIMULATION";
+    const r = await this.staff(input), p = this.policy(r.tenant).storeScope || {};
+    const { storeRequired } = await this.redemptionDecision(r);
+    const overrides = this.policy(r.tenant).presentation;
+    if (overrides !== undefined && (!overrides || typeof overrides !== "object" || Array.isArray(overrides)))
+      this.fail("Outlet fulfillment is unavailable");
+    const presentation = { ...workspaceCopy, ...overrides },
+      itemEvidence = this.itemEvidenceSelected(r.tenant),
+      mixedEvidence = itemEvidence && this.nativePricingSelected(r.tenant),
+      simulated = itemEvidence && CONFIG.get("promotion", r.tenant)?.merchantBenefits?.itemEvidenceMode === "SIMULATION";
     const result = {
-      storeRequired: p.enabled === true,
-      storeLabel: this.policy().presentation?.storeLabel,
+      storeRequired,
+      storeLabel: presentation.storeLabel,
       pricedSourceRequired:
-        CONFIG.get("promotion")?.merchantBenefits?.enabled === true,
+        CONFIG.get("promotion", r.tenant)?.merchantBenefits?.enabled === true,
       pricedSourceLabel: mixedEvidence ? (simulated ? presentation?.mixedSimulatedItemSourceLabel : presentation?.mixedItemSourceLabel) :
         simulated ? presentation?.simulatedItemSourceLabel :
         itemEvidence ? presentation?.itemSourceLabel : presentation?.pricedSourceLabel,
@@ -173,9 +307,10 @@ module.exports = {
     )
       this.fail("Priced source presentation is unavailable");
     if (!result.storeRequired) return result;
-    if (p.qualified !== true || !SERVICE.DefaultStoreMerchantReadService?.list)
+    if (!this.storeReadAvailable(r, p) || !SERVICE.DefaultStoreMerchantReadService?.list)
       this.fail("Outlet fulfillment is unavailable");
     result.stores = await SERVICE.DefaultStoreMerchantReadService.list(r);
+    await this.redemptionDecision(r);
     return result;
   },
   /** Resolves trusted enterprise and customer context. */
@@ -185,7 +320,7 @@ module.exports = {
     const bounded = (value) =>
       typeof value === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(value);
     if (
-      !bounded(input.tenant) || !bounded(enterpriseCode) || this.policy().enabled !== true ||
+      !bounded(input.tenant) || !bounded(enterpriseCode) ||
       [input.tenantCode, auth.tenant, auth.tenantCode].some(
         (value) => value !== undefined && (!bounded(value) || value !== input.tenant),
       ) ||
@@ -197,7 +332,7 @@ module.exports = {
       this.fail("Merchant redemption is unavailable");
     if (customer && auth.principalType !== "customer")
       this.fail("Please sign in as a customer");
-    if (SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL")
+    if (!this.ownsOperationalRuntime())
       this.fail("Merchant fulfillment requires operational Commerce");
     return {
       ...input,
@@ -223,7 +358,8 @@ module.exports = {
       if (Array.isArray(v)) return v;
       if (
         !v || typeof v !== "object" ||
-        v.error ||
+        v.error || v.failed === true ||
+        (Object.hasOwn(v, "data") && Object.hasOwn(v, "result")) ||
         v.success === false ||
         v.acknowledged === false ||
         (v.code !== undefined && !/^SUC_/.test(v.code)) ||
@@ -240,7 +376,7 @@ module.exports = {
   /** Reads an entitlement with an optional authenticated customer restriction. */
   entitlement: async function (r, owned) {
     if (!owned && await this.admitDelegation(r, { entitlementCode: r.code }))
-      return this.delegation(r).execute(r, "entitlement");
+      return (await this.delegation(r)).execute(r, "entitlement");
     const items =
       await SERVICE.DefaultDigitalCommerceEntitlementService.listEntitlements(
         r,
@@ -257,7 +393,8 @@ module.exports = {
       /^[A-Za-z0-9_.:-]{1,256}$/.test(value);
     if (
       !item || item.tenant !== r.tenant || item.enterpriseCode !==
-        (this.delegation(r)?.stockEnterprise(r) || r.enterpriseCode) ||
+        ((SERVICE.DefaultPromotionMerchantScopeService?.admitted?.(r) &&
+          SERVICE.DefaultPromotionMerchantScopeService.stockEnterprise(r)) || r.enterpriseCode) ||
       item.providerOwner !== "promotion" ||
       ![item.code, item.providerCode, item.productCode, item.orderCode].every(identity) ||
       typeof item.ownerId !== "string" || !item.ownerId.trim() || item.ownerId !== item.ownerId.trim() ||
@@ -286,8 +423,9 @@ module.exports = {
         await this.admitDelegation(r, { entitlementCode: item.code });
       this.assertEntitlement(r, item);
       stage = "COUPON_READ";
+      const delegation = await this.delegation(r);
       const coupon =
-        this.delegation(r)?.admitted(r) ? await this.delegation(r).execute(r, "coupon", { item }) :
+        delegation?.admitted(r) ? await delegation.execute(r, "coupon", { item }) :
         await SERVICE.DefaultPromotionOperationService.merchantCoupon({
           ...r,
           couponCode: item.providerCode,
@@ -328,6 +466,7 @@ module.exports = {
             type: "enterprise",
             codes: [code],
           },
+          secureTransport: { required: true }, followRedirects: false,
           timeoutMs: 10000,
           maxAttempts: 1,
         });
@@ -340,14 +479,14 @@ module.exports = {
       // Profile filters active references; Enterprise.tenant is its business Tenant relationship.
       if (!enterprise || enterprise.code !== code || enterprise.active === false)
         this.fail("The issuing enterprise is unavailable");
+      const { providerService = ownerDefaults.merchantRedemption.providerService } = this.policy(r.tenant);
+      if (typeof providerService !== "string" || !providerService.trim()) this.fail("Merchant redemption provider is unavailable");
       return {
         code,
         enterpriseCode: code,
         label: typeof enterprise.name === "string" ? enterprise.name : code,
         mode: "MERCHANT_SCREEN",
-        providerService:
-          this.policy().providerService ||
-          "DefaultDigitalCommerceMerchantScreenProviderService",
+        providerService,
         coupon,
         ...(coupon.purchasePolicy?.version === 2 ? { issuerEnterpriseCode: issuerCode, redeemerEnterpriseCode: code } : {}),
       };
@@ -383,14 +522,21 @@ module.exports = {
   },
   /** Applies a revisioned entitlement mutation and rereads authoritative state. */
   update: async function (r, item, patch) {
-    if (this.delegation(r)?.admitted(r))
+    if ((await this.delegation(r))?.admitted(r))
       return this.delegatedAction(r, "update", { item, patch });
     this.assertEntitlement(r, item);
     if (item.revision === Number.MAX_SAFE_INTEGER || item.status !== "ACTIVE" ||
         !["UNCLAIMED", "CLAIMED"].includes(item.claimStatus))
       this.fail("The entitlement is unavailable for a fulfillment instruction");
+    const assertApproval = async () => {
+      if (r.authData?.isSystem !== true) return this.redemptionDecision(r);
+      if (await SERVICE.DefaultPromotionMerchantScopeService?.assertRedemptionWrite?.(r) !== true)
+        this.fail("Original merchant redemption authority is unavailable");
+    };
+    await assertApproval();
     const response = await SERVICE.DefaultDigitalEntitlementService.update({
       ...this.storage(r),
+      options: { recursive: false, skipItemCache: true, upsert: false },
       query: {
         tenant: r.tenant,
         code: item.code,
@@ -401,18 +547,10 @@ module.exports = {
       },
       model: { ...patch, code: item.code, revision: item.revision + 1 },
     });
-    if (
-      !response ||
-      !/^SUC_/.test(response.code || "") ||
-      response.success === false ||
-      response.error ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      response.result?.acknowledged !== true ||
-      response.result?.matchedCount !== 1
-    )
+    if (!isConfirmedGeneratedRevisionUpdate(response))
       this.fail("The entitlement mutation was not confirmed");
     const saved = await this.entitlement({ ...r, code: item.code }, false);
+    await assertApproval();
     if (
       saved.revision !== item.revision + 1 ||
       ["tenant", "enterpriseCode", "ownerId", "providerOwner", "providerCode", "productCode",
@@ -450,15 +588,18 @@ module.exports = {
   },
   /** Preserves the existing customer claim API using only the coupon's issuing enterprise. */
   eligibleMerchants: async function (input) {
-    const r = this.context(input, true),
-      item = await this.entitlement(r, true),
+    const r = this.context(input, true);
+    await this.redemptionDecision(r);
+    const item = await this.entitlement(r, true),
       m = await this.merchant(r, item);
+    await this.redemptionDecision(r);
     return { merchants: [{ code: m.code, label: m.label, mode: m.mode }] };
   },
   /** Retains compatibility for customer claims; Axis can also claim and redeem a presented coupon in one approved operation. */
   claim: async function (input) {
     const r = this.context(input, true),
       key = this.command(r);
+    await this.redemptionDecision(r);
     let item = await this.entitlement(r, true);
     const m = await this.merchant(r, item);
     if (r.payload.merchantCode !== m.code)
@@ -467,8 +608,10 @@ module.exports = {
     if (prior) {
       if (prior.commandKey !== key)
         this.fail("Use the existing claim reference");
-      if (["CLAIMED", "REDEEMED"].includes(item.claimStatus))
+      if (["CLAIMED", "REDEEMED"].includes(item.claimStatus)) {
+        await this.redemptionDecision(r);
         return this.summary(item, m);
+      }
     }
     if (item.status !== "ACTIVE" || item.claimStatus !== "UNCLAIMED")
       this.fail("This coupon is unavailable for claim");
@@ -490,6 +633,7 @@ module.exports = {
           },
         },
       });
+    await this.redemptionDecision(r);
     await SERVICE.DefaultDigitalCommerceEntitlementService.claim({
       ...r,
       payload: {
@@ -498,7 +642,9 @@ module.exports = {
         targetType: "POS",
       },
     });
-    return this.summary(await this.entitlement(r, true), m);
+    const claimed = await this.entitlement(r, true);
+    await this.redemptionDecision(r);
+    return this.summary(claimed, m);
   },
   /** Obtains effective Profile scopes for the current employee and requires the exact merchant operation grant. */
   staff: async function (input) {
@@ -524,6 +670,8 @@ module.exports = {
       !/^Bearer [^\s\u0000-\u001f\u007f]{1,16384}$/i.test(request.authorization)
     )
       this.fail("The employee access token is required");
+    if (redemptionApprovals.has(input)) await this.redemptionDecision(input);
+    await this.redemptionDecision(request);
     const response = await SERVICE.DefaultModuleService.invokeModule({
       local: false,
       moduleName: "profile",
@@ -533,6 +681,7 @@ module.exports = {
       methodName: "GET",
       tenant: request.tenant,
       request: { tenant: request.tenant },
+      secureTransport: { required: true }, followRedirects: false,
       header: {
         Authorization: request.authorization,
         "X-Enterprise-Code": request.enterpriseCode,
@@ -567,7 +716,9 @@ module.exports = {
           this.fail("Merchant scope resolution is unavailable");
       }
     }
-    return { ...request, scopes: structuredClone(value) };
+    if (redemptionApprovals.has(input)) await this.redemptionDecision(input);
+    await this.redemptionDecision(request);
+    return Object.assign(request, { scopes: structuredClone(value) });
   },
   /** Applies explicit deny-over-allow Profile scopes to the merchant's enterprise or business unit. */
   scoped: function (request, merchant) {
@@ -654,19 +805,19 @@ module.exports = {
     return reference;
   },
   /** Checks the selected framework native adapter without imposing its grammar on later external providers. @returns {boolean} */
-  nativePricingSelected: function () {
-    const p = CONFIG.get("promotion")?.merchantBenefits;
+  nativePricingSelected: function (tenant) {
+    const p = CONFIG.get("promotion", tenant)?.merchantBenefits;
     return (
       p?.enabled === true &&
       p.evidenceService === "DefaultPromotionPricedTransactionAdapterService"
     );
   },
   /** Allows ITEM receipt handles only for the selected verified or admitted simulation owner; monetary handles retain their own adapter and binding. @returns {boolean} */
-  itemEvidenceSelected: function () {
-    const p = CONFIG.get("promotion")?.merchantBenefits;
+  itemEvidenceSelected: function (tenant) {
+    const p = CONFIG.get("promotion", tenant)?.merchantBenefits;
     const mode = p?.itemEvidenceMode === undefined ? "VERIFIED" : p.itemEvidenceMode;
     return p?.enabled === true && ((mode === "VERIFIED" && p.qualified === true) ||
-      mode === "SIMULATION" && SERVICE.DefaultPromotionItemBenefitService?.simulationSelected() === true) &&
+      mode === "SIMULATION" && SERVICE.DefaultPromotionItemBenefitService?.simulationSelected(tenant) === true) &&
       /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(p.itemEvidenceService || "") &&
       typeof SERVICE[p.itemEvidenceService]?.evaluate === "function";
   },
@@ -709,7 +860,7 @@ module.exports = {
       const r = await this.staff(input),
         token = r.payload?.couponToken;
       stage = "INPUT";
-      if (this.nativePricingSelected() && !this.itemEvidenceSelected())
+      if (this.nativePricingSelected(r.tenant) && !this.itemEvidenceSelected(r.tenant))
         this.nativeBasketReference(r.payload?.merchantReceiptReference);
       if (
         typeof token !== "string" ||
@@ -720,13 +871,13 @@ module.exports = {
       stage = "ISSUER_ADMISSION";
       const delegated = await this.admitDelegation(r, { token });
       stage = "COUPON";
-      const coupon = delegated ? await this.delegation(r).execute(r, "coupon") :
+      const coupon = delegated ? await (await this.delegation(r)).execute(r, "coupon") :
         await SERVICE.DefaultPromotionOperationService.merchantCoupon({
           ...r,
           couponToken: token,
         });
       stage = "ENTITLEMENT";
-      const items = delegated ? [await this.delegation(r).execute(r, "entitlement")] :
+      const items = delegated ? [await (await this.delegation(r)).execute(r, "entitlement")] :
         await SERVICE.DefaultDigitalCommerceEntitlementService.listEntitlements(
           r,
           { providerOwner: "promotion", providerCode: coupon.code },
@@ -742,12 +893,14 @@ module.exports = {
       stage = "SCOPE";
       if (!this.scoped(r, m))
         this.fail("The issuing enterprise is outside your assigned scope");
-      if (item.claimStatus === "REDEEMED")
+      if (item.claimStatus === "REDEEMED") {
+        await this.redemptionDecision(r);
         return {
           ...this.summary(item, m),
           eligible: false,
           reason: "ALREADY_REDEEMED",
         };
+      }
       stage = "PURCHASE_STATE";
       if (
         item.status !== "ACTIVE" ||
@@ -756,6 +909,7 @@ module.exports = {
         this.fail("The coupon is unavailable for fulfillment");
       stage = "RIGHTS";
       const conditions = await this.validateCoupon(r, item, m);
+      await this.redemptionDecision(r);
       stage = "VALIDATION_BINDING";
       const validationExpiresAt = new Date(Date.now() + 300000).toISOString();
       return {
@@ -783,10 +937,10 @@ module.exports = {
   },
   /** Lists only prior fulfillment requests whose issuing enterprise is within the employee's current Profile scope. */
   queue: async function (input) {
-    if (SERVICE.DefaultPromotionMerchantScopeService?.enabled())
-      return SERVICE.DefaultPromotionMerchantScopeService.queue(input);
-    const r = await this.staff(input),
-      items =
+    const r = await this.staff(input);
+    const delegation = await this.delegation(r);
+    if (delegation) return delegation.queue(r);
+    const items =
         await SERVICE.DefaultDigitalCommerceEntitlementService.listEntitlements(
           r,
           { "evidence.merchantRedemption.code": { $exists: true } },
@@ -801,6 +955,7 @@ module.exports = {
       )
         redemptions.push(this.summary(item, m));
     }
+    await this.redemptionDecision(r);
     return { redemptions };
   },
   /** Inspects the original committed fulfillment receipt without invoking a provider or replaying redemption. @param {Object} input Current staff, entitlement and original command reference. @returns {Promise<Object>} Exact committed receipt evidence or explicitly unconfirmed state. */
@@ -838,11 +993,15 @@ module.exports = {
       ...(marker.pricedBenefit?.sourceStage === "SIMULATED_ITEMS" && marker.pricedBenefit.simulated === true ?
         { simulated: true, deliveryVerified: false, evidenceMode: "SIMULATION" } : {}),
     };
-    if (item.claimStatus !== "REDEEMED") return pending;
+    if (item.claimStatus !== "REDEEMED") {
+      await this.redemptionDecision(r);
+      return pending;
+    }
     const receipt = await this.readBoundMerchantReceipt(
       r,
       this.merchantReceiptModel(r, item, marker, merchant, key),
     );
+    await this.redemptionDecision(r);
     if (!receipt) return pending;
     const fresh = await this.staff(input);
     const current = await this.entitlement(fresh, false);
@@ -862,6 +1021,7 @@ module.exports = {
         JSON.stringify(marker)
     )
       this.fail("Receipt authority changed during inspection");
+    await this.redemptionDecision(r);
     return {
       contractVersion: 1,
       entitlementCode: item.code,
@@ -887,7 +1047,7 @@ module.exports = {
     try {
     r = await this.staff(input);
     const key = this.command(r);
-    if (this.nativePricingSelected() && !this.itemEvidenceSelected())
+    if (this.nativePricingSelected(r.tenant) && !this.itemEvidenceSelected(r.tenant))
       this.nativeBasketReference(r.payload?.merchantReceiptReference);
     this.assertMerchantReceiptOwner();
     let item = await this.entitlement(r, false);
@@ -924,6 +1084,7 @@ module.exports = {
           this.fail(
             "Completed fulfillment receipt is unavailable; inspect the outcome",
           );
+        await this.redemptionDecision(r);
         return this.summary(item, m);
       }
     } else {
@@ -1023,6 +1184,7 @@ module.exports = {
     const priorReceipt = await this.readBoundMerchantReceipt(r, receiptModel);
     if (!priorReceipt) {
       stage = "PROVIDER";
+      await this.redemptionDecision(r);
       const receiptResult = await provider.confirm(
         { ...live, merchant: liveMerchant, entitlement: item },
         marker,
@@ -1055,7 +1217,9 @@ module.exports = {
       if (saved.claimStatus !== "REDEEMED") throw error;
     }
     stage = "READBACK";
-    return this.summary(await this.entitlement(r, false), m);
+    const redeemed = await this.entitlement(r, false);
+    await this.redemptionDecision(r);
+    return this.summary(redeemed, m);
     } catch (error) {
       if (error && typeof error === "object") confirmationFailures.set(error, stage);
       throw error;

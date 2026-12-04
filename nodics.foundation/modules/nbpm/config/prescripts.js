@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nbpm/config/prescripts
- * @description Defines default nbpm configuration used during module startup and layering.
+ * @description Reserves the extension point for bpm pre-start scripts. This file contributes no entries.
  * @layer config
- * @owner nbpm
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner bpm
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

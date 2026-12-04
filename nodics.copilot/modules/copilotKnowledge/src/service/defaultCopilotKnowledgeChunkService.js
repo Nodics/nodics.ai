@@ -12,6 +12,8 @@
 
 const crypto = require('node:crypto');
 
+const settings = require('./defaultCopilotKnowledgeSettingsService');
+
 /** @module copilotKnowledge/src/service/defaultCopilotKnowledgeChunkService @description Creates deterministic bounded text chunks with source provenance for Discovery projection. @layer service @owner copilotKnowledge @override Projects may improve parsing while preserving deterministic digests, bounds, provenance, and security metadata. */
 module.exports = {
     /** Hashes content without retaining it in diagnostics. @param {string} value Content. @returns {string} SHA-256 digest. */
@@ -27,9 +29,8 @@ module.exports = {
     chunk: function (file, source, configuration) {
         const content = String(file.content || '').replace(/\r\n/gu, '\n').trim();
         if (!content) return [];
-        const maximum = Number((configuration || {}).chunkCharacters || 4000);
-        const overlap = Math.min(Number((configuration || {}).chunkOverlapCharacters || 400), Math.floor(maximum / 2));
-        if (!Number.isInteger(maximum) || maximum < 500) throw new Error('COPILOT_KNOWLEDGE_CHUNK_CONFIGURATION_INVALID');
+        const maximum = settings.current().bound('ingestion', 'chunkCharacters', configuration, 500);
+        const overlap = Math.min(settings.current().bound('ingestion', 'chunkOverlapCharacters', configuration, 0), Math.floor(maximum / 2));
         const chunks = [];
         let offset = 0;
         while (offset < content.length) {

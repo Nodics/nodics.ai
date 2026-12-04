@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "redisCache",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "redisCache",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "7caacf54b005e3f204f1c76190bc7f24278416fe1c7d849c86a5dd8ab404b56d",
+      "generatedHashes": {
+        "docs-v001/records/documentation/redisCacheDocumentationNodeData.js": "5f5cdc81cab9ac11abfca806d32ab89286902ba32adea62510ca4419da91fe5b",
+        "docs-v001/records/documentation/redisCacheDocumentationPageData.js": "df55939471949c2c1a98d45864e954022161512af804a5d4fd9984077ce7c437",
+        "docs-v001/records/documentation/redisCacheDocumentationRelease003RouteData.js": "bb9911cd68b0f816b7f51e75501bcad05e3924ac7b496929ed3b8f0ac05da735",
+        "docs-v001/records/documentation/redisCacheDocumentationRelease003ComponentData.js": "dc1acbd9d8e5979e7a865bd602c1792da1686ea62fd539c5cc959a58f1c249ac",
+        "docs-v001/records/documentation/redisCacheDocumentationRelease003PageMetadataData.js": "be3b382e9805e25871e6c49ae9017e765ea185cb9ed23f5e4f668b4f4114c5d0",
+        "docs-v001/records/documentation/redisCacheDocumentationRelease003SearchMetadataData.js": "8435168a95b186798bdea1c2d5362370fb87ac17a0956cef067c78d75f75a908",
+        "docs-v001/records/documentation/redisCacheDocumentationRelease003PublicationStateData.js": "4c0e4698a1a2b9a935c3abecf7bfbd486b94f10861db60e4ccc35a482f7507e0",
+        "docs-v001/headers/100_redisCacheDocumentationRelease003ContentPackHeader.js": "4c9abc9b7af44d855bd84c8af0ec0a86a1b60ac6a1fc7383bf1be46d13468bbf"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

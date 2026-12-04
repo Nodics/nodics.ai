@@ -425,6 +425,7 @@ module.exports = {
           idempotencyKey: command.idempotencyKey,
         },
         request,
+        true,
       );
     const record = {
       ...calculated,

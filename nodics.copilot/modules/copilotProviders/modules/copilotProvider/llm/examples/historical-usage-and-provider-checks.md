@@ -66,8 +66,7 @@ accounting timezone or interval is not a migration of existing journal keys;
 plan those changes with the usage owner before deployment.
 
 Customize business copy through `accounting.presentation`, including history,
-comparison, absence, pagination and evidence labels. Keep accounting and receipt
-capture opt-ins explicit. Deploy backend labels before the stricter Axis parser.
+comparison, absence, pagination and evidence labels. Attributed calls always reserve against the approved budgets. Receipt capture has its own opt-in. Deploy backend labels before the stricter Axis parser.
 GET `/usage` adds `periodOffset`, zero-based `page` and `calls=ALL|UNRESOLVED`.
 It never accepts a tenant override or treats an administrator filter as identity.
 
@@ -77,13 +76,10 @@ It never accepts a tenant override or treats an administrator filter as identity
    adapter. Use the [setup guide](provider-setup-and-verification.md), starting with
    local Ollama. Do not enter credentials or endpoint URLs into conversation text.
 2. Obtain the independent `copilot.provider.check` permission through Profile.
-   Assistant-read permission alone does not authorize a probe. Accounting-enabled
-   deployments also require the current enterprise and user to be eligible for
-   the configured default adapter/profile.
+   The provider checks both the Enterprise and Employee budget assignment and the Enterprise's approved adapter and profile.
 3. Open the full Copilot Workspace and select Check connection. This is explicit:
    loading Workspace or the compact dashboard does not make a provider request.
-4. The backend checks only the effective default adapter/profile, invokes its
-   health method once, and returns a bounded, secret-free status and timestamp.
+4. The backend uses the effective default profile and either its selected adapter or a specifically requested active adapter. It verifies the assignment before calling the health method once and returning a bounded status and timestamp.
    It accepts no submitted URLs, model selectors, prompt or credential fields.
 5. Interpret UP as the adapter's health result, not proof that text generation,
    tool execution, budget settlement or a customer operation will succeed.

@@ -9,10 +9,15 @@
 
  */
 'use strict';
-/** @module profile/test/enterpriseRegistrationIntegrationContract
- * @owner profile @layer test
- * Loads assembled source schemas, routes and controllers. This does not run
- * generated middleware, installed indexes, an HTTP server or a frontend.
+/**
+ * @module profile/test/enterpriseRegistrationIntegrationContract
+ * @description Checks each advertised Enterprise registration command against its assembled Profile route,
+ *   controller and schema.
+ * @layer test
+ * @owner profile
+ * @remarks Loads assembled source schemas, routes and controllers. This does not run generated middleware,
+ *   installed indexes, an HTTP server or a frontend.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -69,9 +74,15 @@ test('employee registration metadata does not alter the existing customer creden
   assert.equal(schemas.user.refSchema.password.propertyName, '_id');
 });
 test('onboarding remains disabled until separate runtime qualification', () => {
-  const p = properties.enterpriseManagement.registration;
+  const bindings = require('../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService');
+  const policy = properties.enterpriseManagement.registration;
+  const p = bindings.resolve({
+    enabled: policy.enabled,
+    inventoryQualified: policy.inventoryQualified,
+    assignmentClaimIndexQualified: policy.assignmentClaimIndexQualified,
+  }, {}, { environmentVariables: {} });
   assert.equal(p.enabled, false); assert.equal(p.inventoryQualified, false);
-  assert.equal(p.assignmentClaimIndexQualified, false); assert.equal(p.requireDistributedRateLimit, true);
+  assert.equal(p.assignmentClaimIndexQualified, false); assert.equal(policy.requireDistributedRateLimit, true);
 });
 test('credential maximum and recovery guidance stay with the existing Profile configuration owner', () => {
   const p = properties.enterpriseManagement.registration;

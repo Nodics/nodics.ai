@@ -9,7 +9,13 @@
 
  */
 
-/** @module discoveryRuntime/nodics @description Declares Discovery runtime lifecycle. @layer module @owner discoveryRuntime */
+/**
+ * @module discoveryRuntime/nodics
+ * @description Declares Discovery runtime lifecycle.
+ * @layer module
+ * @owner discoveryRuntime
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
 module.exports = {
     /** Initializes the module. @param {Object} options Startup options. @returns {Promise<boolean>} Initialization result. */
     init: function (options) { return Promise.resolve(true); },

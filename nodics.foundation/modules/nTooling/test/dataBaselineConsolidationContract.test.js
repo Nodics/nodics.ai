@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/dataBaselineConsolidationContract @description Verifies v001 source folders, versioned receipts and single-owner identity definitions in current manifests. @layer test @owner nTooling */
+/** @module nTooling/test/dataBaselineConsolidationContract @description Verifies v001 source folders, versioned receipts and single-owner identity definitions in current manifests. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -123,6 +125,9 @@ function sourceFiles(directory) {
 test('production release folders match declared manifest versions and every file checksum', () => {
     const found = manifests(root);
     assert(found.length > 20);
+    const baseline = require('../src/service/project/defaultProjectDataManifestService')
+        .validateUnreleasedBaseline({ projectRoot: root });
+    assert.equal(baseline.effects, false);
     for (const file of found) {
         const directory = path.dirname(file), manifest = JSON.parse(fs.readFileSync(file));
         const declaredRoots = new Set(Object.values(manifest.sections || {}).flatMap(section =>
@@ -132,7 +137,10 @@ test('production release folders match declared manifest versions and every file
         for (const section of Object.values(manifest.sections || {})) {
             if (['DATA_RELEASE', 'CONTENT_PACK'].includes(section.kind)) {
                 assert.match(section.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, file + ': numeric semantic release version');
-                assert.notEqual(section.version, '0.0.0', file + ': pinned releases cannot use mutable development receipts');
+                for (const prerequisite of section.prerequisites || []) {
+                    assert.match(prerequisite.checksum, /^[a-f0-9]{64}$/, file + ': prerequisites require exact receipts');
+                    assert.notEqual(prerequisite.version, '0.0.0', file + ': exact prerequisites require a stable version');
+                }
             }
             for (const [relative, checksum] of Object.entries(section.files || section.generatedHashes || {})) {
                 const source = contract.containedPath(directory, relative, 'Declared data file');

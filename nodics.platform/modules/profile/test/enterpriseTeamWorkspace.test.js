@@ -11,9 +11,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseTeamWorkspace
- * @description Injected team workspace projection and scope fixtures; not installed persistence or browser acceptance.
+ * @description Injected team workspace projection and scope fixtures; not installed persistence or browser
+ *   acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

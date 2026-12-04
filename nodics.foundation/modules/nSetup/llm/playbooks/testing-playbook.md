@@ -44,9 +44,9 @@ Nodics supports both single-process and distributed module deployment.
 When behavior crosses module boundaries, test both:
 
 - consolidated mode: many modules in one application server.
-- modular mode: profile, NEMS, cronjob, and other modules run separately and communicate over APIs/events.
+- modular mode: Profile, messaging and CronJob, and other modules run separately and communicate over APIs/events.
 
-Profile often needs to be available before modules that require tenant/enterprise/user context. Event-dependent modules require NEMS/EMS capability when included.
+Profile often needs to be available before modules that require tenant/enterprise/user context. Local listeners use nEvent. A broker-backed message flow additionally requires the selected EMS adapter.
 
 ## Environment-Specific Tests
 
@@ -125,7 +125,7 @@ Search tests should separate framework search contracts from external search-eng
 - indexer tests validate indexer lookup, target-index matching, and dispatch to `indexerInitializerPipeline`.
 - full/integration tests may exercise Elasticsearch/OpenSearch connectivity, real indexing, refresh, health, delete, and distributed topology when the search module and engine are active.
 
-Keep basic Search tests under `modules/nSearch/search/test`. Project modules can add their own search/indexer tests when they contribute module-owned indexes or indexers.
+Keep basic Search tests under `nodics.foundation/modules/nSearch/search/test`. Project modules can add their own search/indexer tests when they contribute module-owned indexes or indexers.
 
 ## Dynamo Tests
 
@@ -133,11 +133,11 @@ Dynamo tests should protect runtime customization without making project behavio
 
 - route contracts own the dynamic class control-plane API surface.
 - controller tests map route params and HTTP bodies into facade requests.
-- service tests validate class snapshot, persisted update body creation, and dynamic operation execution against isolated in-memory runtime classes.
+- service tests validate class snapshots, persisted updates and rejection of generic class invocation. The Framework has no owner-approved generic class operation binding.
 - governance tests validate runtime router/schema activation, preview, rollback, audit, activation policy, activation requests, summaries, and cleanup.
 - full/integration tests may exercise live admin API activation for class, router, schema, pipeline, interceptor, and access-control overrides when the owning modules and tenants are active.
 
-Keep basic Dynamo tests under `modules/nDynamo/test`. Project modules should add their own runtime-customization tests in their later layer when they override or extend framework classes, routers, schemas, pipelines, interceptors, or policies.
+Keep basic Dynamo tests under `nodics.foundation/modules/nDynamo/test`. Project modules should add their own runtime-customization tests in their later layer when they override or extend framework classes, routers, schemas, pipelines, interceptors, or policies.
 
 ## Required Verification By Change Type
 
@@ -146,7 +146,7 @@ Schema/router/generation changes:
 ```bash
 npm run clean
 npm run build
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run test:basic
 ```
 
@@ -160,16 +160,16 @@ npm run test:basic
 Runtime governance changes:
 
 ```bash
-npm run test:dynamo
-npm run test:runtime-overrides
-npm run test:governance
+npm run test:suite -- --suite=dynamo
+npm run test:suite -- --suite=runtime-overrides
+npm run test:suite -- --suite=governance
 npm run test:basic
 ```
 
 Topology changes:
 
 ```bash
-npm run test:config
+npm run test:suite -- --suite=config
 npm run test:topology:consolidated
 npm run test:topology:modular
 npm run test:full
@@ -188,4 +188,4 @@ Startup validation should protect the same rules that production startup depends
 - required modules load before the modules that depend on them.
 - project topology tests come from the active environment configuration, not framework hardcoding.
 
-Use `npm run test:config` as the basic startup contract gate before running long topology tests.
+Use `npm run test:suite -- --suite=config` as the basic startup contract gate before running long topology tests.

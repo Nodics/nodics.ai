@@ -55,3 +55,10 @@ verification. Never rebuild an asset code from a prefix, current creation policy
 or caller candidate. Preserve bounded unique-result, source/verification and
 tenant checks before settlement; rejected replay has no asset. See the saved
 approved-asset section of the review-workspace contract.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteVerification.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

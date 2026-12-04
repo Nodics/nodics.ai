@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation pages. */
+/**
+ * @module domainCommerceCore/data/docs-v001/records/documentation/domainCommerceCoreDocumentationPageData
+ * @owner domainCommerceCore
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation pages. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsPageacceleratorsDomainCommerceSourceMap",

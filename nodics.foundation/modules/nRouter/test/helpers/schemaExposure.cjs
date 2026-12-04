@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module nRouter/test/helpers/schemaExposure @description Tests governed schema route projection with caller-owned schemas and no listeners or persistence. @layer test @owner nRouter */
+/**
+ * @module router/test/helpers/schemaExposure
+ * @description Checks generated Schema API routes, permissions and disablement for the schema entries supplied by an owner suite.
+ * @layer test
+ * @owner router
+ * @override Pass project schema entries with their expected exposure when testing a new module or a configuration override.
+ */
 const assert = require('node:assert/strict');
 const router = require('../../src/service/router/defaultRouterService');
 const definitions = require('../../src/router/routers');

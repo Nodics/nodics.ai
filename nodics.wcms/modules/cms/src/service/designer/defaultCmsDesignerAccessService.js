@@ -19,6 +19,7 @@
  * @override Extend CMS-owned scope checks without granting human principals generic persistence authority.
  */
 const _ = require('lodash');
+const { designerReferenceRowLimit } = require('../../utils/cmsRuntimeSettings');
 const admissionKey = Symbol('cmsDesignerAdmission');
 const catalogOwned = new Set(['DefaultCmsComponentService', 'DefaultCmsComponentLocalizationService',
     'DefaultCmsComponentMediaService', 'DefaultCmsPageTemplateService', 'DefaultCmsTypeCodeService',
@@ -131,9 +132,10 @@ module.exports = {
         const service = SERVICE[serviceName];
         if (!service?.get) this.deny();
         const expected = _.cloneDeep(query);
+        const sentinelPageSize = designerReferenceRowLimit + 1;
         const read = { tenant: context.tenant, authData: _.cloneDeep(request.authData),
             query: _.cloneDeep(query), options: { recursive: false, skipItemCache: true },
-            searchOptions: { limit: 101, pageSize: 101, pageNumber: 1, sort: { versionId: -1 } } };
+            searchOptions: { pageSize: sentinelPageSize, pageNumber: 1, sort: { versionId: -1 } } };
         const response = await service.get(read);
         this.authorize(request, 'cms.backoffice.view');
         // Generated services select a tenant-bound model; their success envelope has no tenant field.
@@ -145,7 +147,7 @@ module.exports = {
             response.errors !== undefined && response.errors !== null &&
                 (!Array.isArray(response.errors) || response.errors.length > 0) ||
             !_.isEqual(response.query, expected) || !Array.isArray(response.result) ||
-            !Number.isSafeInteger(response.count) || response.count < 0 || response.count > 100 ||
+            !Number.isSafeInteger(response.count) || response.count < 0 || response.count > designerReferenceRowLimit ||
             response.result.length !== response.count ||
             response.total !== undefined && response.total !== response.count ||
             [response, ...response.result].some(row => !row ||

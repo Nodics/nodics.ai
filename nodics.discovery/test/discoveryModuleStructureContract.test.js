@@ -15,9 +15,11 @@ const assert = require('node:assert/strict');
 
 /**
  * @module nodics.discovery/test/discoveryModuleStructureContract
- * @description Verifies Discovery is a generic multi-module group and not a Commerce-specific implementation bucket.
+ * @description Verifies Discovery is a generic multi-module group and not a Commerce-specific implementation
+ *   bucket.
  * @layer test
  * @owner nodics.discovery
+ * @override Extend the nodics.discovery test fixtures and expectations when this owner contract changes.
  */
 
 const discovery = require('../package.json');

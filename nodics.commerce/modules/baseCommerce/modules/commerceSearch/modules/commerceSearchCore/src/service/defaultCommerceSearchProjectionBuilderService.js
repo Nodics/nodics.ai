@@ -13,7 +13,13 @@
 
 const crypto = require('node:crypto');
 
-/** @module commerceSearchCore/service/defaultCommerceSearchProjectionBuilderService @description Builds deterministic published Commerce Search rule projections. @layer service @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/service/defaultCommerceSearchProjectionBuilderService
+ * @description Builds deterministic published Commerce Search rule projections.
+ * @layer service
+ * @owner commerceSearchCore
+ * @override A later active module can extend DefaultCommerceSearchProjectionBuilderService through the service loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Initializes the Commerce Search projection builder.
@@ -55,7 +61,7 @@ module.exports = {
         if (!request || !request.tenant || !rule || rule.tenant !== request.tenant || !rule.storeCode) {
             throw new Error('Tenant-scoped Commerce Search rule and Store are required');
         }
-        SERVICE.DefaultCommerceSearchPolicyService.validate(rule);
+        SERVICE.DefaultCommerceSearchPolicyService.validate(rule, request.tenant);
         let projectedAt = request.now ? new Date(request.now) : new Date();
         let source = {
             tenant: rule.tenant,
@@ -69,7 +75,7 @@ module.exports = {
             validTo: rule.validTo === undefined ? undefined : new Date(rule.validTo).toISOString(),
             benefitRef: rule.benefitRef ? structuredClone(rule.benefitRef) : undefined,
             actions: rule.actions.map(this.action),
-            priority: SERVICE.DefaultCommerceSearchPolicyService.priority(rule),
+            priority: SERVICE.DefaultCommerceSearchPolicyService.priority(rule, request.tenant),
             revision: rule.revision
         };
         return Object.assign({}, source, {

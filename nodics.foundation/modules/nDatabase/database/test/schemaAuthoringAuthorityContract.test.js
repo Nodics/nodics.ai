@@ -9,7 +9,13 @@
 
  */
 
-/** @module database/test/schemaAuthoringAuthorityContract @description Protects publication authoring and generic CRUD boundaries. @layer test @owner nDatabase */
+/**
+ * @module database/test/schemaAuthoringAuthorityContract
+ * @description Protects publication authoring and generic CRUD boundaries.
+ * @layer test
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const policy = require('../src/service/schema/defaultSchemaAuthoringPolicyService');

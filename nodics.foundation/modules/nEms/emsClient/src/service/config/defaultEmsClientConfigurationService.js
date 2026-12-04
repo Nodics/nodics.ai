@@ -10,12 +10,14 @@
  */
 
 const _ = require('lodash');
+const pendingConsumerCloses = new WeakMap();
+const pendingClientCloses = new WeakMap();
 
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/service/config/defaultEmsClientConfigurationService
  * @description Implements nEms default ems client configuration service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -31,9 +33,11 @@ module.exports = {
         if (SERVICE.DefaultRuntimeLifecycleService) {
             SERVICE.DefaultRuntimeLifecycleService.registerContributor('emsClientWorkload', {
                 order: 220,
+                ready: () => this.registerConsumers(),
                 drain: () => this.drainConsumers(),
                 shutdown: () => this.closeClients()
             });
+            this.awaitingLifecycleReady = true;
         }
         if (SERVICE.DefaultHealthService) {
             SERVICE.DefaultHealthService.registerReadinessContributor('emsClients', {
@@ -75,27 +79,49 @@ module.exports = {
     getMessagingReadiness: function () {
         let configured = CONFIG.get('emsClient') && CONFIG.get('emsClient').clients || {};
         let required = Object.keys(configured).filter(name => configured[name].enabled);
-        return required.every(name => !!this.emsClients[name]);
+        return required.every(name => !!this.emsClients[name]?.producer && !pendingClientCloses.has(this.emsClients[name]));
     },
 
     /** Stops all active consumers so no new messages are acquired during drain. */
-    drainConsumers: function () {
-        return this.closeConsumers(Object.keys(this.emsConsumers));
+    drainConsumers: async function () {
+        this.stoppingConsumers = true;
+        clearTimeout(this.registrationRetry);
+        this.registrationRetry = undefined;
+        if (this.openingConsumers) await Promise.allSettled([...this.openingConsumers.values()]);
+        return this.closeConsumers(Object.keys(this.emsConsumers)).then(result => {
+            if (result.failed?.length) throw new AggregateError(result.failed, 'Could not drain all messaging consumers');
+            return result;
+        });
     },
 
     /** Closes consumers, publishers, and provider connections during shutdown. */
     closeClients: async function () {
+        this.closingClients = true;
+        if (this.openingClients) await Promise.allSettled([...this.openingClients.values()]);
         await this.drainConsumers();
         await this.closePublishers(Object.keys(this.emsPublishers));
-        let clients = Object.keys(this.emsClients).map(name => this.emsClients[name]);
-        await Promise.all(clients.map(client => {
-            let connection = client.connection;
-            if (connection && typeof connection.disconnect === 'function') return connection.disconnect();
-            if (connection && typeof connection.close === 'function') return connection.close();
-            return true;
+        const results = await Promise.allSettled(Object.entries(this.emsClients).map(async ([name, client]) => {
+            await this.closeRuntimeClient(client);
+            if (this.emsClients[name] === client) delete this.emsClients[name];
         }));
-        this.emsClients = {};
+        const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+        if (failures.length) throw new AggregateError(failures, 'Could not close all messaging clients');
         return true;
+    },
+
+    /** Delegates shutdown to the registered adapter, sharing an in-flight close across lifecycle calls. */
+    closeRuntimeClient: function (client) {
+        if (!pendingClientCloses.has(client)) {
+            const operation = Promise.resolve().then(() => {
+                const handler = SERVICE[client.config.handler];
+                if (typeof handler?.closeClient === 'function') return handler.closeClient(client);
+                const connection = client.connection;
+                if (typeof connection?.disconnect === 'function') return connection.disconnect();
+                if (typeof connection?.close === 'function') return connection.close();
+            }).finally(() => pendingClientCloses.delete(client));
+            pendingClientCloses.set(client, operation);
+        }
+        return pendingClientCloses.get(client);
     },
 
     /**
@@ -155,48 +181,41 @@ module.exports = {
 
      */
 
-    configureEMSClient: function (clientList, clients) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (clientList && clientList.length > 0) {
-                let clientName = clientList.shift();
-                let clientConfig = clients[clientName];
-                if (clientConfig.enabled) {
-                    SERVICE[clientConfig.handler].configureClient(clientConfig).then(client => {
-                        _self.LOG.debug('Successfully established connection for : ' + clientName);
-                        _self.emsClients[clientName] = {
-                            clientName: clientName,
-                            connection: client.connection,
-                            admin: client.admin,
-                            connectionManager: client.connectionManager,
-                            config: clientConfig,
-                            queues: client.queues
-                        };
-                        SERVICE[clientConfig.handler].createProducer(_self.emsClients[clientName], clientConfig.publisherOptions).then(producer => {
-                            _self.emsClients[clientName].producer = producer;
-                            _self.configureEMSClient(clientList, clients).then(success => {
-                                resolve(true);
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    _self.LOG.warn('Client : ' + clientName + ' is not enabled');
-                    _self.configureEMSClient(clientList, clients).then(success => {
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }
-            } else {
-                resolve(true);
+    configureEMSClient: async function (clientList, clients) {
+        for (const name of clientList || []) {
+            const config = clients[name];
+            if (!config.enabled) {
+                this.LOG.warn('Client is disabled: ' + name);
+                continue;
             }
-        });
+            if (this.closingClients) throw new CLASSES.NodicsError('ERR_EMS_00000', 'Messaging runtime is stopping');
+            if (this.emsClients[name]) continue;
+            this.openingClients ??= new Map();
+            if (!this.openingClients.has(name)) {
+                const opening = this.openClient(name, config).finally(() => this.openingClients.delete(name));
+                this.openingClients.set(name, opening);
+            }
+            await this.openingClients.get(name);
+        }
+        return true;
+    },
+
+    /** The selected adapter retains ownership until its producer is ready and the runtime can register it. */
+    openClient: async function (name, config) {
+        const handler = SERVICE[config.handler];
+        const handle = await handler.configureClient(config);
+        if (!handle?.connection) throw new CLASSES.NodicsError('ERR_EMS_00000', 'Messaging provider returned no connection');
+        const client = { ...handle, clientName: name, config };
+        try {
+            client.producer = await handler.createProducer(client, config.publisherOptions);
+            if (!client.producer || this.closingClients) throw new CLASSES.NodicsError('ERR_EMS_00000',
+                'Messaging producer was not admitted during startup');
+            this.emsClients[name] = client;
+        } catch (error) {
+            await this.closeRuntimeClient(client);
+            throw error;
+        }
+        this.LOG.debug('Messaging client is ready: ' + name);
     },
 
     /**
@@ -344,28 +363,24 @@ module.exports = {
      */
 
     registerConsumers: function () {
-        let _self = this;
-        if (NODICS.getServerState() === 'started' && NODICS.getActiveChannel() !== 'test' &&
-            !NODICS.isNTestRunning() && CONFIG.get('event').publishAllActive) {
-            if (!UTILS.isBlank(_self.emsClients)) {
-                let consumers = CONFIG.get('emsClient').consumers;
-                if (consumers && !UTILS.isBlank(consumers)) {
-                    let comsumerList = Object.keys(consumers);
-                    _self.registerConsumer(comsumerList, consumers).then(success => {
-                        //_self.LOG.debug('Consumers has been registered successfully');
-                    }).catch(error => {
-                        //_self.LOG.error('Failed on consumer registration ', error);
-                    });
-                } else {
-                    _self.LOG.warn('There is none client configuration provided');
-                }
+        if (this.stoppingConsumers) return;
+        const state = NODICS.getServerState();
+        if (state !== 'started') {
+            if (!this.awaitingLifecycleReady && !this.registrationRetry && ['starting', 'degraded'].includes(state)) {
+                this.registrationRetry = setTimeout(() => {
+                    this.registrationRetry = undefined;
+                    Promise.resolve(this.registerConsumers()).catch(() => this.LOG.error('Messaging startup could not register all assigned consumers'));
+                }, CONFIG.get('emsClient').processRetrySleepTime);
+                this.registrationRetry?.unref?.();
             }
-        } else {
-            _self.LOG.info('Server is not started yet, hence waiting to register consumers');
-            setTimeout(() => {
-                _self.registerConsumers();
-            }, CONFIG.get('emsClient').processRetrySleepTime);
+            return;
         }
+        clearTimeout(this.registrationRetry);
+        this.registrationRetry = undefined;
+        if (NODICS.getActiveChannel() === 'test' || NODICS.isNTestRunning() || CONFIG.get('event')?.publishAllActive !== true) return;
+        const consumers = CONFIG.get('emsClient').consumers || {};
+        if (!Object.keys(this.emsClients).length || !Object.keys(consumers).length) return;
+        return this.registerConsumer(Object.keys(consumers), consumers);
     },
 
     /**
@@ -382,64 +397,40 @@ module.exports = {
 
      */
 
-    registerConsumer: function (consumerList, consumers) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                if (consumerList && consumerList.length > 0) {
-                    let consumerName = consumerList.shift();
-                    let consumer = consumers[consumerName];
-                    if (_self.emsConsumers[consumerName] && _self.emsConsumers[consumerName].consumer.paused) {
-                        _self.emsConsumers[consumerName].consumer.resume();
-                        resolve(true);
-                    } else {
-                        if (consumer.enabled && consumer.client && _self.emsClients[consumer.client] && (consumer.runOnNode === CONFIG.get('nodeId') || consumer.tempNode === CONFIG.get('nodeId'))) {
-                            if (_self.validateConsumer(consumerName, consumer)) {
-                                let client = _self.emsClients[consumer.client];
-                                consumer.consumerOptions = _.merge(_.merge({}, client.config.consumerOptions || {}), consumer.consumerOptions || {});
-                                consumer.options = _.merge(_.merge({}, client.config.eventOptions || {}), consumer.options || {});
-                                SERVICE[client.config.handler].registerConsumer({
-                                    consumerName: consumerName,
-                                    consumer: consumer,
-                                    client: client
-                                }).then(success => {
-                                    _self.LOG.info('Successfully registered consumer for queue : ' + consumerName);
-                                    _self.emsConsumers[consumerName] = {
-                                        consumer: success,
-                                        config: consumer,
-                                        client: client
-                                    };
-                                    _self.registerConsumer(consumerList, consumers).then(success => {
-                                        resolve(true);
-                                    }).catch(error => {
-                                        reject(error);
-                                    });
-                                }).catch(error => {
-                                    reject(error);
-                                });
-                            } else {
-                                _self.registerConsumer(consumerList, consumers).then(success => {
-                                    resolve(true);
-                                }).catch(error => {
-                                    reject(error);
-                                });
-                            }
-                        } else {
-                            _self.LOG.warn('Consumer: ' + consumerName + ' is not enabled or has invalid client configuration');
-                            _self.registerConsumer(consumerList, consumers).then(success => {
-                                resolve(true);
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }
-                    }
-                } else {
-                    resolve(true);
-                }
-            } catch (error) {
-                reject(error);
+    registerConsumer: async function (consumerList, consumers) {
+        for (const name of consumerList || []) {
+            if (this.stoppingConsumers) throw new CLASSES.NodicsError('ERR_EMS_00000', 'Messaging runtime is draining');
+            const configured = consumers[name];
+            const client = this.emsClients[configured.client];
+            if (!configured.enabled || !client || !this.validateConsumer(name, configured)) continue;
+            const current = this.emsConsumers[name];
+            if (current) {
+                if (current.client !== client) throw new CLASSES.NodicsError('ERR_EMS_00000', 'Close the existing queue registration before changing its client');
+                const adapter = SERVICE[client.config.handler];
+                if (typeof adapter.resumeConsumer === 'function') await adapter.resumeConsumer(name, current.consumer);
+                else if (current.consumer.paused === true) await current.consumer.resume();
+                continue;
             }
-        });
+            this.openingConsumers ??= new Map();
+            if (!this.openingConsumers.has(name)) {
+                const consumer = {
+                    ...configured,
+                    consumerOptions: _.merge({}, client.config.consumerOptions, configured.consumerOptions),
+                    options: _.merge({}, client.config.eventOptions, configured.options)
+                };
+                const opening = Promise.resolve().then(async () => {
+                    if (this.stoppingConsumers) return;
+                    const handle = await SERVICE[client.config.handler].registerConsumer({ consumerName: name, consumer, client });
+                    this.emsConsumers[name] = { consumer: handle, config: consumer, client };
+                    this.LOG.info('Messaging consumer registered for queue ' + name);
+                }).finally(() => this.openingConsumers.delete(name));
+                this.openingConsumers.set(name, opening);
+            }
+            await this.openingConsumers.get(name);
+            if (this.stoppingConsumers) throw new CLASSES.NodicsError('ERR_EMS_00000', 'Messaging runtime is draining');
+            if (this.emsConsumers[name]?.client !== client) throw new CLASSES.NodicsError('ERR_EMS_00000', 'Queue registration has a different client');
+        }
+        return true;
     },
 
     /**
@@ -480,46 +471,28 @@ module.exports = {
 
      */
 
-    closeConsumers: function (consumers) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            let allConsumers = [];
-            let success = [];
-            let failed = [];
-            if (consumers && consumers.length > 0) {
-                consumers.forEach(consumerName => {
-                    try {
-                        if (_self.emsConsumers[consumerName]) {
-                            let consumer = _self.emsConsumers[consumerName];
-                            allConsumers.push(SERVICE[consumer.client.config.handler].closeConsumer(consumerName, consumer));
-                            success.push('Consumer: ' + consumerName + ' has been removed successfully');
-                        } else {
-                            success.push('Consumer: ' + consumerName + ' is not available, or already removed');
-                        }
-                    } catch (error) {
-                        failed.push(error);
-                    }
-                });
-                if (allConsumers.length > 0) {
-                    Promise.all(allConsumers).then(success => {
-                        _self.LOG.info(success);
-                    }).catch(error => {
-                        _self.LOG.error(error);
-                    });
-                }
-                resolve({
-                    success: true,
-                    code: 'SUC_SYS_00000',
-                    result: success,
-                    failed: failed
-                });
-            } else {
-                resolve({
-                    success: true,
-                    code: 'SUC_SYS_00000',
-                    message: 'None consumers are active to close'
-                });
+    closeConsumers: async function (consumers) {
+        if (!consumers?.length) return { success: true, code: 'SUC_SYS_00000', message: 'None consumers are active to close' };
+        const names = [...new Set(consumers)];
+        const results = await Promise.allSettled(names.map(async name => {
+            const record = this.emsConsumers[name];
+            if (!record) return 'Consumer: ' + name + ' is not available, or already removed';
+            if (!pendingConsumerCloses.has(record)) {
+                const operation = Promise.resolve().then(() =>
+                    SERVICE[record.client.config.handler].closeConsumer(name, record)
+                ).finally(() => pendingConsumerCloses.delete(record));
+                pendingConsumerCloses.set(record, operation);
             }
-        });
+            await pendingConsumerCloses.get(record);
+            if (this.emsConsumers[name] === record) delete this.emsConsumers[name];
+            return 'Consumer: ' + name + ' has been removed successfully';
+        }));
+        const failed = results.filter(result => result.status === 'rejected').map(result => result.reason);
+        return {
+            success: failed.length === 0,
+            code: failed.length ? 'ERR_EMS_00000' : 'SUC_SYS_00000',
+            result: results.filter(result => result.status === 'fulfilled').map(result => result.value),
+            failed
+        };
     },
 };

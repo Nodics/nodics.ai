@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "wcms",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 4,
       "components": 4,
       "routes": 4,
-      "releaseChecksum": "41ca42b71fe854ed8951719cc22e1c4365aef72337ed5f4ae2f58425c3f2d711",
+      "releaseChecksum": "5f79072cff57cac387eb56898d2e1ba8c22d0c82b7a6d7d6f745a2df19ba1c75",
       "generatedHashes": {
-        "docs-v001/records/documentation/wcmsDocumentationNodeData.js": "1f45323135993faae3f19fcea1943e53360ecad9f002cc1fecadea265fbc2442",
-        "docs-v001/records/documentation/wcmsDocumentationPageMetadataData.js": "4691c53a60218e814373b801e2bab3c425439dce5c1187e5d6e9b2803e4b86af",
-        "docs-v001/records/documentation/wcmsDocumentationPublicationStateData.js": "ab00560468f27ce976a321ec28e059b41d433eb54e7b2b110af2783ff05435b7",
-        "docs-v001/records/documentation/wcmsDocumentationSearchMetadataData.js": "0f955ee6c457b9247cb33abb55c5b09c0e646cba2c301935ad1a3b1eafa19d3a",
-        "docs-v001/records/documentation/wcmsDocumentationComponentData.js": "3ea43107fcf827cdac803d188d91b3b91e74e5e428130fd2477b22488250765e",
-        "docs-v001/records/documentation/wcmsDocumentationPageData.js": "f310b85cb9eae3bab8d4155c10947db6fc2e48c4bef761186e585c319fab0577",
-        "docs-v001/records/documentation/wcmsDocumentationRouteData.js": "7bb07020d23a83ad7ebcc3ecec77883f080f39703e0faf3a00612df2e9392cf3",
-        "docs-v001/headers/100_wcmsDocumentationContentPackHeader.js": "b2fbf4a2fb6935d89486091d5eacbb93abac2006490ee20316c969259f4a9aa8"
+        "docs-v001/records/documentation/wcmsDocumentationNodeData.js": "34509cc090924387baa07d051c10cd1af87f6fd12c0ba9123e6032cbeac877a4",
+        "docs-v001/records/documentation/wcmsDocumentationPageMetadataData.js": "cf3b959fa416d2df9264e07dec53486fa28975691f78cb1ce5347bf2b662a361",
+        "docs-v001/records/documentation/wcmsDocumentationPublicationStateData.js": "74958bdcef13d71a332de3e2bbb23ca438f30c79fed45df66f13df92af45b948",
+        "docs-v001/records/documentation/wcmsDocumentationSearchMetadataData.js": "7a02c9c47df5216177ff521cfc3c27b2f7f712c5c33263df31d6735b8b99a24e",
+        "docs-v001/records/documentation/wcmsDocumentationComponentData.js": "9356c4ed19f27616fd8ff28c008deca246848499b2d2ea588fe038cfef15b2bc",
+        "docs-v001/records/documentation/wcmsDocumentationPageData.js": "3ca6ca9e29b7ecde7620fd9d421aa64a9ed072cbbae280338ea8b127011c95dd",
+        "docs-v001/records/documentation/wcmsDocumentationRouteData.js": "00c8b8a81024c5dc14757b8525fffe48db36545ecb902ec928d6db673e4a7d87",
+        "docs-v001/headers/100_wcmsDocumentationContentPackHeader.js": "f07b8e31f7b85d9285ab7ed00743c2c52ed5340867a1222251c5697dcca5e5ce"
       },
       "includes": [
         {

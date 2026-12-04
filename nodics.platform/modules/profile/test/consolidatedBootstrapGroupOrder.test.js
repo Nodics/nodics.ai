@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/consolidatedBootstrapGroupOrder @description Exercises consolidated Init header ordering against Profile parent-group governance on an empty installation. @layer test @owner profile */
+/**
+ * @module profile/test/consolidatedBootstrapGroupOrder
+ * @description Exercises consolidated Init header ordering against Profile parent-group governance on an
+ *   empty installation.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -73,7 +80,8 @@ test('successor Init orders module-owned group datasets after their permission a
     }
     assert(installed.get('runtimeConfigAdminUserGroup').permissions.includes('copilot.configuration.admin'));
     assert(!installed.get('employeeUserGroup').permissions.includes('copilot.configuration.admin'));
-    assert.equal(initial.version, '0.0.1');
+    const selected = require('./helpers/identityCatalogueFixture').assertHistoricalRelease('profile:init-v001', manifest.sections['init-v001']);
+    assert.deepEqual({ version: initial.version, checksum: initial.checksum }, selected);
     assert.equal(initial.sourceRoot, 'init-v001');
     assert(!initial.declaredFiles.some(file => file.includes('/records/groups/')));
 });

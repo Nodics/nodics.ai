@@ -24,22 +24,22 @@ module.exports = {
     /** Completes the controller lifecycle. @returns {Promise<boolean>} Initialization result. */
     postInit: function () { return Promise.resolve(true); },
 
-    /** Maps list query parameters and invokes the facade. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Product card response. */
+    /** Maps list query parameters and invokes the facade. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<*>} Product card response. */
     list: function (request, callback) {
         let http = request.httpRequest || {};
         request.query = Object.assign({}, request.query || {}, http.query || {});
         let operation = FACADE.DefaultProductDiscoveryFacade.list(request).then(data => ({ data: data }));
         if (!callback) return operation;
-        operation.then(success => callback(null, success)).catch(error => callback(error));
+        return operation.then(success => callback(null, success), callback);
     },
 
-    /** Maps PDP query and route parameters and invokes the facade. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Product detail response. */
+    /** Maps PDP query and route parameters and invokes the facade. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<*>} Product detail response. */
     detail: function (request, callback) {
         let http = request.httpRequest || {}, params = http.params || {};
         request.productCode = params.productCode || request.productCode;
         request.query = Object.assign({}, request.query || {}, http.query || {});
         let operation = FACADE.DefaultProductDiscoveryFacade.detail(request).then(data => ({ data: data }));
         if (!callback) return operation;
-        operation.then(success => callback(null, success)).catch(error => callback(error));
+        return operation.then(success => callback(null, success), callback);
     }
 };

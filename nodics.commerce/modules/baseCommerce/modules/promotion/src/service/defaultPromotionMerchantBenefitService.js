@@ -14,8 +14,8 @@
 /** @module promotion/service/defaultPromotionMerchantBenefitService @description Validates monetary coupon actions against independently qualified owner-priced evidence, never browser subtotal or display copy. @layer service @owner promotion @override Later Promotion layers supply an owning evidence adapter; retain exact arithmetic, source binding and unsupported-action refusal. */
 module.exports = {
   /** Identifies whether an explicitly enabled owner-priced merchant path is selected. @returns {boolean} Selected flag. */
-  enabled: function () {
-    return CONFIG.get("promotion")?.merchantBenefits?.enabled === true;
+  enabled: function (tenant) {
+    return CONFIG.get("promotion", tenant)?.merchantBenefits?.enabled === true;
   },
   /** Requires bounded exact positive monetary values without number coercion. @param {*} value Declared amount. @param {boolean} zero Allow zero. @returns {string} Canonical amount. */
   amount: function (value, zero = false) {
@@ -60,8 +60,8 @@ module.exports = {
   },
   /** Verifies fixed/percentage/capped monetary benefits from an authoritative priced source. SKU bundles remain refused without their dedicated owning implementation. @param {Object} r Merchant context. @param {Object} campaign Retained campaign. @param {Object} coupon Purchased unit. @returns {Promise<Object|undefined>} Bound validated benefit. */
   validate: async function (r, campaign, coupon) {
-    if (!this.enabled()) return undefined;
-    const p = CONFIG.get("promotion").merchantBenefits,
+    if (!this.enabled(r.tenant)) return undefined;
+    const p = CONFIG.get("promotion", r.tenant).merchantBenefits,
       action = campaign.actions || {},
       conditions = campaign.conditions || {},
       exact = SERVICE.DefaultExactAmountService;
@@ -141,7 +141,8 @@ module.exports = {
           coupon.vendorEnterpriseRef.schemaName !== "enterprise" || coupon.vendorEnterpriseRef.code !== r.enterpriseCode ||
           coupon.enterpriseCode !== r.enterpriseCode))
       throw new CLASSES.NodicsError("ERR_PROMOTION_BENEFIT_UNCONFIRMED");
-    const proof = await SERVICE[p.evidenceService].evaluate({
+    const tenant = r.tenant, source = r.payload?.merchantReceiptReference, evidenceService = p.evidenceService;
+    const proof = await SERVICE[evidenceService].evaluate({
       tenant: r.tenant,
       enterpriseCode: evidenceEnterprise,
       issuerEnterpriseRef: coupon.issuerEnterpriseRef,
@@ -151,10 +152,15 @@ module.exports = {
       promotionCode: coupon.promotionCode,
       promotionRevision: campaign.promotionRevision ?? campaign.revision,
       storeCode: r.storeCode,
-      merchantReceiptReference: r.payload?.merchantReceiptReference,
+      merchantReceiptReference: source,
       benefitTerms: { percent, declared, cap, minimum },
     });
+    const current = CONFIG.get("promotion", tenant)?.merchantBenefits;
     if (
+      r.tenant !== tenant || r.payload?.merchantReceiptReference !== source ||
+      current?.enabled !== true || current.qualified !== true || current.evidenceService !== evidenceService ||
+      proof?.failed === true || proof?.acknowledged === false || proof?.success === false || proof?.error ||
+      (proof?.errors !== undefined && (!Array.isArray(proof.errors) || proof.errors.length)) ||
       proof?.eligible !== true ||
       proof.verified !== true ||
       proof.tenant !== r.tenant ||
@@ -177,7 +183,7 @@ module.exports = {
       );
     if (
       proof.sourceStage === "PRICED_CART" &&
-      (!/^[a-f0-9]{64}$/.test(proof.sourceHash || "") ||
+      (proof.sourceReference !== source || !/^[a-f0-9]{64}$/.test(proof.sourceHash || "") ||
         !Number.isSafeInteger(proof.sourceRevision) ||
         proof.sourceRevision < 0 ||
         !Number.isSafeInteger(proof.storeRevision) ||

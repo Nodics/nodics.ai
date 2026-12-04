@@ -13,8 +13,9 @@
 /**
  * @module database/tooling/installedVersionMigration
  * @description Explicit native-local maintenance command; no startup imports, automatic schema reconciliation or listener lifecycle.
- * @layer tooling
+ * @layer module
  * @owner database
+ * @override Select an installed deployment and exact reviewed database migration through the command arguments.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,7 +39,7 @@ export function parseOptions(args) {
         values[match[1]] = match[2] === undefined ? true : match[2];
     }
     for (const key of ['environment', 'server', 'owner', 'tenant']) {
-        if (!/^[A-Za-z][A-Za-z0-9._-]*$/.test(values[key] || '')) throw new Error('Explicit valid ' + key + ' required');
+        if (typeof values[key] !== 'string' || !/^[A-Za-z][A-Za-z0-9._-]*$/.test(values[key])) throw new Error('Explicit valid ' + key + ' required');
     }
     if (typeof values.schemas !== 'string') throw new Error('Explicit schema list required');
     values.schemas = values.schemas.split(',');
@@ -69,7 +70,40 @@ export function assertLocalConnection(configuration) {
     let uri;
     try { uri = new URL(configuration.URI); } catch { throw new Error('Invalid local maintenance endpoint'); }
     if (uri.protocol !== 'mongodb:' || !['localhost', '127.0.0.1', '[::1]'].includes(uri.hostname) ||
-        !configuration.databaseName) throw new Error('Only explicitly configured native-local MongoDB maintenance is qualified');
+        typeof configuration.databaseName !== 'string' || !configuration.databaseName.trim())
+        throw new Error('Only explicitly configured native-local MongoDB maintenance is qualified');
+    const options = { ...configuration.options };
+    for (const [name, value] of [...uri.searchParams, ...Object.entries(options)]) {
+        const key = name.toLowerCase();
+        if (key === 'proxyhost' || key === 'proxyport' || key === 'loadbalanced' && (value === true || value === 'true'))
+            throw new Error('Native maintenance requires a direct loopback connection');
+        if (key === 'directconnection') {
+            if (value !== true && value !== 'true') throw new Error('Native maintenance requires a direct loopback connection');
+            delete options[name];
+        }
+    }
+    return { ...configuration, options: { ...options, directConnection: true } };
+}
+
+/** Verifies that journal and data use the same provider-qualified physical database before opening the journal. */
+export function maintenanceTarget(configuration, matching) {
+    const channel = assertLocalConnection(configuration.master);
+    const connector = SERVICE[configuration.options.connectionHandler];
+    const provider = SERVICE[configuration.options.installedVersionMigrationService];
+    if (typeof connector?.getTenantEndpointFingerprint !== 'function' || typeof connector.createConnection !== 'function' ||
+        typeof provider?.bindMaintenanceModel !== 'function') throw new Error('Qualified maintenance provider unavailable');
+    const fingerprint = connector.getTenantEndpointFingerprint(channel);
+    if (!/^[a-f0-9]{64}$/.test(fingerprint) || (matching && (matching.fingerprint !== fingerprint ||
+        matching.connector !== connector || matching.provider !== provider)))
+        throw new Error('Cross-database journal qualification required');
+    return { channel, connector, provider, fingerprint };
+}
+
+/** Waits for each original connection close, including when another owner close has failed. */
+export async function closeMaintenanceHandles(handles) {
+    const closed = await Promise.allSettled(handles.map(handle => Promise.resolve().then(() => handle.client.close())));
+    const failures = closed.filter(result => result.status === 'rejected');
+    if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'One or more migration database connections could not close');
 }
 
 /** Loads the selected effective graph without module hooks, listeners, scripts, imports or automatic indexes. */
@@ -97,16 +131,14 @@ export async function run(options) {
     const owner = NODICS.getModule(options.owner);
     if (!owner || !owner.rawSchema) throw new Error('Selected schema owner is not active');
     const handles = [];
+    let operationError;
     try {
-        const open = async moduleName => {
+        const open = async (moduleName, matching) => {
             const config = SERVICE.DefaultDatabaseConfigurationService.getDatabaseConfiguration(moduleName, options.tenant);
-            assertLocalConnection(config.master);
-            const connector = SERVICE[config.options.connectionHandler];
-            const provider = SERVICE[config.options.installedVersionMigrationService];
-            if (!connector || !provider || typeof provider.bindMaintenanceModel !== 'function') throw new Error('Qualified maintenance provider unavailable');
-            const handle = await connector.createConnection(config.master);
+            const target = maintenanceTarget(config, matching);
+            const handle = await target.connector.createConnection(target.channel);
             handles.push(handle);
-            return { config, provider, handle };
+            return { ...target, config, handle };
         };
         const selected = await open(options.owner);
         const provider = selected.provider;
@@ -146,8 +178,7 @@ export async function run(options) {
         }
         const artifact = JSON.parse(fs.readFileSync(planFile, 'utf8'));
         if (artifact.checksum !== options.checksum) throw new Error('Reviewed plan checksum mismatch');
-        const history = await open('import');
-        if (history.config.master.databaseName !== selected.config.master.databaseName) throw new Error('Cross-database journal qualification required');
+        const history = await open('import', selected);
         const historySchema = NODICS.getModule('import').rawSchema.importRun;
         const historyModel = history.provider.bindMaintenanceModel({ connection: history.handle, schema: historySchema,
             scope: { tenant: options.tenant, channel: 'master', schemaName: 'importRun', collection: UTILS.createModelName('importRun'),
@@ -170,8 +201,14 @@ export async function run(options) {
                 executionId: options['source-execution-id'], checksum: options.checksum } : undefined,
             resume: Boolean(recovery), recovery,
             direction: ['rollback', 'compensate'].includes(options.action) ? 'rollback' : 'forward' });
+    } catch (error) {
+        operationError = error;
+        throw error;
     } finally {
-        for (const handle of handles.reverse()) await handle.client.close();
+        try { await closeMaintenanceHandles(handles.reverse()); } catch (error) {
+            if (operationError) throw new AggregateError([operationError, error], 'Migration and database cleanup both failed');
+            throw error;
+        }
     }
 }
 

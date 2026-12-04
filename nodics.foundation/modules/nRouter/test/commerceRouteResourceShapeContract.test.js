@@ -10,9 +10,8 @@
  */
 
 const assert = require('assert');
-const fs = require('fs');
 const path = require('path');
-const { flattenRoutes } = require('./routerContractTestUtils');
+const { routeContractRoot, collectRouterFiles, flattenRoutes } = require('./routerContractTestUtils');
 
 /**
  * @module nRouter/test/commerceRouteResourceShapeContract
@@ -20,44 +19,23 @@ const { flattenRoutes } = require('./routerContractTestUtils');
  * relative to the nRouter generated base URL and do not encode caller audience
  * or UI shell prefixes.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override New commerce modules may add route keys for their own resources or
  * capabilities, but customer, employee, operator, and backoffice access must be
  * represented by security metadata and runtime ownership policy rather than URL
  * prefixes.
  */
 
-const rootPath = path.resolve(process.env.NODICS_HOME || process.cwd());
+const rootPath = routeContractRoot();
 const commerceRoot = path.join(rootPath, 'nodics.commerce');
 const forbiddenAudiencePrefixPattern = /^\/(customer|employee|operator|backoffice)(\/|$)/;
-const ignoredDirectories = new Set(['.git', 'docs', 'generated', 'node_modules']);
-
-function collectRouterFiles(currentPath, files = []) {
-    if (!fs.existsSync(currentPath)) {
-        return files;
-    }
-    fs.readdirSync(currentPath, { withFileTypes: true }).forEach((entry) => {
-        const entryPath = path.join(currentPath, entry.name);
-        if (entry.isDirectory()) {
-            if (!ignoredDirectories.has(entry.name)) {
-                collectRouterFiles(entryPath, files);
-            }
-            return;
-        }
-
-        if ((entry.name === 'routers.js' || entry.name === 'router.js')
-            && entryPath.split(path.sep).includes('src')
-            && entryPath.split(path.sep).includes('router')) {
-            files.push(entryPath);
-        }
-    });
-    return files;
-}
 
 const violations = [];
+let inspectedRoutes = 0;
 collectRouterFiles(commerceRoot).forEach((filePath) => {
     delete require.cache[require.resolve(filePath)];
     flattenRoutes(require(filePath)).forEach((route) => {
+        inspectedRoutes += 1;
         const key = String(route.key || '');
         if (forbiddenAudiencePrefixPattern.test(key)) {
             violations.push(`${path.relative(rootPath, filePath)}: ${String(route.method).toUpperCase()} ${key}`);
@@ -65,5 +43,6 @@ collectRouterFiles(commerceRoot).forEach((filePath) => {
     });
 });
 
+assert(inspectedRoutes > 0, 'No declared Commerce routes found under ' + commerceRoot);
 assert.deepStrictEqual(violations, [], `Commerce route keys must be resource-oriented below /<contextRoot>/<modulePrefix>/<apiVersion>; move audience/client-shell prefixes into auth metadata and ownership policy:\n${violations.join('\n')}`);
 console.log('Commerce route resource-shape contract validated');

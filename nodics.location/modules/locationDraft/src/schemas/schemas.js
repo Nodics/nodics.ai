@@ -12,8 +12,8 @@
 /**
  * @module locationDraft/src/schemas/schemas
  * @description Schema definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer schema
+ * @owner locationDraft
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 

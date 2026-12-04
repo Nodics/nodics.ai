@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module copilotApi/test/copilotCleanupApi.test
+ * @description Checks private physical-erasure commands and their independent Copilot permissions.
+ * @layer test
+ * @owner copilotApi
+ * @override Extend the copilotApi test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies employee cleanup routes, uncached mapping and fresh Core delegation without domain or index writes. */
 "use strict";
 const { test } = require("node:test");
@@ -18,7 +26,11 @@ const controller = require("../src/controller/defaultCopilotController");
 const core = require("../../copilotCore/src/service/defaultCopilotOrchestrationService");
 
 test("physical erasure has independent command grants, private route binding and no-store inspection", async () => {
+  const logger = require('../../../../nodics.foundation/modules/nConfig/src/service/DefaultLoggerService');
+  global.CONFIG = { get: () => ({ requestPrivacy: { qualified: true, captureMode: 'disabled' } }) };
+  global.SERVICE = { DefaultLoggerService: logger };
   for (const [name, permission] of [
+    ["migrationReview", "execute"], ["migrationRetire", "execute"], ["migrationInspect", "read"],
     ["erasureReview", "erase"],
     ["erasureExecute", "erase"],
     ["erasureInspect", "read"],
@@ -26,7 +38,7 @@ test("physical erasure has independent command grants, private route binding and
     const route = routes[name];
     assert.equal(route.permission, "copilot.knowledge.migration." + permission);
     assert.equal(route.secured, true);
-    assert.equal(route.sensitive, true);
+    assert.deepEqual(route.requestPrivacy, { sensitive: true });
     assert.equal(route.cache.enabled, false);
     assert.deepEqual(route.authTokenTypes, ["access"]);
     assert.deepEqual(route.accessGroups, ["employeeUserGroup"]);
@@ -41,7 +53,7 @@ test("physical erasure has independent command grants, private route binding and
         },
       },
     };
-    await controller[route.operation]({
+    const input = {
       tenant: "tenant",
       authData,
       httpRequest: {
@@ -53,7 +65,9 @@ test("physical erasure has independent command grants, private route binding and
           headers[key] = value;
         },
       },
-    });
+    };
+    assert.throws(() => controller[route.operation](input), /capture protection/);
+    await logger.runSensitiveOperation(input, () => controller[route.operation](input));
     assert.equal(headers["Cache-Control"], "no-store");
   }
 });

@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module eWaste/test/eWastePresetDataContract @description Verifies eWaste contributes schema-driven presets without partner runtime ownership. @layer test @owner eWaste */
+/** @module eWaste/test/eWastePresetDataContract @description Verifies eWaste contributes schema-driven presets without partner runtime ownership. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -51,8 +53,11 @@ const codes = function (records) {
     return records.map(function (record) { return record.code; });
 };
 
-assert.strictEqual(properties.eWaste.presetPack.code, 'EWASTE_CORE_PRESETS');
-assert.strictEqual(properties.eWaste.presetPack.targetModule, 'nodics.waste');
+const presets = require(path.join(moduleRoot, 'data/manifest.json')).sections['core-reference'];
+assert.equal(presets.owningDomain, 'waste');
+assert.equal(presets.destinationRole, 'WASTE');
+assert.equal(presets.selectionPolicy, 'EXPLICIT');
+assert(Object.hasOwn(presets.files, 'core-v001/headers/waste/eWastePresetHeader.js'));
 assert.strictEqual(JSON.stringify(properties).includes('acceptedFamilyCodes'), false, 'Family/category/material values must not live in properties');
 assert.strictEqual(properties.wasteSubmission.metadataSuggestion.sizePolicy.version, 'EWASTE_SIZE_POLICY_V1');
 assert.strictEqual(properties.wasteSubmission.metadataSuggestion.sizePolicy.itemTypes.CHARGER, 'SMALL');

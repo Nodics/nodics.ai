@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/customerEligibilityRuleOwnersContract @description Isolated fixtures for current generated Profile facts, real Rules registries, transient lifetime and declarative outcomes; synthetic records are never runtime policy or KYC evidence. @layer test @owner profile */
+/**
+ * @module profile/test/customerEligibilityRuleOwnersContract
+ * @description Isolated fixtures for current generated Profile facts, real Rules registries, transient
+ *   lifetime and declarative outcomes; synthetic records are never runtime policy or KYC evidence.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/customer/defaultCustomerEligibilityRulePropertyService");
@@ -74,7 +81,7 @@ function fixture() {
       Object.entries(request.query).every(([key, value]) => row[key] === value);
     return (
       state.failure || {
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: matches ? [row] : [],
         count: matches ? 1 : 0,
       }
@@ -340,8 +347,8 @@ test("retained consent matches current document, acceptance time and decision re
 test("failed, malformed, duplicate and wrong-placement inventories cannot produce an admitted context", async () => {
   for (const failure of [
     { code: "ERR_DBS", result: [], count: 0 },
-    { code: "SUC_DBS", result: [], count: 1 },
-    { code: "SUC_DBS", result: [{ _id: "same" }, { _id: "same" }], count: 2 },
+    { code: "SUC_FIND_00000", result: [], count: 1 },
+    { code: "SUC_FIND_00000", result: [{ _id: "same" }, { _id: "same" }], count: 2 },
   ]) {
     const f = fixture();
     f.state.failure = failure;

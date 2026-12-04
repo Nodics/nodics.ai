@@ -58,7 +58,7 @@ When importing external data, prefer JSON, CSV, Excel, API push, or scheduled fi
 
 ## Tests
 
-Current module coverage includes common and environment-local smoke tests. Changes to JS import behavior should add focused tests for:
+The [stable record key contract](test/stableRecordKeyContract.test.js) covers the JavaScript import owner. Changes to input processing need coverage for
 
 - missing files and missing output path;
 - trusted file loading and merge behavior;

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module search/test/searchRouteContract
+ * @description Checks generated schema and named-index Search routes against their controller operations and authentication metadata.
+ * @layer test
+ * @owner search
+ * @override Use the router contract helper for additional Search endpoints introduced by a project module.
+ */
+
 const { assertRouteContracts } = require('../../../nRouter/test/routerContractTestUtils');
 const routerConfig = require('../src/router/routers');
 

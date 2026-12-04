@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module product/test/productConsumerReferences @description Exercises exact activated transaction pins with the real Product discovery and retained identity readers. @layer test @owner product */
+/**
+ * @module product/test/productConsumerReferences
+ * @description Exercises exact activated transaction pins with the real Product discovery and retained
+ *   identity readers.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const discovery = require('../src/service/defaultProductDiscoveryService');
 const enrichment = require('../src/service/defaultProductSearchEnrichmentService');
@@ -29,7 +36,7 @@ function fixture(t) {
     global.CONFIG = { get: name => name === 'product' ? { discovery: { activationService: 'Activation' } } : {} };
     global.SERVICE = { Activation: { activeVersions: async () => [row.publicationVersion] },
         DefaultProductSearchEnrichmentService: enrichment,
-        DefaultProductSearchProjectionService: { get: async () => ({ result: [structuredClone(row)] }) } };
+        DefaultProductSearchProjectionService: { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [structuredClone(row)] }) } };
     return { owner, request, row, indexed, calls };
 }
 
@@ -77,11 +84,11 @@ test('incomplete retained identities, oversized selectors and original context d
     const f = fixture(t);
     await assert.rejects(f.owner.consumerReferences(f.request, Array(101).fill({ productCode: 'product' })), /Consumed Product/);
     assert.equal(f.calls.length, 0);
-    SERVICE.DefaultProductSearchProjectionService.get = async () => ({ result: [] });
+    SERVICE.DefaultProductSearchProjectionService.get = async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] });
     await assert.rejects(f.owner.consumerReferences(f.request, [{ productCode: 'product' }]), /incomplete/);
     SERVICE.DefaultProductSearchProjectionService.get = async () => {
         f.request.authData.enterpriseCode = 'foreign';
-        return { result: [structuredClone(f.row)] };
+        return { code: 'SUC_FIND_00000', count: 1, result: [structuredClone(f.row)] };
     };
     await assert.rejects(f.owner.consumerReferences(f.request, [{ productCode: 'product' }]), /Consumed Product/);
 });

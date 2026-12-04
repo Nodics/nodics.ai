@@ -9,14 +9,18 @@
 
  */
 
-/** @module commercialAgreement/acceptance/defaultCommercialAgreementAcceptanceService
+/**
+ * @module commercialAgreement/acceptance/defaultCommercialAgreementAcceptanceService
  * @description Proves reviewed installed agreement history through canonical read-only owner APIs.
- * @layer tooling @owner commercialAgreement
+ * @layer service
+ * @owner commercialAgreement
+ * @override Extend the runner through its existing acceptance inputs and preserve the commercialAgreement
+ *   receiver checks.
  */
 import { pathToFileURL } from 'node:url';
 import properties from '../../../config/properties.js';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'commercialAgreement';
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/;
@@ -26,15 +30,7 @@ const plain = value => value && typeof value === 'object' && !Array.isArray(valu
 
 /** Unwraps bounded owner envelopes and rejects contradictory responses. */
 export function commercialAgreementData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    requireEvidence(plain(value) && value.success !== false && !value.error &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'OWNER_RESPONSE_REFUSED');
-    const hasData = Object.hasOwn(value, 'data'), hasResult = Object.hasOwn(value, 'result');
-    requireEvidence(!(hasData && hasResult), 'OWNER_RESPONSE_AMBIGUOUS');
-    if (!hasData && !hasResult) return value;
-    value = hasData ? value.data : value.result;
-  }
-  requireEvidence(false, 'OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value);
 }
 
 /** Returns one own-property reviewed profile without accepting inherited project values. */
@@ -55,8 +51,7 @@ function selectionOf(options) {
   requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   let url;
   try { url = new URL(options.baseUrl); } catch { requireEvidence(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  requireEvidence(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'LOCAL_HTTP_TARGET_REQUIRED');
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
   const selection = structuredClone(options.selection);
   const keys = ['contractVersion', 'approvalReference', 'tenant', 'enterpriseCode', 'agreements'];
   requireEvidence(plain(selection) && Object.keys(selection).length === keys.length && keys.every(key => Object.hasOwn(selection, key)) &&
@@ -65,7 +60,7 @@ function selectionOf(options) {
   const policy = { ...properties.commercialAgreement.acceptance, ...(options.policy || {}) };
   requireEvidence(plain(policy) && Object.keys(policy).length === 2 && Number.isSafeInteger(policy.requestTimeoutMs) &&
     policy.requestTimeoutMs >= 1 && policy.requestTimeoutMs <= 300000 && Number.isSafeInteger(policy.maximumAgreements) &&
-    policy.maximumAgreements >= 1 && policy.maximumAgreements <= properties.commercialAgreement.maximumPageSize &&
+    policy.maximumAgreements >= 1 && policy.maximumAgreements <= (options.maximumPageSize ?? properties.commercialAgreement.maximumPageSize) &&
     selection.agreements.length <= policy.maximumAgreements,
   'COMMERCIAL_AGREEMENT_ACCEPTANCE_POLICY_REQUIRED');
   const seen = new Set();
@@ -149,15 +144,18 @@ export async function runCommercialAgreementAcceptance(options = {}) {
 /** Resolves the project selection and original signed session for the framework-owned command. */
 export async function runConfiguredCommercialAgreementAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
   const selection = options.selection || selectCommercialAgreementAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }),
+    receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName,
   );
   const raw = context.environment.NODICS_COMMERCIAL_AGREEMENT_TOKEN || '';
   const session = options.session || { authorization: raw.startsWith('Bearer ') ? raw : raw ? 'Bearer ' + raw : '',
     enterpriseCode: selection.enterpriseCode };
   return runCommercialAgreementAcceptance({ ...options, selection, session,
-    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }) });
+    policy: { ...receiver.properties.commercialAgreement?.acceptance, ...options.policy },
+    maximumPageSize: receiver.properties.commercialAgreement?.maximumPageSize,
+    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure') });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -12,6 +12,8 @@
 'use strict';
 
 /** @module loyaltyApi/src/facade/defaultLoyaltyInternalFacade @description Validates internal Loyalty requests and delegates wallet, reservation and reversal operations to their owning services. @layer facade @owner loyaltyApi @override Later modules may extend validation while preserving owning services and stable movement references. */
+const { isCompleteGeneratedFind } = require("../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
     /** Delegates only funding metadata selection to its canonical Wallet owner. */
     auctionFundingSelection: function (request) {
@@ -306,11 +308,13 @@ module.exports = {
         let walletCode = request.walletCode || request.params && request.params.walletCode || request.payload && request.payload.walletCode;
         this.required(walletCode, 'walletCode');
         const operation = this.service('DefaultLoyaltyRewardOperationService');
-        let result = await this.service('DefaultLoyaltyWalletService').get(
-            operation.serviceRequest(request, { query: { code: walletCode }, pageSize: 1 })
-        );
-        let wallet = this.unwrap(result);
-        return Array.isArray(wallet) ? wallet[0] : wallet;
+        const input = operation.serviceRequest(request, { query: { code: walletCode }, pageSize: 2 });
+        input.options = { recursive: false, skipItemCache: true };
+        const receipt = await this.service('DefaultLoyaltyWalletService').get(input);
+        if (!isCompleteGeneratedFind(receipt, 1) || receipt.result.some(row =>
+            row.code !== walletCode || (row.tenant !== undefined && row.tenant !== input.tenant)))
+            throw new Error('Loyalty Wallet lookup was not confirmed');
+        return receipt.result[0];
     },
     /**
      * Forwards reward reservation to Loyalty; the operation requires a stable idempotency key.

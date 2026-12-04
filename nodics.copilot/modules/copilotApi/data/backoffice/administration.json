@@ -1,6 +1,7 @@
 {
   "id": "copilot-administration",
-  "label": "Copilot Settings",
+  "label": "Copilot settings",
+  "help": { "summary": "Manage how people in your organisation can use Copilot and review requested changes." },
   "route": "/copilot/settings",
   "icon": "settings",
   "order": 80,
@@ -11,6 +12,6 @@
   "requiredPermissions": ["copilot.configuration.read"],
   "backendWorkspace": {
     "renderer": "axis.workspace.native", "contractVersion": 1,
-    "workspaceCode": "copilot.administration", "viewCode": "overview", "title": "Copilot Settings"
+    "workspaceCode": "copilot.administration", "viewCode": "overview", "title": "Copilot settings"
   }
 }

@@ -63,9 +63,11 @@ status is not a live provider-health result.
 - If the context projection cannot load, the optional selector is absent and
   requests still use the server's currently authorized default. This does not
   bypass backend group enforcement or grant hidden sources.
-- Configuration and labels belong to their Core/Knowledge owners. Customize
-  `copilot.core.conversationContext` and Workspace attention presentation keys
-  through the normal later-layer configuration mechanism.
+- Core owns the default Axis captions in `data/backoffice/copilotPresentation.json`.
+  Its configuration binds this data before nConfig applies project layers. Customize
+  individual fields through `copilot.core.conversationContext` or
+  `copilot.core.workspace.presentation`. Explicit object replacement follows normal
+  nConfig semantics, including omission of optional labels.
 - Axis renderer customization must preserve inert typed choices, empty-selection
   semantics and scope remounting. Never derive permission from displayed labels.
 

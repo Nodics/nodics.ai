@@ -11,6 +11,9 @@
 
 "use strict";
 
+const { isCompleteGeneratedFind } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { applicationCode, conversationMessageLimit } = require("../utils/utils");
+
 const locationDistance = require("../../../../../../../nodics.location/modules/locationCore/src/service/defaultLocationDistanceService");
 
 /** @module eWaste/service/defaultEWasteJourneyService @description Orchestrates fresh arrival, evidence preparation and confirmation through Waste owners. @layer service @owner eWaste @override Later customer layers may refine policy and guidance through configured values and exported members. */
@@ -19,9 +22,73 @@ module.exports = {
   message: function (request) {
     return SERVICE.DefaultEWasteGuidanceService.message(request);
   },
-  /** Resolves the current project policy. */
-  settings: function () {
-    return this.validateSettings((CONFIG.get("eWaste") || {}).journey || {});
+  /** Resolves the accelerator's technical settings and inherited fallback. */
+  settings: function (tenant) {
+    return this.validateSettings((CONFIG.get("eWaste", tenant) || {}).journey || {});
+  },
+  /** Reads a single canonical application policy, including inactive owner evidence, from the routed tenant. */
+  readPolicy: async function (request) {
+    const owner = SERVICE.DefaultEWasteJourneyPolicyService;
+    if (!owner?.get) return this.policyUnavailable();
+    const { tenant, ...context } = this.store().context(request);
+    const currentCode = () => applicationCode(CONFIG.get("eWaste", tenant));
+    const code = currentCode();
+    const matches = () => currentCode() === code &&
+      [request.tenant, request.tenantCode, request.authData?.tenant, request.authData?.tenantCode]
+        .every(value => value === undefined || value === tenant);
+    if (typeof code !== "string" || !code || !matches()) return this.policyUnavailable();
+    let response;
+    try {
+      response = await owner.get({
+        ...context, tenant, query: { tenant, code },
+        searchOptions: { pageSize: 2, pageNumber: 1 },
+        options: { recursive: false, skipItemCache: true },
+      });
+    } catch {
+      return this.policyUnavailable();
+    }
+    if (!isCompleteGeneratedFind(response, 1) || response.count !== response.result.length || !matches())
+      return this.policyUnavailable();
+    const rows = response.result;
+    if (rows.length && (rows[0].tenant !== tenant || rows[0].code !== code)) return this.policyUnavailable();
+    return rows[0];
+  },
+  /**
+   * Resolves independent photo egress consent from the exact tenant and application journey policy.
+   * @param {Object} request Original routed eWaste request.
+   * @returns {Promise<Object>} Exact tenant, application code and optional boolean decision.
+   */
+  photoMetadataConsent: async function (request) {
+    const tenant = request?.tenant, code = applicationCode(CONFIG.get("eWaste", tenant));
+    if (typeof tenant !== "string" || !tenant || typeof code !== "string" || !code) return this.policyUnavailable();
+    const row = await this.readPolicy(request);
+    if (request.tenant !== tenant || applicationCode(CONFIG.get("eWaste", tenant)) !== code ||
+      (row !== undefined && (row.tenant !== tenant || row.code !== code || row.active !== true)))
+      return this.policyUnavailable();
+    const hasDecision = row && Object.hasOwn(row, "photoMetadataSuggestionEnabled");
+    if (hasDecision && typeof row.photoMetadataSuggestionEnabled !== "boolean") return this.policyUnavailable();
+    return { tenant, applicationCode: code, enabled: hasDecision ? row.photoMetadataSuggestionEnabled : undefined };
+  },
+  /** Reads the exact application policy inside the routed tenant before an arrival or assignment decision. */
+  settingsFor: async function (request) {
+    const row = await this.readPolicy(request);
+    const { arrivalRadiusOverrideMetres, ...defaults } = this.settings(request.tenant);
+    const policy = row?.active === false ? undefined : row;
+    const queue = policy?.reviewAssignment;
+    const adoptedRadius = policy?.arrivalRadiusMetres;
+    if ((adoptedRadius != null && (!Number.isSafeInteger(adoptedRadius) || adoptedRadius < 1)) ||
+        (queue != null && (typeof queue.queueCode !== "string" || !/^[A-Za-z0-9_-]{1,96}$/.test(queue.queueCode) ||
+          typeof queue.label !== "string" || !queue.label.trim() || queue.label.length > 160)))
+      return this.policyUnavailable();
+    return this.validateSettings({
+      ...defaults,
+      arrivalRadiusMetres: arrivalRadiusOverrideMetres ?? adoptedRadius ?? defaults.arrivalRadiusMetres,
+      reviewAssignment: queue == null ? null : { queueCode: queue.queueCode, label: queue.label },
+    });
+  },
+  /** Refuses malformed or unavailable owner data with the existing public error. */
+  policyUnavailable: function () {
+    return this.fail("ERR_EWASTE_JOURNEY_UNAVAILABLE", "The collection journey is temporarily unavailable.");
   },
   /** Validates effective configuration before any arrival decision. */
   validateSettings: function (policy) {
@@ -34,11 +101,8 @@ module.exports = {
       !Number.isInteger(policy.nearestCentreCount) ||
       policy.nearestCentreCount < 3
     )
-      this.fail(
-        "ERR_EWASTE_JOURNEY_UNAVAILABLE",
-        "The collection journey is temporarily unavailable.",
-      );
-    return policy;
+      this.policyUnavailable();
+    return { ...policy, conversationMaximumCharacters: conversationMessageLimit(policy) };
   },
   /** Returns the owning domain facade. */
   domain: function () {
@@ -53,9 +117,9 @@ module.exports = {
     return Date.now();
   },
   /** Validates a device observation without trusting a caller-provided arrival verdict. */
-  position: function (value) {
+  position: function (value, tenant) {
     const p = value || {},
-      policy = this.settings();
+      policy = this.settings(tenant);
     if (
       !Number.isFinite(p.latitude) ||
       Math.abs(p.latitude) > 90 ||
@@ -101,9 +165,25 @@ module.exports = {
   origin: function (request) {
     return request.authData?.eWasteOrigin || { channel: "WEB" };
   },
+  /**
+   * Selects a centre's stored arrival distance or the effective journey default.
+   * @param {Object} centre Current authorised collection centre.
+   * @param {Object} policy Effective journey policy.
+   * @returns {number|null} The distance in metres, or null for an invalid stored value.
+   */
+  arrivalRadius: function (centre, policy) {
+    const distance = centre.arrivalRadiusMetres;
+    if (distance === undefined) return policy.arrivalRadiusMetres;
+    return Number.isSafeInteger(distance) && distance > 0 ? distance : null;
+  },
+  /** Verifies a freshly measured distance against the admitted centre policy. */
+  withinArrivalRadius: function (centre, policy) {
+    const radius = this.arrivalRadius(centre, policy);
+    return radius !== null && Number.isFinite(centre.distanceMetres) && centre.distanceMetres <= radius;
+  },
   /** Obtains live public collection points and their owning Location projection. */
-  centres: async function (request, position) {
-    const result = await this.domain().experience(request);
+  centres: async function (request, position, policy) {
+    const result = await this.domain().experience(request, policy);
     return (result.centres || [])
       .map((centre) => {
         const coordinates = centre.location;
@@ -126,11 +206,10 @@ module.exports = {
   },
   /** Checks location before a submission exists; closing this stage leaves no Waste record. */
   previewArrival: async function (request) {
-    const position = this.position(request.payload.position);
-    const centres = await this.centres(request, position);
-    const nearby = centres.filter(
-      (centre) => centre.distanceMetres <= this.settings().arrivalRadiusMetres,
-    );
+    const position = this.position(request.payload.position, request.tenant);
+    const policy = await this.settingsFor(request);
+    const centres = await this.centres(request, position, policy);
+    const nearby = centres.filter(centre => this.withinArrivalRadius(centre, policy));
     const choice = request.payload.collectionPointCode;
     const selected = choice
       ? nearby.find((centre) => centre.code === choice)
@@ -147,11 +226,11 @@ module.exports = {
       draft: null,
       selectedCentre: selected || null,
       nearbyCentres: nearby,
-      centres: centres.slice(0, this.settings().nearestCentreCount),
+      centres: centres.slice(0, policy.nearestCentreCount),
       policy: {
-        arrivalRadiusMetres: this.settings().arrivalRadiusMetres,
-        maximumPositionAgeMs: this.settings().maximumPositionAgeMs,
-        captureTimeoutMs: this.settings().captureTimeoutMs,
+        arrivalRadiusMetres: selected ? this.arrivalRadius(selected, policy) : policy.arrivalRadiusMetres,
+        maximumPositionAgeMs: policy.maximumPositionAgeMs,
+        captureTimeoutMs: policy.captureTimeoutMs,
       },
       nextAction: selected
         ? "PHOTO"
@@ -168,7 +247,7 @@ module.exports = {
         "ERR_EWASTE_ARRIVAL_REQUIRED",
         "Confirm your arrival before preparing the photo",
       );
-    const position = this.position(request.payload.position);
+    const position = this.position(request.payload.position, request.tenant);
     const prepared = await this.domain().prepareSubmission({
       ...request,
       preparationCentreCode: arrival.selectedCentre.code,
@@ -186,11 +265,10 @@ module.exports = {
   arrival: async function (request) {
     const draft = await this.domain().readDraft(request);
     this.store().revision(draft, request.expectedRevision);
-    const position = this.position(request.payload.position);
-    const centres = await this.centres(request, position);
-    const nearby = centres.filter(
-      (c) => c.distanceMetres <= this.settings().arrivalRadiusMetres,
-    );
+    const position = this.position(request.payload.position, request.tenant);
+    const policy = await this.settingsFor(request);
+    const centres = await this.centres(request, position, policy);
+    const nearby = centres.filter(centre => this.withinArrivalRadius(centre, policy));
     const choice = request.payload.collectionPointCode;
     const selected = choice
       ? nearby.find((c) => c.code === choice)
@@ -200,7 +278,7 @@ module.exports = {
     if (choice && !selected)
       this.fail(
         "ERR_EWASTE_ARRIVAL_REQUIRED",
-        `Choose a collection centre within ${this.settings().arrivalRadiusMetres} metres of your current location.`,
+        "Choose a collection centre within its allowed distance of your current location.",
       );
     const editable = [
       "DRAFT",
@@ -243,12 +321,12 @@ module.exports = {
       nearbyCentres: nearby,
       centres: centres.slice(
         0,
-        Math.max(3, this.settings().nearestCentreCount),
+        Math.max(3, policy.nearestCentreCount),
       ),
       policy: {
-        arrivalRadiusMetres: this.settings().arrivalRadiusMetres,
-        maximumPositionAgeMs: this.settings().maximumPositionAgeMs,
-        captureTimeoutMs: this.settings().captureTimeoutMs,
+        arrivalRadiusMetres: selected ? this.arrivalRadius(selected, policy) : policy.arrivalRadiusMetres,
+        maximumPositionAgeMs: policy.maximumPositionAgeMs,
+        captureTimeoutMs: policy.captureTimeoutMs,
       },
       nextAction: selected
         ? "PHOTO"
@@ -258,7 +336,7 @@ module.exports = {
     };
   },
   /** Revalidates current stored observation against current Location coordinates before evidence/submission. */
-  assertArrival: async function (request, draft) {
+  assertArrival: async function (request, draft, policy) {
     const arrival = draft.metadata && draft.metadata.arrival;
     if (
       !arrival ||
@@ -269,14 +347,15 @@ module.exports = {
         "ERR_EWASTE_ARRIVAL_REQUIRED",
         "Check your location at the collection centre before continuing.",
       );
-    const position = this.position(arrival.position);
-    const centre = (await this.centres(request, position)).find(
+    const position = this.position(arrival.position, request.tenant);
+    const effective = policy ?? await this.settingsFor(request);
+    const centre = (await this.centres(request, position, effective)).find(
       (c) => c.code === arrival.collectionPointCode,
     );
-    if (!centre || centre.distanceMetres > this.settings().arrivalRadiusMetres)
+    if (!centre || !this.withinArrivalRadius(centre, effective))
       this.fail(
         "ERR_EWASTE_ARRIVAL_REQUIRED",
-        `You need to be within ${this.settings().arrivalRadiusMetres} metres of an available collection centre.`,
+        "You need to be within the allowed distance of your selected collection centre.",
       );
     return centre;
   },
@@ -331,9 +410,10 @@ module.exports = {
     )
       return draft;
     this.store().revision(draft, request.expectedRevision);
-    const centre = await this.assertArrival(request, draft);
-    const queue = this.settings().reviewAssignment;
-    const instruction = this.settings().depositInstruction;
+    const policy = await this.settingsFor(request);
+    const centre = await this.assertArrival(request, draft, policy);
+    const queue = policy.reviewAssignment;
+    const instruction = policy.depositInstruction;
     if (typeof instruction !== "string" || !instruction.trim())
       this.fail(
         "ERR_EWASTE_JOURNEY_UNAVAILABLE",

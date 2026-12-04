@@ -38,3 +38,9 @@ Authority-context customization inherits empty `modules`/`schemas` maps and a nu
 common default. Selecting a module with `true` requires an explicit nonempty
 common context; otherwise it is refused. Exact schema declarations remain higher
 priority, and this metadata never replaces Profile permissions or runtime grants.
+
+For an installed Location group, select its active direct members with
+`modules: { 'nodics.location': { includeMembers: true } }` and the runtime's
+explicit common context. A direct `locationSearch: false` retains ordinary
+schema labels for that member. Local activation and permission checks keep their
+existing owners.

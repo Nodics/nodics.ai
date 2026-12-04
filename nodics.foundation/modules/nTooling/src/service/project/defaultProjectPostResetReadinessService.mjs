@@ -15,9 +15,12 @@
  * @description Builds a post-reset readiness evidence report from existing project environment and acceptance configuration.
  * @layer tooling
  * @owner nTooling
+ * @override Select the customer environment and its existing recovery endpoints through the command.
  */
 
 import fs from 'node:fs/promises';
+import { fetchAcceptanceReceiver, parseAcceptanceResponse, unwrapAcceptanceOwnerData } from './defaultProjectAcceptanceService.mjs';
+import toolingProperties from '../../../config/properties.js';
 import path from 'node:path';
 import { readProjectEnvironmentConfiguration, projectEndpointUrl } from './defaultProjectEnvironmentConfigurationService.mjs';
 
@@ -47,10 +50,17 @@ function optionValue(args, name, fallback = '') {
   return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
 }
 
-function safeState(condition, liveRequested = false) {
-  if (condition === true) return 'READY';
-  if (condition === false) return liveRequested ? 'NOT_READY' : 'NEEDS_ATTENTION';
-  return 'SKIPPED';
+/** Read the shared operator options without accepting a credential in process arguments. */
+export function readinessCliOptions(args) {
+  if (args.some(arg => arg === '--access-token' || arg.startsWith('--access-token=')))
+    throw new Error('Use --access-token-file or NODICS_BACKOFFICE_ACCESS_TOKEN for private credentials.');
+  return {
+    live: args.includes('--live'),
+    timeoutMs: Number(optionValue(args, 'timeout-ms', '2000')),
+    accessTokenFile: optionValue(args, 'access-token-file', ''),
+    browserValidationEvidenceFile: optionValue(args, 'browser-validation-evidence-file', ''),
+    clientContractVersion: Number(optionValue(args, 'client-contract-version', '1')),
+  };
 }
 
 function isRecord(value) {
@@ -112,15 +122,15 @@ function normalizeBrowserValidationEvidence(value) {
 function browserValidationSectionState(enabled, evidence) {
   if (!enabled) return 'SKIPPED';
   if (!evidence || evidence.state === 'NOT_RUN') return 'NEEDS_ATTENTION';
-  if (evidence.state === 'PASSED' || evidence.state === 'SKIPPED') return 'READY';
+  if (evidence.state === 'SKIPPED') return 'SKIPPED';
+  if (evidence.state === 'PASSED') return 'READY';
   return 'NOT_READY';
 }
 
 function classifyHttpStatus(status) {
   if (status === 401 || status === 403) return 'UNAUTHORIZED';
   if (status === 404) return 'NOT_CONFIGURED';
-  if (status >= 400) return 'NOT_READY';
-  return 'READY';
+  return 'NOT_READY';
 }
 
 function liveSkipped(reason) {
@@ -167,7 +177,9 @@ function freshnessAdjustedBrowserEvidence(evidence, browserValidation, now = new
     nextAction: 'Rerun local browser validation and refresh readiness evidence.' };
 }
 
-async function fetchJson(url, options = {}) {
+async function fetchBootstrap(platformUrl, options) {
+  const route = '/nodics/backoffice/v0/bootstrap';
+  const url = new URL(route, platformUrl).toString();
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   if (typeof fetchImpl !== 'function') {
     return { ok: false, state: 'UNREACHABLE', url, error: 'fetch unavailable' };
@@ -180,24 +192,29 @@ async function fetchJson(url, options = {}) {
       'x-nodics-client-contract-version': String(options.clientContractVersion || 1),
       ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
     };
-    const response = await fetchImpl(url, {
+    const response = await fetchAcceptanceReceiver(platformUrl, route, {
       method: 'GET',
       headers,
       cache: 'no-store',
       credentials: 'omit',
-      redirect: 'error',
       signal: controller.signal,
-    });
-    const base = { ok: response.ok, status: response.status, state: classifyHttpStatus(response.status), url };
-    if (!response.ok) return base;
+    }, fetchImpl);
+    const base = { ok: false, status: response.status, url };
+    if (!response.ok) return { ...base, state: classifyHttpStatus(response.status) };
     try {
-      const body = await response.json();
-      return { ...base, data: isRecord(body) && isRecord(body.data) ? body.data : body };
-    } catch (error) {
-      return { ...base, ok: false, state: 'NOT_READY', error: `Invalid JSON: ${String(error && error.message || error)}` };
+      const body = await parseAcceptanceResponse(response);
+      if (body?.code !== 'SUC_BOF_00004' || !isRecord(body.data) ||
+          (body.responseCode !== undefined && String(body.responseCode) !== String(response.status)))
+        return { ...base, state: 'NOT_READY' };
+      const data = unwrapAcceptanceOwnerData(body);
+      if (data !== body.data) return { ...base, state: 'NOT_READY' };
+      return { ...base, ok: true, state: 'READY', data };
+    } catch {
+      return { ...base, state: 'NOT_READY', error: 'Invalid BackOffice bootstrap response.' };
     }
   } catch (error) {
-    return { ok: false, state: 'UNREACHABLE', error: error && error.name === 'AbortError' ? 'TIMEOUT' : String(error && error.message || error), url };
+    return { ok: false, state: 'UNREACHABLE', url,
+      error: ['AbortError', 'TimeoutError'].includes(error?.name) ? 'TIMEOUT' : 'Receiver unavailable.' };
   } finally {
     clearTimeout(timeout);
   }
@@ -205,22 +222,23 @@ async function fetchJson(url, options = {}) {
 
 async function authenticatedBackofficeBootstrap(platformUrl, options = {}) {
   if (!options.live) return liveSkipped('Live mode was not requested.');
-  if (!platformUrl) return { ok: false, state: 'NOT_CONFIGURED', reason: 'Platform URL is not available from environment topology.' };
+  if (!platformUrl || process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0')
+    return { ok: false, state: 'NOT_CONFIGURED', reason: 'Platform requires a configured HTTPS listener with certificate verification.' };
   let accessToken = '';
   try {
     accessToken = await readAccessToken(options);
-  } catch (error) {
-    return { ok: false, state: 'NOT_CONFIGURED', reason: `Access token file is unreadable: ${String(error && error.message || error)}` };
+  } catch {
+    return { ok: false, state: 'NOT_CONFIGURED', reason: 'The private access token file is unreadable.' };
   }
   if (!accessToken) {
     return {
       ok: false,
       state: 'NOT_CONFIGURED',
-      reason: 'No BackOffice access token supplied. Use --access-token, --access-token-file, or NODICS_BACKOFFICE_ACCESS_TOKEN.',
+      reason: 'No BackOffice access token supplied. Use --access-token-file or NODICS_BACKOFFICE_ACCESS_TOKEN.',
       url: new URL('/nodics/backoffice/v0/bootstrap', platformUrl).toString(),
     };
   }
-  return fetchJson(new URL('/nodics/backoffice/v0/bootstrap', platformUrl).toString(), {
+  return fetchBootstrap(platformUrl, {
     ...options,
     accessToken,
     clientContractVersion: options.clientContractVersion || 1,
@@ -232,7 +250,7 @@ function runtimeEvidence(configuration) {
     server: runtime.server || runtime.code,
     role: runtime.role,
     label: runtime.label,
-    endpoint: runtime.port ? `http://${runtime.host || 'localhost'}:${String(runtime.port)}` : undefined,
+    endpoint: deriveRuntimeUrl(configuration, runtime.server || runtime.code),
     state: runtime.enabled === false ? 'SKIPPED' : 'EXPECTED',
   }));
 }
@@ -258,9 +276,9 @@ function derivePublicationProfiles(configuration) {
     .filter(Boolean);
 }
 
-function deriveRuntimeUrl(configuration, selector) {
+function deriveRuntimeUrl(configuration, selector, address = 'runtime') {
   try {
-    return projectEndpointUrl(configuration, selector);
+    return projectEndpointUrl(configuration, selector, 'backends', address);
   } catch (error) {
     return undefined;
   }
@@ -298,12 +316,13 @@ function summarizeModuleConnections(modules) {
   if (!isRecord(modules)) return { moduleCount: 0, runtimeCount: 0, offlineCount: 0, modules: [] };
   const summaries = Object.entries(modules).map(([moduleName, entries]) => {
     const connections = safeArray(entries);
-    const offline = connections.filter(entry => isRecord(entry) && !['ACTIVE', 'READY', 'ONLINE'].includes(String(entry.state || '').toUpperCase()));
+    const offline = connections.filter(entry => !isRecord(entry) || !entry.server ||
+      !['UP', 'ACTIVE', 'READY', 'ONLINE'].includes(String(entry.state || '').toUpperCase()));
     return {
       moduleName,
       runtimeCount: connections.length,
-      offlineCount: offline.length,
-      servers: connections.map(entry => isRecord(entry) ? entry.server || entry.instanceId : undefined).filter(Boolean),
+      offlineCount: connections.length ? offline.length : 1,
+      servers: connections.map(entry => entry?.server).filter(Boolean),
     };
   });
   return {
@@ -319,8 +338,8 @@ function summarizeApplicationProfiles(profiles) {
   const statuses = items.map(item => isRecord(item) ? String(item.readiness || item.status || 'CONFIGURED') : 'CONFIGURED');
   return {
     total: items.length,
-    ready: statuses.filter(status => ['READY', 'ONLINE_READY', 'CONFIGURED'].includes(status)).length,
-    pending: statuses.filter(status => !['READY', 'ONLINE_READY', 'CONFIGURED'].includes(status)).length,
+    ready: statuses.filter(status => ['READY', 'ONLINE_READY'].includes(status)).length,
+    pending: statuses.filter(status => !['READY', 'ONLINE_READY'].includes(status)).length,
     profiles: items.map(item => isRecord(item) ? {
       code: item.code,
       title: item.title,
@@ -385,7 +404,8 @@ function exitCodeForSummary(summary) {
 export async function buildPostResetReadinessReport(projectRoot, environmentCode = '', options = {}) {
   const configuration = readProjectEnvironmentConfiguration(projectRoot, environmentCode);
   const live = options.live === true;
-  const platformUrl = deriveRuntimeUrl(configuration, configuration.acceptance?.functionalJourney?.runtimes?.platform || { role: 'PLATFORM' });
+  const platformUrl = deriveRuntimeUrl(configuration, configuration.acceptance?.functionalJourney?.runtimes?.platform ||
+    toolingProperties.tooling.acceptance.functionalJourney.runtimes.platform, live ? 'secure' : 'runtime');
   const browserValidationEnabled = configuration.acceptance?.browserValidation?.enabled === true;
   const browserValidationEvidenceFile = browserValidationEvidencePath(projectRoot, configuration, options);
   const browserValidationEvidenceSource = options.browserValidationEvidence ||
@@ -426,12 +446,16 @@ export async function buildPostResetReadinessReport(projectRoot, environmentCode
   const bootstrapState = live
     ? (liveBootstrap.ok ? (startupValidation?.state === 'READY' ? 'READY' : 'NOT_READY') : liveBootstrap.state)
     : 'NEEDS_ATTENTION';
-  const runtimeState = runtimes.length
-    ? stateFromLive(safeState(!live || liveBootstrap.state === 'SKIPPED' || liveBootstrap.ok, live), liveBootstrap, moduleConnections.runtimeCount > 0 && moduleConnections.offlineCount === 0)
-    : 'FAILED';
-  const registryState = liveBootstrap.ok && moduleConnections.runtimeCount > 0 && moduleConnections.offlineCount === 0 ? 'READY' : stateFromLive('NEEDS_ATTENTION', liveBootstrap, false);
+  const expectedRuntimes = runtimes.filter(runtime => runtime.state === 'EXPECTED');
+  const observedServers = new Set(moduleConnections.modules.flatMap(module => module.servers));
+  const registryReady = moduleConnections.runtimeCount > 0 && moduleConnections.offlineCount === 0;
+  let runtimeState = 'SKIPPED';
+  if (!runtimes.length) runtimeState = 'FAILED';
+  else if (live && expectedRuntimes.length) runtimeState = stateFromLive('NOT_READY', liveBootstrap,
+    registryReady && expectedRuntimes.every(runtime => observedServers.has(runtime.server)));
+  const registryState = stateFromLive(live ? 'NOT_READY' : 'NEEDS_ATTENTION', liveBootstrap, registryReady);
   const applicationState = liveBootstrap.ok && applications.total > 0 && applications.pending === 0 ? 'READY' : stateFromLive('NEEDS_ATTENTION', liveBootstrap, false);
-  const documentationState = liveBootstrap.ok && documentation.total > 0 && documentation.actionRequired === 0 ? 'READY' : stateFromLive('NEEDS_ATTENTION', liveBootstrap, false);
+  const documentationState = liveBootstrap.ok && documentation.total > 0 && documentation.onlineReady === documentation.total ? 'READY' : stateFromLive('NEEDS_ATTENTION', liveBootstrap, false);
   const sections = [
     section('bootstrap', 'Bootstrap and admin access', bootstrapState,
       live ? 'Authenticated BackOffice bootstrap and startup validation were evaluated.' : 'Verify startupValidation bootstrapChecks and default-risk acknowledgements in Axis.',
@@ -539,14 +563,7 @@ async function main() {
   const args = process.argv.slice(2);
   const projectRoot = process.env.NODICS_PROJECT_ROOT || process.env.NODICS_HOME || process.cwd();
   const environmentCode = optionValue(args, 'environment', optionValue(args, 'env', ''));
-  const report = await buildPostResetReadinessReport(projectRoot, environmentCode, {
-    live: args.includes('--live'),
-    timeoutMs: Number(optionValue(args, 'timeout-ms', '2000')),
-    accessToken: optionValue(args, 'access-token', ''),
-    accessTokenFile: optionValue(args, 'access-token-file', ''),
-    browserValidationEvidenceFile: optionValue(args, 'browser-validation-evidence-file', ''),
-    clientContractVersion: Number(optionValue(args, 'client-contract-version', '1')),
-  });
+  const report = await buildPostResetReadinessReport(projectRoot, environmentCode, readinessCliOptions(args));
   if (args.includes('--json')) console.log(JSON.stringify(report, null, 2));
   else console.log(formatPostResetReadinessReport(report));
   process.exitCode = report.exitCode;

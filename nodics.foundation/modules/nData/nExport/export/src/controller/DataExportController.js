@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nExport/export/src/controller/DataExportController
  * @description Exposes request handlers for nExport data export orchestration operations.
  * @layer controller
- * @owner nExport
+ * @owner export
  * @override Project modules may override export orchestration through later active modules while preserving media-owned generated-file delivery.
  */
 module.exports = {
@@ -26,7 +26,7 @@ module.exports = {
      */
     workspace: function (request, callback) {
         const result = FACADE.DataExportFacade.workspace(request);
-        if (callback) result.then(value => callback(null, value)).catch(callback);
+        if (callback) return result.then(value => callback(null, value), callback);
         else return result;
     },
 
@@ -50,11 +50,7 @@ module.exports = {
             request.export.query = request.export.query || request.httpRequest.query || {};
         }
         if (callback) {
-            FACADE.DataExportFacade.export(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DataExportFacade.export(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DataExportFacade.export(request);
         }
@@ -76,11 +72,7 @@ module.exports = {
 
     history: function (request, callback) {
         if (callback) {
-            FACADE.DataExportFacade.history(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DataExportFacade.history(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DataExportFacade.history(request);
         }

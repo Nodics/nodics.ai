@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module profile/test/profileReferenceReadContract.test
+ * @description Checks scoped Profile reference reads, controller mapping and customized owner behavior.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const service = require('../src/service/identity/defaultProfileReferenceService');
@@ -47,9 +55,41 @@ const request = extra => ({ tenant: 'tenant-a', authData: auth, payload: { type:
     await assert.rejects(service.read(request()), /unavailable/);
     response = { code: 'SUC_FIND_00000', result: [{ code: 'OTHER', addressLine1: 'private' }] };
     assert.deepEqual((await service.read(request())).result, []);
+    assert.deepEqual(calls[0].searchOptions, { pageSize: 2, pageNumber: 1 });
+    for (const unsafe of [
+        { result: [{ code: 'REF_1' }, { code: 'REF_1' }] },
+        { result: [{ code: 'REF_1' }], count: 2 }
+    ]) {
+        response = { code: 'SUC_FIND_00000', ...unsafe };
+        await assert.rejects(service.read(request()), { code: 'ERR_PRFL_00003' });
+    }
     const customized = { ...service, settings: () => ({ ...settings, maximumCodes: 1 }), project: record => ({ code: record.code }) };
     await assert.rejects(customized.read(request({ payload: { type: 'address', codes: ['A', 'B'] } })));
     response = { code: 'SUC_FIND_00000', result: [{ code: 'REF_1', addressLine1: 'Street' }] };
     assert.deepEqual((await customized.read(request())).result, [{ code: 'REF_1' }]);
+    const scoped = structuredClone(settings);
+    scoped.maximumCodes = 1;
+    scoped.types.address.fields = ['code'];
+    global.CONFIG = { get: (_key, tenant) => tenant === auth.tenant ? scoped : settings };
+    const start = calls.length;
+    await assert.rejects(controller.read({ tenant: auth.tenant, authData: auth,
+        httpRequest: { body: { type: 'address', codes: ['A', 'B'] } } }), { code: 'ERR_PRFL_00003' });
+    assert.equal(calls.length, start);
+    assert.deepEqual((await service.read(request())).result, [{ code: 'REF_1' }]);
+    for (const change of [{ permission: 'other.permission' }, { serviceName: 'DefaultEnterpriseService' }, { fields: ['name'] }]) {
+        const original = scoped.types.address;
+        scoped.types.address = { ...original, ...change };
+        await assert.rejects(service.read(request()), { code: 'ERR_AUTH_00003' });
+        scoped.types.address = original;
+    }
+    assert.equal(calls.length, start + 1);
+    const restoreOwner = owner.get;
+    owner.get = async input => {
+        const result = await restoreOwner(input);
+        scoped.types.address.fields = [];
+        return result;
+    };
+    await assert.rejects(service.read(request()), { code: 'ERR_AUTH_00003' });
+    owner.get = restoreOwner;
     console.log('Profile scoped reference read contract passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

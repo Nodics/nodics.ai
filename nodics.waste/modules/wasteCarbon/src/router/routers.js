@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteCarbon/router @description Owner routes with service-or-native-Platform-Admin mutations and self-scoped read admission. @owner wasteCarbon @layer router */
+/**
+ * @module wasteCarbon/router
+ * @description Owner routes with service-or-native-Platform-Admin mutations and self-scoped read admission.
+ * @owner wasteCarbon
+ * @layer router
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
     "wasteCarbon": {
         "internal": {

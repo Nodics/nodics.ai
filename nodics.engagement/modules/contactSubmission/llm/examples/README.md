@@ -4,7 +4,7 @@
 
 A project may add a contact reason and routing rule through layered configuration while the original submission and audit evidence remain Engagement-owned.
 
-If no reason rule matches, intake uses the configured fallback queue/team and default SLA. If Process is unavailable, the contact remains accepted and its handoff reference enters `RETRY_PENDING`.
+If no reason rule matches, intake uses the configured fallback queue/team and default SLA. With no adapter at dispatch, the accepted contact has a deferred `PENDING` handoff and zero attempts. If a supplied adapter fails, the handoff records one attempt, the error code and `RETRY_PENDING`. Recovery reads the due handoff in the same tenant.
 
 ## Rejected shortcut
 

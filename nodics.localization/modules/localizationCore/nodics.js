@@ -13,7 +13,7 @@
  * @module localizationCore
  * @description Generated Nodics lifecycle entrypoint for localizationCore.
  * @layer module
- * @owner generated
+ * @owner localizationCore
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

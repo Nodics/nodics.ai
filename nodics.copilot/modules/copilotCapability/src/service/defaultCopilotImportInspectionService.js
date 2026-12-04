@@ -9,6 +9,7 @@
 
  */
 "use strict";
+const { isCopilotModuleTarget } = require("../../../copilotCore/src/utils/utils");
 
 /**
  * @module copilotCapability/service/DefaultCopilotImportInspectionService
@@ -90,7 +91,7 @@ module.exports = {
         permission: "import.history.view",
         scope: "historyDataTypes",
         method: "GET",
-        path: "/run/history?limit=25",
+        path: "/run/history",
         requiresCode: false,
         kind: "HISTORY",
         reference: "dataType",
@@ -164,12 +165,7 @@ module.exports = {
         "copilot.data.query",
       ) ||
       !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(settings.connectionName || "") ||
-      !/^[A-Z][A-Z0-9_]{0,63}$/.test(
-        settings.targetAuthority?.runtimeRole || "",
-      ) ||
-      Object.keys(settings.targetAuthority || {}).some(
-        (key) => key !== "runtimeRole",
-      ) ||
+      !isCopilotModuleTarget(settings.targetAuthority) ||
       !Number.isInteger(settings.maximumRows) ||
       settings.maximumRows < 1 ||
       settings.maximumRows > 25 ||
@@ -469,6 +465,8 @@ module.exports = {
       targetAuthority: binding.targetAuthority,
       tenant: binding.tenant,
       local: false,
+      secureTransport: { required: true },
+      followRedirects: false,
       methodName: binding.operation.method,
       apiVersion: "v0",
       maxAttempts: 1,
@@ -478,6 +476,9 @@ module.exports = {
           ? encodeURIComponent(validated.code) +
             (binding.operation.suffix || "")
           : ""),
+      ...(binding.operation.kind === "HISTORY"
+        ? { params: new URLSearchParams({ limit: "25" }) }
+        : {}),
       header: binding.header,
       ...(binding.operation.kind === "PREFLIGHT"
         ? { requestBody: { releaseCodes: [validated.code] } }

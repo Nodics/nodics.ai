@@ -10,4 +10,17 @@
  */
 
 /** @module rulesApi/nodics @description Declares the Rules API capability lifecycle. @layer module @owner rulesApi @override Later active modules may extend behavior through standard Nodics layering. */
-module.exports = { init: function (options) { return Promise.resolve(true); }, postInit: function (options) { return Promise.resolve(true); } };
+module.exports = {
+    /**
+     * Acknowledges initialization of rulesApi without performing startup work.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function (options) { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of rulesApi without performing startup work.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function (options) { return Promise.resolve(true); }
+};

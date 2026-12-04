@@ -11,6 +11,7 @@
 
 "use strict";
 
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require('node:util');
 
@@ -34,6 +35,8 @@ const { isDeepStrictEqual } = require('node:util');
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const configuration = require("../utils/configuration");
 module.exports = {
   /** Unwraps a standard result envelope while preserving raw provider values. */
   unwrap: function (response) {
@@ -58,38 +61,47 @@ module.exports = {
     const now = new Date();
     return Object.assign({ active: true, created: now, updated: now }, model);
   },
-  /** Requires successful generated evidence, without accepting fabricated local results. @param {Object} response Owner envelope. @returns {void} Evidence or rejection. */
-  assertPersistence: function (response) {
-    if (
-      !response ||
-      !/^SUC_/.test(response.code || "") ||
-      response.success === false ||
-      response.error ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length))
-    )
-      throw new Error("Digital persistence was not confirmed");
+  /** Requires the receipt for the dispatched generated operation and checks the original inserted identity. */
+  assertPersistence: function (response, operation = response?.code, recordCode) {
+    const confirmed = operation === 'SUC_FIND_00000' ? isCompleteGeneratedFind(response, 1) :
+      operation === 'SUC_UPD_00000' ? isConfirmedGeneratedRevisionUpdate(response) :
+      operation === 'SUC_SAVE_00000' && typeof confirmedGeneratedInsertRow(response)?.code === 'string' &&
+        (recordCode === undefined || response.result.code === recordCode);
+    if (!confirmed) throw new Error("Digital persistence was not confirmed");
   },
   /** Reads a bounded uncached owner result. @param {Object} service Generated owner. @param {Object} request Context. @param {Object} query Scoped selectors. @returns {Promise<Array>} Authoritative rows. */
   readRecords: async function (service, request, query) {
     if (!service?.get)
       throw new Error("Digital persistence owner is unavailable");
+    const tenant = request.tenant, expected = structuredClone(query);
+    const matchesTenant = () => [request.tenant, request.tenantCode, request.authData?.tenant, request.authData?.tenantCode].every(value => value === undefined || value === tenant);
+    if (!tenant || expected.tenant !== tenant || !matchesTenant())
+      throw new Error("Digital persistence scope changed");
     const response = await service.get({
-      tenant: request.tenant,
+      tenant,
       authData: this.serviceAuthData(request),
-      query,
+      query: structuredClone(expected),
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 101 },
     });
-    this.assertPersistence(response);
-    const rows = this.unwrap(response);
-    if (!Array.isArray(rows) && !rows?.code)
-      throw new Error("Digital owner returned an invalid record result");
-    if (Array.isArray(rows) && rows.length > 100)
-      throw new Error(
-        "Digital owner result exceeds the complete-read bound; use a qualified paginated owner",
-      );
-    return Array.isArray(rows) ? rows : [rows];
+    if (!isCompleteGeneratedFind(response, 100) || response.count !== response.result.length)
+      throw new Error("Digital owner result exceeds the complete-read bound or is unconfirmed");
+    const matches = (row, key, selected) => {
+      const value = key.split(".").reduce((part, field) => part?.[field], row);
+      if (selected && typeof selected === "object" && Object.keys(selected).length === 1 &&
+          typeof selected.$exists === "boolean") return (value !== undefined) === selected.$exists;
+      return value === selected;
+    };
+    if (request.tenant !== tenant || !matchesTenant() || response.result.some(row => !Object.entries(expected).every(([key, selected]) => matches(row, key, selected))))
+      throw new Error("Digital owner result changed scope");
+    return response.result;
+  },
+  /** nDatabase stamps creation and modification times. Keep business evidence independent for exact readback. */
+  writeEvidence: function (model) {
+    const intended = structuredClone(model);
+    delete intended.created;
+    delete intended.updated;
+    return intended;
   },
   /** Verifies persisted intended values, including normalized date evidence. @param {Object} saved Saved row. @param {Object} model Intended patch. @returns {void} Matching evidence or rejection. */
   assertSaved: function (saved, model) {
@@ -107,6 +119,9 @@ module.exports = {
   save: async function (service, request, model) {
     if (!service?.save || !service.get)
       throw new Error("Digital persistence owner is unavailable");
+    if (!model?.code || model.tenant !== request.tenant ||
+        (request.enterpriseCode !== undefined && model.enterpriseCode !== request.enterpriseCode))
+      throw new Error("Digital persistence scope changed");
     const query = {
       code: model.code,
       tenant: request.tenant,
@@ -144,13 +159,15 @@ module.exports = {
       this.assertSaved(existing[0], immutable);
       return existing[0];
     }
-    const intended = this.persistenceModel(model);
+    const submitted = this.persistenceModel(model);
+    const intended = this.writeEvidence(submitted);
     this.assertPersistence(
       await service.save({
         tenant: request.tenant,
         authData: this.serviceAuthData(request),
-        model: intended,
-      }),
+        options: { insertOnly: true },
+        model: structuredClone(submitted),
+      }), "SUC_SAVE_00000", intended.code,
     );
     const rows = await this.readRecords(service, request, query);
     if (rows.length !== 1)
@@ -166,11 +183,13 @@ module.exports = {
       existing.revision < 0
     )
       throw new Error("Revisioned digital persistence owner is required");
-    const model = Object.assign({}, patch, {
-      code: existing.code,
-      revision: existing.revision + 1,
-      updated: new Date(),
-    });
+    const readback = { tenant: request.tenant, code: existing.code,
+      ...(request.enterpriseCode ? { enterpriseCode: request.enterpriseCode } : {}) };
+    if ((patch.tenant !== undefined && patch.tenant !== readback.tenant) ||
+        (patch.enterpriseCode !== undefined && patch.enterpriseCode !== existing.enterpriseCode))
+      throw new Error("Digital persistence scope changed");
+    const submitted = { ...patch, code: existing.code, revision: existing.revision + 1, updated: new Date() };
+    const intended = this.writeEvidence(submitted);
     const query = {
       tenant: request.tenant,
       code: existing.code,
@@ -180,28 +199,24 @@ module.exports = {
     if (existing.claimStatus !== undefined)
       query.claimStatus = existing.claimStatus;
     if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
+    if (existing.tenant !== request.tenant || (request.enterpriseCode !== undefined && existing.enterpriseCode !== request.enterpriseCode) ||
+        [request.tenantCode, request.authData?.tenant, request.authData?.tenantCode].some(value => value !== undefined && value !== request.tenant))
+      throw new Error("Digital persistence scope changed");
     const response = await service.update({
       tenant: request.tenant,
       authData: this.serviceAuthData(request),
-      query,
-      model,
+      query: structuredClone(query),
+      options: { upsert: false },
+      model: structuredClone(submitted),
     });
-    this.assertPersistence(response);
-    if (
-      response.result?.acknowledged !== true ||
-      response.result?.matchedCount !== 1
-    )
-      throw new Error("Digital lifecycle write lost its revision");
-    const rows = await this.readRecords(service, request, {
-      tenant: request.tenant,
-      code: existing.code,
-      ...(request.enterpriseCode
-        ? { enterpriseCode: request.enterpriseCode }
-        : {}),
-    });
+    if (!isConfirmedGeneratedRevisionUpdate(response))
+      throw new Error("Digital lifecycle write lost its revision or was not confirmed");
+    if (request.enterpriseCode !== readback.enterpriseCode)
+      throw new Error("Digital persistence scope changed");
+    const rows = await this.readRecords(service, request, readback);
     if (rows.length !== 1)
       throw new Error("Digital lifecycle identity is missing or ambiguous");
-    this.assertSaved(rows[0], model);
+    this.assertSaved(rows[0], intended);
     return rows[0];
   },
   /** Reads entitlement records. @param {Object} request Request. @param {Object} query Query. @returns {Promise<Array>} Entitlements. */
@@ -356,7 +371,7 @@ module.exports = {
   /** Records delivery evidence and updates entitlements when generated services exist. @param {Object} request Request. @param {Object} order Order. @param {Array} deliveries Provider delivery units. @returns {Promise<Array>} Delivery records. */
   recordDeliveries: async function (request, order, deliveries) {
     const records = [];
-    const maximum = (CONFIG.get("digitalCore") || {})
+    const maximum = (CONFIG.get("digitalCore", request.tenant) || {})
       .maximumCouponUnitsPerCheckout;
     if (
       !Number.isSafeInteger(maximum) ||
@@ -456,7 +471,7 @@ module.exports = {
   couponWindow: function (record) {
     const policy = record.purchasePolicy;
     if (policy?.version === 2) {
-      const offer = SERVICE.DefaultCouponOfferService.validate(policy.couponOffer);
+      const offer = SERVICE.DefaultCouponOfferService.normalizeOffer(policy.couponOffer);
       if (!isDeepStrictEqual(policy.finality, { refundable: false, transferable: false, singleUse: true }) ||
           !Number.isFinite(Date.parse(policy.purchasedAt)) ||
           new Date(record.purchasedAt || record.soldAt).getTime() !== Date.parse(policy.purchasedAt)) this.refuseReveal();
@@ -554,23 +569,19 @@ module.exports = {
    * evidence checks described above.
    */
   freshCouponOwner: async function (r, policy, permission = 'commerce.digital.own.reveal') {
-    const auth = r.authData, p = CONFIG.get('digitalCore')?.couponAccess?.profile;
+    const auth = r.authData, p = CONFIG.get('digitalCore', r.tenant)?.couponAccess?.profile;
     const authorization = r.authorization || r.httpRequest?.headers?.authorization || r.httpRequest?.headers?.Authorization;
     const security = SERVICE.DefaultSecuredRequestPipelineService;
-    if (!authorization || !auth.loginId || !p?.connectionName || (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+    if (!authorization || !auth.loginId || !configuration.optionalPeer(p) || (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
         !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0 || p.timeoutMilliseconds > 60000) this.refuseReveal();
     const snapshot = structuredClone({ auth, tenant: r.tenant, enterpriseCode: r.enterpriseCode, ownerId: r.ownerId, payload: r.payload, p });
-    let value = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: 'profile', connectionName: p.connectionName,
+    const response = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: 'profile', connectionName: p.connectionName,
       targetAuthority: p.targetAuthority, tenant: r.tenant, request: { tenant: r.tenant }, methodName: 'GET',
       apiName: auth.principalType === 'human' ? '/identity/scopes/me' : '/customer/identity',
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: authorization, 'X-Enterprise-Code': r.enterpriseCode }, timeoutMs: p.timeoutMilliseconds, maxAttempts: 1 });
-    for (let n = 0; n < 8 && value; n++) {
-      if (value.error || value.success === false || value.acknowledged === false || /^ERR_/.test(value.code || '') ||
-          value.errors && (!Array.isArray(value.errors) || value.errors.length)) this.refuseReveal();
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else break;
-    }
+    const value = confirmedModuleResponsePayload(response, 8);
+    if (!value) this.refuseReveal();
     let ownerRef;
     if (auth.principalType === 'human') {
       if (value?.principalCode !== auth.loginId || !Array.isArray(value.scopes) || !Array.isArray(value.deniedScopes)) this.refuseReveal();
@@ -583,7 +594,7 @@ module.exports = {
       ownerRef = { type: 'CUSTOMER', code: value.customer.code };
     }
     if (!isDeepStrictEqual(snapshot, { auth: r.authData, tenant: r.tenant, enterpriseCode: r.enterpriseCode, ownerId: r.ownerId,
-        payload: r.payload, p: CONFIG.get('digitalCore')?.couponAccess?.profile }) ||
+        payload: r.payload, p: CONFIG.get('digitalCore', r.tenant)?.couponAccess?.profile }) ||
         authorization !== (r.authorization || r.httpRequest?.headers?.authorization || r.httpRequest?.headers?.Authorization) ||
         !security.isPermissionGranted(permission, security.getGrantedPermissions(r), {}) ||
         policy && (policy.version !== 2 || !isDeepStrictEqual(policy.originalOwnerRef, ownerRef))) this.refuseReveal();
@@ -611,7 +622,7 @@ module.exports = {
    * ownership. Every returned row is revalidated before projection or merchant narrowing.
    */
   ownedCustomerCoupons: async function (r, selectors = {}) {
-    const maximum = CONFIG.get('digitalCore')?.couponAccess?.maximumOwnEntitlements;
+    const maximum = CONFIG.get('digitalCore', r.tenant)?.couponAccess?.maximumOwnEntitlements;
     const allowed = ['code', 'orderCode', 'status'];
     if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 1000 ||
         r.authData?.principalType !== 'customer' || r.ownerRef?.type !== 'CUSTOMER' || r.ownerRef.code !== r.ownerId ||
@@ -646,7 +657,7 @@ module.exports = {
    * evidence checks described above.
    */
   ownedEnterpriseCoupons: async function (r, code) {
-    const maximum = CONFIG.get('digitalCore')?.couponAccess?.maximumOwnEntitlements;
+    const maximum = CONFIG.get('digitalCore', r.tenant)?.couponAccess?.maximumOwnEntitlements;
     if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 1000) this.refuseReveal();
     if (r.authData?.principalType !== 'human' || r.ownerId !== r.enterpriseCode ||
         code !== undefined && (typeof code !== 'string' || !/^[A-Za-z0-9_.:@-]{1,192}$/.test(code))) this.refuseReveal();
@@ -654,7 +665,7 @@ module.exports = {
     const result = await SERVICE.DefaultDigitalCommerceCouponAcquisitionService.rows('DefaultDigitalEntitlementService', r,
       { ownerId: r.ownerId, participantEnterpriseCode: r.enterpriseCode, 'ownerRef.type': 'ENTERPRISE', 'ownerRef.code': r.ownerId,
         ...(code ? { code } : {}) }, code ? 2 : maximum + 1);
-    if (maximum !== CONFIG.get('digitalCore')?.couponAccess?.maximumOwnEntitlements ||
+    if (maximum !== CONFIG.get('digitalCore', r.tenant)?.couponAccess?.maximumOwnEntitlements ||
         result.count !== result.result.length || result.result.length > (code ? 1 : maximum) ||
         new Set(result.result.map(e => e.code)).size !== result.result.length ||
         !isDeepStrictEqual(original, { authData: r.authData, tenant: r.tenant, enterpriseCode: r.enterpriseCode, ownerId: r.ownerId, payload: r.payload })) this.refuseReveal();
@@ -744,9 +755,9 @@ module.exports = {
   couponReadContext: async function (input) {
     const r = await this.revealContext(input);
     const code = r.entitlementCode || r.payload.entitlementCode;
-    const rows = r.authData.principalType === 'human'
-      ? await this.ownedEnterpriseCoupons(r, code)
-      : await this.ownedCustomerCoupons(r, { code });
+    const rows = await (r.authData.principalType === 'human'
+      ? this.ownedEnterpriseCoupons(r, code)
+      : this.ownedCustomerCoupons(r, { code })).catch(() => this.refuseReveal());
     if (!code || rows.length !== 1 || r.couponCode && r.couponCode !== rows[0].providerCode) this.refuseReveal();
     const scoped = { ...r, participantEnterpriseCode: r.enterpriseCode, enterpriseCode: rows[0].enterpriseCode };
     SERVICE.DefaultLoggerService.inheritRequestPrivacy(scoped, r);

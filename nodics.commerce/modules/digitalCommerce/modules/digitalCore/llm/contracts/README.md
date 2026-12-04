@@ -24,15 +24,14 @@ Checkout/owner interface, retained Product/asset/locale binding, original captur
 and saved evidence, compensation boundaries, disabled defaults and test limits.
 The referenced eWaste contract owns domain settlement and the sequence diagram;
 the coupon paths below remain separate and unchanged.
-Its [original-sale refund section](persisted-digital-ownership.md#original-sale-refund)
-describes the exact reviewed one-asset path through Order approval, Waste locks,
-original seller earning and original Payment refund. Missing retained policy or
-onward transfer remains manual review; generic entitlement policy does not grant it.
+Completed Circa certificate and bundle sales are final. Historical refund records
+remain available for reconciliation. Checkout can resume an interrupted purchase
+using its original settlement evidence. See [completed sales and historical refund evidence](persisted-digital-ownership.md#completed-sales-and-historical-refund-evidence).
 
 ## Secure Purchased Coupon Reveal
 
-The private, non-cacheable customer route requires COMMERCE, signed customer
-access, current `commerce.digital.own.reveal` and exact tenant/enterprise/owner.
+The private, non-cacheable customer route requires a local Digital owner in
+the OPERATIONAL publication context, signed customer access, current `commerce.digital.own.reveal` and exact tenant/enterprise/owner.
 Every revealContext entry awaits fresh Profile ownership. The canonical customer
 code is distinct from the unchanged signed principal; a supplied owner must match
 Profile's code, never an actor alias. Re-entering through Promotion preserves
@@ -92,6 +91,11 @@ single-match status/revision/claim-state CAS. Missing owners no longer fabricate
 success. Deterministic save replay compares immutable purchase identity and retains
 existing lifecycle state; installed uniqueness/partial-write acceptance remains open.
 Original sale time is required, never replaced by a local creation timestamp.
+Generated persistence owns the base `created` and `updated` timestamps. It may stamp
+them during save or update. Keep the intended Digital patch separate from the
+submitted model and compare every business field, including revision and exact
+purchase, fulfillment or revocation milliseconds, against the fresh scoped readback.
+A storage timestamp advancing during a successful write preserves its business receipt.
 Purchase-derived validTo and validated plain-text purchaseTerms are customer-safe
 DTOs; private policy/source proof is not exposed.
 
@@ -127,7 +131,7 @@ Retained refund windows/request types are checked during preview and before lock
 an unprepared entitlement. Missing retained refund policy requires manual review;
 legacy entitlements retain legacy policy. Generic provenance guards, full identity
 uniqueness, split-runtime races, original payment provider qualification and
-configured business terms remain open. New fixtures are authored, not executed.
+configured business terms remain open.
 
 Refund preview, preparation and completion each require a complete bounded
 purchase-unit multiset: aggregate repeated-product order entries, unique
@@ -156,7 +160,7 @@ configuration bodies. Required parameters: purchaseReference/nextStep; purchase
 also requires offerName/validUntil. Refund text must never be emitted for pending
 or uncertain payment reversal. See Communication's template-resource contract.
 
-Digital Core follows `nodics.commerce/llm/contracts/digital-commerce-and-coupon-marketplace-contract.md`.
+The [original marketplace design](../../../../../../llm/contracts/digital-commerce-and-coupon-marketplace-contract.md#reconciliation-with-the-implementation) maps its proposal to the current Digital and Promotion owners.
 
 See [merchant redemption](merchant-redemption-contract.md) for customer claim,
 scoped employee confirmation, provider verification and recovery.
@@ -176,7 +180,7 @@ entitlement in the current tenant. Validate the entire supplied batch before
 writing delivery records. Missing/ambiguous/revoked/cross-owner records reject;
 never fabricate fallback entitlement references or delivery times. This evidence
 hardening alone does not establish purchase/refund notification qualification or certify
-payment completion. New negative fixtures are authored but not executed.
+payment completion.
 
 ## Digital Cart Availability
 
@@ -226,3 +230,35 @@ copying pinned lookup or checkout mutation methods. Product's
 the shared override alongside the Cart suite below.
 Run `test/digitalCartAvailabilityContract.test.js` with the Cart, Promotion and
 Digital suites; fixtures do not prove installed financial or reveal acceptance.
+
+## Activation routing
+
+couponReminderWorkflow and couponReminderTrigger use Workflow; couponReminderSchedule uses Cronjob. The existing
+backofficeFunctionalModuleActivationData contribution declares the logical receiver,
+with no fixed runtime name and no change to release eligibility. Missing/ambiguous
+placement remains unresolved; the consuming runtime may select an actual target
+through its existing keyed package override. Owner registration supplies package
+facts before a routing-only descriptor can participate. Original permissions,
+tenant/destination checks, source checksums, lifecycle and receipt guards remain
+independent. See nService's Optional release projection contract and its
+activationDataRouting.test.js for default, override, replica and refusal coverage.
+
+## Receiver contribution defaults
+
+digitalCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.digitalCore.accessDefinitions` and `data.dataReleases.contributionDefaults.digitalCore.processDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.

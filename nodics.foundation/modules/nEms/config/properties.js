@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nEms/config/properties
- * @description Defines default nEms configuration used during module startup and layering.
+ * @description Reserves the extension point for nEms property defaults. This file contributes no entries.
  * @layer config
  * @owner nEms
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 module.exports = {
 

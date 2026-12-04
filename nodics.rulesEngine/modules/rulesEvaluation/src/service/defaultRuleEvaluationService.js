@@ -11,9 +11,19 @@
 
 'use strict';
 
+const evaluationBounds = require('../utils/utils');
+
 const crypto = require('node:crypto');
 
-/** @module rulesEvaluation/src/service/defaultRuleEvaluationService @description Evaluates a complete immutable rule-set snapshot into deterministic generic outcomes and explainable score-band evidence. @layer service @owner rulesEvaluation */
+const { ruleNumber } = require('../../../rulesCore/src/utils/utils');
+
+/**
+ * @module rulesEvaluation/src/service/defaultRuleEvaluationService
+ * @description Evaluates a complete immutable rule-set snapshot into deterministic generic outcomes and explainable score-band evidence.
+ * @layer service
+ * @owner rulesEvaluation
+ * @override A later active module can extend DefaultRuleEvaluationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements groupService as an overrideable service operation. */
     groupService: function () {
@@ -24,14 +34,14 @@ module.exports = {
 
     /** Implements number as an overrideable service operation. */
     number: function (value, fallback) {
-        let parsed = Number(value);
+        let parsed = ruleNumber(value);
         return Number.isFinite(parsed) ? parsed : fallback;
     },
 
     /** Implements scoreFromOutcome as an overrideable service operation. */
     scoreFromOutcome: function (outcome) {
         if (!outcome || outcome.outcomeType !== 'ADD_SCORE') return 0;
-        let score = Number(outcome.parameters && outcome.parameters.score);
+        let score = ruleNumber(outcome.parameters && outcome.parameters.score);
         if (!Number.isFinite(score)) throw new Error('ADD_SCORE outcome requires numeric score');
         return score;
     },
@@ -50,8 +60,9 @@ module.exports = {
     /** Implements clamp as an overrideable service operation. */
     clamp: function (score, minimum, maximum) {
         let result = score;
-        if (Number.isFinite(Number(minimum))) result = Math.max(result, Number(minimum));
-        if (Number.isFinite(Number(maximum))) result = Math.min(result, Number(maximum));
+        const lower = ruleNumber(minimum), upper = ruleNumber(maximum);
+        if (Number.isFinite(lower)) result = Math.max(result, lower);
+        if (Number.isFinite(upper)) result = Math.min(result, upper);
         return result;
     },
 
@@ -89,6 +100,30 @@ module.exports = {
         };
     },
 
+    /** Reads the persisted explanation in traversal order, including older group evidence. */
+    skippedGroupCodes: function (groups) {
+        return groups.filter(group => !group.matched && (group.outcomeSkipped === true || group.outcome))
+            .map(group => group.groupCode);
+    },
+
+    /** Compares a new evaluation to an immutable receipt created before skipped outcomes were recorded. */
+    matchesPreviousExplanation: function (evaluation, recordedHash, recordedGroups, recordedSkipped) {
+        if (!Array.isArray(recordedGroups) || !Array.isArray(recordedSkipped) || recordedSkipped.length ||
+            this.flattenGroups(recordedGroups).some(group => Object.hasOwn(group, 'outcomeSkipped')) ||
+            !this.flattenGroups(evaluation.groupResults).some(group => group.outcomeSkipped === true)) return false;
+
+        const previousGroup = group => {
+            const { outcomeSkipped, ...previous } = group;
+            previous.childGroups = group.childGroups.map(previousGroup);
+            return previous;
+        };
+        const previous = this.sourceHashEvidence({
+            ...evaluation, groupResults: evaluation.groupResults.map(previousGroup), skippedRules: []
+        });
+        if (JSON.stringify(previous.groupResults) !== JSON.stringify(recordedGroups)) return false;
+        return crypto.createHash('sha256').update(JSON.stringify(previous)).digest('hex') === recordedHash;
+    },
+
     /** Implements evaluate as an overrideable service operation. */
     evaluate: function (request) {
         if (!request || !request.ruleSet || !request.propertyProviderCode) {
@@ -98,7 +133,7 @@ module.exports = {
         let evaluationContext = {
             propertyProviderCode: request.propertyProviderCode,
             input: request.input || {},
-            maximumGroupDepth: request.maximumGroupDepth || 5,
+            maximumGroupDepth: evaluationBounds.maximumGroupDepth(request.maximumGroupDepth),
             correlationId: request.correlationId
         };
         let groupResults = (ruleSet.groups || []).filter(group => group.enabled !== false)
@@ -119,6 +154,7 @@ module.exports = {
         });
         let calculatedScore = matchedOutcomes
             .reduce((total, result) => total + this.scoreFromOutcome(result.outcome), 0);
+        if (!Number.isFinite(calculatedScore)) throw new Error('Aggregate rule score must be finite');
         let finalScore = this.clamp(calculatedScore, ruleSet.minimumScore, ruleSet.maximumScore);
         let scoreBands = ruleSet.scoreBands || [];
         let scoreBand = scoreBands.length ? this.bandService().resolve({
@@ -141,7 +177,7 @@ module.exports = {
             outcomes: matchedOutcomes,
             groupResults: groupResults,
             matchedRules: allGroupResults.filter(result => result.matched && result.outcome).map(result => result.groupCode),
-            skippedRules: allGroupResults.filter(result => !result.matched && result.outcome).map(result => result.groupCode),
+            skippedRules: this.skippedGroupCodes(allGroupResults),
             correlationId: request.correlationId || null
         };
         evidence.sourceHash = crypto.createHash('sha256').update(JSON.stringify(this.sourceHashEvidence(evidence))).digest('hex');

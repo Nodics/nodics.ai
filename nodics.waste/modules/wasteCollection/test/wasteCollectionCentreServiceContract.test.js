@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module wasteCollection/test/wasteCollectionCentreServiceContract @description Verifies collection-centre search uses enterprise association and runtime tenant context. @layer test @owner wasteCollection */
+/**
+ * @module wasteCollection/test/wasteCollectionCentreServiceContract
+ * @description Verifies collection-centre search uses enterprise association and runtime tenant context.
+ * @layer test
+ * @owner wasteCollection
+ * @override Extend the wasteCollection test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultWasteCollectionCentreService');
 

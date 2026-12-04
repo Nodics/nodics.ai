@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/doSearch/defaultDoSearchModelsInitializerService
  * @description Implements nSearch default do search models initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -113,39 +113,36 @@ module.exports = {
 
      */
 
-    lookupCache: function (request, response, process) {
-        let searchModel = request.searchModel;
-        let indexDef = searchModel.indexDef;
-        let cacheConfig = CONFIG.get('cache') || {};
-        if (cacheConfig.enabled !== false && indexDef.cache && indexDef.cache.enabled) {
-            request.cacheKeyHash = SERVICE.DefaultCacheConfigurationService.createSearchKey(request);
-            this.LOG.debug('Model cache lookup for key: ' + request.cacheKeyHash);
-            SERVICE.DefaultCacheService.get({
+    lookupCache: async function (request, response, process) {
+        const index = request.searchModel.indexDef;
+        const cache = CONFIG.get('cache', request.tenant);
+        const policy = SERVICE.DefaultCachePolicyService;
+        if (!cache || cache.enabled === false || !index.cache?.enabled || typeof policy?.isSearchCacheable !== 'function') {
+            return process.nextSuccess(request, response);
+        }
+        request.cacheKeyHash = SERVICE.DefaultCacheConfigurationService.createSearchKey(request);
+        let value;
+        try {
+            value = await SERVICE.DefaultCacheService.get({
                 tenant: request.tenant,
                 moduleName: request.searchModel.moduleName || request.schemaModel.moduleName,
                 channelName: SERVICE.DefaultCacheService.getSearchCacheChannel(request.searchModel.indexName),
                 key: request.cacheKeyHash
-            }).then(value => {
-                this.LOG.debug('Fulfilled from model cache');
-                let cachedResponse = _.cloneDeep(value);
-                process.stop(request, response, {
-                    code: 'SUC_SRCH_00000',
-                    cache: 'item hit',
-                    result: cachedResponse.result
-                });
-            }).catch(error => {
-                if (error.code === 'ERR_CACHE_00001') {
-                    process.nextSuccess(request, response);
-                } else if (error.code === 'ERR_CACHE_00006') {
-                    this.LOG.warn(error.msg);
-                    process.nextSuccess(request, response);
-                } else {
-                    process.error(request, response, error);
-                }
             });
-        } else {
-            process.nextSuccess(request, response);
+        } catch (error) {
+            if (error.code === 'ERR_CACHE_00006') this.LOG.warn(error.msg);
+            if (error.code === 'ERR_CACHE_00001' || error.code === 'ERR_CACHE_00006') {
+                return process.nextSuccess(request, response);
+            }
+            return process.error(request, response, error);
         }
+        if (!policy.isSearchCacheable(request, value).cacheable) return process.nextSuccess(request, response);
+        this.LOG.debug('Fulfilled from model cache');
+        return process.stop(request, response, {
+            code: 'SUC_SRCH_00000',
+            cache: 'item hit',
+            result: _.cloneDeep(value.result)
+        });
     },
 
     /**
@@ -346,11 +343,12 @@ module.exports = {
 
     updateCache: function (request, response, process) {
         this.LOG.debug('Updating cache for new Items');
-        let searchModel = request.searchModel;
-        let indexDef = searchModel.indexDef;
-        let cacheDecision = SERVICE.DefaultCachePolicyService && typeof SERVICE.DefaultCachePolicyService.isSearchCacheable === 'function' ?
-            SERVICE.DefaultCachePolicyService.isSearchCacheable(request, response.success) :
-            { cacheable: !!(indexDef.cache && indexDef.cache.enabled && response.success && response.success.result), reason: 'legacyPolicy', reasonCode: 'RSN_CACHE_00010' };
+        const cacheConfig = CONFIG.get('cache', request.tenant);
+        const policy = SERVICE.DefaultCachePolicyService;
+        if (!cacheConfig || cacheConfig.enabled === false || !request.cacheKeyHash || typeof policy?.isSearchCacheable !== 'function') {
+            return process.nextSuccess(request, response);
+        }
+        const cacheDecision = policy.isSearchCacheable(request, response.success);
         request.cachePolicyDecision = cacheDecision;
         if (cacheDecision.cacheable) {
             let cache = request.searchModel.indexDef.cache;
@@ -366,7 +364,7 @@ module.exports = {
             }).catch(error => {
                 this.LOG.error('While saving item in item cache : ', error);
             });
-        } else if (cacheDecision.reason && cacheDecision.reason !== 'legacyPolicy' && (!CONFIG.get('cache') || !CONFIG.get('cache').cacheability || CONFIG.get('cache').cacheability.logSkippedReason !== false)) {
+        } else if (cacheDecision.reason && policy.getPolicyOptions?.(request.tenant)?.logSkippedReason !== false) {
             this.LOG.debug('Skipping search cache write: ' + cacheDecision.reasonCode + ' ' + cacheDecision.reason);
         }
         process.nextSuccess(request, response);

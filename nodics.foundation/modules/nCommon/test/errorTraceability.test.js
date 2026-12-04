@@ -17,6 +17,7 @@
  * @override Capability modules may add layer-specific context scenarios while preserving the common error serialization contract.
  */
 const assert = require('assert');
+require('../../nConfig/config/prescripts').addStringCamelCaseFunction();
 const loggerOwner = require('../../nConfig/src/service/DefaultLoggerService');
 
 global.CONFIG = {
@@ -72,19 +73,7 @@ global.UTILS = {
             (Array.isArray(value) && value.length === 0) ||
             (this.isObject(value) && Object.keys(value).length === 0);
     },
-    extractFromError: function (error, message, defaultCode) {
-        let errMsg = error.message || global.SERVICE.DefaultStatusService.get(defaultCode).message;
-        if (message) {
-            errMsg = errMsg + ' : ' + message;
-        }
-        return {
-            code: defaultCode,
-            name: error.name,
-            responseCode: global.SERVICE.DefaultStatusService.get(defaultCode).code,
-            message: errMsg,
-            stack: error.stack
-        };
-    },
+    extractFromError: require('../src/utils/utils').extractFromError,
     extractFromMessage: function (message, defaultCode) {
         return {
             code: defaultCode,
@@ -102,7 +91,32 @@ global.CLASSES = {
 global.CLASSES.PipelineHead = require('../../nPipeline/src/lib/pipelineHead');
 
 (async function () {
+    const nestedCause = new Error('private upstream detail');
+    for (const [nativeMessage, context, expected] of [
+        ['read failed', 'read failed', 'read failed'],
+        ['read failed', 'catalogue index', 'read failed : catalogue index'],
+        ['read failed', '', 'read failed'],
+        ['', '', 'Status message for ERR_TEST_00000'],
+        ['', 'catalogue index', 'Status message for ERR_TEST_00000 : catalogue index'],
+        ['', 'Status message for ERR_TEST_00000', 'Status message for ERR_TEST_00000']
+    ]) {
+        const source = new TypeError(nativeMessage, { cause: nestedCause });
+        const wrapped = new global.CLASSES.NodicsError(source, context, 'ERR_TEST_00000');
+        assert.strictEqual(wrapped.message, expected);
+        assert.strictEqual(wrapped.code, 'ERR_TEST_00000');
+        assert.strictEqual(wrapped.responseCode, 500);
+        assert.strictEqual(wrapped.stack, source.stack);
+        assert.strictEqual(wrapped.cause, nestedCause);
+        assert.strictEqual(Object.hasOwn(wrapped.toJson(false), 'cause'), false);
+        assert.strictEqual(JSON.stringify(wrapped.toJson(false)).includes(nestedCause.message), false);
+    }
     let baseError = new global.CLASSES.NodicsError('ERR_TEST_00000', 'Base message');
+    baseError.metadata = { original: nestedCause, recorded: { stack: 'fixture stack' }, largeNumber: 2n };
+    assert.equal(baseError.toJson(false).metadata.original.stack, undefined);
+    assert.equal(baseError.toJson(false).metadata.recorded.stack, undefined);
+    assert.equal(baseError.toJson(false).metadata.largeNumber, '2');
+    assert.equal(baseError.toJson(true).metadata.recorded.stack, 'fixture stack');
+    assert.equal(baseError.toJson('false').stack, undefined);
     baseError.addContext({
         layer: 'unit',
         step: 'base'
@@ -176,6 +190,49 @@ global.CLASSES.PipelineHead = require('../../nPipeline/src/lib/pipelineHead');
         }, {}, resolve, reject);
     });
 
+    const broken = new CLASSES.PipelineHead('missing', { startNode: 'unavailable', nodes: {} });
+    broken.LOG = pipeline.LOG;
+    broken.buildPipeline();
+    await assert.rejects(new Promise((resolve, reject) => broken.start('missing_1', { tenant: 'test' }, {}, resolve, reject)),
+        error => error.code === 'ERR_PIPE_00000' && error.contexts.some(context => context.pipelineId === 'missing_1'));
+    SERVICE.DefaultFailingService.advance = (request, response, head) => head.nextSuccess(request, response);
+    SERVICE.DefaultFailingService.complete = (request, response, head) => head.resolve('complete');
+    SERVICE.DefaultFailingService.refuse = (request, response, head) => head.reject(response.error);
+    async function runBranches(nodes, response = {}) {
+        const head = new CLASSES.PipelineHead('branches', { startNode: 'source', nodes });
+        head.LOG = pipeline.LOG;
+        head.buildPipeline();
+        let timeout;
+        try {
+            return await Promise.race([
+                new Promise((resolve, reject) => head.start('branches_1', { tenant: 'test' }, response, resolve, reject)),
+                new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Unsettled pipeline')), 250); })
+            ]);
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+    for (const target of ['default', 'missing', 'toString']) {
+        await assert.rejects(runBranches({
+            source: { handler: 'DefaultFailingService.advance', success: { default: 'absent' } },
+            handleError: { handler: 'DefaultFailingService.refuse' }
+        }, { targetNode: target }), error => error.contexts.some(context => context.nodeName === 'source'));
+    }
+    await assert.rejects(runBranches({ source: { handler: 'DefaultFailingService.advance', error: 'source' } }),
+        error => error.contexts.some(context => context.pipelineId === 'branches_1'));
+    assert.strictEqual(await runBranches({
+        source: { handler: 'DefaultFailingService.advance', success: { chosen: 'second' } },
+        second: { handler: 'DefaultFailingService.advance', success: { default: 'end' } },
+        end: { handler: 'DefaultFailingService.complete' }
+    }, { targetNode: 'chosen' }), 'complete');
+    const invalid = new CLASSES.PipelineHead('invalid', { startNode: 'empty', nodes: { empty: {} } });
+    invalid.LOG = pipeline.LOG;
+    assert.throws(() => invalid.buildPipeline(), /Handler property/);
+    SERVICE.DefaultFailingService.fail = async () => { throw new Error('asynchronous owner failure'); };
+    const asyncError = await new Promise((resolve, reject) => {
+        pipeline.start('asynchronous_1', { tenant: 'test' }, {}, resolve, reject);
+    });
+    assert.match(asyncError.message, /asynchronous owner failure/);
     let pipelineContext = pipelineError.contexts.find(context => context.pipelineName === 'tracePipeline');
     assert.ok(pipelineContext);
     assert.strictEqual(pipelineContext.nodeName, 'failNode');

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/profileRouteContract
+ * @description Checks Profile authentication, Enterprise and governance routes and unique employee browser-session endpoints.
+ * @layer test
+ * @owner profile
+ * @override Verify any additional Profile route with its owner permission, handler and exposure.
+ */
+
 const path = require('path');
 const assert = require('node:assert/strict');
 const repositoryRoot = path.resolve(__dirname, '../../../..');

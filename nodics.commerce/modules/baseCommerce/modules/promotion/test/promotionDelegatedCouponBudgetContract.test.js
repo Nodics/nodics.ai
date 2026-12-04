@@ -28,7 +28,15 @@ const save = require(path.join(root, 'nodics.foundation/modules/nDatabase/databa
 const baseSchema = require(path.join(root, 'nodics.foundation/modules/nDatabase/database/src/schemas/schemas')).default.super;
 const update = require(path.join(root, 'nodics.foundation/modules/nDatabase/database/src/service/procs/update/defaultModelsUpdateInitializerService'));
 
-/** @module promotion/test/promotionDelegatedCouponBudgetContract @description Exercises actual secure issuance, retained publication readers, private coupon budget owners, generated schema hooks and opaque atomic accounting with isolated Profile/merchant/provider ports. Does not establish installed consent, merchant integration or native transaction qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionDelegatedCouponBudgetContract
+ * @description Exercises actual secure issuance, retained publication readers, private coupon budget owners,
+ *   generated schema hooks and opaque atomic accounting with isolated Profile/merchant/provider ports. Does
+ *   not establish installed consent, merchant integration or native transaction qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 
 /** Builds real owner-reviewed consent, issued stock and publication receipts; installed readiness, merchant and provider ports remain isolated doubles. @param {Object} t Test context. @returns {Promise<Object>} Source fixture. */
 async function fixture(t, options = {}) {
@@ -43,18 +51,24 @@ async function fixture(t, options = {}) {
     f.settings.promotion.sellerAuthorization = { enabled: true, qualified: true, maximumSellers: 10 };
     SERVICE.DefaultSecuredRequestPipelineService = { getGrantedPermissions: () => ['commerce.promotion.manage', 'commerce.coupon.seller.manage'],
         isPermissionGranted: (permission, permissions) => permissions.includes(permission) };
-    SERVICE.DefaultModuleService = {isLocalModuleActive: moduleName => ["promotion"].includes(moduleName),  invokeModule: async request => {
+    // Preserve the fixture’s selected Promotion and nPublish owners when substituting only Profile I/O.
+    SERVICE.DefaultModuleService = { ...SERVICE.DefaultModuleService, invokeModule: async request => {
         if (request.apiName === '/identity/scopes/me') return { principalCode: 'operatorA',
             scopes: [{ scopeType: 'ENTERPRISE', scopeCode: 'issuerA', tenantCode: 'tenantA' }], deniedScopes: [] };
         assert.equal(request.apiName, '/references/read');
         assert.equal(request.methodName, 'POST');
-        const code = request.requestBody?.codes?.[0];
-        assert.ok(['issuerA', 'vendorB'].includes(code));
-        assert.deepEqual(request.requestBody, { type: 'enterprise', codes: [code] });
+        const codes = request.requestBody?.codes;
+        assert.ok(Array.isArray(codes) && codes.length > 0 && codes.length <= 2);
+        assert.equal(new Set(codes).size, codes.length);
+        assert.ok(codes.every(code => ['issuerA', 'vendorB'].includes(code)));
+        assert.deepEqual(request.requestBody, { type: 'enterprise', codes });
+        assert.deepEqual(request.targetAuthority, { publication: 'OPERATIONAL' });
+        assert.deepEqual(request.secureTransport, { required: true });
+        assert.equal(request.followRedirects, false);
         assert.equal(request.tenant, 'tenantA');
         assert.deepEqual(request.request, { tenant: 'tenantA' });
         assert.equal(request.header, undefined);
-        return [{ code, active: true }];
+        return codes.map(code => ({ code, tenant: request.tenant, active: true }));
     } };
     await SERVICE.DefaultPromotionBudgetAdmissionService.initialize(setup.campaignRequest(f.request, f.campaign));
     await seller.manage({ ...f.request, promotionCode: 'campaign', payload: { action: 'GRANT', sellerEnterpriseCode: 'vendorB',
@@ -89,7 +103,7 @@ async function fixture(t, options = {}) {
                 assert.equal(command.options?.skipItemCache, true);
             }
             const row = f.retained[kind];
-            return { code: 'SUC_TEST', result: row && f.matches(row, command.query) ? [structuredClone(row)] : [] };
+            return { code: 'SUC_FIND_00000', result: row && f.matches(row, command.query) ? [structuredClone(row)] : [] };
         } };
     SERVICE.DefaultPromotionPublicationService = publication;
     const transaction = SERVICE.DefaultDatabaseTransactionService;
@@ -130,18 +144,19 @@ async function fixture(t, options = {}) {
         const model = f.models[name];
         SERVICE[service] = { get: async command => {
             model.guardProtectedRead(command);
-            const response = { success: { code: 'SUC_TEST', result: structuredClone(rows(command, model)[name].filter(row => f.matches(row, command.query))) } };
+            const selected = rows(command, model)[name].filter(row => f.matches(row, command.query));
+            const response = { success: { code: 'SUC_FIND_00000', count: selected.length, result: structuredClone(selected) } };
             model.projectReadResult(command, response);
             return response.success;
         }, save: async command => {
             f.state.receiptCommand = command;
             await pre(save, command, model);
-            return { code: 'SUC_TEST', result: await save.persistModel(command) };
+            return { code: 'SUC_SAVE_00000', result: await save.persistModel(command) };
         }, update: async command => {
             if (name === 'promotion' && f.state.onCounter) f.state.onCounter(command);
             if (name === 'coupon' && f.state.onCouponCAS) await f.state.onCouponCAS(command);
             await pre(update, command, model);
-            return { code: 'SUC_TEST', result: await update.persistUpdates(command) };
+            return { code: 'SUC_UPD_00000', result: await update.persistUpdates(command) };
         } };
         model.updateItems = async command => {
             const selected = rows(command, model)[name].filter(row => f.matches(row, command.query));
@@ -567,5 +582,21 @@ test('handoff changes during owner awaits, missing installation and later-layer 
         if (failure === 'privateOwner') delete SERVICE.DefaultPromotionMerchantScopeService.resolveBudgetRequest;
         if (failure === 'narrowing') SERVICE.DefaultPromotionCouponBudgetService = { ...bridge, assertCurrent() { this.fail(); } };
         await assert.rejects(f.commit()); assert.equal(f.current().budget.spent, '0'); assert.equal(f.rows.promotionBudgetLedger.length, 0);
+    });
+});
+
+test('tenant-specific transaction denial and an unconfirmed coupon update preserve the original ledger', async t => {
+    for (const kind of ['tenant transaction denial', 'update receipt']) await t.test(kind, async t => {
+        const f = await fixture(t), original = structuredClone(f.rows);
+        if (kind === 'tenant transaction denial') {
+            const get = CONFIG.get;
+            CONFIG.get = (key, tenant) => key === 'database' && tenant === f.request.tenant
+                ? { transactions: { ...get(key, tenant).transactions, enabled: false } } : get(key, tenant);
+        } else {
+            const updateCoupon = SERVICE.DefaultCouponService.update;
+            SERVICE.DefaultCouponService.update = async command => ({ ...await updateCoupon(command), code: 'SUC_FIND_00000' });
+        }
+        await assert.rejects(f.commit());
+        assert.deepEqual(f.rows, original);
     });
 });

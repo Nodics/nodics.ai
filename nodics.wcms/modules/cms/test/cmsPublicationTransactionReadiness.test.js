@@ -9,7 +9,13 @@
 
  */
 
-/** @module cms/test/CmsPublicationTransactionReadiness */
+/**
+ * @module cms/test/CmsPublicationTransactionReadiness
+ * @description Checks the transaction requirements and failure path of the selected CMS publication target.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const target = require('../src/service/publication/defaultCmsPublicationTargetService');
 

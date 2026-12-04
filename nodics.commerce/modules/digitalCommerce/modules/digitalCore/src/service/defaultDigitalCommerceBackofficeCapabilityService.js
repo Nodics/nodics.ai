@@ -22,12 +22,13 @@ module.exports = {
   /** Supplies scoped merchant navigation and independently qualified native notification commands. @returns {Object} Canonical BackOffice capability projection. */
   getCapability: function () {
     const d = SERVICE.DefaultBackofficeCapabilityDefinitionService;
+    const merchant = SERVICE.DefaultDigitalCommerceMerchantService;
     const capability = d.capability({
       capabilityId: "digital-merchant-fulfillment",
       displayName: "Merchant Fulfillment",
       category: "commerce",
       icon: "commerce",
-      navigation: (CONFIG.get("digitalCore") || {}).merchantRedemption?.enabled
+      navigation: merchant?.ownsOperationalRuntime?.() && [null, true].includes(merchant.policy().enabled)
         ? [
             d.workbench({
               id: "merchant-coupon-fulfillment",
@@ -38,13 +39,14 @@ module.exports = {
               order: 1320,
               permission: "commerce.coupon.pos.redeem",
               summary:
-                "Confirm scoped customer coupon fulfillment and view durable merchant receipts.",
+                "Open merchant fulfillment to check your current Enterprise and Store scope.",
               group: {
                 id: "promotions-discounts",
                 label: "Promotions and Discounts",
                 order: 1300,
               },
               presentation: {
+                ownerSelector: { publicationRole: "OPERATIONAL" },
                 defaultColumns: [
                   "code",
                   "productCode",
@@ -104,6 +106,9 @@ module.exports = {
           ),
       }),
     );
+    const ownerRole = CONFIG.get("runtimeRole");
+    if (ownerRole?.code !== "COMMERCE" || ownerRole.publication !== "OPERATIONAL" ||
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true) return capability;
     const participation = SERVICE.DefaultDigitalParticipationService.settings().presentation;
     capability.navigation.push(d.nativeWorkspace({
       id: "digital-enterprise-participation", label: participation.navigationLabel,
@@ -112,7 +117,7 @@ module.exports = {
       featureState: CONFIG.get("apiExposure")?.categories?.commerceManagement?.enabled === true ? "ACTIVE" : "DISABLED",
       backendWorkspace: { contractVersion: 1, renderer: "axis.workspace.native",
         workspaceCode: "digitalCore.enterpriseParticipation", viewCode: "settings", title: participation.title,
-        description: participation.summary, ownerSelector: { runtimeRoleCode: "COMMERCE", publicationRole: "ONLINE" } },
+        description: participation.summary, ownerSelector: { runtimeRoleCode: ownerRole.code, publicationRole: ownerRole.publication } },
     }));
     return capability;
   },

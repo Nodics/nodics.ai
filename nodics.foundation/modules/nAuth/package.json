@@ -1,7 +1,7 @@
 {
     "name": "auth",
     "index": "1.13",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to nAuth",
+    "description": "Authenticates human, service and API-key principals and verifies the authorization claims consumed by Nodics receivers.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "nAuth"

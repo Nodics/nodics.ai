@@ -1,0 +1,35 @@
+{
+  "contractVersion": 2,
+  "module": "nexus.web",
+  "sections": {
+    "nexusEditorialSource": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "sourceRoot": "sample-v001",
+      "version": "0.0.4",
+      "displayName": "Nexus Editorial Source",
+      "description": "Local Nexus Editorial authoring source without Online projections",
+      "owningDomain": "nexus.editorial",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "LOCAL",
+        "LOCAL_PRODUCTION_SIMULATION"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "files": {
+        "sample-v001/content/headers/editorial/nexusEditorialSampleDataHeader.js": "21324874c0f8a7c75122e20b4243449ee9b659f3f0ce966af4121e01d254042e",
+        "sample-v001/content/records/editorial/nexusEditorialArticleData.js": "e4d8829d91c8a27ce1cb02f3dad6c5ae6046c944e8ee1f2519a6cae4da800c14",
+        "sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData.js": "c52e5e0f49180bbe321de7c0895820602c9718bdb4c625fbc34f609c8a401d60",
+        "sample-v001/content/records/editorial/nexusEditorialArticleTaxonomyData.js": "d3663de4d72d2236a129e11d450fa44fe1136057be499a87c62988599cee12a8",
+        "sample-v001/content/records/editorial/nexusEditorialAuthorData.js": "9c8c7b59851fc248146d754af442cef7ba935245569dab0f78a09d0e145ceb18",
+        "sample-v001/content/records/editorial/nexusEditorialTaxonomyTermData.js": "ae4da76968416126f5374ea38824e2ae0bda98bc16e6a2c89789b696fbfb697a"
+      },
+      "selectionPolicy": "EXPLICIT"
+    }
+  }
+}

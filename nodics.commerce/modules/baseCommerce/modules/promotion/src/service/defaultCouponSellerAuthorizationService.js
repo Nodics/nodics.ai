@@ -11,10 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const writes = new WeakSet();
+const { isAcknowledgedModuleResponse } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const consentWrites = new WeakMap();
+const expiredConsentDenials = new WeakSet();
 /** @module promotion/service/defaultCouponSellerAuthorizationService @description Owns issuer-reviewed seller consent on the existing campaign and fresh sale-time admission. @layer service @owner promotion @override Later layers may narrow policy and Profile scope matching; preserve issuer authority, bounded consent, private writes and revision binding. */
 module.exports = {
   /** Rejects ambiguous authority without exposing Profile payloads or credentials. @returns {never} Typed refusal. */
@@ -24,11 +27,10 @@ module.exports = {
   /** Checks every bounded Profile wrapper, including terminal failure evidence. @param {*} value Owner response. @returns {*} Checked terminal result. */
   profileResult: function (value) {
     for (let depth = 0; depth <= 7; depth++) {
-      if (!value || typeof value !== "object" || value.error || value.success === false || value.acknowledged === false ||
-          (value.code !== undefined && !/^SUC_/.test(value.code) && !Array.isArray(value)) ||
-          (value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length))) this.failAuthority();
+      if (!isAcknowledgedModuleResponse(value) ||
+          (value.code !== undefined && !/^SUC_/.test(value.code) && !Array.isArray(value))) this.failAuthority();
       if (Array.isArray(value) || value.data === undefined && value.result === undefined) return value;
-      if (depth === 7 || value.data !== undefined && value.result !== undefined) this.failAuthority();
+      if (depth === 7) this.failAuthority();
       value = value.data !== undefined ? value.data : value.result;
     }
     this.failAuthority();
@@ -39,13 +41,22 @@ module.exports = {
       ...(r.payload !== undefined ? { payload: structuredClone(r.payload) } : {}),
       ...(r.query !== undefined ? { query: structuredClone(r.query) } : {}) };
   },
-  /** Reads independently qualified seller-consent policy. @returns {Object|undefined} Enabled policy. */
-  policy: function () {
-    const p = CONFIG.get("promotion")?.sellerAuthorization;
-    if (p?.enabled !== true) return undefined;
+  /** Reuses the existing explicit seller management admission when a deployment omits the legacy switch. @returns {boolean} Selected seller capability. */
+  selected: function (tenant) {
+    const settings = CONFIG.get("promotion", tenant)?.sellerAuthorization;
+    if (settings?.enabled !== undefined) return settings.enabled === true;
+    return CONFIG.get("runtimeRole")?.publication === "OPERATIONAL" &&
+      SERVICE.DefaultRequestHandlerPipelineService?.isApiExposureEnabled?.(
+        "commerceSellerAuthorizationManagement", { requireAdmission: true },
+      ) === true;
+  },
+  /** Returns the seller bound and applies any retained explicit qualification denial. @returns {Object|undefined} Selected technical policy. */
+  policy: function (tenant) {
+    const p = CONFIG.get("promotion", tenant)?.sellerAuthorization;
+    if (!this.selected(tenant)) return undefined;
     if (
-      p.qualified !== true ||
-      !Number.isSafeInteger(p.maximumSellers) ||
+      (p?.qualified !== undefined && p.qualified !== true) ||
+      !Number.isSafeInteger(p?.maximumSellers) ||
       p.maximumSellers < 1 ||
       p.maximumSellers > 100
     )
@@ -54,6 +65,16 @@ module.exports = {
         "Coupon seller authorization is not qualified",
       );
     return p;
+  },
+  /** When the qualification assertion is omitted, verify the installed owner before a seller operation proceeds. @param {Object} request Original bounded tenant context. @returns {Promise<boolean>} Whether live distribution readiness was checked. */
+  verifyReadiness: async function (request) {
+    const policy = this.policy(request.tenant);
+    if (!policy) this.failAuthority();
+    if (policy.qualified === true) return false;
+    const distribution = SERVICE.DefaultPromotionDistributionAdmissionService;
+    if (typeof distribution?.assertInstalled !== "function" || await distribution.assertInstalled(request) !== true)
+      this.failAuthority();
+    return true;
   },
   /** Accepts canonical Profile enterprise references only. @param {Object} ref Reference. @returns {string} Code. */
   enterprise: function (ref) {
@@ -89,14 +110,9 @@ module.exports = {
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 2 },
     });
-    owner.assertLifecycleEnvelope(response);
-    const rows = Array.isArray(response.result)
-      ? response.result
-      : response.result?.code
-        ? [response.result]
-        : [];
+    const rows = response?.result;
     if (
-      rows.length !== 1 ||
+      !isCompleteGeneratedFind(response, 1) || rows.length !== 1 || rows[0].tenant !== r.tenant ||
       rows[0].code !== code ||
       rows[0].active !== true ||
       !Number.isSafeInteger(rows[0].revision) ||
@@ -118,7 +134,7 @@ module.exports = {
     if (typeof r.tenant !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(r.tenant) ||
         !Array.isArray(codes) || !codes.length || codes.length > 2000 ||
         codes.some(code => typeof code !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(code))) this.failAuthority();
-    const configured = CONFIG.get('profileReferenceRead')?.maximumCodes;
+    const configured = CONFIG.get('profileReferenceRead', r.tenant)?.maximumCodes;
     const maximum = configured === undefined ? 100 : configured;
     if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 100) this.failAuthority();
     const unique = [...new Set(codes)];
@@ -134,6 +150,7 @@ module.exports = {
         apiName: "/references/read",
         methodName: "POST",
         requestBody: { type: "enterprise", codes: chunk },
+        secureTransport: { required: true }, followRedirects: false,
         timeoutMs: 10000,
         maxAttempts: 1,
       }));
@@ -151,7 +168,7 @@ module.exports = {
   inspect: async function (r) {
     r = this.detached(r);
     if (
-      !this.policy() ||
+      !this.policy(r.tenant) ||
       Object.keys(r.query || {}).length ||
       Object.keys(r.payload || {}).length
     )
@@ -161,8 +178,9 @@ module.exports = {
       );
     const campaign = await this.campaign(r, r.promotionCode);
     await this.issuer(r, this.enterprise(campaign.issuerEnterpriseRef));
+    await this.verifyReadiness(r);
     const grants = campaign.sellerAuthorizations || [];
-    if (!Array.isArray(grants) || grants.length > this.policy().maximumSellers)
+    if (!Array.isArray(grants) || grants.length > this.policy(r.tenant).maximumSellers)
       throw new CLASSES.NodicsError(
         "ERR_PROMOTION_SELLER_UNCONFIRMED",
         "Seller authority evidence exceeds its bound",
@@ -210,6 +228,7 @@ module.exports = {
       request: { tenant: r.tenant },
       apiName: "/identity/scopes/me",
       methodName: "GET",
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: r.authorization, "X-Enterprise-Code": issuer },
       timeoutMs: 10000,
       maxAttempts: 1,
@@ -257,7 +276,7 @@ module.exports = {
   /** Admits a bounded issuer command and retains revisioned consent on the campaign, never a parallel seller registry. @param {Object} r Signed context and exact command. @returns {Promise<Object>} Safe seller consent. */
   manage: async function (r) {
     r = this.detached(r);
-    const policy = this.policy(),
+    const policy = this.policy(r.tenant),
       p = r.payload || {};
     SERVICE.DefaultPromotionOperationService.requireOperationalRuntime();
     if (
@@ -387,6 +406,7 @@ module.exports = {
         tenant: r.tenant,
         revision: campaign.revision,
       },
+      options: { recursive: false, upsert: false },
       model: {
         code: campaign.code,
         revision: campaign.revision + 1,
@@ -515,18 +535,8 @@ module.exports = {
         options: { recursive: false, skipItemCache: true },
         searchOptions: { pageSize: 101 },
       });
-      SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(
-        response,
-      );
-      const rows = Array.isArray(response.result)
-        ? response.result
-        : response.result?.code
-          ? [response.result]
-          : [];
-      if (
-        rows.length > 100 ||
-        rows.some((row) => row.sellerAuthorizations?.length)
-      )
+      if (!isCompleteGeneratedFind(response, 100) ||
+          response.result.some(row => row.tenant !== r.tenant || row.sellerAuthorizations?.length))
         throw new CLASSES.NodicsError(
           "ERR_PROMOTION_SELLER_UNCONFIRMED",
           "Issuer-bound seller consent cannot be reassigned by generic writes",
@@ -566,19 +576,26 @@ module.exports = {
     };
     return true;
   },
+  /** Requires consent for selected, receipt-bound or known delegated stock. @param {Object} coupon Owner-resolved unit. @returns {boolean} Whether sale needs current consent. */
+  requiresSaleProof: function (coupon, tenant = coupon.tenant) {
+    return this.selected(tenant) || Boolean(coupon.sellerAuthorizationProof) ||
+      (coupon.issuerEnterpriseRef != null && coupon.vendorEnterpriseRef != null &&
+        this.enterprise(coupon.issuerEnterpriseRef) !== this.enterprise(coupon.vendorEnterpriseRef));
+  },
   /** Reads current issuer consent before allocation and sale; a revoked/re-granted consent cannot revive an old reservation. @param {Object} r Trusted checkout context. @param {Object} coupon Current provider unit. @returns {Promise<Object|undefined>} Bound consent evidence. */
   authorizeSale: async function (r, coupon) {
-    if (!this.policy()) {
-      if (coupon.sellerAuthorizationProof)
+    if (!this.policy(r.tenant)) {
+      if (this.requiresSaleProof(coupon, r.tenant))
         throw new CLASSES.NodicsError(
           "ERR_PROMOTION_SELLER_UNCONFIRMED",
-          "Reserved seller consent cannot be verified while its policy is disabled",
+          "Seller consent cannot be verified while its policy is disabled",
         );
       return undefined;
     }
     SERVICE.DefaultPromotionOperationService.requireOperationalRuntime();
     const issuer = this.enterprise(coupon.issuerEnterpriseRef),
       seller = this.enterprise(coupon.vendorEnterpriseRef);
+    await this.verifyReadiness(r);
     await this.activeEnterprise(r, issuer);
     if (seller !== issuer) await this.activeEnterprise(r, seller);
     const campaign = await this.campaign(r, coupon.promotionCode);
@@ -588,22 +605,22 @@ module.exports = {
   authorizeIssuance: async function (r, policy, expected) {
     const issuer = this.enterprise(policy.issuerEnterpriseRef),
       seller = this.enterprise(policy.vendorEnterpriseRef);
-    if (!this.policy() || r.enterpriseCode !== issuer ||
+    if (!this.policy(r.tenant) || r.enterpriseCode !== issuer ||
         (r.entCode !== undefined && r.entCode !== issuer) || issuer === seller ||
         policy.tenant !== r.tenant || policy.code !== r.promotionCode || policy.status !== "ACTIVE")
       throw new CLASSES.NodicsError("ERR_PROMOTION_SELLER_UNCONFIRMED",
         "Delegated issuance requires current issuer authority and qualified consent");
     SERVICE.DefaultPromotionOperationService.requireOperationalRuntime();
     await this.issuer(r, issuer);
-    await this.activeEnterprise(r, issuer);
-    await this.activeEnterprise(r, seller);
+    await this.verifyReadiness(r);
+    await this.activeEnterprises(r, [issuer, seller]);
     const campaign = await this.campaign(r, policy.code);
     if (campaign.tenant !== r.tenant ||
         this.enterprise(campaign.vendorEnterpriseRef) !== seller)
       throw new CLASSES.NodicsError("ERR_PROMOTION_SELLER_UNCONFIRMED",
         "Live issuance vendor does not match pinned policy");
     // Pure consent validation uses the policy-derived vendor, not an impersonated authentication context.
-    return this.proof({ enterpriseCode: seller }, {
+    return this.proof({ tenant: r.tenant, enterpriseCode: seller }, {
       promotionCode: policy.code,
       issuerEnterpriseRef: policy.issuerEnterpriseRef,
       vendorEnterpriseRef: policy.vendorEnterpriseRef,
@@ -630,7 +647,7 @@ module.exports = {
   productPolicyCandidates: async function (r, productCode, bindings) {
     const context = this.sellerReadContext(r);
     const deny = () => { throw new CLASSES.NodicsError("ERR_PROMOTION_SELLER_UNCONFIRMED"); };
-    if (!this.policy() || typeof productCode !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(productCode) ||
+    if (!this.policy(r.tenant) || typeof productCode !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(productCode) ||
         !Array.isArray(bindings) || !bindings.length || bindings.length > 1000) deny();
     const byCode = new Map();
     for (const binding of bindings) {
@@ -651,10 +668,9 @@ module.exports = {
         "conditions.sourceProductCode": productCode,
         $or: bindings.map(binding => ({ code: binding.promotionCode, enterpriseCode: binding.issuerEnterpriseCode })) },
       options: { recursive: false, skipItemCache: true },
-      searchOptions: { pageSize: bindings.length + 1, limit: bindings.length + 1 },
+      searchOptions: { pageNumber: 1, pageSize: bindings.length + 1, limit: bindings.length + 1 },
     });
-    owner.assertLifecycleEnvelope(response);
-    if (!Array.isArray(response.result) || response.result.length > bindings.length) deny();
+    if (!isCompleteGeneratedFind(response, bindings.length)) deny();
     const selected = new Set();
     for (const row of response.result) {
       const binding = byCode.get(row.code);
@@ -669,7 +685,7 @@ module.exports = {
   /** Rechecks receipt-bound seller distribution, never issuer management or caller-supplied grants. @param {Object} r Signed storefront context. @param {Object} binding Owner-resolved issuance binding. @returns {Promise<Object>} Matching original live consent. */
   authorizePolicyRead: async function (r, binding) {
     const context = this.sellerReadContext(r);
-    if (!this.policy() || binding.tenant !== context.tenant || binding.storeCode !== context.storeCode ||
+    if (!this.policy(r.tenant) || binding.tenant !== context.tenant || binding.storeCode !== context.storeCode ||
         binding.sellerEnterpriseCode !== context.enterpriseCode ||
         this.enterprise(binding.issuerEnterpriseRef) !== binding.issuerEnterpriseCode ||
         this.enterprise(binding.vendorEnterpriseRef) !== context.enterpriseCode ||
@@ -689,11 +705,15 @@ module.exports = {
       vendorEnterpriseRef: binding.vendorEnterpriseRef, sellerAuthorizationProof: binding.sellerAuthorizationProof,
     }, campaign);
   },
+  /** Recognizes an owner-issued denial for the exact original and now expired seller grant. @param {Error} error Observed permission denial. @returns {boolean} Confirmed expiry. */
+  isExpiredOriginalConsent: function (error) {
+    return expiredConsentDenials.has(error);
+  },
   /** Rechecks observed owner campaign consent before rights capture without treating it as an atomic cross-owner snapshot. @param {Object} r Context. @param {Object} coupon Reserved unit. @param {Object} campaign Fresh owner record. @returns {Object} Matching consent binding. */
   proof: function (r, coupon, campaign) {
     const issuer = this.enterprise(coupon.issuerEnterpriseRef),
       seller = this.enterprise(coupon.vendorEnterpriseRef);
-    if (!this.policy())
+    if (!this.policy(r.tenant))
       throw new CLASSES.NodicsError(
         "ERR_PROMOTION_SELLER_UNCONFIRMED",
         "Seller consent policy is unavailable",
@@ -709,32 +729,34 @@ module.exports = {
         "ERR_PROMOTION_SELLER_UNCONFIRMED",
         "Coupon seller or issuer does not match its campaign",
       );
-    let revision = 0;
+    let revision = 0, expiration, expiresAt;
     if (issuer !== seller) {
       const grants = campaign.sellerAuthorizations;
       if (
         !Array.isArray(grants) ||
-        grants.length > this.policy().maximumSellers
+        grants.length > this.policy(r.tenant).maximumSellers
       )
         throw new CLASSES.NodicsError(
           "ERR_PROMOTION_SELLER_UNCONFIRMED",
           "Issuer seller consent is absent",
         );
       const matches = grants.filter((g) => g.sellerEnterpriseCode === seller);
+      const grant = matches[0];
+      expiration = grant?.expiresAt;
+      expiresAt = Date.parse(expiration);
       if (
         matches.length !== 1 ||
-        matches[0].issuerEnterpriseCode !== issuer ||
-        matches[0].status !== "ACTIVE" ||
-        !Number.isSafeInteger(matches[0].revision) ||
-        matches[0].revision < 1 ||
-        !Number.isFinite(Date.parse(matches[0].expiresAt)) ||
-        Date.parse(matches[0].expiresAt) <= Date.now()
+        grant.issuerEnterpriseCode !== issuer ||
+        grant.status !== "ACTIVE" ||
+        !Number.isSafeInteger(grant.revision) ||
+        grant.revision < 1 ||
+        !Number.isFinite(expiresAt)
       )
         throw new CLASSES.NodicsError(
           "ERR_PROMOTION_SELLER_UNCONFIRMED",
           "Issuer seller consent is unavailable or expired",
         );
-      revision = matches[0].revision;
+      revision = grant.revision;
     }
     const proof = {
       issuerEnterpriseCode: issuer,
@@ -753,6 +775,16 @@ module.exports = {
         "ERR_PROMOTION_SELLER_UNCONFIRMED",
         "Original seller consent has changed",
       );
+    if (expiresAt !== undefined && expiresAt <= Date.now()) {
+      const denial = new CLASSES.NodicsError(
+        "ERR_PROMOTION_SELLER_UNCONFIRMED",
+        "Issuer seller consent is unavailable or expired",
+      );
+      if (coupon.sellerAuthorizationProof && expiration === new Date(expiresAt).toISOString()) {
+        expiredConsentDenials.add(denial);
+      }
+      throw denial;
+    }
     return proof;
   },
 };

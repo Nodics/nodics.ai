@@ -103,12 +103,119 @@ assert.throws(() => cacheService.validateMutationScope(Object.assign({}, validRe
 
 let publishedEvent;
 global.SERVICE = { DefaultEventService: { publish: event => { publishedEvent = event; return Promise.resolve(true); } } };
-(async function () {
+require('node:test')('admitted local and peer Cache changes preserve original tenant and route authority', async () => {
     await cacheService.publishCacheChangeEvent(validRequest, 'apiCacheChange');
     assert.strictEqual(publishedEvent.tenant, 'tenant-a');
     assert.strictEqual(publishedEvent.target, 'profile');
+    const events = require('../../../nEvent/src/service/event/defaultEventService');
+    const Emitter = require('../../../nEvent/src/lib/eventService');
+    const emitter = new Emitter();
+    const registered = new Map();
+    const module = { name: 'system', eventService: emitter, routers: {} };
+    const model = { tenant: validRequest.tenant, cache: { enabled: false } };
+    NODICS.getModule = name => name === module.name ? module : undefined;
+    NODICS.getRouter = (name, owner) => owner === module.name ? registered.get(name) : undefined;
+    NODICS.getModels = (owner, tenant) => owner === module.name && tenant === model.tenant ? { EmployeeModel: model } : {};
+    NODICS.isNTestRunning = () => false;
+    NODICS.getServerState = () => 'started';
+    NODICS.getActiveChannel = () => 'runtime';
+    const config = { event: { remotePublishEnabled: false }, routeActionAuthorization, cache: {},
+        defaultErrorCodes: require('../../../nCommon/config/properties').defaultErrorCodes };
+    CONFIG.get = key => config[key];
+    global.UTILS = { isObject: value => Boolean(value && typeof value === 'object'), isBlank: value => !value, createModelName: () => 'EmployeeModel' };
+    CLASSES.NodicsError = require('../../../nCommon/src/lib/nodicsError');
+    CLASSES.EventError = require('../../../nEvent/src/lib/eventError');
+    const routerOwner = require('../../../nRouter/src/service/router/defaultRouterService');
+    global.SERVICE = {
+        DefaultStatusService: { get: code => ({ code: '403', message: code }) },
+        DefaultRequestHandlerPipelineService: require('../../../nRouter/src/service/request/defaultRequestHandlerPipelineService'),
+        DefaultSecuredRequestPipelineService: authorizationService,
+        DefaultRouterOperationService: { ...require('../../../nRouter/src/service/router/defaultRouterOperationService'),
+            post() {}, delete() {} },
+        DefaultEventService: { ...events, LOG: { debug() {}, error() {} } },
+        DefaultCacheChangeListenerService: require('../src/service/event/defaultCacheChangeListenerService'),
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
+        DefaultCacheService: cacheService
+    };
+    global.CONTROLLER = { DefaultEventController: require('../../../nEvent/src/controller/defaultEventController') };
+    global.FACADE = { DefaultEventFacade: require('../../../nEvent/src/facade/defaultEventFacade') };
+    NODICS.addRouter = (name, row) => { registered.set(name, row); module.routers[name] = row; };
+    config.servers = { options: { contextRoot: 'test' } };
+    for (const [groupName, group] of Object.entries(routerDefinitions.common)) {
+        if (!['updateRouterCacheConfig', 'updateSchemaCacheConfig', 'flushCache'].includes(groupName)) continue;
+        assert.equal(routerOwner.isCommonRouterGroupEnabled(group, module.name), true);
+        assert.equal(routerOwner.isCommonRouterGroupEnabled(group, 'profile'), false);
+        for (const [routerName, routerDef] of Object.entries(group)) {
+            if (routerName !== 'options') routerOwner.prepareRouter({ groupName, routerName, routerDef,
+                moduleName: module.name, moduleRouter: {}, urlPrefix: module.name });
+        }
+    }
+    for (const definition of Object.values(require('../src/event/listeners').common)) emitter.registerListener(definition);
+    const human = { tenant: model.tenant, entCode: 'enterprise', principalType: 'human', tokenType: 'access',
+        userGroups: ['runtimeConfigAdminUserGroup'], permissions: cachePermissions };
+    const local = { tenant: model.tenant, moduleName: module.name, authData: human };
+    const item = { schemaName: 'employee', cache: { enabled: true } };
+    const itemReply = await cacheService.updateItemCacheConfiguration({ ...local, config: item });
+    assert.equal(itemReply.result.result.reason, 'remote_event_publish_disabled');
+    assert.equal(model.cache.enabled, true);
+    const selectedRoute = registered.get('system_flushcache_flushkey');
+    await cacheService.updateRouterCacheConfiguration({ ...local, config: { routerName: 'flushKey', cache: { ttl: 31 } } });
+    assert.equal(SERVICE.DefaultCachePolicyService.getApiCacheOptions(selectedRoute, model.tenant).ttl, 31);
+    assert.equal(SERVICE.DefaultCachePolicyService.getApiCacheOptions(selectedRoute, 'other')?.ttl, undefined);
+    config.event.remotePublishEnabled = true;
+    await assert.rejects(cacheService.updateItemCacheConfiguration({ ...local, config: { ...item, cache: { enabled: false } } }));
+    assert.equal(model.cache.enabled, true);
+    const normalPublisher = SERVICE.DefaultEventService;
+    for (const unresolved of [{ code: 'SUC_EVNT_00001' }, { code: 'SUC_EVNT_00002', result: { skipped: true } },
+        { code: 'SUC_SAVE_00000' }, { code: 'SUC_EVNT_00000', success: false }]) {
+        SERVICE.DefaultEventService = { publish: async () => unresolved };
+        await assert.rejects(cacheService.updateItemCacheConfiguration({ ...local, config: { ...item, cache: { enabled: false } } }));
+        assert.equal(model.cache.enabled, true);
+    }
+    SERVICE.DefaultEventService = normalPublisher;
+    module.routers.other = { ...selectedRoute };
+    await assert.rejects(cacheService.handleRouterCacheChangeEvent({ ...local, config: { routerName: 'flushKey', cache: { ttl: 80 } } }));
+    delete module.routers.other;
+    assert.equal(SERVICE.DefaultCachePolicyService.getApiCacheOptions(selectedRoute, model.tenant).ttl, 31);
+    const dispatch = (name, data, actor = human, fields = {}) =>
+        CONTROLLER.DefaultEventController.handleEvent({ ...local, authData: actor, httpRequest: { body: {
+            tenant: model.tenant, target: module.name, sourceName: module.name, event: name, processSync: true, data, ...fields
+        } } });
+    let flushed;
+    SERVICE.DefaultCacheService = { ...cacheService, flushCache: async request => { flushed = request; return true; } };
+    const applied = await dispatch('cacheInvalidation', { channelName: 'router', prefix: 'employee' });
+    assert.equal(applied.code, 'SUC_EVNT_00000');
+    assert.equal(flushed.authData, human);
+    assert.equal(flushed.internalCacheOperation, undefined);
+    assert.equal(flushed.suppressPropagation, true);
+    assert.equal(flushed.prefix, 'employee');
+    // The same secured route also admits an originally authenticated API-key principal with its own action grant.
+    const directKey = { tenant: human.tenant, entCode: human.entCode, person: { principalType: 'service' },
+        userGroups: ['runtimeConfigAdminUserGroup'], permissions: ['cache.flush'] };
+    await dispatch('cacheInvalidation', { channelName: 'router', keys: ['employee'] }, directKey);
+    assert.equal(flushed.authData, directKey);
+    assert.deepEqual(flushed.keys, ['employee']);
+    const edit = { ...item, cache: { enabled: false } };
+    await dispatch('itemCacheChange', edit);
+    assert.equal(model.cache.enabled, false);
+    await dispatch('apiCacheChange', { schemaName: 'flushCache', routerName: 'flushKey', cache: { ttl: 29 } });
+    assert.equal(SERVICE.DefaultCachePolicyService.getApiCacheOptions(selectedRoute, model.tenant).ttl, 29);
+    await assert.rejects(dispatch('itemCacheChange', item, { ...human, permissions: ['cache.flush'] }, { authData: human }));
+    await assert.rejects(dispatch('itemCacheChange', item, { ...human, userGroups: ['userGroup'] }));
+    await assert.rejects(dispatch('itemCacheChange', item, { ...human, principalType: 'service', tokenType: 'service',
+        runtimeScope: {}, modules: ['system'] }));
+    await assert.rejects(dispatch('itemCacheChange', item, human, { tenant: 'other' }));
+    await assert.rejects(dispatch('itemCacheChange', item, human, { sourceName: 'other' }));
+    const itemRoute = registered.get('system_updateschemacacheconfig_itemconfig');
+    itemRoute.active = false;
+    await assert.rejects(dispatch('itemCacheChange', item));
+    itemRoute.active = true;
+    itemRoute.apiExposure = { category: 'closed', requireAdmission: true };
+    await assert.rejects(dispatch('itemCacheChange', item));
+    assert.equal(model.cache.enabled, false);
+    flushed = undefined;
+    await assert.rejects(dispatch('cacheInvalidation', { channelName: 'router', keys: [] }));
+    await assert.rejects(dispatch('cacheInvalidation', { channelName: 'router', prefix: '' }));
+    assert.equal(flushed, undefined);
     console.log('Cache mutation security contracts validated');
-})().catch(error => {
-    console.error(error);
-    process.exit(1);
 });

@@ -32,17 +32,19 @@ module.exports = {
    * @param {Object} command Exact original owner command including immutable identity and idempotency
    * key.
    * @param {string} operation Fixed owner operation selected by the adapter.
+   * @param {string} [tenant] Original Checkout participant partition for this owner operation.
    * @returns {Object} Verified exact original receipt projection.
    * @remarks Effects: Pure owner evidence validation before reporting Payment outcome.
    * Failure behavior: Rejects foreign/mismatched command, amount, hold or operation receipt.
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  receipt: function (response, command, operation) {
+  receipt: function (response, command, operation, tenant) {
     const owner = SERVICE.DefaultLoyaltyRewardPaymentProviderService;
-    const result = owner.normalizeLoyaltyResponse(response), reservation = result?.reservation;
+    const result = owner.normalizeLoyaltyResponse(response, tenant), reservation = result?.reservation;
     const status = { inspect: "RESERVED", capture: "CAPTURED", release: "RELEASED" }[operation];
-    if (result?.confirmed !== true || !reservation || reservation.status !== status || reservation.code !== command.reservationCode ||
+    if (result?.confirmed !== true || !reservation || tenant !== undefined && reservation.tenant !== undefined && reservation.tenant !== tenant ||
+        reservation.status !== status || reservation.code !== command.reservationCode ||
         reservation.expiresAt !== null || reservation.holdUntilRelease !== true ||
         ["walletCode", "programCode", "rewardTypeCode"].some(key => reservation[key] !== command[key]) ||
         SERVICE.DefaultExactAmountService.compare(reservation.amount, command.amount) !== 0 ||
@@ -87,17 +89,19 @@ module.exports = {
       throw new Error("Auction payment account or original reservation changed");
     if (input.operation === "AUTHORIZE" && row.terminal) throw new Error("Auction purchase already has a terminal funds decision");
     if (operation !== "inspect") await checkout.fence(request, operation, command);
-    const config = SERVICE.DefaultLoyaltyRewardPaymentProviderService.providerConfig();
+    const provider = SERVICE.DefaultLoyaltyRewardPaymentProviderService;
+    const config = provider.providerConfig();
     const path = config.auctionPaths?.[operation];
     if (typeof path !== "string" || !path.startsWith("/auction-funds/")) throw new Error("Auction payment target is unavailable");
     const response = await SERVICE.DefaultModuleService.invokeModule({ ...config.loyaltyTarget, local: false,
       tenant: request.tenant, apiName: path, methodName: "POST", idempotencyKey: command.idempotencyKey,
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: request.authorization, "X-Enterprise-Code": request.participantEnterpriseCode },
       request: { tenant: request.tenant, authData: request.authData, payload: command }, requestBody: command });
-    const result = this.receipt(response, command, operation);
+    const result = this.receipt(response, command, operation, request.tenant);
     return { reference: operation === "capture" ? result.captureLedgerEntryCode : result.reservation.code,
       status: { inspect: "AUTHORIZED", capture: "CAPTURED", release: "VOIDED" }[operation],
       ...(operation === "capture" ? { auctionCapture: { ...result.captureEvidence, commitmentCode: row.code } } : {}),
-      providerCode: config.providerCode, loyalty: result };
+      providerCode: provider.code, loyalty: result };
   }
 };

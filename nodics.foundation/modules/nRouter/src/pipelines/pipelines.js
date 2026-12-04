@@ -15,7 +15,7 @@
  * compose the request handler pipeline, secured authorization pipeline, and non-secured
  * enterprise/tenant resolution pipeline used by `DefaultRequestHandlerService`.
  * @layer pipeline
- * @owner nRouter
+ * @owner router
  * @override Project modules may override these definitions in later module layers to
  * add validation, tracing, rate limiting, custom authorization, or request transformation.
  *

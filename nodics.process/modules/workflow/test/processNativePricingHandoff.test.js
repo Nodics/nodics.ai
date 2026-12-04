@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module workflow/test/processNativePricingHandoff @description Actual Process lifecycle and remote claim with isolated persistence and Pricing target response; not live publication proof. @owner workflow @layer test */
+/**
+ * @module workflow/test/processNativePricingHandoff
+ * @description Actual Process lifecycle and remote claim with isolated persistence and Pricing target
+ *   response; not live publication proof.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const _ = require('lodash');
@@ -30,7 +37,6 @@ test('native Pricing start through completed task and remote claim retains selle
     const settings = structuredClone(require('../config/properties').process);
     settings.actionAdapters.allowedActions = ['pricing.applyPublicationDecision'];
     settings.actionAdapters.definitions = require('../../../../nodics.commerce/modules/baseCommerce/modules/pricing/config/properties').process.actionAdapters.definitions;
-    settings.remoteActions.targets = { pricing: { connectionName: 'commerceStaged' } };
     global.CONFIG = { get: key => key === 'process' ? settings : undefined };
     const principal = (moduleName, code) => ({ tokenType: 'service', serviceId: code, tenant: 'default',
         entCode: 'default', modules: [moduleName], runtimeInstanceId: code, runtimeScope: { instanceCode: code,
@@ -47,18 +53,25 @@ test('native Pricing start through completed task and remote claim retains selle
     });
     const store = (initial = []) => {
         const rows = structuredClone(initial);
-        return { rows, get: async request => ({ code: 'SUC_DB', result: structuredClone(rows.filter(row => matches(row, request.query))) }),
+        return { rows, get: async request => ({ code: 'SUC_FIND_00000', result: structuredClone(rows.filter(row => matches(row, request.query))) }),
             save: async request => { assert(!rows.some(row => row.code === request.model.code && row.code));
-                rows.push(structuredClone(request.model)); return { code: 'SUC_DB', result: structuredClone(request.model) }; },
+                rows.push(structuredClone(request.model)); return { code: 'SUC_SAVE_00000', result: structuredClone(request.model) }; },
             update: async request => { const row = rows.find(row => matches(row, request.query));
                 if (row) for (const [key, value] of Object.entries(request.model.$set || request.model)) _.set(row, key, structuredClone(value));
-                return { code: 'SUC_DB', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } }; } };
+                return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } }; } };
     };
     const instances = store(), tasks = store(), audits = store();
     let claimed, callbacks = 0;
     global.SERVICE = {
         DefaultProcessRuntimeLifecycleService: lifecycle, DefaultProcessRemoteActionAdapterService: remote,
         DefaultProcessActionAdapterRegistryService: registry,
+        DefaultDeploymentModuleOwnershipService: {
+            staticModuleReceiver: (moduleName, authority) => {
+                assert.equal(moduleName, 'pricing');
+                assert.deepEqual(authority, { publication: 'STAGED' });
+                return { connectionName: 'commerceStaged', server: 'commerceStaged', environment: 'local' };
+            },
+        },
         DefaultProcessDefinitionService: store([definition]), DefaultProcessDefinitionVersionService: store([version]),
         DefaultProcessInstanceService: instances, DefaultProcessTaskService: tasks, DefaultProcessAuditEventService: audits,
         DefaultProcessIncidentService: store(),
@@ -69,6 +82,10 @@ test('native Pricing start through completed task and remote claim retains selle
         DefaultModuleService: { invokeModule: async descriptor => {
             callbacks++;
             assert.equal(descriptor.moduleName, 'pricing');
+            assert.equal(descriptor.connectionName, 'commerceStaged');
+            assert.deepEqual(descriptor.targetAuthority, { publication: 'STAGED', server: 'commerceStaged', environment: 'local' });
+            assert.deepEqual(descriptor.secureTransport, { required: true });
+            assert.equal(descriptor.followRedirects, false);
             assert.equal(descriptor.header['x-enterprise-code'], 'default');
             assert.deepEqual(Object.keys(descriptor.requestBody).sort(), ['executionCode', 'instanceCode']);
             claimed = await remote.claim({ tenant: 'default', authData: pricingAuth,

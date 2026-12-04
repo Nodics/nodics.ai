@@ -13,7 +13,7 @@
  * @module service/vService/router/VersionedServiceAppConfig
  * @description Versioned service router app configuration extension slot.
  * @layer router
- * @owner nService
+ * @owner vService
  * @override Project modules may add versioned service router app configuration.
  */
 module.exports = {

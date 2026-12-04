@@ -13,9 +13,7 @@ this permission does not authorize asset projection, completion, publication,
 approval or reward operations.
 
 `publish.setup.observe` is recognition only. There are no default group, human,
-runtime or financial-action grants. The disabled nPublish exact-plan observer
-requires separately reviewed signed deployment and local plan configuration;
-permission recognition does not enable its route or confer readiness.
+runtime or financial-action grants. nPublish derives Native admission from the signed deployment and reviewed plan on its receiver. An explicit false disables observation. The router still checks exposure and the exact signed permission. [Exact-plan observer](../../../nPublish/llm/contracts/setup-observation.md)
 
 Module-owned `permission` data packs let Profile validate fresh persisted permission
 names even when their native runtime is separate. Location create/update/read/search
@@ -34,6 +32,39 @@ Promotion retains route admission, signed issuer scope, consent and qualificatio
 authority. Profile's `userGroupPermissionResolution.test.js` exercises the actual
 route permissions, group validator and inherited default-role resolution; unknown
 permission names still reject.
+
+## Private receiver approval sources
+
+Declare each approved operation in its implementing capability's private
+`runtimeReceiverApprovalScopes` schema. A configuration path is reserved for
+an adopted exact legacy list. A declared `null` scope is governed-only and
+resolves to an empty selection until the existing signed EXPLICIT nImport
+adoption. Deployment properties and discovery cannot populate it. Both forms
+retain tenant, exact receiver, permissions, verified operator, complete
+digest and revocation checks. Each operation still validates its own entries
+and original signed principal. Adoption and revocation require a human access
+token for the same tenant and Enterprise, both `import.sample.run` and
+`profile.enterpriseAccess.assign`, and either verified native administrator
+membership (including active inheritance) or nRouter's full Platform access.
+nAuth declares the signed native group identity in `src/utils/enums.js`.
+Changes to general administrative groups cannot mint a receiver approval.
+
+For a new snapshot, an owner may declare its scope's `Service.method` in
+`runtimeReceiverApprovalValidators` on the same private schema. nAuth checks
+for duplicate tuples and passes a detached `{ tenant, entries }` to that
+handler during both preflight and installation. Only an explicit `true`
+admits the proposed shape. The owner validates its exact dimensions and
+allowed values. This step supplies no permission. Historical reads, identical
+adoption replays and revocations continue to use the retained snapshot.
+
+A version 2 contribution may list exact eligible tenants for the same
+reviewed receiver and scope bytes. Each tenant's authorized operator selects
+and adopts it independently. No request header, shared release, or default
+tenant approval supplies authority for another tenant. Preflight reports the retained
+status and digest even after revocation. A request to adopt a revoked scope is
+ineligible. Repeating an already applied adoption or revocation rechecks the
+same durable record before reporting success. Historical receipt inspection
+remains available.
 
 ## Strict auth cache activation
 
@@ -55,8 +86,11 @@ retain existing stamp behavior; adding arbitrary context is not a bypass.
 Live context admission additionally requires the qualified selected owner and its
 exact public proof through `validateAuthorizationContext`; stamps are never a
 fallback. See [live authorization context validation](session-context-validation.md).
-Unsupported remote contexts reject; the remote bridge remains a genuine source
-gap rather than a qualification-only task. New fixtures remain deferred.
+For a remote Profile owner, nService uses the selected HTTPS module connection.
+Profile checks the signed runtime credential and original subject independently.
+The caller and receiver require the qualified remote policy, tenant scope and
+private-capture protection. The linked contract identifies the offline owner
+coverage and the separate installed transport acceptance.
 
 `authSecurity.authorizationPolicy` is disabled/unqualified by default. When
 enabled/qualified its integer version (1..2147483647) must exactly match the
@@ -75,6 +109,10 @@ Those fixtures do not qualify an installed shared-cache deployment.
   effective layered cache configuration enables the cache subsystem, enables
   the `auth.auth` channel, selects an enabled distributed engine, declares
   atomic consume and atomic version-write support, and disables local fallback.
+- During service initialization, read effective channels and engine capabilities
+  from the Cache configuration owner. Inherit partial module overrides through
+  that reader. A nested capability false takes precedence over a legacy flat
+  true. Strict Auth qualification still applies before any token operation.
 - Do not treat the presence of a Redis URL or engine definition as activation.
   Activation comes from layered properties and runtime governance.
 - Project/environment/server/node modules may override the selected auth cache
@@ -121,21 +159,22 @@ proof; runtime identity alone cannot authorize a caller-supplied decision.
 
 ## Deployment credentials and inherited auth policy
 
-nAuth defaults bind `NODICS_JWT_SECRET`, `NODICS_API_KEY_PEPPER`,
-`NODICS_BOOTSTRAP_ADMIN_PASSWORD`, `NODICS_BOOTSTRAP_SERVICE_PASSWORD`,
-`NODICS_BOOTSTRAP_SERVICE_API_KEY` and the server-local `NODICS_API_KEY` through nConfig.
-Unset credentials remain null and owning validators fail without printing values.
-Layered external/secret-provider overrides remain supported. The bootstrap source
-label describes the configured input contract; it does not verify provenance or
-make an environment local. Local compatibility is disabled by default.
+nAuth binds its JWT secret, API-key pepper and current service proof to
+`NODICS_JWT_SECRET`, `NODICS_API_KEY_PEPPER` and `NODICS_API_KEY`. Profile
+owns the `bootstrapIdentity` inputs for fresh Init. It binds the admin and
+service passwords to `NODICS_BOOTSTRAP_ADMIN_PASSWORD` and
+`NODICS_BOOTSTRAP_SERVICE_PASSWORD`. Profile’s default initial service key
+references nAuth’s resolved `defaultAuthDetail.apiKey`. The standalone
+`NODICS_BOOTSTRAP_SERVICE_API_KEY` variable supplies neither value.
 
-Provisioning credentials create initial Profile records. Runtime proof is supplied
-independently and remains subject to Profile tenant/enterprise/deployment grants,
-renewal and revocation. No bootstrap-to-runtime proof fallback or credential
-rotation occurs on restart. Profile initialization creates missing module-owned
-identity seeds insert-only and preserves existing records, independently of runtime
-authentication login metadata. Explicit credential migration also preserves group
-assignments; conflicting principal classification requires separate reviewed correction.
+The source label identifies the binding. Secret provenance still depends on the deployment.
+An explicit credential migration preserves group assignments. Conflicting principal
+classification requires separate review.
+
+Profile validates the declared source and credentials before inserting missing
+identity records. A project using another private credential provider may extend
+the owner binding. A later restart preserves existing principals, keys and
+revocations. For startup and renewal, Profile verifies the current native service credential and its named permission in the requested tenant and Enterprise. It checks the declared placement and modules against installed topology. A provisioned dedicated tenant with a physical namespace also requires its bound runtime approval.
 
 The shared logical `auth.auth` channel defaults to strict Redis use with no local
 fallback, atomic consume/version writes and non-expiring stamp state. The adapter

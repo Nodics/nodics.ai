@@ -9,13 +9,20 @@
 
  */
 'use strict';
-/** @module nPublish/test/publicationSetup @description Exercises complete owner setup, recovery and authority without a runtime. @layer test @owner nPublish */
+/**
+ * @module nPublish/test/publicationSetup
+ * @description Exercises complete owner setup, recovery and authority without a runtime.
+ * @layer test
+ * @owner publish
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the publish owner checks.
+ */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const base = require('../src/service/defaultPublicationSetupService');
 
 function fixture(t) {
-    const previous = { SERVICE: global.SERVICE, CONFIG: global.CONFIG, CLASSES: global.CLASSES };
+    const previous = { SERVICE: global.SERVICE, CONFIG: global.CONFIG, CLASSES: global.CLASSES, UTILS:global.UTILS };
+    global.UTILS = require('../../nDatabase/database/src/utils/utils');
     t.after(() => { for (const [key, value] of Object.entries(previous)) value === undefined ? delete global[key] : global[key] = value; });
     const rows = [], writes = [], state = { allowed: true, failedRead: false, target: 'digest' };
     const input = { contractVersion: 1, items: ['first', 'second'].map(rootCode => ({
@@ -31,7 +38,7 @@ function fixture(t) {
     global.SERVICE = {
         DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => [], isPermissionGranted: () => state.allowed },
         DefaultPublicationRequestService: { get: async r => state.failedRead ? { code: 'ERR_OWNER_READ', result: [] } :
-            { result: rows.filter(row => Object.entries(r.query).every(([key, value]) => row[key] === value)) } },
+            { code:'SUC_FIND_00000', result: rows.filter(row => Object.entries(r.query).every(([key, value]) => row[key] === value)) } },
         PartnerProvider: {
             getVersion() {}, getOnlineVersion: async () => ({ version: state.target }), validateSetup: async () => 'digest',
             isSetupReceiptCommitted: (publication, request, receipt) => receipt?.committed === true,
@@ -85,6 +92,17 @@ test('ready requires exact approved activation receipt and current owner target 
     f.state.target = 'digest'; second.auditTrail[1].details.receipt.committed = false;
     assert.equal((await f.service.status(f.request, f.input)).ready, false);
 });
+test('partial or unconfirmed owner reads cannot create publication requests', async t => {
+    const f = fixture(t);
+    for (const receipt of [{code:'SUC_FIND_00000',count:1,result:[]},
+        {code:'SUC_FIND_00000',total:1,result:[]},{code:'SUC_SAVE_00000',result:[]},
+        {code:'SUC_FIND_00000',acknowledged:false,result:[]}]) {
+        SERVICE.DefaultPublicationRequestService.get = async () => receipt;
+        await assert.rejects(base.submit(f.request,f.input), {code:'ERR_PUB_SETUP_INVALID'});
+    }
+    assert.deepEqual(f.writes,[]);
+});
+
 test('failed reads and ambiguous Online roots reject without treating them as absence', async t => {
     const f = fixture(t); f.state.failedRead = true;
     await assert.rejects(f.service.submit(f.request, f.input), { code: 'ERR_PUB_SETUP_INVALID' });

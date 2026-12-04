@@ -1,4 +1,4 @@
-# commsFoundation Agent Contract
+# commsCore Agent Contract
 
 Keep canonical notification guidance in the consolidated docs-v001 CMS source
 record pack and technical summaries aligned with its selected sourcePath.
@@ -45,5 +45,13 @@ Module dispatch eligibility uses an ordinary domain descriptor and existing DMS
 local/remote ownership routing. Keep the original actor on local calls; remote
 calls carry only frozen metadata with the runtime internal credential. Never
 catch local refusal and retry remotely, infer ownership from a loaded service,
-or select physical roles/hosts in domain defaults. Preserve fresh proof, secure
-transport, response binding and existing suppression/retry handling.
+or select physical roles/hosts in domain defaults. Preserve fresh proof, verified
+HTTPS for remote eligibility, response binding and suppression/retry handling.
+[Source eligibility](llm/contracts/durable-outcome-delivery.md#source-eligibility)
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.commsCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

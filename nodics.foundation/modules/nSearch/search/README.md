@@ -32,6 +32,8 @@ The module contributes:
 
 The service template maps search operations to pipeline names. Generated schema services use this structure so every schema-specific search API follows the same provider-neutral dispatch path.
 
+Mapping updates run registered post-update validation handlers after the search engine acknowledges the update and before post-update interceptors. Stored scripts remain outside this phase.
+
 ## Runtime Flow
 
 1. A secured search route, service, or internal process receives a search operation.
@@ -42,7 +44,28 @@ The service template maps search operations to pipeline names. Generated schema 
 6. Cache policy is evaluated before eligible search results are written into cache.
 7. Errors are normalized as `SearchError` values.
 
+Generated controllers take the tenant, authenticated principal, module and index from the routed request. They pass each operation’s documented body fields to its facade. Bulk accepts `models` and the documented `data` form. The selected provider checks that every bulk action targets the routed index. Bulk uses the routed index’s interceptors and the request tenant’s validators for `preDoBulk` and `postDoBulk`. A pre-hook failure stops dispatch. After the provider acknowledges the batch, Search evicts router entries for the routed schema and enabled query-cache entries for the routed index. A post-hook can then reject the result. This pipeline sends the batch once.
+
+When an index removal returns an explicit provider acknowledgement, Search evicts the routed tenant’s schema cache and, for an index with caching enabled, its query cache. Post-processing runs after eviction. An absent or negative acknowledgement leaves those entries intact. The registered interceptor change listener rebuilds only existing Search interceptor cache entries from the System owner’s in-memory definitions. A `default` item refreshes all currently cached indexes. Tenant-specific validators retain their own registry.
+
+After a document write, the selected Search model interprets its provider receipt. Elastic distinguishes a created, updated or deleted document from a no-op. A delete-by-query receipt reporting partial deletion invalidates the affected tenant’s cached results. A completion event also requires a successful outcome for the operation. Router invalidation uses the routed schema and Search invalidation uses the cache-enabled logical index. Both finish before the next pipeline step.
+
 The contract test verifies pipeline dispatch for refresh, health, exists, get, search, save, bulk, remove, remove-by-query, schema, index removal, and indexing preparation.
+
+An internal schema indexer requires the source module and its generated schema
+service in the selected runtime. It reads each database page with the original
+tenant and actor, and sends complete results to the indexing pipeline. A cold
+source or a source that stops serving pages fails the job. The file-based
+indexer reads its configured input directory through nImport. Its source must
+exist and its finalize output must occupy a separate directory. It uses the same
+finalize decision during output preparation and final import. For schema
+indexers, the declared `schema.queryOptions` controls page size and projection.
+Previously authored `schema.options` remains readable when that field is absent.
+The stored target must identify the same active Search model selected by the
+indexing route for the authenticated tenant. Its canonical owner flows into
+both schema and file import. A missing or different owner prevents the job
+from starting. A stored operation inherits Search's configured save operation
+when omitted.
 
 ## Route Contract
 

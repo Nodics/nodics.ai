@@ -14,14 +14,15 @@
  * @description Coordinates bounded cross-owner write-recovery evidence without owning domain assertions or persistence.
  * @owner nTooling
  * @layer tooling
+ * @override Contribute the owner’s recovery assertions and select them through the acceptance suite.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { waitForAcceptanceReady } from './defaultProjectAcceptanceService.mjs';
+import { restartAcceptanceTopology } from './defaultProjectAcceptanceService.mjs';
 
 const require = createRequire(import.meta.url);
 const defaults = require('../../../config/properties.js').tooling.acceptance.writeRecoveryResilience;
@@ -127,6 +128,26 @@ export function writeRecoveryPlan(selection, {
   return plan;
 }
 
+/** Checks explicit owner/adapter selection without source-keyword heuristics or live qualification claims. */
+export function inspectWriteRecoverySelection({ projectRoot, selectionPath, approvedOperations = [], runId, environment }) {
+  const evidence = { selectionPath, selectionPresent: fs.existsSync(path.join(projectRoot, selectionPath)),
+    selectedOperationCount: 0, checkpointAdapterCount: 0, qualifiedOwnerCommandCount: 0,
+    qualification: 'NOT_EXECUTED', boundedRestartAvailable: fs.existsSync(path.join(projectRoot, 'envs', environment, 'config/properties.js')) };
+  if (!evidence.selectionPresent) return { ready: false, reasonCode: 'WRITE_RECOVERY_SELECTION_REQUIRED', evidence };
+  try {
+    const selection = readWriteRecoverySelection(projectRoot, selectionPath);
+    const plan = writeRecoveryPlan(selection, { projectRoot, runId });
+    evidence.selectedOperationCount = plan.length;
+    evidence.checkpointAdapterCount = plan.length;
+    if (approvedOperations.length !== plan.length || plan.some(item => !approvedOperations.includes(item.code)))
+      return { ready: false, reasonCode: 'WRITE_RECOVERY_OPERATION_APPROVALS_REQUIRED', evidence };
+    if (!evidence.boundedRestartAvailable) return { ready: false, reasonCode: 'WRITE_RECOVERY_BOUNDED_RESTART_REQUIRED', evidence };
+    return { ready: true, reasonCode: null, evidence };
+  } catch {
+    return { ready: false, reasonCode: 'WRITE_RECOVERY_SELECTION_INVALID', evidence };
+  }
+}
+
 function defaultResolveOwnerCommand(command) {
   const definition = tooling.loadCommands(frameworkRoot)[command];
   if (!definition) throw new Error('Unknown owner acceptance command: ' + String(command));
@@ -211,32 +232,8 @@ async function defaultAssertReady(runtimeCodes) {
 }
 
 async function defaultRestartTopology(runtimeCodes, context) {
-  const environment = { ...context.environment, NODICS_PROJECT_ROOT: context.projectRoot };
-  try {
-    await executeFile(process.execPath, [fileURLToPath(topologyScript), 'stop'], {
-      cwd: context.projectRoot, env: environment, timeout: context.limits.restartTimeoutMs,
-      maxBuffer: context.limits.maxEvidenceBytes,
-    });
-  } catch {
-    throw new Error('Topology stop failed before write-recovery restart');
-  }
-  const child = spawn(process.execPath, [fileURLToPath(topologyScript), 'start'], {
-    cwd: context.projectRoot, env: environment, detached: true, stdio: 'ignore',
-  });
-  child.unref();
-  const startupFailure = new Promise((_resolve, reject) => {
-    child.once('error', () => reject(new Error('Topology start failed during write-recovery restart')));
-    child.once('exit', () => reject(new Error('Topology supervisor exited during write-recovery restart')));
-  });
-  const readiness = waitForAcceptanceReady({
-    probe: () => defaultAssertReady(runtimeCodes),
-    isReady: result => Array.isArray(result) && result.length === runtimeCodes.length,
-    timeoutMs: context.limits.restartTimeoutMs,
-    intervalMs: context.limits.readinessIntervalMs,
-    onReady: () => undefined,
-    failureMessage: error => `Topology restart did not become ready: ${error?.message || 'unavailable'}`,
-  });
-  await Promise.race([readiness, startupFailure]);
+  // Fault injection may deliberately leave an owner unavailable; qualification ran before arming it.
+  return restartAcceptanceTopology(runtimeCodes, { ...context, requireReadyBeforeStop: false });
 }
 
 const checkpointExpectations = {

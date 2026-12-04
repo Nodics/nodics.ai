@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/jsImport/config/postscripts
- * @description Defines default nData configuration used during module startup and layering.
+ * @description Reserves the extension point for jsImport post-start scripts. This file contributes no entries.
  * @layer config
- * @owner nData
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner jsImport
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

@@ -15,7 +15,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-/** @module wcmsExperience/test/wcmsExperienceDocumentationContract @description Freezes low-level developer, business, Axis, journey, and troubleshooting documentation coverage. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/wcmsExperienceDocumentationContract
+ * @description Freezes low-level developer, business, Axis, journey, and troubleshooting documentation
+ *   coverage.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 
 const moduleRoot = path.resolve(__dirname, '..');
 

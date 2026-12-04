@@ -81,7 +81,7 @@ module.exports = {
     );
   },
   /** Resolves approved purpose versions/channels through the existing Contact owner while keeping labels separate from its strict descriptor schema. @param {Object} policy Qualified Contact policy. @returns {Object} Plain configured metadata. */
-  metadata: function (policy) {
+  metadata: function (policy, tenant) {
     const owner = SERVICE.DefaultProfileVerifiedContactService,
       codes = Object.keys(policy.purposes),
       labels = this.textMap(policy.purposeLabels, codes, 500);
@@ -98,7 +98,7 @@ module.exports = {
         entry.channels.length > 2
       )
         this.fail();
-      for (const channel of entry.channels) owner.purpose(code, channel);
+      for (const channel of entry.channels) owner.purpose(code, channel, tenant);
       return {
         code,
         version: entry.version,
@@ -257,10 +257,10 @@ module.exports = {
       auth.loginId.length > 320
     )
       this.fail();
-    const policy = SERVICE.DefaultProfileVerifiedContactService.policy();
+    const policy = SERVICE.DefaultProfileVerifiedContactService.policy(request.tenant);
     if (typeof policy.permission !== "string" || !policy.permission.trim())
       this.fail();
-    const metadata = this.metadata(policy);
+    const metadata = this.metadata(policy, request.tenant);
     const permission = policy.permission;
     const actor = await m.actor(request);
     m.permission(request, permission);
@@ -268,12 +268,12 @@ module.exports = {
     if (m.digest(selected.identity) !== m.digest(actor.identity)) this.fail();
     const current = await this.projection(request),
       currentActor = await m.actor(request);
-    const currentPolicy = SERVICE.DefaultProfileVerifiedContactService.policy();
+    const currentPolicy = SERVICE.DefaultProfileVerifiedContactService.policy(request.tenant);
     if (
       typeof currentPolicy.permission !== "string" ||
       !currentPolicy.permission.trim() ||
       currentPolicy.permission !== permission ||
-      m.digest(this.metadata(currentPolicy)) !== m.digest(metadata)
+      m.digest(this.metadata(currentPolicy, request.tenant)) !== m.digest(metadata)
     )
       this.fail();
     m.permission(request, currentPolicy.permission);

@@ -13,21 +13,17 @@
  * @module nodics.foundation/modules/nData/nImport/excelImport/config/properties
  * @description Defines default nData configuration used during module startup and layering.
  * @layer config
- * @owner nData
+ * @owner excelImport
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     data: {
         excelTypeParserOptions: {
             sheet: 1,
-            isColOriented: false,
-            omitEmptyFields: false,
-            convertTextToNumber: true
+            omitEmptyFields: false
         },
 
         fileTypeProcess: {
-            xls: 'excelFileDataInitializerPipeline',
-            xlsb: 'excelFileDataInitializerPipeline',
             xlsm: 'excelFileDataInitializerPipeline',
             xlsx: 'excelFileDataInitializerPipeline'
         }

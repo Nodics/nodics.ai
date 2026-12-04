@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.docs/scripts/audit-source-coverage
+ * @description Reconciles module source evidence with the selected documentation articles and reports unresolved coverage.
+ * @layer module
+ * @owner nodics.docs
+ * @override Extend the owning command through its supported project inputs and preserve the documented output contract.
+ */
+
+
 import {
     existsSync,
     mkdirSync,

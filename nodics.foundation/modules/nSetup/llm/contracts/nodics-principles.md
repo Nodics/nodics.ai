@@ -59,7 +59,7 @@ not silently changed by this rule.
 The executable detail belongs to
 [Communication's resource contract](../../../../../nodics.communication/modules/commsCore/llm/contracts/template-resources.md).
 The authoring and extension journey is in
-[Email and SMS templates](../../../../../nodics.communication/modules/commsCore/data/docs-v001/records/documentation/commsCoreDocumentationComponentData.js).
+[Email and SMS templates](../../../../../nodics.communication/modules/commsCore/data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js).
 
 ## Business Data Journeys
 
@@ -151,8 +151,9 @@ module, configuration, provider, service and schema contributions. This does not
 permit a Nodics reference extension to retain reusable framework behavior merely
 because that behavior was first implemented for a demonstration.
 
-Apparel, Electronics, Telco and eWaste are reusable accelerators. Their consumer
-applications agora.apparel, agora.electronics, agora.telco and circa.ewaste belong
+The Agora group owns its Apparel capabilities through `agoraCore`,
+`agoraCatalog` and `agoraWeb`. The Waste accelerator owns eWaste. Their
+reference applications `agora.apparel` and `circa.ewaste` belong
 in Kickoff as demo data/composition ONLY. They own reference identities, branding,
 catalogues, sample records and explicit composition selections. Reusable behavior,
 defaults, access definitions and permission contributions belong to the existing
@@ -193,6 +194,13 @@ one owner per module/publication context, even when infrastructure code loads
 in multiple runtimes. Local token mechanics do not duplicate identity or grant
 authority; local import history does not duplicate the imported module's state.
 Use existing module and runtime context, not an extra role/profile registry.
+Use the local service when it owns the requested authority and satisfies the
+operation’s admission contract. For operations requiring verified HTTPS,
+the calling capability enforces the requirement and nService resolves the
+selected owner’s secure endpoint. Deployment layers supply real connection
+choices and TLS infrastructure through existing inputs.
+[Verified module transport](../../../nService/llm/contracts/module-topology-and-transport-contract.md#verified-module-transport)
+
 A stateful functional module without HTTP routes declares
 `nodics.runtime.ownership: "functional"` in its own package metadata so source-only
 planning can recognize its ownership without enabling a router. Verify actual
@@ -235,6 +243,13 @@ example, a configurable valuation provider can be accelerator-owned while its
 rates, programme identifiers and opt-in remain customer-owned. Moving the
 mechanism must not promote those values into framework defaults. Configuration
 follows the same semantic owner as behavior, through existing layered properties.
+
+Use the deployment graph to resolve where an operation runs. Require the
+implementing owner's consent, approval and signed scope to decide whether it
+may run. Business decisions such as review assignment and approval of a
+particular schedule target belong to mutable owner records with the relevant
+checks. Keep the technical defaults and genuinely independent deployment gates
+with the owning modules.
 
 Before adding customer implementation, check the owning capability and its
 extension points. During maintainer refactoring, replace duplicate implementations
@@ -594,7 +609,8 @@ environment, server, node, tenant, and customer layers may override schemas,
 services, routers, pipelines, interceptors, data, tests, configuration, provider
 selection, and runtime behavior without changing out-of-the-box Nodics code.
 
-Before changing behavior, identify the smallest layer that can own the change:
+Classify the existing owner first. For a customer-specific requirement,
+choose the smallest supported customization scope:
 
 1. Customer or project module.
 2. Environment, server, or node module.
@@ -883,7 +899,8 @@ Implementation must follow these platform coding principles:
    schemas, routers, generation templates, metadata, or source definitions and
    regenerate; do not hand-edit generated output as source truth.
 9. Root `package.json` is the only npm dependency installation authority.
-   Module manifests remain metadata-only and must not declare package versions.
+   Module manifests retain their own package identity and version. Installed npm
+   dependency versions belong to the root manifest and its lockfile.
 10. Security, tenant isolation, privacy, auditability, data integrity,
     idempotency, observability, failure handling, rollback/recovery,
     compatibility, and release impact are design inputs, not afterthoughts.
@@ -933,14 +950,15 @@ out-of-the-box Nodics code.
 
 ## Runtime Knowledge Is Framework-Owned
 
-Copilot knowledge management is a reusable framework capability. Registered and
-activated runtime modules provide eligible content; they do not register sources,
-grant access or trigger ingestion. Administrators configure source inclusion,
-exclusion, groups, activation and refresh at runtime through existing Copilot and
-nDynamo governance. Do not require per-module or per-accelerator source catalogs,
-hardcoded application knowledge lists or source-specific startup implementations.
-Keep content and permissioned business operations with their domain owners.
-Deployment coordinates and AI provider selection are not knowledge authorization.
+Copilot Knowledge owns database-backed bases, approved source and field
+selections, and builds. Axis administers these records through the owner API.
+Search owns its own index definition and query lifecycle. Active modules expose
+eligible models through their existing schema metadata and routes. The reviewed
+database revision supplies selection, scope and build authority. Domain owners
+retain their models, records and permissions. Providers and deployment topology
+supply infrastructure and discovery. A fresh installation starts with zero
+bases. Move legacy selections through reviewed migration before removing their
+property paths.
 
 Apply [the runtime knowledge contract](../../../../../nodics.copilot/modules/copilotKnowledge/llm/contracts/runtime-knowledge-configuration-contract.md).
 Corrections must preserve installed selections through reviewed owner migration,
@@ -950,18 +968,87 @@ keep source defaults empty, and enforce recurrence checks in nTooling.
 
 ### Framework defaults, customer deltas
 
-Every reusable property definition, validation contract and complete default
-value belongs exclusively to its implementing framework module. Customer and
-runtime property files may contain only explicit values that override a
-framework-defined default; they must not define properties, supply missing
-defaults or repeat inherited values. This is a strict coding principle for
-human and AI-authored changes. Missing owner defaults are framework defects,
-not a reason to put the implementation in a customer project. Required
-deployment inputs retain owner-defined validation and safe unconfigured
-states; credentials, customer identities and business selections are not
-defaults to promote. Governed business records and runtime topology remain
-with their existing authorities. Registration is not activation or
-authorization.
+Every configurable Nodics property has one owner. The implementing framework
+or accelerator module defines the property, its validation and its complete
+reusable default in the module's `config/properties.js` and owner contracts.
+This rule is mandatory for human developers, AI tools, and the templates and
+generators they use.
+
+Apply the [startup necessity and operational ownership check](customer-config-classification-contract.md#startup-necessity-and-operational-ownership)
+before adding, retaining, or relocating a property. Derive reusable facts from
+their existing source. Keep startup inputs and pre-access boundaries with the
+framework owners. Manage post-start business choices through governed owner
+records and APIs.
+
+A retirement must stay retired across fresh setup, regeneration, reruns and
+restore. Review the supported authoring and replay paths that can recreate
+the value, and verify stale-input and repeat-run behavior through their
+existing gates. Preserve approved records, immutable receipts and genuine
+overrides. Record the current decision and supersede earlier instructions
+to add the value. Apply the
+[configuration retirement contract](customer-config-classification-contract.md#retiring-a-property-and-verifying-reruns).
+
+Customer modules, environments, servers and nodes are override layers. Extend
+the owner's property at the narrowest layer that needs a different value.
+Place a capability-specific project override
+in the active customer capability module, a shared deployment override in
+the environment, a runtime-specific override in the server, and an
+instance-specific override in the node. A project-wide value belongs in the
+project layer where the owner contract permits it. Declare only the changed
+leaves and inherit the rest. A missing owner default is a framework defect
+to correct in the implementing module.
+
+Keep customer properties declarative. Declare the override in the exported
+object and use existing bindings when a value must reference another authority.
+Resolve repeated topology and placement through the loader and capability
+owners. Govern business approvals through their owner records. Apply the
+[override authoring rule](customer-config-classification-contract.md#declarative-customer-overrides)
+to file-local declarations and imported helpers.
+
+The [database inheritance example](customer-config-classification-contract.md#database-inheritance-example)
+shows the general pattern. The MongoDB module supplies reusable connection
+defaults. A server with a separate database supplies only its database name
+and any connection settings specific to that server. Modules admitted to
+local persistence inherit the runtime default and can override their own
+destination where required.
+
+Apply this rule to every adapter. The provider-neutral capability owns
+shared policy and the selection contract. Each implementing adapter defines
+and validates its own reusable defaults, including handler wiring and
+provider-specific settings, in its module. A runtime overrides only the
+enablement, adapter selection or individual settings it intends to change.
+Keep module availability, enablement and assignment to a consumer separate.
+Inherit defaults through the active module hierarchy. When a split runtime
+needs one setting from an inactive owner, bind the exact owner property through
+nConfig at the consuming setting. For example, a browser API receiver can
+select an accelerator’s storefront endpoint in its existing CORS policy.
+
+The [cache adapter example](customer-config-classification-contract.md#cache-adapter-example)
+enables Redis and routes one cache channel to it. The
+[Copilot adapter example](customer-config-classification-contract.md#copilot-adapter-example)
+derives the employee assistant's Ollama selection from its eligible active
+adapters. The adapter supplies its endpoint and model settings. The
+[Payment adapter example](customer-config-classification-contract.md#payment-adapter-example)
+uses `commerce.payment.providerSelection` for deliberate fresh authorization
+and bindings contributed by providers under `commerce.payment.providerBindings`.
+Retained operations use the provider identified in the original Payment evidence.
+An established business namespace such as `commerce.payment` can group
+contributions from several implementing modules. Use that path before adding
+a module-name root. Each module keeps its own duties and registered identities.
+
+When different operations share a provider transport, resolve a provider for
+each operation through its implementing owner. Derive admission from the
+existing capability decision. Bind selection, allowed inputs, limits,
+credentials, accounting and fallback to the operation's own contract.
+Enabling a provider for one operation must preserve the admission, provider
+selection and data boundary of every other operation. Reuse the existing
+adapter and transport implementation.
+Apply [provider bindings by operation](customer-config-classification-contract.md#provider-bindings-by-operation).
+
+Required deployment inputs retain owner-defined validation and a safe
+unconfigured state. Keep credentials, customer identities, business
+selections, governed records and runtime topology with their existing
+authorities. Registration is not activation or authorization.
 
 Apply the [mandatory default ownership gate](customer-config-classification-contract.md#mandatory-default-ownership-gate)
 to every declaration, source fallback, generator and consumer. A publishable
@@ -977,29 +1064,44 @@ to their concrete owning services, schemas, routers, pipelines, or governed
 data lifecycle. Runtime properties may select, enable, disable, limit, or tune
 those authorities without reproducing their definitions.
 
-Configurable values, policy defaults, tooling commands, discovery rules,
-provider defaults, thresholds, and governance gate data belong in module-owned
-`config/properties.js` under clear namespaces.
+Use clear namespaces for policy defaults, tooling command declarations,
+discovery rules, provider settings, thresholds and governance gate data.
 
-Put configurable values, policy defaults, tooling command declarations,
-discovery rules, and governance gate data in their implementing module-owned
-`config/properties.js` under clear namespaces. Module-owned defaults are the
-single reusable source for their capability. Project, environment, server, and
-node properties are value-override layers only: each value must target a
-framework-defined property and intentionally differ from its inherited
-baseline. They cannot define properties, supply defaults or repeat unchanged
-values. Runtime topology, active-module composition and governed business
-selections remain with their existing authorities rather than being redefined
-as property defaults.
+Before authoring a frontend or backend property, check whether the module
+hierarchy, deployment metadata, or an existing resolved property already
+supplies the behavior. Record that decision in the ownership review. Keep
+one property path per policy and name it for the behavior or resource.
 
-Do not restate facts already supplied by the selected runtime topology or an
-earlier configuration owner. nConfig selects the environment, server and node;
-their names do not belong in additional capability activation lists. Declare a
-shared deployment connection once and reference it through existing property
-bindings. Inherit equal capability defaults instead of copying them. Equal
-security, authority or qualification pins require an explicit reason and review
-trigger. Apply this rule to generators and examples as well as authored files;
-verify effective configuration and later overrides before removing repetitions.
+At every layer, resolve what the consumer already inherits before authoring
+a value. Reuse those values and derive deployment facts through the existing
+topology, module composition, bindings and registries. Use the environment,
+server and node identities selected by nConfig. Declare a shared connection
+once and reference it through existing property bindings. Add a new property
+only when the existing owner contract cannot express a distinct input or
+policy. The implementing owner defines it. Enforce security, authority and
+qualification through their existing owner contracts. Verify the effective
+settings with and without a deployment input, including later overrides.
+
+Use selected server package metadata for static topology decisions and ordinary
+properties for deployment overrides. Reuse an explicitly selected setup profile
+to derive a capability's declared prerequisites. An eligible placement,
+module manifest or inherited recipe can establish what is available. The
+capability's own admission, qualification and authorization still decide use.
+
+The [BackOffice reset example](customer-config-classification-contract.md#backoffice-reset-example)
+applies this rule to changing target sets. BackOffice must derive reset targets
+from eligible runtimes and their locally active modules. Use the selected
+topology for completeness and authenticated leases for current availability.
+nSystem's effective policy supplies eligibility and the approved model and
+index scope. Revalidate the exact owner scope before dispatch.
+Framework BackOffice owns the disabled default and operator authorization.
+The customer contributes only an intentional Local opt-in or scope override.
+
+The [setup observation example](customer-config-classification-contract.md#setup-observation-example)
+applies the same rule to accelerator participation. Derive the calling
+placement and active plan owner from the signed runtime scope and existing
+topology. Reuse the approved plan bound to the selected preparation recipe
+and preserve independent permission and exact-plan verification.
 
 Completion requires classifying every remaining declaration in the agreed scope,
 including consumer defaults and collection extensions. A preserved runtime snapshot
@@ -1114,8 +1216,9 @@ tests.
 Documentation changes follow the same source-versus-generated discipline as
 runtime code. Every implemented backend module, customer backend, frontend
 application, and reusable project updates granular canonical documentation
-source and deterministically regenerates its CMS content-pack data. Generated
-CMS records are never hand-authored summaries or a second authority. Legacy
+records in the owning module’s CMS content pack. Its manifest and checksum
+evidence are derived through the existing tooling. The CMS records are authored
+source, as specified in the [documentation impact contract](documentation-impact-contract.md#project-documentation-content-pack-contract). Legacy
 README/docs guidance is retired only after a migration register and automated
 detail-preservation gates prove that its substantive knowledge is available
 through the canonical rendered documentation.
@@ -1290,9 +1393,12 @@ belong to the application and use the existing project-script command contract.
 Do not place those application policies in framework-wide default aliases.
 
 
-Browser-origin construction and standard Nodics application origins belong to
-nRouter. Inherit enabled CORS and the standard ports; deployments declare only
-differences through `httpHardening.cors`. Frontend
+nRouter owns browser-origin construction and the CORS admission policy. Each
+application or accelerator owns its endpoint defaults and declares the intended
+browser API receivers once.
+Derive their exact admission from the installed application selection and
+declared deployment graph. Deployments declare only intentional differences
+through `httpHardening.cors`. Frontend
 commands, paths, readiness and UI tests belong to their independent applications.
 A permitted origin is an API security policy, not a frontend lifecycle dependency.
 Preserve denials when configured addresses change; never trust request hosts.

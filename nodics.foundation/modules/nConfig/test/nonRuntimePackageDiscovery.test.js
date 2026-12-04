@@ -13,7 +13,7 @@
  * @module config/test/nonRuntimePackageDiscovery
  * @description Verifies that setup and other explicitly non-runtime packages are excluded from Nodics runtime module discovery while canonical capability modules remain discoverable.
  * @layer test
- * @owner nConfig
+ * @owner config
  * @override New package kinds must extend this contract with explicit discovery expectations rather than path-name hardcoding.
  */
 const assert = require('assert');
@@ -228,3 +228,22 @@ try {
     fs.rmSync(installedRoot, { recursive: true, force: true });
 }
 console.log('Bounded installed-source descriptor resolution validated');
+
+const customGroup = { metaData: { nodics: { kind: 'group' } } };
+const groupNames = {
+    'customer-suite.region.loyalty': customGroup,
+    'other.extension.loyalty': { metaData: { nodics: { kind: 'capability' } } },
+    'reference.docs.loyalty': { metaData: { nodics: { kind: 'group', runtimeModule: false } } },
+};
+assert.strictEqual(utils.resolveConfigurationGroupName('loyalty', groupNames), 'customer-suite.region.loyalty');
+assert.strictEqual(utils.resolveConfigurationGroupName('unknown', groupNames), 'unknown');
+assert.strictEqual(utils.resolveConfigurationGroupName('unknown.loyalty', groupNames), 'unknown.loyalty');
+assert.strictEqual(utils.resolveConfigurationGroupName('owner/loyalty', groupNames), 'owner/loyalty');
+assert.strictEqual(utils.resolveConfigurationGroupName('other.extension.loyalty', groupNames), 'other.extension.loyalty');
+
+const ambiguous = { ...groupNames, 'different.prefix.loyalty': customGroup };
+assert.throws(() => utils.resolveConfigurationGroupName('loyalty', ambiguous), /Ambiguous configuration group name: loyalty/);
+assert.strictEqual(utils.resolveConfigurationGroupName('loyalty', {
+    ...ambiguous, loyalty: { metaData: { nodics: { kind: 'capability' } } },
+}), 'loyalty');
+console.log('Scoped short group selectors validated');

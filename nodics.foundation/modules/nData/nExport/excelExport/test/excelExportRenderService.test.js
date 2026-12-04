@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module excelExport/test/excelExportRenderService.test
+ * @description Covers the scenarios “xlsx renderer preserves authorized rows and neutralizes formulas” and “xlsx renderer rejects an oversized result before workbook creation”.
+ * @layer test
+ * @owner excelExport
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -26,4 +33,8 @@ test('xlsx renderer preserves authorized rows and neutralizes formulas', async (
 
 test('xlsx renderer rejects an oversized result before workbook creation', async () => {
     await assert.rejects(service.render([{}, {}], { maximumRows: 1 }), /EXPORT_ROW_LIMIT_EXCEEDED/);
+    for (const maximumRows of [0, -1, 1.5, Infinity, 'invalid', '', true]) {
+        await assert.rejects(service.render([{}], { maximumRows }), /EXPORT_ROW_LIMIT_EXCEEDED/);
+    }
+    assert.ok(Buffer.isBuffer(await service.render([{}], { maximumRows: '1' })));
 });

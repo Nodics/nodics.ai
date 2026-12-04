@@ -1,7 +1,7 @@
 {
     "name": "nController",
     "index": "1.10",
-    "description": "Build OOTB controllers for Nodics",
+    "description": "Supplies the shared controller templates that map schema requests into the Nodics request pipeline.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "Nodics",
@@ -12,7 +12,7 @@
     "main": "nodics.js",
     "version": "0.0.0",
     "private": true,
-    "license": "GNU General Public License v3",
+    "license": "SEE LICENSE IN LICENSE",
     "scripts": {},
     "repository": {
         "type": "git",

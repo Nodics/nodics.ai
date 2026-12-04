@@ -31,13 +31,13 @@ module.exports = {
             enterpriseCode: request.enterpriseCode, entCode: request.entCode, payload: request.payload, query: request.query,
             body: request.httpRequest?.body, headers: Object.fromEntries(['tenant', 'x-tenant-code', 'X-Tenant-Code', 'entCode',
                 'x-enterprise-code', 'X-Enterprise-Code'].map(key => [key, request.httpRequest?.headers?.[key]])),
-            policy: CONFIG.get('store')?.placementRead, role: CONFIG.get('runtimeRole') });
+            policy: CONFIG.get('store', originalAuth?.tenant)?.placementRead, role: CONFIG.get('runtimeRole') });
         const initial = state(), input = structuredClone(request.payload || {});
-        if (Object.keys(input).sort().join(',') !== 'contractVersion,storeCode' || input.contractVersion !== 1 || !identifier(input.storeCode))
+        if (Object.keys(input).sort().join(',') !== 'contractVersion,storeCode' || ![1, 2].includes(input.contractVersion) || !identifier(input.storeCode))
             throw this.error('Exact Store placement selectors are required', 'ERR_SYS_00001');
-        const check = () => {
+        const checkRuntime = () => {
             const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'store');
-            const policy = CONFIG.get('store')?.placementRead;
+            const policy = CONFIG.get('store', originalAuth?.tenant)?.placementRead;
             if (auth !== originalAuth || request.router !== originalRouter || !equal(state(), initial) ||
                 auth.principalType !== 'service' || auth.isSystem || !auth.permissions?.includes('commerce.store.read') ||
                 SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(request) !== true ||
@@ -48,43 +48,63 @@ module.exports = {
                 [auth.enterpriseCode, request.entCode, request.enterpriseCode, request.httpRequest?.headers?.entCode,
                     request.httpRequest?.headers?.['x-enterprise-code'], request.httpRequest?.headers?.['X-Enterprise-Code']]
                     .some(value => value !== undefined && value !== auth.entCode) ||
-                policy?.enabled !== true || SERVICE.DefaultModuleService?.isLocalModuleActive?.('store') !== true || CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' ||
-                !Array.isArray(policy.callers) || !policy.callers.length || policy.callers.length > 100)
+                (policy?.enabled !== undefined && policy.enabled !== true) || SERVICE.DefaultModuleService?.isLocalModuleActive?.('store') !== true || CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL')
                 throw this.error('Original qualified Store placement caller is required');
-            for (const caller of policy.callers) {
+            return auth;
+        };
+        const check = entries => {
+            const auth = checkRuntime();
+            if (!Array.isArray(entries) || !entries.length || entries.length > 100)
+                throw this.error('Exact Store deployment placement binding is required');
+            for (const caller of entries) {
                 if (!caller || Object.keys(caller).sort().join(',') !== [...callerKeys, 'placements'].sort().join(',') ||
                     callerKeys.some(key => !identifier(caller[key])) || !Array.isArray(caller.placements) ||
                     !caller.placements.length || caller.placements.length > 100 || caller.placements.some(pair => !pair ||
                         Object.keys(pair).sort().join(',') !== 'enterpriseCode,storeCode' || !identifier(pair.storeCode) || !identifier(pair.enterpriseCode)))
                     throw this.error('Exact Store deployment placement binding is required');
             }
-            const callers = policy.callers.filter(caller => caller.tenant === auth.tenant && caller.principalEnterpriseCode === auth.entCode &&
+            const callers = entries.filter(caller => caller.tenant === auth.tenant && caller.principalEnterpriseCode === auth.entCode &&
                 caller.serviceId === auth.serviceId && caller.instanceCode === auth.runtimeInstanceId &&
                 ['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'].every(key => caller[key] === auth.runtimeScope?.[key]));
             const pairs = callers.length === 1 ? callers[0].placements.filter(pair => pair.storeCode === input.storeCode) : [];
             if (pairs.length !== 1) throw this.error('Store placement is not bound to this deployment');
             return pairs[0].enterpriseCode;
         };
-        const enterpriseCode = check();
+        checkRuntime();
         operations.add(request);
         try {
+            const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+            const proof = await approvals.open(request, 'store', 'placementRead', {
+                requireAdopted: initial.policy?.enabled !== true,
+            });
+            const enterpriseCode = check(proof.entries);
+            const checkPlacement = () => {
+                if (check(proof.entries) !== enterpriseCode) throw this.error('Store placement approval changed');
+            };
+            const assertCurrent = async () => {
+                checkPlacement();
+                await approvals.assertCurrent(proof);
+                checkPlacement();
+            };
             // Canonical identity exists only for these fixed generated reads; it never replaces the caller or escapes the operation.
             const read = async () => {
-                check();
+                await assertCurrent();
                 const authData = structuredClone(SERVICE.DefaultIdentityGovernanceService.getSystemAuthData());
                 const context = { tenant: originalAuth.tenant, authData, query: { tenant: originalAuth.tenant, code: input.storeCode, status: 'ACTIVE' },
                     options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, limit: 2, pageNumber: 1 } };
-                const grant = { check, auth: structuredClone(authData), query: context.query, queryValue: structuredClone(context.query), options: context.options, search: context.searchOptions };
+                const grant = { check: checkPlacement, auth: structuredClone(authData), query: context.query, queryValue: structuredClone(context.query), options: context.options, search: context.searchOptions };
                 localIdentities.add(authData); reads.set(context, grant);
                 try {
                     const result = await SERVICE.DefaultStoreService.get(context);
-                    this.checkPersistenceRead(context); check();
-                    return this.project(result, originalAuth.tenant, input.storeCode, enterpriseCode);
+                    this.checkPersistenceRead(context);
+                    await assertCurrent();
+                    return this.project(result, originalAuth.tenant, input.storeCode, enterpriseCode, input.contractVersion);
                 } finally { reads.delete(context); }
             };
-            const first = await read(), fresh = await read(); check();
+            const first = await read(), fresh = await read();
+            await assertCurrent();
             if (!equal(first, fresh)) throw this.error('Store placement changed during readback');
-            return { contractVersion: 1, tenant: originalAuth.tenant, store: first };
+            return { contractVersion: input.contractVersion, tenant: originalAuth.tenant, store: first };
         } finally { operations.delete(request); }
     },
     /** Rejects copies, expired contexts and drift before generated provider work; ordinary Store callers are unchanged. */
@@ -98,22 +118,28 @@ module.exports = {
             !equal(request.query, grant.queryValue) ||
             request.options.recursive !== false || request.options.skipItemCache !== true ||
             request.searchOptions.pageSize !== 2 || request.searchOptions.limit !== 2 || request.searchOptions.pageNumber !== 1 ||
-            model && (model.moduleName !== 'store' || model.schemaName !== 'store' || request.schemaModel !== model))
+            model && (model.tenant !== grant.queryValue.tenant || model.moduleName !== 'store' || model.schemaName !== 'store' || request.schemaModel !== model))
             throw this.error('Store placement persistence context changed');
     },
     /** Validates the generated success envelope and schema-bound enterprise reference, then returns only public placement fields. */
-    project: function (response, tenant, storeCode, enterpriseCode) {
+    project: function (response, tenant, storeCode, enterpriseCode, contractVersion = 1) {
         const row = response?.result?.[0], owner = row?.enterpriseRef;
         const ref = owner && typeof owner === 'object' && !Array.isArray(owner) ? owner : null;
         const enterprise = typeof owner === 'string' ? owner : ref?.code;
-        if (typeof response?.code !== 'string' || !/^SUC_/.test(response.code) || response.error || response.success === false || response.acknowledged === false ||
-            response.errors && (!Array.isArray(response.errors) || response.errors.length) || !Array.isArray(response.result) ||
-            response.result.length !== 1 || response.count !== 1 || [response.total, response.totalCount].some(n => n !== undefined && n !== 1) ||
+        if (!UTILS.isCompleteGeneratedFind(response, 1) || response.result.length !== 1 || response.count !== 1 ||
+            (response.totalCount !== undefined && response.totalCount !== 1) ||
             row?.tenant !== tenant || row.code !== storeCode || row.active !== true || row.status !== 'ACTIVE' ||
             !Number.isSafeInteger(row.revision) || row.revision < 1 || !this.isIdentifier(enterprise) || enterprise !== enterpriseCode ||
             ['moduleName', 'module'].some(key => ref && Object.hasOwn(ref, key) && ref[key] !== 'profile') ||
             ['schemaName', 'schema'].some(key => ref && Object.hasOwn(ref, key) && ref[key] !== 'enterprise'))
             throw this.error('Exact active Store placement is unavailable');
-        return { code: row.code, enterpriseCode: enterprise, revision: row.revision, active: true, status: 'ACTIVE' };
+        const projected = { code: row.code, enterpriseCode: enterprise, revision: row.revision, active: true, status: 'ACTIVE' };
+        if (contractVersion === 2) {
+            const catalogVersion = row.marketplaceCatalogVersion;
+            if (catalogVersion !== undefined && !this.isIdentifier(catalogVersion))
+                throw this.error('Exact Store marketplace catalogue is invalid');
+            projected.catalogVersion = catalogVersion ?? null;
+        }
+        return projected;
     }
 };

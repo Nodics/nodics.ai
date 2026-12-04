@@ -12,8 +12,8 @@
 /**
  * @module locationMap/src/search/indexes
  * @description Search index definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer config
+ * @owner locationMap
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

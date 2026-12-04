@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/customerEligibilityOwnerContract @description Authored fail-closed decision-owner fixtures for ordinary registration and linked participation; execution reserved for joint acceptance. @layer test @owner profile */
+/**
+ * @module profile/test/customerEligibilityOwnerContract
+ * @description Authored fail-closed decision-owner fixtures for ordinary registration and linked
+ *   participation; execution reserved for joint acceptance.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/customer/defaultCustomerRegistrationService");
@@ -135,7 +142,7 @@ test("ordinary authenticated Customer eligibility consumer uses fresh generated 
     get: (key) =>
       key === "profileCustomerEligibility"
         ? { nativeSessionQualified: true }
-        : undefined,
+        : key === "identityGovernance" ? { principalPolicy: { serviceGroup: "renamedServiceGroup" } } : undefined,
   };
   let eligible = true,
     calls = 0;
@@ -194,7 +201,7 @@ test("ordinary authenticated Customer eligibility consumer uses fresh generated 
           (password) => !Object.hasOwn(password, "identityLinkRetirement"),
         );
         return {
-          code: "SUC_DBS_00000",
+          code: "SUC_FIND_00000",
           count: retained.length,
           result: retained,
         };
@@ -211,7 +218,7 @@ test("ordinary authenticated Customer eligibility consumer uses fresh generated 
           recursive: false,
           skipItemCache: true,
         });
-        return { code: "SUC_DBS_00000", count: states.length, result: states };
+        return { code: "SUC_FIND_00000", count: states.length, result: states };
       },
     },
     DefaultCustomerService: {
@@ -230,7 +237,7 @@ test("ordinary authenticated Customer eligibility consumer uses fresh generated 
           recursive: false,
           skipItemCache: true,
         });
-        return { code: "SUC_DBS_00000", count: 1, result: [person] };
+        return { code: "SUC_FIND_00000", count: 1, result: [person] };
       },
     },
   };
@@ -287,6 +294,16 @@ test("ordinary authenticated Customer eligibility consumer uses fresh generated 
   assert.equal(anchor.state, undefined);
   assert.equal(credentialReads, 2);
   assert.equal(stateReads, 2);
+  for (const code of ["serviceAccountUserGroup", "renamedServiceGroup"]) {
+    await assert.rejects(owner.validateCustomerEligibilityContext({ ...session, allUserGroupCodes: [code] }),
+      error => error.code === "ERR_PROFILE_MEMBERSHIP_FORBIDDEN");
+    person.userGroups = [code];
+    await assert.rejects(owner.prepareCustomerEligibilityContext(person, { code: "business", tenant: { code: "t" } }),
+      error => error.code === "ERR_PROFILE_MEMBERSHIP_FORBIDDEN");
+    await assert.rejects(owner.validateCustomerEligibilityContext(session),
+      error => error.code === "ERR_PROFILE_MEMBERSHIP_FORBIDDEN");
+    delete person.userGroups;
+  }
   const approvedPassword = passwords[0];
   for (const patch of [
     { active: false },

@@ -11,6 +11,9 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const { isDeepStrictEqual } = require("node:util");
+const configuration = require("../utils/configuration");
 /** @module digitalCore/service/defaultDigitalCommerceNotificationRecipientService @description Resolves Profile-owned verified contacts only through a source-private committed-order callback; accepts no browser addresses or unproved customer lookup. @layer service @owner digitalCore @override Later layers select qualified connections; retain fixed owner API, exact source binding and frozen Communication intent semantics. */
 module.exports = {
   /** Refuses private resolution without exposing owner contact/provider errors. @returns {never} Stable refusal. */
@@ -43,12 +46,11 @@ module.exports = {
         ) !== true
       )
         this.fail();
-      const p = CONFIG.get("digitalCore")?.notifications?.recipientResolution,
-        s = r.source;
+      const current = () => CONFIG.get("digitalCore", r.tenant)?.notifications?.recipientResolution;
+      const p = structuredClone(current()), s = r.source;
       if (
         p?.qualified !== true ||
-        typeof p.connectionName !== "string" ||
-        !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(p.connectionName) ||
+        !configuration.optionalPeer(p, "connectionName", /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/) ||
         !Number.isSafeInteger(p.timeoutMilliseconds) ||
         p.timeoutMilliseconds < 1 ||
         p.timeoutMilliseconds > 60000 ||
@@ -69,7 +71,10 @@ module.exports = {
         sourceCode: s.sourceCode,
         orderRevision: s.orderRevision,
       };
-      let value = await SERVICE.DefaultModuleService.invokeModule({
+      const identity = () => [r.tenant, r.enterpriseCode, r.ownerId, r.channel,
+        r.source?.kind, r.source?.orderCode, r.source?.sourceCode, r.source?.orderRevision];
+      const pinned = identity();
+      const response = await SERVICE.DefaultModuleService.invokeModule({
         local: false,
         moduleName: "profile",
         connectionName: p.connectionName,
@@ -90,19 +95,9 @@ module.exports = {
           allowInsecureLoopback: p.allowInsecureLoopback === true,
         },
       });
-      for (let depth = 0; depth < 7 && value; depth++) {
-        if (
-          value.success === false ||
-          value.error ||
-          /^ERR_/.test(value.code || "") ||
-          (value.errors &&
-            (!Array.isArray(value.errors) || value.errors.length))
-        )
-          this.fail();
-        if (value.data !== undefined) value = value.data;
-        else if (value.result !== undefined) value = value.result;
-        else break;
-      }
+      if (!isDeepStrictEqual(pinned, identity()) || !isDeepStrictEqual(p, current()) ||
+          SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(privateRequest) !== true) this.fail();
+      const value = confirmedModuleResponsePayload(response, 7);
       if (
         value?.contractVersion !== 1 ||
         value.verified !== true ||

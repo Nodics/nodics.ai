@@ -9,7 +9,7 @@ is off by default; independent audit/accounting is never purged by that workflow
 
 ## Administrator Journey
 
-1. Select the enterprise and open AI & Copilot Settings. The administrator needs
+1. Select the enterprise and open **AI & Copilot > Copilot settings**. The administrator needs
    configuration read, manage and admin permissions.
 2. Select **Retention and legal holds**. Retention days accepts 1-3650 days.
    The default comes from `conversation.retentionDays`; enterprise overrides

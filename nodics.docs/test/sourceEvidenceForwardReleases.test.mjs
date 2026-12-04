@@ -9,8 +9,13 @@
 
  */
 
-/** @module nodics.docs/test/sourceEvidenceForwardReleases @description Verifies exact source-citation corrections, frozen predecessors and truthful unpublished owner successors. @layer test @owner nodics.docs */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/sourceEvidenceForwardReleases @description Verifies exact source-citation corrections, frozen predecessors and truthful unpublished owner successors. @layer test @owner nodics.docs */
+import assertReleaseMembers from './fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs';
 import test from 'node:test';
+import { readHistoricalManifest, exactMember } from './fixtures/releaseZeroLibraryReview/history.mjs';
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,6 +49,9 @@ for (const owner of owners) test(owner + ': source correction uses an immutable 
     assert.equal(contract.sha256(fs.readFileSync(path.join(historyRoot, 'data/manifest.json'))), recorded.manifestSha256);
     const selected = require(path.join(historyRoot, 'data/manifest.json')).sections.documentation;
     const active = require(path.join(ownerRoot, 'data/manifest.json')).sections.documentation;
+    const retained = readHistoricalManifest(ownerRoot).sections.documentation;
+    assert.equal(active.version, '0.0.0');
+    assertReleaseMembers(path.join(ownerRoot, 'data'), active, retained);
     assert.equal(selected.version, '0.0.2');
     assert.equal(selected.contentPath, 'docs-v002');
     contract.validateGeneration(fixture.frozen, selected);
@@ -53,14 +61,25 @@ for (const owner of owners) test(owner + ': source correction uses an immutable 
     for (const section of [fixture.frozen, selected]) {
         assert.equal(contract.releaseChecksum(section.generatedHashes), section.releaseChecksum);
         for (const [file, expected] of Object.entries(section.generatedHashes))
-            assert.equal(contract.sha256(fs.readFileSync(path.join(historyRoot, 'data', file))), expected, file);
+            assert.equal(contract.sha256(exactMember(path.join(historyRoot, 'data', file), expected)), expected, file);
     }
     if (owner.endsWith('/shoppingList')) {
         const forward = require(path.join(ownerRoot, 'test/fixtures/documentationProvenancePredecessor.json'));
         assert.equal(forward.sections.documentation.version, selected.version);
-        assert.equal(active.version, forward.successorVersion);
-        contract.validateGeneration(forward.sections.documentation, active);
-    } else contract.validateGeneration(selected, active);
+        const successor = require(path.join(ownerRoot, forward.successorSnapshot + '.json')).sections.documentation;
+        assert.equal(successor.version, forward.successorVersion);
+        contract.validateGeneration(forward.sections.documentation, successor);
+        contract.validateReleaseSection(active);
+        const zeroRoot = path.join(ownerRoot, 'test/fixtures/shoppingListDocumentationFrozenReleaseZero');
+        const zero = require(path.join(zeroRoot, 'manifest.json')).sections.documentation;
+        assert.equal(zero.version, '0.0.0');
+        assert.equal(zero.releaseChecksum, 'c76fad345a4093ba702381a3901b6c51fa9e77711438fa3474a7d0d7749145bf');
+        for (const [file, hash] of Object.entries(zero.generatedHashes))
+            assert.equal(contract.sha256(exactMember(path.join(zeroRoot, file), hash)), hash, file);
+        assert.equal(retained.version, '0.0.4');
+        contract.validateGeneration(zero, retained);
+        assert.equal(require('../config/properties').cms.publication.baselines['docs-shoppinglist'].releaseVersion, active.version);
+    } else contract.validateGeneration(selected, retained);
     assert.equal(contract.releaseChecksum(active.generatedHashes), active.releaseChecksum);
     for (const [file, expected] of Object.entries(active.generatedHashes))
         assert.equal(contract.sha256(fs.readFileSync(path.join(ownerRoot, 'data', file))), expected, file);
@@ -80,24 +99,67 @@ for (const owner of owners) test(owner + ': source correction uses an immutable 
         assert.deepEqual(historicalArticle.blocks, expected);
         assert.deepEqual(historicalArticle.sourceEvidence, replaceCitation(old.properties.sourceEvidence, from, to));
         if (owner.endsWith('/shoppingList')) {
-            const review = require('./evidence/semantic-documentation-shopping-list-provenance-revalidation-2026-11-04.json');
-            const item = review.items[0];
+            const historicalReview = require('./evidence/semantic-documentation-shopping-list-provenance-revalidation-2026-11-04.json');
+            const review = require('./evidence/semantic-documentation-closure.json');
+            const item = review.items.find(row => row.item === historicalReview.items[0].item);
             const catalogue = contract.readDataCatalogue(ownerRoot);
             assert.equal(qualifySemanticReview({ item: item.item, action: item.requestedAction },
                 review, catalogue.documents, root).status, 'closed-with-evidence');
-            const delta = review.semanticDelta;
+            const delta = historicalReview.semanticDelta;
             assert.equal(expected[delta.blockIndex].kind, 'code');
             assert.equal(expected[delta.blockIndex].text.split(delta.from).length, 2);
             expected[delta.blockIndex].text = expected[delta.blockIndex].text.replace(delta.from, delta.to);
+            const provenance = require(path.join(ownerRoot, 'test/fixtures/documentationProvenancePredecessor.json'));
+            const frozen = require(path.join(ownerRoot, provenance.successorSnapshot + '.json')).sections.documentation;
+            const componentFile = Object.keys(frozen.generatedHashes).find(file => file.endsWith('ComponentData.js'));
+            const frozenPath = path.join(ownerRoot, provenance.successorFilesRoot, componentFile);
+            assert.equal(contract.sha256(exactMember(frozenPath, frozen.generatedHashes[componentFile])), frozen.generatedHashes[componentFile]);
+            const original = Object.values(require(frozenPath)).find(record => record.code === old.code).properties;
+            assert.deepEqual(original.blocks, expected);
+            const zeroRoot = path.join(ownerRoot, 'test/fixtures/shoppingListDocumentationFrozenReleaseZero');
+            const zero = require(path.join(zeroRoot, 'manifest.json')).sections.documentation;
+            const zeroFile = Object.keys(zero.generatedHashes).find(file => file.endsWith('ComponentData.js'));
+            const zeroArticle = Object.values(require(path.join(zeroRoot, zeroFile))).find(record => record.code === old.code).properties;
+            const changesSinceZero = current.blocks.flatMap((block, index) =>
+                JSON.stringify(block) === JSON.stringify(zeroArticle.blocks[index]) ? [] : [index]);
+            assert.deepEqual(changesSinceZero, [28]);
+            const oldItems = zeroArticle.blocks[28].items;
+            assert.deepEqual(current.blocks[28].items.filter((value, index) => index !== 1), oldItems.filter((value, index) => index !== 1));
+            assert.match(oldItems[1], /Extend shoppingList.customerApi.supportedListTypes/);
+            assert.match(current.blocks[28].items[1], /types present in both effective schemas/);
+            assert.match(current.blocks[28].items[1], /explicit empty list denies every type/);
+            const changed = zeroArticle.blocks.flatMap((block, index) =>
+                JSON.stringify(block) === JSON.stringify(original.blocks[index]) ? [] : [index]);
+            assert.deepEqual(changed, [3, 24, 27, 28, 29]);
+            const example = current.blocks[29].text;
+            assert.equal(example.replace(/\s+/g, ''), 'module.exports={shoppingList:{customerApi:{maximumCompareItems:6}}};');
+            const ownerPolicy = require(path.join(ownerRoot, 'config/properties')).shoppingList.customerApi;
+            const service = require(path.join(ownerRoot, 'src/service/defaultShoppingListOperationService'));
+            assert.equal(service.limit.call({ policy: () => ownerPolicy }, 'COMPARE'), ownerPolicy.maximumCompareItems);
+            assert.equal(service.limit.call({ policy: () => ({ ...ownerPolicy, maximumCompareItems: 6 }) }, 'COMPARE'), 6);
+            const instructions = contract.documentationText(current.blocks.slice(27, 30));
+            assert.match(instructions, /both shoppingList and shoppingListEntry/);
+            assert.match(instructions, /DefaultShoppingListOperationService.limit/);
+            assert.doesNotMatch(current.searchText, /maximumOutfitIdeaItems|maximumGiftIdeaItems/);
+            assert.ok(current.searchText.includes(example));
         }
         if (owner.endsWith('/installer')) {
-            // The later read-only planning qualification appends to the original citation correction.
-            assert.deepEqual(current.blocks.slice(0, expected.length), expected);
-            assert.equal(current.blocks[expected.length].anchor, 'installer-read-only-qualification');
-            assert.match(contract.documentationText(current.blocks.slice(expected.length)), /dry-run plan is not execution/);
-        } else assert.deepEqual(current.blocks, expected);
+            const qualifiedRoot = path.join(ownerRoot, 'test/fixtures/installerDocumentationFrozen006');
+            const qualified = require(path.join(qualifiedRoot, 'manifest.json')).sections.documentation;
+            assert.equal(qualified.version, '0.0.6');
+            const componentPath = Object.keys(qualified.generatedHashes).find(file => file.endsWith('ComponentData.js'));
+            assert.equal(contract.sha256(exactMember(path.join(qualifiedRoot, componentPath), qualified.generatedHashes[componentPath])), qualified.generatedHashes[componentPath]);
+            const prior = Object.values(require(path.join(qualifiedRoot, componentPath))).find(row => row.code === old.code).properties;
+            assert.deepEqual(prior.blocks.slice(0, expected.length), expected);
+            assert.equal(prior.blocks[expected.length].anchor, 'installer-read-only-qualification');
+            assert.match(contract.documentationText(prior.blocks.slice(expected.length)), /dry-run plan is not execution/);
+            const changedBlocks = current.blocks.flatMap((block, i) =>
+                JSON.stringify(block) === JSON.stringify(prior.blocks[i]) ? [] : [i]);
+            assert.deepEqual(changedBlocks, current.code === 'builder.workspace-generation' ? [1, 5, 26] : [24, 27, 44, 63]);
+            assert.match(contract.documentationText(current.blocks), /original actor and confirmed digest/);
+        }
         assert.deepEqual(current.sourceEvidence, replaceCitation(old.properties.sourceEvidence, from, to)
-            .concat(owner.endsWith('/installer') ? ['test/installerReadOnlyAcceptance.test.js'] : []));
+            .concat(owner.endsWith('/installer') ? ['test/installerReadOnlyAcceptance.test.js'] : ['config/properties.js']));
         assert.deepEqual(current.headings.slice(0, old.properties.headings.length), old.properties.headings);
         assert.deepEqual(current.headings, current.blocks.filter(block => block.kind === 'heading')
             .map(({text, anchor, level}) => ({text, anchor, level})));
@@ -118,11 +180,26 @@ for (const owner of owners) test(owner + ': source correction uses an immutable 
         file.includes('/records/') && file.endsWith('Data.js') && !file.endsWith('PublicationStateData.js'))
         .flatMap(file => Object.values(require(path.join(ownerRoot, 'data', file))).map(row => [row.code, row])));
     const oldStates = records(fixture.frozen, 'PublicationState');
+    const priorRoot = path.join(ownerRoot, 'test/fixtures', owner.endsWith('/installer') ?
+        'installerDocumentationSearchFrozen007' : 'shoppingListDocumentationFrozenReleaseZero');
+    const earlierStates = new Map();
+    {
+        const earlier = require(path.join(priorRoot, 'manifest.json')).sections.documentation;
+        for (const file of Object.keys(earlier.generatedHashes).filter(file => file.endsWith('PublicationStateData.js'))) {
+            assert.equal(contract.sha256(exactMember(path.join(priorRoot, file), earlier.generatedHashes[file])), earlier.generatedHashes[file]);
+            for (const row of Object.values(require(path.join(priorRoot, file)))) earlierStates.set(row.code, row);
+        }
+    }
     for (const state of records(active, 'PublicationState', ownerRoot)) {
         assert.equal(state.author, oldStates.find(row => row.code === state.code).author);
         assert.ok(state.author);
         assert.equal(state.lifecycleState, 'STAGED');
-        assert.equal(state.stagedVersion, active.version);
+        const earlier = earlierStates.get(state.code);
+        if (earlier && earlier.checksum === state.checksum) {
+            const expectedState = owner.endsWith('/shoppingList') ? { ...earlier, stagedVersion: retained.version } : earlier;
+            assert.deepEqual(state, expectedState);
+        }
+        else assert.equal(state.stagedVersion, retained.version);
         assert.deepEqual(state.auditTrail, []);
         for (const key of ['actor', 'reviewer', 'approver', 'publisher', 'onlineVersion'])
             assert.equal(Object.hasOwn(state, key), false, state.code + ':' + key);

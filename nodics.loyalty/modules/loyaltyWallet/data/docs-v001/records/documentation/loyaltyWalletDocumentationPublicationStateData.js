@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation publication state metadata. */
+/**
+ * @module loyaltyWallet/data/docs-v001/records/documentation/loyaltyWalletDocumentationPublicationStateData
+ * @owner loyaltyWallet
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation publication state metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsPublicationnodenodicsdocsnodepageloyaltywalletsrewardsledger",

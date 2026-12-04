@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module discoveryConfig/test/discoveryReadExposure @description Verifies fixed read route scope, tenant binding and nonowner denial without live grants. @layer test @owner discoveryConfig */
+/**
+ * @module discoveryConfig/test/discoveryReadExposure
+ * @description Verifies fixed read route scope, tenant binding and nonowner denial without live grants.
+ * @layer test
+ * @owner discoveryConfig
+ * @override Extend the discoveryConfig test fixtures and expectations when this owner contract changes.
+ */
 const test=require('node:test');const assert=require('node:assert/strict');
 const routes=require('../src/router/routers').discoveryConfig.configurationRead;
 const schemas=require('../src/schemas/schemas').discoveryConfig;
@@ -41,7 +47,8 @@ test('owner read fixes tenant/current/limit and rejects foreign tenant, arbitrar
  let local=true,calls=0;const actor={tokenType:'service'};
  global.CONFIG={get:()=>({config:{targetAuthority:{publication:'OPERATIONAL'}}})};
  global.SERVICE={DefaultModuleService:{isLocalModuleActive:()=>local,isCurrentRuntimeAuthority:()=>true},
-  DefaultDiscoveryConfigurationReadService:owner,DefaultDiscoveryIndexConfigurationService:{get:async request=>{calls++;assert.deepEqual(request.query,{tenant:'a',status:'CURRENT',code:'chosen'});assert.equal(request.pageSize,1);assert.equal(request.authData,actor);return [];}}};
+  DefaultDiscoveryConfigurationResolverService:require('../src/service/defaultDiscoveryConfigurationResolverService'),
+  DefaultDiscoveryConfigurationReadService:owner,DefaultDiscoveryIndexConfigurationService:{get:async request=>{calls++;assert.deepEqual(request.query,{tenant:'a',status:'CURRENT',code:'chosen'});assert.deepEqual(request.searchOptions,{pageSize:1,pageNumber:1});assert.equal(request.authData,actor);return [];}}};
  await controller.readIndex({tenant:'a',authData:actor,body:{tenant:'a',query:{code:'chosen'},authData:{permissions:['*']},pageSize:999}});
  await assert.rejects(controller.readIndex({tenant:'a',authData:actor,body:{tenant:'b'}}),/tenant mismatch/);
  await assert.rejects(owner.readIndex({tenant:'a',authData:actor,query:{tenant:'b'}}),/tenant mismatch/);

@@ -11,9 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module wasteCore/test/wasteNativePersistenceAcceptance
- * @description Opt-in real MongoDB Waste owner lock/event qualification. Synthetic inputs contain no financial capture or approved customer policy.
- * @layer test @owner wasteCore
+/**
+ * @module wasteCore/test/wasteNativePersistenceAcceptance
+ * @description Opt-in real MongoDB Waste owner lock/event qualification. Synthetic inputs contain no
+ *   financial capture or approved customer policy.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test"), assert = require("node:assert/strict");
 const fixture = require("./helpers/nativePersistenceFixture");

@@ -11,15 +11,9 @@
 
 /**
  * @module nodics.localization/config/properties
- * @description Defines group-level Localization capability metadata without business behavior.
+ * @description Inherits the Localization owners' defaults through package composition.
  * @layer config
  * @owner nodics.localization
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override Later configuration layers can contribute entries at this extension point.
  */
-module.exports = {
-    localizationCapabilities: {
-        functionalModule: 'nodics.localization',
-        contractVersion: 0,
-        children: ['localizationCore', 'localizationApi']
-    }
-};
+module.exports = {};

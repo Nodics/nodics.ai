@@ -11,7 +11,7 @@
 
 /**
  * @module nTooling/test/applicationBuilderPlanningContract
- * @description Verifies explicit-root capability discovery, Telco dependency resolution, frontend/data symmetry, deterministic planning, safe target ownership, and read-only Builder command registration.
+ * @description Verifies explicit-root capability discovery, Apparel dependency resolution, frontend/data symmetry, deterministic planning, safe target ownership, and read-only Builder command registration.
  * @layer test
  * @owner nTooling
  * @override Customer tooling may add descriptors and validation rules, but must preserve deterministic resolution, explicit roots, approval-required plans, and non-execution.
@@ -38,12 +38,12 @@ const fixtureRoot = path.join(
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const expCatalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 
 assert.strictEqual(
@@ -58,30 +58,20 @@ assert(
   "Catalogue must discover Commerce",
 );
 assert(
-  catalogue.capabilities.some((capability) => capability.code === "apparel"),
+  catalogue.capabilities.some((capability) => capability.code === "agora"),
   "Catalogue must discover Apparel",
 );
 assert(
-  catalogue.capabilities.some(
-    (capability) => capability.code === "electronics",
-  ),
-  "Catalogue must discover Electronics",
-);
-assert(
-  catalogue.capabilities.some((capability) => capability.code === "telco"),
-  "Catalogue must discover Telco",
-);
-assert(
   catalogue.frontendCompositions.some(
-    (composition) => composition.code === "combined",
+    (composition) => composition.code === "apparel",
   ),
-  "Catalogue must discover the combined Agora composition",
+  "Catalogue must discover the Apparel composition",
 );
 assert(
   catalogue.customerDataPacks.some(
-    (dataPack) => dataPack.code === "agora.telco",
+    (dataPack) => dataPack.code === "agora.apparel",
   ),
-  "Catalogue must discover the customer-owned Telco data-pack boundary",
+  "Catalogue must discover the customer-owned Apparel data-pack boundary",
 );
 assert(
   /^sha256:[a-f0-9]{64}$/.test(catalogue.catalogueDigest),
@@ -115,23 +105,23 @@ const expCompositionByCode = new Map(
     composition,
   ]),
 );
-["apparel", "electronics", "telco", "combined", "commerce"].forEach((code) => {
+["apparel", "commerce"].forEach((code) => {
   assert(
     expCompositionByCode.has(code),
     "Using nodics.exp must expose the " + code + " Agora composition semantics",
   );
 });
 assert.deepStrictEqual(
-  expCompositionByCode.get("combined").domains,
-  ["apparel", "electronics", "telco"],
-  "Split nodics.exp apps must preserve combined multi-domain planning semantics",
+  expCompositionByCode.get("apparel").domains,
+  ["apparel"],
+  "Split nodics.exp apps must preserve Apparel domain planning semantics",
 );
 assert.deepStrictEqual(
-  expCompositionByCode.get("combined").rendererKeys,
+  expCompositionByCode.get("apparel").rendererKeys,
   catalogue.frontendCompositions.find(
-    (composition) => composition.code === "combined",
+    (composition) => composition.code === "apparel",
   ).rendererKeys,
-  "Split nodics.exp apps must preserve combined renderer availability",
+  "Split nodics.exp apps must preserve Apparel renderer availability",
 );
 assert(
   expCatalogue.frontendCompositions.every(
@@ -146,22 +136,22 @@ assert.deepStrictEqual(
 );
 
 const solution = JSON.parse(
-  fs.readFileSync(path.join(fixtureRoot, "solution-combined.json"), "utf8"),
+  fs.readFileSync(path.join(fixtureRoot, "solution-apparel-nexus.json"), "utf8"),
 );
 const originalSolution = JSON.stringify(solution);
 const validation = planningService.validateSolution(solution, catalogue);
 assert.strictEqual(validation.valid, true, validation.errors.join("\n"));
 assert(
   validation.resolution.capabilities.some(
-    (capability) => capability.code === "electronics",
+    (capability) => capability.code === "agora",
   ),
-  "Combined solution must resolve Electronics",
+  "The Apparel storefront with Nexus must resolve its Apparel capability",
 );
 assert(
   validation.resolution.edges.some(
-    (edge) => edge.from === "telco" && edge.to === "electronics",
+    (edge) => edge.from === "agora" && edge.to === "nodics.commerce",
   ),
-  "Telco must resolve its package-metadata Electronics extension",
+  "Apparel must resolve its Commerce dependency",
 );
 
 const planningClock = {
@@ -214,11 +204,56 @@ assert(
 );
 assert(
   firstPlan.excludedCapabilityAssertions.length === 0,
-  "Combined solution must not invent excluded domains",
+  "The Apparel storefront with Nexus must preserve its empty exclusion list",
 );
 
+const canonicalSelectors = structuredClone(solution);
+canonicalSelectors.capabilities.excluded = ["nodics.location"];
+const missingOwner = structuredClone(solution);
+missingOwner.capabilities.selected = missingOwner.capabilities.selected.filter(code => code !== "agora");
+assert(planningService.validateSolution(missingOwner, catalogue).errors.includes(
+  "Selected domain is absent from the backend capability graph: apparel",
+));
+const shortSelectors = structuredClone(canonicalSelectors);
+shortSelectors.capabilities.selected[0] = "commerce";
+shortSelectors.capabilities.excluded[0] = "location";
+shortSelectors.data.packs = ["apparel", "web"];
+const authoredSelectors = structuredClone(shortSelectors);
+const canonicalPlan = planningService.createPlan(canonicalSelectors, catalogue, planningClock);
+assert.deepStrictEqual(planningService.createPlan(shortSelectors, catalogue, planningClock), canonicalPlan);
+assert.deepStrictEqual(shortSelectors, authoredSelectors);
+assert.deepStrictEqual(canonicalPlan.excludedCapabilityAssertions, ["nodics.location"]);
+assert.strictEqual(canonicalPlan.resolvedCapabilities.find(item => item.code === "nodics.commerce").selectionReason, "EXPLICIT");
+
+const conflictingSelectors = structuredClone(shortSelectors);
+conflictingSelectors.capabilities.excluded.push("commerce");
+assert(planningService.validateSolution(conflictingSelectors, catalogue).errors.includes(
+  "Capability cannot be both selected and excluded: nodics.commerce",
+));
+const duplicateSelectors = structuredClone(shortSelectors);
+duplicateSelectors.capabilities.selected.push("nodics.commerce");
+assert(planningService.validateSolution(duplicateSelectors, catalogue).errors.includes(
+  "Duplicate Builder selection in capabilities.selected",
+));
+const commerceSource = catalogue.capabilities.find(item => item.code === "nodics.commerce");
+const ambiguousCapabilities = [...catalogue.capabilities, { ...commerceSource, code: "vendor.commerce" }];
+assert(planningService.validateSolution(shortSelectors, {
+  ...catalogue, capabilities: ambiguousCapabilities,
+}).errors.includes("Ambiguous configuration module name: commerce"));
+const exactCapability = planningService.validateSolution(shortSelectors, {
+  ...catalogue,
+  capabilities: [...ambiguousCapabilities, { ...commerceSource, code: "commerce", extends: ["nodics.commerce"] }],
+});
+assert.strictEqual(exactCapability.valid, true, exactCapability.errors.join("\n"));
+assert(exactCapability.resolution.capabilities.some(item => item.code === "commerce"));
+
+const apparelPack = catalogue.customerDataPacks.find(item => item.code === "agora.apparel");
+assert(planningService.validateSolution(shortSelectors, {
+  ...catalogue, customerDataPacks: [...catalogue.customerDataPacks, { ...apparelPack, code: "vendor.apparel" }],
+}).errors.includes("Ambiguous configuration module name: apparel"));
+
 const invalidSolution = JSON.parse(JSON.stringify(solution));
-invalidSolution.capabilities.excluded = ["electronics"];
+invalidSolution.capabilities.excluded = ["nodics.foundation"];
 const invalidResult = planningService.validateSolution(
   invalidSolution,
   catalogue,
@@ -247,8 +282,8 @@ assert.throws(
   () =>
     catalogueService.discover({
       framework: frameworkRoot,
-      agora: "",
-      kickoff: kickoffRoot,
+      frontend: "",
+      customer: kickoffRoot,
     }),
   /explicit frontend root/,
   "Discovery must not infer a missing parallel repository without nodics.exp",
@@ -258,7 +293,7 @@ assert.throws(
     catalogueService.discover({
       framework: frameworkRoot,
       exp: path.join(workspaceRoot, "missing-exp"),
-      kickoff: kickoffRoot,
+      customer: kickoffRoot,
     }),
   /repository root is unavailable: experience/,
   "Discovery must give a corrective error for unavailable nodics.exp",

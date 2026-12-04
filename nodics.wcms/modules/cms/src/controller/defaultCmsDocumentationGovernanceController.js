@@ -30,7 +30,7 @@ module.exports = {
         request.documentation = request.httpRequest && request.httpRequest.body || request.documentation || {};
         const promise = FACADE.DefaultCmsDocumentationGovernanceFacade.invoke(operation, request);
         if (!callback) return promise;
-        Promise.resolve(promise).then(result => callback(null, result)).catch(callback);
+        return Promise.resolve(promise).then(result => callback(null, result), callback);
     },
 
     /** Returns the Axis-facing documentation authoring workspace model. */

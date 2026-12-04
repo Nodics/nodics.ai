@@ -15,7 +15,7 @@
  * stable controller-facing contract while delegating actual index work to the
  * schema index service.
  * @layer facade
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this facade to add authorization,
  * audit, validation, or async job orchestration without changing controllers or
  * services.

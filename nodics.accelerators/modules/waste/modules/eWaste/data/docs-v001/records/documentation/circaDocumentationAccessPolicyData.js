@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Circa documentation access policies. */
+/**
+ * @module eWaste/data/docs-v001/records/documentation/circaDocumentationAccessPolicyData
+ * @owner eWaste
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Circa documentation access policies. */
 module.exports = {
   "record0": {
     "code": "circaDocsAccessPublic",

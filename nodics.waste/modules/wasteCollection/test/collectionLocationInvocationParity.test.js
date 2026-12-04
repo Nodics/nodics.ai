@@ -9,7 +9,14 @@
 
  */
 
-/** @module wasteCollection/test/collectionLocationInvocationParity @description Covers the real local module invocation envelope and remote selector parity without changing collection records. @layer test @owner wasteCollection */
+/**
+ * @module wasteCollection/test/collectionLocationInvocationParity
+ * @description Covers the real local module invocation envelope and remote selector parity without changing
+ *   collection records.
+ * @layer test
+ * @owner wasteCollection
+ * @override Extend the wasteCollection test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const collection = require('../src/service/defaultWasteCollectionCentreService');

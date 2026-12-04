@@ -9,7 +9,6 @@
 
  */
 
-const util = require('util');
 const clearRequire = require('clear-module');
 const defaultRetryPolicy = require('./defaultImportRetryPolicyService');
 
@@ -17,9 +16,13 @@ const defaultRetryPolicy = require('./defaultImportRetryPolicyService');
  * @module nodics.foundation/modules/nData/nImport/import/src/service/process/init/defaultDataImportProcessService
  * @description Implements nData default data import process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const importDefaults = require('../../../../config/properties').data;
+
+const { importWorkTenant } = require('../../../utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -61,6 +64,13 @@ module.exports = {
 
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating request');
+        if (request.authData || request.httpRequest || request.importRun?.tenant !== undefined) {
+            try {
+                importWorkTenant(request);
+            } catch (error) {
+                return process.error(request, response, error);
+            }
+        }
         if (!request.inputPath) {
             process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property inputPath not have valid value'));
         } else {
@@ -87,7 +97,7 @@ module.exports = {
     prepareInputPath: function (request, response, process) {
         this.LOG.debug('Preparing data import input path');
         let rootPath = request.inputPath.rootPath;
-        if (request.inputPath.dataType) {
+        if (request.inputPath.dataType && !request.inputPath.dataPath) {
             rootPath = rootPath + '/' + request.inputPath.dataType;
         }
         let path = {
@@ -118,7 +128,7 @@ module.exports = {
 
     loadDataFiles: function (request, response, process) {
         this.LOG.debug('Loading list of files from Path to be imported');
-        SERVICE.DefaultImportUtilityService.getImportFiles(request.inputPath.dataPath).then(success => {
+        return SERVICE.DefaultImportUtilityService.getImportFiles(request.inputPath.dataPath).then(success => {
             let files = {};
             Object.keys(success).forEach(fileName => {
                 let filePath = success[fileName];
@@ -130,10 +140,7 @@ module.exports = {
                 };
             });
             request.dataFiles = files;
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
     },
 
     /**
@@ -156,9 +163,13 @@ module.exports = {
         this.LOG.debug('Starting data import process');
         try {
             if (request.dataFiles && Object.keys(request.dataFiles).length > 0) {
-                this.processFiles(request, response, {
-                    phase: 0,
-                    phaseLimit: CONFIG.get('data').dataImportPhasesLimit || 5,
+                const { dataImportPhasesLimit = importDefaults.dataImportPhasesLimit } = CONFIG.get('data', request.tenant) || {};
+                const phaseLimit = typeof dataImportPhasesLimit === 'string' && dataImportPhasesLimit.trim()
+                    ? Number(dataImportPhasesLimit) : dataImportPhasesLimit;
+                if (!Number.isSafeInteger(phaseLimit) || phaseLimit < 1)
+                    throw new CLASSES.DataImportError('ERR_IMP_00010', 'Invalid data import phase limit');
+                return this.processFiles(request, response, {
+                    phase: 0, phaseLimit,
                     pendingFiles: Object.keys(request.dataFiles)
                 }).then(success => {
                     if (response.errors && response.errors.length > 0) {
@@ -168,20 +179,15 @@ module.exports = {
                                 error.add(importError);
                             }
                         });
-                        process.error(request, response, error);
-                    } else {
-                        process.nextSuccess(request, response);
+                        throw error;
                     }
-                }).catch(error => {
-                    process.error(request, response, error);
-                });
-            } else {
-                this.LOG.debug('No data found to import from: ' + request.inputPath.dataPath);
-                process.nextSuccess(request, response);
+                }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
             }
+            this.LOG.debug('No data found to import from: ' + request.inputPath.dataPath);
         } catch (error) {
-            process.error(request, response, new CLASSES.DataImportError(error));
+            return process.error(request, response, new CLASSES.DataImportError(error));
         }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -338,22 +344,15 @@ module.exports = {
 
      */
 
-    handleErrorEnd: function (request, response, process) {
-        let _self = this;
-        this.LOG.error('Request has been processed and got errors');
-        if (request.dataFiles && !UTILS.isBlank(request.dataFiles)) {
-            Object.keys(request.dataFiles).forEach(fileName => {
-                let fileObj = request.dataFiles[fileName];
-                if (!fileObj.done) {
-                    SERVICE.DefaultFileHandlerService.moveFile([fileObj.file], request.inputPath.errorPath).then(success => {
-                        _self.LOG.debug('File has been moved to error folder : ' + fileObj.file.replace(NODICS.getNodicsHome(), '.'));
-                    }).catch(error => {
-                        _self.LOG.error('Facing issue while moving file to error folder : ' + fileObj.file.replace(NODICS.getNodicsHome(), '.'));
-                        _self.LOG.error(error);
-                    });
-                }
-            });
+    handleErrorEnd: async function (request, response, process) {
+        for (const file of Object.values(request.dataFiles || {})) {
+            if (file.done || !file.file) continue;
+            try {
+                await SERVICE.DefaultFileHandlerService.moveFile([file.file], request.inputPath.errorPath);
+            } catch {
+                this.LOG.error('Failed import file archive could not be confirmed');
+            }
         }
-        SERVICE.DefaultPipelineService.handleErrorEnd(request, response, process);
+        return SERVICE.DefaultPipelineService.handleErrorEnd(request, response, process);
     }
 };

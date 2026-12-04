@@ -53,7 +53,7 @@
     "mediaReplicationRetryJob": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Media Replication Retry Job",
       "description": "Media-owned Cron job for retrying pending media replication obligations.",
       "owningDomain": "media",
@@ -69,15 +69,15 @@
       "removalPolicy": "RETAIN",
       "installer": "CRON_JOB",
       "files": {
-        "init-v001/records/jobs/mediaReplicationRetryJobData.js": "ddfb91d7cfd062803240c0030feed435db50ce52d064196b1cc74f0bc7226a7b",
-        "init-v001/headers/jobs/mediaReplicationRetryJobHeader.js": "e4f5182a5568a584ceb022134db61b165e8ae1747672551832f0e65b744b7721"
+        "init-v001/records/jobs/mediaReplicationRetryJobData.js": "7034ea0584031770ac06d32c0d57e14190bd48a77d2ba3ff77af1609a4f6b7f8",
+        "init-v001/headers/jobs/mediaReplicationRetryJobHeader.js": "e5c920dfc424f42b5fc3d36a4ad9dfd9078f3bae6e21729b6a2d67dca18ceacf"
       },
       "sourceRoot": "init-v001"
     },
     "mediaCleanupRetentionJob": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Media Cleanup Retention Job",
       "description": "Media-owned Cron job for approved passive-retention physical cleanup.",
       "owningDomain": "media",
@@ -93,8 +93,8 @@
       "removalPolicy": "RETAIN",
       "installer": "CRON_JOB",
       "files": {
-        "init-v001/records/jobs/mediaCleanupRetentionJobData.js": "08379f55befaf6a09ae12de8d6283327c76403f141f1d81cbd951fd86dc4de01",
-        "init-v001/headers/jobs/mediaCleanupRetentionJobHeader.js": "f8a07b70a337e5754cfb6690839a732e985f4d6c2e0a9d90a3d53e56fed8e8f8"
+        "init-v001/records/jobs/mediaCleanupRetentionJobData.js": "0b12ba2ad2cdd3503b47e36044dd9c761e3decd8b92d8f34345d576e52852230",
+        "init-v001/headers/jobs/mediaCleanupRetentionJobHeader.js": "de355e1adca753d0bce6bcf6c7ae4a9d8cfa6b6dc6b3cf2e50d670f7e92c1aa5"
       },
       "sourceRoot": "init-v001"
     },
@@ -125,7 +125,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "media",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -147,16 +147,16 @@
       "pages": 4,
       "components": 4,
       "routes": 4,
-      "releaseChecksum": "bb0193923e3ca01e8e2645aa2aeca3596e8c8bdde9fb741fc9b58ee45d0ef0e1",
+      "releaseChecksum": "45716b7dfbd4538cee3793c0b7fe6bad01b847401cd6762522f3a9d960cb9cef",
       "generatedHashes": {
-        "docs-v001/records/documentation/mediaDocumentationNodeData.js": "f93ea09f3c0797923e2c2cdc0ab87e798da5db1483aa170a31a58085e1a1a341",
-        "docs-v001/records/documentation/mediaDocumentationRelease003PageMetadataData.js": "f5ff940e37ecc88c0e86998fc54ec41314b5931f53a644e69b9b2f5500d2e2f8",
-        "docs-v001/records/documentation/mediaDocumentationRelease003PublicationStateData.js": "ba758cc084a8c39781d6031405f7163be4daa8cf0ef1e4f11e161e40cd105f03",
-        "docs-v001/records/documentation/mediaDocumentationRelease003SearchMetadataData.js": "49ea5771c9958a510098b0b8e400efb0e7eb80d5981ec43b7ba59436ec681232",
-        "docs-v001/records/documentation/mediaDocumentationRelease003ComponentData.js": "95b77f885dd56850d9c58fbade565a737bc1a5328ab59e599ed73a3df6b41510",
-        "docs-v001/records/documentation/mediaDocumentationPageData.js": "9101757e4337605c93e4648ca24ff2ba6ad61f15da7f2ebc18bcd8a1d18b2c0b",
-        "docs-v001/records/documentation/mediaDocumentationRouteData.js": "0b789dce2ac6f8a5be42ae9df07bd88d7f6bfca2b5064a19435dad3fa1102537",
-        "docs-v001/headers/100_mediaDocumentationRelease003ContentPackHeader.js": "11121ca20e44fb88a3ec1b8a1143f7eb496f2accafe5ada8e0841d069a68f605"
+        "docs-v001/records/documentation/mediaDocumentationRelease004NodeData.js": "c3e0e3d66d34a5b351222b29fa0b87d8a13b465b48a55ff73b016009fd727baf",
+        "docs-v001/records/documentation/mediaDocumentationRelease005PageMetadataData.js": "89bfed9648c0f2765ced63c5b199ff07df20f65b4718327494440ad272803e6b",
+        "docs-v001/records/documentation/mediaDocumentationRelease005PublicationStateData.js": "734ce8edd4f6a5fbdcdc3b099b272026319279416c76833bb0f801fa3852eba2",
+        "docs-v001/records/documentation/mediaDocumentationRelease005SearchMetadataData.js": "c5af3b8feca0163ec1b02751c1427f2d540aafccbece35698245fbbb5727439e",
+        "docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js": "2bff2b95322278caf0c6920d6e9fa0ecc575229ffd539cfcdb038db985d5b10a",
+        "docs-v001/records/documentation/mediaDocumentationPageData.js": "4da0c306e6ecdc3f635fec22f486dc8abb67a92ee6c869c6731c7afd5ab07d96",
+        "docs-v001/records/documentation/mediaDocumentationRelease004RouteData.js": "77c74317daaa39625b2754933f6a5441bf86752486205ec1eeff3e51b7246ba8",
+        "docs-v001/headers/100_mediaDocumentationRelease005ContentPackHeader.js": "7536965e8cbb1cfefc4fafc364fd8b263fcb5240529260ed1ac1b8ab3d597d34"
       },
       "includes": [
         {

@@ -20,8 +20,9 @@
 const assert = require('node:assert/strict');
 const { test, afterEach } = require('node:test');
 const statuses = require('../src/utils/statusDefinitions');
+const selectWorkflow = require('./helpers/editorialWorkflowPlacement');
 const adapter = require('../src/service/defaultEditorialWorkflowAdapterService');
-const previous = { CLASSES: global.CLASSES, CONFIG: global.CONFIG, SERVICE: global.SERVICE, fetch: global.fetch };
+const previous = { NODICS: global.NODICS, FACADE: global.FACADE, CLASSES: global.CLASSES, CONFIG: global.CONFIG, SERVICE: global.SERVICE, fetch: global.fetch };
 class NodicsError extends Error {
     constructor(code, detail) {
         super((statuses[code]?.message || code) + (detail ? ': ' + detail : ''));
@@ -31,18 +32,20 @@ class NodicsError extends Error {
 }
 afterEach(() => Object.assign(global, previous));
 function fixture() {
-    const article = { code: 'local-article', status: 'READY', revision: 3, internalName: 'Local article', contentTypeCode: 'BLOG' };
+    const article = { code: 'local-article', status: 'READY', revision: 3, internalName: 'Local article', contentTypeCode: 'BLOG', authorCodes: ['author'] };
     const updates = [];
     const calls = [];
     global.CLASSES = { NodicsError };
-    global.CONFIG = { get: () => ({ workflow: { definitionCode: 'editorialApproval', processBaseUrl: 'http://process.local' } }) };
+    global.CONFIG = { get: () => ({ workflow: { definitionCode: 'editorialApproval', processBaseUrl: 'https://process.local' } }) };
     global.SERVICE = {
+        DefaultEditorialAuthorService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'author', active: true, status: 'ACTIVE', displayName: 'Article Author' }] }) },
         ...require('./helpers/editorialOwnerServices.js'),
         DefaultEditorialArticleAuthoringService: { storedInput: async () => ({ article, contentType: {}, policy: {}, localizations: [] }) },
         DefaultEditorialReadinessService: { evaluate: () => ({ ready: true }) },
         DefaultEditorialArticleService: { update: async request => { updates.push(request); return { modifiedCount: 1 }; } },
     };
-    const request = { tenant: 'tenant-one', httpRequest: { headers: { authorization: 'Bearer original-actor', tenant: 'tenant-one', 'x-enterprise-code': 'enterprise-one' } } };
+    selectWorkflow(false);
+    const request = { tenant: 'tenant-one', authData: { tenant: 'tenant-one', entCode: 'enterprise-one', principalType: 'human', tokenType: 'access' }, httpRequest: { headers: { authorization: 'Bearer original-actor', tenant: 'tenant-one', 'x-enterprise-code': 'enterprise-one' } } };
     global.fetch = async (url, options) => { calls.push({ url, options }); return { ok: false, status: 404, text: async () => JSON.stringify({ code: 'ERR_PROCESS_00002', message: 'Process definition was not found' }) }; };
     return { article, updates, calls, request };
 }
@@ -59,6 +62,7 @@ test('a missing remote definition reports incomplete setup, retains the READY re
 });
 test('the colocated typed missing-definition error receives the same setup projection without a network call', async () => {
     const f = fixture();
+    selectWorkflow(true);
     global.SERVICE.DefaultProcessRuntimeLifecycleService = { startInstance: async () => { throw Object.assign(new Error('missing'), { code: 'ERR_PROCESS_00002' }); } };
     await assert.rejects(adapter.submit(f.request), { code: 'ERR_EDT_00009', responseCode: 409 });
     assert.deepEqual(f.calls, []);
@@ -91,7 +95,8 @@ for (const kind of ['network', 'malformed', 'upstream', 'other-not-found']) {
 test('a missing open review task requests saved-revision inspection rather than claiming the article is missing', async () => {
     const f = fixture();
     Object.assign(f.article, { status: 'IN_REVIEW', workflowInstanceCode: 'editorial-local-article-r3' });
+    selectWorkflow(true);
     global.SERVICE.DefaultProcessOperationsInspectionService = { listTasks: async () => [] };
-    await assert.rejects(adapter.decideReview({ editorial: { article: { ...f.article, status: 'IN_REVIEW', workflowInstanceCode: 'editorial-local-article-r3' } } }, 'APPROVE'), { code: 'ERR_EDT_00008', responseCode: 409 });
+    await assert.rejects(adapter.decideReview({ ...f.request, editorial: { article: { ...f.article, status: 'IN_REVIEW', workflowInstanceCode: 'editorial-local-article-r3' } } }, 'APPROVE'), { code: 'ERR_EDT_00008', responseCode: 409 });
     assert.deepEqual(f.updates, []);
 });

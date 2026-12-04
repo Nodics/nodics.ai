@@ -61,9 +61,11 @@ module.exports = {
      * @throws {Error} Missing, ambiguous, foreign or conflicting source evidence.
      * @override Preserve exact source binding; this predicate grants no history-write authority.
      */
-    assertSnapshotSource: function (request, rule, sourceHash, rows) {
-        if (rows.length !== 1 || rows[0].tenant !== request.tenant ||
-            rows[0].ruleCode !== rule.code || rows[0].sourceHash !== sourceHash)
+    assertSnapshotSource: function (request, rule, sourceHash, rows, projection) {
+        const row = rows[0];
+        if (rows.length !== 1 || row.tenant !== request.tenant || row.ruleCode !== rule.code ||
+            row.code !== sourceHash || row.sourceHash !== sourceHash || row.version !== sourceHash ||
+            row.revision !== rule.revision || row.status !== 'APPROVED' || !this.matchesProjection(row.snapshot, projection))
             throw new Error('Commerce Search history conflicts with its source');
     },
     /**
@@ -80,21 +82,21 @@ module.exports = {
         const owner = SERVICE.DefaultCommerceSearchRuleVersionService;
         if (!owner?.get || !owner?.save) throw new Error('Commerce Search history owner is unavailable');
         const code = projection.sourceHash;
-        const lookup = { tenant: request.tenant, authData: request.authData, query: { tenant: request.tenant, code },
-            options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, limit: 2 } };
-        const existing = this.records(await owner.get(lookup));
-        if (existing.length) { this.assertSnapshotSource(request, rule, code, existing); return; }
+        const lookup = () => this.readRecords(owner, request, { tenant: request.tenant, code }, 1);
+        const existing = await lookup();
+        if (existing.length) { this.assertSnapshotSource(request, rule, code, existing, projection); return; }
         const command = { tenant: request.tenant, authData: request.authData,
             options: { recursive: false, insertOnly: true },
             model: { code, tenant: request.tenant, ruleCode: rule.code, version: code, status: 'APPROVED',
                 sourceHash: code, revision: rule.revision, snapshot: projection } };
         historyWrites.add(command);
+        let failure;
         try { await owner.save(command); }
-        catch (error) {
-            const recovered = this.records(await owner.get(lookup));
-            if (!recovered.length) throw error;
-            this.assertSnapshotSource(request, rule, code, recovered);
-        } finally { historyWrites.delete(command); }
+        catch (error) { failure = error; }
+        finally { historyWrites.delete(command); }
+        const stored = await lookup();
+        if (failure && !stored.length) throw failure;
+        this.assertSnapshotSource(request, rule, code, stored, projection);
     },
     /**
      * Initializes Commerce Search publication.
@@ -114,7 +116,7 @@ module.exports = {
      *
      * @returns {Object} Ranking policy.
      */
-    policy: function () { return SERVICE.DefaultCommerceSearchPolicyService.policy(); },
+    policy: function (tenant) { return SERVICE.DefaultCommerceSearchPolicyService.policy(tenant); },
 
     /**
      * Normalizes model service responses into Commerce Search rule records.
@@ -130,6 +132,15 @@ module.exports = {
         return [];
     },
 
+    /** Reads the complete bounded generated result before treating absence or a source record as evidence. */
+    readRecords: async function (owner, request, query, maximum) {
+        if (typeof owner?.get !== 'function') throw new Error('Commerce Search model reader is unavailable');
+        const response = await owner.get({ tenant: request.tenant, authData: request.authData, query,
+            options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: maximum + 1, pageNumber: 1 } });
+        if (!UTILS.isCompleteGeneratedFind(response, maximum))
+            throw new Error('Commerce Search model read is incomplete or exceeds the configured limit');
+        return this.records(response);
+    },
     /**
      * Builds the staged rule publication query.
      *
@@ -139,9 +150,16 @@ module.exports = {
      */
     query: function (request, input) {
         let query = { tenant: request.tenant, status: { $in: ['APPROVED', 'PUBLISHED'] } };
-        if (input.storeCode) query.storeCode = input.storeCode;
-        if (input.locale) query.locale = input.locale;
-        if (Array.isArray(input.ruleCodes) && input.ruleCodes.length > 0) query.code = { $in: input.ruleCodes };
+        for (const field of ['storeCode', 'locale']) {
+            if (input[field] === undefined) continue;
+            if (typeof input[field] !== 'string' || !input[field].trim()) throw new Error('Invalid Commerce Search publication selection');
+            query[field] = input[field];
+        }
+        if (input.ruleCodes !== undefined) {
+            if (!Array.isArray(input.ruleCodes) || input.ruleCodes.some(code => typeof code !== 'string' || !code.trim()))
+                throw new Error('Invalid Commerce Search rule selection');
+            query.code = { $in: input.ruleCodes };
+        }
         return query;
     },
 
@@ -153,15 +171,17 @@ module.exports = {
      * @returns {Promise<Object[]>} Approved rule records.
      */
     loadRules: async function (request, input) {
-        let maximum = this.policy().maximumRulesPerRequest;
-        let response = await SERVICE.DefaultCommerceSearchRuleService.get({
-            tenant: request.tenant,
-            authData: request.authData,
-            query: this.query(request, input || {}),
-            searchOptions: { pageSize: maximum + 1, pageNumber: 1 }
-        });
-        let rules = this.records(response);
-        if (rules.length > maximum) throw new Error('Commerce Search publication batch exceeds configured limit');
+        const maximum = this.policy(request.tenant).maximumRulesPerRequest;
+        const query = this.query(request, input || {});
+        const rules = await this.readRecords(SERVICE.DefaultCommerceSearchRuleService, request, query, maximum);
+        for (const rule of rules) {
+            if (rule.tenant !== request.tenant || rule.active === false || !query.status.$in.includes(rule.status) ||
+                (query.storeCode !== undefined && rule.storeCode !== query.storeCode) ||
+                (query.locale !== undefined && rule.locale !== query.locale) ||
+                (query.code && !query.code.$in.includes(rule.code))) {
+                throw new Error('Commerce Search rule is outside the approved selection');
+            }
+        }
         return rules;
     },
 
@@ -181,17 +201,9 @@ module.exports = {
      * @returns {*} Provider result after bounded envelope traversal.
      */
     indexResult: function (value, stage) {
-        for (let depth = 0; depth < 6; depth++) {
-            if (!value || typeof value !== 'object' || value.error || value.success === false ||
-                value.acknowledged === false || value.errors !== undefined &&
-                (!Array.isArray(value.errors) || value.errors.length) ||
-                value.code !== undefined && !String(value.code).startsWith('SUC_')) this.indexFailure(stage);
-            if (Array.isArray(value) || value._id || value.hits) return value;
-            const key = ['result', 'body', 'data'].find(key => Object.hasOwn(value, key));
-            if (!key) this.indexFailure(stage);
-            value = value[key];
-        }
-        this.indexFailure(stage);
+        const receipt = require('../utils/utils').commerceSearchIndexResult(value);
+        if (!receipt) this.indexFailure(stage);
+        return receipt;
     },
 
     /**
@@ -205,13 +217,13 @@ module.exports = {
     indexProjection: async function (request, model) {
         const owner = SERVICE.DefaultCommerceSearchRuleProjectionService;
         const input = { tenant: request.tenant, authData: request.authData,
-            moduleName: 'commerceSearchCore', indexName: this.policy().searchIndexName };
+            moduleName: 'commerceSearchCore', indexName: this.policy(request.tenant).searchIndexName };
         let response;
         try { response = await owner.doSave({ ...input, model: structuredClone(model), options: { refresh: 'wait_for' }, searchOptions: {} }); }
         catch (_) { this.indexFailure('INDEX_WRITE'); }
-        const acknowledged = this.indexResult(response, 'INDEX_ACK');
-        if (!Array.isArray(acknowledged) || acknowledged.length !== 1) this.indexFailure('INDEX_ACK');
-        const ack = this.indexResult(acknowledged[0], 'INDEX_ACK');
+        const receipt = UTILS.searchSingleSaveReceipt(response);
+        if (!receipt) this.indexFailure('INDEX_ACK');
+        const ack = this.indexResult(receipt, 'INDEX_ACK');
         if (ack._id !== model.code || !['created', 'updated'].includes(ack.result) ||
             ack._shards?.failed !== 0) this.indexFailure('INDEX_ACK');
         try { response = await owner.doSearch({ ...input, query: { ids: { values: [model.code] } },
@@ -223,11 +235,17 @@ module.exports = {
             !Number.isSafeInteger(total) || read.hits.total?.relation && read.hits.total.relation !== 'eq') this.indexFailure('INDEX_READ');
         if (total === 0 && hits.length === 0) this.indexFailure('INDEX_MISSING');
         if (total !== 1 || hits.length !== 1 || hits[0]._id !== model.code) this.indexFailure('INDEX_BINDING');
-        const actual = hits[0]._source, expected = JSON.parse(JSON.stringify(model));
+        if (!this.matchesProjection(hits[0]._source, model)) this.indexFailure('INDEX_BINDING');
+    },
+
+    /** Compares governed decision fields independent of generated IDs, storage dates and publication time. */
+    matchesProjection: function (stored, model) {
+        if (!stored || !model) return false;
+        const actual = JSON.parse(JSON.stringify(stored));
+        const expected = JSON.parse(JSON.stringify(model));
         const fields = ['code', 'tenant', 'storeCode', 'locale', 'status', 'sourceHash', 'scopeType',
             'categoryCode', 'searchTerm', 'benefitRef', 'actions', 'priority', 'validFrom', 'validTo'];
-        if (!actual || fields.some(key => !isDeepStrictEqual(actual[key],
-            expected[key]))) this.indexFailure('INDEX_BINDING');
+        return fields.every(key => isDeepStrictEqual(actual[key], expected[key]));
     },
 
     /**
@@ -248,7 +266,15 @@ module.exports = {
             }
             let model = SERVICE.DefaultCommerceSearchProjectionBuilderService.build(request, rule);
             await this.snapshot(request, rule, model);
-            await SERVICE.DefaultCommerceSearchRuleProjectionService.save({ tenant: request.tenant, authData: request.authData, model: model });
+            const owner = SERVICE.DefaultCommerceSearchRuleProjectionService;
+            const saved = await owner.save({ tenant: request.tenant, authData: request.authData, model: structuredClone(model) });
+            if (saved?.error || saved?.success === false || saved?.acknowledged === false ||
+                (typeof saved?.code === 'string' && saved.code.startsWith('ERR_'))) {
+                throw new Error('Commerce Search projection save failed');
+            }
+            const stored = await this.readRecords(owner, request, { tenant: request.tenant, code: model.code }, 1);
+            if (stored.length !== 1 || !this.matchesProjection(stored[0], model))
+                throw new Error('Commerce Search stored projection is unconfirmed');
             await this.indexProjection(request, model);
             projections.push(model);
         }

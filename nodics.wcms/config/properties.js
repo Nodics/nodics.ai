@@ -9,8 +9,24 @@
 
  */
 
-/** @module nodics.wcms/config/properties @description Defines reusable WCMS content-pack sources for framework, Axis and customer-project documentation publication. @layer config @owner wcms @override Later layers may override content-pack availability, source versions and publication profile bindings. */
+/** @module nodics.wcms/config/properties @description Defines WCMS delivery admission and content-pack composition. @layer config @owner nodics.wcms @override Later layers may override route admission, content-pack availability, source versions and publication profile bindings. */
 module.exports = {
+  apiExposure: {
+    categories: {
+      $config: "context",
+      name: "publication",
+      cases: {
+        STAGED: {},
+        ONLINE: {
+          schemaApi: { enabled: false },
+          schemaMaintenance: { enabled: false },
+          dataImport: { enabled: false },
+          mediaManagement: { enabled: false },
+        },
+        OPERATIONAL: {},
+      },
+    },
+  },
   backofficeFunctionalModuleActivationData: {
     modules: {
       "nodics.wcms": {
@@ -30,26 +46,8 @@ module.exports = {
     "contentPacks": {
       "enabled": true,
       "packs": {
-        "nodicsDocumentation": {
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.docs",
-            "manifestPath": "data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
-        "axisDocumentation": {
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.platform",
-            "manifestPath": "modules/axis/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
         "customerProjectDocumentation": {
           "source": {
-            "type": "LOCAL_PROJECT",
-            "manifestPath": "data/manifest.json",
             "manifestSection": "documentation"
           },
           "presentation": {
@@ -57,8 +55,7 @@ module.exports = {
             "unavailableMessage": "Customer project documentation has not been installed for this environment.",
             "disabledMessage": "Documentation imports are not enabled for this environment.",
             "importAction": "Import customer project documentation",
-            "updateAction": "Update customer project documentation",
-            "retryAction": "Retry import"
+            "updateAction": "Update customer project documentation"
           }
         }
       }
@@ -72,29 +69,27 @@ module.exports = {
             "moduleName": "cms",
             "sections": {
               "$config": "replace",
-              "value": [
-                "cmsPublicationApproval"
-              ]
+              "value": {
+                "$config": "ref",
+                "module": "cms",
+                "path": "data.dataReleases.contributionDefaults.cms.processDefinitions"
+              }
             }
           },
           {
             "moduleName": "media",
             "sections": {
               "$config": "replace",
-              "value": [
-                "mediaPublicationWorkflow"
-              ]
+              "value": {
+                "$config": "ref",
+                "module": "media",
+                "path": "data.dataReleases.contributionDefaults.media.processDefinitions"
+              }
             }
           }
         ],
         "remove": []
-      }
+      },
     }
   },
-  "wcmsStartupImport": {
-    "enabled": true,
-    "importInitDataOnReady": true,
-    "timeoutMs": 60000,
-    "source": "nodics.wcms.runtimeReady"
-  }
 };

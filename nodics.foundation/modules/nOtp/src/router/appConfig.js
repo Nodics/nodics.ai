@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nOtp/src/router/appConfig
- * @description Defines nOtp route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for otp HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nOtp
+ * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

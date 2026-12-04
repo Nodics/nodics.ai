@@ -28,6 +28,16 @@ verification of the new namespace. See `cacheRuntimeLifecycleContract.test.js`
 for real configuration/startup/channel/key derivation with memory-only provider
 connections; it is not live Redis qualification.
 
+## Adapter Capability Resolution
+
+The cache configuration owner resolves adapter capabilities for engine startup,
+cache operations and bounded rate limits. A value under `capabilities` takes
+precedence, including an explicit false. Flat flags remain a fallback for legacy
+adapters. Built-in adapters declare bounded increments through `capabilities`.
+Engine startup and strict Auth initialization use the same detached module
+channel and engine projection, which can be resolved before provider startup.
+Strict Auth and offline reset retain their independent admission checks.
+
 ## Atomic Version Writes
 
 Standard public cache get/put excludes modules with effective protected-read
@@ -63,6 +73,10 @@ Live provider qualification verifies the same central owner closes each client;
 a provider-specific test cleanup cannot stand in for runtime lifecycle coverage.
 
 Cross-node invalidation defaults to automatic selection from enabled remote event publishing. Explicit true/false remains supported. Shared distributed adapters skip duplicate broadcasts; single-node deployments do not emit unnecessary peer events. Strict authentication channels never gain local fallback.
+
+An authenticated Cache API change updates the selected tenant’s route or model on the local node. When remote event publication is disabled, the response retains that explicit transport outcome. A refused, skipped destination or partial publication cannot confirm the change. A publication receipt describes event transport and does not establish that every peer applied it.
+
+A receiving Cache listener checks the addressed module’s currently active Cache API, exposure, access group and action permission using the original authenticated principal. Keys, prefix and whole-channel flushes keep their own selectors. The generic nEvent relay uses its own runtime bearer and cannot attest to an initiating operator’s permission. Such deliveries are refused. Deployments that need automatic peer invalidation on local adapters require a separately qualified delegation mechanism. Distributed adapters share their storage. The normal secured Cache API remains available to principals admitted by its route.
 
 ## Structured Search Isolation
 

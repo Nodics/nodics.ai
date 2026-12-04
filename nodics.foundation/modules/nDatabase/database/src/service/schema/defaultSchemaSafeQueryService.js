@@ -15,11 +15,14 @@
  * generated-read service input. This service is shared schema infrastructure:
  * clients and BackOffice screens must not construct raw database queries.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Domain modules may expose lifecycle-specific APIs, but schema
  * browsing/search must remain a generic safe-query contract instead of
  * screen-specific routes or raw Mongo query pass-through.
  */
+const workbenchSettings = require('./defaultSchemaWorkbenchSettingsService');
+const { isAcknowledgedGeneratedFind } = require('../../utils/utils');
+
 module.exports = {
     /**
      * Executes the generated safe-search route by translating browser-safe input
@@ -33,7 +36,7 @@ module.exports = {
         if (!descriptor || !descriptor.operations || !descriptor.operations.includes('search')) {
             return Promise.reject(new CLASSES.NodicsError('ERR_DBS_00004', 'Generated safe search is not available for schema'));
         }
-        let input = this.buildSearchInput(request.browserQuery || {}, descriptor);
+        let input = this.buildSearchInput(request.browserQuery || {}, descriptor, request.tenant);
         let serviceName = request.generatedServiceName;
         if (!serviceName || !SERVICE[serviceName] || typeof SERVICE[serviceName].get !== 'function') {
             return Promise.reject(new CLASSES.NodicsError('ERR_DBS_00004', 'Generated schema read service is not available'));
@@ -56,11 +59,19 @@ module.exports = {
         } else result = execute();
         return Promise.resolve(result)
             .then((result) => {
+                if (result?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(result) ||
+                    ['FAILED', 'UNAVAILABLE'].includes(result.status) ||
+                    !Array.isArray(result.result) || !Number.isSafeInteger(result.count) ||
+                    (result.totalCount !== undefined && result.totalCount !== result.count) ||
+                    (result.total !== undefined && result.total !== result.count) ||
+                    result.count < result.result.length || result.result.length > input.pageSize) {
+                    throw new CLASSES.NodicsError('ERR_DBS_00004', 'Generated schema read did not confirm its result and total');
+                }
                 return {
                     code: 'SUC_DBS_00000',
                     data: {
-                        records: result.result || [],
-                        totalCount: result.count || 0,
+                        records: result.result,
+                        totalCount: result.count,
                         pageNumber: input.pageNumber,
                         pageSize: input.pageSize,
                         sort: input.sort,
@@ -91,12 +102,12 @@ module.exports = {
      * @param {Object} descriptor Effective client-safe schema descriptor.
      * @returns {Object} Generated read input.
      */
-    buildSearchInput: function (body, descriptor) {
+    buildSearchInput: function (body, descriptor, tenant) {
         body = this.normalizeSearchBody(body);
-        let workbenchConfig = CONFIG.get('schemaApi') || {};
+        let workbenchConfig = CONFIG.get('schemaApi', tenant) || {};
         let capabilities = descriptor.queryCapabilities;
         let search = typeof body.search === 'string' ? body.search.trim() : '';
-        let maximumSearchLength = workbenchConfig.maximumSearchLength || 100;
+        let maximumSearchLength = workbenchSettings.current().limit(workbenchConfig, 'maximumSearchLength');
         if (search.length > maximumSearchLength) {
             throw new CLASSES.NodicsError('ERR_DBS_00003', 'Schema search text is too long');
         }
@@ -123,7 +134,7 @@ module.exports = {
                 return { [field]: { $regex: escaped, $options: 'i' } };
             });
         }
-        let filterQuery = this.buildFilterQuery(body.filters, capabilities);
+        let filterQuery = this.buildFilterQuery(body.filters, capabilities, tenant);
         if (filterQuery) {
             query = Object.keys(query).length > 0 ? { $and: [query, filterQuery] } : filterQuery;
         }
@@ -206,15 +217,15 @@ module.exports = {
      * @param {Object} capabilities Effective query capabilities.
      * @returns {Object|undefined} Internal query.
      */
-    buildFilterQuery: function (filters, capabilities) {
+    buildFilterQuery: function (filters, capabilities, tenant) {
         if (filters === undefined || filters === null) {
             return undefined;
         }
-        let config = CONFIG.get('schemaApi') || {};
+        let config = CONFIG.get('schemaApi', tenant) || {};
         let state = {
             count: 0,
-            maximumCount: config.maximumFilterConditions || 20,
-            maximumDepth: config.maximumFilterDepth || 3,
+            maximumCount: workbenchSettings.current().limit(config, 'maximumFilterConditions'),
+            maximumDepth: workbenchSettings.current().limit(config, 'maximumFilterDepth'),
         };
         return this.buildFilterGroup(filters, capabilities, state, 1);
     },

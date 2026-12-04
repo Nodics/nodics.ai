@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyCore/test/loyaltyAmountConfigurationContract @description Exact unit precision comes only from the framework definition or explicit reward-type evidence. @layer test @owner loyaltyCore */
+/**
+ * @module loyaltyCore/test/loyaltyAmountConfigurationContract
+ * @description Exact unit precision comes only from the framework definition or explicit reward-type
+ *   evidence.
+ * @layer test
+ * @owner loyaltyCore
+ * @override Extend the loyaltyCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const amount = require("../src/service/defaultLoyaltyAmountService");
 test("all amount operations share configured precision; missing definitions cannot recreate an inline default", t => {

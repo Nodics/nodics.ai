@@ -232,10 +232,12 @@ Use it for rules that coordinate workflow schemas, services, APIs, ownership bou
 ### Service-owned starts and human review
 
 `POST /internal/instances` is a service-only `moduleInternal` capability, separate
-from the employee-only `POST /instances`. `process.runtime.internalStarts` is
-disabled by default. Deployment opt-in selects exact `allowedDefinitions`, the
-explicit `permission` and a bounded `maximumContextBytes`; it does not grant a
-service principal permissions or install/publish a definition.
+from the employee-only `POST /instances`. The exact adopted `ownedStarts` scope
+selects which definitions can use that route. Workflow owns the explicit
+`permission` and bounded `maximumContextBytes`. Deployments can explicitly
+deny with `process.runtime.internalStarts.enabled: false` or select existing
+legacy definition compatibility with `true`. Signed service permissions and
+published definition admission still apply.
 
 `DefaultProcessRuntimeLifecycleService.startOwnedInstance` validates runtime
 scope for both Workflow and `sourceModule`, explicit permission, exact active
@@ -261,6 +263,14 @@ effects and their contributed definition. Process provides only generic admissio
 and orchestration. Customer reviewer mappings use the existing contribution
 customization contract above; changed execution policy needs a new qualified
 published version, not edits to an in-flight task.
+
+### CMS publication approval startup
+
+CMS Staged starts publication review through the fixed private Process endpoint. Process verifies the signed CMS deployment against nConfig’s declared Staged owner, project, environment, server and instance. For a first installation or a new workflow with an actor policy, Process also validates the original employee credential through the existing authorization provider, including revocation and current session checks. The employee login and Enterprise must match the request, and the employee and service must belong to the same tenant. The primary Authorization header carries the runtime credential. On this private fixed POST only, the original employee credential is sent as the raw compact JWT in the redacted JSON field `authToken`. The controller extracts it before creating the operation, requires private capture and holds the proof only for the duration of this request. A legacy secondary header, duplicate locations, arrays and malformed or oversized values are refused. Stored contexts, fingerprints, tasks and audit records never carry the credential.
+
+Verify these proofs before installing the definition or writing a task. A missing adapter approval remains a governed nImport prerequisite. Generic, trigger and arbitrary service starts cannot create this fixed CMS definition, including an explicit selection of an older version. A retained instance uses its immutable version. A v1 task continues through its own policy. A successor repair rechecks the signed requester, Enterprise, publication revision and source version. Diagnostic reads can inspect a retained task without creating or repairing it.
+
+Opening a task does not grant review permission. Each claim and decision still uses the current employee's authorization and the task's published policy. The CMS callback derives its source identity from the stored instance and completed task.
 
 ### Public task decision projection
 
@@ -288,15 +298,13 @@ instance context. Published version records do not contain `ownerModule`;
 bind `context.ownerModule` to exactly one matching ACTION in the pinned graph,
 not to a nonexistent version field or a mutable current definition.
 These reads also work for already-pending tasks without rewriting their context.
-The current CMS `cmsPublicationApproval` start contract stores `siteCode`,
-publicationCode and sourceVersion under its published context allowlist. Its
-read adapter normalizes these into the same envelope (owner cms, rootType site)
-and applies the same exact pinned definition/version/action validation. This is
-the current CMS contract, not a retired-version fallback. It also works for
-already-pending instances without backfill or changing their decision contract.
-Only the fixed publicationReview task can receive this context without an
-approval descriptor. A generic persisted envelope for future CMS starts requires
-a governed definition successor; never change the allowlist of a pinned version.
+The fixed CMS approval exposes its stored Site and publication coordinates as
+`{contractVersion:2,owner:"cms",siteCode,publicationCode,sourceVersion}`. The
+Site identifies the workspace for the existing task. The signed task-scoped CMS
+review returns the actual publication subject and frozen route evidence. An open
+or historic task keeps its instance, published version, decisions and provenance.
+The Process read validates the same pinned owner action. The fixed
+publicationReview task can receive this reference without an approval descriptor.
 
 CMS may additionally project the stored `requestedBy` identifier: 1-128 characters,
 no leading/trailing whitespace or control characters. Missing/invalid values
@@ -312,7 +320,11 @@ code and workflow-reference equality. A failed, ambiguous or mismatched read
 must not provide release evidence or relabel an unrelated website as documentation.
 
 `GET /instances/:instanceCode/tasks/:taskCode/cms-review` gives the Process
-task workspace access to CMS-owned frozen evidence. It forwards the original
+task workspace access to CMS-owned frozen evidence. When the CMS owner returns
+HTTP 403 with `ERR_AUTH_00003` for a closed or unavailable review, Process
+returns the same public refusal without disclosing the CMS response. The
+signed relay reads the bounded code and status from nService transport
+metadata. Other transport failures keep their existing error semantics. It forwards the original
 employee access token to the configured CMS Staged owner. CMS verifies review
 permission and current task scope before projecting evidence. This no-store read
 does not invoke the workflow action or expose the CMS operator workspace.
@@ -446,10 +458,11 @@ the completed task's decision and actor; callback/request bodies cannot replace
 that evidence. Task completion uses an atomic status precondition before advancing.
 
 The adapter validates its current nAuth service credential and instance binding,
-then sends only `{ instanceCode, executionCode }`. Existing nService transport
-keeps explicit connection selection, remote-only dispatch and one attempt.
-`process.remoteActions.maximumExecutionAgeMs` defaults to 30 seconds; target
-connections and timeouts remain later-layer configuration.
+then sends only `{ instanceCode, executionCode }`. Existing deployment ownership
+selects the exact typed receiver. nService uses verified HTTPS, remote-only
+dispatch and one attempt. `process.remoteActions.maximumExecutionAgeMs` defaults
+to 30 seconds. Intentional connections and timeouts can be overridden in a later
+deployment layer.
 
 Actions that require a completed task restore the unique authoritative predecessor
 from the pinned graph before either a local adapter's top-level declaration or a
@@ -458,16 +471,18 @@ code, so a governed retry at the ACTION node reuses the original decision and ac
 rather than searching for a task named after the action or accepting replacement
 decision data from the retry request.
 
-Cross-enterprise remote actions are default-disabled by the Workflow-owned
-`process.remoteActions.runtimeEnterpriseScope` policy. A deployment may select a
-bounded, unique list of enterprise codes. Admission then requires the authenticated
+Cross-enterprise remote actions require a current adopted Workflow
+`remoteActionEnterprises` record. The existing
+`process.remoteActions.runtimeEnterpriseScope.enabled` policy can explicitly
+deny admission or retain legacy compatibility with a bounded deployment list.
+Admission requires the authenticated
 human enterprise and immutable Process instance `context.enterpriseCode` to match
 the same selected code. The Process service credential remains bound to its own
 runtime enterprise; this selection does not mint another identity, grant target
 permissions or replace the target owner's independent enterprise authorization.
 Malformed, empty, duplicate or oversized selections fail closed. Framework
-defaults and validation remain in Workflow; deployments contribute only reviewed
-enterprise selections through ordinary effective configuration with explicit module/publication selectors.
+defaults and validation remain in Workflow. Deployments adopt reviewed
+Enterprise selections through the existing receiver approval installer.
 
 `POST /instances/:instanceCode/actions/claim` is an internal Workflow capability
 operation under `moduleInternal`, service-token authentication and the existing
@@ -488,11 +503,23 @@ idempotency against their own committed effects when a response is lost.
 Process instance/task and immutable version schemas expose generic read/search
 only; owning lifecycle and publication services retain their internal writes.
 
-An exhausted incident remains `DEAD_LETTER` by default. Workflow owns an inert
-`process.runtime.deadLetterRequeue` policy. When a deployment explicitly enables
-it, an authorized retry may set `requeueDeadLetter: true` with the exact inspected
-attempt and a bounded operator reason. Workflow atomically records one configured
-requeue cycle and its audit evidence before spending a fresh bounded retry budget.
+An exhausted incident remains `DEAD_LETTER` by default. A new cycle requires
+the Workflow receiver's `operatorDeadLetterRequeue` approval with exact
+`["deadLetterRequeue"]` entries. The existing EXPLICIT Sample installer binds
+adoption and revocation to the trusted tenant, project, environment, server,
+module, runtime role and publication. The operator still needs the protected
+human retry route and its independent `process.instance.retry` permission.
+Before reading the incident, Workflow requires the request's tenant to match
+the signed employee tenant and rejects conflicting tenant and Enterprise aliases.
+Explicit deployment denial still closes new cycles. During migration, a
+deployment's enabled setting applies only after an acknowledged absent record.
+Workflow rechecks the owner decision, human permission and effective technical
+policy before the incident compare-and-set.
+The request must include `requeueDeadLetter: true`, the exact inspected attempt
+and a bounded operator reason. The compare-and-set also matches the retained
+requeue count, including legacy rows where the count is absent. Workflow
+records the requeue and its audit evidence before spending a fresh bounded
+retry budget.
 It never deletes the incident, task, decision or earlier failure history, and it
 does not permit an unbounded retry loop. If the requeue transition commits but
 the response is interrupted before retry claim, the next exact retry records a
@@ -521,6 +548,12 @@ This is a bounded declared contribution, not a merge of inactive module settings
 Configuration files must remain side-effect-free data exports. No domain services,
 schemas, startup hooks or application defaults are loaded by this lookup.
 
+An authored adapter declaration can name its owner with a short module selector.
+The registry resolves that selector through nConfig before validating and
+returning the declaration. Allowlist keys, persisted graph action references and
+signed remote claims keep their exact canonical identities. The built-in
+`nodics.process.noop` key stays stable when its declaration selects `process`.
+
 Only owner-matching remote declarations can use this fallback. Effective later
 definitions take precedence, including explicit null denial. The returned owner
 declaration is detached from its module export. Unselected actions are not read
@@ -544,3 +577,9 @@ The separate fixed CMS callback completes its Process action only when CMS ackno
 Approval diagnostics bind the stored workflow context to the requested publication and revision. A completed task with a recorded boolean decision and an unfinished instance reports DECISION_CALLBACK_PENDING. A completed instance reports APPROVED or REJECTED from that task decision; instance completion alone reports DECISION_EVIDENCE_MISSING. Diagnosis is read-only and never installs, claims, completes or retries work.
 
 Transport failures retain the recorded decision and surface ERR_PROCESS_00030 with callback recovery guidance; mismatched completion receipts use ERR_PROCESS_00031. Native authorization failures retain their original denial code.
+
+## Optional manual work review Sample
+
+Workflow ships an explicitly selected Process Sample, `workflow:manualWorkReview@0.0.0`. The authenticated administrator selects it through the ordinary nImport Sample catalogue on the Process receiver. Qualification rechecks the registered Workflow owner, destination, type, exact JSON member and full release checksum. The source contains one start, one human task and one end. It defines the reviewer permission already enforced by Process. It supplies no users or assignments.
+
+Installation publishes the first immutable definition version. A signed employee with the existing start permission can start an instance from that version. Process derives the requester and Enterprise from the initiating human principal and checks the resolved tenant. The existing claim and decision routes recheck the reviewer's current rights and Enterprise at action time. Preparing a new draft retains published versions and the original instance pin. Import does not start a process instance, create a trigger, allocate permissions or activate a schedule. The existing Init contributions retain their independent domain-owned source and execution contracts.

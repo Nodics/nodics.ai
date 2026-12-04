@@ -9,7 +9,9 @@
 
  */
 
-/** @module eWaste/test/eWasteBiddingBoundaryContract @description Exercises complete private auction history and retirement of Circa negotiation adapters. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteBiddingBoundaryContract @description Exercises complete private auction history and retirement of Circa negotiation adapters. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const base = require('../src/service/defaultEWasteMarketplaceService');
 const controller = require('../src/controller/defaultEWasteExperienceController');
@@ -26,7 +28,7 @@ function fixture(t, pages, kind = 'customer', overrides = {}) {
   const req = { tenant: 'tenant', authData: { tokenType: 'access', principalType: kind, loginId: 'actor', tenant: 'tenant', enterpriseCode: 'owner' },
     httpRequest: { headers: { authorization: 'Bearer original', 'x-enterprise-code': 'owner' }, body: {}, query: {} },
     httpResponse: { setHeader: (...args) => headers.push(args) } };
-  const adapter = { ...base, settings: () => settings.marketplace, experience: () => ({ settings: () => settings, unwrap: value => value }) };
+  const adapter = { ...base, settings: () => settings.marketplace, readBinding: async () => settings.marketplace, experience: () => ({ settings: () => settings, unwrap: value => value }) };
   global.SERVICE = { DefaultEWasteExperienceService: { ...experience, bids: request => adapter.bids(request) },
     DefaultModuleService: { invokeModule: async command => { calls.push(command); return typeof pages === 'function' ? pages(command) : pages.shift(); } } };
   t.after(() => { global.SERVICE = previous; });
@@ -37,7 +39,8 @@ for (const kind of ['customer', 'human']) test(kind + ' history preserves origin
   assert.deepEqual(await f.read(), { data: { auctions: [round] } });
   assert.deepEqual(f.headers, [['Cache-Control', 'no-store']]);
   assert.equal(f.calls.length, 2);
-  assert.equal(f.calls[1].apiName, '/auctions?storeCode=store&afterCode=' + code('1'));
+  assert.equal(f.calls[1].apiName, '/auctions');
+  assert.deepEqual(Object.fromEntries(f.calls[1].params), { storeCode: 'store', afterCode: code('1') });
   for (const command of f.calls) {
     assert.equal(command.moduleName, 'bidding'); assert.equal(command.methodName, 'GET');
     assert.deepEqual(command.targetAuthority, { publication: 'OPERATIONAL' });

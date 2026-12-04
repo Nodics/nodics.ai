@@ -11,6 +11,8 @@
 
 const crypto = require('crypto');
 
+const mediaBounds = require('../../utils/utils');
+
 /**
  * @module media/service/publication/DefaultMediaRetainedPublicationService
  * @description Retains exact Media metadata and bytes in existing transfer manifests and storage providers.
@@ -18,23 +20,61 @@ const crypto = require('crypto');
  * @owner media
  * @override Extend metadata projection through this service; preserve digest, scope, byte retention and transaction guarantees.
  */
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
+    /** Recognizes the only retained mode supported by Media publication. */
+    isRetainedPublication: function (entries) {
+        return Array.isArray(entries) && entries.length === 1 && entries[0] === 'RETAINED';
+    },
     /** Returns effective Media publication policy. */
     policy: function () { return (CONFIG.get('media') || {}).publication || {}; },
     /** Produces a bounded owner error without leaking storage locators. */
     invalid: function (message) { return new CLASSES.NodicsError('ERR_MED_00014', message); },
-    /** Requires an explicit tenant and configured qualification gate for internal publication operations. */
-    assertScope: function (request, role) {
+    /** Admits the exact retained Media mode on a participating publication receiver. */
+    validateRetainedPublicationSelection: function ({ entries }) {
+        const role = CONFIG.get('runtimeRole')?.publication;
+        return ['STAGED', 'ONLINE'].includes(role) && this.policy().runtimeRole === role && this.isRetainedPublication(entries);
+    },
+    /** Reads the exact deployment selection before choosing a retained or ordinary Media path. */
+    isEnabled: async function (request) {
+        const policy = this.policy();
+        if (typeof NODICS === 'undefined' || !NODICS.getModule?.('media') ||
+            !['STAGED', 'ONLINE'].includes(policy.runtimeRole)) return policy.versionProviderEnabled === true;
+        const tenant = request?.tenant;
+        if (!tenant || (request.authData?.tenant !== undefined && request.authData.tenant !== tenant))
+            throw this.invalid('Media publication tenant is unavailable');
+        try {
+            const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+            const scope = owner.scope(tenant, 'media', 'retainedPublication');
+            const approval = await owner.read(scope);
+            if (tenant !== request.tenant || owner.scope(tenant, 'media', 'retainedPublication').code !== scope.code)
+                throw new Error('Media selection changed');
+            if (!approval) {
+                if (policy.versionProviderEnabled != null || policy.runtimeRole !== 'ONLINE') return policy.versionProviderEnabled === true;
+                const requiresDecision = await owner.requiresOwnOnlineDecision(scope);
+                if (tenant !== request.tenant || typeof requiresDecision !== 'boolean') throw new Error();
+                if (!requiresDecision) return false;
+            } else if (policy.versionProviderEnabled !== false && approval.status === 'APPROVED' &&
+                this.isRetainedPublication(approval.entries)) return true;
+        } catch (_) {
+            throw this.invalid('Media retained publication selection is unavailable');
+        }
+        // Never switch to mutable reads or physical purge after a decision is revoked.
+        throw this.invalid('Media retained publication is disabled for this scope');
+    },
+    /** Requires an explicit tenant and current qualification for internal publication operations. */
+    assertScope: async function (request, role) {
         if (!request || typeof request.tenant !== 'string' || !request.tenant.trim() ||
-            this.policy().versionProviderEnabled !== true || (role && this.policy().runtimeRole !== role)) {
+            (role && this.policy().runtimeRole !== role) || !await this.isEnabled(request)) {
             throw this.invalid('Media retained publication is not qualified for this scope');
         }
     },
     /** Checks the existing transaction authority before allocating retained storage. */
-    transactionScope: function (request) {
-        this.assertScope(request);
+    transactionScope: async function (request) {
+        await this.assertScope(request);
         let service = SERVICE.DefaultDatabaseTransactionService;
-        let scope = { tenant: request.tenant, moduleName: this.policy().transactionModuleName || 'media' };
+        let scope = { tenant: request.tenant, moduleName: mediaBounds.mediaPolicyText(this.policy(), 'publication', 'transactionModuleName') };
         let capabilities = service && service.capabilities(scope);
         if (!capabilities || capabilities.multiRecordAtomic !== true || capabilities.contextPropagation !== true) {
             throw this.invalid('Media publication requires atomic transaction context propagation');
@@ -42,16 +82,20 @@ module.exports = {
         return scope;
     },
     /** Delegates atomic evidence writes to the existing provider-neutral database authority. */
-    transaction: function (request, work) {
-        let scope = this.transactionScope(request);
+    transaction: async function (request, work) {
+        let scope = await this.transactionScope(request);
         return SERVICE.DefaultDatabaseTransactionService.execute(scope,
             transactionContext => work(Object.assign({}, request, { transactionContext })));
     },
     /** Reads one unambiguous record through its generated owner service. */
     one: async function (service, query, request) {
-        let response = await service.get({ tenant: request.tenant, authData: request.authData,
-            transactionContext: request.transactionContext, query, searchOptions: { limit: 2 } });
-        if (!response || !Array.isArray(response.result) || response.result.length > 1) throw this.invalid('Ambiguous Media publication evidence');
+        const tenant = request.tenant;
+        const response = await service.get({ tenant, authData: request.authData, options: { recursive: false, skipItemCache: true },
+            transactionContext: request.transactionContext, query, searchOptions: { pageSize: 2, pageNumber: 1 } });
+        const row = response?.result?.[0];
+        if (request.tenant !== tenant || !isCompleteGeneratedFind(response, 1) ||
+            (row && (row.tenant !== undefined && row.tenant !== tenant || Object.keys(query).some(field => row[field] !== query[field]))))
+            throw this.invalid('Ambiguous Media publication evidence');
         return response.result[0];
     },
     /** Canonicalizes JSON metadata for exact identity independent of field order. */
@@ -80,7 +124,7 @@ module.exports = {
         if (!asset || typeof asset.code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/.test(asset.code) ||
             !Number.isSafeInteger(asset.versionId) || asset.versionId < 0 || asset.checksumAlgorithm !== 'sha256' ||
             !['PUBLIC', 'PRIVATE', 'SIGNED'].includes(asset.access) || !Buffer.isBuffer(bytes) || !bytes.length ||
-            bytes.length !== asset.sizeBytes || bytes.length > Number(this.policy().maximumAssetBytes || 52428800) ||
+            bytes.length !== asset.sizeBytes || bytes.length > mediaBounds.mediaPublicationLimit(this.policy(), 'maximumAssetBytes') ||
             crypto.createHash('sha256').update(bytes).digest('hex') !== asset.checksum) {
             throw this.invalid('Retained Media metadata or bytes failed integrity validation');
         }
@@ -96,7 +140,7 @@ module.exports = {
     },
     /** Reads exact source metadata, then pins its verified bytes before returning a publication source identity. */
     capture: async function (identity, request) {
-        this.assertScope(request, 'STAGED');
+        await this.assertScope(request, 'STAGED');
         if (!identity || typeof identity.code !== 'string' || !Number.isSafeInteger(identity.versionId) || identity.versionId < 0) {
             throw this.invalid('Exact Media metadata version is required');
         }
@@ -104,16 +148,16 @@ module.exports = {
         let record = await this.one(SERVICE.DefaultMediaService,
             { code: identity.code, versionId: identity.versionId, active: true, status: 'READY' }, request);
         if (!record || record.code !== identity.code || record.versionId !== identity.versionId) throw this.invalid('Exact Media source is unavailable');
-        let bytes = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ providerCode: record.providerCode,
-            storageKey: record.storageKey, maximumBytes: Number(this.policy().maximumAssetBytes || 52428800) });
+        let bytes = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ tenant: request.tenant, authData: request.authData, providerCode: record.providerCode,
+            storageKey: record.storageKey, maximumBytes: mediaBounds.mediaPublicationLimit(this.policy(), 'maximumAssetBytes') });
         let asset = this.project(record);
         this.validateBytes(asset, bytes);
         return this.retain(asset, bytes, request);
     },
     /** Creates an invisible retained placement and atomically persists its existing transfer manifest. */
     retain: async function (asset, bytes, request) {
-        this.assertScope(request);
-        this.transactionScope(request);
+        await this.assertScope(request);
+        await this.transactionScope(request);
         this.validateBytes(asset, bytes);
         if (JSON.stringify(this.canonical(asset)) !== JSON.stringify(this.canonical(this.project(asset)))) {
             throw this.invalid('Media publication metadata contains unsupported fields');
@@ -133,8 +177,11 @@ module.exports = {
         return this.transaction(request, async context => {
             let winner = await this.one(SERVICE.DefaultMediaTransferManifestService, { code }, context);
             if (winner) { await this.readBytes(winner, context); return winner; }
-            await SERVICE.DefaultMediaTransferManifestService.save({ tenant: context.tenant, authData: context.authData,
-                transactionContext: context.transactionContext, model: manifest });
+            const stored = await SERVICE.DefaultMediaTransferManifestService.save({ tenant: context.tenant, authData: context.authData,
+                transactionContext: context.transactionContext, options: { insertOnly: true }, model: manifest });
+            const inserted = confirmedGeneratedInsertRow(stored);
+            if (inserted?.code !== code || inserted.manifestCode !== code || inserted.status !== manifest.status ||
+                this.digest(inserted.artifacts?.asset || {}) !== code) throw this.invalid('Retained Media manifest was not acknowledged');
             let saved = await this.one(SERVICE.DefaultMediaTransferManifestService, { code }, context);
             if (!saved) throw this.invalid('Retained Media manifest was not acknowledged');
             await this.readBytes(saved, context);
@@ -143,44 +190,49 @@ module.exports = {
     },
     /** Reads exact retained metadata with positive uncached owner evidence and no provider access. */
     inspectMetadata: async function (code, mediaCode, request) {
-        this.assertScope(request, 'STAGED');
+        await this.assertScope(request, 'STAGED');
         if (!/^[a-f0-9]{64}$/.test(code || '') || typeof mediaCode !== 'string' ||
             !/^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/.test(mediaCode)) throw this.invalid('Exact Media review identity is required');
         const response = await SERVICE.DefaultMediaTransferManifestService.get({ tenant: request.tenant,
-            authData: request.authData, query: { code }, options: { recursive: false }, skipcache: true,
-            searchOptions: { limit: 2 } });
-        if (!response || typeof response.code !== 'string' || !/^SUC_/.test(response.code) ||
-            response.success === false || response.valid === false || response.confirmed === false || response.acknowledged === false || response.error ||
-            response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
-            !Array.isArray(response.result) || response.result.length !== 1) throw this.invalid('Media review evidence is unconfirmed');
+            authData: request.authData, query: { code }, options: { recursive: false, skipItemCache: true }, skipcache: true,
+            searchOptions: { pageSize: 2, pageNumber: 1 } });
+        if (!isCompleteGeneratedFind(response, 1) || response.result.length !== 1 || response.valid === false || response.confirmed === false ||
+            (response.result[0].tenant !== undefined && response.result[0].tenant !== request.tenant))
+            throw this.invalid('Media review evidence is unconfirmed');
         const manifest = response.result[0], asset = manifest?.artifacts?.asset;
         if (manifest.code !== code || manifest.status !== 'READY' || manifest.artifactCount !== 1 ||
             !asset || asset.code !== mediaCode || this.digest(asset) !== code ||
             !Number.isSafeInteger(asset.versionId) || asset.versionId < 0 ||
             !Number.isSafeInteger(asset.sizeBytes) || asset.sizeBytes < 1 || asset.sizeBytes !== manifest.totalBytes ||
-            asset.sizeBytes > Number(this.policy().maximumAssetBytes || 52428800) ||
+            asset.sizeBytes > mediaBounds.mediaPublicationLimit(this.policy(), 'maximumAssetBytes') ||
             asset.checksumAlgorithm !== 'sha256' || !/^[a-f0-9]{64}$/.test(asset.checksum || '') ||
             !['PUBLIC', 'PRIVATE', 'SIGNED'].includes(asset.access)) throw this.invalid('Media review identity is unverified');
         return manifest;
     },
     /** Loads a manifest whose identity is bound to exact metadata; no latest-record fallback is allowed. */
     load: async function (code, mediaCode, request) {
-        this.assertScope(request);
+        const manifest = await this.loadMetadata(code, mediaCode, request);
+        await this.readBytes(manifest, request);
+        return manifest;
+    },
+    /** Resolves the tenant's exact immutable asset metadata before any storage access. */
+    loadMetadata: async function (code, mediaCode, request) {
+        await this.assertScope(request);
         if (typeof code !== 'string' || !/^[a-f0-9]{64}$/.test(code)) throw this.invalid('Exact Media manifest identity is required');
         let manifest = await this.one(SERVICE.DefaultMediaTransferManifestService, { code }, request);
         if (!manifest || !manifest.artifacts || !manifest.artifacts.asset || manifest.artifacts.asset.code !== mediaCode) throw this.invalid('Retained Media manifest is unavailable');
-        await this.readBytes(manifest, request);
+        if (manifest.code !== code || this.digest(manifest.artifacts.asset) !== code) throw this.invalid('Retained Media manifest integrity failed');
         return manifest;
     },
     /** Reads only retained storage and checks both metadata and bytes on every export/delivery/rollback. */
     readBytes: async function (manifest, request, maximumBytes) {
-        this.assertScope(request);
+        await this.assertScope(request);
         let asset = manifest && manifest.artifacts && manifest.artifacts.asset;
         let retained = manifest && manifest.evidence && manifest.evidence.retained;
         if (!asset || this.digest(asset) !== manifest.code || !retained || !retained.providerCode || !retained.storageKey) {
             throw this.invalid('Retained Media manifest integrity failed');
         }
-        const policyMaximum = Number(this.policy().maximumAssetBytes || 52428800);
+        const policyMaximum = mediaBounds.mediaPublicationLimit(this.policy(), 'maximumAssetBytes');
         const maximum = maximumBytes === undefined ? policyMaximum : maximumBytes;
         if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > policyMaximum) throw this.invalid('Media read boundary is invalid');
         let bytes = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ tenant: request.tenant, authData: request.authData,

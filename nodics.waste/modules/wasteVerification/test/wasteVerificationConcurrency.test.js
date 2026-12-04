@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module wasteVerification/test/wasteVerificationConcurrency @description Exercises real verification/rejection owners with isolated revision-CAS storage, both interleavings and frozen-command recovery. @owner wasteVerification @layer test */
+/**
+ * @module wasteVerification/test/wasteVerificationConcurrency
+ * @description Exercises real verification/rejection owners with isolated revision-CAS storage, both
+ *   interleavings and frozen-command recovery.
+ * @layer test
+ * @owner wasteVerification
+ * @override Extend the wasteVerification test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const base = require("../src/service/defaultWasteVerificationOperationService");

@@ -18,10 +18,10 @@
 
 /**
  * @module modules/nSetup/config/properties
- * @description Defines default nSetup configuration used during module startup and layering.
+ * @description Reserves the extension point for nSetup property defaults. This file contributes no entries.
  * @layer config
  * @owner nSetup
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 module.exports = {
 

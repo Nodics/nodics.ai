@@ -17,6 +17,8 @@
  * @owner profile
  * @override Later layers may tighten exported receipt/history checks; preserve private admission, fresh generated inventory, stamp CAS, denial evidence, pre/post policy fencing and acknowledgement failures.
  */
+const { confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { confirmedModuleResult } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto");
 const factsChanges = new WeakMap();
 const auditedVersions = new WeakMap();
@@ -362,15 +364,7 @@ module.exports = {
       writes.delete(command);
       guardQueries.delete(command.query);
     }
-    if (
-      !/^SUC_/.test(response?.code || "") ||
-      response.success === false ||
-      response.error ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      response.result?.acknowledged !== true ||
-      response.result.matchedCount !== 1
-    )
+    if (!isConfirmedGeneratedRevisionUpdate(response))
       this.fail("CONFLICT");
     const current = this.customer(
       await this.inventory(tenant, { _id: person._id }),
@@ -582,20 +576,15 @@ module.exports = {
     } finally {
       writes.delete(command);
     }
-    if (
-      !/^SUC_/.test(response?.code || "") ||
-      response.success === false ||
-      response.error ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length))
-    )
+    const saved = confirmedGeneratedInsertRow(response);
+    if (!saved?._id || saved.loginId !== admission.context.subjectCode)
       this.fail("CONFLICT");
     const retained = this.customer(
       await this.inventory(command.tenant, { loginId: command.model.loginId }),
       command.model.loginId,
     );
     if (
-      !retained ||
+      !retained || String(retained._id) !== String(saved._id) ||
       this.digest(retained.customerEligibilityDecision?.current) !==
         this.digest(admission.receipt)
     )
@@ -1035,12 +1024,7 @@ module.exports = {
     try {
       const result = response?.success;
       if (
-        !/^SUC_/.test(result?.code || "") ||
-        result.success === false ||
-        result.error ||
-        (result.errors &&
-          (!Array.isArray(result.errors) || result.errors.length)) ||
-        result.result?.acknowledged !== true ||
+        confirmedModuleResult(result, "SUC_UPD_00000")?.acknowledged !== true ||
         !Number.isSafeInteger(result.result.matchedCount) ||
         result.result.matchedCount < change.ids.length ||
         result.result.matchedCount < 1
@@ -1101,7 +1085,13 @@ module.exports = {
     return results;
   },
   /** Captures relevant existing published-version writes and invalidates before persistence; drafts and unrelated consumers do not trigger Profile work. @param {Object} request RuleSetVersion generated write. @returns {Promise<boolean>} Preparation completion. */
-  preparePolicyChange: async function (request) {
+  preparePolicySave: function (request) { return this.preparePolicyChange(request, "save"); },
+  /** Loads and validates the original decision before an update to the scoped eligibility policy. */
+  preparePolicyUpdate: function (request) { return this.preparePolicyChange(request, "update"); },
+  /** Loads the original decision and its eligibility scope before removal. */
+  preparePolicyRemove: function (request) { return this.preparePolicyChange(request, "remove"); },
+  /** Checks the original policy and requested transition before the generated model mutation. */
+  preparePolicyChange: async function (request, operation) {
     const p = CONFIG.get("profileCustomerEligibility");
     if (p?.enabled !== true) return true;
     if (policyChanges.has(request)) this.fail("CONFLICT");
@@ -1129,6 +1119,7 @@ module.exports = {
       tenant: request.tenant,
       changeId: crypto.randomUUID(),
       previousCount: rows.length,
+      operation: operation || (request.query ? (request.model ? "update" : "remove") : "save"),
       source: {
         kind: "RULE_SET_VERSION",
         originalSnapshotHash: this.digest(rows),
@@ -1157,28 +1148,16 @@ module.exports = {
     if (!change) return true;
     try {
       const result = response?.success;
-      if (
-        !/^SUC_/.test(result?.code || "") ||
-        result.success === false ||
-        result.error ||
-        (result.errors &&
-          (!Array.isArray(result.errors) || result.errors.length))
-      )
-        this.fail("CONFLICT");
-      if (
-        result.result?.matchedCount !== undefined &&
-        (result.result.acknowledged !== true ||
-          result.result.matchedCount !== change.previousCount ||
-          change.previousCount < 1)
-      )
-        this.fail("CONFLICT");
-      if (
-        result.result?.deletedCount !== undefined &&
-        (result.result.acknowledged !== true ||
-          result.result.deletedCount !== change.previousCount ||
-          change.previousCount < 1)
-      )
-        this.fail("CONFLICT");
+      if (change.operation === "save") {
+        const saved = confirmedGeneratedInsertRow(result);
+        if (!saved || saved.consumerModule !== request.model.consumerModule || saved.policyType !== request.model.policyType ||
+            (request.model.code && saved.code !== request.model.code)) this.fail("CONFLICT");
+      } else {
+        const update = change.operation === "update";
+        const receipt = confirmedModuleResult(result, update ? "SUC_UPD_00000" : "SUC_DEL_00000");
+        if (receipt?.acknowledged !== true || change.previousCount < 1 ||
+            (update ? receipt.matchedCount : receipt.deletedCount) !== change.previousCount) this.fail("CONFLICT");
+      }
       await this.invalidateCurrentPolicyCustomers(request, "COMPLETE");
     } finally {
       policyChanges.delete(request);

@@ -74,18 +74,34 @@ module.exports = {
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  policy: function () {
-    const policy = CONFIG.get("loyalty")?.enterpriseTestCredits;
+  policy: function (tenant) {
+    const deployment = CONFIG.get("loyalty")?.enterpriseTestCredits;
+    const scoped = tenant === undefined ? deployment : CONFIG.get("loyalty", tenant)?.enterpriseTestCredits;
     const environmentCode = NODICS.getSelectedEnvironmentName();
-    if (policy?.enabled !== true || (SERVICE.DefaultModuleService?.isLocalModuleActive?.("loyaltyWallet") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
-        !this.identifier(environmentCode) || !Array.isArray(policy.allowedEnvironments) ||
-        policy.allowedEnvironments.some(value => !this.identifier(value)) ||
-        new Set(policy.allowedEnvironments).size !== policy.allowedEnvironments.length ||
-        !policy.allowedEnvironments.includes(environmentCode) ||
-        !Number.isSafeInteger(policy.maximumReasonLength) || policy.maximumReasonLength < 1 ||
-        typeof policy.platformAdministratorEvidencePath !== "string" ||
-        !/^\/[A-Za-z0-9/_-]+$/.test(policy.platformAdministratorEvidencePath)) this.fail();
-    return { policy: structuredClone(policy), environmentCode };
+    const local = CONFIG.get("environment")?.class === "LOCAL";
+    if (SERVICE.DefaultModuleService?.isLocalModuleActive?.("loyaltyWallet") !== true ||
+        CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" || !this.identifier(environmentCode)) this.fail();
+    const admittedEnvironments = policy => {
+      const allowed = policy?.allowedEnvironments === null && local ? [environmentCode] : policy?.allowedEnvironments;
+      if (![true, null].includes(policy?.enabled) || !Array.isArray(allowed) ||
+          allowed.some(value => !this.identifier(value)) || new Set(allowed).size !== allowed.length ||
+          !allowed.includes(environmentCode) || !Number.isSafeInteger(policy.maximumReasonLength) ||
+          policy.maximumReasonLength < 1) this.fail();
+      return allowed;
+    };
+    const deploymentEnvironments = admittedEnvironments(deployment);
+    const scopedEnvironments = admittedEnvironments(scoped);
+    if (typeof deployment.platformAdministratorEvidencePath !== "string" ||
+        !/^\/[A-Za-z0-9/_-]+$/.test(deployment.platformAdministratorEvidencePath) ||
+        scoped.platformAdministratorEvidencePath !== deployment.platformAdministratorEvidencePath) this.fail();
+    const provisioning = [deployment.provisioningEnabled, scoped.provisioningEnabled];
+    return { policy: structuredClone({ ...scoped,
+      enabled: deployment.enabled === true && scoped.enabled === true ? true : null,
+      provisioningEnabled: provisioning.every(value => value === true) ? true
+        : provisioning.every(value => value === true || value === null) ? null : false,
+      allowedEnvironments: scopedEnvironments.filter(code => deploymentEnvironments.includes(code)),
+      maximumReasonLength: Math.min(deployment.maximumReasonLength, scoped.maximumReasonLength),
+    }), environmentCode };
   },
 
   /**
@@ -118,8 +134,8 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   context: function (request, provisioning = false) {
-    const selected = this.policy();
-    if (provisioning && selected.policy.provisioningEnabled !== true) this.fail();
+    const selected = this.policy(request.authData?.tenant);
+    if (provisioning && ![true, null].includes(selected.policy.provisioningEnabled)) this.fail();
     const parse = () => provisioning ? this.provisionCommand(request, selected.policy) : this.command(request, selected.policy);
     const intent = parse();
     const auth = request.authData || {}, enterpriseCode = auth.entCode;
@@ -145,7 +161,7 @@ module.exports = {
           context.authorization !== pin.authorization || context.enterpriseCode !== enterpriseCode ||
           context.environmentCode !== selected.environmentCode || !isDeepStrictEqual(context.policy, selected.policy) ||
           !isDeepStrictEqual(context.intent, parse()) ||
-          !isDeepStrictEqual(this.policy(), selected) ||
+          !isDeepStrictEqual(this.policy(pin.tenant), selected) ||
           [request.entCode, request.enterpriseCode, request.httpRequest?.headers?.["x-enterprise-code"]]
             .some(value => value !== undefined && value !== enterpriseCode) ||
           [request.tenantCode, request.authData?.tenantCode].some(value => value !== undefined && value !== pin.tenant) ||
@@ -153,6 +169,30 @@ module.exports = {
     };
     context.assertBound = assertBound;
     return context;
+  },
+
+  /**
+   * Pins the first-use decision for the exact target in the signed request's tenant.
+   * @param {Object} request Original authenticated command.
+   * @param {Object} context Validated original command and runtime policy.
+   * @param {string} enterpriseCode Canonical target Enterprise.
+   * @param {boolean} provisioning Selects the independent zero-balance operation.
+   * @returns {Promise<Function>} Recheck to run before writes and before transaction completion.
+   * @throws {Error} Missing, nonmatching, revoked or changed owner approval refuses new writes.
+   */
+  approveFirstUse: async function (request, context, enterpriseCode, provisioning) {
+    const scopeCode = provisioning ? "enterpriseTestProvisioning" : "enterpriseTestFunding";
+    const explicit = provisioning ? context.policy.provisioningEnabled : context.policy.enabled;
+    const receiver = this.service("DefaultRuntimeReceiverApprovalService");
+    const { programCode, rewardTypeCode } = context.intent;
+    const target = { enterpriseCode, programCode, rewardTypeCode };
+    context.assertBound();
+    const approval = await receiver.open(request, "loyaltyWallet", scopeCode, { requireAdopted: explicit !== true });
+    if (approval.entries.length && !approval.entries.some(entry => isDeepStrictEqual(entry, target))) this.fail();
+    return async () => {
+      await receiver.assertCurrent(approval, request, "loyaltyWallet", scopeCode);
+      context.assertBound();
+    };
   },
 
   /**
@@ -332,6 +372,7 @@ module.exports = {
         context.assertBound();
         return this.project(prior, ENUMS.LoyaltyTestCreditStatus.CURRENT.key);
       }
+      const recheckApproval = await this.approveFirstUse(request, context, wallet.ownerCode, false);
       const scale = await this.scale(context, context.intent);
       const intent = { ...context.intent, amount: this.amount().assertPositive(context.intent.amount, scale) };
       if (counters.some(key => typeof balance[key] !== "string" || this.amount().compare(balance[key], "0", scale) < 0)) this.fail("INELIGIBLE");
@@ -340,7 +381,13 @@ module.exports = {
       const posting = this.posting(context, record), operations = this.service("DefaultLoyaltyRewardOperationService");
       if (await this.read(context, "DefaultRewardLedgerEntryService", { code: operations.ledgerCode(posting, ENUMS.LoyaltyLedgerEntryType.EARN.key) })) this.fail("CONFLICT");
       const expected = operations.changeBalance(balance, posting, { available: intent.amount, earned: intent.amount });
-      await operations.earn(posting);
+      await recheckApproval();
+      try {
+        await operations.earn(posting);
+      } catch (error) {
+        if (error?.code === "ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED") this.fail("CONFLICT");
+        throw error;
+      }
       const entry = await this.ledger(context, record);
       const observed = await this.read(context, "DefaultLoyaltyWalletRewardBalanceService", { code: balance.code });
       if (!observed || observed.revision !== expected.revision ||
@@ -349,12 +396,11 @@ module.exports = {
       record.ledgerEntryCode = entry.code;
       const response = await this.service("DefaultRewardTestCreditOperationService").save({
         ...operations.serviceRequest(context, { model: record }), options: { insertOnly: true } });
-      if (!/^SUC_/.test(response?.code || "") || response.error || response.success === false ||
-          response.acknowledged === false || response.result?.acknowledged === false || response.errors?.length) this.fail("CONFLICT");
+      if (!operations.confirmedInsert(response, record.code)) this.fail("CONFLICT");
       const retained = await this.read(context, "DefaultRewardTestCreditOperationService", { code });
       if (!retained || Object.keys(record).some(key => !isDeepStrictEqual(retained[key], record[key]))) this.fail("CONFLICT");
       await this.platformAdministrator(context);
-      context.assertBound();
+      await recheckApproval();
       return this.project(retained, ENUMS.LoyaltyTestCreditStatus.CREDITED.key);
     });
   },
@@ -393,27 +439,29 @@ module.exports = {
       const participant = await this.service("DefaultLoyaltyParticipantService").recipient(context,
         { ownerType: "ENTERPRISE", ownerCode: intent.enterpriseCode });
       if (participant?.ownerType !== "ENTERPRISE" || participant.ownerCode !== intent.enterpriseCode) this.fail("INELIGIBLE");
-      const scale = await this.scale(context, intent);
       const operations = this.service("DefaultLoyaltyRewardOperationService");
       const walletCode = this.service("DefaultLoyaltyWalletOperationService").walletCode("ENTERPRISE", intent.enterpriseCode);
       const balanceRequest = { walletCode, programCode: intent.programCode, rewardTypeCode: intent.rewardTypeCode };
       const wallet = await this.read(context, "DefaultLoyaltyWalletService", { ownerType: "ENTERPRISE", ownerCode: intent.enterpriseCode });
       const existingCode = await this.read(context, "DefaultLoyaltyWalletService", { code: walletCode });
       const balance = await this.read(context, "DefaultLoyaltyWalletRewardBalanceService", balanceRequest);
-      let retainedWallet, retainedBalance, status;
+      let retainedWallet, retainedBalance, status, recheckApproval;
       if (wallet || existingCode || balance) {
         if (!wallet || wallet.code !== walletCode || !existingCode || !balance) this.fail("CONFLICT");
         const audit = wallet.metadata?.testProvision;
-        if (audit?.contractVersion !== 1 || !isDeepStrictEqual(audit.intent, intent) || audit.scale !== scale ||
+        if (audit?.contractVersion !== 1 || !isDeepStrictEqual(audit.intent, intent) ||
+            !Number.isSafeInteger(audit.scale) || audit.scale < 0 || audit.scale > 8 ||
             !this.identifier(audit.actor?.actorCode) || !Number.isSafeInteger(audit.actor?.authVersion) ||
             audit.actor.authVersion < 1 || audit.actor.authorityTenant !== context.tenant ||
             !this.identifier(audit.actor.authorityEnterpriseCode) || typeof audit.provisionedAt !== "string" ||
             !Number.isFinite(Date.parse(audit.provisionedAt)) || !isDeepStrictEqual(balance.metadata?.testProvision, audit)) this.fail("CONFLICT");
         const target = await this.target(context, { ...intent, walletCode });
         if (target.balance.code !== operations.balanceCode(balanceRequest) || counters.some(key =>
-          typeof target.balance[key] !== "string" || this.amount().compare(target.balance[key], "0", scale) < 0)) this.fail("CONFLICT");
+          typeof target.balance[key] !== "string" || this.amount().compare(target.balance[key], "0", audit.scale) < 0)) this.fail("CONFLICT");
         retainedWallet = target.wallet; retainedBalance = target.balance; status = ENUMS.LoyaltyTestWalletProvisionStatus.CURRENT.key;
       } else {
+        recheckApproval = await this.approveFirstUse(request, context, intent.enterpriseCode, true);
+        const scale = await this.scale(context, intent);
         if (await this.read(context, "DefaultRewardLedgerEntryService", { walletCode })) this.fail("CONFLICT");
         const provisionedAt = new Date().toISOString();
         const metadata = { sample: true, testOnly: true, testEnvironment: context.environmentCode,
@@ -423,11 +471,11 @@ module.exports = {
           created: provisionedAt, updated: provisionedAt, metadata };
         const newBalance = { ...operations.initialBalance(balanceRequest), metadata: structuredClone(metadata) };
         for (const key of counters) newBalance[key] = this.amount().normalize("0", scale);
+        await recheckApproval();
         for (const [name, model] of [["DefaultLoyaltyWalletService", newWallet], ["DefaultLoyaltyWalletRewardBalanceService", newBalance]]) {
           context.assertBound();
           const response = await this.service(name).save({ ...operations.serviceRequest(context, { model }), options: { insertOnly: true } });
-          if (!/^SUC_/.test(response?.code || "") || response.error || response.success === false ||
-              response.acknowledged === false || response.result?.acknowledged === false || response.errors?.length) this.fail("CONFLICT");
+          if (!operations.confirmedInsert(response, model.code)) this.fail("CONFLICT");
         }
         const target = await this.target(context, { ...intent, walletCode });
         retainedWallet = target.wallet; retainedBalance = target.balance;
@@ -437,6 +485,7 @@ module.exports = {
         status = ENUMS.LoyaltyTestWalletProvisionStatus.PROVISIONED.key;
       }
       await this.platformAdministrator(context);
+      if (recheckApproval) await recheckApproval();
       context.assertBound();
       return { status, testOnly: true, walletCode, balanceCode: retainedBalance.code,
         ownerType: "ENTERPRISE", ownerCode: intent.enterpriseCode, programCode: intent.programCode,

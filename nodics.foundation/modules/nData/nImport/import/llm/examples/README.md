@@ -11,6 +11,14 @@ business capability metadata for Axis readiness grouping. Descriptors remain
 source-side metadata and must not become imported payload, runtime
 configuration, or a custom-project replacement for framework projection rules.
 
+## Governed setup on the owning runtime
+
+For a co-located Sample validation, BackOffice passes the original secured
+request, its Authorization header, and the selected release codes and versions
+to the nImport adapter. nImport revalidates the human before calling the typed
+controller. The [owner test](../../test/dataReleaseControllerRouteTypeContract.test.js)
+shows successful validation and rejection when permission or scope changes.
+
 ## Axis file import example
 
 The Back Office file import journey is a composition of two backend
@@ -68,7 +76,12 @@ Do not design the route like this for a browser-facing workflow:
 `inputPath.rootPath` remains a backend-local/trusted operational contract.
 Axis should never become the authority for that path.
 
-A deployment profile selects `template: "foundation"` and supplies its own label, description, completion message and explicit enabled state. An optional complete steps array replaces template mechanics. Missing templates and wrong destination roles fail before execution.
+Profile contributes the `platformFoundation` initialization profile, its
+operator text and a reference to nImport's shared foundation steps. A deployment
+inherits these values. Override only a different selection, operator text or
+step list at the consuming layer. An explicit `enabled: false` excludes a
+profile. Missing templates, unavailable owners and inadmissible destinations
+fail validation.
 
 ## Minimal project content pack
 
@@ -79,3 +92,26 @@ To change wording, add only `presentation: { title: 'Partner guide' }`; the rema
 Sample releases are available to authorized manual operators by default, with optional deployment restriction. Only Init can auto-run at startup. Environment scope reads the effective `environment.class` projected by nConfig from the selected environment module metadata; never author it in environment properties or derive it from the selected environment name or another capability policy. Permissions, roles, tenant isolation, release checksums and durable receipts remain mandatory.
 
 Qualify readiness repair through BackOffice with an exact release target, native import authority and stable idempotency key. After acknowledgement loss, repeat that original intent to inspect nImport evidence; do not create another key to bypass the durable target fence. See `test/dataReleaseReadinessRepairService.test.js`.
+
+## Receiver-owned admission, source-owned defaults
+
+A source declares data.dataReleases.contributionDefaults.feature.accessDefinitions
+as { $config: "replace", value: ["permissionCatalogue"] } in its existing owning
+module properties. Selected access profiles discover eligible peer recipes at
+startup. When a receiver needs a different explicit selection, it can bind the
+existing owner list:
+
+```js
+{ moduleName: "feature", sections: {
+  $config: "ref", module: "feature",
+  path: "data.dataReleases.contributionDefaults.feature.accessDefinitions"
+} }
+```
+
+That entry belongs in the existing keyed contributions list. To narrow a selected
+source in a later layer, use sections: { $config: "replace", value: ["selectedSection"] }.
+To disable admission, remove its moduleName through the keyed remove list.
+Wrap a reference in { $config: "replace", value: reference } when the receiver
+must replace an earlier section list completely. Missing sources/defaults or an
+empty selected section array fail; no adjacent section, source activation,
+automatic EXPLICIT/Sample import or receipt rewrite is a fallback.

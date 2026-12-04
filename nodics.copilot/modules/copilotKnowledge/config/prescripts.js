@@ -13,7 +13,7 @@
  * @module copilotKnowledge/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for copilotKnowledge.
  * @layer config
- * @owner generated
+ * @owner copilotKnowledge
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

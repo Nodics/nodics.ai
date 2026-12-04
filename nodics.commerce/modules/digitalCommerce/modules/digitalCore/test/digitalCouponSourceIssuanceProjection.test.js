@@ -11,9 +11,12 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module digitalCore/test/digitalCouponSourceIssuanceProjection
+/**
+ * @module digitalCore/test/digitalCouponSourceIssuanceProjection
  * @description Real Promotion private projection and BSON codec around source proofs; isolated storage only.
- * @owner digitalCore @layer test
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { BSON, ObjectId } = require('mongodb');

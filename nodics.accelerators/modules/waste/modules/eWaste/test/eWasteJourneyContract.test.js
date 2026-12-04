@@ -11,7 +11,9 @@
 
 "use strict";
 
-/** @module eWaste/test/eWasteApplicationContract @description Verifies E-Waste exposes reusable journey metadata without owning underlying domain state. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteApplicationContract @description Verifies E-Waste exposes reusable journey metadata without owning underlying domain state. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("assert");
 const service = require("../src/service/defaultEWasteJourneyContractService");
 

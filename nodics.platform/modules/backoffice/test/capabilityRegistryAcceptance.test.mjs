@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module backoffice/test/capabilityRegistryAcceptance.test
+ * @description Exercises registry acceptance and requires explicit execution before a mutation.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runCapabilityRegistryAcceptance } from '../src/service/acceptance/defaultCapabilityRegistryAcceptanceService.mjs';
@@ -95,4 +103,18 @@ test('another domain uses the same invariant checks without a Process-specific f
   assert.equal((await runCapabilityRegistryAcceptance(f.options)).state, 'PASSED');
   assert(f.calls.some(call => call.route.endsWith('/nodics.engagement/activate')));
   assert.equal(f.state().enabled, false);
+});
+
+test('an empty functional selection cannot silently run acceptance against the default domain', async () => {
+  const f = fixture();
+  f.options.configuration.acceptance.capabilityRegistry.functionalModule = '';
+  await assert.rejects(runCapabilityRegistryAcceptance(f.options), /Select the functional module/);
+  assert.equal(f.calls.length, 0);
+});
+
+test('an explicitly selected cleartext registry receiver cannot receive the employee credential', async () => {
+  const f = fixture();
+  f.options.environment.AXIS_PLATFORM_URL = 'http://receiver.invalid';
+  await assert.rejects(runCapabilityRegistryAcceptance(f.options), /verified receiver transport/);
+  assert.equal(f.calls.length, 0);
 });

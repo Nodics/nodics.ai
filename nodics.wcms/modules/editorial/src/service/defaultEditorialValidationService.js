@@ -28,11 +28,22 @@ module.exports = {
         required.forEach(field => { if (!article[field]) errors.push({ code: 'REQUIRED_FIELD', field: field, message: field + ' is required' }); });
         if (!Array.isArray(article.siteCodes) || !article.siteCodes.length) errors.push({ code: 'REQUIRED_SITES', field: 'siteCodes', message: 'At least one site is required' });
         if (!Array.isArray(article.authorCodes) || !article.authorCodes.length) errors.push({ code: 'REQUIRED_AUTHORS', field: 'authorCodes', message: 'At least one author is required' });
-        if (article.publishFrom && article.publishUntil && new Date(article.publishFrom).getTime() >= new Date(article.publishUntil).getTime()) errors.push({ code: 'INVALID_PUBLICATION_WINDOW', field: 'publishUntil', message: 'publishUntil must be later than publishFrom' });
+        const times = {};
+        for (const field of ['publishFrom', 'publishUntil']) {
+            const value = article[field];
+            if (value === undefined || value === null || value === '') continue;
+            const dateLike = typeof value === 'string' || typeof value === 'number' || value instanceof Date;
+            const time = dateLike ? new Date(value).getTime() : NaN;
+            if (Number.isFinite(time)) times[field] = time;
+            else errors.push({ code: 'INVALID_PUBLICATION_WINDOW', field, message: field + ' must be a valid date' });
+        }
+        if (times.publishFrom >= times.publishUntil) errors.push({ code: 'INVALID_PUBLICATION_WINDOW', field: 'publishUntil', message: 'publishUntil must be later than publishFrom' });
         let requiredLocales = Array.isArray(policy.requiredLocaleCodes) ? policy.requiredLocaleCodes : [];
-        let readyLocales = localizations.filter(item => item && item.status === 'READY' && item.localeCode).map(item => item.localeCode);
+        let readyLocales = localizations.filter(item => item && item.status === 'READY' && item.articleCode === article.code && this.localizationComplete(item)).map(item => item.localeCode);
         requiredLocales.filter(locale => readyLocales.indexOf(locale) < 0).forEach(locale => errors.push({ code: 'MISSING_LOCALE', field: 'localizations', localeCode: locale, message: 'A ready localization is required for ' + locale }));
-        localizations.filter(item => item && item.status === 'READY').forEach((item, index) => {
+        localizations.forEach((item, index) => {
+            if (!item || item.status !== 'READY') return;
+            if (item.articleCode !== article.code) errors.push({ code: 'INVALID_LOCALIZATION', field: 'localizations[' + index + '].articleCode', message: 'Ready localization belongs to a different article' });
             ['articleCode', 'localeCode', 'title', 'body', 'slug'].forEach(field => { if (!item || !item[field]) errors.push({ code: 'INVALID_LOCALIZATION', field: 'localizations[' + index + '].' + field, message: field + ' is required' }); });
             if (!this.localizationComplete(item)) errors.push({ code: 'INCOMPLETE_READY_LOCALIZATION', field: 'localizations[' + index + ']', message: 'Ready localized copy requires a title, URL slug and nonempty story' });
         });

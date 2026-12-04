@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module commerceSearchCore/test/benefit @description Unit tests for timing, complete-set ranking and canonical commercial targeting with synthetic owner ports. @layer test @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/test/benefit
+ * @description Unit tests for timing, complete-set ranking and canonical commercial targeting with synthetic
+ *   owner ports.
+ * @layer test
+ * @owner commerceSearchCore
+ * @override Extend the commerceSearchCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const properties = require('../config/properties');
@@ -26,6 +33,7 @@ function rule(extra = {}) { return { code: 'rule', tenant: 't', storeCode: 'shop
 function product(code) { return { productCode: code, localizedAttributes: { digitalDeliveryType: 'COUPON_CODE' }, availability: { available: true } }; }
 let policy, promotionPolicy, rules, benefit, calls, snapshots;
 test.beforeEach(() => {
+    global.UTILS = { ...require('../../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), ...require('../../../../../../../../nodics.foundation/modules/nSearch/search/src/utils/utils') };
     policy = structuredClone(properties.commerceSearch); rules = []; calls = []; snapshots = new Map();
     promotionPolicy = structuredClone(promotionProperties.promotion);
     benefit = { agreementCode: 'agreement', benefitCode: 'visibility', enterpriseCode: 'issuer', version: 1,
@@ -45,7 +53,7 @@ test.beforeEach(() => {
             assert.equal(r.authData, request.authData);
             return codes.map(productCode => ({ productCode, issuerEnterpriseCode: productCode.startsWith('own') ? 'issuer' : 'foreign' }));
         } },
-        DefaultCommerceSearchRuleVersionService: { get: async r => ({ result: snapshots.has(r.query.code) ? [snapshots.get(r.query.code)] : [] }),
+        DefaultCommerceSearchRuleVersionService: { get: async r => ({ code: 'SUC_FIND_00000', result: snapshots.has(r.query.code) ? [snapshots.get(r.query.code)] : [] }),
             save: async r => { publication.protectHistory(r); if (snapshots.has(r.model.code)) throw new Error('duplicate'); snapshots.set(r.model.code, structuredClone(r.model)); } }
     };
     SERVICE.DefaultCommercialAgreementOperationService.authorizeBenefitPublication = (r, ref) =>
@@ -59,8 +67,10 @@ test('published windows survive hashing, snapshot persistence and repeatable fai
     assert.notEqual(projected.sourceHash, builder.build(request, { ...source, validTo: '2026-11-02T00:00:00Z' }).sourceHash);
     assert.equal(ranking.effective(projected, source.validFrom), true);
     assert.equal(ranking.effective(projected, source.validTo), false);
-    SERVICE.DefaultCommerceSearchRuleService = { get: async () => ({ result: [source] }) };
-    SERVICE.DefaultCommerceSearchRuleProjectionService.save = async () => {};
+    SERVICE.DefaultCommerceSearchRuleService = { get: async () => ({ code: 'SUC_FIND_00000', result: [source] }) };
+    let storedProjection;
+    SERVICE.DefaultCommerceSearchRuleProjectionService.save = async r => { storedProjection = structuredClone(r.model); };
+    SERVICE.DefaultCommerceSearchRuleProjectionService.get = async () => ({ code: 'SUC_FIND_00000', result: [storedProjection] });
     SERVICE.DefaultCommerceSearchRuleProjectionService.doSave = async () => { throw new Error('synthetic index failure'); };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     await assert.rejects(publication.publish(request, {}), /INDEX_WRITE/);
@@ -102,6 +112,18 @@ test('scan exhaustion and repeated provider pages reject incomplete ranking', as
     policy.ranking.maximumRuleScan = 4;
     SERVICE.DefaultCommerceSearchRuleProjectionService.get = async () => ({ result: rules });
     await assert.rejects(ranking.loadRules(request), /paging is incomplete/);
+});
+
+test('distinct merchandising pins keep their requested slots in both ranking paths', () => {
+    const products = ['a', 'b', 'c', 'd'].map(product);
+    const selected = [rule({ actions: [
+        { actionType: 'PIN', productCode: 'd', position: 2 },
+        { actionType: 'PIN', productCode: 'a', position: 3 }
+    ] })];
+    assert.deepEqual(ranking.ranked(products, selected).map(item => item.productCode), ['b', 'd', 'a', 'c']);
+    SERVICE.DefaultDiscoveryRankingEngineService = engine;
+    assert.deepEqual(ranking.ranked(products, selected).map(item => item.productCode), ['b', 'd', 'a', 'c']);
+    assert.deepEqual(products.map(item => item.productCode), ['a', 'b', 'c', 'd']);
 });
 
 test('configured weights, explicit zero and pin position behave identically with the generic engine', () => {
@@ -158,6 +180,11 @@ test('membership rejects missing, duplicate and foreign selectors without inferr
 });
 
 test('agreement ranking batches 1001 coupon candidates using the effective Promotion bound', async () => {
+    const original = CONFIG.get;
+    global.CONFIG.get = (key, tenant) => {
+        if (key === 'promotion') assert.equal(tenant, request.tenant);
+        return original(key, tenant);
+    };
     const products = Array.from({ length: 1001 }, (_, i) => product('own-' + i));
     rules = [rule({ benefitRef: { agreementCode: 'agreement', enterpriseCode: 'issuer', benefitCode: 'visibility' } })];
     for (const maximum of [promotionPolicy.couponIssuerMembership.maximumProducts, 37]) {

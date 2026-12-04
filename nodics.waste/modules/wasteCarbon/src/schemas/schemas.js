@@ -9,9 +9,21 @@
 
  */
 
-/** @module wasteCarbon/schemas @description Generated tenant-isolated lot storage. A lot is the atomic allocation and transfer boundary; generic mutations are disabled. @owner wasteCarbon @layer schema */
+/**
+ * @module wasteCarbon/schemas
+ * @description Generated tenant-isolated lot storage. A lot is the atomic allocation and transfer boundary; generic mutations are disabled.
+ * @owner wasteCarbon
+ * @layer schema
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = {
     "wasteCarbon": {
+        wasteCarbonRuntimeReceiverApproval: {
+            super: 'runtimeReceiverApprovalRecord',
+            model: true,
+            service: { enabled: true },
+            runtimeReceiverApprovalScopes: { mockEvidenceProvider: null, syntheticEvidence: null }
+        },
         wasteCarbonMockEvidence: {
             super: 'base', model: true,
             backoffice: { mutationMode: 'READ_ONLY', operations: ['search', 'read'], concurrency: { managed: true, field: 'revision' } },

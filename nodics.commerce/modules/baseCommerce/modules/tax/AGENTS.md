@@ -23,9 +23,11 @@ human enterprise header or caller token to the target. Follow
 [cross-enterprise handoff](llm/contracts/tax-lifecycle-and-publication.md#cross-enterprise-runtime-handoff)
 and preserve the real-owner admission/transport regressions in the same suite.
 
-Keep Store-specific `publication.delivery.rootCodesByStore` exact and fail-closed.
-Do not union another Store's roots or fall back to mutable policy when a mapped
-root is unavailable. Preserve legacy `rootCodes` when no map is supplied.
+Resolve Store rollout from the approved nPublish `publicationDeliveryPolicy`
+record for this owner. Keep the exact tenant, Store and root set. Revoked,
+unavailable and changed approvals refuse delivery. A previously unselected
+Store retains its ordinary workflow. Keep rollout flags and root lists out
+of layered properties.
 
 - Follow `../../../../../AGENTS.md` and `../../../../../nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`.
 - Follow ancestor contracts and read local guidance.
@@ -35,7 +37,9 @@ Preserve Commerce ownership, tenant security, exact evidence, idempotency, audit
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 See [publication qualification](llm/contracts/README.md#publication-qualification-boundary):
@@ -56,3 +60,11 @@ Physical server labels do not grant ownership. Require local module ownership an
 explicit source context before dispatch; retain the runtime token, fixed API,
 operation key, tenant binding and independent target authorization. Legacy
 transport `runtimeRole` selectors reject rather than providing a fallback.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.tax.accessDefinitions` and `data.dataReleases.contributionDefaults.tax.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

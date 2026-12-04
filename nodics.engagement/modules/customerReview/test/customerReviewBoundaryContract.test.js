@@ -14,6 +14,7 @@
  * @description Verifies that the implemented CustomerReview package is documented and metadata-aligned.
  * @layer test
  * @owner customerReview
+ * @override Cover a project contribution in its own tests and keep the Framework package contract intact.
  */
 const assert = require('assert');
 const fs = require('fs');

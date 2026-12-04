@@ -11,9 +11,11 @@
 'use strict';
 /**
  * @module cms/test/cmsEmployeeCompositionDelivery
- * @description Tests private published composition reads without changing employee or ordinary content scope.
+ * @description Tests private published composition reads without changing employee or ordinary content
+ *   scope.
  * @layer test
  * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const { beforeEach, test } = require('node:test');
@@ -34,7 +36,7 @@ function buildAccessPayload(overrides = {}) {
 
 beforeEach(() => {
     authorityTenant = 'project-authority';
-    cms = { ...properties.cms, publication: { enabled: true, runtimeRole: 'ONLINE',
+    cms = { ...properties.cms, publication: { ...properties.cms.publication, enabled: true, runtimeRole: 'ONLINE',
         baselines: structuredClone(axis.cms.publication.baselines) } };
     request = { tenant: 'employee-tenant', entCode: 'employee-enterprise', authToken: 'employee-session-cache-identity',
         router: { secured: true }, delivery: { site: 'axisCmsSite', path: '/dashboard', locale: 'en', channel: 'web' } };
@@ -204,4 +206,17 @@ test('denied and ambiguous private reads propagate without retry or fallback', a
     assert.equal(reads.length, 1);
     SERVICE.DefaultCmsPublicationManifestService.get = async () => ({ result: [manifest, manifest] });
     await assert.rejects(() => service.resolvePage(request), /missing or ambiguous/);
+});
+
+test('mutable generated reads require the admitted tenant and shared composition requires its configured authority', async () => {
+    const seen = [];
+    const reader = {get:async input => {seen.push(input.tenant);return {result:[]};}};
+    await service.getMany(reader, request, {});
+    assert.deepEqual(seen,['employee-tenant']);
+    for (const tenant of [undefined,'foreign']) {
+        await assert.rejects(service.getMany(reader,{...request,tenant},{}), {code:'ERR_CMS_00090'});
+    }
+    assert.deepEqual(seen,['employee-tenant']);
+    authorityTenant = undefined;
+    await assert.rejects(service.resolvePage(request), {code:'ERR_CMS_00083'});
 });

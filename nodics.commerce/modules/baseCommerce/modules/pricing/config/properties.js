@@ -9,7 +9,13 @@
 
  */
 
-/** @module pricing/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner pricing */
+/**
+ * @module pricing/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner pricing
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The pricing defaults remain the base.
+ */
 module.exports = {
   publish: {
     "setup": {
@@ -94,7 +100,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       pricing: {
         serviceNames: {
@@ -117,7 +123,6 @@ module.exports = {
       "recipientPath": "/participants/resolve",
       "identityTarget": {
         "moduleName": "profile",
-        "connectionName": "profile",
         "targetAuthority": {
           "publication": "OPERATIONAL"
         },
@@ -127,15 +132,13 @@ module.exports = {
       "maximumDecimalLength": 64
     },
     "bundleListings": {
-      "enabled": false,
-      "qualified": false,
+      "enabled": null,
+      "qualified": null,
       "maximumRecords": 1000,
       "maximumConfiguredBound": 10000
     },
     "merchantEvidence": {
-      "qualified": false,
       "businessCallers": {
-        "enabled": false,
         "callers": []
       }
     },
@@ -144,8 +147,7 @@ module.exports = {
       "defaultCurrency": "USD",
       "defaultQuantity": "1",
       "maximumProductsPerRequest": 100,
-      "includeEvidence": false,
-      "missingPriceBehavior": "omit"
+      "includeEvidence": false
     },
     "publication": {
       "runtimeRole": {
@@ -157,12 +159,7 @@ module.exports = {
           "OPERATIONAL": "ONLINE"
         }
       },
-      "sourceVersioningQualified": false,
-      "delivery": {
-        "enabled": false,
-        "rootCodes": [],
-        "rowReleases": false
-      },
+      "sourceVersioningQualified": null,
       "legacyCasRecovery": {
         "enabled": false,
         "operations": []
@@ -172,14 +169,12 @@ module.exports = {
         "callers": [],
         "moduleName": "pricing",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "STAGED"
       },
       "target": {
         "callers": [],
         "moduleName": "pricing",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "OPERATIONAL"
       },
       "maxDependencies": 1000
@@ -220,39 +215,67 @@ module.exports = {
           "commerceOperatorUserGroup": 10,
           "serviceAccountUserGroup": 10
         }
-      },
-      "customerOwned": {
-        "accessGroups": {
-          "adminGroup": 10,
-          "commerceOperatorUserGroup": 10,
-          "serviceAccountUserGroup": 10,
-          "customerUserGroup": 10
-        },
-        "ownership": {
-          "enabled": true,
-          "ownerProperty": "ownerId",
-          "bypassGroups": {
-            "adminGroup": true,
-            "commerceOperatorUserGroup": true,
-            "serviceAccountUserGroup": true
-          },
-          "subjectGroups": {
-            "customerUserGroup": true
-          },
-          "principalTypes": {
-            "customer": true
-          }
-        }
       }
     }
   },
   apiExposure: {
     categories: {
       pricingAdministrativeAuthoring: { enabled: true },
-      commerceMerchantPricing: { enabled: false },
-      pricingPublicationAuthoring: { enabled: false },
-      commercePublicationIngestion: {
-        enabled: true,
+      commerceMerchantPricing: { receiverSelectable: true },
+      pricingPublicationAuthoring: { receiverSelectable: true },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      pricing: {
+        "pricing:pricingPublicationWorkflow": {
+          "kind": "Pricing publication approval workflow",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
+    },
+  },
+  backofficeFunctionalModuleActivationData: {
+    "modules": {
+      "nodics.commerce": {
+        "dataPackages": {
+          "$config": "keyed",
+          "key": "code",
+          "entries": [
+            {
+              "code": "pricing:administrativeAuthoringPermission",
+              "targetModule": "profile"
+            },
+            {
+              "code": "pricing:administrativePublicationPermission",
+              "targetModule": "profile"
+            }
+          ]
+        }
+      }
+    }
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        pricing: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "administrativeAuthoringPermission",
+              "administrativePublicationPermission"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "pricingPublicationWorkflow"
+            ]
+          },
+        },
       },
     },
   },

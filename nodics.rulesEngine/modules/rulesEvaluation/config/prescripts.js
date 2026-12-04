@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesEvaluation/config/prescripts @description Pre-start extension declarations for rulesEvaluation. @layer config @owner rulesEvaluation */
+/**
+ * @module rulesEvaluation/config/prescripts
+ * @description Pre-start extension declarations for rulesEvaluation.
+ * @layer config
+ * @owner rulesEvaluation
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

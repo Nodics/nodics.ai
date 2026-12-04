@@ -14,7 +14,7 @@
  * @description Runtime endpoint descriptor for one server or node. Module
  * topology objects use this class to expose HTTP/HTTPS host and port data for
  * internal service calls.
- * @layer lib
+ * @layer module
  * @owner nService
  * @override Project modules may replace this class to add protocol, health, or
  * service-discovery metadata while preserving endpoint getter methods.
@@ -25,14 +25,14 @@
  * @property {number|string} httpPort HTTP port.
  * @property {number|string} httpsPort HTTPS port.
  */
-module.exports = function (nodeId, httpHost, httpsHost, httpPort, httpsPort) {
+module.exports = function (nodeId, httpHost, httpsHost, httpPort, httpsPort, discoveryLogger) {
     let _nodeId = nodeId;
     let _httpHost = httpHost;
     let _httpsHost = httpsHost;
     let _httpPort = httpPort;
     let _httpsPort = httpsPort;
 
-    this.LOG = SERVICE.DefaultLoggerService.createLogger('ExternalNode');
+    this.LOG = discoveryLogger || SERVICE.DefaultLoggerService.createLogger('ExternalNode');
 
     this.getNodeId = function () {
         return _nodeId;

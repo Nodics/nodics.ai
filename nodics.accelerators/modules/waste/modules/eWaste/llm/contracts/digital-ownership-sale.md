@@ -46,11 +46,11 @@ non-authoritative and cannot substitute for signed context.
 
 | Effective setting | Source default | Meaning |
 | --- | --- | --- |
-| `eWaste.marketplace.digitalOwnership.enabled` | `false` | Integration admission only. |
-| `eWaste.marketplace.digitalOwnership.qualified` | `false` | Explicit admission assertion, not substitute for installed evidence. |
-| `allowedServicePrincipals` | `[]` | Exact approved signed internal callers; not a body grant. |
-| `targets` | `{}` | Server-owned module targets for `commerce`, `loyalty`, `profile`; absent target refuses. |
-| `digitalCore.digitalOwnership` | Disabled/unqualified with null owner fields | Standard DigitalCore owner selection; see its contract. |
+| `eWaste.marketplace.digitalOwnership.enabled` | `null` | The current application marketplace binding supplies enablement. Explicit false denies it. |
+| `eWaste.marketplace.digitalOwnership.qualified` | `null` | The current application marketplace binding supplies qualification. The receiver rechecks its signed admission and Store scope. |
+| `allowedServicePrincipals` | `[]` | The receiver approval service resolves the exact principal set. Delegation also needs a matching deployment and business Enterprise grant. |
+| `targets` | `commerce: COMMERCE`, `loyalty: LOYALTY`, `profile: PLATFORM` | eWaste supplies these logical targets. Missing target authority refuses the call. |
+| `digitalCore.digitalOwnership` | DigitalCore supplies `enabled:null`, `qualified:false`. eWaste contributes its receiver and `qualified:null`. | The Digital sender resolves ownership through the selected contribution and deployment graph. The eWaste receiver separately admits the signed operation. |
 
 Module invocation uses existing service transport and fixed owning module/API
 names, trusted tenant/enterprise headers, 15-second timeout and `maxAttempts:1`.
@@ -74,12 +74,14 @@ Canonical customer code/login resolution must use a separately approved Profile
 capability endpoint selected by server-owned `customerEvidenceApiName`. It accepts
 `{contractVersion:1,enterpriseCode,identifier}` and must return
 `{contractVersion:1,tenant,enterpriseCode,customer:{code,loginId,active}}`.
-Profile owns `POST /nodics/profile/v0/internal/customer-evidence`, disabled by
-default under `profileCustomerEvidence`. It requires `profile.customer.reference.read`,
-private request capture and one exact approved deployment/business-enterprise grant.
+Profile owns `POST /nodics/profile/v0/internal/customer-evidence`. Admission
+requires `profile.customer.reference.read`, private request capture and one
+exact approved deployment/business-enterprise grant. A deployment can close
+the capability with `profileCustomerEvidence.enabled: false`.
 It freshly checks active Enterprise/Tenant placement before and after a bounded
-unique code-or-login Customer read, exposing only code, loginId and active. Select
-`customerEvidenceApiName: /internal/customer-evidence` only in an approved deployment.
+unique code-or-login Customer read, exposing only code, loginId and active.
+eWaste already supplies `/internal/customer-evidence` as its protocol path.
+Profile owns approval of the signed caller for the business Enterprise.
 An arbitrary customer code, display reference or notification recipient API is
 not a substitute; never reopen Customer CRUD or fabricate caller groups.
 
@@ -155,9 +157,16 @@ limit, offset, projection or snapshot. Tests exercise the real initializer as
 well as isolated owner responses; normal generated paging is not authority drift.
 
 Default-enterprise runtime credentials may act in a business enterprise only
-through an exact `businessCallers` selection containing tenant,
+through the exact reviewed `digitalOwnership` receiver scope containing tenant,
 principalEnterpriseCode, enterpriseCode, serviceId, projectCode, environmentCode,
-serverCode, instanceCode, assignmentCode and literal permissions. The existing
+serverCode, instanceCode, assignmentCode and literal permissions. eWaste stores
+the scope in its private `eWasteRuntimeReceiverApproval` model and reuses nAuth's
+reviewed nImport adoption and revocation. The legacy `businessCallers` list
+supplies compatibility only when the private record read acknowledges absence.
+The receiver compares the exact legacy snapshot at first adoption. Read failure,
+drift and a revoked record refuse. Preserve the list until the receiver's
+approved record has been verified. Transport, generated persistence and evidence
+responses await fresh approval readback on the original signed request. The existing
 principal allowlist still applies. A top-level body `enterpriseCode` selects the
 reviewed business scope. Canonical runtime claims use the original `serviceId`
 as the allowlist identity when `principalId` is absent, only after nAuth's
@@ -176,14 +185,12 @@ are rechecked. Same-enterprise callers retain the original scope checks.
 Exact Commerce, Loyalty and Profile evidence calls omit the business enterprise
 header so canonical module transport uses its actual outgoing runtime token's
 namespace, not the incoming caller's enterprise. The separately allowlisted
-business enterprise remains in each evidence body. The native acceptance helper
-likewise does not overwrite runtime actors' headers with the business namespace;
-its eWaste evidence body carries that explicit selector. Commerce callers of
+business enterprise remains in each evidence body. Commerce callers of
 both digital-listing and digital-sale phases must follow the same body contract.
 
-The former original-sale/refund acceptance flow is superseded. Do not execute
-it against a Local environment or treat its old source results as current
-acceptance. Current common-bundle tests belong to the implementing owners.
+The single-asset purchase/refund acceptance helper and its success fixture
+were retired when completed sales became final. Current common-bundle purchase,
+historical recovery and refund-denial tests belong to the implementing owners.
 Connected E2E execution remains a separate, explicitly authorized phase.
 
 ## Retained Binding And Policy

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module loyaltyLedger/data/sample-v001/records/loyaltyLedgerLifecycleData @description Provides append-only ledger evidence for the local sample lifecycle. @layer data @owner loyaltyLedger */
+/**
+ * @module loyaltyLedger/data/sample-v001/records/loyalty/loyaltyLedgerLifecycleData
+ * @description Provides append-only ledger evidence for the local sample lifecycle.
+ * @owner loyaltyLedger
+ * @layer data
+ * @override Extend the Loyalty Ledger Lifecycle Sample dataset through its owner’s Sample release and keep its LOYALTY destination.
+ */
 module.exports = {
     record0: {
         code: 'sample-ledger-earn-001',

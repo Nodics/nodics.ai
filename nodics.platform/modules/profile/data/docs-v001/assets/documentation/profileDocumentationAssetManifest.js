@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Documentation asset declarations for governed Media import. */
+/**
+ * @module profile/data/docs-v001/assets/documentation/profileDocumentationAssetManifest
+ * @owner profile
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Documentation asset declarations for governed Media import. */
 module.exports = [
   {
     "mediaCode": "nodicsDocsImage_c3589b67dcdfbef11b44a85d",

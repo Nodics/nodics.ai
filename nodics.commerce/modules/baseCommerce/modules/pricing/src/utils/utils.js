@@ -12,7 +12,7 @@
 /**
  * @module pricing/utils/utils
  * @description Reserved utils contribution registry for pricing.
- * @layer utils
+ * @layer module
  * @owner pricing
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

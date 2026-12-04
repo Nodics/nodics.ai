@@ -12,7 +12,7 @@
 /**
  * @module nodics.wcms/media/src/utils/enums
  * @description Reserved enum definition registry for the media framework module.
- * @layer utility
+ * @layer config
  * @owner media
  * @override Project modules may add media enum definitions through the standard layered utility merge path.
  */

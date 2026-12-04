@@ -12,7 +12,7 @@
 /**
  * @module wcmsExperience/utils/statusDefinitions
  * @description Stable WCMS Experience status and diagnostic codes.
- * @layer utility
+ * @layer config
  * @owner wcmsExperience
  * @override Project modules may add additional diagnostics while preserving base codes.
  */

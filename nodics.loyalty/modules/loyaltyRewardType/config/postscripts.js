@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyRewardType/config/postscripts @description Reserves loyaltyRewardType post-start configuration. @layer config @owner loyaltyRewardType */
+/**
+ * @module loyaltyRewardType/config/postscripts
+ * @description Reserves loyaltyRewardType post-start configuration.
+ * @layer config
+ * @owner loyaltyRewardType
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {
 
 };

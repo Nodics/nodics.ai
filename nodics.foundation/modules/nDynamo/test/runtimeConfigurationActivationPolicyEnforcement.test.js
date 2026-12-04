@@ -9,10 +9,18 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationActivationPolicyEnforcement.test
+ * @description Verifies that runtime configuration activation enforces the approved policy before applying a change.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
-    get: function () {
+    get: function (name) {
+        if (name === 'defaultPageSize') return 10;
         return 'default';
     }
 };
@@ -48,7 +56,7 @@ global.SERVICE = {
     DefaultIdentityGovernanceService: { getSystemAuthData: function () { return { isSystem: true }; } },
     DefaultConfigurationActivationRequestService: {
         get: function () {
-            return Promise.resolve({ result: [{
+            return Promise.resolve({ code: 'SUC_FIND_00000', result: [{
                 code: 'approved-router-request', configurationType: 'routerConfiguration', configurationCode: 'runtimeUser',
                 requestedBy: 'requester', approvedBy: 'change-manager', approvalReason: 'Approved change ticket',
                 approvalStatus: 'APPROVED', status: 'ACTIVATING', revision: 2, activatedBy: 'operator'
@@ -103,6 +111,7 @@ global.SERVICE = {
 const routerService = require('../src/service/router/defaultRouterConfigurationService');
 routerService.get = function () {
     return Promise.resolve({
+        code: 'SUC_FIND_00000', count: 1,
         result: [{
             code: 'runtimeUser',
             moduleName: 'profile',

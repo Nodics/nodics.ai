@@ -1,0 +1,84 @@
+{
+  "owner": "eWaste",
+  "predecessorSection": "documentation",
+  "predecessorVersion": "0.0.0",
+  "predecessorLocalChecksum": "ce58ea0e4e653df87bc0b6097475f58c28f08cc63bbed79feeab84e7dc427857",
+  "sectionName": "documentationReaderCorrections",
+  "section": {
+    "kind": "CONTENT_PACK",
+    "contentPath": "docs-v001",
+    "pack": "eWaste",
+    "version": "0.0.12",
+    "owningDomain": "documentation",
+    "lifecycle": "PUBLISHABLE",
+    "destinationRole": "WCMS_STAGED",
+    "environmentScope": [
+      "ALL"
+    ],
+    "sensitivity": "PUBLIC",
+    "versioningPolicy": "IMMUTABLE",
+    "publicationPolicy": "REQUIRED",
+    "initialPublicationPolicy": "ADMIN_INITIATED",
+    "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+    "removalPolicy": "UNPUBLISH_OR_RETIRE",
+    "sourceMode": "cms-records",
+    "sourceAuthority": "data/docs-v001/records/documentation",
+    "sites": [
+      "nodicsDocumentationSite"
+    ],
+    "accessMode": "PUBLIC",
+    "pages": 12,
+    "components": 12,
+    "routes": 12,
+    "releaseChecksum": "c6a3ec7e0ea94b2da3463fd001fda8e38c22594f8f6f24ffedc8c87f5ac39169",
+    "generatedHashes": {
+      "docs-v001/records/documentation/eWasteDocumentationMediaData.js": "63c58ccac0adbcf9a4252cfb12a43fc4f33c95fa9418063e499386c473d8f6d8",
+      "docs-v001/assets/documentation/files/images/circa-architecture.png": "8a863434057ea442ca58bae03f235c9fe72f022fe8ba5d2abd07f903ba68f67b",
+      "docs-v001/assets/documentation/files/images/circa-coupon.png": "d7e3133701b51b866ebc288b35e93847aec0f637cb02ca196e4fe94e4f434b4c",
+      "docs-v001/assets/documentation/files/images/circa-layers.png": "761e5c607da7b3952ab0688486f2d706b1fcf217ad19b78f9ac7ccac1c387099",
+      "docs-v001/assets/documentation/files/images/circa-notification-authority.png": "e3ee17309744359228b0ac4aacee771a6f83cb057b5f7c088e2e89897f3c5c69",
+      "docs-v001/assets/documentation/files/images/circa-record-network.png": "04cc18321002883fc61a7d995c773e4ab41b2213b4f8b2e74581e67f792f54a3",
+      "docs-v001/assets/documentation/files/images/circa-submission.png": "fa3273ca875807769edfe105d75c172c7854e7df5751935cf2e34a47de6d5518",
+      "docs-v001/assets/documentation/files/diagrams/README.md": "9275c4a7b5191158d57981c00b224d9e1818968833c3a44e00c1e78a9f1f3f36",
+      "docs-v001/assets/documentation/files/diagrams/circa-architecture.dot": "24564c7320b82d9e9142483a60af536850a6745c1181e32c9db1b822c9ba8b6c",
+      "docs-v001/assets/documentation/files/diagrams/circa-coupon.dot": "1698d77f0ff05a9bf197acb59a0a47c8f3548f64c2562ba05b29f336e32ebc5e",
+      "docs-v001/assets/documentation/files/diagrams/circa-layers.dot": "f61eb4f2032f13245e0ee666d811d8a677ba902aaa7ac6a5873334d00e4f6ba7",
+      "docs-v001/assets/documentation/files/diagrams/circa-notification-authority.dot": "4047aef061ffaf43b91189ee52a13b2c501a9ad772418ee30aa4432567dfaede",
+      "docs-v001/assets/documentation/files/diagrams/circa-record-network.dot": "169012cb095d4bb539d1b9d03f46d4be2607d9546b5a3efb585b355b322c9dad",
+      "docs-v001/assets/documentation/files/diagrams/circa-submission.dot": "943945139f1af85ccfb3bc7de1192f9134d233163a5184989ab707208edc6ce8",
+      "docs-v001/assets/documentation/files/images/circa-architecture.svg": "175ecb79857001cb8d117f9d4cf2388a4008a1eeba865f657e9c5c2e577a797c",
+      "docs-v001/assets/documentation/files/images/circa-coupon.svg": "0106542c34f2f14cf882e1db60360567a80d86a3a170d57914c3ae2b30ff49fa",
+      "docs-v001/assets/documentation/files/images/circa-layers.svg": "6290712ff115b9612f00dd3e53fb19672c5002dd2c2f541b99ec7a98d717a535",
+      "docs-v001/assets/documentation/files/images/circa-notification-authority.svg": "6df1bb6b8d0a3a7b2b6c6716cc8c31a6f51b8855b82fbfd8b5c9106b32ac3f43",
+      "docs-v001/assets/documentation/files/images/circa-record-network.svg": "38de130b5605c374a58e6f0db2d7bbb4f58339c9fbb48817210cc20be88e61c9",
+      "docs-v001/assets/documentation/files/images/circa-submission.svg": "a460135ceba159518a6325d129b4774ea33ce9fab32b611e4f1c572aee1298cd",
+      "docs-v001/assets/documentation/eWasteDocumentationAssetManifest.js": "30da7f022c6176330fa2f631ed43dfb480c78a0af786cda41f316b1e058e4124",
+      "docs-v001/records/documentation/eWasteDocumentationRelease008NodeData.js": "62942aa52e3182b7d59560ae5f98c2da3b1246103b20e64acfef7d5ecc52e23b",
+      "docs-v001/records/documentation/eWasteDocumentationRelease008PageData.js": "907aa0fe376ca515e5e3bc9e5ab45db5904967f5bf52502fb6543033885e44ca",
+      "docs-v001/records/documentation/eWasteDocumentationRelease008RouteData.js": "79a401455b83333756e9e51a72234d9d78c9b232742fc69d43ec30d1f893e371",
+      "docs-v001/records/documentation/eWasteDocumentationReaderCorrectionsComponentData.js": "71eb439fea1fea6ab0dbe90e8ae8c8a98350dbe6a8552fc9f0915ec89403732b",
+      "docs-v001/records/documentation/eWasteDocumentationReaderCorrectionsPageMetadataData.js": "b5eb2006d449053b848bb20690d096fd9813591eb186c14d4d40c728837756c3",
+      "docs-v001/records/documentation/eWasteDocumentationRelease008ReaderCorrectionsSearchMetadataData.js": "62c8bb06730acac9c85e127e897c2161bbcb568b0d2cf1bc887f6a5090b25888",
+      "docs-v001/records/documentation/eWasteDocumentationReaderCorrectionsPublicationStateData.js": "b5609170af488124731e0d6b7c308d5666c324c4b57ebf1439315e13683d2ff6",
+      "docs-v001/headers/103_eWasteDocumentationReaderCorrectionsContentPackHeader.js": "61b1c6946fdfa9598d1d46cf4516e4055b27dce36cb078f9d3babb30b94ada32"
+    },
+    "includes": [
+      {
+        "manifestPack": "nodics.docs",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.docs/data/manifest.json",
+          "manifestSection": "foundation"
+        }
+      }
+    ]
+  },
+  "reviewedMembers": [
+    "docs-v001/records/documentation/eWasteDocumentationReaderCorrectionsComponentData.js",
+    "docs-v001/records/documentation/eWasteDocumentationReaderCorrectionsPageMetadataData.js",
+    "docs-v001/records/documentation/eWasteDocumentationRelease008ReaderCorrectionsSearchMetadataData.js",
+    "docs-v001/records/documentation/eWasteDocumentationReaderCorrectionsPublicationStateData.js",
+    "docs-v001/headers/103_eWasteDocumentationReaderCorrectionsContentPackHeader.js"
+  ]
+}

@@ -29,16 +29,38 @@ const https = require("https");
  * @property {Object} CLASSES.NodicsError Enriches remote-call errors with request context.
  */
 module.exports = {
+  /**
+   * Reads the owner's explicit opt-in to the loopback HTTP exception.
+   * @param {Object} [policy] Transport policy selected by the calling owner.
+   * @returns {boolean} Whether the policy explicitly opts in.
+   */
+  permitsLoopbackHttp: function (policy) {
+    return (
+      policy != null &&
+      Object.hasOwn(policy, "allowInsecureLoopback") &&
+      policy.allowInsecureLoopback === true
+    );
+  },
+
+  /**
+   * Determines whether endpoint resolution must select verified HTTPS.
+   * @param {Object} [policy] Transport policy selected by the calling owner.
+   * @returns {boolean} Whether the call requires an HTTPS endpoint.
+   */
+  requiresHttps: function (policy) {
+    return policy?.required === true && !this.permitsLoopbackHttp(policy);
+  },
+
   /** Requires verified HTTPS for owner-selected sensitive calls, with an explicit exact-loopback HTTP exception only. @param {Object} requestUrl Existing resolved module transport request. @returns {void} Rejects before fetching or logging credentials. */
   assertSecureTransport: function (requestUrl) {
     const policy = requestUrl.secureTransport;
     if (policy === undefined) return;
     if (
       !policy ||
-      Object.keys(policy).sort().join(",") !==
-        "allowInsecureLoopback,required" ||
+      !Object.hasOwn(policy, "required") ||
+      Object.keys(policy).some(key => key !== "required" && key !== "allowInsecureLoopback") ||
       policy.required !== true ||
-      typeof policy.allowInsecureLoopback !== "boolean"
+      (Object.hasOwn(policy, "allowInsecureLoopback") && typeof policy.allowInsecureLoopback !== "boolean")
     )
       throw new CLASSES.NodicsError("ERR_AUTH_00001");
     const target = new URL(requestUrl.uri);
@@ -58,7 +80,7 @@ module.exports = {
       return;
     if (
       target.protocol === "http:" &&
-      policy.allowInsecureLoopback &&
+      this.permitsLoopbackHttp(policy) &&
       ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
     )
       return;
@@ -106,24 +128,39 @@ module.exports = {
         "Module service communication configuration is missing",
       );
     }
-    return _.merge({}, configuration);
+    const policy = _.merge({}, configuration);
+    const circuit = policy.circuitBreaker;
+    if (!circuit || (circuit.enabled !== undefined && typeof circuit.enabled !== "boolean"))
+      throw new TypeError("Invalid module transport circuitBreaker");
+    if (circuit.enabled !== false) {
+      circuit.failureThreshold = this.transportInteger(circuit.failureThreshold, "failureThreshold", 1, Number.MAX_SAFE_INTEGER);
+      circuit.recoveryTimeoutMs = this.transportInteger(circuit.recoveryTimeoutMs, "recoveryTimeoutMs", 0, Number.MAX_SAFE_INTEGER);
+    }
+    return policy;
   },
 
   /** Lazily creates shared agents, circuit state, and diagnostic counters. */
-  initializeTransport: function () {
-    let pool = this.getTransportConfiguration().connectionPool;
-    let agentOptions = {
-      keepAlive: pool.keepAlive !== false,
-      keepAliveMsecs: pool.keepAliveMsecs,
-      maxSockets: pool.maxSockets,
-      maxFreeSockets: pool.maxFreeSockets,
-      timeout: pool.timeoutMs,
-    };
+  initializeTransport: function (policy = this.getTransportConfiguration()) {
     if (!this._agents) {
+      const pool = policy.connectionPool;
+      if (!pool || (pool.keepAlive !== undefined && typeof pool.keepAlive !== "boolean"))
+        throw new TypeError("Invalid module transport connectionPool");
+      const agentOptions = { keepAlive: pool.keepAlive !== false };
+      if (pool.keepAliveMsecs !== undefined)
+        agentOptions.keepAliveMsecs = this.transportInteger(pool.keepAliveMsecs, "keepAliveMsecs", 1, 2147483647);
+      if (pool.timeoutMs !== undefined)
+        agentOptions.timeout = this.transportInteger(pool.timeoutMs, "connectionPool.timeoutMs", 0, 2147483647);
+      for (const key of ["maxSockets", "maxFreeSockets"]) {
+        if (pool[key] !== undefined)
+          agentOptions[key] = this.transportInteger(pool[key], key, key === "maxSockets" ? 1 : 0, Number.MAX_SAFE_INTEGER);
+      }
       this._agents = {
         http: new http.Agent(agentOptions),
         https: new https.Agent(agentOptions),
       };
+      // Node replaces a constructor value of zero with its default idle pool.
+      if (agentOptions.maxFreeSockets === 0)
+        for (const agent of Object.values(this._agents)) agent.maxFreeSockets = 0;
     }
     this._circuits = this._circuits || new Map();
     this._diagnostics = this._diagnostics || {
@@ -515,12 +552,21 @@ module.exports = {
     );
   },
 
-  /** Builds a request directly against a Runtime Registry owner endpoint. */
+  /**
+   * Builds a request directly against a Runtime Registry owner endpoint.
+   * @param {Object} options Remote invocation options.
+   * @param {boolean} [options.responseType=true] Set false to read the response as text.
+   * @param {Object} owner Qualified runtime registry owner.
+   * @param {Object} header Caller and internal request headers.
+   * @returns {Object} Fetch request options with runtime registry context.
+   */
   buildRuntimeRegistryRequest: function (options, owner, header) {
     let apiName = options.apiName || "";
     if (!apiName.startsWith("/")) apiName = "/" + apiName;
-    let endpoint = String(owner.endpoint || "").replace(/\/+$/, "");
-    let url = new URL(endpoint);
+    const endpoint = this.requiresHttps(options.secureTransport)
+      ? owner.httpsEndpoint || owner.endpoint
+      : owner.endpoint;
+    let url = new URL(endpoint || "");
     let path = url.pathname.replace(/\/+$/, "");
     // A registry lease already supplies the owning module's canonical API path.
     // Only legacy origin-only endpoints need a context/module path appended.
@@ -549,12 +595,13 @@ module.exports = {
         ),
       ),
       body: options.requestBody || {},
-      json: options.responseType || true,
+      json: options.responseType !== false,
       timeoutMs: options.timeoutMs,
       maxAttempts: options.maxAttempts,
       maxResponseBytes: options.maxResponseBytes,
       followRedirects: options.followRedirects,
       secureTransport: options.secureTransport,
+      params: options.params,
       idempotencyKey: options.idempotencyKey,
       nodicsContext: {
         layer: "runtime-registry",
@@ -610,7 +657,13 @@ module.exports = {
    * @returns {Promise<*>} Remote response.
    */
   invokeRemoteModule: function (options) {
-    this.normalizeTargetAuthority(options.targetAuthority);
+    const targetAuthority = this.normalizeTargetAuthority(options.targetAuthority);
+    if (targetAuthority.publication && options.connectionName != null &&
+        (typeof options.connectionName !== "string" || !options.connectionName.trim() ||
+          ["default", "options"].includes(options.connectionName))) {
+      throw this.invocationError("ERR_TNT_00002", "A typed module target requires a distinct connection",
+        options, "runtimeResolution", { failureCode: "REMOTE_ENDPOINT_UNAVAILABLE" });
+    }
     if (!options.apiName) {
       throw new CLASSES.NodicsError(
         "ERR_TNT_00003",
@@ -643,7 +696,16 @@ module.exports = {
             header,
           );
         }
-        if (!this.isModuleEndpointAvailable(options)) {
+        const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
+        const typedFallback = targetAuthority.publication && (
+          options.connectionName == null || targetAuthority.environment || targetAuthority.server ||
+          targetAuthority.node || topology?.hasStaticPeerConnection?.(options.connectionName));
+        const peer = typedFallback ? topology?.staticModuleReceiver?.(options.moduleName, targetAuthority,
+          { connectionName: options.connectionName }) : undefined;
+        const staticOptions = peer ? { ...requestOptions, connectionName: peer.connectionName,
+          nodeId: peer.node || requestOptions.nodeId } : requestOptions;
+        if ((typedFallback && !peer) || (peer?.node && requestOptions.nodeId !== undefined &&
+            requestOptions.nodeId !== peer.node) || !this.isModuleEndpointAvailable(staticOptions)) {
           throw this.invocationError(
             "ERR_TNT_00002",
             "Remote module endpoint is unavailable: " +
@@ -658,8 +720,8 @@ module.exports = {
             },
           );
         }
-        this.recordInvocationResolution(options, { source: "staticFallback" });
-        return this.buildRequest(requestOptions);
+        this.recordInvocationResolution(staticOptions, { ...peer, source: "staticFallback" });
+        return this.buildRequest(staticOptions, peer);
       })
       .then((requestUrl) => this.fetch(requestUrl))
       .catch((error) => {
@@ -768,15 +830,24 @@ module.exports = {
     return undefined;
   },
 
+  /** Resolves a request or policy integer without passing malformed values to the HTTP loop or Node timer. */
+  transportInteger: function (value, name, minimum, maximum) {
+    const number = typeof value === "string" && value.trim() ? Number(value) : value;
+    if (!Number.isSafeInteger(number) || number < minimum || number > maximum)
+      throw new RangeError("Invalid module transport " + name);
+    return number;
+  },
+
   /** Waits for bounded exponential backoff with configured jitter. */
   delayRetry: function (attempt, retryPolicy) {
-    let base = Math.min(
+    let base = retryPolicy.baseDelayMs === 0 ? 0 : Math.min(
       retryPolicy.maxDelayMs,
       retryPolicy.baseDelayMs * Math.pow(2, attempt - 1),
     );
     let jitter = base * retryPolicy.jitterRatio * (Math.random() * 2 - 1);
     return new Promise((resolve) => {
-      let timer = setTimeout(resolve, Math.max(0, Math.round(base + jitter)));
+      let delay = Math.min(retryPolicy.maxDelayMs, Math.max(0, Math.round(base + jitter)));
+      let timer = setTimeout(resolve, delay);
       if (timer.unref) timer.unref();
     });
   },
@@ -839,9 +910,11 @@ module.exports = {
    * @param {string} [options.methodName=GET] HTTP method.
    * @param {Object} [options.requestBody] Request body.
    * @param {Object} [options.header] Additional headers.
+   * @param {boolean} [options.responseType=true] Set false to read the response as text.
+   * @param {Object} [peer] Exact cold peer resolved from installed deployment topology.
    * @returns {Object} Fetch request options with Nodics context metadata.
    */
-  buildRequest: function (options) {
+  buildRequest: function (options, peer) {
     this.LOG.debug("Building request url for module ", options.moduleName);
     let header = {
       "content-type": options.contentType || CONFIG.get("defaultContentType"),
@@ -853,7 +926,14 @@ module.exports = {
       header["Idempotency-Key"] = options.idempotencyKey;
     }
     header = this.normalizeHeaders(header);
-    let url = SERVICE.DefaultRouterService.prepareUrl(options);
+    const route = this.requiresHttps(options.secureTransport)
+      ? { ...options, secured: true }
+      : options;
+    let url = SERVICE.DefaultRouterService.prepareUrl(route, peer);
+    if (peer && !/^https?:\/\//.test(url)) {
+      throw this.invocationError("ERR_TNT_00002", "Remote module endpoint is unavailable: " +
+        options.connectionName, options, "runtimeResolution", { failureCode: "REMOTE_ENDPOINT_UNAVAILABLE" });
+    }
     if (!options.apiName.startsWith("/")) {
       url += "/";
     }
@@ -865,12 +945,13 @@ module.exports = {
       uri: url + "/" + (options.apiVersion || "v0") + apiName,
       headers: header,
       body: options.requestBody || {},
-      json: options.responseType || true,
+      json: options.responseType !== false,
       timeoutMs: options.timeoutMs,
       maxAttempts: options.maxAttempts,
       maxResponseBytes: options.maxResponseBytes,
       followRedirects: options.followRedirects,
       secureTransport: options.secureTransport,
+      params: options.params,
       idempotencyKey: options.idempotencyKey,
       nodicsContext: {
         layer: "remote-module",
@@ -892,6 +973,7 @@ module.exports = {
    * @param {Object} [options.params] Query parameters.
    * @param {Object} [options.requestBody] Request body.
    * @param {Object} [options.header] Additional headers.
+   * @param {boolean} [options.responseType=true] Set false to read the response as text.
    * @param {number} [options.maxResponseBytes] Maximum accepted response body size.
    * @param {boolean} [options.followRedirects=true] Whether HTTP redirects may be followed.
    * @returns {Object} Fetch request options with external context metadata.
@@ -923,7 +1005,7 @@ module.exports = {
       uri: uri,
       headers: header,
       body: options.requestBody || {},
-      json: options.responseType || true,
+      json: options.responseType !== false,
       rejectUnauthorized: options.rejectUnauthorized !== false,
       timeoutMs: options.timeoutMs,
       maxAttempts: options.maxAttempts,
@@ -958,28 +1040,51 @@ module.exports = {
     return CLASSES.NodicsError.cleanContext(context);
   },
 
+  /** Verifies the receiver before encoding a GET caller's owner-selected query fields. Diagnostics retain the query-free URI. */
+  resolveFetchUri: function (requestUrl) {
+    this.assertSecureTransport(requestUrl);
+    if (requestUrl.params === undefined) return requestUrl.uri;
+    if (requestUrl.method !== "GET" || requestUrl.secureTransport?.required !== true ||
+        !(requestUrl.params instanceof URLSearchParams)) {
+      throw new CLASSES.NodicsError("ERR_AUTH_00001");
+    }
+    const target = new URL(requestUrl.uri);
+    target.search = URLSearchParams.prototype.toString.call(requestUrl.params);
+    return target.href;
+  },
+
   /**
    * Executes an internal or external HTTP request.
    *
    * @param {Object} requestUrl Fetch request options built by this service.
-   * @returns {Promise<Object>} Fetch response body.
+   * @returns {Promise<*>} Decoded JSON or text response body.
    * @throws {CLASSES.NodicsError} Rejects with enriched remote-call context.
    */
   fetch: async function (requestUrl) {
-    this.assertSecureTransport(requestUrl);
+    const fetchUri = this.resolveFetchUri(requestUrl);
     this.LOG.debug("Hitting module communication URL", {
       methodName: requestUrl.method,
       uri: requestUrl.uri,
       layer: requestUrl.nodicsContext && requestUrl.nodicsContext.layer,
     });
-    this.initializeTransport();
     let policy = this.getTransportConfiguration();
-    let circuitKey = this.getCircuitKey(requestUrl);
-    let maxAttempts = Math.max(
-      1,
-      Number(requestUrl.maxAttempts || policy.retry.maxAttempts || 1),
+    const attempts = requestUrl.maxAttempts === undefined ? policy.retry.maxAttempts : requestUrl.maxAttempts;
+    let maxAttempts = this.transportInteger(attempts === undefined ? 1 : attempts, "maxAttempts", 1, Number.MAX_SAFE_INTEGER);
+    const timeoutMs = this.transportInteger(
+      requestUrl.timeoutMs === undefined ? policy.timeoutMs : requestUrl.timeoutMs,
+      "timeoutMs", 1, 2147483647,
     );
     if (!this.isRetrySafe(requestUrl)) maxAttempts = 1;
+    if (maxAttempts > 1) {
+      for (const key of ["baseDelayMs", "maxDelayMs"])
+        policy.retry[key] = this.transportInteger(policy.retry[key], key, 0, 2147483647);
+      if (!Number.isFinite(policy.retry.jitterRatio) || policy.retry.jitterRatio < 0 || policy.retry.jitterRatio > 1)
+        throw new RangeError("Invalid module transport jitterRatio");
+      if (!Array.isArray(policy.retry.statuses) || !Array.isArray(policy.retry.errorCodes))
+        throw new TypeError("Invalid module transport retry classifications");
+    }
+    this.initializeTransport(policy);
+    let circuitKey = this.getCircuitKey(requestUrl);
     let startedAt = Date.now();
     let circuitAdmitted = false;
     this._diagnostics.requests++;
@@ -988,7 +1093,6 @@ module.exports = {
       circuitAdmitted = true;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         let controller = new AbortController();
-        let timeoutMs = Number(requestUrl.timeoutMs || policy.timeoutMs);
         let timeout = setTimeout(() => controller.abort(), timeoutMs);
         if (timeout.unref) timeout.unref();
         let fetchOptions = {
@@ -1011,7 +1115,7 @@ module.exports = {
           ? this._agents.https
           : this._agents.http;
         try {
-          let response = await requestPromise(requestUrl.uri, fetchOptions);
+          let response = await requestPromise(fetchUri, fetchOptions);
           if (!response.ok) {
             let errorBody;
             try {
@@ -1061,6 +1165,9 @@ module.exports = {
           return result;
         } catch (error) {
           clearTimeout(timeout);
+          if (requestUrl.params && typeof error.message === "string" && error.message.includes(fetchUri)) {
+            error.message = error.message.replaceAll(fetchUri, requestUrl.uri);
+          }
           if (error.name === "AbortError") {
             error.code = "ETIMEDOUT";
             this._diagnostics.timeouts++;

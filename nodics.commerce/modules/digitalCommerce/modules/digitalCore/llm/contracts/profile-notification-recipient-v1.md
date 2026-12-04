@@ -5,7 +5,7 @@
 Digital Core selects `DefaultDigitalCommerceNotificationRecipientService` through
 `digitalCore.notifications.recipientService`. The adapter uses only
 `DefaultModuleService.invokeModule`, internal authentication, the selected
-Profile connection and PLATFORM target authority. It never sends a customer ID
+Profile connection and OPERATIONAL publication authority. It never sends a customer ID
 or address as lookup authority. All qualification/exposure defaults remain false.
 No import, sending, runtime registration or grant is performed by this source.
 
@@ -126,8 +126,9 @@ Profile endpoint/contact integration is owned by Profile and not authored here.
 The [native priced adapter](../../../../../baseCommerce/modules/pricing/llm/contracts/native-merchant-priced-evidence-v1.md)
 is separate from recipient resolution; actual external POS integration remains
 a later provider overlay, not native paid-transaction evidence.
-Fixtures in `test/digitalCommerceNotificationRecipientContract.test.js` are
-authored but NOT RUN. Joint acceptance must cover verified/unverified channels,
+The isolated owner tests in `test/digitalCommerceNotificationRecipientContract.test.js`
+verify the original buyer, channel, revision and committed source. Deployment
+acceptance also covers verified and unverified channels,
 suppression/consent, wrong source/buyer, stale revision, remote owner refusal,
 lost acknowledgements and frozen recipient retry. Static parsing/formatting does
 not qualify a deployment or establish successful delivery.

@@ -42,7 +42,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_MEMBERSHIP_UNAVAILABLE");
       });
     return callback
-      ? promise.then((result) => callback(null, result)).catch(callback)
+      ? promise.then((result) => callback(null, result), callback)
       : promise;
   },
 };

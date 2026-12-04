@@ -1,7 +1,7 @@
 {
   "name": "locationSearch",
   "index": "65.40",
-  "description": "LocationSearchAndNearbyQueryCapability",
+  "description": "Defines a search-enabled location model with coordinates, category, type and capability codes.",
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,

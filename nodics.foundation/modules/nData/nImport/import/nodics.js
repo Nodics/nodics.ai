@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/import/nodics
  * @description Registers the nData module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nData
+ * @owner import
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {

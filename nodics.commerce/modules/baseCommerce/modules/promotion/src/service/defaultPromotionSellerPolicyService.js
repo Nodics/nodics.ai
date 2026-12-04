@@ -12,22 +12,25 @@
 const { isDeepStrictEqual } = require('node:util');
 const reads = new WeakMap(), policies = new WeakMap(), membershipPhases = new WeakMap();
 
+
 /** @module promotion/service/defaultPromotionSellerPolicyService @description Resolves issuer-pinned vendor distribution from existing immutable issuance receipts and fresh consent. Private read identity permits exact publication/budget reads only, never caller scope switching or budget mutation. @layer service @owner promotion @override Later layers may narrow selection through mergeable members; preserve signed seller, exact receipt/root/fingerprint/grant, private identity, unchanged issuer budget and legacy fallback. */
 module.exports = {
     /** Refuses without exposing retained receipts or authority details. @returns {never} Typed denial. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_SELLER_UNCONFIRMED'); },
     /** Keeps disabled/unselected legacy behavior; selected unqualified consent fails closed. @param {Object} request Storefront context. @returns {Object|undefined} Detached signed seller. */
-    context: function (request) {
+    context: async function (request) {
         const publication = SERVICE.DefaultPromotionPublicationService, seller = SERVICE.DefaultCouponSellerAuthorizationService;
-        if (!publication?.deliveryEnabled(request)) return undefined;
-        if (!seller?.policy()) return undefined;
-        const admitted = SERVICE.DefaultPromotionDistributionAdmissionService?.resolveReadContext(request);
+        if (!(await publication?.deliveryEnabled(request))) return undefined;
+        if (!seller?.policy(request.tenant)) return undefined;
+        const admitted = (await SERVICE.DefaultPromotionDistributionAdmissionService?.resolveReadContext(request));
         if (admitted) return admitted;
-        return seller.sellerReadContext(request);
+        const context = seller.sellerReadContext(request);
+        await seller.verifyReadiness(context);
+        return context;
     },
     /** Bounds discovery by the existing publication dependency ceiling, never an unbounded stock query. @returns {number} Maximum receipt bindings. */
-    maximumBindings: function () {
-        const maximum = SERVICE.DefaultPromotionPublicationService.publicationSettings().maxDependencies || 1000;
+    maximumBindings: function (tenant) {
+        const maximum = SERVICE.DefaultPromotionPublicationService.maximumDependencies(tenant);
         if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 1000) this.fail();
         return maximum;
     },
@@ -82,11 +85,11 @@ module.exports = {
     },
     /** Reads one exact issuer policy/budget after fresh consent; both original receipt and consent are rechecked after awaits. @param {Object} r Signed seller. @param {Object} binding Original receipt binding. @returns {Promise<Object>} Policy plus safe budget snapshot. */
     readBound: async function (r, binding) {
-        r = this.context(r);
+        r = (await this.context(r));
         if (!r || !binding || typeof binding !== 'object' || Array.isArray(binding)) this.fail();
         binding = structuredClone(binding);
         const publication = SERVICE.DefaultPromotionPublicationService, seller = SERVICE.DefaultCouponSellerAuthorizationService;
-        if (!publication.deliveryRoots(r).includes(binding.rootCode)) this.fail();
+        if (!(await publication.deliveryRoots(r)).includes(binding.rootCode)) this.fail();
         if (!isDeepStrictEqual(await this.readBinding(r, binding.batchCode), binding)) this.fail();
         await seller.authorizePolicyRead(r, binding);
         const command = { request: structuredClone(r), binding: structuredClone(binding) };
@@ -104,11 +107,11 @@ module.exports = {
     /** Returns delegated policies for one selected root, or undefined so the parent retains its ordinary own-enterprise reader. Missing/corrupt delegated authority is never mutable fallback. @param {Object} request Signed Storefront context. @param {string} rootCode Selected exact root. @returns {Promise<Array|undefined>} Issuer-owned policies with current issuer consumption. */
     readRoot: async function (request, rootCode) {
         SERVICE.DefaultPromotionDistributionAdmissionService?.assertReadPurpose(request, 'ROOT');
-        const r = this.context(request);
+        const r = (await this.context(request));
         if (!r) return undefined;
-        if (!SERVICE.DefaultPromotionPublicationService.deliveryRoots(r).includes(rootCode)) this.fail();
+        if (!(await SERVICE.DefaultPromotionPublicationService.deliveryRoots(r)).includes(rootCode)) this.fail();
         const batches = await this.privateRead('DefaultCouponBatchService', r,
-            { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings());
+            { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings(r.tenant));
         const bindings = batches.filter(batch => batch.secureIssuance?.command?.storeCode === r.storeCode &&
             batch.secureIssuance.command.rootCode === rootCode &&
             batch.issuerEnterpriseRef?.code !== r.enterpriseCode).map(batch => this.binding(r, batch));
@@ -122,12 +125,12 @@ module.exports = {
     productRootPhase: async function (command, read) {
         const admission = SERVICE.DefaultPromotionDistributionAdmissionService;
         admission.resolveMembershipRead(command);
-        const r = this.context(command);
+        const r = (await this.context(command));
         if (!r || membershipPhases.has(command) || typeof read !== 'function') this.fail();
-        const roots = [...SERVICE.DefaultPromotionPublicationService.deliveryRoots(r)];
+        const roots = [...(await SERVICE.DefaultPromotionPublicationService.deliveryRoots(r))];
         const discover = async () => {
             const batches = await this.privateRead('DefaultCouponBatchService', r,
-                { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings());
+                { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings(r.tenant));
             return batches.filter(batch => batch.secureIssuance?.command?.storeCode === r.storeCode &&
                 roots.includes(batch.secureIssuance.command.rootCode) && batch.issuerEnterpriseRef?.code !== r.enterpriseCode)
                 .map(batch => this.binding(r, batch)).sort((a, b) => a.batchCode.localeCompare(b.batchCode));
@@ -146,7 +149,7 @@ module.exports = {
             return await admission.membershipReferencePhase(command, [...references], async () => {
                 const result = await read();
                 if (!isDeepStrictEqual(await discover(), bindings) || !isDeepStrictEqual(r, phase.snapshot) ||
-                    !isDeepStrictEqual(SERVICE.DefaultPromotionPublicationService.deliveryRoots(r), roots)) this.fail();
+                    !isDeepStrictEqual((await SERVICE.DefaultPromotionPublicationService.deliveryRoots(r)), roots)) this.fail();
                 return result;
             });
         } finally { membershipPhases.delete(command); }
@@ -155,13 +158,13 @@ module.exports = {
     productRootOwnership: async function (command, rootCode) {
         const admission = SERVICE.DefaultPromotionDistributionAdmissionService;
         admission.resolveMembershipRead(command);
-        const r = this.context(command);
+        const r = (await this.context(command));
         if (!r) return undefined;
-        if (!SERVICE.DefaultPromotionPublicationService.deliveryRoots(r).includes(rootCode)) this.fail();
+        if (!(await SERVICE.DefaultPromotionPublicationService.deliveryRoots(r)).includes(rootCode)) this.fail();
         const phase = membershipPhases.get(command);
         if (phase && (!isDeepStrictEqual(r, phase.snapshot) || !phase.roots.includes(rootCode))) this.fail();
         const batches = phase ? undefined : await this.privateRead('DefaultCouponBatchService', r,
-            { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings());
+            { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings(r.tenant));
         const bindings = phase ? (phase.byRoot.get(rootCode) || []) : batches.filter(batch => batch.secureIssuance?.command?.storeCode === r.storeCode &&
             batch.secureIssuance.command.rootCode === rootCode &&
             batch.issuerEnterpriseRef?.code !== r.enterpriseCode).map(batch => this.binding(r, batch));
@@ -175,7 +178,7 @@ module.exports = {
     /** Resolves a coupon by fresh generated identity before selecting its original delegated policy. Disabled/unselected paths refuse retained consent proof; unprotected legacy stock keeps its existing path. @param {Object} request Signed Storefront context. @param {Object} observed Owner-observed coupon with code/batch identity. @returns {Promise<Object|undefined>} Parent couponPurchaseCampaign result. */
     readCoupon: async function (request, observed) {
         SERVICE.DefaultPromotionDistributionAdmissionService?.assertReadPurpose(request, 'COUPON');
-        const r = this.context(request);
+        const r = (await this.context(request));
         if (!r) {
             if (observed?.sellerAuthorizationProof) this.fail();
             return undefined;
@@ -210,13 +213,13 @@ module.exports = {
     /** Resolves bounded receipt-backed Product candidates without granting policy, reference or stock authority. Both batch preflight and the actual policy read use this fresh owner selector. @param {Object} request Signed or privately admitted Product context. @param {string} productCode Exact Product. @returns {Promise<Object|undefined>} Original context and candidate bindings. */
     productBindings: async function (request, productCode) {
         SERVICE.DefaultPromotionDistributionAdmissionService?.assertReadPurpose(request, 'PRODUCT', productCode);
-        const r = this.context(request);
+        const r = (await this.context(request));
         if (!r) return undefined;
         if (typeof productCode !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(productCode) ||
             request.productCode !== undefined && request.productCode !== productCode) this.fail();
-        const roots = new Set(SERVICE.DefaultPromotionPublicationService.deliveryRoots(r));
+        const roots = new Set((await SERVICE.DefaultPromotionPublicationService.deliveryRoots(r)));
         const batches = await this.privateRead('DefaultCouponBatchService', r,
-            { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings());
+            { tenant: r.tenant, enterpriseCode: r.enterpriseCode, status: 'GENERATED' }, this.maximumBindings(r.tenant));
         const bindings = batches.filter(batch => batch.secureIssuance?.command?.storeCode === r.storeCode &&
             roots.has(batch.secureIssuance.command.rootCode) &&
             batch.issuerEnterpriseRef?.code !== r.enterpriseCode).map(batch => this.binding(r, batch));
@@ -244,7 +247,7 @@ module.exports = {
     /** Revalidates an exact owner-returned policy identity and reads the issuer's budget without exposing receipt actors, grants or a write context. @param {Object} request Signed seller. @param {Object} policy Exact object returned by this bridge. @returns {Promise<Object>} Safe issuer budget snapshot. */
     readBudget: async function (request, policy) {
         SERVICE.DefaultPromotionDistributionAdmissionService?.assertReadPurpose(request, 'BUDGET');
-        const r = this.context(request), expected = policies.get(policy);
+        const r = (await this.context(request)), expected = policies.get(policy);
         if (!r || !expected || !isDeepStrictEqual(r, expected.request)) this.fail();
         return (await this.readBound(r, expected.binding)).budget;
     },

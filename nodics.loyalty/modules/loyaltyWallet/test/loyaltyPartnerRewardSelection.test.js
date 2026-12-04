@@ -12,7 +12,14 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyPartnerRewardSelection @description Exercises bounded owner-scoped conversion choices with synthetic persisted records; no provider execution or account linking. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyPartnerRewardSelection
+ * @description Exercises bounded owner-scoped conversion choices with synthetic persisted records; no
+ *   provider execution or account linking.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const owner = require("../src/service/defaultLoyaltyPartnerRewardConversionService");
@@ -57,7 +64,7 @@ function fixture(t, enterprise = false) {
     const count = result.length;
     result = result.slice(0, request.searchOptions.pageSize);
     if (state.changeRead) result = state.changeRead(name, result);
-    return { code: "SUC_TEST_READ", result, count };
+    return { code: "SUC_FIND_00000", result, count };
   } };
   state.request = { tenant: "tenant", authorization: "Bearer original", payload: {},
     authData: { tenant: "tenant", entCode: "buyer", principalType: enterprise ? "human" : "customer", tokenType: "access" } };
@@ -108,6 +115,31 @@ test("no adapter selection and incomplete framework policy cannot create routes"
   delete f.policy.selection;
   await assert.rejects(owner.options(f.request), /UNAVAILABLE/);
 });
+test("conversion options apply the selected adaptor's new-quote policy without creating a quote", async t => {
+  const f = fixture(t);
+  delete f.policy.enabled;
+  SERVICE.DefaultLoyaltyPartnerRewardConversionService = owner;
+  const mock = require("../src/service/defaultLoyaltyMockPartnerRewardProviderService");
+  SERVICE.DefaultLoyaltyMockPartnerRewardProviderService = {
+    ...mock, quote: () => assert.fail("Selection must not quote"),
+  };
+  const records = f.records;
+  records.DefaultLoyaltyWalletService[0].metadata = { sample: true, testOnly: true };
+  records.DefaultLoyaltyPartnerRewardIntegrationService.push({
+    ...records.DefaultLoyaltyPartnerRewardIntegrationService[0], code: "mock-integration", providerKey: "mock",
+  });
+  records.DefaultLoyaltyPartnerRewardAccountService.push({
+    ...records.DefaultLoyaltyPartnerRewardAccountService[0], code: "mock-link", integrationCode: "mock-integration",
+  });
+  const options = async () => (await owner.options(f.request)).options.map(
+    ({ integrationCode, simulated }) => [integrationCode, simulated],
+  );
+  assert.deepEqual(await options(), [["integration", false]]);
+  f.policy.mock.enabled = true;
+  assert.deepEqual(await options(), [["integration", false], ["mock-integration", true]]);
+  f.policy.mock.quoteLifetimeMs = 0;
+  assert.deepEqual(await options(), [["integration", false]]);
+});
 test("a retired integration does not block an unrelated eligible route", async t => {
   const f = fixture(t);
   f.records.DefaultLoyaltyPartnerRewardAccountService.push({ ...f.records.DefaultLoyaltyPartnerRewardAccountService[0],
@@ -137,4 +169,33 @@ test("authority drift during selection refuses the complete response", async t =
   const f = fixture(t);
   f.changeRead = (name, rows) => { if (name === "DefaultLoyaltyRewardTypeService") f.request.authData.entCode = "different"; return rows; };
   await assert.rejects(owner.options(f.request), /FORBIDDEN/);
+});
+
+test("signed tenant policy controls new partner choices and adapter discovery through the final selection", async t => {
+  const f = fixture(t);
+  const prior = CONFIG.get;
+  const calls = [];
+  const trusted = f.request.tenant;
+  let veto = true;
+  CONFIG.get = (key, tenant) => {
+    if (key !== "loyalty") return prior(key, tenant);
+    calls.push(tenant);
+    return { partnerRewardConversion: { ...f.policy, enabled: tenant === trusted && !veto } };
+  };
+  assert.deepEqual((await owner.options(f.request)).options, []);
+  veto = false;
+  assert.equal((await owner.options(f.request)).options.length, 1);
+  assert(calls.length > 0 && calls.every(tenant => tenant === trusted));
+  f.changeRead = (name, rows) => { if (name === "DefaultLoyaltyRewardTypeService") veto = true; return rows; };
+  await assert.rejects(owner.options(f.request), /UNAVAILABLE/);
+});
+
+test("wrong operations and conflicting totals cannot supply a conversion choice", async t => {
+  const f = fixture(t);
+  const accounts = SERVICE.DefaultLoyaltyPartnerRewardAccountService;
+  const read = accounts.get;
+  for (const alteration of [{ code: "SUC_SAVE_00000" }, { totalCount: 999 }, { failed: true }]) {
+    accounts.get = async request => ({ ...await read(request), ...alteration });
+    await assert.rejects(owner.options(f.request), /PERSISTENCE/);
+  }
 });

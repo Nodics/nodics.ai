@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteDraftMediaRetention @description Exercises private scoped inspection with real Waste adapter, nAuth runtime admission and nRouter permissions; generated repositories are inert. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteDraftMediaRetention @description Exercises private scoped inspection with real Waste adapter, nAuth runtime admission and nRouter permissions; generated repositories are inert. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const lodash = require("lodash");
@@ -55,6 +57,7 @@ function matches(row, query) {
 }
 
 beforeEach(() => {
+  global.UTILS = { ...require(root + "nodics.foundation/modules/nDatabase/database/src/utils/utils") };
   config = structuredClone(defaults.eWaste);
   config.applicationCode = "partner-a";
   request = { tenant: "tenant-a", httpRequest: { body: {}, query: {}, headers: {} },
@@ -324,6 +327,10 @@ test("existing Cron internal request construction targets inspection and preserv
   } } };
   const before = structuredClone(original);
   global.NODICS = { getInternalAuthToken: tenant => { assert.equal(tenant, "tenant-a"); return "inert-runtime-token"; } };
+  SERVICE.DefaultModuleService.isModuleEndpointAvailable = ({ moduleName, connectionName }) =>
+    moduleName === "eWaste" && connectionName === undefined;
+  SERVICE.DefaultModuleService.buildInternalAuthorizationHeader =
+    require(root + "nodics.foundation/modules/nService/src/service/module/defaultModuleService").buildInternalAuthorizationHeader;
   SERVICE.DefaultModuleService.buildRequest = value => value;
   const descriptor = cron.prepareInternalURL(original);
   assert.equal(descriptor.moduleName, "eWaste"); assert.equal(descriptor.methodName, "POST");
@@ -353,4 +360,13 @@ test("an uncertain inspection response is retried with the same selectors after 
   const result = await restarted.run(request);
   assert.equal(result.records[0].submissionCode, "a"); assert(result.nextCursor);
   assert.equal(result.deleted, 0); assert.equal(result.saved, 0);
+});
+
+test("read-only inspection requires the canonical Waste page and both tenant pins", async () => {
+  config.acceptanceReadiness.draftMedia.cleanup.enabled = true;
+  for (const mutate of [response => ({ ...response, failed: true }), response => ({ ...response,
+    result: response.result.map(row => ({ ...row, tenantCode: "another-tenant" })) })]) {
+    hook = (_schema, _request, response) => mutate(response);
+    await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_UNAVAILABLE" });
+  }
 });

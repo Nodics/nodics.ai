@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsCore/config/prescripts @description Reserves governed commsCore lifecycle hooks. @layer config @owner commsCore */
+/**
+ * @module commsCore/config/prescripts
+ * @description Reserves governed commsCore lifecycle hooks.
+ * @layer config
+ * @owner commsCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

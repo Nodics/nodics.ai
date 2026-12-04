@@ -43,13 +43,20 @@ inside the approval dialog. Rejection remains available without this approval
 acknowledgement. A combined-role user can still verify and approve subject to
 the existing explicit separation policy.
 
-Ordinary rejection without approval acknowledgement does not mean rejection without
-verification. When `waste.operations.requireVerification` is enabled, ordinary
-APPROVED and REJECTED require the prior verification reference. An administrator,
-assignment, public rejection reason or `evidenceReviewed: true` does not waive
-that requirement. Do not attest physical condition, measured weight or custody
-from illustrative artwork merely to unlock a final decision. The separate
-evidence-only command below can reject unusable evidence without making those claims.
+Ordinary approval and rejection follow the saved collection point's active
+verification policy. A point without a policy can inherit its active point
+type's default. Unbound and historic records require verification by default.
+An explicit legacy `requireVerification: true` forces verification for new
+reviews. An explicit `false` permits unbound review and still honors a bound
+policy. Invalid selected policies hold the review. Exact command replay uses
+the persisted verification rule even after a policy change. Completed replay
+does not reopen the decision. The authorized review detail provides the
+effective rule to Axis.
+
+An administrator, assignment, public rejection reason or
+`evidenceReviewed: true` does not waive the verification rule. The separate
+evidence-only command rejects unusable evidence without attesting physical
+condition, measured weight or custody.
 
 `CHANGES_REQUESTED` is a generic lifecycle/schema value, not an implemented
 persisted review command in this workspace. The internal lifecycle transition

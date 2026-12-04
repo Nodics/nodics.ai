@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module nodics.loyalty/test/loyaltyEnterpriseSeedContract @description Verifies Loyalty contributes its rewards marketplace enterprise from optional Loyalty Sample data into Profile. @layer test @owner nodics.loyalty */
+/**
+ * @module nodics.loyalty/test/loyaltyEnterpriseSeedContract
+ * @description Verifies Loyalty contributes its rewards marketplace enterprise from optional Loyalty Sample
+ *   data into Profile.
+ * @layer test
+ * @owner nodics.loyalty
+ * @override Extend the nodics.loyalty test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

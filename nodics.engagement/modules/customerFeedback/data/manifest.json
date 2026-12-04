@@ -30,7 +30,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "customerFeedback",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -52,16 +52,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "0b35f52b922185ad168ade1c2324cfedaf9426648dda90c53e7beebfa5b4ceb6",
+      "releaseChecksum": "1ae96ceca143227ac1150d50db8cf97e165059dfafbd9316fc71304490600c1e",
       "generatedHashes": {
-        "docs-v001/records/documentation/customerFeedbackDocumentationNodeData.js": "3971b58cb2b2d704f88cb192efba03f592b1609f447cae57d1501426e9c55a13",
-        "docs-v001/records/documentation/customerFeedbackDocumentationPageMetadataData.js": "3ef5149e35e596ff74a1d481d98e6a91797fd808f9df06a08d72e178a105ec66",
-        "docs-v001/records/documentation/customerFeedbackDocumentationPublicationStateData.js": "9525a3b2240d882419f78b835611ba6004313807545f388eb2101b7ce8433446",
-        "docs-v001/records/documentation/customerFeedbackDocumentationSearchMetadataData.js": "605c239112c746e700951433d5015830ef805b4730b96e3ae38d4306b096499d",
-        "docs-v001/records/documentation/customerFeedbackDocumentationComponentData.js": "00f26d500a59dfebac50addbdc3c5fe1eaffafa37a495caabc5968a3eb2fdfc6",
-        "docs-v001/records/documentation/customerFeedbackDocumentationPageData.js": "da16d048e39e64b3d4fe7de6519b6c6fd8e3663ac37ec7cf57e3712961a2506d",
-        "docs-v001/records/documentation/customerFeedbackDocumentationRouteData.js": "e8b334ed5b2418c065ea45409b3e9dc051baee5deba95278c4bdc4fff06baabd",
-        "docs-v001/headers/100_customerFeedbackDocumentationContentPackHeader.js": "8c3bcd62ea4fce28c9a4b17f7461a025aee6a0effbb4b7593c2654f303449d67"
+        "docs-v001/records/documentation/customerFeedbackDocumentationNodeData.js": "92a0aaaaf88a659c193b6e0b871ed0ee24435522ea45c951c62dff43b2323e0d",
+        "docs-v001/records/documentation/customerFeedbackDocumentationPageMetadataData.js": "5b8e15f293da8c0d65e46ee5014583e7c30c1280af6e5a1ce360a1448c5fa14c",
+        "docs-v001/records/documentation/customerFeedbackDocumentationPublicationStateData.js": "be7cc2d14eeb238862b4b1ae30a9f5aaf9550fe36845422a2f5fa6d62a7cc11d",
+        "docs-v001/records/documentation/customerFeedbackDocumentationSearchMetadataData.js": "ffa4e8116cb9eac554891e4e11afce828300f9c6ee9d4884360b88fe8b3eb914",
+        "docs-v001/records/documentation/customerFeedbackDocumentationComponentData.js": "e5e3bbb63472ab6134fe5d26561db22363f1174d55bd9b98faacab91cf129141",
+        "docs-v001/records/documentation/customerFeedbackDocumentationPageData.js": "4e478b1bfb5278262dd62387c0b47a753562337317598ae09d79bb0d94daaad2",
+        "docs-v001/records/documentation/customerFeedbackDocumentationRouteData.js": "d0618879bcb6064c98954e0f7ce13c423fd195f8366aa068a83f7f5b1a924d1d",
+        "docs-v001/headers/100_customerFeedbackDocumentationContentPackHeader.js": "bb0dd7d11859c7355735b3496bc72adc5f35810ed07526521e1ba434f4f26e1b"
       },
       "includes": [
         {

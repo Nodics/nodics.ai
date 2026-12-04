@@ -9,9 +9,13 @@
 
  */
 "use strict";
-/** @module profile/test/publicIdentityLifecycleContract
- * @description Verifies bounded public lifecycle guards, domain-owned compare tokens, protected actors and native-only deactivation preflight with isolated owner ports.
- * @layer test @owner profile
+/**
+ * @module profile/test/publicIdentityLifecycleContract
+ * @description Verifies bounded public lifecycle guards, domain-owned compare tokens, protected actors and
+ *   native-only deactivation preflight with isolated owner ports.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,10 +32,10 @@ function fixture(t, kind = 'employee') {
   const enterprise={code:'BUSINESS',active:true,tenant:'business-tenant',updated:new Date('2026-11-06T00:00:00Z'),name:'Business'};
   const groups={ editor:{code:'editor',active:true,parentGroups:[]},'full-admin':{code:'full-admin',active:true,parentGroups:[]}, inherited:{code:'inherited',active:true,parentGroups:['full-admin']} };
   const effects=[]; let enterprises=[enterprise], customers=[]; let drift;
-  const ok=rows=>({code:'SUC_DBS_00000',result:rows,count:rows.length});
+  const ok=rows=>({code:'SUC_FIND_00000',result:rows,count:rows.length});
   const actor={principalType:'human',tokenType:'access',authenticationMethod:'PASSWORD',tenant:kind==='enterprise'?'authority':'business-tenant',entCode:kind==='enterprise'?'platform':'BUSINESS',loginId:'admin@example.test',authVersion:9,userGroups:['adminGroup']};
   const request={tenant:actor.tenant,authData:actor,httpRequest:{method:'PATCH',body:{}},query:kind==='employee'?{code:'staff',authVersion:4}:{code:'BUSINESS',updated:enterprise.updated.toISOString()},model:kind==='employee'?{name:{firstName:'After'}}:{description:'Lifecycle review'},options:{}};
-  const store=(rows,name)=>({ get:async r=>{const result=typeof rows==='function'?rows():rows; if(drift)drift(name,r);return ok(result.filter(x=>!r.query?.code||x.code===r.query.code));},update:async r=>{effects.push({name,tenant:r.tenant,query:r.query,model:r.model,authData:r.authData});return {code:'SUC_DBS_00000',result:{acknowledged:true,matchedCount:1,modifiedCount:1}};} });
+  const store=(rows,name)=>({ get:async r=>{const result=typeof rows==='function'?rows():rows; if(drift)drift(name,r);return ok(result.filter(x=>!r.query?.code||x.code===r.query.code));},update:async r=>{effects.push({name,tenant:r.tenant,query:r.query,model:r.model,authData:r.authData});return {code:'SUC_UPD_00000',result:{acknowledged:true,matchedCount:1,modifiedCount:1}};} });
   global.SERVICE={ DefaultIdentityGovernanceService:{getSystemAuthData:()=>({isSystem:true})},DefaultEmployeeService:store([person],'employee'),DefaultCustomerService:store(()=>customers,'customer'),DefaultEnterpriseService:store(()=>enterprises,'enterprise'),DefaultEnterpriseMembershipService:{verifyAuthenticatedActor:async()=>({person:{loginId:request.authData.loginId}}),permission:()=>true,read:async(name,tenant,q)=>name==='DefaultEmployeeService'?person:customers.find(x=>x.code===q.code)},DefaultIdentityCatalogueService:{roles:async()=>({FULL:{groupCodes:['full-admin']}})}};
   SERVICE.DefaultEnterpriseTeamAdministrationService={...teamDefinition,genericAdministratorRows:async(name,tenant,q)=>Object.values(groups).filter(x=>x.code===q.code)};
   const owner={...definition};SERVICE.DefaultEnterpriseManagementService=owner;SERVICE.DefaultEmployeeGetInterceptorService={restrictEnterpriseRead:async read=>{assert.equal(read.httpRequest,request.httpRequest);assert.equal(read.authData.entCode,request.authData.entCode);}};
@@ -95,7 +99,7 @@ test("public lifecycle admission precedes the existing historical selector fence
 test("native lifecycle and historical retirement fences compose before persistence",async t=>{const f=fixture(t);f.request.schemaModel={schemaName:"employee"};await f.owner.prepareLifecycleUpdate(f.request,"employee");const historical={...require("../src/service/identity/defaultCanonicalHistoricalIdentityLinkService"),ownsWrite:()=>false,containsEvidence:()=>false,member:()=>({mutationLookup:r=>r.query})};SERVICE.DefaultPrincipalSecurityStampGovernanceService={inventory:async()=>[f.person]};await historical.protectMutation(f.request);assert.equal(f.request.query.$and[0].code,f.person.code);assert.equal(f.request.query.$and[0].authVersion,4);assert.deepEqual(f.request.query.$and[1],{identityLinkRetirement:{$exists:false}});assert.equal(f.effects.length,0);});
 test("a public Employee lifecycle cannot silently lose its existing enterprise read scope",async t=>{const f=fixture(t);delete SERVICE.DefaultEmployeeGetInterceptorService;await assert.rejects(()=>f.owner.prepareLifecycleUpdate(f.request,"employee"));assert.equal(f.effects.length,0);});
 
-test("fresh lifecycle validation composes the actual signed Enterprise Employee read owner",async t=>{const f=fixture(t);const readOwner=require("../src/service/interceptors/defaultEmployeeGetInterceptorService");SERVICE.DefaultEmployeeGetInterceptorService={...readOwner};SERVICE.DefaultSecuredRequestPipelineService={hasPlatformFullAccess:()=>false};SERVICE.DefaultEnterpriseBusinessAccessService={rows:async()=>[]};SERVICE.DefaultEnterpriseMembershipService.authority=()=>"authority";let scoped=false;SERVICE.DefaultEmployeeService.get=async read=>{assert.equal(read.httpRequest,f.request.httpRequest);assert.equal(read.query.$and[0].code,f.person.code);assert(JSON.stringify(read.query.$and[1]).includes(f.request.authData.entCode));assert.equal(readOwner.protectProviderRead(read),true);scoped=true;return {code:"SUC_DBS_00000",result:[f.person],count:1};};await f.owner.prepareLifecycleUpdate(f.request,"employee");assert(scoped);assert.equal(f.request.query.code,f.person.code);assert.equal(f.effects.length,0);});
+test("fresh lifecycle validation composes the actual signed Enterprise Employee read owner",async t=>{const f=fixture(t);const readOwner=require("../src/service/interceptors/defaultEmployeeGetInterceptorService");SERVICE.DefaultEmployeeGetInterceptorService={...readOwner};SERVICE.DefaultSecuredRequestPipelineService={hasPlatformFullAccess:()=>false};SERVICE.DefaultEnterpriseBusinessAccessService={rows:async()=>[]};SERVICE.DefaultEnterpriseMembershipService.authority=()=>"authority";let scoped=false;SERVICE.DefaultEmployeeService.get=async read=>{assert.equal(read.httpRequest,f.request.httpRequest);assert.equal(read.query.$and[0].code,f.person.code);assert(JSON.stringify(read.query.$and[1]).includes(f.request.authData.entCode));assert.equal(readOwner.protectProviderRead(read),true);scoped=true;return {code:"SUC_FIND_00000",result:[f.person],count:1};};await f.owner.prepareLifecycleUpdate(f.request,"employee");assert(scoped);assert.equal(f.request.query.code,f.person.code);assert.equal(f.effects.length,0);});
 
 
 test("credential and lockout records are inspectable without generic mutation authority", t => {
@@ -130,4 +134,27 @@ test('inspect-only account metadata advertises login ID as a searchable business
         assert.equal(schema.backoffice.fields.loginId.label, 'Login ID');
         assert.deepEqual(schema.backoffice.operations, ['search', 'read']);
     }
+});
+
+test('tenant lifecycle fields may narrow deployed edits and are verified again after the original read', async t => {
+  const f = fixture(t);
+  const base = CONFIG.get.bind(CONFIG);
+  const scoped = { ...f.policy, employeeFields: ["description", "newField"] };
+  CONFIG.get = (name, tenant) => name === "enterpriseManagement" && tenant === f.request.tenant
+    ? { ...base(name), lifecycle: scoped } : base(name);
+  assert.deepEqual(f.owner.lifecyclePolicy(f.request.tenant).employeeFields, ["description"]);
+  await assert.rejects(f.owner.prepareLifecycleUpdate(f.request, "employee"), /maintained by its owner/);
+  scoped.employeeFields = ["name", "description"];
+  f.setDrift(() => { scoped.employeeFields = ["description"]; });
+  await assert.rejects(f.owner.prepareLifecycleUpdate(f.request, "employee"), /context changed/);
+  assert.deepEqual(f.effects, []);
+});
+
+test('failed inventory with a plausible principal cannot admit ordinary employee editing', async t => {
+  const f = fixture(t);
+  SERVICE.DefaultEmployeeService.get = async () => ({
+    code: "SUC_FIND_00000", failed: true, count: 1, result: [f.person],
+  });
+  await assert.rejects(f.owner.prepareLifecycleUpdate(f.request, "employee"), /inventory is unavailable/);
+  assert.deepEqual(f.effects, []);
 });

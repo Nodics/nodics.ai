@@ -144,7 +144,7 @@ The separation matters because different people care about different parts:
 
 | Reader | Start here |
 | --- | --- |
-| Business evaluator | Read this README through “What a business gains”, then open Axis documentation at `http://localhost:3100/docs` after local startup. |
+| Business evaluator | Read this README through “What a business gains”, then open Axis documentation at `https://localhost:3100/docs` after local startup. |
 | Developer | Follow “Run Nodics locally in the reference workspace”, then read the customization guide before changing framework code. |
 | Enterprise architect | Read repository ownership, modular architecture, functional module lifecycle, and runtime composition. |
 | Business administrator | Start Axis, log in, review Dashboard, Module Registry, Imports and Exports, WCMS, Media, and Documentation. |
@@ -240,9 +240,9 @@ You can run:
 
 Successful local startup gives you:
 
-- Axis login at `http://localhost:3100`;
-- Platform APIs at `http://localhost:4300`;
-- WCMS APIs at `http://localhost:4310`;
+- Axis login at `https://localhost:3100`;
+- Platform APIs at `https://localhost:4301`;
+- WCMS Staged and Online APIs at `https://localhost:4313` and `https://localhost:4315`;
 - module registry visibility for mandatory and optional functional modules;
 - import/export screens for initialization, core, sample, file import, export,
   and history;
@@ -371,11 +371,8 @@ The minimum question set is:
    - Yes, create a named commerce site such as `acme.apparel`.
    - No, backend, Axis, and company site only.
 9. Which starter business experience do you want?
-   - Common reference setup.
-   - Apparel.
-   - Electronics.
-   - Telco.
-   - Combined multi-domain reference.
+   - Common reference setup (`--accelerator=common`, the default).
+   - Apparel (`--accelerator=apparel`).
 10. Do you want sample data?
    - Yes, install guided initialization and sample/reference data.
    - No, prepare a clean local runtime only.
@@ -427,16 +424,14 @@ The plan for the named application journey is:
    - Preserve user changes in existing repositories. Never reset or overwrite a
      dirty checkout automatically.
 5. Configure the application project.
-   - Copy `.env.example` to `.env` only when `.env` does not already exist.
-   - Write or confirm `NODICS_FRAMEWORK_ROOT`.
-   - Write or confirm `NODICS_APPLICATION_NAME`,
-     `NODICS_APPLICATION_CODE`, `NODICS_AXIS_ROOT`,
-     `NODICS_COMPANY_SITE_ROOT`, and `NODICS_COMMERCE_SITE_ROOT`.
-   - Rename customer-owned template modules and environments from starter
-     identity to the application identity, for example `acmeCore`, `acmeApi`,
-     `acmeInt`, `acmeLocal`, and `acmeDockerLocal`.
-   - Run `npm run configure:framework` from the named application project.
-   - Explain that this creates machine-local links under `.nodics/framework/`.
+   - The installer records the selected application, project and site names in
+     the generated package metadata and `.nodics-installer-identity.json`.
+     It also records the selected installation plan in the project lock.
+   - It renames the customer-owned starter modules and environment paths using
+     the selected project identity.
+   - It runs `npm run configure:framework` in the named project, passing
+     `NODICS_FRAMEWORK_ROOT` to that process. Kickoff forwards this command to
+     `nodics project:validate`.
 6. Install dependencies.
    - Use deterministic install commands where lockfiles require them.
    - Install framework, project, and selected frontend dependencies in the
@@ -495,7 +490,7 @@ Commerce API:        http://localhost:4350
 
 Next:
 1. Open Axis.
-2. Sign in with the local credentials shown by the installer.
+2. Sign in with the employee credentials supplied privately by the Profile administrator.
 3. Open Documentation.
 4. Open Module Registry.
 5. Open Imports and Exports if initialization is still pending.
@@ -662,34 +657,14 @@ and [customer contract](nodics.foundation/modules/nSetup/llm/contracts/customer-
 
 ## Run Nodics locally in the reference workspace
 
-The simplest local workspace uses three sibling repositories. This layout is
-recommended for the first run because it matches the reference documentation
-and removes unnecessary decisions while you are still learning the framework.
+The reference checkout has sibling `nodics.ai`, `nodics.kickoff`, and
+`nodics.exp` workspaces. The experience workspace contains Axis, Nexus, Circa
+and the Agora Apparel storefront.
 
-```text
-nodicsRoot/
-  nodics.ai/       # this framework repository
-  nodics.kickoff/  # reference customer project and local servers
-  nodics.axis/     # BackOffice frontend
-```
-
-The sibling layout is convenient for the reference setup, but it is not a hard
-requirement. `nodics.kickoff` can point to any framework checkout by setting
-`NODICS_FRAMEWORK_ROOT` in its local `.env` file.
-
-The first-run journey is:
-
-```mermaid
-flowchart TD
-  Clone["Clone nodics.ai, nodics.kickoff, nodics.axis"] --> Configure["Configure nodics.kickoff .env"]
-  Configure --> Install["Install project dependencies"]
-  Install --> Platform["Start Platform server"]
-  Platform --> WCMS["Start WCMS server"]
-  WCMS --> Process["Start Process and Automation when needed"]
-  Process --> Axis["Start Axis frontend"]
-  Axis --> Login["Login as admin"]
-  Login --> Docs["Open Documentation and Module Registry"]
-```
+The Framework group at `nodics.accelerators/modules/agora` loads
+`agoraCore`, `agoraCatalog` and `agoraWeb`. Kickoff selects its project
+Sample from `modules/agora.apparel`. The storefront runs from
+`nodics.exp/nodics.agora.apparel`.
 
 You do not need to understand every internal technical module before this first
 run. The goal is to see the framework alive, then learn the module ownership
@@ -750,130 +725,65 @@ expected for the reference setup.
 
 ## Configure the Kickoff reference project
 
-From the same workspace that contains this repository, open a terminal in
-`nodics.kickoff`:
+Install the Framework and Kickoff dependencies from their lockfiles. Run
+these commands from the Framework repository.
 
 ```bash
+npm ci
 cd ../nodics.kickoff
-cp .env.example .env
+npm ci
+npm run configure:framework -- --environment=kickoffLocal
 ```
 
-Edit `.env` and point `NODICS_FRAMEWORK_ROOT` to this framework checkout:
-
-```bash
-NODICS_FRAMEWORK_ROOT=../nodics.ai
-```
-
-If your framework checkout lives somewhere else, use an absolute path or a path
-relative to the `nodics.kickoff` project root.
-
-Then generate the local framework package links and install dependencies:
-
-```bash
-npm run configure:framework
-npm install
-```
-
-`npm run configure:framework` creates machine-local links under
-`nodics.kickoff/.nodics/framework/`. Do not commit that generated folder.
-
-Why this step exists: customer projects should not be forced to live in one
-hardcoded folder next to the framework. The `.env` value tells Kickoff where
-the framework checkout is on your machine, then the setup command creates
-local package links for npm. This keeps the reference project easy to run while
-still allowing partners to use their own workspace layout.
+Kickoff's package manifest points its Foundation dependency at the sibling
+Framework checkout. The installed `nodics` CLI validates the selected project,
+environment and command definitions.
 
 ## Start local backend servers
 
-Use separate terminals from `nodics.kickoff`.
-
-Start Platform:
-
-```bash
-npm run start:platform
-```
-
-Platform exposes employee authentication, Profile, BackOffice bootstrap,
-runtime module registry APIs, documentation-source registry, and other
-Platform-owned APIs. The local HTTP port is currently:
-
-```text
-http://localhost:4300
-```
-
-Start WCMS:
+From Kickoff, with the deployment's private credentials and localhost TLS
+settings supplied by its operator, run the Native topology.
 
 ```bash
-npm run start:wcms
+npm run topology:preflight
+npm run topology:start
 ```
 
-WCMS owns CMS sites, content catalogs, pages, components, routes, media, and
-documentation content-pack delivery. The local HTTP port is currently:
-
-```text
-http://localhost:4310
-```
-
-Start Cron when cron behavior is needed:
-
-```bash
-npm run start:cron
-```
-
-The current local topology is intentionally split by runtime server so the
-framework can prove functional module separation. A customer can later compose
-or extend runtimes differently through project modules and server configuration.
-
-If you are evaluating only the BackOffice and documentation experience, start
-Platform and WCMS first. Start Cron when you want to test scheduled capability
-registration and lifecycle behavior.
+The supervisor uses the seven server packages defined by the selected
+environment. Run `npm run topology:status` from another terminal to inspect
+them. Platform serves Profile and BackOffice over HTTPS on port 4301. WCMS
+Staged handles authoring on 4313 and WCMS Online serves delivery on 4315.
+Process owns Cron and workflow. The other receivers are Commerce, Commerce
+Staged and Waste. For an individually managed server with stale generated
+inputs, rebuild that server before its normal launch command, for example
+`npm run nodics:build -- --environment=kickoffLocal --server=wcmsStagedServer`
+followed by `npm run start:wcms:staged`.
 
 ## Start Axis
 
-Open a new terminal in `nodics.axis`:
+From a new terminal in Kickoff, with the local TLS certificate and trust
+configured as described in the Native Local environment guide, run
 
 ```bash
-cd ../nodics.axis
-npm install
+cd ../nodics.exp/nodics.axis
+npm ci
 npm run dev
 ```
 
-Axis runs locally at:
-
-```text
-http://localhost:3100
-```
-
-Axis connects to Platform for login and BackOffice bootstrap, then uses
-registered backend module contracts to render workspaces and documentation.
-
 ## Login to Axis
 
-Open:
-
-```text
-http://localhost:3100
-```
-
-Use the local reference employee account:
-
-```text
-Username: admin
-Password: adminPassword
-Enterprise: default
-```
-
-If Axis reports that the BackOffice registry is unavailable, confirm that
-`npm run start:platform` is still running. If CMS documentation pages are
-unavailable, confirm that `npm run start:wcms` is still running and the relevant
-documentation content pack has been imported.
+Open `https://localhost:3100` and use the employee credentials issued for
+the enterprise by the installation's Profile administrator. The local launch
+procedure supplies initial bootstrap credentials privately. Platform must be
+ready for sign-in and registry discovery. Published documentation requires
+WCMS Online and the site's approved publication.
 
 ## Open documentation
 
 After login, open:
 
 ```text
-http://localhost:3100/docs
+https://localhost:3100/docs
 ```
 
 The Documentation area is discovered from the BackOffice registry. The current

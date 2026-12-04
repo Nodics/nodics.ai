@@ -9,6 +9,9 @@
 
  */
 
+const { intentCode: communicationIntentCode } = require("../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { getModuleClientTarget } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module profile/service/enterprise/DefaultEnterpriseNotificationService
@@ -22,15 +25,16 @@ module.exports = {
   policy: function () {
     const p = (CONFIG.get("enterpriseManagement") || {}).notifications;
     if (!p || p.enabled !== true) return undefined;
+    const client = getModuleClientTarget("commsApi", p);
     if (
       p.qualified !== true ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(p.connectionName || "") ||
+      !client || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(client.connectionName) ||
       !Number.isSafeInteger(p.timeoutMilliseconds) ||
       p.timeoutMilliseconds < 1 ||
       p.timeoutMilliseconds > 60000
     )
       SERVICE.DefaultEnterpriseMembershipService.fail("UNAVAILABLE");
-    return p;
+    return { ...p, ...client };
   },
   /** Rechecks lifecycle facts; mail is never an access grant. @param {Object} item Assignment. @param {string} kind Fixed event. @returns {void} Admitted event. */
   assertEvent: function (item, kind) {
@@ -137,9 +141,11 @@ module.exports = {
         !/^employee-lifecycle:[a-f0-9]{64}$/.test(evidence.idempotencyKey || "")
       )
         m.fail("CONFLICT");
+      const tenant = m.authority();
+      const expectedIntent = communicationIntentCode(tenant, evidence.idempotencyKey);
       if (evidence.intentCode) {
         if (
-          !/^COMM_[a-f0-9]{64}$/.test(evidence.intentCode) ||
+          evidence.intentCode !== expectedIntent ||
           ![
             "ACCEPTED",
             "QUEUED",
@@ -157,9 +163,9 @@ module.exports = {
         await SERVICE.DefaultEnterpriseManagementService.invokePrivateCommunication(
           {
             local: false,
-            moduleName: "commsApi",
+            moduleName: p.moduleName,
             connectionName: p.connectionName,
-            tenant: m.authority(),
+            tenant,
             header: { "X-Enterprise-Code": CONFIG.get("defaultEnterprise") },
             apiName: "/internal/communications",
             methodName: "POST",
@@ -182,12 +188,11 @@ module.exports = {
             followRedirects: false,
             requireInternalAuth: true,
           },
-          p,
         );
       const outcome =
         SERVICE.DefaultEnterpriseApplicationReviewService.result(response);
       if (
-        !/^COMM_[a-f0-9]{64}$/.test(outcome?.intentCode || "") ||
+        outcome?.intentCode !== expectedIntent ||
         ![
           "ACCEPTED",
           "QUEUED",

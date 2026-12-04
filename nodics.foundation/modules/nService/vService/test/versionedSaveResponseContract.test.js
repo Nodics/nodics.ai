@@ -27,8 +27,9 @@ const service = {
 service.LOG = { debug: function () {}, error: function () {} };
 
 function save(versioned) {
-    let saved = { code: versioned ? 'versioned' : 'standard' },
-        response = {};
+    const saved = { code: versioned ? 'versioned' : 'standard' };
+    const response = {};
+    const calls = [];
     return new Promise((resolve, reject) =>
         service.saveModel(
             {
@@ -36,9 +37,11 @@ function save(versioned) {
                     schemaName: saved.code,
                     versioned: versioned,
                     saveVersionedItems: async function () {
-                        return saved;
+                        calls.push('saveVersionedItems');
+                        return [saved];
                     },
                     saveItems: async function () {
+                        calls.push('saveItems');
                         return saved;
                     },
                 },
@@ -47,6 +50,9 @@ function save(versioned) {
             {
                 nextSuccess: function () {
                     try {
+                        assert.deepStrictEqual(calls, [versioned ? 'saveVersionedItems' : 'saveItems']);
+                        assert.strictEqual(response.success.code, 'SUC_SAVE_00000');
+                        assert.strictEqual(response.success.success, true);
                         assert.strictEqual(response.success.result, saved);
                         assert.strictEqual(response.model, undefined);
                         resolve(true);

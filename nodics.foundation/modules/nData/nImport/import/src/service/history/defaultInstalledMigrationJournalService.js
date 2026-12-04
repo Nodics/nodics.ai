@@ -21,6 +21,8 @@ const BSON = require('bson');
  * @owner import
  * @override Later layers may extend validation while retaining atomic, durable evidence.
  */
+const { isAcknowledgedGeneratedFind } = require('../../../../../../nDatabase/database/src/utils/utils');
+
 module.exports = {
     /** Creates a module-owned import error without suppressing provider failures. */
     fail: function (message) {
@@ -203,7 +205,9 @@ module.exports = {
     load: async function (model, identity, allowMissing = false) {
         const result = await model.getItems({ tenant: identity.tenant, query: { code: identity.code },
             internalPersistence: 'DURABLE_JOURNAL', searchOptions: { limit: 2 } });
-        if (!_.isPlainObject(result) || !Array.isArray(result.result) || !Number.isSafeInteger(result.count)
+        if (!_.isPlainObject(result) || !isAcknowledgedGeneratedFind(result) || !Array.isArray(result.result) ||
+            (result.total !== undefined && result.total !== result.count) || (result.totalCount !== undefined && result.totalCount !== result.count) ||
+            !Number.isSafeInteger(result.count)
             || result.count !== result.result.length || result.result.length > 1) {
             throw this.fail('Malformed migration read response');
         }
@@ -403,7 +407,8 @@ module.exports = {
     persist: async function (model, identity, input, expected) {
         this.assertEvidenceSize(expected);
         const result = await model.compareAndSetItem({ ...input, internalPersistence: 'DURABLE_JOURNAL' });
-        if (result && (result.acknowledged === false || result.ok === 0)) throw this.fail('Unacknowledged migration write');
+        if (result && (result.acknowledged === false || result.ok === 0 || result.failed === true ||
+            result.success === false || result.error || result.errors?.length)) throw this.fail('Unacknowledged migration write');
         const saved = this.validateRecord(result, identity);
         const keys = ['code', 'runId', 'tenant', 'status', 'dataType', 'requestedBy', 'correlationId',
             'checksum', 'migration', 'migrationRevision', 'migrationAttempt'];

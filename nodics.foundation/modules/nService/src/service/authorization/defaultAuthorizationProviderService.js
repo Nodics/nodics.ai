@@ -22,8 +22,7 @@ const jwt = require("jsonwebtoken");
  * OpenID Connect, SAML, API gateways, or enterprise IAM while preserving the
  * `authorizeToken` and `authorizeAPIKey` request contracts.
  *
- * @property {string} CONFIG.jwtSecretKey JWT signing secret.
- * @property {Object} CONFIG.profile.jwtVerifyOptions JWT verification options.
+ * @property {Object} CONFIG.authSecurity.jwt JWT key, permitted algorithms, issuer and audience resolved by nAuth.
  */
 module.exports = {
   /**

@@ -5,7 +5,7 @@
     "init-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Discovery Projection permission catalogue",
       "description": "Discovery Projection init data",
       "owningDomain": "discoveryProjection",
@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/discoveryProjectionPermissionHeader.js": "a0dd6e8296dabc6b5aa2fcd580b1d345359722ebb42390ffeeba196df65d6fe5",
-        "init-v001/records/identity/discoveryProjectionPermissionData.js": "85ada12ae1fe0617f60ff23fc207cc2f50846a74fb3b3f104e4c244ff486672d"
+        "init-v001/records/identity/discoveryProjectionPermissionData.js": "0e689427e0feac9f1d6a805576e1a6af1aa3727d70e340a7ef93be4314edd7c4"
       }
     }
   }

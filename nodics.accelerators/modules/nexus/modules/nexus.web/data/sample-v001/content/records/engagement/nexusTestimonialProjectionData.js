@@ -13,13 +13,13 @@
 
 /**
  * @module modules/nexus.web/data/sample-v001/content/records/engagement/nexusTestimonialProjectionData
- * @description Defines Kickoff project-owned data records for this module data pack.
+ * @description Defines Nexus-owned data records for this module data pack.
  * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.
  */
 
-/** @lifecycle VERSIONED_OPERATIONAL @destination ENGAGEMENT_ONLINE @owner testimonial */
+/** @lifecycle OPERATIONAL_VERSIONED @destination ENGAGEMENT @owner testimonial */
 
 /** @description Sanitized public testimonial projections for the Nexus reference site. */
 module.exports = {
@@ -32,8 +32,6 @@ module.exports = {
         projectionVersion: 1,
         publicText: 'Nodics gave our engineering teams a shared foundation without taking away their freedom to deliver domain-specific experiences.',
         attribution: { name: 'Aarohi Mehta', role: 'Director of Platform Engineering', organization: 'Illustrative profile' },
-        avatarReferenceImageCode: 'nexusTestimonialAarohi',
-        avatarAlt: 'Illustrative portrait of Aarohi Mehta',
         disclosures: ['Illustrative reference profile for local Nexus validation.'],
         channel: 'web',
         region: 'global',
@@ -53,8 +51,6 @@ module.exports = {
         projectionVersion: 1,
         publicText: 'The modular architecture made complex enterprise boundaries easier to understand, govern, and evolve across delivery teams.',
         attribution: { name: 'Marcus Reed', role: 'Enterprise Solutions Architect', organization: 'Illustrative profile' },
-        avatarReferenceImageCode: 'nexusTestimonialMarcus',
-        avatarAlt: 'Illustrative portrait of Marcus Reed',
         disclosures: ['Illustrative reference profile for local Nexus validation.'],
         channel: 'web',
         region: 'global',
@@ -74,8 +70,6 @@ module.exports = {
         projectionVersion: 1,
         publicText: 'With Axis and AI-assisted workflows, our teams can move from configuration to a working customer journey with far greater clarity.',
         attribution: { name: 'Daniel Kim', role: 'Head of Commerce Technology', organization: 'Illustrative profile' },
-        avatarReferenceImageCode: 'nexusTestimonialDaniel',
-        avatarAlt: 'Illustrative portrait of Daniel Kim',
         disclosures: ['Illustrative reference profile for local Nexus validation.'],
         channel: 'web',
         region: 'global',

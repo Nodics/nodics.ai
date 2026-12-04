@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation routes. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationRouteData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Generated Nodics framework documentation routes. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsRouteinstallerInstalledRuntimeApplicationBuilder",

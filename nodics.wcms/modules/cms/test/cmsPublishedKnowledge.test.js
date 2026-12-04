@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module cms/test/cmsPublishedKnowledge @description Proves bounded public Online knowledge proof and concurrent withdrawal rejection. @layer test @owner cms */
+/**
+ * @module cms/test/cmsPublishedKnowledge
+ * @description Proves bounded public Online knowledge proof and concurrent withdrawal rejection.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 const test=require('node:test'),assert=require('node:assert/strict');
 const delivery=require('../src/service/delivery/defaultCmsDeliveryService');
 function fixture(t){const old={CONFIG:global.CONFIG,SERVICE:global.SERVICE};t.after(()=>Object.assign(global,old));

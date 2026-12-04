@@ -9,5 +9,11 @@
 
  */
 
-/** @module discoveryQuery/config/properties @description Defines Discovery query defaults. @layer config @owner discoveryQuery */
+/**
+ * @module discoveryQuery/config/properties
+ * @description Defines Discovery query defaults.
+ * @layer config
+ * @owner discoveryQuery
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryQuery defaults remain the base.
+ */
 module.exports = { discovery: { query: { defaultPageSize: 24, maximumPageSize: 100 } } };

@@ -12,7 +12,14 @@
 "use strict";
 require("./helpers/runtimeEnums.js")();
 
-/** @module loyaltyWallet/test/loyaltyPartnerRewardConversion @description Exercises durable conversion coordination with synthetic provider and generated persistence/ledger doubles only; no live runtime or external integration. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyPartnerRewardConversion
+ * @description Exercises durable conversion coordination with synthetic provider and generated
+ *   persistence/ledger doubles only; no live runtime or external integration.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const coordinator = require("../src/service/defaultLoyaltyPartnerRewardConversionService");
@@ -42,7 +49,7 @@ function fixture(t) {
         assert.equal(request.authData.tenant, request.tenant);
         assert.equal(request.searchOptions.pageSize, 2);
         const row = map.get(request.tenant + ":" + request.query.code);
-        return { code: "SUC_TEST_READ", result: row ? [clone(row)] : [] };
+        return { code: "SUC_FIND_00000", result: row ? [clone(row)] : [] };
       },
       save: async request => {
         await require("../../../../nodics.foundation/modules/nDatabase/database/src/service/interceptors/defaultInterceptorService")
@@ -58,7 +65,7 @@ function fixture(t) {
         if (state.failBeforeStatus === row.status) { state.failBeforeStatus = undefined; throw Error("persistence interrupted"); }
         map.set(key, row);
         if (state.failAfterStatus === row.status) { state.failAfterStatus = undefined; throw Error("acknowledgement lost"); }
-        return { code: "SUC_TEST_SAVE", result: clone(row) };
+        return { code: "SUC_SAVE_00000", result: clone(row) };
       },
     };
   }
@@ -256,7 +263,7 @@ function generatedConversionPersistence(f) {
     const result = await initializer.persistModel.call(initializer, {
       ...request, query: request.query || { code: request.model.code }, schemaModel,
     });
-    return { code: "SUC_TEST_SAVE", result };
+    return { code: "SUC_SAVE_00000", result };
   };
   return calls;
 }
@@ -345,7 +352,7 @@ test("persisted BSON identity never enters transition writes or owner acknowledg
       },
     };
     const result = await initializer.persistModel.call(initializer, { ...request, schemaModel });
-    return { code: "SUC_TEST_SAVE", result };
+    return { code: "SUC_SAVE_00000", result };
   };
   const result = await f.owner.confirm(f.command(quote.conversionCode));
   assert.equal(result.status, "COMPLETED");
@@ -484,6 +491,7 @@ test("expired quotes cannot hold rewards; changed integration/account terms refu
 
 test("pending conversion retains original binding after integration pause or terms revision", async t => {
   const f = fixture(t);
+  delete f.config.enabled;
   f.state.executeHook = async () => ({ status: "UNKNOWN" });
   const quote = await f.owner.quote(f.quoteRequest());
   await f.owner.confirm(f.command(quote.conversionCode));
@@ -494,6 +502,8 @@ test("pending conversion retains original binding after integration pause or ter
     return f.terminal(r);
   };
   assert.equal((await f.owner.status(f.command(quote.conversionCode))).status, "COMPLETED");
+  await assert.rejects(f.owner.quote(f.quoteRequest({ idempotencyKey: "new-conversion-after-pause" })),
+    { code: "ERR_LOYALTY_CONVERSION_INELIGIBLE" });
 });
 
 test("inert defaults, missing providers, and old unqualified reserve implementation fail closed", async t => {
@@ -663,8 +673,8 @@ function mockFixture(t, overrides = {}) {
 
 test("framework mock defaults are inert and reject malformed overrides and ordinary wallets", async t => {
   const defaults = require("../config/properties").loyalty.partnerRewardConversion;
-  assert.equal(defaults.enabled, false);
-  assert.equal(defaults.mock.enabled, false);
+  assert.equal(defaults.enabled, undefined);
+  assert.equal(defaults.mock.enabled, null);
   const f = mockFixture(t, { enabled: false });
   await assert.rejects(f.owner.quote(f.quoteRequest()), /UNAVAILABLE/);
   f.config.mock.enabled = true;
@@ -678,6 +688,33 @@ test("framework mock defaults are inert and reject malformed overrides and ordin
   await assert.rejects(f.owner.quote(f.quoteRequest()), /INELIGIBLE/);
   assert.equal(f.state.stores.conversions.size, 0);
   assert.equal(f.state.reserves, 0);
+});
+
+test("Local mock activation uses the exact governed integration and preserves retained quotes", async t => {
+  const f = mockFixture(t, { enabled: null });
+  const get = CONFIG.get;
+  let environmentClass = "LOCAL";
+  CONFIG.get = key => key === "environment" ? { class: environmentClass } : get(key);
+  const integration = f.read("integrations", "partner-route");
+  const selection = { integration };
+  assert.equal(f.adapter.canQuote(selection), false);
+  await assert.rejects(f.owner.quote(f.quoteRequest()), /UNAVAILABLE/);
+  integration.rules = { simulated: true, testOnly: true };
+  integration.providerBindingReference = "simulated:approved-binding";
+  integration.termsReference = "simulated:approved-terms";
+  environmentClass = "PRODUCTION";
+  assert.equal(f.adapter.canQuote(selection), false);
+  await assert.rejects(f.owner.quote(f.quoteRequest()), /UNAVAILABLE/);
+  environmentClass = "LOCAL";
+  assert.equal(f.adapter.canQuote(selection), true);
+  const quote = await f.owner.quote(f.quoteRequest());
+  assert.equal(quote.simulated, true);
+  f.state.expectedProviderReference = f.read("conversions", quote.conversionCode).quoteReference;
+  f.config.mock.enabled = false;
+  assert.equal(f.adapter.canQuote(selection), false);
+  const result = await f.owner.confirm(f.command(quote.conversionCode));
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(f.state.captures, 1);
 });
 
 test("registered mock retains explicit simulation through quote, capture receipt and restart replay", async t => {
@@ -739,15 +776,19 @@ test("mock send-gap recovery is deterministic and rejects cross-tenant or change
   assert.equal(f.state.reserves, 0);
 });
 
-test("mock resumes a submitted send gap with a fresh provider and frozen scenario", async t => {
+test("disabling mock quotes preserves a retained quote and its frozen send-gap recovery", async t => {
   const f = mockFixture(t);
   const quote = await f.owner.quote(f.quoteRequest());
+  f.config.mock.enabled = false;
+  assert.deepEqual(await f.owner.quote(f.quoteRequest()), quote);
+  await assert.rejects(f.owner.quote(f.quoteRequest({ idempotencyKey: "new-quote" })), {
+    code: "ERR_LOYALTY_CONVERSION_UNAVAILABLE",
+  });
   f.state.expectedProviderReference = f.read("conversions", quote.conversionCode).quoteReference;
   f.adapter.execute = async () => { throw Error("send gap"); };
   assert.equal((await f.owner.confirm(f.command(quote.conversionCode))).status, "SUBMITTED");
   SERVICE.DefaultLoyaltyMockPartnerRewardProviderService = { ...require("../src/service/defaultLoyaltyMockPartnerRewardProviderService") };
   f.config.mock.outcome = "NOT_CREDITED";
-  f.config.mock.enabled = false;
   const result = await f.owner.status(f.command(quote.conversionCode));
   assert.equal(result.status, "COMPLETED");
   assert.equal(result.simulated, true);
@@ -783,4 +824,24 @@ test("mock canonical amount owner can be customized without replacing conversion
   const schema = require("../src/schemas/schemas").loyaltyWallet.loyaltyPartnerRewardConversionRecord.definition;
   assert.equal(schema.simulated.type, "bool");
   assert.equal(schema.simulated.required, true);
+});
+
+test("tenant conversion denial prevents first confirmation and preserves its own previously started recovery", async t => {
+  const f = fixture(t), prior = CONFIG.get;
+  const tenants = [];
+  CONFIG.get = (key, tenant) => {
+    if (key !== "loyalty") return prior(key, tenant);
+    tenants.push(tenant);
+    return tenant === "tenant-a" ? prior(key, tenant) : { partnerRewardConversion: { ...f.config, enabled: false } };
+  };
+  f.state.loseProviderAcknowledgement = true;
+  const started = await f.owner.quote(f.quoteRequest());
+  await f.owner.confirm(f.command(started.conversionCode));
+  const fresh = await f.owner.quote(f.quoteRequest({ idempotencyKey: "other" }));
+  f.config.enabled = false;
+  await assert.rejects(f.owner.confirm(f.command(fresh.conversionCode)), { code: "ERR_LOYALTY_CONVERSION_UNAVAILABLE" });
+  await assert.rejects(f.owner.quote(f.quoteRequest({ idempotencyKey: "next" })), { code: "ERR_LOYALTY_CONVERSION_UNAVAILABLE" });
+  assert.equal((await f.owner.status(f.command(started.conversionCode))).status, "COMPLETED");
+  assert.equal(f.state.executeCalls, 1);
+  assert(tenants.length > 0 && tenants.every(tenant => tenant === "tenant-a"));
 });

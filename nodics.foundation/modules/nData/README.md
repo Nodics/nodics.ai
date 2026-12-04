@@ -143,7 +143,7 @@ platform governance:
 - `nImport/import` for governed import orchestration, diagnostics, run history, tenant precedence, local/remote staging, and access-policy enforcement;
 - import format modules such as CSV, Excel, JSON, and trusted JavaScript definitions;
 - `nExport/export` for shared export request handling, access-policy application, and fail-closed default export behavior;
-- export format modules such as CSV, Excel, JSON, and trusted JavaScript export processing.
+- the shared CSV/JSON export command, Excel workbook renderer and further format extension slots.
 
 Data movement should always pass through governed pipelines. Do not create one-off scripts that write directly to models just because the source is simple.
 
@@ -197,7 +197,9 @@ Avoid:
 | Governed init, core, sample, local, and remote import lifecycle | [nImport](nImport/README.md) and [import](nImport/import/README.md) | Production-ready capability; remote transport remains guarded |
 | Governed outbound export lifecycle | [nExport](nExport/README.md) and [export](nExport/export/README.md) | Guarded, fail-closed capability |
 | CSV, Excel, JSON, and trusted JavaScript import parsing | Import format modules | Production-ready through shared import lifecycle evidence |
-| CSV, Excel, JSON, and trusted JavaScript export rendering | Export format modules | Placeholder or scaffold until writers and contract tests exist |
+| CSV/JSON artifacts | Shared export engine | Guarded generation through authorized schema reads and Media |
+| Excel workbook bytes | excelExport | Guarded renderer for authorized inputs, separate from command format availability |
+| Additional format and delivery integration | Export extension modules | Requires its own owner implementation and qualification |
 
 ## Operations And Data Governance
 

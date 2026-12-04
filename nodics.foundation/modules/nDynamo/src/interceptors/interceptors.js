@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nDynamo/src/interceptors/interceptors
  * @description Registers nDynamo interceptor wiring for pipeline extension points.
- * @layer interceptors
- * @owner nDynamo
+ * @layer interceptor
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -22,7 +22,7 @@ module.exports = {
         type: 'schema',
         item: 'classConfiguration',
         trigger: 'postSave',
-        active: 'true',
+        active: true,
         index: 0,
         handler: 'DefaultClassConfigurationSaveInterceptorService.removeBody'
     },
@@ -31,7 +31,7 @@ module.exports = {
         type: 'schema',
         item: 'schemaConfiguration',
         trigger: 'preSave',
-        active: 'true',
+        active: true,
         index: 0,
         handler: 'DefaultSchemaConfigurationSaveInterceptorService.checkIfModuleActive'
     },
@@ -40,7 +40,7 @@ module.exports = {
         type: 'schema',
         item: 'schemaConfiguration',
         trigger: 'preSave',
-        active: 'true',
+        active: true,
         index: 0,
         handler: 'DefaultSchemaConfigurationSaveInterceptorService.assignDefaultAccessGroup'
     },
@@ -49,7 +49,7 @@ module.exports = {
         type: 'schema',
         item: 'schemaConfiguration',
         trigger: 'preSave',
-        active: 'true',
+        active: true,
         index: 10,
         handler: 'DefaultSchemaConfigurationSaveInterceptorService.validateTransactionConfiguration'
     },
@@ -58,7 +58,7 @@ module.exports = {
         type: 'schema',
         item: 'routerConfiguration',
         trigger: 'preSave',
-        active: 'true',
+        active: true,
         index: 0,
         handler: 'DefaultRouterConfigurationSaveInterceptorService.checkIfModuleActiveForRouter'
     },
@@ -67,7 +67,7 @@ module.exports = {
         type: 'schema',
         item: 'routerConfiguration',
         trigger: 'preSave',
-        active: 'true',
+        active: true,
         index: 10,
         handler: 'DefaultRouterConfigurationSaveInterceptorService.validateRouterConfiguration'
     }

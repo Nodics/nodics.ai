@@ -10,7 +10,13 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module fulfillmentCore/service/DefaultFulfillmentCoreBackofficeCapabilityService @description Publishes Fulfillment-owned BackOffice operations, shipment, and return-receipt workspaces. @layer service @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/service/DefaultFulfillmentCoreBackofficeCapabilityService
+ * @description Publishes Fulfillment-owned BackOffice operations, shipment, and return-receipt workspaces.
+ * @layer service
+ * @owner fulfillmentCore
+ * @override A later active module can extend DefaultFulfillmentCoreBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers Fulfillment Core as the BackOffice capability provider for fulfillment and shipping workspaces. */
     init: function () {

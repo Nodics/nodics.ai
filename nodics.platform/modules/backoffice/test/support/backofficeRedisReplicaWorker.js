@@ -16,9 +16,11 @@ const liveRedisClientFactory = require(path.join(repositoryRoot,
 
 /**
  * @module backoffice/test/support/backofficeRedisReplicaWorker
- * @description Runs one isolated BackOffice lease-store operation in a separate process for guarded multi-process Redis qualification.
+ * @description Runs one isolated BackOffice lease-store operation in a separate process for guarded
+ *   multi-process Redis qualification.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 
 async function run() {

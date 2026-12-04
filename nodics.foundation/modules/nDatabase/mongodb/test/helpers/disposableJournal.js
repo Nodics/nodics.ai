@@ -14,6 +14,7 @@
 /** @module mongodb/test/disposableJournal
  * @description Owns a unique disposable database and exposes real generated journal initializers over the MongoDB model. No existing database or business collection is selectable.
  * @layer test @owner mongodb
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const { MongoClient } = require("mongodb");
 const crypto = require("node:crypto");

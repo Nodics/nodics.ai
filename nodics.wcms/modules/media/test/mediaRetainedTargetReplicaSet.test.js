@@ -9,7 +9,13 @@
 
  */
 
-/** @module media/test/MediaRetainedTargetReplicaSet @description Opt-in isolated native MongoDB qualification of retained target transactions, CAS and replay. */
+/**
+ * @module media/test/MediaRetainedTargetReplicaSet
+ * @description Opt-in isolated native MongoDB qualification of retained target transactions, CAS and replay.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -62,8 +68,8 @@ test('real local replica set: hidden preparation, atomic receipts, CAS, lost res
         global.CLASSES = { NodicsError: class extends Error {
             constructor(code, message) { super(message || (code instanceof Error ? code.message : code)); this.code = code; }
         } };
-        global.CONFIG = { get: key => key === 'databaseTransactions'
-            ? { enabled: true, failClosed: true, maximumCommitTimeMs: 10000 }
+        global.CONFIG = { get: key => key === 'database'
+            ? { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 10000 } }
             : key === 'media' ? { publication: { versionProviderEnabled: true, runtimeRole: 'ONLINE', maximumAssetBytes: 1000 } } : undefined };
         const storage = { ...local, resolveBasePath: () => root, resolveLocation(request) {
             const storageKey = request.storageKey || request.schemaName + '/' + request.mediaCode;
@@ -88,13 +94,13 @@ test('real local replica set: hidden preparation, atomic receipts, CAS, lost res
             const model = { ...mongoModel, rawSchema: schemas[name], dataBase: wrapper };
             for (const method of ['find', 'countDocuments', 'insertOne', 'findOneAndUpdate']) model[method] = collection[method].bind(collection);
             SERVICE['Default' + name[0].toUpperCase() + name.slice(1) + 'Service'] = {
-                async get(request) { assert.equal(request.tenant, tenant); return model.getItems(request); },
+                async get(request) { assert.equal(request.tenant, tenant); return { ...(await model.getItems(request)), code: 'SUC_FIND_00000' }; },
                 async save(request) {
                     assert.equal(request.tenant, tenant); assert(request.transactionContext);
                     if (name === 'mediaPublicationReceipt' && failReceipt) throw new Error('injected receipt failure');
                     const saved = await model.compareAndSetItem({ ...request, operation: 'create' });
                     if (name === 'mediaPublicationReceipt' && failAfterReceipt) throw new Error('injected failure after receipt write');
-                    return { result: [saved] };
+                    return { code: 'SUC_SAVE_00000', result: saved };
                 },
                 async update(request) {
                     assert.equal(request.tenant, tenant); assert(request.transactionContext);
@@ -229,10 +235,13 @@ test('real local replica set: hidden preparation, atomic receipts, CAS, lost res
             global.NODICS = { getModels: () => ({ mediaModel: model }) };
             SERVICE.DefaultMediaLifecycleCoordinationService = lifecycle;
             SERVICE.DefaultMediaService = {
-                get: request => model[versionedReads.resolveReadMethod({ ...request, schemaModel: model })]({ ...request,
-                    searchOptions: { limit: 10, ...request.searchOptions } }),
+                get: async request => ({ code: 'SUC_FIND_00000', ...await model[versionedReads.resolveReadMethod({ ...request, schemaModel: model })]({ ...request,
+                    searchOptions: { limit: 10, ...request.searchOptions } }) }),
                 update: async request => ({ result: await model.updateVersionedItems(request) }),
-                save: async request => ({ result: await model.saveVersionedItems(request) })
+                save: async request => {
+                    const saved = await model.saveVersionedItems(request);
+                    return { code: 'SUC_SAVE_00000', result: Array.isArray(saved) ? saved[0] : saved };
+                }
             };
             const original = { code: 'writer', versionId: 0, version: 0, name: 'Original', status: 'READY',
                 checksum: 'original-checksum', storageKey: 'original-file', providerCode: 'local', legalHold: false,
@@ -273,12 +282,12 @@ test('real local replica set: hidden preparation, atomic receipts, CAS, lost res
             assert.equal(created.versionId, 0);
             const next = await upload.upload({ ...uploadRequest, versionId: 0, files: [{ ...uploadRequest.files[0], buffer: Buffer.from('upload-next'), sizeBytes: 11 }] });
             assert.equal(next.versionId, 1); assert.notEqual(next.storageKey, created.storageKey);
-            assert.equal((await storage.read(created)).toString(), 'upload-first');
-            assert.equal((await storage.read(next)).toString(), 'upload-next');
+            assert.equal((await storage.read({ ...created, maximumBytes: Buffer.byteLength('upload-first') })).toString(), 'upload-first');
+            assert.equal((await storage.read({ ...next, maximumBytes: Buffer.byteLength('upload-next') })).toString(), 'upload-next');
             await assert.rejects(upload.upload({ ...uploadRequest, versionId: 0 }), /current Media versionId/);
             const delivery = require('../src/service/storage/defaultMediaDeliveryService');
             SERVICE.DefaultMediaStorageProviderRegistryService.resolveImportSource = request => ({ absolutePath: path.join(root, request.storageKey) });
-            const delivering = { ...delivery, policy: () => ({ enabled: true, publicAccessEnabled: true, maximumResults: 2, allowedStatuses: ['READY'] }) };
+            const delivering = { ...delivery, policy: () => ({ ...require('../config/properties').media.delivery, enabled: true, publicAccessEnabled: true, maximumResults: 2, allowedStatuses: ['READY'] }) };
             const configGet = CONFIG.get;
             CONFIG.get = key => key === 'media' ? { publication: { versionProviderEnabled: false } } : configGet(key);
             assert.equal((await delivering.deliver({ ...context, mediaCode: 'upload-writer' })).cacheControl, 'no-store');

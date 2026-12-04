@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module backoffice/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/backofficeDocumentationRelease002SearchMetadataData
+ * @description Preserves historical documentation search entries and their reader-visible content and lifecycle metadata.
+ * @owner backoffice
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description BackOffice documentation 0.0.2 successor; prior released payloads remain immutable. */
 module.exports = {
   "record0": {

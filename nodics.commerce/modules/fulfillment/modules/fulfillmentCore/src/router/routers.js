@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module fulfillmentCore/src/router/routers @description Exposes Fulfillment delivery and return method policy. @layer router @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/src/router/routers
+ * @description Declares customer shipping and return method reads and operational dispatch, receipt and inspection commands.
+ * @layer router
+ * @owner fulfillmentCore
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = { fulfillmentCore: { customer: {
     shippingMethods: { secured: false, publicAccess: true, accessGroups: ['userGroup'], permission: 'commerce.shipping.methods.read', apiExposure: 'commerceCustomer', key: '/shipping/methods', method: 'GET', controller: 'DefaultFulfillmentCustomerController', operation: 'shippingMethods' },
     returnMethods: { secured: false, publicAccess: true, accessGroups: ['userGroup'], permission: 'commerce.return.methods.read', apiExposure: 'commerceCustomer', key: '/returns/methods', method: 'GET', controller: 'DefaultFulfillmentCustomerController', operation: 'returnMethods' }

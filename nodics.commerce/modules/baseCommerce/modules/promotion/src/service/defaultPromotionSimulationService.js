@@ -17,19 +17,42 @@
  * @owner promotion
  * @override Customer modules may extend condition evaluators while retaining non-mutating simulation and reason evidence.
  */
+const decimal = require('../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount');
+const numericFormat = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 21 });
+
 module.exports = {
+    /** Accepts historical finite numeric operands and canonical decimal strings without rounding stored amounts. */
+    operand: function (value) {
+        if (typeof value !== 'number') return value;
+        if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) {
+            throw new Error('An exact decimal representation is required');
+        }
+        return numericFormat.format(value);
+    },
+
+    /** A missing or malformed amount cannot satisfy a monetary eligibility condition. */
+    comparison: function (left, right) {
+        try {
+            const exact = global.SERVICE?.DefaultExactAmountService || decimal;
+            return exact.compare(this.operand(left), this.operand(right));
+        } catch {
+            return undefined;
+        }
+    },
+
     /** Evaluates configured conditions against a bounded commerce context. */
     eligible: function (promotion, context, now) {
+        const service = this || module.exports;
         let conditions = promotion.conditions || {};
         let time = (now || new Date()).getTime();
         if (promotion.status !== 'ACTIVE') return 'INACTIVE';
         if (promotion.validFrom && new Date(promotion.validFrom).getTime() > time) return 'NOT_STARTED';
         if (promotion.validTo && new Date(promotion.validTo).getTime() <= time) return 'EXPIRED';
-        if (conditions.minimumSubtotal !== undefined && Number(context.subtotal) < Number(conditions.minimumSubtotal)) return 'MINIMUM_SUBTOTAL';
+        if (conditions.minimumSubtotal !== undefined && !(service.comparison(context.subtotal, conditions.minimumSubtotal) >= 0)) return 'MINIMUM_SUBTOTAL';
         if (Array.isArray(conditions.customerGroups) && !conditions.customerGroups.includes(context.customerGroup)) return 'CUSTOMER_GROUP';
         if (Array.isArray(conditions.productCodes) && !(context.productCodes || []).some(code => conditions.productCodes.includes(code))) return 'PRODUCT';
         if (conditions.couponRequired === true && !context.couponCode) return 'COUPON_REQUIRED';
-        if (promotion.budget && Number(promotion.budget.spent || 0) >= Number(promotion.budget.limit || 0)) return 'BUDGET_EXHAUSTED';
+        if (promotion.budget && !(service.comparison(promotion.budget.spent === undefined ? '0' : promotion.budget.spent, promotion.budget.limit) < 0)) return 'BUDGET_EXHAUSTED';
         return 'ELIGIBLE';
     },
 

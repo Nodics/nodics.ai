@@ -9,17 +9,17 @@
 
  */
 
+/**
+ * @module dynamo/test/schemaAccessPolicyGovernanceLifecycle.test
+ * @description Tests authoring, preview and governed activation for a schema access policy.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
     get: function (key) {
-        if (key === 'identityGovernance') {
-            return {
-                separationOfDuties: {
-                    requireActor: true
-                }
-            };
-        }
         return 'default';
     }
 };
@@ -55,7 +55,7 @@ global.SERVICE = {
         recordActivation: function (entry) {
             auditEntries.push(entry);
             return Promise.resolve({
-                result: [entry]
+                code: 'SUC_SAVE_00000', result: entry
             });
         },
         resolveRequestedBy: function (request) {
@@ -69,18 +69,18 @@ global.SERVICE = {
         save: function (request) {
             storedRequests[request.model.code] = request.model;
             return Promise.resolve({
-                code: 'SUC_TEST', result: request.model
+                code: 'SUC_SAVE_00000', result: request.model
             });
         },
         update: async function (request) {
             const row = storedRequests[request.query.code];
             const matched = row && Object.entries(request.query).every(([key, value]) => row[key] === value);
             if (matched) storedRequests[row.code] = { ...row, ...structuredClone(request.model) };
-            return { code: 'SUC_TEST', result: { matchedCount: matched ? 1 : 0 } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 } };
         },
         get: function (request) {
             return Promise.resolve({
-                code: 'SUC_TEST',
+                code: 'SUC_FIND_00000',
                 result: storedRequests[request.query.code] ? [storedRequests[request.query.code]] : []
             });
         }
@@ -88,20 +88,20 @@ global.SERVICE = {
     DefaultConfigurationActivationLogService: {
         get: function (request) {
             return Promise.resolve({
-                result: auditEntries.filter(entry => entry.code === request.query.code)
+                code: 'SUC_FIND_00000', result: auditEntries.filter(entry => entry.code === request.query.code)
             });
         }
     },
     DefaultSchemaAccessPolicyService: {
         get: function (request) {
             return Promise.resolve({
-                result: policies[request.query.code] ? [policies[request.query.code]] : []
+                code: 'SUC_FIND_00000', result: policies[request.query.code] ? [policies[request.query.code]] : []
             });
         },
         save: function (request) {
             policies[request.model.code] = request.model;
             return Promise.resolve({
-                result: [request.model]
+                code: 'SUC_SAVE_00000', result: request.model
             });
         }
     }
@@ -136,7 +136,7 @@ activationRequestService.createActivationRequest({
         configuration: proposedPolicy,
         requestReason: 'Govern product cost visibility'
     }
-}).then(success => {
+}).then(async success => {
     assert.strictEqual(success.code, 'SUC_SYS_00000');
     assert.strictEqual(success.data.approvalStatus, 'PENDING');
     assert.strictEqual(success.data.riskLevel, 'HIGH');
@@ -158,7 +158,7 @@ activationRequestService.createActivationRequest({
             approvalReason: 'Approved by data governance'
         }
     });
-}).then(success => {
+}).then(async success => {
     assert.strictEqual(success.data.approvalStatus, 'APPROVED');
     assert.strictEqual(success.data.approvedBy, 'approver');
 
@@ -171,7 +171,7 @@ activationRequestService.createActivationRequest({
             activationRequestCode: 'schemaAccessPolicyRequest1'
         }
     });
-}).then(success => {
+}).then(async success => {
     assert.strictEqual(success.code, 'SUC_SYS_00000');
     assert.strictEqual(policies.productCostPolicy.effect, 'HIDE');
     assert.strictEqual(auditEntries.length, 1);
@@ -190,7 +190,7 @@ activationRequestService.createActivationRequest({
         },
         correlationId: 'schema-access-rollback'
     });
-}).then(success => {
+}).then(async success => {
     assert.strictEqual(success.code, 'SUC_SYS_00000');
     assert.strictEqual(policies.productCostPolicy.effect, 'MASK');
     assert.strictEqual(auditEntries.length, 2);
@@ -198,6 +198,13 @@ activationRequestService.createActivationRequest({
     assert.strictEqual(auditEntries[1].status, 'SUCCESS');
     assert.strictEqual(auditEntries[1].previousSnapshot.effect, 'HIDE');
     assert.strictEqual(auditEntries[1].nextSnapshot.effect, 'MASK');
+    const proposed = { code: 'exactPolicy', permissionCodes: ['review'] };
+    const original = { configuration: proposed, configurationDigest: activationRequestService.createConfigurationDigest(proposed) };
+    SERVICE.DefaultSchemaAccessPolicyService.save = async () => ({
+        code: 'SUC_SAVE_00000', result: { ...proposed, permissionCodes: ['review', 'different'] }
+    });
+    await assert.rejects(() => activationRequestService.activateSchemaAccessPolicyConfiguration({}, original, { tenant: 'default' }), /save was not confirmed/);
+    assert.equal(auditEntries.at(-1).status, 'FAILED');
     console.log('Schema access policy governance lifecycle validated');
 }).catch(error => {
     console.error(error);

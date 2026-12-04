@@ -11,20 +11,32 @@
 
 'use strict';
 
-/** @module discoveryPublication/service/defaultDiscoveryPublicationPlannerService @description Creates generic Discovery publication plans from index configuration and publication policy. @layer service @owner discoveryPublication */
+/**
+ * @module discoveryPublication/service/defaultDiscoveryPublicationPlannerService
+ * @description Creates generic Discovery publication plans from index configuration and publication policy.
+ * @layer service
+ * @owner discoveryPublication
+ * @override A later active module can extend DefaultDiscoveryPublicationPlannerService through the service loader using the same artifact name.
+ */
+const ownerDefaults = require('../../config/properties').discovery.publication;
+
 module.exports = {
     /** Builds a generic publication plan. @param {Object} request Publication request. @returns {Object} Plan. */
     plan: function (request) {
-        let defaults = ((CONFIG.get('discovery') || {}).publication) || {};
-        let policy = request.publicationPolicy || {};
+        const defaults = { ...ownerDefaults, ...CONFIG.get('discovery', request.tenant)?.publication };
+        const policy = request.publicationPolicy || {};
+        const configured = policy.batchSize === undefined ? defaults.defaultBatchSize : policy.batchSize;
+        const batchSize = typeof configured === 'string' && configured.trim() ? Number(configured) : configured;
+        const aliasSwitch = policy.aliasSwitch === undefined ? defaults.aliasSwitchEnabled : policy.aliasSwitch;
+        const rollbackEnabled = policy.rollbackEnabled === undefined ? defaults.rollbackEnabled : policy.rollbackEnabled;
+        if (!Number.isSafeInteger(batchSize) || batchSize < 1 || typeof aliasSwitch !== 'boolean' || typeof rollbackEnabled !== 'boolean')
+            throw new Error('Invalid Discovery publication plan policy');
         return {
             tenant: request.tenant,
             ownerType: request.ownerType,
             indexConfigurationCode: request.indexConfiguration && request.indexConfiguration.code,
             indexName: request.indexConfiguration && request.indexConfiguration.indexName,
-            batchSize: Number(policy.batchSize || defaults.defaultBatchSize || 100),
-            aliasSwitch: policy.aliasSwitch !== undefined ? policy.aliasSwitch : defaults.aliasSwitchEnabled !== false,
-            rollbackEnabled: policy.rollbackEnabled !== undefined ? policy.rollbackEnabled : defaults.rollbackEnabled !== false
+            batchSize, aliasSwitch, rollbackEnabled
         };
     }
 };

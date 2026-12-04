@@ -68,7 +68,7 @@ const capability = {
  * @module nSystem/service/DefaultSystemBackofficeCapabilityService
  * @description Publishes the nSystem-owned Runtime Configuration control-plane workspace for Axis.
  * @layer service
- * @owner nSystem
+ * @owner system
  * @override Projects may contribute additional runtime configuration schemas through their owning modules; the control-plane workspace remains nSystem-owned.
  */
 module.exports = {

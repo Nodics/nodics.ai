@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module axis/test/axisExperienceStudioDocumentation.test
+ * @description Checks the governed Experience Studio article, its related pages and its canonical Axis
+ *   content-pack selection.
+ * @layer test
+ * @owner axis
+ * @override Extend the axis test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

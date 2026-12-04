@@ -11,6 +11,8 @@
 
 const _ = require('lodash');
 const RequireFromString = require('require-from-string');
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind, readPartitionedGeneratedRows } = require('../../../../nDatabase/database/src/utils/utils');
+const { ClassType } = require('../../utils/enums');
 
 const copyrightHeader = '/*\n' +
     '    Nodics - Enterprice Micro-Services Management Framework\n' +
@@ -28,20 +30,47 @@ const copyrightHeader = '/*\n' +
  * @module nodics.foundation/modules/nDynamo/src/service/class/defaultClassConfigurationService
  * @description Implements nDynamo default class configuration service business behavior and extension logic.
  * @layer service
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 let exportedService;
 module.exports = exportedService = {
+    /** Accepts exactly the entity registries declared by the class configuration schema. */
+    validateClassType: function (type) {
+        if (!ClassType.definition.includes(type)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Unsupported class configuration type');
+        }
+    },
+
+    /** Checks the generated database response before any persisted definition is read or applied. */
+    readClassRows: function (answer, tenant, requestedCodes, requireActive) {
+        if (answer?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(answer) ||
+            !Array.isArray(answer.result) || Object.hasOwn(answer, 'data') ||
+            (requestedCodes && !isCompleteGeneratedFind(answer, requestedCodes.length))) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Persisted class read was not confirmed');
+        }
+        const seen = new Set();
+        for (const row of answer.result) {
+            if (!row || (requireActive && row.active !== true) || typeof row.code !== 'string' || !row.code || seen.has(row.code) ||
+                (row.tenant !== undefined && row.tenant !== tenant) ||
+                (requestedCodes && !requestedCodes.includes(row.code))) {
+                throw new CLASSES.NodicsError('ERR_SYS_00001', 'Persisted class read returned an invalid record');
+            }
+            (this.validateClassType || exportedService.validateClassType).call(this, row.type);
+            seen.add(row.code);
+        }
+        return answer.result;
+    },
+
     /** Implements getCopyrightHeader as an overrideable service operation. */
     getCopyrightHeader: function () {
-    return typeof UTILS !== 'undefined' && UTILS.getCopywriteComment ? UTILS.getCopywriteComment() : copyrightHeader;
-},
+        return typeof UTILS !== 'undefined' && UTILS.getCopywriteComment ? UTILS.getCopywriteComment() : copyrightHeader;
+    },
 
     /** Implements createModuleBody as an overrideable service operation. */
     createModuleBody: function (body) {
-    return (this.getCopyrightHeader || exportedService.getCopyrightHeader).call(this, ) + '\n' + 'module' + '.exports = ' + body + ';';
-},
+        return (this.getCopyrightHeader || exportedService.getCopyrightHeader).call(this) + '\n' + 'module' + '.exports = ' + body + ';';
+    },
 
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -80,16 +109,17 @@ module.exports = exportedService = {
     getClass: function (request) {
         return new Promise((resolve, reject) => {
             let className = request.className;
+            const tenant = CONFIG.get('defaultTenant') || 'default';
             SERVICE.DefaultClassConfigurationService.get({
-                tenant: CONFIG.get('defaultTenant') || 'default',
+                tenant, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 },
                 query: {
                     code: className
                 }
             }).then(success => {
                 let classDefinition = 'No data found for class: ' + className;
-                if (success.result && success.result.length > 0 && success.result[0].body) {
-                    classDefinition = success.result[0].body.toString('utf8');
-                    classDefinition = classDefinition.replaceAll('\n', '').replaceAll("\"", "");
+                const rows = (this.readClassRows || exportedService.readClassRows).call(this, success, tenant, [className]);
+                if (rows.length > 0 && rows[0].body) {
+                    classDefinition = rows[0].body.toString('utf8');
                 }
                 resolve(classDefinition);
             }).catch(error => {
@@ -114,9 +144,10 @@ module.exports = exportedService = {
         return new Promise((resolve, reject) => {
             let className = request.className;
             let type = request.type;
-            if (!type || !global[type]) {
+            (this.validateClassType || exportedService.validateClassType).call(this, type);
+            if (!Object.hasOwn(global, type) || !global[type]) {
                 reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Invlid type: ' + type));
-            } else if (!className || !global[type][className.toUpperCaseFirstChar()]) {
+            } else if (typeof className !== 'string' || !className || !Object.hasOwn(global[type], className.toUpperCaseFirstChar())) {
                 reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Invlid className: ' + className));
             } else {
                 var cache = [];
@@ -162,6 +193,7 @@ module.exports = exportedService = {
         return new Promise((resolve, reject) => {
             let className = request.className;
             let type = request.type;
+            (this.validateClassType || exportedService.validateClassType).call(this, type);
             (this.finalizeClass || exportedService.finalizeClass).call(this, className, request.body).then(success => {
                 (this.save || exportedService.save).call(this, {
                     tenant: CONFIG.get('defaultTenant') || 'default',
@@ -199,16 +231,18 @@ module.exports = exportedService = {
     finalizeClass: function (className, body) {
         let byteBody = null;
         return new Promise((resolve, reject) => {
+            const tenant = CONFIG.get('defaultTenant') || 'default';
             SERVICE.DefaultClassConfigurationService.get({
-                tenant: CONFIG.get('defaultTenant') || 'default',
+                tenant, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 },
                 query: {
                     code: className
                 }
             }).then(success => {
-                if (success.result && success.result.length > 0 && success.result[0].body) {
+                const rows = (this.readClassRows || exportedService.readClassRows).call(this, success, tenant, [className]);
+                if (rows.length > 0 && rows[0].body) {
                     let currentClassBody = RequireFromString('module.exports = ' +
                         body.replace(/\\n/gm, '\n').replaceAll("\"", "") + ';');
-                    let mergedClass = _.merge(RequireFromString(success.result[0].body.toString('utf8')), currentClassBody);
+                    let mergedClass = _.merge(RequireFromString(rows[0].body.toString('utf8')), currentClassBody);
                     let finalClassData = JSON.stringify(mergedClass, function (key, value) {
                         if (typeof value === 'function') {
                             return value.toString();
@@ -244,19 +278,23 @@ module.exports = exportedService = {
 
     classUpdateEventHandler: function (request) {
         return new Promise((resolve, reject) => {
-            if (!request.event.data.models || request.event.data.models.length <= 0) {
-                reject(new CLASSES.NodicsError('ERR_SYS_00001', 'ClassName can not be null or empty'));
+            const models = request?.event?.data?.models;
+            if (!Array.isArray(models) || !models.length || models.some(code => typeof code !== 'string' || !code)) {
+                return reject(new CLASSES.NodicsError('ERR_SYS_00001', 'ClassName can not be null or empty'));
             }
+            const tenant = CONFIG.get('defaultTenant') || 'default';
             (this.get || exportedService.get).call(this, {
-                tenant: CONFIG.get('defaultTenant') || 'default',
+                tenant, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: models.length },
                 query: {
+                    active: true,
                     code: {
-                        $in: request.event.data.models
+                        $in: models
                     }
                 }
             }).then(success => {
-                if (success.result && success.result.length > 0) {
-                    success.result.forEach(classData => {
+                const rows = (this.readClassRows || exportedService.readClassRows).call(this, success, tenant, models, true);
+                if (rows.length > 0) {
+                    rows.forEach(classData => {
                         let classObject = RequireFromString(classData.body.toString('utf8'));
                         if (global[classData.type]) {
                             if (global[classData.type][classData.code.toUpperCaseFirstChar()]) {
@@ -300,12 +338,18 @@ module.exports = exportedService = {
                 resolve(true);
                 return;
             }
-            (this.get || exportedService.get).call(this, {
-                tenant: CONFIG.get('defaultTenant') || 'default'
-            }).then(success => {
+            const tenant = CONFIG.get('defaultTenant') || 'default';
+            const pageSize = CONFIG.get('defaultPageSize', tenant);
+            const store = { get: async input => {
+                const page = await this.get(input);
+                (this.readClassRows || exportedService.readClassRows).call(this, page, tenant, undefined, true);
+                return page;
+            } };
+            readPartitionedGeneratedRows(store, { tenant, query: { active: true }, options: { skipItemCache: true } },
+                pageSize).then(rows => {
                 try {
-                    if (success.result && success.result.length > 0) {
-                        success.result.forEach(classModel => {
+                    if (rows.length > 0) {
+                        rows.forEach(classModel => {
                             let classBody = RequireFromString(classModel.body.toString('utf8'));
                             if (global[classModel.type][classModel.code.toUpperCaseFirstChar()]) {
                                 global[classModel.type][classModel.code.toUpperCaseFirstChar()] = _.merge(
@@ -326,59 +370,9 @@ module.exports = exportedService = {
         });
     },
 
-    /**
-
-     * Processes class behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    executeClass: function (request) {
-        return new Promise((resolve, reject) => {
-            if (!request.body.className) {
-                reject(new CLASSES.NodicsError('ERR_SYS_00001', 'ClassName can not be null or empty'));
-            } else if (!request.body.type || !GLOBAL[request.body.type]) {
-                reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Invalid type: ' + request.body.type + ' it should not be null, empty or wrong value'));
-            } else if (!GLOBAL[request.body.type][request.body.className.toUpperCaseFirstChar()]) {
-                reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Class: ' + request.body.className + ' not exist, please validate your request'));
-            } else if (!request.body.operationName || !GLOBAL[request.body.type][request.body.className.toUpperCaseFirstChar()][request.body.operationName]) {
-                reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Operation name: ' + request.body.operationName + ' can not be null or empty'));
-            } else {
-                let entityString = request.body.type + '.' + request.body.className.toUpperCaseFirstChar() + '.' + request.body.operationName;
-                entityString = entityString + '(';
-                if (request.body.params && request.body.params.length > 0) {
-                    for (let counter = 0; counter < request.body.params.length; counter++) {
-                        entityString = entityString + 'request.body.params[' + counter + ']';
-                        if (counter <= request.body.params.length - 1) {
-                            entityString = entityString + ',';
-                        }
-                    }
-                }
-                entityString = entityString + ')';
-                if (request.body.isReturnPromise) {
-                    eval(entityString).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    try {
-                        let response = eval(entityString);
-                        if (!response) response = 'void';
-                        resolve({
-                            message: 'Successfully executed operation: ' + request.body.operationName + ' from class: ' + request.body.className,
-                            response: response
-                        });
-                    } catch (error) {
-                        reject(new CLASSES.NodicsError(error, null, 'ERR_SYS_00000'));
-                    }
-                }
-            }
-        });
+    /** The Framework has no owner-approved operation binding for generic class invocation. */
+    executeClass: function () {
+        return Promise.reject(new CLASSES.NodicsError('ERR_AUTH_00003',
+            'No owner-approved dynamic class operation is available'));
     }
 };

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/participantReadAccess @description Prevents inherited or mutable authority in the Enterprise reader release. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/participantReadAccess
+ * @description Prevents inherited or mutable authority in the Enterprise reader release.
+ * @layer test
+ * @owner digitalCore
+ * @override Verify additional reader authority in the contributing module using its own EXPLICIT releases and exact permissions.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

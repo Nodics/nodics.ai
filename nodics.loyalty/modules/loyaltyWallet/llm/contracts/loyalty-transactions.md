@@ -7,12 +7,13 @@ inside a single awaited callback. It grants no permission or frontend authority.
 
 ## Selection And Scope
 
-The effective `loyalty.transactions.enabled` must be exactly `true` to enable the
-bridge. Missing configuration or any other value preserves legacy pass-through:
-the callback runs directly, without checking provider availability or changing the
-request. That mode makes no atomicity claim. `qualify(request)` is a synchronous,
-read-only admission check for enabled execution; it throws while disabled and never
-starts a transaction, mutates the request or issues a token.
+When inherited `loyalty.transactions.enabled` is null, Wallet selects the exact
+nDatabase transaction policy and registered provider capability. Failure to qualify
+refuses the operation. An explicit Wallet false, or an explicit database disable
+with neutral Wallet selection, retains legacy pass-through for optional operations.
+A caller with no Wallet transaction configuration retains the legacy path.
+`runRequired` and `compose` always require successful qualification.
+`qualify(request)` is synchronous and read-only.
 
 Enabled execution selects `loyalty.transactions.moduleName`, defaulting to the
 stable `loyaltyWallet` capability identity, plus the original request tenant (or
@@ -21,7 +22,7 @@ refuse. Payload fields never select the module, tenant, database or provider.
 The selected owner module must resolve every participating generated model to the
 same canonical database wrapper; sharing a physical database name is insufficient.
 
-`databaseTransactions` must have `enabled: true`, `failClosed: true` and a positive
+`database.transactions` must have `enabled: true`, `failClosed: true` and a positive
 safe integer `maximumCommitTimeMs`. The loader-composed canonical database service
 must expose `capabilities` and `execute`, with effective `multiRecordAtomic: true`
 and `contextPropagation: true` for the exact scope. Refusal happens before work.

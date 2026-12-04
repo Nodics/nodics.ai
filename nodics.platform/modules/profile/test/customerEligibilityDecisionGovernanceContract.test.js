@@ -10,7 +10,15 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/customerEligibilityDecisionGovernanceContract @description Isolated fixtures for private Customer evidence, existing real stamp governance, exact generated acknowledgements and policy fences; all retained records/policies are synthetic test memory, never approved runtime data. @layer test @owner profile */
+/**
+ * @module profile/test/customerEligibilityDecisionGovernanceContract
+ * @description Isolated fixtures for private Customer evidence, existing real stamp governance, exact
+ *   generated acknowledgements and policy fences; all retained records/policies are synthetic test memory,
+ *   never approved runtime data.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/customer/defaultCustomerEligibilityDecisionGovernanceService");
@@ -131,7 +139,7 @@ function fixture() {
         const rows = state.records.filter((row) => matches(row, request.query));
         const wrapper = {
           success: {
-            code: "SUC_DBS_00000",
+            code: "SUC_FIND_00000",
             count: rows.length,
             result: structuredClone(rows),
           },
@@ -146,7 +154,7 @@ function fixture() {
         await owner.prepareCustomerFactsChange(request);
         if (state.failWrite)
           return {
-            code: "SUC_DBS_00000",
+            code: "SUC_UPD_00000",
             result: { acknowledged: true, matchedCount: 0 },
           };
         request.schemaModel = { schemaName: "customer" };
@@ -156,8 +164,8 @@ function fixture() {
           Object.assign(row, structuredClone(request.model.$set));
         await stampGovernance.registerPreparedPrincipalUpdate(request);
         const result = {
-          code: "SUC_DBS_00000",
-          result: { acknowledged: true, matchedCount: rows.length },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: rows.length, modifiedCount: rows.length },
         };
         await owner.completeCustomerFactsChange(request, { success: result });
         return result;
@@ -165,7 +173,7 @@ function fixture() {
     },
     DefaultRuleSetVersionService: {
       get: async () => ({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         count: 1,
         result: [
           {
@@ -287,12 +295,12 @@ test("only exact staged registration result admits inline audit, and public enve
         },
       ];
       return {
-        code: "SUC_DBS_00000",
-        result: structuredClone(f.state.records),
+        code: "SUC_SAVE_00000",
+        result: structuredClone(f.state.records[0]),
       };
     },
   );
-  assert.equal(response.result[0].customerEligibilityDecision, undefined);
+  assert.equal(response.result.customerEligibilityDecision, undefined);
   assert.equal(
     f.state.records[0].customerEligibilityDecision.current.decisionId,
     f.decision.decisionId,
@@ -440,7 +448,7 @@ test("published policy writes fence before/after persistence; unrelated/zero-mat
   await assert.rejects(f.record(f.decision), /CONFLICT/);
   await assert.rejects(f.owner.preparePolicyChange({ ...request }), /CONFLICT/);
   await f.owner.completePolicyChange(request, {
-    success: { code: "SUC_DBS_00000", result: [{ _id: "policy-1" }] },
+    success: { code: "SUC_SAVE_00000", result: { ...request.model, _id: "policy-1" } },
   });
   assert.equal(
     f.state.records[0].customerEligibilityDecision.invalidation.phase,
@@ -456,7 +464,7 @@ test("published policy writes fence before/after persistence; unrelated/zero-mat
   await assert.rejects(
     f.owner.completePolicyChange(next, {
       success: {
-        code: "SUC_DBS_00000",
+        code: "SUC_UPD_00000",
         result: { acknowledged: true, matchedCount: 0 },
       },
     }),
@@ -493,7 +501,7 @@ test("actual Contact revision callback fences typed original Customers, records 
   await f.record(f.decision);
   SERVICE.DefaultTenantService = {
     get: async () => ({
-      code: "SUC_DBS_00000",
+      code: "SUC_FIND_00000",
       count: 1,
       result: [{ _id: "tenant-1", code: "target" }],
     }),
@@ -667,7 +675,7 @@ test("captured canonical fact updates reevaluate by original ID; private audit w
   f.state.records[0].disabled = true;
   await f.owner.completeCustomerFactsChange(request, {
     success: {
-      code: "SUC_DBS_00000",
+      code: "SUC_UPD_00000",
       result: { acknowledged: true, matchedCount: 1 },
     },
   });
@@ -700,7 +708,7 @@ test("first native audit builds issuance from its privately owned new revision, 
         skipItemCache: true,
       });
       return {
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         count: 1,
         result: [
           {
@@ -714,7 +722,7 @@ test("first native audit builds issuance from its privately owned new revision, 
     },
   };
   SERVICE.DefaultUserStateService = {
-    get: async () => ({ code: "SUC_DBS_00000", count: 0, result: [] }),
+    get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }),
   };
   SERVICE.DefaultPrincipalSecurityStampService.validateBindings = async (
     bindings,

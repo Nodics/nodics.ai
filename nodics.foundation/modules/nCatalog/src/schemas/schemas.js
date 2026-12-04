@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nCatalog/src/schemas/schemas
  * @description Defines nCatalog schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nCatalog
+ * @layer schema
+ * @owner catalog
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -39,6 +39,10 @@ module.exports = {
                 }
             },
             definition: {
+                name: {
+                    type: 'string',
+                    description: 'Display name of the catalog in administrative and content authoring views.'
+                },
                 catalogType: {
                     type: 'string',
                     required: true,

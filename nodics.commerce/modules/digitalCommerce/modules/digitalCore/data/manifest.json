@@ -47,7 +47,7 @@
     "giftExpirySchedule": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Inactive gift expiry schedule",
       "description": "Explicit inactive Cron-owned whole-gift expiry and interrupted release recovery; no activation.",
       "owningDomain": "digitalCore",
@@ -65,8 +65,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/jobs/digitalGiftExpiryJobData.js": "035aef998067c4134d2dbca4a2b5e2296e8a15b9c6ec2e6dc4295dcf4f56587e",
-        "init-v001/headers/jobs/digitalGiftExpiryJobHeader.js": "53555262f7cb0195a3e4fcac11372e51f2187b774568a261ea85d646853e3fe7"
+        "init-v001/records/jobs/digitalGiftExpiryJobData.js": "71fffbc5150ddba7d49869828bab721c22531aed71643b75e852dd302ac17a37",
+        "init-v001/headers/jobs/digitalGiftExpiryJobHeader.js": "b137f93ed09ddf8177929dd5364fef399b8fed859a1fec0fe169d3670fc573d3"
       }
     },
     "bundleParticipantPermissions": {
@@ -266,93 +266,6 @@
         }
       ]
     },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "digitalCore",
-      "version": "0.0.4",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 2,
-      "components": 2,
-      "routes": 2,
-      "releaseChecksum": "ff427e2b698f9d92312cf127bcbb3aafaef87d51a9cf0870aea91d17584e5a23",
-      "generatedHashes": {
-        "docs-v001/records/documentation/digitalCoreDocumentationRelease003NodeData.js": "bee395fa1f3b7d21460220136c6c431b75b5aa5e44c00d8bfb48921d52236864",
-        "docs-v001/records/documentation/digitalCoreDocumentationRelease004PageMetadataData.js": "64ce72caa852009e0a4310efb437242313f3395c8e977f1b161c8d465807630b",
-        "docs-v001/records/documentation/digitalCoreDocumentationRelease003SearchMetadataData.js": "4f89fe2a6475fdb9647fabc08ad93d23c79af579e543279dd1205cc04595f948",
-        "docs-v001/records/documentation/digitalCoreDocumentationRelease004ComponentData.js": "c615478e02bc8e45498283622f3f50f0dd82ef8738f1ea01fb2219fe7387157d",
-        "docs-v001/records/documentation/digitalCoreDocumentationRelease003PageData.js": "9f2485cdb58717e2dca9f43db0be0f1f789a4a0a074391e9efeabc26b3585b0e",
-        "docs-v001/records/documentation/digitalCoreDocumentationRelease003RouteData.js": "bf6efa7ab943430ed7d4b9d6e79ff8fe3679d978449ad4524f42b4edd84415fb",
-        "docs-v001/records/documentation/digitalCoreDocumentationRelease004PublicationStateData.js": "4c5cc8beaad209ced073c01f88a914565241c906dd522d744083da1f2482c4c4",
-        "docs-v001/headers/100_digitalCoreDocumentationRelease004ContentPackHeader.js": "dfde019ea15ac3fd80b46ba11f791b87b143bcbe65d5abf6f0b3a1f793884c1e"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ],
-      "referenceCatalogues": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
-        {
-          "manifestPack": "promotion",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.commerce/modules/baseCommerce/modules/promotion/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
-        {
-          "manifestPack": "cart",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
-        {
-          "manifestPack": "fulfillmentCore",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        }
-      ]
-    },
     "participantReadAccess": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
@@ -467,7 +380,7 @@
     "couponReminderWorkflow": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Coupon expiry reminder workflow",
       "description": "Check opted-in fixed-expiry coupon purchases for eligible recipients.",
       "owningDomain": "digitalCore",
@@ -483,7 +396,7 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v001/records/process/digitalCouponExpiryReminderDefinitionData.js": "25a64dae4d20a98a27ad86525d1b3eb55c9844eba5a9188830420a3317ec322a"
+        "init-v001/records/process/digitalCouponExpiryReminderDefinitionData.js": "bb80160d3ca8a9620ba23bfcc5c6fec453fda46bfe2bcc011ce7c25295a82e37"
       },
       "sourceRoot": "init-v001",
       "selectionPolicy": "EXPLICIT",
@@ -495,7 +408,7 @@
     "couponReminderTrigger": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Coupon expiry reminder trigger",
       "description": "Explicit inactive trigger for the Digital reminder workflow.",
       "owningDomain": "digitalCore",
@@ -512,8 +425,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/jobs/digitalCouponExpiryReminderTriggerData.js": "ad8489b1b3e75a8e1c67dddd71f80bee66946d5a13956bac0793953dbb255929",
-        "init-v001/headers/jobs/digitalCouponExpiryReminderTriggerHeader.js": "c0f2e14039b1279e99262e2a535bd0b09aa450438822b866c02db0d83da4978b"
+        "init-v001/records/jobs/digitalCouponExpiryReminderTriggerData.js": "71fe25b46fcf34bc4c38152a4c3e0c634fa33d4c80111213df08bb9bc67bbced",
+        "init-v001/headers/jobs/digitalCouponExpiryReminderTriggerHeader.js": "9035fc2b6c1f320f24d31f8b468dc3aaa313336497a843751228cbfbc258eff4"
       },
       "capability": {
         "code": "digitalCouponReminders",
@@ -523,7 +436,7 @@
     "couponReminderSchedule": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Coupon expiry reminder sweep",
       "description": "Explicit inactive job for the Digital reminder workflow.",
       "owningDomain": "digitalCore",
@@ -540,13 +453,100 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/jobs/digitalCouponExpiryReminderJobData.js": "35eaf24a61af6baacb6ce193c579ed69561e01029845d322c6f4a2153009e295",
-        "init-v001/headers/jobs/digitalCouponExpiryReminderJobHeader.js": "3eff5bd366b5870f1a7f54d2607d6d58d1ecadca78c57d049272ce7aa90f6045"
+        "init-v001/records/jobs/digitalCouponExpiryReminderJobData.js": "269ade47959e4c86b37fd2f946604b9b67eaa2d814d54da09ea25fb5640b15a5",
+        "init-v001/headers/jobs/digitalCouponExpiryReminderJobHeader.js": "76daa6f2925c60778be1ed976f146ca0f2a8e50e9cf52145c941bb15402865d1"
       },
       "capability": {
         "code": "digitalCouponReminders",
         "displayName": "Coupon expiry reminders"
       }
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "digitalCore",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "93c43c78c6a93a2f0c1546764ee9214d67d9541ca4367d40ab39320059d01a1b",
+      "generatedHashes": {
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease003NodeData.js": "23a2f278f0fe03e39487d79e570a5a8a4ab9eec34727de612cfb2ca73a050220",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease005PageMetadataData.js": "b4cef4a706481c1cf8116677546c7c9e47eea5ce7e775c576a6c72caea93664e",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease005SearchMetadataData.js": "0ee1743e1108a3b31e2ac650b21d76a04a3eec84b5fecd8d647e7073d075f614",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease005ComponentData.js": "7ab615b3d0b3d7f84fee46141b951886e96784ed0b261f46708f5f6dae00d6fe",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease003PageData.js": "6489cb3a215322163788dd4d8a53bdf4795127bc422a2450c2ec651fc7f0ff8b",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease003RouteData.js": "1cc5eb70f22fa3425eee67378914cf2749c964f3231b058349f739c5db6ac835",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease005PublicationStateData.js": "041af2f66a88a24faec599c7b2ab9ea8998bc31a52fc03680717021a7fec1608",
+        "docs-v001/headers/100_digitalCoreDocumentationRelease005ContentPackHeader.js": "023164538e8f5f3b71bf249c591d44ce1e4e6cf0ad7502960e7e92a55510c6d7"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ],
+      "referenceCatalogues": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "promotion",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/baseCommerce/modules/promotion/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "cart",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "fulfillmentCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        }
+      ]
     }
   }
 }

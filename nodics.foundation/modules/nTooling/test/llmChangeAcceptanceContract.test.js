@@ -290,7 +290,8 @@ requireClauses('modules/nSetup/llm/standards/module-generation-guide.md', [
     'module.exports = {',
     'Do not revive or copy `nCommon/templates`',
     'Runtime kind comes from `package.json.nodics.kind`',
-    '`activeModules` decides what runs in the current process',
+    'server manifests select process composition',
+    'Effective activation decides what runs in the current process',
     'Before generating or changing a customer project that contains multiple',
     'propose the loading hierarchy first and get explicit developer approval',
     'local to the process and which behavior is reached through',
@@ -311,8 +312,9 @@ requireClauses('modules/nSetup/llm/standards/module-standard.md', [
     'An implemented capability module must remain understandable when only its local',
     'successful, rejected, boundary/scale, failure/recovery, and later-layer',
     'Critical invariants must be enforced by focused tests',
-    'Project topology modules under `envs/`, including environment, server, and node',
-    'use that topology exception to hide reusable framework or business capability'
+    'Customer project, environment, server and node property files directly export',
+    'their declarative overrides. Use existing nConfig bindings for a changed',
+    'The owner of the reusable default is always the module that owns the capability.'
 ]);
 
 requireClauses('modules/nSetup/llm/contracts/documentation-impact-contract.md', [
@@ -433,13 +435,13 @@ requireClauses('modules/nSetup/llm/standards/nodics-structure-matrix.md', [
     '`runtimeModule`',
     '`loadableByNodicsModuleLoader`',
     '`owns`: the explicit ownership list',
-    '`activeModules` belongs in server `config/properties.js`',
+    'The server declares structural process selection in `nodics.activeModules`',
     '`servers.*` endpoint coordinates describe local or remote calls',
     '## Configuration And Activation Matrix',
     '`config/properties.js` is the standard owner for configurable values',
     'Configuration is layered from framework defaults through project, environment',
     '| Provider module | Provider-specific defaults',
-    'Secrets and credentials must be injected through governed secret configuration',
+    'Inject live credentials through the owner’s private launch or governed',
     'Activation, endpoint routing, and provider selection are separate contracts',
     '`activeModules` decides which local modules load into the current process',
     'Tenant/customer context may refine behavior after process startup',
@@ -509,8 +511,9 @@ requireClauses('modules/nSetup/llm/standards/module-standard.md', [
     'Run `npm run structure:audit -- --fail` before adding business logic',
     'fix the owning normalizer or source rule instead of manually',
     'framework defects',
-    'Project topology modules under `envs/`, including environment, server, and node',
-    'use that topology exception to hide reusable framework or business capability'
+    'Customer project, environment, server and node property files directly export',
+    'their declarative overrides. Use existing nConfig bindings for a changed',
+    'The owner of the reusable default is always the module that owns the capability.'
 ]);
 
 console.log('Nodics LLM change acceptance contract validated');

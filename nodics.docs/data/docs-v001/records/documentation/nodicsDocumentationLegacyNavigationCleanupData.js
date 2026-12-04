@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated cleanup marker for retired multi-level documentation navigation records. */
+/**
+ * @module nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationLegacyNavigationCleanupData
+ * @owner nodics.docs
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated cleanup marker for retired multi-level documentation navigation records. */
 module.exports = {
   "record0": {
     "code": "nodicsDocumentationLegacyNavigationCleanup",

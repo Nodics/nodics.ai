@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nExport/export/src/facade/DataExportFacade
  * @description Coordinates facade-level delegation for nExport data export orchestration operations.
  * @layer facade
- * @owner nExport
+ * @owner export
  * @override Project modules may override export orchestration through later active modules while preserving media-owned generated-file delivery.
  */
 module.exports = {

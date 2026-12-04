@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module order/src/service/defaultOrderLifecycleOperationalReadinessService @description Declares Order-owned operational readiness controls for cancellation, return, and refund lifecycle cases. @layer service @owner order */
+/**
+ * @module order/src/service/defaultOrderLifecycleOperationalReadinessService
+ * @description Declares Order-owned operational readiness controls for cancellation, return, and refund lifecycle cases.
+ * @layer service
+ * @owner order
+ * @override A later active module can extend DefaultOrderLifecycleOperationalReadinessService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Returns release-readiness controls for reverse order lifecycle operations. @returns {Object} Readiness controls. */
     contract: function () {
@@ -47,7 +53,7 @@ module.exports = {
     /** Returns missing release gates for a qualification evidence object. @param {Object} evidence Qualification evidence. @returns {Object} Gate result. */
     releaseGateResult: function (evidence) {
         const contract = this.contract();
-        const missing = contract.releaseGates.filter(gate => evidence?.[gate] !== true);
+        const missing = contract.releaseGates.filter(gate => !evidence || !Object.hasOwn(evidence, gate) || evidence[gate] !== true);
         return Object.freeze({ ready: missing.length === 0, missing });
     }
 };

@@ -10,6 +10,8 @@
  */
 
 'use strict';
+const ownerDefaults = require('../../config/properties').inventory;
+
 /**
  * @module inventory/service/DefaultInventoryOpeningContributionService
  * @description Handles immutable opening-intake contributions selected by nImport.
@@ -30,7 +32,7 @@ module.exports = {
             contribution.selectionPolicy !== 'EXPLICIT' || contribution.dataType !== 'sample')
             SERVICE.DefaultInventoryOpeningReceiptService.fail();
         const payload = await SERVICE.DefaultDataReleaseService.readContributionPayload(contribution, 'INVENTORY_OPENING_RECEIPTS', 'inventoryOpening.json');
-        const maximum = CONFIG.get('inventory')?.openingReceipts?.maximumInstructions ?? 1000;
+        const { maximumInstructions: maximum = ownerDefaults.openingReceipts.maximumInstructions } = CONFIG.get('inventory', request.tenant)?.openingReceipts || {};
         if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 10000 ||
             !payload || Object.keys(payload).sort().join(',') !== 'contractVersion,receipts' || payload.contractVersion !== 1 ||
             !Array.isArray(payload.receipts) || !payload.receipts.length || payload.receipts.length > maximum ||

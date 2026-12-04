@@ -16,7 +16,13 @@ const test = require('node:test');
 const routers = require('../src/router/routers');
 const service = require('../src/service/defaultPricingPublicationService');
 
-/** @module pricing/test/pricingPublicationContract @description Keeps the secured legacy transport fail-closed until nPublish qualification. @layer test @owner pricing */
+/**
+ * @module pricing/test/pricingPublicationContract
+ * @description Keeps the secured legacy transport fail-closed until nPublish qualification.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 test('Pricing legacy transport remains secured and rejects before writes', async () => {
     const route = routers.pricing.operator.restoreOperational;
     assert.equal(route.apiExposure, 'commercePublicationIngestion');

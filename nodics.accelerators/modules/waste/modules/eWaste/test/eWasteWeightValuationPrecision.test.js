@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteWeightValuationPrecision @description Exact decimal, original evidence and quantity regressions with independent policy. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteWeightValuationPrecision @description Exact decimal, original evidence and quantity regressions with independent policy. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const domain = require("../src/service/defaultEWasteWeightRewardValuationService");
@@ -82,4 +84,14 @@ test("unknown physical input never becomes a fabricated weight or reward", () =>
   assert.equal(result.weightKg, 0);
   assert.equal(result.weightSource, "UNAVAILABLE");
   assert.equal(result.rewards[0].amount, "0.00");
+});
+
+test("illustrative valuation reads decimal range endpoints numerically and never projects unconfirmed amounts", () => {
+  const assess = (weightEstimate, quantity) => valuation.assess({ asset: { metadata: { facts: { weightEstimate, quantity } } } });
+  const range = { min: "1", max: "3", unit: "KG" };
+  assert.equal(assess(range, 2).rewards[0].amount, "40.00");
+  for (const [input, count] of [[{ ...range, max: "0.2" }, 1], [{ ...range, unit: "LB" }, 1],
+    [{ min: 1 }, 1], [{ min: true, max: 2 }, 1], [range, 0], [range, 1.5], [{ min: 1e308, max: 1e308 }, 1]]) {
+    assert.throws(() => assess(input, count), { code: "ERR_WASTE_INPUT_INVALID" });
+  }
 });

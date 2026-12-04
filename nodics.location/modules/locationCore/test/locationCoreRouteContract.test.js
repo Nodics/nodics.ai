@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module locationCore/test/locationCoreRouteContract.test
+ * @description Checks the routes declared by Location Core and their registered operations.
+ * @layer test
+ * @owner locationCore
+ * @override Extend the locationCore test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');

@@ -44,10 +44,13 @@ Project overlay example:
 - Reward, map, vendor, recycler, and logistics behavior must remain in
   project-owned modules or integrations and reference Waste records only by
   source reference or code.
-- Coupon purchase should consume or reserve wallet rewards through
-  Loyalty/Wallet, transfer carbon credits according to policy, and create a
-  Promotion/Coupon-owned customer coupon entitlement. Waste should only provide
-  the approved asset, evidence, impact origin, and policy references.
+- For Circa storefront purchases, use the [common Cart and Checkout
+  flow](../../modules/eWaste/llm/contracts/common-bundle-commerce.md).
+  Promotion owns the coupon unit and Digital owns the buyer's entitlement.
+  Loyalty settles the reward portion when required by the original offer.
+- The generic Waste asset redemption service has a separate settlement contract.
+  It emits a Promotion entitlement request and records the original owner
+  reference on completion. It does not issue the coupon or maintain the wallet.
 
 Layer order:
 
@@ -58,14 +61,12 @@ Layer order:
    data.
 4. Partner projects contribute later-loaded project data and integrations.
 
-Reference implementation:
+Reference implementation
 
-- `eWaste:core-reference` is the first scenario accelerator data release.
-- `kickoffWaste:project-reference` is the Kickoff project overlay release.
-- The current Nodics data importer supports `init`, `core`, and `sample`
-  release data types, so the Kickoff overlay is installed through a `core`
-  source root while remaining project-owned by module name, layer kind,
-  release code, manifest section, and contribution policy.
-- Runtime profiles should install scenario accelerator releases first and
-  project overlay releases second, so intentional project overrides win by
-  code without editing accelerator data.
+- The eWaste manifest declares the scenario presets in `eWaste:core-reference`.
+- Kickoff’s `circa.ewaste` manifest declares its Waste Sample sections, including
+  `waste` and `waste-policy`. The reviewed setup selects the required sections.
+  nImport validates the source manifest, destination and prerequisites before adoption.
+- The isolated `partnerWasteOverlay:project-reference` fixture in
+  `test/wasteProjectOverlayContract.test.js` verifies that a later partner
+  contribution can add a code or explicitly override an earlier preset.

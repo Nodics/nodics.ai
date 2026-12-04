@@ -14,6 +14,7 @@
  * @description Verifies the Contact Submission ownership and implementation boundary.
  * @layer test
  * @owner contactSubmission
+ * @override Extend the contactSubmission test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const fs = require('fs');

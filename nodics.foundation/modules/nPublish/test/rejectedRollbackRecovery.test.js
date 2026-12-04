@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module publish/test/rejectedRollbackRecovery.test
+ * @description Covers the case “failed legacy rollback requires fresh owner rejection proof and never activates”.
+ * @layer test
+ * @owner publish
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test=require('node:test');const assert=require('node:assert/strict');const definition=require('../src/service/defaultPublicationLifecycleService');
 class NodicsError extends Error{constructor(code){super(code);this.code=code;}};global.CLASSES={NodicsError};
 test('failed legacy rollback requires fresh owner rejection proof and never activates',async()=>{

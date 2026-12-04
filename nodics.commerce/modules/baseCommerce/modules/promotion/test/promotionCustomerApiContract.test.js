@@ -14,7 +14,13 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-/** @module promotion/test/promotionCustomerApiContract @description Verifies customer promotion preview and apply contracts. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionCustomerApiContract
+ * @description Verifies customer promotion preview and apply contracts.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 
 const routers = require('../src/router/routers');
 const controller = require('../src/controller/defaultPromotionController');
@@ -79,7 +85,7 @@ function installGlobals() {
             get: async (request) => {
                 promotionRequests.push(request);
                 return {
-                    code: 'SUC_READ',
+                    code: 'SUC_FIND_00000',
                     result: promotions.filter(
                         (item) =>
                             item.tenant === request.query.tenant &&
@@ -107,14 +113,14 @@ function installGlobals() {
                 );
                 if (index >= 0) promotions[index] = request.model;
                 if (!request.query.budgetAdmission) return { result: request.model };
-                return { code: 'SUC_UPDATE', result: {
+                return { code: 'SUC_UPD_00000', result: {
                     acknowledged: true, matchedCount: index >= 0 ? 1 : 0, modifiedCount: index >= 0 ? 1 : 0,
                 } };
             },
         },
         DefaultCouponService: {
             get: async (request) => ({
-                code: 'SUC_READ',
+                code: 'SUC_FIND_00000',
                 result: coupons.filter(
                     (item) =>
                         item.tenant === request.query.tenant &&
@@ -154,10 +160,10 @@ function installGlobals() {
                     for (const key of Object.keys(request.model.$unset || {})) delete coupons[index][key];
                 }
                 return {
-                    code: 'SUC_UPDATE',
+                    code: 'SUC_UPD_00000',
                     result: {
                         acknowledged: true,
-                        matchedCount: index >= 0 ? 1 : 0,
+                        matchedCount: index >= 0 ? 1 : 0, modifiedCount: index >= 0 ? 1 : 0,
                     },
                 };
             },
@@ -168,6 +174,7 @@ function installGlobals() {
                 return { result: request.model };
             },
             get: async (request) => ({
+                code: 'SUC_FIND_00000',
                 result: couponBatches.filter(
                     (item) =>
                         item.tenant === request.query.tenant &&
@@ -219,7 +226,7 @@ function installGlobals() {
                 return { result: request.model };
             },
             get: async (request) => ({
-                code: 'SUC_READ',
+                code: 'SUC_FIND_00000',
                 result: redemptions.filter(
                     (item) =>
                         item.tenant === request.query.tenant &&
@@ -251,19 +258,26 @@ function scopedPreview(t) {
         if (previous === undefined) delete global.CONFIG;
         else global.CONFIG = previous;
     });
+    const ownerProperties = require('../config/properties');
     global.CONFIG = {
-        get: (key) =>
-            key === 'promotion'
-                ? {
-                      publication: {
-                          delivery: {
-                              enabled: true,
-                              storeCodes: ['selectedStore'],
-                              rootCodes: ['retainedPromotion'],
-                          },
-                      },
-                  }
-                : {},
+        get: (key) => key === 'runtimeRole' ? { publication: 'OPERATIONAL' } : ownerProperties[key],
+    };
+    SERVICE.DefaultModuleService = { isLocalModuleActive: (name) => ['promotion', 'publish'].includes(name) };
+    const delivery = require('../../../../../../nodics.foundation/modules/nPublish/src/service/defaultPublicationDeliverySelectionService');
+    SERVICE.DefaultPublicationDeliverySelectionService = {
+        ...delivery,
+        read: async (tenant, moduleName) => {
+            assert.equal(moduleName, 'promotion');
+            if (tenant !== 'default') return null;
+            return { status: 'ACTIVE', revision: 1, stores: [{ status: 'ACTIVE', storeCode: 'selectedStore',
+                enterpriseCode: 'default', rootCodes: ['retainedPromotion'] }] };
+        },
+        confirmStore: async (scope, moduleName, entry) => {
+            assert.equal(moduleName, 'promotion');
+            assert.equal(scope.tenant, 'default');
+            assert.equal(entry.storeCode, 'selectedStore');
+            assert.equal(entry.enterpriseCode, 'default');
+        },
     };
     const calls = [];
     global.SERVICE.DefaultPromotionPublicationService = Object.assign(
@@ -378,23 +392,16 @@ test('Activated Promotion customer reads reject missing or conflicting scope bef
     assert.equal(promotionRequests.length, 0);
 });
 
-test('Public Promotion preview preserves unselected and missing Store legacy reads', async (t) => {
+test('Adopted rollout preserves an explicit unselected Store and rejects a missing Store', async (t) => {
     const calls = scopedPreview(t);
-    for (const storeCode of ['anotherStore', undefined]) {
-        const result = await controller.preview({
-            authData: { tenant: 'default', loginId: 'customer-1' },
-            httpRequest: {
-                body: {
-                    ...(storeCode === undefined ? {} : { storeCode }),
-                    subtotal: '129.00',
-                    currency: 'USD',
-                },
-            },
-        });
-        assert.equal(result.data.selected[0].code, 'welcome10');
-    }
+    const preview = (storeCode) => controller.preview({
+        authData: { tenant: 'default', loginId: 'customer-1' },
+        httpRequest: { body: { storeCode, subtotal: '129.00', currency: 'USD' } },
+    });
+    assert.equal((await preview('anotherStore')).data.selected[0].code, 'welcome10');
+    await assert.rejects(preview(undefined), /Publication delivery policy is unavailable/);
     assert.equal(calls.length, 0);
-    assert.equal(promotionRequests.length, 2);
+    assert.equal(promotionRequests.length, 1);
 });
 
 test('Public Promotion preview rejects malformed or conflicting Store before policy reads', async (t) => {
@@ -1186,7 +1193,7 @@ test('Promotion coupon reservation rejects an unconfirmed optimistic update', as
                     sku: 'COUPON-SKU',
                 },
             }),
-        /persistence was not confirmed/,
+        /lost its revision/,
     );
 });
 
@@ -1209,7 +1216,7 @@ test('Promotion coupon reservation returns concrete fallback model when generate
     SERVICE.DefaultCouponService.update = async (request) => {
         coupons[0] = request.model;
         return {
-            code: 'SUC_UPDATE',
+            code: 'SUC_UPD_00000',
             result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         };
     };
@@ -1561,4 +1568,12 @@ test('POS coupon claim and redemption enforce campaign expiry and immutable targ
         redeemed.revision,
     );
     assert.equal(coupons[0].usedCount, 1);
+});
+
+test('customer and reversal facades require the original signed partition and customer identity', async () => {
+  assert.throws(() => facade.applyContext({ tenant: 'default', ownerId: 'unsigned', authData: {} }), /Authenticated/);
+  assert.throws(() => facade.applyContext({ ownerId: 'unsigned', authData: { tenant: 'default' } }), /Authenticated/);
+  assert.throws(() => facade.applyContext({ tenantCode: 'other', authData: { tenant: 'default', loginId: 'customer' } }), /Authenticated/);
+  assert.throws(() => facade.reverse({ tenant: 'other', authData: { tenant: 'default' } }), /Authenticated/);
+  assert.throws(() => facade.reverse({ tenant: 'default', authData: {} }), /Authenticated/);
 });

@@ -9,7 +9,13 @@
 
  */
 
-/** @module tax/test/taxPublicationPolicyBoundary @description Tests policy-only capture and pre-write rejection of unqualified publication transport. @layer test @owner tax */
+/**
+ * @module tax/test/taxPublicationPolicyBoundary
+ * @description Tests policy-only capture and pre-write rejection of unqualified publication transport.
+ * @layer test
+ * @owner tax
+ * @override Extend the tax test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

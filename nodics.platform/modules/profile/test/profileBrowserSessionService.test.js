@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module profile/test/profileBrowserSessionService.test
+ * @description Checks cookie and origin policy across supported requests and the effective Profile session
+ *   configuration.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 
 let removed;
@@ -92,7 +101,7 @@ const service = require('../src/service/authentication/defaultBrowserSessionServ
 function request(headers) {
     let responseHeaders = {};
     return {
-        httpRequest: { headers },
+        httpRequest: { headers, protocol: 'http', hostname: 'localhost', socket: { remoteAddress: '127.0.0.1' } },
         httpResponse: {
             setHeader: (name, value) => {
                 responseHeaders[name] = value;
@@ -136,6 +145,18 @@ function request(headers) {
     assert.throws(() => service.validateOrigin(publicHttp, service.config(publicHttp)), /HTTPS origin/);
     const deniedHttps = request({ origin: 'https://untrusted.example.com' });
     assert.throws(() => service.validateOrigin(deniedHttps, service.config(deniedHttps)), /origin is not allowed/);
+    for (const transport of [
+        { protocol: 'https', secure: true }, { protocol: 'https' },
+        { socket: { encrypted: true, remoteAddress: '127.0.0.1' } },
+        { hostname: 'receiver.example.test' }, { socket: { remoteAddress: '192.0.2.1' } }, { socket: undefined },
+    ]) {
+        const attempted = request({ origin: 'http://localhost:3600' });
+        Object.assign(attempted.httpRequest, transport);
+        assert.equal(service.config(attempted).secure, true);
+        assert.throws(() => service.validateOrigin(attempted, service.config(attempted)), /HTTPS origin/);
+        assert.throws(() => service.validateOrigin(attempted, {secure: false}), /loopback HTTP/);
+        assert.equal(attempted.responseHeaders['Set-Cookie'], undefined);
+    }
     mixedPolicy.allowInsecureLoopback = false;
     const localDenied = request({ origin: 'http://localhost:3600' });
     assert.throws(() => service.validateOrigin(localDenied, service.config(localDenied)), /HTTPS origin/);

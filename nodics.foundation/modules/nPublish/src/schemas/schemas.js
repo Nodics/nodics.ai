@@ -13,11 +13,24 @@
  * @module nPublish/schemas/schemas
  * @description Reserved schema contribution for publish/version promotion models.
  * @layer schema
- * @owner nPublish
+ * @owner publish
  * @override Project modules may add later schemas for customer publishing governance.
  */
 module.exports = {
     publish: {
+        publicationDeliveryPolicy: {
+            super: 'base', model: true, isVersionedEnabled: false,
+            service: { enabled: true }, router: { enabled: false },
+            cache: { enabled: false }, event: { enabled: false }, search: { enabled: false },
+            backoffice: { mutationMode: 'READ_ONLY', operations: [] },
+            definition: {
+                ownerModule: { type: 'string', required: true, description: 'Registered delivery policy owner' },
+                status: { type: 'string', required: true, enum: ['DRAFT', 'ACTIVE'], description: 'Independent delivery rollout approval state' },
+                revision: { type: 'int', required: true, default: 0, description: 'Owner-controlled compare-and-set revision' },
+                stores: { type: 'array', required: true, description: 'Exact Store admissions and retained revocations' },
+                approval: { type: 'object', required: false, description: 'Last confirmed tenant operator and approved revision identity' },
+            },
+        },
         publicationRequest: {
             backoffice: { mutationMode: 'READ_ONLY', operations: ['search', 'read'] },
             super: 'base',
@@ -164,5 +177,14 @@ module.exports = {
 };
 
 // Model-purpose presentation belongs to this schema owner; it grants no operations.
+module.exports.publish.publishRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    runtimeReceiverApprovalScopes: {
+        runtimeEnterprises: ['publish', 'approvalWorkflow', 'runtimeEnterpriseScope', 'enterpriseCodes'],
+    },
+};
+
 module.exports.publish.publicationRequest.backoffice = Object.assign({ description: "Publication requests with their current approval and execution evidence. Use the owning publication commands to change lifecycle state." }, module.exports.publish.publicationRequest.backoffice);
 module.exports.publish.publicationAudit.backoffice = Object.assign({ description: "Retained publication transition history. Audit rows are evidence, not publication commands." }, module.exports.publish.publicationAudit.backoffice);

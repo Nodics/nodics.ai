@@ -11,17 +11,12 @@
 
 "use strict";
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 /** @module pricing/service/defaultNegotiatedPriceService @description Issues immutable negotiated prices from trusted Commerce decisions and enforces buyer, product, quantity, currency, cart, expiry and order bindings during calculation and checkout. @layer service @owner pricing @override Later Pricing implementations may extend eligibility, but callers cannot supply an executable policy or substitute an amount. */
 module.exports = {
   /** Normalizes generated read/write envelopes without manufacturing successful persistence. */
   records: function (response) {
-    let value = response;
-    for (let n = 0; n < 6 && value && !Array.isArray(value); n++) {
-      if (value.result !== undefined) value = value.result;
-      else if (value.data !== undefined) value = value.data;
-      else break;
-    }
-    return !value ? [] : Array.isArray(value) ? value : [value];
+    return UTILS.confirmedGeneratedFindRows(response);
   },
   /** Rejects invalid quote use with a stable Pricing error. */
   fail: function (message) {
@@ -29,7 +24,7 @@ module.exports = {
   },
   /** Creates trusted owner persistence context after the caller's Commerce authorization. */
   context: function (request) {
-    if (!request.tenant || !request.enterpriseCode)
+    if (!request.tenant || !request.enterpriseCode || request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant)
       this.fail("Trusted quote business context is required");
     return {
       tenant: request.tenant,
@@ -48,13 +43,19 @@ module.exports = {
   },
   /** Reads one quote strictly within its enterprise; no customer query can select another scope. */
   read: async function (request, code) {
+    if (typeof code !== "string" || !code.trim()) this.fail("An exact private quote reference is required");
     const result = await SERVICE.DefaultPriceQuoteService.get(
       Object.assign(this.context(request), {
         query: { code, enterpriseCode: request.enterpriseCode },
-        searchOptions: { pageSize: 1, pageNumber: 1 },
+        searchOptions: { pageSize: 2, pageNumber: 1 },
       }),
     );
-    return this.records(result)[0];
+    const rows = this.records(result);
+    const page = result?.data ?? result;
+    if (rows.length > 1 || [page?.count, page?.total].some(total => total !== undefined && total !== rows.length) ||
+        rows.some(row => row?.code !== code || row.enterpriseCode !== request.enterpriseCode ||
+            (row.tenant !== undefined && row.tenant !== request.tenant))) this.fail("Private quote read was unconfirmed");
+    return rows[0];
   },
   /** Issues one immutable quote from an already accepted server-side negotiation; this service has no public issuance route. */
   issue: async function (request, terms) {
@@ -87,7 +88,7 @@ module.exports = {
     )
       this.fail("Quote amount, quantity or expiry is invalid");
     const model = {
-      ...terms,
+      ...structuredClone(terms),
       enterpriseCode: request.enterpriseCode,
       unitAmount: exact.normalize(terms.unitAmount),
       quantity: exact.normalize(terms.quantity),
@@ -96,33 +97,25 @@ module.exports = {
       .createHash("sha256")
       .update(JSON.stringify(model))
       .digest("hex");
-    let existing = await this.read(request, model.code);
-    if (existing) {
-      if (existing.commandHash !== hash)
-        this.fail("Quote reference belongs to different terms");
+    const confirm = existing => {
+      if (!existing || existing.commandHash !== hash || existing.status !== "ACTIVE" || existing.active === false ||
+          Object.entries(model).some(([key, value]) => key === 'expiresAt'
+            ? Date.parse(existing.expiresAt) !== Date.parse(value) : !isDeepStrictEqual(existing[key], value)))
+        this.fail("Quote reference belongs to different terms or is inactive");
       return existing;
-    }
+    };
+    const existing = await this.read(request, model.code);
+    if (existing) return confirm(existing);
+    const context = this.context(request);
     try {
-      await SERVICE.DefaultPriceQuoteService.save(
-        Object.assign(this.context(request), {
-          model: {
-            ...model,
-            commandHash: hash,
-            status: "ACTIVE",
-            revision: 0,
-            active: true,
-          },
-        }),
-      );
+      await SERVICE.DefaultPriceQuoteService.save({ ...context, options: { ...context.options, insertOnly: true },
+        model: { ...structuredClone(model), commandHash: hash, status: "ACTIVE", revision: 0, active: true } });
     } catch (error) {
-      existing = await this.read(request, model.code);
-      if (!existing) throw error;
-      if (existing.commandHash !== hash)
-        this.fail("Quote reference belongs to different terms");
+      const retained = await this.read(request, model.code);
+      if (!retained) throw error;
+      return confirm(retained);
     }
-    const persisted = existing || (await this.read(request, model.code));
-    if (!persisted) this.fail("Negotiated quote could not be persisted");
-    return persisted;
+    return confirm(await this.read(request, model.code));
   },
   /** Resolves a private quote only for the exact authenticated cart and unit it was issued for. */
   resolve: async function (request) {
@@ -130,7 +123,7 @@ module.exports = {
       exact = SERVICE.DefaultExactAmountService;
     if (
       !quote ||
-      quote.status !== "ACTIVE" ||
+      quote.status !== "ACTIVE" || quote.active === false || !Number.isFinite(Date.parse(quote.expiresAt)) ||
       Date.parse(quote.expiresAt) <= Date.now()
     )
       this.fail("Negotiated price is unavailable or expired");

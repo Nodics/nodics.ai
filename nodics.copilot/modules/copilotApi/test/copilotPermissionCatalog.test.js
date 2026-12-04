@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotApi/test/copilotPermissionCatalog
- * @description Requires every declared Copilot route grant to be assignable through Profile's canonical permission catalogue.
- * @layer test @owner copilotApi
+/**
+ * @module copilotApi/test/copilotPermissionCatalog
+ * @description Requires every declared Copilot route grant to be assignable through Profile's canonical
+ *   permission catalogue.
+ * @layer test
+ * @owner copilotApi
+ * @override Extend the copilotApi test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteBackofficeContributionContract @description Proves separate navigation ownership and registration/authorization withdrawal across module boundaries. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteBackofficeContributionContract @description Proves separate navigation ownership and registration/authorization withdrawal across module boundaries. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

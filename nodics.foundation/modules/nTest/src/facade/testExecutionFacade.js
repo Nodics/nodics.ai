@@ -45,22 +45,22 @@ module.exports = {
      * Delegates unit test execution to `TestExecutionService`.
      *
      * @param {Object} input Test execution input containing tenant and enterprise context.
-     * @param {Function} callback Node-style completion callback.
-     * @returns {void}
+     * @param {Function} [callback] Node-style completion callback.
+     * @returns {Promise} Original execution or callback completion.
      */
     runUTest: function (input, callback) {
-        SERVICE.TestExecutionService.runUTest(input, callback);
+        return SERVICE.TestExecutionService.runUTest(input, callback);
     },
 
     /**
      * Delegates Nodics integration test execution to `TestExecutionService`.
      *
      * @param {Object} input Test execution input containing tenant and enterprise context.
-     * @param {Function} callback Node-style completion callback.
-     * @returns {void}
+     * @param {Function} [callback] Node-style completion callback.
+     * @returns {Promise} Original execution or callback completion.
      */
     runNTest: function (input, callback) {
-        SERVICE.TestExecutionService.runNTest(input, callback);
+        return SERVICE.TestExecutionService.runNTest(input, callback);
     }
 
 };

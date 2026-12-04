@@ -13,7 +13,7 @@
  * @module locationMap/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for locationMap.
  * @layer config
- * @owner generated
+ * @owner locationMap
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nSearch/search/src/service/provider/defaultSearchValueProviderHandlerService
  * @description Implements nSearch default search value provider handler service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

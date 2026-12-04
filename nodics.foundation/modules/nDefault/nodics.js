@@ -13,7 +13,7 @@
  * @module nDefault/module/nodics
  * @description Default module lifecycle entrypoint used as a minimal framework baseline.
  * @layer module
- * @owner nDefault
+ * @owner default
  * @override Later modules provide concrete capabilities while nDefault remains a stable fallback.
  */
 module.exports = {

@@ -11,13 +11,19 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module cronjob/test/cronJobScheduleLifecycle @description Tests actor-bound CAS activation, runtime evidence and no-replay recovery. @layer test @owner cronjob */
+/**
+ * @module cronjob/test/cronJobScheduleLifecycle
+ * @description Tests actor-bound CAS activation, runtime evidence and no-replay recovery.
+ * @layer test
+ * @owner cronjob
+ * @override Extend the cronjob test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
 const drafts = require("../src/service/cronjob/defaultCronJobScheduleDraftService");
 const lifecycle = require("../src/service/cronjob/defaultCronJobScheduleLifecycleService");
-let config, row, calls, lose, runtime;
+let config, row, targets, calls, lose, runtime;
 const request = (body) => ({
   tenant: "tenant",
   authData: {
@@ -30,7 +36,7 @@ const request = (body) => ({
   },
   body,
 });
-beforeEach(() => {
+beforeEach(async () => {
   calls = [];
   lose = false;
   global.CLASSES = { CronJobError: class extends Error {} };
@@ -39,20 +45,18 @@ beforeEach(() => {
     scheduleDrafts: {
       enabled: true,
       activationEnabled: true,
-      targets: [
-        {
-          tenantCode: "tenant",
-          enterpriseCode: "enterprise",
-          code: "docs",
-          label: "Documents",
-          runOnNode: "automation",
-          triggerCode: "refreshDocs",
-          expressions: ["0 0 * * * *"],
-          context: {},
-        },
-      ],
     },
   };
+  targets = [
+    {
+      code: "docs",
+      label: "Documents",
+      runOnNode: "automation",
+      triggerCode: "refreshDocs",
+      expressions: ["0 0 * * * *"],
+      context: {},
+    },
+  ];
   global.CONFIG = { get: (key) => (key === "nodeId" ? "automation" : config) };
   runtime = {
     jobPool: {},
@@ -97,6 +101,9 @@ beforeEach(() => {
   };
   global.SERVICE = {
     DefaultCronJobScheduleDraftService: drafts,
+    DefaultCronJobScheduleTargetService: {
+      list: async () => targets.map((target) => drafts.normalizeTarget(target)),
+    },
     DefaultCronJobRuntimeService: runtime,
     DefaultSecuredRequestPipelineService: {
       getGrantedPermissions: (r) => r.authData.permissions,
@@ -115,7 +122,7 @@ beforeEach(() => {
     DefaultCronJobService: {
       assertOperational: async () => ({}),
       get: async () => ({
-        code: "SUC_JOB_00000",
+        code: "SUC_FIND_00000",
         result: row ? [structuredClone(row)] : [],
       }),
       update: async (r) => {
@@ -124,20 +131,20 @@ beforeEach(() => {
         );
         if (matched) Object.assign(row, structuredClone(r.model));
         return {
-          code: "SUC_JOB_00000",
-          result: { matchedCount: matched ? 1 : 0 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 },
         };
       },
     },
   };
-  row = drafts.review(
+  row = (await drafts.review(
     request({
       code: "docsJob",
       name: "Documentation refresh",
       targetCode: "docs",
       expression: "0 0 * * * *",
     }),
-  ).model;
+  )).model;
 });
 /** Builds a reviewed command without changing business state. */
 async function command(intent = "ACTIVATE", revision = 0) {
@@ -259,9 +266,9 @@ test("denies gate, actor, scope, changed target/version and extra body before ac
   await assert.rejects(
     lifecycle.execute({ ...start, body: { ...start.body, handler: "other" } }),
   );
-  config.scheduleDrafts.targets[0].context.changed = true;
+  targets[0].context.changed = true;
   await assert.rejects(lifecycle.execute(start));
-  delete config.scheduleDrafts.targets[0].context.changed;
+  delete targets[0].context.changed;
   SERVICE.DefaultProcessRuntimeLifecycleService.inspectScheduleTrigger =
     async () => ({ version: 2 });
   await assert.rejects(lifecycle.execute(start));

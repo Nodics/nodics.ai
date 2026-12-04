@@ -10,7 +10,8 @@
  */
 /** @module nRouter/test/platformAdministratorAccess
  * @description Tests the real Rules route and independent group/token boundaries for explicit human Platform full access.
- * @owner nRouter @layer test
+ * @owner router @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the router owner checks.
  */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");

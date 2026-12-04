@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nToken/src/utils/enums
  * @description Provides shared nToken utility exports for enums.
- * @layer utils
- * @owner nToken
+ * @layer config
+ * @owner token
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

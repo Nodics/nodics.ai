@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module order/test/orderParticipantFinalSale @description Actual participant route/controller/facade, Profile resolver, owned Order reads and Digital finality; generated persistence and Profile transport are read-only fixtures. @owner order */
+/**
+ * @module order/test/orderParticipantFinalSale
+ * @description Actual participant route/controller/facade, Profile resolver, owned Order reads and Digital
+ *   finality; generated persistence and Profile transport are read-only fixtures.
+ * @layer test
+ * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const routes = require('../src/router/routers').order.customer;
 const controller = require('../src/controller/defaultOrderLifecycleController');
@@ -38,7 +45,7 @@ function fixture(t, customer = false) {
     permissions: ['commerce.lifecycle.own.create', 'commerce.order.own.read'] };
   let reads = 0, policies = 0, writes = 0;
   const failWrite = () => { writes++; assert.fail('No persistence or financial effect'); };
-  const generated = rows => ({ get: async () => { reads++; return { code: 'SUC_GET', result: structuredClone(rows) }; }, save: failWrite, update: failWrite });
+  const generated = rows => ({ get: async () => { reads++; return { code: 'SUC_FIND_00000', count: rows.length, result: structuredClone(rows) }; }, save: failWrite, update: failWrite });
   const proof = customer ? { contractVersion: 1, tenant: 'default', enterpriseCode: 'buyer', customer: { code: 'buyer', loginId: 'actor' } }
     : { principalCode: 'actor', scopes: [{ scopeType: 'ENTERPRISE', scopeCode: 'buyer', tenantCode: 'default', effect: 'ALLOW' }], deniedScopes: [] };
   global.SERVICE = {
@@ -94,7 +101,7 @@ test('caller-provided finality and ownership do not replace retained Digital pol
 
 test('missing retained Digital evidence fails closed without creating reverse intent', async t => {
   const f = fixture(t); f.entry.evidence.digitalReservationCodes = ['original-reservation'];
-  SERVICE.DefaultDigitalEntitlementService.get = async () => ({ code: 'SUC_GET', result: [] });
+  SERVICE.DefaultDigitalEntitlementService.get = async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] });
   await assert.rejects(f.call('preview', 'REFUND'), /Digital lifecycle evidence is unavailable/);
   await assert.rejects(f.call('create', 'REFUND'), /Digital lifecycle evidence is unavailable/);
   assert.equal(f.counts().writes, 0);

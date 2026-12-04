@@ -14,7 +14,13 @@
 const UTILS = require('../../../../../../../nodics.waste/modules/wasteCore/src/utils/utils');
 const SOURCE_REF = require('../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteSourceReferenceService');
 
-/** @module wasteRecycling/src/service/defaultWasteRecyclingHandoffContractService @description Builds provider-neutral recycling handoff and completion contracts without owning concrete logistics or recycler adapters. @layer service @owner wasteRecycling */
+/**
+ * @module wasteRecycling/src/service/defaultWasteRecyclingHandoffContractService
+ * @description Builds provider-neutral recycling handoff and completion contracts without owning concrete logistics or recycler adapters.
+ * @layer service
+ * @owner wasteRecycling
+ * @override A later active module can extend DefaultWasteRecyclingHandoffContractService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Initializes this service. */
     init: function () { return Promise.resolve(true); },

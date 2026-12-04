@@ -11,22 +11,12 @@
 
 /**
  * @module nRouter/config/properties
- * @description Default router configuration for route initialization order, body/response handlers, authorization, and server endpoints.
+ * @description Default router configuration for body/response handlers, authorization, and server endpoints.
  * @layer config
- * @owner nRouter
+ * @owner router
  * @override Project, environment, server, or node modules may override router properties through layered configuration without changing framework defaults.
  */
 module.exports = {
-  routerInitFunction: [
-    "initProperties",
-    "initSession",
-    "initLogger",
-    "initCache",
-    "initBodyParser",
-    "initHeaders",
-    "initErrorRoutes",
-    "initExtras",
-  ],
   bodyParserHandler: {
     jsonBodyParserHandler: "DefaultJsonBodyParserHandlerService",
     textBodyParserHandler: "DefaultTextBodyParserHandlerService",
@@ -67,11 +57,8 @@ module.exports = {
       allowedOrigins: [],
       deniedOrigins: [],
       originDefaults: { protocol: "http", host: "localhost" },
-      // Framework browser origins; applications supply their own environment policy.
-      originEndpoints: {
-        axis: { port: 3100 },
-        nexus: { port: 3200 },
-      },
+      originEndpointDefaults: {},
+      originEndpoints: {},
       originEndpointOverrides: {},
       allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: [
@@ -128,25 +115,6 @@ module.exports = {
   routeActionAuthorization: {
     enabled: true,
     strict: true,
-    superPermissions: ["*", "runtime.config.*"],
-    groupPermissions: {
-      serviceAccountUserGroup: [
-        "auth.internal.token.read",
-        "auth.internal.token.read.anyTenant",
-        "profile.externalIdentity.prepare",
-        "profile.customer.register",
-        "media.customer.upload",
-        "media.customer.read",
-        "import.init.run",
-        "import.core.run",
-        "import.sample.run",
-        "import.release.validate",
-        "location.location.read",
-        "location.location.search",
-        "profile.address.reference.read",
-        "profile.enterprise.reference.read",
-      ],
-    },
   },
   apiExposure: {
     default: {
@@ -156,6 +124,9 @@ module.exports = {
       schemaApi: {
         enabled: true,
       },
+      moduleInternal: { inheritUnknown: true },
+      schemaMaintenance: { enabled: true },
+      serviceRegistry: { enabled: true },
     },
   },
   tooling: {
@@ -172,19 +143,16 @@ module.exports = {
     options: {
       contextRoot: "nodics",
       endpointDefaults: { httpHost: "localhost", httpsHost: "localhost" },
+      tls: {
+        keyFile: { $config: "env", name: "NODICS_HTTPS_KEY_FILE", type: "string" },
+        certificateFile: { $config: "env", name: "NODICS_HTTPS_CERT_FILE", type: "string" },
+      },
     },
     default: {
-      options: {
-        contextRoot: "nodics",
-      },
       endpoint: {
-        httpHost: "localhost",
         httpPort: 3000,
-
-        httpsHost: "localhost",
         httpsPort: 3001,
       },
-
     },
   },
 };

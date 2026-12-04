@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module promotion/test/couponSellerAuthorizationContract @description Authored consent revision, generic-write and customization regression fixtures; execution remains a joint acceptance gate. @layer test @owner promotion */
+/**
+ * @module promotion/test/couponSellerAuthorizationContract
+ * @description Authored consent revision, generic-write and customization regression fixtures; execution
+ *   remains a joint acceptance gate.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const owner = require("../src/service/defaultCouponSellerAuthorizationService");
@@ -22,6 +29,7 @@ const path = require("node:path");
 const foundation = path.resolve(__dirname, "../../../../../../nodics.foundation/modules");
 const update = require(path.join(foundation, "nDatabase/database/src/service/procs/update/defaultModelsUpdateInitializerService"));
 const interceptors = require(path.join(foundation, "nCommon/src/service/interceptor/defaultInterceptorService"));
+const exposure = require(path.join(foundation, "nRouter/src/service/request/defaultRequestHandlerPipelineService"));
 const ref = (code) => ({
   moduleName: "profile",
   schemaName: "enterprise",
@@ -31,10 +39,12 @@ const ref = (code) => ({
 function fixture(t) {
   const previous = {
     CONFIG: global.CONFIG,
+    UTILS: global.UTILS,
     SERVICE: global.SERVICE,
     CLASSES: global.CLASSES,
   };
   t.after(() => Object.assign(global, previous));
+  global.UTILS = require(path.join(foundation, "nDatabase/database/src/utils/utils"));
   global.CONFIG = {
     get: () => ({
       sellerAuthorization: {
@@ -138,6 +148,108 @@ test("issuer review uses campaign CAS and reconciles lost acknowledgement withou
     /Revocation|conflicts/,
   );
 });
+
+test("explicit management admission and actual readiness permit a first signed grant without seller property flags", async (t) => {
+  fixture(t);
+  const category = "commerceSellerAuthorizationManagement";
+  const routes = require("../src/router/routers").promotion.backoffice;
+  for (const route of [routes.inspectSellers, routes.manageSeller]) {
+    assert.deepEqual(route.apiExposure, { category, requireAdmission: true });
+    assert.deepEqual(route.authTokenTypes, ["access"]);
+    assert.deepEqual(route.accessGroups, ["employeeUserGroup"]);
+    assert.equal(route.permission, "commerce.coupon.seller.manage");
+  }
+  const configuration = {
+    promotion: { sellerAuthorization: { maximumSellers: 10 } },
+    runtimeRole: { publication: "OPERATIONAL" },
+    apiExposure: { categories: { [category]: { receiverSelectable: true, receiverSelected: true } } },
+  };
+  global.CONFIG.get = key => configuration[key];
+  SERVICE.DefaultRequestHandlerPipelineService = exposure;
+  let row = { code: "offer", tenant: "t", revision: 0, active: true, status: "ACTIVE", issuerEnterpriseRef: ref("issuer") };
+  const service = { ...owner, campaign: async () => row };
+  let writes = 0, readiness = false, denied = false;
+  SERVICE.DefaultPromotionOperationService.serviceAuthData = () => ({ isSystem: true });
+  SERVICE.DefaultSecuredRequestPipelineService = {
+    getGrantedPermissions: () => ["commerce.coupon.seller.manage"],
+    isPermissionGranted: (permission, permissions) => permissions.includes(permission),
+  };
+  SERVICE.DefaultModuleService = { invokeModule: async input => {
+    assert.equal(input.tenant, "t");
+    if (input.apiName === "/identity/scopes/me") {
+      assert.equal(input.header.Authorization, "Bearer original-issuer");
+      assert.equal(input.header["X-Enterprise-Code"], "issuer");
+      const scope = { scopeType: "ENTERPRISE", scopeCode: "issuer", enterpriseCode: "issuer", tenantCode: "t" };
+      return { principalCode: "issuer-staff", scopes: [scope], deniedScopes: denied ? [scope] : [] };
+    }
+    assert.equal(input.apiName, "/references/read");
+    return input.requestBody.codes.map(code => ({ code, active: true }));
+  } };
+  SERVICE.DefaultPromotionDistributionAdmissionService.assertInstalled = async request => {
+    assert.equal(request.tenant, "t");
+    return readiness;
+  };
+  SERVICE.DefaultPromotionService = { update: async command => {
+    assert.equal(await service.protect(command), true);
+    assert.equal(command.query.revision, 0);
+    ++writes;
+    row = { ...row, ...command.model };
+  } };
+  const request = { tenant: "t", promotionCode: "offer", authorization: "Bearer original-issuer",
+    authData: { tokenType: "access", principalType: "human", loginId: "issuer-staff", tenant: "t", entCode: "issuer" },
+    payload: { action: "GRANT", sellerEnterpriseCode: "vendor", commandReference: "review-0001",
+      expectedRevision: 0, expiresAt: "2099-01-01T00:00:00.000Z" },
+  };
+  assert.equal(service.selected(), true);
+  await assert.rejects(service.manage(request), /Current Profile authority could not be confirmed/);
+  readiness = true;
+  denied = true;
+  await assert.rejects(service.manage(request), /Issuer scope does not authorize seller administration/);
+  assert.equal(writes, 0);
+  denied = false;
+  const grant = await service.manage(request);
+  assert.equal(grant.seller.status, "ACTIVE");
+  assert.equal(grant.seller.revision, 1);
+  assert.equal(writes, 1);
+});
+
+test("omitted seller flags preserve an unselected legacy path and require checked readiness for existing delegated proof", async (t) => {
+  const service = fixture(t);
+  const configuration = {
+    promotion: { sellerAuthorization: { maximumSellers: 10 } },
+    runtimeRole: { publication: "OPERATIONAL" },
+    apiExposure: { default: { enabled: true }, categories: {} },
+  };
+  global.CONFIG.get = key => configuration[key];
+  SERVICE.DefaultRequestHandlerPipelineService = exposure;
+  const coupon = { promotionCode: "offer", issuerEnterpriseRef: ref("issuer"), vendorEnterpriseRef: ref("vendor") };
+  const proof = { issuerEnterpriseCode: "issuer", sellerEnterpriseCode: "vendor", promotionCode: "offer", grantRevision: 1 };
+  const request = { tenant: "t", enterpriseCode: "vendor" };
+  assert.equal(service.selected(), false, "unknown or general route exposure is insufficient");
+  assert.equal(await service.authorizeSale(request, { ...coupon, vendorEnterpriseRef: ref("issuer") }), undefined);
+  await assert.rejects(service.authorizeSale(request, coupon), /policy is disabled/);
+  await assert.rejects(service.authorizeSale(request, { ...coupon, sellerAuthorizationProof: proof }), /policy is disabled/);
+  configuration.apiExposure.categories.commerceSellerAuthorizationManagement = { enabled: true };
+  configuration.runtimeRole.publication = "STAGED";
+  assert.equal(service.selected(), false);
+  configuration.runtimeRole.publication = "OPERATIONAL";
+  const grant = { issuerEnterpriseCode: "issuer", sellerEnterpriseCode: "vendor", status: "ACTIVE", revision: 1,
+    expiresAt: "2099-01-01T00:00:00.000Z" };
+  service.campaign = async () => ({ code: "offer", status: "ACTIVE", active: true, issuerEnterpriseRef: ref("issuer"), sellerAuthorizations: [grant] });
+  let ready = false;
+  SERVICE.DefaultPromotionDistributionAdmissionService.assertInstalled = async () => ready;
+  await assert.rejects(service.authorizeSale(request, { ...coupon, sellerAuthorizationProof: proof }), /authority could not be confirmed/);
+  ready = true;
+  assert.deepEqual(await service.authorizeSale(request, { ...coupon, sellerAuthorizationProof: proof }), proof);
+  grant.expiresAt = "2000-01-01T00:00:00.000Z";
+  await assert.rejects(service.authorizeSale(request, { ...coupon, sellerAuthorizationProof: proof }),
+    error => service.isExpiredOriginalConsent(error));
+  configuration.promotion.sellerAuthorization.qualified = false;
+  await assert.rejects(service.authorizeSale(request, coupon), /not qualified/);
+  configuration.promotion.sellerAuthorization.enabled = false;
+  assert.equal(service.selected(), false);
+  await assert.rejects(service.authorizeSale(request, { ...coupon, sellerAuthorizationProof: proof }), /policy is disabled/);
+});
 test("body authority flags cannot manufacture consent and coupon generic writes retain an atomic proof fence", async (t) => {
   const service = fixture(t);
   await assert.rejects(
@@ -218,7 +330,7 @@ function guardedFixture(t) {
   SERVICE.DefaultPromotionService = {
     get: async request => {
       assert.equal(request.options.skipItemCache, true);
-      return { code: "SUC_TEST", result: [structuredClone(state.row)] };
+      return { code: "SUC_FIND_00000", count: 1, result: [structuredClone(state.row)] };
     },
     update: async command => {
       state.commands.push(command);
@@ -520,4 +632,21 @@ test("installed consent check preserves signed inputs and is required again for 
   await assert.rejects(owner.manage({ ...f.request, payload: { action: "REVOKE", sellerEnterpriseCode: "seller",
     expectedRevision: 5, commandReference: "revoke-installed-0001" } }));
   assert.equal(calls, 3); assert.equal(f.state.writes, 1); assert.deepEqual(f.state.row, retained);
+});
+
+test("seller selection, explicit veto and historical consent use the original tenant", async t => {
+  fixture(t);
+  const settings = { enabled: false, qualified: true, maximumSellers: 2 };
+  const previous = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === "promotion" && tenant === "dedicated"
+    ? { sellerAuthorization: settings } : previous(key, tenant);
+  assert.equal(owner.selected("default"), true);
+  assert.equal(owner.policy("dedicated"), undefined);
+  const inherited = { tenant: "dedicated", issuerEnterpriseRef: ref("issuer"), vendorEnterpriseRef: ref("vendor") };
+  assert.equal(owner.requiresSaleProof(inherited), true);
+  await assert.rejects(owner.authorizeSale({ tenant: "dedicated" }, inherited), /while its policy is disabled/);
+  settings.enabled = true;
+  assert.equal(owner.policy("dedicated").maximumSellers, 2);
+  settings.qualified = false;
+  assert.throws(() => owner.policy("dedicated"), /not qualified/);
 });

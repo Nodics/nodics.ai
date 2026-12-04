@@ -12,6 +12,8 @@
 'use strict';
 const _ = require('lodash');
 const crypto = require('crypto');
+const { eventPublicationReceipt } = require('../../../../nEvent/src/utils/utils');
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, generatedRevisionUpdateCount } = require('../../../../nDatabase/database/src/utils/utils');
 
 /** @module dynamo/service/audit/DefaultRuntimePropertyPersistenceService
  * @description Persists approved tenant-property snapshots and audit atomically in the existing runtime value owner; restores committed values on startup and cluster refresh.
@@ -226,6 +228,7 @@ module.exports = {
             );
             SERVICE.DefaultRuntimeConfigurationPreviewService.validatePropertyConfiguration(
                 patch,
+                { persistedSnapshot: true },
             );
         }
         return record;
@@ -275,16 +278,7 @@ module.exports = {
             searchOptions: { pageSize: 2, pageNumber: 1 },
             options: { recursive: false, skipItemCache: true },
         });
-        if (
-            !response ||
-            !/^SUC_/.test(response.code || '') ||
-            response.error ||
-            response.success === false ||
-            (response.errors !== undefined &&
-                (!Array.isArray(response.errors) || response.errors.length)) ||
-            !Array.isArray(response.result) ||
-            response.result.length > 1
-        )
+        if (!isCompleteGeneratedFind(response, 1))
             throw new CLASSES.NodicsError(
                 'ERR_SYS_00001',
                 'Runtime property read was not acknowledged',
@@ -331,10 +325,17 @@ module.exports = {
                 'Property revision history is inconsistent',
             );
         const effective = _.cloneDeep(CONFIG.getProperties(scope.tenant) || {});
+        const retiredPaths = [
+            ...SERVICE.DefaultConfigurationBindingService.getRetiredPropertyPaths().keys(),
+        ];
         for (const entry of record.governedProperties.values) {
+            if (retiredPaths.some((path) => entry.path === path || entry.path.startsWith(path + '.')))
+                continue;
             if (entry.absent === true) _.unset(effective, entry.path);
             else _.set(effective, entry.path, _.cloneDeep(entry.value));
         }
+        // Historical ancestor replacements can also carry retired properties.
+        for (const path of retiredPaths) _.unset(effective, path);
         CONFIG.setProperties(effective, scope.tenant);
         this.appliedRevisions.set(scope.tenant, {
             sequence: record.governedProperties.sequence,
@@ -587,36 +588,18 @@ module.exports = {
                       tenant: scope.tenant,
                       authData: request.authData,
                       model: record,
-                      options: { insertOnly: true },
+                      options: { insertOnly: true, recursive: false },
                   });
         } catch {
             throw new CLASSES.NodicsError('ERR_DYN_PROPERTY_RECOVERY_UNCONFIRMED');
         }
-        const successfulResponse =
-            response &&
-            /^SUC_/.test(response.code || '') &&
-            !response.error &&
-            response.success !== false &&
-            (response.errors === undefined ||
-                (Array.isArray(response.errors) &&
-                    response.errors.length === 0)) &&
-            response.result &&
-            !response.result.error &&
-            response.result.success !== false &&
-            (response.result.errors === undefined ||
-                (Array.isArray(response.result.errors) &&
-                    response.result.errors.length === 0));
-        if (current && successfulResponse && response.result.acknowledged === true &&
-            response.result.matchedCount === 0) {
-            throw new CLASSES.NodicsError('ERR_DYN_PROPERTY_STALE');
-        }
-        const acknowledged = successfulResponse &&
-            (current
-                ? response.result.matchedCount === 1 &&
-                  response.result.acknowledged !== false
-                : response.result.code === scope.code &&
-                  response.result.revision === revision);
-        if (!acknowledged)
+        const changed = current ? generatedRevisionUpdateCount(response) : undefined;
+        if (changed === 0) throw new CLASSES.NodicsError('ERR_DYN_PROPERTY_STALE');
+        const created = current ? undefined : confirmedGeneratedInsertRow(response);
+        if (current ? changed !== 1 : !created || created.code !== scope.code ||
+            created.tenant !== scope.tenant || created.revision !== revision ||
+            created.ownerModule !== record.ownerModule || created.schemaCode !== record.schemaCode ||
+            !_.isEqual(created.governedProperties, record.governedProperties))
             throw new CLASSES.NodicsError(
                 'ERR_DYN_PROPERTY_RECOVERY_UNCONFIRMED',
                 'Property commit was not acknowledged',
@@ -637,8 +620,10 @@ module.exports = {
                         revision,
                     },
                 });
-                if (published && /^SUC_/.test(published.code || ''))
+                if (published?.code === 'SUC_EVNT_00000' &&
+                    eventPublicationReceipt(published).code === 'SUC_EVNT_00000') {
                     propagation = 'PUBLISHED';
+                }
             }
         } catch {
             /* The durable record remains authoritative; refresh and startup can recover. */

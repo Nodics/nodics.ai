@@ -9,7 +9,13 @@
 
  */
 
-/** @module checkoutCore/test/checkoutAuctionRoutePermission @description Checks actual router ANY grants for auction evidence. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutAuctionRoutePermission
+ * @description Checks actual router ANY grants for auction evidence.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const route = require('../src/router/routers').checkoutCore.auction.auctionFundsEvidence;

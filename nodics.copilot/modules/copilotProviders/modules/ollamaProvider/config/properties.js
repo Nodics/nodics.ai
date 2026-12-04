@@ -9,13 +9,13 @@
 
  */
 
-/** @module ollamaProvider/config/properties @description Contributes the disabled-by-default Ollama adapter, local connection, model, generation, streaming, and health configuration. @layer config @owner ollamaProvider @override Local project and environment modules may activate Ollama and select a locally installed model. */
+/** @module ollamaProvider/config/properties @description Contributes the selected Ollama adapter, local connection, model, generation, streaming, and health configuration. @layer config @owner ollamaProvider @override Later runtime layers may disable Ollama or override its locally installed model. */
 module.exports = {
     copilot: {
         providers: {
             adapters: {
                 ollama: {
-                    enabled: false,
+                    enabled: true,
                     contractVersion: 1,
                     handler: 'DefaultOllamaCopilotProviderAdapterService',
                     locality: 'LOCAL_PROCESS',
@@ -38,8 +38,7 @@ module.exports = {
                     generation: {
                         temperature: 0.2, topP: 0.9, topK: 40, seed: 0,
                         repeatPenalty: 1.1, numPredict: 2048, stop: []
-                    },
-                    streaming: { enabled: true, emitUsage: true }
+                    }
                 }
             }
         }

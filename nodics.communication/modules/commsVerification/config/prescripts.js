@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsVerification/config/prescripts @description Reserves governed commsVerification lifecycle hooks. @layer config @owner commsVerification */
+/**
+ * @module commsVerification/config/prescripts
+ * @description Reserves governed commsVerification lifecycle hooks.
+ * @layer config
+ * @owner commsVerification
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

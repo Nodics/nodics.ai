@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module media/test/mediaPublicationReviewContract @description Composes actual review, retained owner, controller and content handler across private generated-service/provider ports. @layer test @owner media */
+/**
+ * @module media/test/mediaPublicationReviewContract
+ * @description Composes actual review, retained owner, controller and content handler across private
+ *   generated-service/provider ports.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -95,8 +102,9 @@ test('unsupported or oversized files retain metadata without enabling preview', 
     assert.equal((await review.review(input(), request)).previewAvailable, false); assert.equal(byteReads.length, 0);
 });
 test('Arabic copy is owner-configurable and never exports arbitrary configuration', async () => {
-    settings.library.review.presentation.ar.title = 'عنوان مخصص'; settings.library.review.presentation.ar.privateSecret = 'do-not-project';
+    settings.library.review.presentation = { ar: { title: 'عنوان مخصص', privateSecret: 'do-not-project' } };
     const dto = await review.review({ ...input(), localeCode: 'ar' }, request);
+    assert.equal(dto.presentation.version, 'النسخة المحفوظة');
     assert.equal(dto.presentation.title, 'عنوان مخصص'); assert.equal(dto.presentation.privateSecret, undefined);
 });
 test('HTTP adapters preserve signed scope and reject caller selectors, keeping read routes private', async () => {

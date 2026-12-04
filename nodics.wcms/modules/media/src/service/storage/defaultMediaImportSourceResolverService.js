@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module nodics.wcms/media/src/service/storage/defaultMediaImportSourceResolverService
  * @description Resolves backend-only media descriptors that nImport can stage as governed import sources.
@@ -33,16 +35,16 @@ module.exports = {
      *
      * @returns {Object} Import-source policy.
      */
-    policy: function () {
-        let media = CONFIG && CONFIG.get ? (CONFIG.get('media') || {}) : {};
+    policy: function (tenant) {
+        let media = CONFIG && CONFIG.get ? (CONFIG.get('media', tenant) || {}) : {};
         let lookup = media.importSource || {};
         return {
-            allowedFolders: lookup.allowedFolders || ['importSources'],
-            allowedFormats: lookup.allowedFormats || ['importFile'],
-            validationOnlyFolders: lookup.validationOnlyFolders || ['exportFiles'],
-            validationOnlyFormats: lookup.validationOnlyFormats || ['exportFile'],
-            allowedStatuses: lookup.allowedStatuses || ['READY', 'CONSUMED'],
-            maximumResults: lookup.maximumResults || 2
+            allowedFolders: mediaPolicy.mediaPolicyList(lookup, 'importSource', 'allowedFolders'),
+            allowedFormats: mediaPolicy.mediaPolicyList(lookup, 'importSource', 'allowedFormats'),
+            validationOnlyFolders: mediaPolicy.mediaPolicyList(lookup, 'importSource', 'validationOnlyFolders'),
+            validationOnlyFormats: mediaPolicy.mediaPolicyList(lookup, 'importSource', 'validationOnlyFormats'),
+            allowedStatuses: mediaPolicy.mediaPolicyList(lookup, 'importSource', 'allowedStatuses'),
+            maximumResults: Math.max(2, mediaPolicy.mediaPolicyInteger(lookup, 'importSource', 'maximumResults'))
         };
     },
 
@@ -100,7 +102,7 @@ module.exports = {
         if (!service || typeof service.get !== 'function') {
             throw new CLASSES.NodicsError('ERR_MED_00009', 'Media metadata service is unavailable');
         }
-        let policy = this.policy();
+        let policy = this.policy(request?.tenant);
         let response = await service.get({
             tenant: request.tenant,
             authData: request.authData,
@@ -108,10 +110,11 @@ module.exports = {
                 code: mediaCode,
                 status: { $in: policy.allowedStatuses }
             },
-            searchOptions: { limit: policy.maximumResults }
+            searchOptions: { pageNumber: 1, pageSize: policy.maximumResults }
         });
-        let items = this.items(response).filter(item => item.code === mediaCode);
-        if (items.length !== 1) {
+        let items = this.items(response).filter(item => item?.code === mediaCode && policy.allowedStatuses.includes(item.status));
+        if (items.length !== 1 || this.items(response).length !== 1 || !mediaPolicy.mediaPageConfirmed(response, items, policy.maximumResults, true) ||
+            (items[0]?.tenant !== undefined && items[0].tenant !== request.tenant)) {
             throw new CLASSES.NodicsError('ERR_MED_00011', 'Media import source is missing or ambiguous');
         }
         return items[0];
@@ -140,7 +143,7 @@ module.exports = {
      * @returns {boolean} True when valid.
      */
     validateImportSourceMedia: function (media, request) {
-        let policy = this.policy();
+        let policy = this.policy(request?.tenant);
         let validationOnly = request && (request.validationOnly === true || request.options && request.options.validateOnly === true);
         let allowedFolders = validationOnly ? policy.allowedFolders.concat(policy.validationOnlyFolders) : policy.allowedFolders;
         let allowedFormats = validationOnly ? policy.allowedFormats.concat(policy.validationOnlyFormats) : policy.allowedFormats;

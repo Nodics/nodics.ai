@@ -17,7 +17,7 @@ const fileLoader = require('./defaultFilesLoaderService');
  * @description Loads and executes layered Nodics pre-scripts and post-scripts from
  * active modules. Scripts provide startup extension points without modifying framework code.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules may contribute `/config/prescripts.js` and `/config/postscripts.js`
  * files in later layers to customize startup behavior.
  *

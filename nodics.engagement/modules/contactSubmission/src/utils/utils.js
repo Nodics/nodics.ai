@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module contactSubmission/src/utils/utils @description Provides side-effect-free contact normalization helpers. @layer utility @owner contactSubmission @override Later modules may extend without weakening bounds. */
-module.exports = { text: function (value) { return value === undefined || value === null ? '' : String(value).trim(); }, now: function (request) { return (request && request.clock && request.clock.now ? request.clock.now() : new Date()).toISOString(); } };
+/** @module contactSubmission/src/utils/utils @description Provides contact normalization and delegates immutable intake evidence to Engagement Core. @layer module @owner contactSubmission @override Keep bounds and durable caller scope. */
+module.exports = {
+    ...require('../../../engagementCore/src/utils/engagementReceipts'),
+    /** Normalizes an optional contact field. */
+    text: function (value) { return value === undefined || value === null ? '' : String(value).trim(); },
+    /** Returns the contact operation timestamp through the injectable clock. */
+    now: function (request) { return (request?.clock?.now ? request.clock.now() : new Date()).toISOString(); }
+};

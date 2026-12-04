@@ -28,7 +28,13 @@ module.exports = {
       request,
       "copilot.knowledge.recovery.execute",
     );
-    const policy = CONFIG.get("copilot")?.knowledge?.writerRecovery;
+    return selected?.then
+      ? selected.then(value => this.recoverySelection(request, value))
+      : this.recoverySelection(request, selected);
+  },
+  /** Adds the independent recovery age policy to the accepted source. */
+  recoverySelection: function (request, selected) {
+    const policy = CONFIG.get("copilot", request.tenant)?.knowledge?.writerRecovery;
     if (
       policy?.enabled !== true ||
       !Number.isSafeInteger(policy.minimumPendingAgeMs) ||
@@ -48,14 +54,15 @@ module.exports = {
   },
   /** Rechecks source eligibility, index routing and recovery policy immediately before owner transitions. @param {Object} request Employee. @param {Object} selected Original scope. @returns {void} Throws on drift. */
   current: function (request, selected) {
+    const verify = fresh => {
+      if (fresh.identity !== selected.identity ||
+          fresh.binding !== selected.binding ||
+          fresh.source.sourcePolicyDigest !== selected.source.sourcePolicyDigest ||
+          fresh.minimumPendingAgeMs !== selected.minimumPendingAgeMs)
+        this.fail();
+    };
     const fresh = this.authorize(request);
-    if (
-      fresh.identity !== selected.identity ||
-      fresh.binding !== selected.binding ||
-      fresh.source.sourcePolicyDigest !== selected.source.sourcePolicyDigest ||
-      fresh.minimumPendingAgeMs !== selected.minimumPendingAgeMs
-    )
-      this.fail();
+    return fresh?.then ? fresh.then(verify) : verify(fresh);
   },
   /** Binds the review to the private pending token without returning that token to Axis. @param {Object} request Employee. @param {Object} selected Scope. @param {Object} manifest Current publication. @returns {string} Review fingerprint. */
   digest: function (request, selected, manifest) {
@@ -101,14 +108,14 @@ module.exports = {
   /** Reads one inert review without changing the writer or index. @param {Object} request Trusted employee. @returns {Promise<Object>} Minimized review. */
   preview: async function (request) {
     try {
-      const selected = this.authorize(request);
+      const selected = await this.authorize(request);
       if (Object.keys(request.body || {}).length) this.fail();
       const manifest =
         await SERVICE.DefaultDiscoveryGenerationPublicationService.read(
           selected.scope,
         );
       const pending = this.pending(selected, manifest);
-      this.current(request, selected);
+      await this.current(request, selected);
       return {
         contractVersion: 1,
         state: "REVIEWED",
@@ -125,7 +132,7 @@ module.exports = {
   /** Retires only the reviewed pending publication after durable authorization; uncertain acknowledgement never becomes success. @param {Object} request Explicit confirmation. @returns {Promise<Object>} Acknowledged retirement. */
   execute: async function (request) {
     try {
-      const selected = this.authorize(request);
+      const selected = await this.authorize(request);
       const body = request.body || {};
       if (
         Object.keys(body).length !== 4 ||
@@ -154,7 +161,7 @@ module.exports = {
         this.fail();
       const operationCode = "retire-" + crypto.randomUUID();
       const audit = SERVICE.DefaultCopilotKnowledgeCleanupService;
-      this.current(request, selected);
+      await this.current(request, selected);
       await audit.audit(
         request,
         selected,
@@ -170,7 +177,7 @@ module.exports = {
           assertCurrent: () => this.current(request, selected),
         },
       );
-      this.current(request, selected);
+      await this.current(request, selected);
       if (
         !result ||
         result.pendingGeneration ||
@@ -189,7 +196,7 @@ module.exports = {
         "WRITER_RETIREMENT_COMPLETED",
         result.revision,
       );
-      this.current(request, selected);
+      await this.current(request, selected);
       return {
         contractVersion: 1,
         state: "RETIRED",

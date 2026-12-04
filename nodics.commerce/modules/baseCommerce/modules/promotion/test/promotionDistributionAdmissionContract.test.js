@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module promotion/test/promotionDistributionAdmissionContract @description Exercises real installed-source guards and governed Product authority with isolated generated persistence ports; never establishes live native qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionDistributionAdmissionContract
+ * @description Exercises real installed-source guards and governed Product authority with isolated generated
+ *   persistence ports; never establishes live native qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const admission = require('../src/service/defaultPromotionDistributionAdmissionService');
 const seller = require('../src/service/defaultCouponSellerAuthorizationService');
@@ -39,7 +46,7 @@ test('distribution behavior passes the canonical export audit without exposing a
     assert.deepEqual(Object.keys(admission).sort(), [
         'fail', 'identifier', 'identityIdentifier', 'participantOwner', 'selected', 'detached', 'assertInstalled', 'resolveReadContext',
         'membershipReferencePhase', 'referenceReadAdmitted', 'assertReadPurpose', 'assertProductPolicy', 'visibleProduct', 'visibleCommerceProduct',
-        'dispatchAvailability', 'publicRequest', 'publicAvailabilityBatch', 'publicAvailability', 'trustedAvailability',
+        'dispatchAvailability', 'ownCartOfferAvailability', 'publicRequest', 'publicAvailabilityBatch', 'publicAvailability', 'trustedAvailability',
         'resolveMembershipRead', 'couponIssuerMemberships', 'trustedPolicies', 'trustedCouponPolicy',
     ].sort());
 });
@@ -54,8 +61,8 @@ function fixture(t) {
         config: { promotion: { sellerAuthorization: { enabled: true, qualified: true, maximumSellers: 10 },
             couponOffers: structuredClone(require('../config/properties').promotion.couponOffers),
             couponIssuerMembership: structuredClone(require('../config/properties').promotion.couponIssuerMembership),
-            publication: { delivery: { enabled: true } } },
-            databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 },
+            publication: { runtimeRole: 'ONLINE' } },
+            database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } },
             product: { discovery: { activationService: 'ActiveReader' } } },
         row: { code: 'projection', tenant: 'tenant', enterpriseCode: 'vendor', storeCode: 'store', locale: 'en',
             productCode: 'product', status: 'STALE', publicationVersion: 'a'.repeat(64), sourceHash: 'b'.repeat(64),
@@ -71,7 +78,7 @@ function fixture(t) {
     }
     global.CONFIG = { get: key => state.config[key] };
     global.NODICS = { getModels: () => state.models };
-    global.UTILS = { createModelName: name => name };
+    global.UTILS = { ...require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), createModelName: name => name };
     global.SERVICE = {
         DefaultPromotionDistributionAdmissionService: admission,
         DefaultCouponOfferService: offer,
@@ -93,7 +100,7 @@ function fixture(t) {
             return [{ ...structuredClone(state.row), payload: {} }];
         } },
         DefaultProductSearchEnrichmentService: enrichment,
-        DefaultProductSearchProjectionService: { get: async () => ({ code: 'SUC_READ', result: [structuredClone(state.row)] }) },
+        DefaultProductSearchProjectionService: { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [structuredClone(state.row)] }) },
         DefaultPromotionOperationService: { requireOperationalRuntime() {}, couponPoolAvailability: async command => {
             state.poolCalls++; state.captured.push(command);
             const context = admission.resolveReadContext(command);
@@ -120,6 +127,25 @@ test('public availability uses fresh activated/retained Product authority, not s
     assert.deepEqual(f.state.captured[0].authData, {}, 'Catalogue scope never becomes signed authentication');
     assert.equal(admission.resolveReadContext(f.state.captured[0]), undefined);
     assert.equal(admission.resolveReadContext(f.state.captured[1]), undefined);
+});
+
+test('inherited seller readiness requires both exact route and Store selection before public supply', async t => {
+    const f = fixture(t);
+    f.state.config.promotion.sellerAuthorization = { maximumSellers: 10 };
+    f.state.config.runtimeRole = { publication: 'OPERATIONAL' };
+    f.state.config.apiExposure = { categories: { commerceSellerAuthorizationManagement: { enabled: true } } };
+    SERVICE.DefaultRequestHandlerPipelineService = require(
+        '../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService',
+    );
+    f.state.selected = false;
+    assert.equal(await admission.publicAvailability(f.request), undefined);
+    f.state.selected = true;
+    f.state.privacy = false;
+    await assert.rejects(admission.publicAvailability(f.request), /ERR_PROMOTION_SELLER_UNCONFIRMED/);
+    assert.equal(f.state.poolCalls, 0);
+    f.state.privacy = true;
+    assert.equal((await admission.publicAvailability(f.request)).available, true);
+    assert.equal(f.state.poolCalls, 1);
 });
 
 test('copied identities, arbitrary dispatch and non-Product operations do not receive private authority', async t => {
@@ -207,7 +233,7 @@ test('installed readiness checks actual consent and encrypted aggregate protecti
     const mutations = [
         f => { f.state.privacy = false; },
         f => { f.state.atomic = false; },
-        f => { f.state.config.databaseTransactions.failClosed = false; },
+        f => { f.state.config.database.transactions.failClosed = false; },
         f => { f.state.models.promotion.compareAndSetItem = undefined; },
         f => { f.state.models.promotion.versioned = true; },
         f => { f.state.models.promotion.rawSchema.definition.sellerAuthorizations = {}; },
@@ -345,13 +371,13 @@ test('canonical coupon requirements reach public Product cards and marketplace l
     const persistence = require('../src/service/defaultCouponAcquisitionPersistenceService');
     const marketplace = require('../../../../../../nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteMarketplaceService');
     for (const expiry of [{ mode: 'NONE' }, { mode: 'FIXED', at: '2026-11-08T19:59:59.999Z' }])
-    for (const type of ['REWARDS', 'CERTIFICATES', 'BOTH']) await t.test(type + expiry.mode, async t => {
+    for (const type of ['PAYMENT', 'REWARDS', 'CERTIFICATES', 'BOTH']) await t.test(type + expiry.mode, async t => {
         const f = fixture(t);
         t.mock.method(Date, 'now', () => Date.parse('2026-10-24T00:00:00.000Z'));
         const certificates = { quantity: 2, categoryCode: 'electronics', milestoneCode: 'verified', brandCodes: ['brand'], modelCodes: ['model'] };
         const requirements = { type, ...(type !== 'CERTIFICATES' ? { priceRef: 'private-price' } : {}),
-            ...(type !== 'REWARDS' ? { certificates } : {}) };
-        const safe = { type, ...(type !== 'REWARDS' ? { certificates } : {}) };
+            ...(type === 'CERTIFICATES' || type === 'BOTH' ? { certificates } : {}) };
+        const safe = { type, ...(type === 'CERTIFICATES' || type === 'BOTH' ? { certificates } : {}) };
         const campaign = { tenant: 'tenant', code: 'private-campaign', status: 'ACTIVE', conditions: { sourceProductCode: 'product' },
             couponOffer: { version: 1, supply: { mode: 'UNLIMITED' }, expiry, terms: [], requirements } };
         const originalCampaign = structuredClone(campaign);
@@ -360,7 +386,7 @@ test('canonical coupon requirements reach public Product cards and marketplace l
         SERVICE.DefaultCouponAcquisitionPersistenceService = persistence;
         SERVICE.DefaultCouponOfferSupplyService = { get: async r => {
             persistence.providerRead(r, { moduleName: 'promotion', schemaName: 'couponOfferSupply' });
-            return { code: 'SUC_GET', result: [], count: 0 };
+            return { code: 'SUC_FIND_00000', result: [], count: 0 };
         }, save: () => assert.fail('Read only'), update: () => assert.fail('Read only') };
         SERVICE.DefaultPromotionSellerPolicyService = {
             readRoot: () => assert.fail('No root enumeration'), readCoupon: () => assert.fail('No secret read'),
@@ -377,16 +403,23 @@ test('canonical coupon requirements reach public Product cards and marketplace l
         const rows = await enrichment.consumerAvailability({ ...f.request, enterpriseCode: 'vendor' }, [f.state.row]);
         assert.deepEqual(rows.product, expected);
         const product = discovery.card({ ...f.state.row, payload: { ...f.state.row.payload, availability: rows.product,
-            price: { currency: 'POINTS', unitAmount: type === 'CERTIFICATES' ? '0' : '5' },
+            price: { currency: type === 'PAYMENT' ? 'USD' : 'POINTS', unitAmount: type === 'CERTIFICATES' ? '0' : '5' },
             localizedAttributes: { ...f.state.row.payload.localizedAttributes, kind: 'COUPON',
                 expiresAt: '2099-01-01T00:00:00.000Z', expiry: { mode: 'NONE' },
                 acquisitionRequirements: { type: 'FORGED' } } } });
         const settings = { ...require('../../../../../../nodics.accelerators/modules/waste/modules/eWaste/config/properties').eWaste.marketplace,
             storeCode: 'store', currency: 'POINTS', jurisdiction: 'AE', programCode: 'program', rewardTypeCode: 'points' };
-        const service = { ...marketplace, experience: () => ({ settings: () => ({ marketplace: settings }) }) };
+        const service = { ...marketplace, readBinding: async () => settings,
+            experience: () => ({ settings: () => ({ marketplace: settings }) }) };
         assert.equal(product.localizedAttributes.acquisitionRequirements, undefined);
         assert.equal(product.localizedAttributes.expiresAt, undefined);
         assert.equal(product.localizedAttributes.expiry, undefined);
+        if (type === 'PAYMENT') {
+            assert.deepEqual(product.availability.acquisitionRequirements, { type: 'PAYMENT' });
+            assert.deepEqual(product.price, { currency: 'USD', unitAmount: '5' });
+            assert.doesNotMatch(JSON.stringify(product.availability), /private-price|private-campaign|FORGED|supplyMode|availableQuantity/);
+            return;
+        }
         for (const dto of [await service.offer({}, product), await service.marketplaceOffer({}, product)]) {
             assert.deepEqual(dto.acquisitionRequirements, safe); assert.equal(dto.available, true);
             assert.deepEqual(dto.expiry, expiry);
@@ -467,4 +500,49 @@ test('Search public issuer membership separates browsing Enterprise from activat
         authData: { ...original.authData, principalType: 'service' } }, ['product']));
     f.state.row.tenant = 'foreign';
     await assert.rejects(admission.couponIssuerMemberships(original, ['product']));
+});
+
+test('only the original signed Cart participant may count an activated direct-issuer offer', async t => {
+    const f = fixture(t);
+    const owner = { module: 'profile', schema: 'customer', code: 'shopper' };
+    const original = { ...f.request, ownerId: owner.code, ownerRef: owner,
+        authData: { tenant: 'tenant', entCode: 'customerEnterprise', tokenType: 'access', principalType: 'customer', loginId: 'buyer' } };
+    const derived = { ...f.request, ownerId: owner.code, ownerRef: structuredClone(owner), enterpriseCode: 'vendor',
+        quantity: '1', authData: { tenant: 'tenant', enterpriseCode: 'vendor', principalType: 'service', loginId: 'cartCalculation' } };
+    const issuer = { moduleName: 'profile', schemaName: 'enterprise', code: 'vendor' };
+    const policy = { tenant: 'tenant', enterpriseCode: 'vendor', conditions: { sourceProductCode: 'product' },
+        status: 'ACTIVE', issuerEnterpriseRef: issuer, vendorEnterpriseRef: issuer, couponOffer: { requirements: { type: 'PAYMENT' } } };
+    let reads = 0, holds = 0, last, drift = false;
+    SERVICE.DefaultPromotionOperationService = { ...SERVICE.DefaultPromotionOperationService,
+        couponPoolAvailability: operation.couponPoolAvailability,
+        couponPoolAdmission: async r => { admission.resolveReadContext(r); },
+        sellerPolicyReader: async () => SERVICE.DefaultPromotionSellerPolicyService,
+        assertSupportedCouponBenefit() {}, promotions: () => assert.fail('No general policy enumeration') };
+    SERVICE.DefaultPromotionSellerPolicyService.readProduct = async () => undefined;
+    SERVICE.DefaultPromotionPublicationService.readOwnProductPolicy = async r => {
+        last = r;
+        const proof = admission.resolveMembershipRead(r);
+        assert.equal(proof.projection.productCode, 'product'); assert.equal(proof.projection.enterpriseCode, 'vendor');
+        assert.equal(r.storeCode, 'store'); reads++;
+        return { ...structuredClone(policy), active: !(drift && reads % 2 === 0) };
+    };
+    SERVICE.DefaultCouponOfferAllocationService = { availability: async (r, p) => {
+        holds++; assert.equal(r.productCode, p.conditions.sourceProductCode);
+        return { available: true, inventoryStrategy: 'COUPON_CODE_POOL', purchaseRequirements: p.couponOffer.requirements };
+    } };
+    for (const mode of ['PAYMENT', 'REWARDS', 'CERTIFICATES', 'BOTH']) {
+        policy.couponOffer.requirements.type = mode;
+        const result = await admission.trustedAvailability(original, derived);
+        assert.equal(result.available, true); assert.equal(result.purchaseRequirements.type, mode);
+        assert.equal(await admission.ownCartOfferAvailability(last), undefined);
+        assert.equal(await admission.ownCartOfferAvailability({ ...last }), undefined);
+    }
+    assert.equal(reads, 8); assert.equal(holds, 4);
+    assert.equal((await admission.publicAvailability(f.request)).available, false);
+    assert.equal((await admission.trustedAvailability(original, { ...derived, ownerRef: { ...owner, code: 'other' } })).available, false);
+    await assert.rejects(admission.trustedAvailability(original, { ...derived, storeCode: 'other' }));
+    assert.equal(reads, 8); assert.equal(holds, 4);
+    drift = true;
+    await assert.rejects(admission.trustedAvailability(original, derived));
+    assert.equal(await admission.ownCartOfferAvailability(last), undefined);
 });

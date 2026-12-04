@@ -9,5 +9,11 @@
 
  */
 
-/** @module digitalCore/config/prescripts @description Reserves Digital Core lifecycle hooks. @layer config @owner digitalCore */
+/**
+ * @module digitalCore/config/prescripts
+ * @description Reserves Digital Core lifecycle hooks.
+ * @layer config
+ * @owner digitalCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

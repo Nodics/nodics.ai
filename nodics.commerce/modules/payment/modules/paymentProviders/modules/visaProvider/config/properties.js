@@ -9,5 +9,11 @@
 
  */
 
-/** @module visaProvider/config/properties @layer config @owner visaProvider */
-module.exports = { visaProvider: { enabled: false, maturity: 'DECLARED', liveQualified: false } };
+/**
+ * @module visaProvider/config/properties
+ * @description Reserves the extension point for visaProvider property defaults. This file contributes no entries.
+ * @layer config
+ * @owner visaProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

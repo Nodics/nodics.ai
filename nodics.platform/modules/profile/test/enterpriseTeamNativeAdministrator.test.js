@@ -11,10 +11,12 @@
 "use strict";
 /**
  * @module profile/test/enterpriseTeamNativeAdministrator
- * @description Composes real Team, canonical identity, native registration and group owners with read-only storage doubles.
+ * @description Composes real Team, canonical identity, native registration and group owners with read-only
+ *   storage doubles.
  * @layer test
  * @owner profile
- * No installed identity, permission, stamp or qualification changes are performed.
+ * @remarks No installed identity, permission, stamp or qualification changes are performed.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
@@ -182,7 +184,7 @@ function fixture() {
         assert.equal(request.tenant, "staff");
         assert.equal(request.options.skipItemCache, true);
         assert.deepEqual(request.query, { code: { $in: ["adminGroup"] } });
-        return { code: "SUC_DBS_00000", result: [structuredClone(group)] };
+        return { code: "SUC_FIND_00000", result: [structuredClone(group)] };
       },
     },
     DefaultPrincipalScopeGovernanceService: {

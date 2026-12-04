@@ -8,7 +8,9 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nodics.docs/test/sourceReferenceEvidence @description Proves pinned external citations remain independent of sibling checkouts and reject stale, substituted or escaping evidence. @owner nodics.docs @layer test */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/sourceReferenceEvidence @description Proves pinned external citations remain independent of sibling checkouts and reject stale, substituted or escaping evidence. @owner nodics.docs @layer test */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -39,6 +41,7 @@ test('external references use exact Git evidence, never an arbitrary or missing 
     reject(x => delete x.documents[document.id].references[evidence]);
     reject(x => x.documents[document.id].articleBlocksSha256 = 'changed');
     reject(x => x.documents[document.id].owner = 'foreign');
+    reject(x => x.documents[document.id].retainedArticles = [structuredClone(x.documents[document.id])]);
     reject(x => x.sources.source.commit = 'main');
     reject(x => x.sources.source.gitPath = 'different.md');
     reject(x => x.sources.source.url = x.sources.source.url.replace('github.com', 'example.com'));

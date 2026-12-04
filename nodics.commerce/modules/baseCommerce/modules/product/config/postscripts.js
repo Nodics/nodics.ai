@@ -9,5 +9,11 @@
 
  */
 
-/** @module product/config/postscripts @layer config @owner product */
+/**
+ * @module product/config/postscripts
+ * @description Reserves the extension point for product post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner product
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

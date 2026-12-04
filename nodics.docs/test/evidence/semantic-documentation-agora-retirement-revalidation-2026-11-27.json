@@ -1,0 +1,111 @@
+{
+  "scope": "Current article and source bindings affected by storefront retirement. Other recorded reviews retain their previous evidence and qualification status.",
+  "articles": [
+    {
+      "documentId": "framework.release-upgrade-compatibility",
+      "prior": {
+        "owner": "nodics.foundation/modules/nTooling",
+        "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationComponentData.js",
+        "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+        "sections": [
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime",
+            "title": "Explaining an effective runtime"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+            "title": "Folder contract"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+            "title": "Compatibility rules"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+            "title": "Configuration behavior"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+            "title": "Upgrade flow"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+            "title": "Code and contract compatibility"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+            "title": "Security boundaries under customization"
+          }
+        ]
+      },
+      "current": {
+        "owner": "nodics.foundation/modules/nTooling",
+        "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease004ComponentData.js",
+        "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+        "sections": [
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime",
+            "title": "Explaining an effective runtime"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+            "title": "Folder contract"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+            "title": "Compatibility rules"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+            "title": "Configuration behavior"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+            "title": "Upgrade flow"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+            "title": "Code and contract compatibility"
+          },
+          {
+            "anchor": "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+            "title": "Security boundaries under customization"
+          }
+        ]
+      },
+      "review": "Compared each canonical article block and verified every previously reviewed heading at the new owner path. The content digest is identical."
+    },
+    {
+      "documentId": "framework.local-quick-start",
+      "prior": {
+        "owner": "nodics.foundation/modules/nTooling",
+        "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationComponentData.js",
+        "articleBlocksSha256": "24b59a834157ebd8ad30692ca9a0ddda6679e4327db36530f62b73e95dad90b9",
+        "sections": [
+          {
+            "anchor": "frameworkLocalQuickStart-1-quick-path",
+            "title": "Quick path"
+          }
+        ]
+      },
+      "current": {
+        "owner": "nodics.foundation/modules/nTooling",
+        "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease004ComponentData.js",
+        "articleBlocksSha256": "4d3ff88c2c3c1435531e0d11781c3035f4efbf5001971e9bb9bb2d11315fc766",
+        "sections": [
+          {
+            "anchor": "frameworkLocalQuickStart-1-quick-path",
+            "title": "Quick path"
+          }
+        ]
+      },
+      "review": "Compared the single changed reading-list item against the selected experience catalogue. The quick-start anchor remains present, and the remaining items retain their original wording."
+    }
+  ],
+  "source": {
+    "file": "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductDiscoveryService.js",
+    "priorSha256": "d07f766ecc2395e3a582189c0f0b56323cd719bf6568a27897874f06b3946f50",
+    "currentSha256": "d9e5c13c4c57553a249a2a466e642959e1328e23709a386b348dbfb84becbe95",
+    "review": "Compared the complete source file with the prior reviewed digest. The customer-safe card projection drops two retired passthrough fields. It continues to project the approved Apparel payload, media, price and availability through the existing helpers."
+  }
+}

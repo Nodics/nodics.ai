@@ -9,5 +9,11 @@
 
  */
 
-/** @module pricing/config/prescripts @layer config @owner pricing */
+/**
+ * @module pricing/config/prescripts
+ * @description Reserves the extension point for pricing pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner pricing
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

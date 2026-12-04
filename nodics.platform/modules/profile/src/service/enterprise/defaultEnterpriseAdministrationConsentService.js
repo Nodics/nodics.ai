@@ -54,7 +54,7 @@ module.exports = {
   },
   /** Requires independently qualified enforcement, not simply a parent association. @returns {Object} Layered policy. */
   policy: function () {
-    const policy = CONFIG.get("enterpriseManagement.administrationConsent");
+    const policy = CONFIG.get("enterpriseManagement")?.administrationConsent;
     if (
       !policy ||
       policy.enabled !== true ||
@@ -83,7 +83,7 @@ module.exports = {
   /** Captures the creation default once; an unconfigured positive default fails before setup writes. @param {Object} model New Enterprise model. @param {Object} request Fresh signed creation request. @returns {Promise<Object>} Private initialized owner model. */
   prepareCreation: async function (model, request) {
     const policy =
-      CONFIG.get("enterpriseManagement.administrationConsent") || {};
+      CONFIG.get("enterpriseManagement")?.administrationConsent || {};
     if (
       model.administrationConsent !== undefined ||
       model.administrationHierarchyEpoch !== undefined ||
@@ -229,7 +229,7 @@ module.exports = {
     )
       this.fail("FORBIDDEN");
     if (
-      CONFIG.get("enterpriseManagement.administrationConsent")?.enabled ===
+      CONFIG.get("enterpriseManagement")?.administrationConsent?.enabled ===
         true ||
       state.creationDefault
     )
@@ -1191,7 +1191,7 @@ module.exports = {
   prepareExternalMutation: async function (request) {
     if (this.ownsWrite(request)) return true;
     if (
-      CONFIG.get("enterpriseManagement.administrationConsent")?.enabled !== true
+      CONFIG.get("enterpriseManagement")?.administrationConsent?.enabled !== true
     )
       return true;
     const policy = this.policy();
@@ -1253,7 +1253,7 @@ module.exports = {
     const capture = mutationCaptures.get(request);
     if (!capture) {
       if (
-        CONFIG.get("enterpriseManagement.administrationConsent")?.enabled !==
+        CONFIG.get("enterpriseManagement")?.administrationConsent?.enabled !==
         true
       )
         return true;
@@ -2822,7 +2822,7 @@ module.exports = {
       ? request.model
       : [request.model || {}];
     const enabled =
-      CONFIG.get("enterpriseManagement.administrationConsent.enabled") === true;
+      CONFIG.get("enterpriseManagement")?.administrationConsent?.enabled === true;
     for (const model of models) {
       if (
         m

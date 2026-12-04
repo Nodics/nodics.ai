@@ -1,7 +1,7 @@
 # Recorded Manual Refresh
 
 Canonical user/admin/API/customization and recovery guide:
-[Recorded Manual Knowledge Refresh](../../data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease002ComponentData.js).
+[Recorded Manual Knowledge Refresh](../../data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js).
 
 Knowledge owns employee admission, current source policy and explicit assignment.
 Process owns start identity, idempotency and recorded attempts. Default-disabled

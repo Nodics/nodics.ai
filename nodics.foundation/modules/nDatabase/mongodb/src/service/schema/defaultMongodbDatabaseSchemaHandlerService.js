@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module mongodb/service/schema/DefaultMongodbDatabaseSchemaHandlerService
@@ -17,7 +16,7 @@ const _ = require('lodash');
  * behavior. The generic database schema handler owns effective schema merging;
  * this adapter exists so MongoDB-specific schema behavior can be layered later.
  * @layer service
- * @owner nDatabase
+ * @owner mongodb
  * @override Project modules may override this adapter to add MongoDB-specific
  * schema normalization while preserving generic schema handler contracts.
  */

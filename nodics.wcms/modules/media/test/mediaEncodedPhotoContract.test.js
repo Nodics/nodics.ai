@@ -9,7 +9,13 @@
 
  */
 
-/** @module media/test/mediaEncodedPhotoContract @description Verifies bounded encoded customer intake, immutable replay and retained Media ownership. @owner media @layer test */
+/**
+ * @module media/test/mediaEncodedPhotoContract
+ * @description Verifies bounded encoded customer intake, immutable replay and retained Media ownership.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict"), crypto = require("node:crypto");
 const service = require("../src/service/storage/defaultCustomerMediaService");
@@ -55,16 +61,27 @@ test("oversize, invalid formats, altered bytes and foreign replay cannot write m
 
 
 test("customer lookup forwards the verified caller credential rather than runtime authority", async () => {
- const input = {tenant:'test',authData:{tenant:'test',principalType:'customer',loginId:'person'},authorization:'Bearer customer-test-token',payload:{authorization:'Bearer attacker'}};
+ const input = {tenant:'test',authData:{tenant:'test',entCode:'enterprise',principalType:'customer',tokenType:'access',loginId:'person'},
+  authorization:'Bearer customer-test-token',payload:{authorization:'Bearer attacker'}};
+ const identity = {contractVersion:1,tenant:'test',enterpriseCode:'enterprise',customer:{code:'CUSTOMER_CODE',loginId:'person'}};
  SERVICE.DefaultModuleService = {invokeModule:async call=>{
-  assert.deepEqual(call.header,{Authorization:'Bearer customer-test-token'});
-  assert.equal(call.tenant,'test');assert.deepEqual(call.requestBody.query,{loginId:'person'});
-  return {result:[{code:'CUSTOMER_CODE',loginId:'person'}]};
+  assert.deepEqual(call.header,{Authorization:'Bearer customer-test-token','X-Enterprise-Code':'enterprise'});
+  assert.equal(call.tenant,'test');assert.equal(call.apiName,'/customer/identity');assert.equal(call.methodName,'GET');
+  assert.equal(call.requestBody,undefined);assert.deepEqual(call.secureTransport,{required:true});assert.equal(call.followRedirects,false);
+  return {code:'SUC_PRFL_00000',data:identity};
  }};
  assert.equal(await service.owner(input),'CUSTOMER_CODE');
- for(const delta of [{authorization:undefined},{tenant:'other'},{authData:{tenant:'test',principalType:'service',loginId:'person'}}])
+ for(const delta of [{authorization:undefined},{tenant:'other'},{authData:{...input.authData,principalType:'service'}},
+  {authData:{...input.authData,enterpriseCode:'other'}},{authData:{...input.authData,tokenType:'refresh'}}])
   await assert.rejects(service.owner({...input,...delta}),{code:'ERR_MED_00007'});
- SERVICE.DefaultModuleService.invokeModule=async()=>({result:[{code:'OTHER',loginId:'other'}]});
+ for(const response of [
+  {result:[identity.customer]}, {code:'ERR_AUTH',data:identity},{code:'SUC_PRFL_00000',errors:[{}],data:identity},
+  ...[{tenant:'other'},{enterpriseCode:'other'},{contractVersion:2},{customer:{code:'OTHER',loginId:'other'}}]
+    .map(values=>({code:'SUC_PRFL_00000',data:{...identity,...values}}))]){
+  SERVICE.DefaultModuleService.invokeModule=async()=>response;
+  await assert.rejects(service.owner(input),{code:'ERR_MED_00007'});
+ }
+ SERVICE.DefaultModuleService.invokeModule=async()=>{input.tenant='changed'; return {code:'SUC_PRFL_00000',data:identity};};
  await assert.rejects(service.owner(input),{code:'ERR_MED_00007'});
 });
 

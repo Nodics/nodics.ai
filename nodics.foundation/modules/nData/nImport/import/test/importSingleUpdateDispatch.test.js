@@ -11,7 +11,9 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module import/test/importSingleUpdateDispatch @description Exercises partial updates through the generated service without converting them to credential-bearing saves. @layer test @owner import */
+/** @module import/test/importSingleUpdateDispatch @description Exercises partial updates through the generated service without converting them to credential-bearing saves. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const definition = require("../src/service/process/model/defaultModelImportProcessService");
@@ -94,4 +96,18 @@ test("saveAll retains its complete models contract", async () => {
     return { result: models };
   });
   assert.deepEqual(await f.owner.insertLocalSchemaModel(f.request, models), models);
+});
+
+test("schema import requires the selected operation receipt before reporting rows", async () => {
+  const models = [{ code: 'one' }];
+  for (const receipt of [{ code: 'SUC_FIND_00000', result: models }, { success: false, result: models },
+    { code: 'SUC_SAVE_00000', acknowledged: false, result: models }, { failed: true, result: models }]) {
+    const f = fixture('saveAll', async () => receipt);
+    await assert.rejects(f.owner.insertLocalSchemaModel(f.request, models), { code: 'ERR_IMP_00001' });
+  }
+  const partial = { code: 'SUC_SAVE_00001', success: false, result: models, errors: [new Error('row refused')] };
+  const ordinary = fixture('saveAll', async () => partial);
+  assert.deepEqual(await ordinary.owner.insertLocalSchemaModel(ordinary.request, models), models);
+  ordinary.request.header.options.insertOnly = true;
+  await assert.rejects(ordinary.owner.insertLocalSchemaModel(ordinary.request, models));
 });

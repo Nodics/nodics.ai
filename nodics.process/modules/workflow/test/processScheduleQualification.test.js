@@ -10,7 +10,13 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module workflow/test/processScheduleQualification @description Published trigger qualification without execution. @layer test @owner workflow */
+/**
+ * @module workflow/test/processScheduleQualification
+ * @description Published trigger qualification without execution.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -26,6 +32,7 @@ test("qualifies only exact published original trigger/version and rejects contra
   };
   const definition = { code: "refresh", active: true, status: "PUBLISHED" };
   const version = {
+    code: "refresh_v1",
     definitionCode: "refresh",
     version: 1,
     status: "PUBLISHED",
@@ -38,7 +45,7 @@ test("qualifies only exact published original trigger/version and rejects contra
     get: async (request) => {
       reads.push(request);
       return {
-        code: "SUC_PROCESS_00000",
+        code: "SUC_FIND_00000",
         result: [{ ...row, ...(selected === kind ? change : {}) }],
       };
     },

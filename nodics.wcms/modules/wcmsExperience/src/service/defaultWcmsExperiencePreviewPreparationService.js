@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const settings = require('./defaultWcmsExperienceSettingsService');
 const crypto = require('node:crypto');
 /**
  * @module wcmsExperience/service/DefaultWcmsExperiencePreviewPreparationService
@@ -19,7 +20,7 @@ const crypto = require('node:crypto');
  */
 module.exports = {
     /** Resolves Framework-owned preparation defaults through ordinary layering. */
-    policy: function () { return (CONFIG.get('wcmsExperience') || {}).stagedPreview || {}; },
+    policy: function (tenant) { return (CONFIG.get('wcmsExperience', tenant) || {}).stagedPreview || {}; },
     /** Produces a safe stable error; dependency details remain private. */
     fail: function (message) {
         throw new CLASSES.NodicsError('ERR_WCMS_EXPERIENCE_PREPARATION_UNCONFIRMED', message ||
@@ -39,7 +40,7 @@ module.exports = {
     },
     /** Reuses current CMS employee permission and persisted Site/Catalog ownership, including direct calls. */
     admit: async function (request, context) {
-        const policy = this.policy(), access = SERVICE.DefaultCmsDesignerAccessService;
+        const policy = this.policy(request.tenant), access = SERVICE.DefaultCmsDesignerAccessService;
         if (policy.enabled !== true || CONFIG.get('runtimeRole')?.publication !== 'STAGED' || !access ||
             !Number.isSafeInteger(policy.maximumPlacements) || policy.maximumPlacements < 1 || policy.maximumPlacements > 100 ||
             !Number.isSafeInteger(policy.maximumProjectionBytes) || policy.maximumProjectionBytes < 1) this.fail();
@@ -54,12 +55,12 @@ module.exports = {
     },
     /** Uses the existing Discovery manifest identity; no parallel preview receipt or pointer is introduced. */
     generationScope: function (request, context, scope) {
-        const projection = (CONFIG.get('wcmsExperience') || {}).projection || {};
+        const projection = (CONFIG.get('wcmsExperience', request.tenant) || {}).projection || {};
         const key = [scope.enterpriseCode, context.site, context.pageType, context.targetType, context.targetCode,
             context.locale, context.channel, context.device, context.region];
         return { tenant: request.tenant, authData: request.authData, guardedWrites: true,
-            indexName: projection.indexName, indexConfigurationCode: projection.indexConfigurationCode,
-            ownerType: projection.ownerType,
+            indexName: settings.current().text(projection, 'indexName'), indexConfigurationCode: settings.current().text(projection, 'indexConfigurationCode'),
+            ownerType: settings.current().text(projection, 'ownerType'),
             ownerCode: 'experience-preview-' + crypto.createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0, 40) };
     },
     /** Selects one latest owned component; ambiguous same-version content never becomes preview evidence. */
@@ -71,8 +72,10 @@ module.exports = {
     },
     /** Builds the current scoped CMS component graph without resurrecting retired or moved placements. */
     componentSnapshot: async function (request, scope, code, locale, state = { count: 0 }, ancestors = new Set()) {
-        const limits = (CONFIG.get('wcmsExperience') || {}).resolver || {}, access = SERVICE.DefaultCmsDesignerAccessService;
-        if (ancestors.has(code) || ancestors.size >= limits.maxDepth || ++state.count > limits.maxComponents) this.fail('Review the nested component depth and size before preparing.');
+        const limits = settings.current().config(request.tenant).resolver, access = SERVICE.DefaultCmsDesignerAccessService;
+        const errorCode = 'ERR_WCMS_EXPERIENCE_PREPARATION_UNCONFIRMED';
+        if (ancestors.has(code) || ancestors.size >= settings.current().bound(limits, 'maxDepth', errorCode) ||
+            ++state.count > settings.current().bound(limits, 'maxComponents', errorCode)) this.fail('Review the nested component depth and size before preparing.');
         const component = this.latest(await access.assertIdentity('DefaultCmsComponentService', request, code, scope, true));
         const related = (service, query) => SERVICE.DefaultCmsDesignerReadService.currentHeads(service, request, { ...query, active: true }, scope);
         const variants = await related('DefaultCmsComponentLocalizationService', { componentCode: code });
@@ -95,11 +98,11 @@ module.exports = {
         const admitted = await this.admit(request, context), access = SERVICE.DefaultCmsDesignerAccessService;
         const placements = await access.records('DefaultCmsExperiencePlacementService', admitted.request,
             { site: context.site, pageType: context.pageType, active: true });
-        if (placements.length > this.policy().maximumPlacements) this.fail('This journey exceeds the configured preview preparation limit.');
-        const source = [];
+        if (placements.length > this.policy(request.tenant).maximumPlacements) this.fail('This journey exceeds the configured preview preparation limit.');
+        const source = [], componentState = { count: 0 };
         for (const placement of placements.sort((a, b) => String(a.code).localeCompare(String(b.code)))) {
             if (placement.authoringScope && !access.matches(placement, admitted.scope, 'DefaultCmsExperiencePlacementService')) access.deny();
-            const component = await this.componentSnapshot(admitted.request, admitted.scope, placement.component, context.locale);
+            const component = await this.componentSnapshot(admitted.request, admitted.scope, placement.component, context.locale, componentState);
             if (typeof placement.rendererKey !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(placement.rendererKey) ||
                 !Number.isSafeInteger(placement.contractVersion) || placement.contractVersion < 0) this.fail('Review the placement renderer contract before preparing a preview.');
             for (const properties of [component.properties, placement.properties]) {
@@ -114,7 +117,7 @@ module.exports = {
                 componentCode: component.code });
         }
         const encoded = JSON.stringify([admitted.scope, source]);
-        if (Buffer.byteLength(encoded) > this.policy().maximumProjectionBytes) this.fail('This journey exceeds the configured preview size limit.');
+        if (Buffer.byteLength(encoded) > this.policy(request.tenant).maximumProjectionBytes) this.fail('This journey exceeds the configured preview size limit.');
         return { ...admitted, source, digest: crypto.createHash('sha256').update(encoded).digest('hex') };
     },
     /** Returns bounded inspection proof without replay, repair, cleanup or Online mutation. */
@@ -127,7 +130,7 @@ module.exports = {
             state: manifest?.pendingGeneration ? 'INSPECTION_REQUIRED' : manifest?.currentGeneration ? 'READY' : 'NOT_PREPARED',
             generation: manifest?.currentGeneration?.token, documentCount: manifest?.currentGeneration?.count,
             revision: manifest?.revision, pendingGeneration: manifest?.pendingGeneration?.token,
-            presentation: this.policy().presentation };
+            presentation: this.policy(request.tenant).presentation };
     },
     /** Retires only an explicitly inspected pending writer; it neither deletes bytes nor changes the last complete generation. */
     abandon: async function (request) {
@@ -187,7 +190,7 @@ module.exports = {
         const current = manifest.currentGeneration;
         const response = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSearch({ tenant: request.tenant,
             authData: request.authData, targetAuthority: { publication: 'STAGED' }, indexName: scope.indexName,
-            query: owner.query(scope, current.token), options: { size: this.policy().maximumPlacements, track_total_hits: true } });
+            query: owner.query(scope, current.token), options: { size: this.policy(request.tenant).maximumPlacements, track_total_hits: true } });
         const hits = SERVICE.DefaultDiscoveryRuntimeService.findHits(response, 0), result = response?.result?.body || response?.result;
         if (!owner.acknowledged(response) || result?.timed_out !== false || result?._shards?.failed !== 0 ||
             !hits || hits.total?.relation !== 'eq' || hits.total.value !== current.count || hits.hits.length !== current.count) this.fail();

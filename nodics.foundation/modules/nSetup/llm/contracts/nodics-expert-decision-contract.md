@@ -71,7 +71,7 @@ Before implementation, build context from:
   target;
 - nearest module `README.md`, `AGENTS.md`, `llm/contracts`, `llm/examples`,
   and generated context;
-- relevant `modules/nSetup/llm/contracts`, prompts, standards, and change gates;
+- relevant `nodics.foundation/modules/nSetup/llm/contracts`, prompts, standards, and change gates;
 - source, tests, class/function comments, configuration, metadata, generated
   artifact definitions, and sibling module patterns;
 - relevant the documentation project online/offline documentation when available.

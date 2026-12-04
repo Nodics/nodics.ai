@@ -31,8 +31,8 @@ module.exports = {
             auth.tenant && auth.tenant !== tenantCode) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_SCOPE_INVALID', 'CMS publication tenant scope is invalid');
         }
-        let enterpriseCode = publicationRequest.enterpriseCode || auth.enterpriseCode || auth.entCode;
-        if (publicationRequest.enterpriseCode && auth.enterpriseCode && publicationRequest.enterpriseCode !== auth.enterpriseCode) {
+        let enterpriseCode = publicationRequest.enterpriseCode || auth.entCode || auth.enterpriseCode;
+        if (publicationRequest.enterpriseCode && [auth.entCode, auth.enterpriseCode].some(code => code && code !== enterpriseCode)) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_SCOPE_INVALID', 'CMS publication enterprise scope is invalid');
         }
         return {
@@ -44,14 +44,59 @@ module.exports = {
             catalogCode: publicationRequest.catalogCode
         };
     },
+    /** Resolves the configured or installed Process Workflow authority. */
+    workflowTarget: function () {
+        const target = CONFIG.get('cms')?.publication?.workflow?.target || {};
+        if (target.moduleName !== 'workflow' || target.publication !== 'OPERATIONAL') return undefined;
+        const targetAuthority = { publication: target.publication };
+        const connectionName = target.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+            ?.staticModuleReceiver?.('workflow', targetAuthority)?.connectionName;
+        if (typeof connectionName !== 'string' || !connectionName.trim() || ['default', 'options'].includes(connectionName))
+            return undefined;
+        return { ...target, connectionName, targetAuthority };
+    },
+    /** Reads the native creator and Enterprise directly from the signed employee context. */
+    publicationEmployee: function (publication, request) {
+        const actor = request.authData;
+        const headers = request.httpRequest?.headers || {};
+        const authorization = headers.authorization || headers.Authorization;
+        const scope = this.scope(publication, request);
+        if (actor?.tokenType !== 'access' || actor.principalType !== 'human' || actor.isSystem || actor.runtimeScope ||
+            !scope.tenantCode || actor.tenant !== scope.tenantCode || !actor.entCode || actor.entCode !== scope.enterpriseCode ||
+            typeof actor.loginId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9@._:-]{0,255}$/.test(actor.loginId) ||
+            typeof authorization !== 'string' || !/^Bearer [^\s,]+$/.test(authorization) || authorization.length > 32768 ||
+            publication.requestedBy !== SERVICE.DefaultPublicationLifecycleService.getActor(request)) {
+            throw new CLASSES.NodicsError('ERR_AUTH_00003', 'CMS publication requires the signed native employee');
+        }
+        return { authorization, identity: { requestedBy: actor.loginId, requestedActor: publication.requestedBy,
+            tenantCode: scope.tenantCode, enterpriseCode: scope.enterpriseCode } };
+    },
+    /** Preserves the verified submission identity in the existing nPublish pending-revision journal. */
+    approvalEvidence: function (publication, request) {
+        return { cmsEmployee: this.publicationEmployee(publication, request).identity };
+    },
+    /** Returns the exact signer from this pending revision, preserving legacy instance replay. */
+    retainedEmployee: function (publication, request) {
+        const journal = publication.auditTrail || [];
+        if (!Array.isArray(journal) || journal.length > 10000) throw new CLASSES.NodicsError('ERR_PUB_00004');
+        const pending = journal.filter(entry => entry.toState === 'PENDING_APPROVAL' && entry.revision === publication.revision);
+        if (pending.length > 1) throw new CLASSES.NodicsError('ERR_PUB_00004');
+        const workflow = pending[0]?.details?.workflow;
+        if (!workflow || !Object.hasOwn(workflow, 'cmsEmployee')) return undefined;
+        const employee = this.publicationEmployee(publication, request);
+        if (workflow.instanceCode !== publication.workflowRef ||
+            !require('node:util').isDeepStrictEqual(workflow.cmsEmployee, employee.identity)) {
+            throw new CLASSES.NodicsError('ERR_PUB_00004', 'CMS publication signer no longer matches this revision');
+        }
+        return employee;
+    },
     /** Starts or replays the Process approval instance for one publication. */
     requestApproval: function (publicationRequest, request) {
         let publication = (CONFIG.get('cms') || {}).publication || {};
-        let workflow = publication.workflow || {};
-        let target = workflow.target || {};
         if (publication.runtimeRole !== 'STAGED' || !SERVICE.DefaultModuleService?.isLocalModuleActive('cms') ||
             !SERVICE.DefaultModuleService.isCurrentRuntimeAuthority({ publication: 'STAGED' })) throw new CLASSES.NodicsError('CMS_PUBLICATION_SOURCE_ROLE_INVALID', 'Approval can start only from CMS Staged');
-        if (target.moduleName !== 'workflow' || target.publication !== 'OPERATIONAL' || !target.connectionName || target.connectionName === 'default') {
+        const target = this.workflowTarget();
+        if (!target) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_WORKFLOW_UNAVAILABLE', 'CMS publication Process target is unavailable');
         }
         let token = NODICS.getInternalAuthToken(request.tenant);
@@ -69,11 +114,13 @@ module.exports = {
             catalogCode: scope.catalogCode,
             correlationId: publicationRequest.correlationId || request.correlationId || request.requestId
         };
-        let requestedBy = publicationRequest.requestedBy || request.authData && (request.authData.loginId || request.authData.principalId || request.authData.code);
+        const employee = this.retainedEmployee(publicationRequest, request);
+        let requestedBy = employee?.identity.requestedBy || publicationRequest.requestedBy || request.authData?.loginId;
         if (requestedBy) payload.requestedBy = requestedBy;
+        if (employee) payload.authToken = employee.authorization.slice(7);
         return SERVICE.DefaultModuleService.invokeModule({ moduleName: target.moduleName,
-            connectionName: target.connectionName, connectionType: target.connectionType || 'abstract',
-            targetAuthority: { publication: target.publication }, local: false,
+            connectionName: target.connectionName, connectionType: target.connectionType,
+            targetAuthority: target.targetAuthority, local: false, secureTransport: { required: true }, followRedirects: false,
             methodName: 'POST',
             apiName: '/instances/publication-approval', requestBody: payload, timeoutMs: target.timeoutMs,
             maxAttempts: target.maxAttempts, idempotencyKey: publicationRequest.code + ':' + publicationRequest.revision,
@@ -83,15 +130,14 @@ module.exports = {
     },
     /** Reads native Process task authority as the original employee, without service-token elevation. */
     readReviewInstance: function (instanceCode, request) {
-        const target = ((CONFIG.get('cms') || {}).publication || {}).workflow?.target || {};
-        if (target.moduleName !== 'workflow' || target.publication !== 'OPERATIONAL' ||
-            !target.connectionName || target.connectionName === 'default') {
+        const target = this.workflowTarget();
+        if (!target) {
             throw new CLASSES.NodicsError('ERR_CMS_00115');
         }
         return SERVICE.DefaultModuleService.invokeModule({
             moduleName: target.moduleName, connectionName: target.connectionName,
-            connectionType: target.connectionType || 'abstract',
-            targetAuthority: { publication: target.publication }, local: false,
+            connectionType: target.connectionType,
+            targetAuthority: target.targetAuthority, local: false, secureTransport: { required: true }, followRedirects: false,
             tenant: request.tenant, methodName: 'GET',
             apiName: '/instances/' + encodeURIComponent(instanceCode) + '/detail',
             timeoutMs: target.timeoutMs, maxAttempts: 1,
@@ -103,11 +149,10 @@ module.exports = {
     /** Reads Process-owned approval diagnostics for one CMS publication without repairing runtime state. */
     diagnoseApproval: function (publicationRequest, request) {
         let publication = (CONFIG.get('cms') || {}).publication || {};
-        let workflow = publication.workflow || {};
-        let target = workflow.target || {};
         if (publication.runtimeRole !== 'STAGED' || !SERVICE.DefaultModuleService?.isLocalModuleActive('cms') ||
-            !SERVICE.DefaultModuleService.isCurrentRuntimeAuthority({ publication: 'STAGED' }) || target.moduleName !== 'workflow' || target.publication !== 'OPERATIONAL' || !target.connectionName ||
-            target.connectionName === 'default') return undefined;
+            !SERVICE.DefaultModuleService.isCurrentRuntimeAuthority({ publication: 'STAGED' })) return undefined;
+        const target = this.workflowTarget();
+        if (!target) return undefined;
         let token = NODICS.getInternalAuthToken(request.tenant);
         if (!token) return undefined;
         let payload = {
@@ -116,8 +161,8 @@ module.exports = {
             workflowRef: publicationRequest.workflowRef || this.reference(publicationRequest)
         };
         return SERVICE.DefaultModuleService.invokeModule({ moduleName: target.moduleName,
-            connectionName: target.connectionName, connectionType: target.connectionType || 'abstract',
-            targetAuthority: { publication: target.publication }, local: false,
+            connectionName: target.connectionName, connectionType: target.connectionType,
+            targetAuthority: target.targetAuthority, local: false, secureTransport: { required: true }, followRedirects: false,
             methodName: 'POST',
             apiName: '/instances/publication-approval/diagnose', requestBody: payload, timeoutMs: target.timeoutMs,
             maxAttempts: target.maxAttempts, idempotencyKey: payload.workflowRef,

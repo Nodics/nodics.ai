@@ -11,7 +11,9 @@
 "use strict";
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
+const { digitalBundleComponentKey } = require("../utils/utils");
 const configuration = require("../utils/configuration");
+const { confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
 /**
  * @module digitalCore/service/defaultDigitalBundleService
@@ -44,8 +46,8 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  settings: function () {
-    const p = CONFIG.get("digitalCore")?.bundles;
+  settings: function (tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.bundles;
     if (!p || ![p.maximumComponents, p.giftPageSize, p.maximumGiftPageSize].every(value => configuration.integer(value, p.validation?.capacity)) ||
         p.maximumGiftPageSize < p.giftPageSize ||
         !p.componentProviders || typeof p.enterpriseGiftingEnabled !== "boolean" ||
@@ -71,8 +73,8 @@ module.exports = {
    * @throws {Error} When policy is absent/invalid or the key is blank or exceeds its bound.
    * @override All manifest, operation and recovery paths dispatch through this member.
    */
-  commandKey: function (value) {
-    const maximum = this.settings().commandRecovery?.maximumKeyLength;
+  commandKey: function (value, tenant) {
+    const maximum = this.settings(tenant).commandRecovery?.maximumKeyLength;
     if (!Number.isSafeInteger(maximum) || maximum < 1 || typeof value !== "string" ||
         !value.trim() || value.length > maximum) throw new Error("Original bundle command reference is required");
     return value;
@@ -123,7 +125,7 @@ module.exports = {
    */
   authorize: async function (r, ownerRef, action) {
     this.scope(r);
-    const owner = this.owner(ownerRef), service = SERVICE[this.settings().ownerAuthorityService];
+    const owner = this.owner(ownerRef), service = SERVICE[this.settings(r.tenant).ownerAuthorityService];
     if (!service?.authorize) throw new Error("Profile bundle owner authority is unavailable");
     const result = await service.authorize(r, { ownerRef: owner, action });
     if (!result || result.authorized !== true || result.tenant !== r.tenant ||
@@ -140,8 +142,8 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  provider: function (component) {
-    const name = this.settings().componentProviders[component.kind], service = SERVICE[name];
+  provider: function (component, tenant) {
+    const name = this.settings(tenant).componentProviders[component.kind], service = SERVICE[name];
     if (!service || ["inspect", "reserve", "transfer", "release", "finalize"].some(k => typeof service[k] !== "function"))
       throw new Error("Bundle component owner is unavailable: " + component.kind);
     return service;
@@ -158,8 +160,8 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  components: function (values) {
-    if (!Array.isArray(values) || !values.length || values.length > this.settings().maximumComponents)
+  components: function (values, tenant) {
+    if (!Array.isArray(values) || !values.length || values.length > this.settings(tenant).maximumComponents)
       throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_INPUT");
     const seen = new Set();
     return values.map(value => {
@@ -170,14 +172,14 @@ module.exports = {
           value.quantity.length > 128 || !/[1-9]/.test(value.quantity) ||
           value.kind === "CERTIFICATE" && value.quantity !== "1") throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_INPUT");
       const reference = { module: value.reference.module, schema: value.reference.schema, code: value.reference.code };
-      const key = JSON.stringify(reference);
+      const key = digitalBundleComponentKey(reference);
       if (seen.has(key)) throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_INPUT");
       seen.add(key);
       if (value.kind === "REALIZED_CARBON" && (typeof value.unitOfMeasure !== "string" || !value.unitOfMeasure.trim() || value.unitOfMeasure.length > 100))
         throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_INPUT");
       return { kind: value.kind, reference, quantity: value.quantity, expectedRevision: value.expectedRevision,
         ...(value.kind === "REALIZED_CARBON" ? { unitOfMeasure: value.unitOfMeasure } : {}) };
-    }).sort((a, b) => JSON.stringify(a.reference).localeCompare(JSON.stringify(b.reference)));
+    }).sort((a, b) => digitalBundleComponentKey(a.reference).localeCompare(digitalBundleComponentKey(b.reference)));
   },
   /**
    * Reads one complete generated record in its fixed runtime/business scope.
@@ -236,14 +238,21 @@ module.exports = {
    * evidence checks described above.
    */
   insert: async function (r, serviceName, model) {
+    r = { ...r, ...this.scope(r), authData: structuredClone(r.authData) };
+    model = structuredClone(model);
     await this.persistence(r, serviceName);
     const owner = SERVICE.DefaultDigitalCommerceEntitlementService, service = SERVICE[serviceName];
     if (!service?.save) throw new Error("Bundle persistence owner is unavailable");
     let row = await this.read(r, serviceName, model.code);
     if (!row) {
       try {
-        owner.assertPersistence(await service.save({ tenant: r.tenant, authData: owner.serviceAuthData(r),
-          query: { ...this.scope(r), code: model.code }, model: owner.persistenceModel(model), options: { recursive: false } }));
+        const entry = owner.persistenceModel(structuredClone(model));
+        // The registered managed schema sets its first revision and refuses an existing row without a token.
+        delete entry.revision;
+        const response = await service.save({ tenant: r.tenant, authData: owner.serviceAuthData(r),
+          query: { ...this.scope(r), code: model.code }, model: entry, options: { recursive: false } });
+        const receipt = confirmedGeneratedInsertRow(response);
+        if (receipt?.code !== model.code || receipt.revision !== 1) throw new Error("Bundle creation was not confirmed");
       } catch (error) {
         row = await this.read(r, serviceName, model.code);
         if (!row) throw error;
@@ -309,20 +318,21 @@ module.exports = {
    * evidence checks described above.
    */
   update: async function (r, row, patch, serviceName = 'DefaultDigitalBundleOperationService') {
-    await this.persistence(r, serviceName);
-    if (!Number.isSafeInteger(row.revision) || !Number.isSafeInteger(row.revision + 1)) throw new Error('Bundle revision is invalid');
+    r = { ...r, ...this.scope(r), authData: structuredClone(r.authData) };
+    const { code, revision, status } = row;
+    if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(revision + 1)) throw new Error('Bundle revision is invalid');
     const owner = SERVICE.DefaultDigitalCommerceEntitlementService;
-    const expected = { ...patch, code: row.code, revision: row.revision + 1 };
+    const expected = { ...structuredClone(patch), code, revision: revision + 1 };
+    await this.persistence(r, serviceName);
     try {
       const response = await SERVICE[serviceName].update({ tenant: r.tenant, authData: owner.serviceAuthData(r),
-        query: { ...this.scope(r), code: row.code, revision: row.revision, status: row.status },
-        model: { ...patch, code: row.code, revision: row.revision }, options: { recursive: false } });
-      owner.assertPersistence(response);
-      if (response.result?.matchedCount !== 1) throw new Error('Bundle lifecycle write lost its revision');
+        query: { ...this.scope(r), code, revision, status },
+        model: { ...structuredClone(expected), revision }, options: { recursive: false, upsert: false } });
+      if (!isConfirmedGeneratedRevisionUpdate(response)) throw new Error('Bundle lifecycle write lost its revision');
     } catch (error) {
-      try { return this.assertSuccessor(await this.read(r, serviceName, row.code), expected); } catch (_) { throw error; }
+      try { return this.assertSuccessor(await this.read(r, serviceName, code), expected); } catch (_) { throw error; }
     }
-    return this.assertSuccessor(await this.read(r, serviceName, row.code), expected);
+    return this.assertSuccessor(await this.read(r, serviceName, code), expected);
   },
   /**
    * Recomputes retained immutable contents; a matching stored digest alone is not integrity evidence.
@@ -335,7 +345,7 @@ module.exports = {
    */
   manifest: function (row) {
     if (!row || row.status !== "ACTIVE" || !Number.isSafeInteger(row.revision) ||
-        !isDeepStrictEqual(this.components(row.components), row.components) ||
+        !isDeepStrictEqual(this.components(row.components, row.tenant), row.components) ||
         this.digest({ ownerRef: this.owner(row.ownerRef), components: row.components }) !== row.digest)
       throw new Error("Original bundle manifest changed");
     return row;
@@ -356,9 +366,9 @@ module.exports = {
   create: async function (r, input) {
     const ownerRef = this.owner(input.ownerRef);
     await this.authorize(r, ownerRef, "BUNDLE_CREATE");
-    this.commandKey(input.idempotencyKey);
-    const components = this.components(input.components), digest = this.digest({ ownerRef, components });
-    const composition = input.composition === undefined ? undefined : SERVICE.DefaultDigitalBundleRecoveryService.composition(input.composition, ownerRef);
+    this.commandKey(input.idempotencyKey, r.tenant);
+    const components = this.components(input.components, r.tenant), digest = this.digest({ ownerRef, components });
+    const composition = input.composition === undefined ? undefined : SERVICE.DefaultDigitalBundleRecoveryService.composition(input.composition, ownerRef, r.tenant);
     const code = "bundle:" + this.digest([r.tenant, r.enterpriseCode, ownerRef, input.idempotencyKey]);
     const existing = await this.read(r, "DefaultDigitalBundleManifestService", code);
     if (existing) {
@@ -367,14 +377,14 @@ module.exports = {
       return this.manifest(existing);
     }
     for (const component of components) {
-      if (components.length > 1 && this.provider(component).retainsTransferLock === false)
+      if (components.length > 1 && this.provider(component, r.tenant).retainsTransferLock === false)
         throw new Error("Component owner cannot yet retain a whole-bundle transfer lock");
-      const result = await this.provider(component).inspect(r, { component, ownerRef });
+      const result = await this.provider(component, r.tenant).inspect(r, { component, ownerRef });
       if (typeof result?.available !== 'boolean') throw new Error('Bundle component inspection is unconfirmed');
       if (result?.available !== true || !isDeepStrictEqual(result.ownerRef, ownerRef) || result.revision !== component.expectedRevision)
         throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_UNAVAILABLE");
     }
-    return this.insert(r, "DefaultDigitalBundleManifestService", { ...this.scope(r), code, revision: 0, status: "ACTIVE",
+    return this.insert(r, "DefaultDigitalBundleManifestService", { ...this.scope(r), code, status: "ACTIVE",
       ownerRef, components, digest, ...(composition ? { composition, compositionDigest: this.digest(composition) } : {}),
       idempotencyKey: input.idempotencyKey, correlationId: r.correlationId || input.idempotencyKey });
   },
@@ -394,7 +404,7 @@ module.exports = {
    * evidence checks described above.
    */
   reserve: async function (r, input) {
-    this.commandKey(input.idempotencyKey);
+    this.commandKey(input.idempotencyKey, r.tenant);
     const manifest = this.manifest(await this.read(r, "DefaultDigitalBundleManifestService", input.manifestCode));
     if (!manifest || manifest.revision !== input.manifestRevision || !["LISTING", "GIFT"].includes(input.purpose) || !input.idempotencyKey)
       throw new Error("Exact bundle manifest and operation are required");
@@ -409,15 +419,15 @@ module.exports = {
     const code = "bundle-operation:" + this.digest([r.tenant, r.enterpriseCode, manifest.ownerRef, input.idempotencyKey]);
     let row = await this.read(r, "DefaultDigitalBundleOperationService", code);
     if (!row && input.purpose === "GIFT") {
-      if (this.settings().giftExpirySeconds === null) throw new Error("Gift expiry must be explicitly selected");
+      if (this.settings(r.tenant).giftExpirySeconds === null) throw new Error("Gift expiry must be explicitly selected");
       await SERVICE.DefaultDigitalBundleGiftService.admit(r, manifest.ownerRef, recipientRef, { code, digest });
     }
     row = await this.insert(r, "DefaultDigitalBundleOperationService", { ...this.scope(r), code, manifestCode: manifest.code,
       manifestRevision: manifest.revision, ownerRef: manifest.ownerRef, ...(recipientRef ? { recipientRef } : {}), purpose: input.purpose,
-      status: "RESERVING", revision: 0, commandDigest: digest, checkpoints: {}, idempotencyKey: input.idempotencyKey,
+      status: "RESERVING", commandDigest: digest, checkpoints: {}, idempotencyKey: input.idempotencyKey,
       correlationId: r.correlationId || input.idempotencyKey,
       ...(input.purpose === "GIFT" ? { deadline: row?.deadline ?? configuration.deadline(Date.now(),
-        this.settings().giftExpirySeconds, this.settings().validation.giftExpirySeconds) } : {}),
+        this.settings(r.tenant).giftExpirySeconds, this.settings(r.tenant).validation.giftExpirySeconds) } : {}),
       evidence: { actorRef: authority.actorRef, manifestDigest: manifest.digest, manifestEnterpriseCode: manifest.enterpriseCode, finalSale: true } });
     if (row.status !== "RESERVING") return row;
     row = await this.componentsPhase(r, row, manifest, "reserve", "RESERVED");
@@ -443,7 +453,7 @@ module.exports = {
       const component = manifest.components[index], operationKey = row.code + ":" + index;
       const checkpoint = row.checkpoints[index] || {};
       if (checkpoint[phase]) continue;
-      const receipt = await this.provider(component)[phase](r, { component, operationKey, bundleCode: manifest.code,
+      const receipt = await this.provider(component, r.tenant)[phase](r, { component, operationKey, bundleCode: manifest.code,
         componentCount: manifest.components.length,
         manifestRevision: manifest.revision, ownerRef: row.ownerRef, recipientRef: row.recipientRef,
         purpose: row.purpose, hold: checkpoint.reserve, transfer: checkpoint.transfer });

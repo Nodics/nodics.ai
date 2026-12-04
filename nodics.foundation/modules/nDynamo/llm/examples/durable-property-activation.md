@@ -35,10 +35,11 @@ audit. nSystem delegates application and metadata-event refresh. nConfig remains
 the effective layered-property authority. No Copilot-owned configuration store,
 raw database client, alternate scheduler or customer-module implementation exists.
 
-This is an opt-in backend dependency for administration. It supports reviewed
-path removal, compensating rollback, bounded scheduled dispatch and evidence-only
+This is the standard property activation path on deployments with an active
+nDynamo owner. It supports reviewed path removal, compensating rollback,
+bounded scheduled dispatch and evidence-only
 recovery. It does **not** complete enterprise delegation or the Axis policy editor.
-Existing legacy in-memory behavior remains when opt-in is false.
+An explicit persistence disable preserves legacy in-memory behavior.
 The scalar/encrypted `runtimeConfiguration` schema workflow remains separate.
 
 ## Deployment Prerequisites
@@ -61,28 +62,21 @@ The scalar/encrypted `runtimeConfiguration` schema workflow remains separate.
 4. Confirm generated `get`, insert `save` and exact-revision `update` return the
    standard success envelopes and matched-count acknowledgements. A simulated
    service is not evidence of a qualified deployed adapter.
-5. Set deployment configuration, outside governed property proposals:
-
-```javascript
-runtimePropertyGovernance: {
-    persistence: {
-        enabled: true,
-        maximumChanges: 1000,
-        maximumBytes: 1048576
-    }
-}
-```
+5. Inherit the nDynamo persistence default. Only override the owner bounds
+   for an intentional deployment requirement. A deployment still depending
+   on legacy memory-only behavior may explicitly set `persistence.enabled`
+   to false outside governed property proposals.
 
 6. Restart the isolated acceptance runtime. nSystem post-initialization restores
-   committed values for active tenants. An enabled but missing, malformed or
+   committed values for active tenants. A missing, malformed or
    unreadable store rejects restoration. Confirm startup failure is surfaced by
    the hosting lifecycle before admitting production traffic.
 7. Qualify all participating runtime nodes and tenant activation paths. Module
    post-initialization is covered locally; live later tenant activation and
    rolling multi-node readiness still need operational acceptance.
 
-The default remains disabled. This change does not migrate data, create live
-permissions, restart services, or enable any deployment automatically.
+Module activation supplies the default. Existing permissions, tenant schema
+admission, owner storage checks and journal qualification remain required.
 
 ## Operator Journey
 
@@ -102,7 +96,9 @@ permissions, restart services, or enable any deployment automatically.
    audit and value records is assumed.
 6. Only an acknowledged commit applies locally. Inspect `durable`, `revision`
    and `propagation` in the owner result. `PUBLISHED` means a successful publisher
-   response, **not** that every node applied the value. `PENDING` preserves the
+   acknowledgement. Remote publishing disabled, partial processing or a skipped
+   publication leaves propagation `PENDING`. Each node applies the value on
+   refresh or startup. `PENDING` preserves the
    durable commit and requires operational refresh/recovery.
 7. Other nodes reload authoritative storage on the existing metadata-only
    `runtimeConfigurationChanged` event. Event payloads never supply executable
@@ -223,9 +219,10 @@ cadence, downtime, queue backlog and owner execution time.
 1. Complete persistence/schema prerequisites above. Deploy both nDynamo and nSystem
    changes and activate the source-defined due-request compound index through
    the existing schema/index lifecycle. Do not alter records through a raw driver.
-2. Enable `runtimePropertyGovernance.scheduledActivation` in deployment properties:
-   `{ enabled: true, maximumBatch: 25 }`. The default is disabled. Batch size is
-   validated from 1 through 100; this limits a single invocation, not total queue size.
+2. If this deployment needs scheduled dispatch, set
+   `runtimePropertyGovernance.scheduledActivation.enabled` to true. The owner
+   default is false. Each invocation checks up to 25 requests by default. A
+   deployment with a different requirement can select a batch size from 1 to 100.
 3. Through the existing CronJob administration API, create an inactive job on an
    explicitly selected runtime node. Choose an appropriate schedule, for example
    `trigger.expression: "0 * * * * *"` for once per minute. Set `runOnInit: false`.

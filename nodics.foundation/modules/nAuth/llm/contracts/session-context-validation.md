@@ -111,26 +111,27 @@ execution requires an installed fixed local-validator member. Remote execution
 uses one attempt, bounded timeout/response, no redirects and retained runtime
 transport policy. It does not fall back to local reads, stamps or successful cache
 state after an owner failure. Endpoint configuration alone does not grant scope.
-The bridge is authored source; installed distributed acceptance remains NOT RUN.
+The bridge reads the deployed receiver and validator. A policy loaded for the
+verified subject tenant can require person context, veto admission or shorten
+the remote deadline. Deployment qualification and capture protection remain
+prerequisites. A remote runtime with no local tenant configuration can still
+contact the selected Profile receiver. The receiver verifies its runtime caller
+and the subject independently. Both sides recheck admission after the owner
+read so a concurrent withdrawal takes effect before returning proof.
 
 Later module/runtime layers may select the owning validator or extend mergeable
 members while preserving exact proof, signed context, stable errors and fail-closed
 admission. Keep shared mechanics in nAuth/nService and business decisions in the
 owning capability; no customer-project registries or duplicate session journals.
 
-## Deferred Verification
+## Verification
 
-`nAuth/test/sessionContextValidationContract.test.js` covers contextless behavior,
-qualified local proof, wrong owner/code/version, false/malformed/private proof,
-invalid claims, unqualified/missing/unsupported remote owners, owner failures and
-coordinate mutation. `nService/test/authorizationContextAdmissionContract.test.js`
-uses a non-cryptographic isolated JWT double to prove acceptance sequencing,
-mandatory context validation, unavailable/failed refusal and no stamp fallback.
-These fixtures are authored, **not executed**. They do not qualify cryptography,
-live Profile admission, distributed cache, runtime topology or a remote bridge.
-`nService/test/moduleSessionContextBridgeContract.test.js` and Profile adapter
-fixtures additionally cover local/remote topology, original-token/runtime-credential
-separation, exact proofs, private-error refusal and tenant/enterprise mismatch.
-These fixtures likewise remain authored, not executed or deployment qualified.
-Only static source checks are authorized for this delivery; no runtime/database
-operations or behavioral suites are performed.
+The nAuth session-context contract exercises missing person context, exact public
+proof, stable refusal, immutable claims and withdrawal during owner validation.
+The nService authorization-context and module-session bridge contracts cover
+verification order, hosted tenant policy, local and remote owner selection,
+redirect policy and separate subject and runtime credentials. Profile's session
+context adapter contract exercises the actual receiver checks with independently
+verified tenant and Enterprise coordinates. These suites run offline. Installed
+distributed transport and deployment capture attestation require separate
+acceptance evidence from the participating runtimes.

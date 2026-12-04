@@ -50,7 +50,7 @@ It is the common processing layer used by import/export capabilities. It should 
 1. A data movement request reaches import/export orchestration.
 2. The header identifies target schema, module, processors, validators, interceptors, and processing pipeline.
 3. `dataCore` applies processors if configured.
-4. Import/export interceptors are resolved through data configuration.
+4. Import/export interceptors are resolved through data configuration. A default change refreshes each already requested entity in that cache. An entity change refreshes only that entity. Unused entries are prepared on first use.
 5. Validators run for the tenant and schema.
 6. A process pipeline filters or transforms the model set.
 7. Models are dispatched into persistence or written as finalized files depending on header options.

@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nbpm/test/fixtures/documentationProvenanceSuccessor/docs-v001/records/documentation/bpmDocumentationRouteData
+ * @description Preserves the canonical CMS route and page relationships used by the archived content pack.
+ * @owner nbpm
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation routes. */
 module.exports = {
   "record0": {

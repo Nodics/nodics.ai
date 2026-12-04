@@ -27,7 +27,7 @@ Read [participant context](../checkoutCore/llm/contracts/auction-checkout.md).
 
 Preserve Cart ownership, tenant security, exact evidence, idempotency, audit and generation discipline. Cart depends on the existing Store context service for explicit identifier validation.
 
-When Pricing individual-row delivery is selected, use Pricing's bounded exact
+For Pricing individual-row delivery, use Pricing's bounded exact
 Store/book/Product candidate gate first. Only relevant row candidates require
 consumed Product references through its activated/retained owner reader using persisted
 Cart locale/Store and entry Product/SKU. Never accept body pins, infer a version
@@ -53,7 +53,8 @@ Apply [explicit store context](llm/contracts/store-defaults.md). Never infer a s
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceCustomer`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Cart owns cart.limits.maximumCartEntries. Do not restore the unused Commerce
@@ -67,3 +68,17 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.cart.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Serialize customer edits and Checkout on the private Cart write claim. Enforce
+insert-only identity, scoped revision predicates, one effects winner and exact
+closure replay. Protect Cart and CartEntry against generic mutation. See the
+[participant transaction contract](llm/contracts/participant-transaction-access.md)
+and the original-customer and retained-order regressions in
+`test/cartCustomerApiContract.test.js`.

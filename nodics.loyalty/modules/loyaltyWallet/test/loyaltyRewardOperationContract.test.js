@@ -10,7 +10,13 @@
  */
 
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyRewardOperationContract @description Verifies earn, reserve, capture, release, and reverse wallet operations. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyRewardOperationContract
+ * @description Verifies earn, reserve, capture, release, and reverse wallet operations.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const operationService = require('../src/service/defaultLoyaltyRewardOperationService');
 global.CONFIG = { get: key => key === 'loyalty' ? { ...require('../../loyaltyCore/config/properties').loyalty,
@@ -22,17 +28,17 @@ function createStore(options) {
     const matches = (row, query) => Object.keys(query || {}).every(key => row[key] === query[key]);
     return {
         rows,
-        get: async request => ({ result: rows.filter(row => matches(row, request.query || {})) }),
+        get: async request => ({ code: "SUC_FIND_00000", result: rows.filter(row => matches(row, request.query || {})) }),
         save: async request => {
             rows.push(Object.assign({}, request.model));
-            return { result: Object.assign({}, request.model) };
+            return { code: "SUC_SAVE_00000", result: Object.assign({}, request.model) };
         },
         update: async request => {
             const index = rows.findIndex(row => matches(row, request.query || {}));
             const previous = index >= 0 ? Object.assign({}, rows[index]) : undefined;
             if (index >= 0) rows[index] = Object.assign({}, rows[index], request.model);
-            else rows.push(Object.assign({}, request.model));
-            return { result: options.returnPreviousOnUpdate ? previous : Object.assign({}, request.model) };
+
+            return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: Number(index >= 0), modifiedCount: Number(index >= 0), models: options.returnPreviousOnUpdate && previous ? [previous] : [] } };
         }
     };
 }

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module domainCommerceCore/service/defaultDomainCommerceCorePolicyService @description Governs reusable mixed physical-product and Telco order composition. @layer service @owner domainCommerceCore */
+/**
+ * @module domainCommerceCore/service/defaultDomainCommerceCorePolicyService
+ * @description Governs reusable physical-product order composition.
+ * @layer service
+ * @owner domainCommerceCore
+ * @override A later active module can extend DefaultDomainCommerceCorePolicyService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Initializes the Domain Commerce Core policy service. @returns {Promise<boolean>} Initialization result. */
     init: function () { return Promise.resolve(true); },
@@ -39,13 +45,13 @@ module.exports = {
      */
     compose: function (request) {
         if (!request || !request.tenant || !request.correlationId || !request.idempotencyKey) throw new Error('DOMAIN_COMMERCE_CONTEXT_REQUIRED');
-        const entries = request.entries || []; const telco = entries.filter(item => item.domain === 'telco'); const physical = entries.filter(item => item.domain !== 'telco');
-        const incompatible = telco.filter(plan => plan.deviceProductCode && !physical.some(item => item.productCode === plan.deviceProductCode));
-        if (incompatible.length) return { accepted: false, reasonCode: 'TELCO_COMPATIBLE_DEVICE_REQUIRED', correlationId: request.correlationId };
-        if (telco.some(plan => !this.validateRecurringCharge(plan.recurringCharge))) return { accepted: false, reasonCode: 'TELCO_RECURRING_CHARGE_INVALID', correlationId: request.correlationId };
-        const partitions = [];
-        if (physical.length) partitions.push({ type: 'PHYSICAL_ORDER', entries: physical.map(item => item.productCode) });
-        if (telco.length) partitions.push({ type: 'TELCO_SERVICE_ORDER', entries: telco.map(item => item.productCode), activationRequired: true });
-        return { accepted: true, policy: telco.length && physical.length ? 'SPLIT_COMPATIBLE_BUNDLE' : 'SINGLE_DOMAIN', partitions, idempotencyKey: request.idempotencyKey, correlationId: request.correlationId };
+        const entries = request.entries || [];
+        const partitions = entries.length
+            ? [{ type: 'PHYSICAL_ORDER', entries: entries.map(item => item.productCode) }]
+            : [];
+        return {
+            accepted: true, policy: 'SINGLE_DOMAIN', partitions,
+            idempotencyKey: request.idempotencyKey, correlationId: request.correlationId
+        };
     }
 };

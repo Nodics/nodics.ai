@@ -15,7 +15,7 @@
  * flows. These definitions attach timestamp mutation and nTest write guards to
  * schema save/update lifecycle triggers.
  * @layer interceptor
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override or extend interceptor definitions by
  * layering later interceptor files, changing index/order, active state, or
  * handler implementations.

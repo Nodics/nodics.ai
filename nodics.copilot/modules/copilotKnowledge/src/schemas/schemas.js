@@ -12,12 +12,56 @@
 /**
  * @module copilotKnowledge/src/schemas/schemas
  * @description Private generated persistence for source-maintenance authorization and completion receipts.
- * @layer definition
+ * @layer schema
  * @owner copilotKnowledge
  * @override Preserve private receipt identity and audit evidence; never expose generic browser mutation routes.
  */
 module.exports = {
   copilotKnowledge: {
+    copilotKnowledgeRuntimeReceiverApproval: {
+      super: "runtimeReceiverApprovalRecord",
+      model: true,
+      service: { enabled: true },
+      runtimeReceiverApprovalScopes: {
+        workflowSourceRefresh: null,
+      },
+    },
+    copilotKnowledgeBase: {
+      super: "base",
+      model: true,
+      isVersionedEnabled: false,
+      service: { enabled: true },
+      router: { enabled: false },
+      cache: { enabled: false },
+      event: { enabled: false },
+      search: { enabled: false },
+      backoffice: { enabled: false },
+      indexes: {
+        composite: {
+          projectCode: { name: "projectCode", enabled: true },
+          environmentCode: { name: "environmentCode", enabled: true },
+          tenantCode: { name: "tenantCode", enabled: true },
+          enterpriseCode: { name: "enterpriseCode", enabled: true },
+          kind: { name: "kind", enabled: true },
+        },
+        individual: {
+          baseIdentity: { name: "code", enabled: true, options: { unique: true } },
+        },
+      },
+      definition: {
+        code: { type: "string", required: true, description: "Stable Knowledge identity." },
+        projectCode: { type: "string", required: true, description: "Owning project." },
+        environmentCode: { type: "string", required: true, description: "Owning environment." },
+        tenantCode: { type: "string", required: true, description: "Canonical Enterprise tenant." },
+        enterpriseCode: { type: "string", required: true, description: "Exact enterprise scope or private legacy partition." },
+        kind: { type: "string", required: true, enum: ["BASE", "MIGRATION"], description: "Authored base or migrated source catalogue." },
+        revision: { type: "int", required: true, description: "Compare-and-set version of this record." },
+        draft: { type: "object", description: "Proposed base name and exact source and field selections." },
+        approved: { type: "object", description: "Reviewed definition, approving principal and build evidence." },
+        activation: { type: "object", description: "The latest approved serving decision and its administrator." },
+        legacy: { type: "object", description: "Lossless snapshot of the migrated source and group policy." },
+      },
+    },
     copilotKnowledgeMaintenance: {
       super: "base",
       model: true,

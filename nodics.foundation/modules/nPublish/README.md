@@ -1,16 +1,21 @@
 # nPublish
 
-The disabled-by-default [exact-plan setup observer](llm/contracts/setup-observation.md)
+The [exact-plan setup observer](llm/contracts/setup-observation.md) requires a qualified Native request and the reviewed receiver when enablement is inherited. An explicit false disables it. The observer
 separates shared/foreign read proof from human submission, approval and activation.
 Recognized permission is not a grant; native adoption requires explicit review.
 The baseline observer preserves pending approval, release identity and bounded
 workflow diagnostics for BackOffice while independently proving every READY claim.
 Raw owner context remains private; observation grants no lifecycle action authority.
 The [native review recipe](llm/examples/setup-observation-native-review.md) records
-the exact plan/caller shape and source-only deployment participation checks.
+how receivers derive admission from the active BackOffice coordinator and
+its reviewed profile selection.
 
 [Coordinated setup](llm/contracts/publication-setup.md) submits bounded module-owned
 intents through existing domain capture and Process approvals, without approving for the operator.
+
+[Store delivery policy](llm/contracts/publication-authority-contract.md#store-delivery-policy)
+records which Stores may read published data. First approval confirms the exact
+reviewed draft, and later revisions retain permanent revocation entries.
 
 Version providers can opt into qualified target receipts while existing providers
 remain compatible. Activation retains operation identity before target work;
@@ -26,20 +31,12 @@ Approval follows actual access rights, including when the requester is also the
 reviewer. Requester binding preserves audit provenance; it does not prohibit
 same-user approval. Process still validates human identity, scope and permission.
 
-`nPublish` provides framework publishing support for runtime/module activation patterns. It is the place for generic publish-time contracts, schemas, routes, and pipeline hooks that support publishable module variants.
-
-Use this module for publish capability behavior that is not specific to one provider or domain. Variant modules such as `vDatabase` or `vMongodb` should contain variant wiring, not duplicated publish infrastructure.
-
-Publishing behavior must remain source-of-truth driven, auditable, rollback-aware, and safe for layered overrides across environment, server, node, tenant, and customer layers.
-
-Versioned persistence is provided through variant modules such as `vDatabase`,
-`vMongodb`, and `vService`. `nPublish` governs the provider-neutral business
-lifecycle for staged data, validation, approval, activation, online visibility,
-and rollback.
+nPublish owns the generic Staged-to-Online lifecycle, approval, activation, audit
+and rollback. Domain adapters implement validation and target delivery. Versioned
+persistence belongs to `vDatabase`, `vMongodb` and `vService`.
+[Publication authority](llm/contracts/publication-authority-contract.md)
 
 ## Capability Status
-
-The module now provides:
 
 - authoritative generic `publicationRequest` contract with an atomically stored
   transition journal and a query-oriented `publicationAudit` projection;
@@ -56,11 +53,18 @@ The module now provides:
   from authoritative publication journals;
 - layered configuration files;
 - router, schema, pipeline, utility, enum, and status extension slots;
-- common and environment-local smoke tests;
+- publication lifecycle, approval and reconciliation tests under `test/`;
 - generated LLM context.
 
-CMS now supplies the first executable domain adapter and target deployment
-implementation. Additional domains remain extension work. Versioned storage remains owned by provider variants;
+Publication creation uses the generated service’s insert-only operation and reads
+the exact stored source before returning it. A duplicate code can resume the
+same publication. A different source or target requires a new code. For each
+transition the expected revision, state and immutable journal are written
+together. Reconciliation reads every audit page for a selected publication. A
+stored projection that conflicts with the journal requires investigation.
+
+CMS and Commerce supply domain adapters and target deployment implementations.
+Versioned storage remains owned by provider variants;
 workflow remains owned by `nodics.process`; business validation and dependency
 rules remain in owning domain adapters. No business module may introduce a
 parallel publication state machine.
@@ -74,30 +78,21 @@ The default deployment contract uses two independent runtime authorities:
 - each publishable domain, including CMS or a product catalog, contributes its
   own dependency resolver, validation, manifest/export shape, and target adapter.
 
-## Publish Lifecycle Direction
-
-A complete publish lifecycle should cover:
-
-- staged data creation;
-- validation;
-- approval request;
-- approval decision;
-- activation;
-- online visibility;
-- persisted published version;
-- rollback to a previous version;
-- audit history;
-- tenant isolation;
-- export/search/cache refresh where required.
-
-The source of truth must remain module definitions, schemas, services, pipelines, runtime governance, and persisted version records. Business users should be able to publish and revert data without modifying framework source files.
+The persisted publication journal records the approved version, tenant and
+transition history. Domain owners trigger their required export, Search and cache
+updates after publication.
 
 ## Extension Path
 
 The approval bridge inherits neutral transport and Workflow publication-selector defaults
-from nPublish. Deployments retain explicit connection and provider selection;
-the default null connection fails closed. See the
+from nPublish. With the default null connection name, the bridge resolves the unique declared Workflow receiver for the selected Operational authority. An explicit connection takes precedence. Missing or ambiguous authority refuses dispatch. See the
 [configuration contract](llm/contracts/process-approval-bridge.md#configuration-contract).
+
+A publication domain can select its immutable version service through
+`publish.providers.versionProviders[domain]`. A missing domain entry inherits
+`publish.providers.versionProvider`. An explicit null declines version ownership
+for the receiver. Both a null entry and an unregistered service produce
+`ERR_PUB_00001` before the version operation.
 
 `publish.providers.workflowProviders[domain]` selects an owning approval provider.
 Domains without an override retain `workflowProvider` as the legacy fallback.
@@ -113,15 +108,9 @@ evidence of a live approval path. See the
 [publication authority contract](llm/contracts/publication-authority-contract.md)
 for the ownership and reuse boundary.
 
-Projects may extend publish behavior by:
-
-- using `vDatabase`, `vMongodb`, or `vService` where versioned behavior is required;
-- adding business-owned publish services and pipelines;
-- adding approval/activation/rollback models where required;
-- connecting publish events to search/cache/export refresh;
-- adding tenant-aware tests for stage, validate, approve, publish, rollback, and diagnostics.
-
-Keep provider-specific version storage in provider variants. Keep business-specific catalog/content/product publish rules in the owning business module.
+Project modules can extend the domain adapters, version providers and approval
+providers. Verify Staged validation, approved Online delivery, rollback and
+diagnostics for each tenant. [Provider contracts](llm/contracts/publication-authority-contract.md)
 
 ## Tests
 
@@ -132,9 +121,7 @@ npm run structure:audit -- --fail
 npm run quality:docs
 ```
 
-Add focused tests before this module owns executable publish behavior beyond scaffold extension slots.
-
-The focused orchestration contract can be run with:
+Run the owner orchestration checks.
 
 ```bash
 node nodics.foundation/modules/nPublish/test/publicationLifecycleService.test.js
@@ -145,9 +132,7 @@ node nodics.foundation/modules/nPublish/test/publicationAuditReconciliationServi
 node --test nodics.foundation/modules/nPublish/test/publicationOperationsRouteContract.test.js
 ```
 
-The operations route contract validates diagnostics, correlation, reconciliation
-and recovery paths together with their access-token and permission boundaries.
-It is framework-owned and requires no customer deployment.
+The operations route contract checks diagnostics, correlation, reconciliation, recovery and their access permissions.
 
 ## What To Avoid
 
@@ -165,12 +150,7 @@ A server must explicitly select it; contributions never enable reset or bypass t
 Route-category defaults belong to this capability; deployments supply only intentional overrides.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
-`publicationRequest` and `publicationAudit` support secured generic read/search
-only. Their `backoffice` read-only contract denies generic HTTP mutations;
-authoritative lifecycle/repository services retain internal updates. Never let
-generic CRUD manufacture approval, Online state or transition evidence. Verify
-the existing authority test and lifecycle/atomicity suites when changing this
-boundary; a domain retry must read or reuse the existing publication authority.
+`publicationRequest` and `publicationAudit` support secured read and search. Mutations use the owning lifecycle service. [Publishing contracts](llm/contracts/README.md)
 
 Approval bridge policies require ownerModule and sourcePublication: STAGED. The
 DMS registration agent must prove that owner is active locally and carries module
@@ -197,14 +177,16 @@ inspected publication revision. Unknown completion remains held for inspection,
 without automatic replay. Qualified rollback inspection reads the current target
 and does not offer a historical request that would replace another deployment.
 
-Qualified Online request inspection checks the current target even when the
-request has no retained predecessor. A superseded or withdrawn first publication
-remains readable history; its stored ONLINE state is not current delivery proof.
-Unknown/negative target evidence holds recovery. This read-only presentation adds
-no lifecycle transition or permission. Customize provider evidence through the
-existing contract, not caller flags or replacement history.
+Inspection checks the current target and its original qualified receipts. Uncertain provider evidence keeps recovery on hold. [Owner contracts](llm/contracts/README.md)
 
 
-A provider may admit retry of a failed legacy rollback only through canRetryRejectedRollback returning exactly true after fresh owner checks. CMS admits only its transaction-scoped ERR_CMS_00116 rejection, a contiguous Online to Rolling Back to Failed journal, unchanged activation/predecessor identities and the same current Online pointer. Retry appends audit evidence and uses current pointer fencing; it never rewrites the old journal or activates a new revision. Timeouts, response loss, incomplete history and other failures remain blocked unless the existing qualified command receipt contract proves recovery.
+A failed legacy rollback requires positive provider proof for the same activation and predecessor. CMS admits its transaction-scoped rejection only after verifying the journal and current pointer. [Qualified receipts and recovery](llm/contracts/publication-authority-contract.md#qualified-target-receipts-and-recovery)
 
 Standard workflow copy belongs to this module in `src/service/localization/workflowMessages.json`. Its contribution exposes stable public-safe UI labels only, never records, permissions or internal errors. English definitions and Arabic reference values use the Localization contribution, draft, review, approval and release APIs; loading the module does not approve or publish translations. Later project layers may supply intentional scoped translations through the same owner workflow. Preserve exact message parameters, authorization and uncertainty guidance.
+
+Reference plan files may be selected from their owning module's test/evidence
+scope through the existing checksummed plan reference. File placement grants no
+observation authority; bounded reads and independent admission remain unchanged.
+See [reviewed plans](llm/contracts/setup-observation.md#reviewed-plan).
+
+New publication requests take their initial Staged state from the publication request model. Validation uses the tenant’s configured dependency cap, including zero. Reconciliation uses that tenant’s search bound and alert thresholds. Target acknowledgements and recovery evidence remain with the publishing domain.

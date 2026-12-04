@@ -1,0 +1,28 @@
+{
+  "contractVersion": 1,
+  "enterpriseCode": "default",
+  "set": {
+    "code": "nexusEditorialImages",
+    "name": "Nexus editorial images",
+    "description": "Featured artwork for the Nexus Blog and News.",
+    "businessPurpose": "NEXUS_CORPORATE_CONTENT"
+  },
+  "entries": [
+    {
+      "code": "nexusEditorialImagesBlog",
+      "mediaCode": "nexusBlogEditorialPublication",
+      "formatCode": "original",
+      "variantRole": "Blog featured image",
+      "position": 1,
+      "checksum": "7db5044d450d3010f3a0b40ebc3a600d46b248d1c04ec7e8b7f27d6954fe9abc"
+    },
+    {
+      "code": "nexusEditorialImagesNews",
+      "mediaCode": "nexusNewsEditorialRelease",
+      "formatCode": "original",
+      "variantRole": "News featured image",
+      "position": 2,
+      "checksum": "ae479a6569920629c210c0dfa989b17b1a8ff41c2d9e38f256df22bea2154c29"
+    }
+  ]
+}

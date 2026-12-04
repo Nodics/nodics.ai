@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module digitalCore/test/digitalBundleLifecycle @description Exercises actual bundle/gift services through isolated managed-CAS persistence and component ports. No live database or provider calls. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalBundleLifecycle
+ * @description Exercises actual bundle/gift services through isolated managed-CAS persistence and component
+ *   ports. No live database or provider calls.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const bundles = require("../src/service/defaultDigitalBundleService");
 const gifts = require("../src/service/defaultDigitalBundleGiftService");
@@ -59,19 +66,20 @@ function fixture(t) {
         const selected = rows[name].filter(row => match(row, r.query));
         if (r.searchOptions?.sort?.code === 1) selected.sort((a, b) => a.code.localeCompare(b.code));
         const size = r.searchOptions?.pageSize || 100, page = r.searchOptions?.pageNumber || 1;
-        return { code: 'SUC_TEST', count: selected.length, result: clone(selected.slice((page - 1) * size, page * size)) };
+        return { code: 'SUC_FIND_00000', count: selected.length, result: clone(selected.slice((page - 1) * size, page * size)) };
       },
       save: async r => {
         assert.equal(r.options.insertOnly, undefined);
         assert.equal(r.options.recursive, false);
         if (rows[name].some(row => row.code === r.model.code)) throw Error("Duplicate identity");
-        rows[name].push(clone(r.model));
-        return { code: "SUC_TEST", result: clone(r.model) };
+        const inserted = clone(name === "DefaultDigitalBundleManifestService" || name === "DefaultDigitalBundleOperationService" ? { ...r.model, revision: 1 } : r.model);
+        rows[name].push(inserted);
+        return { code: "SUC_SAVE_00000", result: clone(inserted) };
       },
       update: async r => {
         const row = rows[name].find(row => Object.entries(r.query).every(([key, value]) => row[key] === value));
         if (row) Object.assign(row, clone(r.model), { revision: r.query.revision + 1 });
-        return { code: "SUC_TEST", result: { acknowledged: true, matchedCount: row ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
       },
     };
   }
@@ -356,7 +364,8 @@ test("gift schedule release is explicit, hash-checked and contributes only an in
   assert.equal(header.options.schemaName, "cronJob"); assert.equal(header.options.dataFilePrefix, "digitalGiftExpiryJobData");
   const definition = require("../data/init-v001/records/jobs/digitalGiftExpiryJobData").record1;
   assert.equal(definition.active, false); assert.equal(definition.runOnInit, false);
-  assert.equal(definition.jobDetail.startNode, defaults.digitalCore.bundles.giftExpiryScheduler.startNode);
+  assert.equal(definition.jobDetail.startNode, "DefaultDigitalGiftExpirySchedulerService.sweep");
+  assert.equal(Object.hasOwn(defaults.digitalCore.bundles.giftExpiryScheduler, "startNode"), false);
 });
 
 const notices = require("../src/service/defaultDigitalBundleGiftNotificationService");
@@ -394,23 +403,26 @@ function notificationFixture(t) {
     DefaultCommunicationCoreService: require(path.join(root, "nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService")),
     DefaultCommunicationTemplateService: require(path.join(root, "nodics.communication/modules/commsCore/src/service/defaultCommunicationTemplateService")),
   });
-  for (const schema of ["CommsIntent", "CommsDeliveryAttempt", "CommsInboxMessage", "CommsSuppression"]) {
+  for (const schema of ["CommsTemplate", "CommsTemplateVersion", "CommsIntent", "CommsDeliveryAttempt", "CommsInboxMessage", "CommsSuppression"]) {
     stores[schema] = new Map();
     SERVICE["Default" + schema + "Service"] = {
-      get: async ({ tenant, query }) => ({ code: "SUC_READ", result: [...stores[schema].values()].filter(row => row.tenant === tenant &&
-        Object.entries(query).every(([k, v]) => row[k] === v)).map(clone) }),
+      get: async ({ tenant, query }) => {
+        const rows = [...stores[schema].values()].filter(row => row.tenant === tenant &&
+        Object.entries(query).every(([k, v]) => row[k] === v)).map(clone);
+        return { code: "SUC_FIND_00000", result: rows, count: rows.length };
+      },
       save: async ({ tenant, model }) => {
         if (schema === "CommsInboxMessage" && f.inboxFailure) throw Error("Inbox unavailable");
         const key = tenant + model.code;
         if (stores[schema].has(key)) throw Error("Duplicate");
         stores[schema].set(key, { ...clone(model), tenant, revision: 1 });
-        return { code: "SUC_SAVE", result: clone(stores[schema].get(key)) };
+        return { code: "SUC_SAVE_00000", result: clone(stores[schema].get(key)) };
       },
       update: async ({ tenant, query, model }) => {
         const row = stores[schema].get(tenant + query.code);
         if (!row || row.revision !== query.revision) throw Error("CAS failed");
         Object.assign(row, clone(model), { revision: row.revision + 1 });
-        return { code: "SUC_UPDATE", result: { matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
       },
     };
   }
@@ -448,6 +460,20 @@ test("gift notification defaults are off; enabled but unqualified fails without 
   f.p.enabled = true; f.p.qualified = false;
   const completed = await gifts.decide(f.r("recipient"), { operationCode: pending.code, expectedRevision: pending.revision, decision: "ACCEPT", confirmed: true });
   assert.equal(completed.status, "COMPLETED"); assert.equal(f.calls.length, 0);
+});
+
+test("a retired Communication template prevents a new gift intent and preserves the committed holding", async t => {
+  const f = notificationFixture(t);
+  const template = f.p.templates.PENDING;
+  f.stores.CommsTemplate.set("tenant" + template, {tenant:"tenant", code:template, status:"RETIRED", active:false});
+  const pending = await f.send(await f.create());
+  assert.equal(pending.status, "PENDING");
+  assert.equal(f.stores.CommsIntent.size, 0);
+  assert.equal(f.stores.CommsInboxMessage.size, 0);
+  const effects = clone(f.effects);
+  await notices.retry(f.r("sender"), {operationCode:pending.code, event:"PENDING", side:"SENDER"});
+  assert.deepEqual(f.effects, effects);
+  assert.equal(f.stores.CommsInboxMessage.size, 0);
 });
 
 test("pending and completed gifts deliver original inbox intents; returned revisions remain current and private plans stay hidden", async t => {
@@ -595,4 +621,33 @@ test('gift scheduler requires explicit operational owner publication before any 
    await assert.rejects(f.run(), /binding/);
  }
  assert.equal(f.calls.length,0);
+});
+
+test("the gift expiry scheduler honors a dedicated tenant disablement before Cron or peer dispatch", async t => {
+  const f = scheduledFixture(t);
+  const previousGet = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === "digitalCore" && tenant === f.input.definition.tenant
+    ? { bundles: { ...f.config.bundles, giftExpiryScheduler: { ...f.config.bundles.giftExpiryScheduler, enabled: false } } }
+    : previousGet(key, tenant);
+  await assert.rejects(f.run(), /binding/);
+  assert.equal(f.calls.length, 0);
+});
+
+test("gift paging requires complete original evidence before disclosing or expiring any row", async t => {
+  const f = fixture(t);
+  f.config.bundles.giftExpirySweep = { maximumOperations: 2, pageSize: 2 };
+  const first = { code: "bundle-operation:" + "a".repeat(64), tenant: "t", enterpriseCode: "market",
+    active: true, purpose: "GIFT", status: "PENDING", deadline: "2000-01-01T00:00:00Z" };
+  const rows = [first, { ...first, code: "bundle-operation:" + "b".repeat(64) }];
+  const request = f.r("scheduler");
+  for (const row of rows) Object.assign(row, { tenant: request.tenant, enterpriseCode: request.enterpriseCode });
+  const receipt = { code: "SUC_FIND_00000", result: rows, count: 2 };
+  assert.deepEqual(gifts.giftPage(receipt, 1, 2), rows);
+  for (const changed of [{ failed: true }, { code: "SUC_SAVE_00000" }, { result: [] }, { total: 3 },
+    { result: [first, first] }]) assert.throws(() => gifts.giftPage({ ...receipt, ...changed }, 1, 2));
+  SERVICE.DefaultDigitalBundleOperationService.get = async () => ({ ...receipt,
+    result: [first, { ...rows[1], enterpriseCode: "another-market" }] });
+  const effective = { ...gifts, expire: t.mock.fn() };
+  await assert.rejects(effective.sweepExpired(request), /scope changed/);
+  assert.equal(effective.expire.mock.callCount(), 0);
 });

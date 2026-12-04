@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.copilot/config/properties
- * @description Defines generated configurable defaults for nodics.copilot.
+ * @description Reserves the extension point for nodics.copilot property defaults. This file contributes no entries.
  * @layer config
- * @owner generated
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner nodics.copilot
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 // Capability modules own configuration; API opt-in is copilot.api.enabled.
 module.exports = {};

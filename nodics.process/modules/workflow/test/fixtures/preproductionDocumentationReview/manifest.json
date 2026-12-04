@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "workflow",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "workflow",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 15,
+      "components": 15,
+      "routes": 15,
+      "releaseChecksum": "c78973be3b1e668d0b490678f33c6a553282c3b7b1322bbbedee4a6e54feae34",
+      "generatedHashes": {
+        "docs-v001/records/documentation/workflowDocumentationNodeData.js": "5cf6541d45e243b0238643d901eb233c194cb8862cb5d19c4735ec6d64b09eb7",
+        "docs-v001/records/documentation/workflowDocumentationRelease002PageMetadataData.js": "99b2a28b29384ddeb023bf18f07a2080fad148a6be06ffc4e431a9507c8720f0",
+        "docs-v001/records/documentation/workflowDocumentationRelease003PublicationStateData.js": "1453ffaae9777af3551ea663215185e49983568542abf5b21ea0f6506b71a6c0",
+        "docs-v001/records/documentation/workflowDocumentationRelease003SearchMetadataData.js": "f77738e75705a85f6c98eb4d69cc32e1716e5a06ee25d17ad8844df611397252",
+        "docs-v001/records/documentation/workflowDocumentationRelease002ComponentData.js": "1ddc4238961e7812dea9d93dc43cc6ba51df472161c09a47d6e3818e23e12754",
+        "docs-v001/records/documentation/workflowDocumentationPageData.js": "c8c71b20b1f850ad9956789dacd16f978a04c4e1b1309908e8ca66a2b392bbd7",
+        "docs-v001/records/documentation/workflowDocumentationRouteData.js": "2e08a3f4604fcd34c35e4b1e5649152144068b7ac6ab104a1186bab4a5e87f06",
+        "docs-v001/headers/102_workflowDocumentationRelease003ContentPackHeader.js": "638adb317327344bf0698a3cc7f692814705cfe28a3dd34bd083cef7cb266dd8"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

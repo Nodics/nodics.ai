@@ -10,16 +10,17 @@ namespace. A wallet never selects its merchant by changing authentication header
 
 After fresh Profile admission, Cart calls the existing operational Store owner
 `POST /internal/stores/placement` with `{contractVersion:1,storeCode}` and the
-runtime's own service credential. The shopper bearer is not elevated or forwarded
-as a service credential. Store's exact deployment admission, active revisioned
+runtime's own service credential over verified HTTPS with redirects refused.
+The shopper bearer is never forwarded. Store's exact deployment admission, active revisioned
 record and canonical enterprise association remain mandatory. Failed evidence
 refuses creation before persistence; there is no search-projection fallback.
 
 Defaults live in `cart.merchantScope.storeTarget` in `config/properties.js`:
-connection `commerce`, runtime role `COMMERCE`, timeout 15000 milliseconds.
-Module `store` and the placement endpoint are fixed. Operators must qualify
-Store's existing `placementRead` exposure and exact `callers` deployment binding.
-These defaults do not grant runtime permissions or enable the Store owner.
+publication `OPERATIONAL` and timeout 15000 milliseconds. nService resolves the
+Store owner through the runtime registry or the unique typed deployment receiver.
+Module `store` and the placement endpoint are fixed. Store independently checks route exposure, then opens its current
+`placementRead` caller approval for the exact deployment and business scope.
+The Cart transport settings confer no caller grant.
 Later deployment layers may intentionally override connection, target authority
 or timeout; missing definitions and changes during reads fail closed.
 

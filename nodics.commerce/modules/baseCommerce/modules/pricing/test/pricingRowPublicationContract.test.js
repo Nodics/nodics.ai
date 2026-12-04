@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module pricing/test/pricingRowPublicationContract @description Qualifies exact individual row capture, canonical managed persistence, Product compatibility and isolated delivery without native writes or approval bypass. @layer test @owner pricing */
+/**
+ * @module pricing/test/pricingRowPublicationContract
+ * @description Qualifies exact individual row capture, canonical managed persistence, Product compatibility
+ *   and isolated delivery without native writes or approval bypass.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const owner = require('../src/service/defaultPricingPublicationService');
@@ -29,7 +36,7 @@ function store(schema) {
     const match = (row, query) => Object.entries(query || {}).every(([key, value]) => row[key] === value);
     const get = async ({ query }) => {
         const result = [...rows.values()].filter(row => match(row, query)).map(row => structuredClone(row));
-        return { code: 'SUC_GET_00000', count: result.length, result };
+        return { code: 'SUC_FIND_00000', count: result.length, result };
     };
     const model = { rawSchema: schemas[schema], versioned: false, primaryKey: 'code', getItems: get,
         compareAndSetItem: async command => {
@@ -54,9 +61,9 @@ function fixture() {
         tokenType: 'access', principalType: 'human', principalId: 'employee-a',
         permissions: ['publish.lifecycle.create', 'commerce.product.publish'] } };
     const settings = { runtimeRole: 'ONLINE', maxDependencies: 10,
-        delivery: { enabled: true, rowReleases: true, rootCodesByStore: { 'store-a': ['book-a'] }, storeCodes: ['store-a'] } };
-    global.CONFIG = { get: key => key === 'pricing' ? { publication: settings } : key === 'publish' ?
-        { setup: { permissions: { pricing: 'publish.lifecycle.create' } } } : key === 'runtimeRole' ? { publication: 'STAGED' } : undefined };
+        delivery: {} };
+    global.CONFIG = { get: key => key === 'pricing' ? { ...require('../config/properties').pricing, publication: settings } : key === 'publish' ?
+        { setup: { permissions: { pricing: 'publish.lifecycle.create' } } } : key === 'runtimeRole' ? { publication: 'OPERATIONAL' } : undefined };
     global.UTILS = { createModelName: schema => schema };
     global.NODICS = { getModels: () => Object.fromEntries(['priceBook', 'priceRow'].map(schema =>
         [schema, { versioned: true, rawSchema: { versionedReadMode: 'CURRENT' } }])) };
@@ -84,6 +91,13 @@ function fixture() {
     const productReads = [];
     const readProductStatus = async (input, context) => { productReads.push({ input: structuredClone(input), authData: structuredClone(context.authData) }); return structuredClone(status); };
     global.SERVICE = {
+        DefaultModuleService: { isLocalModuleActive: name => ['pricing', 'publish'].includes(name) },
+        DefaultPublicationDeliverySelectionService: { resolve: async (input, moduleName) => {
+            assert.equal(moduleName, 'pricing');
+            assert.equal(input.tenant, scope.tenant);
+            return input.storeCode === 'store-a' ?
+                { adopted: true, selected: true, rootCodes: ['book-a'], revision: 1 } : { adopted: true, selected: false };
+        } },
         DefaultModelConcurrencyService: concurrency,
         DefaultRecordOwnershipPolicyService: { enforce: async () => true },
         DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
@@ -101,7 +115,8 @@ function fixture() {
         SERVICE[name] = { get: async input => {
             assert.equal(input.query.tenant, scope.tenant); assert.equal(input.query.enterpriseCode, scope.enterpriseCode);
             const value = sources[schema].get(input.query.code);
-            return { result: value?.versionId === input.query.versionId ? [structuredClone(value)] : [] };
+            const result = value?.versionId === input.query.versionId ? [structuredClone(value)] : [];
+            return { code: 'SUC_FIND_00000', count: result.length, result };
         } };
     const input = { publicationCode: 'row-publication', rootType: 'priceRow', rootCode: row.code,
         references: [{ schema: 'priceBook', code: book.code, versionId: 0 }, { schema: 'priceRow', code: row.code, versionId: 0 }],
@@ -205,7 +220,7 @@ test('row pointer enumeration is bounded and rejects incomplete or foreign pages
     }
 });
 
-test('row delivery preserves unselected Store and Product behavior and default remains inert', async () => {
+test('row delivery preserves unselected Store and Product behavior and explicit whole-book-only choice', async () => {
     const f = fixture(); await f.activate(f.base, 'book-publication'); await f.activate(f.input, 'row-publication');
     const before = f.productReads.length;
     const records = await f.target.readConfigured({ ...f.consumer, productCodes: [f.unrelated.productCode], productReferences: undefined });
@@ -214,7 +229,7 @@ test('row delivery preserves unselected Store and Product behavior and default r
     await assert.rejects(f.target.readConfigured({ ...f.consumer, storeCode: 'foreign' }), /delivery roots/);
     f.settings.delivery.rowReleases = false;
     assert.equal((await f.target.readConfigured({ ...f.consumer, productReferences: undefined })).length, 3);
-    assert.equal(require('../config/properties').pricing.publication.delivery.rowReleases, false);
+    assert.equal(require('../config/properties').pricing.publication.delivery, undefined);
 });
 
 test('lost response and identical replay retain the original row activation receipt and counters', async () => {
@@ -324,15 +339,21 @@ test('actual Product summaries and Cart calculation consume retained version pin
         storeCode: 'store-a', locale: 'en', status: 'STALE', publicationVersion: f.reference.targetVersion,
         sourceHash: 'source', payload: { variantCodes: ['variant'], variantSkuMap: { variant: 'sku' } } };
     const getConfig = CONFIG.get;
-    CONFIG.get = key => key === 'product' ? { discovery: { activationService: 'ProductActivation' },
-        publication: { searchEnrichment: { inventory: { enabled: false } } } } : getConfig(key);
+    const product = structuredClone(require('../../product/config/properties').product);
+    product.discovery.activationService = 'ProductActivation';
+    product.publication.searchEnrichment.inventory.enabled = false;
+    CONFIG.get = key => key === 'product' ? product : getConfig(key);
+    const delivery = SERVICE.DefaultPublicationDeliverySelectionService;
+    SERVICE.DefaultPublicationDeliverySelectionService = { resolve: async (input, ownerName) => ownerName === 'product' ?
+        { adopted: true, selected: input.tenant === f.scope.tenant && input.storeCode === 'store-a', revision: 1 } :
+        delivery.resolve(input, ownerName) };
     Object.assign(SERVICE, {
         ProductActivation: { activeVersions: async () => [f.reference.targetVersion] },
         DefaultProductDiscoveryService: { ...discovery, publicationSelections: new WeakMap(),
             searchSelected: async () => [structuredClone(projection)] },
         DefaultProductSearchEnrichmentService: enrichment,
-        DefaultProductSearchProjectionService: { get: async () => ({ result: [structuredClone(projection)] }) },
-        DefaultStoreService: { get: async () => ({ result: [{ tenant: f.scope.tenant, code: 'store-a',
+        DefaultProductSearchProjectionService: { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [structuredClone(projection)] }) },
+        DefaultStoreService: { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [{ tenant: f.scope.tenant, code: 'store-a',
             enterpriseRef: { code: f.scope.enterpriseCode }, status: 'ACTIVE', defaultCurrency: 'PTS' }] }) },
         DefaultPricingPublicationService: f.target,
         DefaultPriceSelectionService: selection,
@@ -489,6 +510,20 @@ function publicationRuntimeFixture(t) {
     SERVICE.DefaultServiceTokenService = require(foundation + 'nAuth/src/service/identity/defaultServiceTokenService');
     SERVICE.DefaultSecuredRequestPipelineService = require(foundation + 'nRouter/src/service/request/defaultSecuredRequestPipelineService');
     SERVICE.DefaultPricingPublicationService = f.target;
+    const governed = new Map(), revoked = new Set(), approvalScopes = new WeakMap();
+    SERVICE.DefaultRuntimeReceiverApprovalService = {
+        open: async (_, owner, scope) => {
+            assert.equal(owner, 'pricing');
+            assert.ok(['publicationSource', 'publicationTarget'].includes(scope));
+            const binding = scope === 'publicationSource' ? f.settings.sourceAuthority : f.settings.target;
+            const proof = { entries: structuredClone(governed.get(scope) ?? binding?.callers ?? []) };
+            approvalScopes.set(proof, scope);
+            return proof;
+        },
+        assertCurrent: async proof => {
+            if (revoked.has(approvalScopes.get(proof))) throw new Error('Pricing publication caller approval revoked');
+        }
+    };
     const publications = new Map();
     let sourceReads = 0, sourceCalls = 0, afterAuthorization = () => {}, afterSourceRead = () => {};
     SERVICE.DefaultPublicationLifecycleService.getRepository = () => ({ get: async code => {
@@ -522,8 +557,23 @@ function publicationRuntimeFixture(t) {
     };
     return { ...f, controller, publisher, callback, reader, request, prepare, publish, writes,
         sourceReads: () => sourceReads, sourceCalls: () => sourceCalls,
-        afterAuthorization: fn => { afterAuthorization = fn; }, afterSourceRead: fn => { afterSourceRead = fn; } };
+        afterAuthorization: fn => { afterAuthorization = fn; }, afterSourceRead: fn => { afterSourceRead = fn; },
+        adopt: (scope, entries) => { governed.set(scope, structuredClone(entries)); },
+        revoke: scope => { revoked.add(scope); } };
 }
+
+test('adopted Pricing approvals never fall back and revocation after the source response prevents target writes', async t => {
+    const f = publicationRuntimeFixture(t), body = await f.prepare(f.base, 'book-publication');
+    const request = f.request(f.publisher, body, 'prepare');
+    f.adopt('publicationSource', []);
+    await assert.rejects(f.controller.prepare(request), /Exact Pricing publication caller binding/);
+    assert.equal(f.sourceCalls(), 0);
+    f.adopt('publicationSource', f.settings.sourceAuthority.callers);
+    f.afterAuthorization(() => f.revoke('publicationSource'));
+    await assert.rejects(f.controller.prepare(request), /caller approval revoked/);
+    assert.equal(f.sourceCalls(), 1);
+    assert.equal(f.writes(), 0);
+});
 
 test('qualified publication deployments create book and row through actual controllers and managed CAS; read caller cannot write', async t => {
     const f = publicationRuntimeFixture(t), body = await f.prepare(f.base, 'book-publication');

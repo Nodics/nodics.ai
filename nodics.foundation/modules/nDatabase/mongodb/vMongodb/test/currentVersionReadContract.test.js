@@ -14,6 +14,7 @@
  * @description Verifies latest-before-filter reads, bounded pagination, scoped provider context and optional isolated MongoDB execution.
  * @layer test
  * @owner vMongodb
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');

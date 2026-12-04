@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module media/test/fixtures/documentationCleanupBefore003/docs-v001/records/documentation/mediaDocumentationRelease002SearchMetadataData
+ * @description Preserves historical documentation search entries and their reader-visible content and lifecycle metadata.
+ * @owner media
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Source search visibility follows the matching unapproved PageMetadata lifecycle; search content and access policy preserved. */
 module.exports = {
   "record0": {

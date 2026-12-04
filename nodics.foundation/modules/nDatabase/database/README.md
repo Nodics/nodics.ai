@@ -1,51 +1,18 @@
 # database
 
-Generated schema group access uses nRouter's explicit native human Platform
-full-access predicate. Generated CRUD and schema operation metadata pass the
-target tenant; record ownership, field policies and publication constraints
-remain independent. See [Platform schema access](llm/contracts/README.md#platform-schema-access).
+Generated CRUD and schema metadata pass the target tenant to nRouter’s native human Platform full-access check. Record, field and publication policies apply independently. [Platform schema access](llm/contracts/README.md#platform-schema-access)
 
-Single-save failures use the canonical logger, with only a fixed status diagnostic
-for sensitive requests and unchanged original pipeline errors. Direct console
-sinks are prohibited. See [failure diagnostics](llm/contracts/README.md#single-save-failure-diagnostics)
-and its base/merged-layer regression before overriding `saveModel`.
+Single-save failures preserve the original pipeline error. Sensitive requests log only the fixed status through the canonical logger. [Failure diagnostics and merged-layer regression](llm/contracts/README.md#single-save-failure-diagnostics)
 
 Private create-once records use [explicit insert-only generated saves](llm/examples/insert-only-save.md).
 
-The shared save/update admission also applies after `vService` loads. Provider
-selectors cannot bypass private journal qualification, insert-only claims or
-private credential retirement. Run the merged-layer tests when changing these
-paths; qualifying the database base alone is insufficient.
-Omitting a query alone does not prevent primary-key upsert.
+After `vService` loads, provider selection still enforces journal qualification, insert-only claims and private credential retirement. Check the merged layer. A missing query still permits primary-key upsert.
 
-Qualified private journal owners may select `internalPersistence: 'DURABLE_JOURNAL'`
-on generated insert-only save, exact conditional update and bounded first-page
-readback. Public, side-effecting, managed/versioned and credential schemas cannot
-use that mutation path. Adapter capability qualification, ordinary authorization
-and validation remain mandatory; arbitrary driver options or transactions cannot
-be mixed into this mode. See the same insert-only guide and durable pipeline tests.
-Acknowledgement comparisons use the adapter's existing schema-normalized write
-values, including date objects; different persisted values still fail closed.
-Native command receipts retain a separate scalar claim predicate before handing
-the model to generated saves. Added defaults must not become completion filters.
-Opted-in generated create, update, and delete wrap their existing native paths;
-update/delete completion requires exactly one affected row. This is private
-original-result evidence, not global CRUD idempotency or replay authority.
-See [native command receipts](llm/contracts/native-command-receipts.md).
+Qualified private journals use `internalPersistence: 'DURABLE_JOURNAL'` for insert-only saves, exact conditional updates and bounded first-page reads. Adapter qualification, authorization and validation apply. The contract excludes public, side-effecting, managed/versioned and credential schemas, arbitrary driver options and transactions. Acknowledgements compare schema-normalized values, including dates. Native receipts keep scalar claim predicates independent of generated defaults. Opted-in update and delete require exactly one affected row. [Native command receipts and recovery](llm/contracts/native-command-receipts.md)
 
-Nested generated saves isolate CMS replacement options by effective schema owner;
-ordinary indexes are not implicit save identities. Incomplete primary identities
-preserve ordinary insert intent so existing defaults/preSave owners can generate
-keys; replacement still requires complete bounded canonical identity. See the
-[nested write contract](llm/contracts/README.md#nested-save-replacement-isolation)
-and its offline import-to-Mongo regression before customizing persistence.
+Generated nested saves isolate CMS replacement by schema owner. Incomplete primary identities follow ordinary insert and preSave key generation. Replacement requires the complete canonical identity. [Nested saves and import-to-Mongo regression](llm/contracts/README.md#nested-save-replacement-isolation)
 
-Installed ordinary-to-versioned maintenance is an explicit native-local operation,
-not a startup side effect. Follow the [operator contract](llm/contracts/installed-version-migration.md)
-and [scoped CLI example](llm/examples/installed-version-migration.md) for outage,
-immutable plans, ordered index transitions and source/variant adoption. Recovery
-is limited to RUNNING attempts; a completed migration does not authorize restart
-or support the command's rollback action.
+Operators migrate installed ordinary records to versioned storage during an outage. Only RUNNING attempts qualify for recovery. The [operator contract](llm/contracts/installed-version-migration.md) and [CLI example](llm/examples/installed-version-migration.md) cover immutable plans, index transitions, source adoption and rollback limits.
 
 Generic authoring follows effective schema publication metadata and the existing
 runtime role: publishable sources are Staged-only; publication projections and
@@ -72,6 +39,8 @@ default master/test wrapper and client. Distinct configurations and tenants stay
 isolated; transaction admission still requires actual wrapper identity, never
 matching URI strings. See the [transaction contract](llm/contracts/README.md#transaction-contract)
 and source-only shared-registration regression before customizing connection lifecycle.
+
+Module-wide index and validator rebuilds return ordered per-model results on success. When a provider rejects, the module or all-module command returns its first failure as an array, retaining individual provider errors and keyed Mongo results. Other model updates may already have started. Inspect the affected models before retrying. [Maintenance behavior](test/schemaIndexServiceContract.test.js)
 
 ## Canonical schema APIs
 
@@ -116,6 +85,9 @@ No source migration rewrites stored records or refreshes persisted grants.
 
 - Keep MongoDB-specific details behind provider and adapter boundaries.
 - Use tenant and module configuration for connection selection.
+- Use `database.transactions` for the runtime-wide atomic transaction policy.
+  The Framework enables it, requires fail-closed execution, and supplies a
+  10-second commit limit. See the [transaction contract](llm/contracts/README.md#transaction-contract).
 - Preserve save interceptors, schema versioning, reference checks, and model generation evidence.
 - Add future database providers through adapter contracts rather than direct caller changes.
 
@@ -130,7 +102,7 @@ original revision; no client or project may disable these checks for editing.
 
 Deep documentation lives in:
 
-- `nodics.foundation/modules/nDatabase/database/data/docs-v001/records/documentation/databaseDocumentationRelease002ComponentData.js`
+- `nodics.foundation/modules/nDatabase/database/data/docs-v001/records/documentation/databaseDocumentationRelease003ComponentData.js`
 
 ## Verification
 
@@ -172,7 +144,8 @@ Require the selected server generated baseline after model preparation. Preserve
 composed custom methods; never synthesize missing services at startup. See
 [server build contract](llm/contracts/README.md#required-server-build).
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared categories `schemaApi`, `schemaMaintenance`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 ## Tenant Physical Isolation
@@ -202,6 +175,17 @@ Body fields cannot select the normalization operation. Preserve original domain
 counters and verify `schemaMutationScopePreservation.test.js` plus generated
 mutation parity and Workbench contracts.
 
+## Generated save values
+
+A schema can attach a property validator to a stored field. MongoDB collects these references for the selected tenant when it builds the schema. Single-save and bulk-save validate supplied values, including `false`, zero and an empty string. Each validator finishes before the next one runs. A thrown error or rejected promise stops the save. Optional null or missing values retain their existing treatment.
+
+Virtual fields are computed for reads. Save removes them before storage, including values supplied on nested records. A stored field with the same value is preserved.
+
 ## Operation-specific update fields
 
 See the [operation-specific update fields reference](llm/contracts/schema-workbench-business-forms.md#operation-specific-update-fields-reference) for exact admission, failure and recovery boundaries.
+
+Generated delete previews and enforcement resolve `referenceIntegrity` for the
+target tenant. The provider reads up to the target cap plus one and probes one
+row for each restricted relationship. An incomplete target page or inconsistent
+reference count stops the operation before removal.

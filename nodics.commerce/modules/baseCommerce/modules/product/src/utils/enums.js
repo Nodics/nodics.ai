@@ -9,5 +9,11 @@
 
  */
 
-/** @module product/src/utils/enums @description Reserves Product enum registry. @layer utils @owner product */
+/**
+ * @module product/src/utils/enums
+ * @description Reserves Product enum registry.
+ * @layer config
+ * @owner product
+ * @override A later active module can contribute enumerations at the same registry path.
+ */
 module.exports = {};

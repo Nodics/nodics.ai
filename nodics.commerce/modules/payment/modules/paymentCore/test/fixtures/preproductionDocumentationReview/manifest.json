@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "paymentCore",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "paymentCore",
+      "version": "0.0.2",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "7a0ba190e52998bc161db684d77ab91ed01535bcc392fbe4aaf1d21de7dd863c",
+      "generatedHashes": {
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002NodeData.js": "4c75770f917069b5690d2c54d641d3014020879eaa7bb09667c127a03dc7af6f",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002PageMetadataData.js": "539f03e509d420a8c7d416f1b0c581e7748005a840fa99d3f74987cf44352c9e",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002PublicationStateData.js": "ba50fbea143a77ca4a8f520ea58766bbffd6b21a8928971d7ebf25c4b5fc67ca",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002SearchMetadataData.js": "d4c3591c41015d2e47a541c2380c099d3363339ab86b387f3cbfbcb9d08085b3",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002ComponentData.js": "af78dbc76ada8cb05339cb24366c244943837a83a82c626a9ad20a57d5fd39f6",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002PageData.js": "cc6a3794330d1cf23db9d4ae7fbd885f0bc20332400c1e44dddbb8411822f076",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002RouteData.js": "e7720c89988fcd63b802ad62f97a8922696083a9d04a05f21692d3a4ecaf61b8",
+        "docs-v001/headers/100_paymentCoreDocumentationRelease002ContentPackHeader.js": "4332dbda5f7968219aa0f1bc13805e0c78c08e6ce23e7e60f9c0f10ba331825f"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

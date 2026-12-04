@@ -9,5 +9,11 @@
 
  */
 
-/** @module bidding/src/utils/utils.js @description Reserves shared bidding utils extension definitions. @layer config @owner bidding */
+/**
+ * @module bidding/src/utils/utils.js
+ * @description Reserves shared bidding utils extension definitions.
+ * @layer module
+ * @owner bidding
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

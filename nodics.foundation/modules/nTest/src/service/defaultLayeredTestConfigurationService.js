@@ -24,7 +24,10 @@ module.exports = {
     /** Loads layered tests during startup only when the runtime test capability is enabled. */
     init: function () {
         const testConfig = CONFIG.get('test') || {};
-        if (testConfig.enabled && (!testConfig.layeredDiscovery || testConfig.layeredDiscovery.enabled !== false)) {
+        const discovery = testConfig.layeredDiscovery;
+        if (testConfig.enabled === true && (discovery === undefined ||
+            (discovery && typeof discovery === 'object' && !Array.isArray(discovery) &&
+                (discovery.enabled === undefined || discovery.enabled === true)))) {
             this.discover(testConfig.layeredDiscovery || {});
         }
         return Promise.resolve(true);
@@ -47,8 +50,10 @@ module.exports = {
         TEST.discovery = { paths: this.getDiscoveryPaths(options), contributions: [], overrides: [] };
         const suitePools = {};
         NODICS.getIndexedModules().forEach(moduleObject => {
+            const moduleRoot = fs.realpathSync(moduleObject.path);
+            const visited = new Set();
             TEST.discovery.paths.forEach(relativePath => {
-                this.getContributionFiles(path.join(moduleObject.path, relativePath)).forEach(filePath => {
+                this.getContributionFiles(path.join(moduleRoot, relativePath), moduleRoot, visited).forEach(filePath => {
                     this.mergeContribution(moduleObject, relativePath, filePath, require(filePath), suitePools);
                 });
             });
@@ -58,20 +63,35 @@ module.exports = {
     },
 
     /** Returns normalized configurable discovery paths. */
-    getDiscoveryPaths: function (options) {
-        return Array.from(new Set(['test/common'].concat(options.paths || []).map(value => String(value).replace(/^[/\\]+/, '')).filter(Boolean)));
+    getDiscoveryPaths: function (options = {}) {
+        const paths = options.paths === undefined ? [] : options.paths;
+        if (!Array.isArray(paths)) throw new Error('Layered test discovery paths must be a list');
+        const normalized = paths.map(value => {
+            if (typeof value !== 'string' || !value.trim() || path.win32.isAbsolute(value) ||
+                value.split(/[/\\]/).includes('..')) throw new Error('Layered test discovery paths must be module-relative');
+            const relative = path.normalize(value);
+            if (relative === '.') throw new Error('Layered test discovery requires a module subdirectory');
+            return relative;
+        });
+        return [...new Set(['test/common', ...normalized])];
     },
 
-    /** Recursively returns JavaScript contribution files in deterministic order. */
-    getContributionFiles: function (rootPath) {
+    /** Returns module-owned JavaScript files in stable order and visits linked directories once. */
+    getContributionFiles: function (rootPath, moduleRoot, visited = new Set()) {
         if (!fs.existsSync(rootPath)) return [];
-        let files = [];
-        fs.readdirSync(rootPath).sort().forEach(name => {
-            const filePath = path.join(rootPath, name);
-            if (fs.statSync(filePath).isDirectory()) files = files.concat(this.getContributionFiles(filePath));
-            else if (name.endsWith('.js')) files.push(filePath);
-        });
-        return files;
+        const realPath = fs.realpathSync(rootPath);
+        moduleRoot ??= realPath;
+        const relative = path.relative(moduleRoot, realPath);
+        if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+            throw new Error('Layered test contribution is outside the active module');
+        }
+        if (visited.has(realPath)) return [];
+        visited.add(realPath);
+        const entry = fs.statSync(realPath);
+        if (entry.isFile()) return realPath.endsWith('.js') ? [realPath] : [];
+        if (!entry.isDirectory()) return [];
+        return fs.readdirSync(realPath).sort().flatMap(name =>
+            this.getContributionFiles(path.join(realPath, name), moduleRoot, visited));
     },
 
     /** Merges one module-owned test contribution and records its effective source. */

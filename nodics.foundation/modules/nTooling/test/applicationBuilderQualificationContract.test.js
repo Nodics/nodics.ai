@@ -50,7 +50,7 @@ const hasReferenceEvidence = fs.existsSync(referenceEvidencePath);
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const tempParent = fs.mkdtempSync(
   path.join(os.tmpdir(), "nodics-builder-wp-b6-"),
@@ -74,8 +74,8 @@ function approve(solution, reference) {
 }
 
 try {
-  const solution = loadSolution("solution-combined.json");
-  const approved = approve(solution, "WP-B6-referenceCombined");
+  const solution = loadSolution("solution-apparel-nexus.json");
+  const approved = approve(solution, "WP-B6-referenceApparelNexus");
   const outputRoot = path.join(tempParent, solution.identity.projectCode);
   generationService.generate(approved, solution, catalogue, outputRoot, {
     now: "2026-08-16T11:10:00.000Z",
@@ -98,9 +98,12 @@ try {
   if (hasReferenceEvidence) {
     qualificationOptions.referenceEvidencePath = referenceEvidencePath;
   }
+  const shortSolution = structuredClone(solution);
+  shortSolution.capabilities.selected[0] = "commerce";
+  shortSolution.data.packs = ["apparel", "web"];
   const result = qualificationService.qualify(
     approved,
-    solution,
+    shortSolution,
     catalogue,
     outputRoot,
     qualificationOptions,
@@ -233,7 +236,7 @@ try {
     solution.identity.projectCode + "-module-graph.json",
   );
   const graph = JSON.parse(fs.readFileSync(graphPath, "utf8"));
-  graph.capabilities = graph.capabilities.filter((code) => code !== "telco");
+  graph.capabilities = graph.capabilities.filter((code) => code !== "apparel");
   fs.writeFileSync(graphPath, JSON.stringify(graph, null, 2) + "\n");
   const tamperedResult = qualificationService.qualify(
     approved,
@@ -275,7 +278,7 @@ try {
     cli,
     "builder:qualify",
     "--exp=" + expRoot,
-    "--kickoff=" + kickoffRoot,
+    "--customer=" + kickoffRoot,
     "--solution=" + path.join(fixtureRoot, "solution-commerce.json"),
     "--plan=" + cliPlanPath,
     "--output=" + cliOutput,
@@ -283,6 +286,21 @@ try {
   if (hasReferenceEvidence) {
     cliArgs.push("--reference-evidence=" + referenceEvidencePath);
   }
+  const unexecuted = JSON.parse(
+    childProcess.execFileSync(process.execPath, cliArgs.concat("--execute-commands=false"), {
+      cwd: frameworkRoot, encoding: "utf8",
+    }),
+  );
+  assert.strictEqual(unexecuted.qualified, false);
+  assert.strictEqual(unexecuted.state, "FAILED");
+  assert.notStrictEqual(unexecuted.scope, "FULL_GENERATED_APPLICATION");
+  const unexecutedReport = JSON.parse(fs.readFileSync(path.join(cliOutput, unexecuted.reportPath), "utf8"));
+  for (const gate of ["generated.self-test", "generated.runtime"]) {
+    const entry = unexecutedReport.evidence.find(item => item.gate === gate);
+    assert.strictEqual(entry.state, "FAILED");
+    assert.match(entry.summary, /not executed/);
+  }
+  assert.strictEqual(unexecutedReport.lockUpdate.state, "FAILED");
   const cliResult = JSON.parse(
     childProcess.execFileSync(process.execPath, cliArgs, {
       cwd: frameworkRoot,

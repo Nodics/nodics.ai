@@ -64,7 +64,7 @@ class NodicsError extends Error {
         DefaultMediaService: {
             save: async request => {
                 savedMedia = request.model;
-                return { result: [request.model] };
+                return { code: 'SUC_SAVE_00000', result: request.model };
             }
         }
     };
@@ -109,7 +109,7 @@ class NodicsError extends Error {
         isVersioned: () => true,
         records: result => result.result,
     };
-    SERVICE.DefaultMediaService.get = async () => ({ result: [] });
+    SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] });
     const retained = await uploadService.upload({
         tenant: 'default',
         enterpriseCode: 'default',
@@ -137,6 +137,11 @@ class NodicsError extends Error {
         folderCode: 'importSources',
         files: [{ fieldName: 'file', originalFileName: 'tenant.csv', mimeType: 'text/csv', buffer: buffer, sizeBytes: buffer.length }]
     }), error => error.code === 'ERR_MED_00009');
+
+    SERVICE.DefaultMediaService = { save: async input => ({ code: 'SUC_SAVE_00000', failed: true, result: input.model }) };
+    await assert.rejects(uploadService.upload({ tenant: 'default', folderCode: 'importSources',
+        files: [{ fieldName: 'file', originalFileName: 'refused.csv', mimeType: 'text/csv', buffer, sizeBytes: buffer.length }]
+    }), error => error.code === 'ERR_MED_00014');
 
     fs.rmSync(workspace, { recursive: true, force: true });
     console.log('media upload contract validated');

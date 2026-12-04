@@ -14,6 +14,7 @@
  * @description Installs real Loyalty owner schemas and generated persistence pipelines on a fresh loopback MongoDB database.
  * @layer test @owner loyaltyWallet
  * @sideEffects Creates and drops one random test database. Profile identity remains an explicit fixture; all reward persistence is native.
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -74,7 +75,7 @@ async function create(t) {
   database.setURI(uri);
   database.setOptions({ ...foundation("nDatabase/mongodb/config/properties").database.default.mongodb.options });
   const settings = {
-    databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 },
+    database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } },
     loyalty: _.merge({}, require("../../../loyaltyCore/config/properties").loyalty,
       require("../../../loyaltyReservation/config/properties").loyalty,
       require("../../config/properties").loyalty,
@@ -152,7 +153,7 @@ async function create(t) {
       update: async input => {
         const request = { ...input, schemaModel: models[name] };
         await step(update, "applyPreInterceptors", request);
-        return { code: "SUC_UPDATE_00000", result: await update.persistUpdates(request) };
+        return { code: "SUC_UPD_00000", result: await update.persistUpdates(request) };
       },
     };
   }

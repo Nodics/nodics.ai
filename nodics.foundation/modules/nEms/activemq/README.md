@@ -29,9 +29,9 @@ The module contributes:
 2. ActiveMQ connection and reconnect options are resolved from layered configuration.
 3. The adapter creates a failover connection manager and active connection.
 4. Publishers send messages to configured queues.
-5. Consumers subscribe to configured queues and read messages as UTF-8.
-6. Consumed messages are passed into the shared EMS processing pipeline.
-7. Failed consumed messages can be stored through the EMS failed-message model when tenant context is available.
+5. Consumers subscribe to the same logical queue destination used by publishing and read messages in the configured encoding.
+6. In client acknowledgment modes the adapter acknowledges each delivery after the shared EMS pipeline completes. A failed delivery is negatively acknowledged. Dispatch preserves broker order for cumulative acknowledgment. Explicit automatic acknowledgment follows broker semantics.
+7. Failed consumed messages can be stored through the EMS failed-message model. Restricted queues bind the failure record to the same header tenant as normal processing. Drain waits for pending delivery outcomes before closing the channel.
 
 ## Configuration
 
@@ -43,7 +43,7 @@ ActiveMQ configuration should include:
 - consumer options;
 - queue names;
 - tenant/header/fallback policy from `emsClient`;
-- credentials and TLS settings through governed configuration when needed.
+- credentials and TLS settings through governed configuration when needed. The disabled adapter supplies no broker login or passcode. Supply deployment credentials through the governed secret binding when enabling an authenticated broker.
 
 Do not hardcode broker hosts, credentials, queue names, retry policy, or tenant routing in source files.
 

@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteImpact/test/wasteImpactProviderContract @description Proves mock calculations, layered CONFIG, provider replacement, tenant context, provenance and bounded failure behavior. @layer test @owner wasteImpact */
+/**
+ * @module wasteImpact/test/wasteImpactProviderContract
+ * @description Proves mock calculations, layered CONFIG, provider replacement, tenant context, provenance
+ *   and bounded failure behavior.
+ * @layer test
+ * @owner wasteImpact
+ * @override Extend the wasteImpact test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test, beforeEach, afterEach } = require('node:test');
 const _ = require('lodash');
@@ -98,6 +105,73 @@ test('an owner profile supplies the complete provider chain only when selected',
     }));
     assert.equal(impact.settings().timeoutMs, 2400);
     assert.deepEqual(impact.settings().fallbackProviderServices, ['Secondary']);
+});
+
+test('only an authorized Item-bound profile selects the owner chain in its routed tenant', async () => {
+    const profile = {
+        ...request().profile,
+        active: true, status: 'ACTIVE',
+        metadata: { assessmentUse: 'ADVISORY', publicClaimAllowed: false }
+    };
+    const owner = {
+        storedProfile: { code: profile.code, assessmentUse: 'ADVISORY' },
+        providerService: 'Primary', fallbackProviderServices: ['Secondary'], timeoutMs: 1200, failureMode: 'RESULT'
+    };
+    const effective = _.merge({}, CONFIG.getProperties(), { wasteImpact: { providerProfiles: { environmental: owner } } });
+    CONFIG.setProperties(effective, 'runtimeA');
+    CONFIG.setProperties(effective, 'runtimeB');
+    const legacy = { ...profile, code: 'historic-profile', metadata: { ...profile.metadata, providerProfile: 'environmental' } };
+    const other = { ...profile, code: 'other-profile' };
+    const context = { tenant: 'runtimeA', authData: { tenant: 'runtimeA' } };
+    let reads = 0, calls = 0;
+    let records = [profile, legacy, other];
+    SERVICE.DefaultWastePersistenceService = { list: async (schema, routed, query, limit) => {
+        reads++;
+        assert.equal(schema, 'wasteImpactProfile');
+        assert.equal(limit, 2);
+        return routed.tenant === 'runtimeA' ? records.filter(row => row.code === query.code) : [];
+    } };
+    SERVICE.Primary = { calculate: async () => { calls++; throw new Error('fixture primary outage'); } };
+    SERVICE.Secondary = { calculate: async (_, providerContext) => {
+        assert.equal(providerContext.runtimeContext.tenant, 'runtimeA');
+        assert.equal(providerContext.settings.timeoutMs, 1200);
+        assert.equal(providerContext.settings.failureMode, 'RESULT');
+        calls++;
+        return providerResponse();
+    } };
+
+    const generic = await facade.calculateImpact({ tenant: 'runtimeA', payload: {
+        ...request(), profile: legacy, useStoredProfile: true, providerProfile: 'environmental'
+    } });
+    assert.equal(generic.metadata.impactProvider.isMock, true);
+    assert.equal(reads, 0);
+    assert.equal(calls, 0);
+
+    for (const bound of [profile, legacy]) {
+        const selected = await impact.calculate({ ...request(), profile: bound }, context, true);
+        assert.equal(selected.profileCode, bound.code);
+        assert.equal(selected.metadata.impactProvider.service, 'Secondary');
+        assert.deepEqual(selected.metadata.impactProvider.attempts.map(item => item.status), ['FAILED', 'SUCCEEDED']);
+    }
+    const unbound = await impact.calculate({ ...request(), profile: other }, context, true);
+    assert.equal(unbound.metadata.impactProvider.isMock, true);
+    assert.equal(reads, 2);
+    assert.equal(calls, 4);
+
+    const invalid = { revision: 2, active: false, status: 'INACTIVE', duplicate: true, tenant: 'runtimeB' };
+    for (const [key, value] of Object.entries(invalid)) {
+        records = key === 'duplicate' ? [profile, profile] : [{ ...profile, [key]: value }];
+        await assert.rejects(impact.calculate({ ...request(), profile }, context, true),
+            error => error.code === 'ERR_WASTE_IMPACT_PROFILE_INVALID', key);
+    }
+    records = [profile, { ...legacy, metadata: { ...legacy.metadata, providerProfile: undefined } }];
+    await assert.rejects(impact.calculate({ ...request(), profile: legacy }, context, true),
+        error => error.code === 'ERR_WASTE_IMPACT_PROFILE_INVALID');
+    await assert.rejects(impact.calculate({ ...request(), profile }, { tenant: 'runtimeB' }, true),
+        error => error.code === 'ERR_WASTE_IMPACT_PROFILE_INVALID');
+    await assert.rejects(impact.calculate({ ...request(), profile }, { ...context, tenant: 'runtimeB' }, true),
+        error => error.code === 'ERR_WASTE_IMPACT_CONFIGURATION_INVALID');
+    assert.equal(calls, 4);
 });
 
 test('an unknown or incomplete selected profile fails before trying a provider', async () => {

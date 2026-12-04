@@ -16,9 +16,12 @@ const path = require('node:path');
 const probe = require('../../src/service/project/defaultProjectConfigurationProbeService');
 const startup = require('../../src/service/project/defaultProjectRuntimeStartService');
 
-/** Prepare only the selected configuration graph; never run hooks, providers or listeners.
- * Call in an isolated test process because nConfig owns process-wide registries.
- * Customer callers provide coordinates and expected exposure, then assert their choices.
+/**
+ * @module nTooling/test/helpers/projectRuntimePreparation
+ * @description Resolves the selected deployment through nConfig in an isolated test process and checks nRouter exposure before startup.
+ * @layer test
+ * @owner nTooling
+ * @override Pass the project root, selected environment/server and expected API categories, then assert customer-specific resolved properties.
  */
 module.exports = async function prepareRuntime(options) {
     const selected = probe.coordinates(options);

@@ -49,19 +49,17 @@ module.exports = {
             .update(JSON.stringify(value))
             .digest('hex');
     },
-    /** Binds previews to effective eligibility and ceilings without returning other enterprises. @param {Object} policy Effective policy. @param {Object} scope Trusted scope. @returns {string} Policy digest. */
-    policyDigest: function (policy, scope) {
+    /** Binds previews to calendar policy and the persisted budget revision. */
+    policyDigest: function (policy, configured) {
+        const selection = ({ code, revision, limit, defaultLimit }) => [code, revision, limit, defaultLimit];
         return this.digest({
             period: policy.period,
             timezone: policy.timezone,
-            tenantLimit: policy.tenantLimit,
-            enterprise: policy.enterprises.find(
-                (item) =>
-                    item.tenantCode === scope.tenantCode &&
-                    item.enterpriseCode === scope.enterpriseCode,
-            ),
+            enterprise: selection(configured),
+            users: configured.users.map(selection),
         });
     },
+
     /** Returns the current enterprise's last allocation revision, unaffected by other enterprises or usage calls. @param {Object} journal Period journal. @param {Object} scope Trusted scope. @returns {string} Revision identity. */
     revision: function (journal, scope) {
         return (
@@ -71,19 +69,14 @@ module.exports = {
         );
     },
     /** Projects authorized limits, commitments and the latest bounded audit rows. @param {Object} request Trusted request. @param {Object} policy Deployment ceilings. @param {Object} scope Scope. @param {Object} period Calendar period. @param {Object|null} current Period envelope. @returns {Object} Admin projection. */
-    project: function (request, policy, scope, period, current) {
+    project: function (request, policy, scope, period, current, configured) {
         const owner = this.usage(),
             journal = current ? current.journal : { items: [] };
-        const configured = policy.enterprises.find(
-            (item) =>
-                item.tenantCode === scope.tenantCode &&
-                item.enterpriseCode === scope.enterpriseCode,
-        );
         if (!configured) owner.reject('ERR_CPP_00002');
         const enterpriseEntries = journal.items.filter(
             (item) => item.enterpriseCode === scope.enterpriseCode,
         );
-        const enterprise = owner.limits(policy, scope, journal).enterprise;
+        const enterprise = owner.limits({ enterprise: configured }, scope, journal).enterprise;
         const totals = owner.totals(enterpriseEntries);
         const changes = (journal.allocationChanges || []).filter(
             (item) => item.enterpriseCode === scope.enterpriseCode,
@@ -92,7 +85,7 @@ module.exports = {
             contractVersion: 1,
             context: scope,
             period,
-            policyDigest: this.policyDigest(policy, scope),
+            policyDigest: this.policyDigest(policy, configured),
             revision: this.revision(journal, scope),
             presentation: { ...policy.budgetPresentation },
             permissions: {
@@ -117,7 +110,7 @@ module.exports = {
                 return {
                     principalCode: user.principalCode,
                     limit: owner.limits(
-                        policy,
+                        { enterprise: configured, user },
                         { ...scope, principalCode: user.principalCode },
                         journal,
                     ).user.limit,
@@ -154,18 +147,11 @@ module.exports = {
         };
     },
     /** Reads current-enterprise allocations without invoking a provider. @param {Object} request Trusted request. @param {Object} policy Effective accounting policy. @returns {Promise<Object>} Allocation projection. */
-    get: async function (request, policy) {
-        const scope = this.authorize(request),
-            owner = this.usage();
+    getPeriodBudget: async function (request, policy) {
+        const scope = this.authorize(request), owner = this.usage();
         owner.validate(policy);
-        if (
-            !policy.enterprises.some(
-                (item) =>
-                    item.tenantCode === scope.tenantCode &&
-                    item.enterpriseCode === scope.enterpriseCode,
-            )
-        )
-            owner.reject('ERR_CPP_00002');
+        const configured = await SERVICE.DefaultCopilotRecurringBudgetService.configured(request, scope);
+        if (!configured) owner.reject('ERR_CPP_00002');
         const period = owner.period(policy);
         return this.project(
             request,
@@ -173,6 +159,7 @@ module.exports = {
             scope,
             period,
             await owner.read(request, scope, period),
+            configured,
         );
     },
     /** Validates inert command values without accepting identity, grants or runtime settings. @param {Object} request Trusted request with body. @returns {Object} Normalized command. */
@@ -250,7 +237,7 @@ module.exports = {
     preview: async function (request, policy) {
         const command = this.command(request);
         this.authorize(request, command.target);
-        const snapshot = await this.get(request, policy);
+        const snapshot = await this.getPeriodBudget(request, policy);
         return {
             contractVersion: 1,
             context: snapshot.context,
@@ -266,13 +253,12 @@ module.exports = {
         if (request.body.confirmed !== true) owner.reject('ERR_CPP_00005');
         owner.validate(policy);
         const period = owner.period(policy);
-        if (
-            period.key !== command.periodKey ||
-            command.policyDigest !== this.policyDigest(policy, scope)
-        )
-            owner.reject('ERR_CPP_00006');
+        if (period.key !== command.periodKey) owner.reject('ERR_CPP_00006');
         const digest = this.digest({ scope, command });
         for (let attempt = 0; attempt < policy.maximumAttempts; attempt++) {
+            const configured = await SERVICE.DefaultCopilotRecurringBudgetService.configured(request, scope);
+            if (!configured) owner.reject('ERR_CPP_00002');
+            if (command.policyDigest !== this.policyDigest(policy, configured)) owner.reject('ERR_CPP_00006');
             const current = await owner.read(request, scope, period),
                 journal = current ? current.journal : { items: [] };
             const existing = (journal.allocationChanges || []).find(
@@ -280,7 +266,7 @@ module.exports = {
             );
             if (existing) {
                 if (existing.digest !== digest) owner.reject('ERR_CPP_00006');
-                return this.project(request, policy, scope, period, current);
+                return this.project(request, policy, scope, period, current, configured);
             }
             const snapshot = this.project(
                     request,
@@ -288,6 +274,7 @@ module.exports = {
                     scope,
                     period,
                     current,
+                    configured,
                 ),
                 impact = this.impact(command, snapshot);
             if ((journal.allocationChanges || []).length >= 500)
@@ -322,7 +309,7 @@ module.exports = {
             if (await owner.write(current, next, request, scope, period))
                 return this.project(request, policy, scope, period, {
                     journal: next,
-                });
+                }, configured);
         }
         return owner.reject('ERR_CPP_00001');
     },

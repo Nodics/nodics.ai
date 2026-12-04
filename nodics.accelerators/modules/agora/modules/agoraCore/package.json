@@ -1,0 +1,33 @@
+{
+  "name": "agoraCore",
+  "version": "0.0.0",
+  "index": "92.10",
+  "private": true,
+  "main": "nodics.js",
+  "description": "Declares the browser sales-channel source for Agora applications.",
+  "license": "SEE LICENSE IN LICENSE",
+  "nodics": {
+    "kind": "capability",
+    "displayName": "Agora Core",
+    "runtimeModule": true,
+    "loadableByNodicsModuleLoader": true,
+    "owns": [
+      "configuration",
+      "llm"
+    ],
+    "runtime": {
+      "router": false,
+      "publish": false,
+      "web": false
+    },
+    "salesChannelSources": [
+      {
+        "code": "browser",
+        "displayName": "Apparel Web",
+        "channelCode": "WEB",
+        "channelType": "WEB"
+      }
+    ]
+  },
+  "scripts": {}
+}

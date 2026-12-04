@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module wasteReward/test/materialPermissionImportAcceptance @description Executes the actual Material-value permission release through Foundation admitted import dispatch without installing grants. @owner wasteReward @layer test */
+/**
+ * @module wasteReward/test/materialPermissionImportAcceptance
+ * @description Executes the actual Material-value permission release through Foundation admitted import
+ *   dispatch without installing grants.
+ * @layer test
+ * @owner wasteReward
+ * @override Extend the wasteReward test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const dispatch = require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/process/model/defaultModelImportProcessService');

@@ -16,6 +16,7 @@
  * @description Resolves one consumer property and its approved fallback while enforcing normalized quality/confidence requirements.
  * @layer service
  * @owner rulesEvaluation
+ * @override A later active module can extend DefaultRulePropertyResolutionService through the service loader using the same artifact name.
  */
 module.exports = {
     /** Implements registry as an overrideable service operation. */

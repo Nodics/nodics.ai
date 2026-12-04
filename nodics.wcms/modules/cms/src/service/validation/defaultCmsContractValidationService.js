@@ -18,6 +18,8 @@
  */
 const _ = require('lodash');
 const currentRecordHeads = require('../../utils/currentRecordHeads');
+const runtimeSettings = require('../../utils/cmsRuntimeSettings');
+
 module.exports = {
     /** Initializes the contract-validation lifecycle. */
     init: function () { return Promise.resolve(true); },
@@ -37,7 +39,7 @@ module.exports = {
     /** Validates declarative localized-property markers on a CMS type code. */
     validateTypeCode: function (request) {
         if (SERVICE.DefaultCmsContentLocalizationService) {
-            SERVICE.DefaultCmsContentLocalizationService.validateTypeContract(request.model || {});
+            SERVICE.DefaultCmsContentLocalizationService.validateTypeContract(request.model || {}, request.tenant);
         }
         return Promise.resolve(true);
     },
@@ -46,16 +48,16 @@ module.exports = {
     validateComponentLocalization: async function (request) {
         let model = request.model || {};
         let components = this.items(await SERVICE.DefaultCmsComponentService.get({ tenant: request.tenant, authData: request.authData,
-            query: { code: model.componentCode, active: true }, searchOptions: { limit: 1, sort: { versionId: -1 } } }));
+            query: { code: model.componentCode, active: true }, searchOptions: { pageNumber: 1, pageSize: 1, sort: { versionId: -1 } } }));
         if (components.length < 1) throw this.error('ERR_CMS_00109', 'CMS localization component is unavailable');
         let component = components.sort((left, right) => (right.versionId || 0) - (left.versionId || 0))[0];
         let typeCode = component.typeCode && component.typeCode.code || component.typeCode;
         let types = this.items(await SERVICE.DefaultCmsTypeCodeService.get({ tenant: request.tenant, authData: request.authData,
-            query: { code: typeCode, kind: 'COMPONENT', active: true }, searchOptions: { limit: 1, sort: { versionId: -1 } } }));
+            query: { code: typeCode, kind: 'COMPONENT', active: true }, searchOptions: { pageNumber: 1, pageSize: 1, sort: { versionId: -1 } } }));
         if (types.length < 1) throw this.error('ERR_CMS_00109', 'CMS localization type contract is unavailable');
         let typeContract = types.sort((left, right) => (right.versionId || 0) - (left.versionId || 0))[0];
-        SERVICE.DefaultCmsContentLocalizationService.validateTypeContract(typeContract);
-        SERVICE.DefaultCmsContentLocalizationService.validateVariant(model, typeContract, component);
+        SERVICE.DefaultCmsContentLocalizationService.validateTypeContract(typeContract, request.tenant);
+        SERVICE.DefaultCmsContentLocalizationService.validateVariant(model, typeContract, component, request.tenant);
         return true;
     },
 
@@ -125,7 +127,7 @@ module.exports = {
         const tenant = request.tenant, auth = _.cloneDeep(request.authData), expected = _.cloneDeep(query);
         const read = { tenant, authData: _.cloneDeep(auth), query: _.cloneDeep(query),
             options: { recursive: false, skipItemCache: true },
-            searchOptions: { limit: 101, pageSize: 101, pageNumber: 1, sort: { versionId: -1 } } };
+            searchOptions: { pageSize: 101, pageNumber: 1, sort: { versionId: -1 } } };
         const response = await SERVICE.DefaultCmsComponentDetailService.get(read);
         const matches = row => _.isPlainObject(row) && Object.entries(expected).every(([key, value]) =>
             _.isPlainObject(value) && Object.keys(value).length === 1 && Array.isArray(value.$in)
@@ -266,10 +268,10 @@ module.exports = {
             tenant: request.tenant,
             authData: request.authData,
             query: { componentCode: model.componentCode, active: true },
-            searchOptions: { limit: Number(policy.maximumReferencesPerComponent || 200) + 1 }
+            searchOptions: { pageNumber: 1, pageSize: runtimeSettings.integer(policy, runtimeSettings.defaults.mediaReference, 'maximumReferencesPerComponent') + 1 }
         });
         let references = this.items(response).filter(item => item.code !== model.code);
-        if (references.length >= Number(policy.maximumReferencesPerComponent || 200) ||
+        if (references.length >= runtimeSettings.integer(policy, runtimeSettings.defaults.mediaReference, 'maximumReferencesPerComponent') ||
             references.some(item => item.role === model.role && (item.slot || 'default') === model.slot &&
                 (item.localeCode || '') === (model.localeCode || '') && Number(item.position) === Number(model.position))) {
             throw this.error('ERR_CMS_00094', 'CMS component media order is duplicated or exceeds configured bounds');
@@ -283,7 +285,7 @@ module.exports = {
             tenant: request.tenant,
             authData: request.authData,
             query: request.query,
-            searchOptions: { limit: 2 }
+            searchOptions: { pageNumber: 1, pageSize: 2 }
         });
         let items = this.items(response);
         if (items.length !== 1) throw this.error('ERR_CMS_00094', 'CMS component media update target must resolve exactly one record');
@@ -304,7 +306,7 @@ module.exports = {
             tenant: request.tenant,
             authData: request.authData,
             query: { code: model.componentCode, active: true },
-            searchOptions: { limit: 2, sort: { versionId: -1 } }
+            searchOptions: { pageNumber: 1, pageSize: 2, sort: { versionId: -1 } }
         });
         let matches = this.items(response).filter(item => {
             let source = item && item._doc || item;
@@ -334,16 +336,18 @@ module.exports = {
             let token = NODICS.getInternalAuthToken(request.tenant);
             if (!token) throw this.error('ERR_CMS_00094', 'Media service token is unavailable');
             let result = await SERVICE.DefaultModuleService.invokeModule({
-                moduleName: policy.moduleName || 'media',
+                secureTransport: { required: true },
+                followRedirects: false,
+                moduleName: runtimeSettings.text(policy, runtimeSettings.defaults.mediaReference, 'moduleName'),
                 connectionName: policy.connectionName,
                 targetAuthority: policy.targetAuthority,
-                apiVersion: policy.apiVersion || 'v0',
-                apiName: policy.apiName || '/references/media/validate',
+                apiVersion: runtimeSettings.text(policy, runtimeSettings.defaults.mediaReference, 'apiVersion'),
+                apiName: runtimeSettings.text(policy, runtimeSettings.defaults.mediaReference, 'apiName'),
                 methodName: 'POST',
                 tenant: request.tenant,
                 requestBody: { referenceType: referenceType, referenceCode: referenceCode },
-                timeoutMs: Number(policy.requestTimeoutMs || 2000),
-                maxAttempts: Number(policy.maximumAttempts || 2),
+                timeoutMs: runtimeSettings.integer(policy, runtimeSettings.defaults.mediaReference, 'requestTimeoutMs'),
+                maxAttempts: runtimeSettings.integer(policy, runtimeSettings.defaults.mediaReference, 'maximumAttempts'),
                 header: { Authorization: 'Bearer ' + token },
                 responseSelector: response => response && (response.data || response.result)
             });
@@ -373,7 +377,7 @@ module.exports = {
             authData: request.authData,
             options: Object.assign({}, request.options || {}, { recursive: false }, preWriteDependency ? { skipItemCache: true } : {}),
             query: query,
-            searchOptions: { limit: 2, sort: { versionId: -1 } }
+            searchOptions: { pageNumber: 1, pageSize: 2, sort: { versionId: -1 } }
         });
         if (preWriteDependency === true && response && (
             /^ERR_/u.test(String(response.code || '')) || response.success === false || response.error ||
@@ -416,7 +420,7 @@ module.exports = {
         let seen = new Set([model.code]);
         let parent = model.parent;
         let depth = 0;
-        let maxDepth = Number(this.navigationPolicy().maxParentDepth || 50);
+        const maxDepth = runtimeSettings.integer(this.navigationPolicy(), runtimeSettings.defaults.navigation, 'maxParentDepth');
         while (parent) {
             if (seen.has(parent)) throw this.error('ERR_CMS_00096', 'CMS navigation node parent cycle is invalid');
             seen.add(parent);
@@ -426,7 +430,7 @@ module.exports = {
                 authData: request.authData,
                 options: Object.assign({}, request.options || {}, { recursive: false }),
                 query: { code: parent, active: true },
-                searchOptions: { limit: 2 }
+                searchOptions: { pageNumber: 1, pageSize: 2 }
             });
             let next = this.items(response)[0];
             parent = next && next.parent;
@@ -465,41 +469,27 @@ module.exports = {
     /** Returns the effective layered renderer policy. */
     rendererPolicy: function () {
         let configured = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).renderer : {};
-        return Object.assign({
-            keyPattern: '^[a-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9-]*)+$',
-            prohibitedSchemes: ['http:', 'https:', 'javascript:', 'data:', 'file:']
-        }, configured || {});
+        return Object.assign({}, runtimeSettings.defaults.renderer, configured || {});
     },
 
     /** Returns effective layered CMS component-media policy. */
     mediaReferencePolicy: function () {
         let configured = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).mediaReference : {};
-        return Object.assign({
-            moduleName: 'media',
-            apiVersion: 'v0',
-            apiName: '/references/media/validate',
-            preferLocal: true,
-            requestTimeoutMs: 2000,
-            maximumAttempts: 2,
-            maximumReferencesPerComponent: 200,
-            mediaTypes: ['IMAGE', 'VIDEO', 'DOCUMENT', 'FILE', 'MIXED'],
-            roles: ['primary', 'background', 'thumbnail', 'icon', 'gallery', 'document', 'video', 'mobile', 'desktop'],
-            localePattern: '^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$'
-        }, configured || {});
+        return { ...runtimeSettings.defaults.mediaReference, ...configured,
+            mediaTypes: runtimeSettings.schemaSelection('cmsComponentMedia', 'mediaType', configured?.mediaTypes) };
     },
 
     /** Returns effective layered CMS navigation policy. */
     navigationPolicy: function () {
         let configured = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).navigation : {};
-        return Object.assign({ maxParentDepth: 50 }, configured || {});
+        return { ...runtimeSettings.defaults.navigation, ...configured };
     },
 
     /** Returns effective layered CMS restriction policy. */
     restrictionPolicy: function () {
         let configured = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).restrictions : {};
-        return Object.assign({
-            targetTypes: ['PAGE', 'COMPONENT', 'SLOT', 'NAVIGATION', 'ROUTE']
-        }, configured || {});
+        return { ...configured,
+            targetTypes: runtimeSettings.schemaSelection('cmsRestriction', 'targetType', configured?.targetTypes) };
     },
 
     /** Creates a stable CMS contract error. */

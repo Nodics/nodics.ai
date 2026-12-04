@@ -15,6 +15,7 @@
  * @description Backs up, verifies, and restores environment-owned container state from framework tooling.
  * @layer tooling
  * @owner nTooling
+ * @override Use the selected environment and its backup and recovery inputs when invoking the command.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -56,8 +57,7 @@ function run(command, args, profile, options = {}) {
   const result = spawnSync(command, args, { cwd: options.cwd || workspaceRoot, env: options.env || dockerEnvironment(profile),
     encoding: options.binary ? null : 'utf8', input: options.input, maxBuffer: 1024 * 1024 * 1024 });
   if (result.status !== 0) {
-    const output = result.stderr?.toString() || result.stdout?.toString() || `${command} failed`;
-    throw new Error(output.slice(-2000));
+    throw new Error(`${path.basename(command)} failed during the selected resilience operation (status ${result.status ?? 'unavailable'})`);
   }
   return result.stdout;
 }
@@ -79,10 +79,38 @@ function readEnvironment(profile) {
 
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 
+const backupFiles = ['mongodb.archive.gz', 'redis.tar.gz', 'media-staged.tar.gz', 'media-online.tar.gz'];
+const consistency = 'MONGODB_LOGICAL_REDIS_SAVE_MEDIA_VOLUME_SNAPSHOT';
+
+function backupDirectory(profile, id) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id))
+    throw new Error('Select one backup ID in this environment');
+  return path.join(fs.realpathSync(profile.backupRoot), id);
+}
+
 function ensureBackupDirectory(profile, id) {
-  const directory = path.join(profile.backupRoot, id);
-  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(profile.backupRoot, { recursive: true, mode: 0o700 });
+  const directory = backupDirectory(profile, id);
+  fs.mkdirSync(directory, { mode: 0o700 });
   return directory;
+}
+
+function mongoTools(profile, values, program, args, input) {
+  if (!values.MONGO_ROOT_USERNAME || !values.MONGO_ROOT_PASSWORD) throw new Error('The selected MongoDB credentials are unavailable');
+  const script = `umask 077; cfg=$(mktemp); trap 'rm -f "$cfg"' EXIT; printf "%s" "$NODICS_MONGO_TOOLS_CONFIG" > "$cfg"; unset NODICS_MONGO_TOOLS_CONFIG; "$@" --username "$MONGO_ROOT_USERNAME" --config "$cfg"`;
+  return dockerRun(profile, ['exec', ...(input === undefined ? [] : ['-i']),
+    '--env', 'NODICS_MONGO_TOOLS_CONFIG', '--env', 'MONGO_ROOT_USERNAME',
+    profile.containers.mongodb, 'sh', '-ec', script, 'nodics-mongo-tools', program, ...args], {
+      binary: true, input, env: { ...dockerEnvironment(profile), MONGO_ROOT_USERNAME: values.MONGO_ROOT_USERNAME,
+        NODICS_MONGO_TOOLS_CONFIG: JSON.stringify({ password: values.MONGO_ROOT_PASSWORD }) }
+    });
+}
+
+function checkRestoreTargets(profile) {
+  const volumes = ['redis', 'mediaStaged', 'mediaOnline'].map(name => profile.volumes[name]);
+  if (!profile.containers.mongodb || !profile.containers.redisPrimary ||
+      volumes.some(volume => typeof volume !== 'string' || !volume.trim()) || new Set(volumes).size !== volumes.length)
+    throw new Error('Container resilience requires its MongoDB and Redis containers and three distinct backup volumes');
 }
 
 function archiveVolume(profile, volume, target) {
@@ -100,38 +128,44 @@ function restoreVolume(profile, volume, source) {
 function backup(profile) {
   const values = readEnvironment(profile);
   const id = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
+  checkRestoreTargets(profile);
   const directory = ensureBackupDirectory(profile, id);
   const mongoArchive = path.join(directory, 'mongodb.archive.gz');
-  const mongodbContainer = profile.containers.mongodb;
-  const redisContainer = profile.containers.redisPrimary;
-  const requiredVolumes = ['redis', 'mediaStaged', 'mediaOnline'];
-  if (!mongodbContainer || !redisContainer || requiredVolumes.some(name => !profile.volumes[name])) {
-    throw new Error('Container resilience profile is missing required containers or volumes.');
-  }
-  const mongo = dockerRun(profile, ['exec', mongodbContainer, 'mongodump', '--quiet', '--gzip', '--archive',
-    '--username', values.MONGO_ROOT_USERNAME, '--password', values.MONGO_ROOT_PASSWORD,
-    '--authenticationDatabase', 'admin'], { binary: true });
+  const mongo = mongoTools(profile, values, 'mongodump', ['--quiet', '--gzip', '--archive', '--authenticationDatabase', 'admin']);
   fs.writeFileSync(mongoArchive, mongo, { mode: 0o600 });
-  dockerRun(profile, ['exec', redisContainer, 'redis-cli', '-a', values.REDIS_PASSWORD, 'SAVE']);
+  if (!values.REDIS_PASSWORD) throw new Error('The selected Redis credential is unavailable');
+  dockerRun(profile, ['exec', '--env', 'REDISCLI_AUTH', profile.containers.redisPrimary, 'redis-cli', 'SAVE'],
+    { env: { ...dockerEnvironment(profile), REDISCLI_AUTH: values.REDIS_PASSWORD } });
   archiveVolume(profile, profile.volumes.redis, path.join(directory, 'redis.tar.gz'));
   archiveVolume(profile, profile.volumes.mediaStaged, path.join(directory, 'media-staged.tar.gz'));
   archiveVolume(profile, profile.volumes.mediaOnline, path.join(directory, 'media-online.tar.gz'));
-  const files = fs.readdirSync(directory).filter(name => name !== 'manifest.json').sort();
+  const files = backupFiles;
   const manifest = { contractVersion: 0, environment: profile.environment, backupId: id,
-    createdAt: new Date().toISOString(), consistency: 'MONGODB_LOGICAL_REDIS_SAVE_MEDIA_VOLUME_SNAPSHOT',
+    createdAt: new Date().toISOString(), consistency,
     files: files.map(name => ({ name, bytes: fs.statSync(path.join(directory, name)).size, sha256: sha256(path.join(directory, name)) })) };
   fs.writeFileSync(path.join(directory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
   console.log(JSON.stringify(manifest, null, 2));
   return id;
 }
 
-function validateBackup(directory) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
+function validateBackup(profile, id) {
+  const directory = backupDirectory(profile, id);
+  const failed = () => new Error('Backup integrity check failed for the selected environment');
+  if (!fs.lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) throw failed();
+  const filename = path.join(directory, 'manifest.json');
+  if (!fs.lstatSync(filename, { throwIfNoEntry: false })?.isFile()) throw failed();
+  let manifest;
+  try { manifest = JSON.parse(fs.readFileSync(filename, 'utf8')); } catch { throw failed(); }
+  if (manifest?.contractVersion !== 0 || manifest.environment !== profile.environment || manifest.backupId !== id ||
+      manifest.consistency !== consistency || !Array.isArray(manifest.files) || manifest.files.length !== backupFiles.length)
+    throw failed();
+  const pending = new Set(backupFiles);
   for (const item of manifest.files) {
+    if (!item || !pending.delete(item.name) || !Number.isSafeInteger(item.bytes) || item.bytes < 1 ||
+        !/^[a-f0-9]{64}$/.test(item.sha256)) throw failed();
     const file = path.join(directory, item.name);
-    if (!fs.existsSync(file) || fs.statSync(file).size !== item.bytes || sha256(file) !== item.sha256) {
-      throw new Error(`Backup integrity check failed for ${item.name}`);
-    }
+    const stats = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stats?.isFile() || stats.size !== item.bytes || sha256(file) !== item.sha256) throw failed();
   }
   return manifest;
 }
@@ -141,25 +175,36 @@ function restore(profile, id) {
     throw new Error(`Restore requires ${profile.confirmationToken}.`);
   }
   const values = readEnvironment(profile);
-  const directory = path.join(profile.backupRoot, id);
-  const manifest = validateBackup(directory);
-  composeRun(profile, ['stop']);
-  restoreVolume(profile, profile.volumes.redis, path.join(directory, 'redis.tar.gz'));
-  restoreVolume(profile, profile.volumes.mediaStaged, path.join(directory, 'media-staged.tar.gz'));
-  restoreVolume(profile, profile.volumes.mediaOnline, path.join(directory, 'media-online.tar.gz'));
-  composeRun(profile, ['up', '--detach', 'mongodb']);
-  composeRun(profile, ['up', '--detach', '--wait', 'mongodb']);
-  dockerRun(profile, ['exec', '-i', profile.containers.mongodb, 'mongorestore', '--quiet', '--drop', '--gzip', '--archive',
-    '--username', values.MONGO_ROOT_USERNAME, '--password', values.MONGO_ROOT_PASSWORD, '--authenticationDatabase', 'admin',
-    '--nsExclude', 'admin.*', '--nsExclude', 'config.*', '--nsExclude', 'local.*'],
-    { binary: true, input: fs.readFileSync(path.join(directory, 'mongodb.archive.gz')) });
-  composeRun(profile, ['up', '--detach', '--wait']);
+  checkRestoreTargets(profile);
+  const manifest = validateBackup(profile, id);
+  if (!values.MONGO_ROOT_USERNAME || !values.MONGO_ROOT_PASSWORD) throw new Error('The selected MongoDB credentials are unavailable');
+  const original = backupDirectory(profile, id);
+  const directory = fs.mkdtempSync(path.join(fs.realpathSync(profile.backupRoot), '.restore-'));
+  try {
+    for (const member of manifest.files) {
+      const staged = path.join(directory, member.name);
+      fs.copyFileSync(path.join(original, member.name), staged, fs.constants.COPYFILE_EXCL);
+      if (fs.statSync(staged).size !== member.bytes || sha256(staged) !== member.sha256)
+        throw new Error('Backup source changed while preparing the restore');
+    }
+    composeRun(profile, ['stop']);
+    restoreVolume(profile, profile.volumes.redis, path.join(directory, 'redis.tar.gz'));
+    restoreVolume(profile, profile.volumes.mediaStaged, path.join(directory, 'media-staged.tar.gz'));
+    restoreVolume(profile, profile.volumes.mediaOnline, path.join(directory, 'media-online.tar.gz'));
+    composeRun(profile, ['up', '--detach', 'mongodb']);
+    composeRun(profile, ['up', '--detach', '--wait', 'mongodb']);
+    mongoTools(profile, values, 'mongorestore', ['--quiet', '--drop', '--gzip', '--archive', '--authenticationDatabase', 'admin',
+      '--nsExclude', 'admin.*', '--nsExclude', 'config.*', '--nsExclude', 'local.*'], fs.readFileSync(path.join(directory, 'mongodb.archive.gz')));
+    composeRun(profile, ['up', '--detach', '--wait']);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
   console.log(JSON.stringify({ contractVersion: 0, environment: profile.environment, restoredBackupId: manifest.backupId }, null, 2));
 }
 
 const profile = readProfile(process.argv[2] || 'default');
 const command = process.argv[3];
 if (command === 'backup') backup(profile);
-else if (command === 'verify') console.log(JSON.stringify(validateBackup(path.join(profile.backupRoot, process.argv[4])), null, 2));
+else if (command === 'verify') console.log(JSON.stringify(validateBackup(profile, process.argv[4]), null, 2));
 else if (command === 'restore') restore(profile, process.argv[4]);
 else throw new Error('Usage: project container resilience <profile> backup | verify <id> | restore <id> <confirmation-token>');

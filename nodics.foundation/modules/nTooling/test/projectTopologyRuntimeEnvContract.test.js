@@ -12,10 +12,10 @@
 const writeEnvironment = require('./helpers/environmentFixture.cjs');
 /**
  * @module nTooling/test/projectTopologyRuntimeEnvContract
- * @description Verifies local topology runtime environment values are declared
- * by the customer project manifest and injected by framework tooling.
+ * @description Checks runtime environment and readiness-header expansion from layered deployment configuration and server package metadata.
  * @layer test
  * @owner nTooling
+ * @override Supply project environment variables and readiness-header bindings through the disposable deployment fixture.
  */
 
 const assert = require('assert');
@@ -93,6 +93,7 @@ writeJson(path.join(projectRoot, 'envs', 'testLocal', 'config/properties.js'), {
         process.chdir(originalCwd);
         if (originalEnv === undefined) delete process.env.ENV;
         else process.env.ENV = originalEnv;
+        fs.rmSync(projectRoot, { recursive: true, force: true });
     }
 })().catch(error => {
     console.error(error);

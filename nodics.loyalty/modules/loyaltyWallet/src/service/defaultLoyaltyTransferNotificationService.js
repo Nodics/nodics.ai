@@ -12,6 +12,9 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const crypto = require("node:crypto"), { isDeepStrictEqual } = require("node:util");
+const { intentCode: communicationIntentCode } = require("../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { getModuleClientTarget } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const requiredSourcePermission = require("../../config/properties").loyalty.transferNotifications.sourcePermission;
 const sourceType = "LOYALTY_TRANSFER_COMPLETED";
 
 /** @module loyaltyWallet/service/defaultLoyaltyTransferNotificationService @description Proves committed transfer sources and retains frozen Communication pointers on existing receipts; never moves value or stores contacts. @layer service @owner loyaltyWallet @override Preserve post-commit admission, typed Profile proof, current preferences, immutable message identity and Communication-owned delivery. */
@@ -45,12 +48,18 @@ module.exports = {
   identifier: function (value) { return typeof value === "string" && /^[A-Za-z0-9_.:@|-]{1,200}$/.test(value); },
   /**
    * Reads framework-owned definitions; no inline transport/template defaults or automatic enabling.
+   * @param {string} tenant Original request tenant for the effective policy.
    * @returns {*} Reads framework-owned definitions; no inline transport/template defaults or automatic enabling.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  policy: function () {
-    const p = CONFIG.get("loyalty")?.transferNotifications;
+  policy: function (tenant) {
+    const settings = CONFIG.get("loyalty", tenant)?.transferNotifications;
+    if (!settings) this.fail();
+    const client = (moduleName, key) => getModuleClientTarget(moduleName,
+      Object.hasOwn(settings, key) ? { connectionName: settings[key] } : {})?.connectionName;
+    const p = { ...settings, profileConnectionName: client("profile", "profileConnectionName"),
+      communicationConnectionName: client("commsApi", "communicationConnectionName") };
     if (p?.enabled !== true || p.qualified !== true ||
         [p.profileConnectionName, p.communicationConnectionName, p.sourcePermission, p.templates?.SENDER, p.templates?.RECIPIENT].some(value => !this.identifier(value)) ||
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1 || !Number.isSafeInteger(p.maximumRecipients) || p.maximumRecipients < 1 ||
@@ -118,9 +127,9 @@ module.exports = {
    */
   source: async function (request) {
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-    const p = this.policy(), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "loyaltyApi");
+    const p = this.policy(request.tenant), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "loyaltyApi");
     const input = request.payload ?? request.body ?? request.httpRequest?.body;
-    if (auth.principalType !== "service" || !auth.modules.includes("profile") || !Array.isArray(auth.permissions) || !auth.permissions.includes(p.sourcePermission) ||
+    if (auth.principalType !== "service" || !auth.modules.includes("profile") || !Array.isArray(auth.permissions) || !auth.permissions.includes(requiredSourcePermission) || !auth.permissions.includes(p.sourcePermission) ||
         !input || Object.keys(input).sort().join(",") !== "channel,operationCode,side" || input.channel !== "IN_APP" ||
         !["SENDER", "RECIPIENT"].includes(input.side) || request.entCode !== undefined && request.entCode !== auth.entCode ||
         Object.keys(request.query || {}).length) this.fail();
@@ -129,7 +138,7 @@ module.exports = {
     if (!isDeepStrictEqual(request.authData, original.auth) || request.tenant !== original.tenant ||
         request.entCode !== undefined && request.entCode !== original.auth.entCode || !isDeepStrictEqual(input, original.input) ||
         [request.payload, request.body, request.httpRequest?.body].some(value => value !== undefined && !isDeepStrictEqual(value, original.input)) ||
-        !isDeepStrictEqual(this.policy(), p) || Object.keys(request.query || {}).length) this.fail();
+        !isDeepStrictEqual(this.policy(request.tenant), p) || Object.keys(request.query || {}).length) this.fail();
     const owner = input.side === "SENDER" ? row : row.intent.recipient;
     return { contractVersion: 1, committed: true, tenant: request.tenant, sourceModule: "loyaltyWallet", sourceType,
       sourceCode: row.code, sourceDigest: this.sourceDigest(row), side: input.side, channel: "IN_APP",
@@ -239,9 +248,9 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   notify: async function (request, operationCode) {
-    if (CONFIG.get("loyalty")?.transferNotifications?.enabled !== true) return { status: ENUMS.LoyaltyTransferNotificationStatus.NOT_REQUESTED.key };
+    if (CONFIG.get("loyalty", request.tenant)?.transferNotifications?.enabled !== true) return { status: ENUMS.LoyaltyTransferNotificationStatus.NOT_REQUESTED.key };
     try {
-      const p = this.policy();
+      const p = this.policy(request.tenant);
       if (request.transactionContext !== undefined) this.fail();
       return await SERVICE.DefaultLoggerService.runSensitiveOperation(request, async () => {
         const context = { tenant: request.tenant, authData: structuredClone(request.authData), authorization: request.authorization };
@@ -259,7 +268,7 @@ module.exports = {
             const expectedOwner = side === "SENDER" ? { ownerType: row.ownerType, ownerCode: row.ownerCode } : row.intent.recipient;
             if (proof.sourceDigest !== sourceDigest || !isDeepStrictEqual(proof.owner, expectedOwner)) this.fail();
             const current = await this.record(request, operationCode);
-            if (this.sourceDigest(current) !== sourceDigest || !isDeepStrictEqual(this.policy(), p)) this.fail();
+            if (this.sourceDigest(current) !== sourceDigest || !isDeepStrictEqual(this.policy(request.tenant), p)) this.fail();
             const plan = current.notificationPlan ? structuredClone(this.validatePlan(current, p))
               : { version: 1, sourceDigest, resolvedSides: [], entries: [] };
             if (plan.resolvedSides.includes(side)) { row = current; continue; }
@@ -275,13 +284,15 @@ module.exports = {
           .map(side => ({ side, status: ENUMS.LoyaltyTransferNotificationStatus.UNCONFIRMED.key }));
         for (const frozen of row.notificationPlan.entries) {
           try {
-            if (!isDeepStrictEqual(this.policy(), p)) this.fail();
+            if (!isDeepStrictEqual(this.policy(request.tenant), p)) this.fail();
             const message = { sourceModule: "loyaltyWallet", sourceType, sourceCode: row.code,
               ...Object.fromEntries(["templateCode", "recipientId", "recipientAddressReference", "purpose", "channel", "locale", "idempotencyKey", "variables"].map(key => [key, frozen[key]])),
               requiresSourceEligibility: true };
+            const expectedIntent = communicationIntentCode(request.tenant, frozen.idempotencyKey);
+            if (frozen.intentCode !== undefined && frozen.intentCode !== expectedIntent) this.fail();
             const result = await this.rpc(request, "commsApi", frozen.intentCode
               ? "/internal/communications/" + frozen.intentCode + "/inspect" : "/internal/communications", frozen.intentCode ? {} : message, p);
-            if (!/^COMM_[a-f0-9]{64}$/.test(result?.intentCode || "") || frozen.intentCode && frozen.intentCode !== result.intentCode ||
+            if (result?.intentCode !== expectedIntent ||
                 ![ENUMS.LoyaltyTransferNotificationStatus.ACCEPTED.key, ENUMS.LoyaltyTransferNotificationStatus.QUEUED.key, ENUMS.LoyaltyTransferNotificationStatus.DELIVERING.key, ENUMS.LoyaltyTransferNotificationStatus.DELIVERED.key, ENUMS.LoyaltyTransferNotificationStatus.RETRY_PENDING.key, ENUMS.LoyaltyTransferNotificationStatus.UNCERTAIN.key, ENUMS.LoyaltyTransferNotificationStatus.SUPPRESSED.key,
                   ENUMS.LoyaltyTransferNotificationStatus.FAILED.key, ENUMS.LoyaltyTransferNotificationStatus.CANCELLED.key, ENUMS.LoyaltyTransferNotificationStatus.DEAD_LETTER.key, ENUMS.LoyaltyTransferNotificationStatus.UNCONFIGURED.key].includes(result.status)) this.fail();
             if (!frozen.intentCode) {
@@ -306,7 +317,7 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   isDispatchEligible: async function (input) {
-    const p = this.policy();
+    const p = this.policy(input.tenant);
     if (input.sourceModule !== "loyaltyWallet" || input.sourceType !== sourceType || input.purpose !== sourceType || input.channel !== "IN_APP") this.fail();
     const side = ["SENDER", "RECIPIENT"].find(value => input.idempotencyKey === this.key(input.sourceCode, value, input.recipientId));
     if (!side) this.fail();

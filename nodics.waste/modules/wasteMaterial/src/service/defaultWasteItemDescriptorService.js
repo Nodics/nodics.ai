@@ -11,7 +11,6 @@
 
 "use strict";
 const DEFINITIONS = require('../utils/descriptorDefinitions');
-const DEFAULTS = require('../../config/properties').wasteMaterial.descriptor;
 
 /**
  * @module wasteMaterial/service/defaultWasteItemDescriptorService
@@ -19,10 +18,20 @@ const DEFAULTS = require('../../config/properties').wasteMaterial.descriptor;
  * @owner wasteMaterial @layer service
  * @override Override documented members or wasteMaterial.descriptor policy in a later module; preserve provenance, canonical references and unknown values. Callers must authorize the source before projection.
  */
+const descriptorDefaults = require('../../config/properties').wasteMaterial.descriptor;
+
 module.exports = {
   /** Returns bounded descriptor policy; limits can be refined by later modules. */
-  settings: function () {
-    return (CONFIG.get('wasteMaterial') || {}).descriptor || { maximumMaterials: 24, maximumWeightKg: 10000, maximumDimensionCm: 10000 };
+  settings: function (tenant) {
+    const selected = CONFIG.get('wasteMaterial', tenant)?.descriptor;
+    const settings = { ...descriptorDefaults, ...selected };
+    const imageEvidence = { ...descriptorDefaults.imageEvidence, ...settings.imageEvidence };
+    const fraction = value => Number.isFinite(value) && value >= 0 && value <= 1;
+    if (!fraction(settings.minimumFieldConfidence) || !fraction(imageEvidence.minimumPhotoConfidence) ||
+        !Number.isSafeInteger(settings.maximumMaterials) || settings.maximumMaterials < 0 ||
+        !Number.isFinite(settings.maximumWeightKg) || settings.maximumWeightKg <= 0 ||
+        !Number.isFinite(settings.maximumDimensionCm) || settings.maximumDimensionCm <= 0) return this.invalid();
+    return { ...settings, imageEvidence };
   },
   /** Returns a clamped confidence; absent confidence is explicitly unknown. */
   confidence: function (value) {
@@ -53,9 +62,9 @@ module.exports = {
     return { min: input.min, max: input.max, unit, basis: operator ? 'OPERATOR_VERIFIED' : 'INFERRED', confidence: this.confidence(input.confidence) };
   },
   /** Accepts bounded canonical material references. Composition quantities/decomposition are intentionally not accepted in this contract. */
-  materials: function (input, catalogue, operator = false) {
+  materials: function (input, catalogue, operator = false, tenant) {
     if (input === undefined || input === null) return [];
-    if (!Array.isArray(input) || input.length > this.settings().maximumMaterials) {
+    if (!Array.isArray(input) || input.length > this.settings(tenant).maximumMaterials) {
       if (operator) return this.invalid();
       return [];
     }
@@ -86,22 +95,22 @@ module.exports = {
     };
   },
   /** Normalizes additive descriptor facts returned by recognition or an authorized reviewer. */
-  normalize: function (input = {}, catalogue = [], operator = false) {
+  normalize: function (input = {}, catalogue = [], operator = false, tenant) {
     const result = {};
-    if (input.materials !== undefined) result.materials = this.materials(input.materials, catalogue, operator);
-    if (input.weightEstimate !== undefined) result.weightEstimate = this.range(input.weightEstimate, 'KG', this.settings().maximumWeightKg, operator);
+    if (input.materials !== undefined) result.materials = this.materials(input.materials, catalogue, operator, tenant);
+    if (input.weightEstimate !== undefined) result.weightEstimate = this.range(input.weightEstimate, 'KG', this.settings(tenant).maximumWeightKg, operator);
     if (input.dimensionsEstimate !== undefined) {
-      result.dimensionsEstimate = Object.fromEntries(['length', 'width', 'height'].map(axis => [axis, this.range(input.dimensionsEstimate && input.dimensionsEstimate[axis], 'CM', this.settings().maximumDimensionCm, operator)]));
+      result.dimensionsEstimate = Object.fromEntries(['length', 'width', 'height'].map(axis => [axis, this.range(input.dimensionsEstimate && input.dimensionsEstimate[axis], 'CM', this.settings(tenant).maximumDimensionCm, operator)]));
     }
     if (input.environment !== undefined) result.environment = this.environment(input.environment, operator);
     return result;
   },
   /** Normalizes advisory image-source analysis and retains an irreversible automatic-approval hold once evidence is flagged. */
-  normalizeImageEvidence: function (input, previous, evidenceRef) {
-    const policy = { ...DEFAULTS.imageEvidence, ...(this.settings().imageEvidence || {}) };
+  normalizeImageEvidence: function (input, previous, evidenceRef, tenant) {
+    const policy = { ...descriptorDefaults.imageEvidence, ...this.settings(tenant).imageEvidence };
     const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
     const sourceType = DEFINITIONS.imageSourceTypes.includes(source.sourceType) ? source.sourceType : 'UNCERTAIN';
-    const confidence = this.confidence(source.confidence);
+    const confidence = Number.isFinite(source.confidence) && source.confidence >= 0 && source.confidence <= 1 ? source.confidence : null;
     const reasons = sourceType === 'ITEM_PHOTOGRAPH' ? [] : [sourceType];
     if (sourceType === 'ITEM_PHOTOGRAPH' && (confidence === null || confidence < policy.minimumPhotoConfidence)) reasons.push('LOW_SOURCE_CONFIDENCE');
     const held = previous && previous.manualApprovalRequired === true;
@@ -117,12 +126,12 @@ module.exports = {
     };
   },
   /** Projects the single server-owned evidence hold; an unassessed/replaced image never qualifies for automated review. Legacy records retain their existing human confirmation flow. */
-  evidenceReview: function (record) {
+  evidenceReview: function (record, tenant) {
     const metadata = record.metadata || {}, source = metadata.evidenceReview;
-    const policy = { ...DEFAULTS.imageEvidence, ...(this.settings().imageEvidence || {}) };
+    const policy = { ...descriptorDefaults.imageEvidence, ...this.settings(tenant).imageEvidence };
     const sameEvidence = source && source.contractVersion === 1 && source.evidenceRef && source.evidenceRef.code === metadata.photo?.code;
     const sourceType = sameEvidence && DEFINITIONS.imageSourceTypes.includes(source.sourceType) ? source.sourceType : 'UNCERTAIN';
-    const flagged = Boolean(source && (source.manualApprovalRequired === true || source.sourceType !== 'ITEM_PHOTOGRAPH' || typeof source.confidence !== 'number' || source.confidence < policy.minimumPhotoConfidence));
+    const flagged = Boolean(source && (source.manualApprovalRequired === true || source.sourceType !== 'ITEM_PHOTOGRAPH' || !Number.isFinite(source.confidence) || source.confidence < policy.minimumPhotoConfidence || source.confidence > 1));
     const required = !sameEvidence || flagged;
     return {
       assessed: Boolean(sameEvidence), sourceType, sourceLabel: policy.sourceLabels[sourceType],
@@ -148,8 +157,8 @@ module.exports = {
     return unknown;
   },
   /** Reports confidence on effective facts only; image quality flags are separate evidence concerns. */
-  lowConfidenceFields: function (facts) {
-    const threshold = this.settings().minimumFieldConfidence ?? DEFAULTS.minimumFieldConfidence;
+  lowConfidenceFields: function (facts, tenant) {
+    const threshold = this.settings(tenant).minimumFieldConfidence ?? descriptorDefaults.minimumFieldConfidence;
     const fields = [];
     const visit = (value, path) => {
       if (!value || typeof value !== 'object') return;
@@ -162,15 +171,27 @@ module.exports = {
   /** Resolves the catalogue once per request so list projection does not create per-item taxonomy reads. */
   catalogue: async function (request) {
     const store = SERVICE.DefaultWastePersistenceService;
-    const maximum = this.settings().maximumCatalogueRecords || 5000;
+    const configured = this.settings(request?.tenant).maximumCatalogueRecords;
+    const maximum = typeof configured === 'string' && configured.trim() ? Number(configured) : configured;
+    if (!Number.isSafeInteger(maximum) || maximum < 1)
+      store.fail('ERR_WASTE_CATALOGUE_UNAVAILABLE', 'Invalid catalogue record limit');
     const read = async schema => {
-      const records = [];
+      const records = [], codes = new Set();
+      let expected;
       for (let page = 1; ; page++) {
         const result = await store.page(schema, request, { status: 'ACTIVE' }, page, 500);
-        if (result.total > maximum || (!result.items.length && records.length < result.total))
+        if (expected === undefined) expected = result.total;
+        if (!Number.isSafeInteger(expected) || expected > maximum || expected < 0 ||
+            result.total !== expected || !Array.isArray(result.items) ||
+            result.items.length !== Math.min(500, expected - records.length))
           store.fail('ERR_WASTE_CATALOGUE_UNAVAILABLE', 'The active catalogue cannot be loaded completely');
-        records.push(...result.items);
-        if (records.length >= result.total) return records;
+        for (const row of result.items) {
+          if (!row || typeof row.code !== 'string' || !row.code || codes.has(row.code))
+            store.fail('ERR_WASTE_CATALOGUE_UNAVAILABLE', 'The active catalogue cannot be loaded completely');
+          codes.add(row.code);
+          records.push(row);
+        }
+        if (records.length === expected) return records;
       }
     };
     const [families, categories, items, materials] = await Promise.all(['wasteFamily', 'wasteCategory', 'wasteItemType', 'wasteMaterialType'].map(read));
@@ -184,7 +205,7 @@ module.exports = {
       if (!value || typeof value !== 'object') return value;
       if (Array.isArray(value)) return value.map(project);
       if (value.submissionStatus || value.assetStatus) {
-        const output = { ...value, descriptor: this.describe(value, catalogue) };
+        const output = { ...value, descriptor: this.describe(value, catalogue, request.tenant) };
         if (!employee) {
           const metadata = value.metadata || {};
           output.metadata = Object.fromEntries(['facts', 'photo', 'suggestion', 'estimate', 'estimatePending', 'arrival', 'depositInstruction', 'conversation', 'submittedAt', 'reviewedAt', 'publicReason', 'valuation', 'openingReward', 'illustrativeCarbonUnits', 'settlementStatus', 'commerceProductRef', 'askingPrice'].filter(key => metadata[key] !== undefined).map(key => [key, metadata[key]]));
@@ -200,7 +221,7 @@ module.exports = {
     return project(data);
   },
   /** Builds one full customer-safe descriptor using reviewed facts only after a final decision; internal notes and identities never appear. */
-  describe: function (record, catalogue = {}) {
+  describe: function (record, catalogue = {}, tenant) {
     const metadata = record.metadata || {}, final = ['APPROVED', 'REJECTED'].includes(record.submissionStatus) || Boolean(record.assetStatus);
     const facts = record.assetStatus ? metadata.facts || {} : final ? metadata.reviewedFacts || metadata.verifiedFacts || record.confirmedFacts || record.submittedFacts || {} : record.confirmedFacts || { ...(metadata.suggestion && metadata.suggestion.facts || {}), ...(record.submittedFacts || {}) };
     const recognition = metadata.suggestion && metadata.suggestion.recognition || {};
@@ -213,9 +234,9 @@ module.exports = {
     const materialFacts = facts.materials || (!final && recognition.materials) || [];
     const qualityFlags = [...new Set([...(recognition.qualityFlags || []), ...((metadata.evidenceReview && metadata.evidenceReview.qualityFlags) || [])].filter(value => DEFINITIONS.qualityFlags.includes(value)))];
     const observations = { ...this.environment(), ...(facts.environment || {}) };
-    const evidenceReview = this.evidenceReview(record);
+    const evidenceReview = this.evidenceReview(record, tenant);
     const size = facts.sizeProvenance || (!final && recognition.size) || {};
-    const dimensionsEstimate = Object.fromEntries(['length', 'width', 'height'].map(axis => [axis, facts.dimensionsEstimate?.[axis] || this.range(null, 'CM', this.settings().maximumDimensionCm)]));
+    const dimensionsEstimate = Object.fromEntries(['length', 'width', 'height'].map(axis => [axis, facts.dimensionsEstimate?.[axis] || this.range(null, 'CM', this.settings(tenant).maximumDimensionCm)]));
     const carbonImpact = assessment ? {
       status: assessment.status,
       indicators: assessment.indicators || [],
@@ -230,13 +251,13 @@ module.exports = {
       evidenceReview: { ...evidenceReview, qualityFlags },
       identity: { name: facts.name || null, description: facts.description || null, brand: facts.brand || null, model: facts.model || null },
       classification: { family: { code: familyCode, name: family && family.name || null }, category: { code: facts.categoryCode || null, name: category && category.name || null }, itemType: { code: facts.itemTypeCode || null, name: item && item.name || null } },
-      physical: { quantity: facts.quantity ?? null, size: { value: facts.sizeClass || 'UNKNOWN', basis: facts.sizeClass && facts.sizeClass !== 'UNKNOWN' ? size.basis || 'INFERRED' : 'UNKNOWN', confidence: facts.sizeClass && facts.sizeClass !== 'UNKNOWN' ? this.confidence(size.confidence) : null }, weight: { value: facts.weight === undefined || facts.weight === null ? null : String(facts.weight), unit: 'KG', basis: facts.weightProvenance && facts.weightProvenance.basis || 'UNKNOWN' }, weightEstimate: facts.weightEstimate || this.range(null, 'KG', this.settings().maximumWeightKg), dimensionsEstimate },
+      physical: { quantity: facts.quantity ?? null, size: { value: facts.sizeClass || 'UNKNOWN', basis: facts.sizeClass && facts.sizeClass !== 'UNKNOWN' ? size.basis || 'INFERRED' : 'UNKNOWN', confidence: facts.sizeClass && facts.sizeClass !== 'UNKNOWN' ? this.confidence(size.confidence) : null }, weight: { value: facts.weight === undefined || facts.weight === null ? null : String(facts.weight), unit: 'KG', basis: facts.weightProvenance && facts.weightProvenance.basis || 'UNKNOWN' }, weightEstimate: facts.weightEstimate || this.range(null, 'KG', this.settings(tenant).maximumWeightKg), dimensionsEstimate },
       materials: materialFacts.filter(hint => { const code = hint.ref && hint.ref.code || hint.code; const material = (catalogue.materials || []).find(value => value.code === code); return (material && material.materialKind || hint.kind || 'MATERIAL') !== 'COMPONENT'; }).map(hint => { const code = hint.ref && hint.ref.code || hint.code; const material = (catalogue.materials || []).find(value => value.code === code); return { ref: { module: 'wasteMaterial', schema: 'wasteMaterialType', code }, name: material && material.name || hint.name || null, kind: material && material.materialKind || hint.kind || 'MATERIAL', basis: hint.basis || 'UNKNOWN', confidence: this.confidence(hint.confidence), visibility: hint.visibility || 'UNKNOWN', recoverability: hint.recoverability || 'UNKNOWN' }; }),
       components: materialFacts.filter(hint => { const code = hint.ref && hint.ref.code || hint.code; const material = (catalogue.materials || []).find(value => value.code === code); return (material && material.materialKind || hint.kind) === 'COMPONENT'; }).map(hint => { const code = hint.ref && hint.ref.code || hint.code; const material = (catalogue.materials || []).find(value => value.code === code); return { ref: { module: 'wasteMaterial', schema: 'wasteMaterialType', code }, name: material && material.name || hint.name || null, basis: hint.basis || 'UNKNOWN', confidence: this.confidence(hint.confidence), hazardRelevant: typeof hint.hazardRelevant === 'boolean' ? hint.hazardRelevant : null, recoveryRelevant: typeof hint.recoveryRelevant === 'boolean' ? hint.recoveryRelevant : null }; }),
       condition: { value: facts.conditionGrade || 'UNKNOWN', basis: facts.conditionGrade && facts.conditionGrade !== 'UNKNOWN' ? facts.conditionProvenance && facts.conditionProvenance.basis || 'INFERRED' : 'UNKNOWN' },
       environment: { observations, assessment: assessment || null, metrics: impact && impact.metrics || [], status: impact && impact.calculationStatus || 'NOT_ASSESSED', provisional: !final, publicClaimAllowed: false, carbonImpact, landfillDiversion: { value: landfillMetric?.value ?? null, unit: landfillMetric && landfillMetric.unitOfMeasure || 'KG', basis: landfillMetric && landfillMetric.basis || 'UNKNOWN', status: landfillMetric && landfillMetric.status || 'NOT_ASSESSED', confidence: this.confidence(landfillMetric?.confidence) } },
       reward: metadata.valuation ? { estimatedReward: metadata.valuation.rewards || [], rewardStatus: metadata.valuation.illustrative === true ? 'ILLUSTRATIVE' : metadata.settlementStatus === 'COMPLETED' && record.submissionStatus !== 'REJECTED' ? 'CONFIRMED' : 'ESTIMATED', rewardCalculationVersion: metadata.valuation.version || null, rewardCalculationBasis: metadata.valuation.weightSource || null } : { estimatedReward: [], rewardStatus: 'NOT_ASSESSED', rewardCalculationVersion: null, rewardCalculationBasis: null },
-      metadataQuality: { unknownFields: this.unknownFields(facts), lowConfidenceFields: this.lowConfidenceFields(facts), manualVerificationRequired: !final && (evidenceReview.manualApprovalRequired || Boolean(metadata.manualReviewRequired)), completenessScore: null },
+      metadataQuality: { unknownFields: this.unknownFields(facts), lowConfidenceFields: this.lowConfidenceFields(facts, tenant), manualVerificationRequired: !final && (evidenceReview.manualApprovalRequired || Boolean(metadata.manualReviewRequired)), completenessScore: null },
       review: { decision: final ? record.submissionStatus || 'APPROVED' : null, comment: final ? metadata.publicReason || null : null, reviewedAt: metadata.reviewedAt || null },
       customerEditableFields: final || record.confirmedFacts ? [] : ['name', 'description'],
       unknownFields: this.unknownFields(facts),

@@ -10,7 +10,17 @@
  */
 
 /** @module editorial/service/DefaultEditorialArticleAuthoringService @description Owns saved-revision Editorial validation and readiness using current tenant-scoped source and content-type policy. @layer service @owner editorial @override Preserve original actor, saved source authority, exact revision and state acknowledgements. */
+const { isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
+    /** Checks the generated read acknowledgement before any returned rows become authoring evidence. */
+    confirmedRead: function (response, maximum = Number.MAX_SAFE_INTEGER, tenant) {
+        const rows = response?.result;
+        return response?.code === 'SUC_FIND_00000' && isAcknowledgedGeneratedFind(response) &&
+            Array.isArray(rows) && rows.length <= maximum &&
+            [response.count, response.total, response.totalCount].every(count => count === undefined || count === rows.length) &&
+            rows.every(row => row && (tenant === undefined || row.tenant === undefined || row.tenant === tenant));
+    },
     /** Parses JSON input fields passed through generic lifecycle actions. */
     json: function (value, fallback) {
         if (typeof value !== 'string') return value || fallback;
@@ -42,38 +52,39 @@ module.exports = {
             supplied.code && supplied.code !== code || !Number.isSafeInteger(revision) || revision < 1) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Select the saved article and its exact revision before continuing');
         }
-        const context = { tenant: request.tenant, authData: request.authData, options: { recursive: false },
+        const context = { tenant: request.tenant, authData: request.authData, options: { recursive: false, skipItemCache: true },
             ...(request.transactionContext ? { transactionContext: request.transactionContext } : {}) };
         const articleResponse = await SERVICE.DefaultEditorialArticleService.get(Object.assign({}, context, {
-            query: { code: code }, searchOptions: { limit: 2 }
+            query: { code: code }, searchOptions: { pageNumber: 1, pageSize: 2 }
         }));
         const articles = articleResponse && articleResponse.result;
         const article = Array.isArray(articles) && articles.length === 1 && articles[0];
-        if (!article || article.code !== code || article.revision !== revision) {
+        if (!this.confirmedRead(articleResponse, 1, context.tenant) || !article || article.code !== code || article.revision !== revision) {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'The saved article revision changed or is unavailable; refresh before continuing');
         }
         // Reference policy is read under original authority; it is not part of the root/copy transaction.
         const typeResponse = await SERVICE.DefaultEditorialContentTypeService.get({ tenant: request.tenant,
-            authData: request.authData, options: { recursive: false },
-            query: { code: article.contentTypeCode }, searchOptions: { limit: 2 }
+            authData: request.authData, options: { recursive: false, skipItemCache: true },
+            query: { code: article.contentTypeCode }, searchOptions: { pageNumber: 1, pageSize: 2 }
         });
         const types = typeResponse && typeResponse.result;
         const contentType = Array.isArray(types) && types.length === 1 && types[0];
-        if (!contentType || contentType.code !== article.contentTypeCode || contentType.active !== true ||
+        if (!this.confirmedRead(typeResponse, 1, context.tenant) || !SERVICE.DefaultEditorialContentTypePolicyService.isAuthoringEnabled(contentType) ||
+            contentType.code !== article.contentTypeCode ||
             contentType.requiredLocaleCodes !== undefined &&
             (!Array.isArray(contentType.requiredLocaleCodes) || contentType.requiredLocaleCodes.some(locale => typeof locale !== 'string' || !locale.trim()))) {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'The current Editorial content-type policy is missing or inactive. Review Content Type Policies and Editorial foundations in Data Exchange');
         }
-        const maximum = configuration.publication.maximumDependencies;
+        const maximum = CONFIG.get('editorial', request.tenant)?.publication?.maximumDependencies;
         if (!Number.isSafeInteger(maximum) || maximum < 1) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial dependency boundary is unavailable');
         }
         const localeResponse = await SERVICE.DefaultEditorialArticleLocalizationService.get(Object.assign({}, context, {
-            query: { articleCode: code, revision: revision }, searchOptions: { limit: maximum + 1 }
+            query: { articleCode: code, revision: revision }, searchOptions: { pageNumber: 1, pageSize: maximum + 1 }
         }));
         const localizations = localeResponse && localeResponse.result;
         const seen = new Set();
-        if (!Array.isArray(localizations) || localizations.length > maximum || localizations.some(locale => {
+        if (!this.confirmedRead(localeResponse, maximum, context.tenant) || request.tenant !== context.tenant || localizations.some(locale => {
             if (!locale || locale.articleCode !== code || locale.revision !== revision ||
                 typeof locale.localeCode !== 'string' || !locale.localeCode.trim() || seen.has(locale.localeCode)) return true;
             seen.add(locale.localeCode);
@@ -97,7 +108,7 @@ module.exports = {
         const updated = await SERVICE.DefaultEditorialArticleService.update({ tenant: request.tenant, authData: request.authData,
             query: { code: input.article.code, revision: input.article.revision, status: input.article.status },
             model: { status: 'READY' }, options: { recursive: false } });
-        if (SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(updated) !== 1) {
+        if (!isConfirmedGeneratedRevisionUpdate(updated)) {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'The article changed or validation could not be confirmed; inspect the saved revision');
         }
         return Object.assign({}, validation, { article: Object.assign({}, input.article, { status: 'READY' }) });

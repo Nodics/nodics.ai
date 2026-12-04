@@ -442,6 +442,8 @@ module.exports = {
       const selected = this.target(request, action, row, current.configuration);
       const response = await SERVICE.DefaultModuleService.invokeModule({
         ...selected.target,
+        secureTransport: { required: true },
+        followRedirects: false,
         moduleName: selected.moduleName,
         tenant: request.tenant,
         local: false,

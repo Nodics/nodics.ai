@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module commercialAgreement/test/commercialAgreementAcceptance.test
+ * @description Exercises the Agreement acceptance runner across both commercial models and the complete
+ *   result set.
+ * @layer test
+ * @owner commercialAgreement
+ * @override Extend the commercialAgreement test fixtures and expectations when this owner contract changes.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -39,7 +48,7 @@ function harness(fault = {}) {
     if (path.endsWith('/read')) return response(rows[body.code]);
     assert.fail('unexpected route');
   };
-  return { calls, options: { execute: true, baseUrl: 'http://localhost:4350', selection, session, fetch } };
+  return { calls, options: { execute: true, baseUrl: 'https://localhost:4350', selection, session, fetch } };
 }
 
 test('read-only owner runner proves both commercial models and complete retained histories', async () => {

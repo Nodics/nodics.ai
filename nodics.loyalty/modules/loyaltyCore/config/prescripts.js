@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyCore/config/prescripts @description Reserves loyaltyCore pre-start configuration. @layer config @owner loyaltyCore */
+/**
+ * @module loyaltyCore/config/prescripts
+ * @description Reserves loyaltyCore pre-start configuration.
+ * @layer config
+ * @owner loyaltyCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {
 
 };

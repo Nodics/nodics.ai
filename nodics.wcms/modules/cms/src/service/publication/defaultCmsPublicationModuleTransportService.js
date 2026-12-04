@@ -16,6 +16,8 @@
  * @owner cms
  * @override Projects may replace transport while retaining internal authentication, retry safety, idempotency, and sanitized diagnostics.
  */
+const { confirmedModuleResult } = require('../../../../../../nodics.foundation/modules/nService/src/utils/utils');
+
 module.exports = {
     /** Initializes CMS target transport. */
     init: function () { return Promise.resolve(true); },
@@ -37,45 +39,57 @@ module.exports = {
     },
     /** Invokes the configured Online CMS module using the current internal token. */
     invoke: function (operation, payload, request, internalToken, target) {
-        return SERVICE.DefaultModuleService.invokeModule({ moduleName: target.moduleName,
-            connectionName: target.connectionName, connectionType: target.connectionType || 'abstract',
-            targetAuthority: { publication: target.publication }, local: false,
+        return SERVICE.DefaultModuleService.invokeModule({ tenant: request.tenant, moduleName: target.moduleName,
+            connectionName: target.connectionName, connectionType: target.connectionType,
+            targetAuthority: { publication: target.publication }, local: false, secureTransport: { required: true }, followRedirects: false,
             nodeId: target.nodeId, methodName: 'POST',
-            apiName: '/publication/target/' + operation, requestBody: Object.assign({ tenant: request.tenant,
-                correlationId: request.correlationId || request.requestId }, payload),
+            apiName: '/publication/target/' + operation, requestBody: { ...payload, tenant: request.tenant,
+                correlationId: request.correlationId || request.requestId || payload.correlationId },
             timeoutMs: target.timeoutMs, maxAttempts: target.maxAttempts,
             idempotencyKey: payload.operationKey || payload.manifest && payload.manifest.code || payload.manifestCode,
             header: { Authorization: 'Bearer ' + internalToken },
-            responseSelector: response => response && response.result
+            responseSelector: response => {
+                const result = confirmedModuleResult(response, 'SUC_SYS_00000');
+                if (result === undefined || (result === null && operation !== 'status')) throw new CLASSES.NodicsError('CMS_PUBLICATION_TARGET_UNAVAILABLE', 'Online CMS response was not confirmed');
+                return result;
+            }
         });
     },
     /** Sends one authenticated operation to the configured Online CMS module. */
     send: async function (operation, payload, request) {
+        const tenant = request.tenant;
+        if (typeof tenant !== 'string' || !tenant || (payload.tenant !== undefined && payload.tenant !== tenant))
+            throw new CLASSES.NodicsError('CMS_PUBLICATION_TARGET_UNAVAILABLE', 'Publication tenant does not match the original request');
+        const context = { ...request, tenant };
         let publication = (CONFIG.get('cms') || {}).publication || {};
-        let target = publication.target || {};
+        let target = { ...publication.target };
         if (publication.runtimeRole !== 'STAGED' ||
             !SERVICE.DefaultModuleService?.isLocalModuleActive('cms') ||
             !SERVICE.DefaultModuleService.isCurrentRuntimeAuthority({ publication: 'STAGED' })) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_SOURCE_ROLE_INVALID', 'CMS publication transport is available only on a Staged runtime');
         }
+        if (target.moduleName === 'cms' && target.publication === 'ONLINE' && target.connectionName == null) {
+            target.connectionName = SERVICE.DefaultDeploymentModuleOwnershipService
+                ?.staticModuleReceiver?.('cms', { publication: 'ONLINE' })?.connectionName;
+        }
         if (target.moduleName !== 'cms' || target.publication !== 'ONLINE' ||
-            !target.connectionName || target.connectionName === 'default') {
+            typeof target.connectionName !== 'string' || !target.connectionName.trim() || ['default', 'options'].includes(target.connectionName)) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_TARGET_UNAVAILABLE', 'A distinct Online CMS target module connection is required');
         }
-        let internalToken = NODICS.getInternalAuthToken(request.tenant);
+        let internalToken = NODICS.getInternalAuthToken(tenant);
         if (!internalToken) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_INTERNAL_AUTH_UNAVAILABLE', 'CMS publication internal authentication is unavailable');
         }
         try {
-            return await this.invoke(operation, payload, request, internalToken, target);
+            return await this.invoke(operation, payload, context, internalToken, target);
         } catch (error) {
             if (!this.isStaleInternalAuth(error)) throw error;
-            await this.refreshInternalAuth(request.tenant);
-            let refreshedToken = NODICS.getInternalAuthToken(request.tenant);
+            await this.refreshInternalAuth(tenant);
+            let refreshedToken = NODICS.getInternalAuthToken(tenant);
             if (!refreshedToken) {
                 throw new CLASSES.NodicsError('CMS_PUBLICATION_INTERNAL_AUTH_UNAVAILABLE', 'CMS publication internal authentication is unavailable after refresh');
             }
-            return this.invoke(operation, payload, request, refreshedToken, target);
+            return this.invoke(operation, payload, context, refreshedToken, target);
         }
     },
     /** Deploys one immutable release package. */

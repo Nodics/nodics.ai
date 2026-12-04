@@ -26,7 +26,13 @@ module.exports = {
         }
     },
     wasteCarbon: {
-        mock: { enabled: false },
+        mock: { enabled: false , evidenceDefaults: {
+  "providerService": "DefaultWasteCarbonMockProviderService",
+  "qualificationRef": {
+    "module": "wasteCarbon",
+    "schema": "wasteCarbonMockEvidence"
+  }
+} },
         profile: { connectionName: 'profile', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 10000 },
         evidence: { providerService: null, qualificationRef: null, allowSynthetic: false },
         validation: {
@@ -36,5 +42,32 @@ module.exports = {
         limits: { quantityScale: 8, quantityDigits: 30, allocationsPerLot: 500, operationsPerLot: 2000, pageSize: 50, providerTimeoutMs: 10000 }
     },
     schemaPolicies: { wasteCarbon: { operational: { accessGroups: { serviceAccountUserGroup: 10, adminGroup: 10 } } } },
-    apiExposure: { categories: { carbonInternal: { enabled: true }, carbonRead: { enabled: true } } }
+    apiExposure: { categories: { carbonInternal: { enabled: true }, carbonRead: { enabled: true } } },
+    backofficeApplicationInitialization: {
+      preparationReleases: {
+        wasteCarbon: {
+          "wasteCarbon:participantAccessGroups": {
+            "kind": "Carbon customer participation access",
+            "required": true,
+            "trigger": "USER",
+            "dataType": "init"
+          }
+        },
+      },
+    },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        wasteCarbon: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "participantAccessGroups",
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
+  },
 };

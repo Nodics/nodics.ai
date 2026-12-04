@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module nodics.loyalty/test/loyaltyDataBaselineContract @description Verifies isolated Loyalty business packs and separately governed documentation contributions, including ownership and release hashes. @layer test @owner nodics.loyalty */
+/**
+ * @module nodics.loyalty/test/loyaltyDataBaselineContract
+ * @description Verifies isolated Loyalty business packs and separately governed documentation contributions,
+ *   including ownership and release hashes.
+ * @layer test
+ * @owner nodics.loyalty
+ * @override Extend the nodics.loyalty test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');

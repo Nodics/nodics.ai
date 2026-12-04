@@ -9,11 +9,15 @@
 
  */
 
+const _ = require('lodash');
+
+const { isCompleteGeneratedFind } = require('../../../../nDatabase/database/src/utils/utils');
+
 /**
  * @module nodics.foundation/modules/nDynamo/src/service/schema/defaultSchemaConfigurationService
  * @description Implements nDynamo default schema configuration service business behavior and extension logic.
  * @layer service
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -74,56 +78,35 @@ module.exports = {
 
      * @param {*} request Method input.
 
-     * @param {*} schemaList Method input.
+     * @param {string[]} schemaList Ordered schema codes supplied by the event. Each listener retains the original list.
 
      * @returns {*} Method result.
 
      */
 
-    handleSchemaUpdate: function (request, schemaList) {
-        return new Promise((resolve, reject) => {
-            if (schemaList && schemaList.length > 0) {
-                let schemaCode = schemaList.shift();
-                this.evaluateSchemaActivationPolicy(request, schemaCode).then(policyDecision => {
-                    request.runtimeActivationPolicyDecisions = request.runtimeActivationPolicyDecisions || {};
-                    request.runtimeActivationPolicyDecisions[schemaCode] = policyDecision;
-                    return SERVICE.DefaultPipelineService.start('schemaUpdatedPipeline', {
-                        tenant: request.tenant,
-                        autData: request.autData,
-                        event: request.event,
-                        schemaCode: schemaCode
-                    }, {});
-                }).then(success => {
-                    this.auditSchemaActivation({
-                        request: request,
-                        schemaCode: schemaCode,
-                        status: 'SUCCESS',
-                        result: success
-                    }).then(() => {
-                        this.handleSchemaUpdate(request, schemaList).then(success => {
-                            resolve(success);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    this.auditSchemaActivation({
-                        request: request,
-                        schemaCode: schemaCode,
-                        status: 'FAILED',
-                        error: error
-                    }).then(() => {
-                        reject(error);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                });
-            } else {
-                resolve('Updated all schemas');
+    handleSchemaUpdate: async function (request, schemaList) {
+        if (schemaList && !Array.isArray(schemaList)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Schema update models must be a list');
+        }
+        for (const schemaCode of (schemaList || [])) {
+            let definition, previousSnapshot, decision;
+            try {
+                definition = await this.readActivationSource(request, schemaCode);
+                previousSnapshot = this.getRawSchemaSnapshot(definition.moduleName, schemaCode);
+                decision = await this.evaluateSchemaActivationPolicy(request, schemaCode, definition);
+                request.runtimeActivationPolicyDecisions = request.runtimeActivationPolicyDecisions || {};
+                request.runtimeActivationPolicyDecisions[schemaCode] = decision;
+                await SERVICE.DefaultPipelineService.start('schemaUpdatedPipeline', {
+                    tenant: request.tenant, authData: request.authData, autData: request.autData,
+                    correlationId: request.correlationId, event: request.event, schemaCode, expectedRuntimeSchema: definition, expectedSchemaPreview: decision?.preview
+                }, {});
+            } catch (error) {
+                await this.auditSchemaActivation({ request, schemaCode, definition, decision, previousSnapshot, status: 'FAILED', error });
+                throw error;
             }
-        });
+            await this.auditSchemaActivation({ request, schemaCode, definition, decision, previousSnapshot, status: 'SUCCESS' });
+        }
+        return 'Updated all schemas';
     },
 
     /**
@@ -133,83 +116,63 @@ module.exports = {
      * @param {string} schemaCode Runtime schema code.
      * @returns {Promise<Object>} Policy decision.
      */
-    evaluateSchemaActivationPolicy: function (request, schemaCode) {
+    evaluateSchemaActivationPolicy: function (request, schemaCode, configuration) {
         if (!SERVICE.DefaultRuntimeConfigurationActivationPolicyService) {
             return Promise.resolve({});
         }
         return SERVICE.DefaultRuntimeConfigurationActivationPolicyService.evaluateActivation(request, {
             configurationType: 'schemaConfiguration',
-            configurationCode: schemaCode
+            configurationCode: schemaCode, configuration
         });
     },
 
     /**
-     * Records schema activation history without blocking activation.
-     *
-     * @param {Object} options Audit options.
-     * @returns {Promise<boolean>} Resolves after the audit attempt.
+     * Read exactly one selected source through generated access under the original request.
+     * A separately admitted tenant must identify the very same shared control-plane record.
      */
-    auditSchemaActivation: function (options) {
-        if (!SERVICE.DefaultRuntimeConfigurationAuditService) {
-            return Promise.resolve(true);
-        }
-        let auditService = SERVICE.DefaultRuntimeConfigurationAuditService;
-        return this.get({
-            tenant: CONFIG.get('defaultTenant') || 'default',
-            query: {
-                code: options.schemaCode
+    readActivationSource: async function (request, schemaCode) {
+        const authority = CONFIG.get('defaultTenant') || 'default';
+        const tenant = request.tenant || authority;
+        const read = async selected => {
+            const response = await this.get({ tenant: selected, authData: request.authData, autData: request.autData,
+                query: { code: schemaCode }, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } });
+            const row = response?.result?.[0];
+            if (!isCompleteGeneratedFind(response, 1) || response.count !== 1 || row.code !== schemaCode ||
+                !row.moduleName || (row.tenant !== undefined && row.tenant !== selected)) {
+                throw new CLASSES.NodicsError('ERR_SYS_00000', 'Schema configuration was not found or is ambiguous: ' + schemaCode);
             }
-        }).then(success => {
-            let runtimeSchema = success.result && success.result.length > 0 ? success.result[0] : undefined;
-            return auditService.recordActivation({
-                configurationType: 'schemaConfiguration',
-                configurationCode: options.schemaCode,
-                moduleName: runtimeSchema ? runtimeSchema.moduleName : undefined,
-                action: runtimeSchema && runtimeSchema.active === false ? 'deactivate' : 'activate',
-                status: options.status,
-                tenant: options.request.tenant || CONFIG.get('defaultTenant') || 'default',
-                requestedBy: auditService.resolveRequestedBy(options.request),
-                correlationId: auditService.resolveCorrelationId(options.request),
-                approvalStatus: options.request.runtimeActivationPolicyDecisions &&
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode] ?
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode].approvalStatus : options.error && options.error.approvalStatus,
-                approvedBy: options.request.runtimeActivationPolicyDecisions &&
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode] ?
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode].approvedBy : undefined,
-                approvalReason: options.request.runtimeActivationPolicyDecisions &&
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode] ?
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode].approvalReason : undefined,
-                riskLevel: options.request.runtimeActivationPolicyDecisions &&
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode] ?
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode].riskLevel : options.error && options.error.riskLevel,
-                activationRequestCode: options.request.runtimeActivationPolicyDecisions &&
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode] ?
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode].activationRequestCode : options.request.activationRequestCode,
-                warnings: options.request.runtimeActivationPolicyDecisions &&
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode] &&
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode].preview ?
-                    options.request.runtimeActivationPolicyDecisions[options.schemaCode].preview.warnings : options.error && options.error.warnings,
-                previousSnapshot: runtimeSchema && runtimeSchema.moduleName && NODICS.getModule(runtimeSchema.moduleName) ?
-                    this.getRawSchemaSnapshot(runtimeSchema.moduleName, runtimeSchema.code) : undefined,
-                nextSnapshot: runtimeSchema,
-                error: options.error
-            });
-        }).catch(error => {
-            return auditService.recordActivation({
-                configurationType: 'schemaConfiguration',
-                configurationCode: options.schemaCode,
-                action: 'activate',
-                status: 'FAILED',
-                tenant: options.request.tenant || CONFIG.get('defaultTenant') || 'default',
-                requestedBy: auditService.resolveRequestedBy(options.request),
-                correlationId: auditService.resolveCorrelationId(options.request),
-                approvalStatus: options.error && options.error.approvalStatus,
-                riskLevel: options.error && options.error.riskLevel,
-                activationRequestCode: options.request.activationRequestCode,
-                warnings: options.error && options.error.warnings,
-                error: options.error || error
-            });
-        }).then(() => true);
+            return _.cloneDeep(response.result[0]);
+        };
+        if (tenant !== authority) {
+            const model = NODICS.getModule('dynamo')?.rawSchema?.schemaConfiguration;
+            if (!model || (model.tenants != null && (!Array.isArray(model.tenants) || !model.tenants.includes(tenant)))) {
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Request tenant does not own the governed schema authority');
+            }
+            const databases = SERVICE.DefaultDatabaseConfigurationService;
+            const shared = databases?.getTenantDatabase('default', authority)?.master;
+            if (!shared || databases.getTenantDatabase('dynamo', tenant)?.master !== shared) {
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Request tenant does not own the governed schema authority');
+            }
+        }
+        return read(tenant);
+    },
+
+    /** Record the captured pre-image and actual resulting state without a second mutable definition lookup. */
+    auditSchemaActivation: async function ({ request, schemaCode, definition, decision, previousSnapshot, status, error }) {
+        const audit = SERVICE.DefaultRuntimeConfigurationAuditService;
+        if (!audit) return true;
+        await audit.recordActivation({
+            configurationType: 'schemaConfiguration', configurationCode: schemaCode, moduleName: definition?.moduleName,
+            action: definition?.active === false ? 'deactivate' : 'activate', status,
+            tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+            requestedBy: audit.resolveRequestedBy(request), correlationId: audit.resolveCorrelationId(request),
+            approvalStatus: decision?.approvalStatus || error?.approvalStatus, approvedBy: decision?.approvedBy,
+            approvalReason: decision?.approvalReason, riskLevel: decision?.riskLevel || error?.riskLevel,
+            activationRequestCode: decision?.activationRequestCode || request.activationRequestCode,
+            warnings: decision?.preview?.warnings || error?.warnings,
+            previousSnapshot, nextSnapshot: definition && this.getRawSchemaSnapshot(definition.moduleName, schemaCode), error
+        });
+        return true;
     },
 
     /**
@@ -220,8 +183,9 @@ module.exports = {
      * @returns {Object|undefined} Current schema snapshot.
      */
     getRawSchemaSnapshot: function (moduleName, schemaCode) {
-        let module = moduleName && NODICS.getModule ? NODICS.getModule(moduleName) : undefined;
-        return module && module.rawSchema ? module.rawSchema[schemaCode] : undefined;
+        const registry = moduleName === 'default' ? SERVICE.DefaultDatabaseConfigurationService.getRawSchema().default
+            : NODICS.getModule(moduleName)?.rawSchema;
+        return registry?.[schemaCode] && _.cloneDeep(_.omit(registry[schemaCode], 'schemaOptions'));
     },
 
     /**

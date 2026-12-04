@@ -15,7 +15,7 @@
  * initialization. Generated save flows can reference this provider from schema
  * property metadata to assign dynamic initial values.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override or extend this service with additional
  * dynamic value providers while preserving callable method names referenced by
  * schema definitions.

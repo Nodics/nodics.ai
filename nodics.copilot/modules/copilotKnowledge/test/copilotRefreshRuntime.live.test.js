@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/copilotRefreshRuntime
- * @description Qualifies reviewed source refresh through real Process publication, runtime credentials, callback claims and persistent original-attempt inspection.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/copilotRefreshRuntime
+ * @description Qualifies reviewed source refresh through real Process publication, runtime credentials,
+ *   callback claims and persistent original-attempt inspection.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -43,7 +47,7 @@ for (const withScheduleResponseLoss of [false, true])
       let token;
       /** Calls a known owned runtime without retries or credential logging. */
       async function request(origin, path, body, status = 200) {
-        const response = await fetch(origin + "/nodics/" + path, {
+        const response = await runtime.fetch(origin + "/nodics/" + path, {
           method: body === undefined ? "GET" : "POST",
           redirect: "error",
           signal: AbortSignal.timeout(120000),
@@ -163,6 +167,15 @@ for (const withScheduleResponseLoss of [false, true])
         targetCode: "acceptance-refresh",
         expression: "*/5 * * * * *",
       };
+      const approval = await request(processOrigin, cron + "/targets/approve", {
+        confirmed: true,
+        code: draft.targetCode,
+        label: draft.name,
+        triggerCode: "acceptance-refresh-trigger",
+        expressions: [draft.expression],
+        context: { sourceCode: "acceptance", expectedPolicyDigest: source.sourcePolicyDigest },
+      });
+      assert.equal(approval.outcome, "APPROVED");
       const draftReview = await request(
         processOrigin,
         cron + "/drafts/preview",

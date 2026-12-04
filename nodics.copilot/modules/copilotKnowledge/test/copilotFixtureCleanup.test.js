@@ -11,7 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/copilotFixtureCleanup @description Verifies cleanup continuation, failure minimization, retry and ownership. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotFixtureCleanup
+ * @description Verifies cleanup continuation, failure minimization, retry and ownership.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { create } = require("./helpers/runtimeAcceptance/ownedCleanup");

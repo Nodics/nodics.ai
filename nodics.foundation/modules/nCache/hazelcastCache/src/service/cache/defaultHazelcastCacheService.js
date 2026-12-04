@@ -13,11 +13,9 @@
  * @module nCache/hazelcastCache/service/cache/DefaultHazelcastCacheService
  * @description Implements the nCache adapter contract with Hazelcast distributed maps, JSON serialization, TTL, and governed invalidation.
  * @layer service
- * @owner nCache/hazelcastCache
+ * @owner hazelcastCache
  * @override Projects may replace map naming or serialization while preserving tenant keys, TTL, detached values, and invalidation semantics.
  */
-const { LockContext } = require('hazelcast-client');
-
 module.exports = {
     /**
      * Serializes one entry mutation across asynchronous tasks and client instances.
@@ -27,6 +25,7 @@ module.exports = {
      * @returns {Promise<*>} Operation result after releasing its own lock.
      */
     withEntryLock: async function (options, operation) {
+        const { LockContext } = require('hazelcast-client');
         if (!LockContext || typeof LockContext.run !== 'function') {
             throw new CLASSES.CacheError('ERR_CACHE_00009', 'Hazelcast atomic mutations require client 5.7 or later');
         }

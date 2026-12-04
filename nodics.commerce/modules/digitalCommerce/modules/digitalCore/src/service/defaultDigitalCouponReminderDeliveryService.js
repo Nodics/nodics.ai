@@ -28,6 +28,8 @@ const crypto = require("node:crypto"), { isDeepStrictEqual: same } = require("no
  * opt-in/source checks.
  * @see ../../llm/contracts/coupon-expiry-reminders.md
  */
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const { intentCode: communicationIntentCode } = require("../../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const configuration = require("../utils/configuration");
 module.exports = {
   /**
@@ -40,21 +42,26 @@ module.exports = {
   fail: function () { throw new Error("Coupon reminder delivery is unconfirmed"); },
   /**
    * Reads complete centrally owned transport, bounds and presentation selections.
-   * @returns {Object} Cloned enabled IN_APP delivery policy with validated
+   * @param {string} [tenant] Admitted tenant for an operation, or the runtime default during registration.
+   * @returns {Object} Cloned IN_APP delivery policy with validated
    * connection/template/locale/bounds.
    * @remarks Effects: Reads owner config only.
-   * Failure behavior: Throws when disabled or policy/transport/template/recipient limits are invalid.
-   * @override Keep reusable transport definitions in Digital and explicit resource selection separate from
-   * activation.
+   * Failure behavior: Throws when policy/transport/template/recipient limits are invalid.
+   * @override Keep reusable transport definitions in Digital and explicit resource selection separate from eligibility.
    */
-  settings: function () {
-    const owner = CONFIG.get("digitalCore")?.couponReminders, p = owner?.delivery;
-    if (owner?.enabled !== true || !p || p.channel !== "IN_APP" ||
-        [p.profileConnectionName, p.communicationConnectionName, p.templateCode].some(v => typeof v !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(v)) ||
+  settings: function (tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.couponReminders?.delivery;
+    if (!p || p.channel !== "IN_APP" ||
+        !configuration.optionalPeer(p, "profileConnectionName", /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/) ||
+        typeof p.templateCode !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(p.templateCode) ||
         !configuration.integer(p.timeoutMs, p.validation?.timeoutMs) ||
         !configuration.integer(p.maximumRecipients, p.validation?.maximumRecipients) ||
-        typeof p.allowInsecureLoopback !== "boolean" || !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(p.locale || "")) this.fail();
-    return structuredClone(p);
+        !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(p.locale || "")) this.fail();
+    const communicationConnectionName = p.communicationConnectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+      ?.staticModuleReceiver?.("commsApi", { publication: "OPERATIONAL" })?.connectionName;
+    if (typeof communicationConnectionName !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(communicationConnectionName) ||
+        ["default", "options"].includes(communicationConnectionName)) this.fail();
+    return structuredClone({ ...p, communicationConnectionName });
   },
   /**
    * Hashes a stable occurrence/recipient identity, independent of scan time and attempt.
@@ -91,9 +98,9 @@ module.exports = {
    * @param {string} moduleName Internal profile or commsApi owner selection.
    * @param {string} apiName Fixed private recipient, intent creation or inspect endpoint.
    * @param {Object} requestBody Original source selector or frozen Communication request.
-   * @param {Object} p Validated connection names, timeout and secure-loopback selection.
+   * @param {Object} p Validated connection names and timeout.
    * @returns {Promise<Object>} Unwrapped successful private owner response.
-   * @remarks Effects: Performs one sensitive internal-auth RPC with response bound, no redirects and no
+   * @remarks Effects: Performs one sensitive internal-auth RPC over verified HTTPS with a response bound, no redirects and no
    * retries.
    * Failure behavior: Rejects with a detached fixed reason for original transport evidence or an
    * absent/malformed/failed owner envelope. Raw transport failures never propagate.
@@ -103,19 +110,14 @@ module.exports = {
     const call = { local: false, moduleName, connectionName: moduleName === "profile" ? p.profileConnectionName : p.communicationConnectionName,
       targetAuthority: { publication: "OPERATIONAL" }, tenant: r.tenant, request: { tenant: r.tenant },
       apiName, methodName: "POST", requestBody, requireInternalAuth: true, timeoutMs: p.timeoutMs, maxAttempts: 1,
-      maxResponseBytes: 32768, followRedirects: false, secureTransport: { required: true, allowInsecureLoopback: p.allowInsecureLoopback } };
+      maxResponseBytes: 32768, followRedirects: false, secureTransport: { required: true } };
     let response;
     try {
       response = await SERVICE.DefaultLoggerService.runSensitiveOperation(call, () => SERVICE.DefaultModuleService.invokeModule(call));
     } catch (error) { throw this.rpcFailure(this.rpcFailureReason(error)); }
-    for (let depth = 0; depth < 6; depth++) {
-      if (!response || typeof response !== "object" || Array.isArray(response) || response.error || response.success === false ||
-          /^ERR_/.test(response.code || "") || response.errors && (!Array.isArray(response.errors) || response.errors.length)) throw this.rpcFailure("OWNER_RESPONSE");
-      if (response.data !== undefined) response = response.data;
-      else if (response.result !== undefined) response = response.result;
-      else return response;
-    }
-    throw this.rpcFailure("OWNER_RESPONSE");
+    const evidence = confirmedModuleResponsePayload(response, 5);
+    if (!evidence || Array.isArray(evidence)) throw this.rpcFailure("OWNER_RESPONSE");
+    return evidence;
   },
   /**
    * Requests only the persisted source coordinates; Profile must independently callback to Digital before
@@ -182,31 +184,34 @@ module.exports = {
   notify: async function (r, candidate) {
     let attempted = false, stage = "POLICY";
     try {
-      const p = this.settings(), source = { enterpriseCode: candidate.enterpriseCode, entitlementCode: candidate.sourceCode,
+      const p = this.settings(r.tenant), source = { enterpriseCode: candidate.enterpriseCode, entitlementCode: candidate.sourceCode,
         occurrenceKey: candidate.occurrenceKey };
       stage = "RECIPIENT_PROOF";
       const proof = await this.recipients(r, source, p);
       if (!proof.eligible) return { occurrenceKey: source.occurrenceKey, status: "SKIPPED", reason: "SOURCE_INELIGIBLE", deliveryAttempted: false };
       stage = "SOURCE_BINDING";
-      if (!same(proof.ownerRef, candidate.ownerRef) || proof.expiresAt !== candidate.expiresAt || !same(p, this.settings())) this.fail();
+      if (!same(proof.ownerRef, candidate.ownerRef) || proof.expiresAt !== candidate.expiresAt || !same(p, this.settings(r.tenant))) this.fail();
       if (!proof.recipients.length) return { occurrenceKey: source.occurrenceKey, status: "SKIPPED", reason: "NO_ELIGIBLE_RECIPIENT", deliveryAttempted: false };
       const outcomes = [];
       for (const recipient of proof.recipients) {
         stage = "POLICY";
-        if (!same(p, this.settings())) this.fail();
+        if (!same(p, this.settings(r.tenant))) this.fail();
         stage = "RECIPIENT_RECHECK";
         const current = await this.recipients(r, source, p);
         if (!current.eligible || !same(current.ownerRef, proof.ownerRef) || current.expiresAt !== proof.expiresAt ||
             !current.recipients.some(v => same(v, recipient))) { outcomes.push({ status: "SKIPPED", reason: "RECIPIENT_OR_SOURCE_CHANGED" }); continue; }
+        stage = "POLICY";
+        if (!same(p, this.settings(r.tenant))) this.fail();
         stage = "SUBMISSION";
         attempted = true;
+        const idempotencyKey = this.key(source, recipient.recipientId);
         const result = await this.rpc(r, "commsApi", "/internal/communications", { sourceModule: "digitalCore",
           sourceType: "DIGITAL_COUPON_EXPIRING", sourceCode: this.sourceCode(source), templateCode: p.templateCode,
           ...recipient, purpose: "DIGITAL_COUPON_EXPIRING", channel: "IN_APP", locale: p.locale,
-          idempotencyKey: this.key(source, recipient.recipientId), expiresAt: proof.expiresAt, requiresSourceEligibility: true,
+          idempotencyKey, expiresAt: proof.expiresAt, requiresSourceEligibility: true,
           variables: { entitlementReference: source.entitlementCode, expiresAt: proof.expiresAt } }, p);
         stage = "RECEIPT";
-        if (!/^COMM_[a-f0-9]{64}$/.test(result?.intentCode || "") || !["ACCEPTED", "QUEUED", "DELIVERING", "DELIVERED", "RETRY_PENDING",
+        if (result?.intentCode !== communicationIntentCode(r.tenant, idempotencyKey) || !["ACCEPTED", "QUEUED", "DELIVERING", "DELIVERED", "RETRY_PENDING",
           "UNCERTAIN", "SUPPRESSED", "FAILED", "CANCELLED", "DEAD_LETTER", "UNCONFIGURED"].includes(result.status)) this.fail();
         outcomes.push({ intentCode: result.intentCode, status: result.status });
       }
@@ -226,16 +231,15 @@ module.exports = {
    * @returns {Promise<Object>} Original tenant/source/recipient references plus current eligible flag.
    * @remarks Effects: Revalidates source and opt-in before send/retry; sends nothing and does not change
    * frozen addressing.
-   * Failure behavior: Explicit disabled returns false; malformed identity, unavailable Profile proof or
-   * drift rejects.
+   * Failure behavior: Malformed identity, unavailable Profile proof or drift rejects.
    * @override Require same occurrence/recipient and unexpired fixed rights; suppress stale or opted-out
    * retries.
    */
   isDispatchEligible: async function (input) {
+    const original = structuredClone(input);
     const result = { tenant: input.tenant, sourceCode: input.sourceCode, recipientId: input.recipientId,
       recipientAddressReference: input.recipientAddressReference };
-    if (CONFIG.get("digitalCore")?.couponReminders?.enabled === false) return { ...result, eligible: false };
-    const p = this.settings();
+    const p = this.settings(input.tenant);
     if (input.sourceModule !== "digitalCore" || input.sourceType !== "DIGITAL_COUPON_EXPIRING" ||
         input.purpose !== "DIGITAL_COUPON_EXPIRING" || input.channel !== "IN_APP" ||
         typeof input.sourceCode !== "string" || input.sourceCode.length > 512 ||
@@ -246,7 +250,7 @@ module.exports = {
     const source = { enterpriseCode: pair[0], entitlementCode: pair[1], occurrenceKey: input.idempotencyKey.split(":")[0] };
     if (this.sourceCode(source) !== input.sourceCode || this.key(source, input.recipientId) !== input.idempotencyKey) this.fail();
     const proof = await this.recipients(input, source, p);
-    if (!same(p, this.settings())) this.fail();
+    if (!same(original, input) || !same(p, this.settings(original.tenant))) this.fail();
     return { ...result, eligible: proof.eligible && proof.expiresAt === input.expiresAt && Date.parse(proof.expiresAt) > Date.now() &&
       proof.recipients.some(v => v.recipientId === input.recipientId && v.recipientAddressReference === input.recipientAddressReference) };
   },

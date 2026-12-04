@@ -10,34 +10,64 @@
  */
 
 /** @module profile/service/defaultProfileReferenceService @description Provides bounded Profile reference display fields to authorized runtime consumers. @layer service @owner profile @override Later layers may narrow reference policy and projection without exposing generic identity CRUD. */
+const { isDeepStrictEqual } = require('node:util');
+
 module.exports = {
     /** Resolves Profile-owned reference types and field policy. */
-    settings: function () { return CONFIG.get('profileReferenceRead') || {}; },
+    settings: function (tenant) { return CONFIG.get('profileReferenceRead', tenant) || {}; },
+
+    /** Applies a tenant's narrower projection within the deployed reference service and permission. */
+    referencePolicy: function (tenant, name) {
+        const deployed = this.settings();
+        const selected = this.settings(tenant);
+        const baseline = Object.hasOwn(deployed.types || {}, name) && deployed.types[name];
+        const type = Object.hasOwn(selected.types || {}, name) && selected.types[name];
+        if (!baseline || !type || typeof baseline.permission !== 'string' || !baseline.permission ||
+            type.serviceName !== baseline.serviceName || type.permission !== baseline.permission ||
+            !Array.isArray(type.fields) || !Array.isArray(baseline.fields) ||
+            !type.fields.every(field => typeof field === 'string' && baseline.fields.includes(field))) {
+            throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Reference policy requires its deployed owner and permission');
+        }
+        if (![deployed.maximumCodes, selected.maximumCodes].every(limit => Number.isSafeInteger(limit) && limit >= 1 && limit <= 100) ||
+            selected.maximumCodes > deployed.maximumCodes) {
+            throw new CLASSES.NodicsError('ERR_PRFL_00003', 'Provide a bounded list of reference codes');
+        }
+        return { serviceName: baseline.serviceName, permission: baseline.permission, fields: [...type.fields], maximumCodes: selected.maximumCodes };
+    },
 
     /** Checks runtime authority before a bounded owner-controlled persistence read. */
     read: async function (request) {
-        const auth = request.authData || {}, payload = request.payload || {}, policy = this.settings();
-        const types = policy.types || {}, type = Object.prototype.hasOwnProperty.call(types, payload.type) ? types[payload.type] : null;
-        if (!type || auth.tokenType !== 'service' || auth.principalType !== 'service' || !auth.runtimeScope?.instanceCode ||
+        const auth = request.authData || {}, payload = request.payload || {}, tenant = request.tenant;
+        if (auth.tokenType !== 'service' || auth.principalType !== 'service' || !auth.runtimeScope?.instanceCode ||
             !request.tenant || request.tenant !== auth.tenant || !Array.isArray(auth.modules) || !auth.modules.includes('profile') ||
-            !Array.isArray(auth.permissions) || !auth.permissions.includes(type.permission)) {
+            !Array.isArray(auth.permissions)) {
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Profile reference read requires its approved runtime scope and permission');
         }
-        if (!Number.isSafeInteger(policy.maximumCodes) || policy.maximumCodes < 1 || policy.maximumCodes > 100 ||
-            !Array.isArray(payload.codes) || !payload.codes.length || payload.codes.length > policy.maximumCodes ||
+        const name = payload.type;
+        const type = this.referencePolicy(tenant, name);
+        if (!auth.permissions.includes(type.permission)) {
+            throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Profile reference read requires its approved runtime permission');
+        }
+        if (!Array.isArray(payload.codes) || !payload.codes.length || payload.codes.length > type.maximumCodes ||
             payload.codes.some(code => typeof code !== 'string' || !code.trim() || code.length > 191)) {
             throw new CLASSES.NodicsError('ERR_PRFL_00003', 'Provide a bounded list of reference codes');
         }
         const codes = [...new Set(payload.codes)], owner = SERVICE[type.serviceName];
-        const result = await owner.get({ tenant: request.tenant,
+        const result = await owner.get({ tenant,
             authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-            query: { code: { $in: codes }, active: true }, options: { recursive: false, limit: codes.length },
-            searchOptions: { limit: codes.length, pageSize: codes.length } });
+            query: { code: { $in: codes }, active: true }, options: { recursive: false },
+            searchOptions: { pageSize: codes.length + 1, pageNumber: 1 } });
         if (!result || !/^SUC_/.test(result.code || '') || result.success === false || result.errors?.length || !Array.isArray(result.result)) {
             throw new CLASSES.NodicsError('ERR_PRFL_00003', 'Profile reference records are unavailable');
         }
-        return { code: result.code, result: result.result.filter(record => codes.includes(record.code))
-            .map(record => this.project(record, type.fields)) };
+        const rows = result.result.filter(record => record && codes.includes(record.code));
+        if (result.result.length > codes.length || new Set(rows.map(row => row.code)).size !== rows.length ||
+            result.count !== undefined && result.count !== result.result.length)
+            throw new CLASSES.NodicsError('ERR_PRFL_00003', 'Profile reference records are ambiguous or incomplete');
+        if (!isDeepStrictEqual(type, this.referencePolicy(tenant, name))) {
+            throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Profile reference policy changed during read');
+        }
+        return { code: result.code, result: rows.map(record => this.project(record, type.fields)) };
     },
 
     /** Returns only configured display fields, never recursive identity or credential metadata. */

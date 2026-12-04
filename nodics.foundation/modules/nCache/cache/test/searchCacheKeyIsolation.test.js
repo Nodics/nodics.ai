@@ -10,6 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
+/**
+ * @module cache/test/searchCacheKeyIsolation.test
+ * @description Covers the scenarios “a warmed query cache cannot answer another text or source policy” and “search cache separates tenant, index, enterprise, principal and current grants”.
+ * @layer test
+ * @owner cache
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -27,3 +34,26 @@ test('search cache separates tenant, index, enterprise, principal and current gr
 });
 test('canonical object order and credential rotation preserve equivalent query keys',()=>{const a=request(),b=request();b.normalizedSearchRequest.filters={policyDigest:['revision-a'],sourceCode:['approved-a']};b.authData.authToken='must-never-enter-the-key';const before=JSON.stringify(b);assert.equal(service.createSearchKey(a),service.createSearchKey(b));assert.equal(JSON.stringify(b),before);});
 test('raw DSL, query string and unnormalized structured requests remain distinct',()=>{const a=request();delete a.normalizedSearchRequest;const base=service.createSearchKey(a);for(const extra of [{query:{term:{code:'a'}}},{q:'privacy'},{searchRequest:{mode:'LEXICAL',text:'privacy',filters:{sourceCode:['a']}}}])assert.notEqual(service.createSearchKey({...a,...extra}),base);});
+
+test('the runtime Cache service honors the effective Search channel mapping and owner override', t => {
+    const previousConfig = global.CONFIG;
+    const previousService = global.SERVICE;
+    t.after(() => { global.CONFIG = previousConfig; global.SERVICE = previousService; });
+    global.CONFIG = { get: name => name === 'cache' ? { schemaCacheChannelNameMapping: { listing: 'catalogue' } } : undefined };
+    global.SERVICE = { DefaultCacheConfigurationService: service };
+    const cache = require('../src/service/cache/defaultCacheService');
+    assert.equal(cache.getSearchCacheChannel('listing'), 'catalogue');
+    assert.equal(cache.getSearchCacheChannel('unknown'), 'search');
+    SERVICE.DefaultCacheConfigurationService = { getSearchCacheChannel: name => 'owner-' + name };
+    assert.equal(cache.getSearchCacheChannel('listing'), 'owner-listing');
+});
+
+test('generated schema item keys retain the original enterprise, principal, permissions, query and date', () => {
+    const original = { ...request(), schemaModel: { schemaName: 'employee' }, query: { updated: new Date(0) } };
+    const key = service.createItemKey(original);
+    for (const changes of [{ loginId: 'another-reader' }, { enterpriseCode: 'other' }, { permissions: [] }, { userGroups: [] }]) {
+        assert.notEqual(service.createItemKey({ ...original, authData: { ...original.authData, ...changes } }), key);
+    }
+    assert.notEqual(service.createItemKey({ ...original, query: { updated: new Date(1000) } }), key);
+    assert.equal(service.createItemKey({ ...original, authData: { ...original.authData, password: 'not-key-material' } }), key);
+});

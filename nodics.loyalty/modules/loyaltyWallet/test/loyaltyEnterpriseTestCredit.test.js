@@ -12,7 +12,14 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyEnterpriseTestCredit @description Isolated contracts for real test-credit, Profile transport, sample safeguards, reward operations and transaction composition. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyEnterpriseTestCredit
+ * @description Isolated contracts for real test-credit, Profile transport, sample safeguards, reward
+ *   operations and transaction composition.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const credit = require("../src/service/defaultLoyaltyEnterpriseTestCreditService");
 const operations = require("../src/service/defaultLoyaltyRewardOperationService");
@@ -21,20 +28,40 @@ const sample = require("../src/service/defaultLoyaltySampleCreditContributionSer
 const participant = require("../src/service/defaultLoyaltyParticipantService");
 const clone = value => structuredClone(value);
 
+test("unused environment list derives only an explicitly classified Local deployment", t => {
+  const { configuration, state } = fixture(t);
+  const settings = configuration.loyalty.enterpriseTestCredits;
+  settings.allowedEnvironments = null;
+  for (const deploymentClass of [undefined, "QA", "PRODUCTION"]) {
+    configuration.environment = { class: deploymentClass };
+    assert.throws(() => credit.policy(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+  }
+  configuration.environment = { class: "LOCAL" };
+  assert.deepEqual(credit.policy().policy.allowedEnvironments, [state.environment]);
+  settings.allowedEnvironments = [];
+  assert.throws(() => credit.policy(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+  settings.allowedEnvironments = ["other-environment"];
+  assert.throws(() => credit.policy(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+});
+
+const loadLoyaltyPolicy = require("../../../test/helpers/effectiveLoyaltyPolicy.cjs");
 function fixture(t) {
   const globals = ["SERVICE", "CONFIG", "NODICS", "UTILS", "CLASSES"];
   const previous = globals.map(key => [key, Object.getOwnPropertyDescriptor(global, key)]);
   t.after(() => previous.forEach(([key, descriptor]) => descriptor
     ? Object.defineProperty(global, key, descriptor) : delete global[key]));
   delete global.CLASSES;
-  const walletDefaults = clone(require("../config/properties").loyalty);
+  const walletDefaults = loadLoyaltyPolicy("loyaltyWallet");
   const configuration = {
     loyalty: { ...clone(require("../../loyaltyCore/config/properties").loyalty), ...walletDefaults,
       transactions: { ...walletDefaults.transactions, enabled: true },
       enterpriseTestCredits: { ...walletDefaults.enterpriseTestCredits, enabled: true, allowedEnvironments: ["isolated-test"] } },
     runtimeRole: { code: "COHOST", publication: "OPERATIONAL" },
-    databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 },
+    database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } },
   };
+  const approvals = require("../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService");
+  const scopes = require("../src/schemas/schemas").loyaltyWallet.loyaltyWalletRuntimeReceiverApproval.runtimeReceiverApprovalScopes;
+  const records = new Map();
   const rows = {}, database = {}, models = {}, state = {
     environment: "isolated-test", permission: true, profileCalls: [], proofCount: 0, reads: 0, writes: 0, commits: 0,
   };
@@ -44,15 +71,26 @@ function fixture(t) {
   }, payload: { walletCode: "wallet", programCode: "program", rewardTypeCode: "points", amount: "4.50",
     reason: "Reviewed Enterprise demonstration allocation", idempotencyKey: "command", confirmed: true } };
   global.CONFIG = { get: key => configuration[key] };
-  global.UTILS = { createModelName: name => name };
-  global.NODICS = { isModuleActive: name => name === "loyaltyWallet", getSelectedEnvironmentName: () => state.environment, getModels: () => models };
+  global.UTILS = { ...require("../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), createModelName: name => name };
+  global.NODICS = { isModuleActive: name => name === "loyaltyWallet", getSelectedEnvironmentName: () => state.environment,
+    getModels: () => models, getEnvironmentName: () => "project", getServerName: () => "commerce",
+    getModule: () => ({ rawSchema: { loyaltyWalletRuntimeReceiverApproval: { runtimeReceiverApprovalScopes: scopes } } }),
+  };
   let queue = Promise.resolve();
-  global.SERVICE = { DefaultModuleService: require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService.js"), DefaultLoyaltyAmountService: require("../../loyaltyCore/src/service/defaultLoyaltyAmountService"),
+  global.SERVICE = { DefaultLoyaltyAmountService: require("../../loyaltyCore/src/service/defaultLoyaltyAmountService"),
     DefaultLoyaltyRewardOperationService: operations,
     DefaultLoyaltyWalletOperationService: require("../src/service/defaultLoyaltyWalletOperationService"),
     DefaultLoyaltyTransactionService: transaction,
     DefaultLoyaltySampleCreditContributionService: sample,
     DefaultLoyaltyParticipantService: participant,
+    DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: "service" }) },
+    DefaultRuntimeReceiverApprovalService: { ...approvals, fail: () => credit.fail() },
+    DefaultLoyaltyWalletRuntimeReceiverApprovalService: { get: async input => {
+      approvals.guardRead(input);
+      assert.equal(input.tenant, "tenant");
+      const row = records.get(input.query.code);
+      return { code: "SUC_FIND_00000", count: row ? 1 : 0, result: row ? [clone(row)] : [] };
+    } },
     DefaultLoggerService: { assertSensitiveRequest() {} },
     DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => [], isPermissionGranted: () => state.permission },
     DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false,
@@ -125,11 +163,12 @@ function fixture(t) {
         rows[name].push(clone(r.model));
       }
       if (state.onWrite) state.onWrite(name);
-      return { code: "SUC_WRITE", result: clone(r.model) };
+      if (r.query) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+      return { code: "SUC_SAVE_00000", result: clone(r.model) };
     };
     SERVICE["Default" + name + "Service"] = { save: write, update: write, get: async r => {
       check(r); state.reads++;
-      return { code: "SUC_READ", result: clone(rows[name].filter(row => match(row, r.query))) };
+      return { code: "SUC_FIND_00000", result: clone(rows[name].filter(row => match(row, r.query))) };
     } };
   }
   const marks = { sample: true, testOnly: true, testEnvironment: state.environment };
@@ -138,7 +177,16 @@ function fixture(t) {
     available: "10.00", earned: "10.00", reserved: "0.00", spent: "0.00", expired: "0.00", reversed: "0.00", revision: 0, metadata: clone(marks) });
   rows.LoyaltyProgram.push({ code: "program", active: true, status: "ACTIVE", earningEnabled: true, testCreditRewardTypeCodes: ["points"] });
   rows.LoyaltyRewardType.push({ code: "points", active: true, status: "ACTIVE", unitType: "POINT", precision: 2 });
-  return { request, state, rows, models, configuration, run: () => credit.credit(request) };
+  const approve = (scopeCode, entries, status = "APPROVED") => {
+    const scope = approvals.scope(request.tenant, "loyaltyWallet", scopeCode);
+    const source = { checksum: "0".repeat(64), moduleName: "sample", releaseCode: "sample:credit", version: "0.0.1" };
+    records.set(scope.code, { code: scope.code, tenant: scope.tenant, receiver: scope.receiver,
+      scopeCode, status, active: status === "APPROVED", entries, digest: approvals.digest(entries),
+      adoptedBy: "fixture", adoptionSource: source,
+      ...(status === "REVOKED" ? { revokedBy: "fixture", revocationSource: source } : {}),
+    });
+  };
+  return { request, state, rows, models, configuration, approve, run: () => credit.credit(request) };
 }
 
 function provisioningFixture(t) {
@@ -150,6 +198,42 @@ function provisioningFixture(t) {
   f.run = () => credit.provision(f.request);
   return f;
 }
+
+test("funding admission is scoped, can be revoked, and preserves exact replay", async t => {
+  const f = fixture(t);
+  f.configuration.loyalty.enterpriseTestCredits.enabled = null;
+  const target = { enterpriseCode: "recipient", programCode: "program", rewardTypeCode: "points" };
+  f.approve("enterpriseTestProvisioning", [target]);
+  await assert.rejects(f.run(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+  f.approve("enterpriseTestFunding", [{ ...target, enterpriseCode: "other" }]);
+  await assert.rejects(f.run(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+  assert.equal(f.state.writes, 0);
+  f.approve("enterpriseTestFunding", [target]);
+  const credited = await f.run();
+  f.approve("enterpriseTestFunding", [target], "REVOKED");
+  assert.equal((await f.run()).status, "CURRENT");
+  assert.ok(credited.ledgerEntryCode);
+  f.request.payload.idempotencyKey = "new-command";
+  f.configuration.loyalty.enterpriseTestCredits.enabled = true;
+  await assert.rejects(f.run(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+  assert.equal(f.rows.RewardLedgerEntry.length, 1);
+});
+
+test("revocation during first provisioning rolls back the wallet and balance", async t => {
+  const f = provisioningFixture(t);
+  const policy = f.configuration.loyalty.enterpriseTestCredits;
+  policy.enabled = policy.provisioningEnabled = null;
+  const target = { enterpriseCode: "recipient", programCode: "program", rewardTypeCode: "points" };
+  f.approve("enterpriseTestFunding", [target]);
+  await assert.rejects(f.run(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+  assert.equal(f.state.writes, 0);
+  f.approve("enterpriseTestProvisioning", [target]);
+  f.state.onWrite = () => f.approve("enterpriseTestProvisioning", [target], "REVOKED");
+  await assert.rejects(f.run(), { code: "ERR_LOYALTY_TEST_CREDIT_UNAVAILABLE" });
+  assert.deepEqual(f.rows.LoyaltyWallet, []);
+  assert.deepEqual(f.rows.LoyaltyWalletRewardBalance, []);
+  assert.equal(f.state.commits, 0);
+});
 
 test("issuer policy reads cross the real transaction and Mongo model boundary with owner schemas", async t => {
   const f = fixture(t);
@@ -233,6 +317,25 @@ test("provisioning lost commit acknowledgement replays without resetting or dupl
   await assert.rejects(f.run(), /lost commit/);
   const writes = f.state.writes;
   assert.equal((await f.run()).status, "CURRENT");
+  assert.equal(f.state.writes, writes);
+});
+
+test("program revocation blocks new test wallet provisioning and preserves exact receipt recovery", async t => {
+  const f = provisioningFixture(t);
+  const original = await f.run();
+  const writes = f.state.writes;
+  f.rows.LoyaltyProgram[0].testCreditRewardTypeCodes = [];
+  f.rows.LoyaltyRewardType[0].precision = 1;
+  f.rows.LoyaltyWalletRewardBalance[0].available = "1.25";
+  assert.deepEqual(await f.run(), { ...original, status: "CURRENT" });
+  assert.equal(f.state.writes, writes);
+
+  f.state.permission = false;
+  await assert.rejects(f.run(), { code: "ERR_LOYALTY_TEST_CREDIT_FORBIDDEN" });
+  f.state.permission = true;
+  f.rows.LoyaltyWallet = [];
+  f.rows.LoyaltyWalletRewardBalance = [];
+  await assert.rejects(f.run(), { code: "ERR_LOYALTY_TEST_CREDIT_INELIGIBLE" });
   assert.equal(f.state.writes, writes);
 });
 
@@ -497,4 +600,37 @@ test("local ownership and explicit publication override physical role labels wit
   }
   f.configuration.runtimeRole = { code: "UNRELATED_PHYSICAL_NAME", publication: "OPERATIONAL" };
   await f.run();
+});
+
+test("funding and provisioning preserve deployment admission and a stricter signed tenant at first use and replay", t => {
+  const f = fixture(t), owner = f.configuration.loyalty.enterpriseTestCredits, scope = clone(owner);
+  const get = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === "loyalty" && tenant === "tenant"
+    ? { ...f.configuration.loyalty, enterpriseTestCredits: scope } : get(key);
+  owner.enabled = null; scope.enabled = true;
+  owner.provisioningEnabled = null; scope.provisioningEnabled = true;
+  assert.equal(credit.policy("tenant").policy.enabled, null);
+  assert.equal(credit.policy("tenant").policy.provisioningEnabled, null);
+  scope.maximumReasonLength = 40;
+  assert.equal(credit.policy("tenant").policy.maximumReasonLength, 40);
+  f.request.payload.reason = "Reviewed tenant funding";
+  const context = credit.context(f.request);
+  scope.enabled = false;
+  assert.throws(context.assertBound);
+  scope.enabled = true; scope.allowedEnvironments = [];
+  assert.throws(() => credit.policy("tenant"));
+  scope.allowedEnvironments = owner.allowedEnvironments;
+  scope.platformAdministratorEvidencePath = "/different";
+  assert.throws(() => credit.policy("tenant"));
+});
+
+test("a generated denial or different credit operation cannot acknowledge a new movement", t => {
+  fixture(t);
+  const accepted = { code: "SUC_SAVE_00000", result: { code: "original" } };
+  assert.equal(operations.confirmedInsert(accepted, "original"), true);
+  for (const result of [{ ...accepted, code: "SUC_FIND_00000" }, { ...accepted, failed: true },
+    { ...accepted, result: { code: "foreign" } }, { ...accepted, result: { code: "original", acknowledged: false } },
+    { ...accepted, result: [accepted.result, accepted.result] }]) {
+    assert.equal(operations.confirmedInsert(result, "original"), false);
+  }
 });

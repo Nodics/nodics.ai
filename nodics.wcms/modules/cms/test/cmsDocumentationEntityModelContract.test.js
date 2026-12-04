@@ -220,7 +220,7 @@ assert.deepStrictEqual(
   assert(schemas.cmsDocumentationSearchMetadata.definition.lifecycleState.enum.includes(state));
 });
 
-["IMPLEMENTED", "REFERENCE", "PLANNED", "ROADMAP"].forEach((state) => {
+["IMPLEMENTED", "PARTIAL", "REFERENCE", "PLANNED", "ROADMAP"].forEach((state) => {
   assert(schemas.cmsDocumentationProduct.definition.maturityState.enum.includes(state));
   assert(schemas.cmsDocumentationNode.definition.maturityState.enum.includes(state));
   assert(schemas.cmsDocumentationPage.definition.maturityState.enum.includes(state));

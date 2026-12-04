@@ -11,6 +11,8 @@
 
 "use strict";
 
+const ownerDefaults = require('../../config/properties').copilot.core;
+
 /** @module copilotCore/service/DefaultCopilotWorkspaceService @description Builds a bounded personal dashboard from canonical owners without invoking a model or exposing private configuration. @layer service @owner copilotCore @override Later layers may customize presentation but must preserve identity and permission checks. */
 module.exports = {
   /** Builds bounded attention items without reading proposal payloads or claiming global queue totals. @param {Object} request Trusted request. @param {Object} identity Verified scope. @param {Object} knowledge Authorized knowledge projection. @param {Object} provider Safe provider state. @param {Object} budget Personal budget. @returns {Promise<Object>} Attention projection. */
@@ -23,6 +25,7 @@ module.exports = {
     if (provider.state === "NOT_CONFIGURED")
       items.push({ kind: "PROVIDER_UNAVAILABLE" });
     if (
+      knowledge.bases?.needsAttention === true ||
       knowledge.sources.some(
         (source) =>
           ["STALE", "FAILED", "UNKNOWN"].includes(source.state) ||
@@ -120,22 +123,17 @@ module.exports = {
     const activity = await conversations.workspaceActivity(
       request,
       configuration.conversation,
-      workspace.maximumRecentRecords ?? 12,
+      workspace.maximumRecentRecords ?? ownerDefaults.workspace.maximumRecentRecords,
     );
     let knowledge = { state: "NOT_AUTHORIZED", sources: [], hasMore: false };
     if (this.permitted(request, "copilot.knowledge.internal.read")) {
+      const scoped = {
+        ...request,
+        statusLimit: activity.limit,
+        securityContext: SERVICE.DefaultCopilotOrchestrationService?.securityContext?.(request, configuration),
+      };
       try {
-        const status =
-          await SERVICE.DefaultCopilotKnowledgeRuntimeService.status(
-            Object.assign({}, request, {
-              statusLimit: activity.limit,
-              securityContext:
-                SERVICE.DefaultCopilotOrchestrationService.securityContext(
-                  request,
-                  configuration,
-                ),
-            }),
-          );
+        const status = await SERVICE.DefaultCopilotKnowledgeRuntimeService.status(scoped);
         knowledge = {
           state: status.enabled ? "AVAILABLE" : "DISABLED",
           hasMore:
@@ -153,10 +151,17 @@ module.exports = {
       } catch (error) {
         knowledge = { state: "UNAVAILABLE", sources: [], hasMore: false };
       }
+      if (SERVICE.DefaultCopilotKnowledgeDefinitionService) {
+        try {
+          knowledge.bases = await SERVICE.DefaultCopilotKnowledgeDefinitionService.overview(scoped, activity.limit);
+        } catch {
+          /* A failed scoped read provides no Knowledge Base counts. */
+        }
+      }
     }
     const provider = SERVICE.DefaultCopilotProviderService
       ? SERVICE.DefaultCopilotProviderService.describeConfiguration({
-          configuration: configuration.providers || {},
+          configuration: SERVICE.DefaultCopilotOrchestrationService.providerConfiguration(configuration),
         })
       : { state: "NOT_CONFIGURED", health: "NOT_CHECKED", model: null };
     if (SERVICE.DefaultCopilotProviderService?.canCheck?.(request)) {

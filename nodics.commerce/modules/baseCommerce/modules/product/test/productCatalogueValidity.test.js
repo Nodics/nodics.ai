@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module product/test/productCatalogueValidity @description Exercises owner validity filtering/sorting without runtime or persistence. @layer test @owner product */
+/**
+ * @module product/test/productCatalogueValidity
+ * @description Exercises owner validity filtering/sorting without runtime or persistence.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const catalogue = require('../src/service/defaultProductCatalogueQueryService');

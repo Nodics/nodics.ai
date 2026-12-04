@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/featuredMediaReadiness @description Exercises the actual Editorial-to-Media dependency consumer without publication or storage writes. @layer test @owner editorial */
+/**
+ * @module editorial/test/featuredMediaReadiness
+ * @description Exercises the actual Editorial-to-Media dependency consumer without publication or storage
+ *   writes.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const featured = require('../src/service/defaultEditorialFeaturedMediaService');
@@ -41,7 +48,7 @@ function fixture(change = {}) {
         DefaultMediaService: { get: async input => {
             assert.equal(input.tenant, request.tenant); assert.equal(input.authData, request.authData);
             state.metadataReads++;
-            return { code: 'SUC_FIND_00000', result: [{ ...asset, ...(state.drift && state.metadataReads > 1 ? { versionId: 3 } : {}) }] };
+            return { code: 'SUC_FIND_00000', result: [{ ...asset, ...(state.drift && state.metadataReads > 1 ? { versionId: 3 } : {}) }], ...state.receipt };
         } },
         DefaultMediaPublicationVersionProviderService: {
             getOnlineVersions: async codes => {
@@ -78,6 +85,8 @@ test('unapproved Media provides an inert exact inspection handoff and blocks art
 
 for (const [name, change] of [['retired', { asset: { status: 'RETIRED' } }], ['inactive', { asset: { active: false } }],
     ['private', { asset: { access: 'PRIVATE' } }], ['foreign enterprise', { asset: { enterpriseCode: 'business-b' } }],
+    ['refused generated read', { receipt: { failed: true } }], ['wrong operation', { receipt: { code: 'SUC_SAVE_00000' } }],
+    ['conflicting read count', { receipt: { totalCount: 2 } }], ['foreign tenant', { asset: { tenant: 'another-tenant' } }],
     ['older published version', { oldVersion: true }], ['missing bytes', { intact: false }],
     ['changed activation', { pointerChanged: true }], ['changed source version', { drift: true }]]) {
     test('unqualified featured Media remains blocked without mutation: ' + name, async () => {

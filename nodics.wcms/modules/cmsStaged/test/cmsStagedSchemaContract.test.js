@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module cmsStaged/test/cmsStagedSchemaContract.test
+ * @description Checks the staged CMS schema declarations used for authoring and publication.
+ * @layer test
+ * @owner cmsStaged
+ * @override Extend the cmsStaged test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 /** Proves the opt-in Staged layer versions publishable CMS schemas only. */

@@ -9,18 +9,14 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module service/apikey/DefaultAPIKeyService
- * @description API key service extension slot for profile-backed and distributed
- * API key lifecycle behavior. The active implementation is currently provided
- * by generated/profile services; this file preserves the core override location
- * for future API key synchronization handlers.
+ * @description Provides the service extension used by optional API-key update and removal event listeners.
+ * Profile owns persisted credentials. The base service supplies the loader lifecycle hooks.
  * @layer service
  * @owner nService
- * @override Project modules may implement API key fetch/update/remove handlers
- * here to synchronize API keys across modular deployments or external IAM.
+ * @override Later active modules may extend the service with handlers for admitted events.
  */
 module.exports = {
     /**
@@ -43,101 +39,5 @@ module.exports = {
         return new Promise((resolve, reject) => {
             resolve(true);
         });
-    },
-
-    // fetchAPIKey: function (tntCode) {
-    //     let _self = this;
-    //     return new Promise((resolve, reject) => {
-    //         let requestUrl = SERVICE.DefaultModuleService.buildRequest({
-    //             moduleName: 'profile',
-    //             methodName: 'GET',
-    //             apiName: '/apikey/' + tntCode,
-    //             requestBody: {},
-    //             responseType: true,
-    //             header: {
-    //                 apiKey: CONFIG.get('defaultAuthDetail').apiKey,
-    //                 entCode: CONFIG.get('defaultAuthDetail').entCode
-    //             }
-    //         });
-    //         try {
-    //             SERVICE.DefaultModuleService.fetch(requestUrl, (error, response) => {
-    //                 if (error) {
-    //                     _self.LOG.error('While connecting profile server to fetch API Key', error);
-    //                     resolve([]);
-    //                 } else {
-    //                     resolve(response.result || []);
-    //                 }
-    //             });
-    //         } catch (error) {
-    //             _self.LOG.error('While connecting profile server to fetch API Key', error);
-    //             resolve([]);
-    //         }
-    //     });
-    // },
-
-    // handleApiKeyUpdate: function (event, callback, request) {
-    //     try {
-    //         if (event.data && event.data.apiKey && event.data.tenant) {
-    //             if (!NODICS.isModuleActive(CONFIG.get('profileModuleName'))) {
-    //                 NODICS.addAPIKey(event.data.tenant, event.data.apiKey, {});
-    //                 callback(null, {
-    //                     success: true,
-    //                     code: 'SUC_SYS_00000',
-    //                     message: 'Successfully updated API Key for all running tenants'
-    //                 });
-    //             } else {
-    //                 callback(null, {
-    //                     success: true,
-    //                     code: 'SUC_SYS_00000',
-    //                     message: 'API key is already updated'
-    //                 });
-    //             }
-    //         } else {
-    //             callback({
-    //                 success: false,
-    //                 code: 'ERR_SYS_00000',
-    //                 message: 'Invalid event, apiKey can not be null or empty'
-    //             });
-    //         }
-    //     } catch (error) {
-    //         callback({
-    //             success: false,
-    //             code: 'ERR_SYS_00000',
-    //             error: error.toString()
-    //         });
-    //     }
-    // },
-
-    // handleApiKeyRemove: function (event, callback, request) {
-    //     try {
-    //         if (event.data && event.data.tenant) {
-    //             if (!NODICS.isModuleActive(CONFIG.get('profileModuleName'))) {
-    //                 NODICS.removeAPIKey(event.data.tenant);
-    //                 callback(null, {
-    //                     success: true,
-    //                     code: 'SUC_SYS_00000',
-    //                     message: 'Successfully updated API Key for all running tenants'
-    //                 });
-    //             } else {
-    //                 callback(null, {
-    //                     success: true,
-    //                     code: 'SUC_SYS_00000',
-    //                     message: 'API key is already updated'
-    //                 });
-    //             }
-    //         } else {
-    //             callback({
-    //                 success: false,
-    //                 code: 'ERR_SYS_00000',
-    //                 message: 'Invalid event, apiKey can not be null or empty'
-    //             });
-    //         }
-    //     } catch (error) {
-    //         callback({
-    //             success: false,
-    //             code: 'ERR_SYS_00000',
-    //             error: error.toString()
-    //         });
-    //     }
-    // }
+    }
 };

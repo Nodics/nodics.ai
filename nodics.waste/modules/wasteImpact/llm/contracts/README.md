@@ -8,13 +8,21 @@ Provider selection is trusted CONFIG, never caller facts. An empty list retains 
 single-provider contract. Optional bounded `metricEvidence` preserves ranges, source
 URLs and explanations in the saved assessment; references do not establish certification.
 
-The runtime may select a module-owned provider profile through
-`wasteImpact.calculation.providerProfile`. Its default is null, which keeps the
-direct calculation settings. A selected entry in `wasteImpact.providerProfiles`
-supplies the primary service, ordered fallback list, timeout and failure mode as
-a unit. Override an intentional deployment difference under that named entry.
-An unknown or incomplete selection fails before dispatch. Declaring a profile
-does not select it, load services, configure credentials or qualify a provider.
+A selected module-owned entry in `wasteImpact.providerProfiles` supplies the
+primary service, ordered fallback list, timeout and failure mode as a unit.
+An authorized submission, verification or reassessment operation can use this
+chain when it has loaded the Item's current Impact profile. The dispatcher
+rechecks the exact profile in routed tenant storage. The active external
+profile must match the chain's stored-profile code and assessment purpose or
+carry a matching owner-approved `metadata.providerProfile` binding and purpose.
+Authority requires an active, effective record marked `publicClaimAllowed: false`.
+Review and install a binding through the existing owner data lifecycle.
+
+An explicit `wasteImpact.calculation.providerProfile` remains a deployment
+override. Generic calculations and unbound profiles otherwise retain direct
+calculation settings. A selected but unavailable or conflicting binding fails
+before dispatch. Services, provider credentials and qualification follow their
+existing independent owner rules.
 
 Waste Impact owns metric/profile/result envelopes and provider execution.
 
@@ -135,3 +143,22 @@ Reference scenario version/explanation and weight source references are bounded
 scalar methodology provenance. Preserve REFERENCE_SCENARIO through all projections.
 
 Provider assessmentLimitation is preserved as bounded methodology provenance. INPUT_ONLY may retain prospective input metrics while carbon/energy remain null. Generic impact performs no domain factor selection; the accelerator owns coverage and formulas.
+
+## Receiver contribution defaults
+
+wasteImpact owns the complete reusable section lists at `data.dataReleases.contributionDefaults.wasteImpact.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.

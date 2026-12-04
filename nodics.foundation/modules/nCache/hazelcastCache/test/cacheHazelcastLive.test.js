@@ -9,7 +9,13 @@
 
  */
 
-/** @module hazelcastCache/test/cacheHazelcastLive @description Qualifies a real member for tenant isolation, TTL, atomic same-client/multi-client mutations, lock timeout and connection failure. @layer test @owner nCache/hazelcastCache */
+/**
+ * @module hazelcastCache/test/cacheHazelcastLive
+ * @description Qualifies a real member for tenant isolation, TTL, atomic same-client/multi-client mutations, lock timeout and connection failure.
+ * @layer test
+ * @owner hazelcastCache
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the hazelcastCache owner checks.
+ */
 const assert = require('node:assert/strict');
 const { performance } = require('node:perf_hooks');
 const members = process.env.NODICS_CACHE_HAZELCAST_MEMBERS;

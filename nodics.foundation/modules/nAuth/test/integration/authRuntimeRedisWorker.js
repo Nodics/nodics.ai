@@ -9,10 +9,13 @@
 
  */
 
-/** @module nAuth/test/integration/authRuntimeRedisWorker @description Runs actual JWT, cache, revocation and operational-admission owners in an isolated process with an independent Redis client. @layer test @owner nAuth */
+/** @module nAuth/test/integration/authRuntimeRedisWorker @description Runs actual JWT, cache, revocation and operational-admission owners in an isolated process with an independent Redis client. @layer test @owner nAuth
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { performance } = require('node:perf_hooks');
 const liveRedisClientFactory = require('../../../nCache/redisCache/test/support/liveRedisClientFactory');
 let client, channel, token, settings;
+const writtenKeys = new Map();
 class ContractError extends Error {
     constructor(error, message) { super(message || error && error.message || String(error)); this.code = typeof error === 'string' ? error : error && error.code; }
 }
@@ -45,6 +48,15 @@ async function initialize(input) {
         DefaultModuleRegistrationAgentService: { ...require('../../../nService/src/service/module/defaultModuleRegistrationAgentService'),
             getInstanceId: () => input.instance, getConfiguration: () => ({ operationalStateTtlMs: 1000 }) }
     };
+    const cache = SERVICE.DefaultRedisCacheService;
+    for (const method of ['put', 'putVersioned']) {
+        const write = cache[method];
+        cache[method] = function (options) {
+            const { channel, tenant, moduleName, key } = options;
+            writtenKeys.set(this.getKey(options), { channel, tenant, moduleName, key });
+            return write.call(this, options);
+        };
+    }
     return true;
 }
 /** Executes only the explicit integration operations; token values remain on the private IPC channel. */
@@ -77,7 +89,10 @@ async function execute(action, input) {
             p99Ms: samples[Math.ceil(samples.length * .99) - 1], cpuMicros: process.cpuUsage(cpu), rssBytes: process.memoryUsage().rss, rssDeltaBytes: process.memoryUsage().rss - beforeRss, cacheReads: reads() - beforeReads };
     }
     if (action === 'cleanup') {
-        for (const tenant of input.tenants) await SERVICE.DefaultRedisCacheService.flushByPrefix({ tenant, channel });
+        for (const [storageKey, options] of writtenKeys) {
+            await SERVICE.DefaultRedisCacheService.flushByKeys({ ...options, keys: [options.key] });
+            writtenKeys.delete(storageKey);
+        }
         return true;
     }
     if (action === 'stop') { if (client.isOpen) await client.quit(); return true; }

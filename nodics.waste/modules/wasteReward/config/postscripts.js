@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteReward/config/postscripts @description Post-start extension declarations for wasteReward. @layer config @owner wasteReward */
+/**
+ * @module wasteReward/config/postscripts
+ * @description Post-start extension declarations for wasteReward.
+ * @layer config
+ * @owner wasteReward
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

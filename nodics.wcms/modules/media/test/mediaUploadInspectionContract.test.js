@@ -12,6 +12,9 @@
 /**
  * @module media/test/mediaUploadInspectionContract
  * @description Protects scoped revision inspection, verified reuse and unchanged upload CAS guards.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -109,7 +112,7 @@ describe('Media upload inspection', function () {
             assert.equal(read.tenant, request.tenant);
             assert.equal(read.authData, request.authData);
             assert.deepEqual(read.query, { code: 'asset-1' });
-            assert.equal(read.searchOptions.limit, 2);
+            assert.deepEqual(read.searchOptions, { pageSize: 2, pageNumber: 1 });
         }
         assert.equal(result.storageKey, undefined);
     });

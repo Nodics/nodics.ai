@@ -23,17 +23,21 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
     /** Returns the effective CMS Storefront transport policy. */
     policy: function () { return (CONFIG.get('cms') || {}).storefrontContext || {}; },
-    /** Reads the opaque handle without copying it into application state. */
+    /** Reads a configured HTTP field without transferring the handle into application state. */
+    readHeader: function (request, name) {
+        if (typeof name !== 'string' || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name)) throw this.error();
+        const key = name.toLowerCase();
+        const http = request && request.httpRequest;
+        const headers = http && http.headers || request && request.headers || {};
+        return http && typeof http.get === 'function' ? http.get(key) : headers[key];
+    },
+    /** Reads the opaque handle. */
     handle: function (request) {
-        let name = String(this.policy().headerName || 'x-nodics-storefront-context').toLowerCase();
-        let http = request && request.httpRequest, headers = http && http.headers || request && request.headers || {};
-        return http && typeof http.get === 'function' ? http.get(name) : headers[name];
+        return this.readHeader(request, this.policy().headerName);
     },
     /** Reads optional Storefront client-binding proof for forwarding only to Storefront. */
     binding: function (request) {
-        let name = String(this.policy().bindingHeaderName || 'x-nodics-storefront-binding').toLowerCase();
-        let http = request && request.httpRequest, headers = http && http.headers || request && request.headers || {};
-        return http && typeof http.get === 'function' ? http.get(name) : headers[name];
+        return this.readHeader(request, this.policy().bindingHeaderName);
     },
     /** Introspects through a co-hosted Storefront service with a module identity. */
     resolveLocal: function (handle, binding) {
@@ -44,16 +48,21 @@ module.exports = {
     },
     /** Introspects through separately deployed Storefront using existing Nodics module transport. */
     resolveRemote: async function (handle, binding) {
-        let policy = this.policy(), tenant = policy.bootstrapTenant || 'default';
+        const policy = this.policy();
+        const tenant = policy.bootstrapTenant === undefined ? CONFIG.get('defaultTenant') : policy.bootstrapTenant;
+        const destination = [tenant, policy.moduleName, policy.apiVersion, policy.apiName];
+        const limits = [policy.requestTimeoutMs, policy.maximumAttempts, policy.maximumResponseBytes];
+        if (destination.some(value => typeof value !== 'string' || !value.trim()) ||
+            limits.some(value => !['number', 'string'].includes(typeof value) || !Number.isSafeInteger(Number(value)) || Number(value) <= 0)) throw this.error();
         let token = global.NODICS && NODICS.getInternalAuthToken && NODICS.getInternalAuthToken(tenant);
         if (!token) return { active: false };
-        return SERVICE.DefaultModuleService.invokeModule({ moduleName: policy.moduleName || 'storefront',
+        return SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: policy.moduleName,
             connectionName: policy.connectionName, targetAuthority: policy.targetAuthority,
-            apiVersion: policy.apiVersion || 'v0', apiName: policy.apiName || '/context/introspect', methodName: 'POST',
+            apiVersion: policy.apiVersion, apiName: policy.apiName, methodName: 'POST',
             tenant: tenant,
             requestBody: Object.assign({ handle: handle, audience: 'cms' }, binding === undefined ? {} : { binding: binding }), header: { Authorization: 'Bearer ' + token },
-            timeoutMs: Number(policy.requestTimeoutMs || 1000), maxAttempts: Number(policy.maximumAttempts || 1),
-            maxResponseBytes: Number(policy.maximumResponseBytes || 32768), followRedirects: false,
+            timeoutMs: Number(policy.requestTimeoutMs), maxAttempts: Number(policy.maximumAttempts),
+            maxResponseBytes: Number(policy.maximumResponseBytes), secureTransport: { required: true }, followRedirects: false,
             responseSelector: response => response && ((response.data && response.data.data) || response.data) || { active: false } });
     },
     /** Applies trusted CMS Site, locale, channel, tenant, and enterprise scope or fails closed. */
@@ -65,13 +74,17 @@ module.exports = {
                 ? await this.resolveLocal(handle, binding) : await this.resolveRemote(handle, binding);
         } catch (error) { result = { active: false }; }
         if (!result || result.active !== true || result.audience !== 'cms' || !result.context ||
-            !result.context.site || !result.tenantCode || !result.enterpriseCode) throw this.error();
+            [result.tenantCode, result.enterpriseCode, result.storefrontCode, result.context.site,
+                result.context.locale, result.context.channel].some(value => typeof value !== 'string' || !value.trim() || value !== value.trim())) throw this.error();
+        const accessMode = result.context.accessMode ?? result.accessMode ?? 'PUBLIC';
+        if (!['PUBLIC', 'CUSTOMER', 'AUTHENTICATED'].includes(accessMode) ||
+            (result.context.accessMode !== undefined && result.accessMode !== undefined && result.context.accessMode !== result.accessMode)) throw this.error();
         request.tenant = result.tenantCode;
         request.authData = { tokenType: 'storefront_context', principalId: 'storefront:' + result.storefrontCode,
             tenant: result.tenantCode, entCode: result.enterpriseCode, enterpriseCode: result.enterpriseCode };
         request.delivery = Object.assign({}, request.delivery || {}, {
             site: result.context.site, locale: result.context.locale, channel: result.context.channel,
-            accessMode: result.context.accessMode || result.accessMode || request.delivery && request.delivery.accessMode
+            accessMode
         });
         return request;
     },

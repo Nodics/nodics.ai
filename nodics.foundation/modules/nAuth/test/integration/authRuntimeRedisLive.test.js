@@ -9,7 +9,13 @@
 
  */
 
-/** @module nAuth/test/integration/authRuntimeRedisLive @description Qualifies JWT revocation and operational admission across independent processes using an explicitly configured disposable Redis endpoint. @layer test @owner nAuth */
+/**
+ * @module nAuth/test/integration/authRuntimeRedisLive
+ * @description Qualifies JWT revocation and operational admission across independent processes using an explicitly configured disposable Redis endpoint.
+ * @layer test
+ * @owner auth
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the auth owner checks.
+ */
 const assert = require('node:assert/strict');
 const { fork } = require('node:child_process');
 const { randomUUID, randomBytes } = require('node:crypto');
@@ -35,6 +41,7 @@ async function run() {
     if (!configuration.redisUrl) { console.log('Runtime Redis live contract NOT EXECUTED: supply NODICS_AUTH_REDIS_LIVE_URL and --require-live'); return; }
     const replicas = [worker(), worker()], prefix = 'nodics-runtime-test-' + randomUUID(), secret = randomBytes(48).toString('base64url');
     const tenant = configuration.tenant;
+    let failure;
     try {
         await Promise.all(replicas.map((replica, index) => replica.call('initialize', { url: configuration.redisUrl, secret, prefix, instance: 'worker-' + index })));
         const options = { tenant, runtimeInstanceId: 'worker-0', serviceId: 'worker-principal', authVersion: 1, tokenLife: 60, modules: ['cronjob'], permissions: ['jobs.execute'],
@@ -85,11 +92,15 @@ async function run() {
         console.log('Runtime Redis live contract validated: ' + JSON.stringify({ replicas: 2, independentClients: true, crossProcessRevocation: true,
             staleIssuerRejected: true, tenantIsolation: true, moduleAndInstanceScope: true, inactiveAndExpiredStateRejected: true,
             expiredTokensRejected: true, disconnectedClientRejected: true, providerReconnectRecovered: true, burstTokens: 64, burstMs, p95BudgetMs, benchmark }));
+    } catch (error) {
+        failure = error;
     } finally {
-        await Promise.allSettled(replicas.map(async replica => {
-            try { await replica.call('cleanup', { tenants: [tenant, tenant + '_other'] }); }
+        const cleanup = await Promise.allSettled(replicas.map(async replica => {
+            try { await replica.call('cleanup'); }
             finally { try { await replica.call('stop'); } finally { replica.child.kill(); } }
         }));
+        failure ||= cleanup.find(outcome => outcome.status === 'rejected')?.reason;
     }
+    if (failure) throw failure;
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

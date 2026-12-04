@@ -32,6 +32,8 @@ module.exports = {
             fallbackService;
     },
 
+    /** Delegates the scoped Local build command to the selected Application Builder service. */
+    buildCommand: function (request) { return this.service().buildCommand(request); },
     /** Delegates installer metadata lookup to the service. */
     info: function (request) { return this.service().info(request); },
     /** Delegates installer operation listing to the service. */

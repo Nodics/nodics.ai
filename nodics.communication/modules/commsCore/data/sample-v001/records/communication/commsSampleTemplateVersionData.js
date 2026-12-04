@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module commsCore/data/sample-v001/commsSampleTemplateVersionData @description Declares governed resource adoption references; presentation is module-owned. @owner commsCore @layer data */
+/**
+ * @module commsCore/data/sample-v001/records/communication/commsSampleTemplateVersionData
+ * @description Declares governed resource adoption references; presentation is module-owned.
+ * @owner commsCore
+ * @layer data
+ * @override Extend the Communication Sample Templates dataset through its owner’s Sample release and keep its ENGAGEMENT destination.
+ */
 module.exports = {
   record0: {
     code: "CONTACT_ACKNOWLEDGEMENT:2:en:EMAIL",

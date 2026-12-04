@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/projectSelectiveRuntimeContract @description Proves real framework metadata and authored loading for independent Inventory, Commerce with remote Inventory, and CMS-only compositions. @layer test @owner nTooling */
+/** @module nTooling/test/projectSelectiveRuntimeContract @description Proves real framework metadata and authored loading for independent Inventory, Commerce with remote Inventory, and CMS-only compositions. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');

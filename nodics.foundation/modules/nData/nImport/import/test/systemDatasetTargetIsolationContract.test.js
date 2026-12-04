@@ -14,6 +14,7 @@
  * @description Exercises target-qualified header composition and actual JavaScript records across source owners with identical filenames and exported keys.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');

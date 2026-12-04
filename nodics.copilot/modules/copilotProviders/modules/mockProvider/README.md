@@ -6,4 +6,4 @@ This adapter contributes deterministic, credential-free, in-process responses
 for provider gateway and orchestration tests. It is not a production model and
 owns no provider selection or business policy.
 
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.

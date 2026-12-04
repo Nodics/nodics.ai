@@ -1,7 +1,7 @@
 {
     "name": "nSearch",
     "index": "1.14.99",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to nSearch",
+    "description": "Groups the provider-neutral Search capability and its index engine adapters.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "server",

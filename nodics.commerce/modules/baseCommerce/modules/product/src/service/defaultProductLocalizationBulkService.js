@@ -9,9 +9,11 @@
 
  */
 
+const productPolicy = require('../utils/utils');
+
 /**
  * @module product/service/defaultProductLocalizationBulkService
- * @description Preflights Product-owned localization batches consumed by governed nImport and nExport workflows.
+ * @description Provides optional Product-owned validation and export projections for localization batch integrations.
  * @layer service
  * @owner product
  * @override Projects may extend validation while preserving nImport and nExport transport ownership.
@@ -21,7 +23,7 @@ module.exports = {
     preflight: function (request, input) {
         let rows = input && Array.isArray(input.rows) ? input.rows : [];
         let kind = input && input.kind || 'product';
-        let maximum = Number(SERVICE.DefaultProductLocalizationPolicyService.policy().maximumBatchSize || 100);
+        let maximum = productPolicy.productPositiveLimit(SERVICE.DefaultProductLocalizationPolicyService.policy(request.tenant).maximumBatchSize, 'localization.maximumBatchSize');
         if (!request || !request.tenant || rows.length === 0 || rows.length > maximum) {
             throw new Error('Product localization batch is empty or exceeds its configured bound');
         }
@@ -29,7 +31,7 @@ module.exports = {
         let identities = new Set();
         rows.forEach(row => {
             SERVICE.DefaultProductLocalizationPolicyService.validate(request, row, kind);
-            let identity = [row.tenant, row[ownerProperty], SERVICE.DefaultProductLocalizationPolicyService.canonicalize(row.locale)].join('|');
+            let identity = [row.tenant, row[ownerProperty], SERVICE.DefaultProductLocalizationPolicyService.canonicalize(row.locale, request.tenant)].join('|');
             if (identities.has(identity)) throw new Error('Product localization batch contains a duplicate tenant owner and locale');
             identities.add(identity);
         });
@@ -47,10 +49,10 @@ module.exports = {
     /** Produces tenant-scoped export rows; nExport remains responsible for file generation and Media evidence. */
     prepareExport: function (request, input) {
         let rows = input && Array.isArray(input.rows) ? input.rows : [];
-        let locales = new Set(((input && input.locales) || []).map(SERVICE.DefaultProductLocalizationPolicyService.canonicalize.bind(
-            SERVICE.DefaultProductLocalizationPolicyService)));
+        let locales = new Set(((input && input.locales) || []).map(locale =>
+            SERVICE.DefaultProductLocalizationPolicyService.canonicalize(locale, request.tenant)));
         return Object.freeze(rows.filter(row => row.tenant === request.tenant &&
-            (locales.size === 0 || locales.has(SERVICE.DefaultProductLocalizationPolicyService.canonicalize(row.locale))))
-            .map(row => Object.freeze(Object.assign({}, row, { locale: SERVICE.DefaultProductLocalizationPolicyService.canonicalize(row.locale) }))));
+            (locales.size === 0 || locales.has(SERVICE.DefaultProductLocalizationPolicyService.canonicalize(row.locale, request.tenant))))
+            .map(row => Object.freeze(Object.assign({}, row, { locale: SERVICE.DefaultProductLocalizationPolicyService.canonicalize(row.locale, request.tenant) }))));
     }
 };

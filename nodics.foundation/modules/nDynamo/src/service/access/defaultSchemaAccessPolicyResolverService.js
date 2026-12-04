@@ -21,6 +21,8 @@
  * policy engines, IAM/CIAM claims, ABAC conditions, or project-specific ranking
  * rules without changing Nodics foundation generated CRUD services.
  */
+const { isAcknowledgedGeneratedFind } = require('../../../../nDatabase/database/src/utils/utils');
+
 module.exports = {
 
     /**
@@ -63,26 +65,45 @@ module.exports = {
      * @param {Object} context Policy lookup context.
      * @returns {Promise<Object[]>} Candidate policies.
      */
-    loadPolicies: function (request, context) {
-        if (!SERVICE.DefaultSchemaAccessPolicyService || typeof SERVICE.DefaultSchemaAccessPolicyService.get !== 'function') {
-            return Promise.resolve([]);
-        }
-        let policyTenant = this.getPolicyTenant(request, context);
-        if (!this.isPolicyModelAvailable(policyTenant)) {
-            return Promise.resolve([]);
-        }
-        return SERVICE.DefaultSchemaAccessPolicyService.get({
-            tenant: policyTenant,
-            options: {
-                recursive: true
-            },
-            query: {
-                moduleName: context.moduleName,
-                schemaName: context.schemaName
+    loadPolicies: async function (request, context) {
+        const store = SERVICE.DefaultSchemaAccessPolicyService;
+        if (!store || typeof store.get !== 'function') return [];
+        const tenant = this.getPolicyTenant(request, context);
+        if (!this.isPolicyModelAvailable(tenant)) return [];
+        const configuredSize = CONFIG.get('defaultPageSize');
+        const size = configuredSize === undefined
+            ? require('../../../../nDatabase/database/config/properties').defaultPageSize : configuredSize;
+        if (!Number.isSafeInteger(size) || size < 1 || size >= Number.MAX_SAFE_INTEGER)
+            throw new Error('Invalid schema access policy page size');
+        const policies = new Map();
+        let boundary, total;
+        for (;;) {
+            const query = { moduleName: context.moduleName, schemaName: context.schemaName };
+            // Overlap the last primary key so disappearance or duplication at a page boundary cannot silently omit policy.
+            if (boundary !== undefined) query.code = { $gte: boundary };
+            const pageSize = boundary === undefined ? size : size + 1;
+            const page = await store.get({
+                tenant, options: { recursive: true, skipItemCache: true }, query,
+                searchOptions: { pageSize, pageNumber: 1, sort: { code: 1, _id: 1 } },
+            });
+            const rows = page?.result;
+            if (page?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(page) || Object.hasOwn(page, 'data') ||
+                !Number.isSafeInteger(page.count) || page.count < 0 || (page.total !== undefined && page.total !== page.count) ||
+                !Array.isArray(rows) || rows.length !== Math.min(pageSize, page.count) ||
+                (boundary !== undefined && page.count !== total - policies.size + 1) ||
+                (boundary !== undefined && (rows[0]?.code !== boundary ||
+                    !require('node:util').isDeepStrictEqual(this.normalizePolicy(rows[0]), this.normalizePolicy(policies.get(boundary))))))
+                throw new Error('Incomplete schema access policy page');
+            if (boundary === undefined) total = page.count;
+            for (const row of (boundary === undefined ? rows : rows.slice(1))) {
+                if (!row || typeof row.code !== 'string' || !row.code.trim() || policies.has(row.code) ||
+                    (row.tenant !== undefined && row.tenant !== tenant) || row.moduleName !== context.moduleName || row.schemaName !== context.schemaName)
+                    throw new Error('Invalid schema access policy identity');
+                policies.set(row.code, row);
             }
-        }).then(success => {
-            return success && Array.isArray(success.result) ? success.result : [];
-        });
+            if (policies.size === total) return Array.from(policies.values());
+            boundary = rows[rows.length - 1].code;
+        }
     },
 
     /**
@@ -96,14 +117,10 @@ module.exports = {
      * @returns {string} Policy store tenant.
      */
     getPolicyTenant: function (request, context) {
-        let configured = CONFIG.get('schemaAccessPolicy');
-        if (configured && configured.policyTenant) {
-            return configured.policyTenant;
-        }
-        return CONFIG.get('schemaAccessPolicyTenant') ||
-            CONFIG.get('runtimeSchemaAccessPolicyTenant') ||
-            CONFIG.get('defaultTenant') ||
-            'default';
+        const selected = CONFIG.get('schemaAccessPolicy')?.policyTenant;
+        const tenant = selected === undefined ? CONFIG.get('defaultTenant') : selected;
+        if (typeof tenant !== 'string' || !tenant.trim()) throw new Error('Invalid schema access policy store tenant');
+        return tenant;
     },
 
     /**
@@ -166,19 +183,10 @@ module.exports = {
      * @returns {Object} Normalized policy.
      */
     normalizePolicy: function (policy) {
-        if (SERVICE.DefaultSchemaAccessPolicyContractService &&
-            typeof SERVICE.DefaultSchemaAccessPolicyContractService.normalizePolicy === 'function') {
-            return SERVICE.DefaultSchemaAccessPolicyContractService.normalizePolicy(policy);
-        }
-        let normalized = Object.assign({}, policy || {});
-        normalized.actions = Array.isArray(normalized.actions) ? normalized.actions.map(action => String(action).toLowerCase()) : [];
-        normalized.effect = normalized.effect ? String(normalized.effect).toUpperCase() : normalized.effect;
-        normalized.userGroups = Array.isArray(normalized.userGroups) ? normalized.userGroups : [];
-        normalized.appliesToTenants = Array.isArray(normalized.appliesToTenants) ? normalized.appliesToTenants : [];
-        normalized.propertyName = normalized.propertyName || '*';
-        normalized.priority = normalized.priority === undefined ? 100 : normalized.priority;
-        normalized.status = normalized.status || 'ACTIVE';
-        return normalized;
+        const owner = SERVICE.DefaultSchemaAccessPolicyContractService;
+        const validation = owner?.validatePolicy?.(policy);
+        if (validation?.valid !== true || !validation.policy) throw new Error('Invalid schema access policy');
+        return validation.policy;
     },
 
     /**
@@ -189,7 +197,7 @@ module.exports = {
      * @returns {boolean} True when the policy matches.
      */
     matchesPolicy: function (context, policy) {
-        return this.matchesStatus(policy) &&
+        const matches = this.matchesStatus(policy) &&
             this.matchesTimeWindow(context, policy) &&
             this.matchesValue(context.moduleName, policy.moduleName) &&
             this.matchesValue(context.schemaName, policy.schemaName) &&
@@ -197,6 +205,9 @@ module.exports = {
             this.matchesAction(context.action, policy.actions) &&
             this.matchesTenant(context.tenant, policy.appliesToTenants) &&
             this.matchesGroups(context.userGroups, policy.userGroups);
+        if (matches && policy.condition && Object.keys(policy.condition).length)
+            throw new Error('A custom schema access policy condition requires its owner resolver');
+        return matches;
     },
 
     /**

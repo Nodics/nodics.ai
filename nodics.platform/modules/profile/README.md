@@ -1,16 +1,16 @@
 # profile
 
-Team's default-off `profileTeam` workspace can independently expose withdrawal
-of unused invitations to a currently authorized native administrator. It reuses
-the serialized owner and does not enable membership switching or withdraw a
-started/registered account. See
-[current-enterprise Team workspace](llm/contracts/enterprise-membership.md#current-enterprise-team-workspace)
-for policy, transport, recovery and customization.
+Profile owns [neutral launch inputs and false qualification defaults](llm/contracts/identity-access-lifecycle.md#launch-selection-and-qualification).
+
+Profile reads the tenant from the Enterprise and checks the saved deployment approval on every lookup. Private customer evidence requires separate approval and capture qualification. [Delegated lookup ownership](llm/contracts/identity-access-lifecycle.md#local-delegated-evidence-ownership)
+
+The default-off `profileTeam` workspace lets an authorized native administrator withdraw unused invitations through the serialized owner. Started and registered accounts retain their state. [Team scope, transport and recovery](llm/contracts/enterprise-membership.md#current-enterprise-team-workspace)
+
+Verified Contact evaluates consent versions, expiry limits and delivery qualification for the admitted tenant. When an Enterprise membership resolves to a canonical Contact in another identity partition, Profile reads and writes evidence at that original identity. [Verified Contact and consent](llm/contracts/verified-contact-consent.md)
 
 Canonical notification guidance is now the selected
 [CMS recipient article](data/docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js).
-The consolidated docs-v001 records remain Staged, not installed or
-published. [Whole-gift recipients](llm/contracts/gift-notification-recipients.md)
+The records target WCMS Staged. Installed receipts and Online publication are verified through CMS. [Whole-gift recipients](llm/contracts/gift-notification-recipients.md)
 join transfer, coupon and auction wrappers on the existing shared selector.
 
 [Coupon reminder recipients](llm/contracts/coupon-notification-recipients.md) use
@@ -33,24 +33,9 @@ configured, authorized Enterprise Employees in the existing Communication inbox.
 [transfer notification recipients](llm/contracts/transfer-notification-recipients.md).
 The private endpoint is default-off; it does not expose contacts or assign recipients.
 
-Native platform-administrator evidence is a read-only Profile command with fresh
-persisted identity, group and permission checks. See
-[platform administrator evidence](llm/contracts/platform-administrator-evidence.md).
-It does not grant access, activate Wallet test funding or replace consumer admission.
+Profile rechecks persisted identity, group and permissions for read-only [native Platform administrator evidence](llm/contracts/platform-administrator-evidence.md). Access, Wallet funding and consumer admission have separate owners.
 
-Permission vocabulary and enterprise role definitions are persisted Profile
-`permission` and `enterpriseRole` records in the default-tenant authority store.
-Owner packs seed them insert-only; authorized Platform administrators manage them
-through generated Axis schema workspaces. `userGroup` remains the permission
-mapping owner, and installing definitions assigns nobody. See
-[persisted identity definitions](llm/contracts/identity-access-lifecycle.md#persisted-identity-definitions)
-for ordered initialization, retirement semantics and fresh-read safeguards.
-Reference import failures add a fixed Profile stage to existing error contexts.
-Terminal `ERR_AUTH_00003` refusals are wrapped by a registered
-`ERR_PROFILE_REFERENCE_SEED_<STAGE>` code so bounded public import aggregates
-retain the stage. The original denial remains intact beneath that wrapper and
-stays terminal; other errors retain their original shape. These technical diagnostics contain
-no record contents, actor, tenant, credentials, provider or source paths.
+Owner Init packs seed Profile’s `permission` and `enterpriseRole` records. Platform administrators can manage definitions in Axis. User groups own permission mappings. Reference import failures retain the original denial beneath a bounded Profile stage code. [Persisted identity definitions](llm/contracts/identity-access-lifecycle.md#persisted-identity-definitions)
 
 Private user-group reference creation retains its original tenant, service and
 code through generated query preparation. Only the exact derived primary-code
@@ -90,8 +75,8 @@ updates and normal security-stamp hooks, and returns code-only results. Installi
 role definitions alone still assigns nobody. See
 [release-backed reference adoption](llm/contracts/commerce-setup-roles.md#release-backed-reference-adoption).
 
-The Profile Init successor is version `0.0.2` under `data/init-v001`. Its explicit
-prerequisites select module-owned permission, group and role records before
+The [Profile manifest](data/manifest.json) selects the current Init and its
+module-owned permission, group and role prerequisites before
 create-or-preserve identity seeding. Historical packs and installed receipts are
 retained. Existing installations require an operator-selected migration; source
 changes do not prove it ran or restore existing grants. See
@@ -103,6 +88,11 @@ Enterprise refund reviewers use `order:accessGroups` and its persisted
 The Axis variant adds shell, dashboard and bootstrap visibility; neither
 assigns employees automatically. See [the reviewer contract](llm/contracts/commerce-refund-reviewer.md).
 
+Launch Profile command receipts with `NODICS_PROFILE_COMMAND_RECEIPTS_ENABLED=true`.
+The earlier Local variable remains an accepted fallback. An unset launch
+inherits nDatabase's disabled default. Profile's owner and the global journal
+gates remain explicit.
+
 Opt-in original enterprise-create and invitation receipts preserve Profile's
 native authority. See [the original-result guide](data/docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js)
 for configuration, private persistence, inspection and uncertain-outcome limits.
@@ -112,29 +102,24 @@ Data Import; existing unknown results retain their original inspection hold.
 
 Profile owns enterprise, employee and customer identity, registration, access assignments and session-context decisions.
 
-The admitted Customer Workspace aliases now present a bounded name/reference
-directory through the existing participant API. It lists existing active customers
-without contacts, credentials or balances and provides no account mutation.
-Profile supplies the labels and effective search bounds; Axis uses the generic
-listing renderer and waits for valid input. See the
-[directory contract](llm/contracts/participant-directory.md#axis-customer-directory)
-and `test/profileCustomerDirectoryWorkspace.test.js`. Disabled discovery or an
-absent owner leaves these aliases disabled; no generic Customer CRUD fallback exists.
+The Axis Customer Workspace lists bounded names and references for active customers. The participant API retains read scope and excludes contacts, credentials and balances. [Directory contract](llm/contracts/participant-directory.md#axis-customer-directory)
 
-Deployment bootstrap is explicitly selected through default-false
-`identityGovernance.migration.runtimeDeploymentBootstrapEnabled`; remote-only
-namespace adoption uses `profileTenantProvisioning.runtimeRemoteModuleExtensions`.
-These are provisioning selectors, not authority. Grants and roles are governed
-data. Startup validates the shared apiAdmin credential and deployment placement. It preserves permissions,
-group ancestry, credentials or lockouts in any environment. First install uses
-the existing nImport Init owner; subsequent changes use governed Profile/Axis
-commands. See [identity startup](llm/contracts/identity-access-lifecycle.md#runtime-deployment-grants)
-and `test/mandatoryIdentityBootstrapService.test.js`.
+Profile owns `profile.tenantProvisioning.enabled`, which defaults to false.
+Deployments opt in with `NODICS_TENANT_PROVISIONING_ENABLED=true`. See the
+[tenant provisioning contract](llm/contracts/enterprise-tenant-provisioning.md#internal-transport)
+for peer inheritance, verified HTTPS transport and the separate route gate.
+
+Dedicated tenant provisioning checks the exact deployment approval and namespace binding. After binding, `profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled` defaults to true for Enterprise projection. nImport owns first installation. Later identity changes use governed Profile operations. [Identity startup](llm/contracts/identity-access-lifecycle.md#runtime-deployment-grants)
 
 Ordinary customer signup does not require employee or paid membership. Optional
 customer eligibility uses the existing Profile enablement switch; active placement
 and normal identity safeguards remain mandatory. See [customer registration](llm/contracts/customer-registration-form.md)
 for default, enforced-policy, import and failure behavior.
+
+Browser signup and external application enrollment both use saved Profile decisions.
+Profile creates a missing Sample decision only after its database confirms an empty
+result in the selected tenant. If that read is incomplete, retry after the database
+recovers. A saved revocation takes precedence on replay.
 
 Parent relationships never grant access automatically. Preserve exact-target authority, canonical credentials, private application evidence, proof-bound onboarding and independent platform authority. Documented qualification gates remain unchanged.
 
@@ -145,21 +130,21 @@ explicit related-Enterprise authority and disposable-member revocation through
 canonical Profile APIs. It requires reviewed record selections and runtime-only
 tokens, creates no authority, and does not treat hierarchy as permission.
 
-Detailed material is preserved in the adjacent [implementation and operations guide](profile-identity-onboarding-guide.md). This README is the discovery index, not a replacement authority or evidence that runtime qualification passed.
+The [implementation and operations guide](llm/contracts/profile-identity-onboarding-guide.md) covers supported extensions, verification commands and qualification limits.
 
-Read [owner guidance](AGENTS.md) before changing behavior. Customize through the established later-loaded configuration, services, providers, schemas and runtime layers described in the guide; do not copy framework owners or bypass their invariants. Verification commands and their limits are retained in the guide. This documentation-only reorganization runs no behavioral tests or operations.
+Read the [Profile owner instructions](AGENTS.md) before extending services, providers, schemas or runtime configuration.
 
 ## Responsibility
 
-See [Responsibility](profile-identity-onboarding-guide.md#responsibility).
+See [Responsibility](llm/contracts/profile-identity-onboarding-guide.md#responsibility).
 
 ## Developer Notes
 
-See [Developer Notes](profile-identity-onboarding-guide.md#developer-notes).
+See [Developer Notes](llm/contracts/profile-identity-onboarding-guide.md#developer-notes).
 
 ## Documentation
 
-See [Documentation](profile-identity-onboarding-guide.md#documentation).
+See [Documentation](llm/contracts/profile-identity-onboarding-guide.md#documentation).
 
 Canonical framework documentation:
 
@@ -169,11 +154,11 @@ Canonical framework documentation:
 
 ## Verification
 
-See [Verification](profile-identity-onboarding-guide.md#verification).
+See [Verification](llm/contracts/profile-identity-onboarding-guide.md#verification).
 
 ## Enterprise access-assignment safeguards
 
-See [Enterprise access-assignment safeguards](profile-identity-onboarding-guide.md#enterprise-access-assignment-safeguards).
+See [Enterprise access-assignment safeguards](llm/contracts/profile-identity-onboarding-guide.md#enterprise-access-assignment-safeguards).
 Team retry and operator-recovery invariants are defined in the
 [membership contract](llm/contracts/enterprise-membership.md#team-serialization-and-recovery).
 
@@ -188,17 +173,17 @@ when the original registration policy and API exposure admit it. It grants no
 access and sends no email. See the [public entry contract](llm/contracts/account-access-journeys.md#public-invitation-entry-observation)
 for fresh workspace discovery, copy customization and qualification limits.
 
-See [Invited employee registration](profile-identity-onboarding-guide.md#invited-employee-registration).
+See [Invited employee registration](llm/contracts/profile-identity-onboarding-guide.md#invited-employee-registration).
 
 ## Employee application intake
 
-See [Employee application intake](profile-identity-onboarding-guide.md#employee-application-intake).
+See [Employee application intake](llm/contracts/profile-identity-onboarding-guide.md#employee-application-intake).
 
 ## Application review recovery
 
-See [Application review recovery](profile-identity-onboarding-guide.md#application-review-recovery).
+See [Application review recovery](llm/contracts/profile-identity-onboarding-guide.md#application-review-recovery).
 
-Documentation provenance release 0.0.3 preserves article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](data/manifest.json) selects it; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The [Profile manifest](data/manifest.json) selects `documentation@0.0.0`. Its source retains the article bodies, stable routes and provenance corrections reviewed in 0.0.3. Restore the prior selection from the [historical manifest](test/fixtures/preproductionDocumentationReview/manifest.json). Installation and publication require their existing owner workflows.
 
 Enterprise creation reports missing default-administrator reference prerequisites
 before native writes with command recording enabled or disabled. Prepare the
@@ -225,3 +210,7 @@ cannot revive an expired invitation or create an employee from it.
 ## Ordinary native identity editing
 
 See the [ordinary native identity editing reference](llm/contracts/identity-access-lifecycle.md#ordinary-native-identity-editing-reference) for exact admission, failure and recovery boundaries.
+
+### Notification recipient limits
+
+Profile resolves callback timeouts, response sizes, recipient counts and Employee group ancestry limits in the authenticated tenant. A tenant can withdraw qualification, require HTTPS or narrow an admitted event list. Runtime qualification, source routes, recipient field mappings and permissions come from the deployed Profile owner. A conflicting source or identity definition refuses the request. After source or contact reads, Profile checks that the original tenant policy is still current. Administrators manage rosters, preferences and grants through their existing records.

@@ -1,7 +1,7 @@
 {
   "name": "export",
   "index": "1.17.10.0",
-  "description": "Nodics applicaion module. This module hold all configuration and business logic related to export",
+  "description": "Validates governed schema exports, renders authorized rows and delegates generated-file storage to Media.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "export"

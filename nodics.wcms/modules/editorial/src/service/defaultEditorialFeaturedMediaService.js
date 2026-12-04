@@ -9,6 +9,8 @@
 
  */
 
+const { isCompleteGeneratedFind } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 /** @module editorial/service/DefaultEditorialFeaturedMediaService
  * @description Pins the saved article's featured image and consumes Media-owned publication readiness and exact inspection handoff.
  * @layer service @owner editorial
@@ -17,7 +19,7 @@
 module.exports = {
     /** Projects only bounded owner copy; no links or commands are sourced from an article. */
     presentation: function (request) {
-        const texts = CONFIG.get('editorial')?.authoring?.featuredMedia?.presentation || {};
+        const texts = CONFIG.get('editorial', request.tenant)?.authoring?.featuredMedia?.presentation || {};
         const locale = request.editorial?.locale || 'en';
         return Object.fromEntries(['ready', 'pending', 'unavailable', 'open', 'saveFirst']
             .map(key => [key, texts[locale]?.[key] || texts.en?.[key]])
@@ -25,11 +27,14 @@ module.exports = {
     },
     /** Reads exactly one current scoped source under the original actor without provider locations in the result. */
     current: async function (request, code) {
-        const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-            query: { code }, options: { recursive: false, skipItemCache: true }, searchOptions: { limit: 2 } });
-        if (!response || !/^SUC_/.test(response.code || '') || response.error || response.acknowledged === false ||
-            !Array.isArray(response.result) || response.result.length !== 1 ||
-            response.result[0].code !== code || !SERVICE.DefaultMediaLibraryService.inScope(response.result[0], request))
+        const { tenant, authData } = request;
+        const enterprise = authData.entCode;
+        const response = await SERVICE.DefaultMediaService.get({ tenant, authData,
+            query: { code }, options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } });
+        if (request.tenant !== tenant || request.authData?.entCode !== enterprise ||
+            !isCompleteGeneratedFind(response, 1) || response.result.length !== 1 ||
+            response.result[0].code !== code || (response.result[0].tenant !== undefined && response.result[0].tenant !== tenant) ||
+            !SERVICE.DefaultMediaLibraryService.inScope(response.result[0], request))
             throw new Error('FEATURED_MEDIA_SOURCE_UNCONFIRMED');
         return response.result[0];
     },
@@ -43,11 +48,13 @@ module.exports = {
         const fallback = () => ({ owner: 'media', mediaCode: code, status: 'UNAVAILABLE', qualified: false,
             handoff: SERVICE.DefaultMediaPublicationReviewService?.handoff(code)?.handoff });
         try {
-            const asset = await this.current(request, code);
+            const asset = { ...await this.current(request, code) };
             if (asset.active !== true || asset.status !== 'READY' || asset.access !== 'PUBLIC')
                 return { ...base, ready: false, status: 'SOURCE_UNAVAILABLE', dependency: fallback() };
+            const tenant = request.tenant, enterprise = request.authData?.entCode;
             const result = await SERVICE.DefaultMediaDependencyReadinessService.inspectAssets(
-                { code: 'editorial-' + article.code, targetVersion: String(article.revision) }, [asset], request);
+                { code: 'editorial-' + article.code, targetVersion: String(article.revision) }, [{ ...asset }], request);
+            if (request.tenant !== tenant || request.authData?.entCode !== enterprise) throw new Error('FEATURED_MEDIA_SOURCE_UNCONFIRMED');
             const current = await this.current(request, code);
             const unchanged = ['code', 'versionId', 'checksum', 'status', 'access', 'active', 'legalHold']
                 .every(key => current[key] === asset[key]);

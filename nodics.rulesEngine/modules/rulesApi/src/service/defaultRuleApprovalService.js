@@ -13,7 +13,15 @@
 
 const crypto = require('node:crypto');
 
-/** @module rulesApi/src/service/defaultRuleApprovalService @description Bridges Rules policy drafts to Process-owned maker-checker tasks while Rules retains policy lifecycle ownership. @layer service @owner rulesApi */
+/**
+ * @module rulesApi/src/service/defaultRuleApprovalService
+ * @description Bridges Rules policy drafts to Process-owned maker-checker tasks while Rules retains policy lifecycle ownership.
+ * @layer service
+ * @owner rulesApi
+ * @override A later active module can extend DefaultRuleApprovalService through the service loader using the same artifact name.
+ */
+const approvalDefaults = require('../../config/properties').rulesEngine.approval;
+
 module.exports = {
     /** Implements settings as an overrideable service operation. */
     settings: function () {
@@ -29,12 +37,16 @@ module.exports = {
     /** Implements processTarget as an overrideable service operation. */
     processTarget: function (name = 'processTarget') {
         const target = this.settings()[name] || {}, authority = target.targetAuthority;
-        if (!['processTarget', 'actionAuthority'].includes(name) || !target.connectionName || target.connectionName === 'default' ||
-            Object.hasOwn(target, 'runtimeRole') || !authority || authority.publication !== 'OPERATIONAL' ||
+        if (!['processTarget', 'actionAuthority'].includes(name) || Object.hasOwn(target, 'runtimeRole') ||
+            !authority || authority.publication !== 'OPERATIONAL' ||
             Object.keys(authority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
             Object.values(authority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()))
             throw new Error('Rules Process authority is unavailable');
-        return target;
+        const connectionName = target.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+            ?.staticModuleReceiver?.('workflow', authority)?.connectionName;
+        if (typeof connectionName !== 'string' || !connectionName.trim() || connectionName !== connectionName.trim() ||
+            ['default', 'options'].includes(connectionName)) throw new Error('Rules Process authority is unavailable');
+        return { ...target, connectionName };
     },
 
     /** Implements actor as an overrideable service operation. */
@@ -51,17 +63,18 @@ module.exports = {
         return SERVICE.DefaultModuleService.invokeModule({
             moduleName: 'workflow',
             connectionName: target.connectionName,
-            connectionType: target.connectionType || 'abstract',
+            connectionType: target.connectionType,
             targetAuthority: { ...target.targetAuthority },
             local: false,
+            secureTransport: { required: true },
+            followRedirects: false,
             tenant: request.tenant,
             methodName: 'POST',
             apiName: '/instances',
             header: request.authorization ? { Authorization: request.authorization } : undefined,
             requestBody: runtimeOperation,
             timeoutMs: target.timeoutMs || 10000,
-            maxAttempts: 1,
-            responseSelector: response => (response && (response.data || response.result)) || response
+            maxAttempts: 1
         });
     },
 
@@ -80,9 +93,11 @@ module.exports = {
             return { code: 'RULE_APPROVAL_PENDING', data: previous };
         }
 
+        if (previous.status === 'REJECTED' && Number(previous.draftRevision) === draftRevision)
+            throw new Error('Revise the rejected rules draft before starting a new review');
         let instanceCode = this.instanceCode(ruleSet.code, draftRevision);
         let runtimeOperation = {
-            definitionCode: this.settings().definitionCode || 'rulesPolicyApproval',
+            definitionCode: this.settings().definitionCode || approvalDefaults.definitionCode,
             instanceCode: instanceCode,
             name: 'Rules policy review: ' + ruleSet.code,
             context: {
@@ -102,8 +117,16 @@ module.exports = {
             throw new Error('Rules approval context exceeds the allowed boundary');
         }
         let result = await this.startProcess(request, runtimeOperation);
-        let data = result && result.data || result;
-        let actualInstanceCode = data && data.instance && data.instance.code || data && data.code || instanceCode;
+        const instance = result?.data?.instance;
+        if (!['SUC_PROCESS_00007', 'SUC_PROCESS_00000'].includes(result?.code) ||
+            [result, result?.data, instance].some(value => !value || value.error || value.failed === true ||
+                value.success === false || value.acknowledged === false ||
+                (value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length))) ||
+            instance.code !== instanceCode || instance.definitionCode !== runtimeOperation.definitionCode ||
+            instance.startCompleted !== true || !['RUNNING', 'WAITING'].includes(instance.status) ||
+            Object.entries(runtimeOperation.context).some(([key, value]) => instance.context?.[key] !== value))
+            throw new Error('Rules approval Process start could not be confirmed');
+        const actualInstanceCode = instance.code;
         let approval = {
             status: 'PENDING',
             draftRevision: draftRevision,
@@ -113,10 +136,11 @@ module.exports = {
             requestedAt: new Date(),
             correlationId: runtimeOperation.context.correlationId
         };
-        await SERVICE.DefaultRuleSetService.update(lifecycle.serviceRequest(request, {
-            query: { code: ruleSet.code, status: 'DRAFT', draftRevision: draftRevision },
-            model: { $set: { approval: approval } }
-        }));
+        lifecycle.assertDraftWrite(await SERVICE.DefaultRuleSetService.update(lifecycle.serviceRequest(request, {
+            query: { code: ruleSet.code, status: 'DRAFT', draftRevision,
+                'approval.status': previous.status ?? { $exists: false } },
+            model: { $set: { approval } }
+        })));
         if (SERVICE.DefaultRuleAuditService) {
             await SERVICE.DefaultRuleAuditService.record(request, {
                 ruleSetCode: ruleSet.code,
@@ -148,7 +172,7 @@ module.exports = {
         }
         let approved = decision.approved === true || decision.action === 'APPROVE';
         let rejected = decision.approved === false || decision.action === 'REJECT';
-        if (!approved && !rejected) throw new Error('Rules approval decision is invalid');
+        if (approved === rejected) throw new Error('Rules approval decision is invalid');
 
         let actor = execution.actor || (request.authData && (request.authData.loginId || request.authData.serviceId || request.authData.code));
         let completedAt = new Date();
@@ -160,15 +184,16 @@ module.exports = {
         }
 
         if (!approved) {
-            await SERVICE.DefaultRuleSetService.update(lifecycle.serviceRequest(request, {
-                query: { code: ruleSet.code, status: 'DRAFT', draftRevision: Number(context.draftRevision) },
+            lifecycle.assertDraftWrite(await SERVICE.DefaultRuleSetService.update(lifecycle.serviceRequest(request, {
+                query: { code: ruleSet.code, status: 'DRAFT', draftRevision: Number(context.draftRevision),
+                    'approval.status': 'PENDING', 'approval.processInstanceCode': instance.code },
                 model: { $set: { approval: Object.assign({}, approval, {
                     status: 'REJECTED',
                     decidedBy: actor,
                     decidedAt: completedAt,
                     reason: decision.reason
                 }) } }
-            }));
+            })));
             if (SERVICE.DefaultRuleAuditService) {
                 await SERVICE.DefaultRuleAuditService.record(request, {
                     ruleSetCode: ruleSet.code,
@@ -185,18 +210,10 @@ module.exports = {
 
         let published = await lifecycle.publishRuleSetDraft(Object.assign({}, request, {
             ruleSetCode: ruleSet.code,
+            processInstanceCode: instance.code,
             approvedBy: actor,
             approvedAt: completedAt,
             changeReason: decision.reason || 'Approved through Process'
-        }));
-        await SERVICE.DefaultRuleSetService.update(lifecycle.serviceRequest(request, {
-            query: { code: ruleSet.code, currentVersion: published.data.version },
-            model: { $set: { approval: Object.assign({}, approval, {
-                status: 'APPROVED',
-                decidedBy: actor,
-                decidedAt: completedAt,
-                publishedVersion: published.data.version
-            }) } }
         }));
         return { status: 'COMPLETED', output: {
             ruleSetCode: ruleSet.code,

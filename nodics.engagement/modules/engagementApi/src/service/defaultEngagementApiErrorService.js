@@ -13,7 +13,9 @@ const DEFINITIONS = require('../utils/statusDefinitions');
 module.exports = {
     /** Handles project within the module-owned contract. */
     project: function (error, correlationId) {
-        let definition = DEFINITIONS[error && error.code] || DEFINITIONS.ERR_ENG_API_00000;
-        return { status: Number(definition.code), code: error && error.code && DEFINITIONS[error.code] ? error.code : 'ERR_ENG_API_00000', message: definition.message, correlationId: correlationId };
+        const code = typeof error?.code === 'string' && Object.hasOwn(DEFINITIONS, error.code)
+            ? error.code : 'ERR_ENG_API_00000';
+        const definition = DEFINITIONS[code];
+        return { status: Number(definition.code), code, message: definition.message, correlationId };
     }
 };

@@ -11,6 +11,8 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+const { intentCode: communicationIntentCode } = require("../../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto");
 /**
  * @module digitalCore/service/defaultDigitalCommerceNotificationService
@@ -31,14 +33,16 @@ const crypto = require("node:crypto");
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const configuration = require("../utils/configuration");
+const workspaceCopy = require("../../data/backoffice/digitalWorkspacePresentationData").orderNotifications;
 module.exports = {
-  /** Resolves inert transport policy; only new requests require recipient selection. @param {boolean} requireRecipient Require a recipient adapter for new intents. @returns {Object|undefined} Qualified policy. */
-  policy: function (requireRecipient = true) {
-    const p = CONFIG.get("digitalCore")?.notifications;
+  /** Resolves inert transport policy; only new requests require recipient selection. @param {boolean} requireRecipient Require a recipient adapter for new intents. @param {string} [tenant] Admitted tenant. @returns {Object|undefined} Qualified policy. */
+  policy: function (requireRecipient = true, tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.notifications;
     if (p?.enabled !== true) return undefined;
     if (
       p.qualified !== true ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(p.connectionName || "") ||
+      !configuration.optionalPeer(p, "connectionName", /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/) ||
       !Number.isSafeInteger(p.timeoutMilliseconds) ||
       p.timeoutMilliseconds < 1 ||
       p.timeoutMilliseconds > 60000 ||
@@ -65,7 +69,7 @@ module.exports = {
           "digitalCore",
         ),
         body = input.payload || {},
-        policy = CONFIG.get("digitalCore"),
+        policy = CONFIG.get("digitalCore", input.tenant),
         keys = "channel,kind,orderCode,orderRevision,sourceCode";
       if (
         auth.principalType !== "service" ||
@@ -78,7 +82,7 @@ module.exports = {
         CONFIG.get("apiExposure")?.categories?.commerceNotificationSources
           ?.enabled !== true ||
         policy?.notifications?.recipientResolution?.qualified !== true ||
-        !this.policy(false) ||
+        !this.policy(false, input.tenant) ||
         Object.keys(body).sort().join(",") !== keys ||
         Object.keys(input.query || {}).length ||
         !["EMAIL", "SMS"].includes(body.channel) ||
@@ -168,6 +172,7 @@ module.exports = {
    * @param {Object} order Persisted original Order and owner binding.
    * @param {Object[]} items Original persisted purchased items.
    * @param {Object[]} captures Verified original Payment capture evidence.
+   * @param {boolean} [historical] Inspect an immutable original receipt without granting current coupon use.
    * @returns {Promise<boolean>} True when original captured or certificate-only purchase evidence is
    * qualified.
    * @remarks Effects: Reads retained atomic acquisition receipts and supplied verified captures; no
@@ -177,12 +182,12 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  purchaseConsideration: async function (r, order, items, captures) {
+  purchaseConsideration: async function (r, order, items, captures, historical = false) {
     const acquisition = SERVICE.DefaultDigitalCommerceCouponAcquisitionService;
     const proofs = [];
     for (const item of items) {
       if (item.purchasePolicy?.version !== 2) { proofs.push(undefined); continue; }
-      const proof = await acquisition.purchasedCompletion(r, item);
+      const proof = await acquisition.purchasedCompletion(r, item, historical ? undefined : order);
       if (!require("node:util").isDeepStrictEqual(acquisition.typedOwner(order.evidence?.ownerRef), proof.ownerRef)) this.fail();
       proofs.push(proof);
     }
@@ -193,14 +198,16 @@ module.exports = {
           SERVICE.DefaultExactAmountService.compare(String(order.totalAmount), "0") !== 0) this.fail();
       return true;
     }
-    if (proofs.some(Boolean) && (captures[0]?.enterpriseCode !== acquisition.paymentEnterprise(order) ||
+    if (proofs.some(Boolean) && (captures[0]?.enterpriseCode !== (proofs.some(p => p?.requirementsType === "PAYMENT")
+      ? order.enterpriseCode : acquisition.paymentEnterprise(order)) ||
         captures[0]?.enterpriseCode !== r.enterpriseCode &&
         !require('node:util').isDeepStrictEqual(captures[0]?.evidence?.participant?.ownerRef, order.evidence?.ownerRef))) this.fail();
     if (captures.length !== 1 || captures[0].tenant !== r.tenant || captures[0].orderCode !== order.code ||
         captures[0].ownerId !== r.ownerId || captures[0].evidence?.operation !== "CAPTURE" || captures[0].status !== "CAPTURED" ||
         captures[0].currency !== order.currency || !SERVICE.DefaultExactAmountService ||
         SERVICE.DefaultExactAmountService.compare(String(captures[0].totalAmount), String(order.totalAmount)) !== 0 ||
-        proofs.some(p => p?.rewardCaptureReference && p.rewardCaptureReference !== captures[0].code)) this.fail();
+        proofs.some(p => (p?.rewardCaptureReference || p?.paymentCaptureReference) &&
+          (p.rewardCaptureReference || p.paymentCaptureReference) !== captures[0].code)) this.fail();
     return false;
   },
   /**
@@ -213,9 +220,9 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  validityPresentation: function (item) {
+  validityPresentation: function (item, tenant) {
     if (item.purchasePolicy?.version === 2 && SERVICE.DefaultDigitalCommerceEntitlementService.couponWindow(item).mode === "NONE") {
-      const label = CONFIG.get("digitalCore")?.notifications?.presentation?.noExpiry;
+      const label = CONFIG.get("digitalCore", tenant)?.notifications?.presentation?.noExpiry;
       if (typeof label !== "string" || !label.trim() || label.length > 128 || /[<>\u0000-\u001f]/.test(label)) this.fail();
       return label;
     }
@@ -444,6 +451,7 @@ module.exports = {
             local: false,
             moduleName: "commsApi",
             connectionName: p.connectionName,
+            targetAuthority: { publication: "OPERATIONAL" },
             tenant: r.tenant,
             request: envelope,
             apiName: path,
@@ -465,17 +473,7 @@ module.exports = {
     } catch {
       this.fail();
     }
-    for (let n = 0; n < 7 && value; n++) {
-      if (
-        value.success === false ||
-        value.error ||
-        (value.errors && (!Array.isArray(value.errors) || value.errors.length))
-      )
-        this.fail();
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else break;
-    }
+    value = confirmedModuleResponsePayload(value, 7);
     if (
       !/^COMM_[a-f0-9]{64}$/.test(value?.intentCode || "") ||
       ![
@@ -528,7 +526,7 @@ module.exports = {
         },
       );
     const codes = checkpoint.evidence?.digitalDeliveryCodes;
-    await this.purchaseConsideration(r, order, items, captures);
+    await this.purchaseConsideration(r, order, items, captures, true);
     if (
       checkpoint.status !== "COMPLETED" ||
       checkpoint.evidence?.orderCode !== order.code ||
@@ -682,7 +680,7 @@ module.exports = {
   /** Reads each deterministic original EMAIL/SMS intent without creation, retry, recipient resolution or financial success inference. Absent/denied/failed reads remain indistinguishable and unconfirmed. @param {Object} r Scoped context. @param {string} kind Original event. @returns {Promise<Object>} Redacted stored statuses/revisions or explicit observation limits. */
   inspect: async function (r, kind) {
     try {
-      const p = this.policy(false);
+      const p = this.policy(false, r.tenant);
       if (!p)
         return {
           status: "POLICY_DISABLED",
@@ -702,12 +700,7 @@ module.exports = {
           ? [event.items[0]]
           : event.items) {
           const idempotencyKey = this.key(r, event, item, channel),
-            intentCode =
-              "COMM_" +
-              crypto
-                .createHash("sha256")
-                .update(JSON.stringify([r.tenant, idempotencyKey]))
-                .digest("hex");
+            intentCode = communicationIntentCode(r.tenant, idempotencyKey);
           try {
             const outcome = await this.invoke(
               r,
@@ -745,7 +738,7 @@ module.exports = {
   /** Requests one original event; durable Communication command hashes freeze recipients/content and reject drift rather than sending a new message. @param {Object} r Owner context. @param {string} kind Event. @param {boolean} retry Retry existing frozen intent only. @returns {Promise<Object>} Redacted progress, never a financial failure. */
   request: async function (r, kind, retry = false) {
     try {
-      const p = this.policy(!retry);
+      const p = this.policy(!retry, r.tenant);
       if (!p) return { status: "NOT_REQUESTED" };
       const event = await this.evidence(r, kind);
       if (!event.items.length) return { status: "NOT_APPLICABLE" };
@@ -777,12 +770,7 @@ module.exports = {
           ? [event.items[0]]
           : event.items) {
           const idempotencyKey = this.key(r, event, item, d.channel),
-            intentCode =
-              "COMM_" +
-              crypto
-                .createHash("sha256")
-                .update(JSON.stringify([r.tenant, idempotencyKey]))
-                .digest("hex");
+            intentCode = communicationIntentCode(r.tenant, idempotencyKey);
           let outcome;
           if (retry)
             outcome = await this.invoke(
@@ -832,7 +820,7 @@ module.exports = {
               )
                 this.fail();
               variables.offerName = item.purchasePolicy.name;
-              variables.validUntil = this.validityPresentation(item);
+              variables.validUntil = this.validityPresentation(item, r.tenant);
             }
             outcome = await this.invoke(r, p, "/internal/communications", {
               sourceModule: "digitalCore",
@@ -898,8 +886,14 @@ module.exports = {
     return { ...staff, orderCode: order.code, ownerId: order.ownerId, order };
   },
   /** Resolves bounded plain-text business presentation from effective layered configuration, never executable command metadata. @returns {Object} Workspace labels. */
-  workspacePresentation: function () {
-    const p = CONFIG.get("digitalCore")?.notifications?.workspace;
+  workspacePresentation: function (tenant) {
+    const overrides = CONFIG.get("digitalCore", tenant)?.notifications?.workspace;
+    if ([overrides, overrides?.fields, overrides?.commands].some(value =>
+      value !== undefined && (!value || typeof value !== "object" || Array.isArray(value)))) this.fail();
+    const p = { ...workspaceCopy, ...overrides,
+      fields: { ...workspaceCopy.fields, ...overrides?.fields },
+      commands: { ...workspaceCopy.commands, ...overrides?.commands },
+    };
     const labels = [
       p?.title,
       p?.navigationLabel,
@@ -936,8 +930,8 @@ module.exports = {
     };
   },
   /** Publishes fixed server-owned commands with configured business labels; metadata never grants permission or permits arbitrary transport input. @returns {Array<Object>} Version-one command declarations. */
-  workspaceCommands: function () {
-    const presentation = this.workspacePresentation();
+  workspaceCommands: function (tenant) {
+    const presentation = this.workspacePresentation(tenant);
     return [
       {
         id: "inspect",
@@ -1002,7 +996,7 @@ module.exports = {
         input,
         "commerce.digital.notification.read",
       ),
-      policy = CONFIG.get("digitalCore")?.notifications || {},
+      policy = CONFIG.get("digitalCore", r.tenant)?.notifications || {},
       qualified =
         policy.enabled === true &&
         policy.qualified === true &&
@@ -1051,10 +1045,10 @@ module.exports = {
       financialState: r.order.status,
       events,
       presentation: {
-        title: this.workspacePresentation().title,
+        title: this.workspacePresentation(r.tenant).title,
         defaultColumns: ["kind", "channel", "status", "revision", "observed"],
       },
-      commands: this.workspaceCommands().map((command) => ({
+      commands: this.workspaceCommands(r.tenant).map((command) => ({
         ...command,
         enabled:
           qualified &&

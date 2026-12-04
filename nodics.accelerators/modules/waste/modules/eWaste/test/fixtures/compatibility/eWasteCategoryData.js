@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module eWaste/test/fixtures/compatibility/eWasteCategoryData
+ * @description Retains the original category codes and environmental profile references used to qualify the neutral eWaste successor.
+ * @owner eWaste
+ * @layer test
+ * @override Use the owner fixture and its original scope when changing this scenario.
+ */
 /** @module eWaste/data/core-v001/records/eWasteCategoryData @description Provides reusable e-waste category seed records for nodics.waste. @layer data @owner eWaste */
 const category = (code, familyCode, name, itemTypeCodes, materialTypeCodes, options) => Object.assign({
     code,

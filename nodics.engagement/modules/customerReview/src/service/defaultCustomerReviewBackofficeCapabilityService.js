@@ -9,7 +9,13 @@
 
  */
 
-/** @module customerReview/service/DefaultCustomerReviewBackofficeCapabilityService @description Publishes the concrete customerReview-owned BackOffice capability projection. @layer service @owner customerReview */
+/**
+ * @module customerReview/service/DefaultCustomerReviewBackofficeCapabilityService
+ * @description Publishes the concrete customerReview-owned BackOffice capability projection.
+ * @layer service
+ * @owner customerReview
+ * @override A later active module can extend DefaultCustomerReviewBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "customer-engagement-customerReview",

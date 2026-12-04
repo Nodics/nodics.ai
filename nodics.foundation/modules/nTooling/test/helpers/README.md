@@ -32,6 +32,7 @@ entity names. Generated get/save methods are loaded from the canonical selected
 server path, never a legacy framework `src/service/gen` directory. The child
 rejects network connections/listeners; it never runs post-init providers or
 persists records. Success and failure both remove only their temporary project.
+The Process owner requests service, facade and controller generation and inspects each output in the selected server before fixture cleanup.
 Loyalty and Waste own their schema inventories and service-only exceptions;
 the driver has no customer identities or domain defaults. Configuration-only
 customer tests still qualify actual environment/module/database/port choices.

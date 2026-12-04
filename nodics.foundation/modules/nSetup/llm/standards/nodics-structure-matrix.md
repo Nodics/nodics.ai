@@ -40,8 +40,11 @@ configuration, and the selected environment/server/node hierarchy.
 
 `package.json` is the source of truth for a boundary identity. It must classify
 what the boundary is, what it owns, and whether Nodics loaders may consider it
-at runtime. It must not carry activation lists, server endpoint maps, secrets,
-or environment-specific values; those belong in layered `config/properties.js`.
+at runtime. The environment owns structural deployment metadata such as
+`nodics.deploymentClass`, and a server may declare its `nodics.runtimeTooling`
+capabilities. The server declares structural process selection in `nodics.activeModules`.
+Endpoint overrides follow their consuming scope. Secret values use private
+launch inputs or governed credentials.
 
 Every generated boundary must define `name`, `index`, `main`, `version`,
 `description`, and `nodics`. The standard `main` value is `nodics.js`. `name`
@@ -57,14 +60,16 @@ Every generated `package.json.nodics` block must define:
   `tooling`.
 - `runtimeModule`: whether the package is intended to participate in Nodics
   runtime/module processing.
-- `loadableByNodicsModuleLoader`: whether the Nodics module loader may load
-  this package.
+- `loadableByNodicsModuleLoader`: the generator and normalizer copy
+  `runtimeModule` here for compatibility. Existing packages with either flag
+  set to false remain excluded from normal module loading.
 - `owns`: the explicit ownership list. This list must match generated folders
   and actual behavior. Do not list ownership for folders or capabilities that
   the boundary does not own.
 - `runtime`: the runtime surface flags owned by the boundary, including
   `router`, `publish`, and `web`.
-- `description`: a concise boundary description for developer and AI tooling.
+
+The package's top-level `description` supplies its summary.
 
 | Boundary | Required metadata | Required `nodics.kind` | Required ownership guidance | Configuration boundary |
 | --- | --- | --- | --- | --- |
@@ -73,7 +78,7 @@ Every generated `package.json.nodics` block must define:
 | Framework group module | Standard package fields. | `group` | Owns framework child composition, shared framework defaults, framework docs, and framework LLM guidance. | Must not declare customer `groupName`, customer topology, or project-specific activation. |
 | Capability module | Standard package fields. | `capability` or an existing specialized kind such as `publish` | Owns loader-visible source surfaces listed in `nodics.owns`, module data, tests, docs, and generated context. Provider modules must declare only the provider behavior they actually own. | Provider choice, credentials, tenant selection, and environment/server/node overrides belong in layered configuration. |
 | Environment module | Standard package fields. | `group` | Owns deployment-wide environment config/docs/LLM guidance, environment-owned data, and server catalog. | Environment defaults live in `config/properties.js`; process composition belongs to server modules. |
-| Server module | Standard package fields. Physical ancestry supplies its environment and canonical identity. | `server` | Owns process composition, active local module selection, server runtime config, server tests, server data, generated reports, and server-level overrides. | `activeModules` belongs in server `config/properties.js`. `servers.*` endpoint coordinates describe local or remote calls; they do not replace activation. |
+| Server module | Standard package fields. Physical ancestry supplies its environment and canonical identity. | `server` | Owns process composition, active local module selection, server runtime config, server tests, server data, generated reports, and server-level overrides. | The server manifest supplies `nodics.activeModules`. Intentional layer overrides use `activeModules` in properties. `servers.*` endpoint coordinates describe local or remote calls; they do not replace activation. |
 | Node module | Standard package fields. Physical ancestry supplies its server and canonical identity. | `node` | Owns node id, node-local config, node-level overrides, node tests, diagnostics, and generated node reports. | A node must be physically nested under its server; do not duplicate this relationship in metadata. |
 
 Metadata and folder structure must agree. If `nodics.owns` includes `router`,
@@ -86,16 +91,19 @@ empty decoration.
 ## Configuration And Activation Matrix
 
 `config/properties.js` is the standard owner for configurable values, policy
-defaults, discovery rules, tooling commands, governance data, activation lists,
-and runtime coordinates. Do not create sibling configuration files or place
-runtime activation inside `package.json`.
+defaults, discovery rules, tooling commands, and runtime coordinate overrides.
+The selected server manifest supplies the structural activation baseline and
+role before ordinary property layers. For the exact loader behavior, see
+[server topology metadata](../../../nConfig/llm/contracts/configuration-inheritance-contract.md#selected-server-topology-metadata).
 
 The file should remain a thin layered contribution, not a bulky implementation
 or catalog-construction script. Executable derivation, reusable OOTB default
 payloads, enums shared by services, and lifecycle helpers belong in
 module-owned source (`src/utils`, `src/service`, or another documented owner)
-and may be referenced by a thin `properties.js` export. Later layers should
-override only the values they intentionally own.
+and may be referenced by that Framework owner's thin `properties.js` export.
+Customer properties directly export declarative deltas and use existing nConfig
+bindings to refer to owner or deployment values. See the
+[configuration classification contract](../contracts/customer-config-classification-contract.md).
 
 Configuration is layered from framework defaults through project, environment,
 server, node, tenant, and customer layers. A lower layer may provide defaults,
@@ -123,10 +131,9 @@ that become competing configuration authorities.
 | Server module | `activeModules`, process composition, server runtime flags, ports, local/remote endpoint coordinates under `servers.*`, intentional process-level logging/search/cache/cron/EMS selections, server data toggles, and generated report location. | Environment-wide policy, node-local id/diagnostics, project module catalog, reusable framework/provider behavior, or unchanged inherited defaults copied as placeholders. | Server `activeModules.groups` and `activeModules.modules` decide what runs in the current process. `servers.*` coordinates only describe how this process calls endpoints. |
 | Node module | `nodeId`, node-local endpoint overrides, node diagnostics, node runtime overrides, and node-specific test/report settings. | Server-wide active module composition, environment-wide data, project catalog, or reusable source implementation. | Node config refines the selected server process. It must not replace server activation. |
 
-Secrets and credentials must be injected through governed secret configuration
-or environment variables and documented as deployment overrides. Local sample
-compatibility values may exist only in sample/local project layers and must say
-that deployments must override them.
+Inject live credentials through the owner’s private launch or governed
+credential path. Document the reference and its deployment scope. Synthetic
+inputs used only by tests belong in their existing test or evidence scope.
 
 Activation, endpoint routing, and provider selection are separate contracts:
 
@@ -165,14 +172,16 @@ documentation, and generated context agree with each other.
 
 | Boundary | Before writing files | Generate after approval | Do not generate | Minimum validation |
 | --- | --- | --- | --- | --- |
-| Project root | Confirm project name, `groupName`, project module catalog, environment catalog, ownership summary, and whether project composition tests are required. | Root files, `config/`, `llm/`, `modules/`, `envs/`, and optional project composition `test/`. | Empty `src/`, empty `data/`, module `docs/`, server/node generated reports, environment/server/node files before topology approval. | `npm run test:module-metadata`, `npm run test:topology` when topology exists, `npm run llm:generate`, `npm run llm:validate`. |
-| Project module group | Confirm child module names, ordering/index values, shared defaults, and whether the group owns executable behavior. | Root files, `config/`, `llm/`, child module folders, and optional `src/`, `data/`, `test/` only for owned behavior. | Empty data/source/test folders when the group only aggregates children; module `docs/`. | `npm run test:module-metadata`, `npm run docs:coverage:source -- --limit=20`, `npm run llm:generate`, `npm run llm:validate`. |
-| Framework group module | Confirm framework child modules, ordering/index values, shared framework defaults, and no customer/project-specific behavior. | Root files, `config/`, `llm/`, child module folders, and optional shared source/data/tests only when framework-owned. | Customer topology, project `groupName`, project `envs/`, project module catalogs, module `docs/`. | `npm run test:module-metadata`, `npm run test:tooling`, `npm run docs:coverage:source -- --limit=20`, `npm run llm:validate`. |
-| Capability module | Confirm capability contract, owner layer, source surfaces, data ownership, override path, provider neutrality, and tests for default plus override/customization behavior. | Root files, `config/`, `llm/`, owned `src/` directories, owned `data/`, owned `test/`, and generated artifacts only from source definitions. | Environment/server/node topology folders, hardcoded provider selection, copied framework files for one-method changes, behavior outside loader-visible paths, module `docs/`. | `npm run test:module-metadata`, targeted module tests, `npm run docs:coverage:source -- --limit=20`, `npm run llm:generate`, `npm run llm:validate`. |
-| Provider module | Confirm provided capability, provider-specific config keys, selection mechanism, credential boundary, and fallback/default behavior. | Capability-style root files plus provider-owned `src/`, config defaults, tests, canonical documentation, and LLM guidance. | Global project/customer provider selection, credentials in source, unrelated provider behavior, module `docs/`. | Targeted provider tests, integration governance checks when available, `npm run test:module-metadata`, `npm run llm:validate`. |
+| Project root | Confirm project name, `groupName`, project module catalog, environment catalog, ownership summary, and whether project composition tests are required. | Root files, `config/`, `llm/`, `modules/`, `envs/`, and optional project composition `test/`. | Empty `src/`, empty `data/`, module `docs/`, server/node generated reports, environment/server/node files before topology approval. | `nodics module:metadata:validate`, `npm run test:topology` when topology exists, `npm run llm:generate`, `npm run llm:validate`. |
+| Project module group | Confirm child module names, ordering/index values, shared defaults, and whether the group owns executable behavior. | Root files, `config/`, `llm/`, child module folders, and optional `src/`, `data/`, `test/` only for owned behavior. | Empty data/source/test folders when the group only aggregates children; module `docs/`. | `nodics module:metadata:validate`, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:generate`, `npm run llm:validate`. |
+| Framework group module | Confirm framework child modules, ordering/index values, shared framework defaults, and no customer/project-specific behavior. | Root files, `config/`, `llm/`, child module folders, and optional shared source/data/tests only when framework-owned. | Customer topology, project `groupName`, project `envs/`, project module catalogs, module `docs/`. | `nodics module:metadata:validate`, `nodics test:suite --suite=tooling`, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:validate`. |
+| Capability module | Confirm capability contract, owner layer, source surfaces, data ownership, override path, provider neutrality, and tests for default plus override/customization behavior. | Root files, `config/`, `llm/`, owned `src/` directories, owned `data/`, owned `test/`, and generated artifacts only from source definitions. | Environment/server/node topology folders, hardcoded provider selection, copied framework files for one-method changes, behavior outside loader-visible paths, module `docs/`. | `nodics module:metadata:validate`, targeted module tests, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:generate`, `npm run llm:validate`. |
+| Provider module | Confirm provided capability, provider-specific config keys, selection mechanism, credential boundary, and fallback/default behavior. | Capability-style root files plus provider-owned `src/`, config defaults, tests, canonical documentation, and LLM guidance. | Global project/customer provider selection, credentials in source, unrelated provider behavior, module `docs/`. | Targeted provider tests, integration governance checks when available, `nodics module:metadata:validate`, `npm run llm:validate`. |
 | Environment module | Confirm environment purpose, deployment-wide defaults, server catalog, environment-owned data, and topology tests. | Root files, `config/`, `llm/`, server module folders, optional environment `data/` and `test/`. | Per-process `activeModules`, node ids, reusable capability implementation, empty `src/` unless real environment override is approved, module `docs/`. | `npm run test:topology`, `npm run test:topology:consolidated`, `npm run test:topology:modular` when applicable, `npm run llm:validate`. |
-| Server module | Confirm process role, local active groups/modules, runtime flags, endpoint coordinates, data ownership, node list, and startup/API/internal-communication tests. | Root files, `config/`, `llm/`, server-owned `src/`, `data/`, `test/`, `generated/`, and child node modules when approved. | Project `modules/`, project `envs/`, environment-wide policy, node-local ids in server-independent files, module `docs/`. | `npm run test:topology`, targeted startup/API tests, targeted internal communication tests, `npm run docs:coverage:source -- --limit=20`, `npm run llm:validate`. |
+| Server module | Confirm process role, local active groups/modules, runtime flags, endpoint coordinates, data ownership, node list, and startup/API/internal-communication tests. | Root files, `config/`, `llm/`, server-owned `src/`, `data/`, `test/`, `generated/`, and child node modules when approved. | Project `modules/`, project `envs/`, environment-wide policy, node-local ids in server-independent files, module `docs/`. | `npm run test:topology`, targeted startup/API tests, targeted internal communication tests, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:validate`. |
 | Node module | Confirm parent server, node id, node-specific overrides, diagnostics/report ownership, and node validation tests. | Root files, `config/`, `llm/`, optional node-owned `src/`, `data/`, `test/`, and `generated/`. | Server-wide `activeModules`, environment-wide data, child server/env folders, reusable capability implementation, module `docs/`. | Targeted node/topology tests, `npm run test:topology` when topology changes, `npm run llm:validate`. |
+
+Run Framework-owned named test suites from the Framework root. Run metadata validation and documentation coverage from the boundary’s target project. The `nodics` executable is provided by the installed Foundation package.
 
 For every generated or changed boundary:
 
@@ -200,7 +209,7 @@ verification. Prohibited means do not generate it as an empty placeholder.
 | Project root | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/`, `modules/`, `envs/` | `test/` for project composition contracts only | `src/`, `data/`, module `docs/`, server/node `generated/` |
 | Project module group | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/` | child module folders, `src/`, `data/`, `test/` only when the group owns behavior/data/tests | `data/` when the group only aggregates children, module `docs/` |
 | Framework group module | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/` | child module folders, `src/`, `data/`, `test/` only when the group owns shared behavior/data/tests | customer/project folders, project-specific `envs/`, module `docs/` |
-| Capability module | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/` | `src/`, `data/`, `test/`, `generated/` when the capability owns source, records, tests, or generated runtime artifacts | topology folders such as `envs/`, server/node folders, module `docs/` |
+| Capability module | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/` | `src/`, `data/`, `test/` when the capability owns source, records or tests | topology folders such as `envs/`, server/node folders, module `docs/` |
 | Environment module | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/` | server module folders, `data/`, `test/` for environment-owned data/topology validation | `src/` unless the environment owns real source overrides, module `docs/` |
 | Server module | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/` | node module folders, `src/`, `data/`, `test/`, `generated/` for process-owned overrides, data, tests, and runtime reports | project `modules/`, project `envs/`, module `docs/` |
 | Node module | `package.json`, `nodics.js`, `AGENTS.md`, `README.md` | `config/`, `llm/` | `src/`, `data/`, `test/`, `generated/` for node-specific overrides, records, diagnostics, or reports | child environment/server folders, module `docs/` |
@@ -270,7 +279,7 @@ because that folder is convenient.
 | Generated OpenAPI contracts | Active server or node module. | Effective schema and router definitions from active modules. | Regenerate from source definitions; do not hand-maintain OpenAPI output. |
 | Generated governance reports | Active server or node module. | Effective runtime hierarchy, schema/router/service/facade/controller/pipeline inventory, and governance services. | Disposable generated output used for diagnostics and review evidence. |
 | Generated LLM context | The module whose source and contracts are summarized. | Module-owned source, README, AGENTS, contracts, examples, tests, metadata, and canonical documentation references. | Regenerate after source, README, canonical documentation, metadata, or extension contracts change. |
-| Generated services/facades/controllers/tests | The capability module that owns the source schema or route definition, unless runtime generation is server/node-scoped by design. | Schema/router/source definitions. | Generated output is not source of truth and must keep traceability to the source definition. |
+| Generated services/facades/controllers/tests | The selected server, shared by its nodes. | Effective schema and route definitions keep their original module ownership. | Server generation uses its composed schema and routes and retains source traceability. |
 | Startup/init data | Capability, environment, server, or node that owns the bootstrap record. | `data/init-vNNN/` plus initializer/import source definitions. | Load only when initialization is required and guard with duplicate/idempotency behavior. |
 | Core/reference data | Capability, environment, server, or node that owns the reference records. | `data/core-vNNN/` plus import definitions. | Import intentionally through nData APIs; do not treat as automatic startup data unless explicitly governed. |
 | Sample/demo data | Capability, environment, server, or node that owns the example records. | `data/sample-vNNN/` plus import definitions. | Import intentionally for demos/tests; never make sample data a production dependency. |

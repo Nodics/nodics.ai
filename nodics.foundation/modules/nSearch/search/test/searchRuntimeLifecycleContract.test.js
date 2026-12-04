@@ -9,11 +9,12 @@
 
  */
 
-/*
- * @module nSearch/search/test/searchRuntimeLifecycleContract
+/**
+ * @module search/test/searchRuntimeLifecycleContract
  * @description Validates search readiness and central shutdown contribution without requiring a live provider.
  * @layer test
- * @owner nSearch/search
+ * @owner search
+ * @override Use a test engine that reports its readiness and records close calls to check a different engine lifecycle.
  */
 const assert = require('assert');
 
@@ -29,6 +30,8 @@ global.CONFIG = { get: key => key === 'search' ? {
     cms: { options: { enabled: true } },
 } : key === 'runtimeRole' ? { code: 'PLATFORM' } : undefined };
 global.NODICS = { getModules: () => ({ cms: {}, profile: {} }) };
+global.NODICS.isModuleActive = name => Object.hasOwn(NODICS.getModules(), name);
+global.NODICS.getActiveTenants = () => ['default'];
 const definition = require('../src/service/config/defaultSearchConfigurationService');
 let active = true;
 let closed = 0;
@@ -76,6 +79,8 @@ require('node:test')('provider connection defaults reach consumers and later ove
     const bindings = require('../../../nConfig/src/service/defaultConfigurationBindingService');
     const defaults = bindings.merge(require('../config/properties').search, require('../../elastic/config/properties').search);
     const originalConfig = global.CONFIG;
+    const previousModules = global.NODICS.getModules;
+    global.NODICS.getModules = () => ({ independentIndex: {}, otherIndex: {} });
     let selected = bindings.merge(defaults, { independentIndex: { options: { enabled: true } } });
     try {
         global.CONFIG = { get: key => key === 'search' ? selected : undefined };
@@ -99,5 +104,48 @@ require('node:test')('provider connection defaults reach consumers and later ove
         assert.deepStrictEqual(defaults.default.elastic.connection.hosts, ['http://localhost:9200']);
     } finally {
         global.CONFIG = originalConfig;
+        global.NODICS.getModules = previousModules;
     }
+});
+
+
+require('node:test')('the registered Search interceptor notification refreshes only installed System-owned cache entries', async t => {
+    const globals = new Map(['CONFIG','SERVICE','CLASSES','UTILS','ENUMS','NODICS','_'].map(k=>[k,Object.getOwnPropertyDescriptor(global,k)]));
+    t.after(()=>{for(const [k,v] of globals) if(v) Object.defineProperty(global,k,v); else delete global[k];});
+    const registered = require('../src/event/listeners').common.searchInterceptorUpdatedListener;
+    const owner = {...definition, interceptors:{product:{old:true},order:{old:true}}, validators:{tenantB:{untouched:true}}};
+    const reads=[];
+    global.CONFIG = {get: key=>({defaultTenant:'systemTenant',systemModuleName:'system',event:{processAsSyncHandler:true}})[key]};
+    global.CLASSES = {NodicsError:class extends Error {}};
+    global.UTILS = {isBlank:v=>!v||!Object.keys(v).length};
+    global.ENUMS = {InterceptorType:{search:{key:'search'}},TargetType:{MODULE:{key:'MODULE'}}};
+    global.SERVICE = {DefaultSearchConfigurationService:owner, DefaultInterceptorConfigurationService:{
+        prepareItemInterceptors(name,type){assert.equal(type,'search');reads.push(name);return {selected:name};}
+    }};
+    const [serviceName,method]=registered.listener.split('.');
+    const input=()=>({tenant:'systemTenant',event:{tenant:'systemTenant',sourceName:'system',target:'system',event:registered.event,data:['product']}});
+    const fire=request=>new Promise((resolve,reject)=>SERVICE[serviceName][method](request,(error,result)=>error?reject(error):resolve(result)));
+    await fire(input());assert.deepEqual(reads,['product']);assert.deepEqual(owner.interceptors.order,{old:true});
+    for(const mutate of [r=>r.tenant='tenantB',r=>r.event.tenant='tenantB',r=>r.authData={tenant:'tenantB'},
+        r=>r.event.sourceName='other',r=>r.event.target='other',r=>r.event.event='other',r=>r.event.data=[null]]) {
+        const attempted=input();mutate(attempted);await assert.rejects(fire(attempted));
+    }
+    const unmatched=input();unmatched.event.data=['missing','constructor'];await fire(unmatched);
+    assert.deepEqual(reads,['product']);
+    const all=input();all.event.data=['default'];await fire(all);
+    assert.deepEqual(reads,['product','product','order']);
+    assert.deepEqual(owner.validators,{tenantB:{untouched:true}});
+    const log = {debug(){},warn(){},error(){}};
+    global._ = require('lodash');
+    CLASSES.EventService = require('../../../nEvent/src/lib/eventService');
+    CLASSES.EventError = class extends Error {};
+    const system = {};
+    global.NODICS = {getModules:()=>({system}),getModule:name=>name==='system'?system:undefined};
+    SERVICE.DefaultEventService = {...require('../../../nEvent/src/service/event/defaultEventService'),LOG:log};
+    await SERVICE.DefaultEventService.registerEventListeners({common:{searchInterceptorUpdatedListener:registered}});
+    const producer = require('../../../nCommon/src/service/pipeline/defaultInterceptorUpdatedPipelineService');
+    const canonical = {tenant:'systemTenant',moduleName:'system',interceptorList:[{type:'search',item:'order'}]};
+    await new Promise((resolve,reject)=>producer.publishCleanup.call({LOG:log},canonical,{},
+        {nextSuccess:resolve,error:(_r,_s,error)=>reject(error)}));
+    assert.deepEqual(reads,['product','product','order','order']);
 });

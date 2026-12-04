@@ -1,7 +1,7 @@
 {
     "name": "elastic",
     "index": "1.14.5",
-    "description": "Nodics applicaion module. It will hold all elastic search related configurations",
+    "description": "Implements the Elasticsearch index and query adapter for the Search capability.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "elastic"

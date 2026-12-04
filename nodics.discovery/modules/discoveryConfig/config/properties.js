@@ -9,12 +9,17 @@
 
  */
 
-/** @module discoveryConfig/config/properties @description Defines generic Discovery configuration defaults and schema access policies. @layer config @owner discoveryConfig */
+/**
+ * @module discoveryConfig/config/properties
+ * @description Defines generic Discovery configuration defaults and schema access policies.
+ * @layer config
+ * @owner discoveryConfig
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryConfig defaults remain the base.
+ */
 module.exports = {
   // Declare ownership without overriding existing unknown-category exposure policy.
-  apiExposure: { categories: { moduleInternal: { inheritUnknown: true } } },
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "discoveryConfig": {
                 "serviceNames": {
@@ -31,11 +36,7 @@ module.exports = {
 
     discovery: {
         config: {
-            targetAuthority: { publication: { $config: 'context', name: 'publication' }, server: null, environment: null },
-            defaultEngine: 'elastic',
-            supportedOwnerTypes: ['PRODUCT', 'CONTENT', 'PAGE', 'MEDIA', 'DOCUMENTATION'],
-            supportedIndexTypes: ['SEARCH', 'SUGGEST', 'DETAIL', 'FACET'],
-            supportedStatuses: ['DRAFT', 'READY', 'APPROVED', 'CURRENT', 'RETIRED']
+            targetAuthority: { publication: { $config: 'context', name: 'publication' } }
         }
     },
     schemaPolicies: {

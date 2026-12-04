@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module backoffice/test/workbenchOwnerDiscoveryContract @description Tests inert same-owner Workbench discovery metadata, not permission or transport execution. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/workbenchOwnerDiscoveryContract
+ * @description Tests inert same-owner Workbench discovery metadata, not permission or transport execution.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/contract/defaultBackofficeContractService");

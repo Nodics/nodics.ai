@@ -9,7 +9,13 @@
 
  */
 
-/** @module pricing/src/schemas/schemas @description Defines governed Phase 2 pricing persistence and decision evidence. @layer schema @owner pricing */
+/**
+ * @module pricing/src/schemas/schemas
+ * @description Defines governed Phase 2 pricing persistence and decision evidence.
+ * @layer schema
+ * @owner pricing
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = {
   pricing: {
     priceBook: Object.assign(
@@ -566,9 +572,8 @@ module.exports.pricing.priceQuote = {
   service: {
     enabled: true,
   },
-  router: { groups: { schemaOperations: true },
-    enabled: true,
-  },
+  router: { enabled: false },
+  backoffice: { enabled: false },
   cache: {
     enabled: false,
   },
@@ -689,4 +694,17 @@ module.exports.pricing.priceQuote.definition.variantCode = {
   required: false,
   description:
     "Agreed Product variant for new bidding quotes; omitted only by earlier quote contracts.",
+};
+
+module.exports.pricing.pricingRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    runtimeReceiverApprovalValidators: { automaticBundleListing: 'DefaultPricingBundleListingService.validateBundleApproval' },
+    runtimeReceiverApprovalScopes: {
+        automaticBundleListing: null,
+        merchantEvidence: ["pricing", "merchantEvidence", "businessCallers", "callers"],
+        publicationSource: ["pricing", "publication", "sourceAuthority", "callers"],
+        publicationTarget: ["pricing", "publication", "target", "callers"],
+    },
 };

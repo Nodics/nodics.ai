@@ -12,16 +12,19 @@
 'use strict';
 /**
  * @module wasteCarbon/test/wasteCarbonNativePersistenceAcceptance
- * @description Opt-in native carbon lot/allocation/holding persistence, CAS race, uncertain acknowledgement and restart recovery.
- * Synthetic issuance and eligibility inputs qualify only owner persistence; they never qualify registry issuance or transfer.
+ * @description Opt-in native carbon lot/allocation/holding persistence, CAS race, uncertain acknowledgement
+ *   and restart recovery. Synthetic issuance and eligibility inputs qualify only owner persistence; they
+ *   never qualify registry issuance or transfer.
  * @layer test
  * @owner wasteCarbon
+ * @override Extend the wasteCarbon test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Enum = require('../../../../nodics.foundation/modules/nConfig/bin/enum');
 const fixture = require('../../../test/helpers/nativeOwnerPersistenceFixture');
 const carbon = require('../src/service/defaultWasteCarbonHoldingService');
+const { absentSimulationApprovals } = require('./repositoryFixture');
 
 const ref = (code, schema = 'source', module = 'registry') => ({ module, schema, code });
 const customer = code => ref(code, 'customer', 'profile');
@@ -65,6 +68,7 @@ test('native Carbon: allocations, holdings and one-winner transfer survive unkno
         ] };
     Object.assign(SERVICE, {
         DefaultWasteCarbonHoldingService: carbon,
+        DefaultRuntimeReceiverApprovalService: absentSimulationApprovals(),
         DefaultWasteCarbonReadAccessService: require('../src/service/defaultWasteCarbonReadAccessService'),
         DefaultSecuredRequestPipelineService: {
             getGrantedPermissions: input => input.authData.permissions || [],

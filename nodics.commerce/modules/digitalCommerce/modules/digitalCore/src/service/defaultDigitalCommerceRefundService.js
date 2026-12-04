@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/service/defaultDigitalCommerceRefundService @description Supplies Order refund ports for unused coupons and exact original digital-ownership sales while retaining Promotion and domain-owner authority. @layer service @owner digitalCore */
+/**
+ * @module digitalCore/service/defaultDigitalCommerceRefundService
+ * @description Supplies Order refund ports for unused coupons and exact original digital-ownership sales while retaining Promotion and domain-owner authority.
+ * @layer service
+ * @owner digitalCore
+ * @override A later active module can extend DefaultDigitalCommerceRefundService through the service loader using the same artifact name.
+ */
+const { isCompleteGeneratedFind } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
   /** Reads exactly one original unused promotion unit for Order's separately audited missing-policy exception. No terms are changed. */
   exceptionCandidate: async function (r, phase) {
@@ -18,11 +25,8 @@ module.exports = {
     const read = async (service, query, authData) => {
       const response = await service?.get?.({ tenant: r.tenant, authData, query,
         options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 3, pageNumber: 1 } });
-      if (!response || typeof response.code !== "string" || !/^SUC_/.test(response.code) || response.error ||
-          response.success === false || response.acknowledged === false ||
-          (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length)) ||
-          !Array.isArray(response.result) || response.result.length !== 1 || response.count !== 1 ||
-          [response.total, response.totalCount].some(n => n !== undefined && n !== 1) ||
+      if (!isCompleteGeneratedFind(response, 1) || response.count !== 1 || response.result.length !== 1 ||
+          (response.totalCount !== undefined && response.totalCount !== 1) ||
           Object.entries(query).some(([key, value]) => response.result[0]?.[key] !== value)) fail();
       return response.result[0];
     };
@@ -41,7 +45,7 @@ module.exports = {
         [item.code, item.providerCode, item.productCode, item.sku].some(value => typeof value !== "string" || !value)) fail();
     const promotion = SERVICE.DefaultPromotionOperationService;
     const coupon = await read(SERVICE.DefaultCouponService, { tenant: r.tenant, code: item.providerCode }, promotion.serviceAuthData(r));
-    promotion.purchasedCampaign(coupon);
+    promotion.purchasedCampaign(coupon, undefined, r.tenant);
     if (typeof coupon.enterpriseCode !== "string" || !coupon.enterpriseCode ||
         promotion.withEnterpriseAssociations(coupon, r).enterpriseCode !== coupon.enterpriseCode ||
         coupon.soldTo !== r.ownerId || coupon.orderCode !== r.orderCode ||

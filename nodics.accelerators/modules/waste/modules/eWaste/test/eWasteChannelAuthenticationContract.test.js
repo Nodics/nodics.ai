@@ -9,7 +9,9 @@
 
  */
 
-/** @module eWaste/test/eWasteChannelAuthenticationContract @description Proves domain-owned channel entry, authenticated linking, trusted configuration and replaceable policy over Profile. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteChannelAuthenticationContract @description Proves domain-owned channel entry, authenticated linking, trusted configuration and replaceable policy over Profile. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/defaultEWasteChannelAuthenticationService");
@@ -47,7 +49,10 @@ beforeEach(() => {
   global.CONFIG = { get: (key) => (key === "eWaste" ? config : undefined) };
   global.CLASSES = { NodicsError: OwnerError };
   global.SERVICE = {
+    DefaultLoggerService: { ...require("../../../../../../nodics.foundation/modules/nConfig/src/service/DefaultLoggerService"),
+      isRequestPrivacyQualified: () => true },
     DefaultEWasteChannelAuthenticationService: service,
+    DefaultEWasteJourneyService: { readPolicy: async () => undefined },
     DefaultEWasteExperienceService: { unwrap: (x) => x.result },
     DefaultModuleService: {
       invokeModule: async (args) => {
@@ -57,6 +62,13 @@ beforeEach(() => {
     },
   };
 });
+test("dedicated channel opt-out prevents the Profile handoff", async () => {
+  CONFIG.get = (key, tenant) => key === "eWaste" && (tenant === req().tenant
+    ? { ...config, channelAuthentication: { ...config.channelAuthentication, enabled: false } } : config);
+  await assert.rejects(service.enter(req()), { code: "ERR_EWASTE_CHANNEL_UNAVAILABLE" });
+  assert.equal(calls.length, 0);
+});
+
 test("entry requests Profile handoff using trusted application configuration and internal service identity", async () => {
   const result = await service.enter({
     ...req(),
@@ -79,6 +91,27 @@ test("entry requests Profile handoff using trusted application configuration and
   assert.equal(calls[0].header.Origin, "http://localhost:5176");
   assert.equal(calls[0].maxAttempts, 1);
 });
+test("Telegram uses the application module with the same exact Profile proof scope", async () => {
+  const telegram = config.channelAuthentication.channels.TELEGRAM;
+  delete telegram.applicationCode;
+  config.application = {
+    code: "BUSINESS_APP",
+    projectModuleName: "application-module",
+    telegramIdentity: { provider: "TELEGRAM" },
+  };
+  await service.enter({ ...req(), applicationCode: "untrusted-app",
+    authData: { tenant: "signed-tenant", entCode: "signed-enterprise" } });
+  assert.deepEqual(calls[0].requestBody, { applicationCode: "application-module", proof: "proof" });
+  assert.equal(calls[0].tenant, "signed-tenant");
+  assert.equal(calls[0].header["X-Enterprise-Code"], "signed-enterprise");
+
+  config.application.telegramIdentity.provider = "OTHER";
+  await assert.rejects(service.enter(req()), { code: "ERR_EWASTE_CHANNEL_UNAVAILABLE" });
+  config.application.telegramIdentity.provider = "TELEGRAM";
+  telegram.applicationCode = null;
+  await assert.rejects(service.enter(req()), { code: "ERR_EWASTE_CHANNEL_UNAVAILABLE" });
+  assert.equal(calls.length, 1);
+});
 test("unlinked customer selects the shared account form without identity disclosure", async () => {
   reply = { requiresProfileSession: true, loginId: "must-not-project" };
   assert.deepEqual(await service.enter(req()), {
@@ -89,10 +122,40 @@ test("unlinked customer selects the shared account form without identity disclos
 });
 test("later-layer policy disables seamless sign-in but still validates channel launch", async () => {
   config.channelAuthentication.channels.TELEGRAM.seamlessSignIn = false;
-  reply = { provider: "TELEGRAM" };
+  reply = { contractVersion: 1, provider: "TELEGRAM", requiresProfileSession: true };
   assert.equal((await service.enter(req())).requiresAuthentication, true);
   assert.equal(calls[0].apiName, "/customer/external/launch");
 });
+test("scoped journey admission replaces legacy mode and revocation prevents a fallback", async () => {
+  const decision = {
+    active: true,
+    channelAuthentication: { enabled: true, channels: { TELEGRAM: { enabled: true, seamlessSignIn: false } } },
+  };
+  SERVICE.DefaultEWasteJourneyService.readPolicy = async request => {
+    assert.equal(request.tenant, "tenant-a");
+    return decision;
+  };
+  reply = { contractVersion: 1, provider: "TELEGRAM", requiresProfileSession: true };
+  assert.equal((await service.enter(req())).requiresAuthentication, true);
+  assert.equal(calls[0].apiName, "/customer/external/launch");
+  decision.active = false;
+  await assert.rejects(service.enter(req()), { code: "ERR_EWASTE_CHANNEL_UNAVAILABLE" });
+  assert.equal(calls.length, 1);
+});
+
+test("a policy change during handoff prevents release of the returned proof", async () => {
+  const decision = {
+    active: true,
+    channelAuthentication: { enabled: true, channels: { TELEGRAM: { enabled: true, seamlessSignIn: true } } },
+  };
+  SERVICE.DefaultEWasteJourneyService.readPolicy = async () => decision;
+  SERVICE.DefaultModuleService.invokeModule = async () => {
+    decision.channelAuthentication.channels.TELEGRAM.enabled = false;
+    return { result: reply };
+  };
+  await assert.rejects(service.enter(req()), { code: "ERR_EWASTE_CHANNEL_UNAVAILABLE" });
+});
+
 test("unknown, disabled and unconfigured channels cannot invoke Profile", async () => {
   await assert.rejects(service.enter({ ...req(), channel: "WHATSAPP" }), {
     code: "ERR_EWASTE_CHANNEL_UNAVAILABLE",
@@ -107,7 +170,7 @@ test("link requires the authenticated customer bearer and forwards no body princ
   await assert.rejects(service.link(req()), {
     code: "ERR_EWASTE_CHANNEL_IDENTITY",
   });
-  reply = { linked: true };
+  reply = { linked: true, applicationCode: "configured-app" };
   const request = req();
   request.authData = {
     principalType: "customer",
@@ -135,7 +198,7 @@ test("controller allowlists route channel/proof and prevents response caching", 
       return { requiresAuthentication: true };
     },
   };
-  const response = await controller.enter({
+  const request = {
     entCode: "trusted",
     httpRequest: {
       params: { channel: "TELEGRAM" },
@@ -147,7 +210,17 @@ test("controller allowlists route channel/proof and prevents response caching", 
       },
     },
     httpResponse: { setHeader: (key, value) => (cache = [key, value]) },
-  });
+  };
+  const logger = SERVICE.DefaultLoggerService;
+  await assert.rejects(controller.enter(request), /capture protection/);
+  assert.equal(mapped, undefined);
+  const routes = require("../src/router/routers").eWaste.experience;
+  for (const operation of ["channelAuthenticationEntry", "channelAuthenticationLink", "prepareSubmission", "replacePreparedPhoto", "createDraft"]) {
+    assert.deepEqual(routes[operation].requestPrivacy, { sensitive: true });
+    assert.equal(routes[operation].cache.enabled, false);
+  }
+  const response = await logger.runSensitiveOperation(request, () => controller.enter(request));
+  assert.equal(logger.hasPrivateCaptureProtection(mapped), true);
   assert.equal(mapped.channel, "TELEGRAM");
   assert.equal(mapped.entCode, "trusted");
   assert.equal(mapped.applicationCode, undefined);
@@ -215,4 +288,42 @@ test("real Nodics error normalization preserves the local HTTP 409 status", asyn
       error.code === "ERR_EWASTE_CHANNEL_LINK_CONFLICT" &&
       error.responseCode === "409",
   );
+});
+
+test("channel controller delivers each result once and returns callback failures to the caller", async () => {
+  const request = { httpRequest: { params: { channel: "TELEGRAM" } } };
+  const observed = [];
+  const handoffError = new Error("response handoff failed");
+  SERVICE.DefaultEWasteChannelAuthenticationService = { enter: async () => "ready" };
+  const logger = SERVICE.DefaultLoggerService;
+  await assert.rejects(logger.runSensitiveOperation(request, () => controller.enter(request, (error, value) => {
+    observed.push({ error, value });
+    throw handoffError;
+  })), error => error === handoffError);
+  assert.deepEqual(observed, [{ error: null, value: { data: "ready" } }]);
+  const sourceError = new Error("owner refused");
+  SERVICE.DefaultEWasteChannelAuthenticationService.enter = async () => { throw sourceError; };
+  await controller.enter(request, error => observed.push({ error }));
+  assert.deepEqual(observed[1], { error: sourceError });
+  assert.equal(observed.length, 2);
+});
+
+
+test("owner channel receipts stay bound to the original partition, application and customer link", async () => {
+  const request = { ...req(), authorization: "Bearer fixture", authData: {
+    principalType: "customer", tenant: req().tenant, enterpriseCode: req().entCode, externalIdentityLinkCode: "link" } };
+  await assert.rejects(service.link({ ...request, authData: { ...request.authData, tenant: "" } }),
+    { code: "ERR_EWASTE_CHANNEL_IDENTITY" });
+  await assert.rejects(service.link({ ...request, authData: { ...request.authData, entCode: "other" } }),
+    { code: "ERR_EWASTE_CHANNEL_IDENTITY" });
+  assert.equal(calls.length, 0);
+  reply = { linked: true, applicationCode: "other" };
+  await assert.rejects(service.link(request), { code: "ERR_EWASTE_CHANNEL_IDENTITY" });
+  reply = { provider: "TELEGRAM", applicationCode: "configured-app", providerSubject: "customer-subject",
+    applicationSubject: "bot", identityLinkCode: "link", allowsWrite: false };
+  assert.equal((await service.origin("proof", request, "TELEGRAM")).allowsWrite, false);
+  reply.identityLinkCode = "different";
+  await assert.rejects(service.origin("proof", request, "TELEGRAM"), { code: "ERR_EWASTE_CHANNEL_IDENTITY" });
+  reply = { requiresProfileSession: false, handoffToken: "" };
+  await assert.rejects(service.enter(req()), { code: "ERR_EWASTE_CHANNEL_IDENTITY" });
 });

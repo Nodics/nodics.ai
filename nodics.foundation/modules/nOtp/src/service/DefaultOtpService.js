@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nOtp/src/service/DefaultOtpService
  * @description Implements nOtp default otp service business behavior and extension logic.
  * @layer service
- * @owner nOtp
+ * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -79,6 +78,7 @@ module.exports = {
 
     validateOtp: function (request) {
         return new Promise((resolve, reject) => {
+            request.model.type = 'OTP';
             SERVICE.DefaultTokenService.validateToken(request).then(success => {
                 resolve(success);
             }).catch(error => {

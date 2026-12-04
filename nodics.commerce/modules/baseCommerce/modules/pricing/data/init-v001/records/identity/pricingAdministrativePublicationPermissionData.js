@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module pricing/data/administrativePublicationPermission @description Native Pricing lifecycle permission, preserving installed definitions and assignments. @layer data @owner pricing */
+/**
+ * @module pricing/data/init-v001/records/identity/pricingAdministrativePublicationPermissionData
+ * @description Native Pricing lifecycle permission, preserving installed definitions and assignments.
+ * @owner pricing
+ * @layer data
+ * @override Extend the Pricing native publication permission dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = {
   record0: { code: "commerce.pricing.publish", name: "commerce.pricing.publish", active: true, ownerModule: "pricing" },
 };

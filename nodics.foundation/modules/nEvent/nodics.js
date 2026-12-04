@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nEvent/nodics
  * @description Registers the nEvent module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nEvent
+ * @owner event
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {
@@ -58,6 +58,6 @@ module.exports = {
      */
 
     loadListeners: function () {
-        listeners.register();
+        return SERVICE.DefaultEventService.registerEventListeners();
     }
 };

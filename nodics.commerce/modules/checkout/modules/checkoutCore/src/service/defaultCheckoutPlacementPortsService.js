@@ -11,6 +11,19 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { isDeepStrictEqual } = require("node:util");
+const privateDestinations = new WeakMap();
+
+/** Reattaches the submitted address only to the fixed private Fulfillment invocation. */
+function deliveryRequest(request) {
+  const destination = privateDestinations.get(request.httpRequest || request);
+  if (!destination) return request;
+  if (Object.hasOwn(request.payload, "shippingAddress") && !isDeepStrictEqual(destination, request.payload.shippingAddress))
+    throw new Error("Conflicting original delivery destination");
+  return { ...request, payload: { ...request.payload, shippingAddress: destination } };
+}
+
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 /**
  * @module checkoutCore/src/service/defaultCheckoutPlacementPortsService
  * @description Binds placement orchestration to generated domain repositories and owner services.
@@ -21,15 +34,15 @@
  * other baskets.
  * Inputs and outputs are specified on each exported member below.
  * Effects and failures remain in the existing owner flow; missing evidence is never synthetic success.
- * Exported members: certificateOnly, digitalReservationEntry, unwrap, serviceAuthData,
- * persistenceModel, get, save, update, closeCart, digitalOwnerRequest, preparePaymentMethod, paymentAdapter,
+ * Exported members: certificateOnly, digitalReservationEntry, serviceAuthData,
+ * persistenceModel, get, save, update, closeCart, digitalOwnerRequest, selectedPaymentMethod, preparePaymentMethod, paymentOperationScope, retainedPaymentIntent,
  * requiresProviderAuthorization, paymentRepository, recordOfflineAuthorization, create.
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
 module.exports = {
   /**
-   * Omits Payment only for a complete zero-total basket of persisted certificate-only allocations.
+   * Checks priced coupon payment against the retained offer before authorizing funds. Only a complete zero-total certificate basket omits Payment.
    * @param {Object} request Original owner request with tenant, authData and operation selectors;
    * payload is not authority.
    * @param {Object} calculation Persisted current Cart calculation with price decisions and exact total.
@@ -43,15 +56,19 @@ module.exports = {
    * evidence checks described above.
    */
   certificateOnly: async function (request, calculation, reservations) {
-    if (!Array.isArray(reservations) || !reservations.length || reservations.some(unit => !unit.offerAllocationCode)) return false;
+    if (!Array.isArray(reservations)) return false;
+    const allocations = reservations.filter(unit => unit.offerAllocationCode);
+    if (!allocations.length) return false;
     const acquisition = SERVICE.DefaultDigitalCommerceCouponAcquisitionService;
     if (!acquisition?.commandForCoupon || !acquisition.allocation) throw new Error('Coupon consideration owner is unavailable');
     const entries = calculation.entries;
     if (!Array.isArray(entries) || !entries.length || new Set(entries.map(entry => entry.code)).size !== entries.length ||
         new Set(reservations.map(unit => unit.code)).size !== reservations.length) throw new Error('Coupon consideration is incomplete');
-    let certificatesOnly = true;
+    let cart;
+    const modes = new Set();
     const counts = new Map();
-    for (const unit of reservations) {
+    const pricedEntries = new Set();
+    for (const unit of allocations) {
       const command = await acquisition.commandForCoupon(request, unit);
       if (!command) throw new Error('Original coupon allocation is unavailable');
       const retained = await acquisition.allocation(command), identity = retained.identity;
@@ -60,9 +77,26 @@ module.exports = {
           identity.orderCode !== request.payload.orderCode || retained.coupon.code !== unit.code)
         throw new Error('Coupon consideration does not match the original calculation');
       counts.set(entry.code, (counts.get(entry.code) || 0) + 1);
-      if (retained.offer.requirements.type !== 'CERTIFICATES') certificatesOnly = false;
+      const requirements = retained.offer.requirements;
+      modes.add(requirements.type);
+      if (requirements.type === 'PAYMENT') {
+        cart ??= await this.deliveryCart(request);
+        await acquisition.assertPricedCouponPayment(requirements, entry, calculation, this.selectedPaymentMethod(request), {
+          tenant: request.tenant,
+          storeCode: cart.storeCode,
+        });
+        pricedEntries.add(entry);
+      }
     }
-    if (!certificatesOnly) return false;
+    if (pricedEntries.size) {
+      if (modes.size !== 1) throw new Error('These coupons require different payment methods. Place separate orders.');
+      for (const entry of pricedEntries) {
+        if (SERVICE.DefaultExactAmountService.compare(String(entry.quantity), String(counts.get(entry.code))) !== 0)
+          throw new Error('Priced coupon quantity does not match the reserved units');
+      }
+      return false;
+    }
+    if (!modes.has('CERTIFICATES') || modes.size !== 1 || allocations.length !== reservations.length) return false;
     if (entries.some(entry => SERVICE.DefaultExactAmountService.compare(String(entry.quantity), String(counts.get(entry.code) || 0)) !== 0) ||
         SERVICE.DefaultExactAmountService.compare(calculation.totalAmount, '0') !== 0)
       throw new Error('Certificate-only consideration requires complete allocations and exact zero total');
@@ -79,12 +113,6 @@ module.exports = {
     }
     if (a.productType === "DIGITAL") throw new Error("Unsupported digital reservation classification");
     return false;
-  },
-  /** Unwraps a standard result envelope while preserving raw provider values. */
-  unwrap: function (response) {
-    return response && Object.prototype.hasOwnProperty.call(response, "result")
-      ? response.result
-      : response;
   },
   /**
    * Executes `serviceAuthData` as a loader-visible operation owned by this module.
@@ -129,87 +157,168 @@ module.exports = {
     });
   },
   /** Reads a bounded generated projection. @param {Object} service Service. @param {string} tenant Tenant. @param {Object} query Query. @param {Object} authData Auth context. @param {number} limit Limit. @returns {Promise<Array>} Records. */
-  get: function (service, tenant, query, authData, limit) {
-    return service
-      .get({
-        tenant,
-        authData,
-        query: Object.assign({ tenant }, query),
-        pageSize: limit || 20,
-      })
-      .then(this.unwrap)
-      .then((value) => (Array.isArray(value) ? value : value ? [value] : []));
+  get: async function (service, tenant, query, authData, limit = 20) {
+    if (!tenant || (authData?.tenant !== undefined && authData.tenant !== tenant))
+      throw new Error("A matching checkout tenant is required");
+    const selected = { ...query, tenant };
+    const response = await service.get({ tenant, authData, query: { ...selected },
+      options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: limit, pageNumber: 1 } });
+    if (!isCompleteGeneratedFind(response, limit) || response.count !== response.result.length ||
+        response.result.some(row => Object.entries(selected).some(([key, value]) => row[key] !== value)))
+      throw new Error("Checkout recovery read is unconfirmed");
+    return response.result;
   },
-  /** Persists an owner model. @param {Object} service Service. @param {string} tenant Tenant. @param {Object} model Model. @param {Object} authData Auth context. @returns {Promise<Object>} Stored model. */
-  save: function (service, tenant, model, authData) {
-    return service
-      .save({ tenant, authData, model: this.persistenceModel(model) })
-      .then(this.unwrap);
+  /** Persists a generated model and checks that its acknowledgement belongs to this original operation. */
+  save: async function (service, tenant, model, authData) {
+    if (!tenant || model.tenant !== tenant || (authData?.tenant !== undefined && authData.tenant !== tenant))
+      throw new Error("A matching checkout tenant is required");
+    const submitted = this.persistenceModel(model);
+    const scope = Object.fromEntries(["code", "tenant", "enterpriseCode", "ownerId", "orderCode", "cartCode",
+      "participantEnterpriseCode", "idempotencyKey", "status"].filter(key => submitted[key] !== undefined)
+      .map(key => [key, submitted[key]]));
+    const saved = confirmedGeneratedInsertRow(await service.save({ tenant, authData, model: submitted }));
+    if (!saved || !scope.code || Object.entries(scope).some(([key, value]) => saved[key] !== value))
+      throw new Error("Checkout persistence is unconfirmed");
+    return saved;
   },
-  /** Applies an optimistic owner update. @param {Object} service Service. @param {string} tenant Tenant. @param {Object} model Current model. @param {Object} patch Patch. @param {Object} authData Auth context. @returns {Promise<Object>} Updated model. */
-  update: function (service, tenant, model, patch, authData) {
-    return service
-      .update({
-        tenant,
-        authData,
-        query: { tenant, code: model.code, revision: model.revision },
-        model: { $set: patch },
-      })
-      .then(this.unwrap);
+  /** Retires a Cart row using its original owner and revision and reads back that exact successor. */
+  update: async function (service, tenant, model, patch, authData) {
+    if (!tenant || model.tenant !== tenant || (authData?.tenant !== undefined && authData.tenant !== tenant) ||
+        !Number.isSafeInteger(model.revision) || !Number.isSafeInteger(model.revision + 1))
+      throw new Error("Checkout Cart revision is unconfirmed");
+    const selected = Object.fromEntries(["code", "tenant", "enterpriseCode", "ownerId", "cartCode"]
+      .filter(key => model[key] !== undefined).map(key => [key, model[key]]));
+    const successor = { ...patch, revision: model.revision + 1 };
+    const changed = await service.update({ tenant, authData, query: { ...selected, revision: model.revision },
+      model: { $set: successor }, options: { recursive: false, upsert: false } });
+    if (!isConfirmedGeneratedRevisionUpdate(changed)) throw new Error("Checkout Cart change is unconfirmed");
+    const [saved] = await this.get(service, tenant, selected, authData, 1);
+    if (!saved || Object.entries(successor).some(([key, value]) => saved[key] !== value))
+      throw new Error("Checkout Cart change readback is unconfirmed");
+    return saved;
   },
-  /** Retires the customer Cart intake after successful Order placement. @param {Object} request Checkout request. @returns {Promise<Object>} Retirement evidence. */
+  /** Closes a pre-claim auction or recovered purchase only against its persisted Order and exact original lines. */
   closeCart: async function (request) {
-    const authData = this.serviceAuthData(request);
-    const cartQuery = {
-      code: request.payload.cartCode,
-      ownerId: request.ownerId,
-    };
-    if (request.enterpriseCode)
-      cartQuery.enterpriseCode = request.enterpriseCode;
-    const carts = await this.get(
-      SERVICE.DefaultCartService,
-      request.tenant,
-      cartQuery,
-      authData,
-      1,
-    );
-    const cart = carts[0];
-    const entryQuery = {
-      cartCode: request.payload.cartCode,
-      ownerId: request.ownerId,
-      status: "ACTIVE",
-    };
-    if (request.enterpriseCode)
-      entryQuery.enterpriseCode = request.enterpriseCode;
-    const entries = await this.get(
-      SERVICE.DefaultCartEntryService,
-      request.tenant,
-      entryQuery,
-      authData,
-      500,
-    );
-    for (const entry of entries) {
-      await this.update(
-        SERVICE.DefaultCartEntryService,
-        request.tenant,
-        entry,
-        { status: "REMOVED", active: false },
-        authData,
-      );
+    const cartOwner = SERVICE.DefaultCartOperationService;
+    const orderCode = request.payload?.orderCode, cartCode = request.payload?.cartCode;
+    if (!orderCode || !cartCode || !request.idempotencyKey) throw new Error("Original Cart closure is unconfirmed");
+    const order = await this.retainedOrder(request, request.merchantScope?.storeCode);
+    if (order?.status !== 'PLACED' || order.cartCode !== cartCode || order.code !== orderCode ||
+        ['ownerRef', 'actorRef', 'participantEnterpriseCode', 'merchantScope'].some(key =>
+          order.evidence?.[key] !== undefined && !isDeepStrictEqual(order.evidence[key], request[key])))
+      throw new Error("Original placed Order is unavailable for Cart closure");
+    const auth = this.serviceAuthData(request);
+    const scope = { tenant: request.tenant, ownerId: request.ownerId, enterpriseCode: request.enterpriseCode, cartCode };
+    const [cart] = await this.get(SERVICE.DefaultCartService, request.tenant,
+      { code: cartCode, ownerId: request.ownerId, enterpriseCode: request.enterpriseCode }, auth, 1);
+    if (!cart || (request.merchantScope && !isDeepStrictEqual(cart.merchantScope, request.merchantScope)))
+      throw new Error("Original Cart closure is unconfirmed");
+    const { purchased, active } = await this.placedCartEntries(request, scope, auth);
+    const existing = await cartOwner.retainedCheckoutClaim(request, orderCode);
+    if (!existing && cart.status === 'PLACED' && cart.active === false && !active.length)
+      return { cartCode, cartClosed: true, orderedEntryCount: purchased.size };
+    const claim = existing || await cartOwner.adoptPlacedCheckoutClaim(request, orderCode, [...purchased]);
+    // Claim acquisition fenced later writers. Recheck quantity and SKU after acquiring it too.
+    const confirmed = await this.placedCartEntries(request, scope, auth);
+    if (!isDeepStrictEqual(confirmed.purchased, purchased)) throw new Error("Original Order lines changed during Cart closure");
+    const receipt = await cartOwner.finishCheckoutClaim(request, claim);
+    if (receipt?.cartCode !== cartCode || receipt.cartClosed !== true || receipt.orderedEntryCount !== purchased.size)
+      throw new Error("Original Cart closure is unconfirmed");
+    return { cartCode, cartClosed: true, orderedEntryCount: purchased.size };
+  },
+
+  /** Matches the entire placed Order against owner-scoped Cart entries, including rows already retired on a prior attempt. */
+  placedCartEntries: async function (request, scope, auth) {
+    const orderCode = request.payload.orderCode;
+    const orderLines = await this.get(SERVICE.DefaultCommerceOrderEntryService, request.tenant, { ...scope, orderCode }, auth, 500);
+    const active = await this.get(SERVICE.DefaultCartEntryService, request.tenant, { ...scope, status: 'ACTIVE' }, auth, 500);
+    const prefix = orderCode + ':', purchased = new Set();
+    if (!orderLines.length) throw new Error("Original Order lines are unavailable for Cart closure");
+    for (const line of orderLines) {
+      const code = typeof line.code === 'string' && line.code.startsWith(prefix) && line.code.slice(prefix.length);
+      if (!code || purchased.has(code) || line.status !== 'PLACED' || line.idempotencyKey !== request.idempotencyKey + ':order-entry:' + code)
+        throw new Error("Original Order line identity changed");
+      purchased.add(code);
+      const [entry] = await this.get(SERVICE.DefaultCartEntryService, request.tenant, { ...scope, code }, auth, 1);
+      if (!entry || !line.sku || !line.productCode || !line.quantity || entry.sku !== line.sku ||
+          entry.productCode !== line.productCode || String(entry.quantity) !== String(line.quantity) ||
+          !(entry.status === 'ACTIVE' && entry.active === true || entry.status === 'REMOVED' && entry.active === false))
+        throw new Error("Original Cart and Order line evidence differs");
     }
-    if (cart)
-      await this.update(
-        SERVICE.DefaultCartService,
-        request.tenant,
-        cart,
-        { status: "PLACED", active: false },
-        authData,
-      );
-    return {
-      cartCode: request.payload.cartCode,
-      cartClosed: Boolean(cart),
-      orderedEntryCount: entries.length,
-    };
+    if (active.some(line => !purchased.has(line.code))) throw new Error("Cart contains an unordered entry");
+    return { purchased, active };
+  },
+
+  /** Pins Cart's stable original claim without exposing its handle or storing a second mutation authority. */
+  cartFinalizationDigest: function (request, claim) {
+    if (!claim || claim.cartCode !== request.payload.cartCode || claim.orderCode !== request.payload.orderCode ||
+        typeof claim.commandDigest !== 'string' || !/^[a-f0-9]{64}$/.test(claim.commandDigest) ||
+        !Number.isSafeInteger(claim.epoch) || claim.epoch < 0 || !Number.isSafeInteger(claim.cartRevision) || claim.cartRevision < 0)
+      throw new Error("Original Checkout Cart claim is unavailable");
+    return require('node:crypto').createHash('sha256').update(JSON.stringify([
+      claim.cartCode, claim.orderCode, claim.commandDigest, claim.epoch, claim.cartRevision
+    ])).digest('hex');
+  },
+  /** Recognizes the original post-business boundary for read-only status and narrowly scoped continuation. */
+  pendingCartFinalization: function (row) {
+    const e = row?.evidence;
+    if (row?.status !== 'FINALIZING_CART' || !Number.isSafeInteger(row.revision) || row.revision < 0 ||
+        !row.idempotencyKey || !row.orderCode || !row.cartCode || e?.orderCode !== row.orderCode ||
+        e.cartFinalization?.version !== 1 || !/^[a-f0-9]{64}$/.test(e.cartFinalization.claimDigest || '') ||
+        e.cartClosure !== undefined || e.compensation !== undefined || !Array.isArray(e.completed)) return false;
+    if (row.code !== row.orderCode && !(row.code === row.idempotencyKey && this.completedPaymentJournal({ ...row, status: 'COMPLETED' }))) return false;
+    const required = ['VALIDATED','CALCULATED', ...(e.ownerRef?.schema === 'enterprise' ? ['SPENDING_ADMITTED'] : []),
+      'RESERVED','DIGITAL_RESERVED', ...(e.completed.includes('AUTHORIZED') ? ['AUTHORIZED'] : []), 'ORDERED',
+      ...(e.completed.includes('PAYMENT_CAPTURED') ? ['PAYMENT_CAPTURED'] : []),
+      ...(e.completed.includes('PROMOTION_COMMITTED') ? ['PROMOTION_COMMITTED'] : []), 'DIGITAL_SOLD','RELEASED','DIGITAL_DELIVERED'];
+    return isDeepStrictEqual(e.completed, required) && (!e.completed.includes('PAYMENT_CAPTURED') || e.completed.includes('AUTHORIZED'));
+  },
+  /** Reads the unique original command across Order-keyed and Loyalty command-keyed historical identities. */
+  cartFinalizationRow: async function (request) {
+    const rows = await this.get(SERVICE.DefaultCheckoutCheckpointService, request.tenant,
+      { ownerId: request.ownerId, idempotencyKey: request.idempotencyKey }, this.serviceAuthData(request), 1);
+    return rows[0];
+  },
+  /** Requires exact durable acknowledgement or an independently read identical successor after an uncertain write. */
+  writeCartFinalization: async function (request, model, predecessor) {
+    const service = SERVICE.DefaultCheckoutCheckpointService, authData = this.serviceAuthData(request);
+    let failure;
+    try {
+      if (predecessor) {
+        const query = Object.fromEntries(['code','tenant','ownerId','enterpriseCode','idempotencyKey','cartCode','orderCode','status','revision','evidence']
+          .filter(k => predecessor[k] !== undefined).map(k => [k, predecessor[k]]));
+        const response = await service.update({ tenant: request.tenant, authData, query,
+          model: { $set: { evidence: model.evidence, revision: model.revision, status: model.status } },
+          options: { recursive: false, upsert: false, returnModified: false } });
+        if (!isConfirmedGeneratedRevisionUpdate(response)) throw new Error("Cart finalization transition is unconfirmed");
+      } else {
+        const response = await service.save({ tenant: request.tenant, authData, model: this.persistenceModel(model),
+          options: { insertOnly: true, recursive: false } });
+        const inserted = confirmedGeneratedInsertRow(response);
+        if (inserted?.tenant !== model.tenant || inserted.code !== model.code) throw new Error("Cart finalization insert is unconfirmed");
+      }
+    } catch (error) { failure = error; }
+    const saved = await this.cartFinalizationRow(request);
+    if (!saved || ['code','tenant','enterpriseCode','ownerId','idempotencyKey','cartCode','orderCode','status','revision','evidence']
+      .some(k => !isDeepStrictEqual(saved[k], model[k]))) throw failure || new Error("Cart finalization readback is unconfirmed");
+    return saved;
+  },
+  /** Performs only the original Cart closure and the terminal checkpoint transition. All business effects precede this intent. */
+  finishCartFinalization: async function (request, pending) {
+    if (!this.pendingCartFinalization(pending) || !Number.isSafeInteger(pending.revision + 1) ||
+        ['tenant','enterpriseCode','ownerId','idempotencyKey'].some(k => pending[k] !== request[k]) ||
+        pending.cartCode !== request.payload.cartCode || pending.orderCode !== request.payload.orderCode ||
+        ['ownerRef','actorRef','participantEnterpriseCode','merchantScope'].some(k => !isDeepStrictEqual(pending.evidence[k], request[k])))
+      throw new Error("Original Cart finalization scope changed");
+    const carts = SERVICE.DefaultCartOperationService, claim = await carts.retainedCheckoutClaim(request, pending.orderCode);
+    if (this.cartFinalizationDigest(request, claim) !== pending.evidence.cartFinalization.claimDigest)
+      throw new Error("Original Cart finalization claim changed");
+    const receipt = await carts.finishCheckoutClaim(request, claim);
+    if (receipt?.cartCode !== pending.cartCode || receipt.cartClosed !== true || !Number.isSafeInteger(receipt.orderedEntryCount) || receipt.orderedEntryCount < 1)
+      throw new Error("Original Cart closure is unconfirmed");
+    const { cartFinalization, ...evidence } = pending.evidence;
+    return this.writeCartFinalization(request, { ...pending, status: 'COMPLETED', revision: pending.revision + 1,
+      evidence: { ...evidence, cartClosure: { cartCode: pending.cartCode, cartClosed: true, orderedEntryCount: receipt.orderedEntryCount } } }, pending);
   },
   /** Qualifies the existing checkpoint's unique identity, insert-only capability and owner-managed revision CAS; never initializes storage. */
   paymentJournalPersistence: async function (request) {
@@ -260,7 +369,9 @@ module.exports = {
       enterpriseCode: request.enterpriseCode, ownerId: request.ownerId, cartCode: method.cartCode, orderCode: method.orderCode,
       revision: 0, status: 'COMPENSATION_REQUIRED', correlationId: checkpoint.correlationId || request.idempotencyKey,
       evidence: { ownerRef: request.ownerRef, actorRef: request.actorRef, participantEnterpriseCode: request.participantEnterpriseCode,
-        ...(request.merchantScope ? { merchantScope: request.merchantScope } : {}), orderCode: method.orderCode,
+        ...(request.merchantScope ? { merchantScope: request.merchantScope } : {}),
+        ...(checkpoint.placementOrigin ? { placementOrigin: checkpoint.placementOrigin } : {}), orderCode: method.orderCode,
+        ...(checkpoint.deliverySelection ? { deliverySelection: checkpoint.deliverySelection } : {}),
         originalAuthorization: intent, originalPaymentDispatch: journal, completed: structuredClone(checkpoint.completed),
         inventoryReservationRecoveryRequired: false, digitalReservationRecoveryRequired: false,
         errorCode: 'ERR_CHECKOUT_PAYMENT_UNCONFIRMED',
@@ -270,10 +381,8 @@ module.exports = {
           paymentMethod: 'LOYALTY_REWARD', paymentAttemptUnconfirmed: true, reservations: units } } : {}) } };
     const response = await SERVICE.DefaultCheckoutCheckpointService.save({ tenant: request.tenant,
       authData: this.serviceAuthData(request), model: this.persistenceModel(model), options: { insertOnly: true, recursive: false } });
-    if (typeof response?.code !== 'string' || !/^SUC_/.test(response.code) || !response.result ||
-        [response, response.result].some(value => value.error || value.success === false || value.acknowledged === false ||
-          value.writeConcernError || value.writeConcernErrors?.length || value.writeErrors?.length ||
-          value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length)))
+    const inserted = confirmedGeneratedInsertRow(response);
+    if (!inserted || inserted.code !== model.code || inserted.tenant !== model.tenant)
       throw new Error('Original Payment journal insertion is unconfirmed');
     const saved = await SERVICE.DefaultCheckoutCompensationRecoveryService.checkpoint({ ...request, commandCode: request.idempotencyKey });
     if (Object.keys(model).some(k => !same(saved[k], model[k]))) throw new Error('Original Payment journal readback is unconfirmed');
@@ -309,13 +418,19 @@ module.exports = {
     const prior = await this.paymentDispatchCheckpoint(request, checkpoint);
     if (model.tenant !== prior.tenant || model.ownerId !== prior.ownerId || model.enterpriseCode !== prior.enterpriseCode ||
         model.cartCode !== prior.cartCode || model.orderCode !== prior.orderCode || model.idempotencyKey !== prior.idempotencyKey ||
-        ['ownerRef', 'actorRef', 'participantEnterpriseCode', 'merchantScope'].some(k => !require('node:util').isDeepStrictEqual(model.evidence?.[k], prior.evidence[k])))
+        ['ownerRef', 'actorRef', 'participantEnterpriseCode', 'merchantScope', 'placementOrigin', 'deliverySelection']
+          .some(k => !require('node:util').isDeepStrictEqual(model.evidence?.[k], prior.evidence[k])))
       throw new Error('Original Payment terminal scope changed');
     const saved = await SERVICE.DefaultCheckoutCompensationRecoveryService.transition({ ...request, commandCode: checkpoint.idempotencyKey }, prior,
       model.status, { ...Object.fromEntries(Object.entries(model.evidence).filter(([, value]) => value !== undefined)), originalAuthorization: prior.evidence.originalAuthorization,
         originalPaymentDispatch: prior.evidence.originalPaymentDispatch });
     checkpoint.results.paymentJournal = structuredClone(saved);
     return saved;
+  },
+  /** Resolves the same explicit or default Checkout method for offer admission and Payment dispatch. */
+  selectedPaymentMethod: function (request) {
+    const { paymentMethod = "CARD" } = request.payload || {};
+    return paymentMethod;
   },
   /** Selects a Payment-owned customer payment method service. @param {Object} request Checkout request. @param {Object} calculation Cart calculation. @returns {Object} Prepared method. */
   preparePaymentMethod: function (request, calculation) {
@@ -341,44 +456,98 @@ module.exports = {
       idempotencyKey: request.idempotencyKey + ":payment",
       correlationId: request.correlationId,
     };
-    if (payload.paymentMethod === "LOYALTY_REWARD")
-      return SERVICE.DefaultLoyaltyRewardPaymentMethodService.prepare({
-        ...base,
-        authorization: request.httpRequest?.headers?.authorization || request.authorization,
-      });
-    if (payload.paymentMethod === "WALLET")
-      return SERVICE.DefaultWalletPaymentMethodService.prepare(base);
-    if (payload.paymentMethod === "CASH_ON_DELIVERY")
-      return SERVICE.DefaultCashOnDeliveryPaymentMethodService.prepare(
-        Object.assign({}, base, { acceptTerms: true }),
-      );
-    return SERVICE.DefaultCardPaymentMethodService.prepare(base);
+    switch (this.selectedPaymentMethod(request)) {
+      case "CARD":
+        return SERVICE.DefaultCardPaymentMethodService.prepare(base);
+      case "WALLET":
+        return SERVICE.DefaultWalletPaymentMethodService.prepare(base);
+      case "LOYALTY_REWARD":
+        return SERVICE.DefaultLoyaltyRewardPaymentMethodService.prepare({
+          ...base,
+          authorization: request.httpRequest?.headers?.authorization || request.authorization,
+        });
+      case "CASH_ON_DELIVERY":
+        return SERVICE.DefaultCashOnDeliveryPaymentMethodService.prepare({ ...base, acceptTerms: payload.acceptTerms });
+      default:
+        throw new Error("Unsupported checkout payment method");
+    }
   },
-  /** Selects a Payment-owned provider adapter for the prepared method. @param {Object} method Prepared payment method. @returns {Object} Provider adapter. */
-  paymentAdapter: function (method) {
-    return SERVICE.DefaultPaymentProviderSelectionService.resolve(method?.methodCode, method?.providerCode);
+  /** Preserves the signed Loyalty partition separately from the merchant Payment partition. */
+  paymentEnterprise: function (request, methodCode) {
+    return methodCode === "LOYALTY_REWARD"
+      ? request.participantEnterpriseCode || request.authData?.enterpriseCode || request.authData?.entCode
+      : request.enterpriseCode;
   },
-  /** Returns true when the prepared method needs provider execution. @param {Object} method Prepared payment method. @returns {boolean} Provider execution flag. */
+  /** Projects the authenticated participant and operation scope without reading browser financial selectors. */
+  paymentOperationScope: function (request, methodCode) {
+    return {
+      tenant: request.tenant,
+      authData: methodCode === "LOYALTY_REWARD" ? request.authData : this.serviceAuthData(request),
+      authorization: request.authorization || request.httpRequest?.headers?.authorization,
+      enterpriseCode: this.paymentEnterprise(request, methodCode),
+      ownerId: request.ownerId,
+      ownerRef: request.ownerRef,
+      actorRef: request.actorRef,
+      participantEnterpriseCode: request.participantEnterpriseCode,
+      orderCode: request.payload.orderCode,
+      cartCode: request.payload.cartCode,
+    };
+  },
+  /** Maps an unresolved Payment outcome to the Checkout-owned, customer-safe status. */
+  paymentFailure: function (code) {
+    const definition = require("../utils/statusDefinitions")[code];
+    if (typeof CLASSES !== "undefined" && CLASSES.NodicsError)
+      return new CLASSES.NodicsError(code);
+    return Object.assign(new Error(definition.message), { code, responseCode: Number(definition.code) });
+  },
+  /** Qualifies the original Payment ledger result against the same Checkout scope and original phase key. */
+  retainedPaymentIntent: function (request, row, operation) {
+    if (!row || typeof row.code !== "string" || !row.code || row.error || row.success === false || row.acknowledged === false ||
+        row.reconciliationRequired === true ||
+        row.errors !== undefined && (!Array.isArray(row.errors) || row.errors.length))
+      throw new Error("Original Payment evidence is unconfirmed");
+    const intent = SERVICE.DefaultPaymentProviderSelectionService.originalIntent(row);
+    const expected = {
+      tenant: request.tenant, enterpriseCode: this.paymentEnterprise(request, intent.methodCode),
+      ownerId: request.ownerId, orderCode: request.payload.orderCode, cartCode: request.payload.cartCode,
+      operation, idempotencyKey: request.idempotencyKey + ":payment" + (operation === "CAPTURE" ? ":capture" : ""),
+    };
+    if (Object.entries(expected).some(([key, value]) => intent[key] !== value) ||
+        ![intent.providerReference, intent.amount, intent.currency].every(value => typeof value === "string" && value))
+      throw new Error("Original Payment scope changed");
+    return intent;
+  },
+  /** Qualifies original wallet dimensions, never using mutable checkout input to replace them. */
+  retainedRewardTerms: function (methodCode, row) {
+    if (methodCode !== "LOYALTY_REWARD") return {};
+    const keys = ["walletCode", "programCode", "rewardTypeCode"];
+    if (keys.some(key => typeof row.evidence?.[key] !== "string" || !row.evidence[key]))
+      throw new Error("Original Loyalty payment terms are unavailable");
+    return Object.fromEntries(keys.map(key => [key, row.evidence[key]]));
+  },
+  /** Identifies the existing offline authorization by its owner-saved evidence. */
   requiresProviderAuthorization: function (method) {
-    return method && method.methodCode !== "CASH_ON_DELIVERY";
+    return method && (method.methodCode ?? method.evidence?.methodCode) !== "CASH_ON_DELIVERY";
   },
   /** Builds a generated Payment transaction repository for placement. @param {Object} request Checkout request. @param {string} codeSeed Stable code seed. @returns {Object} Repository adapter. */
   paymentRepository: function (request, codeSeed, methodCode) {
     const self = this;
-    const enterpriseCode = methodCode === 'LOYALTY_REWARD'
-      ? request.participantEnterpriseCode || request.authData?.enterpriseCode || request.authData?.entCode : request.enterpriseCode;
+    const enterpriseCode = this.paymentEnterprise(request, methodCode);
     const persistence = { ...request, enterpriseCode };
     return {
-      find: async (tenant, key) =>
-        (
-          await self.get(
-            SERVICE.DefaultPaymentTransactionEntryService,
-            tenant,
-            { idempotencyKey: key, ...(enterpriseCode ? { enterpriseCode } : {}), ownerId: request.ownerId },
-            self.serviceAuthData(persistence),
-            1,
-          )
-        )[0],
+      find: async (tenant, key) => {
+        const query = { tenant, idempotencyKey: key, ...(enterpriseCode ? { enterpriseCode } : {}), ownerId: request.ownerId };
+        const lookup = await SERVICE.DefaultPaymentTransactionEntryService.get({
+          tenant, authData: self.serviceAuthData(persistence), query,
+          options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 },
+        });
+        const rows = lookup?.result;
+        if (!isCompleteGeneratedFind(lookup, 1) || lookup.count !== rows.length ||
+            (lookup.totalCount !== undefined && lookup.totalCount !== rows.length) ||
+            rows.some(row => !row || Object.entries(query).some(([name, value]) => row[name] !== value)))
+          throw new Error("Original Payment lookup is unconfirmed");
+        return rows[0];
+      },
       record: (model) =>
         self.save(
           SERVICE.DefaultPaymentTransactionEntryService,
@@ -420,13 +589,224 @@ module.exports = {
       this.serviceAuthData(request),
     );
   },
+  /** Reads a previously placed Order by exact owner scope before qualifying new placement. */
+  retainedOrder: async function (request, storeCode) {
+    const service = SERVICE.DefaultCommerceOrderService;
+    if (typeof service?.get !== "function") return undefined;
+    const rows = await SERVICE.DefaultCheckoutCompensationRecoveryService.rows(service, request, {
+      code: request.payload.orderCode,
+    });
+    if (rows.length > 1) throw new Error("Original Order evidence is ambiguous");
+    const [order] = rows;
+    if (order && (["enterpriseCode", "ownerId", "idempotencyKey"].some(key => request[key] !== order[key]) ||
+        order.cartCode !== request.payload.cartCode ||
+        storeCode !== undefined && order.evidence?.storeCode !== undefined && order.evidence.storeCode !== storeCode ||
+        order.evidence?.ownerRef !== undefined && !require("node:util").isDeepStrictEqual(order.evidence.ownerRef, request.ownerRef)))
+      throw new Error("Original Order authority changed");
+    return order;
+  },
+  /**
+   * Consumes a submitted private address at Checkout ingress before requesting Profile, Cart or Payment.
+   * @param {Object} request Original admitted envelope with the shopper's parsed placement command.
+   * @param {Function} operation Existing placement continuation receiving the scrubbed signed request.
+   * @returns {Promise<*>} Result of that placement. Any error clears the request-bound destination.
+   */
+  withPrivateDeliveryInput: async function (request, operation) {
+    const payload = request.payload;
+    if (!Object.hasOwn(payload || {}, "shippingAddress")) return operation(request);
+    const logger = SERVICE.DefaultLoggerService;
+    const source = request.httpRequest || request;
+    logger.assertSensitiveRequest(source);
+    if (privateDestinations.has(source) || !payload.shippingAddress ||
+        typeof payload.shippingAddress !== "object" || Array.isArray(payload.shippingAddress))
+      throw new Error("Invalid original delivery destination");
+    const destination = structuredClone(payload.shippingAddress);
+    // Derived Cart/Checkout envelopes retain the original HTTP identity even when the payload is replaced.
+    const capture = request.httpRequest || {};
+    if (!request.httpRequest) logger.inheritRequestPrivacy(capture, source);
+    for (const body of [payload, request.body, capture.body]) {
+      if (body && Object.hasOwn(body, "shippingAddress") && !isDeepStrictEqual(body.shippingAddress, destination))
+        throw new Error("Conflicting original delivery destination");
+    }
+    for (const body of [payload, request.body, capture.body]) {
+      if (body && Object.hasOwn(body, "shippingAddress")) delete body.shippingAddress;
+    }
+    privateDestinations.set(capture, destination);
+    try {
+      return await operation(request.httpRequest ? request : { ...request, httpRequest: capture });
+    } finally {
+      privateDestinations.delete(capture);
+    }
+  },
+  /** Reads the original Cart and checks its signed participant and merchant partition. */
+  deliveryCart: async function (request) {
+    const cart = await SERVICE.DefaultCartOperationService.cartSnapshot({ ...request, cartCode: request.payload.cartCode });
+    if (!cart?.storeCode || cart.code !== request.payload.cartCode || cart.ownerId !== request.ownerId ||
+        cart.enterpriseCode !== request.enterpriseCode || cart.tenant !== request.tenant ||
+        request.merchantScope?.storeCode !== undefined && request.merchantScope.storeCode !== cart.storeCode) {
+      throw new Error("Order requires its authoritative persisted Cart Store");
+    }
+    return cart;
+  },
+  /** Retains only the two public-safe Fulfillment identifiers; historical Orders have neither. */
+  deliverySelection: function (row) {
+    if (row?.shippingMethod === undefined && row?.deliveryReference === undefined) return undefined;
+    if (!this.originIdentifier(row?.shippingMethod) || !this.originIdentifier(row?.deliveryReference))
+      throw new Error("Original physical delivery evidence is incomplete");
+    return { shippingMethod: row.shippingMethod, deliveryReference: row.deliveryReference };
+  },
+  /** Checks original Fulfillment evidence without authorizing a fresh selection on replay. */
+  verifyDelivery: async function (request, order) {
+    const selected = this.deliverySelection(order);
+    if (!selected) return undefined;
+    const scope = { orderCode: order.code, cartCode: order.cartCode, storeCode: order.evidence?.storeCode };
+    const confirmed = await SERVICE.DefaultFulfillmentCheckoutDeliveryService.retained(deliveryRequest(request), scope, selected);
+    if (!require("node:util").isDeepStrictEqual(confirmed, selected)) throw new Error("Original physical delivery changed");
+    return selected;
+  },
+  /** Resolves selection for a physical basket before inventory or financial effects. */
+  preparePhysicalDelivery: async function (request, calculation) {
+    if (!Array.isArray(calculation?.entries)) throw new Error("Calculated Cart entries are required");
+    if (!calculation.entries.some(entry => !this.digitalReservationEntry(entry))) return undefined;
+    const cart = await this.deliveryCart(request);
+    const original = await this.retainedOrder(request, cart.storeCode);
+    if (original) return this.verifyDelivery(request, original);
+    const selected = await SERVICE.DefaultFulfillmentCheckoutDeliveryService.select(deliveryRequest(request), cart);
+    const safe = this.deliverySelection(selected);
+    if (!safe || !require("node:util").isDeepStrictEqual(safe, selected)) throw new Error("Fulfillment did not confirm the original delivery");
+    return safe;
+  },
+  /** Projects the persisted verified tuple. A legacy channel alone supplies no application proof. */
+  retainedPlacementOrigin: function (order) {
+    if (!order || order.applicationCode === undefined) return null;
+    const { applicationCode, channelCode, salesChannelCode } = order;
+    if (!this.originIdentifier(applicationCode) || !this.originIdentifier(channelCode) ||
+        salesChannelCode !== undefined && !this.originIdentifier(salesChannelCode))
+      throw new Error("Original Order placement origin is unconfirmed");
+    return Object.freeze({ applicationCode, channelCode, ...(salesChannelCode && { salesChannelCode }) });
+  },
+  /** Uses the Store owner's bounded, case-sensitive identity format. */
+  originIdentifier: function (value) {
+    return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+  },
+  /** Resolves each original purchase's application and channel through the Store owner. */
+  resolvePlacementOrigin: async function (request, storeCode, order = undefined) {
+    if (order === undefined) order = await this.retainedOrder(request, storeCode);
+    if (order) return this.retainedPlacementOrigin(order);
+    const source = await SERVICE.DefaultCheckoutSalesChannelIngressService?.resolve(request, storeCode);
+    const owner = SERVICE.DefaultStoreSalesChannelService;
+    if (typeof owner?.resolveForCheckout !== "function") {
+      if (source !== undefined || SERVICE.DefaultModuleService?.isLocalModuleActive?.("store") === true)
+        throw new Error("Store sales channel authority is unavailable");
+      return null;
+    }
+    const selected = await owner.resolveForCheckout(request, storeCode, source);
+    if (selected === undefined && source === undefined) return null;
+    if (!selected || selected.storeCode !== storeCode || !this.originIdentifier(selected.code))
+      throw new Error("The Store sales channel is unconfirmed");
+    const { applicationCode, channelCode } = selected;
+    if (source === undefined && applicationCode === undefined && channelCode === undefined) return null;
+    if (!this.originIdentifier(applicationCode) || !this.originIdentifier(channelCode) ||
+        source?.applicationCode !== undefined && source.applicationCode !== applicationCode)
+      throw new Error("The Store placement origin is unconfirmed");
+    return Object.freeze({ applicationCode, channelCode, salesChannelCode: selected.code });
+  },
+  /** Creates a channel-bound Order once and accepts only exact original readback on retry. */
+  insertChannelOrder: async function (request, model) {
+    let error;
+    try {
+      const response = await SERVICE.DefaultCommerceOrderService.save({
+        tenant: request.tenant,
+        authData: this.serviceAuthData(request),
+        model: this.persistenceModel(model),
+        options: { insertOnly: true, recursive: false },
+      });
+      const inserted = confirmedGeneratedInsertRow(response);
+      if (!inserted || inserted.code !== model.code || inserted.tenant !== model.tenant)
+        throw new Error("Channel-bound Order insertion is unconfirmed");
+    } catch (failure) {
+      error = failure;
+    }
+    const retained = await this.retainedOrder(request, model.evidence.storeCode);
+    if (!retained) throw error || new Error("Channel-bound Order insertion is unconfirmed");
+    if (["applicationCode", "channelCode", "salesChannelCode", "currency", "totalAmount", "shippingMethod", "deliveryReference"]
+        .some(key => retained[key] !== model[key]))
+      throw new Error("Original channel-bound Order changed");
+    return retained;
+  },
+  /** Keeps original Checkout inputs fenced when an authorized provider capture has no terminal readback. */
+  retainUnconfirmedCapture: async function (request, checkpoint) {
+    const authorization = checkpoint.results.authorization;
+    const original = this.retainedPaymentIntent(request, authorization, "AUTHORIZE");
+    const evidence = {
+      ...Object.fromEntries(["ownerRef", "actorRef", "participantEnterpriseCode", "merchantScope", "placementOrigin", "deliverySelection"]
+        .filter(key => checkpoint[key] !== undefined).map(key => [key, checkpoint[key]])),
+      orderCode: original.orderCode, completed: checkpoint.completed, compensation: [],
+      errorCode: "ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED",
+      paymentCaptureIntent: {
+        authorizationCode: authorization.code, providerReference: original.providerReference,
+        providerCode: original.providerCode, methodCode: original.methodCode,
+        amount: original.amount, currency: original.currency,
+        ...(original.paymentMode ? { paymentMode: original.paymentMode } : {}),
+        idempotencyKey: checkpoint.idempotencyKey + ":payment:capture",
+      },
+    };
+    const model = {
+      code: checkpoint.idempotencyKey, idempotencyKey: checkpoint.idempotencyKey,
+      tenant: checkpoint.tenant, enterpriseCode: checkpoint.enterpriseCode, ownerId: checkpoint.ownerId,
+      orderCode: original.orderCode, cartCode: original.cartCode, correlationId: checkpoint.correlationId,
+      status: "COMPENSATION_REQUIRED", revision: 0, evidence,
+    };
+    const recovery = SERVICE.DefaultCheckoutCompensationRecoveryService;
+    const scope = { ...request, commandCode: model.code };
+    const same = require("node:util").isDeepStrictEqual;
+    if (checkpoint.results.paymentJournalAttempted) {
+      const saved = await this.persistPlacementCheckpoint(checkpoint, request, model);
+      const current = await recovery.checkpoint(scope);
+      if (current.status === model.status && same(current.evidence, saved?.evidence)) return current;
+    } else {
+      const checkpointService = SERVICE.DefaultCheckoutCheckpointService;
+      const rows = await recovery.rows(checkpointService, scope, {
+        code: model.code, idempotencyKey: model.idempotencyKey, ownerId: model.ownerId,
+      });
+      if (rows.length === 0) {
+        try {
+          await checkpointService.save({ tenant: model.tenant, authData: this.serviceAuthData(request),
+            model: this.persistenceModel(model), options: { insertOnly: true, recursive: false } });
+        } catch (_) {
+          // A lost acknowledgement may still have committed the matching original recovery record.
+        }
+      }
+      const current = await recovery.checkpoint(scope);
+      if (Object.entries(model).every(([key, value]) => same(current[key], value))) return current;
+    }
+    throw new Error("Original Checkout capture recovery persistence is unconfirmed");
+  },
   /** Creates placement and compensation ports. @returns {Object} Owner-delegating placement ports. */
   create: function () {
     const self = this;
+    const placementOrigins = new WeakMap();
+    const pinPlacementOrigin = (request, storeCode, origin) => {
+      const retained = self.retainedPlacementOrigin(origin);
+      if (origin != null && !retained) throw new Error("Original Checkout placement origin is unconfirmed");
+      placementOrigins.set(request, { storeCode, origin: retained });
+      return retained;
+    };
     return {
+      get cartWrites() {
+        if (!SERVICE.DefaultCartOperationService) throw new Error("Cart placement authority is unavailable");
+        return SERVICE.DefaultCartOperationService;
+      },
+      preparePhysicalDelivery: (request, calculation) => self.preparePhysicalDelivery(request, calculation),
+      resolvePlacementOrigin: (request, storeCode) => self.resolvePlacementOrigin(request, storeCode),
+      pinPlacementOrigin,
+      preparePlacementOrigin: async (request) => {
+        const storeCode = request.storeCode || request.merchantScope?.storeCode;
+        return pinPlacementOrigin(request, storeCode, await self.resolvePlacementOrigin(request, storeCode));
+      },
       findPlacement: async (request) => {
-        await SERVICE.DefaultCheckoutCompensationRecoveryService.assertPlacementAllowed(request);
-        return (
+        const pending = await SERVICE.DefaultCheckoutCompensationRecoveryService.assertPlacementAllowed(request, true);
+        const row = pending || (
           await self.get(
             SERVICE.DefaultCheckoutCheckpointService,
             request.tenant,
@@ -444,6 +824,29 @@ module.exports = {
             1,
           )
         )[0];
+        if (row) {
+          if (pending && (['tenant', 'enterpriseCode', 'ownerId', 'idempotencyKey'].some(key => row[key] !== request[key]) ||
+              ['ownerRef', 'actorRef', 'participantEnterpriseCode', 'merchantScope'].some(key => !isDeepStrictEqual(row.evidence?.[key], request[key]))))
+            throw new Error("Original Cart finalization scope changed");
+          if (row.cartCode !== request.payload.cartCode || row.orderCode !== request.payload.orderCode ||
+              (row.evidence?.orderCode !== undefined && row.evidence.orderCode !== row.orderCode))
+            throw new Error("Checkout replay does not match its original Cart and Order");
+          const original = await self.retainedOrder(request, request.merchantScope?.storeCode);
+          if (pending && (!original || original.code !== pending.orderCode || original.cartCode !== pending.cartCode ||
+              !isDeepStrictEqual(self.retainedPlacementOrigin(original) || undefined, pending.evidence.placementOrigin) ||
+              !isDeepStrictEqual(self.deliverySelection(original) || undefined, pending.evidence.deliverySelection)))
+            throw new Error("Original Cart finalization Order changed");
+          if (row.evidence?.deliverySelection || self.deliverySelection(original)) {
+            const same = require("node:util").isDeepStrictEqual;
+            if (row.cartCode !== request.payload.cartCode || row.orderCode !== request.payload.orderCode ||
+                !same(await self.verifyDelivery(request, original), row.evidence.deliverySelection))
+              throw new Error("Completed Checkout delivery does not match its Order");
+            const consignment = await SERVICE.DefaultCheckoutCompensationRecoveryService.one(SERVICE.DefaultConsignmentService,
+              request, { code: original.code + ":1", ownerId: request.ownerId, enterpriseCode: request.enterpriseCode });
+            SERVICE.DefaultCheckoutBundleRecoveryService.assertFulfillment(request, original, consignment);
+          }
+        }
+        return pending ? self.finishCartFinalization(request, pending) : row;
       },
       validateCart: async (request) => {
         if (SERVICE.DefaultNegotiatedPriceService) {
@@ -470,8 +873,8 @@ module.exports = {
           }),
         );
       },
-      calculateCart: (request) =>
-        SERVICE.DefaultCartOperationService.calculate(
+      calculateCart: async (request) => {
+        const calculation = await SERVICE.DefaultCartOperationService.calculate(
           Object.assign({}, request, {
             internalUse: true,
             cartCode: request.payload.cartCode,
@@ -484,7 +887,11 @@ module.exports = {
               idempotencyKey: request.idempotencyKey,
             },
           }),
-        ),
+        );
+        if (!Array.isArray(calculation?.entries) || calculation.entries.length === 0)
+          throw new CLASSES.NodicsError("ERR_CART_VALIDATION_FAILED");
+        return calculation;
+      },
       enforceParticipantSpend: async (request, calculation) => {
         const owner = SERVICE.DefaultCommerceParticipantSpendService;
         if (!owner || typeof owner.enforce !== "function")
@@ -565,6 +972,7 @@ module.exports = {
           ...(digitalEntries.length ? { locale: cart.locale } : {}) }), digitalCalculation);
       },
       requiresPayment: async (request, calculation, digitalReservations) => !(await self.certificateOnly(request, calculation, digitalReservations)),
+      requiresProviderCapture: authorization => self.requiresProviderAuthorization(authorization),
       authorizePayment: async (request, calculation, digitalReservations, placementCheckpoint) => {
         if (await self.certificateOnly(request, calculation, digitalReservations)) return undefined;
         let preparation = request, auctionBinding;
@@ -579,41 +987,44 @@ module.exports = {
         const method = auctionBinding ? Object.freeze({ ...prepared, auctionFunds: auctionBinding }) : prepared;
         if (method.methodCode === "CASH_ON_DELIVERY")
           return self.recordOfflineAuthorization(request, method);
-        if (method.methodCode === 'LOYALTY_REWARD' && !auctionBinding) {
-          if (!placementCheckpoint) throw new Error('Original Payment checkpoint is required');
-          await self.claimPaymentDispatch(request, placementCheckpoint, method, digitalReservations);
-        }
-        const adapter = self.paymentAdapter(method);
-        if (
-          adapter === SERVICE.DefaultStripeSandboxAdapterService &&
-          !(CONFIG.get("stripeProvider") || {}).enabled
-        )
-          throw new Error("Reference payment sandbox is disabled");
-        const authorization =
-          await SERVICE.DefaultPaymentExecutionService.execute(
-            Object.assign({ operation: "AUTHORIZE" }, method),
-            adapter,
-            self.paymentRepository(
-              request,
-              request.payload.orderCode + ":authorization",
-              method.methodCode,
-            ),
+        const repository = self.paymentRepository(request, request.payload.orderCode + ":authorization", method.methodCode);
+        const retained = await repository.find(request.tenant, method.idempotencyKey);
+        let intent, authorization = retained;
+        if (!retained) {
+          const payment = SERVICE.DefaultPaymentProviderSelectionService;
+          if (auctionBinding) {
+            const providerCode = SERVICE.DefaultLoyaltyRewardPaymentProviderService?.code;
+            intent = { providerCode, adapter: payment.resolveOriginal(method.methodCode, providerCode, "AUTHORIZE") };
+          } else {
+            intent = payment.newIntent(method.methodCode, "AUTHORIZE");
+          }
+          if (method.methodCode === "LOYALTY_REWARD" && !auctionBinding) {
+            if (!placementCheckpoint) throw new Error("Original Payment checkpoint is required");
+            await self.claimPaymentDispatch(request, placementCheckpoint, method, digitalReservations);
+          }
+          authorization = await SERVICE.DefaultPaymentExecutionService.execute(
+            { ...method, ...self.paymentOperationScope(request, method.methodCode), operation: "AUTHORIZE",
+              providerCode: intent.providerCode, ...(intent.paymentMode ? { paymentMode: intent.paymentMode } : {}) },
+            intent.adapter,
+            repository,
           );
-        if (authorization?.status !== "AUTHORIZED") {
-          const code =
-            authorization?.status === "DECLINED"
-              ? "ERR_CHECKOUT_PAYMENT_DECLINED"
-              : authorization?.status === "CANCELLED"
-                ? "ERR_CHECKOUT_PAYMENT_CANCELLED"
-                : "ERR_CHECKOUT_PAYMENT_UNCONFIRMED";
-          const definition = require("../utils/statusDefinitions")[code];
-          if (typeof CLASSES !== "undefined" && CLASSES.NodicsError)
-            throw new CLASSES.NodicsError(code);
-          throw Object.assign(new Error(definition.message), {
-            code,
-            responseCode: Number(definition.code),
-          });
         }
+        if (authorization?.status !== "AUTHORIZED" ||
+            authorization.evidence?.providerStatus !== undefined && authorization.evidence.providerStatus !== "AUTHORIZED") {
+          const code = authorization?.status === "DECLINED" ? "ERR_CHECKOUT_PAYMENT_DECLINED" :
+            authorization?.status === "CANCELLED" ? "ERR_CHECKOUT_PAYMENT_CANCELLED" :
+              "ERR_CHECKOUT_PAYMENT_UNCONFIRMED";
+          throw self.paymentFailure(code);
+        }
+        const saved = self.retainedPaymentIntent(request, authorization, "AUTHORIZE");
+        if (saved.methodCode !== method.methodCode ||
+            intent && (saved.providerCode !== intent.providerCode || saved.paymentMode !== intent.paymentMode) ||
+            saved.amount !== String(method.amount) ||
+            saved.currency !== method.currency)
+          throw self.paymentFailure("ERR_CHECKOUT_PAYMENT_UNCONFIRMED");
+        const retainedTerms = self.retainedRewardTerms(method.methodCode, authorization);
+        if (Object.entries(retainedTerms).some(([key, value]) => method[key] !== value))
+          throw self.paymentFailure("ERR_CHECKOUT_PAYMENT_UNCONFIRMED");
         return authorization;
       },
       createOrder: async (
@@ -622,13 +1033,21 @@ module.exports = {
         reservations,
         authorization,
         digitalReservations,
+        deliverySelection,
       ) => {
-        const cart = await SERVICE.DefaultCartOperationService.cartSnapshot({ ...request, cartCode: request.payload.cartCode });
+        const cart = await self.deliveryCart(request);
         const certificatesOnly = !authorization && await self.certificateOnly(request, calculation, digitalReservations);
         if (!authorization && !certificatesOnly) throw new Error('Order consideration is unconfirmed');
-        if (!cart?.storeCode || cart.code !== request.payload.cartCode || cart.ownerId !== request.ownerId ||
-          cart.enterpriseCode !== request.enterpriseCode || cart.tenant !== request.tenant)
-          throw new Error("Order requires its authoritative persisted Cart Store");
+        const pin = placementOrigins.get(request);
+        if (pin?.storeCode !== undefined && pin.storeCode !== cart.storeCode)
+          throw new Error("Checkout Store changed after sales channel admission");
+        const original = await self.retainedOrder(request, cart.storeCode);
+        if (original && !require("node:util").isDeepStrictEqual(self.deliverySelection(original), deliverySelection))
+          throw new Error("Original Order physical delivery changed");
+        const origin = original ? self.retainedPlacementOrigin(original) :
+          pin ? pin.origin : await self.resolvePlacementOrigin(request, cart.storeCode, null);
+        if (pin?.origin && original && !require("node:util").isDeepStrictEqual(pin.origin, origin))
+          throw new Error("Original Order placement origin changed");
         const discount =
           (calculation.decisions && calculation.decisions.discount) || {};
         const correlationId = request.auctionFunds ? authorization?.correlationId : request.correlationId;
@@ -642,6 +1061,8 @@ module.exports = {
           enterpriseCode: request.enterpriseCode || calculation.enterpriseCode,
           ownerId: request.ownerId,
           cartCode: request.payload.cartCode,
+          ...origin,
+          ...self.deliverySelection(deliverySelection),
           status: "PLACED",
           revision: 0,
           idempotencyKey: request.idempotencyKey,
@@ -673,12 +1094,9 @@ module.exports = {
         const serviceAuthData = self.serviceAuthData(request);
         const order = request.auctionFunds
           ? await SERVICE.DefaultCheckoutAuctionService.insert(request, SERVICE.DefaultCommerceOrderService, { ...model, active: true })
-          : await self.save(
-          SERVICE.DefaultCommerceOrderService,
-          request.tenant,
-          model,
-          serviceAuthData,
-        );
+          : original || (origin || deliverySelection
+            ? await self.insertChannelOrder(request, model)
+            : await self.save(SERVICE.DefaultCommerceOrderService, request.tenant, model, serviceAuthData));
         for (const entry of calculation.entries) {
           const entryModel = {
               code: order.code + ":" + entry.code,
@@ -717,54 +1135,41 @@ module.exports = {
         return order;
       },
       capturePayment: async (request, order, authorization) => {
-        if (!self.requiresProviderAuthorization(authorization))
-          return authorization;
-        const policy = CONFIG.get("stripeProvider") || {};
-        const adapter = self.paymentAdapter(authorization);
-        const offlineCapture = SERVICE.DefaultModuleService?.isLocalModuleActive?.("checkoutCore") === true && CONFIG.get("runtimeRole")?.publication === "OPERATIONAL" &&
-          authorization.methodCode === "CARD" && authorization.providerCode === "stripe-sandbox" &&
-          adapter === SERVICE.DefaultStripeSandboxAdapterService && policy.enabled === true &&
-          policy.sandboxOnly === true && policy.liveQualified === false && policy.maturity === "OFFLINE_CONFORMANCE";
-        return SERVICE.DefaultPaymentExecutionService.execute(
-          {
-            tenant: request.tenant,
-            authData: authorization.methodCode === "LOYALTY_REWARD" ? request.authData : self.serviceAuthData(request),
-            authorization: request.authorization || request.httpRequest?.headers?.authorization,
-            enterpriseCode: authorization.methodCode === "LOYALTY_REWARD"
-              ? request.authData?.enterpriseCode || request.authData?.entCode || request.enterpriseCode : request.enterpriseCode,
-            ownerId: request.ownerId,
-            ownerRef: request.ownerRef, actorRef: request.actorRef, participantEnterpriseCode: request.participantEnterpriseCode,
-            ...(request.auctionFunds ? { auctionFunds: request.auctionFunds } : {}),
-            orderCode: order.code,
-            cartCode: order.cartCode || request.payload.cartCode,
-            operation: "CAPTURE",
-            ...(offlineCapture ? { sandboxMode: "LOCAL_SANDBOX_DEMO" } : {}),
-            methodCode: authorization.methodCode,
-            providerCode: authorization.providerCode,
-            providerToken: request.payload.providerToken,
-            providerReference: authorization.providerReference,
-            walletCode:
-              (authorization.evidence && authorization.evidence.walletCode) ||
-              request.payload.walletCode,
-            programCode:
-              (authorization.evidence && authorization.evidence.programCode) ||
-              request.payload.programCode,
-            rewardTypeCode:
-              (authorization.evidence &&
-                authorization.evidence.rewardTypeCode) ||
-              request.payload.rewardTypeCode,
-            amount: authorization.amount,
-            currency: authorization.currency,
-            idempotencyKey: request.idempotencyKey + ":payment:capture",
-            correlationId: request.correlationId,
-          },
-          adapter,
-          self.paymentRepository(
-            request,
-            request.payload.orderCode + ":capture",
-            authorization.methodCode,
-          ),
-        );
+        if (!self.requiresProviderAuthorization(authorization)) return authorization;
+        const original = self.retainedPaymentIntent(request, authorization, "AUTHORIZE");
+        if (authorization.status !== "AUTHORIZED" || order.code !== original.orderCode ||
+            order.cartCode !== undefined && order.cartCode !== original.cartCode)
+          throw self.paymentFailure("ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED");
+        const { methodCode, providerCode, paymentMode, providerReference, amount, currency } = original;
+        const repository = self.paymentRepository(request, request.payload.orderCode + ":capture", methodCode);
+        const idempotencyKey = request.idempotencyKey + ":payment:capture";
+        let captured = await repository.find(request.tenant, idempotencyKey);
+        if (!captured) {
+          const adapter = SERVICE.DefaultPaymentProviderSelectionService.resolveOriginal(methodCode, providerCode, "CAPTURE", original);
+          captured = await SERVICE.DefaultPaymentExecutionService.execute(
+            {
+              ...self.paymentOperationScope(request, methodCode),
+              operation: "CAPTURE", methodCode, providerCode, providerReference, amount, currency,
+              ...(paymentMode ? { paymentMode } : {}),
+              ...(paymentMode === "LOCAL_SANDBOX_DEMO" && methodCode === "CARD" ? { sandboxMode: paymentMode } : {}),
+              ...(request.auctionFunds ? { auctionFunds: request.auctionFunds } : {}),
+              ...self.retainedRewardTerms(methodCode, authorization),
+              providerToken: request.payload.providerToken,
+              idempotencyKey,
+              correlationId: request.correlationId,
+            },
+            adapter,
+            repository,
+          );
+        }
+        if (captured?.status !== "CAPTURED" ||
+            captured.evidence?.providerStatus !== undefined && captured.evidence.providerStatus !== "CAPTURED")
+          throw self.paymentFailure("ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED");
+        const saved = self.retainedPaymentIntent(request, captured, "CAPTURE");
+        if (saved.methodCode !== methodCode || saved.providerCode !== providerCode ||
+            saved.paymentMode !== paymentMode || saved.amount !== amount || saved.currency !== currency)
+          throw self.paymentFailure("ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED");
+        return captured;
       },
       commitPromotions: async (request, calculation, order) => {
         const discount =
@@ -822,6 +1227,10 @@ module.exports = {
           locale: cart.locale }), order, reservations);
       },
       releaseFulfillment: (request, order) => {
+        if (self.deliverySelection(order)) {
+          return SERVICE.DefaultCheckoutBundleRecoveryService.fulfillment(
+            request.auctionFunds ? { ...request, correlationId: order.correlationId } : request, order);
+        }
         const model = {
             code: order.code + ":1",
             tenant: request.tenant,
@@ -849,17 +1258,10 @@ module.exports = {
             )
           : sales,
       complete: async (checkpoint, result) => {
-        if (checkpoint.results.paymentJournalAttempted) await self.paymentDispatchCheckpoint(checkpoint, checkpoint);
-        const cartClosure = await self.closeCart({
-          ...checkpoint,
-          tenant: checkpoint.tenant,
-          ownerId: checkpoint.ownerId,
-          authData: checkpoint.authData,
-          payload: {
-            cartCode: result.order.cartCode,
-            orderCode: result.order.code,
-          },
-        });
+        if (!checkpoint.auctionFunds) checkpoint.cartFinalizationStarted = true;
+        const scope = { ...checkpoint, payload: { cartCode: result.order.cartCode, orderCode: result.order.code } };
+        if (checkpoint.results.paymentJournalAttempted) await self.paymentDispatchCheckpoint(scope, checkpoint);
+        const placementOrigin = self.retainedPlacementOrigin(result.order);
         const model = {
             code: result.order.code,
             tenant: checkpoint.tenant,
@@ -875,6 +1277,8 @@ module.exports = {
               ownerRef: checkpoint.ownerRef, actorRef: checkpoint.actorRef,
               participantEnterpriseCode: checkpoint.participantEnterpriseCode,
               merchantScope: checkpoint.merchantScope,
+              ...(placementOrigin ? { placementOrigin } : {}),
+              ...(checkpoint.deliverySelection ? { deliverySelection: checkpoint.deliverySelection } : {}),
               ...(checkpoint.results.originalAuthorization ? { originalAuthorization: structuredClone(checkpoint.results.originalAuthorization) } : {}),
               completed: checkpoint.completed,
               orderCode: result.order.code,
@@ -899,10 +1303,13 @@ module.exports = {
               digitalDeliveryCodes: (result.digitalDelivery || []).map(
                 (value) => value.code,
               ),
-              cartClosure,
             },
           };
         if (checkpoint.auctionFunds) {
+          const closure = await self.closeCart(scope);
+          if (closure?.cartClosed !== true || closure.cartCode !== result.order.cartCode)
+            throw new Error("Original Cart closure is unconfirmed");
+          model.evidence.cartClosure = closure;
           // Closing the already placed Cart is idempotent; retain its first confirmed receipt on retry.
           const owner = SERVICE.DefaultCheckoutAuctionService;
           const existing = await owner.read(checkpoint, SERVICE.DefaultCheckoutCheckpointService, model.code);
@@ -910,12 +1317,28 @@ module.exports = {
             owner.assertFields(existing, { tenant: model.tenant, enterpriseCode: model.enterpriseCode,
               ownerId: model.ownerId, cartCode: model.cartCode, idempotencyKey: model.idempotencyKey, status: model.status });
             owner.assertFields(existing.evidence, { ownerRef: checkpoint.ownerRef, actorRef: checkpoint.actorRef,
-              orderCode: model.code, completed: checkpoint.completed });
+              orderCode: model.code, completed: checkpoint.completed, placementOrigin: placementOrigin ?? undefined });
             return existing;
           }
           return owner.insert(checkpoint, SERVICE.DefaultCheckoutCheckpointService, { ...model, active: true });
         }
-        return self.persistPlacementCheckpoint(checkpoint, checkpoint, model);
+        const claimDigest = self.cartFinalizationDigest(scope, checkpoint.cartWriteClaim);
+        const prior = checkpoint.results.paymentJournal;
+        const evidence = Object.fromEntries(Object.entries(model.evidence).filter(([, value]) => value !== undefined));
+        const pendingModel = { ...model, status: 'FINALIZING_CART', evidence: { ...evidence, cartFinalization: { version: 1, claimDigest } } };
+        if (prior) {
+          if (['tenant', 'ownerId', 'enterpriseCode', 'cartCode', 'orderCode', 'idempotencyKey'].some(key => prior[key] !== model[key]) ||
+              ['ownerRef', 'actorRef', 'participantEnterpriseCode', 'merchantScope', 'placementOrigin', 'deliverySelection']
+                .some(key => !isDeepStrictEqual(prior.evidence[key], evidence[key])))
+            throw new Error("Original Payment terminal scope changed");
+          pendingModel.code = prior.code;
+          pendingModel.revision = prior.revision + 1;
+          pendingModel.evidence.originalAuthorization = prior.evidence.originalAuthorization;
+          pendingModel.evidence.originalPaymentDispatch = prior.evidence.originalPaymentDispatch;
+        }
+        if (!self.pendingCartFinalization(pendingModel)) throw new Error("Completed Checkout business phases are unconfirmed");
+        const pending = await self.writeCartFinalization(scope, pendingModel, prior);
+        return self.finishCartFinalization(scope, pending);
       },
       notifyCommitted: (request, result) =>
         SERVICE.DefaultDigitalCommerceNotificationService?.request(
@@ -927,6 +1350,8 @@ module.exports = {
         ),
       compensate: async (checkpoint, error, request) => {
         if (checkpoint.results.paymentJournalAttempted) await self.paymentDispatchCheckpoint(request, checkpoint);
+        if (checkpoint.results.paymentCaptureUnconfirmed === true)
+          return self.retainUnconfirmedCapture(request, checkpoint);
         const outcomes = [];
         const bundleUnits = (checkpoint.results.digitalReservation || []).filter(unit =>
           unit.providerOwner === 'digitalCore' && unit.digitalDeliveryType === 'DIGITAL_OWNERSHIP' && unit.manifestCode);
@@ -972,24 +1397,18 @@ module.exports = {
           originalProviderReference: paymentReversalTarget.providerReference || paymentReversalTarget.evidence?.providerReference,
           providerCode: paymentReversalTarget.providerCode || paymentReversalTarget.evidence?.providerCode,
           methodCode: paymentReversalTarget.methodCode || paymentReversalTarget.evidence?.methodCode,
-          amount: paymentReversalTarget.amount || paymentReversalTarget.totalAmount || paymentReversalTarget.evidence?.originalCaptureReceipt?.amount,
-          currency: paymentReversalTarget.currency || paymentReversalTarget.evidence?.originalCaptureReceipt?.currency,
+          amount: paymentReversalTarget.amount || paymentReversalTarget.totalAmount ||
+            paymentReversalTarget.evidence?.paymentIntent?.amount || paymentReversalTarget.evidence?.originalCaptureReceipt?.amount,
+          currency: paymentReversalTarget.currency || paymentReversalTarget.evidence?.paymentIntent?.currency ||
+            paymentReversalTarget.evidence?.originalCaptureReceipt?.currency,
           sandboxMode: paymentReversalTarget.evidence?.sandboxMode, maturity: paymentReversalTarget.evidence?.maturity,
         })) : undefined;
         if (paymentRequired) {
           const owner = SERVICE.DefaultCheckoutCheckpointService;
           if (typeof owner?.get !== "function") throw new Error("Checkout payment recovery read owner is unavailable");
-          let retained = await owner.get({ tenant: checkpoint.tenant, authData: self.serviceAuthData(request || checkpoint),
-            query: { tenant: checkpoint.tenant, code: checkpoint.idempotencyKey, ownerId: checkpoint.ownerId, idempotencyKey: checkpoint.idempotencyKey },
-            options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 3 } });
-          for (let n = 0; n < 8 && !Array.isArray(retained); n++) {
-            if (!retained || retained.error || retained.success === false || retained.acknowledged === false ||
-              (retained.errors && (!Array.isArray(retained.errors) || retained.errors.length)) ||
-              (retained.code !== undefined && (typeof retained.code !== "string" || !/^SUC_/.test(retained.code))))
-              throw new Error("Checkout payment recovery read failed");
-            retained = retained.result !== undefined ? retained.result : retained.data;
-          }
-          if (!Array.isArray(retained) || retained.length > 1) throw new Error("Checkout payment recovery read is unconfirmed");
+          const retained = await self.get(owner, checkpoint.tenant, {
+            code: checkpoint.idempotencyKey, ownerId: checkpoint.ownerId, idempotencyKey: checkpoint.idempotencyKey,
+          }, self.serviceAuthData(request || checkpoint), 1);
           if (retained[0] && !checkpoint.results.paymentJournal) {
             const row = retained[0];
             if (row.tenant !== checkpoint.tenant || row.ownerId !== checkpoint.ownerId || row.code !== checkpoint.idempotencyKey ||
@@ -1077,62 +1496,31 @@ module.exports = {
             if (!request?.payload || request.payload.orderCode !== paymentCompensationIntent.orderCode ||
               request.payload.cartCode !== paymentCompensationIntent.cartCode)
               throw new Error("Original Checkout payment reversal context is unavailable");
-            const authorization =
-              checkpoint.results.authorization || paymentReversalTarget;
+            const original = self.retainedPaymentIntent(request, paymentReversalTarget,
+              reversalOperation === "REFUND" ? "CAPTURE" : "AUTHORIZE");
+            if (paymentReversalTarget.status !== (reversalOperation === "REFUND" ? "CAPTURED" : "AUTHORIZED"))
+              throw new Error("Original Payment reversal evidence is unconfirmed");
+            const { methodCode, providerCode, providerReference, amount, currency, paymentMode } = original;
+            if (reversalOperation === "REFUND" && paymentMode === "LOCAL_SANDBOX_DEMO")
+              throw new Error("Bound offline captures require guarded original-capture refund");
+            const adapter = SERVICE.DefaultPaymentProviderSelectionService.resolveOriginal(methodCode, providerCode, reversalOperation);
             reversal = await SERVICE.DefaultPaymentExecutionService.execute(
               {
-                tenant: checkpoint.tenant,
-                authData: paymentCompensationIntent.methodCode === "LOYALTY_REWARD" ? request.authData : self.serviceAuthData(request),
-                authorization: request.authorization,
-                enterpriseCode: paymentCompensationIntent.methodCode === "LOYALTY_REWARD"
-                  ? request.authData?.enterpriseCode || request.authData?.entCode : checkpoint.enterpriseCode,
-                ownerRef: checkpoint.ownerRef, actorRef: checkpoint.actorRef,
-                participantEnterpriseCode: checkpoint.participantEnterpriseCode,
-                ownerId: checkpoint.ownerId,
-                orderCode: request.payload.orderCode,
-                cartCode: request.payload.cartCode,
+                ...self.paymentOperationScope(request, methodCode),
                 operation: reversalOperation,
-                methodCode: paymentReversalTarget.methodCode,
-                providerCode: paymentReversalTarget.providerCode,
+                methodCode, providerCode, providerReference, amount, currency,
+                ...(paymentMode ? { paymentMode } : {}),
+                ...self.retainedRewardTerms(methodCode, paymentReversalTarget),
                 providerToken: request.payload.providerToken,
-                providerReference: paymentReversalTarget.providerReference,
-                walletCode:
-                  (authorization.evidence &&
-                    authorization.evidence.walletCode) ||
-                  (paymentReversalTarget.evidence &&
-                    paymentReversalTarget.evidence.walletCode) ||
-                  request.payload.walletCode,
-                programCode:
-                  (authorization.evidence &&
-                    authorization.evidence.programCode) ||
-                  (paymentReversalTarget.evidence &&
-                    paymentReversalTarget.evidence.programCode) ||
-                  request.payload.programCode,
-                rewardTypeCode:
-                  (authorization.evidence &&
-                    authorization.evidence.rewardTypeCode) ||
-                  (paymentReversalTarget.evidence &&
-                    paymentReversalTarget.evidence.rewardTypeCode) ||
-                  request.payload.rewardTypeCode,
-                amount: paymentReversalTarget.amount,
-                currency: paymentReversalTarget.currency,
-                idempotencyKey:
-                  checkpoint.idempotencyKey +
-                  ":payment:" +
-                  reversalOperation.toLowerCase(),
+                idempotencyKey: paymentCompensationIntent.idempotencyKey,
                 correlationId: checkpoint.correlationId,
               },
-              self.paymentAdapter(paymentReversalTarget),
-              self.paymentRepository(
-                request,
-                checkpoint.idempotencyKey +
-                  ":" +
-                  reversalOperation.toLowerCase(),
-                paymentReversalTarget.methodCode,
-              ),
+              adapter,
+              self.paymentRepository(request, checkpoint.idempotencyKey + ":" + reversalOperation.toLowerCase(), methodCode),
             );
             for (let n = 0; n < 8; n++) {
-              if (!reversal || reversal.error || reversal.success === false || reversal.acknowledged === false ||
+              if (!reversal || reversal.error || reversal.failed === true || reversal.success === false || reversal.acknowledged === false ||
+                (Object.hasOwn(reversal, "data") && Object.hasOwn(reversal, "result")) ||
                 (reversal.errors && (!Array.isArray(reversal.errors) || reversal.errors.length)) ||
                 (typeof reversal.code === "string" && reversal.code.startsWith("ERR_")) ||
                 ((reversal.result !== undefined || reversal.data !== undefined || !reversal.status) && reversal.code !== undefined &&
@@ -1202,6 +1590,8 @@ module.exports = {
               ownerRef: checkpoint.ownerRef, actorRef: checkpoint.actorRef,
               participantEnterpriseCode: checkpoint.participantEnterpriseCode,
               merchantScope: checkpoint.merchantScope,
+              ...(checkpoint.placementOrigin ? { placementOrigin: checkpoint.placementOrigin } : {}),
+              ...(checkpoint.deliverySelection ? { deliverySelection: checkpoint.deliverySelection } : {}),
               orderCode: request?.payload?.orderCode,
               ...(governedAcquisition ? {
                 couponAcquisitionRecovery: { status: 'READY', orderCode: request.payload.orderCode, cartCode: request.payload.cartCode,
@@ -1235,18 +1625,9 @@ module.exports = {
           return recovery.recoverAcquisitions(scope, retained);
         }
         if (!paymentRequired) return saved;
-        let readback = await SERVICE.DefaultCheckoutCheckpointService.get({
-          tenant: checkpoint.tenant, authData: self.serviceAuthData(request || checkpoint),
-          query: { tenant: checkpoint.tenant, code: checkpoint.idempotencyKey, ownerId: checkpoint.ownerId, idempotencyKey: checkpoint.idempotencyKey },
-          options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 3 },
-        });
-        for (let n = 0; n < 8 && !Array.isArray(readback); n++) {
-          if (!readback || readback.error || readback.success === false || readback.acknowledged === false ||
-            (readback.errors && (!Array.isArray(readback.errors) || readback.errors.length)) ||
-            (readback.code !== undefined && (typeof readback.code !== "string" || !/^SUC_/.test(readback.code))))
-            throw new Error("Checkout payment recovery persistence readback failed");
-          readback = readback.result !== undefined ? readback.result : readback.data;
-        }
+        const readback = await self.get(SERVICE.DefaultCheckoutCheckpointService, checkpoint.tenant, {
+          code: checkpoint.idempotencyKey, ownerId: checkpoint.ownerId, idempotencyKey: checkpoint.idempotencyKey,
+        }, self.serviceAuthData(request || checkpoint), 1);
         const expectedStatus = outcomes.every(value => value.status === "COMPLETED") ? "COMPENSATED" : "COMPENSATION_REQUIRED";
         if (!Array.isArray(readback) || readback.length !== 1 || readback[0].tenant !== checkpoint.tenant ||
           readback[0].ownerId !== checkpoint.ownerId || readback[0].code !== checkpoint.idempotencyKey ||

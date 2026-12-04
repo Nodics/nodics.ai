@@ -13,14 +13,14 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
 ## Module Work Rules
 
 - Durable properties follow [the persistence guide](llm/examples/durable-property-activation.md):
-  explicit deployment opt-in, generated exact-revision storage, atomic embedded
+  durable by default on the active governance owner, generated exact-revision storage, atomic embedded
   audit, array replacement, fail-closed restoration and no uncertain replay.
   Do not enable direct in-memory rollback when durable mode is selected.
 

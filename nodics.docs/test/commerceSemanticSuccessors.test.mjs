@@ -9,12 +9,14 @@
 
  */
 /**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
  * @module nodics.docs/test/commerceSemanticSuccessors
  * @description Verifies cross-owner editorial successors, frozen history and qualified source claims.
  * @owner nodics.docs
  * @layer test
  */
 import test from 'node:test';
+import { exactMember } from './fixtures/releaseZeroLibraryReview/history.mjs';
 import { validateFrameworkSourceEvidence } from '../scripts/source-reference-evidence.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -74,9 +76,9 @@ for (const owner of owners) {
             assert.equal(selected.releaseChecksum, recorded.reconciliation.committedChecksum);
         } else assert.equal(selected.releaseChecksum, fixture.successorChecksum);
         for (const [file, hash] of Object.entries(fixture.section.generatedHashes))
-            assert.equal(contract.sha256(fs.readFileSync(historicalFile(file))), hash, file);
+            assert.equal(contract.sha256(exactMember(historicalFile(file), hash)), hash, file);
         for (const [file, hash] of Object.entries(selected.generatedHashes))
-            assert.equal(contract.sha256(fs.readFileSync(path.join(historyRoot, 'data', file))), hash, file);
+            assert.equal(contract.sha256(exactMember(path.join(historyRoot, 'data', file), hash)), hash, file);
         assert.equal(selected.releaseChecksum, contract.releaseChecksum(selected.generatedHashes));
         for (const [file, hash] of Object.entries(active.generatedHashes))
             assert.equal(contract.sha256(fs.readFileSync(path.join(ownerRoot, 'data', file))), hash, file);

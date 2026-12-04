@@ -12,7 +12,7 @@
 /**
  * @module commsApi/utils/utils
  * @description Declares the module's utility extension registry without adding defaults.
- * @layer utils
+ * @layer module
  * @owner commsApi
  * @override Later layers may contribute values through the standard module merge.
  */

@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeAdministrativeSecurityService
- * @description Validates human/service separation, tenant isolation, refresh throttling, idempotency, and bounded state.
+ * @description Validates human/service separation, tenant isolation, refresh throttling, idempotency, and
+ *   bounded state.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 let policy = { rejectServiceTokens: true, requirePrincipal: true, refreshWindowMs: 60000,
@@ -36,6 +38,12 @@ async function run() {
     assert.throws(() => service.validate({ tenant: 'tenant-a', authData: { tokenType: 'access', tenant: 'tenant-b', principalId: 'admin' } }));
     assert.throws(() => service.validate({ tenant: 'tenant-a', authData: { tokenType: 'access', tenant: 'tenant-a' } }));
     assert.strictEqual(service.getAuditContext(request('admin')).correlationId, 'correlation-1');
+    const firstTenant = request('review:operator', 'cross');
+    const secondTenant = request('operator', 'cross');
+    secondTenant.tenant += ':review'; secondTenant.authData.tenant = secondTenant.tenant;
+    assert.equal(await service.executeRefresh(firstTenant, 'cms', async () => 'first'), 'first');
+    assert.equal(await service.executeRefresh(secondTenant, 'cms', async () => 'second'), 'second');
+    assert.throws(() => service.executeRefresh(request('admin', 'x'.repeat(257)), 'cms', async () => false), /ERR_BOF_00000/);
     let executions = 0;
     let first = await service.executeRefresh(request('admin', 'same'), 'cms', async () => ({ executions: ++executions }));
     let replay = await service.executeRefresh(request('admin', 'same'), 'cms', async () => ({ executions: ++executions }));

@@ -33,7 +33,7 @@ Workflow changes must preserve source-of-truth definitions, validation, auditabi
 - workflow error handling;
 - local and remote workflow initialization through `DefaultWorkflowService`.
 
-Business workflow belongs here when it is stateful, lifecycle-driven, and coordinated through workflow definitions. Generic ordered execution without workflow state belongs in `nPipeline`.
+The Process Workflow module owns stateful business workflow definitions and commands. This bridge connects their lifecycle to schema records. `nPipeline` owns ordered technical execution.
 
 ## Runtime Flow
 
@@ -41,11 +41,15 @@ Business workflow belongs here when it is stateful, lifecycle-driven, and coordi
 2. Interceptors assign default lifecycle events for workflow-to-schema mappings.
 3. A carrier/action event triggers the configured workflow listener.
 4. The listener starts the matching workflow lifecycle pipeline.
-5. The lifecycle pipeline prepares schema/search context, mutates carrier/item state, and updates schema or search data.
+5. The lifecycle pipeline updates the bound schema records for the event tenant. If the carrier supplies a list of heads or actions, it replaces that list on each item. Omitted lists and item-owned workflow fields are preserved. A partial or failed Database bulk save returns a workflow error with the item failures. The base search preparation reports that search projection is unavailable. A lifecycle event alone cannot update an index.
 6. The event layer records or dispatches lifecycle transitions.
 7. Project modules can layer additional workflow definitions, actions, channels, and handlers.
 
-If the workflow module is active locally, workflow items are initialized in-process. Otherwise `DefaultWorkflowService` builds a governed module request and uses the internal auth token for the target tenant.
+Persisted mappings may omit the source builders or carrier code strategy. The Workflow module supplies its effective builders and strategy parameters at publication. The default carrier uses the source item code. Time-grouped carriers use one local instant and preserve the existing month, delimiter, prefix and postfix conventions.
+
+A deployment that uses the legacy schema association bridge supplies a compatible `initiateWorkflow` event consumer and either a local `initializeWorkflows` implementation or the remote `PUT /item/init` API. The shipped Process Workflow module handles its own governed commands. Qualify the bridge receiver before enabling a legacy mapping.
+
+Workflow initialization requires the tenant’s internal credential and the selected OPERATIONAL authority. The service calls the local implementation when this runtime owns that authority and has the workflow module active. For another authority it sends the request through the module service over HTTPS.
 
 Local and remote paths must preserve the same tenant, authentication,
 correlation, schema, event, and failure contract. Remote dispatch is a transport
@@ -122,4 +126,9 @@ exact API. Cohosting or renaming a server does not authorize imports, alter sign
 identity or migrate workflow/schema association records. Source-only bridge and
 routing tests are offline; they do not qualify runtime workflow installation.
 
-Documentation provenance release 0.0.2 preserves article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](data/manifest.json) selects it; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The [Workflow and BPM guide](data/docs-v001/records/documentation/bpmDocumentationRelease007ComponentData.js) describes selection of approved actions and the Staged CMS callback. The optional BPM pack and the full library select the same reviewed `documentation@0.0.0` section and shared Foundation release. Earlier reviewed compositions are preserved in the owner’s historical fixtures. See the [module manifest](data/manifest.json).
+
+When a Workflow association names a module, its schema must belong to that
+active module and define a code field. An omitted owner resolves only when
+one active module owns the schema. Source-builder defaults and carrier release
+settings follow the association or event tenant.

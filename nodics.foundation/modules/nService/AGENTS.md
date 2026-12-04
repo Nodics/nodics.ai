@@ -4,7 +4,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -36,14 +36,14 @@ and the existing tenant preparation lock; never infer readiness from an active
 marker, trust header placement, enable remote events or retry a business command.
 See the live preparation section of `llm/contracts/README.md`.
 
-Public business-enterprise placement may opt into `enterpriseResolution.runtimeLookup.enabled`.
-Use the retained, independently verified runtime token through the fixed Profile
-resolver, preserving its signed enterprise/header and sending only the selected
-business code. Profile's default-off exact deployment allowlist and canonical
-Enterprise/Tenant placement decide the binding. Never forward the public
-caller's token, synthesize claims or fall back to a foreign bootstrap lookup.
-Default runtime enterprise inventory remains strict and unchanged. See the
-runtime enterprise placement section in `llm/contracts/README.md`.
+Resolve Enterprise placement through the Operational Profile owner. A locally
+owned Profile uses its existing in-process Enterprise service. Peers use the
+retained, independently verified runtime token and HTTPS through the typed module
+target. Preserve the signed enterprise in both context and header. Put a foreign
+business code only in the fixed resolver payload. Profile requires the exact
+persisted deployment approval and resolves the tenant from its Enterprise
+record. Keep startup inventory on its separate authority. See the runtime
+enterprise placement section in `llm/contracts/README.md`.
 
 Inventory diagnostics use fixed credential/private-context/inventory stage names
 only; never expose upstream exceptions or payloads. Logger failures must preserve
@@ -83,9 +83,14 @@ The selected remote endpoint or registry owner remains mandatory; removing the
 option restores ordinary local dispatch. Active source is not proof of local
 service ownership. See `test/moduleInvocationContract.test.js`.
 
-Keep common authority contexts bounded to explicitly selected modules; schema overrides and Profile-issued scopes remain authoritative. See the local contract.
+Derive common authority contexts from installed owner family metadata and the
+current publication context. Bound group participation to active direct
+required members. For a shared placement, resolve a unique active family using
+its named participants and allowed publication contexts. Retain explicit
+deployment selections, direct exclusions, schema overrides and Profile-issued
+scopes. See the local contract.
 
-A registry lease endpoint already names its canonical module API path and is preserved, including a prefix different from the logical module name. An origin-only endpoint uses the existing discovered package prefix or module name. Credentials, logical ownership and target-authority filtering remain unchanged.
+A registry lease endpoint supplies its canonical module API path, including a prefix different from the logical module name. An origin-only endpoint uses the existing discovered package prefix or module name. Verified calls use the selected registry HTTPS address or the existing static secure port. Calling capabilities enforce required HTTPS directly. Keep certificate verification, receiver admission and redirect refusal active. See [verified module transport](llm/contracts/module-topology-and-transport-contract.md#verified-module-transport).
 
 Inherit authentication policy and bind deployment credentials through the existing
 nAuth/nService contract. Keep provisioning proof separate from retained runtime
@@ -133,5 +138,13 @@ proof in the requested tenant and enterprise. nConfig derives exact placement
 and active/remote module scope from installed topology. Keep named permissions,
 empty JWT groups, security stamps, namespace pins and domain caller checks.
 The signed assignmentCode is a stable placement identifier for existing caller
-pins. Startup and renewal do not consult per-runtime assignment rows. Profile
-Init includes admin, apiAdmin and the existing authority-tenant guest Customer.
+pins. Profile checks the current bound deployment assignment when issuing or
+renewing a credential for a provisioned dedicated namespace. Ordinary placement
+and active module membership confer no additional permissions. Profile Init includes admin, apiAdmin and the existing authority-tenant guest Customer.
+
+Activation data uses capability-owned logical receiver defaults and the existing
+canonical nConfig assignments. Keep explicit deployment overrides, source-local
+defaults and required/USER/ACTIVATION policy separate. Unresolved cross-owner
+placement stays unresolved and cannot become a BackOffice-local import. See
+[Optional release projection](llm/contracts/README.md#optional-release-projection)
+and test/activationDataRouting.test.js.

@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nData/dataCore/src/router/appConfig
- * @description Defines nData route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for dataCore HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nData
+ * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation pages. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationPageData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Generated Nodics framework documentation pages. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsPageacceleratorsAgoraIndustryTemplates",

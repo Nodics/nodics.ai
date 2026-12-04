@@ -12,8 +12,9 @@
 /**
  * @module digitalCore/test/digitalOwnershipDocumentationContract
  * @description Prevents retained one-asset documentation from promising retired eWaste refunds.
- * @owner digitalCore
  * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');

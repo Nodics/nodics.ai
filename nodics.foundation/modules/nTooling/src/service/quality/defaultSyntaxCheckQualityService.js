@@ -16,7 +16,7 @@ const { spawnSync } = require('child_process');
 /**
  * @module nTooling/service/quality/defaultSyntaxCheckQualityService
  * @description Provides the framework-root syntax gate used by the basic Nodics test suite without loading runtime modules or executing application code.
- * @layer tooling-quality
+ * @layer service
  * @owner nTooling
  * @override Later tooling modules may replace individual exported methods to alter file discovery, exclusions, or syntax command behavior while preserving the `check:syntax` command contract.
  */

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nOtp/config/properties
  * @description Defines default nOtp configuration used during module startup and layering.
  * @layer config
- * @owner nOtp
+ * @owner otp
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -22,7 +22,7 @@ module.exports = {
         OTP: {
             rangeStart: 1000,
             rangeEnd: 9000,
-            validUpTo: 300, //this value is in secound
+            validUpTo: 300, // seconds
             attemptLimit: 5,
             tokenHandler: 'DefaultOtpHandlerService'
         }

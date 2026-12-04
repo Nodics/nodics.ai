@@ -11,15 +11,19 @@
 
 /**
  * @module nPublish/router/routers
- * @description Reserved route definition contribution for publish/version promotion APIs.
+ * @description Declares publication delivery policy, setup observation, approval, activation and operational recovery routes.
  * @layer router
- * @owner nPublish
+ * @owner publish
  * @override Project modules may add later routes for customer publishing capabilities.
  */
 
 
 module.exports = {
     publish: {
+        publicationDeliveryPolicy: {
+            deliveryPolicyRead: { secured: true, accessGroups: ['platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/delivery-policies/:ownerModule', method: 'GET', controller: 'DefaultPublicationLifecycleController', operation: 'deliveryPolicyRead' },
+            deliveryPolicyConfirm: { secured: true, accessGroups: ['platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/delivery-policies/:ownerModule/confirm', method: 'POST', controller: 'DefaultPublicationLifecycleController', operation: 'deliveryPolicyConfirm' },
+        },
         publicationLifecycle: {
             setupStatus: { secured: true, accessGroups: ['runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup'], permission: 'publish.lifecycle.view', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', key: '/publications/setup/status', method: 'POST', controller: 'DefaultPublicationLifecycleController', operation: 'setupStatus' },
             setupObserve: { secured: true, accessGroups: ['serviceAccountUserGroup'], permission: 'publish.setup.observe', authTokenTypes: ['service'], apiExposure: 'publicationLifecycle', key: '/publications/setup/observe', method: 'POST', controller: 'DefaultPublicationLifecycleController', operation: 'setupObserve' },

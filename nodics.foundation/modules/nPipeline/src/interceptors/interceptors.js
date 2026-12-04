@@ -15,7 +15,7 @@
  * module currently ships no active interceptors, but this file preserves the
  * layered configuration location for pipeline persistence or governance hooks.
  * @layer interceptor
- * @owner nPipeline
+ * @owner pipeline
  * @override Project modules may add pipeline schema interceptors here without
  * changing the core pipeline executor.
  */

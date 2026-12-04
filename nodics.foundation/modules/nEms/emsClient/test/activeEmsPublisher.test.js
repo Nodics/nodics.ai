@@ -16,7 +16,7 @@ const path = require('path');
  * @module nodics.foundation/modules/nEms/emsClient/test/activeEmsPublisher.test
  * @description Runs a guarded EMS publisher smoke test against the active local server configuration and configured provider.
  * @layer test
- * @owner nEms
+ * @owner emsClient
  * @override Provider modules may add live EMS checks for their own adapters while preserving this active publisher smoke contract.
  */
 

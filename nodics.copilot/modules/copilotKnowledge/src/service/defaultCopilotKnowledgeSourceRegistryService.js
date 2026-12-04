@@ -32,17 +32,23 @@ module.exports = {
     },
     /** Checks that a registered path remains repository-relative. @param {string} value Path or bounded glob. @returns {boolean} Valid state. */
     validRelativePath: function (value) {
-        const candidate = String(value || '').replace(/\\/gu, '/');
-        return Boolean(candidate) && !candidate.startsWith('/') && !candidate.includes('\0') && !candidate.split('/').includes('..');
+        if (typeof value !== 'string') return false;
+        const candidate = value.replace(/\\/gu, '/');
+        return Boolean(candidate.trim()) && !/^[a-z]:/iu.test(candidate) && !candidate.startsWith('/') && !candidate.includes('\0') && !candidate.split('/').includes('..');
     },
     /** Normalizes and validates one source definition. @param {Object} source Raw source definition. @param {Object} configuration Registry configuration. @param {Object} policyService Policy service. @returns {Object} Immutable definition. */
     normalize: function (source, configuration, policyService) {
         const input = this.expandDefinition(source, configuration);
-        const classifications = (configuration || {}).allowedClassifications || ['PUBLIC', 'CUSTOMER', 'INTERNAL', 'RESTRICTED'];
+        const defaults = require('../../config/properties').copilot.knowledge.sourceRegistry;
+        const classifications = configuration?.allowedClassifications === undefined
+            ? defaults.allowedClassifications : configuration.allowedClassifications;
+        if (!Array.isArray(classifications) || !classifications.length ||
+            classifications.some(value => !defaults.allowedClassifications.includes(value)))
+            throw new Error('COPILOT_KNOWLEDGE_SOURCE_INVALID');
         const classification = String(input.classification || '').toUpperCase();
         const sourceType = String(input.sourceType || '').toUpperCase();
-        const paths = Array.isArray(input.paths) ? input.paths.map(String).filter(Boolean) : [];
-        const excludedPaths = Array.isArray(input.excludedPaths) ? input.excludedPaths.map(String).filter(Boolean) : [];
+        const paths = Array.isArray(input.paths) ? input.paths.slice() : [];
+        const excludedPaths = Array.isArray(input.excludedPaths) ? input.excludedPaths.slice() : [];
         const allowedExtensions = Array.isArray(input.allowedExtensions) ? input.allowedExtensions.map(value => String(value).toLowerCase()) : [];
         const limits = input.limits || {};
         if (!input.code || !/^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$/u.test(String(input.code)) || !input.repository || !input.project || !input.module || !input.owner || !input.version || !sourceType || !classifications.includes(classification) || !paths.length || paths.some(value => !this.validRelativePath(value))) throw new Error('COPILOT_KNOWLEDGE_SOURCE_INVALID');
@@ -50,7 +56,11 @@ module.exports = {
         if (allowedExtensions.some(value => !/^\.[a-z0-9]+$/u.test(value))) throw new Error('COPILOT_KNOWLEDGE_SOURCE_EXTENSION_INVALID');
         if (['maximumFiles', 'maximumFileBytes', 'maximumSourceBytes'].some(key => limits[key] !== undefined && (!Number.isInteger(Number(limits[key])) || Number(limits[key]) < 1))) throw new Error('COPILOT_KNOWLEDGE_SOURCE_LIMIT_INVALID');
         const minimum = ((configuration || {}).minimumClassificationByType || {})[sourceType];
-        if (minimum === undefined || this.classificationRank(classification) < this.classificationRank(minimum)) throw new Error('COPILOT_KNOWLEDGE_SOURCE_CLASSIFICATION_TOO_WEAK');
+        const floor = defaults.minimumClassificationByType[sourceType];
+        if (!defaults.allowedClassifications.includes(minimum) ||
+            (floor !== undefined && this.classificationRank(minimum) < this.classificationRank(floor)) ||
+            this.classificationRank(classification) < this.classificationRank(minimum))
+            throw new Error('COPILOT_KNOWLEDGE_SOURCE_CLASSIFICATION_TOO_WEAK');
         if (!Array.isArray(input.allowedChannels) || !input.allowedChannels.length) throw new Error('COPILOT_KNOWLEDGE_SOURCE_CHANNEL_SCOPE_REQUIRED');
         if (classification === 'PUBLIC' && (sourceType !== 'PUBLISHED_DOCUMENTATION' || input.public !== true || String(input.lifecycle).toUpperCase() !== 'ONLINE')) throw new Error('COPILOT_PUBLIC_SOURCE_NOT_PUBLISHED');
         if (sourceType === 'CUSTOMER_PROJECT' && (!Array.isArray(input.customerProjectScopes) || !input.customerProjectScopes.length)) throw new Error('COPILOT_CUSTOMER_PROJECT_SCOPE_REQUIRED');

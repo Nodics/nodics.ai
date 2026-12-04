@@ -9,7 +9,13 @@
 
  */
 
-/** @module bidding/config/properties.js @description Defines deployment-owned bidding eligibility and exact negotiation policy. @layer config @owner bidding */
+/**
+ * @module bidding/config/properties.js
+ * @description Defines deployment-owned bidding eligibility and exact negotiation policy.
+ * @layer config
+ * @owner bidding
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The bidding defaults remain the base.
+ */
 module.exports = {
   tooling: {
     commands: {
@@ -29,10 +35,9 @@ module.exports = {
       AUCTION_WINNER_PENDING: "DefaultBiddingAuctionNotificationService",
       AUCTION_UNSOLD: "DefaultBiddingAuctionNotificationService",
     } },
-    templateResources: { modules: { bidding: true } },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       bidding: {
         serviceNames: {
@@ -44,7 +49,6 @@ module.exports = {
   },
 
   bidding: {
-    enabled: false,
     policyVersion: "bid-v2",
     holdTiming: "CHECKOUT_AFTER_ACCEPTANCE",
     validitySeconds: 86400,
@@ -55,7 +59,7 @@ module.exports = {
     offerService: "DefaultBiddingOfferService",
     locale: "en",
     orderCodePrefix: "BID_ORDER_",
-    profileTransport: { moduleName: "profile", connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" },
+    profileTransport: { moduleName: "profile", targetAuthority: { publication: "OPERATIONAL" },
       apiVersion: "v0", timeoutMs: 10000, maxAttempts: 1, followRedirects: false, rejectUnauthorized: true },
     acceptance: { requestTimeoutMs: 30000, maximumDuePages: 100, deadlineSafetyMs: 25 },
     auction: {
@@ -65,13 +69,11 @@ module.exports = {
       maximumCommands: 10000,
       duePageSize: 100,
       scheduler: { enabled: false, startNode: "DefaultBiddingCloseService.sweep", maximumPages: 10,
-        target: { moduleName: "bidding", connectionName: "commerce", targetAuthority: { publication: "OPERATIONAL" },
+        target: { moduleName: "bidding", targetAuthority: { publication: "OPERATIONAL" },
           apiVersion: "v0", timeoutMs: 60000, maxAttempts: 1 } },
       notifications: {
         enabled: false, qualified: false, maximumRecipients: 100, maximumEventsPerRun: 50, timeoutMs: 15000,
         allowInsecureLoopback: false, locale: "en",
-        profileConnectionName: "profile", communicationConnectionName: "engagement",
-        biddingConnectionName: "commerce",
         templates: { SELECTED: "bidding.auction.selected", CANCELLED: "bidding.auction.cancelled", UNSOLD: "bidding.auction.unsold",
           UNSELECTED_RELEASED: "bidding.auction.unselectedReleased", WINNER_PENDING: "bidding.auction.winnerPending" },
       },
@@ -81,7 +83,6 @@ module.exports = {
       listingService: "DefaultDigitalCommerceAuctionService",
       loyaltyTarget: {
         moduleName: "loyaltyApi",
-        connectionName: "loyaltyServer",
         targetAuthority: { publication: "OPERATIONAL" },
         apiVersion: "v0",
         timeoutMs: 10000,
@@ -108,10 +109,37 @@ module.exports = {
     },
   },
 
-  apiExposure: {
-    categories: {
-      commerceCustomer: {
-        enabled: true,
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      bidding: {
+        "bidding:permissionCatalogue": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "bidding:participantTransactionAccess": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      installers: { BIDDING_AUCTION_STORE_POLICY: "DefaultBiddingStorePolicyService" },
+      contributionDefaults: {
+        bidding: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "participantTransactionAccess"
+            ]
+          },
+        },
       },
     },
   },

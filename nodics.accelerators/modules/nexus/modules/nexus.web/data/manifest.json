@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "sample",
       "sourceRoot": "sample-v001",
-      "version": "0.0.5",
+      "version": "0.0.8",
       "displayName": "Nexus Corporate Site",
       "description": "Nexus corporate Site and page composition source",
       "owningDomain": "nexus.wcms",
@@ -22,19 +22,19 @@
       "initialPublicationPolicy": "ADMIN_INITIATED",
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "files": {
-        "sample-v001/content/headers/wcms/nexusCorporateContentHeader.js": "a37681b5787e98614c5ff8cc5563676b4b557eef83ea02b1ab6d63fffdd2ad95",
-        "sample-v001/content/records/wcms/corporate/nexusCatalogData.js": "99682125076c6e0a417ff3f2e6c9756e2e1ea1198e88676e71bba6cfd2fa224a",
-        "sample-v001/content/records/wcms/corporate/nexusComponentData.js": "fac5e24dae3c0d61b4e0d51f7b2e178450f7b8177113132390aef32dfa457617",
-        "sample-v001/content/records/wcms/corporate/nexusComponentTypeGroupData.js": "11b37149dce99c136f5b7c2fa094d077ddf808adeee87ae54bd30ebeb17bee14",
-        "sample-v001/content/records/wcms/corporate/nexusNavigationData.js": "f62bebc512cedce91d8a7bd2fd15b90b92ea0bbf27a30d29ba7d5cacca23be6b",
-        "sample-v001/content/records/wcms/corporate/nexusPageData.js": "3fb399ab539fe06db737b1b5349575bb81561eaa6ff8191744e67bbf634632dc",
+        "sample-v001/content/headers/wcms/nexusCorporateContentHeader.js": "c0a789238382804060688554fc1053cbff085947b6efa6fc0fc769f9ec81838b",
+        "sample-v001/content/records/wcms/corporate/nexusCatalogData.js": "a8957c75b1c248c7270b0cf9a7741e23d89fde0fb124da60556f042455172883",
+        "sample-v001/content/records/wcms/corporate/nexusComponentData.js": "09f6f9ed15ae0860c2e7460f9294f61e5f80acf41cda26c87df98034d2c3838b",
+        "sample-v001/content/records/wcms/corporate/nexusComponentTypeGroupData.js": "182a03bd15475796a321c0c7fb19c6d45084e6ed68a2404ba8929aad6463a5dc",
+        "sample-v001/content/records/wcms/corporate/nexusNavigationData.js": "d557637aa8d6f67d10f446f957c4037ef8a5035145038454e4fe992eee71d4fb",
+        "sample-v001/content/records/wcms/corporate/nexusPageData.js": "c252820a3bac26eaa037e0603c345863a09742a36be3dbd4d3664ffcf6b3f2ba",
         "sample-v001/content/records/wcms/corporate/nexusRendererData.js": "b8e33dec83db28699d9efd162a912b0ef03aef48587518db614560f27729040f",
-        "sample-v001/content/records/wcms/corporate/nexusRouteData.js": "122df5620a47114f558db45f3d1b5fc0850e6dc4129b856b7d644c6e9e0e5e9a",
-        "sample-v001/content/records/wcms/corporate/nexusSiteData.js": "5b5dbea0f2bc641ec2302f71f4c846ed934e43d682c60a5166010d480cc4fb35",
-        "sample-v001/content/records/wcms/corporate/nexusSlotData.js": "f7f55233f437e9a841fead78d727ec73c0991b8ade6a595095ff7e7af0a29d71",
-        "sample-v001/content/records/wcms/corporate/nexusTemplateData.js": "b7ce40423ca57cb77920105421b8671df93ab81443afeee36995bd3f36beabee",
+        "sample-v001/content/records/wcms/corporate/nexusRouteData.js": "551b20c328b8c898c3800f6523a5be37f7df4d2391dc5f6f35445eb6d9a36e8e",
+        "sample-v001/content/records/wcms/corporate/nexusSiteData.js": "72e2b3ac0109a0c05b868b2798c3cf355c6d4cde481788c43b9670b94f61d4ba",
+        "sample-v001/content/records/wcms/corporate/nexusSlotData.js": "5194a2c01cddbc34713465d6bbe4d092cd2ff7f8dfe62d8de140d0836c7f74c8",
+        "sample-v001/content/records/wcms/corporate/nexusTemplateData.js": "d92352c05ec39119f4618fd5898393ef6406edadbfb2d677d07679950e8c7742",
         "sample-v001/content/records/wcms/corporate/010_nexusTypeCodeData.js": "39f8924678afa86a4614b2856cb9c59c5117cfd209ddb1badde54197ccb50f33",
-        "sample-v001/content/records/wcms/corporate/nexusComponentLocalizationData.js": "a5d74a369baaf963a24fc3ff75ae7fb5ce6f231e6b998a69222548f61c870330"
+        "sample-v001/content/records/wcms/corporate/nexusComponentLocalizationData.js": "9670631d405742d107f978f45188e901e176b515a75684a97fefcdf220dfeb94"
       },
       "selectionPolicy": "EXPLICIT"
     },
@@ -42,7 +42,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "sample",
       "sourceRoot": "sample-v001",
-      "version": "0.0.2",
+      "version": "0.0.5",
       "displayName": "Nexus Editorial Source",
       "description": "Local Nexus Editorial authoring source without Online projections",
       "owningDomain": "nexus.editorial",
@@ -58,12 +58,12 @@
       "initialPublicationPolicy": "ADMIN_INITIATED",
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "files": {
-        "sample-v001/content/headers/editorial/nexusEditorialSampleDataHeader.js": "21324874c0f8a7c75122e20b4243449ee9b659f3f0ce966af4121e01d254042e",
-        "sample-v001/content/records/editorial/nexusEditorialArticleData.js": "e4d8829d91c8a27ce1cb02f3dad6c5ae6046c944e8ee1f2519a6cae4da800c14",
-        "sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData.js": "7a57da0f213942fef2eebda2f2901b4b5aa101f59d6a44b667044f7879385e96",
-        "sample-v001/content/records/editorial/nexusEditorialArticleTaxonomyData.js": "d3663de4d72d2236a129e11d450fa44fe1136057be499a87c62988599cee12a8",
-        "sample-v001/content/records/editorial/nexusEditorialAuthorData.js": "9c8c7b59851fc248146d754af442cef7ba935245569dab0f78a09d0e145ceb18",
-        "sample-v001/content/records/editorial/nexusEditorialTaxonomyTermData.js": "ae4da76968416126f5374ea38824e2ae0bda98bc16e6a2c89789b696fbfb697a"
+        "sample-v001/content/headers/editorial/nexusEditorialSampleDataHeader.js": "dead65d8fae1f2e4b2e5d9bef9e0c50dba84b34c8a931eea9a6f935ac2894bca",
+        "sample-v001/content/records/editorial/nexusEditorialArticleData.js": "ff51cbf2866dee0555ca0bb1d71e225d648095626b213b19d83ae6745ec245b6",
+        "sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData.js": "c52e5e0f49180bbe321de7c0895820602c9718bdb4c625fbc34f609c8a401d60",
+        "sample-v001/content/records/editorial/nexusEditorialArticleTaxonomyData.js": "fab5f35c4e89950c6011e05a4f47c74c7c4dabb8cf31a4cda2ca79da3ba72e74",
+        "sample-v001/content/records/editorial/nexusEditorialAuthorData.js": "95d57679fd496b7482a749f693c8dbca1ff2f3060c25e6bcace8320928a7959a",
+        "sample-v001/content/records/editorial/nexusEditorialTaxonomyTermData.js": "e1f37077564ac9c1591d42f926d410dc56ad3ae52312685938b9250bb64b7f04"
       },
       "selectionPolicy": "EXPLICIT"
     },
@@ -71,7 +71,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "sample",
       "sourceRoot": "sample-v001",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Nexus Engagement Operational Data",
       "description": "Local versioned Engagement form definitions and sanitized testimonial projections",
       "owningDomain": "nexus.engagement",
@@ -87,17 +87,17 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "sample-v001/content/headers/engagement/nexusExperienceConfigurationHeader.js": "8cf207eeccd5dfad3b3c4f3929f061fc733cefac3b142438c9356afdc618e282",
-        "sample-v001/content/records/engagement/nexusContactFormDefinitionData.js": "569098fce6666a37d56345e52ef9a35182472fa5a2031281ab9e67a1223c2148",
-        "sample-v001/content/records/engagement/nexusContactFormVersionData.js": "83827670b3ce283c2a3e39a79110897452ee05f5f9281a1cb835ed9271a20a85",
-        "sample-v001/content/records/engagement/nexusTestimonialProjectionData.js": "edbbe33251bb3ee8c6438f01238d5d1c2d192f6afd7af3f7b64347cf936e9fe9"
+        "sample-v001/content/headers/engagement/nexusExperienceConfigurationHeader.js": "a697bd944bca2276bdd0035ce7ae3e95a35ecf07edeba3713214e953d3c9082a",
+        "sample-v001/content/records/engagement/nexusContactFormDefinitionData.js": "f86fded7be06073572af9ca594724b8bbd73f08e35a13ce857be55e86999fa2f",
+        "sample-v001/content/records/engagement/nexusContactFormVersionData.js": "5330dc1abe8d242b6fe866378b5e6573ef48c79a835c566121eafb3ef4adc84b",
+        "sample-v001/content/records/engagement/nexusTestimonialProjectionData.js": "88a4079af8002d93e762728aac6fb8e97e80a6a2416f6eb88fc3c9c432bb3249"
       }
     },
     "nexusCorporateMediaReferences": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
       "sourceRoot": "sample-v001",
-      "version": "0.0.2",
+      "version": "0.0.8",
       "displayName": "Nexus Corporate Media References",
       "description": "Nexus corporate media reference records for backend-owned CMS and Editorial media delivery",
       "owningDomain": "nexus.media",
@@ -113,7 +113,7 @@
       "initialPublicationPolicy": "ADMIN_INITIATED",
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "files": {
-        "sample-v001/content/assets/nexus-cms-media/assetManifest.js": "5ab1f364e1a3dc5b953c6ee7d0ef4d8781d1ace35c36c47c7abf3e31c68b094a",
+        "sample-v001/content/assets/nexus-cms-media/assetManifest.js": "7f1f4e77b2b144f220dc722dcb82aeae41d121d8878bca9b475ccdcddad85749",
         "sample-v001/content/assets/nexus-cms-media/files/nexusBlogAxisOperations.png": "4329ba0ef6ef42eb7726d2b5b12ed0be9cd449380c0401ff008107cc8e6fb019",
         "sample-v001/content/assets/nexus-cms-media/files/nexusBlogCustomerEngagement.png": "124fdb3c40c1b3e399276f465abe62732a9d3f7d3f081db9d96b3d27f938946e",
         "sample-v001/content/assets/nexus-cms-media/files/nexusBlogEditorialPublication.png": "7db5044d450d3010f3a0b40ebc3a600d46b248d1c04ec7e8b7f27d6954fe9abc",
@@ -138,16 +138,10 @@
         "sample-v001/content/assets/nexus-cms-media/files/nodicsProductOperatingModel.png": "aed476d83bc9c2587495451f7ea7c3c3e86ec60df3d472300285356a7e07dd83",
         "sample-v001/content/assets/nexus-cms-media/files/nodicsSecureHero.png": "c24d18f224dc1b408278c347888779861476e720e55139367b7ff8701f9cccc5",
         "sample-v001/content/assets/nexus-cms-media/files/oxaviaHeroTwo.jpg": "730b287a38999e9048e9526c9363bd9135e51a21944885a9c2ec7c21f94a76c9",
-        "sample-v001/content/headers/media/nexusMediaReferenceHeader.js": "db5c6f1551dd4e5bb17702fdaddec94fb0e54a1eab8e58cbd3bcfd3323e046f9",
-        "sample-v001/content/records/media/nexusComponentMediaData.js": "ed784f8c8568529c21475fb8cfefa641fa5b4ea3efabad37f01ea4d1346d7374",
+        "sample-v001/content/headers/media/nexusMediaReferenceHeader.js": "4bfe71bd2d844b2d381d0e7c7556e780f753049dff0f130813877a9d98982391",
+        "sample-v001/content/records/media/nexusComponentMediaData.js": "9489a99573ed7422efec3cef3577d6418ebdf9ab90c2a58832030e21fa3c2fa8",
         "sample-v001/content/records/media/nexusMediaData.js": "aef7d5269771e2ae7595ed1a14055d88cb995443c931e888efad16b50461cb79",
-        "sample-v001/content/records/media/nexusMediaReferenceData.js": "557bcdf73b49d8fc9183c98f6b4132d7369bf460b0b959a473e1263834359fef",
-        "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-electronics-home.png": "d8e6e478ef8554aaf9156f12fcc7fc2777b932fe5a4fcbd7ac5ef21bfae0b891",
-        "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-electronics-mobile.png": "79b09cea29549370245db8c5939d6422996c04378f629cf056aa3ec3e6119e7a",
-        "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-electronics-shop.png": "95b128e937febaf4e9385bb20708f7e3c058eb03123b097151a836440e5bdcf3",
-        "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-telco-home.png": "d005efa4923bfba191dfea0d57b077ddcacccb646b9df0a91e8f2a67ff1e76ab",
-        "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-telco-mobile.png": "26b0d593dcb75ae0d2030e0ba9ec718b444d3dd7cf7370b3ff2773f18500e22b",
-        "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-telco-shop.png": "b896bdc8d3ac9cb240ad62ae10371b14f305b46f42f6ba4681551b9f7bcd52d5",
+        "sample-v001/content/records/media/nexusMediaReferenceData.js": "8b64654609abad91d34ed9034c811395ca64389edc97f21271d901972ff0e2fc",
         "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-waste-home.png": "2b935b72d0351a263b89cabd49bf6d1ffe601e9e4a650172b38a4e7fc28eca5c",
         "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-waste-mobile.png": "6a5a83e68f48608dd0046850c2ca3fe3566fa30aae462d0d0754d0ae6c709ec5",
         "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-waste-shop.png": "5e90422a1213378c6c271b3ac17896e08c73493e34263ccb0a1f26d37fc75d4b",
@@ -158,11 +152,44 @@
       },
       "selectionPolicy": "EXPLICIT"
     },
+    "nexusEditorialImageSet": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "sourceRoot": "sample-v001",
+      "version": "0.0.0",
+      "displayName": "Nexus editorial image set",
+      "description": "A Staged reference set for the existing Nexus Blog and News featured images.",
+      "owningDomain": "nexus.media",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "LOCAL",
+        "LOCAL_PRODUCTION_SIMULATION"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "prerequisites": [
+        {
+          "moduleName": "nexus.web",
+          "sectionCode": "nexusCorporateMediaReferences",
+          "version": "0.0.8",
+          "checksum": "27e94ad1c1f3d5354ee86734532af4abaa89522222f6f73bd6afbcd0f360e3f2"
+        }
+      ],
+      "files": {
+        "sample-v001/content/records/media/mediaImageSet.json": "333d9b05f8a45e818a22c04d47f72c6a1b0a032986854b176354197959ac7d46"
+      },
+      "installer": "MEDIA_PUBLIC_IMAGE_SET"
+    },
     "documentation": {
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "nexus.web",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -184,16 +211,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "5f7eafe6eaf7243739f501b46d26e51d872862ee643b1a7eee562b0a21c2b4e1",
+      "releaseChecksum": "4e7d1672316fb97fbae3535013613c3648a53104e23ed8cca33d5d4c827522ae",
       "generatedHashes": {
-        "docs-v001/records/documentation/nexus_webDocumentationNodeData.js": "fe34c2cf557b71214e6577d80926efc70b99dfbb3e9a1a57066acc51ac2b9d3b",
-        "docs-v001/records/documentation/nexus_webDocumentationPageMetadataData.js": "c25ae48f943837cb6a52bf49150e6cf9aaf728cc1b67b4da4f5124f3e010387b",
-        "docs-v001/records/documentation/nexus_webDocumentationPublicationStateData.js": "963a490734ffb339eb91853889672cde591e9262906672dee80f36aac73c8939",
-        "docs-v001/records/documentation/nexus_webDocumentationSearchMetadataData.js": "d41b6b2d7272f699fffbe598d982f9a25ddce5a7093cdf701346052dfe7238da",
-        "docs-v001/records/documentation/nexus_webDocumentationComponentData.js": "e001ccba136f298f929ff9360932f1fca83223e004e40113ed67553b203940bb",
-        "docs-v001/records/documentation/nexus_webDocumentationPageData.js": "905bfdd8a55d67b34d8479b5a1c89aef6691d5cb830ad13794b10a14e9ecc56d",
-        "docs-v001/records/documentation/nexus_webDocumentationRouteData.js": "9ea85fd97a9238d8b5344cf93820b721589cf193284db3190ef78c32f72f141f",
-        "docs-v001/headers/100_nexus_webDocumentationContentPackHeader.js": "b1096c99a5a2a99b81162238a2d251d0b2c910cf597d072fef2363503f86dfd4"
+        "docs-v001/records/documentation/nexus_webDocumentationNodeData.js": "242d346616dbc0c9971f919dcdb6ff1ebcc959e8e8055390f94f08fdd0326c01",
+        "docs-v001/records/documentation/nexus_webDocumentationPageMetadataData.js": "b1a7bf4e124bcfaec39216075890c5a95f8842ba41d634b18ccea919754242ec",
+        "docs-v001/records/documentation/nexus_webDocumentationPublicationStateData.js": "4002afa645d630d2a370446a57ab989ce13e0bca30996899208ae26e3fe22ed2",
+        "docs-v001/records/documentation/nexus_webDocumentationSearchMetadataData.js": "602ebfd9fde29b25adbe8135ca2235aff0f5d2e896df719686219f76c294c880",
+        "docs-v001/records/documentation/nexus_webDocumentationComponentData.js": "59ed49e9cbef4f760d9afdd26246bf1279e2674187634a75888d125f595daf39",
+        "docs-v001/records/documentation/nexus_webDocumentationPageData.js": "11b76695111afe9b31a9e3ce34ae836aafcf9695fab76c738eba026f11b94fbf",
+        "docs-v001/records/documentation/nexus_webDocumentationRouteData.js": "9b517ed41c8b3139d4a3ad8b74b5c8ad0973cde37c58ca1e9570a702775e67db",
+        "docs-v001/headers/100_nexus_webDocumentationContentPackHeader.js": "2e1e6285a3666ae9de5a29656e9f311a7541ce906c6144c28255a1d80621d0a8"
       },
       "includes": [
         {

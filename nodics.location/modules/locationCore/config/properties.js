@@ -13,12 +13,12 @@
  * @module locationCore/config/properties
  * @description Defines generated configurable defaults for locationCore.
  * @layer config
- * @owner generated
+ * @owner locationCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       locationCore: {
         serviceNames: {
@@ -39,10 +39,17 @@ module.exports = {
       },
     },
   },
-  apiExposure: {
-    categories: {
-      locationInternal: {
-        enabled: true,
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        locationCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
       },
     },
   },

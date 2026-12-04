@@ -254,8 +254,8 @@ distributed provider; tests must exercise the actual cache configuration consume
 The Local deployment retains explicit environment-controlled enablement
 with fallback false and exact-loopback transport selection only. It inherits all
 four qualification settings above as false. Local Platform now permits separate
-explicit `NODICS_LOCAL_REGISTRATION_INVENTORY_QUALIFIED` and
-`NODICS_LOCAL_REGISTRATION_CLAIM_INDEX_QUALIFIED` attestations after actual
+explicit `NODICS_REGISTRATION_INVENTORY_QUALIFIED` and
+`NODICS_REGISTRATION_CLAIM_INDEX_QUALIFIED` attestations after actual
 authenticated installed inventory/source review and exact installed index
 inspection. Both default false; assessment enablement does not set them. Recovery,
 membership and other deployments remain independent. No primitive-qualified
@@ -430,6 +430,9 @@ placeholders `{{minimumPasswordLength}}` and `{{maximumPasswordLength}}`. Worksp
 discovery substitutes its effective bounds into a copy, keeping custom wording
 and the configured presentation unchanged. Axis renders that owner-provided hint;
 it does not invent password requirements or copy their defaults.
+Recovery sends verification-code mail and completion notices through `commsApi`.
+A registration mail connection override also applies to recovery. A distinct
+`profileEmployeeRecovery.mail.connectionName` takes precedence for recovery.
 The existing shared verification transport retains its Framework connection, mode
 and bounds. A server-admitted recovery context selects recovery enablement and
 purpose independently of registration verification enablement. Copied context

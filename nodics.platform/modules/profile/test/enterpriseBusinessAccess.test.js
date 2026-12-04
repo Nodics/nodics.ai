@@ -12,9 +12,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseBusinessAccess
- * @description Business-access owner regressions with isolated persistence, audit and stamp doubles; not live qualification.
+ * @description Business-access owner regressions with isolated persistence, audit and stamp doubles; not
+ *   live qualification.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -28,8 +30,8 @@ const utilsSource = require("../../../../nodics.foundation/modules/nCommon/src/u
 const catalogueFixture = require("./helpers/identityCatalogueFixture");
 const clone = value => structuredClone(value);
 const conflict = /ERR_PROFILE_(TEAM|MEMBERSHIP|REGISTRATION)_/;
-const success = result => ({ code: "SUC_DBS_00000", result });
-const envelope = rows => ({ ...success(clone(rows)), count: rows.length });
+const success = result => ({ code: "SUC_UPD_00000", result });
+const envelope = rows => ({ code: "SUC_FIND_00000", result: clone(rows), count: rows.length });
 
 for (const marker of [{ acknowledged: false }, { acknowledged: 1 }, { success: "true" },
   { errors: ["read refused"] }, { errors: "" }, { code: "ERR_DBS_00000" }]) {
@@ -437,4 +439,50 @@ test("safe prewrite refusal completes the fence as failure and same-operation re
   assert.equal(f.enterprise.teamOperation.outcome.errorCode, "ERR_PROFILE_TEAM_CONFLICT");
   await assert.rejects(f.business.change(request), conflict);
   assert.equal(f.calls.assignment.length, 0);
+});
+
+test("complete Profile roster reads every page and rejects an unstable later page", async () => {
+  const f = fixture();
+  const context = { enterprise: f.enterprise, tenantCode: f.enterprise.tenantCode };
+  const people = Array.from({ length: 127 }, (_, index) => ({
+    ...f.person, code: "employee-" + index, _id: "id-" + index, loginId: "login-" + index,
+  }));
+  people[2].disabled = true;
+  const pages = [];
+  let inconsistent = false;
+  f.hooks.employeeRead = request => {
+    const { pageNumber, pageSize, sort } = request.searchOptions;
+    pages.push(pageNumber);
+    assert.equal(request.authData, f.request.authData);
+    assert.deepEqual(sort, { code: 1 });
+    assert.equal(request.query.$or[0]["metadata.enterpriseCode"], f.enterprise.code);
+    const result = people.slice((pageNumber - 1) * pageSize, pageNumber * pageSize);
+    return { ...envelope(result), count: inconsistent && pageNumber === 2 ? people.length - 1 : people.length };
+  };
+  const options = { completeRoster: true };
+  const rows = await f.business.inventory(f.request, context, options);
+  assert.equal(rows.length, 126);
+  assert.equal(rows.at(-1).person.code, "employee-126");
+  assert.deepEqual(pages, [1, 2, 3]);
+  assert.equal(rows.some(({ person }) => person.disabled), false);
+  await assert.rejects(f.business.inventory(f.request, context), conflict);
+  inconsistent = true;
+  await assert.rejects(f.business.inventory(f.request, context, options), conflict);
+  assert.equal(f.calls.employee.length, 0);
+});
+
+test("complete Profile roster can include unbound native employees in the default Enterprise", async () => {
+  const f = fixture();
+  const get = CONFIG.get;
+  CONFIG.get = key => key === "defaultEnterprise" ? f.enterprise.code : get(key);
+  const person = clone(f.person);
+  delete person.enterpriseCode;
+  delete person.metadata.enterpriseCode;
+  const context = { enterprise: f.enterprise, tenantCode: f.enterprise.tenantCode };
+  f.hooks.employeeRead = request => {
+    const includesNative = request.query.$or.find(item => item.enterpriseCode?.$exists === false);
+    return envelope(includesNative ? [person] : []);
+  };
+  assert.deepEqual(await f.business.inventory(f.request, context), []);
+  assert.equal((await f.business.inventory(f.request, context, { completeRoster: true }))[0].person.code, person.code);
 });

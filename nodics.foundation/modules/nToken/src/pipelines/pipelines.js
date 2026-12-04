@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nToken/src/pipelines/pipelines
  * @description Defines nToken pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nToken
+ * @layer pipeline
+ * @owner token
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -47,19 +47,7 @@ module.exports = {
                 handler: 'DefaultGenerateTokenPipelineService.generateNewToken',
                 success: 'successEnd'
             },
-            fatchNewToken: {
-                type: 'function',
-                handler: 'DefaultGenerateTokenPipelineService.fatchNewToken',
-                success: 'successEnd'
-            },
-            // successEnd: {
-            //     type: 'function',
-            //     handler: 'DefaultGenerateTokenPipelineService.handleSucessEnd'
-            // },
-            // handleError: {
-            //     type: 'function',
-            //     handler: 'DefaultGenerateTokenPipelineService.handleErrorEnd'
-            // }
+
         }
     },
     validateTokenPipeline: {

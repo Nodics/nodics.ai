@@ -16,7 +16,13 @@ const schemas = require('../src/schemas/schemas');
 const resolver = require('../src/service/defaultDiscoveryConfigurationResolverService');
 const backoffice = require('../src/service/defaultDiscoveryBackofficeCapabilityService');
 
-/** @module discoveryConfig/test/discoveryConfigContract @description Verifies generic Discovery configuration contracts. @layer test @owner discoveryConfig */
+/**
+ * @module discoveryConfig/test/discoveryConfigContract
+ * @description Verifies generic Discovery configuration contracts.
+ * @layer test
+ * @owner discoveryConfig
+ * @override Extend the discoveryConfig test fixtures and expectations when this owner contract changes.
+ */
 
 assert(schemas.discoveryConfig.discoveryIndexConfiguration);
 assert(schemas.discoveryConfig.discoverySourceMixConfiguration);

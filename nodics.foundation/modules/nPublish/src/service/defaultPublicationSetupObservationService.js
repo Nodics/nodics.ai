@@ -14,12 +14,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { isCompleteGeneratedFind } = require('../../../nDatabase/database/src/utils/utils');
+const configurationInitializer = require('../../../nConfig/src/service/DefaultFrameworkInitializerService');
 
 /**
  * @module nPublish/service/defaultPublicationSetupObservationService
- * @description Disabled-by-default, exact-plan deployment observations. Owns no readiness state or mutation authority.
+ * @description Observes exact deployment plans selected by a reviewed owner recipe or explicit caller admission. Owns no readiness state or mutation authority.
  * @layer service
- * @owner nPublish
+ * @owner publish
  * @override Preserve signed service identity, confined reviewed bytes and fresh generated owner reads.
  */
 module.exports = {
@@ -49,18 +51,49 @@ module.exports = {
      * @returns {string} SHA-256 hexadecimal digest; canonicalization/serialization errors propagate.
      */
     digest: function (value) { return crypto.createHash('sha256').update(JSON.stringify(this.canonical(value)) ?? 'undefined').digest('hex'); },
-    /**
-     * Reads enabled observation policy and validates its plan and source byte limits.
-     * @returns {Object} Effective publish.setup.observation policy without mutation; throws if disabled or invalid.
-     */
+    /** Returns whether the policy permits native adoption or explicitly enables a custom caller policy. */
+    allowsObservation: function (policy) {
+        return policy?.enabled === true || (policy?.enabled === null && policy.callers === null);
+    },
+    /** Reads the observation policy and validates its plan and source byte limits. */
     policy: function () {
         const policy = CONFIG.get('publish')?.setup?.observation;
-        if (policy?.enabled !== true || !Number.isSafeInteger(policy.maximumPlanBytes) ||
+        if (!this.allowsObservation(policy) || !Number.isSafeInteger(policy.maximumPlanBytes) ||
             policy.maximumPlanBytes < 1 || policy.maximumPlanBytes > 2097152 ||
             !Number.isSafeInteger(policy.maximumSourceBytes) || policy.maximumSourceBytes < 1 || policy.maximumSourceBytes > 67108864 ||
             !Number.isSafeInteger(policy.maximumSourcePayloadBytes) || policy.maximumSourcePayloadBytes < 1 ||
             policy.maximumSourcePayloadBytes > 16777216 || policy.maximumSourcePayloadBytes > policy.maximumSourceBytes) this.fail();
         return policy;
+    },
+    /** Reuses the same selected storefront projection as BackOffice. */
+    profileDeclarations: function (configured, owners) {
+        const releases = typeof SERVICE === 'undefined' ? undefined : SERVICE.DefaultDataReleaseService;
+        return releases?.storefrontPreparationProfiles?.(configured, owners) || configured || {};
+    },
+    /** Reads the plan bound to the selected owner's effective preparation recipe. */
+    selectedPlanCode: function (profileCode, owner, read, owners) {
+        if (!this.identifier(profileCode) || !this.identifier(owner)) return undefined;
+        const profile = ['backofficeApplicationInitialization', 'profiles', profileCode];
+        const raw = read(profile);
+        if (!raw || raw.enabled === false || (raw.code !== undefined && raw.code !== profileCode)) return undefined;
+        const selected = this.profileDeclarations({ [profileCode]: raw }, owners)[profileCode];
+        if (selected?.owner !== owner) return undefined;
+        const selection = selected.preparationSelection;
+        if (!this.identifier(selection)) return undefined;
+        let plan = read(['backofficeApplicationInitialization', 'referencePreparation', selection, 'observationPlan']);
+        if (plan === undefined && typeof SERVICE !== 'undefined') {
+            const references = SERVICE.DefaultDataReleaseService
+                ?.applicationPreparationRecipe?.(owner, profileCode, { declarationOnly: true })?.referencePreparation;
+            if (references && Object.hasOwn(references, selection)) plan = references[selection].observationPlan;
+        }
+        if (plan !== undefined && !this.identifier(plan)) this.fail();
+        return plan;
+    },
+    /** Resolves the coordinator's selected plan from its normal layered properties. */
+    coordinatorPlanCode: function (profileCode, owner) {
+        if (!this.allowsObservation(CONFIG.get('publish')?.setup?.observation)) return undefined;
+        return this.selectedPlanCode(profileCode, owner, ([key, ...parts]) =>
+            parts.reduce((current, part) => current && Object.hasOwn(current, part) ? current[part] : undefined, CONFIG.get(key)));
     },
     /** Reads bounded module-owned bytes without require(), symlink traversal or caller-selected paths. */
     bytes: function (reference) {
@@ -97,11 +130,18 @@ module.exports = {
     },
     /** Pins the entire effective profile, including shared BEFORE prerequisites, not a historical stage count. */
     profile: function (code) {
-        const config = CONFIG.get('backofficeApplicationInitialization') || {}, raw = config.profiles?.[code];
-        if (!raw || raw.enabled === false || raw.code !== code || !raw.owner || !raw.baselineCode) this.fail();
-        const target = { ...config.target, ...raw.target };
+        const setup = SERVICE.DefaultBackofficeApplicationInitializationService;
+        if (typeof setup?.profile === 'function') return setup.profile(code);
+        const config = CONFIG.get('backofficeApplicationInitialization') || {};
+        const raw = this.profileDeclarations(config.profiles)[code];
+        if (!raw || raw.enabled === false || !raw.owner || !raw.baselineCode ||
+            (raw.code !== undefined && raw.code !== code)) this.fail();
+        const selected = typeof setup?.resolveProfileIdentity === 'function' ? setup.resolveProfileIdentity(raw, code) : raw;
+        if (!selected || selected.code !== code || selected.enabled === false || !selected.owner || !selected.baselineCode) this.fail();
+        const target = { ...config.target, ...selected.target };
         if (Object.hasOwn(target, 'runtimeRole') || target.publication !== 'STAGED') this.fail();
-        return { ...raw, target };
+        const profile = { ...selected, target };
+        return typeof setup?.resolvePreparationProfile === "function" ? setup.resolvePreparationProfile(profile) : profile;
     },
     /**
      * Projects the canonical preparation-step coordinates used in reviewed plans.
@@ -126,7 +166,9 @@ module.exports = {
             targetServer: pack.targetServer || profile.target.connectionName,
             targetRuntimeRole: pack.targetRuntimeRole || profile.target.publication, ...pack,
         }));
-        return [].concat(preparation.prerequisites || [], raw).filter(step => step && step.enabled !== false && step.required !== false);
+        const steps = [].concat(preparation.prerequisites || [], raw);
+        if (profile.preparationSelection || profile.releaseSelections || steps.some(step => step?.useOwnerRelease || step?.preparationTemplate)) this.fail();
+        return steps.filter(step => step && step.enabled !== false && step.required !== false);
     },
     /** Review-only source identity from the destination's own canonical discovery, not a lifecycle receipt. */
     describeRelease: function (code, dataType) {
@@ -167,10 +209,11 @@ module.exports = {
     /** Plan files are reviewed input authority, never a persisted observation/result registry. */
     resolvePlan: function (code) {
         const policy = this.policy(), reference = policy.plans?.[code];
-        if (!this.identifier(code) || !reference || !Number.isSafeInteger(reference.revision) || reference.revision < 1) this.fail();
+        if (!this.identifier(code) || !reference) this.fail();
         let plan;
         try { plan = JSON.parse(this.bytes(reference).toString('utf8')); } catch (_) { this.fail(); }
-        if (plan?.contractVersion !== 1 || plan.code !== code || plan.revision !== reference.revision ||
+        if (plan?.contractVersion !== 1 || plan.code !== code || !Number.isSafeInteger(plan.revision) || plan.revision < 1 ||
+            (reference.revision !== undefined && plan.revision !== reference.revision) ||
             !this.identifier(plan.tenant) || !this.identifier(plan.profileCode) || !this.identifier(plan.baselineCode) ||
             !Array.isArray(plan.stages) || !plan.stages.length || plan.stages.length > 256 ||
             new Set(plan.stages.map(stage => stage.code)).size !== plan.stages.length) this.fail();
@@ -217,6 +260,73 @@ module.exports = {
                 plan.baseline.publication.revision < 0))) this.fail();
         return { plan, checksum: reference.checksum, reference: structuredClone(reference) };
     },
+    /** Returns the one native BackOffice placement named by the signed service principal.
+     * @param {Object} auth Verified runtime service principal.
+     * @returns {Object|undefined} Matching local coordinator, if unambiguous.
+     */
+    observationCoordinator: function (auth) {
+        const scope = auth.runtimeScope, detail = CONFIG.get('defaultAuthDetail', auth.tenant);
+        const coordinates = ['projectCode', 'environmentCode', 'serverCode', 'instanceCode'];
+        if (!detail?.entCode || detail.entCode !== auth.entCode || auth.serviceId !== 'apiAdmin' ||
+            scope.instanceCode !== auth.runtimeInstanceId || !coordinates.every(key => this.identifier(scope[key]))) return;
+        const topology = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.();
+        if (!Array.isArray(topology)) return;
+        const matches = topology.filter(placement =>
+            coordinates.every(key => placement[key] === scope[key]) && placement.runtimeRole?.publication === 'OPERATIONAL' &&
+            Array.isArray(placement.modules) && placement.modules.includes('backoffice') &&
+            Array.isArray(placement.remoteModules) && !placement.remoteModules.includes('backoffice'));
+        if (matches.length === 1) return matches[0];
+    },
+
+    /** Validates the exact placement of an explicitly configured caller.
+     * @param {Object} caller Reviewed caller and optional deployment coordinates.
+     * @param {Object} auth Verified runtime service principal.
+     * @returns {boolean} Whether the signed principal satisfies the placement policy.
+     */
+    matchesObservationPlacement: function (caller, auth) {
+        const scope = auth.runtimeScope;
+        const coordinates = ['projectCode', 'environmentCode', 'serverCode', 'instanceCode'];
+        if (['tenant', 'enterpriseCode', 'serviceId', ...coordinates].some(key => Object.hasOwn(caller, key))) {
+            return caller.tenant === auth.tenant && caller.enterpriseCode === auth.entCode && caller.serviceId === auth.serviceId &&
+                coordinates.every(key => this.identifier(caller[key]) && caller[key] === scope[key]) &&
+                caller.instanceCode === auth.runtimeInstanceId;
+        }
+        return Boolean(this.observationCoordinator(auth));
+    },
+
+    /** Matches a reviewed profile selected by its exact native BackOffice coordinator.
+     * @param {Object} resolved Locally approved plan and immutable module reference.
+     * @param {Object} auth Verified runtime service principal.
+     * @returns {boolean} Whether the coordinator currently selects the plan for its active owner.
+     */
+    matchesReviewedProfile: function (resolved, auth) {
+        const coordinator = this.observationCoordinator(auth), owner = resolved.reference.moduleName;
+        if (!coordinator || !coordinator.modules.includes(owner) || coordinator.remoteModules.includes(owner)) return false;
+        const { projectCode, environmentCode, serverCode, nodeCode } = coordinator;
+        const grantCode = SERVICE.DefaultServiceTokenService.runtimeDeploymentGrantCode(environmentCode, serverCode);
+        if (!this.identifier(grantCode) || auth.runtimeScope.assignmentCode !== grantCode) return false;
+        const serverPath = NODICS.getServerPath?.();
+        if (!serverPath) return false;
+        try {
+            const context = configurationInitializer.getPropertyBindingContext(path.join(serverPath, 'config', 'properties.js'));
+            if (context.projectCode !== projectCode || context.environmentCode !== environmentCode ||
+                !configurationInitializer.discoverDeploymentServers(context).some(server => server.code === serverCode)) return false;
+            const read = property => context.readRuntimeProperty(serverCode, property, nodeCode || undefined, owner);
+            const observation = ['publish', 'setup', 'observation'];
+            const enabled = read([...observation, 'enabled']) ?? null;
+            const callers = read([...observation, 'callers']) ?? null;
+            if (!this.allowsObservation({ enabled, callers })) return false;
+            const owners = coordinator.modules.filter(module => !coordinator.remoteModules.includes(module));
+            const code = this.selectedPlanCode(resolved.plan.profileCode, owner, read, owners);
+            if (code !== resolved.plan.code) return false;
+            const reference = read([...observation, 'plans', code]);
+            return reference?.moduleName === owner && reference.checksum === resolved.checksum &&
+                (reference.revision === undefined || reference.revision === resolved.plan.revision);
+        } catch (_) {
+            return false;
+        }
+    },
+
     /** Dedicated recognized permission plus an exact approved deployment; never expands or rewrites signed claims. */
     authorize: function (request, input) {
         const policy = this.policy(), permission = 'publish.setup.observe';
@@ -234,15 +344,17 @@ module.exports = {
             [auth.tenantCode, request.tenantCode, request.httpRequest?.headers?.tenant, request.httpRequest?.headers?.['x-tenant-code']]
                 .some(value => value !== undefined && value !== auth.tenant) ||
             [request.httpRequest?.headers?.['x-enterprise-code'], request.httpRequest?.headers?.enterpriseCode]
-                .some(value => value !== undefined && value !== auth.entCode)) this.fail();
-        const callers = Object.values(policy.callers || {}).filter(caller => caller && caller.tenant === auth.tenant &&
-            caller.enterpriseCode === auth.entCode && caller.serviceId === auth.serviceId &&
-            ['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'].every(key =>
-                this.identifier(caller[key]) && caller[key] === auth.runtimeScope[key]) &&
-            caller.instanceCode === auth.runtimeInstanceId && Array.isArray(caller.plans) && caller.plans.includes(input.planCode));
-        if (callers.length !== 1 || auth.runtimeScope.environmentCode !== NODICS.getSelectedEnvironmentName()) this.fail();
+                .some(value => value !== undefined && value !== auth.entCode) ||
+            auth.runtimeScope.environmentCode !== NODICS.getSelectedEnvironmentName()) this.fail();
+        if (policy.callers !== null) {
+            const callers = Object.values(policy.callers || {}).filter(caller => caller &&
+                this.identifier(caller.assignmentCode) && caller.assignmentCode === auth.runtimeScope.assignmentCode &&
+                Array.isArray(caller.plans) && caller.plans.includes(input.planCode) && this.matchesObservationPlacement(caller, auth));
+            if (callers.length !== 1) this.fail();
+        }
         const resolved = this.resolvePlan(input.planCode), { plan } = resolved;
-        if (input.checksum !== resolved.checksum || input.revision !== plan.revision || request.tenant !== plan.tenant) this.fail();
+        if (input.checksum !== resolved.checksum || input.revision !== plan.revision || request.tenant !== plan.tenant ||
+            (policy.callers === null && !this.matchesReviewedProfile(resolved, auth))) this.fail();
         const stage = input.mode === 'BASELINE' ? plan.baseline : plan.stages.find(item => item.code === input.stageCode);
         if (!stage || (input.mode === 'BASELINE' && input.stageCode !== plan.baselineCode)) this.fail();
         if (input.mode === 'TARGET' && (!Array.isArray(input.operations) ||
@@ -265,9 +377,8 @@ module.exports = {
         if (typeof service?.get !== 'function') this.fail();
         const response = await service.get({ tenant: request.tenant, authData: request.authData, query,
             options: { skipItemCache: true, recursive: false }, searchOptions: { limit: 2, pageSize: 2, pageNumber: 1 } });
-        if (!response || !Array.isArray(response.result) || response.result.length > 1 || response.error || response.errors?.length ||
-            response.success === false || response.code && !/^SUC_/.test(response.code) ||
-            Number.isFinite(response.count) && response.count !== response.result.length) this.fail();
+        if (!isCompleteGeneratedFind(response, 1) || response.result.some(row =>
+            row.code !== query.code || [row.tenant, row.tenantCode].some(value => value !== undefined && value !== request.tenant))) this.fail();
         return response.result[0];
     },
     /**
@@ -400,8 +511,16 @@ module.exports = {
             ['moduleName', 'releaseCode', 'sectionCode', 'dataType'].some(key => receipt[key] !== release[key]))) this.fail();
         const ready = Boolean(receipt && receipt.active === true && receipt.status === 'CURRENT' &&
             receipt.version === pin.version && receipt.checksum === pin.checksum && this.identifier(receipt.executionId));
+        let installationStatus = 'UNKNOWN';
+        if (ready) installationStatus = 'CURRENT';
+        else if (!receipt && !owner.activeExecutions?.has(request.tenant + ':' + pin.dataType)) installationStatus = 'NOT_INSTALLED';
+        else if (receipt?.active === true && ['FAILED', 'RUNNING'].includes(receipt.status) &&
+            receipt.availableVersion === pin.version && receipt.availableChecksum === pin.checksum &&
+            this.identifier(receipt.executionId)) installationStatus = receipt.status;
+        // An unsuccessful attempt may retain a previous successful run ID.
         return { ready, releaseCode: stage.code, version: release.version, releaseChecksum: release.checksum,
-            status: ready ? 'CURRENT' : 'NOT_CURRENT', installationRunId: receipt?.runId, executionId: receipt?.executionId };
+            status: ready ? 'CURRENT' : 'NOT_CURRENT', installationStatus,
+            installationRunId: ready ? receipt.runId : undefined, executionId: ready ? receipt.executionId : undefined };
     },
     /**
      * Verifies the reviewed manifest bytes and inspects matching persisted Media metadata.

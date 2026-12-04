@@ -48,7 +48,7 @@ enablements and a receiver entry under
 | webhookSecretReferences | One current logical reference, optionally one previous reference during rotation |
 
 The existing Telegram credential resolver reads deployed runtime/secure/generic
-credential stores by logical reference. These are webhook secrets, independent
+credential stores by logical reference in the configured receiver’s active tenant. These are webhook secrets, independent
 of delivery bot tokens and Profile Mini App verification credentials. Values
 must satisfy Telegram's 1-256 character alphabet. Each configured rotation slot
 must resolve; incomplete configuration fails closed. Hashes of equal length are

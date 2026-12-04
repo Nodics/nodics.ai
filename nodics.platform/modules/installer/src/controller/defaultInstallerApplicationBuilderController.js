@@ -48,14 +48,15 @@ module.exports = {
      * @param {string} operation Facade operation name.
      * @param {Object} request Installer HTTP request envelope.
      * @param {Function} callback Optional Node-style callback.
-     * @returns {Promise<Object>|undefined} Operation response when no callback is supplied.
+     * @param {string} [failureOperation] Existing public operation name for failure projection.
+     * @returns {Promise<Object>} Operation result or callback completion.
      */
-    execute: function (operation, request, callback) {
+    execute: function (operation, request, callback, failureOperation = operation) {
         const preparedRequest = this.prepareRequest(request);
         const promise = this.facade()[operation](preparedRequest)
-            .catch(error => responseService.failure(preparedRequest, operation, error));
+            .catch(error => responseService.failure(preparedRequest, failureOperation, error));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
 
     /** Returns installer Application Builder metadata. */
@@ -75,12 +76,6 @@ module.exports = {
 
     /** Admits only the named workflow command with the original request authority. */
     buildCommand: function (request, callback) {
-        const prepared = this.prepareRequest(request);
-        const command = prepared.params.command;
-        const owner = require('../service/defaultInstallerLocalBuildService');
-        const promise = owner.execute(prepared, command)
-            .catch(error => responseService.failure(prepared, 'build', error));
-        if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return this.execute('buildCommand', request, callback, 'build');
     }
 };

@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module promotion/test/promotionBudgetLedgerCompletenessContract @description Exercises ledger completeness through real generated reads, pagination, Mongo counts and protected projection over isolated storage. No native persistence or qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionBudgetLedgerCompletenessContract
+ * @description Exercises ledger completeness through real generated reads, pagination, Mongo counts and
+ *   protected projection over isolated storage. No native persistence or qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const operation = require('../src/service/defaultPromotionOperationService');
 const controller = require('../src/controller/defaultPromotionController');

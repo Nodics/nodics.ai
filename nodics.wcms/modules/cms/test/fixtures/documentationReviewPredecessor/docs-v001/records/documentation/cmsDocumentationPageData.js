@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cms/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/cmsDocumentationPageData
+ * @description Preserves original CMS pages and their component relationships for exact historical replay.
+ * @owner cms
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation pages. */
 module.exports = {
   "record0": {

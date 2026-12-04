@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module nodics.localization/test/localizationReleaseAcceptanceContract.test
+ * @description Checks release-acceptance evidence and its independently qualified external dependencies.
+ * @layer test
+ * @owner nodics.localization
+ * @override Extend the nodics.localization test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

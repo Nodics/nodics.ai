@@ -14,7 +14,13 @@
 const { isDeepStrictEqual } = require("node:util");
 const admissions = new WeakMap();
 const draftWrites = new WeakMap();
-/** @module promotion/service/defaultPromotionDraftService @description Owns ordinary scoped draft metadata commands over qualified CURRENT versioned persistence. No policy, financial, issuance or publication authority. @layer service @owner promotion */
+/**
+ * @module promotion/service/defaultPromotionDraftService
+ * @description Owns ordinary scoped draft metadata commands over qualified CURRENT versioned persistence. No policy, financial, issuance or publication authority.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionDraftService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Supplies the authorized original root only to the exact generated write's immutable-offer hook. */
     couponOfferWriteState: function (request) {
@@ -49,7 +55,7 @@ module.exports = {
             SERVICE.DefaultModelSaveInitializerService?.resolveSaveMethod?.({ schemaModel: model }) !== "saveVersionedItems" ||
             SERVICE.DefaultModelsUpdateInitializerService?.resolveUpdateMethod?.({ schemaModel: model }) !== "updateVersionedItems" ||
             SERVICE.DefaultModelsGetInitializerService?.resolveReadMethod?.({ schemaModel: model, query: {} }) !== "getCurrentVersionItems") this.fail();
-        publication.requireSource();
+        publication.requireSource(scope.tenant);
         publication.validateSourceAuthoring({ tenant: scope.tenant, schemaModel: model });
         return { schema, model, service, get: service.get, save: service.save, update: service.update,
             current: model.getCurrentVersionItems, insert: model.saveVersionedItems, append: model.updateVersionedItems };
@@ -73,12 +79,12 @@ module.exports = {
         return value;
     },
     /** Normalizes only fields exposed by the owner form. */
-    model: function (input, creating) {
+    model: function (input, creating, tenant) {
         this.object(input, creating && input?.couponOffer ? [...this.writableFields(), 'couponOffer', 'actions', 'conditions', 'vendorEnterpriseRef', 'budget'] : this.writableFields());
         const model = {};
         for (const [name, value] of Object.entries(input)) {
             if (name === "code") model.code = this.code(value);
-            else if (name === 'couponOffer') model.couponOffer = SERVICE.DefaultCouponOfferService.validate(value);
+            else if (name === 'couponOffer') model.couponOffer = SERVICE.DefaultCouponOfferService.validate(value, tenant);
             else if (name === 'budget') {
                 this.object(value, ['limit']);
                 if (typeof value.limit !== 'string' || !/^\d+(?:\.\d+)?$/.test(value.limit) || value.limit.length > 128) this.fail();
@@ -92,7 +98,7 @@ module.exports = {
             }
             else if (['actions', 'conditions'].includes(name)) {
                 if (!value || Object.getPrototypeOf(value) !== Object.prototype ||
-                    Buffer.byteLength(JSON.stringify(value)) > SERVICE.DefaultCouponOfferService.settings().maximumPolicyBytes) this.fail();
+                    Buffer.byteLength(JSON.stringify(value)) > SERVICE.DefaultCouponOfferService.settings(tenant).maximumPolicyBytes) this.fail();
                 model[name] = structuredClone(value);
             }
             else if (name === "name") {
@@ -111,10 +117,10 @@ module.exports = {
         return model;
     },
     /** Uses the same bounded draft grammar for ordinary and proven administrative commands. */
-    draftCommand: function (operation, input) {
+    draftCommand: function (operation, input, tenant) {
         if (!["create", "update"].includes(operation)) this.fail();
         let command;
-        if (operation === "create") command = { model: this.model(input, true) };
+        if (operation === "create") command = { model: this.model(input, true, tenant) };
         else {
             this.object(input, ["query", "model", "options"]);
             this.object(input.query, ["code", "versionId"]);
@@ -124,14 +130,14 @@ module.exports = {
                 this.object(input.options, ["recursive", "returnModified"]);
                 if (input.options.recursive !== false || input.options.returnModified !== true) this.fail();
             }
-            command = { query: { ...input.query }, model: this.model(input.model, false) };
+            command = { query: { ...input.query }, model: this.model(input.model, false, tenant) };
         }
         return command;
     },
     /** Detaches a validated command and pins original scope, effective schema and provider ports across awaits. */
     execute: async function (request, operation, input) {
         const scope = this.scope(request), storage = this.storage(scope), token = {};
-        const command = this.draftCommand(operation, input);
+        const command = this.draftCommand(operation, input, scope.tenant);
         if (request.promotionCode !== undefined && request.promotionCode !== (command.query?.code || command.model.code)) this.fail();
         if (command.model.couponOffer) {
             const security = SERVICE.DefaultSecuredRequestPipelineService;
@@ -139,7 +145,7 @@ module.exports = {
                 security.getGrantedPermissions({ tenant: scope.tenant, authData: request.authData }), {})) this.fail();
         }
         admissions.set(token, { request, scope, storage, schema: structuredClone(storage.schema),
-            role: structuredClone(CONFIG.get("runtimeRole")), publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings()) });
+            role: structuredClone(CONFIG.get("runtimeRole")), publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings(scope.tenant)) });
         try { return await this.write(token, operation, command); } finally { admissions.delete(token); }
     },
     /** Advanced lifecycle authority remains separate from ordinary draft editing. */
@@ -155,7 +161,7 @@ module.exports = {
         const scope = this.lifecycleScope(request), storage = this.storage(scope), token = {};
         const command = this.transitionCommand(request.actionCode, request.promotionCode, request.payload || {});
         admissions.set(token, { request, scope, storage, lifecycle: true, action: command.action, schema: structuredClone(storage.schema),
-            role: structuredClone(CONFIG.get('runtimeRole')), publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings()) });
+            role: structuredClone(CONFIG.get('runtimeRole')), publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings(scope.tenant)) });
         try { return { promotion: await this.write(token, 'transition', command), actionCode: command.action }; }
         finally { admissions.delete(token); }
     },
@@ -175,7 +181,7 @@ module.exports = {
         const scope = administrative.scope(), storage = this.storage(scope), token = {};
         const input = administrative.input.command;
         let command, writeOperation = operation;
-        if (['create', 'update'].includes(operation)) command = this.draftCommand(operation, input);
+        if (['create', 'update'].includes(operation)) command = this.draftCommand(operation, input, scope.tenant);
         else if (operation === 'read') this.code(input.code);
         else {
             const { code, ...preconditions } = input;
@@ -184,7 +190,7 @@ module.exports = {
         }
         admissions.set(token, { request, scope, storage, administrative, lifecycle: writeOperation === 'transition',
             action: command?.action, schema: structuredClone(storage.schema),
-            role: structuredClone(CONFIG.get('runtimeRole')), publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings()) });
+            role: structuredClone(CONFIG.get('runtimeRole')), publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings(scope.tenant)) });
         try {
             let promotion;
             if (operation === 'read') {
@@ -208,7 +214,7 @@ module.exports = {
             typeof input.reasonCode !== 'string' || !input.reasonCode.trim() || input.reasonCode.length > 512)) this.fail();
         admissions.set(token, { request, scope, storage, administrative, lifecycle: true, action: 'APPROVE',
             schema: structuredClone(storage.schema), role: structuredClone(CONFIG.get('runtimeRole')),
-            publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings()) });
+            publication: structuredClone(SERVICE.DefaultPromotionPublicationService.publicationSettings(scope.tenant)) });
         try {
             if (approving) return { promotion: await this.write(token, 'transition', { query: { code: administrative.code,
                 versionId: input.expectedVersionId, revision: input.expectedRevision }, model: {}, action: 'APPROVE', reason: input.reasonCode }) };
@@ -252,7 +258,11 @@ module.exports = {
     },
     /** Builds only reviewed lifecycle metadata; never changes immutable terms or operational balances. */
     lifecycleModel: function (current, command, scope) {
-        if (current.couponOffer !== undefined) SERVICE.DefaultCouponOfferService.validate(current.couponOffer);
+        if (current.couponOffer !== undefined) {
+            const owner = SERVICE.DefaultCouponOfferService;
+            if (['SUSPEND', 'ARCHIVE'].includes(command.action)) owner.normalizeOffer(current.couponOffer);
+            else owner.validate(current.couponOffer, scope.tenant);
+        }
         if (current.couponOffer && !current.budget || current.budget && (Object.keys(current.budget).some(k => k !== 'limit') ||
             typeof current.budget.limit !== 'string' || !/^\d+(?:\.\d+)?$/.test(current.budget.limit)) ||
             !Number.isSafeInteger(current.revision) || current.revision < 0 || current.revision === Number.MAX_SAFE_INTEGER ||
@@ -279,7 +289,7 @@ module.exports = {
         if (!context || !isDeepStrictEqual(context.administrative ? context.administrative.scope() :
             context.lifecycle ? this.lifecycleScope(context.request, context.action) : this.scope(context.request), context.scope) ||
             !isDeepStrictEqual(CONFIG.get("runtimeRole"), context.role) ||
-            !isDeepStrictEqual(SERVICE.DefaultPromotionPublicationService.publicationSettings(), context.publication) ||
+            !isDeepStrictEqual(SERVICE.DefaultPromotionPublicationService.publicationSettings(context.scope.tenant), context.publication) ||
             !isDeepStrictEqual(context.storage.schema, context.schema) ||
             Object.entries(this.storage(context.scope)).some(([key, value]) => context.storage[key] !== value)) this.fail();
         return context;
@@ -365,6 +375,14 @@ module.exports = {
             this.admitted(token);
         }
         if (administrative) { await administrative.revalidate(); this.admitted(token); }
+        const publication = SERVICE.DefaultPromotionPublicationService;
+        if (publication.publicationSettings(scope.tenant).sourceVersioningQualified === null) {
+            await SERVICE.DefaultPublicationSourceReadinessService.captureAdmission(
+                'promotion', scope.tenant, ['promotion'], () => publication.publicationSettings(scope.tenant), () => {
+                    this.admitted(token);
+                    publication.requireSource(scope.tenant);
+                }).catch(() => this.fail());
+        }
         draftWrites.set(writeRequest, { token, current: structuredClone(current), query: structuredClone(query), model: structuredClone(model) });
         let response;
         try { response = await storage.service[creating ? "save" : "update"](writeRequest); }

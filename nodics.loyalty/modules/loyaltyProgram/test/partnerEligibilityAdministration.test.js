@@ -11,16 +11,23 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyProgram/test @description Targeted administration, identity, CAS and transaction rollback with isolated persistence. @owner loyaltyProgram @layer test */
+/**
+ * @module loyaltyProgram/test
+ * @description Targeted administration, identity, CAS and transaction rollback with isolated persistence.
+ * @layer test
+ * @owner loyaltyProgram
+ * @override Extend the loyaltyProgram test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const service = require("../src/service/defaultLoyaltyProgramEligibilityAdministrationService");
 const controller = require("../../loyaltyApi/src/controller/defaultLoyaltyInternalController");
 const facade = require("../../loyaltyApi/src/facade/defaultLoyaltyInternalFacade");
 const permission = "loyalty.program.partnerEligibility.manage";
+const loadLoyaltyPolicy = require("../../../test/helpers/effectiveLoyaltyPolicy.cjs");
 function fixture(t) {
   const saved = ["CONFIG", "SERVICE", "FACADE", "CLASSES"].map(key => [key, global[key]]);
   t.after(() => saved.forEach(([key, value]) => value === undefined ? delete global[key] : global[key] = value));
-  const policy = structuredClone(require("../config/properties").loyalty);
+  const policy = loadLoyaltyPolicy("loyaltyProgram");
   const state = { program: { code: "program", active: true, status: "ACTIVE", revision: 7,
     spendEnabled: true, earningEnabled: true, metadata: { retained: "untouched" } },
     type: { code: "points", active: true, status: "ACTIVE", revision: 1 }, writes: 0, proofs: 0, nonces: [], reads: 0 };
@@ -30,7 +37,7 @@ function fixture(t) {
     payload: body, httpRequest: { body: structuredClone(body), headers: { authorization: "Bearer original", "x-enterprise-code": "default" } },
     httpResponse: { setHeader: (key, value) => { assert.equal(key, "Cache-Control"); assert.equal(value, "no-store"); } } });
   const command = () => request({ programCode: "program", expectedRevision: 7, partnerConversionRewardTypeCodes: ["points"], reason: "Reviewed issuer eligibility" });
-  global.CONFIG = { get: key => key === "loyalty" ? policy : undefined };
+  global.CONFIG = { get: (key, tenant) => key === "loyalty" && tenant === "default" ? policy : undefined };
   global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
   const token = {};
   const check = r => { assert.deepEqual(r.authData, auth); assert.equal(r.authorization, "Bearer original"); assert.equal(r.tenant, "default");
@@ -166,7 +173,9 @@ test("canonical transaction owner propagates opaque contexts, serializes competi
   const programSchema = require("../src/schemas/schemas").loyaltyProgram.loyaltyProgram;
   const typeSchema = require("../../loyaltyRewardType/src/schemas/schemas").loyaltyRewardType.loyaltyRewardType;
   const getConfig = CONFIG.get;
-  CONFIG.get = key => key === "databaseTransactions" ? { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } : getConfig(key);
+  CONFIG.get = (key, tenant) => key === "database"
+    ? { ...getConfig(key, tenant), transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } }
+    : getConfig(key, tenant);
   SERVICE.DefaultDatabaseTransactionService = transaction;
   SERVICE.DefaultDatabaseConfigurationService = { getTenantDatabase: () => ({ master: database }) };
   let tail = Promise.resolve(), observedToken;
@@ -229,4 +238,18 @@ test("routes are narrow, permission vocabulary is owner-owned and generic Progra
   const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
   assert.equal(manifest.destinationRole, "PLATFORM"); assert.equal(manifest.selectionPolicy, "DEFAULT");
   for (const [file, hash] of Object.entries(manifest.files)) assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(__dirname, "../data", file))).digest("hex"), hash);
+});
+
+test("Program inherits the existing Wallet proof route and retains explicit proof-path overrides", () => {
+  const raw = require("../config/properties").loyalty.programEligibilityAdministration;
+  const wallet = loadLoyaltyPolicy("loyaltyWallet");
+  const program = loadLoyaltyPolicy("loyaltyProgram");
+  assert.equal(program.programEligibilityAdministration.platformAdministratorEvidencePath, wallet.transfers.platformAdministratorEvidencePath);
+  assert.equal(wallet.enterpriseTestCredits.platformAdministratorEvidencePath, wallet.transfers.platformAdministratorEvidencePath);
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const extended = bindings.resolve({ loyalty: { programEligibilityAdministration: raw } },
+    { loyalty: { transfers: { platformAdministratorEvidencePath: "/custom/identity/evidence" } } });
+  assert.equal(extended.loyalty.programEligibilityAdministration.platformAdministratorEvidencePath, "/custom/identity/evidence");
+  const override = bindings.merge(extended, { loyalty: { programEligibilityAdministration: { platformAdministratorEvidencePath: "/custom/program/evidence" } } });
+  assert.equal(override.loyalty.programEligibilityAdministration.platformAdministratorEvidencePath, "/custom/program/evidence");
 });

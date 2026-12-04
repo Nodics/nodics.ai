@@ -12,7 +12,7 @@
 /**
  * @module smtpCommsProvider/utils/enums
  * @description Declares the module's enumeration extension registry without adding defaults.
- * @layer utils
+ * @layer config
  * @owner smtpCommsProvider
  * @override Later layers may contribute values through the standard module merge.
  */

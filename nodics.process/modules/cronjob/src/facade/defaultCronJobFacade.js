@@ -26,6 +26,19 @@ module.exports = {
     /** Reconciles existing runtime evidence without execution. @param {Object} request Trusted input. @returns {Promise<Object>} Receipt. */
     reconcileScheduleLifecycle: function (request) { return SERVICE.DefaultCronJobScheduleLifecycleService.reconcile(request); },
 
+    /** Approves a tenant- and node-scoped draft target through its owner. */
+    approveScheduleTarget: function (request) {
+        return SERVICE.DefaultCronJobScheduleTargetService.approve(request);
+    },
+    /** Revokes a tenant- and node-scoped target approval. */
+    revokeScheduleTarget: function (request) {
+        return SERVICE.DefaultCronJobScheduleTargetService.revoke(request);
+    },
+    /** Inspects existing target approval without writing. */
+    inspectScheduleTarget: function (request) {
+        return SERVICE.DefaultCronJobScheduleTargetService.inspect(request);
+    },
+
     /** Lists scoped inactive schedule choices. @param {Object} request Trusted request. @returns {Promise<Object>} Capability. */
     scheduleDraftCapabilities: function (request) {
         return SERVICE.DefaultCronJobScheduleDraftService.capabilities(request);

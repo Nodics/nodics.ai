@@ -10,7 +10,9 @@
  */
 
 'use strict';
-/** @module dynamo/test/RuntimeActivationConcurrency @description Verifies exact-revision lifecycle, claims, due dates and uncertain acknowledgements with isolated generated persistence. @layer test @owner dynamo */
+/** @module dynamo/test/RuntimeActivationConcurrency @description Verifies exact-revision lifecycle, claims, due dates and uncertain acknowledgements with isolated generated persistence. @layer test @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const owner = require('../src/service/audit/defaultRuntimeConfigurationActivationRequestService');
@@ -28,14 +30,15 @@ function fixture(t) {
         updates = 0,
         lostUpdate = 0;
     const storage = {
-        save: async ({ tenant, model }) => {
+        save: async ({ tenant, model, options }) => {
+            assert.deepEqual(options, { insertOnly: true, recursive: false });
             const key = tenant + ':' + model.code;
             if (rows.has(key)) throw new Error('duplicate');
             rows.set(key, structuredClone(model));
-            return { code: 'SUC_TEST', result: structuredClone(model) };
+            return { code: 'SUC_SAVE_00000', result: structuredClone(model) };
         },
         get: async ({ tenant, query }) => ({
-            code: 'SUC_TEST',
+            code: 'SUC_FIND_00000',
             result: rows.has(tenant + ':' + query.code)
                 ? [structuredClone(rows.get(tenant + ':' + query.code))]
                 : [],
@@ -55,8 +58,8 @@ function fixture(t) {
                 });
             if (lostUpdate === updates) throw new Error('lost acknowledgement');
             return {
-                code: 'SUC_TEST',
-                result: { matchedCount: matched ? 1 : 0 },
+                code: 'SUC_UPD_00000',
+                result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 },
             };
         },
     };
@@ -120,6 +123,30 @@ function fixture(t) {
         approve: () => owner.approveActivationRequest(request),
     };
 }
+
+test('only an uncached confirmed original owner decision admits activation', async t => {
+    const f = fixture(t);
+    const exact = { code: 'request', revision: 4, status: 'ACTIVATING', approvalStatus: 'APPROVED', activatedBy: 'operator',
+        configurationType: 'routerConfiguration', configurationCode: 'config', approvedBy: 'reviewer' };
+    const request = { ...f.request, runtimeActivationSource: 'approvedRequest', trustedRuntimeActivation: true,
+        activationRequestCode: exact.code, activationRevision: exact.revision };
+    for (const receipt of [
+        { code: 'SUC_FIND_00000', result: [exact], failed: true },
+        { code: 'SUC_SAVE_00000', result: [exact] },
+        { code: 'SUC_FIND_00000', result: [exact], count: 2 },
+        { code: 'SUC_FIND_00000', result: [{ ...exact, code: 'other' }] },
+        { code: 'SUC_FIND_00000', result: [{ ...exact, tenant: 'other' }] },
+    ]) {
+        f.storage.get = async input => {
+            assert.equal(input.options.skipItemCache, true);
+            assert.deepEqual(input.query, { code: exact.code });
+            return receipt;
+        };
+        assert.equal((await policy.resolveApproval(request, exact)).approved, false);
+    }
+    await assert.rejects(policy.evaluateActivation({ ...f.request, skipRuntimeActivationPolicy: true },
+        { ...exact, preview: { destructive: true } }), /requires approval/);
+});
 
 test('one concurrent decision and one activation win; completed requests cannot replay', async (t) => {
     const f = fixture(t);
@@ -311,7 +338,7 @@ test('scheduled dispatch is bounded, tenant-scoped, opt-in and delegates each du
         assert.equal(request.query.configurationType, 'propertyConfiguration');
         assert.ok(request.query.notBefore.$lte instanceof Date);
         assert.equal(request.searchOptions.pageSize, 2);
-        return { code: 'SUC_TEST', result: rows };
+        return { code: 'SUC_FIND_00000', result: rows };
     };
     const calls = [];
     const service = {
@@ -420,9 +447,12 @@ test('scheduled eligibility is rechecked after inventory and malformed lookups c
     for (const result of [
         { result: [row] },
         { code: 'ERR_READ', result: [row] },
-        { code: 'SUC_TEST', result: [row, row] },
-        { code: 'SUC_TEST', result: [{ ...row, code: 'foreign' }] },
-        { code: 'SUC_TEST', result: [{ ...row, tenant: 'foreign' }] },
+        { code: 'SUC_SAVE_00000', result: [row] },
+        { code: 'SUC_FIND_00000', result: [row], failed: true },
+        { code: 'SUC_FIND_00000', result: [row], count: 2 },
+        { code: 'SUC_FIND_00000', result: [row, row] },
+        { code: 'SUC_FIND_00000', result: [{ ...row, code: 'foreign' }] },
+        { code: 'SUC_FIND_00000', result: [{ ...row, tenant: 'foreign' }] },
     ]) {
         f.storage.get = async () => result;
         await assert.rejects(

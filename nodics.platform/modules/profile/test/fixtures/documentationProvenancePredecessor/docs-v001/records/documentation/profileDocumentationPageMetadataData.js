@@ -12,6 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 /**
+ * @module profile/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/profileDocumentationPageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner profile
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
+/**
  * @module profile/data/docs-v001/records/documentation/profileDocumentationPageMetadataData
  * @description Owns canonical profileDocumentationPageMetadataData successor records; installation and publication remain governed.
  * @layer data

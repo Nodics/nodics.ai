@@ -12,8 +12,8 @@
 /**
  * @module locationSearch/src/utils/enums
  * @description Enum definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer config
+ * @owner locationSearch
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

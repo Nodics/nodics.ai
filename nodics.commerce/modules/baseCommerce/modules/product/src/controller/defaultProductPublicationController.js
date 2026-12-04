@@ -24,7 +24,7 @@ module.exports = {
         request.payload = request.httpRequest && request.httpRequest.body || request.payload || {};
         const result = Promise.resolve().then(() => FACADE.DefaultProductPublicationFacade[operation](request)).then(data => ({ data }));
         if (!callback) return result;
-        result.then(data => callback(null, data), error => callback(error));
+        return result.then(data => callback(null, data), error => callback(error));
     },
     /** Captures a root and starts normal publication approval. */
     createGoverned: function (request, callback) { return this.governed(request, callback, 'createGoverned'); },
@@ -45,21 +45,21 @@ module.exports = {
     /** Completes the controller lifecycle. @returns {Promise<boolean>} Initialization result. */
     postInit: function () { return Promise.resolve(true); },
 
-    /** Publishes selected persisted Products to Product search projections. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Publication summary. */
+    /** Publishes selected persisted Products to Product search projections. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<*>} Publication summary. */
     publishSearch: function (request, callback) {
         let http = request.httpRequest || {};
         request.payload = http.body || request.payload || {};
         let operation = FACADE.DefaultProductPublicationFacade.publishSearch(request).then(data => ({ data: data }));
         if (!callback) return operation;
-        operation.then(success => callback(null, success)).catch(error => callback(error));
+        return operation.then(success => callback(null, success), callback);
     },
 
-    /** Restores evidenced Product search projections into an Online runtime. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Restoration summary. */
+    /** Restores evidenced Product search projections into an Online runtime. @param {Object} request Nodics request. @param {Function} callback Optional callback. @returns {Promise<*>} Restoration summary. */
     restoreSearch: function (request, callback) {
         let http = request.httpRequest || {};
         request.payload = http.body || request.payload || {};
         let operation = FACADE.DefaultProductPublicationFacade.restoreSearch(request).then(data => ({ data: data }));
         if (!callback) return operation;
-        operation.then(success => callback(null, success)).catch(error => callback(error));
+        return operation.then(success => callback(null, success), callback);
     }
 };

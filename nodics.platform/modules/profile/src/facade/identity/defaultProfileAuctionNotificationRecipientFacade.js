@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/facade/identity/defaultProfileAuctionNotificationRecipientFacade @description Delegates auction source-proven recipients to the Profile owner. @layer facade @owner profile */
+/**
+ * @module profile/facade/identity/defaultProfileAuctionNotificationRecipientFacade
+ * @description Delegates auction source-proven recipients to the Profile owner.
+ * @layer facade
+ * @owner profile
+ * @override A later active module can extend DefaultProfileAuctionNotificationRecipientFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
   /** Resolves only the persisted event's current opted-in identities. */
   resolve: function (request) { return SERVICE.DefaultProfileAuctionNotificationRecipientService.resolve(request); },

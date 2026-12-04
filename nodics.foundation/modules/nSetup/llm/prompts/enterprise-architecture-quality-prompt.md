@@ -44,7 +44,7 @@ Nodics customization rule:
 Every framework feature must be customizable by adding or overriding behavior in a later-loaded project, environment, server, or node module. A customer project must not need to modify out-of-the-box Nodics code to customize schemas, services, routers, facades, controllers, pipelines, data, tests, configuration, access control, validation, or runtime behavior.
 
 Mandatory acceptance rule:
-Apply the Change Acceptance Contract in `modules/nSetup/llm/contracts/nodics-principles.md` to every modified or new source file. Every new or changed extension point requires an override/customization test proving that a later-loaded customer project module can change effective behavior without modifying out-of-the-box Nodics code. Reject the change as incomplete when its customization path is absent, undocumented, or untested.
+Apply the Change Acceptance Contract in `nodics.foundation/modules/nSetup/llm/contracts/nodics-principles.md` to every modified or new source file. Every new or changed extension point requires an override/customization test proving that a later-loaded customer project module can change effective behavior without modifying out-of-the-box Nodics code. Reject the change as incomplete when its customization path is absent, undocumented, or untested.
 
 Pre-implementation study rule:
 Before coding, study the applicable root-to-leaf README/AGENTS chain, module
@@ -57,7 +57,7 @@ contradictory guidance, owning module/layer, intended implementation files, and
 validation route.
 
 Artifact definition rule:
-Apply `modules/nSetup/llm/standards/artifact-definition-and-change-guide.md`. Properties, schemas, routers, and services share the hierarchy contract but use different composition and lifecycle mechanisms. Identify mandatory, conditional, generated, runtime-merged, and unaffected layers before implementation; do not claim that every artifact is merged or regenerated in the same way.
+Apply `nodics.foundation/modules/nSetup/llm/standards/artifact-definition-and-change-guide.md`. Properties, schemas, routers, and services share the hierarchy contract but use different composition and lifecycle mechanisms. Identify mandatory, conditional, generated, runtime-merged, and unaffected layers before implementation; do not claim that every artifact is merged or regenerated in the same way.
 
 For example, if a customer creates an ecommerce project and extends catalog behavior, they should add or override catalog schema, services, routers, data, and tests in their project modules. They should be able to upgrade Nodics independently without losing their customizations.
 
@@ -108,7 +108,7 @@ Generated artifact rule:
 Schema-driven models, APIs, routers, services, documentation, and generated tests must be generated from source definitions during build and safely removed during clean. Never treat generated files as the source of truth. If schemas or router definitions can be overridden by later-loaded modules, generated outputs must reflect the final merged definitions.
 
 Schema hierarchy rule:
-Schema files use a module-oriented hierarchy such as moduleName -> schemaName. The build process must merge schema definitions across the active module hierarchy, then generate the effective output under the owning schema module. If a later project or environment module adds a property to an existing schema, the generated artifact for that schema must include the extension without modifying the original framework module.
+Schema files use a module-oriented hierarchy such as moduleName -> schemaName. Build merges schema definitions across the active module hierarchy. The schema keeps its module owner. The selected server owns the generated service, facade, controller and test files shared by its nodes. If a later project or environment module adds a property to an existing schema, the generated artifact for that schema must include the extension without modifying the original framework module.
 
 Documentation rule:
 Document code at three levels where useful:

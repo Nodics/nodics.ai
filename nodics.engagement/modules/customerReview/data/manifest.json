@@ -30,7 +30,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "customerReview",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -52,16 +52,16 @@
       "pages": 3,
       "components": 3,
       "routes": 3,
-      "releaseChecksum": "2f628b025baba948b56c41b6fa2bfb2c230b0552bfe651f8af7cd86bb5e79d68",
+      "releaseChecksum": "b3eb9ee9430940851c6f86b42acbd0066e7038ea98c0b569c98de12540847bad",
       "generatedHashes": {
-        "docs-v001/records/documentation/customerReviewDocumentationNodeData.js": "20da930ad09d857d698d179dd8ea04f0e129007280a606f93601786d38dc0fa1",
-        "docs-v001/records/documentation/customerReviewDocumentationPageMetadataData.js": "7230ca867d96a2e67cbe55ce6301b00ffe500552fb9673af3c8956563bdeecba",
-        "docs-v001/records/documentation/customerReviewDocumentationPublicationStateData.js": "174e9d8178509955631904c57076cf7b2efc4f77834979a582eb187666a1c4c6",
-        "docs-v001/records/documentation/customerReviewDocumentationSearchMetadataData.js": "74deffe2d97e22eb61751a1bc96854c83884065a97bf496f16bb07a0f1322d39",
-        "docs-v001/records/documentation/customerReviewDocumentationComponentData.js": "a11f50fd20c639743dc8b006aa2a921835fe8fa275a15d95805922b59945960a",
-        "docs-v001/records/documentation/customerReviewDocumentationPageData.js": "0ec2065fa6be8281a5c61fdce75dd7c4ae3ef52e8fb6f430d766107ccc0868d3",
-        "docs-v001/records/documentation/customerReviewDocumentationRouteData.js": "ef2339fd96f284ed9978ad82c5bdc457d038a5fb446e06902d5b8f5eb2dae0f1",
-        "docs-v001/headers/100_customerReviewDocumentationContentPackHeader.js": "38b195807da3e9786e3a15989042cb877bb04b69c8211f44d4121025e5f4c6aa"
+        "docs-v001/records/documentation/customerReviewDocumentationNodeData.js": "fbb5b24fa011bc452920fb638a9b837dcf689d93538170b7a0ff182292629d9a",
+        "docs-v001/records/documentation/customerReviewDocumentationPageMetadataData.js": "2d486d4892ccb1282b15da591f94bafbf8768e8fcc45201cdb812d23b919b859",
+        "docs-v001/records/documentation/customerReviewDocumentationPublicationStateData.js": "f3bfd39f5eefcfe9206be88024ee43d017a730d7a619577f6bb33b3bab798680",
+        "docs-v001/records/documentation/customerReviewDocumentationSearchMetadataData.js": "3fcd58a704e64591c2720240515ecd0dde31297fc575e65284c562caf3b9ea62",
+        "docs-v001/records/documentation/customerReviewDocumentationComponentData.js": "4447a512164f7cbd53e0102a0b4c60f667f5a57800364d30fb1de9411cecba61",
+        "docs-v001/records/documentation/customerReviewDocumentationPageData.js": "03bb1a171d278dcf7a334334a200a3a76ac5e4c5cdcbc6f4a758cff2c53b6e87",
+        "docs-v001/records/documentation/customerReviewDocumentationRouteData.js": "1d43d9c23a6ecff5432b8a71e91b229d52c1839e3ba9389b5441267d298f2731",
+        "docs-v001/headers/100_customerReviewDocumentationContentPackHeader.js": "34dc695293e3d5b828f836133f3f9df2b8f38a46c1d05aab04d4714f83fd36ab"
       },
       "includes": [
         {

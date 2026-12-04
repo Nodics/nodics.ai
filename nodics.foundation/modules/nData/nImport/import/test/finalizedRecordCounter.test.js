@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/finalizedRecordCounter.test
+ * @description Checks how the importer counts records across finalized files and retains failures in run evidence.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.UTILS = {

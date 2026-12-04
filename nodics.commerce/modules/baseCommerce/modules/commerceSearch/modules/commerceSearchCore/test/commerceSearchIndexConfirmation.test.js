@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module commerceSearchCore/test/indexConfirmation @description Composes real nSearch save/read processors and Elastic adapter with an in-memory transport to prove publisher evidence handling. @layer test @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/test/indexConfirmation
+ * @description Composes real nSearch save/read processors and Elastic adapter with an in-memory transport to
+ *   prove publisher evidence handling.
+ * @layer test
+ * @owner commerceSearchCore
+ * @override Extend the commerceSearchCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const publication = require('../src/service/defaultCommerceSearchPublicationService');
@@ -34,6 +41,7 @@ function step(service, name, input, output) {
     }));
 }
 test.beforeEach(() => {
+    global.UTILS = { ...global.UTILS, ...require('../../../../../../../../nodics.foundation/modules/nSearch/search/src/utils/utils') };
     fault = undefined; stored = undefined; indexCalls = 0; searchCalls = 0;
     global.CONFIG = { get: key => key === 'commerceSearch' ? properties.commerceSearch : undefined };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(statuses[code].message); this.code = code; } } };

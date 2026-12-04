@@ -9,7 +9,10 @@
 
  */
 "use strict";
-/** @module promotion/data/backoffice/couponOfferPresentation @description Declarative workspace copy and choices; source contribution only, never an executable import or grant. @owner promotion */
+/** @module promotion/data/backoffice/couponOfferPresentation @description Declarative workspace copy and choices; source contribution only, never an executable import or grant. @owner promotion
+ * @layer data
+ * @override Extend the Promotion capability provider to change workspace copy or choices while retaining its presentation contract.
+ */
 module.exports = {
     "contractVersion": 1,
     "labels": {
@@ -49,6 +52,7 @@ module.exports = {
         "ownerLimit": "Maximum per owner",
         "noExpiry": "No expiry",
         "expiry": "Fixed expiry (UTC)",
+        "expiryReminderEnabled": "Send in-app expiry reminders",
         "requirements": "Purchase requirements",
         "price": "Pricing reference",
         "certificates": "Certificate quantity",
@@ -118,6 +122,10 @@ module.exports = {
         }
     ],
     "requirementOptions": [
+        {
+            "value": "PAYMENT",
+            "label": "Pay the listed price"
+        },
         {
             "value": "REWARDS",
             "label": "Rewards"

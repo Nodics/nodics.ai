@@ -56,18 +56,19 @@ module.exports = {
     if (
       target?.enabled !== true ||
       target.moduleName !== "digitalCore" ||
-      typeof target.connectionName !== "string" ||
-      target.connectionName === "default" ||
-      !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(target.connectionName) ||
       target.targetAuthority?.publication !== "OPERATIONAL" ||
       Object.keys(target.targetAuthority || {}).some(
         (key) => key !== "publication",
       )
     )
       this.fail();
+    const connectionName = Object.hasOwn(target, "connectionName") ? target.connectionName
+      : SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(target.moduleName, target.targetAuthority)?.connectionName;
+    if (typeof connectionName !== "string" || connectionName === "default" || !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(connectionName))
+      this.fail();
     return {
       moduleName: "digitalCore",
-      connectionName: target.connectionName,
+      connectionName,
       targetAuthority: structuredClone(target.targetAuthority),
     };
   },
@@ -147,6 +148,8 @@ module.exports = {
         ...target,
         tenant: request.tenant,
         local: false,
+        secureTransport: { required: true },
+        followRedirects: false,
         apiName,
         methodName,
         apiVersion: "v0",
@@ -231,7 +234,7 @@ module.exports = {
       "GET",
     );
     const eligible = this.eligible(workspace, command);
-    const fresh = CONFIG.get("copilot");
+    const fresh = CONFIG.get("copilot", request.tenant);
     this.authorize(request, fresh);
     if (JSON.stringify(target) !== JSON.stringify(this.target(fresh)))
       this.fail();
@@ -324,7 +327,7 @@ module.exports = {
       context,
       request,
       async (row) => {
-        const current = CONFIG.get("copilot");
+        const current = CONFIG.get("copilot", request.tenant);
         this.authorize(request, current, true);
         if (JSON.stringify(target) !== JSON.stringify(this.target(current)))
           this.fail();
@@ -404,7 +407,7 @@ module.exports = {
       "POST",
       { kind: record.kind },
     );
-    const current = CONFIG.get("copilot");
+    const current = CONFIG.get("copilot", request.tenant);
     this.authorize(request, current, true);
     if (
       JSON.stringify(target) !== JSON.stringify(this.target(current)) ||

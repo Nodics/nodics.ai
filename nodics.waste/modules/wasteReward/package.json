@@ -18,6 +18,7 @@
       "facade",
       "controller",
       "router",
+      "interceptor",
       "data",
       "schema",
       "utility",

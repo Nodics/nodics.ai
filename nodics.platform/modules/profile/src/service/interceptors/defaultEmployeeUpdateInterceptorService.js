@@ -52,7 +52,8 @@ module.exports = {
       ) {
         model.registrationSuspended = model.active === false;
       }
-      request.options.returnModified = request.options.returnModified || true;
+      request.options ??= {};
+      request.options.returnModified ??= true;
       resolve(true);
     });
   },
@@ -65,7 +66,8 @@ module.exports = {
    */
   employeePreRemove: function (request, response) {
     return new Promise((resolve, reject) => {
-      request.options.returnModified = request.options.returnModified || true;
+      request.options ??= {};
+      request.options.returnModified ??= true;
       resolve(true);
     });
   },

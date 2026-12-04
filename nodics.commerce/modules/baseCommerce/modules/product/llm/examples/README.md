@@ -2,13 +2,16 @@
 
 ## Exact Product Publication
 
-After qualification and role-specific route activation, submit
+On the qualified Staged receiver, submit
 `{publicationCode: 'review-1', productCode: 'item-1', storeCode: 'store-1', versionId: 0}`
 to `POST /products/publication`. The owner captures current dependencies, saves
 the next immutable root through versioned update, creates/validates nPublish and
 requests normal Process approval. Retry the same identity after an interrupted
 response; do not increment the caller version to guess recovery. Validation
-resolves only sealed references. The route is inactive by default.
+resolves only sealed references. The active route requires nRouter admission for
+`productPublicationSource`. Base Commerce selects it on Staged receivers. An
+explicit receiver denial takes precedence, and the caller still needs the
+Product publication permission.
 
 Reject a changed dependency hash, unqualified source model, duplicate locale,
 missing category ancestor or cross-tenant record. If indexing fails, the prepared

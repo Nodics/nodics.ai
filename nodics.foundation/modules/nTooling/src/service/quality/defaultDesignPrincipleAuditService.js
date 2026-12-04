@@ -10,16 +10,18 @@
  */
 
 const fs = require('fs');
+const { isUnlinkedOwnedPath } = require('../../../../nConfig/src/utils/utils');
 const path = require('path');
 const acorn = require('acorn');
 const aiGovernanceValidationService = require('./defaultAiGovernanceValidationService');
+const configurationBindings = require('../../../../nConfig/src/service/defaultConfigurationBindingService');
 
 /**
  * @module nTooling/service/quality/defaultDesignPrincipleAuditService
  * @description Runs a repeatable static audit over Nodics principle, governance,
  * LLM, command, generated-context, and report-location contracts so periodic
  * platform reviews can detect drift before broader manual or test-suite review.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project modules may add stricter principle-audit scripts, but must
  * preserve the core framework principle checks and avoid making generated
@@ -296,6 +298,7 @@ module.exports = exportedService = {
             'capabilities are sacred, implementations are negotiable',
             '### Framework defaults, customer deltas',
             'customer-config-classification-contract.md#mandatory-default-ownership-gate',
+            'customer-config-classification-contract.md#provider-bindings-by-operation',
             'Framework, Accelerator And Partner Ownership',
             '### Lightweight customer modules and runtimes',
             'Separate a reusable mechanism from the customer',
@@ -310,6 +313,10 @@ module.exports = exportedService = {
         (this.requireClauses || exportedService.requireClauses).call(this, failures,
             (this.corePath || exportedService.corePath).call(this, 'modules/nSetup/llm/contracts/customer-config-classification-contract.md'), [
                 '## Mandatory Default Ownership Gate',
+                '### Startup necessity and operational ownership',
+                '### Provider bindings by operation',
+                '### Retiring a property and verifying reruns',
+                'Configuration placement evidence names the reader, first required phase,',
                 'Customer configuration is an override, not a',
                 'Registration is not activation or authorization.',
                 'Do not limit ownership review to equal-value or duplicate-line detection.'
@@ -322,6 +329,12 @@ module.exports = exportedService = {
             (this.requireClauses || exportedService.requireClauses).call(this, failures,
                 (this.corePath || exportedService.corePath).call(this, 'modules/nSetup/llm/' + relativePath),
                 ['customer-config-classification-contract.md#mandatory-default-ownership-gate']);
+        });
+        ['contracts/nodics-principles.md', 'contracts/ai-coding-and-customization-contract.md',
+            'playbooks/change-gate-contract.md'].forEach(relativePath => {
+            (this.requireClauses || exportedService.requireClauses).call(this, failures,
+                (this.corePath || exportedService.corePath).call(this, 'modules/nSetup/llm/' + relativePath),
+                ['customer-config-classification-contract.md#retiring-a-property-and-verifying-reruns']);
         });
         (this.requireClauses || exportedService.requireClauses).call(this, failures, (this.corePath || exportedService.corePath).call(this, 'modules/nSetup/llm/contracts/customer-project-mode-contract.md'), [
             '## Partner Write Boundary',
@@ -468,6 +481,7 @@ module.exports = exportedService = {
                 (this.fail || exportedService.fail).call(this, failures, 'Cannot parse source export governance file: ' + relativePath + ': ' + error.message);
                 return;
             }
+            (this.auditDuplicateObjectMembers || exportedService.auditDuplicateObjectMembers).call(this, ast, relativePath, failures);
             const report = (node, name) => (this.fail || exportedService.fail).call(this, failures,
                 relativePath + ':' + node.loc.start.line + ' uses ' + name + '; use mergeable `methodName: function (...)` service members instead.');
             const declarations = new Map(ast.body.filter(node => node.type === 'VariableDeclaration')
@@ -493,6 +507,136 @@ module.exports = exportedService = {
                 }
             }
         });
+    },
+
+    /** Detects silent object-key shadowing without evaluating source; getter/setter pairs remain valid. */
+    auditDuplicateObjectMembers: function (ast, file, failures) {
+        const visit = node => {
+            if (!node || typeof node !== 'object') return;
+            if (node.type === 'ObjectExpression') {
+                const keys = new Map();
+                for (const member of node.properties) {
+                    if (member.type !== 'Property' || (member.computed && member.key.type !== 'Literal')) continue;
+                    const key = String(member.key.name ?? member.key.value), prior = keys.get(key);
+                    if (prior && !(prior.size === 1 && prior.has(member.kind === 'get' ? 'set' : member.kind === 'set' ? 'get' : '')))
+                        failures.push(file + ':' + (member.loc?.start.line || 1) + ' duplicate object member ' + key);
+                    if (!prior) keys.set(key, new Set([member.kind])); else prior.add(member.kind);
+                }
+            }
+            for (const value of Object.values(node)) {
+                if (Array.isArray(value)) value.forEach(visit);
+                else if (value && typeof value === 'object') visit(value);
+            }
+        };
+        visit(ast);
+    },
+
+    /** Parses declarative properties and bounded local data references, never executes imported JavaScript. */
+    readPropertySource: function (file, root, active = new Set(), selection = []) {
+        const resolved = fs.realpathSync(file), base = fs.realpathSync(root);
+        if (resolved !== base && !resolved.startsWith(base + path.sep)) throw new Error('configuration source escapes its repository');
+        if (active.has(resolved) || active.size >= 64) throw new Error('configuration source cycle or depth bound');
+        const seen = new Set([...active, resolved]);
+        const select = value => selection.reduce((parent, key) =>
+            parent && Object.hasOwn(parent, key) ? parent[key] : undefined, value);
+        if (path.extname(resolved) === '.json') return select(JSON.parse(fs.readFileSync(resolved, 'utf8')));
+        const ast = acorn.parse(fs.readFileSync(resolved, 'utf8'), { ecmaVersion: 'latest', sourceType: 'script', locations: true });
+        const declarations = new Map(ast.body.filter(node => node.type === 'VariableDeclaration').flatMap(node => node.declarations.map(item => [item.id.name, item.init])));
+        const bindings = new Map();
+        let count = 0;
+        const read = (node, names = new Set()) => {
+            if (++count > 250000 || names.size > 64) throw new Error('configuration source bound');
+            if (!node) throw new Error('missing declarative property');
+            if (node.type === 'Literal') return node.value;
+            if (node.type === 'Identifier' && node.name === 'undefined' && !declarations.has('undefined')) return undefined;
+            if (node.type === 'UnaryExpression' && ['-', '+', '!'].includes(node.operator)) {
+                const value = read(node.argument, names); return node.operator === '-' ? -value : node.operator === '+' ? +value : !value;
+            }
+            if (node.type === 'Identifier' && bindings.has(node.name)) return bindings.get(node.name);
+            if (node.type === 'ArrayExpression') return node.elements.flatMap(item => item?.type === 'SpreadElement' ? read(item.argument, names) : [item ? read(item, names) : undefined]);
+            if (node.type === 'MemberExpression') {
+                const value = read(node.object, names), key = node.computed ? read(node.property, names) : node.property.name;
+                if (['__proto__', 'prototype', 'constructor'].includes(String(key)) || !Object.hasOwn(value, key)) throw new Error('unsafe or unavailable property reference');
+                return value[key];
+            }
+            if (node.type === 'ObjectExpression') {
+                const value = {};
+                for (const property of node.properties) {
+                    if (property.type === 'SpreadElement') {
+                        for (const [key, item] of Object.entries(read(property.argument, names))) {
+                            if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error('unsafe configuration property');
+                            value[key] = item;
+                        }
+                        continue;
+                    }
+                    if (property.method || property.kind !== 'init') throw new Error('executable configuration member');
+                    const key = property.computed ? read(property.key, names) : property.key.name ?? property.key.value;
+                    if (['__proto__', 'prototype', 'constructor'].includes(String(key))) throw new Error('unsafe configuration property');
+                    value[key] = read(property.value, names);
+                }
+                return value;
+            }
+            if (node.type === 'CallExpression' && node.callee.name === 'require' && node.arguments.length === 1 && node.arguments[0].type === 'Literal') {
+                const input = node.arguments[0].value;
+                if (typeof input !== 'string' || !input.startsWith('.')) throw new Error('configuration requires local declarative source');
+                let target = path.resolve(path.dirname(resolved), input);
+                if (!path.extname(target) && fs.existsSync(target + '.js')) target += '.js';
+                return this.readPropertySource(target, base, seen);
+            }
+            throw new Error('executable or unresolved configuration source');
+        };
+        const exports = ast.body.filter(node => node.type === 'ExpressionStatement').map(node => node.expression).filter(node => node.type === 'AssignmentExpression' && node.left?.object?.name === 'module' && node.left?.property?.name === 'exports');
+        if (exports.length !== 1) throw new Error('one declarative property export required');
+        // Discovery reads only the exported section, even when unrelated runtime properties need the loader.
+        // Spreads, imported bindings and subsequent export assignments use the complete declarative reader.
+        if (selection.length && !declarations.size && !ast.body.some(statement => {
+            const left = statement.expression?.left;
+            return left?.type === 'MemberExpression' && left.object?.type === 'MemberExpression';
+        })) {
+            let section = exports[0].right;
+            for (const key of selection) {
+                if (section.type !== 'ObjectExpression' || section.properties.some(property =>
+                    property.type === 'SpreadElement' || property.computed)) {
+                    section = undefined;
+                    break;
+                }
+                const member = section.properties.findLast(property => (property.key.name ?? property.key.value) === key);
+                if (!member) return undefined;
+                if (member.kind !== 'init' || member.method) throw new Error('executable configuration member');
+                section = member.value;
+            }
+            if (section) return read(section);
+        }
+        const exportPath = node => {
+            if (node?.type === 'Identifier') return [node.name];
+            if (node?.type !== 'MemberExpression' || node.computed && node.property.type !== 'Literal') return [];
+            return [...exportPath(node.object), node.computed ? String(node.property.value) : node.property.name];
+        };
+        let exported;
+        for (const statement of ast.body) {
+            if (statement.type === 'EmptyStatement' || statement.directive) continue;
+            if (statement.type === 'VariableDeclaration') {
+                for (const declaration of statement.declarations) {
+                    if (declaration.id.type !== 'Identifier') throw new Error('declarative bindings require named constants');
+                    bindings.set(declaration.id.name, read(declaration.init));
+                }
+            } else {
+                const expression = statement.type === 'ExpressionStatement' && statement.expression;
+                const keys = expression?.type === 'AssignmentExpression' && expression.operator === '=' ? exportPath(expression.left) : [];
+                if (keys[0] !== 'module' || keys[1] !== 'exports') throw new Error('executable configuration statement');
+                if (keys.length === 2) { exported = read(expression.right); continue; }
+                let target = exported;
+                for (const key of keys.slice(2, -1)) {
+                    if (['__proto__', 'prototype', 'constructor'].includes(key) || !target || !Object.hasOwn(target, key)) throw new Error('unsafe export contribution');
+                    target = target[key];
+                }
+                const key = keys.at(-1);
+                if (!target || typeof target !== 'object' || ['__proto__', 'prototype', 'constructor'].includes(key) || Object.hasOwn(target, key))
+                    throw new Error('unsafe or duplicate export contribution');
+                target[key] = read(expression.right);
+            }
+        }
+        return select(exported);
     },
 
     /** Checks customer runtime placement on parsed syntax, never by executing project configuration. */
@@ -523,19 +667,94 @@ module.exports = exportedService = {
                 report('derive peer remoteness from environment topology');
         }
         if (name === 'apiExposure.categories.serviceRegistry.enabled' && node.type === 'Literal' && node.value === true)
-            report('inherit the secured nSystem service-registry exposure default');
+            report('inherit the shared nRouter service-registry exposure default');
+    },
+
+    /** Reports source-bound native password literals in portable release members without loading records or logging their contents. */
+    auditPortableCredentialSources: function (failures, repositoryRoot, dataRoot, manifest) {
+        const members = new Set();
+        for (const section of Object.values(manifest.sections || {})) {
+            if (section?.kind !== 'DATA_RELEASE' || !['init', 'core', 'sample'].includes(section.dataType) ||
+                !section.environmentScope?.some(scope => scope === 'ALL' || scope === 'PRODUCTION')) continue;
+            for (const member of Object.keys(section.files || {})) {
+                if (/(?:^|\/)records\/.*\.(?:[cm]?js|json)$/.test(member)) members.add(member);
+            }
+        }
+        for (const member of members) {
+            const filename = path.resolve(dataRoot, member);
+            const relative = path.relative(repositoryRoot, filename);
+            if (path.isAbsolute(member) || !filename.startsWith(dataRoot + path.sep) ||
+                !isUnlinkedOwnedPath(path.dirname(dataRoot), filename) || !fs.existsSync(filename) || !fs.statSync(filename).isFile()) {
+                failures.push('Portable release record is outside its owning data module or unavailable');
+                continue;
+            }
+            const text = fs.readFileSync(filename, 'utf8');
+            let count;
+            try {
+                count = this.countAuthoredPasswords(text, path.extname(filename) === '.json');
+            } catch {
+                failures.push(relative + ': portable credential source could not be inspected');
+                continue;
+            }
+            if (count) failures.push(relative + ': ' + count + ' authored native password literal(s) in portable release records');
+        }
+    },
+
+    /** Inspects only data exported by the source, following local constant aliases. Private references are never resolved. */
+    countAuthoredPasswords: function (source, json) {
+        const constants = new Map(), exports = [];
+        if (json) {
+            // JSON.parse validates the entire document; the expression parser below preserves object/array shape.
+            JSON.parse(source);
+            exports.push(acorn.parseExpressionAt(source, 0, { ecmaVersion: 'latest' }));
+        } else {
+            const ast = acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+            for (const statement of ast.body) {
+                if (statement.type === 'VariableDeclaration' && statement.kind === 'const') {
+                    for (const binding of statement.declarations) if (binding.id.type === 'Identifier') constants.set(binding.id.name, binding.init);
+                } else if (statement.type === 'ExportDefaultDeclaration') exports.push(statement.declaration);
+                else if (statement.type === 'ExpressionStatement') {
+                    const assignment = statement.expression, left = assignment.left;
+                    if (assignment.type === 'AssignmentExpression' && assignment.operator === '=' &&
+                        left?.type === 'MemberExpression' && left.object.name === 'module' && left.property.name === 'exports') exports.push(assignment.right);
+                }
+            }
+        }
+        const visit = (node, depth, active) => {
+            if (!node || active.has(node)) return 0;
+            if (node.type === 'Identifier') {
+                active.add(node);
+                const count = visit(constants.get(node.name), depth, active);
+                active.delete(node);
+                return count;
+            }
+            if (depth === 2) {
+                return Number(node.type === 'Literal' && typeof node.value === 'string' && node.value.length > 0 ||
+                    node.type === 'TemplateLiteral' && !node.expressions.length && node.quasis[0].value.cooked?.length > 0);
+            }
+            if (node.type === 'ArrayExpression') return node.elements.reduce((total, item) => total + visit(item, 0, active), 0);
+            if (node.type !== 'ObjectExpression') return 0;
+            return node.properties.reduce((total, item) => {
+                if (item.type === 'SpreadElement') return total + visit(item.argument, depth, active);
+                if (item.type !== 'Property' || item.kind !== 'init') return total;
+                const key = item.computed && item.key.type !== 'Literal' ? undefined : item.key.name ?? item.key.value;
+                return total + visit(item.value, key === 'password' ? depth + 1 : 0, active);
+            }, 0);
+        };
+        return exports.reduce((total, entry) => total + visit(entry, 0, new Set()), 0);
     },
 
     /** Rejects retired authorities and literal authentication secrets without executing properties. @param {string[]} failures Findings. @param {string} directory Framework or customer root. @param {Object} options Explicit caller scope. @returns {void} */
     auditConfigurationSources: function (failures, directory = rootPath, options = {}) {
         const skip = new Set(['node_modules', '.git', 'generated', 'data', 'test', 'tests', 'temp', 'dist', 'build', 'coverage', 'llm']);
+        const retiredPaths = configurationBindings.getRetiredPropertyPaths();
         const customerProjectRootNamespaces = new Set([
             'apiExposure',
             'backofficeApplicationInitialization',
             'backofficeFunctionalModuleCatalogue',
             'backofficeRegistry',
             'data',
-            'localResetProvider',
+            'dataResetProvider',
             'profileBrowserSession',
             'profileCustomerBrowserSession',
             'profileExternalIdentity',
@@ -543,6 +762,7 @@ module.exports = exportedService = {
         ]);
         ['search', 'stripeProvider', 'httpHardening', 'product', 'cart', 'fulfillmentCore']
             .forEach(name => customerProjectRootNamespaces.add(name));
+        const exposureDefaults = new Map();
         const inspectObject = (node, propertyPath, file) => {
             if (!node || node.type !== 'ObjectExpression') return;
             for (const property of node.properties) {
@@ -551,6 +771,7 @@ module.exports = exportedService = {
                 const current = propertyPath.concat(String(key));
                 const name = current.join('.');
                 const value = property.value;
+                if (retiredPaths.has(name)) failures.push(file + ': retired configuration at ' + name + '; ' + retiredPaths.get(name));
                 if (/^copilot\.(?:runtimeRoleProfiles\.[^.]+\.)?knowledge\.(?:sourceRegistry\.definitions|groups\.(?:definitions|assignments)|externalLogs\.sources)$/.test(name) &&
                     !(value.type === 'ArrayExpression' && value.elements.length === 0))
                     failures.push(file + ': Copilot knowledge selections are governed runtime data, not authored module configuration: ' + name);
@@ -561,23 +782,43 @@ module.exports = exportedService = {
                 if (name === 'frontends' || name === 'tooling.topology.groups.frontends') failures.push(file + ': frontend lifecycle belongs to frontend applications, not backend properties');
                 if (key === 'runtimeRoleProfiles' || name === 'runtimeRole.roles') failures.push(file + ': retired role configuration at ' + name + '; use ordinary owner defaults and explicit deployment overrides');
                 if (key === '$config' && value.type === 'Literal' && value.value === 'profile') failures.push(file + ': retired profile binding; use existing layered properties');
-                if (['configurationValues.remoteEndpoints', 'configurationValues.runtimeAuthentication'].includes(name)) failures.push(file + ': duplicated configuration authority ' + name);
                 if (/^(?:authSecurity\.(?:jwt\.secret|apiKey\.pepper)|bootstrapIdentity\.(?:adminPassword|servicePassword|serviceApiKey)|defaultAuthDetail\.apiKey)(?:\.fallback)?$/.test(name) && value.type === 'Literal' && typeof value.value === 'string' && value.value.length) failures.push(file + ': authentication secret must use deployment input at ' + name);
                 if (/^credentials\..+\.(?:value|token)(?:\.fallback)?$/.test(name) && value.type === 'Literal' && value.value !== null && value.value !== '') failures.push(file + ': credential secret must use deployment input or governed runtime configuration at ' + name);
-                inspectObject(value, current, file);
+                const replacement = value.type === 'ObjectExpression' &&
+                    value.properties.some(member => member.type === 'Property' &&
+                        (member.key.name ?? member.key.value) === '$config' && member.value.value === 'replace');
+                if (replacement) {
+                    const member = value.properties.find(candidate => candidate.type === 'Property' &&
+                        (candidate.key.name ?? candidate.key.value) === 'value');
+                    inspectObject(member?.value, current, file);
+                } else {
+                    inspectObject(value, current, file);
+                }
                 if (value.type === 'ArrayExpression') value.elements.forEach(item => inspectObject(item, current, file));
             }
         };
-        const inspectExports = (node, file) => {
+        const inspectExports = (node, file, customerProperties = false) => {
             if (!node || typeof node !== 'object') return;
+            if (customerProperties && (node.type === 'VariableDeclaration' || node.type === 'CallExpression'))
+                failures.push(file + ': customer properties must declare overrides directly in module.exports with nConfig bindings');
             if (node.type === 'AssignmentExpression' && node.left?.type === 'MemberExpression' && node.left.object?.name === 'module' && node.left.property?.name === 'exports') inspectObject(node.right, [], file);
             for (const value of Object.values(node)) {
-                if (Array.isArray(value)) value.forEach(item => inspectExports(item, file));
-                else if (value && typeof value === 'object') inspectExports(value, file);
+                if (Array.isArray(value)) value.forEach(item => inspectExports(item, file, customerProperties));
+                else if (value && typeof value === 'object') inspectExports(value, file, customerProperties);
             }
         };
         const walk = folder => {
             for (const entry of fs.readdirSync(folder, {withFileTypes:true})) {
+                if (options.checkReleaseCredentials && entry.isDirectory() && entry.name === 'data' &&
+                    fs.existsSync(path.join(folder, 'package.json'))) {
+                    const data = path.join(folder, 'data'), manifestFile = path.join(data, 'manifest.json');
+                    if (fs.existsSync(manifestFile) && !fs.lstatSync(manifestFile).isSymbolicLink()) {
+                        const metadata = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
+                        const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+                        if (metadata.nodics && manifest.module === metadata.name)
+                            this.auditPortableCredentialSources(failures, directory, data, manifest);
+                    }
+                }
                 if (entry.name.startsWith('.') || skip.has(entry.name) || entry.isSymbolicLink()) continue;
                 const absolute = path.join(folder, entry.name), relative = path.relative(directory, absolute);
                 if (entry.isDirectory()) {
@@ -586,8 +827,30 @@ module.exports = exportedService = {
                     walk(absolute);
                 } else if (entry.name === 'nodics.environment.json') failures.push(relative + ': environment descriptors are prohibited; use existing module configuration');
                 else if (entry.name === 'properties.js' && path.basename(folder) === 'config') {
-                    try { inspectExports(acorn.parse(fs.readFileSync(absolute, 'utf8'), {ecmaVersion:'latest',sourceType:'script'}), relative); }
-                    catch (error) { failures.push(relative + ': configuration syntax must be valid'); }
+                    try {
+                        const ast = acorn.parse(fs.readFileSync(absolute, 'utf8'), {ecmaVersion:'latest',sourceType:'script',locations:true});
+                        this.auditDuplicateObjectMembers(ast, relative, failures);
+                        inspectExports(ast, relative, options.customerProject === true);
+                        const value = this.readPropertySource(absolute, directory);
+                        if (options.customerProject !== true) {
+                            for (const [category, policy] of Object.entries(value.apiExposure?.categories || {})) {
+                                if (!policy || typeof policy !== 'object') continue;
+                                // nRouter checks explicit enablement before the independently owned fallback.
+                                for (const field of ['enabled', 'inheritUnknown']) {
+                                    if (typeof policy[field] !== 'boolean') continue;
+                                    const key = category + '.' + field;
+                                    const previous = exposureDefaults.get(key);
+                                    if (previous) failures.push(relative + ': apiExposure.categories.' + key + ' repeats the Framework gate owned by ' + previous);
+                                    else exposureDefaults.set(key, relative);
+                                }
+                            }
+                        }
+                        const resolved = acorn.parse('module.exports = ' + JSON.stringify(value), {ecmaVersion:'latest'});
+                        // Existing ownership rules are applied to the fully resolved data, with duplicate diagnostics removed below.
+                        inspectExports(resolved, relative);
+                        failures.splice(0, failures.length, ...new Set(failures));
+                    }
+                    catch (error) { failures.push(relative + ': ' + (error instanceof SyntaxError ? 'configuration syntax must be valid' : 'configuration must be declarative with bounded local data references')); }
                 }
             }
         };
@@ -632,12 +895,29 @@ module.exports = exportedService = {
     },
 
     /** Accepts identity/display values and bounded nConfig envelopes, not nested definitions. */
-    isReferenceDemoSelection: function (value) {
+    isReferenceDemoSelection: function (value, property = []) {
         const scalar = item => ['string', 'number', 'boolean'].includes(typeof item);
         const literal = item => scalar(item) || Array.isArray(item) && item.every(scalar);
         if (literal(value)) return true;
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+        const applicationLeaf = property.length === 3 && property[1] === 'application';
+        if (Array.isArray(value)) {
+            if (!applicationLeaf || property[2] !== 'requiredScenarioModules') return false;
+            const [owner, ...additional] = value;
+            return owner?.$config === 'ref' && owner.module === property[0] &&
+                owner.path === property.join('.') && owner.spread === true &&
+                Object.keys(owner).length === 4 &&
+                additional.every(code => typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(code));
+        }
+        if (!value || typeof value !== 'object') return false;
         const only = keys => Object.keys(value).every(key => keys.includes(key));
+        if (value.$config === 'context') {
+            const profileOwner = property.length === 4 && property[0] === 'backofficeApplicationInitialization' &&
+                property[1] === 'profiles' && property[3] === 'owner';
+            const observationOwner = property.length === 6 && property.slice(0, 4).join('.') === 'publish.setup.observation.plans' &&
+                property[5] === 'moduleName';
+            return (applicationLeaf && property[2] === 'projectModuleName' || profileOwner || observationOwner) &&
+                only(['$config', 'name']) && value.name === 'moduleCode';
+        }
         if (value.$config === 'replace') return only(['$config', 'value']) && literal(value.value);
         if (value.$config === 'ref') return only(['$config', 'path']) && typeof value.path === 'string';
         return value.$config === 'env' && only(['$config', 'name', 'type', 'fallback']) &&
@@ -664,8 +944,8 @@ module.exports = exportedService = {
             };
             const leaves = (policy.configurationLeafPaths || []).filter(matchesPath);
             if (!policy.accessKeys.includes(key) && leaves.some(pattern => pattern.split('.').length === current.length)) {
-                if (!this.isReferenceDemoSelection(child))
-                    failures.push(file + ': reference demo requires a literal selection: ' + current.join('.'));
+                if (!this.isReferenceDemoSelection(child, current))
+                    failures.push(file + ': reference demo requires a declarative selection: ' + current.join('.'));
                 continue;
             }
             let selected = false;
@@ -722,8 +1002,11 @@ module.exports = exportedService = {
                                 const sample = section.kind === 'DATA_RELEASE' && section.dataType === 'sample' && section.selectionPolicy === 'EXPLICIT';
                                 const documentation = section.kind === 'CONTENT_PACK' && /^docs-v\d+$/.test(section.contentPath || '') &&
                                     section.installationPolicy === 'OPTIONAL_AXIS_INITIATED';
-                                if (!sample && !documentation)
-                                    report(file, 'releases must be explicitly selected sample/docs data');
+                                const sourceContribution = section.kind === 'SOURCE_CONTRIBUTION' &&
+                                    /^(sample|docs)-v\d+$/.test(section.sourceRoot || '') &&
+                                    Object.keys(section).every(key => ['kind', 'version', 'description', 'sourceRoot', 'files'].includes(key));
+                                if (!sample && !documentation && !sourceContribution)
+                                    report(file, 'releases must be explicitly selected sample/docs data or inert source contributions');
                             }
                         } catch (error) { report(file, 'manifest must be readable JSON'); }
                         continue;
@@ -731,17 +1014,6 @@ module.exports = exportedService = {
                     if (!/\.(?:js|cjs|mjs|ts|json)$/.test(entry.name)) continue;
                     try {
                         const source = fs.readFileSync(file, 'utf8');
-                        if (/^config\/setup-observation\/(?:history\/)?[^/]+\.json$/.test(relative)) {
-                            const observation = JSON.parse(source);
-                            if (!observation || observation.contractVersion !== 1 || typeof observation.code !== 'string' ||
-                                !Number.isSafeInteger(observation.revision) || observation.revision < 1 ||
-                                !['tenant', 'profileCode', 'baselineCode', 'profileDigest'].every(key => typeof observation[key] === 'string') ||
-                                !Array.isArray(observation.stages) || !observation.baseline || typeof observation.baseline !== 'object' ||
-                                Array.isArray(observation.baseline) || Object.keys(observation).some(key =>
-                                    !['contractVersion', 'code', 'revision', 'tenant', 'profileCode', 'baselineCode', 'profileDigest', 'stages', 'baseline'].includes(key)))
-                                throw new Error('setup observation must be an inert receipt envelope');
-                            continue;
-                        }
                         if (relative.startsWith('data/')) {
                             const json = entry.name.endsWith('.json');
                             const tree = json ? JSON.parse(source) : acorn.parse(source, { ecmaVersion: 'latest' });
@@ -859,7 +1131,7 @@ module.exports = exportedService = {
         (this.auditLlmGuidance || exportedService.auditLlmGuidance).call(this, failures);
         (this.auditGeneratedContextEntrypoints || exportedService.auditGeneratedContextEntrypoints).call(this, failures);
         (this.auditServiceExportStyle || exportedService.auditServiceExportStyle).call(this, failures);
-        (this.auditConfigurationSources || exportedService.auditConfigurationSources).call(this, failures);
+        (this.auditConfigurationSources || exportedService.auditConfigurationSources).call(this, failures, rootPath, { checkReleaseCredentials: true });
         (this.auditReferenceDemoModules || exportedService.auditReferenceDemoModules).call(this, failures);
         return failures;
     },

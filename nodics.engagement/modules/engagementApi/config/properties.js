@@ -400,12 +400,6 @@ module.exports = {
         "executedAt",
       ],
     },
-    permissions: {
-      customerRead: "engagement.customer.read",
-      operatorRead: "engagement.operator.read",
-      integrationCallback: "engagement.integration.callback",
-      formRead: "engagement.form.read",
-    },
   },
   apiExposure: {
     categories: {

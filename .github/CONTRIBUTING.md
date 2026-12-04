@@ -1,7 +1,7 @@
 # Contributing to Nodics
 
 Before changing code, read `AGENTS.md` from root-to-leaf and then the nearest
-module `README.md`, `AGENTS.md`, and contract files under `modules/nSetup/llm`.
+module `README.md`, `AGENTS.md`, and contract files under `nodics.foundation/modules/nSetup/llm`.
 
 ## Partner and maintainer authority
 

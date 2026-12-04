@@ -86,6 +86,7 @@ global.SERVICE = {
     DefaultPipelineService: {
         start: function (pipelineName, request) {
             if (pipelineName === 'systemDataImportInitializerPipeline') {
+                request.outputPath = { rootPath: '/private-fixture/original-output' };
                 initializedRequest = request;
                 request.importRun = {
                     runId: 'mandatory_init_run',

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/import/src/router/routers
  * @description Defines nData route registration and HTTP exposure metadata.
  * @layer router
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 const releasePlanRequest = {
@@ -63,6 +63,30 @@ const releasePlanBody = {
   required: true,
   content: { "application/json": { schema: releasePlanRequest } },
 };
+const coreInstallRequest = {
+  ...releasePlanRequest,
+  properties: { ...releasePlanRequest.properties,
+    recoverFailedRun: { type: "object", additionalProperties: false, required: ["runId", "expectedExecutionRevision"],
+      description: "Original recorded single-release preparation only. The receiver must independently prove zero writes for each failed operation.",
+      properties: { runId: { type: "string", pattern: "^import_[0-9a-f-]{36}$" }, expectedExecutionRevision: { type: "integer", minimum: 1 } } },
+  },
+};
+const sampleInstallRequest = {
+  ...releasePlanRequest,
+  properties: { ...releasePlanRequest.properties,
+    recoverOwnedMembers: {
+      type: "object", additionalProperties: false,
+      required: ["releaseCode", "checksum", "planHash", "proofDigest", "expectedExecutionRevision", "expectedInstallationRevision"],
+      description: "Confirm the signed original receipt and independently verified owner membership before completing missing records.",
+      properties: {
+        releaseCode: { type: "string", pattern: "^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$" },
+        checksum: { type: "string", pattern: "^[a-f0-9]{64}$" }, planHash: { type: "string", pattern: "^[a-f0-9]{64}$" },
+        proofDigest: { type: "string", pattern: "^[a-f0-9]{64}$" },
+        expectedExecutionRevision: { type: "integer", minimum: 1 }, expectedInstallationRevision: { type: "integer", minimum: 1 }
+      }
+    }
+  }
+};
 const sampleOperatorSetupSchema = {
   type: "object",
   additionalProperties: false,
@@ -111,12 +135,9 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/import/v0/init",
           body: {
             modules:
-              "Optional list of modules to import initialization data from",
-            path: "Optional external location containing import files",
+              "Required list of modules to import initialization data from",
           },
         },
       },
@@ -133,11 +154,8 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/import/v0/core",
           body: {
-            modules: "Optional list of modules to import core data from",
-            path: "Optional external location containing import files",
+            modules: "Required list of modules to import core data from",
           },
         },
       },
@@ -154,11 +172,8 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/import/v0/sample",
           body: {
-            modules: "Optional list of modules to import sample data from",
-            path: "Optional external location containing import files",
+            modules: "Required list of modules to import sample data from",
           },
         },
       },
@@ -175,8 +190,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/import/v0/local",
           body: {
             inputPath: {
               rootPath: "Absolute local import package path",
@@ -201,8 +214,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/import/v0/media",
           body: {
             mediaCode: "media record code returned by the governed upload API",
             moduleName:
@@ -212,7 +223,7 @@ module.exports = {
             operation:
               "Optional schema operation, defaults to saveAll for schema-backed imports",
             definitionCode:
-              "Optional future nImport template code for reusable mappings; not required for generic schema-backed import",
+              "Optional code of an active import definition in this tenant. Omit it to use moduleName and schemaName.",
             options: {
               validateOnly:
                 "When true, validate media and definition staging without importing records",
@@ -468,7 +479,7 @@ module.exports = {
         method: "POST",
         controller: "DefaultDataReleaseController",
         operation: "executeCore",
-        requestBody: releasePlanBody,
+        requestBody: { required: true, content: { "application/json": { schema: coreInstallRequest } } },
       },
       executeSample: {
         secured: true,
@@ -479,7 +490,7 @@ module.exports = {
         method: "POST",
         controller: "DefaultDataReleaseController",
         operation: "executeSample",
-        requestBody: releasePlanBody,
+        requestBody: { required: true, content: { "application/json": { schema: sampleInstallRequest } } },
       },
     },
     importRunHistory: {
@@ -497,8 +508,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "GET",
-          url: "http://host:port/nodics/import/v0/run/history",
           query: {
             runId: "Optional import run id",
             status: "Optional import run status",
@@ -525,8 +534,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "GET",
-          url: "http://host:port/nodics/import/v0/run/history/:runId",
         },
       },
     },

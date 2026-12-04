@@ -16,7 +16,12 @@ module.exports = {
         maximumAttempts: 5,
         secretBytes: 6,
         stored: {
-            enabled: false,
+            enabled: {
+              "$config": "env",
+              "name": "NODICS_EMPLOYEE_VERIFICATION_STORE_ENABLED",
+              "type": "boolean",
+              "fallback": false
+            },
             trustedSourceModules: [],
             proofTtlSeconds: 300,
             resendCooldownSeconds: 60,

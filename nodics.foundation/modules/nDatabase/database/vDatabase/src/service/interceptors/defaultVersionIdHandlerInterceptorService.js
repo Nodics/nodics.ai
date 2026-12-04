@@ -14,7 +14,7 @@
  * @description Versioned database interceptor that initializes the `versionId`
  * field for generated version-aware schemas.
  * @layer service
- * @owner nDatabase
+ * @owner vDatabase
  * @override Project modules may override this interceptor to customize optimistic
  * locking or version initialization while preserving the versioned schema
  * contract.

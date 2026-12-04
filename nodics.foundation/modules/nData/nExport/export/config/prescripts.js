@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/export/config/prescripts
- * @description Defines default nExport prescript configuration used during module startup and layering.
+ * @description Reserves the extension point for export pre-start scripts. This file contributes no entries.
  * @layer config
- * @owner nExport
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner export
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module backoffice/test/initializationActionPresentation.test
+ * @description Checks initialization actions against the current permission, group and human grants.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const security = require('../src/service/security/defaultBackofficeAdministrativeSecurityService');

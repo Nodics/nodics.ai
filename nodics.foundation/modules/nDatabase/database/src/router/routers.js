@@ -11,11 +11,9 @@
 
 /**
  * @module database/router/DatabaseRouter
- * @description Secured router definitions for schema index and schema validator
- * maintenance APIs. These routes expose admin operations used to refresh
- * generated database structures after schema changes.
+ * @description Declares schema discovery, index inspection and guarded index and validator maintenance for generated database structures.
  * @layer router
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override these route definitions to adjust
  * access groups, API paths, or controller operations while preserving schema
  * maintenance capability.
@@ -74,9 +72,7 @@ module.exports = {
                 operation: 'updateSchemaIndexes',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schema/indexes/schema/:schema'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             updateSchemaIndexesByModuleName: {
@@ -90,9 +86,7 @@ module.exports = {
                 operation: 'updateSchemaIndexes',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schema/indexes'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         },
@@ -109,9 +103,7 @@ module.exports = {
                 operation: 'updateSchemaValidator',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schema/validator/schema/:schema'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             updateSchemaValidatorByModuleName: {
@@ -125,9 +117,7 @@ module.exports = {
                 operation: 'updateSchemaValidator',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schema/validator'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         }

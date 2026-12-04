@@ -4,38 +4,33 @@ This folder contains examples that help AI agents and developers work correctly 
 
 Prefer small examples that show proper layered customization, configuration overrides, service extension, schema/router changes, tests, and documentation updates without modifying unrelated Nodics code.
 
-## Example: enabling strict Redis-backed auth state
+## Strict Redis-backed authentication state
 
-A project, environment, server, or node module should enable strict auth cache
-state through layered properties, not by changing `nAuth` source:
+nAuth declares the auth channel in `cache.auth.channels.auth`. It selects
+Redis with fallback disabled. Profile references that channel, and nCache
+resolves the selected adapter from the active module registry. The redisCache
+module supplies the Redis capabilities, connection settings and environment
+prefix. A deployment that uses those defaults inherits them.
+
+A different Redis host shared by the deployment belongs in its environment
+override. For example:
 
 ```js
 module.exports = {
     cache: {
-        enabled: true,
-        profile: {
-            channels: {
-                auth: {
-                    enabled: true,
-                    engine: 'redis',
-                    fallback: false
-                }
-            },
+        default: {
             engines: {
-                redis: {
-                    enabled: true,
-                    distributed: true,
-                    atomicConsume: true,
-                    url: process.env.NODICS_AUTH_REDIS_URL
-                }
+                redis: { options: { host: 'redis.internal.example' } }
             }
         }
     }
 };
 ```
 
-If any activation flag is disabled, strict auth startup must fail before traffic
-is accepted.
+The selected Redis provider must be available. Strict authentication also
+requires an enabled cache and channel, disabled local fallback, and a
+distributed adapter with atomic consume and versioned writes. Startup checks
+the effective configuration independent of any business user's permissions.
 
 A Profile-issued customer session may pass a stable opaque externalIdentityLinkCode to buildPayload. Verify preservation in a signed access token, absence from ordinary password sessions, and rejection on service/human tokens. The same code must be revalidated by Profile before refresh.
 

@@ -17,7 +17,7 @@ const _ = require("lodash");
  * handles help and special requests, chooses secured versus non-secured flow, performs
  * API cache lookup, and dispatches requests to generated or custom controllers.
  * @layer pipeline
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service or specific pipeline definitions
  * in a later-loaded module to change request governance without changing Nodics foundation code.
  *
@@ -32,6 +32,60 @@ const _ = require("lodash");
  * @property {Object} response.targetNode Pipeline branch selected by `redirectRequest`.
  */
 module.exports = {
+  /** Delivers one controller outcome to the pipeline and observes asynchronous dispatch failures. */
+  dispatchController: function (name, request, response, process, onSuccess) {
+    let completed = false;
+    function complete(error, value) {
+      if (completed) return;
+      completed = true;
+      if (error) {
+        process.error(request, response, error);
+        return;
+      }
+      try {
+        onSuccess(value);
+      } catch (handoffError) {
+        process.error(request, response, handoffError);
+      }
+    }
+    function fail(error) {
+      complete(error || new CLASSES.NodicsError("ERR_SYS_00000"));
+    }
+    try {
+      const result = CONTROLLER[name][request.router.operation](request, complete);
+      if (result && typeof result.then === "function") {
+        Promise.resolve(result).catch(fail);
+      }
+    } catch (error) {
+      fail(error);
+    }
+  },
+
+  /** Formats help from the route registered on this receiver. */
+  registeredRouteHelp: function (router) {
+    const help = router.help;
+    if (!_.isPlainObject(help)) return help;
+    const result = { ...help };
+    if (!Object.hasOwn(help, "method") && typeof router.method === "string") {
+      result.method = router.method.toUpperCase();
+    }
+    if (Object.hasOwn(help, "url") || typeof router.url !== "string") return result;
+
+    const query = new URLSearchParams();
+    const path = new Map();
+    const namedParameters = _.isPlainObject(help.parameters);
+    for (const [key, parameter] of Object.entries(help.parameters || {})) {
+      if (!parameter || !["string", "number", "boolean"].includes(typeof parameter.example)) continue;
+      const name = parameter.name || (namedParameters ? key : undefined);
+      if (!name) continue;
+      if (parameter.in === "path") path.set(name, encodeURIComponent(parameter.example));
+      else if (parameter.in === "query" || (namedParameters && !parameter.in)) query.append(name, parameter.example);
+    }
+    const location = router.url.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (token, name) => path.get(name) ?? token);
+    result.url = query.size ? location + "?" + query.toString() : location;
+    return result;
+  },
+
   /**
    * Initializes the request handler pipeline service during service loading.
    *
@@ -67,8 +121,9 @@ module.exports = {
    * @throws Emits `ERR_AUTH_00003` when the route category is disabled.
    */
   validateApiExposure: function (request, response, process) {
-    let category = this.getApiExposureCategory(request.router || {});
-    if (!category || this.isApiExposureEnabled(category)) {
+    const category = this.getApiExposureCategory(request.router);
+    const requireAdmission = request.router?.apiExposure?.requireAdmission === true;
+    if (category ? this.isApiExposureEnabled(category, { requireAdmission }) : !requireAdmission) {
       process.nextSuccess(request, response);
       return;
     }
@@ -104,15 +159,19 @@ module.exports = {
    * turning registration into enablement. Explicit category values win.
    *
    * @param {string} category Exposure category.
+   * @param {Object} [options] Route admission contract.
+   * @param {boolean} [options.requireAdmission] Requires exact enablement or receiver selection, with no broad default.
+   * @param {Object} [configuration] Effective receiver configuration or an isolated source projection.
    * @returns {boolean} True when the category is exposed.
    */
-  isApiExposureEnabled: function (category) {
-    let exposure = CONFIG.get("apiExposure") || {};
+  isApiExposureEnabled: function (category, { requireAdmission = false } = {}, configuration = CONFIG) {
+    let exposure = configuration.get("apiExposure") || {};
     let defaultConfig = exposure.default || {};
     if (
       !exposure.categories ||
       !Object.prototype.hasOwnProperty.call(exposure.categories, category)
     ) {
+      if (requireAdmission) return false;
       if (
         exposure.unknown &&
         Object.prototype.hasOwnProperty.call(exposure.unknown, "enabled")
@@ -131,6 +190,18 @@ module.exports = {
     if (Object.prototype.hasOwnProperty.call(categoryConfig, "enabled")) {
       return categoryConfig.enabled === true;
     }
+    if (categoryConfig.receiverSelectable === true) {
+      const compatibilityPath = categoryConfig.compatibilityEnabledConfig;
+      if (compatibilityPath !== undefined) {
+        if (typeof compatibilityPath !== "string" || compatibilityPath.length > 128 ||
+            !/^[A-Za-z][A-Za-z0-9]*\.enabled$/.test(compatibilityPath)) return false;
+        const [namespace, key] = compatibilityPath.split(".");
+        const compatibility = configuration.get(namespace);
+        if (compatibility && Object.hasOwn(compatibility, key)) return compatibility[key] === true;
+      }
+      return categoryConfig.receiverSelected === true;
+    }
+    if (requireAdmission) return false;
     if (
       Object.prototype.hasOwnProperty.call(categoryConfig, "inheritUnknown") &&
       typeof categoryConfig.inheritUnknown !== "boolean"
@@ -188,7 +259,7 @@ module.exports = {
       if (request.router.help) {
         response.success = {
           code: "SUC_HLP_00000",
-          result: request.router.help,
+          result: this.registeredRouteHelp(request.router),
         };
         process.stop(request, response);
       } else {
@@ -399,20 +470,9 @@ module.exports = {
       if (!request.tenant) {
         request.tenant = CONFIG.get("defaultTenant") || "default";
       }
-      try {
-        CONTROLLER[request.router.handler][request.router.operation](
-          request,
-          (error, success) => {
-            if (error) {
-              process.error(request, response, error);
-            } else {
-              process.stop(request, response, success);
-            }
-          },
-        );
-      } catch (error) {
-        process.error(request, response, error);
-      }
+      this.dispatchController(request.router.handler, request, response, process, success => {
+        process.stop(request, response, success);
+      });
     } else {
       process.nextSuccess(request, response);
     }
@@ -465,61 +525,36 @@ module.exports = {
    * @sideEffects Writes `request.apiCacheKeyHash` and may stop the pipeline with cached data.
    * @throws Propagates non-cache-miss cache errors through the pipeline.
    */
-  lookupCache: function (request, response, process) {
-    if (SERVICE.DefaultLoggerService.isSensitiveRequest(request)) {
-      process.nextSuccess(request, response);
-      return;
+  lookupCache: async function (request, response, process) {
+    const cache = CONFIG.get("cache", request.tenant);
+    const policy = SERVICE.DefaultCachePolicyService;
+    const options = policy?.getApiCacheOptions ? policy.getApiCacheOptions(request.router, request.tenant) : request.router.cache;
+    if (SERVICE.DefaultLoggerService.isSensitiveRequest(request) || !cache || cache.enabled === false ||
+        !options?.enabled || typeof policy?.isApiCacheable !== "function") {
+      return process.nextSuccess(request, response);
     }
-    let _self = this;
-    this.LOG.debug(
-      "Looking up result in cache system  : " +
-        (SERVICE.DefaultLoggerService.isSensitiveRequest(request)
-          ? "[SENSITIVE_REQUEST]"
-          : request.originalUrl),
-    );
+    let cached;
     try {
-      let keyHash = UTILS.generateHash(
-        SERVICE.DefaultCacheConfigurationService.createApiKey(request),
-      );
-      request.apiCacheKeyHash = request.router.prefix
-        ? request.router.prefix + "_" + keyHash
-        : keyHash;
-      let cacheConfig = CONFIG.get("cache") || {};
-      if (
-        cacheConfig.enabled !== false &&
-        request.router.cache &&
-        request.router.cache.enabled
-      ) {
-        SERVICE.DefaultCacheService.get({
-          tenant: request.tenant,
-          moduleName: request.moduleName,
-          channelName: SERVICE.DefaultCacheService.getRouterCacheChannel(
-            request.router.routerName,
-          ),
-          key: request.apiCacheKeyHash,
-          ttl: request.router.cache.ttl,
-        })
-          .then((value) => {
-            let cachedResponse = _.cloneDeep(value);
-            cachedResponse.cache = "api hit";
-            process.stop(request, response, cachedResponse);
-          })
-          .catch((error) => {
-            if (error.code === "ERR_CACHE_00001") {
-              process.nextSuccess(request, response);
-            } else if (error.code === "ERR_CACHE_00006") {
-              _self.LOG.warn(error.message);
-              process.nextSuccess(request, response);
-            } else {
-              process.error(request, response, error);
-            }
-          });
-      } else {
-        process.nextSuccess(request, response);
-      }
+      const key = UTILS.generateHash(SERVICE.DefaultCacheConfigurationService.createApiKey(request));
+      request.apiCacheKeyHash = request.router.prefix ? request.router.prefix + "_" + key : key;
+      cached = await SERVICE.DefaultCacheService.get({
+        tenant: request.tenant,
+        moduleName: request.moduleName,
+        channelName: SERVICE.DefaultCacheService.getRouterCacheChannel(request.router.routerName),
+        key: request.apiCacheKeyHash,
+        ttl: options.ttl,
+      });
     } catch (error) {
-      process.error(request, response, error);
+      if (error.code === "ERR_CACHE_00006") this.LOG.warn(error.message);
+      if (error.code === "ERR_CACHE_00001" || error.code === "ERR_CACHE_00006") {
+        return process.nextSuccess(request, response);
+      }
+      return process.error(request, response, error);
     }
+    if (!policy.isApiCacheable(request, cached).cacheable) return process.nextSuccess(request, response);
+    const saved = _.cloneDeep(cached);
+    saved.cache = "api hit";
+    return process.stop(request, response, saved);
   },
 
   /**
@@ -541,76 +576,46 @@ module.exports = {
           ? "[SENSITIVE_REQUEST]"
           : request.originalUrl),
     );
-    try {
-      CONTROLLER[request.router.controller][request.router.operation](
-        request,
-        (error, success) => {
-          if (error) {
-            process.error(request, response, error);
-          } else {
-            response.success = success;
-            let cacheDecision = SERVICE.DefaultLoggerService.isSensitiveRequest(
-              request,
-            )
-              ? { cacheable: false, reason: "sensitiveRequest" }
-              : SERVICE.DefaultCachePolicyService &&
-                  typeof SERVICE.DefaultCachePolicyService.isApiCacheable ===
-                    "function"
-                ? SERVICE.DefaultCachePolicyService.isApiCacheable(
-                    request,
-                    response.success,
-                  )
-                : {
-                    cacheable:
-                      response.success &&
-                      response.success.result &&
-                      UTILS.isApiCashable(
-                        response.success.result,
-                        request.router,
-                      ),
-                    reason: "legacyPolicy",
-                    reasonCode: "RSN_CACHE_00010",
-                  };
-            request.cachePolicyDecision = cacheDecision;
-            if (cacheDecision.cacheable) {
-              SERVICE.DefaultCacheService.put({
-                tenant: request.tenant,
-                moduleName: request.moduleName,
-                channelName: SERVICE.DefaultCacheService.getRouterCacheChannel(
-                  request.router.routerName,
-                ),
-                key: request.apiCacheKeyHash,
-                value: response.success,
-                ttl: request.router.cache
-                  ? request.router.cache.ttl
-                  : undefined,
-              })
-                .then((cuccess) => {
-                  _self.LOG.debug("Data pushed into cache successfully");
-                })
-                .catch((error) => {
-                  _self.LOG.warn(error.message);
-                });
-            } else if (
-              cacheDecision.reason &&
-              cacheDecision.reason !== "legacyPolicy" &&
-              (!CONFIG.get("cache") ||
-                !CONFIG.get("cache").cacheability ||
-                CONFIG.get("cache").cacheability.logSkippedReason !== false)
-            ) {
-              _self.LOG.debug(
-                "Skipping API cache write: " +
-                  cacheDecision.reasonCode +
-                  " " +
-                  cacheDecision.reason,
-              );
-            }
-            process.nextSuccess(request, response);
-          }
-        },
-      );
-    } catch (error) {
-      process.error(request, response, error);
-    }
+    this.dispatchController(request.router.controller, request, response, process, success => {
+      response.success = success;
+      const cache = CONFIG.get("cache", request.tenant);
+      const policy = SERVICE.DefaultCachePolicyService;
+      const options = policy?.getApiCacheOptions ? policy.getApiCacheOptions(request.router, request.tenant) : request.router.cache;
+      if (!cache || cache.enabled === false || !options?.enabled || !request.apiCacheKeyHash ||
+          typeof policy?.isApiCacheable !== "function") return process.nextSuccess(request, response);
+      const cacheDecision = SERVICE.DefaultLoggerService.isSensitiveRequest(request)
+        ? { cacheable: false, reason: "sensitiveRequest" }
+        : policy.isApiCacheable(request, response.success);
+      request.cachePolicyDecision = cacheDecision;
+      if (cacheDecision.cacheable) {
+        SERVICE.DefaultCacheService.put({
+          tenant: request.tenant,
+          moduleName: request.moduleName,
+          channelName: SERVICE.DefaultCacheService.getRouterCacheChannel(
+            request.router.routerName,
+          ),
+          key: request.apiCacheKeyHash,
+          value: response.success,
+          ttl: options.ttl,
+        })
+          .then((cuccess) => {
+            _self.LOG.debug("Data pushed into cache successfully");
+          })
+          .catch((error) => {
+            _self.LOG.warn(error.message);
+          });
+      } else if (
+        cacheDecision.reason &&
+        (SERVICE.DefaultCachePolicyService?.getPolicyOptions?.(request.tenant)?.logSkippedReason !== false)
+      ) {
+        _self.LOG.debug(
+          "Skipping API cache write: " +
+            cacheDecision.reasonCode +
+            " " +
+            cacheDecision.reason,
+        );
+      }
+      process.nextSuccess(request, response);
+    });
   },
 };

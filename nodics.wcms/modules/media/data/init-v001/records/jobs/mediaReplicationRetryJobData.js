@@ -10,11 +10,11 @@
  */
 
 /**
- * @module cms/data/init-v001/jobs/mediaReplicationRetryJobData
+ * @module media/data/init-v001/records/jobs/mediaReplicationRetryJobData
  * @description Contributes the Media-owned scheduled replication retry job for Cron execution.
- * @layer module-data
  * @owner media
- * @override Projects may override this job through later data releases to adjust cadence, node ownership, batch size, or activation policy.
+ * @layer data
+ * @override Extend the Media Replication Retry Job dataset through its owner’s Init release and keep its CRON destination.
  */
 module.exports = {
     record1: {
@@ -23,7 +23,7 @@ module.exports = {
         description: 'Retries due failed media replication obligations for content, product, import, export, and custom media owners.',
         runOnNode: 'node0',
         runOnInit: false,
-        active: true,
+        active: false,
         logResult: true,
         jobDetail: {
             internal: {

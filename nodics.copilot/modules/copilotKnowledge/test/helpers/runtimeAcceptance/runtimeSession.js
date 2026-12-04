@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/runtimeSession
- * @description Holds a disposable backend for separately owned frontend acceptance. Credentials remain in a private temporary manifest; no frontend is launched.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/runtimeSession
+ * @description Holds a disposable backend for separately owned frontend acceptance. Credentials remain in a
+ *   private temporary manifest; no frontend is launched.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -61,6 +65,7 @@ async function main() {
     JSON.stringify({
       baseUrl: runtime.baseUrl,
       projectCode: runtime.projectCode,
+      certificateFile: runtime.certificateFile,
       loginId: "copilot_acceptance_operator",
       password: runtime.password,
       enterpriseCode: "default",

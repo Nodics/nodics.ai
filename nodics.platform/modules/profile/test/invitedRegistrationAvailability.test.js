@@ -10,9 +10,12 @@
  */
 
 /* Nodics — Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/invitedRegistrationAvailability
+/**
+ * @module profile/test/invitedRegistrationAvailability
  * @description Publishes invitation entry availability only through the actual registration policy.
- * @layer test @owner profile
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');

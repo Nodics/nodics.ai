@@ -30,7 +30,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Original cancellation result; optional callback receives same outcome.
+   * @returns {Promise<*>} Original cancellation result; optional callback receives same outcome.
    * @remarks Effects: Fresh owner admission then existing unstarted-purchase cancellation/VOID path.
    * Failure behavior: Rejects unconfirmed intent, acquired purchase or unresolved original terminal
    * evidence.
@@ -43,7 +43,7 @@ module.exports = {
       authorization: request.authorization || http.headers?.authorization,
       idempotencyKey: request.idempotencyKey || http.headers?.["idempotency-key"] }).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /**
    * Reads exact persisted terminal evidence; body cannot replace signed context.
@@ -51,7 +51,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Exact already persisted terminal funds proof.
+   * @returns {Promise<*>} Exact already persisted terminal funds proof.
    * @remarks Effects: Read-only private callback; cannot create/switch a terminal decision.
    * Failure behavior: Rejects changed original command, missing proof or invalid runtime authority.
    * @override Override through the effective module member; retain the original owner, scope and
@@ -68,6 +68,6 @@ module.exports = {
         authorization: request.authorization || http.headers?.authorization });
     }).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   }
 };

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteDataContributionPolicyContract @description Verifies accelerator and partner Waste data contribution boundaries. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteDataContributionPolicyContract
+ * @description Verifies accelerator and partner Waste data contribution boundaries.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const policy = require('../src/service/defaultWasteDataContributionPolicyService');
 
@@ -133,5 +139,32 @@ const override = policy.resolveByCode([
 assert.strictEqual(override.name, 'Partner');
 assert.strictEqual(override._contributionModule, 'partner');
 assert.strictEqual(override._contributionLayer, 'PROJECT');
+
+let validated = false;
+const effectivePolicy = { ...policy, validateRecord: function (record, layerKind) {
+    assert.equal(this, effectivePolicy);
+    validated = true;
+    return policy.validateRecord.call(this, record, layerKind);
+} };
+effectivePolicy.resolveByCode([{ layerKind: 'PROJECT', records: [{ code: 'selected' }] }]);
+assert.equal(validated, true);
+
+// A Waste transfer plan keeps the unit selected on each governed settlement policy.
+for (const planner of [
+    require('../src/service/defaultWasteAssetSaleTransferService'),
+    require('../src/service/defaultWasteAssetGiftTransferService'),
+    require('../src/service/defaultWasteAssetDonationTransferService'),
+    require('../src/service/defaultWasteAssetCouponRedemptionService')
+]) {
+    const empty = planner.resolvePolicies({});
+    assert.strictEqual(Object.hasOwn(empty.rewardPolicy, 'walletCurrencyCode'), false);
+    assert.strictEqual(Object.hasOwn(empty.carbonPolicy, 'carbonUnitCode'), false);
+    const selected = planner.resolvePolicies({
+        rewardSettlementPolicy: { walletCurrencyCode: 'SELECTED_CURRENCY' },
+        carbonSettlementPolicy: { carbonUnitCode: 'SELECTED_UNIT' }
+    });
+    assert.strictEqual(selected.rewardPolicy.walletCurrencyCode, 'SELECTED_CURRENCY');
+    assert.strictEqual(selected.carbonPolicy.carbonUnitCode, 'SELECTED_UNIT');
+}
 
 console.log('Waste data contribution policy contract validated');

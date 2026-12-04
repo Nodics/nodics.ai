@@ -109,3 +109,19 @@ try {
 } finally { fs.rmSync(fixtureRoot, { recursive: true, force: true }); }
 
 console.log('Service export style governance contract validated');
+
+const duplicateFailures = [];
+designPrincipleAuditService.auditServiceExportStyle.call({
+    /**
+     * Supplies a fixture with duplicate export members and a permitted accessor pair.
+     * @returns {string} JavaScript source for the duplicate-member check.
+     */
+    readSourceForStyleGovernance: function () { return 'module.exports = { execute: function () {}, execute: function () {}, nested: { key: 1, "key": 2 }, get paired() { return 1; }, set paired(value) {} };'; },
+    /**
+     * Records a duplicate-member finding for the test assertions.
+     * @param {string[]} target Mutable finding collection.
+     * @param {string} message Finding reported by the export-style audit.
+     */
+    fail: function (target, message) { target.push(message); }
+}, duplicateFailures, ['duplicateService.js']);
+assert.strictEqual(duplicateFailures.filter(value => value.includes('duplicate object member')).length, 2);

@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module locationCore/test/locationPermissionCatalog
- * @description Ensures secured Location actions can be assigned through Profile without broadening default roles.
- * @layer test @owner locationCore
+/**
+ * @module locationCore/test/locationPermissionCatalog
+ * @description Ensures secured Location actions can be assigned through Profile without broadening default
+ *   roles.
+ * @layer test
+ * @owner locationCore
+ * @override Extend the locationCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

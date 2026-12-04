@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module pricing/src/controller/defaultPricingPublicationController @description Maps internal Pricing publication ingestion requests. @layer controller @owner pricing */
+/**
+ * @module pricing/src/controller/defaultPricingPublicationController
+ * @description Maps internal Pricing publication ingestion requests.
+ * @layer controller
+ * @owner pricing
+ * @override A later active module can extend DefaultPricingPublicationController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Executes `init` as a loader-visible operation owned by this module.
@@ -36,6 +42,6 @@ module.exports = {
         request.payload = http.body || request.payload || {};
         let operation = FACADE.DefaultPricingPublicationFacade.restoreOperational(request).then(data => ({ data }));
         if (!callback) return operation;
-        operation.then(success => callback(null, success)).catch(error => callback(error));
+        return operation.then(success => callback(null, success), callback);
     }
 };

@@ -1,0 +1,114 @@
+{
+  "contractVersion": 2,
+  "module": "copilotKnowledge",
+  "sections": {
+    "knowledgeSourceRefresh": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.1",
+      "description": "Independently reviewed Knowledge-owned Process refresh definition",
+      "owningDomain": "copilotKnowledge",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/knowledgeSourceRefreshData.js": "14dbdf8d1bf34a0caa14d58b47a098def0a30241e198bec1640d0cd6773596c9"
+      }
+    },
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "copilotKnowledge permissionCatalogue",
+      "description": "Explicit copilotKnowledge identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "copilotKnowledge",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/copilotKnowledgePermissionHeader.js": "33ed729e209b366817ccb703badb74ee79da092a7e45f9f94d5caff20635f51f",
+        "init-v001/records/identity/copilotKnowledgePermissionData.js": "2496fe68dea2e57d333137787117da8e705fcf80b08b4d65fdda4f2d4cb59499"
+      }
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "copilotKnowledge",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 3,
+      "components": 3,
+      "routes": 3,
+      "releaseChecksum": "3dc69b55872501d626a49d314e3f4cf16022483b46e50bee73ed75ffe192b6ca",
+      "generatedHashes": {
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease003NodeData.js": "305ec4d4f9444442dffde78bb91effa1a7ee221320f49b492ff7735ce1121141",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationPageData.js": "e04c811df2963ef7de79d789bff0c9478de0cd23d0c35d5e161750727b372e81",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease003RouteData.js": "5cdb328bda20bcef99648f7484fe2e49e102d5c77c87c56405bb89a83869c22a",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationMediaData.js": "649e23c6ab8ee9c71ef339b034f464e09bed54c0388a7da1ccfe8b27eca8570f",
+        "docs-v001/assets/documentation/files/images/copilot-knowledge-progress-desktop.png": "5fa68e753381183d60be33c00eb2814af04893270f5aa158e3773af2db40a2b6",
+        "docs-v001/assets/documentation/files/images/copilot-knowledge-progress-mobile.png": "e49d2214c5ed59384fb0f7e647df1643b6136cb931c4f9f84967ca09c4db3c4d",
+        "docs-v001/assets/documentation/files/images/copilot-manual-refresh-desktop.png": "8cecc7e44266d4cf07eda7e6ee0771323ca7d8480e6b4781cfd6ad288c2ac492",
+        "docs-v001/assets/documentation/files/images/copilot-manual-refresh-mobile.png": "aed1bd7928f0346e5fb76934bebc4ded8cca0909ab2d99e247d31f024d4021b6",
+        "docs-v001/assets/documentation/files/images/legacy-erasure-authenticated-components-desktop.jpg": "ab6b107350b8b49452ff7188b4897ffbcdb5990bb31a4186582c9916ae6a9bcd",
+        "docs-v001/assets/documentation/files/images/legacy-erasure-authenticated-components-mobile.jpg": "aff9774aa47e791b0915e55ef549cf1fba5f7950bb30bbcfec7255d244585536",
+        "docs-v001/assets/documentation/files/images/legacy-erasure-desktop.jpg": "91cc1b69cb5d6ebeb913567a93da1523aa5e1224ea9e921c6c7e223323b62e46",
+        "docs-v001/assets/documentation/files/images/legacy-erasure-mobile.jpg": "dbc7b15d00f19bf72e35eed1815d2755f55694b459007003b5c7d1df7ce4896d",
+        "docs-v001/assets/documentation/files/images/legacy-retirement-desktop.png": "8f5462ab0e003398df3905904a88d15dc0efd59c5b8a25cecda8efcd922f1318",
+        "docs-v001/assets/documentation/files/images/legacy-retirement-mobile.png": "84178c7f2e7641296cd71d28dd4b7bba48efd402df2e951fb22ad6ff4eb76d63",
+        "docs-v001/assets/documentation/copilotKnowledgeDocumentationAssetManifest.js": "1266db47deb8e71e3295dcbc7bc962945da348a3b371769a5be617c0f5939be3",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease003PageMetadataData.js": "34e24702b054750e57a1e66c7df240ae270476a56bb274726d490f4e702b7f74",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease003PublicationStateData.js": "d74edf3b53c011a36d5f1b3f8c09f975a6033dfb580bfe41883751b928400cc9",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease003SearchMetadataData.js": "acfd6adcac16ebf56d0e7185b5fe2e33426e809f200b297cce14b7fa71613c33",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease003ComponentData.js": "771a8b7b9d39dfcd665c8d1a9b05c81adf4bbc11234ee0d60e8c267406401007",
+        "docs-v001/headers/100_copilotKnowledgeDocumentationRelease003ContentPackHeader.js": "99ebc6608e27b385687d3c2ebc75d0929d8c4b5d0138e182b10fa92f85990ca6"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

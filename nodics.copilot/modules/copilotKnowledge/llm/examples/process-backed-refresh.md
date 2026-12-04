@@ -17,12 +17,46 @@ not provisioned by the implementation. Installing source code does not activate 
 
 ## Domain Setup
 
+Knowledge-only runtimes can use the independent
+`copilotKnowledge.refreshKnowledge` action. Select
+`copilotKnowledge:knowledgeSourceRefresh` explicitly on the Process receiver
+through nImport, review the `knowledgeSourceRefresh` definition, then activate
+the exact definition, version and source through the signed receiver approval
+process. On Process, approve the one action and its exact OPERATIONAL Knowledge
+receiver under Workflow's `additionalActionAdapters` scope. On the Knowledge
+owner, approve `workflowSourceRefresh` for the exact Enterprise, Process server
+and instance, definition, version and source. Both are independently adopted
+through the existing EXPLICIT Sample lifecycle. The definition imports without
+granting access or creating schedules. Keep the historical Copilot API
+definition and its original attempt keys for existing starts and recovery.
+
+The Knowledge-owned callback uses the same signed Workflow principal and source
+authorization plus qualified private request capture. It claims its own exact
+attempt over verified HTTPS. Process dispatch signs with its existing Workflow
+authority. The return claim requires the Knowledge receiver's own signed
+capability. Before claiming the attempt and before indexing, the Knowledge owner
+checks the caller's project, environment, server, instance and assignment
+against the owning Workflow peer in the current deployment graph.
+Knowledge resolves a unique Process receiver from
+deployment metadata when no explicit connection is set. If several eligible
+Knowledge receivers exist, Process must select the intended receiver under its
+existing target authority contract before dispatch. Module discovery does not
+approve a target or activate the employee Copilot API.
+
+The signed owner-specific route retains the existing internal route permission.
+Source classification, channel, group and source-specific permission checks
+still apply to the signed Process identity. The approval delegates one exact
+internal ingest after verifying the one-time claim and current source digest,
+with no source-management permission added to the shared service credential.
+Revoking either receiver approval prevents new work. The following legacy
+configuration steps apply to the historical Copilot API route.
+
 1. Deploy compatible Copilot API/Knowledge and Workflow versions. Configure their
    existing nService peer connections and scoped runtime credentials. Do not reuse
    employee credentials or create an unrestricted service identity for schedules.
 2. Configure `copilot.knowledge.workflowRefresh.actionAuthority.connectionName`
-   to the actual Process peer alias, `runtimeRole` to its actual deployment role
-   and `timeoutMs` from 1 through 30,000. The alias `default` is rejected. Keep
+   to the actual Process peer alias, use `publication: "OPERATIONAL"` and set
+   `timeoutMs` from 1 through 30,000. The alias `default` is rejected. Keep
    `workflowRefresh.enabled` false until setup is reviewed.
 3. Register the source normally. Automation requires explicit `SYSTEM` in
    `allowedChannels` alongside employee access where appropriate. The verified
@@ -38,23 +72,19 @@ not provisioned by the implementation. Installing source code does not activate 
 ## Workflow And Schedule Setup
 
 1. Install Workflow's private `processActionAttemptRecord` schema using the normal
-   framework schema lifecycle. Select the module-owned declaration in the existing
-   `process.actionAdapters.definitions` and `allowedActions` registry. The key is
-   `copilotApi.refreshKnowledge`; declare `moduleName: copilotApi` and
-   `operation: refreshKnowledge`. Its `remote` object contains the deployment's
-   target key, `moduleName: copilotApi`, its actual `runtimeRole`, and
-   `apiName: /workflow/actions/refreshKnowledge`, with `recordAttempts: true`.
-   The owner provides an inert default declaration; explicitly override its
-   `COPILOT` role and `copilotKnowledge` target if deployment topology differs.
-   Installing the declaration does not add it to `allowedActions`.
+   framework schema lifecycle. Select the existing owner declaration by its
+   exact action key `copilotApi.refreshKnowledge`. Copilot API supplies the
+   `copilotKnowledge` target, the operational publication, the service-only
+   `/workflow/actions/refreshKnowledge` callback and attempt recording.
+   Workflow resolves the selected receiver through deployment metadata.
+   Explicit receiver selection and caller admission still apply.
 2. Configure that target in `process.remoteActions.targets` using the existing
    connection/timeout contract. Preserve other deliberate selections; do not
    enable a broad action allowlist just to install this adapter.
 3. Through existing nImport release preflight/install, explicitly select
    `copilotApi:knowledgeRefreshWorkflow` on the PROCESS destination. Its immutable
-   release 1.1.0 contributes `copilotKnowledgeRefresh`: START, one refresh ACTION,
-   END, with one attempt and a service-start context allowlist. Release 1.0.0 bytes
-   remain unchanged. Existing ownership and same-version checksum conflicts
+   manifest section pins the `copilotKnowledgeRefresh` definition with a start,
+   one refresh action and an end, one attempt and a service-start context allowlist. Existing ownership and same-version checksum conflicts
    fail closed. This installs a definition, not grants, assignments or a schedule.
    A custom definition may instead use the same ACTION. Its domain input contains
    exactly `sourceCode` and `expectedPolicyDigest`.
@@ -85,7 +115,10 @@ not provisioned by the implementation. Installing source code does not activate 
 `POST /v0/workflow/actions/refreshKnowledge` uses `moduleInternal` exposure,
 service-token authentication and the framework internal-route permission.
 Knowledge additionally requires a verified `workflow` principal with exact
-tenant, enterprise, project/environment and independent source grants.
+tenant, enterprise, project/environment and independent source grants. Knowledge's
+owner route also requires its current receiver approval for the signed Workflow
+caller. The historical Copilot API route keeps its explicit source-management
+permission check.
 
 The body contains only `instanceCode` and `executionCode`. Knowledge invokes
 `/instances/:code/actions/claim` on the configured Workflow owner once. nService

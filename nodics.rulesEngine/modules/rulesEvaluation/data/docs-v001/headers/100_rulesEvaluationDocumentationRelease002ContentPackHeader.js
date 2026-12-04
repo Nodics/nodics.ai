@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Imports module-owned documentation Media followed by CMS records. */
+/**
+ * @module rulesEvaluation/data/docs-v001/headers/100_rulesEvaluationDocumentationRelease002ContentPackHeader
+ * @owner rulesEvaluation
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Imports module-owned documentation Media followed by CMS records. */
 module.exports = {
   "cms": {
     "rulesEvaluationDocumentationNodeData": {

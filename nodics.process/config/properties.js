@@ -9,5 +9,5 @@
 
  */
 
-/** @module nodics.process/config/properties @description Reserves the composition-only Process group configuration boundary. @layer config @owner process @override Keep group contributions limited to composition; Workflow owns designer, action-adapter and definition-installer defaults. */
+/** @module nodics.process/config/properties @description Reserves the composition-only Process group configuration boundary. @layer config @owner nodics.process @override Keep group contributions limited to composition; Workflow owns designer, action-adapter and definition-installer defaults. */
 module.exports = {};

@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module wasteCarbon/test/participantReads @description Unit-only controller, facade, Profile admission and persisted owner projection contracts. @owner wasteCarbon @layer test */
+/**
+ * @module wasteCarbon/test/participantReads
+ * @description Unit-only controller, facade, Profile admission and persisted owner projection contracts.
+ * @layer test
+ * @owner wasteCarbon
+ * @override Extend the wasteCarbon test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require('node:test'), assert = require('node:assert/strict');
 const subject = require('../src/service/defaultWasteCarbonHoldingService');
 const controller = require('../src/controller/defaultWasteCarbonController');
@@ -47,6 +53,8 @@ test('browser controller resolves canonical self, strips body authority and does
     assert.equal(calls[0].apiName, '/customer/identity'); assert.equal(calls[0].tenant, 'T');
     assert.equal(calls[0].header.Authorization, 'Bearer original'); assert.equal(calls[0].header['X-Enterprise-Code'], 'represented');
     assert.deepEqual(calls[0].targetAuthority, { publication: 'OPERATIONAL' });
+    assert.deepEqual(calls[0].secureTransport, { required: true });
+    assert.equal(calls[0].followRedirects, false);
     assert.equal(JSON.stringify(result).includes('private'), false);
     assert.equal(JSON.stringify(result).includes('payerRef'), false);
 });

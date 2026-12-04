@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical module-owned documentation CMS component records. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002ComponentData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsComponentfulfillmentShippingManagement",

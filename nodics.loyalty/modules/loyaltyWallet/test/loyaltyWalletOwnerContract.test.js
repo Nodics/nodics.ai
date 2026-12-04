@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/test/loyaltyWalletOwnerContract @description Verifies wallet owner normalization. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyWalletOwnerContract
+ * @description Verifies wallet owner normalization.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const ownerService = require('../src/service/defaultLoyaltyWalletOwnerService');
 

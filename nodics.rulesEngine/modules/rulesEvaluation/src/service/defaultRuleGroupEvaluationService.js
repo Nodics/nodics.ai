@@ -11,7 +11,15 @@
 
 'use strict';
 
-/** @module rulesEvaluation/src/service/defaultRuleGroupEvaluationService @description Recursively evaluates ALL/ANY rule groups while preserving optional-condition semantics and explanation evidence. @layer service @owner rulesEvaluation */
+const evaluationBounds = require('../utils/utils');
+
+/**
+ * @module rulesEvaluation/src/service/defaultRuleGroupEvaluationService
+ * @description Recursively evaluates ALL/ANY rule groups while preserving optional-condition semantics and explanation evidence.
+ * @layer service
+ * @owner rulesEvaluation
+ * @override A later active module can extend DefaultRuleGroupEvaluationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements conditionService as an overrideable service operation. */
     conditionService: function () {
@@ -23,7 +31,7 @@ module.exports = {
     /** Implements evaluate as an overrideable service operation. */
     evaluate: function (group, evaluationContext, depth) {
         depth = depth || 1;
-        let maximumDepth = evaluationContext.maximumGroupDepth || 5;
+        let maximumDepth = evaluationBounds.maximumGroupDepth(evaluationContext.maximumGroupDepth);
         if (depth > maximumDepth) throw new Error('Rule group nesting exceeds configured maximum depth');
         if (!group || !['ALL','ANY'].includes(group.operator)) throw new Error('Rule group operator must be ALL or ANY');
 
@@ -48,6 +56,7 @@ module.exports = {
             applicableCount: applicable.length,
             conditionResults: conditionResults,
             childGroups: childResults,
+            ...(!matched && group.outcome ? { outcomeSkipped: true } : {}),
             outcome: matched ? group.outcome || null : null
         };
     }

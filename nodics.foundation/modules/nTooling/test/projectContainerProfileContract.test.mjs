@@ -15,6 +15,7 @@ import writeEnvironment from './helpers/environmentFixture.cjs';
  * @description Guards environment-owned container profile discovery and rejects misplaced root descriptor facts.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 import assert from 'node:assert/strict';

@@ -1,7 +1,7 @@
 {
     "name": "jsonExport",
     "index": "1.17.10.5",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to jsonExport",
+    "description": "Reserves the JSON export adapter package. The shared Export capability supplies its current JSON renderer.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "jsonExport"
@@ -26,7 +26,6 @@
             "router",
             "pipeline",
             "utility",
-            "test",
             "llm"
         ],
         "runtime": {

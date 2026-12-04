@@ -25,10 +25,17 @@ const gift = require("../src/service/defaultDigitalBundleGiftNotificationService
 const configuration = require("../src/utils/configuration");
 /** Supplies a cloned framework policy and restores the original CONFIG after each isolated case. */
 function fixture(t) {
-  const before = global.CONFIG; t.after(() => { global.CONFIG = before; });
+  const before = global.CONFIG, services = global.SERVICE;
+  t.after(() => { global.CONFIG = before; global.SERVICE = services; });
+  global.SERVICE = { DefaultDeploymentModuleOwnershipService: {
+    staticModuleReceiver: (moduleName, selector) => {
+      assert.equal(moduleName, "commsApi");
+      assert.deepEqual(selector, { publication: "OPERATIONAL" });
+      return { connectionName: "engagement" };
+    },
+  } };
   const policy = structuredClone(require("../config/properties").digitalCore);
   global.CONFIG = { get: () => policy };
-  policy.couponReminders.enabled = true;
   Object.assign(policy.giftNotifications, { enabled: true, qualified: true });
   return policy;
 }
@@ -71,4 +78,33 @@ test("even expanded owner ranges cannot admit arithmetic or Date overflow", t =>
   assert.throws(() => configuration.deadline(0, Number.MAX_SAFE_INTEGER, range), /expiry/);
   assert.throws(() => configuration.deadline(8640000000000000, 1, range), /expiry/);
   assert.equal(configuration.deadline(0, 1, range), "1970-01-01T00:00:01.000Z");
+});
+
+test("Digital notifications and retries use the tenant from their admitted operation", async t => {
+  const runtime = fixture(t);
+  const dedicated = structuredClone(runtime);
+  const notification = require("../src/service/defaultDigitalCommerceNotificationService");
+  const Config = require("../../../../../../nodics.foundation/modules/nConfig/bin/config");
+  const registry = new Config();
+  registry.setProperties({ digitalCore: runtime });
+  registry.setProperties({ digitalCore: dedicated }, "dedicated");
+  global.CONFIG = registry;
+  runtime.notifications.enabled = true;
+  runtime.notifications.qualified = true;
+  dedicated.notifications.enabled = false;
+  dedicated.giftNotifications.enabled = false;
+  dedicated.couponReminders.maximumCandidates = 7;
+  dedicated.couponReminders.delivery.timeoutMs = 1234;
+  const input = { tenant: "dedicated" };
+
+  assert.equal(notification.policy(false).enabled, true);
+  assert.deepEqual(await notification.request(input, "PURCHASED"), { status: "NOT_REQUESTED" });
+  assert.deepEqual(await notification.request(input, "REFUNDED", true), { status: "NOT_REQUESTED" });
+  assert.equal((await notification.inspect(input, "PURCHASED")).status, "POLICY_DISABLED");
+  assert.deepEqual(await gift.notify(input, "unused", "PENDING"), { status: "NOT_REQUESTED" });
+  assert.equal((await gift.isDispatchEligible(input)).eligible, false);
+  assert.equal(reminder.settings("dedicated").maximumCandidates, 7);
+  assert.equal(delivery.settings("dedicated").timeoutMs, 1234);
+  assert.notEqual(reminder.settings().maximumCandidates, 7);
+  assert.notEqual(delivery.settings().timeoutMs, 1234);
 });

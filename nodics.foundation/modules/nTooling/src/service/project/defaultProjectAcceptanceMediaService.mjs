@@ -12,14 +12,15 @@
 /**
  * @module nTooling/service/project/defaultProjectAcceptanceMediaService
  * @description Builds acceptance uploads for the Media-owned storage API.
- * @owner nTooling
- * @layer tooling
  * Projects supply URL, headers, metadata and business purpose, and interpret
  * the HTTP outcome. Importing performs no filesystem or network operations.
+ * @layer tooling
+ * @owner nTooling
+ * @override Pass the selected Media endpoint, headers and business metadata to the upload functions.
  */
 import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
 import path from "node:path";
+import tooling from "../defaultToolingCommandService.js";
 
 /** @param {string} fileName Asset filename. @returns {string} Upload MIME type. */
 export function acceptanceMediaMimeType(fileName) {
@@ -41,9 +42,20 @@ export function acceptanceMediaMimeType(fileName) {
 export async function uploadAcceptanceMedia({
   url, headers, asset, assetFilesRoot, businessPurpose, buffer: suppliedBuffer, fetchImpl = fetch,
 }) {
-  const filePath = path.join(assetFilesRoot, asset.fileName);
-  if (!existsSync(filePath)) throw new Error(`Asset file is missing: ${filePath}`);
-  const buffer = suppliedBuffer || await fs.readFile(filePath);
+  const name = asset?.fileName;
+  if (typeof name !== "string" || !name || path.isAbsolute(name) || path.win32.isAbsolute(name) ||
+      name.split(/[\\/]/).includes("..")) throw new Error("Asset filename must be relative to its owner");
+  let buffer = suppliedBuffer;
+  if (buffer === undefined) {
+    try {
+      const file = tooling.resolveOwnedPath(assetFilesRoot, path.resolve(assetFilesRoot, name));
+      if (!(await fs.stat(file)).isFile()) throw new Error("Media asset must be a file");
+      buffer = await fs.readFile(file);
+    } catch (error) {
+      if (error.code === "ENOENT") throw new Error("Asset file is missing: " + name);
+      throw error;
+    }
+  }
   const form = new FormData();
   form.append("file", new Blob([buffer], { type: acceptanceMediaMimeType(asset.fileName) }), asset.fileName);
   form.append("folderCode", asset.folderCode || "cmsAssets");
@@ -58,6 +70,7 @@ export async function uploadAcceptanceMedia({
   form.append("ownerReference", asset.ownerCode || asset.ownerReference || asset.mediaCode);
   return fetchImpl(url, {
     method: "POST",
+    redirect: "error",
     headers: {
       ...headers,
     },

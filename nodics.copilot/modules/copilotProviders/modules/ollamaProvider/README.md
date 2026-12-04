@@ -4,29 +4,15 @@ Local Ollama model provider adapter for Nodics Copilot.
 
 This optional adapter maps the provider-neutral Copilot contract to Ollama. It
 owns no prompts, tools, conversations, business policy, or provider selection.
-It is disabled in framework defaults and permits loopback endpoints only unless
-a later environment explicitly enables remote access.
+Selecting this module contributes the enabled Ollama adapter. It uses a loopback
+endpoint by default. Employee Copilot derives Ollama when it is the sole
+eligible local transport. An enabled employee Copilot API supplies that
+operation's admission. Direct consumers without a capability binding use
+the shared provider execution policy. Override only a model, endpoint or
+selection that differs from the resolved composition.
 
-Activate it in a local environment `config/properties.js` contribution:
+Switching to a different adapter is an explicit choice under
+`copilot.providers.default.adapter`. Ollama also supports explicit disablement
+through `copilot.providers.adapters.ollama.enabled`.
 
-```js
-module.exports = {
-    copilot: {
-        providers: {
-            enabled: true,
-            default: { adapter: 'ollama', profile: 'conversation' },
-            adapters: {
-                ollama: {
-                    enabled: true,
-                    model: { name: 'qwen2.5-coder:7b' }
-                }
-            }
-        }
-    }
-};
-```
-
-Switching to another provider changes `copilot.providers.default.adapter` and
-activates that adapter's configuration. Copilot call sites remain unchanged.
-
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.

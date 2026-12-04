@@ -11,22 +11,27 @@
 
 /**
  * @module profile/test/identityAssessmentContract
- * @description Inert generated-owner fixtures for assessment admission, completeness, redaction and overrides; not live migration acceptance.
+ * @description Inert generated-owner fixtures for assessment admission, completeness, redaction and
+ *   overrides; not live migration acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const source = require('../src/service/identity/defaultIdentityGovernanceMigrationService');
 const management = require('../src/service/enterprise/defaultEnterpriseManagementService');
 const properties = require('../config/properties');
+const bindings = require('../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService');
 const statuses = require('../src/utils/statusDefinitions');
 
 /** Creates isolated generated-service data; write attempts always fail. */
-function fixture() {
-    const policy = { ...properties.identityGovernance.migration.assessment, enabled: true, pageSize: 2 };
+function fixture(environmentVariables = { NODICS_IDENTITY_ASSESSMENT_ENABLED: 'true' }) {
+    const policy = bindings.resolve(
+        { ...properties.identityGovernance.migration.assessment, pageSize: 2 }, {}, { environmentVariables }
+    );
     global.CONFIG = { get: key => ({ defaultTenant: 'root', defaultEnterprise: 'platform',
-        identityGovernance: { migration: { assessment: policy } },
+        identityGovernance: { principalPolicy: { serviceGroup: 'renamedServiceGroup' }, migration: { assessment: policy } },
         enterpriseManagement: {} }[key]) };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     global.ENUMS = { ProfileRegistrationPhase: { COMPLETE: { key: 'COMPLETE' } },
@@ -47,7 +52,7 @@ function fixture() {
                 calls.push({ kind, ...input });
                 const rows = data.get(input.tenant + ':' + kind) || [];
                 const start = (input.searchOptions.pageNumber - 1) * input.searchOptions.pageSize;
-                const response = { code: 'SUC_DBS_00000', count: rows.length,
+                const response = { code: 'SUC_FIND_00000', count: rows.length,
                     result: structuredClone(rows.slice(start, start + input.searchOptions.pageSize)) };
                 return faults.read ? faults.read(response, kind, input) : response;
             },
@@ -66,7 +71,10 @@ function fixture() {
 }
 
 test('default is disabled; enabled assessment has no apply authority and exports no identities or secrets', async () => {
-    assert.equal(properties.identityGovernance.migration.assessment.enabled, false);
+    const disabled = fixture({});
+    assert.equal(disabled.policy.enabled, false);
+    await assert.rejects(disabled.service.assessIdentities(disabled.request), { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
+    assert.equal(disabled.calls.length, 0);
     const f = fixture(), before = structuredClone([...f.data]);
     const { data } = await f.service.assessIdentities(f.request);
     assert.equal(data.inventoryComplete, true);
@@ -255,4 +263,13 @@ test('controller preserves callback delivery and route preserves preview permiss
     const fs = require('node:fs');
     const router = fs.readFileSync(require.resolve('../src/router/routers'), 'utf8');
     assert.match(router, /assessment:\s*\{\s*secured: true,\s*accessGroups: \["runtimeConfigAdminUserGroup"\],\s*permission: "identity.migration.preview"/);
+});
+
+test('assessment refuses the retained and current service roles on otherwise qualified human preview', () => {
+    for (const code of ['serviceAccountUserGroup', 'renamedServiceGroup']) {
+        const f = fixture();
+        f.request.authData.allUserGroupCodes = [code];
+        assert.throws(() => f.service.assessmentContext(f.request), error => error.code === 'ERR_PROFILE_IDENTITY_ASSESSMENT');
+        assert.equal(f.calls.length, 0);
+    }
 });

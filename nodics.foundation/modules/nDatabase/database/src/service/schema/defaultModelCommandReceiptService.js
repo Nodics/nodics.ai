@@ -15,7 +15,7 @@ const crypto = require("node:crypto");
 
 /** @module database/service/schema/DefaultModelCommandReceiptService
  * @description Retains original native command acknowledgements in the owning module's private generated journal without replaying mutations.
- * @layer service @owner nDatabase
+ * @layer service @owner database
  * @override Preserve native authorization callbacks, exact actor/intent binding, durable insert-only claims and uncertain crash windows. This is not a transaction or workflow engine.
  */
 module.exports = {

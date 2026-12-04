@@ -9,10 +9,17 @@
 
  */
 
-/** @module editorial/controller/DefaultEditorialPublicationTargetController @description Maps internal Editorial Online target operations to target-local persistence. @layer controller @owner editorial */
+/**
+ * @module editorial/controller/DefaultEditorialPublicationTargetController
+ * @description Maps internal Editorial Online target operations to target-local persistence.
+ * @layer controller
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialPublicationTargetController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Invokes one target operation using the standard callback contract. */
     invoke: async function (operation, request, callback) {
+        let result;
         try {
             SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'editorial');
             SERVICE.DefaultEditorialPublicationTargetService.assertOnlineRuntime();
@@ -21,12 +28,12 @@ module.exports = {
                 authData: Object.assign({}, request.authData,
                     SERVICE.DefaultIdentityGovernanceService.getSystemAuthData()),
             });
-            const result = await SERVICE.DefaultEditorialPublicationTargetService[operation](targetRequest);
-            return callback ? callback(null, { code: 'SUC_SYS_00000', result: result }) : result;
+            result = await SERVICE.DefaultEditorialPublicationTargetService[operation](targetRequest);
         } catch (error) {
             if (callback) return callback(error);
             throw error;
         }
+        return callback ? callback(null, { code: 'SUC_SYS_00000', result }) : result;
     },
     /** Deploys immutable Editorial Online projections. */
     deploy: function (request, callback) { return this.invoke('deploy', request, callback); },

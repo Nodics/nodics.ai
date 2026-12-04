@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module editorial/test/editorialRouteContract.test
+ * @description Checks the registered Editorial routes and their individual owner declarations.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const routers = require('../src/router/routers').editorial;
 

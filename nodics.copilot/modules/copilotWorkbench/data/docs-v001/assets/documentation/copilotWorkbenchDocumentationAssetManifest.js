@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Documentation asset declarations for governed Media import. */
+/**
+ * @module copilotWorkbench/data/docs-v001/assets/documentation/copilotWorkbenchDocumentationAssetManifest
+ * @owner copilotWorkbench
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Documentation asset declarations for governed Media import. */
 module.exports = [
   {
     "mediaCode": "nodicsDocsImage_8d7b92f27f546c58c325bef0",

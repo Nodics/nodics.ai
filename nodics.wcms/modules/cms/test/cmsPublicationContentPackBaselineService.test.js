@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationContentPackBaselineService.test
+ * @description Exercises CMS content-pack installation, original import authority and subsequent
+ *   initialization status.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Proves a qualified content pack imports only through Staged and enters the normal publication workflow once. */
 const assert = require('assert');
 class NodicsError extends Error { constructor(code, message) { super(message || code); this.code = code; } }
@@ -28,6 +37,7 @@ global.SERVICE = {
         reference: value => 'workflow-' + value.code + '-' + value.revision
     },
     DefaultContentPackService: {
+        contentPackBaselineSite: require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService').contentPackBaselineSite,
         resolvePackContext: code => ({ code: code }),
         inspectRelease: () => ({ available: true, version: '0.0.0', manifest: {
             destinationRole: 'WCMS_STAGED', lifecycle: 'PUBLISHABLE',
@@ -51,6 +61,7 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
     baseline: { requestedBy: 'admin', correlationId: 'documentation-1' } };
 
 (async () => {
+    await require('./helpers/signedBaselineOperator')(request);
     assert.strictEqual((await service.installContentPack('documentation', { ...request, packCode: 'foreignPack' })).state, 'CURRENT');
     assert.strictEqual(lifecycle, undefined, 'install-only must not create publication or approval');
     assert.strictEqual(importContext.packCode, 'nodicsDocumentation');

@@ -76,7 +76,8 @@ module.exports = {
   },
   /** Reads generated-service rows without accepting malformed provider acknowledgements. */
   rows: function (response) {
-    if (!response || !Array.isArray(response.result)) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
+    if (!response || !Array.isArray(response.result) || response.success === false || response.error ||
+        response.acknowledged === false || (response.code !== undefined && response.code !== 'SUC_FIND_00000')) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
     return response.result;
   },
   /** Generates a binding from the active warning contract, never from a secret value. */
@@ -90,9 +91,11 @@ module.exports = {
     const scope = this.scope(request, false), policy = this.getConfiguration();
     const response = await this.store('DefaultBackofficeStartupAcknowledgementService').get({
       ...this.persistenceRequest(scope), query: { scopeKey: scope.key, expiresAt: { $gt: new Date() } },
-      searchOptions: { limit: policy.maximumAcknowledgements, sort: { acknowledgedAt: -1 } }
+      searchOptions: { pageNumber: 1, pageSize: policy.maximumAcknowledgements, sort: { acknowledgedAt: -1 } }
     });
-    this._acknowledgements.set(request, { scope, rows: this.rows(response) });
+    const rows = this.rows(response);
+    if (rows.length > policy.maximumAcknowledgements) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
+    this._acknowledgements.set(request, { scope, rows });
     return true;
   },
   /** Returns only current, same-rule acknowledgement evidence; it never suppresses a finding. */
@@ -115,7 +118,7 @@ module.exports = {
       reasonCode: record.reasonCode, reason: record.reason,
       expiresAt: new Date(Date.now() + policy.acknowledgementValidityMs).toISOString(), buildIdentity: scope.buildIdentity };
     await store.save({ ...this.persistenceRequest(scope), model });
-    const read = this.rows(await store.get({ ...this.persistenceRequest(scope), query: { code: model.code, scopeKey: scope.key }, searchOptions: { limit: 1 } }))[0];
+    const read = this.rows(await store.get({ ...this.persistenceRequest(scope), query: { code: model.code, scopeKey: scope.key }, searchOptions: { pageSize: 1, pageNumber: 1 } }))[0];
     if (!read || read.findingIdentity !== model.findingIdentity || read.acknowledgedBy !== model.acknowledgedBy || read.reasonCode !== model.reasonCode || read.reason !== model.reason || new Date(read.expiresAt).getTime() !== new Date(model.expiresAt).getTime()) throw new Error('READINESS_ACKNOWLEDGEMENT_UNCONFIRMED');
     await this.loadAcknowledgements(request);
     return { ...record, evidenceCode: model.code, expiresAt: model.expiresAt, buildIdentity: scope.buildIdentity };
@@ -125,13 +128,14 @@ module.exports = {
     const scope = this.scope(request, true), policy = this.getConfiguration();
     const store = this.store('DefaultBackofficeReadinessSnapshotService'), persistence = this.persistenceRequest(scope);
     const history = this.rows(await store.get({ ...persistence,
-      query: { scopeKey: scope.key, expiresAt: { $gt: new Date() } }, searchOptions: { limit: policy.timelineLimit, sort: { observedAt: -1 } } }));
+      query: { scopeKey: scope.key, expiresAt: { $gt: new Date() } }, searchOptions: { pageNumber: 1, pageSize: policy.timelineLimit, sort: { observedAt: -1 } } }));
+    if (history.length > policy.timelineLimit) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
     const previous = history[0];
     const code = 'readinessSnapshot:' + crypto.randomUUID();
     const stored = { ...snapshot, evidenceCode: code, buildIdentity: scope.buildIdentity };
     await store.save({ ...persistence, model: { code, scopeKey: scope.key, observedAt: snapshot.checkedAt,
       expiresAt: new Date(Date.now() + policy.snapshotRetentionMs).toISOString(), snapshot: stored } });
-    const persisted = this.rows(await store.get({ ...persistence, query: { code, scopeKey: scope.key }, searchOptions: { limit: 1 } }))[0];
+    const persisted = this.rows(await store.get({ ...persistence, query: { code, scopeKey: scope.key }, searchOptions: { pageSize: 1, pageNumber: 1 } }))[0];
     if (!persisted || this.hash(persisted.snapshot) !== this.hash(stored)) throw new Error('READINESS_SNAPSHOT_UNCONFIRMED');
     return { ...stored, durable: true, history: history.map(row => ({ evidenceCode: row.code, checkedAt: row.snapshot.checkedAt, state: row.snapshot.state, blockerCount: row.snapshot.blockerCount, historical: true })), previousSnapshot: previous ? {
       evidenceCode: previous.code, checkedAt: previous.snapshot.checkedAt, state: previous.snapshot.state,

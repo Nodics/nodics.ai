@@ -51,11 +51,11 @@ function matches(model, query) {
 function createGeneratedService(store) {
     return {
         get: async function (request) {
-            return { code: 'SUC_DBS_00000', result: store.filter(item => matches(item, request.query)).map(clone) };
+            return { code: 'SUC_FIND_00000', result: store.filter(item => matches(item, request.query)).map(clone) };
         },
         save: async function (request) {
             store.push(clone(request.model));
-            return { code: 'SUC_DBS_00000', result: clone(request.model) };
+            return { code: 'SUC_SAVE_00000', result: clone(request.model) };
         },
         update: async function (request) {
             let update = request.model && request.model.$set || request.model || {};
@@ -66,7 +66,7 @@ function createGeneratedService(store) {
                     count += 1;
                 }
             });
-            return { code: 'SUC_DBS_00000', result: { n: count } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: count, modifiedCount: count } };
         },
         remove: async function (request) {
             let before = store.length;
@@ -75,7 +75,7 @@ function createGeneratedService(store) {
                     store.splice(index, 1);
                 }
             }
-            return { code: 'SUC_DBS_00000', result: { n: before - store.length } };
+            return { code: 'SUC_DEL_00000', result: { acknowledged: true, deletedCount: before - store.length } };
         }
     };
 }

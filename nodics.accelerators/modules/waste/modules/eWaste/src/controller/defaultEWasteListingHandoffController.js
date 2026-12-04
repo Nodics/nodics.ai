@@ -61,7 +61,7 @@ module.exports = {
         );
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Projects fixed listing view presentation for the admitted moderator, without owner transport or authority metadata. */

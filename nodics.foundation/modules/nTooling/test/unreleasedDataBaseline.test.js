@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/unreleasedDataBaseline @description Current source-baseline assertions, never runtime release restrictions. @layer test @owner nTooling */
+/** @module nTooling/test/unreleasedDataBaseline @description Current source-baseline assertions, never runtime release restrictions. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -94,17 +96,27 @@ test('canonical prerequisite pins detect missing targets, changed versions and c
 test('offline inspection never evaluates bootstrap records or replaces runtime discovery', t => {
     const f = fixture(t);
     const section = f.manifest.sections.permissionCatalogue;
-    const file = 'init-v001/records/bootstrapProbe.js';
-    fs.mkdirSync(path.dirname(path.join(f.root, 'data', file)), { recursive: true });
-    fs.writeFileSync(path.join(f.root, 'data', file), 'throw new Error("bootstrap must not execute");');
-    const hash = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(f.root, 'data', file))).digest('hex');
-    f.manifest.sections.bootstrapProbe = { ...structuredClone(section), files: { [file]: hash } };
+    const dataRoot = path.join(f.root, 'data');
+    const manifestPath = path.join(dataRoot, 'manifest.json');
+    const addProbe = (code, file) => {
+        const absolute = path.join(dataRoot, file);
+        fs.mkdirSync(path.dirname(absolute), { recursive: true });
+        const content = 'throw new Error("unexpected evaluation of ' + code + '");';
+        fs.writeFileSync(absolute, content);
+        const hash = require('node:crypto').createHash('sha256').update(content).digest('hex');
+        f.manifest.sections[code] = { ...structuredClone(section), files: { [file]: hash } };
+    };
+    addProbe('bootstrapRecord', 'init-v001/records/bootstrapProbe.js');
+    addProbe('bootstrapHeader', 'init-v001/headers/bootstrapProbeHeader.js');
     f.write();
     const original = release.currentReleaseFiles;
-    assert.equal(f.check().sections.length, 2);
+    assert.equal(f.check().sections.length, 3);
     assert.equal(release.currentReleaseFiles, original);
     const owner = Object.assign(Object.create(release), { configuration: () => require('../../nData/nImport/import/config/properties').data.dataReleases });
-    assert.throws(() => owner.inspectManifest({ name: 'import' }, 'init', path.join(f.root, 'data/manifest.json'), f.manifest.sections.bootstrapProbe, 'bootstrapProbe', true), /bootstrap must not execute/);
+    const inspect = code => owner.inspectManifest({ name: 'import', path: f.root }, 'init',
+        manifestPath, f.manifest.sections[code], code, true);
+    assert.doesNotThrow(() => inspect('bootstrapRecord'));
+    assert.throws(() => inspect('bootstrapHeader'), /unexpected evaluation of bootstrapHeader/);
 });
 
 test('current framework shipping manifests use the unreleased owner baseline', () => {

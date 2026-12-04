@@ -9,10 +9,18 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationActivationAudit.test
+ * @description Checks the audit evidence produced when a governed runtime configuration is activated.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
-    get: function () {
+    get: function (name) {
+        if (name === 'defaultPageSize') return 10;
         return 'default';
     }
 };
@@ -97,6 +105,7 @@ global.SERVICE = {
 const routerService = require('../src/service/router/defaultRouterConfigurationService');
 routerService.get = function () {
     return Promise.resolve({
+        code: 'SUC_FIND_00000', count: 1,
         result: [{
             moduleName: 'profile',
             groupName: 'users',
@@ -126,6 +135,7 @@ routerService.registerRoutersFromDatabase({
     const schemaService = require('../src/service/schema/defaultSchemaConfigurationService');
     schemaService.get = function () {
         return Promise.resolve({
+            code: 'SUC_FIND_00000', count: 1,
             result: [{
                 code: 'tenant',
                 moduleName: 'profile',

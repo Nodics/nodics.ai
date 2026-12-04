@@ -30,8 +30,8 @@ module.exports = {
             displayName: options.displayName,
             category: options.category,
             icon: options.icon,
-            contractVersion: options.contractVersion || 1,
-            minimumClientContractVersion: options.minimumClientContractVersion || 1,
+            contractVersion: options.contractVersion === undefined ? 1 : options.contractVersion,
+            minimumClientContractVersion: options.minimumClientContractVersion === undefined ? 1 : options.minimumClientContractVersion,
             roles: options.roles || ['FUNCTIONAL_CAPABILITY_PROVIDER'],
             navigation: options.navigation || []
         };
@@ -65,6 +65,7 @@ module.exports = {
             },
             help: { summary: options.summary }
         };
+        if (options.documentationRoute) item.help.documentationRoute = options.documentationRoute;
         if (options.parentId) item.parentId = options.parentId;
         if (options.parentModuleName) item.parentModuleName = options.parentModuleName;
         if (options.group) item.group = options.group;

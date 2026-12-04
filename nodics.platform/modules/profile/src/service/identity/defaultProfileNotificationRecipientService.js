@@ -22,9 +22,39 @@ module.exports = {
     if (typeof value !== "string" || value !== value.trim() || !/^[A-Za-z0-9_.:@|-]{1,128}$/.test(value)) this.fail();
     return value;
   },
+  /**
+   * Reads the signed tenant's technical limits. Source routes, recipient schema
+   * and permissions remain deployment-owned. A tenant may withdraw admission
+   * or require secure transport, independently of deployment qualification.
+   */
+  sourcePolicy: function (name, tenant) {
+    const deployed = CONFIG.get(name);
+    const scoped = tenant === undefined ? deployed : CONFIG.get(name, tenant);
+    if (!deployed || !scoped) this.fail();
+    const policy = { ...deployed };
+    for (const key of ["timeoutMs", "maxResponseBytes", "maximumRecipients"]) {
+      if (Object.hasOwn(deployed, key)) policy[key] = scoped[key];
+    }
+    for (const key of ["enabled", "qualified", "allowInsecureLoopback"]) {
+      if (Object.hasOwn(deployed, key)) {
+        if (typeof deployed[key] !== "boolean" || typeof scoped[key] !== "boolean") this.fail();
+        policy[key] = deployed[key] && scoped[key];
+      }
+    }
+    for (const key of ["sourceConnectionName", "sourceAuthority", "permission", "verifiedContactService", "recipientSelection"]) {
+      if (!same(deployed[key], scoped[key])) this.fail();
+    }
+    for (const key of ["events", "sourceTypes"]) {
+      if (!Object.hasOwn(deployed, key)) continue;
+      if (!Array.isArray(deployed[key]) || !Array.isArray(scoped[key]) ||
+          scoped[key].some(value => !deployed[key].includes(value))) this.fail();
+      policy[key] = scoped[key];
+    }
+    return policy;
+  },
   /** Validates framework-defined selection properties; records, never properties, hold selected recipients. */
-  policy: function (input) {
-    const shared = CONFIG.get("profileNotificationRecipients");
+  policy: function (input, tenant) {
+    const shared = CONFIG.get("profileNotificationRecipients", tenant);
     if (!shared || !Number.isSafeInteger(shared.maximumGroups) || shared.maximumGroups < 1 || shared.maximumGroups > 1000 ||
         !input || !Number.isSafeInteger(input.maximumRecipients) || input.maximumRecipients < 1 || input.maximumRecipients > 100 ||
         ![input.preferencesField, input.recipientsField].every(v => typeof v === "string" && v === v.trim() && /^[a-z][A-Za-z0-9]{1,127}$/.test(v)) ||
@@ -156,11 +186,11 @@ module.exports = {
       if (auth.principalType !== "service" || auth.isSystem || auth.tenant !== tenant || !ownerRef ||
           Object.keys(ownerRef).sort().join(",") !== "code,type" || !["CUSTOMER", "ENTERPRISE"].includes(ownerRef.type)) this.fail();
       this.identifier(ownerRef.code);
-      const p = this.policy(policy), pin = structuredClone({ auth, ownerRef, policy });
+      const p = this.policy(policy, tenant), pin = structuredClone({ auth, ownerRef, policy });
       const bound = () => {
         SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
         if (request.tenant !== tenant || CONFIG.get("defaultTenant") !== authorityTenant || !same(request.authData, pin.auth) ||
-            !same(ownerRef, pin.ownerRef) || !same(policy, pin.policy) || !same(this.policy(policy), p)) this.fail();
+            !same(ownerRef, pin.ownerRef) || !same(policy, pin.policy) || !same(this.policy(policy, tenant), p)) this.fail();
       };
       bound(); const first = await this.selectOnce(tenant, pin.ownerRef, p, authorityTenant); bound();
       const current = await this.selectOnce(tenant, pin.ownerRef, p, authorityTenant); bound();

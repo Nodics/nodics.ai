@@ -10,7 +10,14 @@
  */
 
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyReversalRecoveryContract @description Verifies balance-write interruption, changed retry keys and concurrent duplicate reversals through real Loyalty posting logic and optimistic owner stores. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyReversalRecoveryContract
+ * @description Verifies balance-write interruption, changed retry keys and concurrent duplicate reversals
+ *   through real Loyalty posting logic and optimistic owner stores.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   ops = require("../src/service/defaultLoyaltyRewardOperationService");
@@ -20,6 +27,7 @@ const clone = (v) => structuredClone(v),
 function store(map) {
   return {
     get: async (r) => ({
+      code: "SUC_FIND_00000",
       result: [...map.values()]
         .filter((v) => match(v, r.query || {}))
         .map(clone),
@@ -31,7 +39,7 @@ function store(map) {
       }
       if (map.has(r.model.code)) throw Error("duplicate");
       map.set(r.model.code, clone(r.model));
-      return { result: r.model };
+      return { code: "SUC_SAVE_00000", result: r.model };
     },
     update: async (r) => {
       const old = map.get(r.query.code);
@@ -46,7 +54,7 @@ function store(map) {
         ...clone(r.model),
         revision: old.revision + 1,
       });
-      return { result: clone(map.get(old.code)) };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   };
 }

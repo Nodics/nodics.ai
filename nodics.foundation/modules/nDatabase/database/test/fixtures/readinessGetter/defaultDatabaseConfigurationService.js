@@ -13,7 +13,8 @@
  * @module database/test/fixtures/ReadinessGetter
  * @description Later-layer getter admission used by the actual startup composition regression.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
  */
 module.exports = {
     /** Models a later-layer missing handle or explicit admission refusal. @returns {undefined} No admitted handle. */

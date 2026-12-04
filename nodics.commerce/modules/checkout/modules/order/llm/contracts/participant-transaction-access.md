@@ -1,7 +1,7 @@
 # Enterprise Participant Transactions
 
-Explicit Init section `order:participantTransactionAccess` version `0.0.1`
-from `init-v001` contributes `COMMERCE_OWN_LIFECYCLE_PARTICIPANT` and
+Use the current version of `order:participantTransactionAccess` in the [owner manifest](../../data/manifest.json).
+This explicit Platform Init release from `init-v001` contributes `COMMERCE_OWN_LIFECYCLE_PARTICIPANT` and
 `commerceOwnLifecycleParticipantUserGroup` through Profile's insert-preserve `ensureReferenceAll`.
 The exact permissions are `commerce.lifecycle.own.create`.
 No parent group, customer identity, scope, wallet or funding is supplied.

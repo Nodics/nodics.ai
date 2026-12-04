@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/indexer/defaultIndexerDataHandlerService
  * @description Implements nSearch default indexer data handler service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -103,8 +103,8 @@ module.exports = {
     applyInterceptors: function (request, response, process) {
         this.LOG.debug('Applying indexer interceptors');
         request.moduleName = request.moduleName || request.header.options.moduleName;
-        let indexName = request.indexName || request.header.options.indexName || request.header.local.indexerConfig.target.indexName;
-        let interceptors = SERVICE.DefaultSearchConfigurationService.getSearchInterceptors(indexName);
+        request.indexName = request.indexName || request.header.options.indexName || request.header.local.indexerConfig.target.indexName;
+        let interceptors = SERVICE.DefaultSearchConfigurationService.getSearchInterceptors(request.indexName);
         if (interceptors && interceptors.index) {
             SERVICE.DefaultInterceptorService.executeInterceptors([].concat(interceptors.index), request, response).then(success => {
                 process.nextSuccess(request, response);
@@ -244,28 +244,15 @@ module.exports = {
 
      */
 
-    processModels: function (request, options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (options.pendingModels && options.pendingModels.length > 0) {
-                let model = options.pendingModels.shift();
-                SERVICE.DefaultPipelineService.start('processModelImportPipeline', {
-                    tenant: request.tenant,
-                    moduleName: request.moduleName,
-                    header: request.header,
-                    dataModel: model
-                }, {}).then(success => {
-                    _self.processModels(request, options).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            } else {
-                resolve(true);
-            }
-        });
+    processModels: async function (request, options) {
+        for (const model of options.pendingModels || []) {
+            await SERVICE.DefaultPipelineService.start('processModelImportPipeline', {
+                tenant: request.tenant,
+                moduleName: request.moduleName,
+                header: request.header,
+                dataModel: model
+            }, {});
+        }
+        return true;
     }
 };

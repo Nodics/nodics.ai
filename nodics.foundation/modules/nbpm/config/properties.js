@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nbpm/config/properties
  * @description Defines default nbpm configuration used during module startup and layering.
  * @layer config
- * @owner nbpm
+ * @owner bpm
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -116,7 +116,7 @@ module.exports = {
       },
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       bpm: {
         serviceNames: {

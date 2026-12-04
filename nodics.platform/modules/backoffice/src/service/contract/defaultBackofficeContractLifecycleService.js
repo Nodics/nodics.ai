@@ -39,10 +39,10 @@ module.exports = {
     /** Extracts a bounded history limit from direct and HTTP query shapes. */
     getHistoryLimit: function (request) {
         let query = request && (request.query || request.httpRequest && request.httpRequest.query) || {};
-        let configured = Number((CONFIG.get('backofficeRegistry') || {}).contractHistory.historyLimit || 50);
+        const configured = this.getRepository().getConfiguration().historyLimit;
         let requested = query.limit === undefined ? configured : Number(query.limit);
         if (!Number.isInteger(requested) || requested < 1) throw new CLASSES.NodicsError('ERR_BOF_00000', 'History limit must be a positive integer');
-        return Math.min(requested, Math.max(1, configured));
+        return Math.min(requested, configured);
     },
     /** Extracts a bounded decision body. */
     getDecision: function (request) {

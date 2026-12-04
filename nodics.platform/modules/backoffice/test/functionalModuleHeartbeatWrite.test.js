@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module backoffice/test/functionalModuleHeartbeatWrite.test
+ * @description Checks that an unchanged functional-module renewal writes only the scoped heartbeat.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Unchanged catalogue heartbeats must not rewrite source metadata or erase another runtime's observations. */
 const test = require('node:test'), assert = require('node:assert/strict');
 const definition = require('../src/service/registry/defaultFunctionalModuleCatalogueService');
@@ -23,8 +31,8 @@ function setup(t) {
   const f={row:undefined,writes:[],readCount:0};
   const service=Object.assign({},definition,{
     getRecord:async()=>{f.readCount++;return f.row && structuredClone(f.row);},
-    saveRecord:async r=>{f.row=structuredClone(r.model);return {result:[f.row]};},
-    updateRecord:async r=>{f.writes.push(r);Object.assign(f.row,r.model);return {result:{matchedCount:1,modifiedCount:1}};},
+    saveRecord:async r=>{f.row=structuredClone(r.model);return {code:"SUC_SAVE_00000",result:f.row};},
+    updateRecord:async r=>{f.writes.push(r);Object.assign(f.row,r.model);return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount:1,modifiedCount:1}};},
   });
   return {...f,service,observation,state:f};
 }
@@ -47,7 +55,7 @@ test('a stale unchanged renewal cannot erase membership added by a concurrent ru
     f.state.row.observedServers.push('local:online:node0');
     f.state.row.technicalModules.push('editorial');
     Object.assign(f.state.row,r.model);
-    return {result:{matchedCount:1,modifiedCount:1}};
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount:1,modifiedCount:1}};
   };
   await f.service.reconcileObservation(f.observation,request);
   assert(f.state.row.observedServers.includes('local:online:node0'));
@@ -71,10 +79,10 @@ test('an administrator revision race forces a fresh read and preserves the newer
     f.state.writes.push(r);
     if(first) {
       first=false;f.state.row.catalogueRevision=2;f.state.row.enabled=false;
-      return {result:{matchedCount:0,modifiedCount:0}};
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount:0,modifiedCount:0}};
     }
     assert.equal(r.query.catalogueRevision,2);
-    Object.assign(f.state.row,r.model);return {result:{matchedCount:1,modifiedCount:1}};
+    Object.assign(f.state.row,r.model);return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount:1,modifiedCount:1}};
   };
   const renewed=await f.service.reconcileObservation(optional,request);
   assert.equal(renewed.enabled,false);assert.equal(renewed.catalogueRevision,2);

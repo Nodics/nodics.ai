@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module rulesApi/src/router/routers @description Secured Rules management and simulation routes. @layer router @owner rulesApi */
+/**
+ * @module rulesApi/src/router/routers
+ * @description Secured Rules management and simulation routes.
+ * @layer router
+ * @owner rulesApi
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
     rulesApi: {
         ruleDefinitions: {

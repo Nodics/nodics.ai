@@ -111,5 +111,7 @@
       "sourceChecksum": "4f702c1f509f7a6afab12ce21639cd6b82e8c72b70819d8f8633ab32d44c6bcd",
       "sourceWordCount": 5577
     }
-  ]
+  ],
+  "successorSnapshot": "test/fixtures/digitalDocumentationFrozen004/manifest",
+  "successorFilesRoot": "test/fixtures/digitalDocumentationFrozen004"
 }

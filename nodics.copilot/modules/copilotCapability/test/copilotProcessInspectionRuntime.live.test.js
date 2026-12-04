@@ -11,10 +11,15 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCapability/test/copilotProcessInspectionRuntime
- * @description Qualifies employee-authorized Process metadata through real private Profile/Process/Copilot runtimes and persistent conversations.
- * @layer test @owner copilotCapability
- * @sideEffects Creates only synthetic native workflow definitions, instances and a refused-action incident in owned disposable storage.
+/**
+ * @module copilotCapability/test/copilotProcessInspectionRuntime
+ * @description Qualifies employee-authorized Process metadata through real private Profile/Process/Copilot
+ *   runtimes and persistent conversations.
+ * @layer test
+ * @owner copilotCapability
+ * @sideEffects Creates only synthetic native workflow definitions, instances and a refused-action incident
+ *   in owned disposable storage.
+ * @override Extend the copilotCapability test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -44,7 +49,7 @@ test(
       expected = 200,
       origin = runtime.baseUrl,
     ) {
-      const response = await fetch(origin + "/nodics/" + path, {
+      const response = await runtime.fetch(origin + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         redirect: "error",
         signal: AbortSignal.timeout(120000),

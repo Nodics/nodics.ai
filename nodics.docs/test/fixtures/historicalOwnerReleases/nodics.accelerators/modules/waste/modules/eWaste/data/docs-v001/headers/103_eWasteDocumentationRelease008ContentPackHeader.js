@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Imports module-owned documentation Media followed by CMS records. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/headers/103_eWasteDocumentationRelease008ContentPackHeader
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Imports module-owned documentation Media followed by CMS records. */
 module.exports = {
   "media": {
     "eWasteDocumentationMediaData": {

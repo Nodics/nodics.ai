@@ -16,9 +16,11 @@
 
 /**
  * @module workflow/test/processCompletedDecisionRetry
- * @description Exercises real incident retry, adapter selection and CMS callback over isolated owner records; no runtime, database or remote publication writes.
+ * @description Exercises real incident retry, adapter selection and CMS callback over isolated owner
+ *   records; no runtime, database or remote publication writes.
  * @layer test
  * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const clone = value => structuredClone(value);
@@ -37,19 +39,21 @@ function fixture(approved = true) {
         decision: { approved, reason: approved ? 'Original approval' : 'Original rejection' } };
     const incident = { code: instance.incidentCode, instanceCode: instance.code, nodeCode: instance.currentNode,
         status: 'OPEN', attempt: 1, maximumAttempts: 3 };
-    const version = { definitionCode: definition.code, version: 1, status: 'PUBLISHED', graph: clone(definition.graph) };
+    const version = { code: definition.code + "_v1", definitionCode: definition.code, version: 1, status: 'PUBLISHED', graph: clone(definition.graph) };
     const state = { instance, task, incident, version, taskRows: [task], descriptors: [], audits: [], failure: false };
+    const matches = (row, query) => Object.entries(query || {}).every(([key, value]) =>
+        value?.$exists === false ? !Object.hasOwn(row, key) : row[key] === value);
     const owner = rows => ({
-        get: async request => ({ code: 'SUC_DBS_00000', result: rows().filter(row =>
-            Object.entries(request.query || {}).every(([key, value]) => row[key] === value)).map(clone) }),
+        get: async request => ({ code: 'SUC_FIND_00000', result: rows().filter(row =>
+            matches(row, request.query)).map(clone) }),
         update: async request => {
             let count = 0;
-            for (const row of rows()) if (Object.entries(request.query || {}).every(([key, value]) => row[key] === value)) {
+            for (const row of rows()) if (matches(row, request.query)) {
                 Object.assign(row, clone(request.model.$set || request.model)); count++;
             }
-            return { code: 'SUC_DBS_00000', acknowledged: true, result: { n: count, acknowledged: true } };
+            return { code: 'SUC_UPD_00000', acknowledged: true, result: { matchedCount: count, modifiedCount: count, acknowledged: true } };
         },
-        save: async request => { state.audits.push(clone(request.model)); return { result: clone(request.model) }; },
+        save: async request => { state.audits.push(clone(request.model)); return { code: 'SUC_SAVE_00000', result: clone(request.model) }; },
     });
     const process = clone(defaults);
     process.actionAdapters.allowedActions = ['cms.applyPublicationDecision'];
@@ -67,13 +71,95 @@ function fixture(approved = true) {
         DefaultModuleService: { invokeModule: async descriptor => {
             state.descriptors.push(clone(descriptor.requestBody));
             if (state.failure) throw new Error('Temporary callback transport failure');
-            return descriptor.responseSelector({ code: 'SUC_CMS_00000' });
+            const request = descriptor.requestBody;
+            return descriptor.responseSelector({ code: 'SUC_CMS_00000', result: {
+                publicationCode: request.publicationCode,
+                state: request.approved ? 'ONLINE' : 'REJECTED',
+                revision: request.expectedRevision + (request.approved ? 3 : 1),
+                ...(request.approved ? { targetVersion: 'reviewed-version' } : {}),
+            } });
         } },
     };
     state.request = { tenant: 'default', authData: { loginId: 'recovery-operator' }, instanceCode: instance.code,
         runtimeOperation: { expectedAttempt: 1, decision: { approved: !approved, reason: 'Forged retry decision' },
             context: { publicationCode: 'wrong-publication' } } };
     return state;
+}
+
+function governedRequeue(f, tenant = 'default') {
+    const authority = require('../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService');
+    const releases = require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService');
+    const journal = require('../src/service/operation/defaultProcessInstanceCommandReceiptService');
+    const schema = require('../src/schemas/schemas').workflow.workflowRuntimeReceiverApproval;
+    const receiver = { project: 'reference', environment: 'local', server: 'workflowHost' };
+    const role = { code: 'PROCESS', publication: 'OPERATIONAL' };
+    const records = new Map();
+    const entries = ['deadLetterRequeue'];
+    const permission = { granted: true };
+    const config = CONFIG.get;
+    CONFIG.get = key => key === 'runtimeRole' ? role : config(key);
+    Object.assign(NODICS, {
+        getModule: () => ({ rawSchema: { workflowRuntimeReceiverApproval: schema } }),
+        getEnvironmentName: () => receiver.project,
+        getSelectedEnvironmentName: () => receiver.environment,
+        getServerName: () => receiver.server,
+    });
+    f.request.tenant = tenant;
+    f.request.authData = { principalType: 'human', tokenType: 'access', tenant,
+        entCode: 'enterprise', loginId: 'recovery-operator', userGroups: ['adminGroup'] };
+    f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, reason: 'Reviewed repair' };
+    f.incident.status = 'DEAD_LETTER';
+    f.incident.attempt = 3;
+    Object.assign(SERVICE, {
+        DefaultRuntimeReceiverApprovalService: authority,
+        DefaultProcessInstanceCommandReceiptService: journal,
+        DefaultModelCommandReceiptService: { fail() { throw new CLASSES.NodicsError('DENIED'); } },
+        DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
+        DefaultSecuredRequestPipelineService: {
+            getEffectiveUserGroupCodes: groups => groups,
+            getGrantedPermissions: () => [],
+            getRouteActionAuthorizationConfig: () => ({}),
+            isPermissionGranted: code => code !== 'process.instance.retry' || permission.granted,
+        },
+        DefaultDataReleaseService: { matchesContributionTenant: releases.matchesContributionTenant },
+        DefaultWorkflowRuntimeReceiverApprovalService: {
+            get: async input => {
+                authority.guardRead(input);
+                const record = records.get(input.query.code);
+                return { code: 'SUC_FIND_00000', result: record ? [clone(record)] : [], count: record ? 1 : 0 };
+            },
+            save: async input => {
+                authority.guardSave(input);
+                assert.equal(input.options.insertOnly, true);
+                records.set(input.model.code, clone(input.model));
+                return { code: 'SUC_SAVE_00000', result: clone(records.get(input.model.code)) };
+            },
+            update: async input => {
+                authority.guardUpdate(input);
+                const record = records.get(input.query.code);
+                assert.equal(record.tenant, input.tenant);
+                assert.equal(record.status, 'APPROVED');
+                Object.assign(record, clone(input.model.$set));
+                return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+            },
+        },
+    });
+    SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'workflow';
+    return {
+        receiver, permission, authority,
+        install: async (action = 'ADOPT') => {
+            const policy = { moduleName: 'workflow', scopeCode: 'operatorDeadLetterRequeue',
+                action, digest: authority.digest(entries), ...(action === 'ADOPT' ? { entries } : {}) };
+            SERVICE.DefaultDataReleaseService.readContributionPayload = async () => ({
+                contractVersion: 1, tenant, receiver, policies: [policy],
+            });
+            const contribution = { installer: 'RUNTIME_RECEIVER_APPROVALS', dataType: 'sample',
+                selectionPolicy: 'EXPLICIT', destinationRole: 'PROCESS', lifecycle: 'REFERENCE', moduleName: 'reference',
+                releaseCode: action === 'ADOPT' ? 'reference:adoptRecovery' : 'reference:revokeRecovery', version: '0.0.0',
+                checksum: (action === 'ADOPT' ? 'a' : 'b').repeat(64) };
+            await authority.installContribution({ ...f.request, contribution });
+        },
+    };
 }
 (async () => {
     for (const approved of [true, false]) {
@@ -203,7 +289,7 @@ function fixture(approved = true) {
     {
         const f = fixture(), original = clone(f.task);
         f.failure = true;
-        await assert.rejects(lifecycle.retryInstance(f.request), /Temporary callback transport failure/);
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00030');
         assert.strictEqual(f.instance.status, 'FAILED');
         assert.deepStrictEqual(f.task, original);
         f.failure = false; f.request.runtimeOperation.expectedAttempt = 2;
@@ -214,9 +300,9 @@ function fixture(approved = true) {
     }
     {
         const f = fixture(), original = clone(f.task);
+        governedRequeue(f);
         f.incident.status = 'DEAD_LETTER';
         f.incident.attempt = 3;
-        f.incident.requeueCount = 0;
         f.process.runtime.deadLetterRequeue = { enabled: true, maximumRequeues: 1 };
         f.request.runtimeOperation = {
             expectedAttempt: 3,
@@ -232,6 +318,47 @@ function fixture(approved = true) {
         assert.deepStrictEqual(f.task, original);
         assert(f.audits.some(item => item.eventType === 'process.incident.requeued' &&
             item.metadata.reason === 'Framework callback defect corrected'));
+        checks++;
+    }
+    {
+        const f = fixture();
+        governedRequeue(f);
+        f.incident.status = 'DEAD_LETTER';
+        f.incident.attempt = 3;
+        f.process.runtime.deadLetterRequeue = { enabled: true, maximumRequeues: 1 };
+        f.request.runtimeOperation = { requeueDeadLetter: true, reason: 'Reviewed repair' };
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00024');
+        assert.strictEqual(f.incident.status, 'DEAD_LETTER');
+        assert.deepStrictEqual(f.audits, []);
+        checks++;
+    }
+    {
+        const f = fixture();
+        governedRequeue(f);
+        f.process.runtime.deadLetterRequeue.enabled = true;
+        delete SERVICE.DefaultRuntimeReceiverApprovalService;
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00023');
+        assert.equal(f.incident.status, 'DEAD_LETTER');
+        assert.deepStrictEqual(f.audits, []);
+        checks++;
+    }
+    {
+        const f = fixture();
+        governedRequeue(f);
+        f.incident.status = 'DEAD_LETTER';
+        f.incident.attempt = 3;
+        f.incident.requeueCount = 0;
+        f.process.runtime.deadLetterRequeue = { enabled: true, maximumRequeues: 1 };
+        f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, reason: 'Reviewed repair' };
+        const originalUpdate = SERVICE.DefaultProcessIncidentService.update;
+        SERVICE.DefaultProcessIncidentService.update = request => {
+            f.incident.requeueCount = 1;
+            return originalUpdate(request);
+        };
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00024');
+        assert.strictEqual(f.incident.status, 'DEAD_LETTER');
+        assert.strictEqual(f.incident.requeueCount, 1);
+        assert.deepStrictEqual(f.audits, []);
         checks++;
     }
     {
@@ -253,6 +380,7 @@ function fixture(approved = true) {
         f => { f.process.runtime.deadLetterRequeue = { enabled: true, maximumRequeues: 1 }; f.request.runtimeOperation.reason = ''; },
     ]) {
         const f = fixture();
+        governedRequeue(f);
         f.incident.status = 'DEAD_LETTER';
         f.incident.attempt = 3;
         f.incident.requeueCount = 0;
@@ -260,6 +388,94 @@ function fixture(approved = true) {
         mutate(f);
         await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00023');
         assert.strictEqual(f.incident.status, 'DEAD_LETTER');
+        checks++;
+    }
+    for (const tenant of ['default', 'dedicated-tenant']) {
+        const f = fixture();
+        const approved = governedRequeue(f, tenant);
+        const unavailable = error => error.code === 'ERR_PROCESS_00023';
+        const originalRead = SERVICE.DefaultProcessInstanceService.get;
+        let reads = 0;
+        SERVICE.DefaultProcessInstanceService.get = request => {
+            reads++;
+            return originalRead(request);
+        };
+        for (const mismatch of [
+            { tenant: undefined },
+            { tenant: 'foreign-tenant' },
+            { tenantCode: 'foreign-tenant' },
+            { enterpriseCode: 'foreign-enterprise' },
+            { enterprise: 'foreign-enterprise' },
+            { enterprise: { code: 'enterprise', tenant: 'foreign-tenant' } },
+            { enterprise: { code: 'enterprise', tenant: { code: 'foreign-tenant' } } },
+        ]) await assert.rejects(lifecycle.retryInstance({ ...f.request, ...mismatch }), unavailable);
+        assert.equal(reads, 0);
+        await assert.rejects(lifecycle.retryInstance(f.request), unavailable);
+        await approved.install();
+        approved.permission.granted = false;
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'DENIED');
+        approved.permission.granted = true;
+        f.process.runtime.deadLetterRequeue.enabled = false;
+        await assert.rejects(lifecycle.retryInstance(f.request), unavailable);
+        f.process.runtime.deadLetterRequeue.enabled = null;
+        await assert.rejects(lifecycle.retryInstance({ ...f.request, tenant: 'other-tenant',
+            authData: { ...f.request.authData, tenant: 'other-tenant' } }), unavailable);
+        const server = approved.receiver.server;
+        approved.receiver.server = 'foreign-workflow';
+        await assert.rejects(lifecycle.retryInstance(f.request), unavailable);
+        approved.receiver.server = server;
+        assert.equal(f.descriptors.length, 0);
+        const result = await lifecycle.retryInstance(f.request);
+        assert.equal(result.code, 'SUC_PROCESS_00012');
+        assert.equal(f.incident.requeueCount, 1);
+        checks++;
+    }
+    for (const change of ['permission', 'policy']) {
+        const f = fixture();
+        const approved = governedRequeue(f);
+        await approved.install();
+        SERVICE.DefaultRuntimeReceiverApprovalService = {
+            ...approved.authority,
+            async assertCurrent(...args) {
+                const verified = await approved.authority.assertCurrent(...args);
+                if (change === 'permission') approved.permission.granted = false;
+                if (change === 'policy') f.process.runtime.deadLetterRequeue.enabled = false;
+                return verified;
+            },
+        };
+        await assert.rejects(lifecycle.retryInstance(f.request), error =>
+            error.code === (change === 'permission' ? 'DENIED' : 'ERR_PROCESS_00023'));
+        assert.equal(f.incident.status, 'DEAD_LETTER');
+        assert.deepStrictEqual(f.audits, []);
+        checks++;
+    }
+    {
+        const f = fixture();
+        const approved = governedRequeue(f);
+        await approved.install();
+        f.process.runtime.deadLetterRequeue.enabled = true;
+        const opening = approved.authority.open;
+        SERVICE.DefaultRuntimeReceiverApprovalService = {
+            ...approved.authority,
+            async open(...args) {
+                const proof = await opening.call(this, ...args);
+                await approved.install('REVOKE');
+                return proof;
+            },
+        };
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_AUTH_00003');
+        SERVICE.DefaultRuntimeReceiverApprovalService = approved.authority;
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_AUTH_00003');
+        assert.equal(f.incident.status, 'DEAD_LETTER');
+        assert.equal(f.descriptors.length, 0);
+        // The initial CAS can already have committed before transport loss.
+        Object.assign(f.incident, { status: 'OPEN', attempt: 0, requeueCount: 1,
+            lastRequeueReason: 'Previously admitted recovery' });
+        f.request.runtimeOperation = { expectedAttempt: 0 };
+        const resumed = await lifecycle.retryInstance(f.request);
+        assert.equal(resumed.code, 'SUC_PROCESS_00012');
+        assert.equal(f.descriptors.length, 1);
+        assert(f.audits.some(item => item.eventType === 'process.incident.requeueResumed'));
         checks++;
     }
     console.log('Completed decision retry: ' + checks + ' scenarios passed');

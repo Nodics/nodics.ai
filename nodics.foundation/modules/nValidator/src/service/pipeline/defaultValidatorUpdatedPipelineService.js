@@ -9,11 +9,13 @@
 
  */
 
+const groupBy = require('lodash/groupBy');
+
 /**
  * @module nodics.foundation/modules/nValidator/src/service/pipeline/defaultValidatorUpdatedPipelineService
  * @description Implements nValidator default validator updated pipeline service business behavior and extension logic.
  * @layer service
- * @owner nValidator
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -57,14 +59,12 @@ module.exports = {
      */
 
     validateRequest: function (request, response, process) {
-        this.LOG.debug('Validating validator update request');
-        let data = request.data;
-        if (!data.models || data.models.length <= 0) {
-            process.error(request, response, new CLASSES.NodicsError('ERR_SYS_00001', 'Validator list can not be null or empty'));
-        } else if (!request.tenant) {
-            process.error(request, response, new CLASSES.NodicsError('ERR_SYS_00001', 'Validator tenant can not be null or empty'));
-        } else {
+        try {
+            const model = SERVICE.DefaultValidatorService.validatorChangeModel(request);
+            SERVICE.DefaultDatabaseConfigurationService.modelChangeIdentifiers(request, model);
             process.nextSuccess(request, response);
+        } catch (error) {
+            process.error(request, response, error);
         }
     },
 
@@ -85,49 +85,16 @@ module.exports = {
      */
 
     loadValidator: function (request, response, process) {
-        this.LOG.debug('Fatching updated validator object : ' + request.code);
-        try {
-            let event = request.event;
-            let data = event.data;
-            if (data.models && data.models.length > 0) {
-                let query = {};
-                let schemaModel = NODICS.getModels(request.moduleName, request.tenant)[data.modelName];
-                if (data.propertyName === '_id') {
-                    data.models = data.models.map(id => {
-                        return SERVICE.DefaultDatabaseConfigurationService.toObjectId(schemaModel, id);
-                    });
-                }
-                query[data.propertyName] = {
-                    $in: data.models
-                };
-                SERVICE.DefaultValidatorService.get({
-                    authData: request.authData,
-                    tenant: request.tenant,
-                    searchOptions: {
-                        projection: { _id: 0 }
-                    },
-                    query: query
-                }).then(success => {
-                    if (success.result && success.result.length > 0) {
-                        request.validatorList = success.result;
-
-                        request.validators = success.result;
-                        request.validators.forEach(validator => {
-                            validator.tenant = request.tenant;
-                        });
-                        process.nextSuccess(request, response);
-                    } else {
-                        process.error(request, response, new CLASSES.NodicsError('ERR_SYS_00001', 'None validators found for code: ' + request.code));
-                    }
-                }).catch(error => {
-                    process.error(request, response, error);
-                });
-            } else {
-                process.error(request, response, new CLASSES.WorkflowError('ERR_WF_00000', 'Invalid event data, not contain any models'));
-            }
-        } catch (error) {
-            process.error(request, response, error);
-        }
+        return Promise.resolve().then(() => {
+            const model = SERVICE.DefaultValidatorService.validatorChangeModel(request);
+            return SERVICE.DefaultDatabaseConfigurationService.readModelChangeRows(
+                request, model, SERVICE.DefaultValidatorService
+            );
+        }).then(rows => {
+            request.validatorList = rows;
+            request.validators = rows.map(row => ({ ...row, tenant: request.tenant }));
+            process.nextSuccess(request, response);
+        }).catch(error => process.error(request, response, error));
     },
 
     /**
@@ -173,7 +140,7 @@ module.exports = {
     publishCleanup: function (request, response, process) {
         this.LOG.debug('Publishing cleanup event');
         let allPromise = [];
-        let typedValidators = _.groupBy(request.validatorList, validator => validator.type);
+        let typedValidators = groupBy(request.validatorList, validator => validator.type);
         Object.keys(typedValidators).forEach(type => {
             allPromise.push(SERVICE.DefaultEventService.handleEvent({
                 tenant: request.tenant,

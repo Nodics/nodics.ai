@@ -32,8 +32,9 @@ manifest hashes with source corrections and validate against the CMS-owned enum.
 
 Starting a WCMS Staged server leaves website content uninstalled. The administrator's
 Axis initialization action selects `axis:axisBaseline` explicitly through the CMS
-publication baseline service. The release supplies its own catalogue, site, type
-codes, pages and components. Reading initialization status is read-only.
+publication baseline service. The Release 0 manifest supplies its own catalogue,
+site, type codes, pages and components, including the current Assistant workspace.
+Reading initialization status is read-only.
 
 The generic CMS site is a separate explicit release. When selected, `cms:init-v001`
 installs its `catalog:init-v001` prerequisite first. Profile identity and service
@@ -67,4 +68,16 @@ STAGED; customers retain only actual connection or exact server/environment
 selections. Runtime-role selectors are rejected, with no legacy fallback.
 Initialization preserves authenticated human delegation, internal service tokens,
 fixed baseline routes and explicit initiation; it does not approve publication.
-A renamed physical authoring server remains supported without changing CMS ownership.
+With no physical connection override, nService resolves the selected CMS Staged
+receiver. An explicit physical alias or server/environment selection still applies.
+Both initialization operations check the CMS success response for the requested
+baseline and readiness. An unconfirmed response stays unavailable.
+
+## Documentation foundation template
+
+Axis owns the reusable `axisDocumentationFoundation` initialization template,
+including its neutral title, description and completion message. Its existing
+approved initialization releases supply Axis and CMS prerequisites. A serving
+deployment explicitly selects the profile and can override its intended copy.
+Initialization, application setup and Online publication keep their separate
+permissions and approval.

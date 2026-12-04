@@ -9,11 +9,14 @@
 
  */
 
+const { readPartitionedGeneratedRows } = require('../../../../nDatabase/database/src/utils/utils');
+const { cloneDeep } = require('lodash');
+
 /**
  * @module nodics.foundation/modules/nDynamo/src/service/router/defaultRouterConfigurationService
  * @description Implements nDynamo default router configuration service business behavior and extension logic.
  * @layer service
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -52,35 +55,22 @@ module.exports = {
 
      */
 
-    routerUpdateEventHandler: function (request) {
-        let _self = this;
-        let data = request.event.data;
-        return new Promise((resolve, reject) => {
-            if (!data.models || data.models.length <= 0) {
-                reject(new CLASSES.NodicsError('ERR_SYS_00001', 'ClassName can not be null or empty'));
-            }
-            let query = {};
-            if (data.propertyName === '_id') {
-                data.models = data.models.map(id => {
-                    return SERVICE.DefaultDatabaseConfigurationService.toObjectId(NODICS.getModels(request.moduleName, request.tenant)[data.modelName], id);
-                });
-            }
-            query[data.propertyName] = {
-                $in: data.models
-            };
-            this.registerRoutersFromDatabase({
-                tenant: CONFIG.get('defaultTenant') || 'default'
-            }).then(success => {
-                if(success.code === 'ERR_SYS_00001'){
-                    _self.LOG.error('Could not found any data for routers name ' + data.models);
-                    reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Could not found any data for routers name ' + data.models));
-                }else{
-                    resolve('Routers successfully activated');
-                }
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    routerUpdateEventHandler: async function (request) {
+        const event = request.event;
+        const data = event?.data;
+        if (!['routerConfigurationSave', 'routerConfigurationUpdated'].includes(event?.event) ||
+            event.sourceName !== 'dynamo' || event.target !== 'dynamo' ||
+            !event.tenant || (request.tenant !== undefined && request.tenant !== event.tenant) ||
+            data?.schemaName !== 'routerConfiguration' || data.propertyName !== 'code' ||
+            !Array.isArray(data.models) || !data.models.length ||
+            data.models.some(code => typeof code !== 'string' || !code)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Router update requires a confirmed change from its owner');
+        }
+        const result = await this.registerRoutersFromDatabase({
+            tenant: event.tenant, authData: request.authData, autData: request.autData,
+            correlationId: request.correlationId
+        }, [...new Set(data.models)]);
+        return result.message;
     },
 
     /**
@@ -123,73 +113,57 @@ module.exports = {
 
      */
 
-    registerRoutersFromDatabase: function(query){
-        return new Promise((resolve, reject) => {
-            this.get(query).then(success => {
-                try {
-                    if (!success.result || success.result.length <= 0) {
-                        resolve({
-                            code:'ERR_SYS_00001',
-                            message: 'None routers found to update'
-                        });
-                        return;
-                    }
-
-                    let runtimeRouters = this.prepareRuntimeRouterRegistry(success.result);
-                    let previousSnapshots = this.collectPreviousRouterSnapshots(success.result);
-                    this.evaluateRouterActivationPolicy(query, success.result).then(policyDecisions => {
-                        let effectiveRouters = SERVICE.DefaultFilesLoaderService.mergeRuntimeRouterFiles(
-                            SERVICE.DefaultRouterConfigurationService.getRawRouters(),
-                            runtimeRouters
-                        );
-                        let runtimeContribution = SERVICE.DefaultFilesLoaderService.mergeRuntimeRouterFiles(
-                            {},
-                            runtimeRouters
-                        );
-                        SERVICE.DefaultRouterConfigurationService.setRawRouters(effectiveRouters);
-                        SERVICE.DefaultRouterService.registerRouter(runtimeContribution).then(() => {
-                            this.auditRouterActivations({
-                                request: query,
-                                routerDefinitions: success.result,
-                                previousSnapshots: previousSnapshots,
-                                policyDecisions: policyDecisions,
-                                status: 'SUCCESS'
-                            }).then(() => {
-                                resolve({
-                                    message: 'Routers successfully activated',
-                                    count: success.result.length
-                                });
-                            });
-                        }).catch(error => {
-                            this.auditRouterActivations({
-                                request: query,
-                                routerDefinitions: success.result,
-                                previousSnapshots: previousSnapshots,
-                                policyDecisions: policyDecisions,
-                                status: 'FAILED',
-                                error: error
-                            }).then(() => {
-                                reject(error);
-                            });
-                        });
-                    }).catch(error => {
-                        this.auditRouterActivations({
-                            request: query,
-                            routerDefinitions: success.result,
-                            previousSnapshots: previousSnapshots,
-                            status: 'FAILED',
-                            error: error
-                        }).then(() => {
-                            reject(error);
-                        });
-                    });
-                } catch (error) {
-                    reject(error);
-                }
-            }).catch(error => {
-                reject(error);
-            });
+    registerRoutersFromDatabase: function (request, changedCodes) {
+        const start = () => this.activatePersistedRouters(request, changedCodes);
+        const pending = (this.pendingRouterActivation || Promise.resolve()).then(start, start);
+        this.pendingRouterActivation = pending;
+        return pending.finally(() => {
+            if (this.pendingRouterActivation === pending) delete this.pendingRouterActivation;
         });
+    },
+
+    /** Validate all selected source rows and register one effective router contribution. */
+    activatePersistedRouters: async function (request, changedCodes) {
+        const pageSize = CONFIG.get('defaultPageSize', request.tenant);
+        const selectors = changedCodes ? changedCodes.map(code => ({ code })) : [request.query || {}];
+        const reader = {
+            get: async page => {
+                const response = await this.get(page);
+                if (response?.code !== 'SUC_FIND_00000' || !Number.isSafeInteger(response.count)) {
+                    throw new CLASSES.NodicsError('ERR_SYS_00001', 'Router configuration read was not confirmed');
+                }
+                return response;
+            }
+        };
+        const definitions = [];
+        for (const selector of selectors) {
+            const rows = await readPartitionedGeneratedRows(reader, {
+                ...request, query: selector, options: { ...request.options, skipItemCache: true }
+            }, pageSize);
+            if (selector.code && !rows.length) {
+                throw new CLASSES.NodicsError('ERR_SYS_00001', 'Selected router configuration is missing');
+            }
+            definitions.push(...rows);
+        }
+        if (!definitions.length) return { code: 'ERR_SYS_00001', message: 'None routers found to update' };
+
+        const runtimeRouters = this.prepareRuntimeRouterRegistry(definitions);
+        const previousSnapshots = this.collectPreviousRouterSnapshots(definitions);
+        const activation = { request, routerDefinitions: definitions, previousSnapshots };
+        try {
+            activation.policyDecisions = await this.evaluateRouterActivationPolicy(request, definitions);
+            const loader = SERVICE.DefaultFilesLoaderService;
+            const configuration = SERVICE.DefaultRouterConfigurationService;
+            const effective = loader.mergeRuntimeRouterFiles(cloneDeep(configuration.getRawRouters()), runtimeRouters);
+            const contribution = loader.mergeRuntimeRouterFiles({}, runtimeRouters);
+            await SERVICE.DefaultRouterService.registerRouter(contribution);
+            configuration.setRawRouters(effective);
+        } catch (error) {
+            await this.auditRouterActivations({ ...activation, status: 'FAILED', error });
+            throw error;
+        }
+        await this.auditRouterActivations({ ...activation, status: 'SUCCESS' });
+        return { message: 'Routers successfully activated', count: definitions.length };
     },
 
     /**

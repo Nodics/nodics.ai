@@ -14,6 +14,7 @@
 /** @module copilotKnowledge/test/ownedCleanup
  * @description Records only fixture-created cleanup actions and preserves failed resources for explicit retry. Never accepts an external resource selector.
  * @layer test @owner copilotKnowledge
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 /** Creates a reverse-order cleanup journal with content-free failure reporting. @param {Function} finalize Removes the owned composition only after all resources close. @returns {Object} Registration, snapshot and close. */
 function create(finalize) {

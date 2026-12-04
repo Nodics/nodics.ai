@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/runtimeEvidencePermissionRelease @description Verifies Profile-owned runtime evidence permission definitions and immutable release evidence. @owner profile @layer test */
+/**
+ * @module profile/test/runtimeEvidencePermissionRelease
+ * @description Verifies Profile-owned runtime evidence permission definitions and immutable release
+ *   evidence.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

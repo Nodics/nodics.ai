@@ -10,7 +10,14 @@
  */
 'use strict';
 
-/** @module copilotKnowledge/test/copilotKnowledgeStudio @description Proves authorized inventory, preview non-mutation and tenant/version diagnostics using real registry and policy owners. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeStudio
+ * @description Proves authorized inventory, preview non-mutation and tenant/version diagnostics using real
+ *   registry and policy owners.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const runtime = require('../src/service/defaultCopilotKnowledgeRuntimeService');
@@ -204,4 +211,26 @@ test('failed refresh diagnostics contain no raw provider failure and do not cros
     assert.doesNotMatch(JSON.stringify([...f.service.state.reports]), /secret-host-token/);
     assert.equal(f.service.inventory(f.request).sources[0].status.state, 'FAILED');
     assert.equal(f.service.status({ ...f.request, securityContext: { ...f.request.securityContext, tenant: 'tenant-b' } }).lastRefreshAt, null);
+});
+
+test('Studio serves scoped owner labels and merges an individual deployment label', t => {
+    const f = fixture(t);
+    const data = require('../data/backoffice/knowledgeStudioPresentationData');
+    const studio = f.configuration.knowledge.studio;
+    assert.equal(Object.hasOwn(studio, 'presentation'), false);
+    let view = f.service.inventoryWithConfiguration(f.request, f.configuration);
+    assert.deepEqual(view.presentation, data.presentation);
+    assert.equal(view.maintenancePresentation, null);
+    assert.equal(view.recoveryPresentation, null);
+    studio.presentation = { [Object.keys(data.presentation)[0]]: 'Custom knowledge caption' };
+    studio.maintenancePresentation = { title: 'Restricted maintenance caption' };
+    view = f.service.inventoryWithConfiguration(f.request, f.configuration);
+    assert.deepEqual(view.presentation, { ...data.presentation, ...studio.presentation });
+    assert.equal(view.maintenancePresentation, null);
+    const approved = { ...f.request, securityContext: { ...f.request.securityContext,
+        permissions: [...f.request.securityContext.permissions, 'copilot.knowledge.maintenance.read'] } };
+    assert.deepEqual(f.service.inventoryWithConfiguration(approved, f.configuration).maintenancePresentation,
+        { ...data.maintenancePresentation, ...studio.maintenancePresentation });
+    studio.presentation = { [Object.keys(data.presentation)[0]]: '' };
+    assert.throws(() => f.service.inventoryWithConfiguration(f.request, f.configuration), /PRESENTATION_INVALID/);
 });

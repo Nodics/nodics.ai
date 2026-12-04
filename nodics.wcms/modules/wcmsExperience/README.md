@@ -78,7 +78,9 @@ The frozen rules are:
 - every projected component must carry renderer key and contract version.
 - end-to-end business/developer documentation is required before the capability is marked complete.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+CMS supplies the shared categories `cmsAuthoring`, `cmsDelivery`.
+nRouter supplies the shared category `moduleInternal`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Index Status observes one selected Staged journey through Discovery. It reports EMPTY, OBSERVED or UNAVAILABLE, not certified Online health. Operational resolution has no fixture fallback. Missing qualified Staged indexing remains a deployment prerequisite; see the scoped observation section of the governance contract and `wcmsExperienceEvidence.test.js`.
@@ -99,3 +101,20 @@ installation creates missing definitions and preserves existing Profile-managed
 authority; it never resets employee credentials or reassigns employees. Install
 through Data Releases and inspect active definitions separately before assigning
 access. An installed checksum mismatch must never be cleared by editing receipts.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wcmsExperience.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Resolver and publication enablement, query bounds and preview policies follow
+the tenant on the original request. Private Staged reads require the selected
+preview preparation service and its admitted policy. Online publication uses
+the existing guarded Discovery generation for the selected Site.
+
+The private preview captions come from this module's localization source. The
+same English text supplies the layered `stagedPreview.presentation` defaults
+and registered localization messages. Existing caption overrides apply to the
+preview response. Localization approval and release still control translations.

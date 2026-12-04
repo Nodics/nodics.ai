@@ -18,6 +18,8 @@
  * @override Later modules may replace key serialization while preserving every
  * tenant, scope, channel, locale, namespace-set, and release partition.
  */
+const localizationSettings = require('../utils/localizationSettings');
+
 module.exports = {
     /** Initializes the stateless scope service. */
     init: function () { return Promise.resolve(true); },
@@ -32,19 +34,21 @@ module.exports = {
     bundleKey: function (input) {
         input = input || {};
         let required = ['tenant', 'channel', 'locale', 'releaseVersion'];
-        required.forEach(key => this.assertPart(input[key]));
-        let namespaces = Array.isArray(input.namespaces) ? input.namespaces.slice().sort() : [];
+        required.forEach(key => this.assertPart(input[key], input.tenant));
+        let namespaces = Array.isArray(input.namespaces) ? [...new Set(input.namespaces)].sort() : [];
         if (!namespaces.length) throw this.error('ERR_L10N_00004', 'At least one namespace is required');
-        namespaces.forEach(value => this.assertPart(value));
+        namespaces.forEach(value => {
+            this.assertPart(value, input.tenant);
+            if (value.includes(',')) throw this.error('ERR_L10N_00004', 'Localization namespace contains a reserved delimiter');
+        });
         let scope = input.scopeCode || 'global';
-        this.assertPart(scope);
+        this.assertPart(scope, input.tenant);
         return [input.tenant, scope, input.channel, input.locale, namespaces.join(','), input.releaseVersion].join('|');
     },
 
     /** Validates one scope identity part against the configured bound. */
-    assertPart: function (value) {
-        let maximum = typeof CONFIG !== 'undefined' && CONFIG.get ?
-            (((CONFIG.get('localization') || {}).limits || {}).maximumScopePartLength || 128) : 128;
+    assertPart: function (value, tenant) {
+        const maximum = localizationSettings.limits(tenant).maximumScopePartLength;
         if (typeof value !== 'string' || !value.trim() || value.length > maximum || value.includes('|')) {
             throw this.error('ERR_L10N_00004', 'Localization scope part is invalid');
         }

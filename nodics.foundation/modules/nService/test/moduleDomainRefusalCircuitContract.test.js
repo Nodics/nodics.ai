@@ -14,6 +14,7 @@
  * @description Exercises actual fetch normalization and capability-owned circuit policy without network or runtime operations.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const { test, after } = require('node:test');

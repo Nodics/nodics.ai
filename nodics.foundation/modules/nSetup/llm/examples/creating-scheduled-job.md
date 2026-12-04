@@ -12,15 +12,15 @@ The job definition belongs to the module that owns the business process.
 
 - A framework-wide scheduling capability belongs to the scheduled-job capability module.
 - A product catalog import job belongs to the project or catalog module that owns that catalog process.
-- Environment-specific schedules belong in environment/server/node configuration.
-- Node-specific execution responsibility belongs to the node or server topology, not hardcoded service logic.
+- The persisted CronJob definition owns its schedule, active state and normal placement (`runOnNode`). The scheduler uses `tempNode` for temporary failover.
+- Deployed nodes come from the runtime topology. CronJob validates admission before it applies a reviewed schedule draft.
 
 ## Correct Layering
 
 Use this order:
 
-1. Define or configure the CronJob record through module-owned data or governed runtime configuration.
-2. Put schedule defaults, enablement flags, retry policy, and node responsibility in `config/properties.js`.
+1. Supply a reusable job through its owner’s data manifest or let an authorized operator create a tenant-scoped schedule draft and activate it through CronJob.
+2. Reuse CronJob’s technical defaults for scheduler startup, retry timing and node monitoring. A deployment overrides these only when its requirements differ. Keep each job’s trigger, desired state and node placement on its record.
 3. Put job behavior in a loader-visible service under `src/service`.
 4. Use pipelines, interceptors, or events when the job participates in a larger process.
 5. Use import/export/search/cache/event services instead of direct provider calls.
@@ -29,20 +29,7 @@ Use this order:
 
 ## Service Style
 
-Job services must be overrideable:
-
-```js
-module.exports = {
-    processPendingCatalogFiles: function (request) {
-        return new Promise((resolve, reject) => {
-            // Resolve tenant, find governed files, call import service, record diagnostics.
-            resolve({ status: 'COMPLETED' });
-        });
-    }
-};
-```
-
-Do not place job behavior in a standalone script when it needs Nodics configuration, tenant context, audit, import/export, or module override behavior.
+A local job binds its reviewed `jobDetail.startNode` to a loader-visible service method. The scheduler invokes it with the original tenant and CronJob definition. Return the owner operation’s outcome after the work completes so failure reaches the job lifecycle. The [CronJob trigger handler](../../../../../nodics.process/modules/cronjob/src/service/trigger/defaultCronJobTriggerHandlerService.js) also supports its separate Process and transport paths.
 
 ## Tests
 
@@ -60,7 +47,7 @@ Add tests for:
 ## Verification
 
 ```bash
-npm run test:cronjob
+npm run test:suite -- --suite=cronjob
 npm run test:basic
 npm run llm:generate
 npm run llm:validate
@@ -73,7 +60,7 @@ Run topology tests when the job is responsible for cross-node behavior.
 
 Avoid:
 
-- hardcoding schedules in source code when configuration can own them;
+- copying persisted schedules or node assignments into runtime properties;
 - running the same job on every node without a responsibility rule;
 - bypassing import/export or provider services;
 - writing files to root `temp` or unmanaged folders;

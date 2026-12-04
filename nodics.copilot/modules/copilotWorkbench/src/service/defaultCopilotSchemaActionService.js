@@ -470,7 +470,7 @@ module.exports = {
       context,
       request,
       async (actionRow, key) => {
-        const current = CONFIG.get("copilot");
+        const current = CONFIG.get("copilot", request.tenant);
         const fresh = await this.scope(
           request,
           current,
@@ -492,6 +492,8 @@ module.exports = {
           moduleName: row.moduleName,
           tenant: request.tenant,
           local: false,
+          secureTransport: { required: true },
+          followRedirects: false,
           maxAttempts: 1,
           timeoutMs: fresh.settings.timeoutMs,
           apiName: row.native.path,

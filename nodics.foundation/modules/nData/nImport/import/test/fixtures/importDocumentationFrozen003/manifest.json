@@ -1,0 +1,150 @@
+{
+  "contractVersion": 2,
+  "module": "import",
+  "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "import permissionCatalogue",
+      "description": "Explicit import identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "import",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/importPermissionHeader.js": "0c438779ca3ca2f0521f4116a4b14132ab6c30c79a3c8ffa5de2539287b09e98",
+        "init-v001/records/identity/importPermissionData.js": "b62691e1fc1d096babc4d059ebe48f8d402420504b987665e22d0a0c91da3a15"
+      }
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "import",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "85e313d36bdc9152dc62cb864fe2f7b19b9cc93cc8b200cd31e8224ddd7cdd0a",
+      "generatedHashes": {
+        "docs-v001/records/documentation/importDocumentationNodeData.js": "2df53cec6826f227547354c7dfb665a79b7a570657ed4129aad37646da5427e3",
+        "docs-v001/records/documentation/importDocumentationRelease003PageMetadataData.js": "d37800f309315d0d0e90ecf25bb8dd4e5e338a0a46e1c458fc9920bbb54e1104",
+        "docs-v001/records/documentation/importDocumentationRelease003PublicationStateData.js": "0c0382f63bbaa5adf4889948589d6052123171676edcae0bd1102530a0f82d6c",
+        "docs-v001/records/documentation/importDocumentationRelease003SearchMetadataData.js": "8e0a508e4c0f58f2237f685e77d40f851c07fbbd232c7cae3efec8021880924e",
+        "docs-v001/records/documentation/importDocumentationRelease003ComponentData.js": "9b0eaff93aac7cd78729be9d83c71f90ddfd8141224d4b5e7dd6752fd8723dc6",
+        "docs-v001/records/documentation/importDocumentationPageData.js": "4c71d9198d74f63541668ee3ee69840f98672e013f1f86ff5ce1adba7a46f98d",
+        "docs-v001/records/documentation/importDocumentationRouteData.js": "b26d67645c32aa7066a856029103df3665a898969a7bd6ee446b304f4777866f",
+        "docs-v001/headers/100_importDocumentationRelease003ContentPackHeader.js": "06648b10e4fcbe9d2dd5922893f1fa7ca27d1bbf559d91c4147ea2d04a50941c"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    },
+    "specialAccessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "Sample Import Operator Group",
+      "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
+      "owningDomain": "import",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/importSpecialAccessGroupHeader.js": "2e55ec22d10a27f2a1f52b14ed37a70e1f6daf7af5a82f8f37f1ed79f801cb6c",
+        "init-v001/records/identity/importSpecialAccessGroupData.js": "22b0bfc18d5962e88a508714fa4c3ddbc822681c2866bbe92726b662b3f99909"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "profile",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+        },
+        {
+          "moduleName": "import",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "b2eb5d1d7c50f2f4f885f407144dcf613634ffc2f441cd8b1f0c91e05425c7a1",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "specialAccessRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "Sample Import Operator Role",
+      "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
+      "owningDomain": "import",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/importSpecialAccessRoleHeader.js": "b4e09d912447f97fd0509edc652be6485e1c5741bf6aa896b89e6a02cbc88dfb",
+        "init-v001/records/identity/importSpecialAccessRoleData.js": "97b31a1aa3573a94bee7928bfe5337c907d7790bcf7f7aa9aa6adc3ff2eaef87"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "import",
+          "sectionCode": "specialAccessGroups",
+          "version": "0.0.2",
+          "checksum": "eaf36effce30a89ec56eb46e3fcf66646b3ff37d24583fcfb4a8f1b56e8f9613"
+        }
+      ]
+    }
+  }
+}

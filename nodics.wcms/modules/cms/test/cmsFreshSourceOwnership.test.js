@@ -13,17 +13,18 @@
 /**
  * @module cms/test/cmsFreshSourceOwnership
  * @description Tests only explicitly known fresh CMS website sources, not live adoption.
- * @owner cms
  * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
  */
 const path = require('node:path');
 const { registerSourceOwnershipTests } = require('./helpers/freshSourceOwnership');
 const repoRoot = path.resolve(__dirname, '../../../..');
-require('node:test').test('fresh framework CMS ownership preserves forward versions in consolidated source roots', () => {
+require('node:test').test('fresh framework CMS ownership preserves governed versions in consolidated source roots', () => {
     const assert = require('node:assert/strict');
     for (const [owner, code, version] of [
-        ['nodics.wcms/modules/cms', 'init-v001', '0.0.4'],
-        ['nodics.platform/modules/axis', 'axisBaseline', '0.0.3']
+        ['nodics.wcms/modules/cms', 'init-v001', '0.0.0'],
+        ['nodics.platform/modules/axis', 'axisBaseline', '0.0.0']
     ]) {
         const section = require(path.join(repoRoot, owner, 'data/manifest.json')).sections[code];
         assert.equal(section.version, version, owner);
@@ -70,10 +71,10 @@ registerSourceOwnershipTests(repoRoot, [
         ]
     },
     {
-        "header": "nodics.docs/data/docs-v001/headers/000_nodicsDocumentationContentPackHeader.js",
+        "header": "nodics.docs/test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/headers/000_nodicsDocumentationContentPackHeader.js",
         // Historical immutable source, not the current editable documentation selection.
         "sealedHistoricalSource": true,
-        "dir": "nodics.docs/data/docs-v001/records/documentation",
+        "dir": "nodics.docs/test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation",
         "site": "nodicsDocumentationSite",
         "catalog": "documentationContentCatalog",
         "prefixes": [
@@ -106,7 +107,7 @@ registerSourceOwnershipTests(repoRoot, [
         ]
     },
     {
-        "header": "nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/headers/circaDocumentationRelease004ContentPackHeader.js",
+        "header": "nodics.accelerators/modules/waste/modules/eWaste/test/fixtures/circaReferenceDocumentationFrozen005/docs-v001/headers/circaDocumentationRelease004ContentPackHeader.js",
         "sealedHistoricalSource": true,
         "dir": "nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation",
         "site": "circaDocumentationSite",

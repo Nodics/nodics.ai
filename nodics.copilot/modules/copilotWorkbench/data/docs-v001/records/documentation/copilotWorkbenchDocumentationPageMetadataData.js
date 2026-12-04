@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation page metadata. */
+/**
+ * @module copilotWorkbench/data/docs-v001/records/documentation/copilotWorkbenchDocumentationPageMetadataData
+ * @owner copilotWorkbench
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsMetadatacopilotOrderNotificationOperations",

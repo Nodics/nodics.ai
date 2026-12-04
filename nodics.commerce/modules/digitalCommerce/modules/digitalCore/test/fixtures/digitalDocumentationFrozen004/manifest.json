@@ -1,0 +1,552 @@
+{
+  "contractVersion": 2,
+  "module": "digitalCore",
+  "sections": {
+    "participantTransactionAccess": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.2",
+      "displayName": "digitalCore Enterprise participant transactions",
+      "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "files": {
+        "init-v001/headers/identity/010_digitalCoreParticipantTransactionGroupHeader.js": "1012ac434a09311135b08504a364e9f6c5827a9c957a1f93a817260137473359",
+        "init-v001/records/identity/digitalCoreParticipantTransactionGroupData.js": "ef170bb89ea4e8b0acd1e94302e9e8dc8a0f29d4fb390e2afb9f0c3e1a69b208",
+        "init-v001/headers/identity/020_digitalCoreParticipantTransactionRoleHeader.js": "da8187d1c9eae3d06c3c93d121c8662b7353281d2421f8d5796341e7aa9d1c7d",
+        "init-v001/records/identity/digitalCoreParticipantTransactionRoleData.js": "35ebe48b03a89bcd0f54542d6cfb4201c1fc9b06d48eaad07868deed17434e7f"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.2",
+          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "bundleParticipantPermissions",
+          "version": "0.0.1",
+          "checksum": "cefeccf352ca72d3fd91b90497869e0dc76fadcb52b516dfb4e8272d22d6cea9",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "giftExpirySchedule": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Inactive gift expiry schedule",
+      "description": "Explicit inactive Cron-owned whole-gift expiry and interrupted release recovery; no activation.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "CRON",
+      "installer": "CRON_JOB",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/jobs/digitalGiftExpiryJobData.js": "035aef998067c4134d2dbca4a2b5e2296e8a15b9c6ec2e6dc4295dcf4f56587e",
+        "init-v001/headers/jobs/digitalGiftExpiryJobHeader.js": "53555262f7cb0195a3e4fcac11372e51f2187b774568a261ea85d646853e3fe7"
+      }
+    },
+    "bundleParticipantPermissions": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Digital bundle participant permissions",
+      "description": "Digital-owned permission required to compose, gift and publish self-owned bundles.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/digitalBundleParticipantPermissionHeader.js": "ef1432d6765dcc76679299a91f417442b889a34af2190e6130a2fd6c0ca80b97",
+        "init-v001/records/identity/digitalBundleParticipantPermissionData.js": "022b3b84383c0b9330586b63611893baa4ae8fd9d7fc558687ffe2089fcdb545"
+      }
+    },
+    "bundleRuntimePermissions": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Digital bundle runtime permissions",
+      "description": "Digital-owned service permission for retained bundle publication proof consumed by Product Staged.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/digitalBundleRuntimePermissionHeader.js": "f1f1d4375b6c18c0fb073644dbd03f76062dfd86408d7a93a28cba4637ea5726",
+        "init-v001/records/identity/digitalBundleRuntimePermissionData.js": "dd614102da54124c3743f6819190e373ed2eb071262c6c827efe5171d9e7ef4d"
+      }
+    },
+    "participantAccessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "Digital bundle participant access groups",
+      "description": "Customer participation group for self-owned Digital bundle composition, gifting and publication.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/digitalBundleParticipantUserGroupHeader.js": "86f1b05cc40f404b2044508891283a8c348a9295396625554a5c04658a17a888",
+        "init-v001/records/identity/digitalBundleParticipantUserGroupData.js": "0e197b9bb89bf78d2ed5a6d958dc463c20ba523a684618135ff21e5858f37759"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "profile",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "bundleParticipantPermissions",
+          "version": "0.0.1",
+          "checksum": "cefeccf352ca72d3fd91b90497869e0dc76fadcb52b516dfb4e8272d22d6cea9",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "digitalCore permissionCatalogue",
+      "description": "Explicit digitalCore identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/digitalCorePermissionHeader.js": "0651a0f19a442c4052e40d13358e51b6123a6d5bb33ade62ea874e8df5b49852",
+        "init-v001/records/identity/digitalCorePermissionData.js": "eb3276b54ea3cec613bec4088be28b5aaba056904c338b930ab357b7feb9490e"
+      }
+    },
+    "accessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "digitalCore accessGroups",
+      "description": "Explicit digitalCore identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/digitalCoreUserGroupHeader.js": "d56d8f6161c106b2c650ffef671baef3f670370e87326ab4e9000e874aef7855",
+        "init-v001/records/identity/digitalCoreUserGroupData.js": "53ce2b277514871beb8d8edcc6da33043b3655bfb8d52cb39a6eeba24a3ae210"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "axis",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+        },
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.2",
+          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "profile",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.3",
+          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "store",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "enterpriseRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "digitalCore enterpriseRoles",
+      "description": "Explicit digitalCore identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/digitalCoreEnterpriseRoleHeader.js": "624ae95ec65821e72bf357fca455bb789a688add1b723eb279b5398dc928979e",
+        "init-v001/records/identity/digitalCoreEnterpriseRoleData.js": "e1a5c18a29dc09126f4baf9b686d616d4c5c33d0881815f073a8abbc1f772673"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "3f83909885dfa658d2f50405849a24b87ef3e4f1ee7ddef9d6269c831357050c"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "digitalCore",
+      "version": "0.0.4",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "ff427e2b698f9d92312cf127bcbb3aafaef87d51a9cf0870aea91d17584e5a23",
+      "generatedHashes": {
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease003NodeData.js": "bee395fa1f3b7d21460220136c6c431b75b5aa5e44c00d8bfb48921d52236864",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease004PageMetadataData.js": "64ce72caa852009e0a4310efb437242313f3395c8e977f1b161c8d465807630b",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease003SearchMetadataData.js": "4f89fe2a6475fdb9647fabc08ad93d23c79af579e543279dd1205cc04595f948",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease004ComponentData.js": "c615478e02bc8e45498283622f3f50f0dd82ef8738f1ea01fb2219fe7387157d",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease003PageData.js": "9f2485cdb58717e2dca9f43db0be0f1f789a4a0a074391e9efeabc26b3585b0e",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease003RouteData.js": "bf6efa7ab943430ed7d4b9d6e79ff8fe3679d978449ad4524f42b4edd84415fb",
+        "docs-v001/records/documentation/digitalCoreDocumentationRelease004PublicationStateData.js": "4c5cc8beaad209ced073c01f88a914565241c906dd522d744083da1f2482c4c4",
+        "docs-v001/headers/100_digitalCoreDocumentationRelease004ContentPackHeader.js": "dfde019ea15ac3fd80b46ba11f791b87b143bcbe65d5abf6f0b3a1f793884c1e"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ],
+      "referenceCatalogues": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "promotion",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/baseCommerce/modules/promotion/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "cart",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "fulfillmentCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        }
+      ]
+    },
+    "participantReadAccess": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.1",
+      "displayName": "digitalCore Enterprise participant read access",
+      "description": "One parent-free read group and delegable Enterprise role. Definitions only; no employee assignment, mutation, funding or provisioning.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "files": {
+        "init-v001/headers/identity/010_digitalCoreParticipantReadGroupHeader.js": "7900fa21fb732c4fcddcda9fe5f624b44a763eee0d146b917f3dd8b3ea95ddc2",
+        "init-v001/headers/identity/020_digitalCoreParticipantReadRoleHeader.js": "666451893766d2e982ff51d22b09d0b2ae58214f7ca0f97ccf2857c6428b66d4",
+        "init-v001/records/identity/digitalCoreParticipantReadGroupData.js": "fe5a0385f4c55ec6b2588b21a5acd9b1c082fb6b0e247130837b4b3ca11f987b",
+        "init-v001/records/identity/digitalCoreParticipantReadRoleData.js": "629d923d614b44f43c3bc4444783319d6c279b456a40de9c870184fa1a6badf6"
+      }
+    },
+    "enterpriseParticipationAccess": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.2",
+      "displayName": "digitalCore internal enterprise capabilities",
+      "description": "Parent-free internal capability groups; no new profile, employee assignment or financial records.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "files": {
+        "init-v001/headers/identity/020_digitalEnterpriseParticipationGroupHeader.js": "4f90549ffd482c03a4ff53e1a8588a352a74276620872162392e3de50701839a",
+        "init-v001/records/identity/digitalEnterpriseParticipationGroupData.js": "4e4875fae07c527de26b6a529af8532c8b03459f525b833af1f729394734b8d5"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.2",
+          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "participantReadAccess",
+          "version": "0.0.1",
+          "checksum": "6f00e9e812fb6f2b7d8b86c14f1fa2c34907af36aa1a4d0cd76f207ded1322a8",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "participantTransactionAccess",
+          "version": "0.0.2",
+          "checksum": "d97d7235bdd6ced642fab639d02958ffdf4d54471d84d95b03fe7f926a01db1f",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "bundleParticipantPermissions",
+          "version": "0.0.1",
+          "checksum": "cefeccf352ca72d3fd91b90497869e0dc76fadcb52b516dfb4e8272d22d6cea9",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "digitalCore",
+          "sectionCode": "enterpriseParticipationPermissions",
+          "version": "0.0.1",
+          "checksum": "3704d2d74cb501f847cc8eb5ed757ea235892dcc719727f238f93d8b561408f1",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "enterpriseParticipationPermissions": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.1",
+      "displayName": "Digital enterprise settings permission vocabulary",
+      "description": "Persisted settings permission vocabulary before dependent groups.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "files": {
+        "init-v001/headers/identity/010_digitalEnterpriseParticipationPermissionHeader.js": "ec618e55fb3680c14f9b3608f8c9c33f16d372e8e143694537ebb4c7754e09e2",
+        "init-v001/records/identity/digitalEnterpriseParticipationPermissionData.js": "278a8a35c622f54d700784c7d65f09c882025926e6a271fbc99b263b2cb54ed8"
+      }
+    },
+    "couponReminderWorkflow": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Coupon expiry reminder workflow",
+      "description": "Check opted-in fixed-expiry coupon purchases for eligible recipients.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "files": {
+        "init-v001/records/process/digitalCouponExpiryReminderDefinitionData.js": "25a64dae4d20a98a27ad86525d1b3eb55c9844eba5a9188830420a3317ec322a"
+      },
+      "sourceRoot": "init-v001",
+      "selectionPolicy": "EXPLICIT",
+      "capability": {
+        "code": "digitalCouponReminders",
+        "displayName": "Coupon expiry reminders"
+      }
+    },
+    "couponReminderTrigger": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Coupon expiry reminder trigger",
+      "description": "Explicit inactive trigger for the Digital reminder workflow.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/jobs/digitalCouponExpiryReminderTriggerData.js": "ad8489b1b3e75a8e1c67dddd71f80bee66946d5a13956bac0793953dbb255929",
+        "init-v001/headers/jobs/digitalCouponExpiryReminderTriggerHeader.js": "c0f2e14039b1279e99262e2a535bd0b09aa450438822b866c02db0d83da4978b"
+      },
+      "capability": {
+        "code": "digitalCouponReminders",
+        "displayName": "Coupon expiry reminders"
+      }
+    },
+    "couponReminderSchedule": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Coupon expiry reminder sweep",
+      "description": "Explicit inactive job for the Digital reminder workflow.",
+      "owningDomain": "digitalCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "CRON",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/jobs/digitalCouponExpiryReminderJobData.js": "35eaf24a61af6baacb6ce193c579ed69561e01029845d322c6f4a2153009e295",
+        "init-v001/headers/jobs/digitalCouponExpiryReminderJobHeader.js": "3eff5bd366b5870f1a7f54d2607d6d58d1ecadca78c57d049272ce7aa90f6045"
+      },
+      "capability": {
+        "code": "digitalCouponReminders",
+        "displayName": "Coupon expiry reminders"
+      }
+    }
+  }
+}

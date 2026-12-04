@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.communication/test/communicationActivationDataReleaseContract.test
+ * @description Checks loader-derived Communication data-package selections through the functional module
+ *   catalogue and registration owner.
+ * @layer test
+ * @owner nodics.communication
+ * @override Extend the nodics.communication test fixtures and expectations when this owner contract changes.
+ */
+
 "use strict";
 
 const assert = require("assert");
@@ -35,7 +44,11 @@ assert.strictEqual(
   "OPTIONAL_AXIS_INITIATED",
 );
 assert.strictEqual(sections.documentation.contentPath, "docs-v001");
-assert.strictEqual(sections.documentation.version, "0.0.3");
+const selectedBaseline = require("../../nodics.docs/config/properties").cms.publication.baselines["docs-commscore"];
+assert.strictEqual(selectedBaseline.contentPackCode, "commsCoreDocumentation");
+assert.strictEqual(sections.documentation.version, selectedBaseline.releaseVersion);
+const predecessor = require("../modules/commsCore/test/fixtures/commsCoreDocumentationFrozen003/manifest.json");
+assert.strictEqual(predecessor.sections.documentation.version, "0.0.3");
 assert(Object.keys(sections.documentation.generatedHashes).every(file => file.startsWith(sections.documentation.contentPath + "/")));
 assert.strictEqual(sections["runtime-defaults"].sourceRoot, "core-v001");
 assert.strictEqual(sections["sample-templates"].sourceRoot, "sample-v001");

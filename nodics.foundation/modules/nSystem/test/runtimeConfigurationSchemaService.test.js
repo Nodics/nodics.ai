@@ -15,6 +15,9 @@ const crypto = require('crypto');
 /**
  * @module nSystem/test/runtimeConfigurationSchemaService
  * @description Verifies masked configuration DTOs and pre-persistence prerequisites using synthetic in-memory owners only.
+ * @layer test
+ * @owner system
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const tenantPatches = [];
@@ -78,11 +81,18 @@ global.SERVICE = {
     DefaultRuntimeConfigurationValueService: {
         save: function (request) {
             savedRecords.push(request.model);
-            return Promise.resolve({ result: request.model });
+            return Promise.resolve({ code: 'SUC_SAVE_00000', result: request.model });
+        },
+        update: async function (request) {
+            const index = savedRecords.findIndex(row => row.code === request.query.code && row.tenant === request.query.tenant &&
+                row.revision === request.query.revision);
+            if (index >= 0) savedRecords[index] = request.model;
+            const count = index < 0 ? 0 : 1;
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: count, modifiedCount: count } };
         },
         get: function (request) {
             return Promise.resolve({
-                result: savedRecords.filter(record => record.code === request.query.code)
+                code: 'SUC_FIND_00000', result: savedRecords.filter(record => record.code === request.query.code)
             });
         }
     },
@@ -185,6 +195,29 @@ const service = require('../src/service/config/defaultRuntimeConfigurationSchema
     assert.strictEqual(publishedEvents[0].data.schemaCode, 'telegramExternalIdentity');
     assert.strictEqual(Object.prototype.hasOwnProperty.call(publishedEvents[0].data, 'fields'), false);
 
+    assert.equal(JSON.stringify(saved).includes('encryptedValue'), false);
+    assert.equal(JSON.stringify(saved).includes('credentialReference'), false);
+    const generated = SERVICE.DefaultRuntimeConfigurationValueService;
+    const priorSave = generated.save, priorGet = generated.get;
+    try {
+        generated.get = async () => ({ code: 'SUC_FIND_00000', result: [] });
+        for (const receipt of [{ code: 'SUC_UPD_00000' }, { code: 'SUC_SAVE_00000', failed: true },
+            { code: 'SUC_SAVE_00000', result: { ...savedRecords[0], tenant: 'another' } }]) {
+            generated.save = async () => receipt;
+            const before = [tenantPatches.length, publishedEvents.length];
+            await assert.rejects(service.saveUpdate({ tenant: 'electronicsTenant', schemaCode: 'telegramExternalIdentity',
+                httpRequest: { body: { values: { botToken: '987654321:test-private-change' } } } }), /not acknowledged/);
+            assert.deepEqual([tenantPatches.length, publishedEvents.length], before);
+        }
+        for (const reply of [{ code: 'SUC_UPD_00000', result: [] },
+            { code: 'SUC_FIND_00000', result: [savedRecords[0]], total: 2 },
+            { code: 'SUC_FIND_00000', result: [{ ...savedRecords[0], code: 'other' }] }]) {
+            generated.get = async () => reply;
+            await assert.rejects(service.reloadRuntimeConfigurationRecord({ tenant: 'electronicsTenant',
+                data: { code: savedRecords[0].code } }), /Ambiguous|scope mismatch/);
+        }
+    } finally { generated.save = priorSave; generated.get = priorGet; }
+
     tenantPatches.length = 0;
     let reload = await service.reloadRuntimeConfigurationRecord({
         tenant: 'electronicsTenant',
@@ -255,15 +288,15 @@ const service = require('../src/service/config/defaultRuntimeConfigurationSchema
     });
     assert.strictEqual((await service.saveUpdate(ordinaryRequest)).data.fields.enabled.value, true);
     assert.deepStrictEqual(service.getSecretPersistenceReadiness({ fields: [] }), ordinary.data.secretPersistence);
-    assert.strictEqual(service.validateValues(service.resolveSchema('telegramExternalIdentity'), { unknown: true }).valid, false);
+    assert.strictEqual(service.validateValues(await service.resolveSchema('telegramExternalIdentity'), { unknown: true }).valid, false);
     encryptionKey = configuredKey;
-    assert.strictEqual(service.getSecretPersistenceReadiness(service.resolveSchema('telegramExternalIdentity')).ready, true);
+    assert.strictEqual(service.getSecretPersistenceReadiness(await service.resolveSchema('telegramExternalIdentity')).ready, true);
 
     // Later layers retain one mergeable readiness owner; encryption remains independently guarded.
     const customized = Object.assign({}, service, {
         resolveEncryptionKey: function () { return undefined; }
     });
-    const schema = service.resolveSchema('telegramExternalIdentity');
+    const schema = await service.resolveSchema('telegramExternalIdentity');
     assert.strictEqual(customized.describeSchema('telegramExternalIdentity', schema).secretPersistence.ready, false);
     assert.strictEqual(customized.validateValues(
         schema,
@@ -277,16 +310,16 @@ const service = require('../src/service/config/defaultRuntimeConfigurationSchema
     const priorNodics = global.NODICS;
     const record = service.createRuntimeConfigurationRecord({ tenant: 'electronicsTenant' },
         'telegramExternalIdentity', schema, { botToken: '987654321:restart-test-secret' });
-    let records = [record];
+    let records = [record], expectedCode = record.code;
     let reads = 0;
     global.NODICS = { getActiveTenants: () => ['electronicsTenant'] };
     SERVICE.DefaultRuntimeConfigurationValueService = {
         get: async request => {
             reads++;
             assert.equal(request.tenant, 'electronicsTenant');
-            assert.equal(request.query.code, record.code);
-            assert.equal(request.searchOptions.limit, 2);
-            return { result: records };
+            assert.equal(request.query.code, expectedCode);
+            assert.deepStrictEqual(request.searchOptions, { pageSize: 2, pageNumber: 1 });
+            return { code: 'SUC_FIND_00000', result: records };
         }
     };
     try {
@@ -308,6 +341,16 @@ const service = require('../src/service/config/defaultRuntimeConfigurationSchema
             records = [{ ...record, ...changes }];
             await assert.rejects(() => service.restorePersistedConfiguration(), /scope mismatch/);
         }
+        records = [{ ...record, fields: { ...record.fields, botToken: { sensitive: false, value: 'test-clear' } } }];
+        await assert.rejects(service.restorePersistedConfiguration(), /protection/);
+        const scoped = service.createRuntimeConfigurationRecord({ tenant: 'electronicsTenant',
+            httpRequest: { body: { scopeLevel: 'application', scopeCode: 'syntheticApp' } } },
+            'telegramExternalIdentity', schema, { botToken: '987654321:test-scope-secret' });
+        expectedCode = scoped.code;
+        records = [scoped];
+        await service.reloadRuntimeConfigurationRecord({ tenant: 'electronicsTenant', data: { code: scoped.code } });
+        assert.equal(tenantPatches.length, before + 1);
+        expectedCode = record.code;
         records = [record, record];
         await assert.rejects(() => service.restorePersistedConfiguration(), /Ambiguous/);
         records = [record];
@@ -320,6 +363,30 @@ const service = require('../src/service/config/defaultRuntimeConfigurationSchema
         SERVICE.DefaultRuntimeConfigurationValueService = priorOwner;
         global.NODICS = priorNodics;
         encryptionKey = configuredKey;
+    }
+
+    // Separate requests may change different fields in the same scope.
+    const existing = { ...savedRecords[0], fields: { ...savedRecords[0].fields } };
+    const other = { ...existing, fields: { feature: { sensitive: false, value: true } }, revision: 'scope-next' };
+    const owner = SERVICE.DefaultRuntimeConfigurationValueService;
+    const originalGet = owner.get, originalUpdate = owner.update;
+    try {
+        owner.get = async () => ({ code: 'SUC_FIND_00000', result: [existing] });
+        owner.update = async request => {
+            assert.equal(request.query.revision, existing.revision);
+            assert.equal(request.query.tenant, existing.tenant);
+            assert.equal(request.options.upsert, false);
+            assert.deepEqual(request.model.fields.botToken, existing.fields.botToken);
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+        };
+        await service.persistRuntimeConfigurationRecord({ tenant: existing.tenant }, other);
+        assert.equal(other.fields.feature.value, true);
+        owner.update = async () => ({ code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } });
+        await assert.rejects(service.persistRuntimeConfigurationRecord({ tenant: existing.tenant }, other), /reload before retrying/);
+    } finally {
+        owner.get = originalGet;
+        if (originalUpdate) owner.update = originalUpdate;
+        else delete owner.update;
     }
 
     const lifecycle = require('../nodics');
@@ -338,8 +405,65 @@ const service = require('../src/service/config/defaultRuntimeConfigurationSchema
         SERVICE.DefaultRuntimeConfigurationSchemaService = priorSchemaOwner;
     }
 
+    await assertProfileCredentialSelection();
     console.log('Runtime configuration schema service contract validated');
 })().catch((error) => {
     console.error(error);
     process.exit(1);
 });
+
+async function assertProfileCredentialSelection() {
+    const profile = require("../../../../nodics.platform/modules/profile/config/properties");
+    const externalIdentity = require("../../../../nodics.platform/modules/profile/src/service/identity/defaultExternalIdentityService");
+    const schemaCode = "telegramExternalIdentity";
+    const schema = profile.runtimeConfigurationSchemas[schemaCode];
+    const previousGet = CONFIG.get;
+    const previousOwner = SERVICE.DefaultExternalIdentityService;
+    const previousEnrollment = SERVICE.DefaultExternalApplicationEnrollmentService;
+    try {
+        const applications = {};
+        SERVICE.DefaultExternalIdentityService = externalIdentity;
+        CONFIG.get = (key, tenant) => key === "profileExternalIdentity" ? { applications } : previousGet(key, tenant);
+        const resolve = (definition = schema) => service.resolveSchemaCredentials(schemaCode, definition);
+        assert.equal((await resolve()).fields[0].credentialReference, "telegram.bot.identity");
+        applications.first = { enabled: true, provider: "TELEGRAM", enterpriseCode: "business", credentialReference: "telegram.approved" };
+        const selected = await resolve();
+        const field = selected.fields[0];
+        const slot = ["credentials", "telegram.approved", "value"];
+        assert.deepEqual(service.resolveFieldPath(field), slot);
+        assert.equal(field.sensitive, true);
+        const sources = [{ root: "secureConfiguration", path: slot }];
+        const customSources = await resolve({ ...schema, fields: [{ ...schema.fields[0], sources }] });
+        assert.deepEqual(service.resolveFieldPath(customSources.fields[0]), slot);
+        assert.deepEqual(customSources.fields[0].sources, sources);
+        const stored = service.createFieldRecord(field, "123456789:inert-source-check");
+        assert.equal(stored.credentialReference, "telegram.approved");
+        const record = { tenant: "electronicsTenant", fields: { botToken: stored } };
+        assert.equal(service.createEffectiveRuntimePatch(record, selected).credentials[slot[1]].value, "123456789:inert-source-check");
+        applications.second = { ...applications.first, credentialReference: "telegram.other" };
+        await assert.rejects(() => resolve(), /explicit application slot/);
+        const explicit = { ...schema, fields: [{ ...schema.fields[0], credentialReference: "telegram.other" }] };
+        const explicitSchema = await resolve(explicit);
+        assert.equal(explicitSchema.fields[0].credentialReference, "telegram.other");
+        assert.throws(() => service.createEffectiveRuntimePatch(record, explicitSchema), /Stored runtime credential slot changed/);
+        SERVICE.DefaultExternalApplicationEnrollmentService = {
+            resolveTelegramCredentialReference: async (tenant, options) => {
+                assert.equal(tenant, "electronicsTenant");
+                assert.equal(options.selectedReference, "telegram.approved");
+                return undefined;
+            }
+        };
+        const restored = await service.resolveSchemaCredentials(schemaCode, schema, record.tenant, { record });
+        assert.equal(restored.fields[0].credentialReference, "telegram.approved");
+        assert.equal(service.createEffectiveRuntimePatch(record, restored).credentials[slot[1]].value, "123456789:inert-source-check");
+        delete stored.credentialReference;
+        assert.equal(service.createEffectiveRuntimePatch(record, selected).credentials[slot[1]].value, "123456789:inert-source-check");
+        assert.equal(schema.fields[0].credentialReference, undefined);
+    } finally {
+        CONFIG.get = previousGet;
+        if (previousEnrollment === undefined) delete SERVICE.DefaultExternalApplicationEnrollmentService;
+        else SERVICE.DefaultExternalApplicationEnrollmentService = previousEnrollment;
+        if (previousOwner === undefined) delete SERVICE.DefaultExternalIdentityService;
+        else SERVICE.DefaultExternalIdentityService = previousOwner;
+    }
+}

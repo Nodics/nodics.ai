@@ -56,7 +56,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "cart",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -78,16 +78,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "0f348439f7458bf807ba49e90f5f59f552524571c5279104b6dc01be3cad5b17",
+      "releaseChecksum": "7433928782d64cd435047712fcbf4465b2f5713d80074b671ffddda08e5e291b",
       "generatedHashes": {
-        "docs-v001/records/documentation/cartDocumentationComponentData.js": "9a5e04711de0f20c55c812ffe80933566dc66ea8d0053daac4240bdcb23ecddd",
-        "docs-v001/records/documentation/cartDocumentationNodeData.js": "82fa6f00de05203809de349d6c790d7671ba881a81eac5e911d53b0f9ed42f08",
-        "docs-v001/records/documentation/cartDocumentationPageData.js": "a4fa0aff8a34fe2dcfc95e3df35d3f366f2c2faea605587d256b50786754dddb",
-        "docs-v001/records/documentation/cartDocumentationPageMetadataData.js": "b63e47bb57530fd239631ecd6ac3888a6975f565ee090787d2bb2c8264e90783",
-        "docs-v001/records/documentation/cartDocumentationPublicationStateData.js": "4d6183646d3c23dad3f06172f32a9fc5fbf74a18de1c64974912332f9fa3c8dc",
-        "docs-v001/records/documentation/cartDocumentationRouteData.js": "30afd6fcf808818423e88479cde811e750342153a551e319956c307290833fc6",
-        "docs-v001/records/documentation/cartDocumentationSearchMetadataData.js": "da663ecf666dd6bac8da611d0831d5ac454382b1afc4df35f3fd50f131cefe86",
-        "docs-v001/headers/100_cartDocumentationContentPackHeader.js": "532140b2116a07aba11ec340601439a1f820dfa06592ad68d25ce4b19a5268e1"
+        "docs-v001/records/documentation/cartDocumentationComponentData.js": "e1f1c1d16a668a1e6d87dee53b634c7baddc5455906b40290164a43dc354538d",
+        "docs-v001/records/documentation/cartDocumentationNodeData.js": "d63a35f987c116fc83308f4ea5e33c6981a1ac0c4eda1b7a3b68b96ebc957d29",
+        "docs-v001/records/documentation/cartDocumentationPageData.js": "9faee616c381ebf0a68d3055ce31c8da259c4a3e0ad1c233ad9d65920873c2eb",
+        "docs-v001/records/documentation/cartDocumentationPageMetadataData.js": "2a5e10ae16518567be1bf8ae7a5d3d75ee5f96e09294464182adaa7c766ed651",
+        "docs-v001/records/documentation/cartDocumentationPublicationStateData.js": "4e48696601e5c22834cc0d0607d83690f8dcdcb5de70e6619540b2ffd53209b6",
+        "docs-v001/records/documentation/cartDocumentationRouteData.js": "50324c7070d2327d018ceddd57c6723f2c9fffabf24dad65435b85d0f80a6a39",
+        "docs-v001/records/documentation/cartDocumentationSearchMetadataData.js": "9978ec4485ec69767919f2f36ee1ba9ef994efee9b08fd4c0e4614847afb824f",
+        "docs-v001/headers/100_cartDocumentationContentPackHeader.js": "442ed00203e2af66e66e9e64e396b054b46b30ab9610ad035009b6c4fa93350e"
       },
       "includes": [
         {

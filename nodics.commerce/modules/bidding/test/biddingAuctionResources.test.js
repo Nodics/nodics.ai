@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module bidding/test/biddingAuctionResources @description Validates inert owner contributions through canonical Communication manifests and exact Cron release bytes. @layer test @owner bidding */
+/**
+ * @module bidding/test/biddingAuctionResources
+ * @description Validates inert owner contributions through canonical Communication manifests and exact Cron
+ *   release bytes.
+ * @layer test
+ * @owner bidding
+ * @override Extend the bidding test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const properties = require('../config/properties');

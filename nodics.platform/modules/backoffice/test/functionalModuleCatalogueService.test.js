@@ -125,7 +125,7 @@ async function run() {
         const remote = Object.assign({}, definition, {
             getAllRecords: async () => [{ code: 'example.project::remote.group', catalogueRevision: 2 }],
             getRecord: async () => ({ code: 'example.project::remote.group', catalogueRevision: 2 }),
-            updateRecord: async change => { retired = change; return { result: { modifiedCount: 1 } }; },
+            updateRecord: async change => { retired = change; return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; },
             getTenant: () => 'default',
             getPersistenceAuthData: auth => auth,
         });
@@ -146,10 +146,11 @@ async function run() {
     let saved;
     let updated;
     let existing;
+    service.getReceiptRecords = async () => ({ code: "SUC_FIND_00000", count: 0, result: [] });
     service.getRecord = async () => existing;
     service.retireDuplicateLegacyRecords = async () => 0;
-    service.saveRecord = async request => { saved = request.model; return { result: [request.model] }; };
-    service.updateRecord = async request => { updated = request.model; return { result: { modifiedCount: 1 } }; };
+    service.saveRecord = async request => { saved = request.model; return { code: "SUC_SAVE_00000", result: request.model }; };
+    service.updateRecord = async request => { updated = request.model; return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; };
     service.getPersistenceAuthData = authData => authData;
 
     let first = await service.reconcileObservation(observations[0], { tenant: 'default', authData: {} });
@@ -181,7 +182,7 @@ async function run() {
         code: 'example.project::nodics.core', functionalModule: 'nodics.core', registrationState: 'REGISTERED',
         enabled: true, runtimeState: 'ACTIVE', catalogueRevision: 4
     } : undefined;
-    migrationService.updateRecord = async request => { retiredRequest = request; return { result: { modifiedCount: 1 } }; };
+    migrationService.updateRecord = async request => { retiredRequest = request; return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; };
     migrationService.getPersistenceAuthData = authData => authData;
     let retired = await migrationService.retireDuplicateLegacyRecords('example.project', 'nodics.foundation',
         { tenant: 'default', authData: {} }, first);
@@ -229,7 +230,7 @@ async function run() {
     service.updateRecord = async request => {
         let moduleCode = request.query.code.replace('example.project::', '');
         selectionRecords[moduleCode] = Object.assign({}, selectionRecords[moduleCode], request.model);
-        return { result: { modifiedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
     let selection = await service.applySelection({
         body: { project: 'example.project', reason: 'business selection update', modules: [
@@ -252,7 +253,7 @@ async function run() {
     assert.strictEqual(selectionRecords['nodics.loyalty'].catalogueRevision, 5);
 
     service.getRecord = async () => existing;
-    service.updateRecord = async request => { updated = request.model; return { result: { modifiedCount: 1 } }; };
+    service.updateRecord = async request => { updated = request.model; return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; };
     existing = Object.assign({}, existing, updated);
     optionalRequest.body.expectedRevision = 3;
     let deregistered = await service.deregister(optionalRequest);
@@ -272,10 +273,10 @@ async function run() {
         authData: { tokenType: 'service', principalId: 'runtime' }
     })), /human employee/);
 
-    service.getRecords = async () => ({ result: [
-        { functionalModule: 'nodics.platform', technicalModules: ['backoffice', 'profile'],
+    service.getRecords = async ({ query }) => ({ code: 'SUC_FIND_00000', count: 2, result: [
+        { code: 'platform', projectCode: query.projectCode, functionalModule: 'nodics.platform', technicalModules: ['backoffice', 'profile'],
             registrationState: 'REGISTERED', enabled: true, runtimeState: 'ACTIVE' },
-        { functionalModule: 'nodics.process', technicalModules: ['cronjob', 'workflow'],
+        { code: 'process', projectCode: query.projectCode, functionalModule: 'nodics.process', technicalModules: ['cronjob', 'workflow'],
             registrationState: 'REGISTERED', enabled: false, runtimeState: 'ACTIVE' }
     ] });
     let eligibility = await service.getPresentationEligibility({ tenant: 'default', authData: {} });
@@ -297,8 +298,8 @@ async function run() {
         functionalModule: 'nodics.process', runtimeState: 'ACTIVE', observedServers: ['local:oldServer:default'],
         catalogueRevision: 8 }];
     let runtimeUpdates = [];
-    service.getRecords = async () => ({ result: runtimeRecords });
-    service.updateRecord = async request => { runtimeUpdates.push(request); return { result: { modifiedCount: 1 } }; };
+    service.getRecords = async () => ({ code: "SUC_FIND_00000", count: runtimeRecords.length, result: runtimeRecords });
+    service.updateRecord = async request => { runtimeUpdates.push(request); return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; };
     let reconciled = await service.reconcileActiveRuntimeLeases([], ['example.project'], { tenant: 'default', authData: {} });
     assert.strictEqual(reconciled, 1);
     assert.strictEqual(runtimeUpdates[0].model.runtimeState, 'OFFLINE');
@@ -347,7 +348,8 @@ async function run() {
     SERVICE.DefaultBackofficeRegistryService = {
         resolveRuntimeOwner: async options => {
             resolvedOptions = options;
-            return { moduleName: 'system', server: 'commerceServer', endpoint: 'http://localhost:4350/nodics/system' };
+            return { moduleName: 'system', server: 'commerceServer', endpoint: 'http://localhost:4350/nodics/system',
+                httpsEndpoint: 'https://localhost:4351/nodics/system' };
         }
     };
     SERVICE.DefaultModuleService = {
@@ -374,7 +376,10 @@ async function run() {
     assert.strictEqual(resolvedOptions.moduleName, 'system');
     assert.strictEqual(resolvedOptions.connectionName, 'commerceServer');
     assert.deepStrictEqual(resolvedOptions.targetAuthority, { server: 'commerceServer', publication: 'OPERATIONAL' });
-    assert.strictEqual(transportOptions.uri, 'http://localhost:4350/nodics/import/v0/core/validate');
+    assert.strictEqual(transportOptions.uri, 'https://localhost:4351/nodics/import/v0/core/validate');
+    assert.deepEqual(transportOptions.secureTransport, { required: true });
+    assert.equal(transportOptions.followRedirects, false);
+    assert.throws(() => service.buildActivationDataReleaseUrl({ endpoint: 'http://localhost:4350/nodics/system' }, 'core', 'preflight'));
     assert.deepStrictEqual(refreshedTenants, ['default']);
     assert.strictEqual(transportOptions.header.Authorization, 'Bearer refreshed-internal-token');
     assert.deepStrictEqual(transportOptions.requestBody, { releaseCodes: ['store:testActivationFixture'] });

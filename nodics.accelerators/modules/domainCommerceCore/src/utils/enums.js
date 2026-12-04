@@ -12,8 +12,8 @@
 /**
  * @module domainCommerceCore/src/utils/enums
  * @description Enum definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer config
+ * @owner domainCommerceCore
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

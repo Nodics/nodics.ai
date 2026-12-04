@@ -14,7 +14,7 @@ const documentationCoverage = require('../quality/defaultDocumentationCoverageQu
 /**
  * @module nTooling/service/command/defaultDocumentationCoverageCommandService
  * @description Tooling command adapter for project-scoped documentation coverage inspection.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override A later project tooling contribution may replace this handler explicitly.
  */

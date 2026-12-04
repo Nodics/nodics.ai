@@ -9,5 +9,11 @@
 
  */
 
-/** @module loyaltyWallet/src/utils/utils @description Exports Loyalty Wallet-local utility contributions. @layer utility @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/src/utils/utils
+ * @description Exports Loyalty Wallet-local utility contributions.
+ * @layer module
+ * @owner loyaltyWallet
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

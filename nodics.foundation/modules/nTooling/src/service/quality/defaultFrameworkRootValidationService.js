@@ -21,6 +21,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { isUnlinkedOwnedPath } = require('../../../../nConfig/src/utils/utils');
 
 const repositoryRoot = path.resolve(process.env.NODICS_HOME || process.cwd());
 const packageJsonPath = path.join(repositoryRoot, 'package.json');
@@ -79,7 +80,7 @@ const forbiddenFrameworkChildren = [
 /**
  * @module nTooling/service/quality/defaultFrameworkRootValidationService
  * @description Validates framework-root boundaries, workspace metadata, guidance taxonomy, and package-owned data manifests.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Repository governance may extend individual validations through the configured tooling service override.
  */
@@ -189,6 +190,7 @@ module.exports = exportedService = {
         const packagePath = path.join(folder, 'package.json');
         const dataRoot = path.join(folder, 'data');
         if (fs.existsSync(packagePath) && fs.existsSync(dataRoot) && fs.statSync(dataRoot).isDirectory()) {
+            this.assert(isUnlinkedOwnedPath(folder, path.join(dataRoot, 'manifest.json')), 'Data manifest source must not be a symbolic link');
             const publishedFiles = (this.collectPublishedFiles || exportedService.collectPublishedFiles).call(this, dataRoot, []);
             if (publishedFiles.length > 0) {
                 const manifestPath = path.join(dataRoot, 'manifest.json');
@@ -216,7 +218,7 @@ module.exports = exportedService = {
                             const absolute = path.resolve(dataRoot, relativeFile);
                             (this.assert || exportedService.assert).call(this, absolute.startsWith(dataRoot + path.sep) && fs.existsSync(absolute) && fs.statSync(absolute).isFile(),
                                 `Data manifest file is unavailable: ${packageMetadata.name}#${sectionName}:${relativeFile}`);
-                            (this.assert || exportedService.assert).call(this, !fs.lstatSync(absolute).isSymbolicLink(),
+                            (this.assert || exportedService.assert).call(this, isUnlinkedOwnedPath(folder, absolute),
                                 `Data manifest file must not be a symbolic link: ${packageMetadata.name}#${sectionName}:${relativeFile}`);
                             const actualHash = crypto.createHash('sha256').update(fs.readFileSync(absolute)).digest('hex');
                             (this.assert || exportedService.assert).call(this, actualHash === expectedHash,
@@ -276,4 +278,4 @@ module.exports = exportedService = {
 }
 };
 
-exportedService.main();
+if (require.main === module) exportedService.main();

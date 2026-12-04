@@ -9,14 +9,13 @@
 
  */
 
-const _ = require('lodash');
 const jwt = require('jsonwebtoken');
 
 /**
  * @module nodics.foundation/modules/nAuth/src/service/authentication/defaultAuthenticationProviderService
  * @description Implements nAuth default authentication provider service business behavior and extension logic.
  * @layer service
- * @owner nAuth
+ * @owner auth
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module engagementApi/test/engagementApiRouteContract.test
+ * @description Verifies the ownership, declarations and public shape of Engagement API routes.
+ * @layer test
+ * @owner engagementApi
+ * @override Extend the engagementApi test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const packageJson = require('../package.json');
 const routers = require('../src/router/routers').engagementApi;

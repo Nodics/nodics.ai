@@ -22,38 +22,46 @@ module.exports = {
     /** Returns the bounded BackOffice capability contributed by copilotApi. */
     getCapability: function () {
         return {
-            enabled: true, capabilityId: 'nodics-copilot', displayName: 'Nodics Copilot',
+            enabled: CONFIG.get('copilot')?.api?.enabled === true, capabilityId: 'nodics-copilot', displayName: 'Nodics Copilot',
             category: 'platform', icon: 'assistant', contractVersion: 1, minimumClientContractVersion: 1,
             roles: ['ASSISTANT_PROVIDER'], requiredPermissions: [],
             navigation: [{
-                id: 'copilot-workspace', label: 'Copilot Workspace', route: '/copilot', icon: 'assistant', order: 40,
+                id: 'copilot-workspace', label: 'Copilot overview', help: { summary: 'See what needs your attention and choose what to do next.', documentationRoute: '/docs/nodics-axis/assistant' }, route: '/copilot', icon: 'assistant', order: 40,
                 group: { id: 'ai-copilot', label: 'AI & Copilot', order: 550 }, perspectives: ['operations'],
                 contexts: ['environment', 'tenant', 'enterprise'], featureState: 'ACTIVE',
                 requiredPermissions: ['copilot.assistant.read'],
-                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.workspace', viewCode: 'overview', title: 'Copilot Workspace' }
+                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.workspace', viewCode: 'overview', title: 'Copilot overview' }
             }, {
-                id: 'assistant', label: 'Copilot Conversation', route: '/assistant', icon: 'assistant', order: 50,
+                id: 'assistant', label: 'Ask Copilot', help: { summary: 'Ask a question, check the sources in your answer, or continue a conversation.' }, route: '/assistant', icon: 'assistant', order: 50,
                 group: { id: 'ai-copilot', label: 'AI & Copilot', order: 550 }, perspectives: ['operations'],
                 contexts: ['environment', 'tenant', 'enterprise'], featureState: 'ACTIVE',
                 requiredPermissions: ['copilot.assistant.use']
             }, {
-                id: 'copilot-knowledge', label: 'Knowledge Studio', route: '/copilot/knowledge', icon: 'assistant', order: 60,
+                id: 'copilot-knowledge', label: 'Knowledge bases', help: { summary: 'Choose the business information Copilot can use and manage which knowledge bases are active.' }, route: '/copilot/knowledge', icon: 'assistant', order: 60,
                 group: { id: 'ai-copilot', label: 'AI & Copilot', order: 550 }, perspectives: ['operations'],
                 contexts: ['environment', 'tenant', 'enterprise'], featureState: 'ACTIVE',
                 requiredPermissions: ['copilot.knowledge.internal.read'],
-                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.knowledge', viewCode: 'sources', title: 'Knowledge Studio' }
+                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.knowledge', viewCode: 'sources', title: 'Knowledge bases' }
             }, {
-                id: 'copilot-activity', label: 'Copilot Activity', route: '/copilot/activity', icon: 'assistant', order: 70,
+                id: 'copilot-knowledge-support', label: 'Knowledge sources', route: '/copilot/knowledge/sources',
+                icon: 'assistant', order: 61, parentId: 'copilot-knowledge',
+                group: { id: 'ai-copilot', label: 'AI & Copilot', order: 550 }, perspectives: ['operations'],
+                contexts: ['environment', 'tenant', 'enterprise'], featureState: 'ACTIVE',
+                requiredPermissions: ['copilot.knowledge.internal.read'],
+                help: { summary: 'Review and maintain information that was already connected to Copilot.' },
+                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.knowledge', viewCode: 'support', title: 'Knowledge sources' }
+            }, {
+                id: 'copilot-activity', label: 'Conversation activity', help: { summary: 'Find previous conversations and review what Copilot did.' }, route: '/copilot/activity', icon: 'assistant', order: 70,
                 group: { id: 'ai-copilot', label: 'AI & Copilot', order: 550 }, perspectives: ['operations'],
                 contexts: ['environment', 'tenant', 'enterprise'], featureState: 'ACTIVE',
                 requiredPermissions: ['copilot.activity.read'],
-                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.activity', viewCode: 'conversations', title: 'Copilot Activity' }
+                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.activity', viewCode: 'conversations', title: 'Conversation activity' }
             }, {
-                id: 'copilot-usage', label: 'Usage and budgets', route: '/copilot/usage', icon: 'assistant', order: 65,
+                id: 'copilot-usage', label: 'Usage & budgets', help: { summary: 'See how much Copilot you have used and manage budgets you are responsible for.' }, route: '/copilot/usage', icon: 'assistant', order: 65,
                 group: { id: 'ai-copilot', label: 'AI & Copilot', order: 550 }, perspectives: ['operations'],
                 contexts: ['environment', 'tenant', 'enterprise'], featureState: 'ACTIVE',
                 requiredPermissions: ['copilot.assistant.read'],
-                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.usage', viewCode: 'overview', title: 'Usage and budgets' }
+                backendWorkspace: { renderer: 'axis.workspace.native', contractVersion: 1, workspaceCode: 'copilot.usage', viewCode: 'overview', title: 'Usage & budgets' }
             }, JSON.parse(JSON.stringify(require('../../data/backoffice/administration.json')))]
         };
     }

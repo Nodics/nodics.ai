@@ -45,29 +45,29 @@ module.exports = {
      * Runs configured unit tests for the active request tenant and enterprise context.
      *
      * @param {Object} requestContext Nodics request context containing tenant and enterprise code.
-     * @param {Function} callback Node-style completion callback.
-     * @returns {void}
+     * @param {Function} [callback] Node-style completion callback.
+     * @returns {Promise} Original execution or callback completion.
      */
     runUTest: function (requestContext, callback) {
         let input = {
             tenant: requestContext.tenant,
             entCode: requestContext.entCode
         };
-        FACADE.TestExecutionFacade.runUTest(input, callback);
+        return FACADE.TestExecutionFacade.runUTest(input, callback);
     },
 
     /**
      * Runs configured Nodics integration tests for the active request tenant and enterprise context.
      *
      * @param {Object} requestContext Nodics request context containing tenant and enterprise code.
-     * @param {Function} callback Node-style completion callback.
-     * @returns {void}
+     * @param {Function} [callback] Node-style completion callback.
+     * @returns {Promise} Original execution or callback completion.
      */
     runNTest: function (requestContext, callback) {
         let input = {
             tenant: requestContext.tenant,
             entCode: requestContext.entCode
         };
-        FACADE.TestExecutionFacade.runNTest(input, callback);
+        return FACADE.TestExecutionFacade.runNTest(input, callback);
     }
 };

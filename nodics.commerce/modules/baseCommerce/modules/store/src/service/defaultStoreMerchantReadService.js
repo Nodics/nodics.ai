@@ -17,12 +17,28 @@ const contexts = new WeakMap(), reads = new WeakMap();
 module.exports = {
     /** Refuses without returning Store or Profile diagnostics. */
     fail: function () { throw new CLASSES.NodicsError('ERR_AUTH_00003'); },
+    /** Derives private read readiness from the tenant's prepared Store model and actual protection owner. */
+    isPrepared: function (request) {
+        if (CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' ||
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.('store') !== true ||
+            typeof SERVICE.DefaultStoreService?.get !== 'function' ||
+            typeof request?.tenant !== 'string' || !request.tenant ||
+            request.authData?.principalType !== 'human' ||
+            request.authData.tenant !== request.tenant) return false;
+        const model = NODICS.getModels('store', request.tenant)?.[UTILS.createModelName('store')];
+        return model?.moduleName === 'store' && model.schemaName === 'store' && model.tenant === request.tenant &&
+            SERVICE.DefaultSchemaReadAccessPolicyService?.protectedReadOwner?.(model) ===
+                SERVICE.DefaultStoreMerchantReadService;
+    },
     /** Uses the canonical merchant staff owner; supplied scope arrays are never authority. */
     staff: async function (request) {
-        const policy = CONFIG.get('digitalCore')?.merchantRedemption?.storeScope;
         const owner = SERVICE.DefaultDigitalCommerceMerchantService;
-        if (policy?.enabled !== true || policy.qualified !== true || !owner?.staff || !owner.scoped) this.fail();
-        return owner.staff(request);
+        const policy = owner?.policy?.(request.tenant)?.storeScope;
+        if (policy?.enabled === false || !owner?.staff || !owner.scoped || !owner.redemptionDecision ||
+            (policy?.qualified !== true && (policy?.qualified != null || !this.isPrepared(request)))) this.fail();
+        const staff = await owner.staff(request);
+        if (!(await owner.redemptionDecision(staff)).storeRequired) this.fail();
+        return staff;
     },
     /** Derives a bounded exact Store set before any Store query. Broader ALLOW scopes cannot enumerate outlets. */
     codes: function (r) {
@@ -77,12 +93,9 @@ module.exports = {
         reads.set(request, { context: r, tenant: r.tenant, code, authData: structuredClone(r.authData) });
         try {
             const result = await SERVICE.DefaultStoreService.get(request);
-            if (!result || typeof result.code !== 'string' || !/^SUC_/.test(result.code) ||
-                result.success === false || result.acknowledged === false || result.error ||
-                result.errors && (!Array.isArray(result.errors) || result.errors.length) ||
-                !Array.isArray(result.result) || result.result.length > 1 || result.count !== result.result.length) this.fail();
-            // Require the actual generated result hook, not a callable service label alone.
-            if (reads.get(request)?.projected !== true) this.fail();
+            const grant = reads.get(request);
+            if (!UTILS.isCompleteGeneratedFind(result, 1) || result.count !== result.result.length ||
+                !grant?.completed || !isDeepStrictEqual(result.result, grant.projectedRows)) this.fail();
             return result.result[0];
         } finally { reads.delete(request); }
     },
@@ -92,7 +105,7 @@ module.exports = {
         delete groups.commerceMerchantUserGroup;
         if (!Object.keys(groups).length) return false;
         return SERVICE.DefaultSchemaAccessHandlerService.getAccessPoint(request.authData, groups) >=
-            CONFIG.get('accessPoints').readAccessPoint;
+            CONFIG.get('accessPoints', request.tenant).readAccessPoint;
     },
     /** Guards before generated cache, count or query execution. Public flags/copies grant nothing. */
     providerRead: function (request, model) {
@@ -104,7 +117,7 @@ module.exports = {
             return true;
         }
         this.assertContext(grant.context);
-        if (request.tenant !== grant.tenant || !isDeepStrictEqual(request.authData, grant.authData) ||
+        if (request.tenant !== grant.tenant || model.tenant !== grant.tenant || !isDeepStrictEqual(request.authData, grant.authData) ||
             !isDeepStrictEqual(request.query, { tenant: grant.tenant, code: grant.code, status: 'ACTIVE' }) ||
             request.options?.recursive !== false || request.options.skipItemCache !== true ||
             request.searchOptions?.pageSize !== 2 || request.searchOptions.pageNumber !== 1) this.fail();
@@ -118,12 +131,11 @@ module.exports = {
         const result = response?.success;
         if (!result || typeof result !== 'object' || Array.isArray(result)) this.fail();
         // Mongo projects its raw envelope before the generated initializer adds the success code.
-        const early = !('code' in result) && grant.projected !== true && request.schemaModel === model &&
+        const early = !('code' in result) && grant.projectedRows === undefined && request.schemaModel === model &&
             result.query === request.query && result.options === request.searchOptions;
-        if ((!early && (typeof result.code !== 'string' || !/^SUC_/.test(result.code))) ||
-            result.success === false || result.acknowledged === false || result.error ||
-            result.errors && (!Array.isArray(result.errors) || result.errors.length) ||
-            !Array.isArray(result.result) || result.result.length > 1 || result.count !== result.result.length) this.fail();
+        if (!UTILS.isAcknowledgedGeneratedFind(result) || (!early && result.code !== 'SUC_FIND_00000') ||
+            !Array.isArray(result.result) || result.result.length > 1 || result.count !== result.result.length ||
+            (result.total !== undefined && result.total !== result.result.length)) this.fail();
         const fresh = await this.staff(grant.context);
         result.result = result.result.map(row => {
             const ref = row?.enterpriseRef, enterpriseCode = typeof ref === 'string' ? ref : ref?.code;
@@ -137,7 +149,9 @@ module.exports = {
             return { code: row.code, tenant: row.tenant, name: row.name, status: row.status,
                 revision: row.revision, enterpriseRef: { moduleName: 'profile', schemaName: 'enterprise', code: enterpriseCode } };
         });
-        grant.projected = true;
+        if (grant.projectedRows && !isDeepStrictEqual(grant.projectedRows, result.result)) this.fail();
+        grant.projectedRows = structuredClone(result.result);
+        grant.completed = !early;
         return true;
     }
 };

@@ -26,11 +26,15 @@ Keep positive-integer grammar and the inherited 30-digit ceiling unchanged.
 - Native persistence acceptance must remain owner-local, opt-in and isolated to a random database on an explicitly supplied credential-free loopback replica set. Synthetic valuation/payment/Loyalty ports may test frozen intent and recovery only; they never qualify recycler payment or live settlement. Permission import tests use the actual release files and Foundation admitted dispatch without creating Profile assignments.
 
 Permanent mock adapters must use the existing provider selectors and generated
-owner-local mock evidence repositories. Both mock.enabled and allowSynthetic
-default false. Preserve synthetic provenance, qualification/tenant isolation,
-original beneficiaries and canonical atomic settlement; never infer external
-issuance/payment or place scenario values in configuration. Read the permanent
-mock section in llm/contracts/material-value.md before extending these adapters.
+owner-local mock evidence repositories. Require the current independent
+mockEvidenceProvider and syntheticEvidence receiver approvals for the exact
+runtime, tenant, provider pair and qualification. The disabled legacy settings
+are compatibility fallbacks only for acknowledged absence. Preserve synthetic
+provenance, qualification and tenant isolation, original beneficiaries and
+canonical atomic settlement. Select exactly one active tenant-local mock
+valuation with its own qualification reference when deriving the provider.
+Payments must retain that exact valuation and the original batch. Read the
+permanent mock section in llm/contracts/material-value.md before extending adapters.
 
 Installed HTTP acceptance must remain owner-local, explicit, bounded and native
 Local-only. Consume reviewed selections and operator-supplied native Platform Admin or authorized service bearers;
@@ -44,3 +48,10 @@ with optional exact server/environment pins. Reject physical-role selectors.
 Preserve original bearer for participant reads and internal authentication for
 settlement/evidence. See the relocatable transport contract; do not infer grants
 from cohosting or rewrite persisted transaction evidence.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteReward.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

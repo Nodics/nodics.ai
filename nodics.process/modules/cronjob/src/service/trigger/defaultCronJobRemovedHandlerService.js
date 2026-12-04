@@ -143,8 +143,8 @@ module.exports = {
     triggerEvent: function (request, response, process) {
         try {
             let jobDefinition = request.definition;
-            if (jobDefinition.event && jobDefinition.event.resumed) {
-                this.LOG.debug('Triggering event for resumed job');
+            if (jobDefinition.event && jobDefinition.event.removed) {
+                this.LOG.debug('Triggering event for removed job');
                 let event = {
                     tenant: jobDefinition.tenant,//Set tenant from CronJob Himkar
                     active: true,

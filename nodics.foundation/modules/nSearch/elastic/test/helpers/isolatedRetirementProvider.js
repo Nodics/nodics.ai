@@ -14,6 +14,7 @@
 /** @module elastic/test/isolatedRetirementProvider
  * @description Owns disposable loopback Elasticsearch setup and native retirement acceptance operations. Never connects to a shared index or changes an installed configuration.
  * @layer test @owner elastic
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const fs = require("node:fs/promises");
 const path = require("node:path");

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalEnterpriseRoleBaseline @description Exercises owner role data with real participation admission; no live settings or imports. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalEnterpriseRoleBaseline
+ * @description Exercises owner role data with real participation admission; no live settings or imports.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const { setup } = require("./helpers/couponCheckoutFixture");
 const participation = require("../src/service/defaultDigitalParticipationService");

@@ -3,11 +3,11 @@
 The canonical Nodics principles contract is:
 
 ```text
-modules/nSetup/llm/contracts/nodics-principles.md
+nodics.foundation/modules/nSetup/llm/contracts/nodics-principles.md
 ```
 
 This file remains only as a compatibility pointer for older prompts, tests, or
-tooling that still reference `modules/nSetup/llm/nodics-principles.md`.
+tooling that still reference `nodics.foundation/modules/nSetup/llm/nodics-principles.md`.
 
 Do not add or maintain separate principles here. Update
 `contracts/nodics-principles.md` when changing platform principles, AI/developer

@@ -9,7 +9,13 @@
 
  */
 
-/** @module eWaste/service/defaultEWasteRequestService @description Maps trusted HTTP identity and revision/idempotency context for e-waste and project adapters; caller payload cannot select the service. @layer service @owner eWaste */
+/**
+ * @module eWaste/service/defaultEWasteRequestService
+ * @description Maps trusted HTTP identity and revision/idempotency context for e-waste and project adapters; caller payload cannot select the service.
+ * @layer service
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteRequestService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Preserves trusted identity and removes caller attempts to supply owner or runtime context. */
   invoke: function (
@@ -44,18 +50,24 @@ module.exports = {
       isCancelled: () => Boolean(http.aborted || http.res?.destroyed),
     };
     const promise = Promise.resolve()
-      .then(() => SERVICE.DefaultEWasteExperienceService.resolveCustomer(input))
+      .then(() => {
+        if (operation === "revealCoupon") {
+          SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+          SERVICE.DefaultLoggerService.inheritRequestPrivacy(input, request);
+        }
+        return SERVICE.DefaultEWasteExperienceService.resolveCustomer(input);
+      })
       .then(async (context) => {
         const data = await SERVICE[serviceName][
           ["reviewPhoto", "assetPhoto", "submissionPhoto"].includes(operation)
             ? "evidencePhoto"
             : operation
         ](context);
-        if (['reviewPhoto', 'assetPhoto', 'submissionPhoto', 'experience', 'wallet', 'accountItems', 'accountItem'].includes(operation)) return data;
+        if (['reviewPhoto', 'assetPhoto', 'submissionPhoto', 'revealCoupon', 'experience', 'wallet', 'accountItems', 'accountItem'].includes(operation)) return data;
         return SERVICE.DefaultWasteItemDescriptorService.projectResponse(data, context);
       })
       .then((data) => ({ data: data }));
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then((result) => callback(null, result), callback);
   },
 };

@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module waste/test/wasteLayeredJourneyContract @description Proves eWaste presets and partner overlays can execute a generic Waste journey. @layer test @owner waste */
+/** @module waste/test/wasteLayeredJourneyContract @description Proves eWaste presets and partner overlays can execute a generic Waste journey. @layer test @owner waste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const path = require('path');
 const contributionPolicy = require('../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteDataContributionPolicyService');

@@ -9,13 +9,20 @@
 
  */
 'use strict';
-/** @module commercialAgreement/test/contract @description Unit verification through generated concurrency with synthetic persistence only. @layer test @owner commercialAgreement */
+/**
+ * @module commercialAgreement/test/contract
+ * @description Unit verification through generated concurrency with synthetic persistence only.
+ * @layer test
+ * @owner commercialAgreement
+ * @override Extend the commercialAgreement test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const operation = require('../src/service/defaultCommercialAgreementOperationService');
 const properties = require('../config/properties');
 const schema = require('../src/schemas/schemas').commercialAgreement.commercialAgreement;
 const concurrency = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultModelConcurrencyService');
+const getInitializer = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/get/defaultModelsGetInitializerService');
 const saveInitializer = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/save/defaultModelSaveInitializerService');
 const controller = require('../src/controller/defaultCommercialAgreementController');
 const facade = require('../src/facade/defaultCommercialAgreementFacade');
@@ -83,7 +90,14 @@ test.beforeEach(() => {
             isPermissionGranted: (permission, granted) => granted.includes(permission) },
         DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: 'service' }) },
         DefaultCommercialAgreementService: {
-            get: r => model.getItems(r),
+            get: async r => {
+                const { result } = await model.getItems(r);
+                const initializer = Object.assign(Object.create(getInitializer), { LOG: { debug() {} } });
+                initializer.buildOptions(r, {}, { nextSuccess() {}, error: (_r, _s, error) => { throw error; } });
+                if (r.searchOptions.sort?.code === 1) result.sort((left, right) => left.code.localeCompare(right.code));
+                const offset = r.searchOptions.skip || 0, size = r.searchOptions.limit || result.length;
+                return { result: result.slice(offset, offset + size), count: result.length };
+            },
             save: async r => {
                 operation.protect(r);
                 const command = { ...r, schemaModel: model }, response = {};
@@ -97,7 +111,13 @@ test.beforeEach(() => {
             },
             update: async r => { operation.protect(r); return { result: await concurrency.execute({ ...r, schemaModel: model }, 'update') }; }
         },
-        DefaultModuleService: { invokeModule: async input => {
+        DefaultDeploymentModuleOwnershipService: {
+            functionalModulePlacements: () => [{ publication: 'OPERATIONAL', environment: 'test', server: 'commerce' }]
+        },
+        DefaultModuleService: {
+            isLocalModuleActive: owner => ['product', 'pricing'].includes(owner),
+            isCurrentRuntimeAuthority: authority => authority.publication === 'OPERATIONAL' && authority.environment === 'test' && authority.server === 'commerce',
+            invokeModule: async input => {
             assert.equal(input.moduleName, 'profile'); assert.equal(input.apiName, '/participants/resolve');
             assert.equal(input.header.Authorization, 'Bearer synthetic-agreement-test');
             assert.equal(input.requestBody.ownerType, 'ENTERPRISE');
@@ -453,6 +473,7 @@ test('record resolves detached Profile first without a local Enterprise service 
     const calls = [], invoke = SERVICE.DefaultModuleService.invokeModule;
     SERVICE.DefaultModuleService.invokeModule = async input => {
         calls.push('profile'); assert.equal(input.header['X-Enterprise-Code'], 'default');
+        assert.equal(input.connectionName, 'profile'); assert.deepEqual(input.targetAuthority, { publication: 'OPERATIONAL' });
         assert.deepEqual(input.requestBody, { ownerType: 'ENTERPRISE', ownerCode: 'merchant' });
         return invoke(input);
     };
@@ -478,4 +499,20 @@ test('missing or foreign Profile party proof and changed actor refuse before cat
     SERVICE.DefaultModuleService.invokeModule = async () => { r.authData.enterpriseCode = 'other'; return {}; };
     await assert.rejects(operation.enterpriseReference(r, { code: 'merchant' }), { code: 'ERR_AGREEMENT_REFERENCE' });
     assert.equal(writes, 0);
+});
+
+test('agreement search uses the real generated paging contract across enterprise pages', async () => {
+    for (const code of ['c', 'a', 'b', 'd']) {
+        rows.set(code, { code, enterpriseRef: { code: code === 'b' ? 'other' : 'merchant' }, versions: [{ version: 1 }], revision: 1 });
+    }
+    const search = pageNumber => operation.search({ ...request(), payload: { enterpriseCode: 'merchant', pageNumber, pageSize: 2 } });
+    let page = await search(1);
+    assert.deepEqual(page.agreements.map(row => row.code), ['a', 'c']);
+    assert.equal(page.hasMore, true);
+    page = await search(2);
+    assert.deepEqual(page.agreements.map(row => row.code), ['d']);
+    assert.equal(page.hasMore, false);
+    assert.deepEqual((await search(3)).agreements, []);
+    SERVICE.DefaultCommercialAgreementService.get = async () => ({ count: 5, result: [] });
+    await assert.rejects(search(1), { code: 'ERR_AGREEMENT_STORAGE' });
 });

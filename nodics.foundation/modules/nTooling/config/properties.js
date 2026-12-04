@@ -22,6 +22,7 @@ module.exports = {
             // Demo composition only; runtime policy belongs to owners or actual deployment config.
             configurationPaths: [
                 'backofficeApplicationInitialization.profiles.*',
+                'backofficeApplicationInitialization.referencePreparation.*.prerequisites',
                 'data.dataReleases.initializationProfiles.*',
                 'data.dataReleases.initializationProfileDefaults.*',
                 'cms.publication.baselines.*',
@@ -29,6 +30,13 @@ module.exports = {
             ],
             // Identity and display values only, never domain behavior or deployment policy.
             configurationLeafPaths: [
+                'backofficeApplicationInitialization.profiles.*.owner',
+                'backofficeApplicationInitialization.referencePreparation.*.releaseSelections.*',
+                'backofficeApplicationInitialization.referencePreparation.*.observationPlan',
+                'publish.setup.observation.plans.*.moduleName',
+                'publish.setup.observation.plans.*.path',
+                'publish.setup.observation.plans.*.checksum',
+                'publish.setup.observation.plans.*.revision',
                 'locationMapConfiguration.applicationOverrides.*.*.defaultCenterLatitude',
                 'locationMapConfiguration.applicationOverrides.*.*.defaultCenterLongitude',
                 'locationMapConfiguration.applicationOverrides.*.*.defaultZoom',
@@ -60,16 +68,9 @@ module.exports = {
                 "reason": "Frontend repositories own browser qualification; backend readiness uses API evidence."
             },
             "functionalJourney": {
-                "reason": "Functional acceptance",
                 "runtimes": {
                     "platform": {
                         "role": "PLATFORM"
-                    },
-                    "commerce": {
-                        "role": "COMMERCE"
-                    },
-                    "engagement": {
-                        "role": "ENGAGEMENT"
                     }
                 }
             },
@@ -107,16 +108,12 @@ module.exports = {
             ]
         },
         documentationGovernance: {
-            description: 'Documentation gates owned by non-runtime Nodics quality tooling. Add a gate only after that module/layer is fully documented.',
             navigation: {
                 enabled: false,
-                canonicalContentRepository: 'nodics.docs',
-                canonicalContentPack: 'docs/catalogue.json',
-                reason: 'Canonical framework documentation content is governed by the nodics.docs functional module.',
                 entryPoint: 'README.md',
-                publicRoot: 'nodics.docs/docs/pages',
-                publicIndex: 'nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js',
-                moduleCatalog: 'nodics.docs/docs/catalogue.json',
+                publicRoot: 'publicDocs',
+                publicIndex: 'publicDocs/README.md',
+                moduleCatalog: 'publicDocs/reference/standards/module-catalog.md',
                 excludedPublicPages: [],
                 requiredEntryPoints: []
             },
@@ -242,7 +239,7 @@ module.exports = {
                 {
                     name: 'process workflow complete automation contract',
                     scope: 'all',
-                    module: 'flow',
+                    module: 'workflow',
                     includeTests: true,
                     description: 'All Process workflow schema, API, runtime core, definition, instance, task, trigger, audit, router, service, and test contracts must remain fully documented.'
                 },
@@ -316,9 +313,13 @@ module.exports = {
                 { node: 'nodics.waste/modules/wasteVerification/test/wasteReviewWorkspace.test.js' },
                 { node: 'nodics.commerce/modules/baseCommerce/modules/shoppingList/test/shoppingListCustomerApiContract.test.js' },
                 { node: 'nodics.commerce/modules/checkout/modules/cart/test/cartCustomerApiContract.test.js' },
+                { node: 'nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutAuctionRoutePermission.test.js' },
+                { node: 'nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalParticipationBsonReadback.test.js' },
                 { node: 'nodics.commerce/test/commercePhase2FoundationContract.test.js' },
                 { node: 'nodics.copilot/modules/copilotConversation/test/copilotCustomerGuidance.test.js' },
                 { node: 'nodics.copilot/modules/copilotKnowledge/test/copilotKnowledgeIngestionRetrievalContract.test.js' },
+                { node: 'nodics.foundation/modules/nData/nImport/import/test/genericImportDefaultValidation.test.js' },
+                { node: 'nodics.foundation/modules/nDynamo/test/runtimePropertyFenceSchema.test.js' },
                 { node: 'nodics.copilot/modules/copilotKnowledge/test/copilotKnowledgeSourceRegistryContract.test.js' },
                 { node: 'nodics.copilot/modules/copilotPolicy/test/copilotPolicySecurityContract.test.js' },
                 { node: 'nodics.copilot/test/copilotPhasesAcceptance.test.js' },
@@ -326,10 +327,14 @@ module.exports = {
                 { node: 'nodics.location/modules/locationMap/test/locationMapProviderConfigurationContract.test.js' },
                 { node: 'nodics.wcms/modules/cms/test/cmsDesignerCompositionContract.test.js' },
                 { node: 'nodics.wcms/modules/cms/test/cmsDocumentationGovernanceService.test.js' },
+                { node: 'nodics.wcms/modules/editorial/test/editorialAtomicOnlineTarget.test.js' },
+                { node: 'nodics.wcms/modules/editorial/test/editorialExactProjectionWithdrawal.test.js' },
                 { node: 'nodics.wcms/modules/editorial/test/editorialSchemaContract.test.js' },
                 { node: 'nodics.wcms/modules/media/test/mediaSchemaWorkbenchContract.test.js' },
                 { node: 'nodics.wcms/modules/wcms/test/axisContentCatalogDataContract.test.js' },
                 { node: 'nodics.commerce/test/commerceSchemaApiContract.test.js' },
+                { node: 'nodics.platform/modules/backoffice/test/backofficeDurableRepairEvidence.test.js' },
+                { node: 'nodics.process/modules/workflow/test/processRulesReviewContext.test.js' },
                 { node: 'nodics.process/test/processRuntimeLifecycleService.test.js' },
                 { node: 'nodics.process/test/processApiRouteContract.test.js' },
                 { suite: 'enterprise-lifecycle' },
@@ -362,9 +367,13 @@ module.exports = {
                 { tool: ['module:metadata:validate'] },
                 { suite: 'tooling' },
                 { node: 'nodics.foundation/modules/nTest/test/layeredTestDiscovery.test.js' },
+                { node: 'nodics.foundation/modules/nTest/test/testExecutionLifecycle.test.js' },
                 { tool: ['llm:validate'] }
             ],
             tooling: [
+                { node: 'nodics.foundation/modules/nTooling/test/projectAcceptanceInfrastructure.test.mjs' },
+                { node: 'nodics.commerce/modules/baseCommerce/modules/product/test/commercePublicationAcceptance.test.mjs' },
+                { node: 'nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalCouponReminderSourceAcceptance.test.mjs' },
                 { node: 'nodics.foundation/modules/nTooling/test/referenceDemoOwnership.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/dataBaselineConsolidationContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/projectConfigurationHarness.test.js' },
@@ -422,6 +431,8 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nTooling/test/applicationBuilderSafetyAcceptanceContract.test.js' }
             ],
             governance: [
+                { node: 'nodics.foundation/modules/nTooling/test/configurationOwnershipRestrictions.test.js' },
+                { node: 'nodics.docs/test/documentationProvenanceForward.test.mjs' },
                 { node: 'nodics.foundation/modules/nTooling/test/projectLocalResetMaintenanceContract.test.mjs' },
                 { node: 'nodics.foundation/modules/nDatabase/mongodb/test/localResetMaintenanceContract.test.js' },
                 { node: 'nodics.foundation/modules/nCache/redisCache/test/localResetMaintenanceContract.test.js' },
@@ -468,8 +479,6 @@ module.exports = {
                 { node: 'nodics.commerce/modules/baseCommerce/modules/pricing/test/customerPriceSummaryContract.test.js' },
                 { node: 'nodics.commerce/modules/baseCommerce/modules/inventory/test/customerAvailabilitySummaryContract.test.js' },
                 { node: 'nodics.commerce/modules/checkout/modules/order/test/orderReverseLifecycleDepthContract.test.js' },
-                { node: 'nodics.accelerators/modules/electronics/modules/electronicsProduct/test/electronicsProductContract.test.js' },
-                { node: 'nodics.accelerators/modules/telco/modules/telcoCatalog/test/telcoContract.test.js' },
                 { node: 'nodics.accelerators/modules/domainCommerceCore/test/domainCommerceCoreContract.test.js' },
                 { node: 'nodics.copilot/modules/copilotKnowledge/test/copilotKnowledgeStartupContract.test.js' },
                 { node: 'nodics.loyalty/test/loyaltySchemaBoundaryContract.test.js' },
@@ -479,6 +488,7 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nDatabase/database/test/modelConcurrencyContract.test.js' },
                 { node: 'nodics.foundation/modules/nDatabase/database/test/schemaAuthoringAuthorityContract.test.js' },
                 { node: 'nodics.foundation/modules/nDatabase/database/test/schemaWorkbenchContract.test.js' },
+                { node: 'nodics.foundation/modules/nDatabase/database/test/schemaWorkbenchLimitContract.test.js' },
                 { node: 'nodics.foundation/modules/nDatabase/database/test/schemaMutationScopePreservation.test.js' },
                 { node: 'nodics.foundation/modules/nDatabase/database/test/schemaWorkbenchFormContract.test.js' },
                 { node: 'nodics.foundation/modules/nDatabase/database/test/schemaWorkbenchMutationContract.test.js' },
@@ -611,6 +621,7 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nData/nImport/import/test/systemCoreSampleDataCatalog.test.js' },
                 { node: 'nodics.foundation/modules/nData/nImport/import/test/multiFormatDataProcessors.test.js' },
                 { node: 'nodics.foundation/modules/nData/nImport/import/test/profileTenantLocalFileImportContract.test.js' },
+                { node: 'nodics.foundation/modules/nData/nImport/import/test/importProcessorOwnership.test.js' },
                 { node: 'nodics.foundation/modules/nData/nImport/import/test/systemImportDiagnosticsValidationOnly.test.js' },
                 { node: 'nodics.foundation/modules/nData/nImport/import/test/importRunSummaryContract.test.js' },
                 { node: 'nodics.foundation/modules/nData/nImport/import/test/importRunHistoryService.test.js' },
@@ -649,6 +660,7 @@ module.exports = {
                 { tool: ['test:capability-behavior', '--area=profile'] }
             ],
             'business-access': [
+                { node: 'nodics.loyalty/modules/loyaltyWallet/test/loyaltyEnterpriseTestCredit.test.js' },
                 { node: 'nodics.foundation/modules/nRouter/test/platformAdministratorAccess.test.js' },
                 { node: 'nodics.foundation/modules/nDatabase/database/test/platformAdministratorSchemaAccess.test.js' },
                 { node: 'nodics.platform/modules/profile/test/platformAdministratorFullAccess.test.js' },
@@ -680,37 +692,8 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nService/test/moduleTransportFailureClassification.test.js' },
                 { node: 'nodics.platform/modules/backoffice/test/applicationReadinessEvidenceContract.test.js' },
                 { node: 'node_modules/mocha/bin/mocha.js', args: ['--reporter', 'dot', 'nodics.wcms/modules/media/test/mediaReadinessAggregateContract.test.js'] },
-                { node: 'node_modules/mocha/bin/mocha.js', args: ['--reporter', 'dot', 'nodics.platform/modules/backoffice/test/backofficeStatusReadFanoutContract.test.js'] },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/addressApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/contactApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/customerApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/employeeApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/enterpriseApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/principalScopeAssignmentApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/tenantApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/apiScenario/userGroupApiScenario.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/addressApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/contactApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/customerApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/employeeApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/enterpriseApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/principalScopeAssignmentApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/tenantApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/api/userGroupApiContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/addressSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/contactSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/customerSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/employeeSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/enterpriseAccessAssignmentSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/enterpriseSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/externalIdentityLinkSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/identityMigrationAuditSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/passwordSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/principalScopeAssignmentSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/tenantSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/userGroupSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/userSchemaContract.test.js' },
-                { node: 'nodics.platform/modules/profile/test/gen/schema/userStateSchemaContract.test.js' },
+                { node: 'nodics.platform/modules/backoffice/test/backofficeStatusReadFanoutContract.test.js' },
+                { node: 'nodics.platform/modules/profile/test/profileModelContracts.test.js' },
                 { node: 'nodics.commerce/modules/baseCommerce/modules/pricing/test/pricingMerchantEvidenceContract.test.js' },
                 { node: 'nodics.commerce/modules/baseCommerce/modules/product/test/productDigitalAvailabilityContract.test.js' },
                 { node: 'nodics.commerce/modules/baseCommerce/modules/inventory/test/inventoryReturnAuthorityContract.test.js' },
@@ -937,6 +920,7 @@ module.exports = {
                 { tool: ['test:capability-behavior', '--area=ems'] }
             ],
             search: [
+                { node: 'nodics.discovery/modules/discoveryProjection/test/discoveryProjectionRouting.test.js' },
                 { node: 'nodics.foundation/modules/nSearch/search/test/searchRouteContract.test.js' },
                 { node: 'nodics.foundation/modules/nSearch/search/test/searchControllerRequestMapping.test.js' },
                 { node: 'nodics.foundation/modules/nSearch/search/test/searchServicePipelineContract.test.js' },
@@ -1135,7 +1119,7 @@ module.exports = {
                 script: 'src/service/project/defaultProjectLocalRecoveryReadinessService.mjs'
             },
             'project:documentation-content': {
-                description: 'Generate or validate project documentation content packs from project-owned documentation facts.',
+                description: 'Validate the selected project’s documentation manifest and its authored CMS records.',
                 handler: 'src/service/command/defaultNodeScriptCommandService.js',
                 script: 'src/service/project/defaultProjectDocumentationContentService.mjs'
             },

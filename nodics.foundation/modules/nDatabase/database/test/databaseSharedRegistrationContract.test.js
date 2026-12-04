@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module database/test/databaseSharedRegistrationContract @description Exercises real configuration, registration, generated model wrapper and transaction ownership without connections. @layer test @owner nDatabase */
+/**
+ * @module database/test/databaseSharedRegistrationContract
+ * @description Exercises real configuration, registration, generated model wrapper and transaction ownership without connections.
+ * @layer test
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const _ = require('lodash');
@@ -34,7 +40,8 @@ test.beforeEach(() => {
             options: { connectionHandler: 'QualifiedAdapter' },
             master: { URI: 'mongodb://source-only.invalid', databaseName: tenant + 'Master', options: {} },
             test: { URI: 'mongodb://source-only.invalid', databaseName: tenant + 'Test', options: {} }
-        } }, loyaltyWallet: {}, loyaltyLedger: {}
+        } }, loyaltyWallet: {}, loyaltyLedger: {},
+        transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 }
     };
     configuration.dbs = {};
     global.CLASSES = { Database, NodicsError: class extends Error {
@@ -46,8 +53,7 @@ test.beforeEach(() => {
         getActiveTenants: () => ['default', 'alpha', 'beta'] };
     global.CONFIG = { get: (key, tenant) => ({ database: configs[tenant || 'default'], defaultTenant: 'default',
         test: { enabled: testEnabled, uTest: { enabled: testEnabled } },
-        loyalty: { transactions: { enabled: true } },
-        databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } })[key] };
+        loyalty: { transactions: { enabled: true } } })[key] };
     global.SERVICE = { DefaultDatabaseConfigurationService: configuration, QualifiedAdapter: {
         validateTenantDatabaseName: () => true,
         createConnection: async config => {
@@ -90,6 +96,12 @@ test('inherited module configuration shares the real default wrapper/client and 
     assert.throws(() => transactions.operationOptions(expired, prepared[0].dataBase, prepared[0]), /expired/);
     await connections.closeAllConnections();
     assert.equal(closed.length, 1);
+});
+test('the runtime transaction policy never enrolls a same-named module or supplies a connection fragment', () => {
+    const defaultDatabase = configs.default;
+    NODICS.getModules = () => ({ transactions: {}, loyaltyWallet: {} });
+    assert.deepEqual(configuration.getDatabaseActiveModules(), ['loyaltyWallet']);
+    assert.deepEqual(configuration.mergeDatabaseFragments(defaultDatabase, 'transactions'), defaultDatabase.default);
 });
 test('different effective database, endpoint, credentials, client options or provider options stay isolated', async () => {
     for (const override of [
@@ -156,7 +168,7 @@ test('later connection owner customization is still selected and schema transact
 });
 test('credit persistence shares an explicit Loyalty database and refuses a separate ledger before reads', async () => {
     SERVICE.DefaultLoyaltyRewardOperationService = { fail(code, message) { const error = Error(message); error.code = code; throw error; } };
-    SERVICE.DefaultLoyaltyTransactionService = { run() { throw Error('transaction execution forbidden'); },
+    SERVICE.DefaultLoyaltyTransactionService = { runRequired() { throw Error('transaction execution forbidden'); },
         qualify: () => ({ scope: { moduleName: 'loyaltyWallet', tenant: 'default' }, owner: transactions }) };
     SERVICE.DefaultDatabaseModelHandlerService = { inspectIndexes: async () => ({ versioned: false,
         indexes: [{ unique: true, key: { code: 1 } }] }) };
@@ -198,6 +210,36 @@ test('missing module registration shares only fully equal effective configuratio
     }
     configs.default.loyaltyWallet = {};
     assert.equal(held('loyaltyWallet'), held('default'));
+});
+
+test('missing inherited test database rejects and releases only the unregistered master', async t => {
+    t.mock.method(process, 'exit', () => assert.fail('Only the launcher may exit after cleanup'));
+    testEnabled = true;
+    delete configs.default.default.mongodb.test;
+    const retained = new Database();
+    retained.setClient({});
+    configuration.addTenantDatabase('default', 'default', { master: retained, test: null });
+    configs.default.loyaltyWallet = { mongodb: { master: { databaseName: 'walletMaster' } } };
+
+    const originalClose = SERVICE.QualifiedAdapter.closeConnection;
+    let closeAttempts = 0;
+    SERVICE.QualifiedAdapter.closeConnection = async database => {
+        ++closeAttempts;
+        if (closeAttempts === 1) throw new Error('close retries during shutdown');
+        await originalClose(database);
+    };
+    await assert.rejects(connections.createDatabase('loyaltyWallet', 'default'), {
+        code: 'ERR_DBS_00000', message: 'Default test database connection is unavailable'
+    });
+    assert.equal(opened.length, 1);
+    assert.equal(closeAttempts, 1);
+    assert.deepEqual(closed, []);
+    assert.equal(held('loyaltyWallet'), undefined);
+    assert.equal(held('default').master, retained);
+
+    await connections.closeRejectedAcquisitions();
+    assert.deepEqual(closed, [opened[0].client]);
+    assert.equal(held('default').master, retained);
 });
 
 test('malformed explicit module destinations reject instead of inheriting a default handle', async () => {
@@ -367,4 +409,176 @@ test('real CONFIG refresh preserves module override precedence without caching o
         master: { databaseName: 'refreshedModule' }
     } } } }, 'default');
     assert.throws(() => held('loyaltyWallet'), /stale/);
+});
+
+test('schema builds borrow the existing default master and every shared runtime alias survives', async () => {
+    testEnabled = true;
+    await connections.createDatabaseConnection('default');
+    const prior = held('default');
+    let reads = 0;
+    SERVICE.QualifiedAdapter.getRuntimeSchema = async master => {
+        reads++;
+        assert.equal(master, prior.master);
+        return [{ moduleName: 'loyaltyWallet', code: 'reward' }];
+    };
+    const schemas = await connections.readRuntimeSchemasForBuild();
+    assert.equal(schemas.loyaltyWallet.reward.code, 'reward');
+    assert.equal(reads, 1);
+    assert.equal(opened.length, 2, 'only Native master and test connections');
+    assert.deepEqual(closed, []);
+    for (const moduleName of modules) {
+        assert.equal(held(moduleName).master, prior.master);
+        assert.equal(held(moduleName).test, prior.test);
+    }
+    await connections.closeAllConnections();
+    assert.equal(new Set(closed).size, 2);
+});
+
+test('temporary schema inspection awaits its own master close, even with the test channel enabled', async () => {
+    testEnabled = true;
+    let begin, finish;
+    const pendingClose = new Promise(resolve => { begin = resolve; });
+    const closedGate = new Promise(resolve => { finish = resolve; });
+    let actual;
+    SERVICE.QualifiedAdapter.getRuntimeSchema = async master => {
+        actual = master.getClient();
+        assert.equal(held('default'), undefined);
+        return [{ moduleName: 'rx', code: 'alpha' }];
+    };
+    SERVICE.QualifiedAdapter.closeConnection = async wrapper => {
+        assert.equal(wrapper.getClient(), actual);
+        begin();
+        await closedGate;
+        closed.push(actual);
+    };
+    let settled = false;
+    const work = connections.readRuntimeSchemasForBuild().then(value => { settled = true; return value; });
+    await pendingClose;
+    assert.equal(settled, false);
+    assert.equal(opened.length, 1);
+    assert.deepEqual(configuration.getRetainedDatabaseScopesForCleanup(), []);
+    finish();
+    assert.equal((await work).rx.alpha.code, 'alpha');
+    assert.deepEqual(closed, [actual]);
+});
+
+test('a provider handle shared with an already-retained other module is never closed by the tool', async () => {
+    configs.default.loyaltyWallet = { mongodb: { master: { databaseName: 'wallet' } } };
+    await connections.createDatabase('loyaltyWallet', 'default');
+    const retained = held('loyaltyWallet').master, prior = SERVICE.QualifiedAdapter.createConnection;
+    SERVICE.QualifiedAdapter.createConnection = async config => ({ ...await prior(config), client: retained.getClient() });
+    SERVICE.QualifiedAdapter.getRuntimeSchema = async () => [];
+    assert.deepEqual(await connections.readRuntimeSchemasForBuild(), {});
+    assert.deepEqual(closed, []);
+    assert.equal(held('default'), undefined);
+    assert.equal(held('loyaltyWallet').master, retained);
+    await connections.closeAllConnections();
+    assert.deepEqual(closed, [retained.getClient()]);
+});
+
+test('OpenAPI omits unavailable runtime schemas, waits for cleanup, and keeps driver details private', async () => {
+    const openapi = require('../../../nRouter/src/service/tooling/defaultOpenapiContractGeneratorService');
+    SERVICE.DefaultDatabaseConnectionHandlerService = connections;
+    const base = { source: { sample: { code: 'fromFiles' } } };
+    SERVICE.DefaultFilesLoaderService = {
+        loadSchemaFiles: () => structuredClone(base),
+        mergeRuntimeSchemaFiles: (file, runtime) => ({ ...file, ...runtime })
+    };
+    SERVICE.DefaultDatabaseSchemaHandlerService = { buildDatabaseSchema: async () => {} };
+    let allowClose = false;
+    const privateFailure = new Error('mongodb://fixture:private-marker@no-real-server');
+    SERVICE.QualifiedAdapter.getRuntimeSchema = async () => { throw privateFailure; };
+    SERVICE.QualifiedAdapter.closeConnection = async scope => {
+        if (!allowClose) throw privateFailure;
+        closed.push(scope.getClient());
+    };
+    const warnings = [];
+    assert.deepEqual(await openapi.loadEffectiveSchemas({ includeRuntimeSchemas: true }, warnings), base);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /file schemas/);
+    assert.doesNotMatch(warnings[0], /private-marker|mongodb:\/\//);
+    assert.equal(held('default'), undefined);
+    allowClose = true;
+    await connections.closeAllConnections();
+    assert.deepEqual(closed, [opened[0].client]);
+    const disabled = [];
+    assert.deepEqual(await openapi.loadEffectiveSchemas({ includeRuntimeSchemas: false }, disabled), base);
+    assert.deepEqual(disabled, []);
+    assert.equal(opened.length, 1);
+});
+
+test('a failed test-channel open releases just its new master and preserves the original failure', async () => {
+    testEnabled = true;
+    const previous = SERVICE.QualifiedAdapter.createConnection;
+    const cause = new Error('test channel acquisition failed');
+    SERVICE.QualifiedAdapter.createConnection = async config => {
+        if (config.databaseName === configs.default.default.mongodb.test.databaseName) throw cause;
+        return previous(config);
+    };
+    await assert.rejects(connections.createDatabase('default', 'default'), err => err === cause);
+    assert.deepEqual(closed, [opened[0].client]);
+    assert.equal(held('default'), undefined);
+});
+
+test('startup and schema inspection omit explicitly inactive runtime contributions', async () => {
+    const active = { moduleName: 'content', code: 'story', active: true };
+    const inactive = { moduleName: 'content', code: 'withdrawn', active: false };
+    const legacy = { moduleName: 'catalog', code: 'existing' };
+    const master = { getOptions: () => ({ connectionHandler: 'QualifiedAdapter' }) };
+    SERVICE.QualifiedAdapter.getRuntimeSchema = async handle => {
+        assert.equal(handle, master);
+        return [inactive, active, legacy];
+    };
+    assert.deepEqual(await connections.getRuntimeSchema(master), {
+        content: { story: active }, catalog: { existing: legacy }
+    });
+    SERVICE.QualifiedAdapter.getRuntimeSchema = async () => [inactive];
+    assert.deepEqual(await connections.getRuntimeSchema(master), {});
+});
+
+test('Mongo reads runtime schema from the supplied private master without doing a registry lookup', async () => {
+    const mongo = require('../../mongodb/src/service/connection/defaultMongodbDatabaseConnectionHandlerService');
+    const expected = [{ moduleName: 'model', code: 'one' }];
+    const master = { getConnection() { return { collection(name) {
+        assert.equal(name, 'SchemaConfigurationModel');
+        return { find(filter) { assert.deepEqual(filter, {}); return { toArray: async () => expected }; } };
+    } }; } };
+    assert.equal(await mongo.getRuntimeSchema(master), expected);
+});
+
+test('optional schema enrichment falls back on cleanup failure after a successful read and supports a clean retry', async () => {
+    const openapi = require('../../../nRouter/src/service/tooling/defaultOpenapiContractGeneratorService');
+    const files = { static: { fromFile: true } };
+    SERVICE.DefaultDatabaseConnectionHandlerService = connections;
+    SERVICE.DefaultFilesLoaderService = { loadSchemaFiles: () => structuredClone(files), mergeRuntimeSchemaFiles: (base, extra) => ({ ...base, ...extra }) };
+    SERVICE.DefaultDatabaseSchemaHandlerService = { buildDatabaseSchema: async () => {} };
+    SERVICE.QualifiedAdapter.getRuntimeSchema = async () => [{ moduleName: 'runtime', code: 'fromDb' }];
+    const close = SERVICE.QualifiedAdapter.closeConnection;
+    SERVICE.QualifiedAdapter.closeConnection = async () => { throw Error('fixture-only secret marker'); };
+    let warnings = [];
+    assert.deepEqual(await openapi.loadEffectiveSchemas({ includeRuntimeSchemas: true }, warnings), files);
+    assert.equal(warnings.length, 1);
+    assert.doesNotMatch(warnings[0], /secret marker/);
+    SERVICE.QualifiedAdapter.closeConnection = close;
+    await connections.closeRejectedAcquisitions();
+    warnings = [];
+    const after = await openapi.loadEffectiveSchemas({ includeRuntimeSchemas: true }, warnings);
+    assert.deepEqual(after.runtime.fromDb, { moduleName: 'runtime', code: 'fromDb' });
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(closed, opened.map(result => result.client));
+});
+
+test('connection startup waits for independent provider groups to settle before releasing a failed batch', async () => {
+    configs.default.loyaltyWallet = {mongodb:{master:{databaseName:'wallet'}}};
+    configs.default.loyaltyLedger = {mongodb:{master:{databaseName:'ledger'}}};
+    let finish, settled = false;
+    const owner = {...connections, createDatabase: async name => {
+        if (name === 'loyaltyWallet') throw new Error('wallet refused');
+        if (name === 'loyaltyLedger') await new Promise(resolve => { finish = resolve; });
+    }};
+    const result = owner.createDatabaseConnection('default').finally(() => { settled = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(settled, false);
+    finish();
+    await assert.rejects(result, /wallet refused/);
 });

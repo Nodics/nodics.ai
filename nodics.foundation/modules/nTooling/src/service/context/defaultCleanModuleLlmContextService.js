@@ -14,7 +14,7 @@ const path = require('path');
 /**
  * @module nTooling/service/context/defaultCleanModuleLlmContextService
  * @description Removes generated module context from every discovered project module while preserving human-authored LLM guidance.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may replace the `llm:clean` command explicitly while preserving module ownership boundaries.
  */

@@ -107,7 +107,7 @@ class PersistentIdentityRepository {
                 const { pageSize = 100, pageNumber = 1 } =
                     request.searchOptions || {};
                 return Promise.resolve({
-                    code: 'SUC_READ',
+                    code: 'SUC_FIND_00000',
                     count: result.length,
                     result: clone(
                         result.slice(
@@ -126,7 +126,7 @@ class PersistentIdentityRepository {
                 });
                 this.write(state);
                 return Promise.resolve({
-                    code: 'SUC_SAVE',
+                    code: 'SUC_SAVE_00000',
                     result: { acknowledged: true, insertedCount: 1 }
                 });
             },
@@ -154,6 +154,7 @@ class PersistentIdentityRepository {
                         )
                     );
                 let record = state[collection][index];
+                const previous = JSON.stringify(record);
                 Object.keys(request.model.$set || {}).forEach((key) => {
                     if (request.model.$set[key] === undefined)
                         delete record[key];
@@ -164,8 +165,8 @@ class PersistentIdentityRepository {
                 );
                 this.write(state);
                 return Promise.resolve({
-                    code: 'SUC_UPDATE',
-                    result: { acknowledged: true, matchedCount: 1 }
+                    code: 'SUC_UPD_00000',
+                    result: { acknowledged: true, matchedCount: 1, modifiedCount: Number(JSON.stringify(record) !== previous) }
                 });
             }
         };
@@ -314,6 +315,24 @@ async function run() {
                 .read()
                 .employees.find((item) => item.code === 'apiAdmin').apiKeyHash
         );
+        const previousKey = rotationRepository.read().employees.find(item => item.code === 'apiAdmin').apiKeyHash;
+        const auditCount = rotationRepository.read().audits.length;
+        const employee = global.SERVICE.DefaultEmployeeService;
+        const write = employee.update;
+        employee.update = async command => {
+            const state = rotationRepository.read();
+            const current = state.employees.find(item => item.code === 'apiAdmin');
+            current.apiKeyStatus = 'revoked';
+            rotationRepository.write(state);
+            return write(command);
+        };
+        await assert.rejects(migration.rotateServiceKey({ ...request,
+            identityMigration: { principalCode: 'apiAdmin', newApiKey: replacement + '-other' } }));
+        employee.update = write;
+        const raceResult = rotationRepository.read();
+        assert.strictEqual(raceResult.employees.find(item => item.code === 'apiAdmin').apiKeyStatus, 'revoked');
+        assert.strictEqual(raceResult.employees.find(item => item.code === 'apiAdmin').apiKeyHash, previousKey);
+        assert.strictEqual(raceResult.audits.length, auditCount);
         await assert.rejects(
             migration.rollbackMigration(
                 Object.assign({}, request, {

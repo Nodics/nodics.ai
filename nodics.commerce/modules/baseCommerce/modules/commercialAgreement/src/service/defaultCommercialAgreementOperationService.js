@@ -9,6 +9,8 @@
 
  */
 'use strict';
+const { NativeHumanAdministratorGroup } = require("../../../../../../../nodics.foundation/modules/nAuth/src/utils/enums");
+const { getModuleClientTarget } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isDeepStrictEqual } = require('node:util');
 const writes = new WeakSet();
 /** @module commercialAgreement/service/operation @description Persists authorized commercial assignments and immutable amendments through generated services. @layer service @owner commercialAgreement @override Override individual validation/reference members while preserving append-only history and generated CAS. */
@@ -34,9 +36,9 @@ module.exports = {
     /** Agreement evidence is retained; deletion is not a commercial lifecycle command. */
     protectRemove: function () { this.fail('SCOPE'); },
     /** Validates all effective mechanics; no inline replacement defaults. */
-    policy: function () {
-        const policy = CONFIG.get('commercialAgreement');
-        if (!['LOCAL', 'REMOTE'].includes(policy?.catalogueReferences?.mode) ||
+    policy: function (tenant) {
+        const policy = CONFIG.get('commercialAgreement', tenant);
+        if (!policy?.catalogueReferences || ![null, undefined, 'LOCAL', 'REMOTE'].includes(policy.catalogueReferences.mode) ||
             !policy?.validation || typeof policy.validation.identifierPattern !== 'string' ||
             !Number.isSafeInteger(policy.validation.maximumConfiguredBound) || policy.validation.maximumConfiguredBound < 1 ||
             !Number.isSafeInteger(policy.validation.maximumTextLength) || policy.validation.maximumTextLength < 1 ||
@@ -50,8 +52,8 @@ module.exports = {
         return policy;
     },
     /** Rejects query operators and malformed record identities. */
-    identifier: function (value) {
-        if (typeof value !== 'string' || !new RegExp(this.policy().validation.identifierPattern).test(value)) this.fail('INPUT');
+    identifier: function (value, tenant) {
+        if (typeof value !== 'string' || !new RegExp(this.policy(tenant).validation.identifierPattern).test(value)) this.fail('INPUT');
         return value;
     },
     /** Allows only explicit command fields. */
@@ -60,8 +62,8 @@ module.exports = {
         return value;
     },
     /** Requires meaningful bounded descriptive terms rather than silently selecting defaults. */
-    text: function (value) {
-        if (typeof value !== 'string' || !value.trim() || value.length > this.policy().validation.maximumTextLength) this.fail('INPUT');
+    text: function (value, tenant) {
+        if (typeof value !== 'string' || !value.trim() || value.length > this.policy(tenant).validation.maximumTextLength) this.fail('INPUT');
         return value;
     },
     /** Requires explicit timezone-bearing dates and normalizes their representation. */
@@ -70,31 +72,31 @@ module.exports = {
         return new Date(value).toISOString();
     },
     /** Normalizes a descriptive reference; its existence is resolved separately by its owner. */
-    reference: function (ref, moduleName, schema) {
+    reference: function (ref, moduleName, schema, tenant) {
         this.object(ref, ['module', 'schema', 'code', 'versionId', 'catalogVersion']);
         if (ref.module !== moduleName || ref.schema !== schema) this.fail('INPUT');
-        this.identifier(ref.code);
+        this.identifier(ref.code, tenant);
         if (ref.versionId !== undefined && (!Number.isSafeInteger(ref.versionId) || ref.versionId < 0)) this.fail('INPUT');
-        if (ref.catalogVersion !== undefined) this.identifier(ref.catalogVersion);
+        if (ref.catalogVersion !== undefined) this.identifier(ref.catalogVersion, tenant);
         return structuredClone(ref);
     },
     /** Admits scoped employees; only an existing admin grant may administer another Enterprise. */
     scope: function (request, enterpriseCode, write) {
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
         const groups = security?.getEffectiveUserGroupCodes?.(auth.userGroups || []);
-        const permission = this.policy()[write ? 'writePermission' : 'readPermission'];
+        const permission = this.policy(request.tenant)[write ? 'writePermission' : 'readPermission'];
         if (!request.tenant || request.tenant !== auth.tenant || auth.principalType !== 'human' || auth.tokenType !== 'access' ||
             auth.isSystem === true || !Array.isArray(groups) || !groups.includes('employeeUserGroup') ||
             !security?.isPermissionGranted?.(permission, security.getGrantedPermissions(request), {})) this.fail('SCOPE');
-        this.identifier(request.tenant); this.identifier(enterpriseCode);
+        this.identifier(request.tenant, request.tenant); this.identifier(enterpriseCode, request.tenant);
         const own = auth.enterpriseCode || auth.entCode;
-        if (typeof own !== 'string' || !new RegExp(this.policy().validation.identifierPattern).test(own) ||
+        if (typeof own !== 'string' || !new RegExp(this.policy(request.tenant).validation.identifierPattern).test(own) ||
             auth.tenantCode !== undefined && auth.tenantCode !== request.tenant ||
             auth.enterpriseCode !== undefined && auth.enterpriseCode !== own ||
             auth.entCode !== undefined && auth.entCode !== own) this.fail('SCOPE');
-        if (own !== enterpriseCode && !groups.includes('adminGroup')) this.fail('SCOPE');
+        if (own !== enterpriseCode && !groups.some(group => NativeHumanAdministratorGroup.definition.includes(group))) this.fail('SCOPE');
         const actor = auth.principalId || auth.loginId;
-        this.identifier(actor);
+        this.identifier(actor, request.tenant);
         return { tenant: request.tenant, enterpriseCode, actor };
     },
     /** Requires generated atomic concurrency and a unique agreement identity before persistence. */
@@ -144,8 +146,31 @@ module.exports = {
         if (data?.code) return [data];
         this.fail('STORAGE');
     },
+    /** Resolves the installed catalogue authority without deriving a business grant from placement. */
+    catalogueMode: function (owner, policy) {
+        if (policy.mode != null) return policy.mode;
+        const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
+        const authority = policy.targetAuthority || {};
+        const placements = topology?.functionalModulePlacements?.(owner);
+        if (!Array.isArray(placements) || authority.publication !== 'STAGED' ||
+            Object.entries(authority).some(([key, value]) => !['publication', 'server', 'environment'].includes(key) ||
+                typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) this.fail('REFERENCE');
+        const staged = placements.filter(p => p.publication === authority.publication &&
+            (!authority.environment || p.environment === authority.environment) &&
+            (!authority.server || p.server === authority.server));
+        const moduleService = SERVICE.DefaultModuleService;
+        const owns = placement => moduleService?.isLocalModuleActive?.(owner) === true &&
+            moduleService.isCurrentRuntimeAuthority?.({ publication: placement.publication,
+                environment: placement.environment, server: placement.server }) === true;
+        if (staged.length === 1)
+            return policy.connectionName == null && owns(staged[0]) ? 'LOCAL' : 'REMOTE';
+        const consolidated = placements.filter(placement => placement.publication === 'OPERATIONAL' && owns(placement));
+        if (staged.length > 1 || authority.environment || authority.server || policy.connectionName != null || consolidated.length !== 1)
+            this.fail('REFERENCE');
+        return 'LOCAL';
+    },
     /**
-     * Reads an exact catalogue version from the configured detached owner using the original human bearer.
+     * Reads an exact catalogue version from the detached owner using the original human bearer.
      * @param {Object} request Admitted Agreement context; authorization is captured by its controller.
      * @param {Object} ref Exact Product or PriceRow reference, including its managed version.
      * @param {Object} query Owner query constructed by resolveReference, never a caller query.
@@ -154,16 +179,20 @@ module.exports = {
      * @override Preserve fixed owner routes, original identity, exact versions and no local fallback.
      */
     remoteCatalogueReference: async function (request, ref, query) {
-        const policy = structuredClone(this.policy().catalogueReferences);
+        const policy = structuredClone(this.policy(request.tenant).catalogueReferences);
         const timeout = policy.validation?.timeoutMs;
-        const maximumPageSize = this.policy().maximumPageSize;
+        const maximumPageSize = this.policy(request.tenant).maximumPageSize;
         const auth = structuredClone(request.authData), authorization = request.authorization;
         const tenant = request.tenant, enterprise = auth.enterpriseCode || auth.entCode;
         const owner = ref.module === 'product' && ref.schema === 'product' ? 'product' :
             ref.module === 'pricing' && ref.schema === 'priceRow' ? 'pricing' : undefined;
+        const findConnection = () => policy.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+            ?.staticModuleReceiver?.(owner, policy.targetAuthority)?.connectionName;
+        const connectionName = owner && policy.targetAuthority && findConnection();
         const check = () => {
             if (!owner || !Number.isSafeInteger(ref.versionId) || ref.versionId < 0 ||
-                policy.mode !== 'REMOTE' || typeof policy.connectionName !== 'string' || !policy.connectionName ||
+                this.catalogueMode(owner, policy) !== 'REMOTE' || typeof connectionName !== 'string' || !connectionName.trim() ||
+                ['default', 'options'].includes(connectionName) || connectionName !== findConnection() ||
                 !/^v\d+$/.test(policy.apiVersion) || (policy.targetAuthority?.publication !== "STAGED" || Object.entries(policy.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
                 !Number.isSafeInteger(timeout?.minimum) || !Number.isSafeInteger(timeout?.maximum) ||
                 timeout.minimum < 1 || timeout.minimum > timeout.maximum ||
@@ -171,8 +200,8 @@ module.exports = {
                 !/^Bearer \S+$/i.test(authorization || '') || auth.principalType !== 'human' || auth.tokenType !== 'access' ||
                 !tenant || auth.tenant !== tenant || !enterprise || auth.isSystem ||
                 request.tenant !== tenant || request.authorization !== authorization ||
-                !isDeepStrictEqual(request.authData, auth) || !isDeepStrictEqual(this.policy().catalogueReferences, policy) ||
-                this.policy().maximumPageSize !== maximumPageSize) this.fail('REFERENCE');
+                !isDeepStrictEqual(request.authData, auth) || !isDeepStrictEqual(this.policy(request.tenant).catalogueReferences, policy) ||
+                this.policy(request.tenant).maximumPageSize !== maximumPageSize) this.fail('REFERENCE');
         };
         check();
         if (typeof SERVICE.DefaultModuleService?.invokeModule !== 'function') this.fail('REFERENCE');
@@ -182,8 +211,9 @@ module.exports = {
             let response;
             try {
                 response = await SERVICE.DefaultModuleService.invokeModule({ local: false,
-                    moduleName: owner, connectionName: policy.connectionName, apiVersion: policy.apiVersion,
+                    moduleName: owner, connectionName, apiVersion: policy.apiVersion,
                     targetAuthority: policy.targetAuthority, apiName, methodName, tenant, request: { tenant },
+                    secureTransport: { required: true }, followRedirects: false,
                     header: { Authorization: authorization, 'X-Enterprise-Code': enterprise },
                     ...(requestBody === undefined ? {} : { requestBody }),
                     timeoutMs: policy.timeoutMs, maxAttempts: 1 });
@@ -241,13 +271,14 @@ module.exports = {
      * @override Preserve Profile ownership, fixed endpoint, original actor and exact response binding.
      */
     enterpriseReference: async function (request, ref) {
-        this.identifier(ref.code);
-        const policy = structuredClone(this.policy().enterpriseReference);
+        this.identifier(ref.code, request.tenant);
+        const policy = structuredClone(this.policy(request.tenant).enterpriseReference);
+        const client = getModuleClientTarget('profile', policy);
         const auth = structuredClone(request.authData), tenant = request.tenant, authorization = request.authorization;
         const code = ref.code, enterprise = auth.enterpriseCode || auth.entCode;
         const bound = () => {
             const timeout = policy?.validation?.timeoutMs;
-            if (!policy || typeof policy.connectionName !== 'string' || !policy.connectionName ||
+            if (!client ||
                 !/^v\d+$/.test(policy.apiVersion) || (policy.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
                 !Number.isSafeInteger(timeout?.minimum) || !Number.isSafeInteger(timeout?.maximum) ||
                 timeout.minimum < 1 || timeout.maximum < timeout.minimum ||
@@ -255,15 +286,16 @@ module.exports = {
                 auth.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem || !enterprise ||
                 !tenant || auth.tenant !== tenant || !/^Bearer \S+$/i.test(authorization || '') ||
                 request.tenant !== tenant || request.authorization !== authorization || ref.code !== code ||
-                !isDeepStrictEqual(request.authData, auth) || !isDeepStrictEqual(this.policy().enterpriseReference, policy)) this.fail('REFERENCE');
+                !isDeepStrictEqual(request.authData, auth) || !isDeepStrictEqual(this.policy(request.tenant).enterpriseReference, policy)) this.fail('REFERENCE');
         };
         bound();
         if (typeof SERVICE.DefaultModuleService?.invokeModule !== 'function') this.fail('REFERENCE');
         let response;
         try {
-            response = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: 'profile',
-                connectionName: policy.connectionName, apiVersion: policy.apiVersion, targetAuthority: policy.targetAuthority,
+            response = await SERVICE.DefaultModuleService.invokeModule({ local: false, ...client,
+                apiVersion: policy.apiVersion, targetAuthority: policy.targetAuthority,
                 apiName: '/participants/resolve', methodName: 'POST', tenant, request: { tenant },
+                secureTransport: { required: true }, followRedirects: false,
                 header: { Authorization: authorization, 'X-Enterprise-Code': enterprise },
                 requestBody: { ownerType: 'ENTERPRISE', ownerCode: code }, timeoutMs: policy.timeoutMs, maxAttempts: 1 });
         } catch { this.fail('REFERENCE'); }
@@ -280,73 +312,72 @@ module.exports = {
         if (ref.versionId !== undefined) query.versionId = ref.versionId;
         if (ref.catalogVersion !== undefined) query.catalogVersion = ref.catalogVersion;
         const catalogue = ['DefaultProductService', 'DefaultPriceRowService'].includes(serviceName);
-        const mode = this.policy().catalogueReferences.mode;
-        if (!['LOCAL', 'REMOTE'].includes(mode)) this.fail('CONFIG');
         let rows;
-        if (catalogue && mode === 'REMOTE') rows = await this.remoteCatalogueReference(request, ref, query);
+        if (catalogue && this.catalogueMode(ref.module, this.policy(request.tenant).catalogueReferences) === 'REMOTE')
+            rows = await this.remoteCatalogueReference(request, ref, query);
         else {
             const service = SERVICE[serviceName];
             if (!service?.get) this.fail('REFERENCE');
             rows = this.records(await service.get({ tenant: request.tenant, authData: request.authData, query,
-                options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, limit: 2 } }));
+                options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2, limit: 2 } }));
         }
         if (rows.length !== 1 || Object.entries(query).some(([key, value]) => rows[0][key] !== value) ||
             rows[0].tenant !== undefined && rows[0].tenant !== request.tenant) this.fail('REFERENCE');
         return rows[0];
     },
     /** Checks and freezes agreed benefit coverage; no payment or coupon lifecycle is executed. */
-    benefit: function (value, terms) {
+    benefit: function (value, terms, tenant) {
         this.object(value, ['code', 'source', 'targetType', 'productCodes', 'storeCode', 'validFrom', 'validTo', 'evidenceRef', 'additionalBenefitTerms']);
-        this.identifier(value.code); this.identifier(value.storeCode);
+        this.identifier(value.code, tenant); this.identifier(value.storeCode, tenant);
         if (!this.vocabulary('commercialAgreementBenefitSources').includes(value.source) ||
             !this.vocabulary('commercialAgreementTargetTypes').includes(value.targetType)) this.fail('INPUT');
         const productCodes = value.productCodes;
-        if (!Array.isArray(productCodes) || productCodes.length > this.policy().maximumSelectedProducts ||
+        if (!Array.isArray(productCodes) || productCodes.length > this.policy(tenant).maximumSelectedProducts ||
             new Set(productCodes).size !== productCodes.length) this.fail('INPUT');
-        productCodes.forEach(code => this.identifier(code));
+        productCodes.forEach(code => this.identifier(code, tenant));
         if (value.targetType === 'SELECTED_COUPONS' ? productCodes.length === 0 : productCodes.length !== 0) this.fail('INPUT');
         const validFrom = this.date(value.validFrom), validTo = this.date(value.validTo);
         if (validFrom >= validTo || validFrom < terms.effectiveFrom || terms.effectiveTo && validTo > terms.effectiveTo) this.fail('INPUT');
-        this.text(value.evidenceRef);
-        if (value.source === 'ADD_ON') this.text(value.additionalBenefitTerms);
+        this.text(value.evidenceRef, tenant);
+        if (value.source === 'ADD_ON') this.text(value.additionalBenefitTerms, tenant);
         return { ...structuredClone(value), productCodes: [...productCodes].sort(), validFrom, validTo };
     },
     /** Validates a complete agreed snapshot for both shared-package commercial models. */
-    terms: function (input) {
+    terms: function (input, tenant) {
         this.object(input, ['model', 'paymentTerms', 'packageRef', 'priceRef', 'services', 'allowances', 'effectiveFrom', 'effectiveTo',
             'serviceStart', 'paymentSchedule', 'billingPeriod', 'renewal', 'terminationTerms', 'financialTreatment', 'evidenceRef', 'financialReferences', 'benefits']);
         if (!this.vocabulary('commercialAgreementModels').includes(input.model) ||
             !this.vocabulary('commercialAgreementPaymentTerms').includes(input.paymentTerms)) this.fail('INPUT');
         const terms = structuredClone(input);
-        terms.packageRef = this.reference(input.packageRef, 'product', 'product');
-        terms.priceRef = this.reference(input.priceRef, 'pricing', 'priceRow');
+        terms.packageRef = this.reference(input.packageRef, 'product', 'product', tenant);
+        terms.priceRef = this.reference(input.priceRef, 'pricing', 'priceRow', tenant);
         if (terms.packageRef.versionId === undefined || terms.priceRef.versionId === undefined) this.fail('INPUT');
         terms.effectiveFrom = this.date(input.effectiveFrom);
         terms.serviceStart = this.date(input.serviceStart);
         if (input.effectiveTo !== undefined) terms.effectiveTo = this.date(input.effectiveTo);
         if (terms.effectiveTo && terms.effectiveTo <= terms.effectiveFrom || terms.serviceStart < terms.effectiveFrom ||
             terms.effectiveTo && terms.serviceStart >= terms.effectiveTo) this.fail('INPUT');
-        ['services', 'allowances', 'paymentSchedule', 'terminationTerms', 'financialTreatment', 'evidenceRef'].forEach(key => this.text(input[key]));
-        if (input.model === 'SUBSCRIPTION') this.text(input.billingPeriod);
+        ['services', 'allowances', 'paymentSchedule', 'terminationTerms', 'financialTreatment', 'evidenceRef'].forEach(key => this.text(input[key], tenant));
+        if (input.model === 'SUBSCRIPTION') this.text(input.billingPeriod, tenant);
         this.object(input.renewal, ['mode', 'period', 'noticeTerms', 'evidenceRef']);
         if (!['NONE', 'MANUAL', 'AUTOMATIC'].includes(input.renewal.mode)) this.fail('INPUT');
-        if (input.renewal.mode === 'AUTOMATIC') ['period', 'noticeTerms', 'evidenceRef'].forEach(key => this.text(input.renewal[key]));
-        if (!Array.isArray(input.financialReferences) || input.financialReferences.length > this.policy().maximumBenefits ||
-            !Array.isArray(input.benefits) || input.benefits.length > this.policy().maximumBenefits) this.fail('INPUT');
+        if (input.renewal.mode === 'AUTOMATIC') ['period', 'noticeTerms', 'evidenceRef'].forEach(key => this.text(input.renewal[key], tenant));
+        if (!Array.isArray(input.financialReferences) || input.financialReferences.length > this.policy(tenant).maximumBenefits ||
+            !Array.isArray(input.benefits) || input.benefits.length > this.policy(tenant).maximumBenefits) this.fail('INPUT');
         terms.financialReferences = input.financialReferences.map(ref => {
-            if (ref.module === 'order') return this.reference(ref, 'order', 'commerceOrder');
-            if (ref.module === 'paymentCore') return this.reference(ref, 'paymentCore', 'paymentTransaction');
+            if (ref.module === 'order') return this.reference(ref, 'order', 'commerceOrder', tenant);
+            if (ref.module === 'paymentCore') return this.reference(ref, 'paymentCore', 'paymentTransaction', tenant);
             this.fail('REFERENCE');
         });
-        terms.benefits = input.benefits.map(benefit => this.benefit(benefit, terms));
+        terms.benefits = input.benefits.map(benefit => this.benefit(benefit, terms, tenant));
         if (new Set(terms.benefits.map(benefit => benefit.code)).size !== terms.benefits.length) this.fail('INPUT');
         return terms;
     },
     /** Reads the exact scoped aggregate, never an editable head detached from history. */
     load: async function (tenant, code, enterpriseCode) {
-        this.identifier(code); this.identifier(enterpriseCode);
+        this.identifier(code, tenant); this.identifier(enterpriseCode, tenant);
         const rows = this.records(await this.storage(tenant).get({ ...this.local(tenant),
-            query: { code, 'enterpriseRef.code': enterpriseCode }, searchOptions: { pageSize: 2, limit: 2 } }));
+            query: { code, 'enterpriseRef.code': enterpriseCode }, searchOptions: { pageNumber: 1, pageSize: 2, limit: 2 } }));
         if (rows.length > 1) this.fail('STORAGE');
         const row = rows[0];
         if (row && (row.code !== code || row.enterpriseRef?.code !== enterpriseCode || !Array.isArray(row.versions) ||
@@ -359,9 +390,9 @@ module.exports = {
             authorization: original.authorization, payload: structuredClone(original.payload) };
         const input = this.object(request.payload, ['code', 'enterpriseCode', 'commandId', 'expectedRevision', 'terms']);
         const scope = this.scope(request, input.enterpriseCode, true);
-        this.identifier(input.code); this.identifier(input.commandId);
+        this.identifier(input.code, request.tenant); this.identifier(input.commandId, request.tenant);
         if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) this.fail('INPUT');
-        const terms = this.terms(input.terms);
+        const terms = this.terms(input.terms, request.tenant);
         await this.qualifyPersistence(scope.tenant);
         const previous = await this.load(scope.tenant, input.code, scope.enterpriseCode);
         const command = { commandId: input.commandId, expectedRevision: input.expectedRevision, terms };
@@ -370,7 +401,7 @@ module.exports = {
             if (!isDeepStrictEqual(replay.command, command) || replay.actor !== scope.actor) this.fail('CONFLICT');
             return { code: previous.code, revision: previous.revision, version: replay.version, replayed: true };
         }
-        if ((previous?.revision || 0) !== input.expectedRevision || (previous?.versions.length || 0) >= this.policy().maximumVersions) this.fail('CONFLICT');
+        if ((previous?.revision || 0) !== input.expectedRevision || (previous?.versions.length || 0) >= this.policy(request.tenant).maximumVersions) this.fail('CONFLICT');
         if (previous && terms.effectiveFrom <= previous.versions.at(-1).terms.effectiveFrom) this.fail('CONFLICT');
         await this.resolveReference(request, { code: scope.enterpriseCode }, 'DefaultEnterpriseService');
         const product = await this.resolveReference(request, terms.packageRef, 'DefaultProductService');
@@ -384,7 +415,7 @@ module.exports = {
             agreedPrice: { reference: terms.priceRef, unitAmount: price.unitAmount, currency: price.currency } };
         const model = { code: input.code, enterpriseRef: { module: 'profile', schema: 'enterprise', code: scope.enterpriseCode },
             versions: [...(previous?.versions || []), version] };
-        if (Buffer.byteLength(JSON.stringify(model)) > this.policy().maximumRecordBytes) this.fail('INPUT');
+        if (Buffer.byteLength(JSON.stringify(model)) > this.policy(request.tenant).maximumRecordBytes) this.fail('INPUT');
         this.scope(request, scope.enterpriseCode, true);
         const local = this.local(scope.tenant), service = this.storage(scope.tenant);
         const mutation = previous
@@ -403,7 +434,7 @@ module.exports = {
     /** Projects authorized workspace commands and framework bounds without installing or granting anything. */
     workspace: function (request) {
         const input = this.object(request.payload, ['enterpriseCode']);
-        const scope = this.scope(request, input.enterpriseCode, false), policy = this.policy();
+        const scope = this.scope(request, input.enterpriseCode, false), policy = this.policy(request.tenant);
         const security = SERVICE.DefaultSecuredRequestPipelineService;
         return { contractVersion: 1, workspaceCode: 'commerce.agreements', viewCode: 'commercialAgreement.history',
             enterpriseCode: scope.enterpriseCode,
@@ -434,14 +465,17 @@ module.exports = {
         const input = this.object(request.payload, ['enterpriseCode', 'pageNumber', 'pageSize']);
         const scope = this.scope(request, input.enterpriseCode, false);
         if (!Number.isSafeInteger(input.pageNumber) || input.pageNumber < 1 || !Number.isSafeInteger(input.pageSize) ||
-            input.pageSize < 1 || input.pageSize > this.policy().maximumPageSize ||
+            input.pageSize < 1 || input.pageSize > this.policy(request.tenant).maximumPageSize ||
             !Number.isSafeInteger((input.pageNumber - 1) * input.pageSize)) this.fail('INPUT');
-        const rows = this.records(await this.storage(scope.tenant).get({ ...this.local(scope.tenant),
+        const response = await this.storage(scope.tenant).get({ ...this.local(scope.tenant),
             query: { 'enterpriseRef.code': scope.enterpriseCode },
-            searchOptions: { skip: (input.pageNumber - 1) * input.pageSize, limit: input.pageSize + 1, pageSize: input.pageSize + 1, sort: { code: 1 } } }));
-        if (rows.length > input.pageSize + 1 || rows.some(row => row.enterpriseRef?.code !== scope.enterpriseCode || !Array.isArray(row.versions))) this.fail('STORAGE');
-        return { pageNumber: input.pageNumber, pageSize: input.pageSize, hasMore: rows.length > input.pageSize,
-            agreements: rows.slice(0, input.pageSize).map(row => ({ code: row.code, revision: row.revision,
+            searchOptions: { pageNumber: input.pageNumber, pageSize: input.pageSize, sort: { code: 1 } } });
+        const rows = this.records(response), offset = (input.pageNumber - 1) * input.pageSize;
+        if (!Number.isSafeInteger(response.count) || response.count < 0 ||
+            rows.length !== Math.min(input.pageSize, Math.max(0, response.count - offset)) ||
+            rows.some(row => row.enterpriseRef?.code !== scope.enterpriseCode || !Array.isArray(row.versions))) this.fail('STORAGE');
+        return { pageNumber: input.pageNumber, pageSize: input.pageSize, hasMore: response.count - offset > rows.length,
+            agreements: rows.map(row => ({ code: row.code, revision: row.revision,
                 enterpriseRef: row.enterpriseRef, latestVersion: row.versions.at(-1)?.version })) };
     },
     /** Requires agreement read authority before an operator links coverage to a published Search rule. */
@@ -452,8 +486,8 @@ module.exports = {
     /** Resolves the current benefit only for internal Search; no HTTP route exposes private commercial records. */
     resolveBenefit: async function (request, reference) {
         this.object(reference, ['agreementCode', 'enterpriseCode', 'benefitCode']);
-        ['agreementCode', 'enterpriseCode', 'benefitCode'].forEach(key => this.identifier(reference[key]));
-        this.identifier(request.tenant);
+        ['agreementCode', 'enterpriseCode', 'benefitCode'].forEach(key => this.identifier(reference[key], request.tenant));
+        this.identifier(request.tenant, request.tenant);
         if (request.authData?.tenant && request.authData.tenant !== request.tenant) this.fail('SCOPE');
         const row = await this.load(request.tenant, reference.agreementCode, reference.enterpriseCode);
         if (!row) return undefined;

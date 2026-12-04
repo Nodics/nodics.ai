@@ -6,12 +6,12 @@ This generated report maps source boundaries to the authoring catalogue, includi
 
 | Metric | Count |
 | --- | --- |
-| Catalogue documents | 179 |
-| Source boundaries scanned | 205 |
+| Catalogue documents | 177 |
+| Source boundaries scanned | 201 |
 | Needs page or owner mapping | 0 |
-| Needs deeper section | 3 |
-| Covered | 195 |
-| Internal-only candidate | 0 |
+| Needs deeper section | 4 |
+| Covered | 188 |
+| Internal-only candidate | 2 |
 | Reviewed shared-guide mapping (not depth certification) | 7 |
 | Classified backlog items | 22 |
 | Source-editorial backlog closed with current evidence | 22 |
@@ -48,9 +48,12 @@ This generated report maps source boundaries to the authoring catalogue, includi
 
 | Classification | Score | Source boundary | Current matches | Key signals |
 | --- | ---: | --- | --- | --- |
-| needs-deeper-section | 79 | `nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement` | commerce.search-guide | schemas:1, services:2, controllers:1, routers:2, dataHeaders:3, dataRecords:13, tests:3 |
+| needs-deeper-section | 143 | `nodics.ai/nodics.foundation/modules/nNms` | reference.documentation-gap-backlog, foundation.nms-runtime-monitoring | schemas:1, services:6, controllers:1, routers:2, dataHeaders:1, dataRecords:7, tests:41 |
+| needs-deeper-section | 95 | `nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement` | commerce.search-guide | schemas:1, services:2, controllers:1, routers:2, dataHeaders:3, dataRecords:13, tests:11 |
 | needs-deeper-section | 59 | `nodics.ai/nodics.discovery/modules/discoveryPublication` | solutions.data-engineering-analytics-platform, copilot.knowledge-generation-recovery | schemas:1, services:6, controllers:2, routers:2, dataHeaders:1, dataRecords:1, tests:6 |
-| needs-deeper-section | 50 | `nodics.ai/nodics.rulesEngine/modules/rulesApi` | copilot.rules-inspection, rules.deterministic-evaluation | services:4, controllers:2, routers:2, dataHeaders:1, dataRecords:3, tests:5 |
+| needs-deeper-section | 49 | `nodics.ai/nodics.rulesEngine/modules/rulesApi` | copilot.rules-inspection, rules.deterministic-evaluation | services:4, controllers:2, routers:2, dataHeaders:1, dataRecords:2, tests:6 |
+| internal-only-candidate | 0 | `nodics.ai/nodics.accelerators/modules/agora/modules/agoraCore` | None | package only |
+| internal-only-candidate | 0 | `nodics.ai/nodics.accelerators/modules/agora/modules/agoraWeb` | None | package only |
 
 ## Verification
 

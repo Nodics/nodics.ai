@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module profile/test/employeeRecoveryContract @description Exercises actual recovery, verification RPC, password interceptor and principal-stamp owners with in-memory service fixtures; no real account or email operation. @owner profile @layer test */
+/**
+ * @module profile/test/employeeRecoveryContract
+ * @description Exercises actual recovery, verification RPC, password interceptor and principal-stamp owners
+ *   with in-memory service fixtures; no real account or email operation.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Enum = require("../../../../nodics.foundation/modules/nConfig/bin/enum");
@@ -52,6 +59,8 @@ function fixture(managed = false) {
     faults: {},
     calls: [],
     outbox: [],
+    mailClients: [],
+    registrationMail: {},
     challenges: new Map(),
     tokens: new Map(),
     stamps: new Map(),
@@ -106,7 +115,6 @@ function fixture(managed = false) {
       email: { limit: 3, windowSeconds: 600 },
     },
     mail: {
-      connectionName: "commsApi",
       templateCode: "recovery-code",
       purpose: "RECOVERY_CODE",
       locale: "en",
@@ -132,7 +140,7 @@ function fixture(managed = false) {
       if (name === "profileEmployeeRecovery") return f.policy;
       if (name === "enterpriseManagement")
         return {
-          registration: { enabled: false },
+          registration: { enabled: false, mail: f.registrationMail },
           accessAssignments: { registrationVerification: f.transportPolicy },
         };
       if (name === "defaultTenant" || name === "defaultEnterprise")
@@ -174,7 +182,7 @@ function fixture(managed = false) {
     compareHash: async (value, hash) => bcrypt.compareSync(value, hash),
   };
   f.owner = { ...recoverySource, now: () => f.now };
-  const success = (result) => ({ code: "SUC_FIXTURE", result });
+  const success = (result, code = "SUC_FIND_00000") => ({ code, result });
   const matches = (row, query) =>
     Object.entries(query).every(([key, value]) => {
       const actual = key
@@ -277,12 +285,12 @@ function fixture(managed = false) {
         const row = f.people.find(
           (row) => row.tenant === request.tenant && matches(row, request.query),
         );
-        if (!row) return success({ acknowledged: true, matchedCount: 0 });
+        if (!row) return success({ acknowledged: true, matchedCount: 0, modifiedCount: 0 }, "SUC_UPD_00000");
         request.schemaModel = { schemaName: "employee" };
         await stampGovernance.preparePrincipalUpdate(request);
         Object.assign(row, copy(request.model.$set || request.model));
         await stampGovernance.registerPreparedPrincipalUpdate(request);
-        return success({ acknowledged: true, matchedCount: 1 });
+        return success({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }, "SUC_UPD_00000");
       },
     },
     DefaultCustomerService: { get: get(() => f.customers) },
@@ -300,7 +308,7 @@ function fixture(managed = false) {
         const row = f.passwords.find(
           (row) => row.tenant === request.tenant && matches(row, request.query),
         );
-        if (!row) return success({ matchedCount: 0 });
+        if (!row) return success({ acknowledged: true, matchedCount: 0, modifiedCount: 0 }, "SUC_UPD_00000");
         concurrencySource.credentialWriteConditions(
           { ...request, schemaModel: { rawSchema: credentialSchema } },
           row,
@@ -317,7 +325,7 @@ function fixture(managed = false) {
           f.faults.afterPassword = false;
           throw Error("lost password response");
         }
-        return success({ matchedCount: 1 });
+        return success({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }, "SUC_UPD_00000");
       },
     },
     DefaultCacheService: {
@@ -373,14 +381,14 @@ function fixture(managed = false) {
           revision: 1,
         };
         f.challenges.set(row.code, row);
-        return success(row);
+        return success(row, "SUC_SAVE_00000");
       },
       update: async (request) => {
         const row = f.challenges.get(request.query.code);
         if (!row || !matches(row, request.query))
-          return success({ matchedCount: 0 });
+          return success({ acknowledged: true, matchedCount: 0, modifiedCount: 0 }, "SUC_UPD_00000");
         Object.assign(row, copy(request.model), { revision: row.revision + 1 });
-        return success({ matchedCount: 1 });
+        return success({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }, "SUC_UPD_00000");
       },
     },
     DefaultModuleService: {
@@ -416,6 +424,7 @@ function fixture(managed = false) {
           }
           return { data: result };
         }
+        f.mailClients.push([options.moduleName, options.connectionName]);
         f.outbox.push(copy(options.requestBody));
         if (
           f.faults.mail ||
@@ -476,6 +485,28 @@ test("normal recovery does not require enterprise registration or its verificati
   assert.equal(CONFIG.get("enterpriseManagement").registration.enabled, false);
   assert.equal((await f.verify()).stage, "RESET_PASSWORD");
   assert.equal((await f.reset()).stage, "COMPLETE");
+});
+
+test("recovery retains its own mail override, inherited registration mail client and original verification gate", async () => {
+  for (const [inherited, own, expected] of [[undefined, undefined, "commsApi"], ["signupMail", undefined, "signupMail"], ["signupMail", "recoveryMail", "recoveryMail"]]) {
+    const f = fixture();
+    if (inherited) f.registrationMail.connectionName = inherited;
+    if (own) f.policy.mail.connectionName = own;
+    await f.verify(); await f.reset();
+    assert.deepEqual(f.mailClients, [["commsApi", expected], ["commsApi", expected]]);
+    assert.equal(f.transportPolicy.connectionName, "commsApi");
+  }
+  const f = fixture();
+  f.registrationMail.connectionName = "signupMail";
+  f.policy.mail.connectionName = null;
+  await assert.rejects(f.verify(), { code: "ERR_PROFILE_RECOVERY_UNAVAILABLE" });
+  assert.deepEqual(f.mailClients, []);
+  delete f.policy.mail.connectionName;
+  f.registrationMail = null;
+  await assert.rejects(f.verify(), { code: "ERR_PROFILE_RECOVERY_UNAVAILABLE" });
+  assert.deepEqual(f.mailClients, []);
+  f.policy.mail.connectionName = "recoveryMail";
+  assert.equal(f.owner.policy().mail.connectionName, "recoveryMail");
 });
 
 test("native recovery uses the persisted enterprise binding when several enterprises share a tenant", async () => {
@@ -768,7 +799,7 @@ test("password stamp owner requires acknowledged exact-one principal writer resu
   ]) {
     const f = fixture();
     SERVICE.DefaultEmployeeService.update = async () => ({
-      code: "SUC_FIXTURE",
+      code: "SUC_UPD_00000",
       result,
     });
     await assert.rejects(

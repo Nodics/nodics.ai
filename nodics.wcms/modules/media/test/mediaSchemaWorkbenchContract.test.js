@@ -76,6 +76,7 @@ global.SERVICE = {
             assert.strictEqual(input.searchOptions.projection.url, undefined);
             assert.strictEqual(input.searchOptions.projection.accessUrl, undefined);
             return Promise.resolve({
+                code: 'SUC_FIND_00000',
                 count: 1,
                 result: [
                     {

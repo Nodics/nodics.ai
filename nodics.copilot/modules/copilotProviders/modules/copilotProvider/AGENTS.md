@@ -22,22 +22,22 @@ Preserve explicit profile validation before either transport entrypoint. Missing
 token counts must stay unknown across adapters and Axis; never turn them into
 zero or claim accounting reconciliation from provider measurement alone.
 
-Accounting is opt-in and generated-service-only. Read
-`llm/examples/usage-and-budgets.md` before modifying it. Preserve the unique
-tenant-period key, atomic multi-cap revision, trusted call identity/purpose,
-bounded journal, original-period settlement and pending uncertain usage.
-Do not make this tenant-isolated pool a claimed global platform limit. Never
-release capacity because a timeout elapsed or repeat a model call after an
-ambiguous acknowledgement. Clamp both top-level and profile output allowances.
+Business calls with trusted Employee attribution always require an active
+Enterprise pool and Employee allocation in the private generated
+`copilotBudget` schema. Keep recurring ceilings, recurring defaults and
+adapter/profile access in those records. Profile owns the resolved Enterprise
+tenant, administrator authority and active Employee inventory. Reuse the
+existing default Enterprise and Platform administrator for insert-only Init.
+Keep runtime accounting properties limited to calendar, storage bounds,
+presentation and separately qualified recovery.
 
-Allocation administration uses the same journal and compare-and-swap boundary.
-Read `llm/examples/allocation-administration.md`. Preserve configured eligibility
-and ceilings, separate enterprise/user grants, current-period scope, stale-edit
-checks and atomic audit. Reserve/settle must preserve allocation metadata. Never
-turn operational period limits into a second runtime configuration authority.
-Optional configured `defaultLimit` recurs each calendar period below `limit`;
-preserve explicit zero, eligible-user lists and current-period override semantics.
-Recurring defaults remain nConfig/nDynamo policy, not another provider store.
+Preserve the unique tenant-period key, atomic shared-pool and Employee checks,
+trusted call identity and purpose, bounded journal and original-period settlement.
+Pending uncertainty retains its capacity. Clamp both top-level and profile
+output allowances. Current-period allocation edits retain their separate grants,
+revision checks and audit in the journal. An Employee cap bounds personal usage
+and their consumption also draws from the Enterprise pool. See
+`llm/examples/allocation-administration.md`.
 
 Read `llm/examples/usage-insights-and-reconciliation.md` before modifying usage
 inspection or recovery. Receipt capture is private, opt-in and provider-owned;

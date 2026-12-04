@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeContractRepositoryService
- * @description Validates durable history, automatic activation, pending decisions, replica CAS conflicts, rollback, retention, and restart recovery.
+ * @description Validates durable history, automatic activation, pending decisions, replica CAS conflicts,
+ *   rollback, retention, and restart recovery.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 
@@ -25,7 +27,7 @@ function generatedService(rows, controls) {
             if (request.searchOptions && request.searchOptions.sort && request.searchOptions.sort.discoveredAt) {
                 result.sort((a, b) => new Date(b.discoveredAt).getTime() - new Date(a.discoveredAt).getTime());
             }
-            if (request.searchOptions && request.searchOptions.limit) result = result.slice(0, request.searchOptions.limit);
+            if (request.searchOptions && request.searchOptions.pageSize) result = result.slice(0, request.searchOptions.pageSize);
             return { result: result };
         },
         save: async request => {
@@ -56,7 +58,7 @@ let snapshots = [];
 let activations = [];
 let snapshotControls = { failNextUpdate: false };
 global.CONFIG = { get: key => key === 'backofficeRegistry' ? { contractHistory: {
-    historyLimit: 50, retentionPerModule: 3, automaticClassifications: ['INITIAL', 'UNCHANGED', 'NON_BREAKING'],
+    ...require('../config/properties').backofficeRegistry.contractHistory, retentionPerModule: 3, automaticClassifications: ['INITIAL', 'UNCHANGED', 'NON_BREAKING'],
     approvalClassifications: ['POTENTIALLY_BREAKING', 'BREAKING']
 } } : key === 'defaultTenant' ? 'default' : undefined };
 global.SERVICE = {
@@ -65,8 +67,23 @@ global.SERVICE = {
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true, userGroups: ['serviceAccountUserGroup'] }) }
 };
 global.CLASSES = { NodicsError: class NodicsError extends Error {} };
+const policyService = require('../src/service/contract/defaultBackofficeContractRepositoryService');
+const readConfig = global.CONFIG.get;
+for (const delta of [{ historyLimit: 0 }, { diagnosticsLimit: undefined }, { retentionPerModule: 1 },
+    { automaticClassifications: undefined }, { approvalClassifications: 'BREAKING' }]) {
+    try {
+        global.CONFIG.get = key => key === 'backofficeRegistry' ? { contractHistory: {
+            ...require('../config/properties').backofficeRegistry.contractHistory, ...delta } } : readConfig(key);
+        assert.throws(() => policyService.getConfiguration(), error => error instanceof CLASSES.NodicsError);
+    } finally {
+        global.CONFIG.get = readConfig;
+    }
+}
 const definition = require('../src/service/contract/defaultBackofficeContractRepositoryService');
 const repository = Object.assign({}, definition);
+assert.throws(() => repository.boundedRows({ code: 'ERR_FIND_00005', result: [] }, 2));
+assert.throws(() => repository.boundedRows({ result: [{}, {}] }, 1));
+assert.deepEqual(repository.boundedRows({ result: [{}], count: 100 }, 1), [{}]);
 
 const snapshot = (hash, classification, operations) => ({ moduleName: 'cms', contractType: 'OPENAPI', contractVersion: 0,
     hash: hash.repeat(64).slice(0, 64), operations: (operations || []).map(id => ({ operationId: id })), schemas: [],

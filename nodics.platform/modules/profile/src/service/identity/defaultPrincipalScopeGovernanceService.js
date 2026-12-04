@@ -16,8 +16,12 @@
  * @owner profile
  * @override Project modules may extend scope types, effects, and resolver behavior through configuration and later-layer services.
  */
+const { isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 const scopeMutationTargets = new WeakMap();
+const runtimeApprovalScopes = require("./defaultRuntimeCallerApprovalService").scopeTypes();
+const assignmentDefaults = require("../../../config/properties").principalAuthorizationScopes;
+
 module.exports = {
   /**
    * Projects scopes and only the signed human's current Enterprise display.
@@ -85,7 +89,8 @@ module.exports = {
   /** Captures private old/new non-runtime scope targets and awaits pre-write invalidation. */
   prepareScopeInvalidation: async function (request, assignments) {
     const targets = assignments
-      .filter((item) => item.scopeType !== "RUNTIME_DEPLOYMENT")
+      // Lookup approvals are re-read on every use and never participate in session scope snapshots.
+      .filter((item) => item.scopeType !== "RUNTIME_DEPLOYMENT" && !runtimeApprovalScopes.includes(item.scopeType))
       .map((item) => ({
         principalType: item.principalType,
         principalCode: item.principalCode,
@@ -203,16 +208,7 @@ module.exports = {
           query: { _id: principal._id },
           model: { $set: { authVersion: 1 } },
         });
-        if (
-          !result ||
-          !/^SUC_/.test(result.code || "") ||
-          result.success === false ||
-          result.error ||
-          (result.errors &&
-            (!Array.isArray(result.errors) || result.errors.length)) ||
-          result.result?.acknowledged !== true ||
-          result.result?.matchedCount !== 1
-        ) {
+        if (!isConfirmedGeneratedRevisionUpdate(result)) {
           throw new CLASSES.NodicsError(
             "ERR_AUTH_00003",
             "Scope credential invalidation did not complete",
@@ -259,6 +255,12 @@ module.exports = {
         request.tenant,
         request.query || {},
       );
+    if (SERVICE.DefaultLocalResetProviderService?.authorizes(request) !== true) {
+      if (assignments.some(item => runtimeApprovalScopes.includes(item.scopeType))) {
+        throw new CLASSES.NodicsError("ERR_AUTH_00003", "Deactivate runtime caller approvals through Profile");
+      }
+      request.query = { $and: [request.query || {}, { scopeType: { $nin: runtimeApprovalScopes } }] };
+    }
     this.captureRuntimeScopePrincipals(request, assignments);
     return this.prepareScopeInvalidation(request, assignments);
   },
@@ -277,15 +279,13 @@ module.exports = {
           authData:
             SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
           query: { loginId: principalCode },
-          options: { recursive: false },
+          options: { recursive: false, skipItemCache: true },
+          searchOptions: { pageNumber: 1, pageSize: 2 },
         });
-        if (
-          !principal ||
-          principal.success === false ||
-          !/^SUC_/.test(principal.code || "") ||
-          (principal.errors && principal.errors.length) ||
-          !Array.isArray(principal.result)
-        ) {
+        if (principal?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(principal) ||
+            !Array.isArray(principal.result) || principal.result.length > 1 ||
+            principal.result.some(row => row?.loginId !== principalCode) ||
+            [principal.count, principal.total, principal.totalCount].some(total => total !== undefined && total !== principal.result.length)) {
           throw new CLASSES.NodicsError(
             "ERR_AUTH_00003",
             "Runtime reset requires authoritative principal reads",
@@ -312,15 +312,7 @@ module.exports = {
         query: { loginId: principalCode },
         model: { $set: { authVersion: 1 } },
       });
-      if (
-        !result ||
-        result.success === false ||
-        !/^SUC_/.test(result.code || "") ||
-        (result.errors && result.errors.length) ||
-        !result.result ||
-        result.result.acknowledged !== true ||
-        result.result.matchedCount !== 1
-      )
+      if (!isConfirmedGeneratedRevisionUpdate(result))
         throw new CLASSES.NodicsError(
           "ERR_AUTH_00003",
           "Runtime scope credential invalidation did not complete",
@@ -556,6 +548,9 @@ module.exports = {
     if (normalized.scopeType === "RUNTIME_DEPLOYMENT") {
       SERVICE.DefaultRuntimeAuthorizationService.validateAssignment(normalized);
     }
+    if (runtimeApprovalScopes.includes(normalized.scopeType)) {
+      SERVICE.DefaultRuntimeCallerApprovalService.validateAssignment(normalized);
+    }
     return normalized;
   },
   /**
@@ -586,12 +581,18 @@ module.exports = {
         "Scope save requires stable record codes",
       );
     }
+    const selector = request.query && Object.keys(request.query).length ? request.query : undefined;
     const existing =
       await SERVICE.DefaultPrincipalSecurityStampGovernanceService.inventory(
         SERVICE.DefaultPrincipalScopeAssignmentService,
         request.tenant,
-        { code: { $in: assignments.map((item) => item.code) } },
+        selector || { code: { $in: assignments.map((item) => item.code) } },
       );
+    if (existing.concat(assignments).some(item => runtimeApprovalScopes.includes(item.scopeType))) {
+      await SERVICE.DefaultRuntimeCallerApprovalService.authorizeSave(request, existing, assignments);
+    } else if (selector && request.options?.insertOnly !== true) {
+      request.query = { $and: [selector, { scopeType: { $nin: runtimeApprovalScopes } }] };
+    }
     this.captureRuntimeScopePrincipals(request, existing);
     this.captureRuntimeScopePrincipals(request, assignments);
     return this.prepareScopeInvalidation(request, existing.concat(assignments));
@@ -631,7 +632,7 @@ module.exports = {
       SERVICE.DefaultPrincipalScopeAssignmentService,
       request.tenant,
       request.query,
-    ).then((existing) => {
+    ).then(async (existing) => {
       if (existing.length === 0)
         throw new CLASSES.NodicsError(
           "ERR_AUTH_00003",
@@ -640,6 +641,11 @@ module.exports = {
       const effective = existing.map((assignment) =>
         this.validateAssignment(this.applyUpdate(assignment, updates[0])),
       );
+      if (existing.concat(effective).some(item => runtimeApprovalScopes.includes(item.scopeType))) {
+        await SERVICE.DefaultRuntimeCallerApprovalService.authorizeUpdate(request, existing, effective);
+      } else {
+        request.query = { $and: [request.query, { scopeType: { $nin: runtimeApprovalScopes } }] };
+      }
       this.captureRuntimeScopePrincipals(request, existing.concat(effective));
       return this.prepareScopeInvalidation(request, existing.concat(effective));
     });
@@ -749,6 +755,7 @@ module.exports = {
       .filter(
         (assignment) =>
           assignment &&
+          !runtimeApprovalScopes.includes(assignment.scopeType) &&
           assignment.status === "ACTIVE" &&
           assignment.active !== false,
       )
@@ -795,7 +802,11 @@ module.exports = {
    * @returns {*} Operation result, promise, or delegated service response.
    */
   getEffectiveScopes: function (request) {
-    const maximum = this.getPolicy().maximumAssignmentsPerPrincipal || 500;
+    const { maximumAssignmentsPerPrincipal = assignmentDefaults.maximumAssignmentsPerPrincipal } = this.getPolicy();
+    const maximum = typeof maximumAssignmentsPerPrincipal === "string" && maximumAssignmentsPerPrincipal.trim()
+      ? Number(maximumAssignmentsPerPrincipal) : maximumAssignmentsPerPrincipal;
+    if (!Number.isSafeInteger(maximum) || maximum < 1 || !Number.isSafeInteger(maximum + 1))
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "Principal scope assignment limit is invalid");
     let authData = request.authData || {};
     let query = {
       status: "ACTIVE",
@@ -818,16 +829,9 @@ module.exports = {
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: maximum + 1, pageNumber: 1 },
     }).then((result) => {
-      if (
-        !result ||
-        result.success === false ||
-        result.error ||
-        typeof result.code !== "string" ||
-        !result.code.startsWith("SUC_") ||
-        (result.errors &&
-          (!Array.isArray(result.errors) || result.errors.length)) ||
-        !Array.isArray(result.result)
-      ) {
+      if (result?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(result) ||
+          !Array.isArray(result.result) ||
+          [result.count, result.total, result.totalCount].some(total => total !== undefined && total !== result.result.length)) {
         throw new CLASSES.NodicsError(
           "ERR_AUTH_00003",
           "Principal scope resolution requires an authoritative owner read",
@@ -840,7 +844,7 @@ module.exports = {
         );
       return this.resolveAssignments(
         authData,
-        (result && result.result) || [],
+        result.result,
         request.options,
       );
     });

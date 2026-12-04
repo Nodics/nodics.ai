@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module order/src/facade/defaultOrderCustomerFacade @description Enforces customer ownership context for Order read APIs. @layer facade @owner order */
+/**
+ * @module order/src/facade/defaultOrderCustomerFacade
+ * @description Enforces customer ownership context for Order read APIs.
+ * @layer facade
+ * @owner order
+ * @override A later active module can extend DefaultOrderCustomerFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Applies authenticated customer tenant and principal context. @param {Object} request Request. @returns {Object} Request. */
     applyContext: async function (request) {

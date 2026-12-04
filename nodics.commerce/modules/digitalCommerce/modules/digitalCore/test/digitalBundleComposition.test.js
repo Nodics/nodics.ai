@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/test/digitalBundleComposition @description Exercises real read-only composition, governed records, actor isolation and framework-only defaults. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalBundleComposition
+ * @description Exercises real read-only composition, governed records, actor isolation and framework-only
+ *   defaults.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const service = require('../src/service/defaultDigitalBundleCompositionService');
 const authority = require('../src/service/defaultDigitalBundleAuthorityService');
@@ -22,6 +29,7 @@ function fixture(t, enterprise = false) {
   const prior = { SERVICE: global.SERVICE, CONFIG: global.CONFIG, NODICS: global.NODICS };
   t.after(() => Object.assign(global, prior));
   const config = structuredClone(defaults), effects = [];
+  config.runtimeRole = { publication: 'OPERATIONAL' };
   const r = { tenant: 'tenant', enterpriseCode: 'participant', authorization: 'Bearer original',
     authData: { tenant: 'tenant', enterpriseCode: 'participant', principalType: enterprise ? 'human' : 'customer',
       loginId: 'actor', tokenType: 'access' } };
@@ -46,10 +54,15 @@ function fixture(t, enterprise = false) {
     DefaultDigitalBundleListingContextService: { get: async request => {
       effects.push('read'); assert.deepEqual(request.query, { tenant: 'tenant', enterpriseCode: 'participant', active: true, status: 'ACTIVE' });
       assert.deepEqual(request.searchOptions, { pageSize: config.digitalCore.bundleListings.contexts.maximumRecords + 1, pageNumber: 1 });
-      state.onRead(); return { code: 'SUC_OWNER', result: state.rows, count: state.count === undefined ? state.rows.length : state.count };
+      state.onRead(); return { code: 'SUC_FIND_00000', result: state.rows, count: state.count === undefined ? state.rows.length : state.count };
     } },
     DefaultDigitalCommerceAuctionService: auction,
     DefaultPricingBundleListingService: { publish: () => assert.fail('No publishing in selector'), inspect: () => assert.fail('No price command in selector') },
+    DefaultDeploymentModuleOwnershipService: { staticModuleReceiver: (name, authority) => {
+      assert.equal(name, 'product');
+      assert.deepEqual(authority, { publication: 'STAGED' });
+      return { connectionName: 'stagedProduct' };
+    } },
     DefaultModuleService: { invokeModule: async request => {
       if (request.apiName === '/reward-unit-evidence') {
         assert.equal(request.requireInternalAuth, true);
@@ -59,6 +72,7 @@ function fixture(t, enterprise = false) {
       }
       effects.push('placement'); state.onPlacement();
       assert.equal(request.apiName, '/internal/products/listings/store-context');
+      assert.equal(request.connectionName, 'stagedProduct');
       assert.equal(request.header.Authorization, 'Bearer runtime-token');
       assert.deepEqual(request.requestBody, { contractVersion: 1, storeCode: 'store' });
       return { contractVersion: 1, tenant: 'tenant', store: { code: 'store', enterpriseCode: 'merchant', revision: 2, active: true, status: 'ACTIVE' } };
@@ -66,14 +80,29 @@ function fixture(t, enterprise = false) {
   };
   return { config, effects, r, ownerRef, row, state };
 }
-test('framework defaults keep Gift reachable without any listing/model/runtime reads', async t => {
-  const f = fixture(t); assert.deepEqual(await service.read(f.r, {}), {
+test('dedicated tenant listing denial preserves its independently admitted gift workflow', async t => {
+  const f = fixture(t), get = CONFIG.get, scoped = structuredClone(f.config.digitalCore);
+  scoped.bundleListings.enabled = false;
+  CONFIG.get = (key, tenant) => key === 'digitalCore' && tenant === f.r.tenant ? scoped : get(key);
+  const result = await service.read(f.r, {});
+  assert.equal(result.listings.state, 'DISABLED');
+  assert.deepEqual(result.ownerRef, f.ownerRef);
+  assert.ok(!f.effects.includes('placement'));
+});
+test('explicit listing denial keeps Gift reachable without any listing/model/runtime reads', async t => {
+  const f = fixture(t); f.config.digitalCore.bundleListings.enabled = false;
+  assert.deepEqual(await service.read(f.r, {}), {
     contractVersion: 1, ownerRef: f.ownerRef, listings: { state: 'DISABLED', items: [] },
   });
   assert.deepEqual(f.effects, ['/customer/identity', 'BUNDLE_CREATE', 'BUNDLE_CREATE']);
 });
+test('a Staged projection does not acquire the Operational listing operation', async t => {
+  const f = fixture(t); f.config.runtimeRole.publication = 'STAGED';
+  assert.deepEqual((await service.read(f.r, {})).listings, { state: 'DISABLED', items: [] });
+  assert.equal(f.effects.includes('read'), false);
+});
 for (const enterprise of [false, true]) test('governed contexts use current typed owner and independent Store placement: ' + enterprise, async t => {
-  const f = fixture(t, enterprise); f.config.digitalCore.bundleListings.enabled = true;
+  const f = fixture(t, enterprise);
   const result = await service.read(f.r, {});
   assert.deepEqual(result.ownerRef, f.ownerRef); assert.equal(result.listings.state, 'AVAILABLE');
   assert.deepEqual(result.listings.items, [{ code: 'binding', revision: 4, name: f.row.name, storeCode: 'store',
@@ -125,8 +154,9 @@ test('missing/invalid configuration and caller-selected scope reject before reco
   await assert.rejects(service.read(f.r, {}), /configuration/); assert.deepEqual(f.effects, []);
 });
 test('empty governed set is explicit, not a demo Store or pricebook fallback', async t => {
-  const f = fixture(t); f.config.digitalCore.bundleListings.enabled = true; f.state.rows = [];
+  const f = fixture(t); f.state.rows = [];
   assert.deepEqual((await service.read(f.r, {})).listings, { state: 'AVAILABLE', items: [] });
+  assert.equal(f.effects.includes('placement'), false);
 });
 test('a provider-truncated or count-less result never becomes a complete choice set', async t => {
   const f = fixture(t); f.config.digitalCore.bundleListings.enabled = true;

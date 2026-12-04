@@ -26,7 +26,9 @@ customer policy and transaction privacy; nImport retains release/install authori
 
 `wasteCore` defines shared Waste contracts used by all Waste child modules:
 source reference shape, common lifecycle vocabulary, safe defaults, and utility
-helpers.
+helpers. The source-reference service requires the module, schema and code. Each
+command owner enforces its own replay identity. The inspection service resolves
+its resource allowlist and page limit under the authenticated tenant.
 
 `DefaultWasteCertificateHoldingsService` supplies bounded owner-scoped certificate
 selection through the qualified Digital component bridge. It joins canonical asset
@@ -58,3 +60,10 @@ Waste Core owns the complete protected `acceptance:waste-backoffice` suite.
 It checks existing authorized registration and navigation without identity
 migration, runtime grant expansion, automatic activation or runtime startup.
 Customers supply topology and employee credentials, not replacement assertions.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

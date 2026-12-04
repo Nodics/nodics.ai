@@ -439,7 +439,8 @@ owner reversal restores the original delivered coupon without generating a token
 
 Only the private, non-cacheable Digital customer reveal route returns a code.
 It requires signed customer access, current `commerce.digital.own.reveal`, exact
-tenant/enterprise/buyer and COMMERCE runtime. Digital reuses its existing committed
+tenant, Enterprise and buyer, and the active Digital owner in an OPERATIONAL
+runtime. Digital reuses its existing committed
 evidence owner: complete Order units, COMPLETED Checkout, one exact captured
 Payment, ACTIVE owned entitlement and matching DELIVERED digital evidence.
 Promotion requires the corresponding delivered/claimed, unexpired coupon sold

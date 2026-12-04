@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationPreviewService.test
+ * @description Checks the preview of layered schema and router configuration before activation.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
@@ -55,6 +62,8 @@ global.NODICS = {
     }
 };
 
+const profile = NODICS.getModule('profile');
+NODICS.getModules = () => ({ profile });
 let rawRouters = {
     profile: {
         users: {
@@ -74,10 +83,13 @@ let rawRouters = {
 
 global.SERVICE = {
     DefaultFilesLoaderService: require('../../nConfig/src/service/defaultFilesLoaderService'),
+    DefaultDatabaseConfigurationService: { getRawSchema: () => ({ profile: profile.rawSchema }) },
+    DefaultDatabaseSchemaHandlerService: require('../../nDatabase/database/src/service/schema/defaultDatabaseSchemaHandlerService'),
     DefaultSchemaConfigurationService: {
+        ...require('../src/service/schema/defaultSchemaConfigurationService'),
         get: function () {
             return Promise.resolve({
-                result: [{
+                code: 'SUC_FIND_00000', count: 1, result: [{
                     code: 'tenant',
                     moduleName: 'profile',
                     $override: {
@@ -99,7 +111,7 @@ global.SERVICE = {
         },
         get: function () {
             return Promise.resolve({
-                result: [{
+                code: 'SUC_FIND_00000', result: [{
                     code: 'runtimeUser',
                     moduleName: 'profile',
                     groupName: 'users',

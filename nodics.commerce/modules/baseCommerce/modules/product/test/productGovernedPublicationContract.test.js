@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module product/test/productGovernedPublicationContract @description Exercises exact Product closure, hidden target CAS and activated discovery without runtime or database mutations. @layer test @owner product */
+/**
+ * @module product/test/productGovernedPublicationContract
+ * @description Exercises exact Product closure, hidden target CAS and activated discovery without runtime or
+ *   database mutations.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const graph = require('../src/service/defaultProductPublicationGraphService');
@@ -39,10 +46,10 @@ function fixture() {
         categoryLocalization: ['leaf', 'parent'].map(code => ({ code: code + '-en', categoryCode: code, tenant: request.tenant,
             versionId: 0, locale: 'en', status: 'READY', name: code }))
     };
-    const configuration = { product: { publication: { target: { publication: 'OPERATIONAL' }, maximumDependencies: 20, maximumActiveProducts: 20, maximumActivationReceipts: 20 },
-        localization: { supportedLocales: ['en'], requiredLocales: ['en'] }, discovery: {} }, runtimeRole: { publication: 'STAGED' } };
+    const configuration = { product: { publication: { searchEnrichment: publicationDefaults('STAGED').product.publication.searchEnrichment, target: { publication: 'OPERATIONAL' }, maximumDependencies: 20, maximumActiveProducts: 20, maximumActivationReceipts: 20 },
+        localization: { ...require('../config/properties').product.localization, supportedLocales: ['en'], requiredLocales: ['en'] }, discovery: {} }, runtimeRole: { publication: 'STAGED' } };
     global.CONFIG = { get: name => configuration[name] };
-    global.UTILS = { createModelName: name => name[0].toUpperCase() + name.slice(1) + 'Model' };
+    global.UTILS = { ...require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), createModelName: name => name[0].toUpperCase() + name.slice(1) + 'Model' };
     global.NODICS = { isModuleActive: name => name === 'product', getModels: () => Object.fromEntries(Object.keys(rows).map(name => [UTILS.createModelName(name), { versioned: true, rawSchema: { versionedReadMode: 'CURRENT' } }])) };
     const calls = [];
     global.SERVICE = { DefaultModuleService: require("../../../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"), DefaultProductPublicationTargetService: target, DefaultProductPublicationGraphService: graph, DefaultProductLocalizationPolicyService: localization,
@@ -69,7 +76,7 @@ function stores(f) {
         SERVICE[name] = {
             get: async input => {
                 const result = [...records.values()].filter(row => Object.entries(input.query).every(([key, value]) => row[key] === value));
-                return { result: structuredClone(result), count: result.length };
+                return { code: 'SUC_FIND_00000', result: structuredClone(result), count: result.length };
             },
             save: async input => {
                 const current = records.get(input.model.code), managed = name !== 'DefaultProductSearchProjectionService';
@@ -83,7 +90,7 @@ function stores(f) {
     }
     SERVICE.DefaultProductSearchPublicationService = {
         persistenceModel: (request, row) => row,
-        policy: () => ({ searchIndexName: 'productLocalized' }),
+        indexName: tenant => { assert.equal(tenant, f.request.tenant); return 'productLocalized'; },
         searchService: () => ({ doSave: async input => { indexed.push(input.model); return {}; } }),
         assertSearchSaveSucceeded: () => {}, refreshPublishedIndex: async () => {}
     };
@@ -186,8 +193,32 @@ test('transport uses explicit nModule authorities and runtime token, never calle
     await transport.deploy({ operationKey: 'op' }, f.request);
     assert.equal(call.local, false); assert.equal(call.header.Authorization, 'Bearer runtime-token');
     assert.equal(call.targetAuthority.publication, 'OPERATIONAL');
+    const receipt = { status: 'ONLINE', version: 'retained' };
+    assert.deepEqual(call.responseSelector({ code: 'SUC_SYS_00000', result: receipt }), receipt);
+    for (const response of [{ failed: true, result: receipt }, { result: { ...receipt, success: false } }, { result: [] }])
+        assert.throws(() => call.responseSelector(response), /unconfirmed/);
     f.configuration.product.publication.target.connectionName = 'default';
     assert.throws(() => transport.deploy({}, f.request), /authority/);
+});
+
+test('Product transport derives the exact deployment target and requires HTTPS without an alias override', async () => {
+    const f = fixture();
+    f.configuration.product.publication.target = { moduleName: 'product', connectionName: null, connectionType: 'abstract', publication: 'OPERATIONAL' };
+    NODICS.getInternalAuthToken = () => 'runtime-token';
+    let receiver = { connectionName: 'renamedCommerce' };
+    const calls = [];
+    SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (moduleName, authority) => {
+        assert.equal(moduleName, 'product'); assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+        return receiver;
+    } };
+    SERVICE.DefaultModuleService = { ...SERVICE.DefaultModuleService, invokeModule: async call => { calls.push(call); return {}; } };
+    await transport.deploy({ operationKey: 'op' }, f.request);
+    assert.equal(calls[0].connectionName, 'renamedCommerce');
+    assert.deepEqual(calls[0].secureTransport, { required: true });
+    assert.equal(calls[0].header.Authorization, 'Bearer runtime-token');
+    receiver = undefined;
+    assert.throws(() => transport.deploy({}, f.request), /authority/);
+    assert.equal(calls.length, 1);
 });
 
 test('Product transport rejects loaded nonowners and retired physical role selectors', () => {
@@ -229,12 +260,44 @@ test('canonical operational Commerce serves Product while Staged and wrong autho
     assert.throws(() => target.assertOnline(), /authority/);
 });
 
-test('governed routes remain disabled and providers follow explicit publication context; workflow is explicitly installable', () => {
+test('governed source routes require receiver admission and providers follow explicit publication context', t => {
     const routes = require('../src/router/routers').product.operator, properties = publicationDefaults('ONLINE');
-    for (const key of ['createGoverned', 'applyPublicationDecision', 'targetDeploy', 'targetStatus', 'targetRollback', 'targetWithdraw', 'authorizeTarget']) {
-        assert.equal(routes[key].active, true); assert.equal(routes[key].secured, true);
-        assert.equal(properties.apiExposure.categories[routes[key].apiExposure].enabled, false);
+    const category = 'productPublicationSource';
+    assert.deepEqual(properties.apiExposure.categories[category], { receiverSelectable: true });
+    for (const key of ['createGoverned', 'applyPublicationDecision', 'createHumanListing', 'listingStoreContext',
+        'listingSourceEvidence', 'authorizeTarget', 'bundleListingprepare', 'bundleListingpublish', 'bundleListinginspect',
+        'bundleListingwithdraw']) {
+        const route = routes[key];
+        assert.equal(route.active, true);
+        assert.equal(route.secured, true);
+        assert.deepEqual(route.apiExposure, { category, requireAdmission: true });
+        const human = ['createGoverned', 'createHumanListing'].includes(key);
+        assert.deepEqual(route.authTokenTypes, [human ? 'access' : 'service']);
+        assert.deepEqual(route.accessGroups, [human ? 'employeeUserGroup' : 'serviceAccountUserGroup']);
+        assert.equal(route.permission, ['listingStoreContext', 'listingSourceEvidence'].includes(key)
+            ? 'commerce.product.read' : 'commerce.product.publish');
     }
+    for (const key of ['targetDeploy', 'targetStatus', 'targetRollback', 'targetWithdraw']) {
+        assert.equal(routes[key].active, true); assert.equal(routes[key].secured, true);
+        assert.deepEqual(routes[key].apiExposure, { category: 'productPublicationTarget', requireAdmission: true });
+        assert.deepEqual(routes[key].authTokenTypes, ['service']);
+        assert.deepEqual(routes[key].accessGroups, ['serviceAccountUserGroup']);
+        assert.equal(routes[key].permission, 'commerce.product.publish');
+    }
+    assert.deepEqual(properties.apiExposure.categories.productPublicationTarget, { receiverSelectable: true });
+    const priorConfig = global.CONFIG;
+    t.after(() => { if (priorConfig === undefined) delete global.CONFIG; else global.CONFIG = priorConfig; });
+    const apiExposure = { ...properties.apiExposure, default: { enabled: true }, unknown: { enabled: true } };
+    global.CONFIG = { get: key => key === 'apiExposure' ? apiExposure : undefined };
+    const pipeline = require('../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService');
+    const options = routes.createGoverned.apiExposure;
+    assert.equal(pipeline.isApiExposureEnabled(category, options), false);
+    delete apiExposure.categories[category];
+    assert.equal(pipeline.isApiExposureEnabled(category, options), false);
+    apiExposure.categories[category] = { receiverSelectable: true, receiverSelected: true };
+    assert.equal(pipeline.isApiExposureEnabled(category, options), true);
+    apiExposure.categories[category].enabled = false;
+    assert.equal(pipeline.isApiExposureEnabled(category, options), false);
     assert.equal(properties.publish.providers.domainAdapters.product, null);
     assert.equal(properties.product.discovery.activationService, 'DefaultProductPublicationTargetService');
     const staged = publicationDefaults('STAGED');
@@ -302,14 +365,14 @@ test('hidden preparation does not activate; CAS receipt retry and retained rollb
     const second = await captured(g);
     // Reinstall the same target stores without losing retained state.
     for (const [name, records] of db.collections) SERVICE[name] = {
-        get: async input => ({ result: structuredClone([...records.values()].filter(row => Object.entries(input.query).every(([k, v]) => row[k] === v))) }),
+        get: async input => ({ code: 'SUC_FIND_00000', result: structuredClone([...records.values()].filter(row => Object.entries(input.query).every(([k, v]) => row[k] === v))) }),
         save: async input => {
             const prior = records.get(input.model.code);
             if (name !== 'DefaultProductSearchProjectionService' && input.model.revision !== (prior ? prior.revision : 0)) throw new Error('CAS conflict');
             records.set(input.model.code, { ...structuredClone(input.model), revision: (prior ? prior.revision : 0) + 1 }); return {};
         }
     };
-    SERVICE.DefaultProductSearchPublicationService = { persistenceModel: (r, m) => m, policy: () => ({}),
+    SERVICE.DefaultProductSearchPublicationService = { persistenceModel: (r, m) => m, indexName: tenant => { assert.equal(tenant, g.request.tenant); return 'productLocalized'; },
         searchService: () => ({ doSave: async () => ({}) }), assertSearchSaveSucceeded: () => {}, refreshPublishedIndex: async () => {} };
     g.configuration.runtimeRole = { code: 'COMMERCE', publication: 'OPERATIONAL' };
     g.configuration.product.discovery.activationService = 'DefaultProductPublicationTargetService';
@@ -337,6 +400,23 @@ test('interrupted prepare leaves prior pointer unchanged and retry retains expec
     assert.equal((await target.deploy(input, f.request)).version, manifest.version);
     await assert.rejects(target.switchVersion({ scope: manifest.scope, version: manifest.version, expectedVersion: '',
         operationKey: 'op', operation: 'ROLLBACK', publicationCode: 'pub', sourceVersion: '0' }, f.request), /key conflict/);
+});
+
+test('target rejects an invalid inherited dependency bound before persisting or indexing a sealed graph', async () => {
+    const f = fixture(), manifest = await captured(f), owned = stores(f);
+    const input = { manifest, projections: graph.projections(manifest, f.request), operationKey: 'bounded',
+        publicationCode: f.publication.code, sourceVersion: '0' };
+    for (const limit of [undefined, null, 0, -1, 2.5, '20', Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+        f.configuration.product.publication.maximumDependencies = limit;
+        await assert.rejects(target.prepare(input, f.request), /dependency bound is invalid/);
+    }
+    f.configuration.product.publication.maximumDependencies = 1;
+    await assert.rejects(target.prepare(input, f.request), /target input is incomplete/);
+    assert.equal(owned.writes.length, 0);
+    assert.equal(owned.indexed.length, 0);
+    f.configuration.product.publication.maximumDependencies = manifest.references.length - 1;
+    await target.prepare(input, f.request);
+    assert.ok(owned.writes.length > 0);
 });
 
 test('tampered transported payload, foreign scope and retained content reject', async () => {
@@ -375,6 +455,37 @@ test('nPublish provider revalidates approved closure, stable operation and exact
     await assert.rejects(provider.activate(f.publication, f.request), /changed/);
 });
 
+test('Product returns only affirmative current target reads in the selected product and Store', async () => {
+    const f = fixture(), manifest = await captured(f); stores(f);
+    const row = { ...manifest.scope, code: target.scopeCode(manifest.scope,f.request), active:true, version:manifest.version };
+    const request = { ...f.request, productCode: row.productCode };
+    for (const receipt of [{code:'SUC_FIND_00000',count:2,result:[row]}, {code:'SUC_FIND_00000',failed:true,result:[row]}]) {
+        SERVICE.DefaultProductPublicationPointerService.get = async () => receipt;
+        await assert.rejects(target.activeVersions(request));
+        await assert.rejects(target.read('DefaultProductPublicationPointerService',row.code,request));
+    }
+    for (const change of [{active:false},{productCode:'other'},{code:'other'}]) {
+        SERVICE.DefaultProductPublicationPointerService.get = async () => ({code:'SUC_FIND_00000',result:[{...row,...change}]});
+        await assert.rejects(target.activeVersions(request));
+    }
+});
+
+test('Product rollback and withdrawal require the original committed scope and operation key', () => {
+    const input = {scope:{tenant:'t',productCode:'product',storeCode:'store'},operationKey:'cycle',expectedVersion:'old',
+        version:'saved',publicationCode:'pub',sourceVersion:'2'};
+    for (const operation of ['ROLLBACK','WITHDRAW']) {
+        const target = operation === 'WITHDRAW' ? '' : input.version;
+        const result = {version:target,activeVersion:target || null,receipt:{...input,operation,targetVersion:target,
+            previousOnlineVersion:input.expectedVersion,committed:true}};
+        assert.equal(provider.confirmReversal(result,input,operation),result);
+        for (const changed of [{failed:true},{committed:false},{operationKey:'other'},{sourceVersion:'other'},
+            {publicationCode:'other'},{scope:{...input.scope,storeCode:'other'}},{operation:'ACTIVATE'},
+            {previousOnlineVersion:'other'},{targetVersion:'other'}]) {
+            assert.throws(() => provider.confirmReversal({...result,receipt:{...result.receipt,...changed}},input,operation));
+        }
+    }
+});
+
 test('activated discovery pins versions across pages and never trusts request version or fallback leakage', async () => {
     const f = fixture(), version = 'a'.repeat(64), queries = [];
     let reads = 0;
@@ -406,7 +517,7 @@ test('activated consumer summaries retain store scope and variant lookup reads o
         enterpriseRef: { code: 'enterprise-a' }, status: 'ACTIVE', defaultCurrency: 'POINTS' };
     SERVICE.DefaultStoreService = { get: async input => {
         assert.deepEqual(input.query, { tenant: f.request.tenant, code: f.request.storeCode });
-        return { result: [sellingStore] };
+        return { code: 'SUC_FIND_00000', count: 1, result: [sellingStore] };
     } };
     SERVICE.DefaultCustomerPriceSummaryService = { summarize: async input => { calls.push(input); return { p: { unitAmount: '10', currency: 'USD' } }; } };
     SERVICE.DefaultCustomerAvailabilitySummaryService = { summarize: async input => { calls.push(input); return { p: { available: true, status: 'IN_STOCK' } }; } };
@@ -414,7 +525,10 @@ test('activated consumer summaries retain store scope and variant lookup reads o
         productCode: 'p', enterpriseCode: 'enterprise-a', publicationVersion: version, payload: { variantCodes: ['v'], variantSkuMap: { v: 'trusted' }, price: { unitAmount: 'stale' } } };
     const original = structuredClone(row);
     let retainedRows = [structuredClone(row), { ...structuredClone(row), code: 'projection-p2', productCode: 'p2' }];
-    SERVICE.DefaultProductSearchProjectionService = { get: async input => ({ result: retainedRows.filter(item => input.query.code.$in.includes(item.code)) }) };
+    SERVICE.DefaultProductSearchProjectionService = { get: async input => {
+        const result = retainedRows.filter(item => input.query.code.$in.includes(item.code));
+        return { code: 'SUC_FIND_00000', count: result.length, result };
+    } };
     const service = { ...discovery, publicationSelections: new WeakMap(), searchSelected: async (request, query) => {
         assert.equal(query.status, 'STALE'); assert.deepEqual(query.publicationVersion, [version]); return [row];
     } };
@@ -458,6 +572,15 @@ test('activated consumer summaries retain store scope and variant lookup reads o
     retainedRows[0].enterpriseCode = undefined;
     await assert.rejects(enrichment.consumerSummaries(publicRequest, [{ ...row, enterpriseCode: undefined }]), /enterprise scope/);
     retainedRows[0].enterpriseCode = 'enterprise-a';
+    for (const [name, message] of [['DefaultProductSearchProjectionService', /authority is incomplete/],
+        ['DefaultStoreService', /selling currency is unavailable/]]) {
+        const owner = SERVICE[name], get = owner.get;
+        for (const refusal of [{ failed: true }, { acknowledged: false }, { count: 2 }, { errors: {} }]) {
+            owner.get = async scope => ({ ...(await get(scope)), ...refusal });
+            await assert.rejects(enrichment.consumerSummaries(publicRequest, [row]), message);
+        }
+        owner.get = get;
+    }
     assert.equal(await service.resolveVariantSku(request), 'trusted');
     assert.equal(await service.resolveVariantSku({ ...request, variantCode: undefined, sku: 'trusted' }), 'trusted');
     assert.equal(await service.resolveVariantSku({ ...request, variantCode: undefined, sku: 'foreign' }), undefined);
@@ -467,17 +590,23 @@ test('activated consumer summaries retain store scope and variant lookup reads o
     assert.equal(await service.resolveVariantSku({ ...request, variantCode: 'unknown' }), undefined);
     assert.deepEqual(row, original);
     const originalAuth = structuredClone(request.authData);
+    const moduleService = SERVICE.DefaultModuleService;
     for (const [domain, ownerName, summaryName] of [
         ['pricing', 'DefaultPricingPublicationService', 'DefaultCustomerPriceSummaryService'],
         ['inventory', 'DefaultInventoryPublicationService', 'DefaultCustomerAvailabilitySummaryService']
     ]) {
-        f.configuration[domain] = { publication: { delivery: { enabled: true } } };
+        SERVICE.DefaultModuleService = { ...moduleService, isLocalModuleActive: name => name === domain };
         await assert.rejects(service.search(request, service.query(request), {}), /owner is unavailable/);
         SERVICE[ownerName] = { deliveryEnabled: input => {
             assert.equal(input.storeCode, request.storeCode);
             assert.equal(input.tenant, request.tenant);
-            assert.equal(input.enterpriseCode, request.enterpriseCode);
-            assert.deepEqual(input.authData, { ...originalAuth, enterpriseCode: 'enterprise-a', entCode: 'enterprise-a' }); return true;
+            if (input.authData) {
+                assert.equal(input.enterpriseCode, request.enterpriseCode);
+                assert.deepEqual(input.authData, { ...originalAuth, enterpriseCode: 'enterprise-a', entCode: 'enterprise-a' });
+            } else {
+                assert.deepEqual(input, { tenant: request.tenant, storeCode: request.storeCode });
+            }
+            return true;
         } };
         const summary = SERVICE[summaryName];
         delete SERVICE[summaryName];
@@ -487,10 +616,30 @@ test('activated consumer summaries retain store scope and variant lookup reads o
         SERVICE[summaryName] = summary;
         delete SERVICE.DefaultProductSearchEnrichmentService;
         await assert.rejects(service.search(request, service.query(request), {}), /enrichment provider is unavailable/);
-        SERVICE.DefaultProductSearchEnrichmentService = enrichment;
-        delete f.configuration[domain];
+        SERVICE[ownerName].deliveryEnabled = async () => false;
+        const catalogue = await service.search(request, service.query(request), {});
+        assert.equal(catalogue[0].payload.price, undefined);
+        assert.equal(catalogue[0].payload.availability, undefined);
+        const publicRequest = { ...request, authData: undefined, enterpriseCode: undefined };
+        const publicCatalogue = await service.search(publicRequest, service.query(publicRequest), {});
+        assert.deepEqual(publicCatalogue, catalogue);
+        SERVICE[ownerName].deliveryEnabled = async () => { throw new Error('Store delivery was revoked'); };
+        await assert.rejects(service.search(request, service.query(request), {}), /Store delivery was revoked/);
+        SERVICE[ownerName].deliveryEnabled = async () => { request.storeCode = 'foreign'; return false; };
+        await assert.rejects(service.search(request, service.query(request), {}), /enrichment scope changed/);
+        request.storeCode = f.request.storeCode;
+        SERVICE[ownerName].deliveryEnabled = async () => { request.authData.entCode = 'foreign'; return false; };
+        await assert.rejects(service.search(request, service.query(request), {}), /enrichment scope changed/);
+        request.authData = structuredClone(originalAuth);
+        const enterpriseCode = request.enterpriseCode;
+        SERVICE[ownerName].deliveryEnabled = async () => { request.enterpriseCode = 'foreign'; return false; };
+        await assert.rejects(service.search(request, service.query(request), {}), /enrichment scope changed/);
+        request.enterpriseCode = enterpriseCode;
         delete SERVICE[ownerName];
+        await assert.rejects(service.search(request, service.query(request), {}), /enrichment provider is unavailable/);
+        SERVICE.DefaultProductSearchEnrichmentService = enrichment;
     }
+    SERVICE.DefaultModuleService = moduleService;
     assert.deepEqual(request.authData, originalAuth);
     assert.deepEqual(row, original);
     SERVICE.ActiveReader.activeVersions = async () => [];
@@ -608,7 +757,7 @@ test('target controller uses canonical local persistence authority only after ru
         assert.notStrictEqual(request.authData, auth);
         assert.equal(request.authData.serviceId, auth.serviceId);
         assert.equal(acl.getAccessPoint(request.authData, { systemGroup: 10 }), 10);
-        return { result: [] };
+        return { code: 'SUC_FIND_00000', result: [], count: 0 };
     } };
     try {
         assert.equal((await controller.targetStatus(f.request)).data.version, null);
@@ -633,7 +782,7 @@ test('target mutation retains transport caller and elevates only after exact sou
     f.request.authData = auth;
     f.request.payload = { scope: { tenant: 'tenant-a', productCode: 'p', storeCode: 'store-a' },
         publicationCode: 'pub', sourceVersion: '1', operationKey: 'op', expectedVersion: 'digest' };
-    let allowed = false, elevations = 0, writes = 0;
+    let allowed = false, evidence = {}, elevations = 0, writes = 0;
     SERVICE.DefaultServiceTokenService = { requireRuntimePrincipal: () => auth };
     SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => {
         elevations++; return { isSystem: true, userGroups: ['systemGroup'] };
@@ -642,7 +791,7 @@ test('target mutation retains transport caller and elevates only after exact sou
         assert.deepEqual(request.authData, auth);
         assert.notStrictEqual(request.authData, auth);
         assert.equal(request.authData.isSystem, undefined);
-        return { authorized: allowed, fingerprint: graph.hash(command) };
+        return { authorized: allowed, fingerprint: graph.hash(command), ...evidence };
     } };
     SERVICE.DefaultProductPublicationTargetService = { ...target, withdraw: async (input, request) => {
         writes++; assert.equal(request.authData.isSystem, true); assert.equal(request.authData.entCode, 'default');
@@ -651,6 +800,10 @@ test('target mutation retains transport caller and elevates only after exact sou
     await assert.rejects(facade.targetWithdraw(f.request), /authorization mismatch/);
     assert.equal(elevations, 0); assert.equal(writes, 0);
     allowed = true;
+    evidence = { failed: true };
+    await assert.rejects(facade.targetWithdraw(f.request), /authorization mismatch/);
+    assert.equal(elevations, 0); assert.equal(writes, 0);
+    evidence = {};
     await facade.targetWithdraw(f.request);
     assert.equal(elevations, 1); assert.equal(writes, 1);
     assert.strictEqual(f.request.authData, auth); assert.equal(auth.isSystem, undefined);
@@ -675,6 +828,11 @@ test('reverse authorization scopes local reads and still requires exact stored p
     assert.equal((await governed.authorizeTarget(f.request, input)).authorized, true);
     assert.equal(auth.isSystem, undefined); assert.equal(auth.userGroups, undefined);
     await assert.rejects(governed.authorizeTarget(f.request, { ...input, operationKey: 'forged' }), /not currently authorized/);
+    for (const override of [{ failed: true }, { code: 'different' }, { tenantCode: 'different' }]) {
+        SERVICE.DefaultPublicationLifecycleService.get = async () => ({ ...publication, ...override });
+        await assert.rejects(governed.authorizeTarget(f.request, input), /source intent mismatch/);
+    }
+    SERVICE.DefaultPublicationLifecycleService.get = async () => { reads++; return publication; };
     publication.state = 'APPROVED';
     await assert.rejects(governed.authorizeTarget(f.request, input), /not currently authorized/);
     const before = { reads, elevations };
@@ -733,8 +891,10 @@ test('prepare and retained reindex send detached canonical projection documents 
     SERVICE.DefaultProductSearchProjectionService.save = async input => save({ ...input,
         model: { ...input.model, _id: 'mongo-id', revision: 7, created: new Date(), updated: new Date(), accessGroups: ['private'] } });
     const documents = [];
+    SERVICE.DefaultProductSearchPublicationService.indexName = tenant => { assert.equal(tenant, f.request.tenant); return 'tenant-selected-index'; };
     SERVICE.DefaultProductSearchPublicationService.searchService = () => ({ doSave: async input => {
         for (const field of ['_id', 'revision', 'created', 'updated', 'accessGroups']) assert.equal(Object.hasOwn(input.model, field), false);
+        assert.equal(input.indexName, 'tenant-selected-index');
         documents.push(structuredClone(input.model));
         input.model.payload.name = 'adapter mutation';
         return {};
@@ -785,3 +945,30 @@ function publicationDefaults(publication) {
         },
     });
 }
+
+
+test('signed catalogue display enters successor root identity while old projections and Online replay need no contributor', async () => {
+    const f = fixture();
+    const before = await graph.captureReferences(f.request, 'p', 'store-a');
+    assert.equal(before.catalogueDisplay, undefined);
+    const option = { variantCode: f.rows.productVariant[0].code, colourCode: 'ivory', sizeCode: 'S' };
+    const capture = require('../src/service/defaultProductSearchEnrichmentService');
+    SERVICE.DefaultProductSearchEnrichmentService = { captureCatalogueDisplay: capture.captureCatalogueDisplay,
+        enrichmentPolicy: () => ({ contributors: { apparel: { serviceName: 'RegisteredApparel' } } }) };
+    SERVICE.RegisteredApparel = { catalogueDisplay: async (request, input) => {
+        assert.equal(request, f.request); assert.equal(input.storeCode, 'store-a');
+        assert.equal(input.product.code, 'p'); assert.deepEqual(input.variants.map(row => row.code), [option.variantCode]);
+        return { options: [option] };
+    } };
+    const next = await graph.captureReferences(f.request, 'p', 'store-a');
+    assert.deepEqual(next.records, before.records);
+    assert.notEqual(graph.hash(next), graph.hash(before));
+    const make = selection => ({ root: { ...f.rows.product[0], publicationReferences: selection },
+        version: 'test', scope: { storeCode: 'store-a' }, records: f.rows });
+    const old = graph.projections(make(before), f.request);
+    option.sizeCode = 'M'; delete SERVICE.RegisteredApparel;
+    const successor = graph.projections(make(next), f.request);
+    assert.equal(old[0].payload.catalogueDisplay, undefined);
+    assert.equal(successor[0].payload.catalogueDisplay.apparel.options[0].sizeCode, 'S');
+    assert.deepEqual(graph.projections(make(before), f.request).map(row => row.sourceHash), old.map(row => row.sourceHash));
+});

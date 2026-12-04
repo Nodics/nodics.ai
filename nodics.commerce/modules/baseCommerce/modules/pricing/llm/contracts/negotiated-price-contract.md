@@ -11,5 +11,5 @@ catalog price discovery remains unchanged. The checkout preflight validates the
 private order binding before any downstream reservation.
 
 The unique command code and immutable terms hash prevent replay with altered
-terms. Bid acceptance recovery reuses its quote, cart and order codes. Payment
+terms. Pricing inserts each original quote once and checks the retained command hash after the write or a conflict. Bidding saves the private quote, cart and order references with the acceptance decision. An older in-flight decision can recover those same references from its existing Pricing quote after Store terms change. The business API exposes them only after acceptance. Generic schema and BackOffice editing remain disabled for both records. Payment
 and ownership settlement still belong to their existing owners.

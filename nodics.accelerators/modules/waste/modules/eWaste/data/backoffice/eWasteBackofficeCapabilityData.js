@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module eWaste/data/backoffice/eWasteBackofficeCapabilityData @description Electronics navigation owned by the eWaste accelerator, attached to the generic Waste anchor. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/backoffice/eWasteBackofficeCapabilityData
+ * @description Registers the Electronics Waste BackOffice actions under the active Waste navigation anchor.
+ * @layer data
+ * @owner eWaste
+ * @override A deployment can select its active capabilities; Profile and the registered owner continue to enforce each action permission.
+ */
 module.exports = {
   capability: {
     capabilityId: "ewaste-operations",

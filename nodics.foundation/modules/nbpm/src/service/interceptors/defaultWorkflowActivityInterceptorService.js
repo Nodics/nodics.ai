@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nbpm/src/service/interceptors/defaultWorkflowActivityInterceptorService
  * @description Implements nbpm default workflow activity interceptor service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -58,15 +57,10 @@ module.exports = {
     createWorkflowCode: function (request, response) {
         return new Promise((resolve, reject) => {
             try {
-                if (request.schemaModel.workflows &&
+                if (!request.ignoreWorkflowEvent && request.schemaModel.workflows &&
                     Object.keys(request.schemaModel.workflows).length > 0) {
-                    if (!request.options) {
-                        request.options = {
-                            returnModified: true
-                        };
-                    } else if (!request.options.returnModified) {
-                        request.options.returnModified = true;
-                    }
+                    // The removal event consumes the original workflow references.
+                    request.options = { ...request.options, returnModified: true };
                 }
                 resolve(true);
             } catch (error) {

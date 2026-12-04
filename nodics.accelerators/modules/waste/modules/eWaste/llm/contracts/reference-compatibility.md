@@ -1,13 +1,12 @@
 # eWaste Reference Compatibility
 
-The selected `eWaste:core-reference` successor is `core-v001`, version `0.0.1`,
-with `selectionPolicy: EXPLICIT`. The complete `core-v001` tree and original
-section metadata remain under the canonical manifest's `retainedRoots` contract.
-No new migration service, alias registry or installation authority is introduced.
+The owner manifest selects the current `eWaste:core-reference` data from
+`core-v001` with `selectionPolicy: EXPLICIT`. Earlier source snapshots belong
+with the historical test evidence.
 
-## Neutral Successor
+## Neutral Profile
 
-The successor introduces `EWASTE_ENVIRONMENTAL_ESTIMATE`, an active
+The current release includes `EWASTE_ENVIRONMENTAL_ESTIMATE`, an active
 revision-1 `EXTERNAL_PROVIDER` profile with `publicClaimAllowed: false` and
 `assessmentUse: ADVISORY_SUBMISSION_GATE`. This is a new identifier, not a rename
 of an installed profile. It does not certify impacts, issue credits or change
@@ -53,11 +52,11 @@ or across different source-root versions.
 
 ## Explicit Selection
 
-Use the existing nImport core validation/install operations with explicit
-`releaseCodes` and `expectedReleases: { "eWaste:core-reference": "0.0.1" }`.
-Include the customer successor and its exact version when adopting together.
-The v002 source sequence and module indexes enforce the baseline-before-delta
-order. Tests exercise reversed caller selection, not just an array declaration.
+Use the existing nImport core validation and install operations. Select
+`eWaste:core-reference` explicitly and use the version reported by its current
+manifest in `expectedReleases`. When adopting customer data in the same
+operation, include its exact selected release. The eWaste foundation recipe
+orders Waste material before the eWaste reference presets.
 The baseline receipt must match the current source version/checksum; source-only
 inheritance must not replay other baseline records or customer transactions.
 

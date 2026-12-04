@@ -34,7 +34,7 @@ module.exports = {
                 );
             });
         return callback
-            ? promise.then((result) => callback(null, result)).catch(callback)
+            ? promise.then((result) => callback(null, result), callback)
             : promise;
     },
 
@@ -62,11 +62,10 @@ module.exports = {
                 );
             });
         if (callback) {
-            promise.then(
+            return promise.then(
                 (value) => callback(null, value),
                 (error) => callback(error)
             );
-            return;
         }
         return promise;
     },
@@ -160,15 +159,9 @@ module.exports = {
     authenticateEmployee: function (request, callback) {
         this.mapCredentials(request);
         if (callback) {
-            FACADE.DefaultAuthenticationProviderFacade.authenticateEmployee(
+            return FACADE.DefaultAuthenticationProviderFacade.authenticateEmployee(
                 request
-            )
-                .then((success) => {
-                    callback(null, success);
-                })
-                .catch((error) => {
-                    callback(error);
-                });
+            ).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultAuthenticationProviderFacade.authenticateEmployee(
                 request
@@ -200,7 +193,7 @@ module.exports = {
                 })
                 .then((result) => ({ code: 'SUC_AUTH_00001', result: result }));
         if (callback)
-            operation.then((result) => callback(null, result)).catch(callback);
+            return operation.then(result => callback(null, result), callback);
         else return operation;
     },
 
@@ -212,7 +205,7 @@ module.exports = {
             request
         ).then((result) => ({ code: 'SUC_AUTH_00000', result: result }));
         if (callback)
-            operation.then((result) => callback(null, result)).catch(callback);
+            return operation.then(result => callback(null, result), callback);
         else return operation;
     },
 
@@ -224,7 +217,7 @@ module.exports = {
             request
         ).then((result) => ({ code: 'SUC_AUTH_00000', result: result }));
         if (callback)
-            operation.then((result) => callback(null, result)).catch(callback);
+            return operation.then(result => callback(null, result), callback);
         else return operation;
     },
 
@@ -245,15 +238,9 @@ module.exports = {
     authenticateCustomer: function (request, callback) {
         this.mapCredentials(request);
         if (callback) {
-            FACADE.DefaultAuthenticationProviderFacade.authenticateCustomer(
+            return FACADE.DefaultAuthenticationProviderFacade.authenticateCustomer(
                 request
-            )
-                .then((success) => {
-                    callback(null, success);
-                })
-                .catch((error) => {
-                    callback(error);
-                });
+            ).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultAuthenticationProviderFacade.authenticateCustomer(
                 request
@@ -282,11 +269,7 @@ module.exports = {
                 request
             );
         if (callback)
-            operation
-                .then((result) =>
-                    callback(null, { code: 'SUC_AUTH_00000', result: result })
-                )
-                .catch(callback);
+            return operation.then((result) => callback(null, { code: 'SUC_AUTH_00000', result: result }), callback);
         else
             return operation.then((result) => ({
                 code: 'SUC_AUTH_00000',
@@ -313,11 +296,7 @@ module.exports = {
         let operation =
             SERVICE.DefaultAuthenticationProviderService.revokeSession(request);
         if (callback)
-            operation
-                .then(() =>
-                    callback(null, { code: 'SUC_AUTH_00000', result: true })
-                )
-                .catch(callback);
+            return operation.then(() => callback(null, { code: 'SUC_AUTH_00000', result: true }), callback);
         else
             return operation.then(() => ({
                 code: 'SUC_AUTH_00000',

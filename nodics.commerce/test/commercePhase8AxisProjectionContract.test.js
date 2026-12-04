@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commercePhase8AxisProjectionContract.test
+ * @description Checks the Commerce capabilities composed into Axis against the shared BackOffice metadata
+ *   validator.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('node:assert/strict');
@@ -28,13 +37,13 @@ const providers = [
     '../modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentCoreBackofficeCapabilityService'
 ].map(file => require(file).getCapability());
 assert(providers.every(capability => backofficeContract.validateBackofficeMetadata(capability)), 'Every concrete Commerce provider must satisfy the live BackOffice contract');
-assert.deepEqual(providers.map(capability => capability.navigation.length), [1, 13, 1, 1, 12, 1, 17, 12, 21]);
-const navigation = providers.flatMap(capability => capability.navigation); assert.equal(navigation.length, 79);
+assert.deepEqual(providers.map(capability => capability.navigation.length), [2, 13, 1, 1, 12, 1, 17, 12, 21]);
+const navigation = providers.flatMap(capability => capability.navigation); assert.equal(navigation.length, 80);
 const ids = new Set(navigation.map(item => item.id)); assert.equal(ids.size, navigation.length);
 navigation.forEach(item => {
     assert(item.requiredPermissions.length > 0);
     if (item.backendWorkspace) {
-        assert(['promotion.couponOffers', 'promotion.couponAcquisition'].includes(item.backendWorkspace.workspaceCode));
+        assert(['promotion.couponOffers', 'promotion.couponAcquisition', 'store.salesChannels'].includes(item.backendWorkspace.workspaceCode));
         assert(backofficeContract.validateBackendWorkspace(item.backendWorkspace));
     } else { assert(item.workbenchTarget.moduleName); assert(item.workbenchTarget.schemaName); }
     if (item.parentId) assert(ids.has(item.parentId), item.id + ' parent must exist');

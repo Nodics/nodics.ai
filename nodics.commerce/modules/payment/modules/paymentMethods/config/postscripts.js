@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentMethods/config/postscripts @description Declares no Phase 1 postscripts. @layer config @owner paymentMethods */
+/**
+ * @module paymentMethods/config/postscripts
+ * @description Declares no Phase 1 postscripts.
+ * @layer config
+ * @owner paymentMethods
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

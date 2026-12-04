@@ -71,7 +71,7 @@
     "enterpriseSpendingAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Purchase-limit access roles",
       "description": "Explicit business-area definition only. No employee assignments or runtime activation.",
       "owningDomain": "checkoutCore",
@@ -88,8 +88,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/checkoutSpendAccessRoleHeader.js": "efa25138321f0bf6c6c09cf861bef72452213a36419d6fbff68f47f7f04e38bf",
-        "init-v001/records/identity/checkoutSpendAccessRoleData.js": "9edcf08dea426ea6c30e3802a9e845877ef068862b97d7f8c560fa178796e0e2"
+        "init-v001/headers/identity/checkoutSpendAccessRoleHeader.js": "8093c79ec41fc388ff72cfbf2f63d9af617875edb5f1315bc181d583760f71ac",
+        "init-v001/records/identity/checkoutSpendAccessRoleData.js": "70d71d86ed4201aa562d36146f8fa8cf4b9a795555bee6d98fa81acbff837436"
       },
       "prerequisites": [
         {
@@ -103,8 +103,9 @@
     },
     "enterpriseSpendWorkspace": {
       "kind": "DATA_RELEASE",
+      "workspacePresentationFor": "axis:axisBaseline",
       "dataType": "core",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Employee purchase-limit presentation",
       "description": "CMS text for the existing Enterprise business-access employee panel; no spending selections or grants.",
       "owningDomain": "checkoutCore",
@@ -148,12 +149,12 @@
         ]
       },
       "files": {
-        "core-v001/headers/workspace/checkoutEnterpriseSpendHeader.js": "7cd84f468795c18a80b9298ba4b2bec3be5f926461e6c9c54aa74e06c067feca",
-        "core-v001/records/workspace/checkoutEnterpriseSpendCmsComponentData.js": "392119a1d40d66e1f6f7762e1e7538d9ef0550cdf8fb89b38e1a8f09cca3d47b",
-        "core-v001/records/workspace/checkoutEnterpriseSpendCmsPageData.js": "c9482b207ffeecec16847d9fa77dcece418495fe2e9fcbe46eacff78da6e9bef",
-        "core-v001/records/workspace/checkoutEnterpriseSpendCmsRendererData.js": "7af8fc6e5818acde518fcad414d2defea9043cc2e716b032b48b869f5cffa91d",
-        "core-v001/records/workspace/checkoutEnterpriseSpendCmsRouteData.js": "53cb037322b3d4a5f50a7dabf8970b1dd5f08a014ba53fe0a042826475162554",
-        "core-v001/records/workspace/checkoutEnterpriseSpendCmsTypeData.js": "e19cfcd9e5fac75ba87e60ffa285bb65fccdc6271bf7987c1b646c25f07b9910"
+        "core-v001/headers/workspace/checkoutEnterpriseSpendHeader.js": "6b379d582b5d713e34fcd432fbd20c2f228377af0bf5b21e99df83facb833139",
+        "core-v001/records/workspace/checkoutEnterpriseSpendCmsComponentData.js": "849793ac32d8e3ae983d0472cd299384fe678c7ea3956ce488f2608b5524c97a",
+        "core-v001/records/workspace/checkoutEnterpriseSpendCmsPageData.js": "657b65609558e86fbf251994d13e0868b44daa4bfe4f0b6f695ad8194d7f1a40",
+        "core-v001/records/workspace/checkoutEnterpriseSpendCmsRendererData.js": "3e21e76fe00d69a45d5ec4699cf67aae4fc8d1f0c73bb3edc8f0c700629c31c8",
+        "core-v001/records/workspace/checkoutEnterpriseSpendCmsRouteData.js": "b88686495f7d4e4b18cf7ff294bd66ed7e5f09c2bf02a3190a8ccc28351131b2",
+        "core-v001/records/workspace/checkoutEnterpriseSpendCmsTypeData.js": "12b20b94b8f806f734ec30a78b2f8c3e61de71ea8732a844724ecf148c03a160"
       }
     },
     "enterpriseSpendingPermission": {
@@ -208,7 +209,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "checkoutCore",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -230,16 +231,16 @@
       "pages": 2,
       "components": 2,
       "routes": 2,
-      "releaseChecksum": "12c22f319562acd347a1d38da7cd115de2e1fc1c3fd502171fc0b2dc7d95d3d9",
+      "releaseChecksum": "07932bda2bd8e743f9cc58eedea94d5db21adc805f5fee32c5d461b621a3f0ed",
       "generatedHashes": {
-        "docs-v001/records/documentation/checkoutCoreDocumentationNodeData.js": "f5728650910ac38afb90c28e2cc026b6df890203c73b3f8af919e18637bd4c30",
-        "docs-v001/records/documentation/checkoutCoreDocumentationPageMetadataData.js": "d4b6e5be6d37701a32202fa41357007086ecfaaaad729309a0b4269a3efedc4d",
-        "docs-v001/records/documentation/checkoutCoreDocumentationPublicationStateData.js": "2299335c7287b511f5fbd84100560ae550e7eefa98bafa5946f9d45324cca7a1",
-        "docs-v001/records/documentation/checkoutCoreDocumentationSearchMetadataData.js": "cc13b57a004a69af4d8ed053ed00520d3db24c43446a271b739acdb9259e8243",
-        "docs-v001/records/documentation/checkoutCoreDocumentationComponentData.js": "92a30b1a9d4e5386d55f84510e060d7a8006eb9fc51fca85b6447ca5f6eb2c27",
-        "docs-v001/records/documentation/checkoutCoreDocumentationPageData.js": "250de1538f686894213225302ff4802c1e593b52913f3e360911463102ab7512",
-        "docs-v001/records/documentation/checkoutCoreDocumentationRouteData.js": "69e0a22b91526594ba4f09bc763412218d248961e7342d2a9a6e7c1f892da625",
-        "docs-v001/headers/100_checkoutCoreDocumentationContentPackHeader.js": "0bf57086d708091a0bf0f06131b67117ca7f23e3b9383560276d0b5375544f12"
+        "docs-v001/records/documentation/checkoutCoreDocumentationNodeData.js": "a52d536311d4ab86494fda7991b71eb16726574a9c81fb8b183d451b3b676046",
+        "docs-v001/records/documentation/checkoutCoreDocumentationPageMetadataData.js": "92e98a74e334a171ef5d048a1783fe0288fc2f0fd26a4e7219574919d1474553",
+        "docs-v001/records/documentation/checkoutCoreDocumentationRelease002PublicationStateData.js": "29fe4fb1edca49a32d493a8e38cf62e57276ce9c9c1e84c7b9765f51b23afc47",
+        "docs-v001/records/documentation/checkoutCoreDocumentationRelease002SearchMetadataData.js": "6b10bb22846efed2e23f6445d4a04cca230641f41f70fa37178f9e92ac293194",
+        "docs-v001/records/documentation/checkoutCoreDocumentationComponentData.js": "26aee7da803261b454d28e779457a946d29653cdb35f1fd835f4077da22a7367",
+        "docs-v001/records/documentation/checkoutCoreDocumentationPageData.js": "c2d4750c1578726c927a5723d83649203ed4222e21ff902a4fbb0fc03b5b5527",
+        "docs-v001/records/documentation/checkoutCoreDocumentationRouteData.js": "9f175e89cfeb711e99d0dde42d9418d800d18e5dc554dca0b183b9e1dea7ac13",
+        "docs-v001/headers/100_checkoutCoreDocumentationRelease002ContentPackHeader.js": "986c74e5e2003b133ef6a7310b90f18645e14ad0a94c38923170cb7d915509b7"
       },
       "includes": [
         {

@@ -10,7 +10,13 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module workflow/test/processTaskClaimConcurrency @description Injected failed-claim acknowledgement fixture, not installed Process concurrency acceptance. @layer test @owner workflow */
+/**
+ * @module workflow/test/processTaskClaimConcurrency
+ * @description Injected failed-claim acknowledgement fixture, not installed Process concurrency acceptance.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/operation/defaultProcessRuntimeLifecycleService");

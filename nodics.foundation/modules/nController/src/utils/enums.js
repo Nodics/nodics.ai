@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nController/src/utils/enums.js
- * @description Provides shared nController enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for nController enumerations. This file contributes no entries.
+ * @layer config
  * @owner nController
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

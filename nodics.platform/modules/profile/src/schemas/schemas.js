@@ -12,7 +12,7 @@
 /**
  * @module nodics.platform/modules/profile/src/schemas/schemas
  * @description Defines profile schema metadata, model contracts, and generated capability settings.
- * @layer schemas
+ * @layer schema
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
@@ -61,12 +61,7 @@ module.exports = {
     },
     profileCommandReceipt: { super: 'commandReceipt', model: true, service: { enabled: true } },
     tenant: {
-      super: "super",
-      indexes: {
-        individual: {
-          tenantCode: { name: "code", enabled: true, options: { unique: true } },
-        },
-      },
+      super: "base",
       backoffice: {
         enabled: true,
         label: "Tenant",
@@ -597,7 +592,6 @@ module.exports = {
           description: "Name of enterprise",
           searchOptions: {
             enabled: true, // default is false
-            default: "test",
           },
         },
         tenant: {
@@ -1066,6 +1060,64 @@ module.exports = {
       },
     },
 
+    browserSignupAdmission: {
+      super: "base",
+      model: true,
+      schemaPolicies: ["administrative"],
+      service: { enabled: true },
+      router: { enabled: false },
+      cache: { enabled: false },
+      search: { enabled: false },
+      event: { enabled: false },
+      backoffice: {
+        enabled: false,
+        concurrency: { managed: true, field: "revision" },
+      },
+      definition: {
+        code: { type: "string", required: true, description: "Stable application and Enterprise admission key" },
+        applicationCode: { type: "string", required: true, description: "Installed application approved for public signup" },
+        enterpriseCode: { type: "string", required: true, description: "Canonical Enterprise accepting public signup" },
+        endpointCodes: { type: "array", required: true, description: "Exact nRouter endpoint aliases approved for signup" },
+        revision: { type: "int", required: true, default: 0, description: "Managed optimistic concurrency revision" },
+      },
+      indexes: {
+        individual: {
+          browserSignupAdmissionKey: { name: "code", enabled: true, options: { unique: true } },
+          browserSignupAdmissionEndpoints: { name: "endpointCodes", enabled: true },
+        },
+      },
+    },
+
+    externalIdentityApplication: {
+      super: "base",
+      model: true,
+      schemaPolicies: ["administrative"],
+      service: { enabled: true },
+      router: { enabled: false },
+      cache: { enabled: false },
+      search: { enabled: false },
+      event: { enabled: false },
+      backoffice: {
+        enabled: false,
+        concurrency: { managed: true, field: "revision" },
+      },
+      definition: {
+        code: { type: "string", required: true, description: "Stable external application and enterprise key" },
+        applicationCode: { type: "string", required: true, description: "Selected installed application" },
+        enterpriseCode: { type: "string", required: true, description: "Exact enterprise approved for this application" },
+        provider: { type: "string", required: true, description: "Identity provider resolved from the installed owner" },
+        credentialReference: { type: "string", required: true, description: "Logical reference to the separately governed bot credential" },
+        revision: { type: "int", required: true, default: 0, description: "Managed optimistic concurrency revision" },
+      },
+      indexes: {
+        individual: {
+          externalApplicationKey: { name: "code", enabled: true, options: { unique: true } },
+          externalApplicationProvider: { name: "provider", enabled: true },
+          externalApplicationCredential: { name: "credentialReference", enabled: true },
+        },
+      },
+    },
+
     externalIdentityLink: {
       super: "base",
       model: true,
@@ -1309,7 +1361,7 @@ module.exports = {
           type: "object",
           required: false,
           description:
-            "Direct RUNTIME_DEPLOYMENT assignment: approved projectCode, environmentCode, serverCode, instanceCode, modules and permissions. Profile governance validates this scope before storage and issuance.",
+            "Direct runtime coordinates: projectCode, environmentCode, serverCode and instanceCode. RUNTIME_DEPLOYMENT also requires modules and permissions. RUNTIME_ENTERPRISE_RESOLUTION and RUNTIME_CUSTOMER_EVIDENCE target the exact Enterprise in scopeCode for their own operations.",
         },
         reasonCode: {
           type: "string",
@@ -1333,47 +1385,17 @@ module.exports = {
       super: "base",
       schemaPolicies: ["administrative"],
       backoffice: {
-        enabled: true,
-        label: "Enterprise Access Assignment",
-        displayProperty: "email",
-        displayProperties: [
-          "code",
-          "email",
-          "enterpriseCode",
-          "roleCode",
-          "status",
-        ],
-        searchableFields: [
-          "code",
-          "email",
-          "normalizedEmail",
-          "enterpriseCode",
-          "tenantCode",
-          "roleCode",
-          "status",
-        ],
-        sortableFields: [
-          "code",
-          "email",
-          "enterpriseCode",
-          "roleCode",
-          "status",
-          "created",
-          "updated",
-        ],
-        filterFields: ["enterpriseCode", "tenantCode", "roleCode", "status"],
-        defaultSortField: "created",
-        defaultSortDirection: "DESC",
+        enabled: false,
+        concurrency: { managed: true, field: "revision" },
+        excludedFields: ["invitationWithdrawal"],
       },
       model: true,
       service: {
         enabled: true,
       },
-      router: { groups: { schemaOperations: true }, enabled: true },
-      cache: {
-        enabled: true,
-        ttl: 60,
-      },
+      router: { enabled: false },
+      cache: { enabled: false },
+      event: { enabled: false },
       definition: {
         email: {
           type: "string",
@@ -1545,17 +1567,6 @@ module.exports = {
   },
 };
 
-// Extend the existing assignment, not a separate onboarding or identity registry.
-// This private checkpoint must never be exposed through generated HTTP CRUD.
-Object.assign(module.exports.profile.enterpriseAccessAssignment, {
-  router: { enabled: false },
-  cache: { enabled: false },
-  event: { enabled: false },
-  backoffice: {
-    enabled: false,
-    concurrency: { managed: true, field: "revision" },
-  },
-});
 Object.assign(module.exports.profile.enterpriseAccessAssignment.definition, {
   revision: {
     type: "int",
@@ -1749,7 +1760,6 @@ Object.assign(module.exports.profile.enterpriseAccessAssignment.definition, {
     type: "object",
     required: false,
     description: "Private serialized unused-invitation withdrawal evidence.",
-    backoffice: { exclude: true },
   },
 });
 Object.assign(module.exports.profile.enterprise.definition, {
@@ -1891,6 +1901,7 @@ for (const [field, type] of [["code", "string"], ["loginId", "string"], ["princi
     readOnly: true,
   };
 }
+module.exports.profile.employee.definition.code.description = "Stable Profile employee identifier used for membership and allocation lookups.";
 module.exports.profile.employee.definition.registrationSuspended.readOnly = true;
 
 // Enterprise creation remains in its declared aggregate owner; retain installed history instead of generic removal.

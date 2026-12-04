@@ -16,8 +16,8 @@ const _ = require('lodash');
 /**
  * @module nRouter/service/tooling/defaultOpenapiContractGeneratorService
  * @description Generates an OpenAPI contract from the effective layered router and schema definitions for a selected Nodics server or node.
- * @layer tooling
- * @owner nRouter
+ * @layer service
+ * @owner router
  * @override Projects may explicitly replace the `docs:openapi` tooling command or extend effective router/schema definitions through normal module hierarchy.
  */
 
@@ -69,10 +69,10 @@ module.exports = exportedService = {
             const selectedEnvironment = this.readOption(args, '--environment',
                 this.readOption(args, '--env', environment.ENV || environment.E));
             if (selectedEnvironment) { environment.ENV = selectedEnvironment; environment.E = selectedEnvironment; }
-            const serverCode = this.readOption(args, '--server', environment.S);
+            const serverCode = this.readOption(args, '--server', environment.S || environment.SERVER);
             if (!serverCode) throw new Error('Select --server for project OpenAPI generation');
-            const manifest = runtime.readManifest(commandHome);
-            const server = runtime.resolveServer(commandHome, manifest, serverCode, environment);
+            runtime.readManifest(commandHome);
+            const server = runtime.resolveServer(commandHome, serverCode, environment);
             const framework = runtime.resolveFrameworkRoot(commandHome, environment);
             return { NODICS_HOME: runtime.packageRoot(framework, 'nodics.foundation'), CUSTOM_HOME: commandHome,
                 MODULE_ROOTS: runtime.resolveModuleRoots(commandHome, framework, server),
@@ -223,6 +223,14 @@ module.exports = exportedService = {
     /** Implements createSchemaProperty as an overrideable service operation. */
     createSchemaProperty: function (propertyDefinition, referenceDefinition) {
     const property = {};
+    // Nodics and MongoDB represent the optional null alternative as a type array.
+    if (Array.isArray(propertyDefinition.type)) {
+        const types = [...new Set(propertyDefinition.type)];
+        const values = types.filter(type => type !== 'null');
+        if (types.includes('null') && values.length === 1) {
+            propertyDefinition = { ...propertyDefinition, type: values[0], nullable: true };
+        }
+    }
     if (propertyDefinition.enum && Array.isArray(propertyDefinition.enum)) {
         property.type = (this.toJsonSchemaType || exportedService.toJsonSchemaType).call(this, propertyDefinition.type || typeof propertyDefinition.enum[0]);
         property.enum = propertyDefinition.enum;
@@ -410,15 +418,28 @@ module.exports = exportedService = {
             responses: operation.responses,
             security: operation.security
         });
+        const runtimeContract = metadata => ({
+            controller: metadata.controller,
+            handler: metadata.controller ? undefined : metadata.handler,
+            operation: metadata.operation,
+            runtimeCallerModule: metadata.runtimeCallerModule,
+            publicAccess: metadata.publicAccess === true,
+            publicProbe: metadata.publicProbe === true,
+            accessGroups: metadata.accessGroups || [],
+            permission: metadata.permission,
+            permissions: metadata.permissions || [],
+            permissionConfig: metadata.permissionConfig || [],
+            apiExposure: metadata.apiExposure,
+            requestPrivacy: metadata.requestPrivacy,
+            authTokenTypes: metadata.authTokenTypes || [],
+            schemaGoverned: Boolean(metadata.schemaGoverned),
+            bodyParserHandler: metadata.bodyParserHandler || 'jsonBodyParserHandler',
+            jsonBodyLimit: metadata.jsonBodyLimit,
+            responseHandler: metadata.responseHandler || 'jsonResponseHandler',
+            cache: metadata.cache || {},
+        });
         const equivalent = comparable(existing) === comparable(incoming) &&
-            JSON.stringify(existingMetadata.accessGroups || []) === JSON.stringify(incomingMetadata.accessGroups || []) &&
-            existingMetadata.permission === incomingMetadata.permission &&
-            JSON.stringify(existingMetadata.permissions || []) === JSON.stringify(incomingMetadata.permissions || []) &&
-            JSON.stringify(existingMetadata.permissionConfig || []) === JSON.stringify(incomingMetadata.permissionConfig || []) &&
-            JSON.stringify(existingMetadata.apiExposure) === JSON.stringify(incomingMetadata.apiExposure) &&
-            JSON.stringify(existingMetadata.requestPrivacy) === JSON.stringify(incomingMetadata.requestPrivacy) &&
-            JSON.stringify(existingMetadata.authTokenTypes || []) === JSON.stringify(incomingMetadata.authTokenTypes || []) &&
-            Boolean(existingMetadata.schemaGoverned) === Boolean(incomingMetadata.schemaGoverned);
+            _.isEqual(runtimeContract(existingMetadata), runtimeContract(incomingMetadata));
         if (equivalent) {
             existingMetadata.duplicateDeclarations = existingMetadata.duplicateDeclarations || [];
             existingMetadata.duplicateDeclarations.push({
@@ -470,9 +491,15 @@ module.exports = exportedService = {
         permission: definition.permission,
         permissions: definition.permissions || [],
         permissionConfig: definition.permissionConfig || [],
+        runtimeCallerModule: definition.runtimeCallerModule,
+        bodyParserHandler: definition.bodyParserHandler,
+        jsonBodyLimit: definition.jsonBodyLimit,
         apiExposure: definition.apiExposure,
         requestPrivacy: definition.requestPrivacy,
         authTokenTypes: definition.authTokenTypes || [],
+        responseHandler: definition.responseHandler,
+        publicAccess: definition.publicAccess === true || undefined,
+        publicProbe: definition.publicProbe === true || undefined,
         routerAlias: schemaObject.router && schemaObject.router.alias
     };
     return definition;
@@ -517,6 +544,9 @@ module.exports = exportedService = {
         permission: definition.permission,
         permissions: definition.permissions || [],
         permissionConfig: definition.permissionConfig || [],
+        runtimeCallerModule: definition.runtimeCallerModule,
+        bodyParserHandler: definition.bodyParserHandler,
+        jsonBodyLimit: definition.jsonBodyLimit,
         apiExposure: definition.apiExposure,
         requestPrivacy: definition.requestPrivacy,
         authTokenTypes: definition.authTokenTypes || [],
@@ -708,17 +738,14 @@ module.exports = exportedService = {
     loadEffectiveSchemas: async function (options, warnings) {
     SERVICE.DefaultDatabaseConfigurationService.setRawSchema(SERVICE.DefaultFilesLoaderService.loadSchemaFiles('/src/schemas/schemas.js', null));
     if (options.includeRuntimeSchemas && SERVICE.DefaultDatabaseConnectionHandlerService) {
-        const defaultTenant = CONFIG.get('defaultTenant') || 'default';
         try {
-            await SERVICE.DefaultDatabaseConnectionHandlerService.createDatabaseConnection(defaultTenant, true);
-            const runtimeSchema = await SERVICE.DefaultDatabaseConnectionHandlerService.getRuntimeSchema();
+            const runtimeSchema = await SERVICE.DefaultDatabaseConnectionHandlerService.readRuntimeSchemasForBuild();
             SERVICE.DefaultDatabaseConfigurationService.setRawSchema(SERVICE.DefaultFilesLoaderService.mergeRuntimeSchemaFiles(
                 SERVICE.DefaultDatabaseConfigurationService.getRawSchema(),
                 runtimeSchema
             ));
-            SERVICE.DefaultDatabaseConnectionHandlerService.closeConnection('default', defaultTenant);
         } catch (error) {
-            warnings.push('Runtime persisted schemas were not included: ' + error.message);
+            warnings.push('Runtime persisted schemas could not be included. The contract uses file schemas.');
         }
     }
     await SERVICE.DefaultDatabaseSchemaHandlerService.buildDatabaseSchema(SERVICE.DefaultDatabaseConfigurationService.getRawSchema());
@@ -763,7 +790,7 @@ module.exports = exportedService = {
         info: {
             title: 'Nodics API Contract',
             version: '0.0.0',
-            description: 'Generated from the active Nodics module hierarchy, effective schemas, and effective router definitions.'
+            description: 'Generated from the active Nodics module hierarchy, declared API schema properties, and effective router definitions.'
         },
         servers: [
             {

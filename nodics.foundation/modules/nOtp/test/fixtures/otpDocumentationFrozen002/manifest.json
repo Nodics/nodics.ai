@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "otp",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "otp",
+      "version": "0.0.2",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "81a3165a7eb783821bc5c73cf28928dac0b98cb0d9eafeef8c08c3df33b49caa",
+      "generatedHashes": {
+        "docs-v001/records/documentation/otpDocumentationRelease002NodeData.js": "1a70454e2dc9c9694bccbb4a6a5dc99798a51a636b905974ab986e921af42424",
+        "docs-v001/records/documentation/otpDocumentationRelease002PageMetadataData.js": "efb313a03af8b7e7f83382112cec4b1ad75d7836b9f1927e2051f6c4ffbfeaee",
+        "docs-v001/records/documentation/otpDocumentationRelease002PublicationStateData.js": "5196491ac9fd5d4a5bfba55695adb952785af82f3d8780cb7d941683676e5369",
+        "docs-v001/records/documentation/otpDocumentationRelease002SearchMetadataData.js": "437708ab2bd7d3982942630da018baa84c3c89258f1a3c4698a9699f63c583fc",
+        "docs-v001/records/documentation/otpDocumentationRelease002ComponentData.js": "db013ba469a239d3f874e32e437dcf84278650158f796f2ad3d83dd8e1e02191",
+        "docs-v001/records/documentation/otpDocumentationPageData.js": "14058c3ba61f14d969a1d3d01c15dd14e056ee98cd482e3b00f6135c045e711f",
+        "docs-v001/records/documentation/otpDocumentationRelease002RouteData.js": "4937456c712e6747d8769a17bacb1c809c1b4039758e535c1916cd897ebdacca",
+        "docs-v001/headers/100_otpDocumentationRelease002ContentPackHeader.js": "39d8b71dc8c039efda6b71f689efb3dbcfafc80286a6a75081392af840e96e23"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

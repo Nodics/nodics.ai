@@ -13,12 +13,12 @@
  * @module locationSearch/config/properties
  * @description Defines generated configurable defaults for locationSearch.
  * @layer config
- * @owner generated
+ * @owner locationSearch
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "locationSearch": {
                 "serviceNames": {

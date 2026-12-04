@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module product/test/productAdministrativeAuthoring @description Native proof, bounded graph and generated version-zero writer regressions with isolated I/O; not live qualification. @layer test @owner product */
+/**
+ * @module product/test/productAdministrativeAuthoring
+ * @description Native proof, bounded graph and generated version-zero writer regressions with isolated I/O;
+ *   not live qualification.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'),
     assert = require('node:assert/strict');
 const fs = require('node:fs'),
@@ -83,6 +90,7 @@ function fixture(t) {
         ),
         DefaultSchemaAccessHandlerService: require(db + 'src/service/schema/defaultSchemaAccessHandlerService'),
         DefaultRecordOwnershipPolicyService: require(db + 'src/service/access/defaultRecordOwnershipPolicyService'),
+        DefaultPropertyInitialValueProviderService: require(db + 'src/service/init/defaultPropertyInitialValueProviderService'),
         DefaultSchemaUtilityService: require(db + 'src/service/schema/defaultSchemaUtilityService'),
         DefaultSchemaAuthoringPolicyService: require(db + 'src/service/schema/defaultSchemaAuthoringPolicyService'),
         DefaultSecuredRequestPipelineService: require(
@@ -664,4 +672,60 @@ test('actual HTTP response owner serializes safe partial DTO with 409, not hidde
     assert.equal(body.data.result.unattemptedRecords.length, 2);
     assert(!JSON.stringify(body).includes('private diagnostic'));
     assert(!JSON.stringify(body).includes('Bearer'));
+});
+
+test('administrative graph inherits the Profile receiver and admits an explicit deployment alias', async t => {
+    const f = fixture(t);
+    await f.run('Capabilities');
+    assert(f.state.calls.length > 0);
+    for (const call of f.state.calls) {
+        assert.equal(call.moduleName, 'profile');
+        assert.equal(call.connectionName, undefined);
+        assert.deepEqual(call.targetAuthority, { publication: 'OPERATIONAL' });
+        assert.equal(call.local, false);
+        assert.deepEqual(call.secureTransport, { required: true });
+        assert.equal(call.followRedirects, false);
+        assert.equal(call.header.Authorization, f.request.authorization);
+    }
+    const target = f.config.product.administrativeAuthoring.identityTarget;
+    target.connectionName = 'customProfileReceiver';
+    f.state.calls.length = 0;
+    await f.run('Capabilities');
+    assert(f.state.calls.every(call => call.connectionName === 'customProfileReceiver'));
+    target.connectionName = '';
+    f.state.calls.length = 0;
+    await assert.rejects(f.run('Capabilities'), { code: 'ERR_PRODUCT_AUTHORING_SCOPE' });
+    assert.equal(f.state.calls.length, 0);
+});
+
+test('coupon graph overrides narrow the same owner DTO on capability discovery, creation and readback', async t => {
+    const f = fixture(t);
+    const policy = f.config.product.administrativeAuthoring;
+    policy.graphFields = { product: ['code', 'catalogVersion', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType', 'status'] };
+    await assert.rejects(f.run(), { code: 'ERR_PRODUCT_AUTHORING_INPUT' });
+    assert.equal(f.state.writes.length, 0);
+    delete policy.graphFields;
+    await f.run();
+    policy.graphFields = { productLocalization: ['code', 'productCode', 'locale', 'name', 'status'] };
+    const projected = await f.run('GraphRead', { productCode: 'coupon-a' });
+    assert.deepEqual(Object.keys(projected.result.localizations[0]).sort(),
+        ['code', 'productCode', 'locale', 'name', 'status', 'versionId', 'revision', 'createdBy', 'updatedBy'].sort());
+    f.raw.productLocalization.definition.partnerCaption = { type: 'string' };
+    policy.graphFields.productLocalization.push('partnerCaption');
+    const capabilities = await f.run('Capabilities');
+    assert.equal(capabilities.result.graphOperations.create.active, false);
+    await assert.rejects(f.run('GraphRead', { productCode: 'coupon-a' }), { code: 'ERR_PRODUCT_AUTHORING_STORAGE' });
+    assert.equal(f.state.writes.length, 4);
+});
+
+
+test('administrative proof requests the same original tenant permission as ordinary Product authoring', async t => {
+    const f = fixture(t), original = CONFIG.get, permission = 'customer.catalogue.native.read';
+    CONFIG.get = (key, tenant) => key === 'product' && tenant === f.request.tenant ?
+        { ...f.config.product, businessAuthoring: { ...f.config.product.businessAuthoring, readPermission: permission } } :
+        original(key, tenant);
+    f.state.denied.add(permission);
+    await assert.rejects(f.run('Capabilities'));
+    assert.deepEqual(f.state.proofs, [permission]);
+    assert.equal(f.state.writes.length, 0);
 });

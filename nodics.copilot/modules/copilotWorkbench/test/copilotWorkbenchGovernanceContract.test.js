@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotWorkbench/test/copilotWorkbenchGovernanceContract.test
+ * @description Checks clarification and confirmation before a governed Product Workbench command can
+ *   execute.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');

@@ -38,3 +38,28 @@ stay referenced through `locationRef` and the Location/Profile APIs.
 Collection-centre search accepts a boolean `active` filter. Public discovery
 requires `active: true` in addition to public visibility and operating status.
 Authorized operational searches may explicitly request `active: false`.
+
+## Receiver contribution defaults
+
+wasteCollection owns the complete reusable section lists at `data.dataReleases.contributionDefaults.wasteCollection.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+# Collection centre arrival policy
+
+The collection centre record can supply a positive whole-metre
+`arrivalRadiusMetres`. The implementing journey reads it from the current
+qualified centre, with its inherited deployment policy used only for an
+omitted value. A malformed stored distance does not admit arrival.

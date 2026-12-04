@@ -19,6 +19,9 @@
 const { createHash } = require('node:crypto');
 const designerCodePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
+const localizationOwner = require('../localization/defaultCmsContentLocalizationService');
+const runtimeSettings = require('../../utils/cmsRuntimeSettings');
+
 module.exports = {
     /** Initializes the designer composition service lifecycle. */
     init: function () { return Promise.resolve(true); },
@@ -109,7 +112,7 @@ module.exports = {
         const articleTypeCode = type('article'), navigationTypeCode = type('navigation');
         if (!articleTypeCode || !navigationTypeCode)
             throw this.error('ERR_CMS_00103', 'The documentation template has no qualified article and navigation slots.');
-        const localization = CONFIG.get('cms')?.localization || {};
+        const localization = localizationOwner.currentPolicy(request.tenant);
         access.authorize(request, 'cms.authoring.write');
         return { result: { siteCode, catalogCode, rootPath: product.rootPath, ...page,
             articleTypeCode, navigationTypeCode, accessMode: rootRoute.accessMode,
@@ -615,9 +618,9 @@ module.exports = {
         const kinds = this.authoringPolicy().componentKinds;
         await this.validateTypeRenderer(request, component, kinds.filter(kind => kind.typeCode === component.typeCode).map(kind => kind.renderer));
         if (SERVICE.DefaultCmsContentLocalizationService) {
-            SERVICE.DefaultCmsContentLocalizationService.validateTypeContract(typeCode);
+            SERVICE.DefaultCmsContentLocalizationService.validateTypeContract(typeCode, request.tenant);
             component.localizations.forEach(localization => SERVICE.DefaultCmsContentLocalizationService.validateVariant(
-                Object.assign({ componentCode: component.code }, localization), typeCode, component));
+                Object.assign({ componentCode: component.code }, localization), typeCode, component, request.tenant));
         }
         if (Array.isArray(slot.allowedComponentTypes) && slot.allowedComponentTypes.length &&
             !slot.allowedComponentTypes.includes(component.typeCode)) {
@@ -985,9 +988,9 @@ module.exports = {
             componentTypeGroups: groups.map(this.componentTypeGroupReference.bind(this)),
             mediaFolders: mediaFolders.map(this.mediaFolderReference.bind(this)),
             mediaFormats: mediaFormats.map(this.mediaFormatReference.bind(this)),
-            mediaTypes: ['IMAGE', 'VIDEO', 'DOCUMENT', 'FILE', 'MIXED'],
+            mediaTypes: SERVICE.DefaultCmsContractValidationService.mediaReferencePolicy().mediaTypes,
             navigationNodes: navigationNodes.map(this.navigationReference.bind(this)),
-            localization: this.clientLocalizationPolicy(),
+            localization: this.clientLocalizationPolicy(request.tenant),
             publicationReadiness: {
                 requireNavigationForPublish: this.authoringPolicy().requireNavigationForPublish,
                 requiredDraftParts: ['catalogCode', 'siteCode', 'templateCode', 'page', 'sections', 'route']
@@ -1203,16 +1206,18 @@ module.exports = {
 
     /** Returns effective designer authoring policy. */
     authoringPolicy: function () {
-        let configured = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).designerAuthoring : {};
-        return Object.assign({
-            maximumReferenceLookupItems: 100,
-            maximumCompositionDepth: 6,
-            maximumCompositionComponents: 100,
-            nestedSlot: "default",
-            requireNavigationForPublish: false,
-            draftDefaults: {},
-            componentKinds: []
-        }, configured || {});
+        const configured = global.CONFIG?.get?.('cms')?.designerAuthoring || {};
+        const defaults = runtimeSettings.defaults.designerAuthoring;
+        const policy = { ...defaults, ...configured };
+        // Older projections can omit form copy. Only an explicitly supplied presentation is part of their model.
+        if (!Object.hasOwn(configured, 'presentation')) delete policy.presentation;
+        policy.maximumCompositionDepth = runtimeSettings.integer(configured, defaults, 'maximumCompositionDepth');
+        policy.maximumCompositionComponents = runtimeSettings.integer(configured, defaults, 'maximumCompositionComponents');
+        policy.nestedSlot = runtimeSettings.text(configured, defaults, 'nestedSlot');
+        if (typeof policy.requireNavigationForPublish !== 'boolean')
+            throw this.error('ERR_CMS_00100', 'CMS Designer navigation policy is invalid.');
+        policy.maximumReferenceLookupItems = runtimeSettings.designerReferenceRowLimit;
+        return policy;
     },
 
     /** Returns client-safe authoring defaults without exposing unrelated runtime policy. */
@@ -1239,12 +1244,12 @@ module.exports = {
     },
 
     /** Returns the bounded locale policy needed by Axis authoring controls. */
-    clientLocalizationPolicy: function () {
-        let configured = (typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('cms') || {}).localization : {}) || {};
+    clientLocalizationPolicy: function (tenant) {
+        const configured = localizationOwner.currentPolicy(tenant);
         return {
             supportedLocales: Array.isArray(configured.supportedLocales) ? configured.supportedLocales : [],
-            defaultLocale: configured.defaultLocale || 'en',
-            routeLocale: configured.legacyRouteLocale || configured.defaultLocale || 'en',
+            defaultLocale: configured.defaultLocale,
+            routeLocale: configured.legacyRouteLocale || configured.defaultLocale,
             fallbackLocales: Array.isArray(configured.fallbackLocales) ? configured.fallbackLocales : []
         };
     },

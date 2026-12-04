@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nValidator/nodics
  * @description Registers the nValidator module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nValidator
+ * @owner validator
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {
@@ -33,41 +33,19 @@ module.exports = {
      * defined it that with Promise way
      * @param {*} options 
      */
-    postInit: function (options) {
-        return new Promise((resolve, reject) => {
-            this.LOG.debug('Collecting validator definitions');
-            let loadValidators = () => {
-                SERVICE.DefaultValidatorService.loadValidators().then(done => {
-                    resolve(done);
-                }).catch(error => {
-                    reject(error);
-                });
-            };
-            if (!SERVICE.DefaultInterceptorService || typeof SERVICE.DefaultInterceptorService.get !== 'function') {
-                this.LOG.warn('Persisted interceptor loading skipped; no interceptor model service is available');
-                loadValidators();
-                return;
+    postInit: async function () {
+        this.LOG.debug('Collecting validator definitions');
+        const interceptors = SERVICE.DefaultInterceptorService;
+        const validators = SERVICE.DefaultValidatorService;
+        if (typeof interceptors?.get === 'function') {
+            const records = await validators.readStartupDefinitions(interceptors, CONFIG.get('defaultTenant'));
+            if (records.length) {
+                interceptors.loadRawInterceptors(Object.fromEntries(records.map(record => [record.code, record])));
+                SERVICE.DefaultDatabaseConfigurationService.setSchemaInterceptors({});
             }
-            SERVICE.DefaultInterceptorService.get({
-                tenant: CONFIG.get('defaultTenant') || 'default'
-            }).then(response => {
-                try {
-                    if (response.success && response.result.length > 0) {
-                        let interceptors = {};
-                        response.result.forEach(interceptor => {
-                            interceptors[interceptor.code] = interceptor;
-                        });
-                        SERVICE.DefaultInterceptorService.loadRawInterceptors(interceptors);
-                        SERVICE.DefaultDatabaseConfigurationService.setSchemaInterceptors({});
-                    }
-                    loadValidators();
-                } catch (error) {
-                    reject(error);
-                }
-            }).catch(error => {
-                reject(error);
-            });
-
-        });
+        } else {
+            this.LOG.warn('Persisted interceptor loading skipped; no interceptor model service is available');
+        }
+        return validators.loadValidators();
     },
 };

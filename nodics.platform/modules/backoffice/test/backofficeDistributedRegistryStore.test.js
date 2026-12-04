@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeDistributedRegistryStore
- * @description Validates shared TTL storage, replica visibility, expiry, deletion, diagnostics, and provider failure behavior.
+ * @description Validates shared TTL storage, replica visibility, expiry, deletion, diagnostics, and provider
+ *   failure behavior.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 
@@ -100,6 +102,9 @@ async function run() {
     await assert.rejects(replicaOne.get('missing'), /distributed registry store is unavailable/);
     assert.strictEqual(replicaOne.diagnostics().available, false);
     assert(replicaOne.diagnostics().metrics.errors > 0);
+
+    config.store.mode = 'unsupported';
+    assert.throws(() => replicaOne.init(), /registry store mode is invalid/);
     console.log('BackOffice distributed registry store validated');
 }
 

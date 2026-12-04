@@ -12,23 +12,84 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
-/** @module order/src/service/defaultOrderLifecycleRepositoryService @description Adapts generated Order lifecycle persistence to bounded tenant operations. @layer service @owner order */
+const submissionIndex = require('../schemas/schemas').order.orderLifecycleRequest.indexes.composite;
+/**
+ * @module order/src/service/defaultOrderLifecycleRepositoryService
+ * @description Adapts generated Order lifecycle persistence to bounded tenant operations.
+ * @layer service
+ * @owner order
+ * @override A later active module can extend DefaultOrderLifecycleRepositoryService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Unwraps a standard result envelope while preserving raw provider values. */
     unwrap: function (response) { return response && Object.prototype.hasOwnProperty.call(response, 'result') ? response.result : response; },
     /** Requires an affirmative generated-owner envelope before interpreting write or read evidence. */
     confirmedResult: function (response) {
-        if (!response || !/^SUC_/.test(response.code || '') || response.error || response.success === false ||
+        if (!response || !/^SUC_/.test(response.code || '') || response.error || response.success === false || response.failed === true ||
             response.acknowledged === false || response.errors && (!Array.isArray(response.errors) || response.errors.length > 0))
             throw new Error('Lifecycle persistence is unconfirmed; reread and reconcile the original request');
         return this.unwrap(response);
     },
     /** Lists bounded lifecycle records. @param {string} tenant Tenant. @param {Object} query Query. @param {Object} authData Auth context. @param {number} limit Limit. @returns {Promise<Array>} Records. */
-    list: function (tenant, query, authData, limit) { return SERVICE.DefaultOrderLifecycleRequestService.get({ tenant, authData, query: Object.assign({ tenant }, query), pageSize: Math.min(Number(limit || 50), 100) }).then(this.unwrap); },
+    list: async function (tenant, query, authData, limit) {
+        const pageSize = Math.min(Number(limit === undefined ? 50 : limit), 100);
+        if (!tenant || (authData?.tenant !== undefined && authData.tenant !== tenant) ||
+            (query?.tenant !== undefined && query.tenant !== tenant) ||
+            !Number.isSafeInteger(pageSize) || pageSize < 1)
+            throw new Error('A scoped, bounded Order lifecycle read is required');
+        const response = await SERVICE.DefaultOrderLifecycleRequestService.get({
+            tenant, authData, query: { ...query, tenant }, options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageSize, pageNumber: 1 }
+        });
+        const rows = this.confirmedResult(response);
+        if (!Array.isArray(rows) || rows.length > pageSize ||
+            (response.count !== undefined && (!Number.isSafeInteger(response.count) ||
+                response.count < rows.length || Math.min(response.count, pageSize) !== rows.length)) ||
+            rows.some(row => !row || row.tenant !== tenant || ['ownerId', 'code', 'orderCode', 'idempotencyKey'].some(key =>
+                typeof query?.[key] === 'string' && row[key] !== query[key])))
+            throw new Error('Order lifecycle records are unconfirmed');
+        return rows;
+    },
     /** Gets one lifecycle record. @param {string} tenant Tenant. @param {string} code Code. @param {Object} authData Auth context. @returns {Promise<Object>} Record. */
-    get: function (tenant, code, authData) { return this.list(tenant, { code }, authData, 1).then(items => Array.isArray(items) ? items[0] : items); },
+    get: async function (tenant, code, authData) {
+        const rows = await this.list(tenant, { code }, authData, 2);
+        if (rows.length > 1) throw new Error('Order lifecycle record is ambiguous');
+        return rows[0];
+    },
+    /** Verifies the existing database owner's installed uniqueness fence for a fresh generic submission. */
+    assertSubmissionIndex: async function (tenant) {
+        const schema = 'orderLifecycleRequest';
+        const model = NODICS.getModels('order', tenant)?.[UTILS.createModelName(schema)];
+        const evidence = model && await SERVICE.DefaultDatabaseModelHandlerService.inspectIndexes(model);
+        const key = Object.fromEntries(Object.values(submissionIndex).map(field => [field.name, 1]));
+        const predicate = submissionIndex.tenant.options.partialFilterExpression;
+        if (evidence?.versioned !== false || !Array.isArray(evidence.indexes) || !evidence.indexes.some(index =>
+            index.unique === true && index.sparse !== true && index.expireAfterSeconds === undefined &&
+            (!index.collation || index.collation.locale === 'simple') && isDeepStrictEqual(index.key, key) &&
+            isDeepStrictEqual(index.partialFilterExpression, predicate)))
+            throw new Error('Order lifecycle submission uniqueness is unconfirmed; inspect the installed Order index');
+    },
     /** Saves a lifecycle record. @param {string} tenant Tenant. @param {Object} model Model. @param {Object} authData Auth context. @returns {Promise<Object>} Stored record. */
-    save: function (tenant, model, authData) { return SERVICE.DefaultOrderLifecycleRequestService.save({ tenant, authData, model }).then(this.unwrap); },
+    save: async function (tenant, model, authData) {
+        if (!tenant || model?.tenant !== tenant || (authData?.tenant !== undefined && authData.tenant !== tenant))
+            throw new Error('A scoped Order lifecycle record is required');
+        if (typeof model.ownerId !== 'string' || !model.ownerId.trim() ||
+            typeof model.idempotencyKey !== 'string' || !model.idempotencyKey.trim() ||
+            !model.evidence?.submissionIntent || typeof model.evidence.submissionIntent !== 'object' ||
+            Array.isArray(model.evidence.submissionIntent)) throw new Error('Order lifecycle submission identity is incomplete');
+        await this.assertSubmissionIndex(tenant);
+        const expected = structuredClone(model);
+        const response = await SERVICE.DefaultOrderLifecycleRequestService.save({
+            tenant, authData, model, options: { insertOnly: true }
+        });
+        const stored = this.confirmedResult(response);
+        if (typeof stored?.code !== 'string' || !stored.code ||
+            ['tenant', 'enterpriseCode', 'ownerId', 'orderCode', 'idempotencyKey', 'requestType', 'status', 'revision'].some(key => stored[key] !== expected[key]) ||
+            (expected.code !== undefined && stored.code !== expected.code) ||
+            !isDeepStrictEqual(stored.evidence?.submissionIntent, expected.evidence?.submissionIntent))
+            throw new Error('Order lifecycle submission is unconfirmed; reread the original intent');
+        return stored;
+    },
     /** Updates a lifecycle record optimistically. @param {string} tenant Tenant. @param {Object} record Current record. @param {Object} patch Patch. @param {Object} authData Auth context. @returns {Promise<Object>} Updated record. */
     update: async function (tenant, record, patch, authData) {
         const fail = () => { throw new Error('Lifecycle persistence is unconfirmed; reread and reconcile the original request'); };

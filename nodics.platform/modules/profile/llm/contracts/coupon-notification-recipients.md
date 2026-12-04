@@ -8,8 +8,11 @@ from the scheduler, browser, Digital request or purchasing employee.
 `{source:{enterpriseCode,entitlementCode,occurrenceKey},channel:"IN_APP"}`.
 Require private runtime capture, Profile/digitalCore scopes, existing
 `profile.commerce.notification.recipient.resolve` and matching signed namespace.
-`profileCouponNotifications` defines disabled enablement, Commerce connection,
-10000ms timeout, secure transport and 20 recipients. Its `recipientSelection`
+The signed caller must be an exact replica of the deployed Operational Digital
+Core owner. Profile rechecks this placement after private awaits.
+`profileCouponNotifications` defines the Commerce connection, 10000ms timeout,
+secure transport and 20 recipients. Digital proves the retained offer's reminder
+choice before Profile reads recipients. Its `recipientSelection`
 defines `couponReminderPreferences`, `couponReminderRecipients`, recipient
 permission `commerce.digital.own.read` and capabilities `digitalCore` and
 `digitalCommerce`. It delegates to the
@@ -21,7 +24,7 @@ Malformed occurrence identifiers and incomplete shared-selection policy refuse
 before source transport. Private capture and exact runtime-principal validation run before policy reads.
 Missing/invalid private entry, runtime identity, module scope or permission remains
 `ERR_AUTH_00003`. After private runtime/module admission, POLICY identifies invalid
-or disabled effective policy; after permission validation, INPUT identifies malformed
+effective policy; after permission validation, INPUT identifies malformed
 selectors. These use fixed `ERR_PROFILE_COUPON_RECIPIENT_POLICY` and `_INPUT`
 HTTP 403 definitions. Existing post-input failures expose only registered
 HTTP 403 `ERR_PROFILE_COUPON_RECIPIENT_SOURCE_RPC`, `_SOURCE_PROOF`, `_SELECTION`

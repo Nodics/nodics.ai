@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nbpm/src/service/procs/channels/defaultWorkflowChannelsEvaluatedPipelineService
  * @description Implements nbpm default workflow channels evaluated pipeline service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -84,19 +84,9 @@ module.exports = {
                                 return model.code === newModel.originalCode;
                             });
                             if (originalModel && originalModel.length === 1) {
-                                let newItem = _.merge(_.merge({}, originalModel[0]), {
-                                    code: newModel.code,
-                                    workflow: {
-                                        carrierCode: carrierData.code,
-                                        activeHead: carrierData.activeHead,
-                                        activeAction: carrierData.activeAction,
-                                        state: carrierData.state,
-                                        heads: carrierData.heads
-                                    }
-                                });
-                                if (carrierData.actions) {
-                                    newItem.workflow.actions = carrierData.actions;
-                                }
+                                const newItem = _.merge({}, originalModel[0]);
+                                newItem.code = newModel.code;
+                                UTILS.applyWorkflowCarrierState(newItem, carrierData, Boolean(carrierData.actions));
                                 delete newItem._id;
                                 request.models.push(newItem);
                             } else {
@@ -107,19 +97,7 @@ module.exports = {
                 });
             }
             request.schemaModels.forEach(schemaModel => {
-                let newItem = {
-                    workflow: {
-                        carrierCode: carrierData.code,
-                        activeHead: carrierData.activeHead,
-                        activeAction: carrierData.activeAction,
-                        state: carrierData.state,
-                        heads: carrierData.heads
-                    }
-                };
-                if (carrierData.actions) {
-                    newItem.workflow.actions = carrierData.actions;
-                }
-                request.models.push(_.merge(schemaModel, newItem));
+                request.models.push(UTILS.applyWorkflowCarrierState(schemaModel, carrierData, Boolean(carrierData.actions)));
             });
         }
         let sourceDetail = carrierData.sourceDetail;
@@ -162,17 +140,7 @@ module.exports = {
                 tenant: request.tenant,
                 models: request.models
             }).then(success => {
-                if (success.success) {
-                    process.stop(request, response, success);
-                } else {
-                    if (!response.error) {
-                        response.error = new CLASSES.WorkflowError('Failed saving channel evaluated items');
-                    }
-                    success.errors.forEach(error => {
-                        response.error.add(error);
-                    });
-                    process.error(request, response);
-                }
+                process.stop(request, response, UTILS.requireWorkflowSaveSuccess(success));
             }).catch(error => {
                 process.error(request, response, error);
             });

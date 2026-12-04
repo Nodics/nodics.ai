@@ -13,7 +13,7 @@
  * @module elasticdb/pipelines/ElasticPipelines
  * @description Elastic database adapter pipeline extension slot.
  * @layer pipeline
- * @owner nDatabase
+ * @owner elasticdb
  * @override Project modules may define Elastic-specific indexing or search
  * synchronization pipelines here.
  */

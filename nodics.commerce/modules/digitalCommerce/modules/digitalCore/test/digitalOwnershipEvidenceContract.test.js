@@ -11,9 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalOwnershipEvidenceContract
- * @description Actual Profile/runtime/privacy/schema admission with isolated generated persistence ports; not installed/native qualification.
- * @layer test @owner digitalCore
+/**
+ * @module digitalCore/test/digitalOwnershipEvidenceContract
+ * @description Actual Profile/runtime/privacy/schema admission with isolated generated persistence ports;
+ *   not installed/native qualification.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test"), assert = require("node:assert/strict");
 const path = require("node:path");
@@ -35,7 +39,7 @@ async function fixture(t) {
   const prior = keys.map(key => [key, Object.getOwnPropertyDescriptor(global, key)]);
   t.after(() => prior.forEach(([key, value]) => value ? Object.defineProperty(global, key, value) : delete global[key]));
   global.CLASSES = { NodicsError: class extends Error { constructor(input) { super(typeof input === "object" ? input.message : input); this.code = typeof input === "object" ? input.code : input; } } };
-  global.UTILS = { isBlank: object => !Object.keys(object).length };
+  global.UTILS = { ...require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), isBlank: object => !Object.keys(object).length };
   const policy = { enabled: true, callers: [], bindingAdmission: {
     enabled: true, moduleName: "eWaste", connectionName: "waste", targetAuthority: { server: "wasteServer", publication: "OPERATIONAL" }, apiName: "/internal/digital-listings/plan",
   } };
@@ -80,7 +84,7 @@ async function fixture(t) {
     DefaultPaymentTransactionService: [{ ...purchaseScope, code: "refund-payment", active: true, orderCode: "order", status: "PENDING" }],
   };
   const calls = [], writes = [], remote = [];
-  global.SERVICE = { DefaultLoggerService: logger, DefaultIdentityGovernanceService: identity, DefaultServiceTokenService: token,
+  global.SERVICE = { DefaultRuntimeReceiverApprovalService: require("./helpers/runtimeReceiverApprovalFixture"), DefaultLoggerService: logger, DefaultIdentityGovernanceService: identity, DefaultServiceTokenService: token,
     DefaultPrincipalScopeAssignmentService: { get: async () => ({ code: "SUC_TEST", result: [copy(assignment)] }) },
     DefaultProductPublicationTargetService: require(path.join(root, "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductPublicationTargetService")),
     DefaultProductPublicationGraphService: require(path.join(root, "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductPublicationGraphService")),
@@ -93,7 +97,7 @@ async function fixture(t) {
     assert.equal(request.authData.isSystem, true); assert.equal(request.options.recursive, false);
     calls.push({ name, request: copy(request) });
     const result = copy(records[name].filter(row => Object.entries(request.query).every(([key, value]) => row[key] === value)));
-    return { code: "SUC_TEST", result, count: result.length };
+    return { code: 'SUC_FIND_00000', result, count: result.length };
   } };
   SERVICE.DefaultDigitalProductBindingService.save = async request => {
     assert.equal(request.options.insertOnly, true);
@@ -136,8 +140,10 @@ test("actual Profile group-free runtime passes protected route; generated ACL re
   const f = await fixture(t), r = f.request();
   assert.deepEqual(r.authData.userGroups, []);
   assert.equal(access.getAccessPoint(r.authData, f.groups), 0);
-  for (const route of Object.values(routes)) {
+  for (const [name, route] of Object.entries(routes)) {
     r.router = route; r.moduleName = "digitalCore";
+    const category = name === "couponAcquisitionProof" ? "commerceCouponAcquisitionEvidence" : "commerceOwnershipEvidence";
+    assert.deepEqual(route.apiExposure, { category, requireAdmission: true });
     assert.equal(pipeline.hasAcceptedTokenType(r), true);
     assert.equal(pipeline.hasAccessGroup(r), true);
     assert.equal(pipeline.hasRoutePermission(r), true);
@@ -193,6 +199,15 @@ for (const [label, change] of Object.entries({
 })) test("refuses " + label + " before generated owner access", async t => {
   const f = await fixture(t), r = f.request(), input = copy(f.bindingInput); change(f, r, input);
   await assert.rejects(f.run(input, r)); assert.equal(f.calls.length, 0); assert.equal(f.writes.length, 0);
+});
+
+test("the signed digital tenant can veto ownership evidence before a generated read", async t => {
+  const f = await fixture(t), request = f.request(), get = CONFIG.get;
+  const scoped = { ...f.config.digitalCore, ownershipEvidence: { ...f.policy, enabled: false } };
+  CONFIG.get = (key, tenant) => key === "digitalCore" && tenant === request.tenant ? scoped : get(key, tenant);
+  await logger.runSensitiveOperation(request, () => assert.rejects(owner.query(request, f.bindingInput)));
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.writes.length, 0);
 });
 
 test("privacy flag and copied private request cannot admit a read", async t => {
@@ -281,6 +296,14 @@ test("refund query reads persisted pending evidence without granting approval or
 
 test("foreign generated row, failed envelope and authorization drift refuse before success", async t => {
   const f = await fixture(t), original = SERVICE.DefaultStoreService.get;
+  const readStore = SERVICE.DefaultStoreService.get;
+  for (const refuse of [value => ({ ...value, code: "SUC_SAVE_00000" }), value => ({ ...value, failed: true }),
+      value => ({ ...value, data: value.result })]) {
+    SERVICE.DefaultStoreService.get = async input => refuse(await readStore(input));
+    await assert.rejects(f.run(f.bindingInput));
+    assert.equal(f.writes.length, 0);
+  }
+  SERVICE.DefaultStoreService.get = readStore;
   SERVICE.DefaultStoreService.get = async () => ({ code: "SUC_TEST", result: [{ ...copy(f.records.DefaultStoreService[0]), tenant: "foreign" }] });
   await assert.rejects(f.run());
   SERVICE.DefaultStoreService.get = async () => ({ code: "ERR_TEST", result: copy(f.records.DefaultStoreService) });
@@ -295,6 +318,30 @@ test("LISTING reads current exact Product pins without requiring an existing bin
     productCode: "product", variantCode: "variant", sku: "sku", storeCode: "circaMainStore", assetCode: "asset", locales: ["en"] });
   assert.deepEqual(result.retainedProducts, f.plan.evidence.retainedProducts); assert.equal(f.calls.filter(value => value.name === "DefaultProductPublicationPointerService").length, 2);
   assert.equal(f.writes.length, 0);
+});
+
+test("binding admission without switches requires adopted operation scope", async t => {
+  const f = await fixture(t);
+  delete f.policy.enabled;
+  delete f.policy.bindingAdmission.enabled;
+  let adopted = false;
+  const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+  SERVICE.DefaultRuntimeReceiverApprovalService = { ...approvals,
+    open: async (request, moduleName, scope, options) => {
+      assert.equal(options.requireAdopted, true);
+      if (!adopted) throw new Error("No adopted Digital scope");
+      return approvals.open(request, moduleName, scope);
+    },
+  };
+  await assert.rejects(f.run(f.admission, f.request(), "admitBinding"));
+  assert.equal(f.writes.length, 0);
+  adopted = true;
+  f.records.DefaultDigitalProductBindingService = [];
+  const result = await f.run(f.admission, f.request(), "admitBinding");
+  assert.equal(result.state, "BINDING_ADMITTED");
+  f.policy.bindingAdmission.enabled = false;
+  await assert.rejects(f.run(f.admission, f.request(), "admitBinding"));
+  assert.equal(f.writes.length, 1);
 });
 
 test("binding admission persists insert-only exact domain-reviewed model, replays and recovers lost response", async t => {
@@ -314,6 +361,9 @@ test("outgoing listing and all sale/refund phases retain default runtime authori
   const sale = require(path.join(root, "nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteDigitalSaleService"));
   const saleController = require(path.join(root, "nodics.accelerators/modules/waste/modules/eWaste/src/controller/defaultEWasteDigitalSaleController"));
   const listingController = require(path.join(root, "nodics.accelerators/modules/waste/modules/eWaste/src/controller/defaultEWasteDigitalListingController"));
+  const approvals = require(path.join(root, "nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService"));
+  const wasteModule = path.join(root, "nodics.accelerators/modules/waste/modules/eWaste");
+  const rawSchema = require(path.join(wasteModule, "src/schemas/schemas")).eWaste;
   const runtimeScope = { projectCode: "circa", environmentCode: "circaLocal", serverCode: "commerceServer", instanceCode: "commerce-instance",
     modules: ["eWaste"], permissions: ["waste.asset.sale.transfer", "waste.asset.marketplace.project"] };
   SERVICE.DefaultDeploymentModuleOwnershipService.runtimePlacements = () => [runtimeScope];
@@ -325,27 +375,63 @@ test("outgoing listing and all sale/refund phases retain default runtime authori
     "x-nodics-server": "commerceServer", "x-nodics-runtime-instance": "commerce-instance", "x-nodics-modules": "eWaste" } });
   claims.tokenType = "service";
   const before = copy(claims), calls = [];
-  f.config.eWaste = { marketplace: { digitalOwnership: { allowedServicePrincipals: [claims.serviceId], businessCallers: [{
-    tenant: claims.tenant, principalEnterpriseCode: claims.entCode, enterpriseCode: "GREENPERKS_ONLINE", serviceId: claims.serviceId,
-    ...claims.runtimeScope, permissions: runtimeScope.permissions,
-  }] } } };
+  f.config.eWaste = require(path.join(wasteModule, "config/properties")).eWaste;
+  Object.assign(NODICS, {
+    getEnvironmentName: () => runtimeScope.projectCode,
+    getServerName: () => "wasteServer",
+    getModule: name => name === "eWaste" ? { rawSchema } : undefined,
+  });
+  const moduleService = SERVICE.DefaultModuleService;
+  const local = moduleService.isLocalModuleActive;
+  moduleService.isLocalModuleActive = name => name === "eWaste" || local.call(moduleService, name);
+  const rows = new Map(), approvalReads = [];
+  SERVICE.DefaultEWasteRuntimeReceiverApprovalService = { get: async command => {
+    assert.equal(approvals.guardRead(command), true);
+    const row = rows.get(command.query.code);
+    const result = row?.tenant === command.tenant && row.tenant === command.query.tenant ? [copy(row)] : [];
+    approvalReads.push(command.query.code);
+    return { code: "SUC_FIND_00000", result, count: result.length };
+  } };
+  const adoptionSource = { moduleName: "fixture", releaseCode: "fixture:wasteApproval", version: "0.0.1", checksum: hash };
+  const retain = (scopeCode, entries) => {
+    const { code, tenant, receiver } = approvals.scope(claims.tenant, "eWaste", scopeCode);
+    rows.set(code, { code, tenant, receiver, scopeCode, entries, digest: approvals.digest(entries),
+      active: true, status: "APPROVED", adoptedBy: "operator", adoptionSource });
+    return code;
+  };
+  const principalCode = retain("digitalOwnershipServicePrincipals", [claims.serviceId]);
+  const delegatedCode = retain("digitalOwnership", [{
+    tenant: claims.tenant, principalEnterpriseCode: claims.entCode, enterpriseCode: "GREENPERKS_ONLINE",
+    serviceId: claims.serviceId, ...claims.runtimeScope, permissions: runtimeScope.permissions,
+  }]);
+  const digitalApprovals = SERVICE.DefaultRuntimeReceiverApprovalService;
+  SERVICE.DefaultRuntimeReceiverApprovalService = {
+    open: (request, ownerName, scope, options) => (ownerName === "eWaste" ? approvals : digitalApprovals)
+      .open(request, ownerName, scope, options),
+    assertCurrent: (proof, request, ownerName, scope) => (ownerName === "eWaste" ? approvals : digitalApprovals)
+      .assertCurrent(proof, request, ownerName, scope),
+  };
   f.config.digitalCore.digitalOwnership = { ...require("../config/properties").digitalCore.digitalOwnership,
     enabled: true, qualified: true, owner: { moduleName: "eWaste", connectionName: "waste",
     targetAuthority: { server: "wasteServer", publication: "OPERATIONAL" }, apiPrefix: "/internal/digital-sales" } };
   SERVICE.DefaultSecuredRequestPipelineService = pipeline;
   // Transport and domain dispatch are isolated; actual Profile claims, private provenance and eWaste admission execute.
   SERVICE.DefaultEWasteDigitalSaleService = { invoke: async (input, phase) => {
-    const admitted = sale.authority(input, "waste.asset.sale.transfer"); sale.recheckAuthority(admitted);
+    const admitted = await sale.authority(input, "waste.asset.sale.transfer");
+    await sale.recheckAuthority(admitted);
     assert.equal(admitted.enterpriseCode, "GREENPERKS_ONLINE"); assert.equal(admitted.authData.entCode, "default");
     return { phase, enterpriseCode: admitted.enterpriseCode };
   } };
   SERVICE.DefaultEWasteDigitalListingService = { plan: async input => {
-    const admitted = sale.authority(input, "waste.asset.marketplace.project"); sale.recheckAuthority(admitted);
+    const admitted = await sale.authority(input, "waste.asset.marketplace.project");
+    await sale.recheckAuthority(admitted);
     assert.deepEqual(admitted.payload, f.selectors);
     return copy(f.plan);
   } };
   SERVICE.DefaultModuleService.invokeModule = async options => {
     calls.push(copy(options));
+    assert.deepEqual(options.secureTransport, { required: true });
+    assert.equal(options.followRedirects, false);
     assert.equal(options.header?.["X-Enterprise-Code"], undefined); assert.equal(options.header?.["x-enterprise-code"], undefined);
     assert.equal(options.header?.Authorization, undefined); assert.equal(options.authToken, undefined);
     assert.deepEqual(options.request, { tenant: "default" }); assert.equal(options.requestBody.enterpriseCode, "GREENPERKS_ONLINE");
@@ -368,8 +454,19 @@ test("outgoing listing and all sale/refund phases retain default runtime authori
   f.records.DefaultDigitalProductBindingService = [];
   assert.equal((await f.run(f.admission, f.request(), "admitBinding")).state, "BINDING_ADMITTED");
   assert.equal(calls.length, count + 1); assert.deepEqual(claims, before); assert.deepEqual(claims.userGroups, []);
-  f.config.eWaste.marketplace.digitalOwnership.businessCallers = [];
-  await assert.rejects(ownership.remote(request, "reserve", payload), /authority is unavailable/);
+  const revoke = code => Object.assign(rows.get(code), {
+    status: "REVOKED", active: false, revokedBy: "operator", revocationSource: adoptionSource,
+  });
+  const originalDelegation = copy(rows.get(delegatedCode));
+  revoke(delegatedCode);
+  const beforeDelegatedRefusal = approvalReads.length;
+  await assert.rejects(ownership.remote(request, "reserve", payload), { code: "ERR_EWASTE_SALE_DIAGNOSTIC_041" });
+  assert.deepEqual(approvalReads.slice(beforeDelegatedRefusal), [principalCode, delegatedCode]);
+  rows.set(delegatedCode, originalDelegation);
+  revoke(principalCode);
+  const beforePrincipalRefusal = approvalReads.length;
+  await assert.rejects(ownership.remote(request, "reserve", payload), { code: "ERR_EWASTE_SALE_DIAGNOSTIC_041" });
+  assert.deepEqual(approvalReads.slice(beforePrincipalRefusal), [principalCode]);
 });
 
 for (const alias of ["enterpriseCode", "entCode", "header"]) test("binding admission rechecks original principal " + alias + " after domain await", async t => {
@@ -438,6 +535,80 @@ test("binding admission preserves canonical exact target server/publication sele
   }
 });
 
+test("qualified Digital ownership and binding reuse an exact discovered peer without changing signed admission", async t => {
+  const f = await fixture(t);
+  f.records.DefaultDigitalProductBindingService = [];
+  const ownership = require("../src/service/defaultDigitalCommerceOwnershipService");
+  const authority = { publication: "OPERATIONAL" };
+  f.config.digitalCore.digitalOwnership = { enabled: true, qualified: true, timeoutMilliseconds: 15000,
+    owner: { moduleName: "eWaste", connectionName: null, targetAuthority: authority, apiPrefix: "/internal/digital-sales" } };
+  f.policy.bindingAdmission.connectionName = null;
+  f.policy.bindingAdmission.targetAuthority = authority;
+  let peer = { connectionName: "relocatedWaste", server: "relocatedWasteRuntime" };
+  SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver = (moduleName, selected) => {
+    assert.equal(moduleName, "eWaste");
+    assert.deepEqual(selected, authority);
+    return peer;
+  };
+  assert.equal(ownership.settings().owner.connectionName, "relocatedWaste");
+  let relocateOnResponse = false;
+  SERVICE.DefaultModuleService.invokeModule = async call => {
+    f.remote.push(call);
+    assert.equal(call.connectionName, "relocatedWaste");
+    assert.deepEqual(call.targetAuthority, { ...authority, server: "relocatedWasteRuntime" });
+    assert.deepEqual(call.secureTransport, { required: true });
+    assert.equal(call.followRedirects, false);
+    assert.equal(call.requestBody.enterpriseCode, f.admission.enterpriseCode);
+    if (relocateOnResponse) peer = { connectionName: "replacementWaste", server: "replacementWasteRuntime" };
+    return { data: copy(f.plan) };
+  };
+  assert.equal((await f.run(f.admission, f.request(), "admitBinding")).state, "BINDING_ADMITTED");
+  peer = undefined;
+  assert.throws(() => ownership.settings(), /not qualified/);
+  await assert.rejects(f.run(f.admission, f.request(), "admitBinding"), { code: "ERR_DIGITAL_OWNERSHIP_EVIDENCE" });
+  assert.equal(f.remote.length, 1);
+  peer = { connectionName: "relocatedWaste", server: "relocatedWasteRuntime" };
+  relocateOnResponse = true;
+  f.records.DefaultDigitalProductBindingService = [];
+  const priorWrites = f.writes.length;
+  await assert.rejects(f.run(f.admission, f.request(), "admitBinding"), { code: "ERR_DIGITAL_OWNERSHIP_EVIDENCE" });
+  assert.equal(f.writes.length, priorWrites);
+});
+
+test("ownership uses the admitted Digital tenant before transport and rechecks its qualification before returning", async t => {
+  const f = await fixture(t);
+  const owner = require("../src/service/defaultDigitalCommerceOwnershipService");
+  const request = { tenant: "dedicated", enterpriseCode: "buyer" };
+  const selected = { enabled: true, qualified: true, timeoutMilliseconds: 1000,
+    owner: { moduleName: "eWaste", connectionName: "originalWaste", targetAuthority: { publication: "OPERATIONAL" },
+      apiPrefix: "/internal/digital-sales" } };
+  let policy = { ...selected, enabled: false }, calls = 0;
+  const originalGet = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === "digitalCore" ? { digitalOwnership: tenant === request.tenant ? policy : selected } : originalGet(key, tenant);
+  const operation = () => owner.remote(request, "refund-preview", { idempotencyKey: "original" });
+  SERVICE.DefaultModuleService.invokeModule = async options => {
+    calls++;
+    assert.equal(options.tenant, "dedicated");
+    assert.equal(options.connectionName, "originalWaste");
+    return { data: { receipt: "original" } };
+  };
+  await assert.rejects(operation(), /not qualified/);
+  assert.equal(calls, 0);
+  policy = structuredClone(selected);
+  assert.equal((await operation()).receipt, "original");
+  SERVICE.DefaultModuleService.invokeModule = async () => { policy.enabled = false; return { data: { receipt: "original" } }; };
+  await assert.rejects(operation(), /not qualified/);
+  policy = structuredClone(selected);
+  for (const response of [
+    { data: { failed: true, result: { receipt: "original" } } },
+    { data: { receipt: "original" }, result: { receipt: "different" } },
+    Array.from({ length: 6 }).reduce(inner => ({ data: inner }), { receipt: "original", acknowledged: false }),
+  ]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => response;
+    await assert.rejects(operation(), /owner failed/);
+  }
+});
+
 test("current eWaste consumer selectors and fixed transport interoperate with actual protected Commerce owner", async t => {
   const f = await fixture(t);
   const sale = require(path.join(root, "nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteDigitalSaleService"));
@@ -451,6 +622,12 @@ test("current eWaste consumer selectors and fixed transport interoperate with ac
   const r = { tenant: "default", enterpriseCode: "GREENPERKS_ONLINE", settings: { targets: { commerce: "COMMERCE" } }, payload: { idempotencyKey: "checkout" } };
   const result = await sale.purchaseEvidence(r, event);
   assert.equal(result.orders[0].ownerId, "circa-customer"); assert.equal(result.entries[0].code, "order:original|entry");
+  for (const response of [{ data: result, result }, { failed: true, result },
+      Array.from({ length: 6 }).reduce(inner => ({ data: inner }), { ...result, success: false }),
+      { count: 2, result: [result] }]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => response;
+    await assert.rejects(sale.purchaseEvidence(r, event), /owner response failed|truncated/);
+  }
   assert.equal(f.writes.length, 0);
 });
 

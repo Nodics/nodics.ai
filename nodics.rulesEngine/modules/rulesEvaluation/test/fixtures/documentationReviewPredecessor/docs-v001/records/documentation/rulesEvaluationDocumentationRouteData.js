@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module rulesEvaluation/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/rulesEvaluationDocumentationRouteData
+ * @description Preserves the canonical CMS route and page relationships used by the archived content pack.
+ * @owner rulesEvaluation
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsRouterulesDeterministicEvaluation": {

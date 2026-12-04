@@ -14,9 +14,11 @@
 
 /**
  * @module copilotCapability/test/copilotOrderNotificationInspection
- * @description Verifies fixed Digital Core notification reads, actor-bound admission, minimized output, provider exclusion and post-read drift refusal.
+ * @description Verifies fixed Digital Core notification reads, actor-bound admission, minimized output,
+ *   provider exclusion and post-read drift refusal.
  * @layer test
  * @owner copilotCapability
+ * @override Extend the copilotCapability test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -51,7 +53,7 @@ function fixture(t) {
   Object.assign(configuration.capability.orderNotificationInspection, {
     enabled: true,
     connectionName: "commerce",
-    targetAuthority: { runtimeRole: "COMMERCE" },
+    targetAuthority: { publication: "OPERATIONAL", server: "selected-owner" },
     scopes: [
       {
         tenant: "default",
@@ -122,6 +124,7 @@ function fixture(t) {
       hasPermission: (context, grant) => context.permissions.includes(grant),
     },
     DefaultModuleService: {
+      ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
       invokeModule: async (input) => {
         f.calls.push(input);
         return f.response;

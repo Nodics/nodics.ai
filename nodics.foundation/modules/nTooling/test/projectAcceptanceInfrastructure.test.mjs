@@ -8,6 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+/**
+ * @module nTooling/test/projectAcceptanceInfrastructure.test
+ * @description Covers the scenarios “maintenance port probes reject timeout and indeterminate errors” and “response parsing retains empty, falsey, envelope and error policies”.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
@@ -53,13 +60,12 @@ test("response parsing retains empty, falsey, envelope and error policies", asyn
   assert.equal(await parse('{"data":false,"result":7}', {
     unwrap: body => body?.result || body?.data || body,
   }), 7);
-  await assert.rejects(parse("bad"), SyntaxError);
-  await assert.rejects(parse("bad", {
-    malformed: (response, text) => `invalid ${response.status}: ${text}`,
-  }, 503), { message: "invalid 503: bad" });
-  await assert.rejects(parse('{"error":"denied"}', { errorLimit: 5 }, 403),
-    { message: '/probe returned HTTP 403: {"err' });
-  await assert.rejects(parse("false", {}, 403), { message: "/probe returned HTTP 403: false" });
+  await assert.rejects(parse("bad"), { message: 'Acceptance receiver returned invalid JSON' });
+  await assert.rejects(parse("private diagnostic", {}, 503), { message: 'Acceptance request returned HTTP 503' });
+  await assert.rejects(parse('{"error":"private diagnostic"}', {}, 403), { message: 'Acceptance request returned HTTP 403' });
+  await assert.rejects(parse('{"code":"ERR_AUTH_00001","responseCode":"403","message":"private diagnostic"}', {}, 403),
+    { message: 'Acceptance request returned HTTP 403 (ERR_AUTH_00001)', code: 'ERR_AUTH_00001' });
+  await assert.rejects(parse("false", {}, 403), { message: 'Acceptance request returned HTTP 403' });
 });
 
 test("employee auth preserves supplied-token bypass, route order and request context", async () => {
@@ -166,6 +172,7 @@ test("media upload retains bytes, multipart fields, caller context and raw respo
         called += 1;
         assert.equal(url, "https://media.invalid/upload");
         assert.equal(options.method, "POST");
+        assert.equal(options.redirect, "error");
         assert.equal(options.headers["Content-Type"], undefined);
         assert.equal(options.headers.Authorization, "Bearer fixture");
         const file = options.body.get("file");
@@ -187,6 +194,24 @@ test("media upload retains bytes, multipart fields, caller context and raw respo
       assetFilesRoot: root, asset: { fileName: "missing" },
       fetchImpl: () => assert.fail("missing asset must not upload"),
     }), /Asset file is missing:/);
+    const isolated = path.join(root, "owned");
+    await fs.mkdir(isolated);
+    await fs.symlink(path.join(root, "asset.PNG"), path.join(isolated, "link"));
+    for (const name of ["../asset.PNG", "link"]) {
+      await assert.rejects(uploadAcceptanceMedia({
+        assetFilesRoot: isolated, asset: { fileName: name },
+        fetchImpl: () => assert.fail("unowned content must not reach transport"),
+      }), /relative to its owner|inside its owning module/);
+    }
+    const reviewed = Buffer.from([9]);
+    const reviewedResponse = await uploadAcceptanceMedia({
+      url: "/reviewed", assetFilesRoot: isolated, asset: { ...asset, fileName: "selected.PNG" }, buffer: reviewed,
+      fetchImpl: async (_url, options) => {
+        assert.deepEqual(Buffer.from(await options.body.get("file").arrayBuffer()), reviewed);
+        return response;
+      },
+    });
+    assert.equal(reviewedResponse, response);
     assert.equal(acceptanceMediaMimeType("a.JPEG"), "image/jpeg");
     assert.equal(acceptanceMediaMimeType("a.webp"), "image/webp");
     assert.equal(acceptanceMediaMimeType("a.svg"), "image/svg+xml");
@@ -194,4 +219,58 @@ test("media upload retains bytes, multipart fields, caller context and raw respo
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+test('neutral scenario orchestration preflights every selected operation and executes shared commands once without replay', async () => {
+  const owner = await import('../src/service/project/defaultProjectAcceptanceService.mjs');
+  const selection = { label: 'Partner', ownerLabel: 'Partner', reportLabel: 'Partner acceptance', environment: 'isolated', operationNamespace: 'partner',
+    scenarios: { first: { operations: ['one'] }, second: { operations: ['one', 'two'] } },
+    operations: { one: { owner: 'ownerA', command: 'acceptance:a' }, two: { owner: 'ownerB', command: 'acceptance:b', dependsOn: ['one'] } } };
+  const parsed = owner.parseAcceptanceScenarioArguments(['--execute', '--run-id=example', '--approve=one', '--approve=two'], selection);
+  const calls = [];
+  const report = await owner.runAcceptanceScenarios(parsed, selection, { roots: { projectRoot: '/fixture', frameworkRoot: '/framework' },
+    executeOperation: async operation => { calls.push(operation.command); return { exitCode: 0, stdout: 'token=private' }; } });
+  assert.deepEqual(calls, ['acceptance:a', 'acceptance:b']); assert.equal(report.summary.PASS, 2); assert(!JSON.stringify(report).includes('private'));
+  const denied = await owner.runAcceptanceScenarios({ ...parsed, approvals: ['one'] }, selection,
+    { roots: { projectRoot: '/fixture', frameworkRoot: '/framework' }, executeOperation: () => assert.fail('preflight denial must prevent all related mutations') });
+  assert.equal(denied.summary.BLOCKED, 2);
+});
+
+test('restart acceptance uses canonical bounded readiness and propagates start failure without retries', async () => {
+  const { restartAcceptanceTopology } = await import('../src/service/project/defaultProjectAcceptanceService.mjs');
+  const calls = []; const context = { projectRoot: '/fixture', environment: {}, limits: { restartTimeoutMs: 20, readinessIntervalMs: 1, maxEvidenceBytes: 1024 } };
+  const dependencies = { topology: {}, assertReady: async () => { calls.push('ready'); return [{}]; },
+    stop: async () => calls.push('stop'), start: async () => { calls.push('start'); return 123; } };
+  assert.deepEqual(await restartAcceptanceTopology(['api'], context, dependencies), { supervisorPid: 123 });
+  assert.deepEqual(calls, ['ready', 'stop', 'start', 'ready']);
+  await assert.rejects(restartAcceptanceTopology(['api'], context, { ...dependencies, start: async () => { throw new Error('start rejected'); } }), /start rejected/);
+});
+
+test('qualified write-recovery can restart an unhealthy owner while ordinary restart still requires initial readiness', async () => {
+  const { restartAcceptanceTopology } = await import('../src/service/project/defaultProjectAcceptanceService.mjs');
+  let started = false; const calls = [];
+  const context = { projectRoot: '/fixture', environment: {}, limits: { restartTimeoutMs: 20, readinessIntervalMs: 1, maxEvidenceBytes: 1024 } };
+  const dependencies = { topology: {}, assertReady: async () => { if (!started) throw new Error('injected unavailable owner'); return [{}]; },
+    stop: async () => calls.push('stop'), start: async () => { calls.push('start'); started = true; return 123; } };
+  await assert.rejects(restartAcceptanceTopology(['api'], context, dependencies), /injected unavailable owner/);
+  assert.deepEqual(calls, []);
+  await restartAcceptanceTopology(['api'], { ...context, requireReadyBeforeStop: false }, dependencies);
+  assert.deepEqual(calls, ['stop', 'start']);
+});
+
+test('command acceptance unwraps only confirmed owner evidence and binds refusal codes to the command', async () => {
+  const { unwrapAcceptanceOwnerData, parseAcceptanceResponse } = await import('../src/service/project/defaultProjectAcceptanceService.mjs');
+  const options = { prefix: 'COUPON_OWNER_RESPONSE' }, payload = { code:'ORIGINAL', verified:true };
+  for (const failure of [{acknowledged:false}, {failed:true}, {success:false}, {error:true}, {errors:['private']}, {errors:{}}]) {
+    for (const body of [{ data:{...payload,...failure} }, {...failure,result:payload}]) {
+      await assert.rejects(parseAcceptanceResponse(new Response(JSON.stringify(body)), {
+        unwrap: value => unwrapAcceptanceOwnerData(value, options),
+      }), { code:'COUPON_OWNER_RESPONSE_REFUSED', message:'COUPON_OWNER_RESPONSE_REFUSED' });
+    }
+  }
+  assert.throws(() => unwrapAcceptanceOwnerData({ data:payload, result:payload }, options), {code:'COUPON_OWNER_RESPONSE_AMBIGUOUS'});
+  assert.throws(() => unwrapAcceptanceOwnerData(Array.from({length:8}).reduce(value=>({data:value}),payload)), {code:'OWNER_RESPONSE_DEPTH'});
+  assert.throws(() => unwrapAcceptanceOwnerData({data:[payload]}), {code:'OWNER_RESPONSE_REFUSED'});
+  assert.deepEqual(unwrapAcceptanceOwnerData({data:[payload]}, {allowArray:true}), [payload]);
+  assert.deepEqual(unwrapAcceptanceOwnerData({data:{result:payload},errors:[]}),payload);
 });

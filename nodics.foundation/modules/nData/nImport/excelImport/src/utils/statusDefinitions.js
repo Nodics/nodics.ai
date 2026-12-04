@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/excelImport/src/utils/statusDefinitions.js
- * @description Provides shared excelImport status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for excelImport status definitions. This file contributes no entries.
+ * @layer config
  * @owner excelImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

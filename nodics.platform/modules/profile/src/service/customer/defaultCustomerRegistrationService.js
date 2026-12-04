@@ -9,6 +9,9 @@
 
  */
 
+
+const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+
 /**
  * @module nodics.platform/modules/profile/src/service/customer/defaultCustomerRegistrationService
  * @description Implements profile default customer registration service business behavior and extension logic.
@@ -16,13 +19,15 @@
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { isDeepStrictEqual } = require("node:util");
+
 const participationWrites = new WeakSet();
 const importPlacementRequests = new WeakMap();
 module.exports = {
-  /** Reads default-off browser signup policy and validates the existing distributed limiter bounds. @returns {Object} Validated owner policy; no caller can choose enablement. */
+  /** Validates the Profile-owned browser signup limiter bounds. @returns {Object} Validated owner policy; no caller can choose enablement. */
   browserFormPolicy: function () {
     const policy = CONFIG.get("profileCustomerRegistrationForm")?.browser;
-    if (policy?.enabled !== true ||
+    if (!policy ||
         ["request", "identity"].some((key) => {
           const rate = policy.rates?.[key];
           return !Number.isSafeInteger(rate?.limit) || rate.limit < 1 ||
@@ -57,12 +62,20 @@ module.exports = {
       });
     };
     await rate("request", [ip]);
+    const origin = request.httpRequest?.headers?.origin;
+    const admissionOwner = SERVICE.DefaultCustomerBrowserSignupAdmissionService;
+    if (typeof admissionOwner?.resolve !== "function")
+      throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
+    const admission = await admissionOwner.resolve(tenant, enterpriseCode, origin);
+    if (!(admission ? admission.active === true : policy.enabled === true))
+      throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
     const model = this.formModel(request.httpRequest?.body || {});
     await rate("identity", [model.loginId]);
     await this.readActiveRegistrationPlacement(tenant, enterpriseCode);
     // Recheck admission after awaited owner reads before entering the normal pipeline.
-    if (JSON.stringify(this.browserFormPolicy()) !== JSON.stringify(policy) ||
-        CONFIG.get("defaultTenant") !== tenant || CONFIG.get("defaultEnterprise") !== enterpriseCode)
+    const current = await admissionOwner.resolve(tenant, enterpriseCode, origin);
+    if (!isDeepStrictEqual(this.browserFormPolicy(), policy) || !isDeepStrictEqual(current, admission) ||
+        request.httpRequest?.headers?.origin !== origin || CONFIG.get("defaultTenant") !== tenant || CONFIG.get("defaultEnterprise") !== enterpriseCode)
       throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
     sessions.validateOrigin(browserRequest, sessions.config(browserRequest));
     await FACADE.DefaultCustomerFacade.signUp({
@@ -682,9 +695,7 @@ module.exports = {
       session?.type !== "Customer" ||
       session.principalType !== "customer" ||
       session.isSystem ||
-      []
-        .concat(session.userGroups || [], session.allUserGroupCodes || [])
-        .includes("serviceAccountUserGroup") ||
+      excludesHumanEligibilityByServiceGroup([].concat(session.userGroups || [], session.allUserGroupCodes || [])) ||
       typeof session.tenant !== "string" ||
       !/^[A-Za-z0-9._-]{1,128}$/.test(session.tenant) ||
       typeof session.loginId !== "string" ||
@@ -716,6 +727,7 @@ module.exports = {
       people[0].active !== true ||
       people[0].disabled === true ||
       people[0].registrationSuspended === true ||
+      excludesHumanEligibilityByServiceGroup(people[0].userGroups || []) ||
       people[0].authenticationIdentity ||
       people[0].customerParticipation ||
       !people[0]._id ||
@@ -772,6 +784,8 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_MEMBERSHIP_FORBIDDEN");
       current = { identity: anchor.identity, person: records[0] };
     }
+    if (excludesHumanEligibilityByServiceGroup(current.person.userGroups || []))
+      throw new CLASSES.NodicsError("ERR_PROFILE_MEMBERSHIP_FORBIDDEN");
     if ((current.person.authVersion || 1) !== (anchor.person.authVersion || 1))
       await this.validateNativeCustomerCredentialState(current);
     return current;
@@ -1066,7 +1080,7 @@ module.exports = {
     );
     let failure;
     try {
-      m.base().assertWrite(await this.participationWrite("save", command));
+      m.base().assertWrite(await this.participationWrite("save", command), "save");
     } catch (error) {
       failure = error;
     }
@@ -1531,6 +1545,7 @@ module.exports = {
     gate
       .then((kycDecision) => {
         const command = Object.assign({}, request, {
+          options: { ...request.options, insertOnly: true },
           authData:
             SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
         });

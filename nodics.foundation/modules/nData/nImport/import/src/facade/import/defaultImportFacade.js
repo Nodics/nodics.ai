@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/import/src/facade/import/defaultImportFacade
  * @description Coordinates facade-level delegation for nData default import facade operations.
  * @layer facade
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

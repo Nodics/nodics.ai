@@ -11,14 +11,16 @@
 
 const csv = require('csvtojson');
 const fs = require('fs');
-var sizeof = require('object-sizeof');
+const { pipeline } = require('node:stream/promises');
+const importRows = require('../../../../import/src/utils/utils');
+const csvDefaults = require('../../../config/properties').data;
 
 
 /**
  * @module nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService
  * @description Implements nData default csv file data process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner csvImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -87,13 +89,11 @@ module.exports = {
 
      */
 
-    processDataChunk: function (request, response, process) {
+    processDataChunk: async function (request, response, process) {
         this.LOG.debug('Starting processing data chunks');
-        this.handleFiles(request, response, [].concat(request.files), 0).then(success => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        try { await this.handleFiles(request, response, [].concat(request.files), 0); }
+        catch (error) { return process.error(request, response, error); }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -114,71 +114,16 @@ module.exports = {
 
      */
 
-    handleFiles: function (request, response, files, index) {
-        let _self = this;
-        let dataHandler = request.header.options.dataHandler;
-        return new Promise((resolve, reject) => {
-            if (files.length > 0) {
-                let file = files.shift();
-                let converter = csv(CONFIG.get('data').csvTypeParserOptions || {});
-                let dataChunk = [];
-                let readBytes = 0;
-                let version = 0;
-                let readStream = fs.createReadStream(file);
-                readStream.on('error', (error) => {
-                    reject(error);
-                });
-                converter.fromStream(readStream).on('data', (data) => {
-                    let strData = JSON.parse(data.toString(CONFIG.get('data').importDataConvertEncoding || 'utf8'));
-                    converter.pause();
-                    readBytes = readBytes + sizeof(strData);
-                    if (readBytes > CONFIG.get('data').readBufferSize && dataChunk.length > 0) {
-                        request.models = [].concat(dataChunk);
-                        if (SERVICE.DefaultImportDiagnosticsService) {
-                            SERVICE.DefaultImportDiagnosticsService.increment(request, 'recordsRead', request.models.length);
-                        }
-                        request.outputPath.version = index + '_' + version;
-                        SERVICE.DefaultPipelineService.start(dataHandler, request, {}).then(success => {
-                            dataChunk = [strData];
-                            readBytes = 0;
-                            version = version + 1;
-                            converter.resume();
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    } else {
-                        dataChunk.push(strData);
-                        converter.resume();
-                    }
-                }).on('end', (error) => {
-                    if (dataChunk.length > 0) {
-                        request.models = [].concat(dataChunk);
-                        if (SERVICE.DefaultImportDiagnosticsService) {
-                            SERVICE.DefaultImportDiagnosticsService.increment(request, 'recordsRead', request.models.length);
-                        }
-                        request.outputPath.version = index + '_' + version;
-                        SERVICE.DefaultPipelineService.start(dataHandler, request, {}).then(success => {
-                            _self.handleFiles(request, response, files, ++index).then(success => {
-                                resolve(true);
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    } else {
-                        _self.handleFiles(request, response, files, ++index).then(success => {
-                            resolve(true);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }
-                }).on('error', (error) => {
-                    reject(error);
-                });
-            } else {
-                resolve(true);
-            }
-        });
+    handleFiles: async function (request, response, files, index) {
+        const data = CONFIG.get('data', request.tenant) || {};
+        const options = { ...csvDefaults.csvTypeParserOptions, ...data.csvTypeParserOptions };
+        const encoding = data.importDataConvertEncoding === undefined ? csvDefaults.importDataConvertEncoding : data.importDataConvertEncoding;
+        if (typeof encoding !== 'string' || !Buffer.isEncoding(encoding)) throw new TypeError('Invalid CSV input encoding');
+        for (const file of files) {
+            const parser = csv(options, { objectMode: true });
+            const fileIndex = index++;
+            await pipeline(fs.createReadStream(file, { encoding }), parser,
+                rows => importRows.importParsedRows(request, fileIndex, rows));
+        }
     }
 };

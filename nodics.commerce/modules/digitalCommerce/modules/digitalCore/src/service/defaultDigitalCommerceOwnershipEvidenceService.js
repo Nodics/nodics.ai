@@ -11,6 +11,7 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const admissions = new WeakMap();
@@ -38,21 +39,29 @@ const owner = {
    */
   digest: function (value) { return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex"); },
   /** Admits only an explicitly approved scoped runtime, never a generic service group or request-selected owner. */
-  authorize: function (request, input) {
-    const policy = CONFIG.get("digitalCore")?.ownershipEvidence;
-    if (policy?.enabled !== true || (SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
+  authorize: async function (request, input) {
+    const policy = structuredClone(CONFIG.get("digitalCore", request.tenant)?.ownershipEvidence);
+    if (!policy || (policy.enabled !== undefined && policy.enabled !== true) ||
+        (SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
         SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(request) !== true) this.fail();
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "digitalCore");
     const permission = input?.kind === "ADMIT_BINDING" ? "commerce.product.publish" : "commerce.digital.own.read";
     if (auth !== request.authData || auth.principalType !== "service" || auth.isSystem ||
         !auth.permissions?.includes(permission) || !this.identifier(auth.tenant) || !this.identifier(auth.entCode) ||
         auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode ||
-        [request.tenantCode, auth.tenantCode, request.httpRequest?.headers?.tenant, request.httpRequest?.headers?.["x-tenant-code"]]
+        [request.tenant, request.tenantCode, auth.tenantCode, request.httpRequest?.headers?.tenant, request.httpRequest?.headers?.["x-tenant-code"]]
           .some(value => value !== undefined && value !== auth.tenant) ||
         !input || input.contractVersion !== 1 || !this.identifier(input.enterpriseCode) ||
         [request.enterpriseCode, request.entCode, request.httpRequest?.headers?.["x-enterprise-code"]]
           .some(value => value !== undefined && value !== auth.entCode)) this.fail();
-    const grants = (Array.isArray(policy.callers) ? policy.callers : []).filter(grant =>
+    const original = structuredClone(input);
+    const binding = input.kind === "ADMIT_BINDING", bindingEnabled = policy.bindingAdmission?.enabled;
+    if (binding && bindingEnabled !== undefined && bindingEnabled !== true) this.fail();
+    const approval = await SERVICE.DefaultRuntimeReceiverApprovalService.open(request, 'digitalCore', 'ownershipEvidence', {
+      requireAdopted: policy.enabled !== true || (binding && bindingEnabled !== true),
+    });
+    if (!isDeepStrictEqual(input, original) || !isDeepStrictEqual(CONFIG.get("digitalCore", auth.tenant)?.ownershipEvidence, policy)) this.fail();
+    const grants = approval.entries.filter(grant =>
       grant.tenant === auth.tenant && grant.principalEnterpriseCode === auth.entCode && grant.enterpriseCode === input.enterpriseCode &&
       grant.serviceId === auth.serviceId && Array.isArray(grant.kinds) && grant.kinds.includes(input.kind) &&
       ["projectCode", "environmentCode", "serverCode", "instanceCode", "assignmentCode"].every(key =>
@@ -60,36 +69,37 @@ const owner = {
       grant.instanceCode === auth.runtimeInstanceId && grant.environmentCode === NODICS.getSelectedEnvironmentName());
     if (grants.length !== 1) this.fail();
     const context = { tenant: auth.tenant, enterpriseCode: input.enterpriseCode, input: structuredClone(input) };
-    admissions.set(context, { auth: structuredClone(auth), request, policy: structuredClone(policy), input: structuredClone(input) });
+    admissions.set(context, { auth: structuredClone(auth), request, policy: structuredClone(policy), input: original, approval });
     return context;
   },
   /** Rejects copied contexts and mid-operation identity/deployment policy drift before every owner read/write. */
-  admitted: function (context) {
+  admitted: async function (context) {
     const proof = admissions.get(context);
+    if (!proof) this.fail();
+    await SERVICE.DefaultRuntimeReceiverApprovalService.assertCurrent(proof.approval);
     if (!proof || !isDeepStrictEqual(proof.request.authData, proof.auth) ||
         [proof.request.enterpriseCode, proof.request.entCode, proof.request.httpRequest?.headers?.["x-enterprise-code"]]
           .some(value => value !== undefined && value !== proof.auth.entCode) ||
-        !isDeepStrictEqual(CONFIG.get("digitalCore")?.ownershipEvidence, proof.policy) || !isDeepStrictEqual(context.input, proof.input) ||
+        [proof.request.tenant, proof.request.tenantCode, proof.request.httpRequest?.headers?.tenant, proof.request.httpRequest?.headers?.["x-tenant-code"]]
+          .some(value => value !== undefined && value !== proof.auth.tenant) ||
+        !isDeepStrictEqual(CONFIG.get("digitalCore", proof.auth.tenant)?.ownershipEvidence, proof.policy) || !isDeepStrictEqual(context.input, proof.input) ||
         (SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
         NODICS.getSelectedEnvironmentName() !== proof.auth.runtimeScope.environmentCode ||
         SERVICE.DefaultLoggerService.hasPrivateCaptureProtection(proof.request) !== true ||
-        context.tenant !== proof.auth.tenant || context.enterpriseCode !== context.input.enterpriseCode) this.fail();
+        context.tenant !== proof.auth.tenant || context.enterpriseCode !== context.input.enterpriseCode ||
+        (proof.bindingDestination && !isDeepStrictEqual(proof.bindingDestination, this.bindingDestination(proof.policy.bindingAdmission, proof.auth.tenant)))) this.fail();
     return proof;
   },
   /** Fixed generated reads use canonical persistence only after signed private admission; no auth mutation escapes this owner. */
   rows: async function (context, name, query, maximum = 1, requireCount = false) {
-    this.admitted(context);
+    await this.admitted(context);
     if (typeof SERVICE[name]?.get !== "function" || typeof SERVICE.DefaultIdentityGovernanceService?.getSystemAuthData !== "function") this.fail();
     const fixed = { ...query, tenant: context.tenant };
     const result = await SERVICE[name].get({ tenant: context.tenant,
-      authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(), query: fixed,
+      authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(), query: structuredClone(fixed),
       options: { recursive: false, skipItemCache: true }, searchOptions: { limit: maximum + 1, pageSize: maximum + 1, pageNumber: 1 } });
-    this.admitted(context);
-    if (!/^SUC_/.test(result?.code || "") || result.success === false || result.acknowledged === false || result.error ||
-        result.errors && (!Array.isArray(result.errors) || result.errors.length) || !Array.isArray(result.result) ||
-        result.result.length > maximum || requireCount && result.count !== result.result.length ||
-        [result.count, result.total, result.totalCount].some(value =>
-          value !== undefined && (!Number.isSafeInteger(value) || value !== result.result.length)) ||
+    await this.admitted(context);
+    if (!isCompleteGeneratedFind(result, maximum) || requireCount && result.count !== result.result.length ||
         result.result.some(row => !row || !this.identifier(row.code) || !Object.entries(fixed).every(([key, value]) => row[key] === value))) this.fail();
     return structuredClone(result.result);
   },
@@ -150,7 +160,7 @@ const owner = {
       retainedProducts.push({ locale, code: product.code, sourceHash: product.sourceHash, publicationVersion: product.publicationVersion });
     }
     const after = await this.pointer(context, productScope);
-    this.admitted(context);
+    await this.admitted(context);
     if (before.version !== after?.version || before.revision !== after.revision || !isDeepStrictEqual(after.scope, productScope)) this.fail();
     return { store, publication: before, products, retainedProducts };
   },
@@ -187,7 +197,7 @@ const owner = {
   },
   /** Returns scoped persisted evidence only; incomplete or pending rows never assert captured payment or approved refund. */
   query: async function (request, input) {
-    const context = this.authorize(request, input), p = context.input;
+    const context = await this.authorize(request, input), p = context.input;
     const common = ["bindingCode", "productCode", "sku", "storeCode", "locale"];
     const purchase = ["ownerId", "orderCode", "entryCode", "checkoutIdempotencyKey", "providerCode"];
     if (p.kind === "LISTING") {
@@ -247,12 +257,29 @@ const owner = {
       const transactions = transactionCode ? await this.rows(context, "DefaultPaymentTransactionService", { ...scope, code: transactionCode, orderCode: p.orderCode }) : [];
       Object.assign(result, { entitlement, refunds, cases, transactions });
     }
-    this.admitted(context);
+    await this.admitted(context);
     return result;
+  },
+  /** Selects the admitted domain's exact peer while preserving an intentional endpoint or authority pin. */
+  bindingDestination: function (owner, tenant) {
+    const authority = owner?.targetAuthority;
+    if ((owner?.enabled !== undefined && owner.enabled !== true) || !authority || typeof authority !== "object" || Array.isArray(authority) ||
+        authority.publication !== "OPERATIONAL" || Object.keys(authority).some(key => !["server", "publication", "environment"].includes(key)) ||
+        ["server", "environment"].some(key => authority[key] !== undefined && !this.identifier(authority[key])) ||
+        !this.identifier(owner.moduleName) || typeof owner.apiName !== "string" || !owner.apiName.startsWith("/internal/")) this.fail();
+    const related = CONFIG.get("digitalCore", tenant)?.digitalOwnership?.owner;
+    const override = owner.connectionName ?? (related?.moduleName === owner.moduleName ? related.connectionName : undefined);
+    const peer = override == null || authority.server === undefined
+      ? SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(owner.moduleName, authority, { connectionName: override })
+      : undefined;
+    const connectionName = override ?? peer?.connectionName;
+    const server = authority.server ?? peer?.server;
+    if (!this.identifier(connectionName) || ["default", "options"].includes(connectionName) || !this.identifier(server)) this.fail();
+    return { moduleName: owner.moduleName, apiName: owner.apiName, connectionName, targetAuthority: { ...authority, server } };
   },
   /** Admits one deterministic binding only from a freshly re-fetched configured domain plan and current Product pins. */
   admitBinding: async function (request, input) {
-    const context = this.authorize(request, input), p = context.input, policy = admissions.get(context).policy;
+    const context = await this.authorize(request, input), p = context.input, policy = admissions.get(context).policy;
     if (p.kind !== "ADMIT_BINDING" || Object.keys(p).sort().join() !== ["contractVersion", "kind", "enterpriseCode", "selectors", "reviewedPlanDigest"].sort().join() ||
         !/^[a-f0-9]{64}$/.test(p.reviewedPlanDigest || "") || !p.selectors || typeof p.selectors !== "object" || Array.isArray(p.selectors)) this.fail();
     const selectorNames = ["assetCode", "productCode", "variantCode", "sku", "storeCode", "transferPolicyCode", "rewardSettlementPolicyCode",
@@ -262,18 +289,12 @@ const owner = {
         !Number.isSafeInteger(p.selectors.expectedAssetRevision) || p.selectors.expectedAssetRevision < 0 ||
         !Array.isArray(p.selectors.locales) || !p.selectors.locales.length || p.selectors.locales.length > 20 ||
         p.selectors.locales.some(value => !this.identifier(value)) || new Set(p.selectors.locales).size !== p.selectors.locales.length) this.fail();
-    const owner = policy.bindingAdmission;
-    const authority = owner?.targetAuthority;
-    const exactAuthority = authority && typeof authority === "object" && !Array.isArray(authority) &&
-      this.identifier(authority.server) && authority.publication === "OPERATIONAL" &&
-      Object.keys(authority).every(key => ["server", "publication", "environment"].includes(key)) &&
-      (authority.environment === undefined || this.identifier(authority.environment));
-    if (owner?.enabled !== true || !exactAuthority || !["moduleName", "connectionName", "apiName"].every(key => typeof owner[key] === "string" && owner[key]) ||
-        !owner.apiName.startsWith("/internal/")) this.fail();
+    const owner = this.bindingDestination(policy.bindingAdmission, context.tenant);
+    admissions.get(context).bindingDestination = owner;
     let plan = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: owner.moduleName, connectionName: owner.connectionName,
       targetAuthority: owner.targetAuthority, apiName: owner.apiName, methodName: "POST", tenant: context.tenant,
       request: { tenant: context.tenant }, requestBody: { ...structuredClone(p.selectors), enterpriseCode: context.enterpriseCode },
-      timeoutMs: 15000, maxAttempts: 1 });
+      timeoutMs: 15000, maxAttempts: 1, followRedirects: false, secureTransport: { required: true } });
     for (let depth = 0; depth < 6 && plan; depth++) {
       if (plan.error || plan.success === false || plan.acknowledged === false || /^ERR_/.test(plan.code || "") ||
           plan.errors && (!Array.isArray(plan.errors) || plan.errors.length)) this.fail();
@@ -281,7 +302,7 @@ const owner = {
       else if (plan.result !== undefined) plan = plan.result;
       else break;
     }
-    this.admitted(context);
+    await this.admitted(context);
     const ref = plan?.providerReference;
     if (plan?.state !== "READ_ONLY_DOMAIN_LISTING_PLAN" || plan.planDigest !== p.reviewedPlanDigest || plan.expectedAssetRevision !== p.selectors.expectedAssetRevision ||
         plan.providerOwner !== "wasteCore" || plan.digitalDeliveryType !== "DIGITAL_OWNERSHIP" || plan.inventoryStrategy !== "DIGITAL_COMMERCE" ||
@@ -302,7 +323,7 @@ const owner = {
     const query = { tenant: context.tenant, enterpriseCode: context.enterpriseCode, productCode: model.productCode, variantCode: model.variantCode, sku: model.sku, status: "ACTIVE" };
     let rows = await this.rows(context, "DefaultDigitalProductBindingService", query);
     if (!rows.length) {
-      this.admitted(context);
+      await this.admitted(context);
       if (typeof SERVICE.DefaultDigitalProductBindingService.save !== "function") this.fail();
       try { await SERVICE.DefaultDigitalProductBindingService.save({ tenant: context.tenant,
         authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(), model, options: { insertOnly: true } }); } catch (_) { /* Only exact durable readback can resolve a lost response. */ }

@@ -21,11 +21,60 @@ const uuid = require('uuid');
 /**
  * @module nCommon/utils/utils
  * @description Shared utility contributions for identifiers, password hashing, recursive file discovery, trusted script evaluation, error normalization, and inherited user-group access resolution.
- * @layer utility
+ * @layer module
  * @owner nCommon
  * @override Later modules may merge additional utilities or override named functions through the layered utility loader. Security-sensitive replacements must preserve password hashing, error traceability, and recursive group behavior.
  */
 module.exports = {
+    /** Reads the item list from a registered definition cleanup using its original owning module and tenant. */
+    definitionChangeItems: function (request, expectedEvent, { interceptor } = {}) {
+        const event = request?.event;
+        const tenant = request?.tenant;
+        const owner = interceptor ? CONFIG.get('systemModuleName') :
+            SERVICE.DefaultValidatorService?.validatorChangeModel(request)?.moduleName;
+        if (!tenant || !owner || (interceptor && tenant !== CONFIG.get('defaultTenant')) ||
+            event?.tenant !== tenant || (request.authData?.tenant !== undefined && request.authData.tenant !== tenant) ||
+            event.event !== expectedEvent || event.sourceName !== owner || event.target !== owner ||
+            !Array.isArray(event.data) || !event.data.length ||
+            event.data.some(item => typeof item !== 'string' || !item.trim())) {
+            throw new CLASSES.NodicsError('ERR_EVNT_00000', 'Invalid definition cache notification');
+        }
+        return event.data;
+    },
+
+    /**
+     * Places selected members of an ordered list at one-based positions. Distinct
+     * in-range positions stay fixed. Ties and out-of-range positions preserve
+     * the original stable, sequential insertion behavior.
+     * @param {Array} items Ordered items.
+     * @param {Array<{key: *, position: number}>} placements Requested positions.
+     * @param {Function} keyOf Reads an item's identity.
+     * @returns {Array} A reordered copy.
+     */
+    placeAtPositions: function (items, placements, keyOf) {
+        const result = items.slice();
+        const moves = placements.slice().sort((left, right) => left.position - right.position);
+        const detached = new Map();
+        const fixed = moves.every(({ position }) => Number.isSafeInteger(position) && position >= 1 && position <= items.length)
+            && new Set(moves.map(move => move.key)).size === moves.length
+            && new Set(moves.map(move => move.position)).size === moves.length;
+
+        function take(key) {
+            const index = result.findIndex(item => keyOf(item) === key);
+            return index < 0 ? undefined : result.splice(index, 1)[0];
+        }
+
+        if (fixed) {
+            // Detach all moving items before inserting any, so later moves cannot shift an earlier placement.
+            for (const { key } of moves) detached.set(key, take(key));
+        }
+        for (const { key, position } of moves) {
+            const item = fixed ? detached.get(key) : take(key);
+            if (item !== undefined) result.splice(Math.max(0, position - 1), 0, item);
+        }
+        return result;
+    },
+
     /**
      * Generates a random UUID v4 identifier.
      * @returns {string} Unique identifier.
@@ -35,12 +84,17 @@ module.exports = {
     },
 
     /**
-     * generates random string of characters i.e salt
-     * @function
-     * @param {number} length - Length of the random string.
+     * Generates a bcrypt salt using the owner's configured cost or an explicit request.
+     * @param {number} [rounds] Bcrypt work factor.
+     * @returns {string} Random salt carrying that work factor.
      */
-    generateSalt: function (length) {
-        return bcrypt.genSaltSync(length || CONFIG.get('encryptSaltLength') || 10);
+    generateSalt: function (rounds) {
+        const selected = rounds ?? global.CONFIG?.get('encryptSaltLength');
+        const cost = selected === undefined ? require('../../config/properties').encryptSaltLength : selected;
+        if (!Number.isInteger(cost) || cost < 4 || cost > 31) {
+            throw new RangeError('Bcrypt work factor must be an integer from 4 through 31');
+        }
+        return bcrypt.genSaltSync(cost);
     },
 
     /**
@@ -51,22 +105,13 @@ module.exports = {
     },
 
     /**
-     * hash password with sha512.
+     * Hashes a password with bcrypt and its stored or freshly generated salt.
      * @function
      * @param {string} value - List of required fields.
      * @param {string} salt - Data to be validated.
      */
-    generatePasswordHash: function (value, salt) {
-        return new Promise((resolve, reject) => {
-            try {
-                salt = salt || UTILS.generateSalt();
-                bcrypt.hash(value, salt).then(function (hash) {
-                    resolve(hash);
-                });
-            } catch (err) {
-                reject(err);
-            }
-        });
+    generatePasswordHash: async function (value, salt) {
+        return bcrypt.hash(value, salt || UTILS.generateSalt());
     },
 
     /**
@@ -74,14 +119,8 @@ module.exports = {
      * @param {string} password Plain-text password.
      * @returns {Promise<string>} Password hash.
      */
-    encryptPassword: function (password) {
-        return new Promise((resolve, reject) => {
-            UTILS.generatePasswordHash(password).then(hash => {
-                resolve(hash);
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    encryptPassword: async function (password) {
+        return UTILS.generatePasswordHash(password);
     },
 
     /**
@@ -90,16 +129,8 @@ module.exports = {
      * @param {string} hash Existing bcrypt hash.
      * @returns {Promise<boolean>} Whether the value matches.
      */
-    compareHash: function (value, hash) {
-        return new Promise((resolve, reject) => {
-            try {
-                bcrypt.compare(value, hash).then(function (match) {
-                    resolve(match);
-                });
-            } catch (err) {
-                reject(err);
-            }
-        });
+    compareHash: async function (value, hash) {
+        return bcrypt.compare(value, hash);
     },
 
     /**
@@ -124,6 +155,22 @@ module.exports = {
         }
     },
 
+    /** Visits regular source files in directory order without following a symbolic source or suffix. */
+    visitSourceFiles: function (directory, visit, finished, recursive = true) {
+        const root = fs.lstatSync(directory, { throwIfNoEntry: false });
+        if (!root) return;
+        if (!root.isDirectory()) throw new Error('Import source must be a regular directory');
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+            if (finished?.()) return;
+            const file = path.join(directory, entry.name);
+            if (entry.isDirectory()) {
+                if (recursive) this.visitSourceFiles(file, visit, finished);
+            }
+            else if (entry.isFile()) visit(entry.name, file);
+            else throw new Error('Import sources must be regular files or directories');
+        }
+    },
+
     /**
      * Recursively discovers import header files and optionally moves them to processing.
      * @param {string} filePath Directory to scan.
@@ -133,31 +180,14 @@ module.exports = {
      * @returns {void}
      */
     getHeaderFiles: function (filePath, fileList, limit, moveProcessing) {
-        let _self = this;
-        if (fs.existsSync(filePath)) {
-            let files = fs.readdirSync(filePath);
-            if (files) {
-                files.forEach(element => {
-                    let file = path.join(filePath, element);
-                    if (fs.statSync(file).isDirectory()) {
-                        _self.getHeaderFiles(file, fileList);
-                    } else {
-                        let name = element.substring(0, element.lastIndexOf("."));
-                        name = name.replace(/\./g, '');
-                        if (!UTILS.isBlank(name) && (name.endsWith('Header') || name.endsWith('Headers'))) {
-                            if (moveProcessing) {
-                                fileList[name] = SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file);
-                            } else {
-                                fileList[name] = file;
-                            }
-                            if (limit && limit > 0 && Object.keys(fileList).length >= limit) {
-                                return false;
-                            }
-                        }
-                    }
-                });
+        this.visitSourceFiles(filePath, (element, file) => {
+            const name = element.substring(0, element.lastIndexOf('.')).replace(/\./g, '');
+            if (name && (name.endsWith('Header') || name.endsWith('Headers'))) {
+                if (moveProcessing && Object.hasOwn(fileList, name))
+                    throw new Error('Duplicate header identity in the selected import sources');
+                fileList[name] = moveProcessing ? SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file) : file;
             }
-        }
+        }, () => limit > 0 && Object.keys(fileList).length >= limit);
     },
 
     /**
@@ -167,24 +197,12 @@ module.exports = {
      * @returns {void}
      */
     getDataFiles: function (filePath, fileList) {
-        let _self = this;
-        if (fs.existsSync(filePath)) {
-            let files = fs.readdirSync(filePath);
-            if (files) {
-                files.forEach(element => {
-                    let file = path.join(filePath, element);
-                    if (fs.statSync(file).isDirectory()) {
-                        _self.getDataFiles(file, fileList);
-                    } else {
-                        let name = element.split('.').shift();
-                        let extname = element.split('.').pop();
-                        if (!UTILS.isBlank(name) && !name.endsWith('Header') && !name.endsWith('Headers')) {
-                            fileList[name + '_' + extname] = file;
-                        }
-                    }
-                });
-            }
-        }
+        this.visitSourceFiles(filePath, (element, file) => {
+            const name = element.split('.').shift();
+            const extname = element.split('.').pop();
+            if (!UTILS.isBlank(name) && !name.endsWith('Header') && !name.endsWith('Headers'))
+                fileList[name + '_' + extname] = file;
+        });
     },
 
     /**
@@ -194,24 +212,10 @@ module.exports = {
      * @returns {void}
      */
     getAllFiles: function (filePath, fileList) {
-        let _self = this;
-        if (fs.existsSync(filePath)) {
-            let files = fs.readdirSync(filePath);
-            if (files) {
-                files.forEach(element => {
-                    let file = path.join(filePath, element);
-                    if (fs.statSync(file).isDirectory()) {
-                        _self.getAllFiles(file, fileList);
-                    } else {
-                        let name = element.substring(0, element.lastIndexOf("."));
-                        name = name.replace(/\./g, '');
-                        if (!UTILS.isBlank(name)) {
-                            fileList[name] = file;
-                        }
-                    }
-                });
-            }
-        }
+        this.visitSourceFiles(filePath, (element, file) => {
+            const name = element.substring(0, element.lastIndexOf('.')).replace(/\./g, '');
+            if (!UTILS.isBlank(name)) fileList[name] = file;
+        });
     },
 
     /**
@@ -245,14 +249,14 @@ module.exports = {
      * @returns {Object} Serializable error response including stack.
      */
     extractFromError: function (error, message, defaultCode) {
-        let errMsg = error.message || SERVICE.DefaultStatusService.get(defaultCode).message;
-        if (message) errMsg = errMsg + ' : ' + message;
-        errMsg = errMsg + ' : ' + error.message;
+        const status = SERVICE.DefaultStatusService.get(defaultCode);
+        const sourceMessage = error.message || status.message;
+        const combinedMessage = message && message !== sourceMessage ? sourceMessage + ' : ' + message : sourceMessage;
         return {
             code: defaultCode,
             name: error.name,
-            responseCode: SERVICE.DefaultStatusService.get(defaultCode).code,
-            message: errMsg,
+            responseCode: status.code,
+            message: combinedMessage,
             stack: error.stack
         };
     },

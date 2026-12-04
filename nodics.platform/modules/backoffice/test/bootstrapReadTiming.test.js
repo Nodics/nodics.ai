@@ -10,9 +10,11 @@
  */
 /**
  * @module backoffice/test/bootstrapReadTiming
- * @description Verifies bounded numeric diagnostics preserve owner results, failure identity and overlapping read counts without retaining private context.
+ * @description Verifies bounded numeric diagnostics preserve owner results, failure identity and overlapping
+ *   read counts without retaining private context.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');

@@ -17,6 +17,7 @@
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 const platformAdoptionWrites = new WeakMap();
+const { confirmedGeneratedInsertRow, isAcknowledgedGeneratedFind, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
   /** Recognizes only the held exact additive Employee command; public flags and copied requests confer no authority. */
   ownsPlatformAdministratorAdoption: function (request) {
@@ -40,9 +41,7 @@ module.exports = {
     const read = async (service, query) => {
       const response = await service.get({ tenant: request.tenant, authData: request.authData, query,
         options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
-      if (!/^SUC_/.test(response?.code || '') || response.success === false || response.error ||
-          response.errors && (!Array.isArray(response.errors) || response.errors.length) ||
-          response.count !== 1 || !Array.isArray(response.result) || response.result.length !== 1 || !response.result[0]._id) fail();
+      if (!isCompleteGeneratedFind(response, 1) || response.count !== 1 || !response.result[0]._id) fail();
       return response.result[0];
     };
     const person = await read(this, { $or: [{ code: target.code }, { loginId: target.loginId }] });
@@ -107,16 +106,12 @@ module.exports = {
     let result;
     try { result = await this.update(command); }
     finally { platformAdoptionWrites.delete(command); }
-    if (!/^SUC_/.test(result?.code || '') || result.success === false || result.error ||
-        result.errors && (!Array.isArray(result.errors) || result.errors.length) ||
-        result.result?.acknowledged !== true || result.result.matchedCount !== 1) fail();
+    if (!isConfirmedGeneratedRevisionUpdate(result)) fail();
     const current = await this.get({ tenant: request.tenant, authData: request.authData,
       query: { _id: person._id }, options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 2, pageNumber: 1 } });
     const row = current?.result?.[0];
-    if (!/^SUC_/.test(current?.code || '') || current.success === false || current.error ||
-        current.errors && (!Array.isArray(current.errors) || current.errors.length) ||
-        current.count !== 1 || !Array.isArray(current.result) || current.result.length !== 1 ||
+    if (!isCompleteGeneratedFind(current, 1) || current.count !== 1 ||
         String(row?._id) !== String(person._id) || row.code !== person.code || row.loginId !== person.loginId ||
         row.active !== true || row.disabled || row.registrationSuspended || row.principalType !== 'human' || row.authenticationIdentity ||
         row.registrationAssignmentCode || row.identityLinkRetirement ||
@@ -141,8 +136,6 @@ module.exports = {
       value.length <= maximum && value.trim() === value;
     const codes = value => Array.isArray(value) && value.length > 0 && value.length <= 128 &&
       value.every(item => key(item, 192) && item !== "*") && new Set(value).size === value.length;
-    const success = response => /^SUC_/.test(response?.code || "") && response.success !== false &&
-      !response.error && (!response.errors || Array.isArray(response.errors) && !response.errors.length);
     const models = request?.models;
     if (!key(request?.tenant) || !Array.isArray(models) || models.length < 1 || models.length > 16 ||
         SERVICE.DefaultDataReleaseService?.isIdentityAuthorityReleaseExecution?.(
@@ -165,8 +158,7 @@ module.exports = {
         query: { $or: [{ code: instruction.code }, { loginId: instruction.loginId }] },
         options: { recursive: false, skipItemCache: true },
         searchOptions: { pageSize: 2, pageNumber: 1 } });
-      if (!success(response) || response.count !== 1 || !Array.isArray(response.result) ||
-          response.result.length !== 1) fail();
+      if (!isCompleteGeneratedFind(response, 1) || response.count !== 1) fail();
       const person = response.result[0];
       const serviceGroup = CONFIG.get("identityGovernance")?.principalPolicy?.serviceGroup;
       if (!person?._id || person.code !== instruction.code || person.loginId !== instruction.loginId ||
@@ -195,7 +187,7 @@ module.exports = {
             principalType: "service", userGroups: person.userGroups, apiKeyHash: person.apiKeyHash,
             apiKeyStatus: "active", apiKeyScopes: person.apiKeyScopes, authVersion: person.authVersion },
           model: { apiKeyScopes: instruction.scopeCodes }, options: { returnModified: true } });
-        if (!success(updated) || updated.result?.acknowledged !== true || updated.result.matchedCount !== 1) fail();
+        if (!isConfirmedGeneratedRevisionUpdate(updated)) fail();
         const current = await read(instruction);
         if (String(current._id) !== String(person._id) ||
             JSON.stringify(current.apiKeyScopes) !== JSON.stringify(instruction.scopeCodes) ||
@@ -208,7 +200,17 @@ module.exports = {
     return { result };
   },
   /** Adds reviewed reference-release roles to existing native employees through normal owner updates. */
-  addReferenceGroupsAll: async function (request) {
+  addReferenceGroupsAll: function (request) {
+    return this.referenceGroupAdoption(request, true);
+  },
+
+  /** Reviews a private cross-tenant assignment without updating Employees. */
+  reviewReferenceGroups: function (request) {
+    return this.referenceGroupAdoption(request, false);
+  },
+
+  /** Shares exact identity, group and placement preflight between review and adoption. */
+  referenceGroupAdoption: async function (request, apply) {
     const fail = () => {
       throw new CLASSES.NodicsError("ERR_PROFILE_CREDENTIAL_OWNERSHIP");
     };
@@ -218,21 +220,18 @@ module.exports = {
     const codes = (value) => Array.isArray(value) && value.length > 0 &&
       value.length <= 100 && value.every((item) => key(item)) &&
       new Set(value).size === value.length;
-    const success = (response) => /^SUC_/.test(response?.code || "") &&
-      response.success !== false && !response.error &&
-      (!response.errors || (Array.isArray(response.errors) && !response.errors.length));
     const rows = (response, maximum) => {
-      if (!success(response) || !Array.isArray(response.result) ||
-          response.count !== response.result.length || response.result.length > maximum)
-        fail();
+      if (!isCompleteGeneratedFind(response, maximum) || response.count !== response.result.length) fail();
       return response.result;
     };
     const reference = (value) => typeof value === "string" ? value :
       typeof value?.toHexString === "function" ? value.toHexString() : undefined;
+    const scopedEnterprise = SERVICE.DefaultProfileReferenceRoleAssignmentService?.scopedAssignment(request);
     const models = request?.models;
     if (!key(request?.tenant) || !Array.isArray(models) || models.length > 100 ||
         !plain(request.authData) || !Array.isArray(request.authData.userGroups) ||
-        !request.authData.userGroups.length) fail();
+        !request.authData.userGroups.length ||
+        (!scopedEnterprise && (apply !== true || request.authData.tenant && request.tenant !== request.authData.tenant))) fail();
     const roles = await SERVICE.DefaultIdentityCatalogueService.roles();
     if (!plain(roles)) fail();
     const identities = new Set(), logins = new Set(), requiredGroups = new Set();
@@ -277,23 +276,32 @@ module.exports = {
           record.active !== true || record.authenticationIdentity ||
           (record.principalType !== undefined && record.principalType !== "human") ||
           record.apiKey || record.apiKeyHash || !codes(record.userGroups) ||
-          !reference(record.password) || record.metadata?.enterpriseCode !== instruction.enterpriseCode ||
+          !reference(record.password) ||
+          (!scopedEnterprise && record.metadata?.enterpriseCode !== instruction.enterpriseCode) ||
           (record.enterpriseCode !== undefined && record.enterpriseCode !== instruction.enterpriseCode) ||
           (record.authVersion !== undefined && (!Number.isInteger(record.authVersion) ||
             record.authVersion < 0 || record.authVersion >= 2147483647))) fail();
+      if (scopedEnterprise && (record.principalType !== "human" || record.disabled ||
+          record.registrationSuspended || record.identityLinkRetirement ||
+          instruction.enterpriseCode !== scopedEnterprise.code ||
+          (record.metadata?.enterpriseCode !== undefined && record.metadata.enterpriseCode !== instruction.enterpriseCode))) fail();
       return { ...record, userGroups: [...record.userGroups], metadata: { ...record.metadata } };
     };
     const employeeRead = async (instruction) => {
       const records = await read(this,
         { $or: [{ code: instruction.code }, { loginId: instruction.loginId }] }, 1);
       if (records.length !== 1) fail();
-      return snapshot(records[0], instruction);
+      const record = snapshot(records[0], instruction);
+      if (scopedEnterprise) {
+        await SERVICE.DefaultAuthenticationProviderService.assertEmployeeRegistrationSession(record, scopedEnterprise);
+      }
+      return record;
     };
     // Complete all prerequisite reads before the first mutation; the batch is resumable, not transactional.
     const prepared = [], enterprises = new Set();
     for (const instruction of instructions) {
       const original = await employeeRead(instruction);
-      if (!enterprises.has(instruction.enterpriseCode)) {
+      if (!scopedEnterprise && !enterprises.has(instruction.enterpriseCode)) {
         const masters = await read(SERVICE.DefaultEnterpriseService,
           { code: instruction.enterpriseCode, active: true }, 1);
         if (masters.length !== 1 || !masters[0]._id || masters[0].active !== true ||
@@ -304,6 +312,7 @@ module.exports = {
         ...instruction.groupCodes.filter((group) => !original.userGroups.includes(group))];
       prepared.push({ instruction, original, next });
     }
+    if (apply !== true) return { result: prepared.map(({ instruction }) => ({ code: instruction.code })) };
     const result = [];
     for (const { instruction, original, next } of prepared) {
       if (next.length !== original.userGroups.length) {
@@ -314,15 +323,21 @@ module.exports = {
           authenticationIdentity: original.authenticationIdentity === undefined ?
             { $exists: false } : original.authenticationIdentity,
           principalType: original.principalType === undefined ? { $exists: false } : original.principalType,
-          "metadata.enterpriseCode": instruction.enterpriseCode,
+          "metadata.enterpriseCode": original.metadata?.enterpriseCode ?? { $exists: false },
           enterpriseCode: original.enterpriseCode === undefined ? { $exists: false } : original.enterpriseCode,
         };
-        const updated = await this.update({
+        if (scopedEnterprise) {
+          for (const key of ["registrationAssignmentCode", "identityLinkRetirement", "disabled", "registrationSuspended", "apiKey", "apiKeyHash"]) {
+            query[key] = original[key] === undefined ? { $exists: false } : original[key];
+          }
+          if (SERVICE.DefaultProfileReferenceRoleAssignmentService.scopedAssignment(request) !== scopedEnterprise) fail();
+        }
+        const update = {
           tenant: request.tenant, authData: request.authData, query,
           model: { userGroups: next }, options: { returnModified: true },
-        });
-        if (!success(updated) || updated.result?.acknowledged !== true ||
-            updated.result.matchedCount !== 1) fail();
+        };
+        const updated = await this.update(update);
+        if (!isConfirmedGeneratedRevisionUpdate(updated)) fail();
         const current = await employeeRead(instruction);
         if (String(current._id) !== String(original._id) ||
             reference(current.password) !== reference(original.password) ||
@@ -379,14 +394,8 @@ module.exports = {
         searchOptions: { pageSize: 2, pageNumber: 1 },
       });
       if (
-        !/^SUC_/.test(existing?.code || "") ||
-        existing.success === false ||
-        existing.error ||
-        (existing.errors &&
-          (!Array.isArray(existing.errors) || existing.errors.length)) ||
-        !Array.isArray(existing.result) ||
-        existing.count !== existing.result.length ||
-        existing.result.length > 1
+        !isCompleteGeneratedFind(existing, 1) ||
+        existing.count !== existing.result.length
       )
         fail();
       if (existing.result.length) {
@@ -408,17 +417,8 @@ module.exports = {
           model: { ...model },
           options: { insertOnly: true },
         });
-        if (
-          !/^SUC_/.test(saved?.code || "") ||
-          saved.success === false ||
-          saved.error ||
-          (saved.errors &&
-            (!Array.isArray(saved.errors) || saved.errors.length)) ||
-          !saved.result ||
-          Array.isArray(saved.result) ||
-          saved.result.code !== model.code ||
-          !saved.result._id
-        )
+        const created = confirmedGeneratedInsertRow(saved);
+        if (!created?._id || created.code !== model.code || created.loginId !== model.loginId)
           fail();
       }
       result.push({ code: model.code });
@@ -457,14 +457,8 @@ module.exports = {
             request.options?.recursive === false;
           if (
             fresh &&
-            (!/^SUC_/.test(employees?.code || "") ||
-              employees.success === false ||
-              employees.error ||
-              (employees.errors &&
-                (!Array.isArray(employees.errors) ||
-                  employees.errors.length)) ||
+            (!isCompleteGeneratedFind(employees, 1) ||
               employees.count !== 1 ||
-              !Array.isArray(employees.result) ||
               employees.result[0]?.loginId !== request.loginId ||
               !employees.result[0]?._id)
           )
@@ -502,87 +496,39 @@ module.exports = {
     });
   },
 
-  /**
-
-     * Retrieves by apikey information.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-  findByAPIKey: function (request) {
-    return new Promise((resolve, reject) => {
-      let policy =
-        (CONFIG.get("authSecurity") && CONFIG.get("authSecurity").apiKey) || {};
-      let apiKeyHash;
-      try {
-        apiKeyHash = SERVICE.DefaultAPIKeyCredentialService.digest(
-          request.apiKey,
-        );
-      } catch (error) {
-        reject(error);
-        return;
+  /** Resolves a service credential against the fresh Employee partition chosen from the Enterprise. */
+  findByAPIKey: async function (request) {
+    const { tenant, apiKey } = request;
+    if (!tenant) throw new CLASSES.NodicsError("ERR_PRFL_00003", "Invalid apiKey");
+    const policy = CONFIG.get("authSecurity")?.apiKey || {};
+    const digest = SERVICE.DefaultAPIKeyCredentialService.digest(apiKey);
+    const find = async (field, value) => {
+      const response = await this.get({
+        tenant,
+        authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
+        options: { recursive: true, skipItemCache: true },
+        searchOptions: { pageNumber: 1, pageSize: 2 },
+        query: { active: true, [field]: value },
+      });
+      const rows = response?.result;
+      if (request.tenant !== tenant || response?.code !== "SUC_FIND_00000" ||
+          !isAcknowledgedGeneratedFind(response) || !Array.isArray(rows) || rows.length > 1 ||
+          [response.count, response.total, response.totalCount].some(total => total !== undefined && total !== rows.length) ||
+          rows.some(row => row?.active !== true || row[field] !== value)) {
+        throw new CLASSES.NodicsError("ERR_PRFL_00003", "Invalid apiKey");
       }
-      let find = (query) =>
-        this.get({
-          tenant: request.tenant,
-          authData:
-            SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-          options: {
-            recursive: true,
-          },
-          query: Object.assign({ active: true }, query),
-        });
-      find({ apiKeyHash: apiKeyHash })
-        .then((employees) => {
-          if (
-            employees.result.length === 0 &&
-            policy.allowLegacyPlaintextLookup === true
-          ) {
-            return find({ apiKey: request.apiKey });
-          }
-          return employees;
-        })
-        .then((employees) => {
-          if (employees.result.length !== 1) {
-            reject(new CLASSES.NodicsError("ERR_PRFL_00003", "Invalid apiKey"));
-          } else {
-            let employee = employees.result[0];
-            let status = employee.apiKeyStatus || "active";
-            let expired =
-              employee.apiKeyExpiresAt &&
-              new Date(employee.apiKeyExpiresAt).getTime() <= Date.now();
-            let invalidPrincipal =
-              employee.principalType !== "service" &&
-              !(
-                employee.principalType === undefined &&
-                policy.allowLegacyHumanPrincipals === true
-              );
-            if (
-              invalidPrincipal ||
-              status !== "active" ||
-              expired ||
-              (policy.requireScopes === true &&
-                (!employee.apiKeyScopes || employee.apiKeyScopes.length === 0))
-            ) {
-              reject(
-                new CLASSES.NodicsError(
-                  "ERR_PRFL_00003",
-                  "API key is inactive, expired, or outside policy",
-                ),
-              );
-            } else {
-              resolve(employee);
-            }
-          }
-        })
-        .catch((error) => {
-          reject(error);
-        });
-    });
+      return rows[0];
+    };
+    let employee = await find("apiKeyHash", digest);
+    if (!employee && policy.allowLegacyPlaintextLookup === true) employee = await find("apiKey", apiKey);
+    if (!employee) throw new CLASSES.NodicsError("ERR_PRFL_00003", "Invalid apiKey");
+    const legacyPrincipal = employee.principalType === undefined && policy.allowLegacyHumanPrincipals === true;
+    if ((employee.principalType !== "service" && !legacyPrincipal) ||
+        (employee.apiKeyStatus !== undefined && employee.apiKeyStatus !== "active") ||
+        (employee.apiKeyExpiresAt != null && !(new Date(employee.apiKeyExpiresAt).getTime() > Date.now())) ||
+        (policy.requireScopes === true && (!Array.isArray(employee.apiKeyScopes) || !employee.apiKeyScopes.length))) {
+      throw new CLASSES.NodicsError("ERR_PRFL_00003", "API key is inactive, expired, or outside policy");
+    }
+    return employee;
   },
 };

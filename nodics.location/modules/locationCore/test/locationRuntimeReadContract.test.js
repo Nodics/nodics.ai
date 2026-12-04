@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module locationCore/test/locationRuntimeReadContract.test
+ * @description Checks tenant-scoped Location runtime reads and retained extension behavior.
+ * @layer test
+ * @owner locationCore
+ * @override Extend the locationCore test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultLocationOperationService');

@@ -9,5 +9,11 @@
 
  */
 
-/** @module fulfillmentCore/config/postscripts @layer config @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/config/postscripts
+ * @description Reserves the extension point for fulfillmentCore post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner fulfillmentCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

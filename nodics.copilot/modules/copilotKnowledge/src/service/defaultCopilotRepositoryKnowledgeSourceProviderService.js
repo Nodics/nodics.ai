@@ -13,20 +13,25 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const settings = require('./defaultCopilotKnowledgeSettingsService');
+
 /** @module copilotKnowledge/src/service/defaultCopilotRepositoryKnowledgeSourceProviderService @description Reads only registered non-public repository files beneath configured repository roots with symlink, path, extension, file-count, and byte bounds. @layer service @owner copilotKnowledge @override Projects may replace repository transport while preserving containment and source classification rules. */
 module.exports = {
     /** Builds a partition-specific configuration that may only narrow global repository bounds. @param {Object} source Registered source. @param {Object} configuration Global ingestion configuration. @returns {Object} Effective bounded configuration. */
     effectiveConfiguration: function (source, configuration) {
         const globalConfiguration = configuration || {};
         const limits = source && source.limits || {};
-        const narrow = (sourceLimit, globalLimit, fallback) => Math.min(Number(sourceLimit || globalLimit || fallback), Number(globalLimit || fallback));
+        const narrow = (sourceLimit, name) => {
+            const maximum = settings.current().bound('ingestion', name, globalConfiguration);
+            return sourceLimit == null ? maximum : Math.min(settings.current().integer(sourceLimit), maximum);
+        };
         const globallyAllowed = (globalConfiguration.allowedExtensions || []).map(value => String(value).toLowerCase());
         const requested = source && source.allowedExtensions && source.allowedExtensions.length ? source.allowedExtensions : globallyAllowed;
         return Object.assign({}, globalConfiguration, {
             allowedExtensions: requested.filter(extension => globallyAllowed.includes(String(extension).toLowerCase())),
-            maximumFilesPerSource: narrow(limits.maximumFiles, globalConfiguration.maximumFilesPerSource, 5000),
-            maximumFileBytes: narrow(limits.maximumFileBytes, globalConfiguration.maximumFileBytes, 1048576),
-            maximumSourceBytes: narrow(limits.maximumSourceBytes, globalConfiguration.maximumSourceBytes, 52428800)
+            maximumFilesPerSource: narrow(limits.maximumFiles, 'maximumFilesPerSource'),
+            maximumFileBytes: narrow(limits.maximumFileBytes, 'maximumFileBytes'),
+            maximumSourceBytes: narrow(limits.maximumSourceBytes, 'maximumSourceBytes')
         });
     },
     /** Determines whether a relative path matches one bounded registry pattern. @param {string} relativePath Relative path. @param {string} pattern Registry pattern. @returns {boolean} Match result. */
@@ -64,6 +69,7 @@ module.exports = {
     },
     /** Walks a repository without following symbolic links. @param {string} root Canonical root. @param {string} current Current directory. @param {Object} source Source. @param {Object} configuration Configuration. @param {string[]} output Relative file accumulator. @returns {string[]} Files. */
     walk: function (root, current, source, configuration, output) {
+        const maximumFiles = settings.current().bound('ingestion', 'maximumFilesPerSource', configuration);
         const relativeDirectory = path.relative(root, current).replace(/\\/gu, '/');
         if (relativeDirectory && this.excluded(relativeDirectory, source, configuration)) return output;
         const entries = fs.readdirSync(current, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name));
@@ -73,7 +79,7 @@ module.exports = {
             if (this.excluded(relative, source, configuration) || entry.isSymbolicLink()) return;
             if (entry.isDirectory()) this.walk(root, absolute, source, configuration, output);
             else if (entry.isFile() && (configuration.allowedExtensions || []).includes(path.extname(relative).toLowerCase()) && source.paths.some(pattern => this.matchesPattern(relative, pattern))) output.push(relative);
-            if (output.length > Number((configuration || {}).maximumFilesPerSource || 5000)) throw new Error('COPILOT_KNOWLEDGE_SOURCE_FILE_LIMIT_EXCEEDED');
+            if (output.length > maximumFiles) throw new Error('COPILOT_KNOWLEDGE_SOURCE_FILE_LIMIT_EXCEEDED');
         });
         return output;
     },
@@ -95,9 +101,9 @@ module.exports = {
             const absolute = path.resolve(root, relative);
             if (absolute !== root && !absolute.startsWith(root + path.sep)) throw new Error('COPILOT_KNOWLEDGE_PATH_ESCAPE');
             const stat = fs.lstatSync(absolute);
-            if (stat.isSymbolicLink() || stat.size > Number(configuration.maximumFileBytes || 1048576)) throw new Error('COPILOT_KNOWLEDGE_FILE_BOUND_EXCEEDED');
+            if (stat.isSymbolicLink() || stat.size > configuration.maximumFileBytes) throw new Error('COPILOT_KNOWLEDGE_FILE_BOUND_EXCEEDED');
             totalBytes += stat.size;
-            if (totalBytes > Number(configuration.maximumSourceBytes || 52428800)) throw new Error('COPILOT_KNOWLEDGE_SOURCE_BYTE_LIMIT_EXCEEDED');
+            if (totalBytes > configuration.maximumSourceBytes) throw new Error('COPILOT_KNOWLEDGE_SOURCE_BYTE_LIMIT_EXCEEDED');
             const bytes = fs.readFileSync(absolute);
             if (bytes.length !== stat.size || bytes.includes(0)) throw new Error('COPILOT_KNOWLEDGE_TEXT_FORMAT_INVALID');
             let content;

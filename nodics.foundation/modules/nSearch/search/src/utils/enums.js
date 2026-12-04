@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nSearch/search/src/utils/enums
  * @description Provides shared nSearch utility exports for enums.
- * @layer utils
- * @owner nSearch
+ * @layer config
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

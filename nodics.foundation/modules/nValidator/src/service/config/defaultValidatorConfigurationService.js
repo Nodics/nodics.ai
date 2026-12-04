@@ -14,7 +14,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nValidator/src/service/config/defaultValidatorConfigurationService
  * @description Implements nValidator default validator configuration service business behavior and extension logic.
  * @layer service
- * @owner nValidator
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -140,6 +140,7 @@ module.exports = {
         if (itemValidators && !UTILS.isBlank(itemValidators)) {
             Object.keys(itemValidators).forEach(validatorName => {
                 let validator = itemValidators[validatorName];
+                if (validator.active === false) return;
                 validator.name = validatorName;
                 if (!validatorList[validator.trigger]) validatorList[validator.trigger] = [];
                 validatorList[validator.trigger].push(validator);
@@ -165,14 +166,10 @@ module.exports = {
         if (itemValidators && !UTILS.isBlank(itemValidators)) {
             Object.keys(itemValidators).forEach(triggerName => {
                 let triggers = itemValidators[triggerName];
-                let indexedValidators = UTILS.sortObject(triggers, 'index');
-                let sortedValidators = [];
-                Object.keys(indexedValidators).forEach(key => {
-                    if (indexedValidators[key] && indexedValidators[key].length > 0) {
-                        sortedValidators = sortedValidators.concat(indexedValidators[key]);
-                    }
-                });
-                validatorList[triggerName] = sortedValidators;
+                const indexed = UTILS.sortObject(triggers, 'index');
+                validatorList[triggerName] = Object.keys(indexed)
+                    .sort((left, right) => Number(left) - Number(right))
+                    .flatMap(index => indexed[index]);
 
             });
         }

@@ -12,6 +12,7 @@
 /** @module copilotKnowledge/test/DefaultEmployeeService
  * @description Supplies bounded first-install service scopes only inside the disposable acceptance composition.
  * @layer test @owner copilotKnowledge
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 module.exports = {
   /** Delegates private Init admission and create-or-preserve semantics to Profile. */

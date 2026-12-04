@@ -11,7 +11,9 @@
 
 "use strict";
 
-/** @module import/test/dataReleaseTargetAdmission @description Proves owner runtime admission precedes import claims and preserves partial receipts using isolated synthetic sources. @layer test @owner import */
+/** @module import/test/dataReleaseTargetAdmission @description Proves owner runtime admission precedes import claims and preserves partial receipts using isolated synthetic sources. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fs = require("node:fs");

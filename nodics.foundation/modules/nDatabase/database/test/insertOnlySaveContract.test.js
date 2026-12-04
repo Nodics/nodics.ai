@@ -13,7 +13,7 @@
  * @module database/test/insertOnlySaveContract
  * @description Exercises generated primary-query save against the atomic adapter insertion path.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Preserve duplicate-race, query-constraint, acknowledgement and ordinary-save coverage.
  */
 const assert = require('node:assert/strict');

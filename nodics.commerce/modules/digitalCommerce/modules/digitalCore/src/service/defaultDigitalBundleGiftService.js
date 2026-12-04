@@ -9,6 +9,7 @@
 
  */
 "use strict";
+const { isAcknowledgedGeneratedFind } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 /**
  * @module digitalCore/service/defaultDigitalBundleGiftService
@@ -70,7 +71,7 @@ module.exports = {
    * @override Perform admission before holds; do not provision a recipient or alter pending-gift terms.
    */
   admit: async function (r, ownerRef, recipientRef, command) {
-    const bundles = this.bundles(), profile = SERVICE[bundles.settings().ownerAuthorityService];
+    const bundles = this.bundles(), profile = SERVICE[bundles.settings(r.tenant).ownerAuthorityService];
     if (!profile?.resolveRecipient) throw new Error("Profile recipient authority is unavailable");
     const recipient = await profile.resolveRecipient(r, { ownerRef: recipientRef });
     if (recipient?.active !== true || !isDeepStrictEqual(recipient.ownerRef, recipientRef)) throw new Error("Existing gift recipient is unavailable");
@@ -110,7 +111,7 @@ module.exports = {
   afterCommit: async function (r, row, event) {
     let current = row;
     try {
-      if (event && CONFIG.get("digitalCore")?.giftNotifications?.enabled === true) {
+      if (event && CONFIG.get("digitalCore", r.tenant)?.giftNotifications?.enabled === true) {
         await SERVICE.DefaultDigitalBundleGiftNotificationService.notify({ ...r, enterpriseCode: row.enterpriseCode }, row.code, event);
         current = await this.bundles().read({ ...r, enterpriseCode: row.enterpriseCode }, "DefaultDigitalBundleOperationService", row.code) || row;
       }
@@ -118,6 +119,23 @@ module.exports = {
     const result = structuredClone(current);
     delete result.evidence.giftNotifications;
     return result;
+  },
+  /**
+   * Confirms the entire expected generated gift page before exposing participants or changing any operation.
+   * @param {Object} response Selected generated owner receipt with total count.
+   * @param {number} page Exact requested page or first page of the remaining sweep selection.
+   * @param {number} pageSize Configured page capacity.
+   * @returns {Object[]} Unique original gift rows.
+   */
+  giftPage: function (response, page, pageSize) {
+    const offset = (page - 1) * pageSize, count = response?.count, rows = response?.result;
+    if (response?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(response) || !Array.isArray(rows) ||
+        !Number.isSafeInteger(offset) || !Number.isSafeInteger(count) || count < 0 ||
+        [response.total, response.totalCount].some(value => value !== undefined && value !== count) ||
+        rows.length !== Math.max(0, Math.min(pageSize, count - offset)) ||
+        rows.some(row => typeof row?.code !== 'string' || !row.code) || new Set(rows.map(row => row.code)).size !== rows.length)
+      throw new Error('Gift page is unconfirmed');
+    return rows;
   },
   /**
    * Reads bounded sent/received owner pages without disclosing component receipts, financial data or
@@ -134,7 +152,7 @@ module.exports = {
    * @override Keep typed participant filtering and safe projections; pages do not certify mutation success.
    */
   list: async function (r, input) {
-    const bundles = this.bundles(), ownerRef = bundles.owner(input.ownerRef), p = bundles.settings();
+    const bundles = this.bundles(), ownerRef = bundles.owner(input.ownerRef), p = bundles.settings(r.tenant);
     if (!['SENT', 'RECEIVED'].includes(input.direction)) throw new Error('Gift direction is required');
     await bundles.authorize(r, ownerRef, input.direction === 'SENT' ? 'GIFT_SEND' : 'GIFT_RECEIVE');
     const page = input.page ?? 1, pageSize = input.pageSize ?? p.giftPageSize;
@@ -147,10 +165,7 @@ module.exports = {
     const response = await SERVICE.DefaultDigitalBundleOperationService.get({ tenant: r.tenant,
       authData: persistence.serviceAuthData(r), query, options: { recursive: false, skipItemCache: true },
       searchOptions: { pageNumber: page, pageSize, sort: { created: -1, code: 1 } } });
-    persistence.assertPersistence(response);
-    const rows = persistence.unwrap(response);
-    if (!Array.isArray(rows) || rows.length > pageSize || !Number.isSafeInteger(response.count) || response.count < rows.length)
-      throw new Error('Gift page is unconfirmed');
+    const rows = this.giftPage(response, page, pageSize);
     const items = [];
     for (const row of rows) {
       if (row.tenant !== r.tenant || row.purpose !== 'GIFT' || row.active !== true || !isDeepStrictEqual(row[field], ownerRef))
@@ -244,7 +259,7 @@ module.exports = {
    */
   sweepExpired: async function (r, input = {}) {
     SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(r, "digitalCore");
-    const security = SERVICE.DefaultSecuredRequestPipelineService, settings = this.bundles().settings(), policy = settings.giftExpirySweep;
+    const security = SERVICE.DefaultSecuredRequestPipelineService, settings = this.bundles().settings(r.tenant), policy = settings.giftExpirySweep;
     if (r.authData?.principalType !== "service" || r.authData.tokenType !== "service" || r.authData.tenant !== r.tenant ||
         r.enterpriseCode !== (r.authData.enterpriseCode || r.authData.entCode) ||
         !security?.isPermissionGranted("commerce.digital.bundle.expire", security.getGrantedPermissions(r), {}))
@@ -262,16 +277,17 @@ module.exports = {
           ...(afterCode ? { code: { $gt: afterCode } } : {}),
           $or: [{ status: "PENDING", deadline: { $lte: cutoff } }, { status: "RELEASING", "evidence.decision": "EXPIRE" }] },
         options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize, pageNumber: 1, sort: { code: 1 } } });
-      persistence.assertPersistence(response);
-      const rows = persistence.unwrap(response);
-      if (!Array.isArray(rows) || rows.length > pageSize || !Number.isSafeInteger(response.count) || response.count < rows.length)
-        throw new Error("Gift expiry page is unconfirmed");
+      const rows = this.giftPage(response, 1, pageSize);
+      let previousCode = afterCode;
       for (const row of rows) {
         if (row.tenant !== r.tenant || row.enterpriseCode !== r.enterpriseCode || row.active !== true || row.purpose !== "GIFT" ||
-            !/^bundle-operation:[a-f0-9]{64}$/.test(row.code) || afterCode && row.code <= afterCode ||
+            !/^bundle-operation:[a-f0-9]{64}$/.test(row.code) || previousCode && row.code <= previousCode ||
             !(row.status === "RELEASING" && row.evidence.decision === "EXPIRE" || row.status === "PENDING" &&
               Number.isFinite(new Date(row.deadline).getTime()) && new Date(row.deadline).getTime() <= cutoff.getTime()))
           throw new Error("Gift expiry page scope changed");
+        previousCode = row.code;
+      }
+      for (const row of rows) {
         try {
           const released = await this.expire(r, row.code);
           results.push({ operationCode: row.code, status: released.status });

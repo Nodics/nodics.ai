@@ -13,7 +13,7 @@
  * @module locationApproval
  * @description Generated Nodics lifecycle entrypoint for locationApproval.
  * @layer module
- * @owner generated
+ * @owner locationApproval
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

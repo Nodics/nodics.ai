@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteMaterial/config/prescripts @description Reserves Waste Material pre-start hooks. @layer config @owner wasteMaterial */
+/**
+ * @module wasteMaterial/config/prescripts
+ * @description Reserves Waste Material pre-start hooks.
+ * @layer config
+ * @owner wasteMaterial
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

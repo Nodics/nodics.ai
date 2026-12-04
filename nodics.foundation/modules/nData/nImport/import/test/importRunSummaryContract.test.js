@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/importRunSummaryContract.test
+ * @description Checks run status, duration and failure totals in the result returned by the importer.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
@@ -100,6 +107,7 @@ global.SERVICE = {
     DefaultPipelineService: {
         start: function (pipelineName, pipelineRequest) {
             if (pipelineName === 'systemDataImportInitializerPipeline') {
+                pipelineRequest.outputPath = { rootPath: '/private-fixture/original-output' };
                 pipelineRequest.importRun = propagatedImportRun;
                 return Promise.resolve({
                     code: 'SUC_IMP_READY'

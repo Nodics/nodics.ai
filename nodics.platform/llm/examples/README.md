@@ -1,8 +1,7 @@
-# nodics.platform Examples
+# Platform examples
 
-This folder contains Platform examples for Profile, BackOffice, Axis backend
-support, module registration, capability discovery, and secured API
-governance.
+Profile resolves access from the installed user-group definitions. BackOffice discovers capabilities from registered module providers. Axis contributes dashboard records through the backend and leaves rendering and browser state to the frontend.
 
-Examples must keep backend authority in Platform modules and leave rendering,
-interaction, and browser state to frontend applications.
+- [Profile group and permission resolution](../../modules/profile/test/userGroupPermissionResolution.test.js)
+- [BackOffice capability registry](../../modules/backoffice/test/backofficeCapabilityRegistryService.test.js)
+- [Axis dashboard composition](../../modules/axis/test/axisDashboardComposition.test.js)

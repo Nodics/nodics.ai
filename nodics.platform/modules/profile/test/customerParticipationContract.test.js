@@ -12,9 +12,11 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module profile/test/customerParticipationContract
- * @description Injected customer-consent, independent-proof and lifecycle-guard fixtures; not installed eligibility or browser acceptance.
+ * @description Injected customer-consent, independent-proof and lifecycle-guard fixtures; not installed
+ *   eligibility or browser acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

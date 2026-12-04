@@ -11,7 +11,7 @@
 
 'use strict';
 
-/** @module nPublish/service/DefaultPublicationApprovalCallbackService @description Claims Process-owned approval evidence before bounded publication transitions. @layer service @owner nPublish @override Preserve runtime principal verification, exact publication correlation, CAS transitions and committed-decision replay checks. */
+/** @module nPublish/service/DefaultPublicationApprovalCallbackService @description Claims Process-owned approval evidence before bounded publication transitions. @layer service @owner publish @override Preserve runtime principal verification, exact publication correlation, CAS transitions and committed-decision replay checks. */
 module.exports = {
     /** Returns the configured bridge service through the loader-visible owner. */
     workflow: function () { return SERVICE.DefaultPublicationApprovalWorkflowService; },
@@ -35,6 +35,8 @@ module.exports = {
         }
         const target = workflow.target();
         const execution = await SERVICE.DefaultModuleService.invokeModule({
+            secureTransport: { required: true },
+            followRedirects: false,
             moduleName: 'workflow', connectionName: target.connectionName,
             connectionType: target.connectionType, targetAuthority: { ...target.targetAuthority },
             local: false, tenant: request.tenant,
@@ -43,7 +45,7 @@ module.exports = {
             requestBody: { executionCode: input.executionCode, actionKey: policy.actionKey,
                 sourceRuntimeInstanceId: auth.runtimeInstanceId },
             timeoutMs: target.timeoutMs, maxAttempts: 1,
-            responseSelector: response => response && (response.data || response.result) || response,
+            responseSelector: response => workflow.processReply(response, 'SUC_PROCESS_00000'),
         });
         const instance = execution && execution.instance;
         const context = instance && instance.context;
@@ -55,7 +57,7 @@ module.exports = {
             context.workflowRef !== instance.code || context.tenantCode !== request.tenant) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Claimed publication Process context does not match');
         }
-        workflow.requireRuntimeEnterprise(auth, context.enterpriseCode);
+        const checkEnterprise = await workflow.openRuntimeEnterprise(request, context.enterpriseCode);
         workflow.requireText(context.publicationCode, 'code');
         workflow.requireText(context.correlationId, 'correlation');
         if (!Number.isSafeInteger(context.publicationRevision) || context.publicationRevision < 1) {
@@ -68,7 +70,7 @@ module.exports = {
         if (reference !== instance.code) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Claimed publication source identity does not match');
         }
-        return execution;
+        return { execution, checkEnterprise };
     },
 
     /** Accepts only a consistent completed Process task decision. */
@@ -108,7 +110,7 @@ module.exports = {
 
     /** Applies only a claimed decision through existing nPublish approve/reject/activate operations. */
     applyDecision: async function (request, scope) {
-        const execution = await this.claimExecution(request, scope);
+        const { execution, checkEnterprise } = await this.claimExecution(request, scope);
         const action = this.decision(execution);
         const context = execution.instance.context;
         // Elevation is target-local and occurs only after Process grants the exact action.
@@ -126,7 +128,7 @@ module.exports = {
             }
         }
         const expected = this.workflow().context(Object.assign({}, publication,
-            { revision: context.publicationRevision }), local, context.enterpriseCode);
+            { revision: context.publicationRevision }), local, context.enterpriseCode, checkEnterprise);
         if ((expected.workflowVersion !== undefined && execution.instance.version !== expected.workflowVersion) ||
             Object.keys(expected).some(key => context[key] !== expected[key])) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication no longer matches the claimed source');
@@ -134,6 +136,7 @@ module.exports = {
         const evidence = this.evidence(execution, action);
         const decisionState = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
         local.workflowEvidence = evidence;
+        await checkEnterprise();
         if (publication.state === 'PENDING_APPROVAL') {
             if (publication.revision !== context.publicationRevision) {
                 throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication approval revision conflict');
@@ -147,8 +150,10 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_PUB_00005', 'Publication requires a new governed approval cycle');
         }
         if (action === 'APPROVE' && publication.state !== 'ONLINE') {
+            await checkEnterprise();
             publication = await lifecycle.activate(Object.assign({}, local, { expectedRevision: publication.revision }));
         }
+        await checkEnterprise();
         this.assertCommitted(publication, evidence, decisionState);
         if (publication.state !== (action === 'APPROVE' ? 'ONLINE' : 'REJECTED') ||
             publication.revision !== context.publicationRevision + (action === 'APPROVE' ? 3 : 1)) {

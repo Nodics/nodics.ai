@@ -2,14 +2,11 @@
 
 `nEvent` runs in-platform event listeners. It lets one capability announce that
 something happened without hardcoding every interested module into the
-publisher. Broker transport remains owned by `nEms`; persisted distribution and
-event logs remain owned by `nodics.foundation/modules/nEms`.
-
-`nEvent` owns the framework event publishing and listener execution contract.
-
-Nodics separates framework event publishing from persisted event distribution:
-`nEvent` provides the framework event capability, while `nodics.foundation/modules/nEms` owns
-persisted distribution and event-log behavior.
+publisher. The `nEms` family owns broker transport. With remote event
+publication enabled, `DefaultEventService.prepareURL` selects the receiver
+through `nemsModuleName` and sends an authenticated HTTPS `PUT /event`.
+The selected deployment must supply that endpoint. Its implementation
+determines whether it retains events or supports replay.
 
 ## Ownership
 
@@ -52,8 +49,8 @@ Event listeners are source-owned contracts. Later modules can add, disable, or o
 3. Common listeners are registered against active modules.
 4. Module-specific listeners are registered against their owning module.
 5. `publish` or `handleEvent` receives an event with tenant and context.
-6. Registered listeners execute through module event services.
-7. Listener update/removal events refresh runtime listener state.
+6. Registered listeners execute through module event services. A tenant event uses its request tenant for synchronous processing and missing-listener policy. A conflicting tenant is refused before dispatch. Process-wide node events use deployment policy. Remote transport and broker startup require their own deployment admission.
+7. System listener save, update and removal notifications trigger a paged reread of governed records in the configured default tenant. The receiver retains source listeners, restores them when a persisted override is removed and applies changes for its own node. The notification supplies no handler or removal authority.
 
 Events triggered by EMS messages must preserve tenant context, source, target, node id, header, event type, and sanitized diagnostics.
 
@@ -78,8 +75,9 @@ Do not put broker-specific messaging behavior here. EMS modules own broker integ
 Run:
 
 ```bash
+node --test nodics.foundation/modules/nEvent/test/eventListenerLifecycle.test.js
 npm run quality:docs
-npm run docs:coverage:source -- --limit=20
+nodics docs:coverage --scope=source --limit=20
 ```
 
 When changing event behavior, add focused tests for listener registration, listener override, tenant/context propagation, local handling, remote publishing, and failure diagnostics.
@@ -110,8 +108,10 @@ chain.
 ## Continue
 
 - Broker messaging: [nEms](../nEms/README.md)
-- Persisted event distribution: [nems](../../nodics.foundation/modules/nEms/README.md)
 - Public platform guide: [How Platform Capabilities Work](https://github.com/Nodics/nodics.docs)
 - Framework map: [nodics.foundation](../README.md)
 
-Remote publishing defaults to false. A distributed event deployment explicitly enables it; local delivery remains available.
+Remote publishing defaults to false. A distributed deployment enables it explicitly.
+A remote receiver may confirm, partially process or skip a publication. The publisher
+preserves those results and rejects missing or failed acknowledgements. Acceptance
+records the handoff. The receiver owns subsequent business execution.

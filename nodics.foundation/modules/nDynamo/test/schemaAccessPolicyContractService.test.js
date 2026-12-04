@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/schemaAccessPolicyContractService.test
+ * @description Checks the supported actions and effects and validates authored schema access policies.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.ENUMS = {
@@ -97,5 +104,10 @@ let invalidReadonlyOnRead = service.validatePolicy({
 });
 assert.strictEqual(invalidReadonlyOnRead.valid, false);
 assert(invalidReadonlyOnRead.errors.some(error => error.type === 'incompatible'));
+
+for (const invalid of [
+    { appliesToTenants: 'another' }, { userGroups: [null] }, { propertyName: false }, { priority: '1' },
+    { effectiveFrom: 'not a date' }, { effectiveFrom: '2026-11-01', effectiveUntil: '2026-10-01' }, { condition: [] }
+]) assert.equal(service.validatePolicy({ moduleName: 'catalog', schemaName: 'product', actions: ['read'], effect: 'ALLOW', ...invalid }).valid, false);
 
 console.log('Schema access policy contract service validated');

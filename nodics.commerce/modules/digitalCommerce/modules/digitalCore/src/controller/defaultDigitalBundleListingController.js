@@ -14,7 +14,7 @@
  * @module digitalCore/controller/defaultDigitalBundleListingController
  * @description Dispatches participant bundle publication/recovery and runtime-only publication proof.
  * Inputs: Signed tenant/Enterprise/bearer and fixed route-specific body; optional callback.
- * Outputs: Owner {data} envelopes; callback mode returns undefined.
+ * The promise resolves to the owner {data} envelope or the supplied callback's return value.
  * Effects: Sets no-store, preserves auth and calls fixed owner/member pairs; only explicit commands mutate
  * owners.
  * Failure behavior: Synchronous dispatch setup may throw; owner rejection propagates to Promise/callback.
@@ -33,7 +33,8 @@ module.exports = {
    * @param {string} method Fixed member selected by this controller.
    * @param {string} [owner="DefaultDigitalCommerceAuctionService"] Fixed registered service selected by this
    * controller, not by body fields.
-   * @returns {Promise<Object>|undefined} Owner result wrapped as {data}; callback mode returns undefined.
+   * @returns {Promise<*>} Owner result wrapped as {data}. With a callback, the promise settles with its
+   * return value.
    * @remarks Effects: Sets no-store, copies signed tenant/Enterprise context and dispatches to the fixed
    * owner; effects depend on method.
    * Failure behavior: Malformed request/missing service can throw synchronously; owner rejection propagates
@@ -62,11 +63,7 @@ module.exports = {
       return { data };
     });
     if (!callback) return promise;
-    promise
-      .then(function (value) {
-        callback(null, value);
-      })
-      .catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /**
    * Read the exact original manifest/operation; never repeats a mutation.
@@ -74,8 +71,8 @@ module.exports = {
    * containing ownerRef and manifestKey.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback; absent returns
    * the owner Promise.
-   * @returns {Promise<Object>|undefined} Exact original command status, including UNCONFIRMED without
-   * replacement authority. Wrapped in {data}; undefined in callback mode.
+   * @returns {Promise<*>} Exact original command status, including UNCONFIRMED without replacement
+   * authority. Wrapped in {data}. With a callback, the promise settles with its return value.
    * @remarks Effects: Reads the recovery owner; does not repeat a mutation. Dispatch sets no-store.
    * Failure behavior: Owner admission/evidence failures reject or call callback; synchronous dispatch setup
    * may throw.
@@ -95,8 +92,8 @@ module.exports = {
    * containing ownerRef, manifestKey and confirmed:true.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback; absent returns
    * the owner Promise.
-   * @returns {Promise<Object>|undefined} Original resumed command result. Wrapped in {data}; undefined in
-   * callback mode.
+   * @returns {Promise<*>} Original resumed command result. Wrapped in {data}. With a callback, the
+   * promise settles with its return value.
    * @remarks Effects: Explicitly resumes persisted gift/publication instructions and their owner side
    * effects. Dispatch sets no-store.
    * Failure behavior: Owner admission/evidence failures reject or call callback; synchronous dispatch setup
@@ -117,8 +114,8 @@ module.exports = {
    * containing operationCode and current ownerRef.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback; absent returns
    * the owner Promise.
-   * @returns {Promise<Object>|undefined} Exact gift state and whether its retained decision can resume.
-   * Wrapped in {data}; undefined in callback mode.
+   * @returns {Promise<*>} Exact gift state and whether its retained decision can resume. Wrapped in
+   * {data}. With a callback, the promise settles with its return value.
    * @remarks Effects: Reads one gift independently of list pagination. Dispatch sets no-store.
    * Failure behavior: Owner admission/evidence failures reject or call callback; synchronous dispatch setup
    * may throw.
@@ -138,8 +135,8 @@ module.exports = {
    * containing empty body under the original participant token.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback; absent returns
    * the owner Promise.
-   * @returns {Promise<Object>|undefined} Current owner and governed composition choices. Wrapped in {data};
-   * undefined in callback mode.
+   * @returns {Promise<*>} Current owner and governed composition choices. Wrapped in {data}. With a
+   * callback, the promise settles with its return value.
    * @remarks Effects: Reads Profile, listing contexts and owner placement/evidence; creates no records.
    * Dispatch sets no-store.
    * Failure behavior: Owner admission/evidence failures reject or call callback; synchronous dispatch setup
@@ -160,8 +157,8 @@ module.exports = {
    * containing confirmed manifest/revision, listingContextRef, key and reviewed terms.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback; absent returns
    * the owner Promise.
-   * @returns {Promise<Object>|undefined} Original publication receipt. Wrapped in {data}; undefined in
-   * callback mode.
+   * @returns {Promise<*>} Original publication receipt. Wrapped in {data}. With a callback, the promise
+   * settles with its return value.
    * @remarks Effects: Reserves components and coordinates Product/Pricing/Bidding publication. Dispatch sets
    * no-store.
    * Failure behavior: Owner admission/evidence failures reject or call callback; synchronous dispatch setup
@@ -177,8 +174,8 @@ module.exports = {
    * containing operationCode and storeCode under a qualified runtime principal.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback; absent returns
    * the owner Promise.
-   * @returns {Promise<Object>|undefined} Retained runtime publication evidence. Wrapped in {data}; undefined
-   * in callback mode.
+   * @returns {Promise<*>} Retained runtime publication evidence. Wrapped in {data}. With a callback,
+   * the promise settles with its return value.
    * @remarks Effects: Reads exact manifest, terms and component hold checkpoints. Dispatch sets no-store.
    * Failure behavior: Owner admission/evidence failures reject or call callback; synchronous dispatch setup
    * may throw.

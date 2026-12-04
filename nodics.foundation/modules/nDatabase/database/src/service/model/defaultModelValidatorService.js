@@ -15,7 +15,7 @@
  * update flows. The base implementation is intentionally permissive and exists
  * so project modules can layer stricter mandatory-field and datatype checks.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override these validators to enforce
  * enterprise-specific rules while preserving generated CRUD validator contracts.
  *

@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module product/test/productPublicationPublisherAdmission @description Source regression with independent generated-persistence doubles and real permission/schema-access/identity owners. Not signed runtime qualification. @layer test @owner product */
+/**
+ * @module product/test/productPublicationPublisherAdmission
+ * @description Source regression with independent generated-persistence doubles and real
+ *   permission/schema-access/identity owners. Not signed runtime qualification.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const graph = require('../src/service/defaultProductPublicationGraphService');
@@ -34,7 +41,7 @@ function fixture() {
     const request = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a', authData: { tenant: 'tenant-a', entCode: 'enterprise-a',
         principalType: 'human', tokenType: 'access', principalId: 'publisher', userGroups: ['setupPublisher'],
         permissions: ['commerce.product.publish', 'publish.lifecycle.create'] } };
-    const configuration = { product: { publication: { maximumDependencies: 20 }, localization: { supportedLocales: ['en'], requiredLocales: ['en'] } },
+    const configuration = { product: { publication: { maximumDependencies: 20 }, localization: { ...require('../config/properties').product.localization, supportedLocales: ['en'], requiredLocales: ['en'] } },
         runtimeRole: { publication: 'STAGED' }, identityGovernance: { systemAccessGroups: ['serviceAccountUserGroup'] },
         accessPoints: { readAccessPoint: 1, fullAccessPoint: 10 } };
     global.CONFIG = { get: name => configuration[name] };

@@ -36,11 +36,19 @@ ERR_PRICING_MERCHANT_UNCONFIRMED suppress private owner diagnostics. Body:
 }
 ```
 
+Pricing derives deployment selection from the exact nRouter
+`commerceMerchantPricing` capability when the optional legacy
+`pricing.merchantEvidence.qualified` override is omitted. The capability is
+closed by default. For derived selection, Pricing requires a current adopted
+nPublish approval for the exact Store and checks the same approval again
+before returning evidence. Active releases and matching price records remain
+independent requirements. An explicit false continues to deny the operation.
+
 `enterpriseCode` is a business selector, not authentication. Omission retains the
 legacy signed-enterprise path; an explicit equal selector needs no cross-enterprise
-grant. A different selector requires `pricing.merchantEvidence.businessCallers`
-with `enabled: true`, `runtimeRole: "COMMERCE"` and one exact matching caller.
-Defaults are disabled with no callers. Every caller contains exactly:
+grant. A different selector requires one exact Pricing caller approval. Derived
+selection requires an adopted owner record. Explicit legacy qualification may
+use its existing compatibility selection. Every caller contains exactly:
 
 ```js
 {
@@ -189,10 +197,14 @@ settlement or payment/refund success.
 
 ## Configuration And Axis
 
-All qualification/exposure defaults remain false: pricing.merchantEvidence.qualified,
-pricing.merchantEvidence.businessCallers.enabled,
-commerceMerchantPricing exposure, promotion.merchantBenefits/pricedSource,
-digitalCore.merchantRedemption/storeScope/pricedProvider. Activated roots, runtime
+The Pricing owner derives selection from the admitted merchant Pricing route
+and verifies the adopted Store rollout. Digital checks its adopted merchant
+redemption decision. Promotion’s monetary benefit and priced source and
+Digital’s priced provider each require their own qualification.
+The exact adopted Pricing merchant receipt supplies the delegated business caller
+selection. An explicit `businessCallers.enabled: false` disables the path. Existing
+deployments can explicitly enable compatibility lists for acknowledged absence.
+Activated roots, runtime
 grants, private capture, canonical records and owner topology require installed
 qualification. No import, grant, sending or activation is performed here.
 Later module/runtime layers select connections/providers or override exported

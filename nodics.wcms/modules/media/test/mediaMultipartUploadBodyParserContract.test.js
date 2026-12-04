@@ -89,6 +89,12 @@ function parse(request, uploadPolicy) {
         maximumFieldSizeBytes: 1024
     }), error => error.code === 'ERR_MED_00010');
 
+    await assert.rejects(parse(multipartRequest(body, boundary), { maximumFieldSizeBytes: 3 }),
+        error => error.code === 'ERR_MED_00010');
+    await assert.rejects(parse(multipartRequest(body, boundary), { maximumFiles: 0 }),
+        error => error.code === 'ERR_MED_00010');
+    await assert.rejects(parse(multipartRequest(body, boundary), { maximumFileSizeBytes: 'none' }),
+        error => error.code === 'ERR_MED_00012');
     console.log('media multipart upload body parser contract validated');
 })().catch(error => {
     console.error(error);

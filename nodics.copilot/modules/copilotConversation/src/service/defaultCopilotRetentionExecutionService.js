@@ -56,11 +56,11 @@ module.exports = {
     admission: function (request, execution = true) {
         const scope =
             SERVICE.DefaultCopilotConversationLifecycleService.scope(request);
-        const config = CONFIG.get('copilot')?.conversation;
+        const config = CONFIG.get('copilot', request.tenant)?.conversation;
         const persistence = SERVICE.DefaultRuntimePropertyPersistenceService;
         const transactions = SERVICE.DefaultDatabaseTransactionService;
         const durablePolicy = persistence?.policy?.();
-        const transactionPolicy = CONFIG.get('databaseTransactions');
+        const transactionPolicy = CONFIG.get('database', request.tenant)?.transactions;
         const capabilities = transactions?.capabilities?.({
             moduleName: 'copilotConversation',
             tenant: request.tenant,
@@ -771,7 +771,7 @@ module.exports = {
     guard: function (request, scope, parent, operation) {
         const policy =
             SERVICE.DefaultCopilotConversationLifecycleService.policy(
-                CONFIG.get('copilot').conversation,
+                CONFIG.get('copilot', request.tenant).conversation,
                 scope,
             );
         if (

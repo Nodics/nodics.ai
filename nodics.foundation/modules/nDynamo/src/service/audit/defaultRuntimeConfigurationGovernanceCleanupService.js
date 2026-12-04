@@ -10,6 +10,8 @@
  */
 
 const _ = require('lodash');
+const { runtimeGovernancePage } = require('../../utils/utils');
+const { affected } = require('../../../../nDatabase/database/src/service/schema/defaultSchemaCommandReceiptService');
 
 /**
  * @module dynamo/service/audit/DefaultRuntimeConfigurationGovernanceCleanupService
@@ -74,47 +76,26 @@ module.exports = {
      * @param {Object} request Nodics request context.
      * @returns {Promise<Object>} Cleanup response.
      */
-    cleanup: function (request) {
-        return new Promise((resolve, reject) => {
-            let payload = this.getPayload(request);
-            if (payload.dryRun !== false || payload.confirmCleanup !== true) {
-                this.previewCleanup(request).then(preview => {
-                    preview.message = 'Runtime configuration governance cleanup requires confirmCleanup=true and dryRun=false';
-                    preview.metadata.requiresConfirmation = true;
-                    resolve(preview);
-                }).catch(error => {
-                    reject(error);
-                });
-                return;
-            }
-            this.loadCleanupRecords(request).then(records => {
-                let plan = this.createCleanupPlan(request, records);
-                this.applyCleanupPlan(request, plan).then(result => {
-                    this.recordCleanupAudit(request, plan, result, 'SUCCESS').then(() => {
-                        resolve({
-                            code: 'SUC_SYS_00000',
-                            message: 'Runtime configuration governance cleanup completed successfully',
-                            data: Object.assign({}, plan, {
-                                result: result
-                            }),
-                            metadata: {
-                                tenant: this.getTenant(request),
-                                dryRun: false,
-                                cleanupConfirmed: true
-                            }
-                        });
-                    });
-                }).catch(error => {
-                    this.recordCleanupAudit(request, plan, {
-                        error: error
-                    }, 'FAILED').then(() => {
-                        reject(error);
-                    });
-                });
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    cleanup: async function (request) {
+        const payload = this.getPayload(request);
+        if (payload.dryRun !== false || payload.confirmCleanup !== true) {
+            const preview = await this.previewCleanup(request);
+            preview.message = 'Runtime configuration governance cleanup requires confirmCleanup=true and dryRun=false';
+            preview.metadata.requiresConfirmation = true;
+            return preview;
+        }
+        const records = await this.loadCleanupRecords(request);
+        const plan = this.createCleanupPlan(request, records);
+        const result = await this.applyCleanupPlan(request, plan, records);
+        const complete = Object.values(result).every(group => group.removed === group.requested && !group.error);
+        await this.recordCleanupAudit(request, plan, result, complete ? 'SUCCESS' : 'FAILED');
+        if (!complete) throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime governance cleanup was not fully confirmed');
+        return {
+            code: 'SUC_SYS_00000',
+            message: 'Runtime configuration governance cleanup completed successfully',
+            data: { ...plan, result },
+            metadata: { tenant: this.getTenant(request), dryRun: false, cleanupConfirmed: true }
+        };
     },
 
     /**
@@ -153,11 +134,7 @@ module.exports = {
         if (!service || typeof service.get !== 'function') {
             return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Configuration activation request service is not available'));
         }
-        return service.get({
-            tenant: this.getTenant(request),
-            query: this.prepareActivationRequestQuery(request),
-            searchOptions: this.prepareSearchOptions(request)
-        }).then(success => success.result || []);
+        return this.loadCleanupPage(request, service, this.prepareActivationRequestQuery(request));
     },
 
     /**
@@ -174,11 +151,26 @@ module.exports = {
         if (!service || typeof service.get !== 'function') {
             return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Configuration activation log service is not available'));
         }
-        return service.get({
-            tenant: this.getTenant(request),
-            query: this.prepareActivationLogQuery(request),
-            searchOptions: this.prepareSearchOptions(request)
-        }).then(success => success.result || []);
+        return this.loadCleanupPage(request, service, this.prepareActivationLogQuery(request));
+    },
+
+    /** Loads the requested offset window using generated pagination, retaining the full retention evidence. */
+    loadCleanupPage: async function (request, service, query) {
+        const tenant = this.getTenant(request);
+        const { pageSize, pageNumber, offset, sort } = this.prepareSearchOptions(request);
+        const read = async number => {
+            const response = await service.get({ tenant, authData: request.authData, query,
+                searchOptions: { pageSize, pageNumber: number, sort }, options: { skipItemCache: true, recursive: false } });
+            return runtimeGovernancePage(response, tenant, query, pageSize);
+        };
+        const first = await read(pageNumber);
+        const rows = first.slice(offset);
+        if (offset && first.length === pageSize) rows.push(...(await read(pageNumber + 1)).slice(0, offset));
+        const codes = new Set(rows.map(row => row.code));
+        if (codes.size !== rows.length || rows.some(row => typeof row.code !== 'string' || !row.code)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime governance cleanup identities were not confirmed');
+        }
+        return rows;
     },
 
     /**
@@ -235,65 +227,49 @@ module.exports = {
      *
      * @param {Object} request Nodics request context.
      * @param {Object} plan Cleanup plan.
+     * @param {Object} records Original scoped rows.
      * @returns {Promise<Object>} Cleanup apply result.
      */
-    applyCleanupPlan: function (request, plan) {
-        return new Promise((resolve, reject) => {
-            Promise.all([
-                this.removeRecords(request, SERVICE.DefaultConfigurationActivationRequestService, plan.activationRequests.eligible),
-                this.removeRecords(request, SERVICE.DefaultConfigurationActivationLogService, plan.activationLogs.eligible)
-            ]).then(results => {
-                resolve({
-                    activationRequests: {
-                        requested: plan.activationRequests.eligible.length,
-                        removed: results[0].removed,
-                        result: results[0].result
-                    },
-                    activationLogs: {
-                        requested: plan.activationLogs.eligible.length,
-                        removed: results[1].removed,
-                        result: results[1].result
-                    }
-                });
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    applyCleanupPlan: async function (request, plan, records) {
+        const remove = async (group, service, filters) => {
+            const codes = new Set(plan[group].eligible.map(record => record.code));
+            const selected = records[group].filter(row => codes.has(row.code));
+            try {
+                return { requested: codes.size, ...await this.removeRecords(request, service, selected, filters) };
+            } catch (error) {
+                return { requested: codes.size, error: error.code || 'ERR_SYS_00002' };
+            }
+        };
+        const [activationRequests, activationLogs] = await Promise.all([
+            remove('activationRequests', SERVICE.DefaultConfigurationActivationRequestService, this.prepareActivationRequestQuery(request)),
+            remove('activationLogs', SERVICE.DefaultConfigurationActivationLogService, this.prepareActivationLogQuery(request))
+        ]);
+        return { activationRequests, activationLogs };
     },
 
-    /**
-     * Removes eligible cleanup records through a generated model service.
-     *
-     * @param {Object} request Nodics request context.
-     * @param {Object} service Generated model service.
-     * @param {Array} records Eligible cleanup records.
-     * @returns {Promise<Object>} Removal result.
-     */
-    removeRecords: function (request, service, records) {
-        if (!records || records.length === 0) {
-            return Promise.resolve({
-                removed: 0,
-                result: undefined
-            });
-        }
-        if (!service || typeof service.remove !== 'function') {
-            return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Generated cleanup model service is not available'));
-        }
-        let codes = records.map(record => record.code);
-        return service.remove({
-            tenant: this.getTenant(request),
-            codes: codes,
-            query: {
-                code: {
-                    $in: codes
-                }
+    /** Removes only originals whose identity, retention and protection fields still match the inspected record. */
+    removeRecords: async function (request, service, records, filters) {
+        if (!records.length) return { removed: 0 };
+        const originals = records.map(row => {
+            const original = { code: row.code };
+            for (const field of ['tenant', 'status', 'approvalStatus', 'riskLevel', 'preview.destructive',
+                'creationTime', 'modifiedTime', 'updatedTime', 'configurationType', 'configurationCode', 'moduleName']) {
+                original[field] = { $eq: _.get(row, field) ?? null };
             }
-        }).then(success => {
-            return {
-                removed: records.length,
-                result: success
-            };
+            if (row._id !== undefined) original._id = row._id;
+            return original;
         });
+        const result = await service.remove({
+            tenant: this.getTenant(request), authData: request.authData, codes: records.map(row => row.code),
+            query: { ...filters, $or: originals }, options: { recursive: false }
+        });
+        const removed = affected(result?.result, 'delete');
+        if (result?.code !== 'SUC_DEL_00000' || !Number.isSafeInteger(removed) || removed > records.length ||
+            !Number.isSafeInteger(affected({ ...result, deletedCount: removed }, 'delete')) ||
+            !(result.result.acknowledged === true || result.result.ok === 1)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime governance removal was not confirmed');
+        }
+        return { removed, result };
     },
 
     /**
@@ -340,13 +316,13 @@ module.exports = {
         if (!this.matchesRetentionAge(record, payload)) {
             return 'RETENTION_WINDOW_NOT_REACHED';
         }
-        if (!payload.allowPending && recordType === 'request' && this.isPendingRequest(record)) {
+        if (payload.allowPending !== true && recordType === 'request' && this.isPendingRequest(record)) {
             return 'PENDING_REQUEST_PROTECTED';
         }
-        if (!payload.allowHighRisk && this.isHighRisk(record)) {
+        if (payload.allowHighRisk !== true && this.isHighRisk(record)) {
             return 'HIGH_RISK_PROTECTED';
         }
-        if (!payload.allowRejectedPendingCleanup &&
+        if (payload.allowRejectedPendingCleanup !== true &&
             recordType === 'request' &&
             this.normalize(record.approvalStatus) === 'REJECTED' &&
             this.normalize(record.status) === 'REQUESTED') {
@@ -461,18 +437,14 @@ module.exports = {
      */
     prepareSearchOptions: function (request) {
         let filters = this.getPayload(request);
-        let options = {};
-        options.limit = Number(filters.limit || 500);
-        if (filters.skip) {
-            options.skip = Number(filters.skip);
+        const pageSize = Number(filters.limit ?? 500);
+        const skip = Number(filters.skip ?? 0);
+        if (!Number.isSafeInteger(pageSize) || pageSize < 1 || !Number.isSafeInteger(skip) || skip < 0) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Invalid cleanup window');
         }
-        if (filters.projection) {
-            options.projection = filters.projection;
-        }
-        options.sort = filters.sort || {
-            creationTime: -1
-        };
-        return options;
+        const sort = { ...(filters.sort || { creationTime: -1 }) };
+        if (sort.code === undefined) sort.code = 1;
+        return { pageSize, pageNumber: Math.floor(skip / pageSize) + 1, offset: skip % pageSize, sort };
     },
 
     /**
@@ -638,7 +610,11 @@ module.exports = {
      * @returns {string} Tenant code.
      */
     getTenant: function (request) {
-        return request.tenant || CONFIG.get('defaultTenant') || 'default';
+        const tenant = request.tenant || request.authData?.tenant || CONFIG.get('defaultTenant') || 'default';
+        if (request.authData?.tenant !== undefined && request.authData.tenant !== tenant) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Invalid runtime governance scope');
+        }
+        return tenant;
     },
 
     /**

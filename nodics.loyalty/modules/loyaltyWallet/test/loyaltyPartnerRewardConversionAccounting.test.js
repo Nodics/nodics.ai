@@ -12,7 +12,14 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyPartnerRewardConversionAccounting @description Connects real conversion, reward operations and transaction composition with isolated storage/provider doubles. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyPartnerRewardConversionAccounting
+ * @description Connects real conversion, reward operations and transaction composition with isolated
+ *   storage/provider doubles.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const conversion = require("../src/service/defaultLoyaltyPartnerRewardConversionService");
 const operations = require("../src/service/defaultLoyaltyRewardOperationService");
@@ -37,7 +44,7 @@ function fixture(t) {
   const configuration = { loyalty: { ...clone(require("../../loyaltyCore/config/properties").loyalty), ...walletDefaults,
     transactions: { ...walletDefaults.transactions, enabled: true },
     partnerRewardConversion: { enabled: true, providers: { synthetic: "SyntheticConversionProvider" } } },
-    databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } };
+    database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } } };
   global.CONFIG = { get: key => configuration[key] };
   global.SERVICE = { DefaultLoyaltyAmountService: require("../../loyaltyCore/src/service/defaultLoyaltyAmountService"),
     DefaultLoyaltyRewardOperationService: operations,
@@ -134,7 +141,7 @@ function fixture(t) {
         const result = await initializer.persistModel.call(initializer, {
           ...request, query: request.query || { code: request.model.code }, schemaModel,
         });
-        return { code: "SUC_WRITE", result };
+        return { code: "SUC_SAVE_00000", result };
       }
       if (request.query) {
         const row = rows[name].find(row => match(row, request.query));
@@ -144,11 +151,12 @@ function fixture(t) {
         if (rows[name].some(row => row.code === request.model.code)) throw Error("duplicate identity");
         rows[name].push(clone(request.model));
       }
-      return { code: "SUC_WRITE", result: clone(rows[name].find(row => row.code === request.model.code)) };
+      if (request.query) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+      return { code: "SUC_SAVE_00000", result: clone(rows[name].find(row => row.code === request.model.code)) };
     };
     SERVICE["Default" + name + "Service"] = {
       get: async request => { check(request); const result = clone(rows[name].filter(row => match(row, request.query)));
-        return { code: "SUC_READ", result, count: result.length }; }, save: write, update: write,
+        return { code: "SUC_FIND_00000", result, count: result.length }; }, save: write, update: write,
     };
   }
   const add = (name, value) => rows[name].push({ active: true, ...value });

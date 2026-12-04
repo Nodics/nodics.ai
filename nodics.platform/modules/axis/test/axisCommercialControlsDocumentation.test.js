@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module axis/test/axisCommercialControlsDocumentation.test
+ * @description Checks current Axis guidance for the native commercial Workbench controls.
+ * @layer test
+ * @owner axis
+ * @override Extend the axis test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 
 const test = require('node:test');
@@ -25,5 +33,5 @@ test('Axis workbench guide retains existing detail and bounded native owner cont
     assert.equal(guide.source.checksum, contract.sha256(guide.body));
     for (const text of ['commercialAgreement.history', 'loyalty.transferSettings', 'loyalty.enterpriseTestCredit',
         'perPurchaseLimit', 'promotion.couponOffers / authoring', 'COMMERCE_STAGED/STAGED',
-        'COMMERCE/ONLINE', 'sessionGeneration', 'not an access grant']) assert(guide.body.includes(text), text);
+        'COMMERCE/OPERATIONAL', 'sessionGeneration', 'not an access grant']) assert(guide.body.includes(text), text);
 });

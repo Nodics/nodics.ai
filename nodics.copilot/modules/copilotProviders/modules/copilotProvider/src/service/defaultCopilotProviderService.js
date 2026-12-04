@@ -10,8 +10,77 @@
  */
 'use strict';
 
+const ownerProviders = require('../../config/properties').copilot.providers;
+
 /** @module copilotProvider/src/service/defaultCopilotProviderService @description Selects, validates, and invokes configured adapters without provider-name special cases. @layer service @owner copilotProvider @override Projects may override selection and fallback policy through service merging. */
 module.exports = {
+    /** Executes a cancellable HTTP request, retaining its deadline through body consumption. @param {string} url Target URL. @param {Object} init Fetch options. @param {Object} connection Connection properties. @param {Object} dependencies Runtime dependencies. @param {Function} [consume] Response consumer inside the deadline. @returns {Promise<Object>} Response or consumed result. */
+    requestHttp: async function (url, init, connection, dependencies, consume) {
+        const fetchProvider = dependencies?.fetch || globalThis.fetch;
+        if (typeof fetchProvider !== 'function') throw new Error('COPILOT_PROVIDER_FETCH_UNAVAILABLE');
+        if (!Number.isSafeInteger(connection?.maximumResponseBytes) || connection.maximumResponseBytes < 1)
+            throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_INVALID');
+        if (!Number.isSafeInteger(connection.timeoutMs) || connection.timeoutMs <= 0 || connection.timeoutMs > 2147483647)
+            throw new Error('COPILOT_PROVIDER_TIMEOUT_INVALID');
+        const controller = new AbortController();
+        const timeout = setTimeout(
+            () => controller.abort(),
+            Number(connection.timeoutMs)
+        );
+        const externalSignal = dependencies && dependencies.signal;
+        const abort = () => controller.abort();
+        if (externalSignal) {
+            externalSignal.addEventListener('abort', abort, { once: true });
+            if (externalSignal.aborted) abort();
+        }
+        return Promise.resolve()
+            .then(() => {
+                controller.signal.throwIfAborted();
+                return fetchProvider(
+                    url,
+                    Object.assign({}, init, { signal: controller.signal, redirect: 'error' })
+                );
+            })
+            .then((response) => (consume ? consume(response) : response))
+            .finally(() => {
+                clearTimeout(timeout);
+                if (externalSignal)
+                    externalSignal.removeEventListener('abort', abort);
+            });
+    },
+    /** Reads a bounded response without buffering an unbounded network body. @param {Response} response HTTP response. @param {number} maximumBytes Allowed response bytes. @returns {Promise<string>} Decoded response text. */
+    readResponseText: async function (response, maximumBytes) {
+        if (!Number.isSafeInteger(maximumBytes) || maximumBytes <= 0) {
+            throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_INVALID');
+        }
+        if (!response.body || typeof response.body.getReader !== 'function') {
+            const text = await response.text();
+            if (Buffer.byteLength(text) > maximumBytes) {
+                throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_EXCEEDED');
+            }
+            return text;
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let bytes = 0;
+        let text = '';
+        try {
+            while (true) {
+                const part = await reader.read();
+                if (part.done) break;
+                bytes += part.value.byteLength;
+                if (bytes > maximumBytes) {
+                    throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_EXCEEDED');
+                }
+                text += decoder.decode(part.value, { stream: true });
+            }
+            return text + decoder.decode();
+        } finally {
+            await reader.cancel().catch(() => undefined);
+            reader.releaseLock();
+        }
+    },
+
     /** Requires the independent provider probe grant. @param {Object} request Trusted request. @returns {boolean} Granted. */
     canCheck: function (request) {
         const permissions = (request.authData || {}).permissions;
@@ -49,20 +118,12 @@ module.exports = {
             configuration,
             ...(adapter ? { adapter } : {}),
         });
-        const policy = configuration.accounting;
-        if (policy && typeof policy.enabled !== 'boolean')
-            throw new CLASSES.NodicsError('ERR_CPP_00001');
-        if (policy && policy.enabled === true) {
-            usage.validate(policy);
-            const assigned = usage.limits(policy, context, null);
-            if (
-                !assigned.enterprise ||
-                !assigned.user ||
-                !assigned.enterprise.adapters.includes(effective.adapterName) ||
-                !assigned.enterprise.profiles.includes(effective.profileName)
-            )
-                throw new CLASSES.NodicsError('ERR_CPP_00002');
-        }
+        usage.validate(configuration.accounting);
+        const assigned = await SERVICE.DefaultCopilotRecurringBudgetService.assignment(request, context);
+        if (!assigned.user ||
+            !assigned.enterprise.adapters.includes(effective.adapterName) ||
+            !assigned.enterprise.profiles.includes(effective.profileName))
+            throw new CLASSES.NodicsError('ERR_CPP_00002');
         let state = 'NOT_CONFIGURED',
             model = null;
         try {
@@ -103,16 +164,43 @@ module.exports = {
             title: presentation.title,
         };
     },
+    /** Resolves the explicit default or the unambiguous enabled adapter from the active composition. */
+    selectDefaultAdapter: function (configuration, { localChat = false } = {}) {
+        const defaults = configuration.default || {};
+        if ((configuration.default !== undefined && (!configuration.default || typeof configuration.default !== 'object' || Array.isArray(configuration.default))) ||
+            !configuration.adapters || typeof configuration.adapters !== 'object' || Array.isArray(configuration.adapters)) return undefined;
+        if (!localChat && Object.hasOwn(defaults, 'adapter')) return defaults.adapter;
+        const adapters = Object.entries(configuration.adapters);
+        const enabled = adapters.filter(([, adapter]) => adapter?.enabled === true);
+        if (localChat) {
+            const candidates = enabled.filter(([, adapter]) =>
+                adapter.locality === 'LOCAL_PROCESS' &&
+                adapter.capabilities?.chat === true && adapter.capabilities.structuredOutput === true &&
+                adapter.connection?.allowRemote === false &&
+                ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(adapter.connection.host)
+            );
+            return candidates.length === 1 ? candidates[0][0] : undefined;
+        }
+        const transports = enabled.filter(([, adapter]) => adapter.locality !== 'IN_PROCESS');
+        if (transports.length === 1 && transports[0][1].locality === 'LOCAL_PROCESS')
+            return transports[0][0];
+        if (!transports.length && enabled.length === 1 &&
+            !adapters.some(([, adapter]) => adapter?.locality === 'LOCAL_PROCESS'))
+            return enabled[0][0];
+        return undefined;
+    },
     /** Resolves effective layered provider configuration. @param {Object} options Invocation options. @returns {Object} Effective configuration. */
     getEffectiveConfiguration: function (options) {
         const source = options || {};
         const configuration = source.configuration || source;
         const defaults = configuration.default || {};
-        const adapterName = source.adapter || defaults.adapter;
-        const adapter = (configuration.adapters || {})[adapterName];
-        const profileName = source.profile || defaults.profile;
+        const adapterName = source.adapter === undefined ? this.selectDefaultAdapter(configuration, { localChat: source.deriveLocalChatAdapter === true }) : source.adapter;
+        const adapters = configuration.adapters || {};
+        const adapter = typeof adapters === 'object' && !Array.isArray(adapters) && typeof adapterName === 'string' && Object.hasOwn(adapters, adapterName)
+            ? adapters[adapterName] : undefined;
+        const profileName = source.profile === undefined ? defaults.profile : source.profile;
         const profiles = configuration.profiles || {};
-        const profile = Object.hasOwn(profiles, profileName)
+        const profile = typeof profiles === 'object' && !Array.isArray(profiles) && typeof profileName === 'string' && Object.hasOwn(profiles, profileName)
             ? profiles[profileName]
             : undefined;
         return {
@@ -160,6 +248,9 @@ module.exports = {
     validateConfiguration: function (effective) {
         if (effective.configuration.enabled !== true)
             throw new Error('COPILOT_PROVIDERS_DISABLED');
+        const defaults = effective.configuration.default;
+        if (defaults !== undefined && (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)))
+            throw new Error('COPILOT_PROVIDER_PROFILE_UNAVAILABLE');
         if (
             !effective.profileName ||
             !effective.profile ||
@@ -175,8 +266,8 @@ module.exports = {
         )
             throw new Error('COPILOT_PROVIDER_UNAVAILABLE');
         if (
-            effective.adapter.contractVersion !==
-            effective.configuration.contractVersion
+            effective.configuration.contractVersion !== ownerProviders.contractVersion ||
+            effective.adapter.contractVersion !== effective.configuration.contractVersion
         )
             throw new Error('COPILOT_PROVIDER_CONTRACT_UNSUPPORTED');
         if (!effective.adapter.handler)
@@ -211,6 +302,21 @@ module.exports = {
             };
         }
     },
+    /** Resolves an omitted owner limit and accepts only positive integers or decimal deployment bindings. */
+    requestLimit: function (limits, name, reason) {
+        const raw = limits && Object.hasOwn(limits, name) ? limits[name] : ownerProviders.default[name];
+        const value = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+        if (!Number.isSafeInteger(value) || value < 1) throw new Error(reason);
+        return value;
+    },
+    /** Serializes the provider-neutral or adapter-specific request within the selected byte limit. @param {Object} body Request payload. @param {Object} limits Effective provider limits. @returns {string} Bounded UTF-8 JSON. */
+    serializeRequest: function (body, limits) {
+        const maximumBytes = this.requestLimit(limits, 'maximumRequestBytes', 'COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED');
+        const serialized = JSON.stringify(body);
+        if (Buffer.byteLength(serialized, 'utf8') > maximumBytes)
+            throw new Error('COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED');
+        return serialized;
+    },
     /** Validates metadata and request capabilities before either transport path. @param {Object} effective Effective configuration. @param {Object} request Provider request. @returns {boolean} True when valid. */
     validate: function (effective, request) {
         this.validateConfiguration(effective);
@@ -220,10 +326,8 @@ module.exports = {
             request.messages.length === 0
         )
             throw new Error('COPILOT_PROVIDER_MESSAGES_REQUIRED');
-        if (
-            request.messages.length >
-            Number(effective.defaults.maximumMessages || 64)
-        )
+        const maximumMessages = this.requestLimit(effective.defaults, 'maximumMessages', 'COPILOT_PROVIDER_MESSAGE_LIMIT_EXCEEDED');
+        if (request.messages.length > maximumMessages)
             throw new Error('COPILOT_PROVIDER_MESSAGE_LIMIT_EXCEEDED');
         if (request.tools !== undefined && !Array.isArray(request.tools))
             throw new Error('COPILOT_PROVIDER_TOOLS_INVALID');
@@ -233,11 +337,7 @@ module.exports = {
             effective.adapter.capabilities.toolCalling !== true
         )
             throw new Error('COPILOT_PROVIDER_TOOLS_UNSUPPORTED');
-        if (
-            Buffer.byteLength(JSON.stringify(request), 'utf8') >
-            Number(effective.defaults.maximumRequestBytes || 262144)
-        )
-            throw new Error('COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED');
+        this.serializeRequest(request, effective.defaults);
         return true;
     },
     /** Resolves a configured handler. @param {Object} adapter Adapter metadata. @param {Object} options Runtime dependencies. @returns {Object} Handler. */
@@ -305,20 +405,15 @@ module.exports = {
     },
     /** Wraps either transport with the same durable budget contract; dispatch is never retried here. @param {Object} request Provider request. @param {Object} options Trusted invocation dependencies and attribution. @param {Object} effective Effective configuration. @param {Function} dispatch Adapter callback. @returns {Promise<Object>} Normalized measured or pending response. */
     accounted: async function (request, options, effective, dispatch) {
-        const policy = effective.configuration.accounting;
-        if (
-            policy !== undefined &&
-            (!policy || typeof policy.enabled !== 'boolean')
-        )
-            throw new CLASSES.NodicsError('ERR_CPP_00001');
-        const enabled = policy && policy.enabled === true;
+        const policy = effective.configuration.accounting, attribution = options?.accounting;
         const services =
             (options || {}).services ||
             (typeof SERVICE !== 'undefined' ? SERVICE : {});
         const usage = services.DefaultCopilotUsageService;
         const reconciliation = services.DefaultCopilotReconciliationService;
         let handle;
-        if (enabled) {
+        if (attribution !== undefined) {
+            if (!attribution?.request) throw new CLASSES.NodicsError('ERR_CPP_00002');
             if (!usage) throw new Error('COPILOT_ACCOUNTING_UNAVAILABLE');
             if (
                 policy.reconciliation &&
@@ -328,7 +423,6 @@ module.exports = {
                     throw new CLASSES.NodicsError('ERR_CPP_00001');
                 reconciliation.storage();
             }
-            const attribution = (options || {}).accounting || {};
             handle = await usage.reserve(
                 {
                     ...attribution,
@@ -395,10 +489,7 @@ module.exports = {
             adapter: Object.assign({}, effective.adapter),
             limits: Object.assign({}, effective.defaults),
         });
-        if (
-            effective.configuration.accounting &&
-            effective.configuration.accounting.enabled === true
-        ) {
+        if (options?.accounting !== undefined) {
             invocation.maximumOutputTokens = this.outputLimit(
                 request,
                 effective,
@@ -429,10 +520,7 @@ module.exports = {
             adapter: Object.assign({}, effective.adapter),
             limits: Object.assign({}, effective.defaults),
         });
-        if (
-            effective.configuration.accounting &&
-            effective.configuration.accounting.enabled === true
-        ) {
+        if (options?.accounting !== undefined) {
             invocation.maximumOutputTokens = this.outputLimit(
                 request,
                 effective,

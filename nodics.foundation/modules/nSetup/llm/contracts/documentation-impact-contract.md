@@ -50,12 +50,12 @@ operators. Public task pages must link to their next useful action and owning
 module detail.
 
 Run Nodics documentation-governance checks for repository links, ownership,
-module coverage, and generated AI context. Run the the documentation project coverage, depth,
-content-pack, and link checks when canonical public content changes. Neither
-repository may create a second public documentation authority.
+module coverage, and generated AI context. For canonical public content, use
+`npm --prefix nodics.docs run docs:check`, `validate`,
+`audit:source-coverage:check` and `audit:hardening` from the Framework root.
+These commands inspect source content and its evidence.
 
-Promotion is evidence-based. Canonical the documentation project content, module
-`README.md`, canonical documentation content, and generated context must describe functionality
+Canonical CMS documentation, module `README.md` and generated context must describe functionality
 that exists in authoritative source/configuration/runtime contracts and has
 appropriate validation evidence. Keep proposals, future architecture,
 unresolved decisions, backlogs, and action plans under root `docs/` while they
@@ -435,8 +435,8 @@ Before creating or changing canonical public documentation:
 11. record evidence, ownership, maturity, limitations, and last verification;
 12. update all affected destinations when one implementation change affects
    multiple audiences or contracts;
-13. regenerate derived content and run Nodics plus the documentation project validation
-    proportionate to the change.
+13. regenerate derived manifest integrity evidence and run the Framework and
+    documentation owner checks appropriate to the change.
 
 ## Customization-First Documentation Rule
 
@@ -495,15 +495,16 @@ partner-customizable. A high-level sentence saying that Nodics is extensible
 does not satisfy this rule.
 
 Every implemented module or application feature must update its granular
-canonical structured documentation source in the same change. The generated
-CMS page, component, navigation, route, search, and manifest records are
-derived release artifacts; they must never become a shorter hand-maintained
-documentation authority beside a richer README or the canonical content pack.
+canonical CMS documentation records in the same change. Pages, components,
+navigation, routes and search metadata are authored source. The manifest and
+integrity metadata are derived by existing owner tooling; there is no required
+Markdown-to-CMS generation pipeline or second human documentation authority.
 
-A generator must be deterministic and expose a check mode that fails when
-committed CMS import data is stale. Migration or retirement requires a register
-that maps every reviewed README/docs source to a canonical destination with a
-disposition, content hash, substantive headings, and detail evidence.
+Manifest generation must be deterministic and expose a check mode for stale
+integrity evidence. Migration or retirement requires a register mapping reviewed
+README/docs source to canonical destinations, dispositions, content hashes,
+substantive headings and detail evidence. Developer/AI contract prose may move
+intact into the existing llm/contracts tree with link and content preservation.
 README/docs content may be reduced only after source coverage, detail
 preservation, generated-pack validation, link/media validation, and rendered
 frontend review pass. Moving evidence to untracked root `docs/` before this
@@ -602,9 +603,11 @@ installed, authorized and Online are distinct states.
 Frontend startup may discover documentation-pack status and present authorized
 Import or Update actions. A frontend must never read sibling files, write CMS
 records, connect to the database, or automatically mutate persistent
-documentation merely because the browser application started. Nodics backend
-configuration owns pack discovery, compatibility, checksum validation,
-permissions, startup policy, locking, import history, and import execution.
+documentation merely because the browser application started. Owner manifests
+define the pack, membership and checksums. nImport discovers and validates the
+exact selected pack and owns locking, import history and execution. The backend
+checks the caller’s permissions and the receiving runtime’s admission. Importing
+Staged content does not establish Online publication.
 
 Each project or reusable application guide must cover, where applicable:
 

@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module discoveryPublication/test/discoveryErasureLive
- * @description Opt-in real secured Elastic and MongoDB journal acceptance for original index erasure. Trusted test declarations are not Profile login, Axis acceptance or a production migration.
- * @layer test @owner discoveryPublication
+/**
+ * @module discoveryPublication/test/discoveryErasureLive
+ * @description Opt-in real secured Elastic and MongoDB journal acceptance for original index erasure.
+ *   Trusted test declarations are not Profile login, Axis acceptance or a production migration.
+ * @layer test
+ * @owner discoveryPublication
+ * @override Extend the discoveryPublication test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

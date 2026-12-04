@@ -31,7 +31,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../../../AGENTS.md`. The nodics.foundation guidance is in `../../../../AGENTS.md`.
 - Follow global AI/development guidance: `../../../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -136,7 +136,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 - Preserve the same `importRun` object across header finalization, finalized
   file processing, and model dispatch. Nested pipeline boundaries must not
   discard record counters, failures, tenant exclusions, or traceability.
-- Configuration is disabled by default. Project and environment layers select
+- Content-pack execution is disabled by default. Later layers can select
   sources, cleanup and update policy without changing framework source.
   Permissions and roles are implementing-module data administered by Profile and
   Axis; deployment configuration never grants them.
@@ -150,8 +150,8 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
   boundary even when both capabilities are used in one employee workflow.
 - The secured browser-facing import entry point is
   `POST /nodics/import/v0/media`. It accepts `mediaCode` plus either a
-  generic `moduleName`/`schemaName` target or an optional future
-  `definitionCode` template, and optional `options.validateOnly`; it must
+  generic `moduleName`/`schemaName` target or the code of an active,
+  tenant-scoped import definition (`definitionCode`), and optional `options.validateOnly`; it must
   generate a run-local header, stage the media through
   `DefaultMediaImportSourceStagingService`, and then use the existing local
   import/finalized-data pipelines. Do not add another path-based browser route.
@@ -201,7 +201,11 @@ Destination admission uses selected immutable headers and active effective modul
 owners, never runtime role labels or membership. Require explicit
 `runtimeRole.publication`; publishable sources require STAGED and effective schema
 authoring admission. Custom installers and index validators remain explicitly
-selected capability owners. Startup profile selections use exact environment/server
+selected capability owners. Resolve manifest-owned access setup on the declared
+Operational Profile receiver. Guided-only manifest recipes can select a declared
+functional receiver and use its existing release contribution admission. An active
+Sample may append its own explicit releases in a separate guided Sample step.
+Explicit startup overrides use exact environment/server
 coordinates. Reject retired role allowances/selectors; never reconstruct role profiles
 or broaden manifests, sections, prerequisites, tenant scope or permissions.
 See [destination ownership](llm/contracts/import-release-contracts.md#selected-destination-ownership-and-startup-selection).
@@ -217,3 +221,20 @@ Foundation-wide exemption or caller-supplied classification is permitted.
 Catalogue `allowedActions` is transient original-actor presentation metadata derived from actual nRouter command routes. Profile install also checks its existing type-specific permissions. Do not persist actions in release integrity/receipts or derive grants from catalogue visibility. Cover reader, validator, installer, missing actor/evaluator and mixed profile requirements.
 
 Checkpointed operator release preparation belongs to nImport and its protected generated dataReleaseExecutionRecord service. Preserve the private execution binding, exact plan and native actor scope, insert-only begin, managed-revision claims, and exact installation readback. Unknown effects are inspection-only, including across restart. Do not turn this owner operation into a parallel cross-domain workflow engine. See [continuation contract](llm/contracts/release-execution-continuation.md).
+
+Receiver source defaults live in data.dataReleases.contributionDefaults, namespaced
+by their implementing module and purpose. The receiver can explicitly select a
+bounded owner list through contributions. A selected owner Init profile can discover access
+recipes from eligible peers in the same deployment. Explicit receiver entries
+take precedence. Access and Process-definition recipes apply only to Init.
+On an operational Workflow receiver, use admitted action owners on enabled
+peers and require the current manifest's Process or installed Cron destination.
+On Staged CMS use the selected employee-site baseline, its authoritative manifest and the active deployed domain to discover only Core sections explicitly designated for that baseline. Preserve EXPLICIT operator selection, receiver denials and the independent publication lifecycle.
+For operational
+Samples, reuse direct release steps in the selected storefront pack's owner
+recipe and require its target to resolve to this exact receiver. Preserve
+EXPLICIT policy and exact inactive-source admission,
+including later narrowing/removal and atomic replacement. See
+[receiver contribution defaults](llm/contracts/import-release-contracts.md#receiver-contribution-defaults)
+and test/receiverContributionDefaults.test.js. No source activation or import
+follows from making a default available.

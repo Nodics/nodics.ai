@@ -12,7 +12,7 @@ Use this module for Excel-specific parsing behavior. Shared import orchestration
 
 The module contributes:
 
-- `data.fileTypeProcess` mappings for `xls`, `xlsb`, `xlsm`, and `xlsx`;
+- `data.fileTypeProcess` mappings for OOXML `xlsx` and `xlsm` workbooks;
 - `data.excelTypeParserOptions`;
 - `excelFileDataInitializerPipeline`;
 - `DefaultExcelFileDataProcessService`.
@@ -25,7 +25,7 @@ The first row of the selected worksheet is treated as the header row. Later rows
 2. `validateRequest` confirms `request.files` and `request.outputPath`.
 3. `processDataChunk` delegates to `handleFiles`.
 4. Each file is read with `exceljs`.
-5. `convertExcelFile` selects the configured sheet, defaulting to the first worksheet.
+5. `convertExcelFile` selects the configured sheet, using the first worksheet when the selection is omitted. A missing or invalid explicit selection rejects the import.
 6. Row one becomes the header list.
 7. Later rows become record objects.
 8. Empty fields are omitted only when `omitEmptyFields` is enabled.
@@ -42,13 +42,9 @@ module.exports = {
     data: {
         excelTypeParserOptions: {
             sheet: 1,
-            isColOriented: false,
-            omitEmptyFields: false,
-            convertTextToNumber: true
+            omitEmptyFields: false
         },
         fileTypeProcess: {
-            xls: 'excelFileDataInitializerPipeline',
-            xlsb: 'excelFileDataInitializerPipeline',
             xlsm: 'excelFileDataInitializerPipeline',
             xlsx: 'excelFileDataInitializerPipeline'
         }
@@ -56,7 +52,7 @@ module.exports = {
 };
 ```
 
-Only options supported by the current processor should be treated as active behavior. New parser options must be implemented in the service and covered by tests before documentation promises them.
+The processor preserves typed workbook values. Text identifiers retain leading zeros. Header rows are horizontal. A partner can register a separate processor for binary workbooks.
 
 ## Extension Path
 
@@ -72,7 +68,7 @@ Do not hardcode one customer workbook layout into the framework processor.
 
 ## Tests
 
-Current module coverage includes common and environment-local smoke tests. Changes to parsing should add focused tests for:
+The shared import suite reads actual workbooks through the provider. Changes to parsing should add focused tests for:
 
 - missing files and missing output path;
 - worksheet selection;

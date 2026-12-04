@@ -11,11 +11,14 @@
 
 /**
  * @module copilotKnowledge/src/interceptors/interceptors
- * @description Interceptor definition registry for this boundary.
- * @layer definition
- * @owner generated
- * @override Later active modules may extend or replace this registry through Nodics layering.
+ * @description Preserves the signed owner path for Knowledge workflow refresh approvals.
+ * @layer interceptor
+ * @owner copilotKnowledge
+ * @override Preserve the private receiver approval lifecycle.
  */
-module.exports = {
-
-};
+module.exports = Object.fromEntries([
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+].map(([trigger, guard]) => ['copilotKnowledgeRuntimeReceiverApproval' + trigger, {
+    type: 'schema', item: 'copilotKnowledgeRuntimeReceiverApproval', trigger, active: 'true', index: -80,
+    handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+}]));

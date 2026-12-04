@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/src/service/defaultLocationMapCoordinateAdapterService @description Translates domain latitude/longitude objects to provider coordinate arrays at the map boundary. @layer service @owner locationMap */
+/**
+ * @module locationMap/src/service/defaultLocationMapCoordinateAdapterService
+ * @description Translates domain latitude/longitude objects to provider coordinate arrays at the map boundary.
+ * @layer service
+ * @owner locationMap
+ * @override A later active module can extend DefaultLocationMapCoordinateAdapterService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Throws a Nodics-compatible error when available. */
     fail: function (code, message) {
@@ -22,7 +28,7 @@ module.exports = {
 
     /** Normalizes a latitude or longitude number with bounds. */
     coordinate: function (value, field, min, max) {
-        let numeric = typeof value === 'number' ? value : Number(value);
+        const numeric = typeof value === 'string' && value.trim() ? Number(value) : value;
         if (!Number.isFinite(numeric) || numeric < min || numeric > max) {
             this.fail('ERR_LOCATION_MAP_COORDINATE_INVALID', field + ' must be a number between ' + min + ' and ' + max);
         }

@@ -16,7 +16,7 @@ const { spawnSync } = require('child_process');
  * @description Runs or prints the clean-checkout release gate from governed
  * tooling configuration so dependency installation, generation, documentation,
  * LLM context, and tests remain wired to a single release command.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may replace or extend the release gate
  * through `tooling.commands.release:check` while preserving dry-run and execute

@@ -52,6 +52,11 @@ code.
 Tests must cover default execution and a later-loaded module override whenever
 pipeline behavior changes.
 
+Define each node under its unique key in `nodes`. PipelineHead passes that key
+to PipelineNode as its name. Use the same key in `startNode`, `success` and
+`error` links. The Framework contributes the `successEnd` and `handleError`
+terminal nodes.
+
 ## Capability
 
 `nPipeline` provides:
@@ -75,9 +80,9 @@ Pipelines are process chains. Each node receives request, response, and process 
 4. The service merges `defaultPipeline` with the named pipeline definition.
 5. `PipelineHead` builds ordered nodes and starts execution.
 6. Nodes call success, error, or terminal handlers.
-7. Failures are enriched with pipeline name, pipeline id, node name, tenant, and module context.
+7. Failures are enriched with pipeline name, pipeline id, node name, tenant, and module context. An invalid start node rejects the individual execution. An asynchronous handler failure reaches its error path while that node still owns the execution. A branch consumes its target once. The next branch can select its own target or use its default. An absent destination goes through the current node’s error path. A missing or self-referential error handler rejects that execution.
 
-Runtime pipeline model changes can update or remove entries from the effective `PIPELINE` registry through change events.
+A persisted inactive model suppresses the same-named source pipeline on startup. Repeated save and update notifications keep an inactive model unavailable. Projects can also disable a source definition with `active: false`. When the persistence owner reports a deletion, the listener rereads the affected codes under the same tenant. An acknowledged absence restores the source definition or removes a stored-only pipeline. A concurrent replacement uses the current record. Failed or incomplete reads leave the registry unchanged.
 
 ## Definition Guidance
 
@@ -106,7 +111,7 @@ Run:
 
 ```bash
 npm run quality:docs
-npm run docs:coverage:source -- --limit=20
+nodics docs:coverage --scope=source --limit=20
 ```
 
 When changing runtime pipeline behavior, add focused tests that prove default execution, error enrichment, dynamic update/removal, and later-module overrides.

@@ -9,10 +9,13 @@
 
  */
 'use strict';
-/** @module profile/test/principalScopeLifetimeContract
+/**
+ * @module profile/test/principalScopeLifetimeContract
  * @description Exercises real Profile scope lifetime and authoritative-read boundaries.
- * @owner profile @layer test
- * These are service fixtures, not deployed identity or database acceptance.
+ * @layer test
+ * @owner profile
+ * @remarks These are service fixtures, not deployed identity or database acceptance.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -53,7 +56,7 @@ test('a missing stored lifecycle state must not inherit an ACTIVE default during
     assert.equal(source.resolveAssignments(auth, [scope({ status: undefined })], { now: at }).scopeCount, 0);
 });
 
-for (const response of [undefined, {}, { code: 'ERR_DBS_00000', result: [] }, { code: 'SUC_DBS_00000', result: {} }, { code: 'SUC_DBS_00000', result: [], errors: ['failure'] }]) {
+for (const response of [undefined, {}, { code: 'ERR_DBS_00000', result: [] }, { code: 'SUC_FIND_00000', result: {} }, { code: 'SUC_FIND_00000', result: [], errors: ['failure'] }]) {
     test('failed or malformed authoritative read never becomes an empty permitted scope list: ' + JSON.stringify(response), async () => {
         global.SERVICE = { DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: 'service' }) },
             DefaultPrincipalScopeAssignmentService: { get: async () => response } };
@@ -63,7 +66,7 @@ for (const response of [undefined, {}, { code: 'ERR_DBS_00000', result: [] }, { 
 test('valid owner reads bypass item cache and retain exact principal scope', async () => {
     let observed;
     global.SERVICE = { DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: 'service' }) },
-        DefaultPrincipalScopeAssignmentService: { get: async request => { observed = request; return { code: 'SUC_DBS_00000', result: [scope()] }; } } };
+        DefaultPrincipalScopeAssignmentService: { get: async request => { observed = request; return { code: 'SUC_FIND_00000', result: [scope()] }; } } };
     const result = await source.getEffectiveScopes({ tenant: 'exampleTenant', authData: auth });
     assert.equal(observed.options.skipItemCache, true);
     assert.equal(result.scopeCount, 1);

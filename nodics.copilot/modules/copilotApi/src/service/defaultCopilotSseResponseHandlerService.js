@@ -10,7 +10,13 @@
  */
 'use strict';
 
-/** @module copilotApi/service/DefaultCopilotSseResponseHandlerService @description Prevents JSON double-writes after Copilot commits an SSE response. @layer service @owner copilotApi */
+/**
+ * @module copilotApi/service/DefaultCopilotSseResponseHandlerService
+ * @description Prevents JSON double-writes after Copilot commits an SSE response.
+ * @layer service
+ * @owner copilotApi
+ * @override A later active module can extend DefaultCopilotSseResponseHandlerService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Initializes the response handler. */ init: function () { return Promise.resolve(true); },
     /** Completes initialization. */ postInit: function () { return Promise.resolve(true); },

@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/cassandradb/src/utils/enums.js
- * @description Provides shared cassandradb enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for cassandradb enumerations. This file contributes no entries.
+ * @layer config
  * @owner cassandradb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

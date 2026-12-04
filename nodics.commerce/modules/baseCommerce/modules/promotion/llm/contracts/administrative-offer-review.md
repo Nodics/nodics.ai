@@ -48,7 +48,9 @@ nonce, actor, tenant, original Enterprise, permission and authVersion exactly.
 The target is an active Enterprise belonging to that same tenant. There is no
 cross-tenant override, cached proof, runtime credential or service impersonation.
 
-Promotion's framework administrativeReview properties own transport defaults.
+Promotion's Framework `administrativeReview` properties own transport settings.
+The Profile identity target supplies its module name as the effective client
+unless the deployment explicitly selects another connection.
 Profile admits the existing `commerce.promotion.approve` vocabulary in its proof
 allowlist; this is not a grant to anyone. Missing or narrowed configuration fails
 closed. Original request, target, transport and policy are pinned across awaits.

@@ -13,7 +13,7 @@
  * @module nodics.accelerators/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for nodics.accelerators.
  * @layer config
- * @owner generated
+ * @owner nodics.accelerators
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

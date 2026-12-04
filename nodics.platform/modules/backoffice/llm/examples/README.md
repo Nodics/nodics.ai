@@ -12,7 +12,7 @@ Future examples should show safe module registration, catalogue filtering,
 client-safe connection metadata, and project overrides. Examples must not
 contain usable credentials, arbitrary remote URLs, or frontend executable code.
 
-A project selects `backofficeApplicationInitialization.target.connectionName = "contentStaged"` once. One profile can override that connection and timeout; a disabled product profile requires explicit customer opt-in. A routing-only package delta waits for owner registration.
+BackOffice resolves the CMS Staged connection from the configured target module and publication using the active deployment. A deployment or profile can override the connection and timeout when it needs a different receiver. A deliberately disabled profile requires its own selection, and owner registration is required before remote dispatch.
 
 Acceptance consumers read the selected environment through nTooling, then use
 `projectRuntime(profile, { role: "WCMS_STAGED" })` (or the capability's own role).

@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/documentationReferenceGraph @description Verifies stable cross-owner references without duplicate content or implicit pack imports. @layer test @owner nTooling */
+/** @module nTooling/test/documentationReferenceGraph @description Verifies stable cross-owner references without duplicate content or implicit pack imports. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const contract = require('../src/service/defaultApplicationDocumentationContractService');

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/stagedSampleAcceptance.test
+ * @description Covers the scenarios “independent project selection ignores inactive modules but rejects empty and Online selections” and “default mode proves preflight-only without installation and ignores historical mutation environment flags”.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -18,10 +25,16 @@ import { stagedSampleReleaseCodes, runStagedSampleAcceptance } from '../src/serv
 const targetRole = 'RETAIL_STAGED';
 const code = 'partner.shop:catalogue';
 const release = { releaseCode: code, version: '2.3.0', dataType: 'sample', destinationRole: targetRole, status: 'NOT_INSTALLED' };
-const profiles = { shop: { dataPackages: [{ code, dataType: 'sample', targetRuntimeRole: targetRole }] } };
+const sampleStep = { code, dataType: 'sample', targetRuntimeRole: targetRole };
+const profiles = { shop: { dataPackages: [
+  sampleStep,
+  { ...sampleStep, code: 'partner.shop:publicationPlan', type: 'GOVERNED_PUBLICATIONS' },
+  { ...sampleStep, code: 'partner.shop:media', type: 'MEDIA_ASSET_MANIFEST' },
+  { ...sampleStep, code: 'partner.shop:disabledRelease', type: 'DATA_RELEASE', enabled: false },
+] } };
 const configuration = { environment: 'partnerLocal', topology: { groups: { backends: [
-  { role: 'PLATFORM', server: 'identityRuntime', host: 'localhost', port: 1234 },
-  { role: targetRole, server: 'authorRuntime', host: 'localhost', port: 1235 },
+  { role: 'PLATFORM', server: 'identityRuntime', host: 'localhost', port: 1234, httpsPort: 2234 },
+  { role: targetRole, server: 'authorRuntime', host: 'localhost', port: 1235, httpsPort: 2235 },
 ] } } };
 const options = { profiles, configuration, targetRole, selectedModules: ['partner.shop', 'inactive.shop'],
   environment: { AXIS_ORIGIN: 'http://ui.invalid', NODICS_AUTH_TOKEN: 'employee', NODICS_ENTERPRISE_CODE: 'partner' }, log() {} };
@@ -31,7 +44,10 @@ function transport({ current = false, override = () => undefined } = {}) {
   const calls = [];
   let installed = current;
   return { calls, fetch: async (url, request) => {
-    const pathname = new URL(url).pathname;
+    const { pathname, origin } = new URL(url);
+    assert.equal(origin, pathname.startsWith('/nodics/profile/') ? 'https://localhost:2234' : 'https://localhost:2235');
+    assert.equal(request.redirect, 'error');
+    if (request.body) assert.equal(new Headers(request.headers).get('content-type'), 'application/json');
     calls.push({ pathname, ...request });
     const value = override(pathname, request, calls);
     if (value) return value;
@@ -53,6 +69,8 @@ function transport({ current = false, override = () => undefined } = {}) {
 
 test('independent project selection ignores inactive modules but rejects empty and Online selections', () => {
   assert.deepEqual(stagedSampleReleaseCodes(profiles, options.selectedModules, targetRole), [code]);
+  assert.deepEqual(stagedSampleReleaseCodes({ shop: { dataPackages: [{ ...sampleStep, type: 'DATA_RELEASE' }] } },
+    options.selectedModules, targetRole), [code]);
   assert.throws(() => stagedSampleReleaseCodes(profiles, [], targetRole), /explicitly/);
   assert.throws(() => stagedSampleReleaseCodes(profiles, ['missing'], targetRole), /No sample releases/);
   assert.throws(() => stagedSampleReleaseCodes(profiles, options.selectedModules, 'RETAIL_ONLINE'), /Staged runtime role/);
@@ -65,6 +83,29 @@ test('default mode proves preflight-only without installation and ignores histor
   assert.equal(evidence.mode, 'VALIDATION_ONLY');
   assert.equal(mock.calls.length, 3);
   assert.equal(mock.calls.some(call => call.pathname.endsWith('/install')), false);
+});
+
+test('employee sign-in and bearer Sample preflight use the role HTTPS endpoints with redirects refused', async () => {
+  const direct = '/nodics/profile/v0/employee/authenticate';
+  const preferred = '/nodics/profile/v0/employee/browser/authenticate';
+  const fetcher = transport({ override(pathname, request) {
+    if (pathname !== preferred && pathname !== direct) return;
+    assert.equal(request.method, 'POST');
+    assert.equal(request.headers.Authorization, undefined);
+    assert.deepEqual(JSON.parse(request.body), { loginId: 'operator', password: 'test-password' });
+    return pathname === preferred ? Response.json({}, { status: 404 }) : Response.json({ result: { authToken: 'employee' } });
+  } });
+  const environment = { ...options.environment, NODICS_AUTH_TOKEN: undefined, AXIS_LOGIN_ID: 'operator', AXIS_PASSWORD: 'test-password' };
+  const result = await runStagedSampleAcceptance({ ...options, environment, fetch: fetcher.fetch });
+  assert.equal(result.mode, 'VALIDATION_ONLY');
+  assert.deepEqual(fetcher.calls.map(call => call.pathname), [preferred, direct, '/nodics/system/v0/contract/openapi', route, route + '/validate']);
+});
+
+test('a signed catalogue error contains the bounded owner code and omits receiver content', async () => {
+  const mock = transport({ override: pathname => pathname === route
+    ? Response.json({ code: 'ERR_IMP_00003', responseCode: 409, message: 'private receiver text' }, { status: 409 }) : undefined });
+  await assert.rejects(runStagedSampleAcceptance({ ...options, fetch: mock.fetch }), error =>
+    error.code === 'ERR_IMP_00003' && /HTTP 409/.test(error.message) && !error.message.includes('private receiver text'));
 });
 
 test('explicit install proves final CURRENT version; current releases are not replayed', async () => {

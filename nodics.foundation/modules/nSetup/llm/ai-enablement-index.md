@@ -9,7 +9,7 @@ Use this pack before making architectural recommendations, code changes, tests, 
 Start every AI-assisted Nodics session with:
 
 ```text
-Read root README.md, root AGENTS.md, CONTRIBUTING.md when source or docs may change, every applicable ancestor README.md and AGENTS.md from root to the owning module, the nearest module README.md and AGENTS.md, modules/nSetup/llm/ai-enablement-index.md, and modules/nSetup/llm/playbooks/daily-change-checklist.md first. Load module `llm/contracts`, `llm/examples`, generated context, and linked detailed guidance only for the affected artifact or active change gate.
+Read root README.md, root AGENTS.md, .github/CONTRIBUTING.md when source or docs may change, every applicable ancestor README.md and AGENTS.md from root to the owning module, the nearest module README.md and AGENTS.md, nodics.foundation/modules/nSetup/llm/ai-enablement-index.md, and nodics.foundation/modules/nSetup/llm/playbooks/daily-change-checklist.md first. Load module `llm/contracts`, `llm/examples`, generated context, and linked detailed guidance only for the affected artifact or active change gate.
 ```
 
 ## Token-Efficient Reading Contract
@@ -31,13 +31,13 @@ Always read:
 4. `contracts/ai-coding-and-customization-contract.md` when source code,
    generated artifacts, module structure, configuration, status definitions, or
    tests may change
-5. `CONTRIBUTING.md` when implementation, tests, generated artifacts, or
+5. `.github/CONTRIBUTING.md` when implementation, tests, generated artifacts, or
    documentation may change
 6. every applicable ancestor module `README.md` and `AGENTS.md` from root to
    the target
 7. nearest owning module `README.md` and `AGENTS.md`
 8. nearest module `llm/contracts` and `llm/examples` when relevant
-9. `modules/nSetup/llm/ai-enablement-index.md`
+9. `nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`
 10. `playbooks/daily-change-checklist.md`
 11. the affected module's `llm/generated/module-context.md` when available
 
@@ -233,14 +233,14 @@ report the drift and resolve through repository authority instead of guessing.
 - Token-efficient daily, commit, merge/release, and periodic audit gates.
 - Repeatable `npm run ai:principle-audit` checks for milestone design-principle
   drift before broader manual or release verification.
-- Read-only `npm run mcp:governance` context for future MCP adapters. It may
+- Read-only `nodics mcp:governance` context for future MCP adapters. It may
   expose workspace summary, module discovery, nearest `AGENTS.md`, generated
   module context, and change-impact guidance, but it must not store or mutate
   architecture, configuration, runtime state, generated artifacts, data, or
   external systems.
 - Staged MCP commands for validation, runtime explanation, and guarded
-  mutation planning: `npm run mcp:validate`, `npm run mcp:runtime-context`, and
-  `npm run mcp:mutation-plan`.
+  mutation planning: `nodics mcp:validate`, `nodics mcp:runtime-context`, and
+  `nodics mcp:mutation-plan`.
 - AI prompts, enterprise review expectations, and decision memory for future sessions.
 - Curated, source-controlled shared memory under `memory/`; raw private assistant
   memory and vendor-specific transcripts must stay outside the repository.
@@ -267,18 +267,18 @@ report the drift and resolve through repository authority instead of guessing.
 
 ## Important Boundaries
 
-- Do not create a repository-root `llm/` directory. `modules/nSetup/llm` owns
+- Do not create a repository-root `llm/` directory. `nodics.foundation/modules/nSetup/llm` owns
   repository-wide, setup, tooling, and tool-neutral AI/developer guidance for
   the `nodics.ai` framework repository; module-shaped packages keep their own
   module-local `llm/` context only when they own specific capability guidance.
 - Do not create a repository-root `memory/` directory. Curated shared project
-  and platform memory belongs under `modules/nSetup/llm/memory`; raw tool memory and
+  and platform memory belongs under `nodics.foundation/modules/nSetup/llm/memory`; raw tool memory and
   private session transcripts stay outside the repository.
 - In application-developer mode, treat released Nodics code as immutable and
   already qualified. Apply these contracts to project-owned code and overrides,
   not to a new repository-wide framework audit, unless explicitly requested.
 - Do not hardcode sample, customer, or project-specific names in framework behavior.
-- Do not place generated files under `modules/nSetup/llm`.
+- Do not place generated files under `nodics.foundation/modules/nSetup/llm`.
 - Keep source-derived module LLM output under each module's `llm/generated` folder, but treat that folder as disposable generated output that is recreated by `npm run llm:generate` and excluded from source control.
 - Do not make AI guidance specific to one AI vendor.
 - Do not require vendor-specific commands, hidden instruction files, response formats, or proprietary agent features for the standard Nodics workflow.
@@ -293,7 +293,7 @@ report the drift and resolve through repository authority instead of guessing.
 - Use `npm run ai:principle-audit` at periodic platform-audit milestones to
   confirm the core principle, governance, prompt, command, generated-context,
   and report-location contracts still line up before broader release gates.
-- Use `npm run mcp:governance -- --path=<path> --change=<path>` when a future
+- Use `nodics mcp:governance --path=<path> --change=<path>` when a future
   MCP/client needs read-only Nodics context. Treat the output as navigation and
   guidance over existing source-of-truth contracts, not as a new authority.
 - Use MCP validation/runtime/mutation-plan commands only as wrappers over
@@ -311,7 +311,7 @@ report the drift and resolve through repository authority instead of guessing.
 
 Context existence is not the same as context quality. A useful module context must identify ownership, runtime responsibility, dependencies, extension points, generated artifacts, configuration, tests, and known documentation gaps.
 
-Generated context reports source-derived facts and must never invent undocumented business intent. Each module's `generated/module-context.md` contains a file inventory that marks source documentation as `documented`, `partially-documented`, or `undocumented`; non-JavaScript files are `inventory-only`. The source fingerprint in `manifest.json` lets validation detect stale context after any owned file changes.
+Generated context reports source-derived facts and must never invent undocumented business intent. Each module's `llm/generated/module-context.md` contains a file inventory that marks source documentation as `documented`, `partially-documented`, or `undocumented`; non-JavaScript files are `inventory-only`. The source fingerprint in `manifest.json` lets validation detect stale context after any owned file changes.
 
 Documentation completion is incremental and governed. Do not mark a module complete merely because its `llm` folder exists. Add an enforced documentation gate only after its file and method contracts have been reviewed for accuracy.
 

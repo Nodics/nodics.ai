@@ -132,11 +132,10 @@ schema named `routeDefinition` was found in this checkout: runtime/OpenAPI
 preservation is implemented, but any additional generated schema owner must
 independently preserve metadata before integration is declared complete.
 
-Deferred fixtures live in nConfig and nRouter
+Executable owner fixtures live in nConfig and nRouter
 `test/requestCapturePrivacyContract.test.js` and nPipeline
 `test/privateRequestEntryContract.test.js`. They cover rejection, isolation,
 custom configuration, exact derivation, refresh, fixed errors and cache exclusion.
-All behavioral/visual acceptance is NOT RUN in this source-only batch. Static
-syntax/format/documentation checks do not prove installed middleware ordering,
+The source fixtures exercise these behaviors without an installed observability stack. They do not qualify installed middleware ordering,
 APM/preload policy, external persistence, proxy/provider/driver/custom sinks,
 remote transport behavior or production privacy. Those remain explicit gates.

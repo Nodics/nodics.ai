@@ -24,7 +24,7 @@ module.exports = {
     /** Executes one facade operation with optional callback support. */
     execute: function (operation, request, callback) {
         let promise = Promise.resolve().then(() => FACADE.DefaultBackofficeContractFacade[operation](request));
-        if (callback) return promise.then(result => callback(null, result)).catch(callback);
+        if (callback) return promise.then(result => callback(null, result), callback);
         return promise;
     },
     /** Handles active snapshot lookup. */

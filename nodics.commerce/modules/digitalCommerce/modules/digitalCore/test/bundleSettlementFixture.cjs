@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalBundleSettlement @description Real bundle persistence, Payment model and Loyalty API/earning integration with isolated generated storage. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalBundleSettlement
+ * @description Real bundle persistence, Payment model and Loyalty API/earning integration with isolated
+ *   generated storage.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const bundles = require("../src/service/defaultDigitalBundleService");
 const settlement = require("../src/service/defaultDigitalBundleSettlementService");
@@ -23,14 +30,16 @@ const exact = require("../../../../baseCommerce/modules/pricing/src/service/defa
 const payment = require("../../../../payment/modules/paymentCore/src/service/defaultPaymentExecutionService");
 const loyaltyFixture = require("../../../../../../nodics.waste/modules/wasteReward/test/loyaltyHandoffFixture");
 const defaults = require("../config/properties").digitalCore;
-const paymentDefaults = require("../../../../payment/modules/paymentMethods/modules/loyaltyRewardPayment/config/properties");
+const providerDefaults = require("../../../../payment/modules/paymentProviders/modules/loyaltyRewardProvider/config/properties");
+const rewardProvider = require("../../../../payment/modules/paymentProviders/modules/loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService");
+const paymentSelection = require("../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService");
 const clone = value => structuredClone(value);
 const owner = (code, schema = "customer") => ({ module: "profile", schema, code });
 
 async function fixture(t, enterpriseSeller = false, options = {}) {
   const before = Object.fromEntries(["CONFIG", "SERVICE", "NODICS", "UTILS", "FACADE", "CLASSES"].map(k => [k, global[k]]));
   t.after(() => Object.assign(global, before));
-  const config = clone(defaults), paymentConfig = clone(paymentDefaults), rows = {}, effects = [], holds = new Map(), receipts = new Map();
+  const config = clone(defaults), paymentConfig = clone(providerDefaults), rows = {}, effects = [], holds = new Map(), receipts = new Map();
   let failedComponent, loseFinalization = false;
   config.bundles.ownerAuthorityService = "Authority";
   config.bundles.componentProviders = { CERTIFICATE: "Component", REALIZED_CARBON: "Component" };
@@ -42,6 +51,7 @@ async function fixture(t, enterpriseSeller = false, options = {}) {
   global.SERVICE = { DefaultDigitalBundleService: bundles, DefaultDigitalBundleSettlementService: settlement,
     DefaultDigitalBundleAuthorityService: authority, DefaultDigitalCommerceEntitlementService: persistence,
     DefaultDigitalCommerceOwnershipService: ownership, DefaultExactAmountService: exact,
+    DefaultPaymentProviderSelectionService: paymentSelection, DefaultLoyaltyRewardPaymentProviderService: rewardProvider,
     DefaultModelConcurrencyService: { getField: () => "revision" },
     DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: [{ unique: true, key: { code: 1 } }] }) },
     Authority: { authorize: async (r, input) => {
@@ -56,15 +66,17 @@ async function fixture(t, enterpriseSeller = false, options = {}) {
       JSON.stringify(k.split(".").reduce((x, key) => x?.[key], row)) === JSON.stringify(v));
     SERVICE["Default" + name + "Service"] = {
       get: async r => { const selected = rows[name].filter(row => matches(row, r.query));
-        return { code: "SUC_UNIT", count: selected.length, result: clone(selected.slice(0, r.searchOptions?.pageSize || 100)) }; },
+        return { code: 'SUC_FIND_00000', count: selected.length, result: clone(selected.slice(0, r.searchOptions?.pageSize || 100)) }; },
       save: async r => {
         if (rows[name].some(row => row.code === r.model.code)) throw Error("duplicate");
-        rows[name].push(clone({ active: true, ...r.model })); return { code: "SUC_UNIT", result: clone(r.model) };
+        const inserted = clone(name === "DigitalBundleManifest" || name === "DigitalBundleOperation" ? { ...r.model, revision: 1 } : r.model);
+        rows[name].push(inserted);
+        return { code: "SUC_SAVE_00000", result: clone(inserted) };
       },
       update: async r => {
         const row = rows[name].find(row => matches(row, r.query));
         if (row) Object.assign(row, clone(r.model), { revision: r.query.revision + 1 });
-        return { code: "SUC_UNIT", result: { acknowledged: true, matchedCount: row ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
       },
     };
   }
@@ -124,7 +136,31 @@ async function fixture(t, enterpriseSeller = false, options = {}) {
   SERVICE.DefaultDigitalCommerceCheckoutService = digitalCheckout;
   SERVICE.DefaultProductDiscoveryService = { query: r => r, searchPinned: async () => [projection] };
   SERVICE.DefaultProductSearchEnrichmentService = { retainedProjections: async () => [projection] };
-  const loyalty = loyaltyFixture.install({ allowProjection: true });
+  const componentApprovals = SERVICE.DefaultRuntimeReceiverApprovalService;
+  const loyalty = loyaltyFixture.install({ allowProjection: true, expectedPeer: null });
+  const componentProofs = new WeakSet();
+  const approvals = new WeakMap();
+  SERVICE.DefaultRuntimeReceiverApprovalService = {
+    open: async (request, moduleName, scopeCode) => {
+      if (moduleName !== "loyaltyWallet" && componentApprovals) {
+        const proof = await componentApprovals.open(request, moduleName, scopeCode);
+        componentProofs.add(proof);
+        return proof;
+      }
+      assert.equal(moduleName, "loyaltyWallet");
+      assert.equal(scopeCode, "readEvidence");
+      assert.deepEqual(request.authData, loyalty.state.evidenceAuth);
+      const proof = { entries: clone(loyalty.state.evidencePolicy.callers) };
+      approvals.set(proof, request);
+      return proof;
+    },
+    assertCurrent: async (proof, ...scope) => {
+      if (componentProofs.has(proof)) return componentApprovals.assertCurrent(proof, ...scope);
+      assert(approvals.has(proof));
+      assert.deepEqual(approvals.get(proof).authData, loyalty.state.evidenceAuth);
+      assert.deepEqual(proof.entries, loyalty.state.evidencePolicy.callers);
+    }
+  };
   const seedCapture = async unit => {
     const wallet = await settlement.wallet(r, buyer);
     loyalty.rows.RewardLedgerEntry.push({ code: "capture-ledger", walletCode: wallet.wallet.code, entryType: "CAPTURE",
@@ -141,7 +177,7 @@ async function fixture(t, enterpriseSeller = false, options = {}) {
         methodCode: "LOYALTY_REWARD", operation, amount: "12.50", currency: "POINTS", walletCode: wallet.wallet.code,
         programCode: terms.reward.programCode, rewardTypeCode: terms.reward.rewardTypeCode,
         idempotencyKey: operation === "CAPTURE" ? "checkout:payment:capture" : "checkout:payment" },
-      { code: paymentConfig.loyaltyRewardPayment.providerCode }, { reference: operation === "CAPTURE" ? "capture-ledger" : "buyer-reservation",
+      { code: rewardProvider.code }, { reference: operation === "CAPTURE" ? "capture-ledger" : "buyer-reservation",
         status: operation === "CAPTURE" ? "CAPTURED" : "AUTHORIZED" });
       rows.PaymentTransactionEntry.push({ ...clone(model), active: true, code: operation === "CAPTURE" ? "order:capture" : "order:authorization" });
     }

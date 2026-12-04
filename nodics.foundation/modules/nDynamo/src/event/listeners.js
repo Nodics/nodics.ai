@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/src/event/listeners
  * @description Documents nDynamo listeners module behavior.
  * @layer event
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

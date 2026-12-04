@@ -4,11 +4,11 @@ Customer review, rating, moderation, response, and aggregate capability.
 
 Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.
 
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.
 
 ## Capability status
 
-The review foundation, public shopper evidence, and governed acquisition programme are implemented. Public projections are immutable-version based, sanitized, disclosure-aware, and visible only while published. Rating aggregates are deterministic, versioned, rebuildable, and reconciled from published projections. Solicitation is fulfillment/service-timed, opt-out and quiet-period aware, and prohibited from sentiment selection. Import and syndication are disabled by default and require origin, license, disclosure, target mapping, moderation, idempotency, and reconciliation evidence.
+The review foundation, public shopper evidence, and governed acquisition programme are implemented. Public projections are immutable-version based, sanitized, disclosure-aware, and visible only while published. Rating aggregates are rebuilt from every published projection for the exact tenant, target, variant, site and locale. Text-only reviews remain visible and contribute no synthetic rating. A lookup with several matching aggregates needs more scope before it can return a result. Public review sorting and pagination operate on the complete filtered set. Solicitation is fulfillment/service-timed, opt-out and quiet-period aware, and prohibited from sentiment selection. Import and syndication are disabled by default and require origin, license, disclosure, target mapping, moderation, idempotency, and reconciliation evidence.
 
 ## Ownership
 
@@ -26,3 +26,10 @@ Run the boundary and lifecycle contracts, regenerate the engagement-server schem
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.customerReview.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

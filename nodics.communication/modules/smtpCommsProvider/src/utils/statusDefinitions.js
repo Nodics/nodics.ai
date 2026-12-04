@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module smtpCommsProvider/utils/statusDefinitions @description Stable redacted SMTP result vocabulary. @owner smtpCommsProvider @layer utils */
+/**
+ * @module smtpCommsProvider/utils/statusDefinitions
+ * @description Stable redacted SMTP result vocabulary.
+ * @owner smtpCommsProvider
+ * @layer config
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   "ERR_COMMS_SMTP_DISABLED": {
     "code": "503",

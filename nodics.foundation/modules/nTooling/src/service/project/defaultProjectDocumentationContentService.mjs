@@ -8,6 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+/**
+ * @module nTooling/src/service/project/defaultProjectDocumentationContentService
+ * @description Validates a project's documentation release from its CMS source through the application documentation owner.
+ * @layer tooling
+ * @owner nTooling
+ * @override Contribute documentation through the project’s CMS release, then invoke the existing validation bridge.
+ */
 import { createRequire } from 'node:module';
 import path from 'node:path';
 const require = createRequire(import.meta.url);

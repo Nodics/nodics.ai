@@ -9,23 +9,44 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialPublicationAdapterService @description Implements Editorial dependency resolution and validation for nPublish. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialPublicationAdapterService
+ * @description Implements Editorial dependency resolution and validation for nPublish.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialPublicationAdapterService through the service loader using the same artifact name.
+ */
+const { isCompleteGeneratedFind } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const publicationDefaults = require('../../config/properties').editorial.publication;
+
 module.exports = {
     /** Resolves the bounded immutable Editorial dependency set. */
     resolveDependencies: async function (publication, article, request) {
-        let result = [{ schema: 'editorialArticle', code: article.code, version: String(article.revision) }];
-        let load = async (service, query) => {
-            if (!SERVICE[service]) return [];
-            let response = await SERVICE[service].get({ tenant: request.tenant, authData: request.authData, query: query, searchOptions: { limit: 500 } });
-            return response && response.result || [];
-        };
-        let locales = await load('DefaultEditorialArticleLocalizationService', { articleCode: article.code, revision: article.revision, status: 'READY' });
+        const { maximumDependencies = publicationDefaults.maximumDependencies } = CONFIG.get('editorial', request.tenant)?.publication || {};
+        const max = typeof maximumDependencies === 'string' && maximumDependencies.trim() ? Number(maximumDependencies) : maximumDependencies;
+        if (!Number.isSafeInteger(max) || max < 1) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Invalid Editorial dependency limit');
+        const result = [{ schema: 'editorialArticle', code: article.code, version: String(article.revision) }];
+        const response = await SERVICE.DefaultEditorialArticleLocalizationService.get({ tenant: request.tenant,
+            authData: request.authData, query: { articleCode: article.code, revision: article.revision, status: 'READY' },
+            searchOptions: { pageNumber: 1, pageSize: max } });
+        if (!isCompleteGeneratedFind(response, max - 1)) {
+            throw new CLASSES.NodicsError('ERR_EDT_00008', 'Editorial publication localizations could not be verified');
+        }
+        const locales = response.result;
+        const seen = new Set();
+        for (const item of locales) {
+            if (typeof item?.code !== 'string' || !item.code.trim() || seen.has(item.code) || item.articleCode !== article.code ||
+                item.revision !== article.revision || item.status !== 'READY' ||
+                (item.tenant !== undefined && item.tenant !== request.tenant)) {
+                throw new CLASSES.NodicsError('ERR_EDT_00008', 'Editorial publication localization does not match the selected revision');
+            }
+            seen.add(item.code);
+        }
         locales.forEach(item => result.push({ schema: 'editorialArticleLocalization', code: item.code, version: String(item.revision) }));
         (article.authorCodes || []).forEach(code => result.push({ schema: 'editorialAuthor', code: code, version: 'current' }));
         (article.taxonomyTermCodes || []).forEach(code => result.push({ schema: 'editorialTaxonomyTerm', code: code, version: 'current' }));
         if (article.seriesCode) result.push({ schema: 'editorialSeries', code: article.seriesCode, version: 'current' });
         if (article.featuredMediaCode) result.push({ schema: 'media', code: article.featuredMediaCode, version: 'current' });
-        let max = Number(((CONFIG.get('editorial') || {}).publication || {}).maximumDependencies || 500);
         if (result.length > max) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial publication dependency boundary exceeded');
         return result;
     },

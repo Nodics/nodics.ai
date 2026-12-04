@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/excelExport/src/utils/statusDefinitions.js
- * @description Provides shared excelExport status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for excelExport status definitions. This file contributes no entries.
+ * @layer config
  * @owner excelExport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

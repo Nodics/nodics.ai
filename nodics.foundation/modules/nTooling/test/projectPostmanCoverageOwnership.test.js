@@ -28,11 +28,11 @@ const ownedReferenceCoverage = [{
     moduleName: 'cms',
     modulePath: path.join(rootPath, 'nodics.wcms', 'modules', 'cms'),
     expectedKind: 'capability',
-    generatedTests: [
-        'test/gen/api/cmsPageApiContract.test.js',
-        'test/gen/apiScenario/cmsPageApiScenario.test.js',
-        'test/gen/crud/cmsPageCrudScenario.test.js',
-        'test/gen/schema/cmsPageSchemaContract.test.js'
+    ownerTests: [
+        'test/cmsPublicationTargetRouteContract.test.js',
+        'test/cmsContentDeliveryContract.test.js',
+        'test/cmsBusinessAuthoringAccess.test.js',
+        'test/cmsWcmsAuthoringSchemaContract.test.js'
     ]
 }];
 
@@ -46,7 +46,7 @@ ownedReferenceCoverage.forEach(item => {
     assert.strictEqual(packageJson.nodics.runtimeModule, true, item.name + ' must stay runtime-loadable when active');
     assert(packageJson.nodics.owns.includes('test'), item.name + ' owning module must own its test surface');
 
-    item.generatedTests.forEach(relativePath => {
+    item.ownerTests.forEach(relativePath => {
         assert(fs.existsSync(path.join(item.modulePath, relativePath)),
             item.name + ' coverage must stay under owning module test inventory: ' + relativePath);
     });

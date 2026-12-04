@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteRequestContract @description Verifies trusted context survives API relocation and project adapters reuse the same mapper. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteRequestContract @description Verifies trusted context survives API relocation and project adapters reuse the same mapper. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mapper = require("../src/service/defaultEWasteRequestService");
@@ -18,6 +20,47 @@ const xp = require("../src/service/defaultEWasteExperienceService");
 test.afterEach(() => {
   delete global.SERVICE;
   delete global.CONFIG;
+});
+test("the public reveal proxy marks both the token request and its response private", async () => {
+  const controller = require("../src/controller/defaultEWasteExperienceController");
+  const route = require("../src/router/routers").eWaste.experience.revealCoupon;
+  const digital = require("../../../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/router/routers");
+  const ownerRoute = digital.digitalCore.customer.revealEntitlement;
+  assert.deepEqual(route.requestPrivacy, ownerRoute.requestPrivacy);
+  assert.deepEqual(route.cache, ownerRoute.cache);
+  const headers = {}, request = { httpResponse: { setHeader: (name, value) => { headers[name] = value; } } };
+  const value = await controller.revealCoupon.call({ invoke: (op, original) => {
+    assert.equal(op, "revealCoupon"); assert.equal(original, request);
+    return Promise.resolve("accepted");
+  } }, request);
+  assert.equal(value, "accepted");
+  assert.deepEqual(headers, { "Cache-Control": "no-store", "Pragma": "no-cache" });
+});
+test("reveal keeps exact private admission across mapping and rechecks it before releasing the result", async () => {
+  const marketplace = require("../src/service/defaultEWasteMarketplaceService");
+  const admitted = new WeakSet();
+  const req = { authData: { tenant: "tenant" }, httpRequest: { params: { code: "entitlement" } } };
+  let reads = 0, withdraw = false;
+  const owner = { ...marketplace, customerRemote: async (r, module, path, method, body) => {
+    assert.equal(module, "digitalCore"); assert.equal(path, "/entitlements/entitlement/reveal");
+    assert.equal(method, "POST"); assert.deepEqual(body, {});
+    reads++;
+    if (withdraw) admitted.delete(r);
+    return { status: "REVEAL_DEFERRED" };
+  } };
+  global.SERVICE = {
+    DefaultLoggerService: {
+      assertSensitiveRequest: r => { if (!admitted.has(r)) throw Error("Private request required"); },
+      inheritRequestPrivacy: (target, source) => { assert.ok(admitted.has(source)); admitted.add(target); },
+    },
+    DefaultEWasteExperienceService: { resolveCustomer: async r => r, revealCoupon: r => owner.reveal(r) },
+  };
+  await assert.rejects(mapper.invoke("revealCoupon", req), /Private request required/);
+  assert.equal(reads, 0);
+  admitted.add(req);
+  assert.deepEqual(await mapper.invoke("revealCoupon", req), { data: { status: "REVEAL_DEFERRED" } });
+  withdraw = true;
+  await assert.rejects(mapper.invoke("revealCoupon", req), /Private request required/);
 });
 test("body fields cannot replace authenticated owner/context or select a service", async () => {
   const auth = { tenant: "isolated", loginId: "customer@example.test" };
@@ -92,8 +135,8 @@ test("settlement consumes persisted confirmed Rules evidence and missing evidenc
     remote: async (_request, _module, _connection, route, _method, body) => {
       calls.push({ route, body });
       return route === "/wallets"
-        ? { code: "wallet" }
-        : { ledgerEntry: { code: "ledger-entry" } };
+        ? { ...body, code: "wallet", status: "OPEN", active: true }
+        : { operation: "EARN", ledgerEntry: { ...body, code: "ledger-entry", entryType: "EARN" } };
     },
   });
   const result = await scoped.settle(
@@ -150,4 +193,40 @@ test("preparation automatically assesses both singles and bundles with the saved
   draft.submissionStatus="SUBMITTED";
   assert.equal(await scoped.prepareSubmission({}),draft);
  }
+});
+
+test("eWaste preserves distinct tenant and enterprise authority and rejects ambiguous Profile customers", async () => {
+  const calls = [];
+  const customer = { code: "customer", tenant: "tenant-a", loginId: "self" };
+  let records = [customer];
+  const request = { tenant: "tenant-a", authorization: "Bearer customer-token",
+    authData: { tenant: "tenant-a", principalType: "customer", loginId: "self", enterpriseCode: "enterprise-b" } };
+  global.CONFIG = { get: () => ({}) };
+  global.SERVICE = {
+    DefaultWastePersistenceService: { fail: code => { throw Error(code); } },
+    DefaultModuleService: { invokeModule: async call => { calls.push(call); return { data: records }; } },
+    DefaultEWasteExperienceService: xp,
+  };
+  await xp.resolveCustomer(request);
+  assert.equal(calls[0].tenant, "tenant-a");
+  assert.equal(calls[0].header["X-Enterprise-Code"], "enterprise-b");
+  assert.equal(calls[0].requestBody.searchOptions.pageSize, 2);
+  records = [customer, { ...customer, code: "different" }];
+  await assert.rejects(xp.resolveCustomer(request), /ERR_WASTE_CUSTOMER_REQUIRED/);
+  records = [{ ...customer, tenant: "other" }];
+  await assert.rejects(xp.resolveCustomer(request), /ERR_WASTE_CUSTOMER_REQUIRED/);
+  records = [{ ...customer, active: false }];
+  await assert.rejects(xp.resolveCustomer(request), /ERR_WASTE_CUSTOMER_REQUIRED/);
+  for (const status of [{ success: false }, { code: "ERR_PROFILE" }, { errors: ["refused"] }]) {
+    const envelope = { ...status, data: [customer] };
+    SERVICE.DefaultModuleService.invokeModule = async call => { calls.push(call); return { result: envelope }; };
+    await assert.rejects(xp.resolveCustomer(request), /ERR_WASTE_EVIDENCE_INVALID/);
+  }
+  SERVICE.DefaultModuleService.invokeModule = async call => { calls.push(call); return { data: [] }; };
+  const previousCalls = calls.length;
+  await assert.rejects(xp.resolveCustomer({ ...request, tenant: "other" }), /ERR_WASTE_CUSTOMER_REQUIRED/);
+  await assert.rejects(xp.resolveCustomer({ ...request, authData: { ...request.authData, entCode: "different" } }), /ERR_WASTE_EVIDENCE_INVALID/);
+  assert.equal(calls.length, previousCalls);
+  await xp.remote({ tenant: "tenant-a" }, "profile", "profile", "/customer", "POST", {});
+  assert.equal(Object.hasOwn(calls.at(-1).header, "X-Enterprise-Code"), false);
 });

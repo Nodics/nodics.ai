@@ -57,7 +57,7 @@ permission/ALLOW/DENY and explicit owner/employee opt-in, independently of gift
 enable preferences. Missing selection never chooses an administrator/purchaser.
 
 The source route requires private sensitive runtime admission, Profile scope,
-`commerce.digital.notification.read`, COMMERCE role and exactly one
+`commerce.digital.notification.read`, locally active Digital Core on an OPERATIONAL runtime, and exactly one
 `digitalCore.giftNotifications.sourceCallers` grant matching tenant,
 principalEnterpriseCode, business enterpriseCode, serviceId, projectCode,
 environmentCode, serverCode, instanceCode and assignmentCode. Signed namespace
@@ -87,8 +87,9 @@ EMAIL/SMS/Telegram are not selected or implemented by this contribution.
 ## Defaults And Qualification
 
 Framework `giftNotifications` owns enabled/qualified false, empty sourceCallers,
-IN_APP, English, five template codes, Profile/Communication connection names,
-10000ms timeout, 20 recipients per side and insecure loopback false. Validation
+IN_APP, English, five template codes, a 10000ms timeout and 20 recipients per side.
+Profile and Communication use typed OPERATIONAL receiver discovery. An explicit
+connection pin is supported for each. Both calls require verified HTTPS and refuse redirects. Validation
 bounds recipients to 1..100 and timeout to 1..60000ms. Later layers override values
 only. Business recipients/preferences remain governed Profile records.
 

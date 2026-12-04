@@ -15,6 +15,7 @@
  * integrity, audit, activation, and rollback lifecycle.
  * @layer test
  * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('assert');
 const _ = require('lodash');
@@ -61,16 +62,16 @@ global.SERVICE = {
     DefaultConfigurationActivationRequestService: {
         save: request => {
             storedRequests[request.model.code] = _.cloneDeep(request.model);
-            return Promise.resolve({ code: 'SUC_TEST', result: request.model });
+            return Promise.resolve({ code: 'SUC_SAVE_00000', result: request.model });
         },
         update: async request => {
             const row = storedRequests[request.query.code];
             const matched = row && Object.entries(request.query).every(([key, value]) => row[key] === value);
             if (matched) storedRequests[row.code] = { ...row, ..._.cloneDeep(request.model) };
-            return { code: 'SUC_TEST', result: { matchedCount: matched ? 1 : 0 } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 } };
         },
         get: request => Promise.resolve({
-            code: 'SUC_TEST',
+            code: 'SUC_FIND_00000',
             result: storedRequests[request.query.code] ? [_.cloneDeep(storedRequests[request.query.code])] : []
         })
     },
@@ -123,7 +124,7 @@ const rollbackService = require('../src/service/audit/defaultRuntimeConfiguratio
     assert.deepStrictEqual(auditEntries[0].previousSnapshot.missingPaths, ['newSetting']);
 
     SERVICE.DefaultConfigurationActivationLogService = {
-        get: () => Promise.resolve({ result: [Object.assign({ code: 'propertyActivation1' }, auditEntries[0])] })
+        get: () => Promise.resolve({ code: 'SUC_FIND_00000', result: [Object.assign({ code: 'propertyActivation1' }, auditEntries[0])] })
     };
     await rollbackService.rollbackActivation({
         tenant: 'default', authData: { code: 'rollbackOperator' }, activationCode: 'propertyActivation1'

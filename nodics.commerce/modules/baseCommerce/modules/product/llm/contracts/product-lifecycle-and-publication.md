@@ -2,7 +2,7 @@
 
 ## Human Publication Decisions
 
-The Product-owned `productPublicationWorkflow` release 0.0.2 declares the
+The [Product manifest](../../data/manifest.json) selects the `productPublicationWorkflow` definition. It declares the
 `productReview` TASK's explicit `policy.decisionContract` as `APPROVAL`.
 Process projects this declaration from the exact published version and supplies
 bounded owner review context from its matching `product.applyPublicationDecision`
@@ -12,8 +12,7 @@ requires a nonblank reason. Generic completion payloads fail validation.
 Existing Process permissions and callback authority remain unchanged; this
 presentation/decision declaration grants no reviewer access or activation.
 
-Install the forward contribution through the existing Process definition owner.
-Never overwrite the 0.0.1 contribution, installed versions or pending task policy.
+Install the selected contribution through the existing Process definition owner. Preserve its signed files, installed versions and pending task policy.
 An existing version-1 instance remains bound to its original graph and does not
 gain approval controls from a source update. Reconcile those pending instances
 through governed lifecycle operations before starting any replacement approval;
@@ -100,8 +99,12 @@ checksums, not another copy of immutable source records.
 
 Preparation writes deterministic digest-qualified projections with status STALE.
 They contain catalogue content only: no price/stock/coupon/budget snapshot is
-captured. All locale persistence, index writes and refresh must finish before a
-pointer change. The provider uses nPublish's retained `activationOperation.key`
+captured. Product requires one confirmed nSearch document receipt per locale.
+The registered index adapter checks the document identity and write outcome.
+Legacy Store restoration reads each saved projection from its generated database
+owner with the same tenant, Store, Product, locale, Enterprise and source hash
+before indexing. An uncertain write remains eligible for ordinary owner recovery.
+All locale persistence, index writes and refresh must finish before a pointer change. The provider uses nPublish's retained `activationOperation.key`
 and `activationOperation.previousOnlineVersion`, never a newly inferred predecessor,
 so a retry cannot silently displace a later activation. Pointer version
 and operation receipt commit together via generated managed-revision save. The
@@ -143,8 +146,9 @@ enterprise and selected store. Each result set uses one Pricing batch and one
 physical Inventory batch, deduplicating Product codes and SKUs. Digital offers
 are excluded from that Inventory batch. They do
 not reuse potentially stale indexed summaries or mutate retained catalogue
-projections. Missing configured owner/summary/enrichment providers and policy
-reader failures reject delivery, never return indexed stock or price instead.
+projections. The Pricing and Inventory owners resolve their approved Store
+rollouts independently of Product admission. Missing required owners or summary
+providers, and rollout or policy read failures, reject enrichment.
 Consumer Pricing currency comes from one current, active, tenant/enterprise-matched
 Store read per result set. Neither a public currency parameter nor the global
 USD publication default can override that selling currency. Missing, inactive,
@@ -233,13 +237,12 @@ CAS semantics or approval provenance. Above the active-product bound, reject;
 do not serve a truncated catalogue. Customer-facing live Pricing/Inventory and
 checkout checks retain their existing owning authorities.
 
-**Qualification boundary:** exactly the six source schemas reference the owner
-`schemaPolicies.product.catalogueVersioned` policy, currently disabled. After both
-installed migrations and effective runtime dependencies are qualified together,
-main can set that owner policy to `isVersionedEnabled: true` and
-`versionedReadMode: CURRENT`. Do not restart migrated data with an incoherent
-provider/read configuration. No provider registration, runtime publish
-flag, database migration or application mutation is performed by this owner work.
+**Schema qualification.** The six Product source schemas select the owner’s
+`schemaPolicies.product.catalogueVersioned` policy. Its Framework defaults are
+`isVersionedEnabled: true` and `versionedReadMode: CURRENT`. Before serving
+migrated records, qualify the installed versioned database and service implementation
+together with the effective runtime model. Provider selection, database migration
+and publication admission each follow their existing owner process.
 Explicit publish-kind module composition must be selected by the
 owning runtime profile after migration; global `publishEnabled` is not a safe
 substitute. Remaining gates include installed source/target schema and search
@@ -250,6 +253,13 @@ The focused `test/productGovernedPublicationContract.test.js` uses in-memory
 generated-service doubles and does not establish those live guarantees.
 
 ### Owner Integration And Deployment Selection
+
+Product discovery supplies its effective default and maximum page sizes to the generic query
+builder and uses the same bounds for its projection fallback. A separate candidate limit
+may govern text filtering before the selected page is returned. Publication and localization
+each enforce their own batch size. Search publication resolves its configured localization
+index before changing stored projections. READY locale records and Product's effective
+required locales and fields govern localized content.
 
 An authenticated human Staged publisher with `commerce.product.publish` uses
 Product's canonical local persistence authority for exact generated graph reads
@@ -281,13 +291,15 @@ deletion for ordinary unversioned schemas in other owners. Trusted generated
 service calls still bypass HTTP authoring policy; a future retention purge must
 provide separate dependency/receipt-aware qualification, not call deleteMany.
 
-Governed owner routes are bound but disabled by owner exposure properties.
-`apiExposure.categories.productPublicationSource.enabled` gates create,
-Process callback and source authorization; `productPublicationTarget.enabled`
-gates target status/deploy/rollback/withdraw. Both default false. Deployments
-enable source only on Staged and target only on Online/Operational; existing
-role checks, service grants and permissions remain mandatory. No global route
-enablement or project router copies are required. `createGoverned` uses the
+Product defines `productPublicationSource` as receiver-selectable. All routes
+in this category require admission from the selected Staged receiver or an
+explicit exposure decision. The category covers publication creation, the Process
+callback, source authorization, and listing and bundle operations. An explicit
+deny takes precedence. The standard Operational Commerce composition selects
+`productPublicationTarget` for status, deployment, rollback and withdrawal.
+An independent Online receiver can explicitly select that same category.
+The existing publication roles, signed scopes and route permissions govern each
+operation independently of exposure. `createGoverned` uses the
 existing Product controller/facade and employee `commerce.product.publish` gate.
 The fixed `applyPublicationDecision` route calls the shared
 `DefaultPublicationApprovalCallbackService` with `domain: product` and
@@ -336,7 +348,7 @@ deployment must additionally select `vMongodb` at its provider/runtime owner;
 the metadata list has no provider-conditional form. Do not couple Product to
 MongoDB or set global `publishEnabled`. Other providers must supply equivalent
 qualified immutable/CURRENT behavior before they can serve these schemas.
-Publication remains separately gated. After integration qualification, select:
+Publication keeps its separate receiver admission and signed approval gates.
 
 The Staged runtime must explicitly activate the existing `publish` module before
 enabling Product source exposure or providers. `publishEnabled: true` alone does
@@ -349,18 +361,18 @@ and is selected by the owning deployment, not added as a global Product dependen
 - `publish.providers.versionProviders.product`: `DefaultProductPublicationVersionProviderService`.
 - `publish.providers.workflowProviders.product`: `DefaultPublicationApprovalWorkflowService`.
 - `product.publication.targetTransportProvider`: `DefaultProductPublicationTransportService`.
-- Explicit `product.publication.target` and `source` connection names for
-  COMMERCE and COMMERCE_STAGED; module remains Product. Target authority defaults
-  to canonical COMMERCE and must match effective `runtimeRole.code`. Product
-  target serving accepts OPERATIONAL or ONLINE, never STAGED; do not change the
-  operational Commerce server role to enable publication. Explicit later-layer
-  target role selection is supported, not a hardcoded COMMERCE_ONLINE role.
+- `product.publication.target` and `source` identify Product by module and
+  publication. The transport resolves the corresponding connection from active
+  deployment ownership when `connectionName` is absent. A deployment with a
+  distinct reviewed connection can override it. The target serves OPERATIONAL
+  or ONLINE and the source serves STAGED.
 - Existing `publish.approvalWorkflow.target` Process connection, install the
   explicit Product workflow and assign reviewer permissions through Process.
 - On Online, `product.discovery.activationService`: `DefaultProductPublicationTargetService`.
 
-All those provider/reader selections start null. Activate only the role-appropriate
-routes and existing grants/exposure policies after qualification. Live deployment,
+The owner binds the three publication providers on STAGED. The discovery reader
+resolves on ONLINE and OPERATIONAL. The transport belongs to Product. Receiver
+selection, route exposure, signed caller grants and review remain separate. Live deployment,
 authenticated workflow and lost-response acceptance remain operator gates, not
 claims made by the in-memory tests. Shared generators and repository gates remain
 with the integrating maintainer.
@@ -385,14 +397,23 @@ Product owns `runCommercePublicationAcceptance(options)` and protected command
 and `--approve-publications` are required to execute qualification; neither
 flag grants runtime permission or approves a pending workflow.
 
-The effective COMMERCE_STAGED graph supplies
-`tooling.acceptance.commercePublication.catalogs` (1..100 entries). Each contains:
+For the COMMERCE_STAGED receiver, nTooling overlays the project's shared and
+environment acceptance fixtures on the Framework defaults. Product reads
+`commercePublication.catalogs` from that result. An approved caller can also
+supply an explicit acceptance fixture. Each of the 1..100 catalogues contains:
 
-- `catalogVersion`, `storeCode`, `locale`, `productCodes` (1..100 expected cards).
+- `catalogVersion`, `storeCode` and `locale` identify the catalogue.
+- When `productCodes` is omitted, Product resolves 1..100 expected roots for
+  that exact Store from one active application's Commerce Staged preparation
+  steps or prerequisites. Product verifies the selected Sample against its owner's
+  release manifest. When the active recipe selects a reviewed publication source,
+  Product also verifies that contribution and its exact plan against their checksums. A customer can select a specific set of expected roots
+  by supplying `productCodes`. Both paths require independent Online receipts.
 - `media` (1..1000 entries), each `{mediaCode, checksum}` with a SHA-256 hash.
 - Alternatively `mediaModules` selects application module identities from the
   effective Platform preparation profiles. The suite reuses Media's confined
-  manifest resolver, filters PRODUCT assets and hashes the original bytes. Never
+  manifest resolver and hashes the original bytes for each selected asset,
+  including CMS component media declared by an application. Never
   supply both forms or copy asset inventories into customer properties. Tests may
   inject the same resolver's `profiles` and `modules` inputs; no new loader exists.
 - `publications`, keyed by all of `product`, `pricing`, `promotion`, `inventory`,
@@ -404,9 +425,9 @@ receipt selectors, one per `productCodes` identity. Its root set must match the
 expected Product set exactly; repeated roots, publication identities, foreign
 roots and incomplete coverage reject before network calls. The original object
 form remains valid only for its single matching expected root. A representative
-receipt cannot prove that sibling Products were approved or activated. Deployment
-layers supply the complete typed array through nConfig (replace, not merge, the
-collection), or an authorized acceptance caller supplies the same exact fixture.
+receipt cannot prove that sibling Products were approved or activated. The project acceptance fixture replaces
+the complete receipt collection using the existing configuration binding. An
+authorized acceptance caller can supply the same exact collection.
 Never infer remaining receipts from intended publication names or source data.
 
 `discoveryPagination` optionally selects `pageSize` (1..100, default 24) and
@@ -454,8 +475,8 @@ to synthesize evidence or promote internal restore to a customer API.
 
 ### Current implementation limitation
 
-Product supplies the owner implementation described above with registration
-disabled by default. Each participating domain's effective provider registration,
+Product registers its publication providers through the STAGED context.
+Each participating domain's effective provider registration,
 workflow, transport and runtime grants must be qualified before executing this
 suite. Isolated tests using synthetic receipts do not establish live readiness.
 
@@ -547,10 +568,26 @@ The selected intentSource uses targetAuthority `{publication:"OPERATIONAL"}` wit
 optional exact `server` and `environment` coordinates. Missing/wrong publication,
 physical role strings and obsolete intentSource.runtimeRole refuse. Product remains
 a STAGED authoring receiver; the proof source is an OPERATIONAL functional owner.
-An inactive owner namespace may supply its logical module and publication descriptor;
-the deployment must still select its reviewed connection and independent grants.
-HTTPS verification and redirects-off are mandatory; an exact loopback exception
-requires the explicit later-layer `allowInsecureLoopback` selection.
+An inactive owner namespace may supply its logical module and publication descriptor.
+Product resolves a unique declared receiver from that descriptor and preserves any
+explicit connection override. The deployment still requires its independent grants.
+The proof read requires verified HTTPS and refuses redirects.
+
+A Store-bounded listing without an explicit Product catalogue override obtains
+the version from the admitted Store's version 2 private placement response.
+Product rechecks the exact Store, enterprise, revision and catalogue and
+matches the original intent before graph writes. For held bundles the
+catalogue must also match the retained authoring receipt and exact SOURCE
+Product version before publication or target receipt handling. Existing
+configured deployments continue using Store placement version 1. Direct
+private create has no Store selector. When it inherits an empty catalogue
+override, it reads Product's governed-only `directListingCatalogue` approval
+through the existing signed EXPLICIT nImport adoption. Each entry carries one
+exact `{enterpriseCode, catalogVersion}` pair. Product matches the signed caller's
+original Enterprise in the receiver's tenant, and rechecks the adopted proof
+before every graph write and before returning. Missing, malformed, foreign,
+ambiguous or revoked evidence refuses. An explicit deployment override keeps
+its existing behavior. These selections confer no Product publishing grants.
 
 The source proof has exactly `contractVersion:1`, `tenant`, `assetCode`,
 `assetRevision`, `listingKey`, `requestRevision`, `intentDigest`, `sourceRef`,
@@ -602,16 +639,16 @@ existing `commerce.product.read`, never publication authority merely to inspect:
   Placement metadata never supplies human enterprise membership.
   `product.marketplaceAuthoring.storeSource` has exactly `moduleName: "store"`,
   a reviewed non-default `connectionName`, `connectionType: "abstract"`, the
-  operational receiver's `runtimeRole`, bounded `timeoutMs` (1..15000) and Boolean
-  `allowInsecureLoopback`. Default module/connection/role remain null. A later
-  deployment selects its existing Commerce connection and exact Store owner's
-  role; source availability does not activate this binding or install grants.
+  operational receiver’s `targetAuthority` and bounded `timeoutMs` (1..15000).
+  The default derives the connection from the uniquely declared operational Store
+  placement. A deployment may override it intentionally. Activation and grants
+  require their own admission.
   Product sends only `{contractVersion:1,storeCode}` with its current Staged
   runtime's own internal bearer and tenant header. Never forward the human or
-  upstream runtime credential, enterprise headers or signed groups. HTTPS
-  verification, redirects-off and one attempt remain mandatory, except the
-  explicitly selected loopback allowance. There is no Staged-local Store read,
-  generic CRUD fallback, provider lookup, automatic retry or mutable repair.
+  upstream runtime credential, enterprise headers or signed groups. The read
+  requires verified HTTPS and one attempt, with redirects disabled. Only the
+  selected Operational Store API may supply placement. Source failure refuses
+  authoring and leaves records untouched.
   Store independently admits the exact original signed deployment, existing
   `commerce.store.read` and configured Store/enterprise pair; it owns normalization
   of schema-bound long/short/code-only/string references and rejects conflicting
@@ -631,8 +668,9 @@ existing `commerce.product.read`, never publication authority merely to inspect:
   Store and entire fixed CURRENT versioned graph twice. Qualified graph absence
   returns `product:null`; unavailable/malformed/partial evidence throws, never
   becomes absence or a write-side recovery. Foreign graph reads additionally
-  require the existing `publish.approvalWorkflow.runtimeEnterpriseScope` admission
-  for the unchanged original runtime. No body enterprise or token rewrite exists.
+  require nPublish `openRuntimeEnterprise` to admit the original signed runtime
+  and Store Enterprise. The owner rechecks this decision after the read and
+  preserves the original principal and scope.
 
 Source evidence returns
 `{contractVersion:1,tenant,assetCode,listingKey,intentDigest,storeCode,product,productReference,publicationReferences}`.
@@ -657,7 +695,9 @@ transport, Process, delivery, native business state or physical evidence.
 `commerce.product.publish`; it now uses existing nRouter private capture admission
 and disables response caching. The original exact request must carry a scoped
 Product runtime principal in the signed tenant/enterprise, on Staged with
-marketplace authoring enabled. Copied requests, enumerable privacy flags, body
+marketplace authoring enabled.
+Marketplace listing authoring inherits the supported locales from Product localization.
+A deployment can explicitly narrow the authoring locales. Copied requests, enumerable privacy flags, body
 namespace overrides and missing permission cannot mint local persistence authority.
 
 After admission, only the fixed Product, Variant and configured localized records

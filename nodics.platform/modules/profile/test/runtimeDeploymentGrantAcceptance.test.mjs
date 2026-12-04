@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module profile/test/runtimeDeploymentGrantAcceptance.test
+ * @description Exercises read-only inspection and controlled adoption through the deployment-grant
+ *   acceptance runner.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runRuntimeDeploymentGrantAcceptance as run } from '../src/service/acceptance/defaultRuntimeDeploymentGrantAcceptanceService.mjs';
@@ -17,7 +26,7 @@ function fixture(change = {}) {
   const account = {code:'apiAdmin', loginId:'apiAdmin', active:true, principalType:'service',
     apiKeyStatus:'active', apiKeyScopes:['auth.internal.token.read'], ...change};
   return {environment:{NODICS_AUTH_TOKEN:'fixture-token',NODICS_ACCEPTANCE_ORIGIN:'https://partner.invalid'},
-    configuration:{environment:'partnerLocal',projectCode:'partner',topology:{groups:{backends:[{role:'PLATFORM',server:'platform',host:'localhost',port:1234}]}}},
+    configuration:{environment:'partnerLocal',projectCode:'partner',topology:{groups:{backends:[{role:'PLATFORM',server:'platform',host:'localhost',protocol:'https',port:1234}]}}},
     projections:[{server:'platform',properties:{runtimeIdentity:{instanceCode:'platform-1'}}}],
     fetch: async (url, request) => {
       assert.equal(new URL(url).pathname,'/nodics/profile/v0/employee/code/apiAdmin');

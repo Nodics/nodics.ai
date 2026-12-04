@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const { isDeepStrictEqual: same } = require("node:util");
 
 /**
@@ -32,6 +33,7 @@ const { isDeepStrictEqual: same } = require("node:util");
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const configuration = require("../utils/configuration");
 module.exports = {
   /**
    * Resolves existing managed-revision Digital persistence.
@@ -50,10 +52,10 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  settings: function () {
-    const p = CONFIG.get("digitalCore")?.bundleSettlement;
-    if (!p?.loyalty?.connectionName || (p.loyalty.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.loyalty.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(p.loyalty.timeoutMs) ||
-        p.loyalty.timeoutMs < 1 || !Number.isSafeInteger(p.maximumPaymentRecords) || p.maximumPaymentRecords < 2 || p.feeAmount !== "0")
+  settings: function (tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.bundleSettlement;
+    if (!configuration.optionalPeer(p?.loyalty) || (p.loyalty.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.loyalty.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(p.loyalty.timeoutMs) ||
+        p.loyalty.timeoutMs < 1 || !Number.isSafeInteger(p.maximumPaymentRecords) || p.maximumPaymentRecords < 2 || (Object.hasOwn(p, "feeAmount") && p.feeAmount !== "0"))
       throw new Error("Bundle settlement configuration is invalid");
     return p;
   },
@@ -73,16 +75,15 @@ module.exports = {
    */
   rows: async function (r, serviceName, query, maximum) {
     const owner = SERVICE.DefaultDigitalCommerceEntitlementService;
-    const response = await SERVICE[serviceName].get({ tenant: r.tenant, authData: owner.serviceAuthData(r),
-      query: { tenant: r.tenant, enterpriseCode: r.enterpriseCode, ...query },
-      options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: maximum + 1, pageNumber: 1 } });
-    if (!/^SUC_/.test(response?.code || "") || response.error || response.success === false || response.acknowledged === false ||
-        response.errors && (!Array.isArray(response.errors) || response.errors.length) || !Array.isArray(response.result) ||
-        response.result.length > maximum || response.count !== response.result.length ||
-        [response.total, response.totalCount].some(n => n !== undefined && n !== response.result.length))
+    const fixed = structuredClone({ ...query, tenant: r.tenant, enterpriseCode: r.enterpriseCode });
+    const input = { tenant: r.tenant, authData: owner.serviceAuthData(r), query: structuredClone(fixed),
+      options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: maximum + 1, pageNumber: 1 } };
+    const response = await SERVICE[serviceName].get(input);
+    if (r.tenant !== fixed.tenant || r.enterpriseCode !== fixed.enterpriseCode || input.tenant !== fixed.tenant ||
+        !same(input.query, fixed) || !isCompleteGeneratedFind(response, maximum) || response.count !== response.result.length)
       throw new Error("Complete bundle purchase evidence is unavailable");
     for (const row of response.result) {
-      if (row.active !== true || Object.entries({ tenant: r.tenant, enterpriseCode: r.enterpriseCode, ...query }).some(([key, value]) =>
+      if (row.active !== true || Object.entries(fixed).some(([key, value]) =>
         !same(key.split(".").reduce((v, part) => v?.[part], row), value))) throw new Error("Bundle evidence scope changed");
     }
     return response.result;
@@ -160,6 +161,7 @@ module.exports = {
   },
   /** Derives the single canonical purchase identity from original participant, Cart and retained listing terms. */
   purchaseCommand: function (r, entry, listing, auction) {
+    this.settings(r.tenant);
     const b = this.bundles(), buyer = b.owner(r.ownerRef), terms = listing.evidence.listing.terms, reward = this.rewardTerms(terms);
     const code = "bundle-operation:" + b.digest([r.tenant, r.enterpriseCode, r.ownerId, r.idempotencyKey, entry.code, "PURCHASE"]);
     const command = { publicationCode: listing.code, buyerRef: buyer, ownerId: r.ownerId, actorRef: r.actorRef,
@@ -167,7 +169,7 @@ module.exports = {
       sku: entry.sku, storeCode: r.storeCode, locale: r.locale, checkoutIdempotencyKey: r.idempotencyKey,
       idempotencyKey: r.idempotencyKey + ":digital:" + entry.code + ":0", reward, gross: auction ? auction.amount : terms.amount,
       participantEnterpriseCode: r.participantEnterpriseCode || r.authData.enterpriseCode || r.authData.entCode,
-      currency: terms.currency, fee: this.settings().feeAmount, net: auction ? auction.amount : terms.amount, finalSale: true,
+      currency: terms.currency, fee: "0", net: auction ? auction.amount : terms.amount, finalSale: true,
       ...(auction ? { auctionFunds: { commitmentCode: auction.commitmentCode, roundCode: auction.roundCode, bidCode: auction.bidCode,
         priceQuoteCode: auction.priceQuoteCode, reservationCode: auction.reservationCode } } : {}) };
     return { code, command, digest: b.digest(command) };
@@ -293,7 +295,7 @@ module.exports = {
    * evidence checks described above.
    */
   reserve: async function (r, entry, availability) {
-    this.settings();
+    this.settings(r.tenant);
     const b = this.bundles(), buyer = b.owner(r.ownerRef);
     await b.authorize(r, buyer, "BUNDLE_BUY");
     if (String(entry.quantity) !== "1" || !r.ownerId || !r.idempotencyKey || !r.payload?.orderCode || !r.payload.cartCode)
@@ -408,10 +410,11 @@ module.exports = {
    * evidence checks described above.
    */
   loyalty: async function (r, path, payload) {
-    const target = this.settings().loyalty;
+    const target = this.settings(r.tenant).loyalty;
     const value = await SERVICE.DefaultModuleService.invokeModule({ ...target, local: false, moduleName: "loyaltyApi",
       apiName: path, methodName: "POST", tenant: r.tenant, request: { tenant: r.tenant }, requestBody: payload,
       requireInternalAuth: true, maxAttempts: 1,
+      secureTransport: { required: true }, followRedirects: false,
       header: { "Idempotency-Key": payload.idempotencyKey, "X-Correlation-Id": r.correlationId } });
     return SERVICE.DefaultDigitalBundleAuthorityService.unwrap(value);
   },
@@ -470,39 +473,52 @@ module.exports = {
    * @param {Object} row Persisted Digital purchase with immutable buyer and payment terms.
    * @returns {Promise<Object>} Verified Payment/ledger references, wallet, amount and currency.
    * @throws {Error} When owner configuration or any original financial evidence is incomplete or contradictory.
-   * @override Use the effective Payment-method provider definition; never redefine its default in Digital.
+   * @override Resolve the retained provider through Payment Core and preserve the original Loyalty ledger proof.
    * This is read-only and grants no component transfer or seller credit by itself.
    */
   capture: async function (r, row) {
-    const providerCode = CONFIG.get("loyaltyRewardPayment")?.providerCode;
-    if (typeof providerCode !== "string" || !providerCode.trim())
-      throw new Error("Bundle Payment provider configuration is unavailable");
     const c = row.evidence.command, query = { ownerId: c.ownerId, orderCode: c.orderCode };
     const orders = await this.rows(r, "DefaultCommerceOrderService", { code: c.orderCode, ownerId: c.ownerId }, 1);
     const entries = await this.rows(r, "DefaultCommerceOrderEntryService", query, 1);
-    const payments = await this.rows({ ...r, enterpriseCode: c.participantEnterpriseCode }, "DefaultPaymentTransactionEntryService", query, this.settings().maximumPaymentRecords);
+    const payments = await this.rows({ ...r, enterpriseCode: c.participantEnterpriseCode }, "DefaultPaymentTransactionEntryService", query, this.settings(r.tenant).maximumPaymentRecords);
     const order = orders[0], entry = entries[0];
     const captures = payments.filter(p => p.evidence?.operation === "CAPTURE"), authorizations = payments.filter(p => p.evidence?.operation === "AUTHORIZE");
     const payment = captures[0], auth = authorizations[0];
+    const providerCode = auth?.evidence?.providerCode;
     for (const value of payments) {
       if (["operation", "methodCode", "providerCode", "providerReference"].some(key => value[key] !== undefined && value[key] !== value.evidence?.[key]) ||
-          value.amount !== undefined && value.amount !== value.totalAmount || value.reconciliationRequired === true ||
+          value.amount !== undefined && value.totalAmount !== undefined && value.amount !== value.totalAmount ||
+          value.reconciliationRequired === true ||
           value.evidence?.participant && !same(value.evidence.participant.ownerRef, c.buyerRef))
         throw new Error("Original Payment evidence is contradictory");
     }
     if (!order || !entry || orders.length !== 1 || entries.length !== 1 || captures.length !== 1 || authorizations.length !== 1 ||
+        typeof providerCode !== "string" || !providerCode.trim() ||
         payments.some(p => !["CAPTURE", "AUTHORIZE"].includes(p.evidence?.operation)) ||
         !["PLACED", "FULFILLED", "COMPLETED"].includes(order.status) || order.cartCode !== c.cartCode ||
         order.idempotencyKey !== c.checkoutIdempotencyKey || order.evidence?.storeCode !== c.storeCode || !same(order.evidence.ownerRef, c.buyerRef) ||
         entry.code !== c.orderCode + ":" + c.entryCode || entry.productCode !== c.productCode || entry.sku !== c.sku ||
         String(entry.quantity) !== "1" || !entry.evidence?.digitalReservationCodes?.includes(row.code) ||
-        order.currency !== c.currency || payment.currency !== c.currency || auth.currency !== c.currency ||
-        [order, payment, auth].some(p => SERVICE.DefaultExactAmountService.compare(String(p.totalAmount), c.gross) !== 0) ||
+        order.currency !== c.currency || SERVICE.DefaultExactAmountService.compare(String(order.totalAmount), c.gross) !== 0 ||
         payment.code !== c.orderCode + ":capture" || payment.idempotencyKey !== c.checkoutIdempotencyKey + ":payment:capture" ||
         payment.status !== "CAPTURED" || auth.status !== "AUTHORIZED" || auth.idempotencyKey !== c.checkoutIdempotencyKey + ":payment" ||
-        [payment, auth].some(p => p.cartCode !== c.cartCode || p.evidence?.methodCode !== "LOYALTY_REWARD" ||
+        [payment, auth].some(p => p.evidence?.methodCode !== "LOYALTY_REWARD" ||
           p.evidence.providerCode !== providerCode || p.evidence.programCode !== c.reward.programCode ||
           p.evidence.rewardTypeCode !== c.reward.rewardTypeCode)) throw new Error("Exact original bundle payment is unconfirmed");
+    try {
+      const selector = SERVICE.DefaultPaymentProviderSelectionService;
+      const captured = selector.originalIntent(payment);
+      const authorized = selector.originalIntent(auth);
+      if ([captured, authorized].some(intent => intent.cartCode !== c.cartCode || intent.currency !== c.currency ||
+          SERVICE.DefaultExactAmountService.compare(intent.amount, c.gross) !== 0))
+        throw new Error("Original bundle payment terms are unconfirmed");
+      const originalReference = payment.evidence?.paymentIntent?.providerReference;
+      if (originalReference !== undefined && originalReference !== authorized.providerReference)
+        throw new Error("Original bundle payment reference changed");
+      selector.resolveOriginal("LOYALTY_REWARD", providerCode, "CAPTURE", captured);
+    } catch {
+      throw new Error("Original bundle payment provider is unconfirmed");
+    }
     const auction = c.auctionFunds, captureProof = payment.evidence.auctionCapture;
     if (auction) {
       if (["commitmentCode", "roundCode", "bidCode", "priceQuoteCode", "reservationCode"]
@@ -773,7 +789,7 @@ module.exports = {
     const listing = await SERVICE.DefaultDigitalCommerceAuctionService.read(r, row.evidence.command.publicationCode);
     const c = row.evidence.command;
     const payments = await this.rows({ ...r, enterpriseCode: c.participantEnterpriseCode }, "DefaultPaymentTransactionEntryService",
-      { ownerId: c.ownerId, orderCode: c.orderCode }, this.settings().maximumPaymentRecords);
+      { ownerId: c.ownerId, orderCode: c.orderCode }, this.settings(r.tenant).maximumPaymentRecords);
     const orders = await this.rows(r, "DefaultCommerceOrderService", { ownerId: c.ownerId, code: c.orderCode }, 1);
     if (row.evidence.capture || row.evidence.transfer || !["RESERVED", "CANCELLING", "CANCELLED"].includes(row.status) ||
         listing.status !== "HELD" || orders.length || payments.some(payment => payment.evidence?.operation === "CAPTURE"))
@@ -807,7 +823,7 @@ module.exports = {
         !Array.isArray(checkpoint.evidence?.compensation)) throw new Error("Original Checkout compensation proof is required");
     const attempted = checkpoint.evidence.couponAcquisitionRecovery;
     if (attempted && !checkpoint.evidence.paymentCompensationIntent) await this.authorizationReleaseProof(r, checkpoint, unit);
-    const payments = await this.rows({ ...r, enterpriseCode: c.participantEnterpriseCode }, "DefaultPaymentTransactionEntryService", { ownerId: c.ownerId, orderCode: c.orderCode }, this.settings().maximumPaymentRecords);
+    const payments = await this.rows({ ...r, enterpriseCode: c.participantEnterpriseCode }, "DefaultPaymentTransactionEntryService", { ownerId: c.ownerId, orderCode: c.orderCode }, this.settings(r.tenant).maximumPaymentRecords);
     if (payments.some(p => p.evidence?.operation === "CAPTURE") || payments.some(p =>
       p.evidence?.operation === "AUTHORIZE" && !(attempted && checkpoint.evidence.paymentDenialDecision &&
         ["DECLINED", "CANCELLED"].includes(p.status)) && !payments.some(v => v.evidence?.operation === "VOID" && v.status === "VOIDED" &&

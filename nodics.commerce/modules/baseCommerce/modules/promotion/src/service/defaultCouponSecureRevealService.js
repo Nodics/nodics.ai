@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module promotion/src/service/defaultCouponSecureRevealService @description Reveals purchased coupon-code secrets only through owner-checked provider boundary. @layer service @owner promotion */
+/**
+ * @module promotion/src/service/defaultCouponSecureRevealService
+ * @description Reveals purchased coupon-code secrets only through owner-checked provider boundary.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultCouponSecureRevealService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Unwraps a standard result envelope while preserving raw provider values. */
     unwrap: function (response) {
@@ -19,18 +25,6 @@ module.exports = {
             Object.prototype.hasOwnProperty.call(response, 'result')
             ? response.result
             : response;
-    },
-    /** Builds service credentials for Promotion-owned reveal reads. @param {Object} request Request. @returns {Object} Service auth. */
-    serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
-            enterpriseCode: request.enterpriseCode,
-            principalId: 'couponSecureRevealService',
-            code: 'couponSecureRevealService',
-            loginId: 'couponSecureRevealService',
-            principalType: 'service',
-            userGroups: ['serviceAccountUserGroup'],
-            groups: ['serviceAccountUserGroup'],
-        });
     },
     /** Reveals a privately authenticated delivered purchase through retained encrypted issuance only. @param {Object} request Reveal request. @returns {Promise<Object>} Private reveal result. */
     reveal: async function (request) {
@@ -44,7 +38,7 @@ module.exports = {
             );
         await digital.authorizeCouponReveal(request, coupon);
         if (coupon.purchasePolicy) {
-            SERVICE.DefaultPromotionOperationService.purchasedCampaign(coupon, { code: coupon.promotionCode });
+            SERVICE.DefaultPromotionOperationService.purchasedCampaign(coupon, { code: coupon.promotionCode }, scoped.tenant);
             if (Date.parse(coupon.validTo) <= Date.now())
                 throw new Error('The purchased coupon has expired');
         }

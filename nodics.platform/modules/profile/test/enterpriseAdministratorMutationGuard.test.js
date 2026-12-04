@@ -16,6 +16,7 @@
  * @description Deferred generic administrator mutation and held historical credential-retirement fixtures.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -90,7 +91,7 @@ function fixture() {
       assert.equal(request.options.skipItemCache, true);
       assert.equal(request.options.recursive, false);
       return {
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: structuredClone(
           typeof rows === "function" ? rows(request) : rows,
         ),
@@ -237,7 +238,7 @@ for (const operation of ["Save", "Update", "Remove"]) {
     async () => {
       const f = fixture();
       SERVICE.DefaultUserGroupService.get = async (request) => ({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: [
           {
             code: request.query.code || "adminGroup",
@@ -323,7 +324,7 @@ test("display-only payload cannot conceal overwrite or upsert authority loss", a
 test("new human DENY scope and existing group restriction cannot bypass the team owner", async () => {
   const f = fixture();
   SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => ({
-    code: "SUC_DBS_00000",
+    code: "SUC_FIND_00000",
     result: [],
   });
   await assert.rejects(
@@ -333,7 +334,7 @@ test("new human DENY scope and existing group restriction cannot bypass the team
     }),
   );
   SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => ({
-    code: "SUC_DBS_00000",
+    code: "SUC_FIND_00000",
     result: [
       { code: "scope-a", principalType: "group", groupCode: "adminGroup" },
     ],
@@ -344,7 +345,7 @@ test("new human DENY scope and existing group restriction cannot bypass the team
 test("valid provisioning-shaped human ALLOW scope remains blocked until exact held-owner admission is integrated", async () => {
   const f = fixture();
   SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => ({
-    code: "SUC_DBS_00000",
+    code: "SUC_FIND_00000",
     result: [],
   });
   const model = {
@@ -377,9 +378,9 @@ test("uncertain, truncated or unqualified mutation coverage rejects", async () =
   f.p.installedCoverageQualified = true;
   for (const response of [
     { code: "ERR_DBS", result: [] },
-    { code: "SUC_DBS", result: [], errors: {} },
-    { code: "SUC_DBS", result: [], count: 101 },
-    { code: "SUC_DBS", result: Array.from({ length: 101 }, () => ({})) },
+    { code: "SUC_FIND_00000", result: [], errors: {} },
+    { code: "SUC_FIND_00000", result: [], count: 101 },
+    { code: "SUC_FIND_00000", result: Array.from({ length: 101 }, () => ({})) },
   ]) {
     SERVICE.DefaultEmployeeService.get = async () => response;
     await assert.rejects(f.owner.protectAdministratorEmployeeRemove(f.request));
@@ -418,7 +419,7 @@ test("historical default or explicit native superadministrator retirement always
 test("reviewed native registration with no membership still protects default/full-role authority", async () => {
   const f = fixture();
   SERVICE.DefaultEnterpriseAccessAssignmentService.get = async () => ({
-    code: "SUC_DBS_00000",
+    code: "SUC_FIND_00000",
     result: [
       {
         code: "assignment-a",

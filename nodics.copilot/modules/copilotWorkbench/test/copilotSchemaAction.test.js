@@ -11,7 +11,14 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotWorkbench/test/copilotSchemaAction @description Verifies selected and allowlisted generated schema create, update, and delete retain native descriptor authority, complete review, exact routing, and current-source rechecks. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotSchemaAction
+ * @description Verifies selected and allowlisted generated schema create, update, and delete retain native
+ *   descriptor authority, complete review, exact routing, and current-source rechecks.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

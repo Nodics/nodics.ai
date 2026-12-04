@@ -11,7 +11,9 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module eWaste/test/eWasteOwnerPublicationRouting @description Offline source-owner routing, publication refusals and original credential preservation. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteOwnerPublicationRouting @description Offline source-owner routing, publication refusals and original credential preservation. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const experience = require('../src/service/defaultEWasteExperienceService');
 const handoff = require('../src/service/defaultEWasteListingHandoffService');
@@ -53,7 +55,18 @@ for (const [connection, moduleName, publication] of [['engagement','commsApi','O
   });
 }
 test('photo analysis binds Media STAGED and retains customer bearer; wrong context cannot call Media or analysis', async t=>{
-  const f=fixture(t); await f.service.analyzePhoto(f.request);
+  const f=fixture(t);
+  let read = 0;
+  SERVICE.DefaultEWasteJourneyService = { photoMetadataConsent: async original => {
+    assert.equal(original, f.request); read += 1;
+    return { tenant: original.tenant, applicationCode: 'EWASTE', enabled: false };
+  } };
+  SERVICE.DefaultWasteMetadataAnalysisService.suggest = async (original, readConsent) => {
+    assert.equal((await readConsent(original)).enabled, false);
+    return original.photo;
+  };
+  await f.service.analyzePhoto(f.request);
+  assert.equal(read, 1);
   assert.deepEqual(f.calls[0].targetAuthority,{publication:'STAGED'});
   assert.equal(f.calls[0].apiName,'/customer/photos/private-photo'); assert.equal(f.calls[0].header.Authorization,'Bearer original');
   let analyzed=false; SERVICE.DefaultWasteMetadataAnalysisService.suggest=async()=>{analyzed=true;};

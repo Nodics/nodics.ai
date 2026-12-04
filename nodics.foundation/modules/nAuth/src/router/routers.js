@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nAuth/src/router/routers
- * @description Defines nAuth route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for auth HTTP routes. This file contributes no entries.
  * @layer router
- * @owner nAuth
+ * @owner auth
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

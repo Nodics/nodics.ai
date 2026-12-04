@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical digitalCore documentation import header; shared foundation is selected by the content-pack manifest. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/headers/100_digitalCoreDocumentationContentPackHeader
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Canonical digitalCore documentation import header; shared foundation is selected by the content-pack manifest. */
 module.exports = {
   "cms": {
     "digitalCoreDocumentationNodeData": {

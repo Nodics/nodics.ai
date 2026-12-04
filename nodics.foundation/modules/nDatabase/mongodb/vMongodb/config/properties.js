@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/mongodb/vMongodb/config/properties
- * @description Defines default nDatabase configuration used during module startup and layering.
+ * @description Reserves the extension point for vMongodb property defaults. This file contributes no entries.
  * @layer config
- * @owner nDatabase
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner vMongodb
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 module.exports = {
 

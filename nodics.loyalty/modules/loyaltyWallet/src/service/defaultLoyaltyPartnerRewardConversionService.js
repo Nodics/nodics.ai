@@ -13,6 +13,7 @@
 
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require("../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const sourceAdmissions = new WeakMap();
 
 /**
@@ -59,13 +60,15 @@ module.exports = {
   /**
    * Reads complete framework-owned configuration; absent definitions fail closed.
    * @param {boolean} [recovery] Allow recovery under disabled new-operation policy without new execution authority.
+   * @param {string} [tenant] Original authenticated tenant for the effective module settings.
    * @returns {*} Reads complete framework-owned configuration; absent definitions fail closed.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  policy: function (recovery = false) {
-    const policy = typeof CONFIG !== "undefined" && CONFIG.get("loyalty")?.partnerRewardConversion;
-    if (typeof policy?.enabled !== "boolean" || !recovery && !policy.enabled || !policy.providers ||
+  policy: function (recovery = false, tenant) {
+    const policy = typeof CONFIG !== "undefined" && CONFIG.get("loyalty", tenant)?.partnerRewardConversion;
+    if (!policy || policy.enabled !== undefined && typeof policy.enabled !== "boolean" ||
+        !recovery && policy.enabled === false || !policy.providers ||
         Object.getPrototypeOf(policy.providers) !== Object.prototype ||
         Object.values(policy.providers).some(value => !this.identifier(value))) this.fail("UNAVAILABLE");
     return policy;
@@ -100,7 +103,6 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   context: async function (request, command) {
-    this.policy(command !== "quote");
     const fields = command === "options" ? [] : command === "quote"
       ? ["integrationCode", "accountLinkCode", "walletCode", "programCode", "rewardTypeCode", "amount", "idempotencyKey"]
       : ["conversionCode"];
@@ -116,6 +118,7 @@ module.exports = {
         [request.enterpriseCode, request.entCode, auth.enterpriseCode, request.httpRequest?.headers?.["x-enterprise-code"]]
           .some(value => value !== undefined && value !== auth.entCode)) this.fail("FORBIDDEN");
     this.service("DefaultLoggerService").assertSensitiveRequest(request);
+    this.policy(command !== "quote", request.tenant);
     const pin = structuredClone(auth), intent = structuredClone(p), authorization = request.authorization;
     const participant = await this.service("DefaultLoyaltyParticipantService").resolve(request,
       ["status", "options"].includes(command) ? "loyalty.partnerConversion.read" : "loyalty.partnerConversion.execute");
@@ -124,7 +127,7 @@ module.exports = {
         !this.identifier(participant?.actorCode) || !this.identifier(participant?.ownerCode) ||
         participant.ownerType !== (pin.principalType === "customer" ? "CUSTOMER" : "ENTERPRISE") ||
         participant.ownerType === "ENTERPRISE" && participant.ownerCode !== pin.entCode) this.fail("FORBIDDEN");
-    return { tenant: request.tenant, authData: pin, authorization, payload: intent, ...participant };
+    return { ...participant, tenant: pin.tenant, authData: pin, authorization, payload: intent };
   },
 
   /**
@@ -148,10 +151,10 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   options: async function (request) {
-    const context = await this.context(request, "options"), policy = this.policy(true);
+    const context = await this.context(request, "options"), policy = structuredClone(this.policy(true, context.tenant));
     const owner = { ownerType: context.ownerType, ownerCode: context.ownerCode };
-    const result = { enabled: policy.enabled, owner, walletCode: null, options: [] };
-    if (!policy.enabled) return result;
+    const result = { enabled: policy.enabled === true, owner, walletCode: null, options: [] };
+    if (policy.enabled === false) return result;
     const limits = policy.selection;
     if (!limits || ![limits.maximumAccounts, limits.maximumRewardsPerIntegration]
       .every(value => Number.isSafeInteger(value) && value > 0)) this.fail("UNAVAILABLE");
@@ -171,7 +174,7 @@ module.exports = {
       if (!integration || !Object.hasOwn(policy.providers, integration.providerKey)) continue;
       if (!Array.isArray(integration.sourceRewards) || integration.sourceRewards.length > limits.maximumRewardsPerIntegration)
         this.fail("PERSISTENCE");
-      this.provider(integration);
+      this.provider(integration, undefined, context.tenant);
       const seen = new Set();
       for (const pair of integration.sourceRewards) {
         if (!pair || !this.identifier(pair.programCode) || !this.identifier(pair.rewardTypeCode)) this.fail("PERSISTENCE");
@@ -185,13 +188,20 @@ module.exports = {
           if (error.code === "ERR_LOYALTY_CONVERSION_INELIGIBLE") continue;
           throw error;
         }
-        result.options.push({ integrationCode: integration.code, partnerEnterpriseCode: integration.partnerEnterpriseCode,
-          simulated: this.provider(integration).capabilities().simulated === true,
+        const current = eligible.integration;
+        const provider = this.provider(current, undefined, context.tenant);
+        if (provider.canQuote !== undefined &&
+            (typeof provider.canQuote !== "function" ||
+                provider.canQuote({ tenant: context.tenant, integration: structuredClone(current) }) !== true)) continue;
+        result.options.push({ integrationCode: current.code, partnerEnterpriseCode: current.partnerEnterpriseCode,
+          simulated: provider.capabilities().simulated === true,
           accountLinkCode: account.code, programCode: pair.programCode, rewardTypeCode: pair.rewardTypeCode,
-          sourceScale: eligible.sourceScale, termsReference: integration.termsReference, termsRevision: integration.termsRevision });
+          sourceScale: eligible.sourceScale, termsReference: current.termsReference, termsRevision: current.termsRevision });
       }
     }
     if (!isDeepStrictEqual(context, await this.context(request, "options"))) this.fail("FORBIDDEN");
+    if (!isDeepStrictEqual(policy, this.policy(true, context.tenant))) this.fail("UNAVAILABLE");
+    result.enabled ||= result.options.length > 0;
     return result;
   },
 
@@ -209,10 +219,7 @@ module.exports = {
     const response = await this.service(name).get(this.storageRequest(context, {
       query, searchOptions: { pageNumber: 1, pageSize: maximum, sort: { code: 1 } },
     }));
-    if (!response || response.error || response.success === false || response.acknowledged === false ||
-        !/^SUC_/.test(response.code || "") || response.errors && (!Array.isArray(response.errors) || response.errors.length) ||
-        !Array.isArray(response.result) || !Number.isSafeInteger(response.count) ||
-        response.count !== response.result.length || response.result.length > maximum ||
+    if (!isCompleteGeneratedFind(response, maximum) || !Number.isSafeInteger(response.count) ||
         response.result.some(row => !row || !this.identifier(row.code) ||
           row.tenant !== undefined && row.tenant !== context.tenant ||
           Object.entries(query).some(([key, value]) => !isDeepStrictEqual(row[key], value))) ||
@@ -235,9 +242,7 @@ module.exports = {
     const response = await this.service(name).get(this.storageRequest(context, {
       query: { code }, searchOptions: { pageSize: 2, pageNumber: 1 },
     }));
-    if (!response || response.error || response.success === false || response.acknowledged === false ||
-        !/^SUC_/.test(response.code || "") || response.errors && (!Array.isArray(response.errors) || response.errors.length) || !Array.isArray(response.result) ||
-        response.result.length > 1) this.fail("PERSISTENCE");
+    if (!isCompleteGeneratedFind(response, 1)) this.fail("PERSISTENCE");
     const row = response.result[0];
     if (!row && optional) return undefined;
     if (!row) this.fail("NOT_FOUND");
@@ -266,9 +271,8 @@ module.exports = {
     // Explicit insertion preserves create-once intent without enabling upsert.
     if (!previous) request.options.insertOnly = true;
     const response = await this.service("DefaultLoyaltyPartnerRewardConversionRecordService").save(request);
-    const saved = response?.result;
-    if (response?.error || response?.success === false || response?.acknowledged === false ||
-        !/^SUC_/.test(response?.code || "") || response?.errors && (!Array.isArray(response.errors) || response.errors.length) || !saved || Array.isArray(saved) ||
+    const saved = confirmedGeneratedInsertRow(response);
+    if (!saved ||
         !(saved.updated instanceof Date) || !Number.isFinite(saved.updated.getTime()) ||
         // The framework pre-save interceptor owns updated, not the conversion.
         // Every other supplied field, including created and business dates, stays exact.
@@ -362,7 +366,7 @@ module.exports = {
         program.endsAt !== undefined && (!date(program.endsAt) || new Date(program.endsAt).getTime() <= now) ||
         type.active !== true || type.status !== ENUMS.LoyaltyRewardTypeStatus.ACTIVE.key || !Number.isInteger(type.precision)) this.fail("INELIGIBLE");
     this.amount().normalize("0", type.precision);
-    if (this.provider(integration).capabilities().simulated === true &&
+    if (this.provider(integration, undefined, context.tenant).capabilities().simulated === true &&
         (wallet.metadata?.sample !== true || wallet.metadata?.testOnly !== true)) this.fail("INELIGIBLE");
     return { integration, account, sourceScale: type.precision };
   },
@@ -371,12 +375,13 @@ module.exports = {
    * Requires a selected qualified adapter, without inventing a production provider.
    * @param {Object} integration Governed partner integration record.
    * @param {boolean} [simulated] Retained execution mode; replacement adapters must match.
+   * @param {string} [tenant] Original authenticated tenant of the conversion.
    * @returns {*} Requires a selected qualified adapter, without inventing a production provider.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  provider: function (integration, simulated) {
-    const registry = this.policy(true).providers;
+  provider: function (integration, simulated, tenant) {
+    const registry = this.policy(true, tenant).providers;
     if (!Object.hasOwn(registry, integration.providerKey)) this.fail("UNAVAILABLE");
     const provider = this.service(registry[integration.providerKey]);
     const capabilities = provider.capabilities?.();
@@ -448,14 +453,17 @@ module.exports = {
     const row = { code, active: true, revision: 0, status: ENUMS.LoyaltyPartnerConversionStatus.QUOTED.key, intent,
       ownerType: wallet.ownerType, ownerCode: wallet.ownerCode, actorCode: context.actorCode,
       integration, account, sourceAmount: intent.amount, sourceScale, createdAt: this.now() };
-    const provider = this.provider(integration);
+    const provider = this.provider(integration, undefined, context.tenant);
     row.simulated = provider.capabilities().simulated === true;
+    const selectedPolicy = structuredClone(this.policy(false, context.tenant));
     const quote = await provider.quote(this.providerRequest(context, row));
     if (!quote || (quote.simulated === true) !== row.simulated || !this.identifier(quote.quoteReference) || quote.sourceAmount !== row.sourceAmount ||
         quote.sourceScale !== sourceScale || !Number.isInteger(quote.targetScale) ||
         typeof quote.targetAmount !== "string" || !this.identifier(quote.targetUnit) ||
         quote.termsReference !== integration.termsReference || quote.termsRevision !== integration.termsRevision ||
         !Number.isFinite(new Date(quote.expiresAt).getTime()) || new Date(quote.expiresAt) <= this.now()) this.fail("PROVIDER");
+    if (!isDeepStrictEqual(selectedPolicy, this.policy(false, context.tenant)) ||
+        this.provider(integration, row.simulated, context.tenant) !== provider) this.fail("UNAVAILABLE");
     Object.assign(row, { targetAmount: this.amount().assertPositive(quote.targetAmount, quote.targetScale),
       targetScale: quote.targetScale, targetUnit: quote.targetUnit, quoteReference: quote.quoteReference,
       termsReference: quote.termsReference, termsRevision: quote.termsRevision, quoteExpiresAt: new Date(quote.expiresAt) });
@@ -481,14 +489,15 @@ module.exports = {
     const wallet = await this.wallet(context, row.intent.walletCode, row.status === ENUMS.LoyaltyPartnerConversionStatus.QUOTED.key);
     this.assertOwner(row, wallet);
     if (row.status === ENUMS.LoyaltyPartnerConversionStatus.QUOTED.key) {
-      this.policy();
+      this.policy(false, context.tenant);
       if (new Date(row.quoteExpiresAt) <= this.now()) {
         return this.project((await this.transition(context, row, { status: ENUMS.LoyaltyPartnerConversionStatus.EXPIRED.key })).row);
       }
       const current = await this.eligibility(context, row.intent, wallet);
       if (!isDeepStrictEqual(current.integration, row.integration) || !isDeepStrictEqual(current.account, row.account) ||
           current.sourceScale !== row.sourceScale) this.fail("CONFLICT");
-      this.provider(row.integration, row.simulated === true);
+      this.policy(false, context.tenant);
+      this.provider(row.integration, row.simulated === true, context.tenant);
       this.accounting(context);
       const claimed = await this.transition(context, row, { status: ENUMS.LoyaltyPartnerConversionStatus.HOLDING.key, confirmedAt: this.now(), confirmedBy: context.actorCode });
       if (!claimed.won) return this.project(claimed.row);
@@ -620,7 +629,7 @@ module.exports = {
     }
     let method = "reconcile";
     if (row.status === ENUMS.LoyaltyPartnerConversionStatus.HELD.key) {
-      this.provider(row.integration, row.simulated === true);
+      this.provider(row.integration, row.simulated === true, context.tenant);
       const submitted = await this.transition(context, row, { status: ENUMS.LoyaltyPartnerConversionStatus.SUBMITTED.key });
       if (!submitted.won) return submitted.row;
       row = submitted.row;
@@ -628,7 +637,7 @@ module.exports = {
     }
     if (row.status === ENUMS.LoyaltyPartnerConversionStatus.SUBMITTED.key) {
       let outcome;
-      try { outcome = await this.provider(row.integration, row.simulated === true)[method](this.providerRequest(context, row)); }
+      try { outcome = await this.provider(row.integration, row.simulated === true, context.tenant)[method](this.providerRequest(context, row)); }
       catch (_) { return row; }
       if (!outcome || [ENUMS.LoyaltyPartnerCreditOutcome.PENDING.key, ENUMS.LoyaltyPartnerCreditOutcome.UNKNOWN.key].includes(outcome.status)) return row;
       const evidence = this.outcome(row, outcome);

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/query/defaultSearchRequestService
  * @description Validates provider-neutral lexical, vector, and hybrid search requests.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Search adapters translate this normalized contract into provider-specific queries.
  */
 module.exports = {
@@ -34,7 +34,8 @@ module.exports = {
             (!Array.isArray(request.vector) || !request.vector.length)) {
             throw new Error('Vector and hybrid search require a query vector');
         }
-        const size = Number(request.size || 10);
+        const suppliedSize = request.size ?? 10;
+        const size = typeof suppliedSize === 'number' || typeof suppliedSize === 'string' ? Number(suppliedSize) : NaN;
         if (!Number.isInteger(size) || size < 1 || size > 1000) {
             throw new Error('Search size must be an integer between 1 and 1000');
         }

@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteReceipt/config/prescripts @description Reserves Waste Receipt pre-start hooks. @layer config @owner wasteReceipt */
+/**
+ * @module wasteReceipt/config/prescripts
+ * @description Reserves Waste Receipt pre-start hooks.
+ * @layer config
+ * @owner wasteReceipt
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -69,8 +69,11 @@ transaction defaults remain inert; runtime overrides never prove past atomicity.
 Transport paths belong in loyaltyRewardProvider properties; no customer default
 definition or behavior is introduced.
 
-Select the exact reviewed Commerce runtime caller grant in the Wallet-owned
-`loyalty.reservationDecisions.callers` override; its default is empty. Verify the
+Adopt the reviewed Commerce runtime caller grant through the signed nImport
+receiver approval for Loyalty Wallet’s `reservationDecisions` scope. The
+Wallet checks its approved entries and revocation on each original operation.
+Only confirmed absence permits the existing compatibility list, which defaults
+to empty. Verify the
 existing signed runtime identity, deployment coordinates and permissions, not
 only authentication. Authorization requires complete owner ledger reconciliation;
 missing/imported/unsupported history fails closed. See the Wallet contract for

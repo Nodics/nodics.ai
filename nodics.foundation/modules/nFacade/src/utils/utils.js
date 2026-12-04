@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nFacade/src/utils/utils
- * @description Provides shared nFacade utility exports for utils.
- * @layer utils
+ * @description Reserves the extension point for nFacade utility functions. This file contributes no entries.
+ * @layer module
  * @owner nFacade
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/facade @description Delegates commercial commands to their canonical owner. @layer facade @owner commercialAgreement */
+/**
+ * @module commercialAgreement/facade
+ * @description Delegates commercial commands to their canonical owner.
+ * @layer facade
+ * @owner commercialAgreement
+ * @override A later active module can extend DefaultCommercialAgreementFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Projects scoped commands and inert editor options without selecting business terms. */
     workspace: async function (request) { return SERVICE.DefaultCommercialAgreementOperationService.workspace(request); },

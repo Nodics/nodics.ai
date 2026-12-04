@@ -9,6 +9,8 @@
 
  */
 
+const { confirmedModuleResponsePayload, confirmedModuleResult } = require("../../utils/utils");
+
 /**
  * @module nService/service/module/DefaultModuleRegistrationAgentService
  * @description Registers locally served modules with BackOffice asynchronously after traffic startup and renews their observed leases.
@@ -22,6 +24,7 @@ module.exports = {
   _registrationPromise: null,
   _running: false,
   _registered: [],
+  _registeredTarget: null,
   _operationalState: null,
   _terminalRegistrationFailure: false,
   _backofficeCapabilityProviders: new Map(),
@@ -74,12 +77,15 @@ module.exports = {
     let config = CONFIG.get("backofficeRegistration");
     if (!config)
       throw new Error("BackOffice registration configuration is missing");
+    const timer = value => Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
     if (
       config.enabled !== false &&
       (!config.moduleName ||
-        !Number.isSafeInteger(config.heartbeatIntervalMs) ||
-        !Number.isSafeInteger(config.retryIntervalMs) ||
-        !Number.isSafeInteger(config.maxModulesPerRegistration) ||
+        !timer(config.heartbeatIntervalMs) ||
+        !timer(config.retryIntervalMs) ||
+        (config.requestTimeoutMs !== undefined && !timer(config.requestTimeoutMs)) ||
+        (config.leaseTtlMs !== undefined && (!Number.isSafeInteger(config.leaseTtlMs) || config.leaseTtlMs < 1000)) ||
+        !Number.isSafeInteger(config.maxModulesPerRegistration) || config.maxModulesPerRegistration < 1 ||
         !Number.isSafeInteger(config.operationalStateTtlMs) ||
         config.operationalStateTtlMs < 1000 ||
         config.operationalStateTtlMs > 60000)
@@ -170,27 +176,113 @@ module.exports = {
     ];
   },
 
+  /** Finds the installed active group that directly requires this active member. */
+  getActiveAuthorityGroup: function (moduleName) {
+    if (typeof NODICS === "undefined" || typeof NODICS.getRawModule !== "function" ||
+        typeof NODICS.isModuleActive !== "function")
+      return undefined;
+    const parent = NODICS.getRawModule(moduleName)?.parent;
+    if (!parent || !NODICS.isModuleActive(parent) || !NODICS.isModuleActive(moduleName))
+      return undefined;
+    const group = NODICS.getRawModule(parent)?.metaData;
+    if (group?.nodics?.kind === "group" && Array.isArray(group.requiredModules) &&
+        group.requiredModules.some(name => (NODICS.resolveConfigurationModuleName?.(name) ?? name) === moduleName))
+      return parent;
+    return undefined;
+  },
+
+  /** Selects an explicit module value or the default selected for its active package group's direct members. */
+  getModuleAuthoritySelection: function (moduleName, selections) {
+    if (Object.hasOwn(selections, moduleName)) {
+      const selected = selections[moduleName];
+      return selected?.includeMembers === true ? undefined : selected;
+    }
+    const group = this.getActiveAuthorityGroup(moduleName);
+    return group && Object.hasOwn(selections, group) && selections[group]?.includeMembers === true
+      ? true : undefined;
+  },
+
+  /** Resolves one active canonical family's label for the current publication. */
+  getAuthorityFamilyContext: function (selector, publication, moduleName) {
+    let ownerName;
+    if (typeof selector === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(selector)) {
+      ownerName = NODICS.resolveConfigurationModuleName?.(selector) ?? selector;
+    } else if (selector && typeof selector === "object" && !Array.isArray(selector) &&
+        Object.keys(selector).length === 1 && Object.hasOwn(selector, "family") &&
+        typeof selector.family === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(selector.family)) {
+      ownerName = NODICS.resolveConfigurationModuleName(selector.family, {
+        readOwnerCode: metadata => metadata.nodics.kind === "group" ? metadata.nodics.authorityContextFamily?.code : undefined,
+      });
+    } else {
+      throw new Error("Invalid authority context owner: " + moduleName);
+    }
+    if (ownerName === undefined || !NODICS.isModuleActive(ownerName)) return undefined;
+
+    const owner = NODICS.getRawModule(ownerName)?.metaData;
+    const family = owner?.nodics?.authorityContextFamily;
+    if (owner?.name !== ownerName || owner.nodics?.kind !== "group" ||
+        (typeof selector === "object" && family?.code !== selector.family) ||
+        typeof family?.code !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(family.code) ||
+        !Array.isArray(family.publications) || !family.publications.length ||
+        new Set(family.publications).size !== family.publications.length ||
+        family.publications.some(value => !["STAGED", "ONLINE", "OPERATIONAL"].includes(value)))
+      throw new Error("Invalid authority context family: " + ownerName);
+
+    return family.publications.includes(publication) ? family.code + "." + publication.toLowerCase() : undefined;
+  },
+
+  /** Derives a context for an exact installed participant or a uniquely placed shared participant. */
+  getOwnedAuthorityContext: function (moduleName, selections) {
+    if (typeof NODICS === "undefined" || typeof NODICS.getRawModule !== "function" ||
+        NODICS.isModuleActive?.(moduleName) !== true) return undefined;
+    const module = NODICS.getRawModule(moduleName)?.metaData?.nodics;
+    if (!module) return undefined;
+
+    const parent = this.getActiveAuthorityGroup(moduleName);
+    const group = parent && !Object.hasOwn(selections, parent) ? parent : undefined;
+    const moduleOwner = module.kind === "group" ? undefined : module.authorityContextOwner;
+    const owned = moduleOwner === undefined && group
+      ? NODICS.getRawModule(group)?.metaData?.nodics?.authorityContextOwner : moduleOwner;
+    const publication = CONFIG.get("runtimeRole")?.publication;
+    if (owned !== undefined) return this.getAuthorityFamilyContext(owned, publication, moduleName);
+
+    const matches = [];
+    for (const ownerName of NODICS.getActiveModules?.() || []) {
+      const shared = NODICS.getRawModule(ownerName)?.metaData?.nodics?.authorityContextFamily?.sharedModules;
+      if (shared === undefined) continue;
+      if (!Array.isArray(shared) || new Set(shared).size !== shared.length ||
+          shared.some(name => typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(name)))
+        throw new Error("Invalid shared authority participants: " + ownerName);
+      const participants = shared.map(name => NODICS.resolveConfigurationModuleName?.(name) ?? name);
+      if (new Set(participants).size !== participants.length) throw new Error("Duplicate shared authority participant: " + ownerName);
+      if (!(module.kind !== "group" && participants.includes(moduleName)) && !participants.includes(group)) continue;
+      const context = this.getAuthorityFamilyContext(ownerName, publication, moduleName);
+      if (context !== undefined) matches.push(context);
+    }
+    // A shared capability keeps its per-schema fallback until there is a unique placement.
+    return matches.length === 1 ? matches[0] : undefined;
+  },
+
   /** Returns a bounded authority context for a schema/service claim. */
   getAuthorityContext: function (moduleName, schemaName, schema) {
     let configured = CONFIG.get("runtimeAuthorityContexts") || {};
     let schemas = configured.schemas || {};
     let modules = configured.modules || {};
-    const moduleContext =
-      modules[moduleName] === true ? configured.default : modules[moduleName];
+    const selected = this.getModuleAuthoritySelection(moduleName, modules);
+    const schemaContext = schema.authorityContext || schema.runtimeAuthority || schemas[moduleName + "." + schemaName];
+    const derived = selected === undefined && !schemaContext && !Object.hasOwn(modules, moduleName)
+      ? this.getOwnedAuthorityContext(moduleName, modules) : undefined;
+    const useDefault = selected === true || derived !== undefined && configured.default != null;
+    const moduleContext = useDefault ? configured.default : selected ?? derived;
     if (
-      modules[moduleName] === true &&
+      useDefault &&
       (typeof configured.default !== "string" || !configured.default.trim())
     ) {
       throw new Error(
         "Runtime authority context selection requires an explicit default",
       );
     }
-    const context =
-      schema.authorityContext ||
-      schema.runtimeAuthority ||
-      schemas[moduleName + "." + schemaName] ||
-      moduleContext ||
-      moduleName + "." + schemaName;
+    const context = schemaContext || moduleContext || moduleName + "." + schemaName;
     if (typeof context !== "string" || !context.trim())
       throw new Error("Runtime authority context must be a nonempty string");
     return context;
@@ -243,6 +335,20 @@ module.exports = {
     }
     return [];
   },
+  /** Resolves an omitted activation receiver from nConfig's existing functional ownership.
+   * @param {Object} pack Advertised package facts plus optional explicit deployment routing.
+   * @returns {string|undefined} Explicit target or the unique importable logical server; ambiguity stays unresolved.
+   * @override Preserve explicit targets, source-owned defaults, publication bounds and replica coalescing.
+   */
+  activationDataTargetServer: function (pack) {
+    if (pack.targetServer) return pack.targetServer;
+    const ownership = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultDeploymentModuleOwnershipService;
+    if (!pack.targetModule || typeof ownership?.functionalModulePlacements !== "function") return undefined;
+    const servers = new Set(ownership.functionalModulePlacements(pack.targetModule)
+      .filter(placement => ["OPERATIONAL", "STAGED"].includes(placement.publication))
+      .map(placement => placement.server).filter(Boolean));
+    return servers.size === 1 ? [...servers][0] : undefined;
+  },
   /** Returns module-owned activation data packages declared in this module's data manifest. */
   buildActivationDataPackages: function (moduleName, rawModule) {
     if (!rawModule || !rawModule.path) return [];
@@ -267,8 +373,9 @@ module.exports = {
             this.inferActivationDataType(section, sectionCode),
         );
         const code = String((manifest.module || moduleName) + ":" + sectionCode);
+        const routing = defaults.find(pack => pack.code === code);
         const selected = dataType === "init" && section.selectionPolicy === "EXPLICIT" &&
-          defaults.find(pack => pack.code === code && pack.required === true && pack.trigger === "ACTIVATION");
+          routing?.required === true && routing.trigger === "ACTIVATION";
         let isActivationRequired = Boolean(selected) ||
           section.selectionPolicy !== "EXPLICIT" &&
           dataType !== "sample" &&
@@ -283,7 +390,7 @@ module.exports = {
           owner: String(moduleName),
           required: isActivationRequired,
           trigger: isActivationRequired ? "ACTIVATION" : "USER",
-          targetModule: selected?.targetModule || String(moduleName),
+          targetModule: routing?.targetModule || String(moduleName),
           operation: "IMPORT",
           dataType: dataType,
         };
@@ -291,8 +398,10 @@ module.exports = {
           typeof NODICS !== "undefined" && NODICS.getServerName
             ? String(NODICS.getServerName() || "")
             : "";
-        if (selected?.targetServer) pack.targetServer = selected.targetServer;
+        if (routing?.targetServer) pack.targetServer = routing.targetServer;
         else if (targetServer && pack.targetModule === moduleName) pack.targetServer = targetServer;
+        const destination = this.activationDataTargetServer(pack);
+        if (destination) pack.targetServer = destination;
         return pack;
       })
       .filter(Boolean);
@@ -407,6 +516,16 @@ module.exports = {
       schemaEvidenceComplete: Object.prototype.hasOwnProperty.call(rawModule, "rawSchema") };
   },
 
+  /** Gets the local low-disclosure readiness route after router activation. */
+  getReadinessPath: function () {
+    if (!NODICS.getActiveModules?.().includes("system")) return undefined;
+    const route = NODICS.getRouter?.("system_health_getreadiness", "system");
+    if (route?.active !== false && route?.publicProbe === true && route.secured === false &&
+        route.method === "get" && typeof route.url === "string" && route.url.startsWith("/") && !route.url.startsWith("//"))
+      return route.url;
+    return undefined;
+  },
+
   /** Builds a bounded module registration payload from authoritative runtime metadata. */
   buildRegistration: function (moduleName) {
     const sourceModule = NODICS.getRawModule(moduleName) || {};
@@ -432,7 +551,7 @@ module.exports = {
         publish: runtime.publish === true,
         web: runtime.web === true,
       },
-      healthPath: config.healthPath,
+      healthPath: config.healthPath === undefined ? this.getReadinessPath() : config.healthPath,
       leaseTtlMs: config.leaseTtlMs,
       authorityClaims: this.buildAuthorityClaims(moduleName, rawModule),
       activationDataPackages: this.buildActivationDataPackages(
@@ -453,9 +572,19 @@ module.exports = {
     });
     if (backoffice) registration.backoffice = backoffice;
     if (registration.clientCallable) {
-      registration.endpoint = SERVICE.DefaultRouterService.prepareUrl({
-        moduleName: metadata.prefix || moduleName,
-      });
+      if (moduleName === "system") {
+        try {
+          const policy = SERVICE.DefaultLocalResetProviderService?.registrationEvidence();
+          if (policy) registration.localReset = policy;
+        } catch (_) {
+          // A broken reset policy withholds its attestation without breaking general registration.
+        }
+      }
+      const router = SERVICE.DefaultRouterService;
+      const route = { moduleName: metadata.prefix || moduleName };
+      registration.endpoint = router.prepareUrl(route);
+      const httpsEndpoint = router.prepareListeningHttpsUrl?.({ ...route, connectionName: moduleName });
+      if (httpsEndpoint) registration.httpsEndpoint = httpsEndpoint;
     }
     return registration;
   },
@@ -470,10 +599,9 @@ module.exports = {
 
   /** Returns true when a registration failure can be repaired by refreshing the runtime service token. */
   isRefreshableAuthorizationFailure: function (error) {
-    const code = error && (error.code || error.name || error.responseCode);
-    return code === "ERR_AUTH_00001" ||
-      code === "ERR_AUTH_00002" ||
-      code === "ERR_AUTH_00003";
+    const refusal = error?.metadata?.remoteHttpFailure || error?.remoteHttpFailure;
+    return Boolean(refusal && [401, 403].includes(refusal.httpStatus) &&
+      ["ERR_AUTH_00001", "ERR_AUTH_00002", "ERR_AUTH_00003"].includes(refusal.code));
   },
 
   /** Recognizes the registry owner's fixed validation rejection, never message text or an arbitrary HTTP 400. */
@@ -517,6 +645,8 @@ module.exports = {
         return SERVICE.DefaultModuleService.buildRequest({
           moduleName: config.moduleName,
           connectionName: config.connectionName,
+          secureTransport: { required: true },
+          followRedirects: false,
           apiName: "/registry/instances",
           methodName: "PUT",
           header: Object.assign(
@@ -547,6 +677,7 @@ module.exports = {
       }
       this.recordOperationalState(response, modules);
       this._registered = modules;
+      this._registeredTarget = { moduleName: config.moduleName, connectionName: config.connectionName };
       this._metrics.successes++;
       this._metrics.lastSuccessAt = new Date().toISOString();
       return true;
@@ -578,16 +709,18 @@ module.exports = {
 
   /** Keeps the authority response for a bounded period; observations never imply business activation. */
   recordOperationalState: function (response, modules) {
-    const data = response && (response.data || response.result || response);
+    const data = response?.code === "SUC_BOF_00000" && Object.hasOwn(response, "data")
+      ? confirmedModuleResponsePayload(response, 1) : undefined;
     const state = data && data.operationalState;
     if (
-      !state ||
+      !state || data.instanceId !== this.getInstanceId() || data.registeredModules !== modules.length ||
       state.instanceId !== this.getInstanceId() ||
       state.projectCode !== NODICS.getEnvironmentName() ||
       !Number.isSafeInteger(state.expiresAt) ||
       state.expiresAt <= Date.now() ||
       !Array.isArray(state.modules) ||
       state.modules.length !== modules.length ||
+      state.modules.some(item => !item || typeof item !== "object") ||
       new Set(state.modules.map((item) => item.moduleName)).size !==
         modules.length ||
       state.modules.some(
@@ -633,7 +766,7 @@ module.exports = {
       await SERVICE.DefaultAuthorizationProviderService.authorizeToken({
         authToken: token,
       });
-    const auth = verified && verified.result;
+    const auth = confirmedModuleResult(verified, "SUC_SYS_00000");
     if (
       !auth ||
       auth.tokenType !== "service" ||
@@ -668,12 +801,15 @@ module.exports = {
   /** Attempts idempotent removal of locally registered leases during drain. */
   deregister: async function () {
     let header = this.getAuthorizationHeader();
-    if (!header || this._registered.length === 0) return false;
-    let config = this.getConfiguration();
+    if (!header || !this._registeredTarget || this._registered.length === 0) return false;
+    const target = this._registeredTarget;
+    const config = this.getConfiguration();
     try {
-      await SERVICE.DefaultModuleService.fetch(
+      const response = await SERVICE.DefaultModuleService.fetch(
         SERVICE.DefaultModuleService.buildRequest({
-          moduleName: config.moduleName,
+          ...target,
+          secureTransport: { required: true },
+          followRedirects: false,
           apiName:
             "/registry/instances/" + encodeURIComponent(this.getInstanceId()),
           methodName: "DELETE",
@@ -685,6 +821,9 @@ module.exports = {
           timeoutMs: config.requestTimeoutMs,
         }),
       );
+      const data = response?.code === "SUC_BOF_00001" && Object.hasOwn(response, "data")
+        ? confirmedModuleResponsePayload(response, 1) : undefined;
+      if (!Number.isSafeInteger(data?.removed) || data.removed < 0) return false;
       this._metrics.deregistrations++;
       return true;
     } catch (error) {

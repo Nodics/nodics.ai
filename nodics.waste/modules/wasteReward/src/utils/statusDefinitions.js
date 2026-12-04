@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/src/utils/statusDefinitions @description Status and error definitions owned by wasteReward. @layer utility @owner wasteReward */
+/**
+ * @module wasteReward/src/utils/statusDefinitions
+ * @description Status and error definitions owned by wasteReward.
+ * @layer config
+ * @owner wasteReward
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
     "ERR_MATERIAL_VALUE_CONFIGURATION": {
         "code": "409",

@@ -11,10 +11,109 @@
 'use strict';
 const crypto = require('crypto');
 /** @module engagementCore/src/service/defaultEngagementAutomationGovernanceService @description Governs optional AI and deterministic automation proposals, evaluation evidence, human review, override, and safe fallback. @layer service @owner engagementCore @override Projects may replace adapters while preserving evidence, evaluation, fallback, and no-direct-action rules. */
+const ownerDefaults = require('../../config/properties').engagementCore;
+const policyValues = require('../utils/engagementPolicyValues');
+
 module.exports = {
-    /** Rejects protected inputs and returns stable source evidence. */ evidence: function (record, policy) { let prohibited = (policy || {}).prohibitedInputFields || []; let leaked = prohibited.filter(field => Object.prototype.hasOwnProperty.call(record || {}, field)); if (leaked.length) throw new Error('automation input contains prohibited fields'); return { sourceRevision: Number(record.revision || 0), sourceHash: crypto.createHash('sha256').update(JSON.stringify(record)).digest('hex') }; },
-    /** Creates an advisory proposal from a replaceable adapter or deterministic fallback. */ propose: async function (capability, record, context, adapter, fallback, policy) { policy = policy || {}; let evidence = this.evidence(record, policy); let source = adapter && policy.aiEnabled ? 'AI' : 'RULE'; let result; try { result = source === 'AI' ? await adapter.propose(capability, record, context) : await fallback(capability, record, context); } catch (error) { if (!policy.deterministicFallbackRequired) throw error; source = 'RULE'; result = await fallback(capability, record, Object.assign({}, context, { fallbackReason: error.code || error.message })); } let confidence = Math.max(0, Math.min(1, Number(result.confidence || 0))); let reviewRequired = (policy.humanReviewCapabilities || []).includes(capability) || confidence < Number(policy.minimumConfidence || 0.75); return { tenant: context.tenant, capability: capability, domainType: context.domainType, domainCode: record.code, sourceRevision: evidence.sourceRevision, sourceHash: evidence.sourceHash, output: result.output || {}, confidence: confidence, source: source, providerCode: source === 'AI' ? result.providerCode : undefined, modelReference: source === 'AI' ? result.modelReference : undefined, promptVersion: source === 'AI' ? result.promptVersion : undefined, policyVersion: policy.policyVersion || '1', status: reviewRequired ? 'REVIEW_REQUIRED' : 'PROPOSED', explanation: result.explanation, decidedAt: context.now || new Date(), correlationId: context.correlationId, directActionAllowed: false }; },
+    /** Resolves the installed owner's policy and any operation-specific selection. */
+    policy: function (selection) {
+        const owner = ownerDefaults.automation;
+        const active = global.CONFIG?.get?.('engagementCore')?.automation || {};
+        return {
+            ...owner, ...active, ...selection,
+            evaluation: { ...owner.evaluation, ...active.evaluation, ...selection?.evaluation }
+        };
+    },
+
+    /** Rejects protected input before either adapter receives it and retains the original JSON hash. */
+    evidence: function (record, policy) {
+        const active = this.policy(policy);
+        const prohibited = new Set([...ownerDefaults.automation.prohibitedInputFields, ...active.prohibitedInputFields]
+            .map(key => key.toLowerCase()));
+        const serialized = JSON.stringify(record, (key, value) => {
+            if (prohibited.has(key.toLowerCase())) throw new Error('automation input contains prohibited fields');
+            return value;
+        });
+        return {
+            sourceRevision: Number(record.revision || 0),
+            sourceHash: crypto.createHash('sha256').update(serialized).digest('hex')
+        };
+    },
+
+    /** Creates one advisory proposal and invokes the deterministic fallback at most once. */
+    propose: async function (capability, record, context, adapter, fallback, selection) {
+        const policy = this.policy(selection);
+        if (policy.enabled !== true) throw new Error('Engagement automation is disabled');
+        const evidence = this.evidence(record, policy);
+        let source = 'RULE';
+        let result;
+        let fallbackContext = context;
+        if (adapter && policy.aiEnabled === true) {
+            try {
+                result = await adapter.propose(capability, record, context);
+                if (![result?.providerCode, result?.modelReference, result?.promptVersion].every(value => typeof value === 'string' && value.trim())) {
+                    throw new Error('AI proposal is missing source references');
+                }
+                source = 'AI';
+            } catch (error) {
+                if (policy.deterministicFallbackRequired !== true) throw error;
+                fallbackContext = { ...context, fallbackReason: error.code || 'PROVIDER_UNAVAILABLE' };
+            }
+        }
+        if (source === 'RULE') result = await fallback(capability, record, fallbackContext);
+        const confidenceValue = Number(result.confidence ?? 0);
+        if (!Number.isFinite(confidenceValue)) throw new RangeError('Invalid Engagement proposal confidence');
+        const confidence = Math.max(0, Math.min(1, confidenceValue));
+        const output = result.output || {};
+        const core = global.CONFIG?.get?.('engagementCore') || {};
+        const limit = policyValues.integer(core.validation?.maximumPayloadBytes, ownerDefaults.validation.maximumPayloadBytes, 'maximumPayloadBytes', 0);
+        if (Buffer.byteLength(JSON.stringify(output), 'utf8') > limit) throw new RangeError('Engagement proposal output exceeds the configured maximum');
+        const reviewRequired = ownerDefaults.automation.humanReviewCapabilities.includes(capability)
+            || policy.humanReviewCapabilities.includes(capability)
+            || confidence < policyValues.fraction(policy.minimumConfidence, ownerDefaults.automation.minimumConfidence, 'minimumConfidence');
+        return {
+            tenant: context.tenant, capability, domainType: context.domainType, domainCode: record.code,
+            ...evidence, output, confidence, source,
+            providerCode: source === 'AI' ? result.providerCode : undefined,
+            modelReference: source === 'AI' ? result.modelReference : undefined,
+            promptVersion: source === 'AI' ? result.promptVersion : undefined,
+            policyVersion: policyValues.text(policy.policyVersion, ownerDefaults.automation.policyVersion, 'policyVersion'),
+            status: reviewRequired ? 'REVIEW_REQUIRED' : 'PROPOSED', explanation: result.explanation,
+            decidedAt: context.now || new Date(), correlationId: context.correlationId, directActionAllowed: false
+        };
+    },
     /** Applies an explicit human disposition without executing a domain action. */ review: function (decision, command) { if (!command.actorId || !command.reason || !['ACCEPTED', 'OVERRIDDEN', 'REJECTED'].includes(command.status)) throw new Error('valid human review actor, reason, and status are required'); return Object.assign({}, decision, { output: command.status === 'OVERRIDDEN' ? command.output : decision.output, status: command.status, reviewedBy: command.actorId, reviewReason: command.reason, reviewedAt: command.now || new Date(), directActionAllowed: false }); },
-    /** Evaluates one versioned automation capability against governed thresholds. */ evaluate: function (command, policy) { let evaluation = (policy || {}).evaluation || {}; if (Number(command.sampleSize || 0) < Number(evaluation.minimumSampleSize || 1)) throw new Error('evaluation sample is below policy minimum'); let metrics = command.metrics || {}; (evaluation.requiredMetrics || []).forEach(metric => { if (!Number.isFinite(Number(metrics[metric]))) throw new Error('required evaluation metric missing: ' + metric); }); let passed = Number(metrics.errorRate || 0) <= Number(evaluation.maximumErrorRate || 0.1) && (evaluation.requiredMetrics || []).every(metric => Number(metrics[metric]) >= Number((command.thresholds || {})[metric] || 0)); return Object.assign({}, command, { policyVersion: (policy || {}).policyVersion || '1', passed: passed, evaluatedAt: command.now || new Date() }); },
-    /** Declares operational posture without making AI a runtime dependency. */ availability: function (adapter, policy) { return { aiConfigured: Boolean(adapter), aiEnabled: Boolean(adapter && policy && policy.aiEnabled), deterministicFallback: Boolean(policy && policy.deterministicFallbackRequired), directActionAllowed: false }; }
+    /** Evaluates one versioned automation capability against the effective owner thresholds. */
+    evaluate: function (command, selection) {
+        const policy = this.policy(selection);
+        const evaluation = policy.evaluation;
+        const minimum = policyValues.integer(evaluation.minimumSampleSize, ownerDefaults.automation.evaluation.minimumSampleSize, 'minimumSampleSize');
+        const count = policyValues.integer(command.sampleSize, 0, 'sampleSize', 0);
+        if (count < minimum) throw new Error('evaluation sample is below policy minimum');
+        const metrics = command.metrics || {};
+        const errorRate = policyValues.fraction(metrics.errorRate, undefined, 'errorRate');
+        const maximum = policyValues.fraction(evaluation.maximumErrorRate, ownerDefaults.automation.evaluation.maximumErrorRate, 'maximumErrorRate');
+        let passed = errorRate <= maximum;
+        for (const metric of evaluation.requiredMetrics) {
+            if (metrics[metric] === undefined) throw new Error('required evaluation metric missing: ' + metric);
+            const numeric = value => typeof value === 'string' && value.trim() ? Number(value) : value;
+            const score = numeric(metrics[metric]);
+            const threshold = numeric(command.thresholds?.[metric] === undefined ? 0 : command.thresholds[metric]);
+            if (!Number.isFinite(score) || !Number.isFinite(threshold)) throw new Error('invalid evaluation metric or threshold: ' + metric);
+            if (score < threshold) passed = false;
+        }
+        return {
+            ...command, policyVersion: policyValues.text(policy.policyVersion, ownerDefaults.automation.policyVersion, 'policyVersion'),
+            passed, evaluatedAt: command.now || new Date()
+        };
+    },
+
+    /** Reports whether the current runtime can submit work to an AI adapter. */
+    availability: function (adapter, selection) {
+        const policy = this.policy(selection);
+        return {
+            aiConfigured: Boolean(adapter), aiEnabled: Boolean(adapter && policy.enabled === true && policy.aiEnabled === true),
+            deterministicFallback: policy.deterministicFallbackRequired === true, directActionAllowed: false
+        };
+    }
 };

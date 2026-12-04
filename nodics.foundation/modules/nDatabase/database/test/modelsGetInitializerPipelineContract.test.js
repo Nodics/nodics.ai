@@ -17,7 +17,7 @@ const assert = require('assert');
  * cache-hit responses immutable enough for repeated reads, layered overrides,
  * read-access policies, and custom cache adapters.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Project modules may add layer-specific get-pipeline contract tests
  * while preserving the framework get lifecycle guarantees validated here.
  */
@@ -110,6 +110,7 @@ function runCacheHitCloneContract() {
             internalCost: 99
         }]
     };
+    global.SERVICE.DefaultCachePolicyService = require('../../../nCache/cache/src/service/policy/defaultCachePolicyService');
     global.SERVICE.DefaultCacheConfigurationService = {
         createItemKey: function () {
             return 'cache-key';

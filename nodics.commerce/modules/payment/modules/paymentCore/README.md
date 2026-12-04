@@ -25,6 +25,16 @@ unavailable. The new contract is not live provider qualification. See the
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Payment provider selection is configuration-driven through the
-[owner contract](llm/contracts/README.md#provider-selection). Defaults select the
-existing offline adapter; deployment activation and real settlement remain separate.
+[Payment provider selection](llm/contracts/README.md#provider-selection) uses
+`commerce.payment.providerSelection` and bindings contributed by active provider
+modules under `commerce.payment.providerBindings`. Payment Core defaults
+Loyalty Reward to its wallet adapter. A deployment can select the offline
+CARD adapter where its provider admits new payments. Capture and recovery
+continue with the retained original provider and mode.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.paymentCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

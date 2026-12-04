@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/runtimeServiceScopeAdoption @description Proves exact release-only service credential scope adoption and drift refusal. @owner profile @layer test */
+/**
+ * @module profile/test/runtimeServiceScopeAdoption
+ * @description Proves exact release-only service credential scope adoption and drift refusal.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/employee/defaultEmployeeService");
@@ -43,7 +49,7 @@ function fixture() {
       assert.deepEqual(request.query.apiKeyScopes, expected);
       assert.deepEqual(request.model.apiKeyScopes, desired);
       person = { ...person, apiKeyScopes: [...desired], authVersion: person.authVersion + 1 };
-      return { code: "SUC_UPDATE_00000", result: { acknowledged: true, matchedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   });
   return { owner, request: { tenant: "default", authData: { isSystem: true }, models: [structuredClone(instruction)] },

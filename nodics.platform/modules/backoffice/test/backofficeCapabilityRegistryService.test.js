@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module backoffice/test/backofficeCapabilityRegistryService.test
+ * @description Exercises BackOffice capability registration, validation and retrieval.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const contract = require('../src/service/contract/defaultBackofficeContractService');
@@ -92,6 +100,34 @@ assert.throws(() => registry.selectMetadata('product', [{ backoffice: roleLocal 
 assert.throws(() => registry.buildCatalogue({ first: [{ backoffice: capability('first', [item('duplicate', undefined, undefined, 'read')]) }],
     second: [{ backoffice: capability('second', [item('duplicate', undefined, undefined, 'read')]) }] }, 1, { permissions: ['*'] }),
     /Duplicate BackOffice navigation id/);
+// An owner can omit one scoped workspace from receivers that cannot serve it.
+const scopedMerchant = item('merchant', undefined, undefined, 'merchant.redeem');
+scopedMerchant.workbenchPresentation = { ownerSelector: { publicationRole: 'OPERATIONAL' } };
+const sharedReceipt = item('receipts', undefined, undefined, 'receipts.read');
+const roleProvider = (publication, navigation) => ({
+    runtimeRole: { code: publication.toLowerCase(), publication },
+    backoffice: capability('digital', structuredClone(navigation)),
+});
+const merchantOwner = roleProvider('OPERATIONAL', [scopedMerchant, sharedReceipt]);
+const authoringPeer = roleProvider('STAGED', [sharedReceipt]);
+for (const providers of [[merchantOwner, authoringPeer], [authoringPeer, merchantOwner]]) {
+    const projection = registry.selectMetadata('digital', providers);
+    assert.deepEqual(projection.navigation.find(entry => entry.id === 'merchant'), scopedMerchant);
+    assert.equal(registry.authorizeNavigation(projection.navigation, []).some(entry => entry.id === 'merchant'), false);
+}
+assert.equal(registry.selectMetadata('digital', [authoringPeer]).navigation.some(entry => entry.id === 'merchant'), false,
+    'retiring the last matching registration removes its workspace');
+const changed = delta => ({ ...structuredClone(scopedMerchant), ...delta });
+for (const providers of [
+    [merchantOwner, authoringPeer, roleProvider('OPERATIONAL', [sharedReceipt])],
+    [roleProvider('OPERATIONAL', [sharedReceipt]), roleProvider('STAGED', [scopedMerchant, sharedReceipt])],
+    [roleProvider('OPERATIONAL', [changed({ workbenchPresentation: {} }), sharedReceipt]), authoringPeer],
+    [merchantOwner, authoringPeer, roleProvider('OPERATIONAL', [changed({ route: '/different' }), sharedReceipt])],
+    [merchantOwner, authoringPeer, roleProvider('OPERATIONAL', [changed({ requiredPermissions: ['*'] }), sharedReceipt])],
+    [merchantOwner, roleProvider('STAGED', [{ ...sharedReceipt, route: '/different' }])],
+]) assert.throws(() => registry.selectMetadata('digital', providers), /Inconsistent BackOffice capability providers/);
+assert.equal(authoringPeer.backoffice.navigation.length, 1, 'scope projection does not mutate the registered source');
+
 // Optional action state has the same ACTIVE default as Axis's admitted navigation contract.
 for (const [state, expected] of [[undefined, 'ACTIVE'], ['PREVIEW', 'PREVIEW'], ['DISABLED', 'DISABLED'], ['HIDDEN', 'HIDDEN']]) {
     const metadata = structuredClone(roleLocal);

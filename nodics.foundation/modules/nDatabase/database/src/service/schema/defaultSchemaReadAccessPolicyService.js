@@ -16,7 +16,7 @@
  * masks or removes fields after data retrieval while leaving write and import
  * enforcement to their own pipeline slices.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this service to customize masking,
  * nested field handling, external policy resolution, or response metadata while
  * preserving the generated get pipeline contract.

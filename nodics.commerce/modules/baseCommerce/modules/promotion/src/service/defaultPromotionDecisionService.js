@@ -12,7 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const crypto = require('node:crypto');
-/** @module promotion/src/service/defaultPromotionDecisionService @description Produces bounded exact discount evidence after caller-owned eligibility evaluation. @layer service @owner promotion */
+/**
+ * @module promotion/src/service/defaultPromotionDecisionService
+ * @description Produces bounded exact discount evidence after caller-owned eligibility evaluation.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionDecisionService through the service loader using the same artifact name.
+ */
 module.exports = { decide: function (request, promotion, exact) {
     if (!request || !promotion || request.tenant !== promotion.tenant || promotion.status !== 'ACTIVE') throw new Error('Active tenant promotion is required');
     const amount = exact.normalize(request.discountAmount); if (amount.startsWith('-')) throw new Error('Discount cannot be negative');

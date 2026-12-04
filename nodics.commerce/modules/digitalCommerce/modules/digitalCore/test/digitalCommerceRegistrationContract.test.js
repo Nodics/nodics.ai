@@ -12,9 +12,11 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module digitalCore/test/digitalCommerceRegistrationContract
- * @description Exercises actual Digital Core capability production, runtime registration and strict BackOffice validation without providers.
+ * @description Exercises actual Digital Core capability production, runtime registration and strict
+ *   BackOffice validation without providers.
  * @layer test
  * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -40,6 +42,7 @@ const definition = require(
 );
 const provider = require("../src/service/defaultDigitalCommerceBackofficeCapabilityService");
 const notifications = require("../src/service/defaultDigitalCommerceNotificationService");
+const merchant = require("../src/service/defaultDigitalCommerceMerchantService");
 const defaults = require("../config/properties");
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -63,6 +66,7 @@ for (const qualified of [false, true]) {
       workspaceQualified: qualified,
     });
     config.digitalCore.merchantRedemption.enabled = true;
+    config.runtimeRole = { code: "COMMERCE_STAGED", publication: "STAGED" };
     config.apiExposure.categories.commerceNotificationManagement.enabled =
       qualified;
     global.CONFIG = { get: (name) => config[name] };
@@ -82,6 +86,8 @@ for (const qualified of [false, true]) {
     global.SERVICE = {
       DefaultBackofficeCapabilityDefinitionService: definition,
       DefaultDigitalCommerceNotificationService: notifications,
+      DefaultDigitalCommerceMerchantService: merchant,
+      DefaultModuleService: { isLocalModuleActive: (name) => name === "digitalCore" },
       DefaultDigitalParticipationService: require('../src/service/defaultDigitalParticipationService'),
       DefaultRouterService: {
         prepareUrl: () => "http://localhost:4352/nodics/digitalCore/v0",
@@ -106,9 +112,39 @@ for (const qualified of [false, true]) {
       true,
     );
     assert.equal(nav.featureState, qualified ? "ACTIVE" : "DISABLED");
+    const hasMerchantNavigation = () => provider.getCapability().navigation.some(
+      (item) => item.id === "merchant-coupon-fulfillment",
+    );
+    assert.equal(hasMerchantNavigation(), false, "Staged cannot serve merchant fulfillment");
+    const participation = () => provider.getCapability().navigation.find(item => item.id === "digital-enterprise-participation");
+    assert.equal(participation(), undefined);
+    config.runtimeRole.publication = "OPERATIONAL";
+    assert.equal(participation(), undefined, "A different operational runtime cannot own Commerce policy");
+    config.runtimeRole.code = "COMMERCE";
+    assert.deepEqual(participation().backendWorkspace.ownerSelector, { runtimeRoleCode: "COMMERCE", publicationRole: "OPERATIONAL" });
+    assert.deepEqual(participation().requiredPermissions, ["commerce.digital.bundle.configure"]);
+    assert.equal(hasMerchantNavigation(), true, "Operational owner advertises its selected operation");
+    assert.deepEqual(provider.getCapability().navigation.find(entry =>
+      entry.id === "merchant-coupon-fulfillment").workbenchPresentation.ownerSelector,
+      { publicationRole: "OPERATIONAL" });
+    SERVICE.DefaultModuleService.isLocalModuleActive = () => false;
+    assert.equal(participation(), undefined);
+    assert.equal(hasMerchantNavigation(), false, "A remote declaration cannot advertise an owning operation");
+    SERVICE.DefaultModuleService.isLocalModuleActive = () => true;
+    config.digitalCore.merchantRedemption.enabled = false;
+    assert.equal(hasMerchantNavigation(), false, "An explicit deployment denial hides the route");
+    config.digitalCore.merchantRedemption.enabled = defaults.digitalCore.merchantRedemption.enabled;
+    const navigation = agent.buildRegistration("digitalCore").backoffice.navigation;
+    const registry = require(path.join(root, "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService"));
+    const listed = (permissions) => registry.authorizeNavigation(navigation, permissions)
+      .some((entry) => entry.id === "merchant-coupon-fulfillment");
+    assert.equal(config.digitalCore.merchantRedemption.enabled, null);
+    assert.equal(listed([]), false);
+    assert.equal(listed(["commerce.coupon.pos.redeem"]), true,
+      "Operational route discovery survives a governed tenant cutover");
     assert.equal(
       nav.backendWorkspace.title,
-      config.digitalCore.notifications.workspace.title,
+      require("../data/backoffice/digitalWorkspacePresentationData").orderNotifications.title,
     );
     assert.equal(Object.hasOwn(nav.backendWorkspace, "operationRoute"), false);
     assert.equal(Object.hasOwn(nav, "workbenchTarget"), false);

@@ -14,7 +14,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -84,7 +84,7 @@ Preserve nRouter enforcement and independent route authorization. See [exposure 
 
 OpenAPI options retain the canonical environment/server returned by nTooling runtime metadata resolution, including short aliases. Resolve before populating runtime E/S arguments; never pass an unresolved alias into nConfig. Invalid selected servers must fail rather than fall back to a different graph.
 
-Outbound module URLs use the existing discovered package `prefix`, matching route registration. Keep logical module identity and connection aliases unchanged; discover a remote capability source when its API prefix differs from its name.
+Outbound module URLs use the discovered package `prefix` and selected endpoint metadata. Secure URLs use the configured HTTPS host and port. Advertise a secure endpoint once its listener is bound. See [backend HTTPS listeners](llm/contracts/routing-governance-contracts.md#backend-https-listeners).
 
 CORS header baselines remain framework-owned. Deployments use `allowedHeaderOverrides` and `exposedHeaderOverrides` boolean maps for additions/removals; header changes do not enable CORS or authorize origins. See the [HTTP boundary contract](llm/contracts/README.md#http-boundary-defaults).
 
@@ -95,7 +95,16 @@ Keep frontend identity restrictions stable across address changes. See the
 [origin construction contract](llm/contracts/README.md#configured-browser-origin-construction)
 and [configuration examples](llm/examples/README.md#configure-browser-origins).
 
-nRouter supplies the framework browser origins, Axis 3100 and Nexus 3200. Customer application origins belong in project/environment CORS properties so all intended API compositions receive them independently of application activation or frontend health. Server denials and explicit disablement remain supported. nRouter never reads a frontend launch catalogue. Exact origins, header policy and route authorization remain enforced.
+nRouter supplies the shared CORS policy. Application and accelerator packages
+own their browser endpoints and the evidence that qualifies their receivers.
+Resolve admissions from nConfig's declared application selection and local API
+ownership, including publication. Axis uses the same routable module metadata
+as BackOffice registration. Read endpoint values from the owner’s
+`originEndpointDefaults`. Storefronts with one frontend package can declare
+browser and optional Telegram endpoint roles under `storefrontCors.frontend`.
+Use the same role declarations for launch and deep links while keeping receiver
+admission independent. Use the receiving runtime's existing explicit endpoint or boolean override
+for a deliberate exception. Denials follow the effective address.
 
 For explicitly declared remote identities absent from the raw graph, static URL
 prefixes use nConfig's existing installed-source descriptor. Do not activate the

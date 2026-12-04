@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module wasteCarbon/test/holding @description Unit coverage for persisted exact lot operations, evidence, isolation, conflicts and recovery. No live services. @owner wasteCarbon @layer test */
+/**
+ * @module wasteCarbon/test/holding
+ * @description Unit coverage for persisted exact lot operations, evidence, isolation, conflicts and
+ *   recovery. No live services.
+ * @layer test
+ * @owner wasteCarbon
+ * @override Extend the wasteCarbon test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const subject = require('../src/service/defaultWasteCarbonHoldingService');
@@ -117,7 +124,11 @@ test('loaded Carbon vocabulary preserves wire keys and an added operation cannot
     assert.equal(f.get('wasteCarbonLot', lot.code).operations[0].status, 'RESERVED');
 });
 test('new schemas enable provider-atomic revisions and disable generic mutations', () => {
-    for (const schema of Object.values(schemas)) {
+    const { wasteCarbonRuntimeReceiverApproval, ...holdings } = schemas;
+    assert.equal(wasteCarbonRuntimeReceiverApproval.super, 'runtimeReceiverApprovalRecord');
+    assert.deepEqual(wasteCarbonRuntimeReceiverApproval.runtimeReceiverApprovalScopes,
+        { mockEvidenceProvider: null, syntheticEvidence: null });
+    for (const schema of Object.values(holdings)) {
         assert.deepEqual(schema.backoffice.concurrency, { managed: true, field: 'revision' });
         assert.equal(schema.router.enabled, false); assert.equal(schema.definition.tenant, undefined);
     }
@@ -261,7 +272,7 @@ test('explicit permission release has correct bytes and grants no role assignmen
     const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
     const manifest = require('../data/manifest.json'), section = manifest.sections.permissionCatalogue;
     const forward = manifest.sections.transferFinalizationPermission;
-    assert.equal(forward.selectionPolicy, 'EXPLICIT'); assert.equal(forward.version, '0.0.1');
+    assert.equal(forward.selectionPolicy, 'EXPLICIT'); assert.equal(forward.version, '0.0.2');
     for (const [file, expected] of Object.entries(forward.files))
         assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.resolve(__dirname, '../data', file))).digest('hex'), expected);
     const finalization = require('../data/init-v001/records/identity/wasteCarbonFinalizationPermissionData');
@@ -311,6 +322,32 @@ test('mock carbon activation and qualified synthetic record gates fail closed', 
     await assert.rejects(sync(), { code: 'ERR_CARBON_UNAVAILABLE' });
     assert.equal(f.calls.length, 0);
 });
+test('mock carbon derives one active tenant-local qualification and retains the original lot binding', async () => {
+    const sync = installMock(), mock = SERVICE.DefaultWasteCarbonMockProviderService;
+    settings.evidence = { allowSynthetic: true };
+    const qualificationRef = mock.reference('scenario');
+    const row = { ...f.get('wasteCarbonMockEvidence', 'scenario'), active: true, qualificationRef };
+    f.put('wasteCarbonMockEvidence', row);
+
+    settings.mock.enabled = false;
+    await assert.rejects(sync(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    settings.mock.enabled = true;
+    settings.evidence.allowSynthetic = false;
+    await assert.rejects(sync(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    settings.evidence.allowSynthetic = true;
+    const lot = await sync();
+    assert.deepEqual(lot.qualificationRef, qualificationRef);
+
+    const otherRef = mock.reference('other');
+    f.put('wasteCarbonMockEvidence', { ...row, code: 'other', qualificationRef: otherRef, active: false });
+    await assert.rejects(subject.synchronize(request({ evidenceRef: otherRef })), { code: 'ERR_CARBON_UNAVAILABLE' });
+    f.put('wasteCarbonMockEvidence', { ...row, code: 'other', qualificationRef: otherRef });
+    await assert.rejects(sync(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    f.put('wasteCarbonMockEvidence', { ...row, active: false });
+    await assert.rejects(subject.reserve(request(component(lot))), { code: 'ERR_CARBON_INELIGIBLE' });
+    assert.deepEqual(f.get('wasteCarbonLot', lot.code).qualificationRef, qualificationRef);
+    assert.deepEqual(f.get('wasteCarbonLot', lot.code).operations, []);
+});
 test('mock carbon rechecks eligibility and refuses real lots and foreign tenant reads', async () => {
     const sync = installMock(), lot = await sync();
     const row = f.get('wasteCarbonMockEvidence', 'scenario');
@@ -320,10 +357,154 @@ test('mock carbon rechecks eligibility and refuses real lots and foreign tenant 
     await assert.rejects(subject.eligible(request({}), { ...lot, synthetic: false }), { code: 'ERR_CARBON_INELIGIBLE' });
     const mock = SERVICE.DefaultWasteCarbonMockProviderService;
     await assert.rejects(mock.readLot({ evidenceRef: mock.reference('scenario') },
-        { tenant: 'foreign', qualificationRef: settings.evidence.qualificationRef }), { code: 'ERR_CARBON_EVIDENCE' });
+        { tenant: 'foreign', qualificationRef: settings.evidence.qualificationRef }), { code: 'ERR_CARBON_UNAVAILABLE' });
     const abort = new AbortController(); abort.abort();
     await assert.rejects(mock.readLot({ evidenceRef: mock.reference('scenario') },
         { tenant: 'T', qualificationRef: settings.evidence.qualificationRef, signal: abort.signal }), { code: 'ERR_CARBON_UNAVAILABLE' });
+});
+
+/** Wires the real nAuth resolver to tenant-separated, guarded in-memory approval records. */
+function governedMock(t) {
+    const approvals = require('../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService');
+    const previous = { NODICS: global.NODICS, CLASSES: global.CLASSES };
+    t.after(() => {
+        for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) delete global[key]; else global[key] = value;
+        }
+    });
+    const runtime = { project: 'reference', environment: 'referenceLocal', server: 'wasteServer',
+        moduleName: 'wasteCarbon', publication: 'OPERATIONAL', role: 'WASTE' };
+    let server = runtime.server, environmentClass = 'LOCAL';
+    global.NODICS = { getEnvironmentName: () => runtime.project, getSelectedEnvironmentName: () => runtime.environment,
+        getServerName: () => server, getModule: () => ({ rawSchema: schemas }) };
+    global.CLASSES = { NodicsError: class extends Error {
+        constructor(code) { super(code); this.code = code; }
+    } };
+    global.CONFIG = { get: key => ({ runtimeRole: { code: runtime.role, publication: runtime.publication },
+        environment: { class: environmentClass }, wasteCarbon: settings })[key] };
+    const records = new Map(), mock = SERVICE.DefaultWasteCarbonMockProviderService =
+        require('../src/service/defaultWasteCarbonMockProviderService');
+    const qualificationRef = mock.reference('scenario');
+    const providerService = 'DefaultWasteCarbonMockProviderService';
+    const evidenceRow = { code: qualificationRef.code, active: true, synthetic: true, qualificationRef,
+        evidence: { ...evidence, eligibility: 'ELIGIBLE' } };
+    f.put('wasteCarbonMockEvidence', evidenceRow);
+    SERVICE.DefaultRuntimeReceiverApprovalService = approvals;
+    SERVICE.DefaultModuleService = { isLocalModuleActive: name => name === runtime.moduleName };
+    SERVICE.DefaultWasteCarbonRuntimeReceiverApprovalService = {
+        /** Returns only the exact private tenant-and-code selection. */
+        get: async function (input) {
+            approvals.guardRead(input);
+            const found = records.get([input.tenant, input.query.code].join(':'));
+            return { code: 'SUC_FIND_00000', result: found ? [structuredClone(found)] : [], count: Number(Boolean(found)) };
+        }
+    };
+    const adoptionSource = { moduleName: 'reference', releaseCode: 'reference:syntheticCarbonApproval',
+        version: '0.0.1', checksum: '0'.repeat(64) };
+    settings = {};
+    return {
+        evidenceRow, qualificationRef,
+        /** Adopts or revokes one exact scope inside the original tenant and receiver. */
+        set: function (scopeCode, status = 'APPROVED', entries = [{ providerService, qualificationRef }]) {
+            const tenant = 'T', code = 'receiver-approval-' + approvals.digest([tenant, runtime, scopeCode]);
+            records.set([tenant, code].join(':'), { code, tenant, receiver: runtime, scopeCode, entries,
+                digest: approvals.digest(entries), status, active: status === 'APPROVED', adoptedBy: 'operator',
+                adoptionSource, ...(status === 'REVOKED' ? { revokedBy: 'operator', revocationSource: adoptionSource } : {}) });
+        },
+        /** Changes receiver identity to exercise isolation of installed approvals. */
+        at: function (name) { server = name; },
+        /** Changes the deployment class without changing the receiver's identifying fields. */
+        inEnvironment: function (value) { environmentClass = value; },
+        /** Selects one source through the public owner command with the original actor. */
+        synchronize: function (input = request({ evidenceRef: qualificationRef })) { return subject.synchronize(input); }
+    };
+}
+
+test('governed mock requires both approvals and selects only their exact active tenant and receiver fixture', async t => {
+    const approved = governedMock(t);
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    approved.set('mockEvidenceProvider');
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    approved.set('syntheticEvidence');
+    const foreignRef = { ...approved.qualificationRef, code: 'different' };
+    await assert.rejects(approved.synchronize(request({ evidenceRef: foreignRef })), { code: 'ERR_CARBON_UNAVAILABLE' });
+    await assert.rejects(approved.synchronize({ ...request({ evidenceRef: approved.qualificationRef }),
+        tenant: 'other', authData: { ...request({}).authData, tenant: 'other' } }), { code: 'ERR_CARBON_UNAVAILABLE' });
+    approved.at('otherWaste');
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    approved.at('wasteServer');
+    approved.inEnvironment('PRODUCTION');
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    approved.inEnvironment('LOCAL');
+    f.put('wasteCarbonMockEvidence', { ...approved.evidenceRow, active: false });
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    assert.equal(f.calls.length, 0);
+    f.put('wasteCarbonMockEvidence', approved.evidenceRow);
+    f.put('wasteCarbonMockEvidence', { ...approved.evidenceRow, code: foreignRef.code, qualificationRef: foreignRef });
+    const lot = await approved.synchronize();
+    assert.equal(lot.synthetic, true);
+    assert.deepEqual(lot.qualificationRef, approved.qualificationRef);
+});
+
+test('revocation stops new evidence, reserve and transfer and leaves original-key recovery available', async t => {
+    const approved = governedMock(t);
+    approved.set('mockEvidenceProvider'); approved.set('syntheticEvidence');
+    const lot = await approved.synchronize(), transferred = { ...component(lot), recipientRef: customer('buyer') };
+    const reserved = { ...transferred, operationKey: 'reserved-untransferred' };
+    await subject.reserve(request(transferred)); await subject.transfer(request(transferred));
+    await subject.reserve(request(reserved));
+    settings = { mock: { enabled: true }, evidence: { allowSynthetic: true } };
+    approved.set('mockEvidenceProvider', 'REVOKED');
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    await assert.rejects(subject.reserve(request({ ...reserved, operationKey: 'new' })), { code: 'ERR_CARBON_UNAVAILABLE' });
+    await assert.rejects(subject.transfer(request(reserved)), { code: 'ERR_CARBON_UNAVAILABLE' });
+    assert.equal((await subject.reserve(request(reserved))).status, 'RESERVED');
+    assert.equal((await subject.release(request(reserved))).status, 'RELEASED');
+    assert.equal((await subject.finalize(request(transferred))).status, 'COMPLETED');
+    assert.equal((await subject.transfer(request(transferred))).status, 'COMPLETED');
+    assert.equal((await subject.getOperation(request(transferred))).status, 'COMPLETED');
+});
+
+test('malformed approval and revocation during mock reads cannot write new evidence or holdings', async t => {
+    const approved = governedMock(t);
+    approved.set('mockEvidenceProvider');
+    approved.set('syntheticEvidence', 'APPROVED', [{}]);
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    approved.set('syntheticEvidence');
+    const repository = SERVICE.DefaultWasteCarbonMockEvidenceService;
+    const get = repository.get;
+    repository.get = async input => {
+        const result = await get(input);
+        approved.set('syntheticEvidence', 'REVOKED');
+        return result;
+    };
+    await assert.rejects(approved.synchronize(), { code: 'ERR_CARBON_UNAVAILABLE' });
+    assert.equal(f.calls.length, 0);
+});
+
+test('a real qualified adapter is unaffected by revoked mock and synthetic admission', async t => {
+    const approved = governedMock(t);
+    approved.set('mockEvidenceProvider', 'REVOKED');
+    approved.set('syntheticEvidence', 'REVOKED');
+    settings = { evidence: { providerService: 'QualifiedFixtureService', qualificationRef: ref('qualified') } };
+    evidence.synthetic = false;
+    const lot = await synchronize();
+    assert.equal(lot.synthetic, false);
+    assert.equal((await subject.reserve(request(component(lot)))).status, 'RESERVED');
+});
+
+test('a custom synthetic adapter requires its exact evidence scope independently of the permanent mock', async t => {
+    const approved = governedMock(t);
+    const providerService = 'QualifiedFixtureService', qualificationRef = ref('custom-qualification');
+    settings = { evidence: { providerService, qualificationRef } };
+    approved.set('mockEvidenceProvider', 'REVOKED');
+    await assert.rejects(synchronize(), { code: 'ERR_CARBON_EVIDENCE' });
+    approved.set('syntheticEvidence', 'APPROVED', [{ providerService, qualificationRef: ref('different') }]);
+    await assert.rejects(synchronize(), { code: 'ERR_CARBON_EVIDENCE' });
+    approved.set('syntheticEvidence', 'APPROVED', [{ providerService, qualificationRef }]);
+    const lot = await synchronize();
+    assert.deepEqual(lot.qualificationRef, qualificationRef);
+    assert.equal((await subject.reserve(request(component(lot)))).status, 'RESERVED');
 });
 
 test('native Admin uses real route gates and owner admission without replacing identity', async () => {

@@ -10,7 +10,6 @@
  */
 
 'use strict';
-const DEFAULTS = require('../../config/properties').wasteCarbon;
 
 /**
  * @module wasteCarbon/service/defaultWasteCarbonMockProviderService
@@ -24,6 +23,18 @@ module.exports = {
     owner: function () { return SERVICE.DefaultWasteCarbonHoldingService; },
     /** Builds an unambiguous simulation reference; code is a governed record identity. */
     reference: function (code) { return { module: 'wasteCarbon', schema: 'wasteCarbonMockEvidence', code }; },
+
+    /** Selects the single active, self-qualified simulation record in the admitted tenant. */
+    activeQualification: async function (request) {
+        const owner = this.owner();
+        const page = await owner.store().page('wasteCarbonMockEvidence', request, { active: true, synthetic: true }, 1, 2);
+        const record = page.items[0];
+        if (page.total !== 1 || page.items.length !== 1 || record?.active !== true || record.synthetic !== true ||
+            (record.tenant !== undefined && record.tenant !== request.tenant) ||
+            !owner.same(record.qualificationRef, this.reference(record.code)))
+            owner.fail('UNAVAILABLE', 'One active tenant-local simulation qualification is required');
+        return owner.reference(record.qualificationRef);
+    },
     /**
      * Reads one governed simulation record; rejects disabled, aborted or foreign evidence.
      * @param {object} reference Exact owner-local mock evidence reference.
@@ -32,26 +43,22 @@ module.exports = {
      * @override Retain all gates when customizing record retrieval.
      */
     read: async function (reference, context) {
-        const owner = this.owner(), request = { tenant: context?.tenant };
-        const supplied = typeof CONFIG !== 'undefined' ? CONFIG.get('wasteCarbon', request.tenant) || {} : {};
-        const mock = supplied.mock === undefined ? DEFAULTS.mock : supplied.mock;
-        if (!mock || Object.getPrototypeOf(mock) !== Object.prototype ||
-            (mock.enabled !== undefined && typeof mock.enabled !== 'boolean'))
-            owner.fail('CONFIGURATION', 'Invalid mock provider settings');
-        const settings = owner.settings(request);
-        if ((mock.enabled ?? DEFAULTS.mock.enabled) !== true || !settings.evidence.allowSynthetic ||
-            !context?.tenant || context.signal?.aborted ||
-            !owner.same(context.qualificationRef, settings.evidence.qualificationRef))
-            owner.fail('UNAVAILABLE', 'Simulation provider is not explicitly enabled');
+        const owner = this.owner();
+        const { request, selection } = await owner.mockEvidenceContext(context);
+        const { requireActive, discoverQualification } = selection.mockEvidence;
+        if (discoverQualification && !owner.same(context.qualificationRef, await this.activeQualification(request)))
+            owner.fail('UNAVAILABLE', 'Simulation provider qualification changed');
         owner.reference(reference);
-        if (reference.module !== 'wasteCarbon' || reference.schema !== 'wasteCarbonMockEvidence')
+        if (!owner.isMockEvidence(reference) || (requireActive && !owner.same(reference, context.qualificationRef)))
             owner.fail('EVIDENCE', 'Only owner-local mock evidence is admitted');
         const record = await owner.store().one('wasteCarbonMockEvidence', request, reference.code);
-        if (context.signal?.aborted || !record || record.synthetic !== true ||
+        if (!record || record.synthetic !== true || (requireActive && record.active !== true) ||
+            (record.tenant !== undefined && record.tenant !== request.tenant) ||
             !owner.same(record.qualificationRef, context.qualificationRef) ||
             !record.evidence || Object.getPrototypeOf(record.evidence) !== Object.prototype ||
             record.evidence.synthetic !== true)
             owner.fail('EVIDENCE', 'Qualified synthetic evidence is required');
+        await owner.mockEvidenceContext(context);
         return owner.copy(record.evidence);
     },
     /**

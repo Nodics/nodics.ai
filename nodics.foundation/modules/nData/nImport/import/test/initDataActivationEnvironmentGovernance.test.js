@@ -10,73 +10,35 @@
  */
 
 const assert = require('assert');
-const fs = require('fs');
 const path = require('path');
-const os = require('os');
 const _ = require('lodash');
 
 /**
  * @module import/test/initDataActivationEnvironmentGovernance
- * @description Verifies init/core/sample data-release activation, protected
- * environment gating, and mandatory bootstrap identity provisioning across
- * the import, auth, profile, and Kickoff configuration boundary.
+ * @description Checks the nImport defaults and environment admission of a sealed Local release,
+ * then verifies that Profile bootstrap identity records require an admitted credential source.
  * @layer test
  * @owner import
- * @override Projects may enable additional environment-owned data releases
- * and secret sources through later configuration, but must preserve explicit
- * activation, manifest integrity, and governed bootstrap identity validation.
+ * @override A project can contribute a release with its own environment scope. The selected
+ * destination and Profile bootstrap credentials remain subject to their owner checks.
  */
 
 const repositoryRoot = path.resolve(__dirname, '../../../../../../');
 const importProperties = require('../config/properties');
 const authDefaults = require('../../../../nAuth/config/properties').authSecurity;
 const profileAuthDefaults = require('../../../../../../nodics.platform/modules/profile/config/properties').authSecurity;
-const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-import-env-'));
-const localProperties = {
-    data: {
-        dataReleases: {
-            types: {
-                sample: {
-                    enabled: true,
-                    operatorExecution: true
-                }
-            }
-        },
-        contentPacks: {
-            enabled: true
-        }
-    },
-    authSecurity: {
-        compatibility: {
-            allowLocalBootstrapIdentity: true
-        }
-    },
-    bootstrapIdentity: {
-        source: 'test',
-        adminPassword: 'test-admin-password-12345',
-        servicePassword: 'test-service-password-12345',
-        serviceApiKey: 'test-service-api-key-value-12345678901234567890'
-    }
+const createReleasePorts = require('./helpers/releaseExecution');
+const releaseRoot = path.join(__dirname, 'fixtures/incrementalAcceptance');
+const releaseManifest = require('./fixtures/incrementalAcceptance/data/manifest.json');
+const sourceOwner = { name: releaseManifest.module, path: releaseRoot };
+const targetOwner = { name: 'import', path: path.resolve(__dirname, '..'), rawSchema: require('../src/schemas/schemas').import };
+const testCredentials = {
+    source: 'test',
+    adminPassword: 'test-admin-password-12345',
+    servicePassword: 'test-service-password-12345',
+    serviceApiKey: 'test-service-api-key-value-12345678901234567890'
 };
-const protectedEnvironmentPropertyPaths = [
-    'customer.project/envs/config/properties.js',
-    'customer.project/envs/development/config/properties.js',
-    'customer.project/envs/qa/config/properties.js',
-    'customer.project/envs/preprod/config/properties.js',
-    'customer.project/envs/production/config/properties.js'
-];
-const protectedEnvironmentRoots = [
-    'customer.project/envs',
-    'customer.project/envs/development',
-    'customer.project/envs/qa',
-    'customer.project/envs/preprod',
-    'customer.project/envs/production'
-];
 const profileEmployeeDataPath = path.join(repositoryRoot, 'nodics.platform/modules/profile/data/init-v001/records/user/defaultEmployeeData.js');
-
-function loadProperties(relativePath) {
-    return require(path.join(fixtureRoot, relativePath));
-}
 
 function config(values) {
     // Bootstrap identity policy belongs to Profile; exercise the normal layered
@@ -94,28 +56,6 @@ function config(values) {
         }
     };
 }
-
-function writeProperties(relativePath, properties) {
-    const filePath = path.join(fixtureRoot, relativePath);
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, 'module.exports = ' + JSON.stringify(properties || {}, null, 4) + ';\n');
-}
-
-protectedEnvironmentPropertyPaths.forEach(relativePath => writeProperties(relativePath, {}));
-fs.mkdirSync(path.join(fixtureRoot, 'customer.project/envs/local/data/init-v001'), { recursive: true });
-fs.writeFileSync(path.join(fixtureRoot, 'customer.project/envs/local/data/manifest.json'), JSON.stringify({
-    contractVersion: 0,
-    module: 'local',
-    sections: {
-        init: {
-            kind: 'DATA_RELEASE',
-            dataType: 'init',
-            version: '0.0.0',
-            description: 'Explicitly governed local developer init data',
-            files: {}
-        }
-    }
-}, null, 4));
 
 function loadProfileBootstrapEmployees(activeConfig) {
     delete require.cache[profileEmployeeDataPath];
@@ -140,39 +80,30 @@ assert.strictEqual(defaultReleasePolicy.types.core.operatorExecution, true);
 assert.strictEqual(defaultReleasePolicy.types.sample.enabled, true);
 assert.strictEqual(defaultReleasePolicy.types.sample.operatorExecution, true);
 
-assert.strictEqual(localProperties.data.dataReleases.types.sample.enabled, true);
-assert.strictEqual(localProperties.data.dataReleases.types.sample.operatorExecution, true);
-assert.strictEqual(localProperties.data.contentPacks.enabled, true);
-assert.strictEqual(
-    fs.existsSync(path.join(fixtureRoot, 'customer.project/envs/local/data/manifest.json')),
-    true,
-    'local customer environments may own developer init data explicitly'
-);
-
-protectedEnvironmentPropertyPaths.forEach(relativePath => {
-    const properties = loadProperties(relativePath);
-    const label = relativePath;
-    assert.notStrictEqual(_.get(properties, 'data.dataReleases.types.sample.enabled'), true,
-        label + ' must not enable sample data releases by default');
-    assert.notStrictEqual(_.get(properties, 'data.dataReleases.types.sample.operatorExecution'), true,
-        label + ' must not enable operator sample execution by default');
-    assert.notStrictEqual(_.get(properties, 'data.contentPacks.enabled'), true,
-        label + ' must not enable content-pack imports by default');
-});
-
-protectedEnvironmentRoots.forEach(relativeRoot => {
-    assert.strictEqual(
-        fs.existsSync(path.join(fixtureRoot, relativeRoot, 'data/manifest.json')),
-        false,
-        relativeRoot + ' must not carry environment-owned init data unless explicitly governed'
-    );
-});
+// Exercise the registered release, its real model target and its declared environment scope.
+for (const environmentClass of ['LOCAL', 'DEVELOPMENT', 'QA', 'PREPROD', 'PRODUCTION']) {
+    const ports = createReleasePorts({ modules: { [sourceOwner.name]: sourceOwner, import: targetOwner }, environmentClass });
+    const release = ports.service.discoverManifestRelease({ moduleName: sourceOwner.name, sectionCode: 'incrementalAcceptance' }, 'sample');
+    assert.strictEqual(release.selectionPolicy, 'EXPLICIT');
+    assert.deepStrictEqual(release.environmentScope, ['LOCAL']);
+    assert.strictEqual(release.invalidManifest, undefined);
+    if (environmentClass === 'LOCAL') {
+        assert.strictEqual(ports.service.validateDestination(release), true);
+    } else {
+        assert.throws(() => ports.service.validateDestination(release), {
+            code: 'ERR_IMP_00004',
+            message: 'Data release is not permitted for environment ' + environmentClass
+        });
+    }
+    assert.strictEqual(ports.imports.length, 0);
+    assert.strictEqual(ports.installations.length, 0);
+}
 
 assert.throws(() => loadProfileBootstrapEmployees(config({})), /Bootstrap identity source/,
     'Mandatory profile bootstrap employees must not materialize without governed bootstrap identity');
 
 assert.throws(() => loadProfileBootstrapEmployees(config({
-    bootstrapIdentity: localProperties.bootstrapIdentity
+    bootstrapIdentity: testCredentials
 })), /Local bootstrap identity sources are disabled/,
 'Local bootstrap identity must not be usable with protected auth defaults');
 
@@ -182,12 +113,7 @@ const employees = loadProfileBootstrapEmployees(config({
             allowLocalBootstrapIdentity: true
         }
     },
-    bootstrapIdentity: {
-        source: 'test',
-        adminPassword: 'test-admin-password-12345',
-        servicePassword: 'test-service-password-12345',
-        serviceApiKey: 'test-service-api-key-value-12345678901234567890'
-    }
+    bootstrapIdentity: testCredentials
 }));
 assert.strictEqual(employees.record0.code, 'admin');
 assert.strictEqual(employees.record0.password.password, 'test-admin-password-12345');

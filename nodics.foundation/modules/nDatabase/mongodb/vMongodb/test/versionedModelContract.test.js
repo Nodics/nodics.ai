@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module vMongodb/test/versionedModelContract.test
+ * @description Checks versioned MongoDB save and update behavior, stored identities and rejected conflicts.
+ * @layer test
+ * @owner vMongodb
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 global.SERVICE = {};
 
@@ -196,7 +203,9 @@ async function validateInvalidVersionIdentityHasNoPersistenceEffects() {
 
 async function validateMalformedHistoryNeverBecomesEmptyHistory() {
     for (const response of [undefined, null, {}, { result: null }, { result: {} },
-        { success: false, result: [] }, { error: new Error('unavailable'), result: [] }]) {
+        { success: false, result: [] }, { error: new Error('unavailable'), result: [] },
+        { failed: true, result: [] }, { acknowledged: false, result: [] }, { errors: ['unavailable'], result: [] },
+        { code: 'SUC_UPD_00000', result: [] }, { data: { result: [] }, result: [] }]) {
         const schemaModel = modelWithItems([]);
         schemaModel.getItems = async function () { return response; };
         await assert.rejects(schemaModel.saveVersionedItems({

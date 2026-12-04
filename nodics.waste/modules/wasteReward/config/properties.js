@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/config/properties @description Configurable defaults for Waste reward assessment persistence. @layer config @owner wasteReward */
+/**
+ * @module wasteReward/config/properties
+ * @description Configurable defaults for Waste reward assessment persistence.
+ * @layer config
+ * @owner wasteReward
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The wasteReward defaults remain the base.
+ */
 module.exports = {
     tooling: {
         commands: {
@@ -27,8 +33,15 @@ module.exports = {
     },
     apiExposure: { categories: { wasteMaterialValueInternal: { enabled: true }, wasteMaterialValueRead: { enabled: true } } },
     wasteMaterialValue: {
-        mock: { enabled: false },
-        profile: { connectionName: 'profile', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 10000 },
+        mock: { enabled: false , evidenceDefaults: {
+  "valuationProviderService": "DefaultWasteMaterialValueMockProviderService",
+  "paymentProviderService": "DefaultWasteMaterialValueMockProviderService",
+  "qualificationRef": {
+    "module": "wasteReward",
+    "schema": "wasteMaterialValueMockEvidence"
+  }
+} },
+        profile: { targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 10000 },
         evidence: { valuationProviderService: null, paymentProviderService: null, qualificationRef: null, allowSynthetic: false },
         validation: {
             decimalDigits: { minimum: 1, maximum: 100 }, operationalLimit: { minimum: 1, maximum: 100000 },
@@ -50,7 +63,7 @@ module.exports = {
             }
         }
     },
-    localResetProvider: {
+    dataResetProvider: {
         contributions: {
             wasteReward: {
                 serviceNames: {
@@ -58,5 +71,32 @@ module.exports = {
                 }
             }
         }
-    }
+    },
+    backofficeApplicationInitialization: {
+      preparationReleases: {
+        wasteReward: {
+          "wasteReward:participantAccessGroups": {
+            "kind": "Material-value customer participation access",
+            "required": true,
+            "trigger": "USER",
+            "dataType": "init"
+          }
+        },
+      },
+    },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        wasteReward: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "participantAccessGroups",
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
+  },
 };

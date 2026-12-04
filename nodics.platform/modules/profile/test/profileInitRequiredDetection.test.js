@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/profileInitRequiredDetection.test
+ * @description Checks how Profile detects the need for initial data from the configured database.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 
 global.UTILS = {
@@ -84,6 +92,11 @@ async function isInitRequired(collections, enterpriseResponse, employeeResponse)
     assert.strictEqual(await isInitRequired(['EnterpriseModel'], { result: [] }), true);
     assert.strictEqual(await isInitRequired(['EnterpriseModel'], [{ code: 'default' }], [{ loginId: 'admin' }, { loginId: 'apiAdmin' }]), false);
     assert.strictEqual(await isInitRequired(['EnterpriseModel'], [{ code: 'default' }], []), true);
+    for (const response of [{ failed: true, result: [] }, { result: [], count: 1 }, { result: [], data: [] }])
+        await assert.rejects(isInitRequired(['EnterpriseModel'], response));
+    for (const response of [{ result: [{ loginId: 'unselected' }] }, { result: [], count: 1 },
+        { result: [{ loginId: 'admin' }, { loginId: 'admin' }] }, { code: 'SUC_UPD_00000', result: [] }])
+        await assert.rejects(isInitRequired(['EnterpriseModel'], [{ code: 'default' }], response));
 })().catch(error => {
     console.error(error);
     process.exit(1);

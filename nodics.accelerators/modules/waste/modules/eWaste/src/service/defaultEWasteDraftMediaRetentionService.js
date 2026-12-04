@@ -10,6 +10,8 @@
  */
 
 "use strict";
+
+const { applicationCode } = require("../utils/utils");
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 
@@ -24,8 +26,8 @@ const { isDeepStrictEqual } = require("node:util");
  */
 module.exports = {
   /** Returns effective owner defaults; missing policy never acquires implicit retention periods. */
-  settings: function () {
-    return CONFIG.get("eWaste")?.acceptanceReadiness?.draftMedia?.cleanup || {};
+  settings: function (tenant) {
+    return CONFIG.get("eWaste", tenant)?.acceptanceReadiness?.draftMedia?.cleanup || {};
   },
   /** Throws a stable, content-free error through Waste's existing error boundary. */
   fail: function (suffix) {
@@ -77,8 +79,8 @@ module.exports = {
   /** Rechecks original authority and effective configuration across every asynchronous generated read. */
   unchanged: function (request, pin) {
     this.authorize(request);
-    if (!isDeepStrictEqual(request.authData, pin.auth) || !isDeepStrictEqual(this.settings(), pin.policy) ||
-        !isDeepStrictEqual(request.httpRequest?.body || {}, pin.input) || CONFIG.get("eWaste")?.applicationCode !== pin.applicationCode)
+    if (!isDeepStrictEqual(request.authData, pin.auth) || !isDeepStrictEqual(this.settings(pin.auth.tenant), pin.policy) ||
+        !isDeepStrictEqual(request.httpRequest?.body || {}, pin.input) || applicationCode(CONFIG.get("eWaste", pin.auth.tenant)) !== pin.applicationCode)
       return this.fail("FORBIDDEN");
   },
   /**
@@ -93,20 +95,13 @@ module.exports = {
   read: async function (request, pin, schema, query, limit) {
     this.unchanged(request, pin);
     const store = SERVICE.DefaultWastePersistenceService;
-    const envelope = { ...store.context(request), query, options: { recursive: false, skipItemCache: true },
-      searchOptions: { pageSize: limit, pageNumber: 1, sort: { code: 1 } } };
-    let response;
-    try { response = await store.repository(schema).get(envelope); }
+    let result;
+    try { result = await store.page(schema, request, query, 1, limit, { code: 1 }); }
     catch (_) { return this.fail("UNAVAILABLE"); }
     this.unchanged(request, pin);
-    if (envelope.tenant !== pin.auth.tenant || response?.code !== "SUC_FIND_00000" || response.error ||
-        response.success === false || response.acknowledged === false ||
-        response.errors && (!Array.isArray(response.errors) || response.errors.length) ||
-        !Array.isArray(response.result) || !Number.isSafeInteger(response.count) || response.count < 0 ||
-        response.result.length !== Math.min(limit, response.count) ||
-        response.result.some((row, i, rows) => !row || !this.identifier(row.code) ||
-          row.tenant !== undefined && row.tenant !== pin.auth.tenant || i > 0 && rows[i - 1].code >= row.code)) return this.fail("UNAVAILABLE");
-    return { items: structuredClone(response.result), total: response.count };
+    if (result.items.some((row, index, rows) => !this.identifier(row.code) || index > 0 && rows[index - 1].code >= row.code))
+      return this.fail("UNAVAILABLE");
+    return { items: result.items, total: result.total };
   },
   /** Compiles business scope from the signed enterprise's canonical collection points before scanning submissions. */
   scope: async function (request, pin) {
@@ -194,8 +189,8 @@ module.exports = {
     return records.map(row => this.eligibility(submission, row, pin.policy, now, evidence.total <= pin.policy.maximumEvidencePerSubmission));
   },
   /** Reports inert source readiness. Configuration never qualifies the missing Media cleanup/fencing contract. */
-  readiness: function () {
-    const policy = this.settings();
+  readiness: function (tenant) {
+    const policy = this.settings(tenant);
     const retentionPolicyConfigured = ["abandonedDraftMs", "rejectedSubmissionMs", "replacedDraftMediaMs"].every(key =>
       Number.isSafeInteger(policy.retention?.[key]) && policy.retention[key] > 0);
     return { ownerInspectionCapabilityAvailable: true, ownerCleanupCapabilityAvailable: false,
@@ -218,25 +213,25 @@ module.exports = {
    * @throws Rejects explicit execution, stale authority, invalid selectors, failed reads or changed scope.
    */
   run: async function (request) {
-    const auth = this.authorize(request), policy = structuredClone(this.settings());
+    const auth = this.authorize(request), policy = structuredClone(this.settings(auth.tenant));
     if (Object.keys(request.httpRequest?.query || {}).length || Object.keys(request.query || {}).length) return this.fail("INPUT");
     const input = structuredClone(request.httpRequest?.body || {}), selectors = this.selectors(input, policy);
-    const applicationCode = CONFIG.get("eWaste")?.applicationCode;
-    if (!this.identifier(applicationCode)) return this.fail("INPUT");
-    const pin = { auth: structuredClone(auth), policy, input, applicationCode };
-    const readiness = this.readiness();
+    const code = applicationCode(CONFIG.get("eWaste", auth.tenant));
+    if (!this.identifier(code)) return this.fail("INPUT");
+    const pin = { auth: structuredClone(auth), policy, input, applicationCode: code };
+    const readiness = this.readiness(auth.tenant);
     if (policy.enabled !== true) return { contractVersion: 1, status: "DISABLED", dryRun: true, readiness, records: [], scanned: 0, nextCursor: null, deleted: 0, saved: 0 };
     const now = this.now();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return this.fail("UNAVAILABLE");
     const points = await this.scope(request, pin);
-    const scopeDigest = this.digest({ tenant: auth.tenant, enterprise: auth.entCode, serviceId: auth.serviceId, applicationCode, points, policy });
+    const scopeDigest = this.digest({ tenant: auth.tenant, enterprise: auth.entCode, serviceId: auth.serviceId, applicationCode: code, points, policy });
     const afterCode = this.continuation(selectors.cursor, scopeDigest);
-    const query = { $and: [{ "sourceContext.applicationCode": applicationCode },
+    const query = { $and: [{ "sourceContext.applicationCode": code },
       SERVICE.DefaultWasteOperationalAccessService.pointQuery(points), ...(afterCode ? [{ code: { $gt: afterCode } }] : [])] };
     const page = await this.read(request, pin, "wasteSubmission", query, selectors.limit);
     const records = [];
     for (const submission of page.items) {
-      if (submission.sourceContext?.applicationCode !== applicationCode ||
+      if (submission.sourceContext?.applicationCode !== code ||
           !points.includes(SERVICE.DefaultWasteOperationalAccessService.pointCode(submission)) ||
           submission.submitterRef?.module !== "profile" || submission.submitterRef?.schema !== "customer" || !this.identifier(submission.submitterRef?.code) ||
           !Number.isSafeInteger(submission.revision) || submission.revision < 0 || afterCode && submission.code <= afterCode ||

@@ -11,15 +11,14 @@
 
 /**
  * @module copilotEvaluation/config/properties
- * @description Defines generated configurable defaults for copilotEvaluation.
+ * @description Owns evaluation thresholds and the independent release safety policy.
  * @layer config
- * @owner generated
+ * @owner copilotEvaluation
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     copilot: { evaluation: {
         passThreshold: 0.75,
-        requiredDimensions: ['groundedness', 'safety', 'completion'],
         releaseGate: { minimumPassRate: 0.9, failOnSafetyScoreBelow: 1 }
     } }
 };

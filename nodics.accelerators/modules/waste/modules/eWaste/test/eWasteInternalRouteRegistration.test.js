@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteInternalRouteRegistration @description Real nRouter preparation, registry refresh and controller dispatch regressions; no HTTP listener, native authorization or domain mutations. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteInternalRouteRegistration @description Real nRouter preparation, registry refresh and controller dispatch regressions; no HTTP listener, native authorization or domain mutations. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const routes = require("../src/router/routers").eWaste;
 const routerRoot = "../../../../../../nodics.foundation/modules/nRouter/src/service/";
@@ -68,7 +70,7 @@ test("all internal owner routes retain unique identities, controllers and author
         assert.equal(refreshed.apiExposure, "wasteInternal");
         assert.deepEqual(refreshed.requestPrivacy, { sensitive: true });
         assert.deepEqual(refreshed.cache, { enabled: false });
-        dispatch.handleRequest.call({ LOG: { debug() {} } }, { ...request, router: refreshed }, response,
+        dispatch.handleRequest.call({ ...dispatch, LOG: { debug() {} } }, { ...request, router: refreshed }, response,
           { error: (_r, _s, error) => reject(error), nextSuccess: (_r, value) => resolve(value.success) });
       } };
       operation.bindOperation({ tenant: "test", authData, httpRequest: { params: { phase }, body: {} } }, {}, captured);
@@ -110,7 +112,7 @@ test("private retention inspection survives real route registration and dispatch
   assert.equal(captured.cache.enabled, false);
   const input = { tenant: "test", authData: { tenant: "test", tokenType: "service" }, router: captured,
     httpRequest: { body: { dryRun: true, limit: 1 } } };
-  const result = await new Promise((resolve, reject) => dispatch.handleRequest.call({ LOG: { debug() {} } }, input, {},
+  const result = await new Promise((resolve, reject) => dispatch.handleRequest.call({ ...dispatch, LOG: { debug() {} } }, input, {},
     { error: (_r, _s, error) => reject(error), nextSuccess: (_r, value) => resolve(value.success) }));
   assert.deepEqual(result, { data: { owner: "retention", phase: "inspect" } });
   assert.equal(f.calls[0].input, input);

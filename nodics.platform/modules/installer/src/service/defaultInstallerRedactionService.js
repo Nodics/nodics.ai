@@ -13,6 +13,10 @@
 
 const REDACTED = "[REDACTED]";
 
+// An evidence read may end halfway through the selected file. Consume a quoted
+// value through its matching delimiter or the end of the available fragment.
+// For an embedded structured credential, withhold the remaining fragment.
+const assignmentValue = String.raw`(?:"(?:\\(?:[\s\S]|$)|[^"\\])*(?:"|$)|'(?:\\(?:[\s\S]|$)|[^'\\])*(?:'|$)|[\[{][\s\S]*|[^"',\s}]+)`;
 const secretPatterns = Object.freeze([
   {
     code: "bearer-token",
@@ -21,13 +25,12 @@ const secretPatterns = Object.freeze([
   },
   {
     code: "password-assignment",
-    pattern: /(password|passwd|pwd)\s*[:=]\s*["']?[^"',\s}]+/gi,
+    pattern: new RegExp(String.raw`(password|passwd|pwd)["']?\s*[:=]\s*` + assignmentValue, "gi"),
     replacement: `$1=${REDACTED}`,
   },
   {
     code: "token-assignment",
-    pattern:
-      /(access[_-]?token|refresh[_-]?token|auth[_-]?token|secret|api[_-]?key)\s*[:=]\s*["']?[^"',\s}]+/gi,
+    pattern: new RegExp(String.raw`(access[_-]?token|refresh[_-]?token|auth[_-]?token|secret|api[_-]?key)["']?\s*[:=]\s*` + assignmentValue, "gi"),
     replacement: `$1=${REDACTED}`,
   },
   {
@@ -71,7 +74,7 @@ module.exports = {
   redactText: function (value, maxBytes) {
     const redactions = [];
     let text = String(value === undefined || value === null ? "" : value);
-    secretPatterns.forEach((rule) => {
+    this.secretPatterns.forEach((rule) => {
       if (rule.pattern.test(text)) {
         redactions.push(rule.code);
         rule.pattern.lastIndex = 0;

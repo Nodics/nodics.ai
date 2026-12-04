@@ -13,7 +13,7 @@
 /**
  * @module nTooling/bin/nodics-tool
  * @description CLI entrypoint that delegates non-runtime commands to the governed, project-aware tooling command service.
- * @layer tooling
+ * @layer module
  * @owner nTooling
  * @override Projects customize commands through module contributions; this stable launcher should not contain project behavior.
  */

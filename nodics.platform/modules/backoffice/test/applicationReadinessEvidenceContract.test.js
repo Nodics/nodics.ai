@@ -14,6 +14,7 @@
  * @description Separates owner failures from unavailable readiness without replaying writes.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test, after } = require("node:test");

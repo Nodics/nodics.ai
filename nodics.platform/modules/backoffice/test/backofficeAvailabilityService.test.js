@@ -11,17 +11,19 @@
 
 /**
  * @module backoffice/test/backofficeAvailabilityService
- * @description Validates bounded readiness observation, freshness, failure isolation, deduplication, and multi-instance aggregation.
+ * @description Validates bounded readiness observation, freshness, failure isolation, deduplication, and
+ *   multi-instance aggregation.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 
-let policy = { enabled: true, timeoutMs: 50, refreshIntervalMs: 1000, staleAfterMs: 5000,
+let policy = { ...require('../config/properties').backofficeRegistry.availability, enabled: true, timeoutMs: 50, refreshIntervalMs: 1000, staleAfterMs: 5000,
     maxResponseBytes: 2048, allowRedirects: false, allowedHosts: ['module.example'],
     maxConcurrentObservations: 2, maxQueuedObservations: 1, failureRetryIntervalMs: 250,
     failureBackoffMultiplier: 2, maxFailureBackoffMs: 5000,
-    events: { enabled: true, emitInitialState: false, publisherService: 'DefaultEventService' } };
+    events: { ...require('../config/properties').backofficeRegistry.availability.events, enabled: true, emitInitialState: false, publisherService: 'DefaultEventService' } };
 let response = { data: { status: 'UP', privateDetail: 'must-not-be-retained' } };
 let fetchedRequest;
 let publishedEvents = [];

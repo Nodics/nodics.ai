@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module fulfillment/config/properties @description Reserves layered Fulfillment composition configuration. @layer config @owner fulfillment */
+/**
+ * @module fulfillment/config/properties
+ * @description Reserves layered Fulfillment composition configuration.
+ * @layer config
+ * @owner fulfillment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

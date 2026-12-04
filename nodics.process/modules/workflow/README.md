@@ -12,8 +12,8 @@ checks every declared route and heading anchor. Runtime installation, approval,
 access filtering and Online publication remain separate prerequisites; valid
 source links alone do not prove that an employee can read them.
 
-Documentation release 0.0.2 corrects the first human task guide to rights-based
-review and adds the original-command recovery journey to scheduled automation.
+The current `documentation@0.0.0` includes the changes first reviewed in 0.0.2, which corrected the first human task guide to rights-based
+review and added the original-command recovery journey to scheduled automation.
 Only those two article bodies change; existing identities, routes, anchors and
 the other thirteen bodies are retained. The successor selects one canonical
 record family in `docs-v001`, with superseded 0.0.1 bytes preserved under test
@@ -112,28 +112,23 @@ caller's authorization/audit context. Existing instances retain their completion
 cancellation and recovery contract after business deactivation; definition and
 incident management do not silently start new instances.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Remote actions use the existing allowlist and nService with scoped runtime identity. Process persists an expiring single-claim execution in its instance; the target claims authoritative context before mutation. Optional private attempt recording retains each execution across later actions and published versions, with strict acknowledgement and no uncertain replay. Completed task decisions and immutable versions are read-only through generic APIs. See `llm/contracts/README.md`; no domain HTTP implementation or new identity authority belongs in Process.
 
-Cross-enterprise remote actions are default-disabled. A deployment may select a
-bounded `process.remoteActions.runtimeEnterpriseScope.enterpriseCodes` list only
-when the authenticated human enterprise and immutable instance context contain the
-same selected code. The Process service credential keeps its original deployment
-enterprise; the target owner independently admits any business-enterprise action.
+Editorial owns the two callbacks. `editorial.applyDecision` applies a completed review decision to its exact Editorial revision. `editorial.publishApproved` resumes an approved Editorial release through nPublish. Workflow resolves the Staged connection from the deployed Editorial owner. A deployment may supply an explicit connection override through `process.remoteActions.targets.editorial.connectionName`.
+
+Cross-enterprise remote actions require a current adopted Workflow approval.
+The authenticated human Enterprise and immutable instance context must match
+the same approved code. The Process service credential keeps its original
+deployment Enterprise. The target owner independently admits business actions.
 
 ## Module and publication routing
 
-Remote declarations select `moduleName`, the existing exact `apiName`, a deployment
-connection alias in `target`, and `targetAuthority: { publication: "STAGED" }`
-for publication decisions or `OPERATIONAL` for business commands. Optional exact
-`server` and `environment` strings live in `targetAuthority`. Only STAGED, ONLINE
-and OPERATIONAL are valid publication contexts; physical role codes do not grant
-ownership. Retired `remote.runtimeRole`, unknown fields and absent/malformed
-publication selectors reject before credential lookup or execution-handle creation.
-Declared actions remain inert until explicitly allowlisted; discovery does not
-activate a module or select an action.
+Remote actions specify the owning module and API, the connection and the required publication in `targetAuthority`. Credentials and execution require an admitted action on the matching receiver. [Remote action contracts](llm/contracts/README.md)
 
 Dispatch uses existing nService/DMS module ownership resolution. It preserves the
 exact POST API, single attempt, scoped runtime bearer, tenant and signed enterprise.
@@ -158,10 +153,12 @@ fails inspection instead of becoming an empty relationship list. See
 `test/processInspectionPagination.test.js`; trigger creation and activation remain
 separate commands and do not schedule Cron work.
 
-Documentation 0.0.3 aligns thirteen Page search lifecycle fields with their Staged pages. Article bodies, PageMetadata, routes and navigation remain exact 0.0.2 bytes. The prior source selection is preserved under test fixtures; normal import and publication are required.
+The current shipping source retains the 0.0.3 review that aligned thirteen Page search lifecycle fields with their Staged pages. Article bodies, PageMetadata, routes and navigation remain exact 0.0.2 bytes. The prior source selection is preserved under test fixtures; normal import and publication are required.
 
 CMS approval diagnostics distinguish a recorded decision from its acknowledged callback, including completed rejection workflows. See [callback qualification](llm/contracts/workflow-runtime-governance.md#cms-decision-callback-qualification).
 
 Rules review tasks may project `rulesReviewContext` version 1 from the stored instance and its pinned published Rules action. It contains only `owner: rulesApi`, `ruleSetCode` and numeric `draftRevision`. Persisted or caller-supplied descriptors are removed. Review content stays with Rules; task authority and decisions stay with Process. A successor contribution does not upgrade existing tasks.
 
 Standard workflow copy belongs to this module in `src/service/localization/workflowMessages.json`. Its contribution exposes stable public-safe UI labels only, never records, permissions or internal errors. English definitions and Arabic reference values use the Localization contribution, draft, review, approval and release APIs; loading the module does not approve or publish translations. Later project layers may supply intentional scoped translations through the same owner workflow. Preserve exact message parameters, authorization and uncertainty guidance.
+
+Workflow contributes bounded access definitions. Receivers retain release selection, permission checks and explicit admission. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)

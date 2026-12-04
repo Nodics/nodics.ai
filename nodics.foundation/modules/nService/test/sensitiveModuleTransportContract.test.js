@@ -11,7 +11,9 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module nService/test/sensitiveModuleTransportContract @description Deferred credential transport policy fixtures; no network, behavioral or TLS acceptance execution. @layer test @owner nService */
+/** @module nService/test/sensitiveModuleTransportContract @description Deferred credential transport policy fixtures; no network, behavioral or TLS acceptance execution. @layer test @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const owner = require("../src/service/module/defaultModuleService");
@@ -41,6 +43,18 @@ test("sensitive transport requires HTTPS and rejects redirects, URL credentials 
     else process.env.NODE_TLS_REJECT_UNAUTHORIZED = previousTls;
   });
   assert.doesNotThrow(() => owner.assertSecureTransport(request));
+  const filtered = { ...request, method: "GET", params: new URLSearchParams({
+    storeCode: "example", q: "a&b=c#d /?", locale: "ar-AE",
+  }) };
+  const sent = new URL(owner.resolveFetchUri(filtered));
+  assert.equal(sent.origin + sent.pathname, request.uri);
+  assert.deepEqual(Object.fromEntries(sent.searchParams), Object.fromEntries(filtered.params));
+  assert.equal(sent.hash, "");
+  assert.equal(filtered.uri, request.uri);
+  for (const change of [{ uri: request.uri + "?credential=value" }, { uri: request.uri + "#x" },
+    { params: { q: "raw" } }, { followRedirects: true }, { method: "POST" }, { secureTransport: undefined }]) {
+    assert.throws(() => owner.resolveFetchUri({ ...filtered, ...change }), { code: "ERR_AUTH_00001" });
+  }
   for (const uri of [
     "http://authority.invalid/path",
     "https://user:password@authority.invalid/path",

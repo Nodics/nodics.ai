@@ -15,6 +15,7 @@
  * @description Verifies minimal owner-derived bootstrap admission without setup authority or history.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -63,5 +63,7 @@
       "sourceChecksum": "39f40161f96bb14c3119d97f408444ff57eb0a20682779635691071b203bd4c3",
       "sourceWordCount": 1605
     }
-  ]
+  ],
+  "successorSnapshot": "test/fixtures/locationMapDocumentationFrozen002/manifest",
+  "successorFilesRoot": "test/fixtures/locationMapDocumentationFrozen002"
 }

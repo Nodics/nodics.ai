@@ -39,6 +39,16 @@ module.exports = {
     return Promise.resolve(true);
   },
 
+  /** Uses the selected service layer for both build availability and execution. */
+  localBuildOwner: function () {
+    return global.SERVICE?.DefaultInstallerLocalBuildService || require("./defaultInstallerLocalBuildService");
+  },
+
+  /** Delegates the routed command with the original authority to the Local build owner. */
+  buildCommand: async function (request) {
+    return this.localBuildOwner().execute(request, request.params.command);
+  },
+
   /** Extracts the effective request payload from router, direct, or test envelopes. */
   payload: function (request) {
     return (
@@ -189,7 +199,8 @@ module.exports = {
         fs.closeSync(fd);
       }
       const raw = buffer.subarray(0, count).toString("utf8");
-      const redacted = redactionService.redactText(raw, maxBytes);
+      const redactor = global.SERVICE?.DefaultInstallerRedactionService ?? redactionService;
+      const redacted = redactor.redactText(raw, maxBytes);
       files.push({
         name: fileName,
         bytes: fs.statSync(canonical).size,
@@ -213,7 +224,7 @@ module.exports = {
       module: "installer",
       apiOperationsEnabled: config.apiOperationsEnabled === true,
       mutatingOperationsEnabled: false,
-      localBuildPresets: require("./defaultInstallerLocalBuildService").available(request)
+      localBuildPresets: this.localBuildOwner().available(request)
         ? config.buildExecution.allowedPresets.slice() : [],
       workspaceAccessConfigured: config.workspace.allowedRoots.length > 0,
       planningOptions: config.planning,
@@ -390,7 +401,7 @@ module.exports = {
     }
 
     if (
-      !this.validateApplicationName(environment) ||
+      !configurationService.isEnvironmentCode(environment) ||
       [applicationName, companySiteName].some((name) =>
         config.protectVendorRepositories.includes(name),
       ) ||

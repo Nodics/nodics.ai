@@ -1,6 +1,18 @@
 {
   "formatVersion": 1,
   "ownerModule": "wcmsExperience",
+  "privatePreviewPresentation": {
+    "prepare": "Prepare private preview",
+    "inspect": "Inspect preparation",
+    "notice": "Preparation creates a private Staged preview. It does not approve or publish content, or change Online delivery.",
+    "uncertain": "Preparation could not be confirmed. Inspect its current status before another preparation.",
+    "ready": "Private preview is ready. Run Staged preview to inspect this snapshot.",
+    "retire": "Retire pending preparation",
+    "retireTitle": "Retire this pending private preparation?",
+    "retireMessage": "This fences the inspected incomplete writer. It preserves the last complete preview, all retained bytes and Online delivery. Prepare a new preview explicitly afterwards.",
+    "confirm": "Retire inspected preparation",
+    "cancel": "Keep preparation"
+  },
   "entries": [
     {
       "namespace": "experience",
@@ -735,7 +747,7 @@
     {
       "namespace": "experience",
       "key": "private.prepare",
-      "defaultMessage": "Prepare private preview",
+      "presentationField": "prepare",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -745,7 +757,7 @@
     {
       "namespace": "experience",
       "key": "private.inspect",
-      "defaultMessage": "Inspect preparation",
+      "presentationField": "inspect",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -755,7 +767,7 @@
     {
       "namespace": "experience",
       "key": "private.notice",
-      "defaultMessage": "Preparation creates a private Staged preview. It does not approve or publish content, or change Online delivery.",
+      "presentationField": "notice",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -765,7 +777,7 @@
     {
       "namespace": "experience",
       "key": "private.uncertain",
-      "defaultMessage": "Preparation could not be confirmed. Inspect its current status before another preparation.",
+      "presentationField": "uncertain",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -775,7 +787,7 @@
     {
       "namespace": "experience",
       "key": "private.ready",
-      "defaultMessage": "Private preview is ready. Run Staged preview to inspect this snapshot.",
+      "presentationField": "ready",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -785,7 +797,7 @@
     {
       "namespace": "experience",
       "key": "private.retire",
-      "defaultMessage": "Retire pending preparation",
+      "presentationField": "retire",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -795,7 +807,7 @@
     {
       "namespace": "experience",
       "key": "private.retiretitle",
-      "defaultMessage": "Retire this pending private preparation?",
+      "presentationField": "retireTitle",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -805,7 +817,7 @@
     {
       "namespace": "experience",
       "key": "private.retiremessage",
-      "defaultMessage": "This fences the inspected incomplete writer. It preserves the last complete preview, all retained bytes and Online delivery. Prepare a new preview explicitly afterwards.",
+      "presentationField": "retireMessage",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -815,7 +827,7 @@
     {
       "namespace": "experience",
       "key": "private.confirm",
-      "defaultMessage": "Retire inspected preparation",
+      "presentationField": "confirm",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
@@ -825,7 +837,7 @@
     {
       "namespace": "experience",
       "key": "private.cancel",
-      "defaultMessage": "Keep preparation",
+      "presentationField": "cancel",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {

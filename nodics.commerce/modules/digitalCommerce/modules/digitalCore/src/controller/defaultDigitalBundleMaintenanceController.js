@@ -32,7 +32,8 @@ module.exports = {
    * @param {Object} request Signed service request with matching tenant/Enterprise aliases and optional
    * body.afterCode.
    * @param {function(Error|null, Object=):*} [callback] Optional error-first {data} callback.
-   * @returns {Promise<Object>|undefined} Bounded expiry sweep in {data}, or undefined in callback mode.
+   * @returns {Promise<*>} Bounded expiry sweep in {data}. With a callback, the promise settles with its
+   * return value.
    * @remarks Effects: Sets no-store and delegates expiry CAS/release to the gift owner; does not activate a
    * scheduler.
    * Failure behavior: Conflicting signed aliases, unauthorized runtime or invalid sweep evidence
@@ -49,6 +50,6 @@ module.exports = {
         request.httpRequest?.body || request.payload || {});
     }).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
 };

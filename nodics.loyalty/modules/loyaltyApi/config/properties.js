@@ -9,14 +9,14 @@
 
  */
 
-/** @module loyaltyApi/config/properties @description Reserves Loyalty API configuration. @layer config @owner loyaltyApi */
+/**
+ * @module loyaltyApi/config/properties
+ * @description Reserves Loyalty API configuration.
+ * @layer config
+ * @owner loyaltyApi
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyApi defaults remain the base.
+ */
 module.exports = {
-  loyalty: {
-    api: {
-      internalEnabled: true,
-      readEvidence: { callers: [] },
-    },
-  },
   apiExposure: {
     categories: {
       loyaltyAdministration: { enabled: true },

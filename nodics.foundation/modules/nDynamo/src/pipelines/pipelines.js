@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nDynamo/src/pipelines/pipelines
  * @description Defines nDynamo pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nDynamo
+ * @layer pipeline
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -134,11 +134,16 @@ module.exports = {
             removeModels: {
                 type: 'function',
                 handler: 'DefaultSchemaDeActivatedPipelineService.removeModels',
-                success: 'successEnd'
+                success: 'removeSearchModels'
             },
             removeSearchModels: {
                 type: 'function',
                 handler: 'DefaultSchemaDeActivatedPipelineService.removeSearchModels',
+                success: 'restoreRouters'
+            },
+            restoreRouters: {
+                type: 'function',
+                handler: 'DefaultSchemaDeActivatedPipelineService.restoreRouters',
                 success: 'successEnd'
             }
         }

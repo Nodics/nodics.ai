@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nbpm/src/pipelines/pipelines
  * @description Defines nbpm pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nbpm
+ * @layer pipeline
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -25,12 +25,12 @@ module.exports = {
         nodes: {
             validateRequest: {
                 type: 'function',
-                handler: 'DefaultWorkflowProcessPreparePipelineService.validateRequest',
+                handler: 'DefaultWorkflowprocessPreparePipelineService.validateRequest',
                 success: 'checkOperation'
             },
             checkOperation: {
                 type: 'function',
-                handler: 'DefaultWorkflowProcessPreparePipelineService.checkOperation',
+                handler: 'DefaultWorkflowprocessPreparePipelineService.checkOperation',
                 success: {
                     schemaOperation: 'loadSchemaService',
                     searchOperation: 'loadSearchService'
@@ -38,27 +38,27 @@ module.exports = {
             },
             loadSchemaService: {
                 type: 'function',
-                handler: 'DefaultWorkflowProcessPreparePipelineService.loadSchemaService',
+                handler: 'DefaultWorkflowprocessPreparePipelineService.loadSchemaService',
                 success: 'loadSchemaModel'
             },
             loadSchemaModel: {
                 type: 'function',
-                handler: 'DefaultWorkflowProcessPreparePipelineService.loadSchemaModel',
+                handler: 'DefaultWorkflowprocessPreparePipelineService.loadSchemaModel',
                 success: 'validateresponse'
             },
             loadSearchService: {
                 type: 'function',
-                handler: 'DefaultWorkflowProcessPreparePipelineService.loadSearchService',
+                handler: 'DefaultWorkflowprocessPreparePipelineService.loadSearchService',
                 success: 'loadSearchModel'
             },
             loadSearchModel: {
                 type: 'function',
-                handler: 'DefaultWorkflowProcessPreparePipelineService.loadSearchService',
+                handler: 'DefaultWorkflowprocessPreparePipelineService.loadSearchModel',
                 success: 'validateresponse'
             },
             validateresponse: {
                 type: 'function',
-                handler: 'DefaultWorkflowProcessPreparePipelineService.validateresponse',
+                handler: 'DefaultWorkflowprocessPreparePipelineService.validateresponse',
                 success: 'successEnd'
             },
         },

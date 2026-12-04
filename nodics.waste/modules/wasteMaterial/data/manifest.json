@@ -32,7 +32,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "wasteMaterial",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -54,16 +54,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "26004e391daa5b90dff16925593cf14533b301a5118aa1cb541c5e4c24bb636d",
+      "releaseChecksum": "d01a204755211e906603096989a9ea88e2358b746751e8b345feb9c3842d9279",
       "generatedHashes": {
-        "docs-v001/records/documentation/wasteMaterialDocumentationComponentData.js": "46314fb8f6a827d7850a06aee4bf85ba2b02e17a2f10e812f17b6f1f7b15fb79",
-        "docs-v001/records/documentation/wasteMaterialDocumentationPageMetadataData.js": "3c1c0d35cdc7e831183b2fb6adfa908e6e67a255a6cf23b42e5a79a1cf14befa",
-        "docs-v001/records/documentation/wasteMaterialDocumentationNodeData.js": "9fbe40aba5f205d04b55e4c47f45af2fe774c8ced7db87ff014c0d41b35a1dfe",
-        "docs-v001/records/documentation/wasteMaterialDocumentationPageData.js": "6b1d4d313a57d5430d0473bc0120a57a55d34ca05936b877770d51b86531a723",
-        "docs-v001/records/documentation/wasteMaterialDocumentationRouteData.js": "29f6b7c41bfb24070e7fe6430d507b0d1b485761a65b1a4e654d563917a843c7",
-        "docs-v001/records/documentation/wasteMaterialDocumentationSearchMetadataData.js": "0a97005b9c38eb56dc05160c476fe7f1eec92d6a8147466888ed6abf0b6f6de2",
-        "docs-v001/records/documentation/wasteMaterialDocumentationPublicationStateData.js": "1d9e6a3e43c98ba0398f217b6df40d267c6722f7735c5e36be6bf2b5c962d837",
-        "docs-v001/headers/100_wasteMaterialDocumentationContentPackHeader.js": "90fc17367ab686d95a0b578de08b8924e377c457133cb1a702573f5356d96cf0"
+        "docs-v001/records/documentation/wasteMaterialDocumentationComponentData.js": "967166f96740c578ddc89fe6f35bca1106f0f21d6644f88371b8d901c772dac1",
+        "docs-v001/records/documentation/wasteMaterialDocumentationPageMetadataData.js": "22620ab53a1135d6e06da31d7264b8788ceda221d45b398ac3dce9738ca375af",
+        "docs-v001/records/documentation/wasteMaterialDocumentationNodeData.js": "67911c25c7538b3629fc78dccdd99aa1b7a877d80e3afb39d0fdf7497f5b24ec",
+        "docs-v001/records/documentation/wasteMaterialDocumentationPageData.js": "12f7d9fbc3ad21db2da09dad4d2c255b1e00ce83e1233968257aa5b64b306fb0",
+        "docs-v001/records/documentation/wasteMaterialDocumentationRouteData.js": "92d109066662cb449e2e67cff24eb54293ef5ead1d2537e97e23f4b52e503ecc",
+        "docs-v001/records/documentation/wasteMaterialDocumentationSearchMetadataData.js": "1ad65feae7ab333bc6ba3c1e9bb4cc1156f3f5f5e270d9b3cb88e530537b1df4",
+        "docs-v001/records/documentation/wasteMaterialDocumentationRelease002PublicationStateData.js": "bc676f15e02668c645c79f01c4b8d0697620d16ffb0963e4b8d4e57edc0052a1",
+        "docs-v001/headers/100_wasteMaterialDocumentationRelease002ContentPackHeader.js": "ca1cd7d63a95712fda4b780c94ea14535fed939072e1fdea24b0a2c93448570f"
       },
       "includes": [
         {

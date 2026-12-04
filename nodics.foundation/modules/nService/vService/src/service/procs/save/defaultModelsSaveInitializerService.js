@@ -15,7 +15,7 @@
  * implementation currently inherits generic bulk-save behavior while preserving
  * a layered override location for version-aware bulk save processing.
  * @layer service
- * @owner nService
+ * @owner vService
  * @override Project modules may add version-aware bulk save behavior here
  * without modifying the generic database bulk-save pipeline service.
  */

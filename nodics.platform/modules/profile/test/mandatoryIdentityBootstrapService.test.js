@@ -11,9 +11,11 @@
 
 /**
  * @module profile/test/mandatoryIdentityBootstrapService
- * @description Verifies governed Init ordering and persisted identity authority surviving restarts in every environment.
+ * @description Verifies governed Init ordering and persisted identity authority surviving restarts in every
+ *   environment.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test, beforeEach, afterEach } = require("node:test");
@@ -32,6 +34,39 @@ afterEach(() => {
     if (value === undefined) delete global[key];
     else global[key] = value;
   }
+});
+
+test("Platform Enterprise seed uses Profile authority on first Init and checks retained placement", async () => {
+  const code = "operator-enterprise";
+  const authority = "identity-tenant";
+  const enterprise = { code, active: true, tenant: { code: authority } };
+  let rows = [];
+  global.CONFIG = { get: key => key === "defaultEnterprise" ? code : undefined };
+  global.CLASSES = { NodicsError: Error };
+  global.SERVICE = {
+    DefaultEnterpriseService: require("../src/service/enterprise/defaultEnterpriseService"),
+    DefaultIdentityCatalogueService: { tenant: () => authority },
+    DefaultEnterpriseTenantProvisioningService: {
+      rows: async (...args) => {
+        assert.deepEqual(args, ["DefaultEnterpriseService", { code }, 2, true]);
+        return rows;
+      },
+    },
+  };
+  assert.equal(await service.defaultEnterpriseSeedTenant(), authority);
+  rows = [enterprise];
+  assert.equal(await service.defaultEnterpriseSeedTenant(), authority);
+  for (const invalid of [
+    [{ ...enterprise, tenant: "other-tenant" }],
+    [{ ...enterprise, active: false }],
+    [{ ...enterprise, code: "foreign-enterprise" }],
+    [enterprise, enterprise],
+  ]) {
+    rows = invalid;
+    await assert.rejects(service.defaultEnterpriseSeedTenant(), /ERR_PROFILE_CREDENTIAL_OWNERSHIP/);
+  }
+  SERVICE.DefaultEnterpriseTenantProvisioningService.rows = async () => { throw Error("read failed"); };
+  await assert.rejects(service.defaultEnterpriseSeedTenant(), /read failed/);
 });
 
 function fixture(environmentClass = "LOCAL") {
@@ -54,8 +89,9 @@ function fixture(environmentClass = "LOCAL") {
     defaultTenant: "default", environment: { class: environmentClass },
     defaultAuthDetail: { apiKey: "fictional-new-proof-with-more-than-thirty-two-characters" },
     bootstrapIdentity: { adminPassword: "different-configured-password" },
+    profile: { tenantProvisioning: { runtimeDeploymentBootstrapEnabled: true } },
     identityGovernance: { migration: {
-      runtimeDeploymentBootstrapEnabled: true, reconcileMissingGroupsOnStartup: true,
+      reconcileMissingGroupsOnStartup: true,
       groupTargets: { operator: { parentGroups: ["adminGroup"], permissions: ["*"] }, deletedGroup: {} },
       servicePrincipalCodes: ["apiAdmin"], serviceGroup: "administrator",
       servicePrincipalScopes: { apiAdmin: ["*"] }, runtimeDeploymentGrantPermissions: ["*"],

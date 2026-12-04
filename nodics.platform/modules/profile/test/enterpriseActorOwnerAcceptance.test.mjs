@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/enterpriseActorOwnerAcceptance @description Focused Profile owner acceptance-command contract tests; no runtime or persisted membership is mutated. @layer test @owner profile */
+/**
+ * @module profile/test/enterpriseActorOwnerAcceptance
+ * @description Focused Profile owner acceptance-command contract tests; no runtime or persisted membership
+ *   is mutated.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -118,17 +125,39 @@ function fixture() {
   };
 }
 
-test("Profile owns the reusable command, limits, refusal policy, and route defaults", () => {
+test("Profile registers the command and its runner supplies the default policy", () => {
   assert.deepEqual(properties.tooling.commands["acceptance:enterprise-actor-owner"], {
     acceptanceContract: true,
     projectHome: true,
     handler: "@nTooling/node-script",
     script: "src/service/acceptance/defaultEnterpriseActorOwnerAcceptanceService.mjs",
   });
-  assert.equal(properties.profileAcceptance.enterpriseActorOwner.contractVersion, 1);
-  assert.deepEqual(properties.profileAcceptance.enterpriseActorOwner.refusalStatuses, [401, 403, 404]);
-  assert.equal(properties.profileAcceptance.enterpriseActorOwner.routes.memberships,
-    "/nodics/profile/v0/enterprise-memberships");
+  const input = selection();
+  const { policy } = validateEnterpriseActorOwnerAcceptanceSelection(input);
+  assert.deepEqual(policy, {
+    contractVersion: 1,
+    maximumRequiredScopes: 20,
+    refusalStatuses: [401, 403, 404],
+    routes: {
+      memberships: "/nodics/profile/v0/enterprise-memberships",
+      scopes: "/nodics/profile/v0/identity/scopes/me",
+      teamWorkspace: "/nodics/profile/v0/enterprise-team/workspace",
+      revokeMembership: "/nodics/profile/v0/enterprise-team/revoke",
+      administrationWorkspace: "/nodics/profile/v0/enterprise-administration/{enterpriseCode}/workspace",
+    },
+  });
+  while (input.owner.requiredScopes.length < policy.maximumRequiredScopes)
+    input.owner.requiredScopes.push({ scopeType: "STORE", scopeCode: "store-" + input.owner.requiredScopes.length });
+  assert.doesNotThrow(() => validateEnterpriseActorOwnerAcceptanceSelection(input));
+  input.owner.requiredScopes.push({ scopeType: "STORE", scopeCode: "extra-store" });
+  assert.throws(() => validateEnterpriseActorOwnerAcceptanceSelection(input), /owner.requiredScopes is invalid/);
+  const customized = {
+    ...policy,
+    maximumRequiredScopes: 21,
+    refusalStatuses: [409],
+    routes: { ...policy.routes, scopes: "/nodics/profile/v0/review/scopes" },
+  };
+  assert.deepEqual(validateEnterpriseActorOwnerAcceptanceSelection(input, customized).policy, customized);
 });
 
 test("live composition verifies membership, scopes, explicit related authority, isolation and revocation", async () => {

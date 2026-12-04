@@ -30,8 +30,10 @@ proved:
   `nFacade`, and `nController`.
 - `nbpm/src/interceptors`, `nbpm/src/pipelines`, and `nbpm/src/event` define
   lifecycle hooks that attach workflow behavior to schema operations.
-- `nodics.wcms/modules/wcms/src/service/publication/defaultWcmsPublicationWorkflowService.js`
-  consumes approved `workflowCarrier` shape for publication handoff.
+- The [CMS publication workflow](../../../nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationWorkflowService.js)
+  starts the publication approval process. Its [Staged callback](../../../nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationWorkflowCallbackService.js)
+  consumes the Process decision and validates the publication revision, process
+  identity and original journal on replay. The generic carrier lifecycle belongs to nbpm.
 - `CONFIG.workflowModuleName` defaults to `workflow`, and `DefaultWorkflowService`
   can initialize workflows locally or through governed internal module calls.
 
@@ -76,7 +78,7 @@ bootstrap acceptance. Each migration slice must prove:
 | Source carrier/item builders | `nodics.foundation/modules/nbpm` | Build carrier/item payloads from source schema records | Candidate future `workflow` service, with a compatibility wrapper left in Core if schema integration remains Core-owned. |
 | Workflow events/listeners | `nodics.foundation/modules/nbpm` | Dispatch lifecycle transitions through nEvent/nPipeline | Candidate future `workflow` service, but must preserve event names, tenant/auth context, and pipeline contracts. |
 | Workflow-to-schema HTTP routes | `nodics.foundation/modules/nbpm` under `system` route family | Administrative mapping surface for workflow/schema association | Candidate future `workflow` API only if route compatibility or deprecation path is provided. |
-| `workflowCarrier` consumer contracts | WCMS and generated workflow artifacts | Downstream modules consume approved carrier shape | Must be catalogued before any schema/model rename. |
+| `workflowCarrier` consumer contracts | nbpm carrier listeners and workflow artifacts | Dispatch the original generic carrier lifecycle. CMS handles its Process publication decision separately. | Catalogue the actual consumers before any schema/model rename. |
 | `nbpm` package identity `bpm` | Core runtime module | Low-index core capability loaded before standard functional module groups | Keep stable until replacement load order is proven in fresh and repeat bootstrap. |
 
 ## Required guard tests before migration
@@ -87,7 +89,7 @@ Before moving or deleting any `nbpm` artifact, tests must prove:
 2. `system.workflow2Schema` remains discoverable as an effective schema.
 3. Generated `DefaultWorkflow2SchemaService`, facade, and controller contracts
    are still present or have an explicit compatibility replacement.
-4. WCMS publication workflow bridge can still consume `workflowCarrier`.
+4. The nbpm carrier handlers still process their original lifecycle. The CMS Staged callback accepts only the matching Process decision and preserves committed-journal replay.
 5. Process server can load `workflow` and
    `nodics.process` without requiring `nbpm` to move.
 

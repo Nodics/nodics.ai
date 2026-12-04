@@ -34,7 +34,7 @@ module.exports = {
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
    * @param {string} operation Fixed owner operation selected by the adapter.
-   * @returns {Promise<Object>} Owner result envelope; optional callback observes the same
+   * @returns {Promise<*>} Owner result envelope; optional callback observes the same
    * completion/error.
    * @remarks Effects: Delegates fixed read/update operation; only owner may persist revision-bound
    * policy.
@@ -55,7 +55,7 @@ module.exports = {
         authorization: http.headers?.authorization || request.authorization });
     }).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /**
    * Reads the represented Enterprise's exact employee policy.
@@ -63,7 +63,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Exact current employee/currency policy response.
+   * @returns {Promise<*>} Exact current employee/currency policy response.
    * @remarks Effects: Read-only current administrator admission and policy lookup.
    * Failure behavior: Rejects foreign/denied administrator or failed owner reads.
    * @override Override through the effective module member; retain the original owner, scope and
@@ -76,7 +76,7 @@ module.exports = {
    * payload is not authority.
    * @param {function(Error|null, *=):*} [callback] Optional error-first completion callback; receives
    * the same success/error as owner dispatch.
-   * @returns {Promise<Object>} Owner-confirmed revision-bound employee policy response.
+   * @returns {Promise<*>} Owner-confirmed revision-bound employee policy response.
    * @remarks Effects: Delegates one explicit original policy write; no wallet/accounting effect.
    * Failure behavior: Rejects malformed limit, missing expected revision or stale concurrency proof.
    * @override Override through the effective module member; retain the original owner, scope and

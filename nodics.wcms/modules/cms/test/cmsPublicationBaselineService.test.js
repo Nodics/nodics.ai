@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationBaselineService.test
+ * @description Checks CMS baseline initiation and its sequence of permission-scoped owner operations.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Validates exact Axis release installation and one site-level normal approval submission without automatic approval. */
 const assert = require('assert');
 class NodicsError extends Error { constructor(code, message) { super(message || code); this.code = code; } }
@@ -68,12 +76,14 @@ global.SERVICE = {
     }
 };
 
+const signedOperator = require('./helpers/signedBaselineOperator');
 const service = require('../src/service/publication/defaultCmsPublicationBaselineService');
 const request = { tenant: 'default', authData: { principalId: 'platform-service', tokenType: 'service' },
     baseline: { requestedBy: 'admin', correlationId: 'axis-baseline-1',
         mediaCodes: ['product-extra-media', '../rejected-media-code'] } };
 
 (async () => {
+    await signedOperator(request);
     const initiated = await service.initiate('axis', request);
     assert.strictEqual(initiated.releaseCode, 'axis:axisBaseline');
     assert.strictEqual(initiated.publication.state, 'PENDING_APPROVAL');
@@ -84,8 +94,8 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
     assert.strictEqual(operations[1][1].rootType, 'site');
     assert.strictEqual(operations[1][1].rootCode, 'axisCmsSite');
     assert.deepStrictEqual(operations[1][1].mediaCodes, ['product-extra-media']);
-    assert.strictEqual(operations[1][2].principalId, 'admin');
-    assert.deepStrictEqual(operations[1][2].userGroups, ['runtimeConfigAdminUserGroup', 'adminGroup']);
+    assert.strictEqual(operations[1][2].principalId, 'employee-id');
+    assert.deepStrictEqual(operations[1][2].userGroups, ['nativeAuthorGroup']);
     assert(operations[1][2].permissions.includes('publish.lifecycle.create'));
     assert(operations[1][2].permissions.includes('publish.lifecycle.requestApproval'));
     assert(!operations.some(item => item[0] === 'approve' || item[0] === 'activate'),
@@ -166,6 +176,7 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
     const repairRequest = { ...request, baseline: { requestedBy: 'admin', approvalRepairBinding: {
         source: 'PUBLICATION_APPROVAL', publicationCode: lifecycle.code, publicationRevision: 2,
         workflowRef: lifecycle.workflowRef } } };
+    await signedOperator(repairRequest);
     let diagnosticStatus = 'TASK_REFERENCE_MISSING';
     SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = async () => ({ data: { status: diagnosticStatus } });
     SERVICE.DefaultPublicationLifecycleService.requestApproval = async input => {
@@ -187,8 +198,9 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
     for (const binding of [undefined, { ...repairRequest.baseline.approvalRepairBinding, publicationRevision: 1 },
         { ...repairRequest.baseline.approvalRepairBinding, publicationCode: 'foreign' },
         { ...repairRequest.baseline.approvalRepairBinding, workflowRef: 'foreign' }]) {
-        await assert.rejects(service.reconcileApproval('axis', { ...repairRequest,
-            baseline: { ...repairRequest.baseline, approvalRepairBinding: binding } }), /identity changed/);
+        const changed = await signedOperator({ ...repairRequest,
+            baseline: { ...repairRequest.baseline, approvalRepairBinding: binding } });
+        await assert.rejects(service.reconcileApproval('axis', changed), /identity changed/);
     }
     lifecycle.state = 'ONLINE';
     await assert.rejects(service.reconcileApproval('axis', repairRequest), /identity changed/);

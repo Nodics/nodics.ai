@@ -10,28 +10,34 @@
  */
 
 "use strict";
-/** @module product/controller/defaultProductListingAuthoringController @description Accepts service-authorized source listing authoring. @layer controller @owner product */
+/**
+ * @module product/controller/defaultProductListingAuthoringController
+ * @description Accepts service-authorized source listing authoring.
+ * @layer controller
+ * @owner product
+ * @override A later active module can extend DefaultProductListingAuthoringController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Returns only proven original Product selectors and exact publication/Process references. */
   sourceEvidence: function (request, callback) {
     request.payload = request.httpRequest.body || {};
     const promise = SERVICE.DefaultProductListingAuthoringService.sourceEvidence(request).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /** Returns exact owner Store placement to an admitted runtime, never customer-selected namespace authority. */
   storeContext: function (request, callback) {
     request.payload = request.httpRequest.body || {};
     const promise = SERVICE.DefaultProductListingAuthoringService.storeContext(request).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /** Accepts selectors only; the owner resolves source proof using its own runtime identity. */
   createHuman: function (request, callback) {
     request.payload = request.httpRequest.body || {};
     const promise = SERVICE.DefaultProductListingAuthoringService.createHuman(request).then(data => ({ data }));
     if (!callback) return promise;
-    promise.then(value => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /** Maps trusted runtime context and the listing payload. */
   create: function (request, callback) {
@@ -40,6 +46,6 @@ module.exports = {
       request,
     ).then((data) => ({ data }));
     if (!callback) return promise;
-    promise.then((v) => callback(null, v)).catch(callback);
+    return promise.then((v) => callback(null, v), callback);
   },
 };

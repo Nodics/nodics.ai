@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalCommerceNotificationRecipientContract @description Deferred source-bound Profile recipient and private committed-source fixtures. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCommerceNotificationRecipientContract
+ * @description Deferred source-bound Profile recipient and private committed-source fixtures.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const adapter = require("../src/service/defaultDigitalCommerceNotificationRecipientService");
@@ -43,7 +49,6 @@ function fixture(t) {
       notifications: {
         recipientResolution: {
           qualified: true,
-          connectionName: "profile",
           timeoutMilliseconds: 10000,
         },
       },
@@ -71,6 +76,7 @@ test("recipient request sends only fixed source coordinates, never supplied buye
         "/internal/commerce/notification-recipient",
       );
       assert.equal(command.requireInternalAuth, true);
+      assert.equal(command.connectionName, undefined);
       assert.deepEqual(command.secureTransport, {
         required: true,
         allowInsecureLoopback: false,
@@ -98,6 +104,8 @@ test("recipient proof rejects wrong buyer, revision, channel and failed private 
   for (const drift of [
     { ownerId: "other" },
     { source: { ...source, orderRevision: 4 } },
+    { failed: true },
+    { acknowledged: false },
     { channel: "SMS" },
     { error: { private: "provider-secret" } },
   ]) {
@@ -116,6 +124,16 @@ test("recipient proof rejects wrong buyer, revision, channel and failed private 
       (error) => error.message === "ERR_DIGITAL_NOTIFICATION_UNCONFIRMED",
     );
   }
+});
+test("a receiver qualification withdrawn during its Profile read withholds recipient evidence", async t => {
+  fixture(t);
+  global.SERVICE.DefaultModuleService = { invokeModule: async () => {
+    const result = { ...request, contractVersion: 1, verified: true, recipientId: "contact",
+      recipientAddressReference: "canonical-contact" };
+    global.CONFIG.get = () => ({ notifications: { recipientResolution: { qualified: false } } });
+    return result;
+  } };
+  await assert.rejects(adapter.resolve(request), /ERR_DIGITAL_NOTIFICATION_UNCONFIRMED/);
 });
 test("unqualified recipient resolution cannot invoke transport", async (t) => {
   fixture(t);

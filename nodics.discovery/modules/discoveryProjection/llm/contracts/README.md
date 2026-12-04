@@ -21,8 +21,10 @@ indexing from an authoring process); remote operation bodies cannot select a
 service, method, model handle or target authority.
 
 The owner executes existing nSearch pipelines. No new provider, endpoint resolver,
-role inventory or fallback is introduced. Four fixed module-internal routes require
-service tokens, exact module admission and separate read/write/cleanup permission.
+role inventory or fallback is introduced. The binding descriptor and document search use the read permission. Saving and
+refreshing projections use the write permission. Exact-generation removal uses
+the cleanup permission. All five routes require a service token and exact module
+admission.
 Generated schema CRUD remains disabled despite enabling these explicit routers.
 The owner requires local module authority before resolving a model. Documents
 must match the authenticated tenant; executable values cannot cross transport.
@@ -96,8 +98,8 @@ writer revocation, missing acknowledgements and read-only original inspection.
 Native-provider acceptance is opt-in and was not executed for this source change.
 
 
-Internal routes declare their `moduleInternal` exposure default here with neutral
-`inheritUnknown: true` policy. Registration preserves nRouter's existing unknown
+Internal routes use the shared `moduleInternal` category. nRouter supplies
+its `inheritUnknown: true` default. Registration preserves nRouter's existing unknown
 category denial or common default; it never enables a service, grants permissions
 or qualifies a provider. Later explicit category overrides remain supported.
 See nRouter's capability-owned exposure contract and

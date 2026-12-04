@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module eWaste/test/fixtures/compatibility/eWasteImpactProfileData
+ * @description Preserves the historical Circa advisory environmental profile used to verify the neutral eWaste compatibility conversion.
+ * @owner eWaste
+ * @layer test
+ * @override Use the owner fixture and its original scope when changing this scenario.
+ */
 /** @module eWaste/data/core-v001/records/eWasteImpactProfileData @description Provides reusable non-certified e-waste impact profile records for nodics.waste. @layer data @owner eWaste */
 module.exports = {
     record0: {

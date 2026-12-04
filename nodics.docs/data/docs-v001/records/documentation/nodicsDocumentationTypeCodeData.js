@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Nodics framework documentation page and component types. */
+/**
+ * @module nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationTypeCodeData
+ * @owner nodics.docs
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Nodics framework documentation page and component types. */
 module.exports = {
   "record0": {
     "code": "nodicsDocumentationArticlePageType",

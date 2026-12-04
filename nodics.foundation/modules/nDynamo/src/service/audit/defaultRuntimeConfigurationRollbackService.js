@@ -20,6 +20,8 @@
  * release windows, external backup lookup, or stricter rollback policy while
  * preserving the control-plane contract.
  */
+const { readRuntimeGovernanceRecord, confirmRuntimeGovernanceSave } = require('../../utils/utils');
+
 module.exports = {
 
     /**
@@ -49,36 +51,23 @@ module.exports = {
      * @param {string} request.activationCode Activation audit log code.
      * @returns {Promise<Object>} Rollback response.
      */
-    rollbackActivation: function (request) {
-        return new Promise((resolve, reject) => {
-            this.resolveActivationLog(request).then(activationLog => {
-                this.resolveRollbackSnapshot(activationLog).then(snapshot => {
-                    this.restoreSnapshot(request, activationLog, snapshot).then(success => {
-                        this.recordRollbackAudit(request, activationLog, snapshot, 'SUCCESS').then(() => {
-                            resolve({
-                                code: 'SUC_SYS_00000',
-                                message: 'Runtime configuration rollback completed successfully',
-                                data: {
-                                    activationCode: activationLog.code,
-                                    configurationType: activationLog.configurationType,
-                                    configurationCode: activationLog.configurationCode,
-                                    moduleName: activationLog.moduleName,
-                                    result: success
-                                }
-                            });
-                        });
-                    }).catch(error => {
-                        this.recordRollbackAudit(request, activationLog, snapshot, 'FAILED', error).then(() => {
-                            reject(error);
-                        });
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    rollbackActivation: async function (request) {
+        const activationLog = await this.resolveActivationLog(request);
+        const snapshot = await this.resolveRollbackSnapshot(activationLog);
+        let result;
+        try {
+            result = await this.restoreSnapshot(request, activationLog, snapshot);
+        } catch (error) {
+            await this.recordRollbackAudit(request, activationLog, snapshot, 'FAILED', error);
+            throw error;
+        }
+        await this.recordRollbackAudit(request, activationLog, snapshot, 'SUCCESS');
+        return {
+            code: 'SUC_SYS_00000',
+            message: 'Runtime configuration rollback completed successfully',
+            data: { activationCode: activationLog.code, configurationType: activationLog.configurationType,
+                configurationCode: activationLog.configurationCode, moduleName: activationLog.moduleName, result }
+        };
     },
 
     /**
@@ -101,13 +90,8 @@ module.exports = {
                 reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Configuration activation log service is not available'));
                 return;
             }
-            auditLogService.get({
-                tenant: this.getRollbackTenant(request),
-                query: {
-                    code: activationCode
-                }
-            }).then(success => {
-                let activationLog = success.result && success.result.length > 0 ? success.result[0] : undefined;
+            readRuntimeGovernanceRecord(auditLogService, { tenant: this.getRollbackTenant(request), authData: request.authData },
+                activationCode).then(activationLog => {
                 if (!activationLog) {
                     reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Activation log not found for code: ' + activationCode));
                 } else {
@@ -195,12 +179,13 @@ module.exports = {
                 reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Schema configuration service is not available for rollback'));
                 return;
             }
-            let rollbackModel = this.prepareRollbackModel(snapshot, activationLog);
+            let rollbackModel = this.prepareRollbackModel(snapshot, activationLog, this.getRollbackTenant(request));
             schemaService.save({
                 tenant: this.getRollbackTenant(request),
                 authData: request.authData,
                 model: rollbackModel
             }).then(saveResult => {
+                confirmRuntimeGovernanceSave(saveResult, rollbackModel, this.getRollbackTenant(request));
                 return schemaService.handleSchemaUpdate(this.createActivationRequest(request, activationLog), [rollbackModel.code]).then(activationResult => {
                     resolve({
                         saveResult: saveResult,
@@ -228,12 +213,13 @@ module.exports = {
                 reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Router configuration service is not available for rollback'));
                 return;
             }
-            let rollbackModel = this.prepareRollbackModel(snapshot, activationLog);
+            let rollbackModel = this.prepareRollbackModel(snapshot, activationLog, this.getRollbackTenant(request));
             routerService.save({
                 tenant: this.getRollbackTenant(request),
                 authData: request.authData,
                 model: rollbackModel
             }).then(saveResult => {
+                confirmRuntimeGovernanceSave(saveResult, rollbackModel, this.getRollbackTenant(request));
                 return routerService.registerRoutersFromDatabase(this.createActivationRequest(request, activationLog)).then(activationResult => {
                     resolve({
                         saveResult: saveResult,
@@ -261,13 +247,14 @@ module.exports = {
                 reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Schema access policy service is not available for rollback'));
                 return;
             }
-            let rollbackModel = this.prepareRollbackModel(snapshot, activationLog);
+            let rollbackModel = this.prepareRollbackModel(snapshot, activationLog, this.getRollbackTenant(request));
             policyService.save({
                 tenant: this.getRollbackTenant(request),
                 authData: request.authData,
                 autData: request.autData,
                 model: rollbackModel
             }).then(saveResult => {
+                confirmRuntimeGovernanceSave(saveResult, rollbackModel, this.getRollbackTenant(request));
                 resolve({
                     saveResult: saveResult
                 });
@@ -284,7 +271,12 @@ module.exports = {
      * @param {Object} activationLog Activation log model.
      * @returns {Object} Rollback model.
      */
-    prepareRollbackModel: function (snapshot, activationLog) {
+    prepareRollbackModel: function (snapshot, activationLog, tenant) {
+        if (!activationLog.configurationCode || (snapshot.code !== undefined && snapshot.code !== activationLog.configurationCode) ||
+            (snapshot.moduleName !== undefined && snapshot.moduleName !== activationLog.moduleName) ||
+            (snapshot.tenant !== undefined && snapshot.tenant !== tenant)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Rollback snapshot does not belong to the original activation scope');
+        }
         let rollbackModel = Object.assign({}, snapshot);
         rollbackModel.code = rollbackModel.code || activationLog.configurationCode;
         rollbackModel.moduleName = rollbackModel.moduleName || activationLog.moduleName;

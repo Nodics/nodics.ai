@@ -13,36 +13,10 @@
  * @module nodics.foundation/modules/nSystem/src/service/event/defaultConfigurationChangeListenerService
  * @description Implements nSystem default configuration change listener service business behavior and extension logic.
  * @layer service
- * @owner nSystem
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
-
-    /**
-
-     * Processes configuration change event behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} callback Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    handleConfigurationChangeEvent: function (request, callback) {
-        try {
-            SERVICE.DefaultConfigurationService.handleConfigurationChangeEvent(request).then(success => {
-                callback(null, { code: 'SUC_EVNT_00000', message: success });
-            }).catch(error => {
-                callback(new CLASSES.EventError(error, 'Unable to handle configuration update handler', 'ERR_EVNT_00000'));
-            });
-        } catch (error) {
-            callback(new CLASSES.EventError(error, 'Unable to handle configuration update handler', 'ERR_EVNT_00000'));
-        }
-    },
 
     /**
      * Reloads a schema-owned runtime configuration record after a cluster event.
@@ -53,13 +27,13 @@ module.exports = {
      */
     handleRuntimeConfigurationChangedEvent: function (request, callback) {
         try {
-            SERVICE.DefaultConfigurationService.handleRuntimeConfigurationChangedEvent(request).then(success => {
-                callback(null, { code: 'SUC_EVNT_00000', message: success });
-            }).catch(error => {
-                callback(new CLASSES.EventError(error, 'Unable to handle runtime configuration update handler', 'ERR_EVNT_00000'));
+            return SERVICE.DefaultConfigurationService.handleRuntimeConfigurationChangedEvent(request).then(success => {
+                return callback(null, { code: 'SUC_EVNT_00000', message: success });
+            }, error => {
+                return callback(new CLASSES.EventError(error, 'Unable to handle runtime configuration update handler', 'ERR_EVNT_00000'));
             });
         } catch (error) {
-            callback(new CLASSES.EventError(error, 'Unable to handle runtime configuration update handler', 'ERR_EVNT_00000'));
+            return callback(new CLASSES.EventError(error, 'Unable to handle runtime configuration update handler', 'ERR_EVNT_00000'));
         }
     }
 };

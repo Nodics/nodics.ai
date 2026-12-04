@@ -11,7 +11,9 @@
 
 "use strict";
 
-/** @module wasteCore/data/backoffice/wasteCoreBackofficeCapabilityData @description Waste Axis capability and navigation metadata linked through active module registration. @layer data @owner wasteCore */
+/** @module wasteCore/data/backoffice/wasteCoreBackofficeCapabilityData @description Waste Axis capability and navigation metadata linked through active module registration. @layer data @owner wasteCore
+ * @override Extend the Waste capability provider for generic navigation. Accelerator-specific children attach through their own provider.
+ */
 module.exports = {
   capability: {
     capabilityId: "waste-management",

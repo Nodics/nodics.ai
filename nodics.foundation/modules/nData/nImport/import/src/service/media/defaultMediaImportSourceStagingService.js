@@ -21,6 +21,8 @@ const path = require('path');
  * @owner import
  * @override Later import definition services may call this staging primitive while preserving media storage authority and nImport execution authority.
  */
+const dataWorkspace = require('../../../../../dataCore/src/utils/utils');
+
 module.exports = {
 
     /** Initializes media import staging. */
@@ -48,6 +50,8 @@ module.exports = {
             mediaCode: mediaCode,
             validationOnly: request.validationOnly === true || request.options && request.options.validateOnly === true
         });
+        if (mediaSource?.mediaCode !== mediaCode)
+            throw new CLASSES.DataImportError('ERR_IMP_00008', 'Media source identity could not be confirmed');
         this.validateReadableSource(mediaSource);
         let rootPath = this.resolveRootPath(request);
         let dataPath = path.join(rootPath, 'data');
@@ -55,11 +59,34 @@ module.exports = {
         let errorPath = path.join(rootPath, 'error');
         let targetFileName = this.resolveTargetFileName(mediaSource, request);
         let targetPath = path.join(dataPath, targetFileName);
-        await fse.ensureDir(dataPath);
-        await fse.ensureDir(successPath);
-        await fse.ensureDir(errorPath);
-        await fse.copy(mediaSource.source.absolutePath, targetPath, { overwrite: true, errorOnExist: false });
-        this.verifyChecksum(targetPath, mediaSource);
+        try {
+            if (request.outputPath?.rootPath) {
+                await fse.ensureDir(rootPath);
+            } else {
+                const parent = path.resolve(NODICS.getServerPath(), dataWorkspace.dataDirectoryName());
+                await fse.ensureDir(parent);
+                const importRoot = await dataWorkspace.ensureImportSubdirectory(parent, 'import');
+                const mediaRoot = await dataWorkspace.ensureImportSubdirectory(importRoot, 'media');
+                await dataWorkspace.ensureImportSubdirectory(mediaRoot, path.basename(rootPath));
+            }
+            for (const name of ['data', 'success', 'error']) await dataWorkspace.ensureImportSubdirectory(rootPath, name);
+        } catch {
+            throw new CLASSES.DataImportError('ERR_IMP_00008', 'Media import staging directory is unavailable');
+        }
+        const pending = await fs.promises.mkdtemp(path.join(dataPath, '.staging-'));
+        const candidate = path.join(pending, 'source');
+        try {
+            await fs.promises.copyFile(mediaSource.source.absolutePath, candidate, fs.constants.COPYFILE_EXCL);
+            const digest = await this.verifyChecksum(candidate, mediaSource);
+            try {
+                await SERVICE.DefaultFileHandlerService.moveExclusive(candidate, targetPath);
+            } catch (error) {
+                if (error.code !== 'EEXIST') throw error;
+                const stat = await fs.promises.lstat(targetPath);
+                if (!stat.isFile() || await this.verifyChecksum(targetPath, mediaSource) !== digest)
+                    throw new CLASSES.DataImportError('ERR_IMP_00008', 'Selected import bytes differ from the existing run');
+            }
+        } finally { await fs.promises.rm(pending, { recursive: true, force: true }); }
         return {
             inputPath: {
                 rootPath: rootPath,
@@ -93,8 +120,10 @@ module.exports = {
         if (request.outputPath && request.outputPath.rootPath) {
             return path.resolve(request.outputPath.rootPath);
         }
-        let runId = request.importRun && request.importRun.runId || request.runId || this.uuid();
-        let basePath = NODICS.getServerPath() + '/' + (CONFIG.get('data').dataDirName || 'temp') + '/import/media';
+        let runId = request.importRun?.runId ?? request.runId ?? this.uuid();
+        if (!dataWorkspace.isImportRunDirectoryName(runId))
+            throw new CLASSES.DataImportError('ERR_IMP_00008', 'Invalid Media import run identity');
+        let basePath = path.resolve(NODICS.getServerPath(), dataWorkspace.dataDirectoryName(), 'import', 'media');
         return path.resolve(basePath, runId);
     },
 
@@ -108,7 +137,10 @@ module.exports = {
         } else if (!path.extname(fileName) && mediaSource.extension) {
             fileName += extension;
         }
-        return fileName.replace(/[^a-zA-Z0-9._-]/g, '-');
+        const normalized = fileName.replace(/[^a-zA-Z0-9._-]/g, '-');
+        if (!normalized || normalized === '.' || normalized === '..')
+            throw new CLASSES.DataImportError('ERR_IMP_00008', 'Invalid Media import filename');
+        return normalized;
     },
 
     /** Validates backend-only readable source descriptor. */
@@ -125,15 +157,16 @@ module.exports = {
         return true;
     },
 
-    /** Verifies checksum when the media record provides one. */
-    verifyChecksum: function (targetPath, mediaSource) {
-        if (!mediaSource.checksum) return true;
-        let algorithm = mediaSource.checksumAlgorithm || 'sha256';
-        let hash = crypto.createHash(algorithm).update(fs.readFileSync(targetPath)).digest('hex');
-        if (hash !== mediaSource.checksum) {
-            throw new CLASSES.DataImportError('ERR_IMP_00008', 'Media import source checksum validation failed');
-        }
-        return true;
+    /** Verifies the staged snapshot and returns its content identity for idempotent retries. */
+    verifyChecksum: async function (targetPath, mediaSource) {
+        const hash = crypto.createHash(mediaSource.checksumAlgorithm || 'sha256');
+        let size = 0;
+        for await (const chunk of fs.createReadStream(targetPath)) { hash.update(chunk); size += chunk.length; }
+        const digest = hash.digest('hex');
+        if ((mediaSource.checksum && digest !== mediaSource.checksum) ||
+            (mediaSource.sizeBytes !== undefined && mediaSource.sizeBytes !== size))
+            throw new CLASSES.DataImportError('ERR_IMP_00008', 'Media import source integrity validation failed');
+        return digest;
     },
 
     /** Returns a safe diagnostic projection. */

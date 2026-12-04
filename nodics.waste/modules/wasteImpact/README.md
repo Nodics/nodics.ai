@@ -25,6 +25,21 @@ calculation provenance with issuance/public claims explicitly disallowed.
 The separate `wasteCarbon` owner requires independently qualified issuance
 and allocation evidence; accepting an impact assessment cannot create holdings.
 
+## Impact error responses by receiver
+
+The active module index determines which HTTP response accompanies an impact error. A receiver with Waste Core and Submission can reject an insufficient environmental assessment using the shared input error. Waste Impact contributes its provider-specific catalogue when the receiver selects that capability. Both compositions preserve the same error identifiers.
+
+| Error identifier after `ERR_WASTE_IMPACT_` | Waste Core | With Waste Impact |
+| --- | ---: | ---: |
+| `CONFIGURATION_INVALID` | 400 | 422 |
+| `INPUT_INVALID` | 400 | 422 |
+| `PROVIDER_UNAVAILABLE` | 503 | 503 |
+| `PROVIDER_TIMEOUT` | 400 | 504 |
+| `PROVIDER_FAILED` | 400 | 502 |
+| `PROVIDER_RESULT_INVALID` | 400 | 502 |
+
+Callers can use the error identifier across compositions. Native Waste selects both modules and returns the Waste Impact mappings.
+
 Run `npm --prefix nodics.waste test` from the framework root, including the
 provider contract tests. These are local contract checks, not external-provider
 or live-runtime qualification.
@@ -46,3 +61,10 @@ The generic dispatcher preserves these scalars; domain providers own their formu
 
 Unreleased documentation is consolidated in docs-v001 with latest content,
 stable identities and current hashes. It remains STAGED; source checks do not publish it.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteImpact.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

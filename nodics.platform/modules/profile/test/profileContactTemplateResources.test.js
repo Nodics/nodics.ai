@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module profile/test/profileContactTemplateResources @description Deferred Contact-specific layered EMAIL/SMS resource rendering fixtures; no transport or sender. @owner profile @layer test */
+/**
+ * @module profile/test/profileContactTemplateResources
+ * @description Deferred Contact-specific layered EMAIL/SMS resource rendering fixtures; no transport or
+ *   sender.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

@@ -11,6 +11,7 @@
 
 'use strict';
 const crypto = require('node:crypto');
+const ownerDefaults = require('../../config/properties').copilot.conversation;
 // Content exists only while its submit request is executing, never in shared replay storage.
 const deliveries = new WeakMap();
 
@@ -160,7 +161,7 @@ module.exports = {
     /** Saves conversation-owned records through the selected generated service with trusted tenant and actor context. */
     save: async function (name, request, model, creating = false) {
         const fenced =
-            CONFIG.get('copilot')?.conversation?.writerFence?.enabled === true;
+            CONFIG.get('copilot', request.tenant)?.conversation?.writerFence?.enabled === true;
         if (fenced && !SERVICE.DefaultCopilotConversationWriterService?.save)
             throw this.error(
                 'COPILOT_PERSISTENCE_UNCONFIRMED',
@@ -226,13 +227,13 @@ module.exports = {
         return visible;
     },
     /** Reads a bounded set of records through the generated service and normalizes its response envelope. */
-    find: async function (name, request, query, limit) {
+    find: async function (name, request, query, limit, sort) {
         const response = await SERVICE[name].get({
             tenant: request.tenant,
             authData: request.authData,
             query: query,
             options: { skipItemCache: true },
-            searchOptions: { pageSize: limit || 100, pageNumber: 1 },
+            searchOptions: { pageSize: limit || 100, pageNumber: 1, ...(sort ? { sort } : {}) },
         });
         if (
             !response ||
@@ -618,20 +619,19 @@ module.exports = {
                 'COPILOT_TURN_NOT_FOUND',
                 'Copilot turn was not found',
             );
-        const events =
-            mode === 'VOLATILE_LOCAL'
-                ? this.state.events.get(turn.turnCode) || []
-                : await this.find(
-                      'DefaultCopilotEventService',
-                      request,
-                      {
-                          turnCode: turn.turnCode,
-                          conversationCode: turn.conversationCode,
-                          ...identity,
-                      },
-                      Number(configuration.replayEventLimit || 500),
-                  );
-        const sequence = events.length + 1;
+        const local = mode === 'VOLATILE_LOCAL';
+        const events = local ? this.state.events.get(turn.turnCode) || [] : await this.find(
+            'DefaultCopilotEventService', request,
+            { turnCode: turn.turnCode, conversationCode: turn.conversationCode, ...identity },
+            1, { sequence: -1 },
+        );
+        const previous = events.at(-1);
+        if (previous && (!this.matchesIdentity(previous, identity) || previous.conversationCode !== turn.conversationCode ||
+            previous.turnCode !== turn.turnCode || !Number.isSafeInteger(previous.sequence) ||
+            previous.sequence < 1 || previous.sequence >= Number.MAX_SAFE_INTEGER)) {
+            throw this.error('COPILOT_PERSISTENCE_UNCONFIRMED', 'Last turn event could not be verified');
+        }
+        const sequence = previous ? previous.sequence + 1 : 1;
         const event = {
             code: turn.turnCode + '-' + sequence,
             ...identity,
@@ -864,18 +864,20 @@ module.exports = {
             configuration,
         );
         const query = request.query || {};
-        const afterSequence = Math.max(0, Number(query.afterSequence || 0)),
-            limit = Math.min(
-                Number(configuration.replayEventLimit || 500),
-                Math.max(1, Number(query.limit || 100)),
-            );
+        const maximum = Number(configuration.replayEventLimit ?? ownerDefaults.replayEventLimit);
+        const afterSequence = Number(query.afterSequence ?? 0);
+        const pageSize = Number(query.limit ?? 100);
+        if (!Number.isSafeInteger(maximum) || maximum < 1 || !Number.isSafeInteger(afterSequence) ||
+            afterSequence < 0 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
+            throw this.error('COPILOT_REPLAY_LIMIT_INVALID', 'Turn event replay requires a valid sequence and page size');
+        }
+        const limit = Math.min(maximum, pageSize);
         const events = this.isVolatile(configuration)
             ? this.state.events.get(turnCode) || []
             : await this.find(
-                  'DefaultCopilotEventService',
-                  request,
-                  { turnCode: turnCode, conversationCode, ...identity },
-                  configuration.replayEventLimit || 500,
+                  'DefaultCopilotEventService', request,
+                  { turnCode, conversationCode, ...identity, sequence: { $gt: afterSequence } },
+                  limit, { sequence: 1 },
               );
         if (JSON.stringify(this.identity(request)) !== JSON.stringify(identity))
             throw this.error(
@@ -935,7 +937,7 @@ module.exports = {
                 conversationCode,
                 turn.code,
                 Object.assign({}, request, {
-                    query: { limit: configuration.replayEventLimit || 500 },
+                    query: { limit: configuration.replayEventLimit ?? ownerDefaults.replayEventLimit },
                 }),
                 configuration,
             );

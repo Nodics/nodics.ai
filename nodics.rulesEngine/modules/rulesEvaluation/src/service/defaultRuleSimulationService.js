@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module rulesEvaluation/src/service/defaultRuleSimulationService @description Runs the same evaluator used at runtime and returns bounded explainable simulation evidence without side effects. @layer service @owner rulesEvaluation */
+/**
+ * @module rulesEvaluation/src/service/defaultRuleSimulationService
+ * @description Runs the same evaluator used at runtime and returns bounded explainable simulation evidence without side effects.
+ * @layer service
+ * @owner rulesEvaluation
+ * @override A later active module can extend DefaultRuleSimulationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements evaluateService as an overrideable service operation. */
     evaluateService: function () {

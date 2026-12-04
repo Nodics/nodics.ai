@@ -10,6 +10,8 @@
  */
 'use strict';
 
+const settings = require('./defaultCopilotKnowledgeSettingsService');
+
 /** @module copilotKnowledge/src/service/defaultCopilotKnowledgeRetrievalService @description Executes Discovery retrieval only within a freshly policy-derived source scope, revalidates every result, and returns allowlisted cited evidence. @layer service @owner copilotKnowledge @override Projects may customize ranking or query profiles while preserving pre-query scope and post-query authorization. */
 module.exports = {
     /** Resolves loader-visible runtime dependencies while allowing focused test overrides. @param {Object} overrides Dependency overrides. @returns {Object} Dependencies. */
@@ -27,20 +29,28 @@ module.exports = {
     /** Validates and bounds one retrieval request. @param {Object} request Request. @param {Object} configuration Retrieval configuration. @returns {Object} Normalized input. */
     normalizeRequest: function (request, configuration) {
         const query = String((request || {}).query || '').trim();
-        const maximumCharacters = Number((configuration || {}).maximumQueryCharacters || 2000);
+        const maximumCharacters = settings.current().bound('retrieval', 'maximumQueryCharacters', configuration);
         if (!query || query.length > maximumCharacters || !(request && request.indexTenant)) throw new Error('COPILOT_KNOWLEDGE_QUERY_INVALID');
-        const requestedSize = Number(request.size || configuration.defaultSize || 10);
-        if (!Number.isInteger(requestedSize) || requestedSize < 1) throw new Error('COPILOT_KNOWLEDGE_QUERY_SIZE_INVALID');
-        return { query: query, size: Math.min(requestedSize, Number(configuration.maximumSize || 20)), indexTenant: String(request.indexTenant) };
+        return { query, size: this.resultSize(request.size, configuration), indexTenant: String(request.indexTenant) };
+    },
+    /** Applies the same limit to each query and to the final merged evidence. */
+    resultSize: function (size, configuration) {
+        const requestSize = size === undefined ? settings.current().bound('retrieval', 'defaultSize', configuration) : size;
+        const maximum = settings.current().bound('retrieval', 'maximumSize', configuration);
+        try {
+            return Math.min(settings.current().integer(requestSize), maximum);
+        } catch {
+            throw new Error('COPILOT_KNOWLEDGE_QUERY_SIZE_INVALID');
+        }
     },
     /** Builds provider-neutral Discovery filters from the policy-produced scope. @param {Object} input Normalized input. @param {Object} scope Authorized scope. @param {Object} configuration Retrieval configuration. @returns {Object} Search request. */
     buildSearchRequest: function (input, scope, configuration) {
         return {
-            mode: String(configuration.mode || 'LEXICAL').toUpperCase(), text: input.query,
+            mode: settings.current().text('retrieval', 'mode', configuration).toUpperCase(), text: input.query,
             fields: (configuration.fields || []).slice(), size: input.size,
             filters: {
                 ownerType: 'COPILOT_KNOWLEDGE',
-                indexConfigurationCode: configuration.indexConfigurationCode || 'copilotKnowledge',
+                indexConfigurationCode: settings.current().text('retrieval', 'indexConfigurationCode', configuration),
                 'payload.sourceCode.keyword': scope.sourceCodes.slice(),
                 'payload.sourcePolicyDigest.keyword': scope.sourcePolicyDigests.slice(),
                 'payload.classification.keyword': scope.classifications.slice(),
@@ -65,7 +75,7 @@ module.exports = {
     /** Maps one authorized result to the evidence allowlist. @param {Object} record Discovery record. @param {Object} configuration Retrieval configuration. @param {Object} source Current authorized source. @returns {Object} Evidence candidate. */
     toEvidence: function (record, configuration, source) {
         const payload = this.payload(record);
-        const maximum = Number(configuration.maximumExcerptCharacters || 4000);
+        const maximum = settings.current().bound('retrieval', 'maximumExcerptCharacters', configuration);
         return {
             id: payload.code,
             title: payload.title,
@@ -95,7 +105,7 @@ module.exports = {
         if (published.length) {
             if (!dependencies.publishedSourceProviderService) throw new Error('COPILOT_PUBLISHED_CONTENT_PROVIDER_REQUIRED');
             await dependencies.publishedSourceProviderService.assertCurrent(published);
-            request.assertCurrent?.();
+            await request.assertCurrent?.();
         }
         let generations;
         if (request.publicationEnabled === true) {
@@ -112,13 +122,13 @@ module.exports = {
         });
         if (published.length) await dependencies.publishedSourceProviderService.assertCurrent(published);
         const freshGenerations = generations ? await dependencies.publicationService.active(request, sources) : null;
-        request.assertCurrent?.();
+        await request.assertCurrent?.();
         const allowed = records.filter(record => {
             const payload = this.payload(record);
             if (generations && (!generations.has(payload.sourceCode) || payload.publicationOwner !== payload.sourceCode || payload.publicationGeneration !== generations.get(payload.sourceCode) || payload.publicationGeneration !== freshGenerations.get(payload.sourceCode))) return false;
             return this.resultAllowed(record, request.registry, request.securityContext, request.policyConfiguration || {}, dependencies.policyService);
         }).slice(0, input.size);
-        const context = dependencies.knowledgeService.buildContext(allowed.map(record => this.toEvidence(record, configuration, request.registry.sources.find(source => source.code === this.payload(record).sourceCode))), { maximumEvidenceItems: input.size });
+        const context = dependencies.knowledgeService.buildContext(allowed.map(record => this.toEvidence(record, configuration, request.registry.sources.find(source => source.code === this.payload(record).sourceCode))), { maximumEvidenceItems: input.size, tenant: request.securityContext?.tenant ?? input.indexTenant });
         return dependencies.policyService.deepFreeze(Object.assign({ queryScope: scope, insufficientEvidence: context.evidence.length === 0 }, context));
     }
 };

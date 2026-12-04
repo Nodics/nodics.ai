@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module smtpCommsProvider/test/localSmtpCapture @description Isolated artificial protocol/privacy fixtures, not installed onboarding qualification. @owner smtpCommsProvider @layer test */
+/**
+ * @module smtpCommsProvider/test/localSmtpCapture
+ * @description Isolated artificial protocol/privacy fixtures, not installed onboarding qualification.
+ * @layer test
+ * @owner smtpCommsProvider
+ * @override Extend the smtpCommsProvider test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");

@@ -11,11 +11,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const propertyAudit = require('./defaultDesignPrincipleAuditService');
 
 /**
  * @module nTooling/service/quality/defaultStructureComplianceQualityService
  * @description Audits Nodics module, project, environment, server, and node structure against the canonical structure matrix without mutating source files.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may replace or wrap audit rules through the standard service merge path while keeping report-only and fail-on-gap modes explicit.
  */
@@ -327,12 +328,19 @@ module.exports = exportedService = {
     }
 },
 
+    /** Finds authored source while excluding the standard generated output directories. */
+    hasAuthoredSource: function (directory) {
+        if (!fs.existsSync(directory)) return false;
+        return fs.readdirSync(directory, { withFileTypes: true }).some(entry => !['gen', 'generated'].includes(entry.name) &&
+            (entry.isFile() || entry.isDirectory() && this.hasAuthoredSource(path.join(directory, entry.name))));
+    },
+
     /** Implements validateOwnershipAlignment as an overrideable service operation. */
     validateOwnershipAlignment: function (report, moduleObject) {
     const nodics = moduleObject.packageJson.nodics || {};
     const owns = new Set(Array.isArray(nodics.owns) ? nodics.owns : []);
     Object.keys(sourceDirectoryToOwns).forEach(relativeDirectory => {
-        if ((this.exists || exportedService.exists).call(this, moduleObject.path, relativeDirectory) && !owns.has(sourceDirectoryToOwns[relativeDirectory])) {
+        if ((this.hasAuthoredSource || exportedService.hasAuthoredSource).call(this, path.join(moduleObject.path, relativeDirectory)) && !owns.has(sourceDirectoryToOwns[relativeDirectory])) {
             (this.createFinding || exportedService.createFinding).call(this, report, 'warning', moduleObject, 'owns-missing-source',
                 '`' + relativeDirectory + '` exists but `nodics.owns` does not include `' +
                 sourceDirectoryToOwns[relativeDirectory] + '`.');
@@ -503,14 +511,14 @@ module.exports = exportedService = {
     if (!fs.existsSync(propertiesPath)) {
         return;
     }
-    const source = fs.readFileSync(propertiesPath, 'utf8');
-    if (!/\bactiveModules\s*:/.test(source)) {
-        return;
-    }
+    let activation;
+    try { activation = propertyAudit.readPropertySource(propertiesPath, report.rootDir).activeModules; }
+    catch (_) { return; } // Purity reports unresolved executable contributions separately.
+    if (!activation || !Object.keys(activation).some(key => key !== 'compositions')) return;
     const kind = (moduleObject.packageJson.nodics || {}).kind;
     if (kind !== 'server') {
         (this.createFinding || exportedService.createFinding).call(this, report, 'warning', moduleObject, 'active-modules-outside-server',
-            '`activeModules` should normally belong to server `config/properties.js`.');
+            '`activeModules` activation should belong to server configuration; inert compositions may be contributed by their owners.');
     }
 },
 
@@ -527,28 +535,10 @@ module.exports = exportedService = {
     if (!fs.existsSync(propertiesPath)) {
         return;
     }
-    if ((this.isTopologyModule || exportedService.isTopologyModule).call(this, moduleObject)) {
-        return;
-    }
-    const activeSource = (this.stripJavaScriptComments || exportedService.stripJavaScriptComments).call(this, fs.readFileSync(propertiesPath, 'utf8'));
-    const allowedThinDefaultRequire = /^\s*module\.exports\s*=\s*require\(["']\.\.\/src\/utils\/default[A-Za-z0-9_]+Properties["']\)\s*;?\s*$/;
-    const normalizedSource = activeSource.trim();
-    if (allowedThinDefaultRequire.test(normalizedSource)) {
-        return;
-    }
-    const executablePatterns = [
-        { pattern: /\bfunction\b/, label: 'function declarations' },
-        { pattern: /=>/, label: 'arrow functions' },
-        { pattern: /\bnew\s+(Map|Set|Date|Promise)\b/, label: 'runtime constructors' },
-        { pattern: /\.(map|reduce|filter|forEach|sort|flatMap)\s*\(/, label: 'collection transformation logic' },
-        { pattern: /\brequire\s*\(/, label: 'runtime imports' },
-        { pattern: /\bimport\s*\(/, label: 'dynamic imports' }
-    ];
-    const match = executablePatterns.find(entry => entry.pattern.test(activeSource));
-    if (match) {
+    try { propertyAudit.readPropertySource(propertiesPath, report.rootDir); }
+    catch (_) {
         (this.createFinding || exportedService.createFinding).call(this, report, 'warning', moduleObject, 'properties-executable-logic',
-            '`config/properties.js` must remain a thin configuration contribution. Move ' +
-            match.label + ' to module-owned source utilities or services.');
+            '`config/properties.js` must contain declarative data and bounded local data references; composition algorithms belong to existing owners.');
     }
 },
 

@@ -13,7 +13,7 @@
  * @module nodics.location/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for nodics.location.
  * @layer config
- * @owner generated
+ * @owner nodics.location
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

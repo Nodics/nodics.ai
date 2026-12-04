@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
+const settings = require('./defaultWcmsExperienceSettingsService');
 const crypto = require('node:crypto');
 const _ = require('lodash');
 const vocabulary = require('../utils/enums');
@@ -37,9 +38,11 @@ module.exports = {
         const scope = await access.scope(scoped, 'cms.backoffice.view');
         const saved = (await SERVICE.DefaultCmsDesignerReadService.getDraft(scoped)).result;
         if (!saved.editable) this.fail();
+        const owner = settings.current(), config = owner.config(request.tenant);
+        const conflict = 'ERR_WCMS_EXPERIENCE_AUTHORING_CONFLICT';
         const roots = saved.draft.sections.flatMap(section => section.components);
         const all = await access.records('DefaultCmsExperiencePlacementService', scoped, { site: scope.siteCode, active: true });
-        if (all.length > (CONFIG.get('wcmsExperience')?.stagedPreview?.maximumPlacements || 100) ||
+        if (all.length > owner.bound(config.stagedPreview, 'maximumPlacements', conflict) ||
             new Set(all.map(row => row.code)).size !== all.length) this.fail();
         for (const row of all) if (row.authoringScope && !access.matches(row, scope, 'DefaultCmsExperiencePlacementService')) access.deny();
         const rows = all.filter(row => roots.some(component => component.code === row.component));
@@ -49,7 +52,8 @@ module.exports = {
             return _.pick(row, ['code','site','pageType','slot','targetType','targetCode','component','rendererKey','contractVersion','priority','locale','channel','revision','authoringScope']);
         };
         const placements = rows.map(project), competingPlacements = all.map(project);
-        const targets = [{ targetType: 'DEFAULT', targetCode: '*', label: 'Default fallback' }];
+        const targets = [{ targetType: owner.text(config.resolver, 'fallbackTargetType', conflict),
+            targetCode: owner.text(config.resolver, 'fallbackTargetCode', conflict), label: 'Default fallback' }];
         for (const row of all) if (!targets.some(item => item.targetType === row.targetType && item.targetCode === row.targetCode))
             targets.push({ targetType: row.targetType, targetCode: row.targetCode, label: row.targetType + ' · ' + row.targetCode });
         const security = SERVICE.DefaultSecuredRequestPipelineService;
@@ -59,7 +63,7 @@ module.exports = {
             pageSourceVersion: saved.sourceVersion, pageName: saved.draft.page.name, route: saved.draft.route,
             pageTypes: Object.values(vocabulary.WcmsExperiencePageType.definition), slots: Object.values(vocabulary.WcmsExperienceSlot.definition),
             targets, components: roots.map(row => ({ code: row.code, label: row.properties?.title || row.code })),
-            placements, competingPlacements, canEdit, maximumAbsolutePriority: CONFIG.get('wcmsExperience').authoring.maximumAbsolutePriority, presentation: { targetHelp: 'Select a configured target for this website. Product and collection identities remain owned by their business modules.' } };
+            placements, competingPlacements, canEdit, maximumAbsolutePriority: owner.bound(config.authoring, 'maximumAbsolutePriority', conflict, 0), presentation: { targetHelp: 'Select a configured target for this website. Product and collection identities remain owned by their business modules.' } };
     },
     /** Saves one inspected placement once. A changed page or competing placement requires a fresh review. */
     save: async function (request) {

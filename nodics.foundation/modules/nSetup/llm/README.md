@@ -47,6 +47,8 @@ For non-trivial work, start with:
 1. root `README.md`;
 2. root `AGENTS.md`;
 3. the root-to-leaf module `README.md`/`AGENTS.md` chain;
-4. `modules/nSetup/llm/ai-enablement-index.md`;
+4. `nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`;
 5. the relevant contract, standard, playbook, template, example, or memory for
    the actual change.
+
+In the AI manifest, shared guidance, bridge templates and exclusions resolve from the Framework repository root. Module documentation and generated-context directories resolve from each owning module.

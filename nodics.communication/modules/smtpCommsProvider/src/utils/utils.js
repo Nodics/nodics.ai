@@ -12,7 +12,7 @@
 /**
  * @module smtpCommsProvider/utils/utils
  * @description Declares the module's utility extension registry without adding defaults.
- * @layer utils
+ * @layer module
  * @owner smtpCommsProvider
  * @override Later layers may contribute values through the standard module merge.
  */

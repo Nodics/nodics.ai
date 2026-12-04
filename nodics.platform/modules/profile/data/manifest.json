@@ -29,7 +29,7 @@
     "transferNotificationPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Transfer notification source permission",
       "description": "Private source permission definition only; no runtime grants or delivery activation.",
       "owningDomain": "profile",
@@ -46,8 +46,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/profileTransferNotificationPermissionHeader.js": "1ff20289e6bec6cf6698d0b56fedb2d5885aac51f4e58f3d66e919e68576ae61",
-        "init-v001/records/identity/profileTransferNotificationPermissionData.js": "05e66063065494126dffaa87704faf8c4a0a7e8e04deaed6200dff008313c01d"
+        "init-v001/headers/identity/profileTransferNotificationPermissionHeader.js": "028b12e01397f294e9d210fa17abb4a0e9bcd8de0c9feeac61aadf97bdd66cdf",
+        "init-v001/records/identity/profileTransferNotificationPermissionData.js": "95481a72c9b41487ae22d37a82b794855e5b8ac543e17c35c884d5108848667d"
       }
     },
     "permissionCatalogue": {
@@ -932,7 +932,7 @@
     "sample-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "description": "Profile and Identity sample data",
       "owningDomain": "profile",
       "lifecycle": "REFERENCE",
@@ -948,20 +948,18 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "DELETE_EXPLICIT",
       "files": {
-        "sample-v001/tenant/records/defaultTenantCsvData.csv": "4163a0b8cf26bf8804b8761852e8b0a75843cc85e7002b7fe78bdb96c85edfcb",
+        "sample-v001/tenant/records/defaultTenantCsvData.csv": "126b1d3f061002d0a22099a8bfcbd465a22b225b0d9534c5b7043b0a40f33893",
         "sample-v001/tenant/records/defaultTenantExcelData.xlsx": "cf4f3d7f7e1b94c5ccbfeab90bf99594bbd2cc57afdf830ccca4d31af2c2f95d",
-        "sample-v001/tenant/records/defaultTenantLegacyExcelData.xls": "9ceaf1edfc803e913b84e66c8ce978155cff8d0ebbf39790983dfe96729f9975",
         "sample-v001/tenant/headers/tenantCsvDataHeader.js": "afd7ec616e409db0256f72071b35366d4635ddcb94169105cd45c1c70b4d130e",
         "sample-v001/tenant/headers/tenantExcelDataHeader.js": "f48e2404339a641adbd6756d2e45a72935f209f620ac1166afb4c7a5255acb4c",
-        "sample-v001/tenant/headers/tenantLegacyExcelDataHeader.js": "2f732e445d9b35743698ea092e2436d1844e6cd0db22a840fe6507c693b3ec57",
-        "sample-v001/tenant/README.md": "34781a5e35fb0b16eed6a9377972d345fa44dccc75b619cc4794cf3e045e879e"
+        "sample-v001/tenant/README.md": "08df48508448a6cda952655569a34557ceb389a6531b9dc252d174cb01fdf514"
       },
       "sourceRoot": "sample-v001"
     },
     "employeeApplicationReview": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Employee Application Review",
       "description": "Profile-owned immutable employee application review contribution",
       "owningDomain": "profile",
@@ -977,7 +975,7 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v001/records/process/profileEmployeeApplicationReviewDefinitionData.js": "f33c2ee739e100dfa897a3e2d64ec34d6bd97ee854eebc4edacefd70069e716d"
+        "init-v001/records/process/profileEmployeeApplicationReviewDefinitionData.js": "f893cb83bcc7dfbce4b53b3b4048a0be31d17904f939588102a88438bb3f9852"
       },
       "sourceRoot": "init-v001"
     },
@@ -985,7 +983,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "profile",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -1007,28 +1005,28 @@
       "pages": 3,
       "components": 3,
       "routes": 3,
-      "releaseChecksum": "613315f801b49a1831d355c33ccd312c2524cc8927aa3f67bd2d07841d871f71",
+      "releaseChecksum": "83a30820defffd9a14517043ca6ce6875e8f3ded155334705fb345c70c1112b2",
       "generatedHashes": {
         "docs-v001/assets/documentation/files/images/authentication-flow.jpg": "c3589b67dcdfbef11b44a85df5589988c873021909e38954b479470e25954032",
         "docs-v001/assets/documentation/files/images/authorization-flow.jpg": "5748f710a8dca2fcb2d23b0197cd656d0b54df87896786c7708ebdc8c8f1bd5d",
-        "docs-v001/assets/documentation/profileDocumentationAssetManifest.js": "24a48cf4bd080c2931216038b1018dc0abc2cf9da464b840cc507451eece41f0",
-        "docs-v001/headers/100_profileDocumentationRelease003ContentPackHeader.js": "585c4946fa55f23fffd3047921e71e26028b71887aa0ddbb85c6a4ed0233c53e",
-        "docs-v001/headers/110_profileNotificationRecipientsDocumentationContentPackHeader.js": "920d79dcb6064fbbd7142c02e8e15b430fe53da1448a0ac823359d9c80d9ce1b",
-        "docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js": "9aa79e0e93202c17ed8dfca5101dae5f21bef47e0dd0c41acdb1f693f0c6f069",
-        "docs-v001/records/documentation/profileDocumentationMediaData.js": "333fe847dd5ed0e7f2c715f0893f2dd88074d1abfae5a1c4d6075ae922c43007",
-        "docs-v001/records/documentation/profileDocumentationNodeData.js": "d39fa8125fbfbffa76572ddddab7fbca7f59512188bd748b8783212603409365",
-        "docs-v001/records/documentation/profileDocumentationPageData.js": "c2369d7d0fe06006e2f11bffe4b1113234e392c82672570f4131cd52ddc369d3",
-        "docs-v001/records/documentation/profileDocumentationRelease003PageMetadataData.js": "a348d098010e66230b642368bb46af36a8d461cc741aafe3a159ed412295acb1",
-        "docs-v001/records/documentation/profileDocumentationRelease003PublicationStateData.js": "2a15ea71cd71f6bc9089bd71a187111a864153a1871781c4bc82f0a41c10719f",
-        "docs-v001/records/documentation/profileDocumentationRouteData.js": "05ce11c19403fe4d038e8d10249b2ea0077b5a382453eb2c390e81ddce389fbb",
-        "docs-v001/records/documentation/profileDocumentationSearchMetadataData.js": "7877d10a200e571de32357aa960ec35c1050679827d9b1d9994e933824d353a8",
-        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationComponentData.js": "f3a2b73f4dfca9c73cfe8e9423add20351944211f4cdeb14140793b1326b2f75",
-        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationNodeData.js": "2fe16afa868624c75faedecc8d650943a6e2b3e59fc3814fb9b1fec66b93ea66",
-        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationPageData.js": "dfd7930c3c80196571290456367e7ad3790e22dad7850dcc084f858e5c575f1e",
-        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationPageMetadataData.js": "3b7079ab67366fbab65191b822c6da7e03b55916f80f5a145b22fca2f09e2639",
-        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationPublicationStateData.js": "98887fb95663fc9338bb0b90fbb0b7260562c47a83c0eb2af29e0de7b9b595d6",
-        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationRouteData.js": "9073caa98020477e71fb450b8fddbf26fdbb7f5adf2cd956e428eef2e0a4696f",
-        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationSearchMetadataData.js": "2821e5ca9b724ed0d14f20d7fd678f9e78e685958eab27082173a8826d3a3c20"
+        "docs-v001/assets/documentation/profileDocumentationAssetManifest.js": "733550f3cb97eb7328d66cc7308fcb7544701997c572d0ab284c54c23a8b1918",
+        "docs-v001/headers/100_profileDocumentationRelease003ContentPackHeader.js": "27b43621a88956d1dc2e185fab5c2738a00d8de22a3d66da8ac185bb8ca05149",
+        "docs-v001/headers/110_profileNotificationRecipientsDocumentationContentPackHeader.js": "b23f1e60fd6b18058d149523acdd55324427b4831711cce2942c35e8faa347c8",
+        "docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js": "e5c06db2bb1c9cc1a0966644a134a5c01d8b95dbfc79b21764f2727f5e2b56a8",
+        "docs-v001/records/documentation/profileDocumentationMediaData.js": "f46326b9c991a64d70b93b9f44fde38c34febbd2ac622e676530b42fe865f4b2",
+        "docs-v001/records/documentation/profileDocumentationNodeData.js": "0330c4e6b279f3860e0fd6b0293fd190c0c79b04101129f007589eda1a9ed00f",
+        "docs-v001/records/documentation/profileDocumentationPageData.js": "cd2482218680c6c9cdcaebc6498b42c11a496e864dd2d84008d028445e7539e7",
+        "docs-v001/records/documentation/profileDocumentationRelease003PageMetadataData.js": "954164ca776b85a2989af1dc4b0321df56ebf0a8e111d34340294b030a8229f3",
+        "docs-v001/records/documentation/profileDocumentationRelease003PublicationStateData.js": "f375c38c607adb22f0640cd986caf1d8a88e5a4505b4badfcf33537ba1a4ff27",
+        "docs-v001/records/documentation/profileDocumentationRouteData.js": "c3b832079547311ac2f4dfd7d0be364b666082e34263b22189869bc81004b3a8",
+        "docs-v001/records/documentation/profileDocumentationSearchMetadataData.js": "96c3bbcb5cbd14a4ce1328695c4e3780c62539bac95a78e0e1fc9435617d95da",
+        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationComponentData.js": "c25d5d55b87fd6f617e2f6c317c2ac94e7aa075469643c868bfd9467805864b4",
+        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationNodeData.js": "76c17004ffee30b889b52e557f3d417963148724c908f67236bf1ccfb37a8b01",
+        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationPageData.js": "cb462b592db64b693bd59ecc2b4524419be22289f850631b67ca096f13f2819a",
+        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationPageMetadataData.js": "ed6d717e29c67b020912303b1012ef28145aea46150c102a4b5e81191e3e80f4",
+        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationPublicationStateData.js": "c4389773ec1b858d2f679cc056c57f24f223d02bb15a008114dc306e4c4906e7",
+        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationRouteData.js": "3f8aae93826ab16c497e8d4311d3a1947bc811c10df9fe018e7bc3e87e3b516c",
+        "docs-v001/records/documentation/profileNotificationRecipientsDocumentationSearchMetadataData.js": "fbd7c6915ecde6120c943e0a6e41eb20a626a978e04b52b855f4bb981c5c5517"
       },
       "includes": [
         {

@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/employeeReferenceGroupImport @description Exercises additive release adoption through real principal governance and stamp owners with isolated persistence ports. @layer test @owner profile */
+/**
+ * @module profile/test/employeeReferenceGroupImport
+ * @description Exercises additive release adoption through real principal governance and stamp owners with
+ *   isolated persistence ports.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const employee = require("../src/service/employee/defaultEmployeeService");
@@ -49,7 +56,7 @@ function fixture(t) {
   const groups = [...new Set([...records[0].userGroups, ...instruction.groupCodes])].map(code => ({ code, active: true }));
   const enterprises = [{ _id: "enterprise-id", code: "DEMO", active: true }];
   const reads = [], writes = [], registered = [];
-  const envelope = result => ({ code: "SUC_OWNER_READ", count: result.length, result: structuredClone(result) });
+  const envelope = result => ({ code: "SUC_FIND_00000", count: result.length, result: structuredClone(result) });
   const port = rows => ({ get: async request => {
     reads.push(request);
     const selected = rows.filter(row => matches(row, request.query));
@@ -64,7 +71,7 @@ function fixture(t) {
     const selected = records.filter(row => matches(row, request.query));
     selected.forEach(row => Object.assign(row, structuredClone(request.model)));
     if (selected.length === 1) await stamps.registerPreparedPrincipalUpdate(request);
-    return { code: "SUC_OWNER_UPDATE", result: { acknowledged: true, matchedCount: selected.length } };
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: selected.length, modifiedCount: selected.length } };
   } };
   global.SERVICE = {
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
@@ -192,7 +199,7 @@ for (const field of ["userGroups", "password", "authVersion", "metadata"]) {
 
 test("uncertain post-write acknowledgement stops; replay verifies current union without another effect", async t => {
   const f = fixture(t), update = f.owner.update;
-  f.owner.update = async request => { await update(request); return { code: "SUC_OWNER_UPDATE", result: { acknowledged: false, matchedCount: 1 } }; };
+  f.owner.update = async request => { await update(request); return { code: "SUC_UPD_00000", result: { acknowledged: false, matchedCount: 1 } }; };
   await assert.rejects(f.owner.addReferenceGroupsAll(f.request));
   assert.equal(f.writes.length, 1);
   assert.equal(f.registered.length, 2);
@@ -245,4 +252,22 @@ test("actual nImport resolves and dispatches the additive Employee owner using n
   assert.deepEqual(f.writes[0].authData, f.authData);
   assert.equal(f.writes[0].model.password, undefined);
   assert.equal(f.records[0].authVersion, 8);
+});
+
+test("a failed group lookup and an unconfirmed group change cannot report adoption", async t => {
+  const f = fixture(t);
+  const originalRead = f.owner.get;
+  f.owner.get = async request => ({ ...await originalRead(request), acknowledged: false });
+  await assert.rejects(f.owner.addReferenceGroupsAll(f.request), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+  assert.equal(f.writes.length, 0);
+  f.owner.get = originalRead;
+  const originalUpdate = f.owner.update;
+  f.owner.update = async request => {
+    const receipt = await originalUpdate(request);
+    return { ...receipt, result: { ...receipt.result, modifiedCount: 0 } };
+  };
+  await assert.rejects(f.owner.addReferenceGroupsAll(f.request), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+  assert.equal(f.writes.length, 1);
+  assert.deepEqual(await f.owner.addReferenceGroupsAll(f.request), { result: [{ code: f.instruction.code }] });
+  assert.equal(f.writes.length, 1);
 });

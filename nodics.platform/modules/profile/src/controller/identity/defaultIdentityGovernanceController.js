@@ -55,7 +55,7 @@ module.exports = {
                 request,
             );
         if (callback)
-            promise.then((result) => callback(null, result)).catch(callback);
+            return promise.then(result => callback(null, result), callback);
         else return promise;
     },
     /** Returns a non-mutating identity migration preview. */
@@ -85,6 +85,15 @@ module.exports = {
         SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
         request.httpResponse?.setHeader?.("Cache-Control", "no-store");
         return this.invoke("updateServiceScopes", request, callback);
+    },
+    /** Changes the original native administrator's own password and returns no credential material. */
+    changeAdministratorPassword: function (request, callback) {
+        request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+        const promise = SERVICE.DefaultAdministratorPasswordChangeService.changePassword(request).then(result => ({
+            metadata: { rawResponse: true },
+            data: { code: "SUC_SYS_00000", result },
+        }));
+        return callback ? promise.then(result => callback(null, result), callback) : promise;
     },
     /** Replaces a service credential with a client-generated secret. */
     rotateServiceKey: function (request, callback) {

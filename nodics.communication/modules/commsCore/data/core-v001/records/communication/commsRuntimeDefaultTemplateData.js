@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module commsCore/data/core-v001/commsRuntimeDefaultTemplateData @description Declares governed resource adoption references; presentation is module-owned. @owner commsCore @layer data */
+/**
+ * @module commsCore/data/core-v001/records/communication/commsRuntimeDefaultTemplateData
+ * @description Declares governed resource adoption references; presentation is module-owned.
+ * @owner commsCore
+ * @layer data
+ * @override Extend the Communication Runtime Defaults dataset through its owner’s Core release and keep its ENGAGEMENT destination.
+ */
 module.exports = {
   record0: {
     code: "COMMUNICATION_RUNTIME_NOTICE",

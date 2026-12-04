@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module customerReview/test/customerReviewPhase8Contract.test
+ * @description Checks eligibility, reminders, sessions and syndication in the review solicitation lifecycle.
+ * @layer test
+ * @owner customerReview
+ * @override Extend the customerReview test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const schemas = require('../src/schemas/schemas').customerReview;
 const configuration = require('../config/properties').customerReview;
@@ -31,6 +39,16 @@ assert.strictEqual(solicitation.reminder(Object.assign({ code: 'rq1' }, request,
 assert.strictEqual(solicitation.reminder(Object.assign({ code: 'rq1' }, request, { status: 'DELIVERED' }), configuration.solicitation, new Date('2026-08-10T12:00:00Z')).allowed, true);
 const session = solicitation.session(Object.assign({ code: 'rq1' }, request, { status: 'OPENED' }), new Date('2026-08-10T12:00:00Z'));
 assert.deepStrictEqual(session.targetCodes, ['p1', 'p2']);
+const expiryBoundary = new Date('2026-08-10T12:00:00Z');
+for (const expiresAt of [undefined, null, 'unusable', expiryBoundary]) {
+    const retained = { ...request, status: 'OPENED', expiresAt };
+    assert.throws(() => solicitation.session(retained, expiryBoundary), error => error.code === 'ERR_REVIEW_00018');
+    assert.deepEqual(solicitation.reminder(retained, configuration.solicitation, expiryBoundary),
+        { allowed: false, reason: 'TERMINAL' });
+}
+const counts = solicitation.funnel([{ eventType: 'OFFERED' }, { eventType: 'NOT_A_REVIEW_EVENT' }, null]);
+assert.deepEqual(Object.keys(counts), schemas.customerReviewAcquisitionEvent.definition.eventType.enum);
+assert.equal(counts.OFFERED, 1);
 assert.strictEqual(solicitation.funnel([{ eventType: 'OFFERED' }, { eventType: 'DELIVERED' }, { eventType: 'COMPLETED' }]).COMPLETED, 1);
 const imported = syndication.receive({ externalReviewId: 'ext1', externalTargetId: 'sku1', licenseCode: 'LICENSED', disclosure: 'Originally collected by Partner', rating: 2, text: 'Not ideal' }, { tenant: 't1', providerCode: 'partner', targetType: 'PRODUCT', targetCode: 'p1', correlationId: 'corr2' }, configuration.syndication);
 assert.strictEqual(imported.status, 'QUARANTINED');
@@ -40,4 +58,16 @@ assert.strictEqual(syndication.replay(imported, Object.assign({}, imported, { so
 assert.throws(() => syndication.receive({ externalReviewId: 'ext2', externalTargetId: 'sku2', disclosure: 'Partner' }, { tenant: 't1', providerCode: 'partner', targetType: 'PRODUCT', targetCode: 'p2' }, configuration.syndication), error => error.code === 'ERR_REVIEW_00020');
 assert.strictEqual(syndication.googleCustomerReviews(configuration.syndication.providers.googleCustomerReviews).enabled, false);
 assert.strictEqual(syndication.googleCustomerReviews({ enabled: true }).ownsReviewState, false);
+for (const omitted of ['licenseCode', 'disclosure']) {
+    for (const missing of [undefined, '  ']) {
+        const payload = { externalReviewId: 'ext', externalTargetId: 'sku', licenseCode: 'licensed', disclosure: 'Disclosed' };
+        payload[omitted] = missing;
+        assert.throws(() => syndication.receive(payload, { targetCode: 'product' }, { requireLicense: false, requireDisclosure: false }),
+            error => error.code === 'ERR_REVIEW_00020');
+    }
+}
+global.CONFIG = { get: () => ({ syndication: { providers: { googleCustomerReviews: { enabled: true, mode: 'REFERENCE_ONLY' } } } }) };
+assert.strictEqual(syndication.googleCustomerReviews().enabled, true);
+assert.strictEqual(syndication.googleCustomerReviews({ enabled: false }).enabled, false);
+delete global.CONFIG;
 console.log('customerReview publication contract validated');

@@ -16,9 +16,7 @@
     ],
     "domains": [],
     "excluded": [
-      "apparel",
-      "electronics",
-      "telco"
+      "agora"
     ]
   },
   "commerce": {

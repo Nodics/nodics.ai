@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/service/proc/defaultMessageProcessService
  * @description Implements nEms default message process service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -86,27 +85,25 @@ module.exports = {
 
     processMessage: function (request, response, process) {
         this.LOG.debug('Applying message translator');
-        let queue = request.queue;
-        let messageHandlerPipeline = CONFIG.get('emsClient').messageHandlers[queue.options.messageHandler] || 'jsonMessageHandler';
-        if (messageHandlerPipeline) {
-            SERVICE.DefaultPipelineService.start(messageHandlerPipeline, {
-                queue: queue,
-                message: request.message
-            }, {}).then(success => {
-                if (success.success) {
-                    request.message = success.result;
-                    process.nextSuccess(request, response);
-                } else {
-                    this.LOG.error('Faild on converting message to JSON format');
-                    process.error(request, response, new CLASSES.NodicsError('ERR_EMS_00000', 'Faild on converting message to JSON format : ' + queue.name));
-                }
-            }).catch(error => {
-                this.LOG.error('Failed to publish message : ' + queue.name + ' : ERROR is ', error);
-                process.error(request, response, new CLASSES.NodicsError('ERR_EMS_00000', 'Failed to convert message for queue : ' + queue.name));
-            });
-        } else {
-            process.error(request, response, new CLASSES.NodicsError('ERR_EMS_00000', 'Invalid message handller: ' + queue.options.messageHandler));
+        const queue = request.queue;
+        const handlers = CONFIG.get('emsClient')?.messageHandlers;
+        const key = queue.options?.messageHandler === undefined ? 'jsonMessageHandler' : queue.options.messageHandler;
+        if (typeof key !== 'string' || !handlers || !Object.hasOwn(handlers, key) ||
+            typeof handlers[key] !== 'string' || !handlers[key]) {
+            return process.error(request, response, new CLASSES.NodicsError('ERR_EMS_00000', 'No message translator is configured for queue: ' + queue.name));
         }
+        return SERVICE.DefaultPipelineService.start(handlers[key], { queue, message: request.message }, {}).then(result => {
+            const successful = result && !result.error && result.success !== false &&
+                (result.code === undefined ? result.success === true : typeof result.code === 'string' && result.code.startsWith('SUC_'));
+            if (!successful || !result.result || typeof result.result !== 'object' || Array.isArray(result.result)) {
+                return process.error(request, response, new CLASSES.NodicsError('ERR_EMS_00000', 'Invalid translated message for queue: ' + queue.name));
+            }
+            request.message = result.result;
+            return process.nextSuccess(request, response);
+        }, () => {
+            this.LOG.error('Message translation failed for queue: ' + queue.name);
+            return process.error(request, response, new CLASSES.NodicsError('ERR_EMS_00000', 'Failed to translate message for queue: ' + queue.name));
+        });
     },
 
     /**
@@ -128,19 +125,40 @@ module.exports = {
     validateData: function (request, response, process) {
         let queue = request.queue;
         let message = request.message;
-        let header = queue.options.header || {};
-        if (queue.options.tenantRestricted) {
-            message.tenant = header.tenant;
-        } else {
-            message.tenant = message.tenant || header.tenant;
-        }
-        if (!message.tenant && (queue.options.systemQueue || queue.options.defaultTenantFallback)) {
-            message.tenant = CONFIG.get('defaultTenant') || 'default';
-        }
+        message.tenant = this.resolveMessageTenant(queue, message);
         if (!message.tenant) {
             process.error(request, response, new CLASSES.NodicsError('ERR_EMS_00000', 'Tenant is required for queue: ' + queue.name));
         } else {
             process.nextSuccess(request, response);
+        }
+    },
+
+    /** Resolves the authoritative partition for processing and failure evidence. */
+    resolveMessageTenant: function (queue, message) {
+        const options = queue.options || {};
+        const headerTenant = options.header?.tenant;
+        const tenant = options.tenantRestricted ? headerTenant : (message.tenant || headerTenant);
+        if (tenant) return typeof tenant === 'string' && tenant.trim() ? tenant : undefined;
+        if (options.systemQueue || options.defaultTenantFallback) return CONFIG.get('defaultTenant') || 'default';
+    },
+
+    /** Persists only sanitized translated application data in its admitted queue partition. */
+    recordFailedMessage: async function (queue, body, project) {
+        try {
+            const translated = body && typeof body === 'object' && !Array.isArray(body) ? body : undefined;
+            const tenant = this.resolveMessageTenant(queue, translated || {});
+            if (!tenant || CONFIG.get('emsClient', tenant)?.logFailedMessages !== true) return;
+            let safe;
+            if (translated) {
+                const { error, stack, ...message } = translated;
+                safe = SERVICE.DefaultLoggerService.redactLogValue({ ...message, tenant });
+            }
+            const evidence = project ? project(safe) : safe;
+            await SERVICE.DefaultEmsFailedMessagesService.save({
+                tenant, model: { ...evidence, tenant, active: true, errorType: 'FAILED_CONSUMED' }
+            });
+        } catch {
+            this.LOG.error('Could not persist failed-message evidence for queue ' + queue.name);
         }
     },
 
@@ -178,8 +196,11 @@ module.exports = {
             data: message
         };
         if (queue.options.target && !NODICS.isModuleActive(queue.options.target)) {
-            SERVICE.DefaultEventService.publish(event).then(success => {
-                this.LOG.debug('Message published successfully');
+            SERVICE.DefaultEventService.publish(event).then(receipt => {
+                if (receipt?.code !== 'SUC_EVNT_00000' || receipt.result?.skipped === true) {
+                    throw new CLASSES.NodicsError('ERR_EMS_00001', 'Remote message event was not accepted');
+                }
+                this.LOG.debug('Remote message event accepted');
                 process.nextSuccess(request, response);
             }).catch(error => {
                 this.LOG.error('Message publishing failed: ', error);

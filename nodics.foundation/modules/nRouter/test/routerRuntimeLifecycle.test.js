@@ -17,7 +17,8 @@ const EventEmitter = require('events');
  * @description Validates listener readiness ownership and lifecycle draining
  * without opening real network ports.
  * @layer test
- * @owner nRouter
+ * @owner router
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the router owner checks.
  */
 
 let registeredContributor;
@@ -29,6 +30,7 @@ global.CONFIG = {
 };
 global.SERVICE = {
     DefaultRuntimeLifecycleService: {
+        ...require('../../nConfig/src/service/DefaultRuntimeLifecycleService'),
         registerContributor: function (name, contributor) {
             registeredContributor = { name, contributor };
         }
@@ -74,6 +76,31 @@ class HangingCloseServer extends FakeServer {
 }
 
 (async function () {
+    const endpoint = {
+        getHttpHost: () => 'legacy.example',
+        getHttpPort: () => 4300,
+        getHttpsHost: () => 'secure.example',
+        getHttpsPort: () => 4301
+    };
+    assert.strictEqual(routerService.getURL(endpoint, false), 'http://legacy.example:4300');
+    assert.strictEqual(routerService.getURL(endpoint, true), 'https://secure.example:4301');
+
+    for (const secured of [false, true]) {
+        const scheme = secured ? 'https' : 'http';
+        const hostMethod = secured ? 'getHttpsHost' : 'getHttpHost';
+        const portMethod = secured ? 'getHttpsPort' : 'getHttpPort';
+        const url = (host, port) => routerService.getURL({
+            ...endpoint, [hostMethod]: () => host, [portMethod]: () => port
+        }, secured);
+        assert.strictEqual(url('::1', '4311'), scheme + '://[::1]:4311');
+        assert.strictEqual(url('[::1]', 4311), scheme + '://[::1]:4311');
+        for (const [host, port] of [[undefined, 4311], ['localhost', undefined], ['localhost', 65536],
+            ['localhost', true], ['localhost', '4e3'], ['node@other', 4311], ['node/path', 4311],
+            ['node:4310', 4311], ['[::1]:4310', 4311]]) {
+            assert.throws(() => url(host, port), /endpoint is unavailable/);
+        }
+    }
+
     let moduleConfig = {
         running: false,
         setIsServerRunning: function (running) { this.running = running; }

@@ -9,7 +9,7 @@
 
  */
 
-/** @module wasteCore/src/utils/utils @description Provides shared Waste normalization helpers. @layer utility @owner wasteCore @override Later modules may extend helpers while preserving source reference semantics. */
+/** @module wasteCore/src/utils/utils @description Provides shared Waste normalization helpers. @layer module @owner wasteCore @override Later modules may extend helpers while preserving source reference semantics. */
 module.exports = {
     /** Normalizes arbitrary input to a trimmed string. */
     normalizeString: function (value) {

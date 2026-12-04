@@ -34,11 +34,12 @@ The Promotion port is implemented in source and delegates to its canonical
 membership owner. Search does not infer ownership from cards or fabricate
 service authority; deployed original-token admission still needs qualification.
 
-All ranking mechanics/defaults are defined in `config/properties.js` and checked
-by `DefaultCommerceSearchPolicyService`. Business scope, target, agreement and
-dates remain governed records. Later configuration overrides preserve validation.
-Normalized scores, explicit zero weights and pin positions agree across the
-local path and generic Discovery engine. Rule index caching is disabled so no
+`config/properties.js` supplies the technical ranking defaults.
+`DefaultCommerceSearchPolicyService` validates the effective settings and the
+governed rule. A merchandiser chooses the Store, targets, agreement, dates and
+pin positions on that rule. Commerce orders eligible rules by priority. Both its
+local ranking service and Discovery keep distinct, in-range pins at their
+requested positions and preserve the order of the other scored products. Rule index caching is disabled so no
 Search-owned TTL literal can prolong a changed commercial selection.
 Omitted rule priority uses the validated `ranking.defaultRulePriority` baseline
 (zero) in publication, ranking and benefit deduplication. Explicit zero remains
@@ -60,9 +61,11 @@ remain separately qualified integrations.
 
 `acceptance:commerce-search-ranking --execute` reads an explicitly reviewed local
 Product discovery fixture twice to prove stable default ranking and deduplication,
-then optionally proves explicit-sort bypass. Its reusable bounds live under
-`commerceSearch.ranking.acceptance`; project configuration supplies only the
-fixture selection and original access token. The runner never publishes rules.
+then optionally proves explicit-sort bypass. The command owns its 30-second
+request timeout and 1,000-Product evidence limit. Programmatic callers may
+override these through the command's `policy` option within its validated bounds.
+The selected project fixture supplies the expected order and the command uses
+the original access token. The runner never publishes rules.
 
 The existing `commerce.search-guide` public guide is canonical CMS content under
 `data/docs-v001/records/documentation`, declared by the `documentation` manifest
@@ -72,5 +75,13 @@ detail; update dependent search text/checksums without regenerating other guides
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceManagement`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.commerceSearchCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

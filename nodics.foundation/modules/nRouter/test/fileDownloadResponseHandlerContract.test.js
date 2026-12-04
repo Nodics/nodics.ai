@@ -14,7 +14,7 @@
  * @description Validates the shared file-download response handler contract used by
  * modules that return governed binary files.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override Modules must return a file descriptor and reuse this response handler
  * instead of implementing parallel binary download response paths.
  */

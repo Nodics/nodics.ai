@@ -1,7 +1,7 @@
 {
     "name": "excelImport",
     "index": "1.17.5.15",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to excelImport",
+    "description": "Reads spreadsheet rows for the shared import pipeline.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "excelImport"
@@ -27,7 +27,6 @@
             "service",
             "pipeline",
             "utility",
-            "test",
             "llm"
         ],
         "runtime": {

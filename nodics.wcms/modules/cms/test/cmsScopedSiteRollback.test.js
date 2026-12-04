@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module cms/test/cmsScopedSiteRollback.test
+ * @description Exercises rollback of one CMS route while preserving its sibling Site content.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Verifies exact lineage and sibling preservation for route rollback from a site bundle. */
 const test=require('node:test');const assert=require('node:assert/strict');
 const target=require('../src/service/publication/defaultCmsPublicationTargetService');

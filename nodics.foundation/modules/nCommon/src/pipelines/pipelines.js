@@ -51,14 +51,6 @@ module.exports = {
                 type: 'function',
                 handler: 'DefaultInterceptorUpdatedPipelineService.publishCleanup',
                 success: 'successEnd'
-            },
-            successEnd: {
-                type: 'function',
-                handler: 'DefaultInterceptorUpdatedPipelineService.handleSucessEnd'
-            },
-            handleError: {
-                type: 'function',
-                handler: 'DefaultInterceptorUpdatedPipelineService.handleErrorEnd'
             }
         }
     }

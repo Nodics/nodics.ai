@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/cassandradb/src/schemas/schemas
- * @description Defines nDatabase schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nDatabase
+ * @description Reserves the extension point for cassandradb schema definitions. This file contributes no entries.
+ * @layer schema
+ * @owner cassandradb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

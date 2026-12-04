@@ -11,7 +11,7 @@
 
 const _ = require("lodash");
 const fs = require("fs");
-const util = require("util");
+const path = require("node:path");
 const props = require("../../config/properties");
 const logger = require("./DefaultLoggerService");
 const enumService = require("./defaultEnumService");
@@ -28,7 +28,7 @@ const configurationBindings = require("./defaultConfigurationBindingService");
  * global registries, loads services/pipelines/facades/controllers, and executes entity
  * lifecycle hooks in module index order.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules should not normally replace this service wholesale; instead
  * they should contribute module metadata, properties, pre/post scripts, services, pipelines,
  * facades, and controllers through the active module hierarchy. If replacement is required,
@@ -44,6 +44,12 @@ const configurationBindings = require("./defaultConfigurationBindingService");
  * @property {Object} ENUMS Dynamic enum registry loaded from active modules.
  * @property {Object} TEST Dynamic test registry separated into environment and universal test pools.
  */
+const maximumRuntimeConfigurationContributions = 32;
+const forbiddenOwnerConfigurationNamespaces = new Set([
+  "activeModules", "requiredModules", "runtimeRole", "runtimeIdentity", "servers",
+  "database", "authSecurity", "defaultAuthDetail", "__proto__", "prototype", "constructor",
+]);
+
 module.exports = {
   /**
    * Initializes the framework initializer service.
@@ -92,7 +98,7 @@ module.exports = {
    * Logs resolved Nodics paths and active module load sequence.
    *
    * @returns {void}
-   * @sideEffects Logs runtime paths, sets `NODICS.activeModules`, and exits on missing runtime registry.
+   * @sideEffects Logs runtime paths and exits on missing runtime registry.
    */
   printInfo: function () {
     if (!NODICS) {
@@ -122,7 +128,6 @@ module.exports = {
       "###   Sequence in which modules have been loaded (Top to Bottom)   ###\n",
     );
     let counter = 1;
-    let activeModules = [];
     let maxLength = 30;
     let space = " ";
     NODICS.getIndexedModules().forEach((obj, key) => {
@@ -132,15 +137,13 @@ module.exports = {
           (counter < 10 ? "0" + counter : counter) +
           "  module=" +
           obj.name +
-          space.repeat(spaces) +
+          space.repeat(Math.max(0, spaces)) +
           " index=" +
           key,
       );
-      activeModules.push(obj.name);
       counter++;
     });
     console.log();
-    NODICS.setActiveModules(activeModules);
   },
 
   /**
@@ -150,8 +153,8 @@ module.exports = {
    * @sideEffects Reinitializes global `CLASSES`, `ENUMS`, `UTILS`, `SERVICE`, `PIPELINE`, `FACADE`, `CONTROLLER`, and `TEST`.
    * @throws Propagates invalid activation configuration errors.
    */
-  prepareOptions: function () {
-    NODICS.setActiveModules(this.getActiveModules());
+  prepareOptions: function (discoveryLogger) {
+    NODICS.setActiveModules(this.getActiveModules(discoveryLogger));
     this.validateModuleActivationConfiguration();
     CONFIG.setProperties({});
     global.CLASSES = {};
@@ -242,19 +245,8 @@ module.exports = {
    * @sideEffects Requires discovered property files into Node module cache.
    */
   loadServerProperties: function () {
-    let serverProperties = {};
-    this.getServerConfigurationLoadOrder().forEach((fileDescription) => {
-      let filePath = fileDescription.substring(
-        fileDescription.indexOf(": ") + 2,
-      );
-      if (fs.existsSync(filePath)) {
-        serverProperties = configurationBindings.merge(
-          serverProperties,
-          this.readPropertyContribution(filePath, serverProperties),
-        );
-      }
-    });
-    return serverProperties;
+    const context = this.getPropertyBindingContext(__filename);
+    return this.mergeDeploymentPropertyLayers(this.deploymentPropertyLayers(context), context, {});
   },
 
   /**
@@ -276,25 +268,44 @@ module.exports = {
   },
 
   /**
-   * Normalizes a deprecated functional-module identity to its single canonical runtime identity.
+   * Resolves a configured module selector against canonical runtime discoveries.
    *
-   * Later configuration layers may add aliases during a governed migration, but they must never
-   * map a canonical identity back to a deprecated name or make both identities loadable.
+   * Exact registrations take precedence. A governed legacy alias or unique
+   * short selector may refer to an existing module without renaming it.
    *
-   * @param {string} moduleName Configured module identity.
+   * @param {string} moduleName Configured module selector.
+   * @param {Object} [options] Trusted registry and governed alias overrides for an isolated projection.
    * @returns {string} Canonical module identity used for discovery and activation.
    */
-  normalizeModuleIdentity: function (moduleName) {
+  normalizeModuleIdentity: function (moduleName, { modules, aliases } = {}) {
+    const registry = modules ?? (typeof NODICS !== "undefined" ? NODICS?.getRawModules?.() : undefined) ?? {};
+    if (Object.hasOwn(registry, moduleName)) return moduleName;
     let configurationReady =
       typeof CONFIG !== "undefined" &&
       CONFIG &&
       typeof CONFIG.get === "function" &&
       typeof CONFIG.getProperties === "function" &&
       CONFIG.getProperties();
-    let aliases = configurationReady
+    const configuredAliases = aliases ?? (configurationReady
       ? CONFIG.get("moduleIdentityAliases") || {}
-      : require("../../config/properties").moduleIdentityAliases || {};
-    return aliases[moduleName] || moduleName;
+      : props.moduleIdentityAliases || {});
+    const selected = Object.hasOwn(configuredAliases, moduleName) ? configuredAliases[moduleName] : moduleName;
+    return utils.resolveConfigurationModuleName(selected, registry);
+  },
+
+  /** Exposes canonical module names in effective activation properties while retaining group member selectors. */
+  normalizeActiveModuleConfiguration: function (properties, normalize = name => this.normalizeModuleIdentity(name)) {
+    const active = properties?.activeModules;
+    if (!_.isPlainObject(active)) return properties;
+    const resolved = { ...active };
+    if (Array.isArray(active.groups)) resolved.groups = active.groups.map(group => {
+      if (typeof group !== "string") return group;
+      const separator = group.indexOf(":");
+      return separator < 0 ? normalize(group) : normalize(group.slice(0, separator)) + group.slice(separator);
+    });
+    if (Array.isArray(active.modules)) resolved.modules = active.modules.map(name =>
+      typeof name === "string" ? normalize(name) : name);
+    return { ...properties, activeModules: resolved };
   },
 
   /** Resolves functional availability independently from index-based loading. */
@@ -314,7 +325,9 @@ module.exports = {
     let metadata = this.getModuleNodicsMetadata(moduleObject);
     let parents = metadata.extends || [];
     if (!Array.isArray(parents)) parents = [parents];
-    parents.filter(Boolean).forEach((parentName) => {
+    parents.filter(Boolean).forEach((selector) => {
+      const parentName = typeof selector === "string" ? selector :
+        (NODICS.resolveModuleExtension?.(selector) ?? utils.resolveModuleExtension(selector, NODICS.getRawModules?.()));
       this.resolveExtendedModuleGroups(
         parentName,
         groups,
@@ -417,8 +430,8 @@ module.exports = {
         "active module references unknown module: " + moduleName,
       );
     if (
-      moduleName === (prop.dynamoModuleName || "dynamo") &&
-      !prop.dynamoEnabled
+      moduleName === this.normalizeModuleIdentity(prop.dynamoModuleName || props.dynamoModuleName) &&
+      prop.dynamoEnabled !== true
     )
       return false;
     let metadata = this.getModuleNodicsMetadata(moduleObject);
@@ -426,7 +439,7 @@ module.exports = {
       (options.explicit &&
         metadata.runtimeModule !== false &&
         metadata.loadableByNodicsModuleLoader !== false) ||
-      (utils.isPublishModule(moduleObject.metaData) && prop.publishEnabled) ||
+      (utils.isPublishModule(moduleObject.metaData) && prop.publishEnabled === true) ||
       utils.isAlwaysLoadableModule(moduleObject.metaData)
     ) {
       modules.push(moduleName);
@@ -481,19 +494,30 @@ module.exports = {
    * @returns {string[]} Active module names that should participate in startup.
    * @sideEffects Creates an early logger using merged base/server log configuration.
    */
-  getActiveModules: function () {
+  getActiveModules: function (discoveryLogger) {
     const serverProperties = this.deriveRuntimePublicationFlag(this.loadServerProperties());
     const prop = this.deriveRuntimePublicationFlag(_.merge({}, props, serverProperties));
-    this.LOG = logger.createLogger("DefaultModuleInitializerService", prop.log);
+    this.LOG = discoveryLogger || logger.createLogger("DefaultModuleInitializerService", prop.log);
     // Discover missing explicit dependencies only inside canonical trusted installation
     // roots. Stage descriptors until the complete graph passes cycle/admission checks.
-    let installed;
+    let installedIndex, installed;
     const discovered = Object.create(null);
+    const getInstalledIndex = () => installedIndex ||= utils.readInstalledSourceIndex();
+    const normalize = name => {
+      if (NODICS.getRawModule(name)) return name;
+      const selected = this.normalizeModuleIdentity(name, { modules: {}, aliases: prop.moduleIdentityAliases });
+      if (NODICS.getRawModule(selected) || typeof selected !== "string" || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(selected)) {
+        return selected;
+      }
+      const available = typeof NODICS.getNodicsHome === "function" && typeof NODICS.getCustomHome === "function"
+        ? getInstalledIndex().modules : NODICS.getRawModules?.();
+      return utils.resolveConfigurationModuleName(selected, available);
+    };
     const resolveModule = name => {
       const existing = NODICS.getRawModule(name);
       if (existing) return existing;
-      if (!installed) installed = utils.createInstalledSourceResolver();
-      const descriptor = installed(name);
+      if (!installed) installed = utils.createInstalledSourceResolver(undefined, getInstalledIndex());
+      const descriptor = installed(name, { ordinaryProperty: true });
       discovered[descriptor.registryKey || descriptor.name] = descriptor;
       return descriptor;
     };
@@ -505,7 +529,10 @@ module.exports = {
       projectName: NODICS.getEnvironmentName(),
       projectPath: NODICS.getEnvironmentPath(),
       resolveModule,
-      normalizeModuleIdentity: name => this.normalizeModuleIdentity(name),
+      normalizeModuleIdentity: normalize,
+      resolveModuleExtension: selector => utils.resolveModuleExtension(selector,
+        typeof NODICS.getNodicsHome === "function" && typeof NODICS.getCustomHome === "function"
+          ? getInstalledIndex().modules : NODICS.getRawModules?.()),
     });
     // Inherited group containers validate their declared members as metadata,
     // but do not activate those members unless the group was an entry selection.
@@ -514,7 +541,7 @@ module.exports = {
       if (utils.getModuleKind(descriptor.metaData) === "group") {
         const required = descriptor.metaData.requiredModules || [];
         this.validateArrayProperty(required, name + ".requiredModules");
-        required.forEach(resolveModule);
+        required.forEach(dependency => resolveModule(normalize(dependency)));
       }
     }
     if (Object.keys(discovered).length) {
@@ -746,7 +773,8 @@ module.exports = {
         requiredModules,
         moduleName + ".requiredModules",
       );
-      requiredModules.forEach((requiredModuleName) => {
+      requiredModules.forEach((selector) => {
+        const requiredModuleName = this.normalizeModuleIdentity(selector);
         this.validateModuleReference(
           requiredModuleName,
           moduleName + ".requiredModules",
@@ -1178,7 +1206,7 @@ module.exports = {
    * @throws Invalid configuration error when remote profile server details are missing.
    */
   validateModularProfileConfiguration: function (serverProperties) {
-    let profileModuleName = props.profileModuleName || "profile";
+    let profileModuleName = props.profileModuleName;
     if (!NODICS.isModuleActive(profileModuleName)) {
       if (
         !this.getConfiguredRemoteModuleNames(serverProperties).includes(
@@ -1227,6 +1255,7 @@ module.exports = {
 
   /** Adds source-derived deployment metadata for the selected live runtime before validation and service registry preparation. @param {Object} properties Loaded runtime properties. @returns {Object} Properties with derived runtime metadata. */
   deriveCurrentRuntimeConfiguration: function (properties) {
+    properties = configurationBindings.projectDefaultListener(properties);
     if (
       typeof NODICS === "undefined" ||
       !NODICS ||
@@ -1238,11 +1267,11 @@ module.exports = {
     if (!serverPath) return properties;
     const context = this.getPropertyBindingContext(require("node:path").join(serverPath, "config", "properties.js"));
     let resolved = this.deriveDeploymentEnvironmentMetadata(properties, context);
+    resolved = this.normalizeActiveModuleConfiguration(resolved);
     resolved = this.deriveDatabaseModuleDefaults(resolved);
     resolved = this.deriveRuntimePublicationFlag(resolved);
     resolved = this.deriveDeploymentRuntimeIdentity(resolved, context);
     resolved = require("./defaultDeploymentModuleOwnershipService").derive(resolved, context, this);
-    resolved = this.deriveDeploymentServerReferences(resolved, context);
     this.validateCapabilityConfiguration(resolved);
     return resolved;
   },
@@ -1283,7 +1312,7 @@ module.exports = {
       return modules;
     } else if (
       moduleName === NODICS.getEnvironmentName() ||
-      NODICS.getEnvironmentPath().includes(moduleObject.path)
+      utils.isProjectDirectoryOrAncestor(moduleObject.path, NODICS.getEnvironmentPath())
     ) {
       return [];
     } else {
@@ -1311,6 +1340,7 @@ module.exports = {
    * @sideEffects Adds dependency names to `dependantModules` and exits process for invalid module metadata.
    */
   resolveSubDependency: function (moduleName, dependantModules, visiting = []) {
+    moduleName = this.normalizeModuleIdentity(moduleName);
     if (visiting.includes(moduleName)) this.failConfiguration("Circular requiredModules dependency: " + visiting.concat(moduleName).join(" -> "));
     let _self = this;
     let rawModule = NODICS.getRawModule(moduleName);
@@ -1322,10 +1352,11 @@ module.exports = {
         rawModule.metaData.requiredModules &&
         rawModule.metaData.requiredModules.length > 0
       ) {
-        rawModule.metaData.requiredModules.forEach((nxtModuleName) => {
-          if (!dependantModules.includes(nxtModuleName))
-            dependantModules.push(nxtModuleName);
-          _self.resolveSubDependency(nxtModuleName, dependantModules, visiting.concat(moduleName));
+        rawModule.metaData.requiredModules.forEach((selector) => {
+          const dependency = _self.normalizeModuleIdentity(selector);
+          if (!dependantModules.includes(dependency))
+            dependantModules.push(dependency);
+          _self.resolveSubDependency(dependency, dependantModules, visiting.concat(moduleName));
         });
       }
     }
@@ -1370,7 +1401,7 @@ module.exports = {
    * Builds the sorted active module index map used for deterministic loading.
    *
    * @returns {void}
-   * @sideEffects Writes `NODICS.indexedModules`.
+   * @sideEffects Publishes the ordered index and its matching active module list after validation.
    * @throws Error when two active modules share the same index.
    */
   loadModuleIndex: function () {
@@ -1406,6 +1437,7 @@ module.exports = {
       moduleList.set(key, moduleIndex[key]);
     });
     NODICS.setIndexedModules(moduleList);
+    NODICS.setActiveModules([...moduleList.values()].map(module => module.name));
   },
 
   /**
@@ -1457,7 +1489,7 @@ module.exports = {
       const packageFile = path.join(serverPath, "package.json");
       const selectors = fs.existsSync(packageFile)
         ? JSON.parse(fs.readFileSync(packageFile, "utf8")).nodics?.runtimeConfigurationContributions : undefined;
-      if (selectors !== undefined && (!Array.isArray(selectors) || selectors.length > 32)) {
+      if (selectors !== undefined && (!Array.isArray(selectors) || selectors.length > maximumRuntimeConfigurationContributions)) {
         throw new Error("Invalid runtime configuration selectors");
       }
       if (selectors && selectors.length) {
@@ -1501,6 +1533,14 @@ module.exports = {
   loadModuleConfiguration: function (moduleName, fileName) {
     let module = NODICS.getRawModule(moduleName);
     if (module) {
+      if (fileName === "/config/properties.js" && moduleName === NODICS.getServerName?.()) {
+        const topology = this.readServerTopologyProperties(module.path);
+        if (Object.keys(topology).length) {
+          const inherited = CONFIG.getProperties() || {};
+          const context = this.getPropertyBindingContext(module.path + fileName);
+          CONFIG.setProperties(configurationBindings.merge(inherited, configurationBindings.resolve(topology, inherited, context)));
+        }
+      }
       this.loadConfiguration(module.path + fileName);
     }
   },
@@ -1527,8 +1567,14 @@ module.exports = {
     };
     context.roots.node = read("getNodePath");
     context.readPackageVersion = base => this.readConfigurationPackageVersion(context, base);
-    context.readRuntimeProperty = (name, property, node) =>
-      this.readRuntimeProperty(context, name, property, node);
+    context.readContributionModuleCode = directory => this.readContributionModuleCode(context, directory);
+    context.readDomainPacks = this.createDomainPackReader(context.roots);
+    context.readRuntimeProperty = (name, property, node, owner) =>
+      this.readRuntimeProperty(context, name, property, node, owner);
+    context.readModuleProperty = this.createModulePropertyReader(context);
+    context.resolveConfigurationModule = utils.createConfigurationSelectorReader(context.roots,
+      typeof NODICS === "undefined" ? {} : NODICS.getRawModules?.());
+    context.resolveDatabaseGroup = name => context.resolveConfigurationModule(name, { groupOnly: true });
     context.readBootstrapCompositionDefinitions = () =>
       this.readBootstrapCompositionDefinitions(context);
     return context;
@@ -1565,12 +1611,11 @@ module.exports = {
       ? [context.roots.project, context.roots.environment, context.roots.server, context.roots.node].filter(Boolean)
       : []);
     if (context?.roots?.framework && context.roots.server) {
-      try {
-        const metadata = JSON.parse(fs.readFileSync(path.join(context.roots.server, "package.json"), "utf8"));
-        [].concat(metadata.nodics?.runtimeModuleRoots || metadata.nodics?.extends || []).filter(Boolean)
+      const file = path.join(context.roots.server, "package.json");
+      if (fs.existsSync(file)) {
+        const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
+        utils.configurationModuleRoots(metadata.nodics, context.roots.framework, context.roots.project)
           .forEach(name => frameworkRoots.add(path.join(context.roots.framework, name)));
-      } catch (error) {
-        // Deployment context validation owns package failures.
       }
     }
     frameworkRoots.forEach(root => {
@@ -1609,19 +1654,25 @@ module.exports = {
   /** Reads the existing project/environment/server/node contributions for pre-start tooling without loading services or another descriptor. @param {Object} options Explicit deployment coordinates. @returns {Object} Resolved properties. */
   readDeploymentConfiguration: function (options) {
     const context = this.deploymentPropertyContext(options);
-    const layers = this.deploymentPropertyFiles(context);
-    const readLayers = inherited => layers.reduce((properties, file) => {
-      if (!fs.existsSync(file)) return properties;
-      return configurationBindings.merge(properties, this.readPropertyContribution(file, properties, context));
-    }, inherited);
+    const layers = this.deploymentPropertyLayers(context);
+    const readLayers = inherited => this.mergeDeploymentPropertyLayers(layers, context, inherited);
     let properties = readLayers(configurationBindings.merge({}, options.inheritedProperties || {}));
     const defaults = this.readInactiveModuleConfiguration(properties, context);
     if (Object.keys(defaults).length) properties = readLayers(configurationBindings.merge(defaults, options.inheritedProperties || {}));
     let resolved = this.deriveDeploymentEnvironmentMetadata(properties, context);
+    const aliases = resolved.moduleIdentityAliases ?? props.moduleIdentityAliases ?? {};
+    let aliasSources;
+    resolved = this.normalizeActiveModuleConfiguration(resolved, name => {
+      if (!Object.hasOwn(aliases, name)) return context.resolveConfigurationModule(name);
+      // Verify an exact installed registration before applying a migration alias.
+      aliasSources ||= fs.existsSync(path.join(context.roots.framework, "package.json"))
+        ? utils.readInstalledSourceIndex(context.roots).modules : {};
+      return this.normalizeModuleIdentity(name, { modules: aliasSources, aliases });
+    });
     resolved = this.deriveDatabaseModuleDefaults(resolved);
     resolved = this.deriveRuntimePublicationFlag(resolved);
     resolved = this.deriveDeploymentRuntimeIdentity(resolved, context);
-    resolved = this.deriveDeploymentServerReferences(resolved, context);
+    resolved = this.deriveDeploymentServerReferences(configurationBindings.projectDefaultListener(resolved), context);
     this.validateCapabilityConfiguration(resolved);
     return resolved;
   },
@@ -1733,25 +1784,30 @@ module.exports = {
     const metadata = JSON.parse(fs.readFileSync(packageFile, "utf8"));
     const selectors = metadata.nodics?.runtimeConfigurationContributions;
     if (selectors === undefined) return {};
-    if (!Array.isArray(selectors) || selectors.length > 32) throw new Error("Invalid runtime configuration selectors");
-    const roots = [].concat(metadata.nodics?.runtimeModuleRoots || metadata.nodics?.extends || []);
-    const forbidden = new Set(["activeModules", "requiredModules", "runtimeRole", "runtimeIdentity", "servers",
-      "database", "authSecurity", "defaultAuthDetail", "__proto__", "prototype", "constructor"]);
-    const seen = new Set();
+    if (!Array.isArray(selectors) || selectors.length > maximumRuntimeConfigurationContributions) throw new Error("Invalid runtime configuration selectors");
+    const roots = [...new Set(["nodics.foundation", "modules",
+      ...utils.configurationModuleRoots(metadata.nodics, context.roots.framework, context.roots.project)])];
+    const selections = [];
     let discovered;
     let defaults = {};
     for (const selector of selectors) {
       if (!selector || typeof selector !== "object" || Array.isArray(selector) ||
-          Object.keys(selector).sort().join(",") !== "moduleName,namespace" ||
+          !["moduleName,namespace", "moduleName,namespace,path"].includes(Object.keys(selector).sort().join(",")) ||
           [selector.moduleName, selector.namespace].some(value => typeof value !== "string") ||
           !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(selector.moduleName || "") ||
           !/^[A-Za-z][A-Za-z0-9]{0,127}$/.test(selector.namespace || "") ||
-          forbidden.has(selector.namespace)) {
+          forbiddenOwnerConfigurationNamespaces.has(selector.namespace)) {
         throw new Error("Invalid runtime configuration selector");
       }
-      const key = selector.namespace;
-      if (seen.has(key)) throw new Error("Ambiguous runtime configuration selector");
-      seen.add(key);
+      if (selector.path !== undefined && (!Array.isArray(selector.path) || selector.path.length < 1 ||
+          selector.path.length > 8 || selector.path.some(segment => typeof segment !== "string" ||
+            !/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/.test(segment)))) throw new Error("Invalid runtime configuration selector path");
+      const parts = configurationBindings.propertyPath([selector.namespace, ...(selector.path || [])]);
+      if (selections.some(previous => previous.slice(0, parts.length).every((key, index) => key === parts[index]) ||
+          parts.slice(0, previous.length).every((key, index) => key === previous[index]))) {
+        throw new Error("Ambiguous runtime configuration selector");
+      }
+      selections.push(parts);
       if (!discovered) {
         const utils = require("../utils/utils");
         const records = [];
@@ -1766,8 +1822,11 @@ module.exports = {
         discovered = {};
         utils.indexModuleRecords(records, discovered);
       }
-      const owner = discovered[selector.moduleName];
-      if (!owner || !owner.path) throw new Error("Runtime configuration owner is not discovered: " + selector.moduleName);
+      const ownerName = utils.resolveConfigurationModuleName(selector.moduleName, discovered);
+      const owner = Object.hasOwn(discovered, ownerName) ? discovered[ownerName] : undefined;
+      if (!owner?.path) throw new Error("Runtime configuration owner is not discovered: " + selector.moduleName);
+      if (!utils.isConfigurationModule(owner.metaData))
+        throw new Error("Runtime configuration owner must not be a topology package: " + selector.moduleName);
       const file = path.join(owner.path, "config", "properties.js");
       if (!fs.existsSync(file)) throw new Error("Runtime configuration owner has no properties: " + selector.moduleName);
       const realFile = fs.realpathSync(file);
@@ -1780,12 +1839,15 @@ module.exports = {
         }));
       if (!contained) throw new Error("Runtime configuration owner is outside declared discovery roots");
       const contribution = require(realFile);
-      const profile = contribution?.[selector.namespace];
-      if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new Error("Runtime configuration namespace is unavailable");
+      const profile = _.get(contribution, parts);
+      if (!_.isPlainObject(profile) || !_.has(contribution, parts)) throw new Error("Runtime configuration namespace is unavailable");
       const resolved = configurationBindings.resolve(profile, contribution,
         { ...context, roots: { ...context.roots, file: path.dirname(realFile) } });
       if (!resolved || typeof resolved !== "object" || Array.isArray(resolved)) throw new Error("Invalid runtime configuration namespace");
-      defaults[selector.namespace] = resolved;
+      // Exact package selections of owner-declared route surfaces are deliberate admission.
+      const selectsReceiver = parts.length === 3 && parts[0] === "apiExposure" &&
+        parts[1] === "categories" && resolved.receiverSelectable === true;
+      _.set(defaults, parts, selectsReceiver ? { ...resolved, receiverSelected: true } : resolved);
     }
     return defaults;
   },
@@ -1812,42 +1874,54 @@ module.exports = {
     }
   },
 
-  /** Reads a sibling server's authored properties without resolving bindings or runtime compositions. @param {Object} context Trusted binding context. @param {string} serverCode Target server code. @returns {Object} Authored properties. */
-  readRawDeploymentServerProperties: function (context, serverCode) {
-    const path = require("node:path");
-    const file = path.join(context.roots.environment, serverCode, "config", "properties.js");
-    if (!fs.existsSync(file)) return {};
-    return require(file);
-  },
-
-  /** Builds stable peer aliases from discovered server names, metadata aliases, and uniquely owned active modules. @param {Object} context Trusted binding context. @param {Object[]} servers Discovered servers. @returns {Object} Alias map keyed by connection/module name. */
-  deriveDeploymentServerAliases: function (context, servers) {
-    const aliases = {};
-    const moduleOwners = new Map();
-    servers.forEach(server => {
-      const active = this.readRawDeploymentServerProperties(context, server.code).activeModules?.modules || [];
-      [].concat(active || []).filter(moduleName => typeof moduleName === "string" && moduleName).forEach(moduleName => {
-        if (!moduleOwners.has(moduleName)) moduleOwners.set(moduleName, new Set());
-        moduleOwners.get(moduleName).add(server.code);
-      });
-    });
-    servers.forEach(server => {
-      const names = new Set([server.code]);
-      if (/Server$/u.test(server.code)) names.add(server.code.replace(/Server$/u, ""));
-      [].concat(server.metadata.nodics?.runtimeAliases || []).filter(alias => typeof alias === "string" && alias).forEach(alias => names.add(alias));
-      for (const [moduleName, owners] of moduleOwners.entries()) {
-        if (owners.size === 1 && owners.has(server.code)) names.add(moduleName);
+  /** Builds declared server aliases and adds unambiguous module aliases from a resolved ownership graph.
+   * @param {Object} context Trusted deployment binding context.
+   * @param {Object[]} servers Discovered servers.
+   * @param {Object} [ownership] The resolved runtimes and functional assignments, when available.
+   * @returns {Object} Alias list per server.
+   */
+  deriveDeploymentServerAliases: function (context, servers, { assignments = [], runtimes = [] } = {}) {
+    const serverCodes = new Set(servers.map(server => server.code));
+    const aliases = Object.fromEntries(servers.map(({ code, metadata }) => {
+      const names = new Set([code]);
+      if (/Server$/u.test(code)) names.add(code.replace(/Server$/u, ""));
+      for (const alias of [].concat(metadata.nodics?.runtimeAliases || [])) {
+        if (typeof alias === "string" && alias) names.add(alias);
       }
-      aliases[server.code] = Array.from(names).sort();
-    });
+      return [code, [...names].filter(alias => alias === code || !serverCodes.has(alias))];
+    }));
+    const declared = new Set(Object.values(aliases).flat());
+    const moduleOwners = new Map();
+    for (const { projectCode, environment, moduleName, server } of assignments) {
+      if (projectCode !== context.projectCode || environment !== context.environmentCode) continue;
+      if (!moduleOwners.has(moduleName)) moduleOwners.set(moduleName, new Set());
+      moduleOwners.get(moduleName).add(server);
+    }
+    for (const [moduleName, owners] of moduleOwners) {
+      if (owners.size !== 1 || declared.has(moduleName)) continue;
+      const [server] = owners;
+      // An unpinned alias addresses the base server endpoint.
+      if (runtimes.some(runtime => runtime.server === server && !runtime.nodeName &&
+          runtime.modules.includes(moduleName) && !runtime.remoteModules.includes(moduleName))) {
+        aliases[server].push(moduleName);
+      }
+    }
+    for (const names of Object.values(aliases)) names.sort();
     return aliases;
   },
 
-  /** Adds derived sibling runtime endpoints while preserving explicit deployment/server/node overrides. @param {Object} properties Resolved deployment configuration. @param {Object} context Trusted binding context. @returns {Object} Resolved configuration with derived peer server endpoints. */
-  deriveDeploymentServerReferences: function (properties, context) {
-    const servers = this.discoverDeploymentServers(context);
+  /** Adds sibling runtime endpoints and preserves explicit deployment/server/node overrides.
+   * @param {Object} properties Resolved deployment configuration.
+   * @param {Object} context Trusted binding context.
+   * @param {Object[]} [servers] Discovered servers.
+   * @param {Object} [aliases] The alias map, including functional placements when available.
+   * @returns {Object} Effective peer endpoints.
+   */
+  deriveDeploymentServerReferences: function (properties, context, servers = this.discoverDeploymentServers(context),
+    aliases = this.deriveDeploymentServerAliases(context, servers)) {
     if (!servers.length) return properties;
-    const aliases = this.deriveDeploymentServerAliases(context, servers);
+    const counts = new Map();
+    for (const alias of Object.values(aliases).flat()) counts.set(alias, (counts.get(alias) || 0) + 1);
     let derived = { servers: {} };
     servers.forEach(server => {
       const endpoint = this.tryReadRuntimeProperty(context, server.code, "servers.default.abstractEndpoint") ||
@@ -1855,6 +1929,7 @@ module.exports = {
       if (!endpoint) return;
       const browserEndpoint = this.tryReadRuntimeProperty(context, server.code, "servers.default.browserEndpoint");
       (aliases[server.code] || [server.code]).forEach(alias => {
+        if (counts.get(alias) !== 1) return;
         derived.servers[alias] = { endpoint: _.cloneDeep(endpoint) };
         if (server.code !== context.serverCode) derived.servers[alias].remoteOnly = true;
         if (browserEndpoint) derived.servers[alias].browserEndpoint = _.cloneDeep(browserEndpoint);
@@ -1893,9 +1968,56 @@ module.exports = {
       runtimeReferences: options.runtimeReferences || [],
     };
     context.readPackageVersion = base => this.readConfigurationPackageVersion(context, base);
-    context.readRuntimeProperty = (name, property, selectedNode) => this.readRuntimeProperty(context, name, property, selectedNode);
+    context.readContributionModuleCode = directory => this.readContributionModuleCode(context, directory);
+    context.readDomainPacks = this.createDomainPackReader(context.roots);
+    context.readRuntimeProperty = (name, property, selectedNode, owner) =>
+      this.readRuntimeProperty(context, name, property, selectedNode, owner);
+    context.readModuleProperty = this.createModulePropertyReader(context);
+    context.resolveConfigurationModule = utils.createConfigurationSelectorReader(context.roots);
+    context.resolveDatabaseGroup = name => context.resolveConfigurationModule(name, { groupOnly: true });
     context.readBootstrapCompositionDefinitions = () => this.readBootstrapCompositionDefinitions(context);
     return context;
+  },
+
+  /** Creates a lazy reader of explicitly named owner defaults from the existing installed module hierarchy.
+   * @param {Object} context Selected deployment binding coordinates.
+   * @returns {Function} Reads one own path without activating or registering the owner.
+   * Optional owner or property lookup leaves invalid declarations and invalid sources as errors.
+   */
+  createModulePropertyReader: function (context) {
+    const path = require("node:path");
+    let resolveOwner;
+    return (name, property, { optionalOwner = false, optionalProperty = false } = {}) => {
+      const parts = configurationBindings.propertyPath(property);
+      if (forbiddenOwnerConfigurationNamespaces.has(parts[0])) {
+        throw new Error("Module reference requires an ordinary owner property");
+      }
+      resolveOwner ||= utils.createInstalledSourceResolver(context.roots);
+      const owner = resolveOwner(name, { optional: optionalOwner, ordinaryProperty: true });
+      if (!owner) return undefined;
+      const references = context.runtimeReferences || (context.runtimeReferences = []);
+      const key = JSON.stringify([owner.canonicalIdentity, parts]);
+      if (references.length >= 32 || references.includes(key)) {
+        throw new Error("Module configuration reference cycle or depth limit");
+      }
+      references.push(key);
+      try {
+        const file = path.join(owner.path, "config", "properties.js");
+        if (optionalProperty && !fs.lstatSync(file, { throwIfNoEntry: false })) return undefined;
+        if (!fs.existsSync(file) || fs.realpathSync(file) !== file || !fs.statSync(file).isFile()) {
+          throw new Error("Module configuration requires a local owner properties file: " + name);
+        }
+        const properties = require(file);
+        if (!_.has(properties, parts)) {
+          if (optionalProperty) return undefined;
+          throw new Error("Module configuration property is unavailable: " + name);
+        }
+        const layers = [{ properties, directory: path.dirname(file) }];
+        return configurationBindings.resolveLayeredProperty(layers, parts, context);
+      } finally {
+        references.pop();
+      }
+    };
   },
 
   /** Reads a selected package version from its existing manifest, without a second metadata registry. @param {Object} context Trusted binding roots. @param {string} base Project or framework. @returns {string} Declared package version. */
@@ -1906,6 +2028,61 @@ module.exports = {
     return metadata.version;
   },
 
+  /** Reads the canonical package name for the module that authored a properties contribution. */
+  readContributionModuleCode: function (context, directory) {
+    const path = require("node:path");
+    if (typeof directory !== "string" || path.basename(directory) !== "config")
+      throw new Error("Module context requires a local configuration directory");
+    const owner = path.dirname(fs.realpathSync(directory));
+    const roots = [context.roots.project, context.roots.framework].filter(Boolean);
+    const permitted = roots.some(root => owner.startsWith(fs.realpathSync(root) + path.sep));
+    if (!permitted || fs.realpathSync(directory) !== directory)
+      throw new Error("Module context is outside the installed module roots");
+    const metadata = utils.readInstalledSourceMetadata(owner, { root: owner });
+    if (!utils.isRuntimeModule(metadata) ||
+        !["capability", "application", "content-pack", "group", "publish", "template"].includes(utils.getModuleKind(metadata)))
+      throw new Error("Module context requires an installed module package");
+    return metadata.name;
+  },
+
+  /** Finds the unique project reference pack extending each explicitly selected Framework group. */
+  createDomainPackReader: function (roots) {
+    const path = require("node:path");
+    let index;
+    return groups => {
+      index ||= utils.readInstalledSourceIndex(roots);
+      const installed = Object.values(index.modules);
+      const project = installed.find(module => module.path === index.project);
+      const presets = Object.values(project?.metaData.nodics?.applicationBuilder?.presets || {});
+      const packs = installed.filter(module =>
+        module.path.startsWith(index.project + path.sep) &&
+        utils.getModuleKind(module.metaData) === "content-pack" &&
+        module.metaData.nodics.referenceDemo === true);
+      const canonicalGroups = groups.map(code => utils.resolveConfigurationGroupName(code, index.modules));
+      if (new Set(canonicalGroups).size !== canonicalGroups.length)
+        throw new Error("Domain pack binding requires distinct groups in an installed project");
+      return groups.map((code, position) => {
+        const groupName = canonicalGroups[position];
+        const group = index.modules[groupName];
+        const matches = packs.filter(pack => {
+          const extensions = pack.metaData.nodics.extends;
+          if (!Array.isArray(extensions)) return false;
+          const owners = extensions.map(selector => typeof selector === "string" &&
+            (selector === groupName || groupName.endsWith("." + selector)) &&
+            utils.resolveConfigurationGroupName(selector, index.modules) === groupName
+            ? groupName : utils.resolveModuleExtension(selector, index.modules));
+          return utils.referencePackGroup(owners, index.modules) === groupName;
+        });
+        if (!group || !group.path.startsWith(index.framework + path.sep) ||
+            utils.getModuleKind(group.metaData) !== "group" || matches.length !== 1)
+          throw new Error("Domain composition requires one project reference pack for " + code);
+        const projectPack = matches[0].name;
+        const domain = utils.referencePackDomain(projectPack, presets) ?? group.name;
+        return { code: domain, frameworkGroup: group.name, projectPack };
+      });
+    };
+  },
+
   /** Returns existing configuration paths in the selected-runtime order; structural envs containers contribute no runtime properties. @param {Object} context Deployment binding context. @returns {string[]} Files. */
   deploymentPropertyFiles: function (context) {
     const path = require("node:path");
@@ -1913,14 +2090,96 @@ module.exports = {
       .filter(Boolean).map(root => path.join(root, "config", "properties.js"));
   },
 
-  /** Projects a sibling runtime's declared configuration or package identity without booting it. Existing unique deployment aliases resolve to canonical servers; missing or ambiguous aliases fail closed. @param {Object} parent Existing deployment context. @param {string} name Declared server or unique deployment alias. @param {string|string[]} property Bounded property path. @param {string} node Optional explicit target node. @returns {*} Independent resolved field. */
-  readRuntimeProperty: function (parent, name, property, node) {
+  /**
+   * Reads only activation and role from selected server metadata.
+   * @param {string} serverPath Selected server directory.
+   * @returns {Object} The server's declarative topology contribution.
+   * @override Keep deployment policy and endpoints in ordinary owner properties.
+   */
+  readServerTopologyProperties: function (serverPath) {
+    if (!serverPath) return {};
+    const file = require("node:path").join(serverPath, "package.json");
+    if (!fs.existsSync(file)) return {};
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    const metadata = manifest.nodics || {};
+    if (metadata.kind !== "server") return {};
+    const result = {};
+    if (metadata.activeModules !== undefined) {
+      const activation = metadata.activeModules;
+      const composition = (kind, value) =>
+        _.isPlainObject(value) && Object.keys(value).length === 4 &&
+        value.$config === "composition" && value.spread === true &&
+        typeof value.name === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(value.name) &&
+        (kind === "groups" ? value.field === "frameworkGroups"
+          : ["sharedModules", "projectPacks"].includes(value.field));
+      if (!_.isPlainObject(activation) ||
+        Object.entries(activation).some(([kind, values]) =>
+          !["groups", "modules"].includes(kind) || !Array.isArray(values) ||
+          values.some(value => !(typeof value === "string" && value.trim()) && !composition(kind, value)))) {
+        throw new Error("Invalid selected server activation metadata");
+      }
+      result.activeModules = activation;
+      const dynamo = props.dynamoModuleName;
+      if (Array.isArray(manifest.requiredModules) && manifest.requiredModules.includes(dynamo)) {
+        result.dynamoEnabled = true;
+      }
+    }
+    if (metadata.runtimeRole !== undefined) {
+      const role = metadata.runtimeRole;
+      if (!_.isPlainObject(role) || Object.keys(role).length !== 2 ||
+        typeof role.code !== "string" || !role.code.trim() ||
+        !["OPERATIONAL", "STAGED", "ONLINE"].includes(role.publication)) {
+        throw new Error("Invalid selected server role metadata");
+      }
+      result.runtimeRole = role;
+    }
+    return result;
+  },
+
+  /**
+   * Projects the same selected-runtime layers for startup and peer reads.
+   * @param {Object} context Deployment binding context.
+   * @returns {Object[]} Ordered owner, deployment and topology contributions.
+   */
+  deploymentPropertyLayers: function (context) {
+    const path = require("node:path");
+    const topology = this.readServerTopologyProperties(context.roots.server);
+    const serverFile = context.roots.server && path.join(context.roots.server, "config", "properties.js");
+    return this.deploymentPropertyFiles(context).flatMap(file => {
+      const directory = path.dirname(file);
+      const layers = [];
+      if (file === serverFile && Object.keys(topology).length) layers.push({ properties: topology, directory });
+      if (fs.existsSync(file)) layers.push({ properties: require(file), directory, file });
+      return layers;
+    });
+  },
+
+  /**
+   * Applies selected runtime contributions through the existing property merge.
+   * @param {Object[]} layers Ordered selected-runtime contributions.
+   * @param {Object} context Deployment binding context.
+   * @param {Object} inherited Earlier properties.
+   * @returns {Object} Effective properties.
+   */
+  mergeDeploymentPropertyLayers: function (layers, context, inherited) {
+    return layers.reduce((properties, layer) => {
+      const contribution = layer.file
+        ? this.readPropertyContribution(layer.file, properties, context)
+        : configurationBindings.resolve(layer.properties, properties, { ...context, roots: { ...context.roots, file: layer.directory } });
+      return configurationBindings.merge(properties, contribution);
+    }, inherited);
+  },
+
+  /** Projects one declared sibling configuration field without starting it. A caller that verifies placement can supply the exact module whose defaults are inherited before deployment layers. */
+  readRuntimeProperty: function (parent, name, property, node, owner) {
     const parts = configurationBindings.propertyPath(property);
     if (typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(name) || [".", ".."].includes(name)) {
       throw new Error("Configuration requires valid selected deployment coordinates");
     }
     const servers = this.discoverDeploymentServers(parent);
     if (!servers.some(server => server.code === name)) {
+      // Property bindings also build the graph itself. Resolve only declared
+      // deployment aliases here so graph resolution never calls itself.
       const aliases = this.deriveDeploymentServerAliases(parent, servers);
       const matches = servers.filter(server => aliases[server.code].includes(name));
       if (matches.length !== 1) {
@@ -1936,17 +2195,22 @@ module.exports = {
       const context = this.deploymentPropertyContext({ projectRoot: parent.roots.project,
         environmentCode: parent.environmentCode, serverCode: name, nodeCode: node,
         frameworkRoot: parent.roots.framework, environmentVariables: parent.environmentVariables, runtimeReferences: references });
-      if (parts[0] === "runtimeIdentity") {
-        const identity = this.deriveDeploymentRuntimeIdentity({}, context);
-        if (!_.has(identity, parts)) {
-          throw new Error("Runtime identity reference is unavailable");
+      const layers = this.deploymentPropertyLayers(context);
+      if (owner !== undefined) {
+        const path = require("node:path");
+        const ownerName = utils.resolveConfigurationModuleName(owner, NODICS.getRawModules?.());
+        const source = NODICS.getRawModule(ownerName);
+        if (!source?.path || source.name !== ownerName || forbiddenOwnerConfigurationNamespaces.has(parts[0])) {
+          throw new Error("Peer configuration requires an installed property owner");
         }
-        return _.cloneDeep(_.get(identity, parts));
+        const directory = path.join(fs.realpathSync(source.path), "config");
+        const file = path.join(directory, "properties.js");
+        if (fs.realpathSync(file) !== file || !fs.statSync(file).isFile()) {
+          throw new Error("Peer configuration requires a local owner properties file");
+        }
+        return configurationBindings.resolveLayeredProperty(
+          [{ properties: require(file), directory }, ...layers], parts, context, { allowMissing: true });
       }
-      // Resolve only the requested property and its references. Resolving all peers would
-      // turn valid bidirectional service connections into recursive full server loads.
-      const layers = this.deploymentPropertyFiles(context).filter(file => fs.existsSync(file))
-        .map(file => ({properties:require(file),directory:require("node:path").dirname(file)}));
       if (parts[0] === "runtimeIdentity") {
         const baseline = this.deriveDeploymentRuntimeIdentity({}, context);
         const declared = configurationBindings.resolveLayeredProperty(
@@ -1998,6 +2262,7 @@ module.exports = {
 
   /**
    * Loads external property files into default or tenant-specific configuration.
+   * Relative paths resolve from Nodics home. Absolute paths are used directly.
    *
    * @param {string[]} [externalFiles] Explicit property file list; defaults to `CONFIG.externalPropertyFile`.
    * @param {string} [tntCode] Tenant code for tenant-specific config merge.
@@ -2008,11 +2273,13 @@ module.exports = {
     let _self = this;
     let files = externalFiles || CONFIG.get("externalPropertyFile");
     if (files && files.length > 0) {
-      files.forEach(function (filePath) {
+      const home = NODICS.getNodicsHome();
+      files.forEach(function (file) {
+        const filePath = path.resolve(home, file);
         if (fs.existsSync(filePath)) {
           _self.LOG.debug(
             "Loading configuration file from : " +
-              filePath.replace(NODICS.getNodicsHome(), "."),
+              filePath.replace(home, "."),
           );
           let props = tntCode
             ? CONFIG.getProperties(tntCode) || {}
@@ -2027,7 +2294,7 @@ module.exports = {
         } else {
           _self.LOG.warn(
             "System cannot find configuration at : " +
-              filePath.replace(NODICS.getNodicsHome(), "."),
+              filePath.replace(home, "."),
           );
         }
       });
@@ -2067,7 +2334,7 @@ module.exports = {
    * deployment scripts, generated runtime startup or provider initialization.
    * @returns {Promise<void>} Resolves with the existing service registry loaded.
    */
-  loadMaintenanceServices: async function () {
+  loadMaintenanceServices: async function (discoveryLogger) {
     require('../../config/prescripts').addStringCamelCaseFunction();
     const log = this.LOG;
     enumService.LOG = log;
@@ -2077,7 +2344,7 @@ module.exports = {
     UTILS.LOG = log;
     await this.initUtilities();
     for (const module of NODICS.getIndexedModules().values()) {
-      await this.loadServices(module);
+      await this.loadServices(module, discoveryLogger);
     }
     // Source status metadata is required by NodicsError; this is not a lifecycle hook.
     const statusOwner = global.SERVICE?.DefaultStatusService;
@@ -2126,8 +2393,10 @@ module.exports = {
       _self.LOG.debug("Starting process for module : " + moduleName);
       let moduleObject = NODICS.getRawModule(moduleName);
       let moduleFile = require(moduleObject.path + "/nodics.js");
-      if (moduleFile.init) {
+      if (moduleFile.init || typeof moduleFile.postInit === "function") {
         moduleFile.LOG = logger.createLogger("Module-" + moduleName);
+      }
+      if (moduleFile.init) {
         Promise.resolve(moduleFile.init(moduleObject))
           .then((success) => {
             _self
@@ -2183,7 +2452,7 @@ module.exports = {
    * @returns {Promise<boolean>} Resolves after services are loaded.
    * @sideEffects Populates or merges entries in global `SERVICE` and assigns service loggers.
    */
-  loadServices: function (module) {
+  loadServices: function (module, discoveryLogger) {
     let _self = this;
     return new Promise((resolve, reject) => {
       _self.LOG.debug("  Loading all module services");
@@ -2224,7 +2493,7 @@ module.exports = {
               });
             } else {
               SERVICE[serviceName] = artifact;
-              SERVICE[serviceName].LOG = logger.createLogger(serviceName);
+              SERVICE[serviceName].LOG = discoveryLogger || logger.createLogger(serviceName);
               fileLoader.recordArtifactContribution(SERVICE[serviceName], {
                 name: serviceName,
                 layer: "service",
@@ -2469,6 +2738,39 @@ module.exports = {
   },
 
   /**
+   * Invokes a lifecycle phase concurrently in registry order. Before failure
+   * cleanup starts, every hook already invoked must finish acquiring resources.
+   * @param {Object} registry Selected service, facade or controller registry.
+   * @param {string} phase Lifecycle method name.
+   * @returns {Promise<boolean>} Resolves after all invoked hooks complete.
+   */
+  runEntityHooks: async function (registry, phase) {
+    const pending = [];
+    let failed = false;
+    let firstError;
+    const recordFailure = (name, error) => {
+      if (!failed) {
+        failed = true;
+        firstError = error;
+      } else {
+        this.LOG?.error?.("Additional entity lifecycle failure in " + name + "." + phase, error);
+      }
+    };
+    for (const [name, entity] of Object.entries(registry)) {
+      try {
+        if (typeof entity?.[phase] !== "function") continue;
+        pending.push(Promise.resolve(entity[phase]()).catch(error => recordFailure(name, error)));
+      } catch (error) {
+        recordFailure(name, error);
+        break;
+      }
+    }
+    await Promise.all(pending);
+    if (failed) throw firstError;
+    return true;
+  },
+
+  /**
    * Executes entity initialization in service, facade, then controller order.
    *
    * @returns {Promise<boolean>} Resolves after all entity init hooks complete.
@@ -2502,27 +2804,7 @@ module.exports = {
    * @throws Rejects when any service init hook fails.
    */
   initServices: function () {
-    let _self = this;
-    return new Promise((resolve, reject) => {
-      let allPromise = [];
-      _.each(SERVICE, (serviceClass, serviceName) => {
-        if (serviceClass.init && typeof serviceClass.init === "function") {
-          allPromise.push(serviceClass.init());
-        }
-      });
-      if (allPromise.length > 0) {
-        _self.LOG.debug("  Initializing all Services");
-        Promise.all(allPromise)
-          .then((success) => {
-            resolve(true);
-          })
-          .catch((error) => {
-            reject(error);
-          });
-      } else {
-        resolve(true);
-      }
-    });
+    return this.runEntityHooks(SERVICE, "init");
   },
 
   /**
@@ -2532,27 +2814,7 @@ module.exports = {
    * @throws Rejects when any facade init hook fails.
    */
   initFacades: function () {
-    let _self = this;
-    return new Promise((resolve, reject) => {
-      let allPromise = [];
-      _.each(FACADE, (facadeClass, facadeName) => {
-        if (facadeClass.init && typeof facadeClass.init === "function") {
-          allPromise.push(facadeClass.init());
-        }
-      });
-      if (allPromise.length > 0) {
-        _self.LOG.debug("  Initializing all Facades");
-        Promise.all(allPromise)
-          .then((success) => {
-            resolve(true);
-          })
-          .catch((error) => {
-            reject(error);
-          });
-      } else {
-        resolve(true);
-      }
-    });
+    return this.runEntityHooks(FACADE, "init");
   },
 
   /**
@@ -2562,30 +2824,7 @@ module.exports = {
    * @throws Rejects when any controller init hook fails.
    */
   initControllers: function () {
-    let _self = this;
-    return new Promise((resolve, reject) => {
-      let allPromise = [];
-      _.each(CONTROLLER, (controllerClass, controllerName) => {
-        if (
-          controllerClass.init &&
-          typeof controllerClass.init === "function"
-        ) {
-          allPromise.push(controllerClass.init());
-        }
-      });
-      if (allPromise.length > 0) {
-        _self.LOG.debug("  Initializing all Controllers");
-        Promise.all(allPromise)
-          .then((success) => {
-            resolve(true);
-          })
-          .catch((error) => {
-            reject(error);
-          });
-      } else {
-        resolve(true);
-      }
-    });
+    return this.runEntityHooks(CONTROLLER, "init");
   },
 
   /**
@@ -2622,30 +2861,7 @@ module.exports = {
    * @throws Rejects when any service post-init hook fails.
    */
   finalizeServices: function () {
-    let _self = this;
-    return new Promise((resolve, reject) => {
-      let allPromise = [];
-      _.each(SERVICE, (serviceClass, serviceName) => {
-        if (
-          serviceClass.postInit &&
-          typeof serviceClass.postInit === "function"
-        ) {
-          allPromise.push(serviceClass.postInit());
-        }
-      });
-      if (allPromise.length > 0) {
-        _self.LOG.debug("  Finalizing all Services");
-        Promise.all(allPromise)
-          .then((success) => {
-            resolve(true);
-          })
-          .catch((error) => {
-            reject(error);
-          });
-      } else {
-        resolve(true);
-      }
-    });
+    return this.runEntityHooks(SERVICE, "postInit");
   },
 
   /**
@@ -2655,30 +2871,7 @@ module.exports = {
    * @throws Rejects when any facade post-init hook fails.
    */
   finalizeFacades: function () {
-    let _self = this;
-    return new Promise((resolve, reject) => {
-      let allPromise = [];
-      _.each(FACADE, (facadeClass, facadeName) => {
-        if (
-          facadeClass.postInit &&
-          typeof facadeClass.postInit === "function"
-        ) {
-          allPromise.push(facadeClass.postInit());
-        }
-      });
-      if (allPromise.length > 0) {
-        _self.LOG.debug("  Finalizing all Facades");
-        Promise.all(allPromise)
-          .then((success) => {
-            resolve(true);
-          })
-          .catch((error) => {
-            reject(error);
-          });
-      } else {
-        resolve(true);
-      }
-    });
+    return this.runEntityHooks(FACADE, "postInit");
   },
 
   /**
@@ -2688,30 +2881,7 @@ module.exports = {
    * @throws Rejects when any controller post-init hook fails.
    */
   finalizeControllers: function () {
-    let _self = this;
-    return new Promise((resolve, reject) => {
-      let allPromise = [];
-      _.each(CONTROLLER, (controllerClass, controllerName) => {
-        if (
-          controllerClass.postInit &&
-          typeof controllerClass.postInit === "function"
-        ) {
-          allPromise.push(controllerClass.postInit());
-        }
-      });
-      if (allPromise.length > 0) {
-        _self.LOG.debug("  Finalizing all controllers");
-        Promise.all(allPromise)
-          .then((success) => {
-            resolve(true);
-          })
-          .catch((error) => {
-            reject(error);
-          });
-      } else {
-        resolve(true);
-      }
-    });
+    return this.runEntityHooks(CONTROLLER, "postInit");
   },
 
   /**

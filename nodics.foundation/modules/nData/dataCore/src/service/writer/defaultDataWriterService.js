@@ -11,22 +11,13 @@
 
 const fse = require('fs-extra');
 
-const copyrightHeader = '/*\n' +
-    '    Nodics - Enterprice Micro-Services Management Framework\n' +
-    '\n' +
-    '    Copyright (c) 2026 Nodics All rights reserved.\n' +
-    '\n' +
-    '    This software is governed by the Nodics Source-Available Commercial License.\n' +
-    '    You may use, copy, modify, deploy, or distribute it only as permitted by the\n' +
-    '    root LICENSE file or a separate written agreement with Nodics.\n' +
-    '\n' +
-    ' */\n';
+const source = require('../../../../../nConfig/src/utils/utils');
 
 /**
  * @module nodics.foundation/modules/nData/dataCore/src/service/writer/defaultDataWriterService
  * @description Implements nData default data writer service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -77,7 +68,7 @@ module.exports = {
                 fse.ensureDir(options.outputPath.dataPath).then(success => {
                     let fileName = options.outputPath.fileName;
                     if (fileName.indexOf('.') > 0) {
-                        fileName = fileName.substring(0, fileName.lastIndexOf('.') - 1);
+                        fileName = fileName.substring(0, fileName.lastIndexOf('.'));
                     }
                     if (options.outputPath.version) {
                         fileName = fileName + '_' + options.outputPath.version;
@@ -91,8 +82,13 @@ module.exports = {
                         models: options.finalData
                     };
                     this.LOG.debug('Writing data into file: ' + fileName.replace(NODICS.getNodicsHome(), '.'));
-                    let header = typeof UTILS !== 'undefined' && UTILS.getCopywriteComment ? UTILS.getCopywriteComment() : copyrightHeader;
-                    fse.writeFileSync(fileName, header + '\nmodule.exports = ' + JSON.stringify(finalObject, null, 4) + ';', CONFIG.get('data').importDataConvertEncoding || 'utf8');
+                    let header = typeof UTILS !== 'undefined' && UTILS.getCopywriteComment ? UTILS.getCopywriteComment() : source.getCopywriteComment();
+                    const documentation = source.generatedSourceDocumentation({
+                        moduleName: 'generated/data/finalizedImportRecords', owner: 'dataCore', layer: 'data',
+                        description: 'Supplies the finalized header and normalized record batch for the admitted import run.',
+                        override: 'Extend the owning import header, format adapter or source records before finalization.'
+                    });
+                    fse.writeFileSync(fileName, header + '\n' + documentation + 'module.exports = ' + JSON.stringify(finalObject, null, 4) + ';', 'utf8');
                     resolve(true);
                 }).catch(error => {
                     reject(new CLASSES.DataError(error, 'failed to write data into file: ' + options.outputPath.fileName));

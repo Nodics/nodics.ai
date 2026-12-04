@@ -50,6 +50,10 @@ assert(workflowSource.includes('npm run release:check -- --execute'),
     'Release workflow must execute the governed release gate instead of duplicating steps');
 assert(workflowSource.includes('npm run release:check -- --execute --full'),
     'Release workflow must expose full release-candidate validation through the same command authority');
+const releaseExecutions = workflowSource.split(/\r?\n/).map(line => line.trim())
+    .filter(line => /^run: npm run release:check -- .*--execute(?: |$)/.test(line));
+assert.deepStrictEqual(releaseExecutions, ['run: npm run release:check -- --execute --full'],
+    'Both governed branches run the full plan once, including its standard prefix');
 assert(workflowSource.includes('development') && workflowSource.includes('master'),
     'Release workflow must protect development and master branches');
 

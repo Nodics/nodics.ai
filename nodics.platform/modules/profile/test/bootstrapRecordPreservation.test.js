@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/bootstrapRecordPreservation @description Tests private Init admission, exact retained identities and generated insert-only persistence for forward Profile records. @owner profile @layer test */
+/**
+ * @module profile/test/bootstrapRecordPreservation
+ * @description Tests private Init admission, exact retained identities and generated insert-only persistence
+ *   for forward Profile records.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -134,7 +141,7 @@ function fixture(kind, rows = []) {
       const result = rows.filter(row => query.$or
         ? query.$or.some(selector => Object.entries(selector).every(([key, value]) => row[key] === value))
         : row.code === query.code);
-      return { code: "SUC_READ", count: result.length, result: structuredClone(result) };
+      return { code: "SUC_FIND_00000", count: result.length, result: structuredClone(result) };
     },
     save: async request => {
       assert.equal(request.query, undefined);
@@ -158,7 +165,7 @@ function fixture(kind, rows = []) {
         saveItems: async () => { throw new Error("Upserts are forbidden"); },
       };
       const inserted = await writer.persistModel({ ...request, schemaModel: model });
-      return { code: "SUC_SAVE", result: inserted };
+      return { code: "SUC_SAVE_00000", result: inserted };
     },
   };
   const authData = { userGroups: ["adminGroup"] };
@@ -233,6 +240,29 @@ test("conflicting code/login/type, linked identities and enterprise tenant chang
   const f = fixture("enterprise");
   f.rows.push({ ...f.model, _id: "existing", tenant: "foreign" });
   await assert.rejects(init(() => f.owner.ensureBootstrapAll(f.request)), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+});
+
+test("failed or unrelated generated receipts cannot create or attest a bootstrap identity", async () => {
+  for (const response of [
+    { code: "SUC_SAVE_00000", count: 0, result: [] },
+    { code: "SUC_FIND_00000", count: 0, result: [], failed: true },
+    { code: "SUC_FIND_00000", count: 0, result: [], data: [] },
+  ]) {
+    const f = fixture("tenant");
+    f.owner.get = async () => response;
+    await assert.rejects(init(() => f.owner.ensureBootstrapAll(f.request)), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+    assert.equal(f.writes.length, 0);
+  }
+  for (const corrupt of [
+    reply => ({ ...reply, failed: true }),
+    reply => ({ ...reply, result: { ...reply.result, code: "another-record" } }),
+  ]) {
+    const f = fixture("tenant"), save = f.owner.save;
+    f.owner.save = async input => corrupt(await save(input));
+    await assert.rejects(init(() => f.owner.ensureBootstrapAll(f.request)), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+    await init(() => f.owner.ensureBootstrapAll(f.request));
+    assert.equal(f.writes.length, 1);
+  }
 });
 
 test("collisions and failed inventory are detected for the whole batch before first creation", async () => {

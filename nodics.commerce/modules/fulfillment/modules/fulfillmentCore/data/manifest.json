@@ -30,7 +30,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "fulfillmentCore",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -52,16 +52,16 @@
       "pages": 2,
       "components": 2,
       "routes": 2,
-      "releaseChecksum": "7b7338aae75ed4bd31e5f4636c3f70ae072a81889562e6f7757a514e20dcfdc0",
+      "releaseChecksum": "66230e6e1ec8e7c86f2836fa01d75e3dd7e573c1f4d8d8af44a2cb3fba4b026d",
       "generatedHashes": {
-        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002NodeData.js": "b341447fe4996b212c919629ce3413376c96ba21a1bba5f640e9b1b5a911cd1e",
-        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PageMetadataData.js": "a97cb88a3c4ad6566968edff8f3234f52974a65e0a93beb465163504c0bda413",
-        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002SearchMetadataData.js": "4fb160a9beba5f0af0631599a7e4112c6b5c9e02f6aeae9a9d4fc9f7fc38b628",
-        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002ComponentData.js": "3e05142a374b8ffea13678a3a111b749398769db534129f3793547dc867f4d9c",
-        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PageData.js": "09c19ffaad2b29957e85849b486fa3721cfcd9fd0973d80e45c0fd7c529b8b0e",
-        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002RouteData.js": "a5d44ed1a75c2edd0abd7ef85953bac9e24efe40c3f84fffbcfdad3cb24a90d7",
-        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PublicationStateData.js": "4ac3b7ee1e2b78d420c7700354014d3ba919e4fd124e13861b1eb195834b6229",
-        "docs-v001/headers/100_fulfillmentCoreDocumentationRelease002ContentPackHeader.js": "29636299e0967027608c0ce050c31593753c4ee0b22d1b6a8208336243d485da"
+        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002NodeData.js": "4f2681e7887943ba08e1ab7b5a07b2bcd7969746a45533848b2d113ee92c1af6",
+        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease004PageMetadataData.js": "c8074243469a19a9acc809fe9de83645d4ab1c7c021fb2abecfff22e0b4500c4",
+        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease005SearchMetadataData.js": "686cb234425918b15e4686ba2590d57ffb3851f335ac6eda99684d2fa13f5da1",
+        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease004ComponentData.js": "ec189d9df8bc8418b8551c7f29e109c679110c504c4c57b7647e8517e55a2572",
+        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PageData.js": "055bd8d3e3f55c2ffe5f3c7de0f92b33f6db9c996a8c794a7ce5d3ef9b793a38",
+        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002RouteData.js": "ffe8089208e44c7773d769d12daf8895a6e8e8ae067e8d5161a638c734f8a862",
+        "docs-v001/records/documentation/fulfillmentCoreDocumentationRelease005PublicationStateData.js": "634231b423f093805277708e4e20049ad829a9b2f38686d8348a84570ec3f2ed",
+        "docs-v001/headers/100_fulfillmentCoreDocumentationRelease005ContentPackHeader.js": "c9a3f768534ccda367e8d86c7daf38b6315d22d477e3cc5d83a333896c99fd91"
       },
       "includes": [
         {

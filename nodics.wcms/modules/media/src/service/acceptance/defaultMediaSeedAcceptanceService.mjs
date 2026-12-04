@@ -9,7 +9,13 @@
 
  */
 
-/** @module media/acceptance/defaultMediaSeedAcceptanceService @description Canonical Staged media preparation using application-owned manifests. @owner media @layer tooling */
+/**
+ * @module media/acceptance/defaultMediaSeedAcceptanceService
+ * @description Canonical Staged media preparation using application-owned manifests.
+ * @layer service
+ * @owner media
+ * @override Extend the runner through its existing acceptance inputs and preserve the media receiver checks.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -17,8 +23,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import commands from '../../../../../../nodics.foundation/modules/nTooling/src/service/defaultToolingCommandService.js';
 import probe from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
-import { readProjectEnvironmentConfiguration, projectRuntime, projectEndpointUrl, projectCorsOrigin } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
-import { parseAcceptanceResponse, authenticateAcceptanceEmployee } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { readProjectEnvironmentConfiguration, projectRuntime, projectEndpointUrl } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, parseAcceptanceResponse } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { uploadAcceptanceMedia } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceMediaService.mjs';
 
 const require = createRequire(import.meta.url);
@@ -79,35 +85,27 @@ export async function runMediaSeedAcceptance({
   fetch: fetchRequest = globalThis.fetch, log = console.log,
 } = {}) {
   if (!execute) throw new Error('Explicit --execute is required for media seeding');
-  const config = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '');
+  const config = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '', environment);
   const platform = projectRuntime(config, { role: 'PLATFORM' });
-  const platformUrl = projectEndpointUrl(config, { role: 'PLATFORM' });
-  const stagedUrl = projectEndpointUrl(config, { role: 'WCMS_STAGED' });
+  projectEndpointUrl(config, { role: 'WCMS_STAGED' }, 'backends', 'secure');
   const resolvedProfiles = profiles || probe.read({ projectRoot, frameworkRoot, environment: config.environment,
-    server: platform.server, inheritEnvironment: true }).properties.backofficeApplicationInitialization?.profiles;
+    server: platform.server, inheritEnvironment: true, includeApplicationProfiles: true }).applicationProfiles;
   const available = modules || commands.collectModules(projectRoot, commands.collectModules(frameworkRoot, []));
   // Validate every local asset before authentication or the first mutation.
   const assets = mediaSeedAssets({ profiles: resolvedProfiles, modules: available, selectedModules });
-  const origin = environment.AXIS_ORIGIN || environment.NODICS_ACCEPTANCE_ORIGIN || projectCorsOrigin(config, 'axis');
-  const enterprise = environment.AXIS_ENTERPRISE || environment.NODICS_ENTERPRISE_CODE || 'default';
-  const common = { Origin: origin, 'x-enterprise-code': enterprise };
-  const transport = (url, options) => fetchRequest(url, { ...options, signal: AbortSignal.timeout(30000) });
-  const request = async (base, route, options = {}) => parseAcceptanceResponse(await transport(new URL(route, base), {
-    ...options, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...common, ...options.headers },
-  }), { route, unwrap: body => body?.result ?? body?.data ?? body });
-  const auth = await authenticateAcceptanceEmployee({ request, baseUrl: platformUrl,
-    suppliedToken: environment.AXIS_AUTH_TOKEN || environment.NODICS_AUTH_TOKEN,
-    credentials: { loginId: environment.AXIS_LOGIN_ID || 'admin', password: environment.AXIS_PASSWORD || environment.NODICS_BOOTSTRAP_ADMIN_PASSWORD },
-    headers: common, routes: ['/nodics/profile/v0/employee/browser/authenticate', '/nodics/profile/v0/employee/authenticate'],
-    missingToken: route => route + ' returned no employee auth token',
-    failureMessage: 'Employee authentication returned no auth token',
+  const context = await createAcceptanceContext({ projectRoot, configuration: config, fetch: fetchRequest,
+    environment: { ...environment,
+      NODICS_ACCEPTANCE_ORIGIN: environment.AXIS_ORIGIN || environment.NODICS_ACCEPTANCE_ORIGIN,
+      NODICS_ENTERPRISE_CODE: environment.AXIS_ENTERPRISE || environment.NODICS_ENTERPRISE_CODE,
+    },
   });
+  const auth = await context.authenticate();
   for (const entry of assets) {
     const response = await uploadAcceptanceMedia({ ...entry,
-      url: new URL('/nodics/media/v0/storage/upload', stagedUrl).toString(),
-      headers: { ...common, ...auth }, fetchImpl: transport,
+      url: '/nodics/media/v0/storage/upload', headers: auth,
+      fetchImpl: (route, options) => context.raw('WCMS_STAGED', route, options),
     });
-    const stored = await parseAcceptanceResponse(response, { route: 'media upload', unwrap: body => body?.result ?? body?.data ?? body });
+    const stored = await parseAcceptanceResponse(response, { unwrap: body => body?.result ?? body?.data ?? body });
     if (stored?.code !== entry.asset.mediaCode || stored?.checksumAlgorithm !== 'sha256' || stored?.checksum !== entry.checksum)
       throw new Error('Media upload integrity verification failed: ' + entry.asset.mediaCode);
   }

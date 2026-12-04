@@ -50,55 +50,6 @@
         "init-v001/records/process/inventoryPublicationWorkflowDefinitionData.js": "eb8ba0c8e59a3610ac392c1d3f948df6fab6d51e1480787b7361a5b0da83a3d3"
       }
     },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "inventory",
-      "version": "0.0.1",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 1,
-      "components": 1,
-      "routes": 1,
-      "releaseChecksum": "af01e92febcd5c55a3435b054b031f663b80a910d629985503276e055530ed82",
-      "generatedHashes": {
-        "docs-v001/records/documentation/inventoryDocumentationNodeData.js": "7481590dcdfd772040062ed5c52dc89a2a7d70bb9638b30f770f12169449640d",
-        "docs-v001/records/documentation/inventoryDocumentationPageMetadataData.js": "d243054fe13d6ec59f5c065a9ec4c38b2246d02727bdb4c77d982f192c6e4366",
-        "docs-v001/records/documentation/inventoryDocumentationPublicationStateData.js": "4bd7ad2b059c285e9a63a80997b12710711cb514f017987db60280177a70d413",
-        "docs-v001/records/documentation/inventoryDocumentationSearchMetadataData.js": "4070813c165fb5106c35eb33ef9be52c41fb6e55a2e37c99a9d066afa3825cb2",
-        "docs-v001/records/documentation/inventoryDocumentationComponentData.js": "090b830916a80f1dd9595d04a0eddc4756c4b809a1f2e899d71d1d757481e3be",
-        "docs-v001/records/documentation/inventoryDocumentationPageData.js": "49df1d09255ca5cee970c0639e37a5a7475c1aafc07158cc44c77f27f22276e7",
-        "docs-v001/records/documentation/inventoryDocumentationRouteData.js": "f56cb77b11f50a4001f135fb6ace6d8e07c759243a3b61f6eaa145b487c74a0a",
-        "docs-v001/headers/100_inventoryDocumentationContentPackHeader.js": "feef775ded8492dc0b550f0aa78bedcf7b38445b1dbe95d1bbbc5dbbd2d56195"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ]
-    },
     "specialAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
@@ -167,6 +118,55 @@
           "sectionCode": "specialAccessGroups",
           "version": "0.0.2",
           "checksum": "e008e48771ebded0d9dbb11f34ec6a8ebdf6fd14cd968110ce45336b4fce5679"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "inventory",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "07373ea3c816ce0b82c42858543b8d2fa396ce166cc053417fe417d2dbebc7d2",
+      "generatedHashes": {
+        "docs-v001/records/documentation/inventoryDocumentationNodeData.js": "4db78cee59bbf5795f974238ea0120a7d81115b3324c991cf6b996e8fbb7856b",
+        "docs-v001/records/documentation/inventoryDocumentationPageMetadataData.js": "2a2651278cc127547e6856fd975fcb44f544b5ecb11487999917213ed27953e2",
+        "docs-v001/records/documentation/inventoryDocumentationRelease002PublicationStateData.js": "37ac00dbec79e7b25560872f2999b1bf48038a55207a4c5baf07d686e9db05cc",
+        "docs-v001/records/documentation/inventoryDocumentationRelease002SearchMetadataData.js": "1f8c54c3dc12f59dd9b6121ea2708efa35a8ecc650c1488fdce9361548b86a17",
+        "docs-v001/records/documentation/inventoryDocumentationComponentData.js": "2fc4baa4838c77fc953f86714024f1a31602e40cadc2c226c17ae578962fa904",
+        "docs-v001/records/documentation/inventoryDocumentationPageData.js": "451c5a3e513357e2478b2e63105e32e1f9ded43ff6350f2b287e1b5c17d342f0",
+        "docs-v001/records/documentation/inventoryDocumentationRouteData.js": "26d8e31693b54d09e6f921f8e3c76744741bb722947eee36cb8034d818566add",
+        "docs-v001/headers/100_inventoryDocumentationRelease002ContentPackHeader.js": "b2b2898baf8b605ae01683f9466156d5513dc644719894519477a1e4c4a1fd61"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
         }
       ]
     }

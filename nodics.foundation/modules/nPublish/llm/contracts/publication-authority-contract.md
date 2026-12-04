@@ -285,3 +285,39 @@ or response loss; browser state is not another lifecycle store.
 
 
 A provider may admit retry of a failed legacy rollback only through canRetryRejectedRollback returning exactly true after fresh owner checks. CMS admits only its transaction-scoped ERR_CMS_00116 rejection, a contiguous Online to Rolling Back to Failed journal, unchanged activation/predecessor identities and the same current Online pointer. Retry appends audit evidence and uses current pointer fencing; it never rewrites the old journal or activates a new revision. Timeouts, response loss, incomplete history and other failures remain blocked unless the existing qualified command receipt contract proves recovery.
+
+## Store delivery policy
+
+An implementing domain declares its Store authority and whether it needs exact
+root codes. nPublish keeps one `publicationDeliveryPolicy` snapshot for that
+owner in each tenant. Approval of a publication pointer remains independent of
+approval to deliver its root into a Store. Each approved Store entry identifies
+its Enterprise and retains ordered roots. Product uses the admitted Store and
+still obtains actual versions from Product's active pointers.
+
+The optional draft Sample installer only creates an absent draft from a
+qualified nImport contribution. It cannot approve or replace a record. A
+native same-tenant Platform administrator with the existing publication
+withdrawal permission reviews and explicitly confirms the current recorded
+revision with the draft's exact Store membership and ordered roots.
+Generated save, update, and remove routes cannot manufacture this
+privilege. The confirmed revision and exact scope digest are retained on the
+record. Subsequent changes preserve an explicit terminal entry for every
+revoked Store.
+
+A confirmed snapshot owns the whole tenant and domain scope. Pricing, Tax,
+Inventory and Promotion use it directly for delivery. An absent or draft
+snapshot that has never been adopted supplies no published delivery. Ordinary
+eligible operations may continue in their existing non-publication path. An
+active snapshot's missing or composition-ineligible member is also unselected.
+Published-only operations require an approved Store and its exact roots.
+A revoked member, invalid scope, corrupt snapshot, disappearance of an
+observed active snapshot, changed selection during a retained read or unreadable
+owner fails closed. Price Row delivery still requires its independent
+qualification and Product evidence.
+
+The rollout resolver pins the original tenant and Store across awaits and
+checks the Store's current Enterprise, reviewed revision and composition.
+Optional deployment composition uses the existing nConfig binding resolver.
+Publication role, owner qualification, original authorization, version and
+receipt checks retain their existing meaning.

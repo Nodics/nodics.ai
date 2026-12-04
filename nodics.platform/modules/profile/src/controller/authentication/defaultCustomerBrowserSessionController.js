@@ -25,6 +25,7 @@ module.exports = {
   },
   /** Maps only external application and proof fields; identity remains verified by Profile. */
   externalRequest: function (request) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     const body = request.httpRequest.body || {};
     return {
       entCode: request.entCode,
@@ -38,31 +39,30 @@ module.exports = {
   /** Validates public launch data without issuing a browser session or exposing a linked account. */
   launch: function (request, callback) {
     return this.respond(
-      SERVICE.DefaultExternalIdentityService.launch(
-        this.externalRequest(request),
-      ),
+      Promise.resolve().then(() => SERVICE.DefaultExternalIdentityService.launch(this.externalRequest(request))),
       callback,
     );
   },
   /** Provides a verified source recipient to an authenticated customer's backend adapter. */
   origin: function (request, callback) {
     return this.respond(
-      SERVICE.DefaultExternalIdentityService.origin(
-        this.externalRequest(request),
-      ),
+      Promise.resolve().then(() => SERVICE.DefaultExternalIdentityService.origin(this.externalRequest(request))),
       callback,
     );
   },
   /** Resolves a link destination only on the dedicated service-authenticated route. */
   destination: function (request, callback) {
-    const body = request.httpRequest?.body || {};
     return this.respond(
-      SERVICE.DefaultExternalIdentityService.destination({
-        tenant: request.tenant,
-        entCode: request.entCode,
-        authData: request.authData,
-        linkCode: body.linkCode,
-        recipientId: body.recipientId,
+      Promise.resolve().then(() => {
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+        const body = request.httpRequest?.body || {};
+        return SERVICE.DefaultExternalIdentityService.destination({
+          tenant: request.tenant,
+          entCode: request.entCode,
+          authData: request.authData,
+          linkCode: body.linkCode,
+          recipientId: body.recipientId,
+        });
       }),
       callback,
     );
@@ -123,14 +123,7 @@ module.exports = {
     const operation = Promise.resolve()
       .then(() => {
         this.prepare(request);
-        const input = this.externalRequest(request);
-        if (
-          CONFIG.get("profileExternalIdentity")?.applications?.[
-            input.applicationCode
-          ]?.requireBrowserHandoff === true
-        )
-          throw new CLASSES.NodicsError("ERR_PROFILE_EXTERNAL_ASSERTION");
-        return SERVICE.DefaultExternalIdentityService.session(input);
+        return SERVICE.DefaultExternalIdentityService.session(this.externalRequest(request));
       })
       .then((tokens) => {
         if (tokens.requiresProfileSession) return tokens;
@@ -210,8 +203,7 @@ module.exports = {
       result,
     }));
     if (callback) {
-      promise.then((value) => callback(null, value)).catch(callback);
-      return;
+      return promise.then(value => callback(null, value), callback);
     }
     return promise;
   },

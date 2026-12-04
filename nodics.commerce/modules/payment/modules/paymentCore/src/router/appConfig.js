@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentCore/src/router/appConfig @description Payment internal evidence router contribution marker. @layer router @owner paymentCore */
+/**
+ * @module paymentCore/src/router/appConfig
+ * @description Payment internal evidence router contribution marker.
+ * @layer router
+ * @owner paymentCore
+ * @override A later active module can contribute HTTP application settings at the same registry path.
+ */
 module.exports = {};

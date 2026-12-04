@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/service/backoffice @description Contributes agreement command metadata without granting raw schema writes. @layer service @owner commercialAgreement */
+/**
+ * @module commercialAgreement/service/backoffice
+ * @description Contributes agreement command metadata without granting raw schema writes.
+ * @layer service
+ * @owner commercialAgreement
+ * @override A later active module can extend DefaultCommercialAgreementBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers the concrete capability with existing Axis discovery. */
     init: function () { SERVICE.DefaultModuleRegistrationAgentService.registerBackofficeCapabilityProvider('commercialAgreement', this); return Promise.resolve(true); },

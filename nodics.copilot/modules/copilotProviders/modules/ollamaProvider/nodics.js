@@ -13,7 +13,7 @@
  * @module ollamaProvider
  * @description Generated Nodics lifecycle entrypoint for ollamaProvider.
  * @layer module
- * @owner generated
+ * @owner ollamaProvider
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

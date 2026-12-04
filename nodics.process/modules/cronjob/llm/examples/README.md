@@ -33,7 +33,7 @@ assignment and runtime grants; do not add Copilot-specific policy to Cron.
 ## Business scheduler workspace
 
 New schedules use the existing reviewed inactive-draft contract and explicitly
-configured targets. The Axis business workspace no longer supplies an active
+approved Cron target records. The Axis business workspace no longer supplies an active
 demo definition, execution node or one-second timer. This changes no generic
 Cron API, group, permission, target or activation default. Technical clients
 remain independently owner-authorized; generic save is not a draft fallback.

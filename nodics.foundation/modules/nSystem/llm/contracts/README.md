@@ -8,11 +8,15 @@ reconciliation, while CronJob owns scheduling. Preserve trusted tenant context,
 empty dispatch payload and no uncertain replay. See
 [durable property operations](../../../nDynamo/llm/examples/durable-property-activation.md).
 
+An ordinary configuration model save or update changes its own record only. Runtime
+property changes enter through the governed activation request. The runtime change
+listener refreshes from the committed owner record in the original tenant.
+
 When durable property persistence is enabled, delegate commits and refresh to
 nDynamo's [durable property owner](../../../nDynamo/llm/examples/durable-property-activation.md).
 Startup restoration must propagate failure. Never apply event-supplied values or
 perform in-memory-only rollback of a durable record. The following legacy audit
-limitation applies when that deployment opt-in is disabled.
+limitation applies when a deployment explicitly disables the nDynamo persistence default.
 
 Property activation must match both the approved previous snapshot and next
 snapshot against a fresh owner preview. Audit promise failures propagate to the
@@ -34,6 +38,12 @@ when present, exact deterministic record reads are limited to active tenants and
 their declared schemas. Require matching owner, schema, tenant and default tenant
 scope; reject duplicate or malformed reads and propagate storage/decryption errors
 before readiness. Inactive and missing records do not override source defaults.
+Startup and event reload use the original generated read and verify the exact tenant and
+record identity. Save checks the returned revision and protected fields before applying
+the change or publishing a refresh. Partial edits retain untouched fields and compare the
+original stored revision. A concurrent change requires a fresh read before retry. The
+API response contains only the masked projection.
+Each stored field must retain the sensitivity and type declared by its schema.
 This restore is read-only and emits no refresh events. Non-default scopes are not
 flattened into tenant defaults or given an invented precedence order.
 
@@ -140,7 +150,7 @@ for canonical ownership and remaining deployment capture gates.
 Select the actual consuming runtime and tenant before inspection or update.
 For Telegram, Profile's identity verifier resolves the application's logical
 credential in the Platform runtime, while Communication's delivery provider resolves
-the channel credential in the runtime hosting delivery (typically Engagement).
+the channel credential in the receiver that loads the selected delivery provider.
 Identical logical references do not mean identical effective configuration or
 shared database records. `scopeLevel`/`scopeCode` identify persisted record scope;
 they do not select a remote runtime or synchronize separate databases. Verify
@@ -195,6 +205,15 @@ rejected, not silently written. Invalid/prototype selectors reject without
 including values. This does not copy credentials, merge identity and delivery
 authority, change encryption, authorize updates or enable a provider.
 
+Fields can delegate a missing logical reference to their declared
+`credentialReferenceResolver` before validation. The owner returns only a
+logical credential reference. An explicit reference or path takes precedence.
+Explicit read sources still use the resolved storage slot. The same resolved
+field supplies reads, save and restore. Keep
+sensitivity and original permissions. Persist the selected slot in new
+credential records and refuse a mismatched slot before decryption. Existing
+records without a slot continue through their configured deployment mapping.
+
 ## Complete runtime schema admission
 
 Runtime configuration discovery and value access require a complete module-owned
@@ -224,29 +243,8 @@ A completed runtime-update validation returns `SUC_SYS_00000` with `valid:false`
 
 ## Complete runtime schema admission reference
 
-Runtime configuration discovery and value access require a complete module-owned
-schema: stable schema/owner identities, unique field codes, supported scalar
-types and declared target paths. Partial deployment overrides do not create
-contracts for an inactive owner. Explicit credential references and credential
-paths must remain sensitive; missing sensitivity rejects before value lookup,
-masking, readiness or persistence. Startup validates declared schemas before
-persisted-value inspection. Invalid contracts use the existing ERR_SYS_00002
-without including credential values.
-
-Declare reusable schemas with their implementing module. Apply only intentional
-credential selectors in runtimes that actually load that owner. Preserve normal
-configuration inheritance, original permissions, encryption prerequisites,
-first-present value precedence and tenant scope. Do not copy field defaults into
-an unrelated runtime or label an incomplete credential schema NOT_REQUIRED.
-
-Axis rejects malformed transport metadata without rendering fields or requesting
-effective values, retains the runtime selector for recovery, and drops sensitive
-value material before presentation. This is defensive parsing, not an encryption
-or configuration authority. Ordinary false/zero values remain visible.
-`runtimeConfigurationSchemaAdmission.test.js` proves refusal before secret reads
-and persistence; existing configuration, path, encryption and restore contracts
-remain required.
-
+See [Complete runtime schema admission](#complete-runtime-schema-admission) for
+owner, field, permission and startup validation.
 
 The configuration registries inherit empty nSystem defaults. Active owners supply
 complete schemas; deployments supply only their selected values/credential

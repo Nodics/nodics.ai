@@ -2,17 +2,11 @@
 
 ## Scope
 
-This workflow narrows or restores enterprise and employee token limits within
-configured ceilings for the active DAY or MONTH period. It does not assign new
-users, grant business permissions, select providers, change period/timezone,
-carry unused tokens forward, or change next-period defaults. A cap is not a
-reserved share of the enterprise pool; shared tenant and enterprise capacity
-still constrain every model call.
-
-Deployment eligibility and ceiling policy remain layered nConfig properties.
-Operational allocations and their audit belong to copilotProvider's existing
-private generated `copilotUsagePeriod` journal, not nSystem configuration records
-or a customer module. Accounting remains disabled by default.
+Current-period administration narrows or restores Enterprise and Employee
+token limits beneath persisted recurring ceilings. At the next DAY or MONTH
+reset the recurring values apply again. Employee limits draw from the same
+Enterprise pool. Period edits and their audit live in the private generated
+`copilotUsagePeriod` journal.
 
 ## Business User Journey
 
@@ -30,7 +24,7 @@ or a customer module. Accounting remains disabled by default.
 8. Select Confirm allocation once. Acknowledged changes refresh the allocation
    projection and appear in Allocation history with actor, timestamp and reason.
 9. Return to Usage to reload current usage. At the next configured reset, normal
-   configured defaults apply. Period-specific allocations do not roll forward.
+   persisted recurring values apply. Period-specific allocations do not roll forward.
 
 Read-only administrators can inspect allocations and history but cannot edit.
 An enterprise cap reduction may leave an existing employee limit above the new
@@ -46,22 +40,10 @@ current enterprise cap.
 | Preview or change enterprise limit | Both read grants plus copilot.budget.enterprise.manage |
 | Preview or change employee limit | Both read grants plus copilot.budget.user.manage |
 
-1. Deploy the provider owner, Core delegation and secured Copilot API together
-   with the existing private accounting schema and generated service.
-2. Verify the unique period key and exact-revision update behavior in the target
-   generated database service. Do not enable accounting on an unverified adapter.
-3. Configure eligibility, ceilings and adapter/profile restrictions through the
-   established authorized configuration layer; inspect the effective merged result.
-4. Provision grants through the existing identity/access owner. A UI button, body
-   role, enterprise identifier or provider response never supplies permission.
-5. Deploy Axis, refresh backend discovery, and test an authorized administrator
-   and a denied employee in an isolated acceptance enterprise.
-6. Exercise concurrent calls and edits with local Ollama first. Source fixtures
-   do not prove live permissions, generated persistence or deployed acceptance.
-
-An administrator manages only the enterprise resolved from trusted authentication.
-There is no body field for selecting a foreign tenant or enterprise, and no
-cross-tenant superadmin directory in this workflow.
+Build Copilot Provider, Core and the secured API with both private generated
+schemas. Verify unique budget and journal codes and exact revision writes in the
+target adapter. Provision current-period grants through Profile. The existing
+Axis workflow manages the authenticated Enterprise's current period.
 
 ## API and Persistence Contract
 
@@ -78,8 +60,7 @@ Command fields: `target` (ENTERPRISE or USER), `principalCode` (null for enterpr
 Extra fields are rejected. The browser sends the same change identity as its
 idempotency header, but service-level journal identity is authoritative.
 
-The configuration digest binds the calendar settings, tenant ceiling and exact
-enterprise eligibility/ceilings. The allocation revision is that enterprise's
+The policy digest binds the calendar settings and the exact persisted budget revisions and limits. The allocation revision is that enterprise's
 latest change ID. Other enterprises and ordinary model calls do not invalidate
 an edit, but another allocation change in the same enterprise does. Consumption
 can change after preview; saving rechecks current commitments and capacities.
@@ -127,67 +108,55 @@ partition contract before raising these bounds.
 | --- | --- |
 | Edit control absent | Check exact owner-issued target grant; do not edit browser state |
 | Review unavailable | Refresh to obtain the current revision, period and policy |
-| Limit exceeds maximum | Reduce it, or have the authorized configuration owner review the deployment ceiling |
+| Limit exceeds maximum | Reduce it, or have an authorized administrator review the recurring ceiling |
 | Usage exceeds new cap | Keep usage evidence; accept blocked new calls or raise within the ceiling |
 | Save outcome uncertain | Refresh; inspect amount, actor, time and reason before a new command |
 | Offline | Reconnect, reload and explicitly submit; commands are not queued |
 | History bound reached | Escalate to the owner; do not delete audit rows or manufacture a new period |
 | Malformed journal or unavailable persistence | Fail closed and investigate the generated persistence owner |
 
-A reload never proves an ambiguous command failed. This workflow cannot repair
-unknown provider usage, refund tokens or change business-operation outcomes.
-Detailed command-status reconciliation and recurring/default allocation editors
-remain separate pending work.
+If a save outcome is uncertain, inspect the persisted limit and audit before
+submitting a new command. Measurement reconciliation uses separate evidence
+and permissions.
 
-## Customization and Verification
+## Recurring Budgets
 
-### Recurring Defaults Versus Ceilings
+Use the existing Copilot API namespace. Profile verifies the human Enterprise
+administrator with `profile.enterpriseAccess.assign`. A verified Platform
+Super Admin may additionally select an explicit Enterprise. The server gets
+its tenant from the Enterprise record.
 
-The accounting owner accepts optional `defaultLimit` on each configured enterprise
-and eligible user. `limit` remains the hard ceiling. An absent `defaultLimit`
-preserves the previous behavior of starting at the ceiling; an explicit zero
-starts with no capacity. Every default must be a nonnegative safe integer no
-greater than its own ceiling. Defaults never enroll an unlisted employee.
+| Method and relative route | Behavior |
+| --- | --- |
+| POST /budgets/recurring/preview | Read-only review of the exact records and proposed limits |
+| POST /budgets/recurring | Applies the reviewed change and records actor, reason and timestamp |
 
-For example, an enterprise can have `limit: 100000` and `defaultLimit: 60000`,
-with an eligible employee having `limit: 10000` and `defaultLimit: 5000`. The
-employee starts each calendar period with a 5,000-token cap. A separately
-authorized current-period change can increase it within the displayed ceiling;
-that operational change does not carry forward. Shared tenant and enterprise
-capacity still constrains every reservation.
+Send `target` as `ENTERPRISE`, `EMPLOYEE` or `ALL_EMPLOYEES`, a nonnegative
+integer `limit`, a bounded `reason` and a unique `changeId` of 16–128 letters,
+digits, underscores or hyphens. Supply `principalCode` for one employee.
+A verified Platform Super Admin can supply `enterpriseCode` for a different
+Enterprise. The Enterprise record may also select `adapters` and `profiles`
+from its runtime's provider configuration. Use `active: false` to suspend an
+existing budget. `defaultLimit` optionally sets a recurring allowance beneath
+`limit`. Ordinary calls and period edits re-evaluate these records as data
+changes.
 
-1. The authorized configuration owner reviews eligibility and hard ceilings first.
-2. Set optional enterprise/user defaults through layered nConfig configuration or
-   the existing reviewed durable property workflow. These paths use `defaultLimit`,
-   not a secret-pattern exemption or another configuration store.
-3. Use `notBefore` plus qualified CronJob dispatch for a future effective change.
-   Changing configuration immediately changes defaults for users without an
-   explicit current-period allocation; it is not implicitly next-period-only.
-4. Inspect Usage and Manage allocations after activation. Existing screens show
-   effective period limits and ceilings. They still edit only the current period;
-   a dedicated recurring-default editor and enterprise delegation remain pending.
-5. At the next DAY/MONTH boundary, the new period uses recurring defaults through
-   the existing calendar owner. There is no token-minting job or carry-forward.
-6. Verify a reservation above the default is denied even when the hard ceiling is
-   higher. A default change invalidates already-reviewed budget commands through
-   the existing policy digest. Old-period usage and uncertain reservations remain
-   in their original journals.
+Send the same command with `confirmed: true` and the returned `previewDigest`
+to apply it. Review again if the roster or a budget revision changes. The bulk
+review uses Profile’s existing membership pagination for the complete eligible
+Employee roster, including native default-Enterprise employees and qualified
+linked members. Copilot checks all existing Employee budget pages, including
+inactive records. The same confirmation inserts only missing allocations and
+preserves existing limits and revocations. An incomplete or changing roster
+requires a new review. Employee changes require the owning database connection’s
+qualified transaction support.
 
-Later layers may customize the existing exported `limits` method, but must retain
-the default/override/ceiling intersection, explicit eligibility and tenant scope.
-`copilotBudgets.test.js` covers default projection, actual reservation enforcement,
-zero, invalid values, policy drift and the absence of period-override carryover.
+A missing or inactive Enterprise pool prevents new business model calls and
+Employee allocations. A missing or inactive Employee budget also prevents that
+employee from making new model calls. Existing journal evidence is retained.
+The initial Framework pool and Super Admin allocation install through the
+immutable default Init release after Profile identity Init.
 
-Customize inherited `copilot.providers.accounting.budgetPresentation` text and
-`presentation.allocations`. Preserve required fields, bounded inert labels,
-exact identity scope and separate grants. Later service overrides must retain
-atomic audit, no-retry ambiguity behavior, ceiling intersection and reset rules.
-Do not introduce a browser ledger, direct database driver, identity catalog or
-alternate configuration hierarchy.
-
-Run `copilotBudgets.test.js` and `copilotUsage.test.js` together, then the complete
-Copilot suite. Axis coverage is in `CopilotBudgets.test.tsx` and
-`CopilotUsageRoute.test.tsx`. The synthetic `budgets.visual.html` fixture supports
-desktop/mobile and confirmation-dialog checks; it is not live acceptance.
-Confirm current-period persistence, authorization and real local Ollama behavior
-again in an authenticated deployment before enabling customer access.
+Run the provider budget and usage suites for scoped admission, stale reviews,
+and journal interoperability. Qualify the generated database connection and
+transaction behavior during authenticated runtime acceptance.

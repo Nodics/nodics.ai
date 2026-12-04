@@ -9,5 +9,11 @@
 
  */
 
-/** @module bankTransferPayment/config/properties @layer config @owner bankTransferPayment */
-module.exports = { bankTransferPayment: { enabled: true } };
+/**
+ * @module bankTransferPayment/config/properties
+ * @description Reserves the extension point for bankTransferPayment property defaults. This file contributes no entries.
+ * @layer config
+ * @owner bankTransferPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

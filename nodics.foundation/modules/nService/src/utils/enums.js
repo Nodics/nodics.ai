@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nService/src/utils/enums.js
- * @description Provides shared nService enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for nService enumerations. This file contributes no entries.
+ * @layer config
  * @owner nService
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

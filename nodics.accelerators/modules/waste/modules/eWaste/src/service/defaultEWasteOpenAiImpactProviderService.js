@@ -138,17 +138,39 @@ module.exports = {
                 ...(energy?.value != null ? { energyMinKWh: energy.min, energyMaxKWh: energy.max } : {}) } },
         };
     },
+    /** Resolves the explicitly selected assessment inputs through the existing Copilot validator. */
+    selectProvider: function (settings, providers) {
+        const { adapter, profile } = settings.openAiEnvironmental || {};
+        if (!providers || typeof adapter !== 'string' || !adapter || typeof profile !== 'string' || !profile)
+            this.fail();
+        const configuration = { ...providers, enabled: providers.enabled ?? true };
+        const options = { configuration, adapter, profile };
+        const effective = SERVICE.DefaultCopilotProviderService.getEffectiveConfiguration(options);
+        return { options, effective };
+    },
+    /** Requires the selected sourced, strict structured assessment path before inference or readiness. */
+    qualifyProvider: function (selection) {
+        const provider = SERVICE.DefaultCopilotProviderService;
+        const { effective, options } = selection;
+        provider.validateConfiguration(effective);
+        if (effective.adapter.capabilities.structuredOutput !== true ||
+            effective.adapter.capabilities.strictResponseSchema !== true ||
+            effective.profile.structuredOutput !== true || effective.profile.webSearch !== true)
+            this.fail();
+        provider.resolveHandler(effective.adapter, options);
+        return options;
+    },
     /** Calls the selected stateless OpenAI profile with trusted tenant configuration and cancellation. */
     calculate: async function (request, context) {
         const settings = context.settings.openAiEnvironmental;
-        if (!settings?.adapter || !settings.profile) this.fail();
+        const providers = CONFIG.get('copilot', context.runtimeContext?.tenant)?.providers;
+        const selected = this.qualifyProvider(this.selectProvider(context.settings, providers));
         const facts = this.facts(request.facts || {});
         const definitions = Object.values(context.settings.environmentalAssessment.indicators);
         const response = await SERVICE.DefaultCopilotProviderService.invoke({
             responseSchema: this.schema(definitions),
             messages: [{ role: 'user', content: this.prompt(facts, definitions, settings) }],
-        }, { configuration: CONFIG.get('copilot', context.runtimeContext?.tenant)?.providers,
-            adapter: settings.adapter, profile: settings.profile, signal: context.signal });
+        }, { ...selected, signal: context.signal });
         let data;
         try { data = JSON.parse(response.content); } catch (_) { this.fail(); }
         return this.normalize(data, response, facts, definitions, settings);

@@ -16,6 +16,8 @@
  * @owner cms
  * @override Projects may add baseline descriptors while retaining exact-release qualification, human initiation, Staged-only execution, and normal approval.
  */
+const baselineOperator = require('../../utils/publicationBaselineOperator');
+
 module.exports = {
     /** Returns effective CMS publication configuration. */
     settings: function () { return (CONFIG.get('cms') || {}).publication || {}; },
@@ -25,28 +27,50 @@ module.exports = {
             throw new CLASSES.NodicsError('CMS_BASELINE_SOURCE_ROLE_INVALID', 'CMS baseline operations require WCMS Staged');
         }
     },
+    /** Reads one configured baseline or the active Storefront Sample owner's exact selection. */
+    baselineSelection: function (code) {
+        const configured = this.settings().baselines?.[code];
+        const owner = typeof SERVICE === 'undefined' ? undefined : SERVICE.DefaultDataReleaseService;
+        return owner?.stagedSampleBaseline ? owner.stagedSampleBaseline(code, configured) : configured;
+    },
     /** Resolves one explicitly configured baseline descriptor. */
     descriptor: function (code) {
         if (!/^[a-z][a-z0-9_-]{0,63}$/.test(String(code || ''))) {
             throw new CLASSES.NodicsError('CMS_BASELINE_INVALID', 'CMS baseline code is invalid');
         }
-        let descriptor = (this.settings().baselines || {})[code];
-        if (descriptor && descriptor.contentPackCode && descriptor.releaseVersion &&
-            (!descriptor.rootType || !descriptor.rootCode)) {
+        let descriptor = this.baselineSelection(code);
+        if (descriptor?.contentPackCode &&
+            (descriptor.releaseVersion === undefined || !descriptor.rootType || !descriptor.rootCode ||
+                descriptor.sourceVersion === undefined)) {
             const owner = SERVICE.DefaultContentPackService;
             const context = owner.resolvePackContext(descriptor.contentPackCode);
             const release = owner.inspectRelease(context);
-            const manifest = release.manifest || {};
-            const sites = manifest.sites;
-            if (!release.available || release.version !== descriptor.releaseVersion ||
-                manifest.destinationRole !== 'WCMS_STAGED' || manifest.lifecycle !== 'PUBLISHABLE' ||
-                manifest.initialPublicationPolicy !== 'ADMIN_INITIATED' ||
-                !Array.isArray(sites) || sites.length !== 1 || typeof sites[0] !== 'string' || !sites[0] ||
-                (descriptor.rootType && descriptor.rootType !== 'site') ||
-                (descriptor.rootCode && descriptor.rootCode !== sites[0])) {
+            const site = release.available && owner.contentPackBaselineSite(descriptor, release.manifest, release.version);
+            if (!site) {
                 throw new CLASSES.NodicsError('CMS_BASELINE_RELEASE_INVALID', 'CMS baseline requires an exact unambiguous pack root');
             }
-            descriptor = Object.assign({}, descriptor, { rootType: 'site', rootCode: sites[0] });
+            // The qualified documentation site pack uses CMS's existing site-baseline source selector.
+            const documentation = release.manifest.contentPath === 'docs-v001' && release.manifest.sourceMode === 'cms-records' &&
+                release.manifest.versioningPolicy === 'IMMUTABLE';
+            descriptor = {
+                ...descriptor, releaseVersion: release.version, rootType: 'site', rootCode: site,
+                ...(descriptor.sourceVersion === undefined && documentation && { sourceVersion: '0' })
+            };
+        }
+        if (descriptor?.dataType === 'sample' && descriptor.releaseCode && !descriptor.contentPackCode && descriptor.releaseVersion &&
+            (!descriptor.rootType || !descriptor.rootCode)) {
+            let siteCode;
+            try {
+                siteCode = SERVICE.DefaultDataReleaseService.resolveStagedSampleRecordCode(
+                    descriptor.releaseCode, descriptor.releaseVersion, 'cms', 'cmsSite');
+            } catch (_) {
+                throw new CLASSES.NodicsError('CMS_BASELINE_RELEASE_INVALID', 'CMS baseline requires an exact unambiguous Sample root');
+            }
+            if ((descriptor.rootType && descriptor.rootType !== 'site') ||
+                (descriptor.rootCode && descriptor.rootCode !== siteCode)) {
+                throw new CLASSES.NodicsError('CMS_BASELINE_RELEASE_INVALID', 'CMS baseline requires an exact unambiguous Sample root');
+            }
+            descriptor = { ...descriptor, rootType: 'site', rootCode: siteCode };
         }
         if (!descriptor || (!descriptor.releaseCode && !descriptor.contentPackCode) || !descriptor.releaseVersion || !descriptor.rootType ||
             !descriptor.rootCode || !descriptor.sourceVersion) {
@@ -336,7 +360,7 @@ module.exports = {
             release = await this.release(descriptor, request);
         } catch (error) {
             if (error && error.code === 'CMS_BASELINE_RELEASE_INVALID') {
-                const selected = descriptor || Object.assign({ code }, this.settings().baselines[code]);
+                const selected = descriptor || Object.assign({ code }, this.baselineSelection(code));
                 return this.invalidReleaseStatus(selected, error);
             }
             throw error;
@@ -403,18 +427,27 @@ module.exports = {
                 target: target, targetEvidenceError: targetEvidenceError } };
     },
     /** Delegates exact release dependency qualification; missing owner/service never implies readiness. */
-    mediaDependencyStatus: function (publication, request) {
+    mediaDependencyStatus: async function (publication, request) {
         const owner = SERVICE.DefaultCmsMediaDependencyReadinessService;
         if (owner && typeof owner.inspect === 'function') return owner.inspect(publication, request);
-        const retained = (((CONFIG.get('media') || {}).publication || {}).versionProviderEnabled === true);
-        return Promise.resolve({ contractVersion: 1, owner: 'media', status: retained ? 'UNAVAILABLE' : 'NOT_REQUIRED',
-            qualified: !retained, dependencies: [] });
+        const media = SERVICE.DefaultMediaRetainedPublicationService;
+        const policy = CONFIG.get('media')?.publication || {};
+        const unavailable = { contractVersion: 1, owner: 'media', status: 'UNAVAILABLE', qualified: false, dependencies: [] };
+        if (policy.versionProviderEnabled === true) return unavailable;
+        if (typeof media?.isEnabled === 'function') {
+            try {
+                if (await media.isEnabled(request) !== false) return unavailable;
+            } catch (_) { return unavailable; }
+        } else if (['STAGED', 'ONLINE'].includes(policy.runtimeRole) && global.NODICS?.getModule?.('media')) {
+            return unavailable;
+        }
+        return { contractVersion: 1, owner: 'media', status: 'NOT_REQUIRED', qualified: true, dependencies: [] };
     },
     /** Repairs only the retained pending approval through its existing workflow owner; never installs source data. */
     reconcileApproval: async function (code, request) {
         this.assertStaged();
         const descriptor = this.descriptor(code);
-        const actorRequest = this.actorRequest(request, 'Reconcile retained CMS publication approval');
+        const actorRequest = baselineOperator.request(request, 'Reconcile retained CMS publication approval');
         const publication = await this.publication(descriptor, actorRequest);
         const binding = (request.baseline || {}).approvalRepairBinding;
         if (!publication || publication.state !== 'PENDING_APPROVAL' || !binding ||
@@ -456,6 +489,7 @@ module.exports = {
     initiate: async function (code, request) {
         this.assertStaged();
         let input = request.baseline || {};
+        const actorRequest = baselineOperator.request(request, 'Administrator initiated CMS baseline publication');
         let descriptor = this.descriptor(code);
         let release = await this.release(descriptor, request);
         const previousPublication = await this.publication(descriptor, request);
@@ -481,7 +515,6 @@ module.exports = {
                 if (!this.isAlreadyCurrent(error)) throw error;
             }
         }
-        let actorRequest = this.actorRequest(request, 'Administrator initiated CMS baseline publication');
         let mediaCodes = this.mediaCodes(input);
         let publicationInput = { code: this.publicationCode(descriptor), domain: 'cms', rootType: descriptor.rootType,
             rootCode: descriptor.rootCode, sourceVersion: String(descriptor.sourceVersion),

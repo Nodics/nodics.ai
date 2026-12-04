@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteMovement/config/prescripts @description Reserves Waste Movement pre-start hooks. @layer config @owner wasteMovement */
+/**
+ * @module wasteMovement/config/prescripts
+ * @description Reserves Waste Movement pre-start hooks.
+ * @layer config
+ * @owner wasteMovement
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -13,9 +13,11 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/doremove/defaultDoRemoveModelsByQueryInitializerService
  * @description Implements nSearch default do remove models by query initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const searchPolicy = require('../../../utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -292,33 +294,19 @@ module.exports = {
 
      */
 
-    invalidateRouterCache: function (request, response, process) {
-        this.LOG.debug('Invalidating router cache for modified model');
+    invalidateRouterCache: async function (request, response, process) {
+        const model = request.searchModel;
         try {
-            let searchModel = request.searchModel;
-            let prefix = searchModel.indexName;
-            if (request.schemaModel) {
-                prefix = request.schemaModel.schemaName;
-            }
-            if (response.success.success) {
-                SERVICE.DefaultCacheService.invalidateResource({
-                    tenant: request.tenant,
-                    authData: request.authData,
-                    moduleName: searchModel.moduleName,
-                    cacheType: 'router',
-                    resourceName: prefix
-                }).then(success => {
-                    this.LOG.debug('Cache for router: ' + searchModel.indexName + ' has been flushed cuccessfully');
-                }).catch(error => {
-                    this.LOG.error('Cache for router: ' + searchModel.indexName + ' has not been flushed cuccessfully');
-                    this.LOG.error(error);
+            if (searchPolicy.searchDocumentChangeConfirmed(request, response, 'removeByQuery')) {
+                await SERVICE.DefaultCacheService.invalidateResource({
+                    tenant: request.tenant, authData: request.authData, moduleName: model.moduleName,
+                    cacheType: 'router', resourceName: request.schemaModel?.schemaName || model.indexName
                 });
             }
         } catch (error) {
-            this.LOG.error('Facing issue while invalidating router cache ');
-            this.LOG.error(error);
+            this.LOG.error('Could not invalidate the router cache after a Search document change', error);
         }
-        process.nextSuccess(request, response);
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -337,30 +325,19 @@ module.exports = {
 
      */
 
-    invalidateSearchCache: function (request, response, process) {
-        this.LOG.debug('Invalidating item cache for modified model');
+    invalidateSearchCache: async function (request, response, process) {
+        const model = request.searchModel;
         try {
-            let searchModel = request.searchModel;
-            let cache = searchModel.indexDef.cache;
-            if (response.success.success && cache && cache.enabled) {
-                SERVICE.DefaultCacheService.invalidateResource({
-                    tenant: request.tenant,
-                    authData: request.authData,
-                    moduleName: searchModel.moduleName,
-                    cacheType: 'search',
-                    resourceName: searchModel.indexName
-                }).then(success => {
-                    this.LOG.debug('Cache for index: ' + searchModel.indexName + ' has been flushed cuccessfully');
-                }).catch(error => {
-                    this.LOG.error('Cache for index: ' + searchModel.indexName + ' has not been flushed cuccessfully');
-                    this.LOG.error(error);
+            if (model.indexDef?.cache?.enabled === true && searchPolicy.searchDocumentChangeConfirmed(request, response, 'removeByQuery')) {
+                await SERVICE.DefaultCacheService.invalidateResource({
+                    tenant: request.tenant, authData: request.authData, moduleName: model.moduleName,
+                    cacheType: 'search', resourceName: model.indexName
                 });
             }
         } catch (error) {
-            this.LOG.error('Facing issue while invalidating item cache ');
-            this.LOG.error(error);
+            this.LOG.error('Could not invalidate the search cache after a Search document change', error);
         }
-        process.nextSuccess(request, response);
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -379,36 +356,21 @@ module.exports = {
 
      */
 
-    triggerModelChangeEvent: function (request, response, process) {
-        this.LOG.debug('Triggering event for modified model');
+    triggerModelChangeEvent: async function (request, response, process) {
+        const model = request.searchModel;
+        const policy = model.indexDef?.event;
         try {
-            let searchModel = request.searchModel;
-            if (response.success.success && searchModel.indexDef.event && searchModel.indexDef.event.enabled) {
-                let event = {
-                    tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
-                    event: 'searchItemRemoved',
-                    sourceName: searchModel.moduleName,
-                    sourceId: CONFIG.get('nodeId'),
-                    target: searchModel.moduleName,
-                    state: "NEW",
-                    type: searchModel.indexDef.event.type || "ASYNC",
-                    targetType: searchModel.indexDef.event.targetType || ENUMS.TargetType.MODULE_NODES.key,
-                    active: true,
-                    data: {
-                        indexName: searchModel.indexName,
-                        result: response.success.result
-                    }
-                };
-                this.LOG.debug('Pushing event for item created : ' + searchModel.indexName);
-                SERVICE.DefaultEventService.publish(event).then(success => {
-                    this.LOG.debug('Event successfully posted');
-                }).catch(error => {
-                    this.LOG.error('While posting model change event : ', error);
+            if (policy?.enabled === true && searchPolicy.searchDocumentChangeConfirmed(request, response, 'removeByQuery', true)) {
+                await SERVICE.DefaultEventService.publish({
+                    tenant: request.tenant, event: 'searchItemRemoved', sourceName: model.moduleName,
+                    sourceId: CONFIG.get('nodeId'), target: model.moduleName, state: 'NEW',
+                    type: policy.type || 'ASYNC', targetType: policy.targetType || ENUMS.TargetType.MODULE_NODES.key,
+                    active: true, data: { indexName: model.indexName, result: response.success.result }
                 });
             }
         } catch (error) {
-            this.LOG.error('Facing issue while pushing save event : ', error);
+            this.LOG.error('Could not publish the Search document change', error);
         }
-        process.nextSuccess(request, response);
+        return process.nextSuccess(request, response);
     }
 };

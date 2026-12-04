@@ -34,11 +34,7 @@ module.exports = {
 
     refreshValidators: function (request, callback) {
         if (callback) {
-            FACADE.DefaultValidatorFacade.refreshValidators(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultValidatorFacade.refreshValidators(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultValidatorFacade.refreshValidators(request);
         }

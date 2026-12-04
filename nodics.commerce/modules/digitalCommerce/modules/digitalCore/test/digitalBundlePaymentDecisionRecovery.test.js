@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module digitalCore/test/digitalBundlePaymentDecisionRecovery @description Actual Checkout, Payment receipt adapter and Digital original bundle cancellation with synthetic terminal Loyalty evidence; no live effects. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalBundlePaymentDecisionRecovery
+ * @description Actual Checkout, Payment receipt adapter and Digital original bundle cancellation with
+ *   synthetic terminal Loyalty evidence; no live effects.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fixture = require('./bundleSettlementFixture.cjs');
 const settlement = require('../src/service/defaultDigitalBundleSettlementService');

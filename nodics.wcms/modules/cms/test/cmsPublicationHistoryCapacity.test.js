@@ -10,7 +10,13 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module cms/test/publicationHistoryCapacity @description Verifies bounded publication reads across repeated versioned imports. @layer test @owner cms */
+/**
+ * @module cms/test/publicationHistoryCapacity
+ * @description Verifies bounded publication reads across repeated versioned imports.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const adapter = require('../src/service/publication/defaultCmsPublicationAdapterService');
@@ -30,7 +36,7 @@ function fixture(rows, maximum = 3) {
         service: () => ({ get: async request => {
             calls.push(request);
             return { result: rows.filter(item => matches(item, request.query))
-                .sort((left, right) => right.versionId - left.versionId).slice(0, request.searchOptions.limit) };
+                .sort((left, right) => right.versionId - left.versionId).slice(0, request.searchOptions.pageSize) };
         } }),
     });
     return { owner, calls };
@@ -48,7 +54,7 @@ test('repeated shared identities cannot hide lower-version capability records', 
     assert.deepEqual(result.map(item => [item.code, item.versionId]), [['shared', 40], ['capability', 2]]);
     assert.equal(calls.length, 2);
     assert(calls.every(call => call.authData === authData && call.tenant === 'selected-tenant'));
-    assert(calls.every(call => call.searchOptions.limit === 3));
+    assert(calls.every(call => call.searchOptions.pageSize === 3));
     assert.deepEqual(calls[1].query, { $and: [{ active: true, site: 'selected' }, { code: { $nin: ['shared'] } }] });
     assert.deepEqual(query, { site: 'selected' });
 });

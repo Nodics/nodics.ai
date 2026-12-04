@@ -9,9 +9,13 @@
 
  */
 
-/** @module profile/test/identityCatalogueContract
- * @description Exercises persisted authority, generated governance and reference import without installed data.
- * @layer test @owner profile
+/**
+ * @module profile/test/identityCatalogueContract
+ * @description Exercises persisted authority, generated governance and reference import without installed
+ *   data.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -44,7 +48,8 @@ function fixture() {
     employee: [], principalScopeAssignment: [] };
   const reads = [], writes = [], invalidations = [];
   const state = { import: false, fresh: true, groups: ["adminGroup"] };
-  global.CONFIG = { get: key => ({ defaultTenant: "authority", defaultEnterprise: "PLATFORM" })[key] };
+  global.CONFIG = { get: key => ({ defaultTenant: "authority", defaultEnterprise: "PLATFORM",
+    identityGovernance: { principalPolicy: { serviceGroup: "renamedServiceGroup" } } })[key] };
   global.CLASSES = { NodicsError: class extends Error {
     constructor(code, message) { super(message || code); this.code = code; }
     addContext(context) { (this.contexts ||= []).push(context); }
@@ -61,7 +66,7 @@ function fixture() {
       reads.push({ name, ...request });
       if (["permission", "enterpriseRole"].includes(name)) await governance.authorize({ ...request });
       const selected = rows[name].filter(row => matches(row, request.query || {}));
-      return { code: "SUC_DBS_00000", result: selected.map(row => structuredClone(row)), count: selected.length };
+      return { code: "SUC_FIND_00000", result: selected.map(row => structuredClone(row)), count: selected.length };
     },
     save: async request => {
       writes.push(request);
@@ -69,7 +74,7 @@ function fixture() {
       if (state.beforeSave) state.beforeSave(name, request, rows);
       if (rows[name].some(row => row.code === request.model.code)) throw new Error("duplicate insert");
       rows[name].push({ _id: "new-" + request.model.code, ...structuredClone(request.model) });
-      return { code: "SUC_DBS_00000", result: request.model };
+      return { code: "SUC_SAVE_00000", result: request.model };
     },
   });
   global.SERVICE = {
@@ -94,7 +99,7 @@ function fixture() {
       reads.push({ name, ...request });
       await governance.authorize(request);
       const selected = rows[name].filter(row => matches(row, request.query || {}));
-      return { code: "SUC_DBS_00000", result: selected.map(row => structuredClone(row)), count: selected.length };
+      return { code: "SUC_FIND_00000", result: selected.map(row => structuredClone(row)), count: selected.length };
     };
   }
   const request = { tenant: "authority", authData: { tenant: "authority", entCode: "PLATFORM", principalType: "human", authenticationMethod: "PASSWORD", tokenType: "access", loginId: "administrator", userGroups: ["adminGroup"] } };
@@ -130,7 +135,7 @@ test("missing, duplicate and failed catalogue evidence rejects without fallback"
 test("fresh authority inventory refuses contradictory acknowledgement even with valid active rows", async () => {
   const f = fixture();
   for (const flag of [false, "false", "true", 0, null]) for (const field of ["acknowledged", "success"]) {
-    SERVICE.DefaultPermissionService.get = async () => ({ code: "SUC_READ", count: 1,
+    SERVICE.DefaultPermissionService.get = async () => ({ code: "SUC_FIND_00000", count: 1,
       result: structuredClone(f.rows.permission), [field]: flag });
     await assert.rejects(f.catalogue.requirePermissions(["profile.read"]), /Incomplete security inventory/);
   }
@@ -269,8 +274,10 @@ test("shared group mutations require native Platform authority even for a defaul
       await assert.rejects(f.governance[method](request));
     }
     f.state.person = {};
-    f.state.groups = ["adminGroup", "serviceAccountUserGroup"];
-    await assert.rejects(f.governance[method](request));
+    for (const code of ["serviceAccountUserGroup", "renamedServiceGroup"]) {
+      f.state.groups = ["adminGroup", code];
+      await assert.rejects(f.governance[method](request));
+    }
     f.state.groups = ["adminGroup"];
   }
   assert.equal(f.writes.length, 0);
@@ -281,14 +288,17 @@ test("reference seed refuses failed or malformed acknowledgements before writes 
     const request = { ...f.request, models: [{ code: "profile.write", name: "Write", active: true, ownerModule: "profile" }] };
     const service = SERVICE.DefaultPermissionService, get = service.get, save = service.save;
     for (const field of ["acknowledged", "success"]) {
-      service.get = async () => ({ code: "SUC_READ", count: 0, result: [], [field]: flag });
+      service.get = async () => ({ code: "SUC_FIND_00000", count: 0, result: [], [field]: flag });
       await assert.rejects(f.catalogue.ensureReferenceAll(service, request));
       assert.equal(f.writes.length, 0);
     }
     service.get = get;
-    for (const outcome of [{ acknowledged: flag }, { success: flag }, { result: { acknowledged: flag } }]) {
+    for (const outcome of [{ acknowledged: flag }, { success: flag }, { result: { acknowledged: flag } },
+      { code: "SUC_UPD_00000", result: { code: "profile.write" } },
+      { failed: true, result: request.models[0] },
+      { result: { ...request.models[0], ownerModule: "another" } }]) {
       let attempts = 0;
-      service.save = async () => { attempts++; return { code: "SUC_SAVE", ...outcome }; };
+      service.save = async () => { attempts++; return { code: "SUC_SAVE_00000", ...outcome }; };
       await assert.rejects(f.catalogue.ensureReferenceAll(service, request));
       assert.equal(attempts, 1, "uncertain writes are not retried");
     }
@@ -410,7 +420,7 @@ test("role edits stamp old and new group holders before and after persistence wi
 });
 
 /** Composes real release planning/execution and Profile hooks; only storage and import transport are offline ports. */
-function releaseFixture(t, tenantGroupsOnly = false) {
+function releaseFixture(t, tenantGroupsOnly = false, deployment) {
   const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
   const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "profile-authority-release-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -431,9 +441,11 @@ function releaseFixture(t, tenantGroupsOnly = false) {
   const add = (sectionCode, schemaName, models, prerequisites, selectionPolicy = "EXPLICIT") => {
     modules.profile.rawSchema[schemaName] = { model: true };
     const header = "init-v001/headers/" + sectionCode + "Header.js", records = "init-v001/records/" + sectionCode + "Data.js";
+    const operation = schemaName === "principalScopeAssignment" ? "ensureDeploymentAll" : "ensureReferenceAll";
+    const tenantSelection = schemaName === "principalScopeAssignment" ? { tenants: deployment.tenants } : {};
     const sources = {
       [header]: "module.exports = " + JSON.stringify({ profile: { [sectionCode]: { options: {
-        enabled: true, schemaName, operation: "ensureReferenceAll", dataFilePrefix: sectionCode, userGroups: ["adminGroup"],
+        enabled: true, schemaName, operation, dataFilePrefix: sectionCode, userGroups: ["adminGroup"], ...tenantSelection,
       }, query: { code: "$code" } } } }) + ";\n",
       [records]: "module.exports = " + JSON.stringify(Object.fromEntries(models.map((row, index) => ["record" + index, row]))) + ";\n",
     };
@@ -447,11 +459,13 @@ function releaseFixture(t, tenantGroupsOnly = false) {
       initialPublicationPolicy: "NONE", removalPolicy: "RETAIN", prerequisites,
       files: Object.fromEntries(Object.entries(sources).map(([file, bytes]) => [file, crypto.createHash("sha256").update(bytes).digest("hex")])) };
     fs.writeFileSync(path.join(root, "data/manifest.json"), JSON.stringify(manifest));
-    sourceRows.set(sectionCode, { schemaName, models });
+    sourceRows.set(sectionCode, { schemaName, models, operation });
     const inspected = releaseOwner.inspectManifest(modules.profile, "init", path.join(root, "data/manifest.json"), section, sectionCode, true);
     return { moduleName: "profile", sectionCode, version: inspected.version, checksum: inspected.checksum };
   };
-  if (tenantGroupsOnly) {
+  if (deployment) {
+    add("explicitDeployment", "principalScopeAssignment", [deployment.model], [], deployment.selectionPolicy);
+  } else if (tenantGroupsOnly) {
     f.rows.permission.push({ _id: "p1", code: "profile.read", name: "Read", ownerModule: "profile", active: true });
     add("accessGroups", "userGroup", [{ code: "viewer", name: "Viewer", active: true, permissions: ["profile.read"] }], [], "DEFAULT");
   } else {
@@ -486,6 +500,10 @@ function releaseFixture(t, tenantGroupsOnly = false) {
       return result;
     };
   }
+  if (deployment) {
+    const service = SERVICE.DefaultPrincipalScopeAssignmentService;
+    service.ensureDeploymentAll = request => deployment.verify({ request, service, governance: f.governance, releaseOwner });
+  }
   SERVICE.DefaultImportService.importInitData = async request => {
     releaseState.imports.push(request);
     const release = request.dataReleasePlan.find(row => !row.sourceOnly);
@@ -493,12 +511,13 @@ function releaseFixture(t, tenantGroupsOnly = false) {
     assert.equal(releaseOwner.isIdentityAuthorityReleaseExecution(request.tenant), false);
     assert.equal(releaseOwner.isIdentityAuthorityReleaseExecution("foreign"), false);
     const operation = { tenant: request.tenant, authData: { userGroups: ["adminGroup"] }, models: structuredClone(source.models) };
+    if (deployment?.modifyInput) deployment.modifyInput(operation.models);
     const service = SERVICE["Default" + source.schemaName[0].toUpperCase() + source.schemaName.slice(1) + "Service"];
     request.importRun = { runId: "offline-" + order.length };
     releaseOwner.bindOperationMetadataRun(request);
     const dispatch = require(importRoot + "/src/service/process/model/defaultModelImportProcessService");
     const result = await dispatch.executeAdmittedSchemaOperation({ tenant: request.tenant, importRun: request.importRun,
-      header: { options: { moduleName: "profile", schemaName: source.schemaName, operation: "ensureReferenceAll", dataFilePrefix: release.sectionCode } },
+      header: { options: { moduleName: "profile", schemaName: source.schemaName, operation: source.operation, dataFilePrefix: release.sectionCode } },
     }, operation, service);
     assert.equal(releaseOwner.isIdentityAuthorityReleaseExecution(request.tenant), false);
     order.push(release.sectionCode);
@@ -551,4 +570,38 @@ test("actual tenant Init admits local groups but reads permission vocabulary onl
   assert.ok(f.reads.some(read => read.name === "permission"));
   assert.ok(f.reads.filter(read => read.name === "permission").every(read => read.tenant === "authority"));
   assert.equal(f.releaseOwner.isIdentityAuthorityReleaseExecution("business", "userGroup", "ensureReferenceAll"), false);
+});
+
+test("dedicated grant release admission requires the private dispatched request, original source rows and exact tenant", async t => {
+  const grant = require("./fixtures/dedicatedDeploymentGrant/init-v001/records/deployment/acceptanceBusinessGrantData").acceptanceBusiness;
+  for (const scenario of ["approved", "otherTenant", "unscoped", "defaultRelease", "changedPermission", "changedModule"]) {
+    const tenant = scenario === "otherTenant" ? "foreign" : grant.tenantCode;
+    let checked = false;
+    const deployment = {
+      model: structuredClone(grant),
+      tenants: scenario === "unscoped" ? [] : [grant.tenantCode],
+      selectionPolicy: scenario === "defaultRelease" ? "DEFAULT" : "EXPLICIT",
+      modifyInput: models => {
+        if (scenario === "changedPermission") models[0].runtimeScope.permissions.push("extra.permission");
+        if (scenario === "changedModule") models[0].runtimeScope.modules.push("otherModule");
+      },
+      verify: async ({ request, service, governance, releaseOwner }) => {
+        checked = true;
+        await assert.rejects(governance.authorizeSeed({ ...request }, service));
+        if (scenario !== "approved") await assert.rejects(governance.authorizeSeed(request, service));
+        else {
+          await governance.authorizeSeed(request, service);
+          assert.equal(releaseOwner.isIdentityAuthorityReleaseExecution(tenant, "principalScopeAssignment", "ensureDeploymentAll", request), true);
+          await assert.rejects(governance.authorizeSeed(request, SERVICE.DefaultEnterpriseRoleService));
+        }
+        return { result: [{ code: grant.code }] };
+      },
+    };
+    const f = releaseFixture(t, false, deployment);
+    const request = { tenant, releaseRequest: { dataType: "init", releaseCodes: ["profile:explicitDeployment"] } };
+    await f.releaseOwner.execute(request);
+    assert.equal(checked, true);
+    assert.equal(f.releaseOwner.isIdentityAuthorityReleaseExecution(tenant, "principalScopeAssignment", "ensureDeploymentAll", request), false);
+    assert.equal(f.writes.length, 0);
+  }
 });

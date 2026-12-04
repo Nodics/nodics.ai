@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/controller/identity/defaultProfileAuctionNotificationRecipientController @description Private no-store auction recipient HTTP entry preserving the exact runtime context. @layer controller @owner profile */
+/**
+ * @module profile/controller/identity/defaultProfileAuctionNotificationRecipientController
+ * @description Private no-store auction recipient HTTP entry preserving the exact runtime context.
+ * @layer controller
+ * @owner profile
+ * @override A later active module can extend DefaultProfileAuctionNotificationRecipientController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Delegates without reconstructing the sensitive request or accepting caller identity. */
   resolve: function (request, callback) {

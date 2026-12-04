@@ -11,7 +11,13 @@
 
 "use strict";
 
-/** @module eWaste/router/routers @description Exposes reusable e-waste journeys with existing domain permissions and authenticated owner checks. @layer router @owner eWaste */
+/**
+ * @module eWaste/router/routers
+ * @description Exposes reusable e-waste journeys with existing domain permissions and authenticated owner checks.
+ * @layer router
+ * @owner eWaste
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
   eWaste: {
     listingHandoff: {
@@ -132,13 +138,13 @@ module.exports = {
       },
       prepareSubmission: {
         key: "/submissions/prepare", method: "POST", secured: true,
-        controller: "DefaultEWasteJourneyController", operation: "prepareSubmission",
+        controller: "DefaultEWasteJourneyController", operation: "prepareSubmission", requestPrivacy: { sensitive: true },
         apiExposure: "eWasteCustomer", authTokenTypes: ["access"], accessGroups: ["customerUserGroup"],
         permissionConfig: "eWaste.preparation.permission", jsonBodyLimit: "8mb", cache: { enabled: false },
       },
       replacePreparedPhoto: {
         key: "/submissions/:code/prepare", method: "POST", secured: true,
-        controller: "DefaultEWasteJourneyController", operation: "prepareSubmission",
+        controller: "DefaultEWasteJourneyController", operation: "prepareSubmission", requestPrivacy: { sensitive: true },
         apiExposure: "eWasteCustomer", authTokenTypes: ["access"], accessGroups: ["customerUserGroup"],
         permissionConfig: "eWaste.preparation.permission", jsonBodyLimit: "8mb", cache: { enabled: false },
       },
@@ -173,6 +179,7 @@ module.exports = {
         publicAccess: true,
         accessGroups: ["userGroup"],
         cache: { enabled: false },
+        requestPrivacy: { sensitive: true },
         controller: "DefaultEWasteChannelAuthenticationController",
         operation: "enter",
         apiExposure: "eWasteCustomer",
@@ -184,6 +191,7 @@ module.exports = {
         accessGroups: ["customerUserGroup"],
         authTokenTypes: ["access"],
         cache: { enabled: false },
+        requestPrivacy: { sensitive: true },
         controller: "DefaultEWasteChannelAuthenticationController",
         operation: "link",
         apiExposure: "eWasteCustomer",
@@ -271,6 +279,8 @@ module.exports = {
         secured: true,
         controller: "DefaultEWasteExperienceController",
         operation: "revealCoupon",
+        requestPrivacy: { sensitive: true },
+        cache: { enabled: false },
         apiExposure: "eWasteCustomer",
         authTokenTypes: ["access"],
         accessGroups: ["customerUserGroup"],
@@ -319,6 +329,19 @@ module.exports = {
         authTokenTypes: ["access"],
         accessGroups: ["customerUserGroup"],
         permission: "waste.submission.create",
+      },
+      checkoutChannelSource: {
+        key: "/marketplace/checkout-channel",
+        method: "POST",
+        secured: true,
+        controller: "DefaultEWasteExperienceController",
+        operation: "checkoutChannelSource",
+        apiExposure: "eWasteCustomer",
+        authTokenTypes: ["access"],
+        accessGroups: ["customerUserGroup"],
+        permission: "waste.asset.own.read",
+        cache: { enabled: false },
+        requestPrivacy: { sensitive: true },
       },
       purchases: {
         key: "/purchases",
@@ -394,6 +417,7 @@ module.exports = {
         secured: true,
         controller: "DefaultEWasteJourneyController",
         operation: "createDraft",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
         apiExposure: "eWasteCustomer",
         help: {
           requestType: "secured",

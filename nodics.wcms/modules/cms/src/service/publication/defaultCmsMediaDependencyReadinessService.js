@@ -18,11 +18,22 @@
  * @owner cms
  * @override Later layers may decorate diagnostics, preserving immutable release bindings and Media approval authority.
  */
+const runtimeSettings = require('../../utils/cmsRuntimeSettings');
+
 module.exports = {
     /** Reads only persisted CMS manifests and Media-owned activation evidence; never publishes assets. */
     inspect: async function (publication, request) {
         const policy = (CONFIG.get('media') || {}).publication || {};
-        if (policy.versionProviderEnabled !== true) {
+        const retained = SERVICE.DefaultMediaRetainedPublicationService;
+        let enabled;
+        const unavailableSelection = { contractVersion: 1, owner: 'media', status: 'UNAVAILABLE', qualified: false, dependencies: [] };
+        try {
+            if (typeof retained?.isEnabled === 'function') enabled = await retained.isEnabled(request);
+            else if (!['STAGED', 'ONLINE'].includes(policy.runtimeRole) || !global.NODICS?.getModule?.('media'))
+                enabled = policy.versionProviderEnabled === true;
+        } catch (_) { return unavailableSelection; }
+        if (typeof enabled !== 'boolean') return unavailableSelection;
+        if (!enabled) {
             return {
                 contractVersion: 1,
                 owner: 'media',
@@ -61,10 +72,7 @@ module.exports = {
             const releases = [root];
             if (root.snapshot && root.snapshot.bundleType === 'SITE_INDEX') {
                 const routes = root.snapshot.routes;
-                const maximum = Number(
-                    ((CONFIG.get('cms') || {}).publication || {})
-                        .maxBundleRoutes || 200
-                );
+                const maximum = runtimeSettings.integer(CONFIG.get('cms')?.publication, runtimeSettings.defaults.publication, 'maxBundleRoutes');
                 if (!Array.isArray(routes) || routes.length > maximum)
                     return unavailable();
                 for (const route of routes) {

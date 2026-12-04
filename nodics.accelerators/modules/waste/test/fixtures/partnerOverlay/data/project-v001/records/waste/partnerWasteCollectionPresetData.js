@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module waste/test/fixtures/partnerOverlay/data/project-v001/records/waste/partnerWasteCollectionPresetData
+ * @description Supplies project collection defaults used to verify precedence over accelerator and Framework Waste contributions.
+ * @owner waste
+ * @layer test
+ * @override Use the owner fixture and its original scope when changing this scenario.
+ */
 /** @module partnerWasteOverlay/data/project-v001/records/partnerWasteCollectionPresetData @description Fixture project collection preset extension and override for Waste. @layer test-fixture @owner waste */
 module.exports = {
     record0: {

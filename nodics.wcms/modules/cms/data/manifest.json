@@ -1,6 +1,23 @@
 {
   "contractVersion": 2,
   "module": "cms",
+  "initializationProfiles": {
+    "wcmsFoundation": {
+      "template": "wcmsFoundation",
+      "receiver": {
+        "moduleName": "cms",
+        "publication": "STAGED"
+      }
+    }
+  },
+  "initializationProfileTemplates": {
+    "wcmsFoundation": {
+      "label": "Content authoring foundation",
+      "description": "Review the initialization and reference releases available on the content authoring runtime.",
+      "completionMessage": "The authoring foundation is current. Review publication and Online delivery separately.",
+      "stepDefaults": "foundation"
+    }
+  },
   "sections": {
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
@@ -120,7 +137,7 @@
     "init-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "CMS Foundation",
       "description": "Staged CMS source for the default site and type codes. Publication requires administrator initiation.",
       "owningDomain": "cms",
@@ -154,7 +171,7 @@
     "cmsPublicationApproval": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "CMS Publication Approval Workflow",
       "description": "WCMS-owned mandatory CMS publication approval workflow contribution",
       "owningDomain": "cms",
@@ -170,14 +187,14 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
+        "init-v002/records/process/cmsPublicationApprovalDefinitionData.js": "512097f1e1dd128866cb22ed5c4976ccfb596add3584fbd7b8653f92da473e84"
       },
-      "sourceRoot": "init-v001"
+      "sourceRoot": "init-v002"
     },
     "sample-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "description": "Content Management sample data",
       "owningDomain": "cms",
       "lifecycle": "PUBLISHABLE",
@@ -194,77 +211,28 @@
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "files": {
         "sample-v001/records/components/sampleCmsComponentData.js": "c9bf2fba03019a454726b73aa010b92a5212a9f63eeb12cb7344d6587ad190db",
-        "sample-v001/records/components/sampleCmsComponentLocalizationData.js": "a25efb1ae3109be5886dc4a21cfb81c96df8cab59db84da2026be1d409295373",
+        "sample-v001/records/components/sampleCmsComponentLocalizationData.js": "aec08fa196dd9caa4523e4ae40ec72adfb14f0f5cf2967983e30f36f41962c7a",
         "sample-v001/records/components/sampleFooterCmsComponentData.js": "abbd20804a043be14148c635a185da13da2b19246f0a6c08321f67c3f1c260a0",
         "sample-v001/records/components/sampleHeaderCmsComponentData.js": "bca19ceedccbb4bd6e64ee09da7f2829946e3ecb91f4268b1faa876fec93d724",
         "sample-v001/records/components/sampleMainCmsComponentData.js": "4d4aaa807dbac0b314392a0f813e75f7e67c55094c92e569e9b90e0cc5889636",
         "sample-v001/records/pages/sampleCmsPageData.js": "172a7bf49c77069d38957ef64360fc8b47f04de93292f358621786d7bf46d7ce",
-        "sample-v001/records/pages/sampleCmsPageRouteData.js": "9b148d256944b5fce4f90f09cad2712d7236239d17ac93300167f55f372d61a4",
+        "sample-v001/records/pages/sampleCmsPageRouteData.js": "4e05e03ba15565d9ccc4a8adae009adf757844a4a7838d75491b797b84095382",
         "sample-v001/records/sites/sampleCmsSiteData.js": "657de8059504d7c671c616d91ead1d63cbce0d84cbdaa13b1b6086d1082548c6",
         "sample-v001/records/typeCodes/sampleTypeCode2RendererData.js": "459363a3b69d2c949fcbfddf39d19f17f25ee7f12504195b7a52681716af347f",
         "sample-v001/records/typeCodes/sampleTypeCodeData.js": "4bb39fddeb15dab2f3c808981035d9b605d57a24382ca3bed5dac1fc8a315b5e",
         "sample-v001/headers/components/sampleCmsComponentDataHeader.js": "8fc3644187649efed27acb21a1cdb0cae22ff23d0cc3d0e00ec63e9690d38b39",
-        "sample-v001/headers/components/sampleCmsComponentLocalizationDataHeader.js": "c9153b3579d2d59c986f9045ff028d83c954f052f3481aaccf5747be0d82c2b3",
+        "sample-v001/headers/components/sampleCmsComponentLocalizationDataHeader.js": "8bc9e270b244071dabe0858982e50f0e10073d3c0592ee866f7796d48888a0ce",
         "sample-v001/headers/components/sampleFooterCmsComponentDataHeader.js": "23b41df3589345406ad358be73f1cb7997ab9ff3b6afdfbafc5712a11feb2216",
         "sample-v001/headers/components/sampleHeaderCmsComponentDataHeader.js": "6a50069c35c2ae541b2558355424723f388de42b3d7ccb5cb10298e699e67012",
         "sample-v001/headers/components/sampleMainCmsComponentDataHeader.js": "02962cf181818275bae525cd5ccb99c322785699f2210535000dc8c78362080a",
         "sample-v001/headers/pages/sampleCmsPageDataHeader.js": "98a633613a871b051f6fbf79ceb4da417f9049030af4fe690baddbce9d0dc7f4",
-        "sample-v001/headers/pages/sampleCmsPageRouteDataHeader.js": "4122887503d3d800b93beebc1187449ed5535c67f91f800d34d5f1fed99a4b34",
+        "sample-v001/headers/pages/sampleCmsPageRouteDataHeader.js": "6f47e7af0b4ec6d80a8eec5442aff1d7873440f6a10c3b4bcb5d25f08508120b",
         "sample-v001/headers/sites/sampleCmsSiteDataHeader.js": "155d0f9dd8c89b094bccca3bb69319dfffaa13fe8c18963e6b2be5dce80676c0",
         "sample-v001/headers/typeCodes/sampleTypeCode2RendererDataHeader.js": "b43eb61d85fa1dfcb42ecedfcb950519ec2ecdbbcbe0407ac9ac905017ccc9ea",
         "sample-v001/headers/typeCodes/sampleTypeCodeDataHeader.js": "34c7a8a62a84cede7ee80710fb129c84dff17b7ce750532d538377744b9251dc"
       },
       "sourceRoot": "sample-v001",
       "selectionPolicy": "EXPLICIT"
-    },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "cms",
-      "version": "0.0.5",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 2,
-      "components": 2,
-      "routes": 2,
-      "releaseChecksum": "701285bc928ee7a97c519d3ac827f06c034e5aa72ea4346ca10fabd9f9d948bd",
-      "generatedHashes": {
-        "docs-v001/records/documentation/cmsDocumentationNodeData.js": "8900d93b89137fd30fc242d2a3ad584d9aa079f93edcf5028c1e67c805dec6ca",
-        "docs-v001/records/documentation/cmsDocumentationPageData.js": "64584f8c7fada9203efbf3a5622c97a85cc227a57c2de289acd00a39e05fe686",
-        "docs-v001/records/documentation/cmsDocumentationRouteData.js": "30c571d8186862e08e3fa52d11b2cd80411377fc02d41ba724a2ba66a3a92e7e",
-        "docs-v001/records/documentation/cmsDocumentationRelease005PageMetadataData.js": "a53e9b834b2b6f1fea5117cf80ebbc2e26a098f27bfa3c78c4cbf02bd349f074",
-        "docs-v001/records/documentation/cmsDocumentationRelease005PublicationStateData.js": "1c15ef47f776b2ada85575bf825f99ecb9bbe9ccb660bc3cecb01635732bf7b3",
-        "docs-v001/records/documentation/cmsDocumentationRelease005SearchMetadataData.js": "03729b89688bbe223f99ddfae89176b0954ade35817b17bebcb262be9831260c",
-        "docs-v001/records/documentation/cmsDocumentationRelease005ComponentData.js": "136c4711f4b35339b6814f0c9b828206709a5af74fe60bdaa5883216def812e2",
-        "docs-v001/headers/100_cmsDocumentationRelease005ContentPackHeader.js": "36c26d42f0b3a27bd741d510fa964918e9098ecad8fbff64f7a0aa71eb2365c5"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ]
     },
     "businessAccessGroups": {
       "kind": "DATA_RELEASE",
@@ -452,6 +420,88 @@
           "checksum": "1d187ebb5c6529beffa16a5a35f116483e485b7291242a389d4e83545138c38f"
         }
       ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "cms",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "91349dfda1a515678c94c7789be43954aff6aeae7fd275571df9df5c92016356",
+      "generatedHashes": {
+        "docs-v001/records/documentation/cmsDocumentationRelease006NodeData.js": "212f65a31b9222ef966b67de7ed9a294942b3a721d1ec24893c11f47adbd5331",
+        "docs-v001/records/documentation/cmsDocumentationRelease006PageData.js": "5ecdcfa8acf56112ca6ec02b7a2eaebfd0f50c2921d0e08f5cc25eeb37632014",
+        "docs-v001/records/documentation/cmsDocumentationRelease006RouteData.js": "afe545c7f34fd145378930adff47ffec92bf8c044a50e88217a3cc5737b4ac7b",
+        "docs-v001/records/documentation/cmsDocumentationRelease006PageMetadataData.js": "1933be4652784b1eb210366254ded0e289cf35f1a4e1d5b5f9a2221fb74289c0",
+        "docs-v001/records/documentation/cmsDocumentationRelease006PublicationStateData.js": "8eebce4702159baacc4b0ef3c5a56644b147e9aec9bc67744d20bf86e87a07f9",
+        "docs-v001/records/documentation/cmsDocumentationRelease006SearchMetadataData.js": "043d169c050baa4bb0590ef0b063a8440e79b8eca891c8f9942d8e8a8c1244e5",
+        "docs-v001/records/documentation/cmsDocumentationRelease006ComponentData.js": "c2f0e4db9d08cbfe4f0c63a429531ed96309c4bf903d7798b1cbcd428483fbba",
+        "docs-v001/headers/100_cmsDocumentationRelease006ContentPackHeader.js": "b69e8ca6dda9ed57b628977baad972714e4ed684ee0f42292c07c5c4875fd6ec"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  },
+  "retainedRoots": {
+    "init-v001": {
+      "scope": "SECTIONS",
+      "files": {
+        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
+      },
+      "sections": {
+        "cmsPublicationApproval": {
+          "kind": "DATA_RELEASE",
+          "dataType": "init",
+          "version": "0.0.1",
+          "displayName": "CMS Publication Approval Workflow",
+          "description": "WCMS-owned mandatory CMS publication approval workflow contribution",
+          "owningDomain": "cms",
+          "lifecycle": "OPERATIONAL_VERSIONED",
+          "destinationRole": "PROCESS",
+          "environmentScope": [
+            "ALL"
+          ],
+          "sensitivity": "INTERNAL",
+          "versioningPolicy": "IMMUTABLE",
+          "publicationPolicy": "NONE",
+          "initialPublicationPolicy": "NONE",
+          "removalPolicy": "RETAIN",
+          "installer": "PROCESS_DEFINITION",
+          "files": {
+            "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
+          },
+          "sourceRoot": "init-v001"
+        }
+      }
     }
   }
 }

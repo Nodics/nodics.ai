@@ -59,7 +59,7 @@ function fixture(t) {
   Object.assign(configuration.capability.processInspection, {
     enabled: true,
     connectionName: "process",
-    targetAuthority: { runtimeRole: "PROCESS" },
+    targetAuthority: { publication: "OPERATIONAL", server: "selected-owner" },
     scopes: [
       {
         tenant: "default",
@@ -125,6 +125,7 @@ function fixture(t) {
     DefaultCopilotPolicyService: policy,
     DefaultCopilotConversationService: store,
     DefaultModuleService: {
+      ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
       invokeModule: async (input) => {
         f.calls.push(input);
         return f.response;
@@ -204,10 +205,14 @@ test("twelve fixed reads preserve native credentials and exclude execution conte
     assert.equal(call.local, false);
     assert.equal(
       call.apiName,
-      operation.requiresCode === false
+      operation.requiresCode === false || operation.queryByInstance
         ? operation.path
         : operation.path + code + operation.suffix,
     );
+    if (["process.instance.tasks", "process.instance.activity", "process.instance.incidents"].includes(operation.code)) {
+      assert.ok(call.params instanceof URLSearchParams);
+      assert.deepEqual(Object.fromEntries(call.params), { limit: "25", instanceCode: code });
+    } else assert.equal(call.params, undefined);
     assert.deepEqual(call.header, {
       Authorization: "Bearer original-employee",
       "x-enterprise-code": "acme",
@@ -318,6 +323,8 @@ for (const [name, change] of [
       f.configuration.capability.processInspection.maximumRows = 26;
     },
   ],
+  ["retired role-only target", (f) => { f.configuration.capability.processInspection.targetAuthority = { runtimeRole: "PROCESS" }; }],
+  ["malformed node pin", (f) => { f.configuration.capability.processInspection.targetAuthority.node = "foreign/path"; }],
   [
     "target override",
     (f) => {

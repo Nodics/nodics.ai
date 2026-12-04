@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/export/src/router/appConfig
- * @description Defines nExport route application metadata; export orchestration is exposed by nExport and generated-file delivery stays with media.
+ * @description Reserves the extension point for export HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nExport
+ * @owner export
  * @override Project modules may extend export orchestration metadata through later active modules while preserving media delivery authority.
  */
 module.exports = {

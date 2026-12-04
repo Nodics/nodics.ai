@@ -13,7 +13,7 @@
  * @module mockProvider/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for mockProvider.
  * @layer config
- * @owner generated
+ * @owner mockProvider
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

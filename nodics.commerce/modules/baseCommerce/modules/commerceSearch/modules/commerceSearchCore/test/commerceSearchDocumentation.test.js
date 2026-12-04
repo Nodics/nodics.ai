@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module commerceSearchCore/test/commerceSearchDocumentation.test
+ * @description Checks the Commerce Search guide’s canonical anchors and its explanation of complete-set
+ *   ranking.
+ * @layer test
+ * @owner commerceSearchCore
+ * @override Extend the commerceSearchCore test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 
 const test = require('node:test');

@@ -196,9 +196,19 @@ The implemented owner hooks are:
    an exact live private admission, return unavailable with zero eligible supply
    before `promotions`, root enumeration or coupon-unit reads. Do not claim total
    issued quantity, insert enterprise aliases into public authentication, or
-   interpret this absence as qualified own-issuer anonymous access. Errors from
-   installed guards, receipts, consent and retained publication still propagate.
-   Unselected legacy delivery keeps its existing path.
+   interpret this absence as qualified own-issuer anonymous access. An exact
+   receipt-bound grant whose original revision and ownership still match and
+   whose timestamp has passed is also unavailable to the private public
+   Product supply reader, for single and batch requests. Only SellerAuthorization's
+   original in-process outcome admits this mapping. The public summary remains
+   `OUT_OF_STOCK` with null expiry and acquisition requirements when the
+   unavailable grant prevents the protected policy read. Grant expiry remains
+   separate from approved coupon validity. An expired grant confers no issuer
+   publication, budget, or coupon-unit read authority. Errors from installed
+   guards, receipts, unconfirmed consent and retained publication still
+   propagate. Revoked, replaced, malformed, absent and ambiguous grants retain
+   their existing refusal. Signed Cart, payments, issuance, merchant operations,
+   issuer membership and unselected legacy delivery keep their existing paths.
 8. Cart's selected Promotion quote forwards a new detached copy of the retained
    original authentication, not synthetic `cartCalculation` service auth. Quote
    downstream mutation cannot alter the origin for another quote or inventory
@@ -288,10 +298,11 @@ does not reserve a unit or guarantee checkout success. Buying and redeeming
 continue through their normal owners.
 
 For administrators/operators, selected delivery with missing hooks/indexes,
-revoked consent or private-capture failure remains unavailable. Repair the owning
-installation or obtain the original issuer's reviewed consent; do not paste
-historical grant/stock snapshots or disable guards. Reread after recovery; there
-is no financial compensation because these entry points perform no mutation.
+revoked consent or private-capture failure retains the owner error. An expired
+original grant makes its public Product unavailable while preserving its receipt
+and immutable rights. Use the canonical owner flow for any new issuer approval
+and issuance. A fresh grant cannot authorize existing stock issued under an
+earlier grant revision.
 
 For partner developers and AI tools, later modules may narrow `visibleProduct`,
 `identifier`, `assertInstalled` or other exported members. Internal calls use
@@ -363,6 +374,13 @@ and expired-dispatch rejection. Run it with
 
 ## Bounded Product membership observations
 
+An absent Online activation pointer raises the recoverable Promotion conflict
+`ERR_PROMOTION_POLICY_NOT_ACTIVE`. Cart can retain its original contents and
+retry calculation after the selected offers are available. The public response
+contains no root, issuer, receipt or policy details. An existing pointer with
+an invalid version, mismatched receipt or fingerprint still fails its original
+integrity checks. A missing activation never produces a provisional total.
+
 An ordinary Product with no matching coupon policy still qualifies selected
 issuer roots through `readOwnProduct`. Each root used to rediscover all generated
 batches and check the same Profile issuer/seller references twice per policy read,
@@ -398,3 +416,9 @@ Regression coverage also includes mid-read revocation/inactivity, Profile failur
 new or changed bindings, pointer/root drift, live copied identities, changed scope
 and cleanup on success/failure. This is source/local qualification, not native
 Cart performance or live acceptance evidence.
+
+## Signed Cart availability for direct-issuer coupon offers
+
+The Cart passes the Profile owner reference persisted on its Cart alongside the signed participant, exact Store, Product and SKU. When a delegated coupon policy is absent, the same in-flight signed Cart admission may read the existing own-issuer published Product policy. Promotion verifies the active retained Product, Store, issuer and vendor, then uses the allocation owner's current non-reserving supply read. It rechecks the retained policy after reading supply. Checkout still authorizes reservation independently.
+
+A public catalogue lookup, foreign Store or mismatched participant has no direct-issuer Cart admission. Public catalogue delivery continues to use its existing delegated receipt boundary. A missing direct offer cannot supply stock, and owner validation or policy drift refuses the read. The same selection applies to every governed acquisition requirement.

@@ -58,12 +58,12 @@ module.exports = {
      * @param {Object} defaultOptions Shared server options.
      * @returns {Object} Prepared `ModuleConfiguration` descriptor.
      */
-    createModuleConfiguration: function (moduleName, moduleConfig, defaultOptions) {
+    createModuleConfiguration: function (moduleName, moduleConfig, defaultOptions, discoveryLogger) {
         if (!moduleConfig || !moduleConfig.endpoint) {
             throw new Error('Invalid endpoint configuration for module : ' + moduleName);
         }
         let normalized = this.normalizeModuleConfiguration(moduleConfig, defaultOptions);
-        let moduleObject = new CLASSES.ModuleConfiguration(moduleName);
+        let moduleObject = new CLASSES.ModuleConfiguration(moduleName, discoveryLogger);
         moduleObject.addEndpoint(normalized.endpoint);
         moduleObject.addOptions(normalized.options);
         moduleObject.addAbstractEndpoint(normalized.abstractEndpoint);
@@ -79,7 +79,7 @@ module.exports = {
      * @returns {Object} Newly activated module registry.
      * @throws {Error} When any contributed module configuration is invalid.
      */
-    prepareModulesConfiguration: function () {
+    prepareModulesConfiguration: function (discoveryLogger) {
         let servers = CONFIG.get('servers') || {};
         let preparedModules = {};
         _.each(servers, (moduleConfig, moduleName) => {
@@ -88,7 +88,8 @@ module.exports = {
                 preparedModules[moduleName] = this.createModuleConfiguration(
                     moduleName,
                     moduleConfig,
-                    servers.options
+                    servers.options,
+                    discoveryLogger
                 );
             }
         });
@@ -130,7 +131,7 @@ module.exports = {
      * @throws {Error} When the requested module is unavailable.
      */
     getModule: function (moduleName) {
-        if (!this.modules[moduleName]) {
+        if (!this.isAvailableModuleConfig(moduleName)) {
             throw new Error('Invalid module name : ' + moduleName + ' Please validate your entry');
         }
         return this.modules[moduleName];
@@ -143,7 +144,7 @@ module.exports = {
      * @returns {boolean} True when configuration is available.
      */
     isAvailableModuleConfig: function (moduleName) {
-        return Boolean(this.modules[moduleName]);
+        return Object.hasOwn(this.modules, moduleName) && Boolean(this.modules[moduleName]);
     },
 
     /**
@@ -153,7 +154,7 @@ module.exports = {
      * @returns {boolean} True when a descriptor was removed.
      */
     removeModule: function (moduleName) {
-        if (!this.modules[moduleName]) return false;
+        if (!this.isAvailableModuleConfig(moduleName)) return false;
         delete this.modules[moduleName];
         return true;
     }

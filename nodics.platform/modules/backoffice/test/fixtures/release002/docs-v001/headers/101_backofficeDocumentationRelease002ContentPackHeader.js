@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module backoffice/test/fixtures/release002/docs-v001/headers/101_backofficeDocumentationRelease002ContentPackHeader
+ * @description Maps owner CMS record files to schema import operations and scopes in the archived content-pack header.
+ * @owner backoffice
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Selects the immutable BackOffice 0.0.2 documentation successor through existing CMS import dispatch. */
 module.exports = {
   "cms": {

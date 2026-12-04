@@ -13,15 +13,29 @@
  * @module nodics.foundation/modules/nCatalog/config/properties
  * @description Defines default nCatalog configuration used during module startup and layering.
  * @layer config
- * @owner nCatalog
+ * @owner catalog
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       catalog: {
         serviceNames: {
           DefaultCatalogService: true,
+        },
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        catalog: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
         },
       },
     },

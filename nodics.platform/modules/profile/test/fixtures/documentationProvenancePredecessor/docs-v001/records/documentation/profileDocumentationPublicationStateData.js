@@ -12,6 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 /**
+ * @module profile/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/profileDocumentationPublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner profile
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
+/**
  * @module profile/data/docs-v001/records/documentation/profileDocumentationPublicationStateData
  * @description Owns canonical profileDocumentationPublicationStateData successor records; installation and publication remain governed.
  * @layer data

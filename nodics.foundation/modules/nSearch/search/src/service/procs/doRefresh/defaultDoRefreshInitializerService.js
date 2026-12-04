@@ -13,9 +13,11 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/doRefresh/defaultDoRefreshInitializerService
  * @description Implements nSearch default do refresh initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const searchPolicy = require('../../../utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -257,11 +259,12 @@ module.exports = {
     triggerModelChangeEvent: function (request, response, process) {
         this.LOG.debug('Triggering event for modified model');
         try {
-            let searchModel = request.searchModel;
-            let eventOnRefresh = CONFIG.get('search').eventOnRefresh;
-            if (eventOnRefresh) {
+            const searchModel = request.searchModel;
+            const tenant = request.tenant;
+            if (tenant && CONFIG.get('search', tenant)?.eventOnRefresh === true &&
+                searchPolicy.searchIndexOperationConfirmed(request, response.success, 'refresh')) {
                 let event = {
-                    tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+                    tenant,
                     event: 'indexingPerformed',
                     sourceName: searchModel.moduleName,
                     sourceId: CONFIG.get('nodeId'),

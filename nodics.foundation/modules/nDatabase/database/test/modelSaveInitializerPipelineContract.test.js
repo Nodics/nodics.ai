@@ -17,12 +17,14 @@ const assert = require('assert');
  * handles tenant schema option gaps, stops after validator failures, and keeps
  * optional recursive response population safe for bulk-save delegation.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Project modules may add layer-specific single-save pipeline tests
  * while preserving the framework save lifecycle contracts validated here.
  */
 
+global._ = require('lodash');
 global.UTILS = {
+    isArray: Array.isArray,
     isObject: function (value) {
         return value !== null && typeof value === 'object' && !Array.isArray(value);
     },
@@ -152,6 +154,78 @@ function assertRawSchemaDefaultsApplyBeforeSave() {
     });
 }
 
+async function assertSuppliedScalarValuesUseTheSchemaPolicy() {
+    const observed = [];
+    global.SERVICE.DefaultScalarValidatorService = { validate: value => observed.push(value) };
+    const request = createRequest({ enabled: false, count: 0, title: '', optional: null });
+    const properties = ['enabled', 'count', 'title', 'optional', 'missing'];
+    request.schemaModel.rawSchema.schemaOptions[request.tenant] = {
+        validators: Object.fromEntries(properties.map(key => [key, 'DefaultScalarValidatorService.validate']))
+    };
+    let completed = 0;
+    await singleSaveService.applyValidators(request, {}, {
+        nextSuccess: () => { completed++; },
+        error: (_req, _res, error) => { throw error; }
+    });
+    assert.strictEqual(completed, 1);
+    assert.deepStrictEqual(observed, [false, 0, '']);
+}
+
+async function assertPendingValidatorSettlesBeforeTheNextField() {
+    let finish;
+    const result = new Promise(resolve => { finish = resolve; });
+    const calls = [];
+    global.SERVICE.DefaultAsyncValidatorService = {
+        first: () => { calls.push('first'); return result; },
+        second: async () => { calls.push('second'); throw new Error('Value rejected'); }
+    };
+    const request = createRequest({ first: 0, second: false });
+    request.schemaModel.rawSchema.schemaOptions[request.tenant] = { validators: {
+        first: 'DefaultAsyncValidatorService.first', second: 'DefaultAsyncValidatorService.second'
+    } };
+    const completion = singleSaveService.applyValidators(request, {}, {
+        nextSuccess: () => calls.push('continued'),
+        error: (_req, _res, error) => calls.push(error.code)
+    });
+    assert.deepStrictEqual(calls, ['first']);
+    finish(true);
+    await completion;
+    assert.deepStrictEqual(calls, ['first', 'second', 'ERR_SAVE_00011']);
+}
+
+function assertVirtualFieldsFollowPopulatedReferences() {
+    const owner = require('../src/service/virtual/defaultSchemaVirtualPropertiesHandlerService');
+    const calls = [];
+    const before = SERVICE.TestDisplayService;
+    SERVICE.TestDisplayService = { label(row) { calls.push(row.code); return row.code; } };
+    try {
+        const records = [{ code: 'one' }, 'unpopulated', null, { code: 'two' }];
+        const parent = { related: records, reference: 'identifier' };
+        const nested = { label: 'TestDisplayService.label' };
+        owner.populateVirtualProperties({ related: nested, reference: nested }, parent);
+        assert.deepStrictEqual(calls, ['one', 'two']);
+        assert.deepStrictEqual(records, [{ code: 'one', label: 'one' }, 'unpopulated', null, { code: 'two', label: 'two' }]);
+        assert.strictEqual(parent.reference, 'identifier');
+        assert.strictEqual(Object.hasOwn(records, 'label'), false);
+    } finally {
+        if (before === undefined) delete SERVICE.TestDisplayService;
+        else SERVICE.TestDisplayService = before;
+    }
+}
+
+function assertVirtualValuesAreAlwaysRemovedBeforeStorage() {
+    const request = createRequest({ enabled: false, count: 0, title: '', optional: null,
+        children: [null, { calculated: false, persisted: 0 }], keep: false });
+    request.schemaModel.rawSchema.virtualProperties = {
+        enabled: 'Display.flag', count: 'Display.count', title: 'Display.title', optional: 'Display.optional',
+        missing: 'Display.missing', children: { calculated: 'Display.flag' }
+    };
+    let completed = 0;
+    singleSaveService.removeVirtualProperties(request, {}, { nextSuccess: () => { completed++; } });
+    assert.strictEqual(completed, 1);
+    assert.deepStrictEqual(request.model, { children: [null, { persisted: 0 }], keep: false });
+}
+
 function assertValidatorFailureStopsPipeline() {
     let nextSuccessCalled = false;
     global.SERVICE.DefaultSkuValidatorService = {
@@ -272,6 +346,12 @@ assertValidationError(undefined).then(() => {
 }).then(() => {
     return assertRawSchemaDefaultsApplyBeforeSave();
 }).then(() => {
+    return assertSuppliedScalarValuesUseTheSchemaPolicy();
+}).then(() => {
+    return assertPendingValidatorSettlesBeforeTheNextField();
+}).then(() => {
+    assertVirtualValuesAreAlwaysRemovedBeforeStorage();
+    assertVirtualFieldsFollowPopulatedReferences();
     return assertValidatorFailureStopsPipeline();
 }).then(() => {
     return assertPopulateSubModelsAllowsMissingOptions();
@@ -282,4 +362,19 @@ assertValidationError(undefined).then(() => {
 }).catch(error => {
     console.error(error);
     process.exit(1);
+});
+
+// The owner still verifies the row's actual code, partition and business fields.
+require('node:test')('single insert results distinguish an original affirmative row from uncertain operation evidence', () => {
+    const { confirmedGeneratedInsertRow } = require('../src/utils/utils');
+    const assert = require('node:assert/strict');
+    const row = { code: 'one', tenant: 'retail' };
+    assert.equal(confirmedGeneratedInsertRow({ code: 'SUC_SAVE_00000', result: row }), row);
+    for (const value of [
+        { code: 'SUC_UPD_00000', result: row }, { code: 'SUC_SAVE_00000', result: [row] },
+        { code: 'SUC_SAVE_00000', data: {}, result: row }, { code: 'SUC_SAVE_00000', failed: true, result: row },
+        { code: 'SUC_SAVE_00000', result: { ...row, writeConcernError: {} } },
+        { code: 'SUC_SAVE_00000', result: { ...row, acknowledged: false } },
+        { code: 'SUC_SAVE_00000', result: { ...row, writeErrors: [1] } }
+    ]) assert.equal(confirmedGeneratedInsertRow(value), undefined);
 });

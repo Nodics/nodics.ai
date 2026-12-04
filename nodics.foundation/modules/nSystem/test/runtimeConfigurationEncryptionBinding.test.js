@@ -13,7 +13,8 @@
  * @module nSystem/test/runtimeConfigurationEncryptionBinding
  * @description Exercises the optional encryption binding through the real nConfig loader using synthetic environment inputs and in-memory CONFIG only.
  * @layer test
- * @owner nSystem
+ * @owner system
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the system owner checks.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");
@@ -66,8 +67,8 @@ test("optional encryption input resolves through the existing load boundary and 
       ready: false,
       reason: "ENCRYPTION_KEY_REQUIRED",
     });
-    assert.equal(resolved.localResetProvider.enabled, false);
-    assert.equal(resolved.apiExposure.categories.testExecution.enabled, false);
+    assert.equal(resolved.dataResetProvider.enabled, false);
+    assert.equal(resolved.apiExposure.categories.logManagement.enabled, false);
     assert.equal(resolved.inheritedOwner, true);
     assert.equal(resolved.log.redaction.enabled, true);
   }

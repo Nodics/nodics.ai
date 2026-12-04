@@ -63,14 +63,12 @@ module.exports = {
             code: projection.rewardSettlementPolicyCode,
             triggerType: 'SALE',
             settlementMode: transferPolicy.rewardTransferMode,
-            walletCurrencyCode: 'SUSTAINABILITY_REWARD',
             reversalAllowed: true
         }, request.rewardSettlementPolicy || {});
         let carbonPolicy = Object.assign({
             code: projection.carbonSettlementPolicyCode,
             triggerType: 'SALE',
             settlementMode: transferPolicy.carbonTransferMode,
-            carbonUnitCode: 'CARBON_CREDIT',
             reversalAllowed: true
         }, request.carbonSettlementPolicy || {});
         return { transferPolicy: transferPolicy, rewardPolicy: rewardPolicy, carbonPolicy: carbonPolicy };

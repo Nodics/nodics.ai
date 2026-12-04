@@ -9,3 +9,5 @@ A server must explicitly select it; contributions never enable reset or bypass t
 tenant/bot/update indexes. Generic CRUD, BackOffice, cache, search and events are
 disabled. See the [inbound launch contract](../commsCore/llm/contracts/telegram-inbound-launch.md)
 before installing or enabling the native receiver. No raw update or credential is stored.
+
+Template and template-version imports retain each source row's tenant. nImport first resolves allowed header, requested and active tenants. Communication selects matching rows before dispatch. An unscoped file can supply multiple tenants. An explicitly selected tenant with no matching work cannot gain a current release receipt. Source-only lower layers cannot introduce a record into the executing delta. Generated saves independently reject a mismatched template or query before storage. Existing installation receipts remain historical evidence.

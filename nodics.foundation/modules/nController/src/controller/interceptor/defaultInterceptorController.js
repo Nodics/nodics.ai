@@ -34,11 +34,7 @@ module.exports = {
 
     refreshInterceptors: function (request, callback) {
         if (callback) {
-            FACADE.DefaultInterceptorFacade.refreshInterceptors(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultInterceptorFacade.refreshInterceptors(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultInterceptorFacade.refreshInterceptors(request);
         }

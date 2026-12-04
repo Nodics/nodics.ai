@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module fulfillmentCore/utils/enums @description Physical owner command lifecycle vocabulary. @layer utils @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/utils/enums
+ * @description Physical owner command lifecycle vocabulary.
+ * @layer config
+ * @owner fulfillmentCore
+ * @override A later active module can contribute named values through src/utils/enums.js while preserving existing value identities.
+ */
 module.exports = {
     PhysicalFulfillmentStatus: {
         _options: { name: 'PhysicalFulfillmentStatus', ignoreCase: false, freez: true },

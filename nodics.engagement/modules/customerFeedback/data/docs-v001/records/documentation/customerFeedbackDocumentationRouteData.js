@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation routes. */
+/**
+ * @module customerFeedback/data/docs-v001/records/documentation/customerFeedbackDocumentationRouteData
+ * @owner customerFeedback
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation routes. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsRouteengagementCustomerFeedback",

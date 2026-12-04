@@ -11,21 +11,33 @@
 
 "use strict";
 
-/** @module nodics.commerce/test/platformDataReleaseCompositionContract @description Verifies exact Platform source-catalogue selectors without activating Commerce capabilities. @layer test @owner nodics.commerce */
+/**
+ * @module nodics.commerce/test/platformDataReleaseCompositionContract
+ * @description Verifies exact Platform source-catalogue selectors without activating Commerce capabilities.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Verify an additional owner recipe with the module property reader and nImport discovery.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const bindings = require("../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
-const properties = bindings.merge({}, require("../config/properties"));
+const fs = require('node:fs'), os = require('node:os');
+const fixtureProject = fs.mkdtempSync(require('node:path').join(os.tmpdir(), 'nodics-group-defaults-'));
+fs.writeFileSync(require('node:path').join(fixtureProject, 'package.json'), JSON.stringify({ name: 'independentReceiver', nodics: { kind: 'application' } }));
+test.after(() => fs.rmSync(fixtureProject, { recursive: true, force: true }));
+const context = { roots: { framework: require('node:path').resolve(__dirname, '../..'), project: fixtureProject } };
+context.readModuleProperty = require('../../nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService').createModulePropertyReader(context);
+const properties = bindings.merge({}, bindings.resolve({ data: require("../config/properties").data }, {}, context));
 
 const releases = [
-  ["product", "accessGroups", "0.0.1"],
-  ["promotion", "accessGroups", "0.0.1"],
-  ["promotion", "permissionCatalogue", "0.0.1"],
-  ["order", "accessGroups", "0.0.1"],
-  ["inventory", "specialAccessRoles", "0.0.1"],
-  ["digitalCore", "permissionCatalogue", "0.0.1"],
+  ["product", "accessGroups", "0.0.4"],
+  ["promotion", "accessGroups", "0.0.4"],
+  ["promotion", "permissionCatalogue", "0.0.3"],
+  ["order", "accessGroups", "0.0.4"],
+  ["inventory", "specialAccessRoles", "0.0.3"],
+  ["digitalCore", "permissionCatalogue", "0.0.2"],
   ["digitalCore", "bundleParticipantPermissions", "0.0.1"],
-  ["digitalCore", "participantAccessGroups", "0.0.1"],
+  ["digitalCore", "participantAccessGroups", "0.0.2"],
 ];
 
 test("Commerce exposes its exact selected identity and workflow release definitions", () => {
@@ -66,11 +78,11 @@ test("inactive Promotion exposes its catalogue through standard Platform discove
   service.configuration = () => ({ contributions: properties.data.dataReleases.contributions });
   service.error = (code, message) => Object.assign(new Error(message), { code });
   const release = service.discoverManifestRelease({ moduleName: owner.name, sectionCode: "permissionCatalogue" }, "init");
-  assert.equal(release.version, "0.0.1");
+  assert.equal(release.version, "0.0.3");
   assert.equal(release.sourceRoot, "init-v001");
   assert.equal(release.destinationRole, "PLATFORM");
   assert.equal(release.selectionPolicy, "EXPLICIT");
-  assert.notEqual(service.discoveryOwners().find(item => item.moduleName === owner.name).active, true);
+  assert.notEqual(service.discoveryOwners("init").find(item => item.moduleName === owner.name).active, true);
   assert.throws(() => service.discoverManifestRelease({ moduleName: owner.name, sectionCode: "acquisitionRefreshSchedule" }, "init"), /not selected/);
 });
 
@@ -86,6 +98,6 @@ test("inactive Digital exposes its reminder permission catalogue on Platform", t
   service.configuration = () => ({ contributions: properties.data.dataReleases.contributions });
   service.error = (code, message) => Object.assign(new Error(message), { code });
   const release = service.discoverManifestRelease({ moduleName: owner.name, sectionCode: "permissionCatalogue" }, "init");
-  assert.equal(release.version, "0.0.1");
-  assert.notEqual(service.discoveryOwners().find(item => item.moduleName === owner.name).active, true);
+  assert.equal(release.version, "0.0.2");
+  assert.notEqual(service.discoveryOwners("init").find(item => item.moduleName === owner.name).active, true);
 });

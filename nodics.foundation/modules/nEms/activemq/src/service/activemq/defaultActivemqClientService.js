@@ -9,16 +9,15 @@
 
  */
 
-const _ = require('lodash');
-const stompit = require('stompit');
-
 /**
  * @module nodics.foundation/modules/nEms/activemq/src/service/activemq/defaultActivemqClientService
  * @description Implements nEms default activemq client service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner activemq
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const activeSubscriptions = new WeakMap();
+
 module.exports = {
     client: {},
 
@@ -60,30 +59,21 @@ module.exports = {
         let _self = this;
         return new Promise((resolve, reject) => {
             if (!config.connectionOptions || !config.reconnectOptions) {
-                reject(new CLASSES.NodicsError('ERR_EMS_00003'));
+                return reject(new CLASSES.NodicsError('ERR_EMS_00003'));
             }
             try {
+                const stompit = require('stompit');
                 let connectionManager = new stompit.ConnectFailover(config.connectionOptions, config.reconnectOptions);
-                connectionManager.on('error', function (error) {
-                    var connectArgs = error.connectArgs;
-                    var address = connectArgs.host + ':' + connectArgs.port;
-                    _self.LOG.error('Could not connect to ' + address + ' : ' + error.message);
-                });
-
-                connectionManager.on('connecting', function (connector) {
-                    var address = connector.serverProperties.remoteAddress.transportPath;
-                    _self.LOG.debug('Connecting to ' + address);
-                });
+                connectionManager.on('error', () => _self.LOG.error('ActiveMQ connection attempt failed'));
+                connectionManager.on('connecting', () => _self.LOG.debug('Connecting to the configured ActiveMQ broker'));
 
                 connectionManager.connect(function (error, connection, reconnect) {
                     if (error) {
                         _self.LOG.error('Connection failed to ActiveMQ server');
-                        _self.LOG.error(error);
-                        reject(new CLASSES.CacheError('ERR_EMS_00002', 'ActiveMQ server is not reachable...'));
+                        reject(new CLASSES.NodicsError('ERR_EMS_00002', 'ActiveMQ server is not reachable'));
                     } else {
                         connection.on("error", function (error) {
                             _self.LOG.error("ActiveMQ Connection lost. Reconnecting...");
-                            _self.LOG.error(error);
                             reconnect();
                         });
                         resolve({
@@ -120,6 +110,13 @@ module.exports = {
             } catch (error) {
                 reject(error);
             }
+        });
+    },
+
+    /** Waits for the STOMP DISCONNECT receipt or the connection error callback. */
+    closeClient: function (client) {
+        return new Promise((resolve, reject) => {
+            client.connection.disconnect(error => error ? reject(error) : resolve());
         });
     },
 
@@ -205,57 +202,52 @@ module.exports = {
 
      */
 
-    registerConsumer: function (options) {
-        _self = this;
-        return new Promise((resolve, reject) => {
-            let queueName = options.consumerName;
-            try {
-                let channel = new stompit.Channel(options.client.connectionManager, {
-                    alwaysConnected: true
-                });
-                channel.subscribe({
-                    destination: queueName
-                }, (err, msg) => {
-                    if (err) {
-                        _self.LOG.error('While subscribing to queue : ' + queueName);
-                        _self.LOG.error(err);
-                    } else {
-                        msg.readString('utf-8', function (err, body) {
-                            if (err) {
-                                _self.LOG.error('While consuming message from queue : ' + queueName);
-                                _self.LOG.error(err);
-                            } else {
-                                options.consumer.name = queueName;
-                                _self.onConsume(options.consumer, body).then(success => {
-                                    // just acknowledged if require
-                                }).catch(error => {
-                                    _self.LOG.error('While processing comsumed message: ' + body);
-                                    _self.LOG.error(error);
-                                    try {
-                                        body = JSON.parse(body);
-                                    } catch (err) {
-                                        body = {
-                                            data: body
-                                        };
-                                    }
-                                    body.errorType = 'FAILED_CONSUMED';
-                                    body.error = error;
-                                    _self.handleConsumerError({
-                                        consumer: options.client.connection,
-                                        queue: options.consumer,
-                                        options: options.consumer.consumerOptions,
-                                        message: body
-                                    });
-                                });
-                            }
+    registerConsumer: async function (options) {
+        const queue = options.consumer;
+        const queueName = options.consumerName;
+        const settings = queue.consumerOptions || {};
+        const { Channel } = require('stompit');
+        const channel = new Channel(options.client.connectionManager, { alwaysConnected: true });
+        const state = { pending: Promise.resolve(), draining: false };
+        activeSubscriptions.set(channel, state);
+        try {
+            queue.name = queueName;
+            channel.subscribe({ destination: '/queue/' + queueName, ack: settings.acknowledgeType }, (error, message) => {
+                if (error) {
+                    this.LOG.error('ActiveMQ subscription failed for queue ' + queueName);
+                    return;
+                }
+                if (state.draining) {
+                    message.resume();
+                    return;
+                }
+                // STOMP client mode cumulatively acknowledges prior deliveries. Retain broker delivery order.
+                state.pending = state.pending.then(async () => {
+                    let delivery;
+                    try {
+                        const body = await new Promise((resolve, reject) => {
+                            message.readString(settings.encodingType || 'utf-8', (error, value) =>
+                                error ? reject(error) : resolve(value));
                         });
+                        delivery = { queue, message: body };
+                        await this.onConsume(queue, body, delivery);
+                    } catch (error) {
+                        this.LOG.error('ActiveMQ message processing failed for queue ' + queueName);
+                        if (delivery) {
+                            await this.handleConsumerError({ consumer: channel, queue, options: settings, message: delivery.message });
+                        }
+                        if (settings.acknowledgeType && settings.acknowledgeType !== 'auto') channel.nack(message);
+                        return;
                     }
-                });
-                resolve(channel);
-            } catch (error) {
-                reject(error);
-            }
-        });
+                    if (settings.acknowledgeType && settings.acknowledgeType !== 'auto') channel.ack(message);
+                }).catch(() => this.LOG.error('ActiveMQ delivery outcome could not be confirmed for queue ' + queueName));
+            });
+            return channel;
+        } catch (error) {
+            channel.close();
+            activeSubscriptions.delete(channel);
+            throw error;
+        }
     },
 
     /**
@@ -271,32 +263,7 @@ module.exports = {
      */
 
     handleConsumerError: function (options) {
-        let _self = this;
-        try {
-            if (CONFIG.get('emsClient').logFailedMessages) {
-                let queueOptions = options.queue.options || {};
-                let header = queueOptions.header || {};
-                let tenant = options.message.tenant || header.tenant;
-                if (!tenant && (queueOptions.systemQueue || queueOptions.defaultTenantFallback)) {
-                    tenant = CONFIG.get('defaultTenant') || 'default';
-                }
-                if (!tenant) {
-                    _self.LOG.error('Failed to log message : ' + options.consumer.name + ' : tenant is missing');
-                    return;
-                }
-                options.message.active = true;
-                SERVICE.DefaultEmsFailedMessagesService.save({
-                    tenant: tenant,
-                    model: options.message
-                }).then(success => {
-                    _self.LOG.debug('Message Successfully logged: ' + options.consumer.name);
-                }).catch(error => {
-                    _self.LOG.error('Failed to log message : ' + options.consumer.name + ' : ERROR is ', error);
-                });
-            }
-        } catch (error) {
-            _self.LOG.error('Failed to log message : ' + options.consumer.name + ' : ERROR is ', error);
-        }
+        return SERVICE.DefaultMessageProcessService.recordFailedMessage(options.queue, options.message);
     },
 
     /**
@@ -313,20 +280,17 @@ module.exports = {
 
      */
 
-    onConsume: function (queue, body) {
+    onConsume: function (queue, body, delivery) {
         return new Promise((resolve, reject) => {
             try {
-                SERVICE.DefaultPipelineService.start('processConsumedMessagePipeline', {
-                    queue: queue,
-                    message: body
-                }, {}).then(success => {
+                SERVICE.DefaultPipelineService.start('processConsumedMessagePipeline', delivery || { queue, message: body }, {}).then(success => {
                     resolve(true);
                 }).catch(error => {
-                    this.LOG.error('Failed to publish message : ' + queue.name + ' : ERROR is ', error);
+                    this.LOG.error('ActiveMQ pipeline failed for queue ' + queue.name);
                     reject(error);
                 });
             } catch (error) {
-                this.LOG.error('Could not parse message recieved from queue : ' + queue.name + ' : ERROR is ', error);
+                this.LOG.error('ActiveMQ pipeline could not start for queue ' + queue.name);
                 reject(error);
             }
         });
@@ -346,14 +310,16 @@ module.exports = {
 
      */
 
-    closeConsumer: function (consumerName, consumer) {
-        return new Promise((resolve, reject) => {
-            try {
-                consumer.consumer.close();
-                resolve('Consumer: ' + consumerName + ' closed successfully');
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, null, 'ERR_EMS_00000'));
-            }
-        });
+    closeConsumer: async function (consumerName, consumer) {
+        const channel = consumer.consumer;
+        const state = activeSubscriptions.get(channel);
+        if (state) {
+            state.draining = true;
+            await state.pending;
+        }
+        channel.close();
+        activeSubscriptions.delete(channel);
+        return 'Consumer: ' + consumerName + ' closed successfully';
     }
+
 };

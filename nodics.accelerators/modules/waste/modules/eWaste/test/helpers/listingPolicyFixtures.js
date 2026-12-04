@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module eWaste/test/helpers/listingPolicyFixtures @description Synthetic active supported policies for real owner validation, never imported data or native qualification. @layer test @owner eWaste */
+/**
+ * @module eWaste/test/helpers/listingPolicyFixtures
+ * @description Synthetic active supported policies for real owner validation, never imported data or native qualification.
+ * @layer test
+ * @owner eWaste
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 module.exports = {
   /** Returns detached records with caller-selected inert codes. */
   rows: function (transfer = "transfer", reward = "reward", carbon = "carbon") {

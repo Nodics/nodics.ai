@@ -13,7 +13,7 @@
  * @module copilotProviders/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for copilotProviders.
  * @layer config
- * @owner generated
+ * @owner copilotProviders
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

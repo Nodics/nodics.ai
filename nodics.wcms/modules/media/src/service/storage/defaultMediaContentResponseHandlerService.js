@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module nodics.wcms/media/src/service/storage/defaultMediaContentResponseHandlerService
  * @description Sends media-authorized binary content inline or as a download
@@ -43,7 +45,7 @@ module.exports = {
         if (success.cacheControl && response.set) response.set('Cache-Control', success.cacheControl);
         this.applyResponseHeaders(response, success.responseHeaders);
         if (Buffer.isBuffer(success.buffer)) {
-            if (response.set) response.set('Content-Disposition', (success.contentDisposition || 'inline') +
+            if (response.set) response.set('Content-Disposition', mediaPolicy.mediaContentDisposition(success) +
                 '; filename="' + this.safeHeaderFileName(success.fileName) + '"');
             return response.send(success.buffer);
         }
@@ -116,9 +118,10 @@ module.exports = {
      */
     handleError: function (request, response, error) {
         let normalizedError = this.normalizeError(error);
-        if (this.LOG && this.LOG.error) this.LOG.error(normalizedError);
-        response.status(this.resolveHttpStatus(normalizedError.responseCode));
-        response.json(this.publicError(normalizedError));
+        const safe = this.publicError(normalizedError);
+        if (this.LOG && this.LOG.error) this.LOG.error(safe);
+        response.status(this.resolveHttpStatus(safe.responseCode));
+        response.json(safe);
     },
 
     /**
@@ -144,16 +147,17 @@ module.exports = {
      * @returns {Object} Safe public error response.
      */
     publicError: function (error) {
-        if (typeof SERVICE !== 'undefined' && SERVICE && SERVICE.DefaultJsonResponseHandlerService &&
-            typeof SERVICE.DefaultJsonResponseHandlerService.publicError === 'function') {
-            return SERVICE.DefaultJsonResponseHandlerService.publicError(error);
-        }
-        return {
-            responseCode: String(error.responseCode || '500'),
-            code: error.code || error.defaultCode || 'ERR_SYS_00000',
-            name: error.name || 'NodicsError',
-            message: this.safeErrorMessage(error)
+        const receipt = mediaPolicy.mediaFailureEvidence(error, 'ERR_MED_00012', 'Media content request failed');
+        const safe = {
+            responseCode: String(this.resolveHttpStatus(error.responseCode)),
+            code: receipt.failureCode,
+            name: 'NodicsError',
+            message: this.safeErrorMessage(error, receipt.failureMessage)
         };
+        if (typeof SERVICE !== 'undefined' && typeof SERVICE.DefaultJsonResponseHandlerService?.publicError === 'function') {
+            return SERVICE.DefaultJsonResponseHandlerService.publicError(safe);
+        }
+        return safe;
     },
 
     /**
@@ -174,9 +178,11 @@ module.exports = {
      * @param {Object} error Error object.
      * @returns {string} Safe error message.
      */
-    safeErrorMessage: function (error) {
-        if (error && typeof error.message === 'string' && error.message.length > 0) return error.message;
-        return 'Media content request failed';
+    safeErrorMessage: function (error, projectedMessage) {
+        if (error?.code === 'ERR_MED_00012' && Number(error.responseCode) === 401) {
+            return 'Private media delivery requires an authenticated principal';
+        }
+        return projectedMessage || mediaPolicy.mediaFailureEvidence(error, 'ERR_MED_00012', 'Media content request failed').failureMessage;
     },
 
     /**

@@ -11,10 +11,15 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCapability/test/copilotRulesInspectionRuntime
- * @description Qualifies five Rules inspection reads through real Profile actors, native Rules drafts and Copilot conversation persistence.
- * @layer test @owner copilotCapability
- * @sideEffects Creates only synthetic unpublished drafts in private disposable runtime storage; no shared runtime changes.
+/**
+ * @module copilotCapability/test/copilotRulesInspectionRuntime
+ * @description Qualifies five Rules inspection reads through real Profile actors, native Rules drafts and
+ *   Copilot conversation persistence.
+ * @layer test
+ * @owner copilotCapability
+ * @sideEffects Creates only synthetic unpublished drafts in private disposable runtime storage; no shared
+ *   runtime changes.
+ * @override Extend the copilotCapability test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -44,7 +49,7 @@ test(
       expected = 200,
       origin = runtime.baseUrl,
     ) {
-      const response = await fetch(origin + "/nodics/" + path, {
+      const response = await runtime.fetch(origin + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         redirect: "error",
         signal: AbortSignal.timeout(120000),

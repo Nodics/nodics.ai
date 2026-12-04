@@ -12,13 +12,19 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
-/** @module promotion/service/defaultCouponOfferService @description Validates governed coupon offers, immutable promises, acquisition requirements and retained fixed rights. @layer service @owner promotion */
+/**
+ * @module promotion/service/defaultCouponOfferService
+ * @description Validates governed coupon offers, immutable promises, acquisition requirements and retained fixed rights.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultCouponOfferService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Rejects an unproved or malformed offer without including private inputs. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_COUPON_OFFER_INVALID'); },
     /** Reads complete framework defaults after layering; missing or invalid settings fail closed. */
-    settings: function () {
-        const value = CONFIG.get('promotion')?.couponOffers;
+    settings: function (tenant) {
+        const value = CONFIG.get('promotion', tenant)?.couponOffers;
         if (!value || Object.values(value).some(item => !Number.isSafeInteger(item) || item < 1) ||
             !['maximumCertificates', 'maximumTerms', 'maximumTermLength', 'maximumPolicyBytes', 'maximumParticipants',
                 'maximumStores', 'reservationSeconds', 'maximumReservationSeconds'].every(key => Number.isSafeInteger(value[key])) ||
@@ -51,41 +57,48 @@ module.exports = {
             new Date(value.at).toISOString() !== value.at) this.fail();
         return { mode: 'FIXED', at: value.at };
     },
-    /** Keeps requirements typed and Pricing authoritative for any points cost. */
-    requirements: function (value) {
+    /** Keeps requirements typed and Pricing authoritative for ordinary and reward prices. */
+    requirements: function (value, tenant) {
+        return this.priceRequirements(value, this.settings(tenant));
+    },
+    /** Checks price and certificate structure using the caller's admitted intake limits, when applicable. */
+    priceRequirements: function (value, limits) {
         this.object(value, ['type', 'priceRef', 'certificates']);
-        const result = this.acquisitionRequirements({ type: value.type,
-            ...(value.certificates !== undefined ? { certificates: value.certificates } : {}) });
+        const result = this.certificateRequirements({ type: value.type,
+            ...(value.certificates !== undefined ? { certificates: value.certificates } : {}) }, limits);
         if (value.type !== 'CERTIFICATES') result.priceRef = this.identifier(value.priceRef);
         else if (value.priceRef !== undefined) this.fail();
         return result;
     },
     /** Validates and detaches the public requirements DTO without exposing Pricing references or accepting inferred defaults. */
-    acquisitionRequirements: function (value) {
-        const limits = this.settings();
+    acquisitionRequirements: function (value, tenant) {
+        return this.certificateRequirements(value, this.settings(tenant));
+    },
+    /** Checks typed public certificate terms, including exact permitted selectors. */
+    certificateRequirements: function (value, limits) {
         this.object(value, ['type', 'certificates']);
         if (Reflect.ownKeys(value).some(key => !['type', 'certificates'].includes(key) ||
             !Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), 'value')) ||
-            !['REWARDS', 'CERTIFICATES', 'BOTH'].includes(value.type)) this.fail();
+            !['REWARDS', 'CERTIFICATES', 'BOTH', 'PAYMENT'].includes(value.type)) this.fail();
         const result = { type: value.type };
-        if (value.type !== 'REWARDS') {
+        if (value.type === 'CERTIFICATES' || value.type === 'BOTH') {
             const c = this.object(value.certificates, ['quantity', 'categoryCode', 'brandCodes', 'modelCodes', 'milestoneCode']);
             if (Reflect.ownKeys(c).some(key => !['quantity', 'categoryCode', 'brandCodes', 'modelCodes', 'milestoneCode'].includes(key) ||
                 !Object.hasOwn(Object.getOwnPropertyDescriptor(c, key), 'value'))) this.fail();
-            if (!Number.isSafeInteger(c.quantity) || c.quantity < 1 || c.quantity > limits.maximumCertificates) this.fail();
+            if (!Number.isSafeInteger(c.quantity) || c.quantity < 1 || limits && c.quantity > limits.maximumCertificates) this.fail();
             result.certificates = { quantity: c.quantity, categoryCode: this.identifier(c.categoryCode),
                 milestoneCode: this.identifier(c.milestoneCode) };
             for (const key of ['brandCodes', 'modelCodes']) if (c[key] !== undefined)
-                result.certificates[key] = this.codes(c[key], limits.maximumCertificates);
+                result.certificates[key] = this.codes(c[key], limits?.maximumCertificates);
         } else if (value.certificates !== undefined) this.fail();
         return result;
     },
     /** Projects canonical supply into public requirements and fixed/NONE expiry; missing rights remain unknown and unavailable. */
-    publicSupply: function (supply) {
+    publicSupply: function (supply, tenant) {
         if (!supply || typeof supply.available !== 'boolean') this.fail();
         let acquisitionRequirements = null;
         if (supply.purchaseRequirements !== undefined && supply.purchaseRequirements !== null) {
-            const { priceRef, ...safe } = this.requirements(supply.purchaseRequirements);
+            const { priceRef, ...safe } = this.requirements(supply.purchaseRequirements, tenant);
             acquisitionRequirements = safe;
         }
         const expiry = supply.expiry == null ? null : this.expiry(supply.expiry);
@@ -94,31 +107,39 @@ module.exports = {
         return { available, status: available ? 'IN_STOCK' : 'OUT_OF_STOCK', acquisitionRequirements, expiry };
     },
     /** Validates a complete governed offer and preserves optional lifetime caps as explicit records. */
-    validate: function (value) {
-        const limits = this.settings();
-        this.object(value, ['version', 'supply', 'ownerLimit', 'expiry', 'requirements', 'terms', 'expiryReminderEnabled']);
+    validate: function (value, tenant) {
+        return this.normalizeOffer(value, this.settings(tenant));
+    },
+    /** Checks the canonical terms. Immutable owner evidence keeps its original terms across later intake-limit changes. */
+    normalizeOffer: function (value, limits) {
+        this.object(value, ['version', 'supply', 'ownerLimit', 'expiry', 'requirements', 'terms',
+            'expiryReminderEnabled', 'expiryReminderLeadTimeSeconds']);
         if (value.expiryReminderEnabled !== undefined && (typeof value.expiryReminderEnabled !== 'boolean' ||
             value.expiryReminderEnabled && value.expiry?.mode !== 'FIXED')) this.fail();
+        const leadTime = value.expiryReminderLeadTimeSeconds;
+        if (leadTime !== undefined && (value.expiryReminderEnabled !== true ||
+            !Number.isSafeInteger(leadTime) || leadTime < 1 || leadTime > 31536000)) this.fail();
         if (value.version !== 1) this.fail();
         const supply = this.object(value.supply, ['mode', 'quantity']);
         if (supply.mode === 'LIMITED') {
             if (!Number.isSafeInteger(supply.quantity) || supply.quantity < 1) this.fail();
         } else if (supply.mode !== 'UNLIMITED' || supply.quantity !== undefined) this.fail();
         if (value.ownerLimit !== undefined && (!Number.isSafeInteger(value.ownerLimit) || value.ownerLimit < 1)) this.fail();
-        if (!Array.isArray(value.terms) || value.terms.length > limits.maximumTerms || value.terms.some(line =>
-            typeof line !== 'string' || !line.trim() || line.length > limits.maximumTermLength)) this.fail();
+        if (!Array.isArray(value.terms) || limits && value.terms.length > limits.maximumTerms || value.terms.some(line =>
+            typeof line !== 'string' || !line.trim() || limits && line.length > limits.maximumTermLength)) this.fail();
         const result = { version: 1, supply: structuredClone(supply), expiry: this.expiry(value.expiry),
-            requirements: this.requirements(value.requirements), terms: value.terms.slice(),
+            requirements: this.priceRequirements(value.requirements, limits), terms: value.terms.slice(),
             ...(value.expiryReminderEnabled !== undefined ? { expiryReminderEnabled: value.expiryReminderEnabled } : {}),
+            ...(leadTime !== undefined ? { expiryReminderLeadTimeSeconds: leadTime } : {}),
             ...(value.ownerLimit !== undefined ? { ownerLimit: value.ownerLimit } : {}) };
-        if (Buffer.byteLength(JSON.stringify(result)) > limits.maximumPolicyBytes) this.fail();
+        if (limits && Buffer.byteLength(JSON.stringify(result)) > limits.maximumPolicyBytes) this.fail();
         return result;
     },
     /** Validates trusted certificate-owner observations; never treats a browser DTO as owner proof. */
-    evaluate: function (campaign, evidence, ownerRef, reservationCode) {
-        const requirements = this.validate(campaign.couponOffer).requirements;
+    evaluate: function (campaign, evidence, ownerRef, reservationCode, tenant) {
+        const requirements = this.validate(campaign.couponOffer, tenant).requirements;
         if (!Array.isArray(evidence)) this.fail();
-        if (requirements.type === 'REWARDS') { if (evidence.length) this.fail(); return requirements; }
+        if (!requirements.certificates) { if (evidence.length) this.fail(); return requirements; }
         const condition = requirements.certificates;
         if (evidence.length !== condition.quantity || new Set(evidence.map(item => item.code)).size !== evidence.length) this.fail();
         for (const item of evidence) {
@@ -134,20 +155,22 @@ module.exports = {
     },
     /** Reads selected certificates through the component owner, retaining earned, bought and gifted equivalence. */
     eligibility: async function (request, campaign) {
-        const offer = this.validate(campaign.couponOffer), ids = request.payload?.certificateCodes || [];
+        const offer = this.validate(campaign.couponOffer, request.tenant), ids = request.payload?.certificateCodes || [];
         const ownerRef = SERVICE.DefaultCouponOfferAllocationService.owner(request);
-        if (offer.requirements.type === 'REWARDS') return this.evaluate(campaign, ids, ownerRef);
-        this.codes(ids, this.settings().maximumCertificates);
+        if (offer.requirements.type === 'PAYMENT' && request.payload?.certificateCodes !== undefined &&
+            !Array.isArray(request.payload.certificateCodes)) this.fail();
+        if (!offer.requirements.certificates) return this.evaluate(campaign, ids, ownerRef, undefined, request.tenant);
+        this.codes(ids, this.settings(request.tenant).maximumCertificates);
         const source = SERVICE.DefaultDigitalCommerceCouponAcquisitionService;
         if (typeof source?.readCertificateEligibility !== 'function') this.fail();
         const evidence = await source.readCertificateEligibility({ ...request, ownerRef, certificateCodes: ids.slice(),
             promotionCode: campaign.code, requirements: structuredClone(offer.requirements) });
         if (!Array.isArray(evidence) || !isDeepStrictEqual(evidence.map(item => item?.code).sort(), ids.slice().sort())) this.fail();
-        return this.evaluate(campaign, evidence, ownerRef, request.idempotencyKey);
+        return this.evaluate(campaign, evidence, ownerRef, request.idempotencyKey, request.tenant);
     },
     /** Captures the immutable promise at purchase, including bilateral accepted redemption scopes. */
     capture: async function (request, campaign, coupon, purchasedAt) {
-        const offer = this.validate(campaign.couponOffer), time = purchasedAt?.getTime();
+        const offer = this.validate(campaign.couponOffer, request.tenant), time = purchasedAt?.getTime();
         if (!Number.isFinite(time) || offer.expiry.mode === 'FIXED' && Date.parse(offer.expiry.at) <= time ||
             !Number.isSafeInteger(campaign.revision) || campaign.revision < 0) this.fail();
         const participation = await SERVICE.DefaultCouponRedeemerParticipationService.capture(request, campaign);
@@ -157,12 +180,12 @@ module.exports = {
             originalOwnerRef: SERVICE.DefaultCouponOfferAllocationService.owner(request),
             finality: { refundable: false, transferable: false, singleUse: true },
             issuerEnterpriseRef: structuredClone(coupon.issuerEnterpriseRef), vendorEnterpriseRef: structuredClone(coupon.vendorEnterpriseRef) };
-        if (Buffer.byteLength(JSON.stringify(purchasePolicy)) > this.settings().maximumPolicyBytes) this.fail();
+        if (Buffer.byteLength(JSON.stringify(purchasePolicy)) > this.settings(request.tenant).maximumPolicyBytes) this.fail();
         return { validFrom: purchasedAt, validTo: offer.expiry.mode === 'FIXED' ? new Date(offer.expiry.at) : undefined, purchasePolicy };
     },
     /** Verifies retained rights independently of mutable offer activity and later participation withdrawal. */
     retained: function (coupon, campaign) {
-        const p = coupon.purchasePolicy, offer = this.validate(p?.couponOffer);
+        const p = coupon.purchasePolicy, offer = this.normalizeOffer(p?.couponOffer);
         if (p.version !== 2 || p.promotionCode !== coupon.promotionCode || campaign && campaign.code !== coupon.promotionCode ||
             !isDeepStrictEqual(p.issuerEnterpriseRef, coupon.issuerEnterpriseRef) ||
             !isDeepStrictEqual(p.vendorEnterpriseRef, coupon.vendorEnterpriseRef) ||
@@ -176,21 +199,56 @@ module.exports = {
         return { ...structuredClone(p), code: p.promotionCode, status: 'ACTIVE', active: true,
             validFrom: coupon.validFrom, validTo: coupon.validTo };
     },
-    /** Returns only reusable unsaved content; creation must still pass normal owner authoring. */
-    workspace: function (request) {
-        SERVICE.DefaultPromotionBusinessWorkbenchService.context(request);
+    /** Validates and detaches ordered reporting choices at the selecting owner's bound. */
+    validateReportChannels: function (channels, maximum, maximumNameLength) {
+        if (!Array.isArray(channels) || channels.length > maximum ||
+            channels.some(option => !option || Object.keys(option).sort().join(',') !== 'code,name' ||
+                typeof option.code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/.test(option.code) ||
+                typeof option.name !== 'string' || !option.name.trim() || option.name.length > maximumNameLength ||
+                /[\u0000-\u001f\u007f]/.test(option.name)) || new Set(channels.map(option => option.code)).size !== channels.length) this.fail();
+        return structuredClone(channels);
+    },
+    /**
+     * Returns reusable unsaved content under the original signed employee scope.
+     * @param {Object} request Original authenticated employee request.
+     * @returns {Promise<Object>} Detached Coupon workspace presentation and ordered report choices.
+     */
+    workspace: async function (request) {
+        const workbench = SERVICE.DefaultPromotionBusinessWorkbenchService, scope = workbench.context(request);
         const presentation = SERVICE.DefaultPromotionBackofficeCapabilityService?.couponOfferPresentationData?.();
         if (presentation?.contractVersion !== 1 || !presentation.labels ||
             Object.values(presentation.labels).some(value => typeof value !== 'string' || !value || value.length > 512) ||
             !Array.isArray(presentation.benefitOptions) || !Array.isArray(presentation.requirementOptions)) this.fail();
-        const channels = CONFIG.get('promotion')?.acquisitionReporting?.channelOptions;
-        if (!Array.isArray(channels) || channels.length > this.settings().maximumStores ||
-            channels.some(option => !option || Object.keys(option).sort().join(',') !== 'code,name' ||
-                typeof option.code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/.test(option.code) ||
-                typeof option.name !== 'string' || !option.name.trim() || option.name.length > this.settings().maximumTermLength ||
-                /[\u0000-\u001f\u007f]/.test(option.name)) || new Set(channels.map(option => option.code)).size !== channels.length) this.fail();
+        let catalogue;
+        if (CONFIG.get('runtimeRole')?.publication === 'OPERATIONAL') {
+            const owner = SERVICE.DefaultPromotionReportChannelCatalogueService;
+            const code = 'reportChannels';
+            if (typeof owner?.get !== 'function') this.fail();
+            let response;
+            try {
+                response = await owner.get({ tenant: scope.tenant, authData: workbench.persistenceAuth(),
+                    query: { tenant: scope.tenant, code }, options: { recursive: false, skipItemCache: true },
+                    searchOptions: { pageSize: 2, pageNumber: 1 } });
+                SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(response);
+            } catch {
+                this.fail();
+            }
+            if (!isDeepStrictEqual(workbench.context(request), scope) || !UTILS.isCompleteGeneratedFind(response, 1) ||
+                response.count !== response.result.length) this.fail();
+            if (response.result.length) {
+                catalogue = response.result[0];
+                if (catalogue?.tenant !== scope.tenant || catalogue.code !== code ||
+                    typeof catalogue.active !== 'boolean') this.fail();
+            }
+        }
+        const channels = catalogue ? (catalogue.active ? catalogue.channels : []) :
+            CONFIG.get('promotion', scope.tenant)?.acquisitionReporting?.channelOptions;
+        const limits = this.settings(scope.tenant);
+        const reportChannels = catalogue
+            ? SERVICE.DefaultPromotionReportChannelContributionService.validateChannels(channels, scope.tenant)
+            : this.validateReportChannels(channels, limits.maximumStores, limits.maximumTermLength);
         const security = SERVICE.DefaultSecuredRequestPipelineService;
-        return { ...structuredClone(presentation), limits: structuredClone(this.settings()), reportChannels: structuredClone(channels),
+        return { ...structuredClone(presentation), limits: structuredClone(limits), reportChannels,
             canCreate: SERVICE.DefaultPromotionDraftService.available(request) === true &&
                 security.isPermissionGranted('commerce.promotion.manage', security.getGrantedPermissions(request), {}) === true };
     },
@@ -209,7 +267,7 @@ module.exports = {
             options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
         SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(response);
         if (!isDeepStrictEqual(workbench.context(request), scope) || request.promotionCode !== code ||
-            !Array.isArray(response.result) || response.result.length !== 1 || response.count !== 1) this.fail();
+            !UTILS.isCompleteGeneratedFind(response, 1) || response.result.length !== 1 || response.count !== 1) this.fail();
         const campaign = response.result[0];
         if (campaign.code !== code || campaign.tenant !== scope.tenant || campaign.enterpriseCode !== scope.enterpriseCode ||
             [campaign.enterpriseRef?.code, campaign.issuerEnterpriseRef?.code].some(value => value !== undefined && value !== scope.enterpriseCode) ||
@@ -225,7 +283,7 @@ module.exports = {
             ...(campaign.budget ? { budget: { limit: campaign.budget.limit } } : {}),
             ...(campaign.vendorEnterpriseRef ? { vendorEnterpriseRef: structuredClone(campaign.vendorEnterpriseRef) } : {}),
             lifecycleActions: SERVICE.DefaultPromotionDraftService?.describeLifecycle?.(request, campaign) || [],
-            couponOffer: this.validate(campaign.couponOffer) };
+            couponOffer: this.normalizeOffer(campaign.couponOffer) };
     },
     /** Returns only reusable unsaved content; creation must still pass normal owner authoring. */
     prefill: async function (request) {
@@ -235,7 +293,7 @@ module.exports = {
         return { name: campaign.name, actions: structuredClone(campaign.actions), conditions: structuredClone(campaign.conditions),
             ...(campaign.budget ? { budget: { limit: campaign.budget.limit } } : {}),
             ...(campaign.vendorEnterpriseRef ? { vendorEnterpriseRef: structuredClone(campaign.vendorEnterpriseRef) } : {}),
-            couponOffer: this.validate(campaign.couponOffer) };
+            couponOffer: this.normalizeOffer(campaign.couponOffer) };
     },
     /** Enforces immutable benefits/terms from initial creation across generic/import/versioned writes. */
     protect: async function (request) {
@@ -261,11 +319,13 @@ module.exports = {
                     query: { tenant: request.tenant, code, ...(enterpriseCode ? { enterpriseCode } : {}) },
                     options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
                 operation.assertLifecycleEnvelope(response);
-                if (!Array.isArray(response.result) || response.result.length > 1 || response.result.some(row => row.code !== code || row.tenant !== request.tenant)) this.fail();
+                if (!UTILS.isCompleteGeneratedFind(response, 1) || response.result.some(row => row.code !== code || row.tenant !== request.tenant ||
+                    (enterpriseCode && row.enterpriseCode !== enterpriseCode))) this.fail();
                 current = response.result[0];
             }
             if (model.couponOffer !== undefined) {
-                this.validate(model.couponOffer);
+                if (current?.couponOffer) this.normalizeOffer(model.couponOffer);
+                else this.validate(model.couponOffer, request.tenant);
                 if (model.purchasedCouponPolicy !== undefined) this.fail();
             }
             if (current?.couponOffer) {

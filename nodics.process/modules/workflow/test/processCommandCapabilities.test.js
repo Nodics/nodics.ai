@@ -11,9 +11,11 @@
 "use strict";
 /**
  * @module workflow/test/processCommandCapabilities
- * @description Exercises native security/exposure guards for read-only trigger command metadata, including denied and unavailable authority and inspection after recording shutdown.
+ * @description Exercises native security/exposure guards for read-only trigger command metadata, including
+ *   denied and unavailable authority and inspection after recording shutdown.
  * @layer test
  * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -100,7 +102,7 @@ test("effective route permission overrides are checked rather than copied from b
   assert.equal(data.triggerCommands.create.authorization, "AUTHORIZED");
 });
 
-for (const change of ["inactive", "path", "version", "missing", "owner", "throw", "contradictory"]) {
+for (const change of ["inactive", "path", "version", "missing", "controller", "handler", "category", "owner", "throw", "contradictory"]) {
   test(`unavailable ${change} route evidence never authorizes execution`, async t => {
     const { request, effective } = fixture(t);
     const route = effective.workflow.processOperations.executeTrigger;
@@ -108,6 +110,9 @@ for (const change of ["inactive", "path", "version", "missing", "owner", "throw"
     if (change === "path") route.key = "/partner/execute";
     if (change === "version") route.apiVersion = "v1";
     if (change === "missing") delete effective.workflow.processOperations.executeTrigger;
+    if (change === "controller") route.controller = "AlternativeController";
+    if (change === "handler") route.handler = "otherDispatch";
+    if (change === "category") delete route.apiExposure;
     if (change === "owner") delete SERVICE.DefaultSecuredRequestPipelineService;
     if (change === "throw") SERVICE.DefaultSecuredRequestPipelineService.checkAccess = () => { throw new Error("private diagnostic"); };
     if (change === "contradictory") SERVICE.DefaultSecuredRequestPipelineService.checkAccess = (r, s, p) => { p.nextSuccess(r, s); p.error(r, s); };

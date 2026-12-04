@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module store/src/service/defaultStoreContextService @description Resolves an active tenant-scoped selling context. @layer service @owner store */
+/**
+ * @module store/src/service/defaultStoreContextService
+ * @description Resolves an active tenant-scoped selling context.
+ * @layer service
+ * @owner store
+ * @override A later active module can extend DefaultStoreContextService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Admits operational selling records through the local Store owner. */
   validateImportTarget: function (request) {
@@ -45,26 +51,27 @@ module.exports = {
     if (
       !response ||
       !/^SUC_/.test(response.code || "") ||
-      response.success === false ||
+      response.success === false || response.failed === true || response.acknowledged === false ||
       response.error ||
       (response.errors &&
         (!Array.isArray(response.errors) || response.errors.length)) ||
-      response.count !== 1 ||
+      response.count !== 1 || (response.total !== undefined && response.total !== 1) ||
       !Array.isArray(response.result) ||
       response.result.length !== 1
     )
       throw this.contextError("Store is unavailable");
     const store = response.result[0],
-      ref = store.enterpriseRef;
+      ref = store?.enterpriseRef;
     const owner = typeof ref === "string" ? ref : ref?.code;
     if (
-      store.code !== code ||
+      !store || store.code !== code ||
       store.tenant !== request.tenant ||
       store.status !== "ACTIVE" ||
       store.active === false ||
       !Number.isSafeInteger(store.revision) ||
       store.revision < 1 ||
       owner !== enterpriseCode ||
+      (store.enterpriseCode !== undefined && store.enterpriseCode !== owner) ||
       (typeof ref === "object" &&
         ((ref.moduleName || ref.module || "profile") !== "profile" ||
           (ref.schemaName || ref.schema || "enterprise") !== "enterprise"))
@@ -125,8 +132,8 @@ module.exports = {
     )
       throw new Error("Tenant-scoped store and channel are required");
     if (
-      store.status !== "ACTIVE" ||
-      channel.status !== "ACTIVE" ||
+      store.status !== "ACTIVE" || store.active === false ||
+      channel.status !== "ACTIVE" || channel.active === false ||
       channel.storeCode !== store.code
     )
       throw new Error("Selling context is unavailable");

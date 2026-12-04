@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module eWaste/utils/digitalSaleDiagnostics @description Registered static diagnostics for private sale failures. Append only to preserve status identities; never include request or dependency error text. @layer utility @owner eWaste */
+/**
+ * @module eWaste/utils/digitalSaleDiagnostics
+ * @description Registered static diagnostics for private sale failures. Append only to preserve status identities; never include request or dependency error text.
+ * @layer module
+ * @owner eWaste
+ * @override This helper is imported by its owner. Customize the calling capability through its supported extension point.
+ */
 const messages = [
   "Digital ownership service authority is unavailable", "Digital ownership service authority changed",
   "Exact original digital ownership evidence is unavailable", "Digital-sale owner target is unavailable",

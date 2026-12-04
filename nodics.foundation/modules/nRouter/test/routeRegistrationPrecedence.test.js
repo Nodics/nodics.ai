@@ -17,7 +17,7 @@ const routerService = require('../src/service/router/defaultRouterService');
  * @module nRouter/test/routeRegistrationPrecedence
  * @description Proves explicit owner routes bind before generated and generic fallback routes.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override Later modules may contribute routes, but their explicit routes retain precedence over shared fallbacks.
  */
 
@@ -143,4 +143,140 @@ test('configured routes with the same leaf name keep group-qualified runtime ide
         global.SERVICE = previous.SERVICE;
         global._ = previous._;
     }
+});
+
+
+function useRouteTestGlobals(t) {
+    const globals = Object.fromEntries(['NODICS', 'CONFIG', 'SERVICE', 'CLASSES', '_', 'UTILS'].map(key => [key, Object.getOwnPropertyDescriptor(global, key)]));
+    const strings = Object.getOwnPropertyDescriptors(String.prototype);
+    t.after(() => {
+        for (const [key, descriptor] of Object.entries(globals)) {
+            if (descriptor) Object.defineProperty(global, key, descriptor);
+            else delete global[key];
+        }
+        for (const key of ['toUpperCaseEachWord', 'toUpperCaseFirstChar', 'toLowerCaseFirstChar', 'toLowerCaseEachWord']) {
+            if (strings[key]) Object.defineProperty(String.prototype, key, strings[key]);
+            else delete String.prototype[key];
+        }
+    });
+    require('../../nConfig/config/prescripts').addStringCamelCaseFunction();
+}
+
+test('route help follows the registered receiver, method and public examples', t => {
+    const pipeline = require('../src/service/request/defaultRequestHandlerPipelineService');
+    const routes = [];
+    useRouteTestGlobals(t);
+    global.NODICS = { addRouter: (name, definition) => routes.push(definition) };
+    global.CONFIG = { get: key => key === 'servers' ? { options: { contextRoot: 'partner' } } : {} };
+    global.CLASSES = { NodicsError: Error };
+    global._ = require('lodash');
+    global.SERVICE = { DefaultRouterOperationService: { get() {}, delete() {} } };
+    const register = route => {
+        routerService.prepareRouter({ groupName: 'owner', routerName: 'example', moduleName: 'selected', urlPrefix: 'shop',
+            routerDef: { ...route, apiVersion: 'v7' }, moduleRouter: {} });
+        return routes.at(-1);
+    };
+    const help = (router, expected = 'stop') => {
+        const request = { router, originalUrl: '/irrelevant?help', httpRequest: { get: () => assert.fail('request Host must not be used') } };
+        const response = {};
+        let branch;
+        pipeline.helpRequest(request, response, { stop: () => { branch = 'stop'; }, nextSuccess: () => { branch = 'next'; },
+            error: (req, res, err) => { branch = 'error'; assert.equal(err.message, 'ERR_HLP_00000'); } });
+        assert.equal(branch, expected);
+        return response.success?.result;
+    };
+
+    const schema = require('../src/router/routers').default.schemaOperations.remove;
+    routerService.prepareDefaultRouter({ routers: { default: { schemaOperations: { remove: { ...schema, apiVersion: 'v2' } } } },
+        schemaObject: {}, schemaName: 'item', alias: 'StoreItems', moduleName: 'selected', urlPrefix: 'shop', moduleRouter: {} });
+    assert.equal(help(routes.at(-1)).url, '/partner/shop/v2/storeitems');
+    assert.equal(help(routes.at(-1)).method, 'DELETE');
+    assert.deepEqual(help(routes.at(-1)).body, schema.help.body);
+
+    const cms = require('../../../../nodics.wcms/modules/cms/src/router/routers').cms.cmsDelivery;
+    for (const [route, path] of [[cms.resolvePublicPage, '/home'], [cms.resolveAuthenticatedPage, '/account']]) {
+        const result = help(register(route));
+        const url = new URL(result.url, 'https://example.invalid');
+        assert.equal(url.pathname, '/partner/shop/v7' + route.key);
+        assert.deepEqual(Object.fromEntries(url.searchParams), { site: 'siteCode', path, locale: 'en', channel: 'web' });
+    }
+    const asset = require('../../nSystem/src/router/routers').system.apiContracts.getSwaggerAsset;
+    assert.equal(help(register(asset)).url, '/partner/shop/v7/contract/swagger/asset/swagger-ui.css');
+    const custom = { ...asset, help: { ...asset.help, url: '/customer-example?x=1', method: 'EXAMPLE' } };
+    assert.deepEqual(help(register(custom)), custom.help);
+    const named = { ...asset, help: { parameters: {
+        assetName: { in: 'path', example: 'sample asset.svg' }, filter: { example: 'A&B' }, testHeader: { in: 'header', example: 'unused' }
+    } } };
+    assert.equal(help(register(named)).url, '/partner/shop/v7/contract/swagger/asset/sample%20asset.svg?filter=A%26B');
+    assert.equal(help(register({ ...asset, help: undefined }), 'error'), undefined);
+    assert.equal(Object.hasOwn(asset.help, 'url'), false);
+});
+
+test('live schema registration follows its receiver and revokes stale generated bindings', t => {
+    useRouteTestGlobals(t);
+    const router = require('../src/service/router/defaultRouterService');
+    const operation = require('../src/service/router/defaultRouterOperationService');
+    const schema = { service: { enabled: true }, router: { enabled: true, target: 'receiver', alias: 'entries',
+        groups: { schemaOperations: true, commonGetterOperation: false } } };
+    const modules = { origin: { metaData: {}, rawSchema: { item: schema } },
+        receiver: { metaData: { prefix: 'consumer' }, moduleRouter: {}, routers: {} } };
+    const template = { secured: true, accessGroups: ['userGroup'], method: 'GET', key: '/schemaName', controller: 'DefaultctrlName', operation: 'get' };
+    const raw = { default: { schemaOperations: { governed: template }, commonGetterOperation: { historical: template } } };
+    const attached = [];
+    let dispatched = 0, denied = 0;
+    global.NODICS = { getModules: () => modules, getModule: name => modules[name],
+        isModuleActive: name => Boolean(modules[name]), getRouter: (id, m) => modules[m].routers?.[id],
+        addRouter: (id, value, m) => { modules[m].routers[id] = value; } };
+    global.CONFIG = { get: key => key === 'servers' ? { options: { contextRoot: 'native' } } : {} };
+    global.UTILS = { isRouterEnabled: name => Boolean(modules[name]) };
+    global.SERVICE = { DefaultRouterService: router, DefaultRouterConfigurationService: { getRawRouters: () => raw },
+        DefaultRouterOperationService: { get: (mount, route) => { assert.equal(mount, modules.receiver.moduleRouter); attached.push(route); } },
+        DefaultLoggerService: { isSensitiveRequest: () => false }, DefaultRequestHandlerService: { startRequestHandler: () => { dispatched++; } } };
+    const boundOperation = { ...operation, sendRouterError: () => { denied++; } };
+    router.registerRuntimeSchemaRoutes('origin', 'item');
+    router.registerRuntimeSchemaRoutes('origin', 'item');
+    assert.equal(attached.length, 1);
+    const first = attached[0];
+    assert.equal(first.url, '/native/consumer/v0/entries');
+    assert.equal(first.moduleName, 'receiver');
+    assert.equal(first.schemaGoverned, true);
+    assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(first)), 'schemaBinding'), false);
+    boundOperation.bindOperation({}, {}, first);
+    assert.equal(dispatched, 1);
+    schema.router.groups.schemaOperations = false;
+    router.registerRuntimeSchemaRoutes('origin', 'item');
+    boundOperation.bindOperation({}, {}, first);
+    schema.router.groups.schemaOperations = true;
+    schema.router.alias = 'updated';
+    router.registerRuntimeSchemaRoutes('origin', 'item');
+    boundOperation.bindOperation({}, {}, first);
+    assert.equal(attached.length, 2);
+    const latest = attached[1];
+    boundOperation.bindOperation({}, {}, latest);
+    schema.router.target = 'absent';
+    router.registerRuntimeSchemaRoutes('origin', 'item');
+    boundOperation.bindOperation({}, {}, latest);
+    schema.router.target = 'receiver';
+    schema.service.enabled = false;
+    boundOperation.bindOperation({}, {}, latest);
+    delete modules.origin.rawSchema.item;
+    boundOperation.bindOperation({}, {}, latest);
+    assert.equal(denied, 5);
+    assert.equal(dispatched, 2);
+    assert.equal(attached.length, 2);
+    // Changing a parser on the same URL hands off only after the original privacy gate.
+    modules.origin.rawSchema.item = schema;
+    schema.service.enabled = true;
+    raw.default.schemaOperations.governed = { ...template, bodyParserHandler: 'updatedParser' };
+    router.registerRuntimeSchemaRoutes('origin', 'item');
+    const replacement = attached[2];
+    assert.equal(replacement.url, latest.url);
+    const progress = [];
+    global.SERVICE.DefaultLoggerService.resolveRequestPrivacy = () => true;
+    boundOperation.privacyMiddleware(latest)({}, {}, step => progress.push(step));
+    boundOperation.privacyMiddleware(replacement)({}, {}, step => progress.push(step));
+    assert.deepEqual(progress, ['route', undefined]);
+    boundOperation.bindOperation({}, {}, replacement);
+    assert.equal(dispatched, 3);
+
 });

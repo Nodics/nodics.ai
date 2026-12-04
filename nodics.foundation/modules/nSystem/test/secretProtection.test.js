@@ -14,7 +14,13 @@
 const test = require('node:test'), assert = require('node:assert/strict'), crypto = require('node:crypto');
 const service = require('../src/service/defaultSecretProtectionService');
 
-/** @module nSystem/test/secretProtection @description Checks purpose-bound encryption, rotation and fail-closed private admission. @layer test @owner nSystem */
+/**
+ * @module nSystem/test/secretProtection
+ * @description Checks purpose-bound encryption, rotation and fail-closed private admission.
+ * @layer test
+ * @owner system
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the system owner checks.
+ */
 test('purpose envelopes authenticate scope, binding and key identity without exposing secrets', () => {
     const oldService = global.SERVICE, oldConfig = global.CONFIG;
     const ring = { activeKeyId: 'first', keys: { first: { encryptionKey: crypto.randomBytes(32).toString('hex') } } };

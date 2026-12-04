@@ -10,7 +10,14 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by root LICENSE. */
-/** @module copilotConversation/test/copilotCustomerGuidance @description Proves customer guidance isolation, minimized provider context and safe unavailable responses over canonical conversations. @layer test @owner copilotConversation */
+/**
+ * @module copilotConversation/test/copilotCustomerGuidance
+ * @description Proves customer guidance isolation, minimized provider context and safe unavailable responses
+ *   over canonical conversations.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const { test, beforeEach } = require("node:test"),
   assert = require("node:assert/strict");
@@ -175,6 +182,28 @@ test("missing evidence does not invoke model or change domain; trusted fixed ans
   assert.equal(retrievals, 1);
   assert.equal(calls, 0);
 });
+test("an owner resolver is used only for a new model turn after current authorized evidence", async () => {
+  const selected = { adapter: "local", profile: "customerGuidance", configuration: { enabled: true } };
+  let resolutions = 0;
+  const resolveProvider = async () => {
+    resolutions++;
+    assert.equal(retrievals, 1);
+    return selected;
+  };
+  const invoke = SERVICE.DefaultCopilotProviderService.invoke;
+  SERVICE.DefaultCopilotProviderService.invoke = (input, options) => {
+    assert.equal(options, selected);
+    return invoke(input);
+  };
+  const first = await guidance.reply(request({ idempotencyKey: "original" }), settings, resolveProvider);
+  await guidance.reply(request({ conversationCode: first.conversationCode, idempotencyKey: "original" }), settings, resolveProvider);
+  await guidance.reply(request({ idempotencyKey: "fixed" }), { ...settings, fixedMessage: "Trusted copy" }, resolveProvider);
+  evidence = { evidence: [], insufficientEvidence: true };
+  await guidance.reply(request({ idempotencyKey: "missing" }), settings, resolveProvider);
+  assert.equal(resolutions, 1);
+  assert.equal(calls, 1);
+});
+
 test("provider failure persists an unavailable turn while preserving domain", async () => {
   SERVICE.DefaultCopilotProviderService.invoke = async () => {
     throw new Error("timeout");

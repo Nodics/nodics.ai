@@ -13,10 +13,10 @@
 
 /**
  * @module installer/router/appConfig
- * @description Reserves installer router application hooks for current read-only APIs.
+ * @description Reserves Express middleware contributions for Installer APIs.
  * @layer router
  * @owner installer
- * @override Do not add command-execution middleware or local mutation hooks to read-only installer APIs.
+ * @override Extend selected middleware through nRouter. Each Installer route retains its own admission and operation checks.
  */
 module.exports = {
 

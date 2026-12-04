@@ -12,7 +12,7 @@
 /**
  * @module wcmsExperience/config/properties
  * @description Configurable WCMS Experience defaults for resolver, projection, indexing, and delivery safety.
- * @layer configuration
+ * @layer config
  * @owner wcmsExperience
  * @override Project, environment, server, node, or tenant layers may tune limits and provider choices.
  */
@@ -26,18 +26,7 @@ module.exports = {
       enabled: true,
       maximumPlacements: 100,
       maximumProjectionBytes: 262144,
-      presentation: {
-        prepare: "Prepare private preview",
-        inspect: "Inspect preparation",
-        notice: "Preparation creates a private Staged preview. It does not approve or publish content, or change Online delivery.",
-        uncertain: "Preparation could not be confirmed. Inspect its current status before another preparation.",
-        ready: "Private preview is ready. Run Staged preview to inspect this snapshot.",
-        retire: "Retire pending preparation",
-        retireTitle: "Retire this pending private preparation?",
-        retireMessage: "This fences the inspected incomplete writer. It preserves the last complete preview, all retained bytes and Online delivery. Prepare a new preview explicitly afterwards.",
-        confirm: "Retire inspected preparation",
-        cancel: "Keep preparation",
-      },
+      presentation: require("../src/service/localization/workflowMessages.json").privatePreviewPresentation,
     },
     resolver: {
       enabled: true,
@@ -57,7 +46,6 @@ module.exports = {
       maximumProjectionBytes: 1048576,
       stagedAliasTemplate: "cms_experience_${site}_staged_current",
       onlineAliasTemplate: "cms_experience_${site}_online_current",
-      preservePreviousOnlineAliasOnFailure: true,
     },
     projection: {
       provider: "DISCOVERY",
@@ -65,15 +53,6 @@ module.exports = {
       indexConfigurationCode: "cmsExperiencePlacement",
       indexName: "discoveryDocumentProjection",
       status: "CURRENT",
-      publicationPolicy: {
-        batchSize: 100,
-        aliasSwitch: true,
-        rollbackEnabled: true,
-      },
-    },
-    cache: {
-      enabled: true,
-      ttl: 30000,
     },
     backoffice: {
       capabilityCode: "wcms-experience-studio",
@@ -82,14 +61,20 @@ module.exports = {
         "/docs/framework/wcms-experience-placement-delivery",
     },
   },
-  apiExposure: {
-    categories: {
-      moduleInternal: { inheritUnknown: true },
-      cmsAuthoring: {
-        enabled: true,
-      },
-      cmsDelivery: {
-        enabled: true,
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        wcmsExperience: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "authoringPermissions",
+              "previewAccessGroups",
+              "previewAccessRoles"
+            ]
+          },
+        },
       },
     },
   },

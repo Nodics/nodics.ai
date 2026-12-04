@@ -1,9 +1,6 @@
 # Exact-Plan Observation Verification
 
-Local source-only checkpoint, 2026-10-09. Framework defaults remain disabled;
-native Kickoff reviewed source policy is explicitly selected on eight receivers.
-This records the observer work, not every concurrent change in the dirty checkout.
-See [native configuration recipe](setup-observation-native-review.md).
+This historical record covers the October 2026 topology. Receiver lists, property paths, commands and sealed hashes below belong to that revision. Current deployments obtain observation participation and the selected plan through the [nPublish setup observation contract](../contracts/setup-observation.md). See the [historical Native recipe](setup-observation-native-review.md) for the inputs used in this record.
 
 ## Baseline Projection Correction, 2026-10-23
 
@@ -170,7 +167,7 @@ start runtimes, use credentials, write configuration or generate packs.
 
 Kickoff-owned files, relative to `nodics.kickoff`:
 
-- `modules/circa.ewaste/config/setup-observation/circa-native-reviewed.json`
+- `modules/circa.ewaste/test/evidence/setup-observation/circa-native-reviewed.json`
 - `envs/kickoffLocal/config/properties.js`
 - `envs/kickoffLocal/platformServer/config/properties.js`
 - `envs/kickoffLocal/processServer/config/properties.js`

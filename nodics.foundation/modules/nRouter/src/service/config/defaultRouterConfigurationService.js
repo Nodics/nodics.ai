@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 const privacyApps = new WeakSet();
 
 /**
@@ -18,7 +17,7 @@ const privacyApps = new WeakSet();
  * module hierarchy. It executes layered app configuration scripts and exposes the
  * merged router definitions used by router registration.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service to load routers from persisted
  * control-plane configuration or to change app configuration sequencing.
  *
@@ -98,53 +97,33 @@ module.exports = {
      *
      * @returns {void}
      * @sideEffects Executes layered `src/router/appConfig.js` hooks against runtime Express apps.
-     * @throws Exits or throws when required server app configuration cannot be resolved.
+     * @throws {Error} When required server app configuration cannot be resolved.
      */
     configureRouters: function () {
-        let _self = this;
-        _self.LOG.debug('Starting server configuration');
-        let modules = NODICS.getModules();
-        let commonConfig = SERVICE.DefaultFilesLoaderService.loadFiles('/src/router/appConfig.js');
-
-        if (modules.default && modules.default.app) {
-            _self.LOG.debug('Configuring Default App');
-            _self.LOG.debug('  Executing common configurations');
-            _self.executeRouterConfig(modules.default.app, commonConfig.default);
+        this.LOG.debug('Starting server configuration');
+        const modules = NODICS.getModules();
+        const config = SERVICE.DefaultFilesLoaderService.loadFiles('/src/router/appConfig.js');
+        const defaultApp = modules.default?.app;
+        const runAsDefault = CONFIG.get('servers').options.runAsDefault;
+        if (runAsDefault && !defaultApp) {
+            throw new Error('Default router application is missing from the selected runtime');
         }
-
-        if (CONFIG.get('servers').options.runAsDefault) {
-            if (!modules.default || !modules.default.app) {
-                _self.LOG.error('Server configurations has not be initialized. Please verify.');
-                process.exit(CONFIG.get('errorExitCode'));
+        const configuredApps = new Set();
+        if (defaultApp) {
+            this.executeRouterConfig(defaultApp, config.default);
+            configuredApps.add(defaultApp);
+        }
+        for (const [moduleName, runtimeModule] of Object.entries(modules)) {
+            if (moduleName === 'default' || !UTILS.isRouterEnabled(moduleName)) continue;
+            const app = runAsDefault ? defaultApp : runtimeModule.app || defaultApp;
+            if (!app) throw new Error('Router application is missing for module ' + moduleName);
+            if (!configuredApps.has(app)) {
+                this.executeRouterConfig(app, config.default);
+                configuredApps.add(app);
             }
-            _.each(modules, function (value, moduleName) {
-                if (UTILS.isRouterEnabled(moduleName)) {
-                    if (commonConfig[moduleName] && !UTILS.isBlank(commonConfig[moduleName])) {
-                        _self.LOG.debug('  Executing module configurations :' + moduleName);
-                        _self.executeRouterConfig(modules.default.app, commonConfig[moduleName]);
-                    }
-                }
-            });
-        } else {
-            _.each(modules, function (value, moduleName) {
-                if (UTILS.isRouterEnabled(moduleName)) {
-                    if (commonConfig[moduleName] && !UTILS.isBlank(commonConfig[moduleName])) {
-                        if (value.app) {
-                            _self.LOG.debug('Configuring App from module : ' + moduleName);
-                            _self.LOG.debug('  Executing common configurations');
-                            _self.executeRouterConfig(value.app, commonConfig.default);
-                            _self.LOG.debug('  Executing module specific configurations for :' + moduleName + ' with : ' + moduleName);
-                            _self.executeRouterConfig(value.app, commonConfig[moduleName]);
-                        } else if (modules.default && modules.default.app) {
-                            _self.LOG.debug('Executing module specific configurations for :' + moduleName + ' with : default');
-                            _self.executeRouterConfig(modules.default.app, commonConfig[moduleName]);
-                        } else {
-                            _self.LOG.error('Could not found app configuration for module : ' + moduleName);
-                            throw new Error('Could not found app configuration for module : ' + moduleName);
-                        }
-                    }
-                }
-            });
+            if (config[moduleName] && !UTILS.isBlank(config[moduleName])) {
+                this.executeRouterConfig(app, config[moduleName]);
+            }
         }
     },
 

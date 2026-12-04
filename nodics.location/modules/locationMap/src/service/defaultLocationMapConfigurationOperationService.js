@@ -11,7 +11,17 @@
 
 'use strict';
 
-/** @module locationMap/src/service/defaultLocationMapConfigurationOperationService @description Resolves frontend-safe effective map provider configuration owned by Location Map. @layer service @owner locationMap */
+// The cache holds only packaged Sample values, never tenant rows or provider settings.
+const sampleViewports = new WeakMap();
+const { isDeepStrictEqual } = require('node:util');
+
+/**
+ * @module locationMap/src/service/defaultLocationMapConfigurationOperationService
+ * @description Resolves frontend-safe effective map provider configuration owned by Location Map.
+ * @layer service
+ * @owner locationMap
+ * @override A later active module can extend DefaultLocationMapConfigurationOperationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Throws a Nodics-compatible error when available. */
     fail: function (code, message) {
@@ -38,35 +48,18 @@ module.exports = {
 
     /** Returns built-in provider metadata that keeps core renderers available before editable provider rows are loaded. */
     builtinProviders: function () {
-        return [
-            {
-                code: 'MAPBOX',
-                name: { en: 'Mapbox' },
-                providerType: 'MAPBOX',
-                rendererCode: 'axis.location.mapbox',
-                rendererType: 'MAPBOX_GL',
-                requiresPublicAccessToken: true,
-                frontendSafeTokenPrefix: 'pk.',
-                endpointPolicy: {
-                    connectSrc: ['https://api.mapbox.com', 'https://events.mapbox.com'],
-                    imgSrc: ['https://api.mapbox.com', 'https://*.tiles.mapbox.com']
-                },
-                status: 'ACTIVE'
-            },
-            {
-                code: 'OSM',
-                name: { en: 'OpenStreetMap' },
-                providerType: 'OSM',
-                rendererCode: 'axis.location.tile',
-                rendererType: 'XYZ_TILE',
-                requiresPublicAccessToken: false,
-                frontendSafeTokenPrefix: '',
-                endpointPolicy: {
-                    imgSrc: ['https://a.tile.openstreetmap.fr']
-                },
-                status: 'ACTIVE'
-            }
-        ];
+        const records = require('../../data/core-v001/records/location/locationMapProviderData');
+        return Object.values(records).map(record => ({
+            code: record.code,
+            name: { ...record.name },
+            providerType: record.providerType,
+            rendererCode: record.rendererCode,
+            rendererType: record.rendererType,
+            requiresPublicAccessToken: record.requiresPublicAccessToken,
+            frontendSafeTokenPrefix: record.frontendSafeTokenPrefix || '',
+            endpointPolicy: structuredClone(record.endpointPolicy),
+            status: record.status
+        }));
     },
 
     /** Merges persisted provider records over built-in renderer defaults. */
@@ -88,28 +81,10 @@ module.exports = {
     context: function (request) {
         request = request || {};
         let tenant = request.tenant || request.authData && request.authData.tenant;
-        if (!tenant) this.fail('ERR_LOCATION_MAP_RUNTIME_TENANT_REQUIRED', 'Runtime tenant context is required');
-        return { tenant: tenant, authData: request.authData };
-    },
-
-    /** Unwraps generated responses into an array without binding to one persistence envelope. */
-    records: function (response) {
-        let value = response;
-        for (let index = 0; index < 4 && value && typeof value === 'object' && !Array.isArray(value); index++) {
-            if (value.result !== undefined) {
-                value = value.result;
-                continue;
-            }
-            if (value.data !== undefined) {
-                value = value.data;
-                continue;
-            }
-            break;
+        if (!tenant || (request.authData?.tenant && request.authData.tenant !== tenant)) {
+            this.fail('ERR_LOCATION_MAP_RUNTIME_TENANT_REQUIRED', 'Matching runtime tenant context is required');
         }
-        if (!value) return [];
-        if (value.records && Array.isArray(value.records)) return value.records;
-        if (value.items && Array.isArray(value.items)) return value.items;
-        return Array.isArray(value) ? value : [value];
+        return { tenant: tenant, authData: request.authData };
     },
 
     /** Reads layered shared-map defaults without assigning application ownership. */
@@ -122,14 +97,31 @@ module.exports = {
         return matches[0];
     },
 
-    /** Resolves active provider metadata records when the provider schema is available. */
-    providers: function (context) {
-        let repository = this.providerRepository();
-        if (!repository) return Promise.resolve(this.providersWithDefaults([]));
-        return repository.get(Object.assign({}, context, {
-            query: { status: 'ACTIVE' },
-            searchOptions: { limit: 100, sort: { code: 1 } }
-        })).then(response => this.providersWithDefaults(this.records(response)));
+    /** Includes packaged defaults only for providers that have no tenant-owned decision. */
+    providers: async function (context) {
+        const repository = this.providerRepository();
+        if (!repository) return this.providersWithDefaults([]);
+        let rows;
+        try {
+            rows = await UTILS.readPartitionedGeneratedRows(repository, {
+                ...context, query: { status: 'ACTIVE' }, options: { recursive: false, skipItemCache: true }
+            }, 100);
+        } catch (_) {
+            this.fail('ERR_LOCATION_MAP_CONFIGURATION_INVALID', 'Unable to resolve map provider configuration');
+        }
+        const activeCodes = new Set(rows.map(row => row.code));
+        const missing = this.builtinProviders().map(provider => provider.code).filter(code => !activeCodes.has(code));
+        if (missing.length) {
+            const receipt = await repository.get({ ...context, query: { code: { $in: missing } },
+                searchOptions: { pageSize: missing.length + 1, pageNumber: 1, sort: { code: 1 } },
+                options: { recursive: false, skipItemCache: true } });
+            if (!UTILS.isCompleteGeneratedFind(receipt, missing.length) || receipt.result.some(row =>
+                !missing.includes(row.code) || (row.tenant !== undefined && row.tenant !== context.tenant))) {
+                this.fail('ERR_LOCATION_MAP_CONFIGURATION_AMBIGUOUS', 'Unable to confirm the selected map provider decisions');
+            }
+            rows.push(...receipt.result);
+        }
+        return this.providersWithDefaults(rows);
     },
 
     /** Returns a trimmed string value. */
@@ -140,7 +132,7 @@ module.exports = {
     /** Returns an optional numeric value within a bounded range. */
     optionalNumber: function (value, field, min, max, fallback) {
         if (value === undefined || value === null || value === '') return fallback;
-        let numeric = typeof value === 'number' ? value : Number(value);
+        const numeric = typeof value === 'string' && value.trim() ? Number(value) : value;
         if (!Number.isFinite(numeric) || numeric < min || numeric > max) {
             this.fail('ERR_LOCATION_MAP_NUMBER_INVALID', field + ' must be a number between ' + min + ' and ' + max);
         }
@@ -187,7 +179,7 @@ module.exports = {
 
     /** Builds a safe list of provider choices for Axis configuration screens. */
     providerOptions: function (providers) {
-        return providers.map(provider => ({
+        return providers.filter(provider => provider.status === 'ACTIVE').map(provider => ({
             code: this.text(provider.code),
             name: provider.name || {},
             providerType: this.text(provider.providerType),
@@ -282,6 +274,44 @@ module.exports = {
         return surface;
     },
 
+    /** Reads viewport defaults supplied by active Sample owners, without selecting a provider or opening a tenant store. */
+    sampleViewport: function (usage, surface) {
+        const imports = SERVICE.DefaultDataReleaseService;
+        if (surface === 'SHARED' || typeof NODICS === 'undefined' ||
+            !NODICS.getActiveModules || !NODICS.getRawModule || !imports?.activeContentPackSampleSource) return undefined;
+        const activeModules = NODICS.getActiveModules();
+        const key = activeModules.join('\0');
+        let selected = sampleViewports.get(NODICS);
+        if (selected?.key !== key) {
+            const viewports = new Map();
+            for (const owner of activeModules) {
+                if (NODICS.getRawModule(owner)?.metaData?.nodics?.kind !== 'content-pack') continue;
+                const source = imports.activeContentPackSampleSource(owner, 'locationMapViewports');
+                if (source === undefined) continue;
+                const invalid = () => this.fail('ERR_LOCATION_MAP_CONFIGURATION_INVALID', 'Invalid Sample map viewport');
+                if (!Array.isArray(source) || source.length > 32) invalid();
+                for (const row of source) {
+                    if (!row || typeof row !== 'object' || Array.isArray(row)) invalid();
+                    const { surfaceCode, usageCode, defaultCenterLatitude, defaultCenterLongitude, defaultZoom, ...extra } = row;
+                    if (Object.keys(extra).length || typeof usageCode !== 'string' ||
+                        !/^[A-Z][A-Z0-9_]{0,63}$/.test(usageCode) || typeof surfaceCode !== 'string' ||
+                        !/^[A-Z][A-Z0-9_]{0,47}$/.test(surfaceCode) || ['SHARED', 'FALLBACK'].includes(surfaceCode) ||
+                        ![defaultCenterLatitude, defaultCenterLongitude, defaultZoom].every(Number.isFinite)) invalid();
+                    const scope = JSON.stringify([surfaceCode, usageCode]);
+                    if (viewports.has(scope)) this.fail('ERR_LOCATION_MAP_CONFIGURATION_AMBIGUOUS', 'More than one Sample viewport exists for this map usage and surface');
+                    viewports.set(scope, {
+                        defaultCenterLatitude: this.optionalNumber(defaultCenterLatitude, 'defaultCenterLatitude', -90, 90),
+                        defaultCenterLongitude: this.optionalNumber(defaultCenterLongitude, 'defaultCenterLongitude', -180, 180),
+                        defaultZoom: this.optionalNumber(defaultZoom, 'defaultZoom', 0, 24)
+                    });
+                }
+            }
+            selected = { key, viewports };
+            sampleViewports.set(NODICS, selected);
+        }
+        return selected.viewports.get(JSON.stringify([surface, usage]));
+    },
+
     /** Resolves framework, project, persisted project selection, then the requested application. */
     resolvedConfiguration: function (configs, providers, usage, surface) {
         const settings = this.settings();
@@ -289,11 +319,13 @@ module.exports = {
         const app = surface === 'SHARED' ? undefined : settings.applicationOverrides?.[surface]?.[usage];
         const savedApp = surface === 'SHARED' ? undefined : this.scopedRecord(configs, 'APP:' + surface);
         const stored = this.scopedRecord(configs, 'SHARED');
+        const sample = this.sampleViewport(usage, surface);
         let record = this.applySelection({
             code: 'SHARED_' + usage, usageCode: usage, status: 'ACTIVE', frontendSafe: true
         }, settings.defaultSelection);
         record = this.applySelection(record, project);
         record = this.applySelection(record, stored);
+        record = this.applySelection(record, sample);
         record = this.applySelection(record, app);
         record = this.applySelection(record, savedApp);
         const provider = this.providerByCode(providers, record.providerCode);
@@ -301,7 +333,7 @@ module.exports = {
         const fallback = this.fallbackSelection(configs, providers, record);
         return Object.assign(this.publicProjection(record, provider, fallback), {
             providerScope: savedApp?.providerCode || app?.providerCode ? 'APPLICATION' : stored?.providerCode || project?.providerCode ? 'PROJECT' : 'FRAMEWORK',
-            configurationScope: app || savedApp ? 'APPLICATION' : stored || project ? 'PROJECT' : 'FRAMEWORK',
+            configurationScope: sample || app || savedApp ? 'APPLICATION' : stored || project ? 'PROJECT' : 'FRAMEWORK',
             surfaceCode: surface
         });
     },
@@ -309,7 +341,7 @@ module.exports = {
     /** Finds a provider metadata row by code. */
     providerByCode: function (providers, code) {
         let normalizedCode = this.text(code);
-        return this.providersWithDefaults(providers).find(provider => this.text(provider.code) === normalizedCode);
+        return this.providersWithDefaults(providers).find(provider => this.text(provider.code) === normalizedCode && provider.status === 'ACTIVE');
     },
 
     /** Selects the configured fallback provider/configuration for one active map configuration. */
@@ -326,8 +358,8 @@ module.exports = {
                 frontendSafe: true
             };
         }
-        let fallbackProvider = this.providerByCode(providers, fallbackProviderCode) || { code: fallbackProviderCode, providerType: fallbackProviderCode, rendererCode: fallbackProviderCode === 'OSM' ? 'axis.location.tile' : 'axis.location.unsupported', rendererType: fallbackProviderCode === 'OSM' ? 'XYZ_TILE' : 'EXTERNAL_ADAPTER', requiresPublicAccessToken: false };
-        return fallbackRecord ? { record: fallbackRecord, provider: fallbackProvider } : undefined;
+        const fallbackProvider = this.providerByCode(providers, fallbackProviderCode);
+        return fallbackRecord && fallbackProvider ? { record: fallbackRecord, provider: fallbackProvider } : undefined;
     },
 
     /** Builds a bounded query from surface and usage parameters. */
@@ -433,17 +465,11 @@ module.exports = {
             .catch(() => '');
     },
 
-    /** Returns provider descriptors in preferred order with OSM as the final safe fallback. */
+    /** Uses the same primary and fallback admission as the shared map consumer before resolving coordinates. */
     reverseGeocodeDescriptors: function (configuration) {
-        let descriptors = [
-            configuration && configuration.renderDescriptor,
-            configuration && configuration.fallbackRenderer,
-            this.renderDescriptor({
-                providerCode: 'OSM',
-                styleUrl: this.settings().providerDefaults.OSM.styleUrl,
-                publicAccessToken: '',
-                frontendSafe: true
-            }, this.providerByCode([], 'OSM'))
+        const descriptors = [
+            configuration?.configured === true && configuration.renderDescriptor,
+            configuration?.fallbackAllowed === true && configuration.fallbackRenderer
         ].filter(Boolean);
         let seen = {};
         return descriptors.filter(descriptor => {
@@ -525,18 +551,35 @@ module.exports = {
         return model;
     },
 
+    /** Requires complete, tenant-scoped generated rows before returning or editing an effective selection. */
+    editableRows: function (response, context, usageCode) {
+        if (!UTILS.isCompleteGeneratedFind(response, 100) || response.result.some(row =>
+            row.usageCode !== usageCode || (row.tenant !== undefined && row.tenant !== context.tenant))) {
+            this.fail('ERR_LOCATION_MAP_CONFIGURATION_INVALID', 'Unable to confirm the current map configurations');
+        }
+        return response.result;
+    },
+
     /** Resolves the stored editable map provider configuration for a frontend surface and usage. */
-    getConfiguration: function (request) {
+    getConfiguration: function (request, committed) {
         let context = this.context(request);
         let query = this.query(request);
         return Promise.all([
             this.repository().get(Object.assign({}, context, {
                 query: query,
-                searchOptions: { limit: 100, sort: { revision: -1, code: 1 } }
+                searchOptions: { pageSize: 100, pageNumber: 1, sort: { revision: -1, code: 1 } },
+                options: { recursive: false, skipItemCache: true }
             })),
             this.providers(context)
         ]).then(results => {
-            let configs = this.records(results[0]).filter(record => this.text(record.setupStatus) !== 'ARCHIVED');
+            const rows = this.editableRows(results[0], context, query.usageCode);
+            if (committed) {
+                const stored = rows.find(row => row.code === committed.code);
+                if (!stored || !Object.entries(committed).every(([key, value]) => isDeepStrictEqual(stored[key], value))) {
+                    this.fail('ERR_LOCATION_MAP_REVISION_CONFLICT', 'The saved map configuration could not be confirmed; reload it before saving');
+                }
+            }
+            let configs = rows.filter(record => this.text(record.setupStatus) !== 'ARCHIVED');
             let providers = results[1];
             const surface = this.surface(request.query?.surfaceCode);
             const projection = this.resolvedConfiguration(configs, providers, query.usageCode, surface);
@@ -553,43 +596,92 @@ module.exports = {
     saveConfiguration: async function (request) {
         const context = this.context(request);
         const model = this.model(request);
-        const rows = this.records(await this.repository().get(Object.assign({}, context, {
-            query: { usageCode: model.usageCode }, searchOptions: { limit: 100 }
-        })));
         const surface = this.surface(request.payload?.surfaceCode);
         model.surfaceCode = surface === 'SHARED' ? 'SHARED' : 'APP:' + surface;
+        const expected = request.payload?.expectedRevision;
+        const committed = structuredClone(model);
+        const response = await this.repository().get(Object.assign({}, context, {
+            query: { usageCode: model.usageCode }, searchOptions: { pageSize: 100, pageNumber: 1 },
+            options: { recursive: false, skipItemCache: true }
+        }));
+        const rows = this.editableRows(response, context, model.usageCode);
         const current = this.scopedRecord(rows, model.surfaceCode);
         const existing = rows.find(record => record.code === model.code);
         if ((current && current.code !== model.code) || (existing && existing !== current)) this.fail('ERR_LOCATION_MAP_CONFIGURATION_CONFLICT', 'Edit the existing shared configuration instead of creating a second configuration');
         if (!existing && model.code !== surface + '_' + model.usageCode) this.fail('ERR_LOCATION_MAP_CONFIGURATION_CONFLICT', 'Use the configuration code supplied for this scope and usage');
-        const expected = request.payload && request.payload.expectedRevision;
         if (expected !== undefined && Number(expected) !== Number(existing?.revision || 0)) this.fail('ERR_LOCATION_MAP_REVISION_CONFLICT', 'Map configuration changed; reload it before saving');
+        const revision = existing?.revision ?? 0;
+        let receipt;
         if (existing) {
-            await this.repository().update(Object.assign({}, context, {
+            receipt = await this.repository().update(Object.assign({}, context, {
                 query: { code: existing.code, surfaceCode: existing.surfaceCode, usageCode: model.usageCode, revision: existing.revision },
                 model: Object.assign({}, model, { revision: existing.revision }),
                 options: { recursive: false }
             }));
         } else {
             model.name = { en: surface + ' ' + model.usageCode };
-            model.revision = 1;
-            await this.repository().save(Object.assign({}, context, { query: { code: model.code, surfaceCode: model.surfaceCode, usageCode: model.usageCode }, model: model, options: { recursive: false } }));
+            receipt = await this.repository().save(Object.assign({}, context, { query: { code: model.code, surfaceCode: model.surfaceCode, usageCode: model.usageCode }, model: model, options: { recursive: false } }));
         }
-        return this.getConfiguration(Object.assign({}, request, { query: { usageCode: model.usageCode, surfaceCode: surface }, payload: {} }));
+        const result = receipt?.result;
+        const failed = value => value?.error || value?.failed === true || value?.success === false || value?.acknowledged === false ||
+            (value?.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length > 0));
+        const confirmed = existing
+            ? receipt?.code === 'SUC_UPD_00000' && result?.matchedCount === 1 && [0, 1].includes(result.modifiedCount)
+            : receipt?.code === 'SUC_SAVE_00000' && result?.code === model.code && result.surfaceCode === model.surfaceCode &&
+                result.usageCode === model.usageCode && result.revision === 1 && (result.tenant === undefined || result.tenant === context.tenant);
+        if (!confirmed || failed(receipt) || failed(result)) {
+            this.fail('ERR_LOCATION_MAP_REVISION_CONFLICT', 'Unable to confirm the map configuration change; reload it before saving');
+        }
+        committed.revision = existing ? revision + result.modifiedCount : 1;
+        return this.getConfiguration({ ...context, query: { usageCode: committed.usageCode, surfaceCode: surface } }, committed);
+    },
+
+    /** Reads the current Location-owned approval for an exact tenant map usage. */
+    publicApplicationAdmission: async function (request, usage, surface) {
+        const owner = SERVICE.DefaultLocationMapUsageService;
+        const denied = () => this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'This map surface is not available publicly');
+        let result;
+        try {
+            result = await owner.get({ ...request, query: { tenant: request.tenant, code: usage },
+                searchOptions: { pageNumber: 1, pageSize: 2 }, options: { recursive: false, skipItemCache: true } });
+        } catch (_) { return denied(); }
+        if (!UTILS.isCompleteGeneratedFind(result, 1)) return denied();
+        const [row] = result.result;
+        if (!row) return undefined;
+        if (row.tenant !== request.tenant || row.code !== usage || row.active === false || row.status !== 'ACTIVE') return denied();
+        if (!Object.hasOwn(row, 'publicApplicationSurfaceCodes')) return undefined;
+        const codes = row.publicApplicationSurfaceCodes;
+        if (!Array.isArray(codes) || codes.length > 32 || new Set(codes).size !== codes.length ||
+            !Array.isArray(row.surfaceCodes) || codes.some(code => typeof code !== 'string' || code === 'SHARED' ||
+                !/^[A-Z][A-Z0-9_]{0,47}$/.test(code) || !row.surfaceCodes.includes(code))) return denied();
+        return codes.includes(surface);
     },
 
     /** Exposes only opted-in, frontend-safe shared usage configuration to anonymous customers. */
     getPublicConfiguration: async function (request) {
         const usage = this.query(request).usageCode;
-        if (!(this.settings().publicUsageCodes || []).includes(usage)) this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'This map usage is not available publicly');
         const surface = this.surface(request.query?.surfaceCode);
-        if (!this.settings().publicSurfaceCodes.includes(surface)) this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'This map surface is not available publicly');
         const tenant = this.context(request).tenant;
-        const configuration = await this.getEffectiveConfiguration({
+        const ownerRequest = {
             tenant: tenant,
             authData: { tenant: tenant, principalId: 'locationMapPublicRead', principalType: 'service', loginId: 'locationMapPublicRead', userGroups: ['serviceAccountUserGroup'] },
-            query: { usageCode: usage, surfaceCode: surface }
-        });
+        };
+        const assertAdmission = async () => {
+            const settings = this.settings();
+            if (!(settings.publicUsageCodes || []).includes(usage)) this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'This map usage is not available publicly');
+            const allowed = settings.publicSurfaceCodes;
+            if ((allowed != null && (!Array.isArray(allowed) || !allowed.includes(surface))) ||
+                (surface !== 'SHARED' && !settings.applicationOverrides?.[surface]?.[usage] && !this.sampleViewport(usage, surface))) {
+                this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'This map surface is not available publicly');
+            }
+            if (surface === 'SHARED') return;
+            const admitted = await this.publicApplicationAdmission(ownerRequest, usage, surface);
+            if (admitted !== true && !(admitted === undefined && allowed?.includes(surface)))
+                this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'This map surface is not available publicly');
+        };
+        await assertAdmission();
+        const configuration = await this.getEffectiveConfiguration({ ...ownerRequest, query: { usageCode: usage, surfaceCode: surface } });
+        await assertAdmission();
         if (configuration.frontendSafe === false) this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'This map configuration is not available publicly');
         return configuration;
     },
@@ -601,11 +693,15 @@ module.exports = {
         return Promise.all([
             this.repository().get(Object.assign({}, context, {
                 query: query,
-                searchOptions: { limit: 100, sort: { revision: -1, code: 1 } }
+                searchOptions: { pageSize: 100, pageNumber: 1, sort: { revision: -1, code: 1 } },
+                options: { recursive: false, skipItemCache: true }
             })),
             this.providers(context)
         ]).then(results => {
-            let configs = this.records(results[0]).filter(record => this.text(record.setupStatus) !== 'ARCHIVED');
+            const rows = this.editableRows(results[0], context, query.usageCode);
+            if (rows.some(row => !query.status.$in.includes(row.status)))
+                this.fail('ERR_LOCATION_MAP_CONFIGURATION_INVALID', 'Map configuration status differs from its selection');
+            const configs = rows.filter(record => this.text(record.setupStatus) !== 'ARCHIVED');
             let providers = results[1];
             return this.resolvedConfiguration(configs, providers, query.usageCode, this.surface(request.query?.surfaceCode));
         });

@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/service/DefaultBackofficeBackofficeCapabilityService @description Publishes the concrete backoffice-owned BackOffice capability projection. @layer service @owner backoffice */
+/**
+ * @module backoffice/service/DefaultBackofficeBackofficeCapabilityService
+ * @description Publishes the concrete backoffice-owned BackOffice capability projection.
+ * @layer service
+ * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "backoffice-registry",
@@ -125,7 +131,8 @@ const capability = {
             ],
             "featureState": "ACTIVE",
             "help": {
-                "summary": "Initialize governed documentation and project accelerators before publishing them Online."
+                "summary": "Initialize governed documentation and project accelerators before publishing them Online.",
+                "documentationRoute": "/docs/framework/framework-fresh-schema-setup-journey"
             }
         },
         {

@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module profile/test/helpers/bootstrapReleaseExecution @description Executes immutable offline Init headers through nImport's real bounded operation capability. @owner profile @layer test */
+/**
+ * @module profile/test/helpers/bootstrapReleaseExecution
+ * @description Executes immutable offline Init headers through nImport's real bounded operation capability.
+ * @owner profile
+ * @layer test
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

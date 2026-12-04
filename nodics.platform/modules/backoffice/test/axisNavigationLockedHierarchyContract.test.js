@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module backoffice/test/axisNavigationLockedHierarchyContract.test
+ * @description Checks navigation parentage and child placement across the owner contributions used by Axis.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');

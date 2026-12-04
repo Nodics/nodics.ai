@@ -13,7 +13,7 @@
  * @module copilotConversation
  * @description Generated Nodics lifecycle entrypoint for copilotConversation.
  * @layer module
- * @owner generated
+ * @owner copilotConversation
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

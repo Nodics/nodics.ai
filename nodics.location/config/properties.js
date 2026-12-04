@@ -13,9 +13,14 @@
  * @module nodics.location/config/properties
  * @description Defines generated configurable defaults for nodics.location.
  * @layer config
- * @owner generated
+ * @owner nodics.location
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
 
+  apiExposure: {
+    categories: {
+      locationInternal: { enabled: true },
+    },
+  },
 };

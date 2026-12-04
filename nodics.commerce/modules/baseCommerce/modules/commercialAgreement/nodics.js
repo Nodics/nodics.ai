@@ -8,10 +8,22 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/nodics @description Commercial agreement module lifecycle. @layer module @owner commercialAgreement */
+/**
+ * @module commercialAgreement/nodics
+ * @description Commercial agreement module lifecycle.
+ * @layer module
+ * @owner commercialAgreement
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
 module.exports = {
-    /** Initializes the capability without activating agreements. */
+    /**
+     * Initializes the capability without activating agreements.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     init: function () { return Promise.resolve(true); },
-    /** Completes initialization without external side effects. */
+    /**
+     * Completes initialization without external side effects.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     postInit: function () { return Promise.resolve(true); }
 };

@@ -9,5 +9,5 @@
 
  */
 
-/** @module wasteApi/src/router/appConfig @description Router application configuration registry for Waste APIs. @layer router @owner wasteApi @override Later modules may add application-specific API exposure. */
+/** @module wasteApi/src/router/appConfig @description Router application configuration registry for Waste APIs. @layer router @owner wasteApi @override Later modules may contribute Express middleware. Route definitions own API exposure. */
 module.exports = {};

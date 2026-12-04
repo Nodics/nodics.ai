@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module tax/src/facade/defaultTaxPublicationFacade @description Enforces tenant context before Tax publication ingestion. @layer facade @owner tax */
+/**
+ * @module tax/src/facade/defaultTaxPublicationFacade
+ * @description Enforces tenant context before Tax publication ingestion.
+ * @layer facade
+ * @owner tax
+ * @override A later active module can extend DefaultTaxPublicationFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Captures policy through the fixed owner using authenticated operator scope only. */
     createGoverned: async function (request) {

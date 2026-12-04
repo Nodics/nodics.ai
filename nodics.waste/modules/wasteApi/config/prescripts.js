@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteApi/config/prescripts @description Reserves Waste API pre-start hooks. @layer config @owner wasteApi */
+/**
+ * @module wasteApi/config/prescripts
+ * @description Reserves Waste API pre-start hooks.
+ * @layer config
+ * @owner wasteApi
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

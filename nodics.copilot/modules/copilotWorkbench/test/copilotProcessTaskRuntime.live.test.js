@@ -9,7 +9,15 @@
 
  */
 "use strict";
-/** @module copilotWorkbench/test/copilotProcessTaskRuntime @description Exercises human task commands using real Profile, Copilot, Workflow and disposable persistence. @layer test @owner copilotWorkbench @sideEffects Creates synthetic definitions and tasks only in owned disposable storage. */
+/**
+ * @module copilotWorkbench/test/copilotProcessTaskRuntime
+ * @description Exercises human task commands using real Profile, Copilot, Workflow and disposable
+ *   persistence.
+ * @layer test
+ * @owner copilotWorkbench
+ * @sideEffects Creates synthetic definitions and tasks only in owned disposable storage.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fixture = require("../../copilotKnowledge/test/helpers/runtimeAcceptance/runtimeFixture");
@@ -42,7 +50,7 @@ for (const responseLoss of [false, true])
         origin = runtime.baseUrl,
         headers = {},
       ) {
-        const response = await fetch(origin + "/nodics/" + path, {
+        const response = await runtime.fetch(origin + "/nodics/" + path, {
           method: body === undefined ? "GET" : "POST",
           redirect: "error",
           signal: AbortSignal.timeout(120000),

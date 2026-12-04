@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module backoffice/test/backofficeRegistryRouteContract.test
+ * @description Checks the BackOffice registry, discovery and contract-history routes and their published
+ *   parameters.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const routers = require('../src/router/routers').backoffice;
 

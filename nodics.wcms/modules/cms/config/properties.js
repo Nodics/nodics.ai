@@ -34,14 +34,14 @@ module.exports = {
         runtime: {
           role: "WCMS_STAGED",
         },
-        profileTemplate: "foundation",
+        profileTemplate: "wcmsFoundation",
         requestTimeoutMs: 30000,
         initializationTimeoutMs: 360000,
       },
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       cms: {
         serviceNames: {
@@ -84,40 +84,25 @@ module.exports = {
   },
   cms: {
     designerAuthoring: {
-      maximumReferenceLookupItems: 100,
       maximumCompositionDepth: 6,
       maximumCompositionComponents: 100,
       nestedSlot: "default",
       requireNavigationForPublish: false,
       draftDefaults: {},
       componentKinds: [],
-      presentation: {
-        newPageTitle: "New page",
-        pageNameLabel: "Page name",
-        pageNameHelp: "Use a name your team will recognise in the page library.",
-        createdMessage: "Page draft saved. Continue with the saved page to edit it and prepare it for publication.",
-        continueLabel: "Continue with saved page",
-        knownSavedMessage: "Continue in the saved-page editor to change this saved page.",
-        changedAfterCreationMessage: "This form has edits after the saved version. These entries remain here while you inspect the saved copy.",
-        publicationUnconfirmedMessage: "The publication outcome is unconfirmed. Inspect the original request in Publishing before taking another action.",
-      },
+      presentation: require("../data/backoffice/designerAuthoringPresentation.json"),
     },
-    referenceLookup: { requireServiceToken: true, maximumResultCount: 1 },
     delivery: {
       maximumKnowledgePageBytes: 1048576,
       defaultLocale: "default",
       defaultChannel: "web",
       maxDepth: 12,
       maxComponents: 500,
-      cacheTtl: 30000,
       mediaDeliveryBaseUrl: "/nodics/media/v0/content",
       cacheResourceNames: ["resolvePublicPage", "resolveAuthenticatedPage"],
-      publicAccessGroups: ["userGroup"],
-      authenticatedAccessGroups: ["userGroup"],
       authenticatedPermission: "cms.delivery.authenticated.read",
     },
     localization: {
-      enabled: true,
       supportedLocales: ["en", "ar"],
       defaultLocale: "en",
       fallbackLocales: ["en"],
@@ -127,10 +112,10 @@ module.exports = {
     },
     storefrontContext: {
       headerName: "x-nodics-storefront-context",
+      bindingHeaderName: "x-nodics-storefront-binding",
       moduleName: "storefront",
       apiVersion: "v0",
       apiName: "/context/introspect",
-      bootstrapTenant: "default",
       preferLocal: true,
       requestTimeoutMs: 1000,
       maximumAttempts: 1,
@@ -140,15 +125,14 @@ module.exports = {
       keyPattern: "^[a-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9-]*)+$",
       prohibitedSchemes: ["http:", "https:", "javascript:", "data:", "file:"],
     },
+    navigation: { maxParentDepth: 50 },
     mediaReference: {
       moduleName: "media",
       apiVersion: "v0",
       apiName: "/references/media/validate",
-      preferLocal: true,
       requestTimeoutMs: 2000,
       maximumAttempts: 2,
       maximumReferencesPerComponent: 200,
-      mediaTypes: ["IMAGE", "VIDEO", "DOCUMENT", "FILE", "MIXED"],
       roles: [
         "primary",
         "background",
@@ -164,18 +148,12 @@ module.exports = {
     },
     migration: {
       version: 1,
-      rendererMappings: {
-        "pages/home/sampleHomePage.html": "page.home",
-        "pages/product/sampleProductDetailPage.html": "page.product-detail",
-        "pages/product/sampleProductListingPage.html": "page.product-listing",
-        "pages/cart/sampleCartDetailPage.html": "page.cart-detail",
-        "pages/components/sampleHeaderComponent.html": "component.header",
-      },
+      rendererMappings: require("../data/migration/legacyRendererMappings.json"),
       routeMappings: [],
       identifierMappings: [],
     },
     publication: {
-      enabled: false,
+      enabled: null,
       maximumDeploymentRequestBytes: "64mb",
       runtimeRole: { $config: "context", name: "publication" },
       maxDependencies: 500,
@@ -193,6 +171,7 @@ module.exports = {
         leaseMs: 30000,
         startupReconciliation: true,
       },
+      mediaReplicationRetry: { maximumQueueRecords: 25 },
       mediaGarbageCollection: {
         maximumPointers: 1000,
         maximumProtectedManifests: 1000,
@@ -203,7 +182,6 @@ module.exports = {
           moduleName: "workflow",
           publication: "OPERATIONAL",
           connectionName: null,
-          connectionType: "abstract",
           timeoutMs: 10000,
           maxAttempts: 2,
         },
@@ -212,7 +190,6 @@ module.exports = {
         moduleName: "cms",
         publication: "ONLINE",
         connectionName: null,
-        connectionType: "abstract",
         timeoutMs: 30000,
         maxAttempts: 3,
         maxManifestBytes: 67108864,
@@ -220,13 +197,10 @@ module.exports = {
       },
       rootTypes: {
         pageRoute: {
-          schema: "cmsPageRoute",
           service: "DefaultCmsPageRouteService",
         },
         site: {
-          schema: "cmsSite",
           service: "DefaultCmsSiteService",
-          bundle: true,
         },
       },
     },
@@ -236,19 +210,65 @@ module.exports = {
     providers: {
       domainAdapters: { cms: "DefaultCmsPublicationAdapterService" },
       versionProviders: { cms: "DefaultCmsPublicationVersionProviderService" },
-      workflowProvider: "DefaultCmsPublicationWorkflowService",
+      workflowProviders: {
+        cms: "DefaultCmsPublicationWorkflowService",
+      },
     },
   },
   apiExposure: {
     categories: {
-      cmsAuthoring: {
-        enabled: true,
+      cmsAuthoring: { enabled: true },
+      cmsDelivery: { enabled: true },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      cms: {
+        "cms:accessGroups": {
+          "kind": "Content management access definitions",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "cms:enterpriseRoles": {
+          "kind": "Content management access definitions",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "cms:businessAccessRoles": {
+          "kind": "Content management access definitions",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
-      cmsDelivery: {
-        enabled: true,
-      },
-      moduleInternal: {
-        enabled: true,
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        cms: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "accessGroups",
+              "enterpriseRoles",
+              "businessAccessRoles",
+              "businessAccessGroups",
+              "publicationReviewPermissions",
+              "publicationReviewGroups",
+              "publicationReviewRoles"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "cmsPublicationApproval"
+            ]
+          },
+        },
       },
     },
   },

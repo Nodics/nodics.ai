@@ -27,10 +27,10 @@ const fileWriter = require('../../../dataCore/src/service/proc/writer/defaultFil
 /**
  * Validates finalized media import validation reports and validate-only import failure projection.
  *
+ * @param {string} workspace Temporary directory owned by this test.
  * @returns {Promise<void>} Resolves after all finalized validation assertions pass.
  */
-async function main() {
-    let workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-media-import-validation-'));
+async function main(workspace) {
     let dataPath = path.join(workspace, 'data');
     fs.mkdirSync(dataPath, {
         recursive: true
@@ -199,7 +199,8 @@ async function main() {
     await assert.rejects(service.importMediaData({ tenant: 'default' }), { code: 'ERR_IMP_VALIDATE_00000' });
 }
 
-main().catch(error => {
+const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-media-import-validation-'));
+main(workspace).finally(() => fs.rmSync(workspace, { recursive: true, force: true })).catch(error => {
     console.error(error);
     process.exit(1);
 });

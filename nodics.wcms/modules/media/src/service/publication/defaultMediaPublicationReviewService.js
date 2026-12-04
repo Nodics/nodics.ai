@@ -10,6 +10,8 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
+const mediaBounds = require('../../utils/utils');
+
 /**
  * @module media/publication/DefaultMediaPublicationReviewService
  * @description Projects exact retained business evidence and bounded raster bytes without current-asset substitution or publication writes.
@@ -17,6 +19,7 @@
  * @owner media
  * @override Layer Media library.review copy/bounds; preserve original tenant, enterprise, read intersections and retained identity.
  */
+const defaultPresentation = require('../../../data/backoffice/mediaLibraryWorkspaceData').review.presentation;
 const copyKeys = ['title', 'captured', 'version', 'fileType', 'size', 'preview', 'hide', 'loading',
     'unavailable', 'unsupported', 'historical', 'refresh', 'publication', 'openAsset'];
 const rasterTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
@@ -34,7 +37,7 @@ module.exports = {
             typeof input.publicationCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(input.publicationCode) ||
             input.localeCode !== undefined && !['en', 'ar'].includes(input.localeCode)) library.fail();
         const retained = SERVICE.DefaultMediaRetainedPublicationService;
-        retained.assertScope(request, 'STAGED');
+        await retained.assertScope(request, 'STAGED');
         const publication = await SERVICE.DefaultPublicationLifecycleService.get({ tenant: request.tenant,
             authData: auth, publicationCode: input.publicationCode });
         if (!publication || publication.code !== input.publicationCode || publication.domain !== 'media' ||
@@ -49,10 +52,10 @@ module.exports = {
     },
     /** Resolves a bounded subset of raster preview policy; invalid configuration never widens access. */
     previewAvailable: function (asset, request) {
-        const settings = CONFIG.get('media')?.library?.review || {};
+        const settings = CONFIG.get('media', request.tenant)?.library?.review || {};
         return SERVICE.DefaultMediaLibraryService.permitted(request, 'media.content.read') &&
             Number.isSafeInteger(settings.maximumPreviewBytes) && settings.maximumPreviewBytes > 0 &&
-            settings.maximumPreviewBytes <= Number(CONFIG.get('media')?.publication?.maximumAssetBytes || 52428800) &&
+            settings.maximumPreviewBytes <= mediaBounds.mediaPublicationLimit(CONFIG.get('media')?.publication, 'maximumAssetBytes') &&
             asset.sizeBytes <= settings.maximumPreviewBytes && rasterTypes.has(asset.mimeType) &&
             Array.isArray(settings.previewMimeTypes) && settings.previewMimeTypes.includes(asset.mimeType);
     },
@@ -73,10 +76,12 @@ module.exports = {
     /** Returns path-free captured metadata and inert owner copy; byte integrity is checked separately when opened. */
     review: async function (input, request) {
         const { publication, asset } = await this.source(input, request);
-        const text = CONFIG.get('media')?.library?.review?.presentation || {};
+        const overrides = CONFIG.get('media', request.tenant)?.library?.review?.presentation || {};
+        const localeText = code => ({ ...defaultPresentation[code], ...overrides[code] });
         const locale = input.localeCode || 'en';
         const workingAsset = this.handoff(asset.code);
-        const presentation = Object.fromEntries(copyKeys.map(key => [key, text[locale]?.[key] || text.en?.[key]])
+        const preferred = localeText(locale), english = localeText('en');
+        const presentation = Object.fromEntries(copyKeys.map(key => [key, preferred[key] || english[key]])
             .filter(([, value]) => typeof value === 'string' && value.trim() && value.length <= 2000));
         return { contractVersion: 1, publicationCode: publication.code, publicationState: publication.state,
             mediaCode: asset.code, sourceVersion: publication.sourceVersion,

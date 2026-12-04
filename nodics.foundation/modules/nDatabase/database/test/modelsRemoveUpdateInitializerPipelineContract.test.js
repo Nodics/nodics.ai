@@ -17,7 +17,7 @@ const assert = require('assert');
  * targets safely, understand current database affected-count result shapes, and
  * keep optional recursive/deep behavior guarded.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Project modules may add layer-specific remove/update pipeline tests
  * while preserving the framework mutation lifecycle contracts validated here.
  */
@@ -136,6 +136,22 @@ function assertRemoveBuildQueryFromIds() {
     });
 }
 
+// A passive pipeline extension preserves resolved work, while an active cascade is stopped before any write.
+for (const deepRemove of [true, { children:true }]) {
+    const request = Object.assign(createRequest(),{options:{deepRemove},query:{code:'fixture'}});
+    const errors=[];
+    const process = {nextSuccess:assert.fail,error:(_request,_response,error)=>errors.push(error.code)};
+    removeService.validateRequest(request,{},process);
+    removeService.executeQuery(request,{},process);
+    assert.deepEqual(errors,['ERR_DEL_00003','ERR_DEL_00003']);
+}
+for (const deepRemove of [undefined,false,{}, {children:false}]) {
+    let advanced=0;
+    removeService.validateRequest(Object.assign(createRequest(),{options:{deepRemove},query:{code:'fixture'}}),{},
+        {nextSuccess:()=>advanced++,error:assert.fail});
+    assert.equal(advanced,1);
+}
+
 function assertModernAffectedCountsTriggerCacheInvalidation() {
     let calls = [];
     global.SERVICE.DefaultCacheService = {
@@ -205,6 +221,59 @@ function assertModernAffectedCountsTriggerCacheInvalidation() {
     });
 }
 
+async function assertWorkflowMutationReply() {
+    const db = require('../src/service/schema/defaultSchemaUtilityService');
+    const pipelines = require('../src/pipelines/pipelines');
+    const workflow = require('../../../nbpm/src/service/interceptors/defaultWorkflowActivityInterceptorService');
+    const association = require('../../../nbpm/src/service/interceptors/defaultSaveWorkflow2SchemaInterceptorService');
+    const terminal = require('../../../nPipeline/src/service/pipeline/defaultPipelineService');
+    attachLog(terminal);
+    global.SERVICE.DefaultPipelineService = terminal;
+    const stages = [
+        ['modelsRemoveInitializerPipeline', removeService, workflow.createWorkflowCode],
+        ['modelsUpdateInitializerPipeline', updateService, association.returnModifiedItems],
+    ];
+    for (const [name, start, collectImages] of stages) {
+        assert.equal(pipelines[name].nodes.successEnd.handler, 'DefaultSchemaUtilityService.finishMutation');
+        assert.equal(pipelines[name].nodes.handleError.handler, 'DefaultSchemaUtilityService.finishMutationError');
+        for (const supplied of [false, true, undefined]) {
+            const options = supplied === undefined ? undefined : Object.freeze({returnModified: supplied});
+            const request = {...createRequest(), options, query: {code: 'record'}, model: {active:false}};
+            request.schemaModel.workflows = {review: {}};
+            const response = {};
+            start.validateRequest(request, response, {nextSuccess() {}, error: assert.fail});
+            await collectImages(request, response);
+            assert.equal(request.options.returnModified, true);
+            Object.freeze(request.options);
+            const internal = { modifiedCount: 1, models: [{workflow: {refId: 'private-record'}}] };
+            response.success = { code: 'SUCCESS', result: internal };
+            const publicReply = await new Promise(resolve => db.finishMutation(request, response, {
+                resolve, getPipelineName: () => name, getPipelineId: () => 'test',
+            }));
+            assert.equal(Object.hasOwn(publicReply.result, 'models'), supplied !== false);
+            assert.equal(publicReply.result.modifiedCount, 1);
+            assert.equal(internal.models[0].workflow.refId, 'private-record');
+            if (supplied === false) {
+                assert.equal(request.options.returnModified, false);
+                await collectImages(request, response);
+                Object.freeze(request.options);
+                const cause = new Error('original owner refusal');
+                response.error = cause;
+                let refused;
+                global.CLASSES.NodicsError.enrich = error => error;
+                db.finishMutationError(request, response, { getPipelineName: () => name, getPipelineId: () => 'test',
+                    reject: error => { refused = error; } });
+                assert.equal(refused, cause);
+                assert.equal(request.options.returnModified, false);
+            }
+        }
+    }
+    const ignored = {...createRequest(), ignoreWorkflowEvent:true, options:{returnModified:false}};
+    ignored.schemaModel.workflows = {review: {}};
+    await workflow.createWorkflowCode(ignored, {});
+    assert.equal(ignored.options.returnModified, false);
+}
+
 function assertOptionalFlagsAreGuarded() {
     let removeResponse = {
         success: {
@@ -271,6 +340,8 @@ assertRemoveValidationError({ query: {} }).then(() => {
     return assertModernAffectedCountsTriggerCacheInvalidation();
 }).then(() => {
     return assertOptionalFlagsAreGuarded();
+}).then(() => {
+    return assertWorkflowMutationReply();
 }).then(() => {
     console.log('Models remove and update initializer pipeline contracts validated');
 }).catch(error => {

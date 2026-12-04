@@ -12,9 +12,11 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module workflow/test/processTaskTransitionAcknowledgement
- * @description Authored conditional cancellation and failed-acknowledgement fixtures; not cross-owner concurrency acceptance.
+ * @description Authored conditional cancellation and failed-acknowledgement fixtures; not cross-owner
+ *   concurrency acceptance.
  * @layer test
  * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -46,8 +48,8 @@ test('assignment requires exact unchanged task CAS and verified readback before 
                     assignee: { $exists: false },
                 });
                 return {
-                    code: 'SUC_TEST',
-                    result: { acknowledged: true, matchedCount: matched },
+                    code: 'SUC_UPD_00000',
+                    result: { acknowledged: true, matchedCount: matched, modifiedCount: matched },
                 };
             },
         }),
@@ -109,20 +111,20 @@ test('failed envelopes cannot be converted into task success by an affected coun
     for (const response of [
         {
             code: 'ERR_SYS_00000',
-            result: { acknowledged: true, matchedCount: 1 },
+            result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         },
         {
-            code: 'SUC_SYS_00000',
+            code: 'SUC_UPD_00000',
             result: { acknowledged: false, matchedCount: 1 },
         },
         {
-            code: 'SUC_SYS_00000',
-            result: { acknowledged: true, matchedCount: 0 },
+            code: 'SUC_UPD_00000',
+            result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 },
         },
         {
-            code: 'SUC_SYS_00000',
+            code: 'SUC_UPD_00000',
             error: {},
-            result: { acknowledged: true, matchedCount: 1 },
+            result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         },
     ])
         assert.throws(() => source.assertTaskTransitionWrite(response));
@@ -158,8 +160,8 @@ test('a concurrent task change cannot be overwritten or audited by cancellation'
                 assert.equal(request.query.assignee, 'reviewer');
                 assert.equal(request.query.nodeCode, 'review');
                 return {
-                    code: 'SUC_SYS_00000',
-                    result: { acknowledged: true, matchedCount: 0 },
+                    code: 'SUC_UPD_00000',
+                    result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 },
                 };
             },
         }),
@@ -238,8 +240,8 @@ test('completion readback drift cannot audit or advance a process', async () => 
         assertTaskCompletionPolicy: () => ({}),
         taskService: () => ({
             update: async () => ({
-                code: 'SUC_SYS_00000',
-                result: { acknowledged: true, matchedCount: 1 },
+                code: 'SUC_UPD_00000',
+                result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
             }),
         }),
         readTaskTransition: async () => ({
@@ -287,14 +289,14 @@ test('transition readback bypasses cache and rejects error envelopes and duplica
         owner.readTaskTransition({ tenant: 'tenant' }, 'task'),
     );
     response = {
-        code: 'SUC_SYS_00000',
+        code: 'SUC_FIND_00000',
         result: [{ code: 'task' }, { code: 'task' }],
     };
     await assert.rejects(
         owner.readTaskTransition({ tenant: 'tenant' }, 'task'),
     );
     response = {
-        code: 'SUC_SYS_00000',
+        code: 'SUC_FIND_00000',
         result: [{ code: 'task', status: 'COMPLETED' }],
     };
     assert.equal(

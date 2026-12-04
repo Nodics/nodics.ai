@@ -9,7 +9,13 @@
 
  */
 
-/** @module discoveryPublication/config/properties @description Defines Discovery publication defaults. @layer config @owner discoveryPublication */
+/**
+ * @module discoveryPublication/config/properties
+ * @description Defines Discovery publication defaults.
+ * @layer config
+ * @owner discoveryPublication
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryPublication defaults remain the base.
+ */
 module.exports = {
   // Declare ownership without overriding existing unknown-category exposure policy.
-  apiExposure: { categories: { moduleInternal: { inheritUnknown: true } } }, discovery: { publication: { targetAuthority: { publication: {$config: 'context', name: 'publication'}, server: null, environment: null }, defaultBatchSize: 100, aliasSwitchEnabled: true, rollbackEnabled: true } } };
+   discovery: { publication: { targetAuthority: { publication: {$config: 'context', name: 'publication'} }, defaultBatchSize: 100, aliasSwitchEnabled: true, rollbackEnabled: true } } };

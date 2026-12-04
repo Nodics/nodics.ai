@@ -9,5 +9,11 @@
 
  */
 
-/** @module smsCommsProvider/config/prescripts @description Reserves the SMS provider pre-initialization boundary. @layer config @owner smsCommsProvider */
+/**
+ * @module smsCommsProvider/config/prescripts
+ * @description Reserves the SMS provider pre-initialization boundary.
+ * @layer config
+ * @owner smsCommsProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

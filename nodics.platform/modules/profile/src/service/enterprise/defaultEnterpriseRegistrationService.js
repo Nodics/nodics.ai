@@ -9,6 +9,7 @@
 
  */
 "use strict";
+const { getModuleClientTarget } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto");
 const admittedContexts = new WeakSet();
 const provisioningMutations = new WeakSet();
@@ -32,6 +33,10 @@ const administratorProvisioningWrites = new WeakMap();
  * Exported helpers dispatch through the effective receiver so later module overrides
  * participate in composed calls; never replace admission markers with JSON flags.
  */
+const { isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
+const { confirmedModuleResponsePayload } = require('../../../../../../nodics.foundation/modules/nService/src/utils/utils');
+
 module.exports = {
   /** Recognizes only an exact transient registration authority write. @param {Object} request Generated command. @returns {boolean} Private request identity, not system auth. */
   ownsAdministratorMutation: function (request) {
@@ -498,9 +503,10 @@ module.exports = {
   deliver: async function (context, session, secret) {
     const p = this.policy(),
       mail = p.mail;
+    const client = getModuleClientTarget("commsApi", mail);
     if (
       !mail ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(mail.connectionName || "") ||
+      !client || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(client.connectionName) ||
       !mail.templateCode ||
       !mail.purpose ||
       !mail.locale ||
@@ -513,8 +519,7 @@ module.exports = {
       await SERVICE.DefaultEnterpriseManagementService.invokePrivateCommunication(
         {
           local: false,
-          moduleName: "commsApi",
-          connectionName: mail.connectionName,
+          ...client,
           apiName: "/internal/communications",
           methodName: "POST",
           tenant: context.tenant,
@@ -546,7 +551,6 @@ module.exports = {
           followRedirects: false,
           requireInternalAuth: true,
         },
-        mail,
       ).catch(() => this.fail("DELIVERY"));
     let result = response;
     for (let n = 0; n < 4; n++) {
@@ -629,16 +633,12 @@ module.exports = {
    * @returns {Object[]} Successful result records; failed transport cannot become an empty inventory.
    */
   rows: function (response) {
-    if (
-      !response ||
-      (response.success !== undefined && response.success !== true) ||
-      (response.acknowledged !== undefined && response.acknowledged !== true) ||
-      response.error ||
-      !/^SUC_/.test(response.code || "") ||
-      (response.errors !== undefined && response.errors !== null &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      !Array.isArray(response.result)
-    )
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+        (response.success !== undefined && response.success !== true) ||
+        (response.acknowledged !== undefined && response.acknowledged !== true) || !Array.isArray(response.result) ||
+        [response.count, response.total, response.totalCount].some(value => value !== undefined &&
+          (!Number.isSafeInteger(value) || value < response.result.length)) ||
+        new Set([response.count, response.total, response.totalCount].filter(value => value !== undefined)).size > 1)
       this.fail("STORAGE");
     return response.result;
   },
@@ -711,8 +711,7 @@ module.exports = {
   read: async function (service, tenant, query) {
     if (!SERVICE[service] || typeof SERVICE[service].get !== "function")
       this.fail("UNAVAILABLE");
-    const rows = this.rows(
-      await SERVICE[service].get({
+    const response = await SERVICE[service].get({
         tenant,
         authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
         query: SERVICE.DefaultEnterpriseRegistrationService.prepareReadQuery(
@@ -722,8 +721,10 @@ module.exports = {
         ),
         options: { recursive: false, skipItemCache: true },
         searchOptions: { pageSize: 2, pageNumber: 1 },
-      }),
-    );
+      });
+    const rows = this.rows(response);
+    if ([response.count, response.total, response.totalCount].some(value => value !== undefined && value !== rows.length))
+      this.fail("CONFLICT");
     if (rows.length > 1) this.fail("CONFLICT");
     return rows[0];
   },
@@ -734,40 +735,42 @@ module.exports = {
    * @param {Object} query Owner-built exact lookup or conditional-write predicate.
    * @returns {Promise<Object[]>} Bounded complete inventory; duplicates and truncation reject.
    */
-  inventory: async function (service, tenant, query) {
-    const p = this.policy(),
-      all = [],
-      seen = new Set();
-    for (let page = 1; page <= p.maximumInventoryPages; page++) {
-      const response = await SERVICE[service].get({
+  inventory: function (service, tenant, query) {
+    return SERVICE.DefaultEnterpriseRegistrationService.readInventoryPages.call(this,
+      (pageNumber, pageSize) => SERVICE[service].get({
         tenant,
         authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
         query,
         options: { recursive: false, skipItemCache: true },
-        searchOptions: {
-          pageSize: p.pageSize,
-          pageNumber: page,
-          sort: { code: 1 },
-        },
-      });
+        searchOptions: { pageSize, pageNumber, sort: { code: 1 } },
+      }),
+      this.policy(),
+    );
+  },
+  /** Reads a complete, stable Profile inventory through the caller's scoped page reader. */
+  readInventoryPages: async function (readPage, policy) {
+    const { pageSize, maximumInventoryPages } = policy || {};
+    if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+        !Number.isSafeInteger(maximumInventoryPages) || maximumInventoryPages < 1 || maximumInventoryPages > 1000)
+      this.fail("UNAVAILABLE");
+    const all = [], seen = new Set();
+    let total;
+    for (let page = 1; page <= maximumInventoryPages; page++) {
+      const response = await readPage(page, pageSize);
       const rows = this.rows(response);
-      if (rows.length > p.pageSize) this.fail("STORAGE");
+      const count = response.count;
+      if (page === 1) total = count;
+      if (count !== total || rows.length > pageSize ||
+          (total !== undefined && (!Number.isSafeInteger(total) || total < 0 ||
+            rows.length !== Math.min(pageSize, total - all.length))))
+        this.fail("STORAGE");
+      if (total > pageSize * maximumInventoryPages) this.fail("UNAVAILABLE");
       for (const row of rows) {
-        if (
-          !row ||
-          typeof row.code !== "string" ||
-          !row.code ||
-          seen.has(row.code)
-        )
-          this.fail("STORAGE");
+        if (typeof row?.code !== "string" || !row.code || seen.has(row.code)) this.fail("STORAGE");
         seen.add(row.code);
         all.push(row);
       }
-      if (rows.length < p.pageSize) {
-        if (Number.isSafeInteger(response.count) && response.count > all.length)
-          this.fail("STORAGE");
-        return all;
-      }
+      if (total === undefined ? rows.length < pageSize : all.length === total) return all;
     }
     this.fail("UNAVAILABLE");
   },
@@ -1171,14 +1174,13 @@ module.exports = {
    * @param {Object} response Generated-service or transport envelope to validate.
    * @returns {void} Returns only for a canonical successful write envelope.
    */
-  assertWrite: function (response) {
-    if (
-      !response ||
-      response.success === false ||
-      response.error ||
-      !/^SUC_/.test(response.code || "") ||
-      (Array.isArray(response.errors) && response.errors.length)
-    )
+  assertWrite: function (response, operation = "update") {
+    if (operation === "save") {
+      if (!confirmedGeneratedInsertRow(response)) this.fail("STORAGE");
+      return;
+    }
+    if (operation !== "update" || response?.code !== "SUC_UPD_00000" || !response.result ||
+        confirmedModuleResponsePayload(response, 1) !== response.result)
       this.fail("STORAGE");
   },
   /**
@@ -1299,6 +1301,7 @@ module.exports = {
                     () => SERVICE[service].save(command),
                   )
                 : await SERVICE[service].save(command),
+          "save",
         );
       } catch (error) {
         existing = await this.read(service, tenant, { code: model.code });

@@ -1,27 +1,40 @@
 # Secure Source Definition Examples
 
-Public content must be explicitly published and Online:
+These are Knowledge source definitions. Keep the reviewed definition with its owner.
+A source can be visible to the listed audiences only when its tenant, permissions and
+other restrictions also match the caller.
+
+For published guidance, obtain `contentDigest` from the CMS Online publication proof
+for the exact tenant, site, route, locale and delivery channel. Use that digest as
+the value of `contentDigest` in the example. Copilot rechecks the public Online page
+and its digest when it reads the source. The route under `paths` has no leading slash.
+The CMS delivery channel (`web`) and the Copilot audiences serve different purposes.
 
 ```js
 {
     code: 'nodics-public-docs',
-    repository: 'nodics.docs',
+    repository: 'cms-online',
     project: 'nodics',
-    module: 'nodics.docs',
-    owner: 'nodics.docs',
-    version: 'reviewed-commit-or-release',
+    module: 'cms',
+    owner: 'cms',
+    version: contentDigest,
     sourceType: 'PUBLISHED_DOCUMENTATION',
     classification: 'PUBLIC',
-    paths: ['data/online'],
+    paths: ['guides/getting-started'],
+    tenantScopes: ['exampleTenant'],
+    publishedContent: {
+        site: 'guide-site', locale: 'en', channel: 'web',
+        digests: { 'guides/getting-started': contentDigest }
+    },
     public: true,
     lifecycle: 'ONLINE',
-    allowedChannels: ['NEXUS_PUBLIC', 'NEXUS_CUSTOMER', 'AXIS_EMPLOYEE'],
+    allowedChannels: ['PUBLIC', 'CUSTOMER', 'EMPLOYEE'],
     secretScanPolicy: 'REQUIRED',
     enabled: true
 }
 ```
 
-Engineering contracts are restricted:
+Engineering contracts require an employee with the restricted Knowledge read permission.
 
 ```js
 {
@@ -41,14 +54,14 @@ Engineering contracts are restricted:
         maximumFileBytes: 524288,
         maximumSourceBytes: 8388608
     },
-    allowedChannels: ['AXIS_EMPLOYEE'],
+    allowedChannels: ['EMPLOYEE'],
     requiredPermissions: ['copilot.knowledge.restricted.read'],
     secretScanPolicy: 'REQUIRED',
     enabled: true
 }
 ```
 
-Customer projects require explicit isolation:
+Customer project sources require both the original tenant and the named customer project.
 
 ```js
 {
@@ -61,10 +74,14 @@ Customer projects require explicit isolation:
     sourceType: 'CUSTOMER_PROJECT',
     classification: 'CUSTOMER',
     paths: ['README.md', 'docs'],
-    allowedChannels: ['NEXUS_CUSTOMER', 'AXIS_EMPLOYEE'],
+    allowedChannels: ['CUSTOMER', 'EMPLOYEE'],
     tenantScopes: ['acmeTenant'],
     customerProjectScopes: ['acme'],
     secretScanPolicy: 'REQUIRED',
     enabled: true
 }
 ```
+
+Model and attribute selections for a database-driven Knowledge Base are managed in
+Axis. The model owner verifies each selection and the administrator approves the
+build. [Knowledge Base contract](../contracts/README.md) · [Knowledge Studio](knowledge-studio.md)

@@ -9,7 +9,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../../AGENTS.md`. The nodics.foundation guidance is in `../../../AGENTS.md`.
 - Follow global AI/development guidance: `../../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -26,7 +26,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 ## Cache Rules
 
 - Review router/API-response cache and DAO/schema/search cache together for behavior changes.
-- Cache activation must come only from layered configuration: cache.enabled, engine.enabled, and channel.enabled. Connection URLs are values, not activation switches.
+- Cache activation uses layered cache and channel configuration. Neutral Redis engine enablement follows an enabled Redis channel with fallback disabled. Explicit engine enablement or denial takes precedence. A connection URL supplies the endpoint.
 - Preserve tenant isolation, TTL semantics, response envelopes, invalidation, diagnostics, and fail-closed behavior for security-sensitive cache paths.
 - Keep direct Redis SDK imports inside the redisCache ownership boundary.
   Cross-module live-provider tests use the test-only client factory; never
@@ -41,7 +41,11 @@ once. Attempt every close even if another fails; preserve the original failure.
 A subscriber whose connection/subscription fails before registration must close
 at the Redis provider boundary. Never leave detached startup subscriptions.
 
-Redis provider properties own the default `cache.default.engines.redis.options.prefix`
-value `localRuntimeAuth`. Inherit it through nConfig; a Local environment enabling
-Redis declares only `enabled: true`. Later deployment layers may override the prefix
-for isolation. A prefix does not enable Redis or replace channel/module/tenant keying.
+redisCache owns `cache.default.engines.redis.options.prefix`. nConfig resolves
+the default from the canonical environment code followed by `RuntimeAuth`
+before cache setup. A load without environment metadata inherits
+`localRuntimeAuth`. Runtime cache setup and offline maintenance use the same
+resolved prefix and the existing channel, module and tenant keying. Enablement
+is a separate engine setting. Later layers can set an exact prefix for custom
+storage isolation or to keep the existing namespace on an installed deployment
+whose prefix differs from the derived value.

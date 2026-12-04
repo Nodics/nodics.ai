@@ -16,6 +16,7 @@
  * @layer test
  * @owner nodics.waste
  * @sideEffects Creates and drops only this invocation's random database. It never selects customer configuration, credentials or a business database.
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -99,7 +100,8 @@ async function create(t, options) {
         value: function () { return this[0].toUpperCase() + this.slice(1); } });
     const databaseName = 'nodics_waste_owner_test_' + crypto.randomUUID().replaceAll('-', '');
     const tenant = 'waste_native_acceptance', settings = options.settings || {};
-    settings.databaseTransactions ||= { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 };
+    settings.database ||= {};
+    settings.database.transactions ||= { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 };
     const models = {}, ownerModels = {}, commands = [];
     const database = new (foundation('nDatabase/database/src/lib/database'))();
     database.setURI(uri);
@@ -114,7 +116,7 @@ async function create(t, options) {
         }
         static enrich(error) { return error; }
     } };
-    global.UTILS = { isBlank: value => value == null || Object.keys(value).length === 0,
+    global.UTILS = { ...foundation("nDatabase/database/src/utils/utils"), isBlank: value => value == null || Object.keys(value).length === 0,
         createModelName: value => value, isObject: _.isPlainObject };
     global.SERVICE = {
         DefaultIdentityGovernanceService: foundation('nAuth/src/service/identity/defaultIdentityGovernanceService'),
@@ -184,6 +186,7 @@ async function create(t, options) {
         const serviceName = 'Default' + item.schemaName[0].toUpperCase() + item.schemaName.slice(1) + 'Service';
         SERVICE[serviceName] = {
             get: async input => {
+                input.schemaModel = models[item.schemaName];
                 const result = await models[item.schemaName].getItems({ ...input,
                     searchOptions: { limit: input.searchOptions?.pageSize || input.searchOptions?.limit || 1001 } });
                 return { code: 'SUC_FIND_00000', result: result.result, count: result.count };
@@ -200,7 +203,7 @@ async function create(t, options) {
                 const request = { ...input, schemaModel: models[item.schemaName] };
                 await step(update, 'validateRequest', request);
                 await step(update, 'applyPreInterceptors', request);
-                try { return { code: 'SUC_UPDATE_00000', result: await update.persistUpdates(request) }; }
+                try { return { code: 'SUC_UPD_00000', result: await update.persistUpdates(request) }; }
                 catch (error) { throw validationError(error); }
             },
         };

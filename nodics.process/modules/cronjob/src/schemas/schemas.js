@@ -47,6 +47,29 @@ module.exports = {
             }
         },
 
+        // Cron's private generated-service interceptors protect reads and writes.
+        cronJobScheduleTargetRecord: {
+            super: 'base',
+            model: true,
+            service: { enabled: true },
+            router: { enabled: false },
+            cache: { enabled: false },
+            event: { enabled: false },
+            search: { enabled: false },
+            backoffice: { enabled: false },
+            definition: {
+                projectCode: { type: 'string', required: true, description: 'Project code selected by the framework.' },
+                environmentCode: { type: 'string', required: true, description: 'Deployment environment selected by the framework.' },
+                serverCode: { type: 'string', required: true, description: 'Process runtime hosting the approval.' },
+                enterpriseCode: { type: 'string', required: true, description: 'Verified Enterprise whose operators can use the target.' },
+                runOnNode: { type: 'string', required: true, description: 'Execution node where the approval was recorded.' },
+                targetCode: { type: 'string', required: true, description: 'Original approved Cron target identifier.' },
+                target: { type: 'object', required: true, description: 'Immutable approved target, timing, and bounded Process context.' },
+                approvedBy: { type: 'string', required: true, description: 'Verified human who approved the target.' },
+                revokedBy: { type: 'string', required: false, description: 'Verified human who revoked the approval.' },
+            },
+        },
+
         cronJob: {
             super: 'base',
             model: true,

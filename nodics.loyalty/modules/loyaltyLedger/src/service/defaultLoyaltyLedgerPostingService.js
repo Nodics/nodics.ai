@@ -29,6 +29,22 @@ module.exports = {
         }
         return true;
     },
+    /** Keeps every generated ledger save on the authorized atomic-create path, including bulk and imported rows. */
+    guardSave: function (request) {
+        if (!request?.model || typeof request.model.code !== 'string' || !request.model.code.trim()) {
+            this.fail('ERR_LOYALTY_LEDGER_REQUIRED', 'Ledger entry code is required');
+        }
+        request.options = { ...request.options, insertOnly: true };
+    },
+    /** Ordinary changes append a reversal. Only the independently admitted nSystem reset can clear the model. */
+    guardRemove: function (request) {
+        if (SERVICE.DefaultLocalResetProviderService?.authorizes(request) !== true)
+            this.assertAppendOnlyMutation({ operation: 'REMOVE' });
+    },
+    /** An already-posted entry cannot be edited through generated update or batch operations. */
+    guardUpdate: function () {
+        this.assertAppendOnlyMutation({ operation: 'UPDATE' });
+    },
     /** Validates ledger type, required movement references and amount before building append-only reward evidence. */
     buildEntry: function (request) {
         request = request || {};

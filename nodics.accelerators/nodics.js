@@ -13,7 +13,7 @@
  * @module nodics.accelerators
  * @description Generated Nodics lifecycle entrypoint for nodics.accelerators.
  * @layer module
- * @owner generated
+ * @owner nodics.accelerators
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

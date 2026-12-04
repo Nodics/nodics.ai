@@ -19,10 +19,11 @@ The framework layer is intentionally focused:
 - `loyaltyRedemption` records captured reward usage.
 - `loyaltyApi` reserves the API boundary for service-to-service integrations.
 
-Platform runtimes that explicitly declare `nodics.loyalty` as a discovery root
-can observe the Loyalty Core Enterprise reference and Loyalty Wallet
-`specialAccessRoles` and `participantReadAccess` releases. The owning manifests and prerequisite graph remain
-authoritative; discovery does not activate Loyalty, install data or assign roles.
+A Platform receiver can discover Wallet access definitions from an active peer
+through its owner's access-definition initialization profile. A receiver without
+that profile can explicitly select the Loyalty group's data configuration.
+Both paths use the Wallet-owned recipe. Discovery leaves activation,
+installation and role assignments to their respective owners.
 
 Commerce integrations such as buying a coupon with points are modeled outside
 Loyalty as payment providers. Those providers should call Loyalty reservation,
@@ -73,8 +74,7 @@ order, entitlement, and delivery evidence; and writes a browser-readable report
 under the project `.nodics/tmp` directory.
 
 
-Release source selectors now live in ordinary `data.dataReleases.contributions`,
-merged by source `moduleName` with explicitly replaced section lists. Role-profile
-selection is retired. Discovery remains inert; actual destination owners and
-explicit publication context govern admission. See
+Explicit source selectors use `data.dataReleases.contributions` and merge by
+source `moduleName`. The Loyalty group references Wallet's access-definition
+recipe. Actual destination owners and publication context govern admission. See
 [release composition](llm/contracts/README.md#explicit-release-contribution-composition).

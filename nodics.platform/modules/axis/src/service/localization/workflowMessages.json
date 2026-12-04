@@ -4500,6 +4500,66 @@
     },
     {
       "namespace": "common",
+      "key": "authentication.first-run.introduction",
+      "defaultMessage": "Sign in with your employee account to continue.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "للمتابعة، سجّل الدخول بحسابك الوظيفي."
+      }
+    },
+    {
+      "namespace": "common",
+      "key": "authentication.first-run.login-id",
+      "defaultMessage": "Login ID",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "معرّف تسجيل الدخول"
+      }
+    },
+    {
+      "namespace": "common",
+      "key": "authentication.axisemployeeloginformcomponent.passwordlabel",
+      "defaultMessage": "Password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "كلمة المرور"
+      }
+    },
+    {
+      "namespace": "common",
+      "key": "authentication.axisemployeeloginformcomponent.passwordlabel.source",
+      "defaultMessage": "Password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Password"
+      }
+    },
+    {
+      "namespace": "common",
+      "key": "authentication.axisemployeeloginformcomponent.submitlabel",
+      "defaultMessage": "Sign in",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تسجيل الدخول"
+      }
+    },
+    {
+      "namespace": "common",
+      "key": "authentication.axisemployeeloginformcomponent.submitlabel.source",
+      "defaultMessage": "Sign in",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Sign in"
+      }
+    },
+    {
+      "namespace": "common",
       "key": "authentication.join-enterprise.source",
       "defaultMessage": "Join your enterprise",
       "parameters": [],
@@ -4546,6 +4606,164 @@
       "exposure": "PUBLIC",
       "translations": {
         "ar": "تعذّر تحميل مساحة العمل. أعد التحميل للمحاولة مرة أخرى."
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.type.init",
+      "defaultMessage": "Initialization data",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "بيانات التهيئة"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.type.core",
+      "defaultMessage": "Core data",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "البيانات الأساسية"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.type.sample",
+      "defaultMessage": "Sample data",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "البيانات التجريبية"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.type.local",
+      "defaultMessage": "Content pack import",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استيراد حزمة محتوى"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.type.export",
+      "defaultMessage": "Data export",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تصدير البيانات"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.type.import",
+      "defaultMessage": "Data import",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استيراد البيانات"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.status.completed",
+      "defaultMessage": "Completed",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "مكتمل"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.status.failed",
+      "defaultMessage": "Failed",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "فشل"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.status.running",
+      "defaultMessage": "Running",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "قيد التنفيذ"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.status.partial",
+      "defaultMessage": "Partial",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "مكتمل جزئيًا"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.type.file-validation",
+      "defaultMessage": "File validation",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "التحقق من الملف"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.records.read",
+      "defaultMessage": "{count, number} read",
+      "parameters": [
+        "count"
+      ],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "عدد السجلات المقروءة: {count, number}"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.records.validation-issues",
+      "defaultMessage": "{count, number} validation issues",
+      "parameters": [
+        "count"
+      ],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "عدد مشكلات التحقق: {count, number}"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.records.succeeded",
+      "defaultMessage": "{count, number} succeeded",
+      "parameters": [
+        "count"
+      ],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "عدد السجلات الناجحة: {count, number}"
+      }
+    },
+    {
+      "namespace": "axis",
+      "key": "import-history.records.failed",
+      "defaultMessage": "{count, number} failed",
+      "parameters": [
+        "count"
+      ],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "عدد السجلات التي فشلت: {count, number}"
       }
     }
   ]

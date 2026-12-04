@@ -1,7 +1,7 @@
 {
     "name": "nodeCache",
     "index": "1.8.1",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to nodeCache",
+    "description": "Implements the process-local cache adapter backed by node-cache.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "nodeCache"
@@ -27,7 +27,6 @@
             "service",
             "pipeline",
             "utility",
-            "test",
             "llm"
         ],
         "runtime": {

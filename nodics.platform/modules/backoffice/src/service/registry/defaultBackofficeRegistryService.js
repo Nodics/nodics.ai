@@ -20,6 +20,7 @@ const registrationOwnership = require("../../../../../../nodics.foundation/modul
 // Only locally constructed batch child requests share source discovery; wire fields cannot select it.
 const registrationOwnershipSources = new WeakMap();
 const readinessWork = require("../../utils/applicationReadinessWork");
+const registryDefaults = require("../../../config/properties").backofficeRegistry;
 const { performance } = require("node:perf_hooks");
 const bootstrapTimingPhases = new Set([
   "registry", "catalogueEligibility", "documentation", "axisPolicy",
@@ -53,6 +54,7 @@ module.exports = {
 },
 
   _sweepTimer: null,
+  _singletonMemory: null,
   _metrics: {
     registrations: 0,
     renewals: 0,
@@ -70,6 +72,7 @@ module.exports = {
         "backofficeRegistry",
         {
           order: 800,
+          ready: () => this.prepareSingletonMemory(),
           shutdown: () => this.stopSweeper(),
         },
       );
@@ -114,6 +117,37 @@ module.exports = {
     if (!store)
       throw new Error("BackOffice registry store service is not initialized");
     return store;
+  },
+
+  /** Qualifies memory completeness from one declared local BackOffice owner after listeners are ready. */
+  prepareSingletonMemory: function () {
+    if (this._singletonMemory || this.getStore().isDistributed?.() !== false) return;
+    const projectCode = NODICS.getEnvironmentName();
+    const environmentCode = NODICS.getSelectedEnvironmentName();
+    const serverCode = NODICS.getServerName();
+    const nodeCode = NODICS.getNodeName() || null;
+    const topology = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology();
+    const leaseTtlMs = Number(this.getConfiguration().leaseTtlMs);
+    if (!projectCode || !environmentCode || !serverCode || !Array.isArray(topology) ||
+        !Number.isSafeInteger(leaseTtlMs) || leaseTtlMs <= 0) return;
+    const placements = topology.filter(item => item.projectCode === projectCode && item.environmentCode === environmentCode);
+    if (placements.some(item => !Array.isArray(item.modules) || !Array.isArray(item.remoteModules))) return;
+    const owners = placements.filter(item => item.modules.includes("backoffice") && !item.remoteModules.includes("backoffice"));
+    if (owners.length === 1 && owners[0].serverCode === serverCode && owners[0].nodeCode === nodeCode) {
+      this._singletonMemory = {
+        scope: { projectCode, environmentCode },
+        completeAfter: Date.now() + leaseTtlMs,
+        sweepStarted: false,
+      };
+    }
+  },
+
+  /** Selects catalogue completeness independently of observed runtime leases. */
+  catalogueSnapshotPolicy: function (snapshotAt) {
+    const completeSnapshot = this.getStore().isDistributed?.() === true;
+    const completeScope = !completeSnapshot && snapshotAt >= this._singletonMemory?.completeAfter ?
+      this._singletonMemory.scope : undefined;
+    return { completeSnapshot, completeScope, snapshotAt };
   },
 
   /** Records one sanitized registry audit event under configured fail-open or fail-closed policy. */
@@ -214,14 +248,18 @@ module.exports = {
       )
     )
       return false;
-    if (registration.clientCallable !== true) return !registration.endpoint;
+    if (registration.clientCallable !== true) return !registration.endpoint && registration.httpsEndpoint === undefined;
     if (!registration.endpoint) return false;
     try {
-      let endpoint = new URL(registration.endpoint);
+      const endpoint = new URL(registration.endpoint);
+      if (registration.httpsEndpoint !== undefined) {
+        const secure = new URL(registration.httpsEndpoint);
+        if (secure.protocol !== 'https:' || secure.username || secure.password || secure.search || secure.hash ||
+            secure.pathname.replace(/\/+$/, '') !== endpoint.pathname.replace(/\/+$/, '')) return false;
+      }
+      const { allowedSchemes = registryDefaults.allowedSchemes } = this.getConfiguration();
       return (
-        (this.getConfiguration().allowedSchemes || ["http", "https"]).includes(
-          endpoint.protocol.replace(":", ""),
-        ) &&
+        Array.isArray(allowedSchemes) && allowedSchemes.includes(endpoint.protocol.replace(":", "")) &&
         !endpoint.username &&
         !endpoint.password &&
         !endpoint.search &&
@@ -280,12 +318,12 @@ module.exports = {
     let store = this.getStore();
     let existing = await store.get(key);
     let now = Date.now();
-    let leaseTtlMs = Math.max(
-      1000,
-      Number(
-        registration.leaseTtlMs || this.getConfiguration().leaseTtlMs || 30000,
-      ),
-    );
+    const { leaseTtlMs: defaultLeaseTtlMs = registryDefaults.leaseTtlMs } = this.getConfiguration();
+    const configuredTtl = registration.leaseTtlMs === undefined ? defaultLeaseTtlMs : registration.leaseTtlMs;
+    const ttl = typeof configuredTtl === "number" || typeof configuredTtl === "string" ? Number(configuredTtl) : NaN;
+    if (!Number.isSafeInteger(ttl) || ttl < 1)
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Registry lease duration must be a positive integer");
+    const leaseTtlMs = Math.max(1000, ttl);
     let observed = {
       moduleName: String(registration.moduleName),
       displayName: String(registration.displayName),
@@ -310,12 +348,14 @@ module.exports = {
         ? registration.authorityClaims.map((claim) => this.normalizeAuthorityClaim(claim))
         : [],
       clientCallable: registration.clientCallable === true,
+      ...(registration.localReset ? { localReset: { ...registration.localReset } } : {}),
       backoffice: registration.backoffice
         ? JSON.parse(JSON.stringify(registration.backoffice))
         : undefined,
       endpoint: registration.endpoint
         ? String(registration.endpoint)
         : undefined,
+      ...(registration.httpsEndpoint ? { httpsEndpoint: registration.httpsEndpoint } : {}),
       healthPath: String(
         registration.healthPath || "/nodics/system/v0/health/ready",
       ),
@@ -404,9 +444,7 @@ module.exports = {
     }
     const operationalStateTtlMs = this.getOperationalStateTtlMs();
     let registrations = batch.registrations || [];
-    let limit = Number(
-      this.getConfiguration().maxModulesPerRegistration || 512,
-    );
+    const limit = this.getConfiguration().maxModulesPerRegistration;
     if (
       !SERVICE.DefaultBackofficeContractService.validateRegistrationBatch(
         batch,
@@ -488,7 +526,7 @@ module.exports = {
       await this.measureRegistrationPhase("activeCatalogue", () =>
         SERVICE.DefaultFunctionalModuleCatalogueService.reconcileActiveRuntimeLeases(
           activeEntries.map(entry => entry.value), [batch.project], { authData: authData },
-          { completeSnapshot: this.getStore().isDistributed?.() === true, snapshotAt: catalogueSnapshotAt }));
+          this.catalogueSnapshotPolicy(catalogueSnapshotAt)));
       return this.measureRegistrationPhase("audit", () => this.audit({
         eventType: "backoffice.registry.registration",
         outcome: outcomes.every((outcome) => outcome === "renewed")
@@ -665,7 +703,7 @@ module.exports = {
       let remaining = await this.getStore().values();
       await SERVICE.DefaultFunctionalModuleCatalogueService.reconcileActiveRuntimeLeases(
         remaining.map(entry => entry.value), Array.from(affectedProjects), { authData: request.authData },
-        { completeSnapshot: this.getStore().isDistributed?.() === true, removedLeases, snapshotAt });
+        { ...this.catalogueSnapshotPolicy(snapshotAt), removedLeases });
       await this.refreshRuntimeRegistrySnapshot(remaining.map(entry => entry.value));
     }
     await this.audit({
@@ -695,7 +733,7 @@ module.exports = {
       )
         return;
       modules[instance.moduleName] = modules[instance.moduleName] || [];
-      modules[instance.moduleName].push(this.projectClientSafe(instance));
+      modules[instance.moduleName].push(this.projectClientSafe(instance, request));
     });
     return { code: "SUC_BOF_00002", data: { modules: modules } };
   },
@@ -729,7 +767,7 @@ module.exports = {
       )
         continue;
       (modules[instance.moduleName] ||= []).push(
-        Object.assign(this.projectClientSafe(instance), {
+        Object.assign(this.projectClientSafe(instance, request), {
           state: observation.state,
         }),
       );
@@ -821,6 +859,20 @@ module.exports = {
     return resolver.resolveFromOwners(options, leases);
   },
 
+  /** Returns fresh, scoped system owner leases for the internal Local reset coordinator.
+   * @param {Object} scope Canonical project and selected environment.
+   * @returns {Promise<Object[]>} Private eligible transport observations, including missing attestations.
+   * @override Preserve exact scope, expiry and authenticated registration provenance.
+   */
+  localResetLeases: async function ({ projectCode, environmentCode }) {
+    const entries = await this.getStore().values();
+    const now = Date.now();
+    return entries.map(entry => entry.value).filter(lease =>
+      lease.projectCode === projectCode && lease.environment === environmentCode &&
+      lease.moduleName === "system" && lease.clientCallable === true && lease.state === "UP" &&
+      lease.endpoint && Number.isFinite(lease.expiresAt) && lease.expiresAt > now);
+  },
+
   /** Builds a service-to-service Runtime Registry owner projection. */
   buildRuntimeRegistrySnapshot: async function () {
     await this.expireStale();
@@ -840,6 +892,7 @@ module.exports = {
         node: instance.node,
         runtimeRole: instance.runtimeRole,
         endpoint: instance.endpoint,
+        ...(instance.httpsEndpoint ? { httpsEndpoint: instance.httpsEndpoint } : {}),
         state: instance.state,
         lastSeenAt: instance.lastSeenAt,
         expiresAt: instance.expiresAt,
@@ -947,8 +1000,8 @@ module.exports = {
   selectUiComposition: function (catalogue, availability) {
     let config = this.getConfiguration().uiComposition || {};
     let fallback = { enabled: false, fallbackMode: "STATIC_RECOVERY_SHELL" };
-    if (config.enabled === false) return fallback;
-    let role = config.providerRole || "UI_COMPOSITION_PROVIDER";
+    if (config.enabled !== true || typeof config.providerRole !== "string" || !config.providerRole) return fallback;
+    const role = config.providerRole;
     let providers = Object.keys(catalogue)
       .filter((moduleName) => {
         let metadata = catalogue[moduleName];
@@ -1013,11 +1066,18 @@ module.exports = {
     const boundProfiles = new Set(declared.map(source => source.initializationProfile));
     const ids = new Set(declared.map(source => source.id));
     const routes = new Set(declared.map(source => source.route));
-    const sources = registered.slice();
+    const sources = registered.slice(), references = new Map();
+    const importer = SERVICE.DefaultContentPackService;
+    const baselines = CONFIG.get("cms")?.publication?.baselines || {};
     for (const profile of profiles) {
-      const reader = configured[profile.code]?.reader;
-      if (profile.type !== "DOCUMENTATION_BUNDLE" || !reader || !profile.contentPackCode ||
-          boundProfiles.has(profile.code) || ids.has(profile.code) || routes.has(reader.route)) continue;
+      const selection = configured[profile.code]?.reader;
+      if (profile.type !== "DOCUMENTATION_BUNDLE" || !selection || !profile.contentPackCode ||
+          boundProfiles.has(profile.code) || ids.has(profile.code)) continue;
+      const baseline = baselines[profile.baselineCode];
+      const derived = selection === true && baseline?.contentPackCode === profile.contentPackCode
+        ? importer?.documentationBaselineReader?.(baseline, profile.owner) : undefined;
+      const reader = selection === true ? derived?.reader : selection;
+      if (!reader || routes.has(reader.route)) continue;
       const source = {
         id: profile.code, label: profile.title, guide: reader.guide ?? "framework",
         type: "CMS", route: reader.route, defaultPage: reader.route, order: profile.order,
@@ -1032,12 +1092,50 @@ module.exports = {
       ids.add(source.id);
       routes.add(source.route);
       sources.push(Object.assign(source, { ownerModule: base.ownerModule }));
+      if (derived?.channelReferences.length) references.set(source.id, derived.channelReferences);
     }
+    this.resolveDocumentationChannelReferences(sources, profiles, baselines, references);
     const sharedIds = new Set(sources.filter(source => source.guide === "axis" || source.guide === "framework").map(source => source.id));
     return sources.map(source => source.channelReferences ? {
       ...source,
       channelReferences: source.channelReferences.filter(ref => sharedIds.has(ref.sourceId))
     } : source).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  },
+
+  /** Resolves selected article references through permission-filtered reader sources. */
+  resolveDocumentationChannelReferences: function (sources, profiles, baselines, references) {
+    if (!references.size) return;
+    const sites = new Set([...references.values()].flatMap(entries => entries.map(entry => entry.site)));
+    const profilesByCode = new Map(profiles.map(profile => [profile.code, profile]));
+    const matches = new Map();
+    for (const source of sources) {
+      if (source.type !== "CMS" || !["axis", "framework"].includes(source.guide) || !sites.has(source.site)) continue;
+      const profile = profilesByCode.get(source.initializationProfile);
+      const baseline = profile && baselines[profile.baselineCode];
+      if (baseline?.contentPackCode !== source.packCode) continue;
+      let article;
+      try {
+        article = SERVICE.DefaultContentPackService?.documentationReaderArticle?.(baseline, source);
+      } catch (error) {
+        if (!["ERR_IMP_00003", "ERR_IMP_00004"].includes(error?.code)) throw error;
+        continue;
+      }
+      if (!article) continue;
+      const key = JSON.stringify([source.site, article]);
+      matches.set(key, matches.has(key) ? null : source.id);
+    }
+    for (const source of sources) {
+      const entries = references.get(source.id);
+      if (!entries) continue;
+      const channelReferences = entries.flatMap(({ site, id, channelId, channelLabel }) => {
+        const sourceId = matches.get(JSON.stringify([site, id]));
+        return sourceId ? [{ sourceId, channelId, channelLabel }] : [];
+      });
+      const { ownerModule, ...descriptor } = source;
+      if (SERVICE.DefaultBackofficeContractService.validateDocumentation([{ ...descriptor, channelReferences }])) {
+        source.channelReferences = channelReferences;
+      }
+    }
   },
 
   /**
@@ -1546,7 +1644,7 @@ module.exports = {
           moduleName
         ],
         instances: instances.map((instance) =>
-          Object.assign(this.projectClientSafe(instance), {
+          Object.assign(this.projectClientSafe(instance, request), {
             availability: SERVICE.DefaultBackofficeAvailabilityService
               ? SERVICE.DefaultBackofficeAvailabilityService.getInstanceAvailability(
                   instance.instanceId,
@@ -2242,20 +2340,19 @@ module.exports = {
     let missingRequiredModules = [];
     let featureAvailability = {};
     Object.entries(policy.requiredModules || {}).forEach((entry) => {
-      let selection = typeof entry[1] === "string"
-        ? { moduleName: entry[1] }
-        : Object.assign({}, entry[1]);
+      const selection = this.publicBootstrapSelection(entry[1]);
       let candidates = leases
         .filter((item) => item.moduleName === selection.moduleName)
         .filter((item) => !selection.server || item.server === selection.server)
         .filter((item) => !selection.environment || item.environment === selection.environment)
+        .filter((item) => !selection.runtimeRole || item.runtimeRole?.publication === selection.runtimeRole)
         .sort((left, right) =>
           String(right.lastSeenAt || "").localeCompare(
             String(left.lastSeenAt || ""),
           ),
         );
       if (candidates.length === 0) {
-        let fallbackEndpoint = this.publicBootstrapFallbackEndpoint(selection);
+        let fallbackEndpoint = this.publicBootstrapFallbackEndpoint(selection, request);
         if (!fallbackEndpoint || policy.allowConfiguredEndpointFallback === false) {
           throw new CLASSES.NodicsError(
             "ERR_BOF_00000",
@@ -2268,23 +2365,22 @@ module.exports = {
         if (selection.runtimeRole) endpointRoles[entry[0]] = selection.runtimeRole;
         return;
       }
-      endpoints[entry[0]] = this.clientEndpoint(candidates[0]);
+      endpoints[entry[0]] = this.clientEndpoint(candidates[0], request);
       const features = this.publicFeatureAvailability(candidates);
       if (features) featureAvailability[entry[0]] = features;
       moduleStates[entry[0]] = "UP";
       if (selection.runtimeRole) endpointRoles[entry[0]] = selection.runtimeRole;
     });
     Object.entries(policy.optionalModules || {}).forEach((entry) => {
-      let selection = typeof entry[1] === "string"
-        ? { moduleName: entry[1] }
-        : Object.assign({}, entry[1]);
+      const selection = this.publicBootstrapSelection(entry[1]);
       let candidate = leases
         .filter((item) => item.moduleName === selection.moduleName)
         .filter((item) => !selection.server || item.server === selection.server)
         .filter((item) => !selection.environment || item.environment === selection.environment)
+        .filter((item) => !selection.runtimeRole || item.runtimeRole?.publication === selection.runtimeRole)
         .sort((left, right) => String(right.lastSeenAt || "").localeCompare(String(left.lastSeenAt || "")))[0];
       if (candidate) {
-        endpoints[entry[0]] = this.clientEndpoint(candidate);
+        endpoints[entry[0]] = this.clientEndpoint(candidate, request);
         moduleStates[entry[0]] = "UP";
         if (selection.runtimeRole) endpointRoles[entry[0]] = selection.runtimeRole;
       }
@@ -2302,25 +2398,49 @@ module.exports = {
           moduleStates: moduleStates,
           missingRequiredModules: missingRequiredModules,
         },
-        uiComposition: Object.assign({}, policy.uiComposition),
+        uiComposition: SERVICE.DefaultBackofficeContractService.projectPublicUiComposition(policy.uiComposition),
       },
     };
   },
 
+  /**
+   * Resolves the configured bootstrap selector against declared functional ownership.
+   * @param {Object|string} declaration Selected public module and publication policy.
+   * @returns {Object} Effective selector with explicit deployment choices preserved.
+   */
+  publicBootstrapSelection: function (declaration) {
+    const selection = typeof declaration === "string" ? { moduleName: declaration } : { ...declaration };
+    if (!selection.moduleName || !selection.runtimeRole || selection.server || selection.connectionName) return selection;
+    const receiver = SERVICE.DefaultDeploymentModuleOwnershipService
+      ?.functionalModuleReceiver?.(selection.moduleName, selection.runtimeRole);
+    if (!receiver || (selection.environment && selection.environment !== receiver.environment)) return selection;
+    return { ...selection, server: receiver.server, environment: receiver.environment };
+  },
+
   /** Derives a public bootstrap endpoint from the selected runtime server map before an observed lease exists. */
-  publicBootstrapFallbackEndpoint: function (selection) {
+  publicBootstrapFallbackEndpoint: function (declaration, request) {
+    const selection = this.publicBootstrapSelection(declaration);
     let router = SERVICE.DefaultRouterService;
     if (!router || typeof router.prepareUrl !== "function") return null;
     let moduleName = selection && selection.moduleName;
     if (!moduleName) return null;
-    let connectionName = selection.connectionName || selection.server || moduleName;
-    let endpoint = router.prepareUrl({
-      moduleName: moduleName,
-      connectionName: connectionName,
-    });
-    if (!endpoint) return null;
+    const configuredConnection = selection.connectionName || selection.server;
+    if (selection.runtimeRole && !configuredConnection) return null;
+    const route = {
+      moduleName,
+      connectionName: configuredConnection || moduleName,
+      ...(selection.runtimeRole ? { targetAuthority: { publication: selection.runtimeRole } } : {}),
+    };
     try {
+      const configured = this.getConfiguredClientEndpoint(route.connectionName);
+      const availableHttps = request?.httpRequest?.secure === true &&
+        router.prepareListeningHttpsUrl?.(route);
+      const endpoint = availableHttps || router.prepareUrl(route);
+      if (!endpoint) return null;
       let parsed = new URL(endpoint);
+      if (configured) {
+        parsed = new URL(this.clientEndpoint({ endpoint, server: route.connectionName }, request));
+      }
       if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
       return parsed.toString().replace(/\/$/, "");
     } catch (error) {
@@ -2370,19 +2490,23 @@ module.exports = {
   },
 
   /** Projects only configured fields approved for BackOffice clients. */
-  projectClientSafe: function (instance) {
+  projectClientSafe: function (instance, request) {
     let result = {};
     (this.getConfiguration().clientSafeMetadata || []).forEach((name) => {
       if (instance[name] !== undefined) result[name] = instance[name];
     });
-    if (result.endpoint) result.endpoint = this.clientEndpoint(instance);
+    if (result.endpoint) result.endpoint = this.clientEndpoint(instance, request);
     return result;
   },
 
-  /** Replaces only a configured browser-facing origin while retaining the registered module path. */
-  clientEndpoint: function (instance) {
+  /** Projects the configured browser origin or the same module on its observed HTTPS listener. */
+  clientEndpoint: function (instance, request) {
     let configured = this.getConfiguredClientEndpoint(instance.server);
-    if (!configured) return instance.endpoint;
+    if (!configured) {
+      return request?.httpRequest?.secure === true && instance.httpsEndpoint
+        ? instance.httpsEndpoint
+        : instance.endpoint;
+    }
     let registered = new URL(instance.endpoint);
     let browser = new URL(configured);
     if (!['http:', 'https:'].includes(browser.protocol) || browser.username || browser.password ||
@@ -2408,7 +2532,7 @@ module.exports = {
   },
 
   /** Removes every lease whose bounded expiry time has elapsed. */
-  expireStale: async function () {
+  expireStale: async function (reconcileAfterRestart = false) {
     let now = Date.now();
     let entries = await this.getStore().values();
     let expired = 0;
@@ -2460,11 +2584,22 @@ module.exports = {
           remaining.map((entry) => entry.value.moduleName),
         );
     }
-    if (expired > 0 && SERVICE.DefaultFunctionalModuleCatalogueService &&
-      SERVICE.DefaultFunctionalModuleCatalogueService.reconcileActiveRuntimeLeases) {
-      await SERVICE.DefaultFunctionalModuleCatalogueService.reconcileActiveRuntimeLeases(
-        remaining.map(entry => entry.value), Array.from(affectedProjects), {},
-        { completeSnapshot: this.getStore().isDistributed?.() === true, removedLeases, snapshotAt: now });
+    const catalogue = SERVICE.DefaultFunctionalModuleCatalogueService;
+    const policy = this.catalogueSnapshotPolicy(now);
+    const initialSweep = reconcileAfterRestart && policy.completeScope && !this._singletonMemory.sweepStarted;
+    if ((expired > 0 || initialSweep) && catalogue?.reconcileActiveRuntimeLeases) {
+      if (initialSweep) {
+        affectedProjects.add(policy.completeScope.projectCode);
+        this._singletonMemory.sweepStarted = true;
+      }
+      try {
+        await catalogue.reconcileActiveRuntimeLeases(
+          remaining.map(entry => entry.value), Array.from(affectedProjects), {},
+          { ...policy, removedLeases });
+      } catch (error) {
+        if (initialSweep) this._singletonMemory.sweepStarted = false;
+        throw error;
+      }
     }
     if (availabilityRemoved + discoveryRemoved > 0)
       await this.audit({
@@ -2479,10 +2614,12 @@ module.exports = {
   /** Starts the single unreferenced background lease expiry timer. */
   startSweeper: function () {
     if (this._sweepTimer) return this._sweepTimer;
-    let interval = Number(this.getConfiguration().sweepIntervalMs || 5000);
+    const interval = this.getConfiguration().sweepIntervalMs;
+    if (!Number.isSafeInteger(interval) || interval < 1 || interval > 2147483647)
+      throw new Error("BackOffice registry sweep interval is invalid");
     this._sweepTimer = setInterval(
       () =>
-        this.expireStale().catch((error) => {
+        this.expireStale(true).catch((error) => {
           if (this.LOG && this.LOG.error)
             this.LOG.error("BackOffice registry lease sweep failed", error);
         }),

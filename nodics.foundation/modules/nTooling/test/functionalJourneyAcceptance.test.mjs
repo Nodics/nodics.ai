@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nTooling/test/functionalJourneyAcceptance.test
+ * @description Covers the scenarios “all five imports and help paths are inert in a fresh process without project configuration” and “composition requires explicit execution before even its read-only suite”.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -50,7 +57,7 @@ function fixture(fail = '') {
     options: {
       execute: true, environment: { NODICS_AUTH_TOKEN: 'fixture', NODICS_ACCEPTANCE_ORIGIN: 'https://partner.invalid' },
       configuration: { topology: { groups: { backends: ['COMMERCE', 'PROCESS', 'ENGAGEMENT'].map((role, i) =>
-        ({ role, server: role.toLowerCase(), host: 'fixture.invalid', port: 1200 + i })) } } },
+        ({ role, server: role.toLowerCase(), host: 'fixture.invalid', protocol: 'https', port: 1200 + i })) } } },
       fetch: async (url, request) => {
         const route = new URL(url).pathname;
         calls.push({ route, request });

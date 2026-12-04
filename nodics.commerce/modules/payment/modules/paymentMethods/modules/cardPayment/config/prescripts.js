@@ -9,5 +9,11 @@
 
  */
 
-/** @module cardPayment/config/prescripts @layer config @owner cardPayment */
+/**
+ * @module cardPayment/config/prescripts
+ * @description Reserves the extension point for cardPayment pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner cardPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

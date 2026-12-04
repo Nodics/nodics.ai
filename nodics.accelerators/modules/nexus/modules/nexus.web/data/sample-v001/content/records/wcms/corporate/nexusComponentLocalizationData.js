@@ -423,48 +423,6 @@ module.exports = {
             "imageAlt": "Agora Apparel reference storefront on mobile"
           },
           "linkLabel": "Explore Agora Apparel"
-        },
-        {
-          "title": "Agora Electronics",
-          "edition": "Device commerce",
-          "category": "Commerce",
-          "summary": "Make devices easier to discover and buy with a focused catalogue, product details and a connected checkout.",
-          "audience": "Device retailers, electronics brands and specialist resellers.",
-          "highlights": [
-            "Device catalogue",
-            "Product details",
-            "Customer orders"
-          ],
-          "adoption": "Product specifications, stock, warranty and delivery.",
-          "href": "/products/agora-electronics",
-          "referenceImageCode": "nexusProduct-electronics-home",
-          "imageAlt": "Agora Electronics reference storefront on desktop",
-          "mobileScreen": {
-            "referenceImageCode": "nexusProduct-electronics-mobile",
-            "imageAlt": "Agora Electronics reference storefront on mobile"
-          },
-          "linkLabel": "Explore Agora Electronics"
-        },
-        {
-          "title": "Agora Telco",
-          "edition": "Plan & device commerce",
-          "category": "Commerce",
-          "summary": "Present prepaid and postpaid offers through a branded storefront with a familiar commerce journey.",
-          "audience": "Telecom brands, service resellers and digital sales teams.",
-          "highlights": [
-            "Prepaid & postpaid",
-            "Offer discovery",
-            "Commerce journey"
-          ],
-          "adoption": "Offer rules, eligibility and carrier-system integration.",
-          "href": "/products/agora-telco",
-          "referenceImageCode": "nexusProduct-telco-home",
-          "imageAlt": "Agora Telco reference storefront on desktop",
-          "mobileScreen": {
-            "referenceImageCode": "nexusProduct-telco-mobile",
-            "imageAlt": "Agora Telco reference storefront on mobile"
-          },
-          "linkLabel": "Explore Agora Telco"
         }
       ],
       "contactHref": "/#contact"
@@ -531,48 +489,6 @@ module.exports = {
             "imageAlt": "Agora Apparel على الهاتف"
           },
           "linkLabel": "استكشف Agora Apparel (بالإنجليزية)"
-        },
-        {
-          "title": "Agora Electronics",
-          "edition": "تجارة الأجهزة",
-          "category": "التجارة",
-          "summary": "سهّل اكتشاف الأجهزة وشراءها بفهرس واضح وتفاصيل منتجات وعملية طلب مترابطة.",
-          "audience": "تجار الأجهزة والعلامات الإلكترونية والبائعون المتخصصون.",
-          "highlights": [
-            "فهرس الأجهزة",
-            "تفاصيل المنتجات",
-            "طلبات العملاء"
-          ],
-          "adoption": "المواصفات والمخزون والضمان والتوصيل.",
-          "href": "/products/agora-electronics?lang=en",
-          "referenceImageCode": "nexusProduct-electronics-home",
-          "imageAlt": "Agora Electronics على سطح المكتب",
-          "mobileScreen": {
-            "referenceImageCode": "nexusProduct-electronics-mobile",
-            "imageAlt": "Agora Electronics على الهاتف"
-          },
-          "linkLabel": "استكشف Agora Electronics (بالإنجليزية)"
-        },
-        {
-          "title": "Agora Telco",
-          "edition": "تجارة الباقات والأجهزة",
-          "category": "التجارة",
-          "summary": "اعرض باقات الدفع المسبق والآجل ضمن متجر بعلامتك ورحلة تجارة مألوفة.",
-          "audience": "علامات الاتصالات وموزعو الخدمات وفرق المبيعات الرقمية.",
-          "highlights": [
-            "دفع مسبق وآجل",
-            "اكتشاف العروض",
-            "رحلة تجارة"
-          ],
-          "adoption": "قواعد العروض والأهلية والتكامل مع أنظمة المشغل.",
-          "href": "/products/agora-telco?lang=en",
-          "referenceImageCode": "nexusProduct-telco-home",
-          "imageAlt": "Agora Telco على سطح المكتب",
-          "mobileScreen": {
-            "referenceImageCode": "nexusProduct-telco-mobile",
-            "imageAlt": "Agora Telco على الهاتف"
-          },
-          "linkLabel": "استكشف Agora Telco (بالإنجليزية)"
         }
       ],
       "contactHref": "/?lang=ar#contact"
@@ -905,31 +821,7 @@ module.exports = {
     "properties": {
       "kicker": "Testimonials",
       "heading": "Partner and customer perspectives.",
-      "body": "Illustrative profiles preview the intended experience and will be replaced with approved customer testimonials.",
-      "emptyMessage": "Verified partner and customer perspectives are being prepared.",
-      "items": [
-        {
-          "quote": "Nodics gave our engineering teams a shared foundation without taking away their freedom to deliver domain-specific experiences.",
-          "name": "Aarohi Mehta",
-          "role": "Illustrative profile · Director of Platform Engineering",
-          "avatarReferenceImageCode": "nexusTestimonialAarohi",
-          "avatarAlt": "Illustrative portrait of Aarohi Mehta"
-        },
-        {
-          "quote": "The modular architecture made complex enterprise boundaries easier to understand, govern, and evolve across delivery teams.",
-          "name": "Marcus Reed",
-          "role": "Illustrative profile · Enterprise Solutions Architect",
-          "avatarReferenceImageCode": "nexusTestimonialMarcus",
-          "avatarAlt": "Illustrative portrait of Marcus Reed"
-        },
-        {
-          "quote": "With Axis and AI-assisted workflows, our teams can move from configuration to a working customer journey with far greater clarity.",
-          "name": "Daniel Kim",
-          "role": "Illustrative profile · Head of Commerce Technology",
-          "avatarReferenceImageCode": "nexusTestimonialDaniel",
-          "avatarAlt": "Illustrative portrait of Daniel Kim"
-        }
-      ]
+      "emptyMessage": "Verified partner and customer perspectives are being prepared."
     }
   },
   "record21": {
@@ -945,31 +837,7 @@ module.exports = {
     "properties": {
       "kicker": "آراء وشهادات",
       "heading": "وجهات نظر الشركاء والعملاء.",
-      "body": "هذه الشخصيات توضيحية لعرض التجربة المقصودة، وستُستبدل بشهادات عملاء معتمدة.",
-      "emptyMessage": "يجري إعداد وجهات نظر معتمدة للشركاء والعملاء.",
-      "items": [
-        {
-          "quote": "منح Nodics فرقنا الهندسية أساسًا مشتركًا مع الحفاظ على استقلالية التجارب المتخصصة.",
-          "name": "Aarohi Mehta",
-          "role": "شخصية توضيحية · مديرة هندسة المنصة",
-          "avatarReferenceImageCode": "nexusTestimonialAarohi",
-          "avatarAlt": "صورة لشخصية توضيحية"
-        },
-        {
-          "quote": "تساعد البنية المعيارية على فهم الحدود المؤسسية وحوكمتها وتطويرها عبر الفرق.",
-          "name": "Marcus Reed",
-          "role": "شخصية توضيحية · مهندس حلول مؤسسية",
-          "avatarReferenceImageCode": "nexusTestimonialMarcus",
-          "avatarAlt": "صورة لشخصية توضيحية"
-        },
-        {
-          "quote": "تساعد Axis ومسارات العمل المدعومة بالذكاء الاصطناعي على الانتقال من الإعداد إلى رحلة عميل واضحة.",
-          "name": "Daniel Kim",
-          "role": "شخصية توضيحية · رئيس تقنيات التجارة",
-          "avatarReferenceImageCode": "nexusTestimonialDaniel",
-          "avatarAlt": "صورة لشخصية توضيحية"
-        }
-      ]
+      "emptyMessage": "يجري إعداد وجهات نظر معتمدة للشركاء والعملاء."
     }
   },
   "record22": {

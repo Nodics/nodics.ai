@@ -16,6 +16,8 @@
  * @owner backoffice
  * @override Projects may replace catalogue policy while preserving canonical functional identity, durable registration, protected-module rules, revision semantics, and observed-versus-desired state separation.
  */
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind, readPartitionedGeneratedRows, confirmedGeneratedInsertRow, generatedRevisionUpdateCount } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const activationReceiptProvenance = require("../../utils/activationReceiptProvenance");
 const configurationInitializer = require("../../../../../../nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService");
 
 module.exports = {
@@ -82,39 +84,25 @@ module.exports = {
   /** Reads all bounded pages before returning a catalogue or receipt projection; failures never return a partial result. */
   getAllRecords: async function (request, receipts) {
     let config = CONFIG.get("backofficeFunctionalModuleCatalogue") || {};
-    let pageSize = Number(
-      config.eligibilityPageSize || CONFIG.get("defaultPageSize"),
-    );
+    const configuredSize = config.eligibilityPageSize === undefined ? CONFIG.get("defaultPageSize") : config.eligibilityPageSize;
+    const pageSize = typeof configuredSize === "number" || typeof configuredSize === "string" ? Number(configuredSize) : NaN;
     if (!Number.isSafeInteger(pageSize) || pageSize < 1) {
       throw new CLASSES.NodicsError(
         "ERR_BOF_00000",
         "Invalid functional-module eligibility page size",
       );
     }
-    let records = [];
-    let reader = receipts ? this.getReceiptRecords : this.getRecords;
-    for (let pageNumber = 1; ; pageNumber++) {
-      let response = await reader.call(
-        this,
-        Object.assign({}, request, {
-          searchOptions: {
-            pageSize: pageSize,
-            pageNumber: pageNumber,
-            sort: receipts
-              ? { packageCode: 1, code: 1 }
-              : { functionalModule: 1, code: 1 },
-          },
-        }),
-      );
-      if (!response || !Array.isArray(response.result)) {
-        throw new CLASSES.NodicsError(
-          "ERR_BOF_00000",
-          "Functional-module eligibility query failed",
-        );
+    const sort = receipts ? { packageCode: 1, code: 1 } : { functionalModule: 1, code: 1 };
+    const get = async selection => {
+      selection.searchOptions.sort = sort;
+      const response = receipts ? await this.getReceiptRecords(selection) : await this.getRecords(selection);
+      if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+          !Array.isArray(response.result) || !Number.isSafeInteger(response.count)) {
+        throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module eligibility query failed");
       }
-      records.push(...response.result);
-      if (response.result.length < pageSize) return records;
-    }
+      return response;
+    };
+    return readPartitionedGeneratedRows({ get }, request, pageSize);
   },
   /** Creates one private schema record through the standard model pipeline. */
   saveRecord: function (request) {
@@ -156,29 +144,42 @@ module.exports = {
       {},
     );
   },
-  /** Extracts result arrays from model pipeline response envelopes. */
-  getItems: function (response) {
-    return response && Array.isArray(response.result) ? response.result : [];
+  /** Confirms a single original project record or a positively acknowledged absence. */
+  originalRecord: function (response, code, project) {
+    if (!isCompleteGeneratedFind(response, 1))
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module record read was not confirmed");
+    const [row] = response.result;
+    if (row && (row.code !== code || row.projectCode !== project))
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module record selection changed");
+    return row;
   },
-  /** Extracts affected row counts from supported database response envelopes. */
+  /** Verifies a new immutable identity was inserted with its requested project and revision. */
+  insertedRecord: function (response, model, revision) {
+    const inserted = confirmedGeneratedInsertRow(response);
+    if (!inserted || inserted.code !== model.code || inserted.projectCode !== model.projectCode ||
+        inserted.functionalModule !== model.functionalModule || inserted[revision] !== model[revision] ||
+        (model.packageCode !== undefined && (inserted.packageCode !== model.packageCode || inserted.status !== model.status ||
+          inserted.targetServer !== model.targetServer || inserted.targetModule !== model.targetModule)))
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module record creation was not confirmed");
+    return model;
+  },
+  /** Counts original revision changes. A refused or unknown write cannot establish a change. */
   getAffectedCount: function (response) {
-    let result =
-      response && response.result !== undefined ? response.result : response;
-    if (!result) return 0;
-    if (typeof result.modifiedCount === "number") return result.modifiedCount;
-    if (typeof result.nModified === "number") return result.nModified;
-    if (typeof result.n === "number") return result.n;
-    if (result.result) return this.getAffectedCount(result.result);
-    return 0;
+    return generatedRevisionUpdateCount(response);
   },
-  /** Counts matched observations, including no-op writes with unchanged timestamps. */
+  /** A same-timestamp heartbeat can legitimately match once and change nothing. */
   getMatchedCount: function (response) {
-    let result =
-      response && response.result !== undefined ? response.result : response;
-    if (result && typeof result.matchedCount === "number")
-      return result.matchedCount;
-    if (result && result.result) return this.getMatchedCount(result.result);
-    return this.getAffectedCount(response);
+    const changed = this.getAffectedCount(response);
+    if (changed !== undefined) return changed;
+    const value = response?.result;
+    if (response?.code === "SUC_UPD_00000" && response.error === undefined &&
+        response.failed !== true && response.success !== false && response.acknowledged !== false &&
+        !Object.hasOwn(response, "data") && (response.errors === undefined || Array.isArray(response.errors) && !response.errors.length) &&
+        value?.acknowledged === true && value.matchedCount === 1 && value.modifiedCount === 0 &&
+        value.upsertedId == null && !value.upsertedCount && !value.error && !value.failed && value.success !== false &&
+        [response, value].every(item => !item.writeConcernError && [item.errors, item.writeErrors, item.writeConcernErrors]
+          .every(errors => errors === undefined || Array.isArray(errors) && !errors.length))) return 1;
+    throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module record change was not confirmed");
   },
   /** Creates the stable project-scoped functional registration key. */
   getCode: function (project, functionalModule) {
@@ -267,7 +268,12 @@ module.exports = {
     return this.normalizeActivationDataPackages(
       observed
         .filter((pack) => !configuredCodes.has(pack.code))
-        .concat(configured),
+        .concat(configured).map(pack => {
+          if (pack.targetServer || !pack.targetModule) return pack;
+          const agent = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultModuleRegistrationAgentService;
+          const target = typeof agent?.activationDataTargetServer === "function" && agent.activationDataTargetServer(pack);
+          return target ? { ...pack, targetServer: target } : pack;
+        }),
       functionalModule,
     );
   },
@@ -337,7 +343,7 @@ module.exports = {
       project,
       functionalModule,
       request,
-    ).catch(() => []);
+    );
     return records.reduce((map, record) => {
       let key = this.getActivationPackageKey(
         Object.assign({}, record, { code: record.packageCode }),
@@ -375,10 +381,14 @@ module.exports = {
       tenant: tenant,
       authData: authData,
       query: { code: receiptKey },
-      searchOptions: { pageSize: 1, pageNumber: 1 },
+      options: { skipItemCache: true },
+      searchOptions: { pageSize: 2, pageNumber: 1 },
     })
-      .then((response) => this.getItems(response)[0])
-      .catch(() => undefined);
+      .then(response => this.originalRecord(response, receiptKey, record.projectCode));
+    if (existing && (existing.packageCode !== pack.code || existing.functionalModule !== this.normalizeFunctionalModule(record.functionalModule) ||
+        existing.targetServer !== pack.targetServer || existing.targetModule !== pack.targetModule ||
+        (existing.revision !== undefined && (!Number.isSafeInteger(existing.revision) || existing.revision < 1))))
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module activation receipt scope changed");
     let model = {
       code: receiptKey,
       active: true,
@@ -409,14 +419,19 @@ module.exports = {
       return this.updateReceiptRecord({
         tenant: tenant,
         authData: authData,
-        query: { code: receiptKey },
+        query: { code: receiptKey, revision: existing.revision ?? { $exists: false } },
         model: model,
-      }).then(() => Object.assign({}, existing, model));
+      }).then(response => {
+        if (this.getAffectedCount(response) !== 1)
+          throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module activation receipt revision conflict");
+        return Object.assign({}, existing, model);
+      });
     return this.saveReceiptRecord({
       tenant: tenant,
       authData: authData,
       model: model,
-    }).then(() => model);
+      options: { insertOnly: true },
+    }).then(response => this.insertedRecord(response, model, "revision"));
   },
   /** Resolves current state for functional-module activation prerequisites. */
   getFunctionalDependencyStates: async function (record, request) {
@@ -747,13 +762,15 @@ module.exports = {
     request,
   ) {
     let tenant = this.getTenant(request);
-    let response = await this.getRecords({
-      tenant: tenant,
-      authData: this.getPersistenceAuthData(request && request.authData),
-      query: { code: String(project) + "::" + String(functionalModule) },
-      searchOptions: { pageSize: 1, pageNumber: 1 },
+    const code = String(project) + "::" + String(functionalModule);
+    const response = await this.getRecords({
+      tenant, authData: this.getPersistenceAuthData(request && request.authData),
+      query: { code }, options: { skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 },
     });
-    return this.getItems(response)[0];
+    const row = this.originalRecord(response, code, project);
+    if (row && this.normalizeFunctionalModule(row.functionalModule) !== this.normalizeFunctionalModule(functionalModule))
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module record identity changed");
+    return row;
   },
   /** Loads one durable functional-module record, including a deprecated identity during upgrade. */
   getRecord: async function (project, functionalModule, request) {
@@ -798,10 +815,10 @@ module.exports = {
           legacy.functionalModule === functionalModule)
       )
         continue;
-      await this.updateRecord({
+      const changed = await this.updateRecord({
         tenant: tenant,
         authData: authData,
-        query: { code: legacy.code },
+        query: { code: legacy.code, catalogueRevision: legacy.catalogueRevision ?? { $exists: false } },
         model: {
           functionalModule: this.normalizeFunctionalModule(functionalModule),
           registrationState: "DEREGISTERED",
@@ -813,6 +830,8 @@ module.exports = {
           updatedBy: "functional-identity-migrator",
         },
       });
+      if (this.getAffectedCount(changed) !== 1)
+        throw new CLASSES.NodicsError("ERR_BOF_00000", "Functional-module historical registration revision conflict");
       retired++;
     }
     return retired;
@@ -855,12 +874,10 @@ module.exports = {
         },
         observation,
       );
-      await this.saveRecord({
-        tenant: tenant,
-        authData: authData,
-        model: model,
+      const response = await this.saveRecord({
+        tenant, authData, model, options: { insertOnly: true },
       });
-      return model;
+      return this.insertedRecord(response, model, "catalogueRevision");
     }
     await this.retireDuplicateLegacyRecords(
       observation.projectCode,
@@ -1023,6 +1040,8 @@ module.exports = {
     let authData = this.getPersistenceAuthData(request && request.authData);
     let changed = 0;
     for (let project of projects) {
+      const completeEnvironment = observation.completeScope?.projectCode === project ?
+        observation.completeScope.environmentCode : undefined;
       let records = await this.getAllRecords({
         tenant: tenant,
         authData: authData,
@@ -1035,7 +1054,8 @@ module.exports = {
         let matching = activeLeases.filter(
           (lease) =>
             lease.projectCode === project &&
-            lease.functionalModuleIdentity === record.functionalModule,
+            lease.functionalModuleIdentity === record.functionalModule &&
+            (!completeEnvironment || lease.environment !== completeEnvironment || lease.expiresAt > observation.snapshotAt),
         );
         let observedServers = this.uniqueSorted(
           matching.map((lease) =>
@@ -1045,11 +1065,13 @@ module.exports = {
           ),
         );
         const partial = observation.completeSnapshot === false;
+        const priorOutsideScope = partial ? this.uniqueSorted(record.observedServers).filter(
+          server => !completeEnvironment || !server.startsWith(completeEnvironment + ":")) : [];
         if (partial) {
           const retiredServers = new Set((observation.removedLeases || [])
             .filter(lease => lease.projectCode === project && lease.functionalModuleIdentity === record.functionalModule)
             .map(lease => [lease.environment, lease.server, lease.node || 'default'].join(':')));
-          observedServers = this.uniqueSorted((record.observedServers || [])
+          observedServers = this.uniqueSorted(priorOutsideScope
             .filter(server => !retiredServers.has(server)).concat(observedServers));
         }
         let runtimeState = observedServers.length > 0 ? "ACTIVE" : "OFFLINE";
@@ -1058,8 +1080,9 @@ module.exports = {
             .map((lease) => lease.moduleName)
             .filter((name) => name && name !== record.functionalModule),
         );
-        // A local store cannot subtract a peer's technical membership.
-        if (partial) technicalModules = this.uniqueSorted((record.technicalModules || []).concat(technicalModules));
+        // Technical members have no separate scopes, so retain them when peer observations exist.
+        if (partial && (!completeEnvironment || priorOutsideScope.length))
+          technicalModules = this.uniqueSorted((record.technicalModules || []).concat(technicalModules));
         // Preserve last-known membership offline and for legacy leases without module names.
         if (!matching.some((lease) => lease.moduleName))
           technicalModules = record.technicalModules || [];
@@ -1165,6 +1188,10 @@ module.exports = {
       record.functionalModule,
       request,
     );
+    const verifiedReceipts = await activationReceiptProvenance.project(
+      receiptMap, this.getTenant(request), options?.evidenceCache || new Map(),
+      (pack, runId) => this.readActivationReceiptEvidence(pack, runId, request),
+    );
     let dependencyStates = await this.getFunctionalDependencyStates(
       record,
       request,
@@ -1172,7 +1199,7 @@ module.exports = {
     return { ...this.projectClientSafe(
       record,
       Object.assign({}, options, {
-        receiptMap: receiptMap,
+        receiptMap: verifiedReceipts,
         dependencyStates: dependencyStates,
       }),
     ), allowedActions: this.clientActions(request) };
@@ -1210,9 +1237,10 @@ module.exports = {
       query: { projectCode: project, registrationState: registrationState },
     });
     let items = [];
+    const evidenceCache = new Map();
     for (let item of records) {
       if (item.compositionOnly === true || this.isStructuralModuleGroup(item.functionalModule)) continue;
-      items.push(await this.projectClientSafeWithReceipts(item, {}, request));
+      items.push(await this.projectClientSafeWithReceipts(item, { evidenceCache }, request));
     }
     return { code: code, data: { project: project, items: items } };
   },
@@ -1729,18 +1757,17 @@ module.exports = {
             ),
           ),
         );
-        const importRunId =
-          result &&
-          result.data &&
-          result.data.importRun &&
-          result.data.importRun.runId;
+        // nImport executes a group as individual releases. Each result owns its run.
+        const executedRuns = new Map((result?.data?.result?.releases || []).map(item =>
+          [item.releaseCode, item.importRun?.runId],
+        ));
         await this.recordActivationDataCompletion(
           record,
           packs,
           releaseByCode,
           context,
           request,
-          importRunId,
+          executedRuns,
         );
       } catch (error) {
         if (error.activationDataReceiptsRecorded === true) throw error;
@@ -1772,7 +1799,7 @@ module.exports = {
    * @param {Object} releases Releases keyed by release code.
    * @param {Object} context Lifecycle context.
    * @param {Object} request Secured request.
-   * @param {string} importRunId Optional completed import run.
+   * @param {Map<string,string>} executedRuns Run identifiers returned for individual executed releases.
    * @returns {Promise<boolean>} True only when every required release is CURRENT.
    */
   recordActivationDataCompletion: async function (
@@ -1781,7 +1808,7 @@ module.exports = {
     releases,
     context,
     request,
-    importRunId,
+    executedRuns = new Map(),
   ) {
     const incomplete = [];
     await Promise.all(
@@ -1801,7 +1828,7 @@ module.exports = {
             message: current
               ? "Required activation data release is confirmed current."
               : "Required activation data release is not complete; activation remains disabled.",
-            importRunId,
+            importRunId: current ? executedRuns.get(pack.code) || release.lastRunId : undefined,
             releaseStatus: release.status || "MISSING",
           },
         );
@@ -1854,7 +1881,8 @@ module.exports = {
   /** Returns true when the activation-data package targets the current runtime. */
   isLocalActivationDataTarget: function (pack) {
     let targetServer = pack && pack.targetServer;
-    if (!targetServer) return true;
+    // An unresolved named receiver is not the BackOffice host. Legacy unqualified local packs retain their contract.
+    if (!targetServer) return !(pack && pack.targetModule);
     let currentServer =
       typeof NODICS !== "undefined" &&
       NODICS.getServerName &&
@@ -1905,19 +1933,58 @@ module.exports = {
       );
     return owner;
   },
-  /** Builds the target runtime nImport URL from an observed runtime endpoint. */
-  buildActivationDataReleaseUrl: function (owner, dataType, mode) {
-    let endpoint = new URL(owner.endpoint);
+  /** Reads nImport provenance at the recorded receiver under the original human's read permission. */
+  readActivationReceiptEvidence: async function (pack, runId, request) {
+    const dataType = pack.dataType;
+    if (!["init", "core", "sample"].includes(dataType) || !pack.targetServer || pack.targetDatabase ||
+        request?.authData?.principalType !== "human" || request.authData.tokenType !== "access") return undefined;
+    const path = runId ? "/run/history/" + encodeURIComponent(runId) : "/" + dataType;
+    if (this.isLocalActivationDataTarget(pack)) {
+      const routeName = runId ? "import_importrunhistory_getimportrun" : "import_datareleases_catalogue" + dataType;
+      const router = NODICS.getRouter?.(routeName, "import");
+      const admission = SERVICE.DefaultRequestHandlerPipelineService;
+      const security = SERVICE.DefaultBackofficeAdministrativeSecurityService;
+      if (!router || router.moduleName !== "import" || !router.active || router.secured !== true || router.method !== "get" ||
+          router.key !== (runId ? "/run/history/:runId" : path) || !security?.allowsRouteAction(request, router)) return undefined;
+      const category = admission?.getApiExposureCategory(router);
+      if (!category || !admission.isApiExposureEnabled(category, { requireAdmission: router.apiExposure?.requireAdmission === true })) return undefined;
+      const actor = { tenant: this.getTenant(request), authData: request.authData };
+      const response = runId
+        ? await SERVICE.DefaultImportRunHistoryService.getImportRun({ ...actor, runId })
+        : await SERVICE.DefaultDataReleaseService.getCatalogue({ ...actor, dataType });
+      return response?.code === "SUC_IMP_00000" ? response.data : undefined;
+    }
+    const headers = request.httpRequest?.headers || {};
+    const auth = Object.entries(headers).filter(([name]) => name.toLowerCase() === "authorization");
+    const enterprise = request.authData.entCode;
+    if (auth.length !== 1 || typeof auth[0][1] !== "string" || !/^Bearer [^\s]+$/i.test(auth[0][1]) ||
+        typeof enterprise !== "string" || !enterprise || (request.tenant && request.authData.tenant !== request.tenant) ||
+        (runId === "." || runId === "..")) return undefined;
+    const owner = await this.resolveActivationDataRuntimeOwner(pack);
+    const transport = SERVICE.DefaultModuleService;
+    const response = await transport.fetch(transport.buildExternalRequest({
+      uri: this.activationDataOwnerUrl(owner, path), methodName: "GET", secureTransport: { required: true },
+      header: { Authorization: auth[0][1], "x-enterprise-code": enterprise }, followRedirects: false, maxAttempts: 1,
+    }));
+    return response?.code === "SUC_IMP_00000" ? response.data : undefined;
+  },
+  /** Builds an exact nImport URL from the selected runtime’s verified HTTPS endpoint. */
+  activationDataOwnerUrl: function (owner, path) {
+    const endpoint = new URL(owner.httpsEndpoint || owner.endpoint);
+    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash)
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Activation requires a verified HTTPS owner");
     let pathParts = endpoint.pathname.split("/").filter(Boolean);
     let configured = CONFIG.get("servers") || {};
     let contextRoot =
       pathParts[0] ||
       (configured.options && configured.options.contextRoot) ||
       "nodics";
+    return endpoint.origin + "/" + contextRoot + "/import/v0" + path;
+  },
+  /** Resolves the governed operation on the selected nImport receiver. */
+  buildActivationDataReleaseUrl: function (owner, dataType, mode) {
     let suffix = mode === "preflight" ? "/validate" : "/install";
-    return (
-      endpoint.origin + "/" + contextRoot + "/import/v0/" + dataType + suffix
-    );
+    return this.activationDataOwnerUrl(owner, "/" + dataType + suffix);
   },
   /** Calls the target runtime nImport route with an internal service token. */
   runRemoteActivationDataReleaseOperation: async function (
@@ -1927,6 +1994,11 @@ module.exports = {
     request,
   ) {
     let owner = await this.resolveActivationDataRuntimeOwner(pack);
+    const { dataType, ...body } = releaseRequest;
+    const uri = this.buildActivationDataReleaseUrl(owner, dataType, mode);
+    const timeoutMs = CONFIG.get("backofficeFunctionalModuleActivationData")?.timeoutMs;
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)
+      throw new CLASSES.NodicsError("ERR_BOF_00000", "Activation timeout is invalid");
     let tenant = this.getTenant(request);
     if (
       SERVICE.DefaultInternalAuthenticationProviderService &&
@@ -1963,17 +2035,14 @@ module.exports = {
         "Module transport is unavailable for activation data",
       );
     }
-    const { dataType, ...body } = releaseRequest;
-    let uri = this.buildActivationDataReleaseUrl(owner, dataType, mode);
     let operationRequest = moduleService.buildExternalRequest({
-      uri: uri,
+      uri,
+      secureTransport: { required: true },
+      followRedirects: false,
       methodName: "POST",
       header: { Authorization: authorization },
       requestBody: body,
-      timeoutMs: Number(
-        (CONFIG.get("backofficeFunctionalModuleActivationData") || {})
-          .timeoutMs || 30000,
-      ),
+      timeoutMs,
       maxAttempts: 1,
       idempotencyKey:
         request &&

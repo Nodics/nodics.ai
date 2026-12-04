@@ -9,7 +9,15 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialDeliveryService @description Serves bounded public Editorial Online projections under trusted context. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialDeliveryService
+ * @description Serves bounded public Editorial Online projections under trusted context.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialDeliveryService through the service loader using the same artifact name.
+ */
+const { isAcknowledgedGeneratedFind } = require("../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
     /** Builds a generated-service request context for public delivery reads. */
     serviceRequest: function (request, additions) {
@@ -22,9 +30,11 @@ module.exports = {
     /** Resolves and validates trusted delivery scope. */
     context: function (request) {
         let input = request.delivery || {};
-        let settings = (CONFIG.get('editorial') || {}).delivery || {};
+        let settings = (CONFIG.get('editorial', request.tenant) || {}).delivery || {};
         if ([request.tenant, input.siteCode, input.localeCode, input.channel].some(value => typeof value !== 'string' || !value.trim() || value !== value.trim() || value.length > 256 || /[\u0000-\u001f\u007f]/.test(value))) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Trusted Editorial delivery context is required');
-        if (!(settings.supportedLocales || []).includes(input.localeCode) || !(settings.supportedChannels || []).includes(input.channel)) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial delivery context is unsupported');
+        if ((request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant) ||
+            !Array.isArray(settings.supportedLocales) || !settings.supportedLocales.includes(input.localeCode) ||
+            !Array.isArray(settings.supportedChannels) || !settings.supportedChannels.includes(input.channel)) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial delivery context is unsupported');
         return input;
     },
     /** Admits inert supported filters only; public callers cannot replace trusted scope or visibility predicates. */
@@ -50,29 +60,54 @@ module.exports = {
             { $or: [{ 'payload.publishUntil': null }, { 'payload.publishUntil': { $gt: now } }] }
         ] });
     },
-    /** Requires an acknowledged bounded owner read; failed reads never become an empty public catalogue. */
-    records: function (response, limit) {
-        if (!response || typeof response.code !== 'string' || !response.code.startsWith('SUC_') || response.success === false ||
-            response.acknowledged === false || response.error || response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
-            !Array.isArray(response.result) || response.result.length > limit || response.result.some(row => !row || !row.payload || typeof row.payload !== 'object' || Array.isArray(row.payload))) {
+    /** Rechecks trusted visibility and the bounded filters against the generated Online record before public delivery. */
+    visibleRecord: function (row, query, tenant) {
+        if (!row || typeof row.code !== 'string' || !row.code || !row.payload || typeof row.payload !== 'object' ||
+            Array.isArray(row.payload) || (row.tenant !== undefined && row.tenant !== tenant)) return false;
+        for (const [field, required] of Object.entries(query)) {
+            if (field === '$and') continue;
+            const value = field.startsWith('payload.') ? row.payload[field.slice(8)] : row[field];
+            if (field === 'payload.featuredMediaCode' ? value == null :
+                ['payload.taxonomyTermCodes', 'payload.authorCodes'].includes(field) && Array.isArray(value)
+                    ? !value.includes(required) : value !== required) return false;
+        }
+        const now = Date.now();
+        for (const field of ['embargoAt', 'publishFrom', 'publishUntil']) {
+            const value = row.payload[field];
+            if (value == null) continue;
+            const at = value instanceof Date ? value.getTime() : typeof value === 'string' ? Date.parse(value) : NaN;
+            if (!Number.isFinite(at) || (field === 'publishUntil' ? at <= now : at > now)) return false;
+        }
+        return true;
+    },
+    /** Accepts a confirmed bounded first page from the original Site and language; listings may have more results. */
+    records: function (response, limit, query, tenant) {
+        const rows = response?.result;
+        if (response?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(response) ||
+            !Array.isArray(rows) || rows.length > limit ||
+            [response.count, response.total, response.totalCount].some(total => total !== undefined &&
+                (!Number.isSafeInteger(total) || total < 0 || Math.min(limit, total) !== rows.length)) ||
+            rows.some(row => !this.visibleRecord(row, query, tenant)) || new Set(rows.map(row => row.code)).size !== rows.length) {
             throw new CLASSES.NodicsError('ERR_EDT_00008', 'Editorial delivery could not be confirmed');
         }
-        return response.result;
+        return rows;
     },
     /** Lists visible articles with a bounded result window. */
     list: async function (request) {
-        let context = this.context(request), settings = (CONFIG.get('editorial') || {}).delivery || {};
+        let context = this.context(request), settings = (CONFIG.get('editorial', request.tenant) || {}).delivery || {};
         const requested = context.limit === undefined ? settings.defaultLimit : Number(context.limit), maximum = settings.maximumLimit;
         if (!Number.isSafeInteger(requested) || requested < 1 || !Number.isSafeInteger(maximum) || maximum < 1) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial delivery limit must be a positive whole number');
         let limit = Math.min(requested, maximum);
-        let response = await SERVICE.DefaultEditorialOnlineArticleService.get(this.serviceRequest(request, { query: this.visibilityQuery(request, context.filters), searchOptions: { limit: limit, sort: { publishedAt: -1 } } }));
-        return { items: this.records(response, limit).map(item => item.payload), limit: limit };
+        const tenant = request.tenant, query = this.visibilityQuery(request, context.filters);
+        let response = await SERVICE.DefaultEditorialOnlineArticleService.get(this.serviceRequest(request, { query, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: limit, sort: { publishedAt: -1 } } }));
+        return { items: this.records(response, limit, query, tenant).map(item => item.payload), limit: limit };
     },
     /** Resolves one visible article by slug. */
     detail: async function (request) {
         let context = this.context(request);
-        let response = await SERVICE.DefaultEditorialOnlineArticleService.get(this.serviceRequest(request, { query: this.visibilityQuery(request, { slug: context.slug }), searchOptions: { limit: 2 } }));
-        const rows = this.records(response, 2);
+        const tenant = request.tenant, query = this.visibilityQuery(request, { slug: context.slug });
+        let response = await SERVICE.DefaultEditorialOnlineArticleService.get(this.serviceRequest(request, { query, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } }));
+        const rows = this.records(response, 2, query, tenant);
         if (rows.length > 1) throw new CLASSES.NodicsError('ERR_EDT_00008', 'Editorial article delivery is unverified or ambiguous');
         let item = rows[0];
         if (!item) throw new CLASSES.NodicsError('ERR_EDT_00003', 'Editorial article was not found');

@@ -201,7 +201,10 @@ records are authored here.
 
 `product.administrativeAuthoring` owns transport, labels, allowlists and bounds:
 100 total records, 262144 bytes and depth 12 by default. Later layers may narrow
-these values. Fields must exist in the effective schemas. Input is bounded before
+these values. The four fixed coupon graph shapes are defined by the
+Product catalogue command. Each optional `graphFields` selection narrows that
+shape and must exist in the effective schema. Capabilities, creation, readback
+and continuation use the same selection. Input is bounded before
 cloning and persistence. Scope, managed versions, actor audit, publication/listing
 proofs and digital bindings cannot be supplied. Nested metadata cannot carry
 these proofs or legacy relative `validityDays`. Duplicate codes, SKUs, locales,
@@ -283,8 +286,12 @@ catalogue publication or checkout acceptance.
 
 `product.marketplaceAuthoring.storeSource` uses moduleName store, the existing
 abstract connection and `targetAuthority: { publication: "OPERATIONAL" }`;
-remove the old runtimeRole field. Keep timeoutMs and allowInsecureLoopback explicit.
-The fixed placement API, runtime credentials and exact Store/business evidence
-remain required. `administrativeAuthoring.identityTarget` and
+preserve the bounded owner timeout. Product uses verified HTTPS for the fixed
+placement API with runtime credentials and exact Store/business evidence. `administrativeAuthoring.identityTarget` and
 `marketplaceAuthoring.bundlePublication.source` also use OPERATIONAL destinations.
+For administrative authoring, nService resolves the Operational Profile receiver from
+its registry or declared deployment ownership. Digital bundle publication pins its
+declared Operational owner before dispatch. Both use verified HTTPS. Each caller
+can override the connection for a deployment that supplies its own alias. The automatic bundle operation and its signed
+authority still require their independent existing admission.
 This does not change Product authoring's STAGED context or grant publication.

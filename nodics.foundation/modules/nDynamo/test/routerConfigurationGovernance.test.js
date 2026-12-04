@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/routerConfigurationGovernance.test
+ * @description Verifies that changes to router configuration pass through Dynamo’s governed update path.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.UTILS = {

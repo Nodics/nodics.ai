@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module editorial/test/editorialWithdrawalContract.test
+ * @description Checks exact native routing and lifecycle evidence before an article withdrawal.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
+
 /* @module editorial/test/editorialWithdrawalContract @description Protects exact Editorial withdrawal correlation and owner revision authority. @layer test @owner editorial */
 const assert = require('node:assert/strict');
 const { test, beforeEach } = require('node:test');
@@ -24,7 +32,7 @@ beforeEach(() => {
     global.SERVICE = {
         DefaultEditorialArticleService: {
             get: async input => { calls.push(['article', input]); return { code: 'SUC_FIND_00000', result: [{ ...article }] }; },
-            update: async input => { calls.push(['update', input]); article = { ...article, ...input.model }; return { code: 'SUC_UPD_00000', modified: 1 }; }
+            update: async input => { calls.push(['update', input]); article = { ...article, ...input.model }; return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; }
         },
         DefaultModelsUpdateInitializerService: { getAffectedCount: result => result.modified },
         DefaultPublicationLifecycleService: {
@@ -131,6 +139,14 @@ test('negative or ambiguous source envelopes cannot authorize withdrawal', async
     for (const response of [{ code: 'ERR_FIND_00001', result: [article] }, { code: 'SUC_FIND_00000', acknowledged: false, result: [article] },
         { code: 'SUC_FIND_00000', result: [article, article] }]) {
         SERVICE.DefaultEditorialArticleService.get = async () => response;
+        await assert.rejects(service.withdraw(request));
+    }
+    assert.equal(calls.length, 0);
+});
+
+test('withdrawal rejects a wrong-operation or ambiguous Staged read before nPublish', async () => {
+    for (const patch of [{ code: 'SUC_SAVE_00000' }, { failed: true }, { totalCount: 2 }, { data: [] }]) {
+        SERVICE.DefaultEditorialArticleService.get = async () => ({ code: 'SUC_FIND_00000', result: [article], ...patch });
         await assert.rejects(service.withdraw(request));
     }
     assert.equal(calls.length, 0);

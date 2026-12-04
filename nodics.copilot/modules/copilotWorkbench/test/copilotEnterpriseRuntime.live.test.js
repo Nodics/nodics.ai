@@ -11,10 +11,15 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotWorkbench/test/copilotEnterpriseRuntime
- * @description Exercises enterprise preparation, approval and execution through actual Profile HTTP authority and generated action persistence in an isolated test database.
- * @layer test @owner copilotWorkbench
- * @sideEffects Creates synthetic enterprises and pending invitations only in the owned fixture; does not activate employees or qualify notification delivery.
+/**
+ * @module copilotWorkbench/test/copilotEnterpriseRuntime
+ * @description Exercises enterprise preparation, approval and execution through actual Profile HTTP
+ *   authority and generated action persistence in an isolated test database.
+ * @layer test
+ * @owner copilotWorkbench
+ * @sideEffects Creates synthetic enterprises and pending invitations only in the owned fixture; does not
+ *   activate employees or qualify notification delivery.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -40,7 +45,7 @@ for (const scenario of ["normal", "response-loss", "natural-language"])
       let token;
       /** Sends one known owner API call without transport retries or credential output. */
       async function request(path, body, expected = 200) {
-        const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+        const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
           method: body === undefined ? "GET" : "POST",
           redirect: "error",
           signal: AbortSignal.timeout(120000),
@@ -68,6 +73,17 @@ for (const scenario of ["normal", "response-loss", "natural-language"])
         ).authToken;
         assert.ok(token);
       }
+      // Install the published responsibilities before the employee attempts an Enterprise plan.
+      token = await runtime.authenticateRegistrationAdministrator();
+      const catalogueResponse = await request("import/v0/init");
+      const catalogue = catalogueResponse.items || catalogueResponse.data || catalogueResponse;
+      const roleReleases = ["profile:enterpriseRoles", "cms:enterpriseRoles"];
+      const versions = Object.fromEntries(roleReleases.map(code => {
+        const release = catalogue.find(item => item.releaseCode === code);
+        assert.ok(release?.version, "The fixture must select the " + code + " owner release");
+        return [code, release.version];
+      }));
+      await request("import/v0/init/install", { releaseCodes: roleReleases, expectedReleases: versions });
       const input = {
         operation: "profile.enterprise.onboard",
         enterprise: {

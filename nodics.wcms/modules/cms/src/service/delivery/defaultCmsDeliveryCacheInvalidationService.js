@@ -16,6 +16,8 @@
  * @owner cms
  * @override Later modules may narrow invalidation by dependency graph while retaining tenant isolation and peer propagation.
  */
+const { defaults } = require('../../utils/cmsRuntimeSettings');
+
 module.exports = {
     /** Initializes the invalidation service lifecycle. */
     init: function () { return Promise.resolve(true); },
@@ -25,11 +27,11 @@ module.exports = {
     /** Invalidates the tenant-scoped CMS delivery router resource. */
     invalidate: function (request) {
         if (!SERVICE.DefaultCacheService || typeof SERVICE.DefaultCacheService.invalidateResource !== 'function') return Promise.resolve(true);
-        let delivery = (CONFIG.get('cms') || {}).delivery || {};
+        let delivery = (CONFIG.get('cms', request.tenant) || {}).delivery || {};
         let configured = Array.isArray(delivery.cacheResourceNames) ? delivery.cacheResourceNames : [];
         let resources = configured.filter(name => typeof name === 'string' &&
             /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(name));
-        if (resources.length === 0) resources = ['resolvePublicPage', 'resolveAuthenticatedPage'];
+        if (resources.length === 0) resources = defaults.delivery.cacheResourceNames;
         return Promise.all(Array.from(new Set(resources)).map(resourceName =>
             SERVICE.DefaultCacheService.invalidateResource({
                 tenant: request.tenant,

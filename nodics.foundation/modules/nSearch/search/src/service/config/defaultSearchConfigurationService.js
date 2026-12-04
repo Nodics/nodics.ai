@@ -10,15 +10,43 @@
  */
 
 const _ = require('lodash');
+// Only the checked, source-only maintenance reader can select the default deployment layer.
+const offlineDefaultScope = Symbol('offlineDefaultSearchScope');
+const { definitionChangeItems } = require('../../../../../nCommon/src/utils/utils');
 
 /**
  * @module nodics.foundation/modules/nSearch/search/src/service/config/defaultSearchConfigurationService
  * @description Implements nSearch default search configuration service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
+
+    /** Reads the physical naming choice from the selected environment package. */
+    getIndexNameNamespace: function () {
+        const environment = NODICS.getSelectedEnvironmentName?.();
+        if (!environment) return undefined;
+        const metadata = NODICS.getRawModule?.(environment)?.metaData;
+        const naming = metadata?.nodics?.searchIndexNaming;
+        if (naming === undefined) return undefined;
+        if (naming !== 'ENVIRONMENT_PREFIX' || metadata.name !== environment ||
+            !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(environment))
+            throw new Error('Invalid environment search index naming');
+        return environment.toLowerCase();
+    },
+
+    /** Derives a missing physical name. Explicit names and retirement bindings keep their original semantics. */
+    resolveAuthoredIndexName: function (definition, fallback, namespace) {
+        if (definition.indexName || !namespace || definition.retirement !== undefined)
+            return definition.indexName || fallback;
+        if (typeof fallback !== 'string' || !fallback)
+            throw new Error('Invalid search index base name');
+        const name = namespace + '_' + fallback.toLowerCase();
+        if (!/^[a-z0-9][a-z0-9._-]{0,199}$/.test(name))
+            throw new Error('Invalid derived search index name');
+        return name;
+    },
 
     /**
      * Resolves authored native Local index bindings without provider startup or persisted-index loading.
@@ -34,23 +62,27 @@ module.exports = {
         if (!files?.loadFiles || !files.loadSchemaFiles) fail();
         const definitions = files.loadFiles('/src/search/indexes.js', {});
         const schemas = files.loadSchemaFiles('/src/schemas/schemas.js', {});
+        const namespace = this.getIndexNameNamespace();
+        if (namespace && NODICS.getSelectedEnvironmentName() !== environment) fail();
         const bindings = [];
         for (const moduleName of Object.keys(NODICS.getModules())) {
-            const configuration = this.getSearchConfiguration(moduleName, tenant);
+            const configuration = this.getSearchConfiguration(moduleName, tenant, offlineDefaultScope);
             if (configuration.options?.enabled !== true) continue;
             const declared = {};
             for (const [schemaName, schema] of Object.entries(schemas[moduleName] || {})) {
                 if (schema.search?.enabled === true && (!schema.tenants || schema.tenants.includes(tenant))) {
                     const key = schema.search.typeName || schema.search.indexName || schemaName;
-                    declared[key] = _.merge({}, schema.search, { indexName: schema.search.indexName || schemaName,
-                        typeName: schema.search.typeName || schema.search.indexName || schemaName });
+                    declared[key] = _.merge({}, schema.search, {
+                        indexName: this.resolveAuthoredIndexName(schema.search, schemaName, namespace), typeName: key
+                    });
                 }
             }
             for (const [fileKey, source] of Object.entries(definitions[moduleName] || {})) {
                 const logicalName = source.typeName || fileKey;
                 if (typeof logicalName !== 'string' || !logicalName) fail();
-                declared[logicalName] = _.merge({}, declared[logicalName] || {}, source,
-                    { indexName: source.indexName || fileKey, typeName: source.typeName || fileKey });
+                declared[logicalName] = _.merge({}, declared[logicalName] || {}, source, {
+                    indexName: this.resolveAuthoredIndexName(source, fileKey, namespace), typeName: logicalName
+                });
             }
             for (const [logicalName, definition] of Object.entries(declared)) {
                 // Retirement belongs to a separate immutable lifecycle, never disposable Local reset.
@@ -77,6 +109,7 @@ module.exports = {
      * @param {*} options 
      */
     init: function (options) {
+        this.stoppingSearchEngines = false;
         if (SERVICE.DefaultRuntimeLifecycleService) {
             SERVICE.DefaultRuntimeLifecycleService.registerContributor('searchEngines', {
                 order: 270,
@@ -115,15 +148,8 @@ module.exports = {
 
      */
 
-    getSearchActiveModules: function () {
-        let modules = NODICS.getModules();
-        let dbModules = [];
-        _.each(modules, (value, moduleName) => {
-            if (CONFIG.get('search')[moduleName]) {
-                dbModules.push(moduleName);
-            }
-        });
-        return dbModules;
+    getSearchActiveModules: function (tenant) {
+        return this.configuredSearchModules(tenant);
     },
 
     /**
@@ -169,20 +195,21 @@ module.exports = {
         }
     },
     /** Resolves effective module/tenant provider options through the canonical layered configuration. */
-    getSearchConfiguration: function (moduleName, tenant) {
-        if (!moduleName && !NODICS.isModuleActive(moduleName)) {
+    getSearchConfiguration: function (moduleName, tenant, selection) {
+        const offlineDefault = selection === offlineDefaultScope && tenant === (CONFIG.get('defaultTenant') || 'default');
+        if (typeof moduleName !== 'string' || !moduleName || !NODICS.isModuleActive(moduleName)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid module name: ' + moduleName);
-        } else if (!tenant && !NODICS.getActiveTenants().includes(tenant)) {
+        } else if (typeof tenant !== 'string' || !tenant || (!offlineDefault && !NODICS.getActiveTenants().includes(tenant))) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid tenant name: ' + tenant);
         } else {
-            let defaultSearchConfig = CONFIG.get('search', tenant);
+            let defaultSearchConfig = CONFIG.get('search', offlineDefault ? undefined : tenant);
             let searchConfig = _.merge(_.merge({}, defaultSearchConfig.default), defaultSearchConfig[moduleName] || {});
             let connConfig = searchConfig[searchConfig.options.engine];
             if (connConfig) {
                 connConfig.options = _.merge(_.merge({}, searchConfig.options), connConfig.options);
                 return connConfig;
             } else {
-                throw new CLASSES.SearchError('Configuration is not valid for module: ' + moduleName + ', tenant: ' + tntCode);
+                throw new CLASSES.SearchError('Configuration is not valid for module: ' + moduleName + ', tenant: ' + tenant);
             }
         }
     },
@@ -210,7 +237,7 @@ module.exports = {
     },
 
     /** Returns configured active search modules without failing when framework globals are not available yet. */
-    configuredSearchModules: function () {
+    configuredSearchModules: function (tenant) {
         let modules = {};
         try {
             modules = NODICS && typeof NODICS.getModules === 'function' ? NODICS.getModules() || {} : {};
@@ -219,7 +246,7 @@ module.exports = {
         }
         let search = {};
         try {
-            search = CONFIG && typeof CONFIG.get === 'function' ? CONFIG.get('search') || {} : {};
+            search = CONFIG && typeof CONFIG.get === 'function' ? CONFIG.get('search', tenant) || {} : {};
         } catch (error) {
             search = {};
         }
@@ -235,7 +262,7 @@ module.exports = {
         const tenant = CONFIG.get('defaultTenant') || 'default';
         const search = CONFIG.get('search', tenant) || {};
         const defaultOptions = search.default?.options || {};
-        const modules = this.configuredSearchModules();
+        const modules = this.configuredSearchModules(tenant);
         const enabledModuleCodes = modules.filter(moduleName =>
             this.getSearchConfiguration(moduleName, tenant).options?.enabled === true);
         const defaultEnabled = defaultOptions.enabled === true;
@@ -304,15 +331,77 @@ module.exports = {
 
     /** Closes each unique initialized search provider connection during central runtime shutdown. */
     closeSearchEngines: async function () {
-        let connections = [];
-        Object.keys(this.searchEngines).forEach(moduleName => Object.keys(this.searchEngines[moduleName]).forEach(tenant => {
-            let engine = this.searchEngines[moduleName][tenant];
-            let connection = engine && typeof engine.getConnection === 'function' && engine.getConnection();
-            if (connection && !connections.includes(connection)) connections.push(connection);
-        }));
-        await Promise.all(connections.map(connection => typeof connection.close === 'function' ? connection.close() : true));
-        this.searchEngines = {};
+        this.stoppingSearchEngines = true;
+        await Promise.allSettled(this.openingSearchEngines?.values() || []);
+        const tasks = [...(this.releasingSearchEngines?.values() || []), ...Object.entries(this.searchEngines).flatMap(([moduleName, tenants]) =>
+            Object.keys(tenants).map(tenant => this.releaseSearchEngine(moduleName, tenant)))];
+        const results = await Promise.allSettled(tasks);
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
         return true;
+    },
+
+    /** Shares one in-flight startup for an exact module/tenant; recovery reuses an existing live registration. */
+    openTenantSearchEngine: function (moduleName, tenant, create) {
+        if (this.stoppingSearchEngines) return Promise.reject(new CLASSES.SearchError('ERR_SRCH_00003', 'Search is shutting down'));
+        const key = JSON.stringify([moduleName, tenant]);
+        this.openingSearchEngines ??= new Map();
+        if (this.openingSearchEngines.has(key)) return this.openingSearchEngines.get(key);
+        const opening = Promise.resolve().then(async () => {
+            const releasing = this.releasingSearchEngines?.get(key);
+            if (releasing) await releasing;
+            const existing = this.searchEngines[moduleName]?.[tenant];
+            if (existing?.isActive?.() === true) return true;
+            if (existing) await this.releaseSearchEngine(moduleName, tenant);
+            const engine = await create();
+            try {
+                if (this.stoppingSearchEngines) throw new CLASSES.SearchError('ERR_SRCH_00003', 'Search is shutting down');
+                if (engine?.isActive?.() !== true || !engine.getConnection?.())
+                    throw new CLASSES.SearchError('ERR_SRCH_00003', 'The selected Search provider has no active connection');
+                if (this.closingSearchConnections?.has(engine.getConnection()))
+                    throw new CLASSES.SearchError('ERR_SRCH_00003', 'The selected Search connection is closing');
+                this.addTenantSearchEngine(moduleName, tenant, engine);
+            } catch (error) {
+                await this.closeUnusedSearchConnection(engine);
+                throw error;
+            }
+            return true;
+        }).finally(() => this.openingSearchEngines.delete(key));
+        this.openingSearchEngines.set(key, opening);
+        return opening;
+    },
+
+    /** Closes a selected adapter connection only after its final registration releases it. */
+    closeUnusedSearchConnection: async function (engine) {
+        const connection = engine?.getConnection?.();
+        if (!connection || typeof connection.close !== 'function') return;
+        const heldElsewhere = Object.entries(this.searchEngines).some(([name, tenants]) =>
+            Object.entries(tenants).some(([tenant, held]) => held?.getConnection?.() === connection &&
+                !this.releasingSearchEngines?.has(JSON.stringify([name, tenant]))));
+        if (heldElsewhere) return;
+        this.closingSearchConnections ??= new WeakMap();
+        if (!this.closingSearchConnections.has(connection)) {
+            const closing = Promise.resolve().then(() => connection.close()).finally(() => this.closingSearchConnections.delete(connection));
+            this.closingSearchConnections.set(connection, closing);
+        }
+        await this.closingSearchConnections.get(connection);
+    },
+
+    /** Keeps the exact registration available until its close is confirmed, including after a provider failure. */
+    releaseSearchEngine: function (moduleName, tenant) {
+        const key = JSON.stringify([moduleName, tenant]);
+        this.releasingSearchEngines ??= new Map();
+        if (this.releasingSearchEngines.has(key)) return this.releasingSearchEngines.get(key);
+        const tenants = this.searchEngines[moduleName];
+        const engine = tenants?.[tenant];
+        if (!engine) return Promise.resolve(true);
+        const release = Promise.resolve().then(() => this.closeUnusedSearchConnection(engine)).then(() => {
+            if (tenants[tenant] === engine) delete tenants[tenant];
+            if (!Object.keys(tenants).length && this.searchEngines[moduleName] === tenants) delete this.searchEngines[moduleName];
+            return true;
+        }).finally(() => this.releasingSearchEngines.delete(key));
+        this.releasingSearchEngines.set(key, release);
+        return release;
     },
 
     /**
@@ -332,9 +421,9 @@ module.exports = {
      */
 
     addTenantSearchEngine: function (moduleName, tenant, searchEngine) {
-        if (!moduleName && !NODICS.isModuleActive(moduleName)) {
+        if (typeof moduleName !== 'string' || !moduleName || !NODICS.isModuleActive(moduleName)) {
             throw new Error('Invalid module name: ' + moduleName);
-        } else if (!tenant && !NODICS.getActiveTenants().includes(tenant)) {
+        } else if (typeof tenant !== 'string' || !tenant || !NODICS.getActiveTenants().includes(tenant)) {
             throw new Error('Invalid tenant name: ' + tenant);
         } else if (!this.searchEngines[moduleName]) {
             this.searchEngines[moduleName] = {};
@@ -356,11 +445,10 @@ module.exports = {
 
      */
 
-    removeTenantSearchEngine: function (moduleName, tenant) {
-        if (this.searchEngines[moduleName] && this.searchEngines[moduleName][tenant]) {
-            delete this.searchEngines[moduleName][tenant];
-        }
-        return true;
+    removeTenantSearchEngine: async function (moduleName, tenant) {
+        const opening = this.openingSearchEngines?.get(JSON.stringify([moduleName, tenant]));
+        if (opening) await Promise.allSettled([opening]);
+        return this.releaseSearchEngine(moduleName, tenant);
     },
 
     /**
@@ -378,9 +466,9 @@ module.exports = {
      */
 
     getTenantSearchEngine: function (moduleName, tenant) {
-        if (!moduleName && !NODICS.isModuleActive(moduleName)) {
+        if (typeof moduleName !== 'string' || !moduleName || !NODICS.isModuleActive(moduleName)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid module name: ' + moduleName);
-        } else if (!tenant && !NODICS.getActiveTenants().includes(tenant)) {
+        } else if (typeof tenant !== 'string' || !tenant || !NODICS.getActiveTenants().includes(tenant)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid tenant name: ' + tenant);
         } else {
             let searchEngine = this.searchEngines[moduleName] || this.searchEngines.default;
@@ -405,9 +493,9 @@ module.exports = {
      */
 
     addTenantRawSearchSchema: function (moduleName, tenant, definition) {
-        if (!moduleName && !NODICS.isModuleActive(moduleName)) {
+        if (typeof moduleName !== 'string' || !moduleName || !NODICS.isModuleActive(moduleName)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid module name: ' + moduleName);
-        } else if (!tenant && !NODICS.getActiveTenants().includes(tenant)) {
+        } else if (typeof tenant !== 'string' || !tenant || !NODICS.getActiveTenants().includes(tenant)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid tenant name: ' + tenant);
         } else {
             if (!this.searchSchema[moduleName]) {
@@ -453,9 +541,9 @@ module.exports = {
      */
 
     getRawSearchSchema: function (moduleName, tenant) {
-        if (!moduleName && !NODICS.isModuleActive(moduleName)) {
+        if (typeof moduleName !== 'string' || !moduleName || !NODICS.isModuleActive(moduleName)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid module name: ' + moduleName);
-        } else if (!tenant && !NODICS.getActiveTenants().includes(tenant)) {
+        } else if (typeof tenant !== 'string' || !tenant || !NODICS.getActiveTenants().includes(tenant)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid tenant name: ' + tenant);
         } else if (this.searchSchema[moduleName] && this.searchSchema[moduleName][tenant]) {
             return this.searchSchema[moduleName][tenant];
@@ -481,9 +569,9 @@ module.exports = {
      */
 
     getTenantRawSearchSchema: function (moduleName, tenant, typeName) {
-        if (!moduleName && !NODICS.isModuleActive(moduleName)) {
+        if (typeof moduleName !== 'string' || !moduleName || !NODICS.isModuleActive(moduleName)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid module name: ' + moduleName);
-        } else if (!tenant && !NODICS.getActiveTenants().includes(tenant)) {
+        } else if (typeof tenant !== 'string' || !tenant || !NODICS.getActiveTenants().includes(tenant)) {
             throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid tenant name: ' + tenant);
         } else if (this.searchSchema[moduleName] && this.searchSchema[moduleName][tenant]) {
             return this.searchSchema[moduleName][tenant][typeName];
@@ -561,7 +649,7 @@ module.exports = {
      */
 
     refreshSearchInterceptors: function (indexes) {
-        if (this.validators[tenant] && !UTILS.isBlank(this.validators[tenant]) && indexes && indexes.length > 0) {
+        if (this.interceptors && !UTILS.isBlank(this.interceptors) && Array.isArray(indexes) && indexes.length > 0) {
             indexes.forEach(indexName => {
                 if (!indexName || indexName === 'default') {
                     let tmpInterceptors = {};
@@ -569,7 +657,7 @@ module.exports = {
                         tmpInterceptors[indexName] = SERVICE.DefaultInterceptorConfigurationService.prepareItemInterceptors(indexName, ENUMS.InterceptorType.search.key);
                     });
                     this.interceptors = tmpInterceptors;
-                } else if (this.interceptors[indexName]) {
+                } else if (Object.hasOwn(this.interceptors, indexName)) {
                     this.interceptors[indexName] = SERVICE.DefaultInterceptorConfigurationService.prepareItemInterceptors(indexName, ENUMS.InterceptorType.search.key);
                 }
             });
@@ -592,11 +680,13 @@ module.exports = {
 
     handleSearchInterceptorUpdated: function (request, callback) {
         try {
-            this.refreshSearchInterceptors(request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const indexes = definitionChangeItems(request, 'searchInterceptorUpdated', { interceptor: true });
+            this.refreshSearchInterceptors(indexes);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 
     /**
@@ -683,10 +773,12 @@ module.exports = {
 
     handleSearchValidatorUpdated: function (request, callback) {
         try {
-            this.refreshSearchValidators(request.tenant, request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const indexes = definitionChangeItems(request, 'searchValidatorUpdated', { interceptor: false });
+            this.refreshSearchValidators(request.tenant, indexes);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 };

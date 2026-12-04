@@ -17,7 +17,7 @@ const _ = require('lodash');
  * definitions. It merges default schema contracts, resolves `super` inheritance,
  * and supports runtime schema additions without breaking module ownership.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this service to customize schema
  * inheritance and runtime merge rules, but must preserve module-scoped final
  * schema output for generated models, APIs, and validators.
@@ -86,9 +86,7 @@ module.exports = {
                         }
                         let moduleObject = modules[key];
                         if (!moduleObject) {
-                            _self.LOG.error('Module name : ' + key + ' is not valid. Please define a valide module name in schema');
-                            _self.LOG.error('Please package.json file in module: ' + key + ', may be value is name property not valid');
-                            process.exit(CONFIG.get('errorExitCode'));
+                            throw new Error('Active schema owner is missing from the module registry: ' + key);
                         }
                         moduleObject.rawSchema = _self.resolveModuleSchemaDependancy({
                             moduleName: key,
@@ -117,7 +115,7 @@ module.exports = {
      */
     applyNamedSchemaPolicies: function (moduleName, rawSchema) {
         let registry = CONFIG.get('schemaPolicies') || {};
-        let modulePolicies = registry[moduleName] || {};
+        let modulePolicies = Object.hasOwn(registry, moduleName) ? registry[moduleName] : undefined;
         Object.keys(rawSchema || {}).forEach(schemaName => {
             let schema = rawSchema[schemaName];
             let names = schema && schema.schemaPolicies;
@@ -125,8 +123,9 @@ module.exports = {
             names = Array.isArray(names) ? names : [names];
             let materialized = {};
             names.forEach(policyName => {
-                let policy = modulePolicies[policyName];
-                if (!policy) {
+                let policy = typeof policyName === 'string' && modulePolicies && Object.hasOwn(modulePolicies, policyName)
+                    ? modulePolicies[policyName] : undefined;
+                if (!_.isPlainObject(policy)) {
                     throw new CLASSES.NodicsError('ERR_DBS_00003',
                         'Unknown schema policy: ' + moduleName + '.' + policyName);
                 }
@@ -169,62 +168,87 @@ module.exports = {
      * @sideEffects Updates raw schema registry and the owning module raw schema.
      * @throws {CLASSES.NodicsError} When `super` points to an unknown schema.
      */
-    buildRuntimeSchema: function (runtimeSchema) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                let schema = {};
-                schema[runtimeSchema.moduleName] = {};
-                schema[runtimeSchema.moduleName][runtimeSchema.code] = runtimeSchema;
-                schema[runtimeSchema.moduleName] = _self.applyNamedSchemaPolicies(
-                    runtimeSchema.moduleName, schema[runtimeSchema.moduleName]);
-                runtimeSchema = schema[runtimeSchema.moduleName][runtimeSchema.code];
-                if (!_self.isLocalActiveSchemaModule(runtimeSchema.moduleName)) {
-                    throw new CLASSES.NodicsError('ERR_DBS_00004',
-                        'Runtime schema module is not active in this runtime: ' + runtimeSchema.moduleName);
-                }
-                SERVICE.DefaultDatabaseConfigurationService.setRawSchema(SERVICE.DefaultFilesLoaderService.mergeRuntimeSchemaFiles(
-                    SERVICE.DefaultDatabaseConfigurationService.getRawSchema(), schema
-                ));
-                if (runtimeSchema.moduleName === 'default') {
-                    _.each(NODICS.getModules(), (moduleObject, moduleName) => {
-                        if (_self.isLocalActiveSchemaModule(moduleName) && moduleObject.rawSchema) {
-                            moduleObject.rawSchema = _.merge(moduleObject.rawSchema, schema);
-                        }
-                    });
-                } else {
-                    let finalSchema = runtimeSchema;
-                    let moduleObject = NODICS.getModule(runtimeSchema.moduleName);
-                    let moduleRawSchema = moduleObject && moduleObject.rawSchema;
-                    if (!moduleRawSchema) {
-                        throw new CLASSES.NodicsError('ERR_DBS_00004',
-                            'Runtime schema module schemas are not available locally: ' + runtimeSchema.moduleName);
-                    }
-                    if (runtimeSchema.super) {
-                        if (!moduleRawSchema[runtimeSchema.super]) {
-                            reject(new CLASSES.NodicsError('ERR_DBS_00000', 'Invalid super schema definition, could not found in current module'));
-                        } else {
-                            finalSchema = _.merge(_.merge({}, moduleRawSchema[runtimeSchema.super]), runtimeSchema);
-                        }
-                    }
-                    finalSchema = _self.applyVersioningConfiguration({
-                        moduleName: runtimeSchema.moduleName,
-                        schemaName: runtimeSchema.code,
-                        schema: finalSchema,
-                        versionedSchema: moduleRawSchema.versioned
-                    });
-                    _self.validateTransactionConfiguration({
-                        moduleName: runtimeSchema.moduleName,
-                        schemaName: runtimeSchema.code,
-                        schema: finalSchema
-                    });
-                    moduleRawSchema[runtimeSchema.code] = _.merge(moduleRawSchema[runtimeSchema.code] || {}, finalSchema);
-                }
-                resolve(true);
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, null, 'ERR_DBS_00000'));
+    buildRuntimeSchema: async function (runtimeSchema) {
+        this.applyRuntimeSchema(runtimeSchema);
+        return true;
+    },
+
+    /** Compute the validated source registry and effective owner/descendant changes without publishing them. */
+    planRuntimeSchema: function (runtimeSchema) {
+        const { moduleName, code } = runtimeSchema;
+        if (!this.isLocalActiveSchemaModule(moduleName)) {
+            throw new CLASSES.NodicsError('ERR_DBS_00004',
+                'Runtime schema module is not active in this runtime: ' + moduleName);
+        }
+        const modules = NODICS.getModules();
+        const owners = moduleName === 'default'
+            ? Object.entries(modules).filter(([name, entry]) => this.isLocalActiveSchemaModule(name) && entry.rawSchema)
+            : [[moduleName, modules[moduleName]]];
+        if (moduleName !== 'default' && !owners[0][1]?.rawSchema) {
+            throw new CLASSES.NodicsError('ERR_DBS_00004',
+                'Runtime schema module schemas are not available locally: ' + moduleName);
+        }
+
+        const configuration = SERVICE.DefaultDatabaseConfigurationService;
+        const current = configuration.getRawSchema();
+        const candidate = { ...current, [moduleName]: { ...current[moduleName] } };
+        const loader = SERVICE.DefaultFilesLoaderService;
+        let merged = candidate;
+        if (runtimeSchema.active === false) {
+            // Cold startup reads the module definitions and omits inactive persisted rows.
+            const authored = loader.loadSchemaFiles('/src/schemas/schemas.js', null);
+            if (Object.hasOwn(authored[moduleName] || {}, code)) {
+                candidate[moduleName][code] = authored[moduleName][code];
+            } else {
+                delete candidate[moduleName][code];
             }
-        });
+        } else {
+            merged = loader.mergeRuntimeSchemaFiles(candidate,
+                { [moduleName]: { [code]: _.cloneDeep(runtimeSchema) } });
+        }
+        const changes = [];
+        for (const [owner, entry] of owners) {
+            const declarations = _.merge({}, merged.default, merged[owner]);
+            const compiled = this.resolveModuleSchemaDependancy({
+                moduleName: owner, rawSchema: this.applyNamedSchemaPolicies(owner, declarations)
+            });
+            const candidates = new Set([code, ...Object.keys(compiled), ...Object.keys(entry.rawSchema)]);
+            for (const name of candidates) {
+                const model = compiled[name];
+                const previous = entry.rawSchema[name];
+                if (name === code || model?.parents?.includes(code) || previous?.parents?.includes(code) ||
+                    (code === 'versioned' && (model?.isVersionedEnabled || previous?.isVersionedEnabled))) {
+                    changes.push({ owner, entry, name, model });
+                }
+            }
+        }
+        return { merged, changes };
+    },
+
+    /** Applies one governed overlay and returns the concrete schemas whose generated models must be reconciled. */
+    applyRuntimeSchema: function (runtimeSchema) {
+        try {
+            const { merged, changes } = this.planRuntimeSchema(runtimeSchema);
+            // Finish validation for every affected owner before changing either registry.
+            SERVICE.DefaultDatabaseConfigurationService.setRawSchema(merged);
+            for (const { entry, name, model } of changes) {
+                const existing = entry.rawSchema[name];
+                if (!model) {
+                    delete entry.rawSchema[name];
+                } else if (existing) {
+                    // Installed model wrappers retain this object and its per-tenant provider options.
+                    for (const key of Object.keys(existing)) {
+                        if (key !== 'schemaOptions' && !Object.hasOwn(model, key)) delete existing[key];
+                    }
+                    Object.assign(existing, model);
+                } else {
+                    entry.rawSchema[name] = model;
+                }
+            }
+            return changes.map(({ owner, name }) => ({ moduleName: owner, schemaName: name }));
+        } catch (error) {
+            throw new CLASSES.NodicsError(error, null, 'ERR_DBS_00000');
+        }
     },
 
     /**
@@ -355,6 +379,11 @@ module.exports = {
     resolveSchemaDependancy: function (options) {
         let _self = this;
         if (options.schema.super) {
+            const ancestors = options.ancestors || new Set();
+            if (ancestors.has(options.schemaName)) {
+                throw new CLASSES.NodicsError('ERR_DBS_00000', 'Circular schema inheritance at: ' + options.schemaName);
+            }
+            ancestors.add(options.schemaName);
             let superSchemaName = options.schema.super;
             let superSchema = options.rawSchema[superSchemaName];
             if (superSchema) {
@@ -366,6 +395,7 @@ module.exports = {
                     finalSchema = _self.resolveSchemaDependancy({
                         mergedSchema: options.mergedSchema,
                         rawSchema: options.rawSchema,
+                        ancestors: ancestors,
                         schemaName: superSchemaName,
                         schema: superSchema
                     });

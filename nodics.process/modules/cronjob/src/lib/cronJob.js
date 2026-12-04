@@ -10,11 +10,12 @@
  */
 
 const CronJob = require('cron').CronJob;
+const { scheduleTime } = require('../utils/utils');
 
 /**
  * @module cronjob/lib/CronJob
  * @description Runtime wrapper around the `cron` package that controls one tenant-scoped scheduled job and its lifecycle pipelines.
- * @layer lib
+ * @layer module
  * @owner cronjob
  * @override Project modules may replace this wrapper only when scheduler lifecycle semantics are intentionally changed.
  */
@@ -28,6 +29,7 @@ module.exports = function (definition, trigger, context, timeZone) {
     let _active = false;
     let _running = false;
     let _paused = false;
+    let startGeneration = 0;
     let _authToken = '';
     let _jobPool;
     const _self = this;
@@ -125,7 +127,7 @@ module.exports = function (definition, trigger, context, timeZone) {
             /** Admits one natural tick on the pooled wrapper; busy executions are skipped without replay. */
             onTick: function () {
                 if (!_active || _paused) return;
-                if (_definition.end && new Date(_definition.end) < new Date()) { _self.stopJob(true); return; }
+                if (!(scheduleTime(_definition.end, Infinity) >= Date.now())) { _self.stopJob(true); return; }
                 if (_running) {
                     SERVICE.DefaultCronJobRuntimeService.persistRuntimeState(_self, { lastSkippedAt: new Date() })
                         .catch(() => _self.LOG.error('Failed recording skipped Cron tick'));
@@ -153,6 +155,10 @@ module.exports = function (definition, trigger, context, timeZone) {
 
     this.startJob = function (disablePipeline) {
         let _self = this;
+        if (SERVICE.DefaultCronJobService?.acceptingWork === false) {
+            if (disablePipeline) return;
+            return Promise.reject(new CLASSES.NodicsError('ERR_JOB_00000', 'Cronjob runtime is draining'));
+        }
         if (disablePipeline) {
             if (!_active) {
                 _active = true;
@@ -164,15 +170,20 @@ module.exports = function (definition, trigger, context, timeZone) {
                 if (!_active) {
                     _active = true;
                     _paused = false;
+                    const generation = ++startGeneration;
                     SERVICE.DefaultPipelineService.start('defaultCronJobStartHandlerPipeline', {
                         tenant: _definition.tenant,
                         job: _self,
                         definition: _definition
                     }, {}).then(success => {
+                        if (generation !== startGeneration || !_active || SERVICE.DefaultCronJobService?.acceptingWork === false) {
+                            resolve('Job: ' + _definition.code + ' start was cancelled');
+                            return;
+                        }
                         _cronJob.start();
                         resolve('Job: ' + _definition.code + ' started successfully');
                     }).catch(error => {
-                        _active = false;
+                        if (generation === startGeneration) _active = false;
                         reject(new CLASSES.CronJobError(error, 'Job: ' + _definition.code + ' has issue while starting'));
                     });
                 } else {
@@ -183,6 +194,7 @@ module.exports = function (definition, trigger, context, timeZone) {
     };
 
     this.stopJob = function (disablePipeline) {
+        ++startGeneration;
         let _self = this;
         if (disablePipeline) {
             if (_active) {

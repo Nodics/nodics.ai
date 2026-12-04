@@ -21,7 +21,6 @@
  */
 
 let assert = require('assert');
-const flatted = require('flatted');
 const defaultLogger = require('../../../nConfig/src/service/DefaultLoggerService');
 
 /**
@@ -30,7 +29,7 @@ const defaultLogger = require('../../../nConfig/src/service/DefaultLoggerService
  * generated APIs, imports, processors, and interceptors. It preserves response code,
  * status code, metadata, nested causes, validation errors, trace id, contexts, and
  * safe JSON serialization.
- * @layer lib
+ * @layer module
  * @owner nCommon
  * @override Project modules should enrich this error with context rather than replace it.
  * If replacement is required, preserve `toJson`, `ensure`, `enrich`, `contexts`, `causes`,
@@ -55,6 +54,7 @@ module.exports = class NodicsError extends Error {
      * @throws Assertion error when a code or message cannot be resolved.
      */
     constructor(error, message, defaultCode = CONFIG.get('defaultErrorCodes').NodicsError) {
+        const nativeCause = error instanceof Error ? error.cause : undefined;
         if (error instanceof Error && (!error.code || !String(error.code).startsWith('ERR_'))) {
             error = UTILS.extractFromError(error, message, defaultCode);
         } else if ((typeof error === 'string' || error instanceof String) && error.startsWith('ERR_')) {
@@ -84,7 +84,7 @@ module.exports = class NodicsError extends Error {
         assert.ok(error);
         assert.ok(error.code);
         assert.ok(error.message);
-        super(error.message);
+        super(error.message, nativeCause === undefined ? undefined : { cause: nativeCause });
         super.name = error.name || 'NodicsError';
         this.defaultCode = defaultCode;
         this.code = error.code;
@@ -194,6 +194,7 @@ module.exports = class NodicsError extends Error {
      * @returns {Object} JSON-safe error payload.
      */
     toJson(returnStack, visited) {
+        const includeStack = returnStack === true || CONFIG.get('returnErrorStack') === true;
         visited = visited || new WeakSet();
         if (visited.has(this)) {
             return this.constructor.redactPublicJson({
@@ -216,18 +217,18 @@ module.exports = class NodicsError extends Error {
             errorJson.traceId = this.traceId;
         }
         if (this.metadata && !UTILS.isBlank(this.metadata)) {
-            errorJson.metadata = this.constructor.toSafeJson(this.metadata);
+            errorJson.metadata = this.constructor.toSafeJson(this.metadata, includeStack);
         }
         if (this.contexts && this.contexts.length > 0) {
-            errorJson.contexts = this.contexts.map(context => this.constructor.toSafeJson(context));
+            errorJson.contexts = this.contexts.map(context => this.constructor.toSafeJson(context, includeStack));
         }
         if (this.causes && this.causes.length > 0) {
-            errorJson.causes = this.causes.map(error => this.constructor.serializeNestedError(error, returnStack, visited));
+            errorJson.causes = this.causes.map(error => this.constructor.serializeNestedError(error, includeStack, visited));
         }
         if (this.errors && this.errors.length > 0) {
-            errorJson.errors = this.errors.map(error => this.constructor.serializeNestedError(error, returnStack, visited));
+            errorJson.errors = this.errors.map(error => this.constructor.serializeNestedError(error, includeStack, visited));
         }
-        if (this.stack && (returnStack || CONFIG.get('returnErrorStack'))) errorJson.stack = this.stack;
+        if (this.stack && includeStack) errorJson.stack = this.stack;
         return this.constructor.redactPublicJson(errorJson);
     }
 
@@ -258,24 +259,27 @@ module.exports = class NodicsError extends Error {
         if (error.toJson) {
             return error.toJson(returnStack, visited);
         }
-        return this.toSafeJson(error);
+        return this.toSafeJson(error, returnStack);
     }
 
     /**
      * Converts any value to a JSON-safe representation.
      *
      * @param {*} value Value to serialize.
+     * @param {boolean} [includeStack] Whether diagnostic stack fields may be returned.
      * @returns {*} JSON-safe value.
      */
-    static toSafeJson(value) {
+    static toSafeJson(value, includeStack = false) {
         try {
             let visited = new WeakSet();
             return this.redactPublicJson(JSON.parse(JSON.stringify(value, (key, item) => {
+                if (key === 'stack' && includeStack !== true) return undefined;
+                if (typeof item === 'bigint') return item.toString();
                 if (item instanceof Error) {
                     return {
                         name: item.name,
                         message: item.message,
-                        stack: item.stack
+                        ...(includeStack === true ? { stack: item.stack } : {})
                     };
                 }
                 if (item && typeof item === 'object') {
@@ -290,14 +294,7 @@ module.exports = class NodicsError extends Error {
                 return item;
             })));
         } catch (error) {
-            try {
-                return this.redactPublicJson(flatted.toJSON(value));
-            } catch (flattedError) {
-                return this.redactPublicJson({
-                    name: value && value.name,
-                    message: value && value.message ? value.message : String(value)
-                });
-            }
+            return this.redactPublicJson({ name: 'Error', message: 'Unserializable diagnostic value' });
         }
     }
 

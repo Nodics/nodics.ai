@@ -9,5 +9,11 @@
 
  */
 
-/** @module bankTransferPayment/config/postscripts @layer config @owner bankTransferPayment */
+/**
+ * @module bankTransferPayment/config/postscripts
+ * @description Reserves the extension point for bankTransferPayment post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner bankTransferPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

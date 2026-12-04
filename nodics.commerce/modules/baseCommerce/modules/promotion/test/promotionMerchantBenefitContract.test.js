@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module promotion/test/promotionMerchantBenefitContract @description Authored exact amount, priced-owner binding and unsupported benefit fixtures; behavioral execution is deferred. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionMerchantBenefitContract
+ * @description Authored exact amount, priced-owner binding and unsupported benefit fixtures; behavioral
+ *   execution is deferred.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const benefit = require("../src/service/defaultPromotionMerchantBenefitService");

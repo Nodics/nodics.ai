@@ -46,8 +46,10 @@ dependencyRoots })`. This opt-in read-only repository assertion uses canonical
 package discovery, nImport source/metadata/checksum and prerequisite validation,
 and documentation content-pack validation. It excludes test fixtures and rejects
 non-v001 shipping roots, retained-root snapshots and unselected payloads remaining
-inside v001. Init, Core and Sample sections preserve their semantic release versions;
-changed installed content or prerequisite pins require an explicit newer version.
+inside v001. Before the first production release, the latest reviewed payload
+for a dataset ships as `0.0.0`. Independent scopes remain separately selectable.
+Retain exact prerequisites, installed receipts and signed plans until their
+owners approve and verify a coordinated replacement.
 Dependency roots resolve exact prerequisites, not additional selected baseline scopes.
 Customer adoption tests call this owner instead of copying traversal logic.
 This method is not called by normal manifest generation, release discovery,
@@ -136,3 +138,8 @@ and separately verify missing refresh sessions in an approved isolated namespace
 The existing `projectLocalRuntimeCredentialService.test.js` covers selective
 preservation, unsafe/missing inputs and actual JWT signature rejection using only
 temporary fixture files. Source proof is not browser session acceptance.
+
+## Acceptance-only project inputs
+
+See [generic testing input boundary](tooling-governance-contracts.md#acceptance-only-project-inputs).
+It preserves existing command APIs and isolates scenario/evidence data from startup properties.

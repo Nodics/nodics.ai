@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module copilotKnowledge/test/copilotPublishedKnowledge @description Proves owner publication, exact pins, bounds and current retrieval denial without private source reads. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotPublishedKnowledge
+ * @description Proves owner publication, exact pins, bounds and current retrieval denial without private
+ *   source reads.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const provider=require('../src/service/defaultCopilotPublishedKnowledgeSourceProviderService');
 const repository=require('../src/service/defaultCopilotRepositoryKnowledgeSourceProviderService');
@@ -31,7 +38,7 @@ function fixture(t){
 }
 test('published provider uses CMS Online owner and extracts only authored copy',async t=>{
  const f=fixture(t),files=await f.service.read(f.normalized);assert.equal(files.length,1);assert.match(files[0].content,/eligible item/);assert.doesNotMatch(files[0].content,/ignored/);
- assert.equal(f.calls[0].moduleName,'cms');assert.equal(f.calls[0].connectionName,'cmsOnline');assert.deepEqual(f.calls[0].targetAuthority,{publication:'ONLINE'});assert.equal(f.calls[0].local,false);assert.ok(f.calls[0].apiName.startsWith('/delivery/knowledge?'));
+ assert.equal(f.calls[0].moduleName,'cms');assert.equal(f.calls[0].connectionName,undefined);assert.deepEqual(f.calls[0].targetAuthority,{publication:'ONLINE'});assert.equal(f.calls[0].local,false);assert.equal(f.calls[0].apiName,'/delivery/knowledge');assert.deepEqual(Object.fromEntries(f.calls[0].params),{site:'guide-site',path:'/guides/customer',locale:'en',channel:'web'});assert.deepEqual(f.calls[0].secureTransport,{required:true});assert.equal(f.calls[0].followRedirects,false);
 });
 test('registry binds exact public route digests into policy and refuses foreign or wildcard scope',t=>{
  const f=fixture(t);for(const change of [{public:false},{module:'profile'},{tenantScopes:['*']},{paths:['**/*']},{publishedContent:{...f.source.publishedContent,origin:'https://bad.invalid'}},{publishedContent:{...f.source.publishedContent,digests:{'guides/customer':'x'}}}])assert.throws(()=>registry.normalize({...f.source,...change},defaults.sourceRegistry,policy));
@@ -64,9 +71,15 @@ test('public proof is readable during startup before an internal token exists',a
 
 test('published owner alias uses the prepared routing pool without a runtime-registry snapshot',async t=>{
  const f=fixture(t);const transport=require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
- SERVICE.DefaultModulesConfigurationService={isAvailableModuleConfig:name=>name==='cmsOnline'};
+ global.CONFIG={get:()=>({knowledge:{...defaults,publishedContent:{connectionName:'partnerOnline'}}})};
+ SERVICE.DefaultModulesConfigurationService={isAvailableModuleConfig:name=>name==='partnerOnline'};
  SERVICE.DefaultModuleService.invokeModule=async input=>{assert.equal(transport.isModuleEndpointAvailable(input),true);assert.equal(transport.isModuleEndpointAvailable({...input,connectionName:'cms'}),false);return f.result};
  assert.equal((await f.service.read(f.normalized)).length,1);
- global.CONFIG={get:()=>({knowledge:{...defaults,publishedContent:{connectionName:'https://foreign.invalid'}}})};
- await assert.rejects(f.service.read(f.normalized),/CONNECTION_REQUIRED/);
+ const sent=f.calls.length;
+ for(const connectionName of [null,'',' ','default','options','https://foreign.invalid']){
+  global.CONFIG={get:()=>({knowledge:{...defaults,publishedContent:{connectionName}}})};
+  SERVICE.DefaultModuleService.invokeModule=async()=>{f.calls.push('unexpected');return f.result};
+  await assert.rejects(f.service.read(f.normalized),/CONNECTION_REQUIRED/);
+ }
+ assert.equal(f.calls.length,sent);
 });

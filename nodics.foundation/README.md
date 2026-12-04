@@ -1,6 +1,6 @@
 # Nodics Foundation
 
-`nodics.foundation` is the independently versioned framework group required by every
+`nodics.foundation` is the framework group in the `nodics.ai` backend repository required by every
 Nodics server. It owns the shared module loader, configuration, lifecycle,
 security, persistence abstractions, routing, health, data, messaging, and other
 framework capabilities used to compose product runtimes.
@@ -18,10 +18,7 @@ available to Nodics product runtimes. A non-runtime package may live under
 
 ## Exclusion rule
 
-Product business capabilities, administration APIs, frontend code,
-documentation content, and customer behavior remain outside Foundation. Product
-repositories such as `nodics.platform` extend Foundation functionally, while module
-indexes determine runtime service merge order.
+Product business capabilities, product administration APIs, frontend code and customer behavior belong to their owners. Individual Foundation capabilities own their optional documentation CMS packs and assets. The Foundation group root owns no data. The `nodics.docs` group owns shared discovery and cross-module articles. Product groups such as `nodics.platform` extend Foundation. Module indexes determine runtime service merge order.
 
 ## Migration from the former framework identity
 
@@ -40,8 +37,7 @@ release after supported projects have migrated.
 
 ## Next gate
 
-Keep Foundation independently cloneable and verify changes through Foundation tests plus a
-composed customer server such as Kickoff `platformServer`.
+Verify Foundation from the `nodics.ai` checkout through its owner tests and a composed customer server such as Kickoff `platformServer`.
 
 Before moving more code, follow the permanent repository/module boundary rules
 in `modules/nSetup/llm/contracts/module-group-participation-contract.md`,

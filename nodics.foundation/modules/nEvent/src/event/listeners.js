@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nEvent/src/event/listeners
  * @description Documents nEvent listeners module behavior.
  * @layer event
- * @owner nEvent
+ * @owner event
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -46,5 +46,10 @@ module.exports = {
             event: 'listenerRemoved',
             listener: 'DefaultListenerChangeListenerService.handleListenerRemovedEvent'
         },
+    },
+    system: {
+        governedListenerSaved: { event: 'eventListenerSave', listener: 'DefaultListenerChangeListenerService.handleListenerUpdateEvent' },
+        governedListenerUpdated: { event: 'eventListenerUpdated', listener: 'DefaultListenerChangeListenerService.handleListenerUpdateEvent' },
+        governedListenerRemoved: { event: 'eventListenerRemoved', listener: 'DefaultListenerChangeListenerService.handleListenerRemovedEvent' },
     }
 };

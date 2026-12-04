@@ -11,46 +11,47 @@
 
 "use strict";
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
+
+const mediaPolicy = require('../../utils/utils');
 
 /** @module media/service/defaultCustomerMediaService @description Stores immutable customer photos through existing multipart intake and provider storage, with owner-scoped reads. @layer service @owner media @override Customer upload limits and folders use layered media configuration. */
 module.exports = {
   /** Returns the trusted customer identity. */
   owner: async function (request) {
     const auth = request.authData || {};
-    if (auth.principalType !== "customer" || !auth.loginId || !auth.tenant ||
-        (request.tenant && request.tenant !== auth.tenant) ||
-        typeof request.authorization !== "string" || !/^Bearer \S+$/i.test(request.authorization))
-      throw new CLASSES.NodicsError(
-        "ERR_MED_00007",
-        "A customer session is required",
-      );
-    let result = await SERVICE.DefaultModuleService.invokeModule({
+    const { tenant, loginId, entCode } = auth;
+    const requestTenant = request.tenant;
+    const authorization = request.authorization;
+    if (auth.principalType !== "customer" || auth.tokenType !== "access" || auth.isSystem ||
+        !loginId || !tenant || !entCode || (request.tenant && request.tenant !== tenant) ||
+        (auth.enterpriseCode !== undefined && auth.enterpriseCode !== entCode) ||
+        typeof authorization !== "string" || !/^Bearer \S+$/i.test(authorization))
+      throw new CLASSES.NodicsError("ERR_MED_00007", "A customer session is required");
+    const claims = structuredClone(auth);
+    const response = await SERVICE.DefaultModuleService.invokeModule({
       local: false,
+      secureTransport: { required: true },
+      followRedirects: false,
       moduleName: "profile",
       connectionName: "profile",
-      apiName: "/customer",
-      methodName: "POST",
-      tenant: auth.tenant,
-      header: { Authorization: request.authorization },
-      request: { tenant: auth.tenant },
-      requestBody: {
-        query: { loginId: auth.loginId },
-        options: { recursive: false },
-        searchOptions: { pageSize: 1 },
-      },
+      apiName: "/customer/identity",
+      methodName: "GET",
+      tenant,
+      header: { Authorization: authorization, "X-Enterprise-Code": entCode },
+      request: { tenant },
+      maxAttempts: 1,
     });
-    for (let n = 0; n < 5 && result && !Array.isArray(result); n++) {
-      if (result.data !== undefined) result = result.data;
-      else if (result.result !== undefined) result = result.result;
-      else break;
-    }
-    const customer = Array.isArray(result) ? result[0] : result;
-    if (!customer || !customer.code || customer.loginId !== auth.loginId)
-      throw new CLASSES.NodicsError(
-        "ERR_MED_00007",
-        "Customer identity is unavailable",
-      );
-    return customer.code;
+    const identity = response?.data;
+    if (!isDeepStrictEqual(request.authData, claims) || request.tenant !== requestTenant || request.authorization !== authorization ||
+        response?.code !== "SUC_PRFL_00000" || response.success === false || response.error ||
+        (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length)) ||
+        (response.responseCode !== undefined && (!Number.isInteger(Number(response.responseCode)) ||
+          Number(response.responseCode) < 200 || Number(response.responseCode) >= 300)) ||
+        identity?.contractVersion !== 1 || identity.tenant !== tenant || identity.enterpriseCode !== entCode ||
+        identity.customer?.loginId !== loginId || typeof identity.customer.code !== "string" || !identity.customer.code.trim())
+      throw new CLASSES.NodicsError("ERR_MED_00007", "Customer identity is unavailable");
+    return identity.customer.code;
   },
   /** Creates a generated-service context after customer authorization. */
   context: function (request) {
@@ -103,7 +104,7 @@ module.exports = {
   },
   /** Stores bounded encoded bytes for an already-authorized owner. */
   uploadEncodedForOwner: async function (request, owner, input) {
-    const maximum = Number((CONFIG.get("media") || {}).customerUploads?.maximumBytes || 5242880);
+    const maximum = mediaPolicy.mediaPolicyInteger(CONFIG.get('media', request.tenant)?.customerUploads, 'customerUploads', 'maximumBytes');
     if (typeof input.contentBase64 !== "string" || input.contentBase64.length > Math.ceil(maximum / 3) * 4 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 ||
       !/^image\/(jpeg|png|webp)$/.test(input.mimeType || "") || typeof input.idempotencyKey !== "string" || input.idempotencyKey.length < 8 || input.idempotencyKey.length > 200)
@@ -132,11 +133,30 @@ module.exports = {
     const owner = await this.owner(request);
     return this.uploadForOwner(request, owner);
   },
+  /** Reads the exact intake decision only after current owner/route authorization. */
+  uploadsEnabled: async function (request, legacySelection) {
+    if (legacySelection === false) return false;
+    if (typeof NODICS === "undefined" || !NODICS.getModule?.("media")) return legacySelection === true;
+    const { tenant, authData } = request;
+    if (!tenant || authData?.tenant !== tenant || !["access", "service"].includes(authData.tokenType)) return false;
+    const scopeCode = authData.tokenType === "service" ? "delegatedCustomerUpload" : "customerUpload";
+    try {
+      const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+      const scope = owner.scope(tenant, "media", scopeCode);
+      const approval = await owner.read(scope);
+      if (tenant !== request.tenant || authData !== request.authData ||
+          owner.scope(tenant, "media", scopeCode).code !== scope.code) return false;
+      if (!approval) return legacySelection === true;
+      return approval.status === "APPROVED" && approval.entries.length === 1 && approval.entries[0] === "ENABLED";
+    } catch (_) {
+      return false;
+    }
+  },
   /** Persists exactly one original photo for an already-authorized owner. */
   uploadForOwner: async function (request, owner) {
-    const media = CONFIG.get("media") || {},
+    const media = CONFIG.get("media", request.tenant) || {},
       policy = media.customerUploads || {};
-    if (policy.enabled !== true)
+    if (!await this.uploadsEnabled(request, policy.enabled))
       throw new CLASSES.NodicsError(
         "ERR_MED_00007",
         "Customer uploads are not enabled",
@@ -150,7 +170,7 @@ module.exports = {
       !file ||
       !/^image\/(jpeg|png|webp)$/.test(file.mimeType || file.mimetype || "") ||
       !Buffer.isBuffer(file.buffer) ||
-      file.buffer.length > Number(policy.maximumBytes || 5242880)
+      file.buffer.length > mediaPolicy.mediaPolicyInteger(policy, 'customerUploads', 'maximumBytes')
     )
       throw new CLASSES.NodicsError(
         "ERR_MED_00007",
@@ -190,7 +210,7 @@ module.exports = {
       "MEDIA",
       request.code,
     );
-    const policy = (CONFIG.get("media") || {}).evidenceRead || {};
+    const policy = (CONFIG.get("media", context.tenant) || {}).evidenceRead || {};
     const publicPreview =
       internalServiceRead &&
       item.ownerType !== "CUSTOMER" &&
@@ -206,7 +226,7 @@ module.exports = {
         tenant: context.tenant,
         providerCode: item.providerCode,
         storageKey: item.storageKey,
-        maximumBytes: Number(policy.maximumBytes || 5242880),
+        maximumBytes: mediaPolicy.mediaPolicyInteger(policy, 'evidenceRead', 'maximumBytes'),
       });
     return Object.assign(this.project(item), {
       previewType: publicPreview ? "PUBLIC_MEDIA" : "CUSTOMER_ORIGINAL",

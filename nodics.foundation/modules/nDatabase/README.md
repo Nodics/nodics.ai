@@ -37,7 +37,7 @@ navigation. The `database` child capability is responsible for:
 | Understand generic schema, model, connection, CRUD, tenant, and access-policy behavior | [database](database/README.md) |
 | Configure or implement MongoDB behavior | [mongodb](mongodb/README.md) |
 | Configure or implement Cassandra behavior | [cassandradb](cassandradb/README.md) |
-| Evaluate another database adapter | Start with the generic [database provider checklist](database/README.md#provider-adapter-checklist), then create an owned provider module. |
+| Evaluate another database adapter | Start with the generic [database provider checklist](#adding-a-database-provider), then create an owned provider module. |
 
 ## Schema Contract
 

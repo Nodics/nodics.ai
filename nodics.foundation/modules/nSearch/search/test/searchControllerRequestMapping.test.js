@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module search/test/searchControllerRequestMapping.test
+ * @description Checks the Search controller maps the HTTP request to the selected underlying search operation.
+ * @layer test
+ * @owner search
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 const calls = [];
@@ -49,10 +56,15 @@ const controller = require('../src/controller/common');
 
 async function assertOperation(operation, body, params, expected) {
     calls.length = 0;
+    const principal = { serviceId: 'reviewed-test-reader', entCode: 'test-enterprise' };
+    const incoming = httpRequest({
+        ...body, tenant: 'body-tenant', moduleName: 'body-module', indexName: 'body-index',
+        authData: { serviceId: 'body-principal' }, normalizedSearchRequest: { text: 'unprocessed' }
+    }, params);
     const request = {
-        tenant: 'tenantA',
+        authData: principal, tenant: 'tenantA',
         moduleName: 'profile',
-        httpRequest: httpRequest(body, params)
+        httpRequest: incoming
     };
 
     const response = await controller[operation](request);
@@ -60,6 +72,11 @@ async function assertOperation(operation, body, params, expected) {
     assert.strictEqual(response.code, 'SUC_' + operation);
     assert.strictEqual(calls.length, 1, `${operation} should call facade`);
     assert.strictEqual(calls[0].operation, operation);
+    assert.strictEqual(calls[0].request.authData, principal);
+    assert.strictEqual(calls[0].request.tenant, 'tenantA');
+    assert.strictEqual(calls[0].request.moduleName, 'profile');
+    assert.strictEqual(calls[0].request.httpRequest, incoming);
+    assert.strictEqual(calls[0].request.normalizedSearchRequest, undefined);
     Object.keys(expected || {}).forEach((field) => {
         assert.deepStrictEqual(calls[0].request[field], expected[field], `${operation} should map ${field}`);
     });
@@ -115,6 +132,19 @@ async function assertOperation(operation, body, params, expected) {
         indexName: 'enterprise',
         indexerCode: 'EnterpriseDataIndexer'
     });
+
+    await assertOperation('doIndexing', { indexerCode: 'StoredIndexer', options: { batchSize: 12 } },
+        { indexName: 'enterprise' }, { tenant: 'tenantA', moduleName: 'profile', indexName: 'enterprise',
+            indexerCode: 'StoredIndexer', options: { batchSize: 12 } });
+    await assertOperation('doIndexing', { indexerCode: 'other', moduleName: 'foreign', tenant: 'foreign', indexName: 'other', authData: { serviceId: 'payload' } },
+        { indexName: 'enterprise', indexerCode: 'PathIndexer' },
+        { tenant: 'tenantA', moduleName: 'profile', indexName: 'enterprise', indexerCode: 'PathIndexer' });
+
+    const actions = [{ index: { _id: 'a' } }, { title: 'A' }];
+    await assertOperation('doBulk', { data: actions }, { indexName: 'enterprise' }, { models: actions });
+    await assertOperation('doBulk', { models: actions, data: [] }, { indexName: 'enterprise' }, { models: actions });
+    await assertOperation('doSearch', { searchRequest: { text: 'approved query' }, searchOptions: { limit: 7 }, q: 'raw' },
+        { indexName: 'enterprise' }, { searchRequest: { text: 'approved query' }, searchOptions: { limit: 7 }, q: 'raw' });
 
     console.log('Search controller request mapping validated');
 })().catch((error) => {

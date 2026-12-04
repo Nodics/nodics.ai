@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "loyaltyWallet",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "loyaltyWallet",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "56b201547c0363aa153bb3685b57dd9c1110659365afe3b1e588361ed4aeb862",
+      "generatedHashes": {
+        "docs-v001/records/documentation/loyaltyWalletDocumentationComponentData.js": "3480daea8fb1b2d1d6400c34d582e35fc780a0fdaf4c27d39050aba5fc1b9a5c",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationPageMetadataData.js": "30bbd041e26bf5a83672d03c7dd1650f8f72d76d3192e20471e7680518f2a997",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationNodeData.js": "f868470e0f191ed2adee07fbad622b2b1c469579847db64abc2860501901948a",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationSearchMetadataData.js": "bfb9039bedd7aeb9c52ff2c4feb3a250e6440b69254503737e762e0e96df5160",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationPageData.js": "ab89161e83f468b6008444101c3f830ef12d613edf014bc8753abbc1d3110a4e",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationRouteData.js": "3dc2f0f1cbf4462ba7d0a35845f45276c42a2915bfa9223e06e5e4d744e00b3f",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationPublicationStateData.js": "5c3328d88684ee23d44f91e9e74287374aa8fb826a6aba4b896efbbe7d33453c",
+        "docs-v001/headers/100_loyaltyWalletDocumentationContentPackHeader.js": "6b15d6f4cb436506992b04a49ed540a59c999346e1a65033fe8c2db888fdf451"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

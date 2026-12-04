@@ -53,13 +53,18 @@ Complete integrated defaults in Wallet `config/properties.js` under `loyalty`:
 ```js
 transferNotifications: {
   enabled: false, qualified: false,
-  profileConnectionName: 'profile', communicationConnectionName: 'commsApi',
   timeoutMs: 5000, maxResponseBytes: 16384, allowInsecureLoopback: false,
   locale: 'en', maximumRecipients: 20,
   sourcePermission: 'loyalty.transfer.notification.source',
   templates: { SENDER: 'LOYALTY_TRANSFER_SENT_IN_APP', RECIPIENT: 'LOYALTY_TRANSFER_RECEIVED_IN_APP' }
 }
 ```
+
+The effective Profile and Communication clients derive from their logical module
+names, `profile` and `commsApi`. A deployment may select another named client
+with `profileConnectionName` or `communicationConnectionName`. The private
+source requires its original route permission and any additional tenant-scoped
+`sourcePermission`.
 
 Framework Communication contributions (no enabling/trusted runtime grant):
 
@@ -74,10 +79,11 @@ invalid values. The distinct Profile callback remains Profile-owned.
 communication: {
   dispatchEligibilityOwners: {
     loyaltyWallet: { LOYALTY_TRANSFER_COMPLETED: 'DefaultLoyaltyTransferNotificationService' }
-  },
-  templateResources: { modules: { loyaltyWallet: true } }
+  }
 }
 ```
+
+The template loader discovers the active Wallet module. An inactive resource owner requires its existing explicit resource or module selection.
 
 The eligibility method uses Profile RPC, not Wallet database loading in an
 ENGAGEMENT runtime. Its implementing module must be available in that runtime.

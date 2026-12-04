@@ -9,7 +9,13 @@
 
  */
 
-/** @module bidding/src/utils/statusDefinitions.js @description Defines stable bidding errors. @layer config @owner bidding */
+/**
+ * @module bidding/src/utils/statusDefinitions.js
+ * @description Defines stable bidding errors.
+ * @layer config
+ * @owner bidding
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   ERR_BIDDING_OFFER_READ_UNAVAILABLE: {
     code: "503",

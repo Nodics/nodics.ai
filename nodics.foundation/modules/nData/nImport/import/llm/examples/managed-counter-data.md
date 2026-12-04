@@ -4,9 +4,16 @@ Owner: `nodics.foundation` / `nImport/import`.
 
 Keep existing `data/core-v001/headers` and `records` conventions. A header for an
 explicitly managed schema uses `saveAll` and a stable query such as
-`{ code: '$code' }`. Record files omit technical revisions:
+`{ code: '$code' }`. Each JavaScript header and record file carries the standard license and file-level JSDoc before its export. Use its actual source module as the owner. In this example, the customer module `projectStore` supplies the service points. The record omits the technical revision.
 
 ```js
+/**
+ * @module projectStore/data/core/records/servicePoints
+ * @description Defines the customer Store service points installed by this Core release.
+ * @layer data
+ * @owner projectStore
+ * @override Change the customer-owned source through its data release and adopt it through nImport.
+ */
 module.exports = {
     record0: {
         code: 'project-web-pos', tenant: 'default', storeCode: 'project-store',

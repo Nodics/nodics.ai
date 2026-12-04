@@ -9,13 +9,14 @@
 
  */
 
-const bodyParser = require('body-parser');
+const defaults = require('../../../../config/properties').cms.publication;
 
 /**
  * @module cms/service/handlers/parser/DefaultCmsPublicationBodyParserHandlerService
  * @description Applies the bounded CMS publication-package JSON limit only to internal target deployment routes.
  * @layer service
  * @owner cms
+ * @override A later active module can extend DefaultCmsPublicationBodyParserHandlerService through the service loader using the same artifact name.
  */
 module.exports = {
     /** Executes the documented bounded module operation. */
@@ -24,12 +25,10 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
     /** Executes the documented bounded module operation. */
     getBodyParser: function () {
-        let policy = (CONFIG.get('cms') || {}).publication || {};
-        let options = SERVICE.DefaultHttpHardeningService.getJsonParserOptions();
-        return [bodyParser.json(Object.assign({}, options, {
-            limit: policy.maximumDeploymentRequestBytes || '16mb',
-            strict: true,
-            type: 'application/json'
-        }))];
+        const configured = CONFIG.get('cms')?.publication?.maximumDeploymentRequestBytes;
+        const limit = configured === undefined ? defaults.maximumDeploymentRequestBytes : configured;
+        return [SERVICE.DefaultJsonBodyParserHandlerService.getJsonParser({
+            limit, strict: true, type: 'application/json'
+        })];
     }
 };

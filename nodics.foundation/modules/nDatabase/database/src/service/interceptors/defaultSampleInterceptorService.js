@@ -15,7 +15,7 @@
  * CRUD lifecycle hooks. It documents the interceptor contract and provides a
  * safe extension template for project modules.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override these hook methods to implement
  * schema-specific behavior without changing generated CRUD services.
  *

@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module copilotCapability/test/copilotOperationCatalogue @description Checks permission-filtered, bounded and non-executable catalogue projection. @layer test @owner copilotCapability */
+/**
+ * @module copilotCapability/test/copilotOperationCatalogue
+ * @description Checks permission-filtered, bounded and non-executable catalogue projection.
+ * @layer test
+ * @owner copilotCapability
+ * @override Extend the copilotCapability test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const catalogue = require("../src/service/defaultCopilotExperienceCapabilityService");

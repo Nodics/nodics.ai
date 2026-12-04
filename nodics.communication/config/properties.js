@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nodics.communication/config/properties @description Registers Communication capability metadata without exposing provider secrets. @layer config @owner nodics.communication @override Projects may refine presentation through layered configuration. */
-module.exports = { communication: { enabled: true, contractVersion: 0, providerNeutral: true } };
+/**
+ * @module nodics.communication/config/properties
+ * @description Inherits Communication defaults from the selected owner modules.
+ * @layer config
+ * @owner nodics.communication
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

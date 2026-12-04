@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSystem/src/router/routers
  * @description Defines nSystem route registration and HTTP exposure metadata.
  * @layer router
- * @owner nSystem
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -28,8 +28,23 @@ module.exports = {
                 key: '/operations/local-reset',
                 method: 'POST',
                 controller: 'DefaultLocalResetProviderController',
-                operation: 'execute'
-            }
+                operation: 'execute',
+                cache: { enabled: false },
+                requestPrivacy: { sensitive: true },
+            },
+            preflight: {
+                secured: true,
+                authTokenTypes: ['service'],
+                accessGroups: ['userGroup'],
+                permissionConfig: 'authSecurity.internalToken.routePermission',
+                apiExposure: 'moduleInternal',
+                key: '/operations/local-reset/preflight',
+                method: 'POST',
+                controller: 'DefaultLocalResetProviderController',
+                operation: 'preflight',
+                cache: { enabled: false },
+                requestPrivacy: { sensitive: true },
+            },
         },
         health: {
             getLiveness: {
@@ -42,9 +57,7 @@ module.exports = {
                 operation: 'getLiveness',
                 help: {
                     requestType: 'public',
-                    message: 'Low-disclosure process liveness probe. Do not include secrets, topology paths, provider endpoints, or tenant data.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/health/live'
+                    message: 'Low-disclosure process liveness probe. Do not include secrets, topology paths, provider endpoints, or tenant data.'
                 }
             },
             getReadiness: {
@@ -58,9 +71,7 @@ module.exports = {
                 operation: 'getReadiness',
                 help: {
                     requestType: 'public',
-                    message: 'Low-disclosure traffic readiness probe. Returns only UP or DOWN.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/health/ready'
+                    message: 'Low-disclosure traffic readiness probe. Returns only UP or DOWN.'
                 }
             },
             getReadinessDetails: {
@@ -74,9 +85,7 @@ module.exports = {
                 operation: 'getReadinessDetails',
                 help: {
                     requestType: 'secured',
-                    message: 'Returns sanitized runtime and dependency readiness details without secrets or provider endpoints.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/health/ready/details'
+                    message: 'Returns sanitized runtime and dependency readiness details without secrets or provider endpoints.'
                 }
             }
         },
@@ -139,8 +148,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/log/level',
                     body: {
                         entityName: 'like EnterpriseService',
                         logLevel: 'like info, debug, error and all valid log levels'
@@ -162,8 +169,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/config',
                     body: {
                         configuration: 'Tenant property patch; sensitive values must use external configuration or a secret manager',
                         requestReason: 'Required organizational change context when policy demands it'
@@ -184,9 +189,7 @@ module.exports = {
                 operation: 'getRuntimeConfigurationHistory',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/config/runtime/history'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             getRuntimeConfigurationGovernanceSummary: {
@@ -200,9 +203,7 @@ module.exports = {
                 operation: 'getRuntimeConfigurationGovernanceSummary',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/config/runtime/summary'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             previewRuntimeConfigurationGovernanceCleanupPost: {
@@ -217,8 +218,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/cleanup/preview',
                     body: {
                         cleanupTarget: 'all, requests, or logs',
                         olderThanDays: 'Optional retention age in days',
@@ -239,8 +238,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/cleanup',
                     body: {
                         dryRun: 'Must be false to apply cleanup',
                         confirmCleanup: 'Must be true to apply cleanup',
@@ -263,8 +260,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/preview',
                     body: {
                         configurationType: 'schemaConfiguration, routerConfiguration, or propertyConfiguration',
                         configurationCode: 'Optional code to fetch persisted runtime configuration',
@@ -283,9 +278,7 @@ module.exports = {
                 operation: 'createRuntimeConfigurationActivationRequest',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/request'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             listRuntimeConfigurationSchemas: {
@@ -299,9 +292,7 @@ module.exports = {
                 operation: 'listRuntimeConfigurationSchemas',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/config/runtime/schema'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             getRuntimeConfigurationSchema: {
@@ -315,9 +306,7 @@ module.exports = {
                 operation: 'getRuntimeConfigurationSchema',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/config/runtime/schema/{schemaCode}'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             getRuntimeConfigurationEffectiveValues: {
@@ -331,9 +320,7 @@ module.exports = {
                 operation: 'getRuntimeConfigurationEffectiveValues',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/config/runtime/schema/{schemaCode}/effective'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             validateRuntimeConfigurationUpdatePost: {
@@ -348,8 +335,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/schema/{schemaCode}/validate',
                     body: {
                         values: 'Field-code keyed update payload; sensitive fields must not be submitted as plain source values'
                     }
@@ -367,8 +352,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/schema/{schemaCode}',
                     body: {
                         values: 'Field-code keyed update payload; sensitive values are encrypted by the dedicated runtime configuration store and never enter generic property activation audit'
                     }
@@ -385,9 +368,7 @@ module.exports = {
                 operation: 'getRuntimeConfigurationActivationRequests',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/config/runtime/request'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             approveRuntimeConfigurationActivationRequestPost: {
@@ -401,9 +382,7 @@ module.exports = {
                 operation: 'approveRuntimeConfigurationActivationRequest',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/request/approve'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             rejectRuntimeConfigurationActivationRequestPost: {
@@ -417,9 +396,7 @@ module.exports = {
                 operation: 'rejectRuntimeConfigurationActivationRequest',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/request/reject'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             activateRuntimeConfigurationActivationRequestPost: {
@@ -433,9 +410,7 @@ module.exports = {
                 operation: 'activateRuntimeConfigurationActivationRequest',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/request/activate'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             rollbackRuntimeConfigurationPost: {
@@ -450,8 +425,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/rollback',
                     body: {
                         activationCode: 'Code of configurationActivationLog entry to rollback'
                     }
@@ -469,8 +442,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/config/runtime/request/activate-due',
                     body: {}
                 }
             },
@@ -498,9 +469,7 @@ module.exports = {
                 operation: 'getOpenApiContract',
                 help: {
                     requestType: 'internalService',
-                    message: 'Returns the effective runtime OpenAPI contract to authenticated service-registry consumers.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/v0/contract/openapi/internal'
+                    message: 'Returns the effective runtime OpenAPI contract to authenticated service-registry consumers.'
                 }
             },
             getOpenApiContract: {
@@ -515,9 +484,7 @@ module.exports = {
                 operation: 'getOpenApiContract',
                 help: {
                     requestType: 'publicDocumentation',
-                    message: 'Returns the active runtime OpenAPI contract when openApiContract exposure is enabled. Disable the category in production environments that should not expose API documentation.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/v0/contract/openapi'
+                    message: 'Returns the active runtime OpenAPI contract when openApiContract exposure is enabled. Disable the category in production environments that should not expose API documentation.'
                 }
             },
             getSwaggerUi: {
@@ -533,9 +500,7 @@ module.exports = {
                 responseHandler: 'textResponseHandler',
                 help: {
                     requestType: 'publicDocumentation',
-                    message: 'Opens interactive Swagger UI backed by the active runtime OpenAPI contract when openApiContract exposure is enabled.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/v0/contract/swagger'
+                    message: 'Opens interactive Swagger UI backed by the active runtime OpenAPI contract when openApiContract exposure is enabled.'
                 }
             },
             getSwaggerAsset: {
@@ -552,8 +517,7 @@ module.exports = {
                 help: {
                     requestType: 'publicDocumentation',
                     message: 'Serves approved local Swagger UI assets only when openApiContract exposure is enabled.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/system/v0/contract/swagger/asset/swagger-ui.css'
+                    parameters: [{ name: 'assetName', in: 'path', required: true, schema: { type: 'string' }, example: 'swagger-ui.css' }]
                 }
             }
         },
@@ -570,47 +534,9 @@ module.exports = {
                 operation: 'updateModulesIndexes',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/schema/indexes/all'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
-        },
-
-        /* ------------------------------- */
-        testRunner: {
-            runAllUTest: {
-                secured: true,
-                accessGroups: ['userGroup'],
-                permission: 'system.test.unit.run',
-                apiExposure: 'testExecution',
-                key: '/test/runUTest',
-                method: 'POST',
-                controller: 'TestExecutionController',
-                operation: 'runUTest',
-                help: {
-                    requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/test/runUTest',
-                }
-            },
-            runAllNTest: {
-                secured: true,
-                accessGroups: ['userGroup'],
-                permission: 'system.test.nodics.run',
-                apiExposure: 'testExecution',
-                key: '/test/runNTest',
-                method: 'POST',
-                controller: 'TestExecutionController',
-                operation: 'runNTest',
-                help: {
-                    requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/system/test/runNTest',
-                }
-            }
         },
     }
 };

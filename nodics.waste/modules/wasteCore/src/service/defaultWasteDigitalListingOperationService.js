@@ -15,6 +15,7 @@ const { isDeepStrictEqual } = require("node:util");
 /** @module wasteCore/service/defaultWasteDigitalListingOperationService
  * @description Persists an exact domain-qualified published-listing relationship through generated managed-create identity and asset/projection CAS. Never creates Products, Digital bindings or financial evidence.
  * @layer service @owner wasteCore
+ * @override A later active module can extend DefaultWasteDigitalListingOperationService through the service loader using the same artifact name.
  */
 module.exports = {
   /** Withdraws only an unresolved legacy request through managed asset CAS; retains an audited hold without asserting cancellation of external effects or changing ownership/status. */
@@ -92,6 +93,7 @@ module.exports = {
       throw new Error("Original pending listing requires domain owner revalidation");
     const verify = async () => {
       if (intent && !isDeepStrictEqual(await revalidate(), command)) throw new Error("Original listing proof changed");
+      if (r.validateAuthority) await r.validateAuthority();
     };
     await owner.digitalPersistence(r, "wasteAsset");
     await owner.digitalPersistence(r, "wasteAssetMarketplaceProjection");

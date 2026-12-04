@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nDynamo/src/schemas/schemas
  * @description Defines nDynamo schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nDynamo
+ * @layer schema
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -634,8 +634,8 @@ module.exports = {
                 accessGroups: {
                     type: 'object',
                     required: true,
-                    default: undefined,
-                    description: 'User group code for which this user belongs'
+                    default: { employeeUserGroup: 2 },
+                    description: 'Schema access points keyed by user group code'
                 },
                 $override: {
                     type: 'object',

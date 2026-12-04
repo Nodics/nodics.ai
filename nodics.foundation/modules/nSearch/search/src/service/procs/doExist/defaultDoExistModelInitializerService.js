@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/doExist/defaultDoExistModelInitializerService
  * @description Implements nSearch default do exist model initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

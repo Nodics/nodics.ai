@@ -34,7 +34,7 @@ Health check:
 1. `checkActiveNodes` starts interval checks for configured pingable modules.
 2. `checkActiveNode` pings remote nodes.
 3. Success keeps the node active.
-4. Failure marks the node inactive and calls `DefaultNodeStateChangeHandlerService.handleNodeInactive`.
+4. A transport outage classified by nService marks that peer inactive and calls `DefaultNodeStateChangeHandlerService.handleNodeInactive`. An authorization or request failure keeps the prior peer state. Monitoring visits the remaining eligible peers before reporting the first such failure.
 5. Node state handlers publish `nodeUpEvent` and `nodeDownEvent` through the event service.
 
 Responsibility:
@@ -42,6 +42,17 @@ Responsibility:
 1. `requestResponsibility` validates the requested node id.
 2. It grants responsibility when the target node is not already handling the request or when the requester has lower node precedence.
 3. It records responsibility state in the module runtime object.
+
+The sender addresses the secured System `POST /node/request/responsibility/:nodeId`
+on each eligible peer's selected module connection. It skips itself, the failed
+node and known inactive peers. The receiving System checks the original service
+principal against the monitored module, configured node, default tenant and
+matching deployment before recording the grant on that module. A refusal holds
+the normal node-down pipeline. Each responding peer must return its exact
+`SUC_RES_00001` acknowledgement. The grant remains local to the receiving process. Down and Up reactions for one
+module and peer run in observation order, including pending peer grant requests.
+A release clears retained work only after its owning pipeline succeeds. Other
+peers run independently.
 
 ## Source Contracts
 
@@ -81,13 +92,17 @@ Use this module for node lifecycle coordination, not for business ownership of s
 
 ## Security
 
-Node management routes are secured. Internal node-to-node calls use an internal bearer token resolved through Nodics token access for the configured default tenant.
+When nNms is active, its readiness hook starts peer notification after listeners are available. The server can accept traffic while acknowledgements are pending. A failed notification is logged, and draining releases active timers.
+
+Node management routes are secured. The starting node posts its activation to the System route over the selected peer’s HTTPS connection. The periodic ping reads the monitored module’s secured endpoint. Both use the existing internal bearer token and refuse redirects. Stopping a check clears the routed module’s local timer. Calling the stop operation again is safe.
 
 Do not expose node management actions as public routes. Any project-specific operations UI should call secured APIs and preserve route permissions, tenant context, and sanitized diagnostics.
 
+The [NMS monitoring guide](data/docs-v001/records/documentation/nmsDocumentationRelease006ComponentData.js) describes startup, scoped stop, recovery and failure evidence.
+
 ## Tests
 
-The module currently has common and environment-local smoke tests. When changing node behavior, add focused tests for:
+The [node monitoring route contract](test/nodeMonitoringRoutes.test.js) checks live route definitions. Changes to node behavior need focused coverage for
 
 - route metadata and permission behavior;
 - active/inactive state updates;

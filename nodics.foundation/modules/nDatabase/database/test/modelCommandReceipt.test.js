@@ -10,7 +10,13 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module database/test/modelCommandReceipt @description Native receipt claims, actor/intent binding and original-result inspection without mutation replay. @layer test @owner nDatabase */
+/**
+ * @module database/test/modelCommandReceipt
+ * @description Native receipt claims, actor/intent binding and original-result inspection without mutation replay.
+ * @layer test
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
+ */
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -63,7 +69,7 @@ function fixture(t) {
     model: { code: "one" },
   };
   const envelope = (result) => ({
-    code: "SUC_TEST_00000",
+    code: "SUC_SAVE_00000",
     result: structuredClone(result),
   });
   const matches = (query) =>
@@ -224,7 +230,7 @@ for (const [operation, result] of [
           : { query: { code: "one", revision: 1 } };
       f.execute = async () => {
         f.state.dispatches++;
-        return { code: "SUC_TEST_00000", result };
+        return { code: operation === "update" ? "SUC_UPD_00000" : "SUC_DEL_00000", result };
       };
       await schemaOwner.execute(
         f.request,
@@ -263,7 +269,7 @@ test("zero- or multi-record generated mutations never complete a receipt", async
       schemaOwner.execute(
         f.request,
         "product",
-        async () => ({ code: "SUC_TEST_00000", result: { matchedCount } }),
+        async () => ({ code: "SUC_UPD_00000", result: { matchedCount } }),
         "update",
         { query: { code: "one" }, model: { name: "Next" } },
       ),
@@ -271,6 +277,20 @@ test("zero- or multi-record generated mutations never complete a receipt", async
   }
 });
 
+test("generated operations require the matching receipt and consistent native counts", async t => {
+  const f = fixture(t);
+  const input = { query: { code: "one" }, model: { name: "Next" } };
+  for (const [i, response] of [
+    { code: "SUC_FIND_00000", result: { matchedCount: 1 } },
+    { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 2 } },
+    { code: "SUC_UPD_00000", result: { matchedCount: 1, writeConcernError: { code: 1 } } },
+    { code: "SUC_UPD_00000", result: { deletedCount: 1 } },
+  ].entries()) {
+    f.request.idempotencyKey = "unconfirmed-" + i;
+    await assert.rejects(schemaOwner.execute(f.request, "product", async () => response, "update", input));
+  }
+  assert.equal(schemaOwner.affected({ matchedCount: 1, modifiedCount: 0 }, "update"), 1);
+});
 for (const recording of [false, true])
   test(
     "owner-declared create-only semantics survive receipt recording " +

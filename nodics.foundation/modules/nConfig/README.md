@@ -16,14 +16,20 @@ necessarily replace an inherited array. See
 [the inheritance contract](llm/contracts/configuration-inheritance-contract.md)
 and [the smallest override example](llm/examples/minimal-configuration.md).
 
-Release contributions and initialization selections remain explicit governed
-configuration. Runtime roots establish source discovery, not installer selection
-or authorization. Retired role profiles are rejected; see the
+Static server activation choices and publication context can use the existing
+server package metadata. nConfig projects them under ordinary server and node
+overrides for both startup and peer reads. Reuse inherited groups and required
+dependencies. [Selected topology](llm/contracts/configuration-inheritance-contract.md#selected-server-topology-metadata)
+
+nImport derives startup contributions and selections from owner data and deployed module metadata. An explicit selection can override that derivation. Source discovery grants no installation or approval authority. Retired role profiles are rejected; see the
 [owner-default contract](llm/contracts/configuration-inheritance-contract.md#capability-owned-defaults).
 
 Servers may also explicitly select an inactive owner's bounded ordinary
 namespace as configuration defaults, without loading its services or widening
 runtime grants. See the [deployment selector example](llm/contracts/configuration-inheritance-contract.md#explicit-inactive-owner-configuration).
+To use one default at a consuming property, use a `ref` binding with its
+module name and property path. Use an explicit lazy fallback when a value or
+owner can legitimately be absent. [Property bindings](llm/contracts/configuration-inheritance-contract.md#declarative-property-bindings)
 
 For explicit data prerequisites outside selected runtime roots, nConfig can return
 one installed package descriptor without registration or activation. This is source
@@ -40,7 +46,8 @@ resolution, not permission to import or execute the owner. See the
 
 - Private request logging and exact-object entry proof are owned here; use the
   [capture contract](../nRouter/llm/contracts/request-capture-privacy-contract.md).
-  Preserve pre-buffer suppression and explicitly qualify disabled upstream capture.
+  Preserve pre-buffer suppression. nConfig reads the explicit launch attestation
+  `NODICS_PRIVATE_CAPTURE_QUALIFIED` with a false fallback.
 
 - Explicit offline maintenance may load effective services through
   `DefaultFrameworkInitializerService.loadMaintenanceServices` after configuration
@@ -52,8 +59,7 @@ resolution, not permission to import or execute the owner. See the
 - Private `customerEligibilityDecision` metadata is appended to both log
   configuration defaults and the logger's mandatory baseline. Later layers may
   add keys but cannot remove this protection or disable the baseline. The
-  eligibility-redaction fixture is authored NOT RUN; installed capture/transport
-  qualification remains separate.
+  [eligibility-redaction fixture](test/customerEligibilityRedactionContract.test.js) verifies this baseline against a later layer. Installed capture and transport qualification remains separate.
 - Treat runtime-refreshable settings separately from startup-only settings.
 
 ## Documentation
@@ -81,7 +87,8 @@ see [failure ownership](llm/contracts/configuration-inheritance-contract.md#fail
 
 Explicit declarative property bindings resolve environment values, selected runtime
 coordinates, shared property references and environment-owned composition inside
-the existing nConfig load sequence. See [the binding contract](llm/contracts/configuration-inheritance-contract.md#declarative-property-bindings)
+the existing nConfig load sequence. Coordinate bindings can append a literal
+suffix to an existing deployment code. See [the binding contract](llm/contracts/configuration-inheritance-contract.md#declarative-property-bindings)
 for operators, examples, rejection rules and customization.
 
 Selected-server build and clean use a cross-process filesystem lock covering generators, hooks and completion metadata. Other servers remain independent. Startup rejects a locked or incomplete build; interrupted locks require explicit recovery after verifying the original process has stopped.
@@ -113,12 +120,18 @@ sequence. This preserves explicit replacement/keyed semantics for framework-owne
 tooling defaults; never merge defaults back into already-resolved collections.
 This projection does not activate modules or alter runtime startup authority.
 
+Activation and ordinary property bindings accept unique short package names.
+For example, `rulesEngine` selects `nodics.rulesEngine` while `waste` selects
+the separately registered Waste accelerator. To inherit the Waste functional
+group, use `{ "functionalModule": "waste" }` in `nodics.extends`. The loader
+keeps canonical names in the runtime graph. See [authored module selectors](llm/contracts/configuration-inheritance-contract.md#authored-module-selectors).
+
 Missing active dependencies are resolved through canonical installed-source discovery
 and admitted transactionally to the existing raw registry. Parent group metadata
 does not implicitly activate its members. Inactive import source lookup stays
 read-only; see the installed active dependency discovery contract.
 
-Documentation provenance release 0.0.2 preserves article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](data/manifest.json) selects it; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The configuration guide in the development dataset covers runtime adoption and preserves source integrity, navigation metadata and stable routes. The owner’s historical fixtures retain earlier reviewed records. The current selection is `documentation@0.0.0` in the [module manifest](data/manifest.json).
 
 The canonical offline deployment projection binds explicit environment/server
 coordinates over ambient selector variables and clears inherited node selection.
@@ -129,7 +142,7 @@ remains synchronous. See the configuration inheritance contract and
 or grants runtime or data mutation authority.
 
 
-Existing runtime projections accept unique declared deployment aliases and expose
+Existing bootstrap property projections accept unique declared deployment aliases and expose
 canonical topology identity from the same metadata authority. This replaces
 customer helper properties that merely duplicate target server/role facts.
 Missing/ambiguous aliases and conflicting identity coordinates fail closed;
@@ -144,8 +157,27 @@ overwrite the selected server's value or force a customer to copy definitions.
 The existing binding owner and normal merge semantics remain the only authority;
 `bootstrapCompositionDefaultOwnership` tests real file roots and discovered
 module defaults, including a later node override.
+Domain compositions can derive a unique project reference pack from its
+declared Framework group. The same binding resolves during early activation
+and when the effective properties are read by other owners.
 
 Retain validated running build identity through the existing Infra service; never
 recompute it from later disk edits. See the [inheritance contract](llm/contracts/configuration-inheritance-contract.md) and generated-artifact regression.
 
 Runtime identity references project the selected environment/server/node property layers over server metadata. A node may supply its instance identifier and bounded remote selections; canonical project/environment/server/node coordinates still reject contradictions.
+
+
+Object `ref` and `runtime` projections accept an explicit `overrides`
+contribution using the normal merge. Share selected endpoint or authority facts
+and declare only the consumer's intentional differences. Keep signed scope,
+qualification and exposure separate; see the
+[projection contract](llm/contracts/configuration-inheritance-contract.md#runtime-and-property-projections)
+and [shared membership example](llm/examples/minimal-configuration.md).
+
+The ownership service exposes functionalModulePlacements(moduleName) as a detached
+view of the assignments already computed from the canonical deployment graph.
+Runtime topology and enrollment projections retain their existing fields and
+meaning. The assignment view creates no registry, module activation or grant;
+consumers must still check actual runtime availability and operation admission.
+Missing/invalid derivation exposes no stale assignment. See
+[functional placement projection](llm/contracts/README.md#functional-placement-projection).

@@ -12,7 +12,7 @@
 /**
  * @module wasteMaterial/utils/enums
  * @description Reserved enums contribution registry for wasteMaterial.
- * @layer utils
+ * @layer config
  * @owner wasteMaterial
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/import/src/controller/import/DefaultImportController
  * @description Exposes request handlers for nData default import controller operations.
  * @layer controller
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -60,11 +60,7 @@ module.exports = {
             request.options = request.httpRequest.body.options || {};
         }
         if (callback) {
-            FACADE.DefaultImportFacade.importInitData(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultImportFacade.importInitData(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultImportFacade.importInitData(request);
         }
@@ -91,11 +87,7 @@ module.exports = {
             request.options = request.httpRequest.body.options || {};
         }
         if (callback) {
-            FACADE.DefaultImportFacade.importCoreData(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultImportFacade.importCoreData(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultImportFacade.importCoreData(request);
         }
@@ -122,11 +114,7 @@ module.exports = {
             request.options = request.httpRequest.body.options || {};
         }
         if (callback) {
-            FACADE.DefaultImportFacade.importSampleData(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultImportFacade.importSampleData(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultImportFacade.importSampleData(request);
         }
@@ -152,11 +140,7 @@ module.exports = {
             request.importFinalizeData = request.httpRequest.body.importFinalizeData !== undefined ? request.httpRequest.body.importFinalizeData : true;
         }
         if (callback) {
-            FACADE.DefaultImportFacade.importLocalData(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultImportFacade.importLocalData(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultImportFacade.importLocalData(request);
         }
@@ -195,11 +179,7 @@ module.exports = {
             request.validationOnly = body.validationOnly === true;
         }
         if (callback) {
-            FACADE.DefaultImportFacade.importMediaData(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultImportFacade.importMediaData(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultImportFacade.importMediaData(request);
         }

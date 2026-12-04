@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/editorialPublicVisibility @description Qualifies public scope, embargo, bounded reads and ambiguity failures independently of runtime data. @layer test @owner editorial */
+/**
+ * @module editorial/test/editorialPublicVisibility
+ * @description Qualifies public scope, embargo, bounded reads and ambiguity failures independently of
+ *   runtime data.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultEditorialDeliveryService');
@@ -62,11 +69,11 @@ test('public filters cannot inject operators, replace visibility or select a for
 test('bounded listing preserves original tenant/principal and admits supported inert component filters', async t => {
     const f = setup(t); f.request.delivery.limit = '9999';
     f.request.delivery.filters = { 'payload.featuredMediaCode': { $ne: null }, 'payload.authorCodes': 'authorA' };
-    f.state.result.result = [{ payload: { title: 'Approved public copy' } }];
+    f.state.result.result = [{ code:'public', siteCode:'siteA', localeCode:'ar', status:'CURRENT', active:true, payload: { title: 'Approved public copy', featuredMediaCode:'hero', authorCodes:['authorA'] } }];
     const result = await service.list(f.request);
     assert.equal(result.limit, 100); assert.equal(result.items[0].title, 'Approved public copy');
     assert.equal(f.calls[0].tenant, 'tenantA'); assert.equal(f.calls[0].authData, f.request.authData);
-    assert.equal(f.calls[0].searchOptions.limit, 100);
+    assert.equal(f.calls[0].searchOptions.pageSize, 100);
     for (const limit of [0, -1, 1.5, 'invalid', {}]) {
         await assert.rejects(service.list({ ...f.request, delivery: { ...f.request.delivery, limit } }));
     }
@@ -80,10 +87,25 @@ test('failed or malformed owner reads are unavailable evidence, never an empty s
     }
 });
 
+test('a foreign, expired or refused owner page cannot supply public content', async t => {
+    const f = setup(t), row = {code:'article', siteCode:'siteA', localeCode:'ar', active:true, status:'CURRENT', slug:'story', payload:{title:'Story'}};
+    for (const response of [{code:'SUC_SAVE_00000',result:[row]}, {code:'SUC_FIND_00000',failed:true,result:[row]},
+        {code:'SUC_FIND_00000',count:2,result:[row]},
+        ...[{...row,siteCode:'other'}, {...row,active:false}, {...row,status:'SUPERSEDED'},
+            {...row,payload:{publishUntil:'2000-01-01'}}, {...row,tenant:'another'}].map(bad => ({code:'SUC_FIND_00000',result:[bad]}))]) {
+        f.state.result = response;
+        await assert.rejects(service.list(f.request), {code:'ERR_EDT_00008'});
+        await assert.rejects(service.detail(f.request), {code:'ERR_EDT_00008'});
+    }
+    f.state.result = {code:'SUC_FIND_00000', total:2, result:[row]};
+    f.request.delivery.limit=1;
+    assert.equal((await service.list(f.request)).items.length, 1);
+    assert(f.calls.every(input => input.options.skipItemCache === true));
+});
 test('duplicate public slug is an explicit ambiguity failure and a confirmed absence remains not found', async t => {
     const f = setup(t);
     await assert.rejects(service.detail(f.request), error => error.code === 'ERR_EDT_00003');
-    f.state.result.result = [{ payload: { title: 'One' } }, { payload: { title: 'Two' } }];
+    f.state.result.result = ['One','Two'].map(code => ({code, siteCode:'siteA', localeCode:'ar', slug:'story', status:'CURRENT', active:true, payload:{title:code}}));
     await assert.rejects(service.detail(f.request), error => error.code === 'ERR_EDT_00008');
-    assert.equal(f.calls.at(-1).searchOptions.limit, 2);
+    assert.equal(f.calls.at(-1).searchOptions.pageSize, 2);
 });

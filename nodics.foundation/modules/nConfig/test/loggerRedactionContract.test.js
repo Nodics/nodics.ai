@@ -14,7 +14,7 @@
  * @description Verifies that central logger serialization redacts sensitive
  * tokens, credentials, and secret-bearing fields before logs reach transports.
  * @layer test
- * @owner nConfig
+ * @owner config
  * @override Project modules may add stricter redaction keys through layered
  * `log.redaction` configuration while preserving the platform no-secret-log
  * contract.

@@ -9,7 +9,13 @@
 
  */
 
-/** @module promotion/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner promotion */
+/**
+ * @module promotion/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner promotion
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The promotion defaults remain the base.
+ */
 module.exports = {
   tooling: {
     commands: {
@@ -48,9 +54,30 @@ module.exports = {
     dataReleases: {
       installers: {
         PROMOTION_CAMPAIGN_ISSUANCE: "DefaultPromotionSetupContributionService",
+        PROMOTION_REPORT_CHANNEL_CATALOGUE: "DefaultPromotionReportChannelContributionService",
       },
       targetValidators: {
         promotion: "DefaultPromotionOperationService",
+      },
+      contributionDefaults: {
+        promotion: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "accessGroups",
+              "enterpriseRoles",
+              "businessAccessRoles",
+              "permissionCatalogue",
+              "businessAccessGroups"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "promotionPublicationWorkflow"
+            ]
+          },
+        },
       },
     },
   },
@@ -137,15 +164,15 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       promotion: {
         serviceNames: {
-          DefaultCouponBatchService: true,
-          DefaultCouponService: true,
-          DefaultDiscountDecisionService: true,
-          DefaultPromotionBudgetLedgerService: true,
-          DefaultPromotionRedemptionService: true,
+          DefaultCouponBatchService: { $config: "context", name: "publication", cases: { STAGED: false, ONLINE: true, OPERATIONAL: true } },
+          DefaultCouponService: { $config: "context", name: "publication", cases: { STAGED: false, ONLINE: true, OPERATIONAL: true } },
+          DefaultDiscountDecisionService: { $config: "context", name: "publication", cases: { STAGED: false, ONLINE: true, OPERATIONAL: true } },
+          DefaultPromotionBudgetLedgerService: { $config: "context", name: "publication", cases: { STAGED: false, ONLINE: true, OPERATIONAL: true } },
+          DefaultPromotionRedemptionService: { $config: "context", name: "publication", cases: { STAGED: false, ONLINE: true, OPERATIONAL: true } },
           DefaultPromotionService: true,
         },
       },
@@ -158,7 +185,6 @@ module.exports = {
       "recipientPath": "/participants/resolve",
       "identityTarget": {
         "moduleName": "profile",
-        "connectionName": "profile",
         "targetAuthority": {
           "publication": "OPERATIONAL"
         },
@@ -166,7 +192,6 @@ module.exports = {
       },
       "timeoutMs": 10000
     },
-    "enabled": true,
     "acceptance": {
       "couponOfferLifecycle": {
         "requestTimeoutMs": 30000,
@@ -193,18 +218,16 @@ module.exports = {
       "minimumDistinctOwners": 5,
       "refreshIntervalSeconds": 3600,
       "maximumProjectionBytes": 8388608,
-      "enabled": false,
+      "enabled": null,
       "acceptance": {
         "requestTimeoutMs": 30000
       },
       "refresh": {
-        "enabled": false,
         "startNode": "DefaultCouponAcquisitionRefreshService.run",
         "callers": [],
         "maximumCallers": 100,
         "target": {
           "moduleName": "promotion",
-          "connectionName": "promotion",
           "targetAuthority": {
             "publication": "OPERATIONAL"
           },
@@ -272,7 +295,7 @@ module.exports = {
         }
       }
     },
-    "legacyTokenHashPolicies": [],
+    "legacyTokenHashPolicies": ["TENANT_COLON_UPPERCASE_SHA256"],
     "budgetAdmission": {
       "maximumCampaignsPerContribution": 50
     },
@@ -281,8 +304,6 @@ module.exports = {
       "issuanceDelayMs": 0
     },
     "sellerAuthorization": {
-      "enabled": false,
-      "qualified": false,
       "maximumSellers": 100
     },
     "merchantBenefits": {
@@ -293,14 +314,11 @@ module.exports = {
       "itemEvidenceMode": "VERIFIED",
       "pricedSource": {
         "qualified": false,
-        "connectionName": "pricing",
         "timeoutMilliseconds": 10000,
         "allowInsecureLoopback": false
       }
     },
     "purchasedRights": {
-      "enabled": false,
-      "qualified": false,
       "maximumValidityDays": 3650
     },
     "publication": {
@@ -313,11 +331,7 @@ module.exports = {
           "OPERATIONAL": "ONLINE"
         }
       },
-      "sourceVersioningQualified": false,
-      "delivery": {
-        "enabled": false,
-        "rootCodes": []
-      },
+      "sourceVersioningQualified": null,
       "legacyCasRecovery": {
         "enabled": false,
         "operations": []
@@ -327,13 +341,11 @@ module.exports = {
       "target": {
         "moduleName": "promotion",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "OPERATIONAL"
       },
       "sourceAuthority": {
         "moduleName": "promotion",
         "connectionName": null,
-        "connectionType": "abstract",
         "publication": "STAGED"
       }
     }
@@ -401,19 +413,40 @@ module.exports = {
   },
   apiExposure: {
     categories: {
-      commerceSellerAuthorizationManagement: { enabled: false },
-      promotionPublicationAuthoring: { enabled: false },
-      commerceCustomer: {
-        enabled: true,
-      },
-      commerceManagement: {
-        enabled: true,
-      },
-      commercePublicationIngestion: {
-        enabled: true,
-      },
+      commerceSellerAuthorizationManagement: { receiverSelectable: true },
+      promotionPublicationAuthoring: { receiverSelectable: true },
       internal: {
         enabled: true,
+      },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      promotion: {
+        "promotion:enterpriseRoles": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "promotion:businessAccessRoles": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "promotion:promotionPublicationWorkflow": {
+          "kind": "Promotion publication approval workflow",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "promotion:accessGroups": {
+          "kind": "Enterprise-scoped coupon issuer role",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
     },
   },

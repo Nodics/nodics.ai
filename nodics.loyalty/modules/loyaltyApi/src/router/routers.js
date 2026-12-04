@@ -11,7 +11,7 @@
 
 'use strict';
 
-/** @module loyaltyApi/src/router/routers @description Declares internal Loyalty resource APIs for remote module integrations. @layer router @owner loyaltyApi @override Later modules may add routes while preserving resource-oriented route keys. */
+/** @module loyaltyApi/src/router/routers @description Declares wallet and Program administration, participant transfers and conversions, auction funding and private Loyalty evidence and commands. @layer router @owner loyaltyApi @override Later modules may add routes while preserving resource-oriented route keys. */
 module.exports = {
     loyaltyApi: {
         walletAdministration: {

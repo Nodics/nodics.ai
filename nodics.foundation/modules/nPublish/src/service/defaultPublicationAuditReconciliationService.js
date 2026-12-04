@@ -13,16 +13,25 @@
  * @module nPublish/service/DefaultPublicationAuditReconciliationService
  * @description Rebuilds missing audit projections from the tenant-scoped authoritative publication journals.
  * @layer service
- * @owner nPublish
+ * @owner publish
  * @override Projects may replace batch selection or observability while preserving journal authority, idempotency, and tenant isolation.
  */
+const defaults = require('../../config/properties').publish.reconciliation;
+
 module.exports = {
     /** Initializes publication audit reconciliation. */
     init: function () { return Promise.resolve(true); },
     /** Completes publication audit reconciliation initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns effective bounded reconciliation configuration. */
-    getConfiguration: function () { return (CONFIG.get('publish') || {}).reconciliation || {}; },
+    getConfiguration: function (tenant) { return (CONFIG.get('publish', tenant) || {}).reconciliation || {}; },
+    /** Validates a positive bounded owner value before scanning publication journals. */
+    bound: function (value, policy, key) {
+        const configured = value !== undefined ? value : policy[key] === undefined ? defaults[key] : policy[key];
+        const number = typeof configured === 'string' && configured.trim() ? Number(configured) : configured;
+        if (!Number.isSafeInteger(number) || number < 1) throw new CLASSES.NodicsError('ERR_PUB_00001', 'Invalid publication reconciliation ' + key);
+        return number;
+    },
     /** Resolves the configured publication repository provider. */
     getRepository: function () {
         let reference = ((CONFIG.get('publish') || {}).providers || {}).repositoryProvider;
@@ -37,9 +46,9 @@ module.exports = {
     /** Reconciles one bounded tenant-scoped batch without mutating publication state or journals. */
     reconcile: async function (request) {
         request = request || {};
-        let config = this.getConfiguration();
-        let batchSize = Math.max(1, Math.min(Number(request.batchSize || config.batchSize || 100), 1000));
-        let maxDurationMs = Math.max(1, Number(request.maxDurationMs || config.maxDurationMs || 5000));
+        const config = this.getConfiguration(request.tenant);
+        const batchSize = Math.min(this.bound(request.batchSize, config, 'batchSize'), 1000);
+        const maxDurationMs = this.bound(request.maxDurationMs, config, 'maxDurationMs');
         let startedAt = Date.now();
         let repository = this.getRepository();
         let publications = await repository.list(request, request.publicationCode ? 1 : batchSize);
@@ -49,7 +58,7 @@ module.exports = {
             summary.scanned++;
             let entries = Array.isArray(publication.auditTrail) ? publication.auditTrail : [];
             summary.journalEntries += entries.length;
-            let existing = await repository.getAuditCodes(publication.code, request);
+            let existing = await repository.getAuditCodes(publication.code, request, entries, batchSize);
             for (let entry of entries) {
                 if (Date.now() - startedAt >= maxDurationMs) { summary.timedOut = true; break; }
                 if (existing.has(this.getAuditCode(entry))) continue;

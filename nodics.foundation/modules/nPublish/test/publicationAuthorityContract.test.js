@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module publish/test/publicationAuthorityContract.test
+ * @description Verifies publication route permissions and the authority required to create, approve, activate and reconcile.
+ * @layer test
+ * @owner publish
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 /** Verifies the generic nPublish authority contract remains domain-neutral and non-duplicative. */
 const assert = require('assert');
 const properties = require('../config/properties');
@@ -25,7 +32,13 @@ for (const schema of [schemas.publish.publicationRequest, schemas.publish.public
 }
 assert(states.definition.includes('STAGED'));
 assert(states.definition.includes('ONLINE'));
-assert.strictEqual(properties.publish.lifecycle.initialState, 'STAGED');
+const transitions = properties.publish.lifecycle.transitions;
+const reachable = new Set([...Object.keys(transitions), ...Object.values(transitions).flat()]);
+assert.deepStrictEqual(new Set(states.definition), reachable);
+assert(transitions.ONLINE.includes('WITHDRAWING'));
+assert(transitions.WITHDRAWING.includes('WITHDRAWN'));
+assert.strictEqual(schemas.publish.publicationRequest.definition.state.default, 'STAGED');
+assert.strictEqual(properties.publish.lifecycle.initialState, undefined);
 assert(properties.publish.lifecycle.transitions.APPROVED.includes('ACTIVATING'));
 assert(properties.publish.lifecycle.transitions.ACTIVATING.includes('ONLINE'));
 assert(properties.publish.lifecycle.transitions.FAILED.includes('VALIDATING'));

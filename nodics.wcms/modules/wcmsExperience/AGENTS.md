@@ -59,7 +59,9 @@ all stages for which that user has permission. Defaults stay in this module.
   order `200`. Keep this identity aligned with CMS; identical display labels
   do not merge distinct groups. Preserve entry permissions and PREVIEW state.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+CMS supplies the shared categories `cmsAuthoring`, `cmsDelivery`.
+nRouter supplies the shared category `moduleInternal`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Search participation defaults belong to this module in `config/properties.js`.
@@ -73,7 +75,7 @@ ONLINE. Runtime role names cannot select these owners.
 
 Operational resolver/status evidence must follow the scoped observation and failure safety section in the governance contract. Never restore fixture fallback, expose a caller-controlled clock or label bounded observations as alias health.
 
-Default Experience help must target this owner’s canonical CMS documentation route. Keep the property and provider fallback aligned with the route record, while preserving explicit later-layer documentation overrides.
+Default Experience help must target this owner’s canonical CMS documentation route. Use the declared Framework BackOffice settings for standalone and runtime defaults, and preserve explicit later-layer documentation overrides.
 
 
 ## Reviewed Online experience generations
@@ -83,3 +85,10 @@ Placements are frozen as hashed values in the existing publication dependency jo
 Online index controls use the existing CMS Online connection selector and one transport attempt. Recreate only known stable owner errors at the HTTP boundary; never expose transport internals or downgrade an inspection conflict to generic 500. Discovery generation permissions are declared by discoveryPublication and retained scope ceilings/assignments are changed only through Profile, preserving credentials.
 
 A retried CMS outbox event may acknowledge an unchanged complete generation, but must not start another generation. After an uncertain write, exact retirement and a separately authorized explicit rebuild are required; a restart must not turn retirement into activation.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wcmsExperience.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

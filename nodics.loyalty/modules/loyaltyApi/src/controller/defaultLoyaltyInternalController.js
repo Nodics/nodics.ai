@@ -342,7 +342,7 @@ module.exports = {
         request.tenant = request.tenant || request.authData && request.authData.tenant;
         let promise = FACADE.DefaultLoyaltyInternalFacade[operation](request).then(data => ({ data: data }));
         if (!callback) return promise;
-        promise.then(success => callback(null, success)).catch(error => callback(error));
+        return promise.then(success => callback(null, success), callback);
     },
     /**
      * Invokes the openWallet wallet operation.

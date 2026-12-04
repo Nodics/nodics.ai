@@ -11,7 +11,12 @@
 
 /** @module wasteCollection/src/schemas/schemas @description Defines reusable Waste collection-point and acceptance-rule schemas. @layer schema @owner wasteCollection @override Partner modules may extend collection rules and source references without moving location ownership into Waste. */
 module.exports = { wasteCollection: {
-    wasteCollectionPointType: Object.assign({ super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: {
+    wasteCollectionPointType: Object.assign({ super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, {
+        backoffice: {
+            label: 'Collection point types',
+            knowledgeFields: ['code', 'baseLocationCategory', 'locationTypeCode']
+        },
+        definition: {
         code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'},
         name: { type: 'object', required: true , description: 'Stores the business display name shown to administrators and related user journeys.'},
         description: { type: 'object', required: false , description: 'Explains the business purpose, usage, or administrative meaning of this record.'},
@@ -33,6 +38,7 @@ module.exports = { wasteCollection: {
         assetOwnerEnterpriseRef: { type: 'object', required: false , description: 'References the related asset owner enterprise record used by this record.'},
         hostPlaceRef: { type: 'object', required: false , description: 'References the related host place record used by this record.'},
         acceptanceSummary: { type: 'object', required: false , description: 'Summarizes acceptance information for quick review and administration.'},
+        arrivalRadiusMetres: { type: 'int', required: false, description: 'Positive distance in metres allowed for arrival at this collection centre. An omitted value inherits the journey policy.' },
         receiptPolicyCode: { type: 'string', required: false , description: 'Stores the receipt policy code used to classify, link, or resolve this record.'},
         verificationPolicyCode: { type: 'string', required: false , description: 'Stores the verification policy code used to classify, link, or resolve this record.'},
         capacityProfile: { type: 'object', required: false , description: 'Stores the capacity profile that guides behavior for this record.'},

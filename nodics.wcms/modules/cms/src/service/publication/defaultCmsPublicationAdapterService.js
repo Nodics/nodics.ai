@@ -16,6 +16,8 @@
  * @owner cms
  * @override Projects may extend supported CMS root types while preserving exact-version dependency and bounded graph contracts.
  */
+const runtimeSettings = require('../../utils/cmsRuntimeSettings');
+
 module.exports = {
     /** Initializes CMS publication adaptation. */
     init: function () { return Promise.resolve(true); },
@@ -62,7 +64,7 @@ module.exports = {
         if (!Number.isSafeInteger(versionId) || versionId < 0 || String(versionId) !== String(publication.sourceVersion))
             throw this.error('CMS_PUBLICATION_VERSION_NOT_FOUND', 'CMS source version was not found');
         let response = await this.service(descriptor.service).get({ tenant: request.tenant, authData: request.authData,
-            query: { code: publication.rootCode, versionId, active: true }, searchOptions: { limit: 2 } });
+            query: { code: publication.rootCode, versionId, active: true }, searchOptions: { pageNumber: 1, pageSize: 2 } });
         const versions = this.items(response);
         const version = versions[0];
         if (versions.length !== 1 || version.code !== publication.rootCode || version.versionId !== versionId || version.active !== true)
@@ -80,14 +82,14 @@ module.exports = {
     },
     /** Loads active models and collapses version history to exact latest identities. */
     loadLatest: async function (serviceName, request, query) {
-        let maximum = Number(this.settings().maxDependencies || 500);
+        let maximum = runtimeSettings.integer(this.settings(), runtimeSettings.defaults.publication, 'maxDependencies');
         let selected = new Map();
         let baseQuery = Object.assign({ active: true }, query);
         // Exclude resolved identities so their history cannot exhaust the next bounded read.
         for (;;) {
             let response = await this.service(serviceName).get({ tenant: request.tenant, authData: request.authData,
                 query: selected.size ? { $and: [baseQuery, { code: { $nin: [...selected.keys()] } }] } : baseQuery,
-                searchOptions: { limit: maximum, pageSize: maximum, sort: { versionId: -1 } } });
+                searchOptions: { pageNumber: 1, pageSize: maximum, sort: { versionId: -1 } } });
             let items = this.items(response);
             let latest = this.latestByCode(items);
             if (latest.some(item => typeof item.code !== 'string' || !item.code || selected.has(item.code))) {
@@ -107,7 +109,7 @@ module.exports = {
     /** Resolves the bounded exact-version graph owned by one page route. */
     resolveRouteDependencies: async function (rootVersion, request) {
         let settings = this.settings();
-        let max = Number(settings.maxDependencies || 500);
+        let max = runtimeSettings.integer(settings, runtimeSettings.defaults.publication, 'maxDependencies');
         let dependencies = [this.identity('cmsPageRoute', rootVersion)];
         let pages = await this.loadLatest('DefaultCmsPageService', request, { code: rootVersion.page });
         if (pages.length !== 1) throw this.error('CMS_PUBLICATION_PAGE_INVALID', 'Published route must resolve exactly one page');
@@ -115,7 +117,7 @@ module.exports = {
         let frontier = [pages[0].code];
         let visited = new Set();
         for (let depth = 0; frontier.length; depth++) {
-            if (depth >= Number(settings.maxDepth || 12)) throw this.error('CMS_PUBLICATION_DEPTH_EXCEEDED', 'CMS publication graph exceeds configured depth');
+            if (depth >= runtimeSettings.integer(settings, runtimeSettings.defaults.publication, 'maxDepth')) throw this.error('CMS_PUBLICATION_DEPTH_EXCEEDED', 'CMS publication graph exceeds configured depth');
             let sources = frontier.filter(code => !visited.has(code));
             if (!sources.length) break;
             sources.forEach(code => visited.add(code));
@@ -157,14 +159,14 @@ module.exports = {
         if (publication.rootType !== 'site') return this.resolveRouteDependencies(rootVersion, request);
         let routes = await this.loadLatest('DefaultCmsPageRouteService', request, { site: rootVersion.code });
         if (!routes.length) throw this.error('CMS_PUBLICATION_SITE_EMPTY', 'Published CMS site must contain at least one route');
-        let maximumRoutes = Number(this.settings().maxBundleRoutes || 200);
+        let maximumRoutes = runtimeSettings.integer(this.settings(), runtimeSettings.defaults.publication, 'maxBundleRoutes');
         if (routes.length > maximumRoutes) throw this.error('CMS_PUBLICATION_ROUTE_BOUNDARY', 'CMS site publication route boundary exceeded');
         let dependencies = [this.identity('cmsSite', rootVersion)];
         for (let route of routes) dependencies.push(...await this.resolveRouteDependencies(route, request));
         dependencies = Array.from(dependencies.reduce((result, item) => {
             result.set(item.schema + ':' + item.code + ':' + item.version, item); return result;
         }, new Map()).values());
-        if (dependencies.length > Number(this.settings().maxBundleDependencies || 10000)) {
+        if (dependencies.length > runtimeSettings.integer(this.settings(), runtimeSettings.defaults.publication, 'maxBundleDependencies')) {
             throw this.error('CMS_PUBLICATION_DEPENDENCY_EXCEEDED', 'CMS publication graph exceeds configured size');
         }
         return dependencies;
@@ -178,7 +180,7 @@ module.exports = {
         for (let identity of routes) {
             let route = identity.code === rootVersion.code && publication.rootType !== 'site' ? rootVersion :
                 this.items(await this.service('DefaultCmsPageRouteService').get({ tenant: request.tenant, authData: request.authData,
-                    query: { code: identity.code, versionId: Number(identity.version), active: true }, searchOptions: { limit: 1 } }))[0];
+                    query: { code: identity.code, versionId: Number(identity.version), active: true }, searchOptions: { pageNumber: 1, pageSize: 1 } }))[0];
             if (!route) return { valid: false, reason: 'ROUTE_VERSION_MISSING' };
             await SERVICE.DefaultCmsContractValidationService.validateRoute({ model: Object.assign({}, route) });
         }
@@ -195,7 +197,7 @@ module.exports = {
                 cmsTypeCode: 'DefaultCmsTypeCodeService',
                 cmsPageTemplate: 'DefaultCmsPageTemplateService', cmsSlotDefinition: 'DefaultCmsSlotDefinitionService' };
             let response = await this.service(serviceNames[identity.schema]).get({ tenant: request.tenant, authData: request.authData,
-                query: { code: identity.code, versionId: Number(identity.version), active: true }, searchOptions: { limit: 1 } });
+                query: { code: identity.code, versionId: Number(identity.version), active: true }, searchOptions: { pageNumber: 1, pageSize: 1 } });
             let model = this.items(response)[0];
             if (!model) return { valid: false, reason: 'DEPENDENCY_VERSION_MISSING' };
             if (model.renderer) await SERVICE.DefaultCmsContractValidationService.validateRenderer({ model: { renderer: model.renderer } });

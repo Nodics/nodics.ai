@@ -16,7 +16,7 @@ const _ = require('lodash');
  * @description Bridges effective Nodics router definitions to Express operations.
  * It binds HTTP methods and delegates incoming requests to the request handler service.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service to customize HTTP method binding,
  * request handoff, body parser selection, or route deactivation behavior.
  *
@@ -54,6 +54,13 @@ module.exports = {
     sendPrivateError: function (req, res, error) {
         if (!SERVICE.DefaultLoggerService.isSensitiveRequest(req)) return false;
         if (res.headersSent) return true;
+        const projection = this.publicStatusError(error);
+        res.status(Number(projection.responseCode)).json(projection);
+        return true;
+    },
+
+    /** Returns only an owner-defined public status with a fixed fallback when a formatter is unavailable. */
+    publicStatusError: function (error) {
         let code = 'ERR_SYS_00000';
         let status = { code: '500', message: 'Request failed' };
         try {
@@ -66,8 +73,7 @@ module.exports = {
                 }
             }
         } catch (ignored) { /* Unknown codes never echo untrusted diagnostics. */ }
-        res.status(Number(status.code)).json({ responseCode: status.code, code, message: status.message });
-        return true;
+        return { responseCode: status.code, code, message: status.message };
     },
 
     /**
@@ -88,6 +94,12 @@ module.exports = {
                 if (sensitive && (!bound || !logger.admitPrivateRoute(req))) {
                     res.status(503).json({ code: 'ERR_RTR_00005', message: 'Request privacy is not qualified' });
                     return;
+                }
+                if (routerDef.schemaBinding && current?.schemaBinding && routerDef !== current &&
+                    routerDef.url === current.url && routerDef.method === current.method &&
+                    !SERVICE.DefaultRouterService.isCurrentSchemaRoute(routerDef, current) &&
+                    SERVICE.DefaultRouterService.isCurrentSchemaRoute(current, current)) {
+                    return next('route');
                 }
                 next();
             } catch (error) {
@@ -111,8 +123,6 @@ module.exports = {
         }
         next(error);
     },
-
-    serversConfigPool: '',
 
     /**
      * Initializes the router operation service during service loading.
@@ -156,8 +166,9 @@ module.exports = {
                 res.status(503).json({ code: 'ERR_RTR_00005', message: 'Request privacy is not qualified' });
                 return;
             }
-            if (routerDef.active) {
-                SERVICE.DefaultRequestHandlerService.startRequestHandler(req, res, routerDef);
+            if (routerDef.active && (!requestedRouter.schemaBinding ||
+                SERVICE.DefaultRouterService.isCurrentSchemaRoute(requestedRouter, routerDef))) {
+                return SERVICE.DefaultRequestHandlerService.startRequestHandler(req, res, routerDef);
             } else {
                 this.sendRouterError(req, res, routerDef, {
                     code: 'ERR_SYS_00000',
@@ -191,8 +202,8 @@ module.exports = {
         if (responseHandler && SERVICE[responseHandler] && SERVICE[responseHandler].handleError) {
             SERVICE[responseHandler].handleError(req, res, CLASSES.NodicsError.ensure(error));
         } else {
-            res.status(SERVICE.DefaultStatusService.get('ERR_SYS_00000').code);
-            res.json(new CLASSES.NodicsError(error).toJson());
+            const projection = this.publicStatusError(error);
+            if (!res.headersSent) res.status(Number(projection.responseCode)).json(projection);
         }
     },
 

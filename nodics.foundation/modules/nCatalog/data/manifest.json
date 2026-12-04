@@ -52,7 +52,7 @@
     "sample-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "description": "Catalog Framework sample data",
       "owningDomain": "catalog",
       "lifecycle": "REFERENCE",

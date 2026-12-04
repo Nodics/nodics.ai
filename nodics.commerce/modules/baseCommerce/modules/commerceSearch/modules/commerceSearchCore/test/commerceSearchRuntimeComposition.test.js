@@ -77,7 +77,7 @@ test('indexed agreement ranking reaches Product before pagination and preserves 
         DefaultCouponSellerAuthorizationService: { policy: () => ({}) },
         DefaultPromotionOperationService: { couponIssuerMemberships: async (original, codes) => {
             assert.equal(original.authData, request.authData);
-            assert.equal(admission.publicRequest({ ...original, productCode: codes[0] }).authData.principalType, 'customer');
+            assert.equal((await admission.publicRequest({ ...original, productCode: codes[0] })).authData.principalType, 'customer');
             memberships.push(codes);
             if (failure) throw failure;
             return codes.map(productCode => ({ productCode, issuerEnterpriseCode: 'issuer' }));
@@ -129,6 +129,6 @@ test('indexed agreement ranking reaches Product before pagination and preserves 
     config.product.discovery.rankingFailureBehavior = 'error';
     await assert.rejects(query.list(request), error => error === failure);
     // A service principal is deliberately refused by the existing public owner boundary.
-    assert.throws(() => admission.publicRequest({ ...request, productCode: target,
+    await assert.rejects(admission.publicRequest({ ...request, productCode: target,
         authData: { ...request.authData, principalType: 'service' } }), { code: 'ERR_PROMOTION_SELLER_UNCONFIRMED' });
 });

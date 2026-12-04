@@ -13,7 +13,7 @@
 
 /**
  * @module modules/nexus.web/data/sample-v001/content/records/wcms/corporate/nexusRouteData
- * @description Defines Kickoff project-owned data records for this module data pack.
+ * @description Defines Nexus-owned data records for this module data pack.
  * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.
@@ -491,40 +491,6 @@ module.exports = {
     "code": "nexusProductApparelRoute",
     "path": "/products/agora-apparel",
     "page": "nexusProductApparelPage",
-    "site": "nexusCorporateSite",
-    "locale": "en",
-    "channel": "web",
-    "routeType": "PAGE",
-    "deliveryState": "ONLINE",
-    "accessMode": "PUBLIC",
-    "active": true
-  },
-  "record29": {
-    "authoringScope": {
-      "enterpriseCode": "default",
-      "siteCode": "nexusCorporateSite",
-      "catalogCode": "nexusContentCatalog"
-    },
-    "code": "nexusProductElectronicsRoute",
-    "path": "/products/agora-electronics",
-    "page": "nexusProductElectronicsPage",
-    "site": "nexusCorporateSite",
-    "locale": "en",
-    "channel": "web",
-    "routeType": "PAGE",
-    "deliveryState": "ONLINE",
-    "accessMode": "PUBLIC",
-    "active": true
-  },
-  "record30": {
-    "authoringScope": {
-      "enterpriseCode": "default",
-      "siteCode": "nexusCorporateSite",
-      "catalogCode": "nexusContentCatalog"
-    },
-    "code": "nexusProductTelcoRoute",
-    "path": "/products/agora-telco",
-    "page": "nexusProductTelcoPage",
     "site": "nexusCorporateSite",
     "locale": "en",
     "channel": "web",

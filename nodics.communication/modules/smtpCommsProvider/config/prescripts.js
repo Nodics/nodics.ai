@@ -9,5 +9,11 @@
 
  */
 
-/** @module smtpCommsProvider/config/prescripts @description Reserves the email provider pre-initialization boundary. @layer config @owner smtpCommsProvider */
+/**
+ * @module smtpCommsProvider/config/prescripts
+ * @description Reserves the email provider pre-initialization boundary.
+ * @layer config
+ * @owner smtpCommsProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

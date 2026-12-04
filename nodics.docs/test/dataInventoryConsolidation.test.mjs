@@ -16,7 +16,10 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 
-/** @description Guards the selected documentation baseline and preserved historical identities without importing or publishing records. @owner nodics.docs @layer test */
+/**
+ * @module nodics.docs/test/dataInventoryConsolidation.test
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @description Guards the selected documentation baseline and preserved historical identities without importing or publishing records. @owner nodics.docs @layer test */
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const data = path.join(root, 'data');

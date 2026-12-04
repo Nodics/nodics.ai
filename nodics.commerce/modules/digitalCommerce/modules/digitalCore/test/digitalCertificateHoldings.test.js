@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/test/digitalCertificateHoldings @description Verifies safe bounded certificate selection, typed owners and fresh authority across remote reads. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalCertificateHoldings
+ * @description Verifies safe bounded certificate selection, typed owners and fresh authority across remote
+ *   reads.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const service = require("../src/service/defaultDigitalCertificateHoldingsService");
 const bundle = require("../src/service/defaultDigitalBundleService");
@@ -39,6 +46,19 @@ test("canonical customer holdings strip remote private fields and recheck owner 
   assert.equal(result.items[0].privateEvidence, undefined); assert.equal(f.calls(), 2);
   assert.deepEqual(result.ownerRef, f.ownerRef);
 });
+test("certificate pages use the participant tenant's bound and reject an invalid tenant override", async t => {
+  const f = fixture(t);
+  let limit = 2;
+  global.CONFIG = { get: (key, tenant) => {
+    assert.equal(key, "digitalCore"); assert.equal(tenant, f.r.authData.tenant);
+    return { bundles: { certificatePageSize: limit } };
+  } };
+  f.value.limit = limit;
+  assert.equal((await service.list(f.r)).limit, limit);
+  limit = 0;
+  await assert.rejects(service.list(f.r), /Invalid certificate page/);
+});
+
 test("Enterprise certificate holdings retain enterprise owner separately from employee actor", async t => {
   const f = fixture(t, true); const result = await service.list(f.r);
   assert.equal(result.ownerRef.schema, "enterprise"); assert.equal(result.ownerRef.code, "owner");

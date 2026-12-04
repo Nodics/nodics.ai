@@ -12,10 +12,10 @@
 /** @module engagementApi/src/facade/defaultEngagementApiFacade @description Governs domain gateway calls through policy checks and DTO projection. @layer facade @owner engagementApi @override Later facades may enrich DTOs without bypassing policy or directly accessing persistence. */
 module.exports = {
     /** Handles context within the module-owned contract. */
-    context: function () { let configuration = CONFIG.get('engagementApi') || {}; return { configuration: configuration, policy: SERVICE.DefaultEngagementApiPolicyService, projection: SERVICE.DefaultEngagementApiProjectionService, gateway: SERVICE.DefaultEngagementDomainGatewayService }; },
+    context: function (request) { let configuration = CONFIG.get('engagementApi', request?.tenant || request?.authData?.tenant) || {}; return { configuration: configuration, policy: SERVICE.DefaultEngagementApiPolicyService, projection: SERVICE.DefaultEngagementApiProjectionService, gateway: SERVICE.DefaultEngagementDomainGatewayService }; },
     /** Handles invoke within the module-owned contract. */
     invoke: async function (operation, request, projectionName, mode) {
-        let context = this.context(); request = context.policy.prepare(request, context.configuration);
+        let context = this.context(request); request = context.policy.prepare(request, context.configuration);
         if (mode === 'integration') { context.policy.assertService(request); context.policy.assertPayload(request.payload, context.configuration); }
         let value = await context.gateway[operation](request);
         if (mode === 'customer') value = Array.isArray(value) ? value.map(record => context.policy.assertOwner(record, request)) : context.policy.assertOwner(value, request);
@@ -24,7 +24,7 @@ module.exports = {
         return Array.isArray(value) ? context.projection.projectMany(value, fields) : context.projection.project(value, fields);
     },
     /** Handles anonymous within the module-owned contract. */
-    anonymous: function (operation, request, projectionName) { let context = this.context(); context.policy.assertAnonymousAllowed(operation, request, context.configuration); return this.invoke(operation, request, projectionName); },
+    anonymous: function (operation, request, projectionName) { let context = this.context(request); context.policy.assertAnonymousAllowed(operation, request, context.configuration); return this.invoke(operation, request, projectionName); },
     /** Handles get active form within the module-owned contract. */
     getActiveForm: function (request) { return this.anonymous('getActiveForm', request, 'publicForm'); },
     /** Handles submit contact within the module-owned contract. */

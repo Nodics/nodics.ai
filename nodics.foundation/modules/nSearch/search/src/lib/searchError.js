@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nSearch/search/src/lib/searchError
  * @description Provides reusable nSearch library primitives for search error.
- * @layer lib
- * @owner nSearch
+ * @layer module
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = class SearchError extends CLASSES.NodicsError {

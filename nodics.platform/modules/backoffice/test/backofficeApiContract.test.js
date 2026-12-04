@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeApiContract
- * @description Validates registration schemas, route OpenAPI contracts, module-owned catalogue metadata, and compatibility boundaries.
+ * @description Validates registration schemas, route OpenAPI contracts, module-owned catalogue metadata, and
+ *   compatibility boundaries.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("assert");
 const path = require("path");

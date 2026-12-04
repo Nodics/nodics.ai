@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nTest/src/utils/statusDefinitions.js
- * @description Provides shared nTest status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for nTest status definitions. This file contributes no entries.
+ * @layer config
  * @owner nTest
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

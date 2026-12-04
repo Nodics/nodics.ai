@@ -18,6 +18,8 @@
  * @owner workflow
  * @override Customer process overlays may add node kinds, condition policies, or domain action reference validation without bypassing backend validation.
  */
+const designerDefaults = require('../../../config/properties').process.designer;
+
 module.exports = {
     /**
      * Returns configurable designer and graph validation policy.
@@ -129,8 +131,16 @@ module.exports = {
     validateGraph: function (graph) {
         let issues = [];
         let policy = this.getPolicy();
-        let maximumNodes = Number(policy.maximumNodesPerDefinition || 250);
-        let maximumTransitions = Number(policy.maximumTransitionsPerDefinition || 500);
+        const readMaximum = (field) => {
+            const value = policy[field] === undefined ? designerDefaults[field] : policy[field];
+            return typeof value === 'string' && value.trim() ? Number(value) : value;
+        };
+        const maximumNodes = readMaximum('maximumNodesPerDefinition');
+        const maximumTransitions = readMaximum('maximumTransitionsPerDefinition');
+        if (![maximumNodes, maximumTransitions].every(value => Number.isSafeInteger(value) && value >= 1)) {
+            this.addIssue(issues, 'GRAPH_POLICY_INVALID', 'Graph limits must be positive integers');
+            return { valid: false, issues, nodeCount: 0, transitionCount: 0 };
+        }
         if (!this.isObject(graph)) {
             this.addIssue(issues, 'GRAPH_INVALID', 'Graph must be an object');
             return { valid: false, issues: issues, nodeCount: 0, transitionCount: 0 };
@@ -165,8 +175,8 @@ module.exports = {
             if (!nodeCodes.has(transition.target)) this.addIssue(issues, 'TRANSITION_TARGET_INVALID', 'Transition target node does not exist', { transitionCode: transition.code, target: transition.target });
             let sourceNode = nodes.find(node => node && node.code === transition.source);
             let targetNode = nodes.find(node => node && node.code === transition.target);
-            if (sourceNode && sourceNode.type === 'END') this.addIssue(issues, 'TRANSITION_FROM_END_INVALID', 'END nodes cannot have outgoing transitions', { transitionCode: transition.code });
-            if (targetNode && targetNode.type === 'START') this.addIssue(issues, 'TRANSITION_TO_START_INVALID', 'START nodes cannot have incoming transitions', { transitionCode: transition.code });
+            if (sourceNode && sourceNode.type === 'END') this.addIssue(issues, 'TRANSITION_FROM_END_INVALID', 'A workflow cannot continue after an end step.', { transitionCode: transition.code });
+            if (targetNode && targetNode.type === 'START') this.addIssue(issues, 'TRANSITION_TO_START_INVALID', 'A start step cannot follow another step.', { transitionCode: transition.code });
             if (sourceNode && sourceNode.type === 'DECISION' && !transition.default && !this.isObject(transition.condition)) {
                 this.addIssue(issues, 'DECISION_CONDITION_REQUIRED', 'DECISION transitions must declare a condition object or be marked as the default path', { transitionCode: transition.code, source: transition.source });
             }
@@ -191,6 +201,21 @@ module.exports = {
     },
 
     /**
+     * Projects owner-authored validation messages through the standard JSON error
+     * envelope. Draft node metadata remains on the owner.
+     *
+     * @param {Object} validation Result from validateGraph.
+     * @returns {Error} Process validation error with bounded public issue fields.
+     */
+    graphValidationError: function (validation) {
+        const error = new CLASSES.NodicsError('ERR_PROCESS_00004');
+        error.errors = validation.issues.map(({ code, message }) => ({
+            code, message, responseCode: error.responseCode
+        }));
+        return error;
+    },
+
+    /**
      * Throws a Nodics process validation error when the graph is invalid.
      *
      * @param {Object} graph Candidate workflow graph.
@@ -200,9 +225,7 @@ module.exports = {
     assertValidGraph: function (graph) {
         let validation = this.validateGraph(graph);
         if (!validation.valid) {
-            let error = new CLASSES.NodicsError('ERR_PROCESS_00004', 'Process graph validation failed');
-            error.errors = validation.issues;
-            throw error;
+            throw this.graphValidationError(validation);
         }
         return validation;
     }

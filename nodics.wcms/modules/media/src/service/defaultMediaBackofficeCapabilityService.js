@@ -9,7 +9,13 @@
 
  */
 
-/** @module media/service/DefaultMediaBackofficeCapabilityService @description Publishes the concrete media-owned BackOffice capability projection. @layer service @owner media */
+/**
+ * @module media/service/DefaultMediaBackofficeCapabilityService
+ * @description Publishes the concrete media-owned BackOffice capability projection.
+ * @layer service
+ * @owner media
+ * @override A later active module can extend DefaultMediaBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const mergeWith = require('lodash/mergeWith');
 const libraryDefaults = require('../../data/backoffice/mediaLibraryWorkspaceData');
 const capability = {

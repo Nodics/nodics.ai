@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module database/test/databaseTransactionContract.test
+ * @description Exercises provider capability selection, transaction options and rejection of unsupported execution.
+ * @layer test
+ * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 const database = {
@@ -25,9 +32,7 @@ const otherDatabase = {};
 let committed = false; let aborted = false; let capturedToken;
 
 global.CONFIG = {
-    get: key => key === 'databaseTransactions' ? {
-        enabled: true, failClosed: true, maximumCommitTimeMs: 5000
-    } : undefined
+    get: key => require('../config/properties')[key]
 };
 global.SERVICE = {
     DefaultDatabaseConfigurationService: {
@@ -39,7 +44,7 @@ global.SERVICE = {
         transactionOperationOptions: context => ({ transactionMarker: context.marker }),
         executeTransaction: async (target, options, work) => {
             assert.strictEqual(target, database);
-            assert.strictEqual(options.maximumCommitTimeMs, 5000);
+            assert.strictEqual(options.maximumCommitTimeMs, 10000);
             try {
                 const result = await work({ marker: 'session-a' });
                 committed = true;

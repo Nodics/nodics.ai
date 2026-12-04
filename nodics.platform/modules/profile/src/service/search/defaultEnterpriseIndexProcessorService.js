@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 /**
  * @module nodics.platform/modules/profile/src/service/search/defaultEnterpriseIndexProcessorService
  * @description Implements profile default enterprise index processor service business behavior and extension logic.

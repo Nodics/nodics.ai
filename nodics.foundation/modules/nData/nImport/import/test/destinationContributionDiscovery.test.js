@@ -9,7 +9,11 @@
 
  */
 
-/** @module nImport/test/DestinationContributionDiscovery @description Validates explicit inactive-owner contribution discovery, section selection, destination rejection, and file allowlisting. */
+/** @module nImport/test/DestinationContributionDiscovery @description Validates explicit inactive-owner contribution discovery, section selection, destination rejection, and file allowlisting.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');

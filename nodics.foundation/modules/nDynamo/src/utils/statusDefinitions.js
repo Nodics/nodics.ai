@@ -12,7 +12,7 @@
 /**
  * @module nodics.foundation/modules/nDynamo/src/utils/statusDefinitions.js
  * @description Provides shared dynamo status and error definition exports.
- * @layer utils
+ * @layer config
  * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

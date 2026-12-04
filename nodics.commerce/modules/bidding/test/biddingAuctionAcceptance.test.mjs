@@ -9,11 +9,20 @@
 
  */
 
+/**
+ * @module bidding/test/biddingAuctionAcceptance.test
+ * @description Runs the auction acceptance harness against the Bidding owners and checks the resulting
+ *   evidence.
+ * @layer test
+ * @owner bidding
+ * @override Extend the bidding test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   biddingAuctionAcceptanceArguments,
-  biddingAuctionData,
+  biddingAuctionData, main,
   runBiddingAuctionAcceptance,
 } from '../src/service/acceptance/defaultBiddingAuctionAcceptanceService.mjs';
 import properties from '../config/properties.js';
@@ -146,7 +155,7 @@ function harness(changes = {}) {
   return {
     calls, rounds, publications,
     options: {
-      execute: true, baseUrl: 'http://127.0.0.1:4350', selection, sessions, fetch: fetchRequest,
+      execute: true, baseUrl: 'https://127.0.0.1:4350', selection, sessions, fetch: fetchRequest,
       now: () => clock, sleep: async milliseconds => { clock += milliseconds; },
       advanceRepublish: async evidence => { publications.set(evidence.productCode, evidence.replacementPublicationCode); },
     },
@@ -221,10 +230,28 @@ test('Bidding owns one registered command with explicit project selections', () 
     script: 'src/service/acceptance/defaultBiddingAuctionAcceptanceService.mjs',
   });
   assert.deepEqual(biddingAuctionAcceptanceArguments(['--execute', '--selection=fixtures/auction.json',
-    '--republish-adapter=adapters/product.mjs', '--base-url=http://127.0.0.1:4350']), {
+    '--republish-adapter=adapters/product.mjs', '--base-url=https://127.0.0.1:4350']), {
     execute: true, selection: 'fixtures/auction.json', republishAdapter: 'adapters/product.mjs',
-    baseUrl: 'http://127.0.0.1:4350',
+    baseUrl: 'https://127.0.0.1:4350',
   });
   assert.throws(() => biddingAuctionAcceptanceArguments(['--seed']), /UNSUPPORTED/);
   assert.throws(() => biddingAuctionAcceptanceArguments(['--selection=a', '--selection=b']), /DUPLICATE_SELECTION/);
+});
+
+test('CLI validates execution and all four original sessions before loading the project adapter', async t => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = await mkdtemp(join(tmpdir(), 'nodics-bidding-preflight-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, 'selection.json'), JSON.stringify(selection));
+  await writeFile(join(root, 'project.mjs'), 'throw new Error("project adapter evaluated");');
+  const args = ['--selection=selection.json', '--republish-adapter=project.mjs', '--base-url=https://127.0.0.1:4350'];
+  const env = { NODICS_PROJECT_ROOT: root };
+  for (const actor of ['SELLER', 'BIDDER_A', 'BIDDER_B', 'SCHEDULER']) {
+    env['NODICS_BIDDING_' + actor + '_ENTERPRISE_CODE'] = 'enterprise';
+    if (actor !== 'SCHEDULER') env['NODICS_BIDDING_' + actor + '_TOKEN'] = 'isolated-' + actor;
+  }
+  await assert.rejects(main(args, env), /EXPLICIT_EXECUTION_REQUIRED/);
+  await assert.rejects(main(['--execute', ...args], env), /ORIGINAL_SCHEDULER_SESSION_REQUIRED/);
 });

@@ -9,7 +9,17 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialPublicationService @description Maps approved Editorial release intents into the authoritative nPublish lifecycle. @layer service @owner editorial */
+const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { confirmedModuleResponsePayload } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
+const { PublicationState } = require('../../../../../nodics.foundation/modules/nPublish/src/utils/enums');
+
+/**
+ * @module editorial/service/DefaultEditorialPublicationService
+ * @description Maps approved Editorial release intents into the authoritative nPublish lifecycle.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialPublicationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Compares only the bounded owner descriptor, independent of persisted object field order. */
     sameIntent: function (actual, expected) {
@@ -18,20 +28,25 @@ module.exports = {
     },
     /** Requires exact positive source CAS evidence before any subsequent lifecycle effect. */
     confirmedUpdate: function (response, message) {
-        if (!response || typeof response.code !== 'string' || !response.code.startsWith('SUC_') || response.success === false ||
-            response.acknowledged === false || response.error || response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
-            SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(response) !== 1) throw new CLASSES.NodicsError('ERR_EDT_00008', message);
+        if (!isConfirmedGeneratedRevisionUpdate(response)) throw new CLASSES.NodicsError('ERR_EDT_00008', message);
     },
     /** Reads exactly the persisted root under the original caller; absent/denied/ambiguous evidence cannot publish. */
-    savedSource: async function (request, code, revision) {
-        const response = await SERVICE.DefaultEditorialArticleService.get({ tenant: request.tenant, authData: request.authData,
-            options: { recursive: false }, query: { code, revision }, searchOptions: { limit: 2 } });
-        if (!response || typeof response.code !== 'string' || !response.code.startsWith('SUC_') || response.success === false || response.acknowledged === false || response.error ||
-            response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
-            !Array.isArray(response.result) || response.result.length !== 1 || response.result[0]?.code !== code || response.result[0].revision !== revision) {
-            throw new CLASSES.NodicsError('ERR_EDT_00008', 'Saved Editorial publication evidence is unavailable; inspect the article');
+    savedSource: async function (request, code, revision, unavailable = 'ERR_EDT_00008', reason = 'Saved Editorial publication evidence is unavailable; inspect the article') {
+        const tenant = request.tenant;
+        const response = await SERVICE.DefaultEditorialArticleService.get({ tenant, authData: request.authData,
+            options: { recursive: false, skipItemCache: true }, query: { code, revision }, searchOptions: { pageNumber: 1, pageSize: 2 } });
+        const row = response?.result?.[0];
+        if (request.tenant !== tenant || !isCompleteGeneratedFind(response, 1) || !row || row.code !== code ||
+            row.revision !== revision || (row.tenant !== undefined && row.tenant !== tenant)) {
+            throw new CLASSES.NodicsError(unavailable, reason);
         }
         return response.result[0];
+    },
+    /** nPublish returns its original domain record directly on both first execution and historical inspection. */
+    matchesPublication: function (publication, code, articleCode, tenant) {
+        return Boolean(publication) && confirmedModuleResponsePayload(publication, 0) === publication &&
+            publication.code === code && publication.domain === 'editorial' && publication.rootType === 'article' &&
+            publication.rootCode === articleCode && (publication.tenant === undefined || publication.tenant === tenant);
     },
     /** Immediately publishes one exact approved article revision through nPublish. */
     publishApproved: async function (request) {
@@ -47,6 +62,9 @@ module.exports = {
         const article = await this.savedSource(request, articleCode, revision);
         if (!article || article.code !== articleCode || article.revision !== revision || article.status !== 'APPROVED') {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'Only the actual saved approved Editorial revision can be published');
+        }
+        if (article.publicationIntent === undefined && article.decisionEvidence?.byline !== undefined) {
+            await SERVICE.DefaultEditorialAuthorPolicyService.verified(request, article);
         }
         if (article.featuredMediaCode) {
             const featuredMedia = await SERVICE.DefaultEditorialFeaturedMediaService.evaluate(request, article);
@@ -87,8 +105,7 @@ module.exports = {
                 },
             }),
         );
-        if (!result || result.code !== code || result.state !== 'ONLINE' || result.domain !== 'editorial' ||
-            result.rootType !== 'article' || result.rootCode !== article.code || result.sourceVersion !== String(revision)) {
+        if (!this.matchesPublication(result, code, article.code, request.tenant) || result.state !== 'ONLINE' || result.sourceVersion !== String(revision)) {
             throw new CLASSES.NodicsError('ERR_EDT_00008', 'Publication could not be confirmed for this revision; inspect its owning request');
         }
         const updated = await SERVICE.DefaultEditorialArticleService.update({ tenant: request.tenant, authData: request.authData,
@@ -114,14 +131,14 @@ module.exports = {
             !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Inspect the exact article publication before confirming withdrawal');
         }
+        const tenant = request.tenant;
         const response = await SERVICE.DefaultEditorialArticleService.get({
-            tenant: request.tenant, authData: request.authData,
-            options: { recursive: false }, query: { code: articleCode }, searchOptions: { limit: 2 }
+            tenant, authData: request.authData,
+            options: { recursive: false, skipItemCache: true }, query: { code: articleCode }, searchOptions: { pageNumber: 1, pageSize: 2 }
         });
-        const article = response && response.result && response.result[0];
-        if (!response || typeof response.code !== 'string' || !response.code.startsWith('SUC_') || response.success === false || response.acknowledged === false || response.error ||
-            response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) || !Array.isArray(response.result) || response.result.length !== 1 ||
-            !article || article.code !== articleCode || typeof input.publicationCode !== 'string' || !input.publicationCode.trim() || input.publicationCode.length > 256 ||
+        const article = response?.result?.[0];
+        if (request.tenant !== tenant || !isCompleteGeneratedFind(response, 1) || !article || article.code !== articleCode ||
+            (article.tenant !== undefined && article.tenant !== tenant) || typeof input.publicationCode !== 'string' || !input.publicationCode.trim() || input.publicationCode.length > 256 ||
             /[\u0000-\u001f\u007f]/.test(input.publicationCode) ||
             !Number.isSafeInteger(article.revision) || article.revision < 1 ||
             !['DRAFT', 'READY', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'PUBLISHED', 'WITHDRAWN', 'ARCHIVED'].includes(article.status) ||
@@ -135,9 +152,7 @@ module.exports = {
         });
         const publication = await SERVICE.DefaultPublicationLifecycleService.get(context);
         const retained = input.publicationCode === article.publicationCode;
-        if (!publication || publication.code !== input.publicationCode ||
-            publication.domain !== 'editorial' || publication.rootType !== 'article' ||
-            publication.rootCode !== article.code || typeof publication.sourceVersion !== 'string' || !/^[1-9]\d*$/.test(publication.sourceVersion) ||
+        if (!this.matchesPublication(publication, input.publicationCode, article.code, tenant) || typeof publication.sourceVersion !== 'string' || !/^[1-9]\d*$/.test(publication.sourceVersion) ||
             !Number.isSafeInteger(Number(publication.sourceVersion)) || Number(publication.sourceVersion) > article.revision ||
             retained && publication.sourceVersion !== String(article.publicationSourceRevision ?? article.revision) ||
             !['ONLINE', 'WITHDRAWN'].includes(publication.state)) {
@@ -152,10 +167,9 @@ module.exports = {
         }
         const result = publication.state === 'WITHDRAWN' ? publication
             : await SERVICE.DefaultPublicationLifecycleService.withdraw(context);
-        if (!result || result.code !== publication.code || result.state !== 'WITHDRAWN' || result.domain !== 'editorial' ||
-            result.rootType !== 'article' || result.rootCode !== article.code || result.sourceVersion !== publication.sourceVersion ||
-            !Number.isSafeInteger(result.revision) || result.revision < publication.revision || publication.state === 'ONLINE' && result.revision === publication.revision ||
-            result.success === false || result.acknowledged === false || result.error || result.errors !== undefined && (!Array.isArray(result.errors) || result.errors.length)) {
+        if (!this.matchesPublication(result, publication.code, article.code, tenant) || result.state !== 'WITHDRAWN' ||
+            result.sourceVersion !== publication.sourceVersion || !Number.isSafeInteger(result.revision) ||
+            result.revision < publication.revision || publication.state === 'ONLINE' && result.revision === publication.revision) {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'Editorial withdrawal could not be confirmed; inspect the owning publication');
         }
         const withdrawCurrentRevision = retained && article.status === 'PUBLISHED' &&
@@ -180,13 +194,8 @@ module.exports = {
     applyProcessPublication: async function (request, execution) {
         const instance = (execution && execution.instance) || {};
         const context = instance.context || {};
-        const response = await SERVICE.DefaultEditorialArticleService.get({
-            tenant: request.tenant,
-            authData: request.authData,
-            query: { code: context.articleCode, revision: Number(context.articleRevision) },
-            searchOptions: { limit: 1 },
-        });
-        const article = response && response.result && response.result[0];
+        const article = await this.savedSource(request, context.articleCode,
+            Number(context.articleRevision), 'ERR_EDT_00001', 'Editorial workflow revision correlation failed');
         if (!article || article.workflowInstanceCode !== instance.code) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial workflow revision correlation failed');
         }
@@ -196,6 +205,10 @@ module.exports = {
             const current = await SERVICE.DefaultPublicationLifecycleService.get(
                 Object.assign({}, request, { publicationCode: publicationCode }),
             );
+            if (!this.matchesPublication(current, publicationCode, article.code, request.tenant) ||
+                current.sourceVersion !== String(article.revision) || (current.workflowRef !== undefined && current.workflowRef !== instance.code) ||
+                !PublicationState.definition.includes(current.state))
+                throw new CLASSES.NodicsError('ERR_EDT_00008', 'Original Editorial publication could not be confirmed; inspect the retained request');
             return {
                 status: 'COMPLETED',
                 output: { publicationCode: publicationCode, state: current.state },

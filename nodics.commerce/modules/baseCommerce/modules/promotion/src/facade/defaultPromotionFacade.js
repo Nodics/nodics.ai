@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module promotion/src/facade/defaultPromotionFacade @description Normalizes authenticated customer promotion API context. @layer facade @owner promotion */
+/**
+ * @module promotion/src/facade/defaultPromotionFacade
+ * @description Normalizes authenticated customer promotion API context.
+ * @layer facade
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Native review discovery is independently proved, not inferred from token group names. */
     administrativeReviewCapabilities: function (request) { return SERVICE.DefaultPromotionAdministrativeReviewService.capabilities(request); },
@@ -35,8 +41,8 @@ module.exports = {
         const enterpriseCode = auth.entCode || auth.enterpriseCode;
         const actorId = auth.principalId || auth.loginId || auth.code;
         if (auth.tokenType !== 'access' || !auth.tenant || !enterpriseCode || !actorId ||
-            request.tenant && request.tenant !== auth.tenant ||
-            auth.entCode && auth.enterpriseCode && auth.entCode !== auth.enterpriseCode) {
+            [auth.tenantCode, request.tenant, request.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
+            [auth.entCode, auth.enterpriseCode, request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== enterpriseCode)) {
             throw new Error('Authenticated publication operator scope is required');
         }
         return SERVICE.DefaultPromotionPublicationService.createGoverned({
@@ -51,9 +57,9 @@ module.exports = {
      */
     applyContext: function (request) {
         const authData = request.authData || {};
-        const tenant = authData.tenant || request.tenant;
-        const ownerId = authData.principalId || authData.userId || authData.code || authData.loginId || request.ownerId;
-        if (!tenant || !ownerId) throw new Error('Authenticated tenant and customer are required for promotion APIs');
+        const tenant = authData.tenant || authData.tenantCode;
+        const ownerId = authData.principalId || authData.userId || authData.code || authData.loginId;
+        if (!tenant || !ownerId || [authData.tenantCode, request.tenant, request.tenantCode].some(value => value !== undefined && value !== tenant)) throw new Error('Authenticated tenant and customer are required for promotion APIs');
         const context = Object.assign({}, request, { tenant, ownerId, authData });
         if ([request.storeCode, request.payload && request.payload.storeCode,
             request.query && request.query.storeCode].some(value => value !== undefined)) {
@@ -83,8 +89,9 @@ module.exports = {
      */
     reverse: function (request) {
         const authData = request.authData || {};
-        const tenant = authData.tenant || request.tenant;
-        if (!tenant) throw new Error('Authenticated tenant is required for promotion reversal');
+        const tenant = authData.tenant || authData.tenantCode;
+        if (!tenant || [authData.tenantCode, request.tenant, request.tenantCode].some(value => value !== undefined && value !== tenant))
+            throw new Error('Authenticated tenant is required for promotion reversal');
         return SERVICE.DefaultPromotionOperationService.reverse(Object.assign({}, request, { tenant, authData }));
     },
     /**

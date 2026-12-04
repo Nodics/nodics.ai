@@ -14,7 +14,7 @@
  * @description Versioned schema interceptor registry. It attaches version id
  * initialization to generated save operations for version-aware database models.
  * @layer interceptor
- * @owner nDatabase
+ * @owner vDatabase
  * @override Project modules may override or extend these definitions to
  * implement stricter optimistic locking or version mutation policies.
  *

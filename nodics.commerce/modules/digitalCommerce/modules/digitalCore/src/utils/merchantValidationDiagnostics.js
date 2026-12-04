@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/utils/merchantValidationDiagnostics @description Registered fixed private validation stages. Append only to preserve status identities; never include request or remote error text. @layer utility @owner digitalCore */
+/**
+ * @module digitalCore/utils/merchantValidationDiagnostics
+ * @description Registered fixed private validation stages. Append only to preserve status identities; never include request or remote error text.
+ * @layer module
+ * @owner digitalCore
+ * @override This helper is imported by its owner. Customize the calling capability through its supported extension point.
+ */
 const stages = ["STAFF", "INPUT", "ISSUER_ADMISSION", "COUPON", "ENTITLEMENT", "MERCHANT",
   "STORE", "SCOPE", "PURCHASE_STATE", "RIGHTS", "VALIDATION_BINDING",
   ...["STAFF", "PERSISTENCE_AUTH", "TOKEN_READ", "ENTITLEMENT_READ", "COUPON_READ",

@@ -15,7 +15,7 @@
  * pipelines. These operations provide common mutation and guard behavior that
  * can be referenced from schema interceptor configuration.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override or extend this interceptor service to
  * customize model mutation and test-mode guard behavior while preserving
  * interceptor request/response contracts.

@@ -1,7 +1,7 @@
 {
     "name": "catalog",
     "index": "1.15",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to catalog",
+    "description": "Manages catalogue and subcatalogue records and exposes the catalogue capability to BackOffice.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "catalog"

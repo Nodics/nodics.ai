@@ -11,16 +11,20 @@
 
 /**
  * @module product/acceptance/defaultCouponCatalogueAvailabilityAcceptanceService
- * @description Proves that Product's available Shop omits sold-out coupon Products while leaving purchased rights to their owner.
- * @layer tooling
+ * @description Proves that Product's available Shop omits sold-out coupon Products while leaving purchased
+ *   rights to their owner.
+ * @layer service
  * @owner product
- * @remarks This read-only runner calls Product discovery and detail only. It neither reads nor interprets Digital
- * entitlements and does not treat catalogue omission as cancellation of an already purchased right.
+ * @remarks This read-only runner calls Product discovery and detail only. It neither reads nor interprets
+ *   Digital entitlements and does not treat catalogue omission as cancellation of an already purchased
+ *   right.
+ * @override Extend the runner through its existing acceptance inputs and preserve the product receiver
+ *   checks.
  */
 import { pathToFileURL } from 'node:url';
 import properties from '../../../config/properties.js';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'couponCatalogueAvailability';
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
@@ -30,15 +34,7 @@ const exactKeys = (value, keys) => plain(value) && Object.keys(value).length ===
 
 /** Unwraps bounded successful Product envelopes without accepting contradictory wrappers. */
 export function couponCatalogueAvailabilityData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    requireEvidence(plain(value) && value.success !== false && !value.error &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'OWNER_RESPONSE_REFUSED');
-    const data = Object.hasOwn(value, 'data'), result = Object.hasOwn(value, 'result');
-    requireEvidence(!(data && result), 'OWNER_RESPONSE_AMBIGUOUS');
-    if (!data && !result) return value;
-    value = data ? value.data : value.result;
-  }
-  requireEvidence(false, 'OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value);
 }
 
 /** Selects one own-property project profile. */
@@ -60,8 +56,7 @@ function selectionOf(options) {
   requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   let url;
   try { url = new URL(options.baseUrl); } catch { requireEvidence(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  requireEvidence(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'LOCAL_HTTP_TARGET_REQUIRED');
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
   const selection = structuredClone(options.selection);
   const keys = ['contractVersion', 'approvalReference', 'tenant', 'storeCode', 'locale', 'availableProductCodes', 'soldOutProductCodes'];
   requireEvidence(exactKeys(selection, keys) && selection.contractVersion === 1 &&
@@ -94,7 +89,10 @@ export async function runCouponCatalogueAvailabilityAcceptance(options = {}) {
     let value;
     try { value = await response.json(); } catch { requireEvidence(false, 'OWNER_RESPONSE_INVALID'); }
     requireEvidence(response.ok, 'HTTP_' + response.status);
-    return couponCatalogueAvailabilityData(value);
+    const result = couponCatalogueAvailabilityData(value);
+    requireEvidence(result.tenant === s.tenant && result.storeCode === s.storeCode && result.locale === s.locale,
+      'PRODUCT_CATALOGUE_SCOPE_UNCONFIRMED');
+    return result;
   }
   const scope = '?storeCode=' + encodeURIComponent(s.storeCode) + '&locale=' + encodeURIComponent(s.locale);
   const soldOut = [];
@@ -112,23 +110,20 @@ export async function runCouponCatalogueAvailabilityAcceptance(options = {}) {
     requireEvidence(Array.isArray(result.products) && result.products.length <= policy.pageSize &&
       result.products.every(product => identifier(product.productCode) && product.availability?.available === true &&
         product.availability?.status === 'IN_STOCK'), 'AVAILABLE_SHOP_PAGE_REQUIRED');
-    if (result.total !== undefined) {
-      requireEvidence(Number.isSafeInteger(result.total) && result.total >= 0 &&
-        (reportedTotal === undefined || reportedTotal === result.total), 'AVAILABLE_SHOP_TOTAL_INVALID');
-      reportedTotal = result.total;
-    }
+    requireEvidence(Number.isSafeInteger(result.total) && result.total >= 0 &&
+      (reportedTotal === undefined || reportedTotal === result.total), 'AVAILABLE_SHOP_TOTAL_INVALID');
+    reportedTotal = result.total;
+    const pagination = result.pagination;
+    requireEvidence(result.page === page && result.pageSize === policy.pageSize && pagination?.page === page &&
+      pagination.pageSize === policy.pageSize && pagination.total === reportedTotal &&
+      typeof pagination.hasNextPage === 'boolean', 'AVAILABLE_SHOP_PAGINATION_INVALID');
     for (const product of result.products) {
       requireEvidence(!discovered.has(product.productCode), 'AVAILABLE_SHOP_PAGE_REPEATED');
       discovered.add(product.productCode);
     }
-    const hasNext = result.pagination?.hasNextPage;
-    requireEvidence(hasNext === undefined || typeof hasNext === 'boolean', 'AVAILABLE_SHOP_PAGINATION_INVALID');
-    requireEvidence(hasNext !== true || result.products.length === policy.pageSize,
-      'AVAILABLE_SHOP_PAGINATION_INCOMPLETE');
-    if (hasNext === false || reportedTotal !== undefined && discovered.size >= reportedTotal ||
-      hasNext === undefined && result.products.length < policy.pageSize) {
-      requireEvidence(reportedTotal === undefined || discovered.size === reportedTotal,
-        'AVAILABLE_SHOP_PAGINATION_INCOMPLETE');
+    requireEvidence(discovered.size <= reportedTotal && pagination.hasNextPage === (discovered.size < reportedTotal) &&
+      (!pagination.hasNextPage || result.products.length === policy.pageSize), 'AVAILABLE_SHOP_PAGINATION_INCOMPLETE');
+    if (!pagination.hasNextPage) {
       complete = true;
       break;
     }
@@ -145,11 +140,13 @@ export async function runCouponCatalogueAvailabilityAcceptance(options = {}) {
 /** Resolves the project profile and Product endpoint; no entitlement session or fixture is accepted. */
 export async function runConfiguredCouponCatalogueAvailabilityAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
   const selection = options.selection || selectCouponCatalogueAvailabilityAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }),
+    receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName);
   return runCouponCatalogueAvailabilityAcceptance({ ...options, selection,
-    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }) });
+    policy: { ...receiver.properties.product?.acceptance?.couponCatalogueAvailability, ...options.policy },
+    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure') });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

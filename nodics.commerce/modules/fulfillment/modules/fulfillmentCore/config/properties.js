@@ -9,10 +9,16 @@
 
  */
 
-/** @module fulfillmentCore/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner fulfillmentCore
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The fulfillmentCore defaults remain the base.
+ */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       fulfillmentCore: {
         serviceNames: {
@@ -30,26 +36,22 @@ module.exports = {
   },
 
   fulfillmentCore: {
-    enabled: true,
     itemSimulation: {
       // Later config layers must select exact canonical environments; class alone grants nothing.
       enabled: false,
       environmentAllowlist: [],
     },
     physicalOperations: {
-      enabled: false,
       evidenceMode: "MANUAL_ATTESTATION",
       maximumLines: 100,
       maximumReceipts: 100,
     },
     customerShipping: {
-      enabled: true,
       methods: [],
       returnMethods: [],
     },
     carrierProvider: {
       enabled: false,
-      maturity: "SANDBOX_CAPABLE",
       sandboxOnly: true,
       liveQualified: false,
       endpoint: "",
@@ -95,13 +97,17 @@ module.exports = {
       },
     },
   },
-  apiExposure: {
-    categories: {
-      commerceCustomer: {
-        enabled: true,
-      },
-      commerceManagement: {
-        enabled: true,
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        fulfillmentCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
       },
     },
   },

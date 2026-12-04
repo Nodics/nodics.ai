@@ -9,7 +9,9 @@
 
  */
 
-/** @module import/test/identityAuthorityReleaseExecution @description Proves exact Init operation authority, lifetime and partition boundaries with existing release/dispatch owners and offline receipt ports. @layer test @owner import */
+/** @module import/test/identityAuthorityReleaseExecution @description Proves exact Init operation authority, lifetime and partition boundaries with existing release/dispatch owners and offline receipt ports. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
@@ -19,12 +21,12 @@ const crypto = require('node:crypto');
 const dispatcher = require('../src/service/process/model/defaultModelImportProcessService');
 
 /** Builds a canonical one-header Init release without any live service or Profile persistence. */
-function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll', dataType = 'init', tenant = 'default' } = {}) {
+function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll', dataType = 'init', tenant = 'default', installer } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-identity-authority-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const sourceRoot = dataType + '-v001';
     const options = { enabled: true, schemaName, operation, dataFilePrefix: 'seed' };
-    const sources = {
+    const sources = installer ? { [sourceRoot + '/referenceAssignments.json']: '{"contractVersion":1}' } : {
         [sourceRoot + '/headers/seedHeader.js']: 'module.exports = ' + JSON.stringify({ profile: { seed: { options } } }) + ';',
         [sourceRoot + '/records/seedData.js']: 'module.exports = { record0: { code: "seed" } };'
     };
@@ -36,7 +38,8 @@ function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll
         seed: { kind: 'DATA_RELEASE', dataType, sourceRoot, version: '1.0.0', destinationRole: 'PLATFORM',
             owningDomain: 'seedOwner', lifecycle: 'REFERENCE', environmentScope: ['ALL'], sensitivity: 'INTERNAL',
             versioningPolicy: 'NONE', publicationPolicy: 'NONE', initialPublicationPolicy: 'NONE', removalPolicy: 'RETAIN',
-            files: Object.fromEntries(Object.entries(sources).map(([file, source]) => [file, crypto.createHash('sha256').update(source).digest('hex')])) }
+            files: Object.fromEntries(Object.entries(sources).map(([file, source]) => [file, crypto.createHash('sha256').update(source).digest('hex')])),
+            ...(installer ? { installer, selectionPolicy: 'EXPLICIT' } : {}) }
     } }));
     const modules = {
         seedOwner: { name: 'seedOwner', path: root },
@@ -44,6 +47,7 @@ function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll
     };
     const state = require('./helpers/releaseExecution')({ modules, runtimeRole: 'PLATFORM' });
     state.publication = 'OPERATIONAL';
+    if (installer) CONFIG.get('data').dataReleases.installers[installer] = 'ExactContributionInstaller';
     const service = state.service;
     SERVICE.DefaultDataReleaseService = service;
     const targetName = 'Default' + schemaName[0].toUpperCase() + schemaName.slice(1) + 'Service';
@@ -206,4 +210,49 @@ test('direct system dispatch and public flags outside a claimed release have no 
     const forged = f.service.createImportRequest(f.request, plan, false);
     await f.service.invokeImport(forged, 'init');
     assert.equal(f.service.isIdentityAuthorityReleaseExecution('default'), false);
+});
+
+test('only the exact claimed contribution request has short-lived installer authority', async t => {
+    const installer = 'EXACT_REFERENCE_ASSIGNMENTS';
+    const f = fixture(t, { installer });
+    const auth = { tenant: 'default', principalType: 'human', tokenType: 'access', loginId: 'operator@example.test' };
+    f.request.authData = auth;
+    let finish;
+    const afterOwner = new Promise(resolve => { finish = resolve; });
+    let detached;
+    const claims = [];
+    SERVICE.ExactContributionInstaller = {
+        preflightContribution: async request => {
+            assert.equal(f.service.isContributionExecution(request, installer), false);
+            return { ready: true };
+        },
+        installContribution: async request => {
+            assert.strictEqual(request.authData, auth);
+            assert.equal(f.service.isContributionExecution({ ...request }, installer), false);
+            assert.equal(f.service.isContributionExecution(request, 'UNRELATED_ASSIGNMENTS'), false);
+            const qualified = f.service.isContributionExecution(request, installer);
+            claims.push(qualified);
+            if (qualified) {
+                request.tenant = 'other-tenant';
+                assert.equal(f.service.isContributionExecution(request, installer), false);
+                request.tenant = auth.tenant;
+                request.authData = { ...auth };
+                assert.equal(f.service.isContributionExecution(request, installer), false);
+                request.authData = auth;
+                detached = afterOwner.then(() => f.service.isContributionExecution(request, installer));
+            }
+            return { result: { reviewed: 1 } };
+        },
+    };
+    const plan = await f.service.preparePlan(f.request);
+    await f.service.preflight(f.request, plan);
+    const forged = f.service.createImportRequest(f.request, plan, false);
+    forged.options.contributionExecution = true;
+    await f.service.invokeImport(forged, 'init');
+    assert.deepEqual(claims, [false]);
+    await f.service.execute(f.request);
+    assert.deepEqual(claims, [false, true]);
+    finish();
+    assert.equal(await detached, false);
+    assert.equal(f.installations[0].status, 'CURRENT');
 });

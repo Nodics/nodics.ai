@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Circa documentation template slots. */
+/**
+ * @module eWaste/data/docs-v001/records/documentation/circaDocumentationSlotData
+ * @owner eWaste
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Circa documentation template slots. */
 module.exports = {
   "record0": {
     "code": "circaDocumentationNavigationSlot",

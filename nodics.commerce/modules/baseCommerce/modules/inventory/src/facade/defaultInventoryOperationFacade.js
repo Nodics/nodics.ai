@@ -10,15 +10,17 @@
  */
 
 'use strict';
-/** @module inventory/src/facade/defaultInventoryOperationFacade @description Enforces trusted operator context before Inventory-owned stock operations. @layer facade @owner inventory */
+/**
+ * @module inventory/src/facade/defaultInventoryOperationFacade
+ * @description Enforces trusted operator context before Inventory-owned stock operations.
+ * @layer facade
+ * @owner inventory
+ * @override A later active module can extend DefaultInventoryOperationFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Adds authenticated tenant/operator context for BackOffice Inventory operations. @param {Object} request Request. @returns {Object} Contextual request. */
     applyOperatorContext: function (request) {
-        const auth = request.authData || {};
-        const tenant = auth.tenant || request.tenant;
-        const actorId = auth.principalId || auth.userId || auth.loginId || auth.code || request.actorId;
-        if (!tenant || !actorId) throw new Error('Authenticated tenant and operator are required for Inventory operations');
-        return Object.assign({}, request, { tenant, actorId, authData: auth });
+        return SERVICE.DefaultInventoryOperationService.operatorContext(request);
     },
     /** Executes a bounded stock operation against a selected balance. @param {Object} request Request. @returns {Promise<Object>} Operation result. */
     balanceAction: function (request) {

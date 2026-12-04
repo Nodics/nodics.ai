@@ -15,7 +15,13 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const issuance = new WeakMap();
 const prewriteDenials = new WeakMap();
-/** @module promotion/service/defaultCouponOfferAllocationService @description Owns transactional offer-wide supply, lifetime purchasing-owner allowance and recovery through the existing coupon lifecycle. @layer service @owner promotion */
+/**
+ * @module promotion/service/defaultCouponOfferAllocationService
+ * @description Owns transactional offer-wide supply, lifetime purchasing-owner allowance and recovery through the existing coupon lifecycle.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultCouponOfferAllocationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Refuses uncertain authority or acquisition outcomes. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_COUPON_ALLOCATION_UNCONFIRMED'); },
@@ -76,7 +82,7 @@ module.exports = {
     },
     /** Checks and changes both counters in the same transaction as coupon and reservation evidence. */
     counters: async function (r, campaign, reserveDelta, completedDelta) {
-        const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService, offer = SERVICE.DefaultCouponOfferService.validate(campaign.couponOffer);
+        const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService, offer = SERVICE.DefaultCouponOfferService.normalizeOffer(campaign.couponOffer);
         const entries = [
             ['couponOfferSupply', this.code('offer', [r.tenant, campaign.code]), offer.supply.mode === 'LIMITED' ? offer.supply.quantity : undefined],
             ['couponOwnerAllowance', this.code('owner', [r.tenant, campaign.code, this.owner(r)]), offer.ownerLimit],
@@ -101,9 +107,9 @@ module.exports = {
     reserve: async function (input, campaign) {
         const r = await this.context(input), rules = SERVICE.DefaultCouponOfferService, operation = SERVICE.DefaultPromotionOperationService;
         campaign = structuredClone(campaign);
-        const offer = rules.validate(campaign.couponOffer), identity = this.identity(r, campaign);
-        // On-demand receipts have no delegated publication/setup provenance.
-        if (offer.supply.mode === 'UNLIMITED' &&
+        const identity = this.identity(r, campaign);
+        // A retained reservation also requires the original on-demand issuer boundary.
+        if (rules.normalizeOffer(campaign.couponOffer).supply.mode === 'UNLIMITED' &&
             campaign.issuerEnterpriseRef?.code !== campaign.vendorEnterpriseRef?.code) this.fail();
         const code = this.code('acquisition', [r.tenant, campaign.code, r.idempotencyKey]);
         const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService;
@@ -118,6 +124,7 @@ module.exports = {
                 if (coupon.offerAllocationCode !== code || coupon.idempotencyKey !== r.idempotencyKey) this.fail();
                 return coupon;
             }
+            const offer = rules.validate(campaign.couponOffer, scoped.tenant);
             if (await this.ownerCapReached(scoped, campaign, offer)) {
                 denial = new CLASSES.NodicsError('ERR_PROMOTION_COUPON_OWNER_LIMIT');
                 throw denial;
@@ -139,7 +146,7 @@ module.exports = {
                 coupon = (await operation.loadCouponPool(scoped)).find(item => operation.couponSaleAvailable(item) && item.promotionCode === campaign.code);
                 if (!coupon) this.fail();
             }
-            const now = new Date(), seconds = rules.settings().reservationSeconds;
+            const now = new Date(), seconds = rules.settings(scoped.tenant).reservationSeconds;
             const saved = await operation.commitLifecycleCoupon(scoped, coupon, { ...coupon, status: 'RESERVED', saleStatus: 'RESERVED',
                 benefitStatus: 'UNCLAIMED', reservedFor: r.ownerId, orderCode: r.payload.orderCode, cartCode: r.payload.cartCode,
                 entryCode: r.payload.entryCode, productCode: r.payload.productCode, sku: r.payload.sku, idempotencyKey: r.idempotencyKey,
@@ -204,6 +211,19 @@ module.exports = {
             return direction;
         });
     },
+    /** Checks the receipt of the original order and buyer using the reserved offer's consideration. */
+    assertCompletion: function (request, evidence, proof) {
+        const type = evidence.campaign.couponOffer.requirements.type;
+        const certificates = proof?.certificateCodes ?? [];
+        if (proof?.status !== 'COMPLETED' || proof.orderCode !== request.payload.orderCode ||
+            !isDeepStrictEqual(proof.ownerRef, this.owner(request)) || !Array.isArray(certificates) ||
+            !isDeepStrictEqual(certificates.slice().sort(), evidence.identity.certificateCodes)) this.fail();
+        if (type === 'PAYMENT') {
+            if (!Array.isArray(proof.certificateCodes) || certificates.length || proof.rewardCaptureReference !== undefined ||
+                typeof proof.paymentCaptureReference !== 'string' || !proof.paymentCaptureReference.trim()) this.fail();
+        } else if (proof.paymentCaptureReference !== undefined || (type === 'CERTIFICATES'
+            ? proof.rewardCaptureReference !== undefined : typeof proof.rewardCaptureReference !== 'string' || !proof.rewardCaptureReference)) this.fail();
+    },
     /** Commits lifetime allowance only with authoritative complete consideration; lost responses replay the original sale. */
     complete: async function (input, coupon) {
         const r = await this.context(input), persistence = SERVICE.DefaultCouponAcquisitionPersistenceService;
@@ -211,6 +231,7 @@ module.exports = {
             const current = await this.reservation(scoped, coupon), e = current.evidence;
             const operation = SERVICE.DefaultPromotionOperationService;
             if (e.status === 'COMPLETED') {
+                if (e.campaign.couponOffer.requirements.type === 'PAYMENT') this.assertCompletion(r, e, e.completion);
                 const live = await operation.readLifecycleCoupon(scoped, e.couponCode);
                 if (!['SOLD', 'DELIVERED', 'CLAIMED', 'REDEEMED'].includes(live.status) || live.soldTo !== r.ownerId ||
                     live.offerAllocationCode !== current.code || live.orderCode !== r.payload.orderCode) this.fail();
@@ -220,11 +241,7 @@ module.exports = {
             const source = SERVICE.DefaultDigitalCommerceCouponAcquisitionService;
             if (typeof source?.completion !== 'function') this.fail();
             const proof = await source.completion({ ...r, couponCode: coupon.code, requirements: e.campaign.couponOffer.requirements });
-            if (!proof || proof.status !== 'COMPLETED' || proof.orderCode !== r.payload.orderCode ||
-                !isDeepStrictEqual(proof.ownerRef, this.owner(r)) ||
-                !isDeepStrictEqual((proof.certificateCodes || []).slice().sort(), e.identity.certificateCodes) ||
-                (e.campaign.couponOffer.requirements.type === 'CERTIFICATES' ? proof.rewardCaptureReference !== undefined :
-                    typeof proof.rewardCaptureReference !== 'string' || !proof.rewardCaptureReference)) this.fail();
+            this.assertCompletion(r, e, proof);
             const saved = await operation.transitionReservedCouponSale(scoped, 'SOLD', {
                 saleStatus: 'SOLD', benefitStatus: 'UNCLAIMED', orderCode: r.payload.orderCode, soldAt: new Date() });
             await this.counters(scoped, e.campaign, -1, 1);
@@ -259,7 +276,7 @@ module.exports = {
     },
     /** Exposes a non-reserving secret-free offer summary; unlimited is explicit, never a fabricated quantity. */
     availability: async function (r, campaign) {
-        const offer = SERVICE.DefaultCouponOfferService.validate(campaign.couponOffer);
+        const offer = SERVICE.DefaultCouponOfferService.validate(campaign.couponOffer, r.tenant);
         const current = await SERVICE.DefaultCouponAcquisitionPersistenceService.read('couponOfferSupply', r, this.code('offer', [r.tenant, campaign.code]));
         if (current && !isDeepStrictEqual(current.evidence.offer, offer)) this.fail();
         if (current && ![current.evidence.reserved, current.evidence.completed].every(value => Number.isSafeInteger(value) && value >= 0)) this.fail();

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module cart/src/service/pipelines/defaultCartCalculationPipelineService @description Executes Cart validation, owner delegation, aggregation, diagnostics, and persistence stages. @layer pipeline @owner cart */
+/**
+ * @module cart/src/service/pipelines/defaultCartCalculationPipelineService
+ * @description Executes Cart validation, owner delegation, aggregation, diagnostics, and persistence stages.
+ * @layer pipeline
+ * @owner cart
+ * @override A later active module can extend DefaultCartCalculationPipelineService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Validates tenant and customer Cart identity. @param {Object} request Request. @param {Object} response Response. @param {Object} process Pipeline control. @returns {void} */
     validate: function (request, response, process) {

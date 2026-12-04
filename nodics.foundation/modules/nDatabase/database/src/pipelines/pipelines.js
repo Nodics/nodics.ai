@@ -16,7 +16,7 @@
  * validation. Generated services and admin/runtime flows use these names as
  * stable contracts.
  * @layer pipeline
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override pipeline definitions, node order, or
  * handlers by layering later pipeline files while preserving public pipeline
  * names consumed by generated CRUD services.
@@ -29,30 +29,6 @@
  * @property {Object} modelsUpdateInitializerPipeline Executes schema update lifecycle.
  */
 module.exports = {
-    validateModelValuesPipeline: {
-        startNode: "validateRequest",
-        hardStop: true,
-        handleError: 'handleError',
-
-        nodes: {
-            validateRequest: {
-                type: 'function',
-                handler: 'DefaultModelValuesValidatorPipelineService.validateRequest',
-                success: 'validateMandateValues'
-            },
-            validateMandateValues: {
-                type: 'function',
-                handler: 'DefaultModelValuesValidatorPipelineService.validateRequest',
-                success: 'validateDataType'
-            },
-            validateDataType: {
-                type: 'function',
-                handler: 'DefaultModelValuesValidatorPipelineService.validateRequest',
-                success: 'successEnd'
-            }
-        }
-    },
-
     modelQueryBuilderPipeline: {
         startNode: "validateRequest",
         hardStop: true,
@@ -304,6 +280,14 @@ module.exports = {
         handleError: 'handleError', // define this node, within node definitions, else will take default 'handleError' one
 
         nodes: {
+            successEnd: {
+                type: 'function',
+                handler: 'DefaultSchemaUtilityService.finishMutation'
+            },
+            handleError: {
+                type: 'function',
+                handler: 'DefaultSchemaUtilityService.finishMutationError'
+            },
             validateRequest: {
                 type: 'function',
                 handler: 'DefaultModelsRemoveInitializerService.validateRequest',
@@ -388,6 +372,14 @@ module.exports = {
         handleError: 'handleError', // define this node, within node definitions, else will take default 'handleError' one
 
         nodes: {
+            successEnd: {
+                type: 'function',
+                handler: 'DefaultSchemaUtilityService.finishMutation'
+            },
+            handleError: {
+                type: 'function',
+                handler: 'DefaultSchemaUtilityService.finishMutationError'
+            },
             validateRequest: {
                 type: 'function',
                 handler: 'DefaultModelsUpdateInitializerService.validateRequest',

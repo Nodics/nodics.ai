@@ -13,13 +13,13 @@
 
 /**
  * @module modules/nexus.web/data/sample-v001/content/records/engagement/nexusContactFormVersionData
- * @description Defines Kickoff project-owned data records for this module data pack.
+ * @description Defines Nexus-owned data records for this module data pack.
  * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.
  */
 
-/** @lifecycle VERSIONED_OPERATIONAL @destination ENGAGEMENT_ONLINE @owner engagementCore */
+/** @lifecycle OPERATIONAL_VERSIONED @destination ENGAGEMENT @owner engagementCore */
 
 /** @description Active Nexus public contact form version owned by Engagement. */
 module.exports = {

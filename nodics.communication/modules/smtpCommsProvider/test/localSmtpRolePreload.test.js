@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module smtpCommsProvider/test/localSmtpRolePreload @description Artificial child environment isolation proofs, not installed qualification. @owner smtpCommsProvider @layer test */
+/**
+ * @module smtpCommsProvider/test/localSmtpRolePreload
+ * @description Artificial child environment isolation proofs, not installed qualification.
+ * @layer test
+ * @owner smtpCommsProvider
+ * @override Extend the smtpCommsProvider test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');

@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module tax/src/controller/defaultTaxPublicationController @description Maps internal Tax publication ingestion requests. @layer controller @owner tax */
+/**
+ * @module tax/src/controller/defaultTaxPublicationController
+ * @description Maps internal Tax publication ingestion requests.
+ * @layer controller
+ * @owner tax
+ * @override A later active module can extend DefaultTaxPublicationController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Executes `init` as a loader-visible operation owned by this module.
@@ -36,6 +42,6 @@ module.exports = {
         request.payload = http.body || request.payload || {};
         let operation = FACADE.DefaultTaxPublicationFacade.restoreOperational(request).then(data => ({ data }));
         if (!callback) return operation;
-        operation.then(success => callback(null, success)).catch(error => callback(error));
+        return operation.then(success => callback(null, success), callback);
     }
 };

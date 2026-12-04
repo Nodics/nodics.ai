@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/controller/DefaultBackofficeOperationalReadinessController @description Maps operational readiness acknowledgements to governed BackOffice services. */
+/**
+ * @module backoffice/controller/DefaultBackofficeOperationalReadinessController
+ * @description Maps operational readiness acknowledgements to governed BackOffice services.
+ * @layer controller
+ * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeOperationalReadinessController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Normalizes startup finding acknowledgement request input. */
     prepareAcknowledgement: function (request) {
@@ -36,7 +42,7 @@ module.exports = {
         let promise = FACADE.DefaultBackofficeOperationalReadinessFacade[operation](request)
             .then(data => ({ code: 'SUC_BOF_00021', data: data }));
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Records auditable acknowledgement for an active startup validation finding. */
     acknowledgeStartupFinding: function (request, callback) {

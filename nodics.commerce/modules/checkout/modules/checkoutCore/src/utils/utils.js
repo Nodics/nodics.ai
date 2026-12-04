@@ -12,7 +12,7 @@
 /**
  * @module checkoutCore/utils/utils
  * @description Reserved utils contribution registry for checkoutCore.
- * @layer utils
+ * @layer module
  * @owner checkoutCore
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

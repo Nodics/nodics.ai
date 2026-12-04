@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module database/test/nestedImportReplacementContract @description Offline import-to-generated-nested-save-to-Mongo regression using real framework nodes and an in-memory driver; no runtime database or real credentials. @layer test @owner nDatabase */
+/**
+ * @module database/test/nestedImportReplacementContract
+ * @description Offline import-to-generated-nested-save-to-Mongo regression using real framework nodes and an in-memory driver; no runtime database or real credentials.
+ * @layer test
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const _ = require("lodash");
@@ -16,6 +22,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const importer = require("../../../nData/nImport/import/src/service/process/model/defaultModelImportProcessService");
 const nested = require("../src/service/model/defaultModelService");
+const get = require("../src/service/procs/get/defaultModelsGetInitializerService");
 const bulk = require("../src/service/procs/save/defaultModelsSaveInitializerService");
 const single = require("../src/service/procs/save/defaultModelSaveInitializerService");
 const query = require("../src/service/procs/query/defaultModelQueryBuilderPipelineService");
@@ -46,14 +53,10 @@ for (const owner of [
 ])
   owner.LOG = log;
 global.UTILS = {
+  ...require("../src/utils/utils"),
   isBlank: (value) =>
     value == null ||
     (typeof value === "object" && Object.keys(value).length === 0),
-  isObject: _.isPlainObject,
-  isArray: Array.isArray,
-  isObjectId: (value) => Boolean(value && value._bsontype === "ObjectId"),
-  isArrayOfObject: (value) =>
-    Array.isArray(value) && value.length > 0 && value.every(_.isPlainObject),
 };
 global.CLASSES = {
   NodicsError: class extends Error {
@@ -192,6 +195,18 @@ function owners(modules) {
   };
 }
 
+function getFromGeneratedService(model, request) {
+  const initializer = Object.assign(Object.create(get), { LOG: { debug() {} } });
+  initializer.buildOptions(request, {}, { nextSuccess() {}, error(_r, _s, error) { throw error; } });
+  request.schemaModel = model;
+  return new Promise((resolve, reject) => {
+    initializer.executeQuery(request, {}, {
+      nextSuccess: (_request, response) => resolve(response.success),
+      error: (_request, _response, error) => reject(error),
+    });
+  });
+}
+
 function generated(model, observed) {
   return {
     saveAll: async (request) => {
@@ -293,9 +308,9 @@ test("actual Axis nested CMS associations have canonical codes before generated 
   assert.equal(detailWrapper.calls.updateMany, 0);
 });
 
-test("real import / nested generated writer / Mongo preserves admin and seven distinct credential references", async () => {
+test("real import / nested generated writer / Mongo preserves admin and seven distinct credential references", async t => {
   const passwordSchema = _.merge({}, base.super, profile.password);
-  // Exercise the provider's real prepared-index pollution, not a lookalike query builder.
+  // Use genuine provider preparation, and replay the pre-correction metadata separately.
   passwordSchema.indexes = {
     individual: { active: { enabled: true, name: "active" } },
   };
@@ -305,106 +320,112 @@ test("real import / nested generated writer / Mongo preserves admin and seven di
     moduleObject: { rawSchema: { password: passwordSchema } },
     dataBase: { master: { getOptions: () => ({ schemaProperties: {} }) } },
   });
-  assert.deepEqual(passwordSchema.schemaOptions.fixture.primaryKeys, [
-    "active",
-  ]);
-  const employeeSchema = _.merge({}, base.super, base.base, {
-    refSchema: {
-      password: {
-        enabled: true,
-        type: "one",
+  assert.deepEqual(passwordSchema.schemaOptions.fixture.primaryKeys, []);
+  assert.deepEqual(passwordSchema.schemaOptions.fixture.indexedFields,
+    [{ fields: { active: 1 }, options: {} }]);
+  for (const [name, keys] of [["current index preparation", []], ["retained historical index metadata", ["active"]]]) {
+    await t.test(name, async () => {
+      const ownedSchema = _.cloneDeep(passwordSchema);
+      ownedSchema.schemaOptions.fixture.primaryKeys = keys;
+      const employeeSchema = _.merge({}, base.super, base.base, {
+        refSchema: {
+          password: {
+            enabled: true,
+            type: "one",
+            moduleName: "profile",
+            schemaName: "password",
+          },
+        },
+      });
+      owners({
+        profile: {
+          rawSchema: { employee: employeeSchema, password: ownedSchema },
+        },
+      });
+      const original = {
+        _id: "fixture-admin",
+        loginId: "fixture-admin",
+        password: "not-a-real-credential",
+        active: true,
+      };
+      const passwords = Object.assign(driver(ownedSchema, [original]), {
         moduleName: "profile",
         schemaName: "password",
-      },
-    },
-  });
-  owners({
-    profile: {
-      rawSchema: { employee: employeeSchema, password: passwordSchema },
-    },
-  });
-  const original = {
-    _id: "fixture-admin",
-    loginId: "fixture-admin",
-    password: "not-a-real-credential",
-    active: true,
-  };
-  const passwords = Object.assign(driver(passwordSchema, [original]), {
-    moduleName: "profile",
-    schemaName: "password",
-  });
-  const employees = Object.assign(driver(employeeSchema), {
-    moduleName: "profile",
-    schemaName: "employee",
-  });
-  const passwordRequests = [],
-    employeeRequests = [];
-  SERVICE.DefaultPasswordService = generated(passwords, passwordRequests);
-  const employeeService = generated(employees, employeeRequests);
-  const context = Object.assign({}, importer, {
-    ensureLocalSchemaService: async () => employeeService,
-  });
-  const flags = {
-    allowCmsAssociationReplacement: true,
-    replaceAllMatchesByQuery: true,
-    replaceArraysOnVersionMerge: true,
-    governedVersionedImport: true,
-    recursive: false,
-  };
-  const models = Array.from({ length: 7 }, (_, index) => ({
-    code: "fixture-staff-" + index,
-    password: {
-      loginId: "fixture-staff-" + index,
-      password: "not-a-real-credential-" + index,
-      active: true,
-    },
-  }));
-  await context.insertLocalSchemaModel(
-    {
-      tenant: "fixture",
-      options: flags,
-      importRun: { dataReleases: [{ releaseCode: "fixture:operations" }] },
-      header: {
-        rawSchema: employeeSchema,
-        options: {
-          moduleName: "profile",
-          schemaName: "employee",
-          operation: "saveAll",
-          userGroups: ["fixture"],
+      });
+      const employees = Object.assign(driver(employeeSchema), {
+        moduleName: "profile",
+        schemaName: "employee",
+      });
+      const passwordRequests = [],
+        employeeRequests = [];
+      SERVICE.DefaultPasswordService = generated(passwords, passwordRequests);
+      const employeeService = generated(employees, employeeRequests);
+      const context = Object.assign({}, importer, {
+        ensureLocalSchemaService: async () => employeeService,
+      });
+      const flags = {
+        allowCmsAssociationReplacement: true,
+        replaceAllMatchesByQuery: true,
+        replaceArraysOnVersionMerge: true,
+        governedVersionedImport: true,
+        recursive: false,
+      };
+      const models = Array.from({ length: 7 }, (_, index) => ({
+        code: "fixture-staff-" + index,
+        password: {
+          loginId: "fixture-staff-" + index,
+          password: "not-a-real-credential-" + index,
+          active: true,
         },
-        query: { code: "$code" },
-      },
-    },
-    models,
-  );
-  assert.deepEqual(passwords.rows[0], original);
-  assert.equal(passwords.rows.length, 8);
-  assert.equal(passwords.calls.insert, 7);
-  assert.equal(passwords.calls.updateMany, 0);
-  assert.equal(passwords.calls.count, 0);
-  assert.equal(employees.rows.length, 7);
-  assert.equal(new Set(employees.rows.map((row) => row.password)).size, 7);
-  for (const row of employees.rows)
-    assert.equal(
-      passwords.rows.find((item) => item._id === row.password).loginId,
-      row.code,
-    );
-  for (const request of [...employeeRequests, ...passwordRequests]) {
-    for (const key of [
-      "allowCmsAssociationReplacement",
-      "replaceAllMatchesByQuery",
-      "replaceArraysOnVersionMerge",
-      "governedVersionedImport",
-    ])
-      assert.equal(request.options[key], undefined);
+      }));
+      await context.insertLocalSchemaModel(
+        {
+          tenant: "fixture",
+          options: flags,
+          importRun: { dataReleases: [{ releaseCode: "fixture:operations" }] },
+          header: {
+            rawSchema: employeeSchema,
+            options: {
+              moduleName: "profile",
+              schemaName: "employee",
+              operation: "saveAll",
+              userGroups: ["fixture"],
+            },
+            query: { code: "$code" },
+          },
+        },
+        models,
+      );
+      assert.deepEqual(passwords.rows[0], original);
+      assert.equal(passwords.rows.length, 8);
+      assert.equal(passwords.calls.insert, 7);
+      assert.equal(passwords.calls.updateMany, 0);
+      assert.equal(passwords.calls.count, 0);
+      assert.equal(employees.rows.length, 7);
+      assert.equal(new Set(employees.rows.map((row) => row.password)).size, 7);
+      for (const row of employees.rows)
+        assert.equal(
+          passwords.rows.find((item) => item._id === row.password).loginId,
+          row.code,
+        );
+      for (const request of [...employeeRequests, ...passwordRequests]) {
+        for (const key of [
+          "allowCmsAssociationReplacement",
+          "replaceAllMatchesByQuery",
+          "replaceArraysOnVersionMerge",
+          "governedVersionedImport",
+        ])
+          assert.equal(request.options[key], undefined);
+      }
+      assert.deepEqual(flags, {
+        allowCmsAssociationReplacement: true,
+        replaceAllMatchesByQuery: true,
+        replaceArraysOnVersionMerge: true,
+        governedVersionedImport: true,
+        recursive: false,
+      });
+    });
   }
-  assert.deepEqual(flags, {
-    allowCmsAssociationReplacement: true,
-    replaceAllMatchesByQuery: true,
-    replaceArraysOnVersionMerge: true,
-    governedVersionedImport: true,
-    recursive: false,
-  });
 });
 
 test("canonical CMS associations retain replacement but non-CMS children never inherit it", async () => {
@@ -500,7 +521,7 @@ test("canonical versioned CMS children pin current revisions and recover identic
   );
   const observed = [];
   SERVICE.DefaultComponentDetailService = Object.assign(generated(wrapper, observed), {
-    get: (request) => wrapper.getItems(request),
+    get: (request) => getFromGeneratedService(wrapper, request),
   });
   const request = {
     tenant: "fixture",
@@ -625,6 +646,23 @@ test("import grants replacement only to exact effective CMS schema, never a copi
     assert.equal(observed[1].options[flag], undefined);
     assert.equal(observed[2].options[flag], undefined);
   }
+});
+
+test("explicit query templates retain every dotted identity predicate before generated save", async () => {
+  const template = { code: "$sourceCode", "scope.rank": "$rank", "scope.allowed": "$allowed" };
+  const model = { sourceCode: "original", scope: { rank: 0, allowed: false } };
+  const request = { query: template, model };
+  let stops = 0;
+  const control = { stop() { stops++; }, nextSuccess() { assert.fail("explicit query must finish here"); } };
+  query.buildFromOriginalQuery(request, {}, control);
+  assert.deepEqual(request.query, { code: "original", "scope.rank": 0, "scope.allowed": false });
+  assert.equal(stops, 1);
+  for (const scope of [{ rank: 0 }, undefined, { rank: "", allowed: false }, Object.create(model.scope)]) {
+    const incomplete = { query: template, model: { ...model, scope } };
+    assert.throws(() => query.buildFromOriginalQuery(incomplete, {}, control), /valid property scope/);
+    assert.equal(incomplete.query, template);
+  }
+  assert.equal(stops, 1);
 });
 
 test("incomplete implicit identity retains insert intent; replacement still requires all keys and preserves zero", () => {
@@ -816,7 +854,7 @@ test("native versioned CMS import uses effective registry and scalar identity/ve
   );
   const observed = [];
   const service = Object.assign(generated(wrapper, observed), {
-    get: (request) => wrapper.getItems(request),
+    get: (request) => getFromGeneratedService(wrapper, request),
   });
   const context = Object.assign({}, importer, {
     ensureLocalSchemaService: async () => service,
@@ -971,4 +1009,68 @@ test("actual inactive bootstrap Customer data and header retain nested insert se
   await assert.rejects(SERVICE.DefaultCustomerService.ensureBootstrapAll({
     tenant: "default", authData: { isSystem: true }, models,
   }), { code: "ERR_PROFILE_CREDENTIAL_OWNERSHIP" });
+});
+
+test("recursive reads preserve stored reference identity, owner scope and the caller's projection", async () => {
+  const schema = { enabled: true, type: "one", moduleName: "fixture", schemaName: "target", propertyName: "code" };
+  const request = { tenant: "tenant-a", authData: { tenant: "tenant-a", serviceId: "reader" },
+    options: {recursive: true, skipItemCache: true}, searchOptions: {projection:{title:1},pageNumber:8,pageSize:1},
+    schemaModel: { rawSchema: { refSchema: { reference: schema } } } };
+  const model = {reference:{module:"fixture",schema:"target",tenant:"tenant-a",code:"wanted"}};
+  owners({});
+  SERVICE.DefaultTargetService = { get: async input => {
+    assert.equal(input.tenant, request.tenant);
+    assert.equal(input.authData, request.authData);
+    assert.equal(input.options, request.options);
+    assert.deepEqual(input.query,{code:"wanted"});
+    assert.deepEqual(input.searchOptions.projection,{title:1,code:1});
+    assert.deepEqual([input.searchOptions.pageSize,input.searchOptions.pageNumber],[2,1]);
+    return {code:"SUC_FIND_00000",count:1,result:[{code:"wanted",title:"Title"}]};
+  }};
+  const populate = () => nested.populateNestedModels({request,model,propertiesList:["reference"]});
+  await populate();
+  assert.deepEqual(model.reference,{title:"Title"});
+  assert.deepEqual(request.searchOptions,{projection:{title:1},pageNumber:8,pageSize:1});
+  model.reference = "wanted";
+  for (const receipt of [{success:false,result:[{code:"wanted"}]}, {code:"SUC_FIND_00000",count:1,result:[]},
+    {code:"SUC_FIND_00000",result:[{code:"other"}]}, {code:"SUC_FIND_00000",result:[{code:"wanted"},{code:"wanted"}]}]) {
+    SERVICE.DefaultTargetService.get = async () => receipt;
+    await assert.rejects(populate());
+    assert.equal(model.reference,"wanted");
+  }
+  schema.type = "many";
+  model.reference = ["wanted", "second"];
+  request.searchOptions = {projection:{code:0,secret:0},pageNumber:1,pageSize:5};
+  SERVICE.DefaultTargetService.get = async input => {
+    assert.deepEqual(input.query,{code:{$in:["wanted","second"]}});
+    assert.deepEqual(input.searchOptions.projection,{secret:0});
+    return {code:"SUC_FIND_00000",result:[{code:"second",title:"Second"},{code:"wanted",title:"First"}]};
+  };
+  await populate();
+  assert.deepEqual(model.reference,[{title:"Second"},{title:"First"}]);
+  schema.type = "one";
+  model.reference = {module:"fixture", schema:"target", tenant:"another", code:"wanted"};
+  SERVICE.DefaultTargetService.get = () => assert.fail("a foreign descriptor must not dispatch");
+  await assert.rejects(populate(), {code:"ERR_FIND_00003"});
+});
+
+test("CMS history and child saves require exact affirmative identity before the parent records a reference", async () => {
+  owners({});
+  const input = {schema:{isVersionedEnabled:true},request:{tenant:"fixture"},options:{allowCmsAssociationReplacement:true},
+    models:[{code:"detail"}],service:{}};
+  for (const receipt of [{success:false,result:[]}, {code:"SUC_FIND_00000",count:1,result:[]},
+      {code:"SUC_FIND_00000",result:[{code:"other",versionId:5}]}]) {
+    input.service.get = async () => receipt;
+    await assert.rejects(nested.reconcileNestedCmsVersions(input));
+    assert.equal(input.models[0].versionId,undefined);
+  }
+  const reference = {enabled:true,type:"many",schemaName:"target",propertyName:"code"};
+  const request = {tenant:"fixture",schemaModel:{rawSchema:{refSchema:{references:reference}}}};
+  for (const receipt of [{success:false,code:"SUC_SAVE_00001",result:[{code:"first"}]}, {result:[{code:"first"}]},
+      {result:[{code:"second"},{code:"first"}]}, {result:[null,{code:"second"}]}]) {
+    const model = {references:[{code:"first",title:"First"},{code:"second",title:"Second"}]};
+    SERVICE.DefaultTargetService = { saveAll:async () => receipt };
+    await assert.rejects(nested.saveNestedModels({request,model,propertiesList:["references"]}),{code:"ERR_SAVE_00007"});
+    assert.deepEqual(model.references.map(value=>value.title),["First","Second"]);
+  }
 });

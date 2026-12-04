@@ -11,10 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module media/test/mediaReadinessAggregateContract
- * @description Composes real controller, facade, scoped CURRENT owner read and aggregate projection with inert persistence mocks.
+/**
+ * @module media/test/mediaReadinessAggregateContract
+ * @description Composes real controller, facade, scoped CURRENT owner read and aggregate projection with
+ *   inert persistence mocks.
  * @layer test
  * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const owner = require('../src/service/storage/defaultMediaReadinessService');

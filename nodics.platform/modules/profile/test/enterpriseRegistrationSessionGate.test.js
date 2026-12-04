@@ -11,10 +11,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseRegistrationSessionGate
- * @description Executes the actual Profile session issuer and refresh methods
- * with injected token, audit and storage owners. Proves the new registration
- * gate wiring, not real JWT/cache/runtime acceptance.
- * @layer test @owner profile
+ * @description Executes the actual Profile session issuer and refresh methods with injected token, audit and
+ *   storage owners. Proves the new registration gate wiring, not real JWT/cache/runtime acceptance.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -73,7 +74,7 @@ function setup() {
     DefaultPrincipalSecurityStampGovernanceService: require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService"),
     DefaultPasswordService: {
       get: async () => ({
-        code: "SUC_GET",
+        code: "SUC_FIND_00000",
         count: 1,
         result: [
           {
@@ -86,14 +87,14 @@ function setup() {
       }),
     },
     DefaultCustomerService: {
-      get: async () => ({ code: "SUC_GET", count: 0, result: [] }),
+      get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }),
     },
     DefaultUserStateService: {
       findUserState: async () => ({ locked: false }),
     },
   };
   SERVICE.DefaultEmployeeService.get = async () => ({
-    code: "SUC_GET",
+    code: "SUC_FIND_00000",
     count: 1,
     result: [person],
   });

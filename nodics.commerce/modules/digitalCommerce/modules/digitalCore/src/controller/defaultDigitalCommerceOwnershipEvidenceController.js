@@ -14,6 +14,7 @@
 /** @module digitalCore/controller/defaultDigitalCommerceOwnershipEvidenceController
  * @description Preserves the original private signed request for fixed owner commands.
  * @layer controller @owner digitalCore
+ * @override A later active module can extend DefaultDigitalCommerceOwnershipEvidenceController through the controller loader using the same artifact name.
  */
 module.exports = {
   /**
@@ -29,7 +30,7 @@ module.exports = {
       SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       return FACADE.DefaultDigitalCommerceOwnershipEvidenceFacade[operation](request, request.httpRequest?.body);
     }).then(data => ({ data })).catch(() => { throw new CLASSES.NodicsError("ERR_DIGITAL_OWNERSHIP_EVIDENCE"); });
-    return callback ? result.then(value => callback(null, value)).catch(callback) : result;
+    return callback ? result.then(value => callback(null, value), callback) : result;
   },
   /**
    * Routes a read-only ownership evidence command through private request admission.

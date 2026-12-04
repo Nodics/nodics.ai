@@ -12,24 +12,31 @@
 /**
  * @module config/test/RequestCapturePrivacyContract
  * @description Deferred private request admission, async isolation, pre-buffer
- * logging, error tagging and deployment customization fixtures. No listeners,
- * providers, persistence or agents are started. NOT RUN in the source batch.
+ * logging, error tagging and launch qualification using isolated fixtures.
  * @layer test
- * @owner nConfig
+ * @owner config
  * @override Later layers must retain exact-object proof and upstream qualification.
  */
 const assert = require("node:assert/strict");
 const owner = require("../src/service/DefaultLoggerService");
+const bindings = require("../src/service/defaultConfigurationBindingService");
+const { requestPrivacy } = require("../config/properties").log;
+const launchInput = "NODICS_PRIVATE_CAPTURE_QUALIFIED";
 
 /** Exercises owner exports without starting a runtime. */
 async function main() {
   const prior = Object.getOwnPropertyDescriptor(global, "CONFIG");
+  const resolvePrivacy = (environmentVariables) =>
+    bindings.resolve({ requestPrivacy }, {}, { environmentVariables }).requestPrivacy;
   const policy = {
-    requestPrivacy: { qualified: false, captureMode: "disabled" },
+    requestPrivacy: resolvePrivacy({}),
     redaction: { mask: "[CUSTOM]" },
   };
   global.CONFIG = { get: (key) => (key === "log" ? policy : undefined) };
   try {
+    assert.equal(policy.requestPrivacy.qualified, false);
+    assert.equal(resolvePrivacy({ [launchInput]: "false" }).qualified, false);
+    assert.throws(() => resolvePrivacy({ [launchInput]: "yes" }), /boolean must be true or false/);
     const forged = {
       captureProtectionQualified: true,
       requestPrivacy: { sensitive: true },
@@ -49,7 +56,8 @@ async function main() {
       assert.equal(owner.admitPrivateRoute(unqualified), false);
       assert.equal(owner.hasPrivateCaptureProtection(unqualified), false);
     });
-    policy.requestPrivacy.qualified = true;
+    policy.requestPrivacy = resolvePrivacy({ [launchInput]: "true" });
+    assert.equal(owner.isRequestPrivacyQualified(), true);
     const req = {
       body: {
         authToken: "original.signed.jwt",

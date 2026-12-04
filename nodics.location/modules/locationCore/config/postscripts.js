@@ -13,7 +13,7 @@
  * @module locationCore/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for locationCore.
  * @layer config
- * @owner generated
+ * @owner locationCore
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

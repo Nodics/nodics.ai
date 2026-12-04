@@ -15,7 +15,7 @@
  * resolves non-secured enterprise/tenant context, hands the request to the selected
  * controller, and returns standard JSON response objects for success and error flows.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override Project modules may add equivalent request pipeline contract tests for
  * custom response handlers, secured branches, or controller handoff rules.
  */
@@ -369,7 +369,72 @@ async function executeRoute(route, headers, body) {
   return waitForResponse(response);
 }
 
+async function verifySingleControllerCompletion() {
+  const router = SERVICE.DefaultRequestHandlerPipelineService;
+  const failure = new Error("dispatch failed");
+  const responseError = new Error("response handoff failed");
+  const result = { result: { code: "test" } };
+  const owner = "TestSingleCompletion";
+  const previous = global.CONTROLLER[owner];
+  const cases = [
+    { name: "duplicate callback", invoke(done) { done(null, result); done(failure); }, expected: ["success"] },
+    { name: "promise rejection", invoke() { return Promise.reject(failure); }, expected: [failure] },
+    { name: "reasonless rejection", invoke() { return Promise.reject(); }, expected: ["ERR_SYS_00000"] },
+    { name: "late rejection", invoke(done) { done(null, result); return Promise.reject(failure); }, expected: ["success"] },
+    { name: "synchronous throw", invoke() { throw failure; }, expected: [failure] },
+    { name: "late throw", invoke(done) { done(null, result); throw failure; }, expected: ["success"] },
+    { name: "handoff failure", invoke(done) { done(null, result); }, expected: ["success", responseError] },
+    {
+      name: "fulfilled return before callback",
+      invoke(done) {
+        setImmediate(() => done(null, result));
+        return Promise.resolve("ignored");
+      },
+      expected: ["success"],
+    },
+  ];
+  try {
+    for (const special of [false, true]) {
+      const method = special ? "handleSpecialRequest" : "handleRequest";
+      const request = {
+        special, tenant: "default",
+        router: { handler: owner, controller: owner, operation: "invoke" },
+      };
+      for (const scenario of cases) {
+        const events = [];
+        global.CONTROLLER[owner] = {
+          invoke(received, done) {
+            assert.strictEqual(received, request);
+            return scenario.invoke(done);
+          },
+        };
+        const response = {};
+        const finish = () => {
+          events.push("success");
+          if (scenario.name === "handoff failure") throw responseError;
+        };
+        router[method](request, response, {
+          stop: finish,
+          nextSuccess: finish,
+          error(received, actualResponse, error) {
+            assert.strictEqual(received, request);
+            assert.strictEqual(actualResponse, response);
+            events.push(error.code || error);
+          },
+        });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepStrictEqual(events, scenario.expected, scenario.name);
+        if (!special && events[0] === "success") assert.strictEqual(response.success, result);
+      }
+    }
+  } finally {
+    if (previous === undefined) delete global.CONTROLLER[owner];
+    else global.CONTROLLER[owner] = previous;
+  }
+}
+
 (async function run() {
+  await verifySingleControllerCompletion();
   controllerCalls = [];
   let successResponse = await execute(
     "success",
@@ -591,6 +656,56 @@ async function executeRoute(route, headers, body) {
     "Internal router metadata must not be returned by public JSON responses",
   );
   assert.deepStrictEqual(controllerCalls, []);
+
+  const missingFormatter = createHttpResponse();
+  await SERVICE.DefaultRequestHandlerService.startRequestHandler(
+    createHttpRequest({}, {}), missingFormatter,
+    { ...createRoute("success"), responseHandler: "unavailable" },
+  );
+  assert.equal(missingFormatter.statusCode, 500);
+  assert.equal(missingFormatter.payload.code, "ERR_SYS_00000");
+  assert.deepEqual(controllerCalls, [], "Invalid response metadata must fail before controller dispatch");
+
+  const publicOwner = SERVICE.DefaultNonSecuredRequestPipelineService;
+  const lookup = SERVICE.DefaultEnterpriseProviderService;
+  const originalLookup = lookup.loadEnterprise;
+  const publicRequest = { entCode: "shop" };
+  const publicResponse = { selected: "public-response" };
+  const enterprise = { code: "shop", tenant: { code: "dedicated-shop" } };
+  const refused = new Error("Profile declined");
+  const errors = [];
+  let successes = 0;
+  const next = {
+    nextSuccess(input, output) {
+      assert.strictEqual(input, publicRequest);
+      assert.strictEqual(output, publicResponse);
+      successes++;
+    },
+    error(input, output, error) {
+      assert.strictEqual(output, publicResponse);
+      errors.push(error);
+    },
+  };
+  try {
+    lookup.loadEnterprise = async input => {
+      assert.strictEqual(input.tenant, CONFIG.get("defaultTenant") || "default");
+      return enterprise;
+    };
+    await publicOwner.loadEnterprise(publicRequest, publicResponse, next);
+    assert.strictEqual(publicRequest.enterprise, enterprise);
+    assert.strictEqual(publicRequest.tenant, "dedicated-shop");
+    lookup.loadEnterprise = async () => { throw refused; };
+    await publicOwner.loadEnterprise(publicRequest, publicResponse, next);
+    assert.strictEqual(errors.pop(), refused);
+    lookup.loadEnterprise = async () => ({ code: "shop", tenant: {} });
+    await publicOwner.loadEnterprise(publicRequest, publicResponse, next);
+    assert.strictEqual(errors.pop().code, "ERR_TNT_00000");
+    publicOwner.validateTenantId({ tenant: "  " }, publicResponse, next);
+    assert.strictEqual(errors.pop().code, "ERR_TNT_00000");
+    assert.strictEqual(successes, 1);
+  } finally {
+    lookup.loadEnterprise = originalLookup;
+  }
 
   console.log("Request pipeline response contract validated");
 })().catch((error) => {

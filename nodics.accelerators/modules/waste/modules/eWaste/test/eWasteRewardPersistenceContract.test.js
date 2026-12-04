@@ -9,7 +9,9 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteRewardPersistenceContract @description Verifies generated-save response normalization and prospective original settlement snapshots without changing Rules evidence. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteRewardPersistenceContract @description Verifies generated-save response normalization and prospective original settlement snapshots without changing Rules evidence. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const owner = require("../src/service/defaultEWasteRewardAssessmentOperationService");
@@ -50,13 +52,17 @@ test("actual single-save response and canonical bulk result envelope both normal
 for (const [label, response] of [
   ["empty acknowledgement", () => ({ code: "SUC_SAVE_00000" })],
   ["empty result", () => ({ result: [] })],
+  ["changed awarded amount", m => ({ code: "SUC_SAVE_00000", result: { ...m, rewardOutcome: { ...m.rewardOutcome, amount: "99" } } })],
+  ["wrong operation", m => ({ code: "SUC_FIND_00000", result: m })],
+  ["failed insert", m => ({ code: "SUC_SAVE_00000", failed: true, result: m })],
+  ["contradictory receipt", m => ({ code: "SUC_SAVE_00000", result: m, data: m })],
   ["ambiguous result", m => ({ result: [m, m] })],
-  ["wrong code", m => ({ result: { ...m, code: "other" } })],
-  ["wrong source hash", m => ({ result: { ...m, sourceHash: "other" } })],
-  ["wrong stage", m => ({ result: { ...m, assessmentType: "ESTIMATED" } })],
-  ["wrong submission", m => ({ result: { ...m, submissionCode: "other" } })],
-  ["wrong asset", m => ({ result: { ...m, assetCode: "other" } })],
-  ["stripped snapshot", m => ({ result: { ...m, metadata: {} } })],
+  ["wrong code", m => ({ code: "SUC_SAVE_00000", result: { ...m, code: "other" } })],
+  ["wrong source hash", m => ({ code: "SUC_SAVE_00000", result: { ...m, sourceHash: "other" } })],
+  ["wrong stage", m => ({ code: "SUC_SAVE_00000", result: { ...m, assessmentType: "ESTIMATED" } })],
+  ["wrong submission", m => ({ code: "SUC_SAVE_00000", result: { ...m, submissionCode: "other" } })],
+  ["wrong asset", m => ({ code: "SUC_SAVE_00000", result: { ...m, assetCode: "other" } })],
+  ["stripped snapshot", m => ({ code: "SUC_SAVE_00000", result: { ...m, metadata: {} } })],
   ["partial failure", m => ({ success: false, result: [m] })],
   ["error status", m => ({ code: "ERR_SAVE_00000", result: m })],
   ["error collection", m => ({ result: m, errors: [{ code: "ERR_SAVE_00000" }] })],
@@ -76,6 +82,16 @@ test("effective original terms are detached without changing the Rules outcome",
     { contractVersion: 1, programCode: "policy-program", scale: 0 });
 });
 
+test("reward issuance pins the original dedicated tenant settlement terms for recovery", t => {
+  const { settings } = fixture(t), outcome = { amount: "6", rewardTypeCode: "POINTS" };
+  const dedicated = { ...settings, loyaltyProgramCode: "dedicated-program", rewardScale: 3 };
+  CONFIG.get = (key, tenant) => ({ rewardRules: tenant === "dedicated" ? dedicated : settings });
+  const original = owner.settlementTerms(outcome, "dedicated");
+  assert.deepEqual(original, { contractVersion: 1, programCode: "dedicated-program", scale: 3 });
+  dedicated.loyaltyProgramCode = "changed-after-confirmation";
+  assert.deepEqual(owner.recordedSettlementTerms({ rewardOutcome: outcome, metadata: { settlementTerms: original } }), original);
+});
+
 test("historical unknown terms and malformed or conflicting new snapshots do not use current defaults", t => {
   const { model } = fixture(t);
   assert.throws(() => owner.recordedSettlementTerms({ rewardOutcome: model.rewardOutcome }), { code: "ERR_EWASTE_REWARD_RECOVERY_TERMS_REQUIRED" });
@@ -93,4 +109,16 @@ test("new creation rejects an invalid effective scale rather than saving unpinne
   const { settings } = fixture(t);
   settings.rewardScale = undefined;
   assert.throws(() => owner.settlementTerms({ amount: "6" }), { code: "ERR_EWASTE_REWARD_RECOVERY_TERMS_REQUIRED" });
+});
+
+test("existing reward assessment can be recovered only from the exact tenant and acknowledged unique owner read", async t => {
+  const { model } = fixture(t), request = { tenant: "tenant", authData: { tenant: "tenant" } };
+  const result = [{ ...model, tenant: request.tenant }];
+  const service = SERVICE.DefaultWasteRewardAssessmentService = { get: async () => ({ code: "SUC_FIND_00000", count: 1, result }) };
+  assert.deepEqual(await owner.existing(request, model.code), result[0]);
+  for (const change of [{ failed: true }, { code: "SUC_SAVE_00000" }, { count: 2 },
+      { result: [{ ...result[0], tenant: "other" }] }, { result: [{ ...result[0], code: "other" }] }]) {
+    service.get = async () => ({ code: "SUC_FIND_00000", count: 1, result, ...change });
+    await assert.rejects(owner.existing(request, model.code), { code: "ERR_EWASTE_REWARD_ASSESSMENT_UNCONFIRMED" });
+  }
 });

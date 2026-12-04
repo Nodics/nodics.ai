@@ -29,9 +29,16 @@ const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-media-import-def
 
 global.CLASSES = { DataImportError };
 global.CONFIG = { get: key => key === 'defaultTenant' ? 'default' : undefined };
+global.UTILS = require('../../../../nDatabase/database/src/utils/utils');
+const modelImport = require('../src/service/process/model/defaultModelImportProcessService');
+const declared = { tenant: { definition: { code: { type: 'string' } } } };
+global.NODICS = { getModule: () => ({ rawSchema: declared }) };
 global.SERVICE = {
+    DefaultModelImportProcessService: modelImport,
+    DefaultFileHandlerService: require('../../../../nCommon/src/service/file/defaultFileHandlerService'),
     DefaultImportDefinitionService: {
-        get: async () => ({
+        get: async request => ({
+            code: request.options.skipItemCache === true ? 'SUC_FIND_00000' : 'ERR_FIND',
             result: [{
                 code: 'tenantCsv',
                 enabled: true,
@@ -79,12 +86,31 @@ global.SERVICE = {
     assert.strictEqual(prepared.importDefinition.dataFilePrefix, 'defaultTenantCsvData');
     let headerFile = path.join(workspace, 'headers', 'tenantCsvHeader.js');
     assert.strictEqual(fs.existsSync(headerFile), true);
+    const emitted = fs.readFileSync(headerFile, 'utf8').split('module.exports')[0];
+    for (const tag of ['@generated', '@module generated/data/mediaImportHeader', '@layer data', '@owner import', '@description ', '@override '])
+        assert(emitted.includes(tag), tag);
+
     delete require.cache[require.resolve(headerFile)];
     let header = require(headerFile);
     assert.strictEqual(header.profile.tenantCsv.options.schemaName, 'tenant');
     assert.strictEqual(header.profile.tenantCsv.options.dataFilePrefix, 'defaultTenantCsvData');
     assert.deepStrictEqual(header.profile.tenantCsv.options.tenants, ['default']);
     assert.deepStrictEqual(header.profile.tenantCsv.query, { code: '$code' });
+
+    const scoped = { tenant: 'default', mediaCode: 'tenant-upload', definitionCode: 'tenantCsv' };
+    const read = SERVICE.DefaultImportDefinitionService.get;
+    const receipt = await read({ options: { skipItemCache: true } });
+    for (const changed of [{ ...receipt, acknowledged: false }, { ...receipt, count: 2 },
+        { ...receipt, result: [{ ...receipt.result[0], tenant: 'other' }] }]) {
+        SERVICE.DefaultImportDefinitionService.get = async () => changed;
+        await assert.rejects(service.prepare(scoped), error => error.code === 'ERR_IMP_00009');
+    }
+    SERVICE.DefaultImportDefinitionService.get = read;
+    const originalBytes = fs.readFileSync(headerFile);
+    await service.prepare(scoped);
+    await assert.rejects(service.writeHeaderFile(workspace, { ...receipt.result[0], operation: 'update' }, scoped),
+        error => error.code === 'ERR_IMP_00009');
+    assert.deepStrictEqual(fs.readFileSync(headerFile), originalBytes);
 
     let genericWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-media-import-generic-'));
     global.SERVICE.DefaultMediaImportSourceStagingService.stage = async request => ({
@@ -124,6 +150,20 @@ global.SERVICE = {
     assert.strictEqual(genericHeader.profile.generic_profile_tenant.options.genericSchemaImport, true);
     assert.deepStrictEqual(genericHeader.profile.generic_profile_tenant.options.tenants, ['default']);
     assert.deepStrictEqual(genericHeader.profile.generic_profile_tenant.query, { code: '$code' });
+    // Effective owner metadata also applies to the stored template and a resumed media run.
+    declared.tenant.backoffice = { mutationMode: 'READ_ONLY', operations: ['search', 'read'] };
+    for (const input of [scoped, { ...scoped, definitionCode: '', moduleName: 'profile', schemaName: 'tenant' }]) {
+        await assert.rejects(service.prepare(input), { code: 'ERR_IMP_00009' });
+    }
+    const receiver = { ...modelImport, LOG: { debug() {} } };
+    const target = { header: { rawSchema: declared.tenant, options: { schemaName: 'tenant' } } };
+    const denied = await new Promise(resolve => receiver.enforceImportAccessPolicies({
+        ...target, importRun: { mediaSource: { mediaCode: 'tenant-upload' } },
+    }, {}, { nextSuccess: () => resolve(false), error: (_req, _res, error) => resolve(error.code) }));
+    assert.equal(denied, 'ERR_IMP_00009');
+    const releaseAdvanced = await new Promise(resolve => receiver.enforceImportAccessPolicies(target, {},
+        { nextSuccess: () => resolve(true), error: () => resolve(false) }));
+    assert.equal(releaseAdvanced, true);
     fs.rmSync(genericWorkspace, { recursive: true, force: true });
 
     global.SERVICE.DefaultImportDefinitionService.get = async () => ({ result: [] });

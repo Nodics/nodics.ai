@@ -9,7 +9,14 @@
 
  */
 
-/** @module wasteReward/acceptance @description Explicit installed Local mock HTTP acceptance; no provisioning or authentication. @owner wasteReward @layer tooling */
+/**
+ * @module wasteReward/acceptance
+ * @description Explicit installed Local mock HTTP acceptance; no provisioning or authentication.
+ * @layer service
+ * @owner wasteReward
+ * @override Extend the runner through its existing acceptance inputs and preserve the wasteReward receiver
+ *   checks.
+ */
 import { open } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';

@@ -11,9 +11,11 @@
 
 /**
  * @module media/test/mediaReadinessService
- * @description Validates Media-owned object, physical artifact, reference, and cleanup readiness diagnostics.
+ * @description Validates Media-owned object, physical artifact, reference, and cleanup readiness
+ *   diagnostics.
  * @layer test
  * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const service = require('../src/service/defaultMediaReadinessService');

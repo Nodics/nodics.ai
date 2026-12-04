@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/statusDefinitions @description Stable agreement command errors. @layer utility @owner commercialAgreement */
+/**
+ * @module commercialAgreement/statusDefinitions
+ * @description Stable agreement command errors.
+ * @layer config
+ * @owner commercialAgreement
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
     ERR_AGREEMENT_SCOPE: { code: '403', message: 'Commercial agreement authority is required' },
     ERR_AGREEMENT_INPUT: { code: '400', message: 'Commercial agreement input is invalid' },

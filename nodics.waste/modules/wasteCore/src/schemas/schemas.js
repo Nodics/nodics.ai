@@ -13,6 +13,12 @@
 
 
 module.exports = { wasteCore: {
+    wasteCoreRuntimeReceiverApproval: {
+        super: 'runtimeReceiverApprovalRecord',
+        model: true,
+        service: { enabled: true },
+        runtimeReceiverApprovalScopes: { openingSamples: null },
+    },
     wasteLifecyclePolicy: Object.assign({ super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: {
         code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'},
         ownerModule: { type: 'string', required: true , description: 'Stores the owner module value used by this record.'},

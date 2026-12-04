@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/projectCommandEntryContract @description Verifies installed command binding and explicit runtime target options using disposable projects. @layer test @owner nTooling */
+/** @module nTooling/test/projectCommandEntryContract @description Verifies installed command binding and explicit runtime target options using disposable projects. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

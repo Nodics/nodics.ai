@@ -5,6 +5,14 @@
  *  LICENSE file in the root directory of this source tree.
  */
 
+/**
+ * @module order/test/orderLifecycleOperationalReadinessContract.test
+ * @description Checks Order lifecycle readiness evidence for auditing, security and service operations.
+ * @layer test
+ * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -42,7 +50,19 @@ test('Order lifecycle release readiness reports missing qualification gates', ()
 });
 test('missing and non-boolean qualification evidence never passes release gates', () => {
     const gates = readiness.contract().releaseGates;
-    for (const evidence of [undefined, null, {}, Object.fromEntries(gates.map(gate => [gate, 'true']))]) {
+    for (const evidence of [undefined, null, {}, Object.create(Object.fromEntries(gates.map(gate => [gate, true]))), Object.fromEntries(gates.map(gate => [gate, 'true']))]) {
         assert.deepEqual(readiness.releaseGateResult(evidence), { ready: false, missing: gates });
     }
+});
+
+test('Order workflow definition lookup returns detached owner definitions and refuses unknown names', () => {
+    const workflows = require('../src/service/defaultOrderLifecycleWorkflowDefinitionService');
+    for (const type of ['return', 'CANCELLATION', 'refund']) {
+        const definition = workflows.getDefinition(type);
+        assert.equal(definition.makerChecker, true);
+        definition.steps.length = 0;
+        assert.ok(workflows.getDefinition(type).steps.length);
+    }
+    for (const unknown of ['constructor', '__proto__', 'unknown', null])
+        assert.equal(workflows.getDefinition(unknown), null);
 });

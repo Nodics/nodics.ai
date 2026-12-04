@@ -10,7 +10,8 @@
  */
 /** @module database/test/platformAdministratorSchemaAccess
  * @description Exercises native Platform authority at real generated access gates while retaining ownership and field/lifecycle policies.
- * @owner nDatabase @layer test
+ * @owner database @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
  */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -330,4 +331,37 @@ test("actual Rules definitions route and generated schema boundary share the sam
     }),
     { code: "ERR_AUTH_00003" },
   );
+});
+
+test("only unrouted internal startup retains the bootstrap schema default", (t) => {
+  fixture(t);
+  let phase = "starting";
+  global.NODICS.getServerState = () => phase;
+  const groups = { serviceAccountUserGroup: 7 };
+  assert.equal(access.getAccessPoint(undefined, groups, {}), CONFIG.get("accessPoints").fullAccessPoint);
+  assert.throws(() => access.getAccessPoint(undefined, groups, { httpRequest: {} }));
+  assert.throws(() => access.getAccessPoint({}, groups, {}));
+  assert.throws(() => access.getAccessPoint(undefined, groups, { router: {} }));
+  for (phase of ["started", "degraded", "draining", "stopping", "failed", "stopped"]) {
+    assert.throws(() => access.getAccessPoint(undefined, groups, {}));
+    assert.equal(access.getAccessPoint({ userGroups: ["serviceAccountUserGroup"] }, groups, {}), 7);
+  }
+});
+
+test("owner-scoped editing retains creation attribution and stamps the verified editor", async t => {
+  const f = fixture(t);
+  const original = {code:"record", enterpriseCode:"BUSINESS_A"};
+  const request = f.request({query:{...original},model:{
+    $set:{title:"Edited",ownerType:"human",createdBy:"historical author"},
+    $inc:{editCount:1}, $unset:{retiredDescription:true,updatedBy:true},
+  }});
+  await ownership.enforce(request,"update");
+  const actor = ownership.getActor(request.authData);
+  assert.deepEqual(request.query,{...original,ownerId:actor});
+  assert.deepEqual(request.model,{
+    $set:{title:"Edited",updatedBy:actor},$inc:{editCount:1},$unset:{retiredDescription:true},
+  });
+  const plain=f.request({model:{title:"Plain edit",createdBy:"original author",ownerId:actor}});
+  await ownership.enforce(plain,"update");
+  assert.deepEqual(plain.model,{title:"Plain edit",updatedBy:actor});
 });

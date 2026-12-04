@@ -4,7 +4,7 @@ This file records durable architecture decisions for future developer and AI ses
 
 ## Enterprise Architecture And Quality Prompt
 
-The LLM enablement pack includes `modules/nSetup/llm/prompts/enterprise-architecture-quality-prompt.md` for significant Nodics design, implementation, security, documentation, generated artifact, and testing work.
+The LLM enablement pack includes [the enterprise architecture and quality prompt](../prompts/enterprise-architecture-quality-prompt.md) for significant Nodics design, implementation, security, documentation, generated artifact, and testing work.
 
 This prompt consolidates broad enterprise architecture and quality-engineering guidance into Nodics-specific rules for module ownership, overrideability, generated artifacts, schema hierarchy, documentation, security, runtime governance, diagnostics, access control, and test strategy.
 
@@ -184,9 +184,9 @@ persisted so business users can inspect and revert prior versions.
 ## Module Generation
 
 Custom project, environment, server, and node modules must be generated from
-Nodics contracts, not copied from retired framework templates. The
-`nCommon/templates` scaffold path is intentionally removed until guarded
-contract-driven tooling exists.
+the supported nTooling `structure:generate` command. Its generator and
+`structure:audit` enforce the [structure matrix](../standards/nodics-structure-matrix.md).
+The retired `nCommon/templates` tree is outside the generation path.
 
 New modules must declare metadata first, including runtime kind, ownership,
 parent relationships, index order, active-module registration, layered
@@ -201,8 +201,9 @@ Internal module-to-module token access remains secured. Human login routes may
 be pre-authentication, but internal token routes require configured route
 permissions and a service principal with the necessary grants.
 
-Mandatory identity bootstrap may reconcile safe non-secret service-principal
-metadata and missing mandatory groups on startup. It must not rotate, generate,
-or overwrite credential values. Bootstrap must be idempotent across repeated
-starts, tolerate populated reference shapes from model reads, and record audit
-only when it actually reconciles state.
+Profile's governed Init releases create first-install identities and groups.
+When an original identity is already present, the owner preserves its credentials
+and grants. Restart reads the retained identity and dedicated assignment.
+Subsequent changes use the appropriate Profile administration or adoption path,
+which carries its own authorization and audit. See
+[the Profile owner contract](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md).

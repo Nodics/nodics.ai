@@ -5,13 +5,12 @@
 Authorized framework-maintainer resolution: `commercialAgreement` is a narrow
 Base Commerce capability. The evidence considered was Product's versioned
 authoring/publication contract, Pricing's exact `priceRow` records, Profile's
-Enterprise administration, immutable Commerce Order/Payment evidence, and
-`telcoSubscription`'s required customer, SIM/ESIM and number-intent fields.
+Enterprise administration and immutable Commerce Order/Payment evidence.
 
 Product/Pricing describe the shared saleable package and price; neither owns a
 party's retained commercial amendments. Profile owns identity and authority,
 not service pricing/renewal. Immutable orders are transaction evidence, not an
-editable agreement. Telco subscription has incompatible domain prerequisites.
+editable agreement.
 Search owns ranking, not the agreement granting a benefit. A narrowly scoped
 Commerce aggregate therefore supplies the missing owner without expanding any
 of those authorities. The existing generated concurrency service supplies
@@ -22,10 +21,12 @@ atomic persistence; no new transaction engine, registry or ledger is added.
 ### Detached catalogue source
 
 `commercialAgreement.catalogueReferences` owns the complete reference-read
-configuration. `LOCAL` retains generated Product/Pricing reads. A deployment with
-separate Staged catalogue and operational Commerce databases selects `REMOTE`.
-The existing `commerceStaged` connection and `COMMERCE_STAGED` authority are the
-default source binding; deployments may select their actual connection.
+configuration. The default derives each Product and Pricing source from installed
+runtime placements. Where the canonical owner is consolidated, it uses the local
+generated service. A distinct Staged source must resolve to one declared peer and
+uses HTTPS. `LOCAL`, `REMOTE` and a specific remote connection remain available
+for intentional deployment overrides. Missing or ambiguous ownership refuses the
+read.
 `catalogueReferences.validation.timeoutMs` owns the complete positive integer
 range for the effective `timeoutMs`; no source-local ceiling or fallback replaces
 it. Later layers can change owner-defined values, including a reviewed range,
@@ -124,8 +125,8 @@ Private system persistence context is created only after command admission.
 No schema HTTP route is enabled. Pre-save/update guards require exact in-flight
 owner request identity; generic imports and deletes cannot replace history.
 
-Generated managed concurrency increments revisions. Creation uses insertOnly;
-updates retain exact expected revision and Enterprise predicates. The service
+The generated managed save creates the first revision. Updates retain the
+expected revision and exact Enterprise predicates. The service
 reads the persisted command back before reporting completion. After uncertain
 acknowledgement, replay the original command ID and payload. Competing commands
 must reload the returned revision and obtain explicit agreement to new terms;

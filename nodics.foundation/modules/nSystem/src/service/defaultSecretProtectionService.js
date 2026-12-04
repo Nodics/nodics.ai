@@ -13,7 +13,7 @@
 'use strict';
 const crypto = require('node:crypto');
 
-/** @module nSystem/service/defaultSecretProtectionService @description Purpose-bound authenticated encryption for capability-owned secrets. No storage, credential generation, API or authorization authority. @layer service @owner nSystem @override Supply purpose key rings through layered configuration; retain private capture admission, authenticated scope and strict envelopes. */
+/** @module nSystem/service/defaultSecretProtectionService @description Purpose-bound authenticated encryption for capability-owned secrets. No storage, credential generation, API or authorization authority. @layer service @owner system @override Supply purpose key rings through layered configuration; retain private capture admission, authenticated scope and strict envelopes. */
 module.exports = {
     /** Refuses without exposing key material, plaintext or crypto diagnostics. @returns {never} Refusal. */
     fail: function () { throw new Error('SECRET_PROTECTION_REFUSED'); },

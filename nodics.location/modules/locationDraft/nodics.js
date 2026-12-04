@@ -13,7 +13,7 @@
  * @module locationDraft
  * @description Generated Nodics lifecycle entrypoint for locationDraft.
  * @layer module
- * @owner generated
+ * @owner locationDraft
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

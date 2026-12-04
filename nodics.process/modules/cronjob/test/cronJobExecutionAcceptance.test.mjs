@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module cronjob/test/cronJobExecutionAcceptance.test
+ * @description Checks execution of one admitted Cron schedule and the resulting fresh execution evidence.
+ * @layer test
+ * @owner cronjob
+ * @override Extend the cronjob test fixtures and expectations when this owner contract changes.
+ */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -146,11 +154,9 @@ test("Cron acceptance defaults and registration remain Cron-owned", async () => 
       ),
     /UNAVAILABLE/,
   );
-  assert.deepEqual(properties.cronjob.acceptance, {
-    requestTimeoutMs: 30000,
-    executionTimeoutMs: 120000,
-    pollIntervalMs: 500,
-  });
+  const { policy, ...options } = harness().options;
+  assert.equal((await runCronJobExecutionAcceptance(options)).state, "PASSED");
+  assert.equal(properties.cronjob.acceptance, undefined);
   assert.equal(
     properties.tooling.commands["acceptance:cronjob-execution"].script,
     "src/service/acceptance/defaultCronJobExecutionAcceptanceService.mjs",

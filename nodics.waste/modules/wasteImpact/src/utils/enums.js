@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteImpact/src/utils/enums @description Declares loader-compatible impact calculation policy enums. @layer utility @owner wasteImpact */
+/**
+ * @module wasteImpact/src/utils/enums
+ * @description Declares loader-compatible impact calculation policy enums.
+ * @layer config
+ * @owner wasteImpact
+ * @override A later active module can contribute named values through src/utils/enums.js while preserving existing value identities.
+ */
 module.exports = {
     WasteEnvironmentalIndicatorStatus: { definition: ['NOT_ASSESSED', 'ILLUSTRATIVE', 'ESTIMATED', 'CONFIRMED', 'RECALCULATED', 'FAILED'] },
     WasteImpactFailureMode: { definition: ['ERROR', 'RESULT'] },

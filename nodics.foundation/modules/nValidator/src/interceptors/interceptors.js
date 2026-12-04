@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nValidator/src/interceptors/interceptors
- * @description Registers nValidator interceptor wiring for pipeline extension points.
- * @layer interceptors
- * @owner nValidator
+ * @description Reserves the extension point for validator interceptor definitions. This file contributes no entries.
+ * @layer interceptor
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

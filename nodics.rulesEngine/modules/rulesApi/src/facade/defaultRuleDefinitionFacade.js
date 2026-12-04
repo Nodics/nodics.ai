@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module rulesApi/src/facade/defaultRuleDefinitionFacade @description Facade boundary for Rules definition lifecycle and simulation APIs. @layer facade @owner rulesApi */
+/**
+ * @module rulesApi/src/facade/defaultRuleDefinitionFacade
+ * @description Facade boundary for Rules definition lifecycle and simulation APIs.
+ * @layer facade
+ * @owner rulesApi
+ * @override A later active module can extend DefaultRuleDefinitionFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Implements listDefinitions as an overrideable service operation. */
     listDefinitions: function (request) { return SERVICE.DefaultRuleManagementService.listDefinitions(request); },

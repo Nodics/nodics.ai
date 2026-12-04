@@ -17,7 +17,7 @@ const _ = require('lodash');
  * controllers. During generation, placeholders are replaced with the owning
  * search controller, facade, schema, and request mapping identifiers.
  * @layer template
- * @owner nSearch
+ * @owner search
  * @sourceTemplate /src/controller/common.js
  * @override This file is consumed by build generators and is not loaded into
  * CONTROLLER directly. Project modules override generated `*Controller.js`
@@ -53,17 +53,13 @@ module.exports = {
      */
     doRefresh: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'query']));
         if (request.httpRequest.params.id) {
             request.query = request.query || {};
             request.query.id = request.httpRequest.params.id;
         }
         if (callback) {
-            FACADE.dsdName.doRefresh(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doRefresh(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doRefresh(request);
         }
@@ -76,13 +72,9 @@ module.exports = {
      */
     doCheckHealth: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options']));
         if (callback) {
-            FACADE.dsdName.doCheckHealth(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doCheckHealth(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doCheckHealth(request);
         }
@@ -95,17 +87,13 @@ module.exports = {
     */
     doExists: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'query']));
         if (request.httpRequest.params.id) {
             request.query = request.query || {};
             request.query.id = request.httpRequest.params.id;
         }
         if (callback) {
-            FACADE.dsdName.doExists(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doExists(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doExists(request);
         }
@@ -123,14 +111,10 @@ module.exports = {
                 id: request.httpRequest.params.id
             };
         } else {
-            request = _.merge(request, request.httpRequest.body || {});
+            _.merge(request, _.pick(request.httpRequest.body, ['options', 'query']));
         }
         if (callback) {
-            FACADE.dsdName.doGet(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doGet(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doGet(request);
         }
@@ -143,7 +127,7 @@ module.exports = {
      */
     doSearch: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'q', 'query', 'searchOptions', 'searchRequest']));
         if (request.httpRequest.params.id) {
             request.query = {
                 match: {
@@ -152,11 +136,7 @@ module.exports = {
             };
         }
         if (callback) {
-            FACADE.dsdName.doSearch(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doSearch(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doSearch(request);
         }
@@ -169,13 +149,9 @@ module.exports = {
      */
     doSave: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'model', 'models', 'query']));
         if (callback) {
-            FACADE.dsdName.doSave(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doSave(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doSave(request);
         }
@@ -188,13 +164,12 @@ module.exports = {
      */
     doBulk: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'models']));
+        if (request.models === undefined && request.httpRequest.body?.data !== undefined) {
+            request.models = request.httpRequest.body.data;
+        }
         if (callback) {
-            FACADE.dsdName.doBulk(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doBulk(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doBulk(request);
         }
@@ -207,18 +182,14 @@ module.exports = {
      */
     doRemove: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'query']));
         if (request.httpRequest.params.id) {
             request.query = {
                 id: request.httpRequest.params.id
             };
         }
         if (callback) {
-            FACADE.dsdName.doRemove(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doRemove(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doRemove(request);
         }
@@ -231,13 +202,9 @@ module.exports = {
      */
     doRemoveByQuery: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'query']));
         if (callback) {
-            FACADE.dsdName.doRemoveByQuery(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doRemoveByQuery(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doRemoveByQuery(request);
         }
@@ -250,13 +217,9 @@ module.exports = {
      */
     doGetSchema: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options']));
         if (callback) {
-            FACADE.dsdName.doGetSchema(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doGetSchema(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doGetSchema(request);
         }
@@ -269,13 +232,9 @@ module.exports = {
      */
     doUpdateSchema: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options', 'schema']));
         if (callback) {
-            FACADE.dsdName.doUpdateSchema(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doUpdateSchema(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doUpdateSchema(request);
         }
@@ -288,13 +247,9 @@ module.exports = {
      */
     doRemoveIndex: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        _.merge(request, _.pick(request.httpRequest.body, ['options']));
         if (callback) {
-            FACADE.dsdName.doRemoveIndex(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doRemoveIndex(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doRemoveIndex(request);
         }
@@ -306,15 +261,12 @@ module.exports = {
      * @param {callback} callback is a function, called after fullfilling business requirement 
      */
     doIndexing: function (request, callback) {
-        request.indexName = request.httpRequest.params.indexName || undefined;
-        request.indexerCode = request.httpRequest.params.indexerCode || undefined;
-        request = _.merge(request, request.httpRequest.body || {});
+        const { params, body = {} } = request.httpRequest;
+        request.indexName = params.indexName || undefined;
+        request.indexerCode = params.indexerCode || body?.indexerCode;
+        if (body?.options !== undefined) request.options = _.merge({}, request.options, body.options);
         if (callback) {
-            FACADE.dsdName.doIndexing(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.dsdName.doIndexing(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.dsdName.doIndexing(request);
         }

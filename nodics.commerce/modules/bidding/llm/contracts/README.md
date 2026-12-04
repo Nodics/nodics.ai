@@ -37,6 +37,20 @@ representatives through Profile's effective scopes. Later trusted identity and
 offer services may support other business schemas through CONFIG. The lifecycle
 compares complete typed references; equal codes in different schemas never grant
 access. Lists are enterprise-partitioned, participant-scoped and bounded to 100.
+An EXPLICIT Operational Store policy can supply `negotiation` with the exact
+`policyVersion`, `amountScale`, and positive canonical `maximumAmount`.
+The scoped Store owner admits these terms before a new bid is created. Old
+Store decisions inherit the Bidding defaults or a compatibility override.
+A signed Operational Sample can append terms to a previously approved Store
+policy. The addition pins the original checksum, has its own immutable receipt,
+and cannot add Stores, replace original approvals or enter the Staged reader.
+A replay with the same original owner and terms returns the retained bid
+and policy version even after a new amount limit takes effect. The Staged
+publication reader continues to use its separate narrower contract.
+
+The negotiation list returns a common version from the signed Enterprise's
+effective Store terms. Empty or mixed Store inventories use Bidding's
+configured default version. Each listed bid still carries its original version.
 The negotiation list remains bounded. Explicit auction publications use the
 separate persisted [auction-round contract](auction-round-contract.md); that
 contract never uses this truncated list for winner selection or release.
@@ -84,3 +98,22 @@ context, permitting distinct Enterprise owners to trade through the same store.
 
 Auction behavior, persistence, full defaults, port signatures and remaining
 integration prerequisites are detailed in `auction-round-contract.md`.
+
+## Receiver contribution defaults
+
+bidding owns the complete reusable section lists at `data.dataReleases.contributionDefaults.bidding.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.

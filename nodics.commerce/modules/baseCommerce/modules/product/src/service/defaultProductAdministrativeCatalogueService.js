@@ -12,6 +12,27 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+
+// The four command DTOs define which source fields a coupon administrator may author or read back.
+const couponGraphFields = {
+    product: [
+        'code', 'name', 'catalogVersion', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType',
+        'status',
+    ],
+    productVariant: [
+        'code', 'productCode', 'sku', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType',
+        'attributes', 'status',
+    ],
+    productLocalization: [
+        'code', 'productCode', 'locale', 'name', 'description', 'slug', 'seo', 'attributes',
+        'classificationValues', 'media', 'status',
+    ],
+    productVariantLocalization: [
+        'code', 'productCode', 'variantCode', 'locale', 'attributes', 'media', 'status',
+    ],
+};
+Object.values(couponGraphFields).forEach(Object.freeze);
+
 /** @module product/service/defaultProductAdministrativeCatalogueService
  * @description Bounded new coupon catalogue source authoring and exact readback, separate from ordinary roots and intent-bound asset listings.
  * @layer service @owner product @override Preserve native admission, schema qualification, binding checks and no-retry partial outcomes.
@@ -24,7 +45,10 @@ module.exports = {
     /** Resolves only the four fixed Product source owners with CURRENT versioned ports. */
     storage: function (context) {
         const scope = context.scope(),
-            names = ['product', 'productVariant', 'productLocalization', 'productVariantLocalization'];
+            names = Object.keys(couponGraphFields),
+            narrowed = context.policy.graphFields;
+        if (narrowed !== undefined && (!narrowed || Object.getPrototypeOf(narrowed) !== Object.prototype ||
+            Object.keys(narrowed).some(name => !Object.hasOwn(couponGraphFields, name)))) this.fail('STORAGE');
         const result = {};
         for (const name of names) {
             const title = name[0].toUpperCase() + name.slice(1),
@@ -49,8 +73,14 @@ module.exports = {
                 CONFIG.get('runtimeRole')?.publication !== 'STAGED'
             )
                 this.fail('STORAGE');
+            const supported = couponGraphFields[name];
+            const fields = narrowed && Object.hasOwn(narrowed, name) ? narrowed[name] : supported;
+            if (!Array.isArray(fields) || !fields.length || new Set(fields).size !== fields.length ||
+                fields.some(field => !supported.includes(field) || !Object.hasOwn(schema.definition || {}, field))) {
+                this.fail('STORAGE');
+            }
             result[name] = {
-                schema,
+                fields, schema,
                 model,
                 service,
                 get: service.get,
@@ -147,29 +177,8 @@ module.exports = {
             this.fail();
         const entries = [];
         for (const [schemaName, records] of Object.entries(groups)) {
-            const allowed = p.graphFields?.[schemaName],
+            const allowed = storage[schemaName].fields,
                 definition = storage[schemaName].schema.definition;
-            if (
-                !Array.isArray(allowed) ||
-                !allowed.length ||
-                allowed.some((k) =>
-                    [
-                        'tenant',
-                        'enterpriseCode',
-                        'active',
-                        'revision',
-                        'versionId',
-                        'createdBy',
-                        'updatedBy',
-                        'accessGroups',
-                        'publicationReferences',
-                        'listingAuthoring',
-                        'digitalBinding',
-                        '_id',
-                    ].includes(k),
-                )
-            )
-                this.fail('STORAGE');
             const codes = new Set();
             for (const row of records) {
                 owner.object(row, allowed);
@@ -352,7 +361,7 @@ module.exports = {
             // Readback is safe source content, not publication/listing proofs or private database metadata.
             const project = (name, row) =>
                 Object.fromEntries(
-                    [...p.graphFields[name], 'versionId', 'revision', 'createdBy', 'updatedBy']
+                    [...storage[name].fields, 'versionId', 'revision', 'createdBy', 'updatedBy']
                         .filter((k) => row[k] !== undefined)
                         .map((k) => [k, row[k]]),
                 );
@@ -426,7 +435,7 @@ module.exports = {
                 row.publicationReferences !== undefined ||
                 row.digitalBinding !== undefined ||
                 Object.entries(expected(entry)).some(([k, v]) => !isDeepStrictEqual(row[k], v)) ||
-                context.policy.graphFields[entry.schemaName].some((k) => !isDeepStrictEqual(row[k], entry.model[k]))
+                storage[entry.schemaName].fields.some((k) => !isDeepStrictEqual(row[k], entry.model[k]))
             )
                 this.fail('CONFLICT');
         };

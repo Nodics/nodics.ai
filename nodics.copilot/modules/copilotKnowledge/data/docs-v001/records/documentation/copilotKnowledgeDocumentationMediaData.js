@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation images hydrated through Media provider storage. */
+/**
+ * @module copilotKnowledge/data/docs-v001/records/documentation/copilotKnowledgeDocumentationMediaData
+ * @owner copilotKnowledge
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Module-owned documentation images hydrated through Media provider storage. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsImage_8cecc7e44266d4cf07eda7e6",

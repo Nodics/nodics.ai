@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commerceMethodCarrierAndCartApiContract.test
+ * @description Exercises configured payment methods and carrier execution alongside their Cart API
+ *   admission.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('node:assert/strict'); const path = require('node:path');
@@ -31,5 +40,38 @@ const carrier = require(path.join(root, 'fulfillment/modules/fulfillmentCore/src
 (async function () {
     let writes = 0; const value = await carrier.execute({ tenant: 't1', operation: 'CREATE_SHIPMENT', shipmentCode: 's1', idempotencyKey: 'i1', correlationId: 'x' }, { code: 'local-carrier', execute: async () => ({ reference: 'ref1', status: 'CREATED' }) }, { find: async () => null, record: async item => { writes += 1; return item; } });
     assert.equal(value.status, 'CREATED'); assert.equal(writes, 1);
+    let sends = 0, retained;
+    const adapter = { code: 'carrier', execute: async () => { sends++; return { reference: 'first', status: 'CREATED' }; } };
+    const repository = { find: async () => retained, record: async record => (retained = record) };
+    const command = { tenant: 't', shipmentCode: 'shipment', operation: 'CREATE_SHIPMENT', idempotencyKey: 'once',
+        parcels: [{ quantity: 2, unit: 'piece' }], addressReference: 'private-address' };
+    await assert.rejects(carrier.execute({ ...command, authData: { tenant: 'other' } }, adapter, {
+        find: () => assert.fail('a mismatched principal must not read receipts'),
+        record: () => assert.fail('a mismatched principal must not write receipts')
+    }), /tenant/);
+    assert.equal(sends, 0);
+    const [first, retry] = await Promise.all([carrier.execute({ ...command, authData: { tenant: command.tenant } }, adapter, repository),
+        carrier.execute({ ...command, correlationId: 'retry', parcels: [{ unit: 'piece', quantity: 2 }] }, adapter, repository)]);
+    assert.equal(first, retry); assert.equal(sends, 1);
+    assert(!JSON.stringify(first).includes('private-address'));
+    for (const delta of [{ shipmentCode: 'other' }, { operation: 'CANCEL_SHIPMENT' }, { addressReference: 'other' }, { parcels: [] }])
+        await assert.rejects(carrier.execute({ ...command, ...delta }, adapter, repository), /original operation/);
+    await assert.rejects(carrier.execute(command, { ...adapter, code: 'other' }, repository), /original operation/);
+    const historical = { ...first }; delete historical.selectionDigest; retained = historical;
+    await assert.rejects(carrier.execute(command, adapter, repository), /original operation/);
+    assert.equal(await carrier.execute({ ...command, parcels: undefined, addressReference: undefined }, adapter, repository), historical);
+    retained = { ...historical, tenant: 'foreign' };
+    await assert.rejects(carrier.execute({ ...command, parcels: undefined, addressReference: undefined }, adapter, repository), /original operation/);
+    assert.equal(sends, 1);
+    const checks = [];
+    const layered = { ...carrier, selectionDigest: function (input) {
+        checks.push('digest');
+        return carrier.selectionDigest(input);
+    }, verifyReceipt: function (...args) {
+        checks.push('receipt');
+        return carrier.verifyReceipt(...args);
+    } };
+    await layered.execute(command, adapter, { find: async () => null, record: async row => row });
+    assert.deepEqual(checks, ['digest', 'receipt']);
     console.log('Commerce method, carrier, and Cart API contract validated');
 })().catch(error => { console.error(error); process.exitCode = 1; });

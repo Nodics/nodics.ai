@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationReview.test
+ * @description Checks CMS publication review against the current native task, assignment, Enterprise and
+ *   revision.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Tests the exact CMS approval identity and owner-only projection boundary. */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -29,7 +38,7 @@ const scope = { tenant: 'tenant', enterpriseCode: 'enterprise' };
 const detail = {
     instance: { code: instanceCode, definitionCode: 'cmsPublicationApproval', status: 'WAITING', context },
     tasks: [{ code: taskCode, instanceCode, nodeCode: 'publicationReview', status: 'OPEN',
-        reviewContext: { contractVersion: 1, owner: 'cms', publicationCode: 'release', sourceVersion: '0', rootCode: 'site' } }]
+        reviewContext: { contractVersion: 2, owner: 'cms', publicationCode: 'release', sourceVersion: '0', siteCode: 'site' } }]
 };
 
 test('accepts only the native current task, assignment, enterprise and revision', async () => {
@@ -46,6 +55,9 @@ test('accepts only the native current task, assignment, enterprise and revision'
         data => { data.tasks[0].status = 'CLAIMED'; data.tasks[0].assignee = 'someone-else'; },
         data => { data.tasks[0].nodeCode = 'another-task'; },
         data => { data.tasks[0].reviewContext.sourceVersion = '1'; },
+        data => { data.tasks[0].reviewContext.contractVersion = 1; },
+        data => { data.tasks[0].reviewContext.siteCode = 'foreign'; },
+        data => { data.tasks[0].reviewContext.rootCode = 'site'; },
         data => { data.tasks[0].reviewerEligibility = { eligible: false }; },
         data => { data.tasks.push(data.tasks[0]); }
     ]) {
@@ -92,6 +104,9 @@ test('documentation review includes frozen body blocks and their changes without
     const bounded=review.component(item(blocks),limited);
     assert.equal(limited.remaining,0);assert.equal(limited.truncated,true);
     assert(Object.values(bounded.fields).join('').length<=20);
+    const quotation = [{ kind: 'blockquote', text: 'Reviewed text', privateValue: 'excluded' }];
+    assert.deepEqual(review.documentationBody(quotation, 100), { text: 'Reviewed text', truncated: false });
+    assert.deepEqual(review.documentationBody(quotation, 8), { text: 'Reviewed', truncated: true });
     assert.equal(review.documentationBody([{kind:'unknown',secret:'never'}],100).truncated,true);
 });
 
@@ -147,6 +162,8 @@ test('site baseline review resolves only its frozen catalog and leaves the admit
         }
     };
     const result = await service.inspect(request);
+    assert.equal(result.contractVersion, 2);
+    assert.deepEqual([result.rootType, result.rootCode, result.siteCode], ['site', 'site', 'site']);
     assert.equal(result.catalogCode, 'catalog');
     assert.equal(result.routes[0].page.name, 'Frozen home');
     assert.equal(result.revision, 3);
@@ -185,4 +202,25 @@ test('experience approvals present frozen target values and overrides without op
   const content = result.components.find(row => row.renderer === 'experience.targeting');
   assert.equal(content.fields.targetCode,'summer'); assert.equal(content.fields.priority,'30');
   assert.equal(content.fields['content.title'],'Preferred collection'); assert.equal(content.fields.description,undefined);
+});
+
+
+test('CMS binds the pageRoute subject to its exact version, Site and complete frozen locale targets', async () => {
+    const publication = { rootType: 'pageRoute', rootCode: 'agreements', siteCode: 'employeeSite',
+        catalogCode: 'employeeCatalog', sourceVersion: '0',
+        dependencies: [{schema: 'cmsPageRoute', code: 'agreements', version: '0'}] };
+    const route = { code: 'agreements', versionId: 0, site: 'employeeSite', path: '/agreements', channel: 'web',
+        locale: 'en', accessMode: 'AUTHENTICATED', authoringScope: { catalogCode: 'employeeCatalog' } };
+    const variants = [route, {...route, locale: 'ar'}];
+    const manifests = { load: async () => route, publicationRoutes: () => variants };
+    const snapshot = { routes: variants.map(item => review.targetOf(item)) };
+    assert.deepEqual(await review.reviewSubject(publication,snapshot,manifests,{tenant:'one'}),
+        {rootType:'pageRoute',rootCode:'agreements',siteCode:'employeeSite'});
+    for (const patch of [{rootType:'site'}, {rootType:'product'}, {siteCode:'different'}, {rootCode:'different'},
+        {sourceVersion:'2'}, {catalogCode:'different'}, {dependencies:[]},
+        {dependencies:[...publication.dependencies,...publication.dependencies]}])
+        await assert.rejects(review.reviewSubject({...publication,...patch},snapshot,manifests,{}),{code:'ERR_AUTH_00003'});
+    for (const changed of [{routes:[variants[0]]}, {routes:[variants[0],variants[0]]},
+        {routes:[variants[0],{...variants[1],path:'/other'}]}, {routes:[{...variants[0],site:'other'}]}])
+        await assert.rejects(review.reviewSubject(publication,changed,manifests,{}),{code:'ERR_AUTH_00003'});
 });

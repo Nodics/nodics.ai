@@ -9,7 +9,13 @@
 
  */
 
-/** @module digitalCore/test/digitalFixedBundleSaleAcceptance @description Tests the explicit installed fixed-price whole-bundle sale acceptance runner. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalFixedBundleSaleAcceptance
+ * @description Tests the explicit installed fixed-price whole-bundle sale acceptance runner.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -89,7 +95,7 @@ function harness(options = {}) {
 
 test('runner uses the reviewed Cart and common Checkout, then proves exact whole transfer, finality and seller proceeds', async () => {
   const h = harness();
-  const result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'http://localhost:4350',
+  const result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'https://localhost:4350',
     selection, sessions, fetch: h.fetch });
   assert.equal(result.state, 'PASSED');
   assert.equal(result.purchaseCode, purchaseCode);
@@ -106,7 +112,7 @@ test('runner uses the reviewed Cart and common Checkout, then proves exact whole
 
 test('completed replay is read-only and never performs another Checkout placement', async () => {
   const h = harness({ completed: true });
-  const result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'http://127.0.0.1:4350',
+  const result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'https://127.0.0.1:4350',
     selection, sessions, fetch: h.fetch });
   assert.equal(result.state, 'PASSED');
   assert.equal(h.calls.filter(call => call.method !== 'GET' && !call.path.endsWith('/bundle-purchases/query')).length, 0);
@@ -114,21 +120,24 @@ test('completed replay is read-only and never performs another Checkout placemen
 
 test('uncertain or contradictory owner evidence remains recovery and is never repaired by the runner', async () => {
   let h = harness({ incomplete: true });
-  let result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'http://localhost:4350',
+  let result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'https://localhost:4350',
     selection, sessions, fetch: h.fetch });
   assert.equal(result.state, 'RECOVERY_REQUIRED');
   assert.equal(result.reasonCode, 'BUNDLE_SALE_CHECKOUT_RECOVERY_REQUIRED');
   assert.equal(h.calls.filter(call => call.path.endsWith('/checkouts/place')).length, 1);
   h = harness({ completed: true, changedSeller: true });
-  result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'http://localhost:4350',
+  result = await runDigitalFixedBundleSaleAcceptance({ execute: true, baseUrl: 'https://localhost:4350',
     selection, sessions, fetch: h.fetch });
   assert.equal(result.state, 'RECOVERY_REQUIRED');
   assert.equal(result.reasonCode, 'EXACT_FINAL_BUNDLE_SALE_REQUIRED');
 });
 
 test('selection is explicit, local, isolated, exact and bound to original sessions before network I/O', () => {
-  const options = { execute: true, baseUrl: 'http://localhost:4350', selection, sessions };
+  const options = { execute: true, baseUrl: 'https://localhost:4350', selection, sessions };
   assert.equal(digitalFixedBundleSaleSelection(options).selection.runCode, selection.runCode);
+  const sameOwner = Object.fromEntries(Object.entries(selection.buyer.ownerRef).reverse());
+  assert.throws(() => digitalFixedBundleSaleSelection({ ...options, selection: { ...selection,
+    seller: { ...selection.seller, ownerRef: sameOwner } } }), /REVIEWED_BUNDLE_SALE_PARTITION/);
   assert.throws(() => digitalFixedBundleSaleSelection({ ...options, execute: false }), /EXPLICIT_BUNDLE_SALE/);
   assert.throws(() => digitalFixedBundleSaleSelection({ ...options, baseUrl: 'https://example.com' }), /LOCAL_BUNDLE_SALE/);
   assert.throws(() => digitalFixedBundleSaleSelection({ ...options, selection: { ...selection, isolatedPartition: false } }), /REVIEWED_LOCAL/);
@@ -141,9 +150,9 @@ test('selection is explicit, local, isolated, exact and bound to original sessio
 test('Digital owns the command, defaults and named-profile selection without compatibility aliases', () => {
   assert.deepEqual(properties.tooling.commands['acceptance:digital-fixed-bundle-sale'], {
     acceptanceContract: true, projectHome: true, handler: '@nTooling/node-script',
-    script: 'src/service/acceptance/defaultDigitalFixedBundleSaleAcceptanceService.mjs',
+    script: 'src/service/acceptance/defaultDigitalFixedBundleSaleAcceptanceService.mjs', policy: { requestTimeoutMs: 30000 },
   });
-  assert.deepEqual(properties.digitalCore.bundleSettlement.acceptance, { requestTimeoutMs: 30000 });
+  assert.deepEqual(properties.tooling.commands['acceptance:digital-fixed-bundle-sale'].policy, { requestTimeoutMs: 30000 });
   const profiles = { digitalFixedBundleSale: selection, anotherSale: { ...selection, runCode: 'another-sale' } };
   assert.equal(selectDigitalFixedBundleSaleAcceptance(profiles), selection);
   assert.equal(digitalFixedBundleSaleAcceptanceArgument(['--acceptance=anotherSale']), 'anotherSale');

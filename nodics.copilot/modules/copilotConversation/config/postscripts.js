@@ -13,7 +13,7 @@
  * @module copilotConversation/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for copilotConversation.
  * @layer config
- * @owner generated
+ * @owner copilotConversation
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

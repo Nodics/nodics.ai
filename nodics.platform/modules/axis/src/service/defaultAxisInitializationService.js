@@ -14,10 +14,17 @@
  * @description Provides the single Platform-owned Axis initialization projection and delegates exact baseline operations to WCMS Staged.
  * @layer service
  * @owner axis
+ * @override A later active module can extend DefaultAxisInitializationService through the service loader using the same artifact name.
  */
+const initializationDefaults = require('../../config/properties').axis.initialization;
+
 module.exports = {
     /** Returns the immutable backend routing configuration. */
-    configuration: function () { return ((CONFIG.get('axis') || {}).initialization || {}); },
+    configuration: function () {
+        const configured = CONFIG.get('axis')?.initialization || {};
+        const connectionName = CONFIG.get('backofficeApplicationInitialization')?.target?.connectionName;
+        return { ...configured, target: { connectionName, ...configured.target } };
+    },
     /**
      * Selects project baseline authority for readiness reads without retargeting commands.
      * @param {string} operation Fixed owner operation, status or initiate.
@@ -26,14 +33,19 @@ module.exports = {
      * @override Preserve project-owned readiness and the caller-scoped initiation boundary.
      */
     authenticationTenant: function (operation, request) {
-        return operation === 'status' ? CONFIG.get('defaultTenant') || 'default' : request.tenant;
+        const tenant = operation === 'status' ? CONFIG.get('defaultTenant') : request.tenant;
+        if (typeof tenant !== 'string' || !tenant.trim())
+            throw new CLASSES.NodicsError('ERR_BOF_00083', 'Axis initialization authentication is unavailable');
+        return tenant;
     },
     /** Requires an authenticated human employee and returns its stable identity. */
     human: function (request) {
         let auth = request && request.authData || {};
-        let principal = String(auth.principalId || auth.loginId || auth.code || '');
-        if (!principal || auth.tokenType === 'service') {
-            throw new CLASSES.NodicsError('AXIS_INITIALIZATION_HUMAN_REQUIRED', 'An authenticated human administrator is required');
+        const principal = auth.principalId || auth.loginId || auth.code;
+        if (typeof principal !== 'string' || !principal.trim() || auth.tokenType !== 'access' ||
+            auth.isSystem === true || (auth.principalType !== undefined && auth.principalType !== 'human') ||
+            (auth.tenant !== undefined && auth.tenant !== request.tenant)) {
+            throw new CLASSES.NodicsError('ERR_BOF_00082', 'An authenticated human administrator is required');
         }
         return principal;
     },
@@ -77,34 +89,51 @@ module.exports = {
         let principal = this.human(request);
         let configuration = this.configuration();
         let target = configuration.target || {};
-        let baselineCode = String(configuration.baselineCode || 'axis');
-        if (!target.moduleName || !target.connectionName || target.connectionName === 'default' ||
+        let baselineCode = String(configuration.baselineCode || initializationDefaults.baselineCode);
+        if (target.moduleName !== initializationDefaults.target.moduleName ||
+            (target.connectionName !== undefined && (typeof target.connectionName !== 'string' ||
+                !target.connectionName.trim() || target.connectionName !== target.connectionName.trim() ||
+                ['default', 'options'].includes(target.connectionName))) ||
             target.runtimeRole !== undefined || target.targetAuthority?.runtimeRole !== undefined ||
             target.targetAuthority?.publication !== 'STAGED') {
-            throw new CLASSES.NodicsError('AXIS_INITIALIZATION_TARGET_UNAVAILABLE', 'Axis WCMS Staged initialization target is unavailable');
+            throw new CLASSES.NodicsError('ERR_BOF_00083', 'Axis WCMS Staged initialization target is unavailable');
         }
+        const tenant = this.authenticationTenant(operation, request);
         if (SERVICE.DefaultInternalAuthenticationProviderService &&
             typeof SERVICE.DefaultInternalAuthenticationProviderService.refreshInternalAuthTokens === 'function') {
-            return SERVICE.DefaultInternalAuthenticationProviderService.refreshInternalAuthTokens(this.authenticationTenant(operation, request)).then(() =>
-                this.invokeWithInternalToken(operation, request, principal, configuration, target, baselineCode));
+            return SERVICE.DefaultInternalAuthenticationProviderService.refreshInternalAuthTokens(tenant).then(() =>
+                this.invokeWithInternalToken(operation, request, principal, configuration, target, baselineCode, tenant));
         }
-        return this.invokeWithInternalToken(operation, request, principal, configuration, target, baselineCode);
+        return this.invokeWithInternalToken(operation, request, principal, configuration, target, baselineCode, tenant);
     },
     /** Calls the configured target using the current internal token after any available refresh. */
-    invokeWithInternalToken: function (operation, request, principal, configuration, target, baselineCode) {
-        let token = NODICS.getInternalAuthToken(this.authenticationTenant(operation, request));
-        if (!token) throw new CLASSES.NodicsError('AXIS_INITIALIZATION_INTERNAL_AUTH_UNAVAILABLE', 'Axis initialization authentication is unavailable');
-        let body = operation === 'initiate' ? { requestedBy: principal, reason: request.initialization && request.initialization.reason,
+    invokeWithInternalToken: function (operation, request, principal, configuration, target, baselineCode, tenant = this.authenticationTenant(operation, request)) {
+        if (this.human(request) !== principal || this.authenticationTenant(operation, request) !== tenant)
+            throw new CLASSES.NodicsError('ERR_BOF_00082', 'Axis initialization authority changed');
+        let token = NODICS.getInternalAuthToken(tenant);
+        if (!token) throw new CLASSES.NodicsError('ERR_BOF_00083', 'Axis initialization authentication is unavailable');
+        const operator = operation === 'initiate'
+            ? SERVICE.DefaultBackofficeApplicationInitializationService.cmsBaselineOperator(request) : undefined;
+        let body = operator ? { authToken: operator.authorization.slice(7), requestedBy: operator.loginId, reason: request.initialization && request.initialization.reason,
             correlationId: request.correlationId || request.requestId } : undefined;
-        return SERVICE.DefaultModuleService.invokeModule({ moduleName: target.moduleName,
-            connectionName: target.connectionName, connectionType: target.connectionType || 'abstract',
+        return SERVICE.DefaultModuleService.invokeModule({ local: false, tenant, secureTransport: { required: true }, followRedirects: false, moduleName: target.moduleName,
+            connectionName: target.connectionName, connectionType: target.connectionType,
             targetAuthority: { ...target.targetAuthority },
             methodName: operation === 'initiate' ? 'POST' : 'GET',
             apiName: '/publication/baselines/' + encodeURIComponent(baselineCode) + (operation === 'initiate' ? '/initiate' : ''),
             requestBody: body, timeoutMs: target.timeoutMs, maxAttempts: target.maxAttempts,
             idempotencyKey: operation === 'initiate' ? baselineCode + ':' + String(request.correlationId || request.requestId || principal) : undefined,
             header: { Authorization: 'Bearer ' + token },
-            responseSelector: response => response && (response.data || response.result || response)
+            responseSelector: response => {
+                const result = response?.data ?? response?.result;
+                if (response?.code !== 'SUC_CMS_00000' || response.error || response.success === false ||
+                    response.acknowledged === false || (response.errors !== undefined &&
+                        (!Array.isArray(response.errors) || response.errors.length)) ||
+                    result?.baselineCode !== baselineCode || typeof result.readiness !== 'string' ||
+                    !result.readiness.trim())
+                    throw new Error('CMS did not confirm the selected Axis baseline');
+                return result;
+            }
         }).catch(error => {
             throw this.targetDiagnostic(error, baselineCode);
         });

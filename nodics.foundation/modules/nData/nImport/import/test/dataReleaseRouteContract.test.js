@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/dataReleaseRouteContract.test
+ * @description Verifies route ownership and exposure for data release inspection, execution and run history.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const modulePackage = require('../package.json');
 const routes = require('../src/router/routers').import;

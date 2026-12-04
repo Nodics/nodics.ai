@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module order/test/orderBusinessAccessContract @description Exercises real ordinary employee groups, signed lifecycle scope and confirmed generated persistence without runtime access. @layer test @owner order */
+/**
+ * @module order/test/orderBusinessAccessContract
+ * @description Exercises real ordinary employee groups, signed lifecycle scope and confirmed generated
+ *   persistence without runtime access.
+ * @layer test
+ * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const access = require('./helpers/orderBusinessAccessFixture');
@@ -33,7 +40,7 @@ function fixture(groupCode = 'orderBusinessEditUserGroup') {
                 state.reads.push(structuredClone(request));
                 if (state.afterRead) await state.afterRead();
                 return Object.hasOwn(state, 'response') ? structuredClone(state.response) : {
-                    code: 'SUC_GET', result: structuredClone(state.rows.filter(row =>
+                    code: 'SUC_FIND_00000', result: structuredClone(state.rows.filter(row =>
                         Object.entries(request.query).every(([key, value]) => row[key] === value))),
                 };
             },
@@ -231,17 +238,19 @@ const uncertain = {
     absent: () => undefined,
     'missing success code': row => ({ result: [row] }),
     'failed success code': row => ({ code: 'ERR_GET', result: [row] }),
-    'explicit failure': row => ({ code: 'SUC_GET', success: false, result: [row] }),
-    'failed acknowledgement': row => ({ code: 'SUC_GET', acknowledged: false, result: [row] }),
-    'error evidence': row => ({ code: 'SUC_GET', error: 'provider refusal', result: [row] }),
-    'error list': row => ({ code: 'SUC_GET', errors: ['refused'], result: [row] }),
-    'malformed errors': row => ({ code: 'SUC_GET', errors: {}, result: [row] }),
-    'non-list result': row => ({ code: 'SUC_GET', result: row }),
-    'null row': () => ({ code: 'SUC_GET', result: [null] }),
-    'foreign tenant': row => ({ code: 'SUC_GET', result: [{ ...row, tenant: 'foreign' }] }),
-    'foreign enterprise': row => ({ code: 'SUC_GET', result: [{ ...row, enterpriseCode: 'foreign' }] }),
-    'missing enterprise': row => ({ code: 'SUC_GET', result: [{ ...row, enterpriseCode: undefined }] }),
-    'missing tenant': row => ({ code: 'SUC_GET', result: [{ ...row, tenant: undefined }] }),
+    'write acknowledgement': row => ({ code: 'SUC_UPD_00000', result: [row] }),
+    'contradictory read': row => ({ code: 'SUC_FIND_00000', data: [], result: [row] }),
+    'explicit failure': row => ({ code: 'SUC_FIND_00000', success: false, result: [row] }),
+    'failed acknowledgement': row => ({ code: 'SUC_FIND_00000', acknowledged: false, result: [row] }),
+    'error evidence': row => ({ code: 'SUC_FIND_00000', error: 'provider refusal', result: [row] }),
+    'error list': row => ({ code: 'SUC_FIND_00000', errors: ['refused'], result: [row] }),
+    'malformed errors': row => ({ code: 'SUC_FIND_00000', errors: {}, result: [row] }),
+    'non-list result': row => ({ code: 'SUC_FIND_00000', result: row }),
+    'null row': () => ({ code: 'SUC_FIND_00000', result: [null] }),
+    'foreign tenant': row => ({ code: 'SUC_FIND_00000', result: [{ ...row, tenant: 'foreign' }] }),
+    'foreign enterprise': row => ({ code: 'SUC_FIND_00000', result: [{ ...row, enterpriseCode: 'foreign' }] }),
+    'missing enterprise': row => ({ code: 'SUC_FIND_00000', result: [{ ...row, enterpriseCode: undefined }] }),
+    'missing tenant': row => ({ code: 'SUC_FIND_00000', result: [{ ...row, tenant: undefined }] }),
 };
 for (const [name, reply] of Object.entries(uncertain)) {
     test('unconfirmed or foreign generated read cannot reach list/action: ' + name, async () => {
@@ -260,10 +269,10 @@ test('empty confirmed list is valid but missing duplicate unrelated or oversized
     assert.deepEqual(await invoke('list', f.request), []);
     await assert.rejects(invoke('action', f.request), /not found/);
     for (const rows of [[f.row, f.row], [{ ...f.row, code: 'another' }], [f.row, f.row, f.row]]) {
-        f.state.response = { code: 'SUC_GET', result: rows };
+        f.state.response = { code: 'SUC_FIND_00000', result: rows };
         await assert.rejects(invoke('action', f.request), /ambiguous|unrelated|scope/);
     }
-    f.state.response = { code: 'SUC_GET', result: Array.from({ length: 51 }, () => f.row) };
+    f.state.response = { code: 'SUC_FIND_00000', result: Array.from({ length: 51 }, () => f.row) };
     await assert.rejects(invoke('list', f.request), /scope/);
     assert.deepEqual(f.state.writes, []);
     assert.deepEqual(f.state.effects, []);

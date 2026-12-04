@@ -11,42 +11,19 @@
 
 /**
  * @module nodics.platform/modules/profile/src/service/search/defaultEnterpriseDescProviderService
- * @description Implements profile default enterprise desc provider service business behavior and extension logic.
+ * @description Exposes Enterprise description values to a configured search index provider.
  * @layer service
  * @owner profile
- * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
+ * @override Later active modules may override the existing provider methods.
  */
 module.exports = {
-    /**
-     * Retrieves enterprise description information.
-     *
-     * @param {*} enterprise Method input.
-     * @returns {*} Method result.
-     */
-    getEnterpriseDescription: function (enterprise) {
-        return new Promise((resolve, reject) => {
-            this.LOG.debug('Setting enterprice dexription: ' + enterprise.description);
-            resolve(enterprise.description);
-        });
+    /** Resolves the description for the selected Enterprise. */
+    getEnterpriseDescription: async function (enterprise) {
+        return enterprise.description;
     },
 
-    /**
-
-     * Retrieves enterprise custom information.
-
-     *
-
-     * @param {*} enterprise Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    getEnterpriseCustom: function (enterprise) {
-        return new Promise((resolve, reject) => {
-            this.LOG.debug('Setting enterprice custom: ' + enterprise.description + ' Nodics framework');
-            resolve(enterprise.description + ' Nodics framework');
-        });
+    /** Resolves the custom projection for existing indexer definitions. */
+    getEnterpriseCustom: async function (enterprise) {
+        return enterprise.description + ' Nodics framework';
     },
-
 };

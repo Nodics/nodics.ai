@@ -10,7 +10,9 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module nService/test/tenantNamespaceHandshakeContract @description Deferred proof-bound pre-provider and remote activation-race fixtures using memory only. @layer test @owner nService */
+/** @module nService/test/tenantNamespaceHandshakeContract @description Deferred proof-bound pre-provider and remote activation-race fixtures using memory only. @layer test @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const { test, beforeEach, afterEach } = require("node:test");
 const handler = require("../src/service/enterprise/defaultEnterpriseHandlerService");
@@ -24,7 +26,7 @@ function fixture() {
   const candidate = { scopeKey: "deployment_test", binding: { version: 1 } };
   const state = { order: [], opened: 0, invocation: undefined, active: [], tokens: {}, enterprises: {}, config: { tenantNamespace: {} } };
   global.CONFIG = {
-    get: key => key === "defaultTenant" ? "default" : key === "database" ? state.config : key === "profileTenantProvisioning" ? { enabled: true } : undefined,
+    get: key => key === "defaultTenant" ? "default" : key === "database" ? state.config : key === "profile" ? { tenantProvisioning: { enabled: true } } : undefined,
     getProperties: () => ({}), setProperties: properties => { if (properties.database) state.config = properties.database; },
   };
   global.NODICS = { isModuleActive: () => false, getActiveModules: () => [],
@@ -56,7 +58,7 @@ test("default-tenant retained proof and fixed private module command precede tar
   assert.equal(command.tenant, "default"); assert.equal(command.authToken, "retained-proof");
   assert.equal(command.serviceName, "DefaultEnterpriseTenantProvisioningService"); assert.equal(command.operationName, "bindWithProof");
   assert.equal(command.apiName, "/internal/tenants/tenant-a/namespace-bindings"); assert.equal(command.methodName, "POST");
-  assert.equal(command.maxAttempts, 1); assert.deepEqual(command.secureTransport, { required: true, allowInsecureLoopback: false });
+  assert.equal(command.maxAttempts, 1); assert.deepEqual(command.secureTransport, { required: true });
   assert.equal(command.followRedirects, false);
   assert.deepEqual(f.state.order.filter(item => item.startsWith("proof:")), ["proof:default", "proof:tenant-a"]);
   assert.deepEqual(Object.keys(f.state.tokens), ["tenant-a"]);
@@ -72,16 +74,17 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
   const provisioning = require("../../../../nodics.platform/modules/profile/src/service/enterprise/defaultEnterpriseTenantProvisioningService");
   const employee = require("../../../../nodics.platform/modules/profile/src/service/employee/defaultEmployeeService");
   const apiKeys = require("../../nAuth/src/service/identity/defaultAPIKeyCredentialService");
+  const serviceToken = require("../../nAuth/src/service/identity/defaultServiceTokenService");
   const releases = require("../../nData/nImport/import/src/service/release/defaultDataReleaseService");
   const authProperties = require("../../nAuth/config/properties");
   const importProperties = require("../../nData/nImport/import/config/properties");
+  const profileProperties = require("../../../../nodics.platform/modules/profile/config/properties");
+  const database = require("../../nDatabase/database/src/service/config/defaultDatabaseConfigurationService");
   global.UTILS = { ...global.UTILS,
     resolveInstalledSourceDescriptor: require("../../nConfig/src/utils/utils").resolveInstalledSourceDescriptor.bind(require("../../nConfig/src/utils/utils")) };
   global.ENUMS = { ContactType: Object.fromEntries(require("../../../../nodics.platform/modules/profile/src/utils/enums").ContactType.definition.map(key => [key, { key }])) };
-  const provisioningPolicy = require("../../../../nodics.platform/modules/profile/config/properties").profileTenantProvisioning;
-  // Installed governed assignments, not configuration, approve tenant binding.
-  const migration = { ...authProperties.identityGovernance.migration,
-    runtimeDeploymentBootstrapEnabled: true };
+  const provisioningPolicy = { ...profileProperties.profile.tenantProvisioning, enabled: true };
+  const migration = profileProperties.identityGovernance.migration;
   const key = "fictional-runtime-proof-not-for-deployment-only";
   const scope = { projectCode: "test.project", environmentCode: "testLocal", serverCode: "platformServer", instanceCode: "platform-1",
     modules: ["profile"], permissions: ["auth.internal.token.read", provisioningPolicy.permission] };
@@ -90,14 +93,18 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
   const setupKey = "a".repeat(64), setupHash = "b".repeat(64);
   const scopeKey = "deployment_" + require("node:crypto").createHash("sha256")
     .update(JSON.stringify([scope.projectCode, scope.environmentCode, scope.serverCode])).digest("hex");
+  const stableScope = { projectCode: scope.projectCode, environmentCode: scope.environmentCode, serverCode: scope.serverCode };
+  const candidate = { scopeKey, binding: { version: 1, scope: stableScope, modules: { profile: {} } } };
+  f.record.properties.database = { ...database.createTenantNamespaceIntent("tenant-a").database,
+    tenantNamespaceBindings: { [scopeKey]: candidate.binding } };
   f.record.properties.enterpriseProvisioning = { version: 1, enterpriseCode: "enterprise-a", setupRequestKey: setupKey,
-    setupRequestHash: setupHash, deploymentScopes: { [scopeKey]: { scope: { projectCode: scope.projectCode,
-      environmentCode: scope.environmentCode, serverCode: scope.serverCode }, modules: scope.modules } } };
+    setupRequestHash: setupHash, deploymentScopes: { [scopeKey]: { scope: stableScope, modules: scope.modules } } };
   const tenantProperties = {};
   CONFIG.setProperties = (properties, tenant) => { tenantProperties[tenant] = properties; if (properties.database) f.state.config = properties.database; };
   const original = CONFIG.get;
   CONFIG.get = (name, tenant) => name === "defaultAuthDetail" ? { entCode: tenantProperties[tenant]?.defaultAuthDetail?.entCode || "platform", apiKey: key }
-    : name === "profileTenantProvisioning" ? { ...provisioningPolicy, enabled: true }
+    : name === "profile" ? { tenantProvisioning: provisioningPolicy }
+    : name === "apiExposure" ? { categories: { profileTenantProvisioning: { enabled: true } } }
     : name === "runtimeIdentity" ? { instanceCode: scope.instanceCode }
     : name === "authSecurity" ? { ...structuredClone(authProperties.authSecurity),
       bootstrapIdentity: require("../../../../nodics.platform/modules/profile/config/properties").authSecurity.bootstrapIdentity,
@@ -118,12 +125,26 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
     getRawModule: name => name === "profile" ? { name, path: require("node:path").resolve(__dirname, "../../../../nodics.platform/modules/profile") } : undefined });
   let accountActive = true;
   const proofReads = [], issuedTenants = [];
+  const assignmentCode = bootstrap.runtimeDeploymentGrantCode(scope.environmentCode, scope.serverCode);
+  const approvals = new Map([["default", "platform"], ["tenant-a", "enterprise-a"]].map(([tenantCode, enterpriseCode]) =>
+    [tenantCode, { _id: "approval-" + tenantCode, code: assignmentCode, scopeCode: assignmentCode,
+      scopeType: "RUNTIME_DEPLOYMENT", principalType: "service", principalCode: "apiAdmin", inheritanceMode: "DIRECT",
+      tenantCode, enterpriseCode, active: true, status: "ACTIVE", effect: "ALLOW", runtimeScope: scope }]));
   const native = { code: "apiAdmin", loginId: "apiAdmin", active: true, principalType: "service",
     enterpriseCode: "enterprise-a",
     userGroups: [], apiKeyScopes: scope.permissions, apiKeyHash: apiKeys.digest(key), apiKeyStatus: "active",
-    identityMigrationVersion: migration.version || 1, password: "retained-target-reference" };
+    identityMigrationVersion: require("../../../../nodics.platform/modules/profile/data/init-v001/records/identityBootstrap/preservedServiceEmployeeData").record1.identityMigrationVersion, password: "retained-target-reference" };
   const originalNative = structuredClone(native);
   const nativeUpdates = [];
+  Object.assign(SERVICE.DefaultDatabaseConfigurationService, {
+    createTenantNamespaceIntent: database.createTenantNamespaceIntent,
+    buildTenantNamespaceBinding: () => { f.state.order.push("candidate"); return candidate; },
+    validateTenantNamespaceBindingCandidate: (admitted, expected) => {
+      assert.deepEqual(admitted, candidate);
+      assert.deepEqual(expected, { tenantCode: "tenant-a", ...stableScope });
+      return true;
+    }
+  });
   Object.assign(SERVICE, {
     DefaultEnterpriseService: { retrieveEnterprise: async code => {
       assert(["platform", "enterprise-a"].includes(code));
@@ -136,16 +157,19 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
     } },
     DefaultEnterpriseTeamAdministrationService: { readEnterpriseEnvelope: (service, request) => service.get(request) },
     DefaultTenantProvisioningGuardService: { invoke: (operation, request) => SERVICE.DefaultTenantService[operation](request) },
-    DefaultSchemaAuthoringPolicyService: require("../../nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService"),
     DefaultAPIKeyCredentialService: apiKeys,
     DefaultEmployeeService: Object.assign(Object.create(employee), {
       get: async request => {
         if (request.query.apiKeyHash) {
           assert.equal(request.query.apiKeyHash === apiKeys.digest(key), true);
           proofReads.push(request.tenant);
-          return { code: "SUC_FIND_00000", result: request.tenant === "default"
-            ? [{ code: "apiAdmin", loginId: "apiAdmin", enterpriseCode: "platform", principalType: "service", active: accountActive, authVersion: 2, apiKeyStatus: "active", apiKeyScopes: scope.permissions }]
-            : [structuredClone(native)] };
+          assert.equal(request.query.active, true);
+          const result = request.tenant === "default"
+            ? (accountActive ? [{ code: "apiAdmin", loginId: "apiAdmin", enterpriseCode: "platform",
+                principalType: "service", active: true, authVersion: 2, apiKeyHash: apiKeys.digest(key),
+                apiKeyStatus: "active", apiKeyScopes: scope.permissions }] : [])
+            : [structuredClone(native)];
+          return { code: "SUC_FIND_00000", count: result.length, result };
         }
         throw new Error("Startup must not repair service principals or administrators");
       },
@@ -158,6 +182,7 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
     }),
     DefaultIdentityMigrationAuditService: { save: async () => { throw new Error("Read-only validation cannot emit a mutation audit"); } },
     DefaultPrincipalSecurityStampGovernanceService: require("../../../../nodics.platform/modules/profile/src/service/identity/defaultPrincipalSecurityStampGovernanceService"),
+    DefaultPrincipalScopeGovernanceService: require("../../../../nodics.platform/modules/profile/src/service/identity/defaultPrincipalScopeGovernanceService"),
     DefaultAuthenticationProviderService: Object.assign(Object.create(authentication), { recordAuthEvent: async () => true }),
     DefaultSchemaAuthoringPolicyService: require("../../nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService"),
     DefaultRuntimeAuthorizationService: authorization,
@@ -167,8 +192,20 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
       return { active: true, attempts: 0, locked: false };
     }, save: async () => { throw new Error("Current administrator state must not be rewritten"); } },
     DefaultDeploymentModuleOwnershipService: {runtimePlacements: () => [placement]},
-    DefaultPrincipalScopeAssignmentService: {get: () => { throw Error("Runtime proof cannot depend on assignments"); }},
-    DefaultServiceTokenService: { issue: async options => {
+    DefaultPrincipalScopeAssignmentService: { get: async request => {
+      const row = approvals.get(request.tenant);
+      const result = row ? [structuredClone(row)] : [];
+      assert.equal(request.query.tenantCode, request.tenant);
+      assert.equal(request.query.scopeType, "RUNTIME_DEPLOYMENT");
+      return { code: "SUC_FIND_00000", result, count: result.length };
+    } },
+    DefaultAuthorizationProviderService: { authorizeToken: async ({ authToken }) => {
+      assert.equal(authToken, "fictional-issued-runtime-proof-default");
+      return { code: "SUC_AUTH_00000", result: { tenant: "default", entCode: "platform", serviceId: "apiAdmin",
+        tokenType: "service", runtimeInstanceId: scope.instanceCode,
+        modules: scope.modules, permissions: scope.permissions, runtimeScope: { ...stableScope, instanceCode: scope.instanceCode, assignmentCode } } };
+    } },
+    DefaultServiceTokenService: { requireRuntimePrincipal: serviceToken.requireRuntimePrincipal, issue: async options => {
       assert.deepEqual(options.userGroups, []);
       assert.equal(options.entCode, options.tenant === "default" ? "platform" : "enterprise-a");
       assert.equal(options.runtimeScope.assignmentCode, bootstrap.runtimeDeploymentGrantCode(scope.environmentCode,scope.serverCode));
@@ -190,13 +227,12 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
       executePreparedPlan: async () => { throw new Error("Current Init must not replay"); },
     }),
   });
-  // The existing protected binding transport admits the projection before providers;
-  // namespace/provenance authorization is covered by the provisioning owner fixtures.
+  // Route the retained proof through the Profile owner before opening target providers.
   SERVICE.DefaultModuleService.isLocalModuleActive = () => true;
   SERVICE.DefaultModuleService.invokeModule = async invocation => {
     assert.equal(invocation.tenant, "default"); assert.equal(invocation.operationName, "bindWithProof");
     f.state.order.push("handshake");
-    return provisioning.runtimeBootstrapView(f.record);
+    return provisioning.bindWithProof(invocation.request);
   };
   SERVICE.DefaultInternalAuthenticationProviderService = Object.assign(Object.create(provider), { getInternalAuthToken: issuer.getInternalAuthToken });
   for (const release of SERVICE.DefaultDataReleaseService.discoverReleases("init"))
@@ -216,13 +252,23 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
   assert.equal(native.apiKeyHash === originalNative.apiKeyHash, true, "Target retained credentials are not rebound");
   assert.equal(native.password === originalNative.password, true, "Service reconciliation does not touch retained password references");
   assert.equal(f.owner.isEnterpriseRuntimeReady(enterprise), true);
+  const targetApproval = approvals.get("tenant-a");
+  approvals.delete("tenant-a");
+  await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("tenant-a"));
+  provisioningPolicy.runtimeDeploymentBootstrapEnabled = false;
+  await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("tenant-a"));
+  assert.equal(issuedTenants.length, 2, "Missing target approval refuses renewal at either setting");
+  provisioningPolicy.runtimeDeploymentBootstrapEnabled = profileProperties.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled;
+  approvals.set("tenant-a", targetApproval);
   const originalSnapshot = structuredClone(f.record.properties.enterpriseProvisioning);
   const originalProjectRoot = bootstrap.getProjectRoot;
   const originalProjection = bootstrap.readResolvedRuntimeDeployment;
   const extension = { ...scope, modules: [...scope.modules, "commsApi"] };
   const deployment = { properties: { runtimeIdentity: { instanceCode: scope.instanceCode, remoteModules: ["commsApi"] },
-    identityGovernance: { migration: { runtimeDeploymentBootstrapEnabled: true } },
-    profileTenantProvisioning: { runtimeRemoteModuleExtensions: ["commsApi"] } }, modules: ["profile"] };
+    profile: { tenantProvisioning: {
+      runtimeDeploymentBootstrapEnabled: provisioningPolicy.runtimeDeploymentBootstrapEnabled,
+      runtimeRemoteModuleExtensions: ["commsApi"],
+    } } }, modules: ["profile"] };
   bootstrap.getProjectRoot = () => "/fictional/project";
   bootstrap.readResolvedRuntimeDeployment = () => deployment;
   try {
@@ -231,11 +277,11 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
     placement = extension;
     assert.equal(await provisioning.authorizeRuntimeBootstrapScope("tenant-a", extension), "enterprise-a");
     for (const denied of [[], ["differentModule"]]) {
-      deployment.properties.profileTenantProvisioning.runtimeRemoteModuleExtensions = denied;
+      deployment.properties.profile.tenantProvisioning.runtimeRemoteModuleExtensions = denied;
       await assert.rejects(provisioning.authorizeRuntimeBootstrapScope("tenant-a", extension),
         { code: "ERR_PROFILE_TENANT_PROVISIONING_HELD" });
     }
-    deployment.properties.profileTenantProvisioning.runtimeRemoteModuleExtensions = ["commsApi"];
+    deployment.properties.profile.tenantProvisioning.runtimeRemoteModuleExtensions = ["commsApi"];
     deployment.modules.push("commsApi");
     await assert.rejects(provisioning.authorizeRuntimeBootstrapScope("tenant-a", extension),
       { code: "ERR_PROFILE_TENANT_PROVISIONING_HELD" }, "Active module growth is not a remote-only upgrade");
@@ -265,17 +311,20 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
   SERVICE.DefaultDatabaseConfigurationService.assertTenantNamespaceBinding = () => { throw new Error("drift"); };
   assert.equal(f.owner.isEnterpriseRuntimeReady(enterprise), false);
   SERVICE.DefaultDatabaseConfigurationService.assertTenantNamespaceBinding = pinGuard;
+  const opened = f.state.opened;
+  approvals.delete("default");
+  await assert.rejects(f.owner.prepareEnterpriseTenant(enterprise));
+  assert.equal(f.state.opened, opened, "Missing default approval refuses before another provider admission");
   accountActive = false;
   await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("default"));
-  assert.equal(issuedTenants.length, 2, "Revoked source grants cannot issue renewed proof");
-  const opened = f.state.opened;
+  assert.equal(issuedTenants.length, 3, "Deactivated source credentials cannot issue renewed proof");
   await assert.rejects(provisioning.authorizeRuntimeBootstrapScope("tenant-a", scope), { code: "ERR_PROFILE_TENANT_PROVISIONING_HELD" });
   await assert.rejects(f.owner.prepareEnterpriseTenant(enterprise));
   assert.equal(f.state.opened, opened, "Revoked grant refuses before another provider admission");
   assert.equal(f.owner.isEnterpriseRuntimeReady(enterprise), false);
   native.active = false;
   await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("tenant-a"));
-  assert.equal(issuedTenants.length, 2, "Revoked target grants cannot issue renewed target proof");
+  assert.equal(issuedTenants.length, 3, "Deactivated target credentials cannot issue renewed proof");
 });
 
 test("missing final target proof never marks a provisioned subject complete or substitutes a default token", async () => {
@@ -302,7 +351,7 @@ test("selected subject missing namespace evidence refuses before opening provide
   await assert.rejects(f.owner.prepareEnterpriseTenant({ code: "enterprise-a", tenant: { code: "tenant-a" } }), { code: "ERR_TNT_PROVISIONING_HELD" });
   assert.equal(f.state.opened, 0); assert.deepEqual(f.state.active, []);
   const original = CONFIG.get;
-  CONFIG.get = (key, tenant) => key === "profileTenantProvisioning" ? { enabled: false } : original(key, tenant);
+  CONFIG.get = (key, tenant) => key === "profile" ? { tenantProvisioning: { enabled: false } } : original(key, tenant);
   await f.owner.buildEnterprise([{ code: "enterprise-a", active: true, tenant: { code: "tenant-a", active: true } }]);
   assert.equal(f.state.tokens["tenant-a"], "retained-proof");
   assert.equal(f.state.tokens.default, undefined);
@@ -344,19 +393,21 @@ test("local and remote startup request the same private proof-bound approved inv
   assert.equal(f.state.invocation.apiName, "/internal/tenants/bootstrap");
   assert.equal(f.state.invocation.tenant, "default"); assert.equal(f.state.invocation.methodName, "GET");
   assert.equal(f.state.invocation.followRedirects, false);
+  assert.deepEqual(f.state.invocation.secureTransport, { required: true });
 });
-test("unselected/default-only deployment uses existing proof-bound enterprise lookup without bind permission or new transport gate", async () => {
+test("unselected/default-only deployment uses existing proof-bound enterprise lookup over verified transport with only the signed enterprise permission", async () => {
   const f = fixture(); const original = CONFIG.get;
-  CONFIG.get = key => key === "profileTenantProvisioning" ? { enabled: false } : original(key);
+  CONFIG.get = key => key === "profile" ? { tenantProvisioning: { enabled: false } } : original(key);
   SERVICE.DefaultAuthorizationProviderService = { authorizeToken: async () => ({ code: "SUC_AUTH_00000",
     result: { tenant: "default", entCode: "platform", permissions: ["profile.enterprise.search"] } }) };
   SERVICE.DefaultModuleService.invokeModule = async invocation => {
-    f.state.invocation = invocation; return { code: "SUC_FIND_00000", result: [{ code: "platform", tenant: { code: "default", active: true } }] };
+    f.state.invocation = invocation; return { code: "SUC_FIND_00000", result: [{ code: "platform", active: true, tenant: { code: "default", active: true } }] };
   };
   assert.equal((await f.owner.fetchEnterprise()).length, 1);
   assert.equal(f.state.invocation.operationName, "getRuntimeEnterprise");
-  assert.equal(f.state.invocation.apiName, "/enterprise/get"); assert.equal(f.state.invocation.secureTransport, undefined);
-  assert.equal(f.state.invocation.followRedirects, undefined);
+  assert.equal(f.state.invocation.apiName, "/enterprise/get"); assert.deepEqual(f.state.invocation.secureTransport, { required: true });
+  assert.equal(f.state.invocation.followRedirects, false);
+  assert.deepEqual(f.state.invocation.header, { "x-enterprise-code": "platform" });
 });
 test("selected inventory failure or wrong runtime grant rejects without falling back to ordinary enterprise lookup", async () => {
   const f = fixture(); const commands = [];
@@ -413,4 +464,36 @@ test("non-Profile consumers resolve held startup errors through the actual layer
   }
   assert.deepEqual(commands, ["inventoryWithProof", "bindWithProof"]);
   assert.equal(f.state.opened, 0);
+});
+
+test("startup rejects failed, ambiguous or contradictory Profile inventory and namespace receipts", async () => {
+  const f = fixture();
+  const entry = { code: "platform", active: true, tenant: { code: "default", active: true } };
+  for (const data of [
+    { code: "SUC_SYS_00000", result: [entry] },
+    { code: "SUC_PRFL_00000", failed: true, result: [entry] },
+    { code: "SUC_PRFL_00000", result: [entry], data: [entry] },
+    { code: "SUC_PRFL_00000", result: [entry, { ...entry, tenant: { code: "another", active: true } }] },
+  ]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => data;
+    await assert.rejects(f.owner.fetchEnterprise(), { code: "ERR_TNT_PROVISIONING_HELD" });
+  }
+  for (const receipt of [
+    { code: "SUC_PRFL_00000", result: f.record, error: "unconfirmed" },
+    { code: "SUC_SYS_00000", result: f.record },
+    { code: "SUC_PRFL_00000", result: f.record, data: f.record },
+  ]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => receipt;
+    await assert.rejects(f.owner.pinTenantNamespace("tenant-a"), { code: "ERR_TNT_PROVISIONING_HELD" });
+  }
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ code: "SUC_PRFL_00000", result: f.record });
+  assert.equal(await f.owner.pinTenantNamespace("tenant-a"), f.record);
+  const get = CONFIG.get;
+  CONFIG.get = key => key === "profile" ? { tenantProvisioning: { enabled: false } } : get(key);
+  const auth = { code: "SUC_SYS_00000", result: { tenant: "default", entCode: "platform" } };
+  SERVICE.DefaultAuthorizationProviderService = { authorizeToken: async () => ({ ...auth, failed: true }) };
+  await assert.rejects(f.owner.fetchEnterprise(), { code: "ERR_TNT_PROVISIONING_HELD" });
+  SERVICE.DefaultAuthorizationProviderService.authorizeToken = async () => auth;
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ code: "SUC_FIND_00000", result: [{ ...entry, code: "foreign" }] });
+  await assert.rejects(f.owner.fetchEnterprise(), { code: "ERR_TNT_PROVISIONING_HELD" });
 });

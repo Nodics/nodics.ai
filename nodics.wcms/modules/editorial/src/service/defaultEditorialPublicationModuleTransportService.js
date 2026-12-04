@@ -9,7 +9,15 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialPublicationModuleTransportService @description Sends Editorial publication operations from Staged authoring to a distinct Online Editorial runtime. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialPublicationModuleTransportService
+ * @description Sends Editorial publication operations from Staged authoring to a distinct Online Editorial runtime.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialPublicationModuleTransportService through the service loader using the same artifact name.
+ */
+const { confirmedModuleResult } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
+
 module.exports = {
     /** Initializes Editorial target transport. */
     init: function () { return Promise.resolve(true); },
@@ -31,45 +39,57 @@ module.exports = {
     },
     /** Invokes the configured Online Editorial module using the current internal token. */
     invoke: function (operation, payload, request, internalToken, target) {
-        return SERVICE.DefaultModuleService.invokeModule({ moduleName: target.moduleName,
-            connectionName: target.connectionName, connectionType: target.connectionType || 'abstract',
-            targetAuthority: { publication: target.publication }, local: false,
+        return SERVICE.DefaultModuleService.invokeModule({ tenant: request.tenant, moduleName: target.moduleName,
+            connectionName: target.connectionName, connectionType: target.connectionType,
+            targetAuthority: { publication: target.publication }, local: false, secureTransport: { required: true }, followRedirects: false,
             nodeId: target.nodeId, methodName: 'POST',
-            apiName: '/publication/target/' + operation, requestBody: Object.assign({ tenant: request.tenant,
-                correlationId: request.correlationId || request.requestId }, payload),
+            apiName: '/publication/target/' + operation, requestBody: { ...payload, tenant: request.tenant,
+                correlationId: request.correlationId || request.requestId || payload.correlationId },
             timeoutMs: target.timeoutMs, maxAttempts: target.maxAttempts,
             idempotencyKey: payload.operationKey || payload.publication && payload.publication.code || payload.articleCode,
             header: { Authorization: 'Bearer ' + internalToken },
-            responseSelector: response => response && response.result
+            responseSelector: response => {
+                const result = confirmedModuleResult(response, 'SUC_SYS_00000');
+                if (result === undefined || result === null) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Online Editorial response was not confirmed');
+                return result;
+            }
         });
     },
     /** Sends one authenticated operation to the configured Online Editorial module. */
     send: async function (operation, payload, request) {
+        const tenant = request.tenant;
+        if (typeof tenant !== 'string' || !tenant || (payload.tenant !== undefined && payload.tenant !== tenant))
+            throw new CLASSES.NodicsError('ERR_EDT_00001', 'Publication tenant does not match the original request');
+        const context = { ...request, tenant };
         let publication = (CONFIG.get('editorial') || {}).publication || {};
-        let target = publication.target || {};
+        let target = { ...publication.target };
         if (publication.runtimeRole !== 'STAGED' ||
             !SERVICE.DefaultModuleService?.isLocalModuleActive('editorial') ||
             !SERVICE.DefaultModuleService.isCurrentRuntimeAuthority({ publication: 'STAGED' })) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial publication transport is available only on a Staged runtime');
         }
+        if (target.moduleName === 'editorial' && target.publication === 'ONLINE' && target.connectionName == null) {
+            target.connectionName = SERVICE.DefaultDeploymentModuleOwnershipService
+                ?.staticModuleReceiver?.('editorial', { publication: 'ONLINE' })?.connectionName;
+        }
         if (target.moduleName !== 'editorial' || target.publication !== 'ONLINE' ||
-            !target.connectionName || target.connectionName === 'default') {
+            typeof target.connectionName !== 'string' || !target.connectionName.trim() || ['default', 'options'].includes(target.connectionName)) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'A distinct Online Editorial target module connection is required');
         }
-        let internalToken = NODICS.getInternalAuthToken(request.tenant);
+        let internalToken = NODICS.getInternalAuthToken(tenant);
         if (!internalToken) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial publication internal authentication is unavailable');
         }
         try {
-            return await this.invoke(operation, payload, request, internalToken, target);
+            return await this.invoke(operation, payload, context, internalToken, target);
         } catch (error) {
             if (!this.isStaleInternalAuth(error)) throw error;
-            await this.refreshInternalAuth(request.tenant);
-            let refreshedToken = NODICS.getInternalAuthToken(request.tenant);
+            await this.refreshInternalAuth(tenant);
+            let refreshedToken = NODICS.getInternalAuthToken(tenant);
             if (!refreshedToken) {
                 throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial publication internal authentication is unavailable after refresh');
             }
-            return this.invoke(operation, payload, request, refreshedToken, target);
+            return this.invoke(operation, payload, context, refreshedToken, target);
         }
     },
     /** Deploys one immutable Editorial projection set. */

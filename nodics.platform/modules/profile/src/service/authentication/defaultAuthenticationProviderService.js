@@ -313,7 +313,9 @@ module.exports = {
      */
 
   updateFailedAuthData: function (options) {
-    let threshold = CONFIG.get("attemptsToLockAccount") || 5;
+    const configured = CONFIG.get("attemptsToLockAccount");
+    const threshold = configured === undefined ? require("../../../config/properties").attemptsToLockAccount : configured;
+    if (!Number.isSafeInteger(threshold) || threshold < 1) throw new CLASSES.NodicsError("ERR_AUTH_00000");
     options.state.attempts = (options.state.attempts || 0) + 1;
     if (options.state.attempts >= threshold) {
       options.state.locked = true;

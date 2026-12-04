@@ -23,6 +23,8 @@ global.CONFIG = {
   get: (key) =>
     key === "backofficeRegistry"
       ? {
+          uiComposition: require("../config/properties").backofficeRegistry.uiComposition,
+          maxModulesPerRegistration: require("../config/properties").backofficeRegistry.maxModulesPerRegistration,
           leaseTtlMs: 20,
           operationalStateTtlMs: 30000,
           sweepIntervalMs: 1000,
@@ -270,6 +272,7 @@ async function run() {
     canonicalIdentity: "nodics.wcms/modules/cms",
     instanceId: "cms-1",
     endpoint: "http://cms:3040/nodics/cms",
+    httpsEndpoint: "https://cms:3041/nodics/cms",
     version: "0.0.0",
     capabilities: ["router"],
     authorityClaims: [
@@ -339,6 +342,16 @@ async function run() {
     modules: ["cms"],
     userGroups: ["serviceAccountUserGroup"],
   };
+  for (const leaseTtlMs of [0, null, false, 1.5, "invalid"]) {
+    await assert.rejects(service.register({ body: { ...registration, leaseTtlMs }, authData: identity }),
+      /ERR_BOF_00000/);
+  }
+  const validConfiguration = service.getConfiguration;
+  for (const allowedSchemes of ["https", null, []]) {
+    service.getConfiguration = () => ({ ...validConfiguration.call(service), allowedSchemes });
+    assert.equal(service.validateRegistration(registration), false);
+  }
+  service.getConfiguration = validConfiguration;
   let first = await service.register({
     _runtimeCoordinates: { runtimeRole: { code: "WCMS", publication: "ONLINE" } },
     body: registration,
@@ -366,7 +379,8 @@ async function run() {
     moduleName: "cms",
     targetAuthority: { server: "wcmsOnlineServer", publication: "ONLINE" },
   });
-  assert.strictEqual(resolvedOwner.endpoint, "http://cms:3040/nodics/cms");
+  assert.strictEqual(resolvedOwner.endpoint, registration.endpoint);
+  assert.strictEqual(resolvedOwner.httpsEndpoint, registration.httpsEndpoint);
   assert.strictEqual(resolvedOwner.server, "wcmsOnlineServer");
   assert.strictEqual(resolvedOwner.authorityClaims[0].authorityKey, "schema:cms:cmsPage@wcms.content");
   assert.strictEqual(
@@ -378,7 +392,10 @@ async function run() {
   assert.strictEqual(runtimeSnapshot.data.ownerCount, 1);
   assert.strictEqual(runtimeSnapshot.data.owners[0].moduleName, "cms");
   assert.strictEqual(runtimeSnapshot.data.owners[0].authorityClaims[0].authorityKey, "schema:cms:cmsPage@wcms.content");
-  assert.strictEqual(SERVICE.DefaultRuntimeRegistryResolverService.getSnapshot().owners[0].moduleName, "cms");
+  assert.strictEqual(runtimeSnapshot.data.owners[0].httpsEndpoint, registration.httpsEndpoint);
+  const [normalizedOwner] = SERVICE.DefaultRuntimeRegistryResolverService.getSnapshot().owners;
+  assert.strictEqual(normalizedOwner.moduleName, "cms");
+  assert.strictEqual(normalizedOwner.httpsEndpoint, registration.httpsEndpoint);
   assert.strictEqual(service._metrics.renewals, 1);
 
   let list = await service.list({
@@ -550,11 +567,25 @@ async function run() {
     engagement: "http://engagement:4340/nodics/engagement",
   });
   assert.deepStrictEqual(publicBootstrap.data.endpointRoles, { cms: "ONLINE" });
+  const httpsBootstrap = await service.publicBootstrap({
+    headers: { "x-nodics-client-contract-version": "1" },
+    httpRequest: { secure: true },
+  });
+  assert.strictEqual(httpsBootstrap.data.endpoints.cms, registration.httpsEndpoint);
+  assert.strictEqual(httpsBootstrap.data.endpoints.profile, publicBootstrap.data.endpoints.profile,
+    "A receiver without an observed HTTPS listener retains its registered endpoint");
   serverEndpoints = { wcmsOnlineServer: { browserEndpoint: "https://axis-cms.example.com/" } };
   assert.strictEqual((await service.publicBootstrap({ headers: { "x-nodics-client-contract-version": "1" } })).data.endpoints.cms,
     "https://axis-cms.example.com/nodics/cms", "Owning server metadata may replace only the browser-facing origin");
   serverEndpoints = {};
   assert.strictEqual(publicBootstrap.data.uiComposition.site, "axisCmsSite");
+  assert.strictEqual(
+    service.clientEndpoint({ endpoint: registration.endpoint, httpsEndpoint: registration.httpsEndpoint }, {
+      httpRequest: { secure: false, headers: { "x-forwarded-proto": "https" } },
+    }),
+    registration.endpoint,
+    "An untrusted forwarding header does not select an HTTPS endpoint",
+  );
   assert.strictEqual(
     JSON.stringify(publicBootstrap).includes("instanceId"),
     false,

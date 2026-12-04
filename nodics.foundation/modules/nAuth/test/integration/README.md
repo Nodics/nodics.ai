@@ -8,16 +8,16 @@ The default deterministic suite uses isolated in-memory or temporary-file
 adapters and never connects to production infrastructure. Its tenant and
 database names must contain `test`.
 
-Live shared-cache verification is explicit and never silently skipped:
+Set `NODICS_AUTH_REDIS_LIVE_URL` to an isolated Redis endpoint and run the existing Framework suite:
 
 ```bash
-NODICS_AUTH_REDIS_LIVE_URL=redis://127.0.0.1:6379 npm run test:suite -- --suite=auth-redis-live
+npm run test:suite -- --suite=auth-redis-live
 ```
 
 The release form fails when the live dependency is absent:
 
 ```bash
-NODICS_AUTH_REDIS_LIVE_URL=redis://127.0.0.1:6379 npm run test:auth:redis:release
+NODICS_AUTH_REDIS_REQUIRE_LIVE=true npm run test:suite -- --suite=auth-redis-live
 ```
 
 The live suite also runs actual JWT issuance/verification, nService revocation,
@@ -43,4 +43,4 @@ Project and environment modules may supply different safe test tenant,
 database, cache, and topology values through environment configuration without
 editing these framework tests.
 
-Cross-module live tests construct clients through redisCache's test-only factory and clean their unique tenant namespaces through cache owner methods. The runtime worker accepts explicit test Sentinel options for isolated member-loss qualification; that test bridge is never a production connection or configuration path.
+Cross-module live tests construct clients through redisCache's test-only factory and remove their exact attempted writes through cache owner methods, including non-expiring principal stamps and revocation markers. The runtime worker accepts explicit test Sentinel options for isolated member-loss qualification; that test bridge is never a production connection or configuration path.

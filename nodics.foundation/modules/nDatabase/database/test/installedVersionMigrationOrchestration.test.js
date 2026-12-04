@@ -9,7 +9,9 @@
 
  */
 
-/** @module database/test/installedVersionMigrationOrchestration @description Checks immutable scope, pre-effect batch evidence and fail-closed multi-schema recovery. @owner database @layer test */
+/** @module database/test/installedVersionMigrationOrchestration @description Checks immutable scope, pre-effect batch evidence and fail-closed multi-schema recovery. @owner database @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const service = require('../src/service/schema/defaultInstalledVersionMigrationService');

@@ -9,10 +9,16 @@
 
  */
 
-/** @module order/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner order */
+/**
+ * @module order/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner order
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The order defaults remain the base.
+ */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       order: {
         serviceNames: {
@@ -29,14 +35,8 @@ module.exports = {
   },
 
   order: {
-    enabled: true,
-    disputes: { enabled: false, orderCodePrefixes: [], storeCodes: {} },
-    refunds: { enabled: false, orderCodePrefixes: [], storeCodes: {}, ownerByStore: {}, ownerPorts: {},
-      policyExceptions: { enabled: false, environmentNames: [], approvals: [] } },
-    compatibility: {
-      legacyAliasesEnabled: true,
-      aliasWindow: "2_MINOR_RELEASES_OR_180_DAYS",
-    },
+    disputes: { orderCodePrefixes: [], storeCodes: {} },
+    refunds: { orderCodePrefixes: [], storeCodes: {}, ownerByStore: {}, ownerPorts: {} },
   },
   schemaPolicies: {
     order: {
@@ -76,13 +76,69 @@ module.exports = {
     },
   },
 
-  apiExposure: {
-    categories: {
-      commerceCustomer: {
-        enabled: true,
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      order: {
+        "order:permissionCatalogue": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "order:participantTransactionAccess": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "order:participantReadAccess": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "order:businessAccessRoles": {
+          "kind": "Order business access levels",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "order:enterpriseRoles": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "order:accessGroups": {
+          "kind": "Axis access and refund review for predefined demo staff",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
-      commerceManagement: {
-        enabled: true,
+    },
+  },
+  data: {
+    dataReleases: {
+      installers: { ORDER_REVIEW_ADMISSION_POLICY: "DefaultOrderReviewPolicyService" },
+      contributionDefaults: {
+        order: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "accessGroups",
+              "permissionCatalogue",
+              "refundExceptionApprovalPermission",
+              "participantTransactionAccess",
+              "participantReadAccess",
+              "enterpriseRoles",
+              "specialAccessGroups",
+              "specialAccessRoles",
+              "businessAccessRoles",
+              "businessAccessGroups"
+            ]
+          },
+        },
       },
     },
   },

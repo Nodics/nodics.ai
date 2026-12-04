@@ -25,14 +25,12 @@ Outbound module URLs use the existing discovered package `prefix`, matching rout
 ```js
 httpHardening: {
   cors: {
-    allowedHeaderOverrides: { 'X-Application-Id': true },
-    exposedHeaderOverrides: { ETag: true }
+    allowedHeaderOverrides: { 'X-Application-Id': true }
   }
 }
 ```
 
-The environment still chooses `enabled`, exact `allowedOrigins` and credential
-policy separately. A later layer sets `'X-Application-Id': false` to remove it.
+The router inherits its owner enablement, derives admitted origins from the deployment graph and applies independently configured credential policy. A later layer sets `'X-Application-Id': false` to remove it.
 To clear inherited override entries, use nConfig's explicit `replace` with an
 empty object. Baseline header names are matched case-insensitively; keep override
 key spelling consistent across layers. Case-duplicate keys and malformed maps
@@ -62,54 +60,63 @@ A later layer can set `originDefaults: { protocol: 'https', host: 'dev.example.c
 for structured endpoints. An endpoint can override its own host/protocol. Full
 URL endpoint values instead use the host/protocol/port stated in that URL.
 
-For another deployment, replace the local selection in that project's
-`envs/<environment>/config/properties.js`:
+If all receivers in a deployment share a different address, override just that endpoint in the environment. For a single additional receiver, use its server properties:
 
 ```js
 httpHardening: {
   cors: {
-    enabled: true,
-    originDefaults: { protocol: 'https', host: 'app.example.com' },
     originEndpoints: {
-      $config: 'replace',
-      value: {
-        app: { port: 443 },
-        editor: { host: 'editor.example.com', port: 443 }
-      }
-    },
-    originEndpointOverrides: { $config: 'replace', value: {} },
-    allowedOrigins: { $config: 'replace', value: [] },
-    deniedOrigins: { $config: 'replace', value: [] }
+      app: { protocol: 'https', host: 'app.example.com', port: 443 },
+      editor: { protocol: 'https', host: 'editor.example.com', port: 443 }
+    }
   }
 }
 ```
 
-This permits `https://app.example.com` and `https://editor.example.com`.
+These two endpoints participate alongside discovered origins. Existing denials still apply.
 Set `allowCredentials: true` separately if the selected browser flow needs it.
 A server can set `originEndpointOverrides: { app: false }` to deny that frontend
 while allowing the editor; changing the app's domain or port retains that denial.
 An unknown code rejects configuration rather than silently losing the restriction.
 
 For externally managed websites, `allowedOrigins` can hold explicit full origins.
-Replace its array when removing inherited entries. If selecting only explicit
-origins, also replace `originEndpoints` and `originEndpointOverrides` with empty
-objects. No port wildcard or request-derived origin is needed.
+Replace its array when removing inherited entries. Use a false override for each
+normally derived endpoint that should be denied by this receiver. No port
+wildcard or request-derived origin is needed.
 
-nRouter enables CORS by default for the standard Nodics localhost origins: Axis 3100, Nexus 3200, Agora Apparel 3300, Electronics 3400, Telco 3500 and Circa 3600. These shared API security defaults apply independently of Platform/accelerator activation and frontend health. Environments declare only different addresses or policy; server denials and explicit disablement remain supported. nRouter never reads a frontend launch catalogue. Exact origins, header policy and route authorization remain enforced.
+Axis and Nexus own their localhost endpoint defaults on ports 3100 and 3200.
+Apparel receivers that qualify from the deployment graph inherit its endpoint.
+An additional receiver can intentionally admit the same storefront by binding
+the address from the owner under `httpHardening.cors.originEndpoints`.
+
+```js
+originEndpoints: {
+  agora: {
+    $config: "ref",
+    module: "agoraWeb",
+    path: "httpHardening.cors.originEndpointDefaults.agora",
+  },
+}
+```
+
+This resolves the port during the normal configuration load. Deny the effective
+address with `originEndpointOverrides: { agora: false }` on the receiver.
 
 
 ## Preserve exposure during category ownership correction
 
-Declare a previously unknown internal category in the implementing capability:
+Routes using the shared `moduleInternal` category inherit its nRouter policy.
+A capability introducing its own category can preserve the existing unknown-category
+behavior when it declares that category:
 
 ```js
 module.exports = {
-  apiExposure: { categories: { moduleInternal: { inheritUnknown: true } } }
+  apiExposure: { categories: { partnerOperations: { inheritUnknown: true } } }
 };
 ```
 
 With common exposure enabled and unknown exposure disabled, this category stays
-disabled. A later explicit `categories.moduleInternal.enabled` boolean is an
+disabled. A later explicit `categories.partnerOperations.enabled` boolean is an
 intentional deployment override. Malformed inheritance or enablement denies.
 Service-token, permission and tenant checks remain independently mandatory.
 Use `apiExposureOwnershipContract.test.js` for the neutral/default/override matrix;

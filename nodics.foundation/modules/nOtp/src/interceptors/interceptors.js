@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nOtp/src/interceptors/interceptors
- * @description Registers nOtp interceptor wiring for pipeline extension points.
- * @layer interceptors
- * @owner nOtp
+ * @description Reserves the extension point for otp interceptor definitions. This file contributes no entries.
+ * @layer interceptor
+ * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

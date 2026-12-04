@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module system/test/systemConfigurationCapabilityBehavior.test
+ * @description Checks configuration read and patch operations across controller, facade, service and interceptors.
+ * @layer test
+ * @owner system
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 // @nodics-capability-behavior @nodics-area system
@@ -139,6 +146,30 @@ const controller = require('../src/controller/config/defaultConfigurationControl
     assert(emptyConfigError instanceof global.CLASSES.NodicsError);
     assert.strictEqual(emptyConfigError.code, 'ERR_SYS_00001');
 
+    const declaration = require('../src/interceptors/interceptors').preSaveConfiguration;
+    const hooks = require('../src/service/interceptors/defaultConfigurationSaveInterceptorService');
+    const registry = require('../../nCommon/src/service/config/defaultInterceptorConfigurationService');
+    const arranged = registry.arrangeByTigger({ preSaveConfiguration: { ...declaration } });
+    assert.equal(arranged.preSave[0].handler, 'DefaultConfigurationSaveInterceptorService.mergeExisting');
+    const record = Object.freeze({ code: 'customerRecord', config: 'stored as authored' });
+    const ordinarySave = Object.freeze({ tenant: request.tenant, model: record });
+    let singletonReads = 0;
+    global.SERVICE.DefaultConfigurationService.get = () => {
+        singletonReads++;
+        throw new Error('Ordinary configuration models have no runtime activation lookup');
+    };
+    try {
+        assert.equal(await hooks.mergeExisting(ordinarySave, {}), true);
+        assert.equal(singletonReads, 0);
+        assert.equal(ordinarySave.model, record);
+        assert.equal(activationRequests.length, 1);
+        assert.deepEqual(changedConfigs, []);
+    } finally {
+        delete global.SERVICE.DefaultConfigurationService.get;
+    }
+    const listeners = require('../src/event/listeners').common;
+    assert.deepEqual(Object.values(listeners).map(entry => entry.event), ['runtimeConfigurationChanged']);
+    assert.equal(global.SERVICE.DefaultConfigurationService.handleConfigurationChangeEvent, undefined);
     console.log('System configuration capability behavior validated');
 })().catch((error) => {
     console.error(error);

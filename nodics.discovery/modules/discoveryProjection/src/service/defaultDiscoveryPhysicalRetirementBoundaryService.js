@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryProjection/service/defaultDiscoveryPhysicalRetirementBoundaryService @description Bounded physical commands using model-owned authority qualification and fresh source-owner decisions. @layer service @owner discoveryProjection */
+/**
+ * @module discoveryProjection/service/defaultDiscoveryPhysicalRetirementBoundaryService
+ * @description Bounded physical commands using model-owned authority qualification and fresh source-owner decisions.
+ * @layer service
+ * @owner discoveryProjection
+ * @override A later active module can extend DefaultDiscoveryPhysicalRetirementBoundaryService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Selects immutable scope and transient credential, rejecting callback-shaped declarations.
      * @param {Object} request Trusted source declaration.
@@ -20,6 +26,8 @@ module.exports = {
      * @throws {Error} Invalid scope or credential.
      */
     body: function(request, reviewDigest) {
+        const logger = SERVICE.DefaultLoggerService;
+        logger.assertSensitiveRequest(request);
         if (request.assertCurrent || request.replacementEvidence) throw new Error('Physical command cannot transport callbacks');
         const body = {};
         for (const key of ['tenant','enterpriseCode','principalCode','legacyIndexName','planCode','ownerType']) {
@@ -31,6 +39,7 @@ module.exports = {
             !/^[a-f0-9]{64}$/.test(request.sourceFingerprint||'')) throw new Error('Signed source authority required');
         body.sourceCredential=request.sourceCredential;body.sourceFingerprint=request.sourceFingerprint;
         if(reviewDigest!==undefined){if(!/^[a-f0-9]{64}$/.test(reviewDigest))throw new Error('Invalid retirement review');body.reviewDigest=reviewDigest;}
+        logger.inheritRequestPrivacy(body, request);
         return body;
     },
     /** Reconstructs local guards from the qualified physical model; caller data cannot choose callback endpoints.
@@ -43,28 +52,41 @@ module.exports = {
         const body=this.body(request,request.reviewDigest);
         const owner=SERVICE.DefaultDiscoveryPhysicalRetirementService;
         const model=owner.model(body);
-        const defaults=(((CONFIG.get('discovery')||{}).projection||{}).retirement||{}).authorityDefaults||{};
-        const authority=structuredClone({...defaults,...model.indexDef.retirement.authority});
-        const authorityDigest=owner.digest(model.indexDef.retirement.authority);
+        const effectiveAuthority = () => {
+            const selection = model.indexDef.retirement.authority;
+            if (!selection || typeof selection !== 'object' || Array.isArray(selection))
+                throw new Error('Qualified source authority binding required');
+            const defaults = CONFIG.get('discovery', body.tenant)?.projection?.retirement?.authorityDefaults;
+            return { ...defaults, ...selection };
+        };
+        const authority = structuredClone(effectiveAuthority());
+        const authorityDigest = owner.digest(authority);
+        const assertBinding = () => {
+            if (owner.model(body) !== model || owner.digest(effectiveAuthority()) !== authorityDigest)
+                throw new Error('Retirement binding changed');
+        };
         if(Object.keys(authority).some(key=>!['moduleName','serviceName','operationName','apiName','targetAuthority'].includes(key)))throw new Error('Invalid authority binding');
         if(!authority || typeof authority.moduleName!=='string'||! /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(authority.moduleName)||
             typeof authority.serviceName!=='string'||!/^Default[A-Za-z0-9]+Service$/.test(authority.serviceName)||
             authority.operationName!=='validateRetirementAuthority'||authority.apiName!=='/internal/discovery/retirement-authority') throw new Error('Qualified source authority binding required');
         const targetAuthority=SERVICE.DefaultModuleService.normalizeTargetAuthority(authority.targetAuthority);
         const check=async legacy=>{
-            if(owner.model(body)!==model||owner.digest(model.indexDef.retirement.authority)!==authorityDigest)throw new Error('Retirement binding changed');
+            assertBinding();
             const payload={...body,operation,legacy:legacy?{index:legacy.index,uuid:legacy.uuid}:undefined};
             delete payload.reviewDigest;
-            const result=await SERVICE.DefaultModuleService.invokeModule({moduleName:authority.moduleName,targetAuthority,
+            SERVICE.DefaultLoggerService.inheritRequestPrivacy(payload, request);
+            const result=await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName:authority.moduleName,targetAuthority,
                 serviceName:authority.serviceName,operationName:authority.operationName,apiName:authority.apiName,methodName:'POST',
                 tenant:body.tenant,request:payload,requestBody:payload});
             if(!result || result.fingerprint!==body.sourceFingerprint || result.principalCode!==body.principalCode ||
                 result.enterpriseCode!==body.enterpriseCode || result.ownerType!==body.ownerType || result.legacyIndexName!==body.legacyIndexName ||
                 result.planCode!==body.planCode || result.tenant!==body.tenant || (legacy&&!Array.isArray(result.replacements))) throw new Error('Source retirement authority changed');
-            if(owner.model(body)!==model||owner.digest(model.indexDef.retirement.authority)!==authorityDigest)throw new Error('Retirement binding changed');
+            assertBinding();
             return result.replacements;
         };
-        return {...body,authData:request.authData,assertCurrent:async()=>{await check();},replacementEvidence:check};
+        const scope = { ...body };
+        delete scope.sourceCredential;
+        return { ...scope, authData: request.authData, assertCurrent: async () => { await check(); }, replacementEvidence: check };
     },
     /** Runs a fixed physical operation with fresh domain checks and no automatic replay.
      * @param {string} operation Fixed operation.

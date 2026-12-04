@@ -13,9 +13,11 @@
 'use strict';
 /**
  * @module cms/test/cmsNavigationImportDependencyContract
- * @description Composes CMS navigation validation, generated read/save failure serialization and actual import phase owners using inert providers. No runtime imports or writes.
+ * @description Composes CMS navigation validation, generated read/save failure serialization and actual
+ *   import phase owners using inert providers. No runtime imports or writes.
  * @layer test
  * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');

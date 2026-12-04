@@ -1,3 +1,3 @@
 # Payment contracts
 
-Status: Phase 1 source-free boundary. Child modules own business behavior; this group owns composition only. Preserve the approved Commerce blueprint and Phase 0 readiness decisions.
+The Payment group loads `paymentCore`, `paymentMethods`, `paymentProviders`. Each child owns its business services. [Group composition](../../package.json)

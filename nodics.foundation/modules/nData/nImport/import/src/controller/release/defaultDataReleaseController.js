@@ -9,7 +9,13 @@
 
  */
 
-/** @module import/controller/release/DefaultDataReleaseController @description Maps secured HTTP requests into bounded data-release catalogue, preflight, and execution operations. */
+/**
+ * @module import/controller/release/DefaultDataReleaseController
+ * @description Maps secured HTTP requests into bounded data-release catalogue, preflight, and execution operations.
+ * @layer controller
+ * @owner import
+ * @override A later active module can extend DefaultDataReleaseController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Initializes the controller. */
   init: function () {
@@ -208,8 +214,7 @@ module.exports = {
   /** Bridges a promise to the optional Nodics callback contract. */
   respond: function (promise, callback) {
     if (!callback) return promise;
-    promise
-      .then((success) => callback(null, success))
-      .catch((error) => callback(error));
+    return promise
+      .then(success => callback(null, success), callback);
   },
 };

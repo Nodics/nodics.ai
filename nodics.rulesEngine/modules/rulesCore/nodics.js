@@ -11,8 +11,16 @@
 
 /** @module rulesCore/nodics @description Declares the rulesCore Rules Engine capability boundary. @layer module @owner rulesCore @override Later active modules may extend behavior through standard Nodics layering. */
 module.exports = {
-    /** Implements init as an overrideable service operation. */
+    /**
+     * Implements init as an overrideable service operation.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     init: function (options) { return Promise.resolve(true); },
-    /** Implements postInit as an overrideable service operation. */
+    /**
+     * Implements postInit as an overrideable service operation.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     postInit: function (options) { return Promise.resolve(true); }
 };

@@ -15,6 +15,7 @@
  * @description Runs environment-owned container acceptance, qualification, resilience, and soak evidence without project-owned engine scripts.
  * @layer tooling
  * @owner nTooling
+ * @override Supply the selected environment and its qualification inputs to the command.
  */
 
 import { spawnSync } from 'node:child_process';

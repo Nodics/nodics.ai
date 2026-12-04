@@ -13,12 +13,12 @@
  * @module locationDraft/config/properties
  * @description Defines generated configurable defaults for locationDraft.
  * @layer config
- * @owner generated
+ * @owner locationDraft
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "locationDraft": {
                 "serviceNames": {

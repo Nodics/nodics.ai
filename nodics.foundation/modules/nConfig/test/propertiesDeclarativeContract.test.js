@@ -12,13 +12,17 @@
 /**
  * @module nodics.foundation/modules/nConfig/test/propertiesDeclarativeContract
  * @description Guards `config/properties.js` files as declarative layered configuration, not executable builders or service logic.
+ * @layer test
+ * @owner config
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const os = require('node:os');
 
 const ROOT = path.resolve(__dirname, '../../..');
-const EXCLUDED_DIRECTORIES = new Set(['.git', 'node_modules', 'llm', 'generated']);
+const EXCLUDED_DIRECTORIES = new Set(['.git', 'node_modules', 'data', 'test', 'tests', 'temp', 'dist', 'build', 'coverage', 'llm', 'generated']);
 const DISALLOWED_PATTERNS = [
     { name: 'BackOffice capability document', pattern: /\bbackofficeCapabilities\s*:/ },
     { name: 'localization contribution document', pattern: /\blocalizationContributions\s*:/ },
@@ -47,7 +51,7 @@ function findPropertiesFiles(directory, results) {
             }
             return;
         }
-        if (entry.name === 'properties.js' && path.basename(path.dirname(entry.name)) !== 'test') {
+        if (entry.name === 'properties.js' && path.basename(directory) === 'config') {
             results.push(path.join(directory, entry.name));
         }
     });
@@ -66,6 +70,22 @@ function stripStringLiterals(source) {
         .replace(/'(?:\\.|[^'\\])*'/g, "''")
         .replace(/"(?:\\.|[^"\\])*"/g, '""')
         .replace(/`(?:\\.|[^`\\])*`/g, '``');
+}
+
+// Apply the same authored-source boundary even when a fixture contains its own config folder.
+const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-declarative-source-'));
+try {
+    const selected = path.join('owner', 'config', 'properties.js');
+    for (const relative of [selected, 'owner/properties.js', 'owner/test/config/properties.js', 'owner/data/config/properties.js']) {
+        const file = path.join(fixtureRoot, relative);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, 'module.exports = {};');
+    }
+    const fixtureFiles = [];
+    findPropertiesFiles(fixtureRoot, fixtureFiles);
+    assert.deepStrictEqual(fixtureFiles, [path.join(fixtureRoot, selected)]);
+} finally {
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
 }
 
 const files = [];

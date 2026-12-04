@@ -9,17 +9,35 @@
 
  */
 
+/**
+ * @module domainCommerceCore/test/domainSearchEnrichmentContract.test
+ * @description Covers the case “Apparel contributes customer-safe Product projection fields”.
+ * @layer test
+ * @owner domainCommerceCore
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const assert = require('node:assert/strict'); const test = require('node:test');
-const apparel = require('../../apparel/modules/apparelProduct/src/service/defaultApparelProductSearchEnrichmentService'); const apparelProjection = require('../../apparel/modules/apparelProduct/src/service/defaultApparelProductProjectionService');
-const electronics = require('../../electronics/modules/electronicsProduct/src/service/defaultElectronicsProductSearchEnrichmentService'); const electronicsProjection = require('../../electronics/modules/electronicsProduct/src/service/defaultElectronicsProductProjectionService');
-const telco = require('../../telco/modules/telcoCatalog/src/service/defaultTelcoProductSearchEnrichmentService');
-test('all selected accelerators contribute customer-safe Product projection fields', async () => {
-  global.SERVICE = { DefaultApparelStyleService: { get: async () => ({ result: [{ productCode: 'dress', status: 'ACTIVE', sizeSystemCode: 'ALPHA' }] }) }, DefaultApparelVariantProfileService: { get: async () => ({ result: [{ variantCode: 'dress-s', status: 'ACTIVE', sizeCode: 'S', colourCode: 'red' }] }) }, DefaultApparelProductProjectionService: apparelProjection,
-    DefaultElectronicsSpecificationProfileService: { get: async () => ({ result: [{ productCode: 'phone', status: 'ACTIVE', specificationFamilyCode: 'SMARTPHONE', specifications: { storage: '256GB' } }] }) }, DefaultElectronicsWarrantyProfileService: { get: async () => ({ result: [] }) }, DefaultElectronicsProductProjectionService: electronicsProjection,
-    DefaultTelcoPlanOfferingService: { get: async () => ({ result: [{ productCode: 'plan', status: 'ACTIVE', planType: 'POSTPAID', billingCycle: 'MONTHLY', allowanceCodes: ['data'], simTypes: ['ESIM'] }] }) }, DefaultTelcoAllowanceService: { get: async () => ({ result: [{ code: 'data', allowanceType: 'DATA', amount: '50', unit: 'GB' }] }) } };
-  const request = { tenant: 'default' };
-  assert((await apparel.enrich(request, { product: { code: 'dress' } })).apparel.options[0].sizeCode === 'S');
-  assert((await electronics.enrich(request, { product: { code: 'phone' } })).electronics.specifications.storage === '256GB');
-  assert((await telco.enrich(request, { product: { code: 'plan' } })).telco.allowances[0].amount === '50');
+const apparel = require('../../agora/modules/agoraCatalog/src/service/defaultApparelProductSearchEnrichmentService'); const apparelProjection = require('../../agora/modules/agoraCatalog/src/service/defaultApparelProductProjectionService');
+const productReader = require('../../../../nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductSearchEnrichmentService');
+
+test('Apparel contributes customer-safe Product projection fields', async t => {
+  const previous = { SERVICE: global.SERVICE, CONFIG: global.CONFIG };
+  t.after(() => Object.assign(global, previous));
+  const request = { tenant: 'default', authData: { tenant: 'default' } };
+  const reader = rows => ({ get: async ({tenant, authData, query}) => {
+    assert.equal(tenant, request.tenant);
+    assert.equal(authData, request.authData);
+    const result = rows.filter(row => Object.entries(query).every(([key, value]) => row[key] === value));
+    return { code: 'SUC_FIND_00000', count: result.length, result };
+  } });
+  const active = { tenant: request.tenant, status: 'ACTIVE' };
+  global.CONFIG = { get: key => key === 'defaultPageSize' ? 20 : undefined };
+  global.SERVICE = {
+    DefaultProductSearchEnrichmentService: productReader,
+    DefaultApparelStyleService: reader([{ ...active, code: 'style', productCode: 'dress', sizeSystemCode: 'ALPHA' }]),
+    DefaultApparelVariantProfileService: reader([{ ...active, code: 'variant', productCode: 'dress', variantCode: 'dress-s', sizeCode: 'S', colourCode: 'red' }]),
+    DefaultApparelProductProjectionService: apparelProjection,
+  };
+  assert.equal((await apparel.enrich(request, { product: { code: 'dress' } })).apparel.options[0].sizeCode, 'S');
 });

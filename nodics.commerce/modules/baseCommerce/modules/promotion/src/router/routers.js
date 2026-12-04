@@ -11,7 +11,13 @@
 
 "use strict";
 
-/** @module promotion/src/router/routers @description Promotion preview, apply, lifecycle, coupon, budget, and analytics routes. @layer router @owner promotion */
+/**
+ * @module promotion/src/router/routers
+ * @description Promotion preview, apply, lifecycle, coupon, budget, and analytics routes.
+ * @layer router
+ * @owner promotion
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
   promotion: {
     customer: {
@@ -128,7 +134,7 @@ module.exports = {
         authTokenTypes: ["access"],
         accessGroups: ["employeeUserGroup"],
         permission: "commerce.coupon.seller.manage",
-        apiExposure: "commerceSellerAuthorizationManagement",
+        apiExposure: { category: "commerceSellerAuthorizationManagement", requireAdmission: true },
         key: "/promotions/:promotionCode/seller-authorization",
         method: "GET",
         controller: "DefaultPromotionController",
@@ -140,7 +146,7 @@ module.exports = {
         authTokenTypes: ["access"],
         accessGroups: ["employeeUserGroup"],
         permission: "commerce.coupon.seller.manage",
-        apiExposure: "commerceSellerAuthorizationManagement",
+        apiExposure: { category: "commerceSellerAuthorizationManagement", requireAdmission: true },
         key: "/promotions/:promotionCode/seller-authorization",
         method: "POST",
         controller: "DefaultPromotionController",
@@ -309,7 +315,7 @@ module.exports.promotion.policyPublicationAuthoring = {
     authTokenTypes: ["access"],
     accessGroups: ["runtimeConfigAdminUserGroup"],
     permission: "publish.lifecycle.create",
-    apiExposure: "promotionPublicationAuthoring",
+    apiExposure: { category: "promotionPublicationAuthoring", requireAdmission: true },
     key: "/publication/policy",
     method: "POST",
     controller: "DefaultPromotionPublicationTargetController",

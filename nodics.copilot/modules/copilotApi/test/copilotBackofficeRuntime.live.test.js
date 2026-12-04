@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotApi/test/copilotBackofficeRuntime
- * @description Real Profile and BackOffice registration/activation admission for the disposable Copilot runtime. Does not bypass or certify Axis CMS initialization.
- * @layer test @owner copilotApi
+/**
+ * @module copilotApi/test/copilotBackofficeRuntime
+ * @description Real Profile and BackOffice registration/activation admission for the disposable Copilot
+ *   runtime. Does not bypass or certify Axis CMS initialization.
+ * @layer test
+ * @owner copilotApi
+ * @override Extend the copilotApi test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -31,7 +35,7 @@ test(
     let token;
     /** Calls real owner routes without constructing identity claims or retrying mutations. */
     async function request(path, body, expected = 200) {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(60000),
         headers: {
@@ -42,6 +46,7 @@ test(
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const value = await response.json();
+      if (response.status !== expected) t.diagnostic(JSON.stringify(runtime.runtimeDiagnostics()));
       assert.equal(
         response.status,
         expected,
@@ -71,14 +76,18 @@ test(
     );
     let state = await request(registration + "?project=" + runtime.projectCode);
     assert.equal(state.registrationState, "AVAILABLE");
-    for (const action of ["register", "activate"]) {
-      state = await request(registration + "/" + action, {
-        project: runtime.projectCode,
-        expectedRevision: state.catalogueRevision,
-        reason: "Disposable Copilot navigation acceptance",
-      });
-    }
+    const lifecycleCommand = () => ({
+      project: runtime.projectCode,
+      expectedRevision: state.catalogueRevision,
+      reason: "Disposable Copilot navigation acceptance",
+    });
+    state = await request(registration + "/register", lifecycleCommand());
+    // Financial core data requires the existing Profile authority-partition administrator.
+    await request(registration + "/activate", lifecycleCommand(), 403);
+    token = await runtime.authenticateRegistrationAdministrator();
+    state = await request(registration + "/activate", lifecycleCommand());
     assert.equal(state.enabled, true);
+    await login("operator");
     const after = await request("backoffice/v0/bootstrap");
     assert.ok(after.catalogue.copilotApi);
     const routes = after.effectiveNavigationComposition.navigation.map(

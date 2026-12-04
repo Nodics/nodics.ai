@@ -48,3 +48,10 @@ messages; see [recorded recovery](llm/contracts/review-workspace.md#recorded-dec
 Outcome delivery projection is allowlisted separately: nested diagnostics use
 registered static text only, and private source fields never cross the review DTO.
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteVerification.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

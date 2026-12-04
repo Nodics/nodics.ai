@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module pricing/data/administrativeAuthoringPermission @description Installs only the explicitly selected permission definition through Profile, preserving existing records. @layer data @owner pricing */
+/**
+ * @module pricing/data/init-v001/headers/identity/pricingAdministrativeAuthoringPermissionHeader
+ * @description Installs only the explicitly selected permission definition through Profile, preserving existing records.
+ * @owner pricing
+ * @layer data
+ * @override Extend the Pricing native authoring permission dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = { profile: { pricingAdministrativeAuthoringPermission: { options: {
   enabled: true, schemaName: "permission", operation: "ensureReferenceAll",
   dataFilePrefix: "pricingAdministrativeAuthoringPermissionData", userGroups: ["adminGroup"],

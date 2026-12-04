@@ -12,6 +12,8 @@
 const crypto = require('node:crypto');
 
 /** @module editorial/service/DefaultEditorialPublicationTargetService @description Owns atomic Editorial Online projection, pointer and correlated receipt operations through generated database services. @layer service @owner editorial @override Preserve tenant/runtime authority, immutable source identity, original operation receipts and provider-neutral pointer CAS. */
+const { confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
     /** Initializes target publication operations. */
     init: function () { return Promise.resolve(true); },
@@ -41,8 +43,8 @@ module.exports = {
         return value;
     },
     /** Reads complete module-owned limits; invalid configuration cannot broaden target work. */
-    limits: function () {
-        const settings = (CONFIG.get('editorial') || {}).publication || {};
+    limits: function (tenant) {
+        const settings = (CONFIG.get('editorial', tenant) || {}).publication || {};
         const count = settings.maximumProjections, bytes = settings.maximumProjectionBytes;
         if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(bytes) || bytes < 1) this.fail('Editorial target limits are unavailable');
         return { count, bytes };
@@ -61,25 +63,23 @@ module.exports = {
         return Object.assign({ tenant: request.tenant, authData: request.authData, transactionContext: request.transactionContext,
             options: { recursive: false } }, values);
     },
-    /** Rejects negative or contradictory generated acknowledgements before treating result data as evidence. */
-    acknowledged: function (response) {
-        if (!response || typeof response.code !== 'string' || !response.code.startsWith('SUC_') || response.success === false || response.acknowledged === false || response.error || response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length)) this.fail('Editorial target persistence could not be confirmed');
+    /** Reads a bounded set from the original generated model and checks every selected field. */
+    read: async function (service, query, request, limit = this.limits(request.tenant).count + 1) {
+        const response = await SERVICE[service].get(this.scoped(request, { query, searchOptions: { pageSize: limit, pageNumber: 1 } }));
+        if (!SERVICE.DefaultEditorialArticleAuthoringService.confirmedRead(response, limit - 1, request.tenant) ||
+            new Set(response.result.map(row => row.code)).size !== response.result.length ||
+            response.result.some(row => !row.code || Object.entries(query).some(([field, expected]) =>
+                Array.isArray(expected?.$in) ? !expected.$in.includes(row[field]) : row[field] !== expected))) {
+            this.fail('Editorial target read is incomplete or ambiguous');
+        }
         return response.result;
-    },
-    /** Reads one bounded, nonrecursive generated result set without substituting missing rows. */
-    read: async function (service, query, request, limit = this.limits().count + 1) {
-        const result = this.acknowledged(await SERVICE[service].get(this.scoped(request, { query, searchOptions: { limit, pageSize: limit, pageNumber: 1 } })));
-        if (!Array.isArray(result) || result.length >= limit || new Set(result.map(row => row.code)).size !== result.length) this.fail('Editorial target read is incomplete or ambiguous');
-        return result;
     },
     /** Reads at most one receipt by its stable tenant-local code. */
     receipt: async function (code, request) {
         return (await this.read('DefaultEditorialPublicationReceiptService', { code }, request, 2))[0];
     },
-    /** Requires one canonical persisted model; counts and submitted-model fallbacks are not receipts. */
-    saved: function (response, expected) {
-        const value = this.acknowledged(response);
-        const record = Array.isArray(value) ? value.length === 1 && value[0] : value;
+    /** Requires the exact original model from the generated write receipt. */
+    saved: function (record, expected) {
         if (!record || typeof record !== 'object' || Object.entries(expected).some(([key, actual]) => JSON.stringify(record[key]) !== JSON.stringify(actual))) this.fail('Editorial persistence did not return the exact saved target record');
         return record;
     },
@@ -97,18 +97,17 @@ module.exports = {
             sourceRevision: model.sourceRevision, status: model.status, sourceHash: model.sourceHash,
             projectionCodes: model.projectionCodes, evidence: model.evidence, revision: expected.revision };
         if (previous) {
-            const result = this.acknowledged(response);
-            if (SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(response) !== 1 || !Array.isArray(result?.models) || result.models.length !== 1) this.fail('Editorial target pointer CAS did not return its exact modified record');
-            return this.saved({ code: response.code, result: result.models[0] }, proof);
+            const result = response?.result;
+            if (!isConfirmedGeneratedRevisionUpdate(response) || !Array.isArray(result?.models) || result.models.length !== 1) this.fail('Editorial target pointer CAS did not return its exact modified record');
+            return this.saved(result.models[0], proof);
         }
-        return this.saved(response, proof);
+        return this.saved(confirmedGeneratedInsertRow(response), proof);
     },
     /** Fences a visibility transition against the exact immutable projection and original state. */
     setProjectionStatus: async function (row, status, request) {
         const response = await SERVICE.DefaultEditorialOnlineArticleService.update(this.scoped(request, {
             query: { code: row.code, articleCode: row.articleCode, sourceRevision: row.sourceRevision, sourceHash: row.sourceHash, status: row.status }, model: { status } }));
-        this.acknowledged(response);
-        if (SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(response) !== 1) this.fail('The Editorial target projection changed; inspect its current state');
+        if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail('The Editorial target projection changed; inspect its current state');
     },
     /** Admits only the exact nPublish-owned article/source identity. */
     publication: function (input) {
@@ -141,6 +140,7 @@ module.exports = {
             !(row.publishedAt instanceof Date) || !Number.isFinite(row.publishedAt.getTime()) ||
             !row.payload || typeof row.payload !== 'object' || Array.isArray(row.payload) ||
             ['articleCode', 'contentTypeCode', 'siteCode', 'localeCode', 'slug'].some(field => row.payload[field] !== row[field]) ||
+            (row.payload.authors !== undefined && !SERVICE.DefaultEditorialAuthorPolicyService.publicAuthorsMatch(row.payload.authorCodes, row.payload.authors)) ||
             typeof row.sourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(row.sourceHash) || this.digest(row.payload) !== row.sourceHash) this.fail('Editorial target projection does not match its immutable source');
         return row;
     },
@@ -220,14 +220,14 @@ module.exports = {
             publication, rows, 'PUBLISHED', { version: this.version(rows), publicationCode: publication.code, receiptCode }, request), current.head, request);
     },
     /** Validates durable activation evidence independently of current visibility; exact replay returns the original result. */
-    activationResult: function (record, publication, operationKey) {
+    activationResult: function (record, publication, operationKey, tenant) {
         const proof = record?.evidence?.activation;
         if (!record || record.code !== this.operationCode('DEPLOYMENT', publication, operationKey) || record.receiptKind !== 'DEPLOYMENT' ||
             record.articleCode !== publication.rootCode || record.sourceRevision !== Number(publication.sourceVersion) ||
             !Number.isSafeInteger(record.revision) || record.revision < 1 || !['PUBLISHED', 'SUPERSEDED', 'WITHDRAWN'].includes(record.status) ||
             record.targetCode !== 'editorial-online' || typeof record.sourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(record.sourceHash) ||
             !proof || proof.operationKey !== operationKey || proof.publicationCode !== publication.code || proof.sourceVersion !== publication.sourceVersion ||
-            !Array.isArray(record.projectionCodes) || !record.projectionCodes.length || record.projectionCodes.length > this.limits().count ||
+            !Array.isArray(record.projectionCodes) || !record.projectionCodes.length || record.projectionCodes.length > this.limits(tenant).count ||
             new Set(record.projectionCodes).size !== record.projectionCodes.length || record.projectionCodes.some(code => typeof code !== 'string' || !code || code.length > 256 || code.includes(',')) ||
             proof.targetVersion !== [...record.projectionCodes].sort().join(',') ||
             !(proof.previousOnlineVersion === null || typeof proof.previousOnlineVersion === 'string' && proof.previousOnlineVersion.length) ||
@@ -262,7 +262,7 @@ module.exports = {
                 saved.push(actual);
             } else {
                 const response = await SERVICE.DefaultEditorialOnlineArticleService.save(this.scoped(request, { model, options: { recursive: false, insertOnly: true } }));
-                const actual = this.saved(response, { code: model.code, articleCode: model.articleCode, sourceRevision: model.sourceRevision,
+                const actual = this.saved(confirmedGeneratedInsertRow(response), { code: model.code, articleCode: model.articleCode, sourceRevision: model.sourceRevision,
                     sourceHash: model.sourceHash, siteCode: model.siteCode, localeCode: model.localeCode, slug: model.slug, status: 'CURRENT', payload: model.payload });
                 this.projection(actual, { rootCode: model.articleCode, sourceVersion: String(model.sourceRevision) });
                 saved.push(actual);
@@ -275,7 +275,7 @@ module.exports = {
         if (!current.head || current.head.status !== 'PUBLISHED') return undefined;
         const row = await this.receipt(this.reference(current.head.evidence?.receiptCode, 'target receipt code'), request);
         const previous = { code: current.head.evidence.publicationCode, rootCode: current.head.articleCode, sourceVersion: String(current.head.sourceRevision) };
-        const result = this.activationResult(row, previous, row?.evidence?.activation?.operationKey);
+        const result = this.activationResult(row, previous, row?.evidence?.activation?.operationKey, request.tenant);
         if (row.status !== 'PUBLISHED' || result.version !== current.version || row.sourceHash !== current.head.sourceHash) this.fail('Editorial pointer and deployment receipt disagree');
         return row;
     },
@@ -339,7 +339,7 @@ module.exports = {
     deploy: async function (request) {
         this.assertOnlineRuntime();
         const input = this.input(request), publication = this.publication(input), operation = this.activationInput(input, publication);
-        const limits = this.limits();
+        const limits = this.limits(request.tenant);
         if (publication.state !== 'ACTIVATING' || !Array.isArray(input.projections) || !input.projections.length || input.projections.length > limits.count || Buffer.byteLength(JSON.stringify(input.projections), 'utf8') > limits.bytes) this.fail('Editorial target activation exceeds its qualified source or size boundary');
         const rows = input.projections.map(row => this.projection(row, publication));
         if (rows.some(row => row.status !== 'CURRENT') || new Set(rows.map(row => row.code)).size !== rows.length) this.fail('Editorial activation contains duplicate or non-current projections');
@@ -347,7 +347,7 @@ module.exports = {
         return this.transaction(request, async scoped => {
             const original = await this.receipt(receiptCode, scoped);
             if (original) {
-                const result = this.activationResult(original, publication, operation.key);
+                const result = this.activationResult(original, publication, operation.key, request.tenant);
                 if (original.sourceHash !== requestHash || result.receipt.previousOnlineVersion !== operation.previousOnlineVersion || result.receipt.previousOnlineRevision !== operation.previousOnlineRevision) this.fail('The original Editorial activation has different source or predecessor evidence');
                 return result;
             }
@@ -370,7 +370,7 @@ module.exports = {
             await this.switchHead(current, saved, publication, receiptCode, scoped);
             const confirmed = await this.current(publication.rootCode, scoped);
             if (confirmed.version !== activation.targetVersion || confirmed.revision !== current.revision + 1 || confirmed.head.evidence.receiptCode !== receiptCode) this.fail('Complete Editorial activation readback could not be confirmed');
-            return this.activationResult(receipt, publication, operation.key);
+            return this.activationResult(receipt, publication, operation.key, request.tenant);
         });
     },
     /** Reads a consistent target snapshot and optionally inspects an original activation without replay or inferred failure. */
@@ -390,7 +390,7 @@ module.exports = {
                 if (!publication) this.fail('Original publication identity is required for target inspection');
                 const key = this.reference(publication.activationOperation?.key, 'activation operation', 1024);
                 const original = await this.receipt(this.operationCode('DEPLOYMENT', publication, key), scoped);
-                result.activation = original ? { status: 'COMMITTED', result: this.activationResult(original, publication, key),
+                result.activation = original ? { status: 'COMMITTED', result: this.activationResult(original, publication, key, request.tenant),
                     isCurrent: current.head?.evidence?.receiptCode === original.code && current.version === original.evidence.activation.targetVersion }
                     : { status: 'UNKNOWN' };
             }
@@ -403,7 +403,7 @@ module.exports = {
         const input = this.input(request), publication = this.publication(input), intent = this.commandInput('ROLLBACK', input, publication);
         if (publication.state !== 'ROLLING_BACK' || publication.previousOnlineVersion !== intent.version) this.fail('Rollback requires the exact retained publication predecessor');
         const codes = intent.version.split(',');
-        if (!codes.length || codes.length > this.limits().count || new Set(codes).size !== codes.length || [...codes].sort().join(',') !== intent.version) this.fail('Editorial rollback version is incomplete or ambiguous');
+        if (!codes.length || codes.length > this.limits(request.tenant).count || new Set(codes).size !== codes.length || [...codes].sort().join(',') !== intent.version) this.fail('Editorial rollback version is incomplete or ambiguous');
         return this.transaction(request, async scoped => {
             const original = await this.receipt(this.operationCode('ROLLBACK', publication, intent.operationKey), scoped);
             if (original) return this.commandResult(original, 'ROLLBACK', publication, intent);
@@ -412,7 +412,7 @@ module.exports = {
             const previous = await this.receipt(this.reference(active.evidence?.previousReceiptCode, 'retained predecessor receipt'), scoped);
             if (!previous || !['PUBLISHED', 'SUPERSEDED'].includes(previous.status)) this.fail('The retained Editorial predecessor is unavailable or explicitly withdrawn');
             const retainedPublication = { code: previous.evidence?.activation?.publicationCode, rootCode: publication.rootCode, sourceVersion: String(previous.sourceRevision) };
-            const retained = this.activationResult(previous, retainedPublication, previous.evidence?.activation?.operationKey);
+            const retained = this.activationResult(previous, retainedPublication, previous.evidence?.activation?.operationKey, request.tenant);
             if (retained.version !== intent.version) this.fail('The retained predecessor receipt does not match the rollback target');
             const rows = await this.read('DefaultEditorialOnlineArticleService', { articleCode: publication.rootCode, code: { $in: codes } }, scoped);
             if (rows.length !== codes.length || this.version(rows) !== intent.version) this.fail('The complete retained Editorial version is unavailable');
@@ -438,7 +438,7 @@ module.exports = {
             const original = await this.receipt(this.operationCode('WITHDRAWAL', publication, intent.operationKey), scoped);
             if (original) return this.commandResult(original, 'WITHDRAWAL', publication, intent);
             const deployment = await this.receipt(this.operationCode('DEPLOYMENT', publication, intent.activationKey), scoped);
-            const retained = this.activationResult(deployment, publication, intent.activationKey);
+            const retained = this.activationResult(deployment, publication, intent.activationKey, request.tenant);
             if (retained.version !== intent.version) this.fail('Editorial withdrawal target does not match its original activation');
             const current = await this.current(publication.rootCode, scoped);
             const ownsCurrent = current.head?.status === 'PUBLISHED' && current.head.evidence?.receiptCode === deployment.code;

@@ -10,11 +10,14 @@
  */
 
 const _ = require('lodash');
+const { scheduleTime } = require('../../utils/utils');
 
 // Only wrappers constructed by this owner can persist scheduler bookkeeping.
 const ownedJobs = new WeakMap();
 // Wrapper identities being replaced/removed cannot admit new work during async lifecycle pipelines.
 const retiringJobs = new WeakSet();
+// Keep unacknowledged wrappers out of the ready pool. Duplicate admissions share the owner write.
+const creatingJobs = new WeakMap();
 const runtimeFields = new Set(['state', 'status', 'activeTime', 'startTime', 'lastEndTime', 'endTime', 'stopTime', 'log', 'lastSkippedAt']);
 
 /**
@@ -51,13 +54,26 @@ module.exports = {
             query: { code: binding.code, runOnNode: binding.runOnNode },
             model: _.cloneDeep(model)
         });
-        if (!/^SUC_/.test(result?.code || '') || result.error || result.success === false ||
-            result.acknowledged === false || result.result?.acknowledged === false ||
-            result.result?.error || result.result?.success === false ||
-            result.result?.matchedCount !== 1) {
+        const outcome = result?.result;
+        if (result?.code !== 'SUC_UPD_00000' || result.error || result.failed === true || result.success === false ||
+            result.acknowledged === false || (result.errors !== undefined && (!Array.isArray(result.errors) || result.errors.length)) ||
+            [result, outcome].some(receipt => receipt && (receipt.writeConcernError ||
+                ['writeErrors', 'writeConcernErrors'].some(key => receipt[key] !== undefined &&
+                    (!Array.isArray(receipt[key]) || receipt[key].length)))) ||
+            outcome?.acknowledged !== true || outcome.failed === true || outcome.error || outcome.success === false ||
+            outcome.matchedCount !== 1 || ![0, 1].includes(outcome.modifiedCount) || outcome.upsertedId != null ||
+            (outcome.upsertedCount !== undefined && outcome.upsertedCount !== 0)) {
             throw new CLASSES.NodicsError('ERR_JOB_00000', 'Scheduler state persistence was not acknowledged');
         }
         return result;
+    },
+
+    /** Checks the immutable owner binding before adopting or releasing a failover wrapper. */
+    isTemporaryJob: function (tenant, code, remoteNode) {
+        const job = this.jobPool[tenant]?.[code];
+        const binding = ownedJobs.get(job);
+        return Boolean(binding && binding.tenant === tenant && binding.code === code && binding.runOnNode === remoteNode &&
+            job.getDefinition().tempNode === CONFIG.get('nodeId'));
     },
 
     /** Returns a read-only summary of scheduler ownership for diagnostics. */
@@ -121,15 +137,21 @@ module.exports = {
                     reject(new CLASSES.CronJobError('ERR_JOB_00003', 'job definition contain invalid tenant'));
                 } else if (UTILS.isBlank(definition.trigger)) {
                     reject(new CLASSES.CronJobError('ERR_JOB_00003', 'job definition contain invalid trigger'));
-                } else if (definition.start > currentDate) {
+                } else if (!(scheduleTime(definition.start, -Infinity) <= currentDate.getTime())) {
                     reject(new CLASSES.CronJobError('ERR_JOB_00003', 'job definition contain invalid start date'));
-                } else if (definition.end && definition.end < currentDate) {
+                } else if (!(scheduleTime(definition.end, Infinity) >= currentDate.getTime())) {
                     reject(new CLASSES.CronJobError('ERR_JOB_00003', 'job definition contain invalid end date'));
                 } else {
                     if (!this.jobPool[definition.tenant]) {
                         this.jobPool[definition.tenant] = {};
                     }
-                    if (!this.jobPool[definition.tenant][definition.code]) {
+                    const tenantPool = this.jobPool[definition.tenant];
+                    const pending = creatingJobs.get(tenantPool);
+                    if (pending?.has(definition.code)) {
+                        resolve(pending.get(definition.code));
+                        return;
+                    }
+                    if (!tenantPool[definition.code]) {
                         if (CONFIG.get('nodeId') === definition.runOnNode || (definition.tempNode && CONFIG.get('nodeId') === definition.tempNode)) {
                             let tmpCronJob = new CLASSES.CronJob(definition, definition.trigger);
                             ownedJobs.set(tmpCronJob, Object.freeze({ tenant: definition.tenant, code: definition.code, runOnNode: definition.runOnNode }));
@@ -138,17 +160,24 @@ module.exports = {
                             tmpCronJob.init();
                             tmpCronJob.setAuthToken(authToken);
                             tmpCronJob.setJobPool(this.jobPool);
-                            this.jobPool[definition.tenant][definition.code] = tmpCronJob;
-                            this.persistRuntimeState(tmpCronJob, {
+                            const creating = pending || new Map();
+                            creatingJobs.set(tenantPool, creating);
+                            const originalCode = definition.code;
+                            const creation = this.persistRuntimeState(tmpCronJob, {
                                 state: ENUMS.CronJobState.CREATED.key
-                            }).then(success => {
-                                _self.LOG.debug('Job: ' + definition.code + ' has been successfully added in ready to run pool on tenant: ' + definition.tenant);
-                                resolve('Job: ' + definition.code + ' has been successfully added in ready to run pool on tenant: ' + definition.tenant);
+                            }).then(() => {
+                                if (this.jobPool[definition.tenant] !== tenantPool || tenantPool[originalCode])
+                                    throw new CLASSES.NodicsError('ERR_JOB_00006');
+                                tenantPool[originalCode] = tmpCronJob;
+                                const message = 'Job: ' + originalCode + ' has been successfully added in ready to run pool on tenant: ' + definition.tenant;
+                                _self.LOG.debug(message);
+                                return message;
                             }).catch(error => {
-                                delete this.jobPool[definition.tenant][definition.code];
-                                _self.LOG.error('Job: ' + definition.code + ' failed on updating state on tenant: ' + definition.tenant);
-                                reject(new CLASSES.NodicsError(error, 'Job: ' + definition.code + ' failed on updating state on tenant: ' + definition.tenant, 'ERR_JOB_00000'));
-                            });
+                                _self.LOG.error('Job: ' + originalCode + ' failed on updating state on tenant: ' + definition.tenant);
+                                throw new CLASSES.NodicsError(error, 'Job: ' + originalCode + ' creation was not acknowledged', 'ERR_JOB_00000');
+                            }).finally(() => { creating.delete(originalCode); });
+                            creating.set(originalCode, creation);
+                            resolve(creation);
                         } else {
                             _self.LOG.debug('Job: ' + definition.code + ' not set to run on this node on tenant: ' + definition.tenant);
                             reject(new CLASSES.NodicsError('ERR_JOB_00000', 'Job: ' + definition.code + ' not set to run on this node on tenant: ' + definition.tenant));
@@ -288,12 +317,13 @@ module.exports = {
         if (UTILS.isBlank(definition)) throw new CLASSES.NodicsError('ERR_JOB_00002');
         if (UTILS.isBlank(definition.tenant)) throw new CLASSES.NodicsError('ERR_JOB_00007');
         if (UTILS.isBlank(definition.trigger)) throw new CLASSES.NodicsError('ERR_JOB_00003');
-        if (new Date(definition.start) > new Date()) throw new CLASSES.NodicsError('ERR_JOB_00004');
-        if (definition.end && new Date(definition.end) < new Date()) throw new CLASSES.NodicsError('ERR_JOB_00005');
+        const now = Date.now();
+        if (!(scheduleTime(definition.start, -Infinity) <= now)) throw new CLASSES.NodicsError('ERR_JOB_00004');
+        if (!(scheduleTime(definition.end, Infinity) >= now)) throw new CLASSES.NodicsError('ERR_JOB_00005');
         if (CONFIG.get('nodeId') !== definition.runOnNode && CONFIG.get('nodeId') !== definition.tempNode)
             throw new CLASSES.NodicsError('ERR_JOB_00000', 'Job belongs to another execution node');
-        // createJob registers its wrapper synchronously. Concurrent admissions converge on
-        // the same pool identity; runOnce claims its running flag before any async work.
+        // Concurrent admissions wait for the same acknowledged wrapper. runOnce claims
+        // its running flag synchronously before dispatching any target work.
         if (!this.jobPool[definition.tenant]?.[definition.code]) await this.createJob(authToken, definition);
         const job = this.jobPool[definition.tenant][definition.code];
         if (retiringJobs.has(job)) throw new CLASSES.NodicsError('ERR_JOB_00006');

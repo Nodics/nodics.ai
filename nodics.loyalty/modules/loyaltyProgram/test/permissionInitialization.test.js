@@ -11,7 +11,13 @@
 
 "use strict";
 
-/** @module loyaltyProgram/test/permissionInitialization @description Proves default permission prerequisites through the canonical offline release planner. @layer test @owner loyaltyProgram */
+/**
+ * @module loyaltyProgram/test/permissionInitialization
+ * @description Proves default permission prerequisites through the canonical offline release planner.
+ * @layer test
+ * @owner loyaltyProgram
+ * @override Extend the loyaltyProgram test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

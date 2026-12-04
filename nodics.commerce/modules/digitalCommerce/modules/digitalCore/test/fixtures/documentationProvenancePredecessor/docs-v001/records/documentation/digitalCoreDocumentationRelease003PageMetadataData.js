@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module digitalCore/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/digitalCoreDocumentationRelease003PageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner digitalCore
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical digitalCore documentation CMS records; business setup remains independently selectable. */
 module.exports = {
   "bundleGuide0": {

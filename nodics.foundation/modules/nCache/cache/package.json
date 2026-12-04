@@ -1,7 +1,7 @@
 {
   "name": "cache",
   "index": "1.8.0",
-  "description": "Nodics applicaion module. This module hold all configuration and business logic related to cache",
+  "description": "Selects cache adapters and owns shared key handling, invalidation and diagnostics.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "cache"

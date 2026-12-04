@@ -10,9 +10,15 @@
  */
 
 'use strict';
-/** @module inventory/src/controller/defaultInventoryOperationController @description Maps bounded BackOffice Inventory operation requests into Inventory facade operations. @layer controller @owner inventory */
+/**
+ * @module inventory/src/controller/defaultInventoryOperationController
+ * @description Maps bounded BackOffice Inventory operation requests into Inventory facade operations.
+ * @layer controller
+ * @owner inventory
+ * @override A later active module can extend DefaultInventoryOperationController through the controller loader using the same artifact name.
+ */
 module.exports = {
-    /** Maps HTTP input and invokes an Inventory operation facade method. @param {string} operation Operation. @param {Object} request Request. @param {Function} callback Callback. @returns {Promise<Object>|void} Operation result. */
+    /** Maps HTTP input and invokes an Inventory operation facade method. @param {string} operation Operation. @param {Object} request Request. @param {Function} callback Callback. @returns {Promise<*>} Operation result. */
     invoke: function (operation, request, callback) {
         const http = request.httpRequest || {}, params = http.params || {};
         request.balanceCode = params.balanceCode || request.balanceCode;
@@ -22,8 +28,8 @@ module.exports = {
         request.idempotencyKey = request.idempotencyKey || (http.headers && http.headers['idempotency-key']);
         const promise = FACADE.DefaultInventoryOperationFacade[operation](request).then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
-    /** Executes a stock operation against a selected balance. @param {Object} request Request. @param {Function} callback Callback. @returns {Promise<Object>|void} Operation result. */
+    /** Executes a stock operation against a selected balance. @param {Object} request Request. @param {Function} callback Callback. @returns {Promise<*>} Operation result. */
     balanceAction: function (request, callback) { return this.invoke('balanceAction', request, callback); }
 };

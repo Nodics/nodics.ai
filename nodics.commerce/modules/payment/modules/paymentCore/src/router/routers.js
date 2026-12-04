@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module paymentCore/router/routers @description Declares the protected exact Payment evidence API. @layer router @owner paymentCore */
+/**
+ * @module paymentCore/router/routers
+ * @description Declares the protected exact Payment evidence API.
+ * @layer router
+ * @owner paymentCore
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = { paymentCore: { evidence: {
     query: {
         secured: true,

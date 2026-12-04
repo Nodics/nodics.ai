@@ -10,17 +10,10 @@
  */
 
 /**
- * @module nodics.foundation/modules/nData/nImport/import/src/event/listeners
- * @description Documents nData listeners module behavior.
+ * @module import/event/listeners
+ * @description Import admits writes through the receiver's release and generated owner paths.
  * @layer event
- * @owner nData
- * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
+ * @owner import
+ * @override Later owners may contribute named listeners within their own event admission.
  */
-module.exports = {
-    common: {
-        importExternalModels: {
-            event: 'saveModels',
-            listener: 'DefaultExternalModelsImportEventHandlerService.handleModelsImportEvent'
-        }
-    }
-};
+module.exports = {};

@@ -12,8 +12,9 @@
 /**
  * @module commerceSearchCore/search/indexes
  * @description Contributes Commerce Search rule projection index to nSearch.
- * @layer search
+ * @layer config
  * @owner commerceSearchCore
+ * @override A later active module can extend the index declarations through src/search/indexes.js. Search retains indexing and publication control.
  */
 module.exports = {
     commerceSearchCore: {

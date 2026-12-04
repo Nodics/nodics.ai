@@ -9,13 +9,21 @@
 
  */
 
+/**
+ * @module checkoutCore/test/checkoutCustomerApiContract.test
+ * @description Verifies that Checkout resolves the authenticated customer through the Profile owner.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const facade = require('../src/facade/defaultCheckoutCustomerFacade');
 
-test('Checkout customer API resolves owner from authenticated customer login id', async () => {
+test('Checkout customer API resolves the Profile owner code for the authenticated customer', async () => {
     global.CONFIG = { get: key => key === 'cart' ? require('../../cart/config/properties').cart : undefined };
     global.FACADE = { DefaultCartCustomerFacade: require('../../cart/src/facade/defaultCartCustomerFacade') };
     let placed;
@@ -41,12 +49,12 @@ test('Checkout customer API resolves owner from authenticated customer login id'
         idempotencyKey: 'order-1:place',
         requestId: 'request-1'
     });
-    assert.equal(placed.ownerId, 'storefront.customer@example.com');
+    assert.equal(placed.ownerId, 'customer-code');
     assert.equal(placed.correlationId, 'request-1');
     assert.deepEqual(placed.authData.userGroups, ['customerUserGroup']);
     assert.equal(placed.authData.groups, undefined);
     assert.deepEqual(placed.ownerRef, { module: 'profile', schema: 'customer', code: 'customer-code' });
     assert.equal(placed.authData.principalType, 'customer');
-    assert.equal(result.order.ownerId, 'storefront.customer@example.com');
+    assert.equal(result.order.ownerId, 'customer-code');
     delete global.CONFIG; delete global.FACADE; delete global.SERVICE;
 });

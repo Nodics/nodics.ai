@@ -21,9 +21,12 @@ Cron's existing `jobDetail.startNode` dispatcher invokes
 Promotion binding and its dependencies. It rechecks `assertOperational`, the
 unchanged job definition, policy and original runtime token before/after transport.
 It calls Promotion's registered `POST /internal/acquisition-report/refresh` route
-on the `COMMERCE` target through existing module transport. Deployment prefixes
-remain nRouter-owned. There is no new timer, generic orchestrator, Process engine
-or alternate projection store.
+through existing module transport. The typed `OPERATIONAL` selector resolves
+Promotion from the registry or the exact owner in the deployment graph. An
+intentional connection alias can extend the target while retaining the typed
+selector. The scheduler requires verified HTTPS with redirects disabled.
+Deployment prefixes remain nRouter-owned. This binding creates no timer or
+alternate projection store.
 
 The service-only endpoint requires `commerce.promotion.analytics`, scoped runtime
 admission for Promotion and Digital, and an explicitly selected caller assignment.
@@ -39,10 +42,16 @@ authorization and privacy protections are unchanged.
 ## Defaults And Recovery
 
 Complete definitions live in `promotion.acquisitionReporting` and its `refresh`
-child in owner `config/properties.js`. Both reporting and refresh default off;
-caller selection defaults empty. Existing defaults remain 200 source rows/page,
+child in owner `config/properties.js`. The default `enabled: null` requires
+the exact adopted `promotion/acquisitionRefresh` approval for the Operational receiver to
+refresh. Cron dispatch also needs an explicit `refresh.enabled: true` and an
+admitted scheduled job. Explicit false on either setting denies refresh.
+Explicit true on both settings permits the legacy caller list only after
+acknowledged absence of an owner record. Acquiring or revoking an approval
+leaves independent query and report privacy checks in force.
+Existing defaults remain 200 source rows/page,
 100 pages, five distinct owners, 3600 seconds and 8388608 projection bytes.
-The transport defaults to Promotion/COMMERCE, v0, 60000ms and one attempt.
+The transport defaults to the Operational Promotion owner, v0, 60000ms and one attempt.
 `refresh.validation` defines the numeric ranges for all consumed bounds,
 including the caller-list bound; services have no replacement defaults.
 Customer/runtime properties contain only intentional overrides. No source
@@ -69,7 +78,7 @@ read source history, but persistence remains revision-fenced and atomic.
 ## Adoption And Verification
 
 Operators must explicitly select/import the contribution, review the Cron record,
-enable owner policy, select the original caller assignment, obtain existing
+enable the Cron binding for scheduled runs, adopt the original caller assignment, obtain existing
 runtime/module/analytics grants and qualify generated persistence and transport.
 Source registration alone is neither activation nor permission. Administrators
 can retry the existing Cron job after a failure; report consumers retain the last

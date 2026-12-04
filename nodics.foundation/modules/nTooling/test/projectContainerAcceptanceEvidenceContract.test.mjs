@@ -14,6 +14,7 @@
  * @description Guards framework-owned browser-validation evidence emitted by container acceptance tooling.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 import assert from 'node:assert/strict';

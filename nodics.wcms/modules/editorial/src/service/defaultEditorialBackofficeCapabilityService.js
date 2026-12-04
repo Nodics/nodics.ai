@@ -9,7 +9,13 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialBackofficeCapabilityService @description Publishes Editorial authoring workbenches to the BackOffice capability registry. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialBackofficeCapabilityService
+ * @description Publishes Editorial authoring workbenches to the BackOffice capability registry.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers the Editorial capability provider. */
     init: function () { SERVICE.DefaultModuleRegistrationAgentService.registerBackofficeCapabilityProvider('editorial', this); return Promise.resolve(true); },
@@ -20,7 +26,8 @@ module.exports = {
         let definitions = SERVICE.DefaultBackofficeCapabilityDefinitionService;
         let item = (id, parentId, label, route, schemaName, order, summary, presentation, featureState) => definitions.workbench({
             id: id, parentId: parentId, label: label, route: route, moduleName: 'editorial', schemaName: schemaName, order: order,
-            permission: 'editorial.backoffice.read', summary: summary, presentation: presentation, featureState: featureState,
+            permission: 'editorial.backoffice.read', summary: summary,
+            documentationRoute: id === 'editorial-content' ? '/docs/framework/wcms-publishing-lifecycle' : undefined, presentation: presentation, featureState: featureState,
             group: { id: 'editorial-space', label: 'Editorial Space', order: 1400 }
         });
         let navigation = [

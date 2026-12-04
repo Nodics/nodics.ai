@@ -9,6 +9,7 @@
 
  */
 "use strict";
+const { isCopilotModuleTarget } = require("../../../copilotCore/src/utils/utils");
 const crypto = require("node:crypto");
 
 /**
@@ -78,9 +79,7 @@ module.exports = {
       typeof target.connectionName !== "string" ||
       target.connectionName === "default" ||
       !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(target.connectionName) ||
-      !target.targetAuthority ||
-      Object.keys(target.targetAuthority).join() !== "runtimeRole" ||
-      !/^[A-Z][A-Z0-9_]{0,63}$/.test(target.targetAuthority.runtimeRole || "")
+      !isCopilotModuleTarget(target.targetAuthority, "OPERATIONAL")
     )
       this.fail();
     return {
@@ -284,7 +283,7 @@ module.exports = {
       context,
       request,
       async (row, key) => {
-        const current = CONFIG.get("copilot");
+        const current = CONFIG.get("copilot", request.tenant);
         this.authorize(request, current, action.capability, true);
         if (JSON.stringify(this.target(current)) !== JSON.stringify(target))
           this.fail();
@@ -292,6 +291,8 @@ module.exports = {
           ...target,
           tenant: request.tenant,
           local: false,
+          secureTransport: { required: true },
+          followRedirects: false,
           maxAttempts: 1,
           timeoutMs: 10000,
           apiName:

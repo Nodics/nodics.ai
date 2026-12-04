@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module digitalCore/test/digitalCommerceNotificationContract @description Authored disabled-policy, original-intent retry and post-commit financial-isolation fixtures; not executed during source delivery. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCommerceNotificationContract
+ * @description Authored disabled-policy, original-intent retry and post-commit financial-isolation fixtures;
+ *   not executed during source delivery.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const owner = require("../src/service/defaultDigitalCommerceNotificationService");
@@ -489,7 +496,6 @@ test("qualified workspace keeps terminal delivery separate from financial outcom
             enabled: true,
             qualified: true,
             workspaceQualified: true,
-            workspace: defaults.notifications.workspace,
             events: { PURCHASED: [{ channel: "EMAIL" }] },
           },
         };

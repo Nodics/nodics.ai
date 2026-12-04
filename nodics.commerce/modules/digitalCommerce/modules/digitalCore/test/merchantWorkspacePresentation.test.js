@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/merchantWorkspacePresentation @description Isolated presentation selection, not provider or runtime qualification. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/merchantWorkspacePresentation
+ * @description Isolated presentation selection, not provider or runtime qualification.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const merchant = require("../src/service/defaultDigitalCommerceMerchantService");
@@ -21,13 +27,16 @@ test("workspace selects owner copy from admitted ITEM evidence and never from ca
   const previous = { CONFIG: global.CONFIG, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
   t.after(() => Object.assign(global, previous));
   const digital = structuredClone(defaults);
+  assert.equal(digital.merchantRedemption.presentation, undefined);
+  digital.merchantRedemption.presentation = {};
   const benefits = { enabled: true, qualified: false, itemEvidenceMode: "SIMULATION", itemEvidenceService: "ItemOwner" };
   let admitted = true;
   global.CONFIG = { get: key => key === "digitalCore" ? digital : key === "promotion" ? { merchantBenefits: benefits } : undefined };
   global.SERVICE = { ItemOwner: { evaluate: () => assert.fail("Presentation cannot evaluate fulfillment") },
     DefaultPromotionItemBenefitService: { simulationSelected: () => admitted } };
   global.CLASSES = { NodicsError: class extends Error {} };
-  const owner = { ...merchant, staff: async request => request };
+  const owner = { ...merchant, staff: async request => request,
+    redemptionDecision: async () => ({ storeRequired: false }) };
   const workspace = await owner.workspace({});
   assert.equal(workspace.pricedSourceLabel, "ITEM simulation reference");
   assert.equal(workspace.pricedSourceRequired, true);

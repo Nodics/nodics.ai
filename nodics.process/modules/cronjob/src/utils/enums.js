@@ -12,7 +12,7 @@
 /**
  * @module cronjob/utils/enums
  * @description Cronjob enum definitions for lifecycle state, trigger status, and scheduling behavior.
- * @layer utility
+ * @layer config
  * @owner cronjob
  * @override Project modules may add later enum fragments only when cronjob state handling supports them.
  */

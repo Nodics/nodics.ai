@@ -12,10 +12,12 @@
 
 const crypto = require('node:crypto');
 
+const ownerDefaults = require('../../config/properties').copilot.policy;
+
 /** @module copilotPolicy/src/service/defaultCopilotPolicyService @description Produces immutable, provider-neutral, fail-closed security decisions for Copilot channels, knowledge, capabilities, confirmations, and execution. @layer service @owner copilotPolicy @override Projects may tighten policy but must not weaken public, tenant, permission, or execution invariants. */
 module.exports = {
     /** Returns whether the trusted permission projection grants one permission. */
-    hasPermission: function (context, permission) { const values = context && context.permissions || []; return values.includes('*') || values.includes(permission); },
+    hasPermission: function (context, permission) { const values = context?.permissions; return typeof permission === 'string' && Boolean(permission) && Array.isArray(values) && (values.includes('*') || values.includes(permission)); },
     /** Produces a deterministic digest binding confirmation to the exact mutation payload. */
     planDigest: function (plan) {
         const value = { id: plan.id, schema: plan.schema, records: plan.records, relatedRecords: plan.relatedRecords || null, executionTarget: plan.executionTarget || null, preview: plan.preview };
@@ -30,9 +32,9 @@ module.exports = {
     /** Normalizes one trusted caller context. @param {Object} input Trusted identity projection. @param {Object} configuration Effective policy configuration. @returns {Object} Immutable security context. */
     normalizeSecurityContext: function (input, configuration) {
         const source = input || {};
-        const allowedChannels = (configuration || {}).channels || ['PUBLIC', 'CUSTOMER', 'EMPLOYEE', 'SYSTEM'];
+        const allowedChannels = configuration && Object.hasOwn(configuration, 'channels') ? configuration.channels : ownerDefaults.channels;
         const channel = String(source.channel || '').trim().toUpperCase();
-        if (!['PUBLIC', 'CUSTOMER', 'EMPLOYEE', 'SYSTEM'].includes(channel) || !allowedChannels.includes(channel)) throw new Error('COPILOT_SECURITY_CONTEXT_INVALID');
+        if (!Array.isArray(allowedChannels) || allowedChannels.some(value => !ownerDefaults.channels.includes(value)) || !allowedChannels.includes(channel)) throw new Error('COPILOT_SECURITY_CONTEXT_INVALID');
         const actor = source.actor === undefined || source.actor === null ? null : String(source.actor).trim();
         const tenant = source.tenant === undefined || source.tenant === null ? null : String(source.tenant).trim();
         const customer = source.customer === undefined || source.customer === null ? null : String(source.customer).trim();
@@ -48,9 +50,9 @@ module.exports = {
             customer: customer,
             customerProject: source.customerProject ? String(source.customerProject) : null,
             environment: source.environment ? String(source.environment) : null,
-            permissions: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.permissions) ? source.permissions.map(String) : [])).sort(),
-            roles: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.roles) ? source.roles.map(String) : [])).sort(),
-            groups: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.groups) ? source.groups.map(String) : [])).sort(),
+            permissions: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.permissions) ? source.permissions.filter(value => typeof value === 'string') : [])).sort(),
+            roles: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.roles) ? source.roles.filter(value => typeof value === 'string') : [])).sort(),
+            groups: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.groups) ? source.groups.filter(value => typeof value === 'string') : [])).sort(),
             correlationId: source.correlationId ? String(source.correlationId) : null
         });
     },
@@ -72,6 +74,16 @@ module.exports = {
         if (Array.isArray(source.requiredGroups) && source.requiredGroups.some(group => !context.groups.includes(group))) return this.decision(false, 'GROUP_FORBIDDEN');
         return this.decision(true, 'RESTRICTIONS_SATISFIED');
     },
+    /** Requires the owner's classified-source permission and any additional permission selected by the deployment. */
+    hasSourcePermission: function (context, name, configuration) {
+        if (!context.permissions.includes(ownerDefaults.permissions[name])) return false;
+        if (!configuration || !Object.hasOwn(configuration, 'permissions')) return true;
+        const permissions = configuration.permissions;
+        if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) return false;
+        if (!Object.hasOwn(permissions, name)) return true;
+        const additional = permissions[name];
+        return typeof additional === 'string' && additional.length > 0 && context.permissions.includes(additional);
+    },
     /** Decides whether one classified source may be retrieved. @param {Object} source Source descriptor. @param {Object} context Security context. @param {Object} configuration Effective policy configuration. @returns {Object} Immutable decision. */
     decideSourceAccess: function (source, context, configuration) {
         if (!source || !source.classification || !context || !context.channel) return this.decision(false, 'SECURITY_METADATA_MISSING');
@@ -84,10 +96,9 @@ module.exports = {
             return publicRestrictions.allowed ? this.decision(true, 'PUBLIC_SOURCE_ALLOWED') : publicRestrictions;
         }
         if (context.channel === 'CUSTOMER' && !['PUBLIC', 'CUSTOMER'].includes(classification)) return this.decision(false, 'CUSTOMER_SOURCE_FORBIDDEN');
-        const permissionNames = (configuration || {}).permissions || {};
-        if (classification === 'CUSTOMER' && context.channel === 'EMPLOYEE' && !context.permissions.includes(permissionNames.customerKnowledge || 'copilot.knowledge.customer.read')) return this.decision(false, 'CUSTOMER_KNOWLEDGE_PERMISSION_REQUIRED');
-        if (classification === 'INTERNAL' && !context.permissions.includes(permissionNames.internalKnowledge || 'copilot.knowledge.internal.read') && context.channel !== 'SYSTEM') return this.decision(false, 'INTERNAL_KNOWLEDGE_PERMISSION_REQUIRED');
-        if (classification === 'RESTRICTED' && !context.permissions.includes(permissionNames.restrictedKnowledge || 'copilot.knowledge.restricted.read') && context.channel !== 'SYSTEM') return this.decision(false, 'RESTRICTED_KNOWLEDGE_PERMISSION_REQUIRED');
+        if (classification === 'CUSTOMER' && context.channel === 'EMPLOYEE' && !this.hasSourcePermission(context, 'customerKnowledge', configuration)) return this.decision(false, 'CUSTOMER_KNOWLEDGE_PERMISSION_REQUIRED');
+        if (classification === 'INTERNAL' && !this.hasSourcePermission(context, 'internalKnowledge', configuration) && context.channel !== 'SYSTEM') return this.decision(false, 'INTERNAL_KNOWLEDGE_PERMISSION_REQUIRED');
+        if (classification === 'RESTRICTED' && !this.hasSourcePermission(context, 'restrictedKnowledge', configuration) && context.channel !== 'SYSTEM') return this.decision(false, 'RESTRICTED_KNOWLEDGE_PERMISSION_REQUIRED');
         const restrictions = this.assessRestrictions(source, context);
         return restrictions.allowed ? this.decision(true, 'SOURCE_ALLOWED', { classification: classification }) : restrictions;
     },
@@ -121,7 +132,13 @@ module.exports = {
     /** Creates a confirmation challenge. @param {Object} plan Prepared plan. @param {Object} context Actor context. @returns {Object} Challenge. */
     createConfirmation: function (plan, context) {
         if (!this.hasPermission(context, 'copilot.mutation.prepare')) throw new Error('COPILOT_MUTATION_PREPARE_FORBIDDEN');
-        return { contractVersion: 2, planId: plan.id, planDigest: this.planDigest(plan), tenant: context.tenant, enterprise: context.enterprise || null, actor: context.actor, preview: plan.preview, expiresAt: Date.now() + 300000, confirmed: false };
+        const registry = typeof CONFIG === 'undefined' ? undefined : CONFIG;
+        const current = registry?.get?.('copilot', context.tenant);
+        if (typeof registry?.getProperties === 'function' && !current?.policy) throw new Error('COPILOT_MUTATION_CONFIRMATION_EXPIRY_INVALID');
+        const policy = current?.policy;
+        const ttl = policy && Object.hasOwn(policy, 'confirmationTtlMs') ? policy.confirmationTtlMs : ownerDefaults.confirmationTtlMs;
+        if (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > ownerDefaults.confirmationTtlMs) throw new Error('COPILOT_MUTATION_CONFIRMATION_EXPIRY_INVALID');
+        return { contractVersion: 2, planId: plan.id, planDigest: this.planDigest(plan), tenant: context.tenant, enterprise: context.enterprise || null, actor: context.actor, preview: plan.preview, expiresAt: Date.now() + ttl, confirmed: false };
     },
     /** Validates execution confirmation. @param {Object} confirmation Challenge. @param {Object} context Actor context. @returns {boolean} True when executable. */
     authorizeExecution: function (confirmation, context, plan) {

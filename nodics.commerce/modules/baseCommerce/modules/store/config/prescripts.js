@@ -9,5 +9,11 @@
 
  */
 
-/** @module store/config/prescripts @layer config @owner store */
+/**
+ * @module store/config/prescripts
+ * @description Reserves the extension point for store pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner store
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

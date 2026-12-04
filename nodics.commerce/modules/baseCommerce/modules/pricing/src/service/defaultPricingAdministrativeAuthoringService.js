@@ -12,6 +12,7 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const crypto = require("node:crypto");
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 const admissions = new WeakMap();
 /** @module pricing/service/defaultPricingAdministrativeAuthoringService
@@ -34,11 +35,17 @@ module.exports = {
     return value;
   },
   /** Reads owner defaults; missing configuration never invents authority. */
-  policy: function () { return CONFIG.get("pricing")?.administrativeAuthoring; },
+  policy: function (tenant) { return CONFIG.get("pricing", tenant)?.administrativeAuthoring; },
   /** Qualifies the existing CURRENT version-aware generated services, without enabling storage. */
   storage: function (tenant) {
-    const publication = CONFIG.get("pricing")?.publication;
-    if (CONFIG.get("pricing")?.enabled !== true || publication?.runtimeRole !== "STAGED" || publication.sourceVersioningQualified !== true) this.fail("STORAGE");
+    const publication = CONFIG.get("pricing", tenant)?.publication;
+    if (CONFIG.get("pricing", tenant)?.enabled !== true || publication?.runtimeRole !== "STAGED") this.fail("STORAGE");
+    if (publication.sourceVersioningQualified !== true) {
+      try {
+        if (publication.sourceVersioningQualified !== null) this.fail("STORAGE");
+        SERVICE.DefaultPricingPublicationService.requireSource(tenant);
+      } catch (_) { this.fail("STORAGE"); }
+    }
     const models = NODICS.getModels("pricing", tenant), ports = {};
     for (const [schema, name] of [["priceBook", "PriceBook"], ["priceRow", "PriceRow"]]) {
       const model = models?.[name + "Model"], service = SERVICE["Default" + name + "Service"];
@@ -71,8 +78,8 @@ module.exports = {
         k.toLowerCase() === "x-enterprise-code" && v !== auth.entCode || k.toLowerCase() === "x-tenant-code" && v !== auth.tenant)) ||
       [r.payload, r.body, r.httpRequest?.body].some(x => x !== undefined && !isDeepStrictEqual(x, input)) ||
       [r.query, r.httpRequest?.query].some(x => x && Object.keys(x).length) ||
-      !isDeepStrictEqual(this.policy(), policy) || !isDeepStrictEqual(CONFIG.get("runtimeRole"), c.role) ||
-      !isDeepStrictEqual(CONFIG.get("pricing")?.publication, c.publication)) this.fail("SCOPE");
+      !isDeepStrictEqual(this.policy(auth.tenant), policy) || !isDeepStrictEqual(CONFIG.get("runtimeRole"), c.role) ||
+      !isDeepStrictEqual(CONFIG.get("pricing", auth.tenant)?.publication, c.publication)) this.fail("SCOPE");
     const ports = this.storage(auth.tenant);
     for (const schema of Object.keys(ports)) {
       if (Object.entries(ports[schema]).some(([key, value]) => c.ports[schema][key] !== value) ||
@@ -83,11 +90,11 @@ module.exports = {
   /** Unwraps affirmative Profile envelopes only. */
   unwrap: function (value) {
     for (let i = 0; i < 8; i++) {
-      if (!value || typeof value !== "object" || value.error || value.success === false || value.acknowledged === false ||
+      if (!value || typeof value !== "object" || value.error || value.failed === true || value.success === false || value.acknowledged === false ||
         value.code !== undefined && !/^SUC_/.test(value.code) ||
         value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length)) this.fail("SCOPE");
-      if (value.data === undefined && value.result === undefined) return value;
-      if (value.data !== undefined && value.result !== undefined) this.fail("SCOPE");
+      if (!Object.hasOwn(value, "data") && !Object.hasOwn(value, "result")) return value;
+      if (Object.hasOwn(value, "data") && Object.hasOwn(value, "result")) this.fail("SCOPE");
       value = value.data ?? value.result;
     }
     this.fail("SCOPE");
@@ -95,8 +102,11 @@ module.exports = {
   /** Uses the original bearer and signed enterprise for fresh Profile evidence and participant resolution. */
   profile: async function (token, path, body) {
     const c = this.admitted(token);
-    const result = await SERVICE.DefaultModuleService.invokeModule({ local: false, ...c.policy.identityTarget,
+    const result = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: c.policy.identityTarget.moduleName,
+      connectionName: c.policy.identityTarget.connectionName, targetAuthority: c.policy.identityTarget.targetAuthority,
+      apiVersion: c.policy.identityTarget.apiVersion,
       apiName: path, methodName: "POST", requestBody: body, tenant: c.auth.tenant, request: { tenant: c.auth.tenant },
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: c.authorization, "X-Enterprise-Code": c.auth.entCode }, timeoutMs: c.policy.timeoutMs, maxAttempts: 1 });
     this.admitted(token);
     return this.unwrap(result);
@@ -122,29 +132,24 @@ module.exports = {
     return { tenant: c.auth.tenant, authData,
       options: { recursive: false, skipItemCache: true } };
   },
-  /** Rejects ambiguous or failed generated outcomes. */
-  outcome: function (response, code) {
-    if (!response || response.code !== code || response.error || response.success === false || response.acknowledged === false ||
-      response.errors != null && (!Array.isArray(response.errors) || response.errors.length) || !Object.hasOwn(response, "result")) this.fail("CONFLICT");
-    return response.result;
-  },
   /** Reads a single exact enterprise identity through the existing managed CURRENT service. */
   load: async function (token, schema, code) {
     const c = this.admitted(token);
     if (!["priceBook", "priceRow"].includes(schema)) this.fail("SCOPE");
     this.code(code);
     const result = await c.ports[schema].service.get({ ...this.local(token),
-      query: { tenant: c.auth.tenant, enterpriseCode: c.input.targetEnterpriseCode, code }, searchOptions: { limit: 2, pageSize: 2 } });
+      query: { tenant: c.auth.tenant, enterpriseCode: c.input.targetEnterpriseCode, code }, searchOptions: { pageNumber: 1, limit: 2, pageSize: 2 } });
     this.admitted(token);
-    const rows = this.outcome(result, "SUC_FIND_00000");
-    if (!Array.isArray(rows) || rows.length > 1 || result.count !== rows.length) this.fail("CONFLICT");
+    if (!isCompleteGeneratedFind(result, 1) || result.count !== result.result.length)
+      this.fail("CONFLICT");
+    const rows = result.result;
     if (rows.length) this.assertRow(token, rows[0], code);
     return rows[0];
   },
   /** Independently checks the returned persistence scope and managed versions. */
   assertRow: function (token, row, code) {
     const c = this.admitted(token);
-    if (!row || row.error || row.success === false || row.acknowledged === false ||
+    if (!row || row.error || row.failed === true || row.success === false || row.acknowledged === false ||
       row.errors != null && (!Array.isArray(row.errors) || row.errors.length) ||
       row.code !== code || row.tenant !== c.auth.tenant || row.enterpriseCode !== c.input.targetEnterpriseCode ||
       !Number.isSafeInteger(row.versionId) || row.versionId < 0 || !Number.isSafeInteger(row.revision) || row.revision < 0) this.fail("CONFLICT");
@@ -178,12 +183,20 @@ module.exports = {
     if (await this.load(token, "priceRow", model.code)) this.fail("CONFLICT");
     await this.revalidate(token);
     if (!isDeepStrictEqual(await this.load(token, "priceBook", model.priceBookCode), book)) this.fail("CONFLICT");
+    if (c.publication.sourceVersioningQualified === null) {
+      const publication = SERVICE.DefaultPricingPublicationService;
+      await SERVICE.DefaultPublicationSourceReadinessService.captureAdmission(
+        "pricing", c.auth.tenant, Object.keys(c.ports), () => publication.publicationSettings(c.auth.tenant), () => {
+          this.admitted(token);
+          publication.requireSource(c.auth.tenant);
+        }).catch(() => this.fail("STORAGE"));
+    }
     const expected = { ...model, tenant: c.auth.tenant, enterpriseCode: c.input.targetEnterpriseCode,
       versionId: 0, revision: 0, createdBy: c.auth.loginId, updatedBy: c.auth.loginId };
     const response = await c.ports.priceRow.service.save({ ...this.local(token),
       query: { tenant: c.auth.tenant, enterpriseCode: c.input.targetEnterpriseCode, code: model.code }, model: structuredClone(expected) });
     this.admitted(token);
-    const acknowledged = this.outcome(response, "SUC_SAVE_00000");
+    const acknowledged = confirmedGeneratedInsertRow(response);
     this.assertRow(token, acknowledged, model.code);
     if (Object.entries(expected).some(([key, value]) => acknowledged[key] !== value)) this.fail("CONFLICT");
     const saved = await this.load(token, "priceRow", model.code);
@@ -193,9 +206,11 @@ module.exports = {
   /** Owns the short-lived admission; copied contexts cannot obtain canonical persistence. */
   execute: async function (request, operation) {
     if (!["create", "read", "publication"].includes(operation)) this.fail("INPUT");
-    const policy = structuredClone(this.policy());
+    const policy = structuredClone(this.policy(request.tenant));
     if (!policy || ![policy.readPermission, policy.writePermission].every(p => typeof p === "string" && p) ||
-      policy.identityTarget?.moduleName !== "profile" || !policy.identityTarget.connectionName ||
+      policy.identityTarget?.moduleName !== "profile" ||
+      (Object.hasOwn(policy.identityTarget, "connectionName") && (typeof policy.identityTarget.connectionName !== "string" ||
+        !policy.identityTarget.connectionName.trim() || ["default", "options"].includes(policy.identityTarget.connectionName))) ||
       (policy.identityTarget.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.identityTarget.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !/^v\d+$/.test(policy.identityTarget.apiVersion) ||
       !Number.isSafeInteger(policy.timeoutMs) || policy.timeoutMs < 1 || policy.timeoutMs > 60000 ||
       !Number.isSafeInteger(policy.maximumDecimalLength) || policy.maximumDecimalLength < 1 || policy.maximumDecimalLength > 1024 ||
@@ -223,7 +238,7 @@ module.exports = {
     admissions.set(token, { request, operation, input, auth, policy, ports,
       permission: policy[operation === "publication" ? "publishPermission" : operation === "create" ? "writePermission" : "readPermission"],
       authorization: request.authorization, headers: structuredClone([request.headers, request.header, request.httpRequest?.headers].map(h => h || {})),
-      role: structuredClone(CONFIG.get("runtimeRole")), publication: structuredClone(CONFIG.get("pricing")?.publication),
+      role: structuredClone(CONFIG.get("runtimeRole")), publication: structuredClone(CONFIG.get("pricing", request.tenant)?.publication),
       schemas: Object.fromEntries(Object.entries(ports).map(([key, port]) => [key, structuredClone(port.model.rawSchema)])) });
     try {
       await this.revalidate(token);

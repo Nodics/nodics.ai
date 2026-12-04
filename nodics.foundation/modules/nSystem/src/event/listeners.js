@@ -13,19 +13,11 @@
  * @module nodics.foundation/modules/nSystem/src/event/listeners
  * @description Documents nSystem listeners module behavior.
  * @layer event
- * @owner nSystem
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
     common: {
-        configurationChangeListener: {
-            event: 'configurationSave',
-            listener: 'DefaultConfigurationChangeListenerService.handleConfigurationChangeEvent'
-        },
-        configurationUpdateListener: {
-            event: 'configurationUpdated',
-            listener: 'DefaultConfigurationChangeListenerService.handleConfigurationChangeEvent'
-        },
         runtimeConfigurationChangedListener: {
             event: 'runtimeConfigurationChanged',
             listener: 'DefaultConfigurationChangeListenerService.handleRuntimeConfigurationChangedEvent'

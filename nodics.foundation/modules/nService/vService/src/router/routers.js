@@ -13,7 +13,7 @@
  * @module service/vService/router/VersionedServiceRouter
  * @description Versioned service route definition extension slot.
  * @layer router
- * @owner nService
+ * @owner vService
  * @override Project modules may expose versioned service APIs here.
  */
 module.exports = {

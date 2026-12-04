@@ -22,7 +22,7 @@ const rejectedAcquisitionCleanup = new Map();
  * them in the runtime registry, detects initialization requirements, retrieves
  * runtime schemas, and closes active connections.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this service to customize tenant
  * connection strategy, database bootstrap, runtime schema retrieval, or channel
  * handling while preserving module/tenant scoped connection registration.
@@ -97,10 +97,17 @@ module.exports = {
         return true;
     },
 
+    /** Retains only cleanup for a client that could not be acquired by its owner. */
+    retainRejectedAcquisition: function (identity, close) {
+        if (!rejectedAcquisitionCleanup.has(identity)) rejectedAcquisitionCleanup.set(identity, { close });
+    },
+
     /** Attempts every rejected acquisition close; failures remain available for shutdown retry. */
-    closeRejectedAcquisitions: async function () {
-        const results = await Promise.allSettled([...rejectedAcquisitionCleanup].map(async ([identity, entry]) => {
-            if (!entry.closing) entry.closing = Promise.resolve().then(() => entry.provider.closeConnection(entry.database));
+    closeRejectedAcquisitions: async function (identities = [...rejectedAcquisitionCleanup.keys()]) {
+        const results = await Promise.allSettled(identities.map(async identity => {
+            const entry = rejectedAcquisitionCleanup.get(identity);
+            if (!entry) return;
+            if (!entry.closing) entry.closing = Promise.resolve().then(() => entry.close());
             try {
                 await entry.closing;
                 rejectedAcquisitionCleanup.delete(identity);
@@ -109,6 +116,73 @@ module.exports = {
         const failure = results.find(result => result.status === 'rejected');
         if (failure) throw failure.reason;
         return true;
+    },
+
+    /** Acquires one admitted provider channel without publishing it to the runtime registry. */
+    acquireDatabaseHandle: async function (moduleName, options, channel, provider) {
+        const database = new CLASSES.Database();
+        database.setName(moduleName);
+        database.setURI(channel.URI);
+        database.setOptions(options);
+        database.setConnectionOptions(channel.options);
+        const result = await provider.createConnection(channel);
+        database.setClient(result.client);
+        try {
+            database.setConnection(result.connection);
+            database.setCollections(result.collections);
+            database.setCapabilities(result.capabilities);
+            return database;
+        } catch (error) {
+            try { await this.closeUnregisteredDatabaseHandles(provider, { master: database }); }
+            catch (_) { this.LOG.error('Unregistered database connection cleanup failed'); }
+            throw error;
+        }
+    },
+
+    /** Releases temporary handles unless an exact retained runtime scope already owns the same client. */
+    closeUnregisteredDatabaseHandles: async function (provider, handles) {
+        const registry = SERVICE.DefaultDatabaseConfigurationService;
+        const retained = new Set();
+        for (const scope of registry.getRetainedDatabaseScopesForCleanup()) {
+            const value = registry.getRetainedTenantDatabaseForCleanup(scope.moduleName, scope.tenant);
+            for (const database of [value?.master, value?.test]) {
+                if (database) retained.add(database.getClient?.() || database);
+            }
+        }
+        const identities = new Set();
+        for (const database of [handles.master, handles.test]) {
+            if (!database) continue;
+            const identity = database.getClient?.() || database;
+            if (retained.has(identity)) continue;
+            this.retainRejectedAcquisition(identity, () => provider.closeConnection(database));
+            identities.add(identity);
+        }
+        await this.closeRejectedAcquisitions([...identities]);
+    },
+
+    /** Reads tool/build schemas through an admitted borrowed default or an owned temporary master. */
+    readRuntimeSchemasForBuild: async function () {
+        const tenant = CONFIG.get('defaultTenant') || 'default';
+        const registry = SERVICE.DefaultDatabaseConfigurationService;
+        const borrowed = registry.getTenantDatabase('default', tenant);
+        if (borrowed?.master) return this.getRuntimeSchema(borrowed.master);
+        const configuration = registry.getDatabaseConfiguration('default', tenant);
+        const provider = SERVICE[configuration.options.connectionHandler];
+        if (typeof provider?.createConnection !== 'function' || typeof provider?.closeConnection !== 'function' ||
+                typeof provider?.getRuntimeSchema !== 'function') {
+            throw new CLASSES.NodicsError('ERR_DBS_00000', 'Runtime schema connection provider unavailable');
+        }
+        const master = await this.acquireDatabaseHandle('default', configuration.options, configuration.master, provider);
+        let readFailed = false;
+        try { return await this.getRuntimeSchema(master); }
+        catch (error) { readFailed = true; throw error; }
+        finally {
+            try { await this.closeUnregisteredDatabaseHandles(provider, { master }); }
+            catch (error) {
+                if (!readFailed) throw error;
+                this.LOG.error('Temporary runtime schema connection cleanup failed');
+            }
+        }
     },
 
     /**
@@ -158,21 +232,17 @@ module.exports = {
                     const allModules = groups.map(async group => {
                         for (const moduleName of group.modules) await _self.createDatabase(moduleName, tntCode);
                     });
-                    if (allModules.length > 0) {
-                        Promise.all(allModules).then(success => {
-                            resolve(true);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    } else {
-                        resolve(true);
-                    }
+                    Promise.allSettled(allModules).then(results => {
+                        const failure = results.find(result => result.status === 'rejected');
+                        if (failure) reject(failure.reason);
+                        else resolve(true);
+                    });
                 }).catch(error => {
                     reject(error);
                 });
             } catch (error) {
                 if (['ERR_DATABASE_TENANT_NAMESPACE', 'ERR_DATABASE_TENANT_BINDING'].includes(error.code)) return reject(error);
-                reject(new CLASSES.NodicsError(error, 'MongoDB default connection error', 'ERR_DBS_00000'));
+                reject(new CLASSES.NodicsError(error, 'Default database connection error', 'ERR_DBS_00000'));
             }
         });
     },
@@ -192,8 +262,8 @@ module.exports = {
             try {
                 let dbConfig = SERVICE.DefaultDatabaseConfigurationService.getDatabaseConfiguration(moduleName, tntCode);
                 if (dbConfig && !UTILS.isBlank(dbConfig.options) && dbConfig.options.connectionHandler) {
-                    let testConfig = CONFIG.get('test');
-                    const testEnabled = !!(testConfig && testConfig.enabled && testConfig.uTest && testConfig.uTest.enabled);
+                    const testConfig = CONFIG.get('test');
+                    const testEnabled = testConfig?.enabled === true && testConfig.uTest?.enabled === true;
                     const configuration = _.cloneDeep(dbConfig);
                     const registry = SERVICE.DefaultDatabaseConfigurationService;
                     if (registry.getRetainedTenantDatabaseForCleanup?.(moduleName, tntCode)) {
@@ -220,23 +290,7 @@ module.exports = {
                         try {
                             registry.addTenantDatabase(moduleName, tntCode, handles, { tenant: tntCode, testEnabled, configuration });
                         } catch (error) {
-                            // A first acquisition may already be retained for cleanup. A losing
-                            // replacement must close only its own clients, never shared/retained ones.
-                            const retained = new Set();
-                            for (const scope of registry.getRetainedDatabaseScopesForCleanup()) {
-                                const value = registry.getRetainedTenantDatabaseForCleanup(scope.moduleName, scope.tenant);
-                                for (const database of [value?.master, value?.test]) {
-                                    if (database) retained.add(database.getClient?.() || database);
-                                }
-                            }
-                            for (const database of [handles.master, handles.test]) {
-                                if (!database) continue;
-                                const identity = database.getClient?.() || database;
-                                if (!retained.has(identity)) rejectedAcquisitionCleanup.set(identity, {
-                                    database, provider
-                                });
-                            }
-                            try { await _self.closeRejectedAcquisitions(); }
+                            try { await _self.closeUnregisteredDatabaseHandles(provider, handles); }
                             catch (cleanupError) {
                                 throw new AggregateError([error, cleanupError], 'Database registration rejected and acquisition cleanup failed');
                             }
@@ -246,45 +300,33 @@ module.exports = {
                             tenant: tntCode, testEnabled, configuration
                         });
                     };
-                    let masterDatabase = new CLASSES.Database();
                     let testDatabase = null;
-                    masterDatabase.setName(moduleName);
-                    masterDatabase.setURI(dbConfig.master.URI);
-                    masterDatabase.setOptions(dbConfig.options);
-                    masterDatabase.setConnectionOptions(dbConfig.master.options);
                     if (SERVICE[dbConfig.options.connectionHandler] &&
                         SERVICE[dbConfig.options.connectionHandler].createConnection && typeof SERVICE[dbConfig.options.connectionHandler].createConnection === 'function') {
                         _self.LOG.info('Connecting database for tenant: ' + tntCode);
-                        SERVICE[dbConfig.options.connectionHandler].createConnection(dbConfig.master).then(async success => {
-                            masterDatabase.setConnection(success.connection);
-                            masterDatabase.setCollections(success.collections);
-                            masterDatabase.setClient(success.client);
-                            masterDatabase.setCapabilities(success.capabilities);
-                            if (testConfig && testConfig.enabled && testConfig.uTest && testConfig.uTest.enabled) {
-                                testDatabase = new CLASSES.Database();
+                        _self.acquireDatabaseHandle(moduleName, dbConfig.options, dbConfig.master, provider).then(async masterDatabase => {
+                            if (testEnabled) {
                                 if (dbConfig.test) {
-                                    testDatabase.setName(moduleName);
-                                    testDatabase.setURI(dbConfig.test.URI);
-                                    testDatabase.setOptions(dbConfig.options);
-                                    masterDatabase.setConnectionOptions(dbConfig.test.options);
-                                    SERVICE[dbConfig.options.connectionHandler].createConnection(dbConfig.test).then(async success => {
-                                        testDatabase.setConnection(success.connection);
-                                        testDatabase.setCollections(success.collections);
-                                        testDatabase.setClient(success.client);
-                                        testDatabase.setCapabilities(success.capabilities);
-                                        await register({
-                                            master: masterDatabase,
-                                            test: testDatabase
-                                        });
-                                        resolve();
-                                    }).catch(error => {
-                                        reject('Could not connect test database : ' + error);
-                                    });
+                                    try {
+                                        testDatabase = await _self.acquireDatabaseHandle(moduleName, dbConfig.options, dbConfig.test, provider);
+                                    } catch (error) {
+                                        try { await _self.closeUnregisteredDatabaseHandles(provider, { master: masterDatabase }); }
+                                        catch (_) { _self.LOG.error('Unregistered database connection cleanup failed'); }
+                                        throw error;
+                                    }
+                                    await register({ master: masterDatabase, test: testDatabase });
+                                    resolve();
                                 } else {
-                                    let testDB = SERVICE.DefaultDatabaseConfigurationService.getTenantDatabase('default', tntCode).test;
-                                    if (!testDB) {
-                                        _self.LOG.error('Default test database configuration not found. Please velidate database configuration');
-                                        process.exit(CONFIG.get('errorExitCode'));
+                                    let testDB;
+                                    try {
+                                        testDB = registry.getTenantDatabase('default', tntCode)?.test;
+                                        if (!testDB) {
+                                            throw new CLASSES.NodicsError('ERR_DBS_00000', 'Default test database connection is unavailable');
+                                        }
+                                    } catch (error) {
+                                        try { await _self.closeUnregisteredDatabaseHandles(provider, { master: masterDatabase }); }
+                                        catch (_) { _self.LOG.error('Unregistered database connection cleanup failed'); }
+                                        throw error;
                                     }
                                     await register({
                                         master: masterDatabase,
@@ -310,7 +352,7 @@ module.exports = {
                 }
             } catch (error) {
                 if (['ERR_DATABASE_TENANT_NAMESPACE', 'ERR_DATABASE_TENANT_BINDING'].includes(error.code)) return reject(error);
-                reject(new CLASSES.NodicsError(error, 'MongoDB default connection error', 'ERR_DBS_00000'));
+                reject(new CLASSES.NodicsError(error, 'Default database connection error', 'ERR_DBS_00000'));
             }
         });
     },
@@ -359,12 +401,11 @@ module.exports = {
      * @returns {Promise<Object>} Runtime schema map grouped by module and schema code.
      * @throws {CLASSES.NodicsError} When the default database or handler is unavailable.
      */
-    getRuntimeSchema: function () {
+    getRuntimeSchema: function (acquiredMaster) {
         return new Promise((resolve, reject) => {
-            let defaultTenant = CONFIG.get('defaultTenant') || 'default';
-            let dbConnection = SERVICE.DefaultDatabaseConfigurationService.getTenantDatabase('default', defaultTenant);
-            if (dbConnection) {
-                let masterDatabase = dbConnection.master;
+            const defaultTenant = CONFIG.get('defaultTenant') || 'default';
+            const masterDatabase = acquiredMaster || SERVICE.DefaultDatabaseConfigurationService.getTenantDatabase('default', defaultTenant)?.master;
+            if (masterDatabase) {
                 if (SERVICE[masterDatabase.getOptions().connectionHandler] &&
                     SERVICE[masterDatabase.getOptions().connectionHandler].getRuntimeSchema &&
                     typeof SERVICE[masterDatabase.getOptions().connectionHandler].getRuntimeSchema === 'function') {
@@ -373,6 +414,7 @@ module.exports = {
                         let runtimeSchema = {};
                         if (schemas && schemas.length > 0) {
                             schemas.forEach(schema => {
+                                if (schema.active === false) return;
                                 if (!runtimeSchema[schema.moduleName]) runtimeSchema[schema.moduleName] = {};
                                 if (runtimeSchema[schema.moduleName][schema.code]) {
                                     runtimeSchema[schema.moduleName][schema.code] = _.merge(runtimeSchema[schema.moduleName][schema.code], schema);

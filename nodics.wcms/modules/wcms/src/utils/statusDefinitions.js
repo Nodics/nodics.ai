@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.wcms/modules/wcms/src/utils/statusDefinitions.js
- * @description Provides shared wcms status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for wcms status definitions. This file contributes no entries.
+ * @layer config
  * @owner wcms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

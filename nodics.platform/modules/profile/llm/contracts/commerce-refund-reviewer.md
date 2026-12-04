@@ -5,8 +5,7 @@ permission group; Profile owns catalogue and assignment mechanics.
 Order, Fulfillment, Inventory and Payment retain all operational
 and financial authority. Role availability is not an approval or owner qualification.
 
-Explicitly select `order:accessGroups`, Init version `0.0.1`,
-through nImport on Platform. Its `ensureReferenceAll` header inserts missing
+Explicitly select `order:accessGroups` through nImport on Platform. Check the owner manifest’s selected Init version and checksum in preflight. Its `ensureReferenceAll` header inserts missing
 definitions and preserves retained records. The groups inherit ordinary Employee
 access; definition installation does not change passwords,
 bootstrap administrators, existing employees or documentation packs. Never repair

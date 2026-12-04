@@ -13,7 +13,7 @@
  * @module locationProjection
  * @description Generated Nodics lifecycle entrypoint for locationProjection.
  * @layer module
- * @owner generated
+ * @owner locationProjection
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

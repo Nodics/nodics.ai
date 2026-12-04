@@ -14,6 +14,7 @@
  * @description Exercises arbitrary project module manifests, full-plan validation, immutable releases, and filesystem containment.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -37,6 +38,31 @@ function fixture(t) {
     write();
     return { root, data, manifest, manifestPath, write };
 }
+test('source prerequisites read only the exact declared owner release without bootstrapping runtime configuration', t => {
+    const f = fixture(t), root = path.dirname(f.data);
+    Object.assign(f.manifest.sections.core, {
+        sourceRoot: 'core-v001', owningDomain: 'example.warehouse', lifecycle: 'PUBLISHABLE',
+        destinationRole: 'WCMS_STAGED', environmentScope: ['LOCAL'], sensitivity: 'PUBLIC',
+        versioningPolicy: 'IMMUTABLE', publicationPolicy: 'REQUIRED',
+        initialPublicationPolicy: 'ADMIN_INITIATED', removalPolicy: 'UNPUBLISH_OR_RETIRE'
+    });
+    f.write();
+    service.run({ projectRoot: f.root });
+    const selected = service.readReleasePayloads(root, 'core');
+    assert.deepEqual(selected.records, { 'core-v001/records/items.js': { record0: { code: 'warehouse-item' } } });
+    assert.equal(selected.release.releaseCode, 'example.warehouse:core');
+    fs.writeFileSync(path.join(f.data, 'core-v001/records/unselected.js'), 'throw new Error("must never execute");');
+    assert.deepEqual(service.readReleasePayloads(root, 'core').records, selected.records);
+    assert.throws(() => service.readReleasePayloads(root, 'missing'), /existing owner data release/);
+    fs.writeFileSync(path.join(f.data, 'core-v001/records/items.js'), 'module.exports = { changed: true };');
+    assert.throws(() => service.readReleasePayloads(root, 'core'), /checksum drift/);
+    const manifest = JSON.parse(fs.readFileSync(f.manifestPath));
+    manifest.sections.core.version = '0.0.0';
+    fs.writeFileSync(path.join(f.data, 'core-v001/records/items.js'), 'module.exports = (() => { throw new Error("must never execute"); })();');
+    fs.writeFileSync(f.manifestPath, JSON.stringify(manifest));
+    service.run({ projectRoot: f.root });
+    assert.throws(() => service.readReleasePayloads(root, 'core'), /executable or unresolved configuration source/);
+});
 test('generic checksum command only refreshes declared development files in the selected module', t => {
     const f = fixture(t);
     assert.throws(() => service.run({ projectRoot: f.root, check: true }), /require refresh/);
@@ -60,6 +86,25 @@ test('an immutable or escaping release prevents every manifest write', t => {
     fs.symlinkSync(outside, path.join(f.data, 'core-v001/records/escape.js'));
     f.manifest.sections.core.files = { 'core-v001/records/escape.js': 'outdated' }; f.write();
     assert.throws(() => service.run({ projectRoot: f.root }), /outside its owning/);
+});
+
+test('release source selection and checksum tooling require the original owner paths', t => {
+    const f = fixture(t), owner = { name: f.manifest.module, path: path.dirname(f.data) };
+    const releases = service.sourceReleaseReader();
+    const validator = require('../src/service/quality/defaultFrameworkRootValidationService');
+    service.run({ projectRoot: f.root });
+    const original = fs.readFileSync(f.manifestPath);
+    assert.equal(releases.readAggregateManifest(owner, f.manifestPath).module, owner.name);
+    validator.visitDataManifestFolder(owner.path, new Set(['DATA_RELEASE']), new Set());
+    const records = path.join(f.data, 'core-v001/records');
+    fs.renameSync(records, records + '-original');
+    fs.symlinkSync(records + '-original', records, 'dir');
+    assert.throws(() => service.run({ projectRoot: f.root }), /outside its owning/);
+    assert.throws(() => validator.visitDataManifestFolder(owner.path, new Set(['DATA_RELEASE']), new Set()), /symbolic link/);
+    assert.deepEqual(fs.readFileSync(f.manifestPath), original);
+    fs.renameSync(f.manifestPath, f.manifestPath + '.retained');
+    fs.symlinkSync(f.manifestPath + '.retained', f.manifestPath);
+    assert.throws(() => releases.readAggregateManifest(owner, f.manifestPath), /symlink/);
 });
 
 test('manifest paths and section shapes are validated before writes', t => {
@@ -131,4 +176,33 @@ test('section-scoped forward planning leaves shared-root siblings active and ind
     fs.writeFileSync(f.manifestPath, JSON.stringify(next));
     assert.equal(service.run({ projectRoot: f.root })[0].changedFiles, 1);
     assert.deepEqual(JSON.parse(fs.readFileSync(f.manifestPath)).retainedRoots, next.retainedRoots);
+});
+
+test('portable native credential sources are checked without executing records or disclosing values', t => {
+    const f = fixture(t), section = f.manifest.sections.core;
+    const filename = 'core-v001/records/items.js';
+    const source = path.join(f.data, filename);
+    const secret = require('node:crypto').randomUUID();
+    section.environmentScope = ['ALL'];
+    f.write();
+    const declared = fs.readFileSync(f.manifestPath, 'utf8');
+    fs.writeFileSync(source, 'throw new Error("record executed"); const value = ' + JSON.stringify(secret) +
+        '; const credential = { password: value }; module.exports = { a: { password: credential }, b: { password: { password: value } } };');
+    assert.throws(() => service.run({ projectRoot: f.root }), error =>
+        /records[/]items.js: 2 authored native password literal/.test(error.message) &&
+        !error.message.includes(secret) && !error.message.includes('record executed'));
+    assert.equal(fs.readFileSync(f.manifestPath, 'utf8'), declared);
+    for (const scope of [['LOCAL'], ['TEST']]) {
+        section.environmentScope = scope; f.write();
+        assert.doesNotThrow(() => service.plan({ projectRoot: f.root }));
+    }
+    section.environmentScope = ['PRODUCTION']; f.write();
+    fs.writeFileSync(source, 'throw new Error("record executed"); module.exports = { a: { password: { password: governed.privateValue } }, b: { password: "existing-record-id" } };');
+    assert.doesNotThrow(() => service.plan({ projectRoot: f.root }));
+    const jsonFile = 'core-v001/records/portable.json';
+    fs.writeFileSync(path.join(f.data, jsonFile), JSON.stringify({ row: { password: { password: secret } } }));
+    assert.doesNotThrow(() => service.plan({ projectRoot: f.root }));
+    section.files[jsonFile] = 'outdated'; f.write();
+    assert.throws(() => service.run({ projectRoot: f.root, check: true }), error =>
+        /records[/]portable.json: 1 authored native password literal/.test(error.message) && !error.message.includes(secret));
 });

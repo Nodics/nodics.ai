@@ -14,6 +14,7 @@
 /** @module elastic/test/deleteAcknowledgementProxy
  * @description Verifies exact-target, single-use response-loss injection and owned transport cleanup independently of provider acceptance.
  * @layer test @owner elastic
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -73,17 +73,27 @@ availability, quantity-one inventory and final-sale settlement.
 
 ## Defaults And Qualification
 
-`pricing.bundleListings` defines and validates `enabled:false`, `qualified:false`
-and `maximumRecords:1000` (including book and all rows), together with its
+`pricing.bundleListings` defines and validates the inert `enabled:null` default,
+`qualified:null` and `maximumRecords:1000` (including book and all rows), together with its
 `maximumConfiguredBound:10000` validation ceiling. Both numeric values must be
 safe integers, at least the structural book-plus-row minimum, with the requested
 bound no greater than the configured ceiling. A missing/invalid ceiling refuses;
-there is no second service constant or fallback. Both enablement gates must be
-intentionally selected; registration is not installed qualification. Existing
-Pricing publication role must be `ONLINE`, its retained services and managed CAS
-must be installed, and delivery must select the governed book/Store. Customer or
-runtime files provide only intentional overrides. Business selections remain
-Digital's immutable listing and existing governed Pricing records.
+there is no second service constant or fallback. Automatic first use requires
+an adopted `automaticBundleListing` entry in the receiving tenant and deployment.
+An entry binds the exact business Enterprise, Store, book and phase (publish or
+inspect). Before first adoption, Pricing checks the Operational or Online
+receiver, tenant, exact fields and supported phase on every tuple. nAuth rejects
+duplicate tuples including those with different field order. Existing records
+retain their identity and revocation path. Signed EXPLICIT nImport adoption and revocation reuse Pricing's private
+receiver approval model. Legacy `enabled:true` applies only on acknowledged
+absence, and explicit `false` still denies. A mismatched, changed or revoked
+decision refuses the command even when the legacy setting is present. The
+adopted decision does not replace Digital seller proof, Bidding reader admission
+or the existing Pricing delivery selection. The neutral qualification requires the actual Online
+Pricing target's generated managed-revision models, their provider CAS and
+unconditional unique identities before an amendment. An explicit false
+continues to deny. Delivery must select the governed book/Store. Business
+selections remain Digital's immutable listing and the existing Pricing records.
 
 This automatic amendment does not fabricate a human nPublish approval. Its
 authority is the explicitly selected held-bundle policy and persisted source proof,

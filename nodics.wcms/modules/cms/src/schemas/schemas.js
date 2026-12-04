@@ -810,7 +810,7 @@ module.exports = {
                 audience: { type: 'array', required: true, default: ['business', 'developer', 'operator'], description: 'Primary reader audiences supported by this product' },
                 accessMode: { type: 'string', required: true, default: 'PUBLIC', enum: ['PUBLIC', 'AUTHENTICATED', 'ROLE_BASED', 'GROUP_BASED', 'PERMISSION_BASED', 'RESTRICTED'], description: 'Default access boundary for the documentation product' },
                 lifecycleState: { type: 'string', required: true, default: 'DRAFT', enum: ['DRAFT', 'STAGED', 'REVIEW_IN_PROGRESS', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED', 'ONLINE', 'ARCHIVED', 'RETIRED', 'ROLLBACK_PENDING', 'PUBLICATION_FAILED'], description: 'Governed documentation lifecycle state', searchOptions: { enabled: true } },
-                maturityState: { type: 'string', required: true, default: 'IMPLEMENTED', enum: ['IMPLEMENTED', 'REFERENCE', 'PLANNED', 'ROADMAP'], description: 'Truth-in-documentation maturity label' },
+                maturityState: { type: 'string', required: true, default: 'IMPLEMENTED', enum: ['IMPLEMENTED', 'PARTIAL', 'REFERENCE', 'PLANNED', 'ROADMAP'], description: 'Truth-in-documentation maturity label' },
                 status: { type: 'string', required: true, default: 'ACTIVE', enum: ['ACTIVE', 'INACTIVE'], description: 'Authoring availability for this documentation product' }
             }
         },
@@ -901,7 +901,7 @@ module.exports = {
                 allowedGroups: { type: 'array', required: false, description: 'Optional group codes allowed when accessMode is ROLE_BASED' },
                 allowedPermissions: { type: 'array', required: false, description: 'Optional permission codes allowed when accessMode is ROLE_BASED' },
                 lifecycleState: { type: 'string', required: true, default: 'DRAFT', enum: ['DRAFT', 'STAGED', 'REVIEW_IN_PROGRESS', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED', 'ONLINE', 'ARCHIVED', 'RETIRED', 'ROLLBACK_PENDING', 'PUBLICATION_FAILED'], description: 'Governed lifecycle state for this navigation node', searchOptions: { enabled: true } },
-                maturityState: { type: 'string', required: true, default: 'IMPLEMENTED', enum: ['IMPLEMENTED', 'REFERENCE', 'PLANNED', 'ROADMAP'], description: 'Truth-in-documentation maturity label' },
+                maturityState: { type: 'string', required: true, default: 'IMPLEMENTED', enum: ['IMPLEMENTED', 'PARTIAL', 'REFERENCE', 'PLANNED', 'ROADMAP'], description: 'Truth-in-documentation maturity label' },
                 searchKeywords: { type: 'array', required: false, description: 'Keywords used by current metadata search and external indexing' },
                 relatedNodes: { type: 'array', required: false, description: 'Related documentation node codes' },
                 locale: { type: 'string', required: true, default: 'en', description: 'Locale scope for this node', searchOptions: { enabled: true } },
@@ -975,7 +975,7 @@ module.exports = {
                 accessPolicy: { type: 'string', required: false, description: 'Optional documentation access policy override' },
                 accessMode: { type: 'string', required: true, default: 'AUTHENTICATED', enum: ['PUBLIC', 'AUTHENTICATED', 'ROLE_BASED', 'GROUP_BASED', 'PERMISSION_BASED', 'RESTRICTED'], description: 'Page visibility boundary for Axis and Nexus rendering' },
                 lifecycleState: { type: 'string', required: true, default: 'DRAFT', enum: ['DRAFT', 'STAGED', 'REVIEW_IN_PROGRESS', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED', 'ONLINE', 'ARCHIVED', 'RETIRED', 'ROLLBACK_PENDING', 'PUBLICATION_FAILED'], description: 'Governed lifecycle state for this page', searchOptions: { enabled: true } },
-                maturityState: { type: 'string', required: true, default: 'IMPLEMENTED', enum: ['IMPLEMENTED', 'REFERENCE', 'PLANNED', 'ROADMAP'], description: 'Truth-in-documentation maturity label' },
+                maturityState: { type: 'string', required: true, default: 'IMPLEMENTED', enum: ['IMPLEMENTED', 'PARTIAL', 'REFERENCE', 'PLANNED', 'ROADMAP'], description: 'Truth-in-documentation maturity label' },
                 searchMetadata: { type: 'string', required: false, description: 'Documentation search metadata record for current search and external index projection' },
                 status: { type: 'string', required: true, default: 'ACTIVE', enum: ['ACTIVE', 'INACTIVE'], description: 'Authoring availability for this documentation page' }
             },
@@ -1357,3 +1357,13 @@ module.exports.cms.cmsPublicationManifest.backoffice = Object.assign({ descripti
 module.exports.cms.cmsOnlinePublicationPointer.backoffice = Object.assign({ description: "Current Online manifest pointers. This owner-managed projection is read-only to generic authoring." }, module.exports.cms.cmsOnlinePublicationPointer.backoffice);
 module.exports.cms.cmsPublicationDeploymentReceipt.backoffice = Object.assign({ description: "Retained target deployment acknowledgements for exact CMS publication bundles." }, module.exports.cms.cmsPublicationDeploymentReceipt.backoffice);
 module.exports.cms.cmsPublicationEventOutbox.backoffice = Object.assign({ description: "Owner-managed CMS publication event delivery evidence." }, module.exports.cms.cmsPublicationEventOutbox.backoffice);
+
+/** Retains the exact immutable delivery mode independently of individual publication records. */
+module.exports.cms.cmsRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    router: { enabled: false },
+    runtimeReceiverApprovalScopes: { immutableDelivery: null },
+    runtimeReceiverApprovalValidators: { immutableDelivery: 'DefaultCmsDeliveryService.validateImmutableDeliverySelection' },
+};

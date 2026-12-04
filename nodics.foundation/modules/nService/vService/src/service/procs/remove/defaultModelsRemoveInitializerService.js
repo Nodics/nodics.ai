@@ -15,7 +15,7 @@
  * implementation currently inherits generic remove behavior while preserving a
  * layered override location for version-aware removal processing.
  * @layer service
- * @owner nService
+ * @owner vService
  * @override Project modules may add version-aware remove behavior here without
  * modifying the generic database remove pipeline service.
  */

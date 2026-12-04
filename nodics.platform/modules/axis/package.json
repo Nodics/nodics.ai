@@ -9,7 +9,12 @@
   "nodics": {
     "kind": "capability",
     "runtimeModule": true,
+    "initializationProfiles": true,
     "loadableByNodicsModuleLoader": true,
+    "storefrontCors": {
+      "endpointCodes": ["axis"],
+      "registeredReceivers": true
+    },
     "owns": [
       "configuration",
       "data",
@@ -29,7 +34,7 @@
     "docs:generate": "node scripts/generate-documentation-content.mjs",
     "docs:check": "node scripts/generate-documentation-content.mjs --check",
     "validate": "node scripts/validate-axis-content-pack.mjs",
-    "test": "npm run docs:check && npm run validate && node test/axisInitializationService.test.js && node test/axisExperienceStudioDocumentation.test.js"
+    "test": "npm run docs:check && npm run validate && node test/axisInitializationService.test.js && node test/axisExperienceStudioDocumentation.test.js && node --test test/documentationForwardPackaging.test.js"
   },
   "dependencies": {}
 }

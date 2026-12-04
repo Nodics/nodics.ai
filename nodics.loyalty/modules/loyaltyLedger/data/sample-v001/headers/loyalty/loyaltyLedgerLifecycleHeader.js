@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module loyaltyLedger/data/sample-v001/headers/loyaltyLedgerLifecycleHeader @description Imports local sample reward ledger entries. @layer data-header @owner loyaltyLedger */
+/**
+ * @module loyaltyLedger/data/sample-v001/headers/loyalty/loyaltyLedgerLifecycleHeader
+ * @description Imports local sample reward ledger entries.
+ * @owner loyaltyLedger
+ * @layer data
+ * @override Extend the Loyalty Ledger Lifecycle Sample dataset through its owner’s Sample release and keep its LOYALTY destination.
+ */
 const entry = (schemaName, dataFilePrefix) => ({
     options: { enabled: true, schemaName, operation: 'saveAll', dataFilePrefix },
     query: { code: '$code' }

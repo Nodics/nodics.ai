@@ -12,7 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const { isDeepStrictEqual } = require("node:util");
-/** @module order/src/service/defaultOrderLifecycleOperationService @description Persists immutable lifecycle intent and maker-checker decisions through generated repositories. @layer service @owner order */
+/**
+ * @module order/src/service/defaultOrderLifecycleOperationService
+ * @description Persists immutable lifecycle intent and maker-checker decisions through generated repositories.
+ * @layer service
+ * @owner order
+ * @override A later active module can extend DefaultOrderLifecycleOperationService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Admits a Profile-resolved typed purchaser, reads the owned Order and uses Digital's retained ownership policy before reverse intent. No financial effects. */
   participantLifecycle: async function (operation, participant) {
@@ -383,41 +389,40 @@ module.exports = {
     };
     return Object.freeze(preview);
   },
+  /** Reads the one scoped submission and accepts only its original customer intent. */
+  originalSubmission: async function (request, authData, intent) {
+    const rows = await this.repository().list(
+      request.tenant, { ownerId: request.ownerId, idempotencyKey: request.idempotencyKey }, authData, 2);
+    if (!Array.isArray(rows) || rows.length > 1)
+      throw new Error("Order lifecycle submission is ambiguous; inspect the original intent");
+    if (rows.length && !isDeepStrictEqual(rows[0].evidence?.submissionIntent, intent))
+      throw new Error("Replay requires the original submission intent; legacy requests require manual review");
+    return rows[0];
+  },
   /** Idempotently creates a lifecycle request. @param {Object} request Request. @returns {Promise<Object>} Persisted request. */
   create: async function (request) {
     if (!request.idempotencyKey) throw new Error("Idempotency-Key is required");
     const serviceAuth = this.serviceAuthData(request);
-    const matches = await this.repository().list(
-      request.tenant,
-      { ownerId: request.ownerId, idempotencyKey: request.idempotencyKey },
-      serviceAuth,
-      1,
-    );
     const submissionIntent = this.submissionIntent(request);
-    if (matches && matches[0]) {
-      if (!isDeepStrictEqual(matches[0].evidence?.submissionIntent, submissionIntent))
-        throw new Error("Replay requires the original submission intent; legacy requests require manual review");
-      return matches[0];
-    }
+    const existing = await this.originalSubmission(request, serviceAuth, submissionIntent);
+    if (existing) return existing;
     const preview = await this.preview(request);
     const evidence = this.evidence(request);
     evidence.submissionIntent = submissionIntent;
     if (preview.rmaCode && !evidence.rmaCode)
       evidence.rmaCode = preview.rmaCode;
     if (preview.refundPreview) evidence.refundPreview = preview.refundPreview;
-    return this.repository().save(
-      request.tenant,
-      this.persistenceModel(
-        Object.assign({}, preview, {
-          code: request.payload.code,
-          revision: 0,
-          idempotencyKey: request.idempotencyKey,
-          status: "SUBMITTED",
-          evidence: evidence,
-        }),
-      ),
-      serviceAuth,
-    );
+    const model = this.persistenceModel(Object.assign({}, preview, {
+      code: request.payload.code, revision: 0, idempotencyKey: request.idempotencyKey, status: "SUBMITTED", evidence,
+    }));
+    try {
+      return await this.repository().save(request.tenant, model, serviceAuth);
+    } catch (failure) {
+      // A competing insert or lost response can leave the original command durable.
+      const committed = await this.originalSubmission(request, serviceAuth, submissionIntent).catch(() => undefined);
+      if (committed) return committed;
+      throw failure;
+    }
   },
   /** Binds a submission key to normalized customer intent, excluding generated execution evidence. */
   submissionIntent: function (request) {

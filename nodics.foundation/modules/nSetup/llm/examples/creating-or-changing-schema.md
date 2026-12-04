@@ -21,8 +21,8 @@ Use this order:
 
 1. Add or update schema definitions in the owning module's `src/schemas/schemas.js`.
 2. Add indexes under `src/search/indexes.js` when the data must be searchable.
-3. Add status values in `src/utils/statusDefinitions.js` when lifecycle state is needed.
-4. Add enums in `src/utils/enums.js` when a controlled value list is needed.
+3. Declare stable lifecycle states in `src/utils/enums.js` and use that vocabulary in the owning schema and its transition service. Store each record’s current state with the record.
+4. Declare response statuses, reason codes and errors returned by operations in `src/utils/statusDefinitions.js`.
 5. Add validators, interceptors, services, or pipelines when schema data needs behavior.
 6. Regenerate generated artifacts.
 7. Add generated and focused tests.
@@ -61,9 +61,9 @@ Add or regenerate tests for:
 ```bash
 npm run clean
 npm run build
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run test:basic
-npm run docs:openapi
+nodics docs:openapi
 npm run llm:generate
 npm run llm:validate
 ```

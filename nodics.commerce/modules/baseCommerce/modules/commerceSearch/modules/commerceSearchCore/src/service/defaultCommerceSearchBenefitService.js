@@ -35,7 +35,7 @@ module.exports = {
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    policy: function () { return SERVICE.DefaultCommerceSearchPolicyService.policy(); },
+    policy: function (tenant) { return SERVICE.DefaultCommerceSearchPolicyService.policy(tenant); },
     /**
      * Resolves an agreed benefit without treating a projection as a commercial receipt.
      * @param {Object} request Original owner request with tenant, authData and operation selectors;
@@ -64,7 +64,7 @@ module.exports = {
      * evidence checks described above.
      */
     validatePublication: async function (request, rule) {
-        SERVICE.DefaultCommerceSearchPolicyService.validate(rule);
+        SERVICE.DefaultCommerceSearchPolicyService.validate(rule, request.tenant);
         if (!rule.validFrom || !rule.validTo) throw new Error('Commercial boosts require explicit dates');
         const owner = SERVICE.DefaultCommercialAgreementOperationService;
         if (!owner?.authorizeBenefitPublication) throw new Error('Commercial agreement publication authority is unavailable');
@@ -88,7 +88,7 @@ module.exports = {
         if (!candidates.size) return new Map();
         if (typeof owner?.couponIssuerMemberships !== 'function')
             throw new Error('Canonical complete coupon membership owner is unavailable');
-        const maximum = CONFIG.get('promotion')?.couponIssuerMembership?.maximumProducts;
+        const maximum = CONFIG.get('promotion', request.tenant)?.couponIssuerMembership?.maximumProducts;
         if (!Number.isSafeInteger(maximum) || maximum < 1)
             throw new Error('Canonical coupon membership owner bound is invalid');
         const codes = [...candidates], result = new Map();
@@ -124,7 +124,7 @@ module.exports = {
         const result = [], used = new Set(), resolved = [], selectedCodes = new Set();
         let allCoupons = false;
         const ordered = [...rules].sort((a, b) =>
-            SERVICE.DefaultCommerceSearchPolicyService.priority(b) - SERVICE.DefaultCommerceSearchPolicyService.priority(a) ||
+            SERVICE.DefaultCommerceSearchPolicyService.priority(b, request.tenant) - SERVICE.DefaultCommerceSearchPolicyService.priority(a, request.tenant) ||
             String(a.code).localeCompare(String(b.code)));
         for (const rule of ordered) {
             if (!rule.benefitRef) { resolved.push({ rule }); continue; }
@@ -146,8 +146,8 @@ module.exports = {
             const actions = products.filter(product => memberships.get(product.productCode) === benefit.enterpriseCode &&
                 (benefit.targetType === 'ALL_ENTERPRISE_COUPONS' || selected.has(product.productCode)))
                 .map(product => ({ actionType: 'BOOST', productCode: product.productCode }));
-            for (let offset = 0; offset < actions.length; offset += this.policy().maximumActionsPerRule) {
-                const expanded = { ...rule, code: rule.code + ':' + offset, actions: actions.slice(offset, offset + this.policy().maximumActionsPerRule) };
+            for (let offset = 0; offset < actions.length; offset += this.policy(request.tenant).maximumActionsPerRule) {
+                const expanded = { ...rule, code: rule.code + ':' + offset, actions: actions.slice(offset, offset + this.policy(request.tenant).maximumActionsPerRule) };
                 delete expanded.benefitRef;
                 result.push(expanded);
             }

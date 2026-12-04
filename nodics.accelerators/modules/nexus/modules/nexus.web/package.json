@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "index": "92.82",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Reusable Nexus accelerator reference content and immutable data releases.",
   "main": "nodics.js",
   "scripts": {
@@ -24,7 +25,8 @@
     "runtime": {
       "router": false,
       "publish": false,
-      "web": false
+      "web": false,
+      "ownership": "sourceOnly"
     },
     "displayName": "Nexus Website Content",
     "extends": [

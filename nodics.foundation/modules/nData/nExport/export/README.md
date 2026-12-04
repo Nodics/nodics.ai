@@ -7,7 +7,7 @@ runtime collaborators are not active.
 
 `export` is the executable export engine inside `nData/nExport`. It owns shared export orchestration, export access policy checks, dispatch behavior, and the framework contracts that format modules plug into.
 
-Use this module when changing export lifecycle behavior that applies across CSV, Excel, JSON, JavaScript, or future export formats. Format-specific parsing and rendering belongs in the sibling format modules.
+Use this module when changing export lifecycle behavior that applies across CSV, Excel, JSON, JavaScript, or future export formats. The shared service currently renders CSV and JSON. Sibling modules supply format extensions, including a separate XLSX renderer.
 
 Export definitions should remain source-of-truth driven and tenant-aware. Generated export artifacts must be regenerated from definitions rather than edited by hand.
 
@@ -61,8 +61,9 @@ Export Process Framework (canonical documentation: `capability.data-exchange.tec
 Before offering generation, clients may read `GET /nodics/export/v0/workspace`.
 This secured observation requires the same `export.run` permission as generation,
 but uses the separate, enabled-by-default `dataExportStatus` route category.
-The generation category `dataExport` remains disabled by default; a deployment
-must opt in intentionally. The observation returns version 1 `GOVERNED_EXPORT`
+The generation category `dataExport` stays closed until the deployment selects
+its exact receiver category in server package metadata or explicitly enables it.
+An explicit category denial still wins. The observation returns version 1 `GOVERNED_EXPORT`
 availability and supported configured CSV/JSON formats. It reads no records,
 invokes no policy or storage operation, and grants no Media download access.
 See the [availability contract](llm/contracts/README.md#export-workspace-availability).
@@ -98,7 +99,7 @@ later active modules. A real implementation should:
 - write only through governed media/storage provider aliases;
 - return a traceable result with status, counts, destination metadata, and diagnostics.
 
-Keep delivery-provider details in their own services. Keep format rendering in format modules. Keep request normalization and cross-format policy in this module.
+Keep delivery-provider details in their own services. Put new format renderers in their format modules. Keep request normalization and cross-format policy in this module.
 
 ## Tests
 
@@ -114,7 +115,7 @@ Run:
 
 ```bash
 node nodics.foundation/modules/nData/nExport/export/test/dataExportCapabilityBehavior.test.js
-npm run test:export
+npm run test:suite -- --suite=export
 npm run quality:docs
 ```
 
@@ -126,7 +127,7 @@ Avoid:
 
 - enabling a public export route before access control and schema/property export policy are proven;
 - accepting arbitrary request-supplied URLs, credentials, or filesystem paths;
-- putting CSV, Excel, JSON, or JavaScript rendering logic in the shared engine;
+- adding another format to the shared engine without a qualified owner renderer;
 - bypassing the facade/service override path;
 - returning raw internal errors or credentials in export diagnostics.
 

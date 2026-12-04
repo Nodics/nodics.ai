@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/database/vDatabase/src/utils/statusDefinitions.js
- * @description Provides shared vDatabase status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for vDatabase status definitions. This file contributes no entries.
+ * @layer config
  * @owner vDatabase
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

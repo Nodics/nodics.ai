@@ -3,8 +3,10 @@
 Copilot is framework-owned and accelerator-independent. Follow Knowledge's
 `modules/copilotKnowledge/llm/contracts/runtime-knowledge-configuration-contract.md`:
 active modules supply runtime candidates, not source catalogs in application code.
-Use existing nDynamo governance for selections; domain adapters own business facts
-and commands, never the shared knowledge registry or lifecycle implementation.
+Axis saves the selected models and fields in a tenant- and Enterprise-scoped
+Copilot Knowledge Base. Approval of that exact draft revision starts the build.
+nDynamo retains legacy source-setting history during adoption. Domain adapters
+keep ownership of business records and commands.
 
 ## Inheritance
 

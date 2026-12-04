@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseMembershipTransport
- * @description Independent fixed route/controller/facade and private-error boundary fixtures; not installed authorization acceptance.
+ * @description Independent fixed route/controller/facade and private-error boundary fixtures; not installed
+ *   authorization acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

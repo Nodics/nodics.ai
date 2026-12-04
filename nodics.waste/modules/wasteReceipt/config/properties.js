@@ -12,7 +12,7 @@
 /** @module wasteReceipt/config/properties @description Provides Waste Receipt schema policy defaults. @layer config @owner wasteReceipt @override Partner modules may tune receipt policy. */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "wasteReceipt": {
                 "serviceNames": {

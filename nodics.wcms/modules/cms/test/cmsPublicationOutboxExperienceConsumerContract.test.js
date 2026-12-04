@@ -13,7 +13,14 @@
 
 const assert = require('node:assert/strict');
 
-/** @module cms/test/cmsPublicationOutboxExperienceConsumerContract @description Verifies optional WCMS Experience indexing is delivered after committed CMS outbox events and remains replayable on failure. @layer test @owner cms */
+/**
+ * @module cms/test/cmsPublicationOutboxExperienceConsumerContract
+ * @description Verifies optional WCMS Experience indexing is delivered after committed CMS outbox events and
+ *   remains replayable on failure.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 
 const events = [];
 const matches = (model, query) => Object.keys(query || {}).every(key => {

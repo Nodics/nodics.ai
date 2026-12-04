@@ -79,6 +79,24 @@ test("rotation and receiver aliases preserve the bot update key; revoked secrets
   assert.equal(f.rows.size, 1);
 });
 
+test("webhook secret rotation resolves only within the configured receiver tenant", async (t) => {
+  const f = fixture(t);
+  const get = CONFIG.get;
+  const reads = [];
+  CONFIG.get = (key, tenant) => {
+    if (!["runtimeConfiguration", "secureConfiguration", "credentials"].includes(key)) return get(key, tenant);
+    reads.push(tenant);
+    return key === "runtimeConfiguration" && tenant === "tenant-a" ? {credentials: f.credentials} : undefined;
+  };
+  f.policy.receivers.second.webhookSecretReferences = f.policy.receivers.first.webhookSecretReferences;
+  assert.equal((await f.owner.receive(f.http(f.update()))).method, "sendMessage");
+  assert.ok(reads.length > 0 && reads.every(tenant => tenant === "tenant-a"));
+  reads.length = 0;
+  await assert.rejects(f.owner.receive(f.http(f.update(), "second", f.secret)), {code: "ERR_COMMS_TELEGRAM_CONTEXT"});
+  assert.ok(reads.length > 0 && reads.every(tenant => tenant === "tenant-b"));
+  assert.equal(f.rows.size, 1);
+});
+
 test("full payload binding rejects changed identity or ignored data but permits reordered object keys", async (t) => {
   const f = fixture(t);
   await f.owner.receive(f.http(f.update()));

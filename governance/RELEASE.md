@@ -5,10 +5,10 @@ lands on `development`; `master` represents the released framework state.
 
 ## Release gate
 
-Before promoting a release, run the release gate:
+Before promoting a release candidate, run the full gate used by release CI.
 
 ```bash
-npm run release:check -- --execute
+npm run release:check -- --execute --full
 ```
 
 The gate must include syntax, copyright, documentation, ownership, AI context,

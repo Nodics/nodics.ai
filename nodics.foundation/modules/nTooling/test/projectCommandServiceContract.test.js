@@ -14,6 +14,7 @@
  * @description Guards structure-discovered project commands so generated projects avoid duplicate command descriptors while framework tooling owns execution and validation.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const assert = require('assert');

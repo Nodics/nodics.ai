@@ -9,7 +9,14 @@
 
  */
 
-/** @module wasteVerification/test/wasteReviewWorkspace @description Proves scope-before-pagination, accurate counts, safe literal filters and revisioned assignment. @owner wasteVerification @layer test */
+/**
+ * @module wasteVerification/test/wasteReviewWorkspace
+ * @description Proves scope-before-pagination, accurate counts, safe literal filters and revisioned
+ *   assignment.
+ * @layer test
+ * @owner wasteVerification
+ * @override Extend the wasteVerification test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const workspace = require("../src/service/defaultWasteReviewWorkspaceService");

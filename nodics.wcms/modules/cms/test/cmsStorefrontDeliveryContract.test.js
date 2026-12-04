@@ -11,13 +11,15 @@
 
 /**
  * @module cms/test/cmsStorefrontDeliveryContract
- * @description Validates CMS audience introspection, trusted Site isolation, override rejection, modular transport, and fail-closed Storefront delivery.
+ * @description Validates CMS audience introspection, trusted Site isolation, override rejection, modular
+ *   transport, and fail-closed Storefront delivery.
  * @layer test
  * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const properties = require('../config/properties');
-global.CONFIG = { get: name => name === 'cms' ? properties.cms : {} };
+global.CONFIG = { get: name => name === 'cms' ? properties.cms : name === 'defaultTenant' ? 'platformTenant' : undefined };
 class NodicsError extends Error { constructor(code, message) { super(message); this.code = code; } }
 global.CLASSES = { NodicsError };
 const apparelHandle = 'a'.repeat(43), electronicsHandle = 'e'.repeat(43);
@@ -51,6 +53,12 @@ global.FACADE = { DefaultCmsDeliveryFacade: { resolvePage: request => Promise.re
     assert.strictEqual(electronics.locale, 'ar-AE');
     assert.notStrictEqual(apparel.site, electronics.site);
 
+    for (const override of [{ storefrontCode: undefined }, { enterpriseCode: {} },
+        { context: { ...contexts[apparelHandle].context, locale: undefined } },
+        { context: { ...contexts[apparelHandle].context, accessMode: 'PRIVATE' } }]) {
+        SERVICE.DefaultStorefrontContextAccessService.introspect = async () => ({ ...contexts[apparelHandle], ...override });
+        await assert.rejects(controller.resolveStorefrontPage({ headers: { 'x-nodics-storefront-context': apparelHandle }, query: { path: '/home' } }), { code: 'ERR_CMS_00082' });
+    }
     SERVICE.DefaultStorefrontContextAccessService.introspect = () => Promise.resolve({ active: false });
     await assert.rejects(controller.resolveStorefrontPage({ headers: { 'x-nodics-storefront-context': 'x'.repeat(43) }, query: { path: '/home' } }), error => error.code === 'ERR_CMS_00082');
     await assert.rejects(controller.resolveStorefrontPage({ headers: {}, query: { path: '/home' } }), error => error.code === 'ERR_CMS_00082');
@@ -59,7 +67,7 @@ global.FACADE = { DefaultCmsDeliveryFacade: { resolvePage: request => Promise.re
 
     let descriptor;
     properties.cms.storefrontContext.preferLocal = false;
-    global.NODICS = { getInternalAuthToken: tenant => tenant === 'default' ? 'service-token' : null };
+    global.NODICS = { getInternalAuthToken: tenant => tenant === 'platformTenant' ? 'service-token' : null };
     SERVICE.DefaultModuleService = {
         invokeModule: value => {
             descriptor = value;
@@ -68,12 +76,37 @@ global.FACADE = { DefaultCmsDeliveryFacade: { resolvePage: request => Promise.re
     };
     let modular = { headers: { 'x-nodics-storefront-context': 'a'.repeat(43) }, delivery: { path: '/modular' } };
     await provider.apply(modular);
+    assert.equal(descriptor.tenant, 'platformTenant');
+    assert.equal(descriptor.local, false);
+    assert.equal(modular.delivery.accessMode, 'PUBLIC');
     assert.strictEqual(descriptor.apiName, '/context/introspect');
     assert.strictEqual(descriptor.methodName, 'POST');
     assert.deepStrictEqual(descriptor.requestBody, { handle: 'a'.repeat(43), audience: 'cms' });
     assert.strictEqual(descriptor.header.Authorization, 'Bearer service-token');
     assert.strictEqual(descriptor.followRedirects, false);
+    assert.deepStrictEqual(descriptor.secureTransport, { required: true });
     assert.strictEqual(modular.delivery.site, 'apparelSite');
+    const transport = properties.cms.storefrontContext;
+    Object.assign(transport, { bootstrapTenant: 'routingTenant', moduleName: 'peerStorefront', apiVersion: 'v3',
+        apiName: '/custom/introspect', headerName: 'X-Context', bindingHeaderName: 'X-Binding',
+        requestTimeoutMs: 987, maximumAttempts: 2, maximumResponseBytes: 12345 });
+    global.NODICS = { getInternalAuthToken: tenant => tenant === 'routingTenant' ? 'peer-token' : null };
+    const customRequest = () => ({ headers: { 'x-context': apparelHandle, 'x-binding': 'client-binding' } });
+    const scoped = await provider.apply(customRequest());
+    assert.strictEqual(scoped.tenant, 'tenantA');
+    assert.deepStrictEqual([descriptor.tenant, descriptor.moduleName, descriptor.apiVersion, descriptor.apiName,
+        descriptor.timeoutMs, descriptor.maxAttempts, descriptor.maxResponseBytes, descriptor.requestBody.binding],
+        ['routingTenant', 'peerStorefront', 'v3', '/custom/introspect', 987, 2, 12345, 'client-binding']);
+    for (const [key, invalid] of Object.entries({ headerName: '', bindingHeaderName: 'x invalid', moduleName: null,
+        bootstrapTenant: '', apiName: null, apiVersion: '', requestTimeoutMs: 0, maximumAttempts: true,
+        maximumResponseBytes: 'invalid' })) {
+        const original = transport[key];
+        transport[key] = invalid;
+        descriptor = undefined;
+        await assert.rejects(provider.apply(customRequest()), error => error.code === 'ERR_CMS_00082');
+        assert.strictEqual(descriptor, undefined, key);
+        transport[key] = original;
+    }
     properties.cms.storefrontContext.preferLocal = true;
     console.log('CMS Storefront delivery contract validated');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -13,8 +13,9 @@
 /**
  * @module profile/test/enterpriseLifecycleCustomization
  * @description Verifies effective receiver overrides without copying lifecycle implementations.
- * @owner profile
  * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const { test, afterEach } = require("node:test");
 const assert = require("node:assert/strict");

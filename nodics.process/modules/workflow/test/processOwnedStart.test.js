@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module workflow/test/processOwnedStart @description Checks service-only Process admission with actual runtime-principal validation and controlled generated reads. @owner workflow @layer test */
+/**
+ * @module workflow/test/processOwnedStart
+ * @description Checks service-only Process admission with actual runtime-principal validation and controlled
+ *   generated reads.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const lifecycle = require('../src/service/operation/defaultProcessRuntimeLifecycleService');
@@ -17,13 +24,26 @@ const authority = require('../../../../nodics.foundation/modules/nAuth/src/servi
 function fixture() {
     const policy = { enabled: true, allowedDefinitions: ['review'], permission: 'process.instance.start.internal', maximumContextBytes: 16384 };
     const definition = { code: 'review', ownerModule: 'exampleDomain', status: 'PUBLISHED', active: true };
-    const version = { definitionCode: 'review', version: 3, status: 'PUBLISHED', policy: { contextAllowlist: ['enterpriseCode', 'requestHash'] } };
+    const version = { code: 'review_v3', definitionCode: 'review', version: 3, status: 'PUBLISHED', policy: { contextAllowlist: ['enterpriseCode', 'requestHash'] } };
     const calls = { reads: 0, starts: 0 }, faults = {};
     global.CONFIG = { get: key => key === 'process' ? { runtime: { internalStarts: policy } } : undefined };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
-    global.SERVICE = { DefaultServiceTokenService: authority };
+    global.SERVICE = { DefaultServiceTokenService: authority,
+        DefaultRuntimeReceiverApprovalService: {
+            open: async (request, owner, scope, { requireAdopted }) => {
+                assert.equal(owner, 'workflow');
+                assert.equal(scope, 'ownedStarts');
+                if (requireAdopted && !faults.approvedDefinitions) throw new CLASSES.NodicsError('ERR_AUTH_00003');
+                return { entries: faults.approvedDefinitions ?? policy.allowedDefinitions };
+            },
+            assertCurrent: async () => {
+                if (faults.revoked) throw new CLASSES.NodicsError('ERR_AUTH_00003');
+                return true;
+            },
+        },
+    };
     const reader = row => ({ get: async request => { calls.reads++; assert.equal(request.options.skipItemCache, true);
-        return faults.read || { code: 'SUC_DBS_00000', result: [structuredClone(row)] }; } });
+        return faults.read || { code: 'SUC_FIND_00000', result: [structuredClone(row)] }; } });
     const owner = { ...lifecycle, definitionService: () => reader(definition), versionService: () => reader(version),
         startInstance: async request => { calls.starts++; calls.request = request; return { code: 'SUC_PROCESS_00007', data: { started: true } }; } };
     const request = { tenant: 'tenant-a', authData: { tokenType: 'service', principalType: 'service', serviceId: 'owner-runtime',
@@ -40,6 +60,20 @@ test('authorised owner delegates once to the canonical lifecycle and preserves r
     assert.equal(f.calls.request.runtimeOperation.sourceModule, undefined);
     assert.equal(f.calls.request.runtimeOperation.version, 3);
     assert.notEqual(f.calls.request.runtimeOperation.context, f.request.runtimeOperation.context);
+});
+test('reviewed start evidence survives legacy retirement and refuses revocation', async () => {
+    const f = fixture();
+    delete f.policy.enabled;
+    await assert.rejects(f.owner.startOwnedInstance(f.request), { code: 'ERR_AUTH_00003' });
+    f.faults.approvedDefinitions = ['review'];
+    await f.owner.startOwnedInstance(f.request);
+    assert.equal(f.calls.starts, 1);
+    f.policy.enabled = false;
+    await assert.rejects(f.owner.startOwnedInstance(f.request), { code: 'ERR_PROCESS_00028' });
+    delete f.policy.enabled;
+    f.faults.revoked = true;
+    await assert.rejects(f.owner.startOwnedInstance(f.request), { code: 'ERR_AUTH_00003' });
+    assert.equal(f.calls.starts, 1);
 });
 for (const patch of [{ tokenType: 'access' }, { principalType: 'human' }, { serviceId: undefined }, { tenant: 'other' },
     { modules: ['workflow'] }, { modules: ['exampleDomain'] }, { permissions: ['*'] }, { runtimeScope: {} }]) {
@@ -62,8 +96,8 @@ for (const [target, patch] of [['definition', { ownerModule: 'another' }], ['def
         await assert.rejects(f.owner.startOwnedInstance(f.request)); assert.equal(f.calls.starts, 0);
     });
 }
-for (const result of [{ code: 'ERR_DBS_00000', result: [] }, {}, { code: 'SUC_DBS_00000', result: [] },
-    { code: 'SUC_DBS_00000', result: [], errors: {} }]) {
+for (const result of [{ code: 'ERR_DBS_00000', result: [] }, {}, { code: 'SUC_FIND_00000', result: [] },
+    { code: 'SUC_FIND_00000', result: [], errors: {} }]) {
     test('uncertain reads do not imply permission: '+JSON.stringify(result), async () => {
         const f = fixture(); f.faults.read = result;
         await assert.rejects(f.owner.startOwnedInstance(f.request)); assert.equal(f.calls.starts, 0);
@@ -76,11 +110,11 @@ for (const patch of [{ context: { enterpriseCode: 'other' } }, { context: [] }, 
         await assert.rejects(f.owner.startOwnedInstance(f.request)); assert.equal(f.calls.starts, 0);
     });
 }
-test('existing employee route remains employee-only and service admission defaults disabled', () => {
+test('existing employee route remains employee-only and service admission requires adopted policy by default', () => {
     const routes = Object.values(require('../src/router/routers').workflow).flatMap(group => Object.values(group));
     assert.deepEqual(routes.find(route => route.key === '/instances' && route.method === 'POST').authTokenTypes, ['access']);
     assert.deepEqual(routes.find(route => route.key === '/internal/instances').authTokenTypes, ['service']);
-    assert.equal(require('../config/properties').process.runtime.internalStarts.enabled, false);
+    assert.equal(require('../config/properties').process.runtime.internalStarts.enabled, undefined);
 });
 
 const permissionOwner = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');

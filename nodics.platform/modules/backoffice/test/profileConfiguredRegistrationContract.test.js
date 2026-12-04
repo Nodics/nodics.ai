@@ -16,9 +16,11 @@
 
 /**
  * @module backoffice/test/profileConfiguredRegistrationContract
- * @description Verifies configured Profile registration and strict backend workspace transport admission without runtime resources.
+ * @description Verifies configured Profile registration and strict backend workspace transport admission
+ *   without runtime resources.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");
@@ -66,6 +68,7 @@ test("real registration builder admits configured Profile metadata without raisi
       DefaultEnterpriseSetupContinuationService: setupContinuation,
       DefaultRouterService: {
         prepareUrl: () => "http://localhost:4300/nodics/profile/v0",
+        prepareListeningHttpsUrl: () => "https://localhost:4301/nodics/profile/v0",
       },
     };
     const agent = {
@@ -89,8 +92,12 @@ test("real registration builder admits configured Profile metadata without raisi
     });
     assert.equal(workspace.setupContinuation, undefined,
       "Registration carries an inert native descriptor; fresh task reads supply current setup metadata");
-    assert.equal(registration.authorityClaims.length, 32);
-    for (const claimName of ["permission", "enterpriseRole"]) {
+    const expectedClaims = Object.entries(rawSchema).flatMap(([claimName, schema]) => [
+      ...(schema.model === true ? [claimName + ":schema"] : []),
+      ...(schema.service?.enabled === true ? [claimName + ":service"] : []),
+    ]).sort();
+    assert.deepEqual(registration.authorityClaims.map(claim => claim.claimName + ":" + claim.kind).sort(), expectedClaims);
+    for (const claimName of ["permission", "enterpriseRole", "browserSignupAdmission", "externalIdentityApplication"]) {
       assert.deepEqual(registration.authorityClaims.filter(claim => claim.claimName === claimName)
         .map(claim => claim.kind).sort(), ["schema", "service"]);
     }
@@ -101,7 +108,13 @@ test("real registration builder admits configured Profile metadata without raisi
         .sort(),
       ["schema", "service"],
     );
+    assert.equal(registration.httpsEndpoint, "https://localhost:4301/nodics/profile/v0");
     assert.equal(contract.validateRegistration(registration), true);
+    const registry = require("../src/service/registry/defaultBackofficeRegistryService");
+    SERVICE.DefaultBackofficeContractService = contract;
+    assert.equal(registry.validateRegistration(registration), true);
+    assert.equal(registry.validateRegistration({ ...registration, httpsEndpoint: registration.endpoint }), false);
+    assert.equal(registry.validateRegistration({ ...registration, httpsEndpoint: "https://localhost:4301/nodics/another" }), false);
     assert.equal(
       contract.validateRegistrationBatch(
         { instanceId: "fixture-instance", registrations: [registration] },

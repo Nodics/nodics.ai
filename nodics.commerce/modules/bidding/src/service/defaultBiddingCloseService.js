@@ -40,27 +40,36 @@ module.exports = {
    * evidence checks described above.
    */
   sweep: async function (input) {
-    const p = structuredClone(CONFIG.get('bidding')?.auction?.scheduler), tenant = input.definition?.tenant;
+    const tenant = input.definition?.tenant, p = structuredClone(CONFIG.get('bidding', tenant)?.auction?.scheduler);
     if (p?.enabled !== true || p.startNode !== 'DefaultBiddingCloseService.sweep' ||
         !Number.isSafeInteger(p.maximumPages) || p.maximumPages < 1 || !tenant ||
-        p.target?.moduleName !== 'bidding' || !p.target.connectionName || (p.target.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.target.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+        p.target?.moduleName !== 'bidding' || (p.target.connectionName !== undefined && !p.target.connectionName) || (p.target.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.target.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
         !Number.isSafeInteger(p.target.timeoutMs) || p.target.timeoutMs < 1 || p.target.maxAttempts !== 1 ||
         input.definition?.jobDetail?.startNode !== p.startNode) throw new Error('Auction scheduler callable is not admitted');
     const auth = structuredClone(await SERVICE.DefaultCronJobService.assertOperational(tenant));
     if (!isDeepStrictEqual(auth, input.authData)) throw new Error('Original scheduler principal changed');
     const token = NODICS.getInternalAuthToken?.(tenant);
     if (typeof token !== 'string' || !token) throw new Error('Scheduler runtime credential is unavailable');
+    const checkAuthority = async () => {
+      if (input.definition?.tenant !== tenant || input.definition?.jobDetail?.startNode !== p.startNode ||
+          !isDeepStrictEqual(auth, input.authData) || !isDeepStrictEqual(p, CONFIG.get('bidding', tenant)?.auction?.scheduler) ||
+          !isDeepStrictEqual(auth, await SERVICE.DefaultCronJobService.assertOperational(tenant)) ||
+          token !== NODICS.getInternalAuthToken(tenant)) throw new Error('Original scheduler authority changed');
+    };
     const results = [];
     let afterCode = null;
     for (let page = 0; page < p.maximumPages; page++) {
-      if (!isDeepStrictEqual(p, CONFIG.get('bidding').auction.scheduler) ||
-          !isDeepStrictEqual(auth, await SERVICE.DefaultCronJobService.assertOperational(tenant)) ||
-          token !== NODICS.getInternalAuthToken(tenant)) throw new Error('Original scheduler authority changed');
+      await checkAuthority();
       const batch = SERVICE.DefaultBiddingAuctionPortsService.unwrap(await SERVICE.DefaultModuleService.invokeModule({
         ...p.target, local: false, tenant, methodName: 'POST', apiName: '/internal/auctions/close-due',
         header: { Authorization: 'Bearer ' + token, tenant }, requestBody: { afterCode },
+        secureTransport: { required: true },
         followRedirects: false, rejectUnauthorized: true }));
-      if (!Array.isArray(batch?.results) || !(batch.afterCode === null || typeof batch.afterCode === 'string' && batch.afterCode > (afterCode || '')))
+      await checkAuthority();
+      if (!Array.isArray(batch?.results) || batch.results.some((row, i) =>
+          typeof row?.code !== 'string' || !/^AUCTION_[a-f0-9]{64}$/.test(row.code) ||
+          row.code <= (i ? batch.results[i - 1].code : afterCode || '') || typeof row.status !== 'string' || !row.status) ||
+          batch.afterCode !== null && (!batch.results.length || batch.afterCode !== batch.results.at(-1).code))
         throw new Error('Auction scheduler result is unconfirmed');
       results.push(...batch.results); afterCode = batch.afterCode;
       if (!afterCode) break;
@@ -82,7 +91,12 @@ module.exports = {
    */
   reconcile: async function (input) {
     const auctions = SERVICE.DefaultBiddingAuctionService, request = auctions.scheduler(input);
-    reconciliations.set(request, async () => auctions.scheduler(input));
+    const original = structuredClone({ tenant: request.tenant, enterpriseCode: request.enterpriseCode, code: request.code, authData: request.authData });
+    reconciliations.set(request, async () => {
+      const fresh = auctions.scheduler(input);
+      if (!isDeepStrictEqual(original, { tenant: fresh.tenant, enterpriseCode: fresh.enterpriseCode, code: fresh.code, authData: fresh.authData }))
+        auctions.fail("Original scheduler authority changed");
+    });
     try { return await this.reconcileAdmitted(request); }
     finally { reconciliations.delete(request); }
   },
@@ -92,12 +106,18 @@ module.exports = {
     if (input.authData?.tokenType !== "access" || !["human", "customer"].includes(input.authData?.principalType) ||
         !body || Object.keys(body).sort().join(",") !== "confirmed,storeCode" || body.confirmed !== true ||
         typeof input.code !== "string" || !/^AUCTION_[a-f0-9]{64}$/.test(input.code)) auctions.fail("Exact original participant reconciliation is required");
-    const request = await auctions.participant({ ...input, storeCode: body.storeCode });
+    const { code } = input, { storeCode } = body;
+    const request = await auctions.participant({ ...input, storeCode });
+    const original = structuredClone({ authData: request.authData, tenant: request.tenant, enterpriseCode: request.enterpriseCode,
+      buyerRef: request.buyerRef, actorRef: request.actorRef, sellerRefs: request.sellerRefs });
+    const sameParticipant = fresh => isDeepStrictEqual(original, { authData: fresh.authData, tenant: fresh.tenant,
+      enterpriseCode: fresh.enterpriseCode, buyerRef: fresh.buyerRef, actorRef: fresh.actorRef, sellerRefs: fresh.sellerRefs }) &&
+      input.code === code && input.payload?.storeCode === storeCode && input.payload.confirmed === true;
     const revalidate = async () => {
-      const fresh = await auctions.participant({ ...input, storeCode: body.storeCode });
-      if (!isDeepStrictEqual(fresh.authData, request.authData) || fresh.enterpriseCode !== request.enterpriseCode ||
-          !isDeepStrictEqual(fresh.buyerRef, request.buyerRef) || !isDeepStrictEqual(fresh.actorRef, request.actorRef)) auctions.fail("Original participant authority changed");
-      const round = await auctions.load(fresh, input.code), bid = round.bids?.[round.selection?.bidCode];
+      const fresh = await auctions.participant({ ...input, storeCode });
+      if (!sameParticipant(fresh)) auctions.fail("Original participant authority changed");
+      const round = await auctions.load(fresh, code), bid = round.bids?.[round.selection?.bidCode];
+      if (!sameParticipant(fresh)) auctions.fail("Original participant authority changed");
       const buyer = isDeepStrictEqual(bid?.buyerRef, fresh.buyerRef) &&
         isDeepStrictEqual(bid?.actorRef, fresh.actorRef) && isDeepStrictEqual(round.selection?.buyerRef, fresh.buyerRef);
       const seller = round.status === "FAILED" && auctions.isSeller(fresh, round);
@@ -112,7 +132,7 @@ module.exports = {
           proof.bidCode !== bid.code || proof.orderCode !== round.selection.checkout.orderCode ||
           proof.cartCode !== round.selection.checkout.cartCode || !proof.receiptCode))
         auctions.fail("Original completed purchase receipt is required");
-      if (!isDeepStrictEqual(fresh.sellerRefs, request.sellerRefs)) auctions.fail("Original seller authority changed");
+
     };
     await revalidate();
     reconciliations.set(request, revalidate);
@@ -134,7 +154,7 @@ module.exports = {
     const bidCode = round.selection?.bidCode || round.pending?.chosenBidCode;
     if (!bidCode) auctions.fail("There is no selected attempt to reconcile");
     const bid = round.bids[bidCode], key = auctions.hash([round.code, bidCode, "FAILED_RECONCILED"]);
-    const proof = await auctions.ports().reconcileCheckout(request, { round, bid, idempotencyKey: key });
+    const proof = await auctions.ports(request.tenant).reconcileCheckout(request, { round, bid, idempotencyKey: key });
     if (proof?.confirmed === true && proof.outcome === "PURCHASE_COMPLETED") {
       if (proof.bidCode !== bidCode || proof.orderCode !== round.selection.checkout?.orderCode ||
           proof.cartCode !== round.selection.checkout?.cartCode || !proof.commandKey || !proof.checkpointCode ||
@@ -205,16 +225,22 @@ module.exports = {
    * evidence checks described above.
    */
   runDue: async function (input) {
-    const auctions = SERVICE.DefaultBiddingAuctionService, request = auctions.scheduler(input), size = auctions.policy().duePageSize;
+    const auctions = SERVICE.DefaultBiddingAuctionService, request = auctions.scheduler(input), size = auctions.policy(request.tenant).duePageSize;
     if (input.afterCode !== null && input.afterCode !== undefined &&
         (typeof input.afterCode !== 'string' || !/^AUCTION_[a-f0-9]{64}$/.test(input.afterCode))) auctions.fail('Invalid auction continuation');
+    const notifications = CONFIG.get('bidding', request.tenant)?.auction?.notifications?.enabled === true;
+    const dueAt = new Date(auctions.now());
     const rows = await auctions.records(request, {
       ...(input.afterCode ? { code: { $gt: input.afterCode } } : {}),
       $or: [ { pending: { $ne: null } },
-        ...(CONFIG.get('bidding').auction.notifications?.enabled === true ? [{ notificationPending: true }] : []),
-        { status: 'OPEN', endsAt: { $ne: null, $lte: new Date(auctions.now()) } },
-        { status: 'GRACE', graceEndsAt: { $ne: null, $lte: new Date(auctions.now()) } } ],
+        ...(notifications ? [{ notificationPending: true }] : []),
+        { status: 'OPEN', endsAt: { $ne: null, $lte: dueAt } },
+        { status: 'GRACE', graceEndsAt: { $ne: null, $lte: dueAt } } ],
     }, { pageSize: size, pageNumber: 1, sort: { code: 1 } });
+    if (rows.some(row => !row.pending && !(notifications && row.notificationPending === true) &&
+        !(row.status === 'OPEN' && Date.parse(row.endsAt) <= dueAt.getTime()) &&
+        !(row.status === 'GRACE' && Date.parse(row.graceEndsAt) <= dueAt.getTime())))
+      auctions.fail("Auction scheduler result is unconfirmed");
     const results = [];
     for (const round of rows) {
       try { results.push(await this.close({ ...request, code: round.code })); }

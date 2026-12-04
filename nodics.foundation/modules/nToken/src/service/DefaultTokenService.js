@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nToken/src/service/DefaultTokenService
  * @description Implements nToken default token service business behavior and extension logic.
  * @layer service
- * @owner nToken
+ * @owner token
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module cms/test/cmsMigrationContract.test
+ * @description Checks CMS migration previews, manual actions and owner customization.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Verifies CMS migration preview, idempotency, explicit-route safety, and authority reuse. */
 const assert = require('assert');
 const migration = require('../src/service/migration/defaultCmsMigrationService');
@@ -43,3 +51,56 @@ assert.strictEqual(migration.buildPreview(migrated).idempotent, true);
 let customized = Object.assign({}, migration, { buildTypeChanges: () => [{ schema: 'cmsTypeCode', operation: 'UPDATE', code: 'custom', from: {}, to: { kind: 'PAGE' } }] });
 assert(customized.buildPreview({ types: [], renderers: [], pages: [], components: [], associations: [], routes: [] }).changes.some(change => change.code === 'custom'));
 console.log('CMS migration contract validated');
+
+(async () => {
+    class NodicsError extends Error { constructor(code) { super(code); this.code = code; } }
+    global.CLASSES = { NodicsError };
+    global.CONFIG = { get: (key, tenant) => key === 'defaultPageSize' ? 1 :
+        { migration: { version: tenant === 'private' ? 7 : 1, routeMappings: [], rendererMappings: {} } } };
+    const request = { tenant: 'private', authData: { tenant: 'private', loginId: 'owner' } };
+    const rows = [{ code: 'a' }, { code: 'b' }];
+    const calls = [];
+    const service = { get: async r => {
+        assert.equal(r.tenant, 'private'); assert.equal(r.authData, request.authData);
+        calls.push(r.searchOptions);
+        return { code: 'SUC_FIND_00000', count: 2, result: rows.slice(r.searchOptions.pageNumber - 1, r.searchOptions.pageNumber) };
+    } };
+    assert.deepEqual(await migration.readCollection(request, service), rows);
+    assert.deepEqual(calls.map(c => c.pageNumber), [1, 2]);
+    assert.equal(migration.buildPreview(state, 'private').migrationVersion, 7);
+    const reject = async result => assert.rejects(migration.readCollection(request, { get: async () => result }), { code: 'ERR_CMS_00120' });
+    for (const bad of [{ code: 'ERR_FIND_00005', result: [] }, { code: 'SUC_FIND_00000', count: 2, result: [] },
+        { code: 'SUC_FIND_00000', count: 1, result: [{ tenant: 'other', code: 'a' }] },
+        { code: 'SUC_FIND_00000', count: 2, result: [{ code: 'a' }] }]) await reject(bad);
+    await assert.rejects(migration.readCollection({ ...request, tenant: 'other' }, service), { code: 'ERR_CMS_00120' });
+    const old = { schema: 'cmsTypeCode', operation: 'UPDATE', code: 'a', from: { kind: 'COMPONENT' }, to: { kind: 'PAGE' } };
+    let record = { code: 'a', kind: 'PAGE' };
+    const history = { tenant: 'private', code: 'original', status: 'APPLIED', snapshot: { changes: [{ schema: old.schema, operation: old.operation, code: old.code, from: old.from }] }, preview: { changes: [old] } };
+    const audit = { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [history] }), update: async r => {
+        assert.equal(r.query.status, history.status); Object.assign(history,r.model.$set);
+        return { code: 'SUC_UPD_00000', result: { modifiedCount: 1 } };
+    } };
+    let updates = 0;
+    global.SERVICE = { DefaultCmsMigrationAuditService: audit, DefaultCmsTypeCodeService: {
+        get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [record] }),
+        update: async r => {
+            assert.deepEqual(r.query, { code: 'a', kind: 'PAGE' }); updates++; Object.assign(record, r.model.$set);
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, modifiedCount: 1 } };
+        }
+    } };
+    const cmd = { ...request, cmsMigration: { auditCode: 'original' } };
+    record.kind = 'LATER';
+    await assert.rejects(migration.rollbackMigration(cmd), { code: 'ERR_CMS_00120' });
+    assert.equal(updates, 0);
+    record.kind = 'PAGE';
+    await migration.rollbackMigration(cmd);
+    assert.equal(record.kind, 'COMPONENT'); assert.equal(updates, 1);
+    assert.equal((await migration.rollbackMigration(cmd)).data.idempotent, true);
+    history.status = 'APPLIED';
+    await migration.rollbackMigration(cmd);
+    assert.equal(updates, 1, 'a confirmed prior restoration resumes without a second business write');
+    history.status = 'FAILED';
+    await assert.rejects(migration.rollbackMigration(cmd), { code: 'ERR_CMS_00120' });
+    history.status = 'ROLLED_BACK'; history.tenant = 'other';
+    await assert.rejects(migration.rollbackMigration(cmd), { code: 'ERR_CMS_00120' });
+})().catch(error => { console.error(error); process.exitCode = 1; });

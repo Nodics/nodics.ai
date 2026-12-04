@@ -258,6 +258,38 @@ const readiness = service.validateAuthoringRecords({ documentation: { records: p
 assert.strictEqual(readiness.status, 'READY');
 assert.strictEqual(readiness.issueCount, 0);
 
+const conflicting = fixture();
+conflicting.publicationStates.push({ ...conflicting.publicationStates[0], code: 'otherState', lifecycleState: 'STAGED' });
+const emptyHandoff = service.publicationHandoff({ documentation: { records: {} } });
+assert.strictEqual(emptyHandoff.status, 'BLOCKED');
+assert(emptyHandoff.readiness.issues.some(issue => issue.rule === 'missing-publication-product'));
+const wrongRoot = service.publicationHandoff({ documentation: { records: pack, productCode: 'otherProduct' } });
+assert.strictEqual(wrongRoot.status, 'BLOCKED');
+assert(wrongRoot.readiness.issues.some(issue => issue.rule === 'unknown-publication-product'));
+const derivedRoot = service.publicationHandoff({ documentation: { records: pack } });
+assert.strictEqual(derivedRoot.status, 'READY_FOR_NPUBLISH');
+assert.strictEqual(derivedRoot.publication.rootCode, 'docsProduct');
+
+const conflict = service.publicationHandoff({ documentation: { records: conflicting } });
+assert.strictEqual(conflict.status, 'BLOCKED');
+assert(conflict.readiness.issues.some(issue => issue.rule === 'duplicate-publication-state' && issue.target === 'PRODUCT:docsProduct'));
+
+const extraState = fixture();
+extraState.publicationStates.push({ ...extraState.publicationStates[0], targetCode: 'outsidePack' });
+const extraTarget = fixture();
+extraTarget.products.push({ ...extraTarget.products[0] });
+const missingCode = fixture();
+missingCode.pages[0].code = ' ';
+for (const [invalid, expected] of [
+    [extraState, 'unknown-publication-target'],
+    [extraTarget, 'duplicate-publication-target'],
+    [missingCode, 'missing-publication-target-code'],
+]) {
+    const result = service.publicationHandoff({ documentation: { records: invalid } });
+    assert.strictEqual(result.status, 'BLOCKED');
+    assert(result.readiness.issues.some(issue => issue.rule === expected));
+}
+
 const invalidPack = fixture();
 invalidPack.pages[0].visualRequirements = [];
 assert.strictEqual(
@@ -269,6 +301,42 @@ const nexusProjection = service.renderProjection({ documentation: { records: pac
 assert.strictEqual(nexusProjection.channel, 'PUBLIC');
 assert.deepStrictEqual(nexusProjection.pages.map(page => page.code), ['publicPage']);
 assert.deepStrictEqual(nexusProjection.navigation[0].children.map(node => node.code), ['publicPageLink']);
+
+const stricterPolicy = fixture();
+stricterPolicy.dashboards[0].accessPolicy = 'authorDocs';
+const dashboard = { documentation: { records: stricterPolicy, channel: 'PUBLIC' } };
+assert.deepStrictEqual(service.renderProjection(dashboard).dashboards, []);
+assert(!service.search(dashboard).results.some(result => result.targetCode === 'rootDashboard'));
+dashboard.documentation.channel = 'EMPLOYEE';
+dashboard.documentation.principal = { authenticated: true };
+assert.deepStrictEqual(service.renderProjection(dashboard).dashboards, []);
+dashboard.documentation.principal.permissions = ['axis.documentation.read'];
+assert.deepStrictEqual(service.renderProjection(dashboard).dashboards.map(row => row.code), ['rootDashboard']);
+stricterPolicy.accessPolicies[1].active = false;
+assert.deepStrictEqual(service.renderProjection(dashboard).dashboards, []);
+assert(!service.search(dashboard).results.some(result => result.targetCode === 'rootDashboard'));
+
+const ambiguousIndex = fixture();
+ambiguousIndex.pages.push({ ...ambiguousIndex.pages[0], accessPolicy: 'authorDocs' });
+ambiguousIndex.searchMetadata.push(search('PAGE', 'absent', 'No target', 'PUBLIC'));
+ambiguousIndex.searchMetadata.find(row => row.targetType === 'NODE').product = 'otherProduct';
+ambiguousIndex.dashboards[0].accessPolicy = 'missing-policy';
+const ambiguousResult = service.search({ documentation: { records: ambiguousIndex, channel: 'PUBLIC' } });
+assert(!ambiguousResult.results.some(row => ['root', 'publicPage', 'absent', 'rootDashboard'].includes(row.targetCode)));
+assert.deepStrictEqual(service.renderProjection({ documentation: { records: ambiguousIndex, channel: 'PUBLIC' } }).dashboards, []);
+
+const pageOnly = service.renderProjection({ documentation: { records: { pages: pack.pages }, channel: 'PUBLIC' } });
+assert.deepStrictEqual(pageOnly.pages.map(page => page.code), ['publicPage']);
+assert.strictEqual(pageOnly.emptyState, null);
+
+const dashboardOnly = service.renderProjection({ documentation: { records: { dashboards: pack.dashboards }, channel: 'PUBLIC' } });
+assert.strictEqual(dashboardOnly.dashboards.length, 1);
+assert.strictEqual(dashboardOnly.emptyState, null);
+
+const unattachedSection = { ...pack.nodes[0], parentNode: 'unavailableParent' };
+const emptyProjection = service.renderProjection({ documentation: { records: { nodes: [unattachedSection] }, channel: 'PUBLIC' } });
+assert.deepStrictEqual(emptyProjection.navigation, []);
+assert.ok(emptyProjection.emptyState);
 
 const axisProjection = service.renderProjection({
     documentation: {

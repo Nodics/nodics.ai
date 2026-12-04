@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteAssetCreationContract @description Verifies approved submissions become customer-owned Waste assets through policy-driven contracts. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteAssetCreationContract
+ * @description Verifies approved submissions become customer-owned Waste assets through policy-driven
+ *   contracts.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const policyService = require('../src/service/defaultWasteAssetCreationPolicyService');
 const assetCreationService = require('../src/service/defaultWasteAssetCreationService');

@@ -11,17 +11,151 @@
 
 "use strict";
 
-let runtimePlacements = [];
+const { isDeepStrictEqual } = require("node:util");
+let deploymentOwnership = { runtimes: [], assignments: [] };
 
 /**
  * @module config/service/defaultDeploymentModuleOwnershipService
  * @description Derives functional placement from canonical activation graphs; keeps no registry or authored owner catalogue.
  * @layer service
  * @owner config
+ * @override A later active module can extend DefaultDeploymentModuleOwnershipService through the service loader using the same artifact name.
  */
 module.exports = {
   /** Returns detached non-secret placements from the last successful local graph derivation. */
-  runtimePlacements: function () { return structuredClone(runtimePlacements); },
+  runtimePlacements: function () {
+    return this.runtimeTopology().filter(placement => placement.instanceCode).map(
+      ({ projectCode, environmentCode, serverCode, instanceCode, modules, remoteModuleGrants }) =>
+        ({ projectCode, environmentCode, serverCode, instanceCode,
+          modules: [...new Set([...modules, ...remoteModuleGrants])] }),
+    );
+  },
+
+  /** Returns each declared backend placement from the same graph, including nodes and unenrolled placements.
+   * @returns {Object[]} Detached deployment coordinates, selected local modules and identity evidence.
+   * @override Read the validated graph; observations and remote grants cannot select a local owner.
+   */
+  runtimeTopology: function () { return structuredClone(deploymentOwnership.runtimes); },
+
+  /** Projects declarations of deliberately selected modules for one publication from the resolved deployment graph. */
+  selectedModuleMetadata: function (key, publication) {
+    const modules = deploymentOwnership.selectedMetadata?.get(publication);
+    if (!modules || typeof key !== "string" || !/^[A-Za-z][A-Za-z0-9]*$/.test(key)) return [];
+    const declarations = [];
+    for (const [moduleName, selections] of modules) {
+      const [first, ...others] = [...selections].map(metadata => Object.hasOwn(metadata, key) ? metadata[key] : undefined);
+      if (others.some(value => !isDeepStrictEqual(value, first))) throw new Error("Ambiguous selected module metadata: " + moduleName);
+      if (first !== undefined) declarations.push({ moduleName, value: first });
+    }
+    return structuredClone(declarations);
+  },
+
+  /** Reads one declared technical group's own metadata and direct physical members on an exact selected deployment. */
+  runtimeGroupDeclaration: function (placement, name, key) {
+    if (!placement || typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9]*$/.test(key)) return undefined;
+    return deploymentOwnership.readGroupDeclaration?.(placement, name, key);
+  },
+
+  /** Reads one selected module's existing ordinary owner property through nConfig. */
+  readSelectedModuleProperty: function (moduleName, path, publication, options) {
+    if (!deploymentOwnership.selectedMetadata?.get(publication)?.has(moduleName) ||
+      typeof deploymentOwnership.readModuleProperty !== "function")
+      throw new Error("Unknown selected module: " + moduleName);
+    return deploymentOwnership.readModuleProperty(moduleName, path, options);
+  },
+
+  /** Projects the functional assignments already computed from the same canonical graph.
+   * @param {string} moduleName Logical implementing module identity.
+   * @returns {Object[]} Detached module/publication/logical-server placements; no registry or grant is created.
+   * @override Keep declared ownership separate from observed leases and remote grants.
+   */
+  functionalModulePlacements: function (moduleName) {
+    return structuredClone(deploymentOwnership.assignments.filter(assignment => assignment.moduleName === moduleName));
+  },
+
+  /**
+   * Resolves an unambiguous declared receiver and its existing connection alias.
+   * @param {string} moduleName Logical implementing module.
+   * @param {string} publication Required publication authority.
+   * @returns {Object|undefined} Receiver coordinates without execution or lease authority.
+   */
+  functionalModuleReceiver: function (moduleName, publication) {
+    const matches = this.functionalModulePlacements(moduleName).filter(owner => owner.publication === publication);
+    if (matches.length !== 1) return undefined;
+    const owner = matches[0];
+    return { ...owner, connectionName: deploymentOwnership.connections?.get(owner.server) || owner.server };
+  },
+
+  /** Gives callers the finalized alias map for their selected deployment. */
+  peerAliases: function (context) {
+    const placement = deploymentOwnership.runtimes[0];
+    if (placement && placement.projectCode === context.projectCode && placement.environmentCode === context.environmentCode)
+      return structuredClone(deploymentOwnership.aliases);
+  },
+
+  /** Marks aliases and logical module names that must resolve through declared ownership. */
+  hasStaticPeerConnection: function (connectionName) {
+    return Object.values(deploymentOwnership.aliases || {}).some(names => names.includes(connectionName)) ||
+      deploymentOwnership.assignments.some(owner => owner.moduleName === connectionName);
+  },
+
+  /**
+   * Resolves one cold module peer from the installed graph and existing connection projection.
+   * @param {string} moduleName Logical implementing module.
+   * @param {Object} authority Validated publication and optional deployment pins.
+   * @param {Object} options Explicit, optional connection alias and exact installed owner contribution.
+   * @returns {Object|undefined} Exact declared routing evidence without execution or permission authority.
+   */
+  staticModuleReceiver: function (moduleName, authority, { connectionName, ownerContribution } = {}) {
+    const source = deploymentOwnership.sources?.get(moduleName);
+    if (!source || source.scope === "sourceOnly" || (source.scope === "runtimeLocal" && !authority.server))
+      return undefined;
+    const matches = (environment, server) =>
+      (!authority.environment || authority.environment === environment) &&
+      (!authority.server || authority.server === server);
+    const runtimes = deploymentOwnership.runtimes.filter(runtime =>
+      runtime.runtimeRole.publication === authority.publication &&
+      matches(runtime.environmentCode, runtime.serverCode) &&
+      runtime.nodeCode === (authority.node || null) &&
+      runtime.modules.includes(moduleName) && !runtime.remoteModules.includes(moduleName));
+    const owners = source.scope === "runtimeLocal" ? [...new Set(runtimes.map(runtime => runtime.serverCode))] :
+      this.functionalModulePlacements(moduleName).filter(owner => owner.publication === authority.publication &&
+        matches(owner.environment, owner.server) &&
+        runtimes.some(runtime => runtime.environmentCode === owner.environment && runtime.serverCode === owner.server))
+        .map(owner => owner.server);
+    if (owners.length !== 1) return undefined;
+    const [server] = owners;
+    const selected = runtimes.find(runtime => runtime.serverCode === server);
+    const peer = deploymentOwnership.peers.get(JSON.stringify([server, authority.node || null]));
+    const aliasLists = Object.values(deploymentOwnership.aliases);
+    // The live resolver already treats the logical module name as a module
+    // selector. Use the qualified owner when there is no bare deployment alias.
+    const logicalName = connectionName === moduleName && !aliasLists.some(names => names.includes(connectionName));
+    const alias = !connectionName || logicalName ? deploymentOwnership.connections.get(server) : connectionName;
+    if (!peer || !alias || ["default", "options"].includes(alias) ||
+        !deploymentOwnership.aliases[server]?.includes(alias) ||
+        aliasLists.filter(names => names.includes(alias)).length !== 1)
+      return undefined;
+    if (ownerContribution) {
+      const actual = deploymentOwnership.readModuleProperty?.(moduleName, ownerContribution.path, { optionalProperty: true });
+      if (actual === undefined || !isDeepStrictEqual(actual, ownerContribution.expected)) return undefined;
+    }
+    return { projectCode: selected.projectCode, environment: selected.environmentCode, server,
+      node: authority.node, runtimeRole: { ...selected.runtimeRole }, connectionName: alias,
+      prefix: source.prefix || moduleName,
+      contextRoot: peer.contextRoot, nodeEndpoint: authority.node && peer.endpoint ? { ...peer.endpoint } : undefined };
+  },
+
+  /** Resolves one common logical receiver for already selected modules and publication. */
+  commonFunctionalModuleReceiver: function (modules, publication) {
+    if (!Array.isArray(modules) || !modules.length) return undefined;
+    const selected = [...new Set(modules)].map(moduleName => this.functionalModuleReceiver(moduleName, publication));
+    const [first] = selected;
+    if (!first || !selected.every(owner => owner?.projectCode === first.projectCode &&
+        owner.environment === first.environment && owner.server === first.server &&
+        owner.connectionName === first.connectionName)) return undefined;
+    return first;
+  },
 
   /** Computes one owner per publication context from resolved runtime graphs.
    * @param {Object[]} runtimes Canonical graphs with server, publication, modules, explicitModules and explicitGroups.
@@ -81,16 +215,19 @@ module.exports = {
    * @throws {Error} For ambiguous ownership, missing sources or missing selected owner endpoints.
    */
   derive: function (properties, context, initializer) {
-    runtimePlacements = [];
+    deploymentOwnership = { runtimes: [], assignments: [] };
     const fs = require("node:fs"), path = require("node:path");
-    if (!context.roots.project || !context.roots.framework || !context.serverCode) return properties;
-    const servers = initializer.discoverDeploymentServers(context).filter(server => server.metadata.nodics.runtimeTooling?.enabled !== false);
-    if (!servers.length) return properties;
+    if (!context.roots.project || !context.roots.framework || !context.serverCode)
+      return initializer.deriveDeploymentServerReferences(properties, context);
+    const discovered = initializer.discoverDeploymentServers(context);
+    const servers = discovered.filter(server => server.metadata.nodics.runtimeTooling?.enabled !== false);
+    if (!servers.length) return initializer.deriveDeploymentServerReferences(properties, context, discovered);
     const utils = require("../utils/utils"), bindings = require("./defaultConfigurationBindingService");
     const graph = require("./defaultActiveModuleGraphService");
     const records = [], modules = Object.create(null);
     const environmentRoot = fs.realpathSync(context.roots.environment), projectRoot = fs.realpathSync(context.roots.project);
-    for (const root of [...new Set([context.roots.framework, context.roots.project].map(value => fs.realpathSync(value)))]) {
+    const frameworkRoot = fs.realpathSync(context.roots.framework);
+    for (const root of new Set([frameworkRoot, projectRoot])) {
       utils.collectModuleRecords(root, records, null, { root, visited: new Set(), directories: 0, depth: 0 });
     }
     utils.indexModuleRecords(records, modules);
@@ -104,10 +241,15 @@ module.exports = {
       throw new Error("Missing or ambiguous installed activation source: " + name);
     };
     const defaults = require("../../config/properties");
+    const normalizers = new Map();
+    const resolveExtension = (selector, runtime) => {
+      const normalize = normalizers.get(runtime);
+      return typeof selector === "string" && normalize ? normalize(selector) : utils.resolveModuleExtension(selector, modules);
+    };
     const runtimes = servers.flatMap(server => {
       // A nested package selected as a loader root has no enclosing runtime parent.
-      const rootPaths = new Set((server.metadata.nodics.runtimeModuleRoots || server.metadata.nodics.extends || [])
-        .map(root => path.resolve(context.roots.framework, root)));
+      const rootPaths = new Set(utils.configurationModuleRoots(server.metadata.nodics, frameworkRoot, projectRoot, modules)
+        .map(root => path.resolve(frameworkRoot, root)));
       const nodeNames = Object.values(modules).filter(source => source.metaData.nodics?.kind === "node" &&
         source.metaData.nodics.retired !== true && source.metaData.nodics.runtimeTooling?.enabled !== false &&
         source.parent === server.code && source.path.startsWith(path.join(environmentRoot, server.code) + path.sep))
@@ -125,7 +267,8 @@ module.exports = {
         const activeModules = read("activeModules", {}), endpoints = read("servers", {});
         const role = read("runtimeRole", {}), aliases = read("moduleIdentityAliases", defaults.moduleIdentityAliases || {});
         const runtime = { projectCode: context.projectCode, environment: context.environmentCode,
-          server: server.code, publication: role.publication, nodeName };
+          server: server.code, publication: role.publication, roleCode: role.code, nodeName };
+        const normalize = name => initializer.normalizeModuleIdentity(name, { modules, aliases });
         const selection = graph.resolve({ properties: { ...defaults, activeModules,
           dynamoEnabled: read("dynamoEnabled", defaults.dynamoEnabled),
           publishEnabled: role.publication === "STAGED", runtimeRole: role },
@@ -134,10 +277,16 @@ module.exports = {
           resolveModule: name => {
             const source = resolve(name, runtime);
             return rootPaths.has(source.path) ? { ...source, parent: null } : source;
-          }, normalizeModuleIdentity: name => aliases[name] || name });
+          }, normalizeModuleIdentity: normalize, moduleRegistry: modules });
         const identity = bindings.merge(server.metadata.nodics.runtimeIdentity || {}, read("runtimeIdentity", {}));
-        return { ...runtime, ...selection, identity, remoteModules: Object.entries(endpoints || {})
+        const listener = endpoints?.default || {};
+        const contextRoot = listener.options?.contextRoot || endpoints?.options?.contextRoot;
+        const endpoint = listener.endpoint ?
+          { ...endpoints.options?.endpointDefaults, ...listener.options?.endpointDefaults, ...listener.endpoint } : undefined;
+        const placement = { ...runtime, ...selection, identity, contextRoot, endpoint, remoteModules: Object.entries(endpoints || {})
           .filter(([, options]) => options?.remoteOnly === true).map(([name]) => name) };
+        normalizers.set(placement, normalize);
+        return placement;
       });
     });
     const assignments = this.plan(runtimes, resolve);
@@ -160,15 +309,79 @@ module.exports = {
     }
     // Deployment endpoint/protocol overrides remain effective. Ownership itself
     // is derived from activation intent and cannot be reversed by an endpoint flag.
-    const result = bindings.merge(derived, properties);
+    const effective = initializer.normalizeActiveModuleConfiguration(properties, normalizers.get(current));
+    const result = bindings.merge(derived, effective);
     for (const [name, owner] of Object.entries(derived.servers)) result.servers[name].remoteOnly = owner.remoteOnly;
+    if (result.httpHardening?.cors) {
+      const router = require("../../../nRouter/src/service/defaultHttpHardeningService");
+      result.httpHardening.cors = router.deriveStorefrontCors(result.httpHardening.cors, {
+        current, runtimes, assignments, sources: Object.values(modules), resolve,
+        readModuleProperty: context.readModuleProperty,
+        resolveModuleExtension: resolveExtension,
+        resolveConfigurationModule: (name, runtime) =>
+          (runtime ? normalizers.get(runtime) : context.resolveConfigurationModule)?.(name) ?? name,
+      });
+    }
+    const sources = new Map();
+    const selectedMetadata = new Map();
+    for (const runtime of runtimes) {
+      const direct = new Set([...runtime.explicitGroups, ...runtime.explicitModules]);
+      const remote = new Set(runtime.remoteModules);
+      if (!selectedMetadata.has(runtime.publication)) selectedMetadata.set(runtime.publication, new Map());
+      const selections = selectedMetadata.get(runtime.publication);
+      const select = (name, metadata) => {
+        if (remote.has(name) || metadata.runtime?.ownership === "sourceOnly") return;
+        if (!selections.has(name)) selections.set(name, new Set());
+        selections.get(name).add(metadata);
+      };
+      for (const moduleName of runtime.modules) {
+        const metadata = resolve(moduleName, runtime).metaData;
+        if (!sources.has(moduleName))
+          sources.set(moduleName, { prefix: metadata.prefix, scope: metadata.nodics.runtime?.ownership || "functional" });
+        if (remote.has(moduleName)) continue;
+        if (metadata.nodics.kind !== "group" || direct.has(moduleName)) select(moduleName, metadata.nodics);
+        if (metadata.nodics.kind === "content-pack") {
+          for (const selector of [].concat(metadata.nodics.extends || [])) {
+            const owner = resolveExtension(selector, runtime);
+            if (runtime.modules.includes(owner)) select(owner, resolve(owner, runtime).metaData.nodics);
+          }
+        }
+      }
+    }
+    const aliases = initializer.deriveDeploymentServerAliases(context, discovered, { runtimes, assignments });
+    const aliasLists = Object.values(aliases);
+    const connections = new Map(servers.map(({ code, metadata }) => {
+      const launchCode = metadata.nodics.runtimeTooling?.code;
+      const unique = typeof launchCode === "string" && aliases[code].includes(launchCode) &&
+        aliasLists.filter(names => names.includes(launchCode)).length === 1;
+      return [code, unique ? launchCode : code];
+    }));
+    const resolved = initializer.deriveDeploymentServerReferences(result, context, discovered, aliases);
     // Publish a projection of the very same installed activation graph. Identity metadata
     // selects a placement; Profile separately authenticates the installation principal.
-    runtimePlacements = runtimes.filter(runtime => runtime.identity.instanceCode).map(runtime => ({
+    const peers = new Map(runtimes.map(({ server, nodeName, contextRoot, endpoint }) =>
+      [JSON.stringify([server, nodeName || null]), { contextRoot, endpoint }]));
+    deploymentOwnership = { assignments: structuredClone(assignments), connections, aliases, peers, sources, selectedMetadata,
+      readGroupDeclaration: (placement, name, key) => {
+        const matches = runtimes.filter(item => item.projectCode === placement.projectCode && item.environment === placement.environmentCode &&
+          item.server === placement.serverCode && (item.nodeName || null) === (placement.nodeCode || null) &&
+          item.identity.instanceCode === placement.instanceCode);
+        if (matches.length !== 1) return undefined;
+        const [selected] = matches, local = new Set(selected.modules.filter(module => !selected.remoteModules.includes(module)));
+        if (!local.has(name)) return undefined;
+        const group = resolve(name, selected), metadata = group.metaData.nodics;
+        if (metadata.kind !== "group" || !Object.hasOwn(metadata, key) || !Array.isArray(group.metaData.requiredModules)) return undefined;
+        const children = group.metaData.requiredModules.map(selector => resolveExtension(selector, selected));
+        if (children.some(child => !local.has(child) || resolve(child, selected).parent !== name)) return undefined;
+        return structuredClone({members: children, value: metadata[key]});
+      },
+      readModuleProperty: context.readModuleProperty, runtimes: runtimes.map(runtime => ({
       projectCode: runtime.projectCode, environmentCode: runtime.environment, serverCode: runtime.server,
+      nodeCode: runtime.nodeName || null, runtimeRole: { code: runtime.roleCode, publication: runtime.publication },
       instanceCode: runtime.identity.instanceCode,
-      modules: [...new Set([...runtime.modules, ...(runtime.identity.remoteModules || [])])],
-    }));
-    return result;
+      modules: runtime.modules, remoteModules: runtime.remoteModules,
+      remoteModuleGrants: runtime.identity.remoteModules || [],
+    })) };
+    return resolved;
   },
 };

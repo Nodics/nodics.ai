@@ -40,6 +40,13 @@ checks operation, publication, source and target identities against current targ
 Providers remain replaceable through the normal module hierarchy. Existing domain
 publication and lifecycle view/create/validate/requestApproval grants apply.
 
+Inherited source qualification on a local Staged owner uses nRouter's exact
+authoring category admission. An explicitly enabled category or an exact receiver
+selection can admit that source. Explicit category denial takes precedence over
+receiver selection. Fresh captures and authoring still verify installed
+versioned storage for the signed tenant. Retained replay uses the original
+immutable source and target receipts. Publication approval remains independent.
+
 Status is read-only. Exact prior Online requests can satisfy an intent even when
 their original publication code differs. Ambiguous roots, failed reads and foreign
 scope refuse. CURRENT requires the exact approved Online request, owner-qualified
@@ -70,7 +77,7 @@ or activation operation cannot be qualified from a prior CURRENT response.
 These owner reads do not establish a shared transactional snapshot across domains.
 
 The separate [exact-plan observation contract](setup-observation.md) implements
-service-only `/publications/setup/observe`, disabled by default. It requires a
+service-only `/publications/setup/observe`. With the Framework’s null default, observation requires an adopted owner recipe; an explicit false disables observation. It also requires a
 recognized explicit permission, exact signed deployment allowlist and confined
 checksummed current profile/source plan. It does not widen these human routes,
 rewrite a human/system identity or grant financial actions. Final publication

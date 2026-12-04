@@ -13,7 +13,7 @@
  * @module database/service/schema/DefaultSchemaAuthoringPolicyService
  * @description Resolves generic authoring authority from the effective schema and runtime role.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Extend effective backoffice metadata, not a separate schema or server-name registry.
  */
 module.exports = {

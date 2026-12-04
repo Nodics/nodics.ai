@@ -3,7 +3,7 @@
 **Maturity: Placeholder or scaffold.** The module owns the future format
 boundary but does not yet provide a production writer.
 
-`csvExport` provides CSV-specific export support for the `nData/nExport` family. It owns CSV formatting defaults, delimiter/header conventions, and adapter wiring used by the shared export engine.
+`csvExport` is the extension point for CSV delimiters, escaping and column conventions. The shared Export module owns run admission and orchestration.
 
 Use this module for CSV-only behavior. Export lifecycle, policy enforcement, and shared run handling belong in `nData/nExport/export`.
 
@@ -16,8 +16,7 @@ The module currently contributes standard Nodics structure for a CSV export adap
 - layered configuration extension files;
 - schema, router, and pipeline extension slots;
 - enum, status, and utility files;
-- common and environment-local smoke tests;
-- generated LLM context.
+- module-owned contracts and examples for the loader-visible extension points.
 
 It does not currently provide a complete CSV writer service. A production CSV exporter should be implemented through this module or a later active project/provider module.
 

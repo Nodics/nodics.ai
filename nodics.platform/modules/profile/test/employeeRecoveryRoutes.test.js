@@ -13,19 +13,20 @@
 'use strict';
 /**
  * @module profile/test/employeeRecoveryRoutes
- * @description Verifies fixed recovery HTTP metadata and disabled capability defaults without starting a runtime.
- * @owner profile
+ * @description Verifies fixed recovery HTTP metadata and disabled capability defaults without starting a
+ *   runtime.
  * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const routes = require('../src/router/routers').profile.employeeRecovery;
 const config = require('../config/properties');
 test('recovery routes remain separate, opt-in and fixed to the authentication controller', () => {
-    assert.equal(
-        config.apiExposure.categories.profileEmployeeRecovery.enabled,
-        false
-    );
+    assert.deepEqual(config.apiExposure.categories.profileEmployeeRecovery.enabled, {
+        $config: 'ref', path: 'profileEmployeeRecovery.enabled', fallback: false,
+    });
     const operations = {
         workspace: 'employeeRecoveryWorkspace',
         start: 'startEmployeeRecovery',

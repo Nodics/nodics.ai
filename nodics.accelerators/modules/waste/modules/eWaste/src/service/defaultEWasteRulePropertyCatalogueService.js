@@ -11,6 +11,8 @@
 
 'use strict';
 
+const descriptor = require('../../../../../../../nodics.waste/modules/wasteMaterial/src/utils/descriptorDefinitions');
+
 /**
  * @module eWaste/src/service/defaultEWasteRulePropertyCatalogueService
  * @description Contributes Electronics/eWaste reward properties and resolves normalized values for the generic Rules Engine.
@@ -87,7 +89,7 @@ module.exports = {
                 this.property('metadata.unknownFields','Unknown metadata fields','COLLECTION',collection),
                 this.property('metadata.lowConfidenceFields','Low-confidence metadata fields','COLLECTION',collection),
                 this.property('evidence.imageEvidenceType','Image evidence type','STRING',equality,{
-                    allowedValues:['ITEM_PHOTOGRAPH','PROMOTIONAL_GRAPHIC','ILLUSTRATION_OR_PAINTING','SCREENSHOT_OR_REPHOTO','SUSPECTED_GENERATED','UNCERTAIN']
+                    allowedValues: [...descriptor.imageSourceTypes]
                 }),
                 this.property('evidence.imageEvidenceConfidence','Image evidence confidence','NUMBER',numeric),
                 this.property('evidence.manualReviewRequired','Image manual review required','BOOLEAN',['IS_TRUE','IS_FALSE','EQUALS','NOT_EQUALS']),
@@ -161,7 +163,6 @@ module.exports = {
             }
         }
 
-        let descriptor = require('../../../../../../../nodics.waste/modules/wasteMaterial/src/utils/descriptorDefinitions');
         if (propertyCode === 'asset.handlingSize') {
             return descriptor.sizeClasses.map(value => ({ value: value, label: value }));
         }
@@ -174,16 +175,16 @@ module.exports = {
         if (propertyCode === 'hazards') {
             return descriptor.hazards.map(value => ({ value: value, label: value }));
         }
-        if (propertyCode === 'evidence.imageEvidenceType') {
-            return ['ITEM_PHOTOGRAPH','PROMOTIONAL_GRAPHIC','ILLUSTRATION_OR_PAINTING','SCREENSHOT_OR_REPHOTO','SUSPECTED_GENERATED','UNCERTAIN']
-                .map(value => ({ value: value, label: value }));
-        }
         if (propertyCode === 'evidence.qualityFlags') {
             return descriptor.qualityFlags.map(value => ({ value: value, label: value }));
         }
         if (propertyCode === 'verification.status') {
-            return ['VERIFIED','APPROVED','REJECTED','CHANGES_REQUESTED','NEEDS_RECEIPT','NEEDS_INSPECTION']
-                .map(value => ({ value: value, label: value }));
+            const schemas = global.NODICS?.getModule?.('wasteVerification')?.rawSchema ||
+                require('../../../../../../../nodics.waste/modules/wasteVerification/src/schemas/schemas').wasteVerification;
+            const statuses = schemas.wasteVerification?.definition?.verificationStatus?.enum;
+            if (!Array.isArray(statuses) || statuses.some(value => typeof value !== 'string' || !value))
+                throw new Error('Waste verification status vocabulary is unavailable');
+            return statuses.map(value => ({ value, label: value }));
         }
         return [];
     },

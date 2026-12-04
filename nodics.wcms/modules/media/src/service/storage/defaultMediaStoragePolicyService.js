@@ -11,6 +11,8 @@
 
 const path = require('path');
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module nodics.wcms/media/src/service/storage/defaultMediaStoragePolicyService
  * @description Resolves and validates backend-owned media storage policy.
@@ -35,8 +37,10 @@ module.exports = {
      *
      * @returns {Object} Effective media configuration.
      */
-    getConfiguration: function () {
-        return typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('media') || {}) : {};
+    getConfiguration: function (tenant) {
+        const media = typeof CONFIG !== 'undefined' && CONFIG.get ? CONFIG.get('media', tenant) : undefined;
+        if (tenant && !media) throw new CLASSES.NodicsError('ERR_MED_00009', 'Media policy is unavailable for the selected tenant');
+        return media || {};
     },
 
     /**
@@ -45,8 +49,8 @@ module.exports = {
      * @param {string} folderCode Folder code requested by caller.
      * @returns {Object} Folder policy.
      */
-    getFolderPolicy: function (folderCode) {
-        let configuration = this.getConfiguration();
+    getFolderPolicy: function (folderCode, tenant) {
+        let configuration = this.getConfiguration(tenant);
         let folders = configuration.folders || {};
         let effectiveFolderCode = folderCode ?? 'default';
         let folder = typeof effectiveFolderCode === 'string' && Object.hasOwn(folders, effectiveFolderCode)
@@ -67,10 +71,10 @@ module.exports = {
      * @param {string} folderCode Folder code.
      * @returns {Object|undefined} Existing folder policy.
      */
-    getConfiguredFolderPolicy: function (folderCode) {
-        let configuration = this.getConfiguration();
+    getConfiguredFolderPolicy: function (folderCode, tenant) {
+        let configuration = this.getConfiguration(tenant);
         let folders = configuration.folders || {};
-        let folder = folders[folderCode];
+        let folder = Object.hasOwn(folders, folderCode) ? folders[folderCode] : undefined;
         return folder ? Object.assign({}, folder, { code: folder.code || folderCode, status: folder.status || 'ACTIVE' }) : undefined;
     },
 
@@ -80,11 +84,11 @@ module.exports = {
      * @param {string} formatCode Format code requested by caller.
      * @returns {Object} Format policy.
      */
-    getFormatPolicy: function (formatCode) {
-        let configuration = this.getConfiguration();
+    getFormatPolicy: function (formatCode, tenant) {
+        let configuration = this.getConfiguration(tenant);
         let formats = configuration.formats || {};
         let effectiveFormatCode = formatCode || 'original';
-        let format = formats[effectiveFormatCode];
+        let format = Object.hasOwn(formats, effectiveFormatCode) ? formats[effectiveFormatCode] : undefined;
         if (!format) {
             throw new CLASSES.NodicsError('ERR_MED_00010', 'Invalid media format');
         }
@@ -101,10 +105,10 @@ module.exports = {
      * @param {string} formatCode Format code.
      * @returns {Object|undefined} Existing format policy.
      */
-    getConfiguredFormatPolicy: function (formatCode) {
-        let configuration = this.getConfiguration();
+    getConfiguredFormatPolicy: function (formatCode, tenant) {
+        let configuration = this.getConfiguration(tenant);
         let formats = configuration.formats || {};
-        let format = formats[formatCode];
+        let format = Object.hasOwn(formats, formatCode) ? formats[formatCode] : undefined;
         return format ? Object.assign({}, format, { code: format.code || formatCode, status: format.status || 'ACTIVE' }) : undefined;
     },
 
@@ -117,7 +121,7 @@ module.exports = {
     saveFolderPolicy: function (request) {
         request = request || {};
         let code = this.safeCode(request.code || request.folderCode, 'Folder code');
-        let existing = this.getConfiguredFolderPolicy(code);
+        let existing = this.getConfiguredFolderPolicy(code, request.tenant);
         if (request.create === true && existing) {
             throw new CLASSES.NodicsError('ERR_MED_00007', 'Media folder already exists');
         }
@@ -126,7 +130,7 @@ module.exports = {
         }
         let next = this.normalizeFolderPolicy(code, request, existing || {});
         this.writeFolderPolicy(code, next, request.tenant);
-        return this.projectConfiguredFolderPolicy(code, next);
+        return this.projectConfiguredFolderPolicy(code, next, request.tenant);
     },
 
     /**
@@ -139,13 +143,13 @@ module.exports = {
     setFolderPolicyStatus: function (request, status) {
         request = request || {};
         let code = this.safeCode(request.code || request.folderCode, 'Folder code');
-        let existing = this.getConfiguredFolderPolicy(code);
+        let existing = this.getConfiguredFolderPolicy(code, request.tenant);
         if (!existing) {
             throw new CLASSES.NodicsError('ERR_MED_00003', 'Invalid media folder');
         }
         let next = Object.assign({}, existing, { status: status });
         this.writeFolderPolicy(code, next, request.tenant);
-        return this.projectConfiguredFolderPolicy(code, next);
+        return this.projectConfiguredFolderPolicy(code, next, request.tenant);
     },
 
     /**
@@ -157,7 +161,7 @@ module.exports = {
     saveFormatPolicy: function (request) {
         request = request || {};
         let code = this.safeCode(request.code || request.formatCode, 'Format code');
-        let existing = this.getConfiguredFormatPolicy(code);
+        let existing = this.getConfiguredFormatPolicy(code, request.tenant);
         if (request.create === true && existing) {
             throw new CLASSES.NodicsError('ERR_MED_00011', 'Media format already exists');
         }
@@ -179,7 +183,7 @@ module.exports = {
     setFormatPolicyStatus: function (request, status) {
         request = request || {};
         let code = this.safeCode(request.code || request.formatCode, 'Format code');
-        let existing = this.getConfiguredFormatPolicy(code);
+        let existing = this.getConfiguredFormatPolicy(code, request.tenant);
         if (!existing) {
             throw new CLASSES.NodicsError('ERR_MED_00010', 'Invalid media format');
         }
@@ -263,12 +267,7 @@ module.exports = {
         if (typeof CONFIG === 'undefined' || !CONFIG.get || !CONFIG.setProperties) {
             throw new CLASSES.NodicsError('ERR_MED_00009', 'Media folder policy runtime configuration is not writable');
         }
-        let properties = CONFIG.getProperties ? (CONFIG.getProperties(tenant) || CONFIG.getProperties()) : undefined;
-        if (!properties) {
-            properties = {};
-            let currentMedia = CONFIG.get('media', tenant) || CONFIG.get('media') || {};
-            properties.media = currentMedia;
-        }
+        const properties = CONFIG.getProperties?.(tenant) || { media: this.getConfiguration(tenant) };
         let nextProperties = Object.assign({}, properties);
         nextProperties.media = Object.assign({}, properties.media || {});
         nextProperties.media.folders = Object.assign({}, nextProperties.media.folders || {});
@@ -287,12 +286,7 @@ module.exports = {
         if (typeof CONFIG === 'undefined' || !CONFIG.get || !CONFIG.setProperties) {
             throw new CLASSES.NodicsError('ERR_MED_00013', 'Media format policy runtime configuration is not writable');
         }
-        let properties = CONFIG.getProperties ? (CONFIG.getProperties(tenant) || CONFIG.getProperties()) : undefined;
-        if (!properties) {
-            properties = {};
-            let currentMedia = CONFIG.get('media', tenant) || CONFIG.get('media') || {};
-            properties.media = currentMedia;
-        }
+        const properties = CONFIG.getProperties?.(tenant) || { media: this.getConfiguration(tenant) };
         let nextProperties = Object.assign({}, properties);
         nextProperties.media = Object.assign({}, properties.media || {});
         nextProperties.media.formats = Object.assign({}, nextProperties.media.formats || {});
@@ -346,6 +340,11 @@ module.exports = {
         })));
     },
 
+    /** Uses the folder override when positive, otherwise the selected upload ceiling. */
+    resolveFolderMaximumBytes: function (folder, upload) {
+        const maximum = this.normalizeNonNegativeInteger(folder.maximumFileSizeBytes ?? 0, 'maximumFileSizeBytes');
+        return maximum || mediaPolicy.mediaPolicyInteger(upload, 'upload', 'maximumFileSizeBytes', 0);
+    },
     /** @param {unknown} value Value. @param {string} label Label. @returns {number} Integer. */
     normalizeNonNegativeInteger: function (value, label) {
         let number = Number(value || 0);
@@ -372,8 +371,8 @@ module.exports = {
      *
      * @returns {Object} Configured media contexts keyed by context code.
      */
-    getContextPolicies: function () {
-        let configuration = this.getConfiguration();
+    getContextPolicies: function (tenant) {
+        let configuration = this.getConfiguration(tenant);
         return configuration.contexts || {};
     },
 
@@ -382,9 +381,9 @@ module.exports = {
      *
      * @returns {Array<Object>} Safe media context metadata.
      */
-    listMediaContexts: function () {
-        let contexts = this.getContextPolicies();
-        return Object.keys(contexts).map(code => this.projectMediaContext(code, contexts[code]));
+    listMediaContexts: function (tenant) {
+        let contexts = this.getContextPolicies(tenant);
+        return Object.keys(contexts).map(code => this.projectMediaContext(code, contexts[code], tenant));
     },
 
     /**
@@ -394,7 +393,7 @@ module.exports = {
      * @param {Object} context Configured context descriptor.
      * @returns {Object} Safe media context projection.
      */
-    projectMediaContext: function (code, context) {
+    projectMediaContext: function (code, context, tenant) {
         context = context || {};
         let folderCodes = this.copyStringList(context.folderCodes);
         let defaultFolderCode = context.defaultFolderCode || folderCodes[0] || 'default';
@@ -407,7 +406,7 @@ module.exports = {
             description: context.description || '',
             folderCodes: allowedFolderCodes,
             defaultFolderCode: defaultFolderCode,
-            allowedFolders: allowedFolderCodes.map(folderCode => this.projectFolderPolicy(folderCode)),
+            allowedFolders: allowedFolderCodes.map(folderCode => this.projectFolderPolicy(folderCode, tenant)),
             allowedFormatCodes: this.copyStringList(context.allowedFormatCodes),
             defaultFormatCode: context.defaultFormatCode || 'original',
             defaultModuleName: context.defaultModuleName,
@@ -424,9 +423,10 @@ module.exports = {
      * @param {string} folderCode Folder code.
      * @returns {Object} Safe folder policy projection.
      */
-    projectFolderPolicy: function (folderCode) {
-        let folder = this.getFolderPolicy(folderCode);
-        return this.projectConfiguredFolderPolicy(folder.code, folder);
+    projectFolderPolicy: function (folderCode, tenant) {
+        let folder = this.getConfiguredFolderPolicy(folderCode, tenant);
+        if (!folder) throw new CLASSES.NodicsError('ERR_MED_00003', 'Invalid media folder');
+        return this.projectConfiguredFolderPolicy(folder.code, folder, tenant);
     },
 
     /**
@@ -436,8 +436,8 @@ module.exports = {
      * @param {Object} folder Folder policy.
      * @returns {Object} Safe folder policy projection.
      */
-    projectConfiguredFolderPolicy: function (folderCode, folder) {
-        let configuration = this.getConfiguration();
+    projectConfiguredFolderPolicy: function (folderCode, folder, tenant) {
+        let configuration = this.getConfiguration(tenant);
         let upload = configuration.upload || {};
         let allowedExtensions = folder.allowedExtensions && folder.allowedExtensions.length ? folder.allowedExtensions : upload.defaultAllowedExtensions || [];
         let allowedMimeTypes = folder.allowedMimeTypes && folder.allowedMimeTypes.length ? folder.allowedMimeTypes : upload.defaultAllowedMimeTypes || [];
@@ -450,10 +450,10 @@ module.exports = {
             retentionDays: Number(folder.retentionDays || 0),
             status: folder.status || 'ACTIVE',
             uploadPolicy: {
-                maximumFileSizeBytes: Number(folder.maximumFileSizeBytes || upload.maximumFileSizeBytes || 0),
+                maximumFileSizeBytes: this.resolveFolderMaximumBytes(folder, upload),
                 allowedExtensions: this.copyStringList(allowedExtensions),
                 allowedMimeTypes: this.copyStringList(allowedMimeTypes),
-                checksumAlgorithm: upload.checksumAlgorithm || 'sha256'
+                checksumAlgorithm: mediaPolicy.mediaUploadChecksum(upload)
             }
         };
     },
@@ -464,8 +464,8 @@ module.exports = {
      * @param {string} formatCode Format code.
      * @returns {Object} Safe format policy projection.
      */
-    projectFormatPolicy: function (formatCode) {
-        let format = this.getFormatPolicy(formatCode);
+    projectFormatPolicy: function (formatCode, tenant) {
+        let format = this.getFormatPolicy(formatCode, tenant);
         return this.projectConfiguredFormatPolicy(format.code, format);
     },
 
@@ -495,8 +495,8 @@ module.exports = {
      *
      * @returns {Object} Safe delivery policy summary.
      */
-    projectDeliveryPolicy: function () {
-        let configuration = this.getConfiguration();
+    projectDeliveryPolicy: function (tenant) {
+        let configuration = this.getConfiguration(tenant);
         let delivery = configuration.delivery || {};
         return {
             enabled: delivery.enabled === true,
@@ -504,7 +504,7 @@ module.exports = {
             signedAccessEnabled: delivery.signedAccessEnabled === true,
             privateAccessEnabled: delivery.privateAccessEnabled === true,
             cacheControl: delivery.cacheControl || '',
-            contentDisposition: delivery.contentDisposition || 'inline'
+            contentDisposition: mediaPolicy.mediaContentDisposition(delivery)
         };
     },
 
@@ -527,8 +527,8 @@ module.exports = {
      * @param {string} providerCode Optional provider code.
      * @returns {Object} Provider descriptor.
      */
-    getProviderPolicy: function (providerCode) {
-        let configuration = this.getConfiguration();
+    getProviderPolicy: function (providerCode, tenant) {
+        let configuration = this.getConfiguration(tenant);
         let storage = configuration.storage || {};
         let providers = storage.providers || {};
         let effectiveProviderCode = providerCode || storage.defaultProvider;
@@ -560,13 +560,13 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_MED_00001', 'Invalid media request: fileName is invalid');
         }
         let extension = this.resolveExtension(sanitizedFileName);
-        let configuration = this.getConfiguration();
+        let configuration = this.getConfiguration(request.tenant);
         let upload = configuration.upload || {};
-        let folder = this.getFolderPolicy(request.folderCode);
-        let format = this.getFormatPolicy(request.formatCode || 'original');
+        let folder = this.getFolderPolicy(request.folderCode, request.tenant);
+        let format = this.getFormatPolicy(request.formatCode || 'original', request.tenant);
         let allowedExtensions = folder.allowedExtensions && folder.allowedExtensions.length ? folder.allowedExtensions : upload.defaultAllowedExtensions || [];
         let allowedMimeTypes = folder.allowedMimeTypes && folder.allowedMimeTypes.length ? folder.allowedMimeTypes : upload.defaultAllowedMimeTypes || [];
-        let maximumFileSizeBytes = Number(folder.maximumFileSizeBytes || upload.maximumFileSizeBytes || 0);
+        const maximumFileSizeBytes = this.resolveFolderMaximumBytes(folder, upload);
         let sizeBytes = Number(request.sizeBytes || 0);
         if (allowedExtensions.length && !allowedExtensions.map(item => String(item).toLowerCase()).includes(extension)) {
             throw new CLASSES.NodicsError('ERR_MED_00005', 'Media file extension is not allowed');
@@ -574,7 +574,7 @@ module.exports = {
         if (request.mimeType && allowedMimeTypes.length && !allowedMimeTypes.includes(request.mimeType)) {
             throw new CLASSES.NodicsError('ERR_MED_00005', 'Media MIME type is not allowed');
         }
-        if (maximumFileSizeBytes > 0 && sizeBytes > maximumFileSizeBytes) {
+        if (sizeBytes > maximumFileSizeBytes) {
             throw new CLASSES.NodicsError('ERR_MED_00005', 'Media file size exceeds folder policy');
         }
         return Object.assign({}, request, {
@@ -588,7 +588,7 @@ module.exports = {
                 maximumFileSizeBytes: maximumFileSizeBytes,
                 allowedExtensions: allowedExtensions,
                 allowedMimeTypes: allowedMimeTypes,
-                checksumAlgorithm: upload.checksumAlgorithm || 'sha256'
+                checksumAlgorithm: mediaPolicy.mediaUploadChecksum(upload)
             }
         });
     },

@@ -1,0 +1,20 @@
+{
+  "init-v001/records/axis/axisCmsComponentData.js": {
+    "originalSha256": "a5072e3e355991abfbff3ea7d632b1d6323e0480247c4e9a0ddedfb78db3be5f",
+    "documentedSha256": "20ffddd22cb4f08d94422a448eab5d4a4e1590f7c91c542540f8dbd1d88f0630",
+    "offset": 351,
+    "length": 385
+  },
+  "init-v001/records/axis/axisCmsRendererData.js": {
+    "originalSha256": "b2e01e363faba2fe877242550e7ae77e151291e7805b002fcb9a268b65addfe6",
+    "documentedSha256": "51fe556bd9cda9a763d523105f1d949597c3f4479b00e18283b85afa33d4b68c",
+    "offset": 351,
+    "length": 387
+  },
+  "init-v001/records/axis/axisCmsTypeCodeData.js": {
+    "originalSha256": "7e9fe0b8669f19129c7ca643e5bdbaa048f367a6b206e0adbfea8b4077bba13d",
+    "documentedSha256": "e66adc4f8c55268fb59618daec365aac94283947d93d1ac9acdc484c571bf971",
+    "offset": 351,
+    "length": 384
+  }
+}

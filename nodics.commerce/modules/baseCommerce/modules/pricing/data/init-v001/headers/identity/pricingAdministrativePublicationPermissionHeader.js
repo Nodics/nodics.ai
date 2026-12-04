@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module pricing/data/administrativePublicationPermission @description Explicit publication permission definition, not an employee grant. @layer data @owner pricing */
+/**
+ * @module pricing/data/init-v001/headers/identity/pricingAdministrativePublicationPermissionHeader
+ * @description Explicit publication permission definition, not an employee grant.
+ * @owner pricing
+ * @layer data
+ * @override Extend the Pricing native publication permission dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = { profile: { pricingAdministrativePublicationPermission: { options: {
   enabled: true, schemaName: "permission", operation: "ensureReferenceAll",
   dataFilePrefix: "pricingAdministrativePublicationPermissionData", userGroups: ["adminGroup"],

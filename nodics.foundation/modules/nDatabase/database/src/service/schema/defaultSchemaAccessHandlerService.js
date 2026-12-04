@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module database/service/schema/DefaultSchemaAccessHandlerService
@@ -18,7 +17,7 @@ const _ = require('lodash');
  * contract to enforce schema-level authorization without hardcoding project
  * roles.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override access calculation to integrate
  * enterprise IAM, custom role hierarchies, or tenant-specific authorization
  * while preserving schema-driven access point semantics.
@@ -69,7 +68,8 @@ module.exports = {
             if (!modelAccessGroups || UTILS.isBlank(modelAccessGroups)) {
                 return CONFIG.get('accessPoints').fullAccessPoint;
             } else if (!authData || !authData.userGroups) {
-                if (typeof NODICS !== 'undefined' && NODICS && typeof NODICS.getServerState === 'function' && NODICS.getServerState() !== 'started') {
+                if (request && !request.httpRequest && !request.router && !authData &&
+                    typeof NODICS !== 'undefined' && NODICS?.getServerState?.() === 'starting') {
                     return CONFIG.get('accessPoints').fullAccessPoint;
                 }
                 throw new CLASSES.NodicsError('Invalid request, could not found user groups');

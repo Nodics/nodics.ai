@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module product/test/productBackofficeCapabilityContract.test
+ * @description Checks Product’s BackOffice capability contribution, including navigation and the operator’s
+ *   readiness guidance.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');

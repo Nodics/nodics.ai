@@ -1,0 +1,1058 @@
+{
+  "test/fixtures/foundationDocumentationFrozen004/docs-v001/headers/004_nodicsDocumentationRelease004ContentPackHeader.js": {
+    "originalSha256": "06e162371835f925f1e755db84bfe92020f84240aa96ceec7722692ae2f82561",
+    "documentedSha256": "f179ca16f9975b9f5f307cd43fc1f71ce6bfefdb31d621edf5125dc94c356c12",
+    "offset": 369,
+    "length": 292
+  },
+  "test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004ComponentData.js": {
+    "originalSha256": "e5ae1db10a73ea4adf80e25e848c4e6d4d5ec73ed00f9a22b0a6450ddf149407",
+    "documentedSha256": "25010e7bc7a2b84bfb0d85475deba017a2e50f96c53be25db09479a397260b6b",
+    "offset": 369,
+    "length": 298
+  },
+  "test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004PageMetadataData.js": {
+    "originalSha256": "3e165686f1fa9055469f3d5a4c2e672bb6cc30aa27e67fd6fb7d8bcaa19be626",
+    "documentedSha256": "a414d024e1084ae0841ab48c66b9d7b7bd6a22f544ba511eb7ea66d1c11c3fe8",
+    "offset": 369,
+    "length": 301
+  },
+  "test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004PublicationStateData.js": {
+    "originalSha256": "1840ae23d0226fc847975b76a5689e132f01661514e02019e4d58bd1125cdf85",
+    "documentedSha256": "ef71c7d89071b90a0938947c3e5d9971f54b6733e76b02c6b691c1c6585f07bc",
+    "offset": 369,
+    "length": 305
+  },
+  "test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004SearchMetadataData.js": {
+    "originalSha256": "574874e99f03a7d2f4567b8368550fec4e849718ab761887fb9dc55b26f850d7",
+    "documentedSha256": "83d999afd86bafcaf4ab4b09188accf7c8325a5ab20566ee0f458d1c5f9b4e2a",
+    "offset": 369,
+    "length": 303
+  },
+  "test/fixtures/foundationDocumentationFrozen005/docs-v001/headers/005_nodicsDocumentationRelease005ContentPackHeader.js": {
+    "originalSha256": "be3472e5a3d7570fad12332351de7a51becf577076b19172d4dc3a758ddf2c82",
+    "documentedSha256": "deb5381028e5a92b0cc5af90990edb26d1c1591053c50fa2955053aba3924aa1",
+    "offset": 369,
+    "length": 292
+  },
+  "test/fixtures/foundationDocumentationFrozen005/docs-v001/records/documentation/nodicsDocumentationRelease005ComponentData.js": {
+    "originalSha256": "5fa13ed0f79590386d09a04e5cc8c4340ee6af18f13cde6339a0863043f3a400",
+    "documentedSha256": "22677dab8968164afb4abd20823f163c5a3d1def6b8dbda01753613f12482e3c",
+    "offset": 369,
+    "length": 298
+  },
+  "test/fixtures/foundationDocumentationFrozen005/docs-v001/records/documentation/nodicsDocumentationRelease005PageMetadataData.js": {
+    "originalSha256": "1ff38e3f350d6b5f0d883821c76d7e4ed9cffb5e2c8b4e36eecae1ae97461a8c",
+    "documentedSha256": "29337a69cb4bd4521adbe2a8ba4ae26d5654bb17a444e67d1400fde1e15c7c49",
+    "offset": 369,
+    "length": 301
+  },
+  "test/fixtures/foundationDocumentationFrozen005/docs-v001/records/documentation/nodicsDocumentationRelease005PublicationStateData.js": {
+    "originalSha256": "d2528d85f3da5cfc93f9c2a0b4e966cf35750dc8a2d4f6e680283ce543eae7ae",
+    "documentedSha256": "478c0bb64938758e6aa47eb532fc54ad723b70d988072aac70ad8d9e4fd12540",
+    "offset": 369,
+    "length": 305
+  },
+  "test/fixtures/foundationDocumentationFrozen005/docs-v001/records/documentation/nodicsDocumentationRelease005SearchMetadataData.js": {
+    "originalSha256": "d1f5965eb3cf8fc54baf97ef158102c8053bec2e1705e97bc7e3dea3529096dc",
+    "documentedSha256": "7390d8850ea3495e6c578dad11690c53dcdddae84dd669e9f10eb098c9ee35a0",
+    "offset": 369,
+    "length": 303
+  },
+  "test/fixtures/releaseZeroLibraryReview/payload/nodics.docs/data/docs-v001/headers/007_nodicsDocumentationRelease007ContentPackHeader.js": {
+    "originalSha256": "d346b985754a9f42f6c6afbb167442b878f8aa06cc492cefca32121e39844ee5",
+    "documentedSha256": "bb43d56dfa0cbb7f408eac45e3855ba935b23106b209064fa6a99e27ac666abf",
+    "offset": 369,
+    "length": 309
+  },
+  "test/fixtures/releaseZeroLibraryReview/payload/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease007ComponentData.js": {
+    "originalSha256": "336224a8571f758ac4b887d2ac42a23e26b2d4b141e9885cff886428a527828c",
+    "documentedSha256": "074dd9c90ff6f1b320c654f64763137b2f0caa02e9cf296a681d6c4c80f633b9",
+    "offset": 369,
+    "length": 315
+  },
+  "test/fixtures/releaseZeroLibraryReview/payload/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease007PageMetadataData.js": {
+    "originalSha256": "b41bceccf41f4f94e90afd15d543ab0059dd23cd4720e5636c7e4a9a90a0cb54",
+    "documentedSha256": "a955baf622ef2842d9a8e2385338727ceef84ad54fafce18e441ba7327693e93",
+    "offset": 369,
+    "length": 318
+  },
+  "test/fixtures/releaseZeroLibraryReview/payload/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease007PublicationStateData.js": {
+    "originalSha256": "6eb52222eb38751ef24a6e235ca6b27319b69f9f6ed326bf6372100c27227f0a",
+    "documentedSha256": "a68a5113c02892064d0e384e07b77dc4d1c4bf6d8d50b41cd0b221ca2e5e0b4a",
+    "offset": 369,
+    "length": 322
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/assets/documentation/eWasteDocumentationAssetManifest.js": {
+    "originalSha256": "ff625a27a0eabc7409d0613cc414a662e0a25f4e93835a892d5fb6fc5e1db09e",
+    "documentedSha256": "25e88fc9e0fb0e037af8fd6c0ce04e11fb6e39758b507afa6c054dc3b3af5d10",
+    "offset": 369,
+    "length": 330
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/headers/103_eWasteDocumentationRelease008ContentPackHeader.js": {
+    "originalSha256": "b6c7baa2bac7fbfbdfa6a620beffcaf4c20493da238d872b768fbf16c866baef",
+    "documentedSha256": "3854f37cefc96472298ba5a8e1a368723d0bc6251f06ca536dbb7229c277191a",
+    "offset": 369,
+    "length": 335
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationMediaData.js": {
+    "originalSha256": "94b36113e804aca304ea35630fbb07de2d426a5fa3a7ae63e08b119cb2c6ced1",
+    "documentedSha256": "3d376da8650f86aff8db410c5d9b7fd41df454f64c31167a652f41612e88028f",
+    "offset": 369,
+    "length": 327
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008ComponentData.js": {
+    "originalSha256": "d58c10781e2f9e30a9dfaeefbd0d5db253fa9ffbaeb2f61158138a9bbe201072",
+    "documentedSha256": "029461cf8eec1fd595abd7e4414e5fa4fa771562b8ff441e9d0f5526d1bb4b4f",
+    "offset": 369,
+    "length": 341
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008NodeData.js": {
+    "originalSha256": "d3195bfd0a455ef5e475b034eb2f5fdfcdd2c0c17bbbd01bb8241d378407849f",
+    "documentedSha256": "6aa84f80b046aa4770973bc3f6f27bec7f608b12653a393458560e9b224039a7",
+    "offset": 369,
+    "length": 336
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008PageData.js": {
+    "originalSha256": "b2a2445166e63de59910b8d46f495cf091684d075a5562a04214c52346568826",
+    "documentedSha256": "562dc683c93ec223c4a58876fd810d7162f2e9efd144d54adb7b94fe3a3a4f11",
+    "offset": 369,
+    "length": 336
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008PageMetadataData.js": {
+    "originalSha256": "1f442eec8c9eae8963007bce6c01522332dc64f9f636085cdfe417c60c25cf10",
+    "documentedSha256": "2b728ab62f73bf08e9cbaabdbf5e42795395d9c6fbeee07c364b26d8c0ee55d2",
+    "offset": 369,
+    "length": 344
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008PublicationStateData.js": {
+    "originalSha256": "e02a1ed94c3678260795b89f37832a0735601c4cc927ee7de7166aa639e788f0",
+    "documentedSha256": "12abad1956f295e29b3ce833a5f02383819c7630e87700a2c7938ad7f2b446e2",
+    "offset": 369,
+    "length": 348
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008RouteData.js": {
+    "originalSha256": "a5bc6b9ee930579dce88d7610362c1b66bd9d055e5ca79c71050fd4563871a56",
+    "documentedSha256": "38da4e77c538eecfaddfe7cdd0af6cb63a570f14ef758fca889771fe1622adde",
+    "offset": 369,
+    "length": 337
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008SearchMetadataData.js": {
+    "originalSha256": "47f720faeaa3db79a8bd73c111a5cc46b114d805e6121dc4d63e0590de000e6f",
+    "documentedSha256": "a4dbfe07ae2aab71ec808795fa7ef478b61f370a5171bfb2ccf6b935d6bac2d7",
+    "offset": 369,
+    "length": 346
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/assets/documentation/eWasteDocumentationAssetManifest.js": {
+    "originalSha256": "ff625a27a0eabc7409d0613cc414a662e0a25f4e93835a892d5fb6fc5e1db09e",
+    "documentedSha256": "7f6f6340d9a3e6d04638b863e13ffbb0022ca751eb895a8a04a90531488be642",
+    "offset": 369,
+    "length": 337
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/headers/103_eWasteDocumentationRelease007ContentPackHeader.js": {
+    "originalSha256": "5e4cee1b468e724685222f7ca35094999002dafe52997248d9945d8935dbbfe6",
+    "documentedSha256": "3e1093f696c4725f0d189ba9c8ff8e12689c181cc2779635d8d84b595f140217",
+    "offset": 369,
+    "length": 342
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationMediaData.js": {
+    "originalSha256": "94b36113e804aca304ea35630fbb07de2d426a5fa3a7ae63e08b119cb2c6ced1",
+    "documentedSha256": "07d05104986116aefc52e4058e2560400152c7f112d392e3c4f9678ea7390ef4",
+    "offset": 369,
+    "length": 334
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationPageData.js": {
+    "originalSha256": "b2a2445166e63de59910b8d46f495cf091684d075a5562a04214c52346568826",
+    "documentedSha256": "0841a7008b7bda06e3a96de07fc6e07d94b2401306fa554bfefb86fb8063829d",
+    "offset": 369,
+    "length": 333
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationRelease004NodeData.js": {
+    "originalSha256": "d3195bfd0a455ef5e475b034eb2f5fdfcdd2c0c17bbbd01bb8241d378407849f",
+    "documentedSha256": "46852ec12f41a7910c7b3405b911c226951245884ad6b3d1eff0266bb2955eca",
+    "offset": 369,
+    "length": 343
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationRelease007ComponentData.js": {
+    "originalSha256": "fb26871a6c9d01f56685b215eb6586efd4662dd8e331cad63c39aa26ecf9a708",
+    "documentedSha256": "2f0c0c3beffa22dfe1f28552a1597b5d3061b63909aaffe87ccebfb11947f298",
+    "offset": 369,
+    "length": 348
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationRelease007PageMetadataData.js": {
+    "originalSha256": "d8b159e3bfc29fb28101952376606a2e9df95917f1070a080872494045a86c53",
+    "documentedSha256": "2b73408c0fa8c96725ed0a472ab443f2a0845d279b5d36ac6f03ca28326e25e5",
+    "offset": 369,
+    "length": 351
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationRelease007PublicationStateData.js": {
+    "originalSha256": "55fdc1068eb5cec2f0be304418e0cc850c29979c44d3d1a82d0c59ba718b54dc",
+    "documentedSha256": "eb4e3f0e670242d3026b99b1cd7491f2e9e07328c2f46ccb57362a7c1b8c5a56",
+    "offset": 369,
+    "length": 355
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationRelease007SearchMetadataData.js": {
+    "originalSha256": "9a95a75f299ad9a8730e6451d96545cb9806aa2170fa4cdcf5cdded01daae052",
+    "documentedSha256": "1d2702b00b749595205947b869e468069a0590c4eec5f0be3a3e459c657d194b",
+    "offset": 369,
+    "length": 353
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/records/documentation/eWasteDocumentationRouteData.js": {
+    "originalSha256": "7a4952a6c95ae7d1a9ccb70003a976aa29bc18464cac47937f9afcda063c161d",
+    "documentedSha256": "a4b4d7f4e5c2eb81bafa77b50d765012b7ea6e2b4a4b6c86d83731a1229b49dd",
+    "offset": 369,
+    "length": 334
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/headers/100_promotionDocumentationContentPackHeader.js": {
+    "originalSha256": "bcfa4311885656fddb5b5d52ae7dd3c869199c6137102ea4efd381ac29142c58",
+    "documentedSha256": "a99df2411a56bb77fe49577ce4feddbd9678d6b1ea00c7c0a5cef814b59125f6",
+    "offset": 369,
+    "length": 334
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/headers/100_promotionDocumentationRelease003ContentPackHeader.js": {
+    "originalSha256": "c795ae53745e1d77f410a36cdbd9f688fdbf8693668cc419bceb4d65138e1666",
+    "documentedSha256": "ebc52353376ce01f79b111c9a28ded41c2b9aba64894f55ce6dca6adef2c47be",
+    "offset": 369,
+    "length": 344
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationComponentData.js": {
+    "originalSha256": "7ab8b7243624d0d0c9f2cd1f72cd7aa05e6daf23a49b1a51deb3bfb215906d62",
+    "documentedSha256": "1fccdeb31c58d723538f50f2fff8acf3a04dc9f12a14a3bdb04dc217c5a99a09",
+    "offset": 369,
+    "length": 340
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationNodeData.js": {
+    "originalSha256": "cbecdaff8f193a36f1d99c88528853568319ed872782a042844941f75666aab9",
+    "documentedSha256": "bbb93c2eacd9ea4f3440b33143fe551003ee4f632a107ef31325c8177757a32b",
+    "offset": 369,
+    "length": 335
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationPageData.js": {
+    "originalSha256": "bad8ea9fb6aa86a39da8c18974ea489a11cb4985aa3e8591eb8f8ffccd3a99cd",
+    "documentedSha256": "8d8fbcdc8ef72a72f55511591f925be7f59c9e437537094b372b4e58bbd7f4bc",
+    "offset": 369,
+    "length": 335
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationPageMetadataData.js": {
+    "originalSha256": "ca6ccf2d9d5d7ad8004d102ee4a8523638a1fc1c8a6b27d339a49208c83fa5bc",
+    "documentedSha256": "b2178df41371b552f2fc41a00d4a60cfefba2b7c377edb7cd245db290be4fa90",
+    "offset": 369,
+    "length": 343
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationPublicationStateData.js": {
+    "originalSha256": "02a57cf9b913696bb22326b558b81de934f83f3cac797bb9effc0d8226559f36",
+    "documentedSha256": "f7fec821514a1cba3221add8c1b97ae0188f8a57d463924b2e75c5c6088d0b5a",
+    "offset": 369,
+    "length": 347
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRelease003ComponentData.js": {
+    "originalSha256": "956bd3366ae32747d98eb05a72fa4e590b0279ce66b3074e9645a7bca62d4ca3",
+    "documentedSha256": "650b83eef8757ac98186f45cc432fdefd5bffba45fe03e6db590154147f59508",
+    "offset": 369,
+    "length": 350
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRelease003NodeData.js": {
+    "originalSha256": "cbecdaff8f193a36f1d99c88528853568319ed872782a042844941f75666aab9",
+    "documentedSha256": "99c485560d945088e6cdc8b3026b30566e829f4e3306aab4bbf675c6afb9f63a",
+    "offset": 369,
+    "length": 345
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRelease003PageData.js": {
+    "originalSha256": "aecc25e90613da55fd644c230556b109d9204a2a145a921cfd616ce2d69c989c",
+    "documentedSha256": "6a433ff8c160fc47a3e1efc052305cbae75d43bf53ba05c42925a37aadd59fdd",
+    "offset": 369,
+    "length": 345
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRelease003PageMetadataData.js": {
+    "originalSha256": "bb76f8531898198d1e030945a59dad5a3e92c46b3b7c2ced06ab2cd4a89c8fab",
+    "documentedSha256": "59023b91a1381e4c1ec71f9d113544abc3410523d39c04845aaf6d0b2f05fe65",
+    "offset": 369,
+    "length": 353
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRelease003PublicationStateData.js": {
+    "originalSha256": "210ddf56bbcf306a3a53de94d64bdf2a39d889669550b7bc8428d76106f61078",
+    "documentedSha256": "6ca9db3afb518168d05a03f144e323a33b05d7e919083b37b5bccdbaef7f638f",
+    "offset": 369,
+    "length": 357
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRelease003RouteData.js": {
+    "originalSha256": "8589314cf9db9f3f961aa3baa5da2df8bf657603c9e27a6efce1d372322e958b",
+    "documentedSha256": "b9713d8870a7fc371fbb1b1293849d52260a707223106b7ed8c5d72e68e0d2a8",
+    "offset": 369,
+    "length": 346
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRelease003SearchMetadataData.js": {
+    "originalSha256": "b92e92f82f7dc6c2dc2b933c6ac086904c16cf6e622081991a939abdb1a6cc9f",
+    "documentedSha256": "a2cbd29071b76d96cac895b826ee1bb3b94557a780c6b03f1ad5dd7c1ddbec3b",
+    "offset": 369,
+    "length": 355
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationRouteData.js": {
+    "originalSha256": "8589314cf9db9f3f961aa3baa5da2df8bf657603c9e27a6efce1d372322e958b",
+    "documentedSha256": "d425d938676be0206260012a858f3f40b5c1cbc58d48f7cd4b875b1b3bdf565a",
+    "offset": 369,
+    "length": 336
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/records/documentation/promotionDocumentationSearchMetadataData.js": {
+    "originalSha256": "41a81fc4af7139e385fd05193fce7af00ba4179e4f2310a78327f9ab2bc73481",
+    "documentedSha256": "8edd4cfe17f054260772bc9589d5660cfd3717c6a0b155b9ffad2e847c9005b6",
+    "offset": 369,
+    "length": 345
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/headers/100_shoppingListDocumentationContentPackHeader.js": {
+    "originalSha256": "673d88e5039bd7e54273b8f50c565e0b34785255ca148ca740c252b268a943c8",
+    "documentedSha256": "4b6eda974f9557d513f52f58f6d1d9adc915bc03d7b1f4615fc39d9e95203b9e",
+    "offset": 369,
+    "length": 340
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationComponentData.js": {
+    "originalSha256": "bbc3925b132b23574e99a62c69dbfcae7b5f91b934aada3ae3e98d4c60280c50",
+    "documentedSha256": "ce0cf24cd831aa2dc33f8a42f350a238249349d6f3750af9a4ad8127c6ff70db",
+    "offset": 369,
+    "length": 346
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationNodeData.js": {
+    "originalSha256": "e9676658c92f692e3ac50e907d98d55a6b6113b2e8a836627ce37827d00eaf43",
+    "documentedSha256": "166647c6e64a45e33ef6416d256109d6e49d3170edc15d53504109d3ce399db3",
+    "offset": 369,
+    "length": 341
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationPageData.js": {
+    "originalSha256": "af55d9beb45a3ee1755fec86f060e3e4d0d27bba9cad72fd1bf5d0c1b26f1e68",
+    "documentedSha256": "0443ef0f913c6c24279f6e7e9e72af5ac116f0d84c07459328257c6a98e961c2",
+    "offset": 369,
+    "length": 341
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationPageMetadataData.js": {
+    "originalSha256": "d79ac5d7ff35869b4f99157261a240b1d9e64a31e608e3a7633bdfdd450c75d6",
+    "documentedSha256": "afdccf76c1780a5d0c9e9954c9a486d893be2e65bbca2626a30e901652075924",
+    "offset": 369,
+    "length": 349
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationPublicationStateData.js": {
+    "originalSha256": "634dc2064fdafa2579ca45535667682fd223f69b9b59e3b02bc4c59a638a4be7",
+    "documentedSha256": "515926705f385835b3d7d7a46ea16a774db9cbd34045fcc547b7f4acc133673f",
+    "offset": 369,
+    "length": 353
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationRouteData.js": {
+    "originalSha256": "eb0a9eadd75ac16a2623294c33c7dd1e585ed5996d13b21ca6953b3ed856f960",
+    "documentedSha256": "d9cd88346b541502b22a508188a88549dfead5e735ae0a5e8031d6a72d1d8981",
+    "offset": 369,
+    "length": 342
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/records/documentation/shoppingListDocumentationSearchMetadataData.js": {
+    "originalSha256": "2e070aa65ad83b4aaea56330e4d82fc6a5b0d0428769abae74c085dde2e1f320",
+    "documentedSha256": "fcef40842d07e81d9e82157ba4de323d0d9094231df68a14ebd2294ba8c3e64f",
+    "offset": 369,
+    "length": 351
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/headers/100_shoppingListDocumentationContentPackHeader.js": {
+    "originalSha256": "673d88e5039bd7e54273b8f50c565e0b34785255ca148ca740c252b268a943c8",
+    "documentedSha256": "6f471f83db575bddd9a31be4aa840b24a78a021bafcfdb78bc75b6c2e7d87cf9",
+    "offset": 369,
+    "length": 340
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationComponentData.js": {
+    "originalSha256": "9e7e95b76b5835b264152aae4a8edf79331200e3f206eb6ae6bed39aceb497cf",
+    "documentedSha256": "306659a7d8cd70a6466f3f6b4df84bb903265a7b9480d1007179b5ef8e6a0483",
+    "offset": 369,
+    "length": 346
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationNodeData.js": {
+    "originalSha256": "7183c2cfe3b2dce9bcf2c222f48972a5c320a3cdf0c496cba96b28c81e15f060",
+    "documentedSha256": "b340a0245a2b713974d2d822242a5519eaddd027beff160e850ae63a6c776234",
+    "offset": 369,
+    "length": 341
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationPageData.js": {
+    "originalSha256": "af55d9beb45a3ee1755fec86f060e3e4d0d27bba9cad72fd1bf5d0c1b26f1e68",
+    "documentedSha256": "bad89d56e65ca828b2c8ce44d356bb6858df50d91db8ade8a4a70e1bf2c0aa1b",
+    "offset": 369,
+    "length": 341
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationPageMetadataData.js": {
+    "originalSha256": "f4ba850789ed7f644a254802763d9f17c5f30bc7883710689488f143e67d8ae3",
+    "documentedSha256": "61af2f813ccc19d3a1df39f97b285c93c045eaeee9c3f6eca7982429dd529dff",
+    "offset": 369,
+    "length": 349
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationPublicationStateData.js": {
+    "originalSha256": "0dcc2abcfbeed7d36251cb925ce4e08e697754e041c737508cf52b0e94070475",
+    "documentedSha256": "76b006a5b84846ad33611877b63af5b6b92a8e66520553a129ed873ce06199cb",
+    "offset": 369,
+    "length": 353
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationRouteData.js": {
+    "originalSha256": "5840ec7478b1ac19cc9858bcc18107ce74a45aeb5b87563b3146f9d9ef744549",
+    "documentedSha256": "e148beb031246c1eefd75453c01b735392de7e36b8ac5ddfc83abd064730c63f",
+    "offset": 369,
+    "length": 342
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v002/records/documentation/shoppingListDocumentationSearchMetadataData.js": {
+    "originalSha256": "e7e868747908aeb237080e8bc93654826b4e8ec1628d4a29ff693ff32be643b8",
+    "documentedSha256": "1723fd19a6c2686ea9d31e3b1a4904d55f2187d0f80720dc746e1c78202a124f",
+    "offset": 369,
+    "length": 351
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/headers/100_digitalCoreDocumentationRelease003ContentPackHeader.js": {
+    "originalSha256": "eefe405174cdf5d1de99e5e7946702da132bb08447a07e7df1f43608076280b3",
+    "documentedSha256": "fee629b75be6d0c202c4294932851bc669f3e9570e447d758db714902f0f2873",
+    "offset": 369,
+    "length": 351
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/records/documentation/digitalCoreDocumentationRelease003ComponentData.js": {
+    "originalSha256": "12e80c2b16fcda8002482a5987a98aeb1821a65c070ae18d5b49decfa52e5eaa",
+    "documentedSha256": "9722913ac8ca156d84b8fafd3fd937ef6fca7179ddcada69a03446faca2fe9d1",
+    "offset": 369,
+    "length": 357
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/records/documentation/digitalCoreDocumentationRelease003NodeData.js": {
+    "originalSha256": "bee395fa1f3b7d21460220136c6c431b75b5aa5e44c00d8bfb48921d52236864",
+    "documentedSha256": "17ad439360786619e01db3336f470d36f838e4c5723ddc7069bf04d42d9d84dd",
+    "offset": 369,
+    "length": 352
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/records/documentation/digitalCoreDocumentationRelease003PageData.js": {
+    "originalSha256": "9f2485cdb58717e2dca9f43db0be0f1f789a4a0a074391e9efeabc26b3585b0e",
+    "documentedSha256": "6be529f376b593c5f18fe9f73e66861c058ad9f2c56707a1916982e53870cbc3",
+    "offset": 369,
+    "length": 352
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/records/documentation/digitalCoreDocumentationRelease003PageMetadataData.js": {
+    "originalSha256": "de7044875a7f5d4e9124c31ef275b2292a4d5448eaeea8ca0ffcc2ce992250d7",
+    "documentedSha256": "2243d45a0cf85259fb3a96746a676f2755645936a3b1b0ab764dd6f3faeab710",
+    "offset": 369,
+    "length": 360
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/records/documentation/digitalCoreDocumentationRelease003PublicationStateData.js": {
+    "originalSha256": "38ebb4660ad2dbd941db662d34aa048470cb1683067fa260bf66f66a6c73b4b7",
+    "documentedSha256": "3370da4f46d2fa37b9a76baa1ea39376ab041f211149de4026ed83d627e30287",
+    "offset": 369,
+    "length": 364
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/records/documentation/digitalCoreDocumentationRelease003RouteData.js": {
+    "originalSha256": "35a9c5f624afad6ba75341cc6348f1736109ca2a792714cb7095313136a134a4",
+    "documentedSha256": "0b90ae6634a9a8b9f4eae46dd8af1ff1399a0028fad596991786279d4a93768a",
+    "offset": 369,
+    "length": 353
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/docs-v002/records/documentation/digitalCoreDocumentationRelease003SearchMetadataData.js": {
+    "originalSha256": "bf457042cd67520c3cd3cb41ec0c2dca7ebc6b1fa090fece294a88dd58fc4fc0",
+    "documentedSha256": "02c968007b8138af9a0471417d08bc992d84e5b445d2653ed0bc2b35d27fb86d",
+    "offset": 369,
+    "length": 362
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/headers/100_digitalCoreDocumentationContentPackHeader.js": {
+    "originalSha256": "1c0e645747ca6ac7c5cf782088f5b3119d82402938b7851226d461edc6e28cf6",
+    "documentedSha256": "e8b5f7d2d68b4c21ab31b2e038d5de0f406cd37fc05fb245e62ca920b7c85e97",
+    "offset": 369,
+    "length": 348
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationComponentData.js": {
+    "originalSha256": "fd7ed4f833f851e32e5b174944483a0f0a228e6482f27e334c377c66a25ec5ec",
+    "documentedSha256": "361227b85f2a428522f21d3e26b147279dc8a05c18c66e367f581cc8e1059bd9",
+    "offset": 369,
+    "length": 354
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationNodeData.js": {
+    "originalSha256": "c33b846927ed970a6f6008fe54b19042b6ecf7880ae63f67c1c14570ab3f9486",
+    "documentedSha256": "e85dc3443bec4965a330f575550ed6d4f399981ab2f388f5aefa47b7c8cb321d",
+    "offset": 369,
+    "length": 349
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationPageData.js": {
+    "originalSha256": "0ec1eba877f8f96c49ea29018d0a6dfc9a7a797d3b6e39764572ba62b859458d",
+    "documentedSha256": "c8a3d40fe948c76345df2f466d6cc40a3a893db38f58aead30a80e80dafa985d",
+    "offset": 369,
+    "length": 349
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationPageMetadataData.js": {
+    "originalSha256": "08d3919f148bbbdffc8cd970cfe206a3ba9738d7786fed903e57bfca5b2aa2fa",
+    "documentedSha256": "f9f36192a215c40ac6d848527bda072ff8dae9bd2c53b8485908095f61731e4e",
+    "offset": 369,
+    "length": 357
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationPublicationStateData.js": {
+    "originalSha256": "bcf651ec20fbae7069be8796acfcf7719316e715054fbbf1fc4ecbcfcb44766c",
+    "documentedSha256": "dccdc23ee6b01fab347a4ceb508d6e25a7c48e4e49c59a51c6b0a4168bd54dca",
+    "offset": 369,
+    "length": 361
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationRouteData.js": {
+    "originalSha256": "e01c292706ca7c4a1a7e882c0a2398dcc5130aeb1c6ed4fef11085dedc2d100f",
+    "documentedSha256": "abccd3819dfff3153e86deace575f5dd291b36ca01bd88d789edb74e8576db9f",
+    "offset": 369,
+    "length": 350
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationSearchMetadataData.js": {
+    "originalSha256": "7e05ee0f7f9ec2daf4170067298e8a58e8729460d0c9e94b3d813ba536d1f923",
+    "documentedSha256": "83c407334b9b780a12bfb6acc271e2c716b02eadc5c37a0a989e7e827301852f",
+    "offset": 369,
+    "length": 359
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/headers/100_fulfillmentCoreDocumentationContentPackHeader.js": {
+    "originalSha256": "25ee970eb88c766ca2edecbfe6e14fef6a140ca2c995bb4a9e220c501ac8047b",
+    "documentedSha256": "20eb941b4d511dbb5d32a884c565a96596a5bb95640fb6b322e511e705249755",
+    "offset": 369,
+    "length": 345
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/headers/100_fulfillmentCoreDocumentationRelease002ContentPackHeader.js": {
+    "originalSha256": "29636299e0967027608c0ce050c31593753c4ee0b22d1b6a8208336243d485da",
+    "documentedSha256": "559474372965cd5b00b34c9f2af854296385a5b210cb51605e602527cfa595d0",
+    "offset": 369,
+    "length": 355
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationComponentData.js": {
+    "originalSha256": "209b99268a270fa5fd4de0f44e2cdf52f4f195cfe16cc58c2dc16a6dde94fe3c",
+    "documentedSha256": "446285b46a9257cd14938e8747f11da31c31f66f9c9c3daf150e1a90ed62b8d4",
+    "offset": 369,
+    "length": 351
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationNodeData.js": {
+    "originalSha256": "9b66fb9979bf4c55669a53c2b518fc885e56ea250e0c776615d7e6d3d8424b82",
+    "documentedSha256": "b2ee12b68076bcc59e10f321585fce8766f6abf58af9b9f7b4b08dcfd60a5ddc",
+    "offset": 369,
+    "length": 346
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationPageData.js": {
+    "originalSha256": "09c19ffaad2b29957e85849b486fa3721cfcd9fd0973d80e45c0fd7c529b8b0e",
+    "documentedSha256": "2c6c971a7e7b0cd5dd80dcb161c609c5c536594859909ec9bd6cbffb90cddb4c",
+    "offset": 369,
+    "length": 346
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationPageMetadataData.js": {
+    "originalSha256": "929ffd01eb0d64adc7e0a759e689cd923a6c6b590c9fbd06ff4e0487f94449f1",
+    "documentedSha256": "2a7f7e4bc3a0d0f39d30d367f537f7c51595695effe4f65f58f57df853271a86",
+    "offset": 369,
+    "length": 354
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationPublicationStateData.js": {
+    "originalSha256": "21535d318bcf0e0e455a7115ba30706051df2e683b805c687432eb5daad0d850",
+    "documentedSha256": "176c2ce51c21aed12a5578ee8e36a1ffba23880d1d89ecaf681a0d99ac06f050",
+    "offset": 369,
+    "length": 358
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002ComponentData.js": {
+    "originalSha256": "a57aae78030abf91fb77566c280e339395f755d2e3d3c8a25cd9d8bf3008d4ae",
+    "documentedSha256": "772f7ce7f47c59523a0f07e76ed8d2756fd3b99ac1b0066005d4dc297b4f5c07",
+    "offset": 369,
+    "length": 361
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002NodeData.js": {
+    "originalSha256": "b341447fe4996b212c919629ce3413376c96ba21a1bba5f640e9b1b5a911cd1e",
+    "documentedSha256": "8092d6448e021b1c7ca3bd05287917a1ab2f8f5fdffd67a9363d13befeb3f955",
+    "offset": 369,
+    "length": 356
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PageData.js": {
+    "originalSha256": "09c19ffaad2b29957e85849b486fa3721cfcd9fd0973d80e45c0fd7c529b8b0e",
+    "documentedSha256": "f21e8a798d6358aada78fcdb85fe7e57e6c75fe01d4fa974d170fce9d10a4c59",
+    "offset": 369,
+    "length": 356
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PageMetadataData.js": {
+    "originalSha256": "a97cb88a3c4ad6566968edff8f3234f52974a65e0a93beb465163504c0bda413",
+    "documentedSha256": "c267178f844afcc911a267e602f9913a2c0916d76fb8ded19ac56b72da2e9bd6",
+    "offset": 369,
+    "length": 364
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002PublicationStateData.js": {
+    "originalSha256": "5c791736f6baa22d08f33ab38b09712532effea263277db7806df9326fb9e749",
+    "documentedSha256": "59702d41d83ecd7a11dc02dde2bff47b51163e4cc61cd86f1ba503af1d8aafbe",
+    "offset": 369,
+    "length": 368
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002RouteData.js": {
+    "originalSha256": "5062310f1f88ea564860ca8dc61df1c1f2f99450901736717c5ca0ba18b693d4",
+    "documentedSha256": "b51ead2c4ae88dc29f83ee3178942357c725e48dda801445a64aed8fd4299666",
+    "offset": 369,
+    "length": 357
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease002SearchMetadataData.js": {
+    "originalSha256": "4fb160a9beba5f0af0631599a7e4112c6b5c9e02f6aeae9a9d4fc9f7fc38b628",
+    "documentedSha256": "dc0b9b69a07de4c6892bc9134f4eb0e1e0d81d47b6b8fd15c999a0291d5537b1",
+    "offset": 369,
+    "length": 366
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationRouteData.js": {
+    "originalSha256": "fc956176d9b7c9d04a6a201b2c81a64321d3c5797beaac0f9953019849a607ef",
+    "documentedSha256": "2951370ba3d75e4a52731b1e71822744111bb63cf85105cc3285623b4558586a",
+    "offset": 369,
+    "length": 347
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/docs-v001/records/documentation/fulfillmentCoreDocumentationSearchMetadataData.js": {
+    "originalSha256": "9badbf977d3f1e17a8c1c82592efa8472b27584ed273a328143318e137fe90fa",
+    "documentedSha256": "b79fbde339a58dcf99707d3ec14c05731335e3ebb402659617de8975d5b4b6e5",
+    "offset": 369,
+    "length": 356
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/assets/documentation/assetManifest.js": {
+    "originalSha256": "4e66342352465a5964a5049cc27d020b3a479046ec8084b3e927df8e3d88e22a",
+    "documentedSha256": "9ccb304561ad097523d611300878ccaeaeaa253eb694f7e95f0331d2408ebc0e",
+    "offset": 369,
+    "length": 274
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/headers/000_nodicsDocumentationRelease002ContentPackHeader.js": {
+    "originalSha256": "f01da2e0e2db624ec2c55f12d2f26b9bb694f3753ce6ee1fd0cb026df8d57735",
+    "documentedSha256": "2722547c2f14c4097bc4f19e8883cfc5c66bda86a08a5a7f3885add2de6b9daa",
+    "offset": 369,
+    "length": 298
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationAccessPolicyData.js": {
+    "originalSha256": "195dfa98fb6a08d8e4004f82fcdd7c75fd8d029ea0020ff6b4d35c1badc509e0",
+    "documentedSha256": "4f2ddd73f7980d341f22abe42077d12c72d9b6b6993f26ad3fce01d97b6fa5ea",
+    "offset": 369,
+    "length": 297
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationDashboardData.js": {
+    "originalSha256": "08af900f035aac6d4bc95eaa92c4313235c51d8ff1cfbb8528ac9d8e3ec516ba",
+    "documentedSha256": "7fc609d77d3ce10dd20f0fae0493637bdb9599464f250a83f06f69f1d1735341",
+    "offset": 369,
+    "length": 294
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationLegacyNavigationCleanupData.js": {
+    "originalSha256": "883cda19fde2c3e291dff02df7b7d88ea84e333e97c93d12398aa998b1256b0a",
+    "documentedSha256": "faad8c5e122b5716c503d75543f3cc45061a8552744d4902719fbf2bd2a83196",
+    "offset": 369,
+    "length": 308
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationMediaData.js": {
+    "originalSha256": "f534cf3de20661de966e967b38ffaeebe390faada2e0cfa259d78e5b0f5ced2e",
+    "documentedSha256": "61c8cca813da554767cd9c3bb7c1ab310e6f55f6ce399d455c7d530c1a7c18a8",
+    "offset": 369,
+    "length": 290
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationNavigationData.js": {
+    "originalSha256": "ebec99ed3b4ec3b590dfa20f63d6b9a4e9595d3658826f087c407b4ce0a40720",
+    "documentedSha256": "7a35066591ea94fd13144f1938df9df68b9fcb62b0da2f0a34dcea6a9df856e6",
+    "offset": 369,
+    "length": 295
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationProductData.js": {
+    "originalSha256": "bb26c293963281c2ab4c09653908db0a1be1c366cb19680b8a2ef5b6fe48d26f",
+    "documentedSha256": "78803cf1b3f27782ad43f89d86bc26d25e2de519026210b1d15521880633c581",
+    "offset": 369,
+    "length": 292
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease002ComponentData.js": {
+    "originalSha256": "57c32a5ba9a97796d2bf510e198a6c90f85672241c370599ad13d433a5b25939",
+    "documentedSha256": "58122a15f82c696a7ff8abddbec99ee11f28ce655bd3538cfbc1f88c14cba7b1",
+    "offset": 369,
+    "length": 304
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease002NodeData.js": {
+    "originalSha256": "53c5619d57cda08e0eafdaea9238229f5997460140d269ce9c404ef6ae2e3051",
+    "documentedSha256": "5760aa143dea46d9345222869bf894a0eed6bbd5ecef061f7e6e18d1d67a3f9b",
+    "offset": 369,
+    "length": 299
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease002PageData.js": {
+    "originalSha256": "5f3d63461c024141ed8609d88babba5814bb50491f1e323ab10a396930890d7c",
+    "documentedSha256": "dde900a777eb4b9ac76dbcf2af3089cb2395d17058a4c19702dc0712b21d4092",
+    "offset": 369,
+    "length": 299
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease002PageMetadataData.js": {
+    "originalSha256": "85f18ca6b73bb34d67540f0f273ece8755a80a898b552307c56b34c8756c5eea",
+    "documentedSha256": "bdb30bc8638847bd6d6e5d222f60154440fc808dc8ea8833ffda60b4532ee3fd",
+    "offset": 369,
+    "length": 307
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease002PublicationStateData.js": {
+    "originalSha256": "b483272fdb8e43f4cde98eb124941ea9db4ac62ebdaddf28c0685b4346533434",
+    "documentedSha256": "73ebf8c1b2a5c8d3731e9509c4c82f9513dd6e4c42d456694a57efb2d9e1fd95",
+    "offset": 369,
+    "length": 311
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease002RouteData.js": {
+    "originalSha256": "ea7518ac53425aca27b886cf794a01416c5bc4b4ac26c1f7849ffd408a3e1448",
+    "documentedSha256": "54b2ddc76b9925cb1625fd486ee9a7825d73053d88782fd070c78d77b5a069b6",
+    "offset": 369,
+    "length": 300
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRelease002SearchMetadataData.js": {
+    "originalSha256": "5e14e82e5648355a2b01b97134e75b9ce20b847594a57181050fc9dbca8a360a",
+    "documentedSha256": "06d463b352fddf05b89f646a7ec09e605058f339f57980e4efe49fec931fac02",
+    "offset": 369,
+    "length": 309
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationRendererData.js": {
+    "originalSha256": "922f5191aca55816275e9757ce27641781f56f2bdf79d5e006d3691a26daa430",
+    "documentedSha256": "2cc2cdc1ad17f173bb72c2ce5cb10eb52b079b16343b2e622b074c44471e7eb6",
+    "offset": 369,
+    "length": 293
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationSiteData.js": {
+    "originalSha256": "2c3a262be1c3d672c36c0f9f89dc9117c8b04297af1e1501491c1c7afc7e8089",
+    "documentedSha256": "9b4f2e6a7a2624b88f352840315b50a87ee207cede4321ebd9961594ed19e6fb",
+    "offset": 369,
+    "length": 289
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationSlotData.js": {
+    "originalSha256": "ad3c54af5bd34f7af7c8e9fe9f354076149057519a1147159d2e0cd5bdc56af7",
+    "documentedSha256": "63b64132a4ba825387da63c8ef848f2392e4e683df95b7865a146c714609cb97",
+    "offset": 369,
+    "length": 289
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationTemplateBootstrapData.js": {
+    "originalSha256": "9479fbf8958c8e9fe48d7752469080b85041cf488a2cdd340ba2ba841eb5d3fd",
+    "documentedSha256": "bfa9022c332c68542e2c2253ad1fcb02df1570ef4e3426ec90f6c0414638fe92",
+    "offset": 369,
+    "length": 302
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationTemplateData.js": {
+    "originalSha256": "9e2a160453f7f3308917d4869282df6a9932154cad2100427d1665d36a2db32a",
+    "documentedSha256": "5d3ebac67fc996bae7bafcb2952d51fc73de05e1f758c9d6f5a8ec782cbc3e36",
+    "offset": 369,
+    "length": 293
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationTypeCodeData.js": {
+    "originalSha256": "fb25cbec0a9705234f05032ef7a037078038c3b852f08ee2150443495fb7abfe",
+    "documentedSha256": "d32d55e9daa9ead6b74f3a8bcd277419c69441d15d26811c477b1660fa238a83",
+    "offset": 369,
+    "length": 293
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/assets/documentation/assetManifest.js": {
+    "originalSha256": "4e66342352465a5964a5049cc27d020b3a479046ec8084b3e927df8e3d88e22a",
+    "documentedSha256": "daaeeb5d732ccf9630af01616c32a45de8756b87a793ba0e524983e042e84010",
+    "offset": 369,
+    "length": 281
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/headers/000_nodicsDocumentationContentPackHeader.js": {
+    "originalSha256": "1b13352d33aca988d34c5be6570f2316879e524e45c7f12c649aa60e12ee0e06",
+    "documentedSha256": "bbc91b6983717176fe5e75a82cc6f0fda7a0473a4e700cd4f71bac0d3ab22ee4",
+    "offset": 369,
+    "length": 295
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationAccessPolicyData.js": {
+    "originalSha256": "195dfa98fb6a08d8e4004f82fcdd7c75fd8d029ea0020ff6b4d35c1badc509e0",
+    "documentedSha256": "d9948abc58b892ed8d9862d4a21467d2b7450fe122d6a9b263ac7a3f19be659f",
+    "offset": 369,
+    "length": 304
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationComponentData.js": {
+    "originalSha256": "0b6e833465ed50923c1e1a28b257b81f21d919294fe5b16bc2b5f19a4b5eaeaa",
+    "documentedSha256": "91695e514e698bf70e8f3fa26f43e6e89ef4514158f492e1394af2b7f210f8f6",
+    "offset": 369,
+    "length": 301
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationDashboardData.js": {
+    "originalSha256": "08af900f035aac6d4bc95eaa92c4313235c51d8ff1cfbb8528ac9d8e3ec516ba",
+    "documentedSha256": "357d9562c2002dd8cc4ba4f14c865739f64e56448ca7e448570e6eae2aea923e",
+    "offset": 369,
+    "length": 301
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationLegacyNavigationCleanupData.js": {
+    "originalSha256": "883cda19fde2c3e291dff02df7b7d88ea84e333e97c93d12398aa998b1256b0a",
+    "documentedSha256": "ddef7a49720ae586e61d41bff826f041cfe0813bf0cdcaa33cc6dcd33d2012ec",
+    "offset": 369,
+    "length": 315
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationMediaData.js": {
+    "originalSha256": "f534cf3de20661de966e967b38ffaeebe390faada2e0cfa259d78e5b0f5ced2e",
+    "documentedSha256": "74e46565aeb2b6c1c0468b51c5a519ad344768d2bbe98860f985fc7ee14d1fdc",
+    "offset": 369,
+    "length": 297
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationNavigationData.js": {
+    "originalSha256": "ebec99ed3b4ec3b590dfa20f63d6b9a4e9595d3658826f087c407b4ce0a40720",
+    "documentedSha256": "712d27c1b7c1c4f4a2e66050076b717243621c84b3aba7ae1ffe4370aa247334",
+    "offset": 369,
+    "length": 302
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationNodeData.js": {
+    "originalSha256": "7d40c97480759b1f30af1b5527cbb0d46836deca9bb100e19cdbb4ac4809c660",
+    "documentedSha256": "d96c20a7c12ee695db23558f69c559be83acdc6a0a61a36a121b0503d1fb2a87",
+    "offset": 369,
+    "length": 296
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationPageData.js": {
+    "originalSha256": "5f3d63461c024141ed8609d88babba5814bb50491f1e323ab10a396930890d7c",
+    "documentedSha256": "2154e359e9a0b82fe3dc832aa09231fc29c1e88d39acf6e2fa38235a844e9731",
+    "offset": 369,
+    "length": 296
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationPageMetadataData.js": {
+    "originalSha256": "ba88375667c2c7c365e20215af61b6b9cd8078a795d257c4a537d5bd0f9e5878",
+    "documentedSha256": "22bcc22f04598dfc17259d2bb7564daae7efdca9aac563d0765848930ea53e8e",
+    "offset": 369,
+    "length": 304
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationProductData.js": {
+    "originalSha256": "bb26c293963281c2ab4c09653908db0a1be1c366cb19680b8a2ef5b6fe48d26f",
+    "documentedSha256": "ed4ee528d0f32d0c7af4ea16792acce1b25e421852f076aba17e22bac0cc1534",
+    "offset": 369,
+    "length": 299
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationPublicationStateData.js": {
+    "originalSha256": "2384240606275702698aecbcd58fe73c993204ebf42641262774f43f9772494f",
+    "documentedSha256": "fd2a4a918be1b423899eb7e196f8baa4ad5c915767f57a5676b066f68b65e6d1",
+    "offset": 369,
+    "length": 308
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationRendererData.js": {
+    "originalSha256": "922f5191aca55816275e9757ce27641781f56f2bdf79d5e006d3691a26daa430",
+    "documentedSha256": "bf2d3733c82ba087f8da9e2dcc472088ca2ebef093c63367c54bc4f4f8deea47",
+    "offset": 369,
+    "length": 300
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationRouteData.js": {
+    "originalSha256": "e0b513b28d106d25c0e27ff75dd69577cae39b15f2489c08c34c21ea0bb2260b",
+    "documentedSha256": "62b043e845add52475aeb49d9a2733fec27a679c78bc43430390390c2756ff0f",
+    "offset": 369,
+    "length": 297
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationSearchMetadataData.js": {
+    "originalSha256": "fe9ecf644c80567ac93f6d0e49018634e540e82ae0bb384577b1de660781d4fc",
+    "documentedSha256": "a4d6a027e15363f64ccd36023d585251f5868b31135998a54907dbe7f9318679",
+    "offset": 369,
+    "length": 306
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationSiteData.js": {
+    "originalSha256": "2c3a262be1c3d672c36c0f9f89dc9117c8b04297af1e1501491c1c7afc7e8089",
+    "documentedSha256": "add82b6e9af6b4800714228b6bda89f3c1685fc711aa86834defc13d719341c3",
+    "offset": 369,
+    "length": 296
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationSlotData.js": {
+    "originalSha256": "ad3c54af5bd34f7af7c8e9fe9f354076149057519a1147159d2e0cd5bdc56af7",
+    "documentedSha256": "ecd74e7c28452841c26adb211f540294ffc37b2dc6806c65de75ca4c8afd9dba",
+    "offset": 369,
+    "length": 296
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationTemplateBootstrapData.js": {
+    "originalSha256": "9479fbf8958c8e9fe48d7752469080b85041cf488a2cdd340ba2ba841eb5d3fd",
+    "documentedSha256": "8a5a742c8d92b0879332d88f5e506bdf38e39850853d867b4f253c6053adbad7",
+    "offset": 369,
+    "length": 309
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationTemplateData.js": {
+    "originalSha256": "9e2a160453f7f3308917d4869282df6a9932154cad2100427d1665d36a2db32a",
+    "documentedSha256": "cfc63ac52f2d1f2f260bb9bf0157149b2fa2641a9dafe9c8ee844be94dd61d46",
+    "offset": 369,
+    "length": 300
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.docs/predecessor/docs-v001/records/documentation/nodicsDocumentationTypeCodeData.js": {
+    "originalSha256": "fb25cbec0a9705234f05032ef7a037078038c3b852f08ee2150443495fb7abfe",
+    "documentedSha256": "992e32d0c3d15ee6eac39cd4adbea33d4a14a5f15a950f9a0b8750d295e0bd46",
+    "offset": 369,
+    "length": 300
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/headers/100_installerDocumentationContentPackHeader.js": {
+    "originalSha256": "51a79346d2d1059c75f2975d6eb411b2cf888fcf019094b779f0837b36e56099",
+    "documentedSha256": "5a9ebd30eb0507073eadcd169ebf626b5b6258a8814a7ee8932a0cd2156fb75a",
+    "offset": 369,
+    "length": 313
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/records/documentation/installerDocumentationComponentData.js": {
+    "originalSha256": "95212627375e206664309ce62993cdf48b0f5013563ece1660ebd677819d3373",
+    "documentedSha256": "8c21229751144ecd454216a9fddbb7a40b1a79bb242d80f004d45917a493b1c3",
+    "offset": 369,
+    "length": 319
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/records/documentation/installerDocumentationNodeData.js": {
+    "originalSha256": "4cb73a28f2b9a18be24d9a1aad4da43b006c2bbc6a0532ad8808b04e94530229",
+    "documentedSha256": "6249591b8c5f274280c54033df3ae3c4f75d08b31138c732efe6978a1f2a023a",
+    "offset": 369,
+    "length": 314
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/records/documentation/installerDocumentationPageData.js": {
+    "originalSha256": "a110df4b671a0defbd4937fbeb555f70ebd3e7f9e5c8e291f417e8e5ef1544df",
+    "documentedSha256": "84013b3dc006fd2610dcfcfadb664697ee475ab193d14ed423db3685907060a3",
+    "offset": 369,
+    "length": 314
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/records/documentation/installerDocumentationPageMetadataData.js": {
+    "originalSha256": "e15ebf1d0c2108543fb8d4a05502f63aa1fe06568c3402478968395474995839",
+    "documentedSha256": "fe55a3e3afaef089b989974e2452ec758d46aded21f5e8563e9a5f0c27a77b14",
+    "offset": 369,
+    "length": 322
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/records/documentation/installerDocumentationPublicationStateData.js": {
+    "originalSha256": "a71255bd0f1f5a5b6954c05cf40f6863cc90675a4c9c2c775efa97390f032920",
+    "documentedSha256": "2bc2c702a7bcd83b6e3e93750434b0591fa4ebd1be6e3410515bf34ae9075046",
+    "offset": 369,
+    "length": 326
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/records/documentation/installerDocumentationRouteData.js": {
+    "originalSha256": "05609340ca27b5f1a6ab29619a346981ff55bb98480ae4fff77fd416b59865ef",
+    "documentedSha256": "fac0daaba010f38e986b0c7fb3659cfd68477cfc347b0b8cff44617100c82cfb",
+    "offset": 369,
+    "length": 315
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v001/records/documentation/installerDocumentationSearchMetadataData.js": {
+    "originalSha256": "425d07df0e66482447e83ac6f220128ca7887f231ba7ba9193fba4ce0856a906",
+    "documentedSha256": "5a1a2f1731a501919f12951355494df96132a01b4952a2a3b86eb016cbc37b91",
+    "offset": 369,
+    "length": 324
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/headers/100_installerDocumentationContentPackHeader.js": {
+    "originalSha256": "51a79346d2d1059c75f2975d6eb411b2cf888fcf019094b779f0837b36e56099",
+    "documentedSha256": "755749601575e3b07c601c71c47f7a27a0f5d176b07a418ddfd60bbaf12b2688",
+    "offset": 369,
+    "length": 313
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationComponentData.js": {
+    "originalSha256": "1c5550e39c432ff09230d9fbc153c2c4481bf0a19d8b5f1a109ad06bd993c3f4",
+    "documentedSha256": "b731423ba266966bc11e3ec44a6926a518554dfd1907fc4da18b518c9d77ff43",
+    "offset": 369,
+    "length": 319
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationNodeData.js": {
+    "originalSha256": "af72577c90517828b0abfb5115ffeeb5f7677b806e92ddb54d1ca67204852d71",
+    "documentedSha256": "5c1024c01d88ca4335a9fbbda1dec6bfa8f15835523c59acb5eb8c9518b45e95",
+    "offset": 369,
+    "length": 314
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationPageData.js": {
+    "originalSha256": "a110df4b671a0defbd4937fbeb555f70ebd3e7f9e5c8e291f417e8e5ef1544df",
+    "documentedSha256": "2a3274f2c4e4e49c87068c8c96d1104985fd9d0b99aeac476ed30ad3c3377812",
+    "offset": 369,
+    "length": 314
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationPageMetadataData.js": {
+    "originalSha256": "c9ed8e50f3194523bbbe5c10a50025debe2724b52be6a200f2b7837aef5a2e21",
+    "documentedSha256": "71d4cba2135ab0068fada13a1e495ae7a13da2c312611711c19400783317280b",
+    "offset": 369,
+    "length": 322
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationPublicationStateData.js": {
+    "originalSha256": "a2339c75d94afa0a07bc3a8a4a491c6fa090b52c4cc71505de07a59d77bdd5e5",
+    "documentedSha256": "083291a0514b3216962df75435d36cbd7e9cc005f565f4fe856c85f82e7fcc35",
+    "offset": 369,
+    "length": 326
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationRouteData.js": {
+    "originalSha256": "4acc99cfa8e10080d77c8c5fe79db4a41a35108d8cd64513bdd99981f2ad099a",
+    "documentedSha256": "65ce2444f42c10ae5b4f8a6af5c38359596cee01e1784574689e6a78530f1aed",
+    "offset": 369,
+    "length": 315
+  },
+  "test/fixtures/historicalOwnerReleases/nodics.platform/modules/installer/data/docs-v002/records/documentation/installerDocumentationSearchMetadataData.js": {
+    "originalSha256": "6d367cd9d9eab142f67a4a68e4006e999200169c3b519e6e71caaa2aeedf60b9",
+    "documentedSha256": "0282d679fc5e0f64c08146e40b934f1d8652515f3ac13d491fae29247f8185b1",
+    "offset": 369,
+    "length": 324
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/headers/000_nodicsDocumentationContentPackHeader.js": {
+    "originalSha256": "1b13352d33aca988d34c5be6570f2316879e524e45c7f12c649aa60e12ee0e06",
+    "documentedSha256": "f274b82e3c6e4b5d0c3410b309abd08ebcc415f09d7273929ec9a08a2e051da2",
+    "offset": 369,
+    "length": 280
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/headers/006_nodicsDocumentationRelease006ContentPackHeader.js": {
+    "originalSha256": "13ffdd60d9b3d8096397ea21e20c86168daf1942834a1f35867959f5c086c7ae",
+    "documentedSha256": "62fd9e6dc226498961e4033a9ff23d4fa603bbb349433264ee9ba808d791c806",
+    "offset": 369,
+    "length": 290
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationComponentData.js": {
+    "originalSha256": "cc359c534d80641cc9bb4f27b6ed62869d32212eeb41a89ab773d8ffb3496321",
+    "documentedSha256": "5cec51e3d1ac7520e1670002d98989d182fe57721cccb6809535e6d28139e307",
+    "offset": 369,
+    "length": 286
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationDashboardData.js": {
+    "originalSha256": "08af900f035aac6d4bc95eaa92c4313235c51d8ff1cfbb8528ac9d8e3ec516ba",
+    "documentedSha256": "a002fce3aeb0fd3b7ca52d894067b0bf8b03488094444eaa7442fbc3d66f1d66",
+    "offset": 369,
+    "length": 286
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationNodeData.js": {
+    "originalSha256": "53c5619d57cda08e0eafdaea9238229f5997460140d269ce9c404ef6ae2e3051",
+    "documentedSha256": "b1ab5d5bbc2a8ab09d06dc47ecd2eebfeb54909189bba7d88a7625c1a497f50d",
+    "offset": 369,
+    "length": 281
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationPageMetadataData.js": {
+    "originalSha256": "5e39ef9f6a6538c79a5c57b7d76c65035690122c2f503f8ce41b465aff295a21",
+    "documentedSha256": "45690c48536386a939c81b1ed4c1c4e97da9892fc1a480bcaf1cab2e34642aec",
+    "offset": 369,
+    "length": 289
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationPublicationStateData.js": {
+    "originalSha256": "bdf84aae070bbf987446778fac692d6996aa8bc2b99e340ac890b153256b15f7",
+    "documentedSha256": "04c5c395a2ed69b232da89107f7199511a62a94cf4c8fac32c79aced65241b1d",
+    "offset": 369,
+    "length": 293
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationRelease006ComponentData.js": {
+    "originalSha256": "733b4823f6e0d71a8439947ca2be06f01bc97cdd9a2587ab59feccd008140818",
+    "documentedSha256": "acf451519e69a53902c1a9082132a3c2649829f60dccd02ca6c3518ad111cd7d",
+    "offset": 369,
+    "length": 296
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationRelease006PageMetadataData.js": {
+    "originalSha256": "42f0cd71bb12dd8d62e3973bb170f54ddf0392672cdb5b15e091e015bfc7904b",
+    "documentedSha256": "05b16196da2283c591d9e93528577d717ddab4a4f3ad4e4f7e4301b306632fe6",
+    "offset": 369,
+    "length": 299
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationRelease006PublicationStateData.js": {
+    "originalSha256": "528910408b4ff1745702147466eef23852b9e92c075c10246ea545266359ec17",
+    "documentedSha256": "e876288637602121feb47908e0959016a505397d0f87d9a6c4e94a16900f594f",
+    "offset": 369,
+    "length": 303
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationRelease006SearchMetadataData.js": {
+    "originalSha256": "d1f5965eb3cf8fc54baf97ef158102c8053bec2e1705e97bc7e3dea3529096dc",
+    "documentedSha256": "5a9fc00a49d9c43a13afd25878e001d0ac2c2195378793080f06d31acbdfb4d0",
+    "offset": 369,
+    "length": 301
+  },
+  "test/fixtures/preproductionDocumentationReview/docs-v001/records/documentation/nodicsDocumentationSearchMetadataData.js": {
+    "originalSha256": "6f848aadacf3472fd95ea9449612751e8c0bb72341eb0e967548ebcdcab3c864",
+    "documentedSha256": "12f4f969aeea481391ff531f0a30817e2ca42f1d196217bcac4739db533978c2",
+    "offset": 369,
+    "length": 291
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/headers/000_nodicsDocumentationContentPackHeader.js": {
+    "originalSha256": "1b13352d33aca988d34c5be6570f2316879e524e45c7f12c649aa60e12ee0e06",
+    "documentedSha256": "3ea2b015044771d5a65ac388931979d1de02d6535f3fcda23cd45e0f935022ad",
+    "offset": 369,
+    "length": 269
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/nodicsDocumentationComponentData.js": {
+    "originalSha256": "0b6e833465ed50923c1e1a28b257b81f21d919294fe5b16bc2b5f19a4b5eaeaa",
+    "documentedSha256": "14900c85f7603789e18ad703dc33796f173904092761d927698b51f6e5c38f30",
+    "offset": 369,
+    "length": 275
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/nodicsDocumentationNodeData.js": {
+    "originalSha256": "7d40c97480759b1f30af1b5527cbb0d46836deca9bb100e19cdbb4ac4809c660",
+    "documentedSha256": "520bf452bf28a4511660ce5c85dca9a249522f65761a764ce363ae9c5250781c",
+    "offset": 369,
+    "length": 270
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/nodicsDocumentationPageData.js": {
+    "originalSha256": "5f3d63461c024141ed8609d88babba5814bb50491f1e323ab10a396930890d7c",
+    "documentedSha256": "0610316dba5ff9baaac652fd03923f8918365436e83da2802ab08a59a05301eb",
+    "offset": 369,
+    "length": 270
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/nodicsDocumentationPageMetadataData.js": {
+    "originalSha256": "ba88375667c2c7c365e20215af61b6b9cd8078a795d257c4a537d5bd0f9e5878",
+    "documentedSha256": "47631235691f0a01da8ff5d6ae8075d4aa4b959bbf7fb12305864b2937a2240d",
+    "offset": 369,
+    "length": 278
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/nodicsDocumentationPublicationStateData.js": {
+    "originalSha256": "2384240606275702698aecbcd58fe73c993204ebf42641262774f43f9772494f",
+    "documentedSha256": "dee4065eca043b66caa5b470578fb76e12f942cbadcf7f37c7e5014979502b17",
+    "offset": 369,
+    "length": 282
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/nodicsDocumentationRouteData.js": {
+    "originalSha256": "e0b513b28d106d25c0e27ff75dd69577cae39b15f2489c08c34c21ea0bb2260b",
+    "documentedSha256": "41b05fd7f12e135f9a439a54fca9d009f3fa91743ea53400156ff490a943a2f8",
+    "offset": 369,
+    "length": 271
+  },
+  "test/fixtures/unreleasedPredecessor/docs-v001/records/documentation/nodicsDocumentationSearchMetadataData.js": {
+    "originalSha256": "fe9ecf644c80567ac93f6d0e49018634e540e82ae0bb384577b1de660781d4fc",
+    "documentedSha256": "37de4eeea3941b574b6978d1407e4d5dc479cc527c92bda54193e21a5c7ebb35",
+    "offset": 369,
+    "length": 280
+  }
+}

@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module claudeProvider/config/properties @description Disabled-by-default Anthropic Messages API adapter configuration. */
+/**
+ * @module claudeProvider/config/properties
+ * @description Disabled-by-default Anthropic Messages API adapter configuration.
+ * @layer config
+ * @owner claudeProvider
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The claudeProvider defaults remain the base.
+ */
 module.exports = { copilot: { providers: { adapters: { claude: {
     enabled: false, contractVersion: 1, handler: 'DefaultClaudeCopilotProviderAdapterService', locality: 'EXTERNAL',
     credential: { mode: 'SECRET_REFERENCE', secretRef: 'env:ANTHROPIC_API_KEY' },

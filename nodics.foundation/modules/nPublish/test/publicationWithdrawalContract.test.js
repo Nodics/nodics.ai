@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module publish/test/publicationWithdrawalContract.test
+ * @description Checks the withdrawal transition and the resulting state of the publication.
+ * @layer test
+ * @owner publish
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 class NodicsError extends Error {}
 global.CLASSES = { NodicsError };

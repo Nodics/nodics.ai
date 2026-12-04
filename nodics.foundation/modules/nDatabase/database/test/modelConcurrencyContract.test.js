@@ -9,13 +9,16 @@
 
  */
 
-/** @module database/test/modelConcurrencyContract @description Exercises managed CRUD counters, preserved read tokens, scoped writes, no-ops, and customization. @layer test @owner database */
+/** @module database/test/modelConcurrencyContract @description Exercises managed CRUD counters, preserved read tokens, scoped writes, no-ops, and customization. @layer test @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const definition = require('../src/service/schema/defaultModelConcurrencyService');
 const importer = require('../../../nData/nImport/import/src/service/process/model/defaultModelImportProcessService');
 global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
+global.UTILS = require('../src/utils/utils');
 global.SERVICE = {};
 const schema = { definition: { revision: { type: 'int' } }, backoffice: { concurrency: { field: 'revision', managed: true } } };
 
@@ -61,7 +64,38 @@ test('create initializes the counter and subsequent edits return the saved revis
     const updated = await f.service.execute(f.request({ name: 'Second' }, 1), 'update');
     assert.equal(updated.models[0].revision, 2);
     assert.equal(updated.modifiedCount, 1);
+    assert.equal(UTILS.generatedRevisionUpdateCount({ code: 'SUC_UPD_00000', result: updated }), 1);
+    for (const result of [{ ...updated, acknowledged: false }, { matchedCount: 1, modifiedCount: 0 },
+        { matchedCount: 0, modifiedCount: 0 }, { ...updated, upsertedCount: 1 }])
+        assert.equal(UTILS.generatedRevisionUpdateCount({ code: 'SUC_UPD_00000', result }), undefined);
     assert.equal(f.read().name, 'Second');
+});
+
+test('the normal generated update receipt confirms the original managed revision and its legacy annotation', async t => {
+    const f = fixture({ code: 'one', revision: 1, name: 'First' });
+    const old = SERVICE.DefaultModelConcurrencyService;
+    t.after(() => { if (old === undefined) delete SERVICE.DefaultModelConcurrencyService; else SERVICE.DefaultModelConcurrencyService = old; });
+    SERVICE.DefaultModelConcurrencyService = f.service;
+    const generated = { ...require('../src/service/procs/update/defaultModelsUpdateInitializerService'), LOG: { debug() {} } };
+    const receipt = await generated.executeQuery(f.request({ name: 'Second' }, 1), {}, {
+        nextSuccess: (_request, response) => response.success, error: (_request, _response, error) => { throw error; },
+    });
+    assert.equal(receipt.result.message, 'Items have been updated successfull');
+    assert.equal(UTILS.generatedRevisionUpdateCount(receipt), 1);
+    for (const extra of [{ message: 'different' }, { acknowledged: false }, { modifiedCount: 0 }, { unexpected: true }])
+        assert.equal(UTILS.generatedRevisionUpdateCount({ ...receipt, result: { ...receipt.result, ...extra } }), undefined);
+});
+
+test('a refused, incomplete or differently identified lookup cannot become a managed create or unchanged save', async () => {
+    const row = { code: 'one', revision: 2, name: 'Existing' };
+    for (const response of [{ failed: true, result: [] }, { result: [], count: 1 },
+        { result: [row], totalCount: 2 }, { code: 'SUC_SAVE_00000', result: [row] },
+        { result: [row], data: [row] }, { result: [{ ...row, code: 'other' }] }]) {
+        const f = fixture(row);
+        f.model.getItems = async () => response;
+        await assert.rejects(f.service.execute(f.request({code:'one',name:'Existing'}, 2), 'save'), { code: 'ERR_CONCURRENCY_00003' });
+        assert.equal(f.writes(), 0);
+    }
 });
 
 test('unchanged saves do not increment, write, or confuse modified and matched counts', async () => {
@@ -133,7 +167,7 @@ test('imports ignore source technical counters, preserve first snapshots across 
         reads++;
         assert.equal(req.tenant, 'tenant-a');
         assert.deepEqual(req.authData.userGroups, ['importer']);
-        return { result: [{ code: 'one', revision: liveRevision }] };
+        return { code: 'SUC_FIND_00000', result: [{ code: 'one', revision: liveRevision }] };
     } };
     let records = await importer.reconcileManagedRevisions(request, generated, [{ code: 'one', revision: 1, businessVersion: 7 }]);
     assert.equal(records[0].revision, 8);
@@ -145,8 +179,13 @@ test('imports ignore source technical counters, preserve first snapshots across 
     const fresh = { ...request };
     records = await importer.reconcileManagedRevisions(fresh, generated, [{ code: 'one' }]);
     assert.equal(records[0].revision, 9);
-    const created = await importer.reconcileManagedRevisions({ ...request }, { get: async () => ({ result: [] }) }, [{ code: 'new' }]);
+    const created = await importer.reconcileManagedRevisions({ ...request }, { get: async () => ({ code: 'SUC_FIND_00000', result: [] }) }, [{ code: 'new' }]);
     assert.equal(created[0].revision, 0);
+    for (const response of [{ code: 'ERR_FIND', result: [] }, { code: 'SUC_FIND_00000', total: 1, result: [] },
+        { code: 'SUC_FIND_00000', result: [{ code: 'other', revision: 3 }] }]) {
+        await assert.rejects(importer.reconcileManagedRevisions({ ...request }, { get: async () => response },
+            [{ code: 'one' }]), { code: 'ERR_CONCURRENCY_00003' });
+    }
     await assert.rejects(importer.reconcileManagedRevisions({ ...request, header: {
         ...request.header, options: { ...request.header.options, operation: 'remove' }
     } }, generated, [{ code: 'one' }]), { code: 'ERR_CONCURRENCY_00003' });

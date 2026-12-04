@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/documentationSourceEvidence @description Verifies local file and Markdown section citations without weakening missing-source refusal. @layer test @owner nTooling */
+/** @module nTooling/test/documentationSourceEvidence @description Verifies local file and Markdown section citations without weakening missing-source refusal. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

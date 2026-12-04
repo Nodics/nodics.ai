@@ -9,10 +9,16 @@
 
  */
 
-/** @module discoveryRanking/config/properties @description Defines Discovery ranking defaults. @layer config @owner discoveryRanking */
+/**
+ * @module discoveryRanking/config/properties
+ * @description Defines Discovery ranking defaults.
+ * @layer config
+ * @owner discoveryRanking
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryRanking defaults remain the base.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "discoveryRanking": {
                 "serviceNames": {

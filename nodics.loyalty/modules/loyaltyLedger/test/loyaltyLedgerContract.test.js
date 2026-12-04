@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyLedger/test/loyaltyLedgerContract @description Verifies reward ledger movement types and append-only operation guard. @layer test @owner loyaltyLedger */
+/**
+ * @module loyaltyLedger/test/loyaltyLedgerContract
+ * @description Verifies reward ledger movement types and append-only operation guard.
+ * @layer test
+ * @owner loyaltyLedger
+ * @override Extend the loyaltyLedger test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const enums = require('../../loyaltyCore/src/utils/enums');
 const postingService = require('../src/service/defaultLoyaltyLedgerPostingService');
@@ -33,5 +39,28 @@ const entry = postingService.buildEntry({
 assert.strictEqual(entry.entryType, 'EARN');
 assert.strictEqual(entry.amount, '12.50');
 assert(entry.postedAt instanceof Date);
+
+const guards = require('../src/interceptors/interceptors');
+const pending = { model: { code: 'movement-one' }, options: { insertOnly: false, recursive: false } };
+const initialOptions = pending.options;
+for (const trigger of ['preSave', 'preUpdate', 'preRemove']) {
+    const gate = guards['rewardLedgerEntry_' + trigger];
+    assert.strictEqual(gate.item, 'rewardLedgerEntry');
+    assert.strictEqual(gate.trigger, trigger);
+    assert.strictEqual(gate.active, true);
+    const method = gate.handler.split('.')[1];
+    if (trigger === 'preSave') {
+        postingService[method](pending);
+        assert.deepStrictEqual(pending.options, { insertOnly: true, recursive: false });
+        assert.strictEqual(initialOptions.insertOnly, false);
+        assert.throws(() => postingService[method]({ model: {} }), /code is required/);
+    } else {
+        const authority = Object.freeze({});
+        global.SERVICE = { DefaultLocalResetProviderService: { authorizes: r => r.localResetAuthority === authority } };
+        assert.throws(() => postingService[method]({ localResetAuthority: {} }), /append-only/);
+        if (trigger === 'preRemove') postingService[method]({ localResetAuthority: authority });
+        else assert.throws(() => postingService[method]({ localResetAuthority: authority }), /append-only/);
+    }
+}
 
 console.log('Loyalty ledger contract validated');

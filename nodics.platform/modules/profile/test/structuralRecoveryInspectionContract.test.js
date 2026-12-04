@@ -12,9 +12,11 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module profile/test/structuralRecoveryInspectionContract
- * @description Authored read-only redaction, audit drift and recovery-fence fixtures; not installed migration acceptance.
+ * @description Authored read-only redaction, audit drift and recovery-fence fixtures; not installed
+ *   migration acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -9,14 +9,20 @@
 
  */
 
-/** @module cms/controller/DefaultCmsPublicationProcessController @description Maps the authenticated Process decision callback to the Staged CMS publication authority. */
+/**
+ * @module cms/controller/DefaultCmsPublicationProcessController
+ * @description Maps the authenticated Process decision callback to the Staged CMS publication authority.
+ * @layer controller
+ * @owner cms
+ * @override A later active module can extend DefaultCmsPublicationProcessController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Returns a private review projection without running a decision or authoring command. */
     review: function (request, callback) {
         request.httpResponse?.setHeader('Cache-Control', 'no-store');
         let promise = SERVICE.DefaultCmsPublicationReviewService.inspect(request);
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_CMS_00000', result })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_CMS_00000', result }), callback);
     },
     /** Executes the documented bounded module operation. */
     applyDecision: function (request, callback) {
@@ -24,6 +30,6 @@ module.exports = {
         request.correlationId = request.publicationDecision.correlationId || request.correlationId || request.requestId;
         let promise = SERVICE.DefaultCmsPublicationWorkflowCallbackService.applyDecision(request);
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_CMS_00000', result: result })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_CMS_00000', result: result }), callback);
     }
 };

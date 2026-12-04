@@ -14,7 +14,13 @@
 const UTILS = require('../utils/utils');
 const SOURCE_REF = require('./defaultWasteSourceReferenceService');
 
-/** @module wasteCore/src/service/defaultWasteAssetCouponRedemptionService @description Coordinates Waste-side coupon redemption intent contracts without owning coupon entitlement, reward ledger, or carbon ledger state. @layer service @owner wasteCore */
+/**
+ * @module wasteCore/src/service/defaultWasteAssetCouponRedemptionService
+ * @description Coordinates Waste-side coupon redemption intent contracts without owning coupon entitlement, reward ledger, or carbon ledger state.
+ * @layer service
+ * @owner wasteCore
+ * @override A later active module can extend DefaultWasteAssetCouponRedemptionService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Initializes this service. */
     init: function () { return Promise.resolve(true); },
@@ -71,14 +77,12 @@ module.exports = {
             code: redemptionPolicy.rewardSettlementPolicyCode,
             triggerType: 'COUPON_PURCHASE',
             settlementMode: this.rewardSettlementMode(redemptionPolicy.rewardDebitMode),
-            walletCurrencyCode: 'SUSTAINABILITY_REWARD',
             reversalAllowed: true
         }, request.rewardSettlementPolicy || {});
         let carbonPolicy = Object.assign({
             code: redemptionPolicy.carbonSettlementPolicyCode,
             triggerType: 'COUPON_PURCHASE',
             settlementMode: this.carbonSettlementMode(redemptionPolicy.carbonReceiverMode),
-            carbonUnitCode: 'CARBON_CREDIT',
             receiverRef: redemptionPolicy.defaultCarbonReceiverRef,
             reversalAllowed: true
         }, request.carbonSettlementPolicy || {});

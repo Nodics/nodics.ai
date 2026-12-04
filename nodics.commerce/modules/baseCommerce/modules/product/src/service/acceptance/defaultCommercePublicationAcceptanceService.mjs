@@ -9,30 +9,91 @@
 
  */
 
-/** @module product/acceptance/defaultCommercePublicationAcceptanceService @description Governed publication prerequisite and customer delivery acceptance. @owner product @layer tooling */
+/**
+ * @module product/acceptance/defaultCommercePublicationAcceptanceService
+ * @description Governed publication prerequisite and customer delivery acceptance.
+ * @layer service
+ * @owner product
+ * @override Extend the runner through its existing acceptance inputs and preserve the product receiver
+ *   checks.
+ */
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import sourceManifest from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { projectRuntimeAcceptance, projectRuntime } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 import commands from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/defaultToolingCommandService.js';
 import probe from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
 import { mediaSeedAssets } from '../../../../../../../../nodics.wcms/modules/media/src/service/acceptance/defaultMediaSeedAcceptanceService.mjs';
 
+/** Reads expected Product roots from one active Store's immutable owner preparation release, independently of Online receipts. */
+export function commercePublicationPlanProducts(storeCode, profiles, modules, declarations = {}) {
+  requireValue(typeof storeCode === 'string' && storeCode.trim(), 'Publication selection requires the exact Store');
+  const matches = [];
+  for (const [profileCode, profile] of Object.entries(profiles || {})) {
+    if (profile.enabled === false) continue;
+    const steps = [
+      ...(profile.preparation?.prerequisites || []).map(step => ({ step, location: 'prerequisites' })),
+      ...(profile.preparation?.steps ?? profile.dataPackages ?? []).map(step => ({ step, location: 'steps' })),
+    ];
+    for (const {step, location} of steps) {
+      if (step.enabled === false || step.type !== 'GOVERNED_PUBLICATIONS' || step.phase !== 'AFTER_PUBLICATION' ||
+          step.targetRuntimeRole !== 'COMMERCE_STAGED' || step.dataType !== 'sample') continue;
+      const plan = step.publicationPlan;
+      if (plan?.contractVersion !== 1 || !Array.isArray(plan.items) ||
+          !plan.items.some(item => item?.domain === 'product' && item.input?.storeCode === storeCode)) continue;
+      const parts = typeof step.code === 'string' ? step.code.split(':') : [];
+      const owners = modules.filter(module => module.name === profile.owner);
+      requireValue(parts.length === 2 && parts[0] === profile.owner && owners.length === 1, 'Publication plan requires its selected own release');
+      const { release, records } = sourceManifest.readReleasePayloads(owners[0].path, parts[1]);
+      const snapshots = Object.values(records);
+      requireValue(release.releaseCode === step.code && release.moduleName === profile.owner &&
+        release.dataType === 'sample' && release.selectionPolicy === 'EXPLICIT' &&
+        release.lifecycle === 'PUBLISHABLE' && release.publicationPolicy === 'REQUIRED' &&
+        release.initialPublicationPolicy === 'ADMIN_INITIATED' && release.destinationRole === step.targetRuntimeRole && snapshots.length === 1,
+        'A governed publication plan requires its admitted Sample');
+      const selected = sourceManifest.readPreparationPublicationPlan(owners[0].path, profileCode, step.code,
+        location, declarations[profileCode]?.preparationSelection);
+      requireValue(isDeepStrictEqual(selected, plan), 'Projected publication plan differs from its selected Sample');
+      const products = plan.items.filter(item => item.domain === 'product' && item.input?.storeCode === storeCode);
+      requireValue(products.every(item => item.rootType === 'product' && typeof item.rootCode === 'string' &&
+        item.rootCode.trim() && item.rootCode.length <= 192 && item.rootCode === item.input.productCode &&
+        item.code === item.input.publicationCode && Number.isSafeInteger(item.input.versionId) &&
+        item.input.versionId >= 0 && String(item.input.versionId + 1) === item.sourceVersion),
+        'Invalid Product roots in the owner publication plan');
+      const codes = products.map(item => item.rootCode);
+      requireValue(codes.length <= 100 && new Set(codes).size === codes.length, 'Owner publication roots must be unique and bounded');
+      matches.push(codes);
+    }
+  }
+  requireValue(matches.length === 1, 'Expected one active owner publication plan for this Store');
+  return matches[0];
+}
+
 /** Resolves selected manifests, including shared CMS-owned media, through Media's confined resolver without changing asset ownership. */
 export function resolveCommercePublicationFixtures(config, context, options = {}) {
   let profiles = options.profiles;
   let modules = options.modules;
+  let declarations = options.profileDeclarations;
   return { ...config, catalogs: config.catalogs?.map(catalog => {
-    if (!catalog.mediaModules) return catalog;
-    requireValue(!catalog.media, 'Select media fixtures or mediaModules, not both');
+    const deriveProducts = !Object.hasOwn(catalog, 'productCodes');
+    if (!catalog.mediaModules && !deriveProducts) return catalog;
+    if (catalog.mediaModules) requireValue(!catalog.media, 'Select media fixtures or mediaModules, not both');
     const frameworkRoot = fileURLToPath(new URL('../../../../../../../../', import.meta.url));
-    profiles ||= probe.read({ projectRoot: context.projectRoot, frameworkRoot,
-      environment: context.configuration.environment, server: projectRuntime(context.configuration, { role: 'PLATFORM' }).server,
-      inheritEnvironment: true }).properties.backofficeApplicationInitialization?.profiles;
+    if (!profiles) {
+      const projection = probe.read({ projectRoot: context.projectRoot, frameworkRoot,
+        environment: context.configuration.environment, server: projectRuntime(context.configuration, { role: 'PLATFORM' }).server,
+        inheritEnvironment: true, includeApplicationProfiles: true });
+      profiles = projection.applicationProfiles;
+      declarations = projection.properties.backofficeApplicationInitialization?.profiles;
+    }
     modules ||= commands.collectModules(context.projectRoot, commands.collectModules(frameworkRoot, []));
-    const media = mediaSeedAssets({ profiles, modules, selectedModules: catalog.mediaModules })
+    const resolved = { ...catalog };
+    if (deriveProducts) resolved.productCodes = commercePublicationPlanProducts(catalog.storeCode, profiles, modules, declarations);
+    if (catalog.mediaModules) resolved.media = mediaSeedAssets({ profiles, modules, selectedModules: catalog.mediaModules })
       .map(entry => ({ mediaCode: entry.asset.mediaCode, checksum: entry.checksum }));
-    return { ...catalog, media };
+    return resolved;
   }) };
 }
 
@@ -151,7 +212,7 @@ export async function runCommercePublicationAcceptance(options = {}) {
     'Explicit --execute --approve-publications is required for Staged publication acceptance');
   const context = await createAcceptanceContext(options);
   const selected = options.acceptance || selectCommercePublicationAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE_STAGED' }),
+    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE_STAGED' }, context.environment),
     options.acceptanceName || defaultAcceptanceName,
   );
   const config = resolveCommercePublicationFixtures(selected, context, options);
@@ -253,6 +314,131 @@ export async function runCommercePublicationAcceptance(options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.includes('--help')) console.log('acceptance:commerce-publication --execute --approve-publications [--acceptance=<name>] [--legacy-projection-qualification]; defaults to tooling.acceptance.commercePublication and permits one bounded customer-owned named acceptance profile. Exact sourceVersion/targetVersion and approved Online receipts are required for six domains. Default checks governed delivery without publication writes. Optional legacy qualification writes Staged projections only. Never approves, restores or imports Online.');
+  if (process.argv.includes('--help')) console.log('acceptance:commerce-publication --execute --approve-publications [--acceptance=<name>] [--legacy-projection-qualification]; reads the commercePublication profile from nTooling project acceptance inputs and permits one bounded customer-owned named profile. Exact sourceVersion/targetVersion and approved Online receipts are required for six domains. Default checks governed delivery without publication writes. Optional legacy qualification writes Staged projections only. Never approves, restores or imports Online.');
   else runCommercePublicationAcceptance({ execute: process.argv.includes('--execute'), approvePublications: process.argv.includes('--approve-publications'), acceptanceName: commercePublicationAcceptanceArgument(process.argv.slice(2)), legacyProjectionQualification: process.argv.includes('--legacy-projection-qualification') }).then(result => console.log(JSON.stringify(result))).catch(error => { console.error(error.message); process.exitCode = 1; });
+}
+
+
+const republishIdentifier = (value) =>
+  typeof value === "string" && /^[A-Za-z0-9_.:@-]{1,180}$/u.test(value);
+const republishExactKeys = (value, keys) =>
+  value && typeof value === "object" && !Array.isArray(value) &&
+  Object.keys(value).length === keys.length &&
+  Object.keys(value).every((key) => keys.includes(key));
+const republishRequired = (condition, code) => {
+  if (!condition) throw Object.assign(new Error(code), { code });
+};
+
+function republishOwnerData(value) {
+  return unwrapAcceptanceOwnerData(value, { prefix: 'PRODUCT_OWNER_RESPONSE' });
+}
+
+function republishRequestContext(evidence, environment, projectSelection) {
+  republishRequired(republishExactKeys(projectSelection, ['tenant', 'enterpriseCode', 'storeCode']) && Object.values(projectSelection).every(republishIdentifier), 'EXACT_PRODUCT_SELECTION_REQUIRED');
+  const keys = [
+    "caseCode",
+    "productCode",
+    "previousPublicationCode",
+    "replacementPublicationCode",
+    "cancelledRoundCode",
+  ];
+  republishRequired(republishExactKeys(evidence, keys), "EXACT_PRODUCT_REPUBLISH_EVIDENCE_REQUIRED");
+  republishRequired(
+    evidence.caseCode === "cancellationRepublish" &&
+      keys.slice(1).every((key) => republishIdentifier(evidence[key])) &&
+      evidence.previousPublicationCode !== evidence.replacementPublicationCode &&
+      /^bundle-operation:[a-f0-9]{64}$/u.test(evidence.replacementPublicationCode),
+    "REVIEWED_PRODUCT_REPUBLISH_EVIDENCE_REQUIRED",
+  );
+
+  let origin;
+  try {
+    origin = new URL(environment.NODICS_BIDDING_PRODUCT_ORIGIN);
+  } catch {
+    republishRequired(false, "LOCAL_PRODUCT_ORIGIN_REQUIRED");
+  }
+  republishRequired(
+    isVerifiedNativeAcceptanceEndpoint(origin),
+    "LOCAL_PRODUCT_ORIGIN_REQUIRED",
+  );
+  const token = environment.NODICS_BIDDING_PRODUCT_TOKEN;
+  republishRequired(typeof token === "string" && /^[^\s]{1,16384}$/u.test(token), "PRODUCT_RUNTIME_TOKEN_REQUIRED");
+  const timeoutMs = Number(environment.NODICS_BIDDING_PRODUCT_TIMEOUT_MS);
+  republishRequired(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 300000,
+    "PRODUCT_REQUEST_TIMEOUT_REQUIRED");
+  return { evidence: structuredClone(evidence), origin: origin.origin, token, timeoutMs, projectSelection };
+}
+
+async function republishInvokeProduct(context, phase, fetchRequest) {
+  let response;
+  try {
+    response = await fetchRequest(
+      new URL(`/nodics/product/v0/internal/products/bundle-listings/${phase}`, context.origin),
+      {
+        method: "POST",
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(context.timeoutMs),
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${context.token}`,
+          tenant: context.projectSelection.tenant,
+          "x-enterprise-code": context.projectSelection.enterpriseCode,
+          "x-correlation-id": context.evidence.cancelledRoundCode,
+        },
+        body: JSON.stringify({
+          operationCode: context.evidence.replacementPublicationCode,
+          storeCode: context.projectSelection.storeCode,
+        }),
+      },
+    );
+  } catch {
+    republishRequired(false, "PRODUCT_OWNER_OUTCOME_UNCONFIRMED");
+  }
+  let value;
+  try {
+    value = await response.json();
+  } catch {
+    republishRequired(false, "PRODUCT_OWNER_RESPONSE_INVALID");
+  }
+  republishRequired(response.ok, `PRODUCT_OWNER_HTTP_${response.status}`);
+  return republishOwnerData(value);
+}
+
+/**
+ * Invokes Product's canonical automatic bundle preparation and publication authority.
+ * @param {Object} evidence Exact cancellation/republication coordinates supplied by Bidding.
+ * @param {Object} projectSelection Exact tenant, enterprise and store selected by the caller.
+ * @param {Object} [dependencies] Test-only transport/environment injection; production uses globals.
+ * @returns {Promise<Object>} Bounded Product owner receipt for the replacement publication.
+ */
+export async function advanceBundleRepublish(evidence, projectSelection, dependencies = {}) {
+  const context = republishRequestContext(evidence, dependencies.environment || process.env, projectSelection);
+  const fetchRequest = dependencies.fetch || globalThis.fetch;
+  republishRequired(typeof fetchRequest === "function", "PRODUCT_OWNER_TRANSPORT_REQUIRED");
+
+  const prepared = await republishInvokeProduct(context, "prepare", fetchRequest);
+  republishRequired(
+    prepared.confirmed === true &&
+      prepared.publicationCode === context.evidence.replacementPublicationCode &&
+      prepared.productCode === context.evidence.productCode,
+    "PRODUCT_REPLACEMENT_PREPARATION_UNCONFIRMED",
+  );
+  const published = await republishInvokeProduct(context, "publish", fetchRequest);
+  republishRequired(
+    published.confirmed === true && published.status === "ONLINE" &&
+      published.publicationCode === context.evidence.replacementPublicationCode &&
+      published.productCode === context.evidence.productCode &&
+      published.storeCode === context.projectSelection.storeCode,
+    "PRODUCT_REPLACEMENT_PUBLICATION_UNCONFIRMED",
+  );
+  return Object.freeze({
+    confirmed: true,
+    productCode: published.productCode,
+    publicationCode: published.publicationCode,
+    storeCode: published.storeCode,
+    status: published.status,
+    receiptCode: published.receiptCode,
+  });
 }

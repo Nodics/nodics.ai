@@ -18,7 +18,7 @@ const modelFailureStages = new WeakMap();
  * @module nodics.foundation/modules/nData/nImport/import/src/service/process/model/defaultModelImportProcessService
  * @description Implements nData default model import process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -109,7 +109,7 @@ module.exports = {
             process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property header not have valid value'));
         } else if (!request.dataModel) {
             process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property dataModel not have valid value'));
-        } else if (!request.header.options.schemaName && !request.header.options.indexName) {
+        } else if (!request.header.options?.schemaName && !request.header.options?.indexName) {
             process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Both schemaName and indexName can not be null or empty'));
         } else {
             process.nextSuccess(request, response);
@@ -163,9 +163,9 @@ module.exports = {
             process.nextSuccess(request, response);
             return;
         }
-        SERVICE.DefaultMediaReleaseAssetHydrationService.hydrateRequest(request).then(success => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
+        return SERVICE.DefaultMediaReleaseAssetHydrationService.hydrateRequest(request).then(success => {
+            return process.nextSuccess(request, response);
+        }, error => {
             process.error(request, response, new CLASSES.DataImportError(error,
                 'Media release asset preparation failed', 'ERR_IMP_00003'));
         });
@@ -179,17 +179,33 @@ module.exports = {
      * @returns {Object|undefined} Resolved raw schema.
      */
     resolveRawSchema: function (moduleName, schemaName) {
-        let targetModule = NODICS.getModule(moduleName);
-        let directSchema = targetModule && targetModule.rawSchema && targetModule.rawSchema[schemaName];
-        if (directSchema) return directSchema;
-        let modules = typeof NODICS.getModules === 'function' ? NODICS.getModules() : {};
-        let matchedSchema;
-        _.each(modules || {}, moduleObject => {
-            if (!matchedSchema && moduleObject && moduleObject.rawSchema && moduleObject.rawSchema[schemaName]) {
-                matchedSchema = moduleObject.rawSchema[schemaName];
+        return this.resolveImportSchemaOwner(moduleName, schemaName)?.schema;
+    },
+
+    /** Uses an explicitly identified effective schema first, with a unique active owner for composed headers. */
+    resolveImportSchemaOwner: function (preferredName, schemaName, allowFallback = true) {
+        const owns = (name, owner) => owner?.rawSchema && Object.hasOwn(owner.rawSchema, schemaName) &&
+            (!NODICS.isModuleActive || NODICS.isModuleActive(name));
+        const preferred = NODICS.getModule(preferredName);
+        if (owns(preferredName, preferred)) return { name: preferredName, owner: preferred, schema: preferred.rawSchema[schemaName] };
+        if (!allowFallback) return;
+        let match;
+        for (const [name, owner] of Object.entries(NODICS.getModules?.() || {})) {
+            if (!owns(name, owner)) continue;
+            if (match && match.owner !== owner) {
+                throw new CLASSES.DataImportError('ERR_IMP_00003', 'A composed schema reference requires one active owner: ' + schemaName);
             }
-        });
-        return matchedSchema;
+            match ||= { name, owner, schema: owner.rawSchema[schemaName] };
+        }
+        return match;
+    },
+
+    /** A browser file or stored file template cannot edit an aggregate owned by a dedicated command. */
+    assertMediaTargetWritable: function (schema) {
+        if (schema?.backoffice?.mutationMode === 'READ_ONLY') {
+            throw new CLASSES.DataImportError('ERR_IMP_00009',
+                'This record is read-only. Use its owning workflow to make changes.');
+        }
     },
 
     /**
@@ -204,13 +220,20 @@ module.exports = {
         modelFailureStages.set(request, "ACCESS");
         this.LOG.debug('Applying import access policies');
         let header = request.header;
+        if (request.importRun?.mediaSource) {
+            try {
+                this.assertMediaTargetWritable(header.rawSchema);
+            } catch (error) {
+                return process.error(request, response, error);
+            }
+        }
         if (!header.options.schemaName || !header.rawSchema ||
             !SERVICE.DefaultSchemaWriteAccessPolicyService ||
             typeof SERVICE.DefaultSchemaWriteAccessPolicyService.enforceImportPolicies !== 'function') {
             process.nextSuccess(request, response);
             return;
         }
-        SERVICE.DefaultSchemaWriteAccessPolicyService.enforceImportPolicies({
+        return SERVICE.DefaultSchemaWriteAccessPolicyService.enforceImportPolicies({
             tenant: request.tenant,
             authData: {
                 userGroups: header.options.userGroups
@@ -223,8 +246,8 @@ module.exports = {
             model: request.dataModel,
             importRun: request.importRun
         }, response).then(success => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
+            return process.nextSuccess(request, response);
+        }, error => {
             process.error(request, response, new CLASSES.DataImportError(error, 'Import payload violates schema access policy', 'ERR_IMP_00003'));
         });
     },
@@ -270,17 +293,21 @@ module.exports = {
      * @returns {*} Normalized value.
      */
     normalizeScalarValue: function (type, value) {
-        if (type === 'date' && typeof value === 'string') {
+        const dateOnly = type === 'date' || (Array.isArray(type) && type.length === 2 &&
+            type.includes('date') && type.includes('null'));
+        if (dateOnly && typeof value === 'string') {
             let parsed = new Date(value);
             return Number.isNaN(parsed.getTime()) ? value : parsed;
         }
-        if ((type === 'int' || type === 'integer') && typeof value === 'string' && value.trim() !== '') {
-            let parsed = Number.parseInt(value, 10);
-            return Number.isNaN(parsed) ? value : parsed;
-        }
-        if ((type === 'number' || type === 'float' || type === 'double') && typeof value === 'string' && value.trim() !== '') {
-            let parsed = Number(value);
-            return Number.isNaN(parsed) ? value : parsed;
+        if (value === null || value === undefined) return value;
+        const integer = type === 'int' || type === 'integer';
+        if (integer || type === 'number' || type === 'float' || type === 'double') {
+            const text = typeof value === 'string' ? value.trim() : undefined;
+            const syntax = integer ? /^[+-]?\d+(?:\.0+)?$/u : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu;
+            const parsed = text !== undefined && syntax.test(text) ? Number(text) : value;
+            if (integer ? !Number.isSafeInteger(parsed) : !Number.isFinite(parsed))
+                throw new TypeError(integer ? 'Import value must be a safe integer' : 'Import value must be a finite number');
+            return parsed;
         }
         if ((type === 'bool' || type === 'boolean') && typeof value === 'string') {
             if (value.toLowerCase() === 'true') return true;
@@ -311,16 +338,12 @@ module.exports = {
         let header = request.header;
         if (header.macros && header.rawSchema) {
             if (header.rawSchema.refSchema) {
-                this.resolveRelationsForModels(request, response, {
+                return this.resolveRelationsForModels(request, response, {
                     header: header,
                     refSchema: header.rawSchema.refSchema,
                     macros: header.macros,
                     models: UTILS.isArray(request.dataModel) ? request.dataModel.slice() : [request.dataModel]
-                }).then(success => {
-                    process.nextSuccess(request, response);
-                }).catch(error => {
-                    process.error(request, response, error);
-                });
+                }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
             } else {
                 this.LOG.warn('Macros definition can not be used without schema ref definition');
                 process.nextSuccess(request, response);
@@ -338,32 +361,17 @@ module.exports = {
      * @param {Object} options Relation resolution options.
      * @returns {Promise<boolean>} Resolves when all models have relation values resolved.
      */
-    resolveRelationsForModels: function (request, response, options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (options.models && options.models.length > 0) {
-                let model = options.models.shift();
-                let modelRequest = Object.assign({}, request, {
-                    dataModel: model
-                });
-                _self.resolveRelation(modelRequest, response, {
-                    header: options.header,
-                    refSchema: options.refSchema,
-                    properties: Object.keys(options.macros),
-                    macros: options.macros
-                }).then(success => {
-                    _self.resolveRelationsForModels(request, response, options).then(success => {
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            } else {
-                resolve(true);
-            }
-        });
+    resolveRelationsForModels: async function (request, response, options) {
+        const staged = [];
+        for (const model of options.models || []) {
+            const resolved = { ...model };
+            await this.resolveRelation({ ...request, dataModel: resolved }, response, {
+                header: options.header, refSchema: options.refSchema, properties: Object.keys(options.macros), macros: options.macros
+            });
+            staged.push({ model, resolved });
+        }
+        for (const { model, resolved } of staged) Object.assign(model, resolved);
+        return true;
     },
 
     /**
@@ -382,61 +390,20 @@ module.exports = {
 
      */
 
-    resolveRelation: function (request, response, options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (options.properties && options.properties.length > 0) {
-                let property = options.properties.shift();
-                let model = request.dataModel;
-                if (options.refSchema[property] && model[property]) {
-                    let refObject = options.refSchema[property];
-                    if (refObject.type === 'one') {
-                        _self.resolveOneToOneRelation(request, response, {
-                            refObject: refObject,
-                            model: model,
-                            property: property,
-                            value: model[property],
-                            macro: options.macros[property]
-                        }).then(success => {
-                            model[property] = success[0];
-                            _self.resolveRelation(request, response, options).then(success => {
-                                resolve(true);
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    } else {
-                        _self.resolveOneToManyRelation(request, response, {
-                            refObject: refObject,
-                            model: model,
-                            property: property,
-                            values: model[property],
-                            macro: options.macros[property],
-                            result: []
-                        }).then(success => {
-                            model[property] = success;
-                            _self.resolveRelation(request, response, options).then(success => {
-                                resolve(true);
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }
-                } else {
-                    this.resolveRelation(request, response, options).then(success => {
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }
+    resolveRelation: async function (request, response, options) {
+        const model = request.dataModel;
+        for (const property of options.properties || []) {
+            const refObject = options.refSchema[property];
+            if (!refObject || !model[property]) continue;
+            const macro = options.macros[property];
+            if (refObject.type === 'one') {
+                const values = await this.resolveOneToOneRelation(request, response, { refObject, model, property, value: model[property], macro });
+                model[property] = values[0];
             } else {
-                resolve(true);
+                model[property] = await this.resolveOneToManyRelation(request, response, { refObject, model, property, values: model[property], macro, result: [] });
             }
-        });
+        }
+        return true;
     },
 
     /**
@@ -456,17 +423,7 @@ module.exports = {
      */
 
     resolveOneToOneRelation: function (request, response, options) {
-        return new Promise((resolve, reject) => {
-            this.fetchModel(request, response, {
-                property: options.property,
-                value: options.value,
-                macro: options.macro
-            }).then(success => {
-                resolve(success);
-            }).catch(error => {
-                reject(error);
-            });
-        });
+        return this.fetchModel(request, response, { property: options.property, value: options.value, macro: options.macro });
     },
 
     /**
@@ -485,29 +442,14 @@ module.exports = {
 
      */
 
-    resolveOneToManyRelation: function (request, response, options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (options.values && options.values.length > 0) {
-                let value = options.values.shift();
-                this.fetchModel(request, response, {
-                    property: options.property,
-                    value: value,
-                    macro: options.macro
-                }).then(success => {
-                    options.result.push(success[0]);
-                    _self.resolveOneToManyRelation(request, response, options).then(success => {
-                        resolve(options.result);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            } else {
-                resolve(options.result);
-            }
-        });
+    resolveOneToManyRelation: async function (request, response, options) {
+        const result = [...options.result];
+        if (!Array.isArray(options.values)) throw new CLASSES.DataImportError('ERR_IMP_00003', 'A collection reference requires an array');
+        for (const value of options.values) {
+            const rows = await this.fetchModel(request, response, { property: options.property, value, macro: options.macro });
+            result.push(rows[0]);
+        }
+        return result;
     },
 
     /**
@@ -526,53 +468,47 @@ module.exports = {
 
      */
 
-    fetchModel: function (request, response, options) {
-        return new Promise((resolve, reject) => {
-            let values = options.value.split(':');
-            let query = {};
-            let properties = Object.keys(options.macro.rule);
-            for (let count = 0; count < properties.length; count++) {
-                let propertyName = properties[count];
-                let propertyObject = options.macro.rule[propertyName];
-                if (propertyObject.type === 'Number' || propertyObject.type === 'number') {
-                    query[propertyName] = parseInt(values[propertyObject.index]);
-                } else if (propertyObject.type === 'Boolean' ||
-                    propertyObject.type === 'boolean' ||
-                    propertyObject.type === 'bool' ||
-                    propertyObject.type === 'Bool') {
-                    query[propertyName] = (values[propertyObject.index] === 'true');
-                } else {
-                    query[propertyName] = values[propertyObject.index];
-                }
-            }
-            SERVICE['Default' + options.macro.options.model.toUpperCaseFirstChar() + 'Service'].get({
-                tenant: request.tenant,
-                authData: {
-                    userGroups: request.header.options.userGroups
-                },
-                searchOptions: request.searchOptions,
-                options: request.options,
-                query: query
-            }).then(result => {
-                if (result.result && result.result.length > 0) {
-                    let data = [];
-                    result.result.forEach(element => {
-                        data.push(element[options.macro.options.returnProperty || '_id']);
-                    });
-                    resolve(data);
-                } else {
-                    const error = new CLASSES.DataImportError('ERR_IMP_00001', 'None ' + options.macro.options.model.toUpperCaseFirstChar() + 's found');
-                    if (Array.isArray(result.result) && result.result.length === 0) {
-                        error.metadata = Object.assign({}, error.metadata, {
-                            importRetry: { kind: 'DEPENDENCY', writeOutcome: 'NOT_APPLIED' }
-                        });
-                    }
-                    reject(error);
-                }
-            }).catch(error => {
-                reject(new CLASSES.DataImportError(error, null, 'ERR_IMP_00000'));
-            });
+    fetchModel: async function (request, response, options) {
+        let values = options.value.split(':');
+        let query = {};
+        let properties = Object.keys(options.macro.rule);
+        for (let count = 0; count < properties.length; count++) {
+            let propertyName = properties[count];
+            let propertyObject = options.macro.rule[propertyName];
+            const type = typeof propertyObject.type === 'string' ? propertyObject.type.toLowerCase() : undefined;
+            const value = values[propertyObject.index];
+            if (value === undefined) throw new CLASSES.DataImportError('ERR_IMP_00003', 'Missing import reference selector');
+            const numericOrBoolean = ['number', 'float', 'double', 'integer', 'int', 'boolean', 'bool'].includes(type);
+            const normalized = numericOrBoolean ? this.normalizeScalarValue(type, value) : value;
+            if ((type === 'boolean' || type === 'bool') && typeof normalized !== 'boolean')
+                throw new CLASSES.DataImportError('ERR_IMP_00003', 'Invalid boolean import reference selector');
+            query[propertyName] = normalized;
+        }
+        if (!properties.length) throw new CLASSES.DataImportError('ERR_IMP_00003', 'A reference requires an exact selector');
+        const returnField = options.macro.options.returnProperty || '_id';
+        const projection = Object.fromEntries([...properties, returnField].map(field => [field, 1]));
+        const owner = SERVICE['Default' + options.macro.options.model.toUpperCaseFirstChar() + 'Service'];
+        const result = await owner.get({
+            tenant: request.tenant,
+            authData: { userGroups: request.header.options.userGroups },
+            searchOptions: { pageSize: 2, pageNumber: 1, projection },
+            options: { ...request.options, recursive: false, skipItemCache: true },
+            query
         });
+        const rows = result?.result;
+        if (result?.code !== 'SUC_FIND_00000' || !UTILS.isAcknowledgedGeneratedFind(result) ||
+            !Array.isArray(rows) || rows.length > 1 ||
+            [result.count, result.total, result.totalCount].some(count => count !== undefined && count !== rows.length))
+            throw new CLASSES.DataImportError('ERR_IMP_00001', 'The reference query did not confirm one exact selection');
+        if (!rows.length) {
+            const error = new CLASSES.DataImportError('ERR_IMP_00001', 'The referenced record is unavailable');
+            error.metadata = { ...error.metadata, importRetry: { kind: 'DEPENDENCY', writeOutcome: 'NOT_APPLIED' } };
+            throw error;
+        }
+        const row = rows[0];
+        if (!row || (row.tenant !== undefined && row.tenant !== request.tenant) || properties.some(field => !_.isEqual(_.get(row, field), query[field])) || _.get(row, returnField) == null)
+            throw new CLASSES.DataImportError('ERR_IMP_00001', 'The reference owner returned a different or incomplete record');
+        return [_.get(row, returnField)];
     },
 
     /**
@@ -615,47 +551,21 @@ module.exports = {
 
     insertModel: function (request, response, process) {
         modelFailureStages.set(request, "PERSIST");
-        let header = request.header;
-        let models = [];
-        if (UTILS.isArray(request.dataModel)) {
-            _.each(request.dataModel, (modelObject, name) => {
-                models.push(modelObject);
-            });
+        const options = request.header.options;
+        const models = Array.isArray(request.dataModel) ? request.dataModel.slice() : [request.dataModel];
+        const local = NODICS.isModuleActive(options.moduleName);
+        let pending;
+        if (local && options.schemaName && request.header.localSchemaAvailable !== false) {
+            pending = this.insertLocalSchemaModel(request, models);
+        } else if (local && !options.schemaName && options.indexName) {
+            pending = this.insertLocalSearchModel(request, models);
         } else {
-            models.push(request.dataModel);
+            pending = this.insertRemoteModel(request, models);
         }
-        // A module name can be present in the composed catalogue while its schema
-        // authority is hosted by another runtime. Only use the local generated
-        // service when this node actually loaded the target raw schema; otherwise
-        // preserve the existing remote-import dispatch contract.
-        let localSchemaTarget = header.options.schemaName && header.localSchemaAvailable !== false;
-        let localSearchTarget = header.options.indexName;
-        if (NODICS.isModuleActive(header.options.moduleName) && (localSchemaTarget || localSearchTarget)) {
-            if (header.options.schemaName) {
-                this.insertLocalSchemaModel(request, models).then(success => {
-                    response.success = success;
-                    process.nextSuccess(request, response);
-                }).catch(error => {
-                    process.error(request, response, error);
-                });
-            } else if (header.options.indexName) {
-                this.insertLocalSearchModel(request, models).then(success => {
-                    response.success = success;
-                    process.nextSuccess(request, response);
-                }).catch(error => {
-                    process.error(request, response, new CLASSES.DataImportError(error));
-                });
-            } else {
-                process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00000', 'Invalid header options, should contain either schemaName or indexName'));
-            }
-        } else {
-            this.insertRemoteModel(request, models).then(success => {
-                response.success = success;
-                process.nextSuccess(request, response);
-            }).catch(error => {
-                process.error(request, response, new CLASSES.DataImportError(error));
-            });
-        }
+        return pending.then(success => {
+            response.success = success;
+            return process.nextSuccess(request, response);
+        }, error => process.error(request, response, error));
     },
     /**
      * Updates local schema model information.
@@ -691,6 +601,13 @@ module.exports = {
                 throw new CLASSES.DataImportError('ERR_IMP_00003', 'A generated update import requires a resolved selector');
             }
             let options = Object.assign({}, request.options || {});
+            if (header.options.insertOnly !== undefined && typeof header.options.insertOnly !== 'boolean')
+                throw new CLASSES.DataImportError('ERR_IMP_00003', 'The import header insertOnly option must be a boolean');
+            if (header.options.insertOnly === true) {
+                if (header.options.operation !== 'saveAll')
+                    throw new CLASSES.DataImportError('ERR_IMP_00003', 'An insert-only import requires the generated saveAll operation');
+                options.insertOnly = true;
+            }
             if (header.options.operation === 'update') options.returnModified = true;
             delete options.allowCmsAssociationReplacement;
             delete options.replaceAllMatchesByQuery;
@@ -709,43 +626,64 @@ module.exports = {
                     options.governedVersionedImport = true;
                 }
             }
-            return new Promise((resolve, reject) => {
-                this.executeAdmittedSchemaOperation(request, {
-                    tenant: request.tenant,
-                    authData: {
-                        userGroups: header.options.userGroups
-                    },
-                    options: options,
-                    searchOptions: request.searchOptions,
-                    query: query,
-                    models: reconciledModels,
-                    ...(header.options.operation === 'update' ? { model: reconciledModels[0] } : {}),
-                    suppressRetryErrorLog: request.suppressRetryErrorLog === true
-                }, schemaService).then(success => {
-                if (header.options.operation === 'update' && success &&
-                    success.result && success.result.matchedCount > 0 &&
-                    Array.isArray(success.result.models) && success.result.models.length > 0) {
-                    resolve(success.result.models);
-                } else if (success && success.result && success.result.length > 0) {
-                    resolve(success.result);
-                } else if (header.options.operation === 'remove' && success && success.result) {
-                    resolve(success.result);
-                } else if (success && success.errors && success.errors.length > 0) {
-                    let error = new CLASSES.DataImportError(success.errors[0]);
-                    if (success.errors.length > 1) {
-                        for (let count = 1; count < success.errors.length; count++) {
-                            error.add(new CLASSES.DataImportError(success.errors[count]));
-                        }
-                    }
-                    reject(error);
-                } else {
-                    reject(new CLASSES.DataImportError('ERR_IMP_00001', 'Could not found any response from data access layer'));
-                }
-            }).catch(error => {
-                reject(new CLASSES.DataImportError(error));
-            });
-            });
+            return this.executeAdmittedSchemaOperation(request, {
+                tenant: request.tenant,
+                authData: {
+                    userGroups: header.options.userGroups
+                },
+                options: options,
+                searchOptions: request.searchOptions,
+                query: query,
+                models: reconciledModels,
+                ...(header.options.operation === 'update' ? { model: reconciledModels[0] } : {}),
+                suppressRetryErrorLog: request.suppressRetryErrorLog === true
+            }, schemaService).then(
+                receipt => this.readSchemaOperationResult(receipt, header.options.operation, options.insertOnly === true),
+                error => { throw new CLASSES.DataImportError(error); }
+            );
         });
+    },
+
+    /** Reads the generated mutation acknowledgement while retaining the ordinary bulk-save partial result contract. */
+    readSchemaOperationResult: function (receipt, operation, insertOnly) {
+        const result = receipt?.result;
+        const codes = { save: 'SUC_SAVE_00000', saveAll: 'SUC_SAVE_00000', update: 'SUC_UPD_00000', remove: 'SUC_DEL_00000' };
+        const errors = receipt?.errors;
+        const partial = operation === 'saveAll' && !insertOnly && receipt?.code === 'SUC_SAVE_00001' &&
+            Array.isArray(errors) && errors.length > 0 && Array.isArray(result) && result.length > 0;
+        const denied = value => value && (value.error || value.failed === true || value.acknowledged === false || value.ok === 0);
+        const expected = Object.hasOwn(codes, operation) ? codes[operation] : undefined;
+        const opaqueResult = operation === 'update' || operation === 'remove' ? result : undefined;
+        const hasErrors = list => list !== undefined && (!Array.isArray(list) || list.length > 0);
+        const matchesCode = receipt?.code === undefined ? !insertOnly :
+            expected ? receipt.code === expected : /^SUC_/.test(receipt.code);
+        const accepted = receipt && !denied(receipt) && !denied(opaqueResult) &&
+            opaqueResult?.success !== false && !hasErrors(opaqueResult?.errors) &&
+            (partial || (matchesCode && receipt.success !== false && !hasErrors(errors)));
+        if (accepted) {
+            if (operation === 'update' && Number.isSafeInteger(result?.matchedCount) && result.matchedCount > 0 &&
+                Array.isArray(result.models) && result.models.length > 0) return result.models;
+            if (Array.isArray(result) && result.length > 0) return result;
+            if (operation === 'remove' && result) return result;
+        }
+        if (Array.isArray(errors) && errors.length) {
+            const declarations = operation === 'saveAll' &&
+                SERVICE.DefaultModelsSaveInitializerService?.takePrivateRetryDeclarations?.(receipt);
+            if (declarations?.length === errors.length &&
+                declarations.every(declaration => SERVICE.DefaultImportRetryPolicyService?.canRetry(declaration))) {
+                const batch = new CLASSES.DataImportError('ERR_IMP_00010');
+                for (const declaration of declarations) {
+                    const cause = new CLASSES.DataImportError(declaration);
+                    cause.responseCode = declaration.responseCode;
+                    batch.add(cause);
+                }
+                throw batch;
+            }
+            const error = new CLASSES.DataImportError(errors[0]);
+            for (const item of errors.slice(1)) error.add(new CLASSES.DataImportError(item));
+            throw error;
+        }
+        throw new CLASSES.DataImportError('ERR_IMP_00001', 'The selected schema operation was not confirmed');
     },
 
     /**
@@ -912,14 +850,13 @@ module.exports = {
                     return true;
                 }
                 let schemaName = propertyObject.schemaName;
-                let moduleName = propertyObject.moduleName || propertyObject.targetModule ||
-                    this.resolveSchemaModuleName(header.options.moduleName, schemaName);
+                const explicitOwner = propertyObject.moduleName || propertyObject.targetModule;
+                const selected = this.resolveImportSchemaOwner(explicitOwner || header.options.moduleName, schemaName, !explicitOwner);
+                const moduleName = selected?.name || explicitOwner || header.options.moduleName;
                 let visitKey = moduleName + '.' + schemaName;
-                if (visited[visitKey]) {
-                    return true;
-                }
+                if (visited[visitKey]) return true;
                 visited[visitKey] = true;
-                let relatedRawSchema = this.resolveRawSchema(moduleName, schemaName);
+                const relatedRawSchema = selected?.schema;
                 if (!relatedRawSchema) {
                     return Promise.reject(new CLASSES.DataImportError('ERR_IMP_00003',
                         'Referenced schema model not available for import: ' + moduleName + '.' + schemaName));
@@ -1007,18 +944,7 @@ module.exports = {
      * @returns {string} Owning module name when discovered, otherwise preferred module.
      */
     resolveSchemaModuleName: function (preferredModuleName, schemaName) {
-        let preferredModule = NODICS.getModule(preferredModuleName);
-        if (preferredModule && preferredModule.rawSchema && preferredModule.rawSchema[schemaName]) {
-            return preferredModuleName;
-        }
-        let modules = typeof NODICS.getModules === 'function' ? NODICS.getModules() : {};
-        let resolvedModuleName = preferredModuleName;
-        _.each(modules || {}, (moduleObject, moduleName) => {
-            if (resolvedModuleName === preferredModuleName && moduleObject && moduleObject.rawSchema && moduleObject.rawSchema[schemaName]) {
-                resolvedModuleName = moduleName;
-            }
-        });
-        return resolvedModuleName;
+        return this.resolveImportSchemaOwner(preferredModuleName, schemaName)?.name || preferredModuleName;
     },
 
     /**
@@ -1103,12 +1029,15 @@ module.exports = {
         let options = header.options || {};
         let isGovernedRelease = this.isGovernedContentPackRun(request);
         let isVersionedSchema = Boolean(header.rawSchema && header.rawSchema.isVersionedEnabled === true);
-        if (!isGovernedRelease || !isVersionedSchema || !options.schemaName ||
-            !schemaService || typeof schemaService.get !== 'function') {
+        if (!isGovernedRelease || !isVersionedSchema || !options.schemaName) {
             return Promise.resolve(models);
         }
+        if (typeof schemaService?.get !== 'function') return Promise.reject(new CLASSES.NodicsError('ERR_CONCURRENCY_00003'));
         return Promise.all(models.map(model => {
-            let query = this.resolveImportModelQuery(header.query || {}, model);
+            const query = this.resolveImportModelQuery(header.query || {}, model);
+            if (!Object.keys(query).length && typeof model.code === 'string') query.code = model.code;
+            if (!Object.keys(query).length || Object.values(query).some(value => value === undefined))
+                throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
             return schemaService.get({
                 tenant: request.tenant,
                 authData: {
@@ -1116,13 +1045,16 @@ module.exports = {
                 },
                 query: query,
                 searchOptions: {
-                    limit: 1,
+                    pageSize: 1,
+                    pageNumber: 1,
                     sort: { versionId: -1 }
                 },
-                options: request.options
+                options: { ...request.options, recursive: false, skipItemCache: true }
             }).then(response => {
-                let existing = response && Array.isArray(response.result) ? response.result[0] : undefined;
-                if (existing && Number.isInteger(existing.versionId)) {
+                const existing = this.confirmRevisionRow(response, request.tenant, query, true);
+                if (existing) {
+                    if (!Number.isSafeInteger(existing.versionId) || existing.versionId < 0)
+                        throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
                     model.versionId = existing.versionId;
                 }
                 return model;
@@ -1166,18 +1098,38 @@ module.exports = {
             if (!snapshots.has(key)) {
                 const response = await schemaService.get({ tenant: request.tenant,
                     authData: { userGroups: header.options.userGroups },
-                    query: query, searchOptions: { limit: 2 }, options: { recursive: false, skipItemCache: true } });
-                const records = response && response.result;
-                if (!Array.isArray(records) || records.length > 1) throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
-                const revision = records[0] && records[0][field] !== undefined ? records[0][field] : 0;
+                    query: query, searchOptions: { pageSize: 2, pageNumber: 1 }, options: { recursive: false, skipItemCache: true } });
+                const record = this.confirmRevisionRow(response, request.tenant, query, false);
+                const revision = record?.[field] === undefined ? 0 : record[field];
                 if (!Number.isSafeInteger(revision) || revision < 0) throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
-                if (credentialPolicy && records[0] && (revision < 1 || records[0].active !== true ||
-                    Object.hasOwn(records[0], credentialPolicy.evidenceField))) throw new CLASSES.NodicsError('ERR_CONCURRENCY_00001');
+                if (credentialPolicy && record && (revision < 1 || record.active !== true ||
+                    Object.hasOwn(record, credentialPolicy.evidenceField))) throw new CLASSES.NodicsError('ERR_CONCURRENCY_00001');
                 snapshots.set(key, revision);
             }
             model[field] = snapshots.get(key);
         }
         return models;
+    },
+
+    /** Confirms the original tenant and exact authored record selector before adopting a generated revision. */
+    confirmRevisionRow: function (response, tenant, query, latestVersion) {
+        const rows = response?.result;
+        const fields = Object.entries(query);
+        if (!fields.length || fields.some(([, value]) => value === undefined) ||
+            response?.code !== 'SUC_FIND_00000' || !UTILS.isAcknowledgedGeneratedFind(response) ||
+            !Array.isArray(rows) || rows.length > 1)
+            throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
+        const total = response.count ?? response.total ?? response.totalCount;
+        if ([response.count, response.total, response.totalCount].some(value => value !== undefined && value !== total) ||
+            (total !== undefined && (!Number.isSafeInteger(total) || total < rows.length ||
+                (rows.length === 0 || !latestVersion) && total !== rows.length)))
+            throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
+        const row = rows[0];
+        if (rows.length && (!row || typeof row !== 'object' || Array.isArray(row) ||
+            (row.tenant !== undefined && row.tenant !== tenant) ||
+            fields.some(([name, value]) => !_.isEqual(_.get(row, name), value))))
+            throw new CLASSES.NodicsError('ERR_CONCURRENCY_00003');
+        return row;
     },
 
     /**
@@ -1224,81 +1176,49 @@ module.exports = {
 
      */
 
-    insertLocalSearchModel: function (request, models) {
-        let header = request.header;
-        return new Promise((resolve, reject) => {
-            let searchService = SERVICE['Default' + header.options.indexName.toUpperCaseFirstChar() + 'Service'] || SERVICE.DefaultSearchService;
-            searchService[header.options.operation]({
+    insertLocalSearchModel: async function (request, models) {
+        const header = request.header;
+        const options = header.options;
+        const indexService = SERVICE['Default' + options.indexName.toUpperCaseFirstChar() + 'Service'] || SERVICE.DefaultSearchService;
+        let receipt;
+        try {
+            receipt = await indexService[options.operation]({
                 tenant: request.tenant,
-                authData: {
-                    userGroups: header.options.userGroups
-                },
-                indexName: request.indexName || header.options.indexName,
-                moduleName: request.moduleName || header.options.moduleName,
+                authData: { userGroups: options.userGroups },
+                indexName: request.indexName || options.indexName,
+                moduleName: request.moduleName || options.moduleName,
                 options: request.options || {},
                 searchOptions: request.searchOptions,
                 query: header.query,
-                models: models,
+                models,
                 model: models[0]
-            }).then(result => {
-                if (result && result.errors && result.errors.length > 0) {
-                    let error = new CLASSES.DataImportError(result.errors[0]);
-                    for (let count = 1; count < result.errors.length; count++) {
-                        error.add(new CLASSES.DataImportError(result.errors[count]));
-                    }
-                    reject(error);
-                } else if (result && result.result !== undefined && result.result !== null) {
-                    resolve(result.result);
-                } else {
-                    reject(new CLASSES.DataImportError('ERR_IMP_00001', 'Could not found any response from search access layer'));
-                }
-            }).catch(error => {
-                reject(new CLASSES.DataImportError(error));
             });
-        });
+        } catch (error) {
+            throw new CLASSES.DataImportError(error);
+        }
+        if (Array.isArray(receipt?.errors) && receipt.errors.length) {
+            const error = new CLASSES.DataImportError(receipt.errors[0]);
+            for (const item of receipt.errors.slice(1)) error.add(new CLASSES.DataImportError(item));
+            throw error;
+        }
+        const result = receipt?.result;
+        if (!UTILS.isSearchReceiptAcknowledged(receipt) || result === null || result === undefined)
+            throw new CLASSES.DataImportError('ERR_IMP_00001', 'The selected search operation was not confirmed');
+        if (options.operation === 'doSave' &&
+            (receipt.code !== 'SUC_SRCH_00000' || !Array.isArray(result) || result.length === 0 ||
+                result.length !== models.length || !result.every(item => !Array.isArray(item) &&
+                    UTILS.isSearchReceiptAcknowledged(item) && Object.keys(item).length > 0 &&
+                    (item.body === undefined || UTILS.isSearchReceiptAcknowledged(item.body)))))
+            throw new CLASSES.DataImportError('ERR_IMP_00001', 'The search import did not confirm every model');
+        return result;
     },
 
     /**
-
-     * Updates remote model information.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} models Method input.
-
-     * @returns {*} Method result.
-
+     * Refuses a raw cross-runtime model write. The remote release API performs its own signed admission.
+     * @returns {Promise<never>} Rejected when the selected node does not own persistence for this import.
      */
-
-    insertRemoteModel: function (request, models) {
-        let header = request.header;
-        if (header.options.enterpriseCode !== undefined)
-            return Promise.reject(new CLASSES.DataImportError('ERR_IMP_00003', 'Import placement requires local generated owner admission'));
-        return new Promise((resolve, reject) => {
-            let event = {
-                tenant: request.tenant,
-                active: true,
-                event: 'saveModels',
-                sourceName: header.options.moduleName,
-                sourceId: CONFIG.get('nodeId'),
-                target: header.options.moduleName,
-                state: "NEW",
-                type: 'SYNC',
-                targetType: ENUMS.TargetType.MODULE.key,
-                targetNodeId: 'node0',
-                data: {
-                    header: header,
-                    models: models
-                }
-            };
-            this.LOG.debug('Pushing event for item created : ' + event.event);
-            SERVICE.DefaultEventService.publish(event).then(success => {
-                resolve(success);
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    insertRemoteModel: function () {
+        return Promise.reject(new CLASSES.DataImportError('ERR_IMP_00003',
+            'Import requires local generated owner admission. Run the governed release on its selected receiver.'));
     }
 };

@@ -9,7 +9,8 @@
 
  */
 
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 const fse = require('fs-extra');
 
 /**
@@ -49,29 +50,33 @@ module.exports = {
         });
     },
 
+    /** Builds the processing path for one source, retaining the complete original stem. */
+    processingPath: function (file) {
+        const { dir, name, ext } = path.parse(file);
+        if (name.endsWith('_processing')) throw new Error('File is already marked for processing');
+        return path.join(dir, name + '_processing' + ext);
+    },
+
+    /** Moves one regular input without replacing an existing claim or archive, including across devices. */
+    moveExclusive: async function (file, output) {
+        try {
+            await fs.promises.link(file, output);
+        } catch (error) {
+            if (!['EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM'].includes(error.code)) throw error;
+            await fs.promises.copyFile(file, output, fs.constants.COPYFILE_EXCL);
+        }
+        await fs.promises.unlink(file);
+        return output;
+    },
+
     /**
-     * Moves a file to the same directory with `_processing` suffix.
-     *
+     * Claims a file in the same directory before removing its original directory entry.
+     * A collision leaves both the unclaimed source and the previous worker's file intact.
      * @param {string} file Source file path.
-     * @returns {Promise<string>} New processing file path.
+     * @returns {Promise<string>} Claimed file path.
      */
-    moveToProcessing: function (file) {
-        return new Promise((resolve, reject) => {
-            try {
-                let filePath = path.dirname(file);
-                let fileName = path.basename(file);
-                let fileExt = path.extname(file);
-                let fileNameWithoutExt = fileName.replace(fileExt, '');
-                let outputFileName = filePath + '/' + fileNameWithoutExt + '_processing' + fileExt;
-                fse.move(file, outputFileName).then(() => {
-                    resolve(outputFileName);
-                }).catch(err => {
-                    reject(error);
-                });
-            } catch (error) {
-                reject(error);
-            }
-        });
+    moveToProcessing: async function (file) {
+        return this.moveExclusive(file, this.processingPath(file));
     },
 
     /**
@@ -81,13 +86,15 @@ module.exports = {
      * @returns {string} New processing file path.
      */
     moveSyncToProcessing: function (file) {
-        let filePath = path.dirname(file);
-        let fileName = path.basename(file);
-        let fileExt = path.extname(file);
-        let fileNameWithoutExt = fileName.replace(fileExt, '');
-        let outputFileName = filePath + '/' + fileNameWithoutExt + '_processing' + fileExt;
-        fse.moveSync(file, outputFileName, { overwrite: true });
-        return outputFileName;
+        const output = this.processingPath(file);
+        try {
+            fs.linkSync(file, output);
+        } catch (error) {
+            if (!['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM'].includes(error.code)) throw error;
+            fs.copyFileSync(file, output, fs.constants.COPYFILE_EXCL);
+        }
+        fs.unlinkSync(file);
+        return output;
     },
 
     /**
@@ -97,44 +104,18 @@ module.exports = {
      * @param {string} destPath Destination directory.
      * @returns {Promise<boolean>} Resolves after all files move.
      */
-    moveFile: function (files, destPath) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                if (files.length > 0) {
-                    let file = files.shift();
-                    try {
-                        let fileName = path.basename(file);
-                        let fileExt = path.extname(fileName);
-                        let fileNameWithoutExt = fileName.replace(fileExt, '');
-                        if (fileNameWithoutExt.endsWith('_processing')) {
-                            fileNameWithoutExt = fileNameWithoutExt.replace('_processing', '');
-                        }
-                        fse.ensureDir(destPath).then(() => {
-                            let destFile = destPath + '/' + fileNameWithoutExt + '_' + Date.now() + fileExt;
-                            _self.LOG.debug('Moving file from: ' + file);
-                            _self.LOG.debug('   -> : ' + destFile);
-                            fse.move(file, destFile).then(() => {
-                                _self.moveFile(files, destPath).then(success => {
-                                    resolve(true);
-                                }).catch(error => {
-                                    reject(error);
-                                });
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    } catch (error) {
-                        reject(error);
-                    }
-                } else {
-                    resolve(true);
-                }
-            } catch (error) {
-                reject(error);
-            }
-        });
+    moveFile: async function (files, destPath) {
+        if (!files.length) return true;
+        await fse.ensureDir(destPath);
+        while (files.length) {
+            const file = files[0];
+            const { name, ext } = path.parse(file);
+            const stem = name.endsWith('_processing') ? name.slice(0, -'_processing'.length) : name;
+            const target = path.join(destPath, stem + '_' + Date.now() + ext);
+            this.LOG.debug('Moving processed file to its archive');
+            await this.moveExclusive(file, target);
+            files.shift();
+        }
+        return true;
     }
 };

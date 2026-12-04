@@ -10,7 +10,11 @@
  */
 
 'use strict';
-/** @module nPublish/test/publicationOperationsRouteContract @description Verifies route authorization and explicit Staged domain administration without enabling legacy global publishing. */
+/** @module nPublish/test/publicationOperationsRouteContract @description Verifies route authorization and explicit Staged domain administration without enabling legacy global publishing.
+ * @layer test
+ * @owner publish
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const operations = require('../src/router/routers').publish.publicationOperations;

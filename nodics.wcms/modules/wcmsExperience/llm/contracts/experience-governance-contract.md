@@ -116,8 +116,9 @@ Request-time resolution must query indexed placement projections and must not sc
 Mandatory limits:
 
 - bounded query by site, page type, target dimensions, locale, channel, device, and date;
-- maximum slot and component limits from configuration;
-- cache support for repeated delivery lookups;
+- maximum slot, component and depth limits from the Experience owner. Count every returned placement and descendant across all slots;
+- cache support for repeated delivery lookups through the nSearch index cache policy and nCache;
+- the public delivery route performs its current-generation check on every request. Keep placement record caching in the placement schema and preserve the original tenant and Site on each delivery read;
 - deterministic fallback behavior.
 
 ## 8. Renderer compatibility

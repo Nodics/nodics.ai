@@ -21,6 +21,7 @@ const test = require('node:test');
  * @description Guards the Nodics layered exposure principle: service-layer business behavior must not be named as API exposure.
  * @layer test
  * @owner nSetup
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const root = path.resolve(__dirname, '..', '..');

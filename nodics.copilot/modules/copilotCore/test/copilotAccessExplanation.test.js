@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotCore/test/copilotAccessExplanation.test
+ * @description Checks how the Copilot access explanation distinguishes independent grants while protecting
+ *   configuration.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies safe business-journey diagnostics without domain, storage, provider or hidden-source access. */
 "use strict";
 const { test, beforeEach } = require("node:test");
@@ -21,7 +30,7 @@ beforeEach(() => {
   configuration.policy =
     require("../../copilotPolicy/config/properties").copilot.policy;
   configuration.knowledge = {
-    retrieval: { enabled: true },
+    ingestion: { enabled: true },
     externalLogs: { enabled: true },
   };
   configuration.workbench = { enterpriseTarget: { enabled: false } };
@@ -37,7 +46,10 @@ beforeEach(() => {
     groups: [],
   };
   groups = { registry: { sources: [] } };
-  global.SERVICE = { DefaultCopilotPolicyService: policy };
+  global.SERVICE = {
+    DefaultCopilotPolicyService: policy,
+    DefaultCopilotKnowledgeRuntimeService: require("../../copilotKnowledge/src/service/defaultCopilotKnowledgeRuntimeService"),
+  };
   global.CLASSES = { NodicsError: class extends Error {} };
 });
 test("explains independent grants without exposing configuration or enabling commands", () => {
@@ -143,4 +155,37 @@ test("standalone journey prerequisites distinguish invitation authority and pric
       .items.find((item) => item.code === "price").state,
     "OWNER_CHECK_REQUIRED",
   );
+});
+
+test("knowledge diagnostics reflect the same derived and explicit retrieval gates", () => {
+  context.permissions.push("copilot.knowledge.internal.read");
+  groups.registry.sources = [{ sourceType: "README", code: "eligible-source", enabled: true,
+    classification: "INTERNAL", allowedChannels: ["EMPLOYEE"] }];
+  const state = () => service.explain(context, configuration, groups).items.find(item => item.code === "knowledge").state;
+  assert.equal(state(), "OWNER_CHECK_REQUIRED");
+  configuration.knowledge.retrieval = { enabled: false };
+  assert.equal(state(), "CONFIGURATION_REQUIRED");
+});
+
+test("Core owner captions inherit one nested change and respect explicit nConfig replacement", () => {
+  const loader = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const labels = require("../data/backoffice/copilotPresentation.json");
+  const effective = loader.merge(configuration, { core: {
+    conversationContext: {
+      journeys: { labels: { knowledge: "Enterprise library" } },
+      liveReads: { $config: "replace", value: { title: "Local evidence" } },
+    },
+    workspace: { presentation: { title: "Operations desk" } },
+  } });
+  const item = service.explain(context, effective, groups).items.find(row => row.code === "knowledge");
+  assert.equal(item.label, "Enterprise library");
+  assert.equal(effective.core.conversationContext.journeys.labels.price, labels.conversationContext.journeys.labels.price);
+  assert.deepEqual(effective.core.conversationContext.liveReads, { title: "Local evidence" });
+  assert.equal(effective.core.workspace.presentation.refresh, labels.workspace.refresh);
+  assert.equal(effective.core.workspace.presentation.title, "Operations desk");
+  assert.equal(effective.core.workspace.maximumRecentRecords, configuration.core.workspace.maximumRecentRecords);
+  assert.equal(effective.core.systemPrompt, configuration.core.systemPrompt);
+  assert.ok(labels.conversationContext.liveReads.inspectCollections);
+  assert.notEqual(labels.conversationContext.journeys.labels.knowledge, "Enterprise library");
+  assert.throws(() => service.explain({ ...context, permissions: [] }, effective, groups));
 });

@@ -8,7 +8,7 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module engagementApi/src/utils/statusDefinitions @description Defines stable API boundary errors without exposing internal failure details. @layer utility @owner engagementApi @override Later modules may add codes without changing existing meanings. */
+/** @module engagementApi/src/utils/statusDefinitions @description Defines stable API boundary errors without exposing internal failure details. @layer config @owner engagementApi @override Later modules may add codes without changing existing meanings. */
 module.exports = {
     ERR_ENG_API_00000: { code: '400', message: 'Invalid Engagement API request' },
     ERR_ENG_API_00001: { code: '401', message: 'Engagement authentication required' },

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module checkoutCore/test/commerceParticipantSpendContract @description Proves shared exact Enterprise ceilings, scoped administration and revision-bound settings. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/commerceParticipantSpendContract
+ * @description Proves shared exact Enterprise ceilings, scoped administration and revision-bound settings.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const owner = require("../src/service/defaultCommerceParticipantSpendService");
 const defaults = require("../config/properties");
@@ -25,7 +31,7 @@ const input = () => ({ tenant: "tenant", enterpriseCode: "buyer", authorization:
 function setup() {
   const state = { policy: undefined, defaults: structuredClone(defaults), scopes: [{ scopeType: "ENTERPRISE", scopeCode: "buyer" }], denied: [] };
   global.CONFIG = { get: name => state.defaults[name] };
-  global.UTILS = { createModelName: name => name };
+  global.UTILS = { ...require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), createModelName: name => name };
   global.NODICS = { getModels: () => ({ commerceParticipantSpendPolicy: { versioned: false, primaryKey: "code", compareAndSetItem() {}, rawSchema: {} } }) };
   global.SERVICE = {
     DefaultExactAmountService: exact,
@@ -35,9 +41,14 @@ function setup() {
     DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => ["commerce.checkout.spend.manage"], isPermissionGranted: (p, list) => list.includes(p) },
     DefaultModuleService: { invokeModule: async () => ({ principalCode: "admin", scopes: state.scopes, deniedScopes: state.denied }) },
     DefaultCommerceParticipantSpendPolicyService: {
-      get: async () => ({ code: "SUC_READ", count: state.policy ? 1 : 0, result: state.policy ? [structuredClone(state.policy)] : [] }),
-      save: async request => { state.policy = { ...request.model, revision: 0 }; return { code: "SUC_SAVE" }; },
-      update: async request => { state.policy = { ...request.model, revision: request.model.revision + 1 }; return { code: "SUC_UPDATE" }; },
+      get: async () => ({ code: "SUC_FIND_00000", count: state.policy ? 1 : 0, result: state.policy ? [structuredClone(state.policy)] : [] }),
+      save: async request => {
+        assert.equal(request.model.revision, undefined); assert.equal(request.options.insertOnly, undefined);
+        if (state.policy) throw new Error("Existing spending policy");
+        state.policy = { ...request.model, revision: 1 };
+        return { code: "SUC_SAVE_00000", result: structuredClone(state.policy) };
+      },
+      update: async request => { state.policy = { ...request.model, revision: request.model.revision + 1 }; return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } }; },
     },
     DefaultBiddingAuctionService: { isSeller: () => false, scheduler: request => { assert.equal(request.authData.principalType, "service"); return request; } },
   };
@@ -101,11 +112,11 @@ test("Enterprise administration respects explicit denials", async () => {
 test("admin changes are scoped, revision-bound and may remove an actor ceiling", async () => {
   const state = setup(), request = { ...input(), payload: { actorCode: "staff", currency: "POINTS", expectedRevision: null, perPurchaseLimit: "20" } };
   const created = await owner.updateSettings(request);
-  assert.equal(created.revision, 0); assert.equal(state.policy.updatedBy, "admin");
+  assert.equal(created.revision, 1); assert.equal(state.policy.updatedBy, "admin");
   await assert.rejects(owner.updateSettings(request), /changed; reload/);
-  request.payload.expectedRevision = 0; request.payload.perPurchaseLimit = null;
+  request.payload.expectedRevision = created.revision; request.payload.perPurchaseLimit = null;
   assert.equal((await owner.updateSettings(request)).perPurchaseLimit, null);
-  assert.equal(state.policy.revision, 1);
+  assert.equal(state.policy.revision, created.revision + 1);
 });
 test("unqualified persistence cannot save spending policies", async () => {
   setup(); NODICS.getModels = () => ({});
@@ -132,4 +143,77 @@ test("wildcard denied administration cannot read or change policies and foreign 
   await assert.rejects(owner.administrator(request), /denied/);
   state.scopes = [{ scopeType: "ENTERPRISE", scopeCode: "buyer" }];
   await assert.rejects(({ ...owner, matchesAdministratorScope: () => false }).administrator(request), /denied/);
+});
+
+test("spending administration binds the Profile client to its logical owner or the explicit deployment connection", async () => {
+  const state = setup(), target = state.defaults.checkoutCore.participantSpend.profile, calls = [];
+  const read = SERVICE.DefaultModuleService.invokeModule;
+  SERVICE.DefaultModuleService.invokeModule = args => { calls.push(args); return read(args); };
+  await owner.administrator(input());
+  target.connectionName = "reviewedProfile";
+  await owner.administrator(input());
+  assert.deepEqual(calls.map(call => [call.moduleName, call.connectionName, call.tenant, call.targetAuthority.publication]),
+    [["profile", "profile", "tenant", "OPERATIONAL"], ["profile", "reviewedProfile", "tenant", "OPERATIONAL"]]);
+  for (const value of [null, "", 1]) {
+    target.connectionName = value;
+    await assert.rejects(owner.administrator(input()), /unavailable/);
+  }
+  assert.equal(calls.length, 2);
+});
+
+test("original bearer, signed tenant, receipt type and actual persisted change guard spending decisions", async () => {
+  const state=setup(), admin=input();
+  await assert.rejects(owner.administrator({...admin,tenantCode:"other"}),/authorized/);
+  await assert.rejects(owner.administrator({...admin,header:{Authorization:"Bearer different"}}),/authorized/);
+  const transport=SERVICE.DefaultModuleService.invokeModule;
+  SERVICE.DefaultModuleService.invokeModule=async()=>({result:await transport(),data:await transport()});
+  await assert.rejects(owner.administrator(admin),/changed/);
+  SERVICE.DefaultModuleService.invokeModule=transport;
+  const request={...admin,payload:{actorCode:"staff",currency:"POINTS",expectedRevision:null,perPurchaseLimit:"20"}};
+  await owner.updateSettings(request);
+  request.payload.expectedRevision=state.policy.revision;
+  assert.equal((await owner.updateSettings(request)).revision,1);
+  request.payload.perPurchaseLimit="19";
+  const service=SERVICE.DefaultCommerceParticipantSpendPolicyService;
+  service.update=async()=>({code:"SUC_UPD_00000",result:{acknowledged:false,modifiedCount:1,matchedCount:1}});
+  await assert.rejects(owner.updateSettings(request),/not confirmed/);assert.equal(state.policy.perPurchaseLimit,"20");
+  service.get=async read=>{
+    read.query.tenant="other";
+    return {code:"SUC_FIND_00000",count:1,result:[{...state.policy,tenant:"other"}]};
+  };
+  await assert.rejects(owner.read(admin,"buyer","staff","POINTS"),/not confirmed/);
+});
+
+test("Native generated spending policy creates, revises, clears, reconnects and preserves original tenant", {
+  skip: !process.env.NODICS_COMMERCE_NATIVE_MONGO_URI,
+}, async t => {
+  setup();
+  const approvals = {
+    DefaultModuleService: SERVICE.DefaultModuleService,
+    DefaultSecuredRequestPipelineService: SERVICE.DefaultSecuredRequestPipelineService,
+    DefaultCheckoutPlacementPortsService: SERVICE.DefaultCheckoutPlacementPortsService,
+    DefaultExactAmountService: exact,
+  };
+  const persistence = require("../../../../baseCommerce/modules/promotion/test/helpers/nativePersistenceFixture");
+  const native = await persistence.create(t, "checkoutCore");
+  Object.assign(SERVICE, approvals);
+  const admin = input();
+  admin.tenant = admin.authData.tenant = native.tenant;
+  const selector = { actorCode: "staff", currency: "POINTS" };
+  const change = (expectedRevision, perPurchaseLimit) => owner.updateSettings({
+    ...admin, payload: { ...selector, expectedRevision, perPurchaseLimit },
+  });
+  const first = await change(null, "25");
+  assert.equal(first.revision, 1);
+  await assert.rejects(change(null, "300"), /changed/);
+  const competing = await Promise.allSettled([change(1, "12"), change(1, "13")]);
+  assert.equal(competing.filter(outcome => outcome.status === "fulfilled").length, 1);
+  const cleared = await change(2, null);
+  assert.equal(cleared.revision, 3);
+  await native.reconnect();
+  assert.deepEqual(await owner.settings({ ...admin, payload: selector }), {
+    enterpriseCode: "buyer", actorCode: "staff", currency: "POINTS", revision: 3, perPurchaseLimit: null,
+  });
+  assert.equal((await change(3, null)).revision, 3);
+  await assert.rejects(owner.settings({ ...admin, tenant: "foreign", payload: selector }), /authorized/);
 });

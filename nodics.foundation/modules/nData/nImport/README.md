@@ -222,14 +222,14 @@ fixtures are examples for the import capability; they are not active
 module-owned `init`, `core`, or `sample` data and must not be imported during
 normal server startup.
 
-The historical profile tenant local-file import use case is preserved as
-Profile-owned sample data under `nodics.platform/modules/profile/data/sample-v001/tenant`. It keeps
-real CSV and XLSX `defaultTenantData` records, matching tenant headers, and a
-legacy XLS reference outside active bootstrap data. The CSV and XLSX paths are
-covered by
-`profileTenantLocalFileImportContract.test.js`, which proves header discovery,
-data-file matching, file-type resolution, processor execution, and tenant schema
-dispatch metadata.
+Profile owns the Release 0 tenant Sample in
+`nodics.platform/modules/profile/data/sample-v001/tenant`. Its CSV and XLSX
+records have matching headers for the default tenant. The disabled historical
+XLS header and its original payload remain in Profile's
+`test/fixtures/unreleasedPredecessor/tenantSample001`. The
+[owner regression](import/test/profileTenantLocalFileImportContract.test.js)
+verifies both manifests, executes the current file processors and checks the
+historical header without enabling it.
 
 ## What To Avoid
 

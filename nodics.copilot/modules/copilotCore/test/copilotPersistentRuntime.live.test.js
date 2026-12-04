@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCore/test/copilotPersistentRuntime
- * @description Real Profile HTTP, local Ollama, published knowledge and persistent conversation/accounting acceptance on the disposable framework runtime.
- * @layer test @owner copilotCore
+/**
+ * @module copilotCore/test/copilotPersistentRuntime
+ * @description Real Profile HTTP, local Ollama, published knowledge and persistent conversation/accounting
+ *   acceptance on the disposable framework runtime.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -37,7 +41,7 @@ test(
     let enterprise = "default";
     /** Calls one real route without retry and exposes only synthetic fixture responses on assertion failure. */
     async function request(path, body, expectedStatus = 200) {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(120000),
         headers: {
@@ -62,7 +66,7 @@ test(
         role === "foreign" ? "copilot_acceptance_foreign" : "default";
       token = (
         await request("profile/v0/employee/authenticate", {
-          loginId: "copilot_acceptance_" + role,
+          loginId: role === "foreign" ? "copilot_acceptance_foreign_employee" : "copilot_acceptance_" + role,
           password: runtime.password,
         })
       ).authToken;

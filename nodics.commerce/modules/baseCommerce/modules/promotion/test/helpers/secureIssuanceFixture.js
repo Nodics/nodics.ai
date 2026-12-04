@@ -31,7 +31,13 @@ const logger = foundation('nConfig/src/service/DefaultLoggerService');
 const secrets = foundation('nSystem/src/service/defaultSecretProtectionService');
 const interceptors = foundation('nCommon/src/service/interceptor/defaultInterceptorService');
 
-/** @module promotion/test/helpers/secureIssuanceFixture @description Uses real nSystem AEAD, nConfig private context, generated insert dispatch, read protection and opaque transactions with an isolated transactional provider double. Not native database qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/helpers/secureIssuanceFixture
+ * @description Uses real nSystem AEAD, nConfig private context, generated insert dispatch, read protection and opaque transactions with an isolated transactional provider double. Not native database qualification.
+ * @layer test
+ * @owner promotion
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 module.exports = {
     /** Creates isolated source-owner evidence without touching a deployment or credential store. @param {Object} t Test context. @returns {Object} Fixture. */
     create: function (t) {
@@ -61,14 +67,15 @@ module.exports = {
         const payload = { campaigns: [campaign], couponBatches: [intent] };
         const request = { tenant: 'tenantA', enterpriseCode: 'issuerA', contribution, authData: {
             tenant: 'tenantA', enterpriseCode: 'issuerA', loginId: 'operatorA', tokenType: 'access', principalType: 'human' } };
-        const settings = { runtimeRole: { code: 'COMMERCE', publication: 'OPERATIONAL' }, databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 },
+        const settings = { runtimeRole: { code: 'COMMERCE', publication: 'OPERATIONAL' }, database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } },
             log: { requestPrivacy: { qualified: true, captureMode: 'disabled' } },
             secretProtection: { purposes: { PROMOTION_COUPON_TOKEN: { activeKeyId: 'primary', keys: { primary: { encryptionKey: crypto.randomBytes(32).toString('hex') } } } } },
             promotion: { budgetAdmission: { maximumCampaignsPerContribution: 50 }, publication: {
-                runtimeRole: 'ONLINE', delivery: { enabled: true, storeCodes: ['storeA'], rootCodesByStore: { storeA: ['rootA'] } } } } };
+                runtimeRole: 'ONLINE' } } };
         const rows = { promotion: [], coupon: [], couponBatch: [] }, state = { writes: 0, commits: 0, aborts: 0, allowed: true, atomic: true };
+        const delivery = { adopted: true, roots: { storeA: ['rootA'] } };
         global.CONFIG = { get: key => settings[key] }; global.nConfig = global.CONFIG;
-        global.UTILS = { createModelName: value => value };
+        global.UTILS = { ...require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), createModelName: value => value };
         const database = { getOptions: () => ({ connectionHandler: 'IsolatedTransactionalAdapter' }) };
         const matches = (row, query) => Object.entries(query).every(([key, value]) => {
             const actual = key.split('.').reduce((item, part) => item?.[part], row);
@@ -92,7 +99,14 @@ module.exports = {
         }));
         global.NODICS = { getModels: (module, tenant) => module === 'promotion' && tenant === 'tenantA' ? models : {} };
         let queue = Promise.resolve();
-        global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ["promotion"].includes(moduleName), },
+        global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ['promotion', 'publish'].includes(moduleName) },
+            DefaultPublicationDeliverySelectionService: { resolve: async (request, moduleName) => {
+                assert.equal(request.tenant, 'tenantA'); assert.equal(moduleName, 'promotion');
+                if (!delivery.adopted) return { adopted: false };
+                const rootCodes = delivery.roots[request.storeCode];
+                return rootCodes ? { adopted: true, selected: true, rootCodes: [...rootCodes], revision: 1 }
+                    : { adopted: true, selected: false };
+            } },
             DefaultCouponOfferService: require('../../src/service/defaultCouponOfferService'),
             DefaultPromotionOperationService: operation, DefaultPromotionSetupContributionService: setup,
             DefaultPromotionBudgetAdmissionService: admission, DefaultCouponSecureIssuanceService: secure,
@@ -143,7 +157,7 @@ module.exports = {
                 get: async command => {
                     await model.guardProtectedRead(command);
                     const selected = scopeRows(command, model)[name].filter(row => matches(row, command.query || {}));
-                    const response = { success: { code: 'SUC_TEST', result: structuredClone(selected) } };
+                    const response = { success: { code: 'SUC_FIND_00000', count: selected.length, result: structuredClone(selected) } };
                     await model.projectReadResult(command, response);
                     return response.success;
                 },
@@ -153,18 +167,18 @@ module.exports = {
                         nextSuccess: resolve, error: (request, response, error) => reject(error),
                     }));
                     state.lastWrite = command;
-                    return { code: 'SUC_TEST', result: await save.persistModel(command) };
+                    return { code: 'SUC_SAVE_00000', result: await save.persistModel(command) };
                 },
                 update: async command => {
                     secure.protect(command); if (name === 'coupon') seller.protectCoupon(command);
                     const target = rows[name].filter(row => matches(row, command.query));
                     for (const row of target) Object.assign(row, command.model.$set || command.model);
-                    return { code: 'SUC_TEST', result: { acknowledged: true, matchedCount: target.length, modifiedCount: target.length } };
+                    return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: target.length, modifiedCount: target.length } };
                 },
             };
         }
-        for (const name of ['DefaultPromotionBudgetLedgerService', 'DefaultPromotionRedemptionService']) SERVICE[name] = { get: async () => ({ code: 'SUC_TEST', result: [] }) };
-        return { request, payload, campaign, intent, policy, settings, rows, state, models, database, matches,
+        for (const name of ['DefaultPromotionBudgetLedgerService', 'DefaultPromotionRedemptionService']) SERVICE[name] = { get: async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] }) };
+        return { request, payload, campaign, intent, policy, settings, rows, state, delivery, models, database, matches,
             privateRun: (r, action) => logger.runSensitiveOperation(r, action) };
     },
 };

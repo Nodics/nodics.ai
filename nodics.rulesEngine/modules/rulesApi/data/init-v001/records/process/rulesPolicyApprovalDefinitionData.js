@@ -9,7 +9,7 @@
 
  */
 
-/** @module rulesApi/data/init-v001/process/rulesPolicyApprovalDefinitionData @description Contributes the reusable Rules policy maker-checker workflow for installation into Process. @layer module-data @owner rulesApi */
+/** @module rulesApi/data/init-v001/records/process/rulesPolicyApprovalDefinitionData @description Contributes the reusable Rules policy maker-checker workflow for installation into Process. @layer module-data @owner rulesApi */
 module.exports = {
     definitions: [{
         code: 'rulesPolicyApproval',
@@ -19,11 +19,13 @@ module.exports = {
         ownerModule: 'rulesApi',
         policy: {
             taskPermission: 'rules.definition.approve',
+            actorPolicy: { permission: 'rules.definition.approve', enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' },
+            decisionContract: { contractVersion: 1, kind: 'APPROVAL', approveLabel: 'Approve policy', rejectLabel: 'Request correction', reasonLabel: 'Review reason', rejectionReasonRequired: true, maximumReasonLength: 1000 },
             assignmentPolicy: 'QUEUE',
             requiredApprovals: 1,
             requireReasonOnReject: true,
             maximumContextBytes: 65536,
-            contextAllowlist: ['ruleSetCode', 'draftRevision', 'consumerModule', 'policyType', 'scopeType', 'scopeCode', 'correlationId', 'requestedBy']
+            contextAllowlist: ['enterpriseCode', 'ruleSetCode', 'draftRevision', 'consumerModule', 'policyType', 'scopeType', 'scopeCode', 'correlationId', 'requestedBy']
         },
         graph: {
             nodes: [

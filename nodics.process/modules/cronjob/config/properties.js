@@ -17,6 +17,11 @@
  * @override Project, environment, server, or node layers may override cronjob scheduling behavior without changing framework defaults.
  */
 module.exports = {
+    apiExposure: {
+        categories: {
+            processManagement: { inheritUnknown: true }
+        }
+    },
     tooling: {
         commands: {
             'acceptance:cronjob-execution': {
@@ -29,7 +34,7 @@ module.exports = {
     },
 
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "cronjob": {
                 "serviceNames": {
@@ -50,59 +55,42 @@ module.exports = {
     },
 
     cronjob: {
-        acceptance: {
-            requestTimeoutMs: 30000,
-            executionTimeoutMs: 120000,
-            pollIntervalMs: 500
-        },
         processTriggerConnection: 'workflow',
         processRetrySleepTime: 2000,
         runOnStartup: false,
-        waitTime: 1000,
         scheduleDrafts: {
-            enabled: false,
-            activationEnabled: false,
-            targets: [],
-            lifecyclePresentation: {
-                title: 'Schedule control', code: 'Existing job code', inspect: 'Inspect schedule',
-                activate: 'Review activation', deactivate: 'Review deactivation',
-                confirm: 'I confirm the reviewed schedule change', execute: 'Apply change',
-                reconcile: 'Reconcile original command', reference: 'Review reference',
-                ACTIVE: 'Schedule is active on this execution node.',
-                INACTIVE: 'Schedule is inactive. A callback already in progress may still finish.',
-                SAVED_INACTIVE: 'Draft is saved and has no lifecycle command.',
-                OUTCOME_UNKNOWN: 'The command outcome is unconfirmed. Inspect or reconcile its original evidence.',
-                failed: 'Current schedule evidence is unavailable. No command was retried.',
-                expression: 'Cron expression',
-                timeZone: 'Scheduler time zone',
-                nextRun: 'Next eligible scheduled tick',
-                noNextRun: 'No next run while inactive.',
-                nextRunUnknown: 'The scheduler has not confirmed a next tick.',
-                nextRunMeaning: 'A tick can be skipped if the job is already running.',
+            enabled: {
+              "$config": "env",
+              "name": "NODICS_CRON_SCHEDULE_DRAFTS_ENABLED",
+              "type": "boolean",
+              "fallback": false
             },
-            presentation: {
-                title: 'Schedule drafts',
-                empty: 'No approved schedule targets are available.',
-                code: 'Job code',
-                name: 'Name',
-                target: 'Approved target',
-                expression: 'Approved timing',
-                trigger: 'Process trigger',
-                node: 'Execution node',
-                review: 'Review draft',
-                reference: 'Review reference',
-                confirm: 'I confirm this inactive schedule draft',
-                save: 'Save inactive draft',
-                inspect: 'Inspect original save',
-                saved: 'Draft saved inactive. Inspect Schedule control for its current state.',
-                unknown: 'Save outcome is uncertain. Inspect the original save before taking further action.',
-                reviewFailed: 'Draft could not be reviewed. Check the selected target and current access.',
-                inspectionFailed: 'The original save could not be confirmed. No retry was performed.',
+            activationEnabled: {
+              "$config": "env",
+              "name": "NODICS_CRON_SCHEDULE_ACTIVATION_ENABLED",
+              "type": "boolean",
+              "fallback": false
             },
+            lifecyclePresentation: require("../data/backoffice/schedulePresentation.json").lifecyclePresentation,
+            presentation: require("../data/backoffice/schedulePresentation.json").presentation,
         },
     },
 
     defaultErrorCodes: {
         CronJobError: 'ERR_JOB_00000'
-    }
+    },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        cronjob: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
+  },
 };

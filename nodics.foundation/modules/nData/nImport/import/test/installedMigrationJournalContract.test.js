@@ -14,6 +14,7 @@
  * @description Independent in-memory atomic persistence tests for strict importRun migration evidence.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -281,7 +282,8 @@ test('missing providers, malformed read envelopes and provider failures cannot c
         await assert.rejects(Object.assign({}, journal, { getMigrationModel: () => port }).beginMigration(f.request), /atomic persistence/);
     }
     for (const result of [undefined, {}, [], { result: [] }, { count: '0', result: [] },
-        { count: 1, result: [] }, { count: 2, result: [{}, {}] }, { count: 1, result: [{}] }]) {
+        { count: 0, failed: true, result: [] }, { count: 0, totalCount: 1, result: [] },
+        { count: 0, result: [], data: [] }, { count: 1, result: [] }, { count: 2, result: [{}, {}] }, { count: 1, result: [{}] }]) {
         const service = Object.assign({}, journal, { getMigrationModel: () => ({ ...f.port, getItems: async () => result }) });
         await assert.rejects(service.beginMigration(f.request));
     }
@@ -604,7 +606,7 @@ test('resolver uses only generated tenant-scoped importRun registry and supports
 test('normal best-effort history remains available, and cannot overwrite migration namespace or fields', async () => {
     const writes = [];
     const service = Object.assign({}, history, {
-        getImportRunService: () => ({ save: async input => { writes.push(input); return { saved: true }; } }),
+        getImportRunService: () => ({ save: async input => { writes.push(input); return { code: 'SUC_SAVE_00000', result: input.model }; } }),
         getImportGovernanceConfig: () => ({ duplicateProtection: false }), getDefaultTenant: () => 'isolated',
         warn() {}, error() {}
     });
@@ -615,7 +617,7 @@ test('normal best-effort history remains available, and cannot overwrite migrati
         { code: 'normal', dataType: 'INSTALLED_MIGRATION' }
     ]) assert.deepEqual(await service.recordRun({ importRun }), { skipped: true, reason: 'RESERVED_MIGRATION_HISTORY' });
     assert.equal(writes.length, 0);
-    assert.deepEqual(await service.recordRun({ importRun: { code: 'normal', status: 'COMPLETED' } }), { saved: true });
+    assert.equal((await service.recordRun({ importRun: { code: 'normal', status: 'COMPLETED' } })).result.code, 'normal');
     assert.equal(writes.length, 1);
     service.getImportRunService = () => undefined;
     assert.equal((await service.recordRun({ importRun: { code: 'ordinary' } })).skipped, true);

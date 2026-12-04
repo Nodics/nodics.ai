@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/config/properties @description Defines loyaltyWallet schema access policy. @layer config @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/config/properties
+ * @description Defines loyaltyWallet schema access policy.
+ * @layer config
+ * @owner loyaltyWallet
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyWallet defaults remain the base.
+ */
 module.exports = {
   tooling: {
     acceptance: {
@@ -34,37 +40,34 @@ module.exports = {
     reservationDecisions: { callers: [], maximumLedgerEntries: 10000 },
     transferNotifications: {
       enabled: false, qualified: false,
-      profileConnectionName: "profile", communicationConnectionName: "commsApi",
       timeoutMs: 5000, maxResponseBytes: 16384, allowInsecureLoopback: false, locale: "en", maximumRecipients: 20,
       sourcePermission: "loyalty.transfer.notification.source",
       templates: { SENDER: "LOYALTY_TRANSFER_SENT_IN_APP", RECIPIENT: "LOYALTY_TRANSFER_RECEIVED_IN_APP" },
     },
     auctions: {
-      enabled: false,
       maximumCommands: 10000,
       biddingEvidence: {
-        moduleName: "bidding", connectionName: "commerce",
+        moduleName: "bidding",
         targetAuthority: { publication: "OPERATIONAL" }, apiVersion: "v0",
         apiName: "/auctions/funds-evidence", timeoutMs: 10000, maxAttempts: 1,
       },
       checkoutEvidence: {
-        moduleName: "checkoutCore", connectionName: "commerce",
+        moduleName: "checkoutCore",
         targetAuthority: { publication: "OPERATIONAL" }, apiVersion: "v0",
         apiName: "/checkout/auction-funds/evidence", timeoutMs: 10000, maxAttempts: 1,
       },
     },
     participantWallet: { maximumBalances: 100, ledgerPageSize: 50 },
     enterpriseTestCredits: {
-      enabled: false,
-      provisioningEnabled: false,
-      allowedEnvironments: [],
+      enabled: null,
+      provisioningEnabled: null,
+      allowedEnvironments: null,
       maximumReasonLength: 500,
-      platformAdministratorEvidencePath: "/identity/platform-administrator/evidence",
+      platformAdministratorEvidencePath: { $config: "ref", path: "loyalty.transfers.platformAdministratorEvidencePath" },
     },
     partnerRewardConversion: {
-      enabled: false,
       providers: { mock: "DefaultLoyaltyMockPartnerRewardProviderService" },
-      mock: { enabled: false, outcome: "CREDITED", targetUnit: "SIMULATED_POINTS", quoteLifetimeMs: 60000 },
+      mock: { enabled: null, outcome: "CREDITED", targetUnit: "SIMULATED_POINTS", quoteLifetimeMs: 60000 },
       selection: { maximumAccounts: 100, maximumRewardsPerIntegration: 100 },
     },
     transfers: {
@@ -78,22 +81,41 @@ module.exports = {
       timeZone: "UTC",
       identityTimeoutMs: 10000,
       platformAdministratorEvidencePath: "/identity/platform-administrator/evidence",
-      identityTarget: { moduleName: "profile", connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" }, apiVersion: "v0", maxAttempts: 1 },
+      identityTarget: { moduleName: "profile", targetAuthority: { publication: "OPERATIONAL" }, apiVersion: "v0", maxAttempts: 1 },
       validation: { identityTimeoutMs: { minimum: 1, maximum: 60000 }, identityMaxAttempts: { minimum: 1, maximum: 1 } },
     },
-    transactions: { enabled: false, moduleName: "loyaltyWallet" },
-    sampleCredits: { enabled: false, maximumInstructions: 100, allowedEnvironments: [], approvedSources: [] },
+    transactions: { enabled: null, moduleName: "loyaltyWallet" },
+    sampleCredits: { maximumInstructions: 100 },
   },
   data: {
     dataReleases: {
-      installers: { LOYALTY_SAMPLE_CREDITS: "DefaultLoyaltySampleCreditContributionService" },
+      installers: {
+        LOYALTY_SAMPLE_CREDITS: "DefaultLoyaltySampleCreditContributionService",
+        LOYALTY_SAMPLE_CREDIT_APPROVALS: "DefaultLoyaltySampleCreditApprovalService",
+      },
+      contributionDefaults: {
+        loyaltyWallet: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "specialAccessRoles",
+              "participantAccessGroups",
+              "enterpriseParticipationAccess",
+              "specialAccessGroups",
+              "permissionCatalogue",
+              "transferPermissions",
+              "participantReadAccess",
+              "participantTransactionAccess"
+            ]
+          },
+        },
+      },
     },
   },
   communication: {
     dispatchEligibilityOwners: {
       loyaltyWallet: { LOYALTY_TRANSFER_COMPLETED: "DefaultLoyaltyTransferNotificationService" },
     },
-    templateResources: { modules: { loyaltyWallet: true } },
   },
   schemaPolicies: {
     loyaltyWallet: {
@@ -106,13 +128,37 @@ module.exports = {
       },
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       loyaltyWallet: {
         serviceNames: {
           DefaultLoyaltyWalletRewardBalanceService: true,
           DefaultLoyaltyWalletService: true,
         },
+      },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      loyaltyWallet: {
+        "loyaltyWallet:participantAccessGroups": {
+          "kind": "Loyalty customer participation access",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "loyaltyWallet:enterpriseParticipationAccess": {
+          "kind": "Internal capability definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "loyaltyWallet:specialAccessRoles": {
+          "kind": "Circa Local demo credit role",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
     },
   },

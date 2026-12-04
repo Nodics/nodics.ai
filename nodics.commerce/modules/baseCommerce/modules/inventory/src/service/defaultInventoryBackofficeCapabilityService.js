@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module inventory/src/service/defaultInventoryBackofficeCapabilityService @description Publishes Inventory-owned BackOffice navigation and operation actions. @layer service @owner inventory */
+/**
+ * @module inventory/src/service/defaultInventoryBackofficeCapabilityService
+ * @description Publishes Inventory-owned BackOffice navigation and operation actions.
+ * @layer service
+ * @owner inventory
+ * @override A later active module can extend DefaultInventoryBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers Inventory as the BackOffice capability provider for inventory workspaces and actions. */
     init: function () {

@@ -103,7 +103,11 @@ command. Existing confirmation routes handle its review and execution. See the
 
 Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.
 
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+The conversation API uses `copilot.api.enabled` and the route’s nRouter exposure category. The stream closes after the authorized replay page. Conversation owns `replayEventLimit`, and nRouter owns the HTTP parser limits.

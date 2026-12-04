@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nNms/src/controller/defaultNodeManagerController
  * @description Exposes request handlers for nNms default node manager controller operations.
  * @layer controller
- * @owner nNms
+ * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -57,17 +56,9 @@ module.exports = {
      */
 
     handleNodeActivated: function (request, callback) {
-        if (request.httpRequest.params.nodeId) {
-            request.nodeId = request.httpRequest.params.nodeId;
-        } else {
-            request = _.merge(request, request.httpRequest.body || {});
-        }
+        request.nodeId = request.httpRequest.params?.nodeId ?? request.httpRequest.body?.nodeId;
         if (callback) {
-            FACADE.DefaultNodeManagerFacade.handleNodeActivated(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultNodeManagerFacade.handleNodeActivated(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultNodeManagerFacade.handleNodeActivated(request);
         }
@@ -88,17 +79,9 @@ module.exports = {
      */
 
     requestResponsibility: function (request, callback) {
-        if (request.httpRequest.params.nodeId) {
-            request.nodeId = request.httpRequest.params.nodeId;
-        } else {
-            request = _.merge(request, request.httpRequest.body || {});
-        }
+        request.nodeId = request.httpRequest.params.nodeId;
         if (callback) {
-            FACADE.DefaultNodeManagerFacade.requestResponsibility(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultNodeManagerFacade.requestResponsibility(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultNodeManagerFacade.requestResponsibility(request);
         }
@@ -120,11 +103,7 @@ module.exports = {
 
     stopHealthCheck: function (request, callback) {
         if (callback) {
-            FACADE.DefaultNodeManagerFacade.stopHealthCheck(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultNodeManagerFacade.stopHealthCheck(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultNodeManagerFacade.stopHealthCheck(request);
         }

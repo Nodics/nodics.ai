@@ -14,6 +14,7 @@
 /** @module promotion/test/helpers/runInstalledOwnerAcceptance
  * @description Runs explicitly selected native acceptance inside the existing reviewed LOCAL bootstrap. Never boots a second server, builds artifacts, selects qualification flags, logs credentials or manufactures an identity.
  * @layer test @owner promotion
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const { isDeepStrictEqual } = require('node:util');
 const native = require('./installedOwnerAcceptance');
@@ -35,14 +36,24 @@ function assertReviewedPayload(payload, reviewed, contribution) {
 async function signedRequest(input) {
     await native.assertNativeLocal(input?.tenant, 'promotion', ['promotion', 'coupon', 'couponBatch']);
     native.requireEvidence(/^Bearer [^\s]{1,16384}$/i.test(input.authorization || ''), 'original bearer required');
-    await native.assertLocalTarget({ moduleName: 'profile', connectionName: 'profile', tenant: input.tenant,
-        targetAuthority: { runtimeRole: 'PLATFORM' } });
+    const validation = CONFIG.get('authSecurity', input.tenant)?.sessionContextValidation;
+    if (validation?.qualified === true && validation.remoteQualified === true) {
+        native.requireEvidence(validation.validatorService === 'DefaultModuleSessionContextValidationService',
+            'known Native session validator required');
+        const policy = SERVICE.DefaultModuleSessionContextValidationService.policy(input.tenant);
+        if (!SERVICE.DefaultModuleService.isLocalModuleActive(policy.moduleName, policy.connectionName)) {
+            await native.assertLocalTarget({ moduleName: policy.moduleName, connectionName: policy.connectionName,
+                tenant: input.tenant, apiName: '/internal/session-context/validate',
+                secureTransport: { required: true, allowInsecureLoopback: policy.allowInsecureLoopback === true } });
+        }
+    }
     const { authData: ignoredIdentity, authToken: ignoredToken, ...request } = input;
     const authorization = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({
         ...request, authToken: request.authorization.slice(7),
     });
     const authData = authorization?.result;
-    native.requireEvidence(authData?.tenant === request.tenant && authData.tokenType === 'access' &&
+    native.requireEvidence(authorization?.code === 'SUC_SYS_00000' && !authorization.error && authorization.failed !== true &&
+        authorization.success !== false && authData?.tenant === request.tenant && authData.tokenType === 'access' &&
         ['human', 'customer'].includes(authData.principalType), 'native signed access identity required');
     return { ...request, authData };
 }

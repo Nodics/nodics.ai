@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module profile/test/profileBrowserLogoutRecovery.test
+ * @description Checks that invalid or mismatched browser-session evidence cannot select absent-session
+ *   logout recovery.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /** Isolated shared-cookie logout recovery; no browser, live service or credentials. */
 const test = require('node:test');

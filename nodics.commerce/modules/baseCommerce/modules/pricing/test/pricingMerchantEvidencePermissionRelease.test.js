@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module pricing/test/merchantEvidencePermissionRelease @description Verifies Pricing-owned merchant evidence permission definition and immutable release evidence. @owner pricing @layer test */
+/**
+ * @module pricing/test/merchantEvidencePermissionRelease
+ * @description Verifies Pricing-owned merchant evidence permission definition and immutable release
+ *   evidence.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

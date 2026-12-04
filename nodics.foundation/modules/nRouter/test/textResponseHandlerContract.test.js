@@ -14,7 +14,7 @@
  * @description Verifies the text response handler can return plain text and
  * structured textual artifacts with route-owned content type metadata.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override Project modules may override response handlers, but compatible
  * handlers must preserve raw text sending and metadata-driven content type.
  */

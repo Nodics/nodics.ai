@@ -11,14 +11,17 @@
 
 'use strict';
 
+const searchIndexReceipt = require('./helpers/searchIndexReceipt');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
 /**
  * @module product/test/productDiscoveryApiContract
- * @description Verifies customer-safe Product discovery/PDP APIs and persisted Product publication orchestration.
+ * @description Verifies customer-safe Product discovery/PDP APIs and persisted Product publication
+ *   orchestration.
  * @layer test
  * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
  */
 
 const bindings = require('../../../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService');
@@ -122,6 +125,7 @@ let rankingRequests;
 let configurationRequests;
 
 function installGlobals() {
+    global.UTILS = { ...global.UTILS, ...require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
     searchRequests = [];
     savedProjections = [];
     indexedProjections = [];
@@ -130,7 +134,8 @@ function installGlobals() {
     variantReadRequests = [];
     rankingRequests = [];
     configurationRequests = [];
-    global.CONFIG = { get: key => key === 'product' ? properties.product : key === 'defaultTenant' ? 'default' : undefined };
+    global.CONFIG = { get: key => key === 'product' ? properties.product : key === 'defaultTenant' ? 'default' :
+        key === 'defaultPageSize' ? require('../../../../../../nodics.foundation/modules/nDatabase/database/config/properties').defaultPageSize : undefined };
     global.SERVICE = {
         DefaultProductDiscoveryService: discovery,
         DefaultProductCatalogPublicationOrchestrationService: orchestration,
@@ -177,10 +182,12 @@ function installGlobals() {
             if (request.query.text) rows = rows.filter(item => discovery.textMatches(item, request.query.text));
                 return { result: rows };
             },
+            get: async request => searchIndexReceipt.read(savedProjections, request),
             save: async request => savedProjections.push(request),
-            doSave: async request => indexedProjections.push(request),
-            update: async () => true,
-            doRemoveByQuery: async () => true
+            doSave: async request => searchIndexReceipt.save(indexedProjections, request),
+            update: async () => searchIndexReceipt.withdraw(),
+            doRefresh: async () => searchIndexReceipt.refresh(),
+            doRemoveByQuery: async () => searchIndexReceipt.remove()
         },
         DefaultProductService: {
             get: async request => {
@@ -224,6 +231,7 @@ function installGlobals() {
             }
         })
     };
+    searchIndexReceipt.install();
     global.FACADE = {
         DefaultProductDiscoveryFacade: discoveryFacade,
         DefaultProductPublicationFacade: publicationFacade
@@ -490,7 +498,7 @@ test('public discovery fails closed when Store or locale context is absent', asy
 
 test('operator publication orchestration reads persisted Product records and writes nSearch projections', async () => {
     let response = await publicationController.publishSearch({
-        authData: { tenant: 'default', loginId: 'operator-1' },
+        authData: { tenant: 'default', entCode: 'sampleEnterprise', loginId: 'operator-1' },
         correlationId: 'corr-publish-1',
         now: '2026-08-14T00:00:00.000Z',
         httpRequest: { body: { catalogVersion: 'agoraStaged', storeCode: 'agoraApparelStore' } }
@@ -500,9 +508,10 @@ test('operator publication orchestration reads persisted Product records and wri
     assert.equal(response.data.published, 2);
     assert.equal(response.data.projectionCount, 4);
     assert.deepEqual(productReadRequests[0].searchOptions, { pageSize: 101, pageNumber: 1 });
-    assert.deepEqual(localizationReadRequests[0].searchOptions, { pageSize: 20, pageNumber: 1 });
-    assert.deepEqual(variantReadRequests[0].searchOptions, { pageSize: 100, pageNumber: 1 });
+    assert.deepEqual(localizationReadRequests[0].searchOptions, { pageSize: CONFIG.get('defaultPageSize'), pageNumber: 1, sort: { code: 1 } });
+    assert.deepEqual(variantReadRequests[0].searchOptions, { pageSize: CONFIG.get('defaultPageSize'), pageNumber: 1, sort: { code: 1 } });
     assert.equal(savedProjections.length, 4);
+    assert(savedProjections.every(item => item.model.enterpriseCode === 'sampleEnterprise'));
     assert.equal(indexedProjections.length, 4);
     assert(indexedProjections.every(item => item.moduleName === 'product'));
     assert(indexedProjections.every(item => item.indexName === 'productLocalized'));
@@ -572,4 +581,77 @@ test('optional ranking records only a safe failure code while preserving configu
         assert.equal(warnings[1], 'Optional Product discovery ranking failed: UNCLASSIFIED');
         assert.equal(JSON.stringify(warnings).includes('private'), false);
     } finally { global.CONFIG = previous.CONFIG; global.SERVICE = previous.SERVICE; }
+});
+
+test('the trusted Product tenant supplies storefront defaults, page bounds and every governed Media URL', t => {
+    const previous = global.CONFIG;
+    t.after(() => { global.CONFIG = previous; });
+    const policy = structuredClone(properties.product);
+    Object.assign(policy.discovery, { defaultStoreCode: 'dedicatedStore', defaultPageSize: 2, maximumPageSize: 3,
+        mediaDeliveryBaseUrl: '/dedicated/content' });
+    policy.localization.defaultLocale = 'fr';
+    global.CONFIG = { get: (key, tenant) => key === 'product' ? (tenant === 'dedicated' ? policy : properties.product)
+        : previous.get(key, tenant) };
+    const request = discoveryFacade.applyContext({ authData: { tenant: 'dedicated' }, tenant: 'default',
+        query: { tenant: 'other', pageSize: 100 } });
+    assert.equal(request.tenant, 'dedicated');
+    assert.equal(request.storeCode, 'dedicatedStore');
+    assert.equal(request.locale, 'fr');
+    assert.equal(discovery.searchOptions(request).pageSize, 3);
+    const view = discovery.detailProjection({ payload: { media: { primary: 'front', secondary: 'back', gallery: ['side'] } } }, request.tenant);
+    assert.equal(view.media.primary.deliveryUrl, '/dedicated/content/front');
+    assert.equal(view.media.secondary.deliveryUrl, '/dedicated/content/back');
+    assert.deepEqual(view.media.gallery.map(item => item.deliveryUrl), ['/dedicated/content/front', '/dedicated/content/side', '/dedicated/content/back']);
+    const anonymous = discoveryFacade.applyContext({ query: { tenant: 'dedicated' } });
+    assert.equal(anonymous.tenant, 'default');
+    assert.equal(discovery.mediaDeliveryUrl('front', anonymous.tenant), '/nodics/media/v0/content/front');
+});
+
+
+test('catalogue publication loads complete scoped dependency pages and refuses unstable or incomplete totals', async t => {
+    const previous = global.CONFIG;
+    t.after(() => { global.CONFIG = previous; });
+    const request = { tenant: 'dedicated', authData: { tenant: 'dedicated' } };
+    global.CONFIG = { get: (key, tenant) => { assert.equal(tenant, request.tenant); assert.equal(key, 'defaultPageSize'); return 2; } };
+    const rows = ['one', 'two', 'three'].map(code => ({ code, tenant: request.tenant, productCode: 'product', status: 'READY' }));
+    const pages = [];
+    const get = async input => {
+        const { pageNumber, pageSize } = input.searchOptions;
+        assert.equal(input.authData, request.authData);
+        assert.deepEqual(input.query, { tenant: request.tenant, status: 'READY', productCode: { $in: ['product'] } });
+        pages.push(pageNumber);
+        return { result: rows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize), count: rows.length };
+    };
+    assert.deepEqual(await orchestration.loadRelated(request, [{ code: 'product' }], { get }, 'READY'), rows);
+    assert.deepEqual(pages, [1, 2]);
+    for (const second of [{ result: [], count: 3 }, { result: [rows[0]], count: 3 },
+        { result: [rows[2]], count: 4 }, { result: [{ ...rows[2], tenant: 'other' }], count: 3 }]) {
+        await assert.rejects(orchestration.loadRelated(request, [{ code: 'product' }], {
+            get: input => input.searchOptions.pageNumber === 1 ? get(input) : second }, 'READY'));
+    }
+});
+
+test('legacy publication denies conflicting Enterprise aliases and unconfirmed owner records before writing', async () => {
+    const request = { authData: { tenant: 'default', entCode: 'one', loginId: 'operator' }, enterpriseCode: 'other',
+        httpRequest: { body: { storeCode: 'store' } } };
+    await assert.rejects(publicationController.publishSearch(request), /scope differs/);
+    assert.equal(productReadRequests.length, 0);
+    const scoped = { ...request, enterpriseCode: 'one' };
+    SERVICE.DefaultProductService.get = async () => ({ failed: true, result: products });
+    await assert.rejects(publicationController.publishSearch(scoped), /not confirmed/);
+    assert.equal(savedProjections.length, 0);
+    assert.equal(indexedProjections.length, 0);
+});
+
+test('legacy Product search entry points require authenticated operator and matching routed tenant', async () => {
+    for (const operation of ['publishSearch', 'restoreSearch']) {
+        for (const request of [
+            { tenant: 'default', actorId: 'operator' },
+            { authData: { tenant: 'default' }, actorId: 'operator' },
+            { tenant: 'different', authData: { tenant: 'default', loginId: 'operator' } },
+            { enterpriseCode: 'different', authData: { tenant: 'default', entCode: 'owner', loginId: 'operator' } },
+        ]) await assert.rejects(publicationController[operation](request), /Authenticated Product|scope differs/);
+    }
+    assert.equal(productReadRequests.length, 0);
+    assert.equal(savedProjections.length, 0);
 });

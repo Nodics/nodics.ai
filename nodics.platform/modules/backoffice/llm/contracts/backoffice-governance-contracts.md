@@ -265,7 +265,7 @@ customer-project table to silence these warnings.
 Validation:
 
 ```bash
-node nodics.platform/backoffice/test/backofficeAxisReusableComponentGovernanceContract.test.js
+node nodics.platform/modules/backoffice/test/backofficeAxisReusableComponentGovernanceContract.test.js
 ```
 
 ## Required data completion before activation
@@ -332,17 +332,35 @@ BackOffice owns `backofficeApplicationInitialization.target` technical defaults 
 
 Functional-module data package descriptors reuse the owning registration manifest. `backofficeFunctionalModuleActivationData.modules.<identity>.dataPackages` may supply routing-only deltas by code. Observed required/sample/trigger/type facts are retained; an unavailable owner is not replaced with an invented descriptor. Preserve explicit multi-runtime destinations and target-scoped completion receipts. A missing/running/failed required import cannot be called complete.
 
-The Local reset coordinator owns `providerDefaults.moduleName: 'system'`; deployments still select every provider, connection and target authority. Defaults never enable reset, choose targets or remove environment, human/service-token, confirmation and required-model checks.
-Each selected provider requires `targetAuthority.server` (exact logical server)
-and explicit `publication` (`STAGED`, `ONLINE` or `OPERATIONAL`). Optional exact
-`environment` and `node` pins are retained. Reject role-code selectors, missing
-coordinates, wildcards and unknown authority keys before credential acquisition
-or dispatch. Runtime-local reset infrastructure must target the chosen runtime,
-not an arbitrary functional owner sharing a publication context. This descriptor
-validation grants no reset permission or provider qualification; existing human
-confirmation, environment allowlist, scoped service token, required-model and
-provider acknowledgement checks remain mandatory. Offline tests stub transport;
-they neither invoke a real provider nor authorize any reset execution.
+### Local reset discovery
+
+BackOffice defines the disabled baseline, exact environment gate, confirmation,
+maximum targets and provider request timeout in ordinary properties. A Local
+deployment that intentionally opts in can bind the selected environment through
+nConfig context and set an explicit enablement override at its BackOffice
+runtime. Each provider's enablement, role and inventory still come from nSystem.
+
+Use nConfig's selected runtime graph to project every local callable system
+owner and its effective nSystem settings. Match those exact project, environment,
+server, node, role, publication and enrolled instance coordinates to fresh
+authenticated leases. Require the policy attestation on each lease. Source-only,
+remote and disabled providers supply no local reset target. A missing or changed
+expected owner blocks the operation.
+
+Preflight each owner with the tenant-scoped runtime credential before dispatching
+any mutation. Coalesce replicas only when the provider fingerprints and the
+registered runtime host agree. An ambiguous replica set blocks execution.
+Re-read the leases before individual dispatches. Use the pinned endpoint and
+one attempt with redirects disabled. The coordinator's runtime goes last so
+peer authorization can finish before it clears its own state.
+
+Keep existing human permission, exact environment, confirmation and reason
+requirements. nSystem rechecks the tenant, coordinates and physical scope at
+execution. BackOffice records per-owner dispatch and acknowledgement through its
+existing audit owner. On missing acknowledgement or drift, stop and retain the
+acknowledged and unresolved scope labels in the error context. The caller uses
+that evidence to reconcile the partial operation. The status endpoint measures
+expected and observed owners. The preflight checks tenant storage separately.
 
 BackOffice owns inert capability-registry acceptance defaults. Resolve observed
 server coordinates from the selected deployment rather than a reference-project
@@ -955,3 +973,24 @@ See [unchanged lease renewal](backoffice-governance-contracts.md#unchanged-lease
 and the ownership regression suite for races, denial and recovery boundaries.
 
 Standard workflow copy belongs to this module in `src/service/localization/workflowMessages.json`. Its contribution exposes stable public-safe UI labels only, never records, permissions or internal errors. English definitions and Arabic reference values use the Localization contribution, draft, review, approval and release APIs; loading the module does not approve or publish translations. Later project layers may supply intentional scoped translations through the same owner workflow. Preserve exact message parameters, authorization and uncertainty guidance.
+
+## Activation target discovery
+
+Configured routing differences merge with observed package facts before the
+existing nService activationDataTargetServer resolver supplies an omitted target.
+Source-owned local targets and explicit deployment targets remain authoritative;
+unique canonical functional placement handles cross-owner defaults. Availability
+and Operational/Staged publication still require the ordinary runtime registry
+resolver at execution. Metadata alone grants no write, actor or tenant authority.
+
+A route-only entry cannot invent an unregistered release. Missing/ambiguous
+metadata leaves a named receiver unresolved; it cannot execute on the BackOffice
+host by omission. Legacy unqualified local descriptors keep their existing
+contract. Qualified explicit overrides use the normal server-scoped transport.
+
+Target server/module/database remain part of receipt identity. A corrected wrong
+receiver does not reuse or rewrite a historical receipt for another target.
+Human activation still preflights nImport and skips already-CURRENT imports;
+new completion evidence follows ordinary authorized operation, never replay or
+configuration-derived success. Preserve the concurrency and confirmed-completion
+suites as well as nService's activation routing regression.

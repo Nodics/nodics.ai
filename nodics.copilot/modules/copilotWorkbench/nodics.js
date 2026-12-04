@@ -13,7 +13,7 @@
  * @module copilotWorkbench
  * @description Generated Nodics lifecycle entrypoint for copilotWorkbench.
  * @layer module
- * @owner generated
+ * @owner copilotWorkbench
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

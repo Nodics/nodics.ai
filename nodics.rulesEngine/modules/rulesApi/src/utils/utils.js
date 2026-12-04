@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesApi/src/utils/utils @description Rules API utility extension surface. @layer utility @owner rulesApi */
+/**
+ * @module rulesApi/src/utils/utils
+ * @description Rules API utility extension surface.
+ * @layer module
+ * @owner rulesApi
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

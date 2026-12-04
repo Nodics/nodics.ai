@@ -12,8 +12,9 @@
 /**
  * @module nodics.foundation/modules/nData/dataCore/src/lib/dataError
  * @description Provides the nData error used by import, export, and persistence services.
- * @layer lib
- * @owner nData
+ * @layer module
+ * @owner dataCore
+ * @override A later active module can contribute the DataError class through src/lib. Preserve the NodicsError status, cause and trace contract.
  */
 module.exports = class DataError extends CLASSES.NodicsError {
     constructor(error, message, defaultCode = CONFIG.get('defaultErrorCodes').DataError) {

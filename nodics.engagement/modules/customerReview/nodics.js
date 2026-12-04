@@ -11,7 +11,7 @@
 
 /**
  * @module customerReview
- * @description Loads the governed customer review, moderation, response, abuse, authenticity, and CRES migration capability.
+ * @description Provides the customerReview lifecycle hooks. Both resolve without adding startup work.
  * @layer module
  * @owner customerReview
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.

@@ -89,23 +89,30 @@ module.exports = {
         return value;
     },
 
-    /**
-     * Reads the effective merged configuration once per assessment. Standalone service
-     * tests may use the same declared module defaults when no runtime CONFIG exists.
-     * @returns {Object} Detached immutable provider settings; invalid selection fails.
-     */
-    settings: function (runtimeContext) {
+    /** Reads merged configuration for the routed tenant, or module defaults in a standalone call. */
+    configuration: function (runtimeContext) {
         const tenant = runtimeContext && runtimeContext.tenant;
         if (tenant !== undefined && (typeof tenant !== 'string' || !tenant.trim())) {
             this.fail('ERR_WASTE_IMPACT_CONFIGURATION_INVALID', 'Trusted runtime tenant must be a nonempty string');
         }
-        const effective = typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.get === 'function' ?
+        return typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.get === 'function' ?
             CONFIG.get('wasteImpact', tenant) : tenant === undefined ? DEFAULTS.wasteImpact : undefined;
-        const { providerProfile, ...settings } = effective?.calculation || {};
-        if (providerProfile !== undefined && providerProfile !== null) {
+    },
+
+    /** Returns detached provider settings for the legacy deployment-wide selection. */
+    settings: function (runtimeContext) {
+        const effective = this.configuration(runtimeContext);
+        return this.providerSettings(effective, effective?.calculation?.providerProfile);
+    },
+
+    /** Resolves only an exact entry in the active module-owned configuration. */
+    providerSettings: function (effective, selectedProfile) {
+        const settings = { ...effective?.calculation };
+        delete settings.providerProfile;
+        if (selectedProfile !== undefined && selectedProfile !== null) {
             const profiles = effective.providerProfiles || {};
-            const profile = typeof providerProfile === 'string' && Object.hasOwn(profiles, providerProfile)
-                ? profiles[providerProfile] : undefined;
+            const profile = typeof selectedProfile === 'string' && Object.hasOwn(profiles, selectedProfile)
+                ? profiles[selectedProfile] : undefined;
             if (!profile || !Array.isArray(profile.fallbackProviderServices) ||
                 profile.fallbackProviderServices.length > 4 ||
                 profile.fallbackProviderServices.some(name => typeof name !== 'string' || !name.trim())) {
@@ -122,6 +129,61 @@ module.exports = {
             this.fail('ERR_WASTE_IMPACT_CONFIGURATION_INVALID', 'Provider service, timeout and failure mode must be configured');
         }
         return this.freeze(this.snapshot(settings, 'ERR_WASTE_IMPACT_CONFIGURATION_INVALID'));
+    },
+
+    /** Resolves exact tenant scope from the already-authorized operation envelope. */
+    storedProfileTenant: function (runtimeContext) {
+        const tenant = runtimeContext?.authData?.tenant ?? runtimeContext?.tenant;
+        if (typeof tenant !== 'string' || !tenant.trim() ||
+            (runtimeContext?.tenant !== undefined && runtimeContext.tenant !== tenant)) {
+            this.fail('ERR_WASTE_IMPACT_CONFIGURATION_INVALID', 'Stored impact profiles require an exact runtime tenant');
+        }
+        return tenant;
+    },
+
+    /** Requalifies an owner-issued profile for calculation or read-only readiness. */
+    settingsForStoredProfile: async function (runtimeContext, selection) {
+        const tenant = this.storedProfileTenant(runtimeContext);
+        const effective = this.configuration({ tenant });
+        const explicit = effective?.calculation?.providerProfile;
+        if (explicit !== undefined && explicit !== null) return this.providerSettings(effective, explicit);
+
+        const bindings = Object.entries(effective?.providerProfiles || {}).filter(([name, profile]) =>
+            profile?.storedProfile && (selection.profileCode !== undefined ?
+                profile.storedProfile.code === selection.profileCode || name === selection.providerProfile :
+                profile.providerService === selection.providerService));
+        if (!bindings.length && selection.providerProfile === undefined) return this.providerSettings(effective);
+        if (bindings.length !== 1) {
+            this.fail('ERR_WASTE_IMPACT_CONFIGURATION_INVALID', 'Stored impact provider selection is unavailable or ambiguous');
+        }
+        const [name, { storedProfile }] = bindings[0];
+        if (typeof storedProfile.code !== 'string' || !storedProfile.code.trim() ||
+            typeof storedProfile.assessmentUse !== 'string' || !storedProfile.assessmentUse.trim()) {
+            this.fail('ERR_WASTE_IMPACT_CONFIGURATION_INVALID', 'Stored impact provider selection is invalid');
+        }
+        const settings = this.providerSettings(effective, name);
+        const store = typeof SERVICE !== 'undefined' && SERVICE?.DefaultWastePersistenceService;
+        if (typeof store?.list !== 'function') {
+            this.fail('ERR_WASTE_IMPACT_CONFIGURATION_INVALID', 'Stored impact profile authority is unavailable');
+        }
+
+        const code = selection.profileCode ?? storedProfile.code;
+        const records = await store.list('wasteImpactProfile', runtimeContext, { code }, 2);
+        const profile = records[0];
+        const approvedProvider = profile?.metadata?.providerProfile;
+        const now = Date.now();
+        if (records.length !== 1 || profile?.code !== code ||
+            (profile.tenant !== undefined && profile.tenant !== tenant) ||
+            profile.active !== true || profile.status !== 'ACTIVE' || profile.formulaType !== VOCABULARY.externalFormula ||
+            !Number.isSafeInteger(profile.revision) || (selection.profileCode !== undefined &&
+                (profile.revision !== selection.revision || approvedProvider !== selection.providerProfile)) ||
+            (code !== storedProfile.code && approvedProvider !== name) || (approvedProvider !== undefined && approvedProvider !== name) ||
+            profile.metadata?.assessmentUse !== storedProfile.assessmentUse || profile.metadata?.publicClaimAllowed !== false ||
+            (profile.effectiveFrom != null && !(Date.parse(profile.effectiveFrom) <= now)) ||
+            (profile.effectiveTo != null && !(Date.parse(profile.effectiveTo) > now))) {
+            this.fail('ERR_WASTE_IMPACT_PROFILE_INVALID', 'The stored impact profile is unavailable for this assessment');
+        }
+        return settings;
     },
 
     /** Resolves the selected loader-owned service; never requires caller-selected files. */
@@ -319,18 +381,23 @@ module.exports = {
     },
 
     /**
-     * Executes the EXTERNAL_PROVIDER profile using trusted CONFIG, not request settings.
+     * Executes the EXTERNAL_PROVIDER profile with qualified owner settings.
      * @returns {Promise<Object>} Assessment or configured FAILED result. No ledger effects.
      */
-    calculateProvider: async function (request, runtimeContext) {
-        const context = this.freeze(this.snapshot({ tenant: runtimeContext && runtimeContext.tenant }));
-        const settings = this.settings(context);
+    calculateProvider: async function (request, runtimeContext, useStoredProfile) {
+        const tenant = useStoredProfile === true ? this.storedProfileTenant(runtimeContext) : runtimeContext?.tenant;
+        const context = this.freeze(this.snapshot({ tenant }));
         const input = this.freeze(this.snapshot({
             sourceRef: request.sourceRef, profile: request.profile, facts: request.facts || {},
             evidenceRefs: request.evidenceRefs || [], idempotencyKey: request.idempotencyKey,
             correlationId: request.correlationId
         }));
         const resultRequest = this.snapshot(request);
+        const settings = useStoredProfile === true ? await this.settingsForStoredProfile(runtimeContext, {
+            profileCode: input.profile.code,
+            revision: input.profile.revision,
+            providerProfile: input.profile.metadata?.providerProfile
+        }) : this.settings(context);
         const attempts = [];
         try {
             const fallbacks = settings.fallbackProviderServices || [];
@@ -373,7 +440,7 @@ module.exports = {
             sourceRef: request.sourceRef,
             profileCode: request.profile.code,
             metrics: metrics,
-            calculationStatus: request.calculationStatus || 'ESTIMATED',
+            calculationStatus: request.calculationStatus || VOCABULARY.statuses.estimated,
             calculatedAt: request.now || new Date(),
             evidenceRefs: request.evidenceRefs || [],
             confidence: request.confidence,
@@ -388,16 +455,17 @@ module.exports = {
      * Calculates built-in formulas synchronously or EXTERNAL_PROVIDER asynchronously.
      * @param {Object} request Source reference, profile, facts, evidence and trace context.
      * @param {Object} runtimeContext Trusted caller runtime envelope (optional tenant), never payload configuration.
+     * @param {boolean} useStoredProfile Set only by authorized owner operations that loaded the Item's profile.
      * @returns {Object|Promise<Object>} Versioned impact assessment. Consumers may await
      * either path. CUSTOM_POLICY still requires a later-layer method override.
      */
-    calculate: function (request, runtimeContext) {
+    calculate: function (request, runtimeContext, useStoredProfile) {
         request = request || {};
         const profile = request.profile || {};
         if (!profile.code || !profile.formulaType) this.fail('ERR_WASTE_IMPACT_PROFILE_INVALID', 'impact profile code and formula type are required');
         const sourceRef = SOURCE_REF.normalize(request.sourceRef, true);
         const normalized = Object.assign({}, request, { profile: profile, sourceRef: sourceRef });
-        if (profile.formulaType === VOCABULARY.externalFormula) return this.calculateProvider(normalized, runtimeContext);
+        if (profile.formulaType === VOCABULARY.externalFormula) return this.calculateProvider(normalized, runtimeContext, useStoredProfile);
         const result = this.result(normalized, this.metrics(profile, request.facts || {}));
         const effective = typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.get === 'function' ?
             CONFIG.get('wasteImpact', runtimeContext && runtimeContext.tenant) : DEFAULTS.wasteImpact;

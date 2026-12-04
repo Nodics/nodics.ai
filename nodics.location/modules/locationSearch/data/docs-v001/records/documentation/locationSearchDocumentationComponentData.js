@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical module-owned documentation CMS component records. */
+/**
+ * @module locationSearch/data/docs-v001/records/documentation/locationSearchDocumentationComponentData
+ * @owner locationSearch
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsComponentlocationSearchProjectionBoundary": {
     "code": "nodicsDocsComponentlocationSearchProjectionBoundary",

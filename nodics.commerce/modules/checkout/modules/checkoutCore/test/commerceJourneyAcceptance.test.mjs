@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module checkoutCore/test/commerceJourneyAcceptance.test
+ * @description Exercises the Commerce journey acceptance runner with partner-owned fixtures and both
+ *   recovery paths.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -26,7 +35,7 @@ const fixture = {
   promotionCode: 'partnerAcceptance', providerToken: 'sandbox-token', shippingAddress: { line1: 'Test address', country: 'FR' },
   shippingMethod: 'STANDARD', paymentMethod: 'CARD',
 };
-const configuration = { topology: { groups: { backends: ['PLATFORM', 'COMMERCE'].map((role, i) => ({ role, server: 'partner' + i, host: 'localhost', port: 18000 + i })) } } };
+const configuration = { topology: { groups: { backends: ['PLATFORM', 'COMMERCE'].map((role, i) => ({ role, server: 'partner' + i, host: 'localhost', protocol: 'https', port: 18000 + i })) } } };
 
 function harness({ reject, rejectStatus = 403, rejectMessage = 'Denied', missingStep, leak, invalidContract, allowNonOwner = false, coupon = false,
   previewSelection, decisionCampaign = fixture.promotionCode, decisionVersion = '2', decisionVersionId,
@@ -51,7 +60,7 @@ function harness({ reject, rejectStatus = 403, rejectMessage = 'Denied', missing
     const path = new URL(url).pathname;
     const body = options.body ? JSON.parse(options.body) : {};
     calls.push({ path, body, options });
-    if (reject && path.includes(reject)) return response({ message: rejectMessage }, rejectStatus);
+    if (reject && path.includes(reject)) return response({ responseCode: String(rejectStatus), code: rejectMessage, message: 'Owner refused this operation' }, rejectStatus);
     if (path.endsWith('/contract/openapi')) return response({ paths: Object.fromEntries(routes.map(route => ['/nodics/' + route, invalidContract ? {} : { get: {}, post: {}, put: {}, patch: {}, delete: {} }])) });
     if (path.endsWith('/customer/signup')) return response({ code: body.code });
     if (path.endsWith('/customer/authenticate')) { primary ||= body.loginId; return response({ authToken: body.loginId }); }
@@ -120,6 +129,7 @@ test('independent partner fixture completes every customer journey and both owne
   assert.equal((await runCommerceJourneyAcceptance(h.options)).state, 'PASSED');
   const checkout = h.calls.find(call => call.path.endsWith('/checkouts/place'));
   assert.equal(checkout.body.providerToken, fixture.providerToken);
+  assert.equal(Object.hasOwn(checkout.body, 'acceptTerms'), false);
   assert.deepEqual(checkout.body.shippingAddress, fixture.shippingAddress);
   for (const type of ['CANCELLATION', 'RETURN', 'REFUND', 'EXCHANGE', 'APPEAL']) assert(h.calls.some(call => call.body.requestType === type));
   assert.equal(h.calls.filter(call => call.path.endsWith('/customer/signup')).length, 2);
@@ -131,6 +141,20 @@ test('independent partner fixture completes every customer journey and both owne
   assert.equal(h.calls.filter(call => call.path.endsWith('/checkouts/place')).length, 1);
   assert(!h.calls.some(call => call.options.method === 'PUT'));
 });
+test('cash on delivery carries the reviewed decision and requires no provider token', async () => {
+  const h = harness();
+  const acceptance = { ...h.options.acceptance, paymentMethod: 'CASH_ON_DELIVERY' };
+  delete acceptance.providerToken;
+  for (const decision of [undefined, false, 'true']) {
+    await assert.rejects(runCommerceJourneyAcceptance({ ...h.options, acceptance: { ...acceptance, acceptTerms: decision } }), /delivery terms/);
+  }
+  assert.equal(h.calls.length, 0);
+  await runCommerceJourneyAcceptance({ ...h.options, acceptance: { ...acceptance, acceptTerms: true } });
+  const placed = h.calls.find(call => call.path.endsWith('/checkouts/place')).body;
+  assert.equal(placed.acceptTerms, true);
+  assert.equal(Object.hasOwn(placed, 'providerToken'), false);
+});
+
 test('purchased coupon is quoted and placed by its existing customer without pre-consuming or issuing it', async () => {
   const h = harness({ coupon: true });
   const result = await runCommerceJourneyAcceptance(h.options);
@@ -143,6 +167,27 @@ test('purchased coupon is quoted and placed by its existing customer without pre
   assert(!h.calls.some(call => call.path.endsWith('/customer/signup') && call.body.loginId === 'purchasing-customer@example.com'));
   assert(h.calls.some(call => call.path.endsWith('/checkouts/place') && call.body.couponCode === h.options.acceptance.couponCode));
 });
+test('Commerce acceptance diagnostics omit the customer login and malformed owner response', async () => {
+  const { options } = harness({ coupon: true });
+  const messages = [];
+  const fetch = options.fetch;
+  options.log = message => messages.push(message);
+  options.fetch = async (url, request) => {
+    if (new URL(url).pathname.endsWith('/cart/v0/carts') && request.method === 'POST') {
+      return new Response(JSON.stringify({ data: { cart: { code: 'unrelated-cart', note: 'private-test-detail' } } }),
+        { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return fetch(url, request);
+  };
+  await assert.rejects(runCommerceJourneyAcceptance(options), error => {
+    assert.match(error.message, /Customer cart creation returned unexpected response/);
+    assert.doesNotMatch(error.message, /private-test-detail|unrelated-cart/);
+    return true;
+  });
+  assert(messages.some(message => message.includes('customer authenticated')));
+  assert(!messages.some(message => message.includes('purchasing-customer@example.com')));
+});
+
 test('coupon fixture requires its existing purchasing customer before network', async () => {
   const h = harness({ coupon: true });
   delete h.options.environment.NODICS_STOREFRONT_CUSTOMER_LOGIN_ID;

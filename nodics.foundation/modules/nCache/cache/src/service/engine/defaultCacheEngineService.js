@@ -13,7 +13,7 @@
  * @module nCache/cache/service/engine/DefaultCacheEngineService
  * @description Builds cache channels from layered configuration and validates adapter capabilities before any connection or fallback is activated.
  * @layer service
- * @owner nCache/cache
+ * @owner cache
  * @override Projects may register custom adapters through engine metadata and service overrides while preserving contract version, capability honesty, and fail-closed activation.
  */
 
@@ -186,30 +186,18 @@ module.exports = {
     },
 
     /** Recursively initializes enabled engine clients for one module. */
-    buildModuleEngineClients: function (moduleName, engineNames) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                if (engineNames && engineNames.length > 0) {
-                    let engineName = engineNames.shift();
-                    _self.buildEngineClient(moduleName, engineName).then(success => {
-                        if (success.code === 'SUC_CACHE_00000') {
-                            if (!_self.engineClients[moduleName]) {
-                                _self.engineClients[moduleName] = {};
-                            }
-                            _self.engineClients[moduleName][engineName] = success.result;
-                        }
-                        _self.buildModuleEngineClients(moduleName, engineNames).then(success => {
-                            resolve(success);
-                        }).catch(error => reject(error));
-                    }).catch(error => reject(error));
-                } else {
-                    resolve(true);
-                }
-            } catch (error) {
-                reject(new CLASSES.CacheError(error));
+    buildModuleEngineClients: async function (moduleName, engineNames) {
+        for (const engineName of engineNames || []) {
+            const response = await this.buildEngineClient(moduleName, engineName);
+            if (!response || response.code !== 'SUC_CACHE_00000' || !response.result ||
+                response.success === false || response.failed === true || response.error || response.acknowledged === false ||
+                (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length))) {
+                throw new CLASSES.CacheError('ERR_CACHE_00008', 'Enabled cache engine did not initialize: ' + engineName);
             }
-        });
+            this.engineClients[moduleName] ??= {};
+            this.engineClients[moduleName][engineName] = response.result;
+        }
+        return true;
     },
 
     /** Validates and starts one enabled engine client; enabled infrastructure failures fail startup. */
@@ -282,7 +270,7 @@ module.exports = {
                         reject(new CLASSES.CacheError('ERR_CACHE_00008', 'Cache channel ' + channelName + ' requires disabled or uninitialized engine: ' + channelObj.engine));
                         return;
                     }
-                    Promise.resolve(_self.registerEvents(engineOptions, moduleName, engineClient, channelObj)).then(eventClient => resolve({
+                    Promise.resolve(_self.registerEvents(engineOptions, moduleName, engineClient, channelObj, channelName)).then(eventClient => resolve({
                         code: 'SUC_CACHE_00000',
                         result: {
                             chennalOptions: channelObj,
@@ -334,11 +322,14 @@ module.exports = {
     },
 
     /** Registers configured cache lifecycle events through the selected connection handler. */
-    registerEvents: function (engineOptions, moduleName, client, options) {
+    registerEvents: function (engineOptions, moduleName, client, options, channelName) {
         if (!UTILS.isBlank(options.events)) {
             return SERVICE[engineOptions.connectionHandler].registerEvents({
                 moduleName: moduleName,
                 cacheOptions: engineOptions.options,
+                storagePrefix: SERVICE.DefaultCacheConfigurationService.createStoragePrefix({
+                    moduleName, channel: { channelName, engineOptions }
+                }),
                 options: options,
                 publishClient: client,
             });

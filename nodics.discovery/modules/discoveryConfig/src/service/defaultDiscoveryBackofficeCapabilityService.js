@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module discoveryConfig/service/defaultDiscoveryBackofficeCapabilityService @description Publishes generic Discovery Axis capability metadata. @layer service @owner discoveryConfig */
+/**
+ * @module discoveryConfig/service/defaultDiscoveryBackofficeCapabilityService
+ * @description Publishes generic Discovery Axis capability metadata.
+ * @layer service
+ * @owner discoveryConfig
+ * @override A later active module can extend DefaultDiscoveryBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers Discovery as a BackOffice capability provider. @returns {Promise<boolean>} Registration result. */
     init: function () {

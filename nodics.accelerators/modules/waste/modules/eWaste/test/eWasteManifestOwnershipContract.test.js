@@ -8,6 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+/**
+ * @module eWaste/test/eWasteManifestOwnershipContract.test
+ * @description Covers the case “eWaste owns the Waste core-reference destination and data classification”.
+ * @layer test
+ * @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');

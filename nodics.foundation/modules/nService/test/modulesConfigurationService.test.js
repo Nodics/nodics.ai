@@ -17,6 +17,7 @@ const assert = require('assert');
  * mutation isolation, registry lifecycle, and later-layer method overrides.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const servers = {
@@ -56,6 +57,9 @@ service.LOG = { debug: function () {} };
 let prepared = service.prepareModulesConfiguration();
 assert.strictEqual(prepared, service.getModules());
 assert.strictEqual(service.isAvailableModuleConfig('default'), true);
+assert.strictEqual(service.isAvailableModuleConfig('toString'), false);
+assert.throws(() => service.getModule('toString'), /Invalid module name/);
+assert.strictEqual(service.removeModule('toString'), false);
 assert.strictEqual(service.getModule('default').options.contextRoot, '/api');
 assert.deepStrictEqual(service.getModule('default').nodes.node0, servers.default.endpoint);
 assert.strictEqual(servers.default.abstractEndpoint, undefined, 'layered CONFIG must not be mutated');
@@ -88,3 +92,21 @@ assert.deepStrictEqual(customizedService.getModule('default'), {
 });
 
 console.log('Modules configuration service contract validated');
+
+// Exercise the production node descriptors as well as the overridable registry above.
+CLASSES.ModuleConfiguration = require('../src/lib/moduleConfiguration');
+CLASSES.NodeConfiguration = require('../src/lib/nodeConfiguration');
+const logger = { debug() {} };
+for (const [protocol, port, otherPort] of [['HTTP', 'httpPort', 'httpsPort'], ['HTTPS', 'httpsPort', 'httpPort']]) {
+    const topology = { endpoint: { [port]: 3100 }, nodes: { primary: {}, secondary: { [port]: 3101 } } };
+    const descriptor = service.createModuleConfiguration('two-node', topology, {}, logger);
+    const readPort = protocol === 'HTTP' ? 'getHttpPort' : 'getHttpsPort';
+    assert.equal(descriptor.getNode('primary')[readPort](), 3100);
+    assert.equal(descriptor.getNode('secondary')[readPort](), 3101);
+    assert.throws(() => service.createModuleConfiguration('duplicate', {
+        endpoint: { [port]: 3100 }, nodes: { primary: {}, secondary: {} },
+    }, {}, logger), /Invalid node configuration/);
+    assert.throws(() => service.createModuleConfiguration('duplicate-second-protocol', {
+        endpoint: { [port]: 3100, [otherPort]: 3200 }, nodes: { primary: {}, secondary: { [port]: 3101 } },
+    }, {}, logger), /Invalid node configuration/);
+}

@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nSystem/src/service/config/defaultConfigurationService
  * @description Implements nSystem default configuration service business behavior and extension logic.
  * @layer service
- * @owner nSystem
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -513,48 +513,6 @@ module.exports = {
                 });
             } catch (error) {
                 reject(new CLASSES.NodicsError(error, 'While processing runtime configuration governance cleanup', 'ERR_SYS_00000'));
-            }
-        });
-    },
-
-    /**
-
-     * Processes configuration change event behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    handleConfigurationChangeEvent: function (request) {
-        return new Promise((resolve, reject) => {
-            try {
-                this.get({
-                    authData: request.authData,
-                    tenant: request.tenant,
-                    searchOptions: {
-                        projection: { _id: 0 }
-                    },
-                    query: {
-                        code: {
-                            $in: request.event.data.models
-                        }
-                    }
-                }).then(success => {
-                    if (success.result && success.result.length > 0) {
-                        success.result.forEach(configuration => {
-                            CONFIG.changeTenantProperties(configuration.config, request.tenant);
-                        });
-                    }
-                    resolve('Configuration update successfully');
-                }).catch(error => {
-                    reject(error);
-                });
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error));
             }
         });
     },

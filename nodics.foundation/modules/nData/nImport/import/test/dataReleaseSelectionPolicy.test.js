@@ -9,7 +9,9 @@
 
  */
 
-/** @module import/test/dataReleaseSelectionPolicy @description Proves explicit selection without changing default Init activation or startup behavior. @layer test @owner import */
+/** @module import/test/dataReleaseSelectionPolicy @description Proves explicit selection without changing default Init activation or startup behavior. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
@@ -94,6 +96,11 @@ test('explicit releases stay discoverable but require exact selection; existing 
     NODICS.getServerName = serverName;
     NODICS.getActiveModules = activeModules;
     delete service.configuration().contributions;
+    service.configuration().initializationProfiles.selected.steps[0].releaseCodes = ['example:unavailable'];
+    await assert.rejects(startup.installStartupReleases({}), /Selected startup Init release is unavailable: example:unavailable/);
+    delete service.configuration().initializationProfiles.selected.steps[0].releaseCodes;
+    await assert.rejects(startup.installStartupReleases({}), /require exact release codes/);
+    service.configuration().initializationProfiles.selected.steps[0].releaseCodes = ['example:optional'];
     service.configuration().initializationProfiles.selected.steps.push({ dataType: 'core', releaseCodes: ['example:optional'] });
     await assert.rejects(startup.installStartupReleases({}), /Init releases only/);
     service.configuration().types.init.startupProfileSelections[0].profileCodes = ['missing'];
@@ -109,4 +116,43 @@ test('explicit releases stay discoverable but require exact selection; existing 
         assert.throws(() => service.inspectManifest(owner, 'init', manifestPath, sections.optional, 'optional', true), /selectionPolicy/);
         assert.throws(() => registration.buildActivationDataPackages('example', owner), /selectionPolicy/);
     }
+});
+
+test('a signed Process operator can select a governed owner Init definition without changing normal discovery', async () => {
+    const moduleName = 'copilotKnowledge';
+    const releaseCode = moduleName + ':knowledgeSourceRefresh';
+    const fixture = require('./helpers/releaseExecution')({
+        modules: { [moduleName]: {
+            name: moduleName,
+            path: path.resolve(__dirname, '../../../../../../nodics.copilot/modules', moduleName),
+            metaData: { nodics: { kind: 'capability' } },
+        } },
+        runtimeRole: 'PROCESS',
+    });
+    fixture.publication = 'OPERATIONAL';
+    NODICS.getActiveModules = () => ['workflow'];
+    const service = fixture.service;
+    const workflow = '../../../../../../nodics.process/modules/workflow/';
+    Object.assign(service.configuration().installers, require(workflow + 'config/properties').data.dataReleases.installers);
+    SERVICE.DefaultProcessDefinitionContributionService =
+        require(workflow + 'src/service/definition/defaultProcessDefinitionContributionService');
+    const request = { tenant: 'default', authData: { tenant: 'default', tokenType: 'access', principalType: 'human' },
+        releaseRequest: { dataType: 'init', releaseCodes: [releaseCode] } };
+    let approved = false;
+    SERVICE.DefaultProcessActionAdapterRegistryService = {
+        async reviewApprovedRemoteActions(input) {
+            assert.equal(input, request);
+            return approved ? [{ moduleName }] : [];
+        },
+    };
+    await assert.rejects(service.preparePlan(request), /Requested data release is unavailable/);
+    approved = true;
+    const plan = await service.preparePlan(request);
+    assert.deepEqual(plan.releases.map(release => release.releaseCode), [releaseCode]);
+    assert.equal(plan.releases[0].installer, 'PROCESS_DEFINITION');
+    assert.deepEqual(service.discoverReleases('init'), []);
+    assert.deepEqual((await service.getCatalogue({ tenant: 'default', dataType: 'init' })).data, []);
+    approved = false;
+    await assert.rejects(service.preflightPrerequisitePlan(request, plan), /changed before execution/);
+    assert.deepEqual(fixture.installations, []);
 });

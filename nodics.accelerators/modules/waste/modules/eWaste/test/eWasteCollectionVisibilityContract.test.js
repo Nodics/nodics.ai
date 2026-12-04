@@ -11,7 +11,9 @@
 
 "use strict";
 
-/** @module eWaste/test/eWasteCollectionVisibilityContract @description Verifies public collection-centre discovery excludes disabled records even when their business status remains active. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteCollectionVisibilityContract @description Verifies public collection-centre discovery excludes disabled records even when their business status remains active. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const experience = require('../src/service/defaultEWasteExperienceService');
 const collection = require('../../../../../../nodics.waste/modules/wasteCollection/src/service/defaultWasteCollectionCentreService');
@@ -24,6 +26,7 @@ async function main() {
     ];
     const queries = [];
     global.SERVICE = {
+        DefaultEWasteJourneyService: { settingsFor: async () => ({}) },
         DefaultWasteCollectionCentreService: collection,
         DefaultWasteCollectionPointService: {
             get: async request => {

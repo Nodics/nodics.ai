@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module workflow/test/processRemoteActionInspection.test
+ * @description Checks scope, persisted filters and redaction in Process remote-action inspection history.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Proves target-runtime history scope, bounded persistence reads and non-mutating inspection. */
 'use strict';
 const { test, beforeEach } = require('node:test');

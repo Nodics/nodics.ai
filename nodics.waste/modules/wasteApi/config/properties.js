@@ -21,12 +21,4 @@ module.exports = {
       }
     }
   },
-  wasteApi: { exposure: { internal: "wasteInternal" } },
-  apiExposure: {
-    categories: {
-      wasteInternal: {
-        enabled: true,
-      },
-    },
-  },
 };

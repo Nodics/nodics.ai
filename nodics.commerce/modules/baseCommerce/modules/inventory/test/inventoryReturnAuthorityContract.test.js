@@ -9,7 +9,13 @@
 
  */
 'use strict';
-/** @module inventory/test/inventoryReturnAuthorityContract @description Refuses unqualified return restocking before any generated owner access. @layer test @owner inventory */
+/**
+ * @module inventory/test/inventoryReturnAuthorityContract
+ * @description Refuses unqualified return restocking before any generated owner access.
+ * @layer test
+ * @owner inventory
+ * @override Extend the inventory test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const owner = require('../src/service/defaultInventoryOperationService');

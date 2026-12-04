@@ -9,7 +9,14 @@
 
  */
 
-/** @module cms/test/cmsDocumentationOptionalNavigation @description Proves optional documentation navigation uses exact immutable publication availability without mutating source records. @layer test @owner cms */
+/**
+ * @module cms/test/cmsDocumentationOptionalNavigation
+ * @description Proves optional documentation navigation uses exact immutable publication availability
+ *   without mutating source records.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const delivery = require('../src/service/delivery/defaultCmsDeliveryService');
@@ -48,4 +55,41 @@ test('related guides resolve exact owners and anchors only inside the immutable 
     assert.equal(result.page.components[0].properties.previous, undefined);
     assert.deepEqual(result.page.components[0].properties.next, { route: '/docs/shared' });
     assert.equal(JSON.stringify({ snapshot, routes, target }), before);
+});
+
+test('retained article headings link to their own block and preserve signed source and original fragments', async () => {
+    const heading = (text, anchor) => ({ kind: 'heading', text, anchor, level: 2 });
+    const blocks = [heading('First', 'release'), heading('Second', 'release'), heading('Existing link', 'release-2'),
+        heading('Second', 'release'), { kind: 'paragraph', text: 'Read the release' }];
+    const headings = blocks.filter(row => row.kind === 'heading').map(({ kind, ...row }) => row);
+    const article = { renderer: 'documentation.component.article', properties: { blocks, headings } };
+    const untouched = { renderer: 'other', properties: { blocks, headings } };
+    const page = { components: [{ components: [article, untouched] }] };
+    const original = JSON.stringify(page);
+    const result = delivery.documentationPageHeadings(page);
+    const actual = result.components[0].components[0].properties;
+    const anchors = ['release', 'release-3', 'release-2', 'release-4'];
+    assert.deepEqual(actual.blocks.filter(row => row.kind === 'heading').map(row => row.anchor), anchors);
+    assert.deepEqual(actual.headings.map(row => row.anchor), anchors);
+    assert.strictEqual(result.components[0].components[1], untouched);
+    assert.strictEqual(delivery.documentationPageHeadings(result), result);
+    assert.equal(JSON.stringify(page), original);
+
+    const caller = { ...delivery, normalizeContext: () => ({ site: 'docsSite', locale: 'en', channel: 'web', path: '/docs' }),
+        resolveAccessMode: () => 'PUBLIC', employeeCompositionScope: () => undefined,
+        immutableDelivery: async () => false, resolveRoute: async () => ({ page: 'docs' }),
+        getSingle: async () => ({ code: 'docs' }), resolveGraph: async () => ({ docs: page.components }),
+        projectPage: () => page };
+    const previous = global.SERVICE;
+    try {
+        global.SERVICE = { DefaultCmsPageService: {} };
+        assert.deepEqual((await caller.resolvePage({})).result.page, result);
+        caller.immutableDelivery = async () => true;
+        caller.getSingle = async (storage, request, query) => query.manifestCode || query.path
+            ? { manifestCode: 'example' } : { snapshot: { contractVersion: 1, page } };
+        assert.deepEqual((await caller.resolvePage({})).result.page, result);
+    } finally {
+        if (previous === undefined) delete global.SERVICE;
+        else global.SERVICE = previous;
+    }
 });

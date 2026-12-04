@@ -16,16 +16,16 @@
  * @owner profile
  * @override Project modules may replace stamp propagation with an external IAM invalidation mechanism.
  */
+const inventoryDefaults = require("../../../config/properties").identityGovernance.securityStampInventory;
 const projectionMutationTargets = new WeakMap();
+const { isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
   /** Reads a complete bounded security inventory; partial or changing inventories fail closed. */
   inventory: async function (service, tenant, query) {
-    const policy = CONFIG.get("identityGovernance.securityStampInventory") || {
-      pageSize: 100,
-      maximumPages: 100,
-    };
+    const { securityStampInventory: policy = inventoryDefaults } = CONFIG.get("identityGovernance") || {};
     if (
-      !Number.isSafeInteger(policy.pageSize) ||
+      !policy || !Number.isSafeInteger(policy.pageSize) ||
       policy.pageSize < 1 ||
       policy.pageSize > 1000 ||
       !Number.isSafeInteger(policy.maximumPages) ||
@@ -53,13 +53,10 @@ module.exports = {
         },
       });
       if (
-        !response ||
-        !/^SUC_/.test(response.code || "") ||
+        response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
         (response.success !== undefined && response.success !== true) ||
         (response.acknowledged !== undefined && response.acknowledged !== true) ||
-        response.error ||
-        (response.errors &&
-          (!Array.isArray(response.errors) || response.errors.length)) ||
+        [response.total, response.totalCount].some(value => value !== undefined && value !== response.count) ||
         !Array.isArray(response.result) ||
         response.result.length > policy.pageSize ||
         !Number.isSafeInteger(response.count) ||
@@ -297,16 +294,10 @@ module.exports = {
         searchOptions: { pageSize: 2, pageNumber: 1 },
       });
       if (
-        !response ||
-        !/^SUC_/.test(response.code || "") ||
-        response.success === false ||
-        response.error ||
-        (response.errors &&
-          (!Array.isArray(response.errors) || response.errors.length)) ||
-        !Array.isArray(response.result) ||
-        response.result.length > 1 ||
-        (Number.isSafeInteger(response.count) &&
-          response.count > response.result.length)
+        response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+        !Array.isArray(response.result) || response.result.length > 1 ||
+        [response.count, response.total, response.totalCount].some(value => value !== undefined && value !== response.result.length) ||
+        response.result.some(row => !row || Object.entries(lookup).some(([field, value]) => String(row[field]) !== String(value)))
       ) {
         throw new CLASSES.NodicsError(
           "ERR_AUTH_00003",
@@ -347,16 +338,7 @@ module.exports = {
       query: { _id: match.principal._id },
       model: { $set: { authVersion: 1 } },
     });
-    if (
-      !response ||
-      !/^SUC_/.test(response.code || "") ||
-      response.success === false ||
-      response.error ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      response.result?.acknowledged !== true ||
-      response.result?.matchedCount !== 1
-    )
+    if (!isConfirmedGeneratedRevisionUpdate(response))
       throw new CLASSES.NodicsError("ERR_AUTH_00003");
     return true;
   },
@@ -469,17 +451,7 @@ module.exports = {
                 query: { _id: item.principal._id },
                 model: { $set: { authVersion: 1 } },
               });
-              if (
-                !response ||
-                !/^SUC_/.test(response.code || "") ||
-                response.success === false ||
-                response.error ||
-                (response.errors &&
-                  (!Array.isArray(response.errors) ||
-                    response.errors.length)) ||
-                response.result?.acknowledged !== true ||
-                response.result?.matchedCount !== 1
-              )
+              if (!isConfirmedGeneratedRevisionUpdate(response))
                 throw new CLASSES.NodicsError("ERR_AUTH_00003");
             }),
           Promise.resolve(),

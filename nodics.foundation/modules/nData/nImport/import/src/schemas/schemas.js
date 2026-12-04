@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nData/nImport/import/src/schemas/schemas
  * @description Defines nData schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nData
+ * @layer schema
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -27,16 +27,16 @@ module.exports = {
       router: { enabled: false },
       backoffice: { concurrency: { managed: true, field: "revision" } },
       definition: {
-        revision: { type: "int", required: true, default: 1 },
-        scopeKey: { type: "string", required: true },
-        requestedBy: { type: "string", required: true },
-        dataType: { type: "string", required: true },
-        planHash: { type: "string", required: true },
-        plan: { type: "object", required: true },
-        steps: { type: "array", required: true },
-        status: { type: "string", required: true },
-        createdAt: { type: "date", required: true },
-        updatedAt: { type: "date", required: true },
+        revision: { type: "int", required: true, default: 1, description: "Execution revision used to guard concurrent release continuations." },
+        scopeKey: { type: "string", required: true, description: "Digest of the deployment, tenant, Enterprise, human principal and release type." },
+        requestedBy: { type: "string", required: true, description: "Authenticated human principal who initiated this release execution." },
+        dataType: { type: "string", required: true, description: "Kind of data selected for the execution, such as Init, Core or Sample." },
+        planHash: { type: "string", required: true, description: "Fingerprint of the reviewed execution plan used to verify a continuation." },
+        plan: { type: "object", required: true, description: "Retained release identities and ordering for the original plan." },
+        steps: { type: "array", required: true, description: "Execution evidence for the individual release steps and their recovery state." },
+        status: { type: "string", required: true, description: "Current state of the release execution used to decide whether it may continue." },
+        createdAt: { type: "date", required: true, description: "Time when the execution record was first claimed." },
+        updatedAt: { type: "date", required: true, description: "Time of the latest durable execution change." },
       },
       indexes: {
         individual: {
@@ -305,7 +305,7 @@ module.exports = {
         enabled: false,
       },
       router: {
-        enabled: true,
+        enabled: false,
       },
       definition: {
         migration: {
@@ -497,7 +497,7 @@ module.exports.import.importDefinition.backoffice = Object.assign(
 module.exports.import.importRun.backoffice = Object.assign(
   {
     description:
-      "Import execution history and outcomes at this destination. Inspect the original run before retrying uncertain work.",
+      "Use Data Import history to inspect the original run before retrying uncertain work. Maintenance evidence is read through its owner.",
   },
   module.exports.import.importRun.backoffice,
 );

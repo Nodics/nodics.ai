@@ -60,7 +60,7 @@ Keep business publish lifecycle rules out of this baseline module unless they ar
 Run:
 
 ```bash
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run test:basic
 npm run quality:docs
 ```

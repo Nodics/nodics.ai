@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module media/test/mediaConfigurationOwnership @description Verifies owner workspace data, isolated overrides and publication-context registration without enabling retained publication. @owner media @layer test */
+/**
+ * @module media/test/mediaConfigurationOwnership
+ * @description Verifies owner workspace data, isolated overrides and publication-context registration
+ *   without enabling retained publication.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const defaults = require('../config/properties');
@@ -47,6 +54,8 @@ test('workspace defaults are data and tuning cannot mutate subsequent projection
     assert(data.workspace.tabs.length > 0);
     assert.deepEqual(defaults.media.library.workspace, {});
     assert.deepEqual(defaults.media.library.publicationWorkspace, {});
+    const publication = capability.getCapability().navigation.find(entry => entry.id === 'media-publication-requests');
+    assert.deepEqual(publication.backendWorkspace, data.publicationWorkspace);
     assert(defaults.media.library.review.maximumPreviewBytes > 0);
     assert(defaults.media.library.review.previewMimeTypes.includes('image/png'));
 });
@@ -59,8 +68,9 @@ test('Media publication-context registration leaves installed qualification and 
         staged.publish.providers.versionProviders.media,
         'DefaultMediaPublicationVersionProviderService',
     );
-    assert.equal(staged.media.publication.versionProviderEnabled, false);
-    assert.equal(staged.media.publication.target.connectionName, '');
+    assert.equal(staged.media.publication.versionProviderEnabled, null);
+    assert.equal(staged.media.publication.target.connectionName, null);
+    assert.equal(staged.media.publication.source.connectionName, null);
     assert.equal(
         staged.schemaPolicies.media.publicationVersioned.isVersionedEnabled,
         true,
@@ -68,7 +78,7 @@ test('Media publication-context registration leaves installed qualification and 
     assert(!staged.schemaPolicies.media.publicationVersioned.backoffice.operations.includes('delete'));
     const online = resolve('ONLINE');
     assert.equal(online.media.publication.runtimeRole, 'ONLINE');
-    assert.equal(online.media.publication.versionProviderEnabled, false);
+    assert.equal(online.media.publication.versionProviderEnabled, null);
     assert.equal(online.publish.providers.versionProviders.media, null);
     assert.equal(online.schemaPolicies.media.publicationVersioned.isVersionedEnabled, false);
     const operational = resolve('OPERATIONAL');

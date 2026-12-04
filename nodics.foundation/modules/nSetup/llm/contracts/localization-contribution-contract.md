@@ -5,8 +5,8 @@ This contract governs how framework, functional, domain, customer, and user-inte
 ## Ownership
 
 - `nLocalization` owns stateless locale canonicalization, immutable context, scope identities, and the provider-neutral client port.
-- `localizationCore` owns future persisted locale policy, translation values, resolution, audit, import/export, and the localization adapter to `nPublish`.
-- `localizationApi` owns future audience-specific runtime and management projections.
+- `localizationCore` owns persisted locale policy, translation values, resolution, audit, import/export, and the localization adapter to `nPublish`.
+- `localizationApi` owns audience-specific runtime and management projections.
 - Domain modules retain their localized business data. CMS components, product/catalog items, communications, and other aggregates must not be copied into generic UI bundles.
 - Axis and storefront applications consume authorized APIs. They do not become sources of truth.
 - `nPublish` owns generic draft, approval, release, rollback, and activation mechanics; Localization supplies only its domain adapter.

@@ -9,13 +9,21 @@
 
  */
 
-/** @module loyaltyProgram/config/properties @description Defines loyaltyProgram schema access policy. @layer config @owner loyaltyProgram */
+/**
+ * @module loyaltyProgram/config/properties
+ * @description Defines loyaltyProgram schema access policy.
+ * @layer config
+ * @owner loyaltyProgram
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyProgram defaults remain the base.
+ */
 module.exports = {
   loyalty: {
     programEligibilityAdministration: {
       maximumRewardTypes: 100,
       maximumReasonLength: 500,
-      platformAdministratorEvidencePath: "/identity/platform-administrator/evidence",
+      platformAdministratorEvidencePath: { $config: "ref", definition: {
+        path: "loyalty.transfers.platformAdministratorEvidencePath", fallbackModule: "loyaltyWallet",
+      } },
     },
   },
   schemaPolicies: {
@@ -29,7 +37,7 @@ module.exports = {
       },
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       loyaltyProgram: {
         serviceNames: {
@@ -37,5 +45,21 @@ module.exports = {
         },
       },
     },
+  },
+  backofficeFunctionalModuleActivationData: {
+    "modules": {
+      "nodics.loyalty": {
+        "dataPackages": {
+          "$config": "keyed",
+          "key": "code",
+          "entries": [
+            {
+              "code": "loyaltyProgram:partnerEligibilityAdministrationPermission",
+              "targetModule": "profile"
+            }
+          ]
+        }
+      }
+    }
   },
 };

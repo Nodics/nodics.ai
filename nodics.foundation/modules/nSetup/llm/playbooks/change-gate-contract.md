@@ -53,6 +53,8 @@ Required evidence:
 
 For configuration changes, apply
 [the mandatory default ownership gate](../contracts/customer-config-classification-contract.md#mandatory-default-ownership-gate).
+When retiring a setting, apply the
+[rerun and restore checks](../contracts/customer-config-classification-contract.md#retiring-a-property-and-verifying-reruns).
 Record the consumer and owner for each declaration, including absent framework
 defaults and mixed mechanism/selection objects. Review generators, source fallbacks
 and tests that could recreate customer-owned framework wiring. Keep confirmed
@@ -78,7 +80,7 @@ Required study evidence:
 1. root-to-leaf README/AGENTS chain studied;
 2. relevant module `llm/contracts`, `llm/examples`, and generated context
    studied;
-3. relevant `modules/nSetup/llm/contracts` and available the documentation project material studied;
+3. relevant `nodics.foundation/modules/nSetup/llm/contracts` and available the documentation project material studied;
 4. current source, tests, class/function comments, configuration, metadata,
    generated definitions, and sibling patterns inspected;
 5. business outcome, owning module/layer, current implementation,

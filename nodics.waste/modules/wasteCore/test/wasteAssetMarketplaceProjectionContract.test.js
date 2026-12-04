@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteAssetMarketplaceProjectionContract @description Verifies Waste asset marketplace projection remains a relationship contract with Commerce/Product. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteAssetMarketplaceProjectionContract
+ * @description Verifies Waste asset marketplace projection remains a relationship contract with
+ *   Commerce/Product.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const service = require('../src/service/defaultWasteAssetMarketplaceProjectionService');
 

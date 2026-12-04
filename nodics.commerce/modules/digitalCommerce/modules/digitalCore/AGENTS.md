@@ -1,5 +1,11 @@
 # Digital Core Agents
 
+Merchant Fulfillment navigation describes the locally owned Operational route.
+The neutral receiver setting permits discovery and an explicit false hides the
+route. BackOffice filters the entry by its existing permission. Digital checks
+the signed Enterprise's approval on use, and Store checks the current outlet
+and staff grants. Registration has no employee or tenant context.
+
 Coupon source proof uses only registered static `ERR_DIGITAL_COUPON_SOURCE_*`
 stage failures at its private boundary. Preserve rejection, all original checks
 and request privacy; never attach dependency causes or log private snapshots.
@@ -111,9 +117,9 @@ Read [whole bundle settlement](llm/contracts/bundle-settlement.md) for fixed-pri
 purchase/proceeds and bounded gift expiry. Retain the seller manifest namespace
 separately from the Store namespace. Checkout must fence compensation before any
 Payment reversal and forward-recover captured/uncertain whole transfers.
-Settlement receipt qualification consumes the effective Payment-method
-`loyaltyRewardPayment.providerCode`; never copy its default into Digital or its
-fixtures. Keep override and foreign-receipt regression coverage owner-local.
+Settlement receipt qualification resolves the original provider in retained
+Payment evidence through Payment Core. Keep matching authorization and capture,
+exact Loyalty ledger proof and unknown-provider rejection in owner tests.
 Cross-owner fixtures register actual Loyalty/Waste defaults, amount services and
 runtime enums from their owners; never copy enum values or reusable defaults.
 
@@ -139,8 +145,9 @@ The independent `failureCheckpoint` guard must reject a retained acquisition
 recovery plan unless `paymentAttemptUnconfirmed` is exactly false. Empty Payment
 reads and remote error codes are not terminal denial evidence, including when
 input release is called directly rather than through Checkout recovery.
-Expiry source discovery uses the inert `DefaultDigitalCommerceCouponReminderService.sweep`
-Process action. Preserve bounded complete reads and original runtime scope. Its
+Expiry source discovery uses the `DefaultDigitalCommerceCouponReminderService.sweep`
+Process action. Use the retained offer's reminder choice and existing signed
+Process/Cron authority. Preserve bounded complete reads and original runtime scope. Its
 output is not dispatch authority: Profile independently rechecks the Digital
 source and explicit current recipients before Communication creates/dispatches
 immutable intents. Follow [expiry delivery](llm/contracts/coupon-expiry-reminders.md).
@@ -196,7 +203,13 @@ Preserve private admission and recheck original principal aliases after awaits.
 
 Merchant staff admission must reject conflicting tenant/enterprise aliases and
 failed Profile envelopes, preserve every denial and refresh original bearer
-scope on each operation. Check persisted entitlement and coupon purchase identity,
+scope on each operation. Apply the existing private Digital receiver approval to
+the original signed Enterprise before accepting the enterprise-only or
+Store-required mode. Author only the Enterprise and outlet policy. Check the
+Enterprise's current Profile placement against the signed receiver partition
+on first adoption and use. Preserve historical entry bytes for replay and revocation. Store reads and delegated Promotion writes recheck the
+original decision. Keep Profile scope, Promotion consent and receipt replay
+independent of that selection. Check persisted entitlement and coupon purchase identity,
 not only requested selectors. Do not turn this into delegated vendor access or
 rewrite issuer authentication. Read the [merchant contract](llm/contracts/merchant-redemption-contract.md)
 and run its staff-authority, receipt, priced and outlet regressions.
@@ -220,12 +233,14 @@ authority. Preserve ordinary Commerce/coupon policies and original incomplete
 purchase recovery; no caller ledger, second debit or broad service refund grant.
 
 Only OwnershipService's non-reserving `availability` may return expected unavailable
-supply when `digitalCore.digitalOwnership.enabled !== true` or `qualified !== true`.
+supply when Digital Ownership is disabled or its configured owner lacks qualification.
 Use the bounded `DigitalOwnershipAvailabilityReason` enum, canonical classification
 and no asset/binding evidence; Product keeps its safe per-item availability/status
-summary and other Products. Once both flags are true, malformed owner configuration,
-binding corruption, authorization, remote and owner failures still throw. Do not
-catch these faults, change qualification flags or weaken `settings`, reserve or writes.
+summary and other Products. Preserve an explicit denial. The receiver-owned neutral
+value requires an exact installed module contribution and a unique Operational
+owner from nConfig. Each phase uses trusted HTTPS and the private owner's existing
+authorization. Malformed selected configuration, corrupt bindings, authorization
+failures and owner faults still throw.
 Run `test/digitalAvailabilityMetadataContract.test.js` and Product's
 `test/productDigitalAvailabilityContract.test.js` for this boundary.
 
@@ -253,6 +268,9 @@ for the new source triggers and gated recipient/transport selection. Financial
 commit is independent of messaging; original frozen-intent retry cannot supply
 new content. Inspect only original source-scoped durable Communication intents;
 absent/denied reads stay unconfirmed, never inferred from financial completion.
+Coupon reminder delivery enforces verified HTTPS for Profile and Communication.
+The runtime selects its connection and retains exact credential admission.
+[Coupon expiry reminders](llm/contracts/coupon-expiry-reminders.md)
 
 Order's separately audited deployment-selected missing-policy exception never changes retained
 terms. Require its exact private phase-bound request plus fresh adjudication,
@@ -294,7 +312,10 @@ unrelated or unqualified provider. See the owner refund contract/fixtures.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared categories `commerceCustomer`, `commerceManagement`.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Prepayment bundle recovery must dispatch by retained Product classification, not
@@ -398,3 +419,21 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+Activation routing is owned here: couponReminderWorkflow and couponReminderTrigger use Workflow; couponReminderSchedule uses Cronjob.
+Declare only the logical targetModule in the existing module-owned activation-data
+configuration. nService derives its unique importable server from nConfig's
+canonical deployment ownership. Keep manifest-required/USER/ACTIVATION policy,
+permissions and installed provenance unchanged; routing does not select an
+EXPLICIT release or grant access. Projects override only genuine deployment
+differences. See [activation routing](llm/contracts/README.md#activation-routing).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.digitalCore.accessDefinitions` and `data.dataReleases.contributionDefaults.digitalCore.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+For ordinary priced coupon acquisition, use the retained Pricing row and Payment owner receipts in [the coupon acquisition contract](llm/contracts/coupon-acquisition-source.md). Keep the shopper actor, Store, original order entry and payment reference bound on recovery.

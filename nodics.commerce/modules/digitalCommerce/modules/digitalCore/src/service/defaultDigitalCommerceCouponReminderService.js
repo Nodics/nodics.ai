@@ -42,17 +42,15 @@ module.exports = {
    */
   fail: function () { throw new Error("Coupon expiry source is unconfirmed"); },
   /**
-   * Validates complete owner defaults, including an explicit inert activation gate.
-   * @returns {Object} Effective couponReminders policy returned by reference, including explicit enabled
-   * flag.
+   * Validates the owner's numeric limits.
+   * @returns {Object} Effective couponReminders policy returned by reference.
    * @remarks Effects: Reads and validates owner numeric ranges; no schedule activation.
-   * Failure behavior: Throws for missing enabled Boolean or invalid lead-time/candidate/trigger bounds.
-   * @override Preserve owner definitions and valid overrides; false is not missing configuration.
+   * Failure behavior: Throws for missing policy or invalid lead-time/candidate/trigger bounds.
+   * @override Preserve owner definitions and valid overrides.
    */
-  settings: function () {
-    const p = CONFIG.get("digitalCore")?.couponReminders;
-    if (!p || typeof p.enabled !== "boolean" ||
-        !["leadTimeSeconds", "maximumCandidates", "maximumTriggerAgeSeconds"].every(key =>
+  settings: function (tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.couponReminders;
+    if (!p || !["leadTimeSeconds", "maximumCandidates", "maximumTriggerAgeSeconds"].every(key =>
           configuration.integer(p[key], p.validation?.[key]))) this.fail();
     return p;
   },
@@ -67,7 +65,7 @@ module.exports = {
    * authority.
    * @override Execution context supplies no grants; a different business Enterprise requires the exact selected runtime/business binding.
    */
-  authority: function (r, businessEnterprise) {
+  authority: async function (r, businessEnterprise, approval) {
     const a = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(r, "digitalCore");
     const enterpriseCode = a.enterpriseCode || a.entCode;
     if (a.principalType !== "service" || a.isSystem || a.tenant !== r.tenant || !a.modules?.includes("workflow") ||
@@ -75,9 +73,7 @@ module.exports = {
         [r.enterpriseCode, r.entCode, a.enterpriseCode, a.entCode].some(v => v !== undefined && v !== enterpriseCode)) this.fail();
     const source = SERVICE.DefaultDigitalCommerceCouponAcquisitionService;
     source.identifier(r.tenant); source.identifier(enterpriseCode);
-    if (businessEnterprise !== undefined && businessEnterprise !== enterpriseCode) {
-      SERVICE.DefaultDigitalCouponReminderProcessService.assertCaller(r, "sweepCallers", businessEnterprise);
-    }
+    await SERVICE.DefaultDigitalCouponReminderProcessService.assertCaller(r, "sweepCallers", businessEnterprise ?? enterpriseCode, approval);
     return { tenant: r.tenant, enterpriseCode: businessEnterprise || enterpriseCode, authData: structuredClone(a) };
   },
   /**
@@ -107,8 +103,11 @@ module.exports = {
       if (item.active !== true || item.status !== "ACTIVE" || item.purchasePolicy?.version !== 2 ||
           item.purchasePolicy.couponOffer?.expiryReminderEnabled !== true ||
           !["UNCLAIMED", "CLAIMED"].includes(item.claimStatus)) continue;
+      const offer = item.purchasePolicy.couponOffer;
+      const leadTime = Object.hasOwn(offer, "expiryReminderLeadTimeSeconds") ? offer.expiryReminderLeadTimeSeconds : p.leadTimeSeconds;
+      if (!configuration.integer(leadTime, p.validation?.leadTimeSeconds)) this.fail();
       const window = lifecycle.couponWindow(item);
-      if (window.mode === "NONE" || Date.parse(window.at) <= now || Date.parse(window.at) > now + p.leadTimeSeconds * 1000) continue;
+      if (window.mode === "NONE" || Date.parse(window.at) <= now || Date.parse(window.at) > now + leadTime * 1000) continue;
       const scope = { ...r, ownerId: item.ownerId, orderCode: item.orderCode };
       const coupon = await SERVICE.DefaultPromotionOperationService.readLifecycleCoupon(scope, item.providerCode);
       if (coupon.tenant !== r.tenant || coupon.enterpriseCode !== r.enterpriseCode || coupon.code !== item.providerCode ||
@@ -147,42 +146,47 @@ module.exports = {
    * @returns {Promise<Object>} Version1 current eligible proof, with typed owner/expiry only when eligible.
    * @remarks Effects: Reads candidate twice while checking deployment grant, original privacy and
    * request/config stability.
-   * Failure behavior: Rejects disabled source, missing grant, alias drift or changing lifecycle; a stable
+   * Failure behavior: Rejects missing grant, alias drift or changing lifecycle; a stable
    * noncandidate returns eligible:false.
    * @override Derive ownership from persisted entitlement; callback coordinates never authorize another
    * owner.
    */
   source: async function (request) {
-    const p = structuredClone(this.settings()), input = request.body ?? request.payload ?? request.httpRequest?.body;
+    const p = structuredClone(this.settings(request.tenant)), input = request.body ?? request.payload ?? request.httpRequest?.body;
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "digitalCore");
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     const principal = auth.entCode || auth.enterpriseCode, before = structuredClone(request.authData);
-    if (!p.enabled || auth.principalType !== "service" || auth.isSystem || auth.tenant !== request.tenant ||
+    if (auth.principalType !== "service" || auth.isSystem || auth.tenant !== request.tenant ||
         !auth.modules?.includes("profile") || !auth.permissions?.includes("commerce.digital.notification.read") ||
         !input || Object.keys(input).sort().join(",") !== "channel,enterpriseCode,entitlementCode,occurrenceKey" ||
         input.channel !== "IN_APP" || !/^COUPON_EXPIRY_[a-f0-9]{64}$/.test(input.occurrenceKey)) this.fail();
     const source = SERVICE.DefaultDigitalCommerceCouponAcquisitionService;
     source.identifier(input.enterpriseCode); source.identifier(input.entitlementCode);
     const original = structuredClone(input), tenant = request.tenant, headers = structuredClone(request.httpRequest?.headers);
+    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const approval = await approvals.open(request, 'digitalCore', 'sourceCallers');
     const bound = () => {
-      if (!same(before, request.authData) || request.tenant !== tenant || !same(p, this.settings()) ||
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+      if (!same(before, request.authData) || request.tenant !== tenant || !same(p, this.settings(request.tenant)) ||
           !same(headers, request.httpRequest?.headers) || !same(input, original) ||
           [request.entCode, request.enterpriseCode, auth.entCode, auth.enterpriseCode, headers?.["x-enterprise-code"]]
             .some(v => v !== undefined && v !== principal) ||
           [request.tenantCode, auth.tenantCode, headers?.["x-tenant-code"]].some(v => v !== undefined && v !== tenant) ||
           [request.body, request.payload, request.httpRequest?.body].some(v => v !== undefined && !same(v, original)) ||
           Object.keys(request.query || {}).length || Object.keys(request.httpRequest?.query || {}).length) this.fail();
-      const grants = Array.isArray(p.sourceCallers) ? p.sourceCallers.filter(g =>
+      const grants = approval.entries.filter(g =>
         g.tenant === tenant && g.principalEnterpriseCode === principal && g.enterpriseCode === original.enterpriseCode &&
         g.serviceId === auth.serviceId && ["projectCode", "environmentCode", "serverCode", "instanceCode", "assignmentCode"]
           .every(k => typeof g[k] === "string" && g[k] && g[k] === auth.runtimeScope?.[k]) &&
-        g.instanceCode === auth.runtimeInstanceId && g.environmentCode === NODICS.getSelectedEnvironmentName()) : [];
+        g.instanceCode === auth.runtimeInstanceId && g.environmentCode === NODICS.getSelectedEnvironmentName());
       if (grants.length !== 1 || SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") this.fail();
     };
     bound();
     const scope = { tenant, enterpriseCode: original.enterpriseCode }, now = Date.now();
     const first = await this.candidates(scope, now, p, original.entitlementCode); bound();
     const second = await this.candidates(scope, Date.now(), p, original.entitlementCode); bound();
+    await approvals.assertCurrent(approval, request, 'digitalCore', 'sourceCallers');
+    bound();
     if (!same(first, second)) this.fail();
     const candidate = first.find(c => c.occurrenceKey === original.occurrenceKey);
     return { contractVersion: 1, tenant, sourceModule: "digitalCore", sourceType: "DIGITAL_COUPON_EXPIRING",
@@ -194,19 +198,22 @@ module.exports = {
    * @param {Object} request Signed Process runtime request admitted in its own tenant/Enterprise.
    * @param {Object} execution Persisted instance/context, couponExpirySweep ACTION node, fresh Cron
    * provenance and empty payload.
-   * @returns {Promise<Object>} Process COMPLETED output with DISABLED/COMPLETE/UNCONFIRMED source status and
+   * @returns {Promise<Object>} Process COMPLETED output with COMPLETE/UNCONFIRMED source status and
    * delivery submission outcomes.
-   * @remarks Effects: When enabled, reads stable complete candidates and submits owner-proven reminders
+   * @remarks Effects: After Process admission, reads stable candidates and submits owner-proven reminders
    * through delivery service; installs no job.
-   * Failure behavior: Disabled returns without source reads; invalid execution or authority/source/policy
+   * Failure behavior: Invalid execution or authority/source/policy
    * drift rejects. Delivery uncertainty remains output.
    * @override Keep claimed ACTION provenance and bounds; Process completion is not message delivery or
    * deployment activation.
    */
-  sweep: async function (request, execution) {
-    const p = structuredClone(this.settings());
-    if (!p.enabled) return { status: "COMPLETED", output: { sourceStatus: "DISABLED", deliveryAttempted: false, candidates: [] } };
-    const r = this.authority(request, execution?.context?.enterpriseCode), original = structuredClone(execution), context = execution?.context, now = Date.now();
+  sweep: async function (request, execution, retainedApproval) {
+    const p = structuredClone(this.settings(request.tenant));
+    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const original = structuredClone(execution), context = original?.context, now = Date.now();
+    const approval = retainedApproval || await approvals.open(request, 'digitalCore', 'sweepCallers');
+    const r = await this.authority(request, context?.enterpriseCode, approval);
+    if (!same(original, execution)) this.fail();
     if (execution?.node?.action?.moduleName !== "digitalCore" || execution.node.action.operation !== "couponExpirySweep" ||
         execution.instance?.tenant !== r.tenant || !same(execution.instance.context, context) ||
         context?.source !== "cronjob" || context.cronJobTenant !== r.tenant ||
@@ -216,11 +223,16 @@ module.exports = {
     SERVICE.DefaultDigitalCommerceCouponAcquisitionService.identifier(context.cronJobCode);
     if (context.entitlementCode !== undefined) SERVICE.DefaultDigitalCommerceCouponAcquisitionService.identifier(context.entitlementCode);
     const first = await this.candidates(r, now, p, context.entitlementCode), second = await this.candidates(r, now, p, context.entitlementCode);
-    if (!same(first, second) || !same(original, execution) || !same(r, this.authority(request, execution?.context?.enterpriseCode))) this.fail();
+    const assertCurrent = async () => {
+      const current = await this.authority(request, context.enterpriseCode, approval);
+      if (!same(original, execution) || !same(r, current) || !same(p, this.settings(r.tenant))) this.fail();
+    };
+    await assertCurrent();
+    if (!same(first, second)) this.fail();
     const outcomes = [];
     for (const candidate of first) {
-      if (!same(original, execution) || !same(r, this.authority(request, execution?.context?.enterpriseCode)) || !same(p, this.settings())) this.fail();
       outcomes.push(await SERVICE.DefaultDigitalCouponReminderDeliveryService.notify(r, candidate));
+      await assertCurrent();
     }
     const unconfirmed = outcomes.find(o => o.status === "UNCONFIRMED");
     if (unconfirmed && !["POLICY", "RECIPIENT_PROOF", "SOURCE_BINDING", "RECIPIENT_RECHECK", "SUBMISSION", "RECEIPT"].includes(unconfirmed.failureStage)) this.fail();

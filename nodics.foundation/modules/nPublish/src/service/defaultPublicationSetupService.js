@@ -15,7 +15,7 @@
  * @description Coordinates bounded application publication intents through existing
  * domain capture, nPublish requests and Process approvals. Stores no bundle state.
  * @layer service
- * @owner nPublish
+ * @owner publish
  * @override Domain version providers implement prepareSetup and validateSetup;
  * later layers may narrow limits but cannot approve or infer target activation.
  */
@@ -29,7 +29,7 @@ module.exports = {
             auth.principalType !== 'human' || auth.isSystem || !(auth.principalId || auth.loginId || auth.code) ||
             [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode) ||
             CONFIG.get('runtimeRole')?.publication !== 'STAGED') this.fail();
-        const policy = CONFIG.get('publish')?.setup || {};
+        const policy = CONFIG.get('publish', auth.tenant)?.setup || {};
         if (!Number.isSafeInteger(policy.maximumItems) || policy.maximumItems < 1 || policy.maximumItems > 1000 ||
             !Number.isSafeInteger(policy.maximumBytes) || policy.maximumBytes < 1 ||
             !input || Object.keys(input).sort().join(',') !== 'contractVersion,items' || input.contractVersion !== 1 ||
@@ -66,9 +66,7 @@ module.exports = {
         const response = await SERVICE.DefaultPublicationRequestService.get({ tenant: request.tenant, authData: request.authData,
             query: { domain: item.domain, rootType: item.rootType, rootCode: item.rootCode, sourceVersion: item.sourceVersion },
             options: { skipItemCache: true }, searchOptions: { pageSize: 17, limit: 17, pageNumber: 1 } });
-        if (!response || !Array.isArray(response.result) || response.error || response.errors?.length ||
-            response.code && !/^SUC_/.test(response.code) || response.success === false || response.result.length > 16 ||
-            Number.isFinite(response.count) && response.count > 16 ||
+        if (!UTILS.isCompleteGeneratedFind(response, 16) ||
             response.result.some(row => row.domain !== item.domain || row.rootType !== item.rootType ||
                 row.rootCode !== item.rootCode || row.sourceVersion !== item.sourceVersion ||
                 row.tenantCode !== undefined && row.tenantCode !== request.tenant ||

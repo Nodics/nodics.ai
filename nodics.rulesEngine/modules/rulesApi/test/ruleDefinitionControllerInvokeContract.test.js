@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module rulesApi/test/ruleDefinitionControllerInvokeContract.test
+ * @description Checks Rule Definition controller mapping for property catalogue queries and approval
+ *   submission.
+ * @layer test
+ * @owner rulesApi
+ * @override Extend the rulesApi test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');

@@ -10,11 +10,13 @@
  */
 
 "use strict";
+
+const { applicationCode } = require("../utils/utils");
 const reviewDiagnostics = require("../utils/reviewDiagnostics");
 
 /** @module eWaste/service/defaultEWasteExperienceService @description Composes authenticated customer journeys through Waste, Profile, Media, Loyalty and Commerce authorities. @layer service @owner eWaste @override Project modules supply policy and presentation deltas through CONFIG. */
 /** Merchant integration preserves Commerce ownership. */
-/** Merchant integration preserves Commerce ownership. */
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 module.exports = {
   /** Discards only a legacy draft with no saved photo, analysis or item text. */
   discardEmptyDraft: function (request) {
@@ -56,8 +58,8 @@ module.exports = {
   },
 
   /** Returns effective application configuration. */
-  settings: function () {
-    return CONFIG.get("eWaste") || {};
+  settings: function (tenant) {
+    return CONFIG.get("eWaste", tenant) || {};
   },
   /** Returns the Waste persistence boundary. */
   store: function () {
@@ -65,16 +67,13 @@ module.exports = {
   },
   /** Unwraps standard transport envelopes without changing record values. */
   unwrap: function (value) {
-    for (let n = 0; n < 5 && value && !Array.isArray(value); n++) {
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else break;
-    }
-    return value;
+    const payload = confirmedModuleResponsePayload(value, 5);
+    if (payload === undefined) this.store().fail("ERR_WASTE_EVIDENCE_INVALID", "Owner response was not acknowledged");
+    return payload;
   },
   /** Selects the configured publication context without granting authority from a physical runtime label. */
-  targetAuthority: function (connectionName) {
-    const target = this.settings().targetAuthorities?.[connectionName];
+  targetAuthority: function (connectionName, tenant) {
+    const target = this.settings(tenant).targetAuthorities?.[connectionName];
     const publication = { engagement: "OPERATIONAL", commerce: "OPERATIONAL", commerceStaged: "STAGED", wcms: "STAGED" }[connectionName];
     if (publication && (target?.publication !== publication || Object.entries(target).some(([key, value]) =>
         !["publication", "server", "environment"].includes(key) || typeof value !== "string" ||
@@ -91,38 +90,56 @@ module.exports = {
     methodName,
     body,
     authorization,
+    { authorityName = connectionName, secureTransport, params } = {},
   ) {
+    const enterpriseCode = request.authData?.enterpriseCode || request.authData?.entCode;
+    if ([request.authData?.enterpriseCode, request.authData?.entCode].some(value => value !== undefined && value !== enterpriseCode))
+      this.store().fail("ERR_WASTE_EVIDENCE_INVALID", "Enterprise context is inconsistent");
     const result = await SERVICE.DefaultModuleService.invokeModule({
       local: false,
-      targetAuthority: this.targetAuthority(connectionName),
+      targetAuthority: this.targetAuthority(authorityName, request.tenant),
       moduleName: moduleName,
       connectionName: connectionName,
       apiName: apiName,
+      ...(params ? { params } : {}),
       methodName: methodName,
       tenant: request.tenant,
       request: { tenant: request.tenant },
       requestBody: body || {},
       header: {
         ...(authorization ? { Authorization: authorization } : {}),
-        "X-Enterprise-Code":
-          (request.authData && request.authData.entCode) || request.tenant,
+        ...(enterpriseCode ? { "X-Enterprise-Code": enterpriseCode } : {}),
         "Idempotency-Key": request.idempotencyKey,
         "X-Correlation-Id": request.correlationId || request.idempotencyKey,
       },
       timeoutMs: 15000,
       maxAttempts: 1,
+      secureTransport: secureTransport ?? { required: true },
+      followRedirects: false,
     });
     return this.unwrap(result);
   },
   /** Returns public taxonomy, Location-enriched centres and application presentation. */
-  publicJourney: function () {
-    const { reviewAssignment, ...publicSettings } = SERVICE.DefaultEWasteJourneyService.settings();
+  publicJourney: function (policy = SERVICE.DefaultEWasteJourneyService.settings()) {
+    const { reviewAssignment, arrivalRadiusOverrideMetres, ...publicSettings } = policy;
     return publicSettings;
   },
+  /** Reads presentation from the selected Sample pack and honors later application overrides. */
+  presentation: function (settings) {
+    const configured = settings.presentation || {};
+    const pack = settings.application?.projectModuleName;
+    const source = pack && SERVICE.DefaultDataReleaseService?.activeContentPackSampleSource?.(
+      pack, "eWasteExperiencePresentation");
+    if (!source) return configured;
+    const resolved = { ...source, ...configured };
+    if (source.walletLabels && configured.walletLabels)
+      resolved.walletLabels = { ...source.walletLabels, ...configured.walletLabels };
+    return resolved;
+  },
   /** Projects domain collections and configured presentation without private review routing. */
-  experience: async function (request) {
+  experience: async function (request, policy) {
     const context = this.store().context(request);
-    const [categories, itemTypes, centres] = await Promise.all([
+    const [categories, itemTypes, centres, journey] = await Promise.all([
       this.store().list("wasteCategory", request, { status: "ACTIVE" }, 100),
       this.store().list("wasteItemType", request, { status: "ACTIVE" }, 500),
       SERVICE.DefaultWasteCollectionCentreService.search(
@@ -133,11 +150,13 @@ module.exports = {
           },
         }),
       ),
+      policy ?? SERVICE.DefaultEWasteJourneyService.settingsFor(request),
     ]);
+    const settings = this.settings(request.tenant);
     return {
-      application: this.settings().application || {},
-      presentation: this.settings().presentation || {},
-      journey: this.publicJourney(),
+      application: { ...settings.application, enabled: true },
+      presentation: this.presentation(settings),
+      journey: this.publicJourney(journey),
       categories: categories,
       itemTypes: itemTypes,
       centres: centres.records,
@@ -149,6 +168,9 @@ module.exports = {
     const auth = request.authData;
     if (!auth || auth.principalType !== "customer" || !auth.loginId)
       return request;
+    if (typeof request.tenant !== "string" || !request.tenant ||
+        [request.tenantCode, auth.tenant, auth.tenantCode].some(value => value !== undefined && value !== request.tenant))
+      this.store().fail("ERR_WASTE_CUSTOMER_REQUIRED", "Customer tenant is inconsistent");
     if (typeof request.authorization !== "string" || !/^Bearer\s+\S+$/i.test(request.authorization))
       this.store().fail("ERR_WASTE_CUSTOMER_REQUIRED", "Customer bearer authorization is required");
     const response = await this.remote(
@@ -160,12 +182,13 @@ module.exports = {
       {
         query: { loginId: auth.loginId },
         options: { recursive: false },
-        searchOptions: { pageSize: 1 },
+        searchOptions: { pageSize: 2 },
       },
       request.authorization,
     );
-    const customer = Array.isArray(response) ? response[0] : response;
-    if (!customer || !customer.code || customer.loginId !== auth.loginId)
+    const customer = Array.isArray(response) ? response.length === 1 && response[0] : response;
+    if (!customer || typeof customer.code !== "string" || !customer.code.trim() || customer.loginId !== auth.loginId || customer.active === false ||
+        (customer.tenant !== undefined && customer.tenant !== request.tenant))
       this.store().fail(
         "ERR_WASTE_CUSTOMER_REQUIRED",
         "Customer identity is unavailable",
@@ -210,22 +233,31 @@ module.exports = {
   },
   /** Finds the authenticated customer's saved application journey without relying on browser storage; filtering precedes bounded pagination. */
   resumeJourney: async function (request) {
-    const owner = this.store().customer(request);
+    const workspace = SERVICE.DefaultEWasteCustomerWorkspaceService, verify = workspace.customerRead(request);
     const page = Number(request.query?.page ?? 1);
     if (!Number.isSafeInteger(page) || page < 1 || page > 10000)
       this.store().fail("ERR_WASTE_INPUT_INVALID", "Choose a valid saved-journey page");
-    const scope = { active: true, "submitterRef.module": owner.module, "submitterRef.schema": owner.schema, "submitterRef.code": owner.code, "sourceContext.applicationCode": this.settings().applicationCode };
-    const drafts = await this.store().page("wasteSubmission", request, Object.assign({}, scope, {
-      submissionStatus: { $in: ["DRAFT", "MEDIA_STAGED", "METADATA_SUGGESTED", "AWAITING_SUBMITTER_CONFIRMATION"] }
-    }), page, 10, { updated: -1, code: 1 });
+    const application = applicationCode(this.settings(request.tenant));
+    const scope = { ...workspace.scope(request, "submissions"), active: true, "sourceContext.applicationCode": application };
+    const read = async (statuses, pageNumber, size) => {
+      const result = await this.store().page("wasteSubmission", request, { ...scope, submissionStatus: { $in: statuses } },
+        pageNumber, size, { updated: -1, code: 1 });
+      verify();
+      for (const record of result.items) {
+        verify(record, "submissions", { active: true });
+        if (record.sourceContext?.applicationCode !== application || !statuses.includes(record.submissionStatus))
+          this.store().fail("ERR_WASTE_RECORD_NOT_FOUND", "The requested record was not found");
+      }
+      return result;
+    };
+    const drafts = await read(SERVICE.DefaultWasteSubmissionOperationService.editableStatuses(), page, 10);
     const summary = record => ({ code: record.code, name: record.submittedFacts?.name || "Your recycling item", status: record.submissionStatus, updated: record.updated });
     let latestSubmission = null;
     if (drafts.total === 0) {
-      const recent = await this.store().page("wasteSubmission", request, Object.assign({}, scope, {
-        submissionStatus: { $in: ["SUBMITTED", "UNDER_REVIEW", "CHANGES_REQUESTED", "APPROVED", "REJECTED"] }
-      }), 1, 1, { updated: -1, code: 1 });
+      const recent = await read(["SUBMITTED", "UNDER_REVIEW", "CHANGES_REQUESTED", "APPROVED", "REJECTED"], 1, 1);
       if (recent.items[0]) latestSubmission = summary(recent.items[0]);
     }
+    verify();
     return { drafts: { items: drafts.items.map(summary), total: drafts.total, page, pageSize: 10 }, latestSubmission };
   },
   /** Returns the owner's real wallet, balances and ledger history. */
@@ -242,7 +274,7 @@ module.exports = {
   },
   /** Creates a customer-scoped draft. */
   createDraft: function (request) {
-    request.applicationCode = this.settings().applicationCode;
+    request.applicationCode = applicationCode(this.settings(request.tenant));
     return SERVICE.DefaultWasteSubmissionOperationService.createDraft(request);
   },
   /** Reads a customer-scoped draft. */
@@ -306,10 +338,12 @@ module.exports = {
         "Add a photo before requesting suggestions",
       );
     const result = await SERVICE.DefaultModuleService.invokeModule({
+      secureTransport: { required: true },
+      followRedirects: false,
       local: false,
       moduleName: "media",
       connectionName: "wcms",
-      targetAuthority: this.targetAuthority("wcms"),
+      targetAuthority: this.targetAuthority("wcms", request.tenant),
       apiName: "/customer/photos/" + encodeURIComponent(code),
       methodName: "GET",
       tenant: request.tenant,
@@ -319,7 +353,8 @@ module.exports = {
       maxAttempts: 1,
     });
     request.photo = this.unwrap(result);
-    return SERVICE.DefaultWasteMetadataAnalysisService.suggest(request);
+    return SERVICE.DefaultWasteMetadataAnalysisService.suggest(request,
+      original => SERVICE.DefaultEWasteJourneyService.photoMetadataConsent(original));
   },
   /** Calculates advisory impact and, when a governed reward policy is active, persists an immutable estimated reward assessment. */
   estimate: async function (request) {
@@ -446,7 +481,7 @@ module.exports = {
   },
   /** Resumes the immutable pending decision before repeating settlement with its existing references. */
   reviewRecovery: async function (request) {
-    request.assetCreationPolicyCode = this.settings().assetCreationPolicyCode;
+    request.assetCreationPolicyCode = this.settings(request.tenant).assetCreationPolicyCode;
     const result = await SERVICE.DefaultWasteVerificationOperationService.recoverReview(request);
     return result.decisionBasis === "EVIDENCE_ONLY"
       ? this.notifyEvidenceRejection(request, result)
@@ -550,7 +585,7 @@ module.exports = {
         "ERR_EWASTE_REWARD_ASSESSMENT_REQUIRED",
         "A persisted confirmed reward assessment is required",
       );
-    if (assessment.assetCode && assessment.assetCode !== asset.code)
+    if (!asset.code || assessment.assetCode !== asset.code)
       this.store().fail(
         "ERR_EWASTE_REWARD_ASSESSMENT_CONFLICT",
         "The confirmed reward assessment belongs to a different asset",
@@ -613,6 +648,8 @@ module.exports = {
   },
   /** Settles exactly one persisted confirmed Rules outcome through the Loyalty-owned wallet API. */
   settle: async function (request, asset) {
+    const tenant = request.authData?.tenant;
+    const assetCode = asset.code;
     const assessment = await this.confirmedRewardAssessment(request, asset);
     if (asset.metadata?.settlementStatus === "COMPLETED") {
       if (asset.metadata.rewardSettlement?.assessmentCode !== assessment.code)
@@ -622,17 +659,22 @@ module.exports = {
         );
       return asset;
     }
-    const amount = String(assessment.rewardAmount);
-    const numericAmount = Number(amount);
-    if (!Number.isFinite(numericAmount) || numericAmount < 0)
-      this.store().fail(
-        "ERR_EWASTE_REWARD_OUTCOME_INVALID",
-        "The confirmed reward amount is invalid",
-      );
+    const owner = SERVICE.DefaultEWasteRewardAssessmentOperationService;
+    const sameTenant = row => [row?.tenant, row?.tenantCode].every(value => value === undefined || value === tenant);
+    const originalScope = () => typeof tenant === "string" && !!tenant && request.tenant === tenant &&
+      request.authData?.tenant === tenant && sameTenant(request) && sameTenant(request.authData) &&
+      asset.code === assetCode && sameTenant(asset) && sameTenant(assessment) && asset.active !== false && assessment.active !== false;
+    if (!originalScope()) this.store().fail("ERR_EWASTE_REWARD_ASSESSMENT_CONFLICT", "The reward settlement scope changed");
+    let amount, positive;
+    try {
+      amount = owner.normalizedAmount({ rewardAmount: assessment.rewardAmount });
+      positive = owner.compareRewardAmounts(amount, "0") > 0;
+    } catch {
+      this.store().fail("ERR_EWASTE_REWARD_OUTCOME_INVALID", "The confirmed reward amount is invalid");
+    }
     let wallet;
     let ledgerReference;
-    if (numericAmount > 0) {
-      const owner = SERVICE.DefaultEWasteRewardAssessmentOperationService;
+    if (positive) {
       const terms = owner.recordedSettlementTerms(assessment);
       const beneficiary = await owner.settlementBeneficiary(request, asset, assessment);
       wallet = await this.remote(
@@ -643,19 +685,14 @@ module.exports = {
         "POST",
         { ownerType: "CUSTOMER", ownerCode: beneficiary.code },
       );
-      if (!wallet?.code)
+      if (!originalScope() || !sameTenant(wallet) || typeof wallet?.code !== "string" || !wallet.code ||
+          wallet.ownerType !== "CUSTOMER" || wallet.ownerCode !== beneficiary.code || wallet.status !== "OPEN" || wallet.active === false)
         this.store().fail(
           "ERR_EWASTE_REWARD_SETTLEMENT_INVALID",
-          "Loyalty did not return a wallet identity",
+          "Loyalty did not confirm the original beneficiary wallet",
         );
-      const result = await this.remote(
-        request,
-        "loyaltyApi",
-        "loyalty",
-        "/reward-earnings",
-        "POST",
-        {
-          walletCode: wallet && wallet.code,
+      const earning = {
+          walletCode: wallet.code,
           programCode: terms.programCode,
           rewardTypeCode: assessment.rewardTypeCode,
           amount: amount,
@@ -663,7 +700,7 @@ module.exports = {
           sourceType: "WASTE_REWARD_ASSESSMENT",
           sourceCode: assessment.code,
           targetType: "WASTE_ASSET",
-          targetCode: asset.code,
+          targetCode: assetCode,
           reasonCode: "APPROVED_SUBMISSION",
           idempotencyKey: assessment.code + ":wallet-settlement",
           correlationId: request.correlationId || assessment.correlationId,
@@ -676,11 +713,19 @@ module.exports = {
             scoreBandCode: assessment.scoreBandCode,
             sourceHash: assessment.sourceHash,
           },
-        },
-      );
-      const entry = this.unwrap(result.ledgerEntry);
-      const ledgerEntry = Array.isArray(entry) ? entry[0] : entry;
-      if (!ledgerEntry?.code)
+      };
+      const result = await this.remote({ ...request, idempotencyKey: earning.idempotencyKey },
+        "loyaltyApi", "loyalty", "/reward-earnings", "POST", { ...earning });
+      const ledgerEntry = result?.ledgerEntry;
+      let sameAmount = false;
+      try {
+        sameAmount = typeof ledgerEntry?.amount === "string" && owner.compareRewardAmounts(ledgerEntry.amount, amount) === 0;
+      } catch { /* Malformed owner amounts cannot confirm a posting. */ }
+      if (!originalScope() || !sameTenant(result) || !sameTenant(ledgerEntry) || result?.operation !== "EARN" ||
+          typeof ledgerEntry?.code !== "string" || !ledgerEntry.code || ledgerEntry.entryType !== "EARN" ||
+          ledgerEntry.active === false || !sameAmount ||
+          ["walletCode", "programCode", "rewardTypeCode", "sourceType", "sourceCode", "targetType", "targetCode",
+            "reasonCode", "idempotencyKey"].some(key => ledgerEntry[key] !== earning[key]))
         this.store().fail(
           "ERR_EWASTE_REWARD_SETTLEMENT_INVALID",
           "Loyalty did not return append-only ledger evidence",
@@ -780,7 +825,7 @@ module.exports = {
   },
   /** Persists staff review then settles approved rewards with stable replay keys. */
   review: async function (request) {
-    request.assetCreationPolicyCode = this.settings().assetCreationPolicyCode;
+    request.assetCreationPolicyCode = this.settings(request.tenant).assetCreationPolicyCode;
     const result =
       await SERVICE.DefaultWasteVerificationOperationService.review(request);
     return this.finishReview(request, result);

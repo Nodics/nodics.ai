@@ -37,9 +37,10 @@ business mutation; canonical operation results remain authoritative.
 1. Ensure the selected runtime loads the neutral provider and Ollama adapter.
 2. Check that Ollama is running on the configured loopback endpoint and the
    selected model is already installed. Health never downloads a model.
-3. In the approved later environment configuration, enable only the required
-   adapter and choose an existing profile. Apply configuration deltas, not a
-   copied framework service or a second provider registry.
+3. Select the employee Copilot API in its serving runtime. Core derives
+   Ollama when it is the one eligible local transport and inherits the
+   standard conversation profile. Choose an explicit provider if several
+   eligible local transports are available or external use is approved.
 4. Keep the configured endpoint loopback-only unless remote use has undergone
    the normal deployment security review. Do not assume local model execution
    grants access to all source code or business records.
@@ -49,26 +50,25 @@ business mutation; canonical operation results remain authoritative.
 ```js
 module.exports = {
     copilot: {
-        providers: {
-            enabled: true,
-            default: { adapter: 'ollama', profile: 'conversation' },
-            adapters: { ollama: { enabled: true } }
-        }
+        api: { enabled: true }
     }
 };
 ```
 
-Provider enablement is independent of `copilot.api.enabled`. The conversation
-API still requires its opt-in and the current employee's route permissions.
-No API exposure is activated merely by enabling a provider.
+This selection admits employee inference. The current employee still needs
+route permissions and active budgets. An explicit
+`copilot.providers.enabled: false` can stop employee model calls separately.
+Direct consumers using the shared transport without their own capability
+binding still require `copilot.providers.enabled: true`. Photo metadata
+resolves its exact adapter and profile through the Waste Submission owner.
 
 ## Verify in Order
 
 1. Call the adapter's `health(adapter, dependencies)` through a trusted operator
    context. `UP` means the configured model is listed. It is not an answer-quality
    test, permission check, or budget approval.
-2. Invoke `DefaultCopilotProviderService.invoke(request, options)` using the
-   effective provider configuration, a small output limit, and a harmless prompt.
+2. Exercise an authorized employee Copilot request with a small output limit
+   and a harmless prompt.
 3. Verify `provider`, `model`, answer content, finish reason, and token measurement.
    Standard Ollama chat must have an explicit terminal `done: true` response.
 4. Invoke `invokeStream(request, listener, options)` with the same configuration.

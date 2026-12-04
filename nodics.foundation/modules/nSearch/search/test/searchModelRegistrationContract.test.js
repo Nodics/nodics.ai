@@ -15,7 +15,8 @@
  * @module nSearch/search/test/searchModelRegistrationContract
  * @description Verifies search model registration applies operation contributors without executing helper utilities.
  * @layer test
- * @owner nSearch
+ * @owner search
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the search owner checks.
  */
 
 const assert = require('node:assert/strict');

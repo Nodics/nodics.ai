@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module loyaltyProgram/enums @description Reserved mergeable Loyalty Program enumeration registry. @layer utility @owner loyaltyProgram */
+/**
+ * @module loyaltyProgram/enums
+ * @description Reserved mergeable Loyalty Program enumeration registry.
+ * @layer config
+ * @owner loyaltyProgram
+ * @override A later active module can contribute enumerations at the same registry path.
+ */
 module.exports = {};

@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module commsCore/test/communicationRemoteSourceEligibility @description Verifies remote source checks remain exact, private, fail-closed and single-attempt. @owner commsCore @layer test */
+/**
+ * @module commsCore/test/communicationRemoteSourceEligibility
+ * @description Verifies remote source checks remain exact, private, fail-closed and single-attempt.
+ * @layer test
+ * @owner commsCore
+ * @override Extend the commsCore test fixtures and expectations when this owner contract changes.
+ */
 const test=require('node:test'), assert=require('node:assert/strict');
 const runtime=require('../src/service/defaultCommunicationRuntimeService');
 const defaults=require('../config/properties');
@@ -28,7 +34,7 @@ test('remote eligibility sends only frozen coordinates through internal auth',as
  assert.equal(c.header,undefined); assert.equal(c.requestBody.tenant,undefined);assert.equal(c.requestBody.authData,undefined);
  assert.deepEqual(c.request.authData,f.r.authData); assert.notEqual(c.request.authData,f.r.authData);
  assert.equal(JSON.stringify(c.requestBody).includes('private-'),false); assert.deepEqual(c.targetAuthority,{publication:'OPERATIONAL'});
- assert.equal(c.connectionName,undefined); assert.equal(c.local,undefined); assert.equal(c.serviceName,'DefaultDigitalCouponReminderDeliveryService');
+ assert.deepEqual(c.secureTransport,{required:true}); assert.equal(c.connectionName,undefined); assert.equal(c.local,undefined); assert.equal(c.serviceName,'DefaultDigitalCouponReminderDeliveryService');
 });
 test('negative proof suppresses while mismatched and failed proof refuse without fallback',async()=>{
  const f=fixture();f.reply.eligible=false;assert.equal(await runtime.sourceEligible(f.r,f.intent,f.policy),false);
@@ -61,10 +67,14 @@ test('actual DMS selects local owner or registry owner without role/host configu
  const f = fixture(), dms = require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
  const resolver = require('../../../../nodics.foundation/modules/nService/src/service/module/defaultRuntimeRegistryResolverService');
  const owner = { moduleName:'digitalCore', server:'functional-owner', projectCode:'project', environment:'unit',
-  endpoint:'https://owner.invalid/nodics/digitalCore', clientCallable:true, state:'UP', runtimeRole:{code:'UNRELATED',publication:'OPERATIONAL'} };
+  endpoint:'http://owner.invalid/nodics/digitalCore', httpsEndpoint:'https://owner.invalid/nodics/digitalCore',
+  clientCallable:true, state:'UP', runtimeRole:{code:'UNRELATED',publication:'OPERATIONAL'} };
  const state = { active:true, remoteOnly:false, publication:'OPERATIONAL', eligible:true, localFailure:false, remoteFailure:false, local:[], wire:[], leases:[owner] };
  global._ = require('lodash');
- global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code=code; } } };
+ global.CLASSES = { NodicsError: class extends Error {
+  constructor(code, message) { super(message || code); this.code=code; }
+  static cleanContext(context) { return context; }
+ } };
  global.NODICS = { isModuleActive:name=>name==='digitalCore' && state.active, getSelectedEnvironmentName:()=> 'unit',
   getServerName:()=> 'functional-owner', getInternalAuthToken:tenant=> {assert.equal(tenant,'t');return 'internal-runtime-token';} };
  CONFIG.get = key => key==='communication'?f.policy:key==='runtimeRole'?{code:'ARBITRARY',publication:state.publication}:undefined;
@@ -75,6 +85,7 @@ test('actual DMS selects local owner or registry owner without role/host configu
  }};
  SERVICE.DefaultRuntimeRegistryResolverService = {resolveOwner:options=>resolver.resolveFromOwners(options,state.leases)};
  SERVICE.DefaultModuleService = {...dms, fetch:async wire=>{
+  dms.assertSecureTransport(wire);
   state.wire.push(wire);if(state.remoteFailure)throw Error('remote owner unavailable');return {data:{...f.reply,eligible:state.eligible}};
  }};
  const run=()=>runtime.sourceEligible(f.r,f.intent,f.policy);
@@ -96,7 +107,11 @@ test('actual DMS selects local owner or registry owner without role/host configu
  state.active=true;state.publication='STAGED';assert.equal(await run(),true,'source-only Staged module must use operational remote owner');
  state.publication='ONLINE';assert.equal(await run(),true);
  state.remoteFailure=true;await assert.rejects(run());assert.equal(state.local.length,3);
- state.remoteFailure=false;state.leases=[{...owner,runtimeRole:{publication:'STAGED'}}];
+ state.remoteFailure=false;
+ const {httpsEndpoint,...httpOnly}=owner;
+ state.leases=[httpOnly];const attempts=state.wire.length;
+ await assert.rejects(run(),{code:'ERR_AUTH_00001'});assert.equal(state.wire.length,attempts);
+ state.leases=[{...owner,runtimeRole:{publication:'STAGED'}}];
  await assert.rejects(run());assert.equal(state.local.length,3);
  assert.deepEqual(f.r,original);
 });
@@ -110,5 +125,17 @@ test('ordinary source descriptor refuses obsolete role/connection and incomplete
  }
  const source=require('../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/config/properties');
  assert.equal(source.communication.runtimeRoleProfiles,undefined);
- assert.equal(source.digitalCore.couponReminders.enabled,false);
+ assert.equal(Object.hasOwn(source.digitalCore.couponReminders,'enabled'),false);
+ assert.deepEqual(source.digitalCore.couponReminders.dispatchCallers,[]);
+});
+
+test('a refused or ambiguous owner envelope cannot establish source eligibility', async () => {
+ const f = fixture();
+ for (const reply of [
+   { acknowledged: false, data: f.reply }, { result: { failed: true, data: f.reply } },
+   { data: f.reply, result: f.reply }, { ...f.reply, errors: {} }, [f.reply],
+ ]) {
+   SERVICE.DefaultModuleService.invokeModule = async () => reply;
+   await assert.rejects(runtime.sourceEligible(f.r, f.intent, f.policy), /COMMUNICATION_SOURCE_ELIGIBILITY_UNCONFIRMED/);
+ }
 });

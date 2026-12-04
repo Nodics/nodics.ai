@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const _ = require('lodash');
-const acorn = require('acorn');
+const propertyReader = require('./quality/defaultDesignPrincipleAuditService');
 const defaultProperties = require('../../config/properties');
 
 const frameworkHome = path.resolve(__dirname, '../../../../..');
@@ -21,7 +21,7 @@ const toolingModulePath = path.resolve(__dirname, '../..');
 /**
  * @module nTooling/service/defaultToolingCommandService
  * @description Discovers non-runtime tooling command contributions from module-shaped packages, orders them by Nodics module index, applies explicit handler override governance, and executes commands against a selected project home.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects extend commands through `config/properties.js` under `tooling.commands`; changing an existing handler requires `$override.mode: 'replace'` so customization remains intentional and traceable.
  */
@@ -196,10 +196,14 @@ module.exports = {
         uniqueModules.sort((left, right) => this.compareModuleIndex(left.index, right.index) || left.path.localeCompare(right.path));
         const serviceFileName = serviceName + '.js';
         return uniqueModules.reduce((service, moduleObject) => {
-            const serviceFiles = this.collectServiceFiles(path.join(moduleObject.path, 'src', 'service'), serviceFileName, []);
+            const source = path.join(moduleObject.path, 'src', 'service');
+            if (!fs.existsSync(source)) return service;
+            const directory = this.resolveOwnedPath(moduleObject.path, source);
+            const serviceFiles = this.collectServiceFiles(directory, serviceFileName, []);
             serviceFiles.forEach(serviceFile => {
-                delete require.cache[require.resolve(serviceFile)];
-                service = _.merge(service, require(serviceFile));
+                const installed = this.resolveOwnedExecutable(directory, serviceFile);
+                delete require.cache[require.resolve(installed)];
+                service = _.merge(service, require(installed));
             });
             return service;
         }, {});
@@ -215,100 +219,7 @@ module.exports = {
         const entrypoints = nodics.entrypoints || {};
         const relativePath = entrypoints.properties || 'config/properties.js';
         const contributionPath = path.resolve(moduleObject.path, relativePath);
-        return fs.existsSync(contributionPath) ? contributionPath : null;
-    },
-
-    /**
-     * Finds a JavaScript object literal assigned to a named object property without executing the whole file.
-     * @param {string} source Source text.
-     * @param {string} propertyName Property name to locate.
-     * @param {number} startIndex Search start index.
-     * @returns {string|null} Object literal source or null.
-     */
-    findObjectLiteralByProperty: function (source, propertyName, startIndex = 0) {
-        const wrapped = source.trimStart().startsWith('{');
-        const offset = wrapped ? 1 : 0;
-        const ast = acorn.parse(wrapped ? '(' + source + ')' : source,
-            { ecmaVersion: 'latest', sourceType: 'script' });
-        let found = null;
-        const visit = node => {
-            if (!node || typeof node !== 'object' || found) return;
-            if (node.type === 'Property' && !node.computed && node.start - offset >= startIndex &&
-                (node.key.type === 'Identifier' ? node.key.name : node.key.value) === propertyName &&
-                node.value.type === 'ObjectExpression') {
-                found = source.slice(node.value.start - offset, node.value.end - offset);
-                return;
-            }
-            for (const value of Object.values(node)) {
-                if (Array.isArray(value)) value.forEach(visit);
-                else if (value && typeof value === 'object') visit(value);
-            }
-        };
-        visit(ast);
-        return found;
-    },
-
-    /**
-     * Reads a balanced object literal while respecting JavaScript strings and comments.
-     * @param {string} source Source text.
-     * @param {number} objectStart Index of the opening brace.
-     * @returns {string|null} Balanced object literal source or null.
-     */
-    readBalancedObjectLiteral: function (source, objectStart) {
-        let depth = 0;
-        let quote = null;
-        let escaped = false;
-        let lineComment = false;
-        let blockComment = false;
-        for (let index = objectStart; index < source.length; index++) {
-            const current = source[index];
-            const next = source[index + 1];
-            if (lineComment) {
-                lineComment = current !== '\n';
-                continue;
-            }
-            if (blockComment) {
-                if (current === '*' && next === '/') {
-                    blockComment = false;
-                    index++;
-                }
-                continue;
-            }
-            if (quote) {
-                if (escaped) {
-                    escaped = false;
-                    continue;
-                }
-                escaped = current === '\\';
-                if (current === quote && !escaped) {
-                    quote = null;
-                }
-                continue;
-            }
-            if (current === '/' && next === '/') {
-                lineComment = true;
-                index++;
-                continue;
-            }
-            if (current === '/' && next === '*') {
-                blockComment = true;
-                index++;
-                continue;
-            }
-            if (current === '\'' || current === '"' || current === '`') {
-                quote = current;
-                continue;
-            }
-            if (current === '{') {
-                depth++;
-            } else if (current === '}') {
-                depth--;
-                if (depth === 0) {
-                    return source.slice(objectStart, index + 1);
-                }
-            }
-        }
-        return null;
+        return fs.existsSync(contributionPath) ? this.resolveOwnedExecutable(moduleObject.path, contributionPath) : null;
     },
 
     /**
@@ -316,20 +227,16 @@ module.exports = {
      * @param {string} contributionPath Property contribution path.
      * @returns {Object<string,Object>} Tooling command declarations.
      */
-    loadToolingCommands: function (contributionPath) {
-        const source = fs.readFileSync(contributionPath, 'utf8');
-        const toolingObject = this.findObjectLiteralByProperty(source, 'tooling', 0);
-        if (!toolingObject) {
-            return {};
-        }
-        const commandsObject = this.findObjectLiteralByProperty(toolingObject, 'commands', 0);
-        if (!commandsObject) {
-            return {};
-        }
+    loadToolingCommands: function (contributionPath, root) {
+        return this.readToolingSection(contributionPath, 'commands', root);
+    },
+
+    /** Reads only the exported declarative section through the same bounded parser as the source audit. */
+    readToolingSection: function (file, name, root = path.dirname(file)) {
         try {
-            return Function('return (' + commandsObject + ');')();
+            return propertyReader.readPropertySource(file, root, new Set(), ['tooling', name]) || {};
         } catch (error) {
-            throw new Error('Unable to parse tooling.commands from ' + contributionPath + ': ' + error.message);
+            throw new Error('Unable to parse tooling.' + name + ' from ' + file + ': ' + error.message);
         }
     },
 
@@ -341,14 +248,7 @@ module.exports = {
         return modules.reduce((defaults, moduleObject) => {
             const contribution = this.getContributionPath(moduleObject);
             if (!contribution) return defaults;
-            const tooling = this.findObjectLiteralByProperty(fs.readFileSync(contribution, 'utf8'), 'tooling');
-            const section = tooling && this.findObjectLiteralByProperty(tooling, sectionName);
-            if (!section) return defaults;
-            try {
-                return _.merge(defaults, Function('return (' + section + ');')());
-            } catch (error) {
-                throw new Error('Unable to parse tooling.' + sectionName + ' from ' + contribution + ': ' + error.message);
-            }
+            return _.merge(defaults, this.readToolingSection(contribution, sectionName, frameworkHome));
         }, {});
     },
 
@@ -382,14 +282,20 @@ module.exports = {
             index: moduleObject.index,
             action: existing ? (override.mode || 'merge') : 'add'
         });
+        const inherited = override.mode === 'replace' ? undefined : existing;
+        const executableOwner = field => Object.hasOwn(definition, field) || !inherited
+            ? moduleObject.path : (inherited.xNodics?.executableOwners?.[field] || inherited.sourcePath);
         registry[commandName] = Object.assign(
             {},
-            existing && override.mode !== 'replace' ? existing : {},
+            inherited || {},
             definition,
             {
                 sourceModule: moduleObject.name,
                 sourcePath: moduleObject.path,
-                xNodics: { overrideTrace: trace }
+                xNodics: {
+                    overrideTrace: trace,
+                    executableOwners: { handler: executableOwner('handler'), script: executableOwner('script') }
+                }
             }
         );
     },
@@ -409,7 +315,9 @@ module.exports = {
         uniqueModules.sort((left, right) => this.compareModuleIndex(left.index, right.index) || left.path.localeCompare(right.path));
         const contributions = uniqueModules.map(moduleObject => {
             const contributionPath = this.getContributionPath(moduleObject);
-            return { moduleObject, commands: contributionPath ? this.loadToolingCommands(contributionPath) : {} };
+            const relative = path.relative(frameworkHome, moduleObject.path);
+            const root = relative.startsWith('..') || path.isAbsolute(relative) ? targetHome : frameworkHome;
+            return { moduleObject, commands: contributionPath ? this.loadToolingCommands(contributionPath, root) : {} };
         });
         // Discover canonical owners first so an earlier-index customer cannot preempt them.
         const owners = new Map();
@@ -463,6 +371,23 @@ module.exports = {
         };
     },
 
+    /** Returns a physical tooling source or directory contained by its selected owner. */
+    resolveOwnedPath: function (ownerPath, sourcePath) {
+        const root = fs.realpathSync(ownerPath);
+        const actual = fs.realpathSync(sourcePath);
+        const relative = path.relative(root, actual);
+        if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+            throw new Error('Tooling source must remain inside its owning module');
+        return actual;
+    },
+
+    /** Returns the installed JavaScript source file beneath its selected owner. */
+    resolveOwnedExecutable: function (ownerPath, executablePath) {
+        const actual = this.resolveOwnedPath(ownerPath, executablePath);
+        if (!fs.statSync(actual).isFile()) throw new Error('Tooling source must be a file inside its owning module');
+        return actual;
+    },
+
     /**
      * Resolves the handler path for a command.
      * @param {string} commandName Command name.
@@ -471,9 +396,11 @@ module.exports = {
      */
     resolveHandlerPath: function (commandName, command) {
         const builtInHandlers = this.getBuiltInHandlers();
-        const handlerPath = builtInHandlers[command.handler] || path.resolve(command.sourcePath, command.handler);
-        if (!builtInHandlers[command.handler]) {
-            const relativeHandlerPath = path.relative(command.sourcePath, handlerPath);
+        const ownerPath = command.xNodics?.executableOwners?.handler || command.sourcePath;
+        const builtIn = Object.hasOwn(builtInHandlers, command.handler);
+        const handlerPath = builtIn ? builtInHandlers[command.handler] : path.resolve(ownerPath, command.handler);
+        if (!builtIn) {
+            const relativeHandlerPath = path.relative(ownerPath, handlerPath);
             if (relativeHandlerPath.startsWith('..') || path.isAbsolute(relativeHandlerPath)) {
                 throw new Error('Tooling handler must remain inside its owning module: ' + commandName);
             }
@@ -487,7 +414,9 @@ module.exports = {
      * @returns {Promise<*>} Command result.
      */
     run: async function (args) {
-        args = this.normalizeArguments(args);
+        const separator = args.indexOf('--');
+        const childArguments = separator < 0 ? [] : args.slice(separator);
+        args = this.normalizeArguments(separator < 0 ? args : args.slice(0, separator));
         const home = this.resolveHome(args);
         const registry = this.loadCommands(home);
         const commandName = (args || []).find(arg => !arg.startsWith('-'));
@@ -500,11 +429,14 @@ module.exports = {
             throw new Error('Unknown Nodics tooling command: ' + commandName);
         }
         const handlerPath = this.resolveHandlerPath(commandName, command);
-        const handler = require(handlerPath);
+        const handlerOwner = Object.hasOwn(this.getBuiltInHandlers(), command.handler) ? toolingModulePath :
+            (command.xNodics?.executableOwners?.handler || command.sourcePath);
+        const handler = require(this.resolveOwnedExecutable(handlerOwner, require.resolve(handlerPath)));
         if (!handler || typeof handler.run !== 'function') {
             throw new Error('Tooling handler does not export run(context): ' + handlerPath);
         }
-        const commandArgs = args.filter(arg => arg !== commandName && !arg.startsWith('--home='));
+        const commandIndex = args.indexOf(commandName);
+        const commandArgs = args.filter((arg, index) => index !== commandIndex && !arg.startsWith('--home=')).concat(childArguments);
         return handler.run({
             args: commandArgs,
             command: command,

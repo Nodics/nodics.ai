@@ -24,9 +24,7 @@ to every accelerator; genuine partner projects may still implement their own
 customer-specific extensions.
 
 The umbrella extends Foundation only. It must not force Commerce or Discovery
-into every accelerator runtime. Apparel/Electronics (and Telco through
-Electronics) retain Commerce inheritance; Waste scenarios retain Waste
-inheritance. Required local schema/implementation dependencies belong to the
+into every accelerator runtime. The [Agora group](modules/agora/README.md) inherits Commerce. Waste scenarios inherit Waste. Required local schema/implementation dependencies belong to the
 selected concrete capability, not a blanket activation gate on Accelerators.
 
 The `nexus` accelerator extends WCMS and separates inert `nexusCore` administration

@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/verifiedContactInterceptorIntegration @description Deferred actual Profile hook dispatch and Contact/association guard integration with controlled provider fixtures; not installed concurrency, cache or provider privacy qualification. @owner profile @layer test */
+/**
+ * @module profile/test/verifiedContactInterceptorIntegration
+ * @description Deferred actual Profile hook dispatch and Contact/association guard integration with
+ *   controlled provider fixtures; not installed concurrency, cache or provider privacy qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/interceptors/defaultProfileVerifiedContactInterceptorService");
@@ -390,7 +397,7 @@ test("actual Contact owner CAS retains exact private admission through the gener
       await assert.rejects(source.contactPreUpdate({ ...command }), /ERR_AUTH/);
       await f.run(updatePipeline, "applyPreInterceptors", command);
       Object.assign(selected.contact, command.model);
-      return { code: "SUC_UPDATE", result: { matchedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   };
   await f.owner.persist(selected, {
@@ -412,7 +419,7 @@ test("actual Contact owner records keep private read evidence without granting c
       assert.throws(() => source.contactPreGet({ ...command }), /ERR_AUTH/);
       const response = {
         success: {
-          code: "SUC_GET",
+          code: "SUC_FIND_00000",
           result: [
             { code: "protected", profileVerifiedContact: { revision: 1 } },
           ],

@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module nodics.wcms/media/src/service/storage/defaultMediaDeliveryService
  * @description Resolves media-code based content delivery through media-owned
@@ -40,7 +42,7 @@ module.exports = {
         request = request || {};
         request.tenant = this.resolveTenant(request);
         let mediaCode = this.resolveMediaCode(request);
-        let policy = this.policy();
+        let policy = this.policy(request?.tenant);
         if (policy.enabled !== true) {
             throw new CLASSES.NodicsError('ERR_MED_00012', 'Media delivery is disabled by media policy');
         }
@@ -49,8 +51,10 @@ module.exports = {
             request.authData?.tokenType !== 'access' && request.authData?.tokenType !== 'service') {
             throw new CLASSES.NodicsError('ERR_MED_00012', 'Staged Media requires authenticated preview');
         }
-        if (publication.versionProviderEnabled === true && publication.runtimeRole === 'ONLINE') {
-            let retained = await SERVICE.DefaultMediaPublicationTargetService.resolveDelivery(mediaCode, request);
+        const retainedOwner = SERVICE.DefaultMediaRetainedPublicationService;
+        if (publication.runtimeRole === 'ONLINE' && await mediaPolicy.mediaRetainedPublicationEnabled(request, publication, retainedOwner)) {
+            let retained = await SERVICE.DefaultMediaPublicationTargetService.resolveDelivery(mediaCode, request,
+                asset => this.validateAccess(request, asset));
             this.validateAccess(request, retained.media);
             return { code: 'SUC_MED_00005', mediaCode, buffer: retained.buffer,
                 fileName: retained.media.originalFileName, mimeType: retained.media.mimeType,
@@ -68,7 +72,7 @@ module.exports = {
         library.assertOperator(request, 'media.content.read');
         if (request.authData.principalType !== 'human' || request.authData.isSystem ||
             request.authData.runtimeScope || CONFIG.get('runtimeRole')?.publication !== 'STAGED' ||
-            this.policy().enabled !== true) library.fail();
+            this.policy(request?.tenant).enabled !== true) library.fail();
         library.currentModel(request);
         return library;
     },
@@ -80,14 +84,14 @@ module.exports = {
         library.assertInput(input, ['pageNumber']);
         const pageNumber = library.integer(input.pageNumber, 1, 1, 10000);
         const pageSize = 25;
-        const review = CONFIG.get('media')?.library?.review || {};
+        const review = CONFIG.get('media', request.tenant)?.library?.review || {};
         const query = { ...library.scope(request), mimeType: { $in: review.previewMimeTypes || [] },
-            status: { $in: this.policy().allowedStatuses }, sizeBytes: { $gt: 0, $lte: review.maximumPreviewBytes } };
+            status: { $in: this.policy(request?.tenant).allowedStatuses }, sizeBytes: { $gt: 0, $lte: review.maximumPreviewBytes } };
         const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-            query, skipcache: true, searchOptions: { pageNumber, pageSize, limit: pageSize, sort: { code: 1 } } });
-        if (!Array.isArray(response?.result) || response.result.length > pageSize) library.fail();
+            query, skipcache: true, searchOptions: { pageNumber, pageSize, sort: { code: 1 } } });
+        if (!mediaPolicy.mediaPageConfirmed(response, response?.result, pageSize)) library.fail();
         const items = response.result.filter(asset => library.inScope(asset, request) && library.identifier(asset.code) &&
-            ['PUBLIC', 'PRIVATE'].includes(asset.access) && this.isDraftRaster(asset, request))
+            query.status.$in.includes(asset.status) && ['PUBLIC', 'PRIVATE'].includes(asset.access) && this.isDraftRaster(asset, request))
             .map(asset => ({ code: asset.code, fileName: asset.originalFileName || asset.code }));
         return { items, pageNumber, hasMore: response.result.length === pageSize };
     },
@@ -104,7 +108,7 @@ module.exports = {
         const media = await this.loadMedia(request, this.resolveMediaCode(request));
         if (!library.inScope(media, request) || !this.isDraftRaster(media, request)) library.fail();
         this.validateAccess(request, media);
-        const result = this.describeFile(request, media, this.policy());
+        const result = this.describeFile(request, media, this.policy(request?.tenant));
         return { ...result, cacheControl: 'no-store', contentDisposition: 'inline', responseHeaders: {
             ...result.responseHeaders, 'X-Content-Type-Options': 'nosniff',
             'Content-Security-Policy': "sandbox; default-src 'none'"
@@ -181,7 +185,7 @@ module.exports = {
         if (!service || typeof service.get !== 'function') {
             throw new CLASSES.NodicsError('ERR_MED_00009', 'Media metadata service is unavailable');
         }
-        let policy = this.policy();
+        let policy = this.policy(request?.tenant);
         let response = await service.get({
             tenant: request.tenant,
             authData: request.authData,
@@ -189,10 +193,11 @@ module.exports = {
                 code: mediaCode,
                 status: { $in: policy.allowedStatuses }
             },
-            searchOptions: { limit: policy.maximumResults }
+            searchOptions: { pageNumber: 1, pageSize: policy.maximumResults }
         });
-        let items = this.items(response).filter(item => item.code === mediaCode);
-        if (items.length !== 1) {
+        let items = this.items(response).filter(item => item?.code === mediaCode && policy.allowedStatuses.includes(item.status));
+        if (items.length !== 1 || this.items(response).length !== 1 || !mediaPolicy.mediaPageConfirmed(response, items, policy.maximumResults, true) ||
+            (items[0]?.tenant !== undefined && items[0].tenant !== request.tenant)) {
             throw new CLASSES.NodicsError('ERR_MED_00012', 'Media content is missing or ambiguous');
         }
         return items[0];
@@ -206,7 +211,7 @@ module.exports = {
      * @returns {boolean} True when allowed.
      */
     validateAccess: function (request, media) {
-        let policy = this.policy();
+        let policy = this.policy(request?.tenant);
         let access = media.access || 'PRIVATE';
         if (access === 'PUBLIC' && policy.publicAccessEnabled === true) return true;
         if (access === 'SIGNED' && policy.signedAccessEnabled === true) {
@@ -242,7 +247,7 @@ module.exports = {
         let query = request && request.query || {};
         if (request && request.download === true) return 'attachment';
         if (query.download === true || query.download === 'true' || query.download === '1') return 'attachment';
-        return policy.contentDisposition || 'inline';
+        return mediaPolicy.mediaContentDisposition(policy);
     },
 
     /**
@@ -250,22 +255,22 @@ module.exports = {
      *
      * @returns {Object} Delivery policy.
      */
-    policy: function () {
-        let media = CONFIG && CONFIG.get ? (CONFIG.get('media') || {}) : {};
+    policy: function (tenant) {
+        let media = CONFIG && CONFIG.get ? (CONFIG.get('media', tenant) || {}) : {};
         let delivery = media.delivery || {};
         return {
             enabled: delivery.enabled !== false,
-            allowedStatuses: delivery.allowedStatuses || ['READY', 'CONSUMED'],
+            allowedStatuses: mediaPolicy.mediaPolicyList(delivery, 'delivery', 'allowedStatuses'),
             publicAccessEnabled: delivery.publicAccessEnabled === true,
             signedAccessEnabled: delivery.signedAccessEnabled === true,
             privateAccessEnabled: delivery.privateAccessEnabled !== false,
-            maximumResults: delivery.maximumResults || 2,
-            cacheControl: delivery.cacheControl || 'public, max-age=3600',
+            maximumResults: Math.max(2, mediaPolicy.mediaPolicyInteger(delivery, 'delivery', 'maximumResults')),
+            cacheControl: mediaPolicy.mediaPolicyText(delivery, 'delivery', 'cacheControl'),
             responseHeaders: delivery.responseHeaders || {
                 'Cross-Origin-Resource-Policy': 'cross-origin',
                 'Access-Control-Allow-Origin': '*'
             },
-            contentDisposition: delivery.contentDisposition || 'inline'
+            contentDisposition: mediaPolicy.mediaContentDisposition(delivery)
         };
     },
 

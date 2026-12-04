@@ -13,7 +13,7 @@
  * @module config/test/layeredCustomizationContract
  * @description Proves that a project-neutral framework, project, environment, server, and node hierarchy can customize configuration, schemas, routers, services, pipelines, facades, controllers, data, and tests before isolated tenant/runtime governance is applied.
  * @layer test
- * @owner nConfig
+ * @owner config
  * @override Projects may add capability-specific hierarchy scenarios, but this neutral contract must remain independent from bundled application names and preserve ordered traceability.
  */
 const assert = require('assert');
@@ -343,15 +343,21 @@ function assertLayeredArtifact(artifact, expectedLayer) {
                 externalLayer: true
             },
             externalOnly: {
-                loaded: true
+                loaded: true,
+                order: 'second'
             }
         });
-        initializer.loadExternalProperties([externalPropertiesPath]);
+        writeContribution({ path: fixtureRoot }, 'externalProps.js', {
+            externalOnly: { relative: true, order: 'first' }
+        });
+        const externalPropertyFile = ['externalProps.js', 'missing-optional.js', externalPropertiesPath];
+        CONFIG.setProperties({ ...properties, externalPropertyFile });
+        initializer.loadExternalProperties();
         assert.strictEqual(CONFIG.get('hierarchyContract').externalLayer, true);
-        assert.strictEqual(CONFIG.get('externalOnly').loaded, true);
-        initializer.loadExternalProperties([externalPropertiesPath], 'tenantExternal');
+        assert.deepStrictEqual(CONFIG.get('externalOnly'), { relative: true, order: 'second', loaded: true });
+        initializer.loadExternalProperties(['./externalProps.js', externalPropertiesPath], 'tenantExternal');
         assert.strictEqual(CONFIG.get('hierarchyContract', 'tenantExternal').externalLayer, true);
-        assert.strictEqual(CONFIG.get('externalOnly', 'tenantExternal').loaded, true);
+        assert.deepStrictEqual(CONFIG.get('externalOnly', 'tenantExternal'), { relative: true, order: 'second', loaded: true });
         assert.strictEqual(CONFIG.get('externalOnly').loaded, true);
 
         const data = fileLoader.loadFiles('/data/hierarchy/data.js', {});
@@ -450,6 +456,36 @@ function assertLayeredArtifact(artifact, expectedLayer) {
         assertLayeredArtifact(PIPELINE.hierarchyProbe, 'node');
         assertLayeredArtifact(FACADE.defaultHierarchyProbeFacade, 'node');
         assertLayeredArtifact(CONTROLLER.defaultHierarchyProbeController, 'node');
+
+        const nativeReplaceAll = String.prototype.replaceAll;
+        require('../config/prescripts').addStringCamelCaseFunction();
+        assert.strictEqual(String.prototype.replaceAll, nativeReplaceAll);
+        assert.strictEqual('2026-11-26T10:00:00.001Z'.replaceAll(':', '-').replaceAll('.', '-'),
+            '2026-11-26T10-00-00-001Z');
+        assert.strictEqual('a.b.a'.replaceAll(/a/g, 'x'), 'x.b.x');
+        assert.strictEqual('x [scope] x [scope]'.replaceAll('[scope]', '[redacted]'), 'x [redacted] x [redacted]');
+
+        const base = { path: path.resolve(__dirname, '..') };
+        const common = { path: path.resolve(__dirname, '../../nCommon') };
+        const partner = { path: path.join(fixtureRoot, 'postscript-override') };
+        fs.mkdirSync(path.join(partner.path, 'config'), { recursive: true });
+        fs.writeFileSync(path.join(partner.path, 'config/postscripts.js'),
+            "module.exports = { finalizeConfig: () => 'partner finalization' };");
+        const originalIndex = NODICS.getIndexedModules;
+        try {
+            NODICS.getIndexedModules = () => [base, common];
+            const defaults = fileLoader.loadFiles('/config/postscripts.js');
+            const canonical = require('../config/postscripts');
+            assert.deepStrictEqual(Object.keys(defaults).sort(), Object.keys(canonical).sort());
+            for (const name of Object.keys(canonical)) assert.strictEqual(defaults[name], canonical[name]);
+            NODICS.getIndexedModules = () => [base, partner, common];
+            const extended = fileLoader.loadFiles('/config/postscripts.js');
+            assert.strictEqual(extended.finalizeConfig(), 'partner finalization');
+            assert.strictEqual(extended.finalizeConfig1, canonical.finalizeConfig1);
+            assert.strictEqual(extended.finalizeConfig2, canonical.finalizeConfig2);
+        } finally {
+            NODICS.getIndexedModules = originalIndex;
+        }
 
         console.log('Project-neutral layered customization contract validated: ' + layers.length + ' layers plus tenant runtime');
     } finally {

@@ -181,3 +181,20 @@ Read `/navigation/composition/authoring` in the original project/tenant/Enterpri
 The authoring DTO projects available actions from current prepared-route permissions; nRouter remains enforcement authority. The same authorized user may review/approve/publish when separately permitted. Approval is distinct from publication. The first publication records a native-module-default rollback marker. Rolling back to that marker removes the effective override instead of freezing a snapshot of defaults; its receipt explicitly states `source: MODULE_DEFAULTS`. Runtime-scoped storage remains a foundation, not durable multi-node publication. Partners can replace storage through the existing owner seam while preserving atomic revision fencing, scope and original human authorization. Do not create another lifecycle or a customer default registry. Run `test/navigationCompositionLifecycle.test.js` and `test/navigationCandidateInheritedAliases.test.js`; native acceptance must prove candidate, publication and restoration separately.
 
 Navigation draft, submission, approval, publication and rollback each require the existing `backoffice.axis.policy.update` administration permission. Bootstrap viewing admits only read/preview/export, never a write. This deliberately uses the current Axis employee-experience administrator authority without creating roles, granting assignments or replaying installed definitions. The default administrator may perform all explicit stages. A project needing narrower stage roles must supply its separately governed Profile permission definitions and override the individual Framework route contracts; neither properties nor the browser grants those rights. The prepared-route action projection follows those effective contracts and nRouter independently enforces each call.
+
+## Application presentation defaults
+
+`backofficeApplicationInitialization.presentationDefaults` owns common project
+and documentation presentation values. `resolveProfile` selects documentation
+defaults only for `DOCUMENTATION_BUNDLE`, then applies authored presentation and
+activation-policy differences. Defaults describe the setup journey; existing
+owner permission and approval checks continue to enforce execution. Project
+profiles keep identities, selected packs, capabilities and deliberate policy
+differences. Keep omitted reusable values in BackOffice; do not copy them into
+every accelerator. Profile-digest verification must use this same resolver.
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

@@ -12,7 +12,7 @@
 /**
  * @module nImport/test/fixtures/multi-format/records
  * @description JavaScript import fixture used by multi-format import contract tests.
- * @layer test-fixture
+ * @layer test
  * @owner import
  * @override Test fixtures may change sample values while preserving import-parser coverage.
  */

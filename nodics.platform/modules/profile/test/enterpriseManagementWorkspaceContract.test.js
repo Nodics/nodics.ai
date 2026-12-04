@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/enterpriseManagementWorkspaceContract @description Exercises fresh management metadata with real Profile projection and declared catalogue ports; no provider or persisted writes. @owner profile @layer test */
+/**
+ * @module profile/test/enterpriseManagementWorkspaceContract
+ * @description Exercises fresh management metadata with real Profile projection and declared catalogue
+ *   ports; no provider or persisted writes.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fixture = require("./helpers/identityCatalogueFixture");
@@ -147,7 +154,7 @@ test("invitation commands reject an elapsed expiry before storage and admit an e
   f.owner.retrieveEnterpriseForAccess = async () => ({ enterprise: { code: "business-a" }, tenantCode: "business-a" });
   f.owner.findRegisteredAssignment = async () => undefined;
   f.owner.findActiveAssignment = async () => undefined;
-  SERVICE.DefaultEnterpriseAccessAssignmentService = { save: async request => { writes++; return { result: request.model }; } };
+  SERVICE.DefaultEnterpriseAccessAssignmentService = { save: async request => { writes++; return { code: "SUC_SAVE_00000", result: request.model }; } };
   const request = { ...f.request, params: { enterpriseCode: "business-a" }, body: {
     email: "invited@example.test", roleCode: "OPERATOR", idempotencyKey: "expiry-command-example", expiresAt: new Date(Date.now() - 1000).toISOString(),
   } };

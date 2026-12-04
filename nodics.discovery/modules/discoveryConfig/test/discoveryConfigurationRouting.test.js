@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryConfig/test/discoveryConfigurationRouting @description Verifies fixed configuration reads through real DMS locality/publication selection without network. @layer test @owner discoveryConfig */
+/**
+ * @module discoveryConfig/test/discoveryConfigurationRouting
+ * @description Verifies fixed configuration reads through real DMS locality/publication selection without
+ *   network.
+ * @layer test
+ * @owner discoveryConfig
+ * @override Extend the discoveryConfig test fixtures and expectations when this owner contract changes.
+ */
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const resolver=require('../src/service/defaultDiscoveryConfigurationResolverService');
@@ -28,6 +35,7 @@ for(const scenario of ['local','remoteOnly','inactive','otherPublication']) {
   global.SERVICE={DefaultRouterService:{getModuleServerConfig:()=>({getOptions:()=>({remoteOnly:scenario==='remoteOnly'})})},
     DefaultDiscoveryIndexConfigurationService:{get:async request=>{local++;assert.equal(request.authData,actor);return [{code:'index'}];}}};
   SERVICE.DefaultDiscoveryConfigurationReadService=require('../src/service/defaultDiscoveryConfigurationReadService');
+  SERVICE.DefaultDiscoveryConfigurationResolverService=resolver;
   SERVICE.DefaultModuleService={...transport,invokeRemoteModule:async call=>{
     remote++;assert.equal(call.moduleName,'discoveryConfig');assert.equal(call.apiName,'/internal/configuration/index');
     assert.equal(call.methodName,'POST');assert.equal(call.requestBody.authData,undefined);
@@ -47,4 +55,23 @@ test('owner denial never becomes a configured fallback; invalid publication and 
  publication='UNKNOWN';await assert.rejects(resolver.resolveIndexConfiguration({tenant:'tenant'}),/explicit publication/);
  await assert.rejects(resolver.readConfiguration({},'arbitraryService',{}),/Unsupported/);
  assert.equal(calls,1);
+});
+
+test('fallback requires a well-formed empty owner response and fails on an ambiguous CURRENT result', async t => {
+ const prior={CONFIG:global.CONFIG,SERVICE:global.SERVICE};t.after(()=>Object.assign(global,prior));
+ const fallback={code:'fallback'};
+ global.CONFIG={get:()=>({config:{targetAuthority:{publication:'ONLINE'}},runtime:{profiles:{PRODUCT:{indexConfiguration:fallback}}}})};
+ let response;
+ global.SERVICE={DefaultModuleService:{invokeModule:async()=>response}};
+ const request={tenant:'tenant',ownerType:'PRODUCT'};
+ for (const malformed of [undefined,{data:{}},{result:[null]},{count:1,result:[]}]) {
+  response=malformed;
+  await assert.rejects(resolver.resolveIndexConfiguration(request),/Discovery configuration response/);
+ }
+ response={success:false,result:[]};
+ await assert.rejects(resolver.resolveIndexConfiguration(request),/owner rejected/);
+ response={data:{code:'SUC_FIND_00000',count:2,result:[{code:'one'}]}};
+ await assert.rejects(resolver.resolveIndexConfiguration(request),/Ambiguous CURRENT/);
+ response={data:{code:'SUC_FIND_00000',count:0,result:[]}};
+ assert.equal(await resolver.resolveIndexConfiguration(request),fallback);
 });

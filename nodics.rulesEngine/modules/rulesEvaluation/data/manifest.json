@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "rulesEvaluation",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "5056456ca156727ca9fbd975b888a5b70df7715ec1387ca076ad752af3877449",
+      "releaseChecksum": "ee604310ca5abea3c25312a8cd959a4f03be96913d1328b1507056da219b5f73",
       "generatedHashes": {
-        "docs-v001/records/documentation/rulesEvaluationDocumentationNodeData.js": "0ecf5c89cbc718e0a92bf9a8aa57805fd8bdc221ee427e487a50b4be6132dd59",
-        "docs-v001/records/documentation/rulesEvaluationDocumentationPageData.js": "eb21d863511bb7a0fe764c072fb5c5a7db0425078778cb63b1430fa76431917d",
-        "docs-v001/records/documentation/rulesEvaluationDocumentationRouteData.js": "91eab03f489392c24ea265e393d43ce1fca65f357b3e331cac975a0ea596a306",
-        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002ComponentData.js": "4cb157e0bd5b483fbbcad81737d8874261fc5de264630123c378d435e397ce5f",
-        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002PageMetadataData.js": "e365cf8ca369f563b6e050d1b97658b2b7ea16159267b86c26436639dd22b66b",
-        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002SearchMetadataData.js": "5f9e52586528fcddbbaa3da7b6f231d97af940d0a45966087fe22110ca7ee6f8",
-        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002PublicationStateData.js": "038c1f1d9011a835cd6c743a4143c2fb30d7e6a7d615c96f64bc0cb95d4a4e5f",
-        "docs-v001/headers/100_rulesEvaluationDocumentationRelease002ContentPackHeader.js": "725abce4e07cf7e819249a95d8ce177b1bccbe8963e7371794da232eecfe8ab0"
+        "docs-v001/records/documentation/rulesEvaluationDocumentationNodeData.js": "9d73bbbbd924c5594b074cfda3b75b12b7e52c595397b562f08a209555b16147",
+        "docs-v001/records/documentation/rulesEvaluationDocumentationPageData.js": "460f388dca5747a976ceba52b623f8f4e2b73add44756df04572ccabe9f2a12e",
+        "docs-v001/records/documentation/rulesEvaluationDocumentationRouteData.js": "85616a6aec463ce40cfc19f69f383bf8a3d8fe87d13c3fbe67a786120a0a9574",
+        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002ComponentData.js": "6c3b3861b04a3de0abdd144b9054717f1e2a8d9422e4d78339d91e563c3e7817",
+        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002PageMetadataData.js": "9288a3be95f130a09f8daf6d9db73372d70206d7fba64dead2b9e034be974698",
+        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002SearchMetadataData.js": "1da26fc55c7184b770d39fa6d1ca95c505f707338429bff53df244c76815395a",
+        "docs-v001/records/documentation/rulesEvaluationDocumentationRelease002PublicationStateData.js": "cef3a4fa5ba9c5ffdef9e51c2c2bcb6d0c63b9426e6ad607c15ec72527a1d2ad",
+        "docs-v001/headers/100_rulesEvaluationDocumentationRelease002ContentPackHeader.js": "08a845908d07e41580ad04ca7fe4b0af5ee1543409c03e4f73bcb104353ab19a"
       },
       "includes": [
         {

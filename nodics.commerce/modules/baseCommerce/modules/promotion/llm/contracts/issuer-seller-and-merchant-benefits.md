@@ -15,11 +15,12 @@ timeouts and rate-limit errors never authorize takeover of a RUNNING receipt.
 For a FAILED attempt, reconcile exact version/checksum and original retained units,
 then explicitly retry through nImport without forceCurrent or replenishment.
 
-Issuer and seller activity is read through Profile's bounded service-only
-`/references/read` with one exact enterprise code. Require the returned code and
-`active: true`, under the original signed runtime's reference permission. Generic
-Enterprise CRUD and manufactured service groups are not this integration.
-Human consent authority and fresh Profile scope checks remain independent.
+Delegated issuance reads the exact issuer and seller together on each fresh
+authorization check using Promotion's bounded `activeEnterprises` member and
+Profile's service-only `/references/read` operation. Honor the configured
+maximum codes per request. Require one active result for every requested code
+under the original runtime's reference permission. Keep the original signed
+human scope and live consent checks on each round.
 
 This authorized maintainer implementation extends Promotion, not a customer
 registry. Studied owners include the root and Commerce contracts, generated
@@ -29,10 +30,10 @@ already retain issuer/vendor references, but references alone did not admit sell
 distribution. The new owner keeps consent on the existing campaign; it does not
 change enterprise identity, parent administration or product ownership.
 
-Source is authored, not installed or behaviorally qualified. The independent
-`promotion.sellerAuthorization` and `promotion.merchantBenefits` defaults remain
-disabled/unqualified. Their source methods use mergeable exports and `this` helper
-resolution. Installed schema adoption, campaign identity uniqueness, real CAS,
+Seller consent reuses the explicit seller-management admission on the Operational
+owner. The Framework owns the consent bound and verifies installed seller
+readiness. The independent `promotion.merchantBenefits` defaults remain
+disabled and unqualified. Installed schema adoption, campaign identity uniqueness, real CAS,
 private interceptor request identity and cross-runtime Profile admission remain
 mandatory shared acceptance gates. No business identities or approved grants are
 created by this source change.
@@ -47,12 +48,11 @@ of these contracts treats isolated source tests as native qualification.
 
 ## Independent LOCAL Prerequisite Selection
 
-`qualified` is an operator assertion about the selected owner's prerequisites,
-not a certificate that purchase, redemption or refund has completed. Do not use
-fixture success, display names or successful source compilation as installed
-evidence. Conversely, requiring a completed priced journey before selecting
-seller consent creates a circular dependency that this contract does not impose.
-Seller consent has no Pricing or monetary-benefit dependency.
+The exact signed campaign command, current Profile authority and installed
+Distribution checks qualify the consent operation. Seller consent has no Pricing
+or monetary-benefit dependency. An earlier deployment can continue to supply
+explicit legacy seller overrides. A disabled override or an explicit refusal of
+qualification still refuses the guarded operation.
 
 The supported native sequence uses the existing bootstrapped topology and
 original signed human actors, not a second bootstrap or a diagnostic/eval API:
@@ -71,15 +71,15 @@ original signed human actors, not a second bootstrap or a diagnostic/eval API:
    policy/fingerprint, signed management authority, installed model/hooks/index
    and absence of conflicting history without seller qualification or writes.
    It is budget readiness only, not secure issuance or consent readiness.
-3. After reviewing those independent prerequisites, explicitly select
-   `promotion.sellerAuthorization.enabled: true` and `qualified: true`, preserving
-   the inherited seller bound. Enable the existing
-   `apiExposure.categories.commerceSellerAuthorizationManagement.enabled` category.
-   This selection belongs only in the reviewed LOCAL configuration, never an
-   import pack, test fixture, source default or automatic employee assignment.
+3. Verify the reviewed Operational owner admits the
+   `commerceSellerAuthorizationManagement` receiver. Standard Operational
+   Commerce selects it through composition. Explicit receiver denials, the
+   inherited seller bound and installed readiness checks still apply.
+   Campaign and employee rights require their own approvals.
 4. Inspect the campaign through the existing signed seller-authorization GET,
    then submit the reviewed GRANT with its exact current revision. GET checks
-   current issuer authority but is **not** an installed-readiness certificate.
+   current issuer authority. When the legacy qualification assertion is omitted,
+   it also runs the same installed readiness checks.
    POST, including exact replay and REVOKE, runs the actual Distribution
    `assertInstalled` before consent CAS. It checks real Promotion/coupon schemas,
    hooks, indexes, privacy and atomic persistence; missing prerequisites refuse.
@@ -90,23 +90,20 @@ original signed human actors, not a second bootstrap or a diagnostic/eval API:
    receipts and then execute real purchase/redemption/refund to establish journey
    evidence; neither flag selection nor issuance proves that journey.
 
-There is no flag-free public aggregate consent-readiness endpoint:
-`DefaultPromotionDistributionAdmissionService.assertInstalled` first requires the
-selected seller policy. The secure owner's `persistence` checks themselves do not
-depend on that flag, but are internal operations in the existing bootstrap, not
-an external harness entrypoint. Do not bypass the policy guard or introduce a
-readiness API merely to produce a pre-selection success. Independent native
-evidence plus explicit operator selection followed by the normal guarded POST is
-the supported path; report any refusal as a concrete unmet prerequisite.
+The signed seller-authorization operation calls
+`DefaultPromotionDistributionAdmissionService.assertInstalled` with the tenant's
+effective seller policy. The secure owner checks installed persistence inside
+the existing bootstrap. Use the guarded GET and POST for the reviewed issuer
+and seller. Neither operation requires an extra Kickoff readiness selector.
 
 For the separately human-approved `kickoffLocal` ITEM simulation, keep the
 existing exact Fulfillment simulator/environment selection. In addition to
-seller consent, select `promotion.purchasedRights.{enabled,qualified}: true`
-before purchasing retained coupon rights and
-`digitalCore.merchantRedemption.enabled: true` with
-`storeScope.{enabled,qualified}: true` before outlet redemption. Store scope
-qualification requires the actual active outlet records, original staff session,
-fresh Profile direct STORE ALLOW/DENY checks and protected Store read admission.
+seller consent, verify the installed Promotion owner and original campaign terms
+before purchasing retained coupon rights. Use the adopted Digital merchant
+redemption decision for the exact Enterprise with its Store requirement.
+Digital checks that decision on each request and honors an explicit deployment
+veto. Store checks the prepared private model for outlet qualification. The actual active outlet records, original staff session,
+fresh Profile direct STORE ALLOW/DENY checks and protected Store read still apply.
 Retain `promotion.merchantBenefits.enabled: true`,
 `itemEvidenceMode: "SIMULATION"` and
 `itemEvidenceService: "DefaultFulfillmentItemSimulationService"`; its actual
@@ -130,9 +127,11 @@ runtime hosting the Promotion priced adapter calls Pricing with body
 enterprise header, token or group rewrite is permitted. The actual caller's
 deployment grant must contain `commerce.pricing.merchant.evidence` and admit both
 pricing/promotion modules. For a different signed namespace, Pricing independently
-requires the exact disabled-by-default `merchantEvidence.businessCallers` grant:
-tenant, principal/business enterprise, service ID and all five signed deployment
-coordinates, with selected environment and COMMERCE role checks. Same-enterprise
+requires the exact governed `pricing / merchantEvidence` receiver approval
+for the tenant, principal and business Enterprises, service ID and five signed
+deployment coordinates on the operational Pricing owner. A revoked decision
+denies the call. Only an explicitly qualified legacy deployment can read its
+compatibility list after confirmed absence. Same-enterprise
 requests keep the existing strict path. This is neither customer admission nor a
 generic authority bridge. See [Pricing membership and handoff](../../../pricing/llm/contracts/native-merchant-priced-evidence-v1.md).
 Keep `commerceMerchantPricing` exposure and `pricing.merchantEvidence.qualified`
@@ -149,9 +148,9 @@ passed. The sidecar's isolated provider tests authorize no qualification change.
 
 | Selection | Independent native evidence / normal owner guard |
 | --- | --- |
-| `sellerAuthorization.{enabled,qualified}: true` and seller-management exposure | Original signed issuer and fresh Profile scopes/active references; reviewed private-capture attestation. Budget-only preflight is independent evidence, not consent proof. Actual consent POST must pass Distribution `assertInstalled` before CAS or replay. |
-| `purchasedRights.{enabled,qualified}: true` for the approved ITEM test | Retained approved rights and the existing purchase owner; installed private coupon lifecycle/CAS and secure issuance remain required. No claim of completed purchase is made by selecting the policy. |
-| `merchantRedemption.enabled: true`, `storeScope.{enabled,qualified}: true` | Original staff session; active exact issuer outlet; fresh direct Profile STORE scopes and DENY precedence; Store's protected merchant read and normal Digital workspace/validation. No broad Store schema grant. |
+| Explicit seller-management exposure on Operational Promotion | Original signed issuer, fresh Profile scopes and active references, plus the private-capture attestation. Actual consent POST must pass Distribution `assertInstalled` before CAS or replay. An approved Store rollout separately selects receipt-bound publication reads. |
+| V1 rights for the approved ITEM test | The original active campaign supplies its terms. First capture requires installed private coupon lifecycle/CAS, the retained-rights guards and secure issuance storage qualification. Replay verifies the original owned coupon. |
+| Adopted Digital merchant redemption decision for the exact Enterprise with `STORE_REQUIRED` | Original staff session; active exact issuer outlet; fresh direct Profile STORE scopes and DENY precedence; Store's protected merchant read and normal Digital workspace/validation. No broad Store schema grant. |
 | `merchantBenefits.enabled: true`, `itemEvidenceMode: "SIMULATION"`, existing simulator owner | Actual Fulfillment `assertSelected` must admit the exact selected environment; exact retained ITEM rights and original outlet binding. Leave `merchantBenefits.qualified: false`; label outputs simulated/unverified. |
 | Monetary benefit/priced-source/provider qualification | Separate native owner-priced evidence and transport/provider acceptance. Consent, budget preflight, ITEM simulation and source tests do not prove these prerequisites. Keep unqualified until those are evidenced. |
 
@@ -406,6 +405,15 @@ Discovery is bounded by the existing publication dependency ceiling and fails on
 oversized, failed or ambiguous generated results. No new enablement flag or
 distribution registry is introduced.
 
+For public Product availability only, the bounded Distribution dispatcher maps
+SellerAuthorization's proven original grant expiry to zero eligible supply.
+Exact receipt, original grant identity, installed protections and Product
+visibility still apply. Grant expiry confers no retained issuer policy, budget,
+coupon-unit, issuer membership or purchase authority. The public response uses
+the existing unavailable summary. A revoked, replaced, malformed or missing
+grant still refuses, as does generic seller unavailability. Cart, checkout and
+issuer stock operations retain the original consent requirement.
+
 `readBudget` is a read snapshot, **not mutation authority**. Parent consumption,
 ledger and reversal must explicitly preserve the issuer budget owner and original
 receipt while keeping customer/redemption identity seller-scoped. Do not feed an
@@ -607,8 +615,8 @@ does not produce a free-item or discount success.
 `Operation.consumeActivatedBudget` and selected `releaseBudget`. It reuses the
 existing `promotionBudgetLedger`, live Promotion counter and
 `DefaultDatabaseTransactionService`; it introduces no journal, route, grant,
-configuration flag or delegated authority. The runtime must explicitly be
-`COMMERCE` (string or `{code}`), the Store must select activated delivery, and
+configuration flag or delegated authority. The executing runtime must include
+Promotion in its OPERATIONAL publication context. The Store must select activated delivery, and
 the original authenticated tenant and every enterprise alias must agree.
 General delegated issuer-budget mutation remains refused by these ordinary
 entry points. The separate [coupon-bound private receiver](coupon-bound-issuer-budget.md)

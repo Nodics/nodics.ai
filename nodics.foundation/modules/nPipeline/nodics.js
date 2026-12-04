@@ -13,7 +13,7 @@
  * @module nPipeline/module/nodics
  * @description nPipeline module lifecycle entrypoint used by the Nodics module loader.
  * @layer module
- * @owner nPipeline
+ * @owner pipeline
  * @override Project modules may contribute pipeline lifecycle behavior in later-loaded modules without changing this entrypoint.
  */
 module.exports = {

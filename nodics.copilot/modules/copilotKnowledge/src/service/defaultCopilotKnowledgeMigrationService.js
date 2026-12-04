@@ -11,6 +11,7 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+const settings = require("./defaultCopilotKnowledgeSettingsService");
 /** @module copilotKnowledge/service/DefaultCopilotKnowledgeMigrationService
  * @description Authorizes reviewed retirement of dedicated legacy indexes only after policy-current replacement generations have been physically verified.
  * @layer service @owner copilotKnowledge
@@ -22,9 +23,8 @@ module.exports = {
     throw new CLASSES.NodicsError("ERR_CPK_00025");
   },
   /** Selects a server-owned migration plan with current permissions for every replacement source. @param {Object} request Employee request. @param {boolean|string} write False for inspection, true for retirement, or ERASE for independent erasure admission. @returns {Object} Authorized declaration. */
-  authorize: function (request, write = false) {
+  authorize: function (request, write = false, configuration = SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration()) {
     const runtime = SERVICE.DefaultCopilotKnowledgeRuntimeService;
-    const configuration = runtime.configuration();
     const policy = configuration.knowledge?.legacyMigration;
     const context = runtime.securityContext(request, configuration);
     const code = request.migrationCode;
@@ -74,6 +74,7 @@ module.exports = {
       SERVICE.DefaultCopilotKnowledgeCleanupService.authorize(
         { ...request, sourceCode, securityContext: context },
         "copilot.knowledge.migration.read",
+        configuration,
       ),
     );
     if (
@@ -106,15 +107,15 @@ module.exports = {
     };
   },
   /** Exposes only plans fully visible to the current actor, with backend-owned copy. @param {Object} request Employee request. @returns {Object|null} Inert inventory. */
-  inventory: function (request) {
+  inventory: function (request, configuration = SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration()) {
     const policy =
-      SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration().knowledge
+      configuration.knowledge
         ?.legacyMigration;
     const entries = Object.keys(policy?.plans || {});
     if (!entries.length || entries.length > 20) return null;
     const plans = entries.flatMap((code) => {
       try {
-        const selected = this.authorize({ ...request, migrationCode: code });
+        const selected = this.authorize({ ...request, migrationCode: code }, false, configuration);
         return [
           {
             code,
@@ -143,7 +144,14 @@ module.exports = {
         return [];
       }
     });
-    return plans.length ? { plans, presentation: policy.presentation } : null;
+    return plans.length ? { plans, presentation: settings.current().presentation("migrationPresentation", policy.presentation) } : null;
+  },
+  /** Resolves the same approved source policy for every physical maintenance command. */
+  currentAuthorization: async function (request, write) {
+    const base = SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration();
+    const configuration = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+      ?.migratedConfiguration(request, base) ?? base);
+    return this.authorize(request, write, configuration);
   },
   /** Builds only bounded source scope and the transient original credential; never serializes callbacks.
    * @param {Object} request Authenticated employee request.
@@ -151,12 +159,16 @@ module.exports = {
    * @returns {Object} Source-qualified declaration.
    * @throws {Error} Invalid source access or missing signed credential.
    */
-  declaration: function(request, write) {
-    const selected=this.authorize(request,write);
+  declaration: async function(request, write) {
+    const logger = SERVICE.DefaultLoggerService;
+    logger.assertSensitiveRequest(request);
+    const selected = await this.currentAuthorization(request, write);
     if(typeof request.authToken!=='string'||!request.authToken)this.fail();
-    return {tenant:request.tenant,enterpriseCode:selected.context.enterprise,principalCode:selected.context.actor,
+    const declaration = {tenant:request.tenant,enterpriseCode:selected.context.enterprise,principalCode:selected.context.actor,
       authData:request.authData,planCode:request.migrationCode,ownerType:'COPILOT_KNOWLEDGE',legacyIndexName:selected.plan.legacyIndexName,
       sourceCredential:request.authToken,sourceFingerprint:selected.fingerprint};
+    logger.inheritRequestPrivacy(declaration, request);
+    return declaration;
   },
   /** Rebuilds fresh source/replacement evidence on its actual owner from a transient signed employee credential.
    * @param {Object} request Fixed internal evidence request.
@@ -164,6 +176,7 @@ module.exports = {
    * @throws {Error} Revoked token, changed policy, mismatched identity or incomplete replacements.
    */
   validateRetirementAuthority: async function(request) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     if(!SERVICE.DefaultModuleService.isLocalModuleActive('copilotKnowledge'))this.fail();
     const modes={preview:true,execute:true,inspect:false,previewErasure:'ERASE',erase:'ERASE',inspectErasure:false};
     if(!Object.hasOwn(modes,request.operation)||typeof request.sourceCredential!=='string')this.fail();
@@ -174,7 +187,7 @@ module.exports = {
     const domainRequest={tenant:request.tenant,authData,migrationCode:request.planCode};
     const configuration=SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration();
     domainRequest.securityContext=SERVICE.DefaultCopilotOrchestrationService.securityContext(domainRequest,configuration);
-    const selected=this.authorize(domainRequest,modes[request.operation]);
+    const selected=await this.currentAuthorization(domainRequest,modes[request.operation]);
     if(selected.fingerprint!==request.sourceFingerprint||selected.context.enterprise!==request.enterpriseCode||
       selected.plan.legacyIndexName!==request.legacyIndexName||request.ownerType!=='COPILOT_KNOWLEDGE')this.fail();
     const result={fingerprint:selected.fingerprint,principalCode:selected.context.actor,enterpriseCode:selected.context.enterprise,
@@ -191,11 +204,11 @@ module.exports = {
    * @throws {Error} Source drift, model drift or unconfirmed physical count.
    */
   replacementEvidence: async function(request,write,selected,legacy) {
-    const assertCurrent=()=>{if(this.authorize(request,write).fingerprint!==selected.fingerprint)this.fail();};
+    const assertCurrent=async()=>{if((await this.currentAuthorization(request,write)).fingerprint!==selected.fingerprint)this.fail();};
         const owner = SERVICE.DefaultDiscoveryGenerationPublicationService;
         const evidence = [];
         for (const selection of selected.selections) {
-          assertCurrent();
+          await assertCurrent();
           const model =
             await SERVICE.DefaultDiscoveryDocumentProjectionService.doDescribeIndex({
               ...selection.scope,
@@ -244,9 +257,10 @@ module.exports = {
   /** Reviews replacement readiness without touching legacy writes. @param {Object} request Employee request. @returns {Promise<Object>} Review. */
   preview: async function (request) {
     try {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       if (Object.keys(request.body || {}).length) this.fail();
       return await SERVICE.DefaultDiscoveryIndexRetirementService.preview(
-        this.declaration(request, true),
+        await this.declaration(request, true),
       );
     } catch {
       this.fail();
@@ -255,6 +269,7 @@ module.exports = {
   /** Executes one explicit, exact review through the canonical Discovery owner. @param {Object} request Employee confirmation. @returns {Promise<Object>} Original result. */
   execute: async function (request) {
     try {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       const body = request.body || {};
       if (
         Object.keys(body).length !== 2 ||
@@ -263,7 +278,7 @@ module.exports = {
       )
         this.fail();
       return await SERVICE.DefaultDiscoveryIndexRetirementService.execute(
-        this.declaration(request, true),
+        await this.declaration(request, true),
         body.reviewDigest,
       );
     } catch {
@@ -273,10 +288,11 @@ module.exports = {
   /** Reads original evidence with mutation disabled; missing evidence never enables retry. @param {Object} request Employee request. @returns {Promise<Object>} Original status. */
   inspect: async function (request) {
     try {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       if (Object.keys(request.body || {}).length) this.fail();
-      const declaration = this.declaration(request, false);
+      const declaration = await this.declaration(request, false);
       const owner = SERVICE.DefaultDiscoveryIndexRetirementService;
-      return owner.inspect(declaration);
+      return await owner.inspect(declaration);
     } catch {
       this.fail();
     }
@@ -284,9 +300,10 @@ module.exports = {
   /** Reviews separately authorized physical erasure; accepts no caller topology or credential evidence. @param {Object} request Employee request. @returns {Promise<Object>} Erasure review. */
   previewErasure: async function (request) {
     try {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       if (Object.keys(request.body || {}).length) this.fail();
       return await SERVICE.DefaultDiscoveryIndexRetirementService.previewErasure(
-        this.declaration(request, "ERASE"),
+        await this.declaration(request, "ERASE"),
       );
     } catch {
       this.fail();
@@ -295,6 +312,7 @@ module.exports = {
   /** Deletes only the exact independently reviewed original legacy index once. @param {Object} request Explicit employee confirmation. @returns {Promise<Object>} Original erasure result. */
   erase: async function (request) {
     try {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       const body = request.body || {};
       if (
         Object.keys(body).length !== 2 ||
@@ -303,7 +321,7 @@ module.exports = {
       )
         this.fail();
       return await SERVICE.DefaultDiscoveryIndexRetirementService.erase(
-        this.declaration(request, "ERASE"),
+        await this.declaration(request, "ERASE"),
         body.reviewDigest,
       );
     } catch {
@@ -313,10 +331,11 @@ module.exports = {
   /** Inspects original erasure with command gates disabled; absent bytes alone do not prove an acknowledged command. @param {Object} request Employee request. @returns {Promise<Object>} Original status. */
   inspectErasure: async function (request) {
     try {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
       if (Object.keys(request.body || {}).length) this.fail();
-      const declaration = this.declaration(request, false);
+      const declaration = await this.declaration(request, false);
       const owner = SERVICE.DefaultDiscoveryIndexRetirementService;
-      return owner.inspectErasure(declaration);
+      return await owner.inspectErasure(declaration);
     } catch {
       this.fail();
     }

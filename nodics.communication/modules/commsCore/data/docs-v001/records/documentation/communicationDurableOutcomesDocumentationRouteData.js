@@ -12,6 +12,7 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 /**
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
  * @module commsCore/data/docs-v001/records/documentation/communicationDurableOutcomesDocumentationRouteData
  * @description Owns canonical communicationDurableOutcomesDocumentationRouteData successor records; installation and publication remain governed.
  * @layer data

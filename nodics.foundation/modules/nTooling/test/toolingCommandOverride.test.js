@@ -122,6 +122,35 @@ try {
     assert.strictEqual(projectRegistry['quality:docs'].sourceModule, 'projectTooling');
     assert.strictEqual(projectRegistry['quality:docs'].handler, 'src/projectQuality.js');
     assert.strictEqual(projectRegistry['quality:docs'].xNodics.overrideTrace.length, 2);
+    const ownedFile = path.join(projectModule, 'nodics.js');
+    const link = path.join(projectModule, 'src', 'owned-link.js');
+    fs.symlinkSync(ownedFile, link);
+    assert.strictEqual(toolingCommandService.resolveOwnedExecutable(projectModule, link), fs.realpathSync(ownedFile));
+    const otherMetadata = path.join(projectHome, 'ownership-marker.json');
+    fs.writeFileSync(otherMetadata, '{}');
+    const otherLink = path.join(projectModule, 'src', 'outside-link.json');
+    fs.symlinkSync(otherMetadata, otherLink);
+    assert.throws(() => toolingCommandService.resolveOwnedExecutable(projectModule, otherLink), /owning module/);
+    const probe = {};
+    const owner = { name: 'ownerTooling', path: projectModule, index: '1' };
+    const extension = { name: 'extensionTooling', path: projectHome, index: '2' };
+    toolingCommandService.mergeCommand(probe, 'probe', {
+        handler: 'src/probe-handler.js', script: 'src/probe-script.js'
+    }, owner);
+    toolingCommandService.mergeCommand(probe, 'probe', { description: 'Extended description' }, extension);
+    assert.strictEqual(toolingCommandService.resolveHandlerPath('probe', probe.probe),
+        path.join(projectModule, 'src/probe-handler.js'));
+    assert.strictEqual(probe.probe.xNodics.executableOwners.script, projectModule);
+    toolingCommandService.mergeCommand(probe, 'probe', { script: 'extension-script.js' }, extension);
+    assert.strictEqual(toolingCommandService.resolveHandlerPath('probe', probe.probe),
+        path.join(projectModule, 'src/probe-handler.js'));
+    assert.strictEqual(probe.probe.xNodics.executableOwners.script, projectHome);
+
+    const metadataOwner = {path: projectModule, packageJson: {nodics: {entrypoints: {properties: otherMetadata}}}};
+    assert.throws(() => toolingCommandService.getContributionPath(metadataOwner), /owning module/);
+    const foreignService = path.join(projectModule, 'src/service/mcp/foreignTestService.js');
+    fs.symlinkSync(otherMetadata, foreignService);
+    assert.throws(() => toolingCommandService.loadMergedService(projectHome, 'foreignTestService'), /owning module/);
     const mergedMutationService = toolingCommandService.loadMergedService(projectHome, 'defaultMcpMutationGuardService');
     assert.strictEqual(mergedMutationService.createPlan().contract, 'customer mutation plan',
         'Project modules must override only createPlan through standard src/service merge');

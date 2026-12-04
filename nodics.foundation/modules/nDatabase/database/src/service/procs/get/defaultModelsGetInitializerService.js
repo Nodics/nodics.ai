@@ -18,7 +18,7 @@ const _ = require('lodash');
  * applies schema interceptors/validators, executes database reads, populates
  * nested/virtual properties, and maintains item cache.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override individual pipeline steps by layering a
  * service with the same name, preserving the request/response/process contract.
  *
@@ -246,19 +246,19 @@ module.exports = {
     },
     /** Looks up only ordinary shared-cache records after the exact schema query guard; protected owner reads never share item cache state. @param {Object} request Prepared get. @param {Object} response Pipeline wrapper. @param {Object} process Controller. @returns {undefined} */
     lookupGuardedCache: function (request, response, process) {
-        let cacheConfig = CONFIG.get('cache') || {};
+        const cacheConfig = CONFIG.get('cache', request.tenant);
         if (
             request.schemaModel.rawSchema.readProtection !== undefined ||
             (request.options && request.options.skipItemCache)
         ) {
             process.nextSuccess(request, response);
         } else if (
-            cacheConfig.enabled !== false &&
+            cacheConfig && cacheConfig.enabled !== false &&
+            typeof SERVICE.DefaultCachePolicyService?.isItemCacheable === 'function' &&
             request.schemaModel.cache &&
             request.schemaModel.cache.enabled
         ) {
             request.cacheKeyHash =
-                request.cacheKeyHash ||
                 SERVICE.DefaultCacheConfigurationService.createItemKey(request);
             this.LOG.debug(
                 'Model cache lookup for key: ' + request.cacheKeyHash,
@@ -272,6 +272,9 @@ module.exports = {
                 key: request.cacheKeyHash,
             })
                 .then((value) => {
+                    if (!SERVICE.DefaultCachePolicyService?.isItemCacheable?.(request, value)?.cacheable) {
+                        return process.nextSuccess(request, response);
+                    }
                     this.LOG.debug('Fulfilled from model cache');
                     let cachedResponse = _.cloneDeep(value);
                     cachedResponse.cache = 'item hit';
@@ -613,22 +616,11 @@ module.exports = {
             process.nextSuccess(request, response);
             return;
         }
-        let cacheDecision =
-            SERVICE.DefaultCachePolicyService &&
-            typeof SERVICE.DefaultCachePolicyService.isItemCacheable ===
-                'function'
-                ? SERVICE.DefaultCachePolicyService.isItemCacheable(
-                      request,
-                      response.success,
-                  )
-                : {
-                      cacheable: UTILS.isItemCashable(
-                          response.success.result,
-                          request.schemaModel,
-                      ),
-                      reason: 'legacyPolicy',
-                      reasonCode: 'RSN_CACHE_00010',
-                  };
+        const cache = CONFIG.get('cache', request.tenant);
+        const policy = SERVICE.DefaultCachePolicyService;
+        if (!cache || cache.enabled === false || !request.schemaModel.cache?.enabled || !request.cacheKeyHash ||
+            typeof policy?.isItemCacheable !== 'function') return process.nextSuccess(request, response);
+        const cacheDecision = policy.isItemCacheable(request, response.success);
         request.cachePolicyDecision = cacheDecision;
         if (cacheDecision.cacheable) {
             SERVICE.DefaultCacheService.put({
@@ -649,10 +641,7 @@ module.exports = {
                 });
         } else if (
             cacheDecision.reason &&
-            cacheDecision.reason !== 'legacyPolicy' &&
-            (!CONFIG.get('cache') ||
-                !CONFIG.get('cache').cacheability ||
-                CONFIG.get('cache').cacheability.logSkippedReason !== false)
+            (SERVICE.DefaultCachePolicyService?.getPolicyOptions?.(request.tenant)?.logSkippedReason !== false)
         ) {
             this.LOG.debug(
                 'Skipping item cache write: ' +

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module system/test/systemRouteContract
+ * @description Checks System route dispatch, readiness and liveness metadata, OpenAPI admission and governed operations.
+ * @layer test
+ * @owner system
+ * @override Use the router contract helper to verify additional System contributions and their exposure and permissions.
+ */
+
 const assert = require('assert');
 const { assertRouteContracts } = require('../../nRouter/test/routerContractTestUtils');
 const routerConfig = require('../src/router/routers');
@@ -45,13 +53,11 @@ const expectedRoutes = [
     { key: '/contract/openapi', method: 'GET', controller: 'DefaultApiContractController', operation: 'getOpenApiContract', secured: false, permission: 'system.contract.openapi.view' },
     { key: '/contract/swagger', method: 'GET', controller: 'DefaultApiContractController', operation: 'getSwaggerUi', secured: false, permission: 'system.contract.swagger.view' },
     { key: '/contract/swagger/asset/:assetName', method: 'GET', controller: 'DefaultApiContractController', operation: 'getSwaggerAsset', secured: false, permission: 'system.contract.swagger.view' },
-    { key: '/schema/indexes/all', method: 'POST', controller: 'DefaultSchemaIndexController', operation: 'updateModulesIndexes', secured: true, permission: 'system.schema.index.rebuild' },
-    { key: '/test/runUTest', method: 'POST', controller: 'TestExecutionController', operation: 'runUTest', secured: true, permission: 'system.test.unit.run' },
-    { key: '/test/runNTest', method: 'POST', controller: 'TestExecutionController', operation: 'runNTest', secured: true, permission: 'system.test.nodics.run' }
+    { key: '/schema/indexes/all', method: 'POST', controller: 'DefaultSchemaIndexController', operation: 'updateModulesIndexes', secured: true, permission: 'system.schema.index.rebuild' }
 ];
 
 const routes = assertRouteContracts(routerConfig, expectedRoutes);
-['/file/data', '/file/download', '/export', '/import/init', '/import/core', '/import/sample', '/import/local', '/import/media'].forEach((key) => {
+['/file/data', '/file/download', '/export', '/import/init', '/import/core', '/import/sample', '/import/local', '/import/media', '/test/runUTest', '/test/runNTest'].forEach((key) => {
     assert.strictEqual(routes.some(route => route.key === key), false, key + ' must not be exposed by nSystem');
 });
 const livenessRoute = routes.find(route => route.key === '/health/live' && route.method === 'GET');

@@ -8,7 +8,7 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module engagementCore/src/utils/enums @description Defines loader-compatible provider-neutral Engagement enum contributions. @layer utility @owner engagementCore @override Later modules may add supported values without redefining meanings. */
+/** @module engagementCore/src/utils/enums @description Defines loader-compatible provider-neutral Engagement enum contributions. @layer config @owner engagementCore @override Later modules may add supported values without redefining meanings. */
 module.exports = {
     EngagementProcessingStatus: { definition: ['RECEIVED', 'VALIDATING', 'ACCEPTED', 'TRIAGED', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_CUSTOMER', 'WAITING_INTERNAL', 'ON_HOLD', 'ACTIONED', 'RESOLVED', 'CLOSED', 'REJECTED', 'SPAM', 'DUPLICATE', 'ARCHIVED'] },
     EngagementConsentStatus: { definition: ['NOT_REQUIRED', 'PENDING', 'GRANTED', 'DENIED', 'WITHDRAWN', 'EXPIRED'] },

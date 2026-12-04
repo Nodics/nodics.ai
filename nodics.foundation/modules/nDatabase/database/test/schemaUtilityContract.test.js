@@ -12,7 +12,8 @@
  * @module database/test/schemaUtilityContract
  * @description Verifies shared metadata and generated utility behavior without a Workbench dependency.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
  */
 'use strict';
 const assert = require('node:assert/strict');
@@ -66,7 +67,7 @@ beforeEach(() => {
         DefaultSchemaAuthoringPolicyService: authoring,
         DefaultSchemaAccessHandlerService: { getAccessPoint: auth => auth.access },
         DefaultItemService: {
-            get: async input => { reads.push(input); return { count: 1, result: [{ code: 'one', name: 'One' }] }; },
+            get: async input => { reads.push(input); return { code: 'SUC_FIND_00000', count: 1, result: [{ code: 'one', name: 'One' }] }; },
             save: async () => { writes++; return { code: 'unexpected' }; },
             update: async () => { writes++; return { code: 'unexpected' }; },
             remove: async () => { writes++; return { code: 'unexpected' }; },
@@ -239,6 +240,17 @@ test('denied, excluded and inactive schemas remain unavailable through either in
     assert.equal(reads.length + impacts.length + writes, 0);
 });
 
+test('safe search accepts a direct generated page with consistent totals and rejects contradictory read evidence', async () => {
+    const page = { code: 'SUC_FIND_00000', result: [{ code: 'one' }], count: 3 };
+    SERVICE.DefaultItemService.get = async () => ({ ...page, total: 3, totalCount: 3 });
+    assert.equal((await safeQuery.searchGenerated(request)).data.totalCount, 3);
+    for (const override of [{ code: undefined }, { code: 'SUC_SAVE_00000' }, { failed: true },
+        { acknowledged: false }, { data: page }, { total: 4 }, { totalCount: 0 }]) {
+        SERVICE.DefaultItemService.get = async () => ({ ...page, ...override });
+        await assert.rejects(safeQuery.searchGenerated(request), { code: 'ERR_DBS_00004' });
+    }
+});
+
 test('API aliases resolve the same active owner and reject an inactive route host', async () => {
     const aliased = { ...request, moduleName: 'api' };
     const descriptor = await utility.capabilitiesGenerated(aliased);
@@ -308,7 +320,7 @@ test('existing generated controller/facade/service templates reach the shared ow
         assert.equal(pipeline, 'modelsGetInitializerPipeline');
         assert.strictEqual(input.schemaModel, model);
         reads.push(input);
-        return { count: 1, result: [{ code: 'one' }] };
+        return { code: 'SUC_FIND_00000', count: 1, result: [{ code: 'one' }] };
     } };
     global.FACADE = { DefaultItemFacade: facade, DefaultSchemaUtilityFacade: discoveryFacade };
     const http = body => ({ tenant: request.tenant, authData: request.authData, moduleName: 'catalog',
@@ -431,6 +443,23 @@ test('canonical discovery hides inaccessible schemas and handles missing detail 
     await assert.rejects(discoveryController.get(input), { code: 'ERR_DBS_00004' });
     input.moduleName = 'missing';
     await assert.rejects(discoveryController.list(input), { code: 'ERR_DBS_00004' });
+});
+
+test('generated discovery and bulk execution use the admitted tenant controls', async () => {
+    const get = CONFIG.get.bind(CONFIG);
+    const policy = get('schemaApi');
+    let selected = { ...policy, maximumBulkItems: 1 };
+    CONFIG.get = (key, tenant) => key === 'schemaApi' && tenant === request.tenant ? selected : get(key);
+    schema.backoffice.concurrency = { enabled: false };
+    const descriptor = (await utility.capabilitiesGenerated(request)).data;
+    assert.equal(descriptor.bulkCapabilities.maximumItems, 1);
+    assert.throws(() => utility.bulkGenerated({ ...request, utilityBody: {
+        operation: 'DELETE', identities: [{code: 'first'}, {code: 'second'}]
+    }}), {code: 'ERR_DBS_00003'});
+    selected = { ...selected, discoverModelsByDefault: false };
+    delete schema.backoffice.enabled;
+    assert.deepEqual((await utility.listSchemas(request)).data.schemas, []);
+    await assert.rejects(utility.capabilitiesGenerated(request), {code: 'ERR_DBS_00004'});
 });
 
 test('canonical discovery and generated capabilities share effective operation overrides', async () => {

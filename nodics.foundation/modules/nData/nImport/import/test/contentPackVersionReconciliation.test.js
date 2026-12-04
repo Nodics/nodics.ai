@@ -9,7 +9,16 @@
 
  */
 
+/**
+ * @module import/test/contentPackVersionReconciliation.test
+ * @description Verifies first-install revisions and reconciles stored versions only for the matching governed release.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
+global.UTILS = require('../../../../nDatabase/database/src/utils/utils');
+global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
 const service = require('../src/service/process/model/defaultModelImportProcessService');
 
 function request(overrides) {
@@ -41,6 +50,7 @@ async function validatesGovernedReleasePinsStoredRevisionForProviderReconciliati
         get: function (input) {
             observed = input;
             return Promise.resolve({
+                code: 'SUC_FIND_00000', count: 5,
                 result: [{ code: 'documentation', versionId: 4 }]
             });
         }
@@ -48,7 +58,8 @@ async function validatesGovernedReleasePinsStoredRevisionForProviderReconciliati
 
     assert.strictEqual(observed.query.code, 'documentation');
     assert.deepStrictEqual(observed.searchOptions, {
-        limit: 1,
+        pageNumber: 1,
+        pageSize: 1,
         sort: { versionId: -1 }
     });
     assert.strictEqual(result[0].versionId, 4);
@@ -58,15 +69,16 @@ async function validatesFirstInstallPreservesPortableInitialRevision() {
     const models = [{ code: 'new-documentation', versionId: 0 }];
     const result = await service.reconcileContentPackVersions(request(), {
         get: function () {
-            return Promise.resolve({ result: [] });
+            return Promise.resolve({ code: 'SUC_FIND_00000', result: [] });
         }
     }, models);
     assert.strictEqual(result[0].versionId, 0);
 }
 
-async function validatesGuidedDataReleaseUsesNextStoredRevision() {
+async function validatesGuidedDataReleasePinsCurrentOwnerRevision() {
     let reads = 0;
     const guidedRequest = request({
+        tenant: 'catalogue-tenant',
         importRun: {
             runId: 'guided-core-run',
             dataReleases: [{
@@ -81,14 +93,34 @@ async function validatesGuidedDataReleaseUsesNextStoredRevision() {
     });
     const models = [{ code: 'nexusHomePage', versionId: 0 }];
     const result = await service.reconcileContentPackVersions(guidedRequest, {
-        get: function () {
+        get: function (readRequest) {
             reads += 1;
-            return Promise.resolve({ result: [{ versionId: 2 }] });
+            assert.strictEqual(readRequest.tenant, guidedRequest.tenant);
+            assert.deepStrictEqual(readRequest.query, { code: 'nexusHomePage' });
+            assert.deepStrictEqual(readRequest.searchOptions, {
+                pageNumber: 1, pageSize: 1, sort: { versionId: -1 }
+            });
+            return Promise.resolve({ code: 'SUC_FIND_00000', result: [{ code: 'nexusHomePage', versionId: 2 }] });
         }
     }, models);
 
     assert.strictEqual(reads, 1);
     assert.strictEqual(result[0].versionId, 2);
+}
+
+async function requiresCurrentOriginalVersionEvidence() {
+    const good = { code: 'SUC_FIND_00000', result: [{ code: 'original', versionId: 2 }] };
+    for (const response of [undefined, { ...good, success: false }, { ...good, result: [], count: 2 },
+        { ...good, result: [{ code: 'other', versionId: 2 }] },
+        { ...good, result: [{ code: 'original', tenant: 'different', versionId: 2 }] },
+        { ...good, result: [{ code: 'original', versionId: -1 }] }]) {
+        const source = [{ code: 'original', versionId: 0 }];
+        await assert.rejects(service.reconcileContentPackVersions(request(), { get: async input => {
+            assert.equal(input.options.skipItemCache, true);
+            return response;
+        } }, source), { code: 'ERR_CONCURRENCY_00003' });
+        assert.equal(source[0].versionId, 0);
+    }
 }
 
 async function validatesOrdinaryImportsRetainStrictCallerRevision() {
@@ -107,7 +139,8 @@ async function validatesOrdinaryImportsRetainStrictCallerRevision() {
 
 validatesGovernedReleasePinsStoredRevisionForProviderReconciliation()
     .then(validatesFirstInstallPreservesPortableInitialRevision)
-    .then(validatesGuidedDataReleaseUsesNextStoredRevision)
+    .then(validatesGuidedDataReleasePinsCurrentOwnerRevision)
+    .then(requiresCurrentOriginalVersionEvidence)
     .then(validatesOrdinaryImportsRetainStrictCallerRevision)
     .then(() => {
         console.log('Content-pack version reconciliation validated');

@@ -12,7 +12,6 @@
 const _ = require('lodash');
 const fs = require('fs');
 const path = require('path');
-const util = require('util');
 
 /**
  * @module database/service/model/DefaultDatabaseModelHandlerService
@@ -21,7 +20,7 @@ const util = require('util');
  * runtime model registries and delegates database-specific model creation to the
  * configured model handler.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this service to customize model
  * generation, channel handling, middleware registration, or database adapter
  * delegation while preserving module, tenant, schema, and channel isolation.
@@ -118,15 +117,55 @@ module.exports = {
     },
 
     /**
+     * Restore exactly the affected schema handles after removing a governed overlay.
+     * Withdraw stale handles before awaiting an adapter. A failed refresh can be retried
+     * without leaving the previous tenant or test-channel binding accessible.
+     */
+    reconcileRuntimeSchemaModels: async function (affectedSchemas) {
+        const bindings = [];
+        for (const { moduleName, schemaName } of affectedSchemas) {
+            const moduleObject = NODICS.getModule(moduleName);
+            const schema = moduleObject.rawSchema[schemaName];
+            const modelName = UTILS.createModelName(schemaName);
+            for (const tntCode of NODICS.getActiveTenants()) {
+                const registered = moduleObject.models?.[tntCode];
+                if (registered?.master) delete registered.master[modelName];
+                if (registered?.test) delete registered.test[modelName];
+                if (schema?.model === true && (!schema.tenants || schema.tenants.includes(tntCode))) {
+                    bindings.push({ moduleName, schemaName, moduleObject, modelName, tntCode });
+                }
+            }
+        }
+        for (const binding of bindings) {
+            const { moduleName, moduleObject, modelName, tntCode } = binding;
+            const dataBase = SERVICE.DefaultDatabaseConfigurationService.getTenantDatabase(moduleName, tntCode);
+            if (!dataBase?.master) continue;
+            // Build both channels off-registry so a declined test binding cannot publish half a refresh.
+            const prepared = { ...moduleObject, models: { [tntCode]: {} } };
+            await this.buildModel({ ...binding, dataBase, moduleObject: prepared });
+            moduleObject.models ??= {};
+            const tenantModels = moduleObject.models[tntCode] ??= {};
+            for (const [channel, models] of Object.entries(prepared.models[tntCode])) {
+                const registered = tenantModels[channel] ??= {};
+                registered[modelName] = models[modelName];
+            }
+        }
+    },
+
+    /**
      * Builds generated models for every active module for one tenant.
      *
-     * @param {string} [tntCode=default] Tenant code.
+     * @param {string} [tntCode] Explicit tenant code, or the configured default tenant.
      * @returns {Promise<boolean>} Resolves after all active module models are built.
      */
-    buildModelsForTenant: function (tntCode = 'default') {
+    buildModelsForTenant: function (tntCode = CONFIG.get('defaultTenant')) {
         let _self = this;
         return new Promise((resolve, reject) => {
             try {
+                if (typeof tntCode !== 'string' || !tntCode.trim()) {
+                    reject(new Error('A tenant is required to build database models'));
+                    return;
+                }
                 _self.buildModelsForModules(tntCode, NODICS.getActiveModules()).then(success => {
                     resolve(success);
                 }).catch(error => {
@@ -264,6 +303,7 @@ module.exports = {
     buildModels: function (options) {
         let _self = this;
         return new Promise((resolve, reject) => {
+            if (!options.schemas.length) { resolve(true); return; }
             options.schemaName = options.schemas.shift();
             _self.buildModel(options).then(success => {
                 if (options.schemas.length > 0) {
@@ -293,53 +333,29 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves when the model is registered or skipped.
      * @sideEffects Writes generated model entries into `moduleObject.models`.
      */
-    buildModel: function (options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            options.modelName = UTILS.createModelName(options.schemaName);
-            let schema = options.moduleObject.rawSchema[options.schemaName];
-            if (options.dataBase.master) {
-                if (schema.model === true && (!schema.tenants || schema.tenants.includes(options.tntCode))) {
-                    let conOptions = options.dataBase.master.getOptions();
-                    SERVICE[conOptions.modelHandler].prepareDatabaseOptions(options).then(success => {
-                        options.cache = _.merge({}, schema.cache || {});
-                        options.channel = 'master';
-                        SERVICE[conOptions.modelHandler].retrieveModel(options, options.dataBase.master).then(schemaModel => {
-                            _self.registerModelMiddleWare(options, schemaModel);
-                            if (!options.moduleObject.models[options.tntCode].master) {
-                                options.moduleObject.models[options.tntCode].master = {};
-                            }
-                            options.moduleObject.models[options.tntCode].master[options.modelName] = schemaModel;
-                            if (options.dataBase.test) {
-                                options.channel = 'test';
-                                SERVICE[conOptions.modelHandler].retrieveModel(options, options.dataBase.test).then(schemaModel => {
-                                    _self.registerModelMiddleWare(options, schemaModel);
-                                    if (!options.moduleObject.models[options.tntCode].test) {
-                                        options.moduleObject.models[options.tntCode].test = {};
-                                    }
-                                    options.moduleObject.models[options.tntCode].test[options.modelName] = schemaModel;
-                                    resolve(true);
-                                }).catch(error => {
-                                    reject(error);
-                                });
-                            } else {
-                                resolve(true);
-                            }
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    //_self.LOG.warn('Either model is disabled for schema: ' + options.schemaName + ', or not allowed for this tenant: ' + options.tntCode);
-                    resolve(true);
-                }
-            } else {
-                _self.LOG.warn('Invalid database configuration for module: ' + options.moduleName + ' and tenant: ' + options.tntCode + '. Hence defailt will be used');
-                resolve(true);
-            }
-        });
+    buildModel: async function (options) {
+        const schema = options.moduleObject.rawSchema[options.schemaName];
+        if (!options.dataBase?.master) {
+            this.LOG.warn('No active database handle for module: ' + options.moduleName + ' and tenant: ' + options.tntCode);
+            return true;
+        }
+        if (schema.model !== true || (schema.tenants && !schema.tenants.includes(options.tntCode))) return true;
+        options.modelName = UTILS.createModelName(options.schemaName);
+        const provider = SERVICE[options.dataBase.master.getOptions().modelHandler];
+        await provider.prepareDatabaseOptions(options);
+        const prepared = {};
+        for (const channel of options.dataBase.test ? ['master', 'test'] : ['master']) {
+            const input = { ...options, channel, cache: _.merge({}, schema.cache || {}) };
+            const model = await provider.retrieveModel(input, options.dataBase[channel]);
+            this.registerModelMiddleWare(input, model);
+            prepared[channel] = model;
+        }
+        const registered = options.moduleObject.models[options.tntCode];
+        for (const [channel, model] of Object.entries(prepared)) {
+            registered[channel] ??= {};
+            registered[channel][options.modelName] = model;
+        }
+        return true;
     },
 
     /**

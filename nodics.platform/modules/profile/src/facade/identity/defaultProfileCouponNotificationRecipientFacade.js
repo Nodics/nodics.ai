@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/facade/identity/defaultProfileCouponNotificationRecipientFacade @description Keeps coupon notification identity decisions in Profile. @layer facade @owner profile */
+/**
+ * @module profile/facade/identity/defaultProfileCouponNotificationRecipientFacade
+ * @description Keeps coupon notification identity decisions in Profile.
+ * @layer facade
+ * @owner profile
+ * @override A later active module can extend DefaultProfileCouponNotificationRecipientFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
   /** Resolves current recipients only from a Digital callback-proven source. */
   resolve: function (request) { return SERVICE.DefaultProfileCouponNotificationRecipientService.resolve(request); },

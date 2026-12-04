@@ -16,7 +16,7 @@ The module contributes:
 - `jsonFileDataInitializerPipeline`;
 - `DefaultJsonFileDataProcessService`.
 
-JSON input is expected to be an array stream compatible with `stream-json/streamers/stream-array.js`. Each array value becomes a model record.
+JSON input is expected to be an array stream compatible with `stream-json/streamers/stream-array.js`. Each array value becomes a model record. Invalid JSON and an object at the root return an invalid-request error. For a JSON export envelope, use its records array. Filesystem and owner-handler failures retain their original errors.
 
 ## Runtime Flow
 
@@ -25,7 +25,7 @@ JSON input is expected to be an array stream compatible with `stream-json/stream
 3. `processDataChunk` delegates to `handleFiles`.
 4. Each JSON file is read as a stream.
 5. `streamArray.withParserAsStream()` emits one array element at a time.
-6. Records are accumulated until `data.readBufferSize` is exceeded.
+6. Before the next record would exceed `data.readBufferSize`, the processor submits the current chunk and waits for acknowledgement. A single oversized record proceeds alone.
 7. Each chunk is assigned to `request.models`.
 8. Import diagnostics increment `recordsRead` when diagnostics are active.
 9. `request.outputPath.version` is set from file index and chunk version.
@@ -47,6 +47,8 @@ module.exports = {
 
 Chunk size is controlled by the shared `data.readBufferSize` property owned by the import lifecycle configuration.
 
+The JSON reader streams array elements in source order. The routed tenant’s positive byte limit bounds ordinary chunks. A single oversized record is handled on its own. Each chunk is acknowledged before the next, and a parser or handler failure closes the stream and stops the remaining files.
+
 ## Extension Path
 
 Projects may customize JSON import by:
@@ -60,7 +62,7 @@ Keep cross-format import rules in the shared import module. JSON-specific behavi
 
 ## Tests
 
-Current module coverage includes common and environment-local smoke tests. Changes to parsing or chunking should add focused tests for:
+The shared import suite runs the real parser against temporary files. Changes to parsing or chunking should add focused tests for:
 
 - missing files and missing output path;
 - non-array request file input;

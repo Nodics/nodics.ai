@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module smtpCommsProvider/test/helpers/localSmtpRolePreload @description Explicit test-only child-process binding isolation; no shared runtime configuration. @owner smtpCommsProvider @layer test */
+/**
+ * @module smtpCommsProvider/test/helpers/localSmtpRolePreload
+ * @description Explicit test-only child-process binding isolation; no shared runtime configuration.
+ * @layer test
+ * @owner smtpCommsProvider
+ * @override Extend the smtpCommsProvider test fixtures and expectations when this owner contract changes.
+ */
 import cp from 'node:child_process';
 import path from 'node:path';
 import { syncBuiltinESMExports } from 'node:module';

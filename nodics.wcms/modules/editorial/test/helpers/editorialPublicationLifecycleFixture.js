@@ -9,7 +9,13 @@
 
  */
 
-/** @module editorial/test/helpers/editorialPublicationLifecycleFixture @description Composes actual nPublish lifecycle, Editorial provider/adapter and transactional target/managed database owners with isolated repository/source/provider ports. No runtime, credentials or customer database is used. @layer test @owner editorial */
+/**
+ * @module editorial/test/helpers/editorialPublicationLifecycleFixture
+ * @description Composes actual nPublish lifecycle, Editorial provider/adapter and transactional target/managed database owners with isolated repository/source/provider ports. No runtime, credentials or customer database is used.
+ * @layer test
+ * @owner editorial
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const assert = require('node:assert/strict');
 const { fixture } = require('./editorialOnlineTargetFixture');
 const lifecycle = require('../../../../../nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService');
@@ -80,6 +86,7 @@ function lifecycleFixture(t) {
         FixturePublicationRepository: repository, FixtureEditorialVersionProvider: wrappedProvider, FixtureEditorialAdapter: wrappedAdapter,
         DefaultPublicationLifecycleService: lifecycle,
         DefaultEditorialPublicationVersionProviderService: wrappedProvider,
+        DefaultEditorialPublicationService: require('../../src/service/defaultEditorialPublicationService'),
         DefaultEditorialOnlineProjectionService: projection,
         DefaultEditorialPublicationTargetService: target.target,
         DefaultEditorialArticleService: { get: async request => {

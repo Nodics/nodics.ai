@@ -45,8 +45,8 @@ module.exports = {
     },
 
     /** Returns effective Cart defaults. @returns {Object} Cart operation policy. */
-    policy: function () {
-        return ((CONFIG.get('cart') || {}).customerApi) || {};
+    policy: function (tenant) {
+        return ((CONFIG.get('cart', tenant) || {}).customerApi) || {};
     },
 
     /** Delegates explicit store reference validation to its existing Store owner. @param {Object} request Caller context. @param {string} [persistedStoreCode] Owned cart store. @returns {string} Store code. */
@@ -134,7 +134,8 @@ module.exports = {
 
     /** Builds a Cart model from a caller-scoped request. @param {Object} request Request. @returns {Object} Cart model. */
     cartModel: function (request) {
-        let policy = this.policy(), payload = request.payload || {}, storeCode = this.storeCode(request);
+        const defaults = require('../../config/properties').cart.customerApi;
+        const policy = this.policy(request.tenant), payload = request.payload || {}, storeCode = this.storeCode(request);
         return {
             code: this.cartCode(request),
             tenant: request.tenant,
@@ -145,10 +146,10 @@ module.exports = {
             participantEnterpriseCode: request.participantEnterpriseCode,
             merchantScope: request.merchantScope,
             storeCode: storeCode,
-            channelCode: payload.channelCode || policy.defaultChannelCode || 'web',
-            locale: payload.locale || request.locale || policy.defaultLocale || 'en',
-            jurisdiction: payload.jurisdiction || policy.defaultJurisdiction || 'US',
-            currency: payload.currency || policy.defaultCurrency || 'USD',
+            channelCode: payload.channelCode || policy.defaultChannelCode || defaults.defaultChannelCode,
+            locale: payload.locale || request.locale || policy.defaultLocale || defaults.defaultLocale,
+            jurisdiction: payload.jurisdiction || policy.defaultJurisdiction || defaults.defaultJurisdiction,
+            currency: payload.currency || policy.defaultCurrency || defaults.defaultCurrency,
             status: 'ACTIVE',
             active: true,
             revision: 0,
@@ -196,7 +197,11 @@ module.exports = {
     /** Resolves SKU from an internal Online Product search projection field that is not exposed by public PDP/PLP. @param {Object} request Request. @returns {Promise<string|undefined>} Resolved SKU. */
     resolveSkuFromSearchProjection: async function (request) {
         let payload = request.payload || {}, service = SERVICE.DefaultProductSearchProjectionService;
-        if (!service || typeof service.get !== 'function' || !payload.productCode || !payload.variantCode) return undefined;
+        if (!payload.productCode || !payload.variantCode) return undefined;
+        if (typeof service?.get !== 'function') {
+            if (typeof SERVICE.DefaultProductVariantService?.get !== 'function') throw new Error('Product variant lookup is unavailable');
+            return undefined;
+        }
         let query = { tenant: request.tenant, productCode: payload.productCode, status: 'CURRENT' };
         if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
         if (request.storeCode) query.storeCode = request.storeCode;
@@ -216,11 +221,18 @@ module.exports = {
         return undefined;
     },
 
+    /** Keeps numeric API inputs compatible with the Cart decimal-string schema and rejects containers before coercion. */
+    entryQuantity: function (quantity) {
+        if (typeof quantity !== 'string' && typeof quantity !== 'number') throw new CLASSES.NodicsError('ERR_CART_VALIDATION_FAILED');
+        return String(quantity);
+    },
+
     /** Builds a Cart Entry model from a caller-scoped request. @param {Object} request Request. @returns {Promise<Object>} Entry model. */
     entryModel: async function (request) {
         let payload = request.payload || {};
+        if (!payload.productCode || !(payload.variantCode || payload.sku) || !payload.quantity) throw new Error('Product, SKU or variant, and quantity are required for Cart entry');
         let sku = await this.resolveSku(request);
-        if (!payload.productCode || !sku || !payload.quantity) throw new Error('Product, SKU or variant, and quantity are required for Cart entry');
+        if (!sku) throw new CLASSES.NodicsError('ERR_CART_PRODUCT_UNAVAILABLE');
         return {
             code: payload.entryCode || [request.cartCode, payload.productCode, sku].join('|'),
             tenant: request.tenant,
@@ -234,7 +246,7 @@ module.exports = {
             variantCode: payload.variantCode,
             priceQuoteCode: payload.priceQuoteCode,
             sku: sku,
-            quantity: String(payload.quantity),
+            quantity: this.entryQuantity(payload.quantity),
             status: 'ACTIVE',
             active: true,
             revision: 0,
@@ -246,9 +258,9 @@ module.exports = {
     findCart: async function (request) {
         let query = { tenant: request.tenant, code: request.cartCode, ownerId: request.ownerId };
         if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
-        let response = await SERVICE.DefaultCartService.get({ tenant: request.tenant, authData: this.persistenceAuthData(request), query, pageSize: 1 });
-        let result = this.unwrap(response);
-        return this.assertOwner(request, Array.isArray(result) ? result[0] : result);
+        const rows = await UTILS.readScopedGeneratedRows(SERVICE.DefaultCartService,
+            { tenant: request.tenant, authData: this.persistenceAuthData(request), query }, 2, 1);
+        return this.assertOwner(request, rows[0]);
     },
 
     /** Loads an owned Cart and rejects conflicting store references before operations. @param {Object} request Request. @returns {Promise<Object>} Cart. */
@@ -260,13 +272,24 @@ module.exports = {
         return cart;
     },
 
-    /** Loads active entries for an owned Cart. @param {Object} request Request. @returns {Promise<Array>} Entries. */
-    loadEntries: async function (request) {
-        let query = { tenant: request.tenant, cartCode: request.cartCode, ownerId: request.ownerId, status: 'ACTIVE' };
+    /** Resolves the positive entry limit used by this tenant's calculation and read pages. */
+    entryLimit: function (tenant) {
+        const defaults = require('../../config/properties').cart.limits;
+        const configured = CONFIG.get('cart', tenant)?.limits?.maximumCartEntries;
+        const value = configured === undefined ? defaults.maximumCartEntries : configured;
+        const maximum = typeof value === 'string' && value.trim() ? Number(value) : value;
+        if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Invalid Cart entry limit');
+        return maximum;
+    },
+
+    /** Reads all active owned entries, retaining access to older baskets after a deployment lowers its limit. */
+    loadEntries: async function (request, enforceLimit = false) {
+        const maximum = this.entryLimit(request.tenant);
+        const query = { tenant: request.tenant, cartCode: request.cartCode, ownerId: request.ownerId, status: 'ACTIVE' };
         if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
-        let response = await SERVICE.DefaultCartEntryService.get({ tenant: request.tenant, authData: this.persistenceAuthData(request), query, pageSize: 500 });
-        let result = this.unwrap(response);
-        return Array.isArray(result) ? result : result ? [result] : [];
+        return UTILS.readScopedGeneratedRows(SERVICE.DefaultCartEntryService,
+            { tenant: request.tenant, authData: this.persistenceAuthData(request), query }, maximum,
+            enforceLimit ? maximum : undefined);
     },
 
     /** Builds a customer-safe Cart response. @param {Object} request Request. @param {Object} cart Cart. @returns {Promise<Object>} Response. */
@@ -308,18 +331,93 @@ module.exports = {
         return { cart, entries: cart.entries, validation, calculation };
     },
 
-    /** Creates or replaces an owned Cart shell without rebinding an existing cart to another store. @param {Object} request Request. @returns {Promise<Object>} Cart response. */
+    /** Returns the caller's selected Cart or the first open successor of its original default Store basket. */
+    shoppingCart: async function (request, originalCode) {
+        const read = async index => {
+            const code = index ? originalCode + '_' + index : originalCode;
+            const row = await this.findCart({ ...request, cartCode: code });
+            if (row) {
+                this.storeCode({ storeCode: row.storeCode });
+                this.storeCode(request, row.storeCode);
+                if (!(row.status === 'ACTIVE' && row.active === true || row.status === 'PLACED' && row.active === false))
+                    throw new CLASSES.NodicsError('ERR_CART_CLOSED');
+            }
+            return { code, row };
+        };
+        const first = await read(0);
+        if (first.row?.status !== 'PLACED') return first;
+        if (request.payload?.cartCode) throw new CLASSES.NodicsError('ERR_CART_CLOSED');
+        // Completed numbered baskets form a contiguous prefix. Exact indexed probes keep long purchase histories logarithmic.
+        let low = 0, high = 1, candidate = await read(high);
+        while (candidate.row?.status === 'PLACED') {
+            low = high;
+            high *= 2;
+            if (!Number.isSafeInteger(high)) throw new Error('Cart sequence cannot be resolved');
+            candidate = await read(high);
+        }
+        while (!candidate.row && low + 1 < high) {
+            const middle = low + Math.floor((high - low) / 2);
+            const earlier = await read(middle);
+            if (earlier.row?.status === 'PLACED') low = middle;
+            else { high = middle; candidate = earlier; }
+        }
+        return candidate;
+    },
+
+    /** Preserves historical Carts, restores an active one or atomically inserts its owner-scoped successor. */
     create: async function (request) {
         if (request.auctionFunds) throw new Error('Selected auction Cart is immutable');
-        let model = this.cartModel(request);
-        let existing = await this.findCart(Object.assign({}, request, { cartCode: model.code }));
-        if (existing) {
-            this.storeCode({ storeCode: existing.storeCode });
-            this.storeCode(request, existing.storeCode);
+        const model = this.cartModel(request);
+        const { code, row } = await this.shoppingCart(request, model.code);
+        const lookup = { ...request, cartCode: code };
+        if (!row) {
+            model.code = code;
+            try {
+                await SERVICE.DefaultCartService.save({ tenant: request.tenant, authData: this.persistenceAuthData(request), model,
+                    options: { insertOnly: true, recursive: false } });
+            } catch (error) {
+                // Concurrent first use is successful only if the same owned Cart was actually inserted.
+                if (!await this.findCart(lookup)) throw error;
+            }
+        } else if (request.payload?.cartCode) {
+            const changes = Object.fromEntries(['currency','jurisdiction','locale','channelCode']
+                .filter(key => request.payload[key] !== undefined).map(key => [key, model[key]]));
+            if (Object.keys(changes).length) {
+                await SERVICE.DefaultCartWriteClaimService.edit(lookup, 'REPLACE', code, changes);
+            }
         }
-        let saved = await SERVICE.DefaultCartService.save({ tenant: request.tenant, authData: this.persistenceAuthData(request), model,
-            options: { insertOnly: !existing } }).then(this.unwrap);
-        return this.response(Object.assign({}, request, { cartCode: saved.code }), saved);
+        const saved = await this.findCart(lookup);
+        if (!saved || saved.storeCode !== model.storeCode || saved.active !== true || saved.status !== 'ACTIVE')
+            throw new CLASSES.NodicsError('ERR_CART_CLOSED');
+        return this.response(lookup, saved);
+    },
+
+    /**
+     * Acquires the private Cart fence for an independently admitted original Checkout order and command.
+     */
+    acquireCheckoutClaim: function (request, orderCode) { return SERVICE.DefaultCartWriteClaimService.acquireCheckout(request, orderCode); },
+    /** Reads the exact original Checkout claim without creating a record. */
+    retainedCheckoutClaim: function (request, orderCode) { return SERVICE.DefaultCartWriteClaimService.retainedCheckout(request, orderCode); },
+    /** Fences retirement only after Checkout proves its original retained Order and entries. */
+    adoptPlacedCheckoutClaim: function (request, orderCode, expectedEntryCodes) {
+        return SERVICE.DefaultCartWriteClaimService.adoptClosure(request, orderCode, expectedEntryCodes);
+    },
+    /** Admits the one original effects dispatcher after Checkout preflight. */
+    startCheckoutEffects: function (request, claim) { return SERVICE.DefaultCartWriteClaimService.startEffects(request, claim); },
+    /** Releases exact Checkout preparation after positive evidence that no effects were dispatched. */
+    releaseCheckoutClaim: function (request, claim) { return SERVICE.DefaultCartWriteClaimService.releaseCheckout(request, claim); },
+    /** Retires original entries and Cart while retaining the matching terminal fence. */
+    finishCheckoutClaim: function (request, claim) { return SERVICE.DefaultCartWriteClaimService.finishCheckout(request, claim); },
+    /** Releases this original operation only when Checkout has proven terminal compensation before closure. */
+    releaseCompensatedCheckoutClaim: function (request, orderCode) {
+        return SERVICE.DefaultCartWriteClaimService.releaseCompensated(request, orderCode);
+    },
+
+    /** Requires the original Cart to be open before accepting a customer entry change. */
+    editableCart: async function (request) {
+        const row = await this.loadCart(request);
+        if (row.status !== 'ACTIVE' || row.active !== true) throw new CLASSES.NodicsError('ERR_CART_CLOSED');
+        return row;
     },
 
     /** Reads an owned Cart. @param {Object} request Request. @returns {Promise<Object>} Cart response. */
@@ -330,11 +428,11 @@ module.exports = {
     /** Adds an active entry to an owned Cart. @param {Object} request Request. @returns {Promise<Object>} Cart response. */
     addEntry: async function (request) {
         if (request.auctionFunds) throw new Error('Selected auction Cart is immutable');
-        let cart = await this.loadCart(request);
+        let cart = await this.editableCart(request);
         request.storeCode = request.storeCode || cart.storeCode;
         request.locale = request.locale || cart.locale;
         let entry = await this.entryModel(request);
-        await SERVICE.DefaultCartEntryService.save({ tenant: request.tenant, authData: this.persistenceAuthData(request), model: entry }).then(this.unwrap);
+        await SERVICE.DefaultCartWriteClaimService.edit(request, 'ADD', entry.code, entry);
         return this.responseWithValidationAndCalculation(request);
     },
 
@@ -343,12 +441,8 @@ module.exports = {
         if (request.auctionFunds) throw new Error('Selected auction Cart is immutable');
         let payload = request.payload || {};
         if (!request.entryCode || !payload.quantity) throw new Error('Entry code and quantity are required');
-        await this.loadCart(request);
-        let model = { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code: request.entryCode, ownerId: request.ownerId, cartCode: request.cartCode, quantity: String(payload.quantity), status: 'ACTIVE', active: true };
-        let query = { tenant: request.tenant, code: request.entryCode, ownerId: request.ownerId, cartCode: request.cartCode };
-        if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
-        if (SERVICE.DefaultCartEntryService.update) await SERVICE.DefaultCartEntryService.update({ tenant: request.tenant, authData: this.persistenceAuthData(request), query, model }).then(this.unwrap);
-        else await SERVICE.DefaultCartEntryService.save({ tenant: request.tenant, authData: this.persistenceAuthData(request), model }).then(this.unwrap);
+        await this.editableCart(request);
+        await SERVICE.DefaultCartWriteClaimService.edit(request, 'UPDATE', request.entryCode, { quantity: this.entryQuantity(payload.quantity) });
         return this.responseWithValidationAndCalculation(request);
     },
 
@@ -356,12 +450,8 @@ module.exports = {
     removeEntry: async function (request) {
         if (request.auctionFunds) throw new Error('Selected auction Cart is immutable');
         if (!request.entryCode) throw new Error('Entry code is required');
-        await this.loadCart(request);
-        let model = { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code: request.entryCode, ownerId: request.ownerId, cartCode: request.cartCode, status: 'REMOVED', active: true };
-        let query = { tenant: request.tenant, code: request.entryCode, ownerId: request.ownerId, cartCode: request.cartCode };
-        if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
-        if (SERVICE.DefaultCartEntryService.update) await SERVICE.DefaultCartEntryService.update({ tenant: request.tenant, authData: this.persistenceAuthData(request), query, model }).then(this.unwrap);
-        else await SERVICE.DefaultCartEntryService.save({ tenant: request.tenant, authData: this.persistenceAuthData(request), model }).then(this.unwrap);
+        await this.editableCart(request);
+        await SERVICE.DefaultCartWriteClaimService.edit(request, 'REMOVE', request.entryCode, { status: 'REMOVED', active: true });
         return this.responseWithValidationAndCalculation(request);
     },
 
@@ -382,21 +472,9 @@ module.exports = {
     },
     /** Loads an owned Cart and persists an exact calculation snapshot. @param {Object} request Tenant and customer request. @returns {Promise<Object>} Stored calculation. */
     calculateDirect: async function (request) {
-        const cartQuery = { tenant: request.tenant, code: request.cartCode, ownerId: request.ownerId };
-        if (request.enterpriseCode) cartQuery.enterpriseCode = request.enterpriseCode;
-        const carts = await SERVICE.DefaultCartService.get({ tenant: request.tenant, authData: this.persistenceAuthData(request), query: cartQuery, pageSize: 1 }).then(this.unwrap);
-        const cart = Array.isArray(carts) ? carts[0] : carts;
-        if (!cart) throw this.accessDeniedError();
+        const cart = await this.loadCart(request);
         if (request.payload.expectedRevision !== undefined && Number(request.payload.expectedRevision) !== Number(cart.revision)) throw new Error('Cart revision conflict');
-        const entryQuery = { tenant: request.tenant, cartCode: cart.code, ownerId: request.ownerId, status: 'ACTIVE' };
-        if (request.enterpriseCode) entryQuery.enterpriseCode = request.enterpriseCode;
-        this.assertOwner(request, cart);
-        const entriesResponse = await SERVICE.DefaultCartEntryService.get({ tenant: request.tenant, authData: this.persistenceAuthData(request), query: entryQuery, pageSize: 500 }).then(this.unwrap);
-        const entries = Array.isArray(entriesResponse) ? entriesResponse : [];
-        const defaults = require('../../config/properties').cart.limits;
-        const limits = (CONFIG.get('cart') || {}).limits || defaults;
-        const maximumCartEntries = Number(limits.maximumCartEntries ?? defaults.maximumCartEntries);
-        if (entries.length > maximumCartEntries) throw new Error('Cart entry limit exceeded');
+        const entries = await this.loadEntries(request, true);
         const calculationCart = Object.assign({}, cart, {
             entries,
             correlationId: request.correlationId || request.requestId,

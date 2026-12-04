@@ -260,7 +260,8 @@ BackOffice schema rights. Preserve source-instance evidence and existing bounded
 normalization, compatibility classification, approval and revision checks. Human
 contract decisions retain their authenticated actor and permission gates.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `serviceRegistry`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Resolve application targets from current layered defaults and reuse registered package facts. Routing overrides and reset transport defaults never enable operations; see the local contract.
@@ -276,16 +277,24 @@ Existing authorization, target-role, media upload and publication gates still ap
 Operator-triggered application and remote activation imports forward the
 authenticated human bearer to the configured nImport owner. Require a human
 principal and bearer before execution; do not substitute the group-free runtime
-credential or add administrator groups to it. Status/preflight retains the scoped
-runtime credential. nImport still enforces the operator's import permission, tenant,
+credential or add administrator groups to it. Status-only observation may use
+its scoped runtime credential. nImport still enforces the operator's import permission, tenant,
 release governance and schema access at the destination.
 
-Application data-release transport selects trusted
-`backofficeApplicationInitialization.dataReleaseTimeoutMs` at dispatch, default
-120000 ms, with integer bounds 1000..600000. Invalid settings reject before
-target resolution or transport. Request bodies, groups and application profiles
-cannot select this timeout; keep it outside sealed profile identities and retain
-single-attempt imports and all existing human/operator admission.
+For guided preparation, nService dispatches data-release validation and
+installation to the co-located nImport owner only when the active module
+matches the exact target server and publication. Its governed local entry
+retains the original human and the effective nImport admission checks. A
+different owner receives the original bearer over verified HTTPS with redirects
+disabled and a single attempt. A local owner failure never triggers a peer
+retry.
+
+Application data-release dispatch validates trusted
+`backofficeApplicationInitialization.dataReleaseTimeoutMs` before target
+resolution. The bounded value defaults to 360000 ms and applies to each peer HTTP
+call. Request bodies, groups and application profiles cannot override it. Keep
+transport timing outside sealed profile identities and retain all existing
+human/operator admission.
 
 BackOffice owns the complete `acceptance:capability-registry` suite, contributed
 as a canonical tooling command. Customer repositories invoke it with `--execute`
@@ -296,7 +305,9 @@ See `test/capabilityRegistryAcceptance.test.mjs`.
 
 BackOffice also owns `acceptance:local`, the application administration suite.
 Customers select profiles, delivery fixtures and documentation packs through
-effective `tooling.acceptance.localBootstrap`; they do not copy its assertions.
+the existing acceptance API and optional project testing inputs; they do not
+copy assertions or put scenario data in runtime properties. Framework defaults
+remain under `tooling.acceptance.applicationBootstrap`.
 Require explicit execution and publication approval, LOCAL class for bootstrap,
 separate owned-runtime startup and governed reset intent. Optional application
 capabilities are selections, not mandatory framework dependencies. Cleanup may
@@ -346,4 +357,31 @@ Persist readiness observations and startup review through the owning generated
 evidence schemas. Preserve fresh admission, actor/tenant/deployment/build bindings,
 expiry and explicit persistence failures; see [durable readiness](llm/contracts/backoffice-governance-contracts.md#durable-readiness-observations-and-startup-review).
 
+Local reset compares nConfig’s complete expected system roster with fresh
+same-deployment leases. Preserve provider preflight, exact lease pinning and
+the coordinator-last order. Use the [Local reset discovery contract](llm/contracts/backoffice-governance-contracts.md#local-reset-discovery).
+
 Readiness compares current registration with nConfig’s selected deployment graph. A gracefully deregistered owner remains a missing dependency; retained approval decisions cannot establish current Process availability. See [selected runtime readiness](llm/contracts/backoffice-governance-contracts.md#selected-runtime-readiness).
+
+Owner-qualified preparation releases can also define explicitly selected
+ordered blocks. Expand them before hashing/normalizing a profile; keep leaf
+defaults with their capabilities and reusable journey composition with its
+accelerator. Resolve omitted target roles from existing deployment metadata only
+for selected blocks. Preserve cycles/size refusal, variants, exact stage order
+and independent owner authority. See [module-owned preparation blocks](llm/contracts/governed-application-setup.md#module-owned-preparation-blocks).
+
+Activation package routing reuses nService's canonical metadata resolver after
+observed source facts and actual project differences are merged. A named receiver
+without a resolved server is not local to this host. Preserve source-owned
+required/USER/ACTIVATION semantics, exact target receipts, original authorization
+and ordinary nImport completion checks. See
+[activation target discovery](llm/contracts/backoffice-governance-contracts.md#activation-target-discovery).
+
+A selected storefront Sample pack's sealed preparation recipe owns its exact
+CMS baseline selection, reference presentation and chosen owner template.
+Read that selection through nImport. Resolve omitted titles through the
+selected pack's existing display name and honor intentional profile overrides.
+Preserve the exact nPublish descriptor digest and complete setup stage
+sequence. See [governed application setup](llm/contracts/governed-application-setup.md).
+
+A capability provider can omit a workbench or native workspace on a receiver whose registered runtime role does not match its declared owner selector. Every matching provider must supply the same workspace, permissions, route and actions. A missing unscoped item or divergent owner contract invalidates the catalogue. Axis routes the workspace operation through the same selector. Expired leases and revoked permissions remove the corresponding access.

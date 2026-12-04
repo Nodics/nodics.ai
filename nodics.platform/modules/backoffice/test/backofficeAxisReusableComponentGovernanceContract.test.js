@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeAxisReusableComponentGovernanceContract
- * @description Protects backend-driven Axis navigation, reusable schema workspace metadata, and documentation/help contracts.
+ * @description Protects backend-driven Axis navigation, reusable schema workspace metadata, and
+ *   documentation/help contracts.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("assert");
 const path = require("path");

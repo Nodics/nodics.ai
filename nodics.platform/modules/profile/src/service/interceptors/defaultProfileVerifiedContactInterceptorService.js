@@ -107,7 +107,7 @@ module.exports = {
     )
       owner.fail();
     // Validate/clone provider shapes before less restrictive domain projections; each owner keeps its own exact admission.
-    if (team.redactEnterprise(request, response) !== true) owner.fail();
+    if (team.redactEnterprise(request, response, model) !== true) owner.fail();
     if (historical.redactRetirement(request, response) !== true) owner.fail();
     if (owner.redactContactRead(request, response) !== true) owner.fail();
     const decision =

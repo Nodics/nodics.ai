@@ -9,7 +9,7 @@ runtime authority.
 
 1. Root `AGENTS.md` directs AI and developer behavior.
 2. Module `AGENTS.md` files add local ownership rules.
-3. Contracts under `modules/nSetup/llm` define durable framework behavior.
+3. Contracts under `nodics.foundation/modules/nSetup/llm` define durable framework behavior.
 4. Module `README.md` files explain the module for humans.
 5. Tests enforce contracts.
 

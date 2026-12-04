@@ -1,0 +1,199 @@
+{
+  "reviewType": "BOUNDED_SOURCE_EDITORIAL_REVALIDATION",
+  "date": "2026-12-02",
+  "priorAggregate": "104400206119ea9c66178bb4dd6b2a0d86e9e737040722b4838123fdfbf72f55",
+  "scope": "Compared the current shipping sections with changed owner sources for the four reopened editorial items. Rechecked the CMS and Media Online fallback, Digital Store admission, Promotion recovery and nImport release selection. No publication, business-data change or fresh browser acceptance forms part of this record.",
+  "items": [
+    {
+      "item": "CMS exact source map",
+      "requestedAction": "Split authoring, delivery, publication manifest, migration, cache, and documentation governance coverage.",
+      "assessment": "Immutable delivery still reads the exact local receiver decision for the routed tenant before resolving a page. A valid IMMUTABLE adoption and role admit frozen delivery. Refusal, failed reads or scope drift never authorize mutable fallback. The article describes the explicit CMS mode when there is no adoption. For the neutral Online default, a nondefault tenant must have its own decision once the baseline tenant has any decision, including a revocation. The baseline cannot grant that tenant delivery. Employee shared composition requires the immutable path.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/cms/src/service/delivery/defaultCmsDeliveryService.js",
+          "previousSha256": "46fbfb2909e3b6e787c3c6e3a07785e148c883549b03a0f98e298b966ec2983f",
+          "reviewedSha256": "bb03860515ade44d8960fd3d951f17fe3838577f9bc1c2563a3d1705c81a7a9c"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "wcms.cms-source-map-authoring-contract",
+          "articleBlocksSha256": "77a5c937991d719405138c0a10ecf7535f02d0f8a9fd04dafd7bdc3f4379217b",
+          "anchors": [
+            "wcmsCmsSourceMapAuthoringContract-1-source-map",
+            "wcmsCmsSourceMapAuthoringContract-2-content-model",
+            "wcmsCmsSourceMapAuthoringContract-3-authoring-contract",
+            "wcmsCmsSourceMapAuthoringContract-4-publication-and-delivery",
+            "wcmsCmsSourceMapAuthoringContract-5-customization-and-extension-guidance",
+            "wcmsCmsSourceMapAuthoringContract-6-operational-checks",
+            "wcmsCmsSourceMapAuthoringContract-7-common-mistakes",
+            "wcmsCmsSourceMapAuthoringContract-8-verification"
+          ]
+        }
+      ],
+      "verification": [
+        "cmsPublicationWorkflowService.test.js"
+      ]
+    },
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "requestedAction": "Document data dependencies, creation lanes, publication, search projection, fulfillment evidence, and browser proof.",
+      "assessment": "The Digital and Promotion article sections retain the original issuer, signed human context, verified Store, coupon and entitlement as independent requirements. Digital now reads the approved outlet policy for the signed Enterprise and rechecks its Profile placement. STORE_REQUIRED demands an exact current Store ALLOW and refuses a matching DENY. The release grants no staff permission. Promotion still checks the original consent, purchase and protected unit before delegated actions. Validation cannot authorize a different phase or create first-use accounting on replay.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js",
+          "previousSha256": "1802f27b68bfd701505c4019f76be926b49edd902b13242b6f0b90d2fed0d81b",
+          "reviewedSha256": "073f43cd704d025ea2209bb9bb066da7d6b8a3435ceea7d804890e4bf186f563"
+        },
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionMerchantScopeContract.test.js",
+          "previousSha256": "703b2d00bd60115aa79c5428296b3e849b42f7b05217e5a27cb7e7f42956e89f",
+          "reviewedSha256": "d7685921f09b7bd4dd0df1a202314e43870607567576391cf77f2ef905344626"
+        },
+        {
+          "file": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/merchant-redemption-contract.md",
+          "previousSha256": "529b5e3b77cce2adaff238a2b0f4e7c6c13695963b0762919f5788fe631afaf4",
+          "reviewedSha256": "41e4e9fb95f28f9105820f80f462ea083dd1d97d4a62dadc64ecb7e24084f82b"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "commerce.data-authoring-fulfillment",
+          "articleBlocksSha256": "8ec3483ca29f64fdc79db00cfa4e971b3ee203f7c1196eb252d8724d067c4ac7",
+          "anchors": [
+            "commerceDataAuthoringFulfillment-1-source-map",
+            "commerceDataAuthoringFulfillment-2-data-bundle",
+            "commerceDataAuthoringFulfillment-3-authoring-sequence",
+            "commerceDataAuthoringFulfillment-4-header-and-record-contract",
+            "commerceDataAuthoringFulfillment-5-fulfillment-flow",
+            "commerceDataAuthoringFulfillment-6-customization-and-extension-guidance",
+            "commerceDataAuthoringFulfillment-7-common-mistakes",
+            "commerceDataAuthoringFulfillment-8-verification",
+            "commerce-stock-lane-boundaries"
+          ]
+        },
+        {
+          "documentId": "promotion.campaigns-coupon-issuance",
+          "articleBlocksSha256": "fb57a044839dfe953fd389e7f723dc15c6e504110f2e34dbfb1297a617be64df",
+          "anchors": [
+            "promotion-issuer-merchant-scope",
+            "promotion-coupon-bound-benefit-accounting",
+            "promotion-local-item-simulation",
+            "promotion-used-benefit-inverses-disabled"
+          ]
+        },
+        {
+          "documentId": "digital.purchase-delivery-reveal",
+          "articleBlocksSha256": "b6a2d86f92de4590714fe93b600c763fdd75677d6d6b9f29682e23468309a6b1",
+          "anchors": [
+            "digital-issuer-merchant-confirmation",
+            "digital-original-sale-ownership-refund",
+            "digital-local-item-simulation",
+            "digital-simulation-recovery"
+          ]
+        },
+        {
+          "documentId": "fulfillment.shipping-management",
+          "articleBlocksSha256": "ad1a4b8c54ea918c4859ea83a4548a66a5c7f740b67dde4587fe576cd49b7821",
+          "anchors": [
+            "physical-cancellation-return-owner-bridge",
+            "physical-return-receipt-inspection",
+            "fulfillment-item-delivery-boundary",
+            "fulfillment-local-item-simulation",
+            "fulfillment-sim-receipt-boundary",
+            "fulfillment-simulation-recovery"
+          ]
+        },
+        {
+          "documentId": "commerce.fulfillment-core-source-map",
+          "articleBlocksSha256": "c3b98334c84fb8e0568f847ddf6983b2a8044c0cef2bd60cd5a9e3b783156687",
+          "anchors": [
+            "commerceFulfillmentCoreSourceMap-2-source-map",
+            "commerceFulfillmentCoreSourceMap-6-operating-rules"
+          ]
+        }
+      ],
+      "verification": [
+        "merchantStoreScopeContract.test.js",
+        "promotionMerchantScopeContract.test.js"
+      ]
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "requestedAction": "Document canonical CMS data, optional CONTENT_PACK selection, Staged import, review, Online publication, rollback, and rendering.",
+      "assessment": "The runbook separates source release selection, Staged review, immutable Online activation, retained assets and owner rollback. The Media owner tests reject foreign tenants and revoked retained decisions without reading mutable metadata. Missing owner selectors on a participating receiver deny delivery, export and cleanup. Scope, private access and an active pointer still matter independently. The counterexample in the fixture permits legacy behavior only when the module does not participate. This source recheck provides no installed content or browser proof.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/media/test/mediaRetainedPublicationContract.test.js",
+          "previousSha256": "c3896e2c4c9fcb1348e166de8c3ec639a898b2b5769742e31bc2f71413ed73c8",
+          "reviewedSha256": "bf106b9cdd0d4dbb4e7000489b4738c43cf2d61b2c50bd08453e1c896c128346"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "docs.documentation-publishing-runbook",
+          "articleBlocksSha256": "0557a7b9a9f84e44c39cc964dc4f1b9a28fde8bc20d89b6132e8f2f12a4f863b",
+          "anchors": [
+            "docsDocumentationPublishingRunbook-1-source-map",
+            "docsDocumentationPublishingRunbook-2-publishing-model",
+            "docsDocumentationPublishingRunbook-3-authoring-steps",
+            "docsDocumentationPublishingRunbook-4-generated-data-contract",
+            "docsDocumentationPublishingRunbook-5-review-and-online-activation",
+            "docsDocumentationPublishingRunbook-6-customization-and-extension-guidance",
+            "docsDocumentationPublishingRunbook-7-common-mistakes",
+            "docsDocumentationPublishingRunbook-8-verification",
+            "docs-publishing-module-ownership-composition",
+            "docs-publishing-references-pictures-checks",
+            "docsPublishingRunbook-functional-visibility-and-record-ownership"
+          ]
+        },
+        {
+          "documentId": "wcms.publishing-lifecycle",
+          "articleBlocksSha256": "bba5ba479bf791c3c5edbff291d17a4ab2681aba604c46a036e970acfe0fa59b",
+          "anchors": [
+            "wcmsPublishingLifecycle-3-running-example"
+          ]
+        }
+      ],
+      "verification": [
+        "mediaRetainedPublicationContract.test.js"
+      ]
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "requestedAction": "Document version freeze, upgrade path, rollback, checksum drift, generated manifest policy, and customer extension compatibility.",
+      "assessment": "nImport still validates exact release codes and expected semantic versions before admission, treats only 0.0.0 as the mutable development baseline, rejects installed nondevelopment same-version checksum drift and requires explicit downgrade permission. forceCurrent recovery is bounded separately, and release approval, installation, publication and business-data rollback retain different evidence. The article does not claim an expected version is a content signature or that a maintenance receipt grants general access.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+          "previousSha256": "825fd0fa22b64da8013eb42509e5eb29325b7bc84e52e1a5a8c941a3067fa7e2",
+          "reviewedSha256": "28a14fa172133fee9451da6da03eeabd8a9ba3a8cf2d23715baa78c25e695ec1"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "framework.release-upgrade-compatibility",
+          "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+          "anchors": [
+            "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+            "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+            "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+            "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+            "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+            "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+            "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+          ]
+        }
+      ],
+      "verification": [
+        "dataReleaseService.test.js",
+        "dataReleaseSelectionPolicy.test.js",
+        "dataReleaseRetention.test.js"
+      ]
+    }
+  ],
+  "remaining": {
+    "openItems": [],
+    "scope": "Other eighteen editorial items retain their prior current evidence. External deployment and browser acceptance are separately tracked."
+  }
+}

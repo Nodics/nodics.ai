@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module commerceSearchCore/test/commerceSearchRankingAcceptance.test
+ * @description Exercises the read-only ranking acceptance runner against repeatable ordering, deduplication
+ *   and owner evidence.
+ * @layer test
+ * @owner commerceSearchCore
+ * @override Extend the commerceSearchCore test fixtures and expectations when this owner contract changes.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -30,11 +39,13 @@ function harness(fault = {}) {
     return new Response(JSON.stringify({ data: { products: codes.map(productCode => ({ productCode })),
       discovery: { source: fault.database ? 'DATABASE' : 'SEARCH_INDEX' } } }), { status: 200 });
   };
-  return { calls, options: { execute: true, baseUrl: 'http://localhost:4350', selection, session, fetch } };
+  return { calls, options: { execute: true, baseUrl: 'https://localhost:4350', selection, session, fetch } };
 }
 
-test('read-only owner runner proves stable boost order, deduplication and explicit sort bypass', async () => {
+test('read-only owner runner proves stable boost order, deduplication and explicit sort bypass', async t => {
+  const deadline = t.mock.method(AbortSignal, 'timeout', AbortSignal.timeout);
   const h = harness(), result = await runCommerceSearchRankingAcceptance(h.options);
+  assert.deepEqual(deadline.mock.calls.map(call => call.arguments[0]), [30000, 30000, 30000]);
   assert.equal(result.state, 'PASSED'); assert.deepEqual(result.defaultOrder, ['boosted', 'ordinary']);
   assert.deepEqual(result.explicitOrder, ['ordinary', 'boosted']); assert.equal(h.calls.length, 3);
   assert(h.calls.every(value => value.input.method === 'GET'));
@@ -58,12 +69,31 @@ test('execution, local target, exact selection and original session are mandator
   assert.throws(() => commerceSearchData({ data: {}, result: {} }), /AMBIGUOUS/);
 });
 
-test('framework owner registers the command and complete reusable defaults', () => {
+test('command defaults bound the evidence and honor explicit policy within the ranking limit', async t => {
+  const h = harness();
+  const oversizedSelection = {
+    ...selection, expectedDefaultOrder: Array.from({ length: 1001 }, (_, index) => 'product-' + index),
+  };
+  await assert.rejects(runCommerceSearchRankingAcceptance({ ...h.options, selection: oversizedSelection }),
+    /COMMERCE_SEARCH_ACCEPTANCE_POLICY_REQUIRED/);
+  for (const maximumExpectedProducts of [1, properties.commerceSearch.ranking.maximumCandidateProducts + 1]) {
+    await assert.rejects(runCommerceSearchRankingAcceptance({ ...h.options, policy: { maximumExpectedProducts } }),
+      /COMMERCE_SEARCH_ACCEPTANCE_POLICY_REQUIRED/);
+  }
+  assert.equal(h.calls.length, 0);
+  const deadline = t.mock.method(AbortSignal, 'timeout', AbortSignal.timeout);
+  const result = await runCommerceSearchRankingAcceptance({
+    ...h.options, policy: { requestTimeoutMs: 5000, maximumExpectedProducts: 2 },
+  });
+  assert.equal(result.state, 'PASSED');
+  assert.deepEqual(deadline.mock.calls.map(call => call.arguments[0]), [5000, 5000, 5000]);
+});
+
+test('framework owner registers the acceptance command', () => {
   assert.deepEqual(properties.tooling.commands['acceptance:commerce-search-ranking'], { acceptanceContract: true,
     projectHome: true, handler: '@nTooling/node-script',
     script: 'src/service/acceptance/defaultCommerceSearchRankingAcceptanceService.mjs' });
-  assert.deepEqual(properties.commerceSearch.ranking.acceptance,
-    { requestTimeoutMs: 30000, maximumExpectedProducts: 1000 });
+  assert.equal(Object.hasOwn(properties.commerceSearch.ranking, 'acceptance'), false);
   const script = new URL('../src/service/acceptance/defaultCommerceSearchRankingAcceptanceService.mjs', import.meta.url).pathname;
   const result = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr); assert.match(result.stdout, /read-only installed Product discovery/);

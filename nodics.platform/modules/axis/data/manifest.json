@@ -1,6 +1,66 @@
 {
   "contractVersion": 2,
   "module": "axis",
+  "initializationProfiles": {
+    "axisIdentityDefinitions": {
+      "template": "axisAccessDefinitions",
+      "startup": true,
+      "includeAccessDefinitions": true
+    },
+    "contentAccessDefinitions": {
+      "template": "axisContentAccessDefinitions",
+      "startup": true
+    },
+    "documentationFoundation": {
+      "template": "axisDocumentationFoundation",
+      "receiver": {
+        "moduleName": "cms",
+        "publication": "STAGED"
+      }
+    }
+  },
+  "initializationProfileTemplates": {
+    "axisDocumentationFoundation": {
+      "label": "Documentation foundation",
+      "description": "Install the WCMS initialization releases required before documentation content packs can be reviewed and published.",
+      "completionMessage": "The Documentation foundation is ready. Import documentation packs through Setup and Accelerators or the Documentation dashboard, then publish approved content Online.",
+      "steps": [
+        {
+          "dataType": "init",
+          "releaseCodes": [
+            "axis:axisBaseline",
+            "cms:init-v001"
+          ]
+        }
+      ]
+    },
+    "axisAccessDefinitions": {
+      "label": "Axis access definitions",
+      "description": "Install Axis group definitions in each admitted Platform tenant before enterprise employee onboarding.",
+      "completionMessage": "Axis access definitions are current. Employee responsibilities require a separate authorized assignment.",
+      "steps": [
+        {
+          "dataType": "init",
+          "releaseCodes": [
+            "axis:accessGroups"
+          ]
+        }
+      ]
+    },
+    "axisContentAccessDefinitions": {
+      "label": "Content access definitions",
+      "description": "Install the selected Content business group definitions in each admitted Platform tenant before Content responsibilities are assigned.",
+      "completionMessage": "Content group definitions are current. Enterprise roles and employee assignments remain separate reviewed operations.",
+      "steps": [
+        {
+          "dataType": "init",
+          "releaseCodes": [
+            "cms:businessAccessGroups"
+          ]
+        }
+      ]
+    }
+  },
   "sections": {
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
@@ -292,8 +352,8 @@
     "axisBaseline": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
-      "description": "Platform-owned Axis baseline experience with the current dashboard composition for Staged installation and controlled publication",
+      "version": "0.0.0",
+      "description": "Platform-owned Axis baseline experience with the current dashboard and Assistant composition for Staged installation and controlled publication",
       "owningDomain": "axis",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -307,7 +367,7 @@
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "publicationReview": {
         "title": "Publish the managed Nodics Axis workspace",
-        "summary": "Approve the current Axis baseline that installs the managed administration experience and latest dashboard composition into Online after local Staged validation.",
+        "summary": "Approve the current Axis baseline that installs the managed administration experience, dashboard, and Assistant composition into Online after local Staged validation.",
         "sourceRole": "WCMS_STAGED",
         "targetRole": "WCMS_ONLINE",
         "siteCode": "axisCmsSite",
@@ -417,70 +477,7 @@
           {
             "title": "Install optional bundles",
             "description": "Install and publish documentation, website, and future application bundles through governed Axis operations."
-          }
-        ]
-      },
-      "files": {
-        "init-v001/records/axis/axisCmsComponentData.js": "a5072e3e355991abfbff3ea7d632b1d6323e0480247c4e9a0ddedfb78db3be5f",
-        "init-v001/records/axis/axisCmsPageData.js": "b9ed30d84c5c6b4465c1a5fd25f14da874d31155d445bbb9c5ae488e69ce61a6",
-        "init-v001/records/axis/axisCmsRendererData.js": "b2e01e363faba2fe877242550e7ae77e151291e7805b002fcb9a268b65addfe6",
-        "init-v001/records/axis/axisCmsRouteData.js": "a4f6620c2b99ab935325937bfb2f7666d7c7971c38c62e652f6166745961f504",
-        "init-v001/records/axis/axisCmsSiteData.js": "1e95e9352e4fbde6a765694e6235aef644cc150e7dd22bfd57af9063fc2ebfc6",
-        "init-v001/records/axis/axisCmsSlotData.js": "e58561e5be162783afdcf90a269fa7f9078aa02d97a7db579ccfc416cdb7b5ce",
-        "init-v001/records/axis/axisCmsTemplateData.js": "4fa16809350a0c5b10a86b6abd6e60d8a7ac613574ccb8f8f3ce0f04500b7fa9",
-        "init-v001/records/axis/axisCmsTypeCodeData.js": "7e9fe0b8669f19129c7ca643e5bdbaa048f367a6b206e0adbfea8b4077bba13d",
-        "init-v001/records/axis/axisContentCatalogData.js": "ad09b3030816cc6c355aeccb20f59ea643da47ce91ab7eaaaf5b2b12ca12fe90",
-        "init-v001/headers/axis/axisContentCatalogHeader.js": "6793eb87ab4d54963a98c045e958bce598b4df05f0080bf690ed161043bae5d0"
-      },
-      "sourceRoot": "init-v001",
-      "selectionPolicy": "EXPLICIT"
-    },
-    "core-v001": {
-      "kind": "DATA_RELEASE",
-      "dataType": "core",
-      "version": "0.0.1",
-      "description": "Versioned Axis Assistant knowledge-status presentation update",
-      "owningDomain": "axis",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "INTERNAL",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "publicationReview": {
-        "title": "Publish Axis Assistant knowledge status",
-        "summary": "Add governed knowledge-source status and refresh labels to the managed Axis Assistant workspace.",
-        "sourceRole": "WCMS_STAGED",
-        "targetRole": "WCMS_ONLINE",
-        "siteCode": "axisCmsSite",
-        "catalogCode": "axisContentCatalog",
-        "impactMessage": "Authorized Axis administrators can see indexed source counts, chunk totals, refresh time, and initiate a governed refresh.",
-        "rollbackMessage": "Restore the previously published Assistant component and type contract through the normal publication rollback lifecycle.",
-        "entities": [
-          {
-            "type": "cmsTypeCode",
-            "label": "Assistant component type",
-            "total": 1,
-            "added": 0,
-            "updated": 1,
-            "unchanged": 0,
-            "removed": 0
           },
-          {
-            "type": "cmsComponent",
-            "label": "Assistant workspace component",
-            "total": 1,
-            "added": 0,
-            "updated": 1,
-            "unchanged": 0,
-            "removed": 0
-          }
-        ],
-        "postPublicationCapabilities": [
           {
             "title": "Review governed knowledge health",
             "description": "See authorized source count, indexed chunk total, and most recent refresh time inside Axis Assistant."
@@ -492,17 +489,25 @@
         ]
       },
       "files": {
-        "core-v001/headers/axis/axisAssistantKnowledgeHeader.js": "8de1a86e87a9a091b76b9cd248abea440693bcd204b2812304960d8582ba4209",
-        "core-v001/records/axis/axisAssistantKnowledgeTypeCodeData.js": "a852225fc2cf022cb35bd208c3002318f3437153be342e891f25ffaf4d9badd8",
-        "core-v001/records/axis/axisAssistantKnowledgeComponentData.js": "aba152d5280c4d9a51f5ab02d26a2145d8262afe37a27a75f815f888f1430d4d"
+        "init-v001/records/axis/axisCmsComponentData.js": "4801767b3f2bd06d7ecf3147bb0cd61d333e1ed7e91626f64366867ba60fd86a",
+        "init-v001/records/axis/axisCmsPageData.js": "b9ed30d84c5c6b4465c1a5fd25f14da874d31155d445bbb9c5ae488e69ce61a6",
+        "init-v001/records/axis/axisCmsRendererData.js": "1a806165aa065cc39dd175e528b22fd9509f3e3e48a5de91a9611caab4d74d67",
+        "init-v001/records/axis/axisCmsRouteData.js": "a4f6620c2b99ab935325937bfb2f7666d7c7971c38c62e652f6166745961f504",
+        "init-v001/records/axis/axisCmsSiteData.js": "1e95e9352e4fbde6a765694e6235aef644cc150e7dd22bfd57af9063fc2ebfc6",
+        "init-v001/records/axis/axisCmsSlotData.js": "e58561e5be162783afdcf90a269fa7f9078aa02d97a7db579ccfc416cdb7b5ce",
+        "init-v001/records/axis/axisCmsTemplateData.js": "4fa16809350a0c5b10a86b6abd6e60d8a7ac613574ccb8f8f3ce0f04500b7fa9",
+        "init-v001/records/axis/axisCmsTypeCodeData.js": "b1b8c2d24771f91bc1753bae34bae95a30a87db1a51f913766926e7462979cb7",
+        "init-v001/records/axis/axisContentCatalogData.js": "ad09b3030816cc6c355aeccb20f59ea643da47ce91ab7eaaaf5b2b12ca12fe90",
+        "init-v001/headers/axis/axisContentCatalogHeader.js": "6793eb87ab4d54963a98c045e958bce598b4df05f0080bf690ed161043bae5d0"
       },
-      "sourceRoot": "core-v001"
+      "sourceRoot": "init-v001",
+      "selectionPolicy": "EXPLICIT"
     },
     "documentation": {
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "nodics.platform.axis",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "axis",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -524,28 +529,28 @@
       "pages": 18,
       "components": 19,
       "routes": 18,
-      "releaseChecksum": "9ceb34f227e073c383bb8cd6ec3b0ebea48030c256d69bea2daf28a2418fe95b",
+      "releaseChecksum": "9dac9fa9936eba90cc403ffa9b504305ec5acade142acf02923c38ab4bef68a7",
       "generatedHashes": {
-        "docs-v001/records/documentation/axisDocumentationAccessPolicyData.js": "dd948efe165365adedfbd8102647d6cb2bd837f0ce5c75bd0f6120fb586b7f1b",
-        "docs-v001/records/documentation/axisDocumentationDashboardData.js": "b83bb43fe8ec1bc1f5cce0b36991ace0c2053a7e2efe7a00336d8df61a57ff54",
-        "docs-v001/records/documentation/axisDocumentationLegacyNavigationCleanupData.js": "9834348653678933d43ea165ae67c9f275a64dfc35aa7e705c51314007f7ec0b",
-        "docs-v001/records/documentation/axisDocumentationNavigationData.js": "4e9436b4fc7882943e694f777c25f966903fb670b7360014e4cbdc2fb6ca75b4",
-        "docs-v001/records/documentation/axisDocumentationNodeData.js": "72bd18a42a0c75830c3032361deb800b2bb6540c864a9b1093fb4bd60247cee8",
-        "docs-v001/records/documentation/axisDocumentationPageMetadataData.js": "0112f0f467db9bda0ab79f184c2bd06c7947a003521d6618596f0dd7d353f5f7",
-        "docs-v001/records/documentation/axisDocumentationProductData.js": "8e2f5bcca7771bdb7f6b4a29f414762980bce2c16d2da362e96036cc49d9504c",
-        "docs-v001/records/documentation/axisDocumentationPublicationStateData.js": "2e4f486514ebb8b31a0f39160d3f48c50354306cd8c7222aa149ced1d4fe6da3",
-        "docs-v001/records/documentation/axisDocumentationSearchMetadataData.js": "af3a8f759e20a530970ecf095ea08c118560290489e414682fe9a85f5765efe0",
-        "docs-v001/records/documentation/axisDocumentationComponentData.js": "ffd4881ed1a39f10892d30f41a166e3bb6c28deb61ecec11d8d3a8f02ce3cafe",
-        "docs-v001/records/documentation/axisDocumentationPageData.js": "de4033d92d5faca60b9709acbc7662fae370cd1e2b09d336d09206ce0d3a8de7",
-        "docs-v001/records/documentation/axisDocumentationRendererData.js": "e65bdc1a34aa1ac60ef98f9ab6bd2a7f684095ce2db01f7483d675d7efd34a71",
-        "docs-v001/records/documentation/axisDocumentationRouteData.js": "102bf41cd0b9b0950998bbae6bcfba313d11d55168468f62ce4d362c427ba549",
-        "docs-v001/records/documentation/axisDocumentationSiteData.js": "5c230ba36d9fb06a62e547b3ddd77846794d044dcd3f8c66af4307b3fd507b96",
-        "docs-v001/records/documentation/axisDocumentationSlotData.js": "69f8b32f526a18e5a43ef990e9c416dfdec9f163550eee1d2ef269da2de41458",
-        "docs-v001/records/documentation/axisDocumentationTemplateData.js": "ecbb59623f1d164262b956834d0b3481d6fbfe124c0e9c522b84aa652e457121",
-        "docs-v001/records/documentation/axisDocumentationTypeCodeData.js": "18c2a6071c533beb6c308682328eceb12e92fb0f5e3c32ceb4bddd523f29cc27",
-        "docs-v001/headers/axisDocumentationContentPackHeader.js": "6eea8107d7c1ec1e841d96d88f01b29a0889cef1f6456c90b0dc1103ad7b6519",
-        "docs-v001/records/documentation/axisDocumentationMediaData.js": "e0287cde4bd2e63b200f62ee13d04f886f4e0fef1f17f530b68191cbd657082c",
-        "docs-v001/assets/documentation/assetManifest.js": "4da371a282a99ce7e2e211d0025d2af05606d08972cccc468df0fb5f7487610d"
+        "docs-v001/records/documentation/axisDocumentationAccessPolicyData.js": "c3c1e6b969cd72e14c7bd3a77db86695d79e3c1e1f7e7ac9b948c3f344001de2",
+        "docs-v001/records/documentation/axisDocumentationDashboardData.js": "c05aaff9258bf7fb42a3ef65e15018566a1d104d906db67dd0f910581ef2bf00",
+        "docs-v001/records/documentation/axisDocumentationLegacyNavigationCleanupData.js": "27e603986d385178acc27d197de15c4b2383ab69c0067d22a9f799cd82f5b728",
+        "docs-v001/records/documentation/axisDocumentationNavigationData.js": "6491cad95ce0ab53961dbfade831036def4b5013f59360bcbaca991e18a0c665",
+        "docs-v001/records/documentation/axisDocumentationNodeData.js": "8a9ae4ba76d4938260c42cbb70a88d27c0f49f6ebd4983a8179c53dcac86f01c",
+        "docs-v001/records/documentation/axisDocumentationPageMetadataData.js": "dbf2d250c768089c7b850ff6d35d1fa46b2cc38c5ebaaf6beaea19b787931b07",
+        "docs-v001/records/documentation/axisDocumentationProductData.js": "8c1cacf18bf070bc7f0dd3cd6ff5cc90000ded782a04dab1e489a61fc8b459ee",
+        "docs-v001/records/documentation/axisDocumentationPublicationStateData.js": "974eb1f15178eccaaa70d1f9e6d1d103529f6ec0a6701df75c4ff8a3c0cd1765",
+        "docs-v001/records/documentation/axisDocumentationSearchMetadataData.js": "1bec9f5f2abd3adb36ab1c210b59e5e1da3d6767b138f3867bd353cc6c0f74f7",
+        "docs-v001/records/documentation/axisDocumentationComponentData.js": "758009ab47658cb663a981f5b005c3dd7cf1b1dbc0a76b9676dc1e85b1b5c597",
+        "docs-v001/records/documentation/axisDocumentationPageData.js": "c604bb210501580b345dce4bf27407d3f8a2f93ad10689d3c53933a016c26ef0",
+        "docs-v001/records/documentation/axisDocumentationRendererData.js": "98e53555a9a1e3d288b474020d9694af5a2c68412738925c62c867eb9f635796",
+        "docs-v001/records/documentation/axisDocumentationRouteData.js": "3aa95a61796c48dedd8cce64fcc1db0eb90e3a82c4226ffce94c95653edbcbcb",
+        "docs-v001/records/documentation/axisDocumentationSiteData.js": "1df8cc7a84f5f424933b5a9fdb308e90b87a9fd8f5ab28dddeef456397a36cb7",
+        "docs-v001/records/documentation/axisDocumentationSlotData.js": "bd91d782dae5bc82c97052ec57134e3894414ac07e85e23c118246394c05decd",
+        "docs-v001/records/documentation/axisDocumentationTemplateData.js": "b51b2297edb5fa36d783b9107db72f7a62ea993ea41b5bcf7fabc15e86c79880",
+        "docs-v001/records/documentation/axisDocumentationTypeCodeData.js": "97c23dd82f6a8778611343f865cd49fe17c008907ea23905c91d2a79df7b48c6",
+        "docs-v001/headers/axisDocumentationContentPackHeader.js": "5bc229283057554641762e6893e4dc54c27fabce457d1d2b48b9d45812562c7b",
+        "docs-v001/records/documentation/axisDocumentationMediaData.js": "3ec64c771ce22e6641b5f967c16a2638efbfc3cacfc928933733055f4a75c551",
+        "docs-v001/assets/documentation/assetManifest.js": "e319c2293e60c82bed1576afd6cd034b14446066afd2b36d33854d2d3029e95f"
       }
     }
   }

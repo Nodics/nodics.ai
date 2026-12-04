@@ -20,6 +20,6 @@ Profile owns reusable address/contact facts. Location schemas must reference Pro
 
 Tenant is runtime isolation and data placement, not business ownership. Do not add direct `tenant` fields to Location business schemas, DTOs, imports, events, or APIs unless a documented framework envelope or isolation-index exception applies. Use enterprise association when business ownership, operator ownership, venue scope, or visibility scope is required.
 
-Runtime-capable Location modules must run in both consolidated and standalone micro-service style. The first live target is Kickoff `locationServer`; Location source must not assume Commerce, Waste, Profile, Media, Process, Search, or Notification is loaded in the same process.
+Runtime-capable Location modules must run in both consolidated and standalone micro-service style. Resolve placement from the deployment graph. In Native Local, Platform and Waste load the Location modules. Location source must preserve remote service boundaries for separately deployed peers.
 
 Before implementing non-trivial behavior here, record the business outcome, owning layer, studied sources, current implementation, extension path, security/tenant/data/API/release impact, intended files, and validation route.

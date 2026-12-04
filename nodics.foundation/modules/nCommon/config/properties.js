@@ -14,14 +14,13 @@
  * @description Baseline shared properties for error serialization, external data staging, and default error-code resolution.
  * @layer config
  * @owner nCommon
- * @override Later modules may override these values through layered configuration; production deployments should control stack exposure and external data locations per environment.
+ * @override Later modules may override these values through layered configuration; production deployments should control stack exposure at the environment boundary.
  * @property {boolean} returnErrorStack Controls stack inclusion in serialized errors.
- * @property {string} externalDataLocation Server-relative import/export data root.
  * @property {Object<string,string>} defaultErrorCodes Fallback status codes by error type.
  */
 module.exports = {
     returnErrorStack: false,
-    externalDataLocation: 'data',
+    encryptSaltLength: 10,
 
     defaultErrorCodes: {
         NodicsError: 'ERR_SYS_00000'

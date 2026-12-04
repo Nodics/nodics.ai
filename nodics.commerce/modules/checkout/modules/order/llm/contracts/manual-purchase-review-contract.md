@@ -31,11 +31,91 @@ Clients require affirmative eligibility for entry and fresh case-read eligibilit
 for each offered resolution. They must not infer permission from REDEEMED,
 COMPLETED, purchase terms or a generic lifecycle preview.
 
-When a deployment explicitly enables `order.refunds`, a moderator can preview a
-full refund for a configured exact retained Store or legacy order prefix. Store
-admission loads the original owner-bound Cart and rejects absent, conflicting or
-foreign scope. Checkout pins that Store into Order evidence; only that matching
-retained Store selects `ownerByStore`. Caller Store fields are not authority.
+On the operational receiver that owns Order, an authorized moderator can preview
+a full refund within the adopted Order or first-use policy scope. An explicit
+`order.refunds.enabled: false` denies the operation. When the owner confirms the
+absence of an adopted decision, compatible retained Store or legacy prefix
+selection can apply. Store admission checks the original owner-bound Cart and
+the Store pinned by Checkout. An adopted decision supplies the retained owner
+port. Legacy Store selection reads the matching `ownerByStore` entry.
+
+## Retained review admission
+
+Use the existing Commerce Management exposure and signed human review scope to
+adopt an individual retained Order on its owning runtime. The owner command is
+`POST /orders/:code/review-admission/:kind` with `DISPUTE` or `REFUND`, the exact
+current Order `expectedRevision`, `confirmed: true`, a bounded review `reason`,
+and the original `Idempotency-Key` header. Require `commerce.dispute.review`,
+verified admin membership or Platform full access, protected request capture,
+and a fresh exact Profile scope. Refund admission also requires the existing
+`commerce.refund.execute` permission. As with the other Order review paths,
+separate the operator from the retained buyer. The owner reloads the Order and
+its exact Cart Store and rechecks current admission before inserting the private
+record. A prefix-only approval binds the individual historical Order. A Store
+approval also pins the original retained Store and physical owner selection.
+The record grants eligibility only. Existing customer ownership, Digital sale
+finality, refund review, original capture, Fulfillment and financial checks
+remain authoritative.
+
+`GET /orders/:code/review-admission/:kind` applies the same exact human scope
+and protected request capture. Its receipt reports `READY` with the current
+Order revision for an eligible unadopted operation, or `APPROVED` or `REVOKED`
+with the retained review revision. The route reads one candidate and makes no
+changes. Foreign, ineligible or unverifiable candidates refuse.
+
+The same deployment, Order, operation and original command retry returns the
+same approved receipt. `POST /orders/:code/review-admission/:kind/revoke` takes
+the retained approval revision with the same command shape. Revocation is
+permanent for that operation. Mismatched, ambiguous or revoked records refuse
+without falling back to a legacy selector. An acknowledged absent record uses
+the existing policy. An unavailable owner or malformed decision refuses. Private
+owner guards bind generated reads, inserts and acknowledged revision writes.
+The generated schema has no public mutation surfaces.
+
+First-use eligibility can be adopted through an EXPLICIT
+`ORDER_REVIEW_ADMISSION_POLICY` Sample on the exact Order receiver and tenant.
+A signed Platform operator or a password-authenticated administrator in the
+selected dedicated tenant needs import and dispute-review permission, with
+refund execution permission for a refund policy. The dedicated administrator
+must hold the tenant's existing Enterprise access assignment permission. The
+first adoption compares any configured legacy operation's prefixes, current Store set
+and refund owner choice against the owner policy. The policy can narrow each Store to
+the existing active module that supplies its capability. A disabled
+operation remains disabled. With no operation flag, the existing governed record
+selects eligible operations. An absent or rejected record denies new use. Staged
+supports dispute policy only.
+
+A human operator may validate and adopt a signed module-selector handoff through
+`POST /review-policy/selector-transition/validate` and
+`POST /review-policy/selector-transition/adopt` on the Operational Order owner.
+The command includes an explicit confirmation, the one release code, named
+former and new modules, and exact version and SHA-256 pins for both releases.
+Order requires its original tenant, receiver and human checks. nImport
+revalidates the same bearer, private capture and Sample route admission before
+checking the release bytes and running the installer. The active successor
+declares its former name in `nodics.orderReviewSelectorPredecessor`.
+Order compares the installed receipt and all original operations, Store codes,
+prefixes and physical owner ports, then conditionally updates the private
+policy. The previous release, decisions and reviewer are retained with the
+current policy. A preflight that observes an original CURRENT installation
+can preserve its execution ID and revision with the policy, provided the
+claimed nImport revision advances exactly once. A FAILED receipt already
+identifies a later attempt and cannot establish the original execution ID.
+Existing case approvals and revocations retain precedence.
+If the policy write commits before nImport records completion, the same signed
+command can finish a matching FAILED attempt without another policy write.
+A still-RUNNING claim requires nImport reconciliation. Preflight reports a
+committed handoff only after the exact new receipt and policy both read CURRENT.
+
+Each unadopted case reads that policy and the original scoped Order and Cart
+before review. An individual approved or revoked decision takes precedence.
+A missing operation in an adopted policy refuses. Exact unchanged Sample
+replays keep their receipt. Policy installation never rewrites an Order or
+confirms a refund or physical action.
+
+No original Order, Cart, case, approval, Inventory, payment or recovery receipt
+is rewritten. Retire the old selectors only after exact installed coverage and
+readback for each admitted operation and each owning publication context.
 Existing legacy prefixes and external `defaultOwnerPort` remain independent.
 The framework defines no external owner selection and defaults `ownerPorts` to
 an empty map. Accelerator endpoints are not standard Commerce dependencies.
@@ -116,29 +196,38 @@ Digital Core revocation tests and connected refund/replay qualification.
 Missing retained refund policy still returns
 `PURCHASE_REFUND_POLICY_REQUIRES_REVIEW`. A separate explicit
 `POST /disputes/:code/refund-exception` operation records an exceptional review;
-it does not execute finance or change original purchase terms. It is disabled
-by default, available only on operational COMMERCE with explicit layered selection
-and an exact canonical environment-name allowlist. Environment class is not a gate. An
-environment suffix, role name, import or caller flag cannot enable it.
+it records an immutable adjudication on the original case. The active
+Operational Order owner requires its normal refund capability and one current
+approved record for the exact canonical environment, tenant, Enterprise and case.
 
-Deployment configuration under `order.refunds.policyExceptions` has `enabled`,
-`environmentNames` and `approvals`. Every approval is an exact nine-field object:
-`tenant`, `enterpriseCode`, `ownerId`, `orderCode`, `caseCode`, `amount`,
-`currency`, `entitlementCode`, `couponCode`. No wildcard or partial binding is
-accepted; amounts use the existing exact decimal owner. Keep project identities
-in the deployment layer, never framework defaults. Selection must remain
-unchanged across owner evidence reads.
-Environment names must be bounded, unique and nonsparse; missing/malformed
-selection cannot fall back to another environment getter. No unselected
-deployment is admitted merely because it is LOCAL or a demo. Defaults remain
-`{enabled:false, environmentNames:[], approvals:[]}` and no approvals are added.
-The retained audit kind LOCAL_UNUSED_COUPON_MISSING_REFUND_POLICY remains an
-immutable compatibility identifier, not a class restriction or a real-money
-qualification claim. Historical audits still require their original environment
-name, exact current approval pins and every unchanged owner revalidation.
+An independent scoped human with `commerce.dispute.review` and
+`commerce.refund.exception.approve` uses
+`POST /disputes/:code/refund-exception-approval` with an `Idempotency-Key` and
+`{confirmed, reason, expectedCaseRevision, selection}`. Selection contains the
+exact `environmentName`, `tenant`, `enterpriseCode`, `ownerId`, `orderCode`,
+`caseCode`, `amount`, `currency`, `entitlementCode` and `couponCode`. The owner
+compares the reviewed selection to authoritative scoped reads, normalizes the
+amount and freezes both purchase policy and original capture hashes. The first
+adjudication requires the approved case revision and a different human.
+
+The same independent approval permission admits permanent revocation through
+`POST /disputes/:code/refund-exception-approval/revoke` with an
+`Idempotency-Key` and `{confirmed, reason, expectedRevision}`. Neither operation
+executes financial or Digital effects. An absent, revoked, ambiguous or
+unconfirmed approval blocks adjudication and subsequent refund phases. Generic
+schema access, Sample records and the former properties confer no approval.
+
+Install the unassigned `order:refundExceptionApprovalPermission` definition by
+explicit Profile-owner release selection and grant only the reviewed scope.
+Operators can transfer a previously reviewed selection through the protected
+approval command after comparing the current case and immutable owner data.
+An existing adjudication retains its original evidence and audit kind
+`LOCAL_UNUSED_COUPON_MISSING_REFUND_POLICY`. The approved environment name
+remains exact regardless of environment classification.
 
 | Gate | Required Evidence | Refusal / Recovery |
 | --- | --- | --- |
+| Independent approval | Different human, exact current approved pins, fresh Profile approval scope at approval or revocation | No case authority from absent, revoked or unreadable approval |
 | Reviewer | Genuine human, ordinary review plus `commerce.refund.exception.adjudicate`, fresh Profile ALLOW without applicable DENY | No adjudication or financial dispatch |
 | Original case | Exact submitted REFUND review, expected revision and stable command; no existing financial refund | Reload/reconcile the original case, never replace its identity |
 | Purchase | Complete acknowledged single-unit Order and Digital reads; original capture fully matches amount/currency and Loyalty provider | Split, mixed, missing, foreign or unconfirmed evidence refuses |

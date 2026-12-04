@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/src/service/interceptors/defaultRouterConfigurationSaveInterceptorService
  * @description Implements nDynamo default router configuration save interceptor service business behavior and extension logic.
  * @layer service
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

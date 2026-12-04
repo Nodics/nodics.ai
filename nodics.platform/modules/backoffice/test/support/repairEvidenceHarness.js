@@ -18,6 +18,7 @@ const clone = value => structuredClone(value);
  * @description Supplies isolated generated-service and transaction doubles that retain receipts across owner recreation.
  * @layer test
  * @owner backoffice
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 module.exports = function repairEvidenceHarness() {
   const state = { receipt: new Map(), lock: new Map(), commits: 0, failAcknowledgement: false };
@@ -26,7 +27,8 @@ module.exports = function repairEvidenceHarness() {
   const store = kind => ({
     async get(request) {
       const map = request.transactionContext?.[kind] || state[kind];
-      return { result: [...map.values()].filter(row => matches(row, request.query)).map(clone) };
+      const result = [...map.values()].filter(row => matches(row, request.query)).map(clone);
+      return { code: "SUC_FIND_00000", count: result.length, result };
     },
     async save(request) {
       const map = request.transactionContext?.[kind] || state[kind];
@@ -34,14 +36,14 @@ module.exports = function repairEvidenceHarness() {
       const value = clone({ ...request.model, revision: 1 });
       request.model._id = "generated-metadata";
       map.set(value.code, value);
-      return { result: clone(value) };
+      return { code: "SUC_SAVE_00000", result: clone(value) };
     },
     async update(request) {
       const map = request.transactionContext?.[kind] || state[kind];
       const row = map.get(request.query.code);
-      if (!row || !matches(row, request.query)) return { result: { matchedCount: 0 } };
+      if (!row || !matches(row, request.query)) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
       map.set(row.code, clone({ ...row, ...request.model, revision: row.revision + 1 }));
-      return { result: { matchedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
     }
   });
   const services = {

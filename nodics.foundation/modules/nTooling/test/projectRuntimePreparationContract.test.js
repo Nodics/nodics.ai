@@ -14,6 +14,7 @@
  * @description Verifies isolated project runtime preparation from deployment metadata, role selection, API exposure, invalid selections, and global-state preservation without starting application runtimes.
  * @owner nTooling
  * @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 'use strict';
 const assert = require('node:assert/strict');

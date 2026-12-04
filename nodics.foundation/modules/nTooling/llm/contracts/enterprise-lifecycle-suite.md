@@ -1,18 +1,14 @@
 # Enterprise Lifecycle Suite
 
-The existing `tooling.testSuites` now declares `enterprise-lifecycle` with
-203 explicit fixture paths. The existing Test Suite Command Service
-executes these ordinary `node` steps in isolated child processes; no runner,
-registry, glob discovery, runtime activation or acceptance authority is added.
-Registering this suite does not execute it. Behavioral execution was NOT RUN
-for the original source-only batch; later execution evidence is recorded
-separately and is not implied by registration.
+The `enterprise-lifecycle` suite contains 177 explicitly registered owner fixtures. The Test Suite Command Service runs each fixture in its own child process. The Media readiness fixture uses Mocha. The BackOffice fanout fixture uses Node’s test runner. The full suite includes this registry.
+
+The Profile owner’s model-and-route contract covers eight models’ real route declarations. The server-scoped nTest runner checks their generated API contracts and read scenarios against the selected receiver. This replaced 16 module-local copies after the earlier 193-entry checkpoint. The earlier schema consolidation replaced fourteen Profile fixtures with the maintained owner contract. The historical inventories below describe their respective checkpoints.
 
 ## Historical Source Inventory
 
 ### Commerce Safety Registration (2026-10-08)
 
-The current inventory is **203 entries and 203 unique fixture paths**. Five
+The inventory at this checkpoint was **203 entries and 203 unique fixture paths**. Five
 Commerce safety fixtures extend the previous 198-entry inventory: Product digital
 availability, Inventory return authority, Order reverse safety, Payment refund
 safety and Payment CARD original-capture contracts. The existing coverage guard
@@ -92,7 +88,7 @@ This reconciliation performed structural/syntax checks only: **NOT RUN**.
 | Communication: intent, verification, resources, private transport and providers       |             18 |
 | Process: owned start/retirement, claims, acknowledgements and reviewed decisions      |             11 |
 
-### Current Late-Fixture Reconciliation
+### October 1 Late-Fixture Reconciliation
 
 The 2026-10-01 reconciliation adds seven previously unregistered explicit paths
 to this suite only, producing **190 entries and 190 unique fixture paths**:
@@ -105,7 +101,7 @@ to this suite only, producing **190 entries and 190 unique fixture paths**:
 - nImport: `importRetryClassification.test.js`.
 - nImport: `startupDestinationOwnership.test.js`.
 
-Current owner totals are Profile 112, nAuth 3, nService 8, nConfig 1,
+At that checkpoint the totals were Profile 112, nAuth 3, nService 8, nConfig 1,
 nRouter 5, nPipeline 1, nDatabase 5, nCommon 1, nImport 3, Commerce 22,
 Communication 18 and Process 11. The table above preserves the historical
 183-file inventory; it is not the current count. The existing
@@ -121,10 +117,10 @@ not execute fixtures or revise historical execution evidence.
 
 The authoritative individual filenames are in
 [the existing configuration](../../config/properties.js), not a second manifest.
-This is a current source inventory, not a Git-derived assertion that all files
-were introduced in this batch. Later fixtures must be explicitly reviewed and
-added through the same layered configuration. Arrays replace in later layers;
-do not accidentally discard inherited security/privacy fixtures.
+The live registry and its coverage guard determine current membership. Review
+later fixture changes through that same configuration. Ordinary arrays merge
+by index. An intentional whole-suite replacement uses nConfig’s `replace` and
+must preserve the required security and privacy coverage.
 
 ## Safety Classification
 
@@ -144,12 +140,10 @@ real mailbox delivery; the transport fixture tests its local HTTP server.
 These are behavioral test side effects and are intentionally NOT executed now.
 Inspect their current source again before the joint session if changed.
 
-Profile generated schema, API contract and non-mutating API scenario files only
-assert static declarations using Node's assert module; all 30 are included.
-All eight generated Profile CRUD files declare destructive explicit-only
-scenarios and are excluded, preserving their separate operation contract even
-though their present wrappers only validate declarations. Other owners' generated
-`test/gen` suites and live Commerce acceptance `.mjs` runners are not selected.
+Today the suite runs 84 Profile owner programs, including
+`profileModelContracts.test.js`. Server-owned nTest generation supplies the
+receiver-specific API contracts and scenarios separately. The 177 entries
+contain no `test/gen` files or live Commerce acceptance `.mjs` runners.
 Publication,
 checkout, reward or journey acceptance requiring a deployment remains a separate
 approved operation. No reset/import/write/send/server command or runtime

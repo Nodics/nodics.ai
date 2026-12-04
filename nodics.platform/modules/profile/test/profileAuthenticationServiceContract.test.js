@@ -158,7 +158,7 @@ global.SERVICE = {
           String(row.password?._id || row.password) ===
           String(request.query.password),
       );
-      return { code: "SUC_GET_00000", count: rows.length, result: rows };
+      return { code: "SUC_FIND_00000", count: rows.length, result: rows };
     },
     findByLoginId: function (request) {
       lookups.push({ service: "employeeLogin", request });
@@ -181,7 +181,7 @@ global.SERVICE = {
         String(request.query.password)
           ? [customer]
           : [];
-      return { code: "SUC_GET_00000", count: rows.length, result: rows };
+      return { code: "SUC_FIND_00000", count: rows.length, result: rows };
     },
     findByLoginId: function (request) {
       lookups.push({ service: "customerLogin", request });
@@ -219,7 +219,7 @@ global.SERVICE = {
       ];
       const rows = records.filter((row) => row._id === request.query._id);
       return Promise.resolve({
-        code: "SUC_GET_00000",
+        code: "SUC_FIND_00000",
         count: rows.length,
         result: rows,
       });
@@ -275,6 +275,46 @@ function resetCalls() {
 }
 
 (async function run() {
+  const stateOwner = require("../src/service/user/defaultUserStateService");
+  const memberIds = require("../src/service/enterprise/defaultEnterpriseMembershipService");
+  const inventory = require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService");
+  const oldServices = global.SERVICE;
+  try {
+    global.SERVICE = { DefaultEnterpriseMembershipService: memberIds, DefaultPrincipalSecurityStampGovernanceService: inventory,
+      DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) } };
+    const request = { tenant: "tenantA", loginId: "employee", _id: "p1" };
+    const row = { _id: "state1", personId: "p1", loginId: "employee", attempts: 2, active: true, locked: true };
+    let result = [], count = 0;
+    const reader = { get: async query => {
+      assert.equal(query.tenant, request.tenant);
+      assert.deepEqual(query.query, { $and: [{ loginId: "employee" }, { personId: "p1" }] });
+      assert.deepEqual(query.options, { recursive: false, skipItemCache: true });
+      return { code: "SUC_FIND_00000", result, count };
+    } };
+    const read = () => stateOwner.findUserState.call(reader, request);
+    assert.deepEqual(await read(), { loginId: "employee", personId: "p1", attempts: 0, active: true });
+    count = 1; result = [row]; assert.equal((await read()).locked, true);
+    for (const patch of [{ active: false }, { locked: 1 }, { personId: "p2" }, { loginId: "other" }, { attempts: -1 }]) {
+      result = [{ ...row, ...patch }]; await assert.rejects(read);
+    }
+    count = 2; result = [row, { ...row, _id: "state2", locked: false }]; await assert.rejects(read);
+    result = []; await assert.rejects(read);
+  } finally {
+    global.SERVICE = oldServices;
+  }
+  const threshold = configValues.attemptsToLockAccount;
+  for (const invalid of [0, -1, null, 1.5, "2", Number.NaN]) {
+    configValues.attemptsToLockAccount = invalid;
+    const state = { attempts: 1, locked: false };
+    assert.throws(() => service.updateFailedAuthData({ state }), { code: "ERR_AUTH_00000" });
+    assert.deepEqual(state, { attempts: 1, locked: false });
+  }
+  delete configValues.attemptsToLockAccount;
+  const thresholdOwner = require("../config/properties").attemptsToLockAccount;
+  const defaults = { ...service, updateAuthData: value => value.state };
+  assert.equal(defaults.updateFailedAuthData({ state: { attempts: thresholdOwner - 2, locked: false } }).locked, false);
+  assert.equal(defaults.updateFailedAuthData({ state: { attempts: thresholdOwner - 1, locked: false } }).locked, true);
+  configValues.attemptsToLockAccount = threshold;
   // Exercise real module bindings and the cache consumer before mocked authentication.
   const previousConfig = global.CONFIG,
     previousNodics = global.NODICS,
@@ -283,11 +323,11 @@ function resetCalls() {
     global._ = require("lodash");
     const binding = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
     const cacheDefaults = require("../../../../nodics.foundation/modules/nCache/cache/config/properties");
+    const redisDefaults = require("../../../../nodics.foundation/modules/nCache/redisCache/config/properties");
     const authDefaults = require("../../../../nodics.foundation/modules/nAuth/config/properties");
     const profileDefaults = require("../config/properties");
-    const inherited = binding.merge(cacheDefaults, {
-      cache: authDefaults.cache,
-    });
+    const inherited = [cacheDefaults, redisDefaults, { cache: authDefaults.cache }]
+      .reduce((effective, layer) => binding.merge(effective, binding.resolve(layer, effective)), {});
     const resolved = binding.merge(
       inherited,
       binding.resolve({ cache: profileDefaults.cache }, inherited),
@@ -305,11 +345,14 @@ function resetCalls() {
     assert.strictEqual(consumer.channels.profile.rateLimit.fallback, false);
     assert.strictEqual(consumer.channels.profile.rateLimit.events, undefined,
       "Rate-limit expiry must not inherit authentication token events");
-    assert.strictEqual(
-      consumer.engines.profile.redis.enabled,
-      false,
-      "Module contribution must not enable the deployment provider",
-    );
+    assert.strictEqual(resolved.cache.default.engines.redis.enabled, null,
+      "Profile keeps the provider's neutral deployment setting");
+    assert.strictEqual(consumer.engines.profile.redis.enabled, true,
+      "Required authentication and rate-limit channels select neutral Redis");
+    resolved.cache.default.engines.redis.enabled = false;
+    await consumer.loadCacheConfiguration();
+    assert.strictEqual(consumer.engines.profile.redis.enabled, false,
+      "An explicit provider denial takes precedence over required channels");
     resolved.cache.profile.channels.auth.ttl = 75;
     await consumer.loadCacheConfiguration();
     assert.strictEqual(

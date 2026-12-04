@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/profileSessionContextValidationContract
- * @description Deferred local owner-proof, unsupported context and private-error fixtures; not installed cross-runtime acceptance.
+ * @description Deferred local owner-proof, unsupported context and private-error fixtures; not installed
+ *   cross-runtime acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -94,22 +96,20 @@ test("drift during asynchronous owner validation refuses the original proof", as
 });
 test("runtime transport requires independently verified signed subject token and exact enterprise/tenant", async () => {
   const payload = { ...fixture(), tenant: "tenant", entCode: "enterprise" };
-  global.CONFIG = {
-    get: (key) =>
-      key === "profileModuleName"
-        ? "profile"
-        : {
-            qualified: true,
-            remoteQualified: true,
-            captureProtectionQualified: true,
-            permission: "profile.sessionContext.validate",
-          },
-  };
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  global.CONFIG = new Config();
+  CONFIG.setProperties({
+    profileModuleName: "profile",
+    authSecurity: { sessionContextValidation: {
+      qualified: true, remoteQualified: true, captureProtectionQualified: true,
+      permission: "profile.sessionContext.validate",
+    } },
+  });
   let supplied;
   SERVICE.DefaultModuleService = { isLocalModuleActive: () => true };
   SERVICE.DefaultLoggerService = { assertSensitiveRequest: () => {} };
   SERVICE.DefaultServiceTokenService = {
-    requireRuntimePrincipal: (r) => r.authData,
+    requireRuntimePrincipal: require("../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService").requireRuntimePrincipal,
   };
   SERVICE.DefaultAuthSecurityService = {
     cloneAuthorizationClaims: (p) => ({ ...p }),
@@ -124,6 +124,8 @@ test("runtime transport requires independently verified signed subject token and
     tenant: "tenant",
     entCode: "enterprise",
     authData: {
+      tokenType: "service", tenant: "tenant", serviceId: "runtime", runtimeInstanceId: "instance", modules: ["profile"],
+      runtimeScope: { projectCode: "project", environmentCode: "env", serverCode: "peer", instanceCode: "instance", assignmentCode: "assignment" },
       principalType: "service",
       entCode: "enterprise",
       permissions: ["profile.sessionContext.validate"],
@@ -136,6 +138,32 @@ test("runtime transport requires independently verified signed subject token and
   });
   assert.equal(supplied, "h.p.s");
   assert.deepEqual(request.body, {});
+  const defaults = CONFIG.get("authSecurity").sessionContextValidation;
+  const local = { ...defaults, permission: "profile.scoped.validate" };
+  CONFIG.setProperties({ authSecurity: { sessionContextValidation: local } }, request.tenant);
+  const validateAgain = () => {
+    request.body = { authToken: "h.p.s" };
+    return owner.validateRemote(request);
+  };
+  await assert.rejects(validateAgain(), { code: "ERR_AUTH_00001" });
+  request.authData.permissions.push(local.permission);
+  assert.equal((await validateAgain()).valid, true);
+  let checked = false;
+  SERVICE.DefaultEnterpriseMembershipService.validateContext = async () => {
+    checked = true;
+    local.remoteQualified = false;
+    return { identity: {}, person: {} };
+  };
+  await assert.rejects(validateAgain(), { code: "ERR_AUTH_00001" });
+  assert.equal(checked, true);
+  assert.deepEqual(request.body, {});
+  local.remoteQualified = true;
+  defaults.qualified = false;
+  await assert.rejects(validateAgain(), { code: "ERR_AUTH_00001" });
+  defaults.qualified = true;
+  CONFIG.setProperties({}, request.tenant);
+  await assert.rejects(validateAgain(), { code: "ERR_AUTH_00001" });
+  CONFIG.setProperties({ authSecurity: { sessionContextValidation: local } }, request.tenant);
   payload.entCode = "different";
   request.body = { authToken: "h.p.s" };
   await assert.rejects(owner.validateRemote(request), {

@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module copilotConversation/test/copilotRecording @description Tests recording boundaries and request-only delivery without persistent content. @layer test @owner copilotConversation */
+/**
+ * @module copilotConversation/test/copilotRecording
+ * @description Tests recording boundaries and request-only delivery without persistent content.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const source = require('../src/service/defaultCopilotConversationService');

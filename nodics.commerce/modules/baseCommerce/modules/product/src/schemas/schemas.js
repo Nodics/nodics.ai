@@ -9,7 +9,13 @@
 
  */
 
-/** @module product/src/schemas/schemas @description Defines governed Phase 2 product persistence and decision evidence. @layer schema @owner product */
+/**
+ * @module product/src/schemas/schemas
+ * @description Defines governed Phase 2 product persistence and decision evidence.
+ * @layer schema
+ * @owner product
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = { product: {
     product: Object.assign({ super: 'base', model: true, schemaPolicies: ['tenantOwned'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: { code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'}, tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'}, enterpriseCode: { type: 'string', required: false , description: 'Stores the enterprise code used to classify, link, or resolve this record.'}, productType: { type: 'string', required: false , description: 'Classifies this record by product type for validation and business handling.'}, fulfillmentStrategy: { type: 'string', required: false , description: 'Stores the fulfillment strategy value used by this record.'}, digitalDeliveryType: { type: 'string', required: false , description: 'Classifies this record by digital delivery type for validation and business handling.'}, name: { type: 'string', required: true , description: 'Stores the business display name shown to administrators and related user journeys.'}, status: { type: 'string', required: true, enum: ['DRAFT', 'ACTIVE', 'ARCHIVED'] , description: 'Tracks the lifecycle state that controls whether this record can be used in business processes.'}, catalogVersion: { type: 'string', required: true , description: 'Stores the catalog version value used by this record.'}, revision: { type: 'int', required: true , description: 'Tracks the business revision used for governance, review, and optimistic update checks.'} } }),
     productLocalization: Object.assign({ super: 'base', model: true, schemaPolicies: ['tenantOwned'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: { code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'}, tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'}, productCode: { type: 'string', required: true , description: 'Stores the product code used to classify, link, or resolve this record.'}, locale: { type: 'string', required: true , description: 'Stores the locale code used for language, formatting, and regional behavior.'}, name: { type: 'string', required: true , description: 'Stores the business display name shown to administrators and related user journeys.'}, description: { type: 'string', required: false , description: 'Explains the business purpose, usage, or administrative meaning of this record.'}, slug: { type: 'string', required: false , description: 'Stores the slug value used by this record.'}, seo: { type: 'object', required: false , description: 'Stores structured seo details used by this record.'}, attributes: { type: 'object', required: false , description: 'Stores structured attributes details used by this record.'}, classificationValues: { type: 'object', required: false , description: 'Stores structured classification values details used by this record.'}, media: { type: 'object', required: false , description: 'Stores structured media details used by this record.'}, status: { type: 'string', required: true, enum: ['DRAFT', 'READY'] , description: 'Tracks the lifecycle state that controls whether this record can be used in business processes.'}, revision: { type: 'int', required: true , description: 'Tracks the business revision used for governance, review, and optimistic update checks.'} }, indexes: { composite: { tenant: { enabled: true, name: 'tenant', options: { unique: true } }, productCode: { enabled: true, name: 'productCode', options: { unique: true } }, locale: { enabled: true, name: 'locale', options: { unique: true } } } } }),
@@ -28,6 +34,13 @@ module.exports.product.product.backoffice.businessAuthoring = {
 };
 module.exports.product.product.commandReceipt = { journalSchema: 'productCommandReceipt' };
 module.exports.product.productCommandReceipt = { super: 'commandReceipt', model: true, service: { enabled: true } };
+module.exports.product.productRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    runtimeReceiverApprovalScopes: { directListingCatalogue: null, automaticBundlePublication: null },
+    runtimeReceiverApprovalValidators: { automaticBundlePublication: 'DefaultProductBundlePublicationService.validateBundleApproval' },
+};
 
 module.exports.product.product.definition.publicationReferences = { type: 'object', required: false,
     description: 'Exact dependency references and Store scope sealed in an immutable Product source version.' };

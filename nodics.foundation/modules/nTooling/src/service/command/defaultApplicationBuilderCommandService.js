@@ -12,13 +12,15 @@
 /**
  * @module nTooling/service/command/defaultApplicationBuilderCommandService
  * @description Adapts Builder discover, guided creation, validation, planning, approval, generation, and qualification commands to merged nTooling services with explicit repository coordinates.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may extend the underlying merged services; command replacements must preserve read-only operation and explicit repository coordinates through the tooling override contract.
  */
 const fs = require("fs");
 const path = require("path");
 const toolingCommandService = require("../defaultToolingCommandService");
+
+const commandDefaults = require('../../../config/properties').tooling.commands;
 
 module.exports = {
   /**
@@ -242,7 +244,7 @@ module.exports = {
   /**
    * Resolves explicit repository coordinates for workspace discovery.
    * @param {Object} context Tooling command context.
-   * @returns {{framework:string,agora:string,kickoff:string,exp:string}} Repository roots.
+   * @returns {{framework:string,frontend:string,customer:string,experience:string}} Repository roots.
    */
   repositoryCoordinates: function (context) {
     return {
@@ -250,12 +252,12 @@ module.exports = {
       frontend: this.readOption(
         context.args,
         "--frontend",
-        this.readOption(context.args, "--agora", ""),
+        "",
       ),
       customer: this.readOption(
         context.args,
         "--customer",
-        this.readOption(context.args, "--kickoff", ""),
+        "",
       ),
       experience: this.readOption(
         context.args,
@@ -279,8 +281,7 @@ module.exports = {
   resolveCatalogueService: function (context) {
     return toolingCommandService.loadMergedService(
       context.home,
-      context.command.catalogueService ||
-        "defaultApplicationBuilderCatalogueService",
+      context.command.catalogueService || commandDefaults['builder:discover'].catalogueService,
     );
   },
 
@@ -292,8 +293,7 @@ module.exports = {
   resolvePlanningService: function (context) {
     return toolingCommandService.loadMergedService(
       context.home,
-      context.command.planningService ||
-        "defaultApplicationBuilderPlanningService",
+      context.command.planningService || commandDefaults['builder:plan'].planningService,
     );
   },
 
@@ -301,7 +301,7 @@ module.exports = {
   resolveGuidedService: function (context) {
     return toolingCommandService.loadMergedService(
       context.home,
-      context.command.guidedService || "defaultApplicationBuilderGuidedService",
+      context.command.guidedService || commandDefaults['builder:guide'].guidedService,
     );
   },
 
@@ -309,8 +309,7 @@ module.exports = {
   resolveGenerationService: function (context) {
     return toolingCommandService.loadMergedService(
       context.home,
-      context.command.generationService ||
-        "defaultApplicationBuilderGenerationService",
+      context.command.generationService || commandDefaults['builder:approve'].generationService,
     );
   },
 
@@ -318,8 +317,7 @@ module.exports = {
   resolveQualificationService: function (context) {
     return toolingCommandService.loadMergedService(
       context.home,
-      context.command.qualificationService ||
-        "defaultApplicationBuilderQualificationService",
+      context.command.qualificationService || commandDefaults['builder:qualify'].qualificationService,
     );
   },
 
@@ -327,8 +325,7 @@ module.exports = {
   resolveUpgradeService: function (context) {
     return toolingCommandService.loadMergedService(
       context.home,
-      context.command.upgradeService ||
-        "defaultApplicationBuilderUpgradeService",
+      context.command.upgradeService || commandDefaults['builder:release-manifest'].upgradeService,
     );
   },
 

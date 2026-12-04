@@ -9,9 +9,28 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialSyndicationService @description Builds bounded RSS and sitemap projections from already-visible delivery records. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialSyndicationService
+ * @description Builds bounded RSS and sitemap projections from already-visible delivery records.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialSyndicationService through the service loader using the same artifact name.
+ */
 module.exports = {
-    /** Invalidates derived feeds after a successful publication transition. */ invalidate: function () { return Promise.resolve(true); },
-    /** Builds bounded RSS items. */ rss: function (items) { return (items || []).slice(0, 100).map(item => ({ title: item.title, link: item.slug, description: item.summary, pubDate: item.publishFrom })); },
-    /** Builds bounded sitemap entries. */ sitemap: function (items) { return (items || []).slice(0, 100).map(item => ({ loc: item.slug, lastmod: item.publishedAt || item.publishFrom })); }
+    /** Allows an extension with a feed cache to invalidate it after publication. */
+    invalidate: function () { return Promise.resolve(true); },
+    /** Bounds already-visible items by the effective tenant's feed limit. */
+    boundedItems: function (items, tenant) {
+        const maximum = CONFIG.get('editorial', tenant)?.syndication?.maximumItems;
+        if (!Number.isSafeInteger(maximum) || maximum < 1) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Invalid Editorial feed limit');
+        return (items || []).slice(0, maximum);
+    },
+    /** Builds bounded RSS items. */
+    rss: function (items, tenant) {
+        return this.boundedItems(items, tenant).map(item => ({ title: item.title, link: item.slug, description: item.summary, pubDate: item.publishFrom }));
+    },
+    /** Builds bounded sitemap entries. */
+    sitemap: function (items, tenant) {
+        return this.boundedItems(items, tenant).map(item => ({ loc: item.slug, lastmod: item.publishedAt || item.publishFrom }));
+    }
 };

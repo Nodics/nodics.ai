@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nbpm/src/utils/statusDefinitions
  * @description Provides shared nbpm utility exports for status definitions.
- * @layer utils
- * @owner nbpm
+ * @layer config
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

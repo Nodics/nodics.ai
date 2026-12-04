@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module system/test/systemApiContractService.test
+ * @description Verifies OpenAPI, Swagger UI and asset responses from registered schema and router metadata.
+ * @layer test
+ * @owner system
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

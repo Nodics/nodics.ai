@@ -9,7 +9,9 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteReviewRecoveryDiagnostics @description Exercises real assessment/resolution, Nodics status, Waste projection and Communication private owners with isolated generated storage/transport; never native/provider acceptance. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteReviewRecoveryDiagnostics @description Exercises real assessment/resolution, Nodics status, Waste projection and Communication private owners with isolated generated storage/transport; never native/provider acceptance. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const xp = require("../src/service/defaultEWasteExperienceService");
@@ -58,7 +60,7 @@ function fixture() {
     },
   };
   const config = {
-    eWaste: { rewardRules: {} },
+    eWaste: { application: { code: "TEST_WASTE" }, rewardRules: {} },
     log: { requestPrivacy: { qualified: true, captureMode: "disabled" } },
   };
   global.CONFIG = {
@@ -117,12 +119,23 @@ function fixture() {
       authorize: async () => {},
       assertRecord: async () => {},
     },
+    DefaultEWasteJourneyService: {
+      ...require("../src/service/defaultEWasteJourneyService"),
+      store: () => ({ context: request => ({ tenant: request.tenant }) }),
+    },
+    DefaultEWasteJourneyPolicyService: {
+      get: async ({ tenant, query }) => {
+        assert.equal(tenant, "tenant-a");
+        assert.deepEqual(query, { tenant, code: config.eWaste.application.code });
+        return { code: "SUC_FIND_00000", count: 0, result: [] };
+      },
+    },
     DefaultEWasteRewardAssessmentOperationService: require("../src/service/defaultEWasteRewardAssessmentOperationService"),
     DefaultRulePolicyResolutionService: require("../../../../../../nodics.rulesEngine/modules/rulesDefinition/src/service/defaultRulePolicyResolutionService"),
     DefaultRuleSetVersionService: {
       get: async () => {
         state.ruleReads++;
-        return { code: "SUC_GET_00000", result: [] };
+        return { code: "SUC_FIND_00000", count: 0, result: [] };
       },
     },
   };
@@ -489,22 +502,24 @@ function communication(f, qualified) {
     "CommsDeliveryAttempt",
     "CommsInboxMessage",
     "CommsSuppression",
+    "CommsTemplate",
+    "CommsTemplateVersion",
   ]) {
     const rows = new Map();
     db.set(schema, rows);
     SERVICE["Default" + schema + "Service"] = {
-      get: async ({ query }) => ({
-        code: "SUC_GET_00000",
-        result: [...rows.values()]
+      get: async ({ query }) => {
+        const result = [...rows.values()]
           .filter((row) =>
             Object.entries(query).every(([key, value]) => row[key] === value),
           )
-          .map((row) => structuredClone(row)),
-      }),
+          .map((row) => structuredClone(row));
+        return { code: "SUC_FIND_00000", count: result.length, result };
+      },
       save: async ({ model }) => {
         if (rows.has(model.code)) throw Error("duplicate");
         rows.set(model.code, { ...structuredClone(model), revision: 1 });
-        return { code: "SUC_SAVE_00000" };
+        return { code: "SUC_SAVE_00000", result: structuredClone(rows.get(model.code)) };
       },
       update: async ({ query, model }) => {
         const row = rows.get(query.code);
@@ -512,7 +527,7 @@ function communication(f, qualified) {
         Object.assign(row, structuredClone(model), {
           revision: row.revision + 1,
         });
-        return { code: "SUC_UPDATE_00000", result: { matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
       },
     };
   }

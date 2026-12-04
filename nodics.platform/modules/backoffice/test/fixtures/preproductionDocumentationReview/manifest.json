@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "backoffice",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "backoffice",
+      "version": "0.0.7",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 4,
+      "components": 4,
+      "routes": 4,
+      "releaseChecksum": "1a5f8b61ae8ab2c0885e1e93977c43c6abacb5ba24c8c8369868ea2b1acd0964",
+      "generatedHashes": {
+        "docs-v001/records/documentation/backofficeDocumentationRelease006NodeData.js": "ae8e4d6b2c3bbe076110944ccb40530836041bfe265ce5b98afb227f1c046ae4",
+        "docs-v001/records/documentation/backofficeDocumentationPageData.js": "6b659fabcefc24463e74f03fa5c23bfed0407714c2d6b0ef506db47157258c7d",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006RouteData.js": "b4ce7ba38f06383c27efd7dd0c8b8850aa127b4e0664f82a82d19783d3e9ae6e",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006PageMetadataData.js": "9630255858a458cb5587f213356329bcf188078e9632267f9fb3a5cd1095a83e",
+        "docs-v001/records/documentation/backofficeDocumentationRelease007PublicationStateData.js": "2a0afe9e4e00e6fa5801396e71b5db07e378f6029306b4cb55469404855a25b2",
+        "docs-v001/records/documentation/backofficeDocumentationRelease007SearchMetadataData.js": "f680c10c88fe13aef0cafdb1b5727cbdd4552f8ff64cbc2dd3054a0161a9c3a9",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006ComponentData.js": "11c2829ce830807e9ff4645aa244f3d2c65c3be6e9abffc6a4ef1180358ba8c3",
+        "docs-v001/headers/102_backofficeDocumentationRelease007ContentPackHeader.js": "a976d0ff45f2f081cee422d6b37aa782e9ff9031c29f5f9a64488b050af423e2"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

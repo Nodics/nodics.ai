@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module media/test/fixtures/documentationCleanupBefore003/docs-v001/records/documentation/mediaDocumentationRelease002PageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner media
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Immutable documentation provenance correction 0.0.2; article bodies preserved, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {

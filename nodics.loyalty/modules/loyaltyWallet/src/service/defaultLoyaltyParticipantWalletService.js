@@ -11,7 +11,13 @@
 "use strict";
 const { isDeepStrictEqual } = require("node:util");
 
-/** @module loyaltyWallet/service/defaultLoyaltyParticipantWalletService @description Reads the authenticated owner's wallet without creating records or returning private ledger metadata. @layer service @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/service/defaultLoyaltyParticipantWalletService
+ * @description Reads the authenticated owner's wallet without creating records or returning private ledger metadata.
+ * @layer service
+ * @owner loyaltyWallet
+ * @override A later active module can extend DefaultLoyaltyParticipantWalletService through the service loader using the same artifact name.
+ */
 module.exports = {
   /**
    * Resolves the effective Loyalty amount owner for every operation.
@@ -69,7 +75,7 @@ module.exports = {
         actor.fail();
     };
     const owner = await actor.resolve(request, "loyalty.wallet.read");
-    const policy = CONFIG.get("loyalty")?.participantWallet;
+    const policy = CONFIG.get("loyalty", tenant)?.participantWallet;
     if (!policy || ![policy.maximumBalances, policy.ledgerPageSize].every(n => Number.isSafeInteger(n) && n > 0))
       this.transfers().fail("Wallet projection policy is unavailable");
     const wallet = await this.transfers().read("DefaultLoyaltyWalletService", request,

@@ -9,11 +9,29 @@
 
  */
 
-/** @module pricing/service/defaultPricingPublicationTransportService @description Uses nModule connections and runtime internal authentication for cross-runtime policy operations; never uses caller tokens or source fallback. @layer service @owner pricing */
+/**
+ * @module pricing/service/defaultPricingPublicationTransportService
+ * @description Uses nModule connections and runtime internal authentication for cross-runtime policy operations; never uses caller tokens or source fallback.
+ * @layer service
+ * @owner pricing
+ * @override A later active module can extend DefaultPricingPublicationTransportService through the service loader using the same artifact name.
+ */
 module.exports = {
+    /** Resolves a declared Pricing peer or preserves an explicit deployment connection. */
+    resolvePeer: function (binding) {
+        if (binding.connectionName != null) {
+            return { connectionName: binding.connectionName };
+        }
+        const peer = SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(binding.moduleName, {
+            publication: binding.publication, node: binding.nodeId,
+        });
+        if (!peer) return undefined;
+        const { connectionName, projectCode, environment, server, node } = peer;
+        return { connectionName, projectCode, environment, server, node };
+    },
     /** Sends a pinned operation to an explicitly selected distinct Online module connection. */
     send: function (operation, payload, request) {
-        const settings = (CONFIG.get('pricing') || {}).publication || {};
+        const settings = (CONFIG.get('pricing', request.tenant) || {}).publication || {};
         const target = (operation === 'authorize' ? settings.sourceAuthority : settings.target) || {};
         const authorizing = operation === 'authorize';
         const runtime = CONFIG.get('runtimeRole') || {};
@@ -21,14 +39,19 @@ module.exports = {
             !(authorizing ? ['OPERATIONAL', 'ONLINE'] : ['STAGED']).includes(runtime.publication) ||
             settings.runtimeRole !== (authorizing ? 'ONLINE' : 'STAGED') || target.moduleName !== 'pricing' ||
             Object.hasOwn(target, 'runtimeRole') ||
-            !(authorizing ? ['STAGED'] : ['OPERATIONAL', 'ONLINE']).includes(target.publication) ||
-            !target.connectionName || target.connectionName === 'default') throw new Error('Distinct Online policy connection required');
+            !(authorizing ? ['STAGED'] : ['OPERATIONAL', 'ONLINE']).includes(target.publication)) throw new Error('Distinct Online policy connection required');
+        const peer = this.resolvePeer(target);
+        const connectionName = peer?.connectionName;
+        if (typeof connectionName !== 'string' || !connectionName.trim() || ['default', 'options'].includes(connectionName))
+            throw new Error('Distinct Online policy connection required');
+        const targetAuthority = { publication: target.publication,
+            ...(peer.server ? { server: peer.server, environment: peer.environment } : {}) };
         const token = NODICS.getInternalAuthToken(request.tenant);
         if (!token) throw new Error('Runtime internal authentication unavailable');
         return SERVICE.DefaultModuleService.invokeModule({ moduleName: target.moduleName,
             local: false, tenant: request.tenant,
-            connectionName: target.connectionName, connectionType: target.connectionType || 'abstract',
-            targetAuthority: { publication: target.publication }, nodeId: target.nodeId,
+            connectionName,
+            targetAuthority, secureTransport: { required: true }, followRedirects: false, nodeId: target.nodeId,
             methodName: 'POST', apiName: '/publication/policy/' + operation,
             requestBody: payload, timeoutMs: target.timeoutMs, maxAttempts: target.maxAttempts,
             idempotencyKey: payload.operationKey || payload.release && payload.release.code,

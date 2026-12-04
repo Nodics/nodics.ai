@@ -81,6 +81,52 @@ async function run() {
     let baseUri = 'http://127.0.0.1:' + server.address().port;
     let service = createService();
 
+    const safeRequest = { method: 'GET', uri: baseUri + '/safe', headers: {}, json: true };
+    for (const invalid of [0, null, -1, 1.2, NaN, Infinity, 'invalid', false]) {
+        await assert.rejects(service.fetch({ ...safeRequest, maxAttempts: invalid }), /Invalid module transport maxAttempts/);
+        await assert.rejects(service.fetch({ ...safeRequest, timeoutMs: invalid }), /Invalid module transport timeoutMs/);
+    }
+    await assert.rejects(service.fetch({ ...safeRequest, timeoutMs: 2147483648 }), /Invalid module transport timeoutMs/);
+    const baseline = { ...configuration.retry };
+    for (const [field, value] of [['baseDelayMs', -1], ['maxDelayMs', Infinity], ['jitterRatio', 1.1], ['errorCodes', null]]) {
+        configuration.retry[field] = value;
+        await assert.rejects(service.fetch(safeRequest), /Invalid module transport/);
+        configuration.retry[field] = baseline[field];
+    }
+    for (const [key, value] of [['failureThreshold', 0], ['recoveryTimeoutMs', -1], ['enabled', 'false']]) {
+        const before = configuration.circuitBreaker[key];
+        configuration.circuitBreaker[key] = value;
+        await assert.rejects(service.fetch(safeRequest), /Invalid module transport/);
+        configuration.circuitBreaker[key] = before;
+    }
+    for (const [key, value] of [['maxSockets', 0], ['maxFreeSockets', -1], ['keepAliveMsecs', 0], ['timeoutMs', 2147483648], ['keepAlive', 'false']]) {
+        const before = configuration.connectionPool[key];
+        configuration.connectionPool[key] = value;
+        await assert.rejects(service.fetch(safeRequest), /Invalid module transport/);
+        configuration.connectionPool[key] = before;
+    }
+    const idleBound = createService();
+    const noIdle = idleBound.getTransportConfiguration();
+    noIdle.connectionPool.maxFreeSockets = 0;
+    const idleAgents = idleBound.initializeTransport(noIdle);
+    assert.strictEqual(idleAgents.http.maxFreeSockets, 0);
+    assert.strictEqual(idleAgents.https.maxFreeSockets, 0);
+    await idleBound.closeTransport();
+    assert.strictEqual(attempts.safe, 0);
+    const realTimeout = global.setTimeout;
+    const realRandom = Math.random;
+    try {
+        let observedDelay;
+        global.setTimeout = (resolve, delay) => { observedDelay = delay; resolve(); return {}; };
+        Math.random = () => 1;
+        await service.delayRetry(16, { baseDelayMs: 10, maxDelayMs: 50, jitterRatio: 0.5 });
+        assert.strictEqual(observedDelay, 50);
+        await service.delayRetry(1025, { baseDelayMs: 0, maxDelayMs: 50, jitterRatio: 0 });
+        assert.strictEqual(observedDelay, 0);
+    } finally {
+        global.setTimeout = realTimeout;
+        Math.random = realRandom;
+    }
     let safe = await service.fetch({ method: 'GET', uri: baseUri + '/safe', headers: {}, json: true, nodicsContext: { moduleName: 'safe' } });
     assert.strictEqual(safe.status, 'ok');
     assert.strictEqual(attempts.safe, 2, 'safe reads should use bounded retry');

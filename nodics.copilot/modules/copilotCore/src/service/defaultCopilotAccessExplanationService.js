@@ -110,7 +110,7 @@ module.exports = {
         source: sources.some(
           (source) => !["DATABASE", "EXTERNAL_LOG"].includes(source.sourceType),
         ),
-        configured: configuration.knowledge?.retrieval?.enabled === true,
+        configured: SERVICE.DefaultCopilotKnowledgeRuntimeService?.retrievalEnabled?.(configuration) === true,
       },
       {
         code: "database",

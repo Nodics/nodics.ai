@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/profileRuntimeBoundInternalToken @description Proves deployment-bound issuance and renewal through the actual Profile issuer and scope owner. @layer test @owner profile */
+/**
+ * @module profile/test/profileRuntimeBoundInternalToken
+ * @description Proves deployment-bound issuance and renewal through the actual Profile issuer and scope
+ *   owner.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const authorization = require('../src/service/identity/defaultRuntimeAuthorizationService');
@@ -48,6 +55,93 @@ test('shared proof follows a moved module on renewal without a per-runtime assig
         assert.deepEqual(token.userGroups, []); assert.deepEqual(token.modules, ['workflow']);
         assert.equal(token.authVersion, 3);
     }
+});
+test('data-backed tenant issuance intersects the retained credential and current exact deployment approval', async () => {
+    const {request, issued} = fixture();
+    const get = CONFIG.get;
+    CONFIG.get = (key, tenant) => key === 'profile' ? { tenantProvisioning: { enabled: true } } :
+        key === 'database' && tenant === 'dedicated' ? { tenantNamespace: {} } : get(key, tenant);
+    request.tenant = request.authData.tenant = 'dedicated';
+    const code = SERVICE.DefaultMandatoryIdentityBootstrapService.runtimeDeploymentGrantCode(
+        coordinates.environmentCode, coordinates.serverCode);
+    let approved = [{
+        scopeType: 'RUNTIME_DEPLOYMENT', scopeCode: code, code,
+        principalType: 'service', principalCode: 'apiAdmin', tenantCode: 'dedicated', enterpriseCode: 'warehouse',
+        active: true, status: 'ACTIVE', effect: 'ALLOW', inheritanceMode: 'DIRECT',
+        effectiveTo: new Date(Date.now() + 20_000).toISOString(),
+        runtimeScope: { ...coordinates, modules: ['workflow'], permissions: ['auth.internal.token.read'] },
+    }];
+    SERVICE.DefaultPrincipalScopeGovernanceService = require('../src/service/identity/defaultPrincipalScopeGovernanceService');
+    SERVICE.DefaultPrincipalScopeAssignmentService = {};
+    SERVICE.DefaultPrincipalSecurityStampGovernanceService = {
+        inventory: async (service, tenant, query) => {
+            assert.equal(service, SERVICE.DefaultPrincipalScopeAssignmentService);
+            assert.equal(tenant, 'dedicated');
+            assert.equal(query.tenantCode, tenant);
+            assert.equal(query['runtimeScope.instanceCode'], coordinates.instanceCode);
+            return approved;
+        },
+    };
+    SERVICE.DefaultEnterpriseTenantProvisioningService = {
+        requireBoundRuntimeApproval: async (...args) => {
+            const result = await authorization.approvedDeployment(...args);
+            if (!result) authorization.deny();
+            return result;
+        },
+    };
+    await issuer.getInternalAuthToken(request);
+    assert.deepEqual(issued[0].permissions, ['auth.internal.token.read']);
+    assert(issued[0].tokenLife <= 20);
+    const [record] = approved;
+    const owned = { ...request, headers: { ...request.headers, 'x-nodics-module-selection': 'approved' } };
+    await assert.rejects(issuer.getInternalAuthToken(owned));
+    delete owned.headers['x-nodics-modules'];
+    await issuer.getInternalAuthToken(owned);
+    assert.deepEqual(issued.at(-1).modules, ['workflow']);
+    assert.deepEqual(issued.at(-1).permissions, ['auth.internal.token.read']);
+    await assert.rejects(issuer.getInternalAuthToken({ ...owned, headers: { ...owned.headers, 'x-nodics-module-selection': '*' } }));
+    for (const records of [[], [record, record], [{ ...record, effect: 'DENY' }],
+        [{ ...record, active: false }], [{ ...record, effectiveTo: new Date(0).toISOString() }],
+        [{ ...record, tenantCode: 'foreign' }], [{ ...record, code: 'foreign', scopeCode: 'foreign' }],
+        [{ ...record, runtimeScope: { ...record.runtimeScope, modules: ['profile'] } }]]) {
+        approved = records;
+        await assert.rejects(issuer.getInternalAuthToken(request), { code: 'ERR_AUTH_00003' });
+        if (records.length === 1 && records[0].runtimeScope.modules[0] === 'profile') {
+            await issuer.getInternalAuthToken(owned);
+            assert.deepEqual(issued.at(-1).modules, ['profile']);
+        } else await assert.rejects(issuer.getInternalAuthToken(owned), { code: 'ERR_AUTH_00003' });
+    }
+    assert.equal(issued.length, 3);
+    const transport = require('../../../../nodics.foundation/modules/nService/src/service/authentication/defaultInternalAuthenticationProviderService');
+    const provider = { ...transport, ...issuer };
+    const originalGet = CONFIG.get;
+    CONFIG.get = (key, tenant) => key === 'runtimeIdentity' ? { instanceCode: coordinates.instanceCode } :
+        key === 'defaultAuthDetail' ? { apiKey: 'only-in-this-test', entCode: 'warehouse' } :
+        key === 'profileModuleName' ? 'profile' : originalGet(key, tenant);
+    global.NODICS = { getActiveModules: () => ['profile', 'workflow'], getServerName: () => coordinates.serverCode,
+        getSelectedEnvironmentName: () => coordinates.environmentCode, getEnvironmentName: () => coordinates.projectCode };
+    let remote = false;
+    SERVICE.DefaultAuthenticationProviderService = { authenticateAPIKey: async input => {
+        assert.equal(input.apiKey, 'only-in-this-test');
+        return { person: { ...principal, userGroupPermissions: [] }, tenant: 'dedicated', enterprise: { code: 'warehouse' } };
+    } };
+    SERVICE.DefaultModuleService = { isLocalModuleActive: () => !remote, buildRequest: input => input, fetch: async call => {
+        assert.equal(call.secureTransport.required, true);
+        assert.equal(call.followRedirects, false);
+        assert.equal(call.apiName, '/auth/token/dedicated');
+        assert.equal(call.header['x-nodics-modules'], undefined);
+        assert.equal(call.header['x-nodics-module-selection'], 'approved');
+        const proof = await SERVICE.DefaultAuthenticationProviderService.authenticateAPIKey({ apiKey: call.header['x-api-key'] });
+        return issuer.getInternalAuthToken({ tenant: proof.tenant, headers: call.header, authData: { ...request.authData, person: proof.person } });
+    } };
+    for (remote of [false, true]) {
+        await provider.fetchInternalAuthToken('dedicated');
+        assert.deepEqual(issued.at(-1).modules, ['profile']);
+        assert.deepEqual(issued.at(-1).permissions, ['auth.internal.token.read']);
+    }
+    approved[0].active = false;
+    for (remote of [false, true]) await assert.rejects(provider.fetchInternalAuthToken('dedicated'));
+    assert.equal(issued.length, 5);
 });
 test('issuance rejects foreign proof, personas, bearer re-issuance, wildcard and invalid placement', async () => {
     for (const mutate of [r=>r.tenant='foreign', r=>r.authData.entCode='foreign', r=>r.authData.person.enterpriseCode='foreign', r=>r.authData.person.loginId='another',

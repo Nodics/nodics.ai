@@ -52,7 +52,7 @@ const scope = {
 /**
  * @module mongodb/service/maintenance/defaultMongodbLocalResetMaintenanceService
  * @description Explicit offline disposable native database inspection/drop with exact scope, bounded count-only readback and owned connection cleanup. Never called by startup or generic reset.
- * @owner nDatabase @layer service
+ * @owner mongodb @layer service
  * @override Preserve explicit operator attestations, native standalone scope and count-only receipts when replacing this provider.
  */
 module.exports = {
@@ -310,7 +310,8 @@ module.exports = {
     try { topology = await db.command({ hello: 1 }, { maxTimeMS: 5000 }); }
     catch { throw new Error("RESET_MONGO_TOPOLOGY_UNCONFIRMED"); }
     const topologyIdentity = this.validateLocalTopology(target, topology);
-    let inspected = false, closed = false;
+    let inspected = false, closed = false, dropping = false, closePromise;
+    let generation = 0;
     const count = async () => {
       if (closed) throw new Error("RESET_MONGO_CLIENT_CLOSED");
       let cursor;
@@ -327,25 +328,43 @@ module.exports = {
     };
     return {
       contractVersion: 1,
-      inspect: async () => { const result = await count(); inspected = true; return result; },
+      inspect: async () => {
+        if (dropping) throw new Error("RESET_MONGO_INSPECTION_REQUIRED");
+        const started = generation, result = await count();
+        if (closed || generation !== started) throw new Error("RESET_MONGO_INSPECTION_REQUIRED");
+        inspected = true;
+        return result;
+      },
       drop: async () => {
         this.validate(options);
-        if (closed || !inspected) throw new Error("RESET_MONGO_INSPECTION_REQUIRED");
-        const fresh = this.validateLocalTopology(target, await db.command({ hello: 1 }, { maxTimeMS: 5000 }));
-        if (!isDeepStrictEqual(fresh, topologyIdentity)) throw new Error("RESET_MONGO_TOPOLOGY_CHANGED");
-        inspected = false;
-        let acknowledged;
-        try { acknowledged = await db.dropDatabase({ writeConcern: { w: 1, j: true }, maxTimeMS: 5000 }); }
-        catch { throw new Error("RESET_MONGO_DROP_UNCERTAIN"); }
-        if (acknowledged !== true) throw new Error("RESET_MONGO_DROP_UNACKNOWLEDGED");
-        return { acknowledged: true };
+        if (closed || !inspected || dropping) throw new Error("RESET_MONGO_INSPECTION_REQUIRED");
+        dropping = true;
+        generation++;
+        try {
+          const fresh = this.validateLocalTopology(target, await db.command({ hello: 1 }, { maxTimeMS: 5000 }));
+          this.validate(options);
+          if (closed || !isDeepStrictEqual(fresh, topologyIdentity)) throw new Error("RESET_MONGO_TOPOLOGY_CHANGED");
+          inspected = false;
+          let acknowledged;
+          try { acknowledged = await db.dropDatabase({ writeConcern: { w: 1, j: true }, maxTimeMS: 5000 }); }
+          catch { throw new Error("RESET_MONGO_DROP_UNCERTAIN"); }
+          if (acknowledged !== true) throw new Error("RESET_MONGO_DROP_UNACKNOWLEDGED");
+          return { acknowledged: true };
+        } finally { dropping = false; }
       },
       verifyEmpty: async () => {
         const result = await count();
         if (result.collectionCount !== 0) throw new Error("RESET_MONGO_NOT_EMPTY");
         return result;
       },
-      close: async () => { if (!closed) { closed = true; await client.close(); } },
+      close: async () => {
+        closed = true;
+        if (!closePromise) closePromise = Promise.resolve().then(() => client.close()).catch(() => {
+          closePromise = undefined;
+          throw new Error("RESET_MONGO_CLIENT_CLOSE_FAILED");
+        });
+        await closePromise;
+      },
     };
   },
 };

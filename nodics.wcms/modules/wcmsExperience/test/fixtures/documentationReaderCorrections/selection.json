@@ -1,0 +1,63 @@
+{
+  "owner": "wcmsExperience",
+  "predecessorSection": "documentation",
+  "predecessorVersion": "0.0.0",
+  "predecessorLocalChecksum": "732970941a2d8be86683a2a6f487fcd57057daf23a8ef2c02ea88a911151edf9",
+  "sectionName": "documentationReaderCorrections",
+  "section": {
+    "kind": "CONTENT_PACK",
+    "contentPath": "docs-v001",
+    "pack": "wcmsExperience",
+    "version": "0.0.12",
+    "owningDomain": "documentation",
+    "lifecycle": "PUBLISHABLE",
+    "destinationRole": "WCMS_STAGED",
+    "environmentScope": [
+      "ALL"
+    ],
+    "sensitivity": "PUBLIC",
+    "versioningPolicy": "IMMUTABLE",
+    "publicationPolicy": "REQUIRED",
+    "initialPublicationPolicy": "ADMIN_INITIATED",
+    "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+    "removalPolicy": "UNPUBLISH_OR_RETIRE",
+    "sourceMode": "cms-records",
+    "sourceAuthority": "data/docs-v001/records/documentation",
+    "sites": [
+      "nodicsDocumentationSite"
+    ],
+    "accessMode": "PUBLIC",
+    "pages": 1,
+    "components": 1,
+    "routes": 1,
+    "releaseChecksum": "ee86d71e148d53822aa6d9112c92b358e4e40b12cffb611e2efb07889eff12bf",
+    "generatedHashes": {
+      "docs-v001/records/documentation/wcmsExperienceDocumentationNodeData.js": "bb80a4b1be4c23bce670556c9b95a637d4135900cf77a341c34898eb58263d74",
+      "docs-v001/records/documentation/wcmsExperienceDocumentationPageData.js": "e09f2bbff4cae13284dc14362ddadb75c91bdab9e7ea4f9ee42ec2c027be1a33",
+      "docs-v001/records/documentation/wcmsExperienceDocumentationRouteData.js": "39700f6f005cd217d7ccbfa1676842a093b47647f1de44714b1a7354fe826490",
+      "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsComponentData.js": "3a8e8629c0e6b9d5ac342a8cb12613eafc1e12e115fb4b1b260c32cc8623ef44",
+      "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsPageMetadataData.js": "8059852582fd50d38a087260df12a96b466c1503095264c6fe029aca5b757bed",
+      "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsSearchMetadataData.js": "342618fa099545e502d7a0adcf7dc0510e3dea020e1ba10a750ac41d3470ad36",
+      "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsPublicationStateData.js": "3dd4d41285edc86bf7acce609aff6f9a1282cf923aa6bb28a46a7aea32c7489d",
+      "docs-v001/headers/100_wcmsExperienceDocumentationRelease003ReaderCorrectionsContentPackHeader.js": "c14894133cf34d58e5eb5fe72e9b5fbfd4eb24692ee3cab74bfc81d6827ab960"
+    },
+    "includes": [
+      {
+        "manifestPack": "nodics.docs",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.docs/data/manifest.json",
+          "manifestSection": "foundation"
+        }
+      }
+    ]
+  },
+  "reviewedMembers": [
+    "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsComponentData.js",
+    "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsPageMetadataData.js",
+    "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsSearchMetadataData.js",
+    "docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsPublicationStateData.js",
+    "docs-v001/headers/100_wcmsExperienceDocumentationRelease003ReaderCorrectionsContentPackHeader.js"
+  ]
+}

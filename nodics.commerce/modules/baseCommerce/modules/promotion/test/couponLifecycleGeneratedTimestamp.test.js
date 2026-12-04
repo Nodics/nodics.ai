@@ -11,9 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/couponLifecycleGeneratedTimestamp
- * @description Lifecycle CAS through actual generated update steps, owner guards, timestamp interceptor and Mongo adapter; storage is isolated memory, not native qualification.
- * @layer test @owner promotion
+/**
+ * @module promotion/test/couponLifecycleGeneratedTimestamp
+ * @description Lifecycle CAS through actual generated update steps, owner guards, timestamp interceptor and
+ *   Mongo adapter; storage is isolated memory, not native qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,13 +63,13 @@ function fixture(t, fault) {
       assert.equal(document.$set.secureIssuanceCode, undefined);
       assert.ok(document.$set.updated instanceof Date);
       assert.ok(document.$set.updated > original.updated);
-      if (fault === 'cas') return { acknowledged: true, matchedCount: 0 };
+      if (fault === 'cas') return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
       state.row = { ...state.row, ...document.$set };
       if (fault !== 'unset') for (const key of Object.keys(document.$unset || {})) delete state.row[key];
       if (fault === 'domain') state.row.saleStatus = 'WRONG';
       if (fault === 'identity') state.row._id = 'changed';
       if (fault === 'secure') state.row.secureIssuanceCode = 'changed';
-      return { acknowledged: true, matchedCount: 1 };
+      return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
     } };
   const initializer = { ...update, LOG: { debug() {} } };
   const step = (name, r) => new Promise((resolve, reject) => initializer[name](r, {}, {
@@ -81,13 +85,13 @@ function fixture(t, fault) {
       registry.updateModifiedTimeOnUpdate,
     ] }) },
     DefaultCouponService: {
-      get: async () => ({ code: 'SUC_GET', result: [structuredClone(state.row)] }),
+      get: async () => ({ code: 'SUC_FIND_00000', result: [structuredClone(state.row)] }),
       update: async r => {
         r.schemaModel = schema;
         await step('validateRequest', r);
         await step('buildQuery', r);
         await step('applyPreInterceptors', r);
-        return { code: 'SUC_UPDATE', result: await initializer.persistUpdates(r) };
+        return { code: 'SUC_UPD_00000', result: await initializer.persistUpdates(r) };
       },
     },
   };

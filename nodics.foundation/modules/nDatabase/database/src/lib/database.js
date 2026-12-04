@@ -15,8 +15,8 @@
  * handlers. It stores module name, URI, adapter options, client, connection,
  * collection metadata, and schema metadata without binding the framework to a
  * specific database driver.
- * @layer lib
- * @owner nDatabase
+ * @layer module
+ * @owner database
  * @override Project modules may provide an alternate database wrapper class when
  * a database adapter needs additional state, while preserving getter/setter
  * methods consumed by generated model handlers.
@@ -29,15 +29,11 @@ module.exports = function () {
     let _client = {};
     let _connection = {};
     let _collections = [];
-    let _colectionList = [];
     let _schema = {};
     let _capabilities = {};
 
     this.setCollections = function (collections) {
         _collections = collections;
-        collections.forEach(element => {
-            _colectionList.push(element.name);
-        });
     };
 
     this.getCollections = function () {
@@ -45,7 +41,7 @@ module.exports = function () {
     };
 
     this.getCollectionList = function () {
-        return _colectionList;
+        return _collections.map(collection => collection.name);
     };
 
     this.setClient = function (client) {

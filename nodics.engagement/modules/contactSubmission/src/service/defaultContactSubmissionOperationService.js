@@ -9,43 +9,159 @@
 
  */
 const crypto = require('crypto');
+const engagement = require('../../../engagementCore/src/utils/utils');
+const ownerContact = require('../../config/properties').contactSubmission;
 const UTILS = require('../utils/utils');
 /** @module contactSubmission/src/service/defaultContactSubmissionOperationService @description Implements the contact vertical slice behind the Engagement gateway. @layer service @owner contactSubmission @override Later modules may replace repositories and adapters while preserving Core intake and security contracts. */
 module.exports = {
-    /** Handles assert enabled within the module-owned contract. */
-    assertEnabled: function () { let engagement = CONFIG.get('engagement') || {}; if (!(engagement.capabilities && engagement.capabilities.contactSubmission === true)) { let error = new Error('contact submission is disabled'); error.code = 'ERR_CONTACT_00006'; throw error; } },
-    /** Handles context within the module-owned contract. */
-    context: function () { let engagement = CONFIG.get('engagement') || {}; return { enabled: engagement.capabilities && engagement.capabilities.contactSubmission === true, configuration: CONFIG.get('contactSubmission') || {}, validation: SERVICE.DefaultContactValidationService, routing: SERVICE.DefaultContactRoutingService, lifecycle: SERVICE.DefaultContactLifecycleService, coreIntake: SERVICE.DefaultEngagementIntakeService, coreValidation: SERVICE.DefaultEngagementValidationService, coreProtection: SERVICE.DefaultEngagementProtectionService, engagementRepository: SERVICE.DefaultContactEngagementRepositoryService, contactRepository: SERVICE.DefaultContactRequestRepositoryService, handoffRepository: SERVICE.DefaultContactHandoffRepositoryService, handoff: SERVICE.DefaultContactHandoffDispatchService }; },
-    /** Handles submit within the module-owned contract. */
+    /** Resolves the capability on the tenant already admitted by the Engagement gateway. */
+    assertEnabled: function (tenant) {
+        if (CONFIG.get('engagement', tenant)?.capabilities?.contactSubmission !== true) {
+            throw Object.assign(new Error('contact submission is disabled'), { code: 'ERR_CONTACT_00006' });
+        }
+    },
+    /** Supplies the effective tenant policy and registered intake and recovery services. */
+    context: function (tenant) {
+        this.assertEnabled(tenant);
+        return { enabled: true, configuration: CONFIG.get('contactSubmission', tenant) || {}, validation: SERVICE.DefaultContactValidationService, routing: SERVICE.DefaultContactRoutingService, lifecycle: SERVICE.DefaultContactLifecycleService, coreIntake: SERVICE.DefaultEngagementIntakeService, coreValidation: SERVICE.DefaultEngagementValidationService, coreProtection: SERVICE.DefaultEngagementProtectionService, engagementRepository: SERVICE.DefaultContactEngagementRepositoryService, contactRepository: SERVICE.DefaultContactRequestRepositoryService, handoffRepository: SERVICE.DefaultContactHandoffRepositoryService };
+    },
+    /** Derives only the initial Contact decision. Its hash can be recomputed from the original receipt time. */
+    decision: function (data, submission, context) {
+        const guestPolicy = context.configuration.verification?.guestRequired;
+        if (guestPolicy !== undefined && typeof guestPolicy !== 'boolean') throw new TypeError('Invalid Engagement policy guestRequired');
+        const submittedAt = new Date(submission.receivedAt).toISOString();
+        const routing = context.routing.route(data, context.configuration.routing, submittedAt);
+        const verificationRequired = submission.ownerId.startsWith('guest:') && (guestPolicy ?? ownerContact.verification.guestRequired);
+        return { queueCode: routing.queueCode, teamCode: routing.teamCode, priorityCode: routing.priorityCode,
+            dueAt: routing.dueAt, verificationStatus: verificationRequired ? 'PENDING' : 'NOT_REQUIRED',
+            status: verificationRequired ? 'VERIFICATION_PENDING' : 'OPEN' };
+    },
+    /** Hashes the immutable decision subset without putting contact information in Core. */
+    decisionHash: function (decision) {
+        return crypto.createHash('sha256').update(JSON.stringify(decision)).digest('hex');
+    },
+    /** Preserves the persisted scope and the original generated domain identity across replay. */
+    checkLink: function (contact, submission, request, ownerId) {
+        if (!submission.code || !submission.domainCode || !contact || contact.code !== submission.domainCode ||
+            contact.tenant !== request.tenant || contact.engagementSubmissionCode !== submission.code ||
+            contact.ownerId !== ownerId || (request.contactCode && request.contactCode !== contact.code)) throw UTILS.unverified();
+        return contact;
+    },
+    /** Resumes Contact creation only if the original receipt proves the original domain decisions. */
+    ensureContact: async function (core, request, data, context, ownerId) {
+        const submission = core.submission;
+        if (typeof submission.code !== 'string' || !submission.code || typeof submission.domainCode !== 'string' ||
+            !submission.domainCode || submission.tenant !== request.tenant || submission.ownerId !== ownerId ||
+            (request.contactCode && request.contactCode !== submission.domainCode)) throw UTILS.unverified();
+        if (core.duplicate) {
+            const found = await context.contactRepository.findByEngagementSubmissionCode(request.tenant, submission.code);
+            if (found) return this.checkLink(found, submission, request, ownerId);
+        }
+        if (!submission.domainDecisionHash) throw UTILS.unverified();
+        const decision = this.decision(data, submission, context);
+        if (this.decisionHash(decision) !== submission.domainDecisionHash) throw UTILS.unverified();
+        const model = { ...data, ...decision, code: submission.domainCode, tenant: request.tenant, engagementSubmissionCode: submission.code,
+            ownerId, revision: 0, retentionPolicyCode: submission.retentionPolicyCode,
+            correlationId: submission.correlationId, submittedAt: submission.receivedAt };
+        let contact;
+        try { contact = await context.contactRepository.create(model); }
+        catch (error) {
+            contact = await context.contactRepository.findByEngagementSubmissionCode(request.tenant, submission.code);
+            if (!contact) throw error;
+        }
+        return this.checkLink(contact, submission, request, ownerId);
+    },
+    /** Commits a deterministic deferred handoff before any provider receives a command. */
+    ensureHandoff: async function (submission, contact, context, request) {
+        const repo = context.handoffRepository;
+        if (!repo || typeof repo.findReceipt !== 'function') throw UTILS.unverified();
+        const code = UTILS.receiptCode('contact-process', [contact.tenant, contact.code]);
+        const expected = { code, tenant: contact.tenant, contactRequestCode: contact.code, targetType: 'PROCESS',
+            ...(submission.enterprise != null ? { enterpriseCode: submission.enterprise } : {}),
+            processDefinitionCode: submission.processDefinitionCode, correlationId: submission.correlationId };
+        let record = await repo.findReceipt(contact.tenant, code);
+        let created = false;
+        if (!record) {
+            try {
+                record = await repo.create({ ...expected, status: 'PENDING', attempts: 0, revision: 0,
+                    updatedAt: submission.receivedAt });
+                created = true;
+            } catch (error) {
+                record = await repo.findReceipt(contact.tenant, code);
+                if (!record) throw error;
+            }
+        }
+        if (!Object.entries(expected).every(([k,v]) => record?.[k] === v)) throw UTILS.unverified();
+        if (created && context.processAdapter && record.status === 'PENDING') {
+            const recovery = context.handoffRecovery || SERVICE.DefaultContactHandoffRecoveryService;
+            await recovery.process(record, request, { adapter: context.processAdapter, repository: repo,
+                configuration: context.configuration.handoffRecovery || {}, workerId: crypto.randomUUID() });
+            record = await repo.findReceipt(contact.tenant, code);
+            if (!Object.entries(expected).every(([k,v]) => record?.[k] === v)) throw UTILS.unverified();
+        }
+        return record;
+    },
+    /** Admits the original Core request and resumes only acknowledged, owner-linked records. */
     submit: async function (request, context) {
-        context = context || this.context(); if (context.enabled !== true) { let error = new Error('contact submission is disabled'); error.code = 'ERR_CONTACT_00006'; throw error; } let data = context.validation.validate(request, context.configuration); let now = UTILS.now(request);
-        let ownerId = request.authData && (request.authData.principalId || request.authData.customerCode) || 'guest:' + crypto.createHash('sha256').update(data.contactEmail).digest('hex').slice(0, 24);
-        let contactCode = request.contactCode || crypto.randomUUID();
-        let coreResult = await context.coreIntake.submit(Object.assign({}, request, { submissionType: 'CONTACT', domainType: 'CONTACT', domainCode: contactCode, channel: request.channel || 'WEB', source: request.source || 'CONTACT_FORM', retentionPolicyCode: request.retentionPolicyCode || context.configuration.retentionPolicyCode, payload: data, ownerId: ownerId }), { validationService: context.coreValidation, protectionService: context.coreProtection, configuration: CONFIG.get('engagementCore') || {}, repository: context.engagementRepository, riskAdapter: context.riskAdapter });
-        if (coreResult.duplicate) return context.contactRepository.findByEngagementSubmissionCode(request.tenant, coreResult.submission.code).then(contact => ({ contact: contact, duplicate: true, referenceCode: contact.code }));
-        let routing = context.routing.route(data, context.configuration.routing, now); let guest = ownerId.startsWith('guest:');
-        let model = Object.assign({}, data, routing, { code: contactCode, tenant: request.tenant, engagementSubmissionCode: coreResult.submission.code, ownerId: ownerId, verificationStatus: guest && context.configuration.verification.guestRequired ? 'PENDING' : 'NOT_REQUIRED', status: guest && context.configuration.verification.guestRequired ? 'VERIFICATION_PENDING' : 'OPEN', revision: 0, retentionPolicyCode: request.retentionPolicyCode || context.configuration.retentionPolicyCode, correlationId: request.correlationId, submittedAt: now });
-        let contact = await context.contactRepository.create(model); let process = await context.handoff.dispatch('PROCESS', contact, context.processAdapter, Object.assign({}, request, { processDefinitionCode: context.configuration.processDefinitionCode }));
-        if (context.handoffRepository) process = await context.handoffRepository.create(process);
-        return { contact: contact, duplicate: false, referenceCode: contact.code, verificationRequired: model.verificationStatus === 'PENDING', handoff: process };
+        context = context || this.context(request.tenant);
+        if (context.enabled !== true) throw Object.assign(new Error('contact submission is disabled'), { code: 'ERR_CONTACT_00006' });
+        const data = context.validation.validate(request, context.configuration);
+        const ownerId = request.authData && (request.authData.principalId || request.authData.customerCode) ||
+            'guest:' + crypto.createHash('sha256').update(data.contactEmail).digest('hex').slice(0, 24);
+        const core = await context.coreIntake.submit({ ...request, submissionType: 'CONTACT', domainType: 'CONTACT',
+            domainCode: request.contactCode || crypto.randomUUID(), channel: request.channel || 'WEB', source: request.source || 'CONTACT_FORM',
+            processDefinitionCode: context.configuration.processDefinitionCode,
+            retentionPolicyCode: request.retentionPolicyCode || context.configuration.retentionPolicyCode, payload: data, ownerId },
+        { validationService: context.coreValidation, protectionService: context.coreProtection,
+            configuration: CONFIG.get('engagementCore', request.tenant) || {}, repository: context.engagementRepository,
+            riskAdapter: context.riskAdapter, domainDecisionHash: row => this.decisionHash(this.decision(data, row, context)) });
+        const contact = await this.ensureContact(core, request, data, context, ownerId);
+        const result = { contact, duplicate: core.duplicate, referenceCode: contact.code, verificationRequired: contact.verificationStatus === 'PENDING' };
+        if (core.submission.domainDecisionHash) {
+            const handoff = await this.ensureHandoff(core.submission, contact, context, request);
+            if (!core.duplicate) result.handoff = handoff;
+        }
+        return result;
     },
     /** Handles get active form within the module-owned contract. */
-    getActiveForm: function (request) { this.assertEnabled(); return SERVICE.DefaultContactFormQueryService.getActiveForm(request); },
-    /** Handles list own submissions within the module-owned contract. */
-    listOwnSubmissions: function (request) { this.assertEnabled(); return SERVICE.DefaultContactRequestRepositoryService.list(request); },
-    /** Handles get own submission within the module-owned contract. */
-    getOwnSubmission: function (request) { this.assertEnabled(); return SERVICE.DefaultContactRequestRepositoryService.get(request); },
+    getActiveForm: function (request) { this.assertEnabled(request.tenant); return SERVICE.DefaultContactFormQueryService.getActiveForm(request); },
+    /** Pins customer reads to the authenticated owner before pagination or any item lookup. */
+    customerRequest: function (request) {
+        const ownerId = engagement.customerOwnerId(request);
+        if (!ownerId || !request.tenant || (request.authData.tenant !== undefined && request.authData.tenant !== request.tenant))
+            throw Object.assign(new Error('submission ownership denied'), { code: 'ERR_ENG_API_00003' });
+        return { ...request, query: { ...request.query, ownerId } };
+    },
+    /** Lists the original customer's submissions through the scoped repository. */
+    listOwnSubmissions: function (request) {
+        this.assertEnabled(request.tenant);
+        return SERVICE.DefaultContactRequestRepositoryService.list(this.customerRequest(request));
+    },
+    /** Looks up one exact submission belonging to the authenticated customer. */
+    getOwnSubmission: function (request) {
+        this.assertEnabled(request.tenant);
+        return SERVICE.DefaultContactRequestRepositoryService.get(this.customerRequest(request));
+    },
     /** Handles list submissions within the module-owned contract. */
-    listSubmissions: function (request) { this.assertEnabled(); return SERVICE.DefaultContactRequestRepositoryService.list(request); },
+    listSubmissions: function (request) { this.assertEnabled(request.tenant); return SERVICE.DefaultContactRequestRepositoryService.list(request); },
     /** Handles get submission within the module-owned contract. */
-    getSubmission: function (request) { this.assertEnabled(); return SERVICE.DefaultContactRequestRepositoryService.get(request); },
+    getSubmission: function (request) { this.assertEnabled(request.tenant); return SERVICE.DefaultContactRequestRepositoryService.get(request); },
     /** Handles act within the module-owned contract. */
-    act: function (request) { this.assertEnabled(); return SERVICE.DefaultContactOperatorService.act(request); },
+    act: function (request) { this.assertEnabled(request.tenant); return SERVICE.DefaultContactOperatorService.act(request); },
     /** Handles run handoff recovery within the module-owned contract. */
-    runHandoffRecovery: function (request) { this.assertEnabled(); return SERVICE.DefaultContactHandoffRecoveryService.run(request); },
+    runHandoffRecovery: function (request) { this.assertEnabled(request.tenant); return SERVICE.DefaultContactHandoffRecoveryService.run(request); },
     /** Handles retry handoff within the module-owned contract. */
-    retryHandoff: function (request) { this.assertEnabled(); return SERVICE.DefaultContactHandoffRecoveryService.retry(request); },
+    retryHandoff: function (request) { this.assertEnabled(request.tenant); return SERVICE.DefaultContactHandoffRecoveryService.retry(request); },
     /** Handles reconcile handoff within the module-owned contract. */
-    reconcileHandoff: function (request) { this.assertEnabled(); return SERVICE.DefaultContactHandoffRecoveryService.reconcile(request); },
-    /** Executes a purpose-bound privacy operation on one contact request. */ privacy: async function (request) { let repository = SERVICE.DefaultContactRequestRepositoryService; let record = await repository.get(Object.assign({}, request, { submissionCode: request.domainCode })); if (!record) { let error = new Error('contact request not found'); error.code = 'ERR_CONTACT_00001'; throw error; } let command = Object.assign({}, request.payload, { actorId: request.authData && (request.authData.principalId || request.authData.code), domainType: 'CONTACT', correlationId: request.correlationId }); if (request.payload.operation === 'EXPORT') return { record: record, result: SERVICE.DefaultEngagementPrivacyService.exportRecord(record, command, ['code', 'type', 'subject', 'message', 'status', 'submittedAt', 'resolvedAt', 'closedAt']) }; let result = SERVICE.DefaultEngagementPrivacyService.anonymize(record, command, { redactFields: ['subject', 'message', 'contactEmail', 'contactPhone'], clearArrayFields: ['attachmentCodes'] }); if (result.changed) result.record = await repository.save(request, result.record); return { record: record, result: result }; }
+    reconcileHandoff: function (request) { this.assertEnabled(request.tenant); return SERVICE.DefaultContactHandoffRecoveryService.reconcile(request); },
+    /** Performs an exact operation against the original customer record and legal-hold decision. */
+    privacy: async function (request) {
+        const repository = SERVICE.DefaultContactRequestRepositoryService;
+        const record = await repository.get({ ...request, submissionCode: request.domainCode });
+        if (!record) throw Object.assign(new Error('contactRequest not found'), { code: 'ERR_CONTACT_00001' });
+        return SERVICE.DefaultEngagementPrivacyService.applyToOwner(request, record, {
+            exportFields: ['code', 'type', 'subject', 'message', 'status', 'submittedAt', 'resolvedAt', 'closedAt'],
+            redactFields: ['subject', 'message', 'contactEmail', 'contactPhone'], clearArrayFields: ['attachmentCodes'], removeFields: [],
+        }, change => repository.updatePrivacy(change), 'ERR_CONTACT_00003');
+    }
 };

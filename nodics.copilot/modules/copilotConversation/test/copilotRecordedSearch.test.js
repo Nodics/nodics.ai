@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module copilotConversation/test/copilotRecordedSearch @description Proves literal scoped content search, audit ordering and denial without automatic retries. @layer test @owner copilotConversation */
+/**
+ * @module copilotConversation/test/copilotRecordedSearch
+ * @description Proves literal scoped content search, audit ordering and denial without automatic retries.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const search = require('../src/service/defaultCopilotRecordedSearchService');
@@ -87,14 +93,14 @@ function fixture(t) {
         SERVICE['DefaultCopilot' + name + 'Service'] = {
             get: async (input) => {
                 calls.push({ name, input });
-                return { code: 'SUC_TEST', result: rows };
+                return { code: 'SUC_FIND_00000', result: rows };
             },
             save: async () => {},
         };
     SERVICE.DefaultCopilotTranscriptAccessService = {
         save: async (input) => {
             calls.push({ name: 'Audit', input });
-            return { code: 'SUC_TEST', result: input.model };
+            return { code: 'SUC_SAVE_00000', result: input.model };
         },
     };
     return { configuration, request, message, conversation, turn, calls };
@@ -155,7 +161,7 @@ test('uncertain audit never reads messages and is not retried', async (t) => {
     let writes = 0;
     SERVICE.DefaultCopilotTranscriptAccessService.save = async () => {
         writes++;
-        return { code: 'SUC_TEST', result: {} };
+        return { code: 'SUC_SAVE_00000', result: {} };
     };
     await assert.rejects(search.search(f.request, f.configuration), {
         code: 'ERR_CPC_00005',

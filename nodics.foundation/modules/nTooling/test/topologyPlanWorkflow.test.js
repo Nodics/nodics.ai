@@ -23,6 +23,7 @@ const path = require('path');
 
 const topologyPlanService = require('../src/service/generation/defaultTopologyPlanService');
 const structureComplianceQualityService = require('../src/service/quality/defaultStructureComplianceQualityService');
+const principleAudit = require('../src/service/quality/defaultDesignPrincipleAuditService');
 
 const projectHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-topology-plan-'));
 try {
@@ -68,16 +69,45 @@ try {
 
     const serverProperties = fs.readFileSync(path.join(projectHome,
         'acme/envs/local/apiServer/config/properties.js'), 'utf8');
-    assert(serverProperties.includes('activeModules'),
-        'Applied server topology must own activeModules in server config/properties.js');
-    assert(serverProperties.includes('acmeCore'),
-        'Applied server topology must include planned capability modules in activeModules');
-    assert.deepStrictEqual(require(path.join(projectHome,
-        'acme/envs/local/apiServer/config/properties.js')).activeModules.modules,
-        ['acmeCore', 'acmeApi', 'oracleProvider'],
-        'Generated properties must preserve optional composition without topology identities');
+    assert.strictEqual(serverProperties.match(/^ \* @owner (.+)$/m)?.[1], 'apiServer');
+    const loader = require('../../nConfig/src/service/DefaultFrameworkInitializerService');
+    const server = path.join(projectHome, 'acme/envs/local/apiServer');
+    const context = { roots: { project: path.join(projectHome, 'acme'), environment: path.dirname(server), server, node: path.join(server, 'node0') } };
+    const selection = { groups: applyOptions.activeGroups, modules: ['acmeCore', 'acmeApi', 'oracleProvider'] };
+    assert.deepStrictEqual(loader.readServerTopologyProperties(server), { activeModules: selection });
+    assert.deepStrictEqual(loader.mergeDeploymentPropertyLayers(loader.deploymentPropertyLayers(context), context, {}),
+        { activeModules: selection });
     assert(fs.existsSync(path.join(projectHome, 'acme/modules/oracleProvider/src/service/defaultSampleService.js')),
         'Applied topology must generate provider service scaffold');
+
+    const generatedProperties = appliedPlan.entries.map(entry => {
+        const file = path.join(entry.path, 'config', 'properties.js');
+        assert.deepStrictEqual(Object.keys(principleAudit.readPropertySource(file, projectHome)),
+            [], 'The structural selection must not be duplicated in any properties file');
+        return file;
+    });
+    const nodeFile = path.join(context.roots.node, 'config/properties.js');
+    fs.writeFileSync(nodeFile, 'module.exports = { activeModules: { modules: { $config: "replace", value: ["acmeApi"] } } };');
+    delete require.cache[require.resolve(nodeFile)];
+    assert.deepStrictEqual(loader.mergeDeploymentPropertyLayers(loader.deploymentPropertyLayers(context), context, {}),
+        { activeModules: { groups: selection.groups, modules: ['acmeApi'] } });
+    const partner = Object.create(topologyPlanService);
+    partner.serverProperties = (name, groups, modules) => {
+        assert.equal(name, 'apiServer');
+        assert.deepStrictEqual({ groups, modules }, selection);
+        return 'module.exports = { log: { level: "warn" } };';
+    };
+    const partnerRoot = path.join(projectHome, 'partner');
+    const partnerPlan = partner.createPlan({ ...applyOptions, targetPath: partnerRoot });
+    partner.applyPlan(partnerPlan);
+    const partnerServer = path.join(partnerRoot, 'envs/local/apiServer');
+    assert.deepStrictEqual(loader.readServerTopologyProperties(partnerServer), { activeModules: selection });
+    assert.equal(require(path.join(partnerServer, 'config/properties.js')).log.level, 'warn');
+
+    const authored = generatedProperties.map(file => fs.readFileSync(file, 'utf8'));
+    assert.throws(() => topologyPlanService.applyPlan(appliedPlan), /Target path already exists/);
+    assert.deepStrictEqual(generatedProperties.map(file => fs.readFileSync(file, 'utf8')), authored,
+        'A repeated plan must preserve the existing properties');
 } finally {
     fs.rmSync(projectHome, { recursive: true, force: true });
 }

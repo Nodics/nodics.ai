@@ -29,7 +29,7 @@ module.exports = {
             payload: http.body || request.payload || {}, correlationId: headers['x-correlation-id'] };
         const promise = Promise.resolve().then(() => FACADE.DefaultWasteCarbonFacade[operation](context)).then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value), callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /**
      * Maps holdings without adding ownership authority.

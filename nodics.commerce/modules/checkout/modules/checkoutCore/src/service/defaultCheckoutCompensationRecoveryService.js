@@ -11,6 +11,7 @@
 
 "use strict";
 const { isDeepStrictEqual } = require("node:util");
+const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const couponInspectionEnums = require('../../../../../digitalCommerce/modules/digitalCore/src/utils/enums');
 /**
  * @module checkoutCore/service/defaultCheckoutCompensationRecoveryService
@@ -101,12 +102,14 @@ module.exports = {
   /** Rejects failed envelopes at every layer, including nominal success with missing acknowledgement. */
   unwrap: function (value) {
     for (let n = 0; n < 8; n++) {
-      if (!value || typeof value !== "object" || value.error || value.success === false || value.acknowledged === false ||
-          (value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length)) ||
+      if (!value || typeof value !== "object" || value.error || value.failed === true || value.success === false ||
+          value.acknowledged === false || value.writeConcernError || ["errors", "writeErrors", "writeConcernErrors"].some(
+            key => value[key] !== undefined && (!Array.isArray(value[key]) || value[key].length)) ||
           ("code" in value && (typeof value.code !== "string" || !/^SUC_/.test(value.code)))) throw this.failure();
       if (Array.isArray(value)) return value;
       const envelope = Object.hasOwn(value, "result") || Object.hasOwn(value, "data");
       if (envelope) {
+        if (Object.hasOwn(value, "data") && Object.hasOwn(value, "result")) throw this.failure();
         if (typeof value.code !== "string" || !/^SUC_/.test(value.code)) throw this.failure();
         value = Object.hasOwn(value, "result") ? value.result : value.data;
       } else return value;
@@ -128,18 +131,18 @@ module.exports = {
    */
   rows: async function (service, request, query) {
     if (typeof service?.get !== "function") throw this.failure();
+    const tenant = request.tenant, expected = structuredClone({ ...query, tenant });
     const persistence = service === SERVICE.DefaultPaymentTransactionEntryService
       ? { ...request, enterpriseCode: query.enterpriseCode || request.participantEnterpriseCode || request.enterpriseCode } : request;
-    const response = await service.get({ tenant: request.tenant,
-      authData: SERVICE.DefaultCheckoutPlacementPortsService.serviceAuthData(persistence),
-      query: { ...query, tenant: request.tenant },
+    const response = await service.get({ tenant,
+      authData: SERVICE.DefaultCheckoutPlacementPortsService.serviceAuthData(persistence), query: structuredClone(expected),
       options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 3, pageNumber: 1 } });
-    if (typeof response?.code !== "string" || !/^SUC_/.test(response.code) || !Array.isArray(response.result)) throw this.failure();
-    const value = this.unwrap(response);
-    if (!Array.isArray(value) || value.length > 2 || response.count !== value.length ||
-        [response.total, response.totalCount].some(n => n !== undefined && (!Number.isSafeInteger(n) || n !== value.length)) ||
-        value.some(row => !row || typeof row !== "object" || Array.isArray(row) ||
-          Object.entries({ ...query, tenant: request.tenant }).some(([k, v]) => !isDeepStrictEqual(row[k], v)))) throw this.failure();
+    if (!isCompleteGeneratedFind(response, 2) || request.tenant !== tenant ||
+        response.count !== response.result.length ||
+        (response.totalCount !== undefined && response.totalCount !== response.count)) throw this.failure();
+    const value = response.result;
+    if (value.some(row => Object.entries(expected).some(([key, selected]) => !isDeepStrictEqual(row[key], selected))))
+      throw this.failure();
     return value;
   },
   /** Requires one exact owner projection, not a first-row guess. */
@@ -208,15 +211,16 @@ module.exports = {
       "PAYMENT_CAPTURED", "PROMOTION_COMMITTED", "DIGITAL_SOLD", "RELEASED", "DIGITAL_DELIVERED"];
     const types = ["PROMOTION_REVERSAL", "INVENTORY_RELEASE", "DIGITAL_COUPON_RELEASE", "DIGITAL_OWNERSHIP_RELEASE", "PAYMENT_VOID", "PAYMENT_REFUND"];
     const completed = row.evidence?.completed, outcomes = row.evidence?.compensation;
-    if (!["COMPLETED", "COMPENSATED", "COMPENSATION_REQUIRED"].includes(row.status) ||
+    const finalizing = row.status === 'FINALIZING_CART' && SERVICE.DefaultCheckoutPlacementPortsService.pendingCartFinalization(row);
+    if ((!finalizing && !["COMPLETED", "COMPENSATED", "COMPENSATION_REQUIRED"].includes(row.status)) ||
         !Number.isSafeInteger(row.revision) || row.revision < 0 || !identifier(row.code) ||
-        (row.status === "COMPLETED" ? row.code !== row.evidence?.orderCode &&
+        (!finalizing && (row.status === "COMPLETED" ? row.code !== row.evidence?.orderCode &&
           !SERVICE.DefaultCheckoutBundleRecoveryService?.completed(row) &&
-          !(row.code === scope.commandCode && SERVICE.DefaultCheckoutPlacementPortsService.completedPaymentJournal(row)) : row.code !== scope.commandCode) ||
+          !(row.code === scope.commandCode && SERVICE.DefaultCheckoutPlacementPortsService.completedPaymentJournal(row)) : row.code !== scope.commandCode)) ||
         (row.enterpriseCode !== undefined && row.enterpriseCode !== scope.enterpriseCode) ||
         !Array.isArray(completed) || completed.length > phases.length ||
         completed.some((phase, index) => !phases.includes(phase) || index > 0 && phases.indexOf(phase) <= phases.indexOf(completed[index - 1])) ||
-        (row.status === "COMPLETED" ? outcomes !== undefined : !Array.isArray(outcomes)) ||
+        (row.status === "COMPLETED" || finalizing ? outcomes !== undefined : !Array.isArray(outcomes)) ||
         (outcomes !== undefined && (outcomes.length > 256 || outcomes.some(value => !value ||
           !types.includes(value.type) || !["COMPLETED", "FAILED"].includes(value.status))))) throw this.failure();
     const bound = row.status === 'COMPLETED' || row.evidence?.merchantScope || row.cartCode !== undefined || row.evidence?.orderCode !== undefined;
@@ -281,11 +285,17 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  assertPlacementAllowed: async function (request) {
+  assertPlacementAllowed: async function (request, resumeCart = false) {
     const rows = await this.rows(SERVICE.DefaultCheckoutCheckpointService, request,
       { ownerId: request.ownerId, idempotencyKey: request.idempotencyKey });
     if (rows.length > 1) throw this.failure();
     const row = this.assertOwner(request, rows[0]);
+    if (row && resumeCart && !request.auctionFunds && row.tenant === request.tenant && row.ownerId === request.ownerId &&
+        row.idempotencyKey === request.idempotencyKey && row.enterpriseCode === request.enterpriseCode &&
+        row.cartCode === request.payload?.cartCode && row.orderCode === request.payload?.orderCode) {
+      if (row.status === 'FINALIZING_CART') return row;
+      if (row.status === 'COMPENSATED') await SERVICE.DefaultCheckoutOperationService.releaseCompensatedCart(request, row);
+    }
     if (row && (row.tenant !== request.tenant || row.ownerId !== request.ownerId ||
         row.idempotencyKey !== request.idempotencyKey || row.status !== "COMPLETED" ||
         (request.enterpriseCode && row.enterpriseCode !== request.enterpriseCode)))
@@ -403,14 +413,17 @@ module.exports = {
   transition: async function (request, original, status, evidence) {
     const service = SERVICE.DefaultCheckoutCheckpointService;
     if (typeof service?.update !== "function") throw this.failure();
-    const expected = { ...original, status, revision: original.revision + 1, evidence };
+    const expected = structuredClone({ ...original, status, revision: original.revision + 1, evidence });
     const response = await service.update({ tenant: request.tenant,
       authData: SERVICE.DefaultCheckoutPlacementPortsService.serviceAuthData(request),
       query: { tenant: request.tenant, code: original.code, ownerId: request.ownerId, idempotencyKey: original.idempotencyKey,
-        revision: original.revision, status: original.status, evidence: original.evidence },
-      model: { status, revision: expected.revision, evidence },
+        revision: original.revision, status: original.status, evidence: structuredClone(original.evidence) },
+      model: { status, revision: expected.revision, evidence: structuredClone(expected.evidence) },
       options: { recursive: false, upsert: false, returnModified: false } });
-    if (typeof response?.code !== "string" || !/^SUC_/.test(response.code) || this.unwrap(response).matchedCount !== 1) throw this.failure();
+    const receipt = this.unwrap(response);
+    // A decorated Mongo result may carry its own success status. The generated update remains the operation authority.
+    const { code: leafCode, ...counts } = receipt;
+    if (!isConfirmedGeneratedRevisionUpdate({ code: response.code, result: counts })) throw this.failure();
     const saved = await this.checkpoint(request);
     if (["code", "tenant", "enterpriseCode", "ownerId", "idempotencyKey", "status", "revision", "evidence"].some(k =>
       !isDeepStrictEqual(saved[k], expected[k]))) throw this.failure();
@@ -797,6 +810,55 @@ module.exports = {
     if (!receipt) throw this.failure();
     return this.prepaymentCouponResult(saved);
   },
+  /** Recovers only an original empty placement with a zero-valued, bound offline Card authorization. */
+  recoverEmptyOrder: async function (request, original) {
+    const prior = original.evidence.compensationRecovery, e = original.evidence, capture = e.paymentCaptureIntent;
+    const scope = { ...request, orderCode: original.orderCode, cartCode: original.cartCode, correlationId: original.correlationId,
+      idempotencyKey: request.commandCode, payload: { orderCode: original.orderCode, cartCode: original.cartCode } };
+    if (original.code !== request.commandCode || original.idempotencyKey !== request.commandCode ||
+        original.ownerId !== request.ownerId || original.tenant !== request.tenant || original.enterpriseCode !== request.enterpriseCode ||
+        e.orderCode !== scope.orderCode || !scope.orderCode || !scope.cartCode ||
+        !scope.ownerRef || scope.ownerRef.schema !== 'customer' || !scope.actorRef || !scope.merchantScope ||
+        scope.ownerRef.code !== scope.ownerId || !isDeepStrictEqual(e.ownerRef, scope.ownerRef) || !isDeepStrictEqual(e.actorRef, scope.actorRef) ||
+        !isDeepStrictEqual(e.merchantScope, scope.merchantScope) || e.participantEnterpriseCode !== scope.participantEnterpriseCode ||
+        !isDeepStrictEqual(e.completed, ['VALIDATED','CALCULATED','RESERVED','DIGITAL_RESERVED','AUTHORIZED','ORDERED']) ||
+        Object.keys(e).some(k => !['ownerRef','actorRef','participantEnterpriseCode','merchantScope','placementOrigin','orderCode','completed',
+          'compensation','errorCode','paymentCaptureIntent','compensationRecovery'].includes(k)) ||
+        e.errorCode !== 'ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED' || !capture || capture.amount !== '0' || capture.methodCode !== 'CARD' ||
+        capture.paymentMode !== 'LOCAL_SANDBOX_DEMO' || !/^[A-Z]{3}$/.test(capture.currency || '') ||
+        capture.authorizationCode !== scope.orderCode + ':authorization' || capture.idempotencyKey !== scope.commandCode + ':payment:capture' ||
+        !capture.providerReference || !capture.providerCode ||
+        ![undefined,'EMPTY_ORDER_ZERO_AUTHORIZATION'].includes(prior?.kind)) throw this.failure();
+    const kind = 'EMPTY_ORDER_ZERO_AUTHORIZATION';
+    const claim = { contractVersion: 1, kind, status: 'RUNNING', cartCode: scope.cartCode, orderCode: scope.orderCode,
+      authorizationCode: capture.authorizationCode };
+    const complete = original.status === 'COMPENSATED' && original.revision === 2 && prior?.kind === kind && prior.status === 'COMPLETED';
+    if (!complete && !(original.status === 'COMPENSATION_REQUIRED' && isDeepStrictEqual(e.compensation, []) &&
+        (original.revision === 0 && prior === undefined || original.revision === 1 && isDeepStrictEqual(prior, claim)))) throw this.failure();
+    const orders = SERVICE.DefaultOrderOperationService, payments = SERVICE.DefaultPaymentExecutionService;
+    const ports = SERVICE.DefaultCheckoutPlacementPortsService;
+    const order = await orders.emptyCheckout(scope, original);
+    const repository = ports.paymentRepository(scope, scope.commandCode + ':void', 'CARD');
+    repository.orderEntries = code => this.rows(SERVICE.DefaultPaymentTransactionEntryService, scope, { orderCode: code });
+    repository.insertVoid = model => SERVICE.DefaultPaymentTransactionEntryService.save({ tenant: scope.tenant,
+      authData: ports.serviceAuthData(scope), model: structuredClone(model), options: { insertOnly: true, recursive: false, returnModified: false } });
+    const count = await this.originalPaymentRecordCount(scope);
+    if (prior === undefined && (count !== 1 || order.order.status !== 'PLACED') ||
+        prior && (![1, 2].includes(count) || count === 1 && (complete || order.order.status !== 'PLACED'))) throw this.failure();
+    await payments.emptyCheckoutVoid(scope, order, repository, 'inspect');
+    const claimed = prior ? original : await this.transition(scope, original, 'COMPENSATION_REQUIRED', { ...e, compensationRecovery: claim });
+    const fresh = await orders.emptyCheckout(scope, claimed);
+    const receipt = await payments.emptyCheckoutVoid(scope, fresh, repository, complete ? 'verify' : 'settle');
+    const terminal = { ...claim, status: 'COMPLETED', voidCode: receipt.voidCode, orderStatus: 'CANCELLED' };
+    const outcomes = [{ type: 'PAYMENT_VOID', status: 'COMPLETED', paymentStatus: 'VOIDED',
+      paymentTransactionCode: receipt.voidCode, providerReference: receipt.providerReference, idempotencyKey: scope.commandCode + ':payment:void' }];
+    if (complete && (!isDeepStrictEqual(prior, terminal) || !isDeepStrictEqual(e.compensation, outcomes) || fresh.order.status !== 'CANCELLED')) throw this.failure();
+    await orders.cancelEmptyCheckout(scope, claimed, receipt);
+    if (await this.originalPaymentRecordCount(scope) !== 2) throw this.failure();
+    if (complete) return this.result(original);
+    return this.result(await this.transition(scope, claimed, 'COMPENSATED', { ...claimed.evidence, compensation: outcomes, compensationRecovery: terminal }));
+  },
+
   /**
    * Runs cleanup only after a confirmed fenced claim; an uncertain attempt is never automatically stolen
    * or repeated.
@@ -815,6 +877,8 @@ module.exports = {
         request.commandCode.length > 256 || !request.payload || typeof request.payload !== "object" ||
         Array.isArray(request.payload) || Object.keys(request.payload).length) throw this.failure();
     const original = await this.checkpoint(request);
+    if (original.evidence?.errorCode === 'ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED' && original.evidence.paymentCaptureIntent?.amount === '0')
+      return this.recoverEmptyOrder(request, original);
     if (original.evidence?.couponAcquisitionRecovery) return this.recoverAcquisitions(request, original);
     if (isDeepStrictEqual(original.evidence?.completed, this.prepaymentPhases(request)))
       return this.recoverPrepaymentCoupon(request, original);

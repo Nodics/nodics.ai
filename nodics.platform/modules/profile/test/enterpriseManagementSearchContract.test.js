@@ -11,10 +11,12 @@
 
 /**
  * @module profile/test/EnterpriseManagementSearchContract
- * @description Verifies the bounded, human-only, projected Profile enterprise-search contract and Assistant allowlist identity.
+ * @description Verifies the bounded, human-only, projected Profile enterprise-search contract and Assistant
+ *   allowlist identity.
  * @layer test
  * @owner profile
- * Uses declared source-only deployment placements; no installed qualification or browser acceptance.
+ * @remarks Uses declared source-only deployment placements; no installed qualification or browser acceptance.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("assert");
 const properties = require("./helpers/identityCatalogueFixture").properties();
@@ -61,12 +63,14 @@ const localPolicyData = {
 
 global.CONFIG = {
   get: (key) =>
-    key === "enterpriseManagement"
+    key === "identityGovernance"
+      ? { principalPolicy: { serviceGroup: "renamedServiceGroup" } }
+      : key === "enterpriseManagement"
       ? properties.enterpriseManagement
       : key === "defaultTenant"
         ? "default"
-        : key === "profileTenantProvisioning"
-          ? properties.profileTenantProvisioning
+        : key === "profile"
+          ? properties.profile
           : key === "defaultAuthDetail"
             ? { entCode: "default" }
         : undefined,
@@ -171,7 +175,7 @@ async function run() {
     get: (request) => {
       captured = request;
       return Promise.resolve({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: [
           {
             code: "acme",
@@ -269,6 +273,8 @@ async function run() {
     (error) => error.code === "ERR_PRFL_00003",
   );
 
+  assert.equal(service.isPlatformAdministrator({ userGroups: ["renamedServiceGroup"] }), false);
+  assert.equal(service.isPlatformAdministrator({ userGroups: ["serviceAccountUserGroup"] }), true);
   for (const claims of [
     { principalType: undefined },
     { principalType: "customer" },
@@ -276,6 +282,8 @@ async function run() {
     { isSystem: true },
     { userGroups: ["adminGroup", "serviceAccountUserGroup"] },
     { allUserGroupCodes: ["serviceAccountUserGroup"] },
+    { userGroups: ["adminGroup", "renamedServiceGroup"] },
+    { allUserGroupCodes: ["renamedServiceGroup"] },
   ]) {
     captured = undefined;
     await assert.rejects(
@@ -308,19 +316,25 @@ async function run() {
   const tenantGuard = require("../src/service/enterprise/defaultTenantProvisioningGuardService");
   global.SERVICE.DefaultTenantProvisioningGuardService = tenantGuard;
   global.SERVICE.DefaultEnterpriseTenantProvisioningService = require("../src/service/enterprise/defaultEnterpriseTenantProvisioningService");
+  const deployment = { projectCode: "testProject", environmentCode: "testLocal", serverCode: "platform",
+    instanceCode: "replica1", modules: ["profile"], permissions: [properties.profile.tenantProvisioning.permission] };
   global.SERVICE.DefaultDeploymentModuleOwnershipService = {
-    runtimePlacements: () => [{ projectCode: "testProject", environmentCode: "testLocal",
-      serverCode: "platform", modules: ["profile"] }],
+    runtimePlacements: () => [deployment],
   };
   global.SERVICE.DefaultDatabaseConfigurationService = require("../../../../nodics.foundation/modules/nDatabase/database/src/service/config/defaultDatabaseConfigurationService");
   global.SERVICE.DefaultRuntimeAuthorizationService = require("../src/service/identity/defaultRuntimeAuthorizationService");
+  global.SERVICE.DefaultMandatoryIdentityBootstrapService = require("../src/service/identity/defaultMandatoryIdentityBootstrapService");
+  global.SERVICE.DefaultPrincipalScopeGovernanceService = require("../src/service/identity/defaultPrincipalScopeGovernanceService");
+  global.SERVICE.DefaultPrincipalSecurityStampGovernanceService = require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService");
   global.SERVICE.DefaultLoggerService = { runSensitiveOperation: async (_request, work) => work() };
   global.SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
-  global.SERVICE.DefaultPrincipalScopeAssignmentService = { get: async () => ({ code: "SUC_DBS_00000", result: [{
-    code: "testDeployment", scopeType: "RUNTIME_DEPLOYMENT", principalType: "service", principalCode: "runtime",
-    inheritanceMode: "DIRECT", tenantCode: "default", enterpriseCode: "default", status: "ACTIVE", effect: "ALLOW",
-    runtimeScope: { projectCode: "testProject", environmentCode: "testLocal", serverCode: "platform", instanceCode: "replica1",
-      modules: ["profile"], permissions: ["profile.tenant.namespace.bind"] },
+  const assignmentCode = SERVICE.DefaultMandatoryIdentityBootstrapService.runtimeDeploymentGrantCode(
+    deployment.environmentCode, deployment.serverCode);
+  global.SERVICE.DefaultPrincipalScopeAssignmentService = { get: async () => ({ code: "SUC_FIND_00000", count: 1, result: [{
+    _id: "approved-deployment", code: assignmentCode, scopeCode: assignmentCode,
+    scopeType: "RUNTIME_DEPLOYMENT", principalType: "service", principalCode: "apiAdmin",
+    inheritanceMode: "DIRECT", tenantCode: "default", enterpriseCode: "default", active: true, status: "ACTIVE", effect: "ALLOW",
+    runtimeScope: deployment,
   }] }) };
   global.SERVICE.DefaultModelSaveInitializerService = {
     ...require("../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/save/defaultModelSaveInitializerService"),
@@ -331,14 +345,14 @@ async function run() {
     get: (request) => {
       createQueries.push(request);
       return Promise.resolve({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result:
           request.query.tenant === "assignedTenant" ? [{ code: "owner" }] : [],
       });
     },
     save: (request) => {
       savedRequest = request;
-      return Promise.resolve({ code: "SUC_DBS_00000", result: request.model });
+      return Promise.resolve({ code: "SUC_SAVE_00000", result: request.model });
     },
   };
   global.SERVICE.DefaultEnterpriseHandlerService = {
@@ -350,12 +364,12 @@ async function run() {
   global.SERVICE.DefaultTenantService = {
     get: (request) => {
       tenantQueries.push(request);
-      return Promise.resolve({ code: "SUC_DBS_00000", result: [] });
+      return Promise.resolve({ code: "SUC_FIND_00000", result: [] });
     },
     save: async (request) => {
       await tenantGuard.protectSave(request);
       savedTenantRequest = request;
-      return Promise.resolve({ code: "SUC_DBS_00000", result: request.model });
+      return Promise.resolve({ code: "SUC_SAVE_00000", result: request.model });
     },
   };
   const createRequest = {
@@ -475,7 +489,7 @@ async function run() {
     const code = request.query.code;
     assert.deepStrictEqual(request.query, { code });
     return {
-      code: "SUC_DBS_00000",
+      code: "SUC_FIND_00000",
       count: 1,
       result: [
         {
@@ -494,11 +508,11 @@ async function run() {
   global.SERVICE.DefaultEnterpriseAccessAssignmentService = {
     get: (request) => {
       assignmentGets.push(request);
-      return Promise.resolve({ code: "SUC_DBS_00000", result: [] });
+      return Promise.resolve({ code: "SUC_FIND_00000", result: [] });
     },
     save: (request) => {
       assignmentSaves.push(request);
-      return Promise.resolve({ code: "SUC_DBS_00000", result: request.model });
+      return Promise.resolve({ code: "SUC_SAVE_00000", result: request.model });
     },
   };
   const assigned = await service.preAssignAccess({
@@ -847,4 +861,25 @@ async function run() {
 run().catch((error) => {
   console.error(error);
   process.exitCode = 1;
+});
+
+require("node:test")("Profile validates technical owner limits and a tighter deployment ceiling also bounds an omitted page size", () => {
+  const owner = require("../src/service/enterprise/defaultEnterpriseManagementService");
+  const defaults = require("../config/properties").enterpriseManagement;
+  const service = { ...owner, error: message => new Error(message) };
+  for (const [section, fields] of Object.entries({
+    search: ["defaultResultCount", "maximumResultCount", "maximumPageNumber", "maximumCodeLength", "maximumNameLength"],
+    create: ["maximumCodeLength", "maximumNameLength"],
+    accessAssignments: ["defaultResultCount", "maximumResultCount", "maximumPageNumber", "maximumEmailLength", "defaultExpiryDays", "maximumMessageLength"]
+  })) {
+    for (const field of fields) {
+      assert.equal(service.policyLimit({}, section, field), defaults[section][field]);
+      assert.equal(service.policyLimit({ [field]: 2 }, section, field), 2);
+      assert.equal(service.policyLimit({ [field]: "2" }, section, field), 2);
+      for (const value of [0, null, -1, 1.7, Infinity, "invalid"])
+        assert.throws(() => service.policyLimit({ [field]: value }, section, field), /Invalid Enterprise/);
+    }
+  }
+  assert.equal(service.boundedInteger(undefined, 25, 2, "limit"), 2);
+  assert.throws(() => service.boundedInteger(3, 25, 2, "limit"), /configured boundary/);
 });

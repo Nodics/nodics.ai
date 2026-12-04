@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module promotion/test/purchasedCouponLifecycleContract @description Covers purchase-relative rights, monotonic replay and exact coupon persistence. @layer test @owner promotion */
+/**
+ * @module promotion/test/purchasedCouponLifecycleContract
+ * @description Covers purchase-relative rights, monotonic replay and exact coupon persistence.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/defaultPromotionOperationService");
@@ -81,7 +87,7 @@ test("coupon release explicitly removes persisted reservation fields", async () 
     assert.deepEqual(request.model.$unset, { reservedFor: "", idempotencyKey: "" });
     saved = { ...saved, ...request.model.$set };
     for (const key of Object.keys(request.model.$unset)) delete saved[key];
-    return { code: "SUC_UPDATE", result: { acknowledged: true, matchedCount: 1 } };
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
   } } };
   const owner = { ...source, serviceAuthData: () => ({}), enterpriseQuery: (_request, query) => query, readLifecycleCoupon: async () => saved };
   const result = await owner.commitLifecycleCoupon({ tenant: "t" }, saved,
@@ -95,8 +101,8 @@ test("a zero-match coupon update cannot return the intended model", async () => 
   global.SERVICE = {
     DefaultCouponService: {
       update: async () => ({
-        code: "SUC_UPDATE",
-        result: { acknowledged: true, matchedCount: 0 },
+        code: "SUC_UPD_00000",
+        result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 },
       }),
     },
   };
@@ -120,14 +126,14 @@ test("acknowledged coupon writes still require exact uncached readback", async (
   global.SERVICE = {
     DefaultCouponService: {
       update: async () => ({
-        code: "SUC_UPDATE",
-        result: { acknowledged: true, matchedCount: 1 },
+        code: "SUC_UPD_00000",
+        result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
       }),
       get: async (request) => {
         read = request;
         return {
-          code: "SUC_GET",
-          result: [{ code: "c", revision: 2, status: "RESERVED" }],
+          code: "SUC_FIND_00000",
+          result: [{ tenant: "t", code: "c", revision: 2, status: "RESERVED" }],
         };
       },
     },
@@ -193,15 +199,13 @@ test("purchase-relative expiry is derived from purchase, not campaign dates", as
   global.CONFIG = {
     get: () => ({
       purchasedRights: {
-        enabled: true,
-        qualified: true,
         maximumValidityDays: 3650,
       },
     }),
   };
   global.SERVICE = { DefaultPromotionService: {} };
   const campaign = {
-    code: "offer",
+    tenant: "t", code: "offer",
     revision: 4,
     status: "ACTIVE",
     validTo: "2026-10-01T00:00:00Z",
@@ -211,7 +215,7 @@ test("purchase-relative expiry is derived from purchase, not campaign dates", as
   };
   global.SERVICE = {
     DefaultPromotionService: {
-      get: async () => ({ code: "SUC_GET", result: [campaign] }),
+      get: async () => ({ code: "SUC_FIND_00000", result: [campaign] }),
     },
   };
   const owner = {
@@ -219,6 +223,7 @@ test("purchase-relative expiry is derived from purchase, not campaign dates", as
     getOne: async () => campaign,
     serviceAuthData: () => ({}),
     enterpriseQuery: (_r, query) => query,
+    assertPurchasedRightsCapture: async request => assert.equal(request.tenant, "t"),
   };
   const purchase = new Date("2026-09-30T12:00:00Z");
   const patch = await owner.capturePurchasedRights(
@@ -232,6 +237,21 @@ test("purchase-relative expiry is derived from purchase, not campaign dates", as
     { ...campaign, conditions: { storeCodes: ["other"] } },
   );
   assert.deepEqual(retained.conditions.storeCodes, ["outlet"]);
+  const get = CONFIG.get;
+  CONFIG.get = (name, tenant) => name === "promotion" && tenant === "t"
+    ? { purchasedRights: { enabled: false, maximumValidityDays: 3650 } } : get(name, tenant);
+  await assert.rejects(owner.capturePurchasedRights({ tenant: "t" }, { promotionCode: "offer" }, purchase), /not qualified/);
+  const sold = { tenant: "t", promotionCode: "offer", soldAt: purchase, ...patch };
+  assert.throws(() => owner.purchasedCampaign(sold, campaign), /cannot be verified/);
+  assert.throws(() => owner.purchasedCampaign(sold, campaign, "other"), /cannot be verified/);
+  const narrower = { maximumValidityDays: 1 };
+  CONFIG.get = (name, tenant) => name === "promotion" && tenant === "t"
+    ? { purchasedRights: narrower } : get(name, tenant);
+  assert.deepEqual(owner.purchasedCampaign(sold, campaign, "t").terms, ["Single use"]);
+  narrower.maximumValidityDays = 3650;
+  const ownerWithRevocation = { ...owner, assertPurchasedRightsCapture: async () => { narrower.enabled = false; } };
+  await assert.rejects(ownerWithRevocation.capturePurchasedRights({ tenant: "t" }, { promotionCode: "offer" }, purchase), /qualification has changed/);
+  CONFIG.get = get;
   for (const extra of [
     { issuerEnterpriseRef: { code: "different-issuer" } },
     { vendorEnterpriseRef: { code: "different-seller" } },
@@ -255,16 +275,16 @@ test("purchase-relative expiry is derived from purchase, not campaign dates", as
   );
 });
 
-test("later-layer validity bounds are honored and qualification is independent", async () => {
-  let policy = { enabled: true, qualified: true, maximumValidityDays: 10 };
+test("later-layer validity bounds and explicit denial remain independent of readiness", async () => {
+  let policy = { maximumValidityDays: 10 };
   global.CONFIG = { get: () => ({ purchasedRights: policy }) };
   global.SERVICE = {
     DefaultPromotionService: {
       get: async () => ({
-        code: "SUC_GET",
+        code: "SUC_FIND_00000",
         result: [
           {
-            code: "offer",
+            tenant: "t", code: "offer",
             revision: 1,
             status: "ACTIVE",
             purchasedCouponPolicy: { validityDays: 30, terms: [] },
@@ -301,6 +321,8 @@ test("later-layer validity bounds are honored and qualification is independent",
     ),
     /not qualified/,
   );
+  policy = { enabled: true, qualified: true, maximumValidityDays: 3650 };
+  await assert.rejects(owner.capturePurchasedRights({ tenant: "t" }, { promotionCode: "offer" }, new Date()), /not qualified/);
 });
 
 /** Uses real purchase, publication projection and seller-consent owners with isolated retained-policy/Profile/generated-read ports. @param {Object} t Test context. @returns {Object} Governed purchase fixture. */
@@ -309,8 +331,8 @@ function consentPurchaseFixture(t) {
   t.after(() => Object.assign(global, previous));
   const ref = code => ({ moduleName: "profile", schemaName: "enterprise", code });
   const settings = { sellerAuthorization: { enabled: true, qualified: true, maximumSellers: 10 },
-    publication: { runtimeRole: "ONLINE", delivery: { enabled: true, storeCodes: ["store"], rootCodesByStore: { store: ["root"] } } } };
-  global.CONFIG = { get: () => settings };
+    publication: { runtimeRole: "ONLINE" } };
+  global.CONFIG = { get: key => key === "runtimeRole" ? { publication: "OPERATIONAL" } : settings };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
   const request = { tenant: "t", enterpriseCode: "seller", storeCode: "store",
     authData: { tenant: "t", enterpriseCode: "seller" } };
@@ -328,15 +350,21 @@ function consentPurchaseFixture(t) {
   global.SERVICE = {
     DefaultCouponSellerAuthorizationService: seller,
     DefaultPromotionOperationService: source,
+    DefaultPublicationDeliverySelectionService: { resolve: async (request, moduleName) => {
+      assert.equal(request.tenant, "t"); assert.equal(moduleName, "promotion");
+      return request.storeCode === "store"
+        ? { adopted: true, selected: true, rootCodes: ["root"], revision: 1 }
+        : { adopted: true, selected: false };
+    } },
     // This fixture isolates rights capture after policy selection; receipt-bound distribution has its own owner integration suite.
     DefaultPromotionSellerPolicyService: { readCoupon: async () => undefined,
       readRoot: async () => undefined, readProduct: async () => undefined },
     DefaultPromotionService: { get: async command => {
       assert.deepEqual(command.query, { tenant: "t", code: "offer" });
       assert.equal(command.options.skipItemCache, true); state.reads++;
-      return { code: "SUC_TEST", result: [structuredClone(state.row)] };
+      return { code: "SUC_FIND_00000", result: [structuredClone(state.row)] };
     } },
-    DefaultModuleService: { invokeModule: async command => {
+    DefaultModuleService: { isLocalModuleActive: name => ["promotion", "publish"].includes(name), invokeModule: async command => {
       assert.equal(command.tenant, "t"); assert.equal(command.apiName, "/references/read");
       assert.equal(command.methodName, "POST");
       const code = command.requestBody?.codes?.[0];

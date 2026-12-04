@@ -49,6 +49,7 @@ const capability = {
       help: {
         summary:
           "Inspect and operate installed Nodics local setup workflows after the first-machine bootstrap exists.",
+        documentationRoute: "/docs/framework/installer-installed-runtime-application-builder",
       },
       lifecycleActions: [
         {

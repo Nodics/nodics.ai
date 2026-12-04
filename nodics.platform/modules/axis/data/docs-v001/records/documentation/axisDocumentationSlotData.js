@@ -11,7 +11,12 @@
 
 "use strict";
 
-/** @description Nodics Axis documentation template slots. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationSlotData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Nodics Axis documentation template slots. */
 module.exports = {
   "record0": {
     "code": "axisDocumentationNavigationSlot",

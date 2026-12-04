@@ -16,6 +16,10 @@
  * @owner backoffice
  * @override Environments may tighten requirements and thresholds while preserving source authority and stable alert semantics.
  */
+const bounds = require("../../utils/operationBounds");
+
+const publisherAcknowledgement = require('../../utils/utils').acknowledgesBackofficeDelivery;
+
 module.exports = {
   _lastPublishedSignature: null,
   _repairAttempts: [],
@@ -1415,7 +1419,8 @@ module.exports = {
       moduleName: "import",
       local: false,
       ...binding,
-      connectionType: "abstract",
+      secureTransport: { required: true },
+      followRedirects: false,
       methodName: "GET",
       apiName: "/" + target.dataType,
       timeoutMs: 30000,
@@ -2302,7 +2307,8 @@ module.exports = {
       operationName: "readiness",
       request: context,
       requestBody: {},
-      connectionType: "abstract",
+      secureTransport: { required: true },
+      followRedirects: false,
       targetAuthority: {
         publication: "OPERATIONAL",
       },
@@ -2318,7 +2324,10 @@ module.exports = {
   /** Includes eWaste owner readiness when the accelerator is available. */
   eWasteAcceptanceSection: async function (request, context) {
     context = context || {};
-    let hasEWasteConfig = !!CONFIG.get("eWaste");
+    const topology = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.() || [];
+    const hasEWasteOwner = SERVICE.DefaultModuleService?.isLocalModuleActive?.("eWaste") === true ||
+      topology.some(item => item.runtimeRole?.publication === "OPERATIONAL" && item.modules.includes("eWaste") &&
+        !item.remoteModules.includes("eWaste"));
     let report;
     try {
       report = await this.eWasteAcceptanceReadiness(request, context);
@@ -2357,7 +2366,7 @@ module.exports = {
           "Open eWaste readiness and repair the owner provider failure.",
       };
     }
-    if (!hasEWasteConfig && !report) return undefined;
+    if (!hasEWasteOwner && !report) return undefined;
     if (!report) {
       let blocker = this.readinessBlocker(
         "EWASTE_ACCEPTANCE_PROVIDER_NOT_CONFIGURED",
@@ -3071,7 +3080,7 @@ module.exports = {
   repairProviderCapabilityTtlMs: function () {
     let operations = this.getConfiguration() || {};
     let repair = operations.repair || {};
-    return Math.max(1000, Number(repair.providerCapabilityTtlMs || 30000));
+    return bounds.valid(repair.providerCapabilityTtlMs, 1000) ? repair.providerCapabilityTtlMs : undefined;
   },
   /** Resolves provider candidates through registry first and legacy framework service names second. */
   repairProviderEntries: function (repair) {
@@ -3152,7 +3161,10 @@ module.exports = {
       ":" +
       String((repair && repair.action) || "*");
     let cached = this._repairProviderCapabilityCache[cacheKey];
-    if (cached && cached.expiresAtMs > Date.now()) return cached.capability;
+    const ttl = this.repairProviderCapabilityTtlMs();
+    if (ttl && cached && Math.min(cached.expiresAtMs, Date.parse(cached.cachedAt) + ttl) > Date.now())
+      return cached.capability;
+    if (cached) delete this._repairProviderCapabilityCache[cacheKey];
     let capability = {};
     if (typeof provider.repairCapability === "function")
       capability = provider.repairCapability(repair) || {};
@@ -3160,10 +3172,10 @@ module.exports = {
       capability = provider.readinessRepairCapability(repair) || {};
     else if (typeof provider.selfTest === "function")
       capability = { selfTestAvailable: true };
-    if (ownerModule)
+    if (ownerModule && ttl)
       this._repairProviderCapabilityCache[cacheKey] = {
         capability: capability,
-        expiresAtMs: Date.now() + this.repairProviderCapabilityTtlMs(),
+        expiresAtMs: Date.now() + ttl,
         cachedAt: this.now(),
       };
     return capability;
@@ -4097,7 +4109,8 @@ module.exports = {
     let availability = registry.availability || {};
     let failures = [];
     if (
-      Number(registry.leaseTtlMs || 0) <= Number(registry.sweepIntervalMs || 0)
+      !bounds.valid(registry.sweepIntervalMs) || !bounds.valid(registry.leaseTtlMs) ||
+      registry.leaseTtlMs <= registry.sweepIntervalMs
     )
       failures.push("LEASE_TTL_NOT_GREATER_THAN_SWEEP");
     if (
@@ -4115,14 +4128,14 @@ module.exports = {
       failures.push("DISTRIBUTED_STORE_COORDINATES_INVALID");
     }
     if (
-      Number(availability.maxConcurrentObservations || 0) < 1 ||
-      Number(availability.maxQueuedObservations || 0) < 1
+      availability.enabled === true && (!bounds.valid(availability.maxConcurrentObservations) ||
+      !bounds.valid(availability.maxQueuedObservations))
     ) {
       failures.push("AVAILABILITY_PRESSURE_LIMIT_INVALID");
     }
     if (
-      Number(availability.staleAfterMs || 0) <=
-      Number(availability.timeoutMs || 0)
+      availability.enabled === true && (!bounds.valid(availability.timeoutMs) ||
+      !bounds.valid(availability.staleAfterMs) || availability.staleAfterMs <= availability.timeoutMs)
     )
       failures.push("AVAILABILITY_FRESHNESS_INVALID");
     let thresholds = operations.thresholds || {};
@@ -4131,26 +4144,28 @@ module.exports = {
       "availabilityQueuePercent",
       "discoveryFailurePercent",
     ].forEach((name) => {
-      let value = Number(thresholds[name]);
+      let value = thresholds[name];
       if (!Number.isFinite(value) || value < 0 || value > 100)
         failures.push("OPERATION_THRESHOLD_INVALID");
     });
-    if (Number(operations.minimumSamples || 0) < 1)
+    if (!["storeErrors", "conditionalDeleteConflicts", "refreshThrottles"].every(key => bounds.valid(thresholds[key], 0)))
+      failures.push("OPERATION_THRESHOLD_INVALID");
+    if (!bounds.valid(operations.minimumSamples))
       failures.push("OPERATION_SAMPLE_LIMIT_INVALID");
-    let production = operations.production || {};
-    if (production.enabled === true) {
+    const hardening = operations.hardening || {};
+    if (hardening.enabled === true) {
       let audit = registry.audit || {};
       let alerts = operations.alerts || {};
       if (!registry.store || registry.store.mode !== "distributed")
         failures.push("PRODUCTION_DISTRIBUTED_STORE_REQUIRED");
       if (
-        production.requireHttpsOnly !== false &&
+        hardening.requireHttpsOnly !== false &&
         ((registry.allowedSchemes || []).length !== 1 ||
           registry.allowedSchemes[0] !== "https")
       )
         failures.push("PRODUCTION_HTTPS_REQUIRED");
       if (
-        production.requireHostAllowlists !== false &&
+        hardening.requireHostAllowlists !== false &&
         (!Array.isArray((registry.discovery || {}).allowedHosts) ||
           registry.discovery.allowedHosts.length === 0 ||
           !Array.isArray(availability.allowedHosts) ||
@@ -4158,7 +4173,7 @@ module.exports = {
       )
         failures.push("PRODUCTION_HOST_ALLOWLIST_REQUIRED");
       if (
-        production.requireStrictAudit !== false &&
+        hardening.requireStrictAudit !== false &&
         (audit.enabled !== true ||
           audit.failClosed !== true ||
           audit.requireAcknowledgement !== true ||
@@ -4167,7 +4182,7 @@ module.exports = {
         failures.push("PRODUCTION_AUDIT_DELIVERY_REQUIRED");
       }
       if (
-        production.requireStrictAudit !== false &&
+        hardening.requireStrictAudit !== false &&
         audit.publisherService &&
         (!SERVICE[audit.publisherService] ||
           typeof SERVICE[audit.publisherService].record !== "function")
@@ -4175,7 +4190,7 @@ module.exports = {
         failures.push("PRODUCTION_AUDIT_PUBLISHER_UNAVAILABLE");
       }
       if (
-        production.requireStrictAlerts !== false &&
+        hardening.requireStrictAlerts !== false &&
         (alerts.enabled !== true ||
           alerts.failClosed !== true ||
           alerts.requireAcknowledgement !== true ||
@@ -4184,7 +4199,7 @@ module.exports = {
         failures.push("PRODUCTION_ALERT_DELIVERY_REQUIRED");
       }
       if (
-        production.requireStrictAlerts !== false &&
+        hardening.requireStrictAlerts !== false &&
         alerts.publisherService &&
         (!SERVICE[alerts.publisherService] ||
           typeof SERVICE[alerts.publisherService].record !== "function")
@@ -4192,10 +4207,11 @@ module.exports = {
         failures.push("PRODUCTION_ALERT_PUBLISHER_UNAVAILABLE");
       }
       let administration = registry.administration || {};
-      if (
-        administration.rejectServiceTokens !== true ||
-        administration.requirePrincipal !== true
-      )
+      // The administrative owner always requires a principal and rejects service credentials.
+      // Report any explicit request to weaken these invariants on installations that retain it.
+      if (["rejectServiceTokens", "requirePrincipal"].some(key =>
+        Object.hasOwn(administration, key) && administration[key] !== true
+      ))
         failures.push("PRODUCTION_HUMAN_ADMIN_REQUIRED");
     }
     return { valid: failures.length === 0, failures: failures };
@@ -4206,19 +4222,18 @@ module.exports = {
     let configuration = this.validateConfiguration();
     let policy = this.getConfiguration();
     let threshold = policy.thresholds || {};
-    let minimum = Number(policy.minimumSamples || 10);
+    const minimum = policy.minimumSamples;
     let alerts = configuration.failures.slice();
     let store = diagnostics.store || {};
     let storeMetrics = store.metrics || {};
-    if (store.available === false) alerts.push("REGISTRY_STORE_UNAVAILABLE");
-    let storeErrorLimit = Number(
-      threshold.storeErrors === undefined ? 1 : threshold.storeErrors,
-    );
-    let conflictLimit = Number(
-      threshold.conditionalDeleteConflicts === undefined
-        ? 10
-        : threshold.conditionalDeleteConflicts,
-    );
+    if (store.available !== true) alerts.push("REGISTRY_STORE_UNAVAILABLE");
+    const registry = CONFIG.get("backofficeRegistry") || {};
+    if (registry.availability?.enabled === true && !diagnostics.availability)
+      alerts.push("AVAILABILITY_OBSERVER_UNAVAILABLE");
+    if (registry.discovery?.enabled === true && !diagnostics.discovery)
+      alerts.push("DISCOVERY_OBSERVER_UNAVAILABLE");
+    const storeErrorLimit = threshold.storeErrors;
+    const conflictLimit = threshold.conditionalDeleteConflicts;
     if (Number(storeMetrics.errors || 0) >= storeErrorLimit)
       alerts.push("REGISTRY_STORE_ERRORS");
     if (Number(storeMetrics.conditionalDeleteConflicts || 0) >= conflictLimit)
@@ -4229,24 +4244,14 @@ module.exports = {
       Number(availabilityMetrics.attempts || 0) >= minimum &&
       (Number(availabilityMetrics.failures || 0) * 100) /
         Number(availabilityMetrics.attempts || 1) >=
-        Number(
-          threshold.availabilityFailurePercent === undefined
-            ? 25
-            : threshold.availabilityFailurePercent,
-        )
+        threshold.availabilityFailurePercent
     )
       alerts.push("AVAILABILITY_FAILURE_RATE");
-    let queueLimit = Number(
-      ((CONFIG.get("backofficeRegistry") || {}).availability || {})
-        .maxQueuedObservations || 1,
-    );
+    const queueLimit = registry.availability?.maxQueuedObservations;
     if (
+      registry.availability?.enabled === true && bounds.valid(queueLimit) &&
       (Number(availability.queued || 0) * 100) / queueLimit >=
-      Number(
-        threshold.availabilityQueuePercent === undefined
-          ? 80
-          : threshold.availabilityQueuePercent,
-      )
+      threshold.availabilityQueuePercent
     )
       alerts.push("AVAILABILITY_QUEUE_SATURATED");
     let discovery = diagnostics.discovery || {};
@@ -4254,25 +4259,17 @@ module.exports = {
       Number(discovery.attempts || 0) >= minimum &&
       (Number(discovery.failures || 0) * 100) /
         Number(discovery.attempts || 1) >=
-        Number(
-          threshold.discoveryFailurePercent === undefined
-            ? 25
-            : threshold.discoveryFailurePercent,
-        )
+        threshold.discoveryFailurePercent
     )
       alerts.push("DISCOVERY_FAILURE_RATE");
     if (
       Number((diagnostics.security || {}).throttled || 0) >=
-      Number(
-        threshold.refreshThrottles === undefined
-          ? 1
-          : threshold.refreshThrottles,
-      )
+      threshold.refreshThrottles
     )
       alerts.push("ADMIN_REFRESH_THROTTLED");
     alerts = Array.from(new Set(alerts)).sort();
     let state =
-      configuration.valid && store.available !== false
+      configuration.valid && store.available === true
         ? alerts.length > 0
           ? "DEGRADED"
           : "READY"
@@ -4312,7 +4309,7 @@ module.exports = {
     }
     return Promise.resolve(publisher.record(payload))
       .then((acknowledgement) => {
-        if (configuration.requireAcknowledgement === true && !acknowledgement) {
+        if (configuration.requireAcknowledgement === true && !publisherAcknowledgement(acknowledgement)) {
           let error = new Error(
             "BackOffice operational alert publisher did not acknowledge delivery",
           );

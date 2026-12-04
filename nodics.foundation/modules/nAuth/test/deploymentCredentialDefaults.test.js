@@ -9,7 +9,13 @@
 
  */
 
-/** @module nAuth/test/deploymentCredentialDefaults @description Verifies deployment credential resolution, stable proof separation and strict inherited policy. @layer test @owner nAuth */
+/**
+ * @module nAuth/test/deploymentCredentialDefaults
+ * @description Verifies deployment credential resolution, stable proof separation and strict inherited policy.
+ * @layer test
+ * @owner auth
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the auth owner checks.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const bindings = require('../../nConfig/src/service/defaultConfigurationBindingService');

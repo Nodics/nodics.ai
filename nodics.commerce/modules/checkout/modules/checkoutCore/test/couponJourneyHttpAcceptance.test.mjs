@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module checkoutCore/test/couponJourneyHttpAcceptance.test
+ * @description Checks registration and invocation of Checkout’s acquisition and redemption commands.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
@@ -103,7 +111,7 @@ function acquisitionHarness(change = {}) {
     if (route.startsWith('/nodics/order/v0/orders/')) return response({ order: orders.get(route.split('/').at(-1)) });
     throw new Error('Unexpected route ' + route);
   };
-  const options = { execute: true, baseUrl: 'http://localhost:19999', selection, sessions, fetch,
+  const options = { execute: true, baseUrl: 'https://localhost:19999', selection, sessions, fetch,
     saveCheckpoint: async value => { checkpoint = structuredClone(value); snapshots.push(value); } };
   return { options, calls, snapshots, get checkpoint() { return checkpoint; }, get placements() { return placements; } };
 }
@@ -159,7 +167,7 @@ function redemptionHarness(change = {}) {
       receiptCode: 'receipt-item' }, 200, true);
     throw new Error('Unexpected route ' + route);
   };
-  const options = { execute: true, baseUrl: 'http://localhost:19999', selection, sessions, fetch,
+  const options = { execute: true, baseUrl: 'https://localhost:19999', selection, sessions, fetch,
     saveCheckpoint: async value => { checkpoint = structuredClone(value); snapshots.push(value); } };
   return { options, calls, snapshots, get checkpoint() { return checkpoint; }, get confirmations() { return confirmations; } };
 }
@@ -239,4 +247,28 @@ test('bounded envelope parsing accepts one owner value and rejects contradictory
   assert.deepEqual(acceptance.couponJourneyData({ result: { data: { state: 'OK' } } }), { state: 'OK' });
   for (const value of [{ data: {}, result: {} }, { success: false, data: {} }, { data: { code: 'ERR_PRIVATE' } }])
     assert.throws(() => acceptance.couponJourneyData(value));
+});
+
+test('the selected project journal writes private complete snapshots and reopens its original state', async t => {
+  const { couponAcceptanceCheckpoint, runConfiguredCouponAcceptance } = await import('../src/service/acceptance/defaultCouponJourneyHttpAcceptanceService.mjs');
+  const fs = await import('node:fs/promises'), path = await import('node:path'), os = await import('node:os');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nodics-coupon-checkpoint-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const policy = { checkpointDirectory: '.nodics/coupon-qualification' };
+  const open = name => couponAcceptanceCheckpoint(root, policy, 'ACQUISITION', name);
+  const first = open('reviewed');
+  assert.equal(first.checkpoint, undefined);
+  await first.saveCheckpoint({ state: 'PENDING' });
+  assert.deepEqual(open('reviewed').checkpoint, { state: 'PENDING' });
+  await first.saveCheckpoint({ state: 'COMPLETED' });
+  assert.deepEqual(open('reviewed').checkpoint, { state: 'COMPLETED' });
+  const directory = path.join(root, policy.checkpointDirectory);
+  assert.deepEqual(await fs.readdir(directory), ['acquisition-reviewed.json']);
+  assert.equal((await fs.stat(path.join(directory, 'acquisition-reviewed.json'))).mode & 0o777, 0o600);
+  for (const invalid of ['', null, undefined, {}, ['reviewed']]) assert.throws(() => open(invalid), /SELECTION_INVALID/);
+  for (const invalid of ['', null, {}, ['reviewed']]) await assert.rejects(
+    runConfiguredCouponAcceptance({ execute: true, mode: 'ACQUISITION', acceptanceName: invalid, projectRoot: root }),
+    /SELECTION_INVALID/);
+  assert.throws(() => couponAcceptanceCheckpoint(root, policy, ['ACQUISITION'], 'reviewed'), /SELECTION_INVALID/);
+  await assert.rejects(runConfiguredCouponAcceptance({ mode: 'ACQUISITION', projectRoot: root }), /EXPLICIT_EXECUTION/);
 });

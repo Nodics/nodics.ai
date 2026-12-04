@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module inventory/test/specialAccessRoles @description Verifies advanced owner responsibilities remain neutral and independently governed. @owner inventory @layer test */
+/**
+ * @module inventory/test/specialAccessRoles
+ * @description Verifies advanced owner responsibilities remain neutral and independently governed.
+ * @layer test
+ * @owner inventory
+ * @override Verify additional duties through the contributing owner’s permission catalogue and role releases.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const groups = require("../data/init-v001/records/identity/inventorySpecialAccessGroupData");

@@ -9,7 +9,13 @@
 
  */
 
-/** @module promotion/test/promotionPublicationPolicyBoundary @description Tests policy-only capture and pre-write rejection of unqualified publication transport. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionPublicationPolicyBoundary
+ * @description Tests policy-only capture and pre-write rejection of unqualified publication transport.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,7 +43,7 @@ test('new coupon publication rejects missing acquisition policy without changing
     const legacy = { ...source(), conditions: { sourceProductCode: 'coupon-product' }, purchasedCouponPolicy: { validityDays: 30 } };
     global.NODICS = { getModels: () => ({ promotion: { versioned: true, rawSchema: { versionedReadMode: 'CURRENT' } } }) };
     global.UTILS = { createModelName: name => name };
-    SERVICE.DefaultPromotionService = { get: async () => ({ result: [legacy] }) };
+    SERVICE.DefaultPromotionService = { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [legacy] }) };
     const captureOwner = { ...service, requireSource() {}, publicationSettings: () => ({}),
         sourcePersistenceAuth: () => ({}), scope: () => request,
         retain() { assert.fail('Invalid coupon must fail before immutable retention'); } };
@@ -52,6 +58,11 @@ test('new coupon publication rejects missing acquisition policy without changing
     assert.doesNotThrow(() => service.assertPublishableCouponOffer(record));
     const owner = { ...service, getVersion: async () => ({ fingerprint: 'same', payload: { records: [{ policy: record }] } }) };
     assert.deepEqual(await owner.validate({}, { fingerprint: 'same' }, request), { valid: true });
+    const paid = { ...record, couponOffer: { ...couponOffer, requirements: { type: 'PAYMENT', priceRef: 'usd-price' } } };
+    const pinned = service.capturePolicy('promotion', paid, request);
+    assert.deepEqual(pinned.couponOffer.requirements, { type: 'PAYMENT', priceRef: 'usd-price' });
+    const paidOwner = { ...owner, getVersion: async () => ({ fingerprint: 'paid', payload: { records: [{ policy: pinned }] } }) };
+    assert.deepEqual(await paidOwner.validate({}, { fingerprint: 'paid' }, request), { valid: true });
 });
 
 test('capture retains exact version zero without mutating or including operational data', () => {

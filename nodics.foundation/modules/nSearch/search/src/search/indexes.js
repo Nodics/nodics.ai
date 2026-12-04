@@ -11,46 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nSearch/search/src/search/indexes
- * @description Documents nSearch indexes module behavior.
- * @layer search
- * @owner nSearch
+ * @description Registers the Search module’s authored index contributions.
+ * @layer config
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
-module.exports = {
-    profile: {
-
-    },
-    search: {
-        // order: {
-        //     enabled: false,
-        //     idPropertyName: 'code',
-        //     preProcessor: 'DefaultEnterpriseIndexProcessorService.preEnterpriseIndexProcessor', // Will get executed just after data fetch from DB
-        //     postProcessor: 'DefaultEnterpriseIndexProcessorService.postEnterpriseIndexProcessor', // will get executed once every data got collected and processed
-        //     properties: {
-        //         desc: {
-        //             valueProvider: 'DefaultEnterpriseDescProviderService.getEnterpriseDescription'
-        //         },
-        //         custom: {
-        //             enabled: true,
-        //             valueProvider: 'DefaultEnterpriseDescProviderService.getEnterpriseCustom'
-        //         }
-        //     }
-        // },
-
-        // catalog: {
-        //     enabled: false,
-        //     idPropertyName: 'code',
-        //     preProcessor: 'DefaultEnterpriseIndexProcessorService.preEnterpriseIndexProcessor', // Will get executed just after data fetch from DB
-        //     postProcessor: 'DefaultEnterpriseIndexProcessorService.postEnterpriseIndexProcessor', // will get executed once every data got collected and processed
-        //     properties: {
-        //         desc: {
-        //             valueProvider: 'DefaultEnterpriseDescProviderService.getEnterpriseDescription'
-        //         },
-        //         custom: {
-        //             enabled: true,
-        //             valueProvider: 'DefaultEnterpriseDescProviderService.getEnterpriseCustom'
-        //         }
-        //     }
-        // }
-    }
-};
+module.exports = {};

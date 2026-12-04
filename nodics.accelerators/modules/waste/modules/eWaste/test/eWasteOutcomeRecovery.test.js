@@ -9,7 +9,9 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteOutcomeRecovery @description Exercises partial-commit recovery through the real Communication HTTP controller, source facade and revision-fenced runtime without transport or native storage. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteOutcomeRecovery @description Exercises partial-commit recovery through the real Communication HTTP controller, source facade and revision-fenced runtime without transport or native storage. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const outcome = require("../src/service/defaultEWasteOutcomeCommunicationService");
@@ -27,7 +29,7 @@ function fixture(t) {
     sourceCode: "SUB_TEST", status: "UNCERTAIN", revision: 3, attempt: 1 },
     submission: { code: "SUB_TEST", revision: 7, submissionStatus: "REJECTED",
       metadata: { outcomeDelivery: { intentCode: code, revision: 3, status: "UNCERTAIN" }, publicReason: "Original reason" } },
-    commWrites: 0, sourceWrites: 0, transport: 0, allowed: true, fault: "", afterRemote: () => {},
+    commWrites: 0, sourceWrites: 0, transport: 0, allowed: true, outcomeEnabled: true, fault: "", afterRemote: () => {},
   };
   const request = { tenant: "test", code: "SUB_TEST", authData: { principalType: "human", loginId: "reviewer" },
     payload: { action: "AUTHORIZE_RESEND", confirmed: true, reason: "Retain original uncertainty; authorize one retry", expectedDeliveryRevision: 3 } };
@@ -37,23 +39,28 @@ function fixture(t) {
   global.SERVICE = {
     DefaultLoggerService: { hasPrivateCaptureProtection: () => true, assertSensitiveRequest: () => {} },
     DefaultCommunicationRuntimeService: runtime,
+    DefaultCommunicationCoreService: require(root + "commsCore/src/service/defaultCommunicationCoreService"),
     DefaultCommsIntentService: {
-      get: async ({ query, tenant }) => ({ code: "SUC_TEST", result: tenant === state.intent.tenant && query.code === code ? [structuredClone(state.intent)] : [] }),
+      get: async ({ query, tenant }) => {
+        const result = tenant === state.intent.tenant && query.code === code ? [structuredClone(state.intent)] : [];
+        return { code: "SUC_FIND_00000", result, count: result.length };
+      },
       update: async ({ query, model }) => {
         assert.equal(query.revision, state.intent.revision);
         assert.equal(query.status, state.intent.status);
         state.intent = { ...state.intent, ...structuredClone(model), revision: state.intent.revision + 1 };
         state.commWrites++;
         if (state.fault === "owner-ack") throw Error("lost owner acknowledgement");
-        return { code: "SUC_TEST", result: { matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
       },
     },
     DefaultWasteOperationalAccessService: {
       authorize: async (_r, permission) => { assert.equal(permission, "waste.review.approve"); if (!state.allowed) throw Error("denied"); },
       assertRecord: async (_r, permission, row) => { assert.equal(permission, "waste.review.approve"); assert.equal(row.code, "SUB_TEST"); },
     },
+    DefaultEWasteJourneyService: { readPolicy: async () => undefined },
     DefaultEWasteExperienceService: {
-      settings: () => ({ outcomeCommunication: { connectionName: "comms" } }),
+      settings: () => ({ outcomeCommunication: { connectionName: "comms", enabled: state.outcomeEnabled } }),
       store: () => ({
         one: async () => structuredClone(state.submission),
         update: async (_s, _r, current, changes) => {
@@ -80,6 +87,19 @@ function fixture(t) {
   };
   return { state, request };
 }
+
+test("paused delivery refuses a new resend while allowing non-sending reconciliation", async t => {
+  const { state, request } = fixture(t);
+  state.outcomeEnabled = false;
+  await assert.rejects(outcome.resolve(request), /Outcome delivery is disabled/);
+  assert.equal(state.commWrites, 0);
+  assert.equal(state.sourceWrites, 0);
+  request.payload.action = "MARK_DELIVERED";
+  await outcome.resolve(request);
+  assert.equal(state.commWrites, 1);
+  assert.equal(state.sourceWrites, 1);
+  assert.equal(state.transport, 0);
+});
 
 for (const action of ["AUTHORIZE_RESEND", "MARK_DELIVERED", "CANCEL"])
   for (const fault of ["owner-ack", "gateway-ack", "source-write"])

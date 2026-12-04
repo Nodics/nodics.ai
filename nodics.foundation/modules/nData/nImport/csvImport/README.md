@@ -18,6 +18,8 @@ The module contributes:
 - `DefaultCsvFileDataProcessService`;
 - `DefaultTenantImportInterceptorService.convertActiveValueToBoolean`.
 
+Tenant imports accept booleans and case-insensitive `true` or `false` text for `active`. An unrecognized value rejects the chunk before any active flag changes.
+
 CSV input is expected to contain header names that match the import header and target schema mapping expected by the shared import lifecycle.
 
 ## Runtime Flow
@@ -26,7 +28,7 @@ CSV input is expected to contain header names that match the import header and t
 2. `validateRequest` confirms `request.files` and `request.outputPath`.
 3. `processDataChunk` delegates to `handleFiles`.
 4. Each file is streamed through `csvtojson` with layered parser options.
-5. Parsed rows are accumulated until `data.readBufferSize` is exceeded.
+5. Before the next record would exceed `data.readBufferSize`, the processor submits the current chunk and waits for acknowledgement. A single oversized record proceeds alone.
 6. Each chunk is assigned to `request.models`.
 7. Import diagnostics increment `recordsRead` when diagnostics are active.
 8. `request.outputPath.version` is set from file index and chunk version.
@@ -53,6 +55,8 @@ module.exports = {
 
 Projects may override parser options in later layers when CSV files need different trimming, empty-row, delimiter, quote, or parser behavior supported by the CSV parser.
 
+The CSV reader applies the routed tenant’s parser options and `data.importDataConvertEncoding` before decoding rows. The CSV adapter owns the UTF-8 input default. Finalized modules use UTF-8 so the standard JavaScript reader can reload every decoded character. The processor awaits the data handler for each bounded chunk. A parser or handler error closes the streams, stops the remaining files and propagates the failure.
+
 ## Extension Path
 
 Projects may customize CSV import by:
@@ -67,7 +71,7 @@ Do not put one supplier's CSV layout into the framework parser. Supplier-specifi
 
 ## Tests
 
-Current module coverage includes common and environment-local smoke tests. Changes to parsing or chunking should add focused tests for:
+The shared import suite runs the real parser against temporary files. Changes to parsing or chunking should add focused tests for:
 
 - missing files and missing output path;
 - parser option behavior;

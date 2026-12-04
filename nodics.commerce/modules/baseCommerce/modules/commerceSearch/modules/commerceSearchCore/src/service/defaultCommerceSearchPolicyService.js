@@ -32,8 +32,8 @@ module.exports = {
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    policy: function () {
-        const policy = CONFIG.get('commerceSearch')?.ranking;
+    policy: function (tenant) {
+        const policy = CONFIG.get('commerceSearch', tenant)?.ranking;
         if (!policy || typeof policy.enabled !== 'boolean' || typeof policy.searchIndexName !== 'string' || !policy.searchIndexName ||
             ['maximumRulesPerRequest', 'maximumActionsPerRule', 'maximumRuleScan', 'rulePageSize', 'maximumCandidateProducts'].some(key =>
                 !Number.isSafeInteger(policy[key]) || policy[key] < 1) ||
@@ -57,8 +57,8 @@ module.exports = {
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    priority: function (rule) {
-        const value = rule.priority === undefined ? this.policy().defaultRulePriority : rule.priority;
+    priority: function (rule, tenant) {
+        const value = rule.priority === undefined ? this.policy(tenant).defaultRulePriority : rule.priority;
         if (!Number.isSafeInteger(value)) throw new Error('Commerce Search priority is invalid');
         return value;
     },
@@ -72,8 +72,8 @@ module.exports = {
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    validate: function (rule) {
-        const policy = this.policy();
+    validate: function (rule, tenant) {
+        const policy = this.policy(tenant);
         if (!policy.supportedScopeTypes.includes(rule.scopeType) || !Array.isArray(rule.actions) ||
             rule.actions.length > policy.maximumActionsPerRule ||
             rule.scopeType === 'CATEGORY' && !rule.categoryCode || rule.scopeType === 'SEARCH_TERM' && !rule.searchTerm)

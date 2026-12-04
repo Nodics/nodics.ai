@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module router/service/DefaultRequestHandlerService
@@ -17,7 +16,7 @@ const _ = require('lodash');
  * It creates the internal request context, starts `requestHandlerPipeline`, and delegates
  * the final response to the configured response handler.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service to enrich request context, add
  * correlation metadata, or change response handler selection.
  *
@@ -56,7 +55,7 @@ module.exports = {
      * @param {Object} request Express request.
      * @param {Object} response Express response.
      * @param {Object} routerDef Effective Nodics router definition.
-     * @returns {void}
+     * @returns {Promise<*>|*} Configured response completion or an early binding failure.
      * @sideEffects Generates request id, copies HTTP request metadata, starts pipeline, and writes HTTP response through handler.
      * @throws Pipeline errors are handled by the configured response handler.
      */
@@ -81,11 +80,18 @@ module.exports = {
             response.setHeader('X-Request-Id', input.requestId);
             response.setHeader('X-Correlation-Id', input.parentRequestId || input.requestId);
         }
-        let responseHandler = CONFIG.get('responseHandler')[routerDef.responseHandler || 'jsonResponseHandler'];
-        SERVICE.DefaultPipelineService.start('requestHandlerPipeline', input, {}).then(success => {
-            SERVICE[responseHandler].handleSuccess(request, response, success, routerDef);
-        }).catch(error => {
-            SERVICE[responseHandler].handleError(request, response, error);
-        });
+        const handlers = CONFIG.get('responseHandler') || {};
+        const handler = SERVICE[handlers[routerDef.responseHandler || 'jsonResponseHandler']];
+        if (typeof handler?.handleSuccess !== 'function' || typeof handler?.handleError !== 'function') {
+            return SERVICE.DefaultRouterOperationService.sendRouterError(request, response, routerDef, { code: 'ERR_SYS_00000' });
+        }
+        // Only the secured pipeline supplies authData; the Express transport itself carries no proof.
+        const authenticated = () => input.secured === true && typeof input.authData?.tenant === 'string' &&
+            input.authData.tenant === input.tenant && Boolean(input.authData.entCode);
+        return SERVICE.DefaultPipelineService.start('requestHandlerPipeline', input, {})
+            .then(success => handler.handleSuccess(request, response, success, routerDef, authenticated()))
+            .catch(error => {
+                if (!response.headersSent) return handler.handleError(request, response, error, authenticated());
+            });
     }
 };

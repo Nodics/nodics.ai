@@ -15,6 +15,7 @@
  * @description Keeps absent aggregate Media evidence distinct from measured zero.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');

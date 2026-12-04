@@ -40,7 +40,7 @@ const fixtureRoot = path.join(
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const tempParent = fs.mkdtempSync(
   path.join(os.tmpdir(), "nodics-builder-safety-"),
@@ -65,32 +65,32 @@ function approvedPlan(solution, reference) {
 }
 
 try {
-  const electronics = loadSolution("solution-electronics.json");
-  const invalidRenderer = JSON.parse(JSON.stringify(electronics));
-  invalidRenderer.experience.rendererKeys = ["agora.telco.product-card"];
+  const apparel = loadSolution("solution-apparel.json");
+  const invalidRenderer = JSON.parse(JSON.stringify(apparel));
+  invalidRenderer.experience.rendererKeys = ["partner.unavailable.card"];
   assert.strictEqual(
     planningService.validateSolution(invalidRenderer, catalogue).valid,
     false,
     "Builder must reject renderer keys outside the selected domain composition",
   );
 
-  const invalidDataPack = JSON.parse(JSON.stringify(electronics));
-  invalidDataPack.data.packs.push("agora.telco");
+  const invalidDataPack = JSON.parse(JSON.stringify(apparel));
+  invalidDataPack.data.packs.push("nexus.web");
   assert.strictEqual(
     planningService.validateSolution(invalidDataPack, catalogue).valid,
     false,
     "Builder must reject data packs that are not required by the selected experience",
   );
 
-  const invalidDomain = JSON.parse(JSON.stringify(electronics));
-  invalidDomain.capabilities.domains = ["TELCO"];
+  const invalidDomain = JSON.parse(JSON.stringify(apparel));
+  invalidDomain.capabilities.domains = ["OTHER"];
   assert.strictEqual(
     planningService.validateSolution(invalidDomain, catalogue).valid,
     false,
     "Builder must reject active domains that are absent from the resolved backend graph",
   );
 
-  const pendingPlan = planningService.createPlan(electronics, catalogue, {
+  const pendingPlan = planningService.createPlan(apparel, catalogue, {
     createdAt: "2026-08-16T18:00:00.000Z",
     expiresAt: "2099-08-17T18:00:00.000Z",
   });
@@ -103,7 +103,7 @@ try {
     () =>
       generationService.generate(
         pendingPlan,
-        electronics,
+        apparel,
         catalogue,
         path.join(tempParent, "pending-plan-output"),
       ),
@@ -111,7 +111,7 @@ try {
     "Builder generation must reject a pending plan",
   );
 
-  const expiredPlan = planningService.createPlan(electronics, catalogue, {
+  const expiredPlan = planningService.createPlan(apparel, catalogue, {
     createdAt: "2026-08-16T18:00:00.000Z",
     expiresAt: "2026-08-16T18:01:00.000Z",
   });
@@ -126,12 +126,12 @@ try {
     "Builder must reject approval of expired plans",
   );
 
-  const approved = approvedPlan(electronics, "WP-C11-referenceElectronics");
+  const approved = approvedPlan(apparel, "WP-C11-referenceApparel");
   assert.throws(
     () =>
       generationService.generate(
         approved,
-        electronics,
+        apparel,
         catalogue,
         frameworkRoot,
       ),
@@ -142,7 +142,7 @@ try {
     () =>
       generationService.generate(
         approved,
-        electronics,
+        apparel,
         catalogue,
         path
           .join(tempParent, "relative-output")
@@ -152,14 +152,14 @@ try {
     "Builder generation must require an absolute output root",
   );
 
-  const outputRoot = path.join(tempParent, electronics.identity.projectCode);
-  generationService.generate(approved, electronics, catalogue, outputRoot, {
+  const outputRoot = path.join(tempParent, apparel.identity.projectCode);
+  generationService.generate(approved, apparel, catalogue, outputRoot, {
     now: "2026-08-16T18:10:00.000Z",
     protectedRoots: [frameworkRoot, expRoot, kickoffRoot],
   });
   assert.throws(
     () =>
-      generationService.generate(approved, electronics, catalogue, outputRoot),
+      generationService.generate(approved, apparel, catalogue, outputRoot),
     /output must be absent/,
     "Builder generation must not overwrite an existing generated root",
   );
@@ -167,14 +167,14 @@ try {
   const tamperedDataPath = path.join(
     outputRoot,
     "data",
-    "agora.electronics",
+    "agora.apparel",
     "products",
     "starter-products.json",
   );
   fs.unlinkSync(tamperedDataPath);
   const tampered = qualificationService.qualify(
     approved,
-    electronics,
+    apparel,
     catalogue,
     outputRoot,
     {

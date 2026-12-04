@@ -13,7 +13,7 @@
 
 /**
  * @module nodics.platform/config/postscripts
- * @description Provides platform post-start script registrations after platform services and API exposure are initialized.
+ * @description Reserves the extension point for nodics.platform post-start scripts. This file contributes no entries.
  * @layer config
  * @owner nodics.platform
  * @override Customer platform completion hooks should be contributed through customer module or server-level script configuration.

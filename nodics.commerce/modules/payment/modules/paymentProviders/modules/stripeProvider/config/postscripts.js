@@ -9,5 +9,11 @@
 
  */
 
-/** @module stripeProvider/config/postscripts @layer config @owner stripeProvider */
+/**
+ * @module stripeProvider/config/postscripts
+ * @description Reserves the extension point for stripeProvider post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner stripeProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

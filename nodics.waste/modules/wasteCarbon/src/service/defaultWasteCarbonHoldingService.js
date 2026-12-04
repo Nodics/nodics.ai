@@ -13,6 +13,8 @@
 const crypto = require('node:crypto');
 const DEFAULTS = require('../../config/properties').wasteCarbon;
 const exactAmount = require('../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount');
+const mockProviderName = DEFAULTS.mock.evidenceDefaults.providerService;
+const mockContexts = new WeakMap();
 
 /**
  * @module wasteCarbon/service/defaultWasteCarbonHoldingService
@@ -81,13 +83,24 @@ module.exports = {
      */
     settings: function (request) {
         const supplied = typeof CONFIG !== 'undefined' ? CONFIG.get('wasteCarbon', request.tenant) || {} : {};
-        for (const key of ['evidence', 'limits', 'validation', 'profile'])
+        for (const key of ['mock', 'evidence', 'limits', 'validation', 'profile'])
             if (supplied[key] !== undefined && (!supplied[key] || Object.getPrototypeOf(supplied[key]) !== Object.prototype))
                 this.fail('CONFIGURATION', 'Invalid carbon configuration object');
-        const result = { evidence: { ...DEFAULTS.evidence, ...supplied.evidence }, limits: { ...DEFAULTS.limits, ...supplied.limits },
+        if (supplied.mock?.enabled !== undefined && typeof supplied.mock.enabled !== 'boolean')
+            this.fail('CONFIGURATION', 'Invalid mock provider settings');
+        const result = { mock: supplied.mock ?? DEFAULTS.mock,
+            evidence: { ...DEFAULTS.evidence, ...supplied.evidence }, limits: { ...DEFAULTS.limits, ...supplied.limits },
             validation: Object.fromEntries(Object.entries(DEFAULTS.validation).map(([key, range]) =>
                 [key, supplied.validation?.[key] === undefined ? range : supplied.validation[key] && typeof supplied.validation[key] === 'object'
                     ? { ...range, ...supplied.validation[key] } : supplied.validation[key]])) };
+        const reference = result.evidence.qualificationRef;
+        if (supplied.mock?.enabled === true && reference && Object.keys(reference).length === 1 && Object.hasOwn(reference, 'code')) {
+            const overrides = supplied.mock.evidenceDefaults || {};
+            const defaults = { ...DEFAULTS.mock.evidenceDefaults, ...overrides,
+                qualificationRef: { ...DEFAULTS.mock.evidenceDefaults.qualificationRef, ...overrides.qualificationRef } };
+            result.evidence.providerService ??= defaults.providerService;
+            result.evidence.qualificationRef = { ...defaults.qualificationRef, code: reference.code };
+        }
         for (const [name, value] of Object.entries(result.limits))
             if (!this.bounded(value, result.validation[name === 'quantityScale' || name === 'quantityDigits' ? name : name === 'providerTimeoutMs' ? 'timeoutMs' : 'operationalLimit'], name === 'quantityScale'))
                 this.fail('CONFIGURATION', 'Invalid carbon limit');
@@ -96,6 +109,96 @@ module.exports = {
             !/^[A-Za-z][A-Za-z0-9]*Service$/.test(result.evidence.providerService)))
             this.fail('CONFIGURATION', 'Evidence provider must be a registered service name');
         return result;
+    },
+    /** Identifies the permanent mock adapter's owner-local evidence namespace. */
+    isMockEvidence: function (reference) {
+        const qualified = DEFAULTS.mock.evidenceDefaults.qualificationRef;
+        return reference?.module === qualified.module && reference?.schema === qualified.schema;
+    },
+    /** Reads a singleton approval for this request. An acknowledged empty scope may use the legacy value. */
+    evidenceApproval: async function (request, scope) {
+        const service = SERVICE.DefaultRuntimeReceiverApprovalService;
+        let proof;
+        try { proof = await service.open(request, 'wasteCarbon', scope); }
+        catch { this.fail('UNAVAILABLE', 'Carbon simulation approval is unavailable'); }
+        const { entries } = proof || {};
+        const entry = entries?.[0];
+        if (!Array.isArray(entries) || entries.length > 1 || (entries.length === 1 &&
+            (!entry || Object.keys(entry).sort().join(',') !== 'providerService,qualificationRef' ||
+                typeof entry.providerService !== 'string' || !/^[A-Za-z][A-Za-z0-9]*Service$/.test(entry.providerService) ||
+                !entry.qualificationRef || Object.keys(entry.qualificationRef).sort().join(',') !== 'code,module,schema' ||
+                Object.values(entry.qualificationRef).some(part => typeof part !== 'string' || !part.trim() || part.length > 180))))
+            this.fail('UNAVAILABLE', 'Carbon simulation approval is invalid');
+        return { service, proof, scope, entry };
+    },
+    /** Rechecks the exact receiver approvals immediately before consuming new evidence or writing a holding. */
+    assertEvidenceApprovals: async function (request, selection) {
+        const approvals = selection.approvals || [];
+        if (selection.mockEvidence && approvals.some(approval => approval.entry) && CONFIG.get('environment')?.class !== 'LOCAL')
+            this.fail('UNAVAILABLE', 'Carbon mock approval requires an isolated Local receiver');
+        for (const { service, proof, scope, entry } of approvals) {
+            if (service !== SERVICE.DefaultRuntimeReceiverApprovalService)
+                this.fail('UNAVAILABLE', 'Carbon simulation approval changed');
+            try {
+                await service.assertCurrent(proof, request, 'wasteCarbon', scope);
+            }
+            catch { this.fail('UNAVAILABLE', 'Carbon simulation approval changed'); }
+            if (!entry) {
+                const current = this.settings(request);
+                const enabled = scope === 'mockEvidenceProvider' ? current.mock.enabled : current.evidence.allowSynthetic;
+                const original = selection.compatibility;
+                if (!enabled || current.evidence.providerService !== original.providerService ||
+                    (current.evidence.qualificationRef !== original.qualificationRef &&
+                        !this.same(current.evidence.qualificationRef, original.qualificationRef)))
+                    this.fail('UNAVAILABLE', 'Carbon simulation compatibility override changed');
+            }
+        }
+    },
+    /** Selects the permanent adapter only after independent adapter and synthetic evidence admission. */
+    evidenceSettings: async function (request, source) {
+        const settings = this.settings(request), { evidence, mock } = settings;
+        if (evidence.providerService !== mockProviderName && (evidence.providerService || !this.isMockEvidence(source))) return settings;
+        const adapter = await this.evidenceApproval(request, 'mockEvidenceProvider');
+        const synthetic = await this.evidenceApproval(request, 'syntheticEvidence');
+        if ((!adapter.entry && mock?.enabled !== true) || (!synthetic.entry && !evidence.allowSynthetic))
+            this.fail('UNAVAILABLE', 'Carbon simulation is not approved');
+        const approvals = [adapter, synthetic];
+        if (approvals.some(({ entry }) => entry &&
+            (entry.providerService !== mockProviderName || !this.same(entry.qualificationRef, source))))
+            this.fail('UNAVAILABLE', 'Carbon simulation approval does not match the selected qualification');
+        const adopted = Boolean(adapter.entry || synthetic.entry);
+        if (adopted && CONFIG.get('environment')?.class !== 'LOCAL')
+            this.fail('UNAVAILABLE', 'Carbon mock approval requires an isolated Local receiver');
+        const discoverQualification = !adopted && evidence.qualificationRef === null && evidence.providerService === null;
+        const provider = SERVICE[mockProviderName];
+        if (discoverQualification && typeof provider?.activeQualification !== 'function')
+            this.fail('UNAVAILABLE', 'Carbon simulation provider is unavailable');
+        const qualificationRef = adopted ? (adapter.entry ?? synthetic.entry).qualificationRef :
+            discoverQualification ? await provider.activeQualification(request) : evidence.qualificationRef;
+        if (adopted && (!this.isMockEvidence(source) || !this.same(source, qualificationRef)))
+            this.fail('UNAVAILABLE', 'Carbon simulation evidence does not match the selected qualification');
+        return { ...settings, approvals, compatibility: evidence,
+            mockEvidence: { requireActive: adopted || discoverQualification, discoverQualification },
+            evidence: { providerService: mockProviderName, qualificationRef, allowSynthetic: true } };
+    },
+    /** Applies synthetic evidence admission independently for any registered, qualified custom adapter. */
+    syntheticEvidence: async function (request, selection, failure) {
+        if (selection.mockEvidence) return selection;
+        const approval = await this.evidenceApproval(request, 'syntheticEvidence');
+        const { entry } = approval;
+        const { providerService, qualificationRef, allowSynthetic } = selection.evidence;
+        if (entry ? entry.providerService !== providerService || !this.same(entry.qualificationRef, qualificationRef) : !allowSynthetic)
+            this.fail(failure, 'Synthetic evidence is not approved for the selected provider and qualification');
+        return { ...selection, approvals: [approval], compatibility: selection.evidence };
+    },
+    /** Admits only an invocation bound by the owner to this exact mock provider context. */
+    mockEvidenceContext: async function (context) {
+        const scope = mockContexts.get(context);
+        if (!scope || scope.request.tenant !== context.tenant || context.signal?.aborted ||
+            !this.same(context.qualificationRef, scope.selection.evidence.qualificationRef))
+            this.fail('UNAVAILABLE', 'Carbon mock invocation is not approved');
+        await this.assertEvidenceApprovals(scope.request, scope.selection);
+        return scope;
     },
     /** Projects the authenticated principal's canonical identity; service credentials never borrow a human login. */
     actor: function (request) {
@@ -196,22 +299,25 @@ module.exports = {
      * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
      * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
      */
-    evidence: async function (request, operation, input) {
-        const settings = this.settings(request), policy = settings.evidence;
+    evidence: async function (request, operation, input, selection) {
+        const settings = selection ?? await this.evidenceSettings(request, input.evidenceRef ?? input.issuanceRef);
+        const policy = settings.evidence;
         if (!policy.providerService || !policy.qualificationRef) this.fail('UNAVAILABLE', 'Carbon evidence provider is not qualified');
         this.reference(policy.qualificationRef);
         const provider = SERVICE[policy.providerService];
         if (typeof provider?.[operation] !== 'function') this.fail('UNAVAILABLE', 'Carbon evidence provider is unavailable');
         const abort = new AbortController();
+        const context = { tenant: request.tenant, qualificationRef: this.copy(policy.qualificationRef), signal: abort.signal };
+        if (settings.mockEvidence) mockContexts.set(context, { request, selection: settings });
         let timer;
         try {
             return await Promise.race([
-                provider[operation](this.copy(input), { tenant: request.tenant, qualificationRef: this.copy(policy.qualificationRef), signal: abort.signal }),
+                provider[operation](this.copy(input), context),
                 new Promise((resolve, reject) => { timer = setTimeout(() => { abort.abort(); const error = new Error('Carbon evidence timeout'); error.code = 'ERR_CARBON_UNAVAILABLE'; reject(error); }, settings.limits.providerTimeoutMs); })
             ]);
         } catch (error) {
             this.fail('UNAVAILABLE', 'Qualified carbon evidence could not be confirmed');
-        } finally { clearTimeout(timer); }
+        } finally { clearTimeout(timer); mockContexts.delete(context); }
     },
     /**
      * Resolves immutable original contribution ownership, independent of certificate state.
@@ -243,12 +349,14 @@ module.exports = {
      */
     synchronize: async function (request) {
         this.authorize(request, 'carbon.evidence.record');
-        const settings = this.settings(request);
-        const result = await this.evidence(request, 'readLot', { evidenceRef: this.reference(request.payload?.evidenceRef) });
+        const evidenceRef = this.reference(request.payload?.evidenceRef);
+        let settings = await this.evidenceSettings(request, evidenceRef);
+        const result = await this.evidence(request, 'readLot', { evidenceRef }, settings);
         if (!result || ![ENUMS.WasteCarbonLotState.PROSPECTIVE.value, ENUMS.WasteCarbonLotState.REALIZED.value].includes(result.state) || typeof result.synthetic !== 'boolean' ||
-            (result.synthetic && !settings.evidence.allowSynthetic) || typeof result.unitOfMeasure !== 'string' || !result.unitOfMeasure ||
+            (settings.mockEvidence && !result.synthetic) || typeof result.unitOfMeasure !== 'string' || !result.unitOfMeasure ||
             !Array.isArray(result.allocations) || result.allocations.length > settings.limits.allocationsPerLot)
             this.fail('EVIDENCE', 'Qualified lot evidence is invalid');
+        if (result.synthetic) settings = await this.syntheticEvidence(request, settings, 'EVIDENCE');
         for (const key of ['evidenceRef', 'issuanceRef', 'providerRef', 'programRef']) this.reference(result[key]);
         const issued = this.minor(result.issuedQuantity, result.scale, settings);
         const code = 'CARBON_' + this.hash([result.issuanceRef.module, result.issuanceRef.schema, result.issuanceRef.code]);
@@ -271,6 +379,7 @@ module.exports = {
         if (current) {
             if (current.unitOfMeasure !== result.unitOfMeasure || current.scale !== result.scale || current.synthetic !== result.synthetic ||
                 !this.same(current.programRef, result.programRef) || !this.same(current.providerRef, result.providerRef) ||
+                (current.synthetic && !this.same(current.qualificationRef, settings.evidence.qualificationRef)) ||
                 (current.state === ENUMS.WasteCarbonLotState.REALIZED.value && result.state !== ENUMS.WasteCarbonLotState.REALIZED.value) ||
                 issued < this.minor(current.issuedQuantity, current.scale, settings)) this.fail('CONFLICT', 'Lot terms cannot be rewritten');
             if (current.state === ENUMS.WasteCarbonLotState.REALIZED.value) for (const old of current.allocations) {
@@ -284,14 +393,18 @@ module.exports = {
             const fingerprint = this.hash([code, allocation]);
             const existingClaim = await this.store().one('wasteCarbonAllocationClaim', request, claimCode);
             if (existingClaim && existingClaim.fingerprint !== fingerprint) this.fail('CONFLICT', 'Allocation evidence already belongs to another lot or beneficiary');
-            if (!existingClaim) await this.store().create('wasteCarbonAllocationClaim', request,
-                { code: claimCode, lotCode: code, allocationRef: ref, fingerprint, revision: 0 });
+            if (!existingClaim) {
+                await this.assertEvidenceApprovals(request, settings);
+                await this.store().create('wasteCarbonAllocationClaim', request,
+                    { code: claimCode, lotCode: code, allocationRef: ref, fingerprint, revision: 0 });
+            }
         }
         const patch = { code, evidenceRef: result.evidenceRef, issuanceRef: result.issuanceRef, providerRef: result.providerRef,
             programRef: result.programRef, unitOfMeasure: result.unitOfMeasure, scale: result.scale, issuedQuantity: this.decimal(issued, result.scale),
             state: result.state, synthetic: result.synthetic, allocations, operations: current?.operations || [],
             prospectiveEvidence: current?.prospectiveEvidence || (result.state === ENUMS.WasteCarbonLotState.PROSPECTIVE.value ? this.copy(allocations) : []),
             qualificationRef: settings.evidence.qualificationRef, updatedAt: new Date().toISOString() };
+        await this.assertEvidenceApprovals(request, settings);
         if (current && this.hash({ ...patch, updatedAt: null }) === this.hash({ ...current, updatedAt: null })) return current;
         const saved = current ? await this.store().update('wasteCarbonLot', request, current, patch)
             : await this.store().create('wasteCarbonLot', request, { ...patch, revision: 0 });
@@ -391,15 +504,23 @@ module.exports = {
      * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
      * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
      */
-    eligible: async function (request, lot) {
+    eligible: async function (request, lot, selection) {
         if (lot.state !== ENUMS.WasteCarbonLotState.REALIZED.value) this.fail('INELIGIBLE', 'Prospective holdings cannot be reserved');
-        if (lot.synthetic && !this.settings(request).evidence.allowSynthetic) this.fail('INELIGIBLE', 'Synthetic holdings are not enabled');
-        const result = await this.evidence(request, 'eligibility', { lotCode: lot.code, issuanceRef: lot.issuanceRef });
+        const settings = selection ?? await this.eligibilitySettings(request, lot);
+        if (lot.synthetic && !this.same(lot.qualificationRef, settings.evidence.qualificationRef))
+            this.fail('INELIGIBLE', 'Current simulation qualification no longer matches the retained holding');
+        const result = await this.evidence(request, 'eligibility', { lotCode: lot.code, issuanceRef: lot.issuanceRef }, settings);
         if (result?.lotCode !== lot.code || !this.same(result.issuanceRef, lot.issuanceRef) ||
             (result.synthetic === true && lot.synthetic !== true) || result.status !== ENUMS.WasteCarbonEligibility.ELIGIBLE.value)
             this.fail('INELIGIBLE', 'Current issuance eligibility is unavailable or withdrawn');
         this.reference(result.evidenceRef);
+        await this.assertEvidenceApprovals(request, settings);
         return result.evidenceRef;
+    },
+    /** Pins the current evidence admission used by a new reserve or transfer and its write. */
+    eligibilitySettings: async function (request, lot) {
+        const settings = await this.evidenceSettings(request, lot.issuanceRef);
+        return lot.synthetic ? this.syntheticEvidence(request, settings, 'INELIGIBLE') : settings;
     },
     /**
      * Runs one atomic persisted lot transition; conflicts and uncertain writes retain the original key.
@@ -451,8 +572,12 @@ module.exports = {
         }
         if (action === ENUMS.WasteCarbonOperation.RESERVE.value && existing) return this.project(lot, existing);
         if (action !== ENUMS.WasteCarbonOperation.RESERVE.value && !existing) this.fail('NOT_FOUND', 'Reservation does not exist');
-        let recipient, eligibilityRef;
-        if (action === ENUMS.WasteCarbonOperation.RESERVE.value || action === ENUMS.WasteCarbonOperation.TRANSFER.value) eligibilityRef = await this.eligible(request, lot);
+        let recipient, eligibilityRef, selection;
+        if (action === ENUMS.WasteCarbonOperation.RESERVE.value || action === ENUMS.WasteCarbonOperation.TRANSFER.value) {
+            if (lot.state !== ENUMS.WasteCarbonLotState.REALIZED.value) this.fail('INELIGIBLE', 'Prospective holdings cannot be reserved');
+            selection = await this.eligibilitySettings(request, lot);
+            eligibilityRef = await this.eligible(request, lot, selection);
+        }
         if (action === ENUMS.WasteCarbonOperation.RESERVE.value) {
             if (lot.operations.length >= settings.limits.operationsPerLot) this.fail('CAPACITY', 'Lot operation capacity requires governed partitioning');
             if (this.minor(this.balance(lot, owner, settings).available, lot.scale, settings) < quantity)
@@ -473,6 +598,7 @@ module.exports = {
             sourceActor: this.actor(request),
             recordedAt: new Date().toISOString() };
         const operations = existing ? lot.operations.map(item => item.operationKey === body.operationKey ? next : item) : [...lot.operations, next];
+        if (selection) await this.assertEvidenceApprovals(request, selection);
         const saved = await this.store().update('wasteCarbonLot', request, lot, { operations });
         const persisted = saved?.operations.find(item => item.operationKey === body.operationKey);
         if (!persisted || persisted.status !== next.status || persisted.fingerprint !== next.fingerprint ||

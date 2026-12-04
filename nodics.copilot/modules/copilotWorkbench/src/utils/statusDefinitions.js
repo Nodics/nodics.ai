@@ -12,8 +12,8 @@
 /**
  * @module copilotWorkbench/src/utils/statusDefinitions
  * @description Status and error definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer config
+ * @owner copilotWorkbench
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

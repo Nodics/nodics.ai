@@ -11,12 +11,15 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+
+const { applicationCode } = require("../utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 const projectionContract = require("../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteAssetMarketplaceProjectionService");
 /** @module eWaste/service/defaultEWasteDigitalListingService
  * @description Qualifies an already published quantity-one ownership Product against its real Waste seller and approved current policies, then attaches only the Waste relationship after genuine DigitalCore binding admission.
  * @layer service @owner eWaste
  * @sideEffects Preview is read-only. Complete persists Waste relationship/CAS only; no binding CRUD, Product activation, permission grants, funds, ownership events or physical custody changes.
+ * @override A later active module can extend DefaultEWasteDigitalListingService through the service loader using the same artifact name.
  */
 module.exports = {
   /** Canonical source fingerprint; transport dates and object order use the existing owner checksum contract. */
@@ -46,7 +49,7 @@ module.exports = {
   /** Reads domain prerequisites without requiring a sale to have already qualified; route/project authority is still mandatory. */
   preview: async function (input) {
     const sale = SERVICE.DefaultEWasteDigitalSaleService, waste = SERVICE.DefaultWasteAssetTransferOperationService;
-    const r = sale.authority(input, "waste.asset.marketplace.project"), p = r.payload;
+    const r = await sale.authority(input, "waste.asset.marketplace.project"), p = r.payload;
     const fields = ["assetCode", "productCode", "variantCode", "sku", "storeCode", "transferPolicyCode", "rewardSettlementPolicyCode", "carbonSettlementPolicyCode", "idempotencyKey"];
     if (Object.keys(p).some(key => ![...fields, "locales", "expectedAssetRevision", "bindingCode", "reviewedPlanDigest"].includes(key)) ||
         fields.some(key => typeof p[key] !== "string" || !/^[A-Za-z0-9_.:@|\-]{1,180}$/.test(p[key])) ||
@@ -57,8 +60,8 @@ module.exports = {
     const asset = await waste.digitalRead(r, "wasteAsset", p.assetCode);
     const retained = asset?.assetStatus === "LISTING_REQUESTED" || asset?.metadata?.listingIntent?.contractVersion === 2;
     const handoff = SERVICE.DefaultEWasteListingHandoffService;
-    const intent = retained && handoff?.settings().enabled === true ? handoff.intent(asset) : null;
-    if (retained && (!intent || intent.tenant !== r.tenant || intent.applicationCode !== CONFIG.get("eWaste").applicationCode ||
+    const intent = retained && await handoff?.marketplaceStore(r) === p.storeCode ? handoff.intent(asset) : null;
+    if (retained && (!intent || intent.tenant !== r.tenant || intent.applicationCode !== applicationCode(CONFIG.get("eWaste", r.tenant)) ||
       intent.listingKey !== p.idempotencyKey || intent.storeContext.code !== p.storeCode || intent.storeContext.enterpriseCode !== r.enterpriseCode ||
       !isDeepStrictEqual([...intent.authoringContext.locales].sort(), [...p.locales].sort()) ||
       ["transferPolicyCode", "rewardSettlementPolicyCode", "carbonSettlementPolicyCode"].some(k => intent.policy[k] !== p[k])))
@@ -109,7 +112,11 @@ module.exports = {
       throw new Error("Online Product changed during listing preview");
     let intentEvidence;
     if (intent) {
-      const check = () => sale.recheckAuthority(r);
+      const check = async () => {
+        await sale.recheckAuthority(r);
+        if (await handoff.marketplaceStore(r) !== p.storeCode)
+          throw new Error("Original retained listing Store changed");
+      };
       const placement = await handoff.storeContext(r, p.storeCode, check);
       if (!isDeepStrictEqual(placement, { storeContext: intent.storeContext, authoringContext: intent.authoringContext }) ||
         store.revision !== intent.storeContext.revision)
@@ -126,7 +133,7 @@ module.exports = {
         !isDeepStrictEqual(await handoff.policyPins(r, intent.policy, check), intent.policyPins))
         throw new Error("Original listing publication or policy changed during inspection");
       const fresh = await waste.digitalRead(r, "wasteAsset", asset.code);
-      sale.recheckAuthority(r);
+      await check();
       if (!isDeepStrictEqual(fresh, asset)) throw new Error("Retained listing asset changed during owner inspection");
       intentEvidence = { contractVersion: 2, listingKey: intent.listingKey, requestRevision: intent.requestRevision,
         intentDigest: this.digest(intent), productReference: source.productReference, productVersionId: source.product.versionId,
@@ -151,6 +158,7 @@ module.exports = {
       if (!isDeepStrictEqual(asset.marketplaceProjectionRef, reference) || asset.revision !== p.expectedAssetRevision + 1 || !isDeepStrictEqual(comparable, command))
         throw new Error("Existing listing is not this original onboarding command");
     } else if (asset.revision !== p.expectedAssetRevision) throw new Error("Original listing asset revision changed");
+    await sale.recheckAuthority(r);
     return { r, command, providerReference, retainedProducts, planDigest: this.digest(command) };
   },
   /** Returns domain-owned inputs for DigitalCore admission, never a fabricated installed binding or qualification assertion. */
@@ -159,9 +167,9 @@ module.exports = {
     const sale = SERVICE.DefaultEWasteDigitalSaleService, persistence = [];
     // Inspect the fixed ownership resources before checkout without creating an event or invoking CAS.
     for (const schema of ["wasteAsset", "wasteAssetMarketplaceProjection", "wasteAssetOwnershipEvent"]) {
-      sale.recheckAuthority(result.r);
+      await sale.recheckAuthority(result.r);
       const field = await SERVICE.DefaultWasteAssetTransferOperationService.digitalPersistence(result.r, schema);
-      sale.recheckAuthority(result.r);
+      await sale.recheckAuthority(result.r);
       persistence.push({ schema, compareAndSetAvailable: true, uniqueCodeIdentity: true,
         revisionOwner: field === "revision" ? "MANAGED" : "DOMAIN" });
     }
@@ -173,11 +181,11 @@ module.exports = {
   },
   /** Re-reads a genuine existing DigitalCore binding before allowing the Waste owner to attach the relationship. */
   complete: async function (input) {
-    const p = input.payload || {};
+    const p = structuredClone(input.payload || {});
     if (typeof p.bindingCode !== "string" || !/^[A-Za-z0-9_.:@|\-]{1,180}$/.test(p.bindingCode) || !/^[a-f0-9]{64}$/.test(p.reviewedPlanDigest || ""))
       throw new Error("Genuine admitted binding and reviewed listing plan required");
     const result = await this.preview(input), { r, command } = result;
-    if (result.planDigest !== p.reviewedPlanDigest) throw new Error("Digital listing plan changed");
+    if (!isDeepStrictEqual(r.payload, p) || !isDeepStrictEqual(input.payload, p) || result.planDigest !== p.reviewedPlanDigest) throw new Error("Digital listing plan changed");
     const observed = await SERVICE.DefaultEWasteDigitalSaleService.commerceEvidence(r, "BINDING", { bindingCode: p.bindingCode,
       productCode: p.productCode, sku: p.sku, storeCode: p.storeCode, locale: [...p.locales].sort()[0] });
     const rows = observed.binding ? [observed.binding] : [];
@@ -189,6 +197,7 @@ module.exports = {
         !isDeepStrictEqual(binding.providerReference, result.providerReference) || !isDeepStrictEqual(binding.evidence?.retainedProducts, result.retainedProducts) ||
         command.listingIntent && binding.evidence?.domainPlanDigest !== result.planDigest)
       throw new Error("Genuine exact DigitalCore listing binding required");
+    if (!isDeepStrictEqual(input.payload, p)) throw new Error("Digital listing plan changed");
     const finalCommand = { ...command, bindingCode: binding.code };
     const revalidate = command.listingIntent ? async () => {
       const fresh = await this.preview(input);
@@ -199,6 +208,8 @@ module.exports = {
       if (!isDeepStrictEqual(evidence.binding, binding)) throw new Error("Original admitted listing binding changed");
       return finalCommand;
     } : undefined;
-    return SERVICE.DefaultWasteDigitalListingOperationService.complete(r, finalCommand, revalidate);
+    const completed = await SERVICE.DefaultWasteDigitalListingOperationService.complete(r, finalCommand, revalidate);
+    await SERVICE.DefaultEWasteDigitalSaleService.recheckAuthority(r);
+    return completed;
   },
 };

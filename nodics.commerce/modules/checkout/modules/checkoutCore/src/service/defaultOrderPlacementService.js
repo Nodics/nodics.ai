@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module checkoutCore/src/service/defaultOrderPlacementService @description Coordinates idempotent placement checkpoints and compensations through domain ports. @layer service @owner checkoutCore */
+/**
+ * @module checkoutCore/src/service/defaultOrderPlacementService
+ * @description Coordinates idempotent placement checkpoints and compensations through domain ports.
+ * @layer service
+ * @owner checkoutCore
+ * @override A later active module can extend DefaultOrderPlacementService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Requests post-commit owner notifications without changing financial placement or entering compensation. @param {Object} request Owner context. @param {Object} ports Owner ports. @param {Object} result Committed checkpoint. @returns {Promise<Object>} Original placement result. */
   notifyCommitted: async function (request, ports, result) {
@@ -29,6 +35,7 @@ module.exports = {
       throw new Error("Tenant, idempotency key, and ports are required");
     const existing = await ports.findPlacement(request);
     if (existing) return this.notifyCommitted(request, ports, existing);
+    const placementOrigin = await ports.preparePlacementOrigin?.(request);
     const checkpoint = {
       tenant: request.tenant,
       enterpriseCode: request.enterpriseCode,
@@ -37,6 +44,7 @@ module.exports = {
       actorRef: request.actorRef,
       participantEnterpriseCode: request.participantEnterpriseCode,
       merchantScope: request.merchantScope,
+      placementOrigin,
       auctionFunds: request.auctionFunds,
       authData: request.authData,
       idempotencyKey: request.idempotencyKey,
@@ -44,17 +52,35 @@ module.exports = {
       completed: [],
       results: {},
     };
+    // The normal receiver always supplies its Cart owner. Selected auctions retain their phase journal.
+    const guarded = !request.auctionFunds && Object.hasOwn(ports, "cartWrites");
+    const cart = guarded ? ports.cartWrites : undefined;
+    if (guarded) {
+      checkpoint.cartWriteClaim = await cart.acquireCheckoutClaim(request, request.payload.orderCode);
+      if (!checkpoint.cartWriteClaim || checkpoint.cartWriteClaim.closed) {
+        throw new CLASSES.NodicsError("ERR_CART_WRITE_CONFLICT");
+      }
+    }
+    let claimStage = "PREPARED";
     try {
       const validation = ports.validateCart
         ? await ports.validateCart(request)
         : { status: "SKIPPED" };
       checkpoint.results.validation = validation;
-      checkpoint.completed.push("VALIDATED");
-      if (validation.status === "BLOCKED")
+      if (ports.validateCart && (!["VALID", "BLOCKED"].includes(validation?.status) || validation.success === false || validation.error))
         throw new Error("Cart validation failed");
+      checkpoint.completed.push("VALIDATED");
+      if (validation.status === "BLOCKED") throw new Error("Cart validation failed");
       const calculation = await ports.calculateCart(request);
       checkpoint.results.calculation = calculation;
       checkpoint.completed.push("CALCULATED");
+      if (guarded && (calculation.cartCode !== checkpoint.cartWriteClaim.cartCode ||
+          calculation.cartRevision !== checkpoint.cartWriteClaim.cartRevision)) {
+        throw new CLASSES.NodicsError("ERR_CART_WRITE_CONFLICT");
+      }
+      if (ports.preparePhysicalDelivery) {
+        checkpoint.deliverySelection = await ports.preparePhysicalDelivery(request, calculation);
+      }
       if (request.ownerRef?.schema === "enterprise") {
         if (typeof ports.enforceParticipantSpend !== "function")
           throw new Error("Enterprise spending admission is unavailable");
@@ -63,6 +89,12 @@ module.exports = {
           throw new Error("Enterprise spending admission was not confirmed");
         checkpoint.results.spending = spending;
         checkpoint.completed.push("SPENDING_ADMITTED");
+      }
+      if (guarded) {
+        // A lost dispatch acknowledgement cannot grant a second attempt authority to acquire stock or charge.
+        claimStage = "STARTING";
+        await cart.startCheckoutEffects(request, checkpoint.cartWriteClaim);
+        claimStage = "EXECUTING";
       }
       const reservation = await ports.reserveInventory(request, calculation);
       checkpoint.results.reservation = reservation;
@@ -73,24 +105,36 @@ module.exports = {
       checkpoint.results.digitalReservation = digitalReservation;
       checkpoint.completed.push("DIGITAL_RESERVED");
       const paymentRequired = ports.requiresPayment ? await ports.requiresPayment(request, calculation, digitalReservation) : true;
+      if (typeof paymentRequired !== "boolean") throw new Error("Payment requirement was not confirmed");
       checkpoint.results.paymentAttempted = paymentRequired;
       const authorization = paymentRequired ? await ports.authorizePayment(request, calculation, digitalReservation, checkpoint) : undefined;
+      if (paymentRequired && authorization?.status !== "AUTHORIZED")
+        throw new Error("Payment authorization was not confirmed");
       checkpoint.results.authorization = authorization;
       if (authorization) checkpoint.completed.push("AUTHORIZED");
+      const requiresCapture = authorization
+        ? (ports.requiresProviderCapture ? await ports.requiresProviderCapture(authorization) : Boolean(ports.capturePayment))
+        : false;
+      if (typeof requiresCapture !== "boolean") throw new Error("Payment capture requirement was not confirmed");
       const order = await ports.createOrder(
         request,
         calculation,
         reservation,
         authorization,
         digitalReservation,
+        checkpoint.deliverySelection,
       );
       checkpoint.results.order = order;
       checkpoint.completed.push("ORDERED");
       let capture;
-      if (authorization && ports.capturePayment) {
+      if (requiresCapture) {
+        checkpoint.results.paymentCaptureUnconfirmed = true;
         capture = await ports.capturePayment(request, order, authorization);
+        if (capture?.status !== "CAPTURED")
+          throw new Error("Payment capture was not confirmed");
         checkpoint.results.capture = capture;
-        if (capture) checkpoint.completed.push("PAYMENT_CAPTURED");
+        checkpoint.results.paymentCaptureUnconfirmed = false;
+        checkpoint.completed.push("PAYMENT_CAPTURED");
       }
       const promotionCommit = ports.commitPromotions
         ? await ports.commitPromotions(request, calculation, order)
@@ -124,6 +168,11 @@ module.exports = {
       });
       return this.notifyCommitted(request, ports, completed);
     } catch (error) {
+      if (guarded && claimStage === "PREPARED") {
+        await cart.releaseCheckoutClaim(request, checkpoint.cartWriteClaim);
+        throw error;
+      }
+      if (guarded && (claimStage === "STARTING" || checkpoint.cartFinalizationStarted)) throw error;
       if (Array.isArray(error.inventoryReservations)) {
         checkpoint.results.reservation = error.inventoryReservations;
         checkpoint.results.inventoryReservationRecoveryRequired = error.inventoryReservationRecoveryRequired === true;
@@ -135,7 +184,10 @@ module.exports = {
         checkpoint.results.digitalReservationUncertainKey =
           error.digitalReservationUncertainKey;
       }
-      await ports.compensate(checkpoint, error, request);
+      const compensated = await ports.compensate(checkpoint, error, request);
+      if (guarded && compensated?.status === "COMPENSATED") {
+        await SERVICE.DefaultCheckoutOperationService.releaseCompensatedCart(request);
+      }
       throw error;
     }
   },

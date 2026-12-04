@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nEms/emsClient/nodics
  * @description Registers the nEms module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nEms
+ * @owner emsClient
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {
@@ -33,18 +33,11 @@ module.exports = {
      * defined it that with Promise way
      * @param {*} options 
      */
-    postInit: function (options) {
-        return new Promise((resolve, reject) => {
-            SERVICE.DefaultEmsClientConfigurationService.configureEMSClients().then(success => {
-                SERVICE.DefaultEmsClientConfigurationService.configurePublishers().then(success => {
-                    SERVICE.DefaultEmsClientConfigurationService.registerConsumers();
-                    resolve(true);
-                }).catch(error => {
-                    reject(error);
-                });
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    postInit: async function () {
+        const owner = SERVICE.DefaultEmsClientConfigurationService;
+        await owner.configureEMSClients();
+        await owner.configurePublishers();
+        await owner.registerConsumers();
+        return true;
     }
 };

@@ -9,5 +9,11 @@
 
  */
 
-/** @module cashOnDeliveryPayment/config/prescripts @layer config @owner cashOnDeliveryPayment */
+/**
+ * @module cashOnDeliveryPayment/config/prescripts
+ * @description Reserves the extension point for cashOnDeliveryPayment pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner cashOnDeliveryPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

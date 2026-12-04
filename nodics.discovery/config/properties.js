@@ -9,5 +9,11 @@
 
  */
 
-/** @module nodics.discovery/config/properties @description Reserves layered Discovery group configuration. @layer config @owner nodics.discovery */
+/**
+ * @module nodics.discovery/config/properties
+ * @description Reserves layered Discovery group configuration.
+ * @layer config
+ * @owner nodics.discovery
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

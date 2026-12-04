@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/data/workspace/header @description Explicit CMS-owned import targets for Commercial Agreement presentation only. @layer data @owner commercialAgreement */
+/**
+ * @module commercialAgreement/data/core-v001/headers/workspace/commercialAgreementWorkspaceHeader
+ * @description Explicit CMS-owned import targets for Commercial Agreement presentation only.
+ * @owner commercialAgreement
+ * @layer data
+ * @override Extend the Commercial agreement workspace presentation dataset through its owner’s Core release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
     "cms": {
         "commercialAgreementCmsTypeData": {

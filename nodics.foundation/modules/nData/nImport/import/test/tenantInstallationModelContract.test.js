@@ -17,6 +17,7 @@
  * @description Exercises real model preparation and release receipt lookup for a new tenant with isolated provider doubles; no database connections or persisted writes.
  * @owner import
  * @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,7 +38,7 @@ test('new tenant receives installation/history models before release lookup, wit
         DefaultDataInstallationService: { get: async request => {
             assert.equal(request.tenant, tenant);
             assert.equal(module.models[tenant].master.DataInstallationModel.tenant, tenant);
-            return { code: 'SUC_DBS_00000', result: [] };
+            return { code: 'SUC_FIND_00000', result: [] };
         } }
     };
     const owner = { ...builder, registerModelMiddleWare() {} };

@@ -16,7 +16,7 @@ is a provider/API foundation, not a deployed log lake or Studio investigation UI
 
 1. Sign in to Axis in the intended enterprise. The runtime must expose the
    Copilot API and publish its current BackOffice capability contribution.
-2. Open **AI & Copilot > Knowledge Studio**. The navigation and inventory API
+2. Open **AI & Copilot > Knowledge bases > Knowledge sources** for the existing source inventory. Use **Knowledge bases** to create and approve a business knowledge base. The navigation and inventory API
    require `copilot.knowledge.internal.read`. Each source is independently
    checked against its classification, permissions, role/group restrictions,
    tenant, enterprise, project, customer and channel scopes.
@@ -39,7 +39,7 @@ is a provider/API foundation, not a deployed log lake or Studio investigation UI
    remains mandatory. Prepared chunks are not written to Discovery.
 8. Refresh the inventory when needed. This fetches metadata only; it is not a
    source refresh, activation, model call or business mutation.
-9. After a successful preview, select **Refresh index** and confirm once. The
+9. After a successful preview, select **Refresh source index** and confirm once. The
    command binds the current source-policy fingerprint. Stale policy requires
    a fresh inventory and preview.
 10. An unconfirmed response blocks another attempt in that view. Investigate the
@@ -71,9 +71,7 @@ The existing operator readiness view remains an operational aggregate; it is not
 a permission-scoped employee inventory.
 
 For reviewed recurring execution, use the separate
-[Process-backed refresh setup](process-backed-refresh.md). Its authoritative
-execution history stays with Workflow/Cronjob; this Studio page does not yet
-render durable job progress. nSearch partial-failure envelopes and ambiguous save
+[Process-backed refresh setup](process-backed-refresh.md). Process owns the recorded attempts. Authorized readers can load the [execution history](refresh-execution-history.md) for the selected source and Process definition. When durable writer progress is available, Studio separately displays acknowledged chunk writes. An execution attempt or a chunk count does not establish that the index was published. nSearch partial-failure envelopes and ambiguous save
 acknowledgements are failures, not PROJECTED evidence.
 
 ## API Reference

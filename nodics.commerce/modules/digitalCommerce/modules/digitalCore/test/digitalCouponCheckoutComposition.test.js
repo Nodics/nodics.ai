@@ -15,7 +15,15 @@ const acquisition = require("../src/service/defaultDigitalCommerceCouponAcquisit
 const checkout = require("../src/service/defaultDigitalCommerceCheckoutService");
 const digital = require("../src/service/defaultDigitalCommerceEntitlementService");
 const notifications = require("../src/service/defaultDigitalCommerceNotificationService");
-/** @module digitalCore/test/digitalCouponCheckoutComposition @description Composes actual Digital checkout/acquisition/entitlement and Promotion allocation/private persistence with isolated generated records and domain transport. No installed provider or database is exercised. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalCouponCheckoutComposition
+ * @description Composes actual Digital checkout/acquisition/entitlement and Promotion allocation/private
+ *   persistence with isolated generated records and domain transport. No installed provider or database is
+ *   exercised.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const { setup, realWaste } = require("./helpers/couponCheckoutFixture");
 
 for (const requirements of ["REWARDS", "CERTIFICATES", "BOTH"]) {

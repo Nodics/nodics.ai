@@ -11,6 +11,7 @@
 
 'use strict';
 
+const ownerDefaults = require('../config/properties').wcmsExperience;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,7 +20,13 @@ const projection = require('../src/service/defaultWcmsExperienceProjectionServic
 const enums = require('../src/utils/enums');
 const statusDefinitions = require('../src/utils/statusDefinitions');
 
-/** @module wcmsExperience/test/wcmsExperienceGovernanceContract @description Freezes lifecycle, authority, security, performance, and delivery guardrails. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/wcmsExperienceGovernanceContract
+ * @description Freezes lifecycle, authority, security, performance, and delivery guardrails.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 
 const moduleRoot = path.resolve(__dirname, '..');
 const governancePath = path.join(moduleRoot, 'llm/contracts/experience-governance-contract.md');
@@ -65,7 +72,8 @@ const requiredGovernancePhrases = [
     global.CONFIG = {
         get: key => key === 'wcmsExperience' ? {
             enabled: true,
-            resolver: {
+            stagedPreview: ownerDefaults.stagedPreview,
+            resolver: { ...ownerDefaults.resolver,
                 fallbackTargetType: 'DEFAULT',
                 fallbackTargetCode: '*',
                 defaultLocale: 'en-US',
@@ -73,7 +81,7 @@ const requiredGovernancePhrases = [
                 defaultDevice: 'desktop',
                 maxComponents: 3
             },
-            projection: {
+            projection: { ...ownerDefaults.projection,
                 provider: 'DISCOVERY',
                 ownerType: 'WCMS_EXPERIENCE',
                 indexConfigurationCode: 'cmsExperiencePlacement',
@@ -82,26 +90,38 @@ const requiredGovernancePhrases = [
         } : undefined
     };
 
+    const draft = {
+        code: 'draft-online-blocked',
+        site: 'agoraApparelSite',
+        pageType: 'PRODUCT_LISTING',
+        slot: 'hero',
+        targetType: 'DEFAULT',
+        targetCode: '*',
+        component: 'draftHero',
+        rendererKey: 'agora.heroBanner',
+        publicationStatus: 'STAGED',
+        deliveryStatus: 'ACTIVE'
+    };
     let capturedSearch;
+    let onlineReads = 0;
+    let privateReads = 0;
     global.SERVICE = {
         DefaultWcmsExperienceProjectionService: projection,
+        DefaultWcmsExperienceOnlinePublicationService: { read: async context => {
+            assert.equal(context.tenant, 'default');
+            ++onlineReads;
+            return [draft];
+        } },
+        DefaultWcmsExperiencePreviewPreparationService: { readPrepared: async (request, context) => {
+            assert.equal(request.tenant, 'default');
+            assert.equal(context.previewMode, true);
+            ++privateReads;
+            return [draft];
+        } },
         DefaultDiscoveryRuntimeService: {
             search: async request => {
                 capturedSearch = request;
-                return [{
-                    payload: {
-                        code: 'draft-online-blocked',
-                        site: 'agoraApparelSite',
-                        pageType: 'PRODUCT_LISTING',
-                        slot: 'hero',
-                        targetType: 'DEFAULT',
-                        targetCode: '*',
-                        component: 'draftHero',
-                        rendererKey: 'agora.heroBanner',
-                        publicationStatus: 'STAGED',
-                        deliveryStatus: 'ACTIVE'
-                    }
-                }];
+                return [{ payload: draft }];
             }
         },
         DefaultCmsComponentService: {
@@ -118,6 +138,10 @@ const requiredGovernancePhrases = [
     } });
 
     assert.equal(publicResult.diagnostics.placementCount, 0);
+    assert.equal(onlineReads, 1);
+    assert.equal(capturedSearch, undefined);
+    await projection.findDiscoveryPlacements(resolver.normalizeContext({ tenant: 'default', experience:
+        { site: 'agoraApparelSite', pageType: 'PRODUCT_LISTING', targetType: 'DEFAULT', targetCode: '*' } }));
     assert.equal(capturedSearch.query.site, 'agoraApparelSite');
     assert.equal(capturedSearch.query.pageType, 'PRODUCT_LISTING');
     assert.deepEqual(capturedSearch.query.targetType, ['DEFAULT', 'DEFAULT']);
@@ -134,6 +158,7 @@ const requiredGovernancePhrases = [
         previewMode: true
     } });
 
+    assert.equal(privateReads, 1);
     assert.equal(previewResult.diagnostics.placementCount, 1);
     assert.equal(previewResult.slots.hero[0].rendererKey, 'agora.heroBanner');
     assert.equal(Object.hasOwn(previewResult.slots.hero[0], 'targetType'), false);

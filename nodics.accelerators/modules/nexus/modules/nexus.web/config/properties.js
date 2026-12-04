@@ -14,7 +14,7 @@
 /**
  * @module nexus.web/config/properties
  * @description Declares reusable Nexus authoring, media and reference publication defaults.
- * @layer configuration
+ * @layer config
  * @owner nexus.web
  * @override A deployment may replace the local provider coordinates without changing CMS content records.
  */
@@ -28,7 +28,7 @@ module.exports = {
         publication: { baselines: {
           "nexus": {
             "releaseCode": "nexus.web:nexusCorporateSite",
-            "releaseVersion": "0.0.5",
+            "releaseVersion": require("../data/manifest.json").sections.nexusCorporateSite.version,
             "dataType": "sample",
             "rootType": "site",
             "rootCode": "nexusCorporateSite",
@@ -68,16 +68,13 @@ module.exports = {
     media: {
         folders: {
             nexusContentAssets: {
-                code: 'nexusContentAssets',
                 name: 'Nexus Content Assets',
                 description: 'Public corporate assets referenced by Nexus CMS components.',
                 storagePrefix: 'media/content/nexus',
                 access: 'PUBLIC',
                 allowedExtensions: ['avif', 'webp', 'png', 'jpg', 'jpeg', 'svg'],
                 allowedMimeTypes: ['image/avif', 'image/webp', 'image/png', 'image/jpeg', 'image/svg+xml'],
-                maximumFileSizeBytes: 10485760,
-                retentionDays: 0,
-                status: 'ACTIVE'
+                maximumFileSizeBytes: 10485760
             }
         }
     }

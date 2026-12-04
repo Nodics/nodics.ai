@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module customerReview/test/customerReviewPhase6Contract.test
+ * @description Exercises digital review governance, authenticity and moderation evidence.
+ * @layer test
+ * @owner customerReview
+ * @override Extend the customerReview test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const schemas = require('../src/schemas/schemas').customerReview;
 const configuration = require('../config/properties').customerReview;
@@ -23,6 +31,22 @@ assert.strictEqual(review.overallRating, 1);
 assert.throws(() => governance.validate(Object.assign({}, review, { targetType: 'UNKNOWN' }), configuration), error => error.code === 'ERR_REVIEW_00002');
 assert.throws(() => governance.validateAuthenticity({ provenance: {}, policyVersion: '1', incentiveType: 'DISCOUNT', sentimentConditioned: true }), error => error.code === 'ERR_REVIEW_00004');
 assert.throws(() => governance.assertModerationGrounds({ action: 'REJECT', reasonCode: 'NEGATIVE_SENTIMENT', policyViolation: false }), error => error.code === 'ERR_REVIEW_00005');
+const strictReview = { ...configuration, review: { ...configuration.review, allowTextOnly: false, allowRatingOnly: false } };
+const ratingOnly = { targetType: 'PRODUCT', overallRating: 1 };
+const textOnly = { targetType: 'PRODUCT', body: '  genuine experience  ' };
+for (const content of [ratingOnly, textOnly]) {
+    assert.throws(() => governance.validateSubmission(content, strictReview), error => error.code === 'ERR_REVIEW_00002');
+    governance.validateSubmission(content, configuration);
+}
+assert.strictEqual(governance.validateSubmission({ ...ratingOnly, ...textOnly }, strictReview).body, 'genuine experience');
+assert.strictEqual(governance.validateSubmission(textOnly, { review: { ...strictReview.review, allowTextOnly: true } }).body, 'genuine experience');
+assert.throws(() => governance.validateSubmission(ratingOnly, { review: { ...configuration.review, allowRatingOnly: 'false' } }), error => error.code === 'ERR_REVIEW_00002');
+const historical = migration.mapReview({ code: 'legacy1', targetType: 'PRODUCT', targetCode: 'p1', rating: 1 }, { tenant: 't1', dryRun: true, targetCode: 'new1', configuration: strictReview });
+assert.strictEqual(historical.review.overallRating, 1);
+global.CONFIG = { get: () => ({ response: { requireApproval: false } }) };
+assert.strictEqual(lifecycle.response({ status: 'APPROVED' }, [], {}).status, 'APPROVED');
+assert.strictEqual(lifecycle.response({ status: 'APPROVED' }, [], { requireApproval: true }).status, 'PENDING_APPROVAL');
+delete global.CONFIG;
 const version = lifecycle.version(review, [], 'INITIAL_SUBMISSION', new Date('2026-08-10T00:00:00Z')); assert.strictEqual(version.version, 1); assert(version.contentHash);
 const submitted = lifecycle.moderate(review, { action: 'SUBMIT', expectedRevision: 0, actorId: 'c1', reviewVersion: 1 }, configuration); assert.strictEqual(submitted.review.status, 'PENDING_MODERATION');
 const approved = lifecycle.moderate(submitted.review, { action: 'APPROVE', expectedRevision: 1, actorId: 'm1', reviewVersion: 1 }, configuration); assert.strictEqual(approved.review.status, 'APPROVED');
@@ -47,3 +71,14 @@ const invalidManifest = migration.plan([{ code: 'legacy2', customerCode: 'c2', t
 assert.strictEqual(invalidManifest.invalidCount, 1);
 assert.throws(() => migration.nImportRequest(invalidManifest, { approved: true, actorId: 'migration-admin', reason: 'Approved cutover' }), error => error.code === 'ERR_REVIEW_00010');
 console.log('customerReview schema contract validated');
+
+const solicitation = require('../src/service/defaultCustomerReviewSolicitationService');
+const eligible = { status: 'OFFERED', reminderCount: 0, expiresAt: '2026-01-02T00:00:00Z' };
+const oneAM = new Date('2026-01-01T01:00:00Z');
+assert.equal(solicitation.reminder(eligible, { maximumReminders: 0 }, oneAM).reason, 'LIMIT_REACHED');
+assert.equal(solicitation.reminder(eligible, { quietPeriodStartHour: 0, quietPeriodEndHour: 2 }, oneAM).reason, 'QUIET_PERIOD');
+const noon = new Date('2026-01-01T12:00:00Z');
+assert.equal(solicitation.reminder(eligible, { quietPeriodStartHour: 0, quietPeriodEndHour: 2, reminderDelayHours: 0 }, noon).next.nextReminderAt.getTime(), noon.getTime());
+assert.throws(() => solicitation.reminder(eligible, { quietPeriodStartHour: 24 }, noon), /quietPeriodStartHour/);
+assert.throws(() => solicitation.reminder(eligible, { maximumReminders: null }, noon), /maximumReminders/);
+assert.equal(solicitation.eligible({ fulfilledAt: noon }, { delayAfterFulfillmentHours: 0 }, noon).eligible, true);

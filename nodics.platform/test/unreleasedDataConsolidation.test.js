@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @description Checks consolidated owner inventories, file integrity and independently selected identity imports without runtime mutation. @owner nodics.platform @layer test */
+/**
+ * @module nodics.platform/test/unreleasedDataConsolidation.test
+ * @description Checks consolidated owner inventories, file integrity and independently selected identity
+ *   imports without runtime mutation.
+ * @layer test
+ * @owner nodics.platform
+ * @override Extend the nodics.platform test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

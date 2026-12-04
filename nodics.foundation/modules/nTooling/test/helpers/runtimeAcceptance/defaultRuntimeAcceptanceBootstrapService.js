@@ -11,103 +11,45 @@
 
 /**
  * @module nTooling/test/helpers/runtimeAcceptance/DefaultRuntimeAcceptanceBootstrapService
- * @description Provisions disposable operator-owned principals and exact deployment grants for runtime acceptance only.
+ * @description Adopts one exact disposable deployment approval for the selected worker without restoring a revoked decision.
  * @layer test
  * @owner nTooling
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const path = require("node:path");
 module.exports = {
-  /** Creates only fixture records through the real generated Profile services and stamp hooks. */
+  /** Selects an exact worker from the installation topology and leaves an already reviewed decision intact on restart. */
   reconcile: async function () {
     const root = process.env.NODICS_RUNTIME_ACCEPTANCE_ROOT;
     if (!root) throw new Error("An isolated acceptance root is required");
-    const authData =
-      SERVICE.DefaultIdentityGovernanceService.getSystemAuthData();
-    const model = {
-      code: "runtime_acceptance_test",
-      principalType: "service",
-      principalCode: "apiAdmin",
-      scopeType: "RUNTIME_DEPLOYMENT",
-      scopeCode: "runtime_acceptance_test",
-      inheritanceMode: "DIRECT",
-      tenantCode: "default",
-      enterpriseCode: "default",
-      status: "ACTIVE",
-      effect: "ALLOW",
-      runtimeScope: {
-        projectCode: NODICS.getEnvironmentName(),
-        environmentCode: NODICS.getSelectedEnvironmentName(),
-        serverCode: NODICS.getServerName(),
-        instanceCode: "profile-1",
-        modules: NODICS.getActiveModules(),
-        permissions: NODICS.getActiveModules().includes("backoffice")
-          ? [
-              "auth.internal.token.read",
-              "import.release.validate",
-              "import.core.run",
-            ]
-          : ["auth.internal.token.read"],
-      },
-    };
-    const save = async (service, record) => {
-      const result = await service.save({
-        tenant: "default",
-        authData,
-        query: { code: record.code },
-        model: record,
-      });
-      if (!result || !/^SUC_/.test(result.code || ""))
-        throw new Error("Disposable initializer save failed");
-    };
-    await save(SERVICE.DefaultPrincipalScopeAssignmentService, model);
-    const workers = require("node:fs").existsSync(
-      path.join(root, "cluster-proofs.json"),
-    )
-      ? require(path.join(root, "cluster-proofs.json"))
-      : [require(path.join(root, "worker-proof.json"))];
-    for (const worker of workers) {
-      const declared = require(path.join(root, "worker-modules.json"));
-      const permissions = [
-        "auth.internal.token.read",
-        "profile.enterprise.search",
-      ];
-      const employee = {
-        code: worker.principalCode,
-        loginId: worker.principalCode,
-        active: true,
-        name: { firstName: "Runtime", lastName: "Worker" },
-        password: {
-          loginId: worker.principalCode,
-          password: worker.password,
-          active: true,
-        },
-        apiKey: worker.apiKey,
-        apiKeyScopes: permissions,
-        apiKeyStatus: "active",
-        principalType: "service",
-        identityMigrationVersion: 5,
-        userGroups: ["serviceAccountUserGroup"],
-      };
-      await save(SERVICE.DefaultEmployeeService, employee);
-      await save(SERVICE.DefaultPrincipalScopeAssignmentService, {
-        ...model,
-        code: worker.grantCode || "worker_runtime_grant",
-        principalCode: employee.code,
+    const fixture = require(path.join(root, "selection.json"));
+    const selection = require(fixture.clusterSelections?.[0] || path.join(root, "worker-selection.json"));
+    const instanceCode = selection.instanceCode || "worker-1";
+    const matches = SERVICE.DefaultDeploymentModuleOwnershipService.runtimePlacements().filter(
+      (row) => row.serverCode === selection.serverName && row.instanceCode === instanceCode,
+    );
+    if (matches.length !== 1 || !matches[0].modules.includes("profile"))
+      throw new Error("Exactly one fixture deployment owning the selected proof is required");
+    const { projectCode, environmentCode, serverCode } = matches[0];
+    const code = SERVICE.DefaultServiceTokenService.runtimeDeploymentGrantCode(environmentCode, serverCode);
+    const owner = SERVICE.DefaultPrincipalScopeAssignmentService;
+    const authData = SERVICE.DefaultIdentityGovernanceService.getSystemAuthData();
+    const known = await SERVICE.DefaultPrincipalSecurityStampGovernanceService.inventory(owner, "default", { code });
+    if (known.length > 1) throw new Error("Disposable deployment approval is ambiguous");
+    if (known.length) return true;
+    const result = await owner.save({
+      tenant: "default", authData, options: { insertOnly: true },
+      model: {
+        code, scopeCode: code, scopeType: "RUNTIME_DEPLOYMENT",
+        principalType: "service", principalCode: "apiAdmin", tenantCode: "default",
+        enterpriseCode: "default", inheritanceMode: "DIRECT", effect: "ALLOW", status: "ACTIVE", active: true,
         runtimeScope: {
-          ...model.runtimeScope,
-          serverCode: worker.serverCode,
-          instanceCode: worker.instanceCode,
-          modules: [
-            ...new Set([
-              ...declared,
-              ...(worker.nodeName ? [worker.nodeName] : []),
-              ...(worker.remoteModules || ["profile"]),
-            ]),
-          ],
-          permissions,
+          projectCode, environmentCode, serverCode, instanceCode,
+          modules: ["profile"], permissions: ["profile.enterprise.search"],
         },
-      });
-    }
+      },
+    });
+    if (!/^SUC_/.test(result?.code || "")) throw new Error("Disposable deployment approval was not saved");
     return true;
   },
 };

@@ -13,6 +13,30 @@ and creates a submission with evidence and analysis already present. Replays are
 bound to owner, command key and photo checksum. Replacement is revisioned and
 preserves prior manual-review holds and the original submission origin.
 
+The Waste Submission photo provider requires its own explicit application consent
+or an intentional `metadataSuggestion.enabled` setting on a generic deployment,
+plus its separately selected adapter and profile. The application owner passes
+its consent reader through the existing service invocation. Only acknowledged
+absence permits compatibility with a legacy enablement value. An explicit
+deployment or persisted denial still prevents image egress. The provider
+rechecks the exact decision before invocation and before returning evidence.
+The selected adapter must
+be enabled and support image input and strict response schemas. The selected
+profile enables structured output and leaves web search off. The photo service
+reuses standard provider validation, credentials and transport for just that
+adapter and profile. It admits this customer image operation independently of
+the employee Copilot API, general provider execution setting and employee
+budgets. It keeps original suggestion provider and model provenance.
+
+`metadataSuggestion.maximumRequestBytes` sets the default 8,000,000-byte
+serialized photo request envelope, including base64, prompt and schema. The
+journey's raw upload limit and original Media storage remain independently
+owned. Photo and environmental assessment profiles qualify independently.
+Unavailable photo configuration or a disabled selected adapter can use the
+domain's existing manual review path, which requires a configured active
+fallback item. No other adapter runs automatically. Invalid evidence,
+inconclusive recognition and unsupported items retain their separate outcomes.
+
 `discardEmptyDraft` removes only an empty owner-authorized DRAFT at the expected
 revision, after checking both reference fields and owning evidence/suggestion
 records. Generated removal rechecks state, owner, revision and emptiness. Saved
@@ -136,3 +160,22 @@ Draft edits/photo replacement invalidate the saved estimate; confirmation replay
 remains idempotent. A valid partial assessment may retain supported input metrics
 and explicit reasons for unavailable outcomes; this policy does not manufacture
 carbon factors or certify credits. Provider failures cannot be treated as success.
+
+## Receiver contribution defaults
+
+wasteSubmission owns the complete reusable section lists at `data.dataReleases.contributionDefaults.wasteSubmission.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.

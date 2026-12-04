@@ -9,7 +9,9 @@
 
  */
 
-/** @module import/test/contentPackIsolation @description Proves optional documentation cannot import adjacent business files or escape its selected release. @layer test @owner import */
+/** @module import/test/contentPackIsolation @description Proves optional documentation cannot import adjacent business files or escape its selected release. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -61,6 +63,22 @@ test('staging copies only declared files including binary media, even for legacy
         assert.equal(fs.existsSync(path.join(staged.inputPath, 'headers/customerUsersHeader.js')), false);
         assert.equal(fs.existsSync(path.join(staged.inputPath, 'records/customerUsersData.js')), false);
         assert.equal(fs.existsSync(path.join(f.root, 'data', folder, 'headers/partnerHeader.js')), true);
+    }
+});
+
+test('server-owned staging accepts nested deployment paths and preserves existing run content', t => {
+    const f = fixture(t);
+    const release = f.service.inspectRelease(f.context);
+    f.context.configuration.stagingDirectory = 'partner/import-staging';
+    const first = f.service.prepareStaging(f.context, release, 'owned-run');
+    const header = path.join(first.inputPath, 'headers/partnerHeader.js');
+    const before = fs.readFileSync(header);
+    assert.deepEqual(before, f.files['headers/partnerHeader.js']);
+    assert.throws(() => f.service.prepareStaging(f.context, release, 'owned-run'), /staging directory or run identity/);
+    assert.deepEqual(fs.readFileSync(header), before);
+    for (const malformed of [null, '', ' ', f.root]) {
+        f.context.configuration.stagingDirectory = malformed;
+        assert.throws(() => f.service.prepareStaging(f.context, release, 'other-run'), /staging directory or run identity/);
     }
 });
 

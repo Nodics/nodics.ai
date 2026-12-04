@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const ownerDefaults = require('../../../config/properties').cronjob;
 
 /**
  * @module cronjob/service/cronjob/DefaultCronJobService
@@ -18,6 +19,8 @@ const _ = require('lodash');
  * @owner cronjob
  * @override Project modules may override this service to customize job eligibility, tenant traversal, or lifecycle orchestration.
  */
+const { isAcknowledgedGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
 
     acceptingWork: true,
@@ -27,9 +30,11 @@ module.exports = {
         if (SERVICE.DefaultRuntimeLifecycleService) {
             SERVICE.DefaultRuntimeLifecycleService.registerContributor('cronjobWorkload', {
                 order: 200,
+                ready: () => { this.startOnStartup(); },
                 drain: () => this.drainWorkload(),
                 shutdown: () => this.drainWorkload()
             });
+            this.awaitingLifecycleReady = true;
         }
         if (SERVICE.DefaultHealthService) {
             SERVICE.DefaultHealthService.registerReadinessContributor('cronjobScheduler', {
@@ -63,6 +68,8 @@ module.exports = {
     /** Stops accepting cron work and stops every process-owned schedule. */
     drainWorkload: function () {
         this.acceptingWork = false;
+        clearTimeout(this.startupRetry);
+        this.startupRetry = undefined;
         return this.getCronJobRuntimeService().stopAllJobs();
     },
 
@@ -85,38 +92,6 @@ module.exports = {
         return this.getCronJobRuntimeService();
     },
 
-    // getTenantActiveJobs: function (tenants, jobCodes) {
-    //     return new Promise((resolve, reject) => {
-    //         if (!jobCodes) jobCodes = {};
-    //         if (tenants && tenants.length > 0) {
-    //             let tenant = tenants.shift();
-    //             if (!jobCodes[tenant]) jobCodes[tenant] = [];
-    //             SERVICE.DefaultCronJobService.get({
-    //                 tenant: tenant,
-    //                 options: { noLimit: true },
-    //                 query: _.merge({
-    //                     runOnNode: CONFIG.get('nodeId')
-    //                 }, SERVICE.DefaultCronJobConfigurationService.getDefaultQuery())
-    //             }).then(result => {
-    //                 if (result.result && result.result.length >= 0) {
-    //                     result.result.forEach(job => {
-    //                         if (!jobCodes[tenant].includes(job.code)) jobCodes[tenant].push(job.code);
-    //                     });
-    //                 }
-    //                 this.getTenantActiveJobs(tenants, jobCodes).then(jobCodes => {
-    //                     resolve(jobCodes);
-    //                 }).catch(error => {
-    //                     reject(error);
-    //                 });
-    //             }).catch(error => {
-    //                 reject(error);
-    //             });
-    //         } else {
-    //             resolve(jobCodes);
-    //         }
-    //     });
-    // },
-
     /**
      * Loads jobs for each tenant recursively and annotates jobs with their tenant.
      *
@@ -125,33 +100,40 @@ module.exports = {
      * @param {Object[]} jobs Accumulator for loaded jobs.
      * @returns {Promise<Object[]>} Jobs found across tenants.
      */
-    getTenantsJobs: function (options, tenants = NODICS.getActiveTenants(), jobs = []) {
-        return new Promise((resolve, reject) => {
-            if (tenants && tenants.length > 0) {
-                let tenant = tenants.shift();
-                SERVICE.DefaultCronJobService.get({
-                    tenant: tenant,
-                    options: options.options || {},
-                    query: options.query || {}
-                }).then(result => {
-                    if (result.result && result.result.length > 0) {
-                        result.result.forEach(job => {
-                            job.tenant = job.tenant || tenant;
-                            jobs.push(job);
-                        });
+    getTenantsJobs: async function (options, tenants = NODICS.getActiveTenants(), jobs = []) {
+        const { noLimit, ...searchOptions } = options.searchOptions || {};
+        const pageSize = noLimit ? Number(searchOptions.pageSize || CONFIG.get('defaultPageSize')) : undefined;
+        if (noLimit && (!Number.isSafeInteger(pageSize) || pageSize < 1)) {
+            throw new CLASSES.NodicsError('ERR_JOB_00003', 'Invalid scheduler query page size');
+        }
+        for (const tenant of tenants) {
+            const query = options.query || {};
+            let after;
+            while (true) {
+                const selection = after === undefined ? query : { $and: [query, { code: { $gt: after } }] };
+                const response = await SERVICE.DefaultCronJobService.get({ tenant, options: options.options || {}, query: selection,
+                    searchOptions: noLimit ? { ...searchOptions, pageSize, pageNumber: 1, sort: { code: 1 } } : searchOptions });
+                const totals = [response?.count, response?.total, response?.totalCount].filter(value => value !== undefined);
+                if (response?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(response) || !Array.isArray(response.result) ||
+                    (noLimit && response.result.length > pageSize) ||
+                    totals.some(total => !Number.isSafeInteger(total) || total < response.result.length || total !== totals[0] ||
+                        (noLimit && response.result.length !== Math.min(total, pageSize)))) {
+                    throw new CLASSES.NodicsError('ERR_JOB_00003', 'Scheduler job read was not acknowledged');
+                }
+                for (const job of response.result) {
+                    if (typeof job?.code !== 'string' || !job.code || (job.tenant !== undefined && job.tenant !== tenant) ||
+                        Object.entries(query).some(([key, value]) => !key.startsWith('$') && !key.includes('.') &&
+                            (value === null || typeof value !== 'object') && job[key] !== value) ||
+                        (noLimit && after !== undefined && job.code <= after)) {
+                        throw new CLASSES.NodicsError('ERR_JOB_00003', 'Scheduler job tenant or page identity differs');
                     }
-                    this.getTenantsJobs(options, tenants, jobs).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            } else {
-                resolve(jobs);
+                    jobs.push({ ...job, tenant });
+                    after = job.code;
+                }
+                if (!noLimit || response.result.length < pageSize) break;
             }
-        });
+        }
+        return jobs;
     },
 
     /**
@@ -172,6 +154,8 @@ module.exports = {
                 },
                 query: SERVICE.DefaultCronJobConfigurationService.getDefaultQuery()
             }, activeTenants.slice()).then(jobs => {
+                const rejection = this.assertAcceptingWork();
+                if (rejection) return rejection;
                 this.getCronJobRuntimeService().createJobs({
                     tenants: activeTenants,
                     definitions: jobs
@@ -359,33 +343,41 @@ module.exports = {
      * Starts all eligible jobs once the server has reached the started state.
      *
      * @param {Object} [_self] Optional service instance for retry callbacks.
-     * @returns {void}
-     * @sideEffects Polls server state, creates eligible jobs, and starts all jobs when enabled.
+     * @returns {Promise<void>|undefined} Ongoing creation and activation when already started.
+     * @sideEffects Uses lifecycle ready in Native and the owner retry delay for hosts without that hook.
      */
-    startOnStartup: function (_self) {
-        _self = _self || this;
-        if (CONFIG.get('cronjob').runOnStartup) {
-            _self.LOG.debug('Starting all active jobs on server start-up: ' + NODICS.getServerState());
-            if (NODICS.getServerState() === 'started') {
-                _self.createAllJobs().then(response => {
-                    _self.getCronJobRuntimeService().startAllJobs().then(success => {
-                        _self.LOG.debug('triggered cronjob start process : ' + response);
-                    }).catch(error => {
-                        _self.LOG.error('Something went wrong while starting CronJobs : ', error);
-                    });
-                }).catch(error => {
-                    if (error.code && error.code === 'ERR_JOB_00001') {
-                        _self.LOG.info('No jobs found to activate');
-                    } else {
-                        _self.LOG.error('Something went wrong while creating CronJobs : ', error);
-                    }
-                });
-            } else {
-                _self.LOG.info('Server is not started yet, hence waiting');
-                setTimeout(() => {
-                    _self.startOnStartup(_self);
-                }, CONFIG.get('cronjob').processRetrySleepTime);
+    startOnStartup: function (owner = this) {
+        const options = CONFIG.get('cronjob');
+        if (!owner.acceptingWork || options?.runOnStartup !== true) return;
+        const state = NODICS.getServerState();
+        if (state !== 'started') {
+            if (!owner.awaitingLifecycleReady && !owner.startupRetry && ['starting', 'degraded'].includes(state)) {
+                const value = options.processRetrySleepTime === undefined ? ownerDefaults.processRetrySleepTime : options.processRetrySleepTime;
+                const delay = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+                if (!Number.isSafeInteger(delay) || delay < 1 || delay > 2147483647)
+                    throw new RangeError('Invalid cronjob.processRetrySleepTime');
+                owner.startupRetry = setTimeout(() => {
+                    owner.startupRetry = undefined;
+                    owner.startOnStartup();
+                }, delay);
+                owner.startupRetry?.unref?.();
             }
+            return;
         }
+        clearTimeout(owner.startupRetry);
+        owner.startupRetry = undefined;
+        if (!owner.startupActivation) {
+            owner.startupActivation = Promise.resolve().then(async () => {
+                if (!owner.acceptingWork || NODICS.getServerState() !== 'started') return;
+                await owner.createAllJobs();
+                if (!owner.acceptingWork || NODICS.getServerState() !== 'started' || CONFIG.get('cronjob')?.runOnStartup !== true) return;
+                await owner.getCronJobRuntimeService().startAllJobs();
+            }).catch(error => {
+                if (!owner.acceptingWork) return;
+                if (error.code === 'ERR_JOB_00001') owner.LOG.info('No jobs found to activate');
+                else owner.LOG.error('Cron startup activation failed', { code: error.code });
+            }).finally(() => { owner.startupActivation = undefined; });
+        }
+        return owner.startupActivation;
     }
 };

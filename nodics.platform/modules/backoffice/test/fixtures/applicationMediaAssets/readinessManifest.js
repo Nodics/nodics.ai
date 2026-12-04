@@ -15,6 +15,7 @@
  * @description Independent 37-asset fixture for bounded setup readiness transport; no business records or live imports.
  * @layer test
  * @owner backoffice
+ * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
  */
 module.exports = Object.freeze(
   Array.from({ length: 37 }, (_, index) => ({

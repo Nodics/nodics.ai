@@ -9,7 +9,13 @@
 
  */
 
-/** @module commerceSearchCore/statusDefinitions @description Static index confirmation diagnostics for authorized publishers. @layer utility @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/statusDefinitions
+ * @description Static index confirmation diagnostics for authorized publishers.
+ * @layer config
+ * @owner commerceSearchCore
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
     ERR_COMMERCE_SEARCH_INDEX_WRITE: { code: '503', message: 'Search publication unconfirmed at INDEX_WRITE.' },
     ERR_COMMERCE_SEARCH_INDEX_ACK: { code: '503', message: 'Search publication unconfirmed at INDEX_ACK.' },

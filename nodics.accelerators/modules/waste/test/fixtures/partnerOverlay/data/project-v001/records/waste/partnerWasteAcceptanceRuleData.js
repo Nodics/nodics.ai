@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module waste/test/fixtures/partnerOverlay/data/project-v001/records/waste/partnerWasteAcceptanceRuleData
+ * @description Supplies the partner acceptance rule used to verify an independent project contribution to Waste admission.
+ * @owner waste
+ * @layer test
+ * @override Use the owner fixture and its original scope when changing this scenario.
+ */
 /** @module partnerWasteOverlay/data/project-v001/records/partnerWasteAcceptanceRuleData @description Fixture project acceptance rule extension for Waste. @layer test-fixture @owner waste */
 module.exports = {
     record0: {

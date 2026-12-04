@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module loyaltyWallet/data/workspace/header @description Explicit CMS import targets; no activation. @layer data @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/data/core-v001/headers/workspace/loyaltyParticipationWorkspaceHeader
+ * @description Explicit CMS import targets; no activation.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override Extend the Loyalty participation workspace presentation dataset through its owner’s Core release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
   "cms": {
     "loyaltyParticipationCmsTypeData": {

@@ -11,7 +11,7 @@
 
 /**
  * @module axis/config/prescripts
- * @description Provides Axis backend-data pre-start script registrations before Axis metadata is available to BackOffice.
+ * @description Reserves the extension point for axis pre-start scripts. This file contributes no entries.
  * @layer config
  * @owner axis
  * @override Customer Axis-related startup steps should be added through project modules or server configuration.

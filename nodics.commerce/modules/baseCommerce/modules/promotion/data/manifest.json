@@ -8,13 +8,13 @@
       "description": "Promotion-owned coupon workspace presentation source; not an executable import.",
       "sourceRoot": "backoffice",
       "files": {
-        "backoffice/promotionCouponOfferPresentationData.js": "3a848f3193cd294e0b58004162810097af79993207d1162d03b6d72bd92626a2"
+        "backoffice/promotionCouponOfferPresentationData.js": "b078c0e9de55ea997ee1cb541151c84955a74607e214bf6244c178ac461f24f6"
       }
     },
     "acquisitionRefreshSchedule": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Inactive acquisition report refresh schedule",
       "description": "Explicit inactive Cron definition; channel and deployment selections require operator review.",
       "owningDomain": "promotion",
@@ -31,8 +31,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/jobs/promotionAcquisitionRefreshJobData.js": "9c60fa20a71edcd8bb532a8221f2b5bb345f4935a41098825c5747a0c3732ba6",
-        "init-v001/headers/jobs/promotionAcquisitionRefreshJobHeader.js": "52821dc3b990d695cfc82d0bad44c9302455c31c05fca395f689b7cc3c9a88d7"
+        "init-v001/records/jobs/promotionAcquisitionRefreshJobData.js": "a9e4818062fa83c168dfb076def07595358ee2f6a0455a547c64c86f8a3bbed2",
+        "init-v001/headers/jobs/promotionAcquisitionRefreshJobHeader.js": "3c8af55c1478c99d92a0497735da6305180a2556c11b896b4e6c64a81233dbbf"
       }
     },
     "permissionCatalogue": {
@@ -88,93 +88,6 @@
           "sectionCode": "accessGroups",
           "version": "0.0.4",
           "checksum": "642958f362319e7b5457ac5270630f19c6b30800e1e3df1e584ed7c7677ed245"
-        }
-      ]
-    },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "promotion",
-      "version": "0.0.4",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 1,
-      "components": 1,
-      "routes": 1,
-      "releaseChecksum": "5b659c79fa89d33ee167b7a8dd04b4e2502798b842cc06d2d4a9b4ecd55d2e26",
-      "generatedHashes": {
-        "docs-v001/records/documentation/promotionDocumentationRelease003NodeData.js": "cbecdaff8f193a36f1d99c88528853568319ed872782a042844941f75666aab9",
-        "docs-v001/records/documentation/promotionDocumentationRelease003PageMetadataData.js": "14db24bb2f4a9ef858b1eeb1446760bb97bbe670b2f129701b4f70bd1ed1bcad",
-        "docs-v001/records/documentation/promotionDocumentationRelease003SearchMetadataData.js": "82a759141f257988a2085892bf62eed22291e70dab39cf7f037ad4c66178a2f0",
-        "docs-v001/records/documentation/promotionDocumentationRelease003ComponentData.js": "187b83a9c80719bac075dff4910b7b0be2233a9cb7a1e650df9f92de6efa04ef",
-        "docs-v001/records/documentation/promotionDocumentationRelease003PageData.js": "aecc25e90613da55fd644c230556b109d9204a2a145a921cfd616ce2d69c989c",
-        "docs-v001/records/documentation/promotionDocumentationRelease003RouteData.js": "867ccb2000c80b835b76a3f6bd3b6a48cd79c3f43390f3278b84310b48ca6f5c",
-        "docs-v001/records/documentation/promotionDocumentationRelease003PublicationStateData.js": "da7d0db1a8ea78956e9b4a5881e8b703329d63f701721a5d71cad9dabf35b410",
-        "docs-v001/headers/100_promotionDocumentationRelease003ContentPackHeader.js": "c795ae53745e1d77f410a36cdbd9f688fdbf8693668cc419bceb4d65138e1666"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ],
-      "referenceCatalogues": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
-        {
-          "manifestPack": "cart",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
-        {
-          "manifestPack": "digitalCore",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/manifest.json",
-            "manifestSection": "documentation"
-          }
-        },
-        {
-          "manifestPack": "fulfillmentCore",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
-            "manifestSection": "documentation"
-          }
         }
       ]
     },
@@ -344,6 +257,93 @@
           "sectionCode": "businessAccessGroups",
           "version": "0.0.2",
           "checksum": "070c871c1a5ede568ab3665b258b7104cdc3b0f42acb0644b7ef0355aa4c1d64"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "promotion",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "902cffba1f8875dd05f037917878b2733d207eae52f4bed50741851a6cf4f0dc",
+      "generatedHashes": {
+        "docs-v001/records/documentation/promotionDocumentationRelease003NodeData.js": "e905f55cd4b0de54ee2c5fed838d8aa79f40c400af653f6688f80e60e1df150b",
+        "docs-v001/records/documentation/promotionDocumentationRelease006PageMetadataData.js": "b29409d9cacc4d136c706a38f83f3668f9cd504b465064afce5d701065a0a4d1",
+        "docs-v001/records/documentation/promotionDocumentationRelease006SearchMetadataData.js": "d6d5865b403905da8fab44f0998ab01c306e21176a400e8d2b4d8c01051fa771",
+        "docs-v001/records/documentation/promotionDocumentationRelease006ComponentData.js": "e117f1fb3eba06abbda534f5e783ce26368c18c6a69899987f40a0356c6b2a43",
+        "docs-v001/records/documentation/promotionDocumentationRelease003PageData.js": "af69e1af7c8cbb56c2a6990adfc6b0c64a404466c7b2c97b7f43ad683ed67f54",
+        "docs-v001/records/documentation/promotionDocumentationRelease003RouteData.js": "dc4fb25adf5d88ace781e45e1a6c5040b08987de7b0abd2dd45fff201d9e47bd",
+        "docs-v001/records/documentation/promotionDocumentationRelease006PublicationStateData.js": "aece9e944e78ad1d0a677942acc7e22867dc71e3914a123d1e74186cbb426e1b",
+        "docs-v001/headers/100_promotionDocumentationRelease006ContentPackHeader.js": "4832528f1c13ba99d853252dde4901b8312f1d90f134dbae38228babbe16f360"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ],
+      "referenceCatalogues": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "cart",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "digitalCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "fulfillmentCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
         }
       ]
     }

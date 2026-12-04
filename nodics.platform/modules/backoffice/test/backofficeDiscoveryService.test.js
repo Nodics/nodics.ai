@@ -11,13 +11,15 @@
 
 /**
  * @module backoffice/test/backofficeDiscoveryService
- * @description Validates bounded OpenAPI normalization, authority filtering, hashing, change classification, and safe snapshot preservation.
+ * @description Validates bounded OpenAPI normalization, authority filtering, hashing, change classification,
+ *   and safe snapshot preservation.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 
-let policy = { enabled: true, maxPaths: 10, maxOperations: 10, allowedHosts: ['cms.example'], refreshIntervalMs: 60000 };
+let policy = { ...require('../config/properties').backofficeRegistry.discovery, enabled: true, maxPaths: 10, maxOperations: 10, allowedHosts: ['cms.example'], refreshIntervalMs: 60000 };
 global.CONFIG = { get: key => key === 'backofficeRegistry' ? { allowedSchemes: ['https'], discovery: policy } :
     key === 'defaultTenant' ? 'default' : undefined };
 global.NODICS = { getInternalAuthToken: tenant => tenant === 'default' ? 'internal-token' : undefined };
@@ -43,7 +45,9 @@ async function run() {
     assert.strictEqual(service.buildContractUrl(registration), 'https://cms.example/nodics/system/v0/contract/openapi/internal');
     assert.throws(() => service.buildContractUrl(Object.assign({}, registration, { endpoint: 'https://evil.example/nodics/cms' })));
     assert.throws(() => service.buildContractUrl(Object.assign({}, registration, { endpoint: 'file:///tmp/contract' })));
-    await service.fetchContract(registration);
+    await assert.rejects(service.fetchContract({ ...registration, endpoint: 'http://cms.example/nodics/cms' }), /verified HTTPS/);
+    await service.fetchContract({ ...registration, endpoint: 'http://cms.example/nodics/cms', httpsEndpoint: registration.endpoint });
+    assert.deepEqual(fetchedRequest.secureTransport, { required: true });
     assert.strictEqual(fetchedRequest.header.Authorization, 'Bearer internal-token');
     assert.strictEqual(fetchedRequest.followRedirects, false);
     assert.strictEqual(fetchedRequest.maxResponseBytes, 5242880);

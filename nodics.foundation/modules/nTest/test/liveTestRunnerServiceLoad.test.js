@@ -28,4 +28,24 @@ const accessPolicyRunner = require('../src/service/tooling/defaultGeneratedAcces
     assert.strictEqual(typeof runner.getArgValue, 'function');
 });
 
-console.log('Live generated test runner service loading validated');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-guarded-suite-'));
+const args = process.argv.slice();
+(async () => {
+    try {
+        for (const server of ['selected', 'peer']) {
+            const target = path.join(root, server, 'test', 'gen', 'crud', 'owner');
+            fs.mkdirSync(target, { recursive: true });
+            fs.writeFileSync(path.join(target, 'case.test.js'), 'module.exports = {moduleName:"owner",schemaName:' + JSON.stringify(server) + '};');
+        }
+        process.argv.push('--root=' + path.join(root, 'selected', 'test', 'gen'));
+        const seen = [];
+        await crudRunner.run.call({ ...crudRunner, runSpec: async spec => seen.push(spec.schemaName) });
+        assert.deepStrictEqual(seen, ['selected']);
+        assert.deepStrictEqual(accessPolicyRunner.collectSpecs().map(spec => spec.schemaName), ['selected']);
+    } finally {
+        process.argv.splice(0, process.argv.length, ...args);
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+    console.log('Live generated test runner service loading and receiver selection validated');
+})().catch(error => { console.error(error); process.exitCode = 1; });

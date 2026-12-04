@@ -9,21 +9,21 @@
 
  */
 
-const _ = require('lodash');
-
 /**
  * @module nodics.foundation/modules/nData/dataCore/src/service/config/defaultDataConfigurationService
  * @description Implements nData default data configuration service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { definitionChangeItems } = require('../../../../../nCommon/src/utils/utils');
+
 module.exports = {
     importInterceptors: {},
     exportInterceptors: {},
 
     importValidators: {},
-    exportValidatos: {},
+    exportValidators: {},
 
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -136,7 +136,7 @@ module.exports = {
                 if (!entityName || entityName === 'default') {
                     let tmpInterceptors = {};
                     Object.keys(this.importInterceptors).forEach(entityName => {
-                        tmpInterceptors[schemaName] = SERVICE.DefaultInterceptorConfigurationService.prepareItemInterceptors(entityName, ENUMS.InterceptorType.import.key);
+                        tmpInterceptors[entityName] = SERVICE.DefaultInterceptorConfigurationService.prepareItemInterceptors(entityName, ENUMS.InterceptorType.import.key);
                     });
                     this.importInterceptors = tmpInterceptors;
                 } else if (this.importInterceptors[entityName]) {
@@ -162,11 +162,13 @@ module.exports = {
 
     handleImportInterceptorUpdated: function (request, callback) {
         try {
-            this.refreshImportInterceptors(request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const items = definitionChangeItems(request, 'importInterceptorUpdated', { interceptor: true });
+            this.refreshImportInterceptors(items);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 
     /**
@@ -187,7 +189,7 @@ module.exports = {
                 if (!entityName || entityName === 'default') {
                     let tmpInterceptors = {};
                     Object.keys(this.exportInterceptors).forEach(entityName => {
-                        tmpInterceptors[schemaName] = SERVICE.DefaultInterceptorConfigurationService.prepareItemInterceptors(entityName, ENUMS.InterceptorType.export.key);
+                        tmpInterceptors[entityName] = SERVICE.DefaultInterceptorConfigurationService.prepareItemInterceptors(entityName, ENUMS.InterceptorType.export.key);
                     });
                     this.exportInterceptors = tmpInterceptors;
                 } else if (this.exportInterceptors[entityName]) {
@@ -213,11 +215,13 @@ module.exports = {
 
     handleExportInterceptorUpdated: function (request, callback) {
         try {
-            this.refreshExportInterceptors(request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const items = definitionChangeItems(request, 'exportInterceptorUpdated', { interceptor: true });
+            this.refreshExportInterceptors(items);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 
 
@@ -311,11 +315,13 @@ module.exports = {
 
     handleImportValidatorUpdated: function (request, callback) {
         try {
-            this.refreshImportValidators(request.tenant, request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const items = definitionChangeItems(request, 'importValidatorUpdated', { interceptor: false });
+            this.refreshImportValidators(request.tenant, items);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 
     /**
@@ -402,10 +408,12 @@ module.exports = {
 
     handleExportValidatorUpdated: function (request, callback) {
         try {
-            this.refreshExportValidators(request.tenant, request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
+            const items = definitionChangeItems(request, 'exportValidatorUpdated', { interceptor: false });
+            this.refreshExportValidators(request.tenant, items);
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     }
 };

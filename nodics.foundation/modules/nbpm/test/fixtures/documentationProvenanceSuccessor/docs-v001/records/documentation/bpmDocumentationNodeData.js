@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nbpm/test/fixtures/documentationProvenanceSuccessor/docs-v001/records/documentation/bpmDocumentationNodeData
+ * @description Preserves the navigation node identities, hierarchy and ordering used by the archived documentation pack.
+ * @owner nbpm
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation hierarchy nodes. */
 module.exports = {
   "record0": {

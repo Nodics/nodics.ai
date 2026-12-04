@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module commercialAgreement/test/detachedCatalogue @description Composes registered schema routes, safe-query translation and exact detached Agreement reads without native calls. @layer test @owner commercialAgreement */
+/**
+ * @module commercialAgreement/test/detachedCatalogue
+ * @description Composes registered schema routes, safe-query translation and exact detached Agreement reads
+ *   without native calls.
+ * @layer test
+ * @owner commercialAgreement
+ * @override Extend the commercialAgreement test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const owner = require('../src/service/defaultCommercialAgreementOperationService');
 const controller = require('../src/controller/defaultCommercialAgreementController');
@@ -42,7 +49,10 @@ const ref = (module, schema, code) => ({ module, schema, code, versionId: 0 });
 test.beforeEach(t => {
     const previous = Object.fromEntries(['CONFIG', 'SERVICE', 'CLASSES', 'FACADE'].map(k => [k, global[k]]));
     t.after(() => Object.assign(global, previous));
-    policy = structuredClone(defaults); policy.catalogueReferences.mode = 'REMOTE'; calls = []; descriptorChange = undefined; response = undefined;
+    policy = structuredClone(defaults);
+    policy.catalogueReferences.mode = 'REMOTE';
+    policy.catalogueReferences.connectionName = 'configuredCatalogue';
+    calls = []; descriptorChange = undefined; response = undefined;
     request = { tenant: 'demo', authData: { tenant: 'demo', entCode: 'default', principalType: 'human',
         tokenType: 'access', loginId: 'native-admin' }, authorization: 'Bearer synthetic-test-only' };
     rows = [{ tenant: 'demo', code: 'package', versionId: 0, productCode: 'package', unitAmount: '0', currency: 'AED' }];
@@ -76,6 +86,14 @@ test('original controller bearer reaches registered Product and Pricing safe-sea
     }
     assert.equal(calls.length, 4);
 });
+test('dedicated Agreement uses its own accepted catalogue reference policy before contacting Product', async () => {
+    const scoped = structuredClone(policy), get = CONFIG.get;
+    scoped.catalogueReferences.timeoutMs = 0;
+    CONFIG.get = (key, tenant) => key === 'commercialAgreement' && tenant === request.tenant ? scoped : get(key);
+    await assert.rejects(owner.resolveReference(request, ref('product', 'product', 'package'), 'DefaultProductService'), /ERR_AGREEMENT_REFERENCE/);
+    assert.equal(calls.length, 0);
+});
+
 test('missing bearer, service actor, invalid bounds and unavailable source refuse without local fallback', async () => {
     for (const change of [() => { request.authorization = undefined; }, () => { request.authData.principalType = 'service'; },
         () => { policy.catalogueReferences.timeoutMs = 0; }]) {
@@ -109,11 +127,13 @@ test('source policy and original authority changes across either owner read refu
 test('real generated safe-search controller and translator preserve the exact version through the owner get pipeline', async () => {
     const invoke = SERVICE.DefaultModuleService.invokeModule;
     SERVICE.DefaultSchemaUtilityService = { resolveDescriptor: () => descriptor('product') };
+    SERVICE.DefaultSchemaReadAccessPolicyService = require(foundation + 'nDatabase/database/src/service/schema/defaultSchemaReadAccessPolicyService');
     SERVICE.GeneratedSourceProduct = { get: async incoming => {
         assert.deepEqual(incoming.query, { $and: [{ code: 'package' }, { versionId: 0 }] });
         assert.equal(incoming.searchOptions.pageSize, 10); assert.equal(incoming.options.recursive, false);
         assert.equal(incoming.searchOptions.projection.versionId, 1); assert.equal(incoming.searchOptions.projection.tenant, 1);
         assert.equal(incoming.authData, request.authData);
+        assert.equal(SERVICE.DefaultSchemaReadAccessPolicyService.isGeneratedHttpRead(incoming), true);
         return { code: 'SUC_FIND_00000', count: 1, result: rows };
     } };
     global.FACADE = { dsdName: { safeSearch: incoming => safeQuery.searchGenerated({ ...incoming, schemaName: 'product', generatedServiceName: 'GeneratedSourceProduct' }) } };
@@ -133,10 +153,35 @@ test('capability-bound page size follows owner overrides and missing or foreign 
         assert.equal(calls.length, 1);
     }
 });
-test('missing owner mode does not substitute a default reference source', async () => {
+test('omitted owner mode does not invent a missing or ambiguous catalogue authority', async () => {
     delete policy.catalogueReferences.mode;
-    await assert.rejects(owner.resolveReference(request, ref('product', 'product', 'package'), 'DefaultProductService'), /ERR_AGREEMENT_CONFIG/);
+    await assert.rejects(owner.resolveReference(request, ref('product', 'product', 'package'), 'DefaultProductService'), /ERR_AGREEMENT_REFERENCE/);
     assert.equal(calls.length, 0);
+});
+
+test('the installed Staged catalogue serves Product and Pricing without an authored connection', async () => {
+    policy.catalogueReferences.mode = null;
+    policy.catalogueReferences.connectionName = null;
+    const staged = { publication: 'STAGED', environment: 'test', server: 'catalogue' };
+    let placements = [staged];
+    SERVICE.DefaultDeploymentModuleOwnershipService = {
+        functionalModulePlacements: module => {
+            assert.ok(['product', 'pricing'].includes(module));
+            return placements;
+        },
+        staticModuleReceiver: (module, authority) => {
+            assert.ok(['product', 'pricing'].includes(module));
+            assert.deepEqual(authority, { publication: 'STAGED' });
+            return { connectionName: 'installedCatalogue' };
+        }
+    };
+    await owner.resolveReference(request, ref('product', 'product', 'package'), 'DefaultProductService');
+    await owner.resolveReference(request, ref('pricing', 'priceRow', 'package'), 'DefaultPriceRowService');
+    assert.equal(calls.length, 4);
+    assert.ok(calls.every(call => call.connectionName === 'installedCatalogue' && call.secureTransport.required));
+    placements = [staged, { ...staged, server: 'ambiguousCatalogue' }];
+    await assert.rejects(owner.resolveReference(request, ref('product', 'product', 'package'), 'DefaultProductService'), /ERR_AGREEMENT_REFERENCE/);
+    assert.equal(calls.length, 4);
 });
 test('configuration regression C4: detached timeout uses default and override range without inline ceiling',async()=>{
     await owner.resolveReference(request,ref('product','product','package'),'DefaultProductService');

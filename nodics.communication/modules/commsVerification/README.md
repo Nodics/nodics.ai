@@ -60,3 +60,8 @@ existing Communication API now offers a service-only command transport; see the
 [API contract](../commsApi/llm/contracts/README.md). Profile remains responsible for
 public onboarding, continuation custody and recoverable provisioning. Transport
 source tests do not establish real runtime deployment or email/browser acceptance.
+
+The owner defines the false-default [stored verification launch input](llm/contracts/README.md#stored-verification-launch-input).
+Runtime policy supplies the exact approved source modules.
+
+Stored verification requires the deployment opt-in and an enabled policy for the authenticated tenant. Issue and resend use that tenant’s expiry, attempt and challenge limits. Verification retains the attempt limit and expiry on the issued challenge, then uses the tenant’s proof lifetime when it succeeds.

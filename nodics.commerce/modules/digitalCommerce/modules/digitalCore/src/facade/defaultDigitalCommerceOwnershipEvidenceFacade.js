@@ -14,6 +14,7 @@
 /** @module digitalCore/facade/defaultDigitalCommerceOwnershipEvidenceFacade
  * @description Delegates fixed evidence/admission commands without identity rewriting.
  * @layer facade @owner digitalCore
+ * @override A later active module can extend DefaultDigitalCommerceOwnershipEvidenceFacade through the facade loader using the same artifact name.
  */
 module.exports = {
   /**

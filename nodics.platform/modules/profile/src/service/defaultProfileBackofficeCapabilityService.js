@@ -9,7 +9,13 @@
 
  */
 
-/** @module profile/service/DefaultProfileBackofficeCapabilityService @description Publishes the concrete profile-owned BackOffice capability projection. @layer service @owner profile */
+/**
+ * @module profile/service/DefaultProfileBackofficeCapabilityService
+ * @description Publishes the concrete profile-owned BackOffice capability projection.
+ * @layer service
+ * @owner profile
+ * @override A later active module can extend DefaultProfileBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
   enabled: true,
   capabilityId: "identity-profile",
@@ -503,7 +509,13 @@ module.exports = {
     effective.navigation.forEach(item => {
       if (!["customer-workspace", "customers-profiles", "customers"].includes(item.id)) return;
       item.featureState = customerWorkspace ? "ACTIVE" : "DISABLED";
-      if (customerWorkspace) item.backendWorkspace = JSON.parse(JSON.stringify(customerWorkspace));
+      if (customerWorkspace) {
+        item.backendWorkspace = JSON.parse(JSON.stringify(customerWorkspace));
+        item.help = {
+          summary: "Find customers within your permitted enterprise directory.",
+          documentationRoute: "/docs/framework/platform-overview",
+        };
+      }
     });
     const configuration = this.getEnterpriseManagementConfig();
     let workspace;

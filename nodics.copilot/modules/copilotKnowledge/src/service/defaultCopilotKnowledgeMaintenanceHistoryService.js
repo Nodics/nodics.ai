@@ -23,9 +23,11 @@ module.exports = {
     throw new CLASSES.NodicsError("ERR_CPK_00022");
   },
   /** Authorizes source metadata and independent maintenance history, including disabled write gates. @param {Object} request Trusted employee. @returns {Object} Snapshot of current source and principal scope. */
-  selection: function (request) {
+  selection: async function (request) {
     const runtime = SERVICE.DefaultCopilotKnowledgeRuntimeService;
-    const configuration = runtime.configuration();
+    const base = runtime.configuration();
+    const configuration = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+      ?.migratedConfiguration(request, base) ?? base);
     const context = runtime.securityContext(request, configuration);
     const policy = SERVICE.DefaultCopilotPolicyService;
     if (
@@ -63,7 +65,7 @@ module.exports = {
   /** Reads one metadata-only receipt page and rechecks identity and policy after persistence. @param {Object} request Trusted scoped read. @returns {Promise<Object>} Bounded receipts, never a reconstructed terminal status. */
   list: async function (request) {
     try {
-      const selected = this.selection(request);
+      const selected = await this.selection(request);
       const query = request.query || {};
       const page = query.page === undefined ? 1 : Number(query.page);
       if (
@@ -139,7 +141,7 @@ module.exports = {
           occurredAt: row.occurredAt,
         };
       });
-      if (JSON.stringify(this.selection(request)) !== JSON.stringify(selected))
+      if (JSON.stringify(await this.selection(request)) !== JSON.stringify(selected))
         this.fail();
       return {
         contractVersion: 1,

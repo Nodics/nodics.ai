@@ -25,7 +25,7 @@ after each batch. Physical Inventory and scoped customer/Cart behavior stay
 unchanged. See [browsing delivery](llm/contracts/README.md#public-coupon-browsing).
 
 Opt-in native create receipts retain original command identity without changing
-Product authoring authority. See [original results and continuation](data/docs-v001/records/documentation/productDocumentationComponentData.js).
+Product authoring authority. See [original results and continuation](data/docs-v001/records/documentation/productDocumentationRelease004ComponentData.js).
 
 Private listing authoring preserves original source/owner/terms across partial
 recovery. Ordinary storage uses insert-only; qualified versioned storage uses
@@ -33,23 +33,11 @@ canonical immutable version-zero creation, never ordinary upsert. Explicit
 digital ownership attributes survive localized projection without implying
 available supply or a qualified binding. See [admitted listing persistence](llm/contracts/product-lifecycle-and-publication.md#admitted-listing-persistence).
 
-Human listing authoring accepts retained-intent selectors only and independently
-reads the source owner's proof with its own runtime identity. The signed human
-must already publish in the exact Store enterprise. Fixed Store/source evidence
-reads do not write, repair or approve. The bounded proof carries Product identity,
-authoring terms and an opaque original-intent digest, not pricing or settlement
-policies. Those remain validated by the originating owner, so another source
-domain does not need e-waste settlement semantics. The transport is inert by default; see
-[retained listing handoff](llm/contracts/product-lifecycle-and-publication.md#retained-listing-handoff).
-Store placement uses the separately configured operational Store owner through
-`marketplaceAuthoring.storeSource`, never a Staged-local Store fallback. Both
-remote reads use this runtime's own credential, not the human bearer or enterprise
-headers; existing owner deployment/permission admission remains mandatory.
+An authorized publisher selects a retained listing intent for one Store Enterprise. Product verifies that proof and resolves the Operational Store through `marketplaceAuthoring.storeSource`, using its own runtime credential for both reads. Pricing and settlement remain with their owners. [Retained listing handoff](llm/contracts/product-lifecycle-and-publication.md#retained-listing-handoff)
 
 ## Governed Catalogue Publication
 
-Product workflow release 0.0.2 explicitly declares typed approval decisions for
-Process and Axis. Existing instances retain their pinned policy; source adoption
+The [Product workflow manifest](data/manifest.json) selects the approval definition consumed by Process and Axis. Existing instances retain their pinned policy; source adoption
 does not upgrade waiting tasks. See [human publication decisions](llm/contracts/product-lifecycle-and-publication.md#human-publication-decisions).
 
 Customer delivery can be rolled out to exact tenant/store pairs with
@@ -58,23 +46,18 @@ Unselected stores retain legacy delivery; selected stores never fall back to it.
 See the [delivery qualification contract](llm/contracts/README.md#exact-product-graph-and-activation)
 for bounds, failure behavior and isolated-store approval/rollback proof.
 
-The Product owner now provides exact source-graph resolution, an unregistered
-nPublish adapter/version provider, hidden version-qualified projection preparation,
-and a managed-revision activation pointer with durable operation receipts.
+Product implements source-graph resolution, an unregistered nPublish adapter/version
+provider, hidden version-qualified projections and a managed-revision activation
+pointer with durable receipts.
 See [the integration contract](llm/contracts/README.md#exact-product-graph-and-activation)
 and [developer example](llm/examples/README.md#exact-product-publication).
-These are source-level capabilities, not a claim that installed Product data is
-migrated or Online deployment is enabled. No activation binding,
-approval bypass or runtime start is contributed here. The six sources reference
-an owner policy that remains disabled until migration and runtime dependencies
-are qualified together. Provider-specific variants remain an explicit deployment
-selection. Governed create, secured target
-transport and fixed Process callback routes are implemented but inactive pending
-live qualification.
+Installed data migration and Online activation require independent qualification.
+The six sources share a disabled owner policy until migration and runtime
+dependencies qualify together. Deployments select provider variants. Governed
+create, secured target transport and fixed Process callbacks await live qualification.
 
-For operators and evaluators, the existing legacy localized publication commands
-below remain distinct from nPublish-governed Staged-to-Online publication. A
-successful projection write is not approval or activation evidence.
+Legacy localized publication writes projections. Governed Staged-to-Online
+publication requires separate approval and activation evidence.
 
 The protected `acceptance:commerce-publication --execute --approve-publications`
 command verifies exact existing governed Online publication evidence and checks
@@ -102,13 +85,14 @@ lifecycle.
 One Product, Category, and Variant remains the commercial identity. Localized
 names, descriptions, slugs, SEO, display attributes, and media text live in
 separate tenant-plus-owner-plus-locale records. SKU, catalogue version, shared
-variant attributes, and lifecycle state are not duplicated. During compatible
-migration, existing shared `name` values remain available under
-`product.localization.allowLegacySharedText`.
+variant attributes, and lifecycle state stay on the shared records. Search publication
+uses the selected tenant's READY localization. A shared Product name remains on
+the original record. Only the locale and field requirements in the effective
+Product owner policy govern readiness.
 
 `DefaultProductLocalizationPolicyService` canonicalizes locales, enforces
 tenant isolation and configured readiness, resolves exact then fallback values,
-and can be overridden by later-loaded modules. Configure supported, fallback,
+and can be overridden by later-loaded modules. Incomplete policy rejects publication. Configure supported, fallback,
 required locales and mandatory fields through layered
 `product.localization` properties. `DefaultProductPublicationPolicyService`
 adds localized completeness evidence before staging, and
@@ -121,25 +105,29 @@ does not bind itself to Elasticsearch, OpenSearch, or another search provider.
 
 `DefaultProductDiscoveryService` exposes customer-safe Home, PLP/Search, and
 PDP projections from `productSearchProjection`. It requires tenant, Store, and
-locale context, uses Product's `productLocalized` nSearch boundary, and returns
-only allowlisted card/detail fields. It deliberately excludes price, inventory,
-SKU, supplier, provider, and operator audit data because those belong to other
-Commerce authorities or backoffice operations.
+locale context and projects a fixed public card or detail. Discovery inherits the
+Product localization index and default locale. A governed index selection or an
+explicit discovery override can select a different index. Product accepts an
+independent discovery locale override. Price and availability summaries use
+their Commerce owners. Internal SKU mappings, supplier details and operator
+audit records stay outside the public response.
 
 `DefaultProductLocalizedPublicationLifecycleService` provides the complete operator
 lifecycle. Preview creates no writes. Stage persists readiness and projection evidence
 without changing the online index. Publish synchronizes all ready locales and supersedes
-prior evidence. Rollback withdraws the current tenant/Product/Store partition, restores a
-previous evidenced projection set, and appends a new rollback publication instead of
-rewriting history. Partial indexing failures invoke scoped withdrawal compensation.
+prior evidence. Automatic publish and rollback verify the retained Product, catalogue,
+Store, revision and exact projection values before changing the index. Earlier receipts
+that record only locale identities remain readable. An operator with independently
+retained snapshots can use the scoped snapshot restore route. Rollback appends a new
+publication. Partial indexing failures invoke scoped withdrawal compensation.
 `DefaultProductCatalogPublicationOrchestrationService` loads persisted Products,
 localizations, and variants for one Store and invokes the same Product search publication
 boundary so projects do not duplicate publication rules.
 
-Bulk language files continue through nImport and nExport. Product contributes the schemas,
-sample release, and `DefaultProductLocalizationBulkService` preflight rules: maximum batch
-size, tenant isolation, unique owner-plus-locale identity, canonical locale tags, and optional
-mandatory-locale completeness. Axis links operators to those governed workspaces and renders
+nImport and nExport own bulk language-file transport. Product supplies the schemas and Sample release.
+Custom integrations can invoke `DefaultProductLocalizationBulkService.preflight` to check the batch
+size, tenant, unique owner and locale, canonical locale tags and optional mandatory-locale completeness.
+The standard file transport does not invoke this helper automatically. Axis links operators to those governed workspaces and renders
 a read-only English/Arabic preview from Workbench records.
 
 Operational boundaries:
@@ -160,8 +148,7 @@ bounded, complete Product projection query. It applies configured facet paths,
 price ranges, sale collections and stable sorting before pagination, and returns
 `total` plus whole-query facet counts. Configure `maximumCandidates` (default
 1000, hard ceiling 10000) and `readPageSize`; exceeding the bound or receiving
-duplicate pages fails instead of returning a truncated catalogue. The default
-remains provider-paged discovery. Larger deployments should replace
+duplicate pages fails instead of returning a truncated catalogue. Staged uses provider-paged discovery by default. Online and Operational use the complete query. Larger deployments should replace
 `DefaultProductCatalogueQueryService` with their search provider's aggregation
 implementation. Published price summaries are used only for display ordering;
 checkout still resolves price, tax, stock and payment through their owners.
@@ -185,9 +172,19 @@ See [the authoring contract](llm/contracts/README.md#source-authoring-apis) and
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared categories `commerceCustomer`, `commerceManagement`, `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 ## Public Coupon Requirements
 
 See the [public coupon requirements](llm/contracts/README.md#public-coupon-requirements) for exact admission, failure and recovery boundaries.
+
+Product supplies bounded access and process sections. Receiver selection and operator admission govern each import. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

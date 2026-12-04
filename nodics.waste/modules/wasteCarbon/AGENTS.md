@@ -26,12 +26,15 @@ use the actual release files and Foundation admitted dispatch without creating P
 
 Participant reads use DefaultWasteCarbonReadAccessService and the existing Profile /customer/identity or /identity/scopes/me API with the unchanged access credential. Do not infer customer identity from loginId, accept a browser owner as authority, broaden Enterprise scopes to a parent, or reuse a service credential for a human read. Preserve explicit denies, current tenant/Enterprise binding and no-store/private read routes. Profile transport defaults belong here, not in a frontend or runtime composition module.
 
-Permanent mock adapters must use the existing provider selectors and generated
-owner-local mock evidence repositories. Both mock.enabled and allowSynthetic
-default false. Preserve synthetic provenance, qualification/tenant isolation,
-original beneficiaries and canonical atomic settlement; never infer external
-issuance/payment or place scenario values in configuration. Read the permanent
-mock section in llm/contracts/README.md before extending these adapters.
+Permanent mock adapters use their owner-local mock evidence repositories.
+Use the separate Carbon receiver approval scopes for the mock adapter and
+synthetic evidence. Bind both to the exact provider and qualification in the
+signed tenant and deployed receiver. Governed mock approval requires a Local
+receiver and active qualified evidence. Only acknowledged absence permits
+the matching legacy opt-in, which defaults to false. Preserve synthetic
+provenance, original beneficiaries and canonical atomic settlement. Retain
+the original qualification on every lot. Keep scenario values in data and
+read the permanent mock section in llm/contracts/README.md.
 
 Installed HTTP acceptance must remain owner-local, explicit, bounded and native
 Local-only. Consume reviewed selections and operator-supplied native Platform Admin or authorized service bearers;
@@ -45,3 +48,10 @@ with optional exact server/environment pins. Reject physical-role selectors.
 Preserve original bearer for participant reads and internal authentication for
 settlement/evidence. See the relocatable transport contract; do not infer grants
 from cohosting or rewrite persisted transaction evidence.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteCarbon.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

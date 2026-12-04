@@ -1,12 +1,10 @@
 {
-  "site": "agora-apparel",
+  "site": "agoraApparelSite",
   "pageType": "PRODUCT_LISTING",
   "targetType": "COLLECTION",
   "targetCode": "summer-edit",
   "locale": "en-US",
   "region": "AE",
   "channel": "web",
-  "device": "desktop",
-  "customerSegments": ["anonymous"],
-  "previewMode": false
+  "device": "desktop"
 }

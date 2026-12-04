@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module media/test/fixtures/documentationCleanupBefore003/docs-v001/records/documentation/mediaDocumentationRelease002PublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner media
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Unapproved exact target seals for the provenance and search-visibility successor. */
 module.exports = {
   "record0": {

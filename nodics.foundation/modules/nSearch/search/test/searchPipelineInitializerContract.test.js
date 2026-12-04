@@ -19,7 +19,7 @@ const path = require('path');
  * immutable, serialize partial save failures safely, and invalidate cache after
  * successful single-model search saves.
  * @layer test
- * @owner nSearch
+ * @owner search
  * @override Project modules may add layer-specific search pipeline tests while
  * preserving these framework search lifecycle contracts.
  */
@@ -62,6 +62,25 @@ const doGetService = require('../src/service/procs/doget/defaultDoGetModelsIniti
 const doSearchService = require('../src/service/procs/doSearch/defaultDoSearchModelsInitializerService');
 const doSaveModelService = require('../src/service/procs/dosave/defaultDoSaveModelInitializerService');
 const doSaveModelsService = require('../src/service/procs/dosave/defaultDoSaveModelsInitializerService');
+
+function assertSearchPageBounds() {
+    SERVICE.DefaultSearchRequestService = require('../src/service/query/defaultSearchRequestService');
+    for (const value of [0, '0', false, true, [], 1001, undefined, '7']) {
+        const request = { searchRequest: { text: 'item', size: value }, searchModel: { indexDef: {} } };
+        let failure;
+        doSearchService.buildOptions.call({ LOG: { debug() {} } }, request, {}, {
+            error: (_request, _response, error) => { failure = error; }, nextSuccess() {}
+        });
+        if (value === undefined || value === '7') {
+            assert.ifError(failure);
+            assert.equal(request.normalizedSearchRequest.size, value === undefined ? 10 : 7);
+        } else {
+            assert.match(failure?.message || '', /between 1 and 1000/);
+            assert.equal(request.normalizedSearchRequest, undefined);
+        }
+    }
+}
+assertSearchPageBounds();
 
 function walkFiles(dir, files) {
     fs.readdirSync(dir, { withFileTypes: true }).forEach(entry => {
@@ -126,6 +145,7 @@ function searchRequest() {
 }
 
 function assertCacheHitClone(service) {
+    global.SERVICE.DefaultCachePolicyService = require('../../../nCache/cache/src/service/policy/defaultCachePolicyService');
     let cachedValue = {
         result: [{
             code: 'product-001',
@@ -275,9 +295,13 @@ function assertSingleDoSaveInvalidationAndDefaults() {
         }
     };
     let request = searchRequest();
-    request.model = {
-        code: 'product-001'
-    };
+    request.model = { code: 'product-001', preserved: false, section: false };
+    const indexDef = request.searchModel.indexDef;
+    indexDef.properties = { numeric: {default: 0}, flag: {default: false}, text: {default: ''},
+        preserved: {default: true}, 'section.value': {default: 2} };
+    require('../src/service/schema/defaultSearchSchemaHandlerService').extractSchemaOptions({
+        commerce: { [request.tenant]: { product: indexDef } }
+    });
     request.searchModel.indexDef.cache.enabled = true;
     let response = {
         success: {
@@ -290,6 +314,8 @@ function assertSingleDoSaveInvalidationAndDefaults() {
     return new Promise((resolve, reject) => {
         doSaveModelService.applyDefaultValues(request, {}, {
             nextSuccess: function () {
+                assert.deepEqual([request.model.numeric, request.model.flag, request.model.text,
+                    request.model.preserved, request.model.section], [0, false, '', false, false]);
                 resolve(true);
             },
             error: function (req, res, error) {
@@ -323,7 +349,24 @@ function assertSingleDoSaveInvalidationAndDefaults() {
     });
 }
 
+function assertVirtualPropertiesRemoved() {
+    const request = searchRequest();
+    const mutable = { keep: 'visible', flag: false, count: 0, label: '', empty: null };
+    request.model = { rows: [null, mutable], nested: { count: 0 }, flag: false };
+    SERVICE.DefaultSearchConfigurationService = {
+        getTenantRawSearchSchema(moduleName, tenant, indexName) {
+            assert.deepStrictEqual([moduleName, tenant, indexName], [request.moduleName, request.tenant, request.indexName]);
+            return { virtualProperties: { rows: { flag: true, count: true, label: true, empty: true }, nested: { count: true }, flag: true } };
+        }
+    };
+    let completions = 0;
+    doSaveModelService.removeVirtualProperties(request, {}, { nextSuccess() { completions++; } });
+    assert.deepStrictEqual(request.model, { rows: [null, { keep: 'visible' }], nested: {} });
+    assert.strictEqual(completions, 1);
+}
+
 assertNoMisspelledErrorClass();
+assertVirtualPropertiesRemoved();
 
 assertCacheHitClone(doGetService).then(() => {
     return assertCacheHitClone(doSearchService);

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "index": "89.42",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "main": "nodics.js",
   "description": "Disabled-by-default sandbox-capable SMS provider boundary.",
   "nodics": {

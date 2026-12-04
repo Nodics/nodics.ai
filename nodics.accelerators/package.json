@@ -23,7 +23,7 @@
       "web": false
     },
     "extends": [
-      "nodics.foundation"
+      "foundation"
     ]
   },
   "scripts": {

@@ -23,7 +23,7 @@
             "web": false
         },
         "extends": [
-            "nodics.waste"
+            { "functionalModule": "waste" }
         ]
     },
     "scripts": {

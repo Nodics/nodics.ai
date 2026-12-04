@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation page metadata. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationPageMetadataData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Module-owned documentation page metadata. */
 module.exports = {
   "record0": {
     "code": "axisDocsMetadataoverview",
@@ -1149,7 +1154,7 @@ module.exports = {
     ],
     "sourceRepository": "nodics.platform",
     "sourcePath": "data/docs-v001/records/documentation/axisDocumentationComponentData.js",
-    "sourceChecksum": "0dd14c38b8cc404cec25fa74a59e7d302eafff9759f59ecaaed300280b9b5464",
+    "sourceChecksum": "4a552757463de7ec2ca34a0f0c4864615c20d89965ee0a66560145cadd444584",
     "sourceWordCount": 5903,
     "audience": [
       "business-user",

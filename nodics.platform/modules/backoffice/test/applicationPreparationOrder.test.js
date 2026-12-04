@@ -14,6 +14,7 @@
  * @description Protects declared dependency order and complete preflight before preparation writes.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
@@ -330,7 +331,8 @@ test("fresh human preparation preflights and installs once despite enabled share
     assert.equal(mode, "INSTALLATION");
     calls.push(["observe", selected.code]);
     return { ready: installed.has(selected.code),
-      status: installed.has(selected.code) ? "CURRENT" : "NOT_CURRENT", version: "0.0.1" };
+      status: installed.has(selected.code) ? "CURRENT" : "NOT_CURRENT",
+      installationStatus: installed.has(selected.code) ? "CURRENT" : "NOT_INSTALLED", version: "0.0.1" };
   };
   owner.invokeDataReleaseOperation = async (mode, group, actualRequest) => {
     assert.equal(actualRequest, request);

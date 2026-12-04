@@ -15,6 +15,7 @@
  * @description Operates environment-owned container profiles from framework tooling.
  * @layer tooling
  * @owner nTooling
+ * @override Operate the customer environment selected by the caller and its declared providers.
  */
 
 import { spawnSync } from 'node:child_process';

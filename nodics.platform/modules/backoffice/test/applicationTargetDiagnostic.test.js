@@ -14,6 +14,7 @@
  * @description Preserves credential-free target invocation evidence despite private error-envelope masking.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test, after } = require("node:test");
@@ -130,12 +131,14 @@ test("canonical registry publication selection accepts Staged and excludes Onlin
     {
       moduleName: "cms",
       server: "contentOnlineServer",
+      connectionName: "contentOnline",
       runtimeRole: { code: "WCMS_ONLINE", roles: ["WCMS_ONLINE"], publication: "ONLINE" },
       endpoint: "https://online.example.test/nodics/cms",
     },
     {
       moduleName: "cms",
       server: "contentStagedServer",
+      connectionName: "contentStaged",
       runtimeRole: { code: "WCMS_STAGED", roles: ["WCMS_STAGED"], publication: "STAGED" },
       endpoint: "https://staged.example.test/nodics/cms",
     },
@@ -145,4 +148,6 @@ test("canonical registry publication selection accepts Staged and excludes Onlin
     "contentStagedServer",
   );
   assert.equal(resolver.resolveFromOwners(options, [owners[0]]), undefined);
+  assert.equal(resolver.resolveFromOwners(options, [{ ...owners[1], connectionName: undefined }]), undefined);
+  assert.equal(resolver.resolveFromOwners(options, [{ ...owners[1], connectionName: "other" }]), undefined);
 });

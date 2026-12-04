@@ -9,7 +9,14 @@
 
  */
 
-/** @module wasteImpact/test/wasteImpactAssessment @description Exercises immutable history, explicit selection, CAS, permission, retries and partial persistence recovery with a generated-repository boundary fixture. @owner wasteImpact @layer test */
+/**
+ * @module wasteImpact/test/wasteImpactAssessment
+ * @description Exercises immutable history, explicit selection, CAS, permission, retries and partial
+ *   persistence recovery with a generated-repository boundary fixture.
+ * @layer test
+ * @owner wasteImpact
+ * @override Extend the wasteImpact test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const assessment = require("../src/service/defaultWasteImpactAssessmentService");

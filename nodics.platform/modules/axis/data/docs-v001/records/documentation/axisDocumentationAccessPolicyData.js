@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics Axis documentation access policies. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationAccessPolicyData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics Axis documentation access policies. */
 module.exports = {
   "record0": {
     "code": "axisDocsAccessPublic",

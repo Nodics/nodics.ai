@@ -23,10 +23,33 @@ module.exports = {
     applicationBuilder: {
       enabled: true,
       apiOperationsEnabled: true,
-      mutatingOperationsEnabled: false,
-      buildExecution: { enabled: false, experienceRoot: null, frontendCode: null, allowedPresets: [] },
+      buildExecution: {
+        enabled: {
+          $config: "env",
+          name: "NODICS_BUILDER_EXECUTION_ENABLED",
+          type: "boolean",
+          fallback: false,
+        },
+        experienceRoot: {
+          $config: "env",
+          name: "NODICS_BUILDER_EXPERIENCE_ROOT",
+          type: "string",
+          fallback: { $config: "env", name: "NODICS_LOCAL_BUILDER_EXPERIENCE_ROOT", type: "string", fallback: null },
+        },
+        frontendCode: {
+          $config: "env",
+          name: "NODICS_BUILDER_FRONTEND_CODE",
+          type: "string",
+          fallback: null,
+        },
+        allowedPresets: {
+          $config: "env",
+          name: "NODICS_BUILDER_ALLOWED_PRESETS",
+          type: "string",
+          fallback: [],
+        },
+      },
       standaloneBootstrapRepository: "Nodics/nodics.installer",
-      standaloneBootstrapCommand: "npx github:Nodics/nodics.installer",
       latestVerifiedStandaloneVersion: "0.7.2",
       protectVendorRepositories: ["nodics.ai", "nodics.axis"],
       evidenceDirectoryName: ".nodics-installer",
@@ -34,35 +57,13 @@ module.exports = {
       workspaceIdentityName: ".nodics-installer-identity.json",
       workspaceLockName: ".nodics-installer-lock.json",
       planning: {
-        supportedAccelerators: ["apparel", "electronics", "telco"],
+        supportedAccelerators: ["apparel"],
         defaultAccelerator: "apparel",
-        defaultEnvironment: "local",
         nameMaxLength: 128,
       },
-      presentation: {
-        introduction:
-          "Inspect an approved workspace and review a dry-run application plan.",
-        preview: "Planning preview",
-        reserved:
-          "Application creation is not available. Execution requires an owner-qualified build, audit and rollback contract. Reviewing this plan creates no files or application data.",
-        prerequisite:
-          "An administrator must select an approved workspace before planning is available.",
-        formTitle: "Prepare a dry-run plan",
-        workspaceRoot: "Approved workspace folder",
-        applicationName: "Application name",
-        companySiteName: "Company site name (optional)",
-        accelerator: "Application family",
-        environment: "Environment",
-        plan: "Review plan",
-        refresh: "Refresh Builder availability",
-        planTitle: "Reviewed plan",
-        vendorRepositories: "Required vendor repositories",
-        customerProjects: "Proposed customer projects",
-        firstEnvironment: "First environment",
-        dryRun: "Dry run only — nothing was created or installed.",
-      },
+      presentation: require("../data/backoffice/applicationBuilderPresentation.json"),
       workspace: {
-        allowedRoots: [],
+        // An omitted allowlist uses only the selected Local project root.
         allowRequestWorkspaceRoot: true,
         maxEvidenceBytes: 65536,
         portProbeTimeoutMs: 250,

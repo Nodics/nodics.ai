@@ -15,7 +15,7 @@
  * `defaultPipeline` contributes standard success and error terminal nodes that
  * are merged into concrete pipeline definitions at execution time.
  * @layer pipeline
- * @owner nPipeline
+ * @owner pipeline
  * @override Project modules may layer additional pipeline definitions or
  * override default terminal handlers, but should preserve `successEnd` and
  * `handleError` semantics expected by `PipelineHead`.
@@ -26,12 +26,10 @@ module.exports = {
     defaultPipeline: {
         nodes: {
             successEnd: {
-                name: 'successEnd',
                 type: 'function',
                 handler: 'DefaultPipelineService.handleSucessEnd'
             },
             handleError: {
-                name: 'handleError',
                 type: 'function',
                 handler: 'DefaultPipelineService.handleErrorEnd'
             }

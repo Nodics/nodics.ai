@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/test/applicationBootstrapAcceptance @description Offline bootstrap invariants with independent customer fixtures and isolated API boundaries. @owner backoffice @layer test */
+/**
+ * @module backoffice/test/applicationBootstrapAcceptance
+ * @description Offline bootstrap invariants with independent customer fixtures and isolated API boundaries.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,8 +37,8 @@ function isolated(name, context = {}) {
 }
 
 const selection = () => ({ platformInitializationProfile: 'partnerFoundation', publicOriginKey: 'partner' });
-const pack = () => ({ code: 'partnerDocs', profileCode: 'partnerdocs', navigationComponent: 'partnerNavigation',
-  site: 'partnerDocumentation', path: '/docs/partner', minimumRoutes: 0 });
+const pack = () => ({ code: 'partnerDocs', profileCode: 'partnerdocs',
+  site: 'partnerDocumentation', path: '/docs/partner' });
 const headers = { Authorization: 'Bearer fixture-only' };
 const log = () => {};
 
@@ -49,11 +55,11 @@ test('fixtures and LOCAL class are rejected before network or credential provisi
     configuration: { topology: { groups: { backends: [{ role: 'PLATFORM', server: 'admin' }] } } },
     configurationProjection: { environment: { class: 'PRODUCTION' } },
     fetch: () => assert.fail('invalid input must never fetch') };
-  await assert.rejects(runApplicationBootstrapAcceptance({ ...options, acceptanceConfiguration: { localBootstrap: {} } }), /Platform initialization profile/);
-  await assert.rejects(runApplicationBootstrapAcceptance({ ...options, acceptanceConfiguration: { localBootstrap: {
+  await assert.rejects(runApplicationBootstrapAcceptance({ ...options, acceptanceConfiguration: { applicationBootstrap: {} } }), /Platform initialization profile/);
+  await assert.rejects(runApplicationBootstrapAcceptance({ ...options, acceptanceConfiguration: { applicationBootstrap: {
     ...selection(), applicationBundles: [{ profileCode: 'partner' }],
   } } }), /Incomplete applicationBundles fixture/);
-  await assert.rejects(runApplicationBootstrapAcceptance({ ...options, acceptanceConfiguration: { localBootstrap: selection() } }), /LOCAL environment class/);
+  await assert.rejects(runApplicationBootstrapAcceptance({ ...options, acceptanceConfiguration: { applicationBootstrap: selection() } }), /LOCAL environment class/);
 });
 
 test('customer bundle and update selections validate without requiring optional domains', () => {
@@ -70,7 +76,7 @@ test('customer bundle and update selections validate without requiring optional 
 });
 
 test('framework runner stays API-only and delegates canonical tooling without customer identity branches', () => {
-  assert.doesNotMatch(source, /isReferenceKickoffProject|descriptor\?\.acceptance\?\.localBootstrap|axisRoot|runAxisSmoke|smoke:live|isExpectedAcceptanceBackendNoise/);
+  assert.doesNotMatch(source, /isReferenceKickoffProject|descriptor\?\.acceptance\?\.applicationBootstrap|axisRoot|runAxisSmoke|smoke:live|isExpectedAcceptanceBackendNoise/);
   assert.doesNotMatch(source, /MongoClient|mongoose|dropDatabase|deleteMany/);
   assert.match(source, /environment\.AXIS_PROJECT \|\| resolveProjectCode\(packageDescriptor\)/);
   assert.match(source, /await publishDocumentationBundles\(refreshedHeaders\)/);
@@ -90,21 +96,29 @@ test('project identity is package-owned and arbitrary valid customer names are a
 });
 
 test('selected documentation descriptors are owner-provided and validated completely', () => {
-  const acceptance = { localBootstrap: { documentationPackCodes: ['partnerDocs'], documentationPacks: { partnerDocs: pack() } } };
+  const acceptance = { applicationBootstrap: { documentationPackCodes: ['partnerDocs'], documentationPacks: { partnerDocs: pack() } } };
   const defaults = isolated('defaultLocalBootstrapCapabilities', { acceptance });
   const validate = isolated('validateLocalBootstrapCapabilities');
   const assertValid = isolated('assertValidLocalBootstrapCapabilities', { validateLocalBootstrapCapabilities: validate });
   const load = isolated('loadLocalBootstrapCapabilities', { defaultLocalBootstrapCapabilities: defaults, assertValidLocalBootstrapCapabilities: assertValid });
   assert.deepEqual(load(), { documentationPacks: [pack()], contentPacks: [] });
-  for (const field of ['code', 'profileCode', 'navigationComponent', 'site', 'path']) {
+  for (const field of ['code', 'profileCode', 'site', 'path']) {
     assert.throws(() => assertValid({ documentationPacks: [{ ...pack(), [field]: '' }], contentPacks: [] }), /Invalid local bootstrap capabilities/);
   }
   for (const bad of [null, {}, { documentationPacks: [null], contentPacks: [] },
-    { documentationPacks: [{ ...pack(), path: 'relative' }], contentPacks: [] },
-    { documentationPacks: [{ ...pack(), minimumRoutes: -1 }], contentPacks: [] }]) assert.throws(() => assertValid(bad), /Invalid local bootstrap capabilities/);
-  delete acceptance.localBootstrap.documentationPacks.partnerDocs;
+    { documentationPacks: [{ ...pack(), path: 'relative' }], contentPacks: [] }]) assert.throws(() => assertValid(bad), /Invalid local bootstrap capabilities/);
+  const descriptors = acceptance.applicationBootstrap.documentationPacks;
+  delete descriptors.partnerDocs.code;
+  assert.deepEqual(load(), { documentationPacks: [pack()], contentPacks: [] });
+  assert.equal(Object.hasOwn(descriptors.partnerDocs, 'code'), false);
+  descriptors.partnerDocs.code = 'otherPack';
   assert.throws(load, /descriptor is unavailable/);
-  acceptance.localBootstrap.documentationPackCodes = [];
+  delete descriptors.partnerDocs;
+  Object.setPrototypeOf(descriptors, { partnerDocs: pack() });
+  assert.throws(load, /descriptor is unavailable/);
+  Object.setPrototypeOf(descriptors, Object.prototype);
+  assert.throws(load, /descriptor is unavailable/);
+  acceptance.applicationBootstrap.documentationPackCodes = [];
   assert.throws(load, /Select documentation pack codes/);
 });
 
@@ -332,7 +346,21 @@ test('documentation rollback requires prior Online receipt and republishes selec
 
 test('readiness requests retain the client contract and enterprise headers', async () => {
   let received;
-  await isolated('expectHttpOk', { enterpriseCode: 'partnerTenant', clientContractVersion: '2', endpoint: (base, route) => new URL(route, base).href,
-    fetch: async (url, options) => { received = { url, options }; return { ok: true }; } })('https://platform.invalid', '/ready');
+  await isolated('expectHttpOk', { enterpriseCode: 'partnerTenant', clientContractVersion: '2',
+    fetch: async (base, route, options) => { received = { base, route, options }; return { ok: true }; } })('https://platform.invalid', '/ready');
   assert.deepEqual(received.options.headers, { 'x-enterprise-code': 'partnerTenant', 'x-nodics-client-contract-version': '2' });
+});
+
+test('receiver failure messages omit untrusted body fields, malformed bodies and route selectors', async () => {
+  const marker = 'private-fixture-sentinel';
+  const route = '/fixture?selector=' + marker;
+  const errorWithoutMarker = error => !error.message.includes(marker);
+  const read = isolated('requestJsonResponse', { enterpriseCode: 'fixture',
+    fetch: async () => new Response(marker, { status: 200 }) });
+  await assert.rejects(read('https://owner.invalid', route), error => error.message === 'Acceptance receiver returned invalid JSON');
+  const delivery = isolated('requestPublicDeliveryJson', { wcmsOnlineUrl: 'https://owner.invalid',
+    requestJsonResponse: async () => ({ status: 403, body: { detail: marker } }) });
+  await assert.rejects(delivery(route), error => error.message.includes('403') && errorWithoutMarker(error));
+  const reset = isolated('resolveExpectedResetProviderCount');
+  assert.throws(() => reset({ detail: marker }), errorWithoutMarker);
 });

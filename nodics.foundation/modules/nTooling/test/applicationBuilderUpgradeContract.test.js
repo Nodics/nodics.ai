@@ -42,7 +42,7 @@ const fixtureRoot = path.join(
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const tempParent = fs.mkdtempSync(
   path.join(os.tmpdir(), "nodics-builder-upgrade-"),
@@ -84,8 +84,11 @@ try {
     fs.readFileSync(path.join(outputRoot, "solution-lock.json"), "utf8"),
   );
 
+  const shortTarget = structuredClone(targetSolution);
+  shortTarget.capabilities.selected[0] = "commerce";
+  shortTarget.data.packs[0] = "apparel";
   const manifest = upgradeService.createReleaseManifest(
-    targetSolution,
+    shortTarget,
     targetPlan,
     catalogue,
     {
@@ -105,11 +108,12 @@ try {
     "Builder release manifest must preserve customer-owned overwrite protection",
   );
 
+  assert.strictEqual(manifest.solutionDigest, catalogueService.digest(targetSolution));
   const upgradePlan = upgradeService.createUpgradePlan(
     currentLock,
     manifest,
     targetPlan,
-    targetSolution,
+    shortTarget,
     catalogue,
     {
       createdAt: "2026-08-16T13:20:00.000Z",
@@ -127,7 +131,7 @@ try {
   );
   assert.deepStrictEqual(
     upgradePlan.diff.packages.added,
-    ["apparel"],
+    ["agora"],
     "Builder upgrade plan must identify the newly required Apparel capability",
   );
   assert.deepStrictEqual(
@@ -142,7 +146,7 @@ try {
   );
 
   const tamperedManifest = JSON.parse(JSON.stringify(manifest));
-  tamperedManifest.dataPacks.push("agora.telco");
+  tamperedManifest.dataPacks.push("customer.unavailable");
   const rejected = upgradeService.createUpgradePlan(
     currentLock,
     tamperedManifest,
@@ -194,7 +198,7 @@ try {
       cli,
       "builder:release-manifest",
       "--exp=" + expRoot,
-      "--kickoff=" + kickoffRoot,
+      "--customer=" + kickoffRoot,
       "--solution=" + targetSolutionPath,
       "--plan=" + targetPlanPath,
       "--release-channel=LOCAL_TEST",
@@ -209,7 +213,7 @@ try {
         cli,
         "builder:upgrade-plan",
         "--exp=" + expRoot,
-        "--kickoff=" + kickoffRoot,
+        "--customer=" + kickoffRoot,
         "--current-lock=" + path.join(outputRoot, "solution-lock.json"),
         "--release=" + releasePath,
         "--solution=" + targetSolutionPath,

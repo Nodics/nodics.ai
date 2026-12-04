@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module wasteCollection/test/wasteAcceptancePolicyContract @description Verifies authoritative accepted-material rule evaluation. @layer test @owner wasteCollection */
+/**
+ * @module wasteCollection/test/wasteAcceptancePolicyContract
+ * @description Verifies authoritative accepted-material rule evaluation.
+ * @layer test
+ * @owner wasteCollection
+ * @override Extend the wasteCollection test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const policy = require('../src/service/defaultWasteAcceptancePolicyService');
 

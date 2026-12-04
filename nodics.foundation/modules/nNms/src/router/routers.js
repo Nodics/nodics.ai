@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nNms/src/router/routers
  * @description Defines nNms route registration and HTTP exposure metadata.
  * @layer router
- * @owner nNms
+ * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -30,8 +30,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/node/active/:nodeId',
                 }
             },
 
@@ -45,8 +43,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/node/request/responsibility/:nodeId',
                 }
             }
         },
@@ -63,8 +59,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/{moduleName}/node/health/check/stop',
                 }
             }
         }

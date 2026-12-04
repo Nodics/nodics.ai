@@ -11,6 +11,7 @@
 
 "use strict";
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 /**
  * @module bidding/service/defaultBiddingService
  * @description Owns participant-scoped pre-checkout bids, seller acceptance and accepted terms handed
@@ -32,8 +33,30 @@ const crypto = require("node:crypto");
  */
 module.exports = {
   /** Reads the layered negotiation policy; no caller may select a policy implementation. */
-  policy: function () {
-    return CONFIG.get("bidding") || {};
+  policy: function (tenant) {
+    return CONFIG.get("bidding", tenant) || {};
+  },
+  /** Resolves the admitted tenant Store inventory through the Bidding owner. @param {Object} request Admitted context. @returns {Promise<Object>} Effective Store decisions. */
+  stores: async function (request) {
+    const owner = SERVICE.DefaultBiddingStorePolicyService;
+    if (typeof owner?.stores !== "function") this.fail("Auction Store policy is unavailable");
+    const stores = await owner.stores(request);
+    return this.policy(request.tenant).enabled === true ? stores : Object.fromEntries(Object.entries(stores)
+      .filter(([, store]) => owner.isGoverned?.(store) === true));
+  },
+  /** Resolves an exact Store decision for an owner operation. @param {Object} request Admitted context. @param {string} storeCode Exact Store. @returns {Promise<Object|undefined>} Current selection. */
+  storePolicy: async function (request, storeCode) {
+    const owner = SERVICE.DefaultBiddingStorePolicyService;
+    if (typeof owner?.selected !== "function") this.fail("Auction Store policy is unavailable");
+    const store = await owner.selected(request, storeCode);
+    if (CONFIG.get("runtimeRole")?.publication === "OPERATIONAL" &&
+        this.policy(request.tenant).enabled !== true && owner.isGoverned?.(store) !== true) return undefined;
+    return store;
+  },
+  /** Uses validated Store terms or the existing deployment defaults. */
+  negotiationPolicy: function (store, policy) {
+    const owner = SERVICE.DefaultBiddingStorePolicyService;
+    return owner.isGoverned(store) && store.negotiation ? store.negotiation : policy;
   },
   /** Returns a stable negotiation failure without exposing another customer's record. */
   fail: function (message) {
@@ -52,14 +75,15 @@ module.exports = {
    * evidence checks described above.
    */
   participantContext: async function (request) {
-    if (!this.policy().enabled)
+    const enabled = this.policy(request.tenant).enabled;
+    if (enabled !== undefined && enabled !== true)
       this.fail("Bidding is not enabled for this deployment");
     if (SERVICE.DefaultModuleService?.isLocalModuleActive?.("bidding") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL")
       throw new CLASSES.NodicsError(
         "ERR_BIDDING_RUNTIME_FORBIDDEN",
         "Bidding requires its configured operational Commerce runtime",
       );
-    return this.identity().resolve(request);
+    return this.identity(request.tenant).resolve(request);
   },
   /**
    * Resolves the layered seller-authorization seam without accepting executable input.
@@ -69,9 +93,9 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  identity: function () {
+  identity: function (tenant) {
     const service =
-      SERVICE[this.policy().identityService];
+      SERVICE[this.policy(tenant).identityService];
     if (
       !service ||
       typeof service.resolve !== "function" ||
@@ -124,9 +148,18 @@ module.exports = {
     const result = await SERVICE.DefaultCheckoutBidService.get({
       ...this.context(request),
       query: { ...query, enterpriseCode: request.enterpriseCode },
-      searchOptions: { pageSize: limit, pageNumber: 1 },
+      searchOptions: { pageSize: query.code ? 2 : limit, pageNumber: 1 },
     });
-    return SERVICE.DefaultNegotiatedPriceService.records(result);
+    const rows = SERVICE.DefaultNegotiatedPriceService.records(result);
+    const page = result?.data ?? result;
+    if (rows.length > limit || new Set(rows.map(row => row?.code)).size !== rows.length ||
+        (query.code && [page?.count, page?.total].some(total => total !== undefined && total !== rows.length)) ||
+        rows.some(row => typeof row?.code !== "string" || !row.code || row.enterpriseCode !== request.enterpriseCode ||
+          (row.tenant !== undefined && row.tenant !== request.tenant) || query.code && row.code !== query.code ||
+          query.storeCode?.$in && !query.storeCode.$in.includes(row.storeCode) ||
+          query.$or && !(request.authData.principalType === "customer" && row.buyerId === request.ownerId ||
+            request.sellerRefs.some(ref => this.sameRef(ref, this.sellerRef(row)))))) this.fail("The bid read was unconfirmed");
+    return rows;
   },
   /** Requires a durable command identity and an explicit participant review confirmation. */
   command: function (request) {
@@ -160,7 +193,7 @@ module.exports = {
    */
   offer: async function (request, productCode, storeCode) {
     const service =
-      SERVICE[this.policy().offerService];
+      SERVICE[this.policy(request.tenant).offerService];
     if (!service || typeof service.resolve !== "function")
       this.fail("Bidding offer policy is unavailable");
     return service.resolve(request, productCode, storeCode);
@@ -185,28 +218,23 @@ module.exports = {
       revision: bid.revision,
       expiresAt: bid.expiresAt,
       createdAt: bid.createdAt,
-      priceQuoteCode: bid.priceQuoteCode,
-      cartCode: bid.cartCode,
-      orderCode: bid.orderCode,
+      priceQuoteCode: bid.status === "ACCEPTED" ? bid.priceQuoteCode : undefined,
+      cartCode: bid.status === "ACCEPTED" ? bid.cartCode : undefined,
+      orderCode: bid.status === "ACCEPTED" ? bid.orderCode : undefined,
       policyVersion: bid.policyVersion,
-      holdTiming: this.policy().holdTiming,
+      holdTiming: this.policy(request.tenant).holdTiming,
     };
-    if (bid.orderCode) {
+    if (result.orderCode) {
+      const query = { code: bid.orderCode, ownerId: bid.buyerId, enterpriseCode: request.enterpriseCode, status: "COMPLETED" };
       const response = await SERVICE.DefaultCheckoutCheckpointService.get({
-        ...this.context(request),
-        query: {
-          code: bid.orderCode,
-          ownerId: bid.buyerId,
-          enterpriseCode: request.enterpriseCode,
-          status: "COMPLETED",
-        },
-        searchOptions: { pageSize: 1, pageNumber: 1 },
+        ...this.context(request), query, searchOptions: { pageSize: 2, pageNumber: 1 },
       });
-      result.purchaseStatus = SERVICE.DefaultNegotiatedPriceService.records(
-        response,
-      ).length
-        ? "COMPLETED"
-        : "NOT_COMPLETED";
+      const rows = SERVICE.DefaultNegotiatedPriceService.records(response);
+      const page = response?.data ?? response;
+      if (rows.length > 1 || [page?.count, page?.total].some(total => total !== undefined && total !== rows.length) ||
+          rows.some(row => !row || Object.entries(query).some(([key, value]) => row[key] !== value) ||
+            row.tenant !== undefined && row.tenant !== request.tenant)) this.fail("Checkout purchase status was unconfirmed");
+      result.purchaseStatus = rows.length ? "COMPLETED" : "NOT_COMPLETED";
     }
     if (
       ["OPEN", "ACCEPTED"].includes(result.status) &&
@@ -219,16 +247,21 @@ module.exports = {
   /** Lists the authenticated participant's incoming and outgoing bids without exposing other negotiations. */
   list: async function (input) {
     const request = await this.participantContext(input);
+    const policy = this.policy(request.tenant);
+    const stores = await this.stores(request);
     const bids = await this.records(request, {
       ...this.participantQuery(request),
-      storeCode: { $in: Object.keys(this.policy().stores || {}) },
+      storeCode: { $in: Object.keys(stores) },
     });
+    const versions = new Set(Object.values(stores)
+      .filter(store => store?.enterpriseCode === request.enterpriseCode)
+      .map(store => this.negotiationPolicy(store, policy).policyVersion));
     const output = [];
     for (const bid of bids) output.push(await this.project(request, bid));
     return {
       bids: output,
-      holdTiming: this.policy().holdTiming,
-      policyVersion: this.policy().policyVersion,
+      holdTiming: policy.holdTiming,
+      policyVersion: versions.size === 1 ? versions.values().next().value : policy.policyVersion,
     };
   },
   /** Resolves a bid only for its buyer or seller, using the same failure for missing and inaccessible records. */
@@ -266,7 +299,7 @@ module.exports = {
     const request = await this.participantContext(input),
       key = this.command(request),
       p = request.payload || {},
-      policy = this.policy(),
+      policy = this.policy(request.tenant),
       exact = SERVICE.DefaultExactAmountService;
     if (request.authData.principalType !== "customer" || !request.customerCode)
       this.fail("A Commerce customer is required to place a bid");
@@ -282,11 +315,7 @@ module.exports = {
     } catch {
       this.fail("Enter an exact positive bid amount");
     }
-    if (
-      exact.parse(amount).scale > Number(policy.amountScale) ||
-      exact.compare(amount, "0") <= 0 ||
-      exact.compare(amount, policy.maximumAmount) > 0
-    )
+    if (exact.compare(amount, "0") <= 0)
       this.fail("The bid amount is outside the configured limits");
     const code =
       "CHECKOUT_BID_" +
@@ -315,6 +344,13 @@ module.exports = {
       p.productCode,
       p.storeCode,
     );
+    const owner = SERVICE.DefaultBiddingStorePolicyService;
+    const amountPolicy = this.negotiationPolicy(store, policy);
+    const { amountScale, maximumAmount, policyVersion } = amountPolicy;
+    owner.negotiationTerms({ amountScale, maximumAmount, policyVersion });
+    if (exact.parse(amount).scale > amountScale ||
+        exact.compare(amount, maximumAmount) > 0)
+      this.fail("The bid amount is outside the configured limits");
     if (product.localizedAttributes?.commerceBidding?.mode === "AUCTION")
       this.fail("Use the published auction round for this offer");
     if (request.sellerRefs.some((ref) => this.sameRef(ref, sellerRef)))
@@ -344,12 +380,17 @@ module.exports = {
       commandHash,
       idempotencyKey: key,
       correlationId: request.correlationId || code,
-      policyVersion: policy.policyVersion,
+      policyVersion,
     };
+    if (amountPolicy !== policy) {
+      const current = await this.storePolicy(request, p.storeCode);
+      if (!owner.isGoverned(current) || !isDeepStrictEqual(current, store))
+        this.fail("Auction Store policy is unavailable or changed");
+    }
+    const context = this.context(request);
     try {
       await SERVICE.DefaultCheckoutBidService.save({
-        ...this.context(request),
-        model,
+        ...context, options: { ...context.options, insertOnly: true }, model,
       });
     } catch (error) {
       existing = (await this.records(request, { code }, 1))[0];
@@ -357,7 +398,10 @@ module.exports = {
       if (existing.commandHash !== commandHash)
         this.fail("This bid reference belongs to different terms");
     }
-    return this.project(request, await this.participant(request, code));
+    const persisted = await this.participant(request, code);
+    if (persisted.commandHash !== commandHash || persisted.buyerId !== request.ownerId)
+      this.fail("This bid reference belongs to different terms");
+    return this.project(request, persisted);
   },
   /** Applies a generated compare-and-set update; stale decisions cannot replace another participant's action. */
   update: async function (request, bid, patch) {
@@ -371,6 +415,29 @@ module.exports = {
       model: { ...patch, code: bid.code, revision: bid.revision },
     });
     return this.participant(request, bid.code);
+  },
+  /** Requires current Store admission without changing previously retained quote terms. */
+  checkoutStore: async function (request, storeCode) {
+    const store = await this.storePolicy(request, storeCode);
+    if (store?.enterpriseCode !== request.enterpriseCode) this.fail("This store does not accept bids");
+    return store;
+  },
+  /** Retains the original Checkout identities. Only a new, unissued decision uses current tenant Store terms. */
+  checkoutBinding: function (request, bid, store, retained, create = false) {
+    const priceQuoteCode = bid.code + "_QUOTE";
+    const suffix = this.hash([request.tenant, request.enterpriseCode, bid.code]).slice(0, 24).toUpperCase();
+    if (retained && [retained.priceQuoteCode, retained.cartCode, retained.orderCode].some(value => value !== undefined)) {
+      if ((retained.priceQuoteCode ?? retained.code) !== priceQuoteCode || typeof retained.orderCode !== "string" ||
+          !retained.orderCode.endsWith(suffix) || retained.cartCode !== retained.orderCode + "_CART")
+        this.fail("The original checkout references are unconfirmed");
+      return { priceQuoteCode, cartCode: retained.cartCode, orderCode: retained.orderCode };
+    }
+    if (!create) return undefined;
+    if (retained) this.fail("The original Pricing quote has no checkout references");
+    const prefix = store.orderCodePrefix || this.policy(request.tenant).orderCodePrefix;
+    if (typeof prefix !== "string" || !prefix.trim()) this.fail("An order reference policy is required");
+    const orderCode = prefix + suffix;
+    return { priceQuoteCode, cartCode: orderCode + "_CART", orderCode };
   },
   /**
    * Accepts, rejects or withdraws reviewed terms; acceptance is durable before issuing its private
@@ -412,6 +479,7 @@ module.exports = {
       bid.status === "ACCEPTING" &&
       bid.decisionKey === key;
     if (!resuming) {
+      let binding;
       if (
         bid.status !== "OPEN" ||
         Date.parse(bid.expiresAt) <= Date.now() ||
@@ -426,22 +494,29 @@ module.exports = {
         );
         if (!this.sameRef(sellerRef, this.sellerRef(bid)))
           this.fail("The published seller changed");
+        const store = await this.checkoutStore(request, bid.storeCode);
+        binding = this.checkoutBinding(request, bid, store, null, true);
       }
       bid = await this.update(request, bid, {
         status: action === "ACCEPT" ? "ACCEPTING" : status,
         decisionKey: key,
-        ...(action === "ACCEPT" ? { acceptedAt: new Date() } : {}),
+        ...(action === "ACCEPT" ? { ...binding, acceptedAt: new Date() } : {}),
       });
     }
     if (action !== "ACCEPT") return this.project(request, bid);
-    const store = this.policy().stores[bid.storeCode];
-    const orderCode =
-      (store.orderCodePrefix || this.policy().orderCodePrefix) +
-      this.hash([request.tenant, request.enterpriseCode, bid.code])
-        .slice(0, 24)
-        .toUpperCase();
-    const cartCode = orderCode + "_CART",
-      priceQuoteCode = bid.code + "_QUOTE";
+    const store = await this.checkoutStore(request, bid.storeCode);
+    let binding = this.checkoutBinding(request, bid, store, bid);
+    if (!binding) {
+      // Older ACCEPTING records can predate the persisted tuple. Pricing retains an already issued quote.
+      const originalQuote = await SERVICE.DefaultNegotiatedPriceService.read(request, bid.code + "_QUOTE");
+      binding = this.checkoutBinding(request, bid, store, originalQuote, true);
+      bid = await this.update(request, bid, binding);
+      await this.checkoutStore(request, bid.storeCode);
+    }
+    if (bid.status !== "ACCEPTING" || bid.decisionKey !== key ||
+        !Object.entries(binding).every(([field, value]) => bid[field] === value))
+      this.fail("The original checkout references are unconfirmed");
+    const { priceQuoteCode, cartCode, orderCode } = binding;
     await SERVICE.DefaultNegotiatedPriceService.issue(
       { ...request, authData: this.context(request).authData },
       {
@@ -464,6 +539,7 @@ module.exports = {
         correlationId: bid.correlationId,
       },
     );
+    await this.checkoutStore(request, bid.storeCode);
     bid = await this.update(request, bid, {
       status: "ACCEPTED",
       priceQuoteCode,

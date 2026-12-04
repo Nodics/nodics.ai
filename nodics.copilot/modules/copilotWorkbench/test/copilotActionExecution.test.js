@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module copilotWorkbench/test/copilotActionExecution @description Verifies atomic action claims, immutable related rows, enterprise isolation and no replay after uncertain domain outcomes. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotActionExecution
+ * @description Verifies atomic action claims, immutable related rows, enterprise isolation and no replay
+ *   after uncertain domain outcomes.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const execution = require("../src/service/defaultCopilotActionExecutionService");

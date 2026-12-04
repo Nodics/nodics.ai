@@ -29,7 +29,9 @@ The installer independently requires an authenticated human access principal,
 the exact request tenant, its authenticated enterprise and
 `commerce.inventory.operate`. Import permission alone is insufficient. Generated
 reads/writes retain this principal; no synthetic administrator/service grant is
-created. The runtime must be `COMMERCE` with Inventory publication `ONLINE`.
+created. The contribution selects the Commerce destination. Inventory independently
+requires an active local Inventory module on the OPERATIONAL receiver and its
+ONLINE publication role. The receiver can use a project-specific server name.
 
 The named `schemaPolicies.inventory.openingReceiptHuman` policy admits
 `commerceInventoryOpeningUserGroup` at access point 2 (read/write, below remove)

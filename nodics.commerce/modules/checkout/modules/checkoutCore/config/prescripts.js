@@ -9,5 +9,11 @@
 
  */
 
-/** @module checkoutCore/config/prescripts @layer config @owner checkoutCore */
+/**
+ * @module checkoutCore/config/prescripts
+ * @description Reserves the extension point for checkoutCore pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner checkoutCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

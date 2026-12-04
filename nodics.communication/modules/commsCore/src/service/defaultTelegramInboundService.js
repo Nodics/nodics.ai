@@ -74,7 +74,7 @@ module.exports = {
     const suppliedHash = crypto.createHash("sha256").update(supplied).digest();
     let matches = 0;
     for (const reference of receiver.webhookSecretReferences) {
-      const secret = SERVICE.DefaultTelegramCommunicationProviderService.configuredCredential(reference, {});
+      const secret = SERVICE.DefaultTelegramCommunicationProviderService.configuredCredential(reference, {}, receiver.tenant);
       if (typeof secret !== "string" || !/^[A-Za-z0-9_-]{1,256}$/.test(secret))
         throw this.failure("CONTEXT");
       matches |= Number(crypto.timingSafeEqual(suppliedHash, crypto.createHash("sha256").update(secret).digest()));
@@ -221,7 +221,7 @@ module.exports = {
           model, internalPersistence: "DURABLE_JOURNAL",
           options: { recursive: false, insertOnly: true },
         }));
-        SERVICE.DefaultCommunicationRuntimeService.assertWrite(result);
+        SERVICE.DefaultCommunicationRuntimeService.assertWrite(result, model.code, context.tenant);
         acknowledged = true;
       } catch (_) { /* A duplicate or lost acknowledgment requires a bounded owner read. */ }
       const stored = await this.readReceipt(context, model.code);

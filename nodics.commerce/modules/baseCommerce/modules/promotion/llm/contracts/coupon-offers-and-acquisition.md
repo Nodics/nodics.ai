@@ -9,8 +9,9 @@ Payment consideration, entitlements, reveal, delivery and staff redemption.
 ## Governed Offer
 
 For a fixed-expiry offer, set `couponOffer.expiryReminderEnabled` to `true`
-to opt purchases into Digital reminder eligibility. Promotion retains the
-choice at purchase. Omitted or false choices preserve ordinary coupon rights
+to opt purchases into Digital reminder eligibility. An enabled offer can
+supply `expiryReminderLeadTimeSeconds` between 1 and 31536000. Promotion
+retains both terms at purchase. Omitted or false choices preserve ordinary coupon rights
 and do not enroll the purchase. Recipient and channel eligibility are checked
 again at delivery.
 
@@ -112,10 +113,14 @@ vendor reference as unsaved selections, never actors, approvals or consent.
 ```
 
 `UNLIMITED` omits quantity. `NONE` expiry omits `at`. Omit `ownerLimit` for no
-additional lifetime limit. Requirements are `REWARDS`, `CERTIFICATES` or `BOTH`;
+additional lifetime limit. Requirements are `PAYMENT`, `REWARDS`, `CERTIFICATES` or `BOTH`;
 only the applicable price/certificate branches are accepted. Optional canonical
 `brandCodes` and `modelCodes` constrain certificate selection. Unsupported keys
-fail. Price references belong to Pricing; no local balance or price calculation.
+fail. Pricing owns both ordinary and rewards price references.
+For a monetary sale the offer contains `{ type: "PAYMENT", priceRef: "<price-row-code>" }`.
+Pricing resolves the selected Store and Product row in Checkout. Promotion stores no
+currency or amount and requests no certificates for that purchase. Payment owns the
+capture. The signed order, entry and buyer scope stay attached to the acquisition.
 
 Benefits, conditions, acquisition rules, supply and retained terms become immutable
 at creation. Generic, imported and successor-version mutations cannot change
@@ -169,8 +174,10 @@ Implemented ports alone do not establish an operational purchase journey:
   per selected certificate. The owner, not caller data, attests these fields.
 - `completion(request)` reconciles required inputs under the exact order and
   returns `{status: COMPLETED, orderCode, ownerRef, certificateCodes,
-  rewardCaptureReference?}` only after every selected certificate is consumed and
-  required points captured. Certificate-only omits capture entirely. It must not
+  rewardCaptureReference?, paymentCaptureReference?}` after the required consideration settles.
+  PAYMENT returns the original Payment capture reference and an empty certificate list.
+  REWARDS and BOTH return the reward capture reference. CERTIFICATES omits both.
+  An unpaid order or authorization alone leaves the coupon reserved. It must not
   depend on a usable coupon existing first: this is the consideration checkpoint.
 - `failed(request)` returns `{status: FAILED, orderCode, couponUsable: false,
   inputsReconciled: true}` only when canonical common recovery confirms genuine
@@ -227,8 +234,9 @@ reward credit, inter-Enterprise settlement or merchant guarantee is added.
 
 ## Reporting And Privacy
 
-`DefaultCouponAcquisitionReportingService.refresh` is an inactive-by-default
-service command suitable for the existing scheduler. No schedule is activated.
+`DefaultCouponAcquisitionReportingService.refresh` uses the routed tenant’s policy.
+Its neutral default requires the enclosing receiver’s live caller check. Explicit
+false denies refresh. Cron dispatch additionally requires its own selected job.
 Canonical source responses include `{tenant, snapshotId, coverageThrough,
 historyComplete: true, events, complete, nextCursor}`. Every page shares the same
 snapshot and coverage. Events contain `sourceId`, `kind: PURCHASE|REDEMPTION`,
@@ -314,7 +322,7 @@ original employee scope after the generated read, and prefill additionally
 retains draft permission. Missing, ambiguous and foreign rows refuse.
 
 Workspace keys: `promotion.couponOffers` / `authoring` uses COMMERCE_STAGED/STAGED;
-`promotion.couponAcquisition` / `reporting` uses COMMERCE/ONLINE. Both require
+`promotion.couponAcquisition` / `reporting` uses COMMERCE/OPERATIONAL. Both require
 `commerce.promotion.read`; creation also requires draft admission and manage
 permission. Axis registry registration is separate from backend navigation.
 Report export consumes the same protected aggregate endpoint, never raw rows.
@@ -324,7 +332,7 @@ Promotion validates the canonical offer through `DefaultCouponOfferService` and
 projects its live `purchaseRequirements` into `acquisitionRequirements`:
 
 ```ts
-type AcquisitionRequirements = null | { type: 'REWARDS' } | {
+type AcquisitionRequirements = null | { type: 'PAYMENT' | 'REWARDS' } | {
   type: 'CERTIFICATES' | 'BOTH';
   certificates: {
     quantity: number;
@@ -343,7 +351,7 @@ copies requirements from Product attributes, indexed snapshots or browser input.
 Missing canonical policy returns `null`, `available:false`, `OUT_OF_STOCK`.
 Malformed policy rejects; consumers must never infer REWARDS from unknown.
 Known exhausted supply retains its requirements but remains unavailable.
-`CERTIFICATES` has no reward payment; `BOTH` needs both inputs. Pricing owns the
+`PAYMENT` uses the ordinary checkout price. `CERTIFICATES` consumes certificates alone. `BOTH` consumes rewards and certificates. Pricing owns the
 displayed price and Checkout recalculates/revalidates before acquisition.
 This DTO is guidance, not certificate eligibility, a reservation or authority.
 Private priceRef, campaign, batch, counts, limits and tokens are excluded.
@@ -455,12 +463,28 @@ qualification follows from catalogue availability or a completed purchase.
 
 ## Business report selection
 
-Coupon workspace `reportChannels` projects validated
-`promotion.acquisitionReporting.channelOptions`, whose framework default is an
-empty list. Deployments supply only actual channel selections (code/name); names
-are presentation, never a grant or report-data source. Duplicate or malformed
-choices fail validation. Business campaign safe search advertises the public name
-field as well as code while retaining signed tenant/Enterprise predicates. Axis
+The Operational Coupon workspace projects `reportChannels` from Promotion's
+tenant-scoped `reportChannels` catalogue. The workspace checks the original
+signed worker and tenant before and after the scoped owner read. The private
+record uses the Promotion-owned `PROMOTION_REPORT_CHANNEL_CATALOGUE` installer
+for a reviewed explicit nImport Sample on its matching Operational receiver.
+The original signed tenant administrator needs both `import.sample.run` and
+`commerce.promotion.manage`. The installer verifies the exact manifest and
+tenant, uses its private insert-only guard and confirms the retained catalogue
+and release identity. An identical replay returns the retained result. An
+existing different catalogue requires its own reviewed change. Generated
+schema and generic import operations cannot mutate this private model.
+An inactive catalogue or an explicit empty list projects
+zero choices. An acknowledged empty owner read preserves the legacy
+`promotion.acquisitionReporting.channelOptions` choice until adoption.
+Workspaces outside the Operational context retain their configured choices. Unavailable
+reads, foreign or duplicate rows, malformed values and authority drift fail
+closed. The stored catalogue supports up to 100 choices independently of
+Store selection. Options preserve their code/name fields and declared order.
+
+Channel names describe presentation, with report-data selection and grants
+owned by their existing operations. Business campaign safe search advertises
+the public name field as well as code while retaining signed tenant/Enterprise predicates. Axis
 uses the admitted Staged source for offer-name selection and the operational owner
 for report data. Localized watermark display retains the original UTC timestamp
 and exported aggregate; privacy suppression and billing boundaries are unchanged.

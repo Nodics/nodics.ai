@@ -9,14 +9,21 @@
 
  */
 
-/** @module editorial/acceptance/defaultEditorialLiveJourneyAcceptanceService @description Canonical Editorial authoring, workflow, publication and withdrawal evidence. @owner editorial @layer tooling */
+/**
+ * @module editorial/acceptance/defaultEditorialLiveJourneyAcceptanceService
+ * @description Canonical Editorial authoring, workflow, publication and withdrawal evidence.
+ * @layer service
+ * @owner editorial
+ * @override Extend the runner through its existing acceptance inputs and preserve the editorial receiver
+ *   checks.
+ */
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { parseAcceptanceResponse } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { fetchAcceptanceReceiver, parseAcceptanceResponse } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { readProjectEnvironmentConfiguration, projectRuntimeAcceptance, projectRuntime, projectEndpointUrl, projectCorsOrigin } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 const require = createRequire(import.meta.url);
 
@@ -26,23 +33,20 @@ export async function runEditorialLiveJourneyAcceptance({
   configuration, acceptance, execute = false, approvePublications = false, fetch: fetchRequest = globalThis.fetch,
 } = {}) {
   if (execute !== true || approvePublications !== true) throw new Error('Explicit --execute --approve-publications is required');
-  const fetch = (url, options = {}) => fetchRequest(url, { ...options, signal: AbortSignal.timeout(30000) });
-const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '');
-const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'PLATFORM' }).editorialLive;
+  const fetch = (baseUrl, route, options) => fetchAcceptanceReceiver(baseUrl, route, options, fetchRequest);
+const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '', environment);
+const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'PLATFORM' }, environment).editorialLive;
 if (!config?.siteCode) throw new Error('Select an Editorial site fixture');
 const requestOrigin = environment.NODICS_ACCEPTANCE_ORIGIN || projectCorsOrigin(environmentProfile, 'axis');
-const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' });
-const wcmsUrl = environment.AXIS_WCMS_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_STAGED' });
-const wcmsOnlineUrl = environment.AXIS_WCMS_ONLINE_URL || environment.NODICS_WCMS_ONLINE_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_ONLINE' });
-const processUrl = environment.AXIS_PROCESS_URL || projectEndpointUrl(environmentProfile, { role: 'PROCESS' });
+const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' }, 'backends', 'secure');
+const wcmsUrl = environment.AXIS_WCMS_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_STAGED' }, 'backends', 'secure');
+const wcmsOnlineUrl = environment.AXIS_WCMS_ONLINE_URL || environment.NODICS_WCMS_ONLINE_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_ONLINE' }, 'backends', 'secure');
+const processUrl = environment.AXIS_PROCESS_URL || projectEndpointUrl(environmentProfile, { role: 'PROCESS' }, 'backends', 'secure');
 const enterpriseCode = environment.AXIS_ENTERPRISE || 'default';
 const tenant = environment.AXIS_TENANT || 'default';
 const loginId = environment.AXIS_LOGIN_ID || 'admin';
 const password = environment.AXIS_PASSWORD || environment.NODICS_BOOTSTRAP_ADMIN_PASSWORD;
 
-function endpoint(baseUrl, path) {
-  return new URL(path, baseUrl).toString();
-}
 
 function payload(body) {
   if (!body || typeof body !== 'object') return body;
@@ -52,7 +56,7 @@ function payload(body) {
 }
 
 async function requestJson(baseUrl, path, options = {}) {
-  const response = await fetch(endpoint(baseUrl, path), {
+  const response = await fetch(baseUrl, path, {
     ...options,
     headers: {
       Accept: 'application/json',
@@ -60,17 +64,13 @@ async function requestJson(baseUrl, path, options = {}) {
       ...(options.headers || {}),
     },
   });
-  return parseAcceptanceResponse(response, {
-    route: path,
-    errorLimit: 260,
-    malformed: (response, text) => `${path} returned non-JSON response: ${text.slice(0, 180)}`,
-  });
+  return parseAcceptanceResponse(response);
 }
 
 
 async function expectOk(baseUrl, path) {
-  const response = await fetch(endpoint(baseUrl, path));
-  if (!response.ok) throw new Error(`${baseUrl}${path} returned HTTP ${response.status}`);
+  const response = await fetch(baseUrl, path);
+  if (!response.ok) throw new Error(`Readiness probe returned HTTP ${response.status}`);
 }
 
 async function authenticate() {
@@ -224,7 +224,7 @@ async function main() {
       method: 'POST',
     }),
   );
-  if (!validation?.valid || validation?.article?.status !== 'READY' || validation.article.code !== articleCode || validation.article.revision !== sourceRevision) throw new Error(`Editorial validation blocked: ${JSON.stringify(validation)}`);
+  if (!validation?.valid || validation?.article?.status !== 'READY' || validation.article.code !== articleCode || validation.article.revision !== sourceRevision) throw new Error(`Editorial validation blocked`);
   const readyArticle = validation.article;
   console.log('PASS 2 validated Editorial content and marked article READY before workflow');
 
@@ -236,7 +236,7 @@ async function main() {
     }),
   );
   const workflowInstanceCode = submitted?.workflowInstanceCode || submitted?.processResult?.instance?.code;
-  if (!workflowInstanceCode) throw new Error(`Editorial submit did not return workflow instance evidence: ${JSON.stringify(submitted)}`);
+  if (!workflowInstanceCode) throw new Error(`Editorial submit did not return workflow instance evidence`);
   console.log(`PASS 3 started Editorial approval workflow ${workflowInstanceCode}`);
 
   const tasks = payload(
@@ -256,14 +256,14 @@ async function main() {
       method: 'POST',
     }),
   );
-  if (completed?.instance?.status !== 'COMPLETED') throw new Error(`Editorial workflow did not complete: ${JSON.stringify(completed)}`);
+  if (completed?.instance?.status !== 'COMPLETED') throw new Error(`Editorial workflow did not complete`);
   const approvedRead = payload(
     await requestJson(wcmsUrl, `/nodics/editorial/v0/editorialarticle/code/${encodeURIComponent(articleCode)}`, {
       headers,
     }),
   );
   const approvedArticle = Array.isArray(approvedRead) ? approvedRead[0] : approvedRead;
-  if (approvedArticle?.code !== articleCode || approvedArticle?.status !== 'APPROVED' || approvedArticle.revision !== sourceRevision) throw new Error(`Editorial article was not approved by workflow: ${JSON.stringify(approvedArticle)}`);
+  if (approvedArticle?.code !== articleCode || approvedArticle?.status !== 'APPROVED' || approvedArticle.revision !== sourceRevision) throw new Error(`Editorial article was not approved by workflow`);
   console.log('PASS 4 approved workflow and applied Editorial APPROVED status');
 
   const publication = payload(
@@ -281,7 +281,7 @@ async function main() {
       method: 'POST',
     }),
   );
-  if (publication?.state !== 'ONLINE' || publication?.code !== `editorial-${articleCode}-r${sourceRevision}` || !Number.isSafeInteger(publication?.revision) || publication.revision < 0) throw new Error(`nPublish did not move Editorial publication ONLINE with matching identity and revision: ${JSON.stringify(publication)}`);
+  if (publication?.state !== 'ONLINE' || publication?.code !== `editorial-${articleCode}-r${sourceRevision}` || !Number.isSafeInteger(publication?.revision) || publication.revision < 0) throw new Error(`nPublish did not move Editorial publication ONLINE with matching identity and revision`);
   console.log(`PASS 5 published through nPublish to ONLINE publication ${publication.code}`);
 
   const list = payload(
@@ -295,7 +295,7 @@ async function main() {
       headers: baseHeaders,
     }),
   );
-  if (detail?.articleCode !== articleCode || detail?.title !== localization.title) throw new Error(`Published article detail was incorrect: ${JSON.stringify(detail)}`);
+  if (detail?.articleCode !== articleCode || detail?.title !== localization.title) throw new Error(`Published article detail was incorrect`);
   console.log('PASS 6 verified Online listing and detail delivery projections');
 
   const structured = payload(
@@ -326,8 +326,8 @@ async function main() {
       method: 'POST',
     }),
   );
-  if (withdrawn?.state !== 'WITHDRAWN') throw new Error(`Editorial withdrawal did not finish through nPublish: ${JSON.stringify(withdrawn)}`);
-  const withdrawnDetail = await fetch(endpoint(wcmsOnlineUrl, `/nodics/editorial/v0/delivery/articles/${encodeURIComponent(slug)}?siteCode=${encodeURIComponent(config.siteCode)}&localeCode=en&channel=web`), { headers: baseHeaders });
+  if (withdrawn?.state !== 'WITHDRAWN') throw new Error(`Editorial withdrawal did not finish through nPublish`);
+  const withdrawnDetail = await fetch(wcmsOnlineUrl, `/nodics/editorial/v0/delivery/articles/${encodeURIComponent(slug)}?siteCode=${encodeURIComponent(config.siteCode)}&localeCode=en&channel=web`, { headers: baseHeaders });
   if (withdrawnDetail.status !== 404) throw new Error('Withdrawn article must return 404, not an authorization or server failure');
   console.log('PASS 8 verified live withdrawal through publishing and delivery APIs');
 

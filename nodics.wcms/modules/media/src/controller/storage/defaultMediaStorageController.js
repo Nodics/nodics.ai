@@ -26,7 +26,7 @@ module.exports = {
             return FACADE.DefaultMediaStorageFacade.retainedPublication(operation, input, context);
         });
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Prepares or activates exact retained Media content. */
     deployRetainedPublication: function (request, callback) { return this.invokeRetainedPublication('deploy', request, callback); },
@@ -45,7 +45,7 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_MED_00023', 'Media library operation is unavailable or invalid');
         });
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Checks stored Staged publication intent for an authenticated target runtime. */
     authorizeRetainedPublication: function (request, callback) { return this.invokeRetainedPublication('authorizeTarget', request, callback); },
@@ -87,7 +87,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.resolveStoragePolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.resolveStoragePolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.resolveStoragePolicy(input);
         }
@@ -101,9 +101,9 @@ module.exports = {
      */
     listMediaContexts: function (request, callback) {
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.listMediaContexts().then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.listMediaContexts({ tenant: request?.tenant }).then(success => callback(null, success), callback);
         } else {
-            return FACADE.DefaultMediaStorageFacade.listMediaContexts();
+            return FACADE.DefaultMediaStorageFacade.listMediaContexts({ tenant: request?.tenant });
         }
     },
     /**
@@ -119,7 +119,7 @@ module.exports = {
             authData: request && request.authData
         };
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.summarizeStorageProviders(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.summarizeStorageProviders(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.summarizeStorageProviders(input);
         }
@@ -139,7 +139,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.saveFolderPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.saveFolderPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.saveFolderPolicy(input);
         }
@@ -159,7 +159,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.saveFolderPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.saveFolderPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.saveFolderPolicy(input);
         }
@@ -179,7 +179,7 @@ module.exports = {
             authData: request && request.authData
         };
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.activateFolderPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.activateFolderPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.activateFolderPolicy(input);
         }
@@ -199,7 +199,7 @@ module.exports = {
             authData: request && request.authData
         };
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.deactivateFolderPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.deactivateFolderPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.deactivateFolderPolicy(input);
         }
@@ -219,7 +219,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.saveFormatPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.saveFormatPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.saveFormatPolicy(input);
         }
@@ -239,7 +239,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.saveFormatPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.saveFormatPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.saveFormatPolicy(input);
         }
@@ -259,7 +259,7 @@ module.exports = {
             authData: request && request.authData
         };
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.activateFormatPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.activateFormatPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.activateFormatPolicy(input);
         }
@@ -279,7 +279,7 @@ module.exports = {
             authData: request && request.authData
         };
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.deactivateFormatPolicy(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.deactivateFormatPolicy(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.deactivateFormatPolicy(input);
         }
@@ -290,7 +290,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.addMediaSetEntry(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.addMediaSetEntry(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.addMediaSetEntry(input);
         }
@@ -301,7 +301,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.updateMediaSetEntry(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.updateMediaSetEntry(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.updateMediaSetEntry(input);
         }
@@ -311,7 +311,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.removeMediaSetEntry(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.removeMediaSetEntry(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.removeMediaSetEntry(input);
         }
@@ -322,7 +322,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.reorderMediaSetEntries(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.reorderMediaSetEntries(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.reorderMediaSetEntries(input);
         }
@@ -332,7 +332,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.setPrimaryMediaSetEntry(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.setPrimaryMediaSetEntry(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.setPrimaryMediaSetEntry(input);
         }
@@ -343,7 +343,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.approveMediaReference(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.approveMediaReference(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.approveMediaReference(input);
         }
@@ -354,7 +354,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.activateMediaReference(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.activateMediaReference(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.activateMediaReference(input);
         }
@@ -365,7 +365,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.deactivateMediaReference(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.deactivateMediaReference(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.deactivateMediaReference(input);
         }
@@ -384,7 +384,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.resolveStorageLocation(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.resolveStorageLocation(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.resolveStorageLocation(input);
         }
@@ -400,7 +400,7 @@ module.exports = {
         const body = request && request.httpRequest && request.httpRequest.body || {};
         const input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
         const result = FACADE.DefaultMediaStorageFacade.inspectUpload(input);
-        if (callback) return result.then(value => callback(null, value)).catch(error => callback(error));
+        if (callback) return result.then(value => callback(null, value), error => callback(error));
         return result;
     },
     /** Reads one bounded Media-owned metadata aggregate through the authenticated facade. */
@@ -411,7 +411,7 @@ module.exports = {
             if (Object.keys(http.query || {}).length) SERVICE.DefaultMediaLibraryService.fail();
             return FACADE.DefaultMediaStorageFacade.readReadiness(http.body || {}, { tenant: request.tenant, authData: request.authData });
         }).catch(() => { throw new CLASSES.NodicsError('ERR_MED_00023', 'Media readiness evidence is unavailable'); });
-        if (callback) return result.then(value => callback(null, value)).catch(error => callback(error));
+        if (callback) return result.then(value => callback(null, value), error => callback(error));
         return result;
     },
     /**
@@ -439,7 +439,7 @@ module.exports = {
             files: files
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.uploadMedia(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.uploadMedia(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.uploadMedia(input);
         }
@@ -458,7 +458,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.importPublishedMediaAssets(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.importPublishedMediaAssets(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.importPublishedMediaAssets(input);
         }
@@ -477,7 +477,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.reconcilePublishedMediaReplication(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.reconcilePublishedMediaReplication(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.reconcilePublishedMediaReplication(input);
         }
@@ -496,7 +496,7 @@ module.exports = {
             authData: request && request.authData
         });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.retryPendingMediaReplication(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.retryPendingMediaReplication(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.retryPendingMediaReplication(input);
         }
@@ -506,7 +506,7 @@ module.exports = {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.buildArtifactTransferManifest(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.buildArtifactTransferManifest(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.buildArtifactTransferManifest(input);
         }
@@ -516,7 +516,7 @@ module.exports = {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.recordArtifactPublicationReceipt(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.recordArtifactPublicationReceipt(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.recordArtifactPublicationReceipt(input);
         }
@@ -526,7 +526,7 @@ module.exports = {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.switchProdDrMediaRoles(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.switchProdDrMediaRoles(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.switchProdDrMediaRoles(input);
         }
@@ -536,7 +536,7 @@ module.exports = {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.previewCleanupCandidates(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.previewCleanupCandidates(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.previewCleanupCandidates(input);
         }
@@ -546,7 +546,7 @@ module.exports = {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.scanCleanupCandidates(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.scanCleanupCandidates(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.scanCleanupCandidates(input);
         }
@@ -557,7 +557,7 @@ module.exports = {
         let params = request && request.httpRequest && request.httpRequest.params || {};
         let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.markCleanupCandidatePassive(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.markCleanupCandidatePassive(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.markCleanupCandidatePassive(input);
         }
@@ -567,7 +567,7 @@ module.exports = {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.runPassiveRetentionCleanup(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.runPassiveRetentionCleanup(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.runPassiveRetentionCleanup(input);
         }
@@ -617,7 +617,7 @@ module.exports = {
             query: query
         };
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.deliverMediaContent(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.deliverMediaContent(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.deliverMediaContent(input);
         }
@@ -648,7 +648,7 @@ module.exports = {
             download: true
         };
         if (callback) {
-            FACADE.DefaultMediaStorageFacade.deliverMediaContent(input).then(success => callback(null, success)).catch(error => callback(error));
+            return FACADE.DefaultMediaStorageFacade.deliverMediaContent(input).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultMediaStorageFacade.deliverMediaContent(input);
         }

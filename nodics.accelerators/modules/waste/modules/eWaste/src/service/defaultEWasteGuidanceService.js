@@ -11,21 +11,26 @@
 
 "use strict";
 
-/** @module eWaste/service/defaultEWasteGuidanceService @description Supplies configured domain guidance while retaining canonical Waste conversation and correction commands. @layer service @owner eWaste */
+/**
+ * @module eWaste/service/defaultEWasteGuidanceService
+ * @description Supplies configured domain guidance while retaining canonical Waste conversation and correction commands.
+ * @layer service
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteGuidanceService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Delegates persistence, revision checks and correction routing to the domain conversation. */
   message: function (request) {
     return SERVICE.DefaultEWasteConversationService.guidance(request, {
-      fixedMessage: this.fixedMessage.bind(this),
+      fixedMessage: (text) => this.fixedMessage(text, request),
     });
   },
   /** Explains domain handling and arrival policy without inventing retention terms. */
-  fixedMessage: function (text) {
+  fixedMessage: async function (text, request) {
     let message;
     if (/location|gps|permission|from home|nearest|arriv/i.test(text)) {
-      const journey = SERVICE.DefaultEWasteJourneyService.settings();
-      const radius = journey.arrivalRadiusMetres;
-      message = `Fresh location checks whether you are within ${radius} metres of a collection centre. If you already granted access, we capture it automatically. You may browse the map without sharing location; submission requires an arrival check. If location is blocked, enable it in device or browser settings and retry. Your item details are unchanged.`;
+      const { arrivalRadiusMetres: radius } = await SERVICE.DefaultEWasteJourneyService.settingsFor(request);
+      message = `Fresh location checks the allowed distance for your selected collection centre. The default is ${radius} metres. If you already granted access, we capture location automatically. You may browse the map without sharing location. If location is blocked, enable it in device or browser settings and retry. Your item details are unchanged.`;
     } else if (
       /swollen|smoking|leaking|burning|hot battery|damaged battery/i.test(text)
     )

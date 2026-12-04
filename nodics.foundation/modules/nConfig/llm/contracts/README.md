@@ -114,7 +114,10 @@ another key policy. Defaults do not start an agent. An upstream/preloaded agent,
 central override, raw-body recorder or third-party exception reporter still
 requires the existing deployment qualification before capture admission. A send
 filter cannot erase already captured agent memory or sanitize agent metadata.
-Keep `log.requestPrivacy.qualified` false until that independent gate is met.
+nConfig binds `log.requestPrivacy.qualified` to the typed launch input
+`NODICS_PRIVATE_CAPTURE_QUALIFIED` with a false fallback. Supply a true value only
+after independently qualifying the deployment’s capture paths. The logger
+requires the attestation and `captureMode: "disabled"`.
 
 `runtimeEncryptionPrivacyContract.test.js` exercises absent/hostile configuration,
 case variants, original-owner preservation, bootstrap projection/error fallback,
@@ -123,3 +126,27 @@ inputs only. These checks do not provision a key, start a runtime/agent, mutate 
 database or qualify an installed APM deployment. Rebuild/restart affected runtimes
 before private key entry; an earlier generated backend does not receive this
 mandatory baseline from a page refresh.
+
+## Functional placement projection
+
+DefaultDeploymentModuleOwnershipService.functionalModulePlacements(moduleName)
+returns detached assignments from the same graph that already derives functional
+ownership. It preserves project/environment/publication and logical-server scope,
+explicit owner precedence and node ownership; remote grants cannot select owners.
+runtimeTopology and runtimePlacements keep their existing projection contracts.
+A failed derivation clears both projections rather than preserving stale targets.
+Do not author a second owner catalogue or infer ownership from server/role names.
+This metadata locates an operation and supplies no live lease or authorization.
+deploymentModuleOwnershipPlan.test.js covers precedence, ambiguity, source-only
+boundaries, renamed contexts, detached results, failed derivation and peer nodes.
+
+## Elasticsearch logging
+
+The optional `log.transports.elastic` sink accepts the existing `client.hosts` list
+and the Elasticsearch client's `node`, `nodes` and Cloud options. An explicit
+SDK endpoint takes precedence over the inherited host list. The logger reuses a
+connection only for matching full client settings. Each Winston transport keeps
+its own index, level and redaction transformer. At shutdown, the logger finishes
+its selected transports within the existing lifecycle budget and releases the SDK
+clients it acquired. A caller that supplies an existing client retains ownership.
+An enabled sink or a constructor check alone does not establish remote delivery.

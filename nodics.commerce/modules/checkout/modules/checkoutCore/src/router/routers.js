@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module checkoutCore/src/router/routers @description Declares secured idempotent checkout placement API. @layer router @owner checkoutCore */
+/**
+ * @module checkoutCore/src/router/routers
+ * @description Declares customer checkout and payment methods, participant spend settings and auction recovery operations.
+ * @layer router
+ * @owner checkoutCore
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
   checkoutCore: {
     participantSpend: {
@@ -84,7 +90,21 @@ module.exports = {
         controller: "DefaultCheckoutCustomerController",
         operation: "status",
       },
+      paymentMethods: {
+        secured: true,
+        authTokenTypes: ["access"],
+        accessGroups: ["customerUserGroup", "employeeUserGroup"],
+        permission: "commerce.checkout.place",
+        apiExposure: "commerceCustomer",
+        requestPrivacy: { sensitive: true },
+        cache: { enabled: false },
+        key: "/checkouts/carts/:cartCode/payment-methods",
+        method: "GET",
+        controller: "DefaultCheckoutCustomerController",
+        operation: "paymentMethods",
+      },
       place: {
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
         secured: true,
         authTokenTypes: ["access"],
         accessGroups: ["customerUserGroup", "employeeUserGroup"],

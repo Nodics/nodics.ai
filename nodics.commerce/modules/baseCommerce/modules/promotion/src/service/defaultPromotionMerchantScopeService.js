@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const { isDeepStrictEqual } = require('node:util');
 const admissions = new WeakMap(), preparations = new WeakMap(), lifecycle = new WeakMap(), budgetCommands = new WeakMap();
 const admissionStages = new WeakMap(), admissionFailures = new WeakMap();
@@ -28,9 +29,12 @@ module.exports = {
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_SELLER_UNCONFIRMED'); },
     /** Returns a fixed, secret-free stage only for the original failure object; never admission authority or private cause. @param {Error} error Original owner failure. @returns {string|undefined} Bounded diagnostic. */
     admissionFailureStage: function (error) { return error && typeof error === 'object' ? admissionFailures.get(error) : undefined; },
-    /** Selects only the existing qualified consent policy; no independent enablement flag. @returns {boolean} Selection. */
-    enabled: function () { return CONFIG.get('promotion')?.sellerAuthorization?.enabled === true ||
-        !!CONFIG.get('promotion')?.couponOffers && CONFIG.get('digitalCore')?.merchantRedemption?.enabled === true; },
+    /** Selects legacy seller handling or the existing Digital decision before exact receipt consent. @param {Object} r Original signed Digital merchant context. @returns {Promise<boolean>} Selection. */
+    enabled: async function (r) {
+        if (SERVICE.DefaultCouponSellerAuthorizationService?.selected?.(r.tenant) === true) return true;
+        const owner = SERVICE.DefaultDigitalCommerceMerchantService;
+        return !!CONFIG.get('promotion', r.tenant)?.couponOffers && !!await owner?.redemptionDecision(r);
+    },
     /** Checks bounded owner identities before reads. @param {*} value Identity. @returns {boolean} Valid code. */
     bounded: function (value) { return typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,256}$/.test(value); },
     /** Captures only original admission coordinates, not Express objects or opaque transport state. @param {Object} r Staff request. @returns {Object} Detached signature. */
@@ -59,9 +63,7 @@ module.exports = {
         const response = await SERVICE.DefaultCouponSecureIssuanceService.privateOperation(r, () => SERVICE.DefaultDigitalEntitlementService.get({ tenant: r.tenant, authData: auth,
             query: { tenant: r.tenant, code }, options: { recursive: false, skipItemCache: true },
             searchOptions: { pageSize: 2 } }));
-        SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(response);
-        if (!Array.isArray(response.result) || response.result.length !== 1 ||
-            response.count !== undefined && response.count !== 1) this.fail();
+        if (!isCompleteGeneratedFind(response, 1) || response.result.length !== 1) this.fail();
         const item = response.result[0];
         if (item.tenant !== r.tenant || item.code !== code || item.providerOwner !== 'promotion' ||
             !this.bounded(item.providerCode) || !this.bounded(item.enterpriseCode)) this.fail();
@@ -73,7 +75,7 @@ module.exports = {
         const seller = SERVICE.DefaultCouponSellerAuthorizationService, secure = SERVICE.DefaultCouponSecureIssuanceService;
         if (coupon.purchasePolicy?.version === 2) return this.retainedParticipantBinding(r, coupon);
         admissionDiagnostics.stage(r, 'COUPON_SCOPE');
-        if (!seller.policy() || coupon.tenant !== r.tenant || !this.bounded(coupon.code) ||
+        if (!seller.policy(r.tenant) || coupon.tenant !== r.tenant || !this.bounded(coupon.code) ||
             seller.enterprise(coupon.issuerEnterpriseRef) !== r.enterpriseCode ||
             seller.enterprise(coupon.vendorEnterpriseRef) !== coupon.enterpriseCode || coupon.enterpriseCode === r.enterpriseCode ||
             !coupon.soldTo || !['DELIVERED', 'CLAIMED', 'REDEEMED'].includes(coupon.status)) this.fail();
@@ -81,7 +83,7 @@ module.exports = {
         if (auth?.isSystem !== true) this.fail();
         const owner = { tenant: r.tenant, enterpriseCode: coupon.enterpriseCode, authData: structuredClone(auth) };
         admissionDiagnostics.stage(r, 'SECURE_PERSISTENCE');
-        await secure.persistence(owner);
+        if (!(await seller.verifyReadiness(owner))) await secure.persistence(owner);
         admissionDiagnostics.stage(r, 'BATCH_READ');
         const batch = await this.read('DefaultCouponBatchService', owner,
             { tenant: r.tenant, enterpriseCode: coupon.enterpriseCode, code: coupon.batchCode });
@@ -100,20 +102,20 @@ module.exports = {
         const publicationScope = { tenant: r.tenant, enterpriseCode: r.enterpriseCode, storeCode: binding.storeCode };
         const publication = SERVICE.DefaultPromotionPublicationService;
         admissionDiagnostics.stage(r, 'PUBLICATION_SELECTION');
-        if (!publication.deliveryEnabled(publicationScope) || !publication.deliveryRoots(publicationScope).includes(binding.rootCode)) this.fail();
+        if (!(await publication.deliveryEnabled(publicationScope)) || !(await publication.deliveryRoots(publicationScope)).includes(binding.rootCode)) this.fail();
         admissionDiagnostics.stage(r, 'ISSUER_ACTIVE'); await seller.activeEnterprise(r, r.enterpriseCode);
         admissionDiagnostics.stage(r, 'VENDOR_ACTIVE'); await seller.activeEnterprise(r, coupon.enterpriseCode);
         admissionDiagnostics.stage(r, 'CAMPAIGN_READ');
         const campaign = await seller.campaign(r, coupon.promotionCode);
         if (campaign.tenant !== r.tenant || campaign.enterpriseCode !== r.enterpriseCode ||
             seller.enterprise(campaign.vendorEnterpriseRef) !== coupon.enterpriseCode) this.fail();
-        const action = campaign.actions || {}, benefit = CONFIG.get('promotion')?.merchantBenefits;
+        const action = campaign.actions || {}, benefit = CONFIG.get('promotion', r.tenant)?.merchantBenefits;
         admissionDiagnostics.stage(r, 'BENEFIT_SELECTION');
         if (['discountAmount', 'discountValue', 'percent', 'discountType'].some(key => action[key] !== undefined) &&
             (benefit?.enabled !== true || benefit.qualified !== true)) this.fail();
         // Pure consent validation receives the receipt-derived vendor, never an impersonated session.
         admissionDiagnostics.stage(r, 'CONSENT');
-        seller.proof({ enterpriseCode: coupon.enterpriseCode }, coupon, campaign);
+        seller.proof({ tenant: r.tenant, enterpriseCode: coupon.enterpriseCode }, coupon, campaign);
         return binding;
     },
     /** Admits purchased immutable participation independently of later sales consent, retaining exact secure issuance membership. */
@@ -143,7 +145,7 @@ module.exports = {
     },
     /** Admits an exact token or entitlement under fresh signed staff and outlet scope; same-enterprise callers retain their existing path. @param {Object} r Original staff request. @param {Object} selection Exact token or entitlement identity. @returns {Promise<boolean>} Private admission established. */
     admit: async function (r, selection = {}) {
-        if (!this.enabled()) return false;
+        if (!(await this.enabled(r))) return false;
         selection = structuredClone(selection);
         const signature = this.signature(r);
         admissionStages.set(r, 'STAFF');
@@ -203,7 +205,7 @@ module.exports = {
     stockEnterprise: function (r) { return this.admitted(r) ? admissions.get(r).vendor : r.enterpriseCode; },
     /** Lists only bounded original issuer fulfillment markers and re-admits every exact purchase before safe projection. This is not a general vendor inventory query. @param {Object} input Signed issuer employee. @returns {Promise<Object>} Safe recovery summaries. */
     queue: async function (input) {
-        if (!this.enabled()) this.fail();
+        if (!(await this.enabled(input))) this.fail();
         const owner = SERVICE.DefaultDigitalCommerceMerchantService, r = await owner.staff(input);
         const merchant = await owner.withStore(r, { enterpriseCode: r.enterpriseCode });
         if (!owner.scoped(r, merchant)) return { redemptions: [] };
@@ -213,21 +215,19 @@ module.exports = {
             query: { tenant: r.tenant, 'evidence.merchantRedemption.merchantCode': r.enterpriseCode,
                 ...(merchant.store ? { 'evidence.merchantRedemption.storeRef.code': merchant.store.code } : {}) },
             options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 101 } }));
-        SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(response);
-        if (!Array.isArray(response.result) || response.result.length > 100 ||
-            response.count !== undefined && response.count !== response.result.length ||
-            new Set(response.result.map(value => value?.code)).size !== response.result.length) this.fail();
+        if (!isCompleteGeneratedFind(response, 100)) this.fail();
         const redemptions = [];
         for (const candidate of response.result) {
             if (candidate?.tenant !== r.tenant || !this.bounded(candidate.code) ||
                 candidate.evidence?.merchantRedemption?.merchantCode !== r.enterpriseCode ||
                 merchant.store && candidate.evidence.merchantRedemption.storeRef?.code !== merchant.store.code) this.fail();
             const context = { ...r, code: candidate.code }, item = await owner.entitlement(context, false);
-            const current = await owner.withStore(context, await owner.merchant(context, item));
+            const current = await owner.withStore(r, await owner.merchant(context, item));
             if (!owner.scoped(context, current) || current.enterpriseCode !== r.enterpriseCode ||
                 item.evidence?.merchantRedemption?.merchantCode !== r.enterpriseCode) this.fail();
             redemptions.push(owner.summary(item, current));
         }
+        await owner.redemptionDecision(r);
         return { redemptions };
     },
     /** Propagates only an exact in-flight lifecycle command to its canonical Promotion child; copies and arbitrary targets grant nothing. @param {Object} source Private Digital command. @param {Object} target Exact Promotion child. @param {string} operation Fixed lifecycle operation. @returns {Function|undefined} Private cleanup, never owner credentials. */
@@ -272,7 +272,7 @@ module.exports = {
         }
         const campaign = await SERVICE.DefaultCouponSellerAuthorizationService.campaign(value.staff, retained.promotionCode);
         if (!this.admitted(value.staff) || !isDeepStrictEqual(this.signature(r), value.signature)) this.fail();
-        SERVICE.DefaultCouponSellerAuthorizationService.proof({ enterpriseCode: value.vendor }, retained, campaign);
+        SERVICE.DefaultCouponSellerAuthorizationService.proof({ tenant: value.staff.tenant, enterpriseCode: value.vendor }, retained, campaign);
         return campaign;
     },
     /** Resolves an evidence owner's issuer identity only for the original private validation child; unit persistence remains vendor-scoped. @param {Object} r Exact child. @param {Object} coupon Exact purchased unit. @returns {string|undefined} Issuer evidence identity, never authentication. */
@@ -284,16 +284,15 @@ module.exports = {
         return value.staff.enterpriseCode;
     },
     /**
-     * Selects only the effective Digital-owned plain staff-screen receipt policy.
+     * Selects the technical plain staff-screen receipt provider; staff approval is checked separately.
      * The named provider is a qualification invariant, not a Promotion default.
      * @returns {boolean} Staff attestation selection; missing policy/provider returns false.
      * @throws {Error} Propagates configuration resolution failures without fallback.
      * @override Preserve explicit effective owner selection and refusal of integrated or simulated providers; never supply missing Digital defaults.
      */
-    staffRecordingSelected: function () {
-        const policy = CONFIG.get('digitalCore')?.merchantRedemption;
-        return CONFIG.get('promotion')?.merchantBenefits?.enabled === false && policy?.enabled === true &&
-            policy.providerService === 'DefaultDigitalCommerceMerchantScreenProviderService';
+    staffRecordingSelected: function (tenant) {
+        const policy = SERVICE.DefaultDigitalCommerceMerchantService?.policy?.(tenant);
+        return CONFIG.get('promotion', tenant)?.merchantBenefits?.enabled === false && policy?.providerService === 'DefaultDigitalCommerceMerchantScreenProviderService';
     },
     /**
      * Rechecks original staff and retained outlet rights for a v2 ITEM attestation.
@@ -305,17 +304,20 @@ module.exports = {
      * @override Preserve original signed staff, private lifecycle identity, retained rights and before/after checks; never return delivery proof.
      */
     staffRecording: async function (r, coupon) {
-        if (!this.staffRecordingSelected() || coupon.purchasePolicy?.version !== 2) return false;
+        if (!this.staffRecordingSelected(r.tenant) || coupon.purchasePolicy?.version !== 2) return false;
         const value = lifecycle.get(r), signature = this.signature(r), snapshot = this.recordSnapshot(coupon);
         if (value && (value.operation !== 'validate' || !isDeepStrictEqual(signature, value.signature) ||
             coupon.code !== value.couponCode || coupon.enterpriseCode !== value.vendor ||
             coupon.tenant !== value.staff.tenant || !this.admitted(value.staff))) this.fail();
         const staff = value ? value.staff : r;
         if (staff.authData?.principalType !== 'human') return false;
+        const merchantOwner = SERVICE.DefaultDigitalCommerceMerchantService;
+        await merchantOwner.redemptionDecision(staff);
         const participation = await SERVICE.DefaultCouponRedeemerParticipationService.authorizeRedemption(staff, coupon);
+        await merchantOwner.redemptionDecision(staff);
         if (participation.redeemerEnterpriseCode !== staff.enterpriseCode ||
             participation.storeCode !== r.storeCode || participation.storeRevision !== r.storeRevision ||
-            !this.staffRecordingSelected() || !isDeepStrictEqual(signature, this.signature(r)) ||
+            !this.staffRecordingSelected(r.tenant) || !isDeepStrictEqual(signature, this.signature(r)) ||
             !isDeepStrictEqual(snapshot, this.recordSnapshot(coupon)) || value && !this.admitted(value.staff)) this.fail();
         return true;
     },
@@ -326,6 +328,22 @@ module.exports = {
         const evidence = await this.execute(value.staff, 'budgetEvidence');
         if (!isDeepStrictEqual(evidence, value.evidence) || !isDeepStrictEqual(command, value.command)) this.fail();
         return structuredClone(evidence);
+    },
+    /**
+     * Refreshes the original signed decision for an active, exact vendor marker write.
+     * @param {Object} r Exact in-flight owner context.
+     * @returns {Promise<boolean>} Whether the original guarded write remains admitted.
+     */
+    assertRedemptionWrite: async function (r) {
+        const value = lifecycle.get(r);
+        const assertOriginal = () => {
+            if (value?.operation !== 'update' || !this.admitted(value.staff) || lifecycle.get(r) !== value ||
+                !isDeepStrictEqual(this.signature(r), value.signature)) this.fail();
+        };
+        assertOriginal();
+        await SERVICE.DefaultDigitalCommerceMerchantService.redemptionDecision(value.staff);
+        assertOriginal();
+        return true;
     },
     /** Dispatches fixed exact owner operations after revalidating original staff, outlet, receipt and consent. No arbitrary callback or caller selector is admitted. @param {Object} r Original private staff identity. @param {string} operation Fixed owner operation. @param {Object} args Exact operation data. @param {Object} authorization Private phase-bound Digital command for writes. @returns {Promise<*>} Owner result. */
     execute: async function (r, operation, args = {}, authorization) {
@@ -355,6 +373,8 @@ module.exports = {
             entry.entitlementCode && entry.entitlementCode !== item.code || args.item && !isDeepStrictEqual(args.item, item)) this.fail();
         entry.entitlementCode = item.code;
         const context = { ...owner, ownerId: item.ownerId, code: item.code };
+        await merchantOwner.redemptionDecision(r);
+        await merchantOwner.redemptionDecision(staff);
         if (operation === 'coupon') return coupon;
         if (operation === 'entitlement') return item;
         if (operation === 'validate' || operation === 'validateBenefit') {
@@ -369,7 +389,7 @@ module.exports = {
                 if (operation === 'validate') return await SERVICE.DefaultPromotionOperationService.validateMerchantCoupon(command);
                 const promotion = SERVICE.DefaultPromotionOperationService, benefit = SERVICE.DefaultPromotionMerchantBenefitService;
                 if (!benefit?.validate) this.fail();
-                const campaign = promotion.purchasedCampaign(coupon, await this.readPurchasedCampaign(command, coupon));
+                const campaign = promotion.purchasedCampaign(coupon, await this.readPurchasedCampaign(command, coupon), command.tenant);
                 return await benefit.validate(command, campaign, coupon);
             }
             finally { lifecycle.delete(command); }
@@ -389,7 +409,9 @@ module.exports = {
                 next.merchantReceiptReference !== r.payload?.merchantReceiptReference?.trim() ||
                 !Number.isFinite(Date.parse(next.confirmedAt)) || Date.parse(next.confirmedAt) > Date.now() ||
                 marker?.confirmationKey && !isDeepStrictEqual(next, marker)) this.fail();
-            return this.recordSnapshot(await merchantOwner.update(context, item, patch));
+            lifecycle.set(context, { staff: r, operation, signature: this.signature(context) });
+            try { return this.recordSnapshot(await merchantOwner.update(context, item, patch)); }
+            finally { lifecycle.delete(context); }
         }
         if (!marker || marker.merchantCode !== r.enterpriseCode || marker.confirmationKey !== r.idempotencyKey ||
             marker.storeRef?.code !== merchant.store?.code || marker.storeRevision !== merchant.store?.revision) this.fail();
@@ -419,7 +441,10 @@ module.exports = {
                     const budget = SERVICE.DefaultPromotionCouponBudgetService;
                     if (!budget?.consume) this.fail();
                     budgetCommands.set(command, { staff: r, command: structuredClone(command), evidence });
-                    try { await budget.consume(command); }
+                    try {
+                        await merchantOwner.redemptionDecision(r);
+                        await budget.consume(command);
+                    }
                     finally { budgetCommands.delete(command); }
                 }
             }
@@ -428,14 +453,21 @@ module.exports = {
                 ...(operation === 'redeem' ? { fulfillmentStatus: 'COMPLETED' } : {}) } };
             lifecycle.set(command, { staff: r, vendor: entry.vendor, couponCode: coupon.code, binding: entry.binding,
                 operation, signature: this.signature(command) });
-            try { return this.recordSnapshot(await digital[operation](command)); }
-            finally { lifecycle.delete(command); }
+            try {
+                await merchantOwner.redemptionDecision(r);
+                const result = await digital[operation](command);
+                await merchantOwner.redemptionDecision(r);
+                return this.recordSnapshot(result);
+            } finally { lifecycle.delete(command); }
         }
         if (operation === 'readReceipt' || operation === 'persistReceipt') {
             const model = merchantOwner.merchantReceiptModel(context, item, marker,
                 { ...merchant, code: r.enterpriseCode, mode: marker.mode }, marker.confirmationKey);
             if (!isDeepStrictEqual(args.model, model)) this.fail();
-            return merchantOwner[operation === 'readReceipt' ? 'readMerchantReceipt' : 'persistMerchantReceipt'](context, model);
+            await merchantOwner.redemptionDecision(r);
+            const receipt = await merchantOwner[operation === 'readReceipt' ? 'readMerchantReceipt' : 'persistMerchantReceipt'](context, model);
+            await merchantOwner.redemptionDecision(r);
+            return receipt;
         }
         this.fail();
         });

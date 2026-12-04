@@ -9,7 +9,10 @@
 
  */
 
-/** @module nTooling/project/defaultCommerceLiveQualificationService @description Composes immutable Commerce gates against an explicitly selected deployment. @owner nTooling @layer tooling */
+/** @module nTooling/project/defaultCommerceLiveQualificationService @description Composes immutable Commerce gates against an explicitly selected deployment. @owner nTooling @layer tooling
+ * @override Supply the selected deployment and its reviewed Commerce qualification inputs.
+ */
+import runtimeStart from './defaultProjectRuntimeStartService.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -38,14 +41,14 @@ export async function runCommerceLiveQualification({
   fetch: fetchRequest = globalThis.fetch, run = executeFile,
 } = {}) {
   if (execute !== true || approvePublications !== true) throw new Error('Explicit --execute --approve-publications is required');
-  const config = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '');
-  const chosen = selection || projectRuntimeAcceptance(projectRoot, config, { role: 'PLATFORM' }).commerceLive;
+  const config = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '', environment);
+  const chosen = selection || projectRuntimeAcceptance(projectRoot, config, { role: 'PLATFORM' }, environment).commerceLive;
   const plan = commerceQualificationPlan(chosen);
   for (const role of ['PLATFORM', 'WCMS_STAGED', 'WCMS_ONLINE', 'PROCESS', 'ENGAGEMENT', 'COMMERCE_STAGED', 'COMMERCE']) {
     const response = await fetchRequest(new URL('/nodics/system/v0/health/ready', projectEndpointUrl(config, { role })), {
       redirect: 'error', signal: AbortSignal.timeout(30000),
     });
-    if (!response.ok) throw new Error('Required runtime is not ready: ' + role + ' (HTTP ' + response.status + ')');
+    await runtimeStart.assertSystemReadinessResponse(response, 'Required runtime is not ready: ' + role);
   }
   for (const args of plan) {
     const result = await run(process.execPath, [tool, ...args, '--home=' + projectRoot], {

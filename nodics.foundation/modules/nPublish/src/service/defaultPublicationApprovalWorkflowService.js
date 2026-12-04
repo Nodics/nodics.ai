@@ -11,7 +11,11 @@
 
 'use strict';
 
-/** @module nPublish/service/DefaultPublicationApprovalWorkflowService @description Binds a publication approval to a configured Process definition using existing module transport. @layer service @owner nPublish @override Select domain policy and Process connection; preserve immutable scope, deterministic identity and fail-closed authority. */
+const { isDeepStrictEqual: equal } = require('node:util');
+const { confirmedModuleResponsePayload } = require('../../../nService/src/utils/utils');
+const runtimeEnterpriseProofs = new WeakMap();
+
+/** @module nPublish/service/DefaultPublicationApprovalWorkflowService @description Binds a publication approval to a configured Process definition using existing module transport. @layer service @owner publish @override Select domain policy and Process connection; preserve immutable scope, deterministic identity and fail-closed authority. */
 module.exports = {
     /** A domain may attest a private fresh native admission; payload flags never authorize business scope. */
     administrativeScope: function (publication, request) {
@@ -52,18 +56,46 @@ module.exports = {
         }
     },
 
-    /** Resolves only an explicit remote Process connection. */
+    /** Uses the configured Process pin or resolves the unique Operational Workflow receiver. */
     target: function () {
         const target = ((CONFIG.get('publish') || {}).approvalWorkflow || {}).target || {};
-        if (!target.connectionName || target.connectionName === 'default' ||
-            !target.connectionType || Object.hasOwn(target, 'runtimeRole') ||
+        if (!target.connectionType || Object.hasOwn(target, 'runtimeRole') ||
             !target.targetAuthority || target.targetAuthority.publication !== 'OPERATIONAL' ||
             Object.keys(target.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
             ['server', 'environment'].some(key => Object.hasOwn(target.targetAuthority, key) &&
                 (typeof target.targetAuthority[key] !== 'string' || !target.targetAuthority[key].trim() || target.targetAuthority[key] !== target.targetAuthority[key].trim()))) {
             throw new CLASSES.NodicsError('ERR_PUB_00001', 'Publication Process authority is unavailable');
         }
-        return target;
+        if (target.connectionName != null) {
+            if (typeof target.connectionName !== 'string' || !target.connectionName.trim() ||
+                target.connectionName !== target.connectionName.trim() ||
+                ['default', 'options'].includes(target.connectionName))
+                throw new CLASSES.NodicsError('ERR_PUB_00001', 'Publication Process connection is invalid');
+            return target;
+        }
+        const peer = SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(
+            'workflow', target.targetAuthority);
+        if (!peer)
+            throw new CLASSES.NodicsError('ERR_PUB_00001', 'Publication Process authority is unavailable');
+        return { ...target, connectionName: peer.connectionName, targetAuthority: {
+            ...target.targetAuthority, server: peer.server, environment: peer.environment,
+        } };
+    },
+
+    /** Reads an acknowledged Workflow reply before interpreting its signed-scope evidence. */
+    processReply: function (response, ...codes) {
+        return this.processPayload(response, codes, false);
+    },
+
+    /** Checks the expected Process reply shape before examining its original scoped evidence. */
+    processPayload: function (response, codes, expectList) {
+        const payload = confirmedModuleResponsePayload(response, 1);
+        const status = response?.responseCode;
+        if (!payload || Array.isArray(payload) !== expectList || payload === response || !codes.includes(response.code) ||
+            (status !== undefined && !((typeof status === 'string' || Number.isInteger(status)) && /^2[0-9]{2}$/.test(status)))) {
+            throw new CLASSES.NodicsError('ERR_PUB_00004', 'Process operation was not confirmed');
+        }
+        return payload;
     },
 
     /** Rejects missing or oversized identity values before transport or persistence. */
@@ -100,11 +132,11 @@ module.exports = {
         const read = suffix => SERVICE.DefaultModuleService.invokeModule({
             moduleName: 'workflow', connectionName: target.connectionName,
             connectionType: target.connectionType, targetAuthority: { ...target.targetAuthority },
-            local: false, tenant: request.tenant,
+            local: false, tenant: request.tenant, followRedirects: false, secureTransport: { required: true },
             header: { Authorization: authorization, tenant: request.tenant, 'x-enterprise-code': auth.entCode },
             methodName: 'GET', apiName: '/definitions/' + encodeURIComponent(policy.definitionCode) + suffix,
             timeoutMs: target.timeoutMs, maxAttempts: 1,
-            responseSelector: response => response && (response.data || response.result) || response
+            responseSelector: response => this.processPayload(response, ['SUC_PROCESS_00000'], suffix === '/versions')
         });
         const definition = await read('');
         const versions = await read('/versions');
@@ -173,35 +205,59 @@ module.exports = {
             .digest('hex');
     },
 
-    /** Admits explicitly selected business owners without rewriting a deployment principal. */
-    requireRuntimeEnterprise: function (auth, enterpriseCode) {
+    /** Opens the receiving publisher's exact tenant approval and returns a request-bound recheck. */
+    openRuntimeEnterprise: async function (request, enterpriseCode) {
         if (typeof enterpriseCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(enterpriseCode)) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication business enterprise is invalid');
         }
-        if (enterpriseCode === auth.entCode) return enterpriseCode;
-        const policy = CONFIG.get('publish')?.approvalWorkflow?.runtimeEnterpriseScope;
-        if (auth.tokenType !== 'service' || auth.principalType !== 'service' || !auth.runtimeScope ||
-            policy?.enabled !== true || !Array.isArray(policy.enterpriseCodes) || !policy.enterpriseCodes.length ||
-            policy.enterpriseCodes.length > 100 || new Set(policy.enterpriseCodes).size !== policy.enterpriseCodes.length ||
-            policy.enterpriseCodes.some(code => typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(code)) ||
-            !policy.enterpriseCodes.includes(enterpriseCode)) {
-            throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication business enterprise is not selected for this deployment');
+        const auth = structuredClone(request.authData || {});
+        const tenant = request.tenant;
+        const fail = () => { throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication business enterprise is not selected for this deployment'); };
+        const selection = () => CONFIG.get('publish', tenant)?.approvalWorkflow?.runtimeEnterpriseScope?.enabled;
+        const enabled = selection();
+        if (!tenant || auth.tenant !== tenant) fail();
+        let approval;
+        const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+        if (enterpriseCode !== auth.entCode) {
+            if (auth.tokenType !== 'service' || auth.principalType !== 'service' || auth.isSystem ||
+                !auth.runtimeScope || (enabled !== undefined && enabled !== true) ||
+                !owner?.open || !owner?.assertCurrent) fail();
+            approval = await owner.open(request, 'publish', 'runtimeEnterprises', { requireAdopted: enabled !== true });
+            const entries = approval?.entries;
+            if (!Array.isArray(entries) || entries.length > 100 || new Set(entries).size !== entries.length ||
+                entries.some(code => typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(code)) ||
+                !entries.includes(enterpriseCode)) fail();
         }
-        return enterpriseCode;
+        const assertCurrent = async () => {
+            if (approval) {
+                if (selection() !== enabled || SERVICE.DefaultRuntimeReceiverApprovalService !== owner) fail();
+                if (await owner.assertCurrent(approval, request, 'publish', 'runtimeEnterprises') !== true) fail();
+                if (selection() !== enabled || SERVICE.DefaultRuntimeReceiverApprovalService !== owner) fail();
+            }
+            if (request.tenant !== tenant || !equal(request.authData, auth)) fail();
+        };
+        await assertCurrent();
+        runtimeEnterpriseProofs.set(assertCurrent, { tenant, enterpriseCode, auth });
+        return assertCurrent;
     },
 
     /** Builds bounded context from stored source and human scope, or a previously claimed private callback scope. */
-    context: function (publication, request, claimedEnterprise) {
+    context: function (publication, request, claimedEnterprise, assertRuntimeEnterprise) {
         const policy = this.policy(publication.domain);
         const auth = request.authData || {};
         const tenant = this.requireText(request.tenant, 'tenant');
-        if (claimedEnterprise !== undefined && auth.isSystem !== true) {
-            throw new CLASSES.NodicsError('ERR_PUB_00004', 'Claimed enterprise requires private owner persistence');
+        if (claimedEnterprise !== undefined) {
+            const proof = runtimeEnterpriseProofs.get(assertRuntimeEnterprise);
+            if (auth.isSystem !== true || !proof || proof.tenant !== tenant || proof.enterpriseCode !== claimedEnterprise ||
+                ['entCode', 'tenant', 'serviceId', 'runtimeInstanceId', 'runtimeScope'].some(
+                    key => !equal(auth[key], proof.auth[key]))) {
+                throw new CLASSES.NodicsError('ERR_PUB_00004', 'Claimed enterprise requires private owner persistence');
+            }
         }
         const native = claimedEnterprise === undefined ? this.administrativeScope(publication, request) : undefined;
         const enterprise = claimedEnterprise === undefined
             ? this.requireText(native?.enterpriseCode || auth.entCode || auth.enterpriseCode, 'enterprise')
-            : this.requireRuntimeEnterprise(auth, claimedEnterprise);
+            : claimedEnterprise;
         if ((auth.tenant && auth.tenant !== tenant) ||
             (auth.entCode && auth.enterpriseCode && auth.entCode !== auth.enterpriseCode) ||
             (publication.tenantCode && publication.tenantCode !== tenant) ||
@@ -252,7 +308,7 @@ module.exports = {
         const result = await SERVICE.DefaultModuleService.invokeModule({
             moduleName: 'workflow', connectionName: target.connectionName,
             connectionType: target.connectionType, targetAuthority: { ...target.targetAuthority },
-            local: false, tenant: request.tenant,
+            local: false, tenant: request.tenant, followRedirects: false, secureTransport: { required: true },
             header: { Authorization: authorization, tenant: request.tenant, 'x-enterprise-code': request.authData.entCode || request.authData.enterpriseCode },
             methodName: 'POST', apiName: '/instances', timeoutMs: target.timeoutMs,
             // Process owns replay through the exact instance identity and start fingerprint.
@@ -261,7 +317,7 @@ module.exports = {
             requestBody: { definitionCode: policy.definitionCode, instanceCode: context.workflowRef,
                 ...(context.workflowVersion === undefined ? {} : { version: context.workflowVersion }),
                 name: 'Publication review: ' + publication.code, context },
-            responseSelector: response => response && (response.data || response.result) || response,
+            responseSelector: response => this.processReply(response, 'SUC_PROCESS_00007', 'SUC_PROCESS_00000'),
         });
         const instance = result && result.instance;
         if (!instance || instance.code !== context.workflowRef || instance.definitionCode !== policy.definitionCode ||

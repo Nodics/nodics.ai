@@ -10,11 +10,15 @@
  */
 
 'use strict';
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const publicationTransport = require('./defaultPricingPublicationTransportService');
 // Only fixed admitted target execution can bind a continuation to its private context.
 const targetGuards = new WeakMap();
 const targetContext = Symbol('Pricing private target context');
 const administrativeContexts = new WeakMap();
 const administrativeContext = Symbol('Pricing private native publication context');
+
+const ownerDefaults = require('../../config/properties').pricing;
 
 /**
  * @module pricing/src/service/defaultPricingPublicationService
@@ -128,20 +132,29 @@ module.exports = {
     executePublicationTarget: async function (operation, input, context, originalRequest) {
         if (!['prepare', 'activate', 'reconcile'].includes(operation) || context[targetContext] || targetGuards.has(context))
             throw new Error('Unsupported or concurrent Pricing target execution');
-        const originalGuard = this.requirePublicationCaller(originalRequest, operation);
         const state = () => this.fingerprint({ scope: this.scope(context), authData: context.authData,
             recovery: context.legacyCasRecoveryAuthorization });
         const before = state();
-        const guard = () => {
-            originalGuard();
+        let assertCaller;
+        const checkContext = () => {
             if (context.authData?.isSystem !== true || state() !== before)
                 throw new Error('Pricing target persistence context changed');
         };
-        guard(); context[targetContext] = true; targetGuards.set(context, guard);
+        const guard = async () => {
+            checkContext();
+            await assertCaller();
+            checkContext();
+        };
+        context[targetContext] = true; targetGuards.set(context, guard);
         try {
-            if (operation === 'prepare') return await this.prepareTarget(input.release, context);
-            if (operation === 'activate') return await this.switchTarget(input, context);
-            return await this.reconcileTarget(input.publication, input.operationKey, context);
+            checkContext();
+            assertCaller = await this.requirePublicationCaller(originalRequest, operation);
+            await guard();
+            const result = operation === 'prepare' ? await this.prepareTarget(input.release, context) :
+                operation === 'activate' ? await this.switchTarget(input, context) :
+                    await this.reconcileTarget(input.publication, input.operationKey, context);
+            await guard();
+            return result;
         } finally { targetGuards.delete(context); }
     },
     /**
@@ -149,44 +162,60 @@ module.exports = {
      * owner contract.
      * @param {Object} request Original owner request with tenant, authData and operation selectors;
      * payload is not authority.
-     * @returns {void} Completes when the effective target context remains admitted.
+     * @returns {Promise<void>} Completes when the effective target context remains admitted.
      * @remarks Effects: Calls the target's context checker where configured; no persistence.
      * Failure behavior: Propagates target admission or context-drift failure.
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    checkTargetContext: function (request) {
+    checkTargetContext: async function (request) {
         this.checkAdministrativeContext(request);
-        SERVICE.DefaultPricingBundleListingService?.checkContext?.(request);
+        await SERVICE.DefaultPricingBundleListingService?.checkContext?.(request);
         const guard = targetGuards.get(request);
         if (request[targetContext] && !guard) throw new Error('Copied or retired Pricing target context');
-        guard?.();
+        if (guard) await guard();
     },
     /** Requires the exact signed writer/callback selected by the existing publication transport binding; read admission is not write authority. */
-    requirePublicationCaller: function (request, operation) {
+    requirePublicationCaller: async function (request, operation) {
         const bindingKey = ['prepare', 'activate', 'reconcile'].includes(operation) ? 'sourceAuthority' :
             operation === 'authorize' ? 'target' : null;
         if (!bindingKey) throw new Error('Unsupported Pricing publication caller operation');
-        const state = () => this.fingerprint({ authData: request.authData, tenant: request.tenant, tenantCode: request.tenantCode,
+        const resolveBinding = () => {
+            const binding = this.publicationSettings(request.tenant)[bindingKey];
+            const allowedPublications = bindingKey === 'sourceAuthority' ? ['STAGED'] : ['ONLINE', 'OPERATIONAL'];
+            const peer = binding?.moduleName === 'pricing' && allowedPublications.includes(binding.publication) ?
+                publicationTransport.resolvePeer(binding) : undefined;
+            return { binding, peer };
+        };
+        const state = (selection) => this.fingerprint({ authData: request.authData, tenant: request.tenant, tenantCode: request.tenantCode,
             entCode: request.entCode, enterpriseCode: request.enterpriseCode,
             headers: Object.fromEntries(['tenant', 'x-tenant-code', 'X-Tenant-Code', 'entCode', 'x-enterprise-code', 'X-Enterprise-Code']
-                .map(key => [key, request.httpRequest?.headers?.[key]])), settings: this.publicationSettings(),
+                .map(key => [key, request.httpRequest?.headers?.[key]])), settings: this.publicationSettings(request.tenant), selection,
             permission: CONFIG.get('authSecurity')?.internalToken?.routePermission,
-            enterprisePolicy: CONFIG.get('publish')?.approvalWorkflow?.runtimeEnterpriseScope });
-        const before = state(), originalAuth = request.authData;
-        const check = () => {
-            if (bindingKey === 'sourceAuthority') this.requireTarget(); else this.requireSource();
+            enterprisePolicy: CONFIG.get('publish', request.tenant)?.approvalWorkflow?.runtimeEnterpriseScope });
+        const before = state(resolveBinding()), originalAuth = request.authData;
+        const checkOriginal = () => {
+            if (bindingKey === 'sourceAuthority') this.requireTarget(request.tenant); else this.requireSource(request.tenant);
             const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'pricing');
-            if (auth !== originalAuth || state() !== before || auth.principalType !== 'service' || auth.isSystem ||
+            const selection = resolveBinding();
+            if (auth !== originalAuth || state(selection) !== before || auth.principalType !== 'service' || auth.isSystem ||
                 [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
                 auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode)
                 throw new Error('Pricing publication caller authority changed or unavailable');
-            const binding = this.publicationSettings()[bindingKey], callers = binding?.callers;
+            return { auth, selection };
+        };
+        checkOriginal();
+        const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+        const proof = await approvals.open(request, 'pricing', bindingKey === 'sourceAuthority' ? 'publicationSource' : 'publicationTarget');
+        const check = () => {
+            const { auth, selection: { binding, peer } } = checkOriginal(), callers = proof.entries;
             const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
             const keys = ['tenant', 'principalEnterpriseCode', 'serviceId', 'projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'];
-            const allowedPublications = bindingKey === 'sourceAuthority' ? ['STAGED'] : ['ONLINE', 'OPERATIONAL'];
-            if (!identifier(binding?.moduleName) || !identifier(binding?.connectionName) || binding.connectionName === 'default' ||
-                !allowedPublications.includes(binding.publication) || !Array.isArray(callers) || !callers.length || callers.length > 100 ||
+            if (!identifier(peer?.connectionName) || ['default', 'options'].includes(peer.connectionName) ||
+                (binding.connectionName == null &&
+                    (peer.projectCode !== auth.runtimeScope?.projectCode || peer.environment !== auth.runtimeScope?.environmentCode ||
+                        peer.server !== auth.runtimeScope?.serverCode)) ||
+                !Array.isArray(callers) || !callers.length || callers.length > 100 ||
                 callers.some(caller => !caller || Object.keys(caller).sort().join(',') !== [...keys].sort().join(',') ||
                     keys.some(key => !identifier(caller[key])))) throw new Error('Exact Pricing publication caller binding is required');
             const matches = callers.filter(caller => caller.tenant === auth.tenant && caller.principalEnterpriseCode === auth.entCode &&
@@ -195,7 +224,13 @@ module.exports = {
                     .every(key => caller[key] === auth.runtimeScope?.[key]));
             if (matches.length !== 1) throw new Error('Pricing publication caller is not the qualified deployment');
         };
-        check(); return check;
+        const current = async () => {
+            check();
+            await approvals.assertCurrent(proof);
+            check();
+        };
+        await current();
+        return current;
     },
     /** Projects one exact activated row for an admitted runtime; never authors, publishes or substitutes a current Product. */
     rowEvidence: async function (request) {
@@ -206,7 +241,7 @@ module.exports = {
             payload: request.payload, body: request.httpRequest?.body, query: request.query,
             headers: Object.fromEntries(['tenant', 'x-tenant-code', 'X-Tenant-Code', 'entCode', 'x-enterprise-code', 'X-Enterprise-Code']
                 .map(key => [key, request.httpRequest?.headers?.[key]])),
-            settings: this.publicationSettings(), enterprisePolicy: CONFIG.get('publish')?.approvalWorkflow?.runtimeEnterpriseScope });
+            settings: this.publicationSettings(request.tenant), enterprisePolicy: CONFIG.get('publish', request.tenant)?.approvalWorkflow?.runtimeEnterpriseScope });
         const before = state(), input = structuredClone(request.payload || {});
         const check = () => {
             if (SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'pricing') !== auth || auth.isSystem ||
@@ -219,17 +254,19 @@ module.exports = {
                 [auth.enterpriseCode, request.enterpriseCode, request.entCode, request.httpRequest?.headers?.entCode,
                     request.httpRequest?.headers?.['x-enterprise-code'], request.httpRequest?.headers?.['X-Enterprise-Code']]
                     .some(value => value !== undefined && value !== auth.entCode)) throw new Error('Pricing row evidence authority changed or unavailable');
-            if (input.enterpriseCode !== auth.entCode) {
-                const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
-                if (!workflow?.requireRuntimeEnterprise) throw new Error('Pricing row evidence business enterprise is not qualified');
-                workflow.requireRuntimeEnterprise(auth, input.enterpriseCode);
-            }
         };
-        check(); this.requireTarget();
+        check(); this.requireTarget(request.tenant);
+        let checkEnterprise;
+        if (input.enterpriseCode !== auth.entCode) {
+            const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
+            if (!workflow?.openRuntimeEnterprise) throw new Error('Pricing row evidence business enterprise is not qualified');
+            checkEnterprise = await workflow.openRuntimeEnterprise(request, input.enterpriseCode);
+            check();
+        }
         const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
         if (Object.keys(input).sort().join(',') !== 'contractVersion,enterpriseCode,priceBookCode,priceRowCode,productReference' ||
             input.contractVersion !== 1 || ![input.enterpriseCode, input.priceBookCode, input.priceRowCode].every(identifier) ||
-            this.publicationSettings().delivery?.rowReleases !== true) throw new Error('Exact enabled Pricing row evidence is required');
+            !this.rowDeliveryAllowed(request.tenant)) throw new Error('Exact enabled Pricing row evidence is required');
         const reference = this.productReference(input.productReference), identity = SERVICE.DefaultIdentityGovernanceService;
         if (!identity?.getSystemAuthData) throw new Error('Pricing row evidence persistence owner unavailable');
         const persistenceAuth = identity.getSystemAuthData();
@@ -237,7 +274,8 @@ module.exports = {
         const context = { tenant: request.tenant, enterpriseCode: input.enterpriseCode, authData: persistenceAuth,
             storeCode: reference.storeCode, productCode: reference.productCode, productReferences: [{ productCode: reference.productCode,
                 storeCode: reference.storeCode, targetVersion: reference.targetVersion }] };
-        if (!this.deliveryEnabled(context) || !this.deliveryRoots(context).includes(input.priceBookCode)) throw new Error('Pricing row evidence delivery is not selected');
+        const approved = await this.selectedDelivery(context);
+        if (!approved.rootCodes.includes(input.priceBookCode)) throw new Error('Pricing row evidence delivery is not selected');
         const services = this.targetServices(), pointerCode = this.pointerCode({ rootType: 'priceRow', rootCode: input.priceRowCode }, context);
         const bookBefore = await this.getTargetStatus({ rootType: 'priceBook', rootCode: input.priceBookCode }, context); check();
         const pointer = await this.readRecord(services.pointer, pointerCode, context); check();
@@ -270,6 +308,8 @@ module.exports = {
             SERVICE.DefaultPriceSelectionService.select({ ...context, currency: row.row.currency, quantity: '1', now: new Date() },
                 books, rows, SERVICE.DefaultExactAmountService).selected?.code !== input.priceRowCode)
             throw new Error('Pricing row evidence changed before readback');
+        await this.revalidateDelivery(context, approved); check();
+        await checkEnterprise?.(); check();
         return { contractVersion: 1, tenant: request.tenant, enterpriseCode: input.enterpriseCode,
             row: { code: row.row.code, priceBookCode: row.book.code, productCode: row.row.productCode,
                 unitAmount: row.row.unitAmount, currency: row.row.currency, minQuantity: '1', active: row.row.active !== false },
@@ -290,7 +330,7 @@ module.exports = {
     productStatus: function (reference, evidence, request) {
         const scope = { tenant: request.tenant, productCode: reference.productCode, storeCode: reference.storeCode };
         const input = { scope, operationKey: evidence.operationKey };
-        if (this.publicationSettings().runtimeRole === 'STAGED') {
+        if (this.publicationSettings(request.tenant).runtimeRole === 'STAGED') {
             const provider = SERVICE.DefaultProductPublicationVersionProviderService;
             if (!provider?.transport) throw new Error('Product publication owner unavailable');
             return provider.transport().getStatus(input, request);
@@ -402,14 +442,15 @@ module.exports = {
     /** Independently authorizes target commands against stored nPublish intent, never caller-supplied approval. */
     authorizeTarget: async function (command, request) {
         command = structuredClone(command);
-        this.requireSource();
+        this.requireSource(request.tenant);
         const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'pricing');
         const scope = this.scope(request);
         if (auth.tenant !== scope.tenant) throw new Error('Publication runtime tenant mismatch');
+        let checkEnterprise;
         if (auth.entCode !== scope.enterpriseCode) {
             const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
-            if (!workflow?.requireRuntimeEnterprise) throw new Error('Cross-enterprise publication is not selected');
-            workflow.requireRuntimeEnterprise(auth, scope.enterpriseCode);
+            if (!workflow?.openRuntimeEnterprise) throw new Error('Cross-enterprise publication is not selected');
+            checkEnterprise = await workflow.openRuntimeEnterprise(request, scope.enterpriseCode);
         }
         if (command.enterpriseCode !== undefined && command.enterpriseCode !== scope.enterpriseCode)
             throw new Error('Publication business enterprise mismatch');
@@ -417,12 +458,12 @@ module.exports = {
             typeof command.publicationCode !== 'string' || !command.publicationCode ||
             typeof command.operationKey !== 'string' || !command.operationKey) throw new Error('Unsupported source authorization operation');
         this.pointerCode(command, request);
-        const checkCaller = this.requirePublicationCaller(request, 'authorize');
+        const checkCaller = await this.requirePublicationCaller(request, 'authorize');
         // Only the fixed private intent read uses canonical local system authority.
         const local = { ...request, authData: Object.assign({}, request.authData,
             SERVICE.DefaultIdentityGovernanceService.getSystemAuthData()) };
         const publication = await SERVICE.DefaultPublicationLifecycleService.getRepository().get(command.publicationCode, local);
-        checkCaller();
+        await checkCaller();
         if (!publication || publication.domain !== 'pricing' || publication.tenantCode !== scope.tenant ||
             publication.enterpriseCode !== scope.enterpriseCode || publication.sourceVersion !== command.sourceVersion ||
             publication.rootType !== command.rootType || publication.rootCode !== command.rootCode) throw new Error('Stored publication authority mismatch');
@@ -445,11 +486,12 @@ module.exports = {
             activation.previousOnlineRevision === 0 && command.expectedVersion === null &&
             command.expectedRevision === 0 && command.targetVersion === publication.sourceVersion
             ? recovery : undefined;
+        await checkEnterprise?.();
         return { authorized: true, fingerprint: this.fingerprint(command), legacyCasRecovery };
     },
     /** Selects a reviewed exact operation, never a wildcard or caller-controlled recovery flag. */
     legacyRecoverySelection: function (command, request) {
-        const config = this.publicationSettings().legacyCasRecovery || {};
+        const config = this.publicationSettings(request.tenant).legacyCasRecovery || {};
         if (config.enabled !== true) return undefined;
         if (!Array.isArray(config.operations) || config.operations.length > 100) throw new Error('Invalid legacy CAS recovery selection');
         const identity = { ...this.scope(request), publicationCode: command.publicationCode,
@@ -490,14 +532,15 @@ module.exports = {
             }
         }
         const history = await this.targetServices().receipt.get({ tenant: request.tenant, authData: request.authData,
-            query: { ...this.scope(request), pointerCode }, searchOptions: { limit: 2 } });
-        if (!history || !Array.isArray(history.result) || history.result.length !== 1 ||
-            history.result[0].code !== receiptCode) throw new Error('Legacy CAS recovery has competing history');
+            query: { ...this.scope(request), pointerCode }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+        if (!isCompleteGeneratedFind(history, 1) || history.result.length !== 1 ||
+            history.result[0].code !== receiptCode || history.result[0].pointerCode !== pointerCode ||
+            history.result[0].tenant !== receipt.tenant || history.result[0].enterpriseCode !== receipt.enterpriseCode) throw new Error('Legacy CAS recovery has competing history');
         const evidence = { kind: 'PRE_FIX_UNMANAGED_CAS', ...selection,
             recordedAt: new Date().toISOString(),
             pointerCode, receiptCode, priorPointerRevision: 0, priorReceiptRevision: 0,
             priorPointerFingerprint: this.fingerprint(pointer), priorReceiptFingerprint: this.fingerprint(receipt) };
-        this.checkTargetContext(request);
+        await this.checkTargetContext(request);
         try {
             await this.targetServices().pointer.update({ tenant: request.tenant, authData: request.authData,
                 query: { ...this.scope(request), code: pointerCode, revision: 0, version: release.code, receiptCode },
@@ -512,50 +555,55 @@ module.exports = {
             this.fingerprint(recovered.legacyCasRecovery) !== this.fingerprint(evidence)) throw new Error('Legacy CAS recovery was not committed');
         return recovered;
     },
-    /** Optional explicit Store rollout leaves every unselected Store on its existing consumer path. */
-    deliveryEnabled: function (request) {
-        const delivery = this.publicationSettings().delivery || {};
-        if (delivery.enabled !== true) return false;
-        if (delivery.storeCodes === undefined) return true;
-        if (!Array.isArray(delivery.storeCodes) || !delivery.storeCodes.length ||
-            delivery.storeCodes.some(code => typeof code !== 'string' || !code) ||
-            new Set(delivery.storeCodes).size !== delivery.storeCodes.length) throw new Error('Explicit delivery Store selection required');
-        return Boolean(request && delivery.storeCodes.includes(request.storeCode));
+    /** Resolves the existing Store rollout on this local serving owner. */
+    approvedDelivery: function (request) {
+        const role = CONFIG.get('runtimeRole')?.publication;
+        const moduleService = SERVICE.DefaultModuleService;
+        if (!['OPERATIONAL', 'ONLINE'].includes(role) || moduleService?.isLocalModuleActive?.('pricing') !== true ||
+            moduleService.isLocalModuleActive('publish') !== true) return undefined;
+        const service = SERVICE.DefaultPublicationDeliverySelectionService;
+        if (typeof service?.resolve !== 'function') throw new Error('Publication delivery selection owner is unavailable');
+        return service.resolve(request, 'pricing');
     },
-    /** Resolves an explicit configured delivery set; empty/duplicate roots never fall back to authoring data. */
-    deliveryRoots: function (request) {
-        const delivery = this.publicationSettings().delivery || {};
-        if (delivery.rootCodesByStore !== undefined) {
-            const mapping = delivery.rootCodesByStore;
-            const maximum = this.publicationSettings().maxDependencies || 1000;
-            if (!this.deliveryEnabled(request) || !Array.isArray(delivery.storeCodes) ||
-                !mapping || typeof mapping !== 'object' || Array.isArray(mapping) ||
-                Object.keys(mapping).length !== delivery.storeCodes.length ||
-                delivery.storeCodes.some(store => !Object.hasOwn(mapping, store) ||
-                    !Array.isArray(mapping[store]) || !mapping[store].length ||
-                    mapping[store].length > maximum ||
-                    mapping[store].some(code => typeof code !== 'string' || !code.trim()) ||
-                    new Set(mapping[store]).size !== mapping[store].length))
-                throw new Error('Activated delivery roots require an exact Store mapping');
-            return [...mapping[request.storeCode]];
-        }
-        if (!this.deliveryEnabled(request) || !Array.isArray(delivery.rootCodes) || !delivery.rootCodes.length ||
-            delivery.rootCodes.length > (this.publicationSettings().maxDependencies || 1000) ||
-            delivery.rootCodes.some(code => typeof code !== 'string' || !code) ||
-            new Set(delivery.rootCodes).size !== delivery.rootCodes.length) throw new Error('Activated delivery roots are required');
-        return delivery.rootCodes;
+    /** Determines Store admission from the approved publication policy. */
+    deliveryEnabled: async function (request) {
+        const approved = await this.approvedDelivery(request);
+        return approved?.adopted === true && approved.selected === true;
+    },
+    /** Requires a bounded Store selection before reading active publication evidence. */
+    selectedDelivery: async function (request) {
+        const approved = await this.approvedDelivery(request);
+        const maximum = this.maximumDependencies(request.tenant);
+        if (approved?.adopted !== true || approved.selected !== true || !Array.isArray(approved.rootCodes) ||
+            !approved.rootCodes.length || approved.rootCodes.length > maximum)
+            throw new Error('Activated delivery roots are unavailable');
+        return approved;
+    },
+    /** Returns the selected Store's roots without exposing its approval record. */
+    deliveryRoots: async function (request) {
+        return (await this.selectedDelivery(request)).rootCodes;
+    },
+    /** Preserves an explicit whole-book-only override. Otherwise adopted Store delivery can read exact active row releases. */
+    rowDeliveryAllowed: function (tenant) {
+        const selection = this.publicationSettings(tenant).delivery?.rowReleases;
+        return selection === undefined || selection === true;
+    },
+    /** Refuses a changed or revoked approval after asynchronous published reads. */
+    revalidateDelivery: async function (request, approved) {
+        if (JSON.stringify(await this.approvedDelivery(request)) !== JSON.stringify(approved))
+            throw new Error('Approved Store delivery policy changed during read');
     },
     /** Reads one configured book's bounded exact Store row candidates; this is selection, never Product authority or delivery proof. */
     rowPointers: async function (request, rootCode) {
-        this.requireTarget();
-        const maximum = this.publicationSettings().maxDependencies || 1000;
+        this.requireTarget(request.tenant);
+        const maximum = this.maximumDependencies(request.tenant);
         if (!Number.isSafeInteger(maximum) || maximum < 1 ||
-            typeof request.storeCode !== 'string' || !request.storeCode || !this.deliveryRoots(request).includes(rootCode))
+            typeof request.storeCode !== 'string' || !request.storeCode || !(await this.deliveryRoots(request)).includes(rootCode))
             throw new Error('Bounded exact Pricing row selection required');
         const service = this.targetServices().pointer;
         const query = { ...this.scope(request), rootType: 'priceRow', priceBookCode: rootCode, storeCode: request.storeCode };
         const response = await service.get({ tenant: request.tenant, authData: this.activatedReadAuth(request, service), query,
-            options: { recursive: false, skipItemCache: true }, searchOptions: { limit: maximum + 1, pageSize: maximum + 1 } });
+            options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, limit: maximum + 1, pageSize: maximum + 1 } });
         if (!response || response.error || response.success === false || response.code && !/^SUC_/.test(response.code) ||
             !Array.isArray(response.result) || response.result.length > maximum ||
             [response.count, response.total].some(n => n !== undefined && n !== response.result.length) ||
@@ -566,16 +614,17 @@ module.exports = {
     },
     /** Selects only basket Products with a relevant row candidate. Consumers must still use an independent fresh readConfigured delivery check. */
     rowProductCodes: async function (request) {
-        if (this.publicationSettings().delivery?.rowReleases !== true) return [];
+        if (!this.rowDeliveryAllowed(request.tenant)) return [];
         const selection = () => this.fingerprint({ tenant: request.tenant, enterpriseCode: request.enterpriseCode,
             entCode: request.entCode, authData: request.authData, storeCode: request.storeCode,
-            productCode: request.productCode, productCodes: request.productCodes, settings: this.publicationSettings() });
-        const before = selection(), maximum = this.publicationSettings().maxDependencies || 1000;
+            productCode: request.productCode, productCodes: request.productCodes, settings: this.publicationSettings(request.tenant) });
+        const before = selection(), maximum = this.maximumDependencies(request.tenant);
         const requested = request.productCodes || (request.productCode ? [request.productCode] : []);
         if (!Array.isArray(requested) || requested.length > maximum || requested.some(code => typeof code !== 'string' || !code))
             throw new Error('Bounded Pricing Product selection required');
+        const approved = await this.selectedDelivery(request);
         const needed = new Set();
-        for (const rootCode of this.deliveryRoots(request)) {
+        for (const rootCode of approved.rootCodes) {
             const pointers = await this.rowPointers(request, rootCode);
             if (selection() !== before) throw new Error('Pricing row selection authority changed');
             for (const pointer of pointers) {
@@ -584,16 +633,19 @@ module.exports = {
                 if (requested.includes(pointer.productCode)) needed.add(pointer.productCode);
             }
         }
+        await this.revalidateDelivery(request, approved);
+        if (selection() !== before) throw new Error('Pricing row selection authority changed');
         return [...needed];
     },
     /** Loads each configured root once and rejects ambiguous policy membership across releases. */
     readConfigured: async function (request) {
-        const roots = [...this.deliveryRoots(request)], snapshots = new Map();
-        const rowDelivery = this.publicationSettings().delivery?.rowReleases === true;
+        const approved = await this.selectedDelivery(request);
+        const roots = approved.rootCodes, snapshots = new Map();
+        const rowDelivery = this.rowDeliveryAllowed(request.tenant);
         const selection = () => this.fingerprint({ tenant: request.tenant, enterpriseCode: request.enterpriseCode,
             entCode: request.entCode, authData: request.authData, storeCode: request.storeCode,
             productCode: request.productCode, productCodes: request.productCodes, productReferences: request.productReferences,
-            settings: this.publicationSettings() });
+            settings: this.publicationSettings(request.tenant) });
         const selected = rowDelivery ? selection() : null;
         const check = () => { if (rowDelivery && selection() !== selected) throw new Error('Pricing row delivery authority or selection changed'); };
         const result = [], identities = new Set();
@@ -608,9 +660,12 @@ module.exports = {
                 result.push(item);
             }
         }
-        if (!rowDelivery) return result;
+        if (!rowDelivery) {
+            await this.revalidateDelivery(request, approved);
+            return result;
+        }
         if (typeof request.storeCode !== 'string' || !request.storeCode) throw new Error('Exact Store required for individual row delivery');
-        const maximum = this.publicationSettings().maxDependencies || 1000;
+        const maximum = this.maximumDependencies(request.tenant);
         if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Bounded Pricing row delivery required');
         const proofs = [], pointers = [], replacements = new Map();
         const requested = request.productCodes || (request.productCode ? [request.productCode] : []);
@@ -657,12 +712,12 @@ module.exports = {
             const index = result.findIndex(row => row.schema === 'priceRow' && row.policy.code === code);
             if (index < 0) result.push(item); else result[index] = item;
         }
-        check();
+        await this.revalidateDelivery(request, approved); check();
         return result;
     },
     /** Requires the exact Product version already selected by the consuming owner, never inferred from a row or latest Product. */
     consumedProduct: function (request, productCode) {
-        const pins = request.productReferences, maximum = this.publicationSettings().maxDependencies || 1000;
+        const pins = request.productReferences, maximum = this.maximumDependencies(request.tenant);
         if (!Array.isArray(pins) || !pins.length || pins.length > maximum ||
             new Set(pins.map(pin => pin?.productCode)).size !== pins.length || pins.some(pin => !pin ||
                 Object.keys(pin).sort().join(',') !== 'productCode,storeCode,targetVersion' ||
@@ -675,11 +730,13 @@ module.exports = {
     },
     /** Selects prices from one activated book snapshot; never mixes pointer generations. */
     selectActivated: async function (request, rootCode) {
-        if (this.publicationSettings().delivery?.rowReleases === true && !this.deliveryRoots(request).includes(rootCode))
+        const approved = await this.selectedDelivery(request);
+        if (!approved.rootCodes.includes(rootCode))
             throw new Error('Price book is outside the selected delivery roots');
-        const records = this.publicationSettings().delivery?.rowReleases === true
+        const records = this.rowDeliveryAllowed(request.tenant)
             ? (await this.readConfigured(request)).filter(item => item.schema === 'priceBook' ? item.policy.code === rootCode : item.policy.priceBookCode === rootCode)
             : await this.readActivated({ rootType: 'priceBook', rootCode }, request);
+        await this.revalidateDelivery(request, approved);
         return SERVICE.DefaultPriceSelectionService.select(request,
             records.filter(item => item.schema === 'priceBook').map(item => item.policy),
             records.filter(item => item.schema === 'priceRow').map(item => item.policy),
@@ -687,15 +744,29 @@ module.exports = {
     },
 targetReceiptContract: 'v1',
     /** Returns layered domain settings; no default enables registration or installed versioning. */
-    publicationSettings: function () { return (CONFIG.get('pricing') || {}).publication || {}; },
+    publicationSettings: function (tenant) {
+        const publication = CONFIG.get('pricing', tenant)?.publication || {};
+        if (tenant && publication.runtimeRole !== undefined && publication.runtimeRole !== CONFIG.get('pricing')?.publication?.runtimeRole)
+            throw new Error('Pricing publication role differs from the deployed receiver');
+        return publication;
+    },
+    /** Returns the positive dependency ceiling owned by this publication domain. */
+    maximumDependencies: function (tenant) {
+        const { maxDependencies: maximum = ownerDefaults.publication.maxDependencies } = this.publicationSettings(tenant);
+        if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Publication dependency limit is unavailable');
+        return maximum;
+    },
     /** Checks deployment role and explicit installed-source qualification before authoring capture. */
-    requireSource: function () {
-        const settings = this.publicationSettings();
-        if (settings.runtimeRole !== 'STAGED' || settings.sourceVersioningQualified !== true) throw new Error('Pricing immutable source is not qualified');
+    requireSource: function (tenant) {
+        const settings = this.publicationSettings(tenant);
+        if (settings.runtimeRole !== 'STAGED' ||
+            settings.sourceVersioningQualified !== true && (settings.sourceVersioningQualified !== null ||
+                SERVICE.DefaultPublicationSourceReadinessService?.admitted('pricing', 'pricingPublicationAuthoring') !== true))
+            throw new Error('Pricing immutable source is not qualified');
     },
     /** Guards ordinary Staged authoring against an unqualified effective model before persistence. */
     validateSourceAuthoring: function (request) {
-        if (this.publicationSettings().runtimeRole !== 'STAGED') return true;
+        if (this.publicationSettings(request.tenant).runtimeRole !== 'STAGED') return true;
         const schema = request.schemaModel && request.schemaModel.schemaName;
         if (!Object.hasOwn(this.policyFields(), schema) || !request.tenant) throw new Error('Policy authoring schema and tenant are required');
         const model = (NODICS.getModels('pricing', request.tenant) || {})[UTILS.createModelName(schema)];
@@ -705,8 +776,8 @@ targetReceiptContract: 'v1',
         return true;
     },
     /** Rejects target operations outside an explicitly selected Online runtime. */
-    requireTarget: function () {
-        if (this.publicationSettings().runtimeRole !== 'ONLINE') throw new Error('Pricing publication target requires Online role');
+    requireTarget: function (tenant) {
+        if (this.publicationSettings(tenant).runtimeRole !== 'ONLINE') throw new Error('Pricing publication target requires Online role');
     },
     /** Computes stable content identity, including nested policy objects, independent of key order. */
     fingerprint: function (value) {
@@ -728,7 +799,7 @@ targetReceiptContract: 'v1',
         if (native) return SERVICE.DefaultPricingAdministrativeAuthoringService.local(native.token).authData;
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
         if (auth.principalType !== 'human' || !security?.getGrantedPermissions || !security.isPermissionGranted ||
-            !['publish.lifecycle.create', 'commerce.product.publish', CONFIG.get('publish')?.setup?.permissions?.pricing]
+            !['publish.lifecycle.create', 'commerce.product.publish', CONFIG.get('publish', request.tenant)?.setup?.permissions?.pricing]
                 .every(permission => typeof permission === 'string' && permission &&
                     security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}))) return request.authData;
         const enterpriseCode = auth.enterpriseCode || auth.entCode;
@@ -737,14 +808,14 @@ targetReceiptContract: 'v1',
             typeof enterpriseCode !== 'string' || !enterpriseCode ||
             [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode))
             throw new Error('Authenticated Pricing publisher scope is required');
-        this.requireSource();
+        this.requireSource(request.tenant);
         const owner = SERVICE.DefaultIdentityGovernanceService;
         if (!owner?.getSystemAuthData) throw new Error('Pricing publication persistence owner is unavailable');
         return owner.getSystemAuthData();
     },
     /** Admits Online human publication reads only for this owner's fixed retained services; never grants source capture or writes. */
     activatedReadAuth: function (request, service) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
         if (!['human', 'customer'].includes(auth.principalType)) return request.authData;
         const enterpriseCode = auth.enterpriseCode || auth.entCode;
@@ -755,7 +826,7 @@ targetReceiptContract: 'v1',
             [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode))
             throw new Error('Authenticated Pricing activated reader scope is required');
         if (auth.principalType !== 'human' || !security?.getGrantedPermissions || !security.isPermissionGranted ||
-            !['commerce.product.publish', CONFIG.get('publish')?.setup?.permissions?.pricing]
+            !['commerce.product.publish', CONFIG.get('publish', request.tenant)?.setup?.permissions?.pricing]
                 .every(permission => typeof permission === 'string' && permission &&
                     security.isPermissionGranted(permission, security.getGrantedPermissions(request), {})) ||
             !Object.values(this.targetServices()).includes(service)) return request.authData;
@@ -777,19 +848,17 @@ targetReceiptContract: 'v1',
      * evidence checks described above.
      */
     readRecord: async function (service, code, request) {
-        this.checkTargetContext(request);
-        const authData = this.publicationSettings().runtimeRole === 'ONLINE'
+        await this.checkTargetContext(request);
+        const authData = this.publicationSettings(request.tenant).runtimeRole === 'ONLINE'
             ? this.activatedReadAuth(request, service) : this.sourcePersistenceAuth(request);
-        const response = await service.get({ tenant: request.tenant, authData,
-            query: { ...this.scope(request), code }, searchOptions: { limit: 2, pageSize: 2 },
+        const scope = this.scope(request);
+        const response = await service.get({ tenant: scope.tenant, authData,
+            query: { ...scope, code }, searchOptions: { pageNumber: 1, limit: 2, pageSize: 2 },
             options: { recursive: false, skipItemCache: true } });
-        this.checkTargetContext(request);
-        if (!response || response.error || response.success === false || response.acknowledged === false ||
-            response.code !== undefined && !/^SUC_/.test(response.code) ||
-            response.errors && (!Array.isArray(response.errors) || response.errors.length) ||
-            !Array.isArray(response.result) || response.result.length > 1) throw new Error('Invalid publication persistence response');
+        await this.checkTargetContext(request);
+        if (!isCompleteGeneratedFind(response, 1)) throw new Error('Invalid publication persistence response');
         const item = response.result[0];
-        if (item && (item.code !== code || item.tenant !== request.tenant || item.enterpriseCode !== this.scope(request).enterpriseCode)) throw new Error('Publication persistence scope mismatch');
+        if (item && (item.code !== code || item.tenant !== scope.tenant || item.enterpriseCode !== scope.enterpriseCode)) throw new Error('Publication persistence scope mismatch');
         return item;
     },
     /** Resolves domain-owned generated retention, pointer and receipt services. */
@@ -805,9 +874,10 @@ targetReceiptContract: 'v1',
         const matches = item => item && Object.keys(model).filter(key => key !== 'revision').every(key => this.fingerprint(item[key]) === this.fingerprint(model[key]));
         let existing = await this.readRecord(service, model.code, request);
         if (existing) { if (!matches(existing)) throw new Error('Retained publication identity conflict'); return existing; }
-        this.checkTargetContext(request);
+        await this.checkTargetContext(request);
         try {
             await this.refreshAdministrativeContext(request);
+            await this.checkTargetContext(request);
             await service.save({ tenant: request.tenant, authData: this.sourcePersistenceAuth(request), model: { ...model, revision: 0 } });
         } catch (error) {
             existing = await this.readRecord(service, model.code, request);
@@ -826,11 +896,15 @@ targetReceiptContract: 'v1',
     capture: async function (request, input) {
         if (!this.checkAdministrativeContext(request)) request = { ...request, authData: structuredClone(request.authData || {}) };
         input = structuredClone(input);
-        this.requireSource();
+        this.requireSource(request.tenant);
         const services = {"priceBook":"DefaultPriceBookService","priceRow":"DefaultPriceRowService"};
-        const maximum = this.publicationSettings().maxDependencies || 1000;
+        const maximum = this.maximumDependencies(request.tenant);
         if (!Number.isSafeInteger(maximum) || maximum < 1 || !input || !Object.hasOwn(services, input.rootType) || typeof input.rootCode !== 'string' || !input.rootCode ||
             !Array.isArray(input.references) || !input.references.length || input.references.length > maximum) throw new Error('Exact policy references required');
+        const assertAdmitted = this.publicationSettings(request.tenant).sourceVersioningQualified === null
+            ? await SERVICE.DefaultPublicationSourceReadinessService.captureAdmission(
+                'pricing', request.tenant, Object.keys(services), () => this.publicationSettings(request.tenant), () => this.requireSource(request.tenant))
+            : undefined;
         const seen = new Set(), records = [];
         for (const ref of input.references) {
             if (!ref || !Object.hasOwn(services, ref.schema) || typeof ref.code !== 'string' || !ref.code ||
@@ -841,9 +915,10 @@ targetReceiptContract: 'v1',
                 throw new Error('Pricing publication requires qualified CURRENT versioned storage: ' + ref.schema);
             }
             const response = await SERVICE[services[ref.schema]].get({ tenant: request.tenant, authData: this.sourcePersistenceAuth(request),
-                query: { ...this.scope(request), code: ref.code, versionId: ref.versionId }, searchOptions: { limit: 2 } });
+                query: { ...this.scope(request), code: ref.code, versionId: ref.versionId }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+            assertAdmitted?.();
             this.checkAdministrativeContext(request);
-            if (!response || !Array.isArray(response.result) || response.result.length !== 1 ||
+            if (!isCompleteGeneratedFind(response, 1) || response.result.length !== 1 ||
                 response.result[0].code !== ref.code || response.result[0].versionId !== ref.versionId) throw new Error('Exact policy version unavailable');
             records.push({ schema: ref.schema, policy: this.capturePolicy(ref.schema, response.result[0], request) });
         }
@@ -861,6 +936,7 @@ targetReceiptContract: 'v1',
             this.rowRelease(payload);
         }
         const code = this.fingerprint(payload);
+        assertAdmitted?.();
         return this.retain(this.targetServices().release, { ...this.scope(request), code, rootType: input.rootType,
             rootCode: input.rootCode, payload, fingerprint: code }, request);
     },
@@ -872,7 +948,7 @@ targetReceiptContract: 'v1',
     },
     /** Implements nPublish exact source lookup. */
     getVersion: async function (publication, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         const release = await this.retainedVersion(publication.sourceVersion, request);
         if (publication.domain !== 'pricing' || release.rootType !== publication.rootType || release.rootCode !== publication.rootCode) throw new Error('Publication root mismatch');
         return release;
@@ -897,19 +973,19 @@ targetReceiptContract: 'v1',
         return { valid: retained.fingerprint === release.fingerprint };
     },
     /** Resolves the configured owner transport. An absent transport never falls back to local source. */
-    transport: function () {
-        const name = this.publicationSettings().targetTransportProvider;
+    transport: function (tenant) {
+        const name = this.publicationSettings(tenant).targetTransportProvider;
         const transport = name && SERVICE[name];
         if (!transport) throw new Error('Pricing target transport unavailable');
         return transport;
     },
     /** Reads the target's authoritative pointer for nPublish's pre-activation evidence. */
-    getOnlineVersion: function (publication, request) { return this.transport().getTargetStatus(publication, request); },
+    getOnlineVersion: function (publication, request) { return this.transport(request.tenant).getTargetStatus(publication, request); },
     /** Prepares immutable content without changing the target pointer. */
     prepareTarget: async function (release, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         if (!release || !release.payload || !Array.isArray(release.payload.records) || !release.payload.records.length ||
-            release.payload.records.length > (this.publicationSettings().maxDependencies || 1000) ||
+            release.payload.records.length > (this.maximumDependencies(request.tenant)) ||
             release.payload.rootType !== release.rootType || release.payload.rootCode !== release.rootCode ||
             release.payload.tenant !== request.tenant || release.payload.enterpriseCode !== this.scope(request).enterpriseCode ||
             this.fingerprint(release.payload) !== release.code || release.fingerprint !== release.code ||
@@ -933,13 +1009,13 @@ targetReceiptContract: 'v1',
     },
     /** Reads Online version and optimistic pointer token; absent pointer means no published content. */
     getTargetStatus: async function (publication, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const pointer = await this.readRecord(this.targetServices().pointer, this.pointerCode(publication, request), request);
         return pointer ? { version: pointer.version ?? null, revision: pointer.revision } : { version: null, revision: 0 };
     },
     /** Pure exact target observation; never settles or repairs an incomplete activation receipt. */
     observeSetupTarget: async function (publication, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const services = this.targetServices();
         const pointer = await this.readRecord(services.pointer, this.pointerCode(publication, request), request);
         if (!pointer || pointer.active === false || !pointer.version) return { version: null, revision: pointer?.revision, receipt: null };
@@ -953,14 +1029,14 @@ targetReceiptContract: 'v1',
     },
     /** Finalizes only a receipt proven by the durable pointer CAS, including a lost-update response. */
     settleReceipt: async function (receipt, pointer, request) {
-        this.checkTargetContext(request);
+        await this.checkTargetContext(request);
         if (!pointer || pointer.code !== receipt.pointerCode || pointer.receiptCode !== receipt.code ||
             pointer.version !== receipt.targetVersion || pointer.revision !== receipt.expectedRevision + 1) {
             throw new Error(receipt.applied ? 'Target receipt superseded conflict' : 'Target receipt is not committed');
         }
         if (receipt.applied) return { ...receipt, previousOnlineVersion: receipt.previousOnlineVersion ?? null };
         const service = this.targetServices().receipt;
-        this.checkTargetContext(request);
+        await this.checkTargetContext(request);
         try {
             await service.update({ tenant: request.tenant, authData: request.authData,
                 query: { ...this.scope(request), code: receipt.code, revision: receipt.revision }, model: { applied: true } });
@@ -978,7 +1054,7 @@ targetReceiptContract: 'v1',
      * @returns {Promise<Object>} nPublish-compatible receipt and retained target identity.
      */
     switchTarget: async function (command, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const { publication, operationKey, targetVersion, expectedVersion, expectedRevision } = command;
         if (typeof operationKey !== 'string' || !operationKey || typeof publication.code !== 'string' ||
             !(expectedVersion === null || typeof expectedVersion === 'string')) throw new Error('Target operation binding required');
@@ -1015,7 +1091,7 @@ targetReceiptContract: 'v1',
             targetVersion, ...(expectedVersion === null ? {} : { previousOnlineVersion: expectedVersion }), expectedRevision: pointer.revision,
             fingerprint: release.fingerprint, applied: false }, request);
         if (receipt.expectedRevision !== pointer.revision) throw new Error('Target pointer CAS conflict');
-        this.checkTargetContext(request);
+        await this.checkTargetContext(request);
         try {
             await services.pointer.update({ tenant: request.tenant, authData: request.authData,
                 query: { ...this.scope(request), code: pointerCode, revision: receipt.expectedRevision },
@@ -1029,7 +1105,7 @@ targetReceiptContract: 'v1',
     },
     /** Performs approved nPublish activation; target preparation alone is not visible. */
     activate: async function (publication, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         if (publication.state !== 'ACTIVATING' || !publication.activationOperation) throw new Error('nPublish activation operation required');
         const release = await this.getVersion(publication, request);
         if (release.rootType === 'priceRow') {
@@ -1037,9 +1113,9 @@ targetReceiptContract: 'v1',
             this.assertProductStatus(row.reference, row.evidence, await this.productStatus(row.reference, row.evidence, request), request);
         }
         await this.refreshAdministrativeContext(request);
-        await this.transport().prepareTarget(release, request, publication);
+        await this.transport(request.tenant).prepareTarget(release, request, publication);
         await this.refreshAdministrativeContext(request);
-        const result = await this.transport().switchTarget({ publication, operationKey: publication.activationOperation.key,
+        const result = await this.transport(request.tenant).switchTarget({ publication, operationKey: publication.activationOperation.key,
             targetVersion: release.code, expectedVersion: publication.activationOperation.previousOnlineVersion,
             expectedRevision: publication.activationOperation.previousOnlineRevision }, request);
         this.checkAdministrativeContext(request);
@@ -1047,15 +1123,15 @@ targetReceiptContract: 'v1',
     },
     /** Restores retained policy through target CAS without touching operational state. */
     rollback: async function (publication, targetVersion, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         if (publication.state !== 'ROLLING_BACK' || !targetVersion || !publication.targetVersion) throw new Error('Retained rollback target required');
-        const status = await this.transport().getTargetStatus(publication, request);
-        return this.transport().switchTarget({ publication, operationKey: publication.code + ':rollback:' + publication.revision,
+        const status = await this.transport(request.tenant).getTargetStatus(publication, request);
+        return this.transport(request.tenant).switchTarget({ publication, operationKey: publication.code + ':rollback:' + publication.revision,
             targetVersion, expectedVersion: publication.targetVersion, expectedRevision: status.revision }, request);
     },
     /** Reconciles a known operation only; never repairs pointer identity or resolves latest source. */
     reconcileTarget: async function (publication, operationKey, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         const services = this.targetServices(), pointerCode = this.pointerCode(publication, request);
         const code = this.fingerprint({ ...this.scope(request), pointerCode, operationKey });
         const receipt = await this.readRecord(services.receipt, code, request);
@@ -1065,13 +1141,13 @@ targetReceiptContract: 'v1',
     },
     /** Implements the existing provider reconciliation hook for the pinned activation operation. */
     reconcile: function (publication, request) {
-        this.requireSource();
+        this.requireSource(request.tenant);
         if (!publication.activationOperation) throw new Error('Activation operation required');
-        return this.transport().reconcileTarget(publication, publication.activationOperation.key, request);
+        return this.transport(request.tenant).reconcileTarget(publication, publication.activationOperation.key, request);
     },
     /** Resolves one activated policy release, rejecting absence rather than querying source data. */
     readActivated: async function (publication, request) {
-        this.requireTarget();
+        this.requireTarget(request.tenant);
         request = { ...request, authData: structuredClone(request.authData || {}) };
         publication = { ...publication };
         const services = this.targetServices();

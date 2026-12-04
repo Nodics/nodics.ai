@@ -13,12 +13,12 @@
  * @module locationType/config/properties
  * @description Defines generated configurable defaults for locationType.
  * @layer config
- * @owner generated
+ * @owner locationType
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "locationType": {
                 "serviceNames": {
@@ -30,5 +30,17 @@ module.exports = {
         }
     },
 
-    schemaPolicies: { locationType: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } } } }
+    schemaPolicies: { locationType: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } } } },
+    backofficeApplicationInitialization: {
+      preparationReleases: {
+        locationType: {
+          "locationType:collection-categories": {
+            "kind": "Collection location categories",
+            "required": true,
+            "trigger": "USER",
+            "dataType": "core"
+          }
+        },
+      },
+    },
 };

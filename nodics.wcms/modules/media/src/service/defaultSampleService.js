@@ -19,7 +19,6 @@
 module.exports = {
     /**
      * Initializes the empty generated module service placeholder.
-     * @param {Object} options Startup options.
      * @returns {Promise<boolean>} Resolves when the placeholder initialization completes.
      */
     init: function () {
@@ -28,7 +27,6 @@ module.exports = {
 
     /**
      * Finalizes the empty generated module service placeholder.
-     * @param {Object} options Startup options.
      * @returns {Promise<boolean>} Resolves when the placeholder post-initialization completes.
      */
     postInit: function () {

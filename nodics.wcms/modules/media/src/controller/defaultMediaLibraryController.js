@@ -34,7 +34,7 @@ module.exports = {
             return operation === 'reviewImage' ? result : { code: 'SUC_MED_00032', data: result };
         }).catch(() => { throw new CLASSES.NodicsError('ERR_MED_00023', 'Media review evidence is unavailable or invalid'); });
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Returns path-free exact retained metadata, not the current working row. */
     reviewPublication: function (request, callback) { return this.invokeReview('reviewPublication', request, callback); },
@@ -105,7 +105,7 @@ module.exports = {
                 );
             });
         if (!callback) return promise;
-        promise.then((result) => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Lists scoped safe media rows. */
     list: function (request, callback) {

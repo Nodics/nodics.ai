@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module inventory/test/inventoryAxisProjectionContract.test
+ * @description Checks how Inventory contributes navigation, lifecycle actions and owner readiness to the
+ *   Axis capability projection.
+ * @layer test
+ * @owner inventory
+ * @override Extend the inventory test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const schemas = require('../src/schemas/schemas').inventory;

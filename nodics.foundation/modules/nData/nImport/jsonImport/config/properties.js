@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/jsonImport/config/properties
  * @description Defines default nData configuration used during module startup and layering.
  * @layer config
- * @owner nData
+ * @owner jsonImport
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {

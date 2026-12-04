@@ -14,6 +14,7 @@
  * @description Verifies that EngagementCore owns only its internal shared contracts.
  * @layer test
  * @owner engagementCore
+ * @override Extend the engagementCore test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const fs = require('fs');

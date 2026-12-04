@@ -9,11 +9,32 @@
 
  */
 
+const nameList = { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } };
+const publishPayload = {
+    type: 'object',
+    required: ['queue'],
+    properties: {
+        queue: { type: 'string', minLength: 1, description: 'Registered publisher queue' },
+        message: { description: 'Message for the selected publisher' },
+        messages: { description: 'Messages for publishers that support this form' },
+    },
+    additionalProperties: true,
+};
+const registrationBody = {
+    required: true,
+    content: { 'application/json': { schema: { oneOf: [
+        nameList,
+        { type: 'object', minProperties: 1, additionalProperties: { type: 'object' } },
+    ] } } },
+};
+
+const routeMetadata = require('../utils/utils');
+
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/router/routers
  * @description Defines nEms route registration and HTTP exposure metadata.
  * @layer router
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -27,16 +48,16 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultEmsClientController',
                 operation: 'publish',
+                requestBody: {
+                    required: true,
+                    content: { 'application/json': { schema: { oneOf: [
+                        publishPayload,
+                        { type: 'array', minItems: 1, items: publishPayload },
+                    ] } } },
+                },
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/publish',
-                    body: {
-                        queue: 'Name of the queue',
-                        messages: 'Message to be send',
-                        partition: 'currently optional, its used for Kafka'
-                    }
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         },
@@ -53,8 +74,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/register/consumer/:consumer',
                 }
             },
             postRegisterConsumers: {
@@ -64,16 +83,10 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultEmsClientController',
                 operation: 'registerConsumers',
+                requestBody: registrationBody,
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/register/consumers',
-                    body: {
-                        consumerName: {},
-                        consumerName1: {}
-                    },
-                    body1: ['consumer1', 'consumer2']
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         },
@@ -89,9 +102,7 @@ module.exports = {
                 operation: 'registerPublishers',
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/register/publisher/:publisher'
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             },
             postRegisterPublishers: {
@@ -101,16 +112,10 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultEmsClientController',
                 operation: 'registerPublishers',
+                requestBody: registrationBody,
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/register/publishers',
-                    body: {
-                        publisherName: {},
-                        publisherName1: {}
-                    },
-                    body1: ['consumer1', 'consumer2']
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         },
@@ -127,8 +132,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/close/consumer/:consumer',
                 }
             },
             postCloseConsumers: {
@@ -138,14 +141,10 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultEmsClientController',
                 operation: 'closeConsumers',
+                requestBody: routeMetadata.emsCloseRequestBody('consumers', nameList),
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/close/consumers',
-                    body: {
-                        consumers: ['consumer1', 'consumer2']
-                    }
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         },
@@ -162,8 +161,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/close/publisher/:publisher',
                 }
             },
             postClosePublishers: {
@@ -173,14 +170,10 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultEmsClientController',
                 operation: 'closePublishers',
+                requestBody: routeMetadata.emsCloseRequestBody('publishers', nameList),
                 help: {
                     requestType: 'secured',
-                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/[moduleName]/close/publishers',
-                    body: {
-                        publishers: ['punlisher1', 'publisher2']
-                    }
+                    message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated'
                 }
             }
         }

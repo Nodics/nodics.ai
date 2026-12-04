@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "commercialAgreement",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "commercialAgreement",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "641f72f2f2e9fe66bcf4480bd31da8b9d26f6f270e0e5a4d5cad78305ab2133c",
+      "generatedHashes": {
+        "docs-v001/records/documentation/commercialAgreementDocumentationPageData.js": "8afab1293ba3bc5b5871c256ad117ef7e037ed320f90be768f43f3663f878df2",
+        "docs-v001/records/documentation/commercialAgreementDocumentationRouteData.js": "2a87d3401fa0102ee32d9c9c7e9a404279e4d681455e35a23bd8f4f3a744b7b7",
+        "docs-v001/records/documentation/commercialAgreementDocumentationRelease003NodeData.js": "5d586f762dee18ee1448f05f306918bf574ec25f4825a22020c4496ad5dfa816",
+        "docs-v001/records/documentation/commercialAgreementDocumentationRelease003PageMetadataData.js": "1ab4660dcc2bdfc5b2c6cf41f700fec0272b845907d1b4c9e0772cde135ac9cb",
+        "docs-v001/records/documentation/commercialAgreementDocumentationRelease003SearchMetadataData.js": "008623e09fba5ba8a36db4fc59bd4d5e1fedfe22127eafa1a8fd23b5aff6eb79",
+        "docs-v001/records/documentation/commercialAgreementDocumentationRelease003ComponentData.js": "3f127c308a57b5cc001dc086f1f443c39190539ca2ec5dd7afe0ba897ca41f83",
+        "docs-v001/records/documentation/commercialAgreementDocumentationRelease003PublicationStateData.js": "93feee9a5da71b431ef9a76cd6d3fe67c4daad7d24d6b476372e2cdd3feb63e0",
+        "docs-v001/headers/100_commercialAgreementDocumentationRelease003ContentPackHeader.js": "fca69b54c6545090ff7027ce40d44213f8aac591e6c316f1953ec7d86691e859"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

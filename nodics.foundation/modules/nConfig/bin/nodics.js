@@ -12,12 +12,13 @@
 const _ = require('lodash');
 const fs = require('fs');
 const path = require('path');
+const moduleUtils = require('../src/utils/utils');
 
 /**
  * @module config/bin/NodicsRuntime
  * @description Mutable process-level runtime registry for Nodics paths, environment/server/node selection, indexed modules, tenant and enterprise state, models, loggers, scripts, authentication tokens, and startup state.
  * @layer module
- * @owner nConfig
+ * @owner config
  * @override Project modules should customize runtime state through module metadata, startup options, layered configuration, and services. Any replacement must preserve environment resolution, active-module ordering, tenant state, and registry accessors used across the platform.
  * @property {Object<string,Object>} _rawModules Discovered runtime module metadata keyed by module name.
  * @property {Map<string,Object>} _indexedModules Active modules ordered by hierarchical index.
@@ -30,6 +31,7 @@ module.exports = function () {
     let _startTime = 0;
     let _entTime = 0;
     let _rawModules = {};
+    let readModuleSelector;
     let _rawModuleNames = {};
     let _rawModels = {};
     let _serverState = 'starting';
@@ -104,6 +106,7 @@ module.exports = function () {
             options.CUSTOM_HOME = process.env.CUSTOM_HOME || options.NODICS_HOME;
         }
         _customHome = options.CUSTOM_HOME;
+        readModuleSelector = undefined;
     };
 
     /** Returns the active lifecycle phase without introducing another runtime identity. @returns {string} Phase. */
@@ -118,11 +121,7 @@ module.exports = function () {
      */
     this.getGeneratedArtifactPath = function (type) {
         if (!_serverPath) throw new Error('Select a server before resolving generated artifacts');
-        const locations = {
-            service: ['src', 'service', 'gen'], facade: ['src', 'facade', 'gen'],
-            controller: ['src', 'controller', 'gen'], test: ['test', 'gen'],
-            openapi: ['generated', 'openapi'], dist: ['src', 'dist'], buildManifest: ['generated', 'build.json']
-        };
+        const locations = moduleUtils.getGeneratedArtifactLocations();
         if (!Object.prototype.hasOwnProperty.call(locations, type)) throw new Error('Unknown generated artifact type: ' + type);
         const projectRoot = path.resolve(_customHome), serverRoot = path.resolve(_serverPath);
         const relativeServer = path.relative(projectRoot, serverRoot);
@@ -232,11 +231,27 @@ module.exports = function () {
 
     this.addRawModules = function (rawModules) {
         _rawModules = rawModules;
+        readModuleSelector = undefined;
         _rawModuleNames = {};
         _.each(rawModules, moduleObject => {
             _rawModuleNames[moduleObject.name] = _rawModuleNames[moduleObject.name] || [];
             _rawModuleNames[moduleObject.name].push(moduleObject);
         });
+    };
+
+    /** Canonicalizes a declaration before use. Registry and signed identity lookups stay exact. */
+    this.resolveConfigurationModuleName = function (name, options) {
+        readModuleSelector ||= moduleUtils.createConfigurationSelectorReader(
+            _nodicsHome && _customHome && fs.existsSync(_nodicsHome)
+                ? { framework: path.dirname(fs.realpathSync(_nodicsHome)), project: _customHome } : undefined,
+            _rawModules);
+        return readModuleSelector(name, options);
+    };
+
+    /** Resolves authored package inheritance against the same bounded installation as configuration. */
+    this.resolveModuleExtension = function (selector) {
+        return typeof selector === 'string' ? this.resolveConfigurationModuleName(selector) :
+            this.resolveConfigurationModuleName(selector, { moduleExtension: true });
     };
 
     this.getRawModule = function (moduleName) {

@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module wcmsExperience/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/wcmsExperienceDocumentationComponentData
+ * @description Retains the article components and ordered content blocks used to compare the historical owner documentation with its successor.
+ * @owner wcmsExperience
+ * @layer test
+ * @override Record changed inputs in a successor fixture. Preserve the exact archived source for historical comparisons.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsComponentwcmsExperiencePlacementDelivery": {

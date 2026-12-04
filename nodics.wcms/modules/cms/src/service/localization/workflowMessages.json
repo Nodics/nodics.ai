@@ -3398,6 +3398,26 @@
       "translations": {
         "ar": "أُضيفت كتلة جديدة محليًا. أكمل محتواها قبل التحقق."
       }
+    },
+    {
+      "namespace": "cms",
+      "key": "designer.address-in-use",
+      "defaultMessage": "This web address is already in use for this website, language and channel. Choose another web address.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "عنوان الويب مستخدم بالفعل لهذا الموقع واللغة والقناة. اختر عنوان ويب آخر."
+      }
+    },
+    {
+      "namespace": "cms",
+      "key": "designer.saved-version-changed",
+      "defaultMessage": "Open the saved page and compare its current version with your changes before continuing.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "افتح الصفحة المحفوظة وقارن نسختها الحالية بتعديلاتك قبل المتابعة."
+      }
     }
   ]
 }

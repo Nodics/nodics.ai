@@ -26,7 +26,7 @@ module.exports = {
       .then(() => FACADE.DefaultCustomerFacade.currentIdentity(request))
       .then((data) => ({ code: "SUC_PRFL_00000", data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Delegates explicit Customer browser context issuance to the shared Profile cookie owner. */
@@ -37,7 +37,7 @@ module.exports = {
       )
       .then((data) => ({ code: "SUC_PRFL_00000", data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Maps one fixed consent lifecycle action; uncertainty returns a stable error and never retries. */
@@ -52,7 +52,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_MEMBERSHIP_CONFLICT");
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Renews exact disclosed terms without issuing a session. */
@@ -83,7 +83,7 @@ module.exports = {
         );
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Maps explicit current-employee customer consent to the existing Profile facade; returns no session or credential. */
@@ -102,7 +102,7 @@ module.exports = {
         );
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Registers an allowlisted account form through Profile normalization and its existing governed signup facade; returns no credential or recursive customer data. */
@@ -116,7 +116,7 @@ module.exports = {
       })
       .then(() => ({ code: "SUC_PRFL_00000", result: { registered: true } }));
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then(result => callback(null, result), callback);
   },
 
   /**
@@ -159,13 +159,7 @@ module.exports = {
   isCustomerExist: function (request, callback) {
     request = _.merge(request, request.httpRequest.body || {});
     if (callback) {
-      FACADE.DefaultCustomerFacade.isCustomerExist(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+      return FACADE.DefaultCustomerFacade.isCustomerExist(request).then(success => callback(null, success), callback);
     } else {
       return FACADE.DefaultCustomerFacade.isCustomerExist(request);
     }
@@ -188,13 +182,7 @@ module.exports = {
   signUp: function (request, callback) {
     request.model = request.httpRequest.body;
     if (callback) {
-      FACADE.DefaultCustomerFacade.signUp(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+      return FACADE.DefaultCustomerFacade.signUp(request).then(success => callback(null, success), callback);
     } else {
       return FACADE.DefaultCustomerFacade.signUp(request);
     }

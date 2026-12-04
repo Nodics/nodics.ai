@@ -9,7 +9,7 @@
 
  */
 
-/** @module loyaltyCore/src/utils/statusDefinitions @description Defines stable Loyalty response and error codes for wallet, ledger, reservation, redemption, and API operations. @layer utility @owner loyaltyCore @override Later modules may add codes but must preserve existing meanings and fail-closed behavior. */
+/** @module loyaltyCore/src/utils/statusDefinitions @description Defines stable Loyalty response and error codes for wallet, ledger, reservation, redemption, and API operations. @layer config @owner loyaltyCore @override Later modules may add codes but must preserve existing meanings and fail-closed behavior. */
 module.exports = {
     SUC_LOYALTY_00000: { code: '200', message: 'Loyalty operation successfully processed' },
     SUC_LOYALTY_00001: { code: '201', message: 'Loyalty reward reservation created' },

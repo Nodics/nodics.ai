@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/controller/DefaultBackofficeApplicationInitializationController @description Exposes reusable, profile-qualified application initialization. */
+/**
+ * @module backoffice/controller/DefaultBackofficeApplicationInitializationController
+ * @description Exposes reusable, profile-qualified application initialization.
+ * @layer controller
+ * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeApplicationInitializationController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Executes the documented bounded module operation. */
   prepare: function (request) {
@@ -67,7 +73,7 @@ module.exports = {
       data: data,
     }));
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then(result => callback(null, result), callback);
   },
   /** Executes the documented bounded module operation. */
   status: function (request, callback) {

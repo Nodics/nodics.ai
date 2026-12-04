@@ -11,9 +11,11 @@
 "use strict";
 /**
  * @module backoffice/test/backofficeCatalogueTenantScope
- * @description Exercises real bootstrap, employee filtering and private project eligibility with distinct employee and catalogue tenants.
+ * @description Exercises real bootstrap, employee filtering and private project eligibility with distinct
+ *   employee and catalogue tenants.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { beforeEach, test } = require("node:test");
@@ -27,7 +29,7 @@ let policyRequests, systemAuth;
 beforeEach(() => {
   authorityTenant = "default";
   model = { code: "project-catalogue-model" };
-  rows = [{ projectCode: "example.project", functionalModule: "nodics.platform",
+  rows = [{ code: "example.project::nodics.platform", projectCode: "example.project", functionalModule: "nodics.platform",
     technicalModules: ["profile", "restricted"], runtimeState: "ACTIVE",
     registrationState: "REGISTERED", enabled: true }];
   reads = [];
@@ -88,7 +90,7 @@ beforeEach(() => {
       reads.push(input);
       const matching = rows.filter(row => row.projectCode === input.query.projectCode);
       const { pageNumber, pageSize } = input.searchOptions;
-      return { result: matching.slice((pageNumber - 1) * pageSize, pageNumber * pageSize) };
+      return { code: "SUC_FIND_00000", count: matching.length, result: matching.slice((pageNumber - 1) * pageSize, pageNumber * pageSize) };
     } },
   };
 });
@@ -102,7 +104,7 @@ for (const tenant of ["default", "configured-authority"]) {
     assert.deepEqual(Object.keys(result.data.catalogue), ["profile"]);
     assert.deepEqual(result.data.catalogue.profile.navigation.map(item => item.id), ["profile-view"]);
     assert.deepEqual(result.data.effectiveNavigationComposition.navigation.map(item => item.id), ["profile-view"]);
-    assert.equal(reads.length, 2, "read all project pages including the bounded final page");
+    assert.equal(reads.length, 1, "the complete checked count needs one page");
     assert(modelReads.every(read => read.moduleName === "backoffice" && read.tenant === tenant));
     assert.equal(policyRequests.length, 1);
     assert.equal(policyRequests[0], request, "employee policy must receive the original request");
@@ -120,6 +122,7 @@ test("unavailable authority model rejects bootstrap without employee-tenant fall
 });
 
 test("a failed later page never returns partial bootstrap eligibility", async () => {
+  rows.push({ ...rows[0], code: "example.project::second", functionalModule: "second" });
   const read = SERVICE.DefaultPipelineService.start;
   SERVICE.DefaultPipelineService.start = (pipeline, input) => {
     if (input.searchOptions.pageNumber === 2) throw new Error("authority read failed");
@@ -135,7 +138,7 @@ test("foreign project, disabled, offline and missing registrations never authori
   for (const candidates of [[], [{ ...active, projectCode: "other.project" }],
     [{ ...active, enabled: false }], [{ ...active, runtimeState: "OFFLINE" }],
     [{ ...active, registrationState: "AVAILABLE" }]]) {
-    rows = candidates;
+    rows = candidates.map(row => ({ code: row.projectCode + "::" + row.functionalModule, ...row }));
     const result = await registry.bootstrap(request);
     assert.deepEqual(result.data.modules, {});
     assert.deepEqual(result.data.catalogue, {});

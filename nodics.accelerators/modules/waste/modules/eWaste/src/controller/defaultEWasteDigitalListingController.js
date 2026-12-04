@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module eWaste/controller/defaultEWasteDigitalListingController @description Forwards only signed router context and exact listing selectors to the domain owner. @layer controller @owner eWaste */
+/**
+ * @module eWaste/controller/defaultEWasteDigitalListingController
+ * @description Forwards only signed router context and exact listing selectors to the domain owner.
+ * @layer controller
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteDigitalListingController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /**
    * Dispatches plan/preview reads or listing completion and sets a no-store response.
@@ -29,6 +35,6 @@ module.exports = {
         privateRequest: request, correlationId: request.requestId, payload };
       return SERVICE.DefaultEWasteDigitalListingService[phase === "complete" ? "complete" : "plan"](input);
     }).then(data => ({ data }));
-    return callback ? result.then(value => callback(null, value)).catch(callback) : result;
+    return callback ? result.then(value => callback(null, value), callback) : result;
   },
 };

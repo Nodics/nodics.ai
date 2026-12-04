@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { intentCode: communicationIntentCode } = require("../../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const { isDeepStrictEqual: same } = require("node:util");
 const events = ["PENDING", "CANCELLED", "ACCEPTED", "DECLINED", "EXPIRED"], sides = ["SENDER", "RECIPIENT"];
 /**
@@ -41,20 +42,22 @@ module.exports = {
   fail: function () { throw new Error("Gift notification evidence is unconfirmed"); },
   /**
    * Reads complete framework-owned inert policy, independently of gift availability.
+   * @param {string} [tenant] Admitted tenant for an operation, or the runtime default during registration.
    * @returns {Object} Cloned enabled/qualified IN_APP policy with validated transports/templates/bounds.
    * @remarks Effects: Reads owner config; does not activate delivery.
    * Failure behavior: Throws for disabled/unqualified policy or invalid transport, recipient bound, template
    * or locale.
    * @override Preserve explicit activation/qualification and effective owner validation ranges.
    */
-  settings: function () {
-    const p = CONFIG.get("digitalCore")?.giftNotifications;
+  settings: function (tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.giftNotifications;
     if (p?.enabled !== true || p.qualified !== true || p.channel !== "IN_APP" || !Array.isArray(p.sourceCallers) ||
-        [p.profileConnectionName, p.communicationConnectionName, ...events.map(e => p.templates?.[e])]
+        !["profileConnectionName", "communicationConnectionName"].every(key => configuration.optionalPeer(p, key, /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/)) ||
+        events.map(e => p.templates?.[e])
           .some(v => typeof v !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(v)) ||
         !configuration.integer(p.timeoutMs, p.validation?.timeoutMs) ||
         !configuration.integer(p.maximumRecipients, p.validation?.maximumRecipients) ||
-        typeof p.allowInsecureLoopback !== "boolean" || !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(p.locale || "")) this.fail();
+        !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(p.locale || "")) this.fail();
     return structuredClone(p);
   },
   /**
@@ -127,14 +130,14 @@ module.exports = {
    * owner.
    * @remarks Effects: Performs two persisted proof reads with authority/policy checks; no recipient lookup
    * or mutation.
-   * Failure behavior: Rejects missing private provenance/grant, alias drift, non-COMMERCE role or unstable
+   * Failure behavior: Rejects missing private provenance/grant, alias drift, absent local Digital ownership, non-operational placement or unstable
    * proofs.
    * @override Keep grant matching and original-object privacy separate from supplied source coordinates.
    */
   source: async function (request) {
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     if (request.transactionContext !== undefined) this.fail();
-    const p = this.settings(), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "digitalCore");
+    const p = this.settings(request.tenant), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "digitalCore");
     const input = request.body ?? request.payload ?? request.httpRequest?.body;
     if (!input || Object.keys(input).sort().join(",") !== "channel,enterpriseCode,event,operationCode,side" || input.channel !== "IN_APP" ||
         auth.principalType !== "service" || auth.isSystem || auth.tenant !== request.tenant ||
@@ -143,7 +146,7 @@ module.exports = {
     const original = structuredClone(input), before = structuredClone(auth), tenant = request.tenant;
     const headers = structuredClone(request.httpRequest?.headers), principal = auth.enterpriseCode || auth.entCode;
     const bound = () => {
-      if (!same(request.authData, before) || request.tenant !== tenant || !same(this.settings(), p) ||
+      if (!same(request.authData, before) || request.tenant !== tenant || !same(this.settings(request.tenant), p) ||
           !same(input, original) || !same(headers, request.httpRequest?.headers) ||
           [request.body, request.payload, request.httpRequest?.body].some(v => v !== undefined && !same(v, original)) ||
           [request.enterpriseCode, request.entCode, auth.enterpriseCode, auth.entCode, headers?.["x-enterprise-code"]].some(v => v !== undefined && v !== principal) ||
@@ -269,7 +272,7 @@ module.exports = {
           entry.idempotencyKey !== this.key({ ...source, side: entry.side }, entry.recipientId) ||
           entry.purpose !== this.type(source.event) || entry.channel !== "IN_APP" ||
           !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(entry.templateCode) || !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(entry.locale) ||
-          !same(entry.variables, this.variables(row)) || entry.intentCode !== undefined && !/^COMM_[a-f0-9]{64}$/.test(entry.intentCode)) this.fail();
+          !same(entry.variables, this.variables(row)) || entry.intentCode !== undefined && entry.intentCode !== communicationIntentCode(row.tenant, entry.idempotencyKey)) this.fail();
     }
     return structuredClone(plan);
   },
@@ -307,9 +310,9 @@ module.exports = {
    * is not delivered.
    */
   notify: async function (r, operationCode, event) {
-    if (CONFIG.get("digitalCore")?.giftNotifications?.enabled !== true) return { status: "NOT_REQUESTED" };
+    if (CONFIG.get("digitalCore", r.tenant)?.giftNotifications?.enabled !== true) return { status: "NOT_REQUESTED" };
     try {
-      const p = this.settings(), base = this.selector({ enterpriseCode: r.enterpriseCode, operationCode, event, side: "SENDER" });
+      const p = this.settings(r.tenant), base = this.selector({ enterpriseCode: r.enterpriseCode, operationCode, event, side: "SENDER" });
       if (r.transactionContext !== undefined) this.fail();
       return await SERVICE.DefaultLoggerService.runSensitiveOperation(r, async () => {
         const outcomes = [];
@@ -323,7 +326,7 @@ module.exports = {
               const proof = await this.recipients(r, source, p);
               if (!proof.eligible || proof.sourceDigest !== evidence.sourceDigest || !same(proof.ownerRef, evidence.ownerRef)) this.fail();
               evidence = await this.record(r, source);
-              if (!evidence.eligible || proof.sourceDigest !== evidence.sourceDigest || !same(p, this.settings())) this.fail();
+              if (!evidence.eligible || proof.sourceDigest !== evidence.sourceDigest || !same(p, this.settings(r.tenant))) this.fail();
               plan = this.plan(evidence.row, source, evidence.sourceDigest, p);
               if (!plan.resolvedSides.includes(side)) {
                 plan.resolvedSides.push(side);
@@ -335,13 +338,13 @@ module.exports = {
             }
             for (const frozen of plan.entries.filter(e => e.side === side)) {
               try {
-                if (!same(p, this.settings())) this.fail();
+                if (!same(p, this.settings(r.tenant))) this.fail();
                 const message = { sourceModule: "digitalCore", sourceType: this.type(event), sourceCode: this.sourceCode(source),
                   ...Object.fromEntries(["templateCode", "recipientId", "recipientAddressReference", "purpose", "channel", "locale", "idempotencyKey", "variables"].map(k => [k, frozen[k]])),
                   requiresSourceEligibility: true };
                 const result = await this.rpc(r, "commsApi", frozen.intentCode ? "/internal/communications/" + frozen.intentCode + "/inspect"
                   : "/internal/communications", frozen.intentCode ? {} : message, p);
-                if (!/^COMM_[a-f0-9]{64}$/.test(result?.intentCode || "") || frozen.intentCode && frozen.intentCode !== result.intentCode ||
+                if (result?.intentCode !== communicationIntentCode(r.tenant, frozen.idempotencyKey) ||
                     !["ACCEPTED", "DELIVERING", "DELIVERED", "RETRY_PENDING", "UNCERTAIN", "SUPPRESSED", "FAILED", "CANCELLED", "DEAD_LETTER", "UNCONFIGURED"].includes(result.status)) this.fail();
                 if (!frozen.intentCode) {
                   const current = await this.record(r, source);
@@ -395,8 +398,8 @@ module.exports = {
   isDispatchEligible: async function (input) {
     const result = { tenant: input.tenant, sourceCode: input.sourceCode, recipientId: input.recipientId,
       recipientAddressReference: input.recipientAddressReference };
-    if (CONFIG.get("digitalCore")?.giftNotifications?.enabled === false) return { ...result, eligible: false };
-    const p = this.settings();
+    if (CONFIG.get("digitalCore", input.tenant)?.giftNotifications?.enabled === false) return { ...result, eligible: false };
+    const p = this.settings(input.tenant);
     if (input.sourceModule !== "digitalCore" || input.channel !== "IN_APP" || typeof input.sourceCode !== "string" || input.sourceCode.length > 768) this.fail();
     let parts;
     try { parts = JSON.parse(Buffer.from(input.sourceCode, "base64url").toString()); } catch (_) { this.fail(); }
@@ -405,7 +408,7 @@ module.exports = {
     if (input.sourceCode !== this.sourceCode(source) || input.sourceType !== this.type(source.event) || input.purpose !== this.type(source.event) ||
         input.idempotencyKey !== this.key(source, input.recipientId)) this.fail();
     const proof = await this.recipients(input, source, p);
-    if (!same(p, this.settings())) this.fail();
+    if (!same(p, this.settings(input.tenant))) this.fail();
     return { ...result, eligible: proof.eligible && proof.recipients.some(v => v.recipientId === input.recipientId && v.recipientAddressReference === input.recipientAddressReference) };
   },
 };

@@ -105,6 +105,43 @@ const serviceDefinition = require(
     releaseMove(true);
     assert.strictEqual(await promise, true);
     assert.strictEqual(settled, true);
+    const initializer = require('../src/service/defaultDataImportInitializerService');
+    const finalizer = require('../../../dataCore/src/service/proc/finalizer/defaultDataFinalizerService');
+    const log = { debug() {}, error() {} };
+    class ImportError extends Error { constructor(code, message) { super(message); this.code = code; } }
+    Object.assign(CLASSES, { DataError: ImportError, DataImportError: ImportError });
+    const calls = [];
+    SERVICE.DefaultPipelineService.handleSucessEnd = () => calls.push('success');
+    SERVICE.DefaultPipelineService.handleErrorEnd = (req, res) => calls.push(res.error);
+    const headerData = { first: { options: { fileName: 'same', filePath } }, last: { options: { fileName: 'same', filePath } } };
+    const envelope = { inputPath: { importType: 'media', successPath: workspace, errorPath: workspace },
+        outputPath: {}, files: [filePath], data: { headers: headerData } };
+    const denied = new Error('original input error');
+    for (const [invoke, expected] of [
+        [() => finalizer.handleSucessEnd(envelope, {}, {}), 'success'],
+        [() => finalizer.handleErrorEnd.call({ LOG: log }, envelope, { error: denied }, {}), denied],
+        [() => initializer.processHeaders.call({ LOG: log }, envelope, {}, { pendingHeaders: ['first','last'] }).then(() => calls.push('headers')), 'headers'],
+        [() => serviceDefinition.handleErrorEnd.call({ LOG: log }, { inputPath: envelope.inputPath, dataFiles: { row: { file: filePath } } }, { error: denied }, {}), denied],
+    ]) {
+        calls.length = 0;
+        let resume;
+        SERVICE.DefaultFileHandlerService.moveFile = () => new Promise(resolve => { assert.equal(resume, undefined); resume = resolve; });
+        const pending = invoke();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(typeof resume, 'function');
+        assert.deepEqual(calls, []);
+        resume(true);
+        await pending;
+        assert.deepEqual(calls, [expected]);
+    }
+    calls.length = 0;
+    SERVICE.DefaultFileHandlerService.moveFile = async () => { throw new Error('private filename'); };
+    await finalizer.handleSucessEnd(envelope, {}, {});
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].code, 'ERR_DATA_00003');
+    assert.doesNotMatch(calls[0].message, /private filename/);
+    await finalizer.handleErrorEnd.call({ LOG: log }, envelope, { error: denied }, {});
+    assert.strictEqual(calls.at(-1), denied);
     fs.rmSync(workspace, { recursive: true, force: true });
     console.log('Import file archival lifecycle contract validated');
 })().catch(error => {

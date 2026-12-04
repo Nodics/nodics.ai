@@ -11,24 +11,9 @@
 
 /**
  * @module nCommon/config/postscripts
- * @description Default nCommon post-start script hooks retained for layered startup compatibility. They return diagnostic labels and do not mutate runtime state.
+ * @description Reserves nCommon post-start scripts. The default configuration finalization hooks come from nConfig.
  * @layer config
  * @owner nCommon
- * @override Later modules may add or override named post-scripts through the active module hierarchy.
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
-module.exports = {
-    /** @returns {string} Primary finalization diagnostic label. */
-    finalizeConfig: function() {
-        return '----Finalizing configuration';
-    },
-
-    /** @returns {string} Secondary finalization diagnostic label. */
-    finalizeConfig1: function() {
-        return '----Finalizing configuration 1';
-    },
-
-    /** @returns {string} Tertiary finalization diagnostic label. */
-    finalizeConfig2: function() {
-        return '----Finalizing configuration 2';
-    }
-};
+module.exports = {};

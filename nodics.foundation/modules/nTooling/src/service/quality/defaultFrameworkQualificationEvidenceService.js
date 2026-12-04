@@ -13,7 +13,7 @@
 /**
  * @module nTooling/service/quality/defaultFrameworkQualificationEvidenceService
  * @description Runs framework-owned qualification evidence suites from the resolved nodics.ai home.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may expose aliases to these qualification commands, but must not copy framework qualification logic.
  */

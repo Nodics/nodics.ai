@@ -9,11 +9,19 @@
 
  */
 
-/** @module profile/test/customerBrowserRegistration @description Exercises public signup admission with the real browser origin and form owners, including policy drift and zero-write refusals. @layer test @owner profile */
+/**
+ * @module profile/test/customerBrowserRegistration
+ * @description Exercises public signup admission with the real browser origin and form owners, including
+ *   policy drift and zero-write refusals.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const defaults = require("../config/properties");
 const registration = require("../src/service/customer/defaultCustomerRegistrationService");
+const admission = require("../src/service/customer/defaultCustomerBrowserSignupAdmissionService");
 const controller = require("../src/controller/authentication/defaultCustomerBrowserSessionController");
 const sessions = require("../src/service/authentication/defaultBrowserSessionService");
 let config, calls, saved, placement;
@@ -38,6 +46,7 @@ beforeEach(() => {
   global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
   global.SERVICE = {
     DefaultCustomerRegistrationService: registration,
+    DefaultCustomerBrowserSignupAdmissionService: admission,
     DefaultBrowserSessionService: sessions,
     DefaultHttpHardeningService: require("../../../../nodics.foundation/modules/nRouter/src/service/defaultHttpHardeningService"),
     DefaultRateLimitService: { enforce: async input => { calls.push(input); } },
@@ -93,11 +102,16 @@ test("later layers may tighten rate bounds without changing origin or placement"
   config.profileCustomerRegistrationForm.browser.rates.identity.limit = 2;
   await controller.register(request()); assert.equal(calls[1].limit, 2);
 });
+test("an unavailable signup admission owner refuses the request even with a legacy opt-in", async () => {
+  delete SERVICE.DefaultCustomerBrowserSignupAdmissionService;
+  await assert.rejects(controller.register(request()), { code: "ERR_PROFILE_REGISTRATION_POLICY" });
+  assert.equal(saved, null);
+});
 test("public browser entry does not relax the service registration route", () => {
   const routes = require("../src/router/routers").profile;
   const service = routes.customerSignUp.registerCustomerForm;
   assert.equal(service.secured, true); assert.deepEqual(service.authTokenTypes, ["service"]);
-  assert.equal(defaults.profileCustomerRegistrationForm.browser.enabled, false);
+  assert.equal(defaults.profileCustomerRegistrationForm.browser.enabled, undefined);
   const browser = Object.values(routes).flatMap(Object.values).find(x => x.key === "/customer/browser/register");
   assert.equal(browser.handler, "DefaultCustomerBrowserSessionController"); assert.equal(browser.operation, "register");
   assert.deepEqual(browser.requestPrivacy, { sensitive: true });

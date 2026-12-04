@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module commerceSearchCore/router/routers @description Declares Commerce Search publication route with management access enforced by route metadata. @layer router @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/router/routers
+ * @description Declares Commerce Search publication route with management access enforced by route metadata.
+ * @layer router
+ * @owner commerceSearchCore
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = { commerceSearchCore: { operatorPublication: {
     publish: {
         secured: true,

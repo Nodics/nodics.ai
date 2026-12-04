@@ -11,8 +11,15 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { isAcknowledgedGeneratedFind } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
-/** @module order/service/defaultOrderBusinessAccessService @description Binds employee business commands to signed enterprise scope and canonical owner persistence, without schema grants. @layer service @owner order */
+/**
+ * @module order/service/defaultOrderBusinessAccessService
+ * @description Binds employee business commands to signed enterprise scope and canonical owner persistence, without schema grants.
+ * @layer service
+ * @owner order
+ * @override A later active module can extend DefaultOrderBusinessAccessService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Requires one authenticated employee and the exact owner permission before persistence. */
   context: function (request, permission) {
@@ -65,7 +72,9 @@ module.exports = {
   },
   /** Rejects unconfirmed, foreign or oversized provider results before returning business data. */
   confirmRows: function (response, context, maximum) {
-    const rows = SERVICE.DefaultOrderLifecycleRepositoryService.confirmedResult(response);
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) || Object.hasOwn(response, "data"))
+      throw new Error("Order owner read is unconfirmed");
+    const rows = response.result;
     if (!Array.isArray(rows) || rows.length > maximum || rows.some(row => !row || Array.isArray(row) ||
         typeof row.code !== "string" || !row.code || row.tenant !== context.tenant || row.enterpriseCode !== context.enterpriseCode) ||
         new Set(rows.map(row => row.code)).size !== rows.length) {

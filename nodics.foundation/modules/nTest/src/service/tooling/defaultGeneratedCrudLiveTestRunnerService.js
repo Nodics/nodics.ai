@@ -10,13 +10,13 @@
  */
 
 const path = require('path');
-const { collectGeneratedTests } = require('./defaultGeneratedTestRunnerService');
+const generatedTests = require('./defaultGeneratedTestRunnerService');
 const { collectTenantGuardFailures } = require('./defaultLiveTestTenantGuardService');
 
 /**
  * @module nTest/service/tooling/defaultGeneratedCrudLiveTestRunnerService
  * @description Executes generated destructive CRUD scenarios only when explicitly enabled and protected by tenant, authentication, and cleanup contracts.
- * @layer tooling
+ * @layer service
  * @owner nTest
  * @override Projects may extend generated CRUD scenarios or explicitly replace this command while preserving destructive-test safeguards.
  */
@@ -51,7 +51,7 @@ module.exports = exportedService = {
     run: async function () {
     const selectedModule = (this.getArgValue || exportedService.getArgValue).call(this, '--module=');
     const selectedSchema = (this.getArgValue || exportedService.getArgValue).call(this, '--schema=');
-    let testPaths = collectGeneratedTests(rootPath, [], {
+    let testPaths = generatedTests.collectGeneratedTests(generatedTests.resolveTestRoot(), [], {
         selectedType: 'crud',
         includeDestructive: true
     });

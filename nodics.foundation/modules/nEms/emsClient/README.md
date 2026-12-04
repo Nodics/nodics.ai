@@ -47,7 +47,7 @@ The service fails closed for missing payloads, invalid publisher names, empty co
 
 `emsFailedMessages` stores failed consumed messages when failed-message logging is enabled and a tenant can be resolved. This gives operators a traceable recovery surface without hiding broker failures inside logs only.
 
-Failed-message records should not contain credentials, broker connection details, or unsanitized internal errors.
+The selected translator supplies the application data and the queue tenant rules determine its partition. Failure logging uses that tenant’s setting. Records retain redacted application data and the failure type. If translation fails before a body is available, only a queue with an independently resolved tenant can retain a content-free failure. Broker envelopes and internal exceptions stay out of these records.
 
 ## Configuration
 
@@ -63,6 +63,8 @@ Failed-message records should not contain credentials, broker connection details
 - failed-message logging policy.
 
 Connection details, credentials, queue names, topic names, and tenant mappings belong in layered configuration or governed secrets.
+
+A queue without an explicit translator uses the registered JSON pipeline. XML queues select `xmlMessageHandler`. The `textMessageHandler` alias is reserved for an installed extension that implements its pipeline. Unknown aliases and missing pipelines stop processing before dispatch. After translation the queue still enforces its tenant policy.
 
 ## Provider Adapter Checklist
 
@@ -112,7 +114,9 @@ Avoid:
 Publishers must use configured destination names and handlers rather than
 untrusted provider/topic input. Consumers must validate message structure,
 resolve tenant context, preserve message/correlation identity, and define when
-acknowledgement occurs relative to business handling.
+acknowledgement occurs relative to business handling. Remote dispatch advances
+only after the event receiver confirms acceptance. Disabled, partial, skipped
+and failed publication return to the broker adapter's configured failure path.
 
 Retries require an idempotent consumer or a deduplication contract. Failed
 message persistence is operational evidence, not an automatic replay policy;

@@ -305,7 +305,10 @@ not edit schemas, routes or configuration on its own:
   `inventoryQualified:false`, `auditCodeIndexQualified:false`,
   `mutationGuardsQualified:false`, `credentialRetirementQualified:false`,
   `consumerReconciliationQualified:false`, `recoveryQualified:false`, and
-  `proofMaximumAgeMs:300000`. Membership qualifications and the separately
+  `proofMaximumAgeMs:120000`. Profile accepts an expiry from 1,000 to 300,000 ms.
+  The generated save/upsert pause reads the same layered `enabled` value,
+  including while another linking qualification is still absent.
+  Membership qualifications and the separately
   approved read-only assessment configuration must also be present.
 - Employee, Customer and Password: private/excluded `identityLinkRetirement`
   object containing `auditCode` and `fingerprint`. No caller manufacturing,
@@ -1238,6 +1241,15 @@ operation stealing is allowed. Browser state is isolated by current bootstrap,
 token and enterprise configuration; reload/crash and lost-actor operator recovery
 are not covered by in-memory state. The workspace does not issue tokens, accept
 invitations on another person's behalf, or implement session-context switching.
+
+Backend consumers with independently verified administrative authority can
+request the complete Employee roster through Profile Business Access. The
+owner reuses Profile’s membership page size and page limit. The full-roster
+read verifies the exact tenant, consistent totals and unique records on every
+page. It covers explicit native and linked membership placements, plus
+unbound native employees in the canonical default Enterprise. The calling
+capability still checks session eligibility and grants before any write.
+The Team workspace keeps its existing response limit.
 
 ## Layered Customization
 

@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 /**
  * @module digitalCore/service/defaultDigitalCommerceCheckoutService
@@ -59,10 +60,7 @@ module.exports = {
                 authData: SERVICE.DefaultCheckoutPlacementPortsService.serviceAuthData(request),
                 query: { ...query, tenant: request.tenant }, options: { recursive: false, skipItemCache: true },
                 searchOptions: { pageSize: 2, pageNumber: 1 } });
-            if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false ||
-                response.acknowledged === false || response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
-                !Array.isArray(response.result) || response.result.length !== 1 || response.count !== 1 ||
-                [response.total, response.totalCount].some(n => n !== undefined && n !== 1) ||
+            if (!isCompleteGeneratedFind(response, 1) || response.result.length !== 1 || response.count !== 1 ||
                 Object.entries({ ...query, tenant: request.tenant }).some(([k, v]) => response.result[0][k] !== v)) fail();
             return response.result[0];
         };
@@ -199,8 +197,24 @@ module.exports = {
         const promotion = SERVICE.DefaultPromotionOperationService;
         if (!promotion?.couponPoolAvailability) throw new Error('Digital Promotion pool owner unavailable');
         const admission = SERVICE.DefaultPromotionDistributionAdmissionService;
-        if (original && admission?.selected(request))
-            return admission.trustedAvailability(original, request);
+        if (original && admission) {
+            const scope = () => [request.tenant, request.enterpriseCode, request.storeCode, request.locale, request.productCode,
+                request.variantCode, request.sku, request.quantity, request.ownerId, request.authData,
+                original.tenant, original.storeCode, original.productCode, original.authData];
+            const pinned = structuredClone(scope());
+            const assertScope = () => {
+                if (!require('node:util').isDeepStrictEqual(scope(), pinned)) throw new Error('Coupon availability scope changed');
+            };
+            const selected = await admission.selected(request);
+            assertScope();
+            if (selected === true) {
+                const result = await admission.trustedAvailability(original, request);
+                assertScope();
+                if (result === undefined) throw new Error('Selected Promotion availability is unavailable');
+                return result;
+            }
+            if (selected !== false) throw new Error('Promotion availability selection is invalid');
+        }
         return promotion.couponPoolAvailability({ tenant: request.tenant, enterpriseCode: request.enterpriseCode,
             storeCode: request.storeCode, productCode: request.productCode, quantity: request.quantity,
             ownerId: request.ownerId, authData: request.authData });

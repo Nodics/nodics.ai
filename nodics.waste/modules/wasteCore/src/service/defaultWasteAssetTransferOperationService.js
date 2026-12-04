@@ -12,7 +12,13 @@
 "use strict";
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-/** @module wasteCore/service/defaultWasteAssetTransferOperationService @description Persists ownership transfer state and optimistic asset locks without owning wallet or payment data. @layer service @owner wasteCore */
+/**
+ * @module wasteCore/service/defaultWasteAssetTransferOperationService
+ * @description Persists ownership transfer state and optimistic asset locks without owning wallet or payment data.
+ * @layer service
+ * @owner wasteCore
+ * @override A later active module can extend DefaultWasteAssetTransferOperationService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Resolves generated Waste repositories. */
   store: function () {
@@ -153,17 +159,7 @@ module.exports = {
   },
   /** Reads one uncached digital-sale record through generated persistence; failed envelopes and ambiguous identities refuse. */
   digitalRead: async function (r, schema, code) {
-    const response = await this.store().repository(schema).get({
-      ...this.store().context(r), query: { code },
-      searchOptions: { pageSize: 2, pageNumber: 1 }, options: { recursive: false, skipItemCache: true },
-    });
-    if (!response || !/^SUC_/.test(response.code || "") || response.success === false || response.error ||
-        response.acknowledged === false || (response.errors && (!Array.isArray(response.errors) || response.errors.length)))
-      throw new Error("Waste digital-sale read is unconfirmed");
-    const rows = this.store().records(response);
-    if (rows.length > 1 || (response.count !== undefined && response.count !== rows.length) || rows.some(row => row.code !== code))
-      throw new Error("Waste digital-sale identity is ambiguous");
-    return rows[0];
+    return this.store().one(schema, r, code);
   },
   /** Requires the installed generated CAS and unique code identity, rather than trusting a qualification flag. */
   digitalPersistence: async function (r, schema) {
@@ -186,12 +182,13 @@ module.exports = {
     if (!current || !Number.isSafeInteger(current.revision) || !Number.isSafeInteger(current.revision + 1))
       throw new Error("Waste digital-sale revision is unavailable");
     const intended = { ...patch, code: current.code, revision: current.revision + 1 };
+    if (r.validateAuthority) await r.validateAuthority();
     try {
       const response = await this.store().repository(schema).update({
         ...this.store().context(r), query: { code: current.code, revision: current.revision },
         model: { ...intended, revision: managed ? current.revision : intended.revision }, options: { recursive: false },
       });
-      if (!/^SUC_/.test(response?.code || "") || response.result?.matchedCount !== 1)
+      if (!UTILS.isConfirmedGeneratedRevisionUpdate(response))
         throw new Error("Waste digital-sale CAS is unconfirmed");
     } catch (error) {
       const saved = await this.digitalRead(r, schema, current.code);
@@ -207,12 +204,13 @@ module.exports = {
   digitalCreate: async function (r, model) {
     await this.digitalPersistence(r, "wasteAssetOwnershipEvent");
     const matches = saved => saved?.active === true && Object.keys(model).every(key => isDeepStrictEqual(saved[key], model[key]));
+    if (r.validateAuthority) await r.validateAuthority();
     try {
       const response = await this.store().repository("wasteAssetOwnershipEvent").save({
         ...this.store().context(r), query: { code: model.code }, model: { active: true, ...model },
         options: { insertOnly: true, recursive: false },
       });
-      if (!/^SUC_/.test(response?.code || "")) throw new Error("Waste transfer creation is unconfirmed");
+      if (!matches(UTILS.confirmedGeneratedInsertRow(response))) throw new Error("Waste transfer creation is unconfirmed");
     } catch (error) {
       const saved = await this.digitalRead(r, "wasteAssetOwnershipEvent", model.code);
       if (!matches(saved)) throw error;

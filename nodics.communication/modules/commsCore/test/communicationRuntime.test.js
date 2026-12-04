@@ -8,12 +8,20 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsCore/test/communicationRuntime @description Proves durable idempotency, competing claims, source isolation, suppression and safe Telegram uncertainty. @owner commsCore @layer test */
+/**
+ * @module commsCore/test/communicationRuntime
+ * @description Proves durable idempotency, competing claims, source isolation, suppression and safe Telegram
+ *   uncertainty.
+ * @layer test
+ * @owner commsCore
+ * @override Extend the commsCore test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const runtime = require("../src/service/defaultCommunicationRuntimeService"),
   core = require("../src/service/defaultCommunicationCoreService"),
-  telegram = require("../src/service/defaultTelegramCommunicationProviderService");
+  telegram = require("../src/service/defaultTelegramCommunicationProviderService"),
+  runtimeCredential = require("../../../../nodics.foundation/modules/nSystem/src/service/config/defaultRuntimeCredentialService");
 let db, policy, sends;
 const request = {
   tenant: "t",
@@ -80,11 +88,13 @@ beforeEach(() => {
     "CommsDeliveryAttempt",
     "CommsInboxMessage",
     "CommsSuppression",
+    "CommsTemplate",
+    "CommsTemplateVersion",
   ]) {
     db[schema] = new Map();
     SERVICE["Default" + schema + "Service"] = {
       get: async ({ tenant, query }) => ({
-        code: "SUC_FIXTURE_READ",
+        code: "SUC_FIND_00000",
         result: [...db[schema].values()]
           .filter(
             (row) =>
@@ -95,7 +105,14 @@ beforeEach(() => {
           )
           .map((row) => structuredClone(row)),
       }),
-      save: async ({ tenant, model }) => {
+      save: async ({ tenant, model, options }) => {
+        if (schema === "CommsIntent") {
+          assert.equal(model.revision, 0);
+          assert.equal(options.upsert, false);
+          assert.equal(options.insertOnly, undefined);
+        } else {
+          assert.equal(options.insertOnly, true);
+        }
         const key = tenant + model.code;
         if (db[schema].has(key)) throw new Error("duplicate");
         db[schema].set(key, {
@@ -104,7 +121,7 @@ beforeEach(() => {
           revision: 1,
         });
         return {
-          code: "SUC_FIXTURE_SAVE",
+          code: "SUC_SAVE_00000",
           result: structuredClone(db[schema].get(key)),
         };
       },
@@ -115,11 +132,48 @@ beforeEach(() => {
         Object.assign(row, structuredClone(model), {
           revision: row.revision + 1,
         });
-        return { code: "SUC_FIXTURE_UPDATE", result: { matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
       },
     };
   }
 });
+test("governed communication ingress denies revoked or changed receiver authority before persistence", async (t) => {
+  const approval = require("../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService");
+  const rawSchema = require("../../commsSchema/src/schemas/schemas").commsSchema;
+  const original = { NODICS: global.NODICS, CLASSES: global.CLASSES };
+  t.after(() => Object.assign(global, original));
+  global.CLASSES = { NodicsError: class extends Error {} };
+  global.NODICS = { getModule: () => ({ rawSchema }), getEnvironmentName: () => "project",
+    getSelectedEnvironmentName: () => "local", getServerName: () => "process" };
+  CONFIG.get = name => name === "runtimeRole" ? { code: "PROCESS", publication: "OPERATIONAL" } : policy;
+  let saved, revokeAfterOpen = false;
+  SERVICE.DefaultModuleService = { isLocalModuleActive: name => name === "commsSchema" };
+  SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
+  SERVICE.DefaultRuntimeReceiverApprovalService = approval;
+  SERVICE.DefaultCommsSchemaRuntimeReceiverApprovalService = { async get(input) {
+    approval.guardRead(input);
+    const result = saved ? [structuredClone(saved)] : [];
+    if (revokeAfterOpen) {
+      revokeAfterOpen = false;
+      saved.status = "REVOKED";
+      saved.active = false;
+      saved.revokedBy = "operator";
+      saved.revocationSource = saved.adoptionSource;
+    }
+    return { code: "SUC_FIND_00000", count: result.length, result };
+  } };
+  const { code, receiver, scopeCode } = approval.scope("t", "commsSchema", "intentSources");
+  const adoptionSource = { moduleName: "reference", releaseCode: "reference:processCommunicationApprovals",
+    version: "0.0.1", checksum: "a".repeat(64) };
+  saved = { code, tenant: "t", receiver, scopeCode, entries: ["eWaste"], digest: approval.digest(["eWaste"]),
+    status: "APPROVED", active: true, adoptedBy: "operator", adoptionSource };
+  revokeAfterOpen = true;
+  await assert.rejects(runtime.request(request, { ...command, channel: "TELEGRAM" }), /ERR_AUTH_00003/);
+  await assert.rejects(runtime.request(request, { ...command, channel: "TELEGRAM" }), /ERR_AUTH_00003/);
+  assert.equal(db.CommsIntent.size, 0);
+  assert.equal(sends, 0);
+});
+
 test('read-only source eligibility suppresses withdrawn recipients without transport or rendering changes', async () => {
   policy.dispatchEligibilityOwners = { eWaste: { wasteSubmission: 'DefaultTestEligibilityService' } };
   SERVICE.DefaultTestEligibilityService = { isDispatchEligible: async r => {
@@ -363,6 +417,29 @@ test("SMS resource flows through durable claims, sandbox text transport and repl
     global.NODICS = previous;
   }
 });
+test("explicit local delivery binds evidence to the frozen intent and preserves settled replay", async () => {
+  const local = require("../../localCommsProvider/src/service/defaultLocalCommunicationProviderService");
+  policy.providers.EMAIL = { code: "local", service: "DefaultLocalCommunicationProviderService" };
+  policy.templates.outcome.channels.push("EMAIL");
+  SERVICE.DefaultLocalCommunicationProviderService = local;
+  const message = { ...command, channel: "EMAIL" };
+  const first = await runtime.request(request, message);
+  const other = await runtime.request(request, { ...message, idempotencyKey: "decision-2" });
+  const secondTenant = { tenant: "another", authData: { ...request.authData, tenant: "another" } };
+  const otherTenant = await runtime.request(secondTenant, message);
+  const rows = [...db.CommsIntent.values()];
+  assert.equal(rows.length, 3);
+  assert(rows.every(row => row.status === "DELIVERED"));
+  assert.equal(new Set(rows.map(row => row.providerReference)).size, 3);
+  for (const [index, result] of [first, other, otherTenant].entries()) {
+    const reference = await local.deliver({ intentCode: result.intentCode, idempotencyKey: rows[index].idempotencyKey });
+    assert.equal(rows[index].providerReference, reference.providerReference);
+  }
+  assert.deepEqual(await runtime.request(request, message), first);
+  assert.equal(db.CommsDeliveryAttempt.size, 3);
+  await assert.rejects(local.deliver({ intent: {} }), /COMMUNICATION_LOCAL_INTENT_REQUIRED/);
+});
+
 test("uncertain Telegram send cannot be retried blindly", async () => {
   SERVICE.TelegramTest.deliver = async () => {
     sends++;
@@ -416,6 +493,7 @@ test("known failed sends persist bounded retry and obey its earliest time", asyn
 });
 test("suppression prevents initial and pending delivery; future suppression does not apply early", async () => {
   db.CommsSuppression.set("x", {
+    code: "x",
     tenant: "t",
     recipientId: command.recipientId,
     purpose: command.purpose,
@@ -465,7 +543,8 @@ test("Telegram uses verified destination and plain text, handles accepted, rejec
   };
   const args = {
     request,
-    intent: { ...command, renderedContent: { body: "<b>literal</b>" } },
+    intent: { ...command, tenant: request.tenant, channel: "TELEGRAM", status: "DELIVERING",
+      leaseExpiresAt: new Date(Date.now() + 60000), renderedContent: { body: "<b>literal</b>" } },
     policy: {
       credentialReferences: ["telegram.bot.circa"],
       credentials: {
@@ -473,8 +552,8 @@ test("Telegram uses verified destination and plain text, handles accepted, rejec
       },
     },
   };
-  CONFIG.get = (key) =>
-    key === "runtimeConfiguration"
+  CONFIG.get = (key, tenant) =>
+    key === "runtimeConfiguration" && tenant === request.tenant
       ? {
           credentials: {
             "telegram.bot.circa": { value: "123:runtime-placeholder" },
@@ -488,6 +567,7 @@ test("Telegram uses verified destination and plain text, handles accepted, rejec
       url,
       "https://api.telegram.org/bot123:runtime-placeholder/sendMessage",
     );
+    assert.equal(options.redirect, "error");
     const body = JSON.parse(options.body);
     assert.equal(body.chat_id, "42");
     assert.equal(body.parse_mode, undefined);
@@ -506,7 +586,33 @@ test("Telegram uses verified destination and plain text, handles accepted, rejec
   });
   assert.equal(transportCalls, 0);
   SERVICE.DefaultModuleService.invokeModule = destination;
-  for (const acknowledgement of [null, true, false, 0, 42, "accepted", [], {}]) {
+  assert.deepEqual(await telegram.deliver({
+    ...args, deliverySelectionIsCurrent: async () => false,
+  }, async () => { transportCalls++; }), {
+    status: "RETRY_PENDING",
+    responseCode: "DELIVERY_SELECTION_UNCONFIRMED",
+  });
+  assert.equal(transportCalls, 0);
+  assert.deepEqual(await telegram.deliver({...args, deliverySelectionIsCurrent: async () => { throw new Error("private"); }},
+    async () => { transportCalls++; }), {status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED"});
+  assert.deepEqual(await telegram.deliver({...args, deliverySelectionIsCurrent: async () => {
+    args.intent.expiresAt = new Date(0); return true;
+  }}, async () => { transportCalls++; }), {status: "SUPPRESSED", responseCode: "TELEGRAM_DELIVERY_EXPIRED"});
+  delete args.intent.expiresAt;
+  assert.deepEqual(await telegram.deliver({...args, deliverySelectionIsCurrent: async () => {
+    args.intent.leaseExpiresAt = new Date(0); return true;
+  }}, async () => { transportCalls++; }), {status: "FAILED", responseCode: "TELEGRAM_DELIVERY_CONTEXT_INVALID"});
+  args.intent.leaseExpiresAt = new Date(Date.now() + 60000);
+  let destinationReads = 0;
+  SERVICE.DefaultModuleService.invokeModule = async () => { destinationReads++; return destination(); };
+  for (const change of [{tenant: "foreign"}, {status: "CANCELLED"}, {channel: "IN_APP"}]) {
+    const result = await telegram.deliver({...args, intent: {...args.intent, ...change}}, async () => { transportCalls++; });
+    assert.deepEqual(result, {status: "FAILED", responseCode: "TELEGRAM_DELIVERY_CONTEXT_INVALID"});
+  }
+  assert.equal(destinationReads, 0);
+  assert.equal(transportCalls, 0);
+  for (const acknowledgement of [null, true, false, 0, 42, "accepted", [], {},
+    {ok: true, result: {message_id: "unconfirmed"}}, {ok: true, result: {message_id: -2}}]) {
     let attempts = 0;
     const outcome = await telegram.deliver(args, async () => {
       attempts++;
@@ -547,6 +653,49 @@ test("Telegram uses verified destination and plain text, handles accepted, rejec
     "TELEGRAM_CONFIGURATION_REQUIRED",
   );
   delete process.env.COMMS_TEST_TOKEN;
+});
+test("Telegram launch input is limited to one admitted slot in the default tenant", async (testContext) => {
+  const reference = "telegram.bot.circa";
+  const definition = { name: "NODICS_TEST_TELEGRAM_BOT_TOKEN", type: "string", fallback: null };
+  const previous = process.env[definition.name];
+  process.env[definition.name] = "123:fixture-launch";
+  testContext.after(() => {
+    if (previous === undefined) delete process.env[definition.name];
+    else process.env[definition.name] = previous;
+  });
+  SERVICE.DefaultRuntimeCredentialService = runtimeCredential;
+  SERVICE.DefaultCommunicationRuntimeService = runtime;
+  SERVICE.DefaultModuleService = {
+    invokeModule: async () => ({ data: {
+      allowed: true, provider: "TELEGRAM", subject: "42", applicationSubject: "123",
+      credentialReference: reference,
+    } }),
+  };
+  CONFIG.get = (key) => {
+    if (key === "defaultTenant") return request.tenant;
+    if (key === "communication") return {
+      telegramDelivery: { launchCredential: definition },
+      providers: { TELEGRAM: { credentialReferences: [reference] } },
+    };
+    return undefined;
+  };
+  const intent = { ...command, renderedContent: { body: "Ready" } };
+  const deliver = (tenant, references, transport) => telegram.deliver({
+    request: { ...request, tenant, authData: { ...request.authData, tenant } },
+    intent: {...intent, tenant, channel: "TELEGRAM", status: "DELIVERING", leaseExpiresAt: new Date(Date.now()+60000)},
+    policy: { credentialReferences: references },
+  }, transport);
+  const accepted = await deliver(request.tenant, [reference], async (url) => {
+    assert.equal(url, "https://api.telegram.org/bot123:fixture-launch/sendMessage");
+    return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
+  });
+  assert.equal(accepted.status, "DELIVERED");
+  let attempts = 0;
+  const transport = async () => { attempts++; };
+  assert.equal((await deliver("another-tenant", [reference], transport)).status, "UNCONFIGURED");
+  assert.equal((await deliver(request.tenant, ["telegram.bot.another"], transport)).status, "UNCONFIGURED");
+  assert.equal((await deliver(request.tenant, [reference, "telegram.bot.another"], transport)).status, "UNCONFIGURED");
+  assert.equal(attempts, 0);
 });
 test("uncertain delivery needs a current revision, explicit decision and reason; resolution never sends", async () => {
   SERVICE.TelegramTest.deliver = async () => {
@@ -677,7 +826,7 @@ test("an explicit failed update does not authorize a send after a possibly commi
   const update = SERVICE.DefaultCommsIntentService.update;
   SERVICE.DefaultCommsIntentService.update = async (command) => {
     await update(command);
-    return { code: "ERR_STORAGE", result: { matchedCount: 1 } };
+    return { code: "ERR_STORAGE", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
   };
   await assert.rejects(
     runtime.request(request, { ...command, channel: "TELEGRAM" }),
@@ -706,4 +855,43 @@ test("unconfigured delivery outcomes are representable by the existing intent an
       "UNCONFIGURED",
     ),
   );
+});
+
+test("new intents use only the authenticated tenant's channel policy and preserve its historical replay", async () => {
+  const observed = [];
+  const tenantPolicy = structuredClone(policy);
+  global.CONFIG.get = (name, tenant) => {
+    if (name !== "communication") return undefined;
+    observed.push(tenant);
+    return tenant === request.tenant ? tenantPolicy : { ...policy, allowedChannels: [], trustedSourceModules: [] };
+  };
+  const initial = await runtime.request(request, command);
+  assert.equal(initial.status, "DELIVERED");
+  assert.ok(observed.every(tenant => tenant === request.tenant));
+  tenantPolicy.allowedChannels = [];
+  assert.equal((await runtime.request(request, command)).code, initial.code);
+  await assert.rejects(runtime.request(request, {...command, idempotencyKey:"declined-channel"}), /channel is not allowed/);
+  tenantPolicy.allowedChannels = "IN_APP";
+  await assert.rejects(runtime.request(request, {...command, idempotencyKey:"invalid-channel"}), /channel is not allowed/);
+  assert.equal(db.CommsInboxMessage.size, 1);
+  assert.equal(sends, 0);
+});
+
+test("read scope and original insert identity are verified by the Communication runtime", async () => {
+  const repository = SERVICE.DefaultCommsIntentService;
+  const source = { code: "intent", recipientId: "person", tenant: request.tenant };
+  for (const patch of [{ code: "SUC_SAVE_00000" }, { failed: true }, { totalCount: 3 }]) {
+    repository.get = async () => ({ code: "SUC_FIND_00000", count: 1, result: [source], ...patch });
+    await assert.rejects(() => runtime.list("CommsIntent", request, { code: "intent" }, 1));
+  }
+  for (const field of ["code", "tenant", "recipientId"]) {
+    repository.get = async () => ({ code: "SUC_FIND_00000", result: [{ ...source, [field]: "foreign" }] });
+    await assert.rejects(() => runtime.list("CommsIntent", request, { code: { $in: ["intent"] }, recipientId: "person" }, 2));
+  }
+  repository.save = async input => {
+    assert.equal(input.options.insertOnly, undefined);
+    return { code: "SUC_SAVE_00000", result: { ...input.model, tenant: "foreign" } };
+  };
+  await assert.rejects(() => runtime.create("CommsIntent", request, source), /initial revision zero/);
+  await assert.rejects(() => runtime.create("CommsIntent", request, { ...source, revision: 0 }), /write could not be confirmed/);
 });

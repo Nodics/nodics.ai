@@ -9,7 +9,15 @@
 
  */
 "use strict";
-/** @module copilotWorkbench/test/copilotProcessTriggerRuntime @description Runs real Profile, Workflow, Copilot, MongoDB and local Ollama with disposable synthetic trigger state, original receipt recovery and restart. @layer test @owner copilotWorkbench @sideEffects Owned temporary runtime processes/storage only. */
+/**
+ * @module copilotWorkbench/test/copilotProcessTriggerRuntime
+ * @description Runs real Profile, Workflow, Copilot, MongoDB and local Ollama with disposable synthetic
+ *   trigger state, original receipt recovery and restart.
+ * @layer test
+ * @owner copilotWorkbench
+ * @sideEffects Owned temporary runtime processes/storage only.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fixture = require("../../copilotKnowledge/test/helpers/runtimeAcceptance/runtimeFixture");
@@ -40,7 +48,7 @@ for (const responseLoss of [false, true])
         expected = 200,
         origin = runtime.baseUrl,
       ) {
-        const response = await fetch(origin + "/nodics/" + path, {
+        const response = await runtime.fetch(origin + "/nodics/" + path, {
           method: body === undefined ? "GET" : "POST",
           redirect: "error",
           signal: AbortSignal.timeout(120000),

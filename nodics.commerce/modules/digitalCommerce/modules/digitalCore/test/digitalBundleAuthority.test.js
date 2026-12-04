@@ -12,8 +12,9 @@
 /**
  * @module digitalCore/test/digitalBundleAuthority
  * @description Exercises Digital admission with real permission matching and synthetic Profile transport.
- * @owner digitalCore
  * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -114,4 +115,14 @@ test('typed authorization denials do not disguise unavailable or malformed Profi
   await assert.rejects(authorize(), error => /scope is unconfirmed/.test(error.message) && !error.code);
   delete SERVICE.DefaultSecuredRequestPipelineService;
   await assert.rejects(authorize(), error => /permission service is unavailable/.test(error.message) && !error.code);
+});
+
+test("Digital admits a Profile participant only from one confirmed owner payload", async () => {
+  for (const response of [{ failed: true, result: evidence }, { data: evidence, result: evidence },
+    { data: { failed: true, result: evidence } }]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => response;
+    await assert.rejects(authorize(), /Profile participant evidence failed/);
+  }
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ data: { result: evidence } });
+  assert.equal((await authorize()).authorized, true);
 });

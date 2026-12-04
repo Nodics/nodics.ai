@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Module-owned documentation images hydrated through Media provider storage. */
+/**
+ * @module eWaste/data/docs-v001/records/documentation/eWasteDocumentationMediaData
+ * @owner eWaste
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Module-owned documentation images hydrated through Media provider storage. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsImage_04cc18321002883fc61a7d99",

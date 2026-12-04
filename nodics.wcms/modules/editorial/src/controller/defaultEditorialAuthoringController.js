@@ -9,7 +9,13 @@
 
  */
 
-/** @module editorial/controller/DefaultEditorialAuthoringController @description Maps secured authoring HTTP requests to the Editorial facade. @layer controller @owner editorial */
+/**
+ * @module editorial/controller/DefaultEditorialAuthoringController
+ * @description Maps secured authoring HTTP requests to the Editorial facade.
+ * @layer controller
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialAuthoringController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Creates only an owner-managed initial draft. */ createDraft: function (request, callback) { return this.invoke('createDraft', request, callback); },
     /** Reads the exact current editor workspace. */ workspace: function (request, callback) { return this.invoke('workspace', request, callback); },
@@ -20,7 +26,7 @@ module.exports = {
     invoke: function (operation, request, callback) {
         request.editorial = request.httpRequest && request.httpRequest.body || request.editorial || {};
         let promise = FACADE.DefaultEditorialAuthoringFacade[operation](request);
-        return callback ? promise.then(result => callback(null, { code: 'SUC_SYS_00000', result: result })).catch(callback) : promise;
+        return callback ? promise.then(result => callback(null, { code: 'SUC_SYS_00000', result: result }), callback) : promise;
     },
     /** Validates one Editorial draft. */ validate: function (request, callback) { return this.invoke('validate', request, callback); },
     /** Evaluates one Editorial draft for workflow readiness. */ evaluateReadiness: function (request, callback) { return this.invoke('evaluateReadiness', request, callback); },

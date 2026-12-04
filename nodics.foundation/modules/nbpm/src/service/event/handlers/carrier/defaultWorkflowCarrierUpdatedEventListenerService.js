@@ -9,21 +9,21 @@
 
  */
 
-const _ = require('lodash');
-
 /**
  * @module nodics.foundation/modules/nbpm/src/service/event/handlers/carrier/defaultWorkflowCarrierUpdatedEventListenerService
- * @description Implements nbpm default workflow carrier updated event listener service business behavior and extension logic.
+ * @description Dispatch the registered Workflow event to defaultWorkflowCarrierUpdatedPipeline.
+ * @property {Object} SERVICE.DefaultPipelineService Runs the selected Workflow pipeline.
+ * @property {Object} CLASSES.EventError Preserves the cause of a failed dispatch.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
 
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
+     * Complete the entity loader’s initialization hook.
+     * @param {Object} [options] Loader options, unused by this implementation.
+     * @returns {Promise<boolean>} Resolves to true without allocating resources.
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -32,9 +32,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
+     * Complete the entity loader’s post-initialization hook.
+     * @param {Object} [options] Loader options, unused by this implementation.
+     * @returns {Promise<boolean>} Resolves to true without allocating resources.
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -43,36 +43,29 @@ module.exports = {
     },
 
     /**
-
-     * Processes workflow carrier updated event behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} callback Method input.
-
-     * @returns {*} Method result.
-
+     * Dispatch the registered Workflow event to defaultWorkflowCarrierUpdatedPipeline.
+     * @param {Object} request Event request from nEvent.
+     * @param {Object} request.event Original event with its tenant and data.
+     * @param {Function} callback Receives (null, {code, message}) on success or an EventError on failure.
+     * @returns {Promise|undefined} The asynchronous dispatch chain when the callback is reached through a promise.
      */
-
     handleWorkflowCarrierUpdatedEvent: function (request, callback) {
         try {
             let event = request.event;
-            SERVICE.DefaultPipelineService.start('defaultWorkflowCarrierUpdatedPipeline', {
+            return SERVICE.DefaultPipelineService.start('defaultWorkflowCarrierUpdatedPipeline', {
                 tenant: event.tenant,
                 event: event,
                 data: event.data
             }, {}).then(success => {
-                callback(null, {
+                return callback(null, {
                     code: 'SUC_EVNT_00000',
                     message: success
                 });
-            }).catch(error => {
-                callback(new CLASSES.EventError(error, 'Unable to handle carrier updated event', 'ERR_EVNT_00000'));
+            }, error => {
+                return callback(new CLASSES.EventError(error, 'Unable to handle carrier updated event', 'ERR_EVNT_00000'));
             });
         } catch (error) {
-            callback(new CLASSES.EventError(error, 'Unable to handle action performed event', 'ERR_EVNT_00000'));
+            return callback(new CLASSES.EventError(error, 'Unable to handle carrier updated event', 'ERR_EVNT_00000'));
         }
     }
 };

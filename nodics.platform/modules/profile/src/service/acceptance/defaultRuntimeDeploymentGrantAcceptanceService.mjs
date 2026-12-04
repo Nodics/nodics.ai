@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/acceptance/defaultRuntimeDeploymentGrantAcceptanceService @description Observes the shared service Employee and selected deployment topology. @owner profile @layer tooling */
+/**
+ * @module profile/acceptance/defaultRuntimeDeploymentGrantAcceptanceService
+ * @description Observes the shared service Employee and selected deployment topology.
+ * @layer service
+ * @owner profile
+ * @override Extend the runner through its existing acceptance inputs and preserve the profile receiver
+ *   checks.
+ */
 import { pathToFileURL } from 'node:url';
 import probe from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
 import { createAcceptanceContext } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';

@@ -21,8 +21,10 @@ transaction/replay tests; never bypass the interceptor or exempt all metadata.
 See [quote persistence](llm/contracts/partner-reward-conversion.md#generated-quote-persistence).
 
 Partner reward simulation reuses the existing conversion provider registry.
-Keep the permanent mock disabled by default, require persisted sample/test-only
-wallet markers, and retain `simulated` on quotes, conversion records, terminal
+Use the adaptor's new-quote admission for option discovery. Retain distinct
+confirmation and recovery for existing quotes under their original binding.
+By default the mock needs an active governed simulation binding in a Local
+deployment. Require persisted sample/test-only wallet markers and retain `simulated` on quotes, conversion records, terminal
 evidence and public results. Redemption receipts retain the `simulated:` prefix.
 Never switch retained operations between mock and real providers or infer real
 external success from simulated completion. See [partner conversion](llm/contracts/partner-reward-conversion.md#permanent-simulated-adapter).
@@ -53,7 +55,9 @@ Explicit test-wallet PUT provisioning uses the existing Enterprise test-credit
 owner's native Super Admin proof, selected test environment and qualified atomic
 persistence. Keep creation zero-only and separate from credit. Never relabel an
 ordinary wallet, reset balances, accept caller markers or replace retained
-provisioning intent. Read the enterprise-test-credit contract and focused tests.
+provisioning intent. Apply current Program and Reward Type eligibility on first
+use and validate retained precision on exact replay. Keep current human admission
+on both paths. Read the enterprise-test-credit contract and focused tests.
 
 Every auction funds refusal emitted as `ERR_LOYALTY_AUCTION_*` must retain its
 HTTP code and message in this owner's `src/utils/statusDefinitions.js`.
@@ -107,14 +111,18 @@ renderer. Native availability never grants permissions or enables transactions
 or test funding. Settings display owner-effective defaults; credit recovery
 retains complete original intent and key. See [Axis participation](llm/contracts/axis-participation.md).
 
-Reviewed sample credits use the actual selected environment allowlist and exact
-deployment approval pins, not a hardcoded Local class. Defaults stay inert;
-explicit non-Local demo selection never grants real funding authority. Preserve
-the historical `localDemoOnly` replay metadata. Retain exact source/intent, human permission and
-original-balance guards. Qualify real identical schema database wrappers before
-record reads; fix inherited registration in nDatabase, never weaken transaction
-identity in Loyalty. Diagnostic blockers allow only fixed gates and the three
-fixed participant schema names. See `llm/contracts/sample-credit-admission.md`.
+Reviewed sample credits use Wallet-owned persisted approvals for the exact
+environment, tenant, Enterprise and immutable instruction. The inherited path
+requires an approval release scoped to the selected nonproduction class. Treat
+an existing allowlist or explicit denial as an additional deployment control.
+Keep the credit-application permission independent of governed approval and
+revocation. Keep revoked decisions and fence first
+posting on the same approval revision inside its existing Wallet transaction.
+Preserve the historical `localDemoOnly` replay metadata and exact source, human
+permission and original-balance guards. Qualify identical installed schema
+database wrappers before approval, wallet, balance and ledger reads. Diagnostic blockers
+allow only fixed gates and the three accounting participant schema names.
+See `llm/contracts/sample-credit-admission.md`.
 
 Protected wallet evidence may omit `walletCode` only to select one exact existing
 CUSTOMER or ENTERPRISE owner with required ownerType/ownerCode/program/reward
@@ -189,3 +197,10 @@ with optional exact server/environment pins. Reject physical-role selectors.
 Preserve original bearer for participant reads and internal authentication for
 settlement/evidence. See the relocatable transport contract; do not infer grants
 from cohosting or rewrite persisted transaction evidence.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

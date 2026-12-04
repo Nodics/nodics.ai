@@ -1,7 +1,7 @@
 {
     "name": "validator",
     "index": "1.12",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to nValidator",
+    "description": "Loads and applies reusable schema and operation validators through the Framework validation pipeline.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "nValidator",

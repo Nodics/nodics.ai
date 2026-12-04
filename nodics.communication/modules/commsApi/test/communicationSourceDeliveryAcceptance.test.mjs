@@ -8,12 +8,22 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module commsApi/test/communicationSourceDeliveryAcceptance.test
+ * @description Checks Communication delivery selection against its registered receiver and delivery
+ *   evidence.
+ * @layer test
+ * @owner commsApi
+ * @override Extend the commsApi test fixtures and expectations when this owner contract changes.
+ */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import properties from "../config/properties.js";
 import {
   runCommunicationSourceDeliveryAcceptance,
+  runConfiguredCommunicationSourceDeliveryAcceptance,
   selectCommunicationSourceDeliveryAcceptance,
 } from "../src/service/acceptance/defaultCommunicationSourceDeliveryAcceptanceService.mjs";
 
@@ -52,6 +62,19 @@ const session = {
   authorization: "Bearer service-session",
   enterpriseCode: "communication-runtime",
 };
+
+test("configured delivery selects the registered Communication receiver and rejects ambiguous ownership", async () => {
+  const { options } = harness();
+  const backends = [{ role: "PROCESS", code: "jobs", server: "jobsServer", host: "localhost", port: 4848, functionalModules: ["commsApi"] }];
+  const configuration = { topology: { groups: { backends } } };
+  const calls = [], actualFetch = options.fetch;
+  const input = { ...options, configuration, environment: { NODICS_ACCEPTANCE_ORIGIN: "https://axis.example" },
+    baseUrl: undefined, fetch: (url, request) => { calls.push(String(url)); return actualFetch(url, request); } };
+  await runConfiguredCommunicationSourceDeliveryAcceptance(input);
+  assert.ok(calls.length && calls.every(url => new URL(url).port === "4848"));
+  backends.push({ ...backends[0], code: "second", server: "secondServer" });
+  await assert.rejects(runConfiguredCommunicationSourceDeliveryAcceptance(input), /Select one configured endpoint/);
+});
 
 function harness(fault = {}) {
   const calls = [];
@@ -102,7 +125,9 @@ function harness(fault = {}) {
           return Response.json({
             data: response("RETRY_PENDING", 1, 2, {
               intentCode: code,
-              nextAttemptAt: new Date(Date.now() - 20).toISOString(),
+              nextAttemptAt: new Date(
+                Date.now() + (fault.retryDueMs ?? -20),
+              ).toISOString(),
             }),
           });
         }
@@ -203,7 +228,39 @@ test("Communication acceptance fails closed on retry drift and malformed profile
   );
 });
 
-test("Communication acceptance defaults and registration remain Comms API-owned", async () => {
+test("Communication acceptance applies command timing defaults and partial overrides", async (t) => {
+  const timeouts = [];
+  const waits = [];
+  t.mock.method(Date, "now", () => 1700000000000);
+  t.mock.method(AbortSignal, "timeout", (delay) => {
+    timeouts.push(delay);
+    return new AbortController().signal;
+  });
+  t.mock.method(globalThis, "setTimeout", (resolve, delay) => {
+    waits.push(delay);
+    return resolve();
+  });
+
+  const atLimit = harness({ retryDueMs: 119500 });
+  delete atLimit.options.policy;
+  const result = await runCommunicationSourceDeliveryAcceptance(atLimit.options);
+  assert.equal(result.state, "PASSED");
+  assert.deepEqual([...new Set(timeouts)], [30000]);
+  assert.deepEqual(waits, [120000]);
+
+  const excessive = harness({ retryDueMs: 119501 });
+  excessive.options.policy = { requestTimeoutMs: 2500 };
+  timeouts.length = 0;
+  await assert.rejects(
+    runCommunicationSourceDeliveryAcceptance(excessive.options),
+    /COMMUNICATION_RETRY_WAIT_EXCEEDED/,
+  );
+  assert.deepEqual([...new Set(timeouts)], [2500]);
+  assert.deepEqual(waits, [120000]);
+  assert.equal(excessive.calls.some(({ path }) => path.endsWith("/retry")), false);
+});
+
+test("Communication acceptance registration remains Comms API-owned", async () => {
   await assert.rejects(
     runCommunicationSourceDeliveryAcceptance({}),
     /EXPLICIT_EXECUTION/,
@@ -215,11 +272,7 @@ test("Communication acceptance defaults and registration remain Comms API-owned"
       ),
     /UNAVAILABLE/,
   );
-  assert.deepEqual(properties.communicationApi.acceptance, {
-    requestTimeoutMs: 30000,
-    maximumRetryWaitMs: 120000,
-    pollIntervalMs: 500,
-  });
+  assert.equal(properties.communicationApi.acceptance, undefined);
   assert.equal(
     properties.tooling.commands["acceptance:communication-source-delivery"]
       .script,

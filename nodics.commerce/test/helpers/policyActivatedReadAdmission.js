@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module commerce/test/helpers/policyActivatedReadAdmission @description Tests Online retained reads with real permission, identity and schema access owners, using isolated persistence ports rather than installed qualification. @layer test @owner nodics.commerce */
+/**
+ * @module commerce/test/helpers/policyActivatedReadAdmission
+ * @description Tests Online retained reads with real permission, identity and schema access owners, using isolated persistence ports rather than installed qualification.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
@@ -27,11 +33,11 @@ module.exports = function register({ domain, setup, request }) {
         t.after(() => Object.assign(global, previous));
         const f = setup(), publication = await f.publication();
         await f.source.activate(publication, request);
-        const settings = { runtimeRole: 'ONLINE', sourceVersioningQualified: false,
-            delivery: { enabled: true, storeCodes: ['reviewed-store'], rootCodes: [publication.rootCode] } };
+        const settings = { runtimeRole: 'ONLINE', sourceVersioningQualified: false };
         let domainPermission = 'commerce.product.publish';
         global.CONFIG = { get: name => name === 'identityGovernance' ? { systemAccessGroups: ['serviceAccountUserGroup'] } :
             name === 'publish' ? { setup: { permissions: { [domain]: domainPermission } } } :
+            name === 'runtimeRole' ? { publication: 'OPERATIONAL' } :
             name === domain ? { publication: settings } : {} };
         global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
         UTILS.isBlank = value => !value || !Object.keys(value).length;
@@ -44,6 +50,15 @@ module.exports = function register({ domain, setup, request }) {
             return identity.getSystemAuthData.call(this);
         } };
         SERVICE['Default' + title + 'PublicationService'] = f.target;
+        const moduleService = SERVICE.DefaultModuleService;
+        SERVICE.DefaultModuleService = { ...moduleService,
+            isLocalModuleActive: name => name === domain || name === 'publish' || moduleService?.isLocalModuleActive?.(name) === true };
+        SERVICE.DefaultPublicationDeliverySelectionService = { resolve: async ({ tenant, storeCode }, owner) => {
+            assert.equal(owner, domain);
+            assert.equal(tenant, request.tenant);
+            if (storeCode !== 'reviewed-store') return { adopted: true, selected: false };
+            return { adopted: true, selected: true, revision: 1, rootCodes: [publication.rootCode] };
+        } };
         f.target.publicationSettings = () => settings;
         const groups = require(path.join(directory, 'config/properties')).schemaPolicies[domain].operational.accessGroups;
         for (const service of Object.values(f.targetStore)) {
@@ -125,7 +140,7 @@ module.exports = function register({ domain, setup, request }) {
         const foreignService = { get: async input => {
             assert.equal(input.authData, f.context.authData);
             assert.equal(input.authData.isSystem, undefined);
-            return { result: [] };
+            return { code: 'SUC_FIND_00000', count: 0, result: [] };
         } };
         await f.target.readRecord(foreignService, 'not-retained', f.context);
         assert.equal(f.state.authorities, 0);
@@ -149,6 +164,7 @@ module.exports = function register({ domain, setup, request }) {
 
     test(domain + ' Online reader preserves exact pointer, receipt, root and immutable release proof', async t => {
         const f = await fixture(t);
+        const absent = domain === 'promotion' ? { code: 'ERR_PROMOTION_POLICY_NOT_ACTIVE' } : /No activated policy/;
         const pointer = [...f.targetStore.pointer.rows.values()][0];
         const receipt = [...f.targetStore.receipt.rows.values()][0];
         const release = [...f.targetStore.release.rows.values()][0];
@@ -158,11 +174,23 @@ module.exports = function register({ domain, setup, request }) {
             [release, { payload: { ...release.payload, enterpriseCode: 'foreign' } }]]) {
             const original = structuredClone(row);
             Object.assign(row, changes);
-            await assert.rejects(f.target.readActivated(f.publication, f.context), /activated policy|receipt mismatch|fingerprint mismatch|Retained policy/);
+            const expected = row === pointer && changes.tenant === 'foreign'
+                ? absent : /receipt mismatch|fingerprint mismatch|Retained policy/;
+            await assert.rejects(f.target.readActivated(f.publication, f.context), expected);
             Object.assign(row, original);
         }
-        await assert.rejects(f.target.readActivated({ ...f.publication, rootCode: 'foreign' }, f.context), /No activated policy/);
+        await assert.rejects(f.target.readActivated({ ...f.publication, rootCode: 'foreign' }, f.context), absent);
         assert.equal(f.state.writes.length, 0);
+    });
+
+    test(domain + ' retained activation requires the original complete generated receipt', async t => {
+        const f = await fixture(t);
+        const repository = f.targetStore.receipt, get = repository.get;
+        for (const change of [{ code: 'SUC_SAVE_00000' }, { acknowledged: false }, { count: 2 }, { totalCount: 2 }, { data: [] }]) {
+            repository.get = async input => ({ ...await get.call(repository, input), ...change });
+            await assert.rejects(f.target.readActivated(f.publication, f.context), /Invalid publication persistence response/);
+            assert.equal(f.state.writes.length, 0);
+        }
     });
 
     test(domain + ' activated read pins human identity across generated awaits', async t => {

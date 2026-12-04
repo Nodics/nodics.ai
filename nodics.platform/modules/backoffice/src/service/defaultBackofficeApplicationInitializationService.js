@@ -33,25 +33,24 @@ module.exports = {
   postInit: function () {
     return Promise.resolve(true);
   },
+  /** Selects active Sample owner recipes and applies normal layered profile overrides. */
+  profileDeclarations: function () {
+    const configured = CONFIG.get("backofficeApplicationInitialization")?.profiles;
+    const owner = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultDataReleaseService;
+    return owner?.storefrontPreparationProfiles?.(configured) || configured || {};
+  },
   /** Returns every configured application initialization profile as a client-safe catalogue. */
   profiles: function () {
-    let profiles =
-      (CONFIG.get("backofficeApplicationInitialization") || {}).profiles || {};
-    return Object.keys(profiles)
-      .filter((code) => (profiles[code].presentation || {}).visible !== false)
+    const profiles = this.profileDeclarations();
+    return Object.entries(profiles)
+      .filter(([, profile]) => profile && profile.enabled !== false && profile.presentation?.visible !== false)
+      .map(([code, profile]) => ({ code, profile: this.resolveProfile(profile, code) }))
+      .filter(({ profile }) => profile && profile.enabled !== false && profile.presentation?.visible !== false)
       .sort((left, right) => {
-        let leftOrder = Number(
-          (profiles[left].presentation || {}).order || 1000,
-        );
-        let rightOrder = Number(
-          (profiles[right].presentation || {}).order || 1000,
-        );
-        return leftOrder === rightOrder
-          ? left.localeCompare(right)
-          : leftOrder - rightOrder;
+        const order = Number(left.profile.presentation?.order || 1000) - Number(right.profile.presentation?.order || 1000);
+        return order || left.code.localeCompare(right.code);
       })
-      .filter((code) => profiles[code].enabled !== false)
-      .map((code) => this.describe(this.resolveProfile(profiles[code])))
+      .map(({ profile }) => this.describe(profile))
       .filter(Boolean);
   },
   /** Projects one configured profile without exposing transport internals or credentials. */
@@ -299,6 +298,7 @@ module.exports = {
   },
   /** Returns a normalized application-preparation plan owned by the profile contract. */
   preparationSteps: function (profile) {
+    profile = profile && this.resolvePreparationProfile(profile);
     let rawSteps =
       profile && profile.preparation && Array.isArray(profile.preparation.steps)
         ? profile.preparation.steps
@@ -794,9 +794,8 @@ module.exports = {
         "Application profile code is invalid",
       );
     }
-    let configured = ((CONFIG.get("backofficeApplicationInitialization") || {})
-      .profiles || {})[code];
-    let profile = configured && this.resolveProfile(configured);
+    const configured = this.profileDeclarations()[code];
+    let profile = configured && this.resolveProfile(configured, code);
     if (
       !profile ||
       profile.enabled === false ||
@@ -816,8 +815,55 @@ module.exports = {
     }
     return Object.assign({}, profile);
   },
+  /**
+   * Resolves omitted identity from the configured profile key and its explicitly selected immutable CMS baseline.
+   * @param {Object} profile Already selected profile declaration.
+   * @param {string} [key] Owning profile map key.
+   * @returns {Object} Original declaration or a keyed copy.
+   */
+  resolveProfileIdentity: function (profile, key) {
+    let resolved = profile;
+    if (profile.code === undefined && typeof key === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(key))
+      resolved = { ...resolved, code: key };
+    if (profile.enabled === false) return resolved;
+    if (profile.type === "DOCUMENTATION_BUNDLE") {
+      const baselines = CONFIG.get("cms")?.publication?.baselines || {};
+      const keyed = resolved.code === key && Object.hasOwn(baselines, key) ? baselines[key] : undefined;
+      if (profile.baselineCode === undefined && keyed?.contentPackCode &&
+          (profile.contentPackCode === undefined || keyed.contentPackCode === profile.contentPackCode)) {
+        resolved = { ...resolved, baselineCode: key };
+      }
+      const baseline = Object.hasOwn(baselines, resolved.baselineCode) ? baselines[resolved.baselineCode] : undefined;
+      if (profile.contentPackCode === undefined && baseline?.contentPackCode)
+        resolved = { ...resolved, contentPackCode: baseline.contentPackCode };
+      if (profile.siteCode === undefined && resolved.contentPackCode && baseline?.contentPackCode === resolved.contentPackCode) {
+        const importer = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultContentPackService;
+        const siteCode = importer?.documentationBaselineSite?.(baseline);
+        if (siteCode !== undefined) resolved = { ...resolved, siteCode };
+      }
+      return resolved;
+    }
+    if (profile.siteCode !== undefined || profile.type !== "STOREFRONT_DOMAIN_BUNDLE")
+      return resolved;
+    const configured = CONFIG.get("cms")?.publication?.baselines?.[profile.baselineCode];
+    const baseline = typeof SERVICE !== "undefined" && SERVICE.DefaultDataReleaseService?.stagedSampleBaseline
+      ? SERVICE.DefaultDataReleaseService.stagedSampleBaseline(profile.baselineCode, configured) : configured;
+    if (baseline?.dataType !== "sample" || !baseline.releaseCode || baseline.contentPackCode) return resolved;
+    if (baseline.rootType === "site" && baseline.rootCode) return { ...resolved, siteCode: baseline.rootCode };
+    try {
+      const siteCode = SERVICE.DefaultDataReleaseService.resolveStagedSampleRecordCode(
+        baseline.releaseCode, baseline.releaseVersion, "cms", "cmsSite",
+      );
+      if ((baseline.rootType && baseline.rootType !== "site") ||
+          (baseline.rootCode && baseline.rootCode !== siteCode))
+        throw new Error("Selected baseline root differs");
+      return { ...resolved, siteCode };
+    } catch (_) {
+      throw new CLASSES.NodicsError("ERR_BOF_00081", "Application Sample baseline requires an exact unambiguous site");
+    }
+  },
   /** Resolves technical target defaults at consumption time so later deployment and node choices apply to earlier customer profiles. */
-  resolveProfile: function (profile) {
+  resolveProfile: function (profile, key) {
     const configuration =
       CONFIG.get("backofficeApplicationInitialization") || {};
     const target = Object.assign(
@@ -831,7 +877,238 @@ module.exports = {
         "Application initialization requires STAGED publication, not a runtime role",
       );
     }
-    return Object.assign({}, profile, { target });
+    if (target.moduleName && target.connectionName === undefined && typeof SERVICE !== "undefined") {
+      const receiver = SERVICE.DefaultDeploymentModuleOwnershipService
+        ?.functionalModuleReceiver?.(target.moduleName, target.publication);
+      if (receiver) target.connectionName = receiver.connectionName;
+    }
+    const defaults = configuration.presentationDefaults || initializationDefaults.presentationDefaults;
+    const recipe = profile.enabled !== false && profile.type === "STOREFRONT_DOMAIN_BUNDLE" &&
+      typeof SERVICE !== "undefined"
+      ? SERVICE.DefaultDataReleaseService?.applicationPreparationRecipe?.(profile.owner, key || profile.code,
+        { declarationOnly: true }) : undefined;
+    const { presentationTemplate = recipe?.presentationTemplate, ...effective } = this.resolveProfileIdentity(profile, key);
+    if (effective.type === "DOCUMENTATION_BUNDLE" && effective.enabled === null) {
+      const baseline = CONFIG.get("cms")?.publication?.baselines?.[effective.baselineCode];
+      const selection = CONFIG.get("data")?.contentPacks;
+      const pack = selection?.packs?.[effective.contentPackCode];
+      const packEnabled = pack?.enabled === undefined ? selection?.defaults?.enabled : pack.enabled;
+      effective.enabled = Boolean(
+        effective.contentPackCode && pack && packEnabled !== false &&
+        baseline?.contentPackCode === effective.contentPackCode &&
+        baseline.rootCode === effective.siteCode &&
+        target.moduleName && target.connectionName && target.connectionName !== "default",
+      );
+    }
+    if (presentationTemplate !== undefined &&
+        (typeof presentationTemplate !== "string" || !Object.hasOwn(defaults, presentationTemplate))) {
+      throw new CLASSES.NodicsError("ERR_BOF_00081", "Application presentation template is unavailable");
+    }
+    const selected = defaults[profile.type === "DOCUMENTATION_BUNDLE" ? "documentation" : "project"] || {};
+    const template = presentationTemplate === undefined ? {} : defaults[presentationTemplate];
+    const documentation = effective.type === "DOCUMENTATION_BUNDLE" && effective.reader === true &&
+      effective.enabled !== false && effective.presentation?.title === undefined && typeof SERVICE !== "undefined"
+      ? SERVICE.DefaultContentPackService?.documentationBaselineReader?.(
+        CONFIG.get("cms")?.publication?.baselines?.[effective.baselineCode], effective.owner) : undefined;
+    const authored = { ...(documentation && { title: documentation.title }), ...recipe?.presentation, ...profile.presentation };
+    if (recipe?.presentation?.visual && profile.presentation?.visual)
+      authored.visual = { ...recipe.presentation.visual, ...profile.presentation.visual };
+    if (recipe?.presentation && authored.title === undefined && typeof NODICS !== "undefined") {
+      const title = NODICS.getRawModule?.(profile.owner)?.metaData?.nodics?.displayName;
+      if (typeof title === "string" && title) authored.title = title;
+    }
+    const presentation = { ...selected, ...template, ...authored,
+      activationPolicy: { ...(selected.activationPolicy || {}), ...(template.activationPolicy || {}),
+        ...(authored.activationPolicy || {}) } };
+    return this.resolvePreparationProfile({ ...effective, target, presentation });
+  },
+  /**
+   * Derives a selected block leaf's omitted runtime coordinates through nConfig.
+   * Complete authored target pairs remain intentional overrides. An alias without
+   * a role selects the uniquely declared deployment; missing/ambiguous metadata
+   * refuses. Unselected blocks never require their optional peers at startup.
+   * @param {Object} step Selected owner descriptor before release-default merging.
+   * @returns {Object} Original complete descriptor or a derived copy.
+   */
+  resolvePreparationReleaseTarget: function (step) {
+    if (!step || step.enabled === false || !step.targetServer || step.targetRuntimeRole !== undefined) return step;
+    const context = configurationInitializer.getPropertyBindingContext(__filename);
+    return { ...step,
+      targetServer: context.readRuntimeProperty(step.targetServer, ["runtimeIdentity", "serverCode"]),
+      targetRuntimeRole: context.readRuntimeProperty(step.targetServer, ["runtimeRole", "code"]),
+    };
+  },
+  /**
+   * Expands explicitly selected owner preparation blocks before release resolution.
+   * Block codes are keyed configuration identities, never importable releases.
+   * Unselected blocks are inert. The existing 256-step bound and cycle checks
+   * refuse invalid composition without discovering or activating modules.
+   * @param {Object[]} steps Ordered leaf descriptors and owner block selections.
+   * @param {Object} releases Effective owner-qualified preparation releases.
+   * @param {string[]} ancestry Selected block path used only for cycle detection.
+   * @returns {Object[]} Ordered leaves, without mutating caller or owner values.
+   */
+  expandPreparationReleases: function (steps, releases, ancestry = []) {
+    const invalid = () => new CLASSES.NodicsError("ERR_BOF_00081",
+      "Application preparation block selection is invalid");
+    if (!Array.isArray(steps) || ancestry.length > 256) throw invalid();
+    const expanded = [];
+    for (const step of steps) {
+      const code = step && step.code;
+      const owner = typeof code === "string" ? code.split(":")[0] : "";
+      const entries = Object.hasOwn(releases, owner) ? releases[owner] : {};
+      const block = step && step.useOwnerRelease === true && entries && Object.hasOwn(entries, code)
+        ? entries[code] : undefined;
+      if (Array.isArray(block)) {
+        if (!/^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(code) ||
+            Object.keys(step).some(key => !["code", "useOwnerRelease", "enabled"].includes(key)) ||
+            (step.enabled !== undefined && typeof step.enabled !== "boolean") ||
+            ancestry.includes(code)) throw invalid();
+        if (step.enabled === false) continue;
+        expanded.push(...this.expandPreparationReleases(block, releases, [...ancestry, code]));
+      } else {
+        expanded.push(ancestry.length ? this.resolvePreparationReleaseTarget(step) : step);
+      }
+      if (expanded.length > 256) throw invalid();
+    }
+    return expanded;
+  },
+  /** Resolves one opted-in release target from its declared source headers and deployment ownership. */
+  resolveOwnedReleaseTarget: function (descriptor, ownerSelection = false) {
+    const { targetAuthority, ...step } = descriptor;
+    const omitted = ownerSelection && targetAuthority === undefined &&
+      step.targetServer === undefined && step.targetRuntimeRole === undefined;
+    if (!omitted && targetAuthority === undefined) return descriptor;
+    if (step.enabled === false) return step;
+    if (step.targetServer !== undefined) return this.resolvePreparationReleaseTarget(step);
+    const match = /^([A-Za-z][A-Za-z0-9._-]{0,127}):([A-Za-z][A-Za-z0-9_-]{0,127})$/.exec(step.code);
+    const publication = targetAuthority?.publication;
+    if (!match || (!omitted && (!["STAGED", "ONLINE", "OPERATIONAL"].includes(publication) ||
+        Object.keys(targetAuthority).length !== 1)) || typeof SERVICE === "undefined" || typeof NODICS === "undefined" ||
+        !NODICS.getRawModule?.(match[1])) return undefined;
+    const importer = SERVICE.DefaultDataReleaseService;
+    if (!importer) return undefined;
+    const release = importer.discoverPrerequisite({ moduleName: match[1], sectionCode: match[2] }, step.dataType);
+    if (release.releaseCode !== step.code || release.invalidManifest) return undefined;
+    if (release.installer) {
+      const receiver = importer.releaseInstallerReceiver(release, publication);
+      if (!receiver || (step.targetRuntimeRole !== undefined && step.targetRuntimeRole !== receiver.runtimeRole.code)) return undefined;
+      return { ...step, targetServer: receiver.connectionName, targetRuntimeRole: receiver.runtimeRole.code };
+    }
+    const modules = [...new Set(importer.releaseDestinationTargets(release).map(target => target.moduleName))];
+    const ownership = SERVICE.DefaultDeploymentModuleOwnershipService;
+    let receiverPublication = publication;
+    if (omitted) {
+      const publications = new Set(modules.flatMap(name =>
+        (ownership?.functionalModulePlacements?.(name) || []).map(owner => owner.publication)));
+      if (publications.size !== 1) return undefined;
+      [receiverPublication] = publications;
+    }
+    const receiver = ownership?.commonFunctionalModuleReceiver?.(modules, receiverPublication);
+    if (!receiver) return undefined;
+    const resolved = this.resolvePreparationReleaseTarget({ ...step, targetServer: receiver.server, targetRuntimeRole: undefined });
+    if (step.targetRuntimeRole !== undefined && step.targetRuntimeRole !== resolved.targetRuntimeRole) return undefined;
+    return resolved;
+  },
+
+  /** Resolves selected release descriptors before hashing the effective profile or normalizing its stages. */
+  resolvePreparationProfile: function (profile) {
+    const { preparationSelection, releaseSelections: configuredVariants, ...effective } = profile;
+    const configuration = typeof CONFIG === "undefined" ? {} : CONFIG.get("backofficeApplicationInitialization") || {};
+    const releases = configuration.preparationReleases || {};
+    const templates = configuration.preparationTemplates || {};
+    const invalid = () => new CLASSES.NodicsError("ERR_BOF_00081",
+      "Application preparation release selection is unavailable");
+    const references = configuration.referencePreparation || {};
+    if (preparationSelection !== undefined && typeof preparationSelection !== "string") throw invalid();
+    const configuredReference = Object.hasOwn(references, preparationSelection)
+      ? references[preparationSelection] : undefined;
+    const materializeDataPackages = effective.dataPackages === undefined;
+    const materializePrerequisites = !Object.hasOwn(configuredReference || {}, "prerequisites") &&
+      !Object.hasOwn(effective.preparation || {}, "prerequisites");
+    const recipe = profile.enabled !== false && profile.type === "STOREFRONT_DOMAIN_BUNDLE" &&
+      (materializeDataPackages || preparationSelection !== undefined) && typeof SERVICE !== "undefined"
+      ? SERVICE.DefaultDataReleaseService?.applicationPreparationRecipe?.(profile.owner, profile.code, {
+        materializeDataPackages,
+        materializePrerequisites,
+        preparationSelection,
+        getBindingContext: () => configurationInitializer.getPropertyBindingContext(__filename),
+      })
+      : undefined;
+    if (recipe && materializeDataPackages) effective.dataPackages = recipe.dataPackages;
+    let releaseSelections = configuredVariants;
+    if (preparationSelection !== undefined) {
+      const ownerReferences = recipe?.referencePreparation || {};
+      const ownerReference = Object.hasOwn(ownerReferences, preparationSelection)
+        ? ownerReferences[preparationSelection] : undefined;
+      if (!configuredReference && !ownerReference) throw invalid();
+      const selected = { ...ownerReference, ...configuredReference };
+      releaseSelections = { ...ownerReference?.releaseSelections, ...configuredReference?.releaseSelections, ...configuredVariants };
+      effective.preparation = { prerequisites: selected.prerequisites, ...effective.preparation };
+    }
+    if (releaseSelections !== undefined && ((!releaseSelections || Object.getPrototypeOf(releaseSelections) !== Object.prototype) ||
+        Object.keys(releaseSelections).length > 256 || !Array.isArray(effective.dataPackages))) {
+      throw invalid();
+    }
+    const pending = new Set(Object.keys(releaseSelections || {}));
+    const resolve = (step, selectVariant) => {
+      if (!step || typeof step !== "object") return step;
+      const { useOwnerRelease, preparationTemplate, ...selection } = step;
+      const { code } = selection;
+      let descriptor = selection;
+      if (preparationTemplate !== undefined) {
+        if (useOwnerRelease === true || typeof preparationTemplate !== "string" ||
+            !Object.hasOwn(templates, preparationTemplate)) throw invalid();
+        descriptor = { ...templates[preparationTemplate], ...selection };
+      }
+      if (useOwnerRelease === true) {
+        const owner = typeof code === "string" ? code.split(":")[0] : "";
+        const entries = Object.hasOwn(releases, owner) ? releases[owner] : {};
+        const release = entries && Object.hasOwn(entries, code) && entries[code];
+        if (!release || Object.getPrototypeOf(release) !== Object.prototype ||
+            !/^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(code)) throw invalid();
+        if (Object.hasOwn(release, "code")) {
+          if (release.code !== code) throw invalid();
+        } else if (typeof release.kind !== "string" || !release.kind.trim() ||
+            typeof release.required !== "boolean" || !["USER", "ACTIVATION"].includes(release.trigger) ||
+            typeof release.dataType !== "string" || !release.dataType.trim()) {
+          throw invalid();
+        }
+        descriptor = { ...release, ...selection };
+      }
+      if (selectVariant && releaseSelections && Object.hasOwn(releaseSelections, code)) {
+        const replacement = releaseSelections[code];
+        if (!pending.delete(code) || typeof replacement !== "string" ||
+            !replacement.includes(":") || replacement.split(":")[0] !== code.split(":")[0]) throw invalid();
+        descriptor.code = replacement;
+      }
+      if (selectVariant || (useOwnerRelease === true && descriptor.targetServer === undefined &&
+          descriptor.targetRuntimeRole === undefined && descriptor.targetAuthority === undefined))
+        return this.resolveOwnedReleaseTarget(descriptor, useOwnerRelease === true);
+      return descriptor;
+    };
+    if (Array.isArray(effective.dataPackages)) {
+      effective.dataPackages = this.expandPreparationReleases(effective.dataPackages, releases)
+        .map(step => resolve(step, true));
+      if (effective.dataPackages.some(step => step === undefined)) return undefined;
+    }
+    if (pending.size) throw invalid();
+    if (effective.preparation) {
+      effective.preparation = { ...effective.preparation };
+      for (const section of ["steps", "prerequisites"]) {
+        const steps = effective.preparation[section];
+        if (section === "prerequisites" && Array.isArray(steps) && steps.length > 256) {
+          throw new CLASSES.NodicsError("ERR_BOF_00081",
+            "Application preparation prerequisites must be a bounded step list");
+        }
+        if (Array.isArray(steps)) {
+          const selected = this.expandPreparationReleases(steps, releases).map(step => resolve(step, false));
+          if (selected.some(step => step === undefined)) return undefined;
+          effective.preparation[section] = selected;
+        }
+      }
+    }
+    return effective;
   },
   /** Requires a human principal for initiation while allowing authenticated status reads. */
   /** Executes the documented bounded module operation. */
@@ -964,11 +1241,11 @@ module.exports = {
   applicationTargetBinding: function (connectionName, moduleName) {
     const context =
       configurationInitializer.getPropertyBindingContext(__filename);
-    const servers = configurationInitializer.discoverDeploymentServers(context);
-    const aliases = configurationInitializer.deriveDeploymentServerAliases(
-      context,
-      servers,
-    );
+    const aliases = SERVICE.DefaultDeploymentModuleOwnershipService?.peerAliases?.(context) ??
+      configurationInitializer.deriveDeploymentServerAliases(
+        context,
+        configurationInitializer.discoverDeploymentServers(context),
+      );
     const matches = Object.keys(aliases).filter((server) =>
       aliases[server].includes(connectionName),
     );
@@ -1035,8 +1312,20 @@ module.exports = {
     }
     return binding;
   },
-  /** Invokes one governed data-release validation or installation with the initiating human context. */
+  /**
+   * Invokes the selected nImport owner for governed validation or installation.
+   * @param {string} mode Preflight or execute.
+   * @param {Object} group Ordered preparation group with one selected runtime.
+   * @param {Object} request Original authenticated human request.
+   * @returns {Promise<Object>} Governed release result from the local or verified HTTPS owner.
+   */
   invokeDataReleaseOperation: function (mode, group, request) {
+    if (mode !== "preflight" && mode !== "execute") {
+      throw new CLASSES.NodicsError(
+        "ERR_BOF_00081",
+        "Application data release operation is invalid",
+      );
+    }
     const scoped = group.steps.filter(
       (step) => step.operatorEnterpriseCode !== undefined,
     );
@@ -1053,13 +1342,14 @@ module.exports = {
         "Scoped preparation requires one selected signed operator stage",
       );
     }
-    let suffix = mode === "preflight" ? "validate" : "install";
+    const suffix = mode === "preflight" ? "validate" : "install";
     const authorization = this.authorizationHeader(request, true);
     const configuredTimeout = (
       CONFIG.get("backofficeApplicationInitialization") || {}
     ).dataReleaseTimeoutMs;
-    const timeoutMs =
-      configuredTimeout === undefined ? 120000 : configuredTimeout;
+    const timeoutMs = configuredTimeout === undefined
+      ? initializationDefaults.dataReleaseTimeoutMs
+      : configuredTimeout;
     if (
       !Number.isSafeInteger(timeoutMs) ||
       timeoutMs < 1000 ||
@@ -1070,30 +1360,39 @@ module.exports = {
         "Application data release timeout is invalid",
       );
     }
+    const dataType = group.dataType;
+    const releaseRequest = {
+      releaseCodes: group.steps.map((step) => step.code),
+      expectedReleases: group.expectedReleases,
+      ...(mode === "execute" && request.applicationInitialization?.continuation === true
+        ? { continuation: true, executionCode: group.executionCode }
+        : {}),
+    };
+    const idempotencyKey = mode === "execute" ? group.idempotencyKey : undefined;
     return SERVICE.DefaultModuleService.invokeModule({
       moduleName: "import",
-      // These operations intentionally use the governed HTTP import route, even in a consolidated runtime.
-      local: false,
+      serviceName: "DefaultDataReleaseService",
+      operationName: "dispatchGovernedRelease",
       ...this.applicationTargetBinding(group.targetServer, "import"),
-      connectionType: "abstract",
-      methodName: "POST",
-      apiName: "/" + group.dataType + "/" + suffix,
-      requestBody: {
-        dataType: group.dataType,
-        releaseCodes: group.steps.map((step) => step.code),
-        expectedReleases: group.expectedReleases,
-        ...(mode === "execute" &&
-        request.applicationInitialization?.continuation === true
-          ? { continuation: true, executionCode: group.executionCode }
-          : {}),
+      tenant: request.tenant,
+      request: {
+        originalRequest: request,
+        authorization,
+        dataType,
+        mode,
+        releaseRequest,
+        idempotencyKey,
       },
+      methodName: "POST",
+      apiName: "/" + dataType + "/" + suffix,
+      requestBody: releaseRequest,
       timeoutMs,
+      secureTransport: { required: true },
+      followRedirects: false,
       maxAttempts: 1,
-      idempotencyKey: mode === "execute" ? group.idempotencyKey : undefined,
+      idempotencyKey,
       header: { Authorization: authorization },
-      responseSelector: (response) =>
-        response && (response.data || response.result || response),
-    });
+    }).then((response) => response && (response.data || response.result || response));
   },
   /** Batches adjacent compatible releases while honoring explicit owner-independent dependency boundaries. */
   preparationGroups: function (profile, request, steps) {
@@ -1363,6 +1662,11 @@ module.exports = {
     if (projection.readiness === "ROLLED_BACK") return "PREPARED_STAGED";
     return "NEEDS_ATTENTION";
   },
+  /** Identifies a prior required import that needs its owner before initial preparation can write. */
+  failedBeforeImport: function (step) {
+    return step.type === "DATA_RELEASE" && step.required !== false &&
+      (step.phase || "BEFORE_PUBLICATION") === "BEFORE_PUBLICATION" && step.status === "FAILED";
+  },
   /** Projects technical blockers into stable capability-level finding codes. */
   capabilityBlockers: function (projection) {
     let blockers = [];
@@ -1421,7 +1725,9 @@ module.exports = {
       }
     }
     let preparation = projection && projection.preparation;
-    [].concat((preparation && preparation.steps) || []).forEach((step) => {
+    const steps = [].concat((preparation && preparation.steps) || []);
+    const failedBefore = steps.some(this.failedBeforeImport);
+    steps.forEach((step) => {
       if (["CURRENT", "SOURCE_READY", "OPTIONAL"].includes(step.status)) return;
       let code =
         step.type === "FUNCTIONAL_MODULE"
@@ -1459,6 +1765,23 @@ module.exports = {
         targetRuntimeRole: step.targetRuntimeRole,
         historyHandoff: step.historyHandoff,
       });
+      if (failedBefore && step.phase !== "AFTER_PUBLICATION" &&
+          repair.operation === "applicationInitialization.prepareCapability") {
+        repair = { ...repair, available: false,
+          unavailableReason: "Review the failed setup import before preparing other data." };
+      }
+      if (step.phase === "AFTER_PUBLICATION" &&
+          repair.operation === "applicationInitialization.prepareCapability") {
+        repair = {
+          available: projection.publication?.state === "ONLINE" &&
+            projection.allowedActions?.includes("INITIALIZE") === true,
+          operation: "applicationInitialization.initiate",
+          action: "INITIALIZE",
+          label: "Continue setup",
+          automaticExecution: false,
+          requiresConfirmation: false,
+        };
+      }
       blockers.push({
         blockerCode: code,
         code: code,
@@ -1472,7 +1795,7 @@ module.exports = {
             step.kind ||
             "Capability preparation needs attention.",
         ),
-        action: this.capabilityBlockerAction(code),
+        action: repair.operation === "applicationInitialization.initiate" ? repair.label : this.capabilityBlockerAction(code),
         disabledReason: this.capabilityBlockerDisabledReason(code, step),
         targetServer: step.targetServer ? String(step.targetServer) : undefined,
         targetRuntimeRole: step.targetRuntimeRole
@@ -2514,6 +2837,7 @@ module.exports = {
           executions.push({
             ...evidence.execution,
             targetServer: group.targetServer,
+            selectedReleaseCodes: group.steps.map((step) => step.code),
           });
         const contributionPlans = evidence.contributionPlans;
         const plans = Array.isArray(contributionPlans)
@@ -2642,7 +2966,7 @@ module.exports = {
     }
     return {
       status: projected.some((step) =>
-        [
+        (request.applicationInitialization?.continuation !== true && this.failedBeforeImport(step)) || [
           "INVALID_RELEASE",
           "DOWNGRADE_AVAILABLE",
           "UNAVAILABLE",
@@ -2699,6 +3023,8 @@ module.exports = {
       const response = await SERVICE.DefaultModuleService.invokeModule({
         moduleName: "media",
         local: false,
+        secureTransport: { required: true },
+        followRedirects: false,
         tenant: request.tenant,
         ...this.applicationTargetBinding(step.targetServer, "media"),
         methodName: "POST",
@@ -2921,6 +3247,19 @@ module.exports = {
       );
     return "Bearer " + token;
   },
+  /**
+   * Returns the route-authenticated employee proof for the two service-owned CMS baseline approval commands.
+   * @param {Object} request Original employee HTTP request validated by nRouter.
+   * @returns {{loginId: string, authorization: string}} Bounded actor identity and original bearer for the fixed TLS peer.
+   */
+  cmsBaselineOperator: function (request) {
+    const auth = request.authData || {};
+    if (auth.tokenType !== "access" || auth.principalType !== "human" || auth.isSystem || auth.runtimeScope ||
+        !auth.tenant || auth.tenant !== request.tenant || !auth.entCode ||
+        typeof auth.loginId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9@._:-]{0,255}$/.test(auth.loginId))
+      throw new CLASSES.NodicsError("ERR_BOF_00082", "A signed employee is required for CMS approval");
+    return { loginId: auth.loginId, authorization: this.authorizationHeader(request, true) };
+  },
   /** Resolves the allowed operator origin used by governed server-side media preparation. */
   operatorOrigin: function (request) {
     let httpHeaders =
@@ -2933,7 +3272,7 @@ module.exports = {
       httpHeaders.Origin ||
       requestHeaders.origin ||
       requestHeaders.Origin ||
-      configured;
+      (configured === undefined ? this.admittedAxisOrigin() : configured);
     if (typeof origin !== "string" || !origin)
       throw new CLASSES.NodicsError(
         "ERR_BOF_00083",
@@ -2960,6 +3299,15 @@ module.exports = {
       );
     return parsed.origin;
   },
+  /** Returns the existing Axis origin when nRouter admits it on this receiver. */
+  admittedAxisOrigin: function () {
+    const hardening = typeof SERVICE !== "undefined" && SERVICE.DefaultHttpHardeningService;
+    const policy = hardening?.getPolicy?.();
+    if (!policy?.enabled || !policy.cors?.enabled) return undefined;
+    const origin = hardening.resolveCorsEndpointOrigins(policy.cors).get("axis");
+    return origin && hardening.resolveAllowedOrigin(origin, policy.cors) ? origin : undefined;
+  },
+
   /** Resolves a runtime registry owner into the module's HTTP base URL. */
   moduleBaseUrl: async function (serverCode, moduleName) {
     const resolver = SERVICE.DefaultBackofficeRegistryService;
@@ -2980,7 +3328,11 @@ module.exports = {
         "Application preparation target runtime is unavailable",
       );
     }
-    return String(owner.endpoint).replace(
+    const endpoint = owner.httpsEndpoint || owner.endpoint;
+    SERVICE.DefaultModuleService.assertSecureTransport({
+      uri: endpoint, secureTransport: { required: true }, followRedirects: false,
+    });
+    return String(endpoint).replace(
       new RegExp("/" + moduleName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"),
       "",
     );
@@ -3078,6 +3430,7 @@ module.exports = {
       baseUrl + "/media/v0/storage/upload/inspect",
       {
         method: "POST",
+        redirect: "error",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify(descriptor),
       },
@@ -3144,6 +3497,7 @@ module.exports = {
     }
     const response = await fetch(baseUrl + "/media/v0/storage/upload", {
       method: "POST",
+      redirect: "error",
       headers,
       body: form,
     });
@@ -3249,11 +3603,27 @@ module.exports = {
         "ERR_BOF_00085",
         "The selected import runtime must support recorded preparation before continuing",
       );
-    if (phase === "BEFORE_PUBLICATION")
-      await this.prepareMediaAssets(profile, request);
+    if (phase === "BEFORE_PUBLICATION") {
+      const failed = groups.filter((group) => group.steps.some(this.failedBeforeImport));
+      if (failed.length) {
+        // nImport resolves this receipt during the original human's exact group preflight.
+        const group = failed[0], selected = group.steps.map((step) => step.code);
+        const matches = continuation && failed.length === 1 ? (preparation.executions || []).filter((execution) =>
+          execution.targetServer === group.targetServer && execution.dataType === group.dataType &&
+          /^releaseExecution_[a-f0-9]{64}$/.test(execution.code) &&
+          ["READY", "RUNNING", "UNCERTAIN"].includes(execution.status) &&
+          Array.isArray(execution.selectedReleaseCodes) && execution.selectedReleaseCodes.length === selected.length &&
+          selected.every((code, index) => execution.selectedReleaseCodes[index] === code)) : [];
+        if (matches.length !== 1) return { ...preparation, status: "BLOCKED" };
+        group.executionCode = matches[0].code;
+        groups = [group];
+      } else {
+        await this.prepareMediaAssets(profile, request);
+      }
+    }
     const groupReceipts = [];
     for (let group of groups) {
-      if (continuation)
+      if (continuation && !group.executionCode)
         group.executionCode = preparation.executions?.find(
           (execution) =>
             execution.targetServer === group.targetServer &&
@@ -3574,24 +3944,17 @@ module.exports = {
             )),
     };
   },
-  /** Observation is opt-in per exact profile; missing or malformed policy never manufactures authority. */
+  /** Observation follows an adopted preparation recipe with an exact reviewed plan. */
   hasSetupObservation: function (profile) {
-    const policy =
-      typeof CONFIG === "undefined"
-        ? undefined
-        : CONFIG.get("publish")?.setup?.observation;
-    return (
-      policy?.enabled === true &&
-      typeof policy.profilePlans?.[profile.code] === "string"
-    );
+    return typeof SERVICE !== "undefined" && Boolean(SERVICE.DefaultPublicationSetupObservationService
+      ?.coordinatorPlanCode?.(profile.code, profile.owner));
   },
   /** Reads a reviewed local plan on every call and checks its full current effective profile. */
   setupObservationPlan: function (profile, request) {
     const owner = SERVICE.DefaultPublicationSetupObservationService;
-    const code =
-      CONFIG.get("publish")?.setup?.observation?.profilePlans?.[profile.code];
+    const code = owner?.coordinatorPlanCode?.(profile.code, profile.owner);
     if (
-      !this.hasSetupObservation(profile) ||
+      !code ||
       !owner ||
       typeof owner.resolvePlan !== "function"
     )
@@ -3666,9 +4029,10 @@ module.exports = {
     const response = await SERVICE.DefaultModuleService.invokeModule({
       moduleName: "publish",
       local: false,
+      secureTransport: { required: true },
+      followRedirects: false,
       tenant: request.tenant,
       ...this.applicationTargetBinding(target.server, "publish"),
-      connectionType: "abstract",
       methodName: "POST",
       apiName: "/publications/setup/observe",
       requestBody: body,
@@ -3846,8 +4210,10 @@ module.exports = {
     if (step.type === "DATA_RELEASE") {
       if (evidence.ready === true && evidence.status === "CURRENT")
         return "CURRENT";
-      if (evidence.ready === false && evidence.status === "NOT_CURRENT")
-        return "NOT_INSTALLED";
+      if (evidence.ready === false && evidence.status === "NOT_CURRENT") {
+        const status = evidence.installationStatus;
+        return ["NOT_INSTALLED", "FAILED", "RUNNING"].includes(status) ? status : "UNKNOWN";
+      }
       return "VALIDATION_BLOCKED";
     }
     if (step.type === "MEDIA_ASSET_MANIFEST") {
@@ -3890,14 +4256,19 @@ module.exports = {
               step,
               step.type === "MEDIA_ASSET_MANIFEST" ? "MEDIA" : "INSTALLATION",
             );
+            const status = this.sharedPreparationObservationStatus(step, evidence);
             steps[index] = {
               ...step,
-              status: this.sharedPreparationObservationStatus(step, evidence),
+              status,
+              ...(step.type === "DATA_RELEASE" && status === "FAILED"
+                ? { historyHandoff: await this.importHistoryHandoff(step, request) }
+                : {}),
               evidenceKind:
                 step.type === "MEDIA_ASSET_MANIFEST"
                   ? evidence.evidenceKind
                   : "EXACT_PLAN_INSTALLED_RELEASE",
-              installedVersion: evidence.version,
+              version: evidence.version,
+              installedVersion: status === "CURRENT" ? evidence.version : undefined,
             };
           } catch (error) {
             steps[index] = {
@@ -3917,7 +4288,7 @@ module.exports = {
     const required = steps.filter((step) => step.required !== false);
     return {
       status: required.some((step) =>
-        [
+        this.failedBeforeImport(step) || [
           "INVALID_RELEASE",
           "DOWNGRADE_AVAILABLE",
           "UNAVAILABLE",
@@ -3974,8 +4345,9 @@ module.exports = {
         const response = await SERVICE.DefaultModuleService.invokeModule({
           moduleName: "publish",
           local: false,
+          secureTransport: { required: true },
+          followRedirects: false,
           ...binding,
-          connectionType: "abstract",
           methodName: "POST",
           apiName:
             "/publications/setup/" +
@@ -4240,11 +4612,12 @@ module.exports = {
       repairBefore = await SERVICE.DefaultModuleService.invokeModule({
         moduleName: profile.target.moduleName,
         local: false,
+        secureTransport: { required: true },
+        followRedirects: false,
         ...this.applicationPublicationTargetBinding(
           profile.target,
           profile.target.moduleName,
         ),
-        connectionType: profile.target.connectionType || "abstract",
         methodName: "GET",
         apiName:
           "/publication/baselines/" + encodeURIComponent(profile.baselineCode),
@@ -4266,11 +4639,12 @@ module.exports = {
     const baselineRequest = {
       moduleName: profile.target.moduleName,
       local: false,
+      secureTransport: { required: true },
+      followRedirects: false,
       ...this.applicationPublicationTargetBinding(
         profile.target,
         profile.target.moduleName,
       ),
-      connectionType: profile.target.connectionType || "abstract",
       methodName: operation === "status" ? "GET" : "POST",
       apiName:
         "/publication/baselines/" +
@@ -4342,6 +4716,11 @@ module.exports = {
         responsePromise = Promise.resolve(observed);
     }
     if (!responsePromise) {
+      if (["initiate", "reconcileApproval"].includes(operation)) {
+        const operator = this.cmsBaselineOperator(request);
+        baselineRequest.requestBody.requestedBy = operator.loginId;
+        baselineRequest.requestBody.authToken = operator.authorization.slice(7);
+      }
       if (operation === "initiate")
         preparation = await this.prepareApplication(
           profile,
@@ -4594,7 +4973,43 @@ module.exports = {
           authority.releaseCode || fallbackRelease.releaseCode;
         const releaseVersion =
           authority.releaseVersion || fallbackRelease.releaseVersion;
+        const allowedActions =
+          selection && deferredActionable
+            ? ["INITIALIZE"]
+            : preparation.status === "BLOCKED" ||
+                (deferredSteps.length && readiness === "BLOCKED")
+              ? []
+              : deferredSteps.length &&
+                  readiness === "IMPORTED" &&
+                  authority.publication?.state === "ONLINE"
+                ? deferredActionable || publicationActionable
+                  ? ["INITIALIZE"]
+                  : []
+                : readiness === "READY" ||
+                    readiness === "MEDIA_DEPENDENCIES_PENDING"
+                  ? [].concat(
+                      updateAvailable ||
+                        preparationUpdateAvailable ||
+                        (mediaDependencies &&
+                          []
+                            .concat(mediaDependencies.dependencies || [])
+                            .some(
+                              (item) => item.status === "VERSION_UNPINNED",
+                            ))
+                        ? ["INITIALIZE"]
+                        : [],
+                      authority.publication &&
+                        authority.publication.previousOnlineVersion
+                        ? ["ROLLBACK"]
+                        : [],
+                      ["RETIRE"],
+                    )
+                  : releaseInvalid ||
+                      ["IMPORTING", "PUBLICATION_PENDING"].includes(readiness)
+                    ? []
+                    : ["INITIALIZE"];
         let projection = {
+          allowedActions,
           readiness: readiness,
           publicationTargetResponded: true,
           releaseStatus: authority.releaseStatus,
@@ -4617,41 +5032,7 @@ module.exports = {
           applicationCode: profile.applicationCode,
           siteCode: profile.siteCode,
           profile: this.describe(profile, projection),
-          allowedActions:
-            selection && deferredActionable
-              ? ["INITIALIZE"]
-              : preparation.status === "BLOCKED" ||
-                  (deferredSteps.length && readiness === "BLOCKED")
-                ? []
-                : deferredSteps.length &&
-                    readiness === "IMPORTED" &&
-                    authority.publication?.state === "ONLINE"
-                  ? deferredActionable || publicationActionable
-                    ? ["INITIALIZE"]
-                    : []
-                  : readiness === "READY" ||
-                      readiness === "MEDIA_DEPENDENCIES_PENDING"
-                    ? [].concat(
-                        updateAvailable ||
-                          preparationUpdateAvailable ||
-                          (mediaDependencies &&
-                            []
-                              .concat(mediaDependencies.dependencies || [])
-                              .some(
-                                (item) => item.status === "VERSION_UNPINNED",
-                              ))
-                          ? ["INITIALIZE"]
-                          : [],
-                        authority.publication &&
-                          authority.publication.previousOnlineVersion
-                          ? ["ROLLBACK"]
-                          : [],
-                        ["RETIRE"],
-                      )
-                    : releaseInvalid ||
-                        ["IMPORTING", "PUBLICATION_PENDING"].includes(readiness)
-                      ? []
-                      : ["INITIALIZE"],
+          allowedActions,
           readiness: readiness,
           releaseCode: releaseCode,
           releaseVersion: releaseVersion,
@@ -4715,8 +5096,9 @@ module.exports = {
     return SERVICE.DefaultModuleService.invokeModule({
       moduleName: targetModule,
       local: false,
+      secureTransport: { required: true },
+      followRedirects: false,
       ...this.applicationPublicationTargetBinding(profile.target, targetModule),
-      connectionType: profile.target.connectionType || "abstract",
       methodName: operation === "status" ? "GET" : "POST",
       apiName:
         operation === "install"

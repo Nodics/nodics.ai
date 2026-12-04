@@ -19,6 +19,8 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const generator = require('../src/service/context/defaultGenerateModuleLlmContextService');
 
 const {
     collectModuleOwnedFiles,
@@ -26,6 +28,27 @@ const {
     isNSetupModule,
     scanModules
 } = require('../src/service/context/defaultModuleLlmContextUtilsService');
+
+// Package managers may link an ignored dependency directory at the module root or in a data tree.
+const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-context-dependencies-'));
+try {
+    const moduleRoot = path.join(fixtureRoot, 'example');
+    const dataRoot = path.join(moduleRoot, 'data');
+    const sharedDependencies = path.join(fixtureRoot, 'shared-dependencies');
+    fs.mkdirSync(dataRoot, { recursive: true });
+    fs.mkdirSync(sharedDependencies);
+    fs.writeFileSync(path.join(moduleRoot, 'nodics.js'), 'module.exports = {};\n');
+    fs.writeFileSync(path.join(moduleRoot, 'package.json'), JSON.stringify({ name: 'example' }));
+    fs.writeFileSync(path.join(dataRoot, 'records.json'), '[]\n');
+    const [example] = scanModules(fixtureRoot);
+    const expected = generator.collectModuleFiles(example);
+    assert(expected.dataFiles.some(file => file.endsWith('/data/records.json')));
+    fs.symlinkSync(sharedDependencies, path.join(moduleRoot, 'node_modules'), 'junction');
+    fs.symlinkSync(sharedDependencies, path.join(dataRoot, 'node_modules'), 'junction');
+    assert.deepStrictEqual(generator.collectModuleFiles(example), expected);
+} finally {
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
+}
 
 const modules = scanModules();
 const globalContextPath = path.join(__dirname, '..', '..', '..', 'modules', 'nSetup', 'llm', 'ai-enablement-index.md');
@@ -58,6 +81,13 @@ modules.forEach(module => {
 
     const manifest = JSON.parse(fs.readFileSync(path.join(generatedDirectory, 'manifest.json'), 'utf8'));
     const ownedFiles = collectModuleOwnedFiles(module.path);
+    const testsContext = fs.readFileSync(path.join(generatedDirectory, 'tests.md'), 'utf8');
+    const testSources = ownedFiles.filter(file => file.startsWith(module.relativePath + '/test/') && /\.(?:cjs|mjs|js)$/.test(file));
+    const listedTestSources = [...testsContext.matchAll(/^- `([^`]+)`$/gm)].map(match => match[1]);
+    assert.deepStrictEqual(listedTestSources, testSources, 'Test inventory must match the authored sources and fixtures at ' + module.relativePath);
+    assert.strictEqual(manifest.testFiles, testSources.length, 'Test inventory count must match this module: ' + module.relativePath);
+    assert(testsContext.includes('selected server build generates tests under its own `test/gen/<type>/<owning-module>/`'),
+        'Generated test instructions must preserve server ownership: ' + module.relativePath);
     const currentFingerprint = createFilesFingerprint(ownedFiles);
     assert.strictEqual(manifest.contextVersion, 3, 'Unsupported context manifest version for module: ' + module.relativePath);
     assert.strictEqual(manifest.ownedFiles, ownedFiles.length, 'Incomplete owned-file inventory for module: ' + module.relativePath);

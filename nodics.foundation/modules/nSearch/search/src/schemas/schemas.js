@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nSearch/search/src/schemas/schemas
  * @description Defines nSearch schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nSearch
+ * @layer schema
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -85,10 +85,15 @@ module.exports = {
                     required: true,
                     description: 'Required name of property which can be used as unique key'
                 },
-                moduleNane: {
+                moduleName: {
                     type: 'string',
                     required: true,
-                    description: 'Required moduleNane name'
+                    description: 'Canonical module that owns the persisted index definition'
+                },
+                moduleNane: {
+                    type: 'string',
+                    required: false,
+                    description: 'Historical module owner field retained for reading existing records'
                 },
                 properties: {
                     type: 'object',
@@ -238,6 +243,9 @@ module.exports = {
                     default: ENUMS.IndexerState.NEW.key,
                     description: 'State of last execution (SUCESS, ERROR, NEW)'
                 },
+                startTime: { type: 'date', description: 'Start of the most recently claimed indexing run.' },
+                endTime: { type: 'date', description: 'Completion time of the latest finished indexing run.' },
+                lastSuccessTime: { type: 'date', description: 'Start of the latest successful run, used for the next incremental query.' },
                 lastErrorLog: {
                     type: 'array',
                     required: false,

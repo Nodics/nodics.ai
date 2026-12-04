@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/mongodb/vMongodb/src/schemas/schemas
- * @description Defines nDatabase schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nDatabase
+ * @description Reserves the extension point for vMongodb schema definitions. This file contributes no entries.
+ * @layer schema
+ * @owner vMongodb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

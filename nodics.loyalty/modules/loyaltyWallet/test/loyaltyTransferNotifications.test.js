@@ -12,7 +12,14 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyTransferNotifications @description Real Wallet/Profile/Communication owner contract with isolated persistence and credential-transport ports; no live runtime or providers. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyTransferNotifications
+ * @description Real Wallet/Profile/Communication owner contract with isolated persistence and
+ *   credential-transport ports; no live runtime or providers.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict"), path = require("node:path");
 const wallet = require("../src/service/defaultLoyaltyTransferNotificationService");
 const participant = require("../src/service/defaultLoyaltyParticipantService");
@@ -51,7 +58,7 @@ function fixture(t, enterpriseSender = false) {
   const contributions = copy(require("../config/properties").communication);
   Object.assign(config.communication, { trustedSourceModules: ["loyaltyWallet"],
     dispatchEligibilityOwners: contributions.dispatchEligibilityOwners });
-  Object.assign(config.communication.templateResources.modules, contributions.templateResources.modules);
+  assert.equal(config.communication.templateResources.modules.loyaltyWallet, undefined);
   config.communication.templateResources.selections = { LOYALTY_TRANSFER_SENT_IN_APP: true, LOYALTY_TRANSFER_RECEIVED_IN_APP: true };
   const sourceOwner = { ownerType: enterpriseSender ? "ENTERPRISE" : "CUSTOMER", ownerCode: enterpriseSender ? "E1" : "C1" };
   const recipient = { ownerType: "ENTERPRISE", ownerCode: "E2" };
@@ -124,7 +131,7 @@ function fixture(t, enterpriseSender = false) {
         if (["Customer", "Enterprise", "Employee", "UserGroup"].includes(name)) assert.equal(request.authData.isSystem, true);
         else assert.deepEqual(request.authData.userGroups, ["serviceAccountUserGroup"], "private owner storage boundary, not public customer CRUD");
         const result = db[name].filter(row => Object.entries(request.query).every(([key, value]) => row[key] === value));
-        const response = { code: "SUC_READ", count: result.length, result: copy(result) };
+        const response = { code: "SUC_FIND_00000", count: result.length, result: copy(result) };
         state.reads.push({ name, query: copy(request.query) });
         await state.onRead?.(name, response, request);
         return response;
@@ -134,28 +141,46 @@ function fixture(t, enterpriseSender = false) {
         assert.deepEqual(Object.keys(request.model).sort(), ["code", "notificationPlan", "revision"]);
         const found = db[name].find(item => item.code === request.query.code && item.revision === request.query.revision);
         await state.onWrite?.(request);
-        if (!found || found.revision !== request.query.revision) return { code: "SUC_WRITE", result: { matchedCount: 0 } };
+        if (!found || found.revision !== request.query.revision) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
         Object.assign(found, copy(request.model)); state.writes.push(name);
-        return { code: "SUC_WRITE", result: { matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
       },
       save: () => assert.fail("notification does not create a Wallet outbox or Profile record"),
+    };
+  }
+  // Communication reads the tenant's published template before selecting a module resource.
+  for (const name of ["CommsTemplate", "CommsTemplateVersion"]) {
+    db[name] = [];
+    SERVICE["Default" + name + "Service"] = {
+      get: async ({ tenant, authData, query, searchOptions, options }) => {
+        assert.equal(tenant, "tenant");
+        assert.equal(query.tenant, tenant);
+        assert.equal(authData.tenant, tenant);
+        assert.equal(authData.principalId, "communicationRuntime");
+        assert.equal(authData.principalType, "service");
+        assert.deepEqual(searchOptions, { pageSize: 2, pageNumber: 1 });
+        assert.deepEqual(options, { recursive: false, skipItemCache: true });
+        state.reads.push({ name, query: copy(query) });
+        return { code: "SUC_FIND_00000", result: copy(db[name].filter(row =>
+          Object.entries(query).every(([key, value]) => row[key] === value)).slice(0, searchOptions.pageSize)) };
+      },
     };
   }
   for (const name of ["CommsIntent", "CommsDeliveryAttempt", "CommsInboxMessage", "CommsSuppression"]) {
     db[name] = [];
     SERVICE["Default" + name + "Service"] = {
-      get: async ({ tenant, query }) => ({ code: "SUC_READ", result: copy(db[name].filter(row => row.tenant === tenant &&
+      get: async ({ tenant, query }) => ({ code: "SUC_FIND_00000", result: copy(db[name].filter(row => row.tenant === tenant &&
         Object.entries(query).every(([key, value]) => value && Array.isArray(value.$in) ? value.$in.includes(row[key]) : row[key] === value))) }),
       save: async ({ tenant, model }) => {
         if (db[name].some(row => row.tenant === tenant && row.code === model.code)) throw Error("duplicate");
         const saved = { ...copy(model), tenant, revision: 1 }; db[name].push(saved);
-        return { code: "SUC_WRITE", result: copy(saved) };
+        return { code: "SUC_SAVE_00000", result: copy(saved) };
       },
       update: async ({ tenant, query, model }) => {
         const found = db[name].find(row => row.tenant === tenant && row.code === query.code && row.revision === query.revision);
         if (!found) throw Error("stale revision");
         Object.assign(found, copy(model), { revision: found.revision + 1 });
-        return { code: "SUC_WRITE", result: { matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
       },
     };
   }
@@ -232,6 +257,35 @@ test("Wallet response-size policy inherits its owner default and honors later ov
     assert.equal(call.maxAttempts, 1);
     assert.equal(call.followRedirects, false);
   }
+});
+test("Wallet resolves its logical clients, preserves explicit aliases and refuses invalid overrides", async t => {
+  const f = fixture(t), policy = f.config.loyalty.transferNotifications;
+  assert.equal(wallet.policy("tenant").profileConnectionName, "profile");
+  assert.equal(wallet.policy("tenant").communicationConnectionName, "commsApi");
+  Object.assign(policy, { profileConnectionName: "reviewedProfile", communicationConnectionName: "reviewedComms" });
+  assert.equal((await f.run()).status, "RECORDED");
+  for (const call of f.state.calls.filter(call => call.apiName === "/internal/transfers/notification-recipients" ||
+      call.apiName === "/internal/communications"))
+    assert.equal(call.connectionName, call.moduleName === "profile" ? "reviewedProfile" : "reviewedComms");
+  for (const key of ["profileConnectionName", "communicationConnectionName"]) {
+    policy[key] = null;
+    assert.throws(() => wallet.policy("tenant"));
+    delete policy[key];
+  }
+});
+test("a stricter tenant-scoped notification permission supplements the fixed private Wallet permission", async t => {
+  const f = fixture(t), get = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === "loyalty" && tenant !== "tenant" ? undefined : get(key);
+  f.config.loyalty.transferNotifications.sourcePermission = "private.review";
+  const source = permissions => {
+    const request = f.runtimeRequest({ operationCode: f.row.code, side: "SENDER", channel: "IN_APP" });
+    request.authData.permissions = permissions;
+    return f.protect(request, () => wallet.source(request));
+  };
+  await assert.rejects(source(["private.review"]));
+  await assert.rejects(source(["loyalty.transfer.notification.source"]));
+  assert.equal(f.state.reads.length, 0);
+  assert.equal((await source(["private.review", "loyalty.transfer.notification.source"])).committed, true);
 });
 test("invalid Wallet response limits refuse before private transport", async t => {
   const f = fixture(t);
@@ -397,6 +451,17 @@ test("missing template selection records no fake successful delivery and never u
   assert.deepEqual(f.config.communication.providers, {});
 });
 
+test("a governed template without an active tenant version refuses only that transfer side", async t => {
+  const f = fixture(t), code = "LOYALTY_TRANSFER_RECEIVED_IN_APP";
+  f.db.CommsTemplate.push({ tenant: "tenant", code, status: "ACTIVE", currentVersion: 2 });
+  f.db.CommsTemplateVersion.push({ tenant: "other", templateCode: code, version: 2, locale: "en", channel: "IN_APP", status: "ACTIVE" });
+  const result = await f.run();
+  assert.equal(result.status, "UNCONFIRMED");
+  assert.deepEqual(f.db.CommsInboxMessage.map(row => row.recipientId), ["C1"]);
+  assert.equal(f.db.CommsIntent.length, 1);
+  assert.ok(f.state.reads.some(read => read.name === "CommsTemplateVersion" && read.query.templateCode === code));
+});
+
 test("concurrent notify calls converge on exactly two durable intents and inbox messages", async t => {
   const f = fixture(t);
   await Promise.all([f.run(), f.run()]);
@@ -423,7 +488,7 @@ test("unknown dispatch proof retains ACCEPTED intents; pointer recovery and insp
 
 test("zero-match receipt CAS cannot authorize dispatch of an unpersisted plan", async t => {
   const f = fixture(t);
-  SERVICE.DefaultRewardTransferOperationService.update = async () => ({ code: "SUC_WRITE", result: { matchedCount: 0 } });
+  SERVICE.DefaultRewardTransferOperationService.update = async () => ({ code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } });
   assert.equal((await f.run()).status, "UNCONFIRMED");
   assert.equal(f.row.notificationPlan, undefined); assert.equal(f.db.CommsIntent.length, 0);
 });

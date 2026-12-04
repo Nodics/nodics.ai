@@ -10,4 +10,17 @@
  */
 
 /** @module wasteApi/nodics @description Declares the Waste API lifecycle boundary. @layer module @owner wasteApi @override Later active modules may override lifecycle behavior without changing this boundary. */
-module.exports = { init: function (options) { return Promise.resolve(true); }, postInit: function (options) { return Promise.resolve(true); } };
+module.exports = {
+    /**
+     * Acknowledges initialization of wasteApi without performing startup work.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function (options) { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of wasteApi without performing startup work.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function (options) { return Promise.resolve(true); }
+};

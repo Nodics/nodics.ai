@@ -13,7 +13,7 @@
  * @module config/config/postscripts
  * @description Default nConfig post-start script hooks retained as layered startup extension points. They currently return diagnostic completion labels and do not mutate runtime state.
  * @layer config
- * @owner nConfig
+ * @owner config
  * @override Project, environment, server, or node modules may add or override post-script functions through the active module hierarchy without changing nConfig.
  */
 module.exports = {

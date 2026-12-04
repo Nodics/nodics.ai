@@ -7,6 +7,11 @@
 - Machine providers return non-publishing suggestions only; human review remains mandatory.
 - Axis consumes secured operations and published bundles without storing a parallel catalogue.
 
-The root owns only group identity, child composition, configuration, and guidance. `localizationCore` will own persisted localization authority; `localizationApi` will project authorized audiences. Both are foundation-only in Phase 1.
+The group owns identity, child composition, configuration and guidance. `localizationCore` owns governed translation records and release assembly. `localizationApi` exposes secured management operations and the public Online bundle.
 
-Domain-localized records remain in their domain. Runtime UI messages may later be contributed by stable keys and published through localization, but arbitrary module JSON folders are not a supported contract.
+Domain-localized records remain in their domain. Active modules can contribute stable UI message keys and publish translations through Localization, but arbitrary module JSON folders are not a supported contract.
+
+The Localization group declares its functional identity and required children in
+its package metadata. The active Core and API modules supply their defaults.
+Keys, values and published releases use the Localization records and management
+operations.

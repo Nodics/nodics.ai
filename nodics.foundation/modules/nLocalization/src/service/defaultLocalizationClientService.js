@@ -18,6 +18,8 @@
  * @override Projects select a provider through layered configuration or override
  * one client method through the standard same-name service merge path.
  */
+const localizationSettings = require('../utils/localizationSettings');
+
 module.exports = {
     /** Initializes the provider-neutral client. */
     init: function () { return Promise.resolve(true); },
@@ -30,9 +32,9 @@ module.exports = {
      * @returns {Promise<Object>} LocalizationContext.
      */
     resolveContext: async function (request) {
-        let provider = this.provider();
+        let provider = this.provider(request?.tenant);
         if (provider && typeof provider.resolveContext === 'function') return provider.resolveContext(request);
-        if (this.settings().allowLocalContextFallback === true && request && request.policy) {
+        if (this.settings(request?.tenant).allowLocalContextFallback === true && request && request.policy) {
             return this.contextService().create(request, request.policy);
         }
         throw this.error('ERR_L10N_00002', 'No Localization authority or trusted local policy is available');
@@ -44,7 +46,7 @@ module.exports = {
      * @returns {Promise<Object>} Published bundle projection.
      */
     getRuntimeBundle: async function (request) {
-        let provider = this.provider();
+        let provider = this.provider(request?.tenant);
         if (!provider || typeof provider.getRuntimeBundle !== 'function') {
             throw this.error('ERR_L10N_00002', 'Localization bundle authority is unavailable');
         }
@@ -52,8 +54,8 @@ module.exports = {
     },
 
     /** Returns the configured replaceable provider service, if active. */
-    provider: function () {
-        let name = this.settings().providerService;
+    provider: function (tenant) {
+        let name = this.settings(tenant).providerService;
         return typeof SERVICE !== 'undefined' && name ? SERVICE[name] : undefined;
     },
 
@@ -66,10 +68,8 @@ module.exports = {
     },
 
     /** Returns layered provider selection and fallback configuration. */
-    settings: function () {
-        return typeof CONFIG !== 'undefined' && CONFIG.get ?
-            ((CONFIG.get('localization') || {}).client || {}) :
-            { providerService: 'DefaultLocalizationAuthorityProviderService', allowLocalContextFallback: true };
+    settings: function (tenant) {
+        return localizationSettings.section('client', tenant) || {};
     },
 
     /** Creates a stable unavailable-authority error. */

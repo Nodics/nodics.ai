@@ -16,7 +16,13 @@ const schemas = require('../src/schemas/schemas');
 const builder = require('../src/service/defaultDiscoveryDocumentBuilderService');
 const projectionService = require('../src/service/defaultDiscoveryProjectionOwnerService');
 
-/** @module discoveryProjection/test/discoveryProjectionContract @description Verifies generic Discovery document projection. @layer test @owner discoveryProjection */
+/**
+ * @module discoveryProjection/test/discoveryProjectionContract
+ * @description Verifies generic Discovery document projection.
+ * @layer test
+ * @owner discoveryProjection
+ * @override Extend the discoveryProjection test fixtures and expectations when this owner contract changes.
+ */
 
 assert(schemas.discoveryProjection.discoveryDocumentProjection);
 let doc = builder.build({ tenant: 'default', ownerType: 'PRODUCT', ownerCode: 'p1', indexConfigurationCode: 'productDiscovery', payload: { name: 'Product' } });

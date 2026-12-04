@@ -11,8 +11,9 @@
 
 const _ = require('lodash');
 const ObjectId = require('mongodb').ObjectId;
+const { types } = require('node:util');
+const objectIdScalarKeys = Reflect.ownKeys(new ObjectId('000000000000000000000000'));
 
-const util = require('util');
 
 /**
  * @module mongodb/service/model/DefaultMongodbDatabaseModelHandlerService
@@ -20,7 +21,7 @@ const util = require('util');
  * contract. It converts effective schemas into MongoDB jsonSchema validators,
  * collection options, indexes, collection wrappers, and ObjectId values.
  * @layer service
- * @owner nDatabase
+ * @owner mongodb
  * @override Project modules may override this adapter to customize MongoDB
  * model generation, index reconciliation, validator updates, or id conversion
  * while preserving generic model handler inputs and outputs.
@@ -68,6 +69,32 @@ module.exports = {
     postInit: function (options) {
         return new Promise((resolve, reject) => {
             resolve(true);
+        });
+    },
+
+    /** Compiles independent named compound indexes without changing existing key groups or write identities. */
+    namedCompoundIndexes: function (schema) {
+        const groups = schema.indexes?.compounds;
+        if (groups === undefined) return [];
+        if (!_.isPlainObject(groups)) throw new Error('Compound indexes require a keyed declaration');
+        return Object.entries(groups).map(([name, group]) => {
+            const fields = group?.fields;
+            const options = group?.options || {};
+            if (!/^[A-Za-z][A-Za-z0-9_]{0,126}$/.test(name) || !_.isPlainObject(group) ||
+                Object.keys(group).some(key => !['fields', 'options'].includes(key)) || !_.isPlainObject(fields) ||
+                Object.keys(fields).length < 2 || Object.entries(fields).some(([key, order]) =>
+                    !Object.hasOwn(schema.definition, key) || ![1, -1].includes(order)) ||
+                (group.options !== undefined && !_.isPlainObject(group.options)) ||
+                Object.keys(options).some(key => !['unique', 'partialFilterExpression'].includes(key)) ||
+                (options.unique !== undefined && typeof options.unique !== 'boolean')) {
+                throw new Error('Invalid compound index declaration: ' + name);
+            }
+            const filter = options.partialFilterExpression;
+            if (filter !== undefined && (!_.isPlainObject(filter) || !Object.keys(filter).length ||
+                Object.keys(filter).some(key => !Object.hasOwn(schema.definition, key)))) {
+                throw new Error('Compound index filter must reference declared schema fields: ' + name);
+            }
+            return { fields: { ...fields }, options: { ..._.cloneDeep(options), name } };
         });
     },
 
@@ -174,9 +201,6 @@ module.exports = {
                                 if (commonIndexData.enabled && !allIndexes.includes(commonIndexData.name)) {
                                     commonIndexes.fields[commonIndexData.name] = 1;
                                     _.merge(commonIndexes.options, commonIndexData.options);
-                                    if (!primaryKeys.includes(commonIndexData.name)) {
-                                        primaryKeys.push(commonIndexData.name);
-                                    }
                                 }
                             });
                         }
@@ -186,9 +210,6 @@ module.exports = {
                                 if (compositeIndexData.enabled && !allIndexes.includes(compositeIndexData.name)) {
                                     conpositeIndexes.fields[compositeIndexData.name] = 1;
                                     _.merge(conpositeIndexes.options, compositeIndexData.options);
-                                    if (!primaryKeys.includes(compositeIndexData.name)) {
-                                        primaryKeys.push(compositeIndexData.name);
-                                    }
                                 }
                             });
                         }
@@ -203,9 +224,6 @@ module.exports = {
                                     tmpIndex.fields[individualIndexData.name] = 1;
                                     _.merge(tmpIndex.options, individualIndexData.options);
                                     individualIndexes.push(tmpIndex);
-                                    if (!primaryKeys.includes(individualIndexData.name)) {
-                                        primaryKeys.push(individualIndexData.name);
-                                    }
                                 }
                             });
                         }
@@ -223,10 +241,8 @@ module.exports = {
                         if (!UTILS.isBlank(conpositeIndexes.fields)) {
                             indexedFields.push(conpositeIndexes);
                         }
-                        if (individualIndexes && individualIndexes.length > 0) {
-                            indexedFields = indexedFields.concat(individualIndexes);
-                        }
                     }
+                    indexedFields = indexedFields.concat(individualIndexes, this.namedCompoundIndexes(schema));
                     if (!schema.schemaOptions) {
                         schema.schemaOptions = {};
                     }
@@ -381,11 +397,14 @@ module.exports = {
      */
     createIndexes: function (model, cleanOrphan) {
         let _self = this;
-        cleanOrphan = cleanOrphan === undefined ? CONFIG.get('database').default.options.cleanOrphan : cleanOrphan;
         return new Promise((resolve, reject) => {
             try {
                 if (model) {
-                    let databaseOptions = model.dataBase.getOptions();
+                    const databaseOptions = model.dataBase.getOptions();
+                    const removeUnknown = cleanOrphan === undefined ? databaseOptions.cleanOrphan : cleanOrphan;
+                    if (typeof removeUnknown !== 'boolean') {
+                        return reject(new CLASSES.NodicsError('ERR_DBS_00003', 'Index cleanup requires a boolean selection'));
+                    }
                     let schemaOptions = model.rawSchema.schemaOptions[model.tenant];
                     if (!UTILS.isBlank(schemaOptions.indexedFields)) {
                         model.indexes(function (err, indexes) {
@@ -410,12 +429,12 @@ module.exports = {
                                     }
                                 });
                             }
-                            let finalIndexes = _self.finalizeIndexes(schemaOptions.indexedFields, indexes, cleanOrphan);
-                            _self.executeIndexPlan(model, finalIndexes).then(success => {
-                                resolve(success);
-                            }).catch(error => {
+                            try {
+                                const plan = _self.finalizeIndexes(schemaOptions.indexedFields, indexes, removeUnknown);
+                                _self.executeIndexPlan(model, plan).then(resolve, reject);
+                            } catch (error) {
                                 reject(error);
-                            });
+                            }
                         });
                     } else {
                         let response = {};
@@ -465,8 +484,18 @@ module.exports = {
         if (indexedFields.length > 0) {
             finalIndexes.create = [];
             finalIndexes.drop = [];
-            for (let counter = 0; counter < indexedFields.length; counter++) {
-                let indexData = indexedFields[counter];
+            // Resolve reserved names before legacy key-based replacement can consume their entries.
+            const named = indexedFields.filter(index => index.options?.name);
+            for (const index of named) {
+                if (_self.isIndexLive(index, indexes)) continue;
+                if (indexes.some(installed => installed.name === index.options.name ||
+                    (_.isEqual(Object.entries(installed.key), Object.entries(index.fields)) &&
+                        _self.isIndexOptionMatch(index.options, installed)))) {
+                    throw new CLASSES.NodicsError('ERR_DBS_00006', 'Installed index conflicts with its named owner declaration: ' + index.options.name);
+                }
+                finalIndexes.create.push(index);
+            }
+            for (const indexData of indexedFields.filter(index => !index.options?.name)) {
                 if (!_self.isIndexLive(indexData, indexes)) {
                     let staleIndexName = _self.removeStaleIndex(indexData, indexes);
                     if (staleIndexName && !finalIndexes.drop.includes(staleIndexName)) {
@@ -477,7 +506,7 @@ module.exports = {
             }
         }
 
-        if (cleanOrphan && indexes && indexes.length > 0) {
+        if (cleanOrphan === true && indexes && indexes.length > 0) {
             finalIndexes.drop = finalIndexes.drop || [];
             for (let counter = 0; counter < indexes.length; counter++) {
                 if (!finalIndexes.drop.includes(indexes[counter].name)) {
@@ -501,30 +530,19 @@ module.exports = {
      * @param {Object} finalIndexes Planned `drop` and `create` index work.
      * @returns {Promise<Object|Array>} Resolved index mutation evidence.
      */
-    executeIndexPlan: function (model, finalIndexes) {
-        let _self = this;
-        let dropPromises = [];
-        let createPromises = [];
-        finalIndexes = finalIndexes || {};
-        if (finalIndexes.drop && finalIndexes.drop.length > 0) {
-            finalIndexes.drop.forEach(name => {
-                dropPromises.push(_self.dropIndex(model, name));
-            });
-        }
-        if (dropPromises.length === 0 && (!finalIndexes.create || finalIndexes.create.length === 0)) {
-            return Promise.resolve({});
-        }
-        return SERVICE.DefaultNodicsPromiseService.all(dropPromises).then(dropResult => {
-            (finalIndexes.create || []).forEach(indexData => {
-                createPromises.push(_self.createIndex(model, indexData));
-            });
-            return SERVICE.DefaultNodicsPromiseService.all(createPromises).then(createResult => {
-                return {
-                    drop: dropResult,
-                    create: createResult
-                };
-            });
-        });
+    executeIndexPlan: async function (model, finalIndexes = {}) {
+        const { drop = [], create = [] } = finalIndexes || {};
+        if (!drop.length && !create.length) return {};
+        const collector = SERVICE.DefaultNodicsPromiseService;
+        const dropped = await collector.all(drop.map(async name => this.dropIndex(model, name)));
+        if (dropped.errors?.length) throw dropped.errors[0];
+
+        const named = create.filter(index => index.options?.name);
+        const tasks = create.filter(index => !index.options?.name).map(async index => this.createIndex(model, index));
+        if (named.length) tasks.push(this.createNamedIndexes(model, named));
+        const created = await collector.all(tasks);
+        if (created.errors?.length) throw created.errors[0];
+        return { drop: dropped, create: created };
     },
 
     /**
@@ -541,7 +559,9 @@ module.exports = {
         let options = indexData && indexData.fields ? indexData.options || {} : {};
         if (liveIndex && liveIndex.length > 0) {
             for (let counter = 0; counter < liveIndex.length; counter++) {
-                if (_.isEqual(liveIndex[counter].key, key) && this.isIndexOptionMatch(options, liveIndex[counter])) {
+                const installed = liveIndex[counter];
+                if ((!options.name || installed.name === options.name) &&
+                    _.isEqual(Object.entries(installed.key), Object.entries(key)) && this.isIndexOptionMatch(options, installed)) {
                     available = true;
                     liveIndex.splice(counter, 1);
                     break;
@@ -568,7 +588,7 @@ module.exports = {
         let key = indexData && indexData.fields ? indexData.fields : indexData;
         if (liveIndex && liveIndex.length > 0) {
             for (let counter = 0; counter < liveIndex.length; counter++) {
-                if (_.isEqual(liveIndex[counter].key, key)) {
+                if (_.isEqual(Object.entries(liveIndex[counter].key), Object.entries(key))) {
                     let staleIndexName = liveIndex[counter].name;
                     liveIndex.splice(counter, 1);
                     return staleIndexName;
@@ -601,6 +621,17 @@ module.exports = {
             }
         }
         return true;
+    },
+
+    /** Builds all new named constraints together and checks their physical definitions before registration. */
+    createNamedIndexes: async function (model, declarations) {
+        const specs = declarations.map(index => ({ key: index.fields, ...index.options }));
+        await model.createIndexes(specs);
+        const installed = await model.indexes();
+        if (!Array.isArray(installed) || declarations.some(index => !this.isIndexLive(index, installed))) {
+            throw new CLASSES.NodicsError('ERR_DBS_00006', 'Installed compound index definitions could not be confirmed');
+        }
+        return declarations.map(index => index.options.name);
     },
 
     /**
@@ -680,11 +711,24 @@ module.exports = {
     },
 
     /**
-     * Converts a raw id into a MongoDB ObjectId.
+     * Validates an exact provider scalar before domain-owned public projection.
      *
-     * @param {string|Object} id Raw id value.
-     * @returns {ObjectId} MongoDB ObjectId instance.
+     * @param {*} value Candidate public scalar.
+     * @returns {boolean} Whether the exact ObjectId has bounded data-only state.
      */
+    isSafePublicScalar: function (value) {
+        if (!value || typeof value !== 'object' || types.isProxy(value) || Object.getPrototypeOf(value) !== ObjectId.prototype) return false;
+        const descriptors = Object.getOwnPropertyDescriptors(value);
+        if (Reflect.ownKeys(descriptors).some(key => !objectIdScalarKeys.includes(key) || !Object.hasOwn(descriptors[key], 'value'))) return false;
+        return objectIdScalarKeys.every(key => {
+            const scalar = descriptors[key]?.value;
+            return !types.isProxy(scalar) && scalar instanceof Uint8Array && scalar.length === 12 &&
+                [Buffer.prototype, Uint8Array.prototype].includes(Object.getPrototypeOf(scalar)) &&
+                Reflect.ownKeys(scalar).every(name => typeof name === 'string' && /^(0|[1-9][0-9]*)$/.test(name) && Number(name) < 12);
+        });
+    },
+
+    /** Converts an identifier through the selected MongoDB driver. */
     toObjectId: function (id) {
         return ObjectId(id);
     }

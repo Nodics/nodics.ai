@@ -9,53 +9,109 @@
 
  */
 
-const redis = require("redis");
+const providerDefaults = require("../../../config/properties").cache.default.engines.redis.options;
 
 /**
  * @module nodics.foundation/modules/nCache/redisCache/src/service/engine/defaultRedisCacheEngineService
  * @description Implements nCache default redis cache engine service business behavior and extension logic.
  * @layer service
- * @owner nCache
+ * @owner redisCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
+    /** Resolves primary TLS settings independently of the Sentinel discovery connection. */
+    primaryTlsOptions: function (source) {
+        const socket = source.socket || {};
+        if (!source.tls && !socket.tls) return undefined;
+        // Endpoint discovery owns addresses. Only connection security belongs in a TLS options object.
+        const { host, port, path, tls, ...socketOptions } = socket;
+        const options = Object.assign({}, socketOptions);
+        for (const selection of [source.tls, tls]) {
+            if (selection === undefined || selection === false || selection === true) continue;
+            if (!selection || typeof selection !== 'object' || Array.isArray(selection) ||
+                ['host', 'port', 'path'].some(key => Object.hasOwn(selection, key))) {
+                throw new Error('Invalid Redis primary TLS options');
+            }
+            Object.assign(options, selection);
+        }
+        return options;
+    },
+
+    /** Reads a bounded retry count or a millisecond budget without replacing an explicit zero retry count. */
+    sentinelInteger: function (value, minimum, maximum, field) {
+        const number = typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))
+            ? Number(value) : NaN;
+        if (!Number.isSafeInteger(number) || number < minimum || number > maximum) {
+            throw new Error('Invalid Redis Sentinel ' + field);
+        }
+        return number;
+    },
+
     /** Validates and converts layered Sentinel settings into ioredis connection options. */
     buildSentinelOptions: function (source) {
-        let sentinel = source.sentinel || {};
-        if (sentinel.enabled !== true) return null;
-        if (!sentinel.name || !Array.isArray(sentinel.endpoints) || sentinel.endpoints.length === 0) {
+        if (source.sentinel?.enabled !== true) return null;
+        const sentinel = { ...providerDefaults.sentinel, ...source.sentinel };
+        if (typeof sentinel.name !== 'string' || !sentinel.name.trim() || !Array.isArray(sentinel.endpoints) || !sentinel.endpoints.length) {
             throw new Error('Redis Sentinel requires a master name and at least one endpoint');
         }
-        let sentinels = sentinel.endpoints.map(endpoint => {
-            if (!endpoint || !endpoint.host || !Number.isInteger(Number(endpoint.port)) || Number(endpoint.port) < 1) {
+        const sentinels = sentinel.endpoints.map(endpoint => {
+            if (typeof endpoint?.host !== 'string' || !endpoint.host.trim()) {
                 throw new Error('Every Redis Sentinel endpoint requires a valid host and port');
             }
-            return { host: endpoint.host, port: Number(endpoint.port) };
+            return { host: endpoint.host, port: this.sentinelInteger(endpoint.port, 1, 65535, 'endpoint: expected valid host and port') };
         });
-        let options = {
-            sentinels: sentinels,
+        for (const field of ['connectTimeout', 'commandTimeout', 'retryDelayMs', 'maximumRetryDelayMs']) {
+            sentinel[field] = this.sentinelInteger(sentinel[field], 1, 2147483647, field);
+        }
+        if (typeof sentinel.enableReadyCheck !== 'boolean') throw new Error('Invalid Redis Sentinel enableReadyCheck');
+        const options = {
+            sentinels,
             name: sentinel.name,
-            db: Number(source.database !== undefined ? source.database : source.db || 0),
+            db: Number(source.database ?? source.db ?? 0),
             username: source.username,
             password: source.password,
             sentinelUsername: sentinel.username,
             sentinelPassword: sentinel.password,
-            connectTimeout: Number(sentinel.connectTimeout || 10000),
-            commandTimeout: Number(sentinel.commandTimeout || 10000),
-            enableReadyCheck: sentinel.enableReadyCheck !== false,
-            maxRetriesPerRequest: Number(sentinel.maxRetriesPerRequest || 3),
+            connectTimeout: sentinel.connectTimeout,
+            commandTimeout: sentinel.commandTimeout,
+            enableReadyCheck: sentinel.enableReadyCheck,
+            maxRetriesPerRequest: this.sentinelInteger(sentinel.maxRetriesPerRequest, 0, Number.MAX_SAFE_INTEGER, 'maxRetriesPerRequest'),
             sentinelRetryStrategy: this.calculateSentinelRetryDelay.bind(this, sentinel),
             retryStrategy: this.calculateSentinelRetryDelay.bind(this, sentinel)
         };
         if (source.name) options.connectionName = source.name;
-        if (source.tls || source.socket && source.socket.tls) options.tls = source.socket && source.socket.tls === true ? {} : source.socket && source.socket.tls || {};
+        const primaryTls = this.primaryTlsOptions(source);
+        if (primaryTls) {
+            options.tls = primaryTls;
+            options.enableTLSForSentinelMode = true;
+        }
         if (sentinel.tls) options.sentinelTLS = sentinel.tls === true ? {} : sentinel.tls;
         return options;
     },
-    /** Calculates one bounded retry delay from layered Sentinel settings. */
+
+    /** Calculates one bounded retry delay from the provider's effective Sentinel policy. */
     calculateSentinelRetryDelay: function (sentinel, times) {
-        return Math.min(times * Number(sentinel.retryDelayMs || 250), Number(sentinel.maximumRetryDelayMs || 5000));
+        return Math.min(times * sentinel.retryDelayMs, sentinel.maximumRetryDelayMs);
     },
+
+    /** Preserves socket-level deployment overrides and primary TLS material for the standalone client. */
+    buildDirectOptions: function (source) {
+        const options = { database: Number(source.database ?? source.db ?? 0) };
+        if (source.url) options.url = source.url;
+        if (source.host !== undefined || source.port !== undefined || source.socket || source.tls) {
+            const socket = { ...source.socket };
+            if (socket.host === undefined && source.host !== undefined) socket.host = source.host;
+            if (socket.port === undefined && source.port !== undefined) socket.port = Number(source.port);
+            const tlsOptions = this.primaryTlsOptions(source);
+            if (tlsOptions) Object.assign(socket, tlsOptions, { tls: true });
+            options.socket = socket;
+        }
+        for (const property of ['username', 'password', 'name']) {
+            if (source[property] !== undefined) options[property] = source[property];
+        }
+        return options;
+    },
+
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
      * defined it that with Promise way
@@ -104,24 +160,9 @@ module.exports = {
                 reject(new CLASSES.CacheError(error, 'While validating Redis Sentinel configuration'));
                 return;
             }
-            let clientOptions = {};
-            if (source.url) clientOptions.url = source.url;
-            if (source.host || source.port || source.tls) {
-                clientOptions.socket = Object.assign({}, source.socket || {}, {
-                    host: source.host || source.socket && source.socket.host || '127.0.0.1',
-                    port: Number(source.port || source.socket && source.socket.port || 6379)
-                });
-                if (source.tls) clientOptions.socket.tls = true;
-            } else if (source.socket) {
-                clientOptions.socket = source.socket;
-            }
-            clientOptions.database = Number(source.database !== undefined ? source.database : source.db || 0);
-            ['username', 'password', 'name'].forEach(property => {
-                if (source[property] !== undefined) clientOptions[property] = source[property];
-            });
             let client = sentinelOptions
                 ? SERVICE.DefaultSentinelRedisClientAdapterService.createSentinelClient(sentinelOptions)
-                : redis.createClient(clientOptions);
+                : require('redis').createClient(_self.buildDirectOptions(source));
             let settled = false;
             const rejectStartup = async (error, message) => {
                 if (settled) return;
@@ -215,7 +256,19 @@ module.exports = {
     registerEvents: async function (options) {
         const moduleObject = NODICS.getModule(options.moduleName);
         const database = Number(options.cacheOptions.database !== undefined ? options.cacheOptions.database : options.cacheOptions.db || 0);
-        await options.publishClient.configSet('notify-keyspace-events', 'Ex');
+        if (typeof options.storagePrefix !== 'string' || !options.storagePrefix)
+            throw new CLASSES.CacheError('ERR_CACHE_00009', 'Redis events require the selected channel namespace');
+        const setting = 'notify-keyspace-events';
+        const current = (await options.publishClient.configGet(setting))[setting];
+        if (typeof current !== 'string') throw new CLASSES.CacheError('ERR_CACHE_00009', 'Redis notification settings are unavailable');
+        const required = ['E'];
+        if (!current.includes('A')) {
+            if (options.options.events.expired) required.push('x');
+            if (options.options.events.del) required.push('g');
+            if (options.options.events.evicted) required.push('e');
+        }
+        const missing = required.filter(flag => !current.includes(flag));
+        if (missing.length) await options.publishClient.configSet(setting, current + missing.join(''));
         const subscriber = options.publishClient.duplicate();
         subscriber.on('error', error => this.LOG.error('Redis cache event subscriber failed for module: ' + options.moduleName, error));
         try {
@@ -225,6 +278,7 @@ module.exports = {
                 const serviceName = trigger.substring(0, trigger.indexOf('.'));
                 const functionName = trigger.substring(trigger.indexOf('.') + 1);
                 return subscriber.subscribe('__keyevent@' + database + '__:' + event, key => {
+                    if (typeof key !== 'string' || !key.startsWith(options.storagePrefix)) return;
                     if (key.startsWith('authToken_')) key = key.substring(10);
                     SERVICE[serviceName][functionName](key, null, {
                         moduleName: options.moduleName,

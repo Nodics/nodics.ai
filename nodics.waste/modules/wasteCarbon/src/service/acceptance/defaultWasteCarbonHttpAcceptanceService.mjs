@@ -9,7 +9,14 @@
 
  */
 
-/** @module wasteCarbon/acceptance @description Explicit installed Local mock HTTP acceptance; no provisioning or authentication. @owner wasteCarbon @layer tooling */
+/**
+ * @module wasteCarbon/acceptance
+ * @description Explicit installed Local mock HTTP acceptance; no provisioning or authentication.
+ * @layer service
+ * @owner wasteCarbon
+ * @override Extend the runner through its existing acceptance inputs and preserve the wasteCarbon receiver
+ *   checks.
+ */
 import { open } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';

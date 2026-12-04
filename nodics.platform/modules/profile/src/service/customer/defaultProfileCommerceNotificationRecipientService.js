@@ -11,6 +11,8 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 /** @module profile/service/customer/DefaultProfileCommerceNotificationRecipientService @description Resolves a canonical verified contact only after Commerce independently proves the exact committed event; no service-supplied buyer lookup authority. @layer service @owner profile @override Later layers may narrow scopes or select qualified owner transport/contact policies without bypassing committed source, consent or canonical ownership. */
+const { confirmedModuleResponsePayload } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const { isDeepStrictEqual } = require("node:util");
 module.exports = {
   /** Refuses without exposing financial, account, contact or provider data. @returns {never} Stable authentication refusal. */
   fail: function () {
@@ -18,22 +20,9 @@ module.exports = {
   },
   /** Unwraps existing bounded transport envelopes, refusing errors and malformed private owner results. @param {Object} value Owner response. @returns {Object} Unwrapped object or refusal. */
   unwrap: function (value) {
-    for (let depth = 0; depth < 6; depth++) {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        Array.isArray(value) ||
-        value.success === false ||
-        value.error ||
-        /^ERR_/.test(value.code || "") ||
-        (value.errors && (!Array.isArray(value.errors) || value.errors.length))
-      )
-        this.fail();
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else return value;
-    }
-    this.fail();
+    const proof = confirmedModuleResponsePayload(value, 5);
+    if (!proof || Array.isArray(proof)) this.fail();
+    return proof;
   },
   /** Reads current committed event evidence using existing authenticated Commerce module transport. @param {Object} request Scoped runtime context. @param {Object} body Exact reviewed source and channel. @param {Object} policy Qualified Profile policy. @returns {Promise<Object>} Bound financial source only, never contact data. */
   source: function (request, body, policy) {
@@ -93,12 +82,14 @@ module.exports = {
   resolve: async function (request) {
     try {
       SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-      const p = CONFIG.get("profileCommerceNotifications"),
-        auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(
-          request,
-          "profile",
-        ),
-        body = request.body;
+      const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "profile");
+      const tenant = auth.tenant;
+      if (!tenant || tenant !== request.tenant) this.fail();
+      const policy = () => SERVICE.DefaultProfileNotificationRecipientService.sourcePolicy("profileCommerceNotifications", tenant);
+      const p = structuredClone(policy()), body = request.body;
+      const assertPolicy = () => {
+        if (!isDeepStrictEqual(policy(), p)) this.fail();
+      };
       if (
         p?.enabled !== true ||
         p.qualified !== true ||
@@ -140,6 +131,7 @@ module.exports = {
       if (scope.tenant !== request.tenant) this.fail();
       const source = await this.source(scope, bodySnapshot, p);
       this.validateSource(source, scope, bodySnapshot);
+      assertPolicy();
       const contactOwner = SERVICE[p.verifiedContactService];
       if (typeof contactOwner?.resolveCanonicalContact !== "function")
         this.fail();
@@ -164,8 +156,10 @@ module.exports = {
         )
       )
         this.fail();
+      assertPolicy();
       const current = await this.source(scope, bodySnapshot, p);
       this.validateSource(current, scope, bodySnapshot);
+      assertPolicy();
       if (current.ownerId !== source.ownerId) this.fail();
       return {
         contractVersion: 1,

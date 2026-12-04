@@ -9,5 +9,11 @@
 
  */
 
-/** @module tax/config/postscripts @layer config @owner tax */
+/**
+ * @module tax/config/postscripts
+ * @description Reserves the extension point for tax post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner tax
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

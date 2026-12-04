@@ -1,7 +1,7 @@
 {
     "name": "hazelcastCache",
     "index": "1.8.3",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to hazelcastCache",
+    "description": "Implements the Hazelcast distributed cache adapter, including client lifecycle and atomic operations.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "hazelcastCache"

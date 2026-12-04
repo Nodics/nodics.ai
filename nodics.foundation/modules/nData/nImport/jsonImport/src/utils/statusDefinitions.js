@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/jsonImport/src/utils/statusDefinitions.js
- * @description Provides shared jsonImport status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for jsonImport status definitions. This file contributes no entries.
+ * @layer config
  * @owner jsonImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

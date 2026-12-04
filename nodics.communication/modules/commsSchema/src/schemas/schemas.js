@@ -33,6 +33,18 @@ module.exports.commsSchema.commsTemplateVersion.definition.resourceCode = {
 };
 module.exports.commsSchema.commsTemplateVersion.definition.bodyTemplate.required = false;
 
+module.exports.commsSchema.commsSchemaRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    runtimeReceiverApprovalScopes: {
+        intentSources: ['communication', 'trustedSourceModules'],
+        verificationSources: ['communicationVerification', 'stored', 'trustedSourceModules'],
+        telegramOutboundDelivery: null,
+        employeeSmtpDelivery: null,
+    },
+};
+
 Object.assign(module.exports.commsSchema.commsIntent, {backoffice:{enabled:false,concurrency:{managed:true,field:'revision'}}});
 Object.assign(module.exports.commsSchema.commsIntent.definition, {
  revision:{type:'int',default:0,required:true,description:'Managed optimistic revision for delivery claims.'},

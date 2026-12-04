@@ -16,6 +16,7 @@
  * @description Supplies inert project selection and explicit fallback fixtures for provider contract tests; does not contact map providers.
  * @layer test
  * @owner locationMap
+ * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
  */
 module.exports = {
     record0: {

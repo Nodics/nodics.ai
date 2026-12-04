@@ -13,6 +13,7 @@
 'use strict';
 const { isDeepStrictEqual: same } = require('node:util');
 const active = new WeakSet();
+const decisionAdmissions = new WeakMap();
 const { createHash } = require('node:crypto');
 
 /**
@@ -33,7 +34,7 @@ module.exports = {
   readiness: async function (request) {
     const auth = structuredClone(request.authData || {});
     const tenant = request.tenant, authorization = request.authorization;
-    const path = CONFIG.get('loyalty')?.enterpriseTestCredits?.platformAdministratorEvidencePath;
+    const path = CONFIG.get('loyalty', tenant)?.enterpriseTestCredits?.platformAdministratorEvidencePath;
     const headers = () => [request.headers, request.header, request.httpRequest?.headers, request.httpRequest?.header]
       .filter(value => value && typeof value === 'object')
       .flatMap(value => Object.entries(value).filter(([key]) => /^(authorization|x-enterprise-code|x-tenant-code)$/i.test(key)));
@@ -60,7 +61,7 @@ module.exports = {
             key.toLowerCase() === 'x-tenant-code' && value !== tenant || key.toLowerCase() === 'authorization' && value !== authorization) ||
           typeof path !== 'string' || !/^\/[A-Za-z0-9/_-]+$/.test(path) ||
           context.policy.platformAdministratorEvidencePath !== path ||
-          CONFIG.get('loyalty')?.enterpriseTestCredits?.platformAdministratorEvidencePath !== path ||
+          CONFIG.get('loyalty', tenant)?.enterpriseTestCredits?.platformAdministratorEvidencePath !== path ||
           !security.hasPlatformFullAccess(request) ||
           !security.isPermissionGranted('loyalty.wallet.testCredit', security.getGrantedPermissions(request), {})) this.fail();
       SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
@@ -84,16 +85,10 @@ module.exports = {
   /** Resolves canonical accounting, including later-loaded amount and persistence implementations. */
   operations: function () { return SERVICE.DefaultLoyaltyRewardOperationService; },
   /** Validates trusted service context and the original payment/order key, with no wallet inference. */
-  context: function (request, permission = 'loyalty.rewards.reserve') {
+  context: async function (request, permission = 'loyalty.rewards.reserve') {
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'loyaltyApi');
-    const policy = CONFIG.get('loyalty')?.reservationDecisions;
-    const grants = (Array.isArray(policy?.callers) ? policy.callers : []).filter(g =>
-      ['tenant', 'serviceId', 'entCode'].every(k => typeof g[k] === 'string' && g[k] === auth[k]) &&
-      ['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'].every(k =>
-        typeof g[k] === 'string' && g[k].length > 0 && g[k] === auth.runtimeScope?.[k]) &&
-      g.instanceCode === auth.runtimeInstanceId && g.environmentCode === NODICS.getSelectedEnvironmentName());
-    if (auth !== request.authData || auth.isSystem || grants.length !== 1 || !auth.permissions?.includes(permission)) this.fail();
-    const p = request.payload || request;
+    if (auth !== request.authData || auth.isSystem || !auth.permissions?.includes(permission)) this.fail();
+    const payload = request.payload, p = payload || request;
     const r = { ...request, tenant: request.tenant || request.authData?.tenant,
       idempotencyKey: p.idempotencyKey, sourceType: p.sourceType, sourceCode: p.sourceCode,
       targetType: p.targetType, targetCode: p.targetCode };
@@ -102,7 +97,50 @@ module.exports = {
         ![r.tenant, r.idempotencyKey, r.sourceCode, r.targetCode].every(id) ||
         r.sourceType !== 'PAYMENT' || r.targetType !== 'ORDER' || r.sourceCode !== r.targetCode ||
         request.transactionContext !== undefined || request.reservationCode !== undefined || p.reservationCode !== undefined) this.fail();
+    const environment = NODICS.getSelectedEnvironmentName();
+    const authPin = structuredClone(auth), tenant = r.tenant, binding = this.binding(r);
+    const command = () => {
+      const payload = request.payload || request;
+      return { ...this.binding(payload), reservationCode: payload.reservationCode,
+        contract: payload.reservationDecisionContract, payloadKeys: request.payload && Object.keys(payload).sort(),
+        walletCode: request.walletCode || payload.walletCode, programCode: request.programCode || payload.programCode,
+        rewardTypeCode: request.rewardTypeCode || payload.rewardTypeCode, amount: request.amount || payload.amount,
+        evidence: Object.fromEntries(['scale', 'reasonCode', 'metadata'].map(key => [key,
+          request[key] === undefined ? payload[key] : request[key]])) };
+    };
+    const commandPin = structuredClone(command());
+    const assertBound = () => {
+      if (request.authData !== auth || r.authData !== auth || !same(auth, authPin) ||
+          SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'loyaltyApi') !== auth ||
+          (request.tenant || auth.tenant) !== tenant || r.tenant !== tenant ||
+          request.payload !== payload || r.payload !== payload ||
+          request.transactionContext !== undefined || request.reservationCode !== undefined ||
+          !same(command(), commandPin) || !same(this.binding(r), binding) ||
+          NODICS.getSelectedEnvironmentName() !== environment) this.fail();
+    };
+    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const proof = await approvals.open(request, 'loyaltyWallet', 'reservationDecisions');
+    assertBound();
+    const grants = proof.entries.filter(g => g &&
+      ['tenant', 'serviceId', 'entCode'].every(k => typeof g[k] === 'string' && g[k] === auth[k]) &&
+      ['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'].every(k =>
+        typeof g[k] === 'string' && g[k].length > 0 && g[k] === auth.runtimeScope?.[k]) &&
+      g.instanceCode === auth.runtimeInstanceId && g.environmentCode === environment);
+    if (grants.length !== 1) this.fail();
+    decisionAdmissions.set(r, async () => {
+      assertBound();
+      await approvals.assertCurrent(proof);
+      assertBound();
+    });
     return r;
+  },
+  /** Checks the private original decision and its current receiver approval at persistence boundaries. */
+  assertCurrent: async function (r) {
+    const check = decisionAdmissions.get(r);
+    const transaction = r.transactionContext;
+    if (!check || !SERVICE.DefaultLoyaltyTransactionService.isComposed(r)) this.fail();
+    await check();
+    if (r.transactionContext !== transaction || !SERVICE.DefaultLoyaltyTransactionService.isComposed(r)) this.fail();
   },
   /** Exact source binding shared by authorize, inspect and cancel; no current price or wallet lookup. */
   binding: function (r) { return { idempotencyKey: r.idempotencyKey, sourceType: r.sourceType,
@@ -129,8 +167,10 @@ module.exports = {
   },
   /** Performs complete bounded generated reads inside the original transaction; errors never mean absence. */
   rows: async function (name, r, query) {
+    await this.assertCurrent(r);
     const response = await SERVICE[name].get({ ...this.operations().serviceRequest(r, { query }),
       options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+    await this.assertCurrent(r);
     if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false || response.acknowledged === false ||
         response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
         !Array.isArray(response.result) || response.count !== response.result.length ||
@@ -154,11 +194,13 @@ module.exports = {
   },
   /** Rejects unexplained pre-contract balance effects using complete owner accounting, never row absence alone. */
   reconcileBalance: async function (r, normalized, balance) {
-    const op = this.operations(), limit = CONFIG.get('loyalty')?.reservationDecisions?.maximumLedgerEntries;
+    const op = this.operations(), limit = CONFIG.get('loyalty', r.tenant)?.reservationDecisions?.maximumLedgerEntries;
     if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(balance.revision)) this.fail();
     const query = Object.fromEntries(['walletCode', 'programCode', 'rewardTypeCode'].map(k => [k, normalized[k]]));
+    await this.assertCurrent(r);
     const response = await SERVICE.DefaultRewardLedgerEntryService.get({ ...op.serviceRequest(r, { query }),
       options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: limit + 1, pageNumber: 1 } });
+    await this.assertCurrent(r);
     const entries = response?.result;
     if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false || response.acknowledged === false ||
         response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
@@ -192,6 +234,7 @@ module.exports = {
   write: async function (r, status, intent) {
     const now = new Date(), model = { code: this.code(r), binding: this.binding(r), status, noEffects: status === this.statuses().DENIED.key,
       ...(intent ? { intent } : {}), active: true, created: now, updated: now, decidedAt: now };
+    await this.assertCurrent(r);
     const response = await SERVICE.DefaultRewardReservationDecisionService.save({
       ...this.operations().serviceRequest(r, { model }), options: { insertOnly: true } });
     if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false || response.acknowledged === false ||
@@ -212,7 +255,7 @@ module.exports = {
   reserve: async function (request) {
     // Pre-contract delayed requests cannot be relabelled as newly atomic authorization attempts.
     if ((request.payload || request).reservationDecisionContract !== 'LOYALTY_RESERVATION_DECISION_V1') this.fail();
-    const r = this.context(request), op = this.operations();
+    const r = await this.context(request), op = this.operations();
     const normalized = op.operationRequest(r, ENUMS.LoyaltyLedgerEntryType.RESERVE.key);
     const intent = Object.fromEntries(['walletCode', 'programCode', 'rewardTypeCode', 'amount'].map(k => [k, normalized[k]]));
     await this.persistence(r);
@@ -227,8 +270,10 @@ module.exports = {
             entry.entryType !== ENUMS.LoyaltyLedgerEntryType.RESERVE.key ||
             Object.entries(intent).some(([k, v]) => hold[k] !== v || entry[k] !== v)) this.fail();
         // A committed authorization is read-only, even when its accounting evidence is damaged.
-        return op.existingOperationResult(ENUMS.LoyaltyLedgerEntryType.RESERVE.key,
+        const result = await op.existingOperationResult(ENUMS.LoyaltyLedgerEntryType.RESERVE.key,
           { ...normalized, transactionContext: r.transactionContext }, entry);
+        await this.assertCurrent(r);
+        return result;
       } else {
         await this.assertNoEffects(r);
         const [before] = await this.rows('DefaultLoyaltyWalletRewardBalanceService', r, op.balanceQuery(normalized));
@@ -241,6 +286,7 @@ module.exports = {
       const posting = { ...normalized, transactionContext: r.transactionContext };
       active.add(posting);
       try {
+        await this.assertCurrent(r);
         const result = await op.reserve(posting);
         const [hold] = await this.rows('DefaultRewardReservationService', r, { code: this.code(r) });
         const [entry] = await this.rows('DefaultRewardLedgerEntryService', r, { idempotencyKey: r.idempotencyKey });
@@ -255,6 +301,9 @@ module.exports = {
         }
         if (!prior) await this.write(r, this.statuses().AUTHORIZED.key, intent);
         return result;
+      } catch (error) {
+        if (error?.code === 'ERR_LOYALTY_REWARD_WRITE_UNCONFIRMED') this.fail();
+        throw error;
       } finally { active.delete(posting); }
     });
   },
@@ -282,7 +331,7 @@ module.exports = {
       'walletCode', 'programCode', 'rewardTypeCode', 'amount'];
     if (request.payload && (Object.keys(p).some(k => !keys.includes(k)) || keys.some(k => !Object.hasOwn(p, k))) ||
         p.reservationDecisionContract !== 'LOYALTY_RESERVATION_DECISION_V1') this.fail();
-    const r = this.context(request, 'loyalty.rewards.release'), op = this.operations();
+    const r = await this.context(request, 'loyalty.rewards.release'), op = this.operations();
     const normalized = op.operationRequest(r, ENUMS.LoyaltyLedgerEntryType.RESERVE.key);
     const intent = Object.fromEntries(['walletCode', 'programCode', 'rewardTypeCode', 'amount'].map(k => [k, normalized[k]]));
     await this.persistence(r);
@@ -296,6 +345,7 @@ module.exports = {
       if (!row) row = await this.write(r, this.statuses().CANCELLED.key, intent);
       if (!row.noEffects) {
         const reconciliation = { contractVersion: 1, method: 'ATOMIC_LEDGER_RECONCILIATION', ...accounting, reconciledAt: new Date() };
+        await this.assertCurrent(r);
         const response = await SERVICE.DefaultRewardReservationDecisionService.update({
           ...op.serviceRequest(r, { query: { code: row.code, status: this.statuses().CANCELLED.key,
             noEffects: false, binding: this.binding(r), decidedAt: row.decidedAt },
@@ -323,7 +373,7 @@ module.exports = {
    * supplies that proof. A racing new authorization aborts one atomic transaction.
    */
   cancel: async function (request) {
-    const r = this.context(request, 'loyalty.rewards.release');
+    const r = await this.context(request, 'loyalty.rewards.release');
     await this.persistence(r);
     return SERVICE.DefaultLoyaltyTransactionService.compose(r, async () => {
       let row = await this.read(r);
@@ -335,7 +385,7 @@ module.exports = {
   },
   /** Reads terminal proof without cancelling, reserving, reversing or changing a decision. */
   inspect: async function (request) {
-    const r = this.context(request, 'loyalty.wallet.read');
+    const r = await this.context(request, 'loyalty.wallet.read');
     await this.persistence(r);
     return SERVICE.DefaultLoyaltyTransactionService.compose(r, async () => {
       const row = await this.read(r);

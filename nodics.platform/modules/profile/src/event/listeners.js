@@ -11,16 +11,9 @@
 
 /**
  * @module nodics.platform/modules/profile/src/event/listeners
- * @description Documents profile listeners module behavior.
+ * @description Provides the Profile event contribution point for active module layers.
  * @layer event
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
-module.exports = {
-    profile: {
-        testListener: {
-            event: 'testMe',
-            listener: 'DefaultEventTestService.handleTestEvent'
-        }
-    }
-};
+module.exports = {};

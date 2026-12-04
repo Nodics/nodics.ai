@@ -1,6 +1,6 @@
 # profile Agent Contract
 
-Browser customer registration uses the default-off Profile browser form entry,
+Browser customer registration uses explicit Profile data scoped to approved application origins and the canonical Enterprise,
 exact origin and distributed request/identity limits. Keep service registrations
 service-only; never inject a service credential into a storefront. Fix public
 placement to configured defaults and preserve fresh active-placement, optional
@@ -78,7 +78,8 @@ guidance is selected through docs-v001; preserve stable identities, latest
 content and unapproved Staged publication state.
 
 Coupon expiry recipients follow [their source-bound contract](llm/contracts/coupon-notification-recipients.md).
-Recheck Digital source, explicit Enterprise Employee roster, persisted Digital
+Match the exact signed Operational Digital owner instance before reading the
+source-backed offer choice. Recheck Digital source, explicit Enterprise Employee roster, persisted Digital
 read permission AND current allow/DENY scopes through the shared selector, and
 each recipient preference. No purchaser/admin/Customer-account or
 contact fallback. Preserve the separate original-bearer Employee inbox identity.
@@ -149,15 +150,19 @@ anchors are not target customer codes. Reject selectors and placement aliases,
 return only code/login and bound placement, and never grant generic schema access.
 See [the identity contract](llm/contracts/identity-access-lifecycle.md#current-customer-identity).
 
-The separate `/internal/enterprise/resolve` capability is default-off under
-`profileRuntimeEnterpriseResolution`. Admit only exact selected group-free
-deployment coordinates, service identity, signed tenant/principal enterprise,
-`profile` scope, `profile.enterprise.search` and reviewed business enterprise.
-Retain signed claims and header enterprise. Derive placement from fresh existing
-Enterprise/Tenant owners, never payload tenant or reference display fields.
-Return only active code/tenant binding; no properties, credentials or groups.
-Never widen `getRuntimeEnterprise` or touch customer-evidence authority to solve
-namespace placement. Preserve `test/profileRuntimeEnterpriseResolutionContract.test.js`.
+The separate `/internal/enterprise/resolve` capability derives admission
+from an effective Profile scope assignment. Profile retains
+`profileRuntimeEnterpriseResolution.enabled` as a deployment shutoff.
+Require the original group-free runtime
+proof, `profile` scope, `profile.enterprise.search` and one effective
+`RUNTIME_ENTERPRISE_RESOLUTION` Profile scope assignment for the exact caller
+and business enterprise. A credential's tenant validates its caller context.
+Read the target's dedicated or default tenant from the Enterprise record and
+prove it is active. Return only the enterprise and tenant binding. Authorize
+assignment inserts and lifecycle updates through the existing Platform
+administrator boundary. Keep revoked records for replay safety. Keep
+`getRuntimeEnterprise` and private customer-evidence admission independent.
+Preserve `test/profileRuntimeEnterpriseResolutionContract.test.js`.
 
 Commerce setup responsibilities follow [the explicit setup role contract](llm/contracts/commerce-setup-roles.md).
 Use canonical Product, Promotion and Publication `accessGroups` contributions,
@@ -210,9 +215,11 @@ current active identity. Retain runtime scope/module/type permission, signed
 tenant isolation, `active: true` query and private owner-controlled persistence.
 See [bounded runtime references](llm/contracts/README.md#bounded-runtime-references).
 Exact customer code/login evidence is the separate private
-`/internal/customer-evidence` capability, disabled by default. Preserve one exact
-runtime deployment/business-enterprise grant, `profile.customer.reference.read`,
-private capture and fresh active placement/customer/placement reads. Return only
+`/internal/customer-evidence` capability, disabled by default. Require a live
+`RUNTIME_CUSTOMER_EVIDENCE` scope assignment for the exact runtime and business
+enterprise, `profile.customer.reference.read`, and independent private capture.
+Use the shared Profile approval owner and recheck the same approval after
+fresh same-tenant placement/customer/placement reads. Return only
 code/loginId/active; no credentials, contact, eligibility or membership authority.
 Canonical Customer rows omit tenant. Project envelope tenant only from the
 admitted, verified original generated-read partition; reject explicit conflicting
@@ -245,21 +252,40 @@ reviewRequired; never infer qualification, exempt logins, replace credential/ind
 proof or create a parallel review store. The default audit logger is not proof of
 durable installed retention. Both assessment and review adoption default off.
 
+Reusable journey launch inputs and independent qualification bindings belong to
+Profile with false defaults. Runtime exposure references its effective selected
+policy. See [launch selection and qualification](llm/contracts/identity-access-lifecycle.md#launch-selection-and-qualification).
+
 Tenant provisioning follows [the protected namespace contract](llm/contracts/enterprise-tenant-provisioning.md).
+Profile owns the policy under `profile.tenantProvisioning`, including the
+neutral launch binding and its false fallback. Peers and early route gates
+reference only the exact enablement leaf.
+Profile projects the typed feature selection into the Team, tenant
+provisioning and Employee Recovery route defaults through nConfig. A later
+deployment can independently close exposure. Keep qualification separate.
 Keep provenance/pins private on existing Tenant.properties, immutable approved
 deployment snapshots, exact runtime proof/grants and before-provider CAS/readback.
-Generic Tenant CRUD/search must not forge or erase lifecycle authority. Internal
-exposure and loopback transport default off; no implicit grants, relocation,
-startup quarantine or reset-based recovery acceptance.
+Generic Tenant CRUD/search must not forge or erase lifecycle authority. Exposure
+defaults to false. Invoke Profile locally on its owner and require verified HTTPS
+from peers for provisioning and its credentials. Preserve exact grants and
+namespace pins when moving or starting a runtime. Technical owner succession requires
+the protected signed human review/adopt path, a fresh nDatabase peer projection, both
+current deployment grants and an append-only successor receipt. Keep original pins and
+creation ceilings immutable. Run `test/tenantNamespaceSuccessorContract.test.js`.
+Private Communication commands and Digital coupon evidence callbacks also
+require verified HTTPS and retain independent receiver admission.
+[Private notification transport](llm/contracts/private-notification-transport.md)
 Explicit deployment remote-only upgrades use the server-owned
-`profileTenantProvisioning.runtimeRemoteModuleExtensions` allowlist, canonical
+`profile.tenantProvisioning.runtimeRemoteModuleExtensions` allowlist, canonical
 isolated deployment projection and fresh authenticated grants. Never infer that
 adoption from new package modules or change original namespace snapshots.
-`identityGovernance.migration.runtimeDeploymentBootstrapEnabled` defaults false;
-each selected server's effective policy must explicitly enable it. This selector
-never supplies permissions or permits credential, lockout or grant repair in any
-environment. Authority is persisted governed data. Preserve retained grant
-codes and historical reason markers, and test both selected and denied paths.
+Profile defaults `profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled`
+to true. It projects the Enterprise code after an approved bind when the Tenant
+has no explicit auth configuration. A false deployment override disables the
+projection. Require exact persisted approvals for managed provisioning and
+derived dedicated-tenant issuance at either value. Keep credential, grant and
+lockout changes in their governed workflows. Preserve retained grant codes and
+historical reason markers, and test both approved and denied paths.
 
 Parent-company administration follows the [enterprise delegation contract](llm/contracts/enterprise-delegation.md).
 Reuse the existing hierarchy; target-consented ancestor administration has partial,
@@ -374,7 +400,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.platform guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance from `../../../nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -397,6 +423,16 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
   pre-authentication routes: they must resolve enterprise/tenant context before
   credential validation without requiring an existing bearer token or API key.
   Do not weaken module-to-module internal token routes when changing them.
+- Profile owns separate default-closed employee and customer browser surfaces.
+  Use the existing exact nRouter receiver selection through the server package's
+  `runtimeConfigurationContributions`. Mere Profile, Axis or eWaste activation
+  and CORS do not select either surface. Browser handlers and direct Profile
+  callers use the same category. Existing explicit category overrides and
+  legacy session switches retain their precedence. Public signup policy, private
+  handoff permissions, CSRF and enterprise placement remain independent.
+- Profile's private recipient and employee decision routes require the separate
+  exact `profileInternal` receiver selection. Preserve signed caller scope and
+  per-route admission even on a selected receiver.
 - Browser session restoration is Profile-owned. Keep refresh credentials in a
   scoped HttpOnly cookie, return access tokens only to client memory, require
   exact credentialed-CORS origins plus double-submit CSRF for restore/logout,
@@ -607,3 +643,12 @@ administrators or external-proof contexts; command-time native/stamp checks rema
 independent and mandatory.
 
 Ordinary native identity editing follows [the identity lifecycle contract](llm/contracts/identity-access-lifecycle.md#ordinary-native-identity-editing). Keep domain-owned CAS, original actor/placement, bounded session retirement, private inspect-only receipts and governed invitation/administrator boundaries.
+
+
+External application admission is Profile owner data tied to the exact Enterprise.
+Use installed capability descriptors for provider and browser handoff defaults,
+and derive tenant placement from Enterprise. Preserve one enrollment reader across
+launch, browser handoff, session validation, delivery and masked readiness. Never
+authorize from discovery alone or reintroduce application mappings or copied
+launch bindings into a customer runtime's properties. See
+[external customer identity](llm/contracts/external-customer-identity.md).

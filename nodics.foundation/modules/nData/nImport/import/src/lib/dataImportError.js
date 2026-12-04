@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nData/nImport/import/src/lib/dataImportError
  * @description Provides reusable nData library primitives for data import error.
- * @layer lib
- * @owner nData
+ * @layer module
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = class DataImportError extends CLASSES.NodicsError {

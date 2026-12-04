@@ -27,6 +27,8 @@ const { isDeepStrictEqual } = require("node:util");
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const configuration = require("../utils/configuration");
 module.exports = {
   /**
    * Resolves the current participant without accepting a caller-selected owner or provisioning an
@@ -60,14 +62,9 @@ module.exports = {
    * evidence checks described above.
    */
   unwrap: function (value) {
-    for (let n = 0; n < 8 && value; n++) {
-      if (value.error || value.success === false || value.acknowledged === false || /^ERR_/.test(value.code || "") ||
-          value.errors && (!Array.isArray(value.errors) || value.errors.length)) throw new Error("Profile participant evidence failed");
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else return value;
-    }
-    throw new Error("Profile participant evidence is unavailable");
+    const evidence = confirmedModuleResponsePayload(value, 7);
+    if (evidence === undefined) throw new Error("Profile participant evidence failed");
+    return evidence;
   },
   /**
    * Calls one fixed Profile endpoint with original access authority and checks context drift after the
@@ -90,13 +87,14 @@ module.exports = {
         !auth.loginId || !authorization || auth.tenant !== r.tenant || !enterpriseCode ||
         auth.enterpriseCode && auth.entCode && auth.enterpriseCode !== auth.entCode ||
         [r.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== r.tenant) ||
-        !p?.connectionName || (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0)
+        !configuration.optionalPeer(p) || (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0)
       throw new Error("Original Profile access authority is required");
     const original = structuredClone({ auth, tenant: r.tenant, enterpriseCode: r.enterpriseCode, profile: p });
     const result = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: "profile",
       connectionName: p.connectionName, targetAuthority: p.targetAuthority, apiName: path,
       methodName: body === undefined ? "GET" : "POST", tenant: r.tenant, request: { tenant: r.tenant },
       ...(body === undefined ? {} : { requestBody: body }),
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: authorization, "X-Enterprise-Code": enterpriseCode }, timeoutMs: p.timeoutMilliseconds, maxAttempts: 1 });
     if (!isDeepStrictEqual(original, { auth: r.authData, tenant: r.tenant, enterpriseCode: r.enterpriseCode,
       profile: CONFIG.get("digitalCore")?.bundles?.profile }) ||

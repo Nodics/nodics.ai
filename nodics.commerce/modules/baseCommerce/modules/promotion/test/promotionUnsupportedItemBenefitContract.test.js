@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module promotion/test/promotionUnsupportedItemBenefitContract @description Verifies typed ITEM eligibility refusal before monetary validation or merchant effects using isolated owner ports; no runtime qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionUnsupportedItemBenefitContract
+ * @description Verifies typed ITEM eligibility refusal before monetary validation or merchant effects using
+ *   isolated owner ports; no runtime qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const promotion = require("../src/service/defaultPromotionOperationService");
@@ -35,8 +42,8 @@ function fixture(t, enabled, actions) {
   global.CONFIG = { get: key => key === "promotion" ? { merchantBenefits: { enabled } } : {} };
   global.SERVICE = {
     DefaultPromotionOperationService: promotion,
-    DefaultCouponService: { get: async () => ({ result: [structuredClone(coupon)] }) },
-    DefaultPromotionService: { get: async () => ({ result: [structuredClone(campaign)] }) },
+    DefaultCouponService: { get: async () => ({ code: "SUC_FIND_00000", count: 1, result: [structuredClone(coupon)] }) },
+    DefaultPromotionService: { get: async () => ({ code: "SUC_FIND_00000", count: 1, result: [structuredClone(campaign)] }) },
     DefaultPromotionMerchantBenefitService: { validate: async () => { calls.monetary++; return enabled ? monetary : undefined; } },
     DefaultDigitalDeliveryService: { get: effect, save: effect },
     DefaultDigitalCommerceEntitlementService: { claim: effect, redeem: effect, save: effect,
@@ -58,11 +65,11 @@ function purchaseFixture(t, enabled, actions = { discountType: "FIXED", discount
     policyReads: 0, batchReads: 0, poolReads: 0 };
   const matches = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value);
   CONFIG.get = key => key === "promotion" ? { merchantBenefits: { enabled },
-    purchasedRights: { enabled: true, qualified: true, maximumValidityDays: 365 } } : {};
+    purchasedRights: { maximumValidityDays: 365 } } : {};
   SERVICE.DefaultCouponService = {
     get: async request => {
       if (request.query.batchCode) state.poolReads++;
-      return { code: "SUC_GET", result: matches(state.coupon, request.query) ? [structuredClone(state.coupon)] : [] };
+      return { code: "SUC_FIND_00000", result: matches(state.coupon, request.query) ? [structuredClone(state.coupon)] : [] };
     },
     update: async request => {
       state.writes++;
@@ -70,20 +77,21 @@ function purchaseFixture(t, enabled, actions = { discountType: "FIXED", discount
       const model = request.model;
       Object.assign(state.coupon, structuredClone(model.$set || model));
       for (const key of Object.keys(model.$unset || {})) delete state.coupon[key];
-      return { code: "SUC_UPDATE", result: { acknowledged: true, matchedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   };
   SERVICE.DefaultPromotionService.get = async request => {
     state.policyReads++;
     assert.equal(request.options.skipItemCache, true);
-    return { code: "SUC_GET", result: structuredClone(state.campaigns.filter(row => matches(row, request.query))) };
+    return { code: "SUC_FIND_00000", result: structuredClone(state.campaigns.filter(row => matches(row, request.query))) };
   };
   SERVICE.DefaultCouponBatchService = { get: async request => {
     state.batchReads++;
-    return { code: "SUC_GET", result: [{ ...request.query, code: "batch" }] };
+    return { code: "SUC_FIND_00000", result: [{ ...request.query, code: "batch" }] };
   } };
   SERVICE.DefaultPromotionPublicationService = { deliveryEnabled: () => state.activated };
-  const owner = { ...promotion, promotions: async () => structuredClone(state.campaigns) };
+  const owner = { ...promotion, promotions: async () => structuredClone(state.campaigns),
+    assertPurchasedRightsCapture: async request => assert.equal(request.tenant, f.request.tenant) };
   return { ...f, state, owner };
 }
 
@@ -233,11 +241,11 @@ for (const enabled of [false, true]) {
   test(`policy change after payment capture keeps placement compensation evidence, monetary ${enabled}`, async t => {
     const f = purchaseFixture(t, enabled);
     let compensated = false;
-    const capture = { code: "isolated-capture" };
+    const capture = { code: "isolated-capture", status: "CAPTURED" };
     await assert.rejects(placement.place(f.request, {
       findPlacement: async () => undefined, calculateCart: async () => ({}), reserveInventory: async () => [],
       reserveDigitalUnits: async () => [await f.owner.reserveCouponCodeForCheckout(f.request)],
-      authorizePayment: async () => ({}), createOrder: async () => ({ code: "order" }),
+      authorizePayment: async () => ({ status: "AUTHORIZED" }), createOrder: async () => ({ code: "order" }),
       capturePayment: async () => { f.campaign.actions = { benefitType: "ITEM" }; return capture; },
       confirmDigitalSale: async () => f.owner.confirmCouponCodeSale(f.request),
       releaseFulfillment: async () => assert.fail("Cannot fulfill denied rights"),
@@ -245,6 +253,7 @@ for (const enabled of [false, true]) {
       compensate: async (checkpoint, error) => {
         assert.equal(f.refuses(error), true);
         assert.deepEqual(checkpoint.results.capture, capture);
+        assert.equal(checkpoint.completed.includes("PAYMENT_CAPTURED"), true);
         assert.equal(checkpoint.results.digitalReservation[0].status, "RESERVED");
         assert.equal(checkpoint.completed.includes("DIGITAL_SOLD"), false);
         await f.owner.releaseCouponCodeReservation(f.request);
@@ -268,8 +277,14 @@ test("activated purchase admission does not fall back to mutable monetary campai
 test("new reservation requires an exact active owner campaign", async t => {
   const f = purchaseFixture(t, false);
   for (const campaigns of [[], [{ ...f.campaign, status: "DRAFT" }],
-    [{ ...f.campaign, active: false }], [f.campaign, structuredClone(f.campaign)]]) {
+    [{ ...f.campaign, active: false }]]) {
     f.state.campaigns = campaigns;
+    await assert.rejects(f.owner.reserveCouponCodeForCheckout(f.request), /campaign is not available for purchase/);
+  }
+  f.state.campaigns = [f.campaign, structuredClone(f.campaign)];
+  await assert.rejects(f.owner.reserveCouponCodeForCheckout(f.request), /campaign evidence is incomplete/);
+  for (const change of [{ tenant: "unrelated" }, { enterpriseCode: "different-issuer" }]) {
+    SERVICE.DefaultPromotionService.get = async () => ({ code: "SUC_FIND_00000", count: 1, result: [{ ...f.campaign, ...change }] });
     await assert.rejects(f.owner.reserveCouponCodeForCheckout(f.request), /campaign is not available for purchase/);
   }
   assert.equal(f.state.writes, 0);
@@ -299,7 +314,7 @@ test("qualified item owner retains exact purchased bundle and never delegates it
   f.campaign.conditions.storeCodes = ["outlet"];
   f.campaign.purchasedCouponPolicy = { validityDays: 30, terms: ["Exact tea, no substitutions"] };
   CONFIG.get = () => ({ merchantBenefits: { enabled: true, qualified: true, itemEvidenceService: "FixtureDeliveryOwner" },
-    purchasedRights: { enabled: true, qualified: true, maximumValidityDays: 365 } });
+    purchasedRights: { maximumValidityDays: 365 } });
   SERVICE.FixtureDeliveryOwner = { evaluate: async () => assert.fail("Buying rights is not delivery verification") };
   SERVICE.DefaultPromotionItemBenefitService = itemOwner;
   await f.owner.reserveCouponCodeForCheckout(f.request);
@@ -321,7 +336,7 @@ test("ordinary ITEM coupon reservation and purchased rights work with fulfillmen
   f.campaign.conditions.storeCodes = ["outlet"];
   f.campaign.purchasedCouponPolicy = { validityDays: 30, terms: ["Exact tea, no substitutions"] };
   CONFIG.get = () => ({ merchantBenefits: { enabled: false, qualified: false, itemEvidenceMode: "VERIFIED", itemEvidenceService: null },
-    purchasedRights: { enabled: true, qualified: true, maximumValidityDays: 365 } });
+    purchasedRights: { maximumValidityDays: 365 } });
   SERVICE.DefaultPromotionItemBenefitService = require("../src/service/defaultPromotionItemBenefitService");
   await f.owner.reserveCouponCodeForCheckout(f.request);
   const sold = await f.owner.confirmCouponCodeSale(f.request);

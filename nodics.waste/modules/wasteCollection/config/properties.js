@@ -12,7 +12,7 @@
 /** @module wasteCollection/config/properties @description Provides Waste Collection defaults. @layer config @owner wasteCollection @override Partner modules may tune collection policies. */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "wasteCollection": {
                 "serviceNames": {
@@ -25,4 +25,30 @@ module.exports = {
             }
         }
     },
- schemaPolicies: { wasteCollection: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } } } }, wasteCollection: { defaultReceiptRequired: false } };
+ schemaPolicies: { wasteCollection: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } } } }, backofficeApplicationInitialization: {
+  preparationReleases: {
+    wasteCollection: {
+      "wasteCollection:collection-capabilities": {
+        "kind": "Waste collection capabilities",
+        "required": true,
+        "trigger": "USER",
+        "dataType": "core"
+      }
+    },
+  },
+},
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        wasteCollection: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
+  },
+};

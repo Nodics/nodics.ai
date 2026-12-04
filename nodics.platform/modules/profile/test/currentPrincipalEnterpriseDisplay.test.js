@@ -9,10 +9,14 @@
 
  */
 "use strict";
-/** @module profile/test/currentPrincipalEnterpriseDisplay
- * @description Exercises the actual self-read controller, actor, Enterprise/Tenant reads,
- * scope resolver and native binding owner with isolated storage/stamp fixtures.
- * @owner profile @layer test No runtime, credentials, grants or data are mutated.
+/**
+ * @module profile/test/currentPrincipalEnterpriseDisplay
+ * @description Exercises the actual self-read controller, actor, Enterprise/Tenant reads, scope resolver and
+ *   native binding owner with isolated storage/stamp fixtures.
+ * @layer test
+ * @owner profile
+ * @remarks No runtime, credentials, grants or data are mutated.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -36,7 +40,7 @@ function setup() {
     key === "defaultTenant" ? "authority" : key === "defaultEnterprise" ? "default" : undefined };
   const owner = { ...enterpriseSource, get: async read => {
     calls.push(["enterprise", structuredClone(read)]);
-    return { code: "SUC_DBS_00000", result: [enterprise] };
+    return { code: "SUC_FIND_00000", result: [enterprise] };
   } };
   const membership = { ...membershipSource, read: async () => person,
     anchor: async () => ({ person }), locator: () => ({}) };
@@ -44,12 +48,12 @@ function setup() {
     DefaultPrincipalScopeGovernanceService: { ...source }, DefaultEnterpriseMembershipService: membership,
     DefaultEnterpriseService: owner, DefaultEnterpriseManagementService: { ...managementSource },
     DefaultTenantService: { get: async read => { calls.push(["tenant", structuredClone(read)]);
-      return { code: "SUC_DBS_00000", result: [{ code: tenant, active: true, properties: { secret: "hidden" } }] }; } },
+      return { code: "SUC_FIND_00000", result: [{ code: tenant, active: true, properties: { secret: "hidden" } }] }; } },
     DefaultPrincipalSecurityStampService: { validate: async () => { calls.push(["actor"]); } },
     DefaultAuthenticationProviderService: { ...authenticationSource },
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultPrincipalScopeAssignmentService: { get: async read => { calls.push(["scopes", structuredClone(read)]);
-      return { code: "SUC_DBS_00000", result: [] }; } },
+      return { code: "SUC_FIND_00000", result: [] }; } },
   };
   return { request, person, enterprise, calls, owner, membership };
 }
@@ -127,7 +131,7 @@ test("late actor revocation and request context drift cannot return private disp
     await refused(f.request);
   }
 });
-for (const response of [undefined, { code: "ERR_DBS_00000", result: [] }, { code: "SUC_DBS_00000", result: [] }]) {
+for (const response of [undefined, { code: "ERR_DBS_00000", result: [] }, { code: "SUC_FIND_00000", result: [] }]) {
   test("uncertain Enterprise lookup is redacted: " + JSON.stringify(response), async () => {
     const f = setup(); f.owner.get = async () => response; await refused(f.request);
   });
@@ -226,7 +230,7 @@ test("direct native Profile scope projection still admits actual Digital and Car
   const scope = { code: "direct-native-scope", active: true, status: "ACTIVE", effect: "ALLOW", inheritanceMode: "DIRECT",
     principalType: "human", principalCode: f.person.loginId, scopeType: "ENTERPRISE", scopeCode: f.enterprise.code,
     enterpriseCode: f.enterprise.code, tenantCode: f.request.tenant };
-  SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => ({ code: "SUC_DBS_00000", result: [scope] });
+  SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => ({ code: "SUC_FIND_00000", result: [scope] });
   SERVICE.DefaultDigitalBundleService = bundles;
   SERVICE.DefaultSecuredRequestPipelineService = security;
   SERVICE.DefaultWasteCarbonHoldingService = carbonHolding;

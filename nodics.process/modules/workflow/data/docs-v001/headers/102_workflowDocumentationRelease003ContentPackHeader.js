@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Workflow documentation 0.0.3 search visibility successor; existing articles and prior publication history are unchanged. */
+/**
+ * @module workflow/data/docs-v001/headers/102_workflowDocumentationRelease003ContentPackHeader
+ * @owner workflow
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Workflow documentation 0.0.3 search visibility successor; existing articles and prior publication history are unchanged. */
 module.exports = {
   "cms": {
     "workflowDocumentationNodeData": {

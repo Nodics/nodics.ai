@@ -1,7 +1,7 @@
 {
   "name": "locationMap",
   "index": "65.30",
-  "description": "LocationMapLayerAndPresentationCapability",
+  "description": "Manages map providers, layers, styles, controls and coordinate translation.",
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,
@@ -10,6 +10,7 @@
     "kind": "capability",
     "displayName": "Location Map",
     "runtimeModule": true,
+    "initializationProfiles": true,
     "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",

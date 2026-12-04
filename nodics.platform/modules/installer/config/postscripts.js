@@ -16,5 +16,6 @@
  * @description Reserves post-start hooks for future installer runtime readiness publication.
  * @layer config
  * @owner installer
+ * @override Later configuration layers can contribute entries at this extension point.
  */
 module.exports = {};

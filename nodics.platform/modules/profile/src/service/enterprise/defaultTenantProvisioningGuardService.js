@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { isCompleteGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { cloneDeep } = require("lodash");
 const { isDeepStrictEqual } = require("node:util");
 const reads = new WeakMap(), writes = new WeakMap();
@@ -87,17 +88,18 @@ module.exports = {
     // Existence needs no protected metadata. Default Init runs before private
     // capture qualification; keep this ordinary generated read redacted.
     if (typeof SERVICE.DefaultTenantService?.get !== "function") this.fail();
+    const authority = CONFIG.get("defaultTenant") || "default";
+    const code = request.model.code;
     const envelope = await SERVICE.DefaultTenantService.get({
-      tenant: CONFIG.get("defaultTenant") || "default", authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
+      tenant: authority, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
       query: { code: request.model.code }, options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 2, pageNumber: 1 },
     });
-    if (!/^SUC_/.test(envelope?.code || "") || envelope.success === false || envelope.error ||
-        envelope.errors?.length || !Array.isArray(envelope.result)) this.fail();
+    if (!isCompleteGeneratedFind(envelope, 1) || request.model.code !== code ||
+        (CONFIG.get("defaultTenant") || "default") !== authority) this.fail();
     if (envelope.result.length) {
       const original = envelope.result[0];
-      const authority = CONFIG.get("defaultTenant") || "default";
-      if (envelope.result.length !== 1 || !original._id || original.code !== authority ||
+      if (!original._id || original.code !== authority ||
           request.tenant !== authority || request.model.code !== authority ||
           SERVICE.DefaultDataReleaseService?.isStartupReleaseExecution(request.tenant) !== true)
         this.fail();
@@ -105,6 +107,9 @@ module.exports = {
       // a removed authority record while an upgrade is in progress.
       request.query = { code: authority, _id: original._id };
       request.options = { ...request.options, upsert: false };
+    } else {
+      // A concurrent first install must never turn an ordinary save into a replacement.
+      request.options = { ...request.options, insertOnly: true };
     }
     return true;
   },

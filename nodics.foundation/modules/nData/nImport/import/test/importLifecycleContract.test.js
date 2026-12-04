@@ -10,6 +10,11 @@
  */
 
 const assert = require('assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-import-lifecycle-'));
 
 /**
  * @module import/test/importLifecycleContract
@@ -27,7 +32,7 @@ global.CONFIG = {
     }
 };
 global.NODICS = {
-    getServerPath: function () { return '/tmp/nodics-server'; }
+    getServerPath: function () { return path.join(fixtureRoot, 'server'); }
 };
 
 const importServiceDefinition = require('../src/service/import/defaultImportService');
@@ -41,21 +46,22 @@ function createHarness() {
             start: function (pipelineName, request) {
                 calls.push({ pipelineName: pipelineName, request: request });
                 if (pipelineName === 'systemDataImportInitializerPipeline') {
+                request.outputPath = { rootPath: '/private-fixture/original-output' };
                     request.importRun = { runId: request.dataType + '_run', summary: {}, failures: [], validationErrors: [] };
                     return Promise.resolve({ code: 'SUC_IMP_READY' });
                 }
                 if (pipelineName === 'localDataImportInitializerPipeline') {
                     request.importRun = request.importRun || { runId: 'local_run', summary: {}, failures: [], validationErrors: [] };
-                    request.outputPath = request.outputPath || { rootPath: '/tmp/nodics-local-output' };
+                    request.outputPath = request.outputPath || { rootPath: path.join(fixtureRoot, 'local-output') };
                     return Promise.resolve({ code: 'SUC_IMP_READY' });
                 }
                 if (pipelineName === 'remoteDataImportInitializerPipeline') {
                     request.importRun = request.importRun || { runId: 'remote_run', summary: {}, failures: [], validationErrors: [] };
                     request.outputPath = {
-                        rootPath: '/tmp/nodics-remote-output',
-                        dataPath: '/tmp/nodics-remote-output/data',
-                        successPath: '/tmp/nodics-remote-output/success',
-                        errorPath: '/tmp/nodics-remote-output/error'
+                        rootPath: path.join(fixtureRoot, 'remote-output'),
+                        dataPath: path.join(fixtureRoot, 'remote-output/data'),
+                        successPath: path.join(fixtureRoot, 'remote-output/success'),
+                        errorPath: path.join(fixtureRoot, 'remote-output/error')
                     };
                     return Promise.resolve({ code: 'SUC_IMP_REMOTE_READY' });
                 }
@@ -72,18 +78,18 @@ function createHarness() {
             request.importRun = request.importRun || { runId: 'media_run', summary: {}, failures: [], validationErrors: [] };
             return Promise.resolve({
                 inputPath: {
-                    rootPath: '/tmp/nodics-media-input',
-                    dataPath: '/tmp/nodics-media-input/data',
-                    headerPath: '/tmp/nodics-media-input/headers',
-                    successPath: '/tmp/nodics-media-input/success',
-                    errorPath: '/tmp/nodics-media-input/error',
+                    rootPath: path.join(fixtureRoot, 'media-input'),
+                    dataPath: path.join(fixtureRoot, 'media-input/data'),
+                    headerPath: path.join(fixtureRoot, 'media-input/headers'),
+                    successPath: path.join(fixtureRoot, 'media-input/success'),
+                    errorPath: path.join(fixtureRoot, 'media-input/error'),
                     importType: 'media'
                 },
                 outputPath: {
-                    rootPath: '/tmp/nodics-media-output',
-                    dataPath: '/tmp/nodics-media-output/data',
-                    successPath: '/tmp/nodics-media-output/success',
-                    errorPath: '/tmp/nodics-media-output/error'
+                    rootPath: path.join(fixtureRoot, 'media-output'),
+                    dataPath: path.join(fixtureRoot, 'media-output/data'),
+                    successPath: path.join(fixtureRoot, 'media-output/success'),
+                    errorPath: path.join(fixtureRoot, 'media-output/error')
                 },
                 mediaSource: { mediaCode: request.mediaCode || request.source && request.source.mediaCode },
                 importDefinition: { code: request.definitionCode || 'tenantCsv' },
@@ -109,7 +115,7 @@ function createHarness() {
     let harness = createHarness();
     let localResult = await harness.service.importLocalData({
         importFinalizeData: true,
-        inputPath: { rootPath: '/tmp/nodics-local-input' }
+        inputPath: { rootPath: path.join(fixtureRoot, 'local-input') }
     });
     assert.deepStrictEqual(harness.calls.map(call => call.pipelineName), ['localDataImportInitializerPipeline', 'processDataImportPipeline']);
     assert.strictEqual(harness.calls[0].request.dataType, 'local');
@@ -120,7 +126,7 @@ function createHarness() {
     harness = createHarness();
     await harness.service.importLocalData({
         importFinalizeData: false,
-        inputPath: { rootPath: '/tmp/nodics-local-input' }
+        inputPath: { rootPath: path.join(fixtureRoot, 'local-input') }
     });
     assert.deepStrictEqual(harness.calls.map(call => call.pipelineName), ['localDataImportInitializerPipeline']);
     assert.strictEqual(harness.calls[0].request.dataType, 'local');
@@ -162,11 +168,11 @@ function createHarness() {
     assert.deepStrictEqual(harness.calls.map(call => call.pipelineName), ['localDataImportInitializerPipeline', 'processDataImportPipeline']);
     assert.strictEqual(harness.calls[0].request.dataType, 'media');
     assert.strictEqual(harness.calls[1].request.inputPath.dataType, undefined);
-    assert.strictEqual(harness.calls[1].request.inputPath.dataPath, '/tmp/nodics-media-output/data');
+    assert.strictEqual(harness.calls[1].request.inputPath.dataPath, path.join(fixtureRoot, 'media-output/data'));
     assert.strictEqual(mediaResult.importRun.status, 'COMPLETED');
 
     console.log('Import lifecycle contract validated for init, core, sample, local, remote, and media');
 })().catch(error => {
     console.error(error);
-    process.exit(1);
-});
+    process.exitCode = 1;
+}).finally(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));

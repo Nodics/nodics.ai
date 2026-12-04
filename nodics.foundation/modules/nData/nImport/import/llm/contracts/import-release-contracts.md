@@ -1,5 +1,7 @@
 # import AI Contracts
 
+Import headers may supply groups for the internal bootstrap path. System, local and remote header preparation use the authenticated caller’s exact groups whenever caller context is present. An HTTP request or authenticated identity without a group list receives an empty group list. Each prepared header receives its own copy.
+
 ## Tenant startup receipts
 
 `dataInstallation` and `importRun` models are prepared in every active tenant,
@@ -56,6 +58,12 @@ HTTP clients select a provider or supply trusted contribution provenance.
 The hook must never install, write receipts, acquire elevated auth or change
 configuration. Normal release discovery, destination and checksum guards run first.
 
+An installer that requires proof of a claimed release may check
+`isContributionExecution(request, installer)`. The check applies to the exact
+awaited installer request, its original authenticated context and the claimed
+tenant. Direct dispatch, copied requests and completed calls confer no claim.
+The contribution owner still verifies its own actor, target and effect authority.
+
 Results appear in `data.contributionPlans`; `data.validation.ready` is true only
 when every selected custom installer returns `ready: true`. Standard releases
 retain their existing metadata/composition preflight. Release-level dry-run counts
@@ -90,11 +98,21 @@ fragments. The JSON payload is never required as executable code. No importer,
 receipt or registry is created. Owner services retain instruction limits and all
 business validation.
 
+An owner may accept a version 1 payload with one `tenant` or a version 2
+payload with a bounded, explicit `tenants` list. `matchesContributionTenant`
+checks a single tenant already established by the original signed operator.
+The list never schedules work in another tenant. Each tenant independently
+selects the exact release and retains its own receipt. Scope entries, receiver
+placement and the required permissions remain subject to the installer.
+
 `data.dataReleases.maximumContributionPayloadBytes` defaults to 1048576 bytes
 per selected file, including metadata; `maximumContributionBytes` defaults to
 8388608 bytes for the selected declared files plus their identity manifest.
 Unrelated source-root files and assets are not snapshotted or charged to either
-limit. Later layers may change these positive integer bounds. File count uses
+limit. Later layers may change these positive integer bounds. Planning, source
+inspection and contribution reads reject explicitly malformed bounds before
+dispatch. Detached reads inherit the numeric limits from nImport. Startup
+receipt review requires its loaded module-count limit. File count uses
 the existing `maximumFilesPerRelease`; selected paths have bounded depth.
 Independent partner coverage lives in `test/dataReleaseContributionPayload.test.js`,
 including a 200 KB payload, forged metadata, changed non-payload bytes, symlinks,
@@ -146,6 +164,15 @@ Independent coverage: `test/dataReleaseRetention.test.js`.
 
 ## Explicit release selection
 
+A signed tenant operator can request an exact EXPLICIT Init release by code
+from an approved remote Process action owner. On the operational Process
+receiver, nImport reads the current Workflow approval and inspects the exact
+owner manifest section. This path is limited to Process definition installers
+owned by that capability. It leaves startup and generic discovery unchanged.
+nImport verifies the current approval and release checksum again before any
+execution. Workflow remains responsible for action admission, definition
+publication and execution.
+
 Owner readiness callers with an exact aggregate module/section pin may use
 `discoverManifestRelease(reference, dataType)`. It admits only active owners or
 explicitly selected contribution sections and reuses fresh aggregate validation
@@ -170,19 +197,44 @@ That selection still requires the existing destination-owner, environment, tenan
 permission, checksum, version and lifecycle checks. Discovery or selection does
 not confer contribution migration authority.
 
-The implementing nImport module defines an inert
-`data.dataReleases.types.init.startupProfileSelections` default. A project module
-may contribute bounded selections containing an exact `environmentCode`,
-`serverCode` and non-empty `profileCodes` list when a reviewed Init-only authority
-pack must exist before that runtime can obtain its first internal credential on
-an empty schema. Coordinates must be unique. nImport resolves only the exact
-selected deployment through the same profile validator, admits only `init` steps,
-and then runs the exact release codes through normal startup planning,
-prerequisites, destination checks, create-preserve operations and durable receipts.
-This is a deployment selection, not a reusable default, permission grant,
-configuration-synthesized record or license for mixed Core/Sample startup.
-Existing narrowed, inactive or revoked records remain governed by the selected
-release's owner operation.
+An owner can declare `nodics.initializationProfiles: true` in its package
+metadata and define profiles in its aggregate data manifest.
+`initializationProfiles` contains named adoptions and display overrides.
+`initializationProfileTemplates` contains the label, description, completion
+message and ordered release steps. A declaration names either its own template
+or an exact `moduleName:templateCode` from one installed owner. Use this metadata
+for a data recipe with no new payload files. Keep release operands and
+prerequisite sections intact when moving an existing selection.
+
+Declarations without a receiver use the current canonical Operational Profile
+receiver. Only an active capability on that receiver can declare
+`startup: true` or `includeAccessDefinitions: true`. The startup plan derives applicability from
+the deployed Init release owners, including the prerequisites in the recipe.
+Startup still validates exact release codes, versions, checksums, destination,
+tenant and installed receipts using nImport. A declared startup root that cannot
+be discovered or admitted fails explicitly. A Sample can supply guided wording
+and select a template for an authorized operator. It cannot select startup or
+peer catalogue discovery.
+
+For an operator-only profile, the manifest may name an exact
+`receiver: { moduleName, publication }` resolved from the deployment graph.
+The implementing module must be active at that unique receiver. An inactive
+source can offer its guided recipe there only when its own exact release roots
+are already included in the receiver's release contribution. Discovery, release
+validation, tenant scope and operator permissions still use the ordinary nImport
+path. The CMS authoring recipe uses `stepDefaults: "foundation"` to inherit the
+existing nImport Init/Core catalogue steps. An active Sample can append one
+operator-only Sample step through `sampleReleases` containing its own exact
+`EXPLICIT` Sample sections. Circa uses this to pair its chosen policy with the
+reusable eWaste Core recipe.
+
+An existing nonempty `data.dataReleases.types.init.startupProfileSelections`
+list remains an explicit override with an exact `environmentCode`, `serverCode`
+and non-empty `profileCodes` list. Coordinates must be unique. nImport accepts
+only Init steps at startup. Use `initializationProfiles.<code>.enabled: false`
+to disable an inherited manifest-owned plan. Keep these execution controls with
+nImport and retain existing narrowed, inactive or revoked records under their
+owning release operation.
 
 Exact startup-profile selection also admits an already-discovered inactive data
 contribution; it does not require that capability's executable code to be active
@@ -324,6 +376,16 @@ migration. It does not rewrite old receipts, infer that deleted authority needs
 repair, or recreate missing assignments. A CURRENT graph skips execution. A new
 parent does not force replay of CURRENT dependencies, even with `forceCurrent`.
 
+A destination-admitted custom installer may expose `startupTenant()` for a
+single-tenant Init root. It resolves applicability and the exact owner tenant
+before startup loads receipts or builds a plan for the root. A valid tenant
+includes the root only in that tenant. An explicit `null` from a resolved,
+non-applicable receiving composition excludes the root from startup selection.
+A missing hook preserves the usual rules for installers. Read errors,
+`undefined` and invalid tenant results fail startup. This hook grants no installation,
+prerequisite, or manual operation authority. The installer still validates
+the operation under its existing ownership and authorization rules.
+
 ### Retained startup source review
 
 Startup classifies durable receipts before entering the strict executable import
@@ -365,8 +427,10 @@ is an automatic repair. `dataReleasePrerequisites.test.js` covers this boundary.
 
 For a versioned successor migration (not the retained same-version source-review
 case above), an existing installation stays held at startup until the operator-selected
-successor migration completes (for the Profile authority transition, select
-`profile:init-v001` version `0.0.2`). To load the new owner code for that migration,
+successor migration completes. For a Profile authority migration, resolve the
+exact reviewed `profile:init-v001` version and checksum from the Profile manifest
+and compare them with the installed receipt before selecting the graph. To load
+the new owner code for that migration,
 use the existing configuration hierarchy to make the bounded maintenance selection
 `data.dataReleases.types.init.startupExecution = false`. Keep
 `data.dataReleases.types.init.enabled = true`; disabling the type also disables
@@ -521,9 +585,10 @@ declared empty releases, descriptor-only sources, malformed manifests and symlin
 
 ## Guided initialization
 
-- Guided profiles are layered runtime configuration owned and executed by
-  nImport. Axis may render, validate, and invoke a profile but must not discover
-  releases, decide their order, or bypass the immutable release service.
+- nImport resolves guided recipes from owner data manifests, the deployment
+  graph and intentional later-layer overrides. Axis may render, validate and
+  invoke a profile. Release discovery, ordering and execution remain with
+  nImport and its immutable release service.
 - Profile installation retains the historical Core administrator route for
   bootstrap compatibility, while nImport also requires every type-specific
   execution permission represented by the resolved profile. Catalogue and
@@ -539,6 +604,12 @@ declared empty releases, descriptor-only sources, malformed manifests and symlin
   aggregate release checksum, contained paths, tenant scope and update policy.
 - Include content-pack code, immutable version, and release checksum in import
   duplicate fingerprints so update releases remain distinct and retry-safe.
+- Status and import use the secured route or service caller’s explicit tenant.
+  A missing tenant or a difference from its authenticated claim rejects before
+  pack inspection, receipt lookup or staging. Run-history reads follow the same
+  boundary: filter values can only match that tenant. Internal startup release
+  and diagnostics callers may use the configured bootstrap tenant; an HTTP
+  request or authenticated caller cannot use that fallback.
 - Copy local releases into server-owned staging before local import because
   that lifecycle moves files.
 - Place declared headers directly under the selected `headers` directory with
@@ -579,11 +650,22 @@ declared empty releases, descriptor-only sources, malformed manifests and symlin
 
 ## Module release manifests
 
+Read-only setup metadata may ask nImport for one record code from an exact
+selected Staged Sample release. The reader applies ordinary source discovery
+and the existing exact manifest-seal validator, and requires one enabled
+target schema, one declared JS dataset and one coded record. It returns only
+the code. It provides no installation authority or readiness evidence.
+
 - Module release authoring is folder and header driven. Developers create
   `data/init-v001`, `data/core-v001`, or `data/sample-v001` folders with
   `headers`, `records`, and optional `assets`.
 - Headers are the executable routing contract. They declare target module,
   schema or index, operation, query, and `dataFilePrefix`.
+- A schema header with `operation: "saveAll"` and `insertOnly: true` uses the
+  Database owner's atomic creation path. An existing row or unsupported model
+  fails the import and retains the stored record. This protects the Digital
+  reminder's initial inactive job and draft trigger after operators manage
+  them. A partially accepted batch reports the failed rows.
 - `data/manifest.json` is generated evidence. It may provide lifecycle,
   destination, display, publication-review, grouping, and checksum metadata,
   but it is not the place where developers maintain file membership by hand.
@@ -647,8 +729,8 @@ declared empty releases, descriptor-only sources, malformed manifests and symlin
   BackOffice/Axis media-linkage views.
 - The secured media-backed import route is
   `POST /nodics/import/v0/media`. It accepts `mediaCode` plus either a
-  generic `moduleName`/`schemaName` target or an optional future
-  `definitionCode` template, and optional `options.validateOnly`.
+  generic `moduleName`/`schemaName` target or the code of an active,
+  tenant-scoped import definition (`definitionCode`), and optional `options.validateOnly`.
 - Generic media import is schema-first: Axis may select an authorized target
   model from Workbench metadata, but nImport generates the runtime header and
   executes validation/dispatch.
@@ -744,6 +826,15 @@ See [governance defaults and selected owner templates](inherited-governance.md).
 
 ## Content-pack defaults and manifest paths
 
+Registered content packs inherit per-pack enablement from
+`data.contentPacks.defaults.enabled`. An explicit per-pack override takes
+precedence. The overall capability opt-in, exact selected pack, manifest source
+and publication approval remain independent. BackOffice applies the same
+inheritance when a documentation profile follows pack availability. Deployment
+staging directories are relative to the authoritative server data directory.
+nImport resolves each directory within that root and exclusively creates each
+run directory before writing or removing staged files.
+
 `CONTENT_PACK.includes` explicitly composes other content-pack sections through
 `{manifestPack, source}` descriptors using the existing source resolver. Included
 sources are never inferred from business releases or module activation. Each
@@ -761,6 +852,13 @@ repository source may name the package owning the Foundation directory's parent;
 it remains a bounded configured repository, not an arbitrary filesystem root.
 
 Inherit nImport defaults and derive content paths from the selected manifest. Preserve per-pack overrides, disabled import gates and validation. See [the detailed contract](inherited-governance.md#content-pack-defaults-and-manifest-paths).
+
+BackOffice may read the unique Site declared by the exact selected local
+documentation manifest before installation. Resolve its contained source,
+pack identity, release version and declared hashes through nImport. The
+metadata read supplies the Site only and leaves the import gate closed.
+CMS and BackOffice share the exact baseline/Site selector. CMS still requires
+full payload validation and the original Staged publication authority.
 
 Sample releases are available to authorized manual operators by default, with optional deployment restriction. Only Init can auto-run at startup. Environment scope reads the effective `environment.class` projected by nConfig from the selected environment module metadata; never author it in environment properties or derive it from the selected environment name or another capability policy. Permissions, roles, tenant isolation, release checksums and durable receipts remain mandatory.
 
@@ -802,7 +900,7 @@ Publishable folders require their owning explicit manifest lifecycle. A release
 with no enabled target headers may be discovered only for an available source
 module; existing zero-work import safeguards still prevent a false installation.
 
-Startup `data.dataReleases.types.init.startupProfileSelections` uses exact
+Explicit startup override `data.dataReleases.types.init.startupProfileSelections` uses exact
 `{ environmentCode, serverCode, profileCodes }` entries. A retired `runtimeRole`
 selector rejects; it is never ignored or converted. Named profiles, exact release
 codes, manifest sections, prerequisite pins and permissions remain authoritative.
@@ -844,8 +942,161 @@ nor admit retry; declared pre-write dependency retry classification is unchanged
 
 ### Actor-bound catalogue action eligibility
 
-Release catalogue rows and guided initialization profiles project `allowedActions` (`validate`, `install`) from the original human access actor through the actual nRouter command routes. Profile installation also preserves its existing complete type-specific permission check. Missing actor/evaluator yields an empty list. This is transient presentation metadata, not a grant or persisted release identity; direct routes and owner execution checks remain authoritative. Axis defaults missing actions to read-only, disables unavailable commands and rechecks original command snapshots before dispatch. Partners extend the existing route/owner policy rather than create a customer role map or flag.
+Release catalogue rows and guided initialization profiles project `allowedActions` (`validate`, `install`) from the original human access actor through the actual nRouter command routes. The receiver must have the active, secured command registered and nRouter must admit its effective exposure category. The original actor must satisfy both the declared and effective command permissions. Profile installation also preserves its existing complete type-specific permission check. Missing actor/evaluator yields an empty list. This is transient presentation metadata, not a grant or persisted release identity; direct routes and owner execution checks remain authoritative. Axis defaults missing actions to read-only, disables unavailable commands and rechecks original command snapshots before dispatch. Partners extend the existing route/owner policy rather than create a customer role map or flag.
 
 ## Durable readiness repairs
 
-`DefaultDataReleaseReadinessRepairService` rechecks `clientActions` on every request. Mutations opt into the existing release-plan continuation; they never use a separate import executor. Only COMPLETED or a confirmed partial READY checkpoint can acknowledge a repair. RUNNING, UNCERTAIN and missing execution receipts remain unconfirmed. `reconcileRepair` reads the same actor-bound immutable plan and reconciles an exact installation receipt, without importing another release. Source repair and reviewed corrective releases remain distinct from rollback.
+`DefaultDataReleaseReadinessRepairService` rechecks `clientActions` before preview, execution or receipt reconciliation. A durable continuation also rechecks the current receiver and actor before advancing an existing run. Mutations opt into the existing release-plan continuation; they never use a separate import executor. Only COMPLETED or a confirmed partial READY checkpoint can acknowledge a repair. RUNNING, UNCERTAIN and missing execution receipts remain unconfirmed. `reconcileRepair` reads the same actor-bound immutable plan and reconciles an exact installation receipt, without importing another release. Source repair and reviewed corrective releases remain distinct from rollback.
+
+## Receiver contribution defaults
+
+nImport defines the inert data.dataReleases.contributionDefaults map with an
+empty default. Each implementing source module owns its complete bounded string
+arrays beneath contributionDefaults.<sourceModule>.<purpose> in its existing
+properties file, using explicit array replacement. Source identity prevents
+unrelated modules from overwriting each other's default recipes. Purpose names
+describe data intent, never a fixed environment/server or a runtime-role grant.
+
+An eligible manifest-owned access profile can declare `includeAccessDefinitions: true`.
+nImport reads only the access-definition recipes declared by installed capability
+modules on other enabled runtimes in the same project and environment. This
+source visibility is independent of startup execution and does not select any
+additional release root. The existing explicit startup-profile path remains
+supported. Locally active owners receive their normal catalogue. Access-definition
+recipes are Init-only. An explicit contribution entry takes precedence over a
+derived recipe for the same source.
+To omit a derived source on a receiver, replace that source's existing
+`contributionDefaults.<moduleName>.accessDefinitions` list with an empty array.
+The startup profile choice and the separate type, release, destination,
+original actor and tenant checks still govern execution.
+
+On the Staged CMS receiver a capability may designate a Core section in its
+aggregate manifest with `workspacePresentationFor`, the exact release code of
+the employee-site baseline. The receiver must have selected that baseline and
+its root site. The baseline manifest supplies the site, catalogue, source role
+and unique Online target role. The section must independently match those facts
+and name its actual hosting capability as owningDomain in the same deployment.
+Only immutable EXPLICIT PUBLISHABLE Core with REQUIRED, ADMIN_INITIATED
+publication and no custom installer qualifies. Another local receiver, remote
+proxy, physically installed inactive capability or unrelated Core stays outside
+this discovery. Existing explicit receiver contributions take precedence.
+A receiver can restrict the derived sections using the existing
+`contributionDefaults.<owner>.workspacePresentations` list; an empty list
+removes that owner’s derived presentation sources. Normal nImport manifest
+integrity, destination schemas, operator permissions, install and publication
+checks still apply. Discovery neither installs content nor opens Online import.
+
+On an operational Workflow receiver, nImport uses the existing admitted
+action declarations and the same deployment's enabled peer modules to select
+their bounded `contributionDefaults.<moduleName>.processDefinitions` Init recipes.
+Each section must target the receiver's declared role. A Cron recipe may also
+target that receiver when its local graph includes `cronjob`. An explicit
+contribution takes precedence, and an empty receiver-level recipe list omits a
+detached source. The manifest supplies each section's selection policy and
+the existing release admission still applies.
+
+For an operational receiver, a selected storefront composition can contribute
+detached Samples from its installed content packs. Use the direct, enabled,
+owner-local release steps of the existing storefront preparation recipe. Each
+step must name this exact receiver through an unambiguous alias in the finalized
+deployment graph. Each current manifest section must declare an EXPLICIT Sample
+for the receiver's runtime role with a reference or operational-versioned
+lifecycle. Staged, media and publication steps have separate admission.
+The selected domains decide which
+packs can contribute. Explicit receiver entries still take precedence, and the
+existing manifest, target, actor, tenant and requirement checks still apply.
+Discovery leaves the pack inactive and requires explicit release selection for
+execution. Keep the recipe and reference data with the owning pack and reuse the
+existing cataloguing path in every deployment.
+
+A storefront Sample profile derives its recipe from the owning content pack's
+`<profileCode>PreparationRecipe` manifest section. The section is an inert
+`SOURCE_CONTRIBUTION` that identifies one digested JSON file inside a versioned
+Sample root. It declares ordered `dataPackages` and can provide named
+`referencePreparation` choices. For a selected profile with omitted identity,
+the section key identifies the default CMS baseline, the package identifies the
+owner, and a sealed `applicationCode` identifies the application. A pack can
+select its exact named recipe with an empty profile object. Normal layer
+replacement, denial and overrides apply before nImport derives omitted fields.
+BackOffice lists only active owners. The separate Operational contribution path
+retains its exact composition and receiver checks.
+The active pack can also provide the exact
+CMS `baseline` release and publication source versions and the presentation
+for the selected profile. nImport never infers a baseline from a newer manifest
+section, enables CMS execution, or selects an inactive pack. BackOffice reads the same source and nImport
+resolves selected runtime coordinates through nConfig. A governed publication
+step selects a sealed payload through its own manifest release or an explicitly
+selected owner source contribution. Explicit profile package overrides keep
+their existing precedence. The source section grants no import or publication
+authority.
+
+A receiver can also supply explicit contribution entries.
+A receiver selects moduleName and references the owned section array through
+nConfig's existing module-qualified ordinary-property reader. The reader does
+not activate the source, evaluate unrelated owner properties, create a selector
+or bypass the existing contribution validator. The selected sections must remain
+nonempty valid identifiers. Missing owners/defaults fail at reference resolution;
+selected releases retain normal manifest/header/destination validation. The empty
+default map and every unselected owner recipe confer no discovery or execution.
+
+Do not infer the recipe by exposing every installed manifest section, by a role
+label or from all active modules. Manifests describe release facts, including
+EXPLICIT/Sample policy; they cannot supply the receiver's deliberate bounded
+optional feature choice. The same source can provide separate access and Process
+definition recipes while remaining inactive on both receivers. The receiver's
+actual selected headers and effective schema/module owners still decide target
+admission, and original actor/tenant/permission checks still decide execution.
+
+Later project/runtime layers may replace or narrow explicit sections or remove
+their keyed override. Derived Sample eligibility follows the selected domain
+and its owner recipe. A module-qualified reference reads source-owned defaults; an
+intentional receiver difference belongs on the selected contributions entry’s sections,
+not a repeated copy of the Framework default or an assumed override of an inert
+map that is never selected. Preserve existing replace wrappers for complete
+section replacement. A shorter/empty list must not retain unintended inherited
+sections; remove the source to disable admission, because an empty selected list
+is invalid. Selection order and EXPLICIT policy remain unchanged. Derived recipe sources use the existing selected topology and the source reader.
+The number of eligible peers does not affect the selector limit.
+
+Business evaluators and users see the same release catalogue and governed
+preparation actions. Operators still select optional data and obtain normal
+permissions; visibility alone never grants access. Partner developers select
+owned recipes and actual receiver differences. Framework maintainers and AI tools
+keep defaults in the source owner and prove discovery, refusal, replacement and
+no-execution behavior in receiverContributionDefaults.test.js plus existing
+selection/destination contracts. A missing reference is corrected at its owner
+or explicit receiver selection; never recover by exposing adjacent sections,
+activating a source, changing receipts or replaying data.
+
+
+## Governed co-located release dispatch
+
+BackOffice may invoke nImport's `dispatchGovernedRelease` for an explicitly
+selected Init, Core or Sample validation or installation on the same runtime.
+The adapter revalidates the exact original human access bearer using the current
+authorization provider and requires the same signed actor, tenant and Enterprise.
+It resolves the active prepared import route and applies its existing exposure,
+private capture, token, access group and action permission checks. Selected
+tenant provisioning still runs its existing readiness owner before dispatch.
+The typed controller normalizes the explicit release plan and receives the
+original per-group idempotency key. Existing release, receipt, continuation and
+execution owners govern all effects. Remote imports use the same HTTP routes
+with the original operator and verified HTTPS. Start-up Init continues through
+its existing private owner invocation.
+
+### Dedicated Profile deployment grant adoption
+
+A Profile-owned `EXPLICIT` Init reference release for the Platform destination can
+select a dedicated tenant in the existing `tenants` header on
+`principalScopeAssignment.ensureDeploymentAll`. Startup uses this header to
+skip unrelated tenants. The selected operation receives private provenance for
+its original request and checked rows with unique codes from one declared record
+dataset. Profile validates current Enterprise, principal and deployment authority
+before each first insert. Other owners, altered rows, shared vocabulary and
+generic save operations remain outside this capability.
+
+### Owner-verified completion of an interrupted Sample
+
+An explicit Staged reference installer may supply independent proof for its original failed first installation. nImport offers recovery only to the originating signed employee, Enterprise, tenant and receiver when the exact sealed plan, successful prerequisite receipts and unchanged failed installation still match. The owner must enumerate every existing member, bind its original sources, and distinguish untouched records from the exact missing members. Axis confirms the signed offer on the existing execution. Compare-and-swap protects the execution and installation revisions. A repeated confirmation reads the original result. A further explicit recovery requires proven progress without regression. A running or ambiguous claim remains subject to receipt inspection. Media implements this contract for qualified public image sets with unchanged source bytes and ownership.
+
+For an already-confirmed partial Sample whose entire expected membership now exists, Media can acknowledge the outcome with zero Media writes. The originating receipt retains its preceding confirmed evidence. The unchanged set and all previously retained members stay pinned. The signed offer binds current identities, creation and update timestamps and schema-governed access groups of newly completed members, as well as both source bytes and their rights. Any change between inspection and confirmation invalidates that offer. Historical authorship needs independent evidence.

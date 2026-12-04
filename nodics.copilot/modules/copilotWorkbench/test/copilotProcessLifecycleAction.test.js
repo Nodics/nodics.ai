@@ -11,7 +11,14 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotWorkbench/test/copilotProcessLifecycleAction @description Verifies all fixed Process definition and instance commands retain exact review, authority, routing and result validation. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotProcessLifecycleAction
+ * @description Verifies all fixed Process definition and instance commands retain exact review, authority,
+ *   routing and result validation.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -62,7 +69,7 @@ const configuration = {
       enabled: true,
       moduleName: "workflow",
       connectionName: "processServer",
-      targetAuthority: { runtimeRole: "PROCESS" },
+      targetAuthority: { publication: "OPERATIONAL", server: "selected-owner" },
     },
     processLifecycleTimeoutMs: 30000,
   },
@@ -115,6 +122,7 @@ function fixture(operation) {
     },
     DefaultLoggerService: { inheritRequestPrivacy: () => undefined },
     DefaultModuleService: {
+      ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
       invokeModule: async (invocation) => {
         calls.push(invocation);
         const kind = adapter.declaration(operation).kind;

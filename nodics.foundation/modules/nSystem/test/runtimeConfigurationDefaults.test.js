@@ -15,6 +15,7 @@
  * later nConfig overrides, without providers, credential creation or persistence.
  * @owner system
  * @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 'use strict';
 const test = require('node:test');

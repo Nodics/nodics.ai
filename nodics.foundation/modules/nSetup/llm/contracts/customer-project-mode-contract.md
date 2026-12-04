@@ -165,9 +165,7 @@ each consuming a separate reusable accelerator:
 
 | Reference extension | Reusable accelerator |
 | --- | --- |
-| agora.apparel | apparel |
-| agora.electronics | electronics |
-| agora.telco | telco |
+| agora.apparel | `agora` (Agora Apparel, with `agoraCore`, `agoraCatalog` and `agoraWeb`) |
 | circa.ewaste | eWaste |
 
 Reference identity, branding, catalogues, media, optional sample records and

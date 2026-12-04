@@ -1,0 +1,48 @@
+{
+  "definitions": [
+    {
+      "code": "manualWorkReview",
+      "name": "Manual work review",
+      "ownerModule": "workflow",
+      "policy": {
+        "startIdentity": "SIGNED_EMPLOYEE",
+        "actorPolicy": {
+          "permission": "process.task.complete",
+          "enterpriseContextField": "enterpriseCode",
+          "requesterContextField": "requestedBy"
+        }
+      },
+      "graph": {
+        "nodes": [
+          {
+            "code": "start",
+            "type": "START",
+            "name": "Start review"
+          },
+          {
+            "code": "reviewWork",
+            "type": "TASK",
+            "name": "Review the work"
+          },
+          {
+            "code": "end",
+            "type": "END",
+            "name": "Review complete"
+          }
+        ],
+        "transitions": [
+          {
+            "code": "sendForReview",
+            "source": "start",
+            "target": "reviewWork"
+          },
+          {
+            "code": "finishReview",
+            "source": "reviewWork",
+            "target": "end"
+          }
+        ]
+      }
+    }
+  ]
+}

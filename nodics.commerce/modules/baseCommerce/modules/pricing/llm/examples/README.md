@@ -1,6 +1,6 @@
 # Pricing examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Pricing, Promotions, and Tax Management](../../data/docs-v001/records/documentation/pricingDocumentationComponentData.js)
 
 ## Source authoring customization
 

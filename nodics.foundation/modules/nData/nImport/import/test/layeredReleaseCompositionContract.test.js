@@ -14,6 +14,7 @@
  * @description Runs actual release discovery, planning, header assignment and JS processing with in-memory installation and persistence boundaries.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -117,18 +118,18 @@ test('project release inherits matching current source fields without replaying 
             DefaultSchemaAuthoringPolicyService: require('../../../../nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService'),
             DefaultImportUtilityService: utility,
             DefaultDataInstallationService: {
-                get: async request => ({ code: 'SUC_DBS_00000', result: [...installations.values()].filter(value => !request.query.code || value.code === request.query.code) }),
+                get: async request => ({ code: 'SUC_FIND_00000', result: [...installations.values()].filter(value => !request.query.code || value.code === request.query.code) }),
                 save: async request => {
                     const stored = { ...request.model, revision: 1 };
                     installations.set(stored.code, stored);
-                    return { code: 'SUC_DBS_00000', result: stored };
+                    return { code: 'SUC_SAVE_00000', result: stored };
                 },
                 update: async request => {
                     const existing = installations.get(request.query.code);
                     if (!existing || (existing.revision || 0) !== request.query.revision)
-                        return { code: 'SUC_DBS_00000', result: { matchedCount: 0, modifiedCount: 0 } };
+                        return { code: 'SUC_UPD_00000', result: { matchedCount: 0, modifiedCount: 0 } };
                     installations.set(request.model.code, { ...request.model, revision: (existing.revision || 0) + 1 });
-                    return { code: 'SUC_DBS_00000', result: { matchedCount: 1, modifiedCount: 1 } };
+                    return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
                 }
             },
             DefaultPipelineService: { start: async (name, request) => {
@@ -189,7 +190,8 @@ test('startup evaluates init deltas on every run and refuses running or edited a
     const saved = { NODICS: global.NODICS, CONFIG: global.CONFIG };
     t.after(() => { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete global[key]; else global[key] = value; } });
     global.NODICS = { getSelectedEnvironmentName: () => 'testEnvironment' };
-    global.CONFIG = { get: key => key === 'runtimeRole' ? { code: 'PLATFORM' } : undefined };
+    const startupConfiguration = { runtimeRole: { code: 'PLATFORM' }, defaultTenant: 'startup-tenant' };
+    global.CONFIG = { get: key => startupConfiguration[key] };
     const release = { releaseCode: 'owner:init-v001', moduleName: 'owner', dataType: 'init', version: '0.0.0', checksum: 'initial' };
     let state = 'NOT_INSTALLED', checksum = undefined, executions = 0;
     const service = Object.assign({}, releases, {

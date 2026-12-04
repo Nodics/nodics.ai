@@ -11,10 +11,18 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module pricing/test/pricingMerchantEvidenceContract @description Isolated native published pricing, exact runtime/business admission, source membership and no-fallback fixtures. @layer test @owner pricing */
+/**
+ * @module pricing/test/pricingMerchantEvidenceContract
+ * @description Isolated native published pricing, exact runtime/business admission, source membership and
+ *   no-fallback fixtures.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const owner = require("../src/service/defaultPricingMerchantEvidenceService");
+const databaseUtils = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const exact = require("../src/service/defaultExactAmountService");
 const selector = require("../src/service/defaultPriceSelectionService");
 const decision = require("../src/service/defaultPricingDecisionService");
@@ -28,6 +36,7 @@ function fixture(t) {
     NODICS: global.NODICS,
   };
   t.after(() => Object.assign(global, previous));
+  global.UTILS = { ...databaseUtils };
   global.CLASSES = { NodicsError: class extends Error {} };
   const auth = {
       principalType: "service",
@@ -115,12 +124,10 @@ function fixture(t) {
       },
     ];
   const generated = (get) => ({
-    get: async ({ query }) => ({
-      code: "SUC_READ",
-      result: get().filter((row) =>
-        Object.keys(query).every((key) => row[key] === query[key]),
-      ),
-    }),
+    get: async ({ query }) => {
+      const result = get().filter(row => Object.entries(query).every(([key, value]) => row[key] === value));
+      return { code: "SUC_FIND_00000", result, count: result.length };
+    },
   });
   global.CONFIG = { get: key => key === "runtimeRole" ? { code: "UNRELATED", publication: "OPERATIONAL" } : ({ merchantEvidence: { qualified: true } }) };
   global.SERVICE = {
@@ -137,6 +144,7 @@ function fixture(t) {
     DefaultCartEntryService: generated(() => entries),
     DefaultPricingPublicationService: {
       deliveryEnabled: () => true,
+      rowProductCodes: async () => [],
       readConfigured: async () => records,
     },
     DefaultExactAmountService: exact,
@@ -267,7 +275,7 @@ test("publication disabled, competing tiers, variants and incomplete envelopes n
   );
   delete f.entries[0].variantCode;
   global.SERVICE.DefaultCartEntryService.get = async () => ({
-    code: "SUC_READ",
+    code: "SUC_FIND_00000",
     result: f.entries,
     total: 2,
   });
@@ -276,11 +284,23 @@ test("publication disabled, competing tiers, variants and incomplete envelopes n
     /ERR_PRICING_MERCHANT_UNCONFIRMED/,
   );
 });
+test("merchant evidence requires the acknowledged generated receipt from each canonical owner", async (t) => {
+  const f = fixture(t);
+  const result = [f.cart];
+  for (const receipt of [
+    { code: "SUC_SAVE_00000", count: 1, result }, { code: "SUC_FIND_00000", acknowledged: false, count: 1, result },
+    { code: "SUC_FIND_00000", result }, { code: "SUC_FIND_00000", count: 1, data: [], result },
+    { code: "SUC_FIND_00000", count: 1, totalCount: 2, result }, { code: "SUC_FIND_00000", count: 2, result: [...result, ...result] },
+  ]) {
+    global.SERVICE.DefaultCartService.get = async () => receipt;
+    await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  }
+});
 test("canonical source drift during evidence evaluation refuses", async (t) => {
   const f = fixture(t);
   let reads = 0;
   global.SERVICE.DefaultCartService.get = async () => ({
-    code: "SUC_READ",
+    code: "SUC_FIND_00000", count: 1,
     result: [{ ...f.cart, revision: ++reads === 1 ? 2 : 3 }],
   });
   await assert.rejects(
@@ -339,7 +359,7 @@ function delegatedFixture(t) {
     runtimeInstanceId: 'fixture-runtime', runtimeScope: { instanceCode: 'fixture-runtime', projectCode: 'fixture',
       environmentCode: 'test', serverCode: 'commerce', assignmentCode: 'fixture-assignment' },
     userGroups: ['serviceAccountUserGroup'] });
-  global.UTILS = { isBlank: value => !value || !Object.keys(value).length };
+  global.UTILS = { ...databaseUtils, isBlank: value => !value || !Object.keys(value).length };
   global.NODICS = { getServerState: () => 'started' };
   f.couponReads = [];
   const ref = code => ({ moduleName: 'profile', schemaName: 'enterprise', code });
@@ -373,8 +393,9 @@ function delegatedFixture(t) {
     const response = { success: { result: Object.entries(request.query).every(([key, value]) => row[key] === value)
       ? [structuredClone(row)] : [] } };
     if (schemaName === 'coupon') f.couponReads.push({ query: structuredClone(request.query), authData: structuredClone(request.authData) });
+    const count = response.success.result.length;
     await readPolicy.providerResult(request, response, model);
-    return { code: 'SUC_READ', result: response.success.result };
+    return { code: 'SUC_FIND_00000', count, result: response.success.result };
   };
   CONFIG.get = key => key === 'runtimeRole' ? { code: 'UNRELATED', publication: 'OPERATIONAL' } : key === 'accessPoints' ? { readAccessPoint: 1, fullAccessPoint: 10 }
     : key === 'promotion' ? { sellerAuthorization: { enabled: true, qualified: true, maximumSellers: 10 } }
@@ -391,7 +412,7 @@ function delegatedFixture(t) {
     DefaultPromotionOperationService: { ...operation, requireOperationalRuntime() {} },
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultPromotionDistributionAdmissionService: { assertInstalled: async () => true },
-    DefaultPromotionService: { get: async () => ({ code: 'SUC_READ', result: [structuredClone(f.campaign)] }) },
+    DefaultPromotionService: { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [structuredClone(f.campaign)] }) },
     DefaultLoggerService: { hasPrivateCaptureProtection: () => true, isRequestPrivacyQualified: () => true,
       runSensitiveOperation: (_r, action) => action() },
   });
@@ -563,22 +584,35 @@ function businessFixture(t) {
   CONFIG.get = key => key === 'pricing' ? f.pricing : key === 'runtimeRole' ? f.role
     : key === 'identityGovernance' ? require('../../../../../../nodics.foundation/modules/nAuth/config/properties').identityGovernance : get(key);
   NODICS.getSelectedEnvironmentName = () => f.environment;
+  SERVICE.DefaultRuntimeReceiverApprovalService = {
+    open: async (_request, ownerName, scopeCode, options) => {
+      assert.equal(ownerName, 'pricing'); assert.equal(scopeCode, 'merchantEvidence');
+      if (options?.requireAdopted && !f.approvedEntries) throw new Error('Approval absent');
+      return { entries: structuredClone(f.approvedEntries ?? f.pricing.merchantEvidence.businessCallers.callers) };
+    },
+    assertCurrent: async proof => {
+      if (f.approvalRevoked) throw new Error('Pricing merchant approval revoked');
+      assert.deepEqual(proof.entries, f.approvedEntries ?? f.pricing.merchantEvidence.businessCallers.callers);
+    },
+  };
   return f;
 }
 
 /** Installs the actual retained Pricing reader with an original book and mutable isolated candidate fixtures. @param {Object} f Private merchant fixture. @returns {Object} Candidate installation and observations. */
 function retainedBook(f) {
   const pricing = require('../src/service/defaultPricingPublicationService'), scope = { tenant: 'tenant', enterpriseCode: 'issuer' };
-  f.pricing.publication = { runtimeRole: 'ONLINE', maxDependencies: 10,
-    delivery: { enabled: true, rowReleases: true, storeCodes: ['outlet'], rootCodesByStore: { outlet: ['book'] } } };
+  f.pricing.publication = { runtimeRole: 'ONLINE', maxDependencies: 10 };
+  installStoreSelection();
   const records = structuredClone(f.records), payload = { ...scope, rootType: 'priceBook', rootCode: 'book', records };
   const version = pricing.fingerprint(payload), pointers = [{ ...scope, code: pricing.pointerCode(payload, scope),
     version, revision: 1, receiptCode: 'book-receipt' }];
   const releases = [{ ...scope, code: version, fingerprint: version, rootType: 'priceBook', rootCode: 'book', payload }];
   const receipts = [{ ...scope, code: 'book-receipt', pointerCode: pointers[0].code, targetVersion: version,
     expectedRevision: 0, fingerprint: version, applied: true }];
-  const generated = rows => ({ get: async ({ query }) => ({ code: 'SUC_READ',
-    result: rows.filter(row => Object.entries(query).every(([key, value]) => row[key] === value)).map(row => structuredClone(row)) }) });
+  const generated = rows => ({ get: async ({ query }) => {
+    const result = rows.filter(row => Object.entries(query).every(([key, value]) => row[key] === value)).map(row => structuredClone(row));
+    return { code: 'SUC_FIND_00000', count: result.length, result };
+  } });
   const owner = { ...pricing, targetServices: () => ({ pointer: generated(pointers), release: generated(releases), receipt: generated(receipts) }) };
   SERVICE.DefaultPricingPublicationService = owner;
   return { owner, pointers,
@@ -674,13 +708,19 @@ test('exact group-free business admission keeps signed runtime unchanged and bou
   assert.equal(owner.admit, undefined, 'Private registration is not a generic authority helper');
   await assert.rejects(owner.readCoupon(captured, f.coupon.code), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
   await assert.rejects(owner.readCoupon({ ...captured }, f.coupon.code), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  f.approvedEntries = [];
+  await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  f.approvedEntries = [structuredClone(f.grant)];
+  f.approvalRevoked = true;
+  await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
 });
 
 test('Pricing-only business delegation cannot lend canonical persistence authority to Product row pins', async t => {
   const f = businessFixture(t), original = structuredClone(f.auth), discovery = require('../../product/src/service/defaultProductDiscoveryService');
   f.cart.locale = 'en';
   f.pricing.publication = { delivery: { rowReleases: true } };
-  SERVICE.DefaultPricingPublicationService.rowProductCodes = async () => ['product'];
+  SERVICE.DefaultPricingPublicationService.rowProductCodes = async () =>
+    f.pricing.publication.delivery.rowReleases === false ? [] : ['product'];
   let selections = 0;
   SERVICE.DefaultProductDiscoveryService = { ...discovery, consumerReferences: async function (context, items) {
     selections++;
@@ -695,6 +735,27 @@ test('Pricing-only business delegation cannot lend canonical persistence authori
   f.pricing.publication.delivery.rowReleases = false;
   assert.equal((await owner.evaluate(f.input)).subtotalAmount, '25', 'Unselected delivery retains existing qualified Pricing delegation');
   assert.equal(selections, 1);
+});
+
+test('a dedicated merchant evidence veto wins over the runtime default and preserves the signed caller', async t => {
+  const f = businessFixture(t), get = CONFIG.get, original = structuredClone(f.input.authData);
+  const dedicated = structuredClone(f.pricing);
+  CONFIG.get = (key, tenant) => key === 'pricing' && tenant === f.input.tenant ? dedicated : get(key, tenant);
+  assert.equal((await owner.evaluate(f.input)).enterpriseCode, 'issuer');
+  dedicated.merchantEvidence.qualified = false;
+  await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  assert.equal(f.pricing.merchantEvidence.qualified, true);
+  assert.deepEqual(f.input.authData, original);
+});
+
+test('merchant delegation without a switch uses only adopted exact callers', async t => {
+  const f = businessFixture(t);
+  delete f.pricing.merchantEvidence.businessCallers.enabled;
+  await assert.rejects(owner.evaluate(f.input));
+  f.approvedEntries = [f.grant];
+  assert.equal((await owner.evaluate(f.input)).enterpriseCode, 'issuer');
+  f.pricing.merchantEvidence.businessCallers.enabled = false;
+  await assert.rejects(owner.evaluate(f.input));
 });
 
 test('same-enterprise body selection needs no cross-enterprise policy and preserves legacy three selectors', async t => {
@@ -752,7 +813,7 @@ test('request, policy, runtime, privacy and publication-context drift refuse acr
       f => { f.input.authData.permissions = []; },
       f => { f.grant.assignmentCode = 'other'; },
       f => { f.pricing.merchantEvidence.qualified = false; },
-      f => { f.pricing.publication = { delivery: { enabled: false } }; },
+      f => { f.pricing.publication = { delivery: { rowReleases: true } }; },
       f => { SERVICE.DefaultModuleService.isLocalModuleActive = () => false; },
       f => { f.environment = 'other'; },
       () => { SERVICE.DefaultLoggerService.hasPrivateCaptureProtection = () => false; },
@@ -805,8 +866,13 @@ test('HTTP controller preserves signed scope aliases and private identity; body 
 
 test('group-free merchant admission reads actual activated Pricing pointer/receipt/release without widening ordinary reads', async t => {
   const f = businessFixture(t), publication = require('../src/service/defaultPricingPublicationService');
-  f.pricing.publication = { runtimeRole: 'ONLINE', delivery: { enabled: true,
-    storeCodes: ['outlet'], rootCodesByStore: { outlet: ['book'] } } };
+  const get = CONFIG.get;
+  const exposure = { default: { enabled: true }, categories: { commerceMerchantPricing: { enabled: true } } };
+  CONFIG.get = key => key === 'apiExposure' ? exposure : get(key);
+  SERVICE.DefaultRequestHandlerPipelineService = require('../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService');
+  delete f.pricing.merchantEvidence.qualified;
+  f.pricing.publication = { runtimeRole: 'ONLINE', delivery: { rowReleases: false } };
+  installStoreSelection();
   SERVICE.DefaultPricingPublicationService = publication;
   const scope = { tenant: 'tenant', enterpriseCode: 'issuer' },
     payload = { ...scope, rootType: 'priceBook', rootCode: 'book', records: f.records },
@@ -831,28 +897,58 @@ test('group-free merchant admission reads actual activated Pricing pointer/recei
         reads++;
         assert.equal(request.authData.isSystem, true);
         assert.deepEqual(request.query, { ...scope, code: records[kind].code });
-        return { code: 'SUC_READ', result: [structuredClone(records[kind])] };
+        return { code: 'SUC_FIND_00000', count: 1, result: [structuredClone(records[kind])] };
       },
       save: () => assert.fail('merchant read cannot retain policy'),
       update: () => assert.fail('merchant read cannot activate policy'),
     };
   }
   const original = structuredClone(f.auth);
+  await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  f.approvedEntries = [f.grant];
+  delete exposure.categories.commerceMerchantPricing;
+  await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  exposure.categories.commerceMerchantPricing = { enabled: true };
+  f.pricing.merchantEvidence.qualified = false;
+  await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  delete f.pricing.merchantEvidence.qualified;
   assert.equal((await owner.evaluate(f.input)).subtotalAmount, '25');
   assert.equal(reads, 6, 'Both passes verify real activated pointer, receipt and immutable release');
   assert.deepEqual(f.auth, original);
   const ordinary = { ...scope, authData: f.auth };
   assert.equal(publication.activatedReadAuth(ordinary, SERVICE.DefaultPricingPolicyReleaseService), f.auth);
   await assert.rejects(publication.readConfigured({ ...ordinary, storeCode: 'outlet' }));
+  const storeSelection = SERVICE.DefaultPublicationDeliverySelectionService;
+  let approvals = 0;
+  SERVICE.DefaultPublicationDeliverySelectionService = {
+    resolve: async (...args) => {
+      const approval = await storeSelection.resolve(...args);
+      return approvals++ === 0 ? { ...approval, revision: 2 } : approval;
+    },
+  };
+  await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
+  SERVICE.DefaultPublicationDeliverySelectionService = storeSelection;
   records.receipt.targetVersion = 'other';
   await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
 });
 
+/** Binds retained merchant fixtures to one approved Store. */
+function installStoreSelection() {
+  SERVICE.DefaultPublicationDeliverySelectionService = { resolve: async (request, moduleName) => {
+    assert.equal(moduleName, 'pricing');
+    assert.equal(request.tenant, 'tenant');
+    return request.storeCode === 'outlet' ?
+      { adopted: true, selected: true, rootCodes: ['book'], revision: 1 } : { adopted: true, selected: false };
+  } };
+}
+
 test('framework merchant admission, exposure and monetary qualification defaults remain disabled', () => {
   const pricing = require('../config/properties'), promotion = require('../../promotion/config/properties');
-  assert.equal(pricing.pricing.merchantEvidence.qualified, false);
-  assert.deepEqual(pricing.pricing.merchantEvidence.businessCallers, { enabled: false, callers: [] });
-  assert.equal(pricing.apiExposure.categories.commerceMerchantPricing.enabled, false);
+  assert.equal(pricing.pricing.merchantEvidence.qualified, undefined);
+  assert.deepEqual(pricing.pricing.merchantEvidence.businessCallers, { callers: [] });
+  assert.deepEqual(pricing.apiExposure.categories.commerceMerchantPricing, { receiverSelectable: true });
+  const route = require('../src/router/routers').pricing.merchantEvidence.evaluate;
+  assert.deepEqual(route.apiExposure, { category: 'commerceMerchantPricing', requireAdmission: true });
   assert.equal(promotion.promotion.merchantBenefits.qualified, false);
   assert.equal(promotion.promotion.merchantBenefits.pricedSource.qualified, false);
   assert.equal(promotion.promotion.merchantBenefits.pricedSource.allowInsecureLoopback, false);

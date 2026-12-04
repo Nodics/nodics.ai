@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/facade/identity/defaultProfileGiftNotificationRecipientFacade @description Resolves exact gift-source participants through the Profile owner. @layer facade @owner profile */
+/**
+ * @module profile/facade/identity/defaultProfileGiftNotificationRecipientFacade
+ * @description Resolves exact gift-source participants through the Profile owner.
+ * @layer facade
+ * @owner profile
+ * @override A later active module can extend DefaultProfileGiftNotificationRecipientFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
   /** Retains original service admission and all selectors for independent source revalidation. */
   resolve: function (request) { return SERVICE.DefaultProfileGiftNotificationRecipientService.resolve(request); },

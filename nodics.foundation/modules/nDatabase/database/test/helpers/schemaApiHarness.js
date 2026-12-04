@@ -12,7 +12,8 @@
  * @module database/test/helpers/schemaApiHarness
  * @description Exercises compiled canonical controller, facade and service templates against test persistence doubles.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Supply the effective schema and its service double when exercising project-specific generated CRUD behavior.
  */
 const fs = require('node:fs');
 const path = require('node:path');

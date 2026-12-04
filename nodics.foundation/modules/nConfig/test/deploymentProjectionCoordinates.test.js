@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module nConfig/test/deploymentProjectionCoordinates @description Protects explicit deployment selection from inherited process selectors without activating any runtime or provider. @owner nConfig @layer test */
+/**
+ * @module nConfig/test/deploymentProjectionCoordinates
+ * @description Protects explicit deployment selection from inherited process selectors without activating any runtime or provider.
+ * @owner config
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');

@@ -11,18 +11,38 @@
 
 /**
  * @module profile/acceptance/defaultEnterpriseActorOwnerAcceptanceService
- * @description Opt-in live acceptance for Profile-owned Enterprise actor, membership, scope, revocation, tenant, and explicit relationship boundaries.
+ * @description Opt-in live acceptance for Profile-owned Enterprise actor, membership, scope, revocation,
+ *   tenant, and explicit relationship boundaries.
+ * @layer service
  * @owner profile
- * @layer tooling
- * @override Preserve canonical Profile authority, reviewed fixture selection, runtime-only credentials, and owner API delegation.
+ * @override Preserve canonical Profile authority, reviewed fixture selection, runtime-only credentials, and
+ *   owner API delegation.
  */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import profileProperties from "../../../config/properties.js";
+import profileRouters from "../../router/routers.js";
 import { createAcceptanceContext } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs";
 
 const identifierPattern = /^[A-Za-z0-9_.:@|-]{1,200}$/;
+const profileApiPrefix = "/nodics/profile/v0";
+const { loadDefaults, principalScopes } = profileRouters.profile;
+const revokeMembershipRoute = loadDefaults.revokeMembership;
+const revocationFields = revokeMembershipRoute.requestBody.content["application/json"].schema.properties;
+const revocationOperationPattern = new RegExp(revocationFields.operationId.pattern);
+const defaultPolicy = {
+  contractVersion: 1,
+  maximumRequiredScopes: 20,
+  refusalStatuses: [401, 403, 404],
+  routes: {
+    memberships: profileApiPrefix + loadDefaults.listOwnMemberships.key,
+    scopes: profileApiPrefix + principalScopes.mine.key,
+    teamWorkspace: profileApiPrefix + loadDefaults.enterpriseTeamWorkspace.key,
+    revokeMembership: profileApiPrefix + revokeMembershipRoute.key,
+    administrationWorkspace: profileApiPrefix +
+      loadDefaults.administrationConsentWorkspace.key.replace("/:enterpriseCode", "/{enterpriseCode}"),
+  },
+};
 
 function fail(message, code = "PROFILE_ENTERPRISE_ACTOR_OWNER_ACCEPTANCE_REFUSED") {
   throw Object.assign(new Error(message), { code });
@@ -52,7 +72,7 @@ function digest(value) {
 }
 
 function configuredPolicy(policy) {
-  const value = policy || profileProperties.profileAcceptance?.enterpriseActorOwner;
+  const value = policy || defaultPolicy;
   exactObject(value, ["contractVersion", "maximumRequiredScopes", "refusalStatuses", "routes"], [], "Profile acceptance policy");
   requireEvidence(value.contractVersion === 1 && Number.isSafeInteger(value.maximumRequiredScopes) &&
     value.maximumRequiredScopes > 0 && value.maximumRequiredScopes <= 100,
@@ -63,7 +83,7 @@ function configuredPolicy(policy) {
   exactObject(value.routes, ["memberships", "scopes", "teamWorkspace", "revokeMembership", "administrationWorkspace"], [],
     "Profile acceptance routes");
   for (const [key, route] of Object.entries(value.routes))
-    requireEvidence(typeof route === "string" && route.startsWith("/nodics/profile/v0/"),
+    requireEvidence(typeof route === "string" && route.startsWith(profileApiPrefix + "/"),
       "Profile acceptance route is invalid: " + key);
   requireEvidence(value.routes.administrationWorkspace.includes("{enterpriseCode}"),
     "Profile administration workspace route requires an enterprise placeholder");
@@ -91,8 +111,10 @@ export function validateEnterpriseActorOwnerAcceptanceSelection(value, policy) {
   identifier(selection.runCode, "runCode", 120);
   exactObject(selection.owner,
     ["tenantCode", "enterpriseCode", "membershipAssignmentCode", "requiredScopes"], [], "owner");
-  for (const key of ["tenantCode", "enterpriseCode", "membershipAssignmentCode"])
+  for (const key of ["tenantCode", "enterpriseCode"])
     identifier(selection.owner[key], "owner." + key);
+  identifier(selection.owner.membershipAssignmentCode, "owner.membershipAssignmentCode",
+    revocationFields.assignmentCode.maxLength);
   requireEvidence(Array.isArray(selection.owner.requiredScopes) && selection.owner.requiredScopes.length > 0 &&
     selection.owner.requiredScopes.length <= defaults.maximumRequiredScopes,
   "owner.requiredScopes is invalid");
@@ -119,10 +141,13 @@ export function validateEnterpriseActorOwnerAcceptanceSelection(value, policy) {
 
   exactObject(selection.revocation,
     ["assignmentCode", "enterpriseCode", "revision", "operationId"], [], "revocation");
-  for (const key of ["assignmentCode", "enterpriseCode", "operationId"])
-    identifier(selection.revocation[key], "revocation." + key);
-  requireEvidence(Number.isSafeInteger(selection.revocation.revision) && selection.revocation.revision > 0,
-    "revocation.revision is invalid");
+  identifier(selection.revocation.assignmentCode, "revocation.assignmentCode",
+    revocationFields.assignmentCode.maxLength);
+  identifier(selection.revocation.enterpriseCode, "revocation.enterpriseCode");
+  requireEvidence(typeof selection.revocation.operationId === "string" &&
+    revocationOperationPattern.test(selection.revocation.operationId), "revocation.operationId is invalid");
+  requireEvidence(Number.isSafeInteger(selection.revocation.revision) &&
+    selection.revocation.revision >= revocationFields.revision.minimum, "revocation.revision is invalid");
   requireEvidence(selection.revocation.enterpriseCode === selection.owner.enterpriseCode,
     "The disposable membership must belong to the reviewed actor owner");
   requireEvidence(selection.revocation.assignmentCode !== selection.owner.membershipAssignmentCode,

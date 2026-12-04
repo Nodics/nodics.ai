@@ -13,11 +13,14 @@
  * @module nCache/cache/service/policy/DefaultCachePolicyService
  * @description Centralizes router/API and DAO/schema cacheability decisions using layered properties while preserving legacy utility checks.
  * @layer service
- * @owner nCache/cache
+ * @owner cache
  * @override Project modules may replace this policy service or override `cache.cacheability` properties to tune cache safety without changing Nodics foundation code.
  */
 
 const _ = require('lodash');
+
+// Registered routes are shared across tenants and replaced when the router reloads.
+const tenantRouteCache = new WeakMap();
 
 module.exports = {
     /**
@@ -25,26 +28,40 @@ module.exports = {
      *
      * @returns {Object} Effective cacheability policy.
      */
-    getPolicyOptions: function () {
-        let defaults = {
-            enabled: true,
-            maxPayloadBytes: 262144,
-            allowSensitiveFields: false,
-            skipEmptyResults: false,
-            skipBinaryPayloads: true,
-            logSkippedReason: true,
-            handlerFailureMode: 'failClosed',
-            policyHandlers: [],
-            sensitiveFieldNames: ['password', 'token', 'accessToken', 'refreshToken', 'authorization', 'apiKey', 'secret', 'credential']
-        };
+    getPolicyOptions: function (tenant) {
+        const defaults = require('../../../config/properties').cache.cacheability;
         try {
-            let cacheConfig = typeof CONFIG !== 'undefined' && CONFIG.get && CONFIG.get('cache') || {};
+            const cacheConfig = typeof CONFIG !== 'undefined' && CONFIG.get('cache', tenant);
+            if (!cacheConfig) return { enabled: false, logSkippedReason: false };
             let options = _.merge({}, defaults, cacheConfig.cacheability || {});
             if (cacheConfig.enabled === false) options.enabled = false;
             return options;
         } catch (error) {
-            return defaults;
+            return { enabled: false, logSkippedReason: false };
         }
+    },
+
+    /** Records one admitted tenant's change against the actual registered route. */
+    updateApiCacheOptions: function (route, tenant, changes) {
+        let overrides = tenantRouteCache.get(route);
+        if (!overrides) {
+            overrides = new Map();
+            tenantRouteCache.set(route, overrides);
+        }
+        overrides.set(tenant, _.merge({}, overrides.get(tenant), changes));
+    },
+
+    /** Resolves current owner defaults plus only this tenant's runtime cache changes. */
+    getApiCacheOptions: function (route, tenant) {
+        const override = tenantRouteCache.get(route)?.get(tenant);
+        return override ? _.merge({}, route.cache, override) : route?.cache;
+    },
+
+    /** Applies the registered legacy result predicate, with the same opt-in for owners running without nRouter. */
+    resultAllowed: function (result, owner, predicate) {
+        if (!owner?.cache?.enabled) return false;
+        if (typeof global.UTILS?.[predicate] === 'function') return global.UTILS[predicate](result, owner);
+        return !!result && typeof result === 'object' && Object.keys(result).length > 0;
     },
 
     /**
@@ -55,12 +72,13 @@ module.exports = {
      * @returns {Object} Cacheability decision with reason and metadata.
      */
     isApiCacheable: function (request, responseSuccess) {
-        let legacyAllowed = !UTILS || typeof UTILS.isApiCashable !== 'function' || UTILS.isApiCashable(responseSuccess && responseSuccess.result, request.router);
+        const route = { ...request.router, cache: this.getApiCacheOptions(request.router, request.tenant) };
+        const legacyAllowed = this.resultAllowed(responseSuccess?.result, route, 'isApiCashable');
         return this.evaluateCacheability({
             layer: 'router',
             legacyAllowed: legacyAllowed,
             payload: responseSuccess,
-            policyOwner: request.router,
+            policyOwner: route,
             tenant: request.tenant,
             moduleName: request.moduleName,
             channelName: typeof SERVICE !== 'undefined' && SERVICE.DefaultCacheService && typeof SERVICE.DefaultCacheService.getRouterCacheChannel === 'function' ? SERVICE.DefaultCacheService.getRouterCacheChannel(request.router.routerName) : 'router'
@@ -78,7 +96,7 @@ module.exports = {
         if (request.schemaModel?.rawSchema?.readProtection !== undefined) {
             return { cacheable: false, reason: 'schemaReadProtection', reasonCode: 'RSN_CACHE_00010' };
         }
-        let legacyAllowed = !UTILS || typeof UTILS.isItemCashable !== 'function' || UTILS.isItemCashable(responseSuccess && responseSuccess.result, request.schemaModel);
+        const legacyAllowed = this.resultAllowed(responseSuccess?.result, request.schemaModel, 'isItemCashable');
         return this.evaluateCacheability({
             layer: 'schema',
             legacyAllowed: legacyAllowed,
@@ -119,7 +137,7 @@ module.exports = {
      * @returns {Object} Cacheability decision.
      */
     evaluateCacheability: function (context) {
-        let options = this.getPolicyOptions();
+        let options = this.getPolicyOptions(context.tenant);
         if (options.enabled === false) return this.finalizeDecision(this.reject(context, 'cacheabilityDisabled'), context);
         if (context.legacyAllowed === false) return this.finalizeDecision(this.reject(context, 'legacyPolicyRejected'), context);
         if (options.skipBinaryPayloads !== false && this.hasBinaryPayload(context.payload)) return this.finalizeDecision(this.reject(context, 'binaryPayload'), context);
@@ -169,10 +187,15 @@ module.exports = {
             try {
                 let delegate = this.resolvePolicyHandler(handler);
                 let handlerResult = delegate(context, decision, handler);
+                if (typeof handlerResult?.then === 'function') {
+                    // Cache callbacks make their admission decision before dispatch returns.
+                    Promise.resolve(handlerResult).catch(() => {});
+                    throw new Error('Cache policy handler must return its decision synchronously');
+                }
                 decision = this.mergeHandlerDecision(context, decision, handlerResult, handler);
                 if (decision.cacheable === false) return decision;
             } catch (error) {
-                if ((options.handlerFailureMode || 'failClosed') === 'ignore') {
+                if (options.handlerFailureMode === 'ignore') {
                     decision.handlerWarnings = (decision.handlerWarnings || []).concat({
                         handlerCode: this.getHandlerCode(handler),
                         errorMessage: error.message
@@ -212,7 +235,8 @@ module.exports = {
         let parts = handlerPath.split('.');
         let serviceName = parts[0];
         let methodName = parts[1] || 'evaluate';
-        if (!SERVICE || !SERVICE[serviceName] || typeof SERVICE[serviceName][methodName] !== 'function') {
+        if (parts.length > 2 || !parts.every(Boolean) || !Object.hasOwn(SERVICE, serviceName) ||
+            Object.hasOwn(Object.prototype, methodName) || typeof SERVICE[serviceName]?.[methodName] !== 'function') {
             throw new Error('Cache policy handler not found: ' + handlerPath);
         }
         return SERVICE[serviceName][methodName].bind(SERVICE[serviceName]);

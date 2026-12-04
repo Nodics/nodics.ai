@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nEms/activemq/config/postscripts
- * @description Defines default nEms configuration used during module startup and layering.
+ * @description Reserves the extension point for activemq post-start scripts. This file contributes no entries.
  * @layer config
- * @owner nEms
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner activemq
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

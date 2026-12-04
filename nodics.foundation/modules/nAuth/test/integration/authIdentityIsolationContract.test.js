@@ -14,7 +14,7 @@
  * @description Proves tenant-scoped human and service security stamps, API-key
  * lifecycle policy, least-privilege scopes, and credential-free audit records.
  * @layer test
- * @owner nAuth
+ * @owner auth
  * @override Project IAM modules may extend principal types and audit sinks while
  * preserving these isolation and redaction guarantees.
  */
@@ -39,8 +39,7 @@ const values = {
         jwt: { secret: secret, issuer: 'nodics-p2', audience: 'nodics-p2-services', algorithms: ['HS256'], requireJti: true, accessTokenExpiresIn: '5m', serviceTokenExpiresIn: '2m' },
         apiKey: { pepper: pepper, minimumPepperLength: 32, requireScopes: true, allowLegacyPlaintextLookup: false, allowLegacyHumanPrincipals: false },
         audit: { enabled: true },
-        securityStamp: { enabled: true, failClosed: true, allowMissingStamp: false },
-        internalToken: { crossTenantPermissions: ['auth.internal.token.read.anyTenant'], crossTenantGroups: [] }
+        securityStamp: { enabled: true, failClosed: true, allowMissingStamp: false }
     }
 };
 values.authSecurity = _.merge({}, authDefaults, values.authSecurity);
@@ -62,6 +61,45 @@ async function run() {
     const credentialService = require('../../src/service/identity/defaultAPIKeyCredentialService');
     const employeeService = require(path.join(repositoryRoot, 'nodics.platform/modules/profile/src/service/employee/defaultEmployeeService'));
     const auditService = require('../../src/service/audit/defaultAuthAuditService');
+    const priorConfig = global.CONFIG;
+    const priorServices = global.SERVICE;
+    try {
+        const audit = { ...auditService, LOG: { info() {} } };
+        const settings = { enabled: true, publisherService: 'ConfiguredPublisher' };
+        global.CONFIG = { get: key => key === 'authSecurity' ? { audit: settings } : 'test-node' };
+        global.SERVICE = {};
+        await assert.rejects(audit.record({}), /audit publisher is unavailable/);
+        global.SERVICE.ConfiguredPublisher = audit;
+        await assert.rejects(audit.record({}), /audit publisher is unavailable/);
+        const refusal = new Error('audit owner declined');
+        global.SERVICE.ConfiguredPublisher = { record() { throw refusal; } };
+        await assert.rejects(audit.record({}), error => error === refusal);
+        let received;
+        global.SERVICE.ConfiguredPublisher = { record(event) { received = event; return 'confirmed'; } };
+        assert.strictEqual(await audit.record({ tenant: 'signed-tenant', password: 'private-test-marker' }), 'confirmed');
+        assert.strictEqual(received.tenant, 'signed-tenant');
+        assert.strictEqual(received.password, undefined);
+        const source = {
+            owner: 'Profile', actorLoginId: 'operator', areas: ['catalogue'],
+            secret: 'private-test-marker', details: { apiKey: 'private-test-marker', outcome: 'reviewed' }
+        };
+        await audit.record({ source, tokenType: 'access', requestId: { password: 'private-test-marker' } });
+        assert.strictEqual(received.tokenType, 'access');
+        assert.strictEqual(received.requestId, undefined);
+        assert.strictEqual(received.source.actorLoginId, 'operator');
+        assert.deepStrictEqual(received.source.areas, ['catalogue']);
+        assert.strictEqual(received.source.details.outcome, 'reviewed');
+        assert.ok(!JSON.stringify(received).includes('private-test-marker'));
+        source.areas.push('later');
+        assert.deepStrictEqual(received.source.areas, ['catalogue']);
+        settings.publisherService = null;
+        assert.strictEqual((await audit.record({ outcome: 'observed' })).outcome, 'observed');
+        settings.enabled = false;
+        assert.strictEqual(await audit.record({}), false);
+    } finally {
+        global.CONFIG = priorConfig;
+        global.SERVICE = priorServices;
+    }
     const securedPipeline = require('../../../nRouter/src/service/request/defaultSecuredRequestPipelineService');
 
     global.SERVICE = {
@@ -102,6 +140,15 @@ async function run() {
     let apiKey = 'auth-distributed-client-generated-api-key-1234567890';
     let credential = credentialService.prepare(apiKey);
     assert.strictEqual(credential.apiKey, undefined);
+    values.identityGovernance = { principalPolicy: { minimumServiceApiKeyLength: 64 } };
+    assert.equal(credentialService.digest(apiKey), credential.apiKeyHash);
+    assert.throws(() => credentialService.prepare(apiKey), /at least 64/);
+    assert.equal(credentialService.prepare('a'.repeat(64)).apiKeyStatus, 'active');
+    for (const value of [0, 31, null, '64']) {
+        values.identityGovernance.principalPolicy.minimumServiceApiKeyLength = value;
+        assert.throws(() => credentialService.prepare('a'.repeat(64)), /issuance minimum/);
+    }
+    delete values.identityGovernance;
     let principal = Object.assign({ code: 'service-a', loginId: 'service-a', active: true, principalType: 'service', apiKeyScopes: ['runtime.config.preview'] }, credential);
     employeeService.get = request => Promise.resolve({ result: request.query.apiKeyHash === principal.apiKeyHash ? [principal] : [] });
     assert.strictEqual((await employeeService.findByAPIKey({ tenant: configuration.tenant, apiKey: apiKey })).loginId, 'service-a');

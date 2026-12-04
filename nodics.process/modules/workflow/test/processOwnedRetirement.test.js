@@ -16,6 +16,7 @@
  * @description Deferred contract fixtures for signed-source review cancellation and exact recovery.
  * @layer test
  * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -63,7 +64,7 @@ test("ordinary mutation retains an atomic no-retirement query fence", async () =
 
 test("insert-only preSave preserves exact constraints but cannot bypass update or retirement guards", async () => {
   const f = fixture();
-  const empty = { get: async () => ({ code: "SUC_FIND_TEST", result: [] }) };
+  const empty = { get: async () => ({ code: "SUC_FIND_00000", result: [] }) };
   const owner = {
     ...f.owner,
     instanceService: () => empty,
@@ -100,7 +101,7 @@ test("insert-only preSave preserves exact constraints but cannot bypass update o
   const existing = {
     ...owner,
     instanceService: () => ({
-      get: async () => ({ code: "SUC_FIND_TEST", result: [{ code: "fresh" }] }),
+      get: async () => ({ code: "SUC_FIND_00000", result: [{ code: "fresh" }] }),
     }),
   };
   await assert.rejects(existing.protectInstanceRetirementSave(input()));
@@ -183,7 +184,7 @@ function fixture() {
   };
   const definition = { code: "review", ownerModule: "exampleDomain" };
   const version = {
-    definitionCode: "review",
+    code: "review_v3", definitionCode: "review",
     version: 3,
     graph: {
       nodes: [
@@ -220,7 +221,7 @@ function fixture() {
   const reader = (row) => ({
     get: async (request) => {
       assert.equal(request.options.skipItemCache, true);
-      return { code: "SUC_DBS_00000", result: [structuredClone(row)] };
+      return { code: "SUC_FIND_00000", result: [structuredClone(row)] };
     },
   });
   const taskOwner = {
@@ -235,8 +236,8 @@ function fixture() {
       Object.assign(task, structuredClone(request.model.$set));
       if (faults.taskLostAck) throw new Error("lost task acknowledgement");
       return {
-        code: "SUC_DBS_00000",
-        result: { acknowledged: true, modifiedCount: 1 },
+        code: "SUC_UPD_00000",
+        result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
       };
     },
   };
@@ -250,8 +251,8 @@ function fixture() {
       if (faults.instanceLostAck)
         throw new Error("lost instance acknowledgement");
       return {
-        code: "SUC_DBS_00000",
-        result: { acknowledged: true, modifiedCount: 1 },
+        code: "SUC_UPD_00000",
+        result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
       };
     },
   };
@@ -379,7 +380,7 @@ for (const mutate of [
 test("ambiguous instance tasks require inspection, not partial cancellation", async () => {
   const f = fixture();
   f.taskOwner.get = async () => ({
-    code: "SUC_DBS_00000",
+    code: "SUC_FIND_00000",
     result: [f.task, { ...f.task, code: "other" }],
   });
   await assert.rejects(f.owner.retireOwnedReview(f.request));

@@ -1,0 +1,135 @@
+{
+  "contractVersion": 2,
+  "module": "commsCore",
+  "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "commsCore permissionCatalogue",
+      "description": "Explicit commsCore identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "commsCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/commsCorePermissionHeader.js": "c1151e43569f303e942baa013eaa72f823634408eb1525d7f5677050254e66b7",
+        "init-v001/records/identity/commsCorePermissionData.js": "5cd3d20220d8a7143abfd85ebe90317843b64794be5aafa162af04d97ab39c1c"
+      }
+    },
+    "runtime-defaults": {
+      "kind": "DATA_RELEASE",
+      "dataType": "core",
+      "version": "0.0.1",
+      "displayName": "Communication Runtime Defaults",
+      "description": "Governed Communication resource selections; presentation is module-owned.",
+      "owningDomain": "communication",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "ENGAGEMENT",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "files": {
+        "core-v001/records/communication/commsRuntimeDefaultTemplateData.js": "6f2c59881612f5670dcec416368105e9add1e3d68408f2a0301dee222525fd76",
+        "core-v001/records/communication/commsRuntimeDefaultTemplateVersionData.js": "99a0e320e9253149ee6f1cf06a338a452911f63a3e29764fe92b3b2dc99101f3",
+        "core-v001/headers/communication/commsRuntimeDefaultHeader.js": "391b87a3760f02d574ac1220d9a5338a71e8665c13c2a7804c809178f6102a45"
+      },
+      "sourceRoot": "core-v001"
+    },
+    "sample-templates": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "version": "0.0.1",
+      "displayName": "Communication Sample Templates",
+      "description": "Optional acknowledgement and consent resource selections; user-triggered adoption remains required.",
+      "owningDomain": "communication",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "ENGAGEMENT",
+      "environmentScope": [
+        "LOCAL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "files": {
+        "sample-v001/records/communication/commsSampleTemplateData.js": "93f8ca714ce7b21afcff5bc8377c48de0603110dfd4c4283e0e917e7be1f037b",
+        "sample-v001/records/communication/commsSampleTemplateVersionData.js": "53e2b3995a8bdb66c5be0471ae3314987710d7860698c6e6e42a0a5cf349f869",
+        "sample-v001/headers/communication/commsSampleHeader.js": "cd7912e13458b7227368e5ada8a66313906b139db0226eed060e94fa6bf691de"
+      },
+      "sourceRoot": "sample-v001"
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "commsCore",
+      "version": "0.0.6",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 4,
+      "components": 4,
+      "routes": 4,
+      "releaseChecksum": "97de27d6343212d0e1857affdc2cfe153aacd42245c3d53932724028b303705a",
+      "generatedHashes": {
+        "docs-v001/headers/100_commsCoreDocumentationRelease006ContentPackHeader.js": "f4bcbf9e4c0abefa9756f2838a5bc11298fbdbbe246cf558f44b12d978adc709",
+        "docs-v001/headers/110_communicationDurableOutcomesDocumentationContentPackHeader.js": "501342fe906d5c1f0a2659dde8cc331b9bab526e0a5adc1595d9c9e376fb4065",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease006ComponentData.js": "861af1571e8ddb5bdab127f7b98b7466a17c2f9ecd12ea97aa21f8ccc50f19cc",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease004NodeData.js": "2b1f0e588256246b78f99ea448a2392f9fb37db12982fd197a860d5ec25206f9",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease004PageData.js": "5096a4c332e986363b11f656642c22d9f856413a9cc9e79fdabf615c25a542ac",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease006PageMetadataData.js": "91558ff4e27f65c639ce470344d6ce234d0a1a137328021d0c4acb0ba489cfc9",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease006PublicationStateData.js": "cf2cceebd42a8a6bab9232f52bccc81b8f6727be6722fb3872bc60e1c490b7e7",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease004RouteData.js": "7669dd2e9db64f16c3b6461a31f1aaa48004eea3d0d88ecf7daa5dc978c460f5",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease006SearchMetadataData.js": "a0e7a826f24fc161678c24a62c1914d0bc12b64631b31bc2587835a598bc260e",
+        "docs-v001/records/documentation/communicationDurableOutcomesDocumentationComponentData.js": "4da685f37c8580cad05f694e1c4261b18ca0135255306db8d51735b46db4648e",
+        "docs-v001/records/documentation/communicationDurableOutcomesDocumentationNodeData.js": "cf19dc3d650076d4a062946a04888baaed5b38480b1f56efe37c9fcbeee83b8b",
+        "docs-v001/records/documentation/communicationDurableOutcomesDocumentationPageData.js": "1f870d1528d8018a744c029250394adbd32b8e1dcf963eefa515d89919cde598",
+        "docs-v001/records/documentation/communicationDurableOutcomesDocumentationPageMetadataData.js": "1d4f5929eb1bd08519ba1333f1df50a9c7e54988e35feda6f5c9785c3b0f4cab",
+        "docs-v001/records/documentation/communicationDurableOutcomesDocumentationPublicationStateData.js": "e543ad6b8c9e4d2197c5730bc9a38c8e680e9a9b7f7291b44b30b7f684752e9c",
+        "docs-v001/records/documentation/communicationDurableOutcomesDocumentationRouteData.js": "17fce8e9148bab8667c8ad115679f761ff6e88af0c8643549dc7a61337f19756",
+        "docs-v001/records/documentation/communicationDurableOutcomesDocumentationSearchMetadataData.js": "bcae84df06deb604a6d90b84cdb2a608623265e9f6fbf74e1caaeeccb6f6437c"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

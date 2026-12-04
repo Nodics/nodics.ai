@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module copilotPolicy/test/copilotPolicySecurityContract.test
+ * @description Checks normalization, immutability and refusal of incomplete Copilot security contexts.
+ * @layer test
+ * @owner copilotPolicy
+ * @override Extend the copilotPolicy test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -68,4 +76,62 @@ test('capability audiences are application independent and cannot be extended in
     for (const channel of ['NEXUS_PUBLIC', 'NEXUS_CUSTOMER', 'AXIS_EMPLOYEE', 'CUSTOM_APP_ADMIN']) {
         assert.throws(() => policy.normalizeSecurityContext({ channel, actor: 'caller', customer: 'caller', tenant: 'tenant-one', permissions: ['*'] }, { channels: [channel] }), /COPILOT_SECURITY_CONTEXT_INVALID/);
     }
+});
+
+test('channel admission accepts only a well-formed subset of the owner channels', () => {
+    const identity = { channel: 'PUBLIC' };
+    assert.equal(policy.normalizeSecurityContext(identity).channel, 'PUBLIC');
+    assert.equal(policy.normalizeSecurityContext(identity, { channels: ['PUBLIC'] }).channel, 'PUBLIC');
+    for (const channels of [null, true, 'PUBLIC', [], ['EMPLOYEE'], ['PUBLIC', 'CUSTOM']]) {
+        assert.throws(() => policy.normalizeSecurityContext(identity, { channels }), /COPILOT_SECURITY_CONTEXT_INVALID/);
+    }
+});
+
+test('an additional deployment permission narrows each owner source grant', () => {
+    for (const [name, classification] of [['internalKnowledge', 'INTERNAL'], ['restrictedKnowledge', 'RESTRICTED'], ['customerKnowledge', 'CUSTOMER']]) {
+        const required = configuration.permissions[name];
+        const source = { classification, allowedChannels: ['EMPLOYEE'], tenantScopes: ['t1'] };
+        const decide = (grants, settings) => policy.decideSourceAccess(source, policy.normalizeSecurityContext({ channel: 'EMPLOYEE', actor: 'employee', tenant: 't1', permissions: grants }), settings);
+        assert.equal(decide([required], {}).allowed, true);
+        const narrowed = { permissions: { [name]: 'project.reviewed' } };
+        assert.equal(decide([required, 'project.reviewed'], narrowed).allowed, true);
+        assert.equal(decide([required], narrowed).allowed, false);
+        assert.equal(decide(['project.reviewed'], narrowed).allowed, false);
+        for (const permissions of [null, false, [], { [name]: [] }, { [name]: '' }]) {
+            assert.equal(decide([required], { permissions }).allowed, false);
+        }
+    }
+});
+
+test('both prepared and recovered challenges use the effective bounded policy expiry', t => {
+    const previous = Object.getOwnPropertyDescriptor(global, 'CONFIG');
+    t.after(() => { if (previous) Object.defineProperty(global, 'CONFIG', previous); else delete global.CONFIG; });
+    const now = 1700000000000;
+    t.mock.method(Date, 'now', () => now);
+    const plan = { id: 'plan', records: [], preview: {} };
+    const actor = { actor: 'employee', tenant: 'tenant', permissions: ['copilot.mutation.prepare'] };
+    let effective = {};
+    global.CONFIG = {
+        getProperties: () => ({}),
+        get: (key, tenant) => key === 'copilot' && tenant === actor.tenant ? { policy: effective } : undefined,
+    };
+    assert.throws(() => policy.createConfirmation(plan, { ...actor, tenant: 'other' }), /COPILOT_MUTATION_CONFIRMATION_EXPIRY_INVALID/);
+    assert.equal(policy.createConfirmation(plan, actor).expiresAt, now + configuration.confirmationTtlMs);
+    effective = { confirmationTtlMs: 1000 };
+    assert.equal(policy.createConfirmation(plan, actor).expiresAt, now + 1000);
+    for (const value of [null, 0, -1, '1000', 1.5, configuration.confirmationTtlMs + 1]) {
+        effective.confirmationTtlMs = value;
+        assert.throws(() => policy.createConfirmation(plan, actor), /COPILOT_MUTATION_CONFIRMATION_EXPIRY_INVALID/);
+    }
+});
+
+test('permission, role and group bindings accept only their original typed members', () => {
+    const context = policy.normalizeSecurityContext({ channel: 'EMPLOYEE', actor: 'employee', tenant: 'dedicated',
+        permissions: [['*'], 'copilot.data.query'], roles: [['administrator']], groups: [['adminGroup']] }, configuration);
+    assert.deepEqual(context.permissions, ['copilot.data.query']);
+    assert.deepEqual(context.roles, []);
+    assert.deepEqual(context.groups, []);
+    assert.equal(policy.hasPermission({permissions:'unrelated.copilot.data.query'}, 'copilot.data.query'), false);
+    assert.equal(policy.hasPermission(context, 'copilot.mutation.execute'), false);
+    assert.equal(policy.hasPermission({permissions:['*']}, 'copilot.data.query'), true);
 });

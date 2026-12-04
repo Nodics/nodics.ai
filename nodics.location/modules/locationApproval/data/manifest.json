@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "locationApproval",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "4aa4144c817c67d7dee23c2bac0995da3268d287e99d698e0cf7274eef324752",
+      "releaseChecksum": "550197842aa08a591bc7aaad33a6be612f5602e521da5b09c420d8b1dfa521b3",
       "generatedHashes": {
-        "docs-v001/records/documentation/locationApprovalDocumentationComponentData.js": "f1a0838ba1c8be6211fa55c3110b90e1c022bb38551a18b63130ad2ccec83396",
-        "docs-v001/records/documentation/locationApprovalDocumentationPageMetadataData.js": "c2d61c08326ec47ee2fdc39c7df9056e6b677e0822abbc8fe9ac8048c3ede582",
-        "docs-v001/records/documentation/locationApprovalDocumentationNodeData.js": "9b3267c0107cbe6c09f453454b8daceb6a3d3069cf96627cf75c1caefac1c714",
-        "docs-v001/records/documentation/locationApprovalDocumentationPageData.js": "4764921e322cd685df6c97fd60ef9fc8cfd9b61f4b309e8abdf035d0878fe0f2",
-        "docs-v001/records/documentation/locationApprovalDocumentationRouteData.js": "1bc3b691c42da928ded047e5e6a0757ff617a1dbcfa98c388ccfa7ed616e4b0a",
-        "docs-v001/records/documentation/locationApprovalDocumentationSearchMetadataData.js": "144537f20f2e1a9e51d142e8242e81517961bef429695420f4cb310ed4918a3c",
-        "docs-v001/records/documentation/locationApprovalDocumentationPublicationStateData.js": "4653c9798153bc89eca584ea2507740819927f70c6eceba55c21f2ae48971cca",
-        "docs-v001/headers/100_locationApprovalDocumentationContentPackHeader.js": "4da5280a2839cae5ec3d62198c2da8e70c20df550aaa08a6135bddaaecca7723"
+        "docs-v001/records/documentation/locationApprovalDocumentationComponentData.js": "5fd03060622fde7f9c6a75484b220a9af8655d61c6ca81dfa99916dcabb7d529",
+        "docs-v001/records/documentation/locationApprovalDocumentationPageMetadataData.js": "a82c7934717cd42b9f65ae56d83d3a8e532e407578afd92eccc11f35988ae3c1",
+        "docs-v001/records/documentation/locationApprovalDocumentationNodeData.js": "6923e383cd97dbcd62b381bc303b871c01046f05cd531d859a4454e3ea2b4482",
+        "docs-v001/records/documentation/locationApprovalDocumentationPageData.js": "601a2f4ba2f219f555bff50363acc340a4fa93fe45b10c52b0f2e7f870374a2d",
+        "docs-v001/records/documentation/locationApprovalDocumentationRouteData.js": "f3787e0f8eeb48bbb07eeb075e69b65f9a520cf0b28ba7a46837096dd7cea919",
+        "docs-v001/records/documentation/locationApprovalDocumentationSearchMetadataData.js": "a1c2350f753d0b67be67b38b68755a1aa63024136c4ebd2131b12a23d1fe78ae",
+        "docs-v001/records/documentation/locationApprovalDocumentationRelease002PublicationStateData.js": "18a3495e828e73fe2b32f82e66fd1573441f068f873d10fc1ca7aa2bc26dce82",
+        "docs-v001/headers/100_locationApprovalDocumentationRelease002ContentPackHeader.js": "651a615c64ed6b727060c3bc96706017e706388ea0795c37c5359cb60896ff2d"
       },
       "includes": [
         {

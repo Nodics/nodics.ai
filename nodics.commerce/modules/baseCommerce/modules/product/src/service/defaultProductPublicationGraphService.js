@@ -74,7 +74,7 @@ module.exports = {
             category: 'DefaultCategoryService', categoryLocalization: 'DefaultCategoryLocalizationService' };
     },
     /** Returns effective owner limits. */
-    policy: function () { return (CONFIG.get('product') || {}).publication || {}; },
+    policy: function (tenant) { return (CONFIG.get('product', tenant) || {}).publication || {}; },
     /**
      * Admits only the authenticated publisher's Staged enterprise; never adds schema CRUD groups to that
      * principal.
@@ -208,7 +208,7 @@ module.exports = {
         const response = await SERVICE[name].get({ ...this.persistenceContext(request),
             query: this.publisherQuery(request, reference.schema, { code: reference.code, versionId: reference.versionId }, membership, reference),
             options: { recursive: false, skipItemCache: true },
-            searchOptions: { limit: 2, pageSize: 2 } });
+            searchOptions: { pageNumber: 1, limit: 2, pageSize: 2 } });
         const rows = response && response.result;
         if (!Array.isArray(rows) || rows.length !== 1 || (Number.isFinite(response.count) && response.count !== 1) || rows[0].tenant !== request.tenant ||
             rows[0].code !== reference.code || rows[0].versionId !== reference.versionId ||
@@ -219,11 +219,11 @@ module.exports = {
     /** Reads bounded current membership through the generated service, never raw history or caller-supplied rows. */
     current: async function (request, schema, query, membership) {
         this.assertVersioned(request, schema);
-        const limit = this.policy().maximumDependencies;
+        const limit = this.policy(request.tenant).maximumDependencies;
         if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Product dependency bound is invalid');
         const response = await SERVICE[this.services()[schema]].get({ ...this.persistenceContext(request),
             query: this.publisherQuery(request, schema, query, membership),
-            options: { recursive: false, skipItemCache: true }, searchOptions: { limit: limit + 1, pageSize: limit + 1 } });
+            options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, limit: limit + 1, pageSize: limit + 1 } });
         if (!response || !Array.isArray(response.result) || response.result.length > limit ||
             (Number.isFinite(response.count) && response.count > limit)) throw new Error('Product dependency capture is incomplete');
         const seen = new Set();
@@ -253,7 +253,7 @@ module.exports = {
         const pending = new Set(records.productLocalization.flatMap(row => (row.classificationValues || {}).categoryCodes || []));
         pending.forEach(code => members.categories.add(code));
         for (const code of pending) {
-            if (pending.size > this.policy().maximumDependencies) throw new Error('Product category dependency bound exceeded');
+            if (pending.size > this.policy(request.tenant).maximumDependencies) throw new Error('Product category dependency bound exceeded');
             const rows = await this.current(request, 'category', { code: code }, membership);
             if (rows.length !== 1 || rows[0].code !== code) throw new Error('Product category dependency is missing');
             records.category.push(rows[0]);
@@ -264,8 +264,15 @@ module.exports = {
         this.validateGraph(request, roots[0], records);
         const references = Object.entries(records).flatMap(([schema, rows]) => rows.map(row =>
             ({ schema: schema, code: row.code, versionId: row.versionId, hash: this.hash(row) })));
-        if (references.length > this.policy().maximumDependencies) throw new Error('Product dependency bound exceeded');
-        return { storeCode: storeCode, records: references };
+        if (references.length > this.policy(request.tenant).maximumDependencies) throw new Error('Product dependency bound exceeded');
+        const selection = { storeCode: storeCode, records: references };
+        const enrichment = SERVICE.DefaultProductSearchEnrichmentService;
+        if (enrichment?.captureCatalogueDisplay && records.productVariant.length) {
+            const display = await enrichment.captureCatalogueDisplay(request, { product: roots[0], storeCode,
+                variants: records.productVariant });
+            if (Object.keys(display).length) selection.catalogueDisplay = display;
+        }
+        return selection;
     },
     /** Validates the declared membership, category ancestry and localization ownership of the immutable graph. */
     validateGraph: function (request, root, records) {
@@ -281,7 +288,7 @@ module.exports = {
         ]) {
             const seen = new Set();
             for (const row of rows) {
-                const key = JSON.stringify([row[ownerKey], localePolicy.canonicalize(row.locale)]);
+                const key = JSON.stringify([row[ownerKey], localePolicy.canonicalize(row.locale, request.tenant)]);
                 if (seen.has(key) || !owners.some(owner => owner.code === row[ownerKey]) || row.status !== 'READY' ||
                     (kind === 'variant' && row.productCode !== root.code)) throw new Error('Invalid Product localization closure');
                 seen.add(key);
@@ -316,7 +323,7 @@ module.exports = {
         }
         const root = await this.read(request, { schema: 'product', code: publication.rootCode, versionId: Number(publication.sourceVersion) });
         const selection = root.publicationReferences;
-        const limit = this.policy().maximumDependencies;
+        const limit = this.policy(request.tenant).maximumDependencies;
         if (!Number.isSafeInteger(limit) || limit < 1 || !selection || typeof selection.storeCode !== 'string' || !selection.storeCode ||
             !Array.isArray(selection.records) || selection.records.length > limit) throw new Error('Sealed Product dependency selection is required');
         const membership = membershipAuthority.rootMembership(request, root, selection.records, this);
@@ -348,6 +355,9 @@ module.exports = {
                 variantCodes: (records.productVariant || []).map(row => row.code),
                 categoryCodes: (localization.classificationValues || {}).categoryCodes || []
             });
+            // Technically identical older roots keep their original projection bytes on replay.
+            const display = manifest.root.publicationReferences?.catalogueDisplay;
+            if (display !== undefined) model.payload = { ...model.payload, catalogueDisplay: structuredClone(display) };
             model.publicationVersion = manifest.version;
             model.code = this.hash([manifest.scope, model.locale, manifest.version]);
             model.status = 'STALE';

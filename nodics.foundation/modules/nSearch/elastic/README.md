@@ -4,7 +4,7 @@ Dedicated immutable-index retirement uses the existing connection, exact UUIDs,
 full shard acknowledgement and transport retries disabled. Separate reviewed
 erasure supports qualified API-key-only writer decommissioning and one exact
 index deletion, never recreation or credential changes. See
-[Knowledge Progress and Recovery](../../../../nodics.foundation/data/docs-v001/records/documentation/nodics_foundationDocumentationComponentData.js).
+[Knowledge Progress and Recovery](../../../../nodics.copilot/modules/copilotKnowledge/llm/contracts/README.md).
 
 **Maturity: Guarded provider.** The adapter has deterministic connection and
 operation contracts, but production use requires a configured external cluster
@@ -65,7 +65,7 @@ and [the loader-owned example](llm/examples/README.md#local-offline-reset).
 ## Runtime Flow
 
 1. Layered configuration activates the Elastic engine and supplies connection/options.
-2. The Elastic connection handler loads raw model definitions and registers them through the search configuration service.
+2. The Elastic connection handler loads raw model definitions and registers them through the search configuration service. A configured connection becomes active after ping and cluster-state discovery both complete. A failed probe closes the unregistered client before reporting the startup error.
 3. Search model operations receive provider-neutral requests from `nSearch/search`.
 4. Elastic model functions merge default engine options with request options.
 5. The adapter lowercases index/type names and calls the Elasticsearch client.
@@ -78,7 +78,7 @@ Elastic configuration belongs in layered properties or governed runtime/secret l
 - connection handler service;
 - schema handler service;
 - hosts or cloud endpoint aliases;
-- log and timeout behavior;
+- request deadlines and supported Elasticsearch client transport options;
 - health, refresh, search, save, bulk, remove, schema, and index lifecycle options;
 - data type mapping;
 - tenant/index naming policy.
@@ -87,7 +87,13 @@ The framework default points to a local Elastic endpoint for development shape o
 
 Current client query options use Elasticsearch wire names such as `op_type`,
 `ignore_unavailable`, and `expand_wildcards`. Request timeout is a client
-transport option and must not be sent as an API query parameter.
+transport option and must not be sent as an API query parameter. The provider
+uses the selected model’s index for individual and bulk writes. Bulk callers
+supply Elasticsearch action and document pairs in `models`; each action selects
+its operation, and an explicit `_index` must match the model. The same client
+adapter supports the installed promise SDK and callback-based extensions.
+Nodics accepts historical connection shapes without applying discarded logger
+and retry options. Index source filters belong to the indexer’s scoped query.
 
 ## Extension Path
 
@@ -145,3 +151,13 @@ tenant isolation, and cleanup in an isolated provider environment.
 - Public platform guide: [How Platform Capabilities Work](https://github.com/Nodics/nodics.docs)
 
 The Local Elasticsearch baseline is `http://localhost:9200` in this provider. Local customer properties inherit it. Other environments override only actual differences such as service DNS, TLS or authentication; do not copy the Local address into customer configuration.
+
+Historical retirement rechecks its original client, physical UUID and write
+block state after owner approval. A replaced index or connection stops the
+barrier before any change. Completion requires native, consistent evidence
+from that same binding.
+
+A partial index amendment inherits the established physical index, ID field and
+field mapping. The adapter only fills missing defaults. Tenant-scoped nested
+references use their declared local schema, and each branch gets its own cycle
+check.

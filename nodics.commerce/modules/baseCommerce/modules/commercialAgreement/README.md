@@ -101,8 +101,9 @@ failure recovery. They establish local unit behavior, not installed database,
 HTTP, browser, provider, import, runtime or release acceptance.
 
 `acceptance:commercial-agreement --execute` is the separate read-only installed
-HTTP runner. A project supplies a reviewed `tooling.acceptance.commercialAgreement`
-selection and the original employee token; the framework owner supplies the
+HTTP runner. Supply the reviewed `commercialAgreement` profile in
+`test/fixtures/acceptance.json` or its environment overlay and the original employee token.
+For this command, the framework owner supplies the
 command, validation and bounds. It reads workspace, bounded search and exact
 retained histories and never records or amends an agreement.
 

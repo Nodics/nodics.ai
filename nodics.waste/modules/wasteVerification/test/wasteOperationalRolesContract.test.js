@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module wasteVerification/test/wasteOperationalRolesContract @description Proves centre scopes, role separation, immutable verified facts, audit-only access and side-effect-free denials through real authorization and review services. @layer test @owner wasteVerification */
+/**
+ * @module wasteVerification/test/wasteOperationalRolesContract
+ * @description Proves centre scopes, role separation, immutable verified facts, audit-only access and
+ *   side-effect-free denials through real authorization and review services.
+ * @layer test
+ * @owner wasteVerification
+ * @override Extend the wasteVerification test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const access = require("../../wasteCore/src/service/defaultWasteOperationalAccessService");
@@ -25,7 +32,7 @@ const userGroups = Object.fromEntries(
 const scopeAuthority = require("../../../../nodics.platform/modules/profile/src/service/identity/defaultPrincipalScopeGovernanceService");
 const scopePolicy =
   require("../../../../nodics.platform/modules/profile/config/properties").principalAuthorizationScopes;
-let records, writes, events, scopeResponses, remoteReads;
+let records, writes, events, scopeResponses, remoteReads, operations;
 /** Establishes the already-claimed precondition for role/decision tests; assignment lifecycle is tested separately. */
 function assignedRequest(login = "verifier", changes = {}) {
   const record = records.get("wasteSubmission:" + changes.code);
@@ -107,19 +114,15 @@ test.beforeEach(() => {
   scopeResponses = Object.fromEntries(
     Object.keys(roles).map((login) => [login, [scope(login)]]),
   );
+  operations = { ...require("../../wasteCore/config/properties").waste.operations,
+    requireVerification: true, requireDifferentApprover: true };
   global.CONFIG = {
     get: (key) =>
       ({
         identityGovernance: identity,
         principalAuthorizationScopes: scopePolicy,
-        waste: {
-          operations: {
-            ...require("../../wasteCore/config/properties").waste.operations,
-            requireScopes: true,
-            requireVerification: true,
-            requireDifferentApprover: true,
-          },
-        },
+        routeActionAuthorization: require("../../../../nodics.foundation/modules/nRouter/config/properties").routeActionAuthorization,
+        waste: { operations },
       })[key],
   };
   const fail = (code, message) => {
@@ -148,6 +151,8 @@ test.beforeEach(() => {
         remoteReads++;
         assert.equal(descriptor.apiName, "/identity/scopes/me");
         assert.equal(descriptor.requestBody, undefined);
+        assert.deepEqual(descriptor.secureTransport, { required: true });
+        assert.equal(descriptor.followRedirects, false);
         const login = descriptor.header.Authorization.slice(7);
         return {
           data: scopeAuthority.resolveAssignments(
@@ -171,6 +176,10 @@ test.beforeEach(() => {
       },
       one: async (schema, req, code) =>
         structuredClone(records.get(schema + ":" + code)),
+      page: async (schema, _request, { code }) => {
+        const row = records.get(schema + ":" + code);
+        return { items: row ? [structuredClone(row)] : [], total: row ? 1 : 0 };
+      },
       list: async (schema, _request, query = {}) =>
         schema === "wasteCollectionPoint"
           ? ["a", "b"].map((code) => ({
@@ -253,6 +262,102 @@ test("verifier saves evidence without issuing an asset or rewards, and cannot ap
     { code: "ERR_WASTE_REVIEW_FORBIDDEN" },
   );
 });
+test("the saved collection point applies only an exact active Verification policy in the request tenant", async () => {
+  const original = records.get("wasteSubmission:a");
+  const request = { tenant: "tenant-a" };
+  operations.requireVerification = null;
+  assert.equal(await verification.collectionVerificationRequired(request, original), undefined);
+  assert.equal(await verification.reviewVerificationRequired(request, original), true);
+  records.set("wasteCollectionPoint:centre-a", { code: "centre-a", collectionPointType: "type-a", tenant: request.tenant });
+  records.set("wasteCollectionPointType:type-a", { code: "type-a", status: "ACTIVE",
+    defaultVerificationPolicyCode: "type-policy", tenant: request.tenant });
+  records.set("wasteVerificationPolicy:type-policy", { code: "type-policy", status: "ACTIVE",
+    verificationRequired: true, tenant: request.tenant });
+  assert.equal(await verification.collectionVerificationRequired(request, original), true);
+  records.get("wasteCollectionPointType:type-a").status = "INACTIVE";
+  await assert.rejects(verification.collectionVerificationRequired(request, original), { code: "ERR_WASTE_VERIFICATION_REQUIRED" });
+  records.set("wasteCollectionPoint:centre-a", { code: "centre-a", verificationPolicyCode: "review-policy", tenant: request.tenant });
+  await assert.rejects(verification.collectionVerificationRequired(request, original), { code: "ERR_WASTE_VERIFICATION_REQUIRED" });
+  const policy = { code: "review-policy", status: "ACTIVE", verificationRequired: true, tenant: request.tenant };
+  records.set("wasteVerificationPolicy:review-policy", policy);
+  assert.equal(await verification.collectionVerificationRequired(request, original), true);
+  policy.verificationRequired = false;
+  assert.equal(await verification.reviewVerificationRequired(request, original), false);
+  original.metadata.reviewRequiresVerification = true;
+  assert.equal(await verification.reviewVerificationRequired(request, original, { replay: true }), true);
+  assert.equal(await verification.reviewVerificationRequired(request, original), false);
+  operations.requireVerification = true;
+  original.metadata.reviewRequiresVerification = false;
+  assert.equal(await verification.reviewVerificationRequired(request, original, { replay: true }), false);
+  assert.equal(await verification.reviewVerificationRequired(request, original), true);
+  delete original.preferredCollectionPointCode;
+  delete original.confirmedFacts.preferredCollectionPointCode;
+  operations.requireVerification = null;
+  assert.equal(await verification.reviewVerificationRequired(request, original), true);
+  operations.requireVerification = false;
+  assert.equal(await verification.reviewVerificationRequired(request, original), false);
+  original.preferredCollectionPointCode = "centre-a";
+  policy.status = "INACTIVE";
+  await assert.rejects(verification.collectionVerificationRequired(request, original), { code: "ERR_WASTE_VERIFICATION_REQUIRED" });
+});
+
+test("co-hosted Profile scope uses the signed self-read and preserves its route gates", async (t) => {
+  const previousRuntime = global.NODICS;
+  t.after(() => { global.NODICS = previousRuntime; });
+  const sourceRoute = require("../../../../nodics.platform/modules/profile/src/router/routers").profile.principalScopes.mine;
+  const route = { ...sourceRoute, active: true, moduleName: "profile", method: "get" };
+  global.NODICS = { getRouter(name, moduleName) {
+    assert.equal(name, "profile_principalscopes_mine");
+    assert.equal(moduleName, "profile");
+    return route;
+  } };
+  const current = request("verifier");
+  current.authData.userGroups = ["employeeUserGroup"];
+  current.authData.permissions.push("profile.scope.read");
+  let exposed = true;
+  let verified = current.authData;
+  let localReads = 0;
+  SERVICE.DefaultRequestHandlerPipelineService = {
+    getApiExposureCategory: entry => entry.apiExposure,
+    isApiExposureEnabled: category => category === "profileManagement" && exposed,
+    getBearerToken: value => value === current.authorization ? "fixture" : undefined,
+  };
+  SERVICE.DefaultAuthorizationProviderService = {
+    authorizeToken: async input => {
+      assert.equal(input.authToken, "fixture");
+      return { code: "SUC_SYS_00000", result: verified };
+    },
+  };
+  Object.assign(SERVICE.DefaultModuleService, {
+    isLocalModuleActive: moduleName => moduleName === "profile",
+    isCurrentRuntimeAuthority: target => target.publication === "OPERATIONAL",
+    invokeLocalModule: async descriptor => {
+      localReads++;
+      assert.equal(descriptor.serviceName, "DefaultPrincipalScopeGovernanceService");
+      assert.equal(descriptor.operationName, "getCurrentPrincipalScopes");
+      assert.deepEqual(descriptor.request, {
+        tenant: current.tenant, authData: current.authData, authorization: current.authorization,
+      });
+      return { principalCode: "verifier", scopes: [scope("verifier")], deniedScopes: [] };
+    },
+  });
+  assert.equal((await access.context(current)).principalCode, "verifier");
+  assert.equal(localReads, 1);
+  assert.equal(remoteReads, 0);
+
+  exposed = false;
+  await assert.rejects(access.context({ ...current }), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+  exposed = true;
+  verified = { ...current.authData, loginId: "different" };
+  await assert.rejects(access.context({ ...current }), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+  verified = { ...current.authData, permissions: [] };
+  await assert.rejects(access.context({ ...current, authData: verified }), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+  verified = { ...current.authData, runtimeScope: { assignmentCode: "unrelated" } };
+  await assert.rejects(access.context({ ...current, authData: verified }), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+  assert.equal(localReads, 1);
+  assert.equal(remoteReads, 0);
+});
+
 test("explicit separation policy prevents same-person decisions and verified facts remain immutable", async () => {
   await verification.verify(
     assignedRequest("administrator", {
@@ -293,6 +398,7 @@ test("explicit separation policy prevents same-person decisions and verified fac
   assert.equal(writes.length, count);
 });
 test("final rejection requires independent verification and a reason before mutation", async () => {
+  operations.requireVerification = null;
   await assert.rejects(
     verification.review(
       assignedRequest("approver", {

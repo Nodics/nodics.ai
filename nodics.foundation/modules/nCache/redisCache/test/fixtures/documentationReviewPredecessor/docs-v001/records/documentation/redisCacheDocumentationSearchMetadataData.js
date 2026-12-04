@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module redisCache/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/redisCacheDocumentationSearchMetadataData
+ * @description Preserves historical documentation search entries and their reader-visible content and lifecycle metadata.
+ * @owner redisCache
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsSearchnodenodicsdocsnodepagefoundationredisprovideroperations": {

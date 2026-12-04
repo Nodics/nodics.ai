@@ -16,6 +16,12 @@ Keep request/header idempotency separate from model data and from durable domain
 replay logic. Test promise/callback success and rejection, missing services,
 forged authority, owner/tenant isolation and actual generated template dispatch.
 
+Resolve generated ID lookup and ID removal through the compiled schema model
+and `DefaultDatabaseConfigurationService.toObjectId`. Only that database owner
+selects the model provider. Templates must not import a driver or construct a
+MongoDB identifier. Missing model/provider resolution fails before facade
+dispatch; both Promise and callback paths preserve that rejection.
+
 ## Preserve placement during generated updates
 
 `DefaultSchemaUtilityService.buildGeneratedMutationModel` receives a trusted

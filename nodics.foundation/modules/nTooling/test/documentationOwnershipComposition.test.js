@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/documentationOwnershipComposition @description Verifies canonical module ownership, optional composition and independently selected documentation staging. @layer test @owner nTooling */
+/** @module nTooling/test/documentationOwnershipComposition @description Verifies canonical module ownership, optional composition and independently selected documentation staging. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -17,6 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const contract = require('../src/service/defaultApplicationDocumentationContractService');
 const importer = require('../../nData/nImport/import/src/service/contentPack/defaultContentPackService');
+const publication = require('../../../../nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationManifestOrchestrationService');
 const framework = path.resolve(__dirname, '../../../..');
 const docs = path.join(framework, 'nodics.docs');
 
@@ -33,19 +36,24 @@ function selectedDocumentationRecordFiles(selection) {
     return [...files].sort();
 }
 
-test('the full library composes canonical capability records rather than retaining central copies', () => {
+test('the full library composes canonical capability records rather than retaining central copies', t => {
     const catalogue = contract.validateDataRelease(docs);
-    assert.equal(catalogue.documents.length, 179);
+    assert.equal(catalogue.documents.length, 177);
     assert.equal(catalogue.documents.filter(document => document.ownerRoot === docs).length, 29);
     assert.equal(fs.existsSync(path.join(framework, 'nodics.foundation/modules/nSetup/data')), false);
+    const components = contract.readReleaseRecords(catalogue.releaseComposition, 'Component');
     for (const document of catalogue.documents) {
         const metadata = JSON.parse(fs.readFileSync(path.join(document.ownerRoot, 'package.json')));
-        assert.equal(document.sourceOwner, metadata.name, document.id);
+        const origin = components.origins.get(document.componentCode);
+        assert.equal(document.sourceOwner, origin.release.manifest.pack, document.id);
+        const expectedPackage = document.sourceOwner === 'apparelProduct' ? 'agoraCatalog' : document.sourceOwner;
+        assert.equal(metadata.name, expectedPackage, document.id);
+        assert.equal(JSON.parse(fs.readFileSync(path.join(document.ownerRoot, 'data/manifest.json'))).module, metadata.name, document.id);
         assert(metadata.nodics.owns.includes('data'), document.id + ': undeclared data ownership');
         assert.equal(document.functionalModule, path.relative(framework, document.ownerRoot).split(path.sep)[0], document.id);
         for (const reference of document.references || []) assert(reference.owner, document.id);
     }
-    assert.equal(contract.validateReferenceGraph([catalogue]).documents, 179);
+    assert.equal(contract.validateReferenceGraph([catalogue]).documents, 177);
     const headerNames = new Set(), headerFiles = new Set();
     const inspectHeaders = selection => {
         (selection.children || []).forEach(inspectHeaders);
@@ -69,16 +77,39 @@ test('the full library composes canonical capability records rather than retaini
     for (const node of nodes.records.filter(node => node.nodeLevel === 'PAGE_LINK')) {
         assert.equal(nodes.origins.get(node.code).root, metadata.origins.get(node.targetDocumentationPage).root, node.code);
     }
-    const families = Object.fromEntries(['Component', 'Page', 'Route', 'SearchMetadata', 'PublicationState'].map(suffix =>
-        [suffix, contract.readReleaseRecords(catalogue.releaseComposition, suffix)]));
+    const families = { Component: components, ...Object.fromEntries(['Page', 'Route', 'SearchMetadata', 'PublicationState'].map(suffix =>
+        [suffix, contract.readReleaseRecords(catalogue.releaseComposition, suffix)])) };
     const navigation = families.Component.records.find(record => record.renderer === 'documentation.component.navigation');
+    // Supply the same page-to-component relationships the importer materializes for CMS.
+    const models = {};
+    for (const component of components.records) models['cmsComponent:' + component.code] = component;
+    for (const page of families.Page.records) {
+        models['cmsPage:' + page.code] = page;
+        for (const link of page.cmsComponents) {
+            models['cmsComponentDetail:' + page.code + ':' + link.target] = { ...link, source: page.code };
+        }
+    }
+    const previousServices = global.SERVICE;
+    global.SERVICE = {};
+    t.after(() => { if (previousServices === undefined) delete global.SERVICE; else global.SERVICE = previousServices; });
+    const routes = families.Route.records;
+    const reader = publication.documentationNavigationProperties(navigation.properties, models, routes[0], routes);
+    const retiredIds = new Set(['accelerators.agora-electronics-product-semantics', 'accelerators.agora-telco-service-journey']);
+    assert.deepEqual(reader.items.map(item => item.code),
+        navigation.properties.items.map(item => item.code).filter(code => !retiredIds.has(code)));
     for (const item of navigation.properties.items) {
-        const article = families.Component.records.find(record =>
+        const article = components.records.find(record =>
             record.properties?.code === item.code && Array.isArray(record.properties.blocks));
+        if (retiredIds.has(item.code)) {
+            assert.equal(article, undefined, item.code + ': retired article');
+            assert(!routes.some(route => route.path === item.route), item.code + ': retired route');
+            continue;
+        }
         assert(article, item.code + ': navigation must resolve to the canonical selected article');
-        // The shared scaffold retains identity and order; CMS derives the reader's
-        // labels, states and search text from the selected article at publication.
         assert.equal(item.route, article.properties.route, item.code + ': stale navigation route');
+        const projected = reader.items.find(entry => entry.code === item.code);
+        assert.equal(projected.route, article.properties.route, item.code);
+        assert.equal(projected.searchText, article.properties.searchText, item.code);
     }
     for (const page of metadata.records) {
         const owner = metadata.origins.get(page.code).root;
@@ -110,18 +141,21 @@ test('the full library composes canonical capability records rather than retaini
 });
 
 test('module-only selection stages its articles and shared foundation without unrelated guides or business data', t => {
-    const owner = path.join(framework, 'nodics.accelerators/modules/electronics/modules/electronicsProduct');
+    const owner = path.join(framework, 'nodics.accelerators/modules/agora/modules/agoraCatalog');
     const catalogue = contract.validateDataRelease(owner);
     assert.equal(catalogue.documents.length, 30);
-    assert(catalogue.documents.some(document => document.id === 'accelerators.agora-electronics-product-semantics'));
-    assert(!catalogue.documents.some(document => document.id === 'accelerators.agora-apparel-product-data-authoring'));
+    const apparel = catalogue.documents.find(document => document.id === 'accelerators.agora-apparel-product-data-authoring');
+    assert.equal(apparel.ownerRoot, owner);
+    assert.equal(apparel.sourceOwner, 'apparelProduct');
+    assert.equal(catalogue.pack, 'apparelProduct');
+    assert.equal(catalogue.version, '0.0.0');
     assert(!catalogue.documents.some(document => document.id === 'wcms.media-import-publication'));
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-docs-composition-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     global.NODICS = { getServerPath: () => root, getNodicsHome: () => path.join(framework, 'nodics.foundation') };
     global.CONFIG = { get: () => ({ dataDirName: 'temp' }) };
     const service = Object.assign({}, importer);
-    const context = { enabled: true, configuration: { allowedContractVersions: [2] }, pack: { manifestPack: 'electronicsProduct' },
+    const context = { enabled: true, configuration: { allowedContractVersions: [2] }, pack: { manifestPack: 'apparelProduct' },
         source: { type: 'LOCAL_SIBLING', repositoryName: 'nodics.ai', manifestPath: path.relative(framework, path.join(owner, 'data/manifest.json')), manifestSection: 'documentation' } };
     const staged = service.prepareStaging(context, service.inspectRelease(context), 'selected');
     const files = fs.readdirSync(path.join(staged.inputPath, 'records/documentation'));
@@ -169,7 +203,7 @@ test('source-reviewed guides are staged with usable routes and no fabricated Onl
             sourceFiles: review.sourceEvidence } : review);
     });
     assert.equal(reviews.length, 14);
-    for (const relative of ['nodics.accelerators/modules/electronics/modules/electronicsProduct', 'nodics.accelerators/modules/telco/modules/telcoSubscription',
+    for (const relative of [
         'nodics.copilot/modules/copilotProviders/modules/copilotProvider', 'nodics.copilot/modules/copilotEvaluation',
         'nodics.rulesEngine/modules/rulesEvaluation', 'nodics.waste/modules/wasteMaterial',
         'nodics.location/modules/locationApproval', 'nodics.location/modules/locationDraft',
@@ -289,15 +323,22 @@ test('every explicitly configured documentation selection validates and stages i
     const stagingRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-all-docs-selections-'));
     t.after(() => fs.rmSync(stagingRoot, { recursive: true, force: true }));
     global.NODICS = { getServerPath: () => stagingRoot, getNodicsHome: () => path.join(framework, 'nodics.foundation') };
-    global.CONFIG = { get: () => ({ dataDirName: 'temp' }) };
+    global.CONFIG = { get: () => ({ dataDirName: 'temp', contentPacks: { ...properties.data.contentPacks,
+        enabled: true, allowedContractVersions: [0, 1, 2] } }) };
+    global._ = require('lodash');
     const service = Object.assign({}, importer);
-    assert.equal(selections.length, 66);
-    for (const [code, pack] of selections) {
-        const owner = path.dirname(path.dirname(path.join(framework, pack.source.manifestPath)));
-        contract.validateDataRelease(owner, pack.source.manifestSection);
-        const context = { enabled: true, configuration: { allowedContractVersions: [2] }, pack, source: pack.source };
+    const axis = require(path.join(framework, 'nodics.platform/modules/axis/config/properties'));
+    const profiles = { ...properties.backofficeApplicationInitialization.profiles,
+        ...axis.backofficeApplicationInitialization.profiles };
+    assert.equal(selections.length, 65);
+    const publicationVersions = [];
+    for (const [code] of selections) {
+        const context = service.resolvePackContext(code);
+        const repository = service.resolveRepositoryPath(context.source);
+        const owner = path.dirname(path.dirname(path.join(repository, context.source.manifestPath)));
+        contract.validateDataRelease(owner, context.source.manifestSection);
         const release = service.inspectRelease(context);
-        const catalogue = contract.readDataCatalogue(owner, pack.source.manifestSection);
+        const catalogue = contract.readDataCatalogue(owner, context.source.manifestSection);
         const schemas = require(path.join(framework, 'nodics.wcms/modules/cms/src/schemas/schemas')).cms;
         for (const [suffix, schema] of [['Node', 'cmsDocumentationNode'], ['PageMetadata', 'cmsDocumentationPage']]) {
             for (const row of contract.readReleaseRecords(catalogue.releaseComposition, suffix).records) {
@@ -327,12 +368,15 @@ test('every explicitly configured documentation selection validates and stages i
         inspect(staged.inputPath);
         assert(!fs.existsSync(path.join(staged.inputPath, 'core-v001')), code);
         assert(!fs.existsSync(path.join(staged.inputPath, 'sample-v001')), code);
-        const profile = Object.values(properties.backofficeApplicationInitialization.profiles).find(item => item.contentPackCode === code);
+        const profile = Object.values(profiles).find(item => item.contentPackCode === code);
         assert(profile, code + ': missing independent Axis selection');
         const baseline = Object.values(properties.cms.publication.baselines).find(item => item.contentPackCode === code);
         assert(baseline, code + ': missing pack-specific publication baseline');
-        assert.equal(baseline.releaseVersion, release.version, code + ': publication version drift');
+        publicationVersions.push({ code, baseline: baseline.releaseVersion, selected: release.version });
         assert(release.manifest.sites.includes(baseline.rootCode), code + ': publication site drift');
+    }
+    for (const { code, baseline, selected } of publicationVersions) {
+        assert.equal(baseline, selected, code + ': publication version drift');
     }
 });
 
@@ -360,7 +404,7 @@ test('composition-only groups own neither business releases nor documentation pa
     assert.equal(owners['foundation.cache-provider-runbooks'], 'cache');
     assert.equal(owners['foundation.ems-runtime-client-runbook'], 'emsClient');
     assert.equal(owners['commerce.payment-provider-boundaries'], 'paymentCore');
-    assert.equal(owners['accelerators.agora-telco-service-journey'], 'telcoSubscription');
+    assert.equal(owners['accelerators.agora-apparel-product-data-authoring'], 'apparelProduct');
     assert.equal(owners['framework.modular-architecture'], 'nodics.docs');
     assert.equal(owners['foundation.module-to-module-communication'], 'nService');
     assert(fs.existsSync(path.join(framework, 'nodics.foundation/modules/nService/src/service/module/defaultModuleService.js')));

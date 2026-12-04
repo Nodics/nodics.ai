@@ -9,5 +9,5 @@
 
  */
 
-/** @module wasteCarbon/src/router/appConfig @description Router application configuration registry for Waste Carbon APIs. @layer router @owner wasteCarbon @override Later modules may add application-specific API exposure. */
+/** @module wasteCarbon/src/router/appConfig @description Router application configuration registry for Waste Carbon APIs. @layer router @owner wasteCarbon @override Later modules may contribute Express middleware. Route definitions own API exposure. */
 module.exports = {};

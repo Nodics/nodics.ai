@@ -133,6 +133,19 @@ const AUTHORING_SEQUENCE = Object.freeze([
  * @override Project modules may extend authoring panels or validation strictness, but must preserve CMS content-catalog authority and nPublish lifecycle handoff.
  */
 module.exports = {
+    /** Lists the documentation targets passed to the existing nPublish handoff. */
+    publicationTargets: function (records) {
+        return [
+            ...records.products.map(item => ({ targetType: 'PRODUCT', targetCode: item.code })),
+            ...records.navigation.map(item => ({ targetType: 'NAVIGATION', targetCode: item.code })),
+            ...records.nodes.map(item => ({ targetType: 'NODE', targetCode: item.code })),
+            ...records.pages.map(item => ({ targetType: 'PAGE', targetCode: item.code })),
+            ...records.dashboards.map(item => ({ targetType: 'DASHBOARD', targetCode: item.code })),
+            ...records.accessPolicies.map(item => ({ targetType: 'ACCESS_POLICY', targetCode: item.code })),
+            ...records.searchMetadata.map(item => ({ targetType: 'SEARCH_METADATA', targetCode: item.code }))
+        ];
+    },
+
     VALID_ACCESS_MODES,
     ONLINE_READER_STATES,
     AXIS_AUTHOR_STATES,
@@ -232,21 +245,35 @@ module.exports = {
     /** Resolves an access policy for a renderable documentation record. */
     policyFor: function (record, records) {
         const policies = this.records(records.accessPolicies);
-        return policies.find(policy => policy.code === record.accessPolicy) ||
-            policies.find(policy => policy.targetType === record.targetType && policy.targetCode === record.code) ||
+        if (record.accessPolicy) return policies.find(policy => policy.code === record.accessPolicy) || null;
+        return policies.find(policy => policy.targetType === record.targetType && policy.targetCode === record.code) ||
             policies.find(policy => policy.targetType === 'PRODUCT' && policy.targetCode === record.product && policy.accessMode === record.accessMode) ||
             null;
     },
 
+    /** A supplied catalogue must contain the record's selected access policy. */
+    visibleInPack: function (record, records, principal, channel) {
+        const policy = this.policyFor(record, records);
+        if (record.accessPolicy && records.accessPolicies.length && !policy) return false;
+        return this.canView(record, policy, principal, channel);
+    },
+
     /** Checks whether the given principal can see a record in Axis or Nexus. */
     canView: function (record, policy, principal, channel) {
-        const accessMode = record.accessMode || policy && policy.accessMode || 'AUTHENTICATED';
         const lifecycleState = record.lifecycleState || 'DRAFT';
         const readerChannel = channel || 'EMPLOYEE';
         const user = principal || {};
-        if (!['PUBLIC', 'EMPLOYEE'].includes(readerChannel)) return false;
-        if (readerChannel === 'PUBLIC' && (accessMode !== 'PUBLIC' || lifecycleState !== 'ONLINE')) return false;
+        if (record.active === false || policy?.active === false || !['PUBLIC', 'EMPLOYEE'].includes(readerChannel)) return false;
         if (policy && Array.isArray(policy.lifecycleVisibility) && !policy.lifecycleVisibility.includes(lifecycleState)) return false;
+        if (readerChannel === 'PUBLIC' && (policy?.requiresAuthentication === true || policy?.publiclyAvailable === false)) return false;
+        const accessMode = record.accessMode || policy?.accessMode || 'AUTHENTICATED';
+        return this.admitsReader(accessMode, policy, user, readerChannel, lifecycleState) &&
+            (!policy || this.admitsReader(policy.accessMode, policy, user, readerChannel, lifecycleState));
+    },
+
+    /** Evaluates one record or policy mode for the same reader and publication state. */
+    admitsReader: function (accessMode, policy, user, readerChannel, lifecycleState) {
+        if (readerChannel === 'PUBLIC' && accessMode !== 'PUBLIC') return false;
         if (accessMode === 'PUBLIC') return lifecycleState === 'ONLINE';
         if (!user.authenticated) return false;
         if (accessMode === 'AUTHENTICATED') return true;
@@ -274,21 +301,22 @@ module.exports = {
         const channel = body.channel || 'EMPLOYEE';
         const principal = body.principal || request && request.authData || {};
         const visible = {
-            products: records.products.filter(record => this.canView(record, this.policyFor(record, records), principal, channel)),
-            navigation: records.navigation.filter(record => this.canView(record, this.policyFor(record, records), principal, channel)),
-            nodes: records.nodes.filter(record => this.canView(record, this.policyFor(record, records), principal, channel)),
-            dashboards: records.dashboards.filter(record => this.canView(record, this.policyFor(record, records), principal, channel)),
-            pages: records.pages.filter(record => this.canView(record, this.policyFor(record, records), principal, channel))
+            products: records.products.filter(record => this.visibleInPack(record, records, principal, channel)),
+            navigation: records.navigation.filter(record => this.visibleInPack(record, records, principal, channel)),
+            nodes: records.nodes.filter(record => this.visibleInPack(record, records, principal, channel)),
+            dashboards: records.dashboards.filter(record => this.visibleInPack(record, records, principal, channel)),
+            pages: records.pages.filter(record => this.visibleInPack(record, records, principal, channel))
         };
         const availablePages = new Set(visible.pages.map(page => page.code));
         visible.nodes = visible.nodes.filter(node => node.nodeLevel !== 'PAGE_LINK' || availablePages.has(node.targetDocumentationPage));
+        const navigation = this.navigationTree(visible.nodes);
         return {
             contract: 'cms.documentation.render-projection/v1',
             channel,
-            navigation: this.navigationTree(visible.nodes),
+            navigation,
             dashboards: visible.dashboards,
             pages: visible.pages,
-            emptyState: visible.nodes.length ? null : 'No documentation is available for the current audience, lifecycle, locale, or channel.'
+            emptyState: navigation.length || visible.dashboards.length || visible.pages.length ? null : 'No documentation is available for the current audience, lifecycle, locale, or channel.'
         };
     },
 
@@ -334,10 +362,23 @@ module.exports = {
         const query = String(body.query || '').trim().toLowerCase();
         const channel = body.channel || 'EMPLOYEE';
         const principal = body.principal || request && request.authData || {};
+        const targets = new Map();
+        for (const [type, items] of Object.entries({ PRODUCT: records.products, NAVIGATION: records.navigation,
+            NODE: records.nodes, DASHBOARD: records.dashboards, PAGE: records.pages })) {
+            for (const item of items) {
+                const key = type + ':' + item.code;
+                targets.set(key, targets.has(key) ? null : item);
+            }
+        }
         const results = records.searchMetadata
             .filter(record => !query || [record.title, record.summary, record.searchText, [].concat(record.keywords || []).join(' ')]
                 .join(' ').toLowerCase().includes(query))
-            .filter(record => this.canView(record, this.policyFor(record, records), principal, channel))
+            .filter(record => {
+                if (!this.visibleInPack(record, records, principal, channel)) return false;
+                const target = targets.get(record.targetType + ':' + record.targetCode);
+                return target && (target.product || target.code) === record.product &&
+                    this.visibleInPack(target, records, principal, channel);
+            })
             .slice(0, body.limit || 25)
             .map(record => ({
                 targetType: record.targetType,
@@ -362,6 +403,11 @@ module.exports = {
         const body = this.payload(request);
         const records = this.normalizeRecordPack(body.records || body);
         const issues = [];
+        if (!records.products.length || records.products.some(product => typeof product.code !== 'string' || !product.code.trim())) {
+            issues.push({ severity: 'error', rule: 'missing-publication-product', target: 'cmsDocumentationProduct' });
+        } else if (body.productCode !== undefined && !records.products.some(product => product.code === body.productCode)) {
+            issues.push({ severity: 'error', rule: 'unknown-publication-product', target: 'cmsDocumentationProduct' });
+        }
         this.validateHierarchy(records, issues);
         this.validateAccess(records, issues);
         this.validateVisuals(records, issues);
@@ -421,19 +467,28 @@ module.exports = {
             .forEach(page => issues.push({ severity: 'error', rule: 'missing-visual-requirements', target: page.code }));
     },
 
-    /** Validates publication-state coverage for every editable documentation item kind. */
+    /** Requires one state for each submitted publication target. */
     validatePublicationCoverage: function (records, issues) {
-        const published = new Set(records.publicationStates.map(state => state.targetType + ':' + state.targetCode));
-        [
-            ...records.products.map(item => ['PRODUCT', item.code]),
-            ...records.navigation.map(item => ['NAVIGATION', item.code]),
-            ...records.nodes.map(item => ['NODE', item.code]),
-            ...records.dashboards.map(item => ['DASHBOARD', item.code]),
-            ...records.pages.map(item => ['PAGE', item.code]),
-            ...records.accessPolicies.map(item => ['ACCESS_POLICY', item.code]),
-            ...records.searchMetadata.map(item => ['SEARCH_METADATA', item.code])
-        ].filter(([type, code]) => !published.has(type + ':' + code))
-            .forEach(([type, code]) => issues.push({ severity: 'error', rule: 'missing-publication-state', target: type + ':' + code }));
+        const targets = new Set();
+        for (const { targetType, targetCode } of this.publicationTargets(records)) {
+            const target = targetType + ':' + targetCode;
+            if (typeof targetCode !== 'string' || !targetCode.trim()) {
+                issues.push({ severity: 'error', rule: 'missing-publication-target-code', target });
+            } else if (targets.has(target)) {
+                issues.push({ severity: 'error', rule: 'duplicate-publication-target', target });
+            }
+            targets.add(target);
+        }
+        const published = new Set();
+        for (const state of records.publicationStates) {
+            const target = state.targetType + ':' + state.targetCode;
+            if (!targets.has(target)) issues.push({ severity: 'error', rule: 'unknown-publication-target', target });
+            if (published.has(target)) issues.push({ severity: 'error', rule: 'duplicate-publication-state', target });
+            published.add(target);
+        }
+        for (const target of targets) {
+            if (!published.has(target)) issues.push({ severity: 'error', rule: 'missing-publication-state', target });
+        }
     },
 
     /** Validates search metadata for products, navigation, nodes, dashboards, and pages. */
@@ -462,15 +517,7 @@ module.exports = {
             sourceVersion: body.sourceVersion || 'staged',
             reason: body.reason || 'Axis documentation authoring submit to Publishing'
         };
-        const targets = [
-            ...records.products.map(item => ({ targetType: 'PRODUCT', targetCode: item.code })),
-            ...records.navigation.map(item => ({ targetType: 'NAVIGATION', targetCode: item.code })),
-            ...records.nodes.map(item => ({ targetType: 'NODE', targetCode: item.code })),
-            ...records.pages.map(item => ({ targetType: 'PAGE', targetCode: item.code })),
-            ...records.dashboards.map(item => ({ targetType: 'DASHBOARD', targetCode: item.code })),
-            ...records.accessPolicies.map(item => ({ targetType: 'ACCESS_POLICY', targetCode: item.code })),
-            ...records.searchMetadata.map(item => ({ targetType: 'SEARCH_METADATA', targetCode: item.code }))
-        ];
+        const targets = this.publicationTargets(records);
         if (readiness.status !== 'READY') {
             return {
                 contract: 'cms.documentation.publication-handoff/v1',

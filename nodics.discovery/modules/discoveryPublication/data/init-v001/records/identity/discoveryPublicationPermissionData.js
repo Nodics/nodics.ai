@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module discoveryPublication/data/permissionCatalogue @description Declares exact internal generation capabilities; authority remains with Profile. @layer data @owner discoveryPublication */
+/**
+ * @module discoveryPublication/data/init-v001/records/identity/discoveryPublicationPermissionData
+ * @description Declares exact internal generation capabilities; authority remains with Profile.
+ * @owner discoveryPublication
+ * @layer data
+ * @override Extend the Discovery Publication permission catalogue dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = {
   "record0": {
     "code": "discovery.generation.read",

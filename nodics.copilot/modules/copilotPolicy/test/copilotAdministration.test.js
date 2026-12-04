@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotPolicy/test/copilotAdministration.test
+ * @description Checks administration proposals against their original tenant, runtime and exact boolean
+ *   control.
+ * @layer test
+ * @owner copilotPolicy
+ * @override Extend the copilotPolicy test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Covers canonical governance delegation, scoped defaults, ceilings and stale submission. */
 "use strict";
 const { test, beforeEach } = require("node:test");
@@ -79,6 +88,7 @@ function refreshFixture() {
 }
 beforeEach(() => {
   config = {
+    api: { enabled: true },
     policy: {
       administration: {
         delegations: [
@@ -99,40 +109,6 @@ beforeEach(() => {
           model: { name: "local-model" },
           credential: { secretRef: "never-return" },
         },
-      },
-      accounting: {
-        enabled: true,
-        period: "MONTH",
-        timezone: "UTC",
-        tenantLimit: 1000,
-        maximumEntries: 5000,
-        maximumAttempts: 8,
-        warningPercentages: [80],
-        enterprises: [
-          {
-            tenantCode: "tenant",
-            enterpriseCode: "acme",
-            limit: 500,
-            defaultLimit: 200,
-            adapters: ["ollama"],
-            profiles: ["conversation"],
-            users: [
-              {
-                principalCode: "employee",
-                limit: 100,
-                defaultLimit: 80,
-              },
-            ],
-          },
-          {
-            tenantCode: "other",
-            enterpriseCode: "foreign",
-            limit: 300,
-            adapters: ["ollama"],
-            profiles: ["conversation"],
-            users: [],
-          },
-        ],
       },
     },
     conversation: { recording: { enabled: true, version: "1" } },
@@ -159,9 +135,12 @@ beforeEach(() => {
   };
   global.CONFIG = { get: () => config };
   global.SERVICE = {
+    DefaultConfigurationBindingService: require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService"),
     DefaultCopilotPolicyService: policy,
     DefaultCopilotUsageService: usage,
+    DefaultCopilotProviderService: require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService"),
     DefaultCopilotOrchestrationService: {
+      providerConfiguration: require("../../copilotCore/src/service/defaultCopilotOrchestrationService").providerConfiguration,
       securityContext: (r) => ({
         channel: "EMPLOYEE",
         tenant: r.tenant,
@@ -545,15 +524,10 @@ test("source revocation and publisher ambiguity reject without submitting config
   await assert.rejects(owner.submit(request));
   assert.equal(writes.length, 0);
 });
-test("delegated settings contain only own enterprise and no provider secrets", async () => {
+test("delegated settings expose no recurring budget sections or provider secrets", async () => {
   const result = await owner.get(request);
-  assert.deepEqual(
-    result.sections.map((section) => section.code),
-    ["allocations"],
-  );
-  assert.equal(result.sections[0].editable, true);
-  assert.equal(JSON.stringify(result).includes("foreign"), false);
-  assert.equal(JSON.stringify(result).includes("never-return"), false);
+  assert.deepEqual(result.sections, []);
+  assert.doesNotMatch(JSON.stringify(result), /foreign|never-return/);
 });
 
 test("automation proposes fixed tenant-runtime gates without activating or exposing publisher routing", async () => {
@@ -720,44 +694,15 @@ test("history binds current enterprise before query and projects no configuratio
   row.requestEnterpriseCode = "other";
   await assert.rejects(owner.history(request));
 });
-test("reviewed defaults submit to existing approval owner without activating or altering foreign entries", async () => {
-  request.body = {
-    section: "allocations",
-    revision: "a".repeat(64),
-    values: { enterprise: 150, "user.0": 0 },
-    reason: "Reduce next available default",
-  };
-  const review = await owner.preview(request);
-  assert.equal(writes.length, 0);
-  assert.equal(review.changes.length, 2);
-  request.body.previewDigest = review.previewDigest;
-  const result = await owner.submit(request);
-  assert.equal(result.status, "REQUESTED");
-  assert.equal(writes.length, 1);
-  const entries =
-    writes[0].activationRequest.configuration.$propertyPatch.values[0].value;
-  assert.equal(entries[0].users[0].defaultLimit, 0);
-  assert.deepEqual(entries[1], config.providers.accounting.enterprises[1]);
-  assert.equal(config.providers.accounting.enterprises[0].defaultLimit, 200);
-  assert.equal(writes[0].httpRequest, undefined);
-});
-test("revoked delegation, altered values, foreign scope and stale revisions fail before persistence", async () => {
-  request.body = {
-    section: "allocations",
-    revision: "a".repeat(64),
-    values: { enterprise: 150, "user.0": 0 },
-    reason: "Review",
-  };
-  request.body.previewDigest = (await owner.preview(request)).previewDigest;
-  request.body.values.enterprise = 160;
-  await assert.rejects(owner.submit(request), /ERR_CPL_00011/);
-  config.policy.administration.delegations = [];
-  await assert.rejects(owner.preview(request), /ERR_CPL_00008/);
-  request.body.revision = null;
-  await assert.rejects(owner.preview(request), /ERR_CPL_00011/);
+test("retired budget keys cannot be proposed through runtime settings", async () => {
+  request.authData.permissions.push("copilot.configuration.admin");
+  for (const section of ["allocations", "ceilings", "provider-access"]) {
+    request.body = { section, revision: "a".repeat(64), values: { enterprise: 150 }, reason: "Review" };
+    await assert.rejects(owner.preview(request), /ERR_CPL_00008/);
+  }
   assert.equal(writes.length, 0);
 });
-test("ceilings and provider settings require independent administrator grant", async () => {
+test("provider settings require an independent administrator grant", async () => {
   request.body = {
     section: "provider",
     revision: "a".repeat(64),
@@ -775,20 +720,60 @@ test("ceilings and provider settings require independent administrator grant", a
   request.body.values["model.ollama"] = "https://secret@example.com";
   await assert.rejects(owner.preview(request), /ERR_CPL_00009/);
 });
-test("boundaries reject ceilings, unknown keys and unavailable durable governance", async () => {
+test("provider model changes preserve inferred selection and deliberate switches remain proposals", async () => {
+  delete config.providers.default.adapter;
+  config.providers.adapters.ollama.locality = "LOCAL_PROCESS";
+  request.authData.permissions.push("copilot.configuration.admin");
+  const settings = (await owner.get(request)).sections.find(item => item.code === "provider");
+  assert.equal(settings.fields.find(field => field.id === "adapter").value, "ollama");
+  const inert = { adapter: "ollama", profile: "conversation", "model.ollama": "updated-model" };
+  const paths = values => owner.patch(config, {}, "provider", values).$propertyPatch.values.map(item => item.path);
+  assert(!paths(inert).includes("copilot.providers.default.adapter"));
+  assert(paths({ ...inert, adapter: "alternate" }).includes("copilot.providers.default.adapter"));
+});
+
+test("a model-free provider remains selectable without requiring a fictitious model for a governed change", async () => {
+  config.providers.adapters.mock = { enabled: true, locality: "LOCAL" };
+  request.authData.permissions.push("copilot.configuration.admin");
+  const section = (await owner.get(request)).sections.find(item => item.code === "provider");
+  assert.ok(section.fields.find(field => field.id === "adapter").options.includes("mock"));
+  assert.equal(section.fields.some(field => field.id === "model.mock"), false);
+  const values = Object.fromEntries(section.fields.map(field => [field.id, field.value]));
+  values["model.ollama"] = "reviewed-model";
+  assert.doesNotThrow(() => owner.validate(section, values));
+  assert.throws(() => owner.validate(section, { ...values, "model.mock": "invented" }));
+});
+
+test("employee provider settings exclude a co-located photo provider and profile", async () => {
+  config.providers.adapters.openai = { enabled: true, locality: "EXTERNAL" };
+  config.providers.profiles.photo = { structuredOutput: true, imageDetail: "high" };
+  config.providers.profiles.assessment = { structuredOutput: true, webSearch: true };
+  request.authData.permissions.push("copilot.configuration.admin");
+  const settings = (await owner.get(request)).sections.find(section => section.code === "provider");
+  assert.deepEqual(settings.fields.find(field => field.id === "adapter").options, ["ollama"]);
+  assert.deepEqual(settings.fields.find(field => field.id === "profile").options, ["conversation"]);
   request.body = {
-    section: "allocations",
+    section: "provider",
     revision: "a".repeat(64),
-    values: { enterprise: 501, "user.0": 80 },
+    reason: "Change provider",
+    values: { adapter: "openai", profile: "photo", "model.ollama": "local-model" },
+  };
+  await assert.rejects(owner.preview(request), /ERR_CPL_00009/);
+  assert.equal(writes.length, 0);
+});
+
+test("boundaries reject unknown keys and unavailable durable governance", async () => {
+  request.authData.permissions.push("copilot.configuration.admin");
+  request.body = {
+    section: "provider",
+    revision: "a".repeat(64),
+    values: { enterprise: 100 },
     reason: "Invalid",
   };
   await assert.rejects(owner.preview(request), /ERR_CPL_00009/);
-  request.body.values.enterprise = 100;
   request.body.configuration = { bypass: true };
   await assert.rejects(owner.preview(request), /ERR_CPL_00011/);
-  SERVICE.DefaultRuntimePropertyPersistenceService.policy = () => ({
-    enabled: false,
-  });
+  SERVICE.DefaultRuntimePropertyPersistenceService.policy = () => ({ enabled: false });
   await assert.rejects(owner.get(request), /ERR_CPL_00010/);
 });
 

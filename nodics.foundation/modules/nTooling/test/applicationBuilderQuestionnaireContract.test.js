@@ -55,7 +55,7 @@ async function collectAnswers(answers) {
     "acmeMobile",
     "acme",
     "Acme Mobile",
-    "telco",
+    "apparel",
     "AE",
     "en-AE",
     "AED",
@@ -76,7 +76,7 @@ async function collectAnswers(answers) {
   );
   assert.strictEqual(
     answers.preset,
-    "telco",
+    "apparel",
     "Questionnaire must preserve typed preset",
   );
   assert.deepStrictEqual(
@@ -129,7 +129,7 @@ async function collectAnswers(answers) {
     "acmeMobile",
     "acme",
     "Acme Mobile",
-    "telco",
+    "apparel",
     "AE",
     "en-AE",
     "AED",
@@ -146,7 +146,7 @@ async function collectAnswers(answers) {
         cli,
         "builder:questionnaire",
         "--exp=" + expRoot,
-        "--kickoff=" + kickoffRoot,
+        "--customer=" + kickoffRoot,
         "--output=" + cliAnswersPath,
         "--dry-run=true",
       ],
@@ -183,9 +183,9 @@ async function collectAnswers(answers) {
   );
   assert(
     cliResult.dryRunResult.dryRunPlan.selectedResult.transitiveBackendDependencies.includes(
-      "electronics",
+      "nodics.foundation",
     ),
-    "Questionnaire Telco dry run must explain Electronics backend dependency",
+    "Questionnaire Apparel dry run must explain Foundation backend dependency",
   );
   assert.strictEqual(
     cliResult.dryRunResult.writePerformed,

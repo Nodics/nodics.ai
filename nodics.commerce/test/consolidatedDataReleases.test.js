@@ -10,10 +10,12 @@
  */
 
 'use strict';
-/** @module commerce/test/consolidatedDataReleases
+/**
+ * @module commerce/test/consolidatedDataReleases
  * @description Checks source-only baseline placement, checksums and import identity uniqueness.
- * @owner nodics.commerce
  * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');

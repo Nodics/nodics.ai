@@ -8,6 +8,12 @@ owns verification, identity and business access. No SMTP code belongs in Axis.
 
 ## SMTP test mode
 
+The existing `employeeMail` composition supplies the standard test sender and
+credential references through Communication and runtime configuration. Provide
+the sender, password and exact test recipients through the sending process's
+private launch inputs. The SMTP transport still requires its explicit
+enablement and mode settings.
+
 ### Restricted Local Capture
 
 `test/localSmtpCapture.mjs` is an explicitly operated test harness, not another
@@ -68,8 +74,13 @@ message, not that an inbox was inspected. Unknown transport outcomes are
 `UNCERTAIN`; only definite temporary SMTP rejections are retryable. Health reports
 configuration without opening a connection or claiming mailbox delivery.
 
+Both durable modes check the dispatcher's current selection after resolving the
+credential, then verify that the claim and intent are still valid. A changed or
+unavailable selection returns `RETRY_PENDING` before any send. Cleanup completes
+after an SMTP acknowledgment and cannot trigger another send.
+
 Read the [provider contract](llm/contracts/README.md) and the canonical detailed
-[Communication provider runbook](../commsCore/data/docs-v001/records/documentation/commsCoreDocumentationComponentData.js).
+[Communication provider runbook](../commsCore/data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js).
 Project/runtime selections belong in the actual sending environment, not here.
 
 ## Verification
@@ -86,3 +97,9 @@ Frozen intents may include HTML alongside required plain text. The provider send
 a MIME alternative, bounds both bodies and never resolves templates or remote
 assets. The loopback suite verifies both MIME parts; client rendering is a separate
 acceptance check.
+
+Reusable typed [launch inputs](llm/contracts/README.md#launch-inputs) belong to
+this provider. Select the actual mode, sender, recipient and secret references
+at their deployment scope.
+
+A durable send resolves its sender and backend credential in the same authenticated tenant as its frozen intent. A missing or unqualified tenant binding prevents sending. The configuration-only health operation can inspect the runtime default without submitting mail.

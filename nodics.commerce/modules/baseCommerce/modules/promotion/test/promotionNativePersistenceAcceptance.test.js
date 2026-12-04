@@ -11,9 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/promotionNativePersistenceAcceptance
- * @description Opt-in real MongoDB owner persistence acceptance. Synthetic legacy stock is created by Promotion, never direct database seeds. Secure issuance, signed consent and business activation remain separate gates.
- * @layer test @owner promotion
+/**
+ * @module promotion/test/promotionNativePersistenceAcceptance
+ * @description Opt-in real MongoDB owner persistence acceptance. Synthetic legacy stock is created by
+ *   Promotion, never direct database seeds. Secure issuance, signed consent and business activation remain
+ *   separate gates.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,8 +33,8 @@ test('native Promotion: installed private indexes/hooks, owner lifecycle CAS, ro
     await secure.persistence({ tenant: f.tenant });
     const couponIndexes = await SERVICE.DefaultDatabaseModelHandlerService.inspectIndexes(f.models.coupon);
     assert.ok(couponIndexes.indexes.some(index => index.unique && index.key.tenant === 1 && index.key.tokenHash === 1));
-    assert.equal(CONFIG.get('promotion').sellerAuthorization.qualified, false);
-    assert.equal(CONFIG.get('promotion').purchasedRights.qualified, false);
+    assert.equal(CONFIG.get('promotion').sellerAuthorization.qualified, undefined);
+    assert.equal(CONFIG.get('promotion').purchasedRights.qualified, undefined);
     assert.equal(CONFIG.get('promotion').merchantBenefits.qualified, false);
 
     // This intentionally uses the legacy owner route only as synthetic persistence input, never secure issuance evidence.
@@ -102,4 +107,59 @@ test('native Promotion: generic writes and protected queries cannot manufacture 
     assert.equal((await SERVICE.DefaultCouponService.get({ tenant: f.tenant, query: {} })).result.length, 0);
     await assert.rejects(secure.keyOwner({ tenant: f.tenant }), { code: 'ERR_PROMOTION_SETUP_TOKEN_OWNER_REQUIRED' });
     assert.throws(() => secure.privateOperation(f.request, () => assert.fail('unqualified private capture admitted')));
+});
+
+test('native Promotion: first V1 sale qualifies owner persistence and exact retained rights survive reconnect', {
+    skip: !process.env.NODICS_COMMERCE_NATIVE_MONGO_URI,
+}, async t => {
+    const f = await fixture.create(t);
+    const created = await operation.createCouponBatch({ ...f.request, idempotencyKey: 'native_v1_stock',
+        payload: { code: 'v1_batch', promotionCode: 'v1_policy', quantity: 1, seed: 'native_v1' } });
+    const request = { ...f.request, idempotencyKey: 'native_v1_purchase', payload: {
+        couponCode: created.coupons[0].code, orderCode: 'v1_order' } };
+    const active = await operation.readLifecycleCoupon(request, request.payload.couponCode);
+    const reserved = await operation.commitLifecycleCoupon(request, active, { ...active, status: 'RESERVED',
+        reservedFor: request.ownerId, orderCode: request.payload.orderCode, idempotencyKey: request.idempotencyKey, revision: 1 });
+    const campaign = { code: 'v1_policy', tenant: request.tenant, enterpriseCode: request.enterpriseCode, status: 'ACTIVE',
+        revision: 7, purchasedCouponPolicy: { validityDays: 30, terms: ['Original terms'],
+            refundPolicy: { windowHours: 24, requestTypes: ['REFUND'] } } };
+    SERVICE.DefaultPromotionService = { get: async ({ tenant, query, options }) => {
+        assert.deepEqual(query, { tenant, enterpriseCode: request.enterpriseCode, code: campaign.code });
+        assert.equal(options.skipItemCache, true);
+        return { code: 'SUC_FIND_00000', count: 1, result: [structuredClone(campaign)] };
+    } };
+    const database = SERVICE.DefaultDatabaseConfigurationService;
+    const hooks = database.getSchemaInterceptors;
+    database.getSchemaInterceptors = name => {
+        const selected = hooks(name);
+        return { ...selected, preRemove: selected.preRemove.filter(item =>
+            item.handler !== 'DefaultPromotionOperationService.protectPurchasedRights') };
+    };
+    await assert.rejects(operation.confirmCouponCodeSale(request), /rights are not qualified/);
+    database.getSchemaInterceptors = hooks;
+    assert.deepEqual(await operation.readLifecycleCoupon(request, reserved.code), reserved);
+    const sold = await operation.confirmCouponCodeSale(request);
+    assert.equal(sold.status, 'SOLD');
+    assert.equal(sold.purchasePolicy.version, 1);
+    assert.deepEqual(sold.purchasePolicy.terms, ['Original terms']);
+    assert.equal(Date.parse(sold.validTo) - Date.parse(sold.soldAt), 30 * 86400000);
+
+    const coupon = SERVICE.DefaultCouponService;
+    for (const model of [{ purchasePolicy: { version: 1 } }, { $unset: { purchasePolicy: '' } },
+        { $set: { 'purchasePolicy.terms': ['edited'] } }]) {
+        await assert.rejects(coupon.update({ tenant: f.tenant, query: { code: sold.code }, model }), /owner-managed/);
+    }
+    await assert.rejects(coupon.save({ tenant: f.tenant,
+        model: { ...sold, code: 'forged' } }), /owner-managed/);
+    assert.equal((await coupon.update({ tenant: f.tenant, query: { code: sold.code }, model: { soldTo: 'foreign' } })).result.matchedCount, 0);
+    assert.equal((await coupon.remove({ tenant: f.tenant, query: { code: sold.code } })).result.deletedCount, 0);
+
+    delete SERVICE.DefaultPromotionService;
+    await f.reconnect();
+    assert.deepEqual(await operation.confirmCouponCodeSale(request), sold);
+    const restored = await operation.readLifecycleCoupon(request, sold.code);
+    assert.deepEqual(operation.purchasedCampaign(restored).terms, ['Original terms']);
+    assert.deepEqual(operation.purchasedCampaign(restored).refundPolicy, campaign.purchasedCouponPolicy.refundPolicy);
+    await assert.rejects(operation.confirmCouponCodeSale({ ...request, ownerId: 'foreign' }), /another customer/);
+    assert.throws(() => operation.purchasedCampaign({ ...restored, validTo: new Date() }), /cannot be verified/);
 });

@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module checkoutCore/test/checkoutPrepaymentCouponRecoveryContract @description Offline original uncertain-coupon recovery fences, immutable audit and zero-Payment observation. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutPrepaymentCouponRecoveryContract
+ * @description Offline original uncertain-coupon recovery fences, immutable audit and zero-Payment
+ *   observation.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
@@ -56,7 +63,7 @@ function fixture() {
         if (state.beforeWrite) await state.beforeWrite(r, state.writes.length);
         const current = state.rows.find(row => matches(row, r.query));
         if (current) Object.assign(current, copy(r.model));
-        const value = { code: "SUC_UPDATE_00000", result: { acknowledged: true, matchedCount: current ? 1 : 0, modifiedCount: current ? 1 : 0 } };
+        const value = { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: current ? 1 : 0, modifiedCount: current ? 1 : 0 } };
         return state.onWrite ? state.onWrite(value, r, state.writes.length) : value;
       }, save: deny,
     },
@@ -116,11 +123,11 @@ test("fresh canonical customer admission inspects and reconciles only the exact 
   SERVICE.DefaultDigitalCommerceCheckoutService = digital;
   SERVICE.DefaultCartEntryService = { get: async r => {
     const rows = [state.entry].filter(row => matches(row, r.query));
-    return { code: "SUC_READ", count: rows.length, result: copy(rows) };
+    return { code: "SUC_FIND_00000", count: rows.length, result: copy(rows) };
   } };
   SERVICE.DefaultCartService = { get: async r => {
     const rows = [state.cart].filter(row => matches(row, r.query));
-    return { code: "SUC_READ", count: rows.length, result: copy(rows) };
+    return { code: "SUC_FIND_00000", count: rows.length, result: copy(rows) };
   } };
   SERVICE.DefaultProductDiscoveryService = { query: r => r, searchPinned: async () => [] };
   SERVICE.DefaultProductSearchEnrichmentService = { retainedProjections: async () => [{ tenant: 't', enterpriseCode: 'e',
@@ -151,9 +158,9 @@ test("fresh canonical customer admission inspects and reconciles only the exact 
 
 for (const owner of ['DefaultCommerceOrderService', 'DefaultDigitalEntitlementService']) {
   for (const [name, response] of Object.entries({
-    existing: { code: 'SUC_GET', count: 1, result: [{ tenant: 't', cartCode: 'original-cart' }] },
-    missingCount: { code: 'SUC_GET', result: [] },
-    truncated: { code: 'SUC_GET', count: 1, result: [] },
+    existing: { code: 'SUC_FIND_00000', count: 1, result: [{ tenant: 't', cartCode: 'original-cart' }] },
+    missingCount: { code: 'SUC_FIND_00000', result: [] },
+    truncated: { code: 'SUC_FIND_00000', count: 1, result: [] },
     denied: { code: 'ERR_AUTH_00003', result: [] },
   })) test(`${owner} ${name} is not qualified original Cart absence`, async () => {
     const { request, state } = fixture(); SERVICE[owner].get = async () => response;
@@ -304,10 +311,10 @@ for (const [name, change] of Object.entries({
 });
 
 for (const [name, ack] of Object.entries({
-  "missing match": { code: "SUC_UPDATE_00000", result: { acknowledged: true } },
-  "failed nested leaf": { code: "SUC_UPDATE_00000", result: { code: "ERR_PRIVATE", matchedCount: 1 } },
-  "negative acknowledgement": { code: "SUC_UPDATE_00000", result: { acknowledged: false, matchedCount: 1 } },
-  "zero match": { code: "SUC_UPDATE_00000", result: { matchedCount: 0 } },
+  "missing match": { code: "SUC_UPD_00000", result: { acknowledged: true } },
+  "failed nested leaf": { code: "SUC_UPD_00000", result: { code: "ERR_PRIVATE", matchedCount: 1 } },
+  "negative acknowledgement": { code: "SUC_UPD_00000", result: { acknowledged: false, matchedCount: 1 } },
+  "zero match": { code: "SUC_UPD_00000", result: { matchedCount: 0 } },
 })) test(`unconfirmed fenced claim ${name} prevents cleanup and retry`, async () => {
   const { request, state } = fixture(); state.onWrite = () => copy(ack);
   await assert.rejects(recovery.recover(request), failure); assert.equal(state.cleanups, 0);
@@ -329,7 +336,7 @@ test("terminal CAS loss leaves original RUNNING fence and never repeats owner ef
 });
 
 test("durable completed receipt can confirm a lost terminal acknowledgement without re-release", async () => {
-  const { request, state } = fixture(); state.onWrite = (value, r, n) => n === 2 ? { code: "SUC_UPDATE_00000", result: {} } : value;
+  const { request, state } = fixture(); state.onWrite = (value, r, n) => n === 2 ? { code: "SUC_UPD_00000", result: {} } : value;
   await assert.rejects(recovery.recover(request), failure); assert.equal(state.cleanups, 1);
   assert.equal((await recovery.recover(request)).recoveryStatus, "COMPLETED");
   assert.equal(state.cleanups, 1); assert.equal(state.writes.length, 2);

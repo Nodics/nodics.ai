@@ -15,7 +15,7 @@
  * permission filtering, field projection, managed-field protection, and
  * relationship discovery.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Later layers may extend fixtures while retaining these discovery
  * and ownership invariants.
  */
@@ -242,6 +242,7 @@ global.SERVICE = {
         get: (input) => {
             lastSearchInput = input;
             return Promise.resolve({
+                code: 'SUC_FIND_00000',
                 count: 1,
                 result: [{ code: 'DXB-OFFICE', type: 'OFFICE' }],
             });
@@ -264,6 +265,7 @@ global.SERVICE = {
         get: (input) => {
             lastSearchInput = input;
             return Promise.resolve({
+                code: 'SUC_FIND_00000',
                 count: 1,
                 result: [{ code: 'admin', loginId: 'admin' }],
             });

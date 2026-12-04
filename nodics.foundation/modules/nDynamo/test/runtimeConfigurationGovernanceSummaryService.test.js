@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationGovernanceSummaryService.test
+ * @description Checks how reviewed and pending configuration states are summarized for governance readers.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {

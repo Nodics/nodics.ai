@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nController/config/prescripts
- * @description Defines default nController configuration used during module startup and layering.
+ * @description Reserves the extension point for nController pre-start scripts. This file contributes no entries.
  * @layer config
  * @owner nController
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

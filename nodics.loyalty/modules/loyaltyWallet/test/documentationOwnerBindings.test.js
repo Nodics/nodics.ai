@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module loyaltyWallet/test/documentationOwnerBindings @description Keeps source guidance bound to effective owner transport and the selected documentation release. @owner loyaltyWallet @layer test */
+/**
+ * @module loyaltyWallet/test/documentationOwnerBindings
+ * @description Keeps source guidance bound to effective owner transport and the selected documentation
+ *   release.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -39,7 +46,8 @@ test("selected Staged publication records retain predecessor authors without fut
     assert.equal(states.length, previous.size);
     for (const row of states) {
         assert.equal(row.lifecycleState, "STAGED");
-        assert.equal(row.stagedVersion, selected.version);
+        assert.equal(selected.version, "0.0.0");
+        assert.equal(row.stagedVersion, require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentation.version);
         assert.ok(typeof row.author === "string" && row.author.length > 0);
         assert.equal(row.author, previous.get(row.code)?.author);
         for (const field of ["reviewer", "approver", "publisher", "onlineVersion"])

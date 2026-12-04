@@ -9,5 +9,11 @@
 
  */
 
-/** @module waste/config/postscripts @description Reserves Waste post-start hooks. @layer config @owner waste */
+/**
+ * @module waste/config/postscripts
+ * @description Reserves Waste post-start hooks.
+ * @layer config
+ * @owner nodics.waste
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -12,6 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 /**
+ * @module commsCore/test/fixtures/documentationRelease002/docs-v001/records/documentation/communicationDurableOutcomesDocumentationSearchMetadataData
+ * @description Preserves historical documentation search entries and their reader-visible content and lifecycle metadata.
+ * @owner commsCore
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
+/**
  * @module commsCore/data/docs-v001/records/documentation/communicationDurableOutcomesDocumentationSearchMetadataData
  * @description Owns canonical communicationDurableOutcomesDocumentationSearchMetadataData successor records; installation and publication remain governed.
  * @layer data

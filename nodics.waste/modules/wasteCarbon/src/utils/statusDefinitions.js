@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteCarbon/statusDefinitions @description Carbon owner error vocabulary. @owner wasteCarbon @layer utility */
+/**
+ * @module wasteCarbon/statusDefinitions
+ * @description Carbon owner error vocabulary.
+ * @owner wasteCarbon
+ * @layer config
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
     "ERR_CARBON_CONFIGURATION": {
         "code": "409",

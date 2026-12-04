@@ -13,7 +13,7 @@
 
 /**
  * @module modules/nexus.web/data/sample-v001/content/records/editorial/nexusEditorialArticleData
- * @description Defines Kickoff project-owned data records for this module data pack.
+ * @description Defines Nexus-owned data records for this module data pack.
  * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.
@@ -29,7 +29,6 @@ const nexusEditorialArticleData = {
     /**
      * Creates one Nexus editorial authoring article record.
      *
-     * @param {number} index Sequence number.
      * @param {string} code Article code.
      * @param {string} contentTypeCode Editorial content type.
      * @param {string} title Article title.
@@ -40,7 +39,7 @@ const nexusEditorialArticleData = {
      * @param {boolean} special Whether the article is featured.
      * @returns {Object} Editorial authoring article record.
      */
-    article: function (index, code, contentTypeCode, title, slug, summary, taxonomyTermCode, featuredMediaCode, special) {
+    article: function (code, contentTypeCode, title, slug, summary, taxonomyTermCode, featuredMediaCode, special) {
     return {
         code: code,
         accessGroups: ['userGroup'],
@@ -63,8 +62,7 @@ const nexusEditorialArticleData = {
         specialVariant: special === true ? 'gold' : undefined,
         status: 'DRAFT',
         publishFrom: publishFrom,
-        revision: 1,
-        sequence: index
+        revision: 1
     };
     },
 
@@ -76,7 +74,6 @@ const nexusEditorialArticleData = {
     records: function () {
         return {
     record0: this.article(
-        1,
         'nexus-news-public-experience',
         'NEWS',
         'Nodics publishes new article on architecture behind AI-built applications.',
@@ -87,7 +84,6 @@ const nexusEditorialArticleData = {
         true
     ),
     record1: this.article(
-        2,
         'nexus-news-axis-business-journey',
         'NEWS',
         'Scalability article reframes growth as users, domains, teams, and time.',
@@ -98,7 +94,6 @@ const nexusEditorialArticleData = {
         false
     ),
     record2: this.article(
-        3,
         'nexus-news-engagement-public-api',
         'NEWS',
         'Nodics thinking connects AI-assisted software with enterprise foundations.',
@@ -109,7 +104,6 @@ const nexusEditorialArticleData = {
         false
     ),
     record3: this.article(
-        4,
         'nexus-news-editorial-release-flow',
         'NEWS',
         'Nexus News and Blogs now carry Nodics framework thought leadership.',
@@ -120,7 +114,6 @@ const nexusEditorialArticleData = {
         false
     ),
     record4: this.article(
-        5,
         'nexus-blog-engagement-framework',
         'BLOG',
         'Vibe coding on top of enterprise engineering.',
@@ -131,7 +124,6 @@ const nexusEditorialArticleData = {
         false
     ),
     record5: this.article(
-        6,
         'nexus-blog-editorial-publication',
         'BLOG',
         'Scalability is not only about servers.',
@@ -142,7 +134,6 @@ const nexusEditorialArticleData = {
         true
     ),
     record6: this.article(
-        7,
         'nexus-blog-runtime-discovery',
         'BLOG',
         'Who builds the architecture after AI builds the application?',
@@ -153,7 +144,6 @@ const nexusEditorialArticleData = {
         false
     ),
     record7: this.article(
-        8,
         'nexus-blog-axis-business-operations',
         'BLOG',
         'From prototype speed to governed scale in Nodics.',

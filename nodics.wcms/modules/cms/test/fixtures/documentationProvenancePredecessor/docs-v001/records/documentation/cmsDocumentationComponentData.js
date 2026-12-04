@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cms/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/cmsDocumentationComponentData
+ * @description Retains article components, ordered content blocks and their source references for historical publication comparisons.
+ * @owner cms
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "record0": {

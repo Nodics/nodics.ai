@@ -13,7 +13,8 @@
     "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
-      "llm"
+      "llm",
+      "test"
     ],
     "runtime": {
       "router": false,

@@ -16,7 +16,7 @@ const bodyParser = require('body-parser');
  * @description Body parser handler for text API routes. It supplies Express middleware
  * for URL-encoded and text payload parsing when a router selects the text parser.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override or replace this handler through router
  * configuration to support custom text, XML, or streaming payload policies.
  *
@@ -56,12 +56,8 @@ module.exports = {
      * @returns {Array<Function>} Body parser middleware chain.
      */
     getBodyParser: function (router) {
-        let urlencodedOptions = SERVICE.DefaultHttpHardeningService
-            ? SERVICE.DefaultHttpHardeningService.getUrlencodedParserOptions()
-            : { extended: false };
-        let textOptions = SERVICE.DefaultHttpHardeningService
-            ? SERVICE.DefaultHttpHardeningService.getTextParserOptions()
-            : {};
+        const urlencodedOptions = SERVICE.DefaultHttpHardeningService.getUrlencodedParserOptions();
+        const textOptions = SERVICE.DefaultHttpHardeningService.getTextParserOptions();
         return [
             bodyParser.urlencoded(urlencodedOptions),
             bodyParser.text(textOptions)

@@ -11,9 +11,19 @@
 
 'use strict';
 
-/** @module wasteReward/src/schemas/schemas @description Defines immutable Waste reward-assessment evidence. @layer schema @owner wasteReward */
+/**
+ * @module wasteReward/src/schemas/schemas
+ * @description Defines immutable Waste reward-assessment evidence.
+ * @layer schema
+ * @owner wasteReward
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = {
     wasteReward: {
+        wasteRewardRuntimeReceiverApproval: {
+            super: 'runtimeReceiverApprovalRecord', model: true, service: { enabled: true },
+            runtimeReceiverApprovalScopes: { mockEvidenceProvider: null, syntheticEvidence: null },
+        },
         wasteMaterialValueMockEvidence: {
             super: 'base', model: true,
             backoffice: { mutationMode: 'READ_ONLY', operations: ['search', 'read'], concurrency: { managed: true, field: 'revision' } },
@@ -167,6 +177,11 @@ module.exports = {
                     "type": "object",
                     "required": true,
                     "description": "Owner-persisted qualificationRef."
+                },
+                "evidenceProviders": {
+                    "type": "object",
+                    "required": false,
+                    "description": "Provider service identities frozen by governed synthetic evidence admission."
                 },
                 "revision": {
                     "type": "int",

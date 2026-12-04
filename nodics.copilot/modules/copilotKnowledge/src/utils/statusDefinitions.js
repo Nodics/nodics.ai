@@ -12,11 +12,23 @@
 /**
  * @module copilotKnowledge/src/utils/statusDefinitions
  * @description Status and error definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer config
+ * @owner copilotKnowledge
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {
+  ERR_CPK_00026: {
+    code: "503",
+    message: "Knowledge Base persistence could not be confirmed.",
+  },
+  ERR_CPK_00027: {
+    code: "400",
+    message: "Review the current Knowledge Base definition and eligible model fields.",
+  },
+  ERR_CPK_00028: {
+    code: "409",
+    message: "The Knowledge Base or migration review changed. Inspect its current state before proceeding.",
+  },
   ERR_CPK_00025: {
     code: "503",
     message:

@@ -1,7 +1,7 @@
 # Enterprise Participant Transactions
 
-Explicit Init section `loyaltyWallet:participantTransactionAccess` version `0.0.1`
-from `init-v001` contributes `LOYALTY_REWARD_TRANSFER_PARTICIPANT` and
+Use the current version of `loyaltyWallet:participantTransactionAccess` in the [owner manifest](../../data/manifest.json).
+This explicit Platform Init release from `init-v001` contributes `LOYALTY_REWARD_TRANSFER_PARTICIPANT` and
 `loyaltyRewardTransferParticipantUserGroup` through Profile's insert-preserve `ensureReferenceAll`.
 The exact permissions are `loyalty.rewards.transfer`.
 No parent group, customer identity, scope, wallet or funding is supplied.

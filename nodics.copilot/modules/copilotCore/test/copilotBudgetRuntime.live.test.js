@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCore/test/copilotBudgetRuntime
- * @description Verifies scoped current-period allocations, confirmation, concurrent revisions and no-charge budget denial through real Profile HTTP and generated persistence.
- * @layer test @owner copilotCore
+/**
+ * @module copilotCore/test/copilotBudgetRuntime
+ * @description Verifies scoped current-period allocations, confirmation, concurrent revisions and no-charge
+ *   budget denial through real Profile HTTP and generated persistence.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -35,7 +39,7 @@ test(
       enterprise = "default";
     /** Sends a single scoped request; concurrent callers explicitly inspect both HTTP outcomes. */
     async function request(path, body, expected = 200) {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(60000),
         headers: {
@@ -59,7 +63,7 @@ test(
         role === "foreign" ? "copilot_acceptance_foreign" : "default";
       token = (
         await request("profile/v0/employee/authenticate", {
-          loginId: "copilot_acceptance_" + role,
+          loginId: role === "foreign" ? "copilot_acceptance_foreign_employee" : "copilot_acceptance_" + role,
           password: runtime.password,
         })
       ).authToken;

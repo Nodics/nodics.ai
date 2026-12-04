@@ -15,7 +15,13 @@ const assert = require('node:assert/strict');
 const schemas = require('../src/schemas/schemas');
 const ranking = require('../src/service/defaultDiscoveryRankingEngineService');
 
-/** @module discoveryRanking/test/discoveryRankingContract @description Verifies generic Discovery ranking actions. @layer test @owner discoveryRanking */
+/**
+ * @module discoveryRanking/test/discoveryRankingContract
+ * @description Verifies generic Discovery ranking actions.
+ * @layer test
+ * @owner discoveryRanking
+ * @override Extend the discoveryRanking test fixtures and expectations when this owner contract changes.
+ */
 
 global.CONFIG = { get: key => key === 'discovery' ? { ranking: { boostScore: 10, buryScore: -10 } } : undefined };
 assert(schemas.discoveryRanking.discoveryRankingAction);

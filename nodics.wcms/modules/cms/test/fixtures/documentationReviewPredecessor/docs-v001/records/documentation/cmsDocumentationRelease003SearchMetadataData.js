@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cms/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/cmsDocumentationRelease003SearchMetadataData
+ * @description Retains the original CMS search index entries used to compare document visibility and search text across versions.
+ * @owner cms
+ * @layer test
+ * @override Record changed inputs in a successor fixture. Preserve the exact archived source for historical comparisons.
+ */
 /** @description Source search visibility follows the matching unapproved PageMetadata lifecycle; search content and access policy preserved. */
 module.exports = {
   "record0": {

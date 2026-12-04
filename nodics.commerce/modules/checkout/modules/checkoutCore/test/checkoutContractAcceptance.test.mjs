@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module checkoutCore/test/checkoutContractAcceptance.test
+ * @description Checks that Checkout acceptance selects transaction and recovery methods from their owning
+ *   runtime.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runCheckoutContractAcceptance as run } from '../src/service/acceptance/defaultCheckoutContractAcceptanceService.mjs';

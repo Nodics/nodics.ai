@@ -14,10 +14,12 @@
 /** @module eWaste/test/eWasteDigitalSaleEvidence
  * @description Source-only private evidence regressions over real Waste generated-read/context owners and tenant-less domain schemas. No native or financial qualification.
  * @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require("node:test"), assert = require("node:assert/strict");
 const evidence = require("../src/service/defaultEWasteDigitalSaleEvidenceService");
 const sale = require("../src/service/defaultEWasteDigitalSaleService");
+const receiverApproval = require("./helpers/receiverApproval.cjs");
 const wasteRoot = "../../../../../../nodics.waste/modules/wasteCore/";
 const waste = require(wasteRoot + "src/service/defaultWasteAssetTransferOperationService");
 const persistence = require(wasteRoot + "src/service/defaultWastePersistenceService");
@@ -26,7 +28,7 @@ const inspection = require(wasteRoot + "src/service/defaultWasteInstalledDataIns
 const runtime = require("../../../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService");
 
 function fixture(t, kind = "LISTING") {
-  const previous = Object.fromEntries(["CONFIG", "SERVICE", "NODICS", "CLASSES"].map(key => [key, global[key]]));
+  const previous = Object.fromEntries(["CONFIG", "SERVICE", "NODICS", "CLASSES", "UTILS"].map(key => [key, global[key]]));
   t.after(() => { for (const [key, value] of Object.entries(previous))
     if (value === undefined) delete global[key]; else global[key] = value; });
   const ref = code => ({ module: "profile", schema: "customer", code });
@@ -65,6 +67,7 @@ function fixture(t, kind = "LISTING") {
   const calls = [], hooks = {};
   global.CONFIG = { get: key => key === 'identityGovernance' ? require('../../../../../../nodics.foundation/modules/nAuth/config/properties').identityGovernance : key === "eWaste" ? { marketplace: { digitalOwnership: settings } } : undefined };
   global.NODICS = { getSelectedEnvironmentName: () => "local" };
+  global.UTILS = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
   global.CLASSES = { NodicsError: class extends Error {} };
   const store = { ...persistence };
   global.SERVICE = { DefaultWastePersistenceService: store, DefaultWasteAssetTransferOperationService: waste,
@@ -83,12 +86,14 @@ function fixture(t, kind = "LISTING") {
     assert.equal(schemas[schema].definition.tenant, undefined, "Fixture follows actual tenant-less Waste schema");
     SERVICE["Default" + schema[0].toUpperCase() + schema.slice(1) + "Service"] = { get: async r => {
       calls.push({ schema, request: r });
-      const response = { code: "SUC_GET", result: structuredClone(values.filter(row => row.code === r.query.code)) };
+      const result = structuredClone(values.filter(row => row.code === r.query.code));
+      const response = { code: "SUC_FIND_00000", count: result.length, result };
       await hooks.get?.(r, response, schema, calls.length);
       return response;
     } };
   }
-  return { input, request, auth, settings, rows, calls, hooks, store, policies };
+  const approvals = receiverApproval();
+  return { input, request, auth, settings, rows, calls, hooks, store, policies, approvals };
 }
 
 for (const kind of ["LISTING", "PURCHASE", "REFUND"]) test(kind + " projects verified partition without storing tenant or changing raw fingerprints", async t => {
@@ -198,6 +203,8 @@ test("verified storage partition and generated response refuse drift, ambiguity 
     r => { r.options.skipItemCache = false; },
     (_r, response) => { response.result[0].tenant = "foreign"; },
     (_r, response) => { response.result.push(structuredClone(response.result[0])); },
+    (_r, response) => { response.code = "SUC_SAVE_00000"; },
+    (_r, response) => { response.data = structuredClone(response.result); },
     (_r, response) => { response.total = 2; }, (_r, response) => { response.success = false; },
     (_r, response) => { response.acknowledged = false; }, (_r, response) => { response.result[0].revision++; },
     (_r, response) => { response.result = [null]; }, (_r, response) => { response.result = []; },
@@ -246,8 +253,8 @@ test("unwrapped evidence failures expose only fixed per-call stages after runtim
   const sentinel = "private internal failure sentinel";
   for (const [gate, change, kind] of [
     ["EVIDENCE_SNAPSHOT", f => { const context = SERVICE.DefaultEWasteDigitalSaleService.context;
-      SERVICE.DefaultEWasteDigitalSaleService.context = function(input) {
-        const result = context.call(this, input); f.auth.uncloneable = () => {}; return result;
+      SERVICE.DefaultEWasteDigitalSaleService.context = async function(input) {
+        const result = await context.call(this, input); f.auth.uncloneable = () => {}; return result;
       }; }],
     ["EVIDENCE_AUTHORITY", () => { SERVICE.DefaultEWasteDigitalSaleService.recheckAuthority = () => { throw new Error(sentinel); }; }],
     ["EVIDENCE_PROJECTION", () => { SERVICE.DefaultEWasteDigitalSaleService.binding = async () => ({}); }],

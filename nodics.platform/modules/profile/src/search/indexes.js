@@ -11,26 +11,9 @@
 
 /**
  * @module nodics.platform/modules/profile/src/search/indexes
- * @description Documents profile indexes module behavior.
- * @layer search
+ * @description Registers the Profile module’s authored index contributions.
+ * @layer config
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
-module.exports = {
-    profile: {
-        // enterprise: {
-        //     enabled: false,
-        //     //indexName: 'enterprise',
-        //     idPropertyName: 'code',
-        //     properties: {
-        //         desc: {
-        //             valueProvider: 'DefaultEnterpriseDescProviderService.getEnterpriseDescription'
-        //         },
-        //         custom: {
-        //             enabled: true,
-        //             valueProvider: 'DefaultEnterpriseDescProviderService.getEnterpriseCustom'
-        //         }
-        //     }
-        // }
-    }
-};
+module.exports = {};

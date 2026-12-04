@@ -11,7 +11,9 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module eWaste/test/eWasteCatalogueHttpErrors @description Exercises catalogue refusals through the real controller and JSON error boundary. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteCatalogueHttpErrors @description Exercises catalogue refusals through the real controller and JSON error boundary. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const catalogue = require('../src/service/defaultEWasteCatalogueService');

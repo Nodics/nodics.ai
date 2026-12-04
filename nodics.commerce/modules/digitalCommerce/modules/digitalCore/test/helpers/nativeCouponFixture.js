@@ -17,6 +17,7 @@
  * @layer test
  * @owner digitalCore
  * @sideEffects Writes only owner-managed records in the selected isolated acceptance database. Does not qualify payment or publication.
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 module.exports = {
   /** Seeds once, preserving original purchase and redemption evidence on restart. */

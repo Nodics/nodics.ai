@@ -9,7 +9,14 @@
 
  */
 
-/** @module backoffice/test/ActivationDataCompletionContract @description Requires confirmed release completion before functional activation and preserves pending receipts. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/ActivationDataCompletionContract
+ * @description Requires confirmed release completion before functional activation and preserves pending
+ *   receipts.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const definition = require("../src/service/registry/defaultFunctionalModuleCatalogueService");
@@ -22,7 +29,7 @@ global.CLASSES = {
   },
 };
 
-function fixture(states, executed = []) {
+function fixture(states, executed = [], executionDetails = {}) {
   const receipts = [];
   const calls = [];
   const packs = states.map((state, index) => ({
@@ -40,6 +47,7 @@ function fixture(states, executed = []) {
       calls.push({ mode, request });
       return {
         data: {
+          ...(mode === "execute" ? executionDetails : {}),
           releases:
             mode === "preflight"
               ? states.flatMap((status, index) =>
@@ -217,4 +225,93 @@ test("remote activation resolves the declared import publication and refuses Onl
   } finally {
     global.SERVICE = original;
   }
+});
+
+
+test("grouped activation records only the nImport run belonging to each newly executed package", async () => {
+  const { run, receipts } = fixture(["CURRENT", "NOT_INSTALLED", "NOT_INSTALLED"], [
+    { releaseCode: "release1", status: "CURRENT" }, { releaseCode: "release2", status: "CURRENT" },
+  ], { importRun: { runId: "last-in-batch" }, result: { releases: [
+    { releaseCode: "release2", importRun: { runId: "two" } }, { releaseCode: "release1", importRun: { runId: "one" } },
+  ] } });
+  assert.equal(await run(), true);
+  assert.deepEqual(receipts.filter(row => row.status === "IMPORTED").map(row => [row.code, row.detail.importRunId]),
+    [["release0", undefined], ["release1", "one"], ["release2", "two"]]);
+});
+
+const provenance = require("../src/utils/activationReceiptProvenance");
+const activation = { status: "IMPORTED", releaseStatus: "CURRENT", packageCode: "catalog:roles", dataType: "init",
+  targetServer: "platformServer", targetModule: "profile", importRunId: "another-release", lastAttemptAt: "2026-12-03T18:25:24Z" };
+const historicalRelease = { releaseCode: activation.packageCode, dataType: "init", version: "0.0.0", checksum: "aa" };
+const installed = { ...historicalRelease, status: "CURRENT", installedVersion: "0.0.0", installedChecksum: "aa",
+  installedAt: "2026-12-03T18:25:23Z", lastRunId: "exact-run" };
+const historicalRun = { runId: "exact-run", tenant: "tenant-one", status: "COMPLETED", dataType: "init", failureCount: 0,
+  validationOnly: false, finishedAt: "2026-12-03T18:25:22Z", dataReleases: [historicalRelease] };
+
+test("historical projection follows the original authorized release evidence without changing its retained pointer", async () => {
+  const input = { first: Object.freeze({ ...activation }), second: Object.freeze({ ...activation }) };
+  const calls = [];
+  const result = await provenance.project(input, "tenant-one", new Map(), async (pack, id) => {
+    calls.push(id);
+    if (id === activation.importRunId) return { ...historicalRun, runId: id, dataReleases: [{ releaseCode: "other" }] };
+    return id ? historicalRun : [installed];
+  });
+  assert.deepEqual(calls, ["another-release", undefined, "exact-run"]);
+  assert.equal(result.first.importRunId, "exact-run");
+  assert.equal(result.second.importRunId, "exact-run");
+  assert.equal(input.first.importRunId, "another-release");
+});
+
+test("an original exact run remains inspectable after its source catalogue changes", async () => {
+  const result = await provenance.project({ first: { ...activation, importRunId: historicalRun.runId } }, "tenant-one", new Map(),
+    async (pack, id) => { assert.equal(id, historicalRun.runId); return historicalRun; });
+  assert.equal(result.first.importRunId, historicalRun.runId);
+});
+
+for (const [name, catalogue, run] of [
+  ["owner unavailable", undefined, undefined],
+  ["future installation", [{ ...installed, installedAt: "2026-12-04T00:00:00Z" }], historicalRun],
+  ["future execution", [installed], { ...historicalRun, finishedAt: "2026-12-04T00:00:00Z" }],
+  ["another tenant", [installed], { ...historicalRun, tenant: "different" }],
+  ["validation-only", [installed], { ...historicalRun, validationOnly: true }],
+  ["unconfirmed history", [installed], { ...historicalRun, status: "RUNNING" }],
+  ["different checksum", [{ ...installed, installedChecksum: "bb" }], historicalRun],
+  ["ambiguous catalogue", [installed, installed], historicalRun],
+]) {
+  test("unverified historical provenance is withheld for " + name, async () => {
+    const result = await provenance.project({ item: activation }, "tenant-one", new Map(), async (pack, id) =>
+      id === activation.importRunId ? undefined : id ? run : catalogue);
+    assert.equal(result.item.importRunId, undefined);
+    assert.equal(result.item.status, "IMPORTED");
+    assert.equal(activation.importRunId, "another-release");
+  });
+}
+
+
+test("remote receipt evidence uses the original signed Enterprise and exact HTTPS receiver", async context => {
+  const prior = global.SERVICE;
+  const priorConfig = global.CONFIG;
+  const received = [];
+  global.CONFIG = { get: () => ({}) };
+  global.SERVICE = { DefaultModuleService: { buildExternalRequest: options => options, fetch: async options => {
+    received.push(options);
+    return { code: "SUC_IMP_00000", data: historicalRun };
+  } } };
+  context.after(() => { global.SERVICE = prior; global.CONFIG = priorConfig; });
+  const service = { ...definition, isLocalActivationDataTarget: () => false,
+    resolveActivationDataRuntimeOwner: async pack => {
+      assert.equal(pack.targetServer, activation.targetServer);
+      return { endpoint: "https://isolated.invalid/nodics/system/v0" };
+    } };
+  const actor = { tenant: "tenant-one", authData: { tokenType: "access", principalType: "human", entCode: "RETAIL", tenant: "tenant-one" },
+    httpRequest: { headers: { authorization: "Bearer original", "x-enterprise-code": "IGNORED" } } };
+  assert.equal(await service.readActivationReceiptEvidence(activation, historicalRun.runId, actor), historicalRun);
+  assert.deepEqual(received[0].header, { Authorization: "Bearer original", "x-enterprise-code": "RETAIL" });
+  assert.equal(received[0].uri, "https://isolated.invalid/nodics/import/v0/run/history/exact-run");
+  assert.equal(received[0].methodName, "GET");
+  assert.equal(received[0].followRedirects, false);
+  assert.equal(received[0].maxAttempts, 1);
+  assert.equal(await service.readActivationReceiptEvidence(activation, historicalRun.runId, { ...actor, tenant: "other" }), undefined);
+  assert.equal(await service.readActivationReceiptEvidence(activation, historicalRun.runId, { ...actor, httpRequest: { headers: {} } }), undefined);
+  assert.equal(received.length, 1);
 });

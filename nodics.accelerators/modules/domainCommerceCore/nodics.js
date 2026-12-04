@@ -13,7 +13,7 @@
  * @module domainCommerceCore
  * @description Generated Nodics lifecycle entrypoint for domainCommerceCore.
  * @layer module
- * @owner generated
+ * @owner domainCommerceCore
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

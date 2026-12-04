@@ -13,7 +13,7 @@
 /** @module eWaste/service/defaultEWasteWeightRewardValuationService @description Applies trusted weight reward policy to original approval evidence; rewards remain separate from sourced impact and credit issuance. @owner eWaste @layer service @override Later project policy may choose different reward rules without rewriting historical settlements. */
 module.exports = {
   /** Values original approval evidence using trusted policy and error bindings. No persistence or ledger writes; unavailable carbon contributes zero. */
-  assess: function (request, policy = (CONFIG.get("eWaste") || {}).rewardValuation, errors = {}) {
+  assess: function (request, policy = (CONFIG.get("eWaste", request.tenant) || {}).rewardValuation, errors = {}) {
     if (
       !policy ||
       !Number.isFinite(policy.pointsPerKg) ||
@@ -34,14 +34,16 @@ module.exports = {
       weight = Number(facts.weight);
       weightSource = "DECLARED";
     }
-    if (
-      weight === undefined &&
-      facts.weightEstimate?.min > 0 &&
-      facts.weightEstimate.max >= facts.weightEstimate.min
-    ) {
-      weight =
-        ((facts.weightEstimate.min + facts.weightEstimate.max) / 2) *
-        (facts.quantity || 1);
+    const range = facts.weightEstimate;
+    if (weight === undefined && range && (range.min != null || range.max != null)) {
+      const min = Number(range.min), max = Number(range.max);
+      const quantity = facts.quantity === undefined ? 1 : facts.quantity;
+      if ([range.min, range.max].some(value => !["number", "string"].includes(typeof value)) ||
+          !Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max < min ||
+          (range.unit !== undefined && range.unit !== "KG") || !Number.isSafeInteger(quantity) || quantity < 1) {
+        throw new CLASSES.NodicsError(errors.input || "ERR_WASTE_INPUT_INVALID", "The reward weight range is invalid");
+      }
+      weight = (min + (max - min) / 2) * quantity;
       weightSource = "ESTIMATED_RANGE_MIDPOINT";
     }
     const metric =
@@ -53,11 +55,13 @@ module.exports = {
       );
     const carbon = metric ? Number(metric.value) : 0;
     if (weight === undefined) weight = 0;
+    const points = weight * policy.pointsPerKg;
+    const carbonUnits = carbon * policy.carbonUnitsPerEstimatedKg;
     if (
       !Number.isFinite(weight) ||
       weight < 0 ||
       !Number.isFinite(carbon) ||
-      carbon < 0
+      carbon < 0 || !Number.isFinite(points) || !Number.isFinite(carbonUnits)
     )
       throw new CLASSES.NodicsError(
         errors.input || "ERR_WASTE_INPUT_INVALID",
@@ -73,13 +77,13 @@ module.exports = {
         {
           programCode: policy.programCode,
           rewardTypeCode: policy.pointsRewardTypeCode,
-          amount: (weight * policy.pointsPerKg).toFixed(2),
+          amount: points.toFixed(2),
           scale: 2,
         },
         {
           programCode: policy.programCode,
           rewardTypeCode: policy.carbonRewardTypeCode,
-          amount: (carbon * policy.carbonUnitsPerEstimatedKg).toFixed(3),
+          amount: carbonUnits.toFixed(3),
           scale: 3,
         },
       ],

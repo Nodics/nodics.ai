@@ -26,16 +26,9 @@ module.exports = {
      * @param {*} response Method input.
      * @returns {*} Method result.
      */
-    validateLoginId: function (request, response) {
-        return new Promise((resolve, reject) => {
-            if (request.model.loginId === 'guest') {
-                resolve(true);
-            } else if (emailValidator.validate(request.model.loginId)) {
-                resolve(true);
-            } else {
-                reject('Invalid Login id: ' + request.model.loginId);
-            }
-
-        });
+    validateLoginId: async function (request) {
+        const loginId = request.model?.loginId;
+        if (loginId === 'guest' || (typeof loginId === 'string' && emailValidator.validate(loginId))) return true;
+        throw new Error('Customer login must be a valid email address');
     }
 };

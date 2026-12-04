@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module backoffice/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/backofficeDocumentationRelease004ComponentData
+ * @description Retains article components, ordered content blocks and their source references for historical publication comparisons.
+ * @owner backoffice
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description BackOffice documentation 0.0.2 successor; prior released payloads remain immutable. */
 module.exports = {
   "record0": {

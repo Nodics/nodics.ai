@@ -15,9 +15,11 @@
  * contract used by split-runtime services.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const assert = require('assert');
+const { isDeepStrictEqual } = require('node:util');
 
 class NodicsError extends Error {
     constructor(code, message) {
@@ -77,9 +79,10 @@ global.SERVICE = {
     },
     DefaultRouterService: {
         getModuleServerConfig: connection => ({ getOptions: () => ({ remoteOnly: remoteOnlyConnections.includes(connection) }) }),
-        prepareUrl: options => {
+        prepareUrl: (options, peer) => {
             capturedRequest = options;
-            return 'http://remote.test/nodics/' + options.moduleName;
+            const origin = options.secured ? 'https://remote.test:4301' : 'http://remote.test';
+            return origin + '/nodics/' + (peer?.prefix || options.moduleName);
         }
     },
     DefaultRuntimeRegistryResolverService: {
@@ -97,6 +100,31 @@ const service = Object.assign({}, definition, {
 });
 
 (async function () {
+    const protectedOptions = {
+        moduleName: 'profile', apiName: '/internal/tenants/bootstrap', methodName: 'GET',
+        followRedirects: false, secureTransport: { required: true }
+    };
+    const staticRequest = service.buildRequest(protectedOptions);
+    assert.strictEqual(staticRequest.uri, 'https://remote.test:4301/nodics/profile/v0/internal/tenants/bootstrap');
+    service.assertSecureTransport(staticRequest);
+    const owner = { endpoint: 'http://registry.test:4300/nodics/profile', httpsEndpoint: 'https://registry.test:4301/nodics/profile' };
+    const registered = service.buildRuntimeRegistryRequest(protectedOptions, owner, {});
+    assert.strictEqual(registered.uri, 'https://registry.test:4301/nodics/profile/v0/internal/tenants/bootstrap');
+    service.assertSecureTransport(registered);
+    const params = new URLSearchParams({ storeCode: 'STORE', q: 'term&x=2 #?', locale: 'ar-AE' });
+    const queryCall = { ...protectedOptions, params };
+    for (const request of [service.buildRequest(queryCall), service.buildRuntimeRegistryRequest(queryCall, owner, {})]) {
+        const selected = new URL(service.resolveFetchUri(request));
+        assert.deepStrictEqual(Object.fromEntries(selected.searchParams), Object.fromEntries(params));
+        assert.strictEqual(request.uri, selected.origin + selected.pathname);
+    }
+    assert.strictEqual(staticRequest.json, true);
+    assert.strictEqual(registered.json, true);
+    assert.strictEqual(service.buildRequest({ ...protectedOptions, responseType: false }).json, false);
+    assert.strictEqual(service.buildRuntimeRegistryRequest({ ...protectedOptions, responseType: false }, owner, {}).json, false);
+    const legacy = service.buildRuntimeRegistryRequest(protectedOptions, { endpoint: owner.endpoint }, {});
+    assert.throws(() => service.assertSecureTransport(legacy), { code: 'ERR_AUTH_00001' });
+
     let local = await service.invokeModule({
         moduleName: 'inventory',
         serviceName: 'DefaultInventoryService',
@@ -203,6 +231,46 @@ const service = Object.assign({}, definition, {
     assert.strictEqual(service.getTransportDiagnostics().moduleInvocation.runtimeRegistry, 1);
     assert.strictEqual(service.getTransportDiagnostics().moduleInvocation.lastResolution.source, 'runtimeRegistry');
 
+    // Cold dispatch treats a module's prepared service name and remote publication independently.
+    registryOwners = [];
+    const online = { publication: 'ONLINE' };
+    const exactNode = { ...online, environment: 'partnerEnv', server: 'newDeliveryServer', node: 'replica' };
+    const scopeStore = { connectionName: 'newDelivery', prefix: 'inventory-api',
+        server: 'newDeliveryServer', runtimeRole: online };
+    availableEndpoints = ['newDelivery', 'differentRuntime'];
+    SERVICE.DefaultDeploymentModuleOwnershipService = {
+        hasStaticPeerConnection: alias => ['newDelivery', 'differentRuntime'].includes(alias),
+        staticModuleReceiver: (name, authority, { connectionName }) => {
+            if (name !== 'inventory' || !['newDelivery', undefined].includes(connectionName) ||
+                ![online, exactNode].some(allowed => isDeepStrictEqual(authority, allowed))) return;
+            return { ...scopeStore, node: authority.node };
+        }
+    };
+    const coldRequest = { moduleName: 'inventory', targetAuthority: online, apiName: '/placements',
+        methodName: 'GET', local: false, secureTransport: { required: true }, followRedirects: false };
+    await service.invokeModule(coldRequest);
+    assert.equal(capturedRequest.connectionName, 'newDelivery');
+    assert.equal(fetchedRequest.uri, 'https://remote.test:4301/nodics/inventory-api/v0/placements');
+    assert.equal(fetchedRequest.headers.Authorization, 'Bearer service-token');
+    assert.equal(service.getTransportDiagnostics().moduleInvocation.lastResolution.server, 'newDeliveryServer');
+    await service.invokeModule({ ...coldRequest, targetAuthority: exactNode, connectionName: 'newDelivery' });
+    assert.equal(capturedRequest.nodeId, 'replica');
+    const prior = fetchedRequest;
+    for (const invalid of [
+        { targetAuthority: { ...exactNode, node: 'wrong' } },
+        { targetAuthority: exactNode, nodeId: 'wrong' },
+        { targetAuthority: { ...exactNode, environment: 'wrong' } },
+        { connectionName: 'differentRuntime' }, { connectionName: 'default' }
+    ]) {
+        await assert.rejects(() => service.invokeModule({ ...coldRequest, ...invalid }),
+            error => error.metadata.runtimeInvocationDiagnostic.phase === 'runtimeResolution');
+        assert.strictEqual(fetchedRequest, prior);
+    }
+    registryOwners = [{ moduleName: 'inventory', endpoint: 'https://registry.test/remote/alternate-prefix',
+        runtimeRole: online, server: 'newDeliveryServer' }];
+    await service.invokeModule(coldRequest);
+    assert.equal(fetchedRequest.uri, 'https://registry.test/remote/alternate-prefix/v0/placements');
+    delete SERVICE.DefaultDeploymentModuleOwnershipService;
 
     registryOwners = [{ moduleName: 'workflow', instanceId: 'process-one',
         endpoint: 'http://registry.test/enterprise/process', runtimeRole: { code: 'PROCESS' }, state: 'UP' }];

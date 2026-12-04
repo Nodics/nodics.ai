@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module nodics.foundation/test/enterpriseAssociationPrincipleContract @description Verifies framework guidance preserves enterprise association and map-provider boundary principles. @layer test @owner nSetup */
+/** @module nodics.foundation/test/enterpriseAssociationPrincipleContract @description Verifies framework guidance preserves enterprise association and map-provider boundary principles. @layer test @owner nSetup
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

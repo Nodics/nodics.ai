@@ -298,7 +298,7 @@ module.exports = {
       context,
       request,
       (row, key) => {
-        const current = CONFIG.get("copilot");
+        const current = CONFIG.get("copilot", request.tenant);
         const fresh = this.authorize(request, current, true);
         this.input(
           { operation: action.capability, centres: [row.record] },

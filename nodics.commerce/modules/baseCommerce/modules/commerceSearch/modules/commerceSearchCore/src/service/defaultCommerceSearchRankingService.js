@@ -18,6 +18,9 @@
  * @owner commerceSearchCore
  * @override Later modules may push these rules into provider-specific query composition while preserving customer-safe output.
  */
+const { confirmedGeneratedFindRows } = require('../../../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { commerceSearchIndexResult } = require('../utils/utils');
+const { placeAtPositions } = require('../../../../../../../../../nodics.foundation/modules/nCommon/src/utils/utils');
 module.exports = {
     /**
      * Initializes the Commerce Search ranking service.
@@ -37,7 +40,7 @@ module.exports = {
      *
      * @returns {Object} Ranking policy.
      */
-    policy: function () { return SERVICE.DefaultCommerceSearchPolicyService.policy(); },
+    policy: function (tenant) { return SERVICE.DefaultCommerceSearchPolicyService.policy(tenant); },
 
     /**
      * Builds service-account authorization context for internal rule projection lookup.
@@ -61,31 +64,36 @@ module.exports = {
      * @param {*} response Search or model-service response.
      * @returns {Object[]} Projection records.
      */
-    records: function (response) {
-        if (Array.isArray(response)) return response;
-        if (response && Array.isArray(response.result)) return response.result;
-        if (response && response.data && Array.isArray(response.data.result)) return response.data.result;
-        if (response && response.data && Array.isArray(response.data)) return response.data;
-        let hits = this.findHits(response, 0);
-        if (hits) return hits.hits.map(hit => hit._source || hit.source || hit);
-        throw new Error('Commerce Search projection response is invalid');
+    records: function (response, method, scan) {
+        const page = response?.result === undefined && response?.data !== undefined ? response.data : response;
+        const indexed = method === 'doSearch' || method === undefined && !Array.isArray(page) && !Array.isArray(page?.result);
+        const receipt = indexed ? commerceSearchIndexResult(response) : page;
+        if (!receipt) throw new Error('Commerce Search projection response is invalid');
+        const hits = indexed && !Array.isArray(receipt) ? this.findHits(receipt, 0) : undefined;
+        const rows = !indexed ? confirmedGeneratedFindRows(response) : Array.isArray(receipt) ? receipt :
+            hits?.hits.map(hit => hit._source || hit.source || hit);
+        if (!Array.isArray(rows)) throw new Error('Commerce Search projection response is invalid');
+        if (scan) {
+            let total = indexed ? hits?.total : page.count ?? page.total ?? page.totalCount;
+            const lowerBound = indexed && total?.relation === 'gte';
+            if (indexed && total && typeof total === 'object') {
+                if (!['eq', 'gte'].includes(total.relation)) throw new Error('Commerce Search rule paging is incomplete');
+                total = total.value;
+            }
+            if (total !== undefined && (!Number.isSafeInteger(total) || total < 0 ||
+                !indexed && [page.count, page.total, page.totalCount].some(value => value !== undefined && value !== total) ||
+                !lowerBound && (scan.offset + rows.length > total || scan.total !== undefined && scan.total !== total) ||
+                rows.length < scan.pageSize && scan.offset + rows.length < total))
+                throw new Error('Commerce Search rule paging is incomplete');
+            if (!lowerBound && total !== undefined) scan.total = total;
+        }
+        return rows;
     },
 
-    /**
-     * Finds nested Elasticsearch-style hits in a wrapped response object.
-     *
-     * @param {*} value Response fragment.
-     * @param {number} depth Current recursion depth.
-     * @returns {Object|undefined} Hits wrapper when found.
-     */
-    findHits: function (value, depth) {
-        if (!value || depth > 6 || typeof value !== 'object') return undefined;
-        if (value.hits && Array.isArray(value.hits.hits)) return value.hits;
-        for (let key of ['result', 'data', 'body', 'response', 'payload']) {
-            let found = this.findHits(value[key], depth + 1);
-            if (found) return found;
-        }
-        return undefined;
+    /** Finds a complete provider hit page through the same admitted envelopes used for publication. */
+    findHits: function (value, depth = 0) {
+        const receipt = commerceSearchIndexResult(value, depth);
+        return Array.isArray(receipt?.hits?.hits) ? receipt.hits : undefined;
     },
 
     /**
@@ -138,9 +146,13 @@ module.exports = {
      * @returns {Promise<Object[]>} Applicable rule projections.
      */
     loadRules: async function (request) {
-        if (this.policy().enabled === false) return [];
+        const tenant = request.tenant, storeCode = request.storeCode;
+        const current = () => request.tenant === tenant && request.storeCode === storeCode &&
+            [request.authData?.tenant, request.authData?.tenantCode].every(value => value === undefined || value === tenant);
+        if (!current()) throw new Error('Commerce Search ranking tenant is invalid');
+        if (this.policy(tenant).enabled === false) return [];
         if (!SERVICE.DefaultCommerceSearchRuleProjectionService) return [];
-        let policy = this.policy();
+        let policy = this.policy(request.tenant);
         let maximum = policy.maximumRulesPerRequest;
         let searchRequest = {
             tenant: request.tenant,
@@ -160,11 +172,14 @@ module.exports = {
             // and binds the rule identity, Store and locale in the owner builder.
             searchRequest.options = { sort: [{ sourceHash: 'asc' }] };
         }
-        const applicable = [], seen = new Set();
+        const applicable = [], seen = new Set(), scan = { offset: 0, pageSize: policy.rulePageSize };
         for (let scanned = 0; scanned < policy.maximumRuleScan;) {
             searchRequest.searchOptions.pageNumber = Math.floor(scanned / policy.rulePageSize) + 1;
             searchRequest.searchOptions.skip = scanned;
-            const rows = this.records(await service[method](searchRequest));
+            const response = await service[method](searchRequest);
+            if (!current()) throw new Error('Commerce Search ranking scope changed');
+            scan.offset = scanned;
+            const rows = this.records(response, method, scan);
             if (rows.length > policy.rulePageSize) throw new Error('Commerce Search provider exceeded the requested bound');
             if (scanned + rows.length > policy.maximumRuleScan) throw new Error('Commerce Search complete rule scan exceeds configured limit');
             for (const rule of rows) {
@@ -174,7 +189,9 @@ module.exports = {
                 if (applicable.length > maximum) throw new Error('Commerce Search applicable rule limit exceeded');
             }
             scanned += rows.length;
-            if (rows.length < policy.rulePageSize) return applicable;
+            if (scan.total !== undefined && (scanned > scan.total || rows.length < policy.rulePageSize && scanned !== scan.total))
+                throw new Error('Commerce Search rule paging is incomplete');
+            if (scanned === scan.total || rows.length < policy.rulePageSize) return applicable;
         }
         throw new Error('Commerce Search complete rule scan exceeds configured limit');
     },
@@ -202,8 +219,8 @@ module.exports = {
      * @param {Object} action Rule action.
      * @returns {number} Score delta.
      */
-    actionScore: function (action) {
-        let weights = this.policy().actionWeights;
+    actionScore: function (action, tenant) {
+        let weights = this.policy(tenant).actionWeights;
         if (action.actionType === 'BOOST') return action.weight === undefined ? weights.BOOST : action.weight;
         if (action.actionType === 'BURY') return action.weight === undefined ? weights.BURY : action.weight;
         return 0;
@@ -216,26 +233,26 @@ module.exports = {
      * @param {Object[]} rules Applicable rule projections.
      * @returns {Object[]} Ranked product cards.
      */
-    ranked: function (products, rules) {
+    ranked: function (products, rules, tenant) {
         const actions = [], pinned = new Set();
         const priorityRules = (rules || []).slice().sort((left, right) =>
-            SERVICE.DefaultCommerceSearchPolicyService.priority(right) - SERVICE.DefaultCommerceSearchPolicyService.priority(left) ||
+            SERVICE.DefaultCommerceSearchPolicyService.priority(right, tenant) - SERVICE.DefaultCommerceSearchPolicyService.priority(left, tenant) ||
             String(left.code).localeCompare(String(right.code)));
         for (const rule of priorityRules) {
-            SERVICE.DefaultCommerceSearchPolicyService.validate(rule);
+            SERVICE.DefaultCommerceSearchPolicyService.validate(rule, tenant);
             for (const action of rule.actions || []) {
                 if (action.actionType === 'PIN') {
                     if (pinned.has(action.productCode)) continue;
                     pinned.add(action.productCode);
                 }
-                const score = this.actionScore(action);
+                const score = this.actionScore(action, tenant);
                 // Discovery's legacy zero fallback must not change an explicit no-op weight.
                 if (action.actionType !== 'PIN' && score === 0) continue;
                 actions.push({ ...action, targetCode: action.productCode, score });
             }
         }
         if (SERVICE.DefaultDiscoveryRankingEngineService && typeof SERVICE.DefaultDiscoveryRankingEngineService.apply === 'function') {
-            return SERVICE.DefaultDiscoveryRankingEngineService.apply(products || [], actions, { codeProperty: 'productCode' });
+            return SERVICE.DefaultDiscoveryRankingEngineService.apply(products || [], actions, { codeProperty: 'productCode', tenant });
         }
         let original = new Map((products || []).map((product, index) => [product.productCode, index]));
         let scores = new Map();
@@ -245,19 +262,15 @@ module.exports = {
                 if (action.actionType === 'PIN' && Number.isInteger(Number(action.position)) && !pins.has(action.productCode)) {
                     pins.set(action.productCode, Math.max(1, Number(action.position)));
                 }
-                scores.set(action.productCode, (scores.get(action.productCode) || 0) + this.actionScore(action));
+                scores.set(action.productCode, (scores.get(action.productCode) || 0) + this.actionScore(action, tenant));
         }
         let sorted = (products || []).slice().sort((left, right) => {
             let score = (scores.get(right.productCode) || 0) - (scores.get(left.productCode) || 0);
             if (score !== 0) return score;
             return (original.get(left.productCode) || 0) - (original.get(right.productCode) || 0);
         });
-        [...pins].sort((left, right) => left[1] - right[1]).forEach(([code, position]) => {
-            const index = sorted.findIndex(product => product.productCode === code);
-            const item = sorted.splice(index, 1)[0];
-            sorted.splice(Math.max(0, position - 1), 0, item);
-        });
-        return sorted;
+        const placements = [...pins].map(([key, position]) => ({ key, position }));
+        return placeAtPositions(sorted, placements, product => product.productCode);
     },
 
     /**
@@ -270,7 +283,7 @@ module.exports = {
     rank: async function (request, products) {
         if (!Array.isArray(products) || products.length < 2) return products || [];
         if (request.query?.sort && !['recommended', 'relevance'].includes(request.query.sort)) return products;
-        if (products.length > this.policy().maximumCandidateProducts) throw new Error('Commerce Search candidate bound exceeded');
+        if (products.length > this.policy(request.tenant).maximumCandidateProducts) throw new Error('Commerce Search candidate bound exceeded');
         if (products.some(product => typeof product?.productCode !== 'string' || !product.productCode) ||
             new Set(products.map(product => product.productCode)).size !== products.length)
             throw new Error('Commerce Search candidates must have unique Product identities');
@@ -281,6 +294,6 @@ module.exports = {
             if (!SERVICE.DefaultCommerceSearchBenefitService) throw new Error('Commercial benefit owner is unavailable');
             rules = await SERVICE.DefaultCommerceSearchBenefitService.expand(request, products, rules);
         }
-        return this.ranked(products, rules);
+        return this.ranked(products, rules, request.tenant);
     }
 };

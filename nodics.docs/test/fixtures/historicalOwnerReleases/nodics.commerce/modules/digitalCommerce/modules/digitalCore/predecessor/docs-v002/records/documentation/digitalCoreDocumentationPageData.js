@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical digitalCore documentation CMS records; business setup remains independently selectable. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/digitalCommerce/modules/digitalCore/predecessor/docs-v002/records/documentation/digitalCoreDocumentationPageData
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Canonical digitalCore documentation CMS records; business setup remains independently selectable. */
 module.exports = {
   "bundleGuide0": {
     "code": "nodicsDocsPagedigitalBundleHoldingsGifts",

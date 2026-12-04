@@ -25,13 +25,14 @@ module.exports = {
   /**
    * Resolves trusted deployment policy, not caller-supplied message fields.
    * @param {object} selected Dispatcher-selected provider configuration.
+   * @param {string} [tenant] Tenant bound to the durable intent.
    * @returns {object} Detached effective SMS settings.
    */
-  runtimePolicy: function (selected) {
+  runtimePolicy: function (selected, tenant) {
     return {
       ...require("../../config/properties").smsCommsProvider,
       ...(typeof CONFIG !== "undefined"
-        ? CONFIG.get("smsCommsProvider") || {}
+        ? CONFIG.get("smsCommsProvider", tenant) || {}
         : {}),
       ...(selected || {}),
     };
@@ -106,7 +107,10 @@ module.exports = {
   deliver: async function (value, ports, configuration) {
     if (!value || !Object.hasOwn(value, "intent"))
       return this.deliverSandbox(value, ports, configuration);
-    const policy = this.runtimePolicy(value.policy);
+    const tenant = value.request?.authData?.tenant || value.request?.tenant;
+    if (!tenant || tenant !== value.intent?.tenant || (value.request.tenant && value.request.tenant !== tenant))
+      return { status: "FAILED", responseCode: "COMMS_PROVIDER_REQUEST" };
+    const policy = this.runtimePolicy(value.policy, tenant);
     if (policy.enabled !== true)
       return {
         status: "UNCONFIGURED",
@@ -143,6 +147,7 @@ module.exports = {
           send: transport.send.bind(transport),
         },
         policy,
+        value,
       );
     } catch (error) {
       return {
@@ -163,10 +168,11 @@ module.exports = {
    * @param {object} request Channel, identity, destination reference and rendered text.
    * @param {object} ports Injected resolveCredential/send functions.
    * @param {object} configuration Trusted sandbox selection.
+   * @param {object} [envelope] Already validated durable context used for final admission.
    * @returns {Promise<object>} Content-free result; throws on invalid configuration or unknown outcome.
    */
-  deliverSandbox: async function (request, ports, configuration) {
-    const policy = this.runtimePolicy(configuration);
+  deliverSandbox: async function (request, ports, configuration, envelope) {
+    const policy = envelope ? configuration : this.runtimePolicy(configuration);
     ports = ports || {};
     if (policy.enabled !== true)
       throw Object.assign(new Error("SMS provider is disabled"), {
@@ -209,6 +215,22 @@ module.exports = {
       throw Object.assign(new Error("SMS credential unavailable"), {
         code: "COMMS_PROVIDER_CREDENTIAL",
       });
+    if (envelope) {
+      if (envelope.deliverySelectionIsCurrent !== undefined) {
+        try {
+          if (await envelope.deliverySelectionIsCurrent() !== true)
+            return { status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED" };
+        } catch (_) {
+          return { status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED" };
+        }
+      }
+      try {
+        const suppressed = this.validateEnvelope(envelope);
+        if (suppressed) return { status: suppressed };
+      } catch (_) {
+        return { status: "FAILED", responseCode: "COMMS_PROVIDER_REQUEST" };
+      }
+    }
     const response = await ports.send({
       endpoint: policy.endpoint,
       credential,

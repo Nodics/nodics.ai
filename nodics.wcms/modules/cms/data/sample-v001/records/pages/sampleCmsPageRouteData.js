@@ -9,7 +9,13 @@
 
  */
 
-/** @module cms/data/sample-v001/sampleCmsPageRouteData @description Provides English and Arabic routes pointing to one representative localized page. @layer data @owner cms */
+/**
+ * @module cms/data/sample-v001/records/pages/sampleCmsPageRouteData
+ * @description Provides English and Arabic routes pointing to one representative localized page.
+ * @owner cms
+ * @layer data
+ * @override Extend the cms:sample-v001 dataset through its owner’s Sample release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
     record0: {
         code: 'sampleLocalizedHomePage-en-route',

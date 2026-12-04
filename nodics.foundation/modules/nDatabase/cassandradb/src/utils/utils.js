@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/cassandradb/src/utils/utils
- * @description Provides shared nDatabase utility exports for utils.
- * @layer utils
- * @owner nDatabase
+ * @description Reserves the extension point for cassandradb utility functions. This file contributes no entries.
+ * @layer module
+ * @owner cassandradb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

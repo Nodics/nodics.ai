@@ -13,7 +13,8 @@
  * @module nConfig/test/startupFailureCleanupContract
  * @description Exercises awaited startup and acquired-resource cleanup using the existing lifecycle owner.
  * @layer test
- * @owner nConfig
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -117,4 +118,154 @@ test('initial runtime credentials use the same approved provider path before ent
     SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken = async () => { throw denied; };
     await assert.rejects(runtime.initFramework({}), error => error === denied);
     assert.deepEqual(calls, ['scripts', 'init', 'reconcile']);
+});
+
+test('generator callers receive the owner completion or the original refusal', async t => {
+    const config = require('..');
+    for (const name of ['start', 'initUtilities', 'loadModules']) {
+        const original = config[name];
+        config[name] = async () => true;
+        t.after(() => { config[name] = original; });
+    }
+    const original = global.SERVICE;
+    t.after(() => { global.SERVICE = original; });
+    const retired = require('../../nCommon/src/service/infra/defaultInfraService');
+    const methods = {
+        genApp: 'generateApp', genGroup: 'generateModuleGroup', genModule: 'generateModule',
+        genReactModule: 'generateReactModule', genVueModule: 'generateVueModule'
+    };
+    for (const [entry, member] of Object.entries(methods)) {
+        global.SERVICE = { DefaultInfraService: retired };
+        await assert.rejects(framework[entry]({}), /retired.*structure:plan/);
+        global.SERVICE = { DefaultInfraService: { [member]: async options => options.CUSTOM_HOME } };
+        assert.equal(await framework[entry]({ CUSTOM_HOME: '/test/project' }), '/test/project');
+    }
+});
+
+const initializer = require('../src/service/DefaultFrameworkInitializerService');
+
+for (const [registry, group] of [['SERVICE', 'Services'], ['FACADE', 'Facades'], ['CONTROLLER', 'Controllers']]) {
+    for (const [entry, hook] of [['init', 'init'], ['finalize', 'postInit']]) {
+        test(entry + group + ' awaits every invoked hook and retains the first observed error', async t => {
+            const previous = global[registry];
+            t.after(() => { global[registry] = previous; });
+            const earlier = new Error('first refusal');
+            const later = new Error('later failure');
+            let release;
+            const seen = [];
+            const service = { ...initializer, LOG: { error: (...args) => seen.push(args) } };
+            global[registry] = {
+                First: { [hook]: () => Promise.reject(earlier) },
+                Skipped: {},
+                Slow: { [hook]: () => new Promise((resolve, reject) => { release = () => reject(later); }) }
+            };
+            let finished = false;
+            const outcome = service[entry + group]().then(
+                () => assert.fail('required hook failure'),
+                error => { finished = true; assert.equal(error, earlier); }
+            );
+            await new Promise(resolve => setImmediate(resolve));
+            assert.equal(finished, false);
+            release();
+            await outcome;
+            assert.equal(seen.length, 1);
+            assert.match(seen[0][0], /Slow/);
+            assert.equal(seen[0][1], later);
+        });
+    }
+}
+
+test('a synchronous hook failure stops new starts and already-acquiring resources are drained before rejection', async () => {
+    const f = fixture();
+    const original = new Error('synchronous refusal');
+    const lateFailure = new Error('late cleanup failed');
+    let release;
+    const order = [];
+    f.runtime.initFramework = () => initializer.runEntityHooks({
+        Opening: { init: () => new Promise(resolve => { release = () => {
+            lifecycle.registerContributor('opened-late', { shutdown: () => { order.push('close'); throw lateFailure; } });
+            order.push('open'); resolve(true);
+        }; }) },
+        Refused: { init() { throw original; } },
+        Unstarted: { init() { assert.fail('new peer started after synchronous refusal'); } }
+    }, 'init');
+    const guarded = assert.rejects(f.runtime.start({}), error => error === original);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.state(), 'starting');
+    assert.deepEqual(order, []);
+    release();
+    await guarded;
+    assert.deepEqual(order, ['open', 'close']);
+    assert.equal(f.state(), 'stopped');
+    assert(f.calls.includes(lateFailure.message));
+    lifecycle.reset();
+});
+
+test('controller and event compatibility entry points return the actual selected owner completion', async t => {
+    const previous = global.SERVICE;
+    t.after(() => { global.SERVICE = previous; });
+    const refused = new Error('selected owner denied');
+    for (const [owner, method, entry] of [
+        ['DefaultInfraService', 'buildControllers', require('../../nController').genController],
+        ['DefaultEventService', 'registerEventListeners', require('../../nEvent').loadListeners]
+    ]) {
+        const selected = Promise.resolve({ owner });
+        global.SERVICE = { [owner]: { [method]: () => selected } };
+        assert.equal(entry(), selected);
+        global.SERVICE[owner][method] = () => Promise.reject(refused);
+        await assert.rejects(entry(), error => error === refused);
+    }
+});
+
+test('Copilot registers its active service once and uses the independent API exposure setting', async t => {
+    const capability = require('../../../../nodics.copilot/modules/copilotApi/src/service/defaultCopilotBackofficeCapabilityService');
+    const copilot = require('../../../../nodics.copilot/modules/copilotApi');
+    const before = { SERVICE: global.SERVICE, CONFIG: global.CONFIG };
+    t.after(() => Object.assign(global, before));
+    const seen = [];
+    global.SERVICE = { DefaultCopilotBackofficeCapabilityService: capability, DefaultModuleRegistrationAgentService: {
+        registerBackofficeCapabilityProvider: (...args) => seen.push(args)
+    } };
+    global.CONFIG = { get: () => ({ api: { enabled: false } }) };
+    await initializer.initServices();
+    await copilot.postInit();
+    assert.deepEqual(seen, [['copilotApi', capability]]);
+    assert.equal(capability.getCapability().enabled, false);
+    global.CONFIG.get = () => ({ api: { enabled: true } });
+    assert.equal(capability.getCapability().enabled, true);
+});
+
+test('a postInit-only module receives its owner logger and preserves artifact order and rejection', async t => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const os = require('node:os');
+    const logger = require('../src/service/DefaultLoggerService');
+    const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-module-hook-'));
+    const file = path.join(temporary, 'nodics.js');
+    fs.writeFileSync(file, 'module.exports = { postInit(owner) { this.LOG.debug(owner.name); if (owner.refusal) throw owner.refusal; } };');
+    const module = { name: 'partnerAudit', path: temporary };
+    const previous = global.NODICS;
+    const original = logger.createLogger;
+    const calls = [];
+    t.after(() => {
+        global.NODICS = previous;
+        logger.createLogger = original;
+        delete require.cache[file];
+        fs.rmSync(temporary, { recursive: true, force: true });
+    });
+    global.NODICS = { getRawModule: name => { assert.equal(name, module.name); return module; } };
+    logger.createLogger = name => {
+        calls.push(name);
+        return { debug: message => calls.push(message) };
+    };
+    const loader = { ...initializer, LOG: { debug() {} } };
+    for (const method of ['loadServices', 'loadPipelinesDefinition', 'loadFacades', 'loadControllers']) {
+        loader[method] = async definition => { assert.equal(definition, module); calls.push(method); };
+    }
+    await loader.loadModule(module.name);
+    assert.deepEqual(calls, ['Module-partnerAudit', 'loadServices', 'loadPipelinesDefinition', 'loadFacades', 'loadControllers']);
+    await loader.finalizeModule(module.name);
+    assert.equal(calls.at(-1), module.name);
+    module.refusal = new Error('partner finalizer refused');
+    await assert.rejects(loader.finalizeModule(module.name), error => error === module.refusal);
 });

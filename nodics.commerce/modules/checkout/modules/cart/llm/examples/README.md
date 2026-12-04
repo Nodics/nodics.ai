@@ -1,3 +1,3 @@
 # Cart examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Use the Cart API for different Stores](store-defaults.md)

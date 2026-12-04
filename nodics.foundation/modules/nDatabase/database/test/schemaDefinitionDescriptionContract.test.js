@@ -13,7 +13,7 @@
  * @module database/test/schemaDefinitionDescriptionContract
  * @description Verifies that schema fields expose business-readable descriptions for Schema Workbench rendering.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Later layers may add schema fields, but every effective field must describe its business purpose.
  */
 

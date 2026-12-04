@@ -9,7 +9,14 @@
 
  */
 
-/** @module media/test/MediaPublicationTransferContract */
+/**
+ * @module media/test/MediaPublicationTransferContract
+ * @description Exercises transfer of media publication evidence and its original asset digest through the
+ *   storage owner.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const crypto = require('crypto');
 const service = require('../src/service/publication/defaultMediaPublicationTransferService');
@@ -166,6 +173,8 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     assert.strictEqual(genericTransfers[0].sourceProviderCode, 'online-local');
     assert.strictEqual(genericTransfers[0].sourceStorageKey, 'active/productHero.png');
     assert.strictEqual(genericTransfers[0].targetProviderCode, 'dr-local');
+    assert.strictEqual(genericTransfers[0].buffer, undefined);
+    assert.strictEqual(genericTransfers[0].maximumBytes, buffer.length);
     assert.strictEqual(replicationRecords[0].ownerModule, 'product');
     assert.strictEqual(replicationRecords[0].publicationType, 'PRODUCT');
     assert.strictEqual(replicationRecords[0].ownerReference, 'linenWrapDress');
@@ -220,6 +229,7 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
         { code: 'active', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z' },
         { code: 'rollback', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z' },
         { code: 'orphan', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z' },
+        { code: 'unknown-retention', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: 'invalid' },
         { code: 'young', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2027-01-01T00:00:00.000Z' },
         { code: 'held', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z', legalHold: true }
     ] });
@@ -228,6 +238,11 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     let collected = await service.collectGarbage({ tenant: 'default', authData: {},
         protectedMediaCodes: ['active', 'rollback'], now: '2026-06-01T00:00:00.000Z', dryRun: false });
     assert.deepStrictEqual(deleted, ['orphan']);
-    assert.deepStrictEqual(collected, { scanned: 5, protected: 2, retained: 2, deleted: 1, deletedMediaCodes: ['orphan'] });
+    assert.deepStrictEqual(collected, { scanned: 6, protected: 2, retained: 3, deleted: 1, deletedMediaCodes: ['orphan'] });
+    const unverifiedClock = await service.collectGarbage({ tenant: 'default', authData: {},
+        protectedMediaCodes: ['active', 'rollback'], now: 'invalid' });
+    assert.strictEqual(unverifiedClock.retained, 4);
+    assert.strictEqual(unverifiedClock.deleted, 0);
+    assert.deepStrictEqual(deleted, ['orphan']);
     console.log('media publication transfer contract validated');
 })().catch(error => { console.error(error); process.exit(1); });

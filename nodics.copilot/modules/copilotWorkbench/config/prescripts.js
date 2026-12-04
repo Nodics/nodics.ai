@@ -13,7 +13,7 @@
  * @module copilotWorkbench/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for copilotWorkbench.
  * @layer config
- * @owner generated
+ * @owner copilotWorkbench
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

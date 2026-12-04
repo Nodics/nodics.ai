@@ -15,6 +15,7 @@
  * @description Isolated native Waste schema/index and generated-persistence acceptance. Never selects a business database, credentials, payment evidence or qualification flags.
  * @layer test @owner wasteCore
  * @sideEffects Creates and drops only this invocation's random loopback database. Not a booted-runtime or signed-service qualification.
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const path = require("node:path"), crypto = require("node:crypto"), _ = require("lodash");
 const { MongoClient } = require("mongodb");
@@ -80,7 +81,7 @@ async function create(t, { listing = false } = {}) {
   const database = new (foundation("nDatabase/database/src/lib/database"))();
   database.setURI(uri);
   database.setOptions(_.cloneDeep(foundation("nDatabase/mongodb/config/properties").database.default.mongodb.options));
-  const settings = { databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } };
+  const settings = { database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } } };
   let client, db, created = false;
   global.CONFIG = global.nConfig = { get: key => settings[key] };
   global.CLASSES = { NodicsError: class extends Error {
@@ -90,7 +91,7 @@ async function create(t, { listing = false } = {}) {
     }
     static enrich(error) { return error; }
   } };
-  global.UTILS = { isBlank: value => value == null || Object.keys(value).length === 0,
+  global.UTILS = { ...foundation("nDatabase/database/src/utils/utils"), isBlank: value => value == null || Object.keys(value).length === 0,
     createModelName: value => value, isObject: _.isPlainObject };
   global.SERVICE = {
     DefaultIdentityGovernanceService: foundation("nAuth/src/service/identity/defaultIdentityGovernanceService"),
@@ -162,6 +163,7 @@ async function create(t, { listing = false } = {}) {
     }
     SERVICE["Default" + name[0].toUpperCase() + name.slice(1) + "Service"] = {
       get: async input => {
+        input.schemaModel = models[name];
         check(input);
         return { code: "SUC_FIND_00000", result: (await models[name].getItems({ ...input,
           searchOptions: { limit: input.searchOptions?.pageSize || 101 } })).result };
@@ -180,7 +182,7 @@ async function create(t, { listing = false } = {}) {
         const request = { ...input, schemaModel: models[name] };
         await step(update, "validateRequest", request);
         await step(update, "applyPreInterceptors", request);
-        try { return { code: "SUC_UPDATE_00000", result: await update.persistUpdates(request) }; }
+        try { return { code: "SUC_UPD_00000", result: await update.persistUpdates(request) }; }
         catch (error) { throw validationError(error); }
       },
     };

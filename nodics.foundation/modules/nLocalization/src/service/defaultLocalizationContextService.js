@@ -33,15 +33,19 @@ module.exports = {
     create: function (input, policy) {
         input = input || {};
         policy = policy || {};
-        this.validateScope(input);
-        let localeService = this.localeService();
-        let resolution = localeService.resolve(input.requestedLocale, policy);
-        let metadata = localeService.describe(resolution.resolvedLocale);
-        let settings = localeService.settings();
+        if (typeof input.tenant !== 'string' || !input.tenant.trim()) {
+            throw this.error('ERR_L10N_00003', 'Trusted tenant is required');
+        }
+        const localeService = this.localeService();
+        const settings = localeService.settings(input.tenant);
+        const channel = input.channel ?? policy.channel ?? settings.defaultChannel;
+        this.validateScope({ ...input, channel });
+        let resolution = localeService.resolve(input.requestedLocale, policy, input.tenant);
+        let metadata = localeService.describe(resolution.resolvedLocale, input.tenant);
         let source = input.source || 'PLATFORM_DEFAULT';
         if (!this.sources().includes(source)) throw this.error('ERR_L10N_00003', 'Localization context source is invalid');
         let context = {
-            contractVersion: Number(settings.contractVersion || 1),
+            contractVersion: 1,
             requestedLocale: resolution.requestedLocale,
             resolvedLocale: resolution.resolvedLocale,
             fallbackLocales: resolution.fallbackLocales,
@@ -56,7 +60,7 @@ module.exports = {
             tenant: input.tenant,
             enterprise: input.enterprise,
             site: input.site,
-            channel: input.channel || policy.channel || settings.defaultChannel,
+            channel,
             source: source,
             policyVersion: policy.version
         };
@@ -70,15 +74,12 @@ module.exports = {
      * @returns {boolean} True when scope is valid.
      */
     validateScope: function (input) {
-        let maximum = this.localeService().limits().maximumScopePartLength;
+        let maximum = this.localeService().limits(input.tenant).maximumScopePartLength;
         ['tenant', 'enterprise', 'site', 'channel'].forEach(key => {
             if (input[key] !== undefined && (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > maximum)) {
                 throw this.error('ERR_L10N_00004', 'Localization scope is invalid');
             }
         });
-        if (typeof input.tenant !== 'string' || !input.tenant.trim()) {
-            throw this.error('ERR_L10N_00003', 'Trusted tenant is required');
-        }
         return true;
     },
 

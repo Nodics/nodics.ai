@@ -18,13 +18,13 @@ module.exports = {
     throw new CLASSES.NodicsError("ERR_PROMOTION_BENEFIT_UNCONFIRMED", "Verified item fulfillment evidence is required");
   },
   /** Recognizes only the explicit, independently gated simulation owner. Unknown and retired selection modes never fall back to verified delivery. @returns {boolean} Simulation selection, not delivery qualification. */
-  simulationSelected: function () {
-    const policy = CONFIG.get("promotion")?.merchantBenefits;
+  simulationSelected: function (tenant) {
+    const policy = CONFIG.get("promotion", tenant)?.merchantBenefits;
     if (policy?.itemEvidenceMode === undefined || policy.itemEvidenceMode === "VERIFIED") return false;
     if (policy.itemEvidenceMode !== "SIMULATION" ||
         policy.itemEvidenceService !== "DefaultFulfillmentItemSimulationService" ||
         typeof SERVICE.DefaultFulfillmentItemSimulationService?.assertSelected !== "function" ||
-        SERVICE.DefaultFulfillmentItemSimulationService.assertSelected() !== true) this.fail();
+        SERVICE.DefaultFulfillmentItemSimulationService.assertSelected(tenant) !== true) this.fail();
     return true;
   },
   /** Canonicalizes bounded SKU quantities without substitutions or display-text inference. @param {Array} items Exact delivered or promised items. @returns {Array} Detached sorted items. */
@@ -56,10 +56,10 @@ module.exports = {
     return this.items(action.items);
   },
   /** Requires a qualified delivery owner or independently gated simulator and exact approved policy before integrated use. @param {Object} campaign Retained campaign. @returns {Array} Canonical purchased rights. */
-  assertPolicy: function (campaign) {
-    const policy = CONFIG.get("promotion")?.merchantBenefits;
+  assertPolicy: function (campaign, tenant) {
+    const policy = CONFIG.get("promotion", tenant)?.merchantBenefits;
     const items = this.assertTerms(campaign);
-    const simulated = this.simulationSelected();
+    const simulated = this.simulationSelected(tenant);
     if (policy?.enabled !== true || !simulated && policy.qualified !== true ||
         !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(policy.itemEvidenceService || "") ||
         typeof SERVICE[policy.itemEvidenceService]?.evaluate !== "function") this.fail();
@@ -71,8 +71,8 @@ module.exports = {
   },
   /** Binds qualified delivery or clearly simulated items to original purchased rights and customer/outlet context. @param {Object} request Merchant context. @param {Object} campaign Retained campaign. @param {Object} coupon Purchased unit. @returns {Promise<Object>} Bound ITEM benefit, not money or a delivery command. */
   validate: async function (request, campaign, coupon) {
-    const items = this.assertPolicy(campaign);
-    const simulated = this.simulationSelected();
+    const items = this.assertPolicy(campaign, request.tenant);
+    const simulated = this.simulationSelected(request.tenant);
     const reference = request.payload?.merchantReceiptReference;
     const revision = campaign.promotionRevision ?? campaign.revision;
     const issuer = coupon.issuerEnterpriseRef;
@@ -91,10 +91,10 @@ module.exports = {
       merchantReceiptReference: reference, items: structuredClone(items) };
     if (["tenant", "enterpriseCode", "issuerEnterpriseCode", "ownerId", "couponCode", "productCode", "promotionCode", "storeCode", "targetCode"]
       .some(key => typeof context[key] !== "string" || !context[key].trim())) this.fail();
-    const policy = CONFIG.get("promotion").merchantBenefits;
+    const policy = CONFIG.get("promotion", request.tenant).merchantBenefits;
     const proof = await SERVICE[policy.itemEvidenceService].evaluate(structuredClone({ ...context,
       ...(simulated ? { storeRevision: request.storeRevision } : {}) }));
-    if (this.simulationSelected() !== simulated || !proof || proof.eligible !== true ||
+    if (this.simulationSelected(request.tenant) !== simulated || !proof || proof.eligible !== true ||
         (simulated ? proof.simulated !== true || proof.verified !== false || proof.immutable !== false ||
           proof.status !== "SIMULATED" || proof.sourceType !== "ITEM_SIMULATION" || proof.sourceStage !== "SIMULATED_ITEMS" ||
           proof.deliveredAt !== undefined || proof.storeRevision !== request.storeRevision :

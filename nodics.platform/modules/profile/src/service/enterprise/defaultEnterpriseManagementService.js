@@ -9,6 +9,10 @@
 
  */
 
+
+const { confirmedGeneratedInsertRow, isAcknowledgedGeneratedFind, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+
 /**
  * @module profile/service/enterprise/DefaultEnterpriseManagementService
  * @description Implements bounded, human-only enterprise discovery over the generated Profile enterprise service.
@@ -17,6 +21,7 @@
  * @override Later modules may tighten filters, bounds, or projection through layered configuration without creating another persistence path.
  */
 const crypto = require("node:crypto");
+const policyDefaults = require("../../../config/properties").enterpriseManagement;
 const lifecycleErrors = new WeakSet();
 
 module.exports = {
@@ -32,15 +37,23 @@ module.exports = {
     return request.httpRequest?.method === "PATCH" && auth.tokenType === "access" && auth.principalType === "human" && auth.isSystem !== true;
   },
   /** Resolves complete Framework-owned bounds and ordinary editable fields. @returns {Object} Validated effective policy. */
-  lifecyclePolicy: function () {
-    const policy = CONFIG.get("enterpriseManagement")?.lifecycle;
-    if (!policy || !Number.isSafeInteger(policy.maximumPrincipals) || policy.maximumPrincipals < 1 || policy.maximumPrincipals > 1000 ||
-        !Number.isSafeInteger(policy.maximumGroups) || policy.maximumGroups < 1 || policy.maximumGroups > 100 ||
-        ![policy.employeeFields, policy.enterpriseFields].every(fields => Array.isArray(fields) && fields.length > 0 && fields.length <= 40 &&
-          new Set(fields).size === fields.length && fields.every(field => typeof field === "string" && /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(field) &&
-            !["code", "loginId", "tenant", "enterpriseCode", "authVersion", "identityMigrationVersion", "principalType", "userGroups", "authenticationIdentity", "password", "credentials", "registrationSuspended", "created", "createdBy", "updated", "updatedBy"].includes(field))))
-      throw this.lifecycleError("Identity lifecycle policy is unavailable");
-    return policy;
+  lifecyclePolicy: function (tenant) {
+    const deployment = CONFIG.get("enterpriseManagement")?.lifecycle;
+    const scoped = tenant ? CONFIG.get("enterpriseManagement", tenant)?.lifecycle : deployment;
+    for (const policy of new Set([deployment, scoped])) {
+      if (!policy || !Number.isSafeInteger(policy.maximumPrincipals) || policy.maximumPrincipals < 1 || policy.maximumPrincipals > 1000 ||
+          !Number.isSafeInteger(policy.maximumGroups) || policy.maximumGroups < 1 || policy.maximumGroups > 100 ||
+          ![policy.employeeFields, policy.enterpriseFields].every(fields => Array.isArray(fields) && fields.length > 0 && fields.length <= 40 &&
+            new Set(fields).size === fields.length && fields.every(field => typeof field === "string" && /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(field) &&
+              !["code", "loginId", "tenant", "enterpriseCode", "authVersion", "identityMigrationVersion", "principalType", "userGroups", "authenticationIdentity", "password", "credentials", "registrationSuspended", "created", "createdBy", "updated", "updatedBy"].includes(field))))
+        throw this.lifecycleError("Identity lifecycle policy is unavailable");
+    }
+    return {
+      maximumPrincipals: Math.min(deployment.maximumPrincipals, scoped.maximumPrincipals),
+      maximumGroups: Math.min(deployment.maximumGroups, scoped.maximumGroups),
+      employeeFields: deployment.employeeFields.filter(field => scoped.employeeFields.includes(field)),
+      enterpriseFields: deployment.enterpriseFields.filter(field => scoped.enterpriseFields.includes(field)),
+    };
   },
   /** Reads a complete bounded native inventory through its existing generated owner. @param {string} owner Fixed generated owner. @param {string} tenant Existing partition. @param {Object} query Owner-built query. @param {number} maximum Declared bound. @param {Object} [authData] Original actor for an authorized same-context read. @param {Object} [original] Genuine originating public request for existing Employee read-scope admission. @returns {Promise<Object[]>} Fresh bounded rows. */
   lifecycleRows: async function (owner, tenant, query, maximum, authData, original) {
@@ -54,9 +67,7 @@ module.exports = {
       await scope.restrictEnterpriseRead(read);
     }
     const result = await SERVICE[owner].get(read);
-    if (!result || !/^SUC_/.test(result.code || "") || result.error || result.success === false ||
-        result.errors && (!Array.isArray(result.errors) || result.errors.length) || !Array.isArray(result.result) ||
-        result.result.length > maximum || Number.isSafeInteger(result.count) && result.count > result.result.length)
+    if (!isCompleteGeneratedFind(result, maximum) || result.count !== result.result.length)
       throw this.lifecycleError("Identity lifecycle inventory is unavailable or exceeds its bound");
     return result.result;
   },
@@ -109,8 +120,7 @@ module.exports = {
       bound();
       const result = await SERVICE[owner].update({ tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
         query: { code: person.code, authVersion: person.authVersion }, model: { authVersion: person.authVersion } });
-      if (!result || !/^SUC_/.test(result.code || "") || result.error || result.success === false ||
-          result.result?.acknowledged !== true || result.result?.matchedCount !== 1)
+      if (!isConfirmedGeneratedRevisionUpdate(result))
         throw this.lifecycleError("Principal session retirement is unconfirmed; inspect enterprise status before another attempt");
     }
     bound();
@@ -120,12 +130,14 @@ module.exports = {
     try {
     if (!this.isPublicLifecycleUpdate(request)) return true;
     if (!["employee", "enterprise"].includes(kind)) throw this.lifecycleError("Identity lifecycle owner is invalid");
-    const policy = this.lifecyclePolicy(), auth = request.authData, tenant = request.tenant;
+    const auth = request.authData, tenant = request.tenant;
+    if (!tenant || auth.tenant !== tenant) throw this.lifecycleError("Identity lifecycle tenant is unavailable");
+    const policy = this.lifecyclePolicy(tenant);
     if (auth.authenticationMethod !== "PASSWORD" || auth.sessionContext || auth.runtimeScope || auth.externalIdentityLinkCode)
       throw this.lifecycleError("Native employee password authentication is required for this identity lifecycle; use the owning context lifecycle otherwise");
     const pin = JSON.stringify([auth, request.query, request.model, policy]);
     const bound = () => {
-      if (request.authData !== auth || request.tenant !== tenant || JSON.stringify([request.authData, request.query, request.model, this.lifecyclePolicy()]) !== pin)
+      if (request.authData !== auth || request.tenant !== tenant || JSON.stringify([request.authData, request.query, request.model, this.lifecyclePolicy(tenant)]) !== pin)
         throw this.lifecycleError("Identity lifecycle context changed; refresh before continuing");
     };
     const query = request.query, model = request.model;
@@ -185,8 +197,8 @@ module.exports = {
       throw this.lifecycleError("Identity lifecycle cannot be confirmed. Refresh the record and inspect its status before trying again");
     }
   },
-  /** Sends only fixed Profile Communication commands inside a detached qualified private entry. Transport failures never expose proofs, addresses or provider diagnostics. @param {Object} invocation Owner-built transport options. @param {Object} policy Effective owner transport policy. @returns {Promise<Object>} Existing transport acknowledgement. */
-  invokePrivateCommunication: async function (invocation, policy) {
+  /** Sends only fixed Profile Communication commands inside a detached qualified private entry. Verified HTTPS protects the private command. Failures never expose proofs, addresses or provider diagnostics. @param {Object} invocation Owner-built transport options. @returns {Promise<Object>} Existing transport acknowledgement. */
+  invokePrivateCommunication: async function (invocation) {
     try {
       if (
         invocation.moduleName !== "commsApi" ||
@@ -209,10 +221,7 @@ module.exports = {
             requireInternalAuth: true,
             maxAttempts: 1,
             followRedirects: false,
-            secureTransport: {
-              required: true,
-              allowInsecureLoopback: policy.allowInsecureLoopback === true,
-            },
+            secureTransport: { required: true },
           });
         },
       );
@@ -346,7 +355,6 @@ module.exports = {
         followRedirects: false,
         requireInternalAuth: true,
       },
-      policy,
     );
     return this.registrationVerificationResponse(response, command.operation);
   },
@@ -445,18 +453,8 @@ module.exports = {
 
   /** Requires an exact successful generated read; a failed read cannot imply missing staff. */
   setupRows: function (response) {
-    if (
-      !response ||
-      response.success === false ||
-      response.error ||
-      typeof response.code !== "string" ||
-      !response.code.startsWith("SUC_") ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      !Array.isArray(response.result)
-    ) {
+    if (!isCompleteGeneratedFind(response, response?.result?.length))
       throw this.error("Enterprise setup state could not be confirmed");
-    }
     return response.result;
   },
 
@@ -621,6 +619,15 @@ module.exports = {
     }
   },
 
+  /** Validates one technical limit using the controlling Profile operation's default for omitted settings. */
+  policyLimit: function (policy, section, key) {
+    const value = policy[key] === undefined ? policyDefaults[section][key] : policy[key];
+    const limit = typeof value === "string" && value.trim() ? Number(value) : value;
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw this.error("Invalid Enterprise " + section + " limit " + key);
+    return limit;
+  },
+
   /** Returns effective layered enterprise-search policy. */
   policy: function () {
     return (CONFIG.get("enterpriseManagement") || {}).search || {};
@@ -643,9 +650,7 @@ module.exports = {
       auth.tokenType !== "access" ||
       auth.principalType !== "human" ||
       auth.isSystem ||
-      []
-        .concat(auth.userGroups || [], auth.allUserGroupCodes || [])
-        .includes("serviceAccountUserGroup") ||
+      excludesHumanEligibilityByServiceGroup([].concat(auth.userGroups || [], auth.allUserGroupCodes || [])) ||
       !(auth.principalId || auth.loginId || auth.code)
     ) {
       throw this.error(
@@ -702,7 +707,7 @@ module.exports = {
 
   /** Parses one positive bounded integer without silently changing caller intent. */
   boundedInteger: function (value, fallback, maximum, name) {
-    if (value === undefined || value === null || value === "") return fallback;
+    if (value === undefined || value === null || value === "") return Math.min(fallback, maximum);
     let normalized = typeof value === "number" ? value : Number(String(value));
     if (
       !Number.isSafeInteger(normalized) ||
@@ -733,7 +738,7 @@ module.exports = {
       let code = String(input.code).trim();
       if (
         !code ||
-        code.length > Number(policy.maximumCodeLength || 128) ||
+        code.length > this.policyLimit(policy, "search", "maximumCodeLength") ||
         !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(code)
       ) {
         throw this.error("Enterprise code filter is invalid");
@@ -742,7 +747,7 @@ module.exports = {
     }
     if (input.name !== undefined) {
       let name = String(input.name).trim();
-      if (!name || name.length > Number(policy.maximumNameLength || 256)) {
+      if (!name || name.length > this.policyLimit(policy, "search", "maximumNameLength")) {
         throw this.error("Enterprise name filter is invalid");
       }
       query.name = name;
@@ -842,7 +847,7 @@ module.exports = {
     let policy = this.accessPolicy();
     if (
       !email ||
-      email.length > Number(policy.maximumEmailLength || 320) ||
+      email.length > this.policyLimit(policy, "accessAssignments", "maximumEmailLength") ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
     ) {
       throw this.error("Enterprise user email is invalid");
@@ -1205,15 +1210,9 @@ module.exports = {
       options: { recursive: false, skipItemCache: true },
       searchOptions: { pageSize: 1, pageNumber: 1 },
     });
-    if (
-      !response ||
-      response.success === false ||
-      response.error ||
-      (typeof response.code === "string" && response.code.startsWith("ERR_")) ||
-      !Array.isArray(response.result)
-    ) {
+    if (!isCompleteGeneratedFind(response, 1) || response.result.some(row =>
+        row.normalizedEmail !== normalizedEmail || row.enterpriseCode !== enterpriseCode || row.status !== "REGISTERED"))
       throw this.error("Enterprise registration state is unavailable");
-    }
     return response.result[0];
   },
 
@@ -1227,27 +1226,44 @@ module.exports = {
     let activeStatuses = Array.isArray(policy.activeStatuses)
       ? policy.activeStatuses
       : ["PENDING", "ACTIVE"];
-    let response = await SERVICE.DefaultEnterpriseAccessAssignmentService.get({
-      tenant: this.assignmentTenant(),
-      authData: authData,
-      query: {
-        normalizedEmail: normalizedEmail,
-        enterpriseCode: enterpriseCode,
-      },
-      options: { recursive: false },
-      searchOptions: {
-        pageSize: 25,
-        pageNumber: 1,
-        sort: { created: -1 },
-      },
-    });
-    let assignments =
-      response && Array.isArray(response.result) ? response.result : [];
-    return assignments.find(
-      (item) =>
-        activeStatuses.includes(item.status) &&
-        (!item.expiresAt || new Date(item.expiresAt).getTime() >= Date.now()),
-    );
+    const seen = new Set();
+    let total;
+    for (let pageNumber = 1; ; pageNumber++) {
+      const response = await SERVICE.DefaultEnterpriseAccessAssignmentService.get({
+        tenant: this.assignmentTenant(), authData,
+        query: { normalizedEmail, enterpriseCode },
+        options: { recursive: false, skipItemCache: true },
+        searchOptions: { pageSize: 25, pageNumber, sort: { created: -1, code: 1 } },
+      });
+      const rows = this.managementPage(response, 25);
+      const count = response.count ?? response.total ?? response.totalCount;
+      if (pageNumber > 1 && total !== count) throw this.error("Enterprise assignment inventory changed");
+      total = count;
+      for (const row of rows) {
+        if (seen.has(row.code) || row.normalizedEmail !== normalizedEmail || row.enterpriseCode !== enterpriseCode)
+          throw this.error("Enterprise assignment inventory changed");
+        seen.add(row.code);
+      }
+      if (total !== undefined && seen.size > total) throw this.error("Enterprise assignment inventory changed");
+      const active = rows.find(row => activeStatuses.includes(row.status) &&
+        (!row.expiresAt || new Date(row.expiresAt).getTime() >= Date.now()));
+      if (active) return active;
+      if (seen.size === total || (total === undefined && rows.length < 25)) return undefined;
+      if (rows.length < 25) throw this.error("Enterprise assignment inventory is incomplete");
+    }
+  },
+
+  /** Checks one generated search page; its total covers the entire selection. */
+  managementPage: function (response, limit) {
+    const rows = response?.result;
+    const total = response?.count ?? response?.total ?? response?.totalCount;
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+        !Array.isArray(rows) || rows.length > limit || rows.some(row => !row?.code) ||
+        new Set(rows.map(row => row.code)).size !== rows.length ||
+        (total !== undefined && (!Number.isSafeInteger(total) || total < rows.length ||
+          [response.count, response.total, response.totalCount].some(value => value !== undefined && value !== total))))
+      throw this.error("Enterprise selection could not be confirmed");
+    return rows;
   },
 
   /** Searches enterprises through the existing generated Profile service. */
@@ -1262,20 +1278,21 @@ module.exports = {
     let input = request.query || {};
     let limit = this.boundedInteger(
       input.limit,
-      Number(policy.defaultResultCount || 25),
-      Number(policy.maximumResultCount || 100),
+      this.policyLimit(policy, "search", "defaultResultCount"),
+      this.policyLimit(policy, "search", "maximumResultCount"),
       "limit",
     );
     let page = this.boundedInteger(
       input.page,
       1,
-      Number(policy.maximumPageNumber || 10000),
+      this.policyLimit(policy, "search", "maximumPageNumber"),
       "page",
     );
     let enterpriseQuery = this.buildQuery(input, policy);
+    let visibleCodes;
     if (!this.isPlatformAdministrator(request.authData)) {
       const consent =
-        CONFIG.get("enterpriseManagement.administrationConsent") || {};
+        CONFIG.get("enterpriseManagement")?.administrationConsent || {};
       const codes =
         consent.enabled === true && consent.enforcementQualified === true
           ? await SERVICE.DefaultEnterpriseAdministrationConsentService.visibleEnterpriseCodes(
@@ -1287,6 +1304,7 @@ module.exports = {
         codes.some((code) => typeof code !== "string" || !code)
       )
         throw this.error("Enterprise management search requires current scope");
+      visibleCodes = new Set(codes);
       enterpriseQuery = { $and: [enterpriseQuery, { code: { $in: codes } }] };
     }
     let response = await SERVICE.DefaultEnterpriseService.get({
@@ -1300,8 +1318,9 @@ module.exports = {
         sort: { code: 1 },
       },
     });
-    let items =
-      response && Array.isArray(response.result) ? response.result : [];
+    const items = this.managementPage(response, limit);
+    if (visibleCodes && items.some(item => !visibleCodes.has(item.code)))
+      throw this.error("Enterprise management search returned an unadmitted Enterprise");
     let fields = Array.isArray(policy.projectedFields)
       ? policy.projectedFields
       : ["code", "name", "active", "tenant"];
@@ -1423,11 +1442,11 @@ module.exports = {
       tenant: CONFIG.get("defaultTenant") || "default",
       authData: request.authData,
       query: { code },
-      options: { recursive: false },
-      searchOptions: { pageSize: 1, pageNumber: 1 },
+      options: { recursive: false, skipItemCache: true },
+      searchOptions: { pageSize: 2, pageNumber: 1 },
     });
-    let saved = result && result.result && result.result[0];
-    if (!saved)
+    const saved = result?.result?.[0];
+    if (!isCompleteGeneratedFind(result, 1) || saved?.code !== code)
       throw this.error("Enterprise was created but could not be reloaded");
     return descriptor.fields.reduce((record, field) => {
       if (
@@ -1486,10 +1505,10 @@ module.exports = {
       : undefined;
     if (
       !code ||
-      code.length > Number(policy.maximumCodeLength || 128) ||
+      code.length > this.policyLimit(policy, "create", "maximumCodeLength") ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(code) ||
       !name ||
-      name.length > Number(policy.maximumNameLength || 256) ||
+      name.length > this.policyLimit(policy, "create", "maximumNameLength") ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(tenantCode)
     ) {
       throw this.error("Enterprise creation fields are invalid");
@@ -1621,7 +1640,7 @@ module.exports = {
     const consentOwner = SERVICE.DefaultEnterpriseAdministrationConsentService;
     if (
       consentOwner &&
-      CONFIG.get("enterpriseManagement.administrationConsent") !== undefined
+      CONFIG.get("enterpriseManagement")?.administrationConsent !== undefined
     )
       model = await consentOwner.prepareCreation(model, request);
     if (administrator && requestKey)
@@ -1649,7 +1668,9 @@ module.exports = {
           request,
         )
       : await saveCreation();
-    let saved = response && (response.result || response.data || response);
+    const saved = confirmedGeneratedInsertRow(response);
+    if (saved?.code !== code || (saved.tenant?.code ?? saved.tenant) !== tenantCode)
+      throw this.error("Enterprise creation could not be confirmed");
     await this.activateEnterpriseRuntime(saved, tenantCode);
     await this.prepareDefaultAdministrator(request, saved, administrator);
     let fields = Array.isArray(policy.projectedFields)
@@ -1674,14 +1695,14 @@ module.exports = {
     let input = request.query || {};
     let limit = this.boundedInteger(
       input.limit,
-      Number(policy.defaultResultCount || 25),
-      Number(policy.maximumResultCount || 100),
+      this.policyLimit(policy, "accessAssignments", "defaultResultCount"),
+      this.policyLimit(policy, "accessAssignments", "maximumResultCount"),
       "limit",
     );
     let page = this.boundedInteger(
       input.page,
       1,
-      Number(policy.maximumPageNumber || 10000),
+      this.policyLimit(policy, "accessAssignments", "maximumPageNumber"),
       "page",
     );
     let query = this.buildAssignmentQuery(input, policy);
@@ -1711,8 +1732,9 @@ module.exports = {
         sort: { created: -1 },
       },
     });
-    let items =
-      response && Array.isArray(response.result) ? response.result : [];
+    const items = this.managementPage(response, limit);
+    if (query.enterpriseCode && items.some(item => item.enterpriseCode !== query.enterpriseCode))
+      throw this.error("Enterprise assignment search returned an unadmitted Enterprise");
     let fields = Array.isArray(policy.projectedFields)
       ? policy.projectedFields
       : ["code", "email", "enterpriseCode", "tenantCode", "roleCode", "status"];
@@ -1803,7 +1825,7 @@ module.exports = {
       ? new Date(body.expiresAt)
       : new Date(
           Date.now() +
-            Number(policy.defaultExpiryDays || 14) * 24 * 60 * 60 * 1000,
+            this.policyLimit(policy, "accessAssignments", "defaultExpiryDays") * 24 * 60 * 60 * 1000,
         );
     if (!Number.isFinite(expiresAt.getTime()))
       throw this.error("Enterprise access expiry is invalid");
@@ -1813,7 +1835,7 @@ module.exports = {
       body.message === undefined ? undefined : String(body.message).trim();
     if (
       message &&
-      message.length > Number(policy.maximumMessageLength || 1000)
+      message.length > this.policyLimit(policy, "accessAssignments", "maximumMessageLength")
     ) {
       throw this.error("Enterprise access message exceeds configured length");
     }
@@ -1857,7 +1879,15 @@ module.exports = {
         ? membershipOwner.invitationMutation(command)
         : command,
     );
-    let saved = response && (response.result || response.data || response);
+    const confirmInvitation = (row) => {
+      if (!row || row.code !== model.code || row.enterpriseCode !== model.enterpriseCode ||
+          row.tenantCode !== model.tenantCode || row.normalizedEmail !== model.normalizedEmail ||
+          row.roleCode !== model.roleCode || row.scopeCode !== model.scopeCode || row.scopeType !== model.scopeType ||
+          row.status !== "PENDING" || row.active !== true || this.commandDigest(row.groupCodes) !== this.commandDigest(model.groupCodes))
+        throw this.error("Enterprise invitation could not be confirmed");
+      return row;
+    };
+    let saved = confirmInvitation(confirmedGeneratedInsertRow(response));
     let fields = Array.isArray(policy.projectedFields)
       ? policy.projectedFields
       : ["code", "email", "enterpriseCode", "tenantCode", "roleCode", "status"];
@@ -1868,11 +1898,11 @@ module.exports = {
         model.code,
         "INVITATION",
       );
-      saved = await membershipOwner.read(
+      saved = confirmInvitation(await membershipOwner.read(
         "DefaultEnterpriseAccessAssignmentService",
         this.assignmentTenant(),
         { code: model.code },
-      );
+      ));
     }
     return this.projectAssignment(saved, fields);
   },

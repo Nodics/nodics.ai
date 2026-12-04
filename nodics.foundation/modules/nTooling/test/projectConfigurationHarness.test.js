@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/projectConfigurationHarness @description Independent project binding and consumer isolation for the shared test harness. @owner nTooling @layer test */
+/** @module nTooling/test/projectConfigurationHarness @description Independent project binding and consumer isolation for the shared test harness. @owner nTooling @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -128,4 +130,25 @@ test('the tooling CLI refuses a failed asynchronous projection without emitting 
   assert.deepEqual(errors, ['Configuration projection failed.\n']);
   assert.deepEqual(exits, [], 'the refusal must be flushed before exit');
   flush(); assert.deepEqual(exits, [1]);
+});
+
+test('module, cache and failing receiver projections preserve absent and explicitly undefined globals', async () => {
+  const keys = ['CONFIG', '_', 'NODICS', 'UTILS', 'SERVICE'];
+  const original = keys.map(key => Object.getOwnPropertyDescriptor(global, key));
+  const helper = createProjectConfigurationTestHarness({ projectRoot: path.resolve('/independent-project') });
+  try {
+    for (const key of keys) delete global[key];
+    Object.defineProperty(global, 'SERVICE', { configurable: true, writable: true, enumerable: false, value: undefined });
+    const expected = keys.map(key => Object.getOwnPropertyDescriptor(global, key));
+    const observed = () => keys.map(key => Object.getOwnPropertyDescriptor(global, key));
+    helper.moduleConfiguration({ servers: { example: {}, options: {} } }, 'example');
+    assert.deepEqual(observed(), expected);
+    const promise = helper.cacheConfiguration({ cache: { default: { engines: { sample: { enabled: false } } } } }, 'selected');
+    assert.deepEqual(observed(), expected);
+    assert.equal((await promise).engines.sample.enabled, false);
+    assert.throws(() => helper.moduleConfiguration({}, 'missing'));
+    assert.deepEqual(observed(), expected);
+  } finally {
+    keys.forEach((key, index) => { if (original[index]) Object.defineProperty(global, key, original[index]); else delete global[key]; });
+  }
 });

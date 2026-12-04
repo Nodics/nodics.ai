@@ -12,7 +12,7 @@
 /**
  * @module cronjob/lib/CronJobError
  * @description Cronjob-specific Nodics error class using the configured cronjob default error code.
- * @layer lib
+ * @layer module
  * @owner cronjob
  * @override Project modules may subclass or replace cronjob errors when error taxonomy changes.
  */

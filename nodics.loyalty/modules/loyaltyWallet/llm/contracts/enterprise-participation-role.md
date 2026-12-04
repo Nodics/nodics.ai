@@ -1,6 +1,6 @@
 # Enterprise Participation Capabilities
 
-Explicit Init `loyaltyWallet:enterpriseParticipationAccess@0.0.1` defines internal
+The explicit Init selection `loyaltyWallet:enterpriseParticipationAccess` in the [owner manifest](../../data/manifest.json) defines internal
 capability groups only, not a selectable profile or enterpriseRole. Existing
 wallet-reader and transfer definitions remain unchanged. It defines parent-free `loyaltyEnterpriseSettingsUserGroup`,
 whose only permission is existing `loyalty.transfers.manage`. The effective union

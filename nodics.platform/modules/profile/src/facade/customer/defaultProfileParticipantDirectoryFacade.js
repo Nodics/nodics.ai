@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/facade/customer/defaultProfileParticipantDirectoryFacade @description Recipient directory orchestration. @layer facade @owner profile */
+/**
+ * @module profile/facade/customer/defaultProfileParticipantDirectoryFacade
+ * @description Recipient directory orchestration.
+ * @layer facade
+ * @owner profile
+ * @override A later active module can extend DefaultProfileParticipantDirectoryFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
   /** Delegates bounded existing-recipient search. */
   search: function (request) { return SERVICE.DefaultProfileParticipantDirectoryService.search(request); },

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nTooling/test/applicationDocumentationContract.test
+ * @description Checks CMS documentation manifests, content members, checksums and publication policy.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -151,11 +158,14 @@ assert.throws(() => service.validateCatalogue({ ownerRoot: root, sourceDirectory
 assert.throws(() => service.validateCatalogue({ ownerRoot: root, sourceDirectory: 'docs', cataloguePath: 'docs/catalogue.json', catalogue: Object.assign({}, strictCatalogue, { documents: [strictCatalogue.documents[0], Object.assign({}, strictCatalogue.documents[0], { id: 'sample.strict-two', slug: 'sample-strict-two', sourcePath: 'docs/pages/strict.md' })] }), requireNavigationSections: true, requireEnterpriseMetadata: true }), error => error.code === 'ERR_TOOL_DOC_00011');
 assert.throws(() => service.validateReleaseSection(Object.assign({}, section, { destinationRole: 'WCMS_ONLINE' })), error => error.code === 'ERR_TOOL_DOC_00007');
 
-// The owner runbook correction is a forward Staged release, never a rewrite of published history.
+// The development dataset selects the reviewed article and preserves every original Staged record.
 {
     const owner = path.resolve(__dirname, '..');
     const manifest = require('../data/manifest.json').sections.documentation;
-    assert.strictEqual(manifest.version, '0.0.3');
+    assert.strictEqual(manifest.version, '0.0.0');
+    const reviewed = require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentationCurrent;
+    assert.strictEqual(reviewed.version, '0.0.5');
+    assert.deepStrictEqual(manifest.generatedHashes, reviewed.generatedHashes);
     assert.strictEqual(manifest.contentPath, 'docs-v001');
     assert.strictEqual(fs.existsSync(path.join(owner, 'data/docs-v002')), false);
     assert.strictEqual(manifest.sourceAuthority, 'data/docs-v001/records/documentation');
@@ -172,21 +182,21 @@ assert.throws(() => service.validateReleaseSection(Object.assign({}, section, { 
         'original installation runId, revision', 'new NO_DATA or explicit zero-success', 'receipt-only'])
         assert.ok(article.body.includes(phrase), phrase);
     assert.ok(!article.body.includes('Do not reset successful writes, force-current, invent receipts'));
-    const newComponents = require('../data/docs-v001/records/documentation/nToolingDocumentationComponentData');
-    for (const [key, component] of Object.entries(newComponents)) {
-        assert.ok(component.code, key);
-        assert.ok(component.properties.source.sourcePath.startsWith('data/docs-v001/'));
-    }
-    const component = Object.values(newComponents).find(row => row.properties.code === article.id).properties;
-    const pages = require('../data/docs-v001/records/documentation/nToolingDocumentationPageMetadataData');
-    const page = Object.values(pages).find(row => row.documentId === article.id);
+    const ownerRecords = suffix => {
+        const { records, origins } = service.readReleaseRecords(current.releaseComposition, suffix);
+        return records.filter(row => origins.get(row.code).root === owner);
+    };
+    const components = ownerRecords('Component').filter(row => row.properties?.blocks);
+    for (const row of components) assert.ok(row.properties.source.sourcePath.startsWith('data/docs-v001/'));
+    const component = components.find(row => row.properties.code === article.id).properties;
+    const page = ownerRecords('PageMetadata').find(row => row.documentId === article.id);
     assert.strictEqual(component.source.checksum, service.sha256(article.body));
     assert.strictEqual(page.sourceChecksum, component.source.checksum);
     assert.strictEqual(page.sourceWordCount, service.countWords(article.body));
     assert.ok(component.searchText.includes('Missing counters are not zero'));
-    for (const state of Object.values(require('../data/docs-v001/records/documentation/nToolingDocumentationPublicationStateData'))) {
+    for (const state of ownerRecords('PublicationState')) {
         assert.strictEqual(state.lifecycleState, 'STAGED');
-        assert.strictEqual(state.stagedVersion, manifest.version);
+        assert.ok(['0.0.4', reviewed.version].includes(state.stagedVersion), 'The original reviewed Staged record must retain its version');
         assert.ok(state.author);
         for (const key of ['onlineVersion', 'actor', 'reviewer', 'approver', 'publisher'])
             assert.strictEqual(state[key], undefined);

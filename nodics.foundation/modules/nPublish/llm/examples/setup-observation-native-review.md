@@ -1,10 +1,10 @@
 # Native Exact-Plan Review
 
-This is a source/configuration adoption recipe, not a credential, generator,
-readiness store or mutation command. Nothing below grants permission automatically.
-Framework defaults remain disabled. The maintainer explicitly adopted native
-Kickoff source input authority below; runtime adoption and readiness must still
-be proven independently through canonical startup and owner APIs.
+Current deployments resolve the plan from the active application’s preparation recipe and verify the receiver, signed scope and release evidence. Circa’s current Kickoff selection points to revision 25. For a new deployment, follow the [nPublish setup observation contract](../contracts/setup-observation.md).
+
+## Historical October 2026 recipe
+
+The following eight-receiver topology, explicit selections, stage counts and checksums document the October deployment. They apply only when reproducing that revision.
 Exact files, commands and local results are recorded in the
 [verification checkpoint](setup-observation-verification.md).
 
@@ -23,8 +23,8 @@ bytes plus their own receiving server/role and authoritative owner reads.
 
 ## Review Material
 
-The adopted module-confined input is
-`nodics.kickoff/modules/circa.ewaste/config/setup-observation/circa-native-reviewed.json`.
+The historical example module-confined input is
+`nodics.kickoff/modules/circa.ewaste/test/evidence/setup-observation/circa-native-reviewed.json`.
 It contains 39 required declared stages; the four functional-module checks remain
 BackOffice-owned, for 43 checks in total. Exact file checksum:
 `24e1c32f778af0f96d600930f6b3d2df1d605ac9e6ce3e131d69d5cdec450151`.
@@ -101,55 +101,40 @@ draft.baseline = { server: 'wcmsStagedServer', runtimeRole: 'WCMS_STAGED',
 ```
 
 Persist only this reviewed input JSON under the Circa module, for example
-`config/setup-observation/circa-native-reviewed.json`. Keep it outside installed
+`test/evidence/setup-observation/circa-native-reviewed.json`. Keep it outside installed
 immutable Init/core/sample roots. Compute its exact file-byte SHA-256 after review.
 All receiving graphs must have the same locally available bytes/checksum/revision.
 Do not persist observed READY state, copied receipts or final operation claims.
 
-The latest inspected Platform profile contains 39 required declared steps plus
+At this historical checkpoint the inspected Platform profile contained 39 required declared steps plus
 4 functional-module checks: 29 BEFORE, 10 AFTER, total 43. Its observed profile
 digest was `abe304d7584e04e469521ec0a44a1fe97983204d9a8298ddf023f1751cf9509b`.
 These are inspection evidence only. Derive the digest and complete step set again
 after all source/config/role-pack edits are stable, rather than copying this hash.
 Functional-module checks remain BackOffice-owned and are not extra plan stages.
 
-## Explicit Policy
+## Reviewed Recipe Adoption
 
-On all eight observer receivers, adopt the exact plan/caller configuration below.
-Only Platform needs `profilePlans`. Only Commerce needs `targetObservers` for
-these five target-local read hooks. Other maps may remain empty.
+Circa's Sample module contributes the plan reference through the existing
+`plans` map. Its profile selects `reviewedCircaPreparation`. nPublish
+finds the association in that recipe's sealed Sample source.
 
-```js
-publish: { setup: { observation: {
-  enabled: false, // maintainer sets true only after complete review and grant adoption
-  maximumPlanBytes: 524288,
-  maximumSourceBytes: 8388608,
-  maximumSourcePayloadBytes: 4194304,
-  profilePlans: { circa: 'circa-native-reviewed' }, // Platform only
-  plans: { 'circa-native-reviewed': {
-    moduleName: 'circa.ewaste',
-    path: 'config/setup-observation/circa-native-reviewed.json',
-    checksum: '<exact reviewed file-byte sha256>', revision: 1
-  } },
-  callers: { nativePlatform: {
-    tenant: '<exact signed tenant>', enterpriseCode: '<unchanged service home enterprise>',
-    serviceId: '<existing approved Platform service id>',
-    projectCode: '<signed runtimeScope.projectCode>',
-    environmentCode: '<signed runtimeScope.environmentCode>',
-    serverCode: '<signed runtimeScope.serverCode>',
-    instanceCode: '<signed runtimeScope.instanceCode / runtimeInstanceId>',
-    assignmentCode: '<signed runtimeScope.assignmentCode>',
-    plans: ['circa-native-reviewed']
-  } },
-  targetObservers: { // Commerce only; no source adapters/workflows are needed
-    product: 'DefaultProductPublicationVersionProviderService',
-    pricing: 'DefaultPricingPublicationService',
-    inventory: 'DefaultInventoryPublicationService',
-    tax: 'DefaultTaxPublicationService',
-    promotion: 'DefaultPromotionPublicationService'
+```json
+{
+  "referencePreparation": {
+    "reviewedCircaPreparation": {
+      "observationPlan": "circa-native-reviewed"
+    }
   }
-} } }
+}
 ```
+
+Each reviewed peer inherits the nPublish defaults and its approved plan
+reference. Active Commerce domain owners contribute their observer on serving
+placements through the publication context.
+nPublish resolves the signed BackOffice coordinator through active topology and
+verifies the selected recipe, the exact plan and the stage target. Use the same
+optional recipe binding for another accelerator that uses reviewed observation.
 
 The concrete reviewed Platform deployment assignment must explicitly authorize
 module `publish` and permission `publish.setup.observe` in its signed service
@@ -175,3 +160,9 @@ Negative acceptance must include wrong caller/deployment/tenant/enterprise,
 plan/checksum/revision/source/root, revoked grant, changed owner state and missing
 endpoint. Local tests prove source/configuration and generated authorization
 composition, not native JWT/stamp, database/provider or financial qualification.
+
+For current deployments select their own reviewed envelope through the same
+moduleName/path/checksum/revision fields. The historical counts and digests above
+are retained context, not a current native qualification claim. A path-only move
+into test/evidence preserves sealed bytes; never transplant these example pins
+into another accelerator or infer authority from the directory.

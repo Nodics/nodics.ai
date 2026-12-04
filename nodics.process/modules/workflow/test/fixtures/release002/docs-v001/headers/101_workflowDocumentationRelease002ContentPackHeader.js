@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module workflow/test/fixtures/release002/docs-v001/headers/101_workflowDocumentationRelease002ContentPackHeader
+ * @description Maps owner CMS record files to schema import operations and scopes in the archived content-pack header.
+ * @owner workflow
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Selects the Workflow 0.0.2 editorial successor with unchanged navigation/pages/routes through existing CMS dispatch. */
 module.exports = {
   "cms": {

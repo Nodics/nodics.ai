@@ -12,7 +12,7 @@
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderQualificationService
  * @description Qualifies generated Builder outputs through deterministic artifact checks, allowlisted local commands, optional reference-workspace evidence, and lock-state updates.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling may contribute additional evidence gates, but must preserve explicit roots, lock binding, command allowlisting, generated-skeleton honesty, and schema-validated reports.
  */
@@ -21,6 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const catalogueService = require("./defaultApplicationBuilderCatalogueService");
 const contractService = require("./defaultApplicationBuilderContractService");
+const planningService = require("./defaultApplicationBuilderPlanningService");
 
 module.exports = {
   /** Returns a JSON-safe copy of a value. */
@@ -316,8 +317,8 @@ module.exports = {
       return this.evidence(
         "generated.self-test",
         "COMMAND",
-        "PASSED",
-        "Generated self-test command was verified as allowlisted but not executed in report-only mode.",
+        "FAILED",
+        "Required generated self-test was not executed because command execution was disabled.",
         { command: command },
       );
     }
@@ -351,8 +352,8 @@ module.exports = {
       return this.evidence(
         "generated.runtime",
         "COMMAND",
-        "PASSED",
-        "Generated runtime probe command was verified as allowlisted but not executed in report-only mode.",
+        "FAILED",
+        "Required generated runtime probe was not executed because command execution was disabled.",
         { command: command },
       );
     }
@@ -431,7 +432,7 @@ module.exports = {
     const reportPath =
       options.reportPath || "qualification/builder-qualification-report.json";
     const fullGeneratedApplication =
-      allPassed && gates.includes("generated.runtime");
+      allPassed && gates.includes("generated.self-test") && gates.includes("generated.runtime");
     const scope = fullGeneratedApplication
       ? "FULL_GENERATED_APPLICATION"
       : options.referenceEvidencePath
@@ -564,7 +565,8 @@ module.exports = {
   },
 
   /** Qualifies one generated output root and returns the report plus updated lock state. */
-  qualify: function (plan, solution, catalogue, configuredRoot, options = {}) {
+  qualify: function (plan, candidate, catalogue, configuredRoot, options = {}) {
+    const solution = planningService.canonicalizeSolution(candidate, catalogue);
     const outputRoot = this.resolveGeneratedRoot(configuredRoot);
     const lock = this.loadLock(outputRoot);
     this.validateBinding(lock, solution, plan, catalogue);

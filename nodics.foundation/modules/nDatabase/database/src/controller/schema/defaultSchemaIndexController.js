@@ -15,7 +15,7 @@
  * delegates module-wide and schema-specific index refresh requests to the schema
  * index facade.
  * @layer controller
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this controller to customize admin
  * authorization, request shape, or response handling while preserving facade
  * delegation contracts.
@@ -45,21 +45,13 @@ module.exports = {
         let moduleName = request.moduleName;
         if (request.httpRequest.params.schema) {
             if (callback) {
-                FACADE.DefaultSchemaIndexFacade.updateSchemaIndexes(moduleName, request.httpRequest.params.schema).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultSchemaIndexFacade.updateSchemaIndexes(moduleName, request.httpRequest.params.schema).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultSchemaIndexFacade.updateSchemaIndexes(moduleName, request.httpRequest.params.schema);
             }
         } else {
             if (callback) {
-                FACADE.DefaultSchemaIndexFacade.updateModuleIndexes(moduleName).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultSchemaIndexFacade.updateModuleIndexes(moduleName).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultSchemaIndexFacade.updateModuleIndexes(moduleName);
             }
@@ -77,7 +69,7 @@ module.exports = {
         if (callback) {
             return FACADE.DefaultSchemaIndexFacade.updateModulesIndexes().then(success => {
                 callback(null, success);
-            }).catch(error => {
+            }, error => {
                 callback(error);
             });
         } else {

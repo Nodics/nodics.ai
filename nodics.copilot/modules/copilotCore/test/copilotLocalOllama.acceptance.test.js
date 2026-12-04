@@ -11,7 +11,14 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCore/test/copilotLocalOllamaAcceptance @description Opt-in synthetic real-loopback model interpretation through the existing planner and Ollama adapter, without customer records, grants or deployed accounting changes. @layer test @owner copilotCore */
+/**
+ * @module copilotCore/test/copilotLocalOllamaAcceptance
+ * @description Opt-in synthetic real-loopback model interpretation through the existing planner and Ollama
+ *   adapter, without customer records, grants or deployed accounting changes.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const planner = require("../src/service/defaultCopilotIntentPlanningService");
@@ -113,6 +120,7 @@ for (const kind of ["invitation", "price"]) {
         DefaultCopilotInvitationActionService: require("../../copilotWorkbench/src/service/defaultCopilotInvitationActionService"),
         DefaultCopilotPriceActionService: require("../../copilotWorkbench/src/service/defaultCopilotPriceActionService"),
         DefaultCopilotProviderService: {
+          ...require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService"),
           invoke: async (input, options) => {
             assert.equal(options.accounting.request, request);
             assert.equal(options.accounting.callId, "synthetic-turn:intent");

@@ -37,12 +37,12 @@ const fixtureRoot = path.join(__dirname, "fixtures", "applicationBuilder");
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const expCatalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 
 /** Loads one Builder fixture. */
@@ -52,7 +52,7 @@ function fixture(state, fileName) {
   );
 }
 
-const request = fixture("valid", "guided-request-telco.json");
+const request = fixture("valid", "guided-request-apparel.json");
 const result = guidedService.guide(request, catalogue, {
   createdAt: "2026-08-16T12:00:00.000Z",
   expiresAt: "2099-08-17T12:00:00.000Z",
@@ -75,22 +75,22 @@ assert.strictEqual(
 );
 assert.deepStrictEqual(
   result.solution.capabilities.selected,
-  ["nodics.commerce", "telco"],
-  "Guided Telco preset must select only Commerce and Telco explicitly",
+  ["nodics.commerce", "agora"],
+  "Guided Apparel preset must select only Commerce and Apparel explicitly",
 );
 assert.deepStrictEqual(
   result.solution.capabilities.domains,
-  ["TELCO"],
-  "Guided Telco preset must activate only the Telco experience domain",
+  ["APPAREL"],
+  "Guided Apparel preset must activate only the Apparel experience domain",
 );
 assert(
-  result.plan.backendGraph.nodes.includes("electronics"),
-  "Guided Telco plan must resolve Electronics transitively without asking the user",
+  result.plan.backendGraph.nodes.includes("nodics.foundation"),
+  "Guided Apparel plan must resolve Foundation transitively without asking the user",
 );
 assert.deepStrictEqual(
   result.solution.data.packs,
-  ["agora.telco"],
-  "Guided Telco preset must not add an Electronics customer data pack",
+  ["agora.apparel"],
+  "Guided Apparel preset must select only the Apparel pack",
 );
 assert(
   result.summary.nextCommands.some((command) =>
@@ -104,6 +104,25 @@ assert(
   ),
   "Guided Builder must explicitly hide module internals from beginner workflow",
 );
+
+// A project may use short selectors while all review and generation evidence uses registered identities.
+const shortCatalogue = structuredClone(catalogue);
+shortCatalogue.presets.apparel.selected = ["commerce", "agora"];
+const shortReview = guidedService.dryRun(request, shortCatalogue, {
+  createdAt: result.plan.createdAt,
+  expiresAt: result.plan.expiresAt,
+});
+assert.deepStrictEqual(shortReview.solution, result.solution);
+assert.deepStrictEqual(shortReview.plan, result.plan);
+assert.strictEqual(catalogueService.digest(shortReview.solution), shortReview.plan.solutionDigest);
+assert.deepStrictEqual(shortReview.dryRunPlan.selectedResult.explicitBackendSelections, ["agora", "nodics.commerce"]);
+assert(!shortReview.dryRunPlan.selectedResult.transitiveBackendDependencies.includes("nodics.commerce"));
+
+// A short pack name is resolved for generated paths. The project still needs the exact
+// pack-to-domain binding to claim the business domain in its deployment composition.
+shortCatalogue.presets.apparel.packs = ["apparel"];
+assert.deepStrictEqual(guidedService.createSolution(request, shortCatalogue).data, result.solution.data);
+assert.throws(() => guidedService.dryRun(request, shortCatalogue), /absent from the backend capability graph/);
 
 const validation = planningService.validateSolution(result.solution, catalogue);
 assert.strictEqual(validation.valid, true, validation.errors.join("\n"));
@@ -261,9 +280,9 @@ const cliResult = JSON.parse(
       cli,
       "builder:guide",
       "--exp=" + expRoot,
-      "--kickoff=" + kickoffRoot,
+      "--customer=" + kickoffRoot,
       "--answers=" +
-        path.join(fixtureRoot, "valid", "guided-request-telco.json"),
+        path.join(fixtureRoot, "valid", "guided-request-apparel.json"),
     ],
     { cwd: frameworkRoot, encoding: "utf8" },
   ),
@@ -275,8 +294,8 @@ assert.strictEqual(
 );
 assert.strictEqual(
   cliResult.solution.experience.composition,
-  "telco",
-  "Governed CLI must generate the Telco solution from beginner answers",
+  "apparel",
+  "Governed CLI must generate the Apparel solution from beginner answers",
 );
 const uiCliResult = JSON.parse(
   childProcess.execFileSync(
@@ -285,20 +304,20 @@ const uiCliResult = JSON.parse(
       cli,
       "builder:guide",
       "--exp=" + expRoot,
-      "--kickoff=" + kickoffRoot,
+      "--customer=" + kickoffRoot,
       "--answers=" +
-        path.join(fixtureRoot, "valid", "guided-request-telco.json"),
+        path.join(fixtureRoot, "valid", "guided-request-apparel.json"),
     ],
     { cwd: frameworkRoot, encoding: "utf8" },
   ),
 );
 assert.strictEqual(
   uiCliResult.solution.experience.composition,
-  "telco",
+  "apparel",
   "Governed CLI must resolve Agora through nodics.exp for beginner guided output",
 );
 assert(
-  uiCliResult.plan.frontendGraph.nodes.includes("agora.telco"),
+  uiCliResult.plan.frontendGraph.nodes.includes("agora.apparel"),
   "UI-resolved guided plan must keep Agora frontend graph semantics",
 );
 
@@ -310,9 +329,9 @@ const cliPersistedResult = JSON.parse(
       cli,
       "builder:guide",
       "--exp=" + expRoot,
-      "--kickoff=" + kickoffRoot,
+      "--customer=" + kickoffRoot,
       "--answers=" +
-        path.join(fixtureRoot, "valid", "guided-request-telco.json"),
+        path.join(fixtureRoot, "valid", "guided-request-apparel.json"),
       "--workspace=" + cliReviewRoot,
     ],
     { cwd: frameworkRoot, encoding: "utf8" },

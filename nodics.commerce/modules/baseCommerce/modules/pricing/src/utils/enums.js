@@ -12,7 +12,7 @@
 /**
  * @module pricing/utils/enums
  * @description Reserved enums contribution registry for pricing.
- * @layer utils
+ * @layer config
  * @owner pricing
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

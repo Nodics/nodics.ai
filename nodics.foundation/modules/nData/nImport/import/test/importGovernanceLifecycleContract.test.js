@@ -29,9 +29,6 @@ global.CONFIG = {
                     duplicateStatuses: ['COMPLETED', 'VALIDATED'],
                     retry: {
                         maxAttempts: 3
-                    },
-                    rollback: {
-                        enabled: true
                     }
                 }
             };
@@ -58,14 +55,14 @@ global.SERVICE = {
         get: function (request) {
             duplicateQueries.push(request);
             return Promise.resolve({
-                result: duplicateResults
+                code: 'SUC_FIND_00000', result: duplicateResults
             });
         },
         save: function (request) {
             saves.push(request);
             return Promise.resolve({
                 success: true,
-                result: [request.model]
+                code: 'SUC_SAVE_00000', result: request.model
             });
         }
     }
@@ -180,6 +177,19 @@ function buildRequest(runId) {
     assert.deepStrictEqual(finalized.rollback.results.map(result => result.status), ['COMPLETED', 'COMPLETED']);
     assert.strictEqual(failedRequest.restored, true);
     assert.strictEqual(failedRequest.cleared, true);
+
+    const real = SERVICE.DefaultImportRunService;
+    for (const invalid of [{ code: 'SUC_FIND_00000', failed: true, result: [] },
+        { code: 'SUC_FIND_00000', result: [{ runId: 'other', status: 'FAILED', fingerprint: prepared.fingerprint }] }]) {
+        let writes = 0;
+        SERVICE.DefaultImportRunService = { get: async () => invalid, save: async () => { writes++; } };
+        assert.equal((await historyService.recordRun(buildRequest('history-refused'))).skipped, true);
+        assert.equal(writes, 0);
+    }
+    SERVICE.DefaultImportRunService = { get: async () => ({ code: 'SUC_FIND_00000', result: [] }),
+        save: async ({ model }) => ({ code: 'SUC_SAVE_00000', result: { ...model, runId: 'different' } }) };
+    assert.equal((await historyService.recordRun(buildRequest('history-unconfirmed'))).skipped, true);
+    SERVICE.DefaultImportRunService = real;
 
     console.log('Import governance lifecycle contract validated');
 })().catch(error => {

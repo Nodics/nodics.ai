@@ -1,10 +1,39 @@
 # External customer identity
 
-Profile owns `externalIdentityLink`, signed provider proof, link/unlink and session exchange. Application configuration selects provider, permitted enterprise and logical credential reference. Runtime configuration resolves the credential value; authored source properties must not carry live provider secrets. Telegram launch validation rejects duplicate fields, invalid signatures, future/expired launches and malformed numeric subjects. Username is display information. An existing account must authenticate before linking; successful registration supplies the canonical customer for a new link. Email alone never authorizes linking.
+Profile owns application enrollment and individual customer identity links.
+Enroll an exact installed application for an Enterprise and assign a logical
+credential reference. The Enterprise record determines tenant placement. The
+installed capability descriptor supplies the provider and browser-handoff policy.
+Discovery establishes eligibility. An active owner record establishes admission.
+Profile reads enrollment on sign-in, handoff, refresh and delivery resolution.
+An inactive enrollment masks any older application setting for that scope.
+Existing project application settings still use the legacy admission path where
+no owner record exists.
+
+Profile owns the typed Telegram launch credential definition. Its verifier and
+the approved Communication delivery runtime resolve the same logical reference
+independently. Use the existing governed runtime or secure credential source in
+the canonical tenant. The optional launch environment input is read only for a
+single admitted reference in the default tenant. Communication keeps its
+independent delivery allowlist. Each receiving runtime must have access to the
+approved bot credential. Authored properties and data packs never contain live
+provider secrets.
+
+nSystem awaits the owner when selecting the logical slot for the credential
+schema. An explicit schema path or reference wins. Multiple distinct bot aliases
+require deliberate selection for a new save. Restore and reload keep an existing encrypted record in its exact tenant
+and pinned alias, including during migration before the application enrollment
+exists. Only an independently admitted application can use that alias for
+verification. The stock slot applies for new saves when no application is
+enrolled.
+
+Profile owns signed provider proof, link/unlink and session exchange. Telegram launch validation rejects duplicate fields, invalid signatures, future/expired launches and malformed numeric subjects. Username is display information. An existing account must authenticate before linking; successful registration supplies the canonical customer for a new link. Email alone never authorizes linking.
 
 Links are unique by provider/application/subject within the configured tenant. Conflicts fail closed. Exchange checks current customer activation, lock and authentication version before issuing the existing access/refresh session. Unlink revokes the binding; it does not duplicate or remove the customer. Customer browser refresh uses its own httpOnly cookie namespace; employee sessions remain separate. Full name registration accepts mononyms through Profile's name mapping.
 
 The service-auth destination resolver returns an active eligible customer's numeric external subject and an allowlisted credential reference. Only Communication service permission permits resolution; body recipients cannot bypass customer/link checks. Never expose provider credentials, raw launch proof, refresh tokens or unrestricted link listings.
+
+The eight external launch, origin, destination, session, handoff and link routes use the owner’s sensitive, uncached nRouter declaration. The controller checks the exact qualified request before reading proof, a handoff value or a recipient selector. A deployment must qualify private capture before these routes accept traffic. Existing provider proof, signed caller scope, browser origin and one-use session checks still apply.
 
 Validation: `test/profileExternalIdentity.test.js` covers proof, conflicts, disabled/locked/revoked customers, auth versions and destination isolation.
 
@@ -55,8 +84,8 @@ not provider proof or refresh tokens. Invalid/replayed grants fail closed; cache
 loss or an interrupted completion requires a new application entry.
 
 `profileExternalIdentity.browserHandoffLifetimeSeconds` defaults to 60 and accepts
-10–300 seconds. An application can set `requireBrowserHandoff: true` to prevent
-its direct browser exchange endpoint from bypassing application orchestration.
+10–300 seconds. An application's capability descriptor can require browser handoff. Profile's
+session issuer enforces that policy for direct browser exchange.
 Other applications retain the existing generic direct exchange by default.
 Controllers never accept a caller-supplied expected link binding; the handoff
 service supplies that internal constraint to the final session issuer.

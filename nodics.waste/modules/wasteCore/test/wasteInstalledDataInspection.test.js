@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteInstalledDataInspection @description Proves bounded generated reads, independent permission enforcement, tenant isolation, policy conflict and transaction redaction. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteInstalledDataInspection
+ * @description Proves bounded generated reads, independent permission enforcement, tenant isolation, policy
+ *   conflict and transaction redaction.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const inspection = require('../src/service/defaultWasteInstalledDataInspectionService');
@@ -23,13 +30,14 @@ const facade = require('../../wasteApi/src/facade/defaultWasteInternalFacade');
 const route = require('../../wasteApi/src/router/routers').wasteApi.internal.inspectInstalledData;
 
 test('installed inspection remains read-only and fails closed', async (t) => {
-    const saved = { SERVICE: global.SERVICE, CONFIG: global.CONFIG, FACADE: global.FACADE };
+    const saved = { UTILS: global.UTILS, SERVICE: global.SERVICE, CONFIG: global.CONFIG, FACADE: global.FACADE };
     t.after(() => { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete global[key]; else global[key] = value; } });
+    global.UTILS = require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
     let settings = structuredClone(defaults);
     let records = [{ code: 'CUSTOM_POLICY', active: true, manualApprovalRequired: true }];
     let total = 1;
     const reads = [];
-    const repository = { get: async (request) => { reads.push(request); return { result: records, count: total }; } };
+    const repository = { get: async (request) => { reads.push(request); return { code: 'SUC_FIND_00000', result: records, count: total }; } };
     global.CONFIG = { get: (key) => key === 'waste' ? settings : {} };
     global.SERVICE = {
         DefaultWasteInstalledDataInspectionService: inspection,
@@ -114,6 +122,27 @@ test('installed inspection remains read-only and fails closed', async (t) => {
         const originalTenant = await inspection.inspect(request({ resource: 'wasteSubmission' }));
         assert.notEqual(otherTenant.pageChecksum, originalTenant.pageChecksum);
     });
+    await t.test('inspection uses the signed tenant for resource and page policy', async () => {
+        const config = global.CONFIG;
+        const restricted = structuredClone(settings);
+        restricted.installedDataInspection.resources.wasteAssetCreationPolicy = false;
+        const tenantLookups = [];
+        global.CONFIG = { get: (key, tenant) => {
+            if (key !== 'waste') return config.get(key, tenant);
+            tenantLookups.push(tenant);
+            return tenant === 'tenant-b' ? restricted : settings;
+        } };
+        try {
+            const before = reads.length;
+            await assert.rejects(inspection.inspect(request({ resource: 'wasteAssetCreationPolicy' },
+                { ...authData, tenant: 'tenant-b' })), { code: 'ERR_WASTE_INSPECTION_INVALID' });
+            assert.equal(reads.length, before);
+            await inspection.inspect(request({ resource: 'wasteAssetCreationPolicy' }));
+            assert.deepEqual(tenantLookups, ['tenant-b', 'tenant-a']);
+        } finally {
+            global.CONFIG = config;
+        }
+    });
     await t.test('later layer can narrow resources and pagination, but incomplete evidence fails', async () => {
         settings.installedDataInspection.resources.wasteAssetCreationPolicy = false;
         await assert.rejects(inspection.inspect(request()), { code: 'ERR_WASTE_INSPECTION_INVALID' });
@@ -131,6 +160,23 @@ test('installed inspection remains read-only and fails closed', async (t) => {
         assert.equal(inspection.checksum({ a: 1, b: [2, 3] }), inspection.checksum({ b: [2, 3], a: 1 }));
         assert.notEqual(inspection.checksum([2, 3]), inspection.checksum([3, 2]));
     });
+    await t.test('paged Waste reads refuse changed tenant, query or contradictory generated totals', async () => {
+        const get = repository.get;
+        try {
+            for (const change of [(command) => { command.tenant = 'other'; },
+                (command) => { command.query.code = 'other'; },
+                (_, response) => { response.total = 1; },
+                (_, response) => { response.data = []; }]) {
+                repository.get = async command => {
+                    const response = { code: 'SUC_FIND_00000', result: [], count: 0 };
+                    change(command, response);
+                    return response;
+                };
+                await assert.rejects(persistence.page('wasteSubmission', request(), { code: 'original' }, 1, 2),
+                    { code: 'ERR_WASTE_RUNTIME_UNAVAILABLE' });
+            }
+        } finally { repository.get = get; }
+    });
     await t.test('all transaction pages include inactive records and detect later-page or count drift', async () => {
         settings = structuredClone(defaults);
         const originalGet = repository.get;
@@ -145,7 +191,7 @@ test('installed inspection remains read-only and fails closed', async (t) => {
             assert.equal(input.options.skipItemCache, true);
             const { pageSize, pageNumber, sort } = input.searchOptions;
             assert.deepEqual(sort, { code: 1 });
-            return { count: rows.length, result: rows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize) };
+            return { code: 'SUC_FIND_00000', count: rows.length, result: rows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize) };
         };
         try {
             const pages = [];

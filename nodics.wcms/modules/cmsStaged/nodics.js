@@ -11,5 +11,11 @@
 
 'use strict';
 
-/** @module cmsStaged @description Opt-in CMS Staged schema-versioning deployment layer. */
+/**
+ * @module cmsStaged
+ * @description Opt-in CMS Staged schema-versioning deployment layer.
+ * @layer module
+ * @owner cmsStaged
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
 module.exports = {};

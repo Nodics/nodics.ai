@@ -14,6 +14,7 @@
  * @description Installs canonical owner enum definitions for isolated tests without runtime bootstrap.
  * @layer test
  * @owner loyaltyWallet
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 /**
  * Installs actual owner enum definitions in an isolated Node test process.

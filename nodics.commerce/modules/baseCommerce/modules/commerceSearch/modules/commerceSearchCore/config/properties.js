@@ -9,7 +9,13 @@
 
  */
 
-/** @module commerceSearchCore/config/properties @description Defines Commerce Search runtime policy and schema access. @layer config @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/config/properties
+ * @description Defines Commerce Search runtime policy and schema access.
+ * @layer config
+ * @owner commerceSearchCore
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The commerceSearchCore defaults remain the base.
+ */
 module.exports = {
   // Search participation follows this capability, independently of runtime role labels.
   search: { commerceSearchCore: { options: { enabled: true } } },
@@ -24,7 +30,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       commerceSearchCore: {
         serviceNames: {
@@ -37,7 +43,6 @@ module.exports = {
   },
 
   commerceSearch: {
-    enabled: true,
     ranking: {
       // Completeness bounds are positive safe integers; page/rule limits cannot
       // exceed maximumRuleScan. Missing values fail owner validation.
@@ -53,7 +58,6 @@ module.exports = {
       actionWeights: { BOOST: 1000, BURY: -1000 },
       supportedActionTypes: ["PIN", "BOOST", "BURY"],
       supportedScopeTypes: ["GLOBAL", "CATEGORY", "SEARCH_TERM"],
-      acceptance: { requestTimeoutMs: 30000, maximumExpectedProducts: 1000 },
     },
   },
   schemaPolicies: {
@@ -74,10 +78,17 @@ module.exports = {
       },
     },
   },
-  apiExposure: {
-    categories: {
-      commerceManagement: {
-        enabled: true,
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        commerceSearchCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
       },
     },
   },

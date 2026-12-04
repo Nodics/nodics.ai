@@ -22,13 +22,13 @@ Use the contract-driven structure generator instead of retired template-copy
 generation:
 
 ```text
-npm run generate:app -- --name=<projectName> --path=<projectPath> --groupName=<companyGroup>
+npm run generate:app -- --name=<projectName> --path=<projectPath> --groupName=<companyGroup> --index=<uniqueProjectIndex>
 npm run generate:group -- --name=<groupName> --path=<groupPath> --index=<uniqueGroupIndex>
 npm run generate:module -- --name=<moduleName> --path=<modulePath> --index=<uniqueModuleIndex>
-npm run generate:env -- --name=<environmentName> --path=<environmentPath>
-npm run generate:server -- --name=<serverName> --path=<serverPath>
-npm run generate:node -- --name=<nodeName> --path=<nodePath>
-npm run generate:provider -- --name=<providerName> --path=<providerPath>
+npm run generate:env -- --name=<environmentName> --path=<environmentPath> --index=<uniqueEnvironmentIndex>
+npm run generate:server -- --name=<serverName> --path=<serverPath> --index=<uniqueServerIndex>
+npm run generate:node -- --name=<nodeName> --path=<nodePath> --index=<uniqueNodeIndex>
+npm run generate:provider -- --name=<providerName> --path=<providerPath> --index=<uniqueProviderIndex>
 ```
 
 These commands delegate to `structure:generate`, which creates metadata,
@@ -153,11 +153,12 @@ the module owns import/export or initializer data. Empty extension files are
 allowed only when they are intentional layered extension points and document why
 they are empty.
 
-Concrete modules may own importable data using `data/init`, `data/core`, and
-`data/sample`. `data/init` is startup/bootstrap data loaded only when
-initialization is required, while `data/core` and `data/sample` are imported
-intentionally through nData import APIs. Do not generate empty `data/`
-directories for project roots or pure group modules.
+Concrete modules declare existing Init, Core and Sample releases in their
+`data/manifest.json`, using `data/init-v001`, `data/core-v001` and
+`data/sample-v001` for current source. Init supplies startup data when
+initialization is required. Core and Sample use the intentional nImport path.
+Select `--with-data` only for a module or concrete environment that owns records.
+The project root and its structural `modules/` and `envs/` containers own composition.
 
 ## Custom Project Structure
 
@@ -229,11 +230,14 @@ compatibility convention requires otherwise.
 - `kind`: the module role such as `group`, `capability`, `project`, `server`,
   or `node`. Concrete environment modules use `group` because they contain
   server modules.
-- `runtime`: whether this package participates in runtime startup.
+- `runtimeModule` and `loadableByNodicsModuleLoader`: runtime participation.
+- `runtime`: the package’s router, publish and web capability flags.
 - `owns`: the schemas, routers, services, configuration, data, tests, topology,
   or generated artifacts owned by the module.
-- parent or containment relationships required by the active module hierarchy.
-- index/order values used by deterministic loading.
+
+Keep the numeric `index` at the top level of `package.json`. The loader derives
+physical parentage from the package hierarchy. Declare functional dependencies
+through the existing `nodics.extends` and `requiredModules` mechanisms.
 
 Metadata owns classification. Configuration owns activation and runtime values.
 Source files own behavior. Documentation explains how to use and override the
@@ -247,12 +251,12 @@ Project modules become effective only through the active module hierarchy:
   module discovery.
 - environment modules are `group` modules that define deployment-wide defaults
   and contain server modules.
-- server modules define the current process composition with
-  `activeModules.groups` and `activeModules.modules`.
+- server manifests select process composition. Existing `activeModules.groups`
+  and `activeModules.modules` can supply intentional layered selections.
 - node modules override only instance-specific behavior below a selected server.
 
 Keep local activation separate from remote endpoint coordinates.
-`activeModules` decides what runs in the current process. `server.<module>`
+Effective activation decides what runs in the current process. `servers.<module>`
 coordinates describe how to call local or remote module endpoints and must not
 be treated as activation.
 

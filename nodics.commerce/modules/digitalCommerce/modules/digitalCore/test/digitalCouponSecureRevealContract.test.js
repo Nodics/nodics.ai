@@ -62,10 +62,22 @@ test('Enterprise coupon read/reveal rejects wildcard denials before entitlement 
     await assert.rejects(({ ...digital, matchesCouponScope: () => false }).freshCouponOwner(request), { code: 'ERR_DIGITAL_REVEAL_FORBIDDEN' });
 });
 
-/** @module digitalCore/test/digitalCouponSecureRevealContract @description Exercises actual encrypted issuance and Promotion/Digital committed reveal owners using real key and privacy owners plus isolated persistence doubles. No native transaction/payment/provider qualification is claimed. @layer test @owner digitalCore */
-async function purchased(t) {
+/**
+ * @module digitalCore/test/digitalCouponSecureRevealContract
+ * @description Exercises actual encrypted issuance and Promotion/Digital committed reveal owners using real
+ *   key and privacy owners plus isolated persistence doubles. No native transaction/payment/provider
+ *   qualification is claimed.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
+async function purchased(t, legacyPolicy) {
     const f = fixture.create(t);
     f.policy.validTo = new Date(Date.now() + 86400000).toISOString();
+    if (legacyPolicy) {
+        f.settings.promotion.purchasedRights = promotion('config/properties').promotion.purchasedRights;
+        f.policy.purchasedCouponPolicy = legacyPolicy;
+    }
     f.campaign.policyFingerprint = SERVICE.DefaultPromotionPublicationService.fingerprint(f.policy);
     await setup.installContribution(f.request);
     const coupon = f.rows.coupon[0];
@@ -74,7 +86,8 @@ async function purchased(t) {
     f.settings.digitalCore = { maximumCouponUnitsPerCheckout: 100,
         couponAccess: { maximumOwnEntitlements: 100,
             profile: { connectionName: 'profile', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMilliseconds: 1000 } } };
-    SERVICE.DefaultModuleService = { isLocalModuleActive: name => ['promotion', 'digitalCore'].includes(name), invokeModule: async input => {
+    SERVICE.DefaultModuleService = { ...SERVICE.DefaultModuleService,
+        isLocalModuleActive: name => ['promotion', 'digitalCore', 'publish'].includes(name), invokeModule: async input => {
         assert.equal(input.apiName, '/customer/identity');
         return { contractVersion: 1, tenant: scope.tenant, enterpriseCode: scope.enterpriseCode,
             customer: { code: scope.ownerId, loginId: scope.ownerId } };
@@ -108,12 +121,14 @@ async function purchased(t) {
     SERVICE.DefaultCouponSecureRevealService = reveal;
     for (const name of Object.keys(records)) SERVICE[name] = { get: async request => {
         if (f.state.failedRead === name) return { code: 'ERR_READ', result: records[name] };
-        return { code: 'SUC_TEST', result: structuredClone(f.state.foreignRead === name ? records[name] :
-            records[name].filter(row => f.matches(row, request.query || {}))) };
+        const selectedRows = structuredClone(f.state.foreignRead === name ? records[name] :
+            records[name].filter(row => f.matches(row, request.query || {})));
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
     } };
     SERVICE.DefaultDigitalEntitlementService.save = async request => {
         records.DefaultDigitalEntitlementService.push(structuredClone(request.model));
-        return { code: 'SUC_TEST', result: request.model };
+        assert.equal(request.options.insertOnly, true);
+        return { code: 'SUC_SAVE_00000', result: request.model };
     };
     await digital.createFromCouponSales(purchase, { code: coupon.orderCode }, [coupon]);
     const entitlement = records.DefaultDigitalEntitlementService[0];
@@ -133,6 +148,24 @@ test('only the signed delivered purchaser receives the same retained token on re
     assert.equal(first.token, second.token);
     assert.equal(SERVICE.DefaultPromotionOperationService.hashToken('tenantA', first.token), f.coupon.tokenHash);
     assert.ok(!JSON.stringify([f.rows, f.records]).includes(first.token)); assert.equal(f.state.writes, writes);
+});
+
+test('signed original buyer can reveal exact retained V1 rights without a current campaign', async t => {
+    const f = await purchased(t, { validityDays: 30, terms: ['Original disclosed terms'] });
+    assert.equal(f.coupon.purchasePolicy.version, 1);
+    assert.deepEqual(f.entitlement.purchasePolicy, f.coupon.purchasePolicy);
+    assert.deepEqual(f.entitlement.purchasePolicy.terms, ['Original disclosed terms']);
+    const claims = structuredClone(f.customer.authData), writes = f.state.writes;
+    SERVICE.DefaultPromotionPublicationService = { ...SERVICE.DefaultPromotionPublicationService,
+        readActivated: () => assert.fail('Retained reveal cannot use current policy') };
+    const original = await f.reveal();
+    assert.equal((await f.reveal()).token, original.token);
+    assert.deepEqual(f.customer.authData, claims);
+    const foreign = { ...f.customer, authData: { ...claims, entCode: 'foreign' } };
+    await assert.rejects(f.reveal(foreign), { code: 'ERR_DIGITAL_REVEAL_FORBIDDEN' });
+    f.coupon.purchasePolicy.terms = ['Changed terms'];
+    await assert.rejects(f.reveal(), { code: 'ERR_DIGITAL_REVEAL_FORBIDDEN' });
+    assert.equal(f.state.writes, writes);
 });
 
 test('fresh Profile canonical customer owns reveal when signed actor identity differs', async t => {

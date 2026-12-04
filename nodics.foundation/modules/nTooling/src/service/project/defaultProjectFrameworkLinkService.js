@@ -14,33 +14,16 @@
 /**
  * @module nTooling/service/project/defaultProjectFrameworkLinkService
  * @description Validates project framework-root configuration without creating project-local framework links.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects own framework-root configuration; framework tooling owns validation and migration guidance.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
+const runtime = require('./defaultProjectRuntimeStartService');
 
 module.exports = {
-    /**
-     * Resolves and validates one framework package root.
-     * @param {string} frameworkRoot Framework root.
-     * @param {string} moduleName Framework package name.
-     * @returns {string} Module root.
-     */
-    assertFrameworkModule: function (frameworkRoot, moduleName) {
-        const moduleRoot = path.join(frameworkRoot, moduleName);
-        const modulePackage = path.join(moduleRoot, 'package.json');
-        if (!fs.existsSync(modulePackage)) {
-            throw new Error(
-                `Cannot resolve ${moduleName}. Expected package at ${modulePackage}. ` +
-                'Update the project framework-root configuration or the NODICS_FRAMEWORK_ROOT process value.'
-            );
-        }
-        return moduleRoot;
-    },
-
     /**
      * Validates direct framework-root wiring for one project.
      * @param {Object} options Link options.
@@ -51,29 +34,17 @@ module.exports = {
     validate: function (options = {}) {
         const projectRoot = path.resolve(options.projectRoot || process.cwd());
         const packageJsonPath = path.join(projectRoot, 'package.json');
-        const environment = Object.assign(
-            {},
-            options.environment || process.env
-        );
-        const frameworkRootValue = environment.NODICS_FRAMEWORK_ROOT;
-        if (!frameworkRootValue) {
-            throw new Error(
-                'NODICS_FRAMEWORK_ROOT is not configured. Provide it through the project runtime configuration or this process invocation.'
-            );
-        }
-
-        const frameworkRoot = path.resolve(projectRoot, frameworkRootValue);
-        this.assertFrameworkModule(frameworkRoot, 'nodics.foundation');
+        const frameworkRoot = runtime.resolveFrameworkRoot(projectRoot, options.environment || process.env);
         const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
         const dependencies = packageJson.dependencies || {};
         const legacyDependencies = Object.entries(dependencies)
-            .filter(([name, value]) => name.startsWith('nodics.') && String(value).startsWith('file:.nodics/framework/'));
+            .filter(([, value]) => String(value).startsWith('file:.nodics/framework/'));
 
         if (legacyDependencies.length > 0) {
             const dependencyNames = legacyDependencies.map(([name]) => name).join(', ');
             throw new Error(
                 'Project package.json still declares legacy .nodics/framework dependencies: ' + dependencyNames + '. ' +
-                'Remove those nodics.* file dependencies and delegate tooling/runtime through NODICS_FRAMEWORK_ROOT.'
+                'Remove those file dependencies and delegate tooling/runtime through NODICS_FRAMEWORK_ROOT.'
             );
         }
 

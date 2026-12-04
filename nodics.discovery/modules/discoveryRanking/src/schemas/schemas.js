@@ -9,7 +9,13 @@
 
  */
 
-/** @module discoveryRanking/src/schemas/schemas @description Defines generic Discovery ranking action schema. @layer schema @owner discoveryRanking */
+/**
+ * @module discoveryRanking/src/schemas/schemas
+ * @description Defines generic Discovery ranking action schema.
+ * @layer schema
+ * @owner discoveryRanking
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = { discoveryRanking: {
     discoveryRankingAction: Object.assign({ super: 'base', model: true, schemaPolicies: ['tenantOwned'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: {
         code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'},

@@ -12,9 +12,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseBusinessAccessMembership
- * @description Exercises edited membership authority through real authentication, session, invalidation and assignment guards with isolated storage/token owners.
+ * @description Exercises edited membership authority through real authentication, session, invalidation and
+ *   assignment guards with isolated storage/token owners.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -33,7 +35,7 @@ const utilsSource = require("../../../../nodics.foundation/modules/nCommon/src/u
 const catalogueFixture = require("./helpers/identityCatalogueFixture");
 const interceptors = require("../src/interceptors/interceptors");
 const clone = value => structuredClone(value);
-const envelope = rows => ({ code: "SUC_DBS_00000", result: clone(rows), count: rows.length });
+const envelope = rows => ({ code: "SUC_FIND_00000", result: clone(rows), count: rows.length });
 
 // The storage double evaluates the selectors emitted by real owners, including
 // the current-group branch; ignoring these predicates would hide missed invalidation.
@@ -167,7 +169,7 @@ function fixture() {
         assert.ok(matches(item, request.query));
         calls.writes.push(clone(request));
         Object.assign(item, clone(request.model), { revision: item.revision + 1 });
-        return { code: "SUC_DBS_00000", result: { acknowledged: true, matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1 } };
       },
     },
     DefaultPrincipalSecurityStampService: { ...stampSource },

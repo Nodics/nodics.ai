@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/qualificationEvidenceScope @description Ensures isolated qualification contracts do not claim deployment evidence and preserve failures. @layer test @owner nTooling */
+/** @module nTooling/test/qualificationEvidenceScope @description Ensures isolated qualification contracts do not claim deployment evidence and preserve failures. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const service = require('../src/service/quality/defaultFrameworkQualificationEvidenceService');
 let output,

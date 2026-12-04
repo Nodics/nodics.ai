@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesEvaluation/src/utils/statusDefinitions @description Status and error definitions owned by rulesEvaluation. @layer utility @owner rulesEvaluation */
+/**
+ * @module rulesEvaluation/src/utils/statusDefinitions
+ * @description Status and error definitions owned by rulesEvaluation.
+ * @layer config
+ * @owner rulesEvaluation
+ * @override A later active module can contribute status definitions at the same registry path.
+ */
 module.exports = {};

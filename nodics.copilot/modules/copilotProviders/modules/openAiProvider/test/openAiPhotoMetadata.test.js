@@ -8,12 +8,32 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module openAiProvider/test/openAiPhotoMetadata.test
+ * @description Checks adaptor and profile selection for OpenAI photo metadata.
+ * @layer test
+ * @owner openAiProvider
+ * @override Extend the openAiProvider test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const adapter = require('../src/service/defaultOpenAiCopilotProviderAdapterService');
 const defaults = require('../config/properties').copilot.providers.adapters.openai;
 const jpeg = Buffer.from([255,216,255,224,0,0]).toString('base64');
+test("profile model defaults preserve adapter and explicit profile choices", () => {
+    const selected = request();
+    selected.adapter = { ...selected.adapter, model: { name: 'qualified-photo' }, generation: {} };
+    selected.profile.defaultReasoningEffortByModel = { 'qualified-photo': 'none' };
+    assert.deepEqual(adapter.body(selected).reasoning, { effort: 'none' });
+    assert.equal(adapter.body({ ...selected, adapter: { ...selected.adapter, model: { name: 'another-model' } } }).reasoning, undefined);
+    selected.adapter.generation.reasoningEffort = 'low';
+    assert.deepEqual(adapter.body(selected).reasoning, { effort: 'low' });
+    selected.profile.reasoningEffort = 'medium';
+    assert.deepEqual(adapter.body(selected).reasoning, { effort: 'medium' });
+});
+
 const request = () => ({ adapter: {...defaults, generation:{reasoningEffort:'none'}}, profile:{structuredOutput:true,maximumOutputTokens:1200,imageDetail:'high'}, limits:{maximumRequestBytes:8000000}, messages:[{role:'user',content:'Return JSON metadata.',images:[jpeg]}] });
 
 test('only trusted profiles enable search and preserve actual returned references', () => {
@@ -48,7 +68,14 @@ test('invalid images and incompatible image messages fail closed', () => {
     source.messages[0].role='user';source.profile.imageDetail='invalid';assert.throws(()=>adapter.body(source),/IMAGE_DETAIL_INVALID/);
 });
 test('partial and refused output never becomes usable metadata', () => {
-    assert.throws(()=>adapter.normalize({status:'incomplete',output:[]}),/RESPONSE_INCOMPLETE/);
+    const output = [{ content: [{ type: 'output_text', text: 'sample response' }] }];
+    for (const packet of [{ output }, { status: 'incomplete', output }, { status: 'completed' },
+        { status: 'completed', error: { code: 'failed' }, output },
+        { status: 'completed', incomplete_details: { reason: 'interrupted' }, output },
+        { status: 'completed', output: [{ ...output[0], status: 'in_progress' }] }]) {
+        assert.throws(() => adapter.normalize(packet), /RESPONSE_INCOMPLETE/);
+    }
+    assert.equal(adapter.normalize({ status: 'completed', output }).content, 'sample response');
     assert.throws(()=>adapter.normalize({status:'completed',output:[{content:[{type:'refusal',refusal:'no'}]}]}),/RESPONSE_REFUSED/);
 });
 test('size rejection happens before credentials and fetch; cancellation reaches transport', async () => {

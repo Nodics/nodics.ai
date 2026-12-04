@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nAuth/config/postscripts
- * @description Defines default nAuth configuration used during module startup and layering.
+ * @description Reserves the extension point for auth post-start scripts. This file contributes no entries.
  * @layer config
- * @owner nAuth
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner auth
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

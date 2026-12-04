@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nTooling/test/deploymentQualificationContract.test
+ * @description Verifies how the tooling classifies local, external and production deployment qualification evidence.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +29,19 @@ const {
   resolveSourceCommits,
   sanitizeStep,
 } = qualificationService;
+
+const localRoot = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'nodics-project-qualification-'));
+try {
+  fs.writeFileSync(path.join(localRoot,'package.json'), JSON.stringify({name:'qualificationProject',nodics:{kind:'application'}}));
+  for (const [name, deploymentClass] of [['developerDesk','LOCAL'],['dangerouslyNamedLocal','PRODUCTION']]) {
+    const folder = path.join(localRoot,'envs',name);
+    fs.mkdirSync(path.join(folder,'config'),{recursive:true});
+    fs.writeFileSync(path.join(folder,'package.json'),JSON.stringify({name,nodics:{kind:'group',runtimeModule:true,deploymentClass}}));
+    fs.writeFileSync(path.join(folder,'config','properties.js'),'module.exports = {};');
+  }
+  assert.equal(qualificationService.resolveLocalEnvironment(localRoot,'developerDesk'),'developerDesk');
+  assert.throws(()=>qualificationService.resolveLocalEnvironment(localRoot,'dangerouslyNamedLocal'),/requires a Local deployment/);
+} finally { fs.rmSync(localRoot,{recursive:true,force:true}); }
 
 const workspace = { framework: '/framework', project: '/project', axis: '/axis', nexus: '/nexus', agora: '/agora' };
 const plan = createQualificationPlan({ workspace });

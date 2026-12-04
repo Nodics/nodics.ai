@@ -1,0 +1,20 @@
+{
+  "compatibility/eWasteCategoryData.js": {
+    "originalSha256": "241cbb3a62142290b8bff94ced13e029250b028847944a401da5ac44b93e85ee",
+    "documentedSha256": "79e7b958e2eef16d1835ce20d31e351017073782b76f683a4ce5a87f70368cf6",
+    "offset": 366,
+    "length": 327
+  },
+  "compatibility/eWasteImpactProfileData.js": {
+    "originalSha256": "3c1cf078592b3f4e9425631dd86c977e43c3549c055a59891497d3469b22a3b3",
+    "documentedSha256": "1e38e9306d45cede9eb26458875b4c853d853a9572b69658c0db9572c88fcfb3",
+    "offset": 366,
+    "length": 335
+  },
+  "compatibility/eWasteItemTypeData.js": {
+    "originalSha256": "4ee9893a365fd0db0aba8c73ebe69c05511eb3dc6395058e0f720b312d5be167",
+    "documentedSha256": "b1d41ea234a73f7bba0367a290cfc46d2621698d6e5b30d02d514b87e39819da",
+    "offset": 366,
+    "length": 323
+  }
+}

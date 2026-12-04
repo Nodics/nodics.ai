@@ -11,7 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 
-/** @module installer/test/installerLocalBuildContract @description Verifies confirmed generation, scope, receipts and exact reversal. @layer test @owner installer */
+/**
+ * @module installer/test/installerLocalBuildContract
+ * @description Verifies confirmed generation, scope, receipts and exact reversal.
+ * @layer test
+ * @owner installer
+ * @override Extend the installer test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,9 +31,13 @@ test('a confirmed canonical Local plan generates once and reverses only its unch
     const framework = path.resolve(__dirname, '../../../..');
     const original = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE };
     let enabled = false;
-    global.CONFIG = { get: key => key === 'installer' ? { applicationBuilder: {
-        workspace: { allowedRoots: [source.customer] },
-        buildExecution: { enabled, experienceRoot: source.experience, frontendCode: 'storefront', allowedPresets: ['apparel'] },
+    let frontendCode;
+    let allowedRoots;
+    let allowedPresets = 'apparel, commerce';
+    const environment = { code: 'teamWorkbench', class: 'LOCAL' };
+    global.CONFIG = { get: key => key === 'environment' ? environment : key === 'installer' ? { applicationBuilder: {
+        workspace: { allowedRoots },
+        buildExecution: { enabled, experienceRoot: source.experience, frontendCode, allowedPresets },
     } } : undefined };
     global.NODICS = { getCustomHome: () => source.customer, getNodicsHome: () => path.join(framework, 'nodics.foundation'),
         getServerPath: () => source.root };
@@ -42,14 +52,65 @@ test('a confirmed canonical Local plan generates once and reverses only its unch
     const authority = { tenant: 'default', entCode: 'default', loginId: 'operator', principalType: 'human',
         tokenType: 'access', permissions: ['installer.workspace.build'] };
     const prepare = { runId, workspaceRoot: source.customer, applicationName: 'axis-k04-verified',
-        accelerator: 'apparel', environment: 'local' };
+        accelerator: 'apparel', environment: environment.code };
     const call = async (command, payload, authData = authority) => (await owner.execute({ authData, payload }, command)).data;
     await assert.rejects(call('prepare', prepare), { code: 'INSTALLER_API_DISABLED' });
     enabled = true;
+    environment.class = 'QA';
+    await assert.rejects(call('prepare', { ...prepare, environment: 'local' }), { code: 'INSTALLER_API_DISABLED' });
+    environment.class = 'LOCAL';
+    await assert.rejects(call('prepare', { ...prepare, environment: 'local' }), { code: 'INSTALLER_BUILD_INVALID' });
     await assert.rejects(call('prepare', prepare, { ...authority, permissions: ['installer.workspace.plan'] }),
         { code: 'INSTALLER_PERMISSION_DENIED' });
+    assert.equal(owner.available({ authData: authority }), true);
+    const controller = require('../src/controller/defaultInstallerApplicationBuilderController');
+    const request = { tenant: 'default', authData: { ...authority, permissions: [...authority.permissions, 'installer.workspace.view'] },
+        httpRequest: { params: { command: 'inspect' }, body: { runId } } };
+    let visible = false;
+    const received = [];
+    global.SERVICE.DefaultInstallerLocalBuildService = {
+        available: input => { assert.equal(input.authData, request.authData); return visible; },
+        execute: async (input, command) => {
+            received.push([input.authData, input.payload.runId, command]);
+            return { code: 'SUC_SYS_00000', data: { state: 'REVIEWED' } };
+        },
+    };
+    assert.deepEqual((await controller.info(request)).data.localBuildPresets, []);
+    visible = true;
+    assert.deepEqual((await controller.info(request)).data.localBuildPresets, ['apparel', 'commerce']);
+    assert.equal((await controller.buildCommand(request)).data.state, 'REVIEWED');
+    assert.deepEqual(received, [[request.authData, runId, 'inspect']]);
+    delete global.SERVICE.DefaultInstallerLocalBuildService;
+    allowedPresets = [];
+    assert.equal(owner.available({ authData: authority }), false);
+    await assert.rejects(call('prepare', prepare), { code: 'INSTALLER_API_DISABLED' });
+    allowedPresets = ['unqualified'];
+    assert.equal(owner.available({ authData: authority }), false);
+    await assert.rejects(call('prepare', { ...prepare, accelerator: 'unqualified' }), { code: 'INSTALLER_BUILD_INVALID' });
+    allowedPresets = 'apparel,commerce';
+
+    const appsFile = path.join(source.experience, 'apps.json');
+    const catalogue = JSON.parse(fs.readFileSync(appsFile, 'utf8'));
+    const alternative = path.join(source.experience, 'another-storefront');
+    fs.mkdirSync(alternative);
+    fs.writeFileSync(path.join(alternative, 'package.json'), JSON.stringify({ name: 'fixture.alternative' }));
+    fs.writeFileSync(appsFile, JSON.stringify({ ...catalogue, apps: { ...catalogue.apps,
+        alternative: { name: 'fixture.alternative', type: 'storefront', folder: 'another-storefront', packageName: 'fixture.alternative' } } }));
+    assert.equal(owner.available({ authData: authority }), false);
+    frontendCode = 'storefront';
+    assert.equal(owner.available({ authData: authority }), true);
+    fs.writeFileSync(appsFile, JSON.stringify(catalogue));
+    frontendCode = undefined;
+
+    const commerce = await call('prepare', {
+        ...prepare, runId: randomUUID(), applicationName: 'commerce-reference', accelerator: 'commerce',
+    });
+    assert.equal(commerce.state, 'REVIEWED');
+    assert.equal(commerce.accelerator, 'commerce');
+    await assert.rejects(call('prepare', { ...prepare, accelerator: 'unavailable' }), { code: 'INSTALLER_BUILD_INVALID' });
     const reviewed = await call('prepare', prepare);
     assert.equal(reviewed.state, 'REVIEWED');
+    assert.equal(reviewed.environment, environment.code);
     assert.deepEqual(await call('prepare', prepare), reviewed);
     await assert.rejects(call('prepare', { ...prepare, applicationName: 'different-app' }), { code: 'INSTALLER_BUILD_CONFLICT' });
     await assert.rejects(call('read', { runId }, { ...authority, loginId: 'another' }), { code: 'INSTALLER_BUILD_NOT_FOUND' });
@@ -58,6 +119,14 @@ test('a confirmed canonical Local plan generates once and reverses only its unch
     await assert.rejects(call('generate', { ...action, confirmed: false }), { code: 'INSTALLER_BUILD_INVALID' });
     const project = path.join(root, runId, 'project');
     assert.equal(fs.existsSync(project), false);
+    allowedRoots = [];
+    assert.equal(owner.available({ authData: authority }), false);
+    await assert.rejects(call('generate', action), { code: 'INSTALLER_WORKSPACE_ALLOWLIST_REQUIRED' });
+    assert.equal(fs.existsSync(project), false);
+    allowedRoots = undefined;
+    allowedPresets = ['commerce'];
+    await assert.rejects(call('generate', action), { code: 'INSTALLER_BUILD_CONFLICT' });
+    allowedPresets = ['apparel', 'commerce'];
     const generated = await call('generate', action);
     assert.equal(generated.state, 'GENERATED');
     assert.ok(generated.artifactCount > 20);

@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module backoffice/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/backofficeDocumentationRelease004PublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner backoffice
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Stages the corrected BackOffice registry page metadata for normal review; no approval or publication grant. */
 module.exports = {
   "record0": {

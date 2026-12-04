@@ -10,11 +10,11 @@
  */
 
 /**
- * @module nodics.foundation/modules/config/properties
- * @description Defines default nodics.foundation configuration used during module startup and layering.
+ * @module nodics.foundation/config/properties
+ * @description Reserves the extension point for nodics.foundation property defaults. This file contributes no entries.
  * @layer config
  * @owner nodics.foundation
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 module.exports = {
 

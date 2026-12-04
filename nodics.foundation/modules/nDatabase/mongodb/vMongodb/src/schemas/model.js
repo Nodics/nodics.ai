@@ -10,12 +10,13 @@
  */
 
 const _ = require('lodash');
+const { isAcknowledgedGeneratedFind } = require('../../../../database/src/utils/utils');
 
 /**
  * @module nodics.foundation/modules/nDatabase/mongodb/vMongodb/src/schemas/model
  * @description Defines nDatabase schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nDatabase
+ * @layer schema
+ * @owner vMongodb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -154,12 +155,9 @@ module.exports = {
          * @throws {CLASSES.NodicsError} When a failed or malformed read cannot establish history.
          */
         getMatchedItems: function (response) {
-            const items = Array.isArray(response)
-                ? response
-                : response && response.success !== false && !response.error
-                  ? response.result
-                  : undefined;
+            const items = Array.isArray(response) ? response : response?.result;
             if (
+                isAcknowledgedGeneratedFind(response) &&
                 Array.isArray(items) &&
                 items.every((item) => _.isPlainObject(item))
             ) {

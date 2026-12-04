@@ -37,7 +37,7 @@ module.exports = {
         const promise = Promise.resolve().then(() => SERVICE.DefaultWcmsExperienceAuthoringService[operation](request))
             .catch(error => { if (error instanceof CLASSES.NodicsError) throw error; return SERVICE.DefaultWcmsExperienceAuthoringService.fail(); });
         if (!callback) return promise;
-        promise.then(value => callback(null, this.success(value))).catch(callback);
+        return promise.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
     /** Reads the exact saved page and configured targeting choices. */
     inspectPlacements: function (request, callback) { return this.authoring('inspect', request, callback); },
@@ -53,7 +53,7 @@ module.exports = {
                 return SERVICE.DefaultWcmsExperiencePreviewPreparationService.fail();
             });
         if (!callback) return pending;
-        pending.then(value => callback(null, this.success(value))).catch(error => callback(error));
+        return pending.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
     /** Reads original owner evidence without replay. */
     inspectPreparation: function (request, callback) { return this.preparation('inspectPreparation', request, callback); },
@@ -70,7 +70,7 @@ module.exports = {
             if(error instanceof CLASSES.NodicsError)throw error;
             throw new CLASSES.NodicsError('ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE');
         });
-        if(!callback)return promise;promise.then(value=>callback(null,this.success(value))).catch(callback);},
+        if(!callback)return promise;return promise.then(value => this.success(value)).then(value => callback(null, value), callback);},
     /** Inspects the exact current Online generation. */
     onlineIndex:function(request,callback){return this.onlineCommand('inspect',request,callback);},
     /** Retires an explicitly inspected pending writer without deleting data. */
@@ -88,7 +88,7 @@ module.exports = {
         request.experience = Object.assign({}, this.readContext(request), { previewMode: true });
         let operation = FACADE.DefaultWcmsExperienceDeliveryFacade.resolve(request);
         if (!callback) return operation;
-        operation.then(success => callback(null, this.success(success))).catch(error => callback(error));
+        return operation.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
 
     /** Returns current index status for Axis diagnostics. @param {Object} request Nodics request. @param {Function} callback Callback. @returns {Promise|undefined} Operation when no callback is supplied. */
@@ -96,7 +96,7 @@ module.exports = {
         this.originalAuthorization(request);
         let operation = SERVICE.DefaultWcmsExperienceIndexStatusService.getStatus(request);
         if (!callback) return operation;
-        operation.then(success => callback(null, this.success(success))).catch(error => callback(error));
+        return operation.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
 
     /** Accepts inert journey fields only. HTTP callers cannot change the clock,

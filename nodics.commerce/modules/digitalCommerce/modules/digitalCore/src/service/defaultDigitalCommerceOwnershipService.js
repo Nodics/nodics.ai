@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 /**
  * @module digitalCore/service/defaultDigitalCommerceOwnershipService
@@ -24,7 +25,7 @@ const { isDeepStrictEqual } = require("node:util");
  * owners cannot be inferred from availability or caller flags.
  * Inputs and outputs are specified on each exported member below.
  * Effects and failures remain in the existing owner flow; missing evidence is never synthetic success.
- * Exported members: timestamp, isEntry, settings, remote, resolveCompensation, availability, command,
+ * Exported members: timestamp, isEntry, validCode, validAuthority, selected, receiver, settings, remote, resolveCompensation, availability, command,
  * verify, reserve, phase, verifyRecord, record, release, refund.
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
@@ -41,21 +42,71 @@ module.exports = {
     if (a.productType !== "DIGITAL" || a.inventoryStrategy !== "DIGITAL_COMMERCE") throw new Error("Contradictory digital ownership classification");
     return true;
   },
+  /** Validates a configured deployment coordinate or logical connection identifier. */
+  validCode: function (value) {
+    return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+  },
+  /** Allows only Operational publication and exact optional server/environment pins. */
+  validAuthority: function (value) {
+    return value?.publication === "OPERATIONAL" &&
+      Object.entries(value).every(([key, pin]) => ["publication", "server", "environment"].includes(key) && this.validCode(pin));
+  },
+  /** Uses a declared sender contribution for receiver-qualified selection and retains explicit overrides. */
+  selected: function (policy) {
+    if (policy.enabled === true) return true;
+    if (policy.enabled !== null || policy.qualified !== null || !this.validCode(policy.owner?.moduleName) ||
+        typeof NODICS === "undefined") return false;
+    const server = NODICS.getRawModule?.(NODICS.getServerName?.());
+    const contributions = server?.metaData?.nodics?.runtimeConfigurationContributions;
+    return Array.isArray(contributions) && contributions.some(selection =>
+      selection?.moduleName === policy.owner.moduleName && selection.namespace === "digitalCore" &&
+      (selection.path === undefined || (Array.isArray(selection.path) &&
+        selection.path.length === 1 && selection.path[0] === "digitalOwnership")));
+  },
+  /** Resolves the declared owner only where the sender actually owns Operational Digital execution. */
+  receiver: function (p) {
+    if (p.qualified !== null || !this.validCode(p.owner?.moduleName) || !p.owner.apiPrefix || !this.validAuthority(p.owner.targetAuthority) ||
+        CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true) return undefined;
+    const { moduleName, apiPrefix, targetAuthority, connectionName } = p.owner;
+    const peer = SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(moduleName, targetAuthority, {
+      connectionName,
+      ownerContribution: {
+        path: ["digitalCore", "digitalOwnership"],
+        expected: { qualified: null, owner: { moduleName, apiPrefix, targetAuthority: { publication: targetAuthority.publication } } },
+      },
+    });
+    if (!this.validCode(peer?.server) || !this.validCode(peer.environment) || !this.validCode(peer.connectionName) ||
+        ["default", "options"].includes(peer.connectionName) || peer.runtimeRole?.publication !== targetAuthority.publication ||
+        (targetAuthority.server && targetAuthority.server !== peer.server) ||
+        (targetAuthority.environment && targetAuthority.environment !== peer.environment)) return undefined;
+    return peer;
+  },
   /**
    * Resolves an explicitly selected server-owned integration, never body-selected providers or
-   * qualification inferred from availability.
+   * qualification inferred from availability. A receiver-owned contract uses the exact deployment
+   * selected by owner metadata and independently admits each signed lifecycle operation.
+   * @param {string} tenant Admitted tenant whose Digital ownership policy applies.
    * @returns {Object} Validated effective Digital ownership integration policy.
    * @remarks Effects: Reads framework configuration; registration is not qualification.
    * Failure behavior: Rejects incomplete/malformed provider or deployment policy.
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  settings: function () {
-    const p = (CONFIG.get("digitalCore") || {}).digitalOwnership || {};
-    if (p.enabled !== true || p.qualified !== true || !p.owner?.moduleName || !p.owner.connectionName ||
-        (p.owner.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.owner.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !p.owner.apiPrefix || !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0)
+  settings: function (tenant) {
+    const p = (CONFIG.get("digitalCore", tenant) || {}).digitalOwnership || {};
+    if (!this.selected(p) || (p.qualified !== true && p.qualified !== null) || !p.owner?.moduleName ||
+        !this.validAuthority(p.owner.targetAuthority) || !p.owner.apiPrefix || !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0)
       throw new Error("Digital ownership owner is not qualified");
-    return p;
+    const peer = this.receiver(p);
+    const connectionName = p.qualified === null ? peer?.connectionName : p.owner.connectionName ??
+      SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(p.owner.moduleName, p.owner.targetAuthority)?.connectionName;
+    if (!this.validCode(connectionName) || ["default", "options"].includes(connectionName))
+      throw new Error("Digital ownership owner is not qualified");
+    const targetAuthority = peer
+      ? { ...p.owner.targetAuthority, server: peer.server, environment: peer.environment }
+      : p.owner.targetAuthority;
+    return structuredClone({ ...p, enabled: true, owner: { ...p.owner, connectionName, targetAuthority } });
   },
   /**
    * Executes one secured owner invocation and rejects failed or malformed envelopes; uncertain mutations
@@ -72,27 +123,32 @@ module.exports = {
    * evidence checks described above.
    */
   remote: async function (r, phase, payload) {
-    const p = this.settings();
+    const scope = { tenant: r.tenant, enterpriseCode: r.enterpriseCode };
+    const p = this.settings(scope.tenant);
     if (typeof r.enterpriseCode !== "string" || !/^[A-Za-z0-9_.:@-]{1,128}$/.test(r.enterpriseCode) ||
         payload.enterpriseCode !== undefined && payload.enterpriseCode !== r.enterpriseCode)
       throw new Error("Digital ownership business scope changed");
-    let value = await SERVICE.DefaultModuleService.invokeModule({ local: false,
+    const response = await SERVICE.DefaultModuleService.invokeModule({ local: false,
       moduleName: p.owner.moduleName, connectionName: p.owner.connectionName, targetAuthority: p.owner.targetAuthority,
       apiName: p.owner.apiPrefix + "/" + phase, methodName: "POST", tenant: r.tenant, request: { tenant: r.tenant },
       requestBody: { ...payload, enterpriseCode: r.enterpriseCode }, header: {
         "Idempotency-Key": payload.idempotencyKey || payload.checkoutIdempotencyKey,
         "X-Correlation-Id": r.correlationId || payload.idempotencyKey || payload.checkoutIdempotencyKey },
-      timeoutMs: p.timeoutMilliseconds, maxAttempts: 1 });
-    for (let n = 0; n < 6 && value; n++) {
-      if (value.error || value.success === false || value.acknowledged === false ||
-          (value.errors && (!Array.isArray(value.errors) || value.errors.length)) || /^ERR_/.test(value.code || "") ||
-          (phase === "compensation-resolve" && (value.data !== undefined || value.result !== undefined) &&
-            value.code !== undefined && (typeof value.code !== "string" || !/^SUC_/.test(value.code)))) throw new Error("Digital ownership owner failed");
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else break;
+      timeoutMs: p.timeoutMilliseconds, maxAttempts: 1,
+      followRedirects: false, secureTransport: { required: true } });
+    if (scope.tenant !== r.tenant || scope.enterpriseCode !== r.enterpriseCode ||
+        !isDeepStrictEqual(this.settings(scope.tenant), p))
+      throw new Error("Digital ownership owner changed");
+    const value = confirmedModuleResponsePayload(response, 6);
+    if (!value) throw new Error("Digital ownership owner failed");
+    if (phase === "compensation-resolve") {
+      // Compensation requires every reported envelope code to acknowledge the original operation.
+      for (let envelope = response; envelope !== value; envelope = envelope.data ?? envelope.result) {
+        if (envelope.code !== undefined && (typeof envelope.code !== "string" || !/^SUC_/.test(envelope.code)))
+          throw new Error("Digital ownership owner failed");
+      }
     }
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Digital ownership evidence is unavailable");
+    if (Array.isArray(value)) throw new Error("Digital ownership evidence is unavailable");
     return value;
   },
   /**
@@ -142,14 +198,15 @@ module.exports = {
   availability: async function (r, projection) {
     if (projection.payload?.localizedAttributes?.bundleRef)
       return SERVICE.DefaultDigitalBundleSettlementService.availability(r, projection);
-    const p = (CONFIG.get("digitalCore") || {}).digitalOwnership || {};
-    if (p.enabled !== true || p.qualified !== true) {
+    const p = (CONFIG.get("digitalCore", r.tenant) || {}).digitalOwnership || {};
+    const selected = this.selected(p);
+    if (!selected || (p.qualified !== true && !this.receiver(p))) {
       const reasons = ENUMS.DigitalOwnershipAvailabilityReason;
       return { available: false, status: "UNAVAILABLE", guaranteed: false, reservableAt: "CHECKOUT_BEFORE_PAYMENT",
         inventoryStrategy: "DIGITAL_COMMERCE", productType: "DIGITAL", digitalDeliveryType: "DIGITAL_OWNERSHIP",
-        reasonCode: p.enabled !== true ? reasons.DIGITAL_OWNERSHIP_NOT_SELECTED.key : reasons.DIGITAL_OWNERSHIP_NOT_QUALIFIED.key };
+        reasonCode: !selected ? reasons.DIGITAL_OWNERSHIP_NOT_SELECTED.key : reasons.DIGITAL_OWNERSHIP_NOT_QUALIFIED.key };
     }
-    this.settings();
+    this.settings(r.tenant);
     const payload = projection.payload, map = payload.variantSkuMap || {}, variants = payload.variantCodes || [];
     const candidates = variants.filter(code => typeof map[code] === "string" && (!r.sku || map[code] === r.sku) && (!r.variantCode || code === r.variantCode));
     if (candidates.length !== 1 || Number(r.quantity) !== 1) throw new Error("Digital ownership requires one exact retained asset unit");

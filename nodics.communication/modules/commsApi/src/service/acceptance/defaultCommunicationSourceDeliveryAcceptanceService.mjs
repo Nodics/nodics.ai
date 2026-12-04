@@ -10,21 +10,27 @@
  */
 /**
  * @module commsApi/acceptance/defaultCommunicationSourceDeliveryAcceptanceService
- * @description Proves source-bound durable Communication delivery, retry,
- * suppression, idempotent replay and restart-safe persisted inspection.
- * @layer tooling
+ * @description Proves source-bound durable Communication delivery, retry, suppression, idempotent replay and
+ *   restart-safe persisted inspection.
+ * @layer service
  * @owner commsApi
+ * @override Extend the runner through its existing acceptance inputs and preserve the commsApi receiver
+ *   checks.
  */
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
-import properties from "../../../config/properties.js";
-import { createAcceptanceContext } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs";
+import { createAcceptanceContext, unwrapAcceptanceOwnerData } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs";
 import {
   projectEndpointUrl,
   projectRuntimeAcceptance,
 } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs";
 
 const defaultAcceptanceName = "communicationSourceDelivery";
+const defaultPolicy = Object.freeze({
+  requestTimeoutMs: 30000,
+  maximumRetryWaitMs: 120000,
+  pollIntervalMs: 500,
+});
 const object = (value) =>
   value && typeof value === "object" && !Array.isArray(value);
 const identifier = (value) =>
@@ -50,24 +56,7 @@ const statuses = new Set([
 ]);
 
 function unwrap(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    required(
-      object(value) &&
-        value.success !== false &&
-        !value.error &&
-        !(typeof value.code === "string" && value.code.startsWith("ERR_")),
-      "COMMUNICATION_OWNER_RESPONSE_REFUSED",
-    );
-    const hasData = Object.hasOwn(value, "data");
-    const hasResult = Object.hasOwn(value, "result");
-    required(
-      !(hasData && hasResult),
-      "COMMUNICATION_OWNER_RESPONSE_AMBIGUOUS",
-    );
-    if (!hasData && !hasResult) return value;
-    value = hasData ? value.data : value.result;
-  }
-  required(false, "COMMUNICATION_OWNER_RESPONSE_DEPTH");
+  return unwrapAcceptanceOwnerData(value, { prefix: 'COMMUNICATION_OWNER_RESPONSE' });
 }
 
 export function selectCommunicationSourceDeliveryAcceptance(
@@ -234,7 +223,7 @@ function input(options) {
     "DISTINCT_COMMUNICATION_IDENTITIES_REQUIRED",
   );
   const policy = {
-    ...properties.communicationApi.acceptance,
+    ...defaultPolicy,
     ...(options.policy || {}),
   };
   required(
@@ -486,12 +475,14 @@ export async function runConfiguredCommunicationSourceDeliveryAcceptance(
   options = {},
 ) {
   const context = await createAcceptanceContext(options);
+  // Older externally supplied topology descriptors may only carry a semantic role.
+  const hasOwners = context.configuration.topology?.groups?.backends?.some(runtime =>
+    runtime.enabled !== false && Array.isArray(runtime.functionalModules));
+  const receiver = hasOwners ? { module: "commsApi" } : { role: "ENGAGEMENT" };
   const selection =
     options.selection ||
     selectCommunicationSourceDeliveryAcceptance(
-      projectRuntimeAcceptance(context.projectRoot, context.configuration, {
-        role: "ENGAGEMENT",
-      }),
+      projectRuntimeAcceptance(context.projectRoot, context.configuration, receiver, context.environment),
       options.acceptanceName || defaultAcceptanceName,
     );
   const raw = context.environment.NODICS_COMMUNICATION_ACCEPTANCE_TOKEN || "";
@@ -509,7 +500,7 @@ export async function runConfiguredCommunicationSourceDeliveryAcceptance(
     session,
     baseUrl:
       options.baseUrl ||
-      projectEndpointUrl(context.configuration, { role: "ENGAGEMENT" }),
+      projectEndpointUrl(context.configuration, receiver),
   });
 }
 

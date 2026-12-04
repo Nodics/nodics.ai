@@ -16,7 +16,7 @@ const { spawnSync } = require('child_process');
 /**
  * @module nTest/service/tooling/defaultCapabilityBehaviorTestRunnerService
  * @description Discovers marker-based capability behavior tests across a target project and executes them with optional area filtering.
- * @layer tooling
+ * @layer service
  * @owner nTest
  * @override Projects may add marked tests or explicitly replace the contributed test command.
  */
@@ -80,6 +80,7 @@ module.exports = exportedService = {
             return;
         }
 
+        if (!entry.isFile()) return;
         if (!entry.name.endsWith('.test.js') || !entryPath.split(path.sep).includes('test')) {
             return;
         }

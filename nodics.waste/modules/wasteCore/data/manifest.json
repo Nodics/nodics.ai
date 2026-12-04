@@ -200,7 +200,7 @@
       "description": "wasteCore owned declarative BackOffice capability source; not an executable import.",
       "sourceRoot": "backoffice",
       "files": {
-        "backoffice/wasteCoreBackofficeCapabilityData.js": "ef1628c9db4a32fbb19d161d4b36bf4fe7f52d1074dc8c5032122949e8a500fe"
+        "backoffice/wasteCoreBackofficeCapabilityData.js": "92b31d27069d0b186d07714af977af4d60335820384542d77e64e4fd57d2e38f"
       }
     },
     "businessAccessGroups": {

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module publish/test/publicationAuditReconciliationService.test
+ * @description Exercises recovery of missing audit projections with bounded reconciliation and failure reporting.
+ * @layer test
+ * @owner publish
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 /** Validates tenant isolation, boundaries, idempotency, failure recovery, and concurrency for audit reconciliation. */
 const assert = require('assert');
 const properties = require('../config/properties').publish;
@@ -52,6 +59,10 @@ properties.providers.repositoryProvider = repository;
 const service = require('../src/service/defaultPublicationAuditReconciliationService');
 
 (async () => {
+    for (const bad of [0, -1, 'bad', '', true, 2.1, Infinity]) {
+        await assert.rejects(service.reconcile({ tenant: 'tenant-a', batchSize: bad }));
+        await assert.rejects(service.reconcile({ tenant: 'tenant-a', maxDurationMs: bad }));
+    }
     let first = await service.reconcile({ tenant: 'tenant-a', batchSize: 1 });
     assert.strictEqual(requestedTenant, 'tenant-a');
     assert.strictEqual(requestedLimit, 1, 'configured batch boundaries must reach the repository query');

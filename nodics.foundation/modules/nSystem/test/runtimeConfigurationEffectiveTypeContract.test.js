@@ -13,7 +13,8 @@
  * @module nSystem/test/runtimeConfigurationEffectiveTypeContract
  * @description Verifies that empty credential wrappers and malformed effective values cannot claim usable configuration. Synthetic metadata fixtures only.
  * @layer test
- * @owner nSystem
+ * @owner system
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the system owner checks.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");

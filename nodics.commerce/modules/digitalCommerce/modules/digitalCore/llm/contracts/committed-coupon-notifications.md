@@ -14,9 +14,8 @@ authorization are unchanged. Recipient resolution already has its own protected
 boundary. All mail, recipient, workspace and privacy qualifications stay OFF.
 
 The [private outbound fixtures](../../test/digitalCommercePrivateNotificationTransport.test.js)
-are authored, NOT RUN. Capture attestation cannot certify external APM or custom
-provider SDKs; those sinks require independent deployment suppression and joint
-acceptance. No sender, credential, source grant or business approval is supplied.
+exercise Digital’s private transport and failure responses. External APM and
+provider SDKs require independent deployment suppression and joint acceptance. No sender, credential, source grant or business approval is supplied.
 
 ## Ownership And Readiness
 
@@ -31,8 +30,7 @@ No new queue, contact registry or duplicate delivery engine is introduced.
 `digitalCore.notifications` defaults disabled/unqualified, selects the inert
 source-bound Profile recipient adapter and has empty event declarations. No deployment selection,
 recipient, sender, grant, import or sending is performed. Runtime qualification
-and approved business inputs remain gates. The new source authorizes nothing by
-itself and behavioral suites have not been executed.
+and approved business inputs remain gates. The owner tests exercise behavior with isolated dependencies.
 
 ## Commit Triggers
 
@@ -175,7 +173,7 @@ layers; keep customer projects limited to intentional selection. Never replace
 financial owner evidence with cached UI state or request payload. Preserve exact
 binding, retained rights, complete reads and immutable event identity.
 
-`test/digitalCommerceNotificationContract.test.js` is authored, not executed. It
+The isolated owner suite `test/digitalCommerceNotificationContract.test.js`
 covers disabled defaults, stable event keys, retry without recipient/content
 reconstruction, post-commit compensation isolation, rejected source evidence,
 exact terminal states, read-only inspection, partial observations and disabled

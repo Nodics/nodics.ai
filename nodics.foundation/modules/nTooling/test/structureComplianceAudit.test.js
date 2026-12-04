@@ -102,6 +102,9 @@ try {
         {},
         'module.exports = { nodeId: "node0" };\n');
 
+    const topologyLogicReport = structureComplianceQualityService.collectReport({ rootDir: projectHome, includeInfo: false });
+    assert(topologyLogicReport.findings.some(item => item.module.endsWith('apiServer') && item.code === 'properties-executable-logic'));
+    write(path.join(projectHome, 'acme/envs/local/apiServer/config/properties.js'), 'module.exports = { activeModules: { groups: [], modules: ["apiServer"] } };');
     const cleanReport = structureComplianceQualityService.collectReport({
         rootDir: projectHome,
         includeInfo: false
@@ -208,6 +211,13 @@ try {
         'Audit must reject unsupported release descriptor capability fields');
     assert(findingCodes(badDescriptorReport).includes('invalid-release-descriptor-capability-code'),
         'Audit must reject invalid release descriptor capability codes');
+    const generatedOnly = createModule(projectHome, 'generatedOnly', 'generatedOnly', 'server', ['configuration', 'llm']);
+    write(path.join(generatedOnly, 'src/controller/gen/defaultItemController.js'), 'module.exports = {};');
+    const composition = createModule(projectHome, 'composition', 'composition', 'capability', ['configuration', 'llm'], {},
+      'module.exports = { activeModules: { compositions: { example: { modules: ["optional"] } } } };');
+    const supported = structureComplianceQualityService.collectReport({ rootDir: projectHome, includeInfo: false });
+    assert(!supported.findings.some(item => item.module === 'generatedOnly' && item.code === 'owns-missing-source'));
+    assert(!supported.findings.some(item => item.module === 'composition' && item.code === 'active-modules-outside-server'));
     assert(structureComplianceQualityService.hasComplianceGaps(gapReport),
         'Audit must expose gaps for fail-on-gap mode');
 } finally {

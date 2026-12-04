@@ -10,5 +10,11 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module cart/service/DefaultCartBackofficeCapabilityService @description Publishes the Cart-owned BackOffice workspace. @layer service @owner cart */
+/**
+ * @module cart/service/DefaultCartBackofficeCapabilityService
+ * @description Publishes the Cart-owned BackOffice workspace.
+ * @layer service
+ * @owner cart
+ * @override A later active module can extend DefaultCartBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports={init:function(){SERVICE.DefaultModuleRegistrationAgentService.registerBackofficeCapabilityProvider('cart',this);return Promise.resolve(true);},postInit:function(){return Promise.resolve(true);},getCapability:function(){let d=SERVICE.DefaultBackofficeCapabilityDefinitionService;return d.capability({capabilityId:'commerce-cart',displayName:'Carts & Calculation',category:'commerce',icon:'commerce',navigation:[d.workbench({id:'carts',label:'Carts',route:'/commerce/checkout/carts',moduleName:'cart',schemaName:'cart',order:810,permission:'commerce.cart.read',summary:'Inspect active, calculated, expired, and abandoned carts, items, quantities, calculation evidence, and diagnostics.',group:{id:'orders-checkouts',label:'Orders and Checkouts',order:800},presentation:{defaultColumns:['code','storeCode','channelCode','status','currency','totalAmount','revision'],hiddenFields:['ownerId','correlationId']}})]});}};

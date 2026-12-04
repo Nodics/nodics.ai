@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/enums @description Descriptive commercial vocabularies; no implied model selection. @layer utility @owner commercialAgreement */
+/**
+ * @module commercialAgreement/enums
+ * @description Descriptive commercial vocabularies; no implied model selection.
+ * @layer config
+ * @owner commercialAgreement
+ * @override A later active module can contribute named values through src/utils/enums.js while preserving existing value identities.
+ */
 module.exports = {
     commercialAgreementModels: { definition: ['FIXED_PRICE', 'SUBSCRIPTION'] },
     commercialAgreementPaymentTerms: { definition: ['PREPAID', 'INVOICE'] },

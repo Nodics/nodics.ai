@@ -1,0 +1,12 @@
+{
+  "originalSha256": "57b57baaaa6238dd286ad2ee242e53b8f61cd5923bd50ee30971b12225c4b5b8",
+  "documentedSha256": "d542f820b6e42d9dd44ec1c3b71d9cf77e48ca2c153f3d97796ca229623eb718",
+  "offset": 558,
+  "length": 149,
+  "beforePaymentOption": {
+    "originalSha256": "d542f820b6e42d9dd44ec1c3b71d9cf77e48ca2c153f3d97796ca229623eb718",
+    "documentedSha256": "b078c0e9de55ea997ee1cb541151c84955a74607e214bf6244c178ac461f24f6",
+    "offset": 4983,
+    "length": 97
+  }
+}

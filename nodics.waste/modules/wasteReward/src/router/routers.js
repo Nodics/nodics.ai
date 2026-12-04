@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/router @description Service-or-native-Platform-Admin mutations and Profile-authorized original-owner allocation reads. @owner wasteReward @layer router */
+/**
+ * @module wasteReward/router
+ * @description Service-or-native-Platform-Admin mutations and Profile-authorized original-owner allocation reads.
+ * @owner wasteReward
+ * @layer router
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
     "wasteReward": {
         "materialValue": {

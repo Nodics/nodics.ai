@@ -4,6 +4,8 @@
 Nodics Nexus Site, content catalog, page composition, navigation, renderer
 keys, and public media policy. Reusable schemas and runtime behavior remain
 owned by Nodics Catalog, WCMS/CMS, Media, Localization, and Publishing.
+The package declares source-only ownership so selected runtimes can discover
+its data releases locally without creating a peer endpoint for the content pack.
 
 The physical layout keeps release source separate from runtime destination:
 
@@ -16,8 +18,8 @@ The physical layout keeps release source separate from runtime destination:
   authoring records for the Staged runtime;
 - `data/sample-v001/content/headers/engagement` and
   `data/sample-v001/content/records/engagement` contain immutable-versioned
-  Engagement data imported only by `engagementServer`; it is not copied through
-  WCMS;
+  Engagement data for the runtime that owns the selected schemas. In Native
+  Local, `processServer` owns this import.
 - `data/sample-v001/content/assets/nexus-cms-media` contains the release-owned
   physical media files referenced by Nexus media records;
 - `test/expectedOnlineProjections` contains acceptance expectations and is
@@ -61,7 +63,7 @@ never belongs in this data module.
 
 ### Product portfolio
 
-The corporate CMS composes three levels: the homepage product section, `/products` comparison dashboard, and individual pages for Waste Management (showcased through Circa), Agora Apparel, Agora Electronics and Agora Telco. `/solutions` holds the Task Execution Engine and Data Engineering concepts separately.
+The corporate CMS composes three levels: the homepage product section, `/products` comparison dashboard, and individual pages for Waste Management (showcased through Circa), and Agora Apparel. `/solutions` holds the Task Execution Engine and Data Engineering concepts separately.
 
 `nexusProductPortfolioType` and `nexusProductStoryType` are rendered by `nodics.nexus`; product copy, routes, gallery references and adoption boundaries remain in the WCMS authoring records. The thirteen `nexusProduct-*.png` assets are signed-out captures of running local reference applications (desktop 1440×960, mobile 390×844), with sample content. They illustrate the available experience and do not establish production payment, carrier, transport or partner readiness.
 
@@ -105,13 +107,16 @@ The unreleased Editorial source baseline imports article masters as DRAFT withou
 
 The corporate source release 0.0.4 adds the normal Arabic `/` route with the same page/component identities and 34 reviewed English/Arabic component variants. CMS owns localized-property validation and Process approval remains required before Online delivery. The published header owns language choices; Arabic links name English-only detail and guide destinations. The source advance does not rewrite installed receipts or authorize automatic replay.
 
-Release 0.0.5 preserves those business values and advances the immutable source
-identity for the required copyright header. The CMS baseline selects the same
-version. Existing 0.0.4 receipts remain unchanged; operators validate and install
-the successor through nImport and review publication separately.
+Release 0.0.5 preserved those business values and introduced the required
+copyright header. The current CMS baseline reads the selected corporate Site
+version from the module manifest. Operators validate that release through
+nImport and review publication separately. The earlier 0.0.4 receipts retain
+their original version and checksum.
 
 Component type declarations are imported before variants using the canonical numbered type source. The immutable release manifest orders dependencies before localized records; a failed installation never changes Online content or its approval.
 
 Home product links, contact anchors, ecosystem statements and form captions are published localized CMS properties. The frontend owns translated interface labels and preserves locale on Editorial detail links.
 
 Designer defaults use the canonical localized `heading` property for content sections and card grids, and `title` for hero blocks. Keep these fields aligned with the content type schema and frontend renderer; customer overlays only supply intentional overrides.
+
+Release 0.0.3 gives Editorial and Media independently checksummed Staged rows. Corporate Site edits take effect in those lanes when their owners review and release the corresponding localizations or component media bindings. Existing article, component and media identities retain their original values.

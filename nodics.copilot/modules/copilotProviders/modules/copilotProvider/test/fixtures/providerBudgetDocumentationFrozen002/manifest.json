@@ -1,0 +1,87 @@
+{
+  "contractVersion": 2,
+  "module": "copilotProvider",
+  "sections": {
+    "platformBudget": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.1",
+      "displayName": "Platform administrator Copilot budget",
+      "description": "Insert the default Enterprise token pool and the existing Platform administrator's allocation.",
+      "owningDomain": "copilotProvider",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "selectionPolicy": "DEFAULT",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "COPILOT_BUDGET_BOOTSTRAP",
+      "files": {
+        "init-v001/records/accounting/copilotBootstrapBudget.json": "7b0e6376c238be5d54713a1f5bf9c4770fd57c11901ee6f687140086038456a8"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "profile",
+          "sectionCode": "init-v001",
+          "version": "0.0.10",
+          "checksum": "02205db6393b2aa4a93ee291945910181206bd440bf758542317bcfa9fe83464"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "copilotProvider",
+      "version": "0.0.2",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "154c2198a136085a34f71b633cc6718f7e633e331ead493009572d86d902859e",
+      "generatedHashes": {
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease002ComponentData.js": "d1ad29955dc404bb4f32e00dd59bfe2db01ca420ec29c1b363e837e6f3e6b4bb",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease002PageMetadataData.js": "6eae87fb5be41241b90bc3c04f83e08f6d848f506b437144e783448e6a0d5ba8",
+        "docs-v001/records/documentation/copilotProviderDocumentationNodeData.js": "bc476b1420b4c771c36d305616e1c17b05f2286b1e4da7d94d92f1c6f31dc9de",
+        "docs-v001/records/documentation/copilotProviderDocumentationPageData.js": "6e57f6108d67eafe029ac1203e3240798abb4ce295d19d98baa312faf658c923",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease002RouteData.js": "e240b7e871365baa1df17130b8fd6033ace391a432a0ebc124a0f3cccda9c34d",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease002SearchMetadataData.js": "841ae05a8770b9848e87ba3ee18dcfb07ec82385f9043eebc19c600c7c5b8e24",
+        "docs-v001/records/documentation/copilotProviderDocumentationRelease002PublicationStateData.js": "a43de70e7717f453b613817810098445004f09f15f8d0f7b897106fb85897621",
+        "docs-v001/headers/100_copilotProviderDocumentationRelease002ContentPackHeader.js": "979a115f8f6f88678b8705bfe6f023903af1a63e7b1c64a3e287941d90ca99c1"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

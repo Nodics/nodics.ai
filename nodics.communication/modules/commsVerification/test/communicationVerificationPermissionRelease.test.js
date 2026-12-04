@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module commsVerification/test/permissionRelease @description Verifies Communication Verification-owned execute permission definition and immutable release evidence. @owner commsVerification @layer test */
+/**
+ * @module commsVerification/test/permissionRelease
+ * @description Verifies Communication Verification-owned execute permission definition and immutable release
+ *   evidence.
+ * @layer test
+ * @owner commsVerification
+ * @override Extend the commsVerification test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

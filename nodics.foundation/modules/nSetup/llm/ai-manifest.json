@@ -3,26 +3,26 @@
     "canonicalInstructionFile": "AGENTS.md",
     "moduleInstructionFile": "AGENTS.md",
     "humanReadmeFile": "README.md",
-    "moduleDocumentationDirectory": "docs",
+    "moduleDocumentationDirectory": "data/docs-v001",
     "moduleAiDirectory": "llm",
     "moduleAiReadmeFile": null,
     "moduleGeneratedAiContextDirectory": "llm/generated",
     "generatedAiContextExclusions": [
-        "modules/nSetup/llm"
+        "nodics.foundation/modules/nSetup/llm"
     ],
-    "globalAiGuidance": "modules/nSetup/llm/ai-enablement-index.md",
-    "contractsDirectory": "modules/nSetup/llm/contracts",
-    "standardsDirectory": "modules/nSetup/llm/standards",
-    "playbooksDirectory": "modules/nSetup/llm/playbooks",
-    "templatesDirectory": "modules/nSetup/llm/templates",
-    "promptsDirectory": "modules/nSetup/llm/prompts",
+    "globalAiGuidance": "nodics.foundation/modules/nSetup/llm/ai-enablement-index.md",
+    "contractsDirectory": "nodics.foundation/modules/nSetup/llm/contracts",
+    "standardsDirectory": "nodics.foundation/modules/nSetup/llm/standards",
+    "playbooksDirectory": "nodics.foundation/modules/nSetup/llm/playbooks",
+    "templatesDirectory": "nodics.foundation/modules/nSetup/llm/templates",
+    "promptsDirectory": "nodics.foundation/modules/nSetup/llm/prompts",
     "toolBridges": [
         "CLAUDE.md",
         ".github/copilot-instructions.md",
         ".cursor/rules/nodics-foundation.mdc"
     ],
     "toolBridgeTemplates": [
-        "templates/tool-bridges/CONVENTIONS.md"
+        "nodics.foundation/modules/nSetup/llm/templates/tool-bridges/CONVENTIONS.md"
     ],
     "requiredPreCommitChecks": [
         "npm run ai:validate",

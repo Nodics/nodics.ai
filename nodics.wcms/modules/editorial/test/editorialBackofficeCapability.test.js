@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module editorial/test/editorialBackofficeCapability.test
+ * @description Checks Editorial navigation, lifecycle actions and placement through the BackOffice
+ *   capability registry.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 global.SERVICE = {
         ...require('./helpers/editorialOwnerServices.js'),

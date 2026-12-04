@@ -1,16 +1,22 @@
 # axis
 
-The project is still pre-production, so the latest Axis dashboard composition is
-the local baseline truth. The `/dashboard` route, page, workspace template,
-workspace slot, dashboard component graph, and renderer/type contracts are folded
-into `axisBaseline` under `data/init-v001`.
+The unreleased `axis:axisBaseline@0.0.0` contains the current dashboard and
+Assistant composition under `data/init-v001`. Keep the Assistant component,
+its type schema and its renderer mapping in sync when those records change.
+WCMS Staged installs the explicitly selected Init source. An administrator
+reviews and publishes the baseline to Online through the normal CMS workflow.
 
-Do not add historical dashboard `core-v00x` releases while this product has not
-gone to PROD. Replace the baseline dashboard records instead, update the manifest
-hashes, and keep `test/axisDashboardComposition.test.js` green. The governed
-Staged-to-Online publication policy remains intact; local import owns the latest
-Staged data, and Online activation still goes through the normal publication
-workflow.
+The optional Axis documentation pack ships at 0.0.0. Its Schema Workbench guide directs coupon acquisition reporting to the Commerce operational receiver. The 0.0.3 documentation manifest and superseded record bytes are retained in `test/fixtures/preproductionDocumentationReview`; existing installations use the usual Staged import and publication approval.
+
+The previous Init 0.0.3 and Assistant Core 0.0.1 manifests and replaced payloads
+are retained in [historical evidence](test/evidence/axis-assistant-pre-release-zero/data).
+For shared files the original manifest verifies the same bytes in the active
+source. For a Staged receiver with an installed 0.0.3 receipt, nImport reports
+`DOWNGRADE_AVAILABLE` and its default policy refuses the lower version. A
+receiver with no receipt can install the selected 0.0.0 source through the
+authorized Init path. An existing 0.0.0 receipt is `CURRENT` when its checksum
+matches or `UPDATE_AVAILABLE` when the development source has changed.
+Online delivery requires separate publication.
 
 `axis` is the backend-owned data/support module for the Nodics Axis product.
 
@@ -27,9 +33,6 @@ preserving a clean split from BackOffice API authority.
   an explicitly selected contribution on WCMS Staged, is never imported
   directly into WCMS Online, and requires an administrator-initiated normal
   publication workflow for its first Online baseline.
-- The immutable `axis:axisAssistantKnowledge` update release that adds the
-  governed Assistant knowledge-status presentation without modifying the
-  accepted baseline.
 - Axis-specific BackOffice documentation/navigation metadata.
 - Future Axis product seed, init, sample, and presentation metadata that must be
   imported into backend persistence.
@@ -44,7 +47,10 @@ preserving a clean split from BackOffice API authority.
 
 ## Data lifecycle
 
-Documentation route records use CMS `deliveryState: DRAFT` before publication.
+The Axis guide’s product policy and 18 source routes declare `PUBLIC` access.
+Their CMS delivery state is `DRAFT` until publication. The protected employee
+guide reader separately validates its caller and requires the published pointer
+and matching immutable manifest. A source route alone cannot make a guide visible.
 `STAGED` identifies publication placement and documentation lifecycle, but is not
 a valid CMS route delivery state. Keep route target seals and the documentation
 manifest hashes aligned; `test/documentationForwardPackaging.test.js` checks the
@@ -85,12 +91,11 @@ npm test
 
 ## Explicit release source selection
 
-Axis declares its two existing sections in ordinary
-`data.dataReleases.contributions`, using the existing keyed collection operator.
-`axis:axisBaseline` is Init; `axis:core-v001` is Core. The immutable headers target
-CMS and Catalog models. Both releases require explicit STAGED publication context,
-and the existing administrator publication workflow remains separate. Merely
-loading this declaration does not activate Axis, import either release, or publish.
+Axis declares the consolidated `axis:axisBaseline` Init release through ordinary
+`data.dataReleases.contributions` using the existing keyed collection operator.
+The Release 0 payload includes the current Assistant workspace and targets CMS
+and Catalog models in WCMS Staged. Installation and administrator approval use
+the existing publication workflow.
 
 When Axis configuration is not already inherited, a selected server may use the
 existing package selector `{ "moduleName": "axis", "namespace": "data" }` in
@@ -121,9 +126,8 @@ data: {
 This is a deployment source selection, not a new framework property definition.
 The source must be discoverable in the selected roots. If the owner contribution
 is already inherited, supply only intentional narrowing/removal, not a duplicate.
-Use both section names only when both are wanted; never put `core-v001` in an
-Init-only startup selection. Validation/installation remains a separate authorized
-nImport request, for example `{ dataType: 'init', releaseCodes: ['axis:axisBaseline'] }`.
+Validation and installation require an authorized nImport request, for example
+`{ dataType: 'init', releaseCodes: ['axis:axisBaseline'] }`.
 The existing `axisDocumentationFoundation` template stays inert until explicitly
 selected. Runtime-local receipts and history remain on the selected runtime.
 
@@ -138,6 +142,15 @@ realm, permissions and owner guards. Extend exact paths through the baseline
 property; do not copy pages, change grants or introduce a default-tenant record
 fallback. See CMS `test/cmsEmployeeCompositionDelivery.test.js`.
 
-Axis owns inert `axisAccessDefinitions` and `axisContentAccessDefinitions` initialization templates for its employee-onboarding prerequisites. They select the existing Axis/CMS implementing-owner releases; those owners and Profile retain group, role and assignment authority. A deployment selects a named profile using only `{template: "axisAccessDefinitions"}` or `{template: "axisContentAccessDefinitions"}` and its explicit startup profile selection. Templates never select themselves, replay installed records, grant rights or install business content. Keep reusable copy/steps here, and only deployment choices in Kickoff. The Local fresh-bootstrap and guided-initialization owner tests cover effective plans.
+Axis declares `axisIdentityDefinitions` and `contentAccessDefinitions` in its
+data manifest. nImport derives their availability on the declared Operational
+Profile receiver and requires the full deployed prerequisite graph before
+selecting the Init roots. The Axis and CMS manifests retain their own release
+definitions. Profile governs group persistence and employee assignments.
+Scope documentation receivers to their exact Axis documentation sources.
+The Local fresh-bootstrap and guided-initialization tests cover the effective
+plans.
 
 Standard workflow copy belongs to this module in `src/service/localization/workflowMessages.json`. Its contribution exposes stable public-safe UI labels only, never records, permissions or internal errors. English definitions and Arabic reference values use the Localization contribution, draft, review, approval and release APIs; loading the module does not approve or publish translations. Later project layers may supply intentional scoped translations through the same owner workflow. Preserve exact message parameters, authorization and uncertainty guidance.
+
+Axis owns the inert `axisDocumentationFoundation` copy and its approved prerequisites. Deployments select the profile explicitly.

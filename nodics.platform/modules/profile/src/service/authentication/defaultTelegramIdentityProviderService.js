@@ -31,12 +31,12 @@ module.exports = {
     },
 
     /** Resolves the Telegram credential from runtime, secure, application, policy, or generic layers. */
-    configuredCredential: function (application, policy) {
+    configuredCredential: function (application, policy, tenant) {
         const config = typeof CONFIG !== 'undefined' && typeof CONFIG.get === 'function' ? CONFIG : undefined;
         const reference = application.credentialReference || application.secretEnvironmentVariable,
-            runtime = config ? config.get('runtimeConfiguration') : undefined,
-            secure = config ? config.get('secureConfiguration') : undefined,
-            generic = config ? config.get('credentials') : undefined;
+            runtime = config ? config.get('runtimeConfiguration', tenant) : undefined,
+            secure = config ? config.get('secureConfiguration', tenant) : undefined,
+            generic = config ? config.get('credentials', tenant) : undefined;
         const token = this.valueFromStore(runtime?.credentials, reference) ||
             this.valueFromStore(secure?.credentials, reference) ||
             this.valueFromStore(application.credentials, reference) ||
@@ -45,9 +45,30 @@ module.exports = {
         return { reference, token };
     },
 
+    /** Reads the optional launch input for the sole active default-tenant bot alias. */
+    resolveLaunchValue: async function (reference, tenant, definition) {
+        const enrollment = SERVICE.DefaultExternalApplicationEnrollmentService;
+        const runtime = SERVICE.DefaultRuntimeCredentialService;
+        if (!reference || !definition || !runtime || !enrollment ||
+            !tenant || tenant !== CONFIG.get('defaultTenant')) return undefined;
+        const selectedReference = await enrollment.resolveTelegramCredentialReference(tenant, { activeOnly: true });
+        return runtime.resolveLaunchValue({ reference, selectedReference, tenant, definition });
+    },
+
+    /** Resolves governed sources before the capability's scoped launch fallback. */
+    resolveCredential: async function (application, policy, tenant) {
+        const credential = this.configuredCredential(application, policy, tenant);
+        if (!credential.token) {
+            credential.token = await this.resolveLaunchValue(
+                credential.reference, tenant, policy.providers?.TELEGRAM?.launchCredential
+            );
+        }
+        return credential;
+    },
+
     /** Verifies a bounded signed assertion against a configured bot. @param {object} options Provider configuration, proof and policy. @returns {object} Stable provider subject and consent facts; throws on failure. */
-    verify: function ({ proof, application, policy }) {
-        const { token } = this.configuredCredential(application, policy || {});
+    verify: function ({ proof, application, policy, tenant, credential }) {
+        const { token } = credential || this.configuredCredential(application, policy || {}, tenant);
         if (!token || !/^\d+:[^\s]+$/.test(token)) {
             let error = new CLASSES.NodicsError('ERR_PROFILE_TELEGRAM_CONFIGURATION_REQUIRED');
             error.runtimeConfigurationStatus = 'UNCONFIGURED';

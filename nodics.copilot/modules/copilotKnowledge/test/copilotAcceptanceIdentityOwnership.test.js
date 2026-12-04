@@ -9,9 +9,13 @@
 
  */
 "use strict";
-/** @module copilotKnowledge/test/copilotAcceptanceIdentityOwnership
- * @description Covers bounded disposable assignments and create-or-preserve owner delegation without starting a runtime.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/copilotAcceptanceIdentityOwnership
+ * @description Covers bounded disposable assignments and create-or-preserve owner delegation without
+ *   starting a runtime.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -19,6 +23,7 @@ const bootstrap = require("./helpers/runtimeAcceptance/defaultCopilotAcceptanceB
 const employee = require("./helpers/runtimeAcceptance/defaultEmployeeService");
 const profileBootstrap = require("../../../../nodics.platform/modules/profile/src/service/identity/defaultMandatoryIdentityBootstrapService");
 const runtime = require("../../../../nodics.platform/modules/profile/src/service/identity/defaultRuntimeAuthorizationService");
+const inventory = require("../../../../nodics.platform/modules/profile/src/service/identity/defaultPrincipalSecurityStampGovernanceService");
 const catalogue = require("../../../../nodics.platform/modules/profile/src/service/identity/defaultIdentityCatalogueService");
 const groups = require("../../../../nodics.platform/modules/profile/src/service/group/defaultUserGroupGovernanceService");
 const identity = require("../../../../nodics.platform/modules/profile/test/helpers/identityCatalogueFixture");
@@ -68,18 +73,24 @@ test("runtime assignment creation uses Profile and restart retains revoked and n
   SERVICE.DefaultIdentityCatalogueGovernanceService = {
     async authorizeSeed(request) { assert.equal(request.authData, authData); },
   };
+  SERVICE.DefaultPrincipalSecurityStampGovernanceService = inventory;
+  const inventoryReader = { principalType: "service" };
+  SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => inventoryReader };
   const owner = {
     async get(request) {
+      assert.equal(request.tenant, "default");
+      assert.equal(request.authData, inventoryReader);
       assert.equal(request.options.skipItemCache, true);
-      const result = rows.filter((row) => row.code === request.query.$or[0].code);
-      return { code: "SUC_READ", count: result.length, result: structuredClone(result) };
+      const result = rows.filter((row) => Object.entries(request.query).every(([field, expected]) =>
+        field.split(".").reduce((value, key) => value?.[key], row) === expected));
+      return { code: "SUC_FIND_00000", count: result.length, result: structuredClone(result) };
     },
     async save(request) {
       assert.equal(request.query, undefined);
       assert.deepEqual(request.options, { insertOnly: true });
       writes.push(structuredClone(request.model));
       rows.push({ ...structuredClone(request.model), _id: "fixture-grant" });
-      return { code: "SUC_SAVE" };
+      return { code: "SUC_SAVE_00000", result: structuredClone(rows.at(-1)) };
     },
     ensureDeploymentAll(request) { return runtime.ensureDeploymentAll(this, request); },
   };
@@ -198,7 +209,7 @@ test("operator fixture groups retain negative role scopes and existing mappings 
   SERVICE.DefaultUserGroupService = {
     async get(request) {
       const result = rows.filter((row) => row.code === request.query.code);
-      return { code: "SUC_READ", count: result.length, result: structuredClone(result) };
+      return { code: "SUC_FIND_00000", count: result.length, result: structuredClone(result) };
     },
     async save(request) {
       assert.deepEqual(request.options, { insertOnly: true });
@@ -206,12 +217,23 @@ test("operator fixture groups retain negative role scopes and existing mappings 
       await groups.validatePermissions([request.model]);
       writes.push(request.model.code);
       rows.push({ ...structuredClone(request.model), _id: request.model.code });
-      return { code: "SUC_SAVE" };
+      return { code: "SUC_SAVE_00000", result: structuredClone(rows.at(-1)) };
     },
     ensureReferenceAll(request) { return catalogue.ensureReferenceAll(this, request); },
   };
   SERVICE.DefaultEmployeeService = { async get() { return { code: "SUC_READ", result: [{ code: "retained" }] }; } };
-  const scoped = { ...bootstrap, async administratorRequest() { return { tenant: "default", authData: {} }; },
+  const budgetReads = [];
+  const administrator = { tenant: "default", authData: { entCode: "default" } };
+  SERVICE.DefaultCopilotRecurringBudgetService = {
+    async find(request, scope, principal) {
+      assert.equal(request, administrator);
+      assert.deepEqual(scope, { tenantCode: "default", enterpriseCode: "default" });
+      budgetReads.push(principal || "enterprise");
+      return { active: principal !== "copilot_acceptance_reader" };
+    },
+    async save() { assert.fail("Existing or revoked budget allocations must survive reconciliation"); },
+  };
+  const scoped = { ...bootstrap, async administratorRequest() { return administrator; },
     async ensureRuntimeAssignments() {} };
   await scoped.reconcile();
   const role = (name) => rows.find((row) => row.code === "copilot_acceptance_" + name);
@@ -231,4 +253,6 @@ test("operator fixture groups retain negative role scopes and existing mappings 
   await scoped.reconcile();
   assert.deepEqual(rows, retained);
   assert.equal(writes.length, count);
+  const allocations = ["enterprise", "copilot_acceptance_operator", "copilot_acceptance_reader"];
+  assert.deepEqual(budgetReads, [...allocations, ...allocations]);
 });

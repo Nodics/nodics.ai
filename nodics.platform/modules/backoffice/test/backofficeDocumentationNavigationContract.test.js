@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module backoffice/test/backofficeDocumentationNavigationContract.test
+ * @description Checks that BackOffice and Axis contribute documentation navigation to the correct owner and
+ *   parent.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 
 const platformProperties = require('../../../config/properties');

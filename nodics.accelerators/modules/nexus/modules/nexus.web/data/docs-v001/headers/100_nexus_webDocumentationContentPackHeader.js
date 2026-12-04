@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Imports module-owned documentation Media followed by CMS records. */
+/**
+ * @module nexus.web/data/docs-v001/headers/100_nexus_webDocumentationContentPackHeader
+ * @owner nexus.web
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Imports module-owned documentation Media followed by CMS records. */
 module.exports = {
   "cms": {
     "nexus_webDocumentationNodeData": {

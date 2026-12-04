@@ -12,7 +12,7 @@
 /**
  * @module nodics.foundation/modules/nPublish/src/utils/statusDefinitions.js
  * @description Provides shared publish status and error definition exports.
- * @layer utils
+ * @layer config
  * @owner publish
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

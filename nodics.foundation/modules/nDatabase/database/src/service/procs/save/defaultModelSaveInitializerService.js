@@ -10,7 +10,6 @@
  */
 
 const _ = require('lodash');
-const util = require('util');
 
 /**
  * @module database/service/procs/save/DefaultModelSaveInitializerService
@@ -20,7 +19,7 @@ const util = require('util');
  * references, persists the model, populates response data, invalidates cache,
  * and publishes model change events.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override individual save pipeline steps to
  * customize write behavior while preserving the generated CRUD pipeline
  * request/response/process contract.
@@ -205,14 +204,12 @@ module.exports = {
             this.getRawSchemaDefaultValues(request),
             this.getTenantSchemaOptions(request).defaultValues || {},
         );
-        if (defaultValues && !UTILS.isBlank(defaultValues)) {
-            _.each(defaultValues, (value, property) => {
-                request.model = this.resolveDefaultProperty(
-                    property.split('.'),
-                    request.model,
-                    value,
-                );
-            });
+        try {
+            for (const [property, value] of Object.entries(defaultValues || {})) {
+                request.model = this.resolveDefaultProperty(property.split('.'), request.model, value, { tenant: request.tenant });
+            }
+        } catch (error) {
+            return process.error(request, response, error);
         }
         process.nextSuccess(request, response);
     },
@@ -221,34 +218,23 @@ module.exports = {
      *
      * @param {string[]} properties Mutable property path.
      * @param {Object} model Model or nested model object.
+     * @param {Object} [context] Trusted save tenant passed to dynamic defaults.
      * @param {*} value Static value or `Service.method` provider reference.
      * @returns {Object} Mutated model object.
      */
-    resolveDefaultProperty: function (properties, model, value) {
-        if (properties && properties.length > 1) {
-            let prop = properties.shift();
-            if (!model[prop]) model[prop] = {};
-            model[prop] = this.resolveDefaultProperty(
-                properties,
-                model[prop],
-                value,
-            );
-        } else if (
-            properties &&
-            properties.length === 1 &&
-            (model[properties[0]] === undefined ||
-                model[properties[0]] === null)
-        ) {
-            try {
-                let serviceName = value.substring(0, value.indexOf('.'));
-                let functionName = value.substring(
-                    value.indexOf('.') + 1,
-                    value.length,
-                );
-                model[properties[0]] =
-                    SERVICE[serviceName][functionName](model);
-            } catch (error) {
-                model[properties[0]] = value;
+    resolveDefaultProperty: function (properties, model, value, context) {
+        if (properties.length > 1) {
+            const [first, ...rest] = properties;
+            model[first] = this.resolveDefaultProperty(rest, model[first] || {}, value, context);
+        } else if (properties.length && model[properties[0]] == null) {
+            const reference = typeof value === 'string' && /^([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)$/.exec(value);
+            const service = reference && typeof SERVICE !== 'undefined' && Object.hasOwn(SERVICE, reference[1]) && SERVICE[reference[1]];
+            if (service && typeof service[reference[2]] === 'function') {
+                model[properties[0]] = service[reference[2]](model, context);
+            } else if (reference && reference[1].endsWith('Service')) {
+                throw new Error('Configured model default service is unavailable');
+            } else {
+                model[properties[0]] = Array.isArray(value) || _.isPlainObject(value) ? _.cloneDeep(value) : value;
             }
         }
         return model;
@@ -279,6 +265,7 @@ module.exports = {
      * @sideEffects Deletes virtual properties from `model`.
      */
     excludeProperty: function (model, virtualProperties) {
+        if (!model || typeof model !== 'object') return;
         let _self = this;
         _.each(virtualProperties, (value, property) => {
             if (UTILS.isObject(value)) {
@@ -291,9 +278,7 @@ module.exports = {
                     _self.excludeProperty(subModel, value);
                 }
             } else {
-                if (model[property]) {
-                    delete model[property];
-                }
+                delete model[property];
             }
         });
     },
@@ -369,22 +354,22 @@ module.exports = {
         }
     },
     /**
-     * Executes property-level validators configured by schema options.
+     * Runs each supplied value through its tenant schema validator before the next save phase.
      *
      * @param {Object} request Nodics save request.
      * @param {Object} response Pipeline response accumulator.
      * @param {Object} process Pipeline process controller.
-     * @returns {undefined}
+     * @returns {Promise<void>} Resolves after all selected validators have settled.
      */
-    applyValidators: function (request, response, process) {
-        this.LOG.debug('Applying default values to the model');
+    applyValidators: async function (request, response, process) {
+        this.LOG.debug('Applying configured property validators');
         let validators = this.getTenantSchemaOptions(request).validators;
         if (validators && !UTILS.isBlank(validators)) {
             let properties = Object.keys(validators);
             for (let index = 0; index < properties.length; index++) {
                 let property = properties[index];
                 let value = validators[property];
-                if (request.model[property]) {
+                if (Object.hasOwn(request.model, property) && request.model[property] != null) {
                     try {
                         let serviceName = value.substring(
                             0,
@@ -394,7 +379,7 @@ module.exports = {
                             value.indexOf('.') + 1,
                             value.length,
                         );
-                        SERVICE[serviceName][functionName](
+                        await SERVICE[serviceName][functionName](
                             request.model[property],
                         );
                     } catch (error) {
@@ -467,13 +452,22 @@ module.exports = {
             };
             process.nextSuccess(request, response);
         }).catch((error) => {
-            this.LOG.error(
-                SERVICE.DefaultLoggerService?.isSensitiveRequest?.(request)
-                    ? 'ERR_SAVE_00000'
-                    : error,
-            );
+            this.logSaveFailure(request, error);
             process.error(request, response, error);
         });
+    },
+    /**
+     * Logs a fixed status for a private save and delegates ordinary errors to the logger.
+     * @param {Object} request Original generated save request.
+     * @param {Error} error Original provider or validation failure.
+     * @returns {void}
+     */
+    logSaveFailure: function (request, error) {
+        this.LOG.error(
+            SERVICE.DefaultLoggerService?.isSensitiveRequest?.(request)
+                ? 'ERR_SAVE_00000'
+                : error,
+        );
     },
     /**
      * Selects ordinary persistence; versioned layers override this selector only.

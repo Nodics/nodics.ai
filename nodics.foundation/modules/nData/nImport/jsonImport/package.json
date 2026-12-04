@@ -1,7 +1,7 @@
 {
     "name": "jsonImport",
     "index": "1.17.5.5",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to jsonImport",
+    "description": "Reads JSON data and supplies rows to the shared import pipeline.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "jsonImport"

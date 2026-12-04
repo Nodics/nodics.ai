@@ -28,12 +28,12 @@ module.exports = {
         const context = resolver.normalizeContext({...request, experience: {...input, previewMode: true}});
         const validation = resolver.validateContext(context);
         if (!validation.valid) throw resolver.error('ERR_WCMS_EXPERIENCE_INPUT_INVALID', validation.message);
-        const config = CONFIG.get('wcmsExperience') || {};
+        const config = CONFIG.get('wcmsExperience', request.tenant) || {};
         const base = {
             indexingMode: (config.indexing || {}).mode,
             publication: 'STAGED',
             scope: Object.fromEntries(['site', 'pageType', 'targetType', 'targetCode', 'locale', 'channel', 'device'].map(key => [key, context[key]])),
-            observationLimit: SERVICE.DefaultWcmsExperienceProjectionService.discoverySearchOptions().pageSize,
+            observationLimit: SERVICE.DefaultWcmsExperienceProjectionService.discoverySearchOptions(context).pageSize,
             observedAt: new Date().toISOString()
         };
         try {

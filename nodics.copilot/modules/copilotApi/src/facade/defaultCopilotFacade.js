@@ -12,6 +12,38 @@
 
 /** @module copilotApi/facade/DefaultCopilotFacade @description Stable API boundary delegating orchestration to copilotCore and transport delivery to copilotApi. @layer facade @owner copilotApi @override Projects may customize facade policy while preserving service ownership. */
 module.exports = {
+  /** Delegates a Knowledge definition command through Core. */
+  listKnowledgeBases: function (request) {
+    return this.execute("listKnowledgeBases", request);
+  },
+  /** Delegates a Knowledge definition command through Core. */
+  getKnowledgeBaseCandidates: function (request) {
+    return this.execute("getKnowledgeBaseCandidates", request);
+  },
+  /** Delegates a Knowledge definition command through Core. */
+  saveKnowledgeBaseDraft: function (request) {
+    return this.execute("saveKnowledgeBaseDraft", request);
+  },
+  /** Delegates a Knowledge definition command through Core. */
+  approveKnowledgeBase: function (request) {
+    return this.execute("approveKnowledgeBase", request);
+  },
+  /** Delegates approved Knowledge Base activation. */
+  setKnowledgeBaseEnabled: function (request) {
+    return this.execute("setKnowledgeBaseEnabled", request);
+  },
+  /** Delegates a Knowledge definition command through Core. */
+  retireKnowledgeBase: function (request) {
+    return this.execute("retireKnowledgeBase", request);
+  },
+  /** Delegates a Knowledge definition command through Core. */
+  reviewKnowledgeBaseMigration: function (request) {
+    return this.execute("reviewKnowledgeBaseMigration", request);
+  },
+  /** Delegates a Knowledge definition command through Core. */
+  adoptKnowledgeBaseMigration: function (request) {
+    return this.execute("adoptKnowledgeBaseMigration", request);
+  },
   /** Delegates invitation preparation to Core. @param {Object} request Trusted command. @returns {Promise<Object>} Review. */
   prepareInvitationPlan: function (request) {
     return this.execute("prepareInvitationPlan", request);
@@ -215,6 +247,14 @@ module.exports = {
   /** Delegates confirmed allocation. @param {Object} request Trusted command. @returns {Promise<Object>} Response envelope. */
   changeBudget: function (request) {
     return this.execute("changeBudget", request);
+  },
+  /** Delegates a recurring budget review without writes. */
+  previewRecurringBudget: function (request) {
+    return this.execute("previewRecurringBudget", request);
+  },
+  /** Delegates a confirmed recurring budget change. */
+  changeRecurringBudget: function (request) {
+    return this.execute("changeRecurringBudget", request);
   },
   /** Delegates token usage projection to its owner. */ getUsage: function (
     request,

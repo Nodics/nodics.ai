@@ -9,7 +9,15 @@
 
  */
 "use strict";
-/** @module copilotWorkbench/test/copilotProcessLifecycleRuntime @description Exercises real Profile, Workflow, Copilot, MongoDB and local Ollama for definition governance, instance start/cancel, native receipts, denial and restart. @layer test @owner copilotWorkbench @sideEffects Owned temporary runtime processes/storage only. */
+/**
+ * @module copilotWorkbench/test/copilotProcessLifecycleRuntime
+ * @description Exercises real Profile, Workflow, Copilot, MongoDB and local Ollama for definition
+ *   governance, instance start/cancel, native receipts, denial and restart.
+ * @layer test
+ * @owner copilotWorkbench
+ * @sideEffects Owned temporary runtime processes/storage only.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fixture = require("../../copilotKnowledge/test/helpers/runtimeAcceptance/runtimeFixture");
@@ -39,7 +47,7 @@ test(
       origin = runtime.baseUrl,
       method = body === undefined ? "GET" : "POST",
     ) {
-      const response = await fetch(origin + "/nodics/" + path, {
+      const response = await runtime.fetch(origin + "/nodics/" + path, {
         method,
         redirect: "error",
         signal: AbortSignal.timeout(120000),

@@ -9,5 +9,11 @@
 
  */
 
-/** @module discoveryRanking/config/prescripts @description Declares no Discovery Ranking prescripts. @layer config @owner discoveryRanking */
+/**
+ * @module discoveryRanking/config/prescripts
+ * @description Declares no Discovery Ranking prescripts.
+ * @layer config
+ * @owner discoveryRanking
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

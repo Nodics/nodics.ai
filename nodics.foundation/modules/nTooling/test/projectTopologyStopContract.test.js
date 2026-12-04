@@ -16,6 +16,7 @@ const writeEnvironment = require('./helpers/environmentFixture.cjs');
  * state safely without killing unrelated processes.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const assert = require('assert');

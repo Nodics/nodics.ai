@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cms/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/cmsDocumentationRelease003PublicationStateData
+ * @description Retains the original CMS publication state and target checksums used to reconstruct the historical record selection.
+ * @owner cms
+ * @layer test
+ * @override Record changed inputs in a successor fixture. Preserve the exact archived source for historical comparisons.
+ */
 /** @description Unapproved exact target seals for the provenance and search-visibility successor. */
 module.exports = {
   "record0": {

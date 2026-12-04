@@ -9,7 +9,13 @@
 
  */
 
-/** @module import/test/fixtures/phasedRetryRecords @description Offline phase fixture; never runtime import data. @layer test @owner import */
+/**
+ * @module import/test/fixtures/phasedRetryRecords
+ * @description Offline phase fixture; never runtime import data.
+ * @layer test
+ * @owner import
+ * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
+ */
 module.exports = {
   header: {
     options: {

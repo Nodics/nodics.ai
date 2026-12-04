@@ -15,7 +15,7 @@ const { spawnSync } = require('child_process');
 /**
  * @module nTooling/service/command/defaultNodicsLifecycleCommandService
  * @description Runs root Nodics lifecycle commands through governed tooling so package.json exposes a small command façade while build and clean gates stay source-controlled.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may replace lifecycle command definitions through standard tooling command override governance.
  */
@@ -56,17 +56,20 @@ module.exports = {
      * @returns {void}
      */
     runNodicsMethod: function (context, method) {
-        if (this.isFrameworkRepository(context)) {
-            this.spawn(context, process.execPath, [
-                path.join(__dirname, 'defaultRepositoryBuildCompositionService.js'), method, context.home
-            ]);
-            return;
-        }
+        const launch = this.lifecycleInvocation(context, method);
+        this.spawn(context, process.execPath, launch.args, launch.environment);
+    },
+
+    /** Returns the ordinary launcher coordinates, shared with the inspector entrypoint. */
+    lifecycleInvocation: function (context, method) {
         if (!['cleanAll', 'buildAll'].includes(method)) throw new Error('Unsupported project lifecycle method: ' + method);
-        this.spawn(context, process.execPath, [
-            path.join(__dirname, '../project/defaultProjectRuntimeStartService.js'),
-            '--lifecycle=' + method
-        ].concat(context.args || []), { NODICS_PROJECT_ROOT: context.home, NODICS_FRAMEWORK_ROOT: context.frameworkHome });
+        if (this.isFrameworkRepository(context)) {
+            return { args: [path.join(__dirname, 'defaultRepositoryBuildCompositionService.js'), method, context.home] };
+        }
+        return {
+            args: [path.join(__dirname, '../project/defaultProjectRuntimeStartService.js'), '--lifecycle=' + method].concat(context.args || []),
+            environment: { NODICS_PROJECT_ROOT: context.home, NODICS_FRAMEWORK_ROOT: context.frameworkHome },
+        };
     },
 
     /**

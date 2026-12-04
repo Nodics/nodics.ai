@@ -12,7 +12,7 @@
 /**
  * @module nTest/utils/utils
  * @description Reserved utility contribution point for test execution and generated-test helper functions.
- * @layer utility
+ * @layer module
  * @owner nTest
  * @override Project modules may add later utilities for custom test tooling.
  */

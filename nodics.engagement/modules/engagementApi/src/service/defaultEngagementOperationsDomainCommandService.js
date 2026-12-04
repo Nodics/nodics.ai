@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module engagementApi/src/service/defaultEngagementOperationsDomainCommandService @description Routes approved cross-domain commands back to the owning Engagement API services without accessing their persistence. @layer service @owner engagementApi */
+/**
+ * @module engagementApi/src/service/defaultEngagementOperationsDomainCommandService
+ * @description Routes approved cross-domain commands back to the owning Engagement API services without accessing their persistence.
+ * @layer service
+ * @owner engagementApi
+ * @override A later active module can extend DefaultEngagementOperationsDomainCommandService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Routes one approved operational command to its owning domain service. */
     dispatch: function (command, request) {

@@ -138,7 +138,14 @@ Optional summary logs contain counts and source/state only, never source text,
 rejected paths or credentials. Owner tests run independently of customer code;
 project tests retain only configuration adoption and lifecycle delegation checks.
 
-Reusable defaults keep ingestion and retrieval disabled. A project-layer
+Reusable defaults keep ingestion and startup writing disabled. Retrieval follows
+the effective ingestion setting until a deployment supplies an explicit retrieval
+boolean. The owner rechecks that gate before exposing cited evidence. The
+Knowledge owner supplies typed launch definitions. A serving runtime can
+select those inputs and override the unset fallback while honoring each
+operator opt-out. The owner’s startup service identity supplies
+attribution for new runs. Existing evidence retains its recorded identity.
+A project-layer
 activation provides transport, Discovery index configuration and service authorization.
 Administrators select reviewed immutable source versions and scopes at runtime,
 with
@@ -179,9 +186,9 @@ Keep source defaults empty; application code and Kickoff must not supply catalog
 Run `test/copilotPublishedKnowledge.test.js` with the registry, startup and
 ingestion/retrieval regressions.
 
-Published content uses the Framework `knowledge.publishedContent.connectionName`
-default `cmsOnline` through nService. Deployment aliases retain their own host and
-port mapping; source records and caller input cannot choose an arbitrary endpoint.
-The public proof endpoint and explicit Online authority remain fixed.
+Knowledge requests the CMS Online owner through nService using module ownership
+and publication metadata. A deployment that needs a specific peer can set
+`copilot.knowledge.publishedContent.connectionName`. The public proof route,
+tenant and Online publication scope remain fixed. A missing receiver fails closed.
 
 Legacy source refresh must await the existing Discovery/nSearch visibility acknowledgement before reporting PROJECTED. A rejected, missing or failed-shard refresh remains unconfirmed; never retry writes automatically. Governed Discovery projections default to uncached reads so a cached empty or prior result cannot override refreshed source or generation evidence. Source policy and published Online digest checks still run before and after retrieval.

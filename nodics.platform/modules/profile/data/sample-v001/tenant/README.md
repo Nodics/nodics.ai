@@ -1,46 +1,9 @@
-# Profile tenant sample import data
+# Profile tenant file import Sample
 
-This module-owned sample data restores the historical Profile tenant
-file-import use case that used `defaultTenantData` CSV and Excel files.
+Profile supplies CSV and XLSX examples for an operator-selected tenant import. The release targets the default tenant on Platform. The release catalogue uses the enabled XLSX header. The CSV header remains available for an explicit local-file demonstration. Each header selects its own records by filename prefix.
 
-It is intentionally kept under `nodics.platform/modules/profile/data/sample-v001` instead of
-`nodics.platform/modules/profile/data/init-v001` because tenant bootstrap data is security-sensitive.
-Sample data is imported only when a user or operator intentionally chooses the
-sample import process.
+The source folder is `nodics.platform/modules/profile/data/sample-v001/tenant`. Its `headers/` and `records/` directories contain the declarations and sample inputs. For a local-file import, copy the chosen header and matching records to a disposable input folder with that layout. The local importer can move processed files. Use a disposable database when exercising the sample tenant records.
 
-The folder follows the standard Nodics data-pack structure:
+Axis file import uses the selected Enterprise to resolve the tenant. Its Workbench lists available schemas, and nImport prepares a run-local header for the chosen module and schema. Enterprise provisioning and assignment continue through Profile's governed operations.
 
-```text
-nodics.platform/modules/profile/data/sample-v001/tenant/
-  headers/
-    tenantCsvDataHeader.js
-    tenantExcelDataHeader.js
-    tenantLegacyExcelDataHeader.js
-  data/
-    defaultTenantCsvData.csv
-    defaultTenantExcelData.xlsx
-    defaultTenantLegacyExcelData.xls
-```
-
-Because CSV, XLSX, and legacy XLS records live in the same `data/` folder, each
-header uses a unique `dataFilePrefix`. The file name follows the Nodics data
-file convention: it starts with the business capability, includes the file type
-where needed, and ends with `Data`.
-
-The CSV and XLSX records are validated end-to-end by
-`profileTenantLocalFileImportContract.test.js`. The XLS root preserves the
-legacy file reference and should be promoted to an active test only when the
-current Excel reader supports legacy binary `.xls` files.
-
-Axis file import is generic and schema-first. The employee selects the target
-enterprise, Axis displays the derived technical tenant, the backend Workbench
-contract lists available schemas, and nImport generates the run-local header
-from the selected module/schema target. Import templates for recurring business
-feeds will be introduced later as optional nImport-owned conveniences; Profile
-does not contribute a mandatory tenant import-template pattern.
-
-To run the examples intentionally through local import, use this root path:
-
-```text
-nodics.platform/modules/profile/data/sample-v001/tenant
-```
+The nImport parser contract checks CSV and XLSX decoding and the models passed to the schema pipeline. The archived Sample under `nodics.platform/modules/profile/test/fixtures/unreleasedPredecessor/tenantSample001/data` preserves the two malformed CSV rows and a text file with an `.xls` suffix for regression checks. The Excel adapter supports XLSX and XLSM workbooks.

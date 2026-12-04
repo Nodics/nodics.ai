@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "description": "Copilot-owned governed static knowledge refresh definition",
       "owningDomain": "copilotApi",
       "lifecycle": "OPERATIONAL_VERSIONED",

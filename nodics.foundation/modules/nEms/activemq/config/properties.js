@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nEms/activemq/config/properties
  * @description Defines default nEms configuration used during module startup and layering.
  * @layer config
- * @owner nEms
+ * @owner activemq
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -26,11 +26,6 @@ module.exports = {
                     nodeId: 'node0',
                     eventType: 'ASYNC'
                 },
-                publisherOptions: {
-                    requireAcks: 1,
-                    ackTimeoutMs: 3000,
-                    partitionerType: 0
-                },
                 consumerOptions: {
                     encodingType: 'UTF-8',
                     acknowledgeType: 'client-individual', // auto, client, client-individual
@@ -40,8 +35,6 @@ module.exports = {
                     port: 61613,
                     'connectHeaders': {
                         'host': '/',
-                        'login': 'admin',
-                        'passcode': 'admin',
                         'heart-beat': '5000,5000'
                     }
                 }],

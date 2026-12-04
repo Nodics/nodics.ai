@@ -1,0 +1,52 @@
+{
+  "name": "agora",
+  "index": "92.19",
+  "description": "Reusable Agora commerce accelerator composition.",
+  "main": "nodics.js",
+  "requiredModules": [
+    "agoraCore",
+    "agoraCatalog",
+    "agoraWeb"
+  ],
+  "version": "0.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "nodics": {
+    "kind": "group",
+    "displayName": "Agora",
+    "orderReviewSelectorPredecessor": "apparel",
+    "runtimeModule": true,
+    "loadableByNodicsModuleLoader": true,
+    "owns": [
+      "composition",
+      "configuration",
+      "llm"
+    ],
+    "runtime": {
+      "router": false,
+      "publish": false,
+      "web": false
+    },
+    "extends": [
+      "commerce"
+    ],
+    "namespaceOwnerSuccession": {
+      "version": 1,
+      "previousGroup": "apparel",
+      "renames": [
+        {
+          "from": "apparelProduct",
+          "to": "agoraCatalog"
+        }
+      ],
+      "retirements": [
+        "domainCommerceCore",
+        "electronicsProduct",
+        "telcoCatalog",
+        "telcoProvisioning",
+        "telcoSubscription"
+      ]
+    }
+  },
+  "scripts": {}
+}

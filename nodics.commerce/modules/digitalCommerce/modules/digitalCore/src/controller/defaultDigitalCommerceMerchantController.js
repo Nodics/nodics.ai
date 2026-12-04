@@ -11,7 +11,13 @@
 
 "use strict";
 const diagnostics = require("../utils/merchantValidationDiagnostics");
-/** @module digitalCore/controller/defaultDigitalCommerceMerchantController @description Maps customer claims and employee merchant confirmations while retaining trusted identity and stable command references. @layer controller @owner digitalCore */
+/**
+ * @module digitalCore/controller/defaultDigitalCommerceMerchantController
+ * @description Maps customer claims and employee merchant confirmations while retaining trusted identity and stable command references.
+ * @layer controller
+ * @owner digitalCore
+ * @override A later active module can extend DefaultDigitalCommerceMerchantController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Maps only route, body and trace fields into the declared server-owned operation. */
   invoke: function (operation, request, callback) {
@@ -71,7 +77,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_DIGITAL_MERCHANT_INVALID");
       });
     return callback
-      ? promise.then((r) => callback(null, r)).catch(callback)
+      ? promise.then((r) => callback(null, r), callback)
       : promise;
   },
   /** Validates an exact presented reference under current merchant scope. */
@@ -90,7 +96,7 @@ module.exports = {
   queue: function (r, c) {
     return this.invoke("queue", r, c);
   },
-  /** Reads inert current staff outlet choices without accepting tenant or merchant identity. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<Object>|void} Safe owner workspace. */
+  /** Reads inert current staff outlet choices without accepting tenant or merchant identity. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<*>} Safe owner workspace. */
   workspace: function (r, c) {
     return this.invoke("workspace", r, c);
   },

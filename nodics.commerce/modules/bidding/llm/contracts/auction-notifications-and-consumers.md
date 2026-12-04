@@ -77,10 +77,12 @@ none is activated by these source contributions.
 
 ## Existing Scheduler
 
-The explicit `auctionCloseSchedule` data section targets Cron's existing CRON_JOB
-installer. `biddingAuctionCloseJob` is inactive, does not run on init, has one
-node owner, and selects `DefaultBiddingCloseService.sweep`. Its reference cadence
-is once per minute, subject to governed schedule review. No import was run.
+The explicit `auctionCloseSchedule` Init section describes the inactive
+`biddingAuctionCloseJob` with one node owner, a one-minute reference cadence
+and `DefaultBiddingCloseService.sweep` as its callable. The section requires a
+`CRON_JOB` installer. Native Local has no registered installer for it. Cron's
+reviewed draft path accepts an approved Process trigger. This callable would
+need an owner-reviewed mapping before that path could schedule it.
 
 The callable rechecks Cron's operational authority, exact original auth and token
 before forwarding each bounded page to Commerce POST `/internal/auctions/close-due`

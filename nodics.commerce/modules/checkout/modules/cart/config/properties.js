@@ -9,10 +9,16 @@
 
  */
 
-/** @module cart/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner cart */
+/**
+ * @module cart/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner cart
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The cart defaults remain the base.
+ */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       cart: {
         serviceNames: {
@@ -20,18 +26,18 @@ module.exports = {
           DefaultCartDiagnosticService: true,
           DefaultCartEntryService: true,
           DefaultCartService: true,
+          DefaultCartWriteClaimRecordService: true,
         },
       },
     },
   },
 
   cart: {
-    enabled: true,
     participation: {
-      profile: { connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" }, timeoutMilliseconds: 15000 },
+      profile: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMilliseconds: 15000 },
     },
     merchantScope: {
-      storeTarget: { connectionName: "commerce", targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 15000 },
+      storeTarget: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 15000 },
     },
     customerApi: {
       defaultChannelCode: "web",
@@ -79,10 +85,36 @@ module.exports = {
       },
     },
   },
-  apiExposure: {
-    categories: {
-      commerceCustomer: {
-        enabled: true,
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      cart: {
+        "cart:permissionCatalogue": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "cart:participantTransactionAccess": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        cart: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "participantTransactionAccess"
+            ]
+          },
+        },
       },
     },
   },

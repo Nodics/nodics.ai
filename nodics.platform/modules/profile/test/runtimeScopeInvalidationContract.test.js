@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/runtimeScopeInvalidationContract @description Ensures acknowledged runtime scope changes invalidate affected principals through the existing Profile identity owner. @layer test @owner profile */
+/**
+ * @module profile/test/runtimeScopeInvalidationContract
+ * @description Ensures acknowledged runtime scope changes invalidate affected principals through the
+ *   existing Profile identity owner.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const governance = require("../src/service/identity/defaultPrincipalScopeGovernanceService");

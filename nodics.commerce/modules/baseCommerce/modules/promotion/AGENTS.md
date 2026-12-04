@@ -42,6 +42,9 @@ then run every fresh authority, consent and persistence check. HTTP/payload
 values never select pacing. Do not increase rate limits, cache approvals or skip
 original-unit verification to finish an import; qualified FAILED retries preserve
 original batches and unchanged immutable contribution identity.
+Use the bounded `activeEnterprises` reader for both Enterprise references on
+each delegated issuance authorization round. Keep the fresh signed issuer,
+live consent and exact receipt checks.
 
 Online retained policy reads are not Staged capture. Preserve the separate
 `activatedReadAuth` admission: signed human/customer scope must agree, and
@@ -128,16 +131,19 @@ available, generated transactions atomic, and generic reads/exports/writes fence
 Only private customer reveal with current committed digital purchase/payment/delivery
 evidence may return a token. No plaintext legacy-field or hash-only reveal fallback.
 
-Keep Store-specific `publication.delivery.rootCodesByStore` exact and fail-closed.
-Do not union another Store's roots or fall back to mutable policy when a mapped
-root is unavailable. Preserve legacy `rootCodes` when no map is supplied.
+Use approved nPublish Store rollout records for exact retained Promotion roots.
+A revoked, missing-after-adoption or otherwise uncertain rollout refuses.
+Mutable policy paths apply only to Stores without published selection.
+Independently qualify seller consent and budget operations.
 
 For issuer-reviewed seller consent and owner-priced merchant benefits, read
 [the owner contract](llm/contracts/issuer-seller-and-merchant-benefits.md).
 Qualify seller consent against its installed private writes/CAS, privacy, indexes,
 transaction topology and current Profile scopes independently of merchant pricing.
-An explicit LOCAL operator prerequisite selection is not completed journey evidence;
-the actual installed guards still run on consent writes and replays. Monetary
+Reuse the explicit Operational seller-management route admission when a deployment
+omits the legacy seller switches. The installed owner guards qualify its first
+grant, sale, receipt-bound reads and replays. An exact independent Store rollout
+still governs publication reads. Monetary
 benefits and priced-source selection separately require their own owner acceptance.
 Do not require a priced purchase/redemption/refund before consent can be selected.
 References or display names are not grants.
@@ -288,6 +294,11 @@ unselected fixture that skips the seller-policy boundary.
 For legacy fixed-window campaigns, sale retains the approved campaign window
 intersected with the original unit's narrower window. Do not enable the separate
 purchase-relative policy or infer new rights to populate missing expiry evidence.
+Legacy V1 capture qualifies the installed Coupon schema, owner CAS, exact
+indexes and generated purchase-rights guards. Keep optional denial and the
+technical validity bound with Promotion. Retained V1 replay verifies the original
+owned coupon independently of campaign capture readiness. Keep V2 allocation,
+Digital delivery and Order refund checks separate.
 Product-driven coupon availability resolves exactly one approved source-Product
 policy and generated batch before bounded uncached live-unit reads. Never count
 failed, duplicate, oversized or foreign results as supply or accept caller batch
@@ -301,7 +312,9 @@ exclude encrypted aggregates; a zero-match acknowledgement is not redemption.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared categories `commerceCustomer`, `commerceManagement`, `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 See [publication qualification](llm/contracts/README.md#publication-qualification-boundary):
@@ -437,3 +450,11 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.promotion.accessDefinitions` and `data.dataReleases.contributionDefaults.promotion.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

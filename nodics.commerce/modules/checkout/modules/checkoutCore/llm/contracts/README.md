@@ -53,12 +53,14 @@ Checkout Core owns `runCommerceJourneyAcceptance(options)` and the canonical
 `acceptance:commerce-journey` command. Import and `--help` are inert; execution
 requires `--execute`. Runtime lifecycle belongs to topology tooling.
 
-The effective COMMERCE graph supplies `tooling.acceptance.commerceJourney`:
+At invocation, nTooling selects the Commerce receiver and reads the project’s
+`commerceJourney` profile from `test/fixtures/acceptance.json` and its optional
+environment overlay. The command consumes these fields.
 `productCode`, `variantCode`, `secondaryProductCode`, `secondaryVariantCode`,
 `categoryCode`, `storeCode`, `locale`, `channelCode`, `jurisdiction`, `currency`,
 `promotionCode`, `providerToken`, `shippingAddress`, `shippingMethod`,
-`paymentMethod`. There are no sample application fallbacks. Payment inputs must
-target an approved sandbox, and source configuration must never carry live secrets.
+`paymentMethod`. There are no sample application fallbacks. Cash on delivery requires explicit `acceptTerms: true` in the reviewed fixture.
+Provider-backed payment inputs must target an approved sandbox, and source configuration must never carry live secrets.
 An optional `couponCode` is the redeemable token legitimately purchased and
 delivered to the existing primary customer, not the coupon record ID, campaign
 code or digital Product code. Provide that buyer's
@@ -140,6 +142,22 @@ evidence and attempt idempotency. Offline probes cover decline/cancel; projects
 replace the provider adapter for credentialed integrations without bypassing this
 Checkout condition.
 
+### Payment Provider Selection and Capture
+
+For a new authorization, Checkout requests the effective method and adapter from
+Payment. A scoped read checks the original Payment phase before a fresh dispatch.
+A failed, malformed or ambiguous read stops the flow. Replay uses the retained
+method, adapter and mode without reapplying the current fresh selection. Recovery
+for an auction hold follows the existing eligible hold and its original adapter.
+
+After Order creation, Checkout confirms a terminal capture receipt for the exact
+original authorization before committing Promotions, selling Digital items,
+releasing Fulfillment or delivering Digital items. Offline cash-on-delivery and
+certificate-only placement keep their existing paths. An unconfirmed capture
+retains the original authorization and capture key in protected recovery evidence
+and leaves existing reservations fenced. It cannot trigger automatic VOID or
+REFUND, accounting release, or digital delivery.
+
 ## Payment Compensation Confirmation
 
 The default compensate port requires VOIDED for VOID or REFUND_SUCCEEDED/REFUNDED
@@ -156,6 +174,12 @@ type, original reversal key and recovery status. Recovery persistence is read ba
 through the protected generated owner before returning success or retained failure.
 Save acknowledgment alone is not durable evidence.
 
+Fixed-price completion requires the original Cart in the signed tenant and buyer
+scope. Checkout reads the complete active entry set, retires each entry and Cart
+at its original revision, and verifies each successor. Replaying a closed Cart
+preserves its revision. An absent Cart leaves orphan entries untouched. The
+completion checkpoint accepts the closure receipt only for the original Cart.
+
 Before any compensation effect, a Payment-bearing checkpoint checks existing
 recovery under the original scoped placement identity. Matching COMPENSATED or
 COMPENSATION_REQUIRED records return unchanged without repeating owner actions;
@@ -170,6 +194,26 @@ COMPENSATION_REQUIRED; a qualified owning recovery bridge is still required.
 Checkout cannot invent Order approval, refund tokens, stock authority or live
 settlement. Offline labels stay offline. Existing Inventory/Digital/Promotion
 owner confirmations and uncertain-acquisition flags remain separate obligations.
+
+### Basket ownership and closure
+
+For ordinary placement, Checkout acquires the Cart owner's durable claim for the signed buyer, Enterprise, merchant, Cart, reviewed revision, Order and idempotency key. Cart captures the original active line codes and revisions. Checkout validates and prices that same revision, then advances the claim from `PREPARED` to `EXECUTING` before its first inventory reservation or payment operation. One worker can make that transition. An edit or competing placement receives a conflict while the claim is held. A rejected review releases a prepared claim. An interrupted start requires reconciliation under the original command.
+
+Once Order confirms placement, Cart enters `CLOSING`, retires each retained entry at its reviewed revision, and marks the parent Cart `PLACED` and inactive. A retry can finish a partially retired basket. Reading the terminal `CLOSED` claim returns the original number of ordered entries. Confirmed compensation records that the original command is spent before freeing the active Cart for another edit or purchase. A delayed retry of the compensated command cannot release a subsequent shopper's claim.
+
+Checkout persists `FINALIZING_CART` with the original Order, completed phases and the Cart claim digest before attempting terminal closure. If a reply or worker is lost, the original signed command reads its checkpoint, verifies that evidence, and resumes Cart finalization. A confirmed matching closure advances the checkpoint to `COMPLETED`. An unconfirmed closure retains `FINALIZING_CART`. Recovery may retry the original close. It must not issue another Order, authorization, capture, stock reservation or consignment.
+
+For placement records created before claims existed, Checkout reads the signed retained Order, compares its original lines with the Cart entries and verifies quantity, SKU and owner scope. This includes already retired rows after an interrupted close. A fully closed matching Cart returns its original closure. Otherwise Cart adopts the verified original entries and completes the same close operation. Missing or conflicting evidence holds closure. Auction authorization continues through its existing phase journal.
+
+The shopper client supplies one idempotency key per edit and resends the original payload and key after a lost transport response. A revision conflict requires a fresh Cart read before a new edit. The Cart claim and receipts belong to Framework and use the existing owner persistence and authentication paths.
+
+### Empty Order with an offline card authorization
+
+A new placement requires a calculated Cart with at least one line. A legitimate nonempty Cart can still have zero cash consideration under its existing terms.
+
+Use the signed compensation recovery operation on the original command for a historical empty Order on a Local or Test operational receiver. Checkout verifies the original buyer, actor, Enterprise, merchant, Cart, Order and command. Order verifies its original placement, zero-valued totals and absence of lines, consignments and lifecycle requests. Payment checks its original offline card authorization, the exact amount and currency, and all Payment entries for the Order. A capture, refund, additional operation, conflicting receipt or unconfirmed owner read holds recovery.
+
+The offline adapter verifies the original authorization reference and produces a terminal void bound to the original payment key. Order cancels the original record after Payment reads back that void. Checkout records compensation after it reads the cancelled Order and reconciles the Payment entries. A repeat recovery verifies the retained outcome and returns the same command. The original Order and authorization remain available for audit.
 
 Validation: checkoutCompensationSafetyContract.test.js covers terminal and
 pending/failed/error outcomes, changed financial identity, retained replay, actual
@@ -445,3 +489,40 @@ Checkout resolves payment adapters through Payment Core’s configured provider 
 Always pass the original provider code for capture or compensation; a later project
 selection must not redirect an existing payment. Activation and payment authority
 remain independently enforced by the existing owners.
+
+## Receiver contribution defaults
+
+checkoutCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.checkoutCore.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Physical delivery selection
+
+The private placement operation takes the shipping method and any required destination from the signed shopper. Checkout first validates the calculated Cart, uses the same physical/digital inventory classification as reservations, and obtains the original Cart owner, merchant and Store. Fulfillment validates its customer methods and keeps the entered address in its private, insert-only receipt. The selected method code and opaque delivery reference are the only delivery fields written to Checkout evidence, Order and consignment.
+
+Placement validates the selection before reserving stock or authorizing Payment. Original-key replay checks the private owner, Order and consignment against the retained pair. A changed method, destination, Store, owner or partial pair holds the purchase. The existing recovery confirmation accepts no replacement shipping inputs. Historical Orders and existing auction placements retain the contract under which they started. Digital-only carts do not acquire physical delivery evidence. Carrier dispatch remains a separate Fulfillment operation.
+
+
+### Cart-scoped payment methods and delivery
+
+The existing private Checkout payment-methods read projects
+`requiresPhysicalDelivery` only after matching the complete active line set
+to its Cart revision and applying the placement-owned digital classifier. A
+current matching Cart calculation supplies the strategy, with Cart's read-only
+availability port available when needed. A coupon purchase excludes cash on
+delivery, including mixed carts. Missing owner evidence leaves delivery
+unconfirmed and excludes deferred payment. Placement independently verifies
+the selected consideration and any physical delivery reference.

@@ -10,7 +10,15 @@
  */
 
 "use strict";
-/** @module digitalCore/test/merchantStaffAuthorityContract @description Exercises real merchant staff admission against failed Profile envelopes, conflicting signed aliases, malformed denial evidence and asynchronous caller mutation. Isolated owner ports are not native acceptance. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/merchantStaffAuthorityContract
+ * @description Exercises real merchant staff admission against failed Profile envelopes, conflicting signed
+ *   aliases, malformed denial evidence and asynchronous caller mutation. Isolated owner ports are not native
+ *   acceptance.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const merchant = require("../src/service/defaultDigitalCommerceMerchantService");
@@ -36,6 +44,7 @@ function fixture(t) {
   global.CONFIG = { get: (key) => key === "runtimeRole" ? { publication: "OPERATIONAL" } :
     key === "digitalCore" ? { merchantRedemption: { enabled: true } } : undefined };
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("./helpers/runtimeReceiverApprovalFixture"),
     DefaultSecuredRequestPipelineService: {
       getGrantedPermissions: () => ["commerce.coupon.pos.redeem"],
       isPermissionGranted: (permission, granted) => granted.includes(permission) || granted.includes("*"),
@@ -146,6 +155,7 @@ test("each admission refreshes Profile authority and detaches its result from ca
   r.authData.enterpriseCode = "vendor";
   r.authData.loginId = "intruder";
   r.payload.merchantReceiptReference = "CHANGED";
+  await new Promise(resolve => setImmediate(resolve));
   complete({ result: state.value });
   const first = await pending;
   assert.equal(first.authData.enterpriseCode, "issuer");
@@ -306,11 +316,11 @@ test("merchant instruction CAS binds full original scope, lifecycle and claim st
     assert.deepEqual(request.query, { tenant: "tenant", enterpriseCode: "issuer", code: "entitlement",
       revision: 1, status: "ACTIVE", claimStatus: "UNCLAIMED" });
     saved = { ...item, ...request.model };
-    return { code: "SUC_UPDATE", result: { acknowledged: true, matchedCount: 1 } };
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
   } };
   assert.equal((await merchant.update(r, item, patch)).revision, 2);
   SERVICE.DefaultDigitalEntitlementService.update = async () => ({
-    code: "SUC_UPDATE", result: { acknowledged: true, matchedCount: 0 },
+    code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 },
   });
   await assert.rejects(merchant.update(r, item, patch), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
 });
@@ -340,7 +350,7 @@ for (const key of ["providerCode", "ownerId", "productCode", "orderCode", "purch
         [key]: key === "purchasePolicy" ? { altered: true } : "changed" }],
     };
     SERVICE.DefaultDigitalEntitlementService = { update: async () => ({
-      code: "SUC_UPDATE", result: { acknowledged: true, matchedCount: 1 },
+      code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
     }) };
     await assert.rejects(merchant.update(r, item, patch), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
   });

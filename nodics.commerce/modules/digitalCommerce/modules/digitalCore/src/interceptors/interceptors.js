@@ -9,11 +9,26 @@
 
  */
 
-/** @module digitalCore/interceptors/interceptors @description Keeps Enterprise participation records private to admitted owner transactions. @layer interceptor @owner digitalCore */
+/**
+ * @module digitalCore/interceptors/interceptors
+ * @description Keeps Enterprise participation records private to admitted owner transactions.
+ * @layer interceptor
+ * @owner digitalCore
+ * @override A later active module can contribute interceptor declarations at src/interceptors/interceptors.js and retain their pipeline ordering.
+ */
 module.exports = {};
 for (const item of ['digitalBundleOwnerPolicy', 'digitalParticipationCommand']) {
     for (const trigger of ['preSave', 'preUpdate', 'preRemove']) module.exports[item + trigger] = {
         type: 'schema', item, trigger, active: 'true', index: -70,
         handler: 'DefaultDigitalParticipationService.protect',
+    };
+}
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['digitalCoreRuntimeReceiverApproval' + trigger] = {
+        type: 'schema', item: 'digitalCoreRuntimeReceiverApproval', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
     };
 }

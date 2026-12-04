@@ -13,7 +13,7 @@
  * @module nCache/nodeCache/service/cache/DefaultLocalCacheService
  * @description Implements the cache adapter contract for process-local storage without mutating caller-owned values.
  * @layer service
- * @owner nCache/nodeCache
+ * @owner nodeCache
  * @override Project modules may replace local storage while preserving namespacing, TTL, miss, consume, clone, and invalidation contracts.
  */
 
@@ -28,10 +28,12 @@ module.exports = {
             const incoming = options.value && options.value[field];
             if (!Number.isSafeInteger(incoming) || incoming < 0) throw new Error('Invalid cache version');
             const current = options.channel.client.get(key);
-            if (current && (!Number.isSafeInteger(current[field]) || current[field] < 0)) throw new Error('Invalid stored cache version');
-            const assigned = options.advance === true ? Math.max(incoming, current ? current[field] + 1 : incoming) : incoming;
+            const present = current !== undefined;
+            const previous = current?.[field];
+            if (present && (!Number.isSafeInteger(previous) || previous < 0)) throw new Error('Invalid stored cache version');
+            const assigned = options.advance === true && present ? Math.max(incoming, previous + 1) : incoming;
             if (!Number.isSafeInteger(assigned)) throw new Error('Cache version overflow');
-            if (current && assigned < current[field]) throw new Error('Stale versioned cache write');
+            if (present && assigned < previous) throw new Error('Stale versioned cache write');
             const stored = _.cloneDeep(options.value);
             stored[field] = assigned;
             options.channel.client.set(key, stored, SERVICE.DefaultCacheConfigurationService.resolveTtl(options));
@@ -67,7 +69,7 @@ module.exports = {
             try {
                 let key = SERVICE.DefaultCacheConfigurationService.createStorageKey(options);
                 let ttl = SERVICE.DefaultCacheConfigurationService.resolveTtl(options);
-                this.LOG.debug('Putting value in Local cache storage with key: ' + key + ' TTL: ' + ttl);
+
                 let storedValue = _.cloneDeep(options.value);
                 options.channel.client.set(key, storedValue, ttl);
                 resolve({ code: 'SUC_CACHE_00000', result: _.cloneDeep(storedValue) });
@@ -82,9 +84,9 @@ module.exports = {
         return new Promise((resolve, reject) => {
             try {
                 let key = SERVICE.DefaultCacheConfigurationService.createStorageKey(options);
-                this.LOG.debug('Getting value from Local cache storage with key: ' + key);
+
                 let value = options.channel.client.get(key);
-                if (value) {
+                if (value !== undefined) {
                     resolve(_.cloneDeep(value));
                 } else {
                     reject(new CLASSES.CacheError('ERR_CACHE_00001', 'Could not found any value for key: ' + key));
@@ -102,7 +104,7 @@ module.exports = {
             try {
                 let key = SERVICE.DefaultCacheConfigurationService.createStorageKey(options);
                 let value = options.channel.client.get(key);
-                if (!value) return reject(new CLASSES.CacheError('ERR_CACHE_00001', 'Could not found any value for key: ' + key));
+                if (value === undefined) return reject(new CLASSES.CacheError('ERR_CACHE_00001', 'Could not found any value for key: ' + key));
                 options.channel.client.del(key);
                 resolve(_.cloneDeep(value));
             } catch (error) {
@@ -122,7 +124,9 @@ module.exports = {
                     !Number.isSafeInteger(maximum) || maximum < 1) {
                     throw new Error('Bounded increment requires positive safe integer amount and maximum');
                 }
-                let current = options.channel.client.get(key) || 0;
+                const stored = options.channel.client.get(key);
+                const current = stored === undefined ? 0 : stored;
+                if (!Number.isSafeInteger(current) || current < 0) throw new Error('Invalid stored bounded counter');
                 let next = current + amount;
                 if (next > maximum) return resolve({ allowed: false, value: current, maximum: maximum });
                 let ttl = SERVICE.DefaultCacheConfigurationService.resolveTtl(options);
@@ -136,27 +140,16 @@ module.exports = {
 
     /** Invalidates keys within the configured channel and optional prefix scope. */
     flushByPrefix: function (options) {
-        let _self = this;
+
         return new Promise((resolve, reject) => {
             try {
                 let cacheKeys = options.channel.client.keys();
                 if (!Array.isArray(cacheKeys)) throw new Error('Local cache client keys() must return an array');
-                if (options.prefix || options.tenant) {
-                    let prefix = SERVICE.DefaultCacheConfigurationService.createStoragePrefix(options) + (options.prefix || '');
-                    _self.LOG.debug('Flushing value in local cache stored with prefix: ' + prefix);
-                    let delKeys = [];
-                    cacheKeys.forEach(key => {
-                        if (key.startsWith(prefix)) {
-                            options.channel.client.del(key);
-                            delKeys.push(key);
-                        }
-                    });
-                    resolve({ code: 'SUC_CACHE_00000', result: delKeys });
-                } else {
-                    _self.LOG.debug('Flushing all values stored in local cache');
-                    options.channel.client.flushAll();
-                    resolve({ code: 'SUC_CACHE_00000', result: cacheKeys });
-                }
+                const prefix = SERVICE.DefaultCacheConfigurationService.createStoragePrefix(options) + (options.prefix || '');
+
+                const keys = cacheKeys.filter(key => key.startsWith(prefix));
+                for (const key of keys) options.channel.client.del(key);
+                resolve({ code: 'SUC_CACHE_00000', result: keys });
             } catch (error) {
                 reject(new CLASSES.CacheError(error));
             }
@@ -166,14 +159,13 @@ module.exports = {
     flushByKeys: function (options) {
         return new Promise((resolve, reject) => {
             try {
-                let _self = this;
                 let tmpKeys = [];
                 if (options.keys && options.keys.length > 0) {
                     for (var i = 0; i < options.keys.length; i++) {
                         tmpKeys[i] = SERVICE.DefaultCacheConfigurationService.createStorageKey(options, options.keys[i]);
                     }
                 }
-                _self.LOG.debug('Flushing value in local cache stored with keys: ' + tmpKeys);
+
                 options.channel.client.del(tmpKeys);
                 resolve({
                     code: 'SUC_CACHE_00000',

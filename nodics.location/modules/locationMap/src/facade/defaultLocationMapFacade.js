@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/src/facade/defaultLocationMapFacade @description Coordinates Location Map API intents with map configuration services. @layer facade @owner locationMap */
+/**
+ * @module locationMap/src/facade/defaultLocationMapFacade
+ * @description Coordinates Location Map API intents with map configuration services.
+ * @layer facade
+ * @owner locationMap
+ * @override A later active module can extend DefaultLocationMapFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Delegates retrieval of the public-safe map configuration through the Location owner. */
     getPublicConfiguration: function (request) {

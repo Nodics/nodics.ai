@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteAssetSaleTransferContract @description Verifies Waste-side sale transfer contracts stay policy-driven and externalize Commerce/Wallet ownership. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteAssetSaleTransferContract
+ * @description Verifies Waste-side sale transfer contracts stay policy-driven and externalize
+ *   Commerce/Wallet ownership.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const service = require('../src/service/defaultWasteAssetSaleTransferService');
 

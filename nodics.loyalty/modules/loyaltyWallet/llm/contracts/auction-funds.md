@@ -70,15 +70,14 @@ in Wallet `config/properties.js`:
 ```js
 loyalty: {
   auctions: {
-    enabled: false,
     maximumCommands: 10000,
     biddingEvidence: {
-      moduleName: "bidding", connectionName: "commerce",
+      moduleName: "bidding",
       targetAuthority: { publication: "OPERATIONAL" }, apiVersion: "v0",
       apiName: "/auctions/funds-evidence", timeoutMs: 10000, maxAttempts: 1
     },
     checkoutEvidence: {
-      moduleName: "checkoutCore", connectionName: "commerce",
+      moduleName: "checkoutCore",
       targetAuthority: { publication: "OPERATIONAL" }, apiVersion: "v0",
       apiName: "/checkout/auction-funds/evidence", timeoutMs: 10000, maxAttempts: 1
     }
@@ -86,16 +85,18 @@ loyalty: {
 }
 ```
 
-Deployment supplies intentional connection overrides/enabling only. Missing
-config fails closed. Admission requires enabled true, positive safe integer
-command capacity, complete target module/connection/runtime/path, positive
-integer timeout and maxAttempts exactly one. Existing
+nService resolves the operational Bidding or Checkout owner from deployment metadata. A reviewed deployment can select its own connection by overriding `connectionName`. Missing
+configuration refuses the call. With no explicit enablement, new qualification
+requires the exact governed Bidding Store proof. Explicit false refuses the
+capability. Explicit true retains the existing deployment opt-in and all signed
+participant, spend, scope and accounting checks. Each evidence client checks
+its concrete owner, Operational authority, version, relative API path, positive
+timeout and single attempt before forwarding original credentials. Existing
 `loyalty.transactions.moduleName` remains framework-defined. All schemas must
 share the qualified transaction wrapper. Unit fixtures merge owner defaults
 before their explicit test overrides. No Wallet schema additions are needed;
 existing metadata holds selections/receipts. Reservation's holdPolicy enum now
-admits AUCTION_ROUND alongside EXTERNAL_OUTCOME. Parent should link this new
-contract from shared Wallet README/AGENTS/contract index during its doc pass.
+admits AUCTION_ROUND alongside EXTERNAL_OUTCOME. The Wallet contract index links the protected auction-funds operations.
 
 ## Integrated API
 

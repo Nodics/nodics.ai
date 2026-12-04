@@ -13,15 +13,31 @@
  * @module nPublish/controller/DefaultPublicationLifecycleController
  * @description Maps authorized administration requests to the provider-neutral publication lifecycle without exposing persistence operations.
  * @layer controller
- * @owner nPublish
+ * @owner publish
  * @override Projects may replace request mapping while retaining lifecycle permissions, optimistic revision, tenant, and audit contracts.
  */
 module.exports = {
+    /** Lists or confirms one owner rollout revision with the existing tenant administrator's authority. */
+    deliveryPolicy: function (operation, request, callback) {
+        const owner = SERVICE.DefaultPublicationDeliverySelectionService;
+        const moduleName = request.httpRequest?.params?.ownerModule;
+        const pending = Promise.resolve().then(() => {
+            if (operation === 'confirm') return owner.approve(request, moduleName, request.httpRequest?.body);
+            owner.operator(request);
+            return owner.read(request.tenant, moduleName);
+        });
+        if (!callback) return pending;
+        return pending.then(result => callback(null, { code: 'SUC_PUB_00000', result }), callback);
+    },
+    /** Reads the draft or approved Store rollout to be reviewed. */
+    deliveryPolicyRead: function (request, callback) { return this.deliveryPolicy('read', request, callback); },
+    /** Applies a separately confirmed exact revision, never automatically during import. */
+    deliveryPolicyConfirm: function (request, callback) { return this.deliveryPolicy('confirm', request, callback); },
     /** Maps an explicit bounded publication setup plan to its existing owner without approval authority. */
     setup: function (operation, request, callback) {
         const promise = Promise.resolve().then(() => SERVICE.DefaultPublicationSetupService[operation](request, request.httpRequest?.body));
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_PUB_00000', result })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_PUB_00000', result }), callback);
     },
     /** Reads setup readiness without publishing. */
     setupStatus: function (request, callback) { return this.setup('status', request, callback); },
@@ -31,7 +47,7 @@ module.exports = {
     setupObserve: function (request, callback) {
         const promise = Promise.resolve().then(() => SERVICE.DefaultPublicationSetupObservationService.observe(request, request.httpRequest?.body));
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_PUB_00000', result })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_PUB_00000', result }), callback);
     },
     /** Rejects publication mutation on delivery-only runtimes and normalizes bounded request input. */
     prepare: function (request) {
@@ -91,14 +107,14 @@ module.exports = {
                 ? SERVICE.DefaultPublicationLifecycleService.inspect(request)
                 : SERVICE.DefaultPublicationLifecycleService[operation](request));
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_PUB_00000', result: result || null })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_PUB_00000', result: result || null }), callback);
     },
     /** Invokes one bounded operator operation without exposing repository CRUD. */
     invokeOperations: function (operation, request, callback) {
         try { this.prepare(request); } catch (error) { if (callback) return callback(error); return Promise.reject(error); }
         let promise = this.assertAdministration(operation, request).then(() => SERVICE.DefaultPublicationOperationsService[operation](request));
         if (!callback) return promise;
-        promise.then(result => callback(null, { code: 'SUC_PUB_00000', result: result || null })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_PUB_00000', result: result || null }), callback);
     },
     /** Creates a publication request. */
     create: function (request, callback) { return this.invoke('create', request, callback); },

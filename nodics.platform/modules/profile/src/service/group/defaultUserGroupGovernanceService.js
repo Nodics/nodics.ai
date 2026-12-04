@@ -81,48 +81,22 @@ module.exports = {
         await SERVICE.DefaultIdentityCatalogueGovernanceService.authorizeGroupMutation(request);
         let updates = this.normalizeModels(request.model);
         let queryCode = request.query && request.query.code;
-        let governance = CONFIG.get('identityGovernance') || {};
-        return SERVICE.DefaultUserGroupService.get({
-            tenant: request.tenant,
-            authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-            options: { recursive: false, skipItemCache: true },
-            query: {},
-            searchOptions: {
-                pageSize: governance.groupValidationPageSize || 10000,
-                pageNumber: 1
-            }
-        }).then(async result => {
-            if (!/^SUC_/.test(result?.code || '') || result.success === false || result.error ||
-                result.errors && (!Array.isArray(result.errors) || result.errors.length) ||
-                !Array.isArray(result.result) || result.count !== result.result.length)
-                throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Complete fresh group inventory is required');
-            let existingGroups = result && result.result || [];
-            let targets = [];
-            if (request.query) {
-                const selected = await SERVICE.DefaultUserGroupService.get({
-                    tenant: request.tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-                    query: request.query, options: { recursive: false, skipItemCache: true },
-                    searchOptions: { pageSize: governance.groupValidationPageSize || 10000, pageNumber: 1 }
-                });
-                if (!/^SUC_/.test(selected?.code || '') || selected.success === false || selected.error ||
-                    selected.errors && (!Array.isArray(selected.errors) || selected.errors.length) ||
-                    !Array.isArray(selected.result) || selected.count !== selected.result.length)
-                    throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Complete fresh group targets are required');
-                targets = selected.result;
-            }
-            let models = targets.length ? targets.map(existing => {
-                const update = updates.find(model => model.code === existing.code) || updates[0];
-                const next = this.applyUpdate(existing, update);
-                if (next.code !== existing.code) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Group identity cannot change');
-                return next;
-            }) : updates.map(update => {
-                let code = update.code || update.$set && update.$set.code || queryCode;
-                let existing = existingGroups.find(group => group.code === code);
-                return this.applyUpdate(existing, Object.assign({}, update, code ? { code: code } : {}));
-            });
-            await this.validatePermissions(models);
-            this.validateGraph(models, existingGroups);
-            return true;
+        const inventory = SERVICE.DefaultPrincipalSecurityStampGovernanceService;
+        const groups = SERVICE.DefaultUserGroupService;
+        const existingGroups = await inventory.inventory(groups, request.tenant, {});
+        const targets = request.query ? await inventory.inventory(groups, request.tenant, request.query) : [];
+        let models = targets.length ? targets.map(existing => {
+            const update = updates.find(model => model.code === existing.code) || updates[0];
+            const next = this.applyUpdate(existing, update);
+            if (next.code !== existing.code) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Group identity cannot change');
+            return next;
+        }) : updates.map(update => {
+            let code = update.code || update.$set && update.$set.code || queryCode;
+            let existing = existingGroups.find(group => group.code === code);
+            return this.applyUpdate(existing, Object.assign({}, update, code ? { code: code } : {}));
         });
+        await this.validatePermissions(models);
+        this.validateGraph(models, existingGroups);
+        return true;
     }
 };

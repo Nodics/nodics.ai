@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module nConfig/test/installedActivationDependency @description Isolated installed dependency closure and transactional registry admission. @layer test @owner nConfig */
+/**
+ * @module nConfig/test/installedActivationDependency
+ * @description Isolated installed dependency closure and transactional registry admission.
+ * @layer test
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const initializer=require('../src/service/DefaultFrameworkInitializerService'),utils=require('../src/utils/utils');
 function fixture(t){
@@ -37,6 +43,39 @@ test('missing installed dependency closure registers canonical parents and trans
  assert.equal(f.raw().externalCore.parent,'external');assert.equal(f.raw().externalCore.canonicalIdentity,'external/externalCore');assert.equal(f.registrations(),1);
  const again=f.owner.getActiveModules();assert.deepEqual(again,modules);assert.equal(f.registrations(),1);
 });
+test('short installed dependency discovers its canonical descriptor outside selected roots', t => {
+ const f = fixture(t);
+ f.raw().client.metaData.requiredModules = ['gateway'];
+ f.write(path.join(f.external, 'modules/gateway'), 'vendor.identity.gateway', 'capability');
+ const modules = f.owner.getActiveModules();
+ assert.ok(modules.includes('vendor.identity.gateway'));
+ assert.ok(!modules.includes('gateway'));
+ assert.equal(f.raw()['vendor.identity.gateway'].name, 'vendor.identity.gateway');
+ assert.equal(f.registrations(), 1);
+});
+
+test('startup and implicit discovery roots find a functional owner outside the selected tree and reject installed conflicts', t => {
+ const f = fixture(t);
+ const project = NODICS.getCustomHome();
+ const extension = { functionalModule: 'shipping' };
+ const ownerMetadata = { kind: 'group', runtimeModule: true, functionalModule: { identity: 'vendor.shipping' } };
+ f.write(f.external, 'external', 'group', { nodics: ownerMetadata });
+ f.write(path.join(f.framework, 'accelerator'), 'shipping', 'group');
+ f.raw().server.metaData.nodics.extends = [extension];
+ const roots = () => utils.configurationModuleRoots({ extends: [extension] }, f.framework, project);
+ assert.deepEqual(roots(), ['external']);
+ const active = f.owner.getActiveModules();
+ assert.ok(active.includes('external'));
+ assert.ok(!active.includes('shipping'));
+ f.write(path.join(f.framework, 'competing'), 'unselected', 'group', {
+   nodics: { ...ownerMetadata, functionalModule: { identity: 'customer.shipping' } },
+ });
+ assert.throws(roots, /Ambiguous functional module owner/);
+ const registrations = f.registrations();
+ assert.throws(() => f.owner.getActiveModules(), /Ambiguous functional module owner/);
+ assert.equal(f.registrations(), registrations);
+});
+
 for(const mode of ['missing','cycle','duplicate','escape'])test('installed dependency '+mode+' fails without partial registry mutation',t=>{
  const f=fixture(t),before=JSON.stringify(f.raw());
  if(mode==='missing')f.write(path.join(f.external,'modules/core'),'externalCore','capability',{requiredModules:['absent']});

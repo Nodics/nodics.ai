@@ -11,9 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module digitalCore/test/digitalNativePersistenceAcceptance
- * @description Opt-in native generated entitlement/delivery persistence, exact replay, CAS race and interrupted recovery. Synthetic upstream sale inputs qualify only Digital persistence, never payment, publication or purchased rights.
- * @layer test @owner digitalCore
+/**
+ * @module digitalCore/test/digitalNativePersistenceAcceptance
+ * @description Opt-in native generated entitlement/delivery persistence, exact replay, CAS race and
+ *   interrupted recovery. Synthetic upstream sale inputs qualify only Digital persistence, never payment,
+ *   publication or purchased rights.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');

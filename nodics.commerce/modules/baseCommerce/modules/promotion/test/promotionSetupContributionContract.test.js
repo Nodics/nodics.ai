@@ -42,7 +42,7 @@ function fixture(t) {
         tenant: 'tenantA', enterpriseCode: 'issuerA', tokenType: 'access', principalType: 'human', loginId: 'operatorA' } };
     const settings = { couponOffers: structuredClone(require('../config/properties').promotion.couponOffers),
         budgetAdmission: { maximumCampaignsPerContribution: 50 },
-        publication: { runtimeRole: 'ONLINE', delivery: { enabled: true, storeCodes: ['storeA'], rootCodesByStore: { storeA: ['rootA'] } } } };
+        publication: { runtimeRole: 'ONLINE' } };
     const rows = [], histories = {}, state = { writes: 0, reads: 0, lost: false, malformed: false, allowed: true,
         indexes: [{ unique: true, key: { code: 1 } }] };
     const model = { primaryKey: 'code', versioned: false, rawSchema: { definition: { budgetAdmission: { type: 'object' } } },
@@ -56,14 +56,21 @@ function fixture(t) {
             return structuredClone(input.model);
         } };
     const rowsFor = (values, query) => values.filter(row => Object.entries(query).every(([key, value]) => row[key] === value));
-    const envelope = values => ({ code: 'SUC_TEST', result: structuredClone(values) });
-    global.CONFIG = { get: () => settings };
-    global.UTILS = { createModelName: name => name };
+    const envelope = values => ({ code: 'SUC_FIND_00000', count: values.length, result: structuredClone(values) });
+    global.CONFIG = { get: key => key === 'runtimeRole' ? { publication: 'OPERATIONAL' } : settings };
+    global.UTILS = { ...require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), createModelName: name => name };
     global.NODICS = { getModels: (module, tenant) => {
         assert.equal(module, 'promotion'); assert.equal(tenant, 'tenantA'); return { promotion: model };
     } };
     global.SERVICE = {
+        DefaultModuleService: { isLocalModuleActive: name => ['promotion', 'publish'].includes(name) },
         DefaultPromotionBudgetAdmissionService: { ...admission },
+        DefaultPublicationDeliverySelectionService: { resolve: async (request, moduleName) => {
+            assert.equal(request.tenant, 'tenantA'); assert.equal(moduleName, 'promotion');
+            return request.storeCode === 'storeA'
+                ? { adopted: true, selected: true, rootCodes: ['rootA'], revision: 1 }
+                : { adopted: true, selected: false };
+        } },
         DefaultCouponOfferService: couponOffer,
         DefaultPromotionOperationService: operation,
         DefaultExactAmountService: exact,
@@ -92,7 +99,7 @@ function fixture(t) {
             get: async command => state.malformed ? { code: 'ERR_TEST', result: [] } : envelope(rowsFor(rows, command.query)),
             save: async command => {
                 SERVICE.DefaultPromotionBudgetAdmissionService.protectSave(command);
-                return { code: 'SUC_TEST', result: await save.persistModel({ ...command, schemaModel: model }) };
+                return { code: 'SUC_SAVE_00000', result: await save.persistModel({ ...command, schemaModel: model }) };
             },
         },
     };
@@ -305,7 +312,7 @@ test('each operational history owner independently prevents first-use initializa
 
 test('failed reads, unsupported insert providers, and unqualified installed uniqueness refuse writes', async t => {
     const f = fixture(t); f.state.malformed = true;
-    await assert.rejects(setup.preflightContribution(f.request), /persistence was not confirmed/);
+    await assert.rejects(setup.preflightContribution(f.request), { code: 'ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED' });
     f.state.malformed = false;
     for (const indexes of [[], [{ unique: true, sparse: true, key: { code: 1 } }],
         [{ unique: true, partialFilterExpression: { active: true }, key: { code: 1 } }],
@@ -498,4 +505,36 @@ test('budget mutation helper has private request identity and generic retry cann
     assert.equal(operation.isBudgetConsumptionWrite(captured), false);
     admission.protect(captured);
     assert.deepEqual(captured.query.budgetAdmission, { $exists: false });
+});
+
+test('the selected tenant controls setup bounds and pacing before campaign writes', async t => {
+    const f = fixture(t), get = CONFIG.get;
+    CONFIG.get = (name, tenant) => name === 'promotion' && tenant === f.request.tenant
+        ? { ...f.settings, budgetAdmission: { maximumCampaignsPerContribution: 1 }, setupPacing: { issuanceDelayMs: 7 } }
+        : get(name, tenant);
+    assert.deepEqual(setup.batchPacing(f.request.tenant), { preflightDelayMs: 0, issuanceDelayMs: 7 });
+    f.payload.campaigns.push({ ...f.payload.campaigns[0], promotionCode: 'second' });
+    await assert.rejects(setup.installContribution(f.request), { code: 'ERR_PROMOTION_SETUP_INVALID' });
+    assert.equal(f.state.writes, 0);
+});
+
+test('campaign initialization requires complete original history reads before the first budget', async t => {
+    const f = fixture(t);
+    for (const receipt of [{ code: 'SUC_SAVE_00000', count: 0, result: [] },
+        { code: 'SUC_FIND_00000', failed: true, count: 0, result: [] },
+        { code: 'SUC_FIND_00000', count: 0, totalCount: 1, result: [] }]) {
+        SERVICE.DefaultPromotionBudgetLedgerService.get = async () => receipt;
+        await assert.rejects(setup.installContribution(f.request), { code: 'ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED' });
+    }
+    assert.equal(f.state.writes, 0);
+});
+
+test('a lost campaign insert acknowledgement reconciles one original initialization', async t => {
+    const f = fixture(t);
+    f.state.lost = true;
+    const result = await setup.installContribution(f.request);
+    assert.equal(result.data.campaigns[0].replayed, true);
+    assert.equal(f.state.writes, 1);
+    assert.equal((await setup.installContribution(f.request)).data.campaigns[0].replayed, true);
+    assert.equal(f.state.writes, 1);
 });

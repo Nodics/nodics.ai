@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "ownerModule": "profile",
+  "entries": [
+    {
+      "namespace": "profile",
+      "key": "navigation.title",
+      "defaultMessage": "People and access",
+      "parameters": [],
+      "exposure": "OPERATOR"
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.title",
+      "defaultMessage": "Recover your account",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استعادة حسابك"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.title.source",
+      "defaultMessage": "Recover your account",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Recover your account"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "login.failed",
+      "defaultMessage": "Sign-in failed",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "protected": true,
+      "overrideScopes": [
+        "STANDARD"
+      ]
+    }
+  ]
+}

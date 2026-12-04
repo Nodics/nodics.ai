@@ -1,6 +1,6 @@
 # Store examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Store contracts for deployment placement, outlet reads and Sales Channels](../contracts/README.md)
 
 ```js
 SERVICE.DefaultStoreContextService.resolveStoreCode({

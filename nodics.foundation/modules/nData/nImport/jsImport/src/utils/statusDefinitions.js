@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/jsImport/src/utils/statusDefinitions.js
- * @description Provides shared jsImport status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for jsImport status definitions. This file contributes no entries.
+ * @layer config
  * @owner jsImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

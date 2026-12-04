@@ -9,13 +9,15 @@
 
  */
 
-/** @module import/acceptance/defaultStagedSampleAcceptanceService @description Canonical sample release API acceptance with application-owned selections. @owner import @layer tooling */
+/** @module import/acceptance/defaultStagedSampleAcceptanceService @description Canonical sample release API acceptance with application-owned selections. @owner import @layer tooling
+ * @override Supply project-owned release selections and the approved deployment endpoint when invoking the shared acceptance command.
+ */
 import { pathToFileURL } from 'node:url';
 import probe from '../../../../../../nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
-import { readProjectEnvironmentConfiguration, projectRuntime, projectEndpointUrl, projectCorsOrigin } from '../../../../../../nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
-import { parseAcceptanceResponse, authenticateAcceptanceEmployee } from '../../../../../../nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectRuntime } from '../../../../../../nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext } from '../../../../../../nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 
-/** Select only declared sample releases for the chosen Staged role; no customer names or filesystem assumptions. */
+/** Select active Staged Sample imports using the preparation step type. An omitted type denotes a data release. */
 export function stagedSampleReleaseCodes(profiles, selectedModules, targetRole) {
   if (typeof targetRole !== 'string' || !/^[A-Z][A-Z0-9_]*_STAGED$/.test(targetRole)) throw new Error('Select a Staged runtime role');
   if (!Array.isArray(selectedModules) || !selectedModules.length || selectedModules.some(name => typeof name !== 'string' || !name))
@@ -24,7 +26,8 @@ export function stagedSampleReleaseCodes(profiles, selectedModules, targetRole) 
   for (const profile of Object.values(profiles || {})) {
     if (profile.enabled === false) continue;
     for (const step of profile.dataPackages || []) {
-      if (step.dataType !== 'sample' || step.targetRuntimeRole !== targetRole || step.type === 'MEDIA_ASSET_MANIFEST') continue;
+      if (step.enabled === false || (step.type || 'DATA_RELEASE') !== 'DATA_RELEASE') continue;
+      if (step.dataType !== 'sample' || step.targetRuntimeRole !== targetRole) continue;
       if (typeof step.code !== 'string' || !selectedModules.includes(step.code.split(':')[0])) continue;
       codes.add(step.code);
     }
@@ -33,9 +36,7 @@ export function stagedSampleReleaseCodes(profiles, selectedModules, targetRole) 
   return [...codes];
 }
 
-function unwrap(body) { return body?.data ?? body?.result ?? body; }
-function releases(body) {
-  const data = unwrap(body);
+function releases(data) {
   return Array.isArray(data) ? data : Array.isArray(data?.releases) ? data.releases : [];
 }
 
@@ -58,47 +59,33 @@ export async function runStagedSampleAcceptance({
   configuration, profiles, selectedModules, targetRole, executeInstall = false,
   fetch: fetchRequest = globalThis.fetch, log = console.log,
 } = {}) {
-  const config = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '');
+  const { configuration: config, request, authenticate } = await createAcceptanceContext({ projectRoot, environment, configuration, fetch: fetchRequest });
   const platform = projectRuntime(config, { role: 'PLATFORM' });
   const effective = profiles || probe.read({ projectRoot, environment: config.environment,
-    server: platform.server, inheritEnvironment: true }).properties.backofficeApplicationInitialization?.profiles;
+    server: platform.server, inheritEnvironment: true, includeApplicationProfiles: true }).applicationProfiles;
   const codes = stagedSampleReleaseCodes(effective, selectedModules, targetRole);
-  const platformUrl = projectEndpointUrl(config, { role: 'PLATFORM' });
-  const targetUrl = projectEndpointUrl(config, { role: targetRole });
-  const common = { Origin: environment.AXIS_ORIGIN || projectCorsOrigin(config, 'axis'),
-    'x-enterprise-code': environment.NODICS_ENTERPRISE_CODE || 'default' };
-  const request = async (base, route, options = {}) => parseAcceptanceResponse(await fetchRequest(new URL(route, base), {
-    ...options, signal: AbortSignal.timeout(30000),
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...common, ...options.headers },
-  }), { route, errorLimit: 500 });
-  const auth = await authenticateAcceptanceEmployee({ request, baseUrl: platformUrl,
-    suppliedToken: environment.AXIS_AUTH_TOKEN || environment.NODICS_AUTH_TOKEN,
-    credentials: { loginId: environment.AXIS_LOGIN_ID || 'admin', password: environment.AXIS_PASSWORD || environment.NODICS_BOOTSTRAP_ADMIN_PASSWORD },
-    headers: common, routes: ['/nodics/profile/v0/employee/browser/authenticate', '/nodics/profile/v0/employee/authenticate'],
-    missingToken: route => route + ' returned no employee auth token', failureMessage: 'Employee authentication failed',
-  });
-  const headers = { ...common, ...auth };
-  const contract = unwrap(await request(targetUrl, '/nodics/system/v0/contract/openapi', { headers }));
+  const headers = await authenticate();
+  const contract = await request(targetRole, '/nodics/system/v0/contract/openapi', { headers });
   const paths = contract?.paths || contract?.openapi?.paths || {};
   const catalogue = '/nodics/import/v0/sample';
   for (const [route, method] of [[catalogue, 'get'], [catalogue + '/validate', 'post'], [catalogue + '/install', 'post']]) {
     if (!paths[route]?.[method]) throw new Error('Staged sample import contract is missing: ' + route);
   }
-  const available = selectedReleases(await request(targetUrl, catalogue, { headers }), codes, targetRole);
+  const available = selectedReleases(await request(targetRole, catalogue, { headers }), codes, targetRole);
   const versions = Object.fromEntries(available.map(release => [release.releaseCode, release.version]));
   const plan = { dataType: 'sample', releaseCodes: codes, expectedReleases: versions };
-  const validated = await request(targetUrl, catalogue + '/validate', { headers, method: 'POST', body: JSON.stringify(plan) });
-  const validation = unwrap(validated)?.validation;
+  const validated = await request(targetRole, catalogue + '/validate', { headers, method: 'POST', body: JSON.stringify(plan) });
+  const validation = validated?.validation;
   if (validation?.validationOnly !== true || validation?.importExecuted !== false) throw new Error('Sample validation must remain preflight-only');
   selectedReleases(validated, codes, targetRole, versions);
   if (executeInstall) {
     for (const release of available) {
       if (release.status === 'CURRENT') continue;
-      await request(targetUrl, catalogue + '/install', { headers, method: 'POST', body: JSON.stringify({
+      await request(targetRole, catalogue + '/install', { headers, method: 'POST', body: JSON.stringify({
         dataType: 'sample', releaseCodes: [release.releaseCode], expectedReleases: { [release.releaseCode]: release.version },
       }) });
     }
-    const installed = selectedReleases(await request(targetUrl, catalogue, { headers }), codes, targetRole, versions);
+    const installed = selectedReleases(await request(targetRole, catalogue, { headers }), codes, targetRole, versions);
     if (installed.some(release => release.status !== 'CURRENT')) throw new Error('Sample installation did not become CURRENT');
   }
   const evidence = { releaseCodes: codes, expectedReleases: versions, destination: targetRole,

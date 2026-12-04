@@ -14,6 +14,7 @@
  * @description Proves shutdown waits for unique acquired handles and attempts remaining closes after one provider failure.
  * @layer test
  * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');

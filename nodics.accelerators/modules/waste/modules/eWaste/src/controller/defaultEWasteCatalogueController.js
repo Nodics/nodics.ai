@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module eWaste/controller/defaultEWasteCatalogueController @description Maps public EWaste catalogue reads through the trusted eWaste context mapper. @layer controller @owner eWaste */
+/**
+ * @module eWaste/controller/defaultEWasteCatalogueController
+ * @description Maps public EWaste catalogue reads through the trusted eWaste context mapper.
+ * @layer controller
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteCatalogueController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Lists EWaste storefront cards; the target service cannot be supplied by callers. */
   catalogue: function (request, callback) {

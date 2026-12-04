@@ -67,7 +67,7 @@ module.exports = {
                 permission: 'publish.lifecycle.create', apiExposure: 'mediaManagement',
                 key: '/publication/requests', method: 'POST', controller: 'DefaultMediaStorageController',
                 operation: 'createRetainedPublication',
-                help: { requestType: 'secured', message: 'Captures an exact Media metadata version and requests governed publication approval.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/requests' },
+                help: { requestType: 'secured', message: 'Captures an exact Media metadata version and requests governed publication approval.' },
                 responses: { '200': { description: 'Media publication workflow request' } }
             },
             authorizeRetainedPublication: {
@@ -75,7 +75,7 @@ module.exports = {
                 permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: 'moduleInternal',
                 key: '/publication/authorize-target', method: 'POST', controller: 'DefaultMediaStorageController',
                 operation: 'authorizeRetainedPublication',
-                help: { requestType: 'internalService', message: 'Checks stored Media publication intent on Staged.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/authorize-target' },
+                help: { requestType: 'internalService', message: 'Checks stored Media publication intent on Staged.' },
                 responses: { '200': { description: 'Exact source operation authorization' } }
             },
             deployRetainedPublication: {
@@ -84,7 +84,7 @@ module.exports = {
                 bodyParserHandler: 'mediaPublicationBodyParserHandler',
                 key: '/publication/target/deploy', method: 'POST', controller: 'DefaultMediaStorageController',
                 operation: 'deployRetainedPublication',
-                help: { requestType: 'internalService', message: 'Prepares or activates retained Media content on the qualified Online target.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/target/deploy' },
+                help: { requestType: 'internalService', message: 'Prepares or activates retained Media content on the qualified Online target.' },
                 responses: { '200': { description: 'Retained Media target receipt' } }
             },
             retainedPublicationStatus: {
@@ -92,7 +92,7 @@ module.exports = {
                 permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: 'moduleInternal',
                 key: '/publication/target/status', method: 'POST', controller: 'DefaultMediaStorageController',
                 operation: 'retainedPublicationStatus',
-                help: { requestType: 'internalService', message: 'Reads activated Media version evidence.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/target/status' },
+                help: { requestType: 'internalService', message: 'Reads activated Media version evidence.' },
                 responses: { '200': { description: 'Active Media version' } }
             },
             rollbackRetainedPublication: {
@@ -100,7 +100,7 @@ module.exports = {
                 permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: 'moduleInternal',
                 key: '/publication/target/rollback', method: 'POST', controller: 'DefaultMediaStorageController',
                 operation: 'rollbackRetainedPublication',
-                help: { requestType: 'internalService', message: 'Restores a retained Media manifest without rereading Staged content.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/target/rollback' },
+                help: { requestType: 'internalService', message: 'Restores a retained Media manifest without rereading Staged content.' },
                 responses: { '200': { description: 'Retained Media rollback receipt' } }
             },
             reconcileRetainedPublication: {
@@ -108,7 +108,7 @@ module.exports = {
                 permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: 'moduleInternal',
                 key: '/publication/target/reconcile', method: 'POST', controller: 'DefaultMediaStorageController',
                 operation: 'reconcileRetainedPublication',
-                help: { requestType: 'internalService', message: 'Checks retained Media integrity without pointer repair or deletion.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/target/reconcile' },
+                help: { requestType: 'internalService', message: 'Checks retained Media integrity without pointer repair or deletion.' },
                 responses: { '200': { description: 'Retained Media integrity evidence' } }
             },
             applyPublicationDecision: {
@@ -116,7 +116,7 @@ module.exports = {
                 permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: 'moduleInternal',
                 key: '/workflow/actions/applyPublicationDecision', method: 'POST', controller: 'DefaultMediaStorageController',
                 operation: 'applyPublicationDecision',
-                help: { requestType: 'internalService', message: 'Claims a fixed Media publication decision from Process before nPublish transitions.', method: 'POST', url: 'http://host:port/nodics/media/v0/workflow/actions/applyPublicationDecision' },
+                help: { requestType: 'internalService', message: 'Claims a fixed Media publication decision from Process before nPublish transitions.' },
                 responses: { '200': { description: 'Claimed Media publication decision result' } }
             },
             listMediaContexts: {
@@ -130,9 +130,7 @@ module.exports = {
                 operation: 'listMediaContexts',
                 help: {
                     requestType: 'secured',
-                    message: 'Returns backend-owned media source context metadata for upload and management clients. Does not expose provider secrets.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/media/v0/contexts'
+                    message: 'Returns backend-owned media source context metadata for upload and management clients. Does not expose provider secrets.'
                 },
                 responses: { '200': { description: 'Media source context metadata' } }
             },
@@ -147,9 +145,7 @@ module.exports = {
                 operation: 'summarizeStorageProviders',
                 help: {
                     requestType: 'secured',
-                    message: 'Returns safe storage provider and delivery summary metadata without exposing paths, buckets, credentials, or secrets.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/media/v0/storage/providers/summary'
+                    message: 'Returns safe storage provider and delivery summary metadata without exposing paths, buckets, credentials, or secrets.'
                 },
                 responses: { '200': { description: 'Safe media storage provider summary' } }
             },
@@ -165,8 +161,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Returns upload/storage policy for a backend-owned media folder. Does not expose provider secrets.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/media/v0/storage/policy',
                     body: {
                         folderCode: 'importSources',
                         fileName: 'catalog.xlsx',
@@ -187,8 +181,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Creates a backend-owned media folder policy in effective runtime configuration. Does not accept provider secrets or raw paths.',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/media/v0/folders/policy',
                     body: {
                         code: 'businessDocuments',
                         name: 'Business documents',
@@ -212,9 +204,7 @@ module.exports = {
                 operation: 'saveFolderPolicy',
                 help: {
                     requestType: 'secured',
-                    message: 'Updates a backend-owned media folder policy in effective runtime configuration. Does not accept provider secrets or raw paths.',
-                    method: 'PATCH',
-                    url: 'http://host:port/nodics/media/v0/folders/policy/{folderCode}'
+                    message: 'Updates a backend-owned media folder policy in effective runtime configuration. Does not accept provider secrets or raw paths.'
                 }
             },
             activateFolderPolicy: {
@@ -248,9 +238,7 @@ module.exports = {
                 operation: 'createFormatPolicy',
                 help: {
                     requestType: 'secured',
-                    message: 'Creates a backend-owned media format policy in effective runtime configuration.',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/media/v0/formats/policy'
+                    message: 'Creates a backend-owned media format policy in effective runtime configuration.'
                 }
             },
             updateFormatPolicy: {
@@ -375,8 +363,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Resolves a safe provider storage key and URL for a parsed media descriptor. Raw filesystem paths are rejected.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/media/v0/storage/location',
                     body: {
                         folderCode: 'importSources',
                         fileName: 'catalog.xlsx',
@@ -458,8 +444,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Uploads one file through media-owned multipart intake and stores it as media-owned media metadata.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/media/v0/storage/upload',
                     body: {
                         folderCode: 'importSources',
                         formatCode: 'importFile',
@@ -505,9 +489,7 @@ module.exports = {
                 operation: 'importPublishedMediaAssets',
                 help: {
                     requestType: 'internalService',
-                    message: 'Imports checksum-verified path-free media assets into a publication target runtime.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/media/v0/publication/target/assets/import'
+                    message: 'Imports checksum-verified path-free media assets into a publication target runtime.'
                 },
                 responses: { '200': { description: 'Imported media publication assets' } }
             },
@@ -524,9 +506,7 @@ module.exports = {
                 operation: 'reconcilePublishedMediaReplication',
                 help: {
                     requestType: 'internalService',
-                    message: 'Replays checksum-verified media assets to the configured replication target through governed media providers.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/media/v0/publication/target/assets/reconcile-replication'
+                    message: 'Replays checksum-verified media assets to the configured replication target through governed media providers.'
                 },
                 responses: { '200': { description: 'Media replication reconciliation result' } }
             },
@@ -542,9 +522,7 @@ module.exports = {
                 operation: 'retryPendingMediaReplication',
                 help: {
                     requestType: 'internalService',
-                    message: 'Retries due generic media replication obligations for content, product, import, export, and custom media owners.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/media/v0/publication/replication/retry-pending'
+                    message: 'Retries due generic media replication obligations for content, product, import, export, and custom media owners.'
                 },
                 responses: { '200': { description: 'Generic media replication retry result' } }
             },
@@ -557,7 +535,7 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultMediaStorageController',
                 operation: 'buildArtifactTransferManifest',
-                help: { requestType: 'secured', message: 'Builds a provider-neutral physical media transfer manifest for publishable content, product, documentation, accelerator, import, export, or custom media artifacts.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/artifacts/manifest' },
+                help: { requestType: 'secured', message: 'Builds a provider-neutral physical media transfer manifest for publishable content, product, documentation, accelerator, import, export, or custom media artifacts.' },
                 responses: { '200': { description: 'Physical media transfer manifest' } }
             },
             recordArtifactPublicationReceipt: {
@@ -570,7 +548,7 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultMediaStorageController',
                 operation: 'recordArtifactPublicationReceipt',
-                help: { requestType: 'internalService', message: 'Records target import, publication, replication, or cleanup receipt for physical media artifacts.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/artifacts/receipt' },
+                help: { requestType: 'internalService', message: 'Records target import, publication, replication, or cleanup receipt for physical media artifacts.' },
                 responses: { '200': { description: 'Physical media publication receipt' } }
             },
             switchProdDrMediaRoles: {
@@ -583,7 +561,7 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultMediaStorageController',
                 operation: 'switchProdDrMediaRoles',
-                help: { requestType: 'internalService', message: 'Resolves PROD/DR active and replication media role switch behavior for failover/failback orchestration.', method: 'POST', url: 'http://host:port/nodics/media/v0/publication/topology/prod-dr/switch-roles' },
+                help: { requestType: 'internalService', message: 'Resolves PROD/DR active and replication media role switch behavior for failover/failback orchestration.' },
                 responses: { '200': { description: 'PROD/DR media role switch descriptor' } }
             },
             previewCleanupCandidates: {
@@ -595,7 +573,7 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultMediaStorageController',
                 operation: 'previewCleanupCandidates',
-                help: { requestType: 'secured', message: 'Previews unused or expired media cleanup candidates without persisting records or deleting physical media.', method: 'POST', url: 'http://host:port/nodics/media/v0/cleanup/candidates/preview' },
+                help: { requestType: 'secured', message: 'Previews unused or expired media cleanup candidates without persisting records or deleting physical media.' },
                 responses: { '200': { description: 'Dry-run media cleanup candidate result' } }
             },
             scanCleanupCandidates: {
@@ -607,7 +585,7 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultMediaStorageController',
                 operation: 'scanCleanupCandidates',
-                help: { requestType: 'secured', message: 'Scans for generic media cleanup candidates and persists safe operator-visible review records.', method: 'POST', url: 'http://host:port/nodics/media/v0/cleanup/candidates/scan' },
+                help: { requestType: 'secured', message: 'Scans for generic media cleanup candidates and persists safe operator-visible review records.' },
                 responses: { '200': { description: 'Persisted media cleanup candidate scan result' } }
             },
             markCleanupCandidatePassive: {
@@ -619,7 +597,7 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultMediaStorageController',
                 operation: 'markCleanupCandidatePassive',
-                help: { requestType: 'secured', message: 'Marks one cleanup candidate passive without physically deleting provider media.', method: 'POST', url: 'http://host:port/nodics/media/v0/cleanup/candidates/{candidateCode}/mark-passive' },
+                help: { requestType: 'secured', message: 'Marks one cleanup candidate passive without physically deleting provider media.' },
                 parameters: [{ name: 'candidateCode', in: 'path', required: true, schema: { type: 'string' } }],
                 responses: { '200': { description: 'Passive media cleanup candidate' } }
             },
@@ -633,7 +611,7 @@ module.exports = {
                 method: 'POST',
                 controller: 'DefaultMediaStorageController',
                 operation: 'runPassiveRetentionCleanup',
-                help: { requestType: 'internalService', message: 'Runs approved passive-retention physical media cleanup through governed provider APIs.', method: 'POST', url: 'http://host:port/nodics/media/v0/cleanup/retention/run' },
+                help: { requestType: 'internalService', message: 'Runs approved passive-retention physical media cleanup through governed provider APIs.' },
                 responses: { '200': { description: 'Passive retention cleanup result' } }
             },
             deliverMediaContent: {
@@ -649,9 +627,7 @@ module.exports = {
                 responseHandler: 'mediaContentResponseHandler',
                 help: {
                     requestType: 'publicMediaDelivery',
-                    message: 'Delivers media content by media code after media access policy validation.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/media/v0/content/{mediaCode}'
+                    message: 'Delivers media content by media code after media access policy validation.'
                 },
                 parameters: [
                     { name: 'mediaCode', in: 'path', required: true, schema: { type: 'string' } }
@@ -670,9 +646,7 @@ module.exports = {
                 responseHandler: 'fileDownloadResponseHandler',
                 help: {
                     requestType: 'secured',
-                    message: 'Downloads private or public media content by media code after media access policy validation.',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/media/v0/download/{mediaCode}'
+                    message: 'Downloads private or public media content by media code after media access policy validation.'
                 },
                 parameters: [
                     { name: 'mediaCode', in: 'path', required: true, schema: { type: 'string' } }
@@ -683,6 +657,7 @@ module.exports = {
         referenceLookup: {
             validate: {
                 secured: true,
+                authTokenTypes: ['service'],
                 accessGroups: ['userGroup'],
                 permissionConfig: 'authSecurity.internalToken.routePermission',
                 apiExposure: 'moduleInternal',

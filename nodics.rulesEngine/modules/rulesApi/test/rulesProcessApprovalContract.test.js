@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module rulesApi/test/rulesProcessApprovalContract.test
+ * @description Checks Rules approval registration, API exposure and the Process human-review graph.
+ * @layer test
+ * @owner rulesApi
+ * @override Extend the rulesApi test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');
@@ -16,6 +24,9 @@ const properties = require('../config/properties');
 const routers = require('../src/router/routers');
 const manifest = require('../data/manifest.json');
 const workflow = require('../data/init-v001/records/process/rulesPolicyApprovalDefinitionData');
+const routerDefaults = require('../../../../nodics.foundation/modules/nRouter/config/properties');
+const requestHandler = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService');
+const { merge } = require('lodash');
 
 const action = properties.process.actionAdapters.definitions['rulesApi.applyDecision'];
 assert(action, 'Rules must contribute its Process action definition');
@@ -26,7 +37,11 @@ const route = routers.rulesApi.processActions.applyDecision;
 assert.deepStrictEqual(route.authTokenTypes, ['service']);
 assert.strictEqual(route.permissionConfig, 'authSecurity.internalToken.routePermission');
 assert.strictEqual(route.apiExposure, 'moduleInternal');
-assert.strictEqual(properties.apiExposure.categories.moduleInternal.enabled, true);
+const exposure = merge({}, routerDefaults.apiExposure, properties.apiExposure);
+global.CONFIG = { get: key => key === 'apiExposure' ? exposure : undefined };
+assert.strictEqual(requestHandler.isApiExposureEnabled(route.apiExposure), true);
+exposure.categories[route.apiExposure].enabled = false;
+assert.strictEqual(requestHandler.isApiExposureEnabled(route.apiExposure), false);
 
 const definition = workflow.definitions.find(item => item.code === 'rulesPolicyApproval');
 assert(definition, 'Rules maker-checker workflow must be contributed');

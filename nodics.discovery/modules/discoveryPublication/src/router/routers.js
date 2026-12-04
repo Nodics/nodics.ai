@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryPublication/router/routers @description Fixed internal generation operations; no public manifest CRUD. @layer router @owner discoveryPublication */
+/**
+ * @module discoveryPublication/router/routers
+ * @description Fixed internal generation operations; no public manifest CRUD.
+ * @layer router
+ * @owner discoveryPublication
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {discoveryPublication: {generation: {
     read: {secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'], permission: 'discovery.generation.read', apiExposure: 'moduleInternal', cache: {enabled: false}, key: '/internal/generation/read', method: 'POST', controller: 'DefaultDiscoveryGenerationController', operation: 'read'},
     initialize: {secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'], permission: 'discovery.generation.write', apiExposure: 'moduleInternal', cache: {enabled: false}, key: '/internal/generation/initialize', method: 'POST', controller: 'DefaultDiscoveryGenerationController', operation: 'initialize'},

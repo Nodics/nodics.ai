@@ -22,7 +22,7 @@ class NodicsError extends Error { constructor(code, message) { super(message); t
 global.CLASSES = { NodicsError };
 let item, reads = 0;
 const policy = { maximumBytes: 1024, publicPreviewMimeTypes: ['image/png', 'image/svg+xml'] };
-global.CONFIG = { get: () => ({ evidenceRead: policy }) };
+global.CONFIG = { get: (name, tenant) => name === 'media' && tenant === 'test' ? { evidenceRead: policy } : undefined };
 global.SERVICE = {
     DefaultMediaReferenceLookupService: { loadReference: async () => item },
     DefaultMediaStorageProviderRegistryService: { read: async request => {

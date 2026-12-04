@@ -6,7 +6,7 @@ assets, accounts and assignments belong in the corresponding Kickoff demo packs.
 Reusable journeys, schemas, services and access definitions belong to the
 implementing framework capabilities. Keep actual deployment coordinates and
 explicit demo selections out of reusable defaults. This rule applies equally to
-Apparel, Electronics, Telco, Waste and future accelerator demos; it does not
+Agora, Waste and future accelerator demos; it does not
 authorize unfinished domain features. Follow the customer-project-mode contract
 and run `npm test` here for the discovery boundary check.
 

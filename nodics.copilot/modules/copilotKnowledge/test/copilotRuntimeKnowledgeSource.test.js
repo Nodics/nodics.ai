@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module copilotKnowledge/test/copilotRuntimeKnowledgeSource @description Verifies runtime order, module containment and authored source partitioning through the existing repository provider. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotRuntimeKnowledgeSource
+ * @description Verifies runtime order, module containment and authored source partitioning through the
+ *   existing repository provider.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

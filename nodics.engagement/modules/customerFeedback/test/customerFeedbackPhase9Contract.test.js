@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module customerFeedback/test/customerFeedbackPhase9Contract.test
+ * @description Checks feedback governance, lifecycle changes, resolution and follow-up.
+ * @layer test
+ * @owner customerFeedback
+ * @override Extend the customerFeedback test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const schemas = require('../src/schemas/schemas').customerFeedback;
 const configuration = require('../config/properties').customerFeedback;
@@ -16,7 +24,7 @@ global.SERVICE = { DefaultCustomerFeedbackGovernanceService: governance };
 const lifecycle = require('../src/service/defaultCustomerFeedbackLifecycleService');
 const insight = require('../src/service/defaultCustomerFeedbackInsightService');
 
-assert.deepStrictEqual(Object.keys(schemas), ['customerFeedback', 'customerFeedbackClassification', 'customerFeedbackFollowUp', 'customerFeedbackResolution', 'customerFeedbackHandoff', 'customerFeedbackInsight']);
+assert.deepStrictEqual(Object.keys(schemas), ['customerFeedback', 'customerFeedbackClassification', 'customerFeedbackFollowUp', 'customerFeedbackResolution', 'customerFeedbackHandoff', 'customerFeedbackInsight', 'customerFeedbackRuntimeReceiverApproval']);
 Object.values(schemas).forEach(schema => assert.strictEqual(schema.router.enabled, false));
 const feedback = governance.validate({ code: 'f1', tenant: 't1', ownerId: 'c1', type: 'COMPLAINT', message: 'Delivery was damaged', attachmentCodes: ['m1'], correlationId: 'corr1' }, configuration.intake);
 assert.strictEqual(feedback.status, 'RECEIVED');

@@ -9,7 +9,14 @@
 
  */
 
-/** @module workflow/test/ProcessDefinitionContributionService @description Validates fresh install, idempotent replay, upgrade, ownership conflict, and same-version drift rejection. */
+/**
+ * @module workflow/test/ProcessDefinitionContributionService
+ * @description Validates fresh install, idempotent replay, upgrade, ownership conflict, and same-version
+ *   drift rejection.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -49,6 +56,18 @@ const contribution = version => ({ moduleName: 'cms', releaseCode: 'cms:cmsPubli
     installer: 'PROCESS_DEFINITION', declaredFiles: [relative] });
 
 (async () => {
+    const ownerDefault = require('../config/properties').process.definitionContributions.maximumDefinitionsPerContribution;
+    const source = contribution('1.0.0');
+    const sample = service.loadPayload(source).definitions[0];
+    const verify = (policy, count) => service.validateContribution.call({ ...service, getPolicy: () => policy },
+        source, { definitions: Array.from({ length: count }, (_, i) => ({ ...sample, code: 'review' + i })) });
+    assert.equal(verify({}, ownerDefault).length, ownerDefault);
+    assert.throws(() => verify({}, ownerDefault + 1), /payload is invalid/);
+    assert.equal(verify({ maximumDefinitionsPerContribution: '2' }, 2).length, 2);
+    assert.throws(() => verify({ maximumDefinitionsPerContribution: 1 }, 2), /payload is invalid/);
+    for (const value of [null, false, 0, -1, 1.5, 'unbounded', Infinity]) {
+        assert.throws(() => verify({ maximumDefinitionsPerContribution: value }, 1), /limit is invalid/);
+    }
     let installed = await service.installContribution({ contribution: contribution('1.0.0'), tenant: 'default' });
     assert.strictEqual(installed.data.definitions[0].version, 1);
     assert.strictEqual(published, 1);

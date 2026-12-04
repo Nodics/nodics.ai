@@ -9,7 +9,14 @@
 
  */
 
-/** @module workflow/test/processContributionAdoption @description Exercises provenance adoption and forward migration with real definition lifecycle and isolated generated services. @layer test @owner workflow */
+/**
+ * @module workflow/test/processContributionAdoption
+ * @description Exercises provenance adoption and forward migration with real definition lifecycle and
+ *   isolated generated services.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const contributions = require("../src/service/definition/defaultProcessDefinitionContributionService");
@@ -31,7 +38,7 @@ function fixture() {
   };
   const store = (rows) => ({
     get: async (input) => ({
-      code: "SUC_DBS_00000",
+      code: "SUC_FIND_00000",
       result:
         input.tenant === request.tenant
           ? clone(
@@ -48,7 +55,7 @@ function fixture() {
       assert.deepEqual(input.authData, request.authData);
       writes++;
       rows.push(clone(input.model));
-      return { code: "SUC_DBS_00000", result: input.model };
+      return { code: "SUC_SAVE_00000", result: input.model };
     },
     update: async (input) => {
       assert.equal(input.tenant, request.tenant);
@@ -59,7 +66,7 @@ function fixture() {
       assert.ok(row, "lifecycle precondition");
       writes++;
       Object.assign(row, clone(input.model.$set));
-      return { code: "SUC_DBS_00000", result: { modifiedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   });
   global.CLASSES = {

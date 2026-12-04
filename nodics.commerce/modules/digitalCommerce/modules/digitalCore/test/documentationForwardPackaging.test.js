@@ -10,11 +10,14 @@
  */
 
 'use strict';
-/** @module digitalCore/test/documentationForwardPackaging
+/**
+ * @module digitalCore/test/documentationForwardPackaging
  * @description Validates consolidated source CMS identities, metadata and unpublished target seals.
- * @owner digitalCore
  * @layer test
+ * @owner digitalCore
+ * @override Check additional articles against their owner manifest and governed CMS publication policy.
  */
+const assertReleaseMembers = require('../../../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,6 +25,7 @@ const path = require('node:path');
 const contract = require('../../../../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService');
 const root = path.resolve(__dirname, '..');
 const selected = require('../data/manifest.json').sections.documentation;
+const reviewed = require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentation;
 const groups = {};
 for (const file of Object.keys(selected.generatedHashes)) {
     if (file.includes('/records/documentation/') && file.endsWith('Data.js')) {
@@ -31,6 +35,9 @@ for (const file of Object.keys(selected.generatedHashes)) {
 }
 
 test('consolidated CMS release has exact checksums and one record per target identity', () => {
+    assert.equal(selected.version, '0.0.0');
+    assertReleaseMembers(path.join(root, 'data'), selected, reviewed);
+
     assert.equal(selected.contentPath, 'docs-v001');
     assert.equal(selected.sourceAuthority, 'data/docs-v001/records/documentation');
     for (const [file, hash] of Object.entries(selected.generatedHashes)) {
@@ -47,7 +54,7 @@ test('selected articles retain source metadata and owner evidence', () => {
     assert.ok(articles.length);
     for (const row of articles) {
         const p = row.properties;
-        assert.equal(p.version, selected.version);
+        assert.equal(p.version, reviewed.version);
         assert.ok(p.source.path.startsWith(selected.sourceAuthority + '/'));
         assert.equal(p.source.sourcePath, p.source.path);
         const meta = groups.PageMetadata.find(item => item.sourcePath === p.source.path &&
@@ -66,7 +73,7 @@ test('target seals remain unpublished without invented approvals or runtime adop
     for (const row of groups.PublicationState) {
         assert.ok(targets.has(row.targetCode), row.targetCode);
         assert.equal(row.checksum, contract.sha256(JSON.stringify(targets.get(row.targetCode))), row.code);
-        assert.equal(row.stagedVersion, selected.version);
+        assert.equal(row.stagedVersion, reviewed.version);
         assert.equal(row.validationResult.sourceAuthority, selected.sourceAuthority);
         assert.deepEqual(row.auditTrail, []);
         for (const field of ['onlineVersion', 'reviewer', 'approver', 'publisher'])

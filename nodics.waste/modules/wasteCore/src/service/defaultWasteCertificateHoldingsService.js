@@ -11,7 +11,13 @@
 
 "use strict";
 const { isDeepStrictEqual: same } = require("node:util");
-/** @module wasteCore/service/defaultWasteCertificateHoldingsService @description Projects bounded canonical certificate holdings for an admitted Commerce participant without exposing operational evidence. @owner wasteCore @layer service */
+/**
+ * @module wasteCore/service/defaultWasteCertificateHoldingsService
+ * @description Projects bounded canonical certificate holdings for an admitted Commerce participant without exposing operational evidence.
+ * @owner wasteCore
+ * @layer service
+ * @override A later active module can extend DefaultWasteCertificateHoldingsService through the service loader using the same artifact name.
+ */
 module.exports = {
   /**
    * Keeps certificate reads behind fresh domain service admission and fixed owner selectors.
@@ -23,15 +29,15 @@ module.exports = {
    */
   list: async function (r, input) {
     const authority = SERVICE.DefaultWasteCertificateBundleComponentService;
-    authority.authorize(r);
-    const ownerRef = authority.owner(input.ownerRef), maximum = CONFIG.get("waste")?.certificateHoldings?.maximumPageSize;
+    await authority.authorize(r);
+    const ownerRef = authority.owner(input.ownerRef), maximum = CONFIG.get("waste", r.tenant)?.certificateHoldings?.maximumPageSize;
     if (!Number.isSafeInteger(maximum) || maximum < 1 || !Number.isSafeInteger(input.page) || input.page < 1 ||
         !Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > maximum || !Number.isSafeInteger(input.page * input.limit))
       throw new Error("Bounded certificate selection is required");
     const result = await SERVICE.DefaultWastePersistenceService.page("wasteAsset", r,
       { active: true, "ownerRef.module": ownerRef.module, "ownerRef.schema": ownerRef.schema, "ownerRef.code": ownerRef.code },
       input.page, input.limit);
-    authority.authorize(r);
+    await authority.authorize(r);
     if (!Array.isArray(result.items) || result.items.length > input.limit || !Number.isSafeInteger(result.total) ||
         result.total < result.items.length || result.page !== input.page || result.limit !== input.limit ||
         new Set(result.items.map(row => row.code)).size !== result.items.length)
@@ -45,7 +51,7 @@ module.exports = {
       items.push({ code: asset.code, revision: asset.revision, ...facts, assetStatus: asset.assetStatus, custodyStatus: asset.custodyStatus,
         available: facts.valid && [ENUMS.WasteAssetStatus.OWNED.key, ENUMS.WasteAssetStatus.SOLD.key, ENUMS.WasteAssetStatus.GIFTED.key].includes(asset.assetStatus) && !asset.lockRef && !asset.metadata?.pendingTransferCode });
     }
-    authority.authorize(r);
+    await authority.authorize(r);
     return { contractVersion: 1, ownerRef, items, page: input.page, limit: input.limit, total: result.total };
   },
 };

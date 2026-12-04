@@ -15,6 +15,7 @@ import writeEnvironment from "./helpers/environmentFixture.cjs";
  * @description Guards environment-owned local topology and acceptance profile discovery.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 import { createRequire } from "node:module";
@@ -67,7 +68,7 @@ test("project environment profile resolves local topology from env-owned file", 
         },
       },
       acceptance: {
-        guidedInitialization: { profileCode: "localWcmsFoundation" },
+        guidedInitialization: { profileCode: "wcmsFoundation" },
       },
       composition: {
         agora: {
@@ -75,18 +76,18 @@ test("project environment profile resolves local topology from env-owned file", 
           domains: [
             {
               code: "apparel",
-              frameworkGroup: "apparel",
+              frameworkGroup: "agora",
               projectPack: "agora.apparel",
             },
             {
-              code: "telco",
-              frameworkGroup: "telco",
-              projectPack: "agora.telco",
+              code: "stock",
+              frameworkGroup: "stock",
+              projectPack: "partner.stock",
             },
             {
-              code: "electronics",
-              frameworkGroup: "electronics",
-              projectPack: "agora.electronics",
+              code: "dispatch",
+              frameworkGroup: "dispatch",
+              projectPack: "partner.dispatch",
             },
           ],
           sharedModules: [
@@ -108,20 +109,20 @@ test("project environment profile resolves local topology from env-owned file", 
   assert.equal(profile.topology.groups.backends[0].code, "platform");
   assert.equal(
     profile.acceptance.guidedInitialization.profileCode,
-    "localWcmsFoundation",
+    "wcmsFoundation",
   );
   assert.equal(profile.acceptance.browserValidation.enabled, false);
-  assert.deepEqual(composition.domains, ["apparel", "telco", "electronics"]);
+  assert.deepEqual(composition.domains, ["apparel", "stock", "dispatch"]);
   assert.deepEqual(composition.frameworkGroups, [
-    "apparel",
-    "telco",
-    "electronics",
+    "agora",
+    "stock",
+    "dispatch",
   ]);
   assert.deepEqual(composition.sharedModules, ["domainCommerceCore"]);
   assert.deepEqual(composition.projectPacks, [
     "agora.apparel",
-    "agora.telco",
-    "agora.electronics",
+    "partner.stock",
+    "partner.dispatch",
   ]);
   assert.equal(
     composition.productSearchContributors,
@@ -137,15 +138,15 @@ test("domain composition resolver supports environment selections without projec
     domains: [
       {
         code: "apparel",
-        frameworkGroup: "apparel",
+        frameworkGroup: "agora",
         projectPack: "agora.apparel",
       },
       {
-        code: "electronics",
-        frameworkGroup: "electronics",
-        projectPack: "agora.electronics",
+        code: "dispatch",
+        frameworkGroup: "dispatch",
+        projectPack: "partner.dispatch",
       },
-      { code: "telco", frameworkGroup: "telco", projectPack: "agora.telco" },
+      { code: "stock", frameworkGroup: "stock", projectPack: "partner.stock" },
     ],
     sharedModules: [{ module: "domainCommerceCore", minSelectedDomains: 2 }],
   };
@@ -156,11 +157,11 @@ test("domain composition resolver supports environment selections without projec
     sharedModules: [],
     projectPacks: [],
   });
-  assert.deepEqual(resolveDomainComposition(compositionConfig, "telco"), {
-    domains: ["telco"],
-    frameworkGroups: ["telco"],
+  assert.deepEqual(resolveDomainComposition(compositionConfig, "stock"), {
+    domains: ["stock"],
+    frameworkGroups: ["stock"],
     sharedModules: [],
-    projectPacks: ["agora.telco"],
+    projectPacks: ["partner.stock"],
   });
 });
 
@@ -314,49 +315,49 @@ test("runtime topology derives platform startup admission for dependent backends
   writeJson(path.join(root, "package.json"), { name: "admission.application" });
   writeEnvironment(path.join(root, "envs", "admissionLocal"), {});
   writeJson(
-    path.join(root, "envs/admissionLocal/platformServer/package.json"),
+    path.join(root, "envs/admissionLocal/receptionServer/package.json"),
     {
-      name: "platformServer",
+      name: "receptionServer",
       index: "1001.01",
       nodics: {
         kind: "server",
         runtimeModule: true,
         displayName: "Platform Server",
         runtimeTooling: {
-          code: "platform",
+          code: "reception",
           script: "start:platform",
           order: 0,
         },
       },
     },
   );
-  writeProperties(path.join(root, "envs/admissionLocal/platformServer"), {
+  writeProperties(path.join(root, "envs/admissionLocal/receptionServer"), {
     runtimeRole: { code: "PLATFORM" },
     servers: { default: { endpoint: { httpPort: 4300 } } },
   });
-  writeJson(path.join(root, "envs/admissionLocal/processServer/package.json"), {
-    name: "processServer",
+  writeJson(path.join(root, "envs/admissionLocal/platformServer/package.json"), {
+    name: "platformServer",
     index: "1001.02",
     nodics: {
       kind: "server",
       runtimeModule: true,
       displayName: "Process Server",
-      runtimeTooling: { code: "process", script: "start:process", order: 1 },
+      runtimeTooling: { code: "platform", script: "start:process", order: 1 },
     },
   });
-  writeProperties(path.join(root, "envs/admissionLocal/processServer"), {
+  writeProperties(path.join(root, "envs/admissionLocal/platformServer"), {
     runtimeRole: { code: "PROCESS" },
     servers: { default: { endpoint: { httpPort: 4330 } } },
   });
 
   const profile = readProjectEnvironmentConfiguration(root, "admissionLocal");
   const platform = profile.topology.groups.backends.find(
-    (runtime) => runtime.code === "platform",
+    (runtime) => runtime.code === "reception",
   );
   const processRuntime = profile.topology.groups.backends.find(
-    (runtime) => runtime.code === "process",
+    (runtime) => runtime.code === "platform",
   );
-  assert.deepEqual(processRuntime.dependsOn, ["platform"]);
+  assert.deepEqual(processRuntime.dependsOn, ["reception"]);
   assert.deepEqual(platform.readinessChecks, [
     {
       label: "BackOffice public bootstrap",
@@ -364,6 +365,16 @@ test("runtime topology derives platform startup admission for dependent backends
       headers: { "x-nodics-client-contract-version": "1" },
     },
   ]);
+  assert.equal(processRuntime.readinessChecks, undefined);
+  const secondPlatform = path.join(root, "envs/admissionLocal/ambiguousServer");
+  writeJson(path.join(secondPlatform, "package.json"), {
+    name: "ambiguousServer", index: "1001.03", nodics: { kind: "server", runtimeModule: true },
+  });
+  writeProperties(secondPlatform, {
+    runtimeRole: { code: "PLATFORM" },
+    servers: { default: { endpoint: { httpPort: 4500 } } },
+  });
+  assert.throws(() => readProjectEnvironmentConfiguration(root, "admissionLocal"), /unique configured PLATFORM role/);
 });
 
 test("acceptance coordinates and origins follow the owning endpoint without a second port declaration", (t) => {
@@ -477,6 +488,35 @@ test("acceptance coordinates and origins follow the owning endpoint without a se
   }
 });
 
+test("offline CORS projection resolves each receiver's launch TLS and explicit origin admission", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nodics-cors-transport-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  writeJson(path.join(root, "package.json"), { name: "partner.store" });
+  const env = path.join(root, "envs/qa");
+  writeEnvironment(env, { topology: { groups: { backends: [{ code: "api", port: 5450 }] } } });
+  const properties = {
+    servers: { default: { endpoint: { httpPort: 5450 } }, options: { tls: {
+      keyFile: { $config: "env", name: "PARTNER_TEST_KEY" },
+      certificateFile: { $config: "env", name: "PARTNER_TEST_CERT" },
+    } } },
+    httpHardening: { cors: { enabled: true, originDefaults: { protocol: "http", host: "localhost" },
+      originEndpoints: { axis: { port: 3100, useLaunchTls: true }, plain: { port: 3200 },
+        explicit: { port: 3300, useLaunchTls: true, protocol: "http" } },
+      deniedOrigins: ["https://localhost:3301"],
+    } },
+  };
+  fs.writeFileSync(path.join(env, "api/config/properties.js"), "module.exports = " + JSON.stringify(properties));
+  const secure = readProjectEnvironmentConfiguration(root, "qa", { PARTNER_TEST_KEY: "/test/key", PARTNER_TEST_CERT: "/test/cert" });
+  assert.equal(projectCorsOrigin(secure, "axis"), "https://localhost:3100");
+  assert.equal(projectCorsOrigin(secure, "axis", "api"), "https://localhost:3100");
+  assert.equal(projectCorsOrigin(secure, "plain", "api"), "http://localhost:3200");
+  assert.equal(projectCorsOrigin(secure, "explicit", "api"), "http://localhost:3300");
+  secure.runtimeCors.api.originEndpointOverrides = { axis: false };
+  assert.throws(() => projectCorsOrigin(secure, "axis"), /enabled CORS/);
+  const plain = readProjectEnvironmentConfiguration(root, "qa", { PARTNER_TEST_CERT: "/test/cert" });
+  assert.equal(projectCorsOrigin(plain, "axis"), "http://localhost:3100");
+});
+
 test("API acceptance uses explicit CORS security policy with inherited defaults and denies missing or disabled origins", () => {
   const cors = {
     enabled: true,
@@ -484,6 +524,26 @@ test("API acceptance uses explicit CORS security policy with inherited defaults 
     originEndpoints: { editor: { port: 3443 } },
   };
   assert.equal(projectCorsOrigin({ cors }, "editor"), "http://localhost:3443");
+  const storefront = {
+    ...cors,
+    originEndpointDefaults: { circa: { port: 3690 } },
+  };
+  assert.throws(() => projectCorsOrigin({ cors: storefront }, "circa"), /enabled CORS/);
+  const selected = { ...storefront, originEndpointOverrides: { circa: true } };
+  assert.equal(projectCorsOrigin({ cors: selected }, "circa"), "http://localhost:3690");
+  const deployment = {
+    cors,
+    runtimeCors: { browserApi: selected, internal: cors },
+    topology: { groups: { backends: [{ server: "browserApi" }, { server: "internal" }] } },
+  };
+  assert.equal(projectCorsOrigin(deployment, "circa"), "http://localhost:3690");
+  assert.equal(projectCorsOrigin(deployment, "circa", "browserApi"), "http://localhost:3690");
+  assert.throws(() => projectCorsOrigin(deployment, "circa", "internal"), /enabled CORS/);
+  deployment.runtimeCors.internal = { ...selected, originEndpointDefaults: { circa: { port: 3691 } } };
+  assert.throws(() => projectCorsOrigin(deployment, "circa"), /enabled CORS/);
+  assert.throws(() => projectCorsOrigin({
+    cors: { ...selected, originEndpointOverrides: { circa: false }, allowedOrigins: ["http://localhost:3690"] },
+  }, "circa"), /enabled CORS/);
   assert.throws(
     () => projectCorsOrigin({ cors: { ...cors, enabled: false } }, "editor"),
     /enabled CORS/,
@@ -586,26 +646,20 @@ test("capability acceptance defaults resolve renamed deployments without custome
     assert.deepEqual(profile.acceptance.functionalJourney.runtimes.platform, {
       role: "PLATFORM",
     });
-    assert.equal(
-      profile.acceptance.wasteBackofficeDiscovery.providerModule,
-      "wasteCore",
-    );
-    assert.equal(
-      profile.acceptance.capabilityRegistry.foundationModule,
-      "nodics.foundation",
-    );
+    assert.equal(Object.hasOwn(profile.acceptance, "wasteBackofficeDiscovery"), false);
+    assert.equal(profile.acceptance.wasteManagement?.runtime, undefined);
+    assert.equal(profile.acceptance.capabilityRegistry.functionalModule, "nodics.process");
+    assert.equal(Object.hasOwn(profile.acceptance.capabilityRegistry, "foundationModule"), false);
+    assert.equal(Object.hasOwn(profile.acceptance.capabilityRegistry, "retiredModule"), false);
     assert.equal(
       profile.acceptance.guidedInitialization.profileTemplate,
-      "foundation",
+      "wcmsFoundation",
     );
     assert.doesNotMatch(
       JSON.stringify(profile.acceptance),
-      /kickoff|localWasteFoundation/i,
+      /kickoff|wasteFoundation/i,
     );
-    const runtime = projectRuntime(
-      profile,
-      profile.acceptance.wasteManagement.runtime,
-    );
+    const runtime = projectRuntime(profile, { role: "WASTE" });
     assert.equal(runtime.server, "recyclingApi");
     assert.equal(runtime.label, "Recycling API");
     assert.equal(
@@ -674,11 +728,12 @@ test("capability acceptance defaults resolve renamed deployments without custome
         }),
       /Select one enabled/,
     );
-    assert.equal(
+    assert.deepEqual(
       require("../src/service/defaultToolingCommandService").loadFrameworkToolingDefaults(
         "acceptance",
-      ).functionalJourney.reason,
-      "Functional acceptance",
+      ).functionalJourney,
+      { runtimes: { platform: { role: "PLATFORM" } } },
+      "Only the post-reset readiness selector belongs to the shared journey defaults",
     );
   } finally {
     fs.rmSync(projectRoot, { recursive: true, force: true });

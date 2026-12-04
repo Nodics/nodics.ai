@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module product/test/couponCatalogueAvailabilityAcceptance.test
+ * @description Checks that Product’s catalogue API omits sold-out coupons through its own availability
+ *   contract.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -23,14 +32,17 @@ function harness(fault = {}) {
   const calls = [];
   const fetch = async url => {
     const parsed = new URL(url); calls.push(parsed);
-    if (parsed.pathname.endsWith('/coupon-sold-out')) return new Response(JSON.stringify({ data: { product: {
+    const scope = { tenant: selection.tenant, storeCode: selection.storeCode, locale: selection.locale };
+    if (parsed.pathname.endsWith('/coupon-sold-out')) return new Response(JSON.stringify({ data: { ...scope, ...(fault.detailScope || {}), product: {
       productCode: 'coupon-sold-out', availability: { available: false, status: 'OUT_OF_STOCK' } } } }), { status: 200 });
     const products = [{ productCode: 'coupon-available', availability: { available: true, status: 'IN_STOCK' } },
       ...(fault.leakSoldOut ? [{ productCode: 'coupon-sold-out', availability: { available: true, status: 'IN_STOCK' } }] : [])];
-    return new Response(JSON.stringify({ result: { products, total: fault.incomplete ? products.length + 1 : products.length,
-      pagination: { hasNextPage: fault.incomplete === true } } }), { status: 200 });
+    const pageSize = Number(parsed.searchParams.get('pageSize')), page = Number(parsed.searchParams.get('page'));
+    const total = fault.incomplete ? products.length + 1 : products.length;
+    return new Response(JSON.stringify({ result: { ...scope, ...(fault.listScope || {}), products, page, pageSize, total,
+      pagination: { page, pageSize, total, hasNextPage: fault.incomplete === true, ...fault.pagination } } }), { status: 200 });
   };
-  return { calls, options: { execute: true, baseUrl: 'http://localhost:4350', selection, fetch } };
+  return { calls, options: { execute: true, baseUrl: 'https://localhost:4350', selection, fetch } };
 }
 
 test('Product acceptance proves sold-out omission using Product APIs only', async () => {
@@ -52,6 +64,23 @@ test('sold-out Product appearing in AVAILABLE_SHOP fails acceptance', async () =
 test('a short nonterminal catalogue page fails instead of qualifying partial omission', async () => {
   await assert.rejects(runCouponCatalogueAvailabilityAcceptance(harness({ incomplete: true }).options),
     /AVAILABLE_SHOP_PAGINATION_INCOMPLETE/);
+});
+
+test('the Product response must confirm the reviewed tenant, Store and locale on detail and discovery', async () => {
+  for (const key of ['detailScope', 'listScope']) {
+    for (const field of ['tenant', 'storeCode', 'locale']) {
+      await assert.rejects(runCouponCatalogueAvailabilityAcceptance(harness({ [key]: { [field]: 'different' } }).options),
+        /PRODUCT_CATALOGUE_SCOPE_UNCONFIRMED/);
+    }
+  }
+});
+
+test('a full page with a contradictory continuation or echoed page does not establish catalogue omission', async () => {
+  for (const pagination of [{ hasNextPage: true }, { page: 2 }, { pageSize: 2 }, { total: 2 }]) {
+    const h = harness({ pagination });
+    await assert.rejects(runCouponCatalogueAvailabilityAcceptance({ ...h.options, policy: { pageSize: 1 } }),
+      /AVAILABLE_SHOP_PAGINATION/);
+  }
 });
 
 test('framework defaults, registration and exact profile reject entitlement ownership fields', async () => {

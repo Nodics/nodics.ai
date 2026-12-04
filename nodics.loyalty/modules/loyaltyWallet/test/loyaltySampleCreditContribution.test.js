@@ -12,62 +12,81 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltySampleCreditContribution @description Verifies qualified nImport credit instructions, exact replay and transactional rollback with real Loyalty amount/posting logic. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltySampleCreditContribution
+ * @description Verifies qualified nImport credit instructions, exact replay and transactional rollback with
+ *   real Loyalty amount/posting logic.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const owner = require("../src/service/defaultLoyaltySampleCreditContributionService");
+const approvals = require("../src/service/defaultLoyaltySampleCreditApprovalService");
 const operations = require("../src/service/defaultLoyaltyRewardOperationService");
-let policy, request, payload, stores, writes, token, failLedger, requireToken, database;
+let policy, request, payload, stores, writes, approvalWrites, token, failLedger, requireToken, database;
 const source = { releaseCode: "example.app:localDemoCredit", version: "0.0.1", checksum: "a".repeat(64) };
+const approvedBinding = { ...source, environmentCode: "exampleLocal", tenantCode: "tenant", enterpriseCode: "merchant",
+  installer: "LOYALTY_SAMPLE_CREDITS", instructionCode: "demo-credit", approvalReference: "approved-demo-credit" };
+const approvalRecord = (binding = approvedBinding) => ({ ...binding, code: approvals.codeFor(binding),
+  active: true, status: "APPROVED", createdBy: "administrator", revision: 0 });
 const clone = value => structuredClone(value);
 const match = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value);
 function storage(name) {
   return {
     get: async r => {
+      if (name === "approval") approvals.guardRead(r);
       if (requireToken) assert.equal(r.transactionContext, token);
       assert.equal(r.authData.tenant, "tenant");
       assert.equal(r.searchOptions.pageSize, 2);
-      return { code: "SUC_DBS_00000", result: stores[name].filter(row => match(row, r.query)).map(clone) };
+      return { code: "SUC_FIND_00000", result: stores[name].filter(row => match(row, r.query)).map(clone) };
     },
     update: async r => {
+      if (name === "approval") approvals.guardWrite(r);
       assert.equal(r.transactionContext, token);
       const index = stores[name].findIndex(row => match(row, r.query));
-      if (index < 0) return { code: "SUC_DBS_00000", result: { matchedCount: 0 } };
-      stores[name][index] = clone(r.model); writes++;
-      return { code: "SUC_DBS_00000", result: { matchedCount: 1 } };
+      if (index < 0) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
+      stores[name][index] = { ...stores[name][index], ...clone(r.model) };
+      if (name === "approval") approvalWrites++; else writes++;
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
     save: async r => {
+      if (name === "approval") approvals.guardWrite(r);
       assert.equal(r.transactionContext, token);
       assert.equal(r.options.insertOnly, true);
-      if (failLedger) throw Error("ledger unavailable");
+      if (name === "ledger" && failLedger) throw Error("ledger unavailable");
       if (stores[name].some(row => row.code === r.model.code)) throw Error("duplicate");
-      stores[name].push(clone(r.model)); writes++;
-      return { code: "SUC_DBS_00000", result: clone(r.model) };
+      stores[name].push(clone(r.model));
+      if (name === "approval") approvalWrites++; else writes++;
+      return { code: "SUC_SAVE_00000", result: clone(r.model) };
     },
   };
 }
 test.beforeEach(() => {
   policy = { environment: { class: "LOCAL" }, runtimeRole: { code: "COHOST", publication: "OPERATIONAL" }, loyalty: {
     transactions: { enabled: true }, sampleCredits: { enabled: true, maximumInstructions: 100,
-      allowedEnvironments: ["exampleLocal"], approvedSources: [{ ...source, environmentCode: "exampleLocal",
-        enterpriseCode: "merchant", instructionCode: "demo-credit", approvalReference: "approved-demo-credit" }] } } };
+      allowedEnvironments: ["exampleLocal"] } } };
   request = { tenant: "tenant", authData: { tenant: "tenant", entCode: "merchant", loginId: "operator",
     principalType: "human", tokenType: "access", permissions: ["loyalty.sampleCredit.apply"] },
-    contribution: { ...source, destinationRole: "LOYALTY", lifecycle: "OPERATIONAL_VERSIONED", selectionPolicy: "EXPLICIT", dataType: "sample" } };
+    contribution: { ...source, destinationRole: "LOYALTY", lifecycle: "OPERATIONAL_VERSIONED", selectionPolicy: "EXPLICIT",
+      dataType: "sample", installer: "LOYALTY_SAMPLE_CREDITS" } };
   payload = { contractVersion: 1, credits: [{ code: "demo-credit", customerCode: "buyer", walletCode: "wallet",
     programCode: "program", rewardTypeCode: "points", amount: "7645", approvalReference: "approved-demo-credit",
     expectedBalance: { available: "118", reserved: "0", earned: "118", spent: "0", expired: "0", reversed: "0", revision: 0 } }] };
   stores = { wallet: [{ code: "wallet", ownerType: "CUSTOMER", ownerCode: "buyer", status: "OPEN", active: true, metadata: { sample: true } }],
     balance: [{ code: "balance", walletCode: "wallet", programCode: "program", rewardTypeCode: "points", ...clone(payload.credits[0].expectedBalance), active: true, metadata: { sample: true } }],
-    ledger: [], program: [{ code: "program", status: "ACTIVE", earningEnabled: true }],
+    ledger: [], approval: [approvalRecord()], program: [{ code: "program", status: "ACTIVE", earningEnabled: true }],
     reward: [{ code: "points", status: "ACTIVE", unitType: "POINT", precision: 2 }] };
-  writes = 0; failLedger = false; requireToken = false;
+  writes = 0; approvalWrites = 0; failLedger = false; requireToken = false;
   global.CONFIG = { get: key => policy[key] };
-  global.UTILS = { createModelName: name => name };
+  global.UTILS = { ...require("../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), createModelName: name => name };
   database = {};
   global.NODICS = { isModuleActive: name => name === "loyaltyWallet", getSelectedEnvironmentName: () => "exampleLocal", getModels: () => Object.fromEntries(
-    ["loyaltyWallet", "loyaltyWalletRewardBalance", "rewardLedgerEntry"].map(name => [name, { versioned: false, dataBase: database,
+    ["loyaltyWallet", "loyaltyWalletRewardBalance", "rewardLedgerEntry", "loyaltySampleCreditApprovalRecord"].map(name => [name, { versioned: false, dataBase: database,
       compareAndSetItem() {}, rawSchema: { transaction: { enabled: true, sideEffects: "none" }, cache: { enabled: false }, event: { enabled: false } } }])) };
   global.SERVICE = { DefaultModuleService: require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService.js"), DefaultLoyaltyAmountService: require("../../loyaltyCore/src/service/defaultLoyaltyAmountService"), DefaultLoyaltyRewardOperationService: operations,
+    DefaultLoyaltySampleCreditContributionService: owner, DefaultLoyaltySampleCreditApprovalService: approvals,
+    DefaultLoyaltySampleCreditApprovalRecordService: storage("approval"),
     DefaultDataReleaseService: { readContributionPayload: async (contribution, installer, basename) => {
       assert.deepEqual(contribution, request.contribution); assert.equal(installer, "LOYALTY_SAMPLE_CREDITS");
       assert.equal(basename, "loyaltyCredits.json"); return clone(payload);
@@ -78,8 +97,11 @@ test.beforeEach(() => {
     DefaultLoyaltyWalletService: storage("wallet"), DefaultLoyaltyWalletRewardBalanceService: storage("balance"),
     DefaultRewardLedgerEntryService: storage("ledger"), DefaultLoyaltyProgramService: storage("program"),
     DefaultLoyaltyRewardTypeService: storage("reward"),
-    DefaultLoyaltyTransactionService: { qualify() { return { scope: { moduleName: "loyaltyWallet", tenant: "tenant" },
-      owner: { resolve(scope) { assert.deepEqual(scope, { moduleName: "loyaltyWallet", tenant: "tenant" }); return { database }; } } }; }, run: async (r, work) => {
+    DefaultLoyaltyTransactionService: { qualify() {
+      if (policy.loyalty.transactions.enabled === false) throw Error("unqualified transaction");
+      return { scope: { moduleName: "loyaltyWallet", tenant: "tenant" },
+      owner: { resolve(scope) { assert.deepEqual(scope, { moduleName: "loyaltyWallet", tenant: "tenant" }); return { database }; } } }; }, runRequired: async (r, work) => {
+      if (policy.loyalty.transactions.enabled === false) throw Error("unqualified transaction");
       const before = clone(stores); token = Object.freeze({ token: true }); r.transactionContext = token; requireToken = true;
       try { return await work(); } catch (error) { stores = before; throw error; }
       finally { delete r.transactionContext; requireToken = false; }
@@ -189,25 +211,26 @@ test("independent human permission, selected environment, exact source and atomi
     () => { delete request.authData.loginId; }, () => { request.authData.principalType = "service"; },
     () => { policy.loyalty.sampleCredits.enabled = false; },
     () => { policy.loyalty.sampleCredits.allowedEnvironments = []; }, () => { request.enterpriseCode = "foreign"; },
-    () => { policy.loyalty.sampleCredits.approvedSources[0].checksum = "b".repeat(64); },
+    () => { stores.approval[0].checksum = "b".repeat(64); },
     () => { policy.loyalty.transactions.enabled = false; }]) {
-    const originalPolicy = clone(policy), originalRequest = clone(request); alter();
+    const originalPolicy = clone(policy), originalRequest = clone(request), originalStores = clone(stores); alter();
     assert.equal((await owner.preflightContribution(request)).ready, false); assert.equal(writes, 0);
-    policy = originalPolicy; request = originalRequest;
+    policy = originalPolicy; request = originalRequest; stores = originalStores;
   }
 });
 test("explicit non-Local demo selection preserves atomic credit, original caller and replay identity", async () => {
   policy.environment.class = "QA";
   NODICS.getSelectedEnvironmentName = () => "sharedDemo";
   policy.loyalty.sampleCredits.allowedEnvironments = ["sharedDemo"];
-  policy.loyalty.sampleCredits.approvedSources[0].environmentCode = "sharedDemo";
+  stores.approval = [approvalRecord({ ...approvedBinding, environmentCode: "sharedDemo" })];
   const before = clone(request);
   assert.equal((await owner.preflightContribution(request)).ready, true); assert.equal(writes, 0);
   assert.equal((await owner.installContribution(request)).data.receipts[0].action, "CREDITED");
   const retained = clone(stores.ledger[0]);
   assert.equal(retained.metadata.sampleCredit.localDemoOnly, true);
   assert.equal((await owner.installContribution(request)).data.receipts[0].action, "CURRENT");
-  assert.equal(writes, 2); assert.deepEqual(stores.ledger[0], retained); assert.deepEqual(request, before);
+  assert.equal(writes, 2); assert.equal(approvalWrites, 1);
+  assert.deepEqual(stores.ledger[0], retained); assert.deepEqual(request, before);
 });
 test("non-Local class alone, request-selected environment and partial approvals grant no credit", async () => {
   policy.environment.class = "PRODUCTION";
@@ -216,22 +239,22 @@ test("non-Local class alone, request-selected environment and partial approvals 
   assert.equal((await owner.preflightContribution(request)).ready, false);
   policy.loyalty.sampleCredits.allowedEnvironments = ["unselectedDemo"];
   assert.equal((await owner.preflightContribution(request)).blocker.gate, "PINNED_APPROVAL");
-  policy.loyalty.sampleCredits.approvedSources[0].environmentCode = "unselectedDemo";
-  for (const key of ["environmentCode", "enterpriseCode", "releaseCode", "version", "checksum", "instructionCode", "approvalReference"]) {
-    const original = clone(policy.loyalty.sampleCredits.approvedSources[0]);
-    policy.loyalty.sampleCredits.approvedSources[0][key] = "different";
+  stores.approval = [approvalRecord({ ...approvedBinding, environmentCode: "unselectedDemo" })];
+  for (const key of ["environmentCode", "tenantCode", "enterpriseCode", "releaseCode", "installer", "version", "checksum", "instructionCode", "approvalReference"]) {
+    const original = clone(stores.approval[0]);
+    stores.approval[0][key] = "different";
     assert.equal((await owner.preflightContribution(request)).ready, false);
     await assert.rejects(owner.installContribution(request), { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" });
-    assert.equal(writes, 0); policy.loyalty.sampleCredits.approvedSources[0] = original;
+    assert.equal(writes, 0); stores.approval[0] = original;
   }
-  policy.loyalty.sampleCredits.approvedSources.push(clone(policy.loyalty.sampleCredits.approvedSources[0]));
+  stores.approval.push(clone(stores.approval[0]));
   assert.equal((await owner.preflightContribution(request)).ready, false); assert.equal(writes, 0);
 });
 test("non-Local demo selection retains owner, balance, unit and transaction safeguards", async () => {
   policy.environment.class = "QA";
   NODICS.getSelectedEnvironmentName = () => "sharedDemo";
   policy.loyalty.sampleCredits.allowedEnvironments = ["sharedDemo"];
-  policy.loyalty.sampleCredits.approvedSources[0].environmentCode = "sharedDemo";
+  stores.approval = [approvalRecord({ ...approvedBinding, environmentCode: "sharedDemo" })];
   for (const mutate of [() => { stores.wallet[0].ownerCode = "other"; },
     () => { stores.wallet[0].metadata.sample = false; }, () => { stores.balance[0].revision++; },
     () => { stores.reward[0].unitType = "CARBON"; }, () => { policy.loyalty.transactions.enabled = false; }]) {
@@ -247,10 +270,102 @@ test("non-Local demo selection retains owner, balance, unit and transaction safe
 });
 test("sample-credit defaults remain disabled without environment or source approval", async () => {
   const defaults = require("../config/properties").loyalty.sampleCredits;
-  assert.equal(defaults.enabled, false); assert.deepEqual(defaults.allowedEnvironments, []); assert.deepEqual(defaults.approvedSources, []);
+  assert.equal(defaults.enabled, undefined);
+  assert.equal(defaults.allowedEnvironments, undefined);
+  assert.equal(Object.hasOwn(defaults, "approvedSources"), false);
   policy.loyalty.sampleCredits = clone(defaults); policy.environment.class = "QA";
   assert.equal((await owner.preflightContribution(request)).ready, false); assert.equal(writes, 0);
 });
+
+test("an exact reviewed Sample adopts once, a separate administrator revokes, and retries preserve both records and funding", async () => {
+  const approvalInstaller = "LOYALTY_SAMPLE_CREDIT_APPROVALS";
+  delete policy.loyalty.sampleCredits.enabled;
+  delete policy.loyalty.sampleCredits.allowedEnvironments;
+  request.contribution.environmentScope = ["ALL"];
+  const administrator = { tenant: "tenant", authData: { ...request.authData, entCode: "default",
+    loginId: "administrator", permissions: ["import.sample.run"] },
+    contribution: { dataType: "sample", selectionPolicy: "EXPLICIT", destinationRole: "LOYALTY", installer: approvalInstaller,
+      lifecycle: "OPERATIONAL_VERSIONED", owningDomain: "loyaltyWallet",
+      environmentScope: ["LOCAL"] } };
+  const security = SERVICE.DefaultSecuredRequestPipelineService;
+  security.hasPlatformFullAccess = scope => scope.authData?.loginId === "administrator";
+  const introduction = { ...approvedBinding, status: "APPROVED" };
+  let selected = introduction;
+  const importer = SERVICE.DefaultDataReleaseService;
+  const readCredit = importer.readContributionPayload;
+  importer.discoverReleases = type => {
+    assert.equal(type, "sample"); return [request.contribution];
+  };
+  importer.readContributionPayload = async (contribution, code, basename) => {
+    if (code !== approvalInstaller) return readCredit(contribution, code, basename);
+    assert.equal(basename, "sampleCreditApprovals.json");
+    assert.deepEqual(contribution, administrator.contribution);
+    return { contractVersion: 1, approvals: [clone(selected)] };
+  };
+  stores.approval = [];
+  for (const environmentScope of [["ALL"], ["QA"]])
+    await assert.rejects(approvals.installContribution({ ...administrator,
+      contribution: { ...administrator.contribution, environmentScope } }), { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" });
+  for (const scope of [{ owningDomain: "order" }, { destinationRole: "COMMERCE" }, { selectionPolicy: "AUTO" }])
+    await assert.rejects(approvals.installContribution({ ...administrator,
+      contribution: { ...administrator.contribution, ...scope } }), { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" });
+  policy.loyalty.sampleCredits.approvedSources = [clone(approvedBinding)];
+  assert.equal((await owner.preflightContribution(request)).blocker.gate, "PINNED_APPROVAL");
+  await assert.rejects(approvals.installContribution({ ...administrator, authData: request.authData }),
+    { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" });
+  for (const override of [{ tenantCode: "other" }, { environmentCode: "other" }, { checksum: "b".repeat(64) }]) {
+    selected = { ...introduction, ...override };
+    await assert.rejects(approvals.installContribution(administrator), { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" });
+  }
+  selected = introduction;
+  assert.equal(approvalWrites, 0);
+  assert.deepEqual(await approvals.preflightContribution(administrator), { ready: true });
+  assert.equal(approvalWrites, 0);
+  assert.deepEqual((await approvals.installContribution(administrator)).data, { added: 1, revoked: 0, retained: 0 });
+  assert.deepEqual((await approvals.installContribution(administrator)).data, { added: 0, revoked: 0, retained: 1 });
+  assert.equal(approvalWrites, 1);
+  await assert.rejects(owner.installContribution({ ...request, authData: administrator.authData }),
+    { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" });
+  assert.equal((await owner.installContribution(request)).data.receipts[0].action, "CREDITED");
+  assert.equal(stores.approval[0].revision, 1);
+  assert.equal((await owner.installContribution(request)).data.receipts[0].action, "CURRENT");
+  const retainedCredit = clone(stores.ledger);
+  const retainedBalance = clone(stores.balance);
+  selected = { ...introduction, status: "REVOKED" };
+  assert.deepEqual((await approvals.installContribution(administrator)).data, { added: 0, revoked: 1, retained: 0 });
+  assert.deepEqual((await approvals.installContribution(administrator)).data, { added: 0, revoked: 0, retained: 1 });
+  assert.equal(stores.approval[0].revision, 2);
+  assert.equal(stores.approval[0].status, "REVOKED");
+  selected = introduction;
+  assert.deepEqual((await approvals.installContribution(administrator)).data, { added: 0, revoked: 0, retained: 1 });
+  assert.equal((await owner.preflightContribution(request)).blocker.gate, "PINNED_APPROVAL");
+  await assert.rejects(owner.installContribution(request), { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" });
+  assert.deepEqual(stores.ledger, retainedCredit);
+  assert.deepEqual(stores.balance, retainedBalance);
+  assert.equal(writes, 2);
+  assert.equal(approvalWrites, 3);
+});
+
+test("generic reads or writes cannot access private approvals, and a defeated revision fence posts nothing", async () => {
+  const unavailable = { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" };
+  const service = SERVICE.DefaultLoyaltySampleCreditApprovalRecordService;
+  await assert.rejects(service.get(request), unavailable);
+  await assert.rejects(service.save(request), unavailable);
+  await assert.rejects(service.update(request), unavailable);
+  assert.throws(() => approvals.guardRemove(request), unavailable);
+  service.update = async input => {
+    approvals.guardWrite(input);
+    assert.equal(input.transactionContext, token);
+    assert.equal(input.options.upsert, false);
+    assert.deepEqual(input.query, { code: stores.approval[0].code, status: "APPROVED", revision: 0, active: true });
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
+  };
+  await assert.rejects(owner.installContribution(request), unavailable);
+  assert.equal(stores.ledger.length, 0);
+  assert.equal(stores.balance[0].revision, 0);
+  assert.equal(writes, 0);
+});
+
 test("balance revision drift, carbon units, ambiguous ledger and sparse identity indexes refuse", async () => {
   for (const alter of [() => { stores.balance[0].revision = 1; }, () => { stores.reward[0].unitType = "CREDIT"; },
     () => { SERVICE.DefaultDatabaseModelHandlerService.inspectIndexes = async () => ({ versioned: false, indexes: [{ key: { code: 1 }, unique: true, sparse: true }] }); }]) {
@@ -262,7 +377,8 @@ test("balance revision drift, carbon units, ambiguous ledger and sparse identity
 test("nImport installer does not accept generic snapshots, paths, duplicate tuples or body approvals", async () => {
   for (const alter of [() => { payload.path = "/tmp/credit"; }, () => { payload.credits[0].balance = "999999"; },
     () => { payload.credits.push(clone(payload.credits[0])); }, () => { request.contribution.selectionPolicy = "DEFAULT"; },
-    () => { request.contribution.destinationRole = "COMMERCE"; }]) {
+    () => { request.contribution.destinationRole = "COMMERCE"; },
+    () => { request.contribution.installer = "OTHER_INSTALLER"; }]) {
     const original = clone(payload), originalRequest = clone(request); alter();
     assert.equal((await owner.preflightContribution(request)).ready, false); assert.equal(writes, 0);
     payload = original; request = originalRequest;
@@ -293,7 +409,8 @@ test("database mismatch identifies only the fixed schema before any generated re
     return models;
   };
   for (const serviceName of ["DefaultLoyaltyWalletService", "DefaultLoyaltyWalletRewardBalanceService",
-    "DefaultRewardLedgerEntryService", "DefaultLoyaltyProgramService", "DefaultLoyaltyRewardTypeService"])
+    "DefaultRewardLedgerEntryService", "DefaultLoyaltyProgramService", "DefaultLoyaltyRewardTypeService",
+    "DefaultLoyaltySampleCreditApprovalRecordService"])
     SERVICE[serviceName].get = async () => { throw Error("record read forbidden during schema qualification"); };
   assert.deepEqual(await owner.preflightContribution(request), { ready: false, blocker: {
     owner: "loyaltyWallet", code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE", gate: "SCHEMA_DATABASE",
@@ -327,5 +444,24 @@ test("loaded remote-only Wallet and nonoperational publication cannot install sa
     policy.runtimeRole.publication = publication;
     await assert.rejects(owner.installContribution(request));
   }
+  assert.equal(writes, 0);
+});
+
+test("the signed tenant can narrow Sample credit admission without expanding the deployment grant", async () => {
+  const original = CONFIG.get;
+  const selected = clone(policy.loyalty.sampleCredits);
+  CONFIG.get = (key, tenant) => key === "loyalty" && tenant === request.authData.tenant
+    ? { ...policy.loyalty, sampleCredits: selected } : original(key);
+  selected.enabled = false;
+  assert.equal((await owner.preflightContribution(request)).ready, false);
+  selected.enabled = true;
+  selected.allowedEnvironments = [];
+  assert.equal((await owner.preflightContribution(request)).ready, false);
+  selected.allowedEnvironments = policy.loyalty.sampleCredits.allowedEnvironments;
+  selected.maximumInstructions = 0;
+  assert.equal((await owner.preflightContribution(request)).ready, false);
+  selected.maximumInstructions = policy.loyalty.sampleCredits.maximumInstructions;
+  policy.loyalty.sampleCredits.enabled = false;
+  assert.equal((await owner.preflightContribution(request)).ready, false);
   assert.equal(writes, 0);
 });

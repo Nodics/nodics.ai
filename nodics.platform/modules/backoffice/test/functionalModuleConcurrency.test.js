@@ -9,7 +9,14 @@
 
  */
 
-/** @module backoffice/test/functionalModuleConcurrency @description Proves multi-runtime release convergence and separation of lifecycle decisions from heartbeat writes. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/functionalModuleConcurrency
+ * @description Proves multi-runtime release convergence and separation of lifecycle decisions from heartbeat
+ *   writes.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const definition = require('../src/service/registry/defaultFunctionalModuleCatalogueService');
@@ -34,20 +41,20 @@ function fixture() {
         getRecord: async () => structuredClone(record),
         getAllRecords: async () => [structuredClone(record)],
         retireDuplicateLegacyRecords: async () => 0,
-        saveRecord: async ({ model }) => { record = structuredClone(model); return { result: [model] }; },
+        saveRecord: async ({ model }) => { record = structuredClone(model); return { code: "SUC_SAVE_00000", result: model }; },
         updateRecord: async ({ query, model, tenant }) => {
             assert.equal(tenant, 'tenant-one');
             const matches = Object.entries(query).every(([key, value]) => require("node:util").isDeepStrictEqual(record[key], value));
             if (matches) Object.assign(record, structuredClone(model));
-            return { result: { matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 } };
+            return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 } };
         },
         getActivationDataConfiguration: () => ({ modules: {} }),
         projectClientSafeWithReceipts: async value => value,
         assertFunctionalDependenciesSatisfied: async () => true,
         executeRequiredActivationData: async () => true,
         recordDataLeftIntact: async () => true,
-        getReceiptRecords: async ({ query }) => ({ result: receipts.filter(item => item.code === query.code) }),
-        saveReceiptRecord: async ({ model }) => { receipts.push(model); return { result: [model] }; }
+        getReceiptRecords: async ({ query }) => ({ code: "SUC_FIND_00000", result: receipts.filter(item => item.code === query.code) }),
+        saveReceiptRecord: async ({ model }) => { receipts.push(model); return { code: "SUC_SAVE_00000", result: model }; }
     });
     return { service, receipts, read: () => record };
 }
@@ -137,7 +144,7 @@ test('receipt status is scoped by release target, including historical receipt k
     const map = await service.getActivationReceiptMap('project', 'nodics.commerce', request(1));
     assert.equal(map[service.getActivationPackageKey(pack('commerceOnline'))].status, 'IMPORTED');
     assert.equal(map[service.getActivationPackageKey(pack('commerceStaged'))].status, 'FAILED');
-    assert.equal(service.getMatchedCount({ result: { matchedCount: 1, modifiedCount: 0 } }), 1);
+    assert.equal(service.getMatchedCount({ code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 0 } }), 1);
 });
 
 test('late renewal fences a captured catalogue reconciliation without changing an administrator decision', async () => {
@@ -152,4 +159,21 @@ test('late renewal fences a captured catalogue reconciliation without changing a
     assert.equal(await service.reconcileActiveRuntimeLeases([], ['project'], request(1)), 0);
     assert.equal(read().runtimeState, 'ACTIVE');
     assert.equal(read().catalogueRevision, 1);
+});
+
+test("a failed or unrelated receipt cannot create, activate or acknowledge an original project record", async () => {
+    const { service } = fixture();
+    const original = observation("commerceOnline");
+    const runtime = request(1);
+    service.saveRecord = async ({model, options}) => {
+        assert.equal(options.insertOnly, true);
+        return { code: "SUC_SAVE_00000", failed: true, result: model };
+    };
+    await assert.rejects(service.reconcileObservation(original, runtime), /not confirmed/);
+    let writes = 0;
+    service.getReceiptRecords = async () => ({code:"SUC_FIND_00000", count:1, result:[]});
+    service.saveReceiptRecord = async () => { writes++; };
+    await assert.rejects(service.upsertActivationReceipt(original, pack("commerceOnline"), "IMPORTED", {request:runtime}), /not confirmed/);
+    assert.equal(writes, 0);
+    assert.throws(() => service.getMatchedCount({code:"SUC_UPD_00000", failed:true, result:{acknowledged:true, matchedCount:1, modifiedCount:0}}));
 });

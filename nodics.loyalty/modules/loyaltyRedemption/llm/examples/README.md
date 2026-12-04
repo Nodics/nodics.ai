@@ -1,3 +1,3 @@
 # loyaltyRedemption Examples
 
-Examples will be added as redemption journeys are implemented.
+Capture an existing wallet reservation. The reward operation records a CAPTURED redemption linked to that reservation. [Owner example](../../../loyaltyWallet/test/loyaltyRewardOperationContract.test.js)

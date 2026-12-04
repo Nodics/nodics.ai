@@ -1,6 +1,6 @@
 # Fulfillment Core examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Shipping and Fulfillment Management](../../data/docs-v001/records/documentation/fulfillmentCoreDocumentationRelease004ComponentData.js)
 
 The executable isolated example is `test/physicalOrderReversalContract.test.js`.
 It connects real Order/Fulfillment/Inventory owners for cancellation and original

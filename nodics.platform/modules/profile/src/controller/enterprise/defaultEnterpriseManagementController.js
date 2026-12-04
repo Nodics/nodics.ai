@@ -30,7 +30,7 @@ module.exports = {
     request.params = request.httpRequest?.params || request.params || {};
     request.httpResponse?.setHeader?.('Cache-Control', 'no-store');
     const result = Promise.resolve().then(() => FACADE.DefaultEnterpriseManagementFacade[operation](request)).then(data => ({ code: 'SUC_PRFL_00000', data }));
-    return callback ? result.then(value => callback(null, value)).catch(callback) : result;
+    return callback ? result.then(value => callback(null, value), callback) : result;
   },
   /** Maps setup inspection with no-store responses and content-free owner failures. @param {Object} request Human request. @param {Function} [callback] Nodics callback. @returns {Promise<Object>|void} Safe DTO. */
   inspectEnterpriseSetup: function (request, callback) {
@@ -79,7 +79,7 @@ module.exports = {
         );
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Inspects exact committed grant stamp subjects under fresh independent recovery authority. @param {Object} request Signed target/platform request. @param {Function} [callback] Nodics callback. @returns {Promise<Object>|void} Inert repair selections. */
@@ -154,7 +154,7 @@ module.exports = {
         );
       });
     return callback
-      ? promise.then((result) => callback(null, result)).catch(callback)
+      ? promise.then((result) => callback(null, result), callback)
       : promise;
   },
   /** Reconciles only a committed, reviewed team operation through the qualified platform operator owner. @param {Object} request Signed operator command. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Safe recorded outcome. */
@@ -193,7 +193,7 @@ module.exports = {
         );
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Reads current enterprise employee access without exposing private identity or registration evidence. @param {Object} request Signed request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Safe workspace. */
@@ -275,7 +275,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_REG_STORAGE");
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Accepts only a service-authenticated Process handle; redacts private callback failures. */
@@ -291,7 +291,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_APP_REVIEW");
       });
     return callback
-      ? result.then((value) => callback(null, value)).catch(callback)
+      ? result.then((value) => callback(null, value), callback)
       : result;
   },
   /** Saves a proof-bound application without registering or approving an employee. */
@@ -323,7 +323,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_APP_STORAGE");
       });
     return callback
-      ? result.then((value) => callback(null, value)).catch(callback)
+      ? result.then((value) => callback(null, value), callback)
       : result;
   },
   /** Maps administrative recovery commands; approval decisions remain Process-owned. */
@@ -343,7 +343,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_APP_REVIEW");
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Reads one redacted application through its owner and prohibits browser caching. */
@@ -363,7 +363,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_PROFILE_APP_REVIEW");
       });
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Starts the email-first registration continuation. */
@@ -390,7 +390,7 @@ module.exports = {
       (data) => ({ code: "SUC_PRFL_00000", data: data }),
     );
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Creates one enterprise through the Profile-owned management facade. */
@@ -413,7 +413,7 @@ module.exports = {
       })
       .then((data) => ({ code: "SUC_PRFL_00000", data: data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Lists pre-assigned enterprise access records through the Profile-owned management facade. */
@@ -425,7 +425,7 @@ module.exports = {
         request,
       ).then((data) => ({ code: "SUC_PRFL_00000", data: data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Creates one enterprise user pre-assignment through the Profile-owned management facade. */
@@ -440,7 +440,7 @@ module.exports = {
       request,
     ).then((data) => ({ code: "SUC_PRFL_00000", data: data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Resolves a public pre-assignment for Axis registration. */
@@ -455,7 +455,7 @@ module.exports = {
       )
       .then((data) => ({ code: "SUC_PRFL_00000", data: data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Completes pre-approved enterprise employee registration. */
@@ -469,7 +469,7 @@ module.exports = {
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     const promise = FACADE.DefaultEnterpriseManagementFacade.getManagementWorkspace(request)
       .then(data => ({ code: "SUC_PRFL_00000", data }));
-    return callback ? promise.then(value => callback(null, value)).catch(callback) : promise;
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
   },
   /** Returns the public backend-driven registration workspace contract. */
   getPublicAccessWorkspace: function (request, callback) {
@@ -483,7 +483,7 @@ module.exports = {
       request,
     ).then((data) => ({ code: "SUC_PRFL_00000", data: data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
 };

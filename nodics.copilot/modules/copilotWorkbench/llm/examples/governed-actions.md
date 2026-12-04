@@ -15,8 +15,9 @@ The selected runtime must compose Copilot API, Policy, Conversation, Workbench,
 Core and the owning Product/Pricing APIs. Copilot must be enabled explicitly.
 The employee needs the applicable preparation/execution permissions plus the
 domain permissions enforced at each owning API. Select an enterprise first.
-Configure `copilot.workbench.target` through the existing layered configuration;
-do not place implementation code in a customer kickoff module.
+Product and PriceRow authoring discovers the common Staged receiver through
+nConfig. Override only intentional routing differences through
+`copilot.workbench.target` in the consuming configuration layer.
 
 ## Supported Action Inventory
 

@@ -4,6 +4,14 @@ This folder contains examples that help AI agents and developers work correctly 
 
 Prefer small examples that show proper layered customization, configuration overrides, service extension, schema/router changes, tests, and documentation updates without modifying unrelated Nodics code.
 
+For Store rollout, install the exact draft Sample through nImport, then inspect
+`GET /delivery-policies/:ownerModule` as a permitted Platform operator. Confirm
+an unchanged revision-0 draft with `{"confirmed":true,"expectedRevision":0}`
+through the paired `/confirm` command. Read back the approved scope before
+using it. To revoke a Store later, submit the full reviewed list with that
+entry marked `REVOKED` and the current revision. Every later revision retains
+that entry. [Store delivery policy](../contracts/publication-authority-contract.md#store-delivery-policy)
+
 `publicationRequest` and `publicationAudit` support secured generic read/search
 only. Their `backoffice` read-only contract denies generic HTTP mutations;
 authoritative lifecycle/repository services retain internal updates. Never let

@@ -13,7 +13,7 @@
  * @module locationApproval/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for locationApproval.
  * @layer config
- * @owner generated
+ * @owner locationApproval
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

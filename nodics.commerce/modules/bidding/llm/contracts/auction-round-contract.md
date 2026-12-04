@@ -50,11 +50,12 @@ remains `actorRef`. Same-owner checks compare complete canonical owner reference
 The configured store determines the Commerce listing partition, independently
 of the signed actor Enterprise. It cannot grant an owner or permission.
 
-Both Customer identity and human scope reads use validated complete
-`bidding.profileTransport` defaults: profile module/connection, PLATFORM authority,
-v0, timeout 10000ms, one attempt, no redirects and TLS verification. Intentional
-connection/version/timeout/attempt overrides are wired to both calls. Missing or
-malformed fields and unknown authority/header overrides refuse before dispatch;
+Both Customer identity and human scope reads use `bidding.profileTransport`.
+Bidding derives the named client from the `profile` module. The framework selects
+OPERATIONAL publication, v0, a 10000ms timeout, one attempt, no redirects and
+TLS verification. Intentional connection, version, timeout and attempt overrides
+apply to both calls. Missing required fields, malformed values and unknown
+authority or header overrides refuse before dispatch;
 in-flight transport or signed-context changes cannot qualify the participant.
 
 Grace hours must convert to an exact nonnegative safe-integer millisecond duration
@@ -122,7 +123,7 @@ nonnegative grace, positive integer capacities and scheduler page size.
 
 | Property | Default and purpose |
 | --- | --- |
-| `bidding.enabled` | false; this work does not enable a runtime. |
+| `bidding.enabled` | Optional deployment override. Without it, new intake requires a governed Store through Bidding's owner. An explicit false denies operations. Existing participant replay uses the retained bid and original actor. |
 | `bidding.auction.holdTiming` | RESERVE_ON_BID; alternative RESERVE_ON_SELECTION checks affordability first and reserves only the pinned selection. |
 | `bidding.auction.graceHours` | 24; framework owner default chosen for a full-day decision window, retained in every round. No seller field. |
 | `maximumBids` / `maximumCommands` | 1000 / 10000; bounded offer/change admission, not truncated ranking. Exhausted change capacity does not block withdrawal, cancellation or selection. |
@@ -135,6 +136,11 @@ Profile transport, generic locale, negotiation order prefix, runtime roles and
 identity/offer service defaults also reside in `config/properties.js`. Ordinary
 negotiations retain CHECKOUT_AFTER_ACCEPTANCE; auction mode snapshots its own
 funding policy and grace. Later changes do not rewrite active obligations.
+
+Auction notifications use the OPERATIONAL Communication API owner (`commsApi`)
+from the deployment graph. An intentional `communicationConnectionName`
+override remains supported. Sending still requires its existing explicit
+qualification, secure transport, original signed scope and frozen recipients.
 
 ## Exact cross-owner ports
 
@@ -294,7 +300,8 @@ award cancelled, unsold or selected rounds again.
 For the existing Cronjob `jobDetail.startNode` dispatch, use
 `DefaultBiddingCloseService.sweep`. The complete framework selection is
 `bidding.auction.scheduler` defaults disabled with the sweep startNode,
-maximumPages=10 and the fixed Commerce target from framework properties.
+maximumPages=10 and the Bidding module’s OPERATIONAL receiver. Deployment metadata
+supplies its connection unless the operator selects one.
 The callable rechecks `DefaultCronJobService.assertOperational`, compares the
 original verified principal, forwards the current runtime credential and processes
 at most `maximumPages` pages of `duePageSize`. It returns a continuation when
@@ -475,3 +482,43 @@ Regression: checkoutCore/test/checkoutAuctionContract.test.js, `completed purcha
 reconciliation` cases compose actual Checkout/Payment phases and generated Bidding
 managed update/Mongo/BSON persistence, including replay, revoked/foreign admission,
 changed proof, incomplete delivery and CAS conflict.
+## Governed auction Store policy
+
+Operational Bidding reads the private `auctionStores` record in the admitted
+tenant. Its Store decisions apply to participant admission, public publication,
+the original funds and notification evidence readers, and ordinary bid Store
+selection. The Store owner validates the exact current merchant and active
+Store. Product still verifies the published offer's currency. Neither decision
+changes the original signed participant, service grant or retained round.
+
+Use the existing nImport explicit Sample workflow to adopt the first record.
+The installer requires the original human access principal with verified
+Platform full access and both import and Bidding permissions. It verifies the
+exact tenant and receiver role, immutable release bytes, existing Store choices,
+and the approved activated Tax root for each exact Store. Retained replays reuse
+the same source and record. The private schema accepts inserts from that owner
+path only and excludes generic mutation. New choices require a separate governed
+change with retained identity evidence.
+
+Until the first adoption, an acknowledged absent record permits the authored
+compatibility choices. Bidding and Checkout must use the effective Bidding Store
+service even during that period. Missing owner services and duplicate, malformed,
+unavailable or changed owner evidence fail closed. The first migration requires
+the same Store set, merchant, currency, effective locale, negotiation prefix and
+seller-reference behavior.
+The signed `POST /internal/auctions/store-terms` read accepts one exact
+`storeCode` with the existing Bidding runtime grant and
+`commerce.bid.participate`. Operational Bidding returns only the tenant,
+Store code, currency and live approved Tax jurisdiction. An unavailable
+owner, unadopted Store or ambiguous Tax root refuses. The route exposes no
+private Store policy or migration evidence. Accelerators can reuse the
+projection over HTTPS for that exact Store.
+
+Staged uses the same private Store policy owner and a separate EXPLICIT Sample.
+The payload binds the exact project, environment, server and tenant. Its entries
+supply only the approved Store, merchant, currency and optional locale. Stage
+requires the Product owner's explicit seller reference. The adoption rejects
+an Operational seller-owner fallback and cannot provide checkout terms. The
+Staged receiver reads its original compatibility entries only while the owner
+record is authoritatively absent. Verify the same Store and signed publish-read
+behavior after adoption before retiring the receiver's projection.

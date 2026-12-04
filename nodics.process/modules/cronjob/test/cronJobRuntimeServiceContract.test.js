@@ -39,6 +39,7 @@ global.UTILS = {
 
 global.CONFIG = {
     get: function (key) {
+        if (key === 'defaultPageSize') return 10;
         if (key === 'nodeId') {
             return 'nodeA';
         }
@@ -164,20 +165,20 @@ global.SERVICE.DefaultCronJobService = cronJobService;
 
 cronJobService.update = function (request) {
     updateCalls.push(request);
-    return Promise.resolve({ code: 'SUC_SYS_00000', result: { acknowledged: true, matchedCount: 1 } });
+    return Promise.resolve({ code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } });
 };
 
 const tenantJobs = {
     tenantA: [
         {
-            code: 'ownedJob',
+            code: 'ownedJob', active: true,
             tenant: 'tenantA',
             runOnNode: 'nodeA',
             trigger: { expression: '* * * * * *' },
             jobDetail: {}
         },
         {
-            code: 'remoteJob',
+            code: 'remoteJob', active: true,
             tenant: 'tenantA',
             runOnNode: 'nodeB',
             trigger: { expression: '* * * * * *' },
@@ -186,7 +187,7 @@ const tenantJobs = {
     ],
     tenantB: [
         {
-            code: 'failoverJob',
+            code: 'failoverJob', active: true,
             tenant: 'tenantB',
             runOnNode: 'nodeB',
             tempNode: 'nodeA',
@@ -198,7 +199,7 @@ const tenantJobs = {
 
 cronJobService.get = function (request) {
     return Promise.resolve({
-        result: (tenantJobs[request.tenant] || []).map(job => Object.assign({}, job))
+        code: "SUC_FIND_00000", result: (tenantJobs[request.tenant] || []).map(job => Object.assign({}, job))
     });
 };
 
@@ -235,6 +236,8 @@ cronJobService.get = function (request) {
     assert.deepStrictEqual(updateCalls.at(-1).query, { code: 'ownedJob', runOnNode: 'nodeA' });
     const originalUpdate = cronJobService.update;
     for (const acknowledgement of [
+        { code: 'SUC_SAVE_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } },
+        { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1, writeConcernError: { code: 64 } } },
         { code: 'SUC_SYS_00000', result: { matchedCount: 0 } },
         { code: 'SUC_SYS_00000', result: { matchedCount: 2 } },
         { code: 'SUC_SYS_00000', result: { matchedCount: 1, acknowledged: false } },
@@ -286,6 +289,86 @@ cronJobService.get = function (request) {
         customized: true
     }, 'cronjob service should dispatch through the effective runtime service member');
     global.SERVICE.DefaultCronJobRuntimeService.startJobs = originalStartJobs;
+
+    const down = require('../src/service/node/defaultCronJobNodeDownHandlerService');
+    const up = require('../src/service/node/defaultCronJobNodeUpHandlerService');
+    const node = {};
+    const activeTenants = Object.freeze(['tenantA', 'tenantB']);
+    global.NODICS.getActiveTenants = () => activeTenants;
+    global.NODICS.getModule = () => ({ nms: { nodes: { nodeB: node } } });
+    const config = global.CONFIG.get;
+    global.CONFIG.get = key => key === 'defaultPageSize' ? 1 : config(key);
+    const definition = (tenant, code) => ({ ...tenantJobs.tenantA[1], tenant, code, runOnNode: 'nodeB' });
+    const rows = { tenantA: [definition('tenantA', 'shared'), definition('tenantA', 'tail')], tenantB: [definition('tenantB', 'shared')] };
+    const reads = [];
+    cronJobService.get = async ({ tenant, query, searchOptions }) => {
+        const selector = query.$and?.[0] || query;
+        assert.deepStrictEqual(selector, { active: true, runOnNode: 'nodeB' });
+        assert.deepStrictEqual(searchOptions.sort, { code: 1 });
+        const after = query.$and?.[1].code.$gt;
+        reads.push([tenant, after]);
+        return { code: "SUC_FIND_00000", result: rows[tenant].filter(row => !after || row.code > after).slice(0, searchOptions.pageSize) };
+    };
+    const pipeline = (fn, request) => new Promise((resolve, reject) => fn(request, {}, {
+        nextSuccess: (_request, response) => resolve(response), error: (_request, _response, error) => reject(error)
+    }));
+    const nodeEvent = { moduleName: 'cronjob', remoteNode: 'nodeB' };
+    const take = () => pipeline(down.handleResponsibilities.bind(down), nodeEvent);
+    // No concurrent takeover or manual run may dispatch while the shared CREATED write is uncertain.
+    let settle, started;
+    const waiting = new Promise(resolve => { started = resolve; });
+    const write = cronJobService.update;
+    let creates = 0;
+    cronJobService.update = request => {
+        if (request.query.code !== 'shared') return write(request);
+        creates++;
+        started();
+        return new Promise(resolve => { settle = resolve; });
+    };
+    const first = take();
+    await waiting;
+    const sameCreate = runtime.createJob('token-tenantA', { ...rows.tenantA[0], tempNode: 'nodeA' });
+    const manual = runtime.runJob('token-tenantA', { ...rows.tenantA[0], tempNode: 'nodeA' });
+    const pending = fakeJobs.at(-1);
+    assert.strictEqual(runtime.jobPool.tenantA.shared, undefined);
+    assert.strictEqual(pending.active, false);
+    const refusals = [first, sameCreate, manual].map(operation => assert.rejects(operation));
+    settle({ code: 'SUC_SYS_00000', result: { acknowledged: false, matchedCount: 1 } });
+    await Promise.all(refusals);
+    assert.strictEqual(creates, 1);
+    assert.strictEqual(pending.manualRuns || 0, 0);
+    assert.strictEqual(runtime.jobPool.tenantA.shared, undefined);
+    assert.strictEqual(node.remoteData.tenantA, undefined);
+    cronJobService.update = write;
+    await take();
+    assert.deepStrictEqual([...node.remoteData.tenantA], ['shared', 'tail']);
+    assert.deepStrictEqual([...node.remoteData.tenantB], ['shared']);
+    assert.ok(reads.some(([tenant, cursor]) => tenant === 'tenantA' && cursor === 'shared'));
+    const original = runtime.jobPool.tenantA.shared, other = runtime.jobPool.tenantB.shared;
+    assert.notStrictEqual(original, other);
+    assert.strictEqual(original.authToken, 'token-tenantA');
+    assert.strictEqual(other.authToken, 'token-tenantB');
+    await take();
+    assert.strictEqual(runtime.jobPool.tenantA.shared, original);
+    assert.deepStrictEqual([...node.remoteData.tenantA], ['shared', 'tail']);
+    assert.strictEqual(rows.tenantA[0].tempNode, undefined);
+    const giveBack = () => pipeline(up.shutdownResponsibilities.bind(up), { ...nodeEvent, remoteData: node.remoteData });
+    original.running = true;
+    await assert.rejects(giveBack(), { code: 'ERR_JOB_00006' });
+    assert.strictEqual(runtime.jobPool.tenantA.shared, original);
+    original.running = false;
+    // A retained name cannot remove a replacement now owned by the local node.
+    node.remoteData.tenantA.push('ownedJob');
+    await giveBack();
+    await giveBack();
+    assert.strictEqual(runtime.jobPool.tenantA.shared, undefined);
+    assert.strictEqual(runtime.jobPool.tenantB.shared, undefined);
+    assert.ok(runtime.jobPool.tenantA.ownedJob);
+    assert.ok(runtime.jobPool.tenantB.failoverJob);
+    rows.tenantB[0] = definition('foreignTenant', 'unrelated');
+    await assert.rejects(take(), { code: 'ERR_JOB_00003' });
+    assert.strictEqual(runtime.jobPool.foreignTenant, undefined);
+    await assert.rejects(down.startTenantSpecificJobs('cronjob', 'unknown', activeTenants), { code: 'ERR_JOB_00003' });
 
     console.log('CronJob runtime service contract validated: startup, ownership, failover, lifecycle, customization');
 })().catch((error) => {

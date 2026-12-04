@@ -32,17 +32,17 @@ The validator schema defines:
 - `trigger`: the lifecycle trigger such as `preSave`, `postSave`, or a process-specific hook;
 - `index`: ordering inside the trigger;
 - `handler`: optional service method such as `DefaultSampleValidatorService.handlePreSave`;
-- `script`: optional script expression evaluated through the platform utility path.
+- `script`: optional expression presented to the effective `DefaultValidatorScriptExecutionService`. The Framework default refuses it.
 
-The module loads validator records per active tenant, groups them by type, item, and trigger, and sorts them by `index` before execution.
+Startup reads registered handler records for each active tenant in bounded pages and verifies that the selected service implements the stored method. A rejected read or unknown handler stops initialization before the affected registry is applied. The existing generated first-page lookup still selects historical script-only rows. Additional script eligibility requires a qualified expression execution boundary.
 
 ## Runtime Flow
 
 1. `DefaultValidatorService.loadValidators` reads validator records for active tenants when the generated model service is available.
 2. `loadRawValidators` validates validator type and trigger, defaults blank `item` to `default`, and merges validator definitions into `DefaultValidatorConfigurationService`.
 3. `prepareItemValidators` resolves tenant-specific validators for a type and item, merges default and item-specific validators, groups them by trigger, and sorts by index.
-4. `executeValidators` runs each validator through a configured handler service or through script evaluation.
-5. Validator change events start `validatorUpdatedPipeline` so runtime validator configuration can be refreshed.
+4. `executeValidators` runs each validator through its registered handler or the active evaluator service. An expression requires the evaluator to resolve boolean true. Rejection or any other result stops the operation. The Framework validator does not pass stored text to a generic JavaScript evaluator.
+5. The validator model inherits disabled change events in Native Local. When an extension supplies model events, the receiver checks the selected tenant, model and exact saved or updated identities. A partial or failed reread rejects the notification. The built-in maintenance graph does not currently complete hot activation of new rules. Startup loads the active tenant’s existing registered handlers. Explicitly inactive definitions are omitted from trigger preparation.
 
 ## Source Contracts
 
@@ -60,7 +60,7 @@ Projects may extend validation by:
 
 - adding validator data records for their schemas, imports, exports, search indexes, workflows, or jobs;
 - adding handler services in later active modules;
-- overriding validator configuration or execution services through the standard service loader;
+- overriding the validator execution service through the standard service loader with a qualified, bounded expression implementation if script-only records are required;
 - contributing additional pipeline or listener behavior in later modules;
 - extending the validator schema only when the capability contract requires new persisted metadata.
 
@@ -68,7 +68,7 @@ Use handler services for business behavior that must be testable and overrideabl
 
 ## Configuration
 
-`config/properties.js` is currently an empty baseline. Add configurable validator policy there only when a reusable default is needed, such as script execution policy, diagnostic behavior, or validation limits.
+The module contributes its existing reset service inventory. Validator definition records belong to the owning tenant. Startup paging inherits the generated database reader’s page size.
 
 Do not create parallel validator configuration files. Validator defaults belong in `config/properties.js`; validator runtime records belong in the validator model/data path.
 
@@ -99,7 +99,7 @@ Run focused validation with:
 
 ```bash
 node nodics.foundation/modules/nValidator/test/validatorServiceContract.test.js
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run quality:docs
 ```
 

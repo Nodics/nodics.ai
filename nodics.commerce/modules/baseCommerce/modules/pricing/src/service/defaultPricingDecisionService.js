@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module pricing/src/service/defaultPricingDecisionService @description Creates replayable price decision evidence. @layer service @owner pricing */
+/**
+ * @module pricing/src/service/defaultPricingDecisionService
+ * @description Creates replayable price decision evidence.
+ * @layer service
+ * @owner pricing
+ * @override A later active module can extend DefaultPricingDecisionService through the service loader using the same artifact name.
+ */
 const crypto = require('node:crypto');
 module.exports = {
     /** Resolves an exact price row into immutable decision evidence. */

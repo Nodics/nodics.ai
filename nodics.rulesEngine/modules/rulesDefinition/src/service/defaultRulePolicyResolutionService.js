@@ -11,7 +11,16 @@
 
 'use strict';
 
-/** @module rulesDefinition/src/service/defaultRulePolicyResolutionService @description Resolves Platform→Domain→Enterprise→Campaign policy inheritance into one deterministic effective rule snapshot. @layer service @owner rulesDefinition */
+const { readPartitionedGeneratedRows } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const dates = require('../utils/utils');
+
+/**
+ * @module rulesDefinition/src/service/defaultRulePolicyResolutionService
+ * @description Resolves Platform→Domain→Enterprise→Campaign policy inheritance into one deterministic effective rule snapshot.
+ * @layer service
+ * @owner rulesDefinition
+ * @override A later active module can extend DefaultRulePolicyResolutionService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements rank as an overrideable service operation. */
     rank: function (scopeType) {
@@ -21,15 +30,17 @@ module.exports = {
     /** Implements isEffective as an overrideable service operation. */
     isEffective: function (version, now) {
         now = now || new Date();
-        if (!version || ['ACTIVE','SCHEDULED'].indexOf(version.status) < 0) return false;
-        if (version.effectiveFrom && new Date(version.effectiveFrom) > now) return false;
-        if (version.effectiveTo && new Date(version.effectiveTo) <= now) return false;
+        if (!version || version.active === false || !['ACTIVE', 'SCHEDULED'].includes(version.status)) return false;
+        if (!dates.validEffectiveWindow(version.effectiveFrom, version.effectiveTo) || !Number.isFinite(now.getTime()))
+            throw new Error('Rule policy effective window could not be verified');
+        if (version.effectiveFrom != null && new Date(version.effectiveFrom) > now) return false;
+        if (version.effectiveTo != null && new Date(version.effectiveTo) <= now) return false;
         return true;
     },
 
     /** Implements scopeMatches as an overrideable service operation. */
     scopeMatches: function (version, scope) {
-        if (!scope || !version) return false;
+        if (!scope || typeof version?.scopeCode !== 'string' || !version.scopeCode.trim()) return false;
         if (version.scopeType === 'PLATFORM') return version.scopeCode === scope.platformCode || version.scopeCode === 'DEFAULT';
         if (version.scopeType === 'DOMAIN') return version.scopeCode === scope.domainCode;
         if (version.scopeType === 'ENTERPRISE') return version.scopeCode === scope.enterpriseCode;
@@ -40,7 +51,7 @@ module.exports = {
     /** Implements latestPerScope as an overrideable service operation. */
     latestPerScope: function (versions, scope, now) {
         let result = {};
-        (versions || []).filter(version => this.isEffective(version, now) && this.scopeMatches(version, scope))
+        (versions || []).filter(version => this.scopeMatches(version, scope) && this.isEffective(version, now))
             .forEach(version => {
                 let current = result[version.scopeType];
                 if (!current || Number(version.version) > Number(current.version)) result[version.scopeType] = version;
@@ -52,6 +63,7 @@ module.exports = {
     mergeOverrides: function (effective, child) {
         let inherits = child.inheritsFrom;
         if (!inherits) return Object.assign({}, child, { lineage: (effective.lineage || []).concat([child.code]) });
+        if (inherits !== effective.ruleSetCode) throw new Error('Rule policy inheritance source does not match');
         let allowed = effective.overridePolicy && Array.isArray(effective.overridePolicy.allowedFields)
             ? effective.overridePolicy.allowedFields
             : [];
@@ -81,26 +93,50 @@ module.exports = {
         let chain = this.latestPerScope(versions, scope, now);
         if (!chain.length) throw new Error('No active rule policy applies to the requested scope');
         chain.sort((left, right) => this.rank(left.scopeType) - this.rank(right.scopeType));
+        if (chain[0].inheritsFrom) throw new Error('Rule policy inheritance source is unavailable');
         let effective = Object.assign({}, chain[0], { lineage: [chain[0].code] });
-        for (let i = 1; i < chain.length; i += 1) {
-            effective = this.mergeOverrides(effective, chain[i]);
+        const parents = new Map([[effective.ruleSetCode, effective]]);
+        for (const child of chain.slice(1)) {
+            const parent = child.inheritsFrom ? parents.get(child.inheritsFrom) : effective;
+            if (!parent) throw new Error('Rule policy inheritance source is unavailable');
+            effective = this.mergeOverrides(parent, child);
+            parents.set(child.ruleSetCode, effective);
         }
         effective.resolvedAt = (now || new Date()).toISOString();
-        effective.sourceScopes = chain.map(item => ({ scopeType: item.scopeType, scopeCode: item.scopeCode, code: item.code, version: item.version }));
+        effective.sourceScopes = chain.filter(item => effective.lineage.includes(item.code)).map(item => ({ scopeType: item.scopeType, scopeCode: item.scopeCode, code: item.code, version: item.version }));
         return effective;
     },
 
     /** Implements resolveEffective as an overrideable service operation. */
     resolveEffective: async function (request) {
-        let response = await SERVICE.DefaultRuleSetVersionService.get({
-            tenant: request.tenant,
-            authData: request.authData,
-            query: {
-                consumerModule: request.consumerModule,
-                policyType: request.policyType
-            },
-            searchOptions: { limit: 1000 }
-        });
-        return this.materialize(response && response.result || [], request.scope || {}, request.now ? new Date(request.now) : new Date());
+        if (!request?.tenant || !request.consumerModule || !request.policyType)
+            throw new Error('Rule policy owner selection is required');
+        const versions = await readPartitionedGeneratedRows(SERVICE.DefaultRuleSetVersionService, {
+            tenant: request.tenant, authData: request.authData,
+            query: { consumerModule: request.consumerModule, policyType: request.policyType },
+            options: { recursive: false, skipItemCache: true },
+        }, 1000);
+        const scope = request.scope || {};
+        const now = request.now == null ? new Date() : new Date(request.now);
+        const heads = new Map(), visible = [];
+        for (const row of versions) {
+            if (!this.scopeMatches(row, scope) || !this.isEffective(row, now)) continue;
+            if (row.draftRevision !== undefined) {
+                if (!Number.isSafeInteger(row.draftRevision) || row.draftRevision < 1 ||
+                    !Number.isSafeInteger(row.version) || row.version < 1)
+                    throw new Error('Rule policy published revision could not be verified');
+                if (!heads.has(row.ruleSetCode)) {
+                    const head = await SERVICE.DefaultRuleDefinitionLifecycleService.requireRuleSet(request, row.ruleSetCode);
+                    if (!Number.isSafeInteger(head.currentVersion) || head.currentVersion < 0 ||
+                        !Number.isSafeInteger(head.draftRevision) || head.draftRevision < 1)
+                        throw new Error('Rule policy published pointer could not be verified');
+                    heads.set(row.ruleSetCode, head);
+                }
+                const head = heads.get(row.ruleSetCode);
+                if (head.currentVersion < row.version || head.draftRevision < row.draftRevision) continue;
+            }
+            visible.push(row);
+        }
+        return this.materialize(visible, scope, now);
     }
 };

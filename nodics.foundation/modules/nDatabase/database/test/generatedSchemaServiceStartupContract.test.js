@@ -9,7 +9,13 @@
 
  */
 
-/** @module database/test/GeneratedSchemaServiceStartupContractTest @description Requires built server service baselines and preserves custom services without runtime-generated substitutes. @layer test @owner nDatabase */
+/**
+ * @module database/test/GeneratedSchemaServiceStartupContractTest
+ * @description Requires built server service baselines and preserves custom services without runtime-generated substitutes.
+ * @layer test
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module rulesEvaluation/test/ruleEvaluationContract.test
+ * @description Exercises rule and group evaluation through the actual operators and property providers.
+ * @layer test
+ * @owner rulesEvaluation
+ * @override Extend the rulesEvaluation test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');
@@ -131,3 +139,15 @@ assert.strictEqual(evaluator.evaluate({
 }).finalScore, 60);
 
 console.log('Rules Evaluation recursive, fallback, quality and scoring contracts validated');
+
+const groupEvaluator = require('../src/service/defaultRuleGroupEvaluationService');
+const smallest = { code: 'ROOT', operator: 'ALL', conditions: [] };
+const depthCase = { propertyProviderCode: 'sample', ruleSet: { code: 'SNAPSHOT', version: 1, groups: [smallest] } };
+assert.equal(evaluator.evaluate(depthCase).sourceHash, evaluator.evaluate({ ...depthCase, maximumGroupDepth: 5 }).sourceHash);
+assert.throws(() => evaluator.evaluate({ ...depthCase, maximumGroupDepth: 0 }), /nesting exceeds/);
+assert.throws(() => groupEvaluator.evaluate(smallest, { maximumGroupDepth: 0 }), /nesting exceeds/);
+assert.equal(groupEvaluator.evaluate(smallest, { maximumGroupDepth: '1' }).groupCode, 'ROOT');
+for (const invalid of [false, null, '', 'invalid', Infinity, -1, 1.5, {}]) {
+  assert.throws(() => evaluator.evaluate({ ...depthCase, ruleSet: { groups: [] }, maximumGroupDepth: invalid }), /Invalid Rules evaluation group depth/);
+  assert.throws(() => groupEvaluator.evaluate(smallest, { maximumGroupDepth: invalid }), /Invalid Rules evaluation group depth/);
+}

@@ -86,7 +86,7 @@ handlers, not by changing router, DAO, or search cache call sites.
 The implementation path is:
 
 1. Create an owned cache adapter module.
-2. Contribute layered `cache.engines` and `cache.channels` configuration for
+2. Contribute layered `cache.default.engines` and `cache.default.channels` configuration for
    activation, handler names, TTL defaults, serialization, and channel mapping.
 3. Declare truthful capabilities for distribution, TTL, non-expiring TTL,
    atomic consume, prefix flush, key flush, serialization, and diagnostics.

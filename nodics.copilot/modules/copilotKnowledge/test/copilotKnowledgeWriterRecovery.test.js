@@ -9,8 +9,18 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeWriterRecovery.test
+ * @description Exercises Knowledge writer recovery and retirement while protecting the generation identity
+ *   in previews.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Exercises reviewed retirement through real Discovery CAS without a running worker or index mutation. */
 "use strict";
+global.UTILS = { ...global.UTILS, ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const recovery = require("../src/service/defaultCopilotKnowledgeWriterRecoveryService");
@@ -83,7 +93,7 @@ beforeEach(async () => {
     DefaultDiscoveryGenerationPublicationService: { ...owner },
     DefaultDiscoveryGenerationService: {
       get: async (r) => ({
-        code: "SUC_DB",
+        code: "SUC_FIND_00000",
         result: records.has(r.query.code)
           ? [structuredClone(records.get(r.query.code))]
           : [],
@@ -91,7 +101,7 @@ beforeEach(async () => {
       save: async (r) => {
         assert.equal(records.has(r.model.code), false);
         records.set(r.model.code, structuredClone(r.model));
-        return { code: "SUC_DB", result: r.model };
+        return { code: "SUC_SAVE_00000", result: r.model };
       },
       update: async (r) => {
         const current = records.get(r.query.code);
@@ -103,7 +113,7 @@ beforeEach(async () => {
             ...structuredClone(r.model),
           });
         }
-        return { code: "SUC_DB", result: { matchedCount: matched ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 } };
       },
     },
     DefaultDiscoveryDocumentProjectionService: {

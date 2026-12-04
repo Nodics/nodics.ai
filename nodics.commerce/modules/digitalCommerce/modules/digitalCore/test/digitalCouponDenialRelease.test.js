@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module digitalCore/test/digitalCouponDenialRelease.test
+ * @description Exercises Digital’s release of the original coupon reservation following a cross-merchant
+ *   Enterprise denial.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');

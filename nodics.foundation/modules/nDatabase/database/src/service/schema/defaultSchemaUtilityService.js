@@ -15,12 +15,34 @@
  * Canonical collection/detail and generated capabilities use the same effective
  * schema owner for every consumer.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Domain modules still own business lifecycle operations. This
  * service owns effective client-safe schema metadata and generic utilities.
  * Override metadata helpers here so every consumer observes the same contract.
  */
+const signedPlacementFields = new Set(['tenant', 'enterpriseCode']);
+const formDefaults = require('../../../config/properties').schemaApi.form;
+const workbenchSettings = require('./defaultSchemaWorkbenchSettingsService');
+
 module.exports = {
+    /** Preserves internal lifecycle images while completing the caller's requested mutation reply. */
+    finishMutation: function (request, response, process) {
+        if (response.omitModifiedModels) {
+            if (request.options?.returnModified === true) request.options = { ...request.options, returnModified: false };
+            if (response.success?.result && Object.hasOwn(response.success.result, 'models')) {
+                const { models, ...writeResult } = response.success.result;
+                response.success = { ...response.success, result: writeResult };
+            }
+        }
+        return SERVICE.DefaultPipelineService.handleSucessEnd(request, response, process);
+    },
+
+    /** Restores an explicit metadata-only request before forwarding the original pipeline rejection. */
+    finishMutationError: function (request, response, process) {
+        if (response.omitModifiedModels && request.options?.returnModified === true) request.options = { ...request.options, returnModified: false };
+        return SERVICE.DefaultPipelineService.handleErrorEnd(request, response, process);
+    },
+
     /**
      * Returns the generated schema's browser-safe capability descriptor.
      * @param {Object} request Generated schema service request.
@@ -223,7 +245,7 @@ module.exports = {
         if (!this.isLocalActiveModule(moduleName)) {
             return undefined;
         }
-        let workbenchConfig = CONFIG.get('schemaApi') || {};
+        let workbenchConfig = CONFIG.get('schemaApi', request.tenant) || {};
         let explicitConfig = schema && schema.backoffice;
         let discoverByDefault = workbenchConfig.discoverModelsByDefault !== false;
         if (
@@ -265,9 +287,12 @@ module.exports = {
             Array.isArray(config.displayProperties) && config.displayProperties.length > 0
                 ? config.displayProperties.slice()
                 : this.getDefaultDisplayProperties(schema, displayProperty);
+        const fields = this.buildFields(moduleName, schema, config, request.tenant);
+        const knowledgeFields = this.knowledgeFields(schema, config, operations, fields);
         return {
             moduleName: moduleName,
             schemaName: schemaName,
+            ...(knowledgeFields.length ? { knowledgeFields } : {}),
             label: config.label || this.humanize(schemaName),
             description: config.description || '',
             origin: this.buildSchemaOrigin(moduleName, schema, config),
@@ -280,18 +305,41 @@ module.exports = {
                 reason: 'SCHEMA_ROUTERS_DISABLED',
                 message: 'This runtime does not expose record operations for this schema. Schema inspection remains available.',
             } } : {}),
-            queryCapabilities: this.buildQueryCapabilities(schema, config, displayProperty),
-            bulkCapabilities: this.buildBulkCapabilities(operations.includes('delete') ? config : Object.assign({}, config, { bulkOperations: [] })),
+            queryCapabilities: this.buildQueryCapabilities(schema, config, displayProperty, request.tenant),
+            bulkCapabilities: this.buildBulkCapabilities(operations.includes('delete') ? config : Object.assign({}, config, { bulkOperations: [] }), request.tenant),
             concurrency: this.buildConcurrency(schema, config),
             aggregateOperations: authority.authoringAllowed ? this.buildAggregateOperations(config, request.moduleName) : [],
             mutationMode: authority.authoringAllowed ? config.mutationMode : 'READ_ONLY',
             mutationPolicy: this.buildMutationPolicy(config),
             authoring: authority,
             operations: operations,
-            fields: this.buildFields(moduleName, schema, config),
-            form: this.buildForm(moduleName, schema, config),
+            fields: fields,
+            form: this.buildForm(moduleName, schema, config, request.tenant),
             relationships: this.buildRelationships(moduleName, schema, config),
         };
+    },
+
+    /**
+     * Projects schema-owner eligibility for durable Knowledge evidence. An owner
+     * declaring these fields qualifies the model for same-enterprise reuse by
+     * readers with the same schema read rights. Row-protected models use live reads.
+     * @param {Object} schema Effective schema.
+     * @param {Object} config Effective schema presentation and owner admission.
+     * @param {string[]} operations Authorized operations.
+     * @param {Object[]} fields Authorized field descriptors.
+     * @returns {string[]} Exact eligible field names.
+     */
+    knowledgeFields: function (schema, config, operations, fields) {
+        const selected = config.knowledgeFields;
+        if (schema.readProtection || !operations.includes('search') ||
+            !Array.isArray(selected) || !selected.length || selected.length > 32 ||
+            new Set(selected).size !== selected.length) return [];
+        const eligible = new Set(fields.filter(field =>
+            !field.hidden && !field.sensitive &&
+            /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(field.name) &&
+            ['string', 'int', 'number', 'double', 'float', 'bool', 'boolean'].includes(field.type)
+        ).map(field => field.name));
+        return selected.filter(name => eligible.has(name));
     },
 
     /**
@@ -353,12 +401,12 @@ module.exports = {
      * the execution authority and the framework does not enable mutation in
      * bulk merely because single-record mutation is available.
      */
-    buildBulkCapabilities: function (config) {
-        let workbenchConfig = CONFIG.get('schemaApi') || {};
+    buildBulkCapabilities: function (config, tenant) {
+        let workbenchConfig = CONFIG.get('schemaApi', tenant) || {};
         let requested = Array.isArray(config.bulkOperations) ? config.bulkOperations : [];
         return {
             operations: config.concurrency && config.concurrency.managed === true ? [] : requested.filter((operation) => operation === 'DELETE'),
-            maximumItems: workbenchConfig.maximumBulkItems || 100,
+            maximumItems: workbenchSettings.current().limit(workbenchConfig, 'maximumBulkItems'),
             idempotencyRequired: true,
             outcomeMode: 'AUTHORITATIVE_RESULT',
         };
@@ -501,22 +549,37 @@ module.exports = {
         return Array.from(new Set(allowed));
     },
 
-    /** Resolves an optional source-authored ordinary update-field policy without duplicating its owner defaults. Deleted schema fields disappear; malformed or missing selected configuration refuses. @param {Object} schema Effective schema. @param {Object} config Effective backoffice metadata. @returns {Set<string>|undefined} Allowed existing update fields, or unchanged legacy metadata. */
-    resolveUpdateFields: function (schema, config) {
-        let selected = config.updateFields;
-        if (selected === undefined) return undefined;
-        if (selected && !Array.isArray(selected) && typeof selected === 'object' &&
-            Object.keys(selected).join() === 'configurationPath' &&
-            typeof selected.configurationPath === 'string' &&
-            /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){0,15}$/.test(selected.configurationPath)) {
-            const parts = selected.configurationPath.split('.');
-            selected = parts.some(part => ['__proto__', 'prototype', 'constructor'].includes(part)) || typeof CONFIG === 'undefined' || typeof CONFIG.get !== 'function' ? undefined : CONFIG.get(parts.shift());
-            for (const part of parts) selected = selected && Object.hasOwn(selected, part) ? selected[part] : undefined;
+    /**
+     * Resolves source-authored update fields and the routed tenant's restriction on the deployment policy.
+     * @param {Object} schema Effective schema.
+     * @param {Object} config Effective Workbench metadata.
+     * @param {string} [tenant] Admitted request tenant, when present.
+     * @returns {Set<string>|undefined} Allowed fields present in the effective schema.
+     */
+    resolveUpdateFields: function (schema, config, tenant) {
+        const selection = config.updateFields;
+        if (selection === undefined) return undefined;
+        let policies = [selection];
+        if (selection && !Array.isArray(selection) && typeof selection === 'object' &&
+            Object.keys(selection).join() === 'configurationPath' && typeof selection.configurationPath === 'string' &&
+            /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){0,15}$/.test(selection.configurationPath)) {
+            const [root, ...parts] = selection.configurationPath.split('.');
+            const read = scope => parts.reduce((value, part) =>
+                value && Object.hasOwn(value, part) ? value[part] : undefined, CONFIG.get(root, scope));
+            if ([root, ...parts].some(part => ['__proto__', 'prototype', 'constructor'].includes(part)) ||
+                typeof CONFIG === 'undefined' || typeof CONFIG.get !== 'function') {
+                throw new CLASSES.NodicsError('ERR_DBS_00004', 'Schema update field policy is unavailable');
+            }
+            policies = tenant ? [read(), read(tenant)] : [read()];
         }
-        if (!Array.isArray(selected) || selected.length > 512 ||
-            new Set(selected).size !== selected.length || selected.some(name => typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name)))
-            throw new CLASSES.NodicsError('ERR_DBS_00004', 'Schema update field policy is unavailable');
-        return new Set(Object.keys(schema.definition || {}).filter(name => selected.some(root => name === root || name.startsWith(root + '.'))));
+        for (const fields of policies) {
+            if (!Array.isArray(fields) || fields.length > 512 || new Set(fields).size !== fields.length ||
+                fields.some(name => typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name))) {
+                throw new CLASSES.NodicsError('ERR_DBS_00004', 'Schema update field policy is unavailable');
+            }
+        }
+        return new Set(Object.keys(schema.definition || {}).filter(name =>
+            policies.every(fields => fields.some(root => name === root || name.startsWith(root + '.')))));
     },
 
     /**
@@ -525,13 +588,17 @@ module.exports = {
      * @param {Object} config Schema Workbench configuration.
      * @returns {Object[]} Client-safe fields.
      */
-    buildFields: function (moduleName, schema, config) {
+    buildFields: function (moduleName, schema, config, tenant) {
         let excluded = new Set((config.excludedFields || []).concat(['password', 'apiKey', 'apiKeyHash', 'accessGroups']));
-        let updateFields = this.resolveUpdateFields(schema, config);
+        let updateFields = this.resolveUpdateFields(schema, config, tenant);
         let managedFields = new Set(['created', 'updated', 'ownerId', 'ownerType', 'createdBy', 'updatedBy']);
         if (config.concurrency && config.concurrency.managed === true) {
             managedFields.add(config.concurrency.field || 'revision');
         }
+        const createName = config.form?.createOperation;
+        const ownerCreates = createName && this.buildAggregateOperations(config, moduleName)
+            .some(operation => operation.name === createName && operation.purpose === 'CREATE');
+        if (!ownerCreates) signedPlacementFields.forEach(name => managedFields.add(name));
         let fieldConfig = config.fields || {};
         return Object.keys(schema.definition || {})
             .filter((name) => !excluded.has(name) && !name.split('.').some(part => part.startsWith('$')))
@@ -557,7 +624,7 @@ module.exports = {
                     origin: this.buildFieldOrigin(moduleName, name, property, override, schema, config),
                     searchable: !!(property.searchOptions && property.searchOptions.enabled === true),
                 };
-                if (property.readOnlyOnUpdate === true || override.readOnlyOnUpdate === true || updateFields && !updateFields.has(name)) field.readOnlyOnUpdate = true;
+                if (signedPlacementFields.has(name) || property.readOnlyOnUpdate === true || override.readOnlyOnUpdate === true || updateFields && !updateFields.has(name)) field.readOnlyOnUpdate = true;
                 if (reference) field.reference = reference;
                 return field;
             });
@@ -663,10 +730,10 @@ module.exports = {
      * @param {Object} config Effective backoffice metadata.
      * @returns {Object} Safe labels, ordered sections and managed-create metadata.
      */
-    buildForm: function (moduleName, schema, config) {
-        let defaults = (CONFIG.get('schemaApi') || {}).form || {};
+    buildForm: function (moduleName, schema, config, tenant) {
+        let defaults = (CONFIG.get('schemaApi', tenant) || {}).form || {};
         let form = config.form || {};
-        let fields = this.buildFields(moduleName, schema, config);
+        let fields = this.buildFields(moduleName, schema, config, tenant);
         let names = new Set(fields.map(field => field.name));
         let createOperation = this.buildAggregateOperations(config, moduleName).find(operation =>
             operation.name === form.createOperation && operation.purpose === 'CREATE');
@@ -686,11 +753,11 @@ module.exports = {
         let remaining = available.filter(field => !assigned.has(field.name));
         if (!sections.length) {
             let direct = remaining.filter(field => !field.reference);
-            if (direct.length) sections.push({ id: 'details', label: defaults.detailsLabel || 'Details', fields: direct.map(field => field.name) });
+            if (direct.length) sections.push({ id: 'details', label: defaults.detailsLabel || formDefaults.detailsLabel, fields: direct.map(field => field.name) });
             let references = remaining.filter(field => field.reference);
-            if (references.length) sections.push({ id: 'relationships', label: defaults.relationshipsLabel || 'Related records', fields: references.map(field => field.name) });
+            if (references.length) sections.push({ id: 'relationships', label: defaults.relationshipsLabel || formDefaults.relationshipsLabel, fields: references.map(field => field.name) });
         } else if (remaining.length) {
-            sections.push({ id: 'additional', label: defaults.additionalLabel || 'Additional details', fields: remaining.map(field => field.name) });
+            sections.push({ id: 'additional', label: defaults.additionalLabel || formDefaults.additionalLabel, fields: remaining.map(field => field.name) });
         }
         let copy = {};
         Object.keys(defaults).forEach(key => {
@@ -802,8 +869,8 @@ module.exports = {
      * @param {string} displayProperty Stable identity field.
      * @returns {Object} Query capability descriptor.
      */
-    buildQueryCapabilities: function (schema, config, displayProperty) {
-        let workbenchConfig = CONFIG.get('schemaApi') || {};
+    buildQueryCapabilities: function (schema, config, displayProperty, tenant) {
+        let workbenchConfig = CONFIG.get('schemaApi', tenant) || {};
         let fields = Object.keys(schema.definition || {});
         let excluded = new Set((config.excludedFields || []).concat(['password', 'apiKey', 'apiKeyHash', 'accessGroups']));
         let configuredSearchableFields = this.configuredFieldList(config.searchableFields, fields, excluded);
@@ -841,9 +908,9 @@ module.exports = {
             filterFields: filterFields,
             groupOperators: ['AND', 'OR'],
             textOperator: 'CONTAINS',
-            allowedPageSizes: (workbenchConfig.allowedPageSizes || [10, 25, 50]).slice(),
-            defaultPageSize: workbenchConfig.defaultPageSize || 25,
-            maximumPageSize: workbenchConfig.maximumPageSize || 50,
+            allowedPageSizes: workbenchSettings.current().pageSizes(workbenchConfig),
+            defaultPageSize: workbenchSettings.current().limit(workbenchConfig, 'defaultPageSize'),
+            maximumPageSize: workbenchSettings.current().limit(workbenchConfig, 'maximumPageSize'),
             defaultSort: {
                 field: config.defaultSortField || displayProperty,
                 direction: config.defaultSortDirection || 'ASC',
@@ -952,7 +1019,7 @@ module.exports = {
         if (!schema || schema.model !== true) throw new CLASSES.NodicsError('ERR_DBS_00004', 'Schema mutation metadata is unavailable');
         let config = schema.backoffice || {};
         return this.buildMutationModel(input, {
-            fields: this.buildFields(owner.moduleName, schema, config),
+            fields: this.buildFields(owner.moduleName, schema, config, request.tenant),
             concurrency: this.buildConcurrency(schema, config),
         }, request, operation);
     },
@@ -998,7 +1065,7 @@ module.exports = {
         descriptor.fields.forEach((field) => {
             let originalCounter = descriptor.concurrency && descriptor.concurrency.managed === true &&
                 descriptor.concurrency.field === field.name;
-            if ((!field.readOnly || originalCounter) && (operation !== 'update' || !field.readOnlyOnUpdate || originalCounter) && !['tenant', 'enterpriseCode'].includes(field.name) &&
+            if ((!field.readOnly || originalCounter) && (operation !== 'update' || !field.readOnlyOnUpdate || originalCounter) && !signedPlacementFields.has(field.name) &&
                 Object.prototype.hasOwnProperty.call(input, field.name)) {
                 if (!originalCounter && Array.isArray(field.enum) && input[field.name] !== undefined && !field.enum.includes(input[field.name])) {
                     throw new CLASSES.NodicsError('ERR_DBS_00003', 'The value for ' + field.label + ' is not one of the allowed options');
@@ -1009,7 +1076,7 @@ module.exports = {
         descriptor.fields.forEach((field) => {
             let originalCounter = descriptor.concurrency && descriptor.concurrency.managed === true &&
                 descriptor.concurrency.field === field.name;
-            if (operation === 'update' && (['tenant', 'enterpriseCode'].includes(field.name) || field.readOnlyOnUpdate && !originalCounter)) return;
+            if (operation === 'update' && (signedPlacementFields.has(field.name) || field.readOnlyOnUpdate && !originalCounter)) return;
             if (field.fixedValue !== undefined && !originalCounter) {
                 model[field.name] = field.fixedValue;
             }

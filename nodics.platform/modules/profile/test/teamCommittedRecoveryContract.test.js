@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/teamCommittedRecoveryContract @description Verifies evidence-only platform recovery, qualification and stale/ambiguous denial without persistence or behavioral runtime activation. @layer test @owner profile */
+/**
+ * @module profile/test/teamCommittedRecoveryContract
+ * @description Verifies evidence-only platform recovery, qualification and stale/ambiguous denial without
+ *   persistence or behavioral runtime activation.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const crypto = require("node:crypto");
@@ -26,9 +33,13 @@ function fixture() {
       }
     },
   };
-  let qualified = true,
-    platform = true;
-  global.CONFIG = { get: () => qualified };
+  let platform = true;
+  const teamAdministration = { operatorRecoveryQualified: true };
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  global.CONFIG = new Config();
+  CONFIG.setProperties({
+    enterpriseManagement: { teamAdministration },
+  });
   const digest = (value) =>
     crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   const reviewed = {
@@ -126,7 +137,7 @@ function fixture() {
     item,
     calls,
     disable: () => {
-      qualified = false;
+      teamAdministration.operatorRecoveryQualified = false;
     },
     denyPlatform: () => {
       platform = false;
@@ -149,10 +160,7 @@ test("fresh platform operator finalizes only committed evidence and records priv
 test("operator inspection projects committed proof but never stored actor or mutation input", async () => {
   const f = fixture();
   f.request.body = { enterpriseCode: "target" };
-  CONFIG.get = (key) =>
-    key === "enterpriseManagement"
-      ? { teamAdministration: { recoveryPresentation: { title: "Recovery" } } }
-      : true;
+  CONFIG.get("enterpriseManagement").teamAdministration.recoveryPresentation = { title: "Recovery" };
   f.owner.policy = () => ({ recoveryPresentation: { title: "Recovery" } });
   const view = await f.owner.recoveryWorkspace(f.request);
   assert.equal(view.operation.recoverable, true);

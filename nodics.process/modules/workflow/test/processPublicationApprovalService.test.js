@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module workflow/test/processPublicationApprovalService.test
+ * @description Exercises publication approval startup, instance identity, definition selection and
+ *   diagnostics.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
+
 /** Validates fixed workflow binding, bounded context, deterministic identity, and replay behavior. */
 const assert = require('assert');
 class NodicsError extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -39,7 +48,7 @@ global.SERVICE = {
         return { result: values };
     } },
     DefaultProcessInstanceService: { get: async () => ({ result: existing ? [existing] : [] }) },
-    DefaultProcessRuntimeLifecycleService: { startInstance: async request => { startRequest = request;
+    DefaultProcessRuntimeLifecycleService: { requireVersion: async (_request, definitionCode, version) => ({definitionCode, version, policy: {taskPermission: 'cms.publication.approve'}}), startInstance: async request => { startRequest = request;
         return { data: { instance: { code: request.runtimeOperation.instanceCode } } }; } }
 };
 const service = require('../src/service/operation/defaultProcessPublicationApprovalService');
@@ -82,7 +91,7 @@ const request = { tenant: 'default', publicationApproval: { publicationCode: 'ho
     assert.strictEqual(definition, undefined, 'release drift must not be bypassed');
     installError = undefined;
     await service.ensureDefinition(request);
-    existing = { code: service.instanceCode('home-v2', 4), status: 'WAITING', definitionCode: 'cmsPublicationApproval', context: { publicationCode: 'home-v2', publicationRevision: 4 } };
+    existing = { code: service.instanceCode('home-v2', 4), status: 'WAITING', definitionCode: 'cmsPublicationApproval', version: 1, context: { publicationCode: 'home-v2', publicationRevision: 4 } };
     let replay = await service.start(request);
     assert.strictEqual(replay.data.replay, true);
     let diagnostic = await service.diagnose({ tenant: 'default', authData: {}, runtimeOperation: {
@@ -115,7 +124,7 @@ const request = { tenant: 'default', publicationApproval: { publicationCode: 'ho
     existing = { ...existing, currentNode: 'review', definitionCode: 'cmsPublicationApproval', version: 1 };
     let repairedTaskCount = 0;
     const beforeRepairInstallCount = definitionInstallCount;
-    SERVICE.DefaultProcessRuntimeLifecycleService.requireVersion = async () => ({ graph: {} });
+    SERVICE.DefaultProcessRuntimeLifecycleService.requireVersion = async () => ({ definitionCode: 'cmsPublicationApproval', version: 1, graph: {} });
     SERVICE.DefaultProcessRuntimeLifecycleService.findNode = () => ({ code: 'review', type: 'TASK' });
     SERVICE.DefaultProcessRuntimeLifecycleService.createTaskForNode = async (input, instance, node, options) => {
         repairedTaskCount++;

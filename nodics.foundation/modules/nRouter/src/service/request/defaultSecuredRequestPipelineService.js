@@ -9,13 +9,17 @@
 
  */
 
+const path = require('node:path');
+const { realpathSync } = require('node:fs');
+const { confirmedModuleResponsePayload } = require('../../../../nService/src/utils/utils');
+
 /**
  * @module router/service/request/DefaultSecuredRequestPipelineService
  * @description Secured API request pipeline that validates credentials, authorizes API
  * keys or bearer tokens, resolves active tenant context, checks route access groups,
  * and optionally checks action-level route permissions before controller execution.
  * @layer pipeline
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service or secured request pipeline
  * definition to introduce custom IAM, CIAM, OAuth2, SSO, or tenant authorization logic.
  *
@@ -40,7 +44,7 @@ module.exports = {
      */
     prepareEnterpriseRuntime: async function (request, response, process) {
         try {
-            if (CONFIG.get('profileTenantProvisioning')?.enabled === true) {
+            if (CONFIG.get('profile')?.tenantProvisioning?.enabled === true) {
                 if (typeof SERVICE.DefaultEnterpriseHandlerService?.ensureAuthenticatedEnterprise !== 'function') {
                     throw new CLASSES.NodicsError('ERR_TNT_PROVISIONING_HELD');
                 }
@@ -48,10 +52,10 @@ module.exports = {
                     throw new CLASSES.NodicsError('ERR_TNT_PROVISIONING_HELD');
                 }
             }
-            process.nextSuccess(request, response);
         } catch (error) {
-            process.error(request, response, error);
+            return process.error(request, response, error);
         }
+        return process.nextSuccess(request, response);
     },
     /**
      * Initializes the secured request pipeline service during service loading.
@@ -109,12 +113,19 @@ module.exports = {
      * @sideEffects Writes `request.authData` and active `request.tenant`.
      * @throws Propagates authorization provider errors through the pipeline.
      */
-    authorizeAPIKey: function (request, response, process) {
+    authorizeAPIKey: async function (request, response, process) {
         if (request.apiKey) {
-            this.LOG.debug('Authorizing API key credential');
-            SERVICE.DefaultAuthorizationProviderService.authorizeAPIKey(request).then(success => {
-                let apiKeyScopes = success.person.apiKeyScopes || [];
-                let groupPermissions = success.person.userGroupPermissions || UTILS.getUserGroupPermissions(success.person.userGroups);
+            try {
+                this.LOG.debug('Authorizing API key credential');
+                const success = await SERVICE.DefaultAuthorizationProviderService.authorizeAPIKey(request);
+                if (!success?.person || confirmedModuleResponsePayload(success, 0) !== success ||
+                    typeof success.enterprise?.tenant?.code !== 'string' || !success.enterprise.tenant.code ||
+                    typeof success.enterprise.code !== 'string' || !success.enterprise.code ||
+                    (success.tenant !== undefined && success.tenant !== success.enterprise.tenant.code) ||
+                    (request.entCode !== undefined && request.entCode !== success.enterprise.code))
+                    throw new CLASSES.NodicsError('ERR_AUTH_00001');
+                const apiKeyScopes = success.person.apiKeyScopes || [];
+                const groupPermissions = success.person.userGroupPermissions || UTILS.getUserGroupPermissions(success.person.userGroups);
                 request.authData = {
                     enterprise: success.enterprise,
                     tenant: success.enterprise.tenant.code,
@@ -125,13 +136,11 @@ module.exports = {
                     apiKeyScopes: apiKeyScopes
                 };
                 request.tenant = success.enterprise.tenant.code;
-                process.nextSuccess(request, response);
-            }).catch(error => {
-                process.error(request, response, error);
-            });
-        } else {
-            process.nextSuccess(request, response);
+            } catch (error) {
+                return process.error(request, response, error);
+            }
         }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -145,27 +154,22 @@ module.exports = {
      * @sideEffects Writes `request.authData` and active `request.tenant`.
      * @throws Emits `ERR_AUTH_00001` for invalid token payloads or provider failures.
      */
-    authorizeAuthToken: function (request, response, process) {
+    authorizeAuthToken: async function (request, response, process) {
         if (request.authToken) {
-            this.LOG.debug('Authorizing bearer token credential');
-            SERVICE.DefaultAuthorizationProviderService.authorizeToken(request).then(success => {
-                try {
-                    if (success.result && !UTILS.isBlank(success.result)) {
-                        request.authData = success.result;
-                        request.tenant = success.result.tenant;
-                        process.nextSuccess(request, response);
-                    } else {
-                        process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00001'));
-                    }
-                } catch (err) {
-                    process.error(request, response, new CLASSES.NodicsError(err, ' While authorizing token', 'ERR_AUTH_00001'));
-                }
-            }).catch(error => {
-                process.error(request, response, error);
-            });
-        } else {
-            process.nextSuccess(request, response);
+            try {
+                this.LOG.debug('Authorizing bearer token credential');
+                const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken(request);
+                const auth = confirmedModuleResponsePayload(verified, 1);
+                if (!/^SUC_/.test(verified?.code || '') || !auth || auth !== verified.result ||
+                    typeof auth.tenant !== 'string' || !auth.tenant)
+                    throw new CLASSES.NodicsError('ERR_AUTH_00001');
+                request.authData = auth;
+                request.tenant = auth.tenant;
+            } catch (error) {
+                return process.error(request, response, error);
+            }
         }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -205,7 +209,8 @@ module.exports = {
      */
     checkAccess: function (request, response, process) {
         const auth = request.authData || {};
-        if (auth.runtimeScope && (auth.tokenType !== 'service' || !Array.isArray(auth.modules) || !auth.modules.includes(request.moduleName))) {
+        if (auth.runtimeScope && (auth.tokenType !== 'service' || !Array.isArray(auth.modules) ||
+            (!auth.modules.includes(request.moduleName) && !this.hasOwnerRuntimeCaller(request)))) {
             process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', 'Runtime credential does not authorize the requested module'));
             return;
         }
@@ -222,6 +227,32 @@ module.exports = {
             return;
         }
         process.nextSuccess(request, response);
+    },
+
+    /** Admits a signed caller capability declared on the exact protected Framework owner route. */
+    hasOwnerRuntimeCaller: function (request) {
+        const route = request.router;
+        const caller = route?.runtimeCallerModule;
+        const qualifies = definition => definition?.secured === true &&
+            definition.apiExposure === 'moduleInternal' && definition.requestPrivacy?.sensitive === true &&
+            definition.cache?.enabled === false && definition.permissionConfig === 'authSecurity.internalToken.routePermission' &&
+            Array.isArray(definition.authTokenTypes) && definition.authTokenTypes.length === 1 &&
+            definition.authTokenTypes[0] === 'service' && typeof definition.method === 'string' &&
+            definition.method.toLowerCase() === 'post' &&
+            typeof definition.controller === 'string' && typeof definition.operation === 'string' && !definition.handler;
+        if (!caller || !request.authData.modules.includes(caller) || !qualifies(route) ||
+            route.moduleName !== request.moduleName) return false;
+        try {
+            const root = path.dirname(realpathSync(NODICS.getNodicsHome()));
+            const moduleRoot = realpathSync(NODICS.getRawModule(request.moduleName)?.path);
+            if (!moduleRoot.startsWith(root + path.sep)) return false;
+            const ownerRoutes = require(path.join(moduleRoot, 'src', 'router', 'routers.js'))[request.moduleName];
+            return Object.values(ownerRoutes || {}).some(group => Object.values(group || {}).some(definition =>
+                qualifies(definition) && definition.runtimeCallerModule === caller &&
+                ['key', 'controller', 'operation'].every(name => definition[name] === route[name])));
+        } catch {
+            return false;
+        }
     },
 
     /**
@@ -267,20 +298,26 @@ module.exports = {
      * @returns {boolean} True when route permission check passes.
      */
     hasRoutePermission: function (request) {
-        let requiredPermissions = this.getRoutePermissions(request.router || {});
-        if (requiredPermissions.length === 0) {
-            return true;
-        }
-        let config = this.getRouteActionAuthorizationConfig();
-        const runtimeBound = Boolean(request.authData && request.authData.runtimeScope);
+        const router = request.router || {};
+        const signedTenant = request.authData?.tenant;
+        if (signedTenant !== undefined && request.tenant !== undefined && signedTenant !== request.tenant) return false;
+        if ([router.permission, router.permissions, router.permissionConfig].every(value => value === undefined)) return true;
+        const runtimeBound = Boolean(request.authData?.runtimeScope);
+        const tenant = signedTenant || request.tenant;
+        const hosted = tenant && (typeof CONFIG.getProperties !== 'function' || CONFIG.getProperties(tenant));
+        const required = [this.getRoutePermissions(router, hosted ? tenant : undefined)];
+        if (runtimeBound && hosted && router.permissionConfig !== undefined) required.push(this.getRoutePermissions(router));
+        if (required.some(permissions => !permissions.length)) return false;
+        const config = this.getRouteActionAuthorizationConfig();
         if (config.enabled === false && !runtimeBound) {
             return true;
         }
         let grantedPermissions = this.getGrantedPermissions(request);
-        if (grantedPermissions.length === 0 && config.strict !== true && !runtimeBound) {
+        if (grantedPermissions.length === 0 && config.strict === false && !runtimeBound) {
             return true;
         }
-        return requiredPermissions.some(permission => this.isPermissionGranted(permission, grantedPermissions, config));
+        return required.every(permissions =>
+            permissions.some(permission => this.isPermissionGranted(permission, grantedPermissions)));
     },
 
     /**
@@ -289,12 +326,20 @@ module.exports = {
      * @param {Object} router Effective router definition.
      * @returns {string[]} Required route permissions.
      */
-    getRoutePermissions: function (router) {
-        let permissions = []
-            .concat(this.normalizePermissions(router.permissions))
-            .concat(this.normalizePermissions(router.permission))
-            .concat(this.resolveConfiguredRoutePermissions(router.permissionConfig));
-        return Array.from(new Set(permissions.filter(Boolean)));
+    getRoutePermissions: function (router, tenant) {
+        const permissions = [];
+        for (const literal of [router.permissions, router.permission]) {
+            if (literal === undefined) continue;
+            const values = this.normalizePermissions(literal);
+            if (!values.length || values.some(value => typeof value !== 'string' || !value.trim())) return [];
+            permissions.push(...values);
+        }
+        if (router.permissionConfig !== undefined) {
+            const resolved = this.resolveConfiguredRoutePermissions(router.permissionConfig, tenant);
+            if (!resolved.length) return [];
+            permissions.push(...resolved);
+        }
+        return Array.from(new Set(permissions));
     },
 
     /** Normalizes route permission metadata to an array. */
@@ -306,19 +351,24 @@ module.exports = {
     },
 
     /** Resolves one or more route permission configuration paths. */
-    resolveConfiguredRoutePermissions: function (permissionConfig) {
-        return this.normalizePermissions(permissionConfig).reduce((permissions, configPath) => {
-            return permissions.concat(this.normalizePermissions(this.getConfigurationValue(configPath)));
-        }, []);
+    resolveConfiguredRoutePermissions: function (permissionConfig, tenant) {
+        const permissions = [];
+        for (const path of this.normalizePermissions(permissionConfig)) {
+            if (typeof path !== 'string' || !path.trim()) return [];
+            const values = this.normalizePermissions(this.getConfigurationValue(path, tenant));
+            if (!values.length || values.some(value => typeof value !== 'string' || !value.trim())) return [];
+            permissions.push(...values);
+        }
+        return permissions;
     },
 
     /** Reads a layered configuration value by direct key or dotted path. */
-    getConfigurationValue: function (configPath) {
+    getConfigurationValue: function (configPath, tenant) {
         if (!configPath || typeof CONFIG === 'undefined' || typeof CONFIG.get !== 'function') return undefined;
-        let directValue = CONFIG.get(configPath);
+        let directValue = CONFIG.get(configPath, tenant);
         if (directValue !== undefined) return directValue;
         let pathParts = configPath.split('.');
-        let value = CONFIG.get(pathParts.shift());
+        let value = CONFIG.get(pathParts.shift(), tenant);
         while (value !== undefined && value !== null && pathParts.length > 0) {
             value = value[pathParts.shift()];
         }
@@ -427,13 +477,10 @@ module.exports = {
      *
      * @param {string} requiredPermission Required permission.
      * @param {string[]} grantedPermissions Granted permissions.
-     * @param {Object} config Route action authorization config.
      * @returns {boolean} True when permission is granted.
      */
-    isPermissionGranted: function (requiredPermission, grantedPermissions, config) {
-        let superPermissions = config.superPermissions || [];
-        let grants = grantedPermissions.concat(superPermissions.filter(permission => grantedPermissions.includes(permission)));
-        return grants.some(grantedPermission => {
+    isPermissionGranted: function (requiredPermission, grantedPermissions) {
+        return grantedPermissions.some(grantedPermission => {
             return grantedPermission === requiredPermission ||
                 grantedPermission === '*' ||
                 this.matchesWildcardPermission(requiredPermission, grantedPermission);

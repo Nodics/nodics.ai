@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module pricing/test/pricingSelectionContract.test
+ * @description Exercises price selection and inspects the owner’s explanation for the chosen monetary
+ *   amount.
+ * @layer test
+ * @owner pricing
+ * @override Extend the pricing test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('assert');
 const exact = require('../src/service/defaultExactAmountService');

@@ -10,11 +10,13 @@
  */
 'use strict';
 
+const settings = require('./defaultCopilotKnowledgeSettingsService');
+
 /** @module copilotKnowledge/src/service/defaultCopilotKnowledgeService @description Builds bounded evidence and citations from Discovery-owned query results. @layer service @owner copilotKnowledge @override Projects may change evidence selection without creating a second search authority. */
 module.exports = {
     /** Converts Discovery results into grounded context. @param {Object[]} results Discovery results. @param {Object} options Bounds. @returns {Object} Evidence context. */
     buildContext: function (results, options) {
-        const maximum = Number((options || {}).maximumEvidenceItems || 20);
+        const maximum = settings.current().evidenceLimit(options?.maximumEvidenceItems, options?.tenant);
         const evidence = (results || []).slice(0, maximum).map((item, index) => ({
             id: item.id || 'evidence-' + (index + 1), title: item.title || item.name || 'Untitled',
             excerpt: String(item.excerpt || item.content || ''), sourceType: item.sourceType || 'unknown',

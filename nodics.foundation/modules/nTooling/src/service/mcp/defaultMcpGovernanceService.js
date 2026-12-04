@@ -12,7 +12,7 @@
 /**
  * @module nTooling/service/mcp/defaultMcpGovernanceService
  * @description Builds the read-only governance payload that a future Nodics MCP adapter can expose without becoming a second source of architecture, configuration, or runtime truth.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling may wrap this service for transport-specific MCP servers, but source-of-truth discovery, module ownership, AGENTS lookup, and change-impact guidance must remain read-only.
  */
@@ -123,6 +123,17 @@ module.exports = {
         return modules;
     },
 
+    /** Resolves the registered nSetup guidance inside the selected Framework or Foundation checkout. */
+    findSetupGuidance: function (home, modules) {
+        const foundation = modules.find(entry => entry.name === 'nodics.foundation' && path.dirname(entry.path) === home);
+        const group = foundation?.path || (this.readJsonIfExists(path.join(home, 'package.json'))?.name === 'nodics.foundation' ? home : null);
+        if (!group) return null;
+        const setup = modules.find(entry => entry.name === 'nSetup' && entry.kind === 'setup' &&
+            entry.runtimeModule === false && path.dirname(entry.path) === path.join(group, 'modules'));
+        if (!setup?.entrypoints?.llm) return null;
+        return this.toRelative(home, this.resolveInsideHome(setup.path, setup.entrypoints.llm));
+    },
+
     /**
      * Creates a concise summary of the selected workspace.
      * @param {string} home Repository home.
@@ -130,6 +141,16 @@ module.exports = {
      * @returns {Object} Workspace summary.
      */
     summarizeWorkspace: function (home, modules) {
+        const setupIndex = this.findSetupGuidance(home, modules);
+        const references = ['AGENTS.md'];
+        if (setupIndex) {
+            references.push(setupIndex);
+            const directory = path.posix.dirname(setupIndex);
+            for (const file of ['contracts/nodics-principles.md', 'contracts/developer-implementation-contract.md',
+                'contracts/module-structure-contract.md', 'standards/module-generation-guide.md']) {
+                references.push(path.posix.join(directory, file));
+            }
+        }
         const byKind = {};
         modules.forEach(moduleObject => {
             byKind[moduleObject.kind] = (byKind[moduleObject.kind] || 0) + 1;
@@ -140,14 +161,7 @@ module.exports = {
             runtimeModuleCount: modules.filter(moduleObject => moduleObject.runtimeModule).length,
             nonRuntimeModuleCount: modules.filter(moduleObject => !moduleObject.runtimeModule).length,
             byKind: byKind,
-            sourceOfTruthContracts: [
-                'AGENTS.md',
-                'modules/nSetup/llm/ai-enablement-index.md',
-                'modules/nSetup/llm/contracts/nodics-principles.md',
-                'modules/nSetup/llm/contracts/developer-implementation-contract.md',
-                'modules/nSetup/llm/contracts/module-structure-contract.md',
-                'modules/nSetup/llm/standards/module-generation-guide.md'
-            ].filter(relativePath => fs.existsSync(path.join(home, relativePath)))
+            sourceOfTruthContracts: references.filter(relativePath => fs.existsSync(path.join(home, relativePath)))
         };
     },
 
@@ -236,34 +250,34 @@ module.exports = {
         if (/(^|\/)AGENTS\.md$/.test(relativePath) || /(^|\/)README\.md$/.test(relativePath) || /(^|\/)llm\//.test(relativePath)) {
             classes.push('documentation and AI guidance');
         }
-        if (/\/config\/properties\.js$/.test(relativePath)) {
+        if (/(^|\/)config\/properties\.js$/.test(relativePath)) {
             classes.push('layered properties');
         }
-        if (/\/config\/(prescripts|postscripts)\.js$/.test(relativePath)) {
+        if (/(^|\/)config\/(prescripts|postscripts)\.js$/.test(relativePath)) {
             classes.push('startup extension script');
         }
-        if (/\/src\/schemas\//.test(relativePath)) {
+        if (/(^|\/)src\/schemas\//.test(relativePath)) {
             classes.push('schema definition');
         }
-        if (/\/src\/router\//.test(relativePath)) {
+        if (/(^|\/)src\/router\//.test(relativePath)) {
             classes.push('router definition');
         }
-        if (/\/src\/service\//.test(relativePath)) {
+        if (/(^|\/)src\/service\//.test(relativePath)) {
             classes.push('service behavior');
         }
-        if (/\/src\/(controller|facade)\//.test(relativePath)) {
+        if (/(^|\/)src\/(controller|facade)\//.test(relativePath)) {
             classes.push('API layer');
         }
-        if (/\/src\/(pipelines|interceptors|event)\//.test(relativePath)) {
+        if (/(^|\/)src\/(pipelines|interceptors|event)\//.test(relativePath)) {
             classes.push('pipeline or event extension');
         }
-        if (/\/data\//.test(relativePath)) {
+        if (/(^|\/)data\//.test(relativePath)) {
             classes.push('module-owned data');
         }
-        if (/\/test\//.test(relativePath)) {
+        if (/(^|\/)test\//.test(relativePath)) {
             classes.push('test coverage');
         }
-        if (/\/generated\//.test(relativePath) || /\/gen\//.test(relativePath)) {
+        if (/(^|\/)generated\//.test(relativePath) || /(^|\/)gen\//.test(relativePath)) {
             classes.push('generated artifact');
         }
         return classes.length ? classes : ['source or support file'];

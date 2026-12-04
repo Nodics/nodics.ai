@@ -11,14 +11,15 @@
 
 /**
  * @module nPublish/config/properties
- * @description Reserved property contribution for publish/version promotion behavior.
+ * @description Defines publication lifecycle, receiver approval, provider selection and reconciliation defaults.
  * @layer config
- * @owner nPublish
+ * @owner publish
  * @override Project modules may provide later properties for customer publishing behavior.
  */
 module.exports = {
+  data: { dataReleases: { installers: { PUBLICATION_DELIVERY_POLICY_DRAFTS: "DefaultPublicationDeliverySelectionService" } } },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       publish: {
         serviceNames: {
@@ -31,14 +32,23 @@ module.exports = {
 
   publish: {
     approvalWorkflow: {
-      // Neutral bridge mechanics; deployments must select a remote connection.
+      // Null resolves the unique Operational Workflow owner from deployment metadata.
       target: { connectionName: null, connectionType: "abstract", targetAuthority: { publication: "OPERATIONAL" } },
-      runtimeEnterpriseScope: { enabled: false, enterpriseCodes: [] },
+      runtimeEnterpriseScope: { enterpriseCodes: [] },
     },
     setup: {
       maximumItems: 256, maximumBytes: 524288, permissions: {},
-      observation: { enabled: false, maximumPlanBytes: 524288, maximumSourceBytes: 8388608,
-        maximumSourcePayloadBytes: 4194304, plans: {}, callers: {}, profilePlans: {}, targetObservers: {} },
+      observation: {
+        // Native observation requires an adopted owner recipe. False explicitly disables it.
+        enabled: null,
+        maximumPlanBytes: 524288,
+        maximumSourceBytes: 8388608,
+        maximumSourcePayloadBytes: 4194304,
+        plans: {},
+        // Null derives admission from the coordinator's existing reviewed profile selection.
+        callers: null,
+        targetObservers: {},
+      },
     },
     lifecycle: {
       // Existing cross-domain operator admission; all other callers require domain scope.
@@ -46,15 +56,6 @@ module.exports = {
         get: ["runtimeConfigAdminUserGroup", "commerceSetupPublisherUserGroup"],
         rollback: ["runtimeConfigAdminUserGroup"],
       },
-      initialState: "STAGED",
-      onlineState: "ONLINE",
-      terminalStates: [
-        "ONLINE",
-        "WITHDRAWN",
-        "ROLLED_BACK",
-        "REJECTED",
-        "FAILED",
-      ],
       transitions: {
         STAGED: ["VALIDATING"],
         VALIDATING: ["VALIDATED", "FAILED"],
@@ -71,7 +72,6 @@ module.exports = {
         REJECTED: ["VALIDATING"],
       },
       maxDependencies: 10000,
-      requireExpectedRevision: true,
     },
     reconciliation: {
       batchSize: 100,
@@ -88,16 +88,23 @@ module.exports = {
       workflowProvider: null,
       workflowProviders: {},
     },
-    events: {
-      activated: "publicationActivated",
-      rolledBack: "publicationRolledBack",
-      failed: "publicationFailed",
-    },
   },
   apiExposure: {
     categories: {
       publicationLifecycle: {
         enabled: true,
+      },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      publish: {
+        "publish:accessGroups": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
     },
   },

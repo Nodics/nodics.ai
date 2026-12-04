@@ -9,16 +9,13 @@
 
  */
 
-const _ = require('lodash');
-const fs = require('fs');
-const path = require('path');
 const RequireFromString = require('require-from-string');
 
 /**
  * @module nodics.foundation/modules/nDynamo/src/facade/class/defaultClassConfigurationFacade
  * @description Coordinates facade-level delegation for nDynamo default class configuration facade operations.
  * @layer facade
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module engagementCore/test/engagementPrivacyExecutionContract.test
+ * @description Verifies Engagement exports, anonymization and retained privacy evidence.
+ * @layer test
+ * @owner engagementCore
+ * @override Extend the engagementCore test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 const assert = require('assert');
 const service = require('../src/service/defaultEngagementPrivacyService');

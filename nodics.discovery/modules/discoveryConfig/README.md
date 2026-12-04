@@ -12,8 +12,8 @@ context and optional deployment pins. Existing schema permissions remain require
 See [the contract](llm/contracts/README.md#qualified-configuration-reads).
 
 
-Internal routes declare their `moduleInternal` exposure default here with neutral
-`inheritUnknown: true` policy. Registration preserves nRouter's existing unknown
+Internal routes use the shared `moduleInternal` category. nRouter supplies
+its `inheritUnknown: true` default. Registration preserves nRouter's existing unknown
 category denial or common default; it never enables a service, grants permissions
 or qualifies a provider. Later explicit category overrides remain supported.
 See nRouter's capability-owned exposure contract and

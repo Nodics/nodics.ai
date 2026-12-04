@@ -9,7 +9,13 @@
 
  */
 'use strict';
-/** @module checkoutCore/test/spendWorkspace @description Verifies inert copy and ordinary business-area mapping through real owner projection. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/spendWorkspace
+ * @description Verifies inert copy and ordinary business-area mapping through real owner projection.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const manifest = require('../data/manifest.json');

@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/commercePublicationStarterRole @description Pins the forward companion group, actual Process route admission and unchanged installed publisher/Init bytes; no live assignment or qualification. @layer test @owner profile */
+/**
+ * @module profile/test/commercePublicationStarterRole
+ * @description Pins the forward companion group, actual Process route admission and unchanged installed
+ *   publisher/Init bytes; no live assignment or qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fs = require("node:fs");
@@ -73,7 +80,7 @@ test("publish owns the explicit companion contribution, not Profile or an applic
   const section = source.section;
   assert.equal(section.kind, "DATA_RELEASE");
   assert.equal(section.dataType, "init");
-  assert.equal(section.version, "0.0.1");
+  identityFixture.assertHistoricalRelease("publish:accessGroups", section);
   assert.equal(section.sourceRoot, "init-v001");
   assert.equal(section.destinationRole, "PLATFORM");
   assert.equal(section.selectionPolicy, "EXPLICIT");
@@ -105,7 +112,7 @@ test("publish owns the explicit companion contribution, not Profile or an applic
 test("canonical publisher stays pinned and existing release receipts are not silently replayed", () => {
   const publisher = require("./helpers/domainAccessFixture")("product");
   const original = publisher.section;
-  assert.equal(original.version, "0.0.1");
+  identityFixture.assertHistoricalRelease("product:accessGroups", original);
   assert.equal(manifest.sections.commerceSetupPublisherRole, undefined);
   assert.equal(manifest.sections.commercePublicationStarterRole, undefined);
   for (const [file, checksum] of Object.entries(original.files))
@@ -116,6 +123,11 @@ test("canonical publisher stays pinned and existing release receipts are not sil
   assert.equal(release.isDevelopmentRelease("0.0.1"), false);
   assert.throws(() => release.validateUpgradePolicy({ version: "0.0.1", checksum: "new" },
     { version: "0.0.1", checksum: "installed" }), /without a version change/);
-  assert.equal(properties.enterpriseManagement.registration.enabled, false);
-  assert.equal(properties.enterpriseManagement.registration.inventoryQualified, false);
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const registration = properties.enterpriseManagement.registration;
+  const gates = bindings.resolve({
+    enabled: registration.enabled,
+    inventoryQualified: registration.inventoryQualified,
+  }, {}, { environmentVariables: {} });
+  assert.deepEqual(gates, { enabled: false, inventoryQualified: false });
 });

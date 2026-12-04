@@ -15,6 +15,7 @@
  * @description Opt-in read-only inspection of actual generated ownership models in an already booted LOCAL Waste runtime. Integration flags and financial acceptance are independent.
  * @layer test @owner wasteCore
  * @sideEffects Reads provider topology and existing indexes only. No records, credentials, grants, configuration, collections or indexes are created or changed.
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 function requireEvidence(condition, message) {
   if (!condition) throw new Error("Installed Waste acceptance: " + message);

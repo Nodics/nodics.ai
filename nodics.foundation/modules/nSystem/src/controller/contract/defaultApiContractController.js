@@ -58,11 +58,7 @@ module.exports = {
      */
     getOpenApiContract: function (request, callback) {
         if (callback) {
-            FACADE.DefaultApiContractFacade.getOpenApiContract(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultApiContractFacade.getOpenApiContract(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultApiContractFacade.getOpenApiContract(request);
         }
@@ -77,11 +73,7 @@ module.exports = {
      */
     getSwaggerUi: function (request, callback) {
         if (callback) {
-            FACADE.DefaultApiContractFacade.getSwaggerUi(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultApiContractFacade.getSwaggerUi(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultApiContractFacade.getSwaggerUi(request);
         }
@@ -96,11 +88,7 @@ module.exports = {
      */
     getSwaggerAsset: function (request, callback) {
         if (callback) {
-            FACADE.DefaultApiContractFacade.getSwaggerAsset(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultApiContractFacade.getSwaggerAsset(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultApiContractFacade.getSwaggerAsset(request);
         }

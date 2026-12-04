@@ -15,7 +15,7 @@ const parser = require('xml-js');
  * @module nodics.foundation/modules/nEms/emsClient/src/service/handlers/defaultXMLMessageHandlerService
  * @description Implements nEms default xmlmessage handler service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

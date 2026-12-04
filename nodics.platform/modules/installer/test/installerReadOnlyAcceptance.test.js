@@ -10,7 +10,14 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module installer/test/readOnlyAcceptance @description Verifies composed routes, canonical grants, read-only plans, containment, bounded redaction, observed ports and deployment overrides. @layer test @owner installer */
+/**
+ * @module installer/test/readOnlyAcceptance
+ * @description Verifies composed routes, canonical grants, read-only plans, containment, bounded redaction,
+ *   observed ports and deployment overrides.
+ * @layer test
+ * @owner installer
+ * @override Extend the installer test fixtures and expectations when this owner contract changes.
+ */
 const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -30,12 +37,13 @@ const outside = path.join(root, "outside");
 fs.mkdirSync(workspace);
 fs.mkdirSync(outside);
 let selection = { workspace: { allowedRoots: [workspace] } };
+let deployment = { code: "teamReview", class: "QA" };
 global._ = require("lodash");
 global.CONFIG = {
   get: (k) =>
     ({
-      "installer.applicationBuilder": selection,
       installer: { applicationBuilder: selection },
+      environment: deployment,
       servers: { options: { contextRoot: "nodics" } },
       identityGovernance: {
         principalPolicy: { serviceGroup: "internalServiceUserGroup" },
@@ -134,6 +142,32 @@ test("unconfigured allowlists refuse caller-supplied self-authorization; disable
   assert.equal(String(r.responseCode), "503");
   selection = { workspace: { allowedRoots: [workspace] } };
 });
+test("Local planning uses the selected project root and honours an explicitly closed workspace", async (t) => {
+  const prior = { selection, deployment, nodics: global.NODICS };
+  t.after(() => {
+    selection = prior.selection;
+    deployment = prior.deployment;
+    global.NODICS = prior.nodics;
+  });
+  global.NODICS = { ...global.NODICS, getCustomHome: () => workspace };
+  selection = {};
+  assert.equal(config.getApplicationBuilderConfig().workspace.allowedRoots.length, 0);
+  deployment = { code: "operatorWorkspace", class: "LOCAL" };
+  assert.deepEqual(config.getApplicationBuilderConfig().workspace.allowedRoots, [workspace]);
+  assert.equal(config.getApplicationBuilderConfig().buildExecution.enabled, false);
+  assert.equal((await owner.setupPlan(request())).data.valid, true);
+  assert.equal(String((await controller.setupPlan(request({ workspaceRoot: outside }))).responseCode), "403");
+
+  for (const allowedRoots of [[], null]) {
+    selection = { workspace: { allowedRoots } };
+    assert.equal((await controller.setupPlan(request())).status, "FAILED");
+    assert.deepEqual(config.getApplicationBuilderConfig().workspace.allowedRoots, []);
+  }
+  selection = { workspace: { allowedRoots: [outside] } };
+  assert.deepEqual(config.getApplicationBuilderConfig().workspace.allowedRoots, [outside]);
+  assert.equal(String((await controller.setupPlan(request())).responseCode), "403");
+});
+
 test("workspace and evidence symlinks cannot escape the approved root", async () => {
   fs.symlinkSync(outside, path.join(workspace, "escape"));
   let r = await controller.setupPlan(
@@ -172,6 +206,32 @@ test("evidence is bounded before reading and unterminated private keys are redac
   assert(r.redactions.includes("private-key"));
   selection = { workspace: { allowedRoots: [workspace] } };
 });
+test("evidence uses the installed owner redactor and keeps baseline protections", async t => {
+  const baseline = require("../src/service/defaultInstallerRedactionService");
+  const loaded = {
+    ...baseline,
+    secretPatterns: [...baseline.secretPatterns, {
+      code: "project-reference",
+      pattern: /private-fixture-label/g,
+      replacement: baseline.REDACTED,
+    }],
+  };
+  const previous = global.SERVICE.DefaultInstallerRedactionService;
+  global.SERVICE.DefaultInstallerRedactionService = loaded;
+  t.after(() => {
+    if (previous) global.SERVICE.DefaultInstallerRedactionService = previous;
+    else delete global.SERVICE.DefaultInstallerRedactionService;
+  });
+  const dir = path.join(workspace, ".nodics-installer");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "setup.log"), "private-fixture-label password=fixture");
+  const result = await owner.evidenceRead(request({ evidenceFile: "setup.log" }, [
+    "installer.workspace.evidence.read",
+  ]));
+  assert(result.redactions.includes("project-reference"));
+  assert(result.redactions.includes("password-assignment"));
+  assert(!result.data.evidence[0].content.includes("fixture"));
+});
 test("preflight observes a genuinely occupied loopback port and keeps invalid evidence unknown", async () => {
   const server = net.createServer();
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -194,7 +254,6 @@ test("preflight observes a genuinely occupied loopback port and keeps invalid ev
 });
 test("partial configuration overrides inherit defaults; valid plans create no files and invalid vendor selections produce no plan", async () => {
   selection = {
-    planning: { defaultEnvironment: "review" },
     workspace: { allowedRoots: [workspace] },
     presentation: { plan: "Inspect intent" },
   };
@@ -205,7 +264,21 @@ test("partial configuration overrides inherit defaults; valid plans create no fi
   );
   const before = fs.readdirSync(workspace).sort();
   let r = await owner.setupPlan(request());
-  assert.equal(r.data.plan.firstEnvironment, "review");
+  assert.equal(r.data.plan.firstEnvironment, "teamReview");
+  const schema = routes.installer.setup.plan.requestBody.content["application/json"].schema;
+  selection.planning = { supportedAccelerators: ["partner-preset"] };
+  for (const field of ["accelerator", "applicationType", "siteType"]) {
+    assert.deepEqual(schema.properties[field], { type: "string", minLength: 1 });
+    const partner = await owner.setupPlan(request({ accelerator: undefined, [field]: "partner-preset" }));
+    assert.equal(partner.data.valid, true);
+    assert.equal(partner.data.requested.accelerator, "partner-preset");
+  }
+  const unavailable = await owner.setupPlan(request({ accelerator: "unselected" }));
+  assert.equal(unavailable.data.valid, false);
+  assert.equal(unavailable.data.plan, null);
+  delete selection.planning;
+  const alternate = await owner.setupPlan(request({ environment: "Partner_UAT" }));
+  assert.equal(alternate.data.plan.firstEnvironment, "Partner_UAT");
   assert.equal(r.data.plan.dryRunOnly, true);
   assert.equal(
     config.getApplicationBuilderConfig().presentation.plan,

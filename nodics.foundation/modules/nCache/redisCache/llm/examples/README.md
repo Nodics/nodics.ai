@@ -4,7 +4,8 @@ This folder contains examples that help AI agents and developers work correctly 
 
 Prefer small examples that show proper layered customization, configuration overrides, service extension, schema/router changes, tests, and documentation updates without modifying unrelated Nodics code.
 
-Enable Redis while inheriting the provider prefix and connection defaults:
+Opt into the Redis engine after selecting the adapter module. Inherit its
+deployment-derived prefix, connection settings and offline Auth cleanup bounds.
 
 ```js
 module.exports = {
@@ -12,5 +13,8 @@ module.exports = {
 };
 ```
 
-A deployment requiring a distinct namespace adds only its intentional
-`cache.default.engines.redis.options.prefix` override.
+An environment with code `acceptanceBlue` inherits `acceptanceBlueRuntimeAuth`.
+A deployment sharing Redis storage with another project that uses the same
+environment code supplies a distinct `cache.default.engines.redis.options.prefix`.
+Use that same property to retain an installed prefix when adopting the derived
+default.

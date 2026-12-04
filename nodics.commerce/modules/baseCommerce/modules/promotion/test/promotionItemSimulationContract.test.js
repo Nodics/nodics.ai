@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module promotion/test/promotionItemSimulationContract @description Tests the actual Promotion consumer and explicitly admitted simulation owner without installing providers, issuing stock or claiming real delivery. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionItemSimulationContract
+ * @description Tests the actual Promotion consumer and explicitly admitted simulation owner without
+ *   installing providers, issuing stock or claiming real delivery.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const owner = require("../src/service/defaultPromotionItemBenefitService");

@@ -12,7 +12,7 @@
 /**
  * @module backoffice/src/search/indexes
  * @description Search index definition registry for this boundary.
- * @layer definition
+ * @layer config
  * @owner backoffice
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */

@@ -13,7 +13,7 @@
  * @module nPipeline/event/listeners
  * @description Event listener registrations that refresh pipeline runtime state when pipeline definitions are saved, updated, or removed.
  * @layer event
- * @owner nPipeline
+ * @owner pipeline
  * @override Project modules may add or replace pipeline event listeners through later module contributions.
  */
 module.exports = {
@@ -27,7 +27,7 @@ module.exports = {
             listener: 'DefaultPipelineChangeListenerService.handlePipelineChangeEvent'
         },
         pipelineRemovedListener: {
-            event: 'pipelineUpdated',
+            event: 'pipelineRemoved',
             listener: 'DefaultPipelineChangeListenerService.handlePipelineRemovedEvent'
         },
     }

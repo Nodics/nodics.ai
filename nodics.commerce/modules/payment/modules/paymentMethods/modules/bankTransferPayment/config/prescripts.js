@@ -9,5 +9,11 @@
 
  */
 
-/** @module bankTransferPayment/config/prescripts @layer config @owner bankTransferPayment */
+/**
+ * @module bankTransferPayment/config/prescripts
+ * @description Reserves the extension point for bankTransferPayment pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner bankTransferPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

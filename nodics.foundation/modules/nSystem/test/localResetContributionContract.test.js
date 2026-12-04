@@ -13,7 +13,8 @@
  * @module nSystem/test/localResetContributionContract
  * @description Verifies inert owner inventories, explicit keyed selection, later disabling, and unchanged destructive boundaries.
  * @layer test
- * @owner nSystem
+ * @owner system
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the system owner checks.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -63,4 +64,22 @@ test('missing owner inventories and malformed selections fail without falling ba
     }
     f.policy.modules = {};
     assert.deepEqual(f.service.policy().serviceNames, []);
+});
+
+test('reset inventory bounds inherit the nSystem default and reject invalid or exceeded ceilings before dispatch', () => {
+    const f = fixture();
+    const defaults = require('../config/properties').dataResetProvider;
+    const policy = f.service.policy();
+    for (const field of ['maximumServices', 'maximumSearchIndexes']) {
+        assert.equal(f.service.inventoryLimit({}, field), defaults[field]);
+        for (const value of [null, false, 0, -1, 1.5, Infinity, '2', 'invalid'])
+            assert.throws(() => f.service.inventoryLimit({ [field]: value }, field), /inventory limit is invalid/);
+    }
+    const names = ['DefaultAlphaService','DefaultBetaService'];
+    assert.throws(() => f.service.modelInventory({ ...policy, serviceNames: names, maximumServices: 1 }), /service boundary/);
+    assert.deepEqual(f.service.modelInventory({ ...policy, serviceNames: names, requiredServiceNames: [], maximumServices: 2 }).names, names);
+    const indexes = [{ moduleName: 'warehouse', indexName: 'stock' }, { moduleName: 'warehouse', indexName: 'products' }];
+    assert.throws(() => f.service.searchInventory({ searchIndexes: indexes, maximumSearchIndexes: 1 }), /search boundary/);
+    assert.deepEqual(f.service.searchInventory({ searchIndexes: indexes, maximumSearchIndexes: 2 }), indexes);
+    assert.equal(f.writes.length, 0);
 });

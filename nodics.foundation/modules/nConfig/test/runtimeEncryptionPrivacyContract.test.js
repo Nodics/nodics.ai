@@ -13,7 +13,8 @@
  * @module nConfig/test/runtimeEncryptionPrivacyContract
  * @description Verifies mandatory encryption-input masking at canonical logger, configuration diagnostic and common error boundaries using synthetic values only.
  * @layer test
- * @owner nConfig
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");

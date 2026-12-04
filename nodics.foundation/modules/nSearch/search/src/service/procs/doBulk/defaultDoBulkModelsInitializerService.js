@@ -13,9 +13,11 @@
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/doBulk/defaultDoBulkModelsInitializerService
  * @description Implements nSearch default do bulk models initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const searchPolicy = require('../../../utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -56,7 +58,7 @@ module.exports = {
      */
 
     validateRequest: function (request, response, process) {
-        this.LOG.debug('Validating do save request');
+        this.LOG.debug('Validating bulk request');
         process.nextSuccess(request, response);
     },
 
@@ -101,25 +103,14 @@ module.exports = {
         process.nextSuccess(request, response);
     },
 
-    /**
-
-     * Executes apply pre interceptors behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @param {*} process Method input.
-
-     * @returns {*} Method result.
-
-     */
-
+    /** Runs the routed index's interceptors before the provider receives a bulk operation. */
     applyPreInterceptors: function (request, response, process) {
-        this.LOG.debug('Applying post get model interceptors');
-        process.nextSuccess(request, response);
+        return this.applyBulkHooks(request, response, process, 'preDoBulk', 'interceptors', 'ERR_SRCH_00007');
+    },
+
+    /** Runs the tenant's validators before any bulk write. */
+    applyPreValidators: function (request, response, process) {
+        return this.applyBulkHooks(request, response, process, 'preDoBulk', 'validators', 'ERR_SRCH_00007');
     },
 
     /**
@@ -139,7 +130,7 @@ module.exports = {
      */
 
     executeQuery: function (request, response, process) {
-        this.LOG.debug('Executing get query');
+        this.LOG.debug('Executing bulk operation');
         request.searchModel.doBulk(request).then(result => {
             response.success = {
                 code: 'SUC_SRCH_00000',
@@ -193,45 +184,63 @@ module.exports = {
         process.nextSuccess(request, response);
     },
 
-    /**
+    /** Validates the provider's acknowledged response without resubmitting the bulk operation. */
+    applyPostValidators: function (request, response, process) {
+        return this.applyBulkHooks(request, response, process, 'postDoBulk', 'validators', 'ERR_SRCH_00008');
+    },
 
-     * Executes apply post interceptors behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @param {*} process Method input.
-
-     * @returns {*} Method result.
-
-     */
-
+    /** Completes routed index interceptors after the acknowledged result passed validation. */
     applyPostInterceptors: function (request, response, process) {
-        this.LOG.debug('Applying post model interceptors');
-        process.nextSuccess(request, response);
+        return this.applyBulkHooks(request, response, process, 'postDoBulk', 'interceptors', 'ERR_SRCH_00008');
     },
 
     /**
-
-     * Updates cache information.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @param {*} process Method input.
-
-     * @returns {*} Method result.
-
+     * Dispatches the effective hook list through its owner in configured order.
+     * The executors consume their input lists, so each request receives its own copy.
      */
+    applyBulkHooks: async function (request, response, process, trigger, kind, errorCode) {
+        const indexName = request.indexName || request.searchModel.indexName;
+        const configuration = SERVICE.DefaultSearchConfigurationService;
+        try {
+            if (kind === 'validators') {
+                const hooks = configuration.getSearchValidators(request.tenant, indexName)?.[trigger];
+                if (hooks) await SERVICE.DefaultValidatorService.executeValidators([].concat(hooks), request, response);
+            } else {
+                const hooks = configuration.getSearchInterceptors(indexName)?.[trigger];
+                if (hooks) await SERVICE.DefaultInterceptorService.executeInterceptors([].concat(hooks), request, response);
+            }
+        } catch (error) {
+            return process.error(request, response, new CLASSES.SearchError(error, null, errorCode));
+        }
+        return process.nextSuccess(request, response);
+    },
 
-    updateCache: function (request, response, process) {
-        this.LOG.debug('Updating cache for new Items');
-        process.nextSuccess(request, response);
+    /**
+     * Evicts query and router responses for the acknowledged bulk write before post-processing.
+     * An optional cache failure cannot turn a completed provider write into a retry.
+     */
+    updateCache: async function (request, response, process) {
+        const cache = SERVICE.DefaultCacheService;
+        // Partial bulk writes can change data and still require eviction in their original tenant.
+        if (searchPolicy.searchModelOwnsRequestTenant(request) && response.success?.code === 'SUC_SRCH_00000' &&
+            searchPolicy.isSearchReceiptAcknowledged(response.success) && response.success.result != null &&
+            typeof cache?.invalidateResource === 'function') {
+            const model = request.searchModel;
+            const resources = [{ cacheType: 'router', resourceName: request.schemaModel?.schemaName || model.indexName }];
+            if (model.indexDef?.cache?.enabled) resources.push({ cacheType: 'search', resourceName: model.indexName });
+            for (const resource of resources) {
+                try {
+                    await cache.invalidateResource({
+                        tenant: request.tenant,
+                        authData: request.authData,
+                        moduleName: model.moduleName,
+                        ...resource
+                    });
+                } catch {
+                    this.LOG.error('Bulk write completed but ' + resource.cacheType + ' cache invalidation failed');
+                }
+            }
+        }
+        return process.nextSuccess(request, response);
     }
 };

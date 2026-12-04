@@ -24,7 +24,7 @@ const readiness = require('../src/service/defaultEditorialReadinessService');
 const updates = require('../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/update/defaultModelsUpdateInitializerService');
 
 let article, locales, contentType, writes, starts, reads, affected;
-const actor = Object.freeze({ principal: 'original-employee' });
+const actor = Object.freeze({ loginId: 'original-employee', tenant: 'tenant-a', entCode: 'enterprise-a', tokenType: 'access', principalType: 'human' });
 const request = (extra = {}) => ({ tenant: 'tenant-a', authData: actor,
     editorial: { article: { code: 'story', revision: 3, status: 'READY' }, ...extra } });
 beforeEach(() => {
@@ -38,8 +38,9 @@ beforeEach(() => {
     global.CONFIG = { get: name => name === 'editorial' ? {
         publication: { runtimeRole: 'STAGED', maximumDependencies: 100 }, workflow: { definitionCode: 'defaultReview' }
     } : {} };
-    const read = (name, value) => async r => { reads.push({ name, request: r }); return { result: structuredClone(value()) }; };
+    const read = (name, value) => async r => { reads.push({ name, request: r }); return { code: 'SUC_FIND_00000', result: structuredClone(value()) }; };
     global.SERVICE = {
+        DefaultEditorialAuthorService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'author', active: true, status: 'ACTIVE', displayName: 'Article Author' }] }) },
         ...require('./helpers/editorialOwnerServices.js'),
         DefaultEditorialArticleAuthoringService: authoring,
         DefaultEditorialValidationService: validation,
@@ -47,14 +48,15 @@ beforeEach(() => {
         DefaultModelsUpdateInitializerService: updates,
         DefaultEditorialArticleService: {
             get: read('article', () => [article]),
-            update: async r => { writes.push(r); return { modifiedCount: affected }; }
+            update: async r => { writes.push(r); return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: affected, modifiedCount: affected } }; }
         },
         DefaultEditorialArticleLocalizationService: { get: read('localizations', () => locales) },
         DefaultEditorialContentTypeService: { get: read('contentType', () => [contentType]) },
         DefaultProcessRuntimeLifecycleService: { startInstance: async r => {
-            starts.push(r); return { data: { instance: { code: r.runtimeOperation.instanceCode } } };
+            starts.push(r); return { data: { instance: { code: r.runtimeOperation.instanceCode, context: r.runtimeOperation.context } } };
         } }
     };
+    require('./helpers/editorialWorkflowPlacement')(true);
 });
 
 test('caller cannot supply missing saved fields or relax required locale policy', async () => {
@@ -82,6 +84,19 @@ test('validation uses saved copy, preserves request and conditionally marks its 
     assert.equal(writes[0].authData, actor);
 });
 
+test('owner failure receipts with rows cannot establish readiness', async () => {
+    for (const owner of ['DefaultEditorialArticleService', 'DefaultEditorialContentTypeService', 'DefaultEditorialArticleLocalizationService']) {
+        const get = SERVICE[owner].get;
+        for (const failure of [{ code: 'ERR_FIND_00005' }, { acknowledged: false }, { errors: ['unconfirmed'] }]) {
+            SERVICE[owner].get = async r => ({ ...await get(r), ...failure });
+            await assert.rejects(authoring.evaluateReadiness(request()), e => e.code === 'ERR_EDT_00002');
+        }
+        SERVICE[owner].get = get;
+    }
+    assert.equal(writes.length, 0);
+    assert.equal(starts.length, 0);
+});
+
 test('readiness reads saved evidence without writing or starting Process', async () => {
     contentType.requiredLocaleCodes.push('ar');
     const result = await authoring.evaluateReadiness(request({ policy: { requiredLocaleCodes: [] }, localizations: [] }));
@@ -97,7 +112,7 @@ test('review submission preserves the actual older publication pointer and sourc
         assert.deepEqual(r.query, { code: 'story', revision: 3, status: 'READY' });
         Object.assign(article, structuredClone(r.model.$set || r.model));
         for (const field of Object.keys(r.model.$unset || {})) delete article[field];
-        return { code: 'SUC_UPD_00000', result: { modifiedCount: 1 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
     const result = await workflow.submit(request({ article: { code: 'story', revision: 3, publicationCode: 'forged-pointer', publicationSourceRevision: 3 } }));
     assert.equal(article.status, 'IN_REVIEW'); assert.equal(article.publicationCode, 'actual-online-r2'); assert.equal(article.publicationSourceRevision, 2);
@@ -191,7 +206,49 @@ test('wrong Process receipt never mutates article; post-start CAS conflict repor
     SERVICE.DefaultProcessRuntimeLifecycleService.startInstance = async () => ({ data: { instance: { code: 'wrong-instance' } } });
     await assert.rejects(workflow.submit(request()));
     assert.equal(writes.length, 0);
-    SERVICE.DefaultProcessRuntimeLifecycleService.startInstance = async r => ({ data: { instance: { code: r.runtimeOperation.instanceCode } } });
+    SERVICE.DefaultProcessRuntimeLifecycleService.startInstance = async r => ({ data: { instance: { code: r.runtimeOperation.instanceCode, context: r.runtimeOperation.context } } });
     affected = 0;
     await assert.rejects(workflow.submit(request()), /inspect/i);
+});
+
+test('the exact original actor and author order govern the public byline on the saved review', async () => {
+    article.status = 'READY';
+    article.authorCodes = ['second', 'first'];
+    const scoped = request({ byline: { authors: [{ displayName: 'Forged' }] } });
+    SERVICE.DefaultEditorialAuthorService.get = async read => {
+        assert.equal(read.authData, actor);
+        assert.equal(read.tenant, 'tenant-a');
+        assert.equal(read.options.skipItemCache, true);
+        assert.deepEqual(read.query, { code: { $in: ['second', 'first'] }, active: true, status: 'ACTIVE' });
+        return { code: 'SUC_FIND_00000', result: ['first', 'second'].map(code => ({
+            code, displayName: code.toUpperCase(), biography: 'private', status: 'ACTIVE', active: true, tenant: 'tenant-a'
+        })) };
+    };
+    const result = await workflow.submit(scoped);
+    const snapshot = result.article.decisionEvidence.byline;
+    assert.deepEqual(snapshot.authors, [{ code: 'second', displayName: 'SECOND' }, { code: 'first', displayName: 'FIRST' }]);
+    assert.deepEqual(starts[0].runtimeOperation.context.byline, snapshot);
+    assert.deepEqual(writes.at(-1).model.$set.decisionEvidence.byline, snapshot);
+    assert.match(snapshot.digest, /^[a-f0-9]{64}$/);
+});
+
+test('a changed, duplicated, missing, inactive or foreign author cannot authorize an approval or new publication', async () => {
+    article.status = 'READY';
+    const input = request();
+    const policy = SERVICE.DefaultEditorialAuthorPolicyService;
+    const snapshot = await policy.capture(input, article);
+    article.decisionEvidence = { byline: snapshot };
+    const old = { code: 'author', displayName: 'Article Author', active: true, status: 'ACTIVE' };
+    for (const invalid of [[{...old, displayName: 'Changed'}], [old, old], [], [{...old,status:'INACTIVE'}],
+        [{...old, tenant:'other'}], [{...old,displayName:'Unsafe\nlabel'}]]) {
+        SERVICE.DefaultEditorialAuthorService.get = async () => ({ code:'SUC_FIND_00000', result:invalid });
+        await assert.rejects(policy.verified(input, article));
+    }
+    SERVICE.DefaultEditorialAuthorService.get = async () => { throw new Error('no historical lookup'); };
+    assert.equal(await policy.verified(input, { ...article, decisionEvidence: { action: 'APPROVE' } }), undefined);
+    article.status = 'IN_REVIEW';
+    article.workflowInstanceCode = 'editorial-story-r3';
+    await assert.rejects(workflow.decideReview(input, 'APPROVE'), /historical lookup/);
+    assert.equal(writes.length, 0);
+    assert.equal(starts.length, 0);
 });

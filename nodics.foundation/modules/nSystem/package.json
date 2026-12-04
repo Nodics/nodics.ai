@@ -1,7 +1,7 @@
 {
   "name": "system",
   "index": "1.20",
-  "description": "Nodics applicaion module. It will hold all configuration and system point to start nodics",
+  "description": "Provides the operational APIs and maintenance services for an active Nodics runtime.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "system",

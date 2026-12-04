@@ -8,7 +8,9 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nodics.docs/scripts/source-reference-evidence @description Validates local Framework citations and exact pinned external reference snapshots without requiring or trusting sibling checkouts. @owner nodics.docs @layer tooling */
+/**
+ * @override Extend the owning command through its supported project inputs and preserve the documented output contract.
+ * @module nodics.docs/scripts/source-reference-evidence @description Validates local Framework citations and exact pinned external reference snapshots without requiring or trusting sibling checkouts. @owner nodics.docs @layer module */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -40,10 +42,13 @@ export function validateFrameworkSourceEvidence({ frameworkRoot, ownerRoot, docu
     if (!within(fs.realpathSync(snapshots), fs.realpathSync(manifestPath)))
         throw new Error('Snapshot manifest is outside its boundary');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    const recorded = manifest.documents?.[document.id];
-    if (manifest.schemaVersion !== 1 || !recorded ||
-        recorded.owner !== path.relative(root, owner).split(path.sep).join('/') ||
-        recorded.articleBlocksSha256 !== sha256(JSON.stringify(document.blocks)))
+    const declared = manifest.documents?.[document.id];
+    const articleDigest = sha256(JSON.stringify(document.blocks));
+    const ownerPath = path.relative(root, owner).split(path.sep).join('/');
+    const matches = [declared, ...(declared?.retainedArticles || [])].filter(record =>
+        record?.owner === ownerPath && record.articleBlocksSha256 === articleDigest);
+    const [recorded] = matches;
+    if (manifest.schemaVersion !== 1 || matches.length !== 1)
         throw new Error('External citation article or owner changed; requalification required');
     const source = manifest.sources?.[recorded.references?.[evidence]];
     if (!source || !/^[a-f0-9]{40}$/.test(source.commit) || !/^[a-f0-9]{64}$/.test(source.sha256) ||

@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/referenceDemoOwnership @description Exercises static demo ownership rejection and partner customization without executing source or touching a runtime. @layer test @owner nTooling */
+/** @module nTooling/test/referenceDemoOwnership @description Exercises static demo ownership rejection and partner customization without executing source or touching a runtime. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -51,6 +53,48 @@ test('marked demos retain literal composition, sample JSON and catalog access re
     f.write('nodics.js', 'module.exports = { init: function () { return Promise.resolve(true); } };');
     f.write('config/prescripts.js', 'module.exports = {};');
     assert.deepEqual(f.inspect(), []);
+});
+
+test('marked demos may contribute governed source without declaring an executable release', t => {
+    const f = fixture(t);
+    const source = {
+        kind: 'SOURCE_CONTRIBUTION',
+        version: '0.0.0',
+        description: 'Reviewed source for a reference preparation',
+        sourceRoot: 'sample-v001',
+        files: { 'sample-v001/records/products.json': 'a'.repeat(64) },
+    };
+    const select = section => f.write('data/manifest.json', { sections: { preparation: section } });
+    select(source);
+    assert.deepEqual(f.inspect(), []);
+    select({ ...source, installer: 'unsupported' });
+    assert(f.inspect().some(message => message.includes('explicitly selected sample/docs data or inert source contributions')));
+});
+
+test('demo application identity and prerequisites may derive from their exact installed owners', t => {
+    const f = fixture(t);
+    const application = {
+        projectModuleName: { $config: 'context', name: 'moduleCode' },
+        requiredScenarioModules: [
+            { $config: 'ref', module: 'eWaste', path: 'eWaste.application.requiredScenarioModules', spread: true },
+            'extraCapability',
+        ],
+    };
+    const profile = { owner: { $config: 'context', name: 'moduleCode' } };
+    const plan = { moduleName: { $config: 'context', name: 'moduleCode' } };
+    const write = () => f.write('config/properties.js', 'module.exports = ' + JSON.stringify({
+        eWaste: { application },
+        backofficeApplicationInitialization: { profiles: { example: profile } },
+        publish: { setup: { observation: { plans: { example: plan } } } },
+    }));
+    write();
+    assert.deepEqual(f.inspect(), []);
+    application.projectModuleName.name = 'serverCode';
+    application.requiredScenarioModules[0].module = 'foreign';
+    profile.owner.name = 'serverCode';
+    plan.moduleName.name = 'projectCode';
+    write();
+    assert.equal(f.inspect().filter(message => message.includes('requires a declarative selection')).length, 4);
 });
 
 test('demo identities, header authority references and individual scope assignments are not access definitions', t => {
@@ -111,28 +155,68 @@ test('static local header assembly remains data-owned without allowing access-de
     }
 });
 
-test('current and historical setup observation JSON stay inert and cannot become configuration imports', t => {
+test('reference setup recipes may select prerequisites and release variants through BackOffice', t => {
     const f = fixture(t);
-    const receipt = { contractVersion: 1, code: 'unrelated-observation', revision: 2,
+    const recipe = {
+        prerequisites: { $config: 'replace', value: [
+            { code: 'owner:foundation', useOwnerRelease: true },
+            { code: 'unrelated.example:sample', trigger: 'USER', dataType: 'sample' },
+        ] },
+        releaseSelections: { 'unrelated.example:sample': 'unrelated.example:sampleVariant' },
+    };
+    const select = () => f.write('config/properties.js', 'module.exports = ' + JSON.stringify({
+        backofficeApplicationInitialization: { referencePreparation: { reviewed: recipe } },
+    }) + ';');
+    select();
+    assert.deepEqual(f.inspect(), []);
+
+    recipe.targetAuthority = { publication: 'ONLINE' };
+    select();
+    assert(f.inspect().some(message => message.endsWith('referencePreparation.reviewed.targetAuthority')));
+    delete recipe.targetAuthority;
+    recipe.prerequisites.value[1].permissions = ['example.write'];
+    select();
+    assert(f.inspect().some(message => message.endsWith('prerequisites.value.1.permissions')));
+    delete recipe.prerequisites.value[1].permissions;
+    recipe.releaseSelections['unrelated.example:sample'] = { adapter: 'ExamplePolicy' };
+    select();
+    assert(f.inspect().some(message => message.includes('requires a declarative selection')));
+});
+
+test('reviewed plan bytes and history stay in evidence while properties select only the existing plan reference', t => {
+    const f = fixture(t);
+    const plan = { contractVersion: 1, code: 'unrelated-observation', revision: 2,
         tenant: 'demo', profileCode: 'example', baselineCode: 'example', profileDigest: 'retained-digest',
         stages: [{ code: 'owner:accessGroups', descriptor: { requiredRoles: ['EXISTING_OPERATOR'] } }], baseline: {} };
-    f.write('config/setup-observation/example.json', receipt);
-    f.write('config/setup-observation/history/example-revision-1.json', { ...receipt, revision: 1 });
-    assert.deepEqual(f.inspect(), []);
-    f.write('config/properties.js', 'module.exports = { tooling: { acceptance: { fixture: require("./setup-observation/example.json") } } };');
-    assert(f.inspect().length > 0);
-    f.write('config/properties.js', 'module.exports = {};');
+    f.write('test/evidence/setup-observation/example.json', plan);
+    f.write('test/evidence/setup-observation/example-revision-1.json', { ...plan, revision: 1 });
+    const selection = { publish: { setup: { observation: { plans: { example: {
+        moduleName: 'unrelated.example', path: 'test/evidence/setup-observation/example.json',
+        checksum: 'a'.repeat(64), revision: 2,
+    } } } } } };
+    const select = () => f.write('config/properties.js', 'module.exports = ' + JSON.stringify(selection) + ';');
+    select();
+    assert.deepEqual(f.inspect(), [], 'existing reference leaves do not own defaults or observed readiness');
     for (const [file, value] of [
+        ['config/setup-observation/example.json', plan],
+        ['config/setup-observation/history/example-revision-1.json', { ...plan, revision: 1 }],
         ['config/setup-observation/example.json', 'module.exports = {};'],
         ['config/setup-observation/example.json', { permissions: ['example.write'] }],
-        ['config/setup-observation/example.json', { ...receipt, schemaPolicies: {} }],
+        ['config/setup-observation/example.json', { ...plan, schemaPolicies: {} }],
         ['config/setup-observation/example.js', 'module.exports = {};'],
-        ['config/other.json', receipt],
+        ['config/other.json', plan],
     ]) {
         f.write(file, value);
         assert(f.inspect().length > 0, file);
         fs.unlinkSync(path.join(f.moduleRoot, file));
     }
+    selection.publish.setup.observation.enabled = true;
+    select();
+    assert(f.inspect().length > 0, 'receiver enablement is not demo plan selection');
+    delete selection.publish.setup.observation.enabled;
+    selection.publish.setup.observation.plans.example.permissions = ['example.write'];
+    select();
+    assert(f.inspect().length > 0, 'reference selection cannot introduce authority definitions');
 });
 
 test('identity and display leaves cannot conceal capability definitions', t => {

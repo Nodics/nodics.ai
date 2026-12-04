@@ -61,6 +61,12 @@ function validate(request) {
     assert(validate({ tenant: 'inactive', modules: ['profile'], remoteImport: { source: 'trusted' } }).error);
     assert(validate({ tenant: 'tenant-a', modules: ['inactive'], remoteImport: { source: 'trusted' } }).error);
 
+    const routed = { modules: ['profile'], remoteImport: {source: 'trusted'}, authData: {tenant: 'tenant-a'} };
+    assert.equal(validate({...routed}).error.code, 'ERR_AUTH_00002');
+    assert.equal(validate({...routed, tenant:'default'}).error.code, 'ERR_AUTH_00002');
+    assert.equal(validate({...routed, tenant:'tenant-a', importRun:{tenant:'default'}}).error.code, 'ERR_AUTH_00002');
+    assert.equal(validate({...routed, tenant:'tenant-a'}).success, true);
+
     validRequest.remoteImportPolicy = { headerDataType: 'core' };
     await new Promise((resolve, reject) => initializer.loadHeaderFileList(validRequest, {}, {
         nextSuccess: resolve,

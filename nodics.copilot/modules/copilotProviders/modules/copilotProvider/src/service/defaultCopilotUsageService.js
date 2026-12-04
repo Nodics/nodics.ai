@@ -11,12 +11,14 @@
 
 'use strict';
 
+const accountingDefaults = require('../../config/properties').copilot.providers.accounting;
+
 /** @module copilotProvider/service/DefaultCopilotUsageService @description Enforces bounded shared-pool token accounting through one atomic generated period record, retaining ambiguous provider outcomes. @layer service @owner copilotProvider @override Preserve trusted scope, unique period identity, atomic updates and unresolved reservations. */
 module.exports = {
     /** Resolves a bounded historical window using calendar boundaries, including DST and leap years. @param {Object} policy Effective policy. @param {Object} query Inert query. @param {Date} now Observed clock. @returns {Object} Selected and preceding periods. */
     historyWindow: function (policy, query, now) {
         const limit =
-            policy.historyPeriods === undefined ? 12 : policy.historyPeriods;
+            Object.hasOwn(policy, 'historyPeriods') ? policy.historyPeriods : accountingDefaults.historyPeriods;
         if (!Number.isInteger(limit) || limit < 1 || limit > 24)
             this.reject('ERR_CPP_00001');
         if (
@@ -185,44 +187,23 @@ module.exports = {
             changes.add(change.changeId);
         }
     },
-    /** Intersects current-period allocations or recurring defaults with configured ceilings and eligibility. @param {Object} policy Configured ceilings and defaults. @param {Object} scope Trusted scope. @param {Object} journal Period journal. @returns {Object} Effective enterprise and employee limits. */
-    limits: function (policy, scope, journal) {
-        const configured = policy.enterprises.find(
-            (item) =>
-                item.tenantCode === scope.tenantCode &&
-                item.enterpriseCode === scope.enterpriseCode,
+    /** Applies period adjustments within the persisted Enterprise and Employee ceilings. */
+    limits: function (assignment, scope, journal) {
+        const { enterprise, user } = assignment;
+        if (!enterprise) return { enterprise: null, user: null };
+        const allocations = journal?.allocations || [];
+        const effective = (budget, principal) => Math.min(
+            budget.limit,
+            allocations.find(item => item.enterpriseCode === scope.enterpriseCode &&
+                item.principalCode === principal)?.limit ?? budget.defaultLimit ?? budget.limit,
         );
-        if (!configured) return { enterprise: null, user: null };
-        const values = ((journal && journal.allocations) || []).filter(
-            (item) => item.enterpriseCode === scope.enterpriseCode,
-        );
-        const enterprise = {
-            ...configured,
-            limit: Math.min(
-                configured.limit,
-                values.find((item) => item.principalCode === null)?.limit ??
-                    configured.defaultLimit ??
-                    configured.limit,
-            ),
+        const enterpriseLimit = effective(enterprise, null);
+        return {
+            enterprise: { ...enterprise, limit: enterpriseLimit },
+            user: user ? { ...user, limit: effective(user, scope.principalCode) } : null,
         };
-        const selected = configured.users.find(
-            (item) => item.principalCode === scope.principalCode,
-        );
-        const user = selected
-            ? {
-                  ...selected,
-                  limit: Math.min(
-                      selected.limit,
-                      values.find(
-                          (item) => item.principalCode === scope.principalCode,
-                      )?.limit ??
-                          selected.defaultLimit ??
-                          selected.limit,
-                  ),
-              }
-            : null;
-        return { enterprise, user };
     },
+
     /** Throws a stable safe accounting status. @param {string} code Status identity. @returns {never} Always throws. */
     reject: function (code) {
         throw new CLASSES.NodicsError(code);
@@ -247,7 +228,9 @@ module.exports = {
             enterpriseCode: auth.enterpriseCode || auth.entCode,
             principalCode: auth.loginId,
         };
-        if (Object.values(scope).some((value) => !this.identifier(value)))
+        if (Object.values(scope).some((value) => !this.identifier(value)) ||
+            (auth.tenant !== undefined && auth.tenant !== scope.tenantCode) ||
+            (auth.entCode !== undefined && auth.entCode !== scope.enterpriseCode))
             this.reject('ERR_CPP_00002');
         return scope;
     },
@@ -262,17 +245,13 @@ module.exports = {
             this.reject('ERR_CPP_00001');
         if (
             !policy ||
-            policy.enabled !== true ||
             !['MONTH', 'DAY'].includes(policy.period) ||
-            !this.count(policy.tenantLimit) ||
             !Number.isInteger(policy.maximumEntries) ||
             policy.maximumEntries < 1 ||
             policy.maximumEntries > 5000 ||
             !Number.isInteger(policy.maximumAttempts) ||
             policy.maximumAttempts < 1 ||
             policy.maximumAttempts > 20 ||
-            !Array.isArray(policy.enterprises) ||
-            policy.enterprises.length > 100 ||
             !Array.isArray(policy.warningPercentages) ||
             policy.warningPercentages.length > 10 ||
             policy.warningPercentages.some(
@@ -288,51 +267,6 @@ module.exports = {
             this.reject('ERR_CPP_00001');
         }
         if (!this.identifier(policy.timezone)) this.reject('ERR_CPP_00001');
-        const seen = new Set();
-        for (const enterprise of policy.enterprises) {
-            if (
-                !enterprise ||
-                !this.identifier(enterprise.tenantCode) ||
-                !this.identifier(enterprise.enterpriseCode) ||
-                !this.count(enterprise.limit) ||
-                (enterprise.defaultLimit !== undefined &&
-                    (!this.count(enterprise.defaultLimit) ||
-                        enterprise.defaultLimit > enterprise.limit)) ||
-                enterprise.limit > policy.tenantLimit ||
-                !Array.isArray(enterprise.users) ||
-                enterprise.users.length > 1000 ||
-                !Array.isArray(enterprise.adapters) ||
-                enterprise.adapters.length > 100 ||
-                new Set(enterprise.adapters).size !== enterprise.adapters.length ||
-                enterprise.adapters.some((value) => !this.identifier(value)) ||
-                !Array.isArray(enterprise.profiles) ||
-                enterprise.profiles.length > 100 ||
-                new Set(enterprise.profiles).size !== enterprise.profiles.length ||
-                enterprise.profiles.some((value) => !this.identifier(value))
-            )
-                this.reject('ERR_CPP_00001');
-            const key = JSON.stringify([
-                enterprise.tenantCode,
-                enterprise.enterpriseCode,
-            ]);
-            if (seen.has(key)) this.reject('ERR_CPP_00001');
-            seen.add(key);
-            const users = new Set();
-            for (const user of enterprise.users) {
-                if (
-                    !user ||
-                    !this.identifier(user.principalCode) ||
-                    !this.count(user.limit) ||
-                    (user.defaultLimit !== undefined &&
-                        (!this.count(user.defaultLimit) ||
-                            user.defaultLimit > user.limit)) ||
-                    user.limit > enterprise.limit ||
-                    users.has(user.principalCode)
-                )
-                    this.reject('ERR_CPP_00001');
-                users.add(user.principalCode);
-            }
-        }
         return policy;
     },
     /** Converts a local calendar boundary to UTC without assuming a fixed timezone offset. @param {Date} calendar UTC-shaped calendar components. @param {string} timezone IANA timezone. @returns {string} Boundary instant. */
@@ -589,25 +523,16 @@ module.exports = {
             input.tokens < 1
         )
             this.reject('ERR_CPP_00005');
-        const enterprise = policy.enterprises.find(
-            (item) =>
-                item.tenantCode === scope.tenantCode &&
-                item.enterpriseCode === scope.enterpriseCode,
-        );
-        const user =
-            enterprise &&
-            enterprise.users.find(
-                (item) => item.principalCode === scope.principalCode,
-            );
-        if (
-            !user ||
-            !enterprise.adapters.includes(input.adapter) ||
-            !enterprise.profiles.includes(input.profile)
-        )
+        if (input.request.authData.principalType !== 'human')
             this.reject('ERR_CPP_00002');
+        const budgets = SERVICE.DefaultCopilotRecurringBudgetService;
         const observedAt = new Date();
         const period = this.period(policy, observedAt);
         for (let attempt = 0; attempt < policy.maximumAttempts; attempt++) {
+            const assignment = await budgets.assignment(input.request, scope);
+            if (!assignment.user || !assignment.enterprise.adapters.includes(input.adapter) ||
+                !assignment.enterprise.profiles.includes(input.profile))
+                this.reject('ERR_CPP_00002');
             const current = await this.read(input.request, scope, period);
             const entries = current ? current.journal.items : [];
             if (entries.some((item) => item.callId === input.callId))
@@ -618,12 +543,11 @@ module.exports = {
                 (item) => item.enterpriseCode === scope.enterpriseCode,
             );
             const allocated = this.limits(
-                policy,
+                assignment,
                 scope,
                 current && current.journal,
             );
             for (const [selected, limit] of [
-                [entries, policy.tenantLimit],
                 [enterpriseEntries, allocated.enterprise.limit],
                 [
                     enterpriseEntries.filter(
@@ -660,8 +584,13 @@ module.exports = {
                     scope,
                     period,
                 )
-            )
+            ) {
+                const confirmed = await budgets.assignment(input.request, scope);
+                if (confirmed.enterprise?.revision !== assignment.enterprise.revision ||
+                    confirmed.user?.revision !== assignment.user.revision)
+                    this.reject('ERR_CPP_00006');
                 return { scope, period, callId: input.callId };
+            }
         }
         return this.reject('ERR_CPP_00001');
     },
@@ -710,7 +639,7 @@ module.exports = {
     },
     /** Projects personal capacity without exposing other employee records. @param {Object} request Trusted principal request. @param {Object} policy Effective policy. @returns {Promise<Object>} Personal budget projection. */
     summary: async function (request, policy) {
-        if (!policy || policy.enabled !== true)
+        if (!policy)
             return {
                 state: 'UNAVAILABLE',
                 allowance: null,
@@ -721,17 +650,8 @@ module.exports = {
         this.validate(policy);
         const scope = this.scope(request),
             period = this.period(policy);
-        const enterprise = policy.enterprises.find(
-            (item) =>
-                item.tenantCode === scope.tenantCode &&
-                item.enterpriseCode === scope.enterpriseCode,
-        );
-        const user =
-            enterprise &&
-            enterprise.users.find(
-                (item) => item.principalCode === scope.principalCode,
-            );
-        if (!user)
+        const assignment = await SERVICE.DefaultCopilotRecurringBudgetService.assignment(request, scope);
+        if (!assignment.user)
             return {
                 state: 'UNASSIGNED',
                 allowance: null,
@@ -742,11 +662,7 @@ module.exports = {
             };
         const current = await this.read(request, scope, period),
             entries = current ? current.journal.items : [];
-        const allocated = this.limits(
-            policy,
-            scope,
-            current && current.journal,
-        );
+        const allocated = this.limits(assignment, scope, current && current.journal);
         const enterpriseEntries = entries.filter(
             (item) => item.enterpriseCode === scope.enterpriseCode,
         );
@@ -755,21 +671,18 @@ module.exports = {
                 (item) => item.principalCode === scope.principalCode,
             ),
         );
-        const pool = this.totals(enterpriseEntries),
-            tenant = this.totals(entries);
+        const pool = this.totals(enterpriseEntries);
         const available = Math.max(
             0,
             Math.min(
                 allocated.user.limit - own.consumed - own.reserved,
                 allocated.enterprise.limit - pool.consumed - pool.reserved,
-                policy.tenantLimit - tenant.consumed - tenant.reserved,
             ),
         );
         const percentage = Math.max(
             ...[
                 [own, allocated.user.limit],
                 [pool, allocated.enterprise.limit],
-                [tenant, policy.tenantLimit],
             ].map(([totals, limit]) =>
                 limit === 0
                     ? 100
@@ -846,7 +759,7 @@ module.exports = {
             presentation: { ...(policy || {}).presentation },
             observedAt: new Date().toISOString(),
         };
-        if (!policy || policy.enabled !== true)
+        if (!policy)
             return {
                 ...base,
                 state: 'UNAVAILABLE',

@@ -13,7 +13,9 @@ next-version normalization and identical replay retain their existing behavior.
 
 `getMatchedItems` accepts direct item arrays and the standard `{ result: items }`
 response. An explicit empty array establishes empty history; missing, malformed
-or failed envelopes do not. Both save and update must propagate this failure
+or failed envelopes do not. A contradictory data/result envelope, a negative
+acknowledgement, or a non-find operation code cannot establish history. Both
+save and update must propagate this failure
 without an insert, including a failure while fetching the previous version.
 Transport/provider errors retain their original rejection path.
 

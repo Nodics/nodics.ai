@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const productPolicy = require('../utils/utils');
 /**
  * @module product/service/defaultProductGovernedPublicationService
  * @description Seals catalogue membership through versioned Product save and submits existing nPublish
@@ -51,6 +52,7 @@ module.exports = {
             ['create', 'validate', 'requestApproval'].some(operation => typeof lifecycle[operation] !== 'function')) {
             throw new Error('Product governed publication requires the publish module active on the Staged runtime');
         }
+        const automatic = SERVICE.DefaultProductBundlePublicationService?.admission(request);
         let publication = await lifecycle.getRepository().get(input.publicationCode, request);
         const graph = SERVICE.DefaultProductPublicationGraphService;
         if (publication) {
@@ -70,6 +72,7 @@ module.exports = {
                 references.capturedFromVersion = input.versionId;
                 references.publicationCode = input.publicationCode;
                 // The existing versioned update rejects a stale selection and preserves root business fields.
+                await automatic?.assertAutomaticCurrent();
                 await graph.sealRoot(request, input.productCode, input.versionId, references);
                 saved = await graph.read(request, { schema: 'product', code: input.productCode, versionId: input.versionId + 1 });
             }
@@ -79,11 +82,15 @@ module.exports = {
             const owner = graph.publisherScope(request);
             if (saved.tenant !== request.tenant || saved.enterpriseCode !== root.enterpriseCode ||
                 (owner && saved.enterpriseCode !== owner.enterpriseCode)) throw new Error('Product publication source owner mismatch');
+            await automatic?.assertAutomaticCurrent();
             publication = await lifecycle.create({ ...request, publication: { code: input.publicationCode, domain: 'product',
                 tenantCode: saved.tenant, enterpriseCode: saved.enterpriseCode,
                 rootType: 'product', rootCode: input.productCode, sourceVersion: String(saved.versionId) } });
         }
-        if (publication.state === 'STAGED') publication = await lifecycle.validate({ ...request, publicationCode: publication.code, expectedRevision: publication.revision });
+        if (publication.state === 'STAGED') {
+            await automatic?.assertAutomaticCurrent();
+            publication = await lifecycle.validate({ ...request, publicationCode: publication.code, expectedRevision: publication.revision });
+        }
         if (publication.state === 'VALIDATED' && !SERVICE.DefaultProductBundlePublicationService?.admission(request))
             publication = await lifecycle.requestApproval({ ...request, publicationCode: publication.code, expectedRevision: publication.revision });
         return publication;
@@ -98,7 +105,9 @@ module.exports = {
         const local = Object.assign({}, request, { authData: Object.assign({}, request.authData,
             SERVICE.DefaultIdentityGovernanceService.getSystemAuthData()) });
         const publication = await SERVICE.DefaultPublicationLifecycleService.get({ ...local, publicationCode: input.publicationCode });
-        if (!publication || publication.domain !== 'product' || publication.sourceVersion !== input.sourceVersion) throw new Error('Product source intent mismatch');
+        if (!productPolicy.productPublicationResponseConfirmed(publication) || publication.code !== input.publicationCode ||
+            publication.domain !== 'product' || publication.sourceVersion !== input.sourceVersion ||
+            (publication.tenantCode !== undefined && publication.tenantCode !== request.tenant)) throw new Error('Product source intent mismatch');
         const provider = SERVICE.DefaultProductPublicationVersionProviderService;
         const manifest = await provider.getVersion(publication, local);
         const graph = SERVICE.DefaultProductPublicationGraphService;

@@ -18,10 +18,10 @@
 
 /**
  * @module modules/nSetup/config/prescripts
- * @description Defines default nSetup configuration used during module startup and layering.
+ * @description Reserves the extension point for nSetup pre-start scripts. This file contributes no entries.
  * @layer config
  * @owner nSetup
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @override This package is excluded from the runtime module index. A selected module can provide its own startup hooks.
  */
 module.exports = {
 

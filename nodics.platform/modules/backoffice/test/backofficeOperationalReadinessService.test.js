@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeOperationalReadinessService
- * @description Validates deployment configuration invariants and stable READY, DEGRADED, and NOT_READY operational assessment.
+ * @description Validates deployment configuration invariants and stable READY, DEGRADED, and NOT_READY
+ *   operational assessment.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 let registry = require('../config/properties').backofficeRegistry;
@@ -203,6 +205,8 @@ async function validateDeliveryAndProductionPolicy() {
     let originalModuleService = global.SERVICE.DefaultModuleService;
     let originalEWasteReadinessService = global.SERVICE.DefaultEWasteAcceptanceReadinessService;
     global.SERVICE.DefaultModuleService = { invokeModule: async descriptor => {
+        assert.deepEqual(descriptor.secureTransport, { required: true });
+        assert.strictEqual(descriptor.followRedirects, false);
         moduleInvocationCalls.push(descriptor);
         if (descriptor.moduleName === 'eWaste') return SERVICE.DefaultEWasteAcceptanceReadinessService.readiness(descriptor.request);
         return [{ releaseCode: 'circa.ewaste:sample', moduleName: 'circa.ewaste',
@@ -457,6 +461,8 @@ async function validateDeliveryAndProductionPolicy() {
     global.SERVICE.DefaultEWasteAcceptanceReadinessService = { readiness() { throw new Error('Loaded source must not bypass DMS ownership'); } };
     moduleInvocationCalls.length = 0;
     global.SERVICE.DefaultModuleService = { invokeModule: async descriptor => {
+        assert.deepEqual(descriptor.secureTransport, { required: true });
+        assert.strictEqual(descriptor.followRedirects, false);
         moduleInvocationCalls.push(descriptor);
         if (descriptor.moduleName === 'eWaste' && descriptor.apiName === '/readiness/acceptance') return {
             contractVersion: 1,
@@ -693,7 +699,12 @@ async function validateDeliveryAndProductionPolicy() {
     service._lastPublishedSignature = null;
     await assert.rejects(service.publishAssessment(degraded), error => error.code === 'ALERT_DELIVERY_UNACKNOWLEDGED');
 
-    registry.operations.production.enabled = true;
+    global.SERVICE.AlertPublisher.record = async () => ({ result: { acknowledged: false } });
+    await assert.rejects(service.publishAssessment(degraded), error => error.code === 'ALERT_DELIVERY_UNACKNOWLEDGED');
+    global.SERVICE.AlertPublisher.record = async () => true;
+    assert.equal(await service.publishAssessment(degraded), true, 'owner may retry delivery after rejection');
+
+    registry.operations.hardening.enabled = true;
     let productionFailures = service.validateConfiguration().failures;
     assert(productionFailures.includes('PRODUCTION_DISTRIBUTED_STORE_REQUIRED'));
     assert(productionFailures.includes('PRODUCTION_HTTPS_REQUIRED'));
@@ -707,7 +718,14 @@ async function validateDeliveryAndProductionPolicy() {
         publisherService: 'AuditPublisher' };
     assert.strictEqual(service.validateConfiguration().valid, true,
         'complete production security and delivery policy must qualify');
-    registry.operations.production.enabled = false;
+    assert.equal(Object.hasOwn(registry.administration, 'rejectServiceTokens'), false);
+    assert.equal(Object.hasOwn(registry.administration, 'requirePrincipal'), false);
+    for (const field of ['rejectServiceTokens', 'requirePrincipal']) {
+        registry.administration[field] = false;
+        assert(service.validateConfiguration().failures.includes('PRODUCTION_HUMAN_ADMIN_REQUIRED'));
+        delete registry.administration[field];
+    }
+    registry.operations.hardening.enabled = false;
     console.log('BackOffice operational readiness service validated');
 }
 

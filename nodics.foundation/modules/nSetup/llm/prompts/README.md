@@ -5,9 +5,9 @@ Use these prompts with `base-nodics-assistant-prompt.md`. Add
 security, generated-artifact, or runtime-governance work.
 
 These prompts are workflow lenses, not separate rule sources. Canonical
-contracts stay in `modules/nSetup/llm/contracts` and the affected module's
-source-owned guidance. `modules/nSetup/llm/nodics-principles.md` is only a
-compatibility pointer to `modules/nSetup/llm/contracts/nodics-principles.md`.
+contracts stay in `nodics.foundation/modules/nSetup/llm/contracts` and the affected module's
+source-owned guidance. `nodics.foundation/modules/nSetup/llm/nodics-principles.md` is only a
+compatibility pointer to `nodics.foundation/modules/nSetup/llm/contracts/nodics-principles.md`.
 
 ## Available Prompts
 

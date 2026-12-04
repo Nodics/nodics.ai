@@ -12,8 +12,8 @@
 /**
  * @module localizationCore/src/router/routers
  * @description Router definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer router
+ * @owner localizationCore
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.docs/scripts/validate
+ * @description Validates all documents in the selected Framework content release.
+ * @layer module
+ * @owner nodics.docs
+ * @override Extend the owning command through its supported project inputs and preserve the documented output contract.
+ */
+
+
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';

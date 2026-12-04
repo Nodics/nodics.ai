@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation routes. */
+/**
+ * @module commerceSearchCore/data/docs-v001/records/documentation/commerceSearchCoreDocumentationRouteData
+ * @owner commerceSearchCore
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation routes. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsRoutecommerceSearchGuide",

@@ -8,8 +8,10 @@ projects must not copy this Framework-owned gate.
 
 Unreleased shipping data uses owner-specific v001 with no retained-root snapshots.
 `DefaultProjectDataManifestService.validateUnreleasedBaseline` owns reusable
-read-only checks for framework and customer roots. Preserve semantic versions and exact forward release pins for Init/Core/Sample,
-canonical checksum/prerequisite validation and isolated versioning fixtures.
+read-only checks for Framework and customer roots. Before first production release,
+consolidate multiple versions of the same dataset into the latest reviewed Release 0.
+Preserve exact installed receipts and signed prerequisites until coordinated owner
+adoption. Keep canonical checksum validation and isolated versioning fixtures.
 
 Reference packs explicitly marked `nodics.referenceDemo: true` are demo-only.
 Keep their static ownership check in the existing design-principle audit and
@@ -21,7 +23,10 @@ Admit only data composition, identity references and presentation, not runtime
 policy or credential bindings. Reusable defaults belong to capability owners;
 explicit deployment deltas belong to actual project/environment configuration.
 Do not encode a domain behavior/permission allowlist in Tooling to pass a demo.
-Setup-observation JSON is inert evidence, never authority.
+Recognize the existing BackOffice named reference recipe prerequisites and
+literal release variant selections in the reference demo ownership gate. Keep
+access definitions and other recipe fields subject to the existing refusals.
+A selected setup-observation plan contains bounded reviewed read authority, never observed readiness or write permission. Keep both selected envelopes and historical observations in the owning module test/evidence tree, outside config. Properties select only the existing moduleName/path/checksum/revision reference leaves; nPublish retains all file and authority validation. Do not restore the old configuration-directory exception.
 
 Offline fresh-reset planning uses the existing registered
 `project:local-reset-maintenance` entry. Preserve its exact scope, dry-run
@@ -79,7 +84,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -224,7 +229,7 @@ environment filename and Platform acceptance command from nTooling properties.
 Use the explicit selected-server `build --source-only` option when assembling
 an immutable source image without a runtime database.
 
-nAuth owns `bootstrapIdentity` bindings. Customer-project validation rejects
+Profile owns the `bootstrapIdentity` bindings for its initial identity data. nAuth owns the runtime API-key binding and validates the effective bootstrap credentials. Customer-project validation rejects
 direct administrator bootstrap literals in authored source; deployment layers
 may bind or override values through governed configuration. Framework audit and
 all other literal credential restrictions remain enforced; nAuth validates
@@ -248,7 +253,10 @@ coverage in `writeRecoveryResilienceAcceptance.test.mjs`.
 Customer property-placement checks belong to the existing framework design
 principle audit, not a project-specific validator. Parse authored configuration
 without executing it; recognize quoted and unquoted keys and arbitrary server
-names. Static tooling contributions are inert discovery metadata. Use
+names. Check customer deployment overrides for local declarations and calls
+that assemble their exports. See the
+[declarative override rule](../nSetup/llm/contracts/customer-config-classification-contract.md#declarative-customer-overrides).
+Static tooling contributions are inert discovery metadata. Use
 the same audit to reject authored Copilot source, group and external-log selections,
 including runtime-role profiles and binding wrappers. Empty defaults and generic
 templates do not select content; real selections belong to nDynamo governance.
@@ -303,3 +311,11 @@ namespace merely because it appears in a server. Retain demo-composition, secret
 root-default and installer-owner checks. Static placement success alone is not
 proof of effective default ownership or deployment readiness; see the tooling
 contract's ordinary deployment override section.
+
+Acceptance scenarios and retained receipts belong to project testing scope,
+not runtime properties. Reuse the existing projectRuntimeAcceptance API and
+nConfig bindings; preserve canonical command aliases and named profiles.
+Read [acceptance-only inputs](llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs)
+for paths, precedence, rejected inputs, customization and evidence limits.
+Framework defaults remain with capability owners. Never hardcode accelerator
+names or infer approval from input presence.

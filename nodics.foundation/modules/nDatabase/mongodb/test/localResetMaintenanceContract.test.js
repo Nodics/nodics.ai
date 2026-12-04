@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module mongodb/test/localResetMaintenanceContract @description Provider-owned physical reset fixtures with injected clients only; no MongoDB connection or mutation. @owner nDatabase @layer test */
+/**
+ * @module mongodb/test/localResetMaintenanceContract
+ * @description Provider-owned physical reset fixtures with injected clients only; no MongoDB connection or mutation.
+ * @owner mongodb
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the mongodb owner checks.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const owner = require("../src/service/maintenance/defaultMongodbLocalResetMaintenanceService");
@@ -70,6 +76,26 @@ test("unknown drop outcome and nonempty readback never imply successful reset", 
   await assert.rejects(held.drop(), /RESET_MONGO_DROP_UNCERTAIN/);
   await assert.rejects(held.verifyEmpty(), /NOT_EMPTY/);
 });
+test("one completed inspection admits one drop while the fresh topology read is pending", async () => {
+  const f = fixture(), held = await owner.bind(options(), f.client, f.db);
+  await held.inspect();
+  const hello = await f.db.command();
+  let finish;
+  f.db.command = () => new Promise(resolve => { finish = resolve; });
+  const first = held.drop();
+  await assert.rejects(held.drop(), /INSPECTION_REQUIRED/);
+  await assert.rejects(held.inspect(), /INSPECTION_REQUIRED/);
+  finish(hello);
+  assert.deepEqual(await first, {acknowledged:true});
+  assert.equal(f.state.drops, 1);
+  let attempts = 0;
+  f.client.close = async () => { if (++attempts === 1) throw new Error("private provider detail"); };
+  await assert.rejects(held.close(), /RESET_MONGO_CLIENT_CLOSE_FAILED/);
+  await assert.rejects(held.inspect(), /CLIENT_CLOSED/);
+  await Promise.all([held.close(), held.close()]);
+  assert.equal(attempts, 2);
+});
+
 test("provider open failure attempts owned connection close without leaking original error", async () => {
   const f = fixture(); f.client.connect = async () => { throw new Error("mongodb://secret@host"); };
   await assert.rejects(({ ...owner, createClient: () => f.client }).open(options()), /RESET_MONGO_OPEN_FAILED/);

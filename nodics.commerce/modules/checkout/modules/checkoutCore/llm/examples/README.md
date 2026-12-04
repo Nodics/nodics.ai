@@ -1,9 +1,9 @@
 # Checkout Core examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Cart, checkout and order placement](../../data/docs-v001/records/documentation/checkoutCoreDocumentationComponentData.js)
 
 For a physical journey backed by a purchased coupon, supply the existing campaign
-as `tooling.acceptance.commerceJourney.promotionCode` and its legitimately delivered
+as `commerceJourney.promotionCode` in the project acceptance fixture and its legitimately delivered
 redeemable token as `couponCode`. Supply the purchasing customer's login/password
 through the existing environment inputs and leave registration disabled for that
 buyer. Digital purchase/delivery and retained-policy configuration are operator

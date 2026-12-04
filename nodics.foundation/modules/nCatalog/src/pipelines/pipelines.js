@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCatalog/src/pipelines/pipelines
- * @description Defines nCatalog pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nCatalog
+ * @description Reserves the extension point for catalog pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner catalog
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

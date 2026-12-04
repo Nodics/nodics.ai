@@ -123,6 +123,12 @@ class NodicsError extends Error {
         'configured relative local media root must resolve under active server path'
     );
 
+    assert.throws(() => rootResolverService.resolveLocalRoot({ provider: { basePath: '../sibling' } }),
+        /inside the active server directory/);
+    assert.throws(() => rootResolverService.resolveLocalRoot({ configuredPath: 'a/../../sibling' }),
+        /inside the active server directory/);
+    assert.equal(rootResolverService.resolveLocalRoot({ configuredPath: 'a/../inside' }), path.join(NODICS.getServerPath(), 'inside'));
+
     const exportLocation = registryService.resolveLocation(Object.assign({}, descriptor, {
         folderCode: 'exportFiles',
         formatCode: 'exportFile',

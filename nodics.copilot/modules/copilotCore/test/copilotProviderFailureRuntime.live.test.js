@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCore/test/copilotProviderFailureRuntime
- * @description Exercises real Profile/Copilot HTTP with missing local models and bounded owned provider failures; verifies persisted uncertain usage without optimistic release or duplicate dispatch.
- * @layer test @owner copilotCore
+/**
+ * @module copilotCore/test/copilotProviderFailureRuntime
+ * @description Exercises real Profile/Copilot HTTP with missing local models and bounded owned provider
+ *   failures; verifies persisted uncertain usage without optimistic release or duplicate dispatch.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -31,7 +35,7 @@ test(
     let token;
     /** Sends one real request without retries; only synthetic test responses enter assertions. */
     async function request(path, body, expected = 200) {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(15000),
         headers: {

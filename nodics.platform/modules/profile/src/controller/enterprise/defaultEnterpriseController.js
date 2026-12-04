@@ -22,7 +22,7 @@ module.exports = {
         const promise = FACADE.DefaultEnterpriseFacade.resolveRuntimeEnterprise({ ...request,
             payload: request.httpRequest?.body || request.payload || {} });
         if (!callback) return promise;
-        promise.then(value => callback(null, value), callback);
+        return promise.then(value => callback(null, value), callback);
     },
 
     /**
@@ -42,29 +42,25 @@ module.exports = {
     getEnterprise: function (request, callback) {
         if (request.authData && request.authData.runtimeScope) {
             const result = FACADE.DefaultEnterpriseFacade.getRuntimeEnterprise(request);
-            if (callback) { result.then(value => callback(null, value), callback); return; }
+            if (callback) { return result.then(value => callback(null, value), callback); }
             return result;
         }
         if (UTILS.isBlank(request.entCode)) {
             let error = new CLASSES.NodicsError('ERR_PRFL_00003', 'Enterprise code can not be null or empty');
             if (callback) {
-                callback(error);
+                return callback(error);
             } else {
                 return Promise.reject(error);
             }
         } else {
             if (!request.tenant) request.tenant = CONFIG.get('defaultTenant') || 'default';
             if (!request.options) request.options = {};
-            request.options.recursive = request.options.recursive || true;
+            request.options.recursive ??= true;
             request.query = {
                 code: request.entCode
             };
             if (callback) {
-                FACADE.DefaultEnterpriseFacade.get(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultEnterpriseFacade.get(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultEnterpriseFacade.get(request);
             }

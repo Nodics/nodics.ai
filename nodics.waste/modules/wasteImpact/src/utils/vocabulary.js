@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteImpact/src/utils/vocabulary @description Defines provider protocol vocabulary; policy values remain layered configuration. @layer utility @owner wasteImpact */
+/**
+ * @module wasteImpact/src/utils/vocabulary
+ * @description Defines provider protocol vocabulary; policy values remain layered configuration.
+ * @layer module
+ * @owner wasteImpact
+ * @override This helper is imported by its owner. Customize the calling capability through its supported extension point.
+ */
 module.exports = { wasteImpact: {
     environmentalStatuses: Object.fromEntries(require('./enums').WasteEnvironmentalIndicatorStatus.definition.map(value => [value.toLowerCase(), value])),
     externalFormula: 'EXTERNAL_PROVIDER',

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module commerceSearchCore/controller/defaultCommerceSearchPublicationController @description Maps operator Commerce Search publication HTTP input. @layer controller @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/controller/defaultCommerceSearchPublicationController
+ * @description Maps operator Commerce Search publication HTTP input.
+ * @layer controller
+ * @owner commerceSearchCore
+ * @override A later active module can extend DefaultCommerceSearchPublicationController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Initializes the Commerce Search publication controller.
@@ -30,13 +36,13 @@ module.exports = {
      *
      * @param {Object} request HTTP request wrapper.
      * @param {Function} callback Optional Nodics callback.
-     * @returns {Promise<Object>|undefined} Publication result when callback is omitted.
+     * @returns {Promise<*>} Publication result or the callback return value.
      */
     publish: function (request, callback) {
         let http = request.httpRequest || {};
         request.payload = Object.assign({}, request.payload || {}, http.body || {});
         let operation = FACADE.DefaultCommerceSearchPublicationFacade.publish(request).then(data => ({ data: data }));
         if (!callback) return operation;
-        operation.then(success => callback(null, success)).catch(error => callback(error));
+        return operation.then(success => callback(null, success), callback);
     }
 };

@@ -9,7 +9,7 @@
 
  */
 
-const bodyParser = require('body-parser');
+const defaults = require('../../../config/properties').media.publication;
 
 /**
  * @module media/service/publication/DefaultMediaPublicationBodyParserHandlerService
@@ -25,12 +25,12 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
     /** Returns the bounded JSON body parser for media publication payloads. */
     getBodyParser: function () {
-        let policy = (CONFIG.get('media') || {}).publication || {};
-        let options = SERVICE.DefaultHttpHardeningService.getJsonParserOptions();
-        return [bodyParser.json(Object.assign({}, options, {
-            limit: policy.maximumPublicationRequestBytes || policy.maximumDeploymentRequestBytes || '16mb',
-            strict: true,
-            type: 'application/json'
-        }))];
+        const policy = CONFIG.get('media')?.publication || {};
+        let limit = policy.maximumPublicationRequestBytes;
+        if (limit === undefined) limit = policy.maximumDeploymentRequestBytes;
+        if (limit === undefined) limit = defaults.maximumPublicationRequestBytes;
+        return [SERVICE.DefaultJsonBodyParserHandlerService.getJsonParser({
+            limit, strict: true, type: 'application/json'
+        })];
     }
 };

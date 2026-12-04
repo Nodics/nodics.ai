@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentProviders/config/properties @description Defines source-free group configuration. @layer config @owner paymentProviders */
-module.exports = { paymentProviders: { enabled: true } };
+/**
+ * @module paymentProviders/config/properties
+ * @description Defines source-free group configuration.
+ * @layer config
+ * @owner paymentProviders
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

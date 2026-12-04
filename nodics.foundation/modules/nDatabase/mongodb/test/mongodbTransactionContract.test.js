@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module mongodb/test/mongodbTransactionContract.test
+ * @description Checks MongoDB transaction capability discovery and translation of read, write and commit options.
+ * @layer test
+ * @owner mongodb
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const handler = require('../src/service/connection/defaultMongodbDatabaseConnectionHandlerService');
 

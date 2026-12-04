@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nConfig/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/configDocumentationSearchMetadataData
+ * @description Preserves historical documentation search entries and their reader-visible content and lifecycle metadata.
+ * @owner nConfig
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation search metadata. */
 module.exports = {
   "record0": {

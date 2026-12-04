@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nodics.communication/config/prescripts @description Reserves Communication pre-lifecycle hooks. @layer config @owner nodics.communication */
+/**
+ * @module nodics.communication/config/prescripts
+ * @description Reserves Communication pre-lifecycle hooks.
+ * @layer config
+ * @owner nodics.communication
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

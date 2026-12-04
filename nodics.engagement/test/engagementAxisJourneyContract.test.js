@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.engagement/test/engagementAxisJourneyContract.test
+ * @description Checks how Engagement contributes navigation and operations to the Axis workspace.
+ * @layer test
+ * @owner nodics.engagement
+ * @override Extend the nodics.engagement test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 const assert = require('assert');
 const navigation = [

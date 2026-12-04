@@ -50,10 +50,6 @@ module.exports = {
      */
 
     genController: function () {
-        let _self = this;
-        NODICS.LOG.info('Starting Controller Generation process');
-        return controller.gen().then(success => { }).catch(error => {
-            _self.LOG.error(error);
-        });
+        return SERVICE.DefaultInfraService.buildControllers();
     }
 };

@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module checkoutCore/test/checkoutDigitalDomainRoutingContract @description Tests narrow calculated digital-domain routing without physical inventory substitution or missing-owner success. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutDigitalDomainRoutingContract
+ * @description Tests narrow calculated digital-domain routing without physical inventory substitution or
+ *   missing-owner success.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const service = require("../src/service/defaultCheckoutPlacementPortsService");

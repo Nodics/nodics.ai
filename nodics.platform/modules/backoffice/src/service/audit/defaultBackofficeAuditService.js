@@ -16,6 +16,8 @@
  * @owner backoffice
  * @override Projects may persist events through a configured publisher while preserving redaction and failure policy.
  */
+const publisherAcknowledgement = require('../../utils/utils').acknowledgesBackofficeDelivery;
+
 module.exports = {
     /** Initializes the BackOffice audit service. */
     init: function () { return Promise.resolve(true); },
@@ -43,7 +45,7 @@ module.exports = {
         let publisherName = configuration.publisherService;
         if (publisherName && SERVICE[publisherName] && typeof SERVICE[publisherName].record === 'function') {
             return Promise.resolve(SERVICE[publisherName].record(sanitized)).then(acknowledgement => {
-                if (configuration.requireAcknowledgement === true && !acknowledgement) {
+                if (configuration.requireAcknowledgement === true && !publisherAcknowledgement(acknowledgement)) {
                     let error = new Error('BackOffice audit publisher did not acknowledge delivery');
                     error.code = 'AUDIT_DELIVERY_UNACKNOWLEDGED';
                     throw error;

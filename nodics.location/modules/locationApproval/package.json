@@ -1,7 +1,7 @@
 {
   "name": "locationApproval",
   "index": "65.60",
-  "description": "LocationApprovalAndMaterializationCapability",
+  "description": "Defines approval requests, decisions and materialization evidence for location drafts.",
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,

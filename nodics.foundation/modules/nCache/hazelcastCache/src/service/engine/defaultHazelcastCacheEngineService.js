@@ -9,13 +9,11 @@
 
  */
 
-const { Client } = require('hazelcast-client');
-
 /**
  * @module nCache/hazelcastCache/service/engine/DefaultHazelcastCacheEngineService
  * @description Creates and manages official Hazelcast Node.js clients for enabled nCache engines.
  * @layer service
- * @owner nCache/hazelcastCache
+ * @owner hazelcastCache
  * @override Projects may layer cluster discovery, TLS, credentials, and client properties while preserving readiness and shutdown contracts.
  */
 module.exports = {
@@ -49,7 +47,9 @@ module.exports = {
     initCache: async function (hazelcastCacheConfig, moduleName) {
         try {
             this.LOG.info('Initializing Hazelcast cache instance for module: ' + moduleName);
-            let client = await Client.newHazelcastClient(this.buildClientConfig(hazelcastCacheConfig));
+            const config = this.buildClientConfig(hazelcastCacheConfig);
+            const { Client } = require('hazelcast-client');
+            const client = await Client.newHazelcastClient(config);
             return { code: 'SUC_CACHE_00000', result: client };
         } catch (error) {
             throw new CLASSES.CacheError(error, 'While connecting Hazelcast cache client for module: ' + moduleName);

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module eWaste/test/eWasteCatalogueContract.test
+ * @description Covers the scenarios “Product owns generic browse policy, totals and facets without a second accelerator scanner” and “invalid domain selectors reject before owner transport; generic selectors stay with Product”.
+ * @layer test
+ * @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");

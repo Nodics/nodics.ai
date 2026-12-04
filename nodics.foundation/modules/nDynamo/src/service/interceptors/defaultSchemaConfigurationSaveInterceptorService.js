@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nDynamo/src/service/interceptors/defaultSchemaConfigurationSaveInterceptorService
  * @description Implements nDynamo default schema configuration save interceptor service business behavior and extension logic.
  * @layer service
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -76,28 +76,14 @@ module.exports = {
     },
 
     /**
-
-     * Executes assign default access group behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @returns {*} Method result.
-
+     * Verifies the effective group map after nDatabase applies the schema and tenant defaults.
+     * @param {Object} request Generated save request containing the schema authoring record.
+     * @returns {Promise<boolean>} Resolves when the access map is valid.
      */
-
-    assignDefaultAccessGroup: function (request, response) {
-        return new Promise((resolve, reject) => {
-            if (!request.model.accessGroups || UTILS.isArray(request.model.accessGroups)) {
-                request.model.accessGroups = {
-                    employeeUserGroup: 2
-                };
-            }
-            resolve(true);
-        });
+    assignDefaultAccessGroup: async function (request) {
+        if (!_.isPlainObject(request.model.accessGroups))
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Runtime schema access groups must be a map');
+        return true;
     },
 
     /**
@@ -119,42 +105,6 @@ module.exports = {
             } catch (error) {
                 reject(error);
             }
-        });
-    },
-
-    /**
-
-     * Executes merge existing schema behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    mergeExistingSchema: function (request, response) {
-        return new Promise((resolve, reject) => {
-            let model = request.model;
-            SERVICE.DefaultSchemaConfigurationService.get({
-                tenant: CONFIG.get('defaultTenant') || 'default',
-                searchOptions: {
-                    projection: { _id: 0 }
-                },
-                query: {
-                    code: model.code
-                }
-            }).then(success => {
-                if (success.success && success.result.length > 0) {
-                    request.model = _.merge(success.result, model);
-                }
-                resolve(true);
-            }).catch(error => {
-                reject(error);
-            });
         });
     }
 };

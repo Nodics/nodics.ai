@@ -11,11 +11,18 @@
 
 "use strict";
 
-/** @module nodics.waste/test/platformDataReleaseCompositionContract @description Verifies Platform source-catalogue placement for Waste-owned participant access groups without activating Waste capabilities. @layer test @owner nodics.waste */
+/**
+ * @module nodics.waste/test/platformDataReleaseCompositionContract
+ * @description Verifies Platform source-catalogue placement for Waste-owned participant access groups without activating Waste capabilities.
+ * @layer test
+ * @owner nodics.waste
+ * @override Verify an additional owner recipe with the module property reader and nImport discovery.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const bindings = require("../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
-const properties = bindings.merge({}, require("../config/properties"));
+const source = require("../config/properties");
+const properties = bindings.merge({}, bindings.resolve(source));
 const path = require("node:path");
 const releaseService = require("../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService");
 
@@ -45,11 +52,14 @@ test("inactive Carbon exposes its explicit finalization permission through stand
   const service = Object.create(releaseService);
   service.configuration = () => ({ contributions: properties.data.dataReleases.contributions });
   service.error = (code, message) => Object.assign(new Error(message), { code });
-  const release = service.discoverManifestRelease({ moduleName: owner.name, sectionCode: "transferFinalizationPermission" }, "init");
-  assert.equal(release.version, "0.0.1");
+  const sectionCode = "transferFinalizationPermission";
+  const manifest = require("../modules/wasteCarbon/data/manifest.json");
+  const release = service.discoverManifestRelease({ moduleName: owner.name, sectionCode }, "init");
+  assert.equal(release.version, manifest.sections[sectionCode].version);
+  assert.deepEqual(release.declaredFiles, Object.keys(manifest.sections[sectionCode].files));
   assert.equal(release.destinationRole, "PLATFORM");
   assert.equal(release.selectionPolicy, "EXPLICIT");
-  assert.notEqual(service.discoveryOwners().find(item => item.moduleName === owner.name).active, true);
+  assert.notEqual(service.discoveryOwners("init").find(item => item.moduleName === owner.name).active, true);
   assert.throws(() => service.discoverManifestRelease({ moduleName: owner.name, sectionCode: "documentation" }, "init"),
     /not selected/);
 });

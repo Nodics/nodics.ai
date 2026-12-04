@@ -9,7 +9,16 @@
 
  */
 'use strict';
-/** @module workflow/test/workflowDocumentationForwardRelease @description Guards truthful human review and original trigger command recovery guidance in canonical CMS source; source checks do not establish Online publication. @owner workflow @layer test */
+/**
+ * @module workflow/test/workflowDocumentationForwardRelease
+ * @description Guards truthful human review and original trigger command recovery guidance in canonical CMS
+ *   source; source checks do not establish Online publication.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
+const assertReleaseMembers = require('../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs');
+const exactMember = require("../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/exactMember.cjs");
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -17,6 +26,7 @@ const fs = require('node:fs');
 const owner = path.resolve(__dirname, '..');
 const contract = require('../../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService');
 const selected = { ...contract.readDocumentationRelease(owner), children: [] };
+const retained = require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentation;
 const family = suffix => contract.readReleaseRecords(selected, suffix).records;
 const components = family('Component');
 const article = id => components.find(record => record.properties.code === id).properties;
@@ -31,13 +41,15 @@ const historical = suffix => Object.keys(previous.generatedHashes).filter(file =
 test('the forward selection preserves all eight predecessor payloads and one canonical shipping record family', () => {
     const next = selected.manifest;
     assert.equal(previous.version, '0.0.1');
-    assert.equal(next.version, '0.0.3');
+    assert.equal(retained.version, '0.0.3');
+    assert.equal(next.version, '0.0.0');
+    assertReleaseMembers(selected.fileRoot, next, retained);
     assert.equal(Object.keys(previous.generatedHashes).length, 8);
     for (const [file, hash] of Object.entries(previous.generatedHashes)) {
-        assert.equal(contract.sha256(fs.readFileSync(historicalFile(file))), hash, file);
+        assert.equal(contract.sha256(exactMember(historicalFile(file), hash)), hash, file);
         if (!next.generatedHashes[file]) assert.equal(fs.existsSync(path.join(owner, 'data', file)), false, file);
     }
-    contract.validateGeneration(previous, next);
+    contract.validateGeneration(previous, retained);
     assert.throws(() => contract.validateGeneration(previous, { ...next, version: previous.version }), /Immutable documentation release changed/);
     assert.deepEqual(next.includes, previous.includes);
     assert.equal(next.contentPath, 'docs-v001');
@@ -121,7 +133,7 @@ test('thirty-two changed review targets are staged with no fabricated Online or 
         assert.equal(state.workflowRequired, true);
     }
     const config = require('../../../../nodics.docs/config/properties');
-    assert.equal(config.cms.publication.baselines['docs-workflow'].releaseVersion, '0.0.3');
+    assert.equal(config.cms.publication.baselines['docs-workflow'].releaseVersion, selected.version);
 });
 
 test('human task guide describes rights-based review without requester exclusion', () => {
@@ -150,8 +162,8 @@ test('search successor preserves installed 0.0.2 source and changes only thirtee
         return fs.existsSync(snapshot) ? snapshot : path.join(owner, 'data', file);
     };
     for (const [file, hash] of Object.entries(previous.generatedHashes))
-        assert.equal(contract.sha256(fs.readFileSync(resolve(file))), hash, file);
-    contract.validateGeneration(previous, selected.manifest);
+        assert.equal(contract.sha256(exactMember(resolve(file), hash)), hash, file);
+    contract.validateGeneration(previous, retained);
     for (const suffix of ['Component', 'PageMetadata', 'Node', 'Page', 'Route']) {
         const file = Object.keys(previous.generatedHashes).find(file => file.endsWith(suffix + 'Data.js'));
         assert.deepEqual(family(suffix), Object.values(require(resolve(file))));

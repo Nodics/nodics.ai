@@ -20,6 +20,7 @@ const path = require('path');
  * @description Validates discovery, preflight, installation projection, immutable version selection, disabled types, and fail-safe checksum projection.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 let root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-data-release-'));
 let releaseRoot = path.join(root, 'data', 'core-v001');
@@ -131,6 +132,10 @@ const routers = require('../src/router/routers');
     importAttempts = 0;
     importedReleasePlans = [];
 
+    for (const invalid of [{ authData: { tenant: 'default' } }, { httpRequest: { query: { tenant: 'default' } } },
+        { tenant: 'default', authData: { tenant: 'other' } }]) {
+        await assert.rejects(service.getCatalogue(invalid), error => error.code === 'ERR_AUTH_00002');
+    }
     let catalogue = await service.getCatalogue({ tenant: 'default', dataType: 'core' });
     assert.strictEqual(catalogue.data.length, 1);
     assert.strictEqual(catalogue.data[0].displayName, 'Test Core Release');
@@ -525,6 +530,34 @@ const routers = require('../src/router/routers');
         tenant: 'default',
         releaseRequest: { dataType: 'core', modules: ['testModule'], expectedReleases: { testModule: '1.1.0' } }
     }), /content changed without a version change/);
+    // Refreshing an existing development baseline must never turn a versioned receipt into a first install.
+    const installedRelease = installations.find(item => item.releaseCode === 'testModule:core-v001');
+    const installedSnapshot = structuredClone(installedRelease);
+    const releaseManifestPath = path.join(root, 'data', 'manifest.json');
+    const releaseManifest = JSON.parse(fs.readFileSync(releaseManifestPath, 'utf8'));
+    releaseManifest.sections['core-v001'].version = '0.0.0';
+    fs.writeFileSync(releaseManifestPath, JSON.stringify(releaseManifest));
+    const baseline = service.discoverReleases('core')[0];
+    assert.equal(baseline.version, '0.0.0');
+    assert.notEqual(baseline.checksum, installedRelease.checksum);
+    assert.equal((await service.getCatalogue({ tenant: 'default', dataType: 'core' })).data[0].status, 'DOWNGRADE_AVAILABLE');
+    const baselineRequest = { tenant: 'default', releaseRequest: { dataType: 'core', releaseCodes: [baseline.releaseCode] } };
+    await assert.rejects(() => service.preflight(baselineRequest), /downgrade is not allowed/);
+    await assert.rejects(() => service.execute(baselineRequest), /downgrade is not allowed/);
+    assert.deepEqual(installedRelease, installedSnapshot);
+    const developmentReceipt = { ...installedSnapshot, version: baseline.version };
+    assert.equal(service.toCatalogueItem(baseline, developmentReceipt, false).status, 'UPDATE_AVAILABLE');
+    assert.equal(service.validateUpgradePolicy(baseline, developmentReceipt), true);
+    assert.equal(service.toCatalogueItem(baseline, { ...developmentReceipt, checksum: baseline.checksum }, false).status, 'CURRENT');
+    assert.equal(service.validateUpgradePolicy(baseline, undefined), true);
+    // A failed first import has attempted-source pins, with no completed version to compare.
+    Object.assign(installedRelease, { status: 'FAILED', availableVersion: baseline.version, availableChecksum: baseline.checksum });
+    delete installedRelease.version;
+    delete installedRelease.checksum;
+    await service.preflight(baselineRequest);
+    for (const altered of [{ availableChecksum: '0'.repeat(64) }, { availableVersion: '0.0.1' }, { availableChecksum: undefined }]) {
+        assert.throws(() => service.validateUpgradePolicy(baseline, { ...installedRelease, ...altered }), /exact attempted version and checksum/);
+    }
     fs.rmSync(root, { recursive: true, force: true });
     console.log('Data release service contracts validated');
 })().catch(error => {

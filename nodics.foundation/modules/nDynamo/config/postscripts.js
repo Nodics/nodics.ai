@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nDynamo/config/postscripts
- * @description Defines default nDynamo configuration used during module startup and layering.
+ * @description Reserves the extension point for dynamo post-start scripts. This file contributes no entries.
  * @layer config
- * @owner nDynamo
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner dynamo
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

@@ -9,7 +9,13 @@
 
  */
 
-/** @module cms/data/sample-v001/sampleCmsComponentLocalizationData @description Provides bilingual property variants for the representative localized banner sample. @layer data @owner cms */
+/**
+ * @module cms/data/sample-v001/records/components/sampleCmsComponentLocalizationData
+ * @description Provides bilingual property variants for the representative localized banner sample.
+ * @owner cms
+ * @layer data
+ * @override Extend the cms:sample-v001 dataset through its owner’s Sample release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
     record0: {
         code: 'sampleLocalizedHomeBanner-en',

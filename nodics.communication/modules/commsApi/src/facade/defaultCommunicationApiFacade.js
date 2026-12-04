@@ -24,7 +24,7 @@ module.exports = {
       Reflect.ownKeys(request.query || {}).length)
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_INPUT");
     const source = Object.fromEntries(fields.map(field => [field, payload[field]]));
-    this.authorizeSource(request, source.sourceModule);
+    await this.authorizeSource(request, source.sourceModule);
     const tenant = request.tenant;
     let intent;
     try {
@@ -81,7 +81,7 @@ module.exports = {
       Reflect.ownKeys(payload).length !== 0
     )
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_INPUT");
-    this.authorizeSource(request);
+    await this.authorizeSource(request);
     let intent;
     try {
       intent = await this.authorizeIntent(request);
@@ -128,18 +128,20 @@ module.exports = {
       this.requirePrivateEntry(request);
       if (typeof request.payload?.sourceModule !== "string")
         throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
-      this.authorizeSource(request, request.payload?.sourceModule);
-      return SERVICE.DefaultCommunicationRuntimeService.request(
+      const payload = { ...request.payload };
+      const admission = this.authorizeSource(request, payload.sourceModule);
+      const invoke = () => SERVICE.DefaultCommunicationRuntimeService.request(
         request,
-        request.payload || {},
+        payload,
       );
+      return admission ? admission.then(invoke) : invoke();
     },
   /**
    * Requires signed runtime delegation for Communication and the selected domain.
    * Payload names and ordinary service groups never supply source authority.
    * @param {Object} request Router-validated service context.
    * @param {string} [sourceModule] Domain owner from the command or stored intent.
-   * @returns {void} Exact tenant, permission and module-scoped authority.
+   * @returns {Promise<void>|void} Exact tenant, permission and module-scoped authority.
    * @override Later layers may narrow admission, never infer it from caller data.
    */
   authorizeSource: function (request, sourceModule) {
@@ -162,10 +164,7 @@ module.exports = {
       (sourceModule !== undefined &&
         (typeof sourceModule !== "string" ||
           !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(sourceModule) ||
-          !auth.modules.includes(sourceModule) ||
-          !(CONFIG.get("communication")?.trustedSourceModules || []).includes(
-            sourceModule,
-          )))
+          !auth.modules.includes(sourceModule)))
     )
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
     if (
@@ -173,6 +172,21 @@ module.exports = {
       request.payload?.sourceModule !== undefined
     )
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
+    if (sourceModule === undefined) return;
+    const owner = SERVICE.DefaultCommunicationRuntimeService;
+    // Keep synchronous authorization for standalone integrations without a schema registry.
+    if (!owner?.sourceApproval && (typeof NODICS === "undefined" || typeof NODICS.getModule !== "function")) {
+      const sources = CONFIG.get("communication", auth.tenant)?.trustedSourceModules;
+      if (Array.isArray(sources) && sources.includes(sourceModule)) return;
+    }
+    try {
+      const approval = owner.sourceApproval(request, sourceModule, "intentSources");
+      if (approval) return approval.then(confirm => confirm?.()).catch(() => {
+        throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
+      });
+    } catch {
+      throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
+    }
   },
   /**
    * Admits one stored intent's source without exposing its recipient or content.
@@ -181,7 +195,7 @@ module.exports = {
    * @returns {Promise<Object>} Private owner record for exactly one source-authorized stored intent.
    */
   authorizeIntent: async function (request, expectedSourceModule) {
-    this.authorizeSource(request, expectedSourceModule);
+    await this.authorizeSource(request, expectedSourceModule);
     if (!/^COMM_[a-f0-9]{64}$/.test(request.intentCode || ""))
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
     const rows = await SERVICE.DefaultCommunicationRuntimeService.list(
@@ -192,17 +206,21 @@ module.exports = {
     );
     if (rows.length !== 1 || rows[0].code !== request.intentCode)
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
-    this.authorizeSource(request, rows[0].sourceModule);
+    await this.authorizeSource(request, rows[0].sourceModule);
     if (typeof rows[0].sourceModule !== "string")
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
     return rows[0];
   },
-  /** Projects allow-listed fields. */ project: function (value, name) {
-    let fields = (CONFIG.get("communicationApi") || {}).projections[name] || [];
+  /** Projects allow-listed fields. */ project: function (value, name, tenant) {
+    const fields = CONFIG.get("communicationApi", tenant)?.projections?.[name];
+    const permitted = require("../../config/properties").communicationApi.projections[name];
+    if (!Array.isArray(fields) || !Array.isArray(permitted) || fields.some(field => !permitted.includes(field))) {
+      throw new Error("Invalid Communication response projection");
+    }
     let one = (item) =>
       Object.fromEntries(
         fields
-          .filter((field) => item && item[field] !== undefined)
+          .filter((field) => item && Object.hasOwn(item, field) && item[field] !== undefined)
           .map((field) => [field, item[field]]),
       );
     return Array.isArray(value) ? value.map(one) : one(value);
@@ -236,6 +254,8 @@ module.exports = {
       )
         throw new Error("Customer context required");
       const profileResponse = await SERVICE.DefaultModuleService.invokeModule({
+        secureTransport: { required: true },
+        followRedirects: false,
         local: false,
         moduleName: "profile",
         connectionName: "profile",
@@ -276,7 +296,7 @@ module.exports = {
   /** Reads an Employee's canonical own inbox with the original bearer; no Customer account or purchaser fallback. */
   listEmployeeInbox: async function (request) {
     const { isDeepStrictEqual: same } = require("node:util");
-    const auth = request.authData, p = CONFIG.get("communicationApi")?.employeeInbox;
+    const auth = request.authData, p = CONFIG.get("communicationApi", request.tenant)?.employeeInbox;
     const bearer = typeof request.authorization === "string" && request.authorization.match(/^Bearer[ \t]+([A-Za-z0-9._~+/-]+=*)$/i);
     if (auth?.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || !auth.loginId || !auth.entCode ||
         auth.tenant !== request.tenant || !bearer || bearer[0] !== request.authorization ||
@@ -287,18 +307,18 @@ module.exports = {
     const pin = structuredClone({ auth, credential: request.auth, tenant: request.tenant, authorization: request.authorization, policy: p });
     const bound = () => {
       if (!same(pin.auth, request.authData) || !same(pin.credential, request.auth) || pin.tenant !== request.tenant || pin.authorization !== request.authorization ||
-          !same(pin.policy, CONFIG.get("communicationApi")?.employeeInbox) ||
+          !same(pin.policy, CONFIG.get("communicationApi", pin.tenant)?.employeeInbox) ||
           [request.entCode, request.enterpriseCode, auth.enterpriseCode].some(v => v !== undefined && v !== auth.entCode))
         throw new Error("Employee identity unavailable");
     };
     bound();
-    const response = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: "profile", connectionName: p.profileConnectionName,
+    const response = await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, local: false, moduleName: "profile", connectionName: p.profileConnectionName,
       targetAuthority: { publication: "OPERATIONAL" }, apiName: "/employee/inbox-identity", methodName: "GET",
       tenant: request.tenant, request: { tenant: request.tenant }, header: { Authorization: request.authorization, "X-Enterprise-Code": auth.entCode },
       maxAttempts: 1, timeoutMs: p.timeoutMs, maxResponseBytes: p.maxResponseBytes, followRedirects: false });
     bound();
     const identity = response?.data;
-    if (!/^SUC_/.test(response?.code || "") || response.success === false || response.error ||
+    if (response?.code !== "SUC_PRFL_00000" || response.success === false || response.failed === true || response.acknowledged === false || response.error ||
         response.responseCode !== undefined && (!Number.isFinite(Number(response.responseCode)) || Number(response.responseCode) < 200 || Number(response.responseCode) >= 300) ||
         response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
         identity?.contractVersion !== 1 || identity.tenant !== request.tenant || identity.enterpriseCode !== auth.entCode ||
@@ -307,14 +327,18 @@ module.exports = {
   },
   /** Queries only a canonical recipient resolved by this facade's private authenticated identity paths. */
   listRecipientInbox: async function (request, recipientId) {
+      const maximum = CONFIG.get("communicationApi", request.tenant)?.maximumQueryLimit;
+      const input = request.query?.limit;
+      const limit = input === undefined || input === null || input === "" || input === 0 ? 25 :
+        typeof input === "string" && input.trim() ? Number(input) : input;
+      if (!Number.isSafeInteger(maximum) || maximum < 1 || !Number.isSafeInteger(limit)) {
+        throw new Error("Invalid Communication inbox query limit");
+      }
       const result = await SERVICE.DefaultCommunicationRuntimeService.list(
         "CommsInboxMessage",
         request,
         { recipientId },
-        Math.min(
-          Math.max(Number((request.query && request.query.limit) || 25), 1),
-          100,
-        ),
+        Math.min(Math.max(limit, 1), maximum),
       );
       // Resolve source selectors only from intents belonging to this same recipient.
       // The domain endpoint must independently authorize any linked record.
@@ -349,6 +373,7 @@ module.exports = {
           source: sources.get(message.intentCode),
         })),
         "inbox",
+        request.tenant,
       );
     },
   /** Delegates retry to the governed API service. */ retryDelivery:
@@ -357,6 +382,7 @@ module.exports = {
       return this.project(
         await SERVICE.DefaultCommunicationOperationsService.retry(request),
         "operation",
+        request.tenant,
       );
     },
   /** Delegates callback verification and reconciliation. */ receiveCallback:
@@ -364,6 +390,7 @@ module.exports = {
       return this.project(
         await SERVICE.DefaultCommunicationOperationsService.callback(request),
         "callback",
+        request.tenant,
       );
     },
 };

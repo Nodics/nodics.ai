@@ -9,10 +9,16 @@
 
  */
 
-/** @module paymentCore/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner paymentCore */
+/**
+ * @module paymentCore/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner paymentCore
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The paymentCore defaults remain the base.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "paymentCore": {
                 "serviceNames": {
@@ -25,23 +31,30 @@ module.exports = {
         }
     },
 
-    paymentCore: {
-        enabled: true,
-        // The shipped card adapter is an offline mock; selecting it never qualifies real payments.
-        providerSelection: { CARD: 'stripe-sandbox', WALLET: 'stripe-sandbox', LOYALTY_REWARD: 'loyalty-reward-points' },
-        providerBindings: {
-            'stripe-sandbox': { serviceName: 'DefaultStripeSandboxAdapterService', methods: ['CARD', 'WALLET'] },
-            'loyalty-reward-points': { serviceName: 'DefaultLoyaltyRewardPaymentProviderService', methods: ['LOYALTY_REWARD'] }
-        }
-    },
-    apiExposure: {
-        categories: {
-            moduleInternal: { enabled: true }
+    commerce: {
+        payment: {
+            // Alternate methods are explicit deployment selections; their owners contribute adapter bindings.
+            providerSelection: { LOYALTY_REWARD: 'loyalty-reward-points' },
+            providerBindings: {}
         }
     },
     schemaPolicies: { paymentCore: {
         operational: { accessGroups: { adminGroup: 10, commerceOperatorUserGroup: 10, serviceAccountUserGroup: 10 } },
         tenantOwned: { accessGroups: { adminGroup: 10, commerceOperatorUserGroup: 10, serviceAccountUserGroup: 10 } },
         customerOwned: { accessGroups: { adminGroup: 10, commerceOperatorUserGroup: 10, serviceAccountUserGroup: 10, customerUserGroup: 10 }, ownership: { enabled: true, ownerProperty: 'ownerId', bypassGroups: { adminGroup: true, commerceOperatorUserGroup: true, serviceAccountUserGroup: true }, subjectGroups: { customerUserGroup: true }, principalTypes: { customer: true } } }
-    } }
+    } },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        paymentCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
+  },
 };

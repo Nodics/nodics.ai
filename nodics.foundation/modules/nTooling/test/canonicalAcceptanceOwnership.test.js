@@ -18,7 +18,9 @@ const path = require('node:path');
 const tooling = require('../src/service/defaultToolingCommandService');
 const project = require('../src/service/command/defaultProjectCommandService');
 
-/** @module nTooling/test/canonicalAcceptanceOwnership @description Proves partner-independent suite ownership and rejects shadowing without running acceptance. @owner nTooling @layer test */
+/** @module nTooling/test/canonicalAcceptanceOwnership @description Proves partner-independent suite ownership and rejects shadowing without running acceptance. @owner nTooling @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 function fixture(t, index = '1000.0') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'partner-acceptance-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

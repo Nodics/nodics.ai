@@ -18,7 +18,7 @@ const fileLoader = require('./defaultFilesLoaderService');
  * @description Loads layered enum definitions from active modules and creates runtime
  * Enum instances in the global `ENUMS` registry.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules may add or override enum definitions through
  * `src/utils/enums.js` in later module layers.
  *

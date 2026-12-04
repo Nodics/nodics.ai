@@ -31,3 +31,16 @@ list using keyed module identities and explicit section replacement. Do not
 restore role profiles, duplicate source owners, alter manifest activation policy,
 or install definitions from configuration. Qualify actual owner/publication
 admission and preserve unselected sources. See the local release composition contract.
+
+Identical standard receiver section lists delegate to their implementing source
+modules through existing nConfig references. Keep this group’s actual bounded
+composition selections; do not copy a complete owner default or broaden a
+receiver to all installed sections. Preserve atomic replacement, EXPLICIT policy
+and separate receiver admission. See the nImport receiver contribution contract.
+
+The standard Operational Commerce composition selects the six receiver-selectable
+Product target, Store placement, Promotion seller management, Pricing merchant
+evidence and Digital evidence surfaces. The capability owners define the neutral
+categories and require exact admission on each route. Keep explicit receiver
+denials and independent signed scopes, data approvals, privacy, and owner
+qualification. Staged source receiver selection remains with Base Commerce.

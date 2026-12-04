@@ -24,7 +24,7 @@ The module currently provides a standard variant module boundary:
 - layered configuration files;
 - router, schema, pipeline, utility, enum, and status extension slots;
 - version-aware save/update and opt-in read selection;
-- common and environment-local smoke tests;
+- the [managed mutation layer contract](test/managedMutationLayerContract.test.js);
 - generated LLM context.
 
 It does not replace the base service framework by default. It is a controlled location for variant-specific service behavior when a runtime package needs a different service activation profile.

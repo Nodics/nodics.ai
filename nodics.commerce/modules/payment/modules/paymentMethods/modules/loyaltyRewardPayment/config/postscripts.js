@@ -9,5 +9,11 @@
 
  */
 
-/** @module loyaltyRewardPayment/config/postscripts @description Reserves Loyalty Reward Payment lifecycle hooks. @layer config @owner loyaltyRewardPayment */
+/**
+ * @module loyaltyRewardPayment/config/postscripts
+ * @description Reserves Loyalty Reward Payment lifecycle hooks.
+ * @layer config
+ * @owner loyaltyRewardPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

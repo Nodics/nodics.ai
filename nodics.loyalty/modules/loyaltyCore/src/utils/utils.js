@@ -9,7 +9,7 @@
 
  */
 
-/** @module loyaltyCore/src/utils/utils @description Provides small shared Loyalty normalization helpers. @layer utility @owner loyaltyCore @override Later modules may extend helpers while preserving existing behavior. */
+/** @module loyaltyCore/src/utils/utils @description Provides small shared Loyalty normalization helpers. @layer module @owner loyaltyCore @override Later modules may extend helpers while preserving existing behavior. */
 module.exports = {
     /** Normalizes an optional scalar to trimmed text; null and undefined become an empty string. */
     normalizeString: function (value) {

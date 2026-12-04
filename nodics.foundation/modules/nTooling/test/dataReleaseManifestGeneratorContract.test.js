@@ -12,31 +12,15 @@
 /**
  * @module nTooling/test/dataReleaseManifestGeneratorContract
  * @description Protects order-independent immutable data-release comparison in the aggregate-manifest generator.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../bin/generate-data-release-manifests.js'), 'utf8');
-
-assert(source.includes('function sameFileMap(left, right)'),
-    'The manifest generator must compare file maps through one explicit helper');
-assert(source.includes("Object.entries(left || {}).sort"),
-    'The manifest generator must normalize file paths before comparison');
-assert(source.includes('if (!sameFileMap(existing.files, files))'),
-    'Release drift detection must use the order-independent comparison');
-assert(source.includes('function releaseRootsFor(dataRoot, dataType)'),
-    'The manifest generator must discover versioned release folders from the data root');
-assert(source.includes("sourceRoot: entry.name"),
-    'The manifest generator must derive sourceRoot from versioned release directory names');
-assert(source.includes("sectionCode !== releaseRoot.sectionCode && contribution"),
-    'Named destination-qualified sections must be distinguished from the conventional release section');
-assert(source.includes("contribution.kind === 'DATA_RELEASE' && contribution.dataType === dataType"),
-    'Only same-type data-release contributions may claim files from conventional generation');
-assert.match(source, /releaseFiles = filesBelow\(releaseRoot\.root\)\.filter\(file =>\s*file !== 'release\.descriptor\.json' && !contributionFiles\.has\(file\)\)/,
-    'Named contribution files and release metadata must stay outside conventional payload generation');
-
-console.log('Data release manifest generator contract validated');
 
 const test = require('node:test');
 const os = require('node:os');
@@ -60,9 +44,7 @@ test('generator preserves retained roots and rejects drift without inventing con
     } });
     const manifestPath = path.join(data, 'manifest.json');
     fs.writeFileSync(manifestPath, JSON.stringify(manifest));
-    const run = () => vm.runInNewContext(source, {
-        require, __dirname: path.join(root, 'a/b/c/d'), process: { argv: [] }, console: { log() {} }
-    });
+    const run = () => runGenerator(root);
     const before = fs.readFileSync(manifestPath);
     run();
     assert.deepStrictEqual(fs.readFileSync(manifestPath), before);
@@ -70,4 +52,43 @@ test('generator preserves retained roots and rejects drift without inventing con
     fs.writeFileSync(path.join(data, 'core-v001/records/item.js'), 'changed');
     assert.throws(run, /Retained release tree checksum/);
     assert.deepStrictEqual(fs.readFileSync(manifestPath), before);
+});
+
+function runGenerator(root, args = []) {
+    return vm.runInNewContext(source, {
+        require: require('node:module').createRequire(path.resolve(__dirname, '../bin/generate-data-release-manifests.js')),
+        __dirname: path.join(root, 'a/b/c/d'), process: { argv: ['node', 'generator', ...args] }, console: { log() {} }
+    });
+}
+
+test('generator uses the owner inventory, keeps exact historical source and validates every module before writing', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framework-manifest-owners-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    function owner(folder, name) {
+        const home = path.join(root, folder);
+        const data = path.join(home, 'data');
+        fs.mkdirSync(path.join(data, 'core-v001/records'), { recursive: true });
+        fs.writeFileSync(path.join(home, 'package.json'), JSON.stringify({ name, nodics: { kind: 'module' } }));
+        fs.writeFileSync(path.join(data, 'core-v001/records/items.js'), 'module.exports = { code: "reviewed" };');
+        return data;
+    }
+    const a = owner('a', 'example.first'), b = owner('b', 'example.second'), fixture = owner('test/fixtures/sample', 'example.fixture');
+    runGenerator(root);
+    const read = data => JSON.parse(fs.readFileSync(path.join(data, 'manifest.json')));
+    assert.equal(read(a).contractVersion, 2);
+    assert.equal(fs.existsSync(path.join(fixture, 'manifest.json')), false);
+    const previous = read(b), old = previous.sections['core-v001'];
+    old.version = '1.0.0';
+    fs.writeFileSync(path.join(b, 'manifest.json'), JSON.stringify(previous));
+    const originalManifest = fs.readFileSync(path.join(a, 'manifest.json'));
+    fs.writeFileSync(path.join(a, 'core-v001/records/added.js'), 'module.exports = {};');
+    assert.throws(() => runGenerator(root, ['--release', 'example.second:core=1.0.1']), /distinct successor/);
+    assert.deepEqual(fs.readFileSync(path.join(a, 'manifest.json')), originalManifest);
+    fs.cpSync(path.join(b, 'core-v001'), path.join(b, 'core-v002'), { recursive: true });
+    fs.writeFileSync(path.join(b, 'core-v002/records/items.js'), 'module.exports = { code: "next" };');
+    runGenerator(root, ['--release', 'example.second:core=1.0.1']);
+    assert.equal(read(b).sections['core-v001'].sourceRoot, 'core-v002');
+    assert.deepEqual(read(b).retainedRoots['core-v001'].sections['core-v001'], old);
+    assert.deepEqual(Object.keys(read(b).sections), ['core-v001']);
+    assert.ok(read(a).sections['core-v001'].files['core-v001/records/added.js']);
 });

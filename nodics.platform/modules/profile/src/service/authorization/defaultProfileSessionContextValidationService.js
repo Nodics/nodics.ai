@@ -19,32 +19,33 @@
  * @override Later Profile layers may tighten admission or provide a qualified remote adapter; preserve current owner evidence and exact proof matching.
  */
 module.exports = {
+  /** Resolves the authenticated receiver and both deployment and hosted tenant admission. */
+  remoteAdmission: function (request) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+    const moduleName = CONFIG.get("profileModuleName");
+    const caller = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, moduleName);
+    const deployment = CONFIG.get("authSecurity")?.sessionContextValidation;
+    const hosted = CONFIG.getProperties(request.tenant);
+    const policies = [deployment];
+    const scoped = hosted && CONFIG.get("authSecurity", request.tenant)?.sessionContextValidation;
+    if (hosted) policies.push(scoped);
+    const connection = deployment?.connectionName || moduleName;
+    if (policies.some(policy =>
+      policy?.qualified !== true || policy.remoteQualified !== true || policy.captureProtectionQualified !== true) ||
+      SERVICE.DefaultModuleService.isLocalModuleActive(moduleName, connection) !== true ||
+      (scoped?.connectionName && scoped.connectionName !== connection) ||
+      caller.principalType !== "service" || caller.tenant !== request.tenant || caller.entCode !== request.entCode ||
+      !Array.isArray(caller.permissions) || !caller.permissions.includes(deployment.permission) ||
+      (scoped?.permission !== undefined && !caller.permissions.includes(scoped.permission)))
+      throw new Error();
+    return { tenant: caller.tenant, entCode: caller.entCode, serviceId: caller.serviceId,
+      instance: caller.runtimeInstanceId, assignment: caller.runtimeScope?.assignmentCode,
+      moduleName, connection, permission: deployment.permission, tenantPermission: scoped?.permission };
+  },
   /** Validates a signed subject credential on a scoped runtime-only route; unsigned claims are never admitted. @param {Object} request Verified runtime request with transient authToken body. @returns {Promise<Object>} Matched public live proof only. */
   validateRemote: async function (request) {
     try {
-      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-      const policy = CONFIG.get("authSecurity.sessionContextValidation");
-      if (
-        policy?.qualified !== true ||
-        policy.remoteQualified !== true ||
-        policy.captureProtectionQualified !== true ||
-        SERVICE.DefaultModuleService.isLocalModuleActive(
-          CONFIG.get("profileModuleName"),
-          policy.connectionName || CONFIG.get("profileModuleName"),
-        ) !== true
-      )
-        throw new Error();
-      const caller = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(
-        request,
-        CONFIG.get("profileModuleName"),
-      );
-      if (
-        caller.principalType !== "service" ||
-        caller.entCode !== request.entCode ||
-        !Array.isArray(caller.permissions) ||
-        !caller.permissions.includes(policy.permission)
-      )
-        throw new Error();
+      const admitted = this.remoteAdmission(request);
       const body = request.body;
       if (
         !body ||
@@ -63,13 +64,16 @@ module.exports = {
       const payload = verified?.result;
       if (
         verified?.code !== "SUC_SYS_00000" ||
-        payload?.tenant !== request.tenant ||
-        payload?.entCode !== request.entCode
+        payload?.tenant !== admitted.tenant ||
+        payload?.entCode !== admitted.entCode
       )
         throw new Error();
-      return await this.validate(
+      const result = await this.validate(
         SERVICE.DefaultAuthSecurityService.cloneAuthorizationClaims(payload),
       );
+      const current = this.remoteAdmission(request);
+      if (Object.keys(admitted).some(key => current[key] !== admitted[key])) throw new Error();
+      return result;
     } catch {
       throw new CLASSES.NodicsError("ERR_AUTH_00001");
     } finally {

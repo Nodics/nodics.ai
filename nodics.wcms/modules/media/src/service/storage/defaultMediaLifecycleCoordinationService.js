@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module media/service/storage/DefaultMediaLifecycleCoordinationService
  * @description Lets an owning capability bind retention and legal-hold policy while media alone mutates storage lifecycle.
@@ -28,13 +30,18 @@ module.exports = {
         const models = typeof NODICS !== 'undefined' && typeof NODICS.getModels === 'function' && NODICS.getModels('media', request.tenant);
         const name = typeof UTILS !== 'undefined' && typeof UTILS.createModelName === 'function' && UTILS.createModelName('media');
         const model = models && name && models[name];
-        const policies = typeof CONFIG !== 'undefined' && CONFIG.get('schemaPolicies');
-        const selected = policies && policies.media && policies.media.publicationVersioned;
+        const owner = typeof NODICS !== 'undefined' && NODICS.getModule?.('media');
+        const effective = owner?.rawSchema?.media || model?.rawSchema;
         if (model && model.versioned === true) {
             if (!model.rawSchema || model.rawSchema.versionedReadMode !== 'CURRENT') throw this.error('ERR_MED_00014', 'Media writers require CURRENT versioned metadata');
             return true;
         }
-        if (selected && selected.isVersionedEnabled === true) throw this.error('ERR_MED_00014', 'Installed Media versioned metadata is unavailable');
+        if (effective?.isVersionedEnabled === true || effective?.versioned === true) {
+            throw this.error('ERR_MED_00014', 'Installed Media versioned metadata is unavailable');
+        }
+        if (owner && (!effective || !model)) {
+            throw this.error('ERR_MED_00014', 'Installed Media metadata is unavailable');
+        }
         return false;
     },
     /** Uses generated immutable updates and verifies the exact successor without bypassing cache/event ownership. */
@@ -48,16 +55,22 @@ module.exports = {
         await SERVICE.DefaultMediaService.update({ tenant: request.tenant, authData: request.authData,
             query: { code: media.code, versionId: media.versionId }, model: fields });
         const rows = this.records(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-            query: { code: media.code, versionId: media.versionId + 1 }, searchOptions: { limit: 2 } }));
+            query: { code: media.code, versionId: media.versionId + 1 }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
         const equal = require('lodash').isEqual;
         if (rows.length !== 1 || rows[0].code !== media.code || rows[0].versionId !== media.versionId + 1 ||
             Object.entries(fields).some(([key, value]) => !equal(rows[0][key], value))) throw this.error('ERR_MED_00014', 'Media successor was not acknowledged');
         return rows[0];
     },
     /** Keeps physical history/retained cleanup closed until a reference-aware purge is qualified. */
-    assertPhysicalCleanup: function (request) {
+    assertPhysicalCleanup: async function (request) {
         const media = typeof CONFIG !== 'undefined' && CONFIG.get('media') || {};
-        if (this.isVersioned(request) || media.publication && media.publication.versionProviderEnabled === true) {
+        const owner = SERVICE.DefaultMediaRetainedPublicationService;
+        let retained = media.publication?.versionProviderEnabled === true;
+        if (!retained) {
+            try { retained = await mediaPolicy.mediaRetainedPublicationEnabled(request, media.publication, owner); }
+            catch (_) { retained = true; }
+        }
+        if (retained || this.isVersioned(request)) {
             throw this.error('ERR_MED_00019', 'Physical cleanup is disabled for versioned or retained Media');
         }
     },
@@ -79,23 +92,28 @@ module.exports = {
      */
 
     load: async function (request) {
-        const rows = this.records(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData, query: { code: request.mediaCode }, searchOptions: { limit: 2 } }));
+        const rows = this.records(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData, query: { code: request.mediaCode }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
         if (rows.length !== 1) throw this.error('ERR_MED_00001', 'The scoped media item was not found.');
         return rows[0];
     },
 
     /** Loads one governed media reference by code. */
     loadReference: async function (request) {
-        const rows = this.records(await SERVICE.DefaultMediaReferenceService.get({ tenant: request.tenant, authData: request.authData, query: { code: request.referenceCode }, searchOptions: { limit: 2 } }));
+        const rows = this.records(await SERVICE.DefaultMediaReferenceService.get({ tenant: request.tenant, authData: request.authData, query: { code: request.referenceCode }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
         if (rows.length !== 1) throw this.error('ERR_MED_00001', 'The scoped media reference was not found.');
         return rows[0];
     },
 
     /** Ensures replacement media has backend-calculated checksum evidence before approval. */
     assertChecksumEvidence: function (media, request) {
-        const checksum = request.checksum || media.checksum;
-        if (!checksum) throw this.error('ERR_MED_00020', 'Media checksum evidence is required before approval.');
-        return checksum;
+        if (typeof media.checksum !== 'string' || !media.checksum.trim()) {
+            throw this.error('ERR_MED_00020', 'Media checksum evidence is required.');
+        }
+        if ((request.checksum !== undefined && request.checksum !== media.checksum) ||
+            (request.checksumAlgorithm !== undefined && request.checksumAlgorithm !== mediaPolicy.mediaUploadChecksum(media))) {
+            throw this.error('ERR_MED_00020', 'Media checksum evidence does not match the stored asset.');
+        }
+        return media.checksum;
     },
 
     /** Approves rights and target usage without activating the reference. */
@@ -109,7 +127,7 @@ module.exports = {
             approvedReferenceSiteAsset: false,
             productionUseAllowed: false,
             checksum: checksum,
-            checksumAlgorithm: request.checksumAlgorithm || media.checksumAlgorithm || 'sha256',
+            checksumAlgorithm: mediaPolicy.mediaUploadChecksum(media),
             sourceSystem: request.sourceSystem,
             licenseType: request.licenseType,
             assetOwner: request.assetOwner,
@@ -129,6 +147,8 @@ module.exports = {
         const reference = await this.loadReference(request);
         const evidence = Object.assign({}, reference.evidence || {});
         if (evidence.approvalStatus !== 'APPROVED' || !evidence.checksum) throw this.error('ERR_MED_00020', 'Approved checksum evidence is required before activation.');
+        const media = await this.load({ ...request, mediaCode: reference.mediaCode });
+        this.assertChecksumEvidence(media, evidence);
         const nextEvidence = Object.assign({}, evidence, {
             productionUseAllowed: true,
             activationRevision: request.activationRevision || String(Number(reference.revision || reference.version || 0) + 1),
@@ -218,10 +238,12 @@ module.exports = {
      */
 
     deleteExpired: async function (request) {
-        this.assertPhysicalCleanup(request);
+        await this.assertPhysicalCleanup(request);
         const media = await this.load(request);
         if (media.legalHold === true || request.legalHold === true) throw this.error('ERR_MED_00019', 'Media deletion is blocked by legal hold.');
-        if (!media.retentionUntil || new Date(media.retentionUntil).getTime() > new Date(request.now || Date.now()).getTime()) throw this.error('ERR_MED_00019', 'Media retention has not elapsed.');
+        const now = request.now === undefined ? Date.now() : mediaPolicy.mediaTimestamp(request.now);
+        const elapsed = mediaPolicy.mediaTimestamp(media.retentionUntil) <= now;
+        if (!elapsed) throw this.error('ERR_MED_00019', 'Media retention has not elapsed.');
         if (media.status === 'DELETED') return { mediaCode: media.code, deleted: true, idempotent: true };
         await SERVICE.DefaultMediaStorageProviderRegistryService.remove({ tenant: request.tenant, authData: request.authData, providerCode: media.providerCode, storageKey: media.storageKey });
         await SERVICE.DefaultMediaService.update({ tenant: request.tenant, authData: request.authData, query: { code: media.code, version: media.version }, model: { $set: { status: 'DELETED', storageKey: 'deleted', relativePath: undefined, fullPath: undefined, url: undefined, accessUrl: undefined, version: Number(media.version || 0) + 1 } } });

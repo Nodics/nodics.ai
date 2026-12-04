@@ -1,7 +1,6 @@
-# platform/axis Examples
+# Axis backend examples
 
-This folder contains examples for backend-owned Axis support.
+The dashboard composition fixture shows how the authenticated dashboard route selects its CMS page and components. The release fixture shows how the backend contributes the Axis baseline during initialization. The frontend owns rendering, interaction and browser state.
 
-Examples may cover Axis backend documentation metadata, BackOffice capability
-presentation, and content-pack ownership. They must not include frontend source
-or browser renderer implementation.
+- [Dashboard composition](../../test/axisDashboardComposition.test.js)
+- [Axis baseline contribution](../../test/axisReleaseContributionContract.test.js)

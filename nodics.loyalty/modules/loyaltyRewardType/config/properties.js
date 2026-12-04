@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyRewardType/config/properties @description Defines loyaltyRewardType schema access policy. @layer config @owner loyaltyRewardType */
+/**
+ * @module loyaltyRewardType/config/properties
+ * @description Defines loyaltyRewardType schema access policy.
+ * @layer config
+ * @owner loyaltyRewardType
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyRewardType defaults remain the base.
+ */
 module.exports = {
   schemaPolicies: {
     loyaltyRewardType: {
@@ -22,7 +28,7 @@ module.exports = {
       },
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       loyaltyRewardType: {
         serviceNames: {

@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nCache/hazelcastCache/src/pipelines/pipelines
- * @description Defines nCache pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nCache
+ * @description Reserves the extension point for hazelcastCache pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner hazelcastCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

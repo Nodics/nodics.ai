@@ -18,6 +18,14 @@ READY permits one next stage. COMPLETED is an idempotent readback. RUNNING or UN
 
 Read-only validation can attach the original actor's existing execution without creating evidence. Dry-run impact remains the importer's actual available release/record evidence; continuation does not invent create/update counts.
 
+## Owner-proven recovery of one failed Core first install
+
+The original human can explicitly request one bounded repair through `POST /core/install`. Supply the original single `releaseCodes` entry, its `expectedReleases` version, `continuation: true`, the original `executionCode`, and `recoverFailedRun` containing the original `runId` and `expectedExecutionRevision`. The receiver reauthorizes the human, Enterprise, tenant, server, exact source and checksum. Direct receipt reads and ordinary continuation remain inspection-only when the result is uncertain.
+
+The initial execution must still have its sole running step, original uncertain revision and original failed first installation. The installation claim must cover exactly one real import by the same actor and type. The original run must identify every failed dispatch by unique source record, with zero successes and zero skipped operations. nImport rechecks the selected member bytes. The active destination schema owner must independently prove zero writes for **every** failed operation against the original owner evidence and current storage. Unavailable, ambiguous or conflicting evidence stops before the repair intent. Current qualification applies to the Localization Core bootstrap pointer guard.
+
+One compare-and-set checkpoint records the rejected run, fingerprint, correlation, original revisions and exact failure record keys before retrying the immutable plan through ordinary nImport. The original failure history is retained. The installation claim is fenced to the failed preimage. A repeated explicit repair after success, failure or loss of acknowledgement may inspect or reconcile the already dispatched attempt. A change of actor, deployment, release bytes or prior scope cannot reuse the receipt.
+
 ## Consumers
 
 Axis reads catalogue continuation support before choosing this mode, shows recorded preparations on the same import workbench, and reloads receipts from the owner. Continue and reconciliation require explicit user actions; refresh is GET-only. An uncertain response triggers inspection, with no mutation retry. Setup preparation can select the same mode for a compatible owner group, retaining completed releases in the plan and returning after one stage. Publication remains a separate action.

@@ -11,20 +11,11 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module commsApi/src/router/appConfig @description Reserves Communication API application hooks. @layer router @owner commsApi */
-module.exports = { communication: {
-    /** Initializes session hooks. @param {Object} app Application. @returns {void} */
-    initSession: function (app) {},
-    /** Initializes logger hooks. @param {Object} app Application. @returns {void} */
-    initLogger: function (app) {},
-    /** Initializes cache hooks. @param {Object} app Application. @returns {void} */
-    initCache: function (app) {},
-    /** Initializes request body parsing hooks. @param {Object} app Application. @returns {void} */
-    initBodyParser: function (app) {},
-    /** Initializes response header hooks. @param {Object} app Application. @returns {void} */
-    initHeaders: function (app) {},
-    /** Initializes error route hooks. @param {Object} app Application. @returns {void} */
-    initErrorRoutes: function (app) {},
-    /** Initializes optional application hooks. @param {Object} app Application. @returns {void} */
-    initExtras: function (app) {}
-} };
+/**
+ * @module commsApi/src/router/appConfig
+ * @description Reserves Communication API application hooks.
+ * @layer router
+ * @owner commsApi
+ * @override A later active module can contribute application hooks through src/router/appConfig.js. Route admission remains independent.
+ */
+module.exports = {};

@@ -18,7 +18,10 @@
 module.exports = {
     /** Returns detached definitions; reference translations require explicit owner API review and publication. */
     getLocalizationContribution: function () {
-        const source = require('./localization/workflowMessages.json');
-        return JSON.parse(JSON.stringify({ ...source, entries: source.entries.map(({ translations, ...entry }) => entry) }));
+        const { privatePreviewPresentation, entries, ...metadata } = require('./localization/workflowMessages.json');
+        return structuredClone({ ...metadata, entries: entries.map(({ namespace, key, defaultMessage, presentationField, translations, ...rest }) => ({
+            namespace, key, defaultMessage: presentationField === undefined ? defaultMessage : privatePreviewPresentation[presentationField],
+            ...rest
+        })) });
     }
 };

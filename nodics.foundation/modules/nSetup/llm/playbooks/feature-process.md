@@ -51,7 +51,9 @@ Use schema definitions for schema-driven data/API behavior.
 
 Use router definitions for static route contracts.
 
-Use runtime configuration models for admin-controlled runtime behavior.
+Use the implementing module's governed records for administrator-managed
+business decisions. Supported changes to effective runtime properties use
+nDynamo's existing activation lifecycle.
 
 Use service contracts for behavior that must be replaceable.
 
@@ -70,7 +72,7 @@ Preferred order:
 5. controller mapping
 6. router exposure
 7. tests
-8. documentation/TODO updates
+8. owner documentation and change evidence
 
 ## 5. Add Tests
 
@@ -99,7 +101,7 @@ For schema or router changes, run:
 ```bash
 npm run clean
 npm run build
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run test:basic
 ```
 
@@ -109,8 +111,8 @@ For service-only changes, run focused tests plus `npm run test:basic` when share
 
 Update:
 
-- `docs/TODO`
-- relevant `modules/nSetup/llm/*` files
+- the designated change tracker for findings, evidence and outstanding work
+- relevant `nodics.foundation/modules/nSetup/llm/*` files
 - module-level documentation where applicable
 - governance/openapi docs when affected
 

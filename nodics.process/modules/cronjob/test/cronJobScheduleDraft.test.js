@@ -17,6 +17,7 @@ const controller = require("../src/controller/defaultCronJobScheduleDraftControl
 const facade = require("../src/facade/defaultCronJobFacade");
 const activator = require("../src/service/interceptor/defaultJobActivatorInterceptorService");
 const defaults = require("../config/properties");
+const targetOwner = require("../src/service/cronjob/defaultCronJobScheduleTargetService");
 
 /**
  * @module cronjob/test/cronJobScheduleDraft
@@ -25,10 +26,10 @@ const defaults = require("../config/properties");
  * @owner cronjob
  * @override Add deployment tests without substituting fixtures for live unique-index qualification.
  */
-let config, calls, rows, request;
+let config, calls, targets, rows, request;
 test("source association is optional, exact, context-bound and included in review identity", async () => {
-  const target = config.scheduleDrafts.targets[0];
-  const unbound = service.review(request).data;
+  const target = targets[0];
+  const unbound = (await service.review(request)).data;
   target.sourceBinding = {
     moduleName: "copilotApi",
     sourceCode: "docs",
@@ -40,7 +41,7 @@ test("source association is optional, exact, context-bound and included in revie
     target.sourceBinding,
   );
   assert.equal(capability.data.targets[0].context, undefined);
-  const bound = service.review(request).data;
+  const bound = (await service.review(request)).data;
   assert.notEqual(bound.reviewDigest, unbound.reviewDigest);
   assert.deepEqual(bound.sourceBinding, target.sourceBinding);
   const original = structuredClone(target.sourceBinding);
@@ -51,14 +52,14 @@ test("source association is optional, exact, context-bound and included in revie
     { permissions: ["*"] },
   ]) {
     target.sourceBinding = { ...original, ...patch };
-    assert.throws(() => service.review(request));
+    await assert.rejects(service.review(request));
   }
   assert.equal(calls.length, 0);
 });
 beforeEach(() => {
   config = structuredClone(defaults.cronjob);
   config.scheduleDrafts.enabled = true;
-  config.scheduleDrafts.targets = [
+  targets = [
     {
       code: "refresh",
       label: "Knowledge refresh",
@@ -89,7 +90,8 @@ beforeEach(() => {
       expression: "0 0 * * * *",
     },
   };
-  global.CONFIG = { get: () => config };
+  global.CONFIG = { get: (key) => (key === "nodeId" ? "nodeA" : config) };
+  global.NODICS = { getEnvironmentName: () => "project", getSelectedEnvironmentName: () => "demo", getServerName: () => "process" };
   global.CLASSES = {
     CronJobError: class extends Error {
       constructor(code) {
@@ -105,15 +107,37 @@ beforeEach(() => {
       isPermissionGranted: (permission, grants) => grants.includes(permission),
     },
     DefaultCronJobScheduleDraftService: service,
+    DefaultCronJobScheduleTargetService: targetOwner,
+    DefaultCronJobScheduleTargetRecordService: {
+      get: async (input) => {
+        targetOwner.guardRead(input);
+        const selected = targets
+          .filter((target) => target.tenantCode === input.tenant && target.enterpriseCode === input.query.enterpriseCode)
+          .map((target) => {
+            const binding = {
+              projectCode: "project", environmentCode: "demo", serverCode: "process", enterpriseCode: target.enterpriseCode, runOnNode: target.runOnNode,
+            };
+            return {
+              ...binding,
+              code: targetOwner.identity(binding, target.code),
+              active: true,
+              targetCode: target.code,
+              approvedBy: "approver",
+              target: structuredClone(target),
+            };
+          });
+        return { code: "SUC_FIND_00000", result: selected };
+      },
+    },
     DefaultCronJobService: {
       save: async (input) => {
         calls.push(input);
         rows.push(structuredClone(input.model));
-        return { code: "SUC_SAVE", result: structuredClone(input.model) };
+        return { code: "SUC_SAVE_00000", result: structuredClone(input.model) };
       },
       get: async (input) => {
         calls.push(input);
-        return { code: "SUC_READ", result: structuredClone(rows) };
+        return { code: "SUC_FIND_00000", result: structuredClone(rows) };
       },
       getCronJobRuntimeService: () => {
         throw new Error("Scheduler must not be accessed");
@@ -132,7 +156,10 @@ async function review() {
 }
 
 test("default disabled; scoped choices expose no business context or credentials", async () => {
-  assert.equal(defaults.cronjob.scheduleDrafts.enabled, false);
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const { enabled, activationEnabled } = defaults.cronjob.scheduleDrafts;
+  const baseline = bindings.resolve({ enabled, activationEnabled }, {}, { environmentVariables: {} });
+  assert.deepEqual(baseline, { enabled: false, activationEnabled: false });
   const result = await service.capabilities(request);
   assert.equal(result.data.targets.length, 1);
   assert.equal(result.data.targets[0].context, undefined);
@@ -140,6 +167,79 @@ test("default disabled; scoped choices expose no business context or credentials
   assert.deepEqual((await service.capabilities(request)).data.targets, []);
   config.scheduleDrafts.enabled = false;
   assert.deepEqual((await service.capabilities(request)).data.targets, []);
+});
+
+test("only authorized scoped operators can approve and revoke a stored target", async (t) => {
+  const schemaHandler = require("../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultDatabaseSchemaHandlerService");
+  const previousEnums = global.ENUMS;
+  t.after(() => { global.ENUMS = previousEnums; });
+  global.ENUMS = Object.fromEntries(Object.entries(require("../src/utils/enums")).map(([name, { definition }]) =>
+    [name, Object.fromEntries(definition.map(key => [key, { key }]))]));
+  const schemas = structuredClone(require("../src/schemas/schemas").cronjob);
+  const { cronJobScheduleTargetRecord: record } = schemaHandler.applyNamedSchemaPolicies("cronjob", schemas);
+  assert.equal(record.service.enabled, true);
+  assert.equal(record.router.enabled, false);
+  assert.equal(record.backoffice.enabled, false);
+  assert.throws(() => targetOwner.guardRead({}), { code: "ERR_JOB_00011" });
+  assert.throws(() => targetOwner.guardWrite({}), { code: "ERR_JOB_00011" });
+
+  const rows = new Map();
+  SERVICE.DefaultSecuredRequestPipelineService.getEffectiveUserGroupCodes = (groups) => groups;
+  SERVICE.DefaultSecuredRequestPipelineService.hasPlatformFullAccess = () => false;
+  SERVICE.DefaultModelsUpdateInitializerService = { getAffectedCount: (result) => result.modifiedCount };
+  SERVICE.DefaultCronJobScheduleTargetRecordService = {
+    async get(input) {
+      targetOwner.guardRead(input);
+      assert.equal(input.options.skipItemCache, true);
+      const records = [...rows.values()].filter((row) =>
+        Object.entries(input.query).every(([key, value]) => row[key] === value),
+      );
+      return { code: "SUC_FIND_00000", count: records.length, result: structuredClone(records) };
+    },
+    async save(input) {
+      targetOwner.guardWrite(input);
+      assert.equal(input.options.insertOnly, true);
+      if (rows.has(input.model.code)) return { code: "ERR_SAVE" };
+      rows.set(input.model.code, structuredClone(input.model));
+      return { code: "SUC_SAVE_00000", result: input.model };
+    },
+    async update(input) {
+      targetOwner.guardWrite(input);
+      assert.equal(input.options.upsert, false);
+      const row = rows.get(input.query.code);
+      const matches = row && Object.entries(input.query).every(([key, value]) => row[key] === value);
+      if (matches) Object.assign(row, input.model.$set);
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 } };
+    },
+  };
+
+  const approval = {
+    ...request,
+    body: {
+      code: "refresh",
+      label: "Knowledge refresh",
+      triggerCode: "knowledgeRefresh",
+      expressions: ["0 0 * * * *"],
+      confirmed: true,
+    },
+  };
+  await assert.rejects(targetOwner.approve(approval), { code: "ERR_JOB_00010" });
+  request.authData.userGroups = ["runtimeConfigAdminUserGroup"];
+  await assert.rejects(targetOwner.approve({ ...approval, body: { ...approval.body, runOnNode: "other" } }));
+  assert.equal((await targetOwner.approve(approval)).data.outcome, "APPROVED");
+  await assert.rejects(targetOwner.approve(approval));
+  assert.equal((await service.capabilities(request)).data.targets[0].runOnNode, "nodeA");
+
+  const otherEnterprise = { ...request, authData: { ...request.authData, entCode: "other" }, body: { code: "refresh" } };
+  assert.equal((await targetOwner.inspect(otherEnterprise)).data.outcome, "OUTCOME_UNKNOWN");
+  assert.equal((await service.capabilities(otherEnterprise)).data.targets.length, 0);
+  const beforeRevoke = await service.preview(request);
+  const original = { ...request, body: { code: "refresh" } };
+  assert.equal((await targetOwner.revoke({ ...original, body: { ...original.body, confirmed: true } })).data.outcome, "REVOKED");
+  assert.equal((await targetOwner.inspect(original)).data.outcome, "REVOKED");
+  assert.equal((await service.capabilities(request)).data.targets.length, 0);
+  await assert.rejects(service.create({ ...request, body: { ...request.body, confirmed: true, reviewDigest: beforeRevoke.data.reviewDigest } }));
+  assert.equal(calls.length, 0);
 });
 
 test("preview is non-mutating; confirmed save inserts an inactive exact definition and real activator stays idle", async () => {
@@ -206,10 +306,10 @@ test("rejects arbitrary nodes, handlers, timing, selectors and unconfirmed saves
 test("configuration, timing, actor and enterprise drift invalidate a previous review", async () => {
   await review();
   for (const field of ["triggerCode", "runOnNode", "label"]) {
-    const previous = config.scheduleDrafts.targets[0][field];
-    config.scheduleDrafts.targets[0][field] = "changed";
+    const previous = targets[0][field];
+    targets[0][field] = "changed";
     await assert.rejects(service.create(request));
-    config.scheduleDrafts.targets[0][field] = previous;
+    targets[0][field] = previous;
   }
   request.authData.loginId = "other";
   await assert.rejects(service.create(request));
@@ -220,7 +320,7 @@ test("configuration, timing, actor and enterprise drift invalidate a previous re
 });
 
 test("malformed, duplicate, over-limit and forged-provenance targets fail closed", async () => {
-  const target = structuredClone(config.scheduleDrafts.targets[0]);
+  const target = structuredClone(targets[0]);
   for (const invalid of [
     { expressions: ["invalid"] },
     { expressions: [] },
@@ -231,10 +331,10 @@ test("malformed, duplicate, over-limit and forged-provenance targets fail closed
     { context: { data: {} } },
     { context: { value: "a".repeat(257) } },
   ]) {
-    config.scheduleDrafts.targets = [{ ...target, ...invalid }];
+    targets = [{ ...target, ...invalid }];
     await assert.rejects(service.preview(request));
   }
-  config.scheduleDrafts.targets = [target, target];
+  targets = [target, target];
   await assert.rejects(service.preview(request));
   assert.equal(calls.length, 0);
 });
@@ -244,9 +344,9 @@ test("lost, negative, count-only, multiple and mutated acknowledgements remain u
   const replies = [
     undefined,
     { code: "ERR_SAVE", result: {} },
-    { code: "SUC_SAVE", result: { matchedCount: 1 } },
-    { code: "SUC_SAVE", acknowledged: false, result: {} },
-    { code: "SUC_SAVE", result: [] },
+    { code: "SUC_SAVE_00000", result: { matchedCount: 1 } },
+    { code: "SUC_SAVE_00000", acknowledged: false, result: {} },
+    { code: "SUC_SAVE_00000", result: [] },
   ];
   for (const reply of replies) {
     let writes = 0;
@@ -267,7 +367,7 @@ test("lost, negative, count-only, multiple and mutated acknowledgements remain u
     },
   ]) {
     SERVICE.DefaultCronJobService.save = async (input) => ({
-      code: "SUC_SAVE",
+      code: "SUC_SAVE_00000",
       result: transform(input.model),
     });
     await assert.rejects(service.create(request), { code: "ERR_JOB_00011" });
@@ -337,7 +437,7 @@ test("concurrent same-code inserts retain the winner and never convert a conflic
     if (rows.some((row) => row.code === input.model.code))
       throw new Error("Unique identity conflict");
     rows.push(structuredClone(input.model));
-    return { code: "SUC_SAVE", result: structuredClone(input.model) };
+    return { code: "SUC_SAVE_00000", result: structuredClone(input.model) };
   };
   const results = await Promise.allSettled([
     service.create(request),
@@ -391,4 +491,70 @@ test("controller preserves verified identity, rejects body authority and sets no
     assert.equal(route.permission, "cronjob.lifecycle.manage");
     assert.equal(route.controller, "DefaultCronJobScheduleDraftController");
   }
+});
+
+test("draft and activation launch inputs are independent and typed", () => {
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const { enabled, activationEnabled } = defaults.cronjob.scheduleDrafts;
+  for (const [name, field] of [
+    ["NODICS_CRON_SCHEDULE_DRAFTS_ENABLED", "enabled"],
+    ["NODICS_CRON_SCHEDULE_ACTIVATION_ENABLED", "activationEnabled"],
+  ]) {
+    const resolve = value => bindings.resolve({ enabled, activationEnabled }, {},
+      { environmentVariables: { [name]: value } });
+    assert.deepEqual(resolve("true"), { enabled: field === "enabled", activationEnabled: field === "activationEnabled" });
+    assert.deepEqual(resolve("false"), { enabled: false, activationEnabled: false });
+    assert.throws(() => resolve("invalid"), /boolean/i);
+  }
+});
+
+test("post-save activation keeps the original tenant and code until the selected runtime completes", async (t) => {
+  const enums = global.ENUMS;
+  t.after(() => { global.ENUMS = enums; });
+  global.ENUMS = { CronJobState: { NEW: { key: "NEW" } } };
+  const created = [], starts = [], messages = [];
+  let finishCreation;
+  const runtime = {
+    createJob(token, definition) {
+      created.push({ token, definition });
+      return new Promise(resolve => { finishCreation = resolve; });
+    },
+    async startJobs(tenant, codes) {
+      starts.push({ tenant, codes });
+      return { result: [], failed: ["schedule unavailable"] };
+    },
+  };
+  global.SERVICE.DefaultCronJobService = { getCronJobRuntimeService: () => runtime };
+  global.NODICS.getInternalAuthToken = tenant => tenant === "tenantA" ? "fixtureToken" : undefined;
+  const hook = Object.assign({}, activator, { LOG: {
+    info: value => messages.push(["info", value]), error: value => messages.push(["error", value]),
+  } });
+  for (const active of [false, "false", "true"]) {
+    assert.equal(await hook.activateJob({ tenant: "tenantA", model: { active, state: "NEW" } }), true);
+  }
+  assert.equal(created.length, 0);
+  const saved = { tenant: "tenantA", model: { code: "original", active: true, state: "NEW" } };
+  assert.equal(await hook.activateJob(saved), true);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].token, "fixtureToken");
+  assert.equal(created[0].definition.tenant, "tenantA");
+  assert.deepEqual(starts, []);
+  saved.model.code = "changed";
+  saved.tenant = "tenantB";
+  finishCreation();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(created[0].definition.code, "original");
+  assert.deepEqual(starts, [{ tenant: "tenantA", codes: ["original"] }]);
+  assert.deepEqual(messages, [["error", { result: [], failed: ["schedule unavailable"] }]]);
+});
+
+test("a different generated operation cannot establish an inactive schedule", async () => {
+  await review();
+  const save = SERVICE.DefaultCronJobService.save;
+  SERVICE.DefaultCronJobService.save = async input => ({ ...await save(input), code: "SUC_FIND_00000" });
+  await assert.rejects(service.create(request), { code: "ERR_JOB_00011" });
+  const read = SERVICE.DefaultCronJobService.get;
+  request.body = { code: request.body.code, reviewDigest: request.body.reviewDigest };
+  SERVICE.DefaultCronJobService.get = async input => ({ ...await read(input), code: "SUC_SAVE_00000" });
+  await assert.rejects(service.inspect(request), { code: "ERR_JOB_00011" });
 });

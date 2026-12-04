@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module nConfig/test/inactiveRuntimeRoleConfiguration @description Verifies explicit inactive-owner projection, role isolation, precedence and bounded discovery. @owner nConfig @layer test */
+/**
+ * @module nConfig/test/inactiveRuntimeRoleConfiguration
+ * @description Verifies explicit inactive-owner projection, role isolation, precedence and bounded discovery.
+ * @owner config
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fs = require("node:fs");
@@ -66,6 +72,49 @@ test("selected inactive owner contributes only its selected namespace and role w
   assert.deepEqual(NODICS.getActiveModules(), ["cms"]);
   result.cms.publication.baselines.shell.employeeCompositionPaths.push("/changed");
   assert.deepEqual(f.resolve().cms.publication.baselines.shell.employeeCompositionPaths, ["/home", "/lock"]);
+});
+
+test("inactive selections admit one short owner within declared source roots", t => {
+  const f = fixture(t);
+  const manifest = (owner, name, kind = "capability") => {
+    fs.mkdirSync(owner, { recursive: true });
+    fs.writeFileSync(path.join(owner, "package.json"), JSON.stringify({
+      name, index: "1.1", nodics: { kind, runtimeModule: true },
+    }));
+  };
+  manifest(f.owner, "framework.presentation");
+  assert.equal(f.resolve().cms.publication.baselines.shell.rootCode, "projectSite");
+  assert.equal(f.resolve().unrelated, undefined);
+  assert.deepEqual(NODICS.getActiveModules(), ["cms"]);
+
+  const other = path.join(f.context.roots.framework, "domain/modules/other");
+  manifest(other, "project.presentation");
+  assert.throws(() => f.resolve(), /Ambiguous configuration module name/);
+  f.selector.moduleName = "framework.presentation";
+  f.saveMetadata();
+  assert.equal(f.resolve().cms.publication.baselines.shell.rootCode, "projectSite");
+
+  manifest(path.join(f.context.roots.framework, "domain/modules/receiver"), "receiver", "server");
+  f.selector.moduleName = "receiver";
+  f.saveMetadata();
+  assert.throws(() => f.resolve(), /must not be a topology package/);
+});
+
+test("exact sibling owner paths compose without loading the rest of their namespace", t => {
+  const f = fixture(t);
+  f.source.cms.publication.other = { enabled: true };
+  fs.writeFileSync(path.join(f.owner, "config/properties.js"), "module.exports = " + JSON.stringify(f.source));
+  f.selector.path = ["publication", "baselines"];
+  f.metadata.nodics.runtimeConfigurationContributions.push({ ...f.selector, path: ["publication", "other"] });
+  f.saveMetadata();
+  assert.deepEqual(f.resolve().cms.publication, { ...f.source.cms.publication, enabled: true });
+  f.metadata.nodics.runtimeConfigurationContributions[1].path = ["publication"];
+  f.saveMetadata();
+  assert.throws(() => f.resolve(), /Ambiguous runtime configuration selector/);
+  f.metadata.nodics.runtimeConfigurationContributions.pop();
+  f.selector.path = ["publication", "constructor"];
+  f.saveMetadata();
+  assert.throws(() => f.resolve(), /Invalid configuration reference path/);
 });
 
 test("absent selector and other runtime role do not leak owner configuration", t => {

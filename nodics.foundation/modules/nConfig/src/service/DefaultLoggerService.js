@@ -11,8 +11,6 @@
 
 const _ = require("lodash");
 const winston = require("winston");
-const wElasticsearch = require("winston-elasticsearch");
-var elasticsearch = require("@elastic/elasticsearch");
 const splt = require("triple-beam").SPLAT;
 const utils = require("../utils/utils");
 const logform = require("logform");
@@ -23,6 +21,10 @@ const requestPrivacy = new AsyncLocalStorage();
 const privateRequests = new WeakMap();
 const earlyRequests = new WeakSet();
 const protectedEntries = new WeakSet();
+const elasticClients = new Map();
+const elasticTransports = new Set();
+let elasticShutdown;
+
 
 /**
  * @module config/service/DefaultLoggerService
@@ -31,14 +33,15 @@ const protectedEntries = new WeakSet();
  * and Elasticsearch transports. Sensitive values are redacted before they are
  * serialized to supported transports.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules may override logger configuration through properties or
  * replace this service to integrate an enterprise observability platform.
  *
  * @property {Object} NODICS Logger registry owner.
  * @property {Object} CONFIG Layered configuration registry for log settings.
- * @property {Object|null} elasticClient Cached Elasticsearch logger client.
  */
+const logStorageDefaults = require('../../config/properties').log.storage;
+
 module.exports = {
   /**
    * Starts private HTTP context before any application middleware or parser.
@@ -285,13 +288,6 @@ module.exports = {
     return logger;
   },
   /**
-   * Cached Elasticsearch client used by elastic logger transport.
-   *
-   * @type {Object|null}
-   */
-  elasticClient: null,
-
-  /**
    * Initializes the logger service.
    *
    * @param {Object} options Startup options.
@@ -309,10 +305,9 @@ module.exports = {
    * @param {Object} options Startup options.
    * @returns {Promise<boolean>} Resolves when post-initialization is complete.
    */
-  postInit: function (options) {
-    return new Promise((resolve, reject) => {
-      resolve(true);
-    });
+  postInit: function () {
+    this.registerElasticLogLifecycle();
+    return Promise.resolve(true);
   },
 
   /**
@@ -1051,7 +1046,7 @@ module.exports = {
    */
   resolveLogFileName: function (fileName, logConfig) {
     let storage = this.resolveLogStorageConfiguration(logConfig);
-    let layout = storage.layout || "{filename}";
+    let layout = storage.layout;
     let relativePath = this.applyLogStorageLayout(layout, fileName);
     if (path.isAbsolute(relativePath)) {
       throw new Error(
@@ -1085,17 +1080,17 @@ module.exports = {
       {};
     let storage = logConfig.storage || {};
     let providers = storage.providers || {};
-    let providerCode = storage.defaultProvider || "local";
+    let providerCode = storage.defaultProvider || logStorageDefaults.defaultProvider;
     let provider =
       providers[providerCode] ||
       (providerCode === "local"
-        ? { enabled: true, fallbackRelativeBasePath: "temp/logs" }
+        ? logStorageDefaults.providers.local
         : undefined);
     if (!provider || provider.enabled !== true) {
       throw new Error("Invalid log storage provider: " + providerCode);
     }
     let configuredPath = provider.basePath;
-    let fallback = provider.fallbackRelativeBasePath || "temp/logs";
+    let fallback = provider.fallbackRelativeBasePath || logStorageDefaults.providers.local.fallbackRelativeBasePath;
     let rawPath = configuredPath || fallback;
     let rootPath = path.isAbsolute(rawPath)
       ? path.resolve(rawPath)
@@ -1104,7 +1099,7 @@ module.exports = {
       providerCode: providerCode,
       provider: Object.assign({}, provider),
       rootPath: rootPath,
-      layout: storage.layout || "{filename}",
+      layout: storage.layout || logStorageDefaults.layout,
     };
   },
 
@@ -1207,11 +1202,15 @@ module.exports = {
     let options = _.merge({}, config.options);
     options.label = labelName;
     options.client = this.createElasticLoggerClient(
-      config.client || options.client,
+      config.client || config.options?.client,
     );
     options.useTransformer = true;
     options.transformer = this.createElasticLogTransformer();
-    return new wElasticsearch.ElasticsearchTransport(options);
+    const { ElasticsearchTransport } = require("winston-elasticsearch");
+    const transport = new ElasticsearchTransport(options);
+    elasticTransports.add(transport);
+    this.registerElasticLogLifecycle();
+    return transport;
   },
 
   /**
@@ -1220,25 +1219,87 @@ module.exports = {
    * @returns {Function} Winston Elasticsearch transformer.
    */
   createElasticLogTransformer: function () {
+    const { ElasticsearchTransformer } = require("winston-elasticsearch");
     let _self = this;
     return function (logData) {
-      return wElasticsearch.ElasticsearchTransformer(
+      return ElasticsearchTransformer(
         _self.redactLogValue(logData),
       );
     };
   },
 
   /**
-   * Creates or reuses the Elasticsearch logger client.
-   *
-   * @param {Object} options Elasticsearch client options.
-   * @returns {Object} Elasticsearch client.
-   * @sideEffects Caches client in `elasticClient`.
+   * Acquires the SDK client for one complete sink descriptor, or borrows an injected client.
+   * @param {Object} descriptor Elasticsearch options or a previously constructed client.
+   * @returns {Object} Client for that sink.
    */
-  createElasticLoggerClient: function (options) {
-    if (this.elasticClient === null) {
-      this.elasticClient = new elasticsearch.Client(options);
+  createElasticLoggerClient: function (descriptor) {
+    if (elasticShutdown) throw new Error("Elasticsearch logging is shutting down");
+    if (typeof descriptor?.bulk === "function" && typeof descriptor.cluster?.health === "function") {
+      return descriptor;
     }
-    return this.elasticClient;
+    const options = { ...descriptor };
+    if (options.node === undefined && options.nodes === undefined && options.cloud === undefined && options.hosts !== undefined) {
+      options.nodes = options.hosts;
+    }
+    delete options.hosts;
+    for (const [existing, snapshot] of elasticClients) {
+      if (_.isEqual(snapshot, options)) return existing;
+    }
+    const { Client } = require("@elastic/elasticsearch");
+    const client = new Client(options);
+    elasticClients.set(client, _.cloneDeep(options));
+    this.registerElasticLogLifecycle();
+    return client;
+  },
+
+  /** Registers late shutdown after early bootstrap acquires its first Elasticsearch resource. */
+  registerElasticLogLifecycle: function () {
+    const lifecycle = global.SERVICE?.DefaultRuntimeLifecycleService;
+    if ((!elasticClients.size && !elasticTransports.size) || !lifecycle?.registerContributor ||
+        lifecycle.getContributors().some(entry => entry.name === "elasticLogSinks")) return;
+    lifecycle.registerContributor("elasticLogSinks", {
+      order: Number.MAX_SAFE_INTEGER,
+      shutdown: () => this.closeElasticLogTransports(),
+    });
+  },
+
+  /**
+   * Finishes the selected Winston transports before closing owned SDK clients. Early startup failure
+   * may have created a sink before the shared lifecycle service was loaded.
+   * @returns {Promise<void>} Settles after all owned clients have been offered shutdown.
+   */
+  closeElasticLogTransports: function () {
+    if (elasticShutdown) return elasticShutdown;
+    if (!elasticClients.size && !elasticTransports.size) return Promise.resolve();
+    const transports = [...elasticTransports];
+    const clients = [...elasticClients.keys()];
+    const lifecycle = global.SERVICE?.DefaultRuntimeLifecycleService;
+    const owner = typeof lifecycle?.resolveTimeout === "function" ? lifecycle : require("./DefaultRuntimeLifecycleService");
+    const budget = owner.resolveTimeout("contributorTimeoutMs");
+    elasticShutdown = (async () => {
+      let deadline;
+      let failed = false;
+      try {
+        const finished = Promise.allSettled(transports.map(transport => new Promise((resolve, reject) => {
+          transport.once("error", reject);
+          transport.end(() => { transport.removeListener("error", reject); resolve(); });
+        })));
+        const outcome = await Promise.race([finished, new Promise(resolve => {
+          deadline = setTimeout(() => resolve(null), budget);
+        })]);
+        failed = !outcome || outcome.some(item => item.status === "rejected");
+      } finally {
+        clearTimeout(deadline);
+        for (const transport of transports) elasticTransports.delete(transport);
+        const closed = await Promise.allSettled(clients.map(async client => {
+          await client.close();
+          elasticClients.delete(client);
+        }));
+        failed ||= closed.some(item => item.status === "rejected");
+      }
+      if (failed) throw new Error("Elasticsearch log sink shutdown was incomplete");
+    })().finally(() => { elasticShutdown = undefined; });
+    return elasticShutdown;
   },
 };

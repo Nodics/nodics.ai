@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "locationMap",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "locationMap",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "ac3e923556268e2d4afb83c4f578df949887de742208bf4a1848aa7c2749bc4c",
+      "generatedHashes": {
+        "docs-v001/records/documentation/locationMapDocumentationRelease003ComponentData.js": "e9f3fc3c105ddf5471556df2bb5592cd8c4cb758397b6a1e9d371d1e36248be7",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003PageMetadataData.js": "3255897d4fb611ec893b28c50626903a703d3c10f4cd694e590ff1930aca2cbd",
+        "docs-v001/records/documentation/locationMapDocumentationNodeData.js": "f867e7dae9cebc4fe992944e0742f183631adbcac14e5903d4a5eaafb43c98fa",
+        "docs-v001/records/documentation/locationMapDocumentationPageData.js": "19a2e6bfaf609803bb1b203554ff0e7d000c261cf8868ff628529b05fb1d8159",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003RouteData.js": "52c184cb98bb911d9b3d76d876155f4dad349128f4981728ec97d5fd42747b16",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003SearchMetadataData.js": "7b3fb89e752c79f9bf391a72d80ae4fa7c486f6d5b7635acaec332e0de632726",
+        "docs-v001/records/documentation/locationMapDocumentationRelease003PublicationStateData.js": "9a40295451a7398faa1c0c364efd6c7c1347a1e7d439f81081bd875b08123b00",
+        "docs-v001/headers/100_locationMapDocumentationRelease003ContentPackHeader.js": "790f0d364808828dbf4cbc768c689f3fafb1d1ac09357b9f3aaf6b6ffad7f989"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

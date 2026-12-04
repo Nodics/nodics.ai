@@ -9,13 +9,11 @@
 
  */
 
-const _ = require('lodash');
-
 /**
  * @module nodics.foundation/modules/nbpm/src/service/stategies/defaultDurationalCarrierCodeGeneratorService
  * @description Implements nbpm default durational carrier code generator service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -55,7 +53,8 @@ module.exports = {
      */
 
     generateCarrierCode: function (options) {
-        let timeProps = [(new Date()).getFullYear(), (new Date()).getMonth(), (new Date()).getDate(), (new Date()).getHours(), (new Date()).getMinutes(), (new Date()).getSeconds()];
+        const time = new Date();
+        const timeProps = [time.getFullYear(), time.getMonth(), time.getDate(), time.getHours(), time.getMinutes(), time.getSeconds()];
         if (!options.params || !options.params.pattern) {
             throw new CLASSES.WorkflowError('Invalid pattern defined in configuration');
         } else if (timeProps.length != options.params.pattern.split('_').length) {
@@ -69,13 +68,13 @@ module.exports = {
                 }
                 let val = parseInt(item);
                 if (isNaN(val)) {
-                    timeData.push(eval(timeProps[index]));
+                    timeData.push(timeProps[index]);
                 } else {
                     timeData.push(val);
                     startZero = true;
                 }
             });
-            let carrierCode = timeData.join(options.params.pattern.delimiter || '_');
+            let carrierCode = timeData.join(options.params.delimiter ?? CONFIG.get('defaultWorkflowConfig', options.tenant ?? options.schemaDef?.tenant).sourceBuilder.codeStrategy.params.delimiter);
             if (options.workflow.carrierDetail && options.workflow.carrierDetail.postFix) {
                 carrierCode = options.workflow.carrierDetail.postFix.toUpperCaseFirstChar() + '_' + carrierCode;
             }

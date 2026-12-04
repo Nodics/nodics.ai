@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module dynamo/test/dynamoRouteContract
+ * @description Checks methods, controllers, operations and permissions for the four protected class configuration routes.
+ * @layer test
+ * @owner dynamo
+ * @override Use the router contract helper to assert a project-owned route and its exact permission.
+ */
+
 const { assertRouteContracts } = require('../../nRouter/test/routerContractTestUtils');
 const routerConfig = require('../src/router/routers');
 

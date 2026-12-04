@@ -20,3 +20,10 @@ Otherwise use the existing module invocation path with the unchanged token and
 exact API. Cohosting or renaming a server does not authorize imports, alter signed
 identity or migrate workflow/schema association records. Source-only bridge and
 routing tests are offline; they do not qualify runtime workflow installation.
+
+The schema association belongs to the tenant whose Workflow record was read. A
+module shares one event emitter across tenants. Its Workflow callback looks up
+the original tenant's active model association and the current node selection
+before forwarding the unchanged envelope. Revocation in one tenant preserves
+eligible peers. Removing the final selection detaches only the callback
+installed by Workflow. A conflicting signed or event tenant stops delivery.

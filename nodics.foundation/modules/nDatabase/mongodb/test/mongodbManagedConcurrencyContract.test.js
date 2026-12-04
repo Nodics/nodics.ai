@@ -9,7 +9,9 @@
 
  */
 
-/** @module mongodb/test/mongodbManagedConcurrencyContract @description Verifies atomic provider writes and transaction propagation for managed counters. @layer test @owner mongodb */
+/** @module mongodb/test/mongodbManagedConcurrencyContract @description Verifies atomic provider writes and transaction propagation for managed counters. @layer test @owner mongodb
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');

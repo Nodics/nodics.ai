@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/controller/identity/defaultProfileGiftNotificationRecipientController @description Private no-store gift recipient HTTP entry preserving original runtime authority. @layer controller @owner profile */
+/**
+ * @module profile/controller/identity/defaultProfileGiftNotificationRecipientController
+ * @description Private no-store gift recipient HTTP entry preserving original runtime authority.
+ * @layer controller
+ * @owner profile
+ * @override A later active module can extend DefaultProfileGiftNotificationRecipientController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Delegates the original sensitive context without constructing an authenticated identity. */
   resolve: function (request, callback) {

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSystem/nodics
  * @description Registers the nSystem module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nSystem
+ * @owner system
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {

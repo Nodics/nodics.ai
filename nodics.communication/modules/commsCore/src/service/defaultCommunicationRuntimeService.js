@@ -9,14 +9,40 @@
 
  */
 "use strict";
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { confirmedModuleResponsePayload } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
+const ownerDefaults = require('../../config/properties').communication;
+
 /**
  * @module commsCore/service/defaultCommunicationRuntimeService
  * @description Binds Communication intents to generated storage, delivery claims and configured transports. Optional read-only source checks precede dispatch; retries never repeat domain mutations or rendering.
  * @owner commsCore @layer service
  * @override Deployments configure templates, transports and recipient resolvers. Preserve tenant isolation, immutable command identity and uncertain-send handling.
  */
+const { intentCode: communicationIntentCode } = require("./defaultCommunicationCoreService");
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 module.exports = {
+  /** Opens one receiver scope. Its module selections never replace caller authentication. */
+  sourceApproval: function (request, sourceModule, scopeCode) {
+    const verification = scopeCode === "verificationSources";
+    const fail = () => { throw new Error("Communication source is not configured"); };
+    if (!verification && scopeCode !== "intentSources") fail();
+    const authority = SERVICE.DefaultRuntimeReceiverApprovalService;
+    if (authority) {
+      return authority.open(request, "commsSchema", scopeCode).then(proof => {
+        if (!proof.entries.every(source => typeof source === "string") || !proof.entries.includes(sourceModule)) fail();
+        return () => authority.assertCurrent(proof, request, "commsSchema", scopeCode);
+      });
+    }
+    // A framework runtime must use nAuth's acknowledged lookup. Standalone
+    // service composition has no NODICS schema registry or persisted scope.
+    if (typeof NODICS !== "undefined" && typeof NODICS.getModule === "function") fail();
+    const tenant = request.authData?.tenant || request.tenant;
+    const configured = verification ? CONFIG.get("communicationVerification", tenant)?.stored?.trustedSourceModules :
+      CONFIG.get("communication", tenant)?.trustedSourceModules;
+    if (!Array.isArray(configured) || !configured.includes(sourceModule)) fail();
+  },
   /** Resolves an explicitly selected provider type; definitions never enroll credentials or enable channels. */
   providerPolicy: function (policy, channel) {
     const selected = policy.providers?.[channel];
@@ -39,18 +65,74 @@ module.exports = {
       throw new Error("COMMUNICATION_PROVIDER_TYPE_INVALID");
     return { ...defaults, ...selected };
   },
+  /** Resolves exact transport selection independently of content, intent admission and credential values. */
+  channelSelection: async function (tenant, policy, channel) {
+    const selected = policy.providers?.[channel];
+    const scopeCode = channel === "TELEGRAM" ? "telegramOutboundDelivery" :
+      channel === "EMAIL" ? "employeeSmtpDelivery" : undefined;
+    if (!scopeCode || selected === false || selected === null ||
+        (typeof NODICS === "undefined" || !NODICS.getModule?.("commsSchema"))) return selected;
+
+    const approval = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const scope = approval.scope(tenant, "commsSchema", scopeCode);
+    const decision = await approval.read(scope);
+    if (approval.scope(tenant, "commsSchema", scopeCode).code !== scope.code)
+      throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
+    if (!decision) return selected;
+    if (decision.status !== "APPROVED" || decision.entries.length !== 1)
+      throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
+
+    const entry = decision.entries[0];
+    if (channel === "TELEGRAM" && entry?.type === "TELEGRAM" &&
+        Object.keys(entry).length === 2 && typeof entry.credentialReference === "string" &&
+        /^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(entry.credentialReference) &&
+        (!selected || (selected.type === "TELEGRAM" && selected.credentialReferences?.length === 1 &&
+          selected.credentialReferences[0] === entry.credentialReference))) {
+      return { ...selected, type: "TELEGRAM", credentialReferences: [entry.credentialReference] };
+    }
+    if (channel === "EMAIL" && entry?.type === "SMTP" && entry.mode === "SMTP" && entry.sandboxOnly === false &&
+        Object.keys(entry).length === 3 && (!selected || selected.type === "SMTP")) {
+      const smtp = CONFIG.get("smtpCommsProvider", tenant);
+      if (smtp?.senderReference === "employeeMail" && smtp?.credentialReference === "employeeMail")
+        return { ...selected, type: "SMTP", mode: "SMTP", sandboxOnly: false };
+    }
+    throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
+  },
+
+  /**
+   * Resolves the nSystem delivery field from the sole approved Telegram slot.
+   * @param {string} schemaCode Runtime configuration schema identity.
+   * @param {string} fieldCode Sensitive token field identity.
+   * @param {string} [tenant] Effective configuration tenant.
+   * @returns {string|undefined} Unique slot or the schema's inherited default.
+   * @throws {Error} An invalid schema, field or selected credential.
+   */
+  resolveRuntimeCredentialReference: async function (schemaCode, fieldCode, tenant = CONFIG.get("defaultTenant") || "default") {
+    if (schemaCode !== "telegramDelivery" || fieldCode !== "botToken") {
+      throw new CLASSES.NodicsError("ERR_SYS_00002", "Communication credential schema is invalid");
+    }
+    const policy = CONFIG.get("communication", tenant) || {};
+    const references = (await this.channelSelection(tenant, policy, "TELEGRAM"))?.credentialReferences;
+    if (!Array.isArray(references) || references.length !== 1) return undefined;
+    if (typeof references[0] !== "string") {
+      throw new CLASSES.NodicsError("ERR_SYS_00002", "Telegram delivery credential selector is invalid");
+    }
+    return references[0];
+  },
+  /** Resolves the launch value only for the tenant's sole admitted Telegram delivery slot. */
+  resolveRuntimeCredentialLaunchValue: async function (schemaCode, fieldCode, reference, tenant) {
+    const selectedReference = await this.resolveRuntimeCredentialReference(schemaCode, fieldCode, tenant);
+    if (selectedReference === undefined) return undefined;
+    return SERVICE.DefaultRuntimeCredentialService?.resolveLaunchValue({
+      reference,
+      selectedReference,
+      tenant,
+      definition: CONFIG.get("communication", tenant)?.telegramDelivery?.launchCredential,
+    });
+  },
   /** Detaches the generated persistence result. */
   rows: function (response) {
-    if (
-      !response ||
-      response.error ||
-      response.success === false ||
-      typeof response.code !== "string" ||
-      !response.code.startsWith("SUC_") ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      !Array.isArray(response.result)
-    ) {
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) || !Array.isArray(response.result)) {
       throw new Error("Communication storage read could not be confirmed");
     }
     return JSON.parse(JSON.stringify(response.result));
@@ -80,14 +162,22 @@ module.exports = {
   /** Reads only within the trusted tenant using generated repositories. */
   list: async function (schema, request, query, limit = 100) {
     const context = this.context(request);
-    return this.rows(
-      await SERVICE["Default" + schema + "Service"].get({
-        ...context,
-        query: { ...query, tenant: context.tenant },
-        searchOptions: { pageSize: limit, pageNumber: 1 },
-        options: { recursive: false, skipItemCache: true },
-      }),
-    );
+    const selection = { ...query, tenant: context.tenant };
+    const response = await SERVICE["Default" + schema + "Service"].get({
+      ...context, query: selection, searchOptions: { pageSize: limit, pageNumber: 1 },
+      options: { recursive: false, skipItemCache: true },
+    });
+    const rows = this.rows(response);
+    const totals = [response.count, response.total, response.totalCount].filter(value => value !== undefined);
+    if (rows.length > limit || (typeof query.code === "string" && !isCompleteGeneratedFind(response, 1)) ||
+        totals.some(total => !Number.isSafeInteger(total) || total < rows.length || total !== totals[0]) ||
+        new Set(rows.map(row => row?.code)).size !== rows.length ||
+        rows.some(row => typeof row?.code !== "string" || !row.code ||
+          Object.entries(selection).some(([key, value]) => Array.isArray(value?.$in)
+            ? !value.$in.includes(row[key]) : !isDeepStrictEqual(row[key], value)))) {
+      throw new Error("Communication storage selection could not be confirmed");
+    }
+    return rows;
   },
   /** Loads a private intent by exact stable code. */
   read: async function (request, code) {
@@ -95,26 +185,23 @@ module.exports = {
   },
   /** Creates a unique record without upsert so a competing request cannot overwrite evidence. */
   create: async function (schema, request, model) {
+    const context = this.context(request);
+    const managedIntent = schema === "CommsIntent";
+    if (managedIntent && model.revision !== 0)
+      throw new Error("A new communication intent requires initial revision zero");
+    const options = managedIntent
+      ? { recursive: false, upsert: false }
+      : { recursive: false, insertOnly: true };
     const response = await SERVICE["Default" + schema + "Service"].save({
-      ...this.context(request),
-      model: { ...model, tenant: this.context(request).tenant, active: true },
-      options: { recursive: false },
+      ...context, model: { ...model, tenant: context.tenant, active: true }, options,
     });
-    this.assertWrite(response);
+    this.assertWrite(response, model.code, context.tenant);
   },
-  /** Requires canonical acknowledgement before a persisted command can be treated as applied. */
-  assertWrite: function (response) {
-    if (
-      !response ||
-      response.error ||
-      response.success === false ||
-      typeof response.code !== "string" ||
-      !response.code.startsWith("SUC_") ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length))
-    ) {
+  /** Confirms the exact identity returned by the generated insert. */
+  assertWrite: function (response, code, tenant) {
+    const row = confirmedGeneratedInsertRow(response);
+    if (!row || !code || !tenant || row.code !== code || row.tenant !== tenant)
       throw new Error("Communication storage write could not be confirmed");
-    }
   },
   /** Claims an exact revision and proves this writer by private marker/readback before invoking transport. */
   update: async function (request, current, patch) {
@@ -143,13 +230,7 @@ module.exports = {
       },
       options: { recursive: false },
     });
-    this.assertWrite(response);
-    if (
-      response.result &&
-      Object.hasOwn(response.result, "matchedCount") &&
-      response.result.matchedCount !== 1
-    )
-      throw new Error("Communication claim was not applied");
+    if (!isConfirmedGeneratedRevisionUpdate(response)) throw new Error("Communication claim was not applied");
     const saved = await this.read(request, current.code);
     if (
       !saved ||
@@ -181,11 +262,11 @@ module.exports = {
   },
   /** Persists an immutable command using an active configured or published template. */
   request: async function (request, command) {
-    const policy = CONFIG.get("communication") || {},
-      context = this.context(request),
+    const context = this.context(request),
+      policy = CONFIG.get("communication", context.tenant) || {},
       core = SERVICE.DefaultCommunicationCoreService;
-    if (!(policy.trustedSourceModules || []).includes(command.sourceModule))
-      throw new Error("Communication source is not configured");
+    command = { ...command, tenant: context.tenant };
+    const confirmAdmission = await this.sourceApproval(request, command.sourceModule, "intentSources");
     if (command.requiresSourceEligibility !== undefined && command.requiresSourceEligibility !== true)
       throw new Error('Communication source eligibility selection is invalid');
     if (policy.dispatchEligibilityOwners?.[command.sourceModule]?.[command.sourceType])
@@ -207,13 +288,7 @@ module.exports = {
         command[key].length > 512
       )
         throw new Error("Communication command is incomplete");
-    command = { ...command, tenant: context.tenant };
-    const code =
-      "COMM_" +
-      crypto
-        .createHash("sha256")
-        .update(JSON.stringify([context.tenant, command.idempotencyKey]))
-        .digest("hex");
+    const code = communicationIntentCode(context.tenant, command.idempotencyKey);
     const commandHash = core.hash([
       command.sourceModule,
       command.sourceType,
@@ -229,47 +304,42 @@ module.exports = {
     ]);
     let existing = await this.read(request, code);
     if (existing) {
+      await confirmAdmission?.();
       if (existing.commandHash !== commandHash)
         throw new Error("Communication idempotency conflict");
       return this.project(existing);
     }
     const configured = policy.templates?.[command.templateCode];
-    let template =
-      configured ||
-      SERVICE.DefaultCommunicationTemplateService?.resolve(command, policy);
-    if (!template) {
-      const parent = (
-        await this.list(
-          "CommsTemplate",
-          request,
-          { code: command.templateCode, status: "ACTIVE" },
-          1,
-        )
-      )[0];
-      if (parent) {
-        const version = (
-          await this.list(
-            "CommsTemplateVersion",
-            request,
-            {
-              templateCode: parent.code,
-              version: parent.currentVersion,
-              locale: command.locale,
-              channel: command.channel,
-              status: "ACTIVE",
-            },
-            1,
-          )
-        )[0];
-        if (version)
-          template = {
-            ...version,
-            declaredVariables: parent.declaredVariables,
-            purpose: parent.purpose,
-            channels: parent.channels,
-            sourceModules: parent.sourceModules,
-          };
-      }
+    const parents = await this.list("CommsTemplate", request, { code: command.templateCode }, 2);
+    if (parents.length > 1) throw new Error("Communication template identity is ambiguous");
+    const [parent] = parents;
+    if (parent && (parent.tenant !== context.tenant || parent.code !== command.templateCode))
+      throw new Error("Communication template identity is invalid");
+    let template;
+    if (!parent) {
+      template = configured || SERVICE.DefaultCommunicationTemplateService?.resolve(command, policy);
+    } else if (parent.status === "ACTIVE" && parent.active !== false) {
+      const versions = await this.list(
+        "CommsTemplateVersion",
+        request,
+        { templateCode: parent.code, version: parent.currentVersion, locale: command.locale, channel: command.channel },
+        2,
+      );
+      if (versions.length > 1) throw new Error("Communication template version is ambiguous");
+      const [version] = versions;
+      if (version &&
+          (version.tenant !== context.tenant || version.templateCode !== parent.code ||
+            version.version !== parent.currentVersion || version.locale !== command.locale ||
+            version.channel !== command.channel))
+        throw new Error("Communication template version identity is invalid");
+      if (version?.status === "ACTIVE" && version.active !== false)
+        template = {
+          ...version,
+          declaredVariables: parent.declaredVariables,
+          purpose: parent.purpose,
+          channels: parent.channels,
+          sourceModules: parent.sourceModules,
+        };
     }
     if (
       !template ||
@@ -290,7 +360,8 @@ module.exports = {
       if (template.resourceCode !== command.templateCode)
         throw new Error("Communication template resource identity is invalid");
       const reference = template;
-      template = SERVICE.DefaultCommunicationTemplateService.resolve(command, {
+      const templates = SERVICE.DefaultCommunicationTemplateService;
+      const selected = {
         ...policy,
         templateResources: {
           ...policy.templateResources,
@@ -299,7 +370,9 @@ module.exports = {
             [command.templateCode]: true,
           },
         },
-      });
+      };
+      template = templates.resolve(command, selected) ||
+        templates.resolve(command, selected, command.sourceModule);
       if (
         !template ||
         template.version !== reference.version ||
@@ -333,18 +406,19 @@ module.exports = {
       correlationId: command.correlationId || code,
       ...(command.requiresSourceEligibility === true ? { requiresSourceEligibility: true } : {}),
     };
+    await confirmAdmission?.();
     try {
       await this.create("CommsIntent", request, intent);
     } catch (error) {
       existing = await this.read(request, code);
       if (!existing) throw error;
+      await confirmAdmission?.();
       if (existing.commandHash !== commandHash)
         throw new Error("Communication idempotency conflict");
       return this.project(existing);
     }
-    return prepared.suppressed
-      ? this.project(intent)
-      : this.deliver(request, code);
+    await confirmAdmission?.();
+    return prepared.suppressed ? this.project(intent) : this.deliver(request, code);
   },
   /** Sends one persisted command; an expired external-send claim is uncertain and never blindly replayed. */
   deliver: async function (request, code) {
@@ -372,7 +446,7 @@ module.exports = {
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     let current = await this.read(request, code);
     if (!current) throw new Error("Communication intent not found");
-    const policy = CONFIG.get("communication") || {};
+    const policy = CONFIG.get("communication", request.tenant) || {};
     if (current.status === "DELIVERING") {
       if (new Date(current.leaseExpiresAt).getTime() > Date.now())
         return this.project(current);
@@ -409,7 +483,12 @@ module.exports = {
       return this.project(
         await this.update(request, current, { status: "SUPPRESSED" }),
       );
-    if ((current.attempt || 0) >= policy.maximumAttempts)
+    const { maximumAttempts } = SERVICE.DefaultCommunicationCoreService.validateRetryPolicy(policy);
+    const { deliveryLeaseMilliseconds = ownerDefaults.deliveryLeaseMilliseconds } = policy;
+    if (!Number.isSafeInteger(deliveryLeaseMilliseconds) || deliveryLeaseMilliseconds < 1) {
+      throw new Error("Communication delivery lease policy is invalid");
+    }
+    if ((current.attempt || 0) >= maximumAttempts)
       return this.project(
         await this.update(request, current, { status: "DEAD_LETTER" }),
       );
@@ -419,7 +498,7 @@ module.exports = {
       status: "DELIVERING",
       attempt: (current.attempt || 0) + 1,
       leaseExpiresAt: new Date(
-        Date.now() + (policy.deliveryLeaseMilliseconds || 120000),
+        Date.now() + deliveryLeaseMilliseconds,
       ),
     });
     let outcome,
@@ -469,19 +548,40 @@ module.exports = {
         }
         outcome = { status: "DELIVERED", providerReference: inboxCode };
       } else {
-        const provider = this.providerPolicy(policy, current.channel);
+        const { tenant, channel } = current;
+        const deliveryPolicy = CONFIG.get("communication", tenant) || {};
+        let selection;
+        try {
+          selection = await this.channelSelection(tenant, deliveryPolicy, channel);
+        } catch (_) {
+          outcome = { status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED" };
+        }
+        const provider = outcome ? undefined : this.providerPolicy({
+          ...deliveryPolicy, providers: { [channel]: selection },
+        }, channel);
         providerCode = provider?.code || current.channel;
         const adapter = provider && SERVICE[provider.service];
-        if (!adapter)
+        if (!outcome && !adapter)
           outcome = {
             status: "RETRY_PENDING",
             responseCode: "PROVIDER_UNAVAILABLE",
           };
-        else
+        else if (!outcome)
           outcome = await adapter.deliver({
             request,
             intent: current,
             policy: provider,
+            deliverySelectionIsCurrent: async () => {
+              try {
+                const latestPolicy = CONFIG.get("communication", tenant) || {};
+                const latestSelection = await this.channelSelection(tenant, latestPolicy, channel);
+                return isDeepStrictEqual(provider, this.providerPolicy({
+                  ...latestPolicy, providers: { [channel]: latestSelection },
+                }, channel));
+              } catch (_) {
+                return false;
+              }
+            },
           });
       }
     } catch (error) {
@@ -505,17 +605,9 @@ module.exports = {
         responseCode: "INVALID_PROVIDER_OUTCOME",
       };
     if (outcome.status === "RETRY_PENDING") {
-      if (current.attempt >= policy.maximumAttempts)
-        outcome.status = "DEAD_LETTER";
-      else
-        outcome.nextAttemptAt = new Date(
-          Date.now() +
-            Math.min(
-              policy.maximumRetryMilliseconds || 300000,
-              (policy.baseRetryMilliseconds || 1000) *
-                2 ** (current.attempt - 1),
-            ),
-        );
+      const retry = SERVICE.DefaultCommunicationCoreService.retry(current.attempt - 1, Date.now(), policy);
+      outcome.status = retry.status;
+      if (retry.nextAttemptAt) outcome.nextAttemptAt = retry.nextAttemptAt;
     }
     const evidence = SERVICE.DefaultCommunicationCoreService.outcome(
       current.code,
@@ -540,9 +632,9 @@ module.exports = {
       }),
     );
   },
-  /** Uses canonical DMS local/remote ownership routing for an explicitly contributed domain owner; no catch/fallback or caller-selected transport. */
+  /** Uses the local owner service or verified HTTPS for the explicitly contributed domain owner. */
   moduleSourceEligibility: async function (request, owner, input) {
-    const p = CONFIG.get('communication')?.sourceEligibilityTransport;
+    const p = CONFIG.get('communication', input.tenant)?.sourceEligibilityTransport;
     const bytes = p?.validation?.responseBytes;
     const authority = owner?.targetAuthority;
     if (!owner || Object.keys(owner).sort().join(',') !== 'apiName,moduleName,serviceName,targetAuthority' ||
@@ -557,23 +649,17 @@ module.exports = {
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < p.validation.minimum || p.timeoutMs > p.validation.maximum ||
         !Number.isSafeInteger(bytes?.minimum) || !Number.isSafeInteger(bytes?.maximum) ||
         bytes.minimum < 1 || bytes.minimum > bytes.maximum ||
-        !Number.isSafeInteger(p.maxResponseBytes) || p.maxResponseBytes < bytes.minimum || p.maxResponseBytes > bytes.maximum ||
-        typeof p.allowInsecureLoopback !== 'boolean') throw new Error('COMMUNICATION_SOURCE_ELIGIBILITY_UNCONFIRMED');
+        !Number.isSafeInteger(p.maxResponseBytes) || p.maxResponseBytes < bytes.minimum || p.maxResponseBytes > bytes.maximum) throw new Error('COMMUNICATION_SOURCE_ELIGIBILITY_UNCONFIRMED');
     const { tenant, authData, ...body } = input;
     const call = { moduleName: owner.moduleName, serviceName: owner.serviceName, operationName: 'isDispatchEligible',
       targetAuthority: structuredClone(authority), tenant, request: { ...body, tenant, authData }, requireInternalAuth: true,
       methodName: 'POST', apiName: owner.apiName, requestBody: body, timeoutMs: p.timeoutMs,
       maxAttempts: 1, followRedirects: false, maxResponseBytes: p.maxResponseBytes,
-      secureTransport: { required: true, allowInsecureLoopback: p.allowInsecureLoopback } };
-    let response = await SERVICE.DefaultLoggerService.runSensitiveOperation(call, () => SERVICE.DefaultModuleService.invokeModule(call));
-    for (let depth = 0; depth < 6; depth++) {
-      if (!response || typeof response !== 'object' || Array.isArray(response) || response.error || response.success === false ||
-          /^ERR_/.test(response.code || '') || response.errors?.length) throw new Error('COMMUNICATION_SOURCE_ELIGIBILITY_UNCONFIRMED');
-      if (response.data !== undefined) response = response.data;
-      else if (response.result !== undefined) response = response.result;
-      else return response;
-    }
-    throw new Error('COMMUNICATION_SOURCE_ELIGIBILITY_UNCONFIRMED');
+      secureTransport: { required: true } };
+    const response = await SERVICE.DefaultLoggerService.runSensitiveOperation(call, () => SERVICE.DefaultModuleService.invokeModule(call));
+    const evidence = confirmedModuleResponsePayload(response, 5);
+    if (!evidence || Array.isArray(evidence)) throw new Error('COMMUNICATION_SOURCE_ELIGIBILITY_UNCONFIRMED');
+    return evidence;
   },
   /** Calls only a framework-contributed read-only owner using original frozen intent coordinates, never content or caller handlers. */
   sourceEligible: async function (request, intent, policy) {
@@ -641,11 +727,11 @@ module.exports = {
     const history = (current.reconciliation || []).concat(evidence);
     if (history.length > 10)
       throw new Error("Communication reconciliation limit reached");
-    if (
-      decision.action === "AUTHORIZE_RESEND" &&
-      current.attempt >= (CONFIG.get("communication") || {}).maximumAttempts
-    )
-      throw new Error("Delivery attempt budget is exhausted");
+    if (decision.action === "AUTHORIZE_RESEND") {
+      const policy = CONFIG.get("communication", this.context(request).tenant);
+      const { maximumAttempts } = SERVICE.DefaultCommunicationCoreService.validateRetryPolicy(policy);
+      if (current.attempt >= maximumAttempts) throw new Error("Delivery attempt budget is exhausted");
+    }
     const status =
       decision.action === "MARK_DELIVERED"
         ? "DELIVERED"

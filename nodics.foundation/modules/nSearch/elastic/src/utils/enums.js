@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nSearch/elastic/src/utils/enums.js
- * @description Provides shared elastic enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for elastic enumerations. This file contributes no entries.
+ * @layer config
  * @owner elastic
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

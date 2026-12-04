@@ -31,13 +31,16 @@ module.exports = {
             isDeepStrictEqual(request.ownerRef, owner));
     },
     /** Keeps unselected defaults inert; selection still requires the existing independent qualification policy. @param {Object} request Store scope. @returns {boolean} Selected consent-backed delivery. */
-    selected: function (request) {
+    selected: async function (request) {
         const publication = SERVICE.DefaultPromotionPublicationService;
-        if (CONFIG.get('promotion')?.publication?.delivery?.enabled === true && !publication?.deliveryEnabled) this.fail();
-        if (!publication?.deliveryEnabled?.(request)) return false;
+        if (typeof publication?.deliveryEnabled !== 'function') {
+            if (SERVICE.DefaultModuleService?.isLocalModuleActive?.('publish') === true) this.fail();
+            return false;
+        }
+        if (!(await publication.deliveryEnabled(request))) return false;
         const seller = SERVICE.DefaultCouponSellerAuthorizationService;
         if (!seller?.policy) this.fail();
-        return seller.policy() !== undefined;
+        return seller.policy(request.tenant) !== undefined;
     },
     /** Detaches only authority and bounded read inputs, never cloning routed transports or admitting payload flags. @param {Object} request Original request. @returns {Object} Stable inputs. */
     detached: function (request) {
@@ -55,7 +58,7 @@ module.exports = {
     assertInstalled: async function (request) {
         try {
             const r = { tenant: request.tenant }, seller = SERVICE.DefaultCouponSellerAuthorizationService;
-            if (!this.identifier(r.tenant) || !seller?.policy?.() ||
+            if (!this.identifier(r.tenant) || !seller?.policy?.(r.tenant) ||
                 !SERVICE.DefaultPromotionOperationService?.requireOperationalRuntime ||
                 !SERVICE.DefaultCouponSecureIssuanceService?.persistence ||
                 !SERVICE.DefaultCouponSecureIssuanceService.privateOperation ||
@@ -213,7 +216,14 @@ module.exports = {
             snapshots: new WeakMap([[request, structuredClone(request)], [context, structuredClone(context)]]) };
         admissions.set(request, expected); admissions.set(context, expected);
         try {
-            const result = await owner.couponPoolAvailability(request);
+            let result;
+            try {
+                result = await owner.couponPoolAvailability(request);
+            } catch (error) {
+                if (!intent.publicCatalogue ||
+                    !SERVICE.DefaultCouponSellerAuthorizationService?.isExpiredOriginalConsent?.(error)) throw error;
+                result = { available: false };
+            }
             if (!expected.resolved) this.fail();
             this.resolveReadContext(request);
             if (!result || typeof result.available !== 'boolean' || result.error ||
@@ -229,10 +239,42 @@ module.exports = {
             return safe;
         } finally { admissions.delete(request); admissions.delete(context); }
     },
+    /**
+     * Reads a direct issuer's retained offer for the exact verified Cart participant and counts its available supply.
+     * @param {Object} command Original in-flight Product availability command.
+     * @returns {Promise<Object|undefined>} Non-reserving Promotion availability, or no direct offer.
+     * @override Preserve separate signed shopper, Product and receiver authority and the read-only boundary.
+     */
+    ownCartOfferAvailability: async function (command) {
+        const intent = intents.get(command);
+        if (!intent?.cartMembership) return undefined;
+        this.assertReadPurpose(command, 'PRODUCT', command.productCode);
+        this.resolveReadContext(command);
+        const publication = SERVICE.DefaultPromotionPublicationService;
+        const allocation = SERVICE.DefaultCouponOfferAllocationService;
+        const owner = SERVICE.DefaultPromotionOperationService;
+        const source = intent.cartMembership;
+        memberships.set(command, { command: structuredClone(command), projection: source.projection,
+            original: source.original, snapshot: structuredClone(source.original) });
+        try {
+            const policy = await publication.readOwnProductPolicy(command);
+            if (!policy?.couponOffer) return undefined;
+            const issuer = { moduleName: 'profile', schemaName: 'enterprise', code: command.enterpriseCode };
+            if (policy.tenant !== command.tenant || policy.enterpriseCode !== command.enterpriseCode ||
+                policy.status !== 'ACTIVE' || policy.active === false ||
+                !isDeepStrictEqual(policy.issuerEnterpriseRef, issuer) || !isDeepStrictEqual(policy.vendorEnterpriseRef, issuer)) this.fail();
+            this.assertProductPolicy(command, policy);
+            owner.assertSupportedCouponBenefit(policy);
+            const result = await allocation.availability(command, policy);
+            if (!isDeepStrictEqual(await publication.readOwnProductPolicy(command), policy)) this.fail();
+            this.resolveMembershipRead(command);
+            return result;
+        } finally { memberships.delete(command); }
+    },
     /** Validates original public authority independently of catalogue enterprise scope; this helper mints no admission. @param {Object} request Public Product selector. @returns {Object|undefined} Detached selected quantity-one read. */
-    publicRequest: function (request) {
+    publicRequest: async function (request) {
         const r = this.detached(request);
-        if (!this.selected(r)) return undefined;
+        if (!(await this.selected(r))) return undefined;
         const auth = r.authData;
         if (auth.isSystem === true || auth.principalType !== undefined && !['human', 'customer', 'anonymous'].includes(auth.principalType) ||
             auth.tokenType !== undefined && auth.tokenType !== 'access' || r.quantity !== undefined && r.quantity !== '1' && r.quantity !== 1) this.fail();
@@ -247,7 +289,7 @@ module.exports = {
         const entries = [], result = new Map();
         try {
             for (const productCode of productCodes) {
-                const r = this.publicRequest({ ...request, productCode });
+                const r = (await this.publicRequest({ ...request, productCode }));
                 if (!r) { result.set(productCode, undefined); continue; }
                 await this.assertInstalled(r);
                 const projection = await this.visibleProduct(r);
@@ -255,7 +297,8 @@ module.exports = {
                     authData: structuredClone(r.authData) };
                 const command = { ...context, productCode, quantity: '1', authData: structuredClone(r.authData) };
                 const references = new Set();
-                intents.set(command, { context, request: structuredClone(command), snapshot: structuredClone(context), batch, references });
+                intents.set(command, { context, request: structuredClone(command), snapshot: structuredClone(context),
+                    publicCatalogue: true, batch, references });
                 const entry = { r, projection, context, command, references };
                 entries.push(entry);
                 const policy = SERVICE.DefaultPromotionSellerPolicyService;
@@ -286,7 +329,7 @@ module.exports = {
             batch.phase = 'READ';
             for (const entry of entries) {
                 const supply = await this.dispatchAvailability(entry.command, entry.context);
-                result.set(entry.r.productCode, SERVICE.DefaultCouponOfferService.publicSupply(supply));
+                result.set(entry.r.productCode, SERVICE.DefaultCouponOfferService.publicSupply(supply, entry.r.tenant));
             }
             batch.phase = 'VERIFY';
             for (const entry of entries) {
@@ -311,7 +354,7 @@ module.exports = {
     },
     /** Resolves complete issuer membership from public Product visibility and effective Promotion evidence without reserving, enumerating root policies publicly or replacing caller identity. */
     couponIssuerMemberships: async function (request, productCodes) {
-        const maximum = CONFIG.get('promotion')?.couponIssuerMembership?.maximumProducts;
+        const maximum = CONFIG.get('promotion', request?.tenant)?.couponIssuerMembership?.maximumProducts;
         if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 1000 || !Array.isArray(productCodes) ||
             productCodes.length > maximum || productCodes.some(code => !this.identifier(code)) ||
             new Set(productCodes).size !== productCodes.length) this.fail();
@@ -319,7 +362,7 @@ module.exports = {
         const snapshot = this.detached({ ...request, productCode: productCodes[0] }), codes = productCodes.slice(), entries = [], result = [];
         const unchanged = () => isDeepStrictEqual(this.detached({ ...request, productCode: codes[0] }), snapshot);
         for (const productCode of codes) {
-            const r = this.publicRequest({ ...request, productCode });
+            const r = (await this.publicRequest({ ...request, productCode }));
             if (!r || !unchanged()) this.fail();
             await this.assertInstalled(r);
             // Browsing selects a public Store, not the caller's operational
@@ -371,7 +414,7 @@ module.exports = {
         const request = downstream && typeof downstream === 'object' ? structuredClone(downstream) : undefined;
         const auth = source?.authData || {}, service = request?.authData || {};
         const productCodes = request?.productCodes || request?.payload?.productCodes || [];
-        const maximum = CONFIG.get('promotion')?.couponIssuerMembership?.maximumProducts;
+        const maximum = CONFIG.get('promotion', source?.tenant)?.couponIssuerMembership?.maximumProducts;
         if (!source || !request || !this.identifier(source.tenant) || source.tenant !== request.tenant ||
             !this.identifier(source.storeCode) || source.storeCode !== request.storeCode ||
             typeof source.locale !== 'string' || !/^[A-Za-z0-9_-]{1,35}$/.test(source.locale) ||
@@ -471,7 +514,7 @@ module.exports = {
     },
     /** Admits anonymous catalogue visibility for one Product and returns safe supply and acquisition requirements. Never grants campaign, coupon, budget or purchase authority. @param {Object} request Public Product selector with untouched original auth. @returns {Promise<Object|undefined>} Customer-safe supply or inert unselected result. */
     publicAvailability: async function (request) {
-        const r = this.publicRequest(request);
+        const r = (await this.publicRequest(request));
         if (!r) return undefined;
         const auth = r.authData;
         await this.assertInstalled(r);
@@ -479,18 +522,18 @@ module.exports = {
         const context = { tenant: r.tenant, enterpriseCode: projection.enterpriseCode, storeCode: r.storeCode,
             authData: structuredClone(auth) };
         const command = { ...context, productCode: r.productCode, quantity: '1', authData: structuredClone(auth) };
-        intents.set(command, { context, request: structuredClone(command), snapshot: structuredClone(context) });
+        intents.set(command, { context, request: structuredClone(command), snapshot: structuredClone(context), publicCatalogue: true });
         let result;
         try { result = await this.dispatchAvailability(command, context); }
         finally { intents.delete(command); }
         if (!isDeepStrictEqual(await this.visibleProduct(r), projection)) this.fail();
         await this.assertInstalled(r);
-        return SERVICE.DefaultCouponOfferService.publicSupply(result);
+        return SERVICE.DefaultCouponOfferService.publicSupply(result, r.tenant);
     },
     /** Preserves original signed human/customer authority across a derived service handoff. A service identity, body flag or self-supplied origin field alone cannot invoke this path. @param {Object} original Original signed owner request, not downstream payload data. @param {Object} downstream Derived service request for one Product. @returns {Promise<Object|undefined>} Existing internal pool summary or inert unselected result. */
     trustedAvailability: async function (original, downstream) {
         const r = this.detached(downstream);
-        if (!this.selected(r)) return undefined;
+        if (!(await this.selected(r))) return undefined;
         const source = this.detached({ ...original, locale: r.locale });
         const authority = source.authData, principal = authority.principalId || authority.loginId;
         if (source.tenant !== r.tenant || source.storeCode !== r.storeCode || source.productCode !== r.productCode ||
@@ -508,7 +551,9 @@ module.exports = {
         await this.assertInstalled(source);
         const command = { tenant: r.tenant, enterpriseCode: projection.enterpriseCode, storeCode: source.storeCode,
             productCode: r.productCode, quantity: r.quantity, authData: structuredClone(r.authData) };
-        intents.set(command, { context, request: structuredClone(command), snapshot: structuredClone(context) });
+        const cartMembership = this.participantOwner(original, downstream, authority)
+            ? { original: source, projection } : undefined;
+        intents.set(command, { context, request: structuredClone(command), snapshot: structuredClone(context), cartMembership });
         let result;
         try { result = await this.dispatchAvailability(command, context); }
         finally { intents.delete(command); }

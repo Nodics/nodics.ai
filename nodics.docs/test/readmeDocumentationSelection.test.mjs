@@ -9,7 +9,9 @@
 
  */
 
-/** @module nodics.docs/test/readmeDocumentationSelection @description Checks README links against current owner selections without accepting frozen or misleading targets. @layer test @owner nodics.docs */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/readmeDocumentationSelection @description Checks README links against current owner selections without accepting frozen or misleading targets. @layer test @owner nodics.docs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

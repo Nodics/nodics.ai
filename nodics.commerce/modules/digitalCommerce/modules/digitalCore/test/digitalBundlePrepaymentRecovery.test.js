@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module digitalCore/test/digitalBundlePrepaymentRecovery @description Original-key Checkout recovery with real Digital owner CAS, no financial effects and late-reserve fencing. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalBundlePrepaymentRecovery
+ * @description Original-key Checkout recovery with real Digital owner CAS, no financial effects and
+ *   late-reserve fencing.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fixture = require('./bundleSettlementFixture.cjs');
 const settlement = require('../src/service/defaultDigitalBundleSettlementService');
@@ -31,7 +38,7 @@ async function setup(t) {
   SERVICE.DefaultCheckoutPlacementPortsService = { serviceAuthData: r => r.authData };
   const cart = { tenant: f.r.tenant, enterpriseCode: f.r.enterpriseCode, ownerId: f.r.ownerId,
     code: 'cart', status: 'ACTIVE', storeCode: 'store', locale: 'en' };
-  SERVICE.DefaultCartService = { get: async () => ({ code: 'SUC_READ', count: 1, result: [copy(cart)] }) };
+  SERVICE.DefaultCartService = { get: async () => ({ code: 'SUC_FIND_00000', count: 1, result: [copy(cart)] }) };
   SERVICE.DefaultPromotionOperationService = { recoverCouponCodeReservation: async () => { throw Error('Coupon must never run'); } };
   SERVICE.DefaultPaymentExecutionService = { execute: async () => { throw Error('Payment must never run'); },
     authorizationDecision: async () => { throw Error('Denial must never be fabricated'); } };
@@ -165,7 +172,7 @@ function realUpdates(f) {
   SERVICE.DefaultDigitalBundleOperationService.update = async input => {
     const request = { ...input, schemaModel: adapter };
     await interceptor.setUpdatedTimestamp(request, {});
-    return { code: 'SUC_UPDATE', result: await initializer.persistUpdates(request) };
+    return { code: 'SUC_UPD_00000', result: await initializer.persistUpdates(request) };
   };
   const get = SERVICE.DefaultDigitalBundleOperationService.get;
   SERVICE.DefaultDigitalBundleOperationService.get = async r => clone(await get(r));

@@ -9,5 +9,11 @@
 
  */
 
-/** @module wcmsExperience/router/appConfig @description Reserved WCMS Experience router application configuration contribution. @layer router @owner wcmsExperience */
+/**
+ * @module wcmsExperience/router/appConfig
+ * @description Reserved WCMS Experience router application configuration contribution.
+ * @layer router
+ * @owner wcmsExperience
+ * @override A later active module can contribute HTTP application settings at the same registry path.
+ */
 module.exports = {};

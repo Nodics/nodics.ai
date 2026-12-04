@@ -1,0 +1,35 @@
+{
+  "contractVersion": 2,
+  "module": "profile",
+  "sections": {
+    "sample-v001": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "version": "0.0.1",
+      "description": "Profile and Identity sample data",
+      "owningDomain": "profile",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "LOCAL",
+        "DEVELOPMENT",
+        "TEST"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "DELETE_EXPLICIT",
+      "files": {
+        "sample-v001/tenant/records/defaultTenantCsvData.csv": "4163a0b8cf26bf8804b8761852e8b0a75843cc85e7002b7fe78bdb96c85edfcb",
+        "sample-v001/tenant/records/defaultTenantExcelData.xlsx": "cf4f3d7f7e1b94c5ccbfeab90bf99594bbd2cc57afdf830ccca4d31af2c2f95d",
+        "sample-v001/tenant/records/defaultTenantLegacyExcelData.xls": "9ceaf1edfc803e913b84e66c8ce978155cff8d0ebbf39790983dfe96729f9975",
+        "sample-v001/tenant/headers/tenantCsvDataHeader.js": "afd7ec616e409db0256f72071b35366d4635ddcb94169105cd45c1c70b4d130e",
+        "sample-v001/tenant/headers/tenantExcelDataHeader.js": "f48e2404339a641adbd6756d2e45a72935f209f620ac1166afb4c7a5255acb4c",
+        "sample-v001/tenant/headers/tenantLegacyExcelDataHeader.js": "2f732e445d9b35743698ea092e2436d1844e6cd0db22a840fe6507c693b3ec57",
+        "sample-v001/tenant/README.md": "34781a5e35fb0b16eed6a9377972d345fa44dccc75b619cc4794cf3e045e879e"
+      },
+      "sourceRoot": "sample-v001"
+    }
+  }
+}

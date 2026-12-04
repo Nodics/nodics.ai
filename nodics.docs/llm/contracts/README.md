@@ -58,3 +58,16 @@ close it. Keep original reviews and correction reviews separately traceable.
 Imported, published, browser-tested and live-provider-qualified states remain
 independent. The report displays semantic open/closed counts separately from its
 module-level coverage triage.
+
+Documentation profiles inherit the common Axis application, required runtime
+roles and user-initiated review policy from the documentation owner. The
+Framework site identity comes from the selected Framework manifest. Each
+optional profile retains its own reader, content pack, presentation and release
+version. The Circa documentation site remains an independent publication target.
+An optional pack with `sourceFromManifest` selects its exact `manifestPack`
+from the existing Framework documentation include list. nImport resolves and
+checks the selected child independently. The aggregate release still requires
+every declared child. Pack-local `source` fields override the resolved child
+fields. A complete direct `source` locator selects an independent source.
+An enabled profile makes the reviewed selection available to an administrator.
+The nImport release receipt and CMS approval still govern adoption and publication.

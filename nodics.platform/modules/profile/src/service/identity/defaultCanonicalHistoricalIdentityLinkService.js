@@ -24,7 +24,7 @@ const reads = new WeakSet();
 module.exports = {
   /** Resolves independently qualified linking policy; source availability never enables migration. @returns {Object} Effective policy. */
   policy: function () {
-    const p = CONFIG.get("identityGovernance.migration.canonicalLinking") || {};
+    const p = CONFIG.get("identityGovernance")?.migration?.canonicalLinking || {};
     SERVICE.DefaultEnterpriseMembershipService.policy();
     for (const key of [
       "enabled",
@@ -1115,10 +1115,7 @@ module.exports = {
             : { identityLinkRetirement: { $exists: false } },
         ],
       };
-    else if (
-      (CONFIG.get("identityGovernance.migration.canonicalLinking") || {})
-        .enabled === true
-    )
+    else if (CONFIG.get("identityGovernance")?.migration?.canonicalLinking?.enabled === true)
       this.fail(); // Save/upsert is paused during the approved linking window; no atomic replacement fence is implied.
     return true;
   },

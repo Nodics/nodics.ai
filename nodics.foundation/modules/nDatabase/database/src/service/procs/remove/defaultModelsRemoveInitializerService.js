@@ -9,7 +9,6 @@
 
  */
 
-const _ = require("lodash");
 
 /**
  * @module database/service/procs/remove/DefaultModelsRemoveInitializerService
@@ -18,7 +17,7 @@ const _ = require("lodash");
  * applies interceptors/validators, removes items, handles recursive/deep
  * removal, invalidates cache, and publishes schema change events.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override individual remove pipeline steps to
  * customize deletion policy while preserving the request/response/process
  * contract used by generated services.
@@ -60,7 +59,11 @@ module.exports = {
    * @returns {undefined}
    */
   validateRequest: function (request, response, process) {
+    // Capture the requested reply before any owner hook collects internal row images.
+    response.omitModifiedModels = request.options?.returnModified === false;
     this.LOG.debug("Validating remove request: ");
+    if (this.requestsNestedRemoval(request))
+      return process.error(request, response, new CLASSES.NodicsError("ERR_DEL_00003", "Nested removal requires a domain operation"));
     if (
       (request.query && !UTILS.isBlank(request.query)) ||
       (Array.isArray(request.ids) && request.ids.length > 0) ||
@@ -220,7 +223,7 @@ module.exports = {
     }
     let service = SERVICE.DefaultReferenceIntegrityService;
     if (!service || typeof service.enforceRemove !== "function") {
-      let config = CONFIG.get("referenceIntegrity") || {};
+      let config = CONFIG.get("referenceIntegrity", request.tenant) || {};
       if (config.enabled !== false && config.failClosed !== false) {
         process.error(
           request,
@@ -343,6 +346,8 @@ module.exports = {
    */
   executeQuery: function (request, response, process) {
     this.LOG.debug("Executing remove query");
+    if (this.requestsNestedRemoval(request))
+      return process.error(request, response, new CLASSES.NodicsError("ERR_DEL_00003", "Nested removal requires a domain operation"));
     const concurrency = SERVICE.DefaultModelConcurrencyService;
     // The configured Local reset already carries an opaque provider authority.
     // It clears a runtime boundary rather than updating one caller revision.
@@ -640,41 +645,14 @@ module.exports = {
     process.nextSuccess(request, response);
   },
 
-  /**
-   * Removes nested referenced models when deep-remove is requested.
-   *
-   * @param {Object} request Nodics remove request.
-   * @param {Object} response Pipeline response accumulator.
-   * @param {Object} process Pipeline process controller.
-   * @returns {undefined}
-   */
+  /** Detects an active legacy cascade request before the parent persistence call. */
+  requestsNestedRemoval: function (request) {
+    const selection = request.options?.deepRemove;
+    return Boolean(selection && (typeof selection !== "object" || Object.values(selection).some(Boolean)));
+  },
+
+  /** Existing post-write extension point. Child operations belong to a domain transaction or compensation. */
   handleDeepRemove: function (request, response, process) {
-    this.LOG.debug("Request has been processed successfully");
-    if (
-      request.options &&
-      request.options.deepRemove &&
-      response.success.result &&
-      response.success.result.models
-    ) {
-      SERVICE.DefaultModelService.travelModels({
-        request: request,
-        response: response,
-        models: response.success.result.models,
-        index: 0,
-        callback: SERVICE.DefaultModelService.removeNestedModels,
-      })
-        .then((success) => {
-          process.nextSuccess(request, response);
-        })
-        .catch((error) => {
-          process.error(
-            request,
-            response,
-            new CLASSES.NodicsError(error, null, "ERR_FIND_00003"),
-          );
-        });
-    } else {
-      process.nextSuccess(request, response);
-    }
+    return process.nextSuccess(request, response);
   },
 };

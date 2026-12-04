@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/profileNotificationRecipients @description Shared recipient projection with actual Profile generated-read, native identity, scope and group-governance services; isolated persistence/credential ports only. @layer test @owner profile */
+/**
+ * @module profile/test/profileNotificationRecipients
+ * @description Shared recipient projection with actual Profile generated-read, native identity, scope and
+ *   group-governance services; isolated persistence/credential ports only.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const recipient = require("../src/service/identity/defaultProfileNotificationRecipientService");
 const registration = require("../src/service/enterprise/defaultEnterpriseRegistrationService");
@@ -41,9 +48,9 @@ test("source callbacks inherit owner response bounds and honor later overrides w
   for (const kind of ["Transfer", "Gift", "Auction", "Coupon"]) {
     const service = require("../src/service/identity/defaultProfile" + kind + "NotificationRecipientService");
     const key = "profile" + kind + "Notifications", settings = config[key];
-    assert.equal(settings.enabled, false);
+    assert.equal(settings.enabled, kind === "Coupon" ? undefined : false);
     assert.equal(settings.maxResponseBytes, 8192);
-    settings.enabled = true;
+    if (Object.hasOwn(settings, "enabled")) settings.enabled = true;
     if (Object.hasOwn(settings, "qualified")) settings.qualified = true;
     for (const bytes of [8192, 32768]) {
       settings.maxResponseBytes = bytes;
@@ -62,6 +69,58 @@ test("source callbacks inherit owner response bounds and honor later overrides w
       assert.throws(() => service.policy());
     }
   }
+});
+
+test("restored notification limits use the authenticated tenant without changing the deployment permission or source", async t => {
+  const f = fixture(t);
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  const registry = new Config();
+  registry.LOG = { error() {} };
+  const options = clone(f.config);
+  for (const kind of ["Gift", "Auction", "Transfer"]) Object.assign(options["profile" + kind + "Notifications"], { enabled: true, qualified: true });
+  registry.setProperties(options);
+  registry.setProperties(clone(options), "tenant");
+  registry.setProperties(clone(options), "neighbour");
+  global.CONFIG = registry;
+  const coupon = require("../src/service/identity/defaultProfileCouponNotificationRecipientService");
+  registry.changeTenantProperties({ profileCouponNotifications: { maximumRecipients: 9 } }, "tenant");
+  assert.equal(coupon.policy("tenant").maximumRecipients, 9);
+  assert.equal(coupon.policy("neighbour").maximumRecipients, 20);
+  assert.equal(coupon.policy().maximumRecipients, 20);
+  registry.changeTenantProperties({ profileNotificationRecipients: { maximumGroups: 1 } }, "tenant");
+  await assert.rejects(f.run(), { code: "ERR_AUTH_00003" });
+  assert.equal(recipient.policy(f.p, "neighbour").maximumGroups, 100);
+  for (const kind of ["Gift", "Auction", "Transfer", "Coupon"]) {
+    const key = "profile" + kind + "Notifications";
+    const service = require("../src/service/identity/defaultProfile" + kind + "NotificationRecipientService");
+    registry.changeTenantProperties({ [key]: { maxResponseBytes: 2048, timeoutMs: 321, maximumRecipients: 2 } }, "tenant");
+    const scoped = service.policy("tenant");
+    assert.deepEqual([scoped.maxResponseBytes, scoped.timeoutMs, scoped.maximumRecipients], [2048, 321, 2]);
+    if (kind !== "Coupon") {
+      registry.changeTenantProperties({ [key]: { qualified: false } }, "tenant");
+      assert.throws(() => service.policy("tenant"));
+      registry.changeTenantProperties({ [key]: { qualified: true } }, "tenant");
+      options[key].enabled = false;
+      assert.throws(() => service.policy("tenant"));
+      options[key].enabled = true;
+    }
+    if (Object.hasOwn(options[key], "allowInsecureLoopback")) {
+      registry.changeTenantProperties({ [key]: { allowInsecureLoopback: true } }, "tenant");
+      assert.equal(service.policy("tenant").allowInsecureLoopback, false);
+    }
+    if (kind === "Auction" || kind === "Gift") {
+      const list = kind === "Auction" ? "sourceTypes" : "events";
+      registry.changeTenantProperties({ [key]: { [list]: { $config: "replace", value: [options[key][list][0]] } } }, "tenant");
+      assert.deepEqual(service.policy("tenant")[list], [options[key][list][0]]);
+      registry.changeTenantProperties({ [key]: { [list]: { $config: "replace", value: ["UNREVIEWED"] } } }, "tenant");
+      assert.throws(() => service.policy("tenant"));
+      registry.changeTenantProperties({ [key]: { [list]: { $config: "replace", value: options[key][list] } } }, "tenant");
+    }
+    registry.changeTenantProperties({ [key]: { permission: "unrelated" } }, "tenant");
+    assert.throws(() => service.policy("tenant"));
+    assert.equal(service.policy("neighbour").permission, options[key].permission);
+  }
+  assert.throws(() => coupon.policy("missing"));
 });
 
 function fixture(t) {
@@ -90,7 +149,7 @@ function fixture(t) {
   privateRequests.add(request);
   global.CONFIG = { get: key => key.split(".").reduce((value, part) => value?.[part], config) };
   global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
-  global.UTILS = { isObject: v => v !== null && typeof v === "object" };
+  global.UTILS = { ...require("../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), isObject: v => v !== null && typeof v === "object" };
   global.NODICS = { getModels: () => ({ EmployeeModel: { dataBase: {} }, CustomerModel: { dataBase: {} } }) };
   const match = (row, query) => Object.entries(query).every(([key, value]) => key === "$or" ? value.some(q => match(row, q))
     : value && Array.isArray(value.$in) ? value.$in.includes(row[key]) : row[key] === value);
@@ -108,7 +167,7 @@ function fixture(t) {
     DefaultDatabaseConfigurationService: { toObjectId: (_model, id) => id },
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultUserStateService: { findUserState: async () => ({ locked: state.locked }) },
-    DefaultEnterpriseAccessAssignmentService: { get: async () => ({ code: "SUC_READ", result: clone(state.assignments), count: state.assignments.length }) },
+    DefaultEnterpriseAccessAssignmentService: { get: async () => ({ code: "SUC_FIND_00000", result: clone(state.assignments), count: state.assignments.length }) },
     DefaultLoggerService: { assertSensitiveRequest: r => assert.ok(privateRequests.has(r)),
       runSensitiveOperation: async (r, work) => { privateRequests.add(r); return work(); } },
   };
@@ -117,7 +176,7 @@ function fixture(t) {
       assert.equal(r.tenant, name === "Enterprise" ? "authority" : "tenant");
       assert.equal(r.options.skipItemCache, true); assert.equal(r.options.recursive, false); assert.equal(r.authData.isSystem, true);
       const rows = clone(db[name].filter(row => match(row, r.query)));
-      const response = { code: "SUC_READ", result: rows, count: rows.length };
+      const response = { code: "SUC_FIND_00000", result: rows, count: rows.length };
       state.reads.push(name); await state.onRead?.(name, response, r); return response;
     },
     save: () => assert.fail("recipient projection never writes"), update: () => assert.fail("recipient projection never writes"),
@@ -280,8 +339,15 @@ function auctionFixture(t) {
     DefaultProfileAuctionNotificationRecipientService: auction,
     DefaultProfileCommerceNotificationRecipientService: require("../src/service/customer/defaultProfileCommerceNotificationRecipientService"),
     DefaultBiddingAuctionNotificationService: bidding,
+    DefaultDeploymentModuleOwnershipService: { staticModuleReceiver: (moduleName, targetAuthority) => {
+      assert.equal(moduleName, "bidding");
+      assert.deepEqual(targetAuthority, { publication: "OPERATIONAL" });
+      return { connectionName: "auctionOwner" };
+    } },
     DefaultBiddingAuctionService: require("../../../../nodics.commerce/modules/bidding/src/service/defaultBiddingAuctionService"),
     DefaultBiddingService: require("../../../../nodics.commerce/modules/bidding/src/service/defaultBiddingService"),
+    DefaultBiddingStorePolicyService: {
+      ...require("../../../../nodics.commerce/modules/bidding/src/service/defaultBiddingStorePolicyService"), read: async () => null },
     DefaultNegotiatedPriceService: require("../../../../nodics.commerce/modules/baseCommerce/modules/pricing/src/service/defaultNegotiatedPriceService"),
     DefaultBiddingAuctionPortsService: require("../../../../nodics.commerce/modules/bidding/src/service/defaultBiddingAuctionPortsService"),
     DefaultBiddingAuctionRoundService: { get: async r => {
@@ -289,7 +355,7 @@ function auctionFixture(t) {
       if (r.query.code) assert.equal(r.query.code, round.code);
       else assert.equal(r.query["notificationEvents." + event.code + ".code"], event.code);
       f.state.roundReads = (f.state.roundReads || 0) + 1; await f.state.onRoundRead?.();
-      return { code: f.state.storageError ? "ERR_READ" : "SUC_READ", result: f.state.missingRound ? [] : [clone(round)] };
+      return { code: f.state.storageError ? "ERR_READ" : "SUC_FIND_00000", count: f.state.missingRound ? 0 : 1, result: f.state.missingRound ? [] : [clone(round)] };
     } },
     DefaultModuleService: { invokeModule: async call => {
       SERVICE.DefaultLoggerService.assertSensitiveRequest(call);
@@ -303,6 +369,7 @@ function auctionFixture(t) {
       }
       assert.equal(call.moduleName, "bidding");
       if (call.apiName === "/internal/auctions/notification-eligibility") {
+        assert.equal(call.connectionName, "auctionOwner");
         r.authData.entCode = "issuer";
         return { data: await SERVICE.DefaultLoggerService.runSensitiveOperation(r, () => bidding.eligibility(r)) };
       }
@@ -333,6 +400,16 @@ test("auction Customer owner receives only its own opt-in inbox; each persisted 
   }
   f.db.Customer[0].auctionNotificationPreferences.IN_APP = false; assert.deepEqual(await f.recipients(), []);
 });
+test("auction reads the signed tenant policy again after source proof", async t => {
+  const f = auctionFixture(t);
+  const owner = CONFIG.get.bind(CONFIG);
+  const settings = clone(f.config.profileAuctionNotifications);
+  CONFIG.get = (key, tenant) => key === "profileAuctionNotifications" && tenant === "tenant" ? settings : owner(key, tenant);
+  f.state.changeProof = () => { settings.qualified = false; };
+  await assert.rejects(f.resolve(), { code: "ERR_AUTH_00003" });
+  assert.equal(f.calls.length, 1);
+});
+
 test("auction persisted permission and scope are independently required, with deny precedence and no recipient fallback", async t => {
   for (const change of ["PERMISSION", "SCOPE", "DENY", "ROSTER", "OWNER_OPTOUT", "EMPLOYEE_OPTOUT"]) {
     const f = auctionFixture(t);
@@ -437,7 +514,8 @@ test("auction framework route and identity schema definitions are private and in
   const properties = require("../config/properties"), route = require("../src/router/routers").profile.auctionNotificationRecipients.resolve;
   assert.equal(properties.profileAuctionNotifications.enabled, false);
   assert.equal(properties.profileAuctionNotifications.qualified, false);
-  assert.deepEqual(route.authTokenTypes, ["service"]); assert.equal(route.apiExposure, "moduleInternal");
+  assert.deepEqual(route.authTokenTypes, ["service"]);
+  assert.deepEqual(route.apiExposure, { category: "profileInternal", requireAdmission: true });
   assert.equal(route.requestPrivacy.sensitive, true); assert.equal(route.cache.enabled, false);
   assert.equal(route.permissionConfig, "profileAuctionNotifications.permission");
   assert.equal(route.controller, "DefaultProfileAuctionNotificationRecipientController");
@@ -509,28 +587,29 @@ function giftFixture(t) {
     get: async r => {
       assert.deepEqual(r.query, { tenant: "tenant", enterpriseCode: item.enterpriseCode, code: item.code });
       f.state.sourceReads = (f.state.sourceReads || 0) + 1; await f.state.onSourceRead?.(name);
-      return { code: f.state.storageError ? "ERR_READ" : "SUC_READ", result: f.state.missing ? [] : [clone(item)] };
+      const result = f.state.missing ? [] : [clone(item)];
+      return { code: f.state.storageError ? "ERR_READ" : "SUC_FIND_00000", count: result.length, result };
     },
     update: async r => {
-      if (!Object.entries(r.query).every(([key, value]) => item[key] === value)) return { code: "SUC_UPDATE", result: { matchedCount: 0 } };
+      if (!Object.entries(r.query).every(([key, value]) => item[key] === value)) return { code: "SUC_UPD_00000", result: { matchedCount: 0, modifiedCount: 0 } };
       Object.assign(item, clone(r.model), { revision: item.revision + 1 });
-      return { code: "SUC_UPDATE", result: { matchedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
     },
   };
-  for (const name of ["CommsIntent", "CommsDeliveryAttempt", "CommsInboxMessage", "CommsSuppression"]) {
+  for (const name of ["CommsTemplate", "CommsTemplateVersion", "CommsIntent", "CommsDeliveryAttempt", "CommsInboxMessage", "CommsSuppression"]) {
     stores[name] = new Map();
     SERVICE["Default" + name + "Service"] = {
-      get: async r => ({ code: "SUC_READ", result: [...stores[name].values()].filter(item => item.tenant === r.tenant && Object.entries(r.query).every(([key, value]) => item[key] === value)).map(clone) }),
+      get: async r => ({ code: "SUC_FIND_00000", result: [...stores[name].values()].filter(item => item.tenant === r.tenant && Object.entries(r.query).every(([key, value]) => item[key] === value)).map(clone) }),
       save: async r => {
         if (name === "CommsInboxMessage" && f.state.inboxFailure) throw Error("inbox unavailable");
         const key = r.tenant + r.model.code;
         if (stores[name].has(key)) throw Error("duplicate");
-        const saved = { ...clone(r.model), tenant: r.tenant, revision: 1 }; stores[name].set(key, saved); return { code: "SUC_SAVE", result: clone(saved) };
+        const saved = { ...clone(r.model), tenant: r.tenant, revision: 1 }; stores[name].set(key, saved); return { code: "SUC_SAVE_00000", result: clone(saved) };
       },
       update: async r => {
         const saved = stores[name].get(r.tenant + r.query.code);
         if (!saved || saved.revision !== r.query.revision) throw Error("revision conflict");
-        Object.assign(saved, clone(r.model), { revision: saved.revision + 1 }); return { code: "SUC_UPDATE", result: { matchedCount: 1 } };
+        Object.assign(saved, clone(r.model), { revision: saved.revision + 1 }); return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
       },
     };
   }
@@ -651,9 +730,18 @@ test("coupon controller composes source proof with real Enterprise membership, g
   const coupon = require("../src/service/identity/defaultProfileCouponNotificationRecipientService");
   const controller = require("../src/controller/identity/defaultProfileCouponNotificationRecipientController");
   const policy = f.config.profileCouponNotifications;
-  policy.enabled = true;
   f.request.authData.modules.push("digitalCore");
   f.request.authData.permissions.push(policy.permission);
+  const { projectCode, environmentCode, serverCode, instanceCode } = f.request.authData.runtimeScope;
+  SERVICE.DefaultDeploymentModuleOwnershipService = {
+    functionalModuleReceiver: (moduleName, publication) => {
+      assert.equal(moduleName, "digitalCore");
+      assert.equal(publication, "OPERATIONAL");
+      return { projectCode, environment: environmentCode, server: serverCode };
+    },
+    runtimeTopology: () => [{ projectCode, environmentCode, serverCode, instanceCode,
+      runtimeRole: { publication: "OPERATIONAL" }, modules: ["digitalCore"], remoteModules: [] }],
+  };
   f.request.body = { channel: "IN_APP", source: { enterpriseCode: "shop", entitlementCode: "coupon", occurrenceKey: "COUPON_EXPIRY_" + "b".repeat(64) } };
   f.db.Enterprise[0].couponReminderPreferences = { IN_APP: true };
   f.db.Enterprise[0].couponReminderRecipients = [{ employeeCode: "U1" }];
@@ -670,7 +758,7 @@ test("coupon controller composes source proof with real Enterprise membership, g
     assert.equal(call.requireInternalAuth, true);
     assert.equal(call.header, undefined);
     assert.deepEqual(call.targetAuthority, { publication: "OPERATIONAL" });
-    return { code: "SUC_READ", data: { contractVersion: 1, tenant: "tenant", sourceModule: "digitalCore",
+    return { code: "SUC_FIND_00000", data: { contractVersion: 1, tenant: "tenant", sourceModule: "digitalCore",
       sourceType: "DIGITAL_COUPON_EXPIRING", source: structuredClone(call.requestBody), eligible: true,
       ownerRef: { type: "ENTERPRISE", code: "E1" }, expiresAt } };
   } };
@@ -699,7 +787,7 @@ test("native coupon recipient retains identity and grant checks with optional me
     assert.equal(request.tenant, "authority");
     assert.equal(request.query.enterpriseCode, "E1");
     assert.equal(request.query["membership.identity.recordId"], "U1-id");
-    return { code: "SUC_READ", result: [], count: 0 };
+    return { code: "SUC_FIND_00000", result: [], count: 0 };
   } };
   assert.throws(() => SERVICE.DefaultEnterpriseMembershipService.resolve(f.db.Employee[0], "tenant", "EMPLOYEE"), { code: "ERR_PROFILE_MEMBERSHIP_UNAVAILABLE" });
   const run = () => recipient.select(f.request, { type: "ENTERPRISE", code: "E1" }, policy);
@@ -717,7 +805,7 @@ test("native coupon recipient retains identity and grant checks with optional me
   f.db.PrincipalScopeAssignment[0].effect = "DENY";
   assert.deepEqual(await run(), []);
   f.db.PrincipalScopeAssignment[0].effect = "ALLOW";
-  SERVICE.DefaultEnterpriseAccessAssignmentService.get = async () => ({ code: "SUC_READ", result: [{ code: "a" }, { code: "b" }], count: 2 });
+  SERVICE.DefaultEnterpriseAccessAssignmentService.get = async () => ({ code: "SUC_FIND_00000", result: [{ code: "a" }, { code: "b" }], count: 2 });
   await assert.rejects(run(), { code: "ERR_AUTH_00003" }, "ambiguous assignment lookup remains refused");
   SERVICE.DefaultEnterpriseAccessAssignmentService.get = async () => ({ code: "ERR_READ", result: [] });
   await assert.rejects(run(), { code: "ERR_AUTH_00003" }, "failed lookup cannot imply native assignment absence");

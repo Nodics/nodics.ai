@@ -12,7 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
-/** @module promotion/service/defaultCouponAcquisitionReportScopeService @description Resolves report dimensions from signed Enterprise authority, explicit Profile grants and canonical Store records. @layer service @owner promotion */
+/**
+ * @module promotion/service/defaultCouponAcquisitionReportScopeService
+ * @description Resolves report dimensions from signed Enterprise authority, explicit Profile grants and canonical Store records.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultCouponAcquisitionReportScopeService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Keeps authorization failures indistinguishable from unavailable report evidence. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED'); },
@@ -26,7 +32,7 @@ module.exports = {
         const unchanged = () => isDeepStrictEqual(original, { tenant: request?.tenant, authData: request?.authData,
             payload: request?.payload, scope });
         const boundedCodes = codes => {
-            const maximum = CONFIG.get('promotion')?.acquisitionReportQuery?.maximumScopeMembers;
+            const maximum = CONFIG.get('promotion', tenant)?.acquisitionReportQuery?.maximumScopeMembers;
             if (!Array.isArray(codes) || !Number.isSafeInteger(maximum) || maximum < 1 || codes.length > maximum ||
                 codes.some(code => !identifier(code)) || new Set(codes).size !== codes.length) this.fail();
             return codes;
@@ -65,7 +71,7 @@ module.exports = {
             response.success === false || response.acknowledged === false || response.error ||
             response.errors && (!Array.isArray(response.errors) || response.errors.length) ||
             response.count !== 1 || !Array.isArray(response.result) || response.result.length !== 1) this.fail();
-        const store = response.result[0], ref = store.enterpriseRef;
+        const store = response.result[0], ref = store?.enterpriseRef;
         const storeEnterprise = typeof ref === 'string' ? ref : ref?.code;
         if (store?.code !== scope.code || store.tenant !== tenant || store.status !== 'ACTIVE' ||
             !Number.isSafeInteger(store.revision) || store.revision < 1 ||

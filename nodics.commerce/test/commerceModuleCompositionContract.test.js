@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commerceModuleCompositionContract.test
+ * @description Checks Commerce package ownership, declared dependencies and unique loader ordering across
+ *   the composition.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('assert');

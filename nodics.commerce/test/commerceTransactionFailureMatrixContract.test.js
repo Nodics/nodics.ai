@@ -13,10 +13,11 @@
 
 /**
  * @module nodics.commerce/test/commerceTransactionFailureMatrixContract
- * @description Proves commit ordering, idempotent replay, and owner-safe
- * compensation checkpoints for placement and reverse lifecycle transactions.
+ * @description Proves commit ordering, idempotent replay, and owner-safe compensation checkpoints for
+ *   placement and reverse lifecycle transactions.
  * @layer test
  * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
  */
 
 const assert = require('node:assert/strict');
@@ -28,11 +29,11 @@ const lifecycle = require(path.join(modules, 'checkout/modules/order/src/service
 /** Runs the Commerce transaction failure-matrix contract. @returns {Promise<void>} Completion promise. */
 async function run() {
     const placementPhases = [
-        ['validateCart', 'VALIDATED', 'validation', { status: 'PASSED' }],
+        ['validateCart', 'VALIDATED', 'validation', { status: 'VALID' }],
         ['calculateCart', 'CALCULATED', 'calculation', { code: 'calc' }],
         ['reserveInventory', 'RESERVED', 'reservation', [{ code: 'reservation' }]],
         ['reserveDigitalUnits', 'DIGITAL_RESERVED', 'digitalReservation', [{ code: 'digital-reservation' }]],
-        ['authorizePayment', 'AUTHORIZED', 'authorization', { providerReference: 'authorization' }],
+        ['authorizePayment', 'AUTHORIZED', 'authorization', { status: 'AUTHORIZED', providerReference: 'authorization' }],
         ['createOrder', 'ORDERED', 'order', { code: 'order' }],
         ['capturePayment', 'PAYMENT_CAPTURED', 'capture', { status: 'CAPTURED', code: 'capture' }],
         ['commitPromotions', 'PROMOTION_COMMITTED', 'promotionCommit', { code: 'promotion-commit' }],
@@ -63,7 +64,9 @@ async function run() {
         assert.deepEqual(compensation.checkpoint.completed, placementPhases.slice(0, index).map(phase => phase[1]));
         assert.deepEqual(compensation.checkpoint.results, {
             ...Object.fromEntries(placementPhases.slice(0, index).map(phase => [phase[2], phase[3]])),
-            ...(index >= placementSteps.indexOf('authorizePayment') ? { paymentAttempted: true } : {})
+            ...(index >= placementSteps.indexOf('authorizePayment') ? { paymentAttempted: true } : {}),
+            ...(index >= placementSteps.indexOf('capturePayment')
+                ? { paymentCaptureUnconfirmed: failedStep === 'capturePayment' } : {})
         });
         assert.equal(compensation.checkpoint.tenant, request.tenant);
         assert.equal(compensation.checkpoint.idempotencyKey, request.idempotencyKey);

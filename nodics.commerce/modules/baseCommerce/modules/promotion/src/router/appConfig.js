@@ -11,10 +11,11 @@
 
 'use strict';
 
-/** @module promotion/src/router/appConfig @description Promotion route runtime metadata. @layer router @owner promotion */
-module.exports = {
-    promotion: {
-        basePath: '/nodics/promotion/v0',
-        secured: true
-    }
-};
+/**
+ * @module promotion/src/router/appConfig
+ * @description Reserves the promotion Express middleware contribution.
+ * @layer router
+ * @owner promotion
+ * @override A later active module can contribute application hooks through src/router/appConfig.js. Route admission remains independent.
+ */
+module.exports = {};

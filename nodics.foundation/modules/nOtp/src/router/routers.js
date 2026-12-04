@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nOtp/src/router/routers
  * @description Defines nOtp route registration and HTTP exposure metadata.
  * @layer router
- * @owner nOtp
+ * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -30,11 +30,11 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'Post',
-                    url: 'http://host:port/nodics/otp/generate',
                     body: {
-                        key: 'uniquly identify value',
-                        ops: 'Operation name for that OTP been generated'
+                        key: 'Identifier used when the code is issued',
+                        ops: 'Operation associated with the code',
+                        limit: 'Optional positive attempt count up to the effective OTP limit',
+                        singleUseToken: 'Optional boolean that retires the code after successful verification'
                     }
                 }
             },
@@ -51,12 +51,10 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'Post',
-                    url: 'http://host:port/nodics/otp/validate',
                     body: {
-                        key: 'uniquly identify value',
-                        ops: 'Operation name for that OTP been generated',
-                        value: 'Generated OTP'
+                        key: 'Identifier used when the code is issued',
+                        ops: 'Operation associated with the code',
+                        value: 'Issued one-time code'
                     }
                 }
             },

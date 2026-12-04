@@ -9,9 +9,15 @@
 
  */
 "use strict";
-/** @module paymentCore/controller/defaultPaymentReadEvidenceController @description Maps protected Payment evidence requests to their owner. @layer controller @owner paymentCore */
+/**
+ * @module paymentCore/controller/defaultPaymentReadEvidenceController
+ * @description Maps protected Payment evidence requests to their owner.
+ * @layer controller
+ * @owner paymentCore
+ * @override A later active module can extend DefaultPaymentReadEvidenceController through the controller loader using the same artifact name.
+ */
 module.exports = {
-    /** @param {Object} request Original routed request. @param {Function} [callback] Optional callback. @returns {Promise<Object>|undefined} Standard data envelope. */
+    /** @param {Object} request Original routed request. @param {Function} [callback] Optional callback. @returns {Promise<*>} Standard data envelope. */
     query: function (request, callback) {
         request.payload = Object.assign({}, request.httpRequest?.body || request.payload || {});
         request.httpResponse?.setHeader?.("Cache-Control", "no-store");
@@ -20,6 +26,6 @@ module.exports = {
             return FACADE.DefaultPaymentReadEvidenceFacade.query(request);
         }).then(data => ({ data }));
         if (!callback) return work;
-        work.then(value => callback(null, value)).catch(callback);
+        return work.then(value => callback(null, value), callback);
     },
 };

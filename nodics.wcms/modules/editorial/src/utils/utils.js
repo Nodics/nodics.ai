@@ -12,8 +12,8 @@
 /**
  * @module editorial/src/utils/utils
  * @description Utility function registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer module
+ * @owner editorial
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

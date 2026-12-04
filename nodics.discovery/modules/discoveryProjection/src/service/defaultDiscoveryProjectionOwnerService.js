@@ -31,7 +31,7 @@ module.exports = {
         if(!this._bindingIds.has(model))this._bindingIds.set(model,require('node:crypto').randomUUID());
         const current=SERVICE.DefaultModuleService.getCurrentRuntimeAuthority();
         const targetAuthority=SERVICE.DefaultModuleService.normalizeTargetAuthority({publication:current.runtimeRole?.publication,
-            ...Object.fromEntries(['environment','server','node'].filter(key=>current[key]!==undefined).map(key=>[key,current[key]]))});
+            ...Object.fromEntries(['environment','server','node'].filter(key=>current[key]!=null).map(key=>[key,current[key]]))});
         return {indexName:model.indexDef.indexName,bindingId:this._bindingIds.get(model),targetAuthority};
     },
     /** Refreshes search visibility through the existing nSearch pipeline. @param {Object} request Trusted projection request. @returns {Promise<Object>} Provider acknowledgement. */
@@ -57,7 +57,7 @@ module.exports = {
      */
     getSearchModel: function (request) {
         const dms = SERVICE.DefaultModuleService;
-        const authority = SERVICE.DefaultDiscoveryDocumentProjectionService.targetAuthority();
+        const authority = SERVICE.DefaultDiscoveryDocumentProjectionService.targetAuthority(undefined, request.tenant);
         if (!dms.isLocalModuleActive('discoveryProjection') || !dms.isCurrentRuntimeAuthority(authority)) {
             throw new Error('Discovery projection owner is unavailable');
         }

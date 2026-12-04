@@ -130,3 +130,13 @@ original employee or scoped runtime credentials, execution handles, actor/receip
 bindings and uncertain-operation recovery. CMS/Editorial callbacks additionally
 require local domain ownership in Staged context. Deployment overrides select
 connections; framework-owned publication defaults are inherited.
+
+
+## Review copy and execution guarantees
+
+Workbench owns its receipt captions, trigger review, coupon and collection-centre form
+captions in `data/backoffice/workbenchPresentation.json`. Its existing configuration
+paths extend individual labels before projection. Permission, validation, reviewed
+confirmation and submission through the owning API are enforced in the execution
+path. The Product preparer admits at most 100 products with their corresponding
+price rows. The shared review supports at most 200 rows.

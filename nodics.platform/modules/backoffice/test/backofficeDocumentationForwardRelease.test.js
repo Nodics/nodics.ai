@@ -11,7 +11,15 @@
 
 'use strict';
 
-/** @module backoffice/test/backofficeDocumentationForwardRelease @description Guards forward metadata correction, frozen releases and source-only publication handoff. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/backofficeDocumentationForwardRelease
+ * @description Guards forward metadata correction, frozen releases and source-only publication handoff.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+const assertReleaseMembers = require('../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs');
+const exactMember = require("../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/exactMember.cjs");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,11 +32,13 @@ const frozen002 = require('./fixtures/documentationFrozen002.json').sections.doc
 const active = contract.readDocumentationRelease(root, 'documentation');
 const next = require('./fixtures/documentationFrozen003.json').sections.documentation;
 const frozen004 = require('./fixtures/documentationReviewPredecessor.json').sections.documentation;
+const frozen005Root = path.join(root, 'test/fixtures/backofficeDocumentationFrozen005');
+const frozen005 = require(path.join(frozen005Root, 'manifest.json')).sections.documentation;
 const selected = { ...active, manifest: next, fileRoot: path.join(root, 'test/fixtures/documentationReviewPredecessor') };
 const local = { ...selected, children: [] };
 const historicalFile = file => {
     const fixture = path.join(root, 'test/fixtures/unreleasedPredecessor', file);
-    return fs.existsSync(fixture) ? fixture : path.join(root, 'data', file);
+    return fs.existsSync(fixture) ? fixture : path.join(frozen005Root, file);
 };
 const family = (release, suffix) => contract.readReleaseRecords(release, suffix).records;
 const components = family(local, 'Component');
@@ -48,7 +58,7 @@ test('all eight frozen 0.0.2 payloads retain exact bytes and superseded files le
     assert.equal(contract.releaseChecksum(frozen002.generatedHashes), '711722bc5cb4ef7000f9f4dd7be5327ac8c3790f7d4345c07892003d4cdfd455');
     assert.equal(Object.keys(frozen002.generatedHashes).length, 8);
     for (const [file, hash] of Object.entries(frozen002.generatedHashes)) {
-        assert.equal(contract.sha256(fs.readFileSync(file002(file))), hash, file);
+        assert.equal(contract.sha256(exactMember(file002(file), hash)), hash, file);
         if (!next.generatedHashes[file]) assert.equal(fs.existsSync(path.join(root, 'data', file)), false, file);
     }
 });
@@ -90,7 +100,7 @@ test('all eight released 0.0.1 payloads retain their exact bytes', () => {
     assert.equal(contract.releaseChecksum(previous.generatedHashes), 'fca75462cfb14798e573c502a9f8646bbf8f6c35aa86fa7cc5735f3a868c666b');
     assert.equal(Object.keys(previous.generatedHashes).length, 8);
     for (const [file, hash] of Object.entries(previous.generatedHashes)) {
-        assert.equal(contract.sha256(fs.readFileSync(historicalFile(file))), hash, file);
+        assert.equal(contract.sha256(exactMember(historicalFile(file), hash)), hash, file);
     }
 });
 
@@ -247,7 +257,9 @@ test('existing pack/profile/exact baseline selects the active successor and vali
     assert.equal(profile.contentPackCode, 'backofficeDocumentation');
     assert.equal(baseline.contentPackCode, profile.contentPackCode);
     const pack = config.data.contentPacks.packs[profile.contentPackCode];
-    assert.equal(pack.source.manifestSection, 'documentation');
+    assert.equal(contract.documentationSourceService(root).resolveManifestChildSource(
+        { allowedContractVersions: [0, 1, 2] }, pack.manifestPack, pack.sourceFromManifest,
+    ).manifestSection, 'documentation');
     const catalogue = contract.validateDataRelease(root);
     assert.equal(catalogue.documents.filter(document => document.ownerRoot === root).length, 4);
 });
@@ -256,7 +268,7 @@ test('0.0.4 preserves the sealed predecessor and adds only the shared observatio
     const release004 = { ...selected, manifest: frozen004 };
     assert.equal(frozen004.version, '0.0.4');
     contract.validateGeneration(next, frozen004);
-    for (const [file, hash] of Object.entries(next.generatedHashes)) assert.equal(contract.sha256(fs.readFileSync(path.join(selected.fileRoot, file))), hash);
+    for (const [file, hash] of Object.entries(next.generatedHashes)) assert.equal(contract.sha256(exactMember(path.join(selected.fileRoot, file), hash)), hash);
     const current = family({ ...release004, children: [] }, 'Component');
     assert.deepEqual(current.map(r => r.code), components.map(r => r.code));
     for (const old of components) {
@@ -282,14 +294,18 @@ test('0.0.4 preserves the sealed predecessor and adds only the shared observatio
     }
 });
 
-test('active 0.0.5 preserves 0.0.4 and adds only current operator and frozen reviewer guidance', () => {
-    assert.equal(active.manifest.version, '0.0.5');
-    contract.validateGeneration(frozen004, active.manifest);
+test('frozen 0.0.5 preserves 0.0.4 and adds only current operator and frozen reviewer guidance', () => {
+    assert.equal(frozen005.version, '0.0.5');
+    contract.validateGeneration(frozen004, frozen005);
+    const retained = require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentation;
+    contract.validateGeneration(frozen005, retained);
+    assert.equal(active.manifest.version, "0.0.0");
+    assertReleaseMembers(active.fileRoot, active.manifest, retained);
     for (const [file, hash] of Object.entries(frozen004.generatedHashes)) {
-        assert.equal(contract.sha256(fs.readFileSync(path.join(selected.fileRoot, file))), hash, file);
+        assert.equal(contract.sha256(exactMember(path.join(selected.fileRoot, file), hash)), hash, file);
     }
     const predecessor = { ...selected, manifest: frozen004, children: [] };
-    const currentRelease = { ...active, children: [] };
+    const currentRelease = { ...active, manifest: frozen005, fileRoot: frozen005Root, children: [] };
     const prior = family(predecessor, 'Component');
     const current = family(currentRelease, 'Component');
     assert.deepEqual(current.map(record => record.code), prior.map(record => record.code));

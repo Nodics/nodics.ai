@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.accelerators/config/properties
- * @description Defines generated configurable defaults for nodics.accelerators.
+ * @description Reserves the extension point for nodics.accelerators property defaults. This file contributes no entries.
  * @layer config
- * @owner generated
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner nodics.accelerators
+ * @override Project, environment, server, node, tenant, or customer layers may contribute entries through Nodics configuration layering.
  */
 module.exports = {
 

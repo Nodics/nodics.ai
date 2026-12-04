@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nexus.web/test/nexusCorporateContentContract.test
+ * @description Verifies the Nexus corporate site’s selected CMS catalogue, concrete pages and staged media manifest.
+ * @layer test
+ * @owner nexus.web
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -222,7 +229,7 @@ assert.equal(site.catalog, "nexusContentCatalog");
 assert.equal(catalog.code, "nexusContentCatalog");
 assert.equal(
   pageValues.length,
-  31,
+  29,
   "Corporate release must contain the approved corporate and Editorial reference routes",
 );
 assert(homePage, "Homepage must exist in the importable CMS page payload");
@@ -425,10 +432,10 @@ assert.deepEqual(
 );
 const portfolio = componentByCode.get("nexusProductsDashboard").properties
   .products;
-assert.equal(
-  portfolio.length,
-  4,
-  "The portfolio contains four implemented reference experiences",
+assert.deepEqual(
+  portfolio.map(product => product.href),
+  ["/products/waste-management", "/products/agora-apparel"],
+  "The corporate portfolio links to the shipped reference applications",
 );
 assert.deepEqual(
   componentByCode.get("nexusHomeProducts").properties.products,
@@ -475,10 +482,6 @@ for (const product of portfolio) {
 assert(
   Object.values(routes).some((route) => route.path === "/solutions"),
   "Conceptual solutions have their own route",
-);
-assert.match(
-  JSON.stringify(componentByCode.get("nexusProductTelcoStory").properties.faq),
-  /separate integrations/,
 );
 assert.match(
   JSON.stringify(componentByCode.get("nexusProductWasteStory").properties.faq),
@@ -925,7 +928,7 @@ assert.equal(moduleMetadata.name, 'nexus.web');
 assert.deepEqual(moduleMetadata.nodics.extends, ['nexus']);
 const accelerator = JSON.parse(await readFile(resolve(moduleRoot, '../../package.json'), 'utf8'));
 assert.equal(accelerator.name, 'nexus');
-assert(accelerator.requiredModules.includes('nexus.web'));
+assert(accelerator.requiredModules.includes('web'));
 
 for (const release of Object.values(manifest.sections)) {
   for (const [relativePath, expectedHash] of Object.entries(release.files || release.generatedHashes)) {

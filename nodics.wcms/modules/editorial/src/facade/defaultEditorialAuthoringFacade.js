@@ -9,7 +9,13 @@
 
  */
 
-/** @module editorial/facade/DefaultEditorialAuthoringFacade @description Delegates secured Editorial authoring intents to Editorial-owned services. @layer facade @owner editorial */
+/**
+ * @module editorial/facade/DefaultEditorialAuthoringFacade
+ * @description Delegates secured Editorial authoring intents to Editorial-owned services.
+ * @layer facade
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialAuthoringFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Creates a managed initial draft. */ createDraft: function (request) { return SERVICE.DefaultEditorialDraftCommandService.create(request); },
     /** Reads current saved authoring evidence. */ workspace: function (request) { return SERVICE.DefaultEditorialDraftCommandService.workspace(request); },

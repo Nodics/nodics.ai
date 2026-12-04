@@ -10,6 +10,8 @@
  */
 "use strict";
 
+const settings = require('./defaultCopilotKnowledgeSettingsService');
+
 /** @module copilotKnowledge/src/service/defaultCopilotKnowledgeIngestionService @description Orchestrates policy-authorized source reading, secret rejection, deterministic chunking, and Discovery-owned projection without becoming a search-index authority. @layer service @owner copilotKnowledge @override Projects may contribute source providers while preserving policy, secret, projection, and audit invariants. */
 module.exports = {
   /** Resolves a registered source provider. @param {Object} source Source. @param {Object} dependencies Runtime dependencies. @returns {Object} Provider. */
@@ -48,12 +50,14 @@ module.exports = {
   buildProjection: function (chunk, request, configuration, builder) {
     if (!builder || typeof builder.build !== "function")
       throw new Error("COPILOT_DISCOVERY_DOCUMENT_BUILDER_REQUIRED");
+    const locale = request.locale === undefined ? settings.current().defaultLocale(undefined, request.indexTenant) : request.locale;
+    if (typeof locale !== "string" || !locale.trim()) throw new Error("COPILOT_KNOWLEDGE_CONFIGURATION_REQUIRED");
     return builder.build({
       tenant: request.indexTenant,
       ownerType: "COPILOT_KNOWLEDGE",
       ownerCode: chunk.code,
-      indexConfigurationCode: configuration.indexConfigurationCode,
-      locale: request.locale || "en",
+      indexConfigurationCode: settings.current().text("ingestion", "indexConfigurationCode", configuration),
+      locale,
       status: "CURRENT",
       payload: chunk,
       sourceHash: chunk.contentDigest,
@@ -73,7 +77,7 @@ module.exports = {
     const context = request && request.securityContext;
     const policy = dependencies && dependencies.policyService;
     if (
-      !configuration.enabled ||
+      configuration.enabled !== true ||
       !source ||
       source.enabled !== true ||
       !request.indexTenant ||
@@ -93,6 +97,8 @@ module.exports = {
       manageDecision,
       "COPILOT_KNOWLEDGE_INGESTION_FORBIDDEN",
     );
+    const indexName = settings.current().text("ingestion", "indexName", configuration);
+    settings.current().text("ingestion", "indexConfigurationCode", configuration);
     const provider = this.resolveProvider(source, dependencies);
     const files = await provider.read(source, {
       configuration: configuration,
@@ -124,7 +130,7 @@ module.exports = {
         dependencies.discoveryDocumentBuilderService,
       ),
     );
-    request.assertCurrent?.();
+    await request.assertCurrent?.();
     let publication;
     if (!request.dryRun) {
       if (
@@ -141,7 +147,7 @@ module.exports = {
           request,
           projections,
         );
-      request.assertCurrent?.();
+      await request.assertCurrent?.();
       let claimed =
         request.publicationEnabled === true && !publication
           ? await dependencies.publicationService.begin(request, projections)
@@ -156,7 +162,7 @@ module.exports = {
           });
           if (
             !saved ||
-            !/^SUC_/.test(saved.code || "") ||
+            saved.code !== "SUC_SRCH_00000" || Object.hasOwn(saved, "data") || saved.failed === true ||
             saved.error ||
             saved.success === false ||
             saved.acknowledged === false ||
@@ -168,7 +174,7 @@ module.exports = {
             typeof saved.result[0] !== "object" ||
             Array.isArray(saved.result[0]) ||
             !Object.keys(saved.result[0]).length ||
-            saved.result[0].error ||
+            saved.result[0].error || saved.result[0].failed === true ||
             saved.result[0].success === false ||
             saved.result[0].acknowledged === false ||
             (saved.result[0].code !== undefined &&
@@ -195,13 +201,13 @@ module.exports = {
         await request.assertCurrent?.();
         const refreshed = await dependencies.discoveryProjectionService.doRefresh({
           tenant: request.indexTenant, authData: request.authData,
-          indexName: configuration.indexName || "discoveryDocumentProjection"
+          indexName
         });
         const result = refreshed?.result?.body || refreshed?.result;
-        if (!/^SUC_/.test(refreshed?.code || "") || refreshed.error ||
+        if (refreshed?.code !== "SUC_SRCH_00000" || Object.hasOwn(refreshed, "data") || refreshed.failed === true || refreshed.error ||
             refreshed.success === false || refreshed.acknowledged === false ||
             (refreshed.errors !== undefined && (!Array.isArray(refreshed.errors) || refreshed.errors.length)) ||
-            !result?._shards || result._shards.failed !== 0 ||
+            !result?._shards || result.failed === true || result.error || result.timed_out === true || result._shards.failed !== 0 ||
             !Number.isSafeInteger(result._shards.successful) || result._shards.successful < 1)
           throw new Error("COPILOT_KNOWLEDGE_VISIBILITY_UNCONFIRMED");
         await request.assertCurrent?.();

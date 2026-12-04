@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module import/test/fixtures/documentationPolicyPredecessor/docs-v001/records/documentation/importDocumentationRelease002ComponentData
+ * @description Retains article components, ordered content blocks and their source references for historical publication comparisons.
+ * @owner import
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Immutable documentation provenance correction 0.0.2; article bodies preserved, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {

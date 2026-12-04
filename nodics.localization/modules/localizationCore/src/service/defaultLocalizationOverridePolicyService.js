@@ -13,16 +13,27 @@
 module.exports = {
     /** Validates one STANDARD, PROJECT, or TENANT override against immutable key policy. */
     validate: function (request, key) {
-        let authority = (CONFIG.get('localization') || {}).authority || {};
+        let authority = (CONFIG.get('localization', request.tenant) || {}).authority || {};
         let scope = request.scopeType || 'TENANT';
-        if (!(authority.allowedOverrideScopes || []).includes(scope) || (key.overrideScopes || ['STANDARD', 'PROJECT', 'TENANT']).indexOf(scope) < 0) {
+        if (!(authority.allowedOverrideScopes || []).includes(scope) || !(key.overrideScopes || authority.allowedOverrideScopes).includes(scope)) {
             throw this.error('ERR_LOC_00002', 'Localization override scope is not authorized');
         }
         let scopeCode = request.scopeCode || (scope === 'TENANT' ? request.tenant : undefined);
+        if (scope === 'TENANT' && (!request.tenant || scopeCode !== request.tenant)) {
+            throw this.error('ERR_LOC_00002', 'Tenant override must match its request tenant');
+        }
         if (scope !== 'STANDARD' && !scopeCode) throw this.error('ERR_LOC_00002', 'Project or tenant override scope code is required');
         if (key.protected === true && scope !== 'STANDARD') {
-            let groups = request.authData && request.authData.groups || [];
-            if (!(authority.protectedOverrideGroups || []).some(group => groups.includes(group))) {
+            const auth = request.authData || {};
+            const claims = auth.userGroups === undefined ? auth.groups : auth.userGroups;
+            let groups = [];
+            if (Array.isArray(claims)) {
+                const security = SERVICE.DefaultSecuredRequestPipelineService;
+                // Direct legacy callers supplied a flat list; inherited claims require the registered router.
+                groups = security?.getEffectiveUserGroupCodes ? security.getEffectiveUserGroupCodes(claims) :
+                    claims.filter(group => typeof group === 'string');
+            }
+            if (!Array.isArray(authority.protectedOverrideGroups) || !authority.protectedOverrideGroups.some(group => groups.includes(group))) {
                 throw this.error('ERR_LOC_00006', 'Protected localization key cannot be overridden');
             }
         }

@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module checkoutCore/test/checkoutCanonicalCustomerIdentity @description Actual Cart and Digital admission with isolated Profile transport and generated persistence; no live purchase. @owner checkoutCore @layer test */
+/**
+ * @module checkoutCore/test/checkoutCanonicalCustomerIdentity
+ * @description Actual Cart and Digital admission with isolated Profile transport and generated persistence;
+ *   no live purchase.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { isDeepStrictEqual: same } = require('node:util');
 const facade = require('../../cart/src/facade/defaultCartCustomerFacade');
@@ -21,6 +28,7 @@ const ports = require('../src/service/defaultCheckoutPlacementPortsService');
 const digital = require('../../../../digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceCouponAcquisitionService');
 
 function fixture(t) {
+    global.UTILS = { ...global.UTILS, readScopedGeneratedRows: require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils').readScopedGeneratedRows };
     const keys = ['CONFIG', 'SERVICE', 'FACADE', 'NODICS', 'CLASSES'], previous = keys.map(key => [key, global[key]]);
     t.after(() => previous.forEach(([key, value]) => { if (value === undefined) delete global[key]; else global[key] = value; }));
     const rows = [], entries = [], queries = [], state = { foreignProfile: false };
@@ -32,7 +40,7 @@ function fixture(t) {
     const get = async r => {
         queries.push(structuredClone(r.query));
         const result = rows.filter(row => Object.entries(r.query || {}).every(([key, value]) => same(row[key], value)));
-        return { code: 'SUC_READ', count: result.length, result: structuredClone(result) };
+        return { code: 'SUC_FIND_00000', count: result.length, result: structuredClone(result) };
     };
     global.CONFIG = { get: key => key === 'cart' ? require('../../cart/config/properties').cart : undefined };
     global.NODICS = { getInternalAuthToken: () => 'isolated-runtime' };
@@ -56,9 +64,9 @@ function fixture(t) {
         DefaultCartEntryService: { get: async r => {
             queries.push(structuredClone(r.query));
             const result = entries.filter(row => Object.entries(r.query || {}).every(([key, value]) => same(row[key], value)));
-            return { code: 'SUC_READ', result: structuredClone(result), count: result.length };
+            return { code: 'SUC_FIND_00000', result: structuredClone(result), count: result.length };
         } },
-        DefaultCartCalculationService: { get: async () => ({ code: 'SUC_READ', result: [] }) },
+        DefaultCartCalculationService: { get: async () => ({ code: 'SUC_FIND_00000', result: [] }) },
         DefaultDigitalCommerceEntitlementService: require('../../../../digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceEntitlementService'),
     };
     return { request, auth, rows, entries, queries, state };
@@ -114,7 +122,7 @@ test('exact retained command resolves immutable storage owner only after strict 
         query = structuredClone(r.query);
         assert.equal(r.options.skipItemCache, true);
         assert.equal(r.searchOptions.pageSize, 2);
-        return { code: 'SUC_READ', count: 1, result: [structuredClone(current)] };
+        return { code: 'SUC_FIND_00000', count: 1, result: [structuredClone(current)] };
     } };
     const original = structuredClone(participant);
     const bound = await scope.checkpoint({ ...participant, commandCode: command });
@@ -143,7 +151,7 @@ test('exact retained command resolves immutable storage owner only after strict 
     await assert.rejects(scope.checkpoint({ ...participant, commandCode: command }, {
         cartCode: 'different-cart', orderCode: 'order', merchantScope: retained.evidence.merchantScope,
     }), /binding cannot change/);
-    SERVICE.DefaultCheckoutCheckpointService.get = async () => ({ code: 'SUC_READ', count: 2,
+    SERVICE.DefaultCheckoutCheckpointService.get = async () => ({ code: 'SUC_FIND_00000', count: 2,
         result: [structuredClone(retained), structuredClone(retained)] });
     await assert.rejects(scope.checkpoint({ ...participant, commandCode: command }));
     assert.equal((await facade.resolveContext(f.request)).ownerId, 'canonical-customer',

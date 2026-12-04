@@ -17,7 +17,7 @@ The module currently contributes standard Nodics structure for an Excel export a
 - layered configuration extension files;
 - schema, router, and pipeline extension slots;
 - enum, status, and utility files;
-- common and environment-local smoke tests;
+- a workbook readback test in [the renderer contract](test/excelExportRenderService.test.js);
 - generated LLM context.
 
 `DefaultExcelExportRenderService` creates one configured sheet, neutralizes
@@ -56,7 +56,7 @@ npm run structure:audit -- --fail
 npm run quality:docs
 ```
 
-A real Excel implementation should add deterministic workbook tests that open the generated file and verify sheets, rows, columns, values, formulas, and access-policy filtering.
+The renderer test reopens its XLSX and checks sheet, row and value handling. The owning export capability verifies access-policy filtering and delivery before production qualification.
 
 ## What To Avoid
 

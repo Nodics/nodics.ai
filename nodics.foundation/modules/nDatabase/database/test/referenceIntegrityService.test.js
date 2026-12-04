@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module database/test/referenceIntegrityService.test
+ * @description Checks reverse references and removal enforcement for the selected schema and model.
+ * @layer test
+ * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CLASSES = {
@@ -29,7 +36,7 @@ let referenceConfig = {
     maximumRelationships: 5
 };
 global.CONFIG = {
-    get: name => name === 'referenceIntegrity' ? referenceConfig : undefined
+    get: (name, tenant) => name === 'referenceIntegrity' && tenant === 'default' ? referenceConfig : undefined
 };
 
 let modules = {};
@@ -65,6 +72,7 @@ function sourceModule(moduleName, schemaName, reference, matches) {
                 master: {
                     [schemaName + 'Model']: {
                         getItems: request => {
+                            assert.deepStrictEqual(request.searchOptions, { limit: 1 });
                             assert.deepStrictEqual(request.query, {
                                 contacts: {
                                     $in: ['contact-1']
@@ -170,6 +178,34 @@ async function run() {
         ])
     }), error => error.code === 'ERR_DEL_00008');
 
+    const request = { tenant: 'default', query: { code: 'contact-1' }, schemaModel: targetModel([]) };
+    const refuse = { code: 'ERR_DEL_00008' };
+    request.schemaModel.getItems = async read => {
+        assert.deepStrictEqual(read.searchOptions, { limit: 3 });
+        return { result: [{ code: 'contact-1' }], count: 2 };
+    };
+    await assert.rejects(service.enforceRemove(request), refuse);
+    await assert.rejects(service.inspectRemove(request), refuse);
+    request.schemaModel.getItems = async () => ({ result: [{ code: 'contact-1' }], count: 1 });
+    const source = modules.profile.models.default.master.addressModel;
+    for (const result of [{}, { result: [], count: -1 }, { result: [], count: 4 }]) {
+        source.getItems = async () => result;
+        await assert.rejects(service.enforceRemove(request), refuse);
+        await assert.rejects(service.inspectRemove(request), refuse);
+    }
+    source.getItems = async () => ({ result: [{ code: 'address-1' }], count: 4 });
+    assert.strictEqual((await service.inspectRemove(request)).relationships[0].referenceCount, 4);
+    await assert.rejects(service.enforceRemove({ ...request, tenant: 'unknown' }), refuse);
+    for (const failure of [{ failed: true }, { success: false }, { acknowledged: false }, { code: 'SUC_UPD_00000' }, { total: 2 }]) {
+        const valid = request.schemaModel.getItems;
+        request.schemaModel.getItems = async () => ({ result: [], count: 0, ...failure });
+        await assert.rejects(service.enforceRemove(request), refuse);
+        await assert.rejects(service.inspectRemove(request), refuse);
+        request.schemaModel.getItems = valid;
+        modules.profile.models.default.master.addressModel.getItems = async () => ({ result: [], count: 0, ...failure });
+        await assert.rejects(service.enforceRemove(request), refuse);
+        await assert.rejects(service.inspectRemove(request), refuse);
+    }
     console.log('Reference integrity service contract tests passed');
 }
 

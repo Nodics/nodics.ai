@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseAdministrationConsentContract
- * @description Deferred static-owned fixtures for explicit consent ceilings, private read/write admission, redaction and stale authority rejection.
+ * @description Deferred static-owned fixtures for explicit consent ceilings, private read/write admission,
+ *   redaction and stale authority rejection.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -59,14 +61,9 @@ function fixture() {
       },
     }),
   };
-  global.CONFIG = {
-    get: (key) =>
-      key === "enterpriseManagement.administrationConsent"
-        ? policy
-        : key === "enterpriseManagement.administrationConsent.enabled"
-          ? policy.enabled
-          : undefined,
-  };
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  global.CONFIG = new Config();
+  CONFIG.setProperties({ enterpriseManagement: { administrationConsent: policy } });
   global.SERVICE = {
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
     DefaultEnterpriseMembershipService: m,

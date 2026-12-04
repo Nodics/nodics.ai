@@ -13,7 +13,7 @@
  * @module locationApproval/config/properties
  * @description Defines generated configurable defaults for locationApproval.
  * @layer config
- * @owner generated
+ * @owner locationApproval
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {

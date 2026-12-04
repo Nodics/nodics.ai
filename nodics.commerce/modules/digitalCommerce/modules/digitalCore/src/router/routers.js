@@ -9,7 +9,13 @@
 
  */
 
-/** @module digitalCore/src/router/routers @description Declares secured customer Digital Commerce entitlement APIs. @layer router @owner digitalCore */
+/**
+ * @module digitalCore/src/router/routers
+ * @description Declares customer entitlements, merchant operations, ownership evidence, bundle maintenance and private notification callbacks.
+ * @layer router
+ * @owner digitalCore
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
   digitalCore: {
     giftNotifications: {
@@ -153,21 +159,21 @@ module.exports.digitalCore.bundleMaintenance = {
 module.exports.digitalCore.ownershipEvidence = {
   couponAcquisitionProof: {
     secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-    permission: "commerce.digital.own.read", apiExposure: "commerceCouponAcquisitionEvidence",
+    permission: "commerce.digital.own.read", apiExposure: { category: "commerceCouponAcquisitionEvidence", requireAdmission: true },
     key: "/internal/coupons/acquisition/source", method: "POST",
     controller: "DefaultDigitalCouponAcquisitionController", operation: "sourceProof",
     requestPrivacy: { sensitive: true }, cache: { enabled: false },
   },
   queryOwnershipEvidence: {
     secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-    permission: "commerce.digital.own.read", apiExposure: "commerceOwnershipEvidence",
+    permission: "commerce.digital.own.read", apiExposure: { category: "commerceOwnershipEvidence", requireAdmission: true },
     key: "/internal/ownership/evidence/query", method: "POST",
     controller: "DefaultDigitalCommerceOwnershipEvidenceController", operation: "query",
     requestPrivacy: { sensitive: true }, cache: { enabled: false },
   },
   admitOwnershipBinding: {
     secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-    permission: "commerce.product.publish", apiExposure: "commerceOwnershipEvidence",
+    permission: "commerce.product.publish", apiExposure: { category: "commerceOwnershipEvidence", requireAdmission: true },
     key: "/internal/ownership/bindings/admit", method: "POST",
     controller: "DefaultDigitalCommerceOwnershipEvidenceController", operation: "admitBinding",
     requestPrivacy: { sensitive: true }, cache: { enabled: false },

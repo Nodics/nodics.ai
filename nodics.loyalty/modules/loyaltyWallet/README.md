@@ -41,12 +41,11 @@ governed transfer-policy selections through the existing policy APIs. Updates
 require the exact current revision and fresh Profile proof; framework ceilings,
 participant permissions and balances remain unchanged. See the administrative
 shapes and recovery rules in [Participant Transfers](llm/contracts/participant-transfers.md).
-Partner reward conversion uses protected outcome-based holds and qualified adapters;
-it is disabled by default. See [Partner Conversion](llm/contracts/partner-reward-conversion.md).
-The permanent `mock` adapter uses that same interface for explicitly simulated
-outcomes on sample/test-only wallets. It is separately disabled by default;
-local accounting remains real while no external partner credit occurs. See the
-[configuration and recovery contract](llm/contracts/partner-reward-conversion.md#permanent-simulated-adapter).
+Partner reward conversion offers an account only when its governed integration, verified link, eligible rewards and provider admit a new quote. An explicit deployment denial closes new quotes and first confirmation. [Partner conversion](llm/contracts/partner-reward-conversion.md)
+
+The `mock` adapter inherits `enabled: null`. It admits the reviewed Local simulation on a sample wallet when the active integration carries the required test markers and simulated references. A deployment can override new-quote admission. Existing submitted conversions reconcile against their frozen terms. [Mock adapter and recovery](llm/contracts/partner-reward-conversion.md#permanent-simulated-adapter)
+
+Wallet and nDatabase use the original request tenant for transaction qualification and commit limits. Ordinary reservations use that tenant’s expiry. Protected holds follow their owner outcome, and wallet evidence rechecks the original signed scope. [Transaction selection and recovery](llm/contracts/loyalty-transactions.md)
 Its participant choice projection reads existing verified owner links and eligible
 issuer rewards without opening a wallet or contacting a partner for credit. The
 Circa consumer uses retained quotes and original-reference reconciliation; empty
@@ -61,12 +60,13 @@ Axis Site/template. ACTIVE metadata means an implemented renderer, not installed
 data, permission grants, transaction qualification or test-credit enablement.
 See [Axis participation](llm/contracts/axis-participation.md).
 
-Reviewed sample-credit contributions are disabled by default. A deployment may
-explicitly select a Local or non-Local demo environment through the existing
-`loyalty.sampleCredits.allowedEnvironments` and exact `approvedSources` pins;
-environment class alone grants nothing. Human permission, sample ownership,
-original balance, atomic posting and once-only replay remain mandatory. See
-[Sample Credit Admission](llm/contracts/sample-credit-admission.md).
+Reviewed sample credits require current Wallet-owned approval for the exact
+environment, tenant, Enterprise and immutable instruction. In the inherited
+path, a reviewed approval release must explicitly target the nonproduction
+deployment class. A deployment may deny use or narrow it to named environments
+through the existing override. Human permission, sample ownership, the original
+balance, atomic posting and once-only replay remain mandatory. See [Sample
+Credit Admission](llm/contracts/sample-credit-admission.md).
 
 The first operation service owns balance mutation for `earn`, `reserve`, `capture`, `release`, and `reverse`. It coordinates reservation, redemption, and ledger persistence through generated services without storing tenant or enterprise fields in Loyalty models.
 
@@ -94,3 +94,10 @@ The explicit [Enterprise participation role](llm/contracts/enterprise-participat
 retains internal own-settings and parent-free partner-conversion capability groups,
 never customer ancestry, funding or provisioning.
 Installing definitions preserves existing governance and assigns nobody.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

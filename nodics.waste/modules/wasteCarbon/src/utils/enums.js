@@ -9,7 +9,7 @@
 
  */
 
-/** @module wasteCarbon/utils/enums @description Stable Carbon wire vocabulary loaded by nConfig. Definitions do not authorize transitions, evidence or ownership changes. @owner wasteCarbon @layer utility @override Extend through layered enums while preserving persisted keys and independent owner guards. */
+/** @module wasteCarbon/utils/enums @description Stable Carbon wire vocabulary loaded by nConfig. Definitions do not authorize transitions, evidence or ownership changes. @owner wasteCarbon @layer config @override Extend through layered enums while preserving persisted keys and independent owner guards. */
 module.exports = {
     WasteCarbonLotState: {
         definition: Object.freeze({ PROSPECTIVE: 'PROSPECTIVE', REALIZED: 'REALIZED' })

@@ -95,7 +95,7 @@ function fixture(level = 'Edit') {
         DefaultCmsDesignerReadService: require('../src/service/designer/defaultCmsDesignerReadService'),
         DefaultSchemaAccessHandlerService: schemaAccess, DefaultRecordOwnershipPolicyService: { enforce: async () => {} },
         DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: 'service', userGroups: ['serviceAccountUserGroup'] }) },
-        DefaultCmsContractValidationService: { validateRenderer: async () => {}, validateRoute: async () => {}, validateComponentMedia: async () => {},
+        DefaultCmsContractValidationService: { ...require('../src/service/validation/defaultCmsContractValidationService'), validateRenderer: async () => {}, validateRoute: async () => {}, validateComponentMedia: async () => {},
             validateDraftComponentMediaReference: async () => {}, validateNavigationNode: async () => {}, validateAssociation: async () => {} },
         DefaultCmsDeliveryCacheInvalidationService: { invalidate: async () => {} },
     };
@@ -107,7 +107,7 @@ function fixture(level = 'Edit') {
                 const result = list.filter(item => access.queryMatches(item, request.query));
                 return new Promise((resolve, reject) => getGate.executeQuery.call({ LOG: { debug() {} },
                     readItems: async () => ({ query: request.query, count: result.length,
-                        result: structuredClone(result.slice(0, request.searchOptions.limit)) }),
+                        result: structuredClone(result.slice(0, request.searchOptions.pageSize)) }),
                 }, request, {}, { nextSuccess: (_request, response) => resolve(response.success),
                     error: (_request, _response, error) => reject(error) }));
             },

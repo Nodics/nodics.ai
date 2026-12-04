@@ -9,7 +9,13 @@
 
  */
 
-/** @module cronjob/test/cronJobBusinessNavigation @description Existing scheduler transports retain independent permission filtering. @layer test @owner cronjob */
+/**
+ * @module cronjob/test/cronJobBusinessNavigation
+ * @description Existing scheduler transports retain independent permission filtering.
+ * @layer test
+ * @owner cronjob
+ * @override Extend the cronjob test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const provider = require('../src/service/defaultCronjobBackofficeCapabilityService');
 const registry = require('../../../../nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService');

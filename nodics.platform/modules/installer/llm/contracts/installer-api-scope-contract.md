@@ -58,8 +58,7 @@ Operation groups must use this taxonomy:
 ### Setup Planning
 
 - Validate requested customer application names.
-- Validate requested accelerator families such as apparel, electronics, or
-  telco when supported by the installer catalog.
+- Validate requested accelerator families such as apparel against the installer catalog.
 - Return dry-run repository, module, environment, and port plans.
 - Represent first local environment creation as a plan only.
 
@@ -276,7 +275,7 @@ Before any read-only route is considered complete, tests must prove:
 
 ## Current qualification corrections
 
-Read-only qualification: nRouter owns the module/API prefix; installer route keys are relative, while the public operation catalogue retains canonical API routes. Runtime permissions use the existing secured-request authority and verified human Profile claims, including its restricted Platform full-access semantics. Never restore a parallel exact-permission or request-body grant authority. Installer failures have stable client-safe HTTP/error outcomes, never HTTP200 SUC with FAILED status or raw filesystem messages. Defaults and planning presentation belong to installer/config/properties.js. Workspace selections come only from layered configuration; do not read process environment in services or allow a request to authorize its own roots. Resolve symlinks before containment and bound evidence before reading; redact incomplete private-key prefixes. Preflight observes loopback TCP reachability without binding or shell commands; REFUSED is an observation, not a future availability certificate. Axis consumes the owner-qualified native planning descriptor and copy. Form, actor, scope and owner changes retire results. A dry-run plan is not execution, deployment qualification or a rollback receipt. Build/repair/lifecycle writers remain reserved until their separate governance contract exists.
+Read-only qualification: nRouter owns the module/API prefix; installer route keys are relative, while the public operation catalogue retains canonical API routes. Runtime permissions use the existing secured-request authority and verified human Profile claims, including its restricted Platform full-access semantics. Never restore a parallel exact-permission or request-body grant authority. Installer failures have stable client-safe HTTP/error outcomes, never HTTP200 SUC with FAILED status or raw filesystem messages. Defaults and planning presentation belong to installer/config/properties.js. Installer derives its default Local workspace from the selected project root. Layered configuration supplies explicit workspace overrides, including an empty list to close access. Requests never authorize their own roots. Resolve symlinks before containment and bound evidence before reading; redact incomplete private-key prefixes. Preflight observes loopback TCP reachability without binding or shell commands; REFUSED is an observation, not a future availability certificate. Axis consumes the owner-qualified native planning descriptor and copy. Form, actor, scope and owner changes retire results. A dry-run plan is not execution, deployment qualification or a rollback receipt. General repair and lifecycle writes require separate governance.
 
 Native read-only navigation uses READ/VERIFY intents. The operation catalogue has a separate PLAN intent; never copy that value into Axis navigation metadata. Protect this distinction with the Installer native-navigation regression and the typed Axis action fixture.
 
@@ -287,14 +286,25 @@ available only for an explicitly configured Local runtime with trusted source
 coordinates and a private, runtime-owned receipt directory. The dedicated
 `installer.workspace.build` permission and original human authority are
 required for preparation, generation, receipt reads and reversal. The selected
-workspace must resolve to the configured customer source; clients never supply
-an output path or arbitrary source roots.
+workspace must resolve to the installed customer source; clients supply the
+workspace for validation and the requested application and preset.
+
+Installer owns the launch bindings for `NODICS_BUILDER_EXECUTION_ENABLED`,
+`NODICS_BUILDER_EXPERIENCE_ROOT`, `NODICS_BUILDER_ALLOWED_PRESETS` and optional
+`NODICS_BUILDER_FRONTEND_CODE`. Execution starts disabled. The allowed presets
+select a deliberate scope from the project's existing Builder catalogue.
+nTooling resolves a single installed storefront automatically. Multiple
+installed storefronts require an explicit source selection. Project and
+runtime properties may still narrow or supply these values through the
+existing Installer paths. The checkout, project workspace, permission and
+preset checks apply independently.
 
 Preparation derives the exact Local plan using the existing nTooling catalogue,
 guided request and planner. A caller-supplied UUID identifies preparation;
 repeating it with the same actor and normalized inputs returns the receipt.
 Generation requires explicit confirmation of the recorded digest, rechecks
-source provenance and calls only the existing deterministic nTooling generator.
+source provenance, workspace admission and current preset admission, then calls
+the existing deterministic nTooling generator.
 A run has one generation attempt. A durable receipt records its owner, state,
 plan and output digests, artifact count and timestamps. Started but unconfirmed
 commands remain visible and are never automatically replayed.

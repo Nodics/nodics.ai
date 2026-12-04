@@ -12,8 +12,16 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { confirmedRuleWrite } = require('../utils/utils');
+const { isAcknowledgedGeneratedFind } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
-/** @module rulesDefinition/src/service/defaultRuleDefinitionLifecycleService @description Owns governed rule-set and score-band draft, validation, immutable publication and next-draft preparation. @layer service @owner rulesDefinition */
+/**
+ * @module rulesDefinition/src/service/defaultRuleDefinitionLifecycleService
+ * @description Owns governed rule-set and score-band draft, validation, immutable publication and next-draft preparation.
+ * @layer service
+ * @owner rulesDefinition
+ * @override A later active module can extend DefaultRuleDefinitionLifecycleService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Reports expected domain failures without exposing internal exception details. */
     inputError: function (message, code = 'ERR_RULE_DEF_00001') {
@@ -22,7 +30,11 @@ module.exports = {
     },
     /** Implements tenant as an overrideable service operation. */
     tenant: function (request) {
-        return request && request.tenant || (typeof CONFIG !== 'undefined' && CONFIG.get && CONFIG.get('defaultTenant')) || 'default';
+        const selected = request?.tenant;
+        const signed = request?.authData?.tenant;
+        if (selected && signed && selected !== signed)
+            throw this.inputError('Rule definition tenant did not match');
+        return selected || signed || (typeof CONFIG !== 'undefined' && CONFIG.get && CONFIG.get('defaultTenant')) || 'default';
     },
 
     /** Implements actor as an overrideable service operation. */
@@ -94,23 +106,38 @@ module.exports = {
 
     /** Implements modelOf as an overrideable service operation. */
     modelOf: function (request) {
-        return request && (request.model || request.body || request.ruleSet || request.bandSet) || {};
+        const model = request && (request.model || request.body || request.ruleSet || request.bandSet) || {};
+        if (model.tenant !== undefined && model.tenant !== this.tenant(request))
+            throw this.inputError('Rule definition tenant did not match');
+        return model;
     },
 
-    /** Implements one as an overrideable service operation. */
-    one: function (response) {
-        let result = response && response.result;
-        if (Array.isArray(result)) return result[0];
-        return result;
+    /** Reads at most one acknowledged, complete record for the exact owner selectors. */
+    one: function (response, query = {}, tenant) {
+        if (!isAcknowledgedGeneratedFind(response) || response.result == null)
+            throw new Error('Rule definition owner read was not confirmed');
+        const rows = Array.isArray(response.result) ? response.result : [response.result];
+        if (rows.length > 1 || [response.count, response.total, response.totalCount].some(value =>
+            value !== undefined && value !== rows.length) || rows.some(row => !row || typeof row !== 'object' ||
+            Array.isArray(row) || (tenant !== undefined && row.tenant !== undefined && row.tenant !== tenant) ||
+            Object.entries(query).some(([key, value]) => row[key] !== value)))
+            throw new Error('Rule definition owner read was not confirmed');
+        return rows[0];
+    },
+
+    /** Looks up one tenant-bound declaration or immutable version through its generated owner. */
+    exactRecord: async function (request, service, query) {
+        const tenant = this.tenant(request);
+        const response = await service.get(this.serviceRequest(request, {
+            query: { ...query }, options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageSize: 2, pageNumber: 1 }
+        }));
+        return this.one(response, query, tenant);
     },
 
     /** Implements findRuleSet as an overrideable service operation. */
     findRuleSet: async function (request, code) {
-        let response = await this.ruleSetService().get(this.serviceRequest(request, {
-            query: { code: this.assertCode(code) },
-            searchOptions: { limit: 2 }
-        }));
-        return this.one(response);
+        return this.exactRecord(request, this.ruleSetService(), { code: this.assertCode(code) });
     },
 
     /** Implements requireRuleSet as an overrideable service operation. */
@@ -122,11 +149,7 @@ module.exports = {
 
     /** Implements findBandSet as an overrideable service operation. */
     findBandSet: async function (request, code) {
-        let response = await this.bandSetService().get(this.serviceRequest(request, {
-            query: { code: this.assertCode(code) },
-            searchOptions: { limit: 2 }
-        }));
-        return this.one(response);
+        return this.exactRecord(request, this.bandSetService(), { code: this.assertCode(code) });
     },
 
     /** Implements requireBandSet as an overrideable service operation. */
@@ -157,7 +180,8 @@ module.exports = {
         let validation = this.validationService().validateDefinition({
             definition: model.definition,
             propertyProviderCode: model.propertyProviderCode,
-            context: request.validationContext
+            tenant: this.tenant(request),
+            context: { ...request.validationContext, tenant: this.tenant(request) }
         });
         let now = new Date();
         Object.assign(model, {
@@ -169,7 +193,9 @@ module.exports = {
             createdAt: now,
             active: true
         });
-        let response = await this.ruleSetService().save(this.serviceRequest(request, { model: model }));
+        delete model.approval;
+        delete model.lastSimulation;
+        const saved = await this.createDraft(request, this.ruleSetService(), model);
         await this.auditService().record(request, {
             ruleSetCode: model.code,
             draftRevision: model.draftRevision,
@@ -177,7 +203,19 @@ module.exports = {
             outcome: 'SUCCESS',
             metadata: { valid: validation.valid, issueCount: validation.issues.length }
         });
-        return { code: 'RULE_SET_CREATED', data: response.result || response };
+        return { code: 'RULE_SET_CREATED', data: saved };
+    },
+
+    /** Creates a new draft once and verifies its original identity before acknowledging creation. */
+    createDraft: async function (request, owner, model) {
+        const response = await owner.save(this.serviceRequest(request, {
+            model, options: { recursive: false, insertOnly: true }
+        }));
+        const saved = confirmedRuleWrite(response, 'SUC_SAVE_00000');
+        if (!saved || (saved.tenant !== undefined && saved.tenant !== this.tenant(request)) ||
+            ['code', 'draftRevision', 'status', 'currentVersion'].some(key => saved[key] !== model[key]))
+            throw this.inputError('The new draft could not be confirmed.');
+        return saved;
     },
 
     /** Rejects a stale explicitly reviewed draft before validation or any lifecycle write. */
@@ -189,8 +227,10 @@ module.exports = {
 
     /** Requires an acknowledged single-record compare-and-set; no replay is inferred. */
     assertDraftWrite: function (response) {
-        const result = response && (response.result || response.data || response);
-        if (!result || Number(result.modifiedCount === undefined ? result.nModified : result.modifiedCount) !== 1)
+        const result = confirmedRuleWrite(response, 'SUC_UPD_00000');
+        if (!result || (result.modifiedCount ?? result.nModified) !== 1 ||
+            [result.matchedCount, result.n, result.modifiedCount, result.nModified].some(count =>
+                count !== undefined && count !== 1))
             throw this.inputError('The draft write could not be confirmed. Reload its current revision before continuing.', 'ERR_RULE_DEF_00002');
     },
 
@@ -207,14 +247,16 @@ module.exports = {
         let validation = this.validationService().validateDefinition({
             definition: patch.definition || current.definition,
             propertyProviderCode: patch.propertyProviderCode || current.propertyProviderCode,
-            context: request.validationContext
+            tenant: this.tenant(request),
+            context: { ...request.validationContext, tenant: this.tenant(request) }
         });
         patch.validation = validation;
         patch.draftRevision = Number(current.draftRevision || 1) + 1;
         delete patch.lastSimulation;
         delete patch.approval;
         this.assertDraftWrite(await this.ruleSetService().update(this.serviceRequest(request, {
-            query: { code: current.code, status: 'DRAFT', draftRevision: Number(current.draftRevision || 1) },
+            query: { code: current.code, status: 'DRAFT', draftRevision: Number(current.draftRevision || 1),
+                'approval.status': { $ne: 'PENDING' } },
             model: { $set: patch, $unset: { lastSimulation: 1, approval: 1 } }
         })));
         await this.auditService().record(request, {
@@ -234,15 +276,22 @@ module.exports = {
         let validation = this.validationService().validateDefinition({
             definition: current.definition,
             propertyProviderCode: current.propertyProviderCode,
-            context: request.validationContext
+            tenant: this.tenant(request),
+            context: { ...request.validationContext, tenant: this.tenant(request) }
         });
         let dateValidation = this.validationService().validateDates(current.effectiveFrom, current.effectiveTo);
         validation.issues = validation.issues.concat(dateValidation.issues);
         validation.valid = validation.issues.length === 0;
-        await this.ruleSetService().update(this.serviceRequest(request, {
-            query: { code: current.code },
-            model: { $set: { validation: validation } }
+        const response = await this.ruleSetService().update(this.serviceRequest(request, {
+            query: { code: current.code, status: current.status, draftRevision: Number(current.draftRevision || 1) },
+            model: { $set: { validation } }
         }));
+        const receipt = confirmedRuleWrite(response, 'SUC_UPD_00000');
+        // Revalidating identical material can legitimately match one row without modifying it.
+        const matched = receipt?.matchedCount ?? receipt?.n ?? receipt?.modifiedCount ?? receipt?.nModified;
+        if (matched !== 1 || [receipt?.modifiedCount, receipt?.nModified].some(value =>
+            value !== undefined && value !== 0 && value !== 1))
+            throw this.inputError('The draft validation write could not be confirmed.');
         if (!validation.valid) {
             let error = this.inputError('Correct the conditions shown in the saved draft validation before continuing.');
             error.issues = validation.issues;
@@ -251,20 +300,43 @@ module.exports = {
         return { code: 'RULE_SET_VALID', data: validation };
     },
 
-    /** Implements currentBandVersion as an overrideable service operation. */
+    /** Loads the exact immutable published band-set version pinned by a governed rule or assessment. */
+    requireBandVersion: async function (request, bandSetCode, version) {
+        const number = typeof version === 'string' && /^[1-9][0-9]*$/.test(version) ? Number(version) : version;
+        if (!Number.isSafeInteger(number) || number < 1) throw new Error('Referenced score band set has no published version');
+        const row = await this.exactRecord(request, this.bandSetVersionService(), {
+            bandSetCode: this.assertCode(bandSetCode), version: number
+        });
+        if (!row) throw new Error('Referenced score band version was not found');
+        return row;
+    },
+
+    /** Resolves the current mutable pointer only for callers that requested the current band version. */
     currentBandVersion: async function (request, bandSetCode) {
         if (!bandSetCode) return null;
-        let bandSet = await this.requireBandSet(request, bandSetCode);
-        if (Number(bandSet.currentVersion || 0) < 1) {
-            throw new Error('Referenced score band set has no published version');
-        }
-        let response = await this.bandSetVersionService().get(this.serviceRequest(request, {
-            query: { bandSetCode: bandSet.code, version: Number(bandSet.currentVersion) },
-            searchOptions: { limit: 1 }
+        const bandSet = await this.requireBandSet(request, bandSetCode);
+        return this.requireBandVersion(request, bandSetCode, bandSet.currentVersion);
+    },
+
+    /** Stores an immutable candidate once, then advances its original reviewed draft on one acknowledged comparison. */
+    commitPublishedVersion: async function (request, current, immutable, versionService, headService, headFields, guards = {}) {
+        immutable.draftRevision = current.draftRevision ?? 1;
+        if (!Number.isSafeInteger(immutable.draftRevision) || immutable.draftRevision < 1)
+            throw this.inputError('The source draft revision is unavailable.');
+        immutable.checksum = this.checksum(immutable);
+        const response = await versionService.save(this.serviceRequest(request, {
+            model: immutable, options: { recursive: false, insertOnly: true }
         }));
-        let version = this.one(response);
-        if (!version) throw new Error('Referenced score band version was not found');
-        return version;
+        const saved = confirmedRuleWrite(response, 'SUC_SAVE_00000');
+        if (!saved || (saved.tenant !== undefined && saved.tenant !== this.tenant(request)) ||
+            ['code', 'ruleSetCode', 'bandSetCode', 'version', 'draftRevision', 'checksum', 'status', 'active']
+                .some(key => immutable[key] !== saved[key]))
+            throw this.inputError('The immutable version could not be confirmed. Inspect its original identity before recovery.');
+        this.assertDraftWrite(await headService.update(this.serviceRequest(request, {
+            query: { code: current.code, status: 'DRAFT', draftRevision: current.draftRevision === undefined ? { $exists: false } : current.draftRevision,
+                currentVersion: current.currentVersion === undefined ? { $exists: false } : current.currentVersion, ...guards },
+            model: { $set: { ...headFields, draftRevision: immutable.draftRevision, currentVersion: immutable.version, status: immutable.status, active: immutable.active } }
+        })));
     },
 
     /** Implements publishRuleSetDraft as an overrideable service operation. */
@@ -307,12 +379,14 @@ module.exports = {
             metadata: current.metadata,
             publishedAt: now
         };
-        immutable.checksum = this.checksum(immutable);
-        await this.ruleSetVersionService().save(this.serviceRequest(request, { model: immutable }));
-        await this.ruleSetService().update(this.serviceRequest(request, {
-            query: { code: current.code, status: 'DRAFT' },
-            model: { $set: { status: status, currentVersion: version, publishedAt: now, active: immutable.active } }
-        }));
+        const approval = current.approval;
+        if (!request.processInstanceCode || approval?.status !== 'PENDING' ||
+            approval.processInstanceCode !== request.processInstanceCode || approval.draftRevision !== (current.draftRevision ?? 1))
+            throw this.inputError('The original Process review is no longer pending.');
+        await this.commitPublishedVersion(request, current, immutable, this.ruleSetVersionService(), this.ruleSetService(), {
+            publishedAt: now, approval: { ...approval, status: 'APPROVED', decidedBy: request.approvedBy,
+                decidedAt: request.approvedAt, publishedVersion: version }
+        }, { 'approval.status': 'PENDING', 'approval.processInstanceCode': request.processInstanceCode });
         await this.auditService().record(request, {
             ruleSetCode: current.code,
             version: version,
@@ -336,15 +410,14 @@ module.exports = {
         this.assertExpectedDraft(request, current);
         if (current.status === 'DRAFT') return { code: 'RULE_SET_DRAFT_READY', data: current };
         if (Number(current.currentVersion || 0) < 1) throw new Error('Published rule-set version is required');
-        let response = await this.ruleSetVersionService().get(this.serviceRequest(request, {
-            query: { ruleSetCode: current.code, version: Number(current.currentVersion) },
-            searchOptions: { limit: 1 }
-        }));
-        let version = this.one(response);
+        const version = await this.exactRecord(request, this.ruleSetVersionService(), {
+            ruleSetCode: current.code, version: Number(current.currentVersion)
+        });
         if (!version) throw new Error('Published rule-set version was not found');
         let draftRevision = Number(current.draftRevision || 1) + 1;
-        await this.ruleSetService().update(this.serviceRequest(request, {
-            query: { code: current.code },
+        this.assertDraftWrite(await this.ruleSetService().update(this.serviceRequest(request, {
+            query: { code: current.code, status: current.status, currentVersion: current.currentVersion,
+                draftRevision: Number(current.draftRevision || 1) },
             model: { $set: {
                 status: 'DRAFT',
                 definition: version.definition,
@@ -362,7 +435,7 @@ module.exports = {
                 draftRevision: draftRevision,
                 preparedFromVersion: version.version
             }, $unset: { validation: 1, lastSimulation: 1, approval: 1 } }
-        }));
+        })));
         await this.auditService().record(request, {
             ruleSetCode: current.code,
             draftRevision: draftRevision,
@@ -380,7 +453,7 @@ module.exports = {
         if (await this.findBandSet(request, model.code)) throw new Error('Score band set already exists');
         let validation = this.validationService().validateBands(model.bands, model.gapBehavior || 'REJECT');
         Object.assign(model, { status: 'DRAFT', currentVersion: 0, draftRevision: 1, validation: validation, active: true });
-        let response = await this.bandSetService().save(this.serviceRequest(request, { model: model }));
+        const saved = await this.createDraft(request, this.bandSetService(), model);
         await this.auditService().record(request, {
             bandSetCode: model.code,
             draftRevision: model.draftRevision,
@@ -388,7 +461,7 @@ module.exports = {
             outcome: 'SUCCESS',
             metadata: { valid: validation.valid, issueCount: validation.issues.length }
         });
-        return { code: 'SCORE_BAND_SET_CREATED', data: response.result || response };
+        return { code: 'SCORE_BAND_SET_CREATED', data: saved };
     },
 
     /** Implements updateBandSetDraft as an overrideable service operation. */
@@ -444,12 +517,8 @@ module.exports = {
             publishedBy: this.actor(request),
             publishedAt: now
         };
-        immutable.checksum = this.checksum(immutable);
-        await this.bandSetVersionService().save(this.serviceRequest(request, { model: immutable }));
-        await this.bandSetService().update(this.serviceRequest(request, {
-            query: { code: current.code, status: 'DRAFT' },
-            model: { $set: { status: status, currentVersion: version, validation: validation, active: immutable.active } }
-        }));
+        await this.commitPublishedVersion(request, current, immutable, this.bandSetVersionService(),
+            this.bandSetService(), { validation });
         await this.auditService().record(request, {
             bandSetCode: current.code,
             version: version,
@@ -467,15 +536,11 @@ module.exports = {
         this.assertExpectedDraft(request, current);
         if (current.status === 'DRAFT') return { code: 'SCORE_BAND_SET_DRAFT_READY', data: current };
         if (Number(current.currentVersion || 0) < 1) throw new Error('Published score-band version is required');
-        let response = await this.bandSetVersionService().get(this.serviceRequest(request, {
-            query: { bandSetCode: current.code, version: Number(current.currentVersion) },
-            searchOptions: { limit: 1 }
-        }));
-        let version = this.one(response);
-        if (!version) throw new Error('Published score-band version was not found');
+        const version = await this.requireBandVersion(request, current.code, current.currentVersion);
         let draftRevision = Number(current.draftRevision || 1) + 1;
-        await this.bandSetService().update(this.serviceRequest(request, {
-            query: { code: current.code },
+        this.assertDraftWrite(await this.bandSetService().update(this.serviceRequest(request, {
+            query: { code: current.code, status: current.status, currentVersion: current.currentVersion,
+                draftRevision: Number(current.draftRevision || 1) },
             model: { $set: {
                 status: 'DRAFT',
                 consumerModule: version.consumerModule,
@@ -486,7 +551,7 @@ module.exports = {
                 effectiveTo: version.effectiveTo,
                 draftRevision: draftRevision
             }, $unset: { validation: 1 } }
-        }));
+        })));
         await this.auditService().record(request, {
             bandSetCode: current.code,
             version: version.version,

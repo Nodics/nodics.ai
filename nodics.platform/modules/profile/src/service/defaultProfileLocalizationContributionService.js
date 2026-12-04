@@ -17,11 +17,12 @@
  * @layer service
  * @override Later Profile layers may replace non-protected entries through standard service layering.
  */
-const contribution = { formatVersion: 1, ownerModule: 'profile', entries: [
-    { namespace: 'profile', key: 'navigation.title', defaultMessage: 'People and access', parameters: [], exposure: 'OPERATOR' },
-    { namespace: 'profile', key: 'login.failed', defaultMessage: 'Sign-in failed', parameters: [], exposure: 'PUBLIC', protected: true, overrideScopes: ['STANDARD'] }
-] };
+const source = require('./localization/workflowMessages.json');
+
 module.exports = {
-    /** @returns {object} Defensive copy of the Profile localization contribution. */
-    getLocalizationContribution: function () { return JSON.parse(JSON.stringify(contribution)); }
+    /** Returns detached Profile definitions. Reference translations require Localization review and publication. */
+    getLocalizationContribution: function () {
+        const entries = source.entries.map(({ translations, ...definition }) => structuredClone(definition));
+        return { formatVersion: source.formatVersion, ownerModule: source.ownerModule, entries };
+    }
 };

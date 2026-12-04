@@ -14,6 +14,7 @@
 /** @module copilotKnowledge/test/initializeAxis
  * @description Initializes the isolated Axis baseline through nImport, CMS publication, human Process approval and BackOffice activation. Never launches a frontend or fabricates readiness.
  * @layer test @owner copilotKnowledge
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const assert = require("node:assert/strict");
 
@@ -27,8 +28,11 @@ async function initialize(runtime) {
     const url = new URL(origin);
     assert.equal(url.origin, origin);
     assert.equal(url.hostname, "127.0.0.1");
-    assert.equal(url.protocol, "http:");
+    assert.equal(url.protocol, "https:");
   }
+  const receivers = new Map([...origins].map(origin => [origin,
+    require("../../../../../../nodics.foundation/modules/nTooling/test/helpers/runtimeAcceptance/loopbackTls.cjs")
+      .createFixtureRequest(origin, runtime.certificateFile)]));
   assert.equal(runtime.projectCode, "nodics.repository-build");
   const processOrigin = runtime.axisRuntimes.find(
     (item) => item.role === "PROCESS",
@@ -37,7 +41,7 @@ async function initialize(runtime) {
   /** Uses one selected normal API without command retry, redirect, or credential logging. */
   async function request(origin, path, body) {
     assert.ok(origins.has(origin));
-    const response = await fetch(origin + "/nodics/" + path, {
+    const response = await receivers.get(origin)(origin + "/nodics/" + path, {
       method: body === undefined ? "GET" : "POST",
       redirect: "error",
       signal: AbortSignal.timeout(120000),
@@ -157,6 +161,8 @@ async function initialize(runtime) {
     registration + "?project=" + runtime.projectCode,
   );
   for (const action of ["register", "activate"]) {
+    if (action === "activate" && typeof runtime.authenticateRegistrationAdministrator === "function")
+      token = await runtime.authenticateRegistrationAdministrator();
     state = await request(runtime.baseUrl, registration + "/" + action, {
       project: runtime.projectCode,
       expectedRevision: state.catalogueRevision,

@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module waste/test/wasteProjectOverlayContract @description Verifies partner projects can extend and override eWaste presets through later-loaded Waste data. @layer test @owner waste */
+/** @module waste/test/wasteProjectOverlayContract @description Verifies partner projects can extend and override eWaste presets through later-loaded Waste data. @layer test @owner waste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');

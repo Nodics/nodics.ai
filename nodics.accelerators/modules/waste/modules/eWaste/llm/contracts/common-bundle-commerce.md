@@ -2,21 +2,20 @@
 
 ## Marketplace Binding
 
-The implementing eWaste config/properties.js defines marketplace.storeCode,
-currency, jurisdiction, programCode and rewardTypeCode as null until deployment
-selection, with locale default en. Customer/runtime properties supply intentional
-values only. No default selects a live Store, currency, reward programme or grant.
-Discovery requires configured Store/locale and ignores caller binding injection.
-Offer commerce requires all five identity selectors plus the retained Product
-variant and a valid locale. A retained Product locale takes precedence over the
-configured default; no service-local en fallback exists. Incomplete or malformed
-bindings are unavailable offers, not partially actionable checkout instructions.
+eWaste keeps neutral defaults for Store, currency, jurisdiction, program and
+reward type, and supplies the default locale. Discovery uses the selected Store
+and ignores caller binding injection. For offer commerce, eWaste resolves the
+Store's current approved Bidding terms and exact published Tax jurisdiction
+once for the selected Store. It uses the Bidding owner service when local and
+the existing signed HTTPS transport otherwise. A deployment may still supply
+an intentional currency or jurisdiction override.
+Offer commerce requires all five resolved identity values, the retained Product
+variant and a valid locale. The retained Product locale takes precedence.
+Incomplete or malformed bindings produce unavailable offers.
 Marketplace and catalogue projections preserve the same complete commerce DTO.
-Retained listing selectors (catalogue version, price book, warehouse, transfer,
-reward and carbon policies, and sale mode) have null owner defaults.
-listingPresentation has neutral description/image and false sample defaults.
-These are safe unconfigured definitions for retained evidence inspection,
-not enablement of legacy sale or refund operations.
+Historical catalogue, pricing, warehouse, policy and presentation selectors
+come from the retained intent at its original revision. The handoff and
+reconciliation owners inspect those selectors in their existing scope.
 
 ## Owner Boundaries
 
@@ -37,6 +36,15 @@ before any hold. Do not invent this reference or recover a missing one from old
 marketplace configuration. The original participant can discover choices through
 Digital's `/bundles/composition-context`; eWaste is a delegating caller, not a
 second listing-context or reward-precision authority.
+
+The customer workspace reads this same Digital composition context once for a
+page or detail containing eligible certificates. Waste owns certificate
+eligibility, including current ownership, active lifecycle and locks. Listing
+requires a reviewed current choice. For an admitted customer, gift initiation
+is available independently of listing activation and still requires the gift
+command to verify the selected recipient. Historical pending listings remain
+with the handoff owner. A missing or unconfirmed composition response leaves
+the workspace readable without new Commerce actions.
 
 Product BUNDLE remains canonical while public offers display ASSET. Both catalogue
 and marketplace projections retain bundleRef, ownerRef, listingWindow, commerce

@@ -7,30 +7,42 @@
 
 ## Customer-selected acceptance fixture
 
-In a customer module's Platform-effective `config/properties.js`, declare only
-actual fixture choices under `tooling.acceptance.loyaltyRewardCheckout`:
+In `test/fixtures/acceptance.json` or its environment overlay, place the
+reviewed inputs directly under the profile name.
 
-```javascript
-loyaltyRewardCheckout: {
-    customerCode: 'partner-test-customer',
-    walletCode: 'existing-partner-wallet',
-    productCode: 'partner-digital-pass',
-    variantCode: 'partner-digital-pass-single',
-    programCode: 'partner-program',
-    rewardTypeCode: 'points',
-    rewardCurrency: 'POINTS',
-    providerCode: 'loyalty-reward-points',
-    rewardScale: 2,
-    maximumRewardAmount: '5.00',
-    cart: {
-        storeCode: 'partner-store', channelCode: 'web', locale: 'en',
-        jurisdiction: 'GB', currency: 'GBP'
+```json
+{
+  "loyaltyRewardCheckout": {
+    "customerCode": "partner-test-customer",
+    "walletCode": "existing-partner-wallet",
+    "productCode": "partner-digital-pass",
+    "variantCode": "partner-digital-pass-single",
+    "programCode": "partner-program",
+    "rewardTypeCode": "points",
+    "rewardCurrency": "POINTS",
+    "providerCode": "loyalty-reward-points",
+    "rewardScale": 2,
+    "maximumRewardAmount": "5.00",
+    "cart": {
+      "storeCode": "partner-store",
+      "channelCode": "web",
+      "locale": "en",
+      "jurisdiction": "GB",
+      "currency": "GBP"
     },
-    customer: { email: 'customer@example.test', firstName: 'Test', lastName: 'Customer' },
-    shippingAddress: {
-        line1: '1 Test Street', city: 'London', region: 'London',
-        postalCode: 'TEST', country: 'GB'
+    "customer": {
+      "email": "customer@example.test",
+      "firstName": "Test",
+      "lastName": "Customer"
+    },
+    "shippingAddress": {
+      "line1": "1 Test Street",
+      "city": "London",
+      "region": "London",
+      "postalCode": "TEST",
+      "country": "GB"
     }
+  }
 }
 ```
 
@@ -38,6 +50,6 @@ These are example identifiers, not installed data or framework defaults. Supply
 legitimate customer/service credentials separately as described in the contract.
 An unfunded wallet or HTTP 403 is a prerequisite/authorization failure, not an
 invitation to seed rows or grant permissions. A calculation above `5.00` rejects
-before placement. A successful API journey still reports its documented evidence
-gaps and exits 2; do not relabel it full qualification. For recovery inspect the
-correlated order and ledger through their owners before another explicit run.
+before placement. The command exits 0 when Checkout, Order, Payment, Loyalty and Digital confirm
+the same purchase. An unmet prerequisite or inconsistent receipt exits 1. Inspect
+the correlated Order and ledger through their owners before another explicit run.

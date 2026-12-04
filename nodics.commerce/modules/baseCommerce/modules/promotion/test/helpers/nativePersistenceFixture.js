@@ -15,6 +15,7 @@
  * @description Installs real owner schemas, validators, indexes and generated persistence steps on a fresh loopback MongoDB database. No business database, credential, Profile double or qualification flag is selectable.
  * @layer test @owner promotion
  * @sideEffects Creates and drops only this invocation's random database. This is persistence-slice acceptance, not signed admission or a complete booted server.
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -44,7 +45,7 @@ async function create(t, moduleName = 'promotion') {
     const uri = process.env.NODICS_COMMERCE_NATIVE_MONGO_URI;
     if (typeof uri !== 'string' || !/^mongodb:\/\/127\.0\.0\.1:\d+\/?(?:\?replicaSet=[A-Za-z0-9._-]+)?$/.test(uri))
         throw new Error('Explicit credential-free loopback MongoDB URI without a database required');
-    if (!['promotion', 'digitalCore'].includes(moduleName)) throw new Error('Unsupported acceptance owner');
+    if (!['promotion', 'digitalCore', 'inventory', 'shoppingList', 'checkoutCore', 'cart'].includes(moduleName)) throw new Error('Unsupported acceptance owner');
     const previous = Object.fromEntries(['CONFIG', 'nConfig', 'SERVICE', 'CLASSES', 'NODICS', 'UTILS'].map(key => [key, global[key]]));
     const previousUpper = Object.getOwnPropertyDescriptor(String.prototype, 'toUpperCaseFirstChar');
     Object.defineProperty(String.prototype, 'toUpperCaseFirstChar', { configurable: true,
@@ -61,9 +62,11 @@ async function create(t, moduleName = 'promotion') {
     const database = new (foundation('nDatabase/database/src/lib/database'))();
     database.setURI(uri);
     database.setOptions({ ...foundation('nDatabase/mongodb/config/properties').database.default.mongodb.options });
-    const settings = { databaseTransactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 },
+    const settings = { database: { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } },
         promotion: require('../../config/properties').promotion,
-        digitalCore: require('../../../../../digitalCommerce/modules/digitalCore/config/properties').digitalCore };
+        digitalCore: require('../../../../../digitalCommerce/modules/digitalCore/config/properties').digitalCore,
+        checkoutCore: require('../../../../../checkout/modules/checkoutCore/config/properties').checkoutCore,
+        shoppingList: require('../../../shoppingList/config/properties').shoppingList };
     global.CONFIG = global.nConfig = { get: key => settings[key] };
     // Only error rendering and runtime string/blank helpers are local scaffolding; persistence is never doubled.
     global.CLASSES = { NodicsError: class extends Error {
@@ -71,15 +74,16 @@ async function create(t, moduleName = 'promotion') {
             this.code = error instanceof Error ? error.code || fallback : error; }
         static enrich(error) { return error; }
     } };
-    global.UTILS = { isBlank: value => value == null || Object.keys(value).length === 0,
+    global.UTILS = { ...foundation('nDatabase/database/src/utils/utils'), isBlank: value => value == null || Object.keys(value).length === 0,
         createModelName: value => value, isObject: _.isPlainObject };
-    const hooks = moduleName === 'promotion' ? require('../../src/interceptors/interceptors') : {};
+    const hooks = { promotion: require('../../src/interceptors/interceptors'), inventory: require('../../../inventory/src/interceptors/interceptors') }[moduleName] || {};
     global.SERVICE = {
         DefaultCouponOfferService: require('../../src/service/defaultCouponOfferService'),
         DefaultDatabaseTransactionService: transactions,
         DefaultMongodbDatabaseConnectionHandlerService: connectionOwner,
         DefaultMongodbDatabaseModelHandlerService: { ...provider, LOG: quiet },
         DefaultDatabaseModelHandlerService: foundation('nDatabase/database/src/service/model/defaultDatabaseModelHandlerService'),
+        DefaultPropertyInitialValueProviderService: foundation('nDatabase/database/src/service/init/defaultPropertyInitialValueProviderService'),
         DefaultModelConcurrencyService: foundation('nDatabase/database/src/service/schema/defaultModelConcurrencyService'),
         DefaultModelValidatorService: { ...foundation('nDatabase/database/src/service/model/defaultModelValidatorService'), LOG: quiet },
         DefaultSchemaReadAccessPolicyService: foundation('nDatabase/database/src/service/schema/defaultSchemaReadAccessPolicyService'),
@@ -99,8 +103,12 @@ async function create(t, moduleName = 'promotion') {
         },
     };
     global.NODICS = { getModels: (owner, partition) => owner === moduleName && partition === tenant ? models : {} };
-    const schemas = moduleName === 'promotion' ? require('../../src/schemas/schemas').promotion
-        : require('../../../../../digitalCommerce/modules/digitalCore/src/schemas/schemas').digitalCore;
+    const schemas = { promotion: require('../../src/schemas/schemas').promotion,
+        digitalCore: require('../../../../../digitalCommerce/modules/digitalCore/src/schemas/schemas').digitalCore,
+        checkoutCore: require('../../../../../checkout/modules/checkoutCore/src/schemas/schemas').checkoutCore,
+        cart: require('../../../../../checkout/modules/cart/src/schemas/schemas').cart,
+        shoppingList: require('../../../shoppingList/src/schemas/schemas').shoppingList,
+        inventory: require('../../../inventory/src/schemas/schemas').inventory }[moduleName];
     /** Opens a new real client, retaining only secret-free command option evidence. */
     async function connect() {
         client = await MongoClient.connect(uri, { ignoreUndefined: true, directConnection: true,
@@ -139,7 +147,8 @@ async function create(t, moduleName = 'promotion') {
     }
     t.after(cleanup);
     await connect();
-    const names = moduleName === 'promotion' ? ['coupon', 'couponBatch'] : ['digitalEntitlement', 'digitalDelivery'];
+    const names = { promotion: ['coupon', 'couponBatch'], digitalCore: ['digitalEntitlement', 'digitalDelivery'],
+        cart: ['cart', 'cartEntry', 'cartWriteClaimRecord'], checkoutCore: ['commerceParticipantSpendPolicy'], shoppingList: ['shoppingList', 'shoppingListEntry'], inventory: ['inventoryBalance', 'inventoryMovement'] }[moduleName];
     for (const name of names) {
         const rawSchema = _.merge({}, base.super, base.base, schemas[name]);
         await provider.prepareDatabaseOptions({ moduleObject: { rawSchema: { [name]: rawSchema } }, schemaName: name,
@@ -151,22 +160,24 @@ async function create(t, moduleName = 'promotion') {
         bind(name, rawSchema);
         const serviceName = 'Default' + name[0].toUpperCase() + name.slice(1) + 'Service';
         SERVICE[serviceName] = {
-            get: async input => ({ code: 'SUC_FIND_00000', result: (await models[name].getItems({ ...input,
-                searchOptions: { limit: input.searchOptions?.limit || input.searchOptions?.pageSize || 101 } })).result }),
+            get: async input => ({ ...await models[name].getItems({ ...input,
+                searchOptions: { ...input.searchOptions, limit: input.searchOptions?.limit || input.searchOptions?.pageSize || 101,
+                    skip: input.searchOptions?.pageNumber ? (input.searchOptions.pageNumber - 1) * input.searchOptions.pageSize : 0 } }), code: 'SUC_FIND_00000' }),
             save: async input => {
                 const request = { ...input, schemaModel: models[name], query: input.query || { code: input.model.code } };
+                await step(save, 'applyDefaultValues', request);
                 await step(save, 'applyPreInterceptors', request);
                 return { code: 'SUC_SAVE_00000', result: await save.persistModel(request) };
             },
             update: async input => {
-                const request = { ...input, schemaModel: models[name] };
+                const request = Object.assign(input, { schemaModel: models[name] });
                 await step(update, 'applyPreInterceptors', request);
-                return { code: 'SUC_UPDATE_00000', result: await update.persistUpdates(request) };
+                return { code: 'SUC_UPD_00000', result: await update.persistUpdates(request) };
             },
             remove: async input => {
                 const request = { ...input, schemaModel: models[name] };
                 await step(remove, 'applyPreInterceptors', request);
-                return { code: 'SUC_REMOVE_00000', result: await models[name].deleteMany(request.query) };
+                return { code: 'SUC_DEL_00000', result: await models[name].deleteMany(request.query) };
             },
         };
     }

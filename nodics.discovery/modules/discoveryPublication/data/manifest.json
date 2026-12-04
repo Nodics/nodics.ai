@@ -5,7 +5,7 @@
     "init-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Discovery Publication permission catalogue",
       "description": "Internal generation owner permission vocabulary",
       "owningDomain": "discoveryPublication",
@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/discoveryPublicationPermissionHeader.js": "cf7ff0155042d74cfaa99293ec1a9334b42dee5a16c68bf3d0a5ccb65b5ce922",
-        "init-v001/records/identity/discoveryPublicationPermissionData.js": "607017d3c2e2c8c6d3b7c372c478fc3c8d31fc3e1bf76b263ef62c8cee8c1c47"
+        "init-v001/records/identity/discoveryPublicationPermissionData.js": "96aaaf7e87bd88d8ca445b96709f2c9a73309d13bdec62372560f2a5fdb6e90f"
       }
     }
   }

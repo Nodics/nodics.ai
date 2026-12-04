@@ -21,7 +21,7 @@ module.exports = {
     }
     if (
       redemption.pricedBenefit ||
-      CONFIG.get("promotion")?.merchantBenefits?.enabled === true
+      CONFIG.get("promotion", request.tenant)?.merchantBenefits?.enabled === true
     )
       return SERVICE.DefaultDigitalCommercePricedMerchantProviderService.confirm(
         request,

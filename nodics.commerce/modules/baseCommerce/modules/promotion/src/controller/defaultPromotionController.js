@@ -11,7 +11,13 @@
 
 "use strict";
 
-/** @module promotion/src/controller/defaultPromotionController @description HTTP adapter for customer promotion eligibility APIs. @layer controller @owner promotion */
+/**
+ * @module promotion/src/controller/defaultPromotionController
+ * @description HTTP adapter for customer promotion eligibility APIs.
+ * @layer controller
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Discovers native administrator review without granting issuer membership. */
   administrativeReviewCapabilities: function (request, callback) { return this.invoke(request, 'administrativeReviewCapabilities', callback); },
@@ -31,7 +37,7 @@ module.exports = {
   acquisitionReport: function (request, callback) { return this.invoke(request, 'acquisitionReport', callback); },
   /** Returns an unsaved copy restricted to reusable offer content. */
   couponPrefill: function (request, callback) { return this.invoke(request, 'couponPrefill', callback); },
-  /** Inspects issuer-managed consent without private actor or command evidence. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<Object>|void} Safe consent list. */
+  /** Inspects issuer-managed consent without private actor or command evidence. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<*>} Safe consent list. */
   inspectSellers: function (r, c) {
     const http = r.httpRequest || {};
     const result = Promise.resolve()
@@ -47,9 +53,9 @@ module.exports = {
         }),
       )
       .then((data) => ({ data }));
-    return c ? result.then((value) => c(null, value)).catch(c) : result;
+    return c ? result.then((value) => c(null, value), c) : result;
   },
-  /** Applies the fixed issuer-owned consent command; carries the original access token for fresh Profile scope checks. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<Object>|void} Safe consent result. */
+  /** Applies the fixed issuer-owned consent command; carries the original access token for fresh Profile scope checks. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<*>} Safe consent result. */
   manageSeller: function (r, c) {
     const http = r.httpRequest || {};
     const result = Promise.resolve()
@@ -65,7 +71,7 @@ module.exports = {
         }),
       )
       .then((data) => ({ data }));
-    return c ? result.then((value) => c(null, value)).catch(c) : result;
+    return c ? result.then((value) => c(null, value), c) : result;
   },
   /**
    * Executes `applyHttp` as a loader-visible operation owned by this module.
@@ -100,10 +106,7 @@ module.exports = {
       return { status: 200, data: data };
     });
     if (typeof callback === "function") {
-      operation
-        .then((success) => callback(null, success))
-        .catch((error) => callback(error));
-      return undefined;
+      return operation.then(success => callback(null, success), callback);
     }
     return operation;
   },

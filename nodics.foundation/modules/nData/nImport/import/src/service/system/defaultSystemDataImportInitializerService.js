@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const { applyImportCallerGroups, importReleaseWorkTenant, createImportOutputRoot } = require('../../utils/utils');
 const fse = require('fs-extra');
 const path = require('path');
 
@@ -17,9 +18,11 @@ const path = require('path');
  * @module nodics.foundation/modules/nData/nImport/import/src/service/system/defaultSystemDataImportInitializerService
  * @description Implements nData default system data import initializer service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const dataWorkspace = require('../../../../../dataCore/src/utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -76,6 +79,10 @@ module.exports = {
 
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating request');
+        if (request.path != null && request.path !== '' && !(Array.isArray(request.path) && request.path.length === 0)) {
+            return process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003',
+                'System imports require module-owned source data. Use the selected local import owner for an external input.'));
+        }
         if (!request.modules || !UTILS.isArray(request.modules) || request.modules.length <= 0) {
             process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property modules not have valid value'));
         } else {
@@ -128,10 +135,11 @@ module.exports = {
      */
 
     initImportRun: function (request) {
+        const tenant = importReleaseWorkTenant(request);
         request.importRun = request.importRun || {
             runId: this.generateRunId(),
             dataType: request.dataType,
-            tenant: request.tenant || this.getDefaultTenant(),
+            tenant,
             modules: [].concat(request.modules),
             dataReleases: request.dataReleasePlan || [],
             validationOnly: !!request.options.validateOnly,
@@ -266,7 +274,7 @@ module.exports = {
 
     prepareOutputPath: function (request, response, process) {
         this.LOG.debug('Preparing output data path');
-        let rootPath = NODICS.getServerPath() + '/' + (CONFIG.get('data').dataDirName || 'temp') + '/import/' + request.dataType;
+        const rootPath = createImportOutputRoot(request.dataType);
         request.outputPath = {
             rootPath: rootPath,
             dataPath: rootPath + '/data',
@@ -294,11 +302,10 @@ module.exports = {
 
     flushOutputFolder: function (request, response, process) {
         this.LOG.debug('Cleaning output directory : ' + request.outputPath.dataPath);
-        fse.remove(request.outputPath.dataPath).then(() => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        return fse.remove(request.outputPath.dataPath).then(
+            () => process.nextSuccess(request, response),
+            error => process.error(request, response, error)
+        );
     },
 
     /**
@@ -318,7 +325,7 @@ module.exports = {
         let moduleObject = NODICS.getModule(moduleName);
         if (moduleObject.metaData.requiredModules && moduleObject.metaData.requiredModules.length > 0) {
             moduleObject.metaData.requiredModules.forEach(mName => {
-                modules = modules.concat(this.getSubModules(mName));
+                modules = modules.concat(this.getSubModules(NODICS.resolveConfigurationModuleName?.(mName) ?? mName));
             });
         }
         return modules;
@@ -341,15 +348,12 @@ module.exports = {
             request.modules = moduleList;
             request.importRun.modules = [].concat(moduleList);
         }
-        SERVICE.DefaultImportUtilityService.getSystemDataHeaders(request.modules, request.inputPath.dataType, request.dataReleasePlan).then(success => {
+        return SERVICE.DefaultImportUtilityService.getSystemDataHeaders(request.modules, request.inputPath.dataType, request.dataReleasePlan).then(success => {
             request.data.headerFiles = success;
             if (request.importRun) {
                 request.importRun.summary.headerFilesDiscovered = Object.keys(success || {}).length;
             }
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
     },
 
 
@@ -379,16 +383,13 @@ module.exports = {
 
     loadDataFileList: function (request, response, process) {
         this.LOG.debug('Loading list of data files from modules to be imported');
-        SERVICE.DefaultImportUtilityService.getSystemDataFiles(request.modules, request.inputPath.dataType, request.dataReleasePlan).then(success => {
+        return SERVICE.DefaultImportUtilityService.getSystemDataFiles(request.modules, request.inputPath.dataType, request.dataReleasePlan).then(success => {
             request.data.dataFiles = success;
             if (request.importRun) {
                 request.importRun.dataFiles.discovered = Object.keys(success || {});
                 request.importRun.summary.dataFilesDiscovered = request.importRun.dataFiles.discovered.length;
             }
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
     },
 
     /**
@@ -477,9 +478,7 @@ module.exports = {
                         instance.options.owningModule = instance.options.owningModule || moduleName;
                         instance.options.headerFileName = headerFileName;
                         instance.options.dataFilePrefix = instance.options.dataFilePrefix || sourceHeaderName;
-                        if (request.authData && Array.isArray(request.authData.userGroups) && request.authData.userGroups.length) {
-                            instance.options.userGroups = request.authData.userGroups;
-                        }
+                        applyImportCallerGroups(request, instance.options);
                         instance.options.dataHandler = instance.options.indexName ? 'indexerDataHandlerPipeline' : 'schemaDataHandlerPipeline';
                         if (instance.options.finalizeData === undefined) instance.options.finalizeData = true;
                         instance.local = instance.local || {};
@@ -538,7 +537,6 @@ module.exports = {
 
     validatePreparedImport: function (request) {
         let errors = [];
-        let fileTypeProcess = (CONFIG.get('data') && CONFIG.get('data').fileTypeProcess) || {};
         _.each(request.data.headers, (headerObject, headerName) => {
             let options = headerObject.options || {};
             if (!options.schemaName && !options.indexName) {
@@ -594,7 +592,7 @@ module.exports = {
                 }
             }
             _.each(headerObject.dataFiles, dataFile => {
-                if (!fileTypeProcess[dataFile.type]) {
+                if (!dataWorkspace.importFilePipeline(dataFile.type)) {
                     errors.push({
                         headerName: headerName,
                         code: 'ERR_IMP_VALIDATE_00004',

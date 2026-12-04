@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsSchema/config/postscripts @description Reserves governed commsSchema lifecycle hooks. @layer config @owner commsSchema */
+/**
+ * @module commsSchema/config/postscripts
+ * @description Reserves governed commsSchema lifecycle hooks.
+ * @layer config
+ * @owner commsSchema
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

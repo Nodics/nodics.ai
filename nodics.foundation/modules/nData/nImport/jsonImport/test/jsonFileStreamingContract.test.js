@@ -21,11 +21,20 @@ const service = require("../src/service/init/defaultJsonFileDataProcessService")
  * @description Verifies JSON stream parsing and asynchronous import chunk delivery.
  * @layer test
  * @owner jsonImport
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 test("JSON streaming preserves records, chunk order, diagnostics and parse failures", async (t) => {
   const folder = await fs.mkdtemp(
     path.join(os.tmpdir(), "nodics-json-stream-"),
   );
+  const previousClasses = global.CLASSES;
+  global.CLASSES = {
+    ...previousClasses,
+    DataImportError: class extends Error {
+      constructor(code, message) { super(message); this.code = code; }
+    },
+  };
+  t.after(() => { global.CLASSES = previousClasses; });
   const previousConfig = global.CONFIG;
   const previousService = global.SERVICE;
   t.after(async () => {
@@ -83,10 +92,17 @@ test("JSON streaming preserves records, chunk order, diagnostics and parse failu
   assert.equal(recordsRead, 4);
   const malformed = path.join(folder, "malformed.json");
   await fs.writeFile(malformed, '[{"code":');
-  await assert.rejects(service.handleFiles(request, {}, [malformed], 0));
+  await assert.rejects(service.handleFiles(request, {}, [malformed], 0), {
+    code: 'ERR_IMP_00003', message: /top-level array of records/,
+  });
   await fs.writeFile(malformed, '{"not":"an array"}');
-  await assert.rejects(service.handleFiles(request, {}, [malformed], 0));
+  await assert.rejects(service.handleFiles(request, {}, [malformed], 0), {
+    code: 'ERR_IMP_00003', message: /top-level array of records/,
+  });
   await assert.rejects(
-    service.handleFiles(request, {}, [path.join(folder, "absent.json")], 0),
+    service.handleFiles(request, {}, [path.join(folder, "absent.json")], 0), { code: "ENOENT" },
   );
+  const unavailable = new Error("Owner write unavailable");
+  SERVICE.DefaultPipelineService.start = async () => { throw unavailable; };
+  await assert.rejects(service.handleFiles(request, {}, [second], 0), error => error === unavailable);
 });

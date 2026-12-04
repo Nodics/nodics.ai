@@ -265,7 +265,14 @@ module.exports = withAxisOwnership({
             "cachedTokensLabel": "Cached input",
             "reasoningTokensLabel": "Reasoning",
             "embeddingTokensLabel": "Embedding",
-            "reconciliationLabel": "Accounting status"
+            "reconciliationLabel": "Accounting status",
+            "knowledgeTitle": "Knowledge sources",
+            "knowledgeSourcesLabel": "Sources",
+            "knowledgeChunksLabel": "Indexed chunks",
+            "knowledgeLastRefreshLabel": "Last refresh",
+            "knowledgeRefreshLabel": "Refresh",
+            "knowledgeRefreshingLabel": "Refreshing",
+            "knowledgeUnavailableLabel": "Knowledge status unavailable"
         },
         "active": true
     },

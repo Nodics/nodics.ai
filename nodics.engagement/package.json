@@ -17,9 +17,14 @@
     ],
     "nodics": {
         "kind": "group",
+        "authorityContextFamily": {
+            "code": "engagement",
+            "publications": ["OPERATIONAL"],
+            "sharedModules": ["publish"]
+        },
         "displayName": "Nodics Engagement",
         "extends": [
-            "nodics.foundation"
+            "foundation"
         ],
         "runtimeModule": true,
         "loadableByNodicsModuleLoader": true,

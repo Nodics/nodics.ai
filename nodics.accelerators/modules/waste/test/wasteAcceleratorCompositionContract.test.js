@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module waste/test/wasteAcceleratorCompositionContract @description Verifies Waste accelerator remains an umbrella over scenario presets. @layer test @owner waste */
+/** @module waste/test/wasteAcceleratorCompositionContract @description Verifies Waste accelerator remains an umbrella over scenario presets. @layer test @owner waste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +30,7 @@ assert.strictEqual(acceleratorPackage.name, 'waste');
 assert.strictEqual(acceleratorPackage.index, '92.79');
 assert.strictEqual(acceleratorPackage.nodics.kind, 'group');
 assert.deepStrictEqual(acceleratorPackage.requiredModules, ['eWaste', 'wasteRecycling']);
-assert.deepStrictEqual(acceleratorPackage.nodics.extends, ['nodics.waste']);
+assert.deepStrictEqual(acceleratorPackage.nodics.extends, [{ functionalModule: 'waste' }]);
 assert.strictEqual(acceleratorPackage.nodics.runtime.router, false);
 assert.strictEqual(acceleratorPackage.nodics.runtime.publish, false);
 assert(!fs.existsSync(path.join(acceleratorRoot, 'src')), 'Waste accelerator umbrella must not own common runtime source');
@@ -37,9 +39,20 @@ assert(!fs.existsSync(path.join(acceleratorRoot, 'data')), 'Waste accelerator um
 assert.strictEqual(scenarioPackage.name, 'eWaste');
 assert.strictEqual(scenarioPackage.index, '92.71');
 assert.strictEqual(scenarioPackage.nodics.kind, 'capability');
-assert.deepStrictEqual(scenarioPackage.nodics.extends, ['nodics.waste', 'nodics.rulesEngine']);
+assert.deepStrictEqual(scenarioPackage.nodics.extends, [{ functionalModule: 'waste' }, 'rulesEngine']);
 assert.strictEqual(scenarioPackage.nodics.runtime.router, true);
-assert(!fs.existsSync(path.join(scenarioRoot, 'src/schemas')), 'Domain orchestration must not duplicate Waste schemas');
+const scenarioSchemas = require(path.join(scenarioRoot, 'src/schemas/schemas.js'));
+assert.deepStrictEqual(Object.keys(scenarioSchemas), [scenarioPackage.name], 'eWaste schema contributions use its own module key');
+const domainRoot = path.resolve(acceleratorRoot, '../../../nodics.waste');
+for (const owner of toolingCommandService.collectModules(domainRoot, [])) {
+    const schemaFile = path.join(owner.path, 'src/schemas/schemas.js');
+    if (!fs.existsSync(schemaFile)) continue;
+    for (const definitions of Object.values(require(schemaFile))) {
+        for (const schema of Object.keys(definitions)) {
+            assert(!Object.hasOwn(scenarioSchemas.eWaste, schema), schema + ' already belongs to ' + owner.name);
+        }
+    }
+}
 
 const taxonomySchemas = require('../../../../nodics.waste/modules/wasteMaterial/src/schemas/schemas').wasteMaterial;
 assert(taxonomySchemas.wasteFamily, 'wasteFamily is the canonical reusable Waste domain/family boundary');
@@ -60,7 +73,7 @@ assert.deepStrictEqual(eWasteFamilyCodes.sort(), ['BATTERY', 'ELECTRONICS'], 'eW
 assert.strictEqual(recyclingPackage.name, 'wasteRecycling');
 assert.strictEqual(recyclingPackage.index, '92.72');
 assert.strictEqual(recyclingPackage.nodics.kind, 'capability');
-assert.deepStrictEqual(recyclingPackage.nodics.extends, ['nodics.waste']);
+assert.deepStrictEqual(recyclingPackage.nodics.extends, [{ functionalModule: 'waste' }]);
 assert.strictEqual(recyclingPackage.nodics.runtime.router, false);
 assert(fs.existsSync(path.join(recyclingRoot, 'src/service/defaultWasteRecyclingHandoffContractService.js')), 'Waste Recycling must own the reusable provider-neutral handoff contract');
 

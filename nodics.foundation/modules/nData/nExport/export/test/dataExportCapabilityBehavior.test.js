@@ -186,8 +186,8 @@ const foundationPackage = require(path.join(__dirname, '../../../../../package.j
             assert.strictEqual(workbenchRequest.moduleName, 'profile');
             assert.strictEqual(workbenchRequest.schemaName, 'tenant');
             return Promise.resolve({
-                data: {
-                    label: 'Tenant',
+                code: 'SUC_DBS_00000', data: {
+                    moduleName: 'profile', schemaName: 'tenant', label: 'Tenant',
                     fields: [
                         { name: 'code', type: 'string' },
                         { name: 'description', type: 'string' },
@@ -247,7 +247,8 @@ const foundationPackage = require(path.join(__dirname, '../../../../../package.j
             assert.strictEqual(mediaRequest.files.length, 1);
             assert(Buffer.isBuffer(mediaRequest.files[0].buffer));
             return Promise.resolve({
-                code: 'tenant-export-test',
+                code: mediaRequest.mediaCode, enterpriseCode: mediaRequest.enterpriseCode,
+                checksumAlgorithm: 'sha256', checksum: require('crypto').createHash('sha256').update(mediaRequest.files[0].buffer).digest('hex'),
                 accessUrl: '/nodics/media/v0/content/tenant-export-test',
                 originalFileName: mediaRequest.files[0].originalFileName,
                 storageKey: 'must-not-leave-export-boundary',
@@ -287,7 +288,7 @@ const foundationPackage = require(path.join(__dirname, '../../../../../package.j
     });
 
     assert.strictEqual(exportResult.code, 'SUC_SYS_00000');
-    assert.strictEqual(exportResult.data.media.code, 'tenant-export-test');
+    assert.match(exportResult.data.media.code, /^data-export-[a-f0-9-]+$/);
     assert.strictEqual(exportResult.data.media.storageKey, undefined);
     assert.strictEqual(exportResult.data.summary.exportedRecords, 2);
     assert.strictEqual(exportResult.data.provenance.contractType, 'NODICS_SCHEMA_EXPORT');
@@ -301,7 +302,7 @@ const foundationPackage = require(path.join(__dirname, '../../../../../package.j
         get: async function (request) {
             mediaHistoryRequest = request;
             return {
-                success: {
+                code: 'SUC_FIND_00000', count: 1,
                     result: [
                         {
                             code: 'tenant-export-test',
@@ -317,9 +318,8 @@ const foundationPackage = require(path.join(__dirname, '../../../../../package.j
                             enterpriseCode: 'default',
                             status: 'READY',
                             updatedAt: new Date('2026-08-21T10:00:00.000Z'),
-                        },
+                    },
                     ],
-                },
             };
         },
     };
@@ -365,13 +365,13 @@ const foundationPackage = require(path.join(__dirname, '../../../../../package.j
     assert.strictEqual(exportRoute.controller, 'DataExportController');
     assert.strictEqual(exportRoute.operation, 'export');
     assert.strictEqual(exportRoute.permission, 'export.run');
-    assert.strictEqual(exportRoute.apiExposure, 'dataExport');
+    assert.deepStrictEqual(exportRoute.apiExposure, { category: 'dataExport', requireAdmission: true });
     const historyRoute = routerConfig.export.dataExport.exportHistoryGet;
     assert.strictEqual(historyRoute.key, '/history');
     assert.strictEqual(historyRoute.controller, 'DataExportController');
     assert.strictEqual(historyRoute.operation, 'history');
     assert.strictEqual(historyRoute.permission, 'export.run');
-    assert.strictEqual(historyRoute.apiExposure, 'dataExport');
+    assert.deepStrictEqual(historyRoute.apiExposure, { category: 'dataExport', requireAdmission: true });
     assert(
         foundationPackage.requiredModules.includes('export'),
         'Foundation must load the export capability directly so fresh runtimes expose /nodics/export/v0/export',

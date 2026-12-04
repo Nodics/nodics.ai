@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module eWaste/test/fixtures/compatibility/eWasteItemTypeData
+ * @description Retains the original item-type categories and impact profile bindings verified against the current eWaste release.
+ * @owner eWaste
+ * @layer test
+ * @override Use the owner fixture and its original scope when changing this scenario.
+ */
 /** @module eWaste/data/core-v001/records/eWasteItemTypeData @description Provides reusable e-waste item type seed records for nodics.waste. @layer data @owner eWaste */
 const item = (code, categoryCode, name, options) => Object.assign({
     code,

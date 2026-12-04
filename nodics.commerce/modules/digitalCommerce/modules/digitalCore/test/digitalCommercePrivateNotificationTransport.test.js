@@ -10,7 +10,13 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module digitalCore/test/digitalCommercePrivateNotificationTransport @description Deferred private transport, immutable command and safe error fixtures; NOT RUN. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalCommercePrivateNotificationTransport
+ * @description Deferred private transport, immutable command and safe error fixtures; NOT RUN.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const source = require("../src/service/defaultDigitalCommerceNotificationService");
@@ -40,6 +46,7 @@ test("Digital transport admits a detached envelope and preserves original body w
           required: true,
           allowInsecureLoopback: false,
         });
+        assert.deepEqual(options.targetAuthority, { publication: "OPERATIONAL" });
         assert.equal(options.followRedirects, false);
         assert.equal(options.maxAttempts, 1);
         return { intentCode: "COMM_" + "a".repeat(64), status: "DEAD_LETTER" };

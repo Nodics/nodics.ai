@@ -9,7 +9,13 @@
 
  */
 
-/** @module commerceSearchCore/src/schemas/schemas @description Defines Commerce Search rule and projection persistence. @layer schema @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/src/schemas/schemas
+ * @description Defines Commerce Search rule and projection persistence.
+ * @layer schema
+ * @owner commerceSearchCore
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = { commerceSearchCore: {
     commerceSearchRule: Object.assign({ super: 'base', model: true, schemaPolicies: ['tenantOwned'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: {
         code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'},

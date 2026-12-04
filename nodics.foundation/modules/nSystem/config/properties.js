@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSystem/config/properties
  * @description Defines default nSystem configuration used during module startup and layering.
  * @layer config
- * @owner nSystem
+ * @owner system
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -31,12 +31,16 @@ module.exports = {
       fallback: null,
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     enabled: false,
-    environmentAllowlist: [],
+    environmentAllowlist: null,
     confirmation: "RESET_LOCAL_NODICS_DATA",
     maximumServices: 128,
+    maximumSearchIndexes: 32,
+    allowMissingModelServices: false,
     serviceNames: [],
+    requiredServiceNames: [],
+    searchIndexes: [],
     contributions: {
       system: {
         serviceNames: {
@@ -59,9 +63,6 @@ module.exports = {
       logManagement: {
         enabled: false,
       },
-      moduleInternal: {
-        enabled: true,
-      },
       openApiContract: {
         enabled: true,
       },
@@ -70,15 +71,6 @@ module.exports = {
       },
       runtimeConfiguration: {
         enabled: true,
-      },
-      schemaMaintenance: {
-        enabled: true,
-      },
-      serviceRegistry: {
-        enabled: true,
-      },
-      testExecution: {
-        enabled: false,
       },
     },
   },

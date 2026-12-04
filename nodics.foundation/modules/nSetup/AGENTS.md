@@ -4,7 +4,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the Nodics Foundation repository contract: `../../AGENTS.md`.
+- Read the Framework repository contract at `../../../AGENTS.md` and the Nodics Foundation contract at `../../AGENTS.md`.
 - Follow global AI/development guidance: `llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 

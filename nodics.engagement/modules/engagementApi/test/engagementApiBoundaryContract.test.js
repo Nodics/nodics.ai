@@ -14,6 +14,7 @@
  * @description Verifies the Engagement API ownership and secured router boundary.
  * @layer test
  * @owner engagementApi
+ * @override Extend the engagementApi test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const fs = require('fs');

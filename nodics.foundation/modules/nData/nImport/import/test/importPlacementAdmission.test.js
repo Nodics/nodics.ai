@@ -11,7 +11,9 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module import/test/importPlacementAdmission @description Offline source-provenance, owner revalidation and exact awaited request lifetime contracts. @layer test @owner import */
+/** @module import/test/importPlacementAdmission @description Offline source-provenance, owner revalidation and exact awaited request lifetime contracts. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fs = require("node:fs");
@@ -342,6 +344,26 @@ test("placement cannot cross the remote import transport by serialized header", 
   );
 });
 
+test("raw model events cannot admit remote writes or acknowledge skipped delivery as an import", async (t) => {
+  const f = fixture(t);
+  let sends = 0, executions = 0;
+  const oldEvent = SERVICE.DefaultEventService, oldPipeline = SERVICE.DefaultPipelineService;
+  t.after(() => { SERVICE.DefaultEventService = oldEvent; SERVICE.DefaultPipelineService = oldPipeline; });
+  SERVICE.DefaultEventService = { publish: async () => { sends++; return { code: "SUC_EVNT_00002", result: { skipped: true } }; } };
+  SERVICE.DefaultPipelineService = { start: async () => { executions++; } };
+  const request = { ...f.dispatch, header: { options: { moduleName: "profile", schemaName: "customer" } } };
+  await assert.rejects(model.insertRemoteModel(request, []), /local generated owner admission/);
+  const legacy = require("../src/service/external/defaultExternalModelsImportEventHandlerService");
+  const event = { ...request, data: { header: request.header, models: [] } };
+  await assert.rejects(legacy.handleModelsImportEvent({ event }), /raw event/);
+  let failures = 0;
+  legacy.handleModelsImportEvent(event, error => { assert.match(error.message, /raw event/); failures++; });
+  assert.equal(failures, 1);
+  assert.deepEqual(require("../src/event/listeners"), {});
+  assert.equal(sends, 0);
+  assert.equal(executions, 0);
+});
+
 test("actual nImport and Profile registration exports compose private child placement and retain eligibility denial", async (t) => {
   const f = fixture(t);
   const registration = require("../../../../../../nodics.platform/modules/profile/src/service/customer/defaultCustomerRegistrationService");
@@ -416,10 +438,19 @@ test("actual nImport and Profile registration exports compose private child plac
   };
   const generated = {
     ...customer,
-    get: async () => ({ result: [] }),
-    save: async () => {
+    get: async (input) => {
+      assert.equal(input.tenant, f.plan.tenant);
+      assert.deepEqual(input.query, { loginId: "synthetic-customer@example.invalid" });
+      assert.equal(input.options.skipItemCache, true);
+      return { code: "SUC_FIND_00000", count: 0, result: [] };
+    },
+    save: async (input) => {
+      assert.equal(input.tenant, f.plan.tenant);
+      assert.equal(input.options.insertOnly, true);
+      assert.deepEqual(input.authData, { isSystem: true });
+      assert.equal(input.kycDecisionReference, "synthetic-offline-decision");
       saved++;
-      return { result: [] };
+      return { code: "SUC_SAVE_00000", result: { ...input.model, _id: "created-customer-id" } };
     },
   };
   let child;
@@ -572,4 +603,62 @@ test("reviewed readiness codes survive preflight and dispatch without owner text
         return true;
       });
   }
+});
+
+test("an insert-only source preserves retained records through the generated persistence guard", async t => {
+  const dbRoot = path.resolve(__dirname, "../../../../nDatabase/database/src/service/procs/save");
+  const single = require(path.join(dbRoot, "defaultModelSaveInitializerService"));
+  const bulk = require(path.join(dbRoot, "defaultModelsSaveInitializerService"));
+  const previous = { SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+  t.after(() => { for (const [key, value] of Object.entries(previous)) {
+    if (value === undefined) delete global[key]; else global[key] = value;
+  } });
+  class FixtureError extends Error {
+    constructor(code, message) { super(message || code.message || code); this.code = code.code || code; }
+  }
+  global.CLASSES = { DataImportError: FixtureError, NodicsError: FixtureError };
+  const storage = new Map();
+  const observed = [];
+  const physicalModel = {
+    rawSchema: { definition: {} },
+    async compareAndSetItem(input) {
+      assert.equal(input.operation, "create");
+      assert.equal(input.insertOnly, true);
+      if (storage.has(input.model.code)) throw new FixtureError("EXISTING_ROW", "Existing row retained");
+      storage.set(input.model.code, structuredClone(input.model));
+      return input.model;
+    },
+  };
+  const generated = {
+    async saveAll(request) {
+      observed.push({ options: { ...request.options }, tenant: request.tenant });
+      const response = { success: [], failed: [] };
+      const bulkRequest = { ...request, originalQuery: request.query, schemaModel: physicalModel };
+      for (const row of request.models) await bulk.saveSingleModel(bulkRequest, response, row);
+      return new Promise(resolve => bulk.handleSucessEnd(request, response, { resolve }));
+    },
+  };
+  global.SERVICE = { DefaultPipelineService: { async start(name, request) {
+    assert.equal(name, "modelSaveInitializerPipeline");
+    assert.equal(request.tenant, "sampleTenant");
+    return { result: await single.persistModel(request) };
+  } } };
+  const service = Object.assign(Object.create(model), { ensureLocalSchemaService: async () => generated });
+  const dispatch = (models, restriction, requestOptions, operation = "saveAll") => service.insertLocalSchemaModel({
+    tenant: "sampleTenant", options: requestOptions,
+    header: { options: { operation, ...(restriction === undefined ? {} : { insertOnly: restriction }) }, query: { code: "$code" } },
+  }, models);
+  const seed = { code: "reviewedSchedule", active: false };
+  await dispatch([seed], true, { insertOnly: false });
+  storage.set(seed.code, { ...seed, active: true });
+  await assert.rejects(dispatch([seed], true), { code: "EXISTING_ROW" });
+  assert.deepEqual(storage.get(seed.code), { ...seed, active: true });
+  await assert.rejects(dispatch([seed, { code: "independent", active: false }], true), { code: "EXISTING_ROW" });
+  assert.equal(storage.get("independent").active, false);
+  await dispatch([{ code: "stricterCaller", active: false }], false, { insertOnly: true });
+  assert(observed.every(call => call.options.insertOnly === true && call.tenant === "sampleTenant"));
+  const count = observed.length;
+  await assert.rejects(dispatch([seed], "true"), { code: "ERR_IMP_00003" });
+  await assert.rejects(dispatch([seed], true, {}, "update"), { code: "ERR_IMP_00003" });
+  assert.equal(observed.length, count);
 });

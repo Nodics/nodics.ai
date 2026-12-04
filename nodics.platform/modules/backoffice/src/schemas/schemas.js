@@ -12,7 +12,7 @@
 /**
  * @module backoffice/src/schemas/schemas
  * @description Schema definition registry for this boundary.
- * @layer definition
+ * @layer schema
  * @owner backoffice
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
@@ -25,21 +25,21 @@ module.exports = {
             backoffice: { concurrency: { managed: true, field: 'revision' } },
             service: { enabled: true }, event: { enabled: false }, router: { enabled: false },
             definition: {
-                scopeKey: { type: 'string', required: true },
-                revision: { type: 'int', required: true, default: 1 },
-                targetKey: { type: 'string', required: true },
-                requestHash: { type: 'string', required: true },
-                idempotencyKey: { type: 'string', required: true },
-                requestedBy: { type: 'string', required: true },
-                ownerModule: { type: 'string', required: true },
-                operation: { type: 'string', required: true },
-                action: { type: 'string', required: true },
-                targetIdentifiers: { type: 'object', required: true },
+                scopeKey: { type: 'string', required: true, description: 'Digest binding the repair to its tenant, deployment and authenticated operator.' },
+                revision: { type: 'int', required: true, default: 1, description: 'Managed revision used to protect concurrent changes to the repair receipt.' },
+                targetKey: { type: 'string', required: true, description: 'Key of the shared target lock for this repair operation.' },
+                requestHash: { type: 'string', required: true, description: 'Fingerprint of the original repair intent used to detect conflicting retries.' },
+                idempotencyKey: { type: 'string', required: true, description: 'Operator request key used to recognize the same repair on retry.' },
+                requestedBy: { type: 'string', required: true, description: 'Authenticated operator who initiated the repair.' },
+                ownerModule: { type: 'string', required: true, description: 'Module responsible for carrying out the selected repair.' },
+                operation: { type: 'string', required: true, description: 'Owner operation selected for the repair.' },
+                action: { type: 'string', required: true, description: 'Specific action requested within the owner operation.' },
+                targetIdentifiers: { type: 'object', required: true, description: 'Exact owner identifiers identifying the records or resources under repair.' },
                 status: { type: 'string', required: true, description: 'READY, RUNNING, UNCERTAIN or COMPLETED; no expiry takeover' },
-                result: { type: 'object' },
-                createdAt: { type: 'date', required: true },
-                updatedAt: { type: 'date', required: true },
-                buildIdentity: { type: 'object', required: true }
+                result: { type: 'object', description: 'Recorded owner result used to verify completion and reconcile a retry.' },
+                createdAt: { type: 'date', required: true, description: 'Time when the original repair intent was recorded.' },
+                updatedAt: { type: 'date', required: true, description: 'Time of the latest repair receipt transition.' },
+                buildIdentity: { type: 'object', required: true, description: 'Validated deployment build against which the repair was authorized.' }
             },
             indexes: { individual: {
                 repairReceiptCode: { name: 'code', enabled: true, options: { unique: true } },
@@ -53,10 +53,10 @@ module.exports = {
             backoffice: { concurrency: { managed: true, field: 'revision' } },
             service: { enabled: true }, event: { enabled: false }, router: { enabled: false },
             definition: {
-                scopeKey: { type: 'string', required: true },
-                revision: { type: 'int', required: true, default: 1 },
+                scopeKey: { type: 'string', required: true, description: 'Shared tenant and deployment scope for the repair lock.' },
+                revision: { type: 'int', required: true, default: 1, description: 'Managed revision used to claim or release the target safely.' },
                 executionCode: { type: 'string', description: 'Exact durable execution holding this target, empty only after verified completion' },
-                updatedAt: { type: 'date', required: true }
+                updatedAt: { type: 'date', required: true, description: 'Time of the latest change to the target claim.' }
             },
             indexes: { individual: {
                 repairTargetCode: { name: 'code', enabled: true, options: { unique: true } }
@@ -67,8 +67,8 @@ module.exports = {
             service: { enabled: true }, event: { enabled: false }, router: { enabled: false },
             definition: {
                 scopeKey: { type: 'string', required: true, description: 'Hash of tenant, deployment and authenticated observer authority' },
-                observedAt: { type: 'date', required: true },
-                expiresAt: { type: 'date', required: true },
+                observedAt: { type: 'date', required: true, description: 'Time at which BackOffice observed the reported readiness state.' },
+                expiresAt: { type: 'date', required: true, description: 'Time after which the recorded observation expires.' },
                 snapshot: { type: 'object', required: true, description: 'Bounded owner-derived historical observation; never execution authority' }
             },
             indexes: { individual: {
@@ -82,15 +82,15 @@ module.exports = {
             service: { enabled: true }, event: { enabled: false }, router: { enabled: false },
             definition: {
                 scopeKey: { type: 'string', required: true, description: 'Tenant and deployment observation scope' },
-                findingCode: { type: 'string', required: true },
+                findingCode: { type: 'string', required: true, description: 'Readiness finding the operator acknowledged.' },
                 findingIdentity: { type: 'string', required: true, description: 'Non-secret rule, deployment and validated build binding' },
-                propertyPath: { type: 'string' },
-                acknowledgedAt: { type: 'date', required: true },
-                acknowledgedBy: { type: 'string', required: true },
-                reasonCode: { type: 'string', required: true },
-                reason: { type: 'string', required: true },
-                expiresAt: { type: 'date', required: true },
-                buildIdentity: { type: 'object', required: true }
+                propertyPath: { type: 'string', description: 'Configuration path associated with the finding when one exists.' },
+                acknowledgedAt: { type: 'date', required: true, description: 'Time the operator acknowledged this instance of the finding.' },
+                acknowledgedBy: { type: 'string', required: true, description: 'Authenticated operator who recorded the acknowledgement.' },
+                reasonCode: { type: 'string', required: true, description: 'Selected reason for acknowledging this finding.' },
+                reason: { type: 'string', required: true, description: 'Operator explanation retained with the acknowledgement.' },
+                expiresAt: { type: 'date', required: true, description: 'Time at which this acknowledgement ceases to apply.' },
+                buildIdentity: { type: 'object', required: true, description: 'Validated deployment build to which this acknowledgement applies.' }
             },
             indexes: { individual: {
                 startupAcknowledgementCode: { name: 'code', enabled: true, options: { unique: true } },

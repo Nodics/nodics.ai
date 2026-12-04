@@ -17,6 +17,7 @@ const assert = require('assert');
  * descriptors instead of treating them as child records to persist.
  * @layer test
  * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 global.UTILS = {

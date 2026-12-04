@@ -14,26 +14,38 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const service = require("../src/service/identity/defaultProfileCouponNotificationRecipientService");
 const registration = require("../src/service/enterprise/defaultEnterpriseRegistrationService");
-/** @module profile/test/profileCouponNotificationRecipients @description Tests coupon source/recipient admission over real Profile generated read envelopes, without runtime credentials or external delivery. @layer test @owner profile */
+/**
+ * @module profile/test/profileCouponNotificationRecipients
+ * @description Tests coupon source/recipient admission over real Profile generated read envelopes, without
+ *   runtime credentials or external delivery.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 /** Installs exact source proof and isolated generated identities behind the real Profile record reader. */
 function fixture(t) {
   const previous = Object.fromEntries(["CONFIG", "SERVICE", "CLASSES"].map(k => [k, global[k]]));
   t.after(() => Object.assign(global, previous));
   const config = { ...structuredClone(require("../config/properties")), defaultTenant: "master" };
   const policy = config.profileCouponNotifications;
-  policy.enabled = true;
   const input = { source: { enterpriseCode: "shop", entitlementCode: "entitlement", occurrenceKey: "COUPON_EXPIRY_" + "a".repeat(64) }, channel: "IN_APP" };
+  const runtimeScope = { projectCode: "project", environmentCode: "unit", serverCode: "commerce", instanceCode: "replica" };
+  const placement = { ...runtimeScope, runtimeRole: { publication: "OPERATIONAL" }, modules: ["digitalCore"], remoteModules: [] };
   const request = { tenant: "t", entCode: "runtime", body: structuredClone(input), authData: { tenant: "t", entCode: "runtime", principalType: "service",
-    modules: ["profile", "digitalCore"], permissions: [policy.permission] } };
+    modules: ["profile", "digitalCore"], permissions: [policy.permission], runtimeScope } };
   const proof = { contractVersion: 1, tenant: "t", sourceModule: "digitalCore", sourceType: "DIGITAL_COUPON_EXPIRING",
     source: { ...input.source, channel: input.channel }, eligible: true, ownerRef: { type: "CUSTOMER", code: "customer" },
     expiresAt: new Date(Date.now() + 60000).toISOString() };
   const person = { code: "customer", active: true, principalType: "customer", couponReminderPreferences: { IN_APP: true } };
-  const state = { calls: 0, reads: 0, person, proof, policy, request };
+  const state = { calls: 0, reads: 0, person, proof, policy, request, placement };
   global.CONFIG = { get: k => config[k] };
   global.CLASSES = { NodicsError: class extends Error {} };
   global.SERVICE = {
     DefaultServiceTokenService: { requireRuntimePrincipal: r => r.authData },
+    DefaultDeploymentModuleOwnershipService: {
+      functionalModuleReceiver: () => ({ projectCode: "project", environment: "unit", server: "commerce" }),
+      runtimeTopology: () => [placement],
+    },
     DefaultLoggerService: { assertSensitiveRequest() {}, runSensitiveOperation: async (_r, fn) => fn() },
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultEnterpriseRegistrationService: registration,
@@ -43,7 +55,7 @@ function fixture(t) {
     DefaultCustomerService: { get: async r => {
       state.reads++; assert.equal(r.tenant, "t"); assert.equal(r.query.code, "customer");
       assert.equal(r.options.skipItemCache, true); state.onRead?.();
-      return { code: "SUC_READ", count: 1, result: [structuredClone(person)] };
+      return { code: "SUC_FIND_00000", count: 1, result: [structuredClone(person)] };
     } },
     DefaultModuleService: { invokeModule: async call => {
       state.calls++; state.onSource?.();
@@ -62,8 +74,11 @@ test("canonical Customer opt-in uses the real generated read owner, no contact/l
   assert.equal(JSON.stringify(result).includes("loginId"), false);
 });
 
-test("disabled, forged actor, tenant, owner, channel or body aliases refuse before source transport", async t => {
-  const mutations = [f => { f.policy.enabled = false; }, f => { f.request.authData.principalType = "human"; },
+test("foreign Digital placement, actor, tenant, owner, channel or body aliases refuse before source transport", async t => {
+  const mutations = [f => { f.request.authData.runtimeScope.serverCode = "other"; },
+    f => { f.request.authData.runtimeScope.instanceCode = "foreign-replica"; },
+    f => { f.placement.remoteModules = ["digitalCore"]; },
+    f => { f.request.authData.principalType = "human"; },
     f => { f.request.authData.isSystem = true; }, f => { f.request.authData.modules = ["profile"]; },
     f => { f.request.authData.permissions = []; }, f => { f.request.tenant = "other"; },
     f => { f.request.enterpriseCode = "shop"; }, f => { f.request.body.ownerRef = f.proof.ownerRef; },
@@ -116,7 +131,7 @@ test("Employee self inbox rejects body selectors, inactive principals, namespace
     const r = { tenant: "t", authData: { tenant: "t", entCode: "business", loginId: "staff", principalType: "human", tokenType: "access" } };
     SERVICE.DefaultEnterpriseMembershipService.verifyAuthenticatedActor = async () => { if (mode === "DRIFT") r.authData.loginId = "other"; };
     SERVICE.DefaultEmployeeService = { findByLoginId: async () => ({ code: "staff", loginId: "staff", principalType: "human", active: mode !== "INACTIVE" }) };
-    SERVICE.DefaultCustomerService.get = async () => ({ code: "SUC_READ", result: mode === "COLLISION" ? [{ code: "profile-employee:staff" }] : [] });
+    SERVICE.DefaultCustomerService.get = async () => ({ code: "SUC_FIND_00000", result: mode === "COLLISION" ? [{ code: "profile-employee:staff" }] : [] });
     if (mode === "BODY") r.body = { recipientId: "other" };
     if (mode === "ALIAS") r.enterpriseCode = "other";
     await assert.rejects(service.inboxIdentity(r));
@@ -139,7 +154,7 @@ test("Employee self inbox revalidates actor after private reads and redacts depe
     }) };
     SERVICE.DefaultCustomerService.get = async () => {
       if (mode === "STORAGE") throw new Error("private database diagnostics");
-      return { code: "SUC_READ", result: [] };
+      return { code: "SUC_FIND_00000", result: [] };
     };
     if (mode === "SUCCESS") {
       assert.equal((await service.inboxIdentity(request)).recipientId, "profile-employee:staff");
@@ -165,8 +180,8 @@ test("real controller/facade, runtime admission and error registry expose only f
     SERVICE.DefaultServiceTokenService = require("../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService");
     SERVICE.DefaultProfileCouponNotificationRecipientService = service;
     global.FACADE = { DefaultProfileCouponNotificationRecipientFacade: require("../src/facade/identity/defaultProfileCouponNotificationRecipientFacade") };
-    Object.assign(f.request.authData, { tokenType: "service", serviceId: "service", runtimeInstanceId: "instance",
-      runtimeScope: { instanceCode: "instance", projectCode: "project", environmentCode: "unit", serverCode: "server", assignmentCode: "grant" } });
+    Object.assign(f.request.authData, { tokenType: "service", serviceId: "service", runtimeInstanceId: f.placement.instanceCode,
+      runtimeScope: { ...f.request.authData.runtimeScope, assignmentCode: "grant" } });
     const privateRequests = new WeakSet([f.request]);
     SERVICE.DefaultLoggerService = {
       assertSensitiveRequest: request => assert.ok(privateRequests.has(request)),

@@ -9,9 +9,17 @@
 
  */
 
+/**
+ * @module backoffice/test/backofficeHealthRefreshDiscovery.test
+ * @description Checks discovery health and authorized refresh across the registered BackOffice receivers.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Composes explicit registry refresh with the actual optional discovery owner. */
 const assert = require('assert');
-let policy = { enabled: true, allowedHosts: ['source.example'] };
+let policy = { ...require('../config/properties').backofficeRegistry.discovery, enabled: true, allowedHosts: ['source.example'] };
 global.CONFIG = { get: key => key === 'backofficeRegistry'
   ? { allowedSchemes: ['https'], discovery: policy, contractHistory: { enabled: false } }
   : key === 'defaultTenant' ? 'default' : undefined };

@@ -13,7 +13,8 @@
  * @module nConfig/test/runtimeRootDataReleaseProjectionContract
  * @description Checks declared inactive-owner release discovery after explicit live and offline configuration composition without installing data or starting providers.
  * @layer test
- * @owner nConfig
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -33,7 +34,7 @@ function fixture(t) {
   const environment = path.join(root, "envs/local");
   const server = path.join(environment, "worker");
   for (const [directory, metadata] of [
-    [root, { name: "test.project" }],
+    [root, { name: "test.project", nodics: { kind: "application", runtimeModule: true } }],
     [
       environment,
       { name: "local", nodics: { kind: "group", runtimeModule: true } },
@@ -73,10 +74,14 @@ function fixture(t) {
     ]}}},
   };
   const oldNodics = global.NODICS,
-    oldConfig = global.CONFIG;
+    oldConfig = global.CONFIG,
+    oldService = global.SERVICE;
+  // The projection has no Process action registry and cannot contribute action-selected releases.
+  global.SERVICE = {};
   t.after(() => {
     global.NODICS = oldNodics;
     global.CONFIG = oldConfig;
+    if (oldService === undefined) delete global.SERVICE; else global.SERVICE = oldService;
   });
   global.NODICS = {
     getNodicsHome: () => path.join(framework, "nodics.foundation"),

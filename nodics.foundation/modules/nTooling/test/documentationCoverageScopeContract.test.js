@@ -31,6 +31,49 @@ function packageAt(relative, alias) {
     return path.join(directory, 'src/service/example.js');
 }
 try {
+    const fields = {
+        module: 'example/service/example',
+        description: 'Provides the example service.',
+        owner: 'example',
+        override: 'Extend the named service through a later active module.',
+        layer: 'service'
+    };
+    const header = values => '/** ' + Object.entries(values).map(([key, value]) => '@' + key + ' ' + value).join(' ') + ' */';
+    const source = 'module.exports = {};';
+    const standard = fs.readFileSync(path.resolve(__dirname, '../../nSetup/llm/standards/code-documentation-standard.md'), 'utf8');
+    const layerRule = standard.split('\n').find(line => line.startsWith('- `@layer` one of '));
+    assert(layerRule);
+    for (const layer of [...layerRule.matchAll(/`([a-z]+)`/g)].map(match => match[1])) {
+        assert(coverage.hasModuleDocumentation(header({ ...fields, layer }) + '\n' + source), layer);
+    }
+    for (const key of Object.keys(fields)) {
+        const incomplete = { ...fields };
+        delete incomplete[key];
+        assert.equal(coverage.hasModuleDocumentation(header(incomplete) + '\n' + source), false, key);
+        assert.equal(coverage.hasModuleDocumentation(header({ ...fields, [key]: '' }) + '\n' + source), false, key);
+    }
+    assert.equal(coverage.hasModuleDocumentation(header({ ...fields, layer: 'definition' }) + '\n' + source), false);
+    assert.equal(coverage.hasModuleDocumentation(header({ owner: 'example' }) + '\n' + header({ ...fields, owner: '' }) + '\n' + source), false);
+    assert.equal(coverage.hasModuleDocumentation(source + '\n' + header(fields)), false);
+    assert.equal(coverage.hasModuleDocumentation('const text = ' + JSON.stringify(header(fields)) + ';\n' + source), false);
+    assert.equal(coverage.hasModuleDocumentation('// module.exports in an explanatory comment\n' + header(fields) + '\n' + source), true);
+    assert.equal(coverage.hasModuleDocumentation('const existing = sandbox.module.exports;'), false, 'A script without an export still requires inline documentation');
+    assert.equal(coverage.hasModuleDocumentation(header(fields) + '\nconst existing = sandbox?.module.exports;'), true);
+    assert.equal(coverage.hasModuleDocumentation('export const result = true;\n' + header(fields)), false);
+    assert.equal(coverage.hasModuleDocumentation(header(fields) + '\nexport const result = true;'), true);
+    const scripts = path.join(root, 'applicationScripts');
+    fs.mkdirSync(scripts);
+    fs.writeFileSync(path.join(scripts, 'script.cjs'), 'void 0;');
+    fs.writeFileSync(path.join(scripts, 'service.mjs'), 'export const result = true;');
+    const jsReport = coverage.collectCoverage(coverage.createOptions(['--home=' + scripts, '--scope=all']));
+    assert.equal(jsReport.filesChecked, 2);
+    assert.deepEqual(jsReport.filesMissingModuleDocs.sort(), ['script.cjs', 'service.mjs']);
+    const template = header({ ...fields, layer: 'template', sourceTemplate: '/src/facade/common.js' }) + '\n' + source;
+    assert.equal(coverage.hasModuleDocumentation(template, '/framework/nFacade/src/facade/common.js'), true);
+    assert.equal(coverage.hasModuleDocumentation(template, '/framework/nFacade/src/service/ordinary.js'), false);
+    const tooling = header({ ...fields, layer: 'tooling' }) + '\n' + source;
+    assert.equal(coverage.hasModuleDocumentation(tooling, '/framework/nTooling/src/service/quality/defaultCoverageService.js'), true);
+    assert.equal(coverage.hasModuleDocumentation(tooling, '/framework/commerce/config/properties.js'), false);
     const file = packageAt('nodics.foundation/modules/nConfig', 'config');
     const child = packageAt('nodics.foundation/modules/nData/nExport/excelExport', 'excelExport');
     packageAt('nodics.waste/modules/wasteCore', 'wasteCore');
@@ -42,6 +85,14 @@ try {
     assert.equal(report.methodsChecked, 1);
     assert.equal(coverage.hasMissingDocumentation(report), true);
     assert.equal(report.methodsMissingDocs.length, 1);
+    const group = path.join(root, 'databaseFamily');
+    packageAt('databaseFamily/adapter', 'driver');
+    fs.writeFileSync(path.join(group, 'package.json'), JSON.stringify({ nodics: { kind: 'group' } }));
+    const groupReport = coverage.collectCoverage(coverage.createOptions(['--home=' + root, '--scope=runtime', '--module=databaseFamily']));
+    assert.equal(groupReport.filesChecked, 1);
+    const gates = require('../src/service/quality/defaultDocumentationGatesQualityService');
+    assert.equal(gates.runGate('ENFORCED', { name: 'Empty scope', module: 'missing' }, true, root), true);
+    assert.equal(gates.runGate('REPORT ONLY', { name: 'Optional scope', module: 'missing' }, false, root), false);
     const packageRootReport = coverage.collectCoverage(coverage.createOptions(['--home=' + path.dirname(path.dirname(path.dirname(file))), '--scope=all', '--module=nConfig']));
     assert.equal(packageRootReport.filesChecked, 1, 'package-root execution must preserve ownership');
 } finally {

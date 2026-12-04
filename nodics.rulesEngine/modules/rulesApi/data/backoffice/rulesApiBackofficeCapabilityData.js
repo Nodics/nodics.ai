@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module rulesApi/data/backoffice/rulesApiBackofficeCapabilityData @description Rules Engine navigation and native workspace metadata owned by rulesApi. @layer data @owner rulesApi */
+/** @module rulesApi/data/backoffice/rulesApiBackofficeCapabilityData @description Rules Engine navigation and native workspace metadata owned by rulesApi. @layer data @owner rulesApi
+ * @override Extend the Rules capability provider to change presentation while retaining its registered actions and permissions.
+ */
 module.exports = {
     capability: {
         capabilityId: 'business-rules',

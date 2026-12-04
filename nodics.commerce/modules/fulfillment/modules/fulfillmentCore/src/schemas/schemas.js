@@ -9,7 +9,13 @@
 
  */
 
-/** @module fulfillmentCore/src/schemas/schemas @description Defines governed Commerce lifecycle evidence. @layer schema @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/src/schemas/schemas
+ * @description Defines governed Commerce lifecycle evidence.
+ * @layer schema
+ * @owner fulfillmentCore
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 module.exports = { fulfillmentCore: {
     consignment: Object.assign({ super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: { code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'}, tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'}, enterpriseCode: { type: 'string', required: false , description: 'Stores the enterprise code used to classify, link, or resolve this record.'}, ownerId: { type: 'string', required: false , description: 'Identifies the principal or business owner responsible for this record.'}, orderCode: { type: 'string', required: false , description: 'Stores the order code used to classify, link, or resolve this record.'}, cartCode: { type: 'string', required: false , description: 'Stores the cart code used to classify, link, or resolve this record.'}, status: { type: 'string', required: true , description: 'Tracks the lifecycle state that controls whether this record can be used in business processes.'}, revision: { type: 'int', required: true , description: 'Tracks the business revision used for governance, review, and optimistic update checks.'}, idempotencyKey: { type: 'string', required: false , description: 'Stores the idempotency key value used by this record.'}, correlationId: { type: 'string', required: true , description: 'Stores the correlation identifier used to correlate this record.'}, evidence: { type: 'object', required: false , description: 'Stores structured evidence details used by this record.'}, occurredAt: { type: 'date', required: false , description: 'Records when the occurred event or value applies.'}, currency: { type: 'string', required: false , description: 'Stores the currency code used for monetary amounts on this record.'}, totalAmount: { type: 'string', required: false , description: 'Stores the total amount used for calculation, reporting, or settlement.'} } }),
     shipment: Object.assign({ super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: { code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'}, tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'}, ownerId: { type: 'string', required: false , description: 'Identifies the principal or business owner responsible for this record.'}, orderCode: { type: 'string', required: false , description: 'Stores the order code used to classify, link, or resolve this record.'}, cartCode: { type: 'string', required: false , description: 'Stores the cart code used to classify, link, or resolve this record.'}, status: { type: 'string', required: true , description: 'Tracks the lifecycle state that controls whether this record can be used in business processes.'}, revision: { type: 'int', required: true , description: 'Tracks the business revision used for governance, review, and optimistic update checks.'}, idempotencyKey: { type: 'string', required: false , description: 'Stores the idempotency key value used by this record.'}, correlationId: { type: 'string', required: true , description: 'Stores the correlation identifier used to correlate this record.'}, evidence: { type: 'object', required: false , description: 'Stores structured evidence details used by this record.'}, occurredAt: { type: 'date', required: false , description: 'Records when the occurred event or value applies.'}, currency: { type: 'string', required: false , description: 'Stores the currency code used for monetary amounts on this record.'}, totalAmount: { type: 'string', required: false , description: 'Stores the total amount used for calculation, reporting, or settlement.'} } }),
@@ -24,6 +30,21 @@ module.exports.fulfillmentCore.consignment.backoffice = { operations: ['search',
 module.exports.fulfillmentCore.shipment.backoffice = { operations: ['search', 'read'], description: 'Shipment and tracking evidence.' };
 module.exports.fulfillmentCore.returnInspection.backoffice = { operations: ['search', 'read'], description: 'Returned-goods receipt and inspection evidence.' };
 
+module.exports.fulfillmentCore.fulfillmentCustomerMethods = {
+    super: 'base', model: true, isVersionedEnabled: false,
+    service: { enabled: true }, router: { enabled: false },
+    cache: { enabled: false }, event: { enabled: false }, search: { enabled: false },
+    accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10 },
+    indexes: { individual: { customerMethodsIdentity: { name: 'code', enabled: true, options: { unique: true } } } },
+    backoffice: { operations: ['search', 'read'], description: 'Tenant-owned customer fulfillment terms adopted through the reviewed data release.' },
+    definition: {
+        code: { type: 'string', required: true, description: 'Stable customerMethods catalogue identity inside this tenant.' },
+        tenant: { type: 'string', required: true, description: 'Tenant whose public Fulfillment routes serve this list.' },
+        methods: { type: 'array', required: true, description: 'Exact ordered customer shipping methods and commercial terms.' },
+        returnMethods: { type: 'array', required: true, description: 'Exact ordered customer return methods and address requirements.' },
+    },
+};
+
 // Physical authority is owner-issued, never generic CRUD or versioned snapshots.
 for (const name of ['consignment', 'shipment', 'fulfillmentReturn', 'returnReceipt', 'returnInspection']) {
     const schema = module.exports.fulfillmentCore[name];
@@ -34,3 +55,23 @@ for (const name of ['consignment', 'shipment', 'fulfillmentReturn', 'returnRecei
     schema.indexes = { individual: { physicalIdentity: { name: 'code', enabled: true, options: { unique: true } } } };
     schema.definition.enterpriseCode = { type: 'string', required: true, description: 'Enterprise bound to the original Order and signed operator scope.' };
 }
+
+/** Private first-use snapshot of the physical purchase's selected shipping terms and destination. */
+module.exports.fulfillmentCore.fulfillmentCheckoutDeliveryRecord = {
+    super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true },
+    router: { enabled: false }, backoffice: { enabled: false }, search: { enabled: false },
+    event: { enabled: false }, cache: { enabled: false }, isVersionedEnabled: false,
+    indexes: { individual: { deliveryReference: { name: 'code', enabled: true, options: { unique: true } } } },
+    definition: {
+        code: { type: 'string', required: true, description: 'Opaque identity of one original Order within its routed tenant.' },
+        tenant: { type: 'string', required: true, description: 'Participant-resolved physical database partition.' },
+        purchase: { type: 'object', required: true, description: 'Exact signed participant, Enterprise, Store, Cart, Order and original Checkout command.' },
+        method: { type: 'object', required: true, description: 'Immutable shipping terms selected through the customer-visible Fulfillment owner.' },
+        destination: { type: 'object', required: false, description: 'Private purchase-time destination retained only when the chosen shipping method requires an address.' },
+    },
+};
+
+Object.assign(module.exports.fulfillmentCore.consignment.definition, {
+    shippingMethod: { type: 'string', required: false, description: 'Original governed shipping method for a physical Checkout.' },
+    deliveryReference: { type: 'string', required: false, description: 'Opaque reference to the original private Fulfillment delivery selection.' },
+});

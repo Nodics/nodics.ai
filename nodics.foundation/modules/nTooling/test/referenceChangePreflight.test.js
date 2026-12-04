@@ -10,7 +10,9 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module nTooling/test/referenceChangePreflight @description Inert supplied-snapshot checks, never live source authority or imports. @layer test @owner nTooling */
+/** @module nTooling/test/referenceChangePreflight @description Inert supplied-snapshot checks, never live source authority or imports. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const owner = require("../src/service/project/defaultProjectDataManifestService");

@@ -1,0 +1,474 @@
+{
+  "contractVersion": 2,
+  "module": "cms",
+  "initializationProfiles": {
+    "wcmsFoundation": {
+      "template": "wcmsFoundation",
+      "receiver": {
+        "moduleName": "cms",
+        "publication": "STAGED"
+      }
+    }
+  },
+  "initializationProfileTemplates": {
+    "wcmsFoundation": {
+      "label": "Content authoring foundation",
+      "description": "Review the initialization and reference releases available on the content authoring runtime.",
+      "completionMessage": "The authoring foundation is current. Review publication and Online delivery separately.",
+      "stepDefaults": "foundation"
+    }
+  },
+  "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "cms permissionCatalogue",
+      "description": "Explicit cms identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/cmsPermissionHeader.js": "ae8491d6d4b6ee95cfbd482ea9c69bbc504497bbd7efa7c3a840792d177ec5d5",
+        "init-v001/records/identity/cmsPermissionData.js": "ebd227c8c2fde3f988af9a3ac65615350238d0c2586b2aeb41e1bc4d0fa15219"
+      }
+    },
+    "accessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.4",
+      "displayName": "cms accessGroups",
+      "description": "Explicit cms identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/cmsUserGroupHeader.js": "fa3260d10d6e2c60901d5560d4f961a3bfc83f6b7fa1793d572c43759819fb8b",
+        "init-v001/records/identity/cmsUserGroupData.js": "ab6179250f6f142bc647c78eda57ecf69246bc06e4e172e97756470f247e7521"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "axis",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+        },
+        {
+          "moduleName": "cms",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.2",
+          "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "editorial",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "b96be3694de6ed7b00209597ac395f01676a6a37c8b842f8b969c61fe005edff",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "profile",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+        },
+        {
+          "moduleName": "publish",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "enterpriseRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "cms enterpriseRoles",
+      "description": "Explicit cms identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/cmsEnterpriseRoleHeader.js": "05e909eeddfad03c7ddf476e39bc86e650953ebe5e680cf148e3acb60b772ac3",
+        "init-v001/records/identity/cmsEnterpriseRoleData.js": "e8cfb1006365d04fd8fe92d1a472552cf7dad56e8595029ba1dec5920ddfe625"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "axis",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+        }
+      ]
+    },
+    "init-v001": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.4",
+      "displayName": "CMS Foundation",
+      "description": "Staged CMS source for the default site and type codes. Publication requires administrator initiation.",
+      "owningDomain": "cms",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "files": {
+        "init-v001/records/content/defaultCmsSiteData.js": "9fd567518f9585a68c56e513d7d6d5baa33abcaeb2613f28cff82f103503a147",
+        "init-v001/records/content/defaultCmsTypeCodeData.js": "6217613834024e68f12622b15d55915c3f322231c06d5ceab6f43b12b0db63d3",
+        "init-v001/headers/content/defaultCmsSiteDataHeader.js": "8b200a816cb4370e6aae385b1aafb2e8fe4b734339100dbe7b5091bdd23dddbd",
+        "init-v001/headers/content/defaultCmsTypeCodeDataHeader.js": "118d8888cf51c1d34b5e58abd72fb20142500736b744cf229b0a5768dba65814"
+      },
+      "sourceRoot": "init-v001",
+      "selectionPolicy": "EXPLICIT",
+      "prerequisites": [
+        {
+          "moduleName": "catalog",
+          "sectionCode": "init-v001",
+          "version": "0.0.2",
+          "checksum": "f10ed7a81c3d0ae017448b2e7cadee2d035f78bb436735954d2e82bcf140cadb"
+        }
+      ]
+    },
+    "cmsPublicationApproval": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "CMS Publication Approval Workflow",
+      "description": "WCMS-owned mandatory CMS publication approval workflow contribution",
+      "owningDomain": "cms",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "files": {
+        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
+      },
+      "sourceRoot": "init-v001"
+    },
+    "sample-v001": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "version": "0.0.2",
+      "description": "Content Management sample data",
+      "owningDomain": "cms",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "LOCAL",
+        "DEVELOPMENT",
+        "TEST"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "files": {
+        "sample-v001/records/components/sampleCmsComponentData.js": "c9bf2fba03019a454726b73aa010b92a5212a9f63eeb12cb7344d6587ad190db",
+        "sample-v001/records/components/sampleCmsComponentLocalizationData.js": "a25efb1ae3109be5886dc4a21cfb81c96df8cab59db84da2026be1d409295373",
+        "sample-v001/records/components/sampleFooterCmsComponentData.js": "abbd20804a043be14148c635a185da13da2b19246f0a6c08321f67c3f1c260a0",
+        "sample-v001/records/components/sampleHeaderCmsComponentData.js": "bca19ceedccbb4bd6e64ee09da7f2829946e3ecb91f4268b1faa876fec93d724",
+        "sample-v001/records/components/sampleMainCmsComponentData.js": "4d4aaa807dbac0b314392a0f813e75f7e67c55094c92e569e9b90e0cc5889636",
+        "sample-v001/records/pages/sampleCmsPageData.js": "172a7bf49c77069d38957ef64360fc8b47f04de93292f358621786d7bf46d7ce",
+        "sample-v001/records/pages/sampleCmsPageRouteData.js": "9b148d256944b5fce4f90f09cad2712d7236239d17ac93300167f55f372d61a4",
+        "sample-v001/records/sites/sampleCmsSiteData.js": "657de8059504d7c671c616d91ead1d63cbce0d84cbdaa13b1b6086d1082548c6",
+        "sample-v001/records/typeCodes/sampleTypeCode2RendererData.js": "459363a3b69d2c949fcbfddf39d19f17f25ee7f12504195b7a52681716af347f",
+        "sample-v001/records/typeCodes/sampleTypeCodeData.js": "4bb39fddeb15dab2f3c808981035d9b605d57a24382ca3bed5dac1fc8a315b5e",
+        "sample-v001/headers/components/sampleCmsComponentDataHeader.js": "8fc3644187649efed27acb21a1cdb0cae22ff23d0cc3d0e00ec63e9690d38b39",
+        "sample-v001/headers/components/sampleCmsComponentLocalizationDataHeader.js": "c9153b3579d2d59c986f9045ff028d83c954f052f3481aaccf5747be0d82c2b3",
+        "sample-v001/headers/components/sampleFooterCmsComponentDataHeader.js": "23b41df3589345406ad358be73f1cb7997ab9ff3b6afdfbafc5712a11feb2216",
+        "sample-v001/headers/components/sampleHeaderCmsComponentDataHeader.js": "6a50069c35c2ae541b2558355424723f388de42b3d7ccb5cb10298e699e67012",
+        "sample-v001/headers/components/sampleMainCmsComponentDataHeader.js": "02962cf181818275bae525cd5ccb99c322785699f2210535000dc8c78362080a",
+        "sample-v001/headers/pages/sampleCmsPageDataHeader.js": "98a633613a871b051f6fbf79ceb4da417f9049030af4fe690baddbce9d0dc7f4",
+        "sample-v001/headers/pages/sampleCmsPageRouteDataHeader.js": "4122887503d3d800b93beebc1187449ed5535c67f91f800d34d5f1fed99a4b34",
+        "sample-v001/headers/sites/sampleCmsSiteDataHeader.js": "155d0f9dd8c89b094bccca3bb69319dfffaa13fe8c18963e6b2be5dce80676c0",
+        "sample-v001/headers/typeCodes/sampleTypeCode2RendererDataHeader.js": "b43eb61d85fa1dfcb42ecedfcb950519ec2ecdbbcbe0407ac9ac905017ccc9ea",
+        "sample-v001/headers/typeCodes/sampleTypeCodeDataHeader.js": "34c7a8a62a84cede7ee80710fb129c84dff17b7ce750532d538377744b9251dc"
+      },
+      "sourceRoot": "sample-v001",
+      "selectionPolicy": "EXPLICIT"
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "cms",
+      "version": "0.0.5",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "701285bc928ee7a97c519d3ac827f06c034e5aa72ea4346ca10fabd9f9d948bd",
+      "generatedHashes": {
+        "docs-v001/records/documentation/cmsDocumentationNodeData.js": "8900d93b89137fd30fc242d2a3ad584d9aa079f93edcf5028c1e67c805dec6ca",
+        "docs-v001/records/documentation/cmsDocumentationPageData.js": "64584f8c7fada9203efbf3a5622c97a85cc227a57c2de289acd00a39e05fe686",
+        "docs-v001/records/documentation/cmsDocumentationRouteData.js": "30c571d8186862e08e3fa52d11b2cd80411377fc02d41ba724a2ba66a3a92e7e",
+        "docs-v001/records/documentation/cmsDocumentationRelease005PageMetadataData.js": "a53e9b834b2b6f1fea5117cf80ebbc2e26a098f27bfa3c78c4cbf02bd349f074",
+        "docs-v001/records/documentation/cmsDocumentationRelease005PublicationStateData.js": "1c15ef47f776b2ada85575bf825f99ecb9bbe9ccb660bc3cecb01635732bf7b3",
+        "docs-v001/records/documentation/cmsDocumentationRelease005SearchMetadataData.js": "03729b89688bbe223f99ddfae89176b0954ade35817b17bebcb262be9831260c",
+        "docs-v001/records/documentation/cmsDocumentationRelease005ComponentData.js": "136c4711f4b35339b6814f0c9b828206709a5af74fe60bdaa5883216def812e2",
+        "docs-v001/headers/100_cmsDocumentationRelease005ContentPackHeader.js": "36c26d42f0b3a27bd741d510fa964918e9098ecad8fbff64f7a0aa71eb2365c5"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    },
+    "businessAccessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "Content business access groups",
+      "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/identity/cmsBusinessAccessGroupData.js": "ccd4e523b3087015d07b890cfe0e55408119f2e05605b37e0353c93fff3b7432",
+        "init-v001/headers/identity/cmsBusinessAccessGroupHeader.js": "27218387ec1592cfc8e62ebdb04f7e42de1e1920ae6f534b01b55212b48e83b9"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "axis",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+        },
+        {
+          "moduleName": "profile",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.3",
+          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "cms",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.2",
+          "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "businessAccessRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "Content business access roles",
+      "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/identity/cmsBusinessAccessRoleData.js": "60c58211bbedae41c02abd75c9d5e47c216e96ba8d54d8b47fe4ae33468b4c50",
+        "init-v001/headers/identity/cmsBusinessAccessRoleHeader.js": "2ab56499a7962d5971a57cdaa79608e6c903f3238a8502648e527f95cfa618db"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "cms",
+          "sectionCode": "businessAccessGroups",
+          "version": "0.0.3",
+          "checksum": "27da70956d363dd1c46bd3c31615f688040847949f1ff381b61631233d6a3ff7"
+        }
+      ]
+    },
+    "publicationReviewPermissions": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "CMS publication review permissions",
+      "description": "Registers the CMS approval permission required by its Process review task.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/cmsPublicationReviewPermissionHeader.js": "7430a37976085e94ef7dfd69a6d1acfcd742e778ae1bc94ea5b6337c97d2636c",
+        "init-v001/records/identity/cmsPublicationReviewPermissionData.js": "3a54036e92f9ce6643a3f278aef6f4a537d949829fa4fb0ae6aa359552c9c771"
+      }
+    },
+    "publicationReviewGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "CMS publication review access groups",
+      "description": "Defines access to claim and decide a CMS publication review task.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/cmsPublicationReviewGroupHeader.js": "592242a2d2883d3a366af9417c2afaff25409b4b7f273f848d87e53765c34fb7",
+        "init-v001/records/identity/cmsPublicationReviewGroupData.js": "9935015d6e68341833be71a359b08c531957f3bb8581c90d29bb857a61baa884"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "axis",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+        },
+        {
+          "moduleName": "profile",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.3",
+          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "cms",
+          "sectionCode": "publicationReviewPermissions",
+          "version": "0.0.1",
+          "checksum": "490cb70584fe6620ee2f9c8796fb9b4341c98a2a6c986138e7b14e2a79e0e023",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "workflow",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "9566b57a2b8b6230534305adaef173c7e1ecf28d5493c7193e9dd79c54d3a35e",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "publicationReviewRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "CMS publication review enterprise role",
+      "description": "Makes CMS publication review assignable independently of publish and rollback authority.",
+      "owningDomain": "cms",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/cmsPublicationReviewRoleHeader.js": "08c5900307182814e8035a2cdc5f18ee4ea4f5398fc8991eb5dd327c53bb15ee",
+        "init-v001/records/identity/cmsPublicationReviewRoleData.js": "1ba4f38c9945128efc8733acbb0c207a76d90c61d4a3b842889e8fa3dd740fbe"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "cms",
+          "sectionCode": "publicationReviewGroups",
+          "version": "0.0.2",
+          "checksum": "1d187ebb5c6529beffa16a5a35f116483e485b7291242a389d4e83545138c38f"
+        }
+      ]
+    }
+  }
+}

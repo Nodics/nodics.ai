@@ -19,7 +19,14 @@ const setup = require('../src/service/defaultPromotionSetupContributionService')
 const secure = require('../src/service/defaultCouponSecureIssuanceService');
 const publication = require('../src/service/defaultPromotionPublicationService');
 
-/** @module promotion/test/couponSecureIssuanceContract @description Exercises real purpose AEAD and generated transaction/read-protection owners with isolated atomic provider doubles; never native acceptance or live mutation. @layer test @owner promotion */
+/**
+ * @module promotion/test/couponSecureIssuanceContract
+ * @description Exercises real purpose AEAD and generated transaction/read-protection owners with isolated
+ *   atomic provider doubles; never native acceptance or live mutation.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 test('immutable coupon intent preflight is read-only and commits encrypted stock with one batch transaction', async t => {
     const f = fixture.create(t);
     const plan = await setup.preflightContribution(f.request);
@@ -185,8 +192,8 @@ test('declared unique indexes and transaction flags do not replace actual instal
         f.state.indexes = indexes; await assert.rejects(secure.persistence(f.request), { code: 'ERR_PROMOTION_ISSUANCE_INDEX_REQUIRED' });
     }
     delete f.state.indexes;
-    f.settings.databaseTransactions.enabled = false; await assert.rejects(secure.persistence(f.request), { code: 'ERR_PROMOTION_ISSUANCE_TRANSACTION_REQUIRED' });
-    f.settings.databaseTransactions.enabled = true; f.state.atomic = false; await assert.rejects(secure.persistence(f.request), { code: 'ERR_PROMOTION_ISSUANCE_TRANSACTION_REQUIRED' });
+    f.settings.database.transactions.enabled = false; await assert.rejects(secure.persistence(f.request), { code: 'ERR_PROMOTION_ISSUANCE_TRANSACTION_REQUIRED' });
+    f.settings.database.transactions.enabled = true; f.state.atomic = false; await assert.rejects(secure.persistence(f.request), { code: 'ERR_PROMOTION_ISSUANCE_TRANSACTION_REQUIRED' });
     assert.equal(f.state.writes, 0);
 });
 

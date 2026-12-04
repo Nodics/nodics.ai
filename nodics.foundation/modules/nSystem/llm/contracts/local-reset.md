@@ -51,11 +51,25 @@ No customer runner, new registry or startup purge is introduced. See its
 Neither operation may lower principal/cache revisions,
 infer authority from caller flags or auto-clear security state during startup.
 
-`DefaultLocalResetProviderService` is disabled unless the environment and exact
-confirmation are configured. Only service tokens may call the provider. The
-human-facing Platform coordinator retains authorization and reset auditing.
+`DefaultLocalResetProviderService` is disabled by default. Enabling it uses the selected LOCAL environment classification unless an explicit environment allowlist narrows participation. The coordinator verifies the exact LOCAL placement and the caller supplies the configured confirmation. Only service tokens may call the provider. The
+human-facing coordinator retains operator permission, confirmation and reset
+auditing. The authenticated system lease carries the bounded digest of the
+effective policy. The secured provider preflight uses the verified tenant and
+runtime principal, exact enrolled destination and current digest. Generated
+services describe their real remove model in the active tenant and database
+channel through the existing model registry. A custom remove owner preserves that
+model description. Required models and selected search indexes must be
+available before any coordinator dispatch. The search adapter reads the exact
+index identity using its held search engine.
 
-A server may declare `localResetProvider.searchIndexes: [{ moduleName: "product",
+The provider route accepts only operation inputs and preserves the router's
+authenticated tenant and principal. Execution rechecks the policy, owner and
+storage fingerprint before invoking the existing removal pipeline. Report
+the matching execution digest with the owner acknowledgement. Matching
+fingerprints and the registered host allow BackOffice to coalesce replicas.
+Deployment maintenance and record reset retain their independent policies.
+
+A server may declare `dataResetProvider.searchIndexes: [{ moduleName: "product",
 indexName: "productLocalized" }]`. Targets come exclusively from layered server
 configuration and the active nSearch model registry. The default maximum is 32;
 duplicates, invalid names and missing operations fail before model deletion.
@@ -66,7 +80,7 @@ invalidates each search resource cache through existing owning services. It
 returns sanitized module/index identifiers with the model-service receipt.
 Caller-supplied index targets are ignored. Production environments stay denied.
 
-A search provider failure after model removal is a partial reset and must never be
+The generated model removal must report an affirmative Database deletion; an existing custom remove owner must positively acknowledge its operation. The selected Search model confirms both tenant-scoped removal and refresh before cache invalidation. A search provider failure after model removal is a partial reset and must never be
 reported as a fresh baseline. Restore provider readiness and repeat the governed
 reset, then verify empty catalogue/publication state through application APIs.
 A later server layer can extend the static allowlist; it must preserve tenant,
@@ -75,9 +89,9 @@ service-token, confirmation, cache invalidation and failure acknowledgement rule
 ## Capability-owned inventories
 
 Each owning module may contribute a keyed inventory under
-`localResetProvider.contributions.<module>.serviceNames`. These declarations are
+`dataResetProvider.contributions.<module>.serviceNames`. These declarations are
 inert. A later server selects its allowed capabilities through
-`localResetProvider.modules: { inventory: true, cms: false }`. Do not infer this
+`dataResetProvider.modules: { inventory: true, cms: false }`. Do not infer this
 selection from every loaded module or discover models/collections dynamically.
 
 The existing provider combines selected inventories and any explicit

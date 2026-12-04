@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/jsonExport/src/pipelines/pipelines
- * @description Defines nData pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nData
+ * @description Reserves the extension point for jsonExport pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner jsonExport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

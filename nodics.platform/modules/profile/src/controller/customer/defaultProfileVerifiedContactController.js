@@ -84,7 +84,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_AUTH_00003");
       });
     return callback
-      ? promise.then((result) => callback(null, result)).catch(callback)
+      ? promise.then((result) => callback(null, result), callback)
       : promise;
   },
   /** Starts approved owner delivery without returning a challenge secret. @param {Object} request Protected request. @param {Function} [callback] Callback. @returns {Promise<Object>|void} Progress. */

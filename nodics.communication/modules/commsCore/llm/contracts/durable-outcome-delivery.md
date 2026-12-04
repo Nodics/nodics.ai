@@ -20,6 +20,11 @@ recipientAddressReference}` exactly bound to the requested source and recipient.
 The domain rereads its canonical source and current rights. It cannot rewrite
 the frozen recipient, content, expiry or template during retry.
 
+nService calls the local service for locally owned authority. Remote eligibility
+uses verified HTTPS, the runtime’s own internal credential, one attempt and no
+redirects. If the registered receiver offers only HTTP, eligibility stays
+unconfirmed. Owner descriptors select the logical capability and publication.
+
 Checks run before lease claim and again immediately before provider execution.
 Explicit ineligibility suppresses the intent without a send. Unconfirmed evidence
 before claim leaves the original intent unchanged; after claim it records
@@ -93,7 +98,7 @@ injection is not claimed to be a qualified production delivery path.
 
 `DefaultCommunicationRuntimeService` binds existing Communication schemas and Core primitives to generated repositories and configured provider adapters. Internal requests require service authentication and `communication.request`; trusted source-module policy and active versioned templates are mandatory. Stable idempotency identity is hashed; replay with a different payload is rejected. Inbox rows use canonical Profile Customer codes or the existing `profile-employee:<code>` namespace for genuinely selected Employees. Self-reads resolve the original authenticated identity before querying; Enterprise ownership never manufactures a Customer identity.
 
-Intent and delivery attempt records are the delivery authority. Revisioned leases serialize sends. Web IN_APP delivery uses an idempotent inbox key. Telegram resolves a currently eligible Profile link immediately before sending, validates the configured logical bot credential reference through runtime configuration and sends literal text. Successful delivery evidence stores provider reference, never secret credentials. Suppression is evaluated before sending.
+Intent and delivery attempt records are the delivery authority. Revisioned leases serialize sends. Web IN_APP delivery uses an idempotent inbox key. Telegram resolves a currently eligible Profile link immediately before sending, validates the configured logical bot credential reference through runtime configuration and sends literal text. The provider checks the tenant, claim and expiry before Profile lookup and again after credential and selection resolution. A changed or unavailable selection returns a no-send retry outcome. Telegram transport uses the fixed sendMessage endpoint and refuses redirects. A positive numeric Telegram message identifier supplies acceptance evidence. Successful delivery evidence stores provider reference, never secret credentials. Suppression is evaluated before sending.
 
 Known rejected/transient failures enter bounded RETRY_PENDING with a due time and attempt ceiling. Retry is an explicit authorized operation; this binding does not install a scheduler. A timeout or expired external send lease enters UNCERTAIN and is never blindly resent. An authorized exact-revision reconciliation records evidence/reason and one of MARK_DELIVERED, AUTHORIZE_RESEND or CANCEL. Resend authorization does not itself send and cannot bypass the attempt ceiling. Manual MARK_DELIVERED is operator evidence, not a verified Telegram callback.
 

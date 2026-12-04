@@ -86,7 +86,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       media: {
         serviceNames: {
@@ -116,42 +116,24 @@ module.exports = {
       review: {
         maximumPreviewBytes: 5242880,
         previewMimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
-        presentation: {
-          en: {
-            title: 'Captured asset for review', captured: 'These details belong to the exact source retained for this publication. They may differ from the current working asset.',
-            version: 'Captured version', fileType: 'File type', size: 'File size', preview: 'View reviewed image', hide: 'Hide image',
-            loading: 'Loading captured image…', unavailable: 'The captured evidence could not be confirmed. Refresh it or ask the Media administrator to inspect this original publication.',
-            unsupported: 'Inline preview is unavailable for this file type, size or your current access. Review the original publication with the Media administrator.',
-            historical: 'This is retained review evidence. It does not confirm the current website or grant an approval.',
-            refresh: 'Refresh captured evidence', publication: 'Inspect publication request', openAsset: 'Open working asset',
-          },
-          ar: {
-            title: 'الأصل المحفوظ للمراجعة', captured: 'تخص هذه التفاصيل المصدر المحدد المحفوظ لطلب النشر. وقد تختلف عن الأصل الجاري العمل عليه.',
-            version: 'النسخة المحفوظة', fileType: 'نوع الملف', size: 'حجم الملف', preview: 'عرض الصورة قيد المراجعة', hide: 'إخفاء الصورة',
-            loading: 'جارٍ تحميل الصورة المحفوظة…', unavailable: 'تعذر تأكيد أدلة المراجعة. حدّثها أو اطلب من مسؤول الوسائط فحص طلب النشر الأصلي.',
-            unsupported: 'المعاينة غير متاحة لهذا النوع أو الحجم أو لصلاحياتك الحالية. راجع الطلب الأصلي مع مسؤول الوسائط.',
-            historical: 'هذه أدلة مراجعة محفوظة. لا تؤكد حالة الموقع الحالية ولا تمنح صلاحية الموافقة.',
-            refresh: 'تحديث أدلة المراجعة', publication: 'فحص طلب النشر', openAsset: 'فتح الأصل الجاري',
-          },
-        },
       },
     },
     publication: {
       // Unselected until installed schemas, transport, Process and target acceptance are qualified.
-      versionProviderEnabled: false,
+      versionProviderEnabled: null,
       runtimeRole: { $config: "context", name: "publication" },
       targetTransportProvider: { $config: "context", name: "publication",
         cases: { STAGED: "DefaultMediaPublicationModuleTransportService", ONLINE: null, OPERATIONAL: null } },
       target: {
         publication: "ONLINE",
-        connectionName: "",
+        connectionName: null,
         connectionType: "abstract",
         timeoutMs: 30000,
         maxAttempts: 1,
       },
       source: {
         publication: "STAGED",
-        connectionName: "",
+        connectionName: null,
         connectionType: "abstract",
         timeoutMs: 30000,
         maxAttempts: 1,
@@ -178,13 +160,6 @@ module.exports = {
     storage: {
       defaultProvider: "local",
       defaultKeyStrategy: "tenantEnterpriseSchemaDateMedia",
-      keyStrategies: {
-        default: "tenantEnterpriseSchemaDateMedia",
-        importSources: "tenantEnterpriseSchemaDateMedia",
-        exportFiles: "tenantEnterpriseSchemaDateMedia",
-        cmsAssets: "tenantEnterpriseSchemaDateMedia",
-        productAssets: "tenantEnterpriseSchemaDateMedia",
-      },
       keyStrategyServices: {
         tenantEnterpriseSchemaDateMedia:
           "DefaultTenantEnterpriseSchemaDateMediaKeyStrategyService",
@@ -226,7 +201,7 @@ module.exports = {
       },
     },
     customerUploads: {
-      enabled: false,
+      enabled: null,
       folderCode: "customerPhotos",
       maximumBytes: 5242880,
       permission: "media.customer.upload",
@@ -274,7 +249,6 @@ module.exports = {
     },
     folders: {
       customerPhotos: {
-        code: "customerPhotos",
         storagePrefix: "media/customer-photos",
         access: "PRIVATE",
         allowedExtensions: ["jpg", "jpeg", "png", "webp"],
@@ -283,7 +257,6 @@ module.exports = {
         retentionDays: 0,
       },
       default: {
-        code: "default",
         storagePrefix: "media/utility",
         access: "PRIVATE",
         allowedExtensions: [],
@@ -292,7 +265,6 @@ module.exports = {
         retentionDays: 0,
       },
       importSources: {
-        code: "importSources",
         storagePrefix: "data/import",
         access: "PRIVATE",
         allowedExtensions: ["csv", "json", "xls", "xlsx"],
@@ -306,7 +278,6 @@ module.exports = {
         retentionDays: 30,
       },
       exportFiles: {
-        code: "exportFiles",
         storagePrefix: "data/export",
         access: "PRIVATE",
         allowedExtensions: ["csv", "json", "pdf", "xls", "xlsx", "zip"],
@@ -322,7 +293,6 @@ module.exports = {
         retentionDays: 30,
       },
       cmsAssets: {
-        code: "cmsAssets",
         storagePrefix: "media/content",
         access: "PUBLIC",
         allowedExtensions: ["gif", "jpeg", "jpg", "pdf", "png", "svg", "webp"],
@@ -338,7 +308,6 @@ module.exports = {
         retentionDays: 0,
       },
       productAssets: {
-        code: "productAssets",
         storagePrefix: "media/product",
         access: "PUBLIC",
         allowedExtensions: ["gif", "jpeg", "jpg", "pdf", "png", "webp"],
@@ -355,7 +324,6 @@ module.exports = {
     },
     contexts: {
       dataImports: {
-        code: "dataImports",
         sourceType: "Data imports",
         aliases: ["dataImport", "dataImports", "importSources"],
         label: "Data imports",
@@ -373,7 +341,6 @@ module.exports = {
           "data/import/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
       },
       dataExports: {
-        code: "dataExports",
         sourceType: "Data exports",
         aliases: ["dataExport", "dataExports", "exportFiles", "exportResults"],
         label: "Data exports",
@@ -389,7 +356,6 @@ module.exports = {
           "data/export/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
       },
       productMedia: {
-        code: "productMedia",
         sourceType: "Product media",
         aliases: ["productMedia", "productAssets"],
         label: "Product media",
@@ -414,7 +380,6 @@ module.exports = {
           "media/product/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
       },
       contentMedia: {
-        code: "contentMedia",
         sourceType: "Content media",
         aliases: ["contentMedia", "cmsAssets", "contentAssets"],
         label: "Content media",
@@ -432,7 +397,6 @@ module.exports = {
           "media/content/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
       },
       utilityMedia: {
-        code: "utilityMedia",
         sourceType: "Utility media",
         aliases: ["utilityMedia", "utilityFiles", "default"],
         label: "Utility media",
@@ -450,81 +414,66 @@ module.exports = {
     },
     formats: {
       original: {
-        code: "original",
         name: "Original",
         description: "Original uploaded media",
         formatFamily: "ORIGINAL",
-        status: "ACTIVE",
       },
       thumbnail: {
-        code: "thumbnail",
         name: "Thumbnail",
         description: "Small preview media",
         formatFamily: "PREVIEW",
-        status: "ACTIVE",
       },
       small: {
-        code: "small",
         name: "Small",
         description: "Small responsive media variant",
         formatFamily: "RESPONSIVE",
-        status: "ACTIVE",
       },
       medium: {
-        code: "medium",
         name: "Medium",
         description: "Medium responsive media variant",
         formatFamily: "RESPONSIVE",
-        status: "ACTIVE",
       },
       large: {
-        code: "large",
         name: "Large",
         description: "Large responsive media variant",
         formatFamily: "RESPONSIVE",
-        status: "ACTIVE",
       },
       zoom: {
-        code: "zoom",
         name: "Zoom",
         description: "High-detail zoom media variant",
         formatFamily: "PREVIEW",
-        status: "ACTIVE",
       },
       desktop: {
-        code: "desktop",
         name: "Desktop",
         description: "Desktop presentation media",
         formatFamily: "RESPONSIVE",
-        status: "ACTIVE",
       },
       mobile: {
-        code: "mobile",
         name: "Mobile",
         description: "Mobile presentation media",
         formatFamily: "RESPONSIVE",
-        status: "ACTIVE",
       },
       importFile: {
-        code: "importFile",
         name: "Import file",
         description: "File staged for governed data import",
         formatFamily: "IMPORT",
-        status: "ACTIVE",
       },
       exportFile: {
-        code: "exportFile",
         name: "Export file",
         description: "File generated by governed data export",
         formatFamily: "EXPORT",
-        status: "ACTIVE",
       },
     },
     referenceLookup: {
-      requireServiceToken: true,
       maximumResults: 2,
       activeMediaStatuses: ["READY", "CONSUMED"],
       activeMediaSetStatuses: ["ACTIVE"],
+    },
+    cleanup: {
+      scanBatchSize: 100,
+      passiveRetentionDays: 30,
+      cleanupApprovalRequired: true,
+      removableStatuses: ["RETIRED", "EXPIRED"],
     },
     importSource: {
       allowedFolders: ["importSources"],
@@ -554,8 +503,38 @@ module.exports = {
       mediaManagement: {
         enabled: true,
       },
-      moduleInternal: {
-        enabled: true,
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      media: {
+        "media:mediaPublicationWorkflow": {
+          "kind": "Media publication approval workflow",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      installers: { MEDIA_PUBLIC_IMAGE_SET: 'DefaultMediaSetSampleContributionService' },
+      contributionDefaults: {
+        media: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "mediaPublicationWorkflow"
+            ]
+          },
+        },
       },
     },
   },

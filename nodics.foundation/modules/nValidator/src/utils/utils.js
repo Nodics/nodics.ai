@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nValidator/src/utils/utils
- * @description Provides shared nValidator utility exports for utils.
- * @layer utils
- * @owner nValidator
+ * @description Reserves the extension point for validator utility functions. This file contributes no entries.
+ * @layer module
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

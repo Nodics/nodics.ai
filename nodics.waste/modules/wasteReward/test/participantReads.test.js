@@ -11,7 +11,13 @@
 
 'use strict';
 require("./runtimeEnums.js")();
-/** @module wasteReward/test/participantReads @description Unit-only controller, facade, Profile admission and persisted owner projection contracts. @owner wasteReward @layer test */
+/**
+ * @module wasteReward/test/participantReads
+ * @description Unit-only controller, facade, Profile admission and persisted owner projection contracts.
+ * @layer test
+ * @owner wasteReward
+ * @override Extend the wasteReward test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require('node:test'), assert = require('node:assert/strict');
 const subject = require('../src/service/defaultWasteMaterialValueAssessmentService');
 const controller = require('../src/controller/defaultWasteMaterialValueController');
@@ -45,7 +51,10 @@ test('browser controller resolves canonical self, strips body authority and does
     assert.equal(cache, 'no-store'); assert.deepEqual(result.ownerRef, owner('customer')); assert.equal(result.items.length, 1);
     assert.equal(calls[0].apiName, '/customer/identity'); assert.equal(calls[0].tenant, 'T');
     assert.equal(calls[0].header.Authorization, 'Bearer original'); assert.equal(calls[0].header['X-Enterprise-Code'], 'represented');
+    assert.equal(calls[0].connectionName, 'profile');
     assert.deepEqual(calls[0].targetAuthority, { publication: 'OPERATIONAL' });
+    assert.deepEqual(calls[0].secureTransport, { required: true });
+    assert.equal(calls[0].followRedirects, false);
     assert.equal(JSON.stringify(result).includes('private'), false);
     assert.equal(JSON.stringify(result).includes('payerRef'), false);
 });

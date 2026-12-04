@@ -9,7 +9,13 @@
 
  */
 
-/** @module catalog/service/DefaultCatalogBackofficeCapabilityService @description Publishes the concrete catalog-owned BackOffice capability projection. @layer service @owner catalog */
+/**
+ * @module catalog/service/DefaultCatalogBackofficeCapabilityService
+ * @description Publishes the concrete catalog-owned BackOffice capability projection.
+ * @layer service
+ * @owner catalog
+ * @override A later active module can extend DefaultCatalogBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "content-management-catalog",

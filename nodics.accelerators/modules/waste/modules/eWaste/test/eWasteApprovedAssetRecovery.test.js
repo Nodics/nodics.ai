@@ -9,7 +9,9 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteApprovedAssetRecovery @description Exercises approved replay and settlement retry through the shared Waste resolver and generated persistence with isolated repositories. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteApprovedAssetRecovery @description Exercises approved replay and settlement retry through the shared Waste resolver and generated persistence with isolated repositories. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const experience = require("../src/service/defaultEWasteExperienceService");
@@ -26,7 +28,7 @@ function fixture(t, strategy = {}) {
       else global[key] = value;
     }
   });
-  global.UTILS = { normalizeCode: (value) => String(value).toUpperCase() };
+  global.UTILS = { ...require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), normalizeCode: (value) => String(value).toUpperCase() };
   global.CONFIG = { get: key => key === 'identityGovernance' ? require('../../../../../../nodics.foundation/modules/nAuth/config/properties').identityGovernance : undefined };
   const request = {
     tenant: "tenant-a", code: "SUB_DEVICE-1064", expectedRevision: 8,
@@ -61,7 +63,7 @@ function fixture(t, strategy = {}) {
         state.reads.push({ schema, query: structuredClone(input.query), limit: input.searchOptions.pageSize });
         const values = schema === "wasteSubmission" ? [source] : schema === "wasteAsset" ? state.assets : state.decisions;
         const rows = values.filter(row => Object.entries(input.query).every(([key, value]) => row[key] === value));
-        const response = { result: structuredClone(rows.slice(0, input.searchOptions.pageSize)), count: rows.length };
+        const response = { code: "SUC_FIND_00000", result: structuredClone(rows.slice(0, input.searchOptions.pageSize)), count: rows.length };
         await state.hook(schema, response);
         return response;
       },
@@ -128,8 +130,13 @@ for (const [label, change] of refusals) {
       const f = fixture(t);
       change(f);
       const before = structuredClone([f.source, f.state.assets, f.state.decisions]);
+      const firstReadRefusals = {
+        "missing asset": "ERR_WASTE_RECORD_NOT_FOUND",
+        "contradictory caller tenant": "ERR_WASTE_CONTEXT_REQUIRED",
+        "foreign source": "ERR_WASTE_RUNTIME_UNAVAILABLE",
+      };
       await assert.rejects(entry === "review" ? verification.review(f.request) : f.xp.retrySettlement(f.request),
-        { code: label === "missing asset" ? "ERR_WASTE_RECORD_NOT_FOUND" : "ERR_WASTE_REVIEW_CONFLICT" });
+        { code: firstReadRefusals[label] || "ERR_WASTE_REVIEW_CONFLICT" });
       assert.equal(f.state.writes, 0);
       assert.equal(f.state.assessments, 0);
       assert.equal(f.state.settlements, 0);

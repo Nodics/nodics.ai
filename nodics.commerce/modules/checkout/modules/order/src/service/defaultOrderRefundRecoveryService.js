@@ -13,10 +13,12 @@ const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const exceptionPhases = new WeakMap();
 /** @module order/service/defaultOrderRefundRecoveryService @description Connects moderator-approved full refunds to the existing Order lifecycle processor, original Payment capture and configured owner reversal ports with persistent recovery checkpoints. @layer service @owner order @override Deployments enable bounded policies and register owner ports through CONFIG; clients cannot choose providers, identities, amounts or ledger references. */
+const { affirmative } = require("../utils/utils");
+const { isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
   /** Reads the deployment refund policy. */
-  policy: function () {
-    return (CONFIG.get("order") || {}).refunds || {};
+  policy: function (tenant) {
+    return (CONFIG.get("order", tenant) || {}).refunds || {};
   },
   /** Requests refund messaging only after fresh completion evidence; communication failure cannot alter refund progress. @param {Object} r Owner context. @param {Object} row Refund checkpoint. @returns {Promise<void>} Independent notification attempt. */
   notifyCompleted: async function (r, row) {
@@ -36,7 +38,10 @@ module.exports = {
   },
   /** Reuses Order's current Profile staff-scope checks and requires operational Commerce. */
   context: async function (input) {
-    if (!this.policy().enabled || SERVICE.DefaultModuleService?.isLocalModuleActive?.("order") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL")
+    if (!input.tenant || input.authData?.tenant !== undefined && input.authData.tenant !== input.tenant)
+      throw new Error("Refund execution is unavailable in this runtime");
+    const enabled = this.policy(input.tenant).enabled;
+    if (enabled !== undefined && enabled !== true || SERVICE.DefaultModuleService?.isLocalModuleActive?.("order") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL")
       throw new Error("Refund execution is unavailable in this runtime");
     return SERVICE.DefaultOrderDisputeService.staff(input);
   },
@@ -56,7 +61,7 @@ module.exports = {
   rows: function (v) {
     let value = v;
     for (let n = 0; n < 8 && !Array.isArray(value); n++) {
-      if (!value || value.error || value.success === false || value.code?.startsWith("ERR_"))
+      if (!affirmative(value))
         throw new Error("Refund owner evidence read failed");
       if (value.result !== undefined) value = value.result;
       else if (value.data !== undefined) value = value.data;
@@ -67,10 +72,10 @@ module.exports = {
   },
   /** Requires an explicit successful phase, not merely a truthy response or error envelope. */
   checkpointReady: function (name, value) {
-    if (!value || value.error || value.success === false || value.code?.startsWith("ERR_")) return false;
+    if (!affirmative(value)) return false;
     const statuses = { PREPARE: ["PREPARED", "COMPLETED"], SETTLE: ["SETTLED", "COMPLETED"],
       PAYMENT: ["REFUND_SUCCEEDED"], COMPLETE: ["COMPLETED"] };
-    return statuses[name]?.includes(value.status) === true && (name !== "PAYMENT" || !!value.transactionCode);
+    return statuses[name]?.includes(value.status) === true && (name !== "PAYMENT" || typeof value.transactionCode === "string" && value.transactionCode.trim().length > 0);
   },
   /** Reads the exact Order scope for lock and completion readback. */
   orderState: async function (r) {
@@ -120,7 +125,7 @@ module.exports = {
       !["REFUND", "CANCELLATION", "RETURN"].includes(caseRow.evidence.requestedResolution)
     )
       throw new Error("This case requires manual dispute resolution");
-    const order = this.rows(
+    const orders = this.rows(
       await SERVICE.DefaultCommerceOrderService.get({
         ...this.storage(request),
         query: {
@@ -130,14 +135,16 @@ module.exports = {
         },
         options: { recursive: false, skipItemCache: true },
       }),
-    )[0];
+    );
+    const order = orders[0];
     if (
-      !order ||
+      orders.length !== 1 || !order ||
       order.code !== caseRow.orderCode || order.ownerId !== caseRow.ownerId ||
       order.enterpriseCode !== request.enterpriseCode || (order.tenant && order.tenant !== request.tenant)
     )
       throw new Error("This order is outside the refund policy");
-    const storeCode = await SERVICE.DefaultOrderDisputeService.policyAdmission(request, order, this.policy());
+    const { storeCode, storeAllowed, ownerPort, physicalAllowed, adopted } = await SERVICE.DefaultOrderDisputeService.resolvePolicyAdmission(
+      request, order, this.policy(request.tenant), "REFUND");
     const r = {
       ...request,
       orderCode: order.code,
@@ -147,6 +154,10 @@ module.exports = {
       caseRow,
       order,
       storeCode,
+      storeAllowed,
+      ownerPort,
+      physicalAllowed,
+      adoptedReviewAdmission: adopted,
     };
     r.refundCode = this.refundCode(r);
     r.entries = await SERVICE.DefaultOrderOperationService.entries(
@@ -189,8 +200,11 @@ module.exports = {
     const r = await this.load(input);
     if (!["CANCELLATION", "RETURN"].includes(r.caseRow.evidence.requestedResolution))
       throw new Error("Physical reversal requires an explicit cancellation or return review");
-    if (!r.storeCode || r.order.evidence?.storeCode !== r.storeCode || this.policy().storeCodes?.[r.storeCode] !== true ||
-      this.policy().ownerByStore?.[r.storeCode] !== undefined && this.policy().ownerByStore[r.storeCode] !== "fulfillmentCore")
+    const policy = r.adoptedReviewAdmission ? null : this.policy(r.tenant);
+    const ownerPort = policy?.ownerByStore?.[r.storeCode];
+    const physicalAllowed = policy ? policy.storeCodes?.[r.storeCode] === true &&
+      (ownerPort === undefined || ownerPort === "fulfillmentCore") : r.physicalAllowed;
+    if (!r.storeCode || r.order.evidence?.storeCode !== r.storeCode || physicalAllowed !== true)
       throw new Error("Retained Store physical owner selection is unavailable or changed");
     if (!execution) return r;
     const row = await this.record(r), e = row?.evidence;
@@ -238,7 +252,7 @@ module.exports = {
       if (typeof owner?.[phase] !== "function") throw new Error("Physical reversal owner is unavailable");
       return owner[phase](r);
     }
-    const target = this.policy().ownerPorts?.[provider];
+    const target = this.policy(r.tenant).ownerPorts?.[provider];
     if (!target)
       throw new Error("The configured reversal owner is unavailable");
     let v = await SERVICE.DefaultModuleService.invokeModule({
@@ -251,6 +265,7 @@ module.exports = {
       apiName: target.apiPrefix + "/" + phase,
       methodName: "POST",
       requestBody: body,
+      secureTransport: { required: true }, followRedirects: false,
       header: {
         "X-Enterprise-Code": r.enterpriseCode,
         "Idempotency-Key": r.refundCode,
@@ -260,6 +275,7 @@ module.exports = {
       maxAttempts: 1,
     });
     for (let n = 0; n < 7 && v; n++) {
+      if (!affirmative(v)) throw new Error("Refund owner did not confirm its response");
       if (v.data !== undefined) v = v.data;
       else if (v.result !== undefined) v = v.result;
       else break;
@@ -294,16 +310,21 @@ module.exports = {
       await SERVICE.DefaultPaymentRefundExecutionService.orderCapture(r);
     let provider = "digitalCore",
       domain = await this.owner(r, provider, "preview");
+    if (!affirmative(domain)) throw new Error("Refund owner preview was unconfirmed");
     if (domain.reason === "NO_DIGITAL_ENTITLEMENT") {
       const pinnedStore = r.order.evidence?.storeCode === r.storeCode ? r.storeCode : undefined;
-      provider = this.policy().ownerByStore?.[pinnedStore] ||
-        (pinnedStore && this.policy().storeCodes?.[pinnedStore] === true &&
+      const policy = this.policy(r.tenant);
+      const ownerPort = r.adoptedReviewAdmission ? r.ownerPort : policy.ownerByStore?.[pinnedStore];
+      const storeAllowed = r.adoptedReviewAdmission ? r.storeAllowed : policy.storeCodes?.[pinnedStore] === true;
+      provider = ownerPort ||
+        (pinnedStore && storeAllowed &&
           r.order.evidence?.reservationCodes?.length && SERVICE.DefaultPhysicalOrderReversalService
-          ? "fulfillmentCore" : this.policy().defaultOwnerPort);
+          ? "fulfillmentCore" : policy.defaultOwnerPort);
       if (!provider)
         return { eligible: false, reason: "NO_AUTOMATIC_REVERSAL_OWNER" };
       domain = await this.owner(r, provider, "preview");
     }
+    if (!affirmative(domain) || typeof domain.eligible !== "boolean") throw new Error("Refund owner preview was unconfirmed");
     if (!domain.eligible) return domain;
     const plan = {
       provider,
@@ -506,7 +527,7 @@ module.exports = {
       if (typeof SERVICE.DefaultPaymentRefundExecutionService.preflightOrder !== "function")
         throw new Error("Original-capture financial preflight owner is unavailable");
       const preflight = await SERVICE.DefaultPaymentRefundExecutionService.preflightOrder(r);
-      if (preflight?.eligible !== true || preflight.captureCode !== row.evidence.plan.captureCode ||
+      if (!affirmative(preflight) || preflight.eligible !== true || preflight.captureCode !== row.evidence.plan.captureCode ||
         preflight.amount !== row.evidence.plan.amount || preflight.currency !== row.evidence.plan.currency)
         throw new Error("Original-capture financial preflight did not confirm the approved intent");
       await SERVICE.DefaultOrderLifecycleService.process(
@@ -599,11 +620,6 @@ module.exports = {
   /** Projects original progress once; identical completed replay is read-only and stale progress requires confirmed original-case CAS. */
   caseProjection: async function (r, row) {
     const fail = gate => { throw new CLASSES.NodicsError("ERR_ORDER_REFUND_PROJECTION_" + gate); };
-    const confirmed = (response, gate) => {
-      if (!response || !/^SUC_/.test(response.code || "") || response.error || response.success === false ||
-          response.acknowledged === false || response.errors && (!Array.isArray(response.errors) || response.errors.length)) fail(gate);
-      return response.result;
-    };
     if (row?.code !== r.refundCode || row.tenant !== r.tenant || row.enterpriseCode !== r.enterpriseCode ||
         row.ownerId !== r.ownerId || row.orderCode !== r.orderCode || row.requestType !== "REFUND" ||
         row.evidence?.caseCode !== r.caseRow?.code) fail("BINDING");
@@ -615,7 +631,8 @@ module.exports = {
         response = await SERVICE.DefaultOrderLifecycleRequestService.get({ ...this.storage(r), query: { ...query },
           options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
       } catch (_) { fail(gate); }
-      const records = confirmed(response, gate);
+      if (!affirmative(response) || response.code !== "SUC_FIND_00000") fail(gate);
+      const records = response.result;
       if (!Array.isArray(records) || records.length !== 1 || response.count !== 1 ||
           [response.total, response.totalCount].some(value => value !== undefined && value !== 1) ||
           !Object.entries(query).every(([key, value]) => records[0]?.[key] === value) ||
@@ -637,11 +654,7 @@ module.exports = {
       response = await SERVICE.DefaultOrderLifecycleRequestService.update({ ...this.storage(r),
         options: { recursive: false, skipItemCache: true }, query: { ...query, revision: caseRow.revision }, model });
     } catch (_) { fail("WRITE"); }
-    const result = confirmed(response, "WRITE");
-    if (!result || result.error || result.success === false || result.acknowledged !== true ||
-        ("code" in result && !/^SUC_/.test(result.code || "")) ||
-        result.errors && (!Array.isArray(result.errors) || result.errors.length) ||
-        result.matchedCount !== 1 || result.modifiedCount !== 1 || result.upsertedCount > 0 || result.upsertedId != null) fail("WRITE");
+    if (!isConfirmedGeneratedRevisionUpdate(response)) fail("WRITE");
     const stored = await read("READBACK");
     if (stored.revision !== model.revision || stored.status !== model.status || !isDeepStrictEqual(stored.evidence, model.evidence)) fail("READBACK");
     return stored;

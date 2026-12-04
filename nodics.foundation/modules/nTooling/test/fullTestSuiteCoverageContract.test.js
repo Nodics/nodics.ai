@@ -98,6 +98,19 @@ requireSuiteIncludes('full', [
     'basic'
 ]);
 
+const auditRemediationOwnerContracts = [
+    'nodics.foundation/modules/nDatabase/database/test/schemaWorkbenchLimitContract.test.js',
+    'nodics.foundation/modules/nTooling/test/projectAcceptanceInfrastructure.test.mjs',
+    'nodics.commerce/modules/baseCommerce/modules/product/test/commercePublicationAcceptance.test.mjs',
+    'nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalCouponReminderSourceAcceptance.test.mjs',
+    'nodics.foundation/modules/nTooling/test/configurationOwnershipRestrictions.test.js',
+    'nodics.docs/test/documentationProvenanceForward.test.mjs',
+    'nodics.loyalty/modules/loyaltyWallet/test/loyaltyEnterpriseTestCredit.test.js',
+    'nodics.discovery/modules/discoveryProjection/test/discoveryProjectionRouting.test.js'
+];
+auditRemediationOwnerContracts.forEach(requireFile);
+['basic', 'full'].forEach(suite => requireSuiteIncludes(suite, auditRemediationOwnerContracts));
+
 // Ordinary access must reach real owner commands in release gates, not only catalogue fixtures.
 const defaultOwnershipContracts = [
     'nodics.foundation/modules/nTooling/test/concreteDefaultOwnership.test.js',
@@ -146,16 +159,14 @@ businessAccessContracts.forEach(requireFile);
 // Late lifecycle fixtures must remain explicit, unique and reachable through full.
 const lifecycleSteps = testSuites['enterprise-lifecycle'];
 assert(Array.isArray(lifecycleSteps), 'Missing enterprise-lifecycle suite');
-assert.strictEqual(lifecycleSteps.length, 206, 'Update the reviewed lifecycle inventory when adding fixtures');
+assert.strictEqual(lifecycleSteps.length, 177, 'Update the reviewed lifecycle inventory when adding fixtures');
 const lifecycleFiles = lifecycleSteps.map(step => {
     if (step.node === 'node_modules/mocha/bin/mocha.js') {
         assert.deepStrictEqual(Object.keys(step), ['node', 'args']);
         assert.deepStrictEqual(step.args.slice(0, 2), ['--reporter', 'dot']);
         assert.strictEqual(step.args.length, 3);
-        assert([
-            'nodics.wcms/modules/media/test/mediaReadinessAggregateContract.test.js',
-            'nodics.platform/modules/backoffice/test/backofficeStatusReadFanoutContract.test.js'
-        ].includes(step.args[2]), 'Only reviewed Mocha fixtures may use this lifecycle runner');
+        assert.strictEqual(step.args[2], 'nodics.wcms/modules/media/test/mediaReadinessAggregateContract.test.js',
+            'Only the Media Mocha fixture needs this lifecycle runner');
         requireFile(step.node);
         requireFile(step.args[2]);
         return step.args[2];
@@ -164,8 +175,9 @@ const lifecycleFiles = lifecycleSteps.map(step => {
     requireFile(step.node);
     return step.node;
 });
-assert.strictEqual(new Set(lifecycleFiles).size, 206, 'Lifecycle fixture paths must not repeat');
+assert.strictEqual(new Set(lifecycleFiles).size, lifecycleFiles.length, 'Lifecycle fixture paths must not repeat');
 const lateLifecycleContracts = [
+    'nodics.platform/modules/profile/test/profileModelContracts.test.js',
     'nodics.commerce/modules/baseCommerce/modules/product/test/productDigitalAvailabilityContract.test.js',
     'nodics.commerce/modules/baseCommerce/modules/inventory/test/inventoryReturnAuthorityContract.test.js',
     'nodics.commerce/modules/checkout/modules/order/test/orderReverseSafetyContract.test.js',
@@ -225,8 +237,6 @@ const requiredOwnerContracts = [
     'nodics.commerce/modules/baseCommerce/modules/pricing/test/customerPriceSummaryContract.test.js',
     'nodics.commerce/modules/baseCommerce/modules/inventory/test/customerAvailabilitySummaryContract.test.js',
     'nodics.commerce/modules/checkout/modules/order/test/orderReverseLifecycleDepthContract.test.js',
-    'nodics.accelerators/modules/electronics/modules/electronicsProduct/test/electronicsProductContract.test.js',
-    'nodics.accelerators/modules/telco/modules/telcoCatalog/test/telcoContract.test.js',
     'nodics.accelerators/modules/domainCommerceCore/test/domainCommerceCoreContract.test.js',
     'nodics.foundation/modules/nTooling/test/projectDocumentationIdentityContract.test.js',
     'nodics.copilot/modules/copilotKnowledge/test/copilotKnowledgeStartupContract.test.js',
@@ -276,12 +286,15 @@ requireSuiteIncludes('ems', [
     'emsMessageProcessContract.test.js'
 ]);
 
+requireScriptIncludes('test:report', ['nodics-tool.js test:report']);
+
 [
     'test:basic:report',
     'test:full:report',
     'test:import:report'
 ].forEach(scriptName => {
-    requireScriptIncludes(scriptName, ['test:report']);
+    const suite = scriptName.split(':')[1];
+    requireScriptIncludes(scriptName, ['test:report -- --suite=' + suite + ' -- npm run test:' + suite]);
 });
 
 [

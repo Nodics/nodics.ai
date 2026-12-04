@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/test/digitalCarbonComponent @description Exercises Digital's transport DTO against the real Carbon owner and Waste persistence adapter with isolated generated repositories. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCarbonComponent
+ * @description Exercises Digital's transport DTO against the real Carbon owner and Waste persistence adapter
+ *   with isolated generated repositories.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const port = require("../src/service/defaultDigitalCarbonComponentService");
 const carbon = require("../../../../../../nodics.waste/modules/wasteCarbon/src/service/defaultWasteCarbonHoldingService");
@@ -44,7 +51,7 @@ test("real Digital mixed bundle retains Carbon hold after partial transfer and f
   config.bundles.ownerAuthorityService = "ProfileFixture";
   config.bundles.componentProviders.REALIZED_CARBON = "DefaultDigitalCarbonComponentService";
   config.bundles.componentProviders.CERTIFICATE = "CertificateFixture";
-  global.UTILS = { createModelName: value => value };
+  global.UTILS = { ...global.UTILS, createModelName: value => value };
   global.NODICS = { getModels: () => Object.fromEntries(["digitalBundleManifest", "digitalBundleOperation"].map(name =>
     [name, { primaryKey: "code", compareAndSetItem() {}, rawSchema: {} }])) };
   Object.assign(SERVICE, {
@@ -57,17 +64,22 @@ test("real Digital mixed bundle retains Carbon hold after partial transfer and f
     rows[name] = [];
     const matches = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value);
     SERVICE[name] = {
-      get: async r => ({ code: "SUC_TEST", result: structuredClone(rows[name].filter(row => matches(row, r.query))) }),
+      get: async r => {
+        const selectedRows = structuredClone(rows[name].filter(row => matches(row, r.query)));
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
       save: async r => {
         assert.equal(r.options.insertOnly, undefined);
         assert.equal(r.options.recursive, false);
         if (rows[name].some(row => row.code === r.model.code)) throw Error("duplicate");
-        rows[name].push(structuredClone(r.model)); return { code: "SUC_TEST", result: structuredClone(r.model) };
+        const inserted = structuredClone(name === "DefaultDigitalBundleManifestService" || name === "DefaultDigitalBundleOperationService" ? { ...r.model, revision: 1 } : r.model);
+        rows[name].push(inserted);
+        return { code: "SUC_SAVE_00000", result: structuredClone(inserted) };
       },
       update: async r => {
         const row = rows[name].find(row => matches(row, r.query));
         if (row) Object.assign(row, structuredClone(r.model), { revision: r.query.revision + 1 });
-        return { code: "SUC_TEST", result: { acknowledged: true, matchedCount: row ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
       }
     };
   }
@@ -236,7 +248,45 @@ test("unqualified or malformed Carbon transport returns typed 503 before any RPC
     code: "ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE", responseCode: "503",
   });
   assert.equal(calls, 0);
-  assert.equal(original.qualified, false);
+  assert.equal(original.qualified, null);
+});
+
+test("declared Carbon receiver qualifies only the exact owner routes and keeps explicit disablement", async t => {
+  const { config, r, input } = fixture(t);
+  const identity = { projectCode: "project", environmentCode: "environment", serverCode: "commerce",
+    remoteModules: ["wasteCarbon"] };
+  const get = CONFIG.get;
+  CONFIG.get = key => key === "runtimeIdentity" ? identity :
+    key === "runtimeRole" ? { publication: "OPERATIONAL" } : get(key);
+  const remote = SERVICE.DefaultModuleService.invokeModule;
+  SERVICE.DefaultModuleService.isLocalModuleActive = name => name === "digitalCore";
+  const seen = [];
+  SERVICE.DefaultModuleService.invokeModule = async request => {
+    assert.deepEqual(request.targetAuthority, { publication: "OPERATIONAL", server: "carbonOwner", environment: "environment" });
+    assert.deepEqual(request.secureTransport, { required: true });
+    assert.equal(request.followRedirects, false);
+    return remote(request);
+  };
+  SERVICE.DefaultDeploymentModuleOwnershipService = {
+    staticModuleReceiver(moduleName, authority, options) {
+      assert.equal(moduleName, "wasteCarbon");
+      assert.deepEqual(authority, { publication: "OPERATIONAL" });
+      assert.deepEqual(options.ownerContribution.expected, { enabled: true });
+      seen.push(options.ownerContribution.path.at(-1));
+      return { projectCode: "project", server: "carbonOwner", environment: "environment", connectionName: "waste",
+        runtimeRole: { publication: "OPERATIONAL" } };
+    },
+  };
+  config.bundles.carbon.qualified = null;
+  assert.equal((await port.inspect(r, input)).available, true);
+  assert.equal((await port.reserve(r, input)).status, "RESERVED");
+  assert.deepEqual(seen, ["carbonRead", "carbonInternal"]);
+  config.bundles.carbon.qualified = false;
+  await assert.rejects(port.inspect(r, input), { code: "ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE" });
+  config.bundles.carbon.qualified = null;
+  identity.remoteModules = [];
+  await assert.rejects(port.inspect(r, input), { code: "ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE" });
+  assert.deepEqual(seen, ["carbonRead", "carbonInternal"]);
 });
 
 test('Carbon delegation uses internal tenant token and exposes only registered static failure stages', async t => {
@@ -247,6 +297,7 @@ test('Carbon delegation uses internal tenant token and exposes only registered s
   global._ = require('lodash');
   const moduleOwner = require('../../../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
   let token = 'unit-only-internal-token', failure;
+  let endpoint = 'https://localhost/carbon/holdings';
   global.NODICS = { getInternalAuthToken: tenant => { assert.equal(tenant, r.tenant); return token; } };
   const transport = Object.assign(Object.create(moduleOwner), {
     isLocalModuleActive: () => false,
@@ -261,12 +312,30 @@ test('Carbon delegation uses internal tenant token and exposes only registered s
       assert.equal(options.moduleName, 'wasteCarbon');
       assert.equal(options.targetAuthority.publication, 'OPERATIONAL');
       assert.equal(options.maxAttempts, 1);
-      return options;
+      assert.equal(options.followRedirects, false);
+      assert.deepEqual(options.secureTransport, { required: true });
+      return { ...options, uri: endpoint };
     },
-    fetch: async () => { if (failure) throw failure; return { data: { items: [], total: 0, page: 1, limit: 50 } }; },
+    fetch: async function (options) {
+      this.assertSecureTransport(options);
+      if (failure) throw failure;
+      return { data: { ownerRef: input.ownerRef, items: [], total: 0, page: 1, limit: 50 } };
+    },
   });
   SERVICE.DefaultModuleService = transport;
+  SERVICE.DefaultDeploymentModuleOwnershipService = {
+    staticModuleReceiver(moduleName, authority, options) {
+      assert.equal(moduleName, "wasteCarbon");
+      assert.deepEqual(authority, { publication: "OPERATIONAL" });
+      assert.equal(options.connectionName, undefined);
+      return { connectionName: "carbonReceiver" };
+    },
+  };
   assert.equal((await port.inspect(r, input)).available, false);
+  const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
+  SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: () => undefined };
+  await assert.rejects(port.inspect(r, input), { code: "ERR_DIGITAL_CARBON_TARGET" });
+  SERVICE.DefaultDeploymentModuleOwnershipService = topology;
   const definitions = require('../src/utils/statusDefinitions');
   const expect = async stage => {
     assert(definitions['ERR_DIGITAL_CARBON_' + stage]);
@@ -277,6 +346,9 @@ test('Carbon delegation uses internal tenant token and exposes only registered s
     });
   };
   token = undefined; await expect('CREDENTIAL'); token = 'unit-only-internal-token';
+  endpoint = 'http://localhost/carbon/holdings';
+  await expect('TRANSPORT');
+  endpoint = 'https://localhost/carbon/holdings';
   transport.isModuleEndpointAvailable = () => false; await expect('TARGET');
   transport.isModuleEndpointAvailable = () => true;
   failure = Object.assign(new Error('private remote response'), { status: 403 }); await expect('AUTHORIZATION');
@@ -286,5 +358,12 @@ test('Carbon delegation uses internal tenant token and exposes only registered s
   failure.metadata.remoteHttpFailure = { code: 'ERR_ROUTE_NOT_FOUND', httpStatus: 404 }; await expect('TARGET');
   failure = new Error('private transport response'); await expect('TRANSPORT'); failure = undefined;
   transport.fetch = async () => ({ code: 'ERR_PRIVATE_UPSTREAM' }); await expect('EVIDENCE');
-  transport.fetch = async () => ({ data: { items: [], total: 1, page: 1, limit: 50 } }); await expect('HOLDINGS');
+  const emptyHoldings = { ownerRef: input.ownerRef, items: [], total: 0, page: 1, limit: 50 };
+  for (const body of [{ failed: true, data: emptyHoldings }, { data: emptyHoldings, result: emptyHoldings },
+    Array.from({ length: 9 }).reduce(value => ({ data: value }), emptyHoldings)]) {
+    transport.fetch = async () => body;
+    await expect('EVIDENCE');
+  }
+  transport.fetch = async () => ({ data: { ...emptyHoldings, ownerRef: owner('other') } }); await expect('HOLDINGS');
+  transport.fetch = async () => ({ data: { ...emptyHoldings, total: 1 } }); await expect('HOLDINGS');
 });

@@ -32,7 +32,9 @@ const groups = Object.fromEntries([
 
 assert.strictEqual(require('../config/properties').apiExposure.categories.cmsAuthoring.enabled, true,
     'CMS must own its cmsAuthoring route default so server config only carries intentional deltas');
-assert.strictEqual(wcmsProperties.apiExposure, undefined, 'WCMS group must not duplicate capability route defaults');
+for (const categories of Object.values(wcmsProperties.apiExposure.categories.cases)) {
+    assert.strictEqual(categories.cmsAuthoring, undefined, 'WCMS group leaves CMS authoring admission with CMS');
+}
 assert.strictEqual(wcmsProperties.cms, undefined, 'WCMS group must not select a customer authoring application');
 const cmsProperties = require('../config/properties');
 assert.deepStrictEqual(cmsProperties.cms.designerAuthoring.draftDefaults, {});
@@ -82,6 +84,18 @@ assert(groups.adminGroup.permissions.includes('cms.publication.emergencyOverride
     'ERR_CMS_00104', 'ERR_CMS_00105', 'ERR_CMS_00106'].forEach(code => {
     assert(statusDefinitions[code], code + ' must be registered');
 });
+
+// A known composition conflict has a safe localized remedy and exposes no record identifiers.
+const workflowCopy = require('../src/service/localization/workflowMessages.json').entries;
+for (const code of ['ERR_CMS_00105', 'ERR_CMS_00111']) {
+    const status = statusDefinitions[code];
+    const copy = workflowCopy.find(item => `${item.namespace}.${item.key}` === status.messageKey);
+    assert.equal(status.code, '409');
+    assert.equal(status.exposure, 'PUBLIC');
+    assert.deepEqual(status.parameters, []);
+    assert.equal(copy.defaultMessage, status.message);
+    assert.ok(copy.translations.ar);
+}
 
 const records = {
     catalogs: [{ code: 'nexusContentCatalog', name: 'Nexus Content', catalogType: 'CONTENT', active: true }],
@@ -137,6 +151,17 @@ global.CONFIG = { get: key => key === 'cms' ? { designerAuthoring: { maximumRefe
     key === 'runtimeRole' ? { publication: 'STAGED' } : undefined };
 // Project form copy is inert and bounded; it cannot disclose unrelated configuration or create authority.
 const originalConfigurationGet = CONFIG.get;
+assert.equal(service.clientAuthoringDefaults().maximumReferenceLookupItems, 100, 'report the actual complete generated read limit');
+CONFIG.get = key => key === 'cms' ? { designerAuthoring: { maximumReferenceLookupItems: 500,
+    maximumCompositionDepth: '4', maximumCompositionComponents: 12, nestedSlot: 'children', requireNavigationForPublish: true } } : originalConfigurationGet(key);
+assert.deepEqual(service.clientAuthoringDefaults().nesting, { maximumDepth: 4, maximumComponents: 12, defaultSlot: 'children' });
+assert.equal(service.clientAuthoringDefaults().requireNavigationForPublish, true);
+assert.equal(service.clientAuthoringDefaults().maximumReferenceLookupItems, 100, 'a projection cannot widen the generated read contract');
+for (const malformed of [{ maximumCompositionDepth: 0 }, { maximumCompositionComponents: false }, { nestedSlot: '' }, { requireNavigationForPublish: 'false' }]) {
+    CONFIG.get = key => key === 'cms' ? { designerAuthoring: malformed } : originalConfigurationGet(key);
+    assert.throws(() => service.clientAuthoringDefaults());
+}
+CONFIG.get = originalConfigurationGet;
 const presentationDefaults = cmsProperties.cms.designerAuthoring.presentation;
 CONFIG.get = key => key === 'cms' ? { designerAuthoring: { presentation: {
     ...presentationDefaults, pageNameLabel: 'Business page name', secret: 'must-not-be-projected', operations: ['saveDraftComposition']
@@ -253,6 +278,18 @@ const scope = { enterpriseCode: 'enterprise-a', siteCode: draft.siteCode, catalo
         folder.businessPurpose === 'cms-asset'), 'WCMS must expose media folder references without making Axis own media policy');
     assert(model.result.metadata.mediaFormats.some(format => format.code === 'original'),
         'WCMS must expose media format references for authoring guidance');
+    const previousConfig = CONFIG.get;
+    try {
+        for (const [selection, expected] of [[['VIDEO', 'UNKNOWN'], ['VIDEO']], [[], []]]) {
+            CONFIG.get = key => key === 'cms'
+                ? { ...previousConfig(key), mediaReference: { mediaTypes: selection } } : previousConfig(key);
+            const selected = await service.getAuthoringModel(context);
+            assert.deepEqual(selected.result.metadata.mediaTypes, expected);
+            assert.deepEqual(SERVICE.DefaultCmsContractValidationService.mediaReferencePolicy().mediaTypes, expected);
+        }
+    } finally {
+        CONFIG.get = previousConfig;
+    }
     assert(model.result.metadata.mediaTypes.includes('IMAGE'),
         'WCMS must expose media type options for media association guidance');
     assert(model.result.metadata.navigationNodes.some(node => node.code === 'nexusCorporateRoot' &&
@@ -318,6 +355,7 @@ const scope = { enterpriseCode: 'enterprise-a', siteCode: draft.siteCode, catalo
 
     let validation = await service.validateDraftComposition({ ...context, body: draft });
     assert.strictEqual(validation.result.status, 'VALID_DRAFT');
+    assert.strictEqual(validation.result.catalog.name, 'Nexus Content');
     assert.deepStrictEqual(validation.result.template.slots, ['main']);
     assert.strictEqual(validation.result.componentCount, 1);
 

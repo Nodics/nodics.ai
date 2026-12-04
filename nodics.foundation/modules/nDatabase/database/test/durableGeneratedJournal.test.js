@@ -10,7 +10,7 @@
  */
 
 'use strict';
-/** @module database/test/durableGeneratedJournal @description Exercises private generated durable saves and conditional updates through the actual MongoDB model protocol without a live database. @layer test @owner nDatabase @override Preserve provider qualification, exact predicates, acknowledgement failure and unchanged ordinary behavior. */
+/** @module database/test/durableGeneratedJournal @description Exercises private generated durable saves and conditional updates through the actual MongoDB model protocol without a live database. @layer test @owner database @override Preserve provider qualification, exact predicates, acknowledgement failure and unchanged ordinary behavior. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const save = require('../src/service/procs/save/defaultModelSaveInitializerService');

@@ -6,7 +6,7 @@ Use these files for rules that are more specific than root `AGENTS.md` and the m
 
 ## Generated export media boundary
 
-- `nExport` owns source selection, schema-workbench reads, export-policy
+- `nExport` owns source selection, generated reads through Schema Safe Query, export-policy
   filtering, rendering, and creation of generated export artifacts.
 - Generated export files must be stored through `media` as governed media
   records, normally under the `exportFiles` folder and `exportFile` format.
@@ -46,9 +46,13 @@ Workbench absent and rejection when the shared owner is missing.
 ## Export workspace availability
 
 `GET /workspace` is a secured read with `export.run` permission and the separate
-`dataExportStatus` exposure category. Generation and history retain `dataExport`,
-which is disabled by default. A status read never calls export, source search,
-policy evaluation, storage, or delivery, and ignores caller-supplied settings.
+`dataExportStatus` exposure category. Generation and history require exact
+`dataExport` admission. Deployments may select the export owner's exact
+`apiExposure.categories.dataExport` path in their server package metadata.
+An explicit category value is authoritative. Loading Export or enabling the
+common exposure default leaves generation and history closed. Status uses the
+same nRouter admission check. It never calls export, source search, policy
+evaluation, storage, or delivery, and ignores caller-supplied settings.
 
 The normal success envelope contains `data` with exactly the client-safe contract:
 `contractVersion: 1`, `kind: "GOVERNED_EXPORT"`, `availability` of `AVAILABLE`,

@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentMethods/config/properties @description Defines source-free group configuration. @layer config @owner paymentMethods */
-module.exports = { paymentMethods: { enabled: true } };
+/**
+ * @module paymentMethods/config/properties
+ * @description Defines source-free group configuration.
+ * @layer config
+ * @owner paymentMethods
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

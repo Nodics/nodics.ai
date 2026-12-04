@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/dataReleaseFileAllowlist.test
+ * @description Checks that the release executor admits only declared source members in the selected modules.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 /** Proves selected release sections cannot execute undeclared sibling import files. */
 const assert = require('assert');
 const path = require('path');

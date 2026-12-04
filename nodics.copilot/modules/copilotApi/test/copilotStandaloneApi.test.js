@@ -11,7 +11,14 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotApi/test/copilotStandaloneApi @description Secured preparation routes retain original identity, privacy and non-cacheable thin delegation. @layer test @owner copilotApi */
+/**
+ * @module copilotApi/test/copilotStandaloneApi
+ * @description Secured preparation routes retain original identity, privacy and non-cacheable thin
+ *   delegation.
+ * @layer test
+ * @owner copilotApi
+ * @override Extend the copilotApi test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const routes = require("../src/router/routers").copilotApi;

@@ -15,6 +15,7 @@
  * sends notifications, creates identities or grants deployment qualification.
  * @owner smtpCommsProvider
  * @layer test
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const net = require("node:net");
 const crypto = require("node:crypto");

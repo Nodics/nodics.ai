@@ -32,8 +32,9 @@ Use the layers for different decisions:
   groups, shared endpoint defaults, feature toggles, diagnostics posture, and
   topology test declarations.
 - Server modules hold one runnable process composition, including local
-  `activeModules`, the process `servers.default` endpoint, and remote
-  `server.<module>` endpoints the process must call.
+  module selections from the server manifest and any `activeModules` overrides,
+  the process `servers.default` endpoint, and intentional `servers.<module>`
+  endpoint differences. nConfig derives peer coordinates from deployment ownership.
 - Node modules hold instance-specific overrides below a selected server, such
   as node identity, node coordinates, scheduler/consumer ownership, diagnostics,
   and capacity choices.
@@ -49,14 +50,12 @@ The runtime hierarchy is metadata-driven:
 - each runnable server under an environment is a `nodics.kind: "server"` package.
 - each runnable node under a server is a `nodics.kind: "node"` package.
 
-The selected runtime sequence is environment container -> concrete environment group
--> server -> optional node. Nodics validates parent relationships for the whole
-chain and validates concrete environment/server/node index ordering. Environment
-group containers may use grouping indexes, so their role is validated by kind
-and parent relationship rather than by concrete runtime load order. Names may be
-human-friendly, but they do not define the role.
-
-Every selected environment container, concrete environment group, server, and node must provide `config/properties.js`. The startup initializer validates these files, validates parent/child relationships, and validates index order before loading runtime services.
+Discovery traverses the structural environment container. The selected runtime
+hierarchy is project → concrete environment → server → optional node. The
+initializer validates those parent relationships, activation and numeric index
+ordering. Only the selected runtime layers contribute configuration. The
+structural container follows the standard group file layout and stays outside
+runtime load order. See the [module group participation contract](../contracts/module-group-participation-contract.md).
 
 Do not introduce alternate metadata names for the same concept. Nodics module classification belongs in `package.json.nodics.kind`; runtime flags belong in `package.json.nodics.runtime`; ownership belongs in `package.json.nodics.owns`.
 
@@ -93,14 +92,18 @@ Testing should cover both styles when behavior depends on module communication.
 New capability design must include a minimal standalone-server activation story,
 even when first implementation is verified in consolidated runtime.
 
-Topology smoke tests should be configured from the active project/environment, not hardcoded in framework code. The local reference topology uses `test.runtimeTopology` to declare the consolidated server, modular servers, and communication checks. A project such as an eCommerce implementation should define its own topology in its own environment module.
+Topology smoke reads readiness checks from the selected Native deployment.
+Choose one supervised runtime for consolidated smoke or at least two for
+modular smoke. Supply the selection with `--server`, or use an existing
+`test.runtimeTopology.monoServer` or `modularServers` selection. Each check
+uses GET or HEAD against a running child managed by the topology supervisor.
 
 Use these checks when changing startup, module activation, server/node properties, or inter-module communication:
 
 ```bash
-npm run test:config
-npm run test:topology:consolidated
-npm run test:topology:modular
+nodics test:suite --suite=config
+npm run test:topology:consolidated -- --project="$PROJECT" --environment="$ENVIRONMENT" --server="$SERVER"
+npm run test:topology:modular -- --project="$PROJECT" --environment="$ENVIRONMENT" --server="$SERVER,$PEER"
 ```
 
 ## Layered Override Targets

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module axis/test/axisDashboardComposition.test
+ * @description Verifies dashboard composition and its owning Axis release baseline.
+ * @layer test
+ * @owner axis
+ * @override Extend the axis test fixtures and expectations when this owner contract changes.
+ */
+
 /*
  * Nodics - Enterprise Micro-Services Management Framework
  * Copyright (c) 2026 Nodics. Governed by the root LICENSE.

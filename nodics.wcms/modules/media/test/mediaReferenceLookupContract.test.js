@@ -60,9 +60,30 @@ global.SERVICE = {
     await assert.rejects(service.validateInternal({ tenant: 't1', authData: {}, body: { referenceType: 'MEDIA_SET', referenceCode: 'retired-set' } }), error => error.code === 'ERR_MED_00008');
     await assert.rejects(service.validate({ tenant: 't1', authData: { tokenType: 'access' }, body: { referenceType: 'MEDIA', referenceCode: 'phone-primary-file' } }), error => error.code === 'ERR_MED_00007');
 
-    let remote = await service.validate({ tenant: 't1', authData: { tokenType: 'service' }, body: { referenceType: 'MEDIA_SET', referenceCode: 'phone-primary-set' } });
+    let remote = await service.validate({ tenant: 't1', authData: { tokenType: 'service', tenant: 't1', serviceId: 'apiAdmin' }, body: { referenceType: 'MEDIA_SET', referenceCode: 'phone-primary-set' } });
     assert.strictEqual(remote.code, 'SUC_MED_00003');
     assert.strictEqual(remote.data.code, 'phone-primary-set');
+    assert.deepEqual(require('../src/router/routers').media.referenceLookup.validate.authTokenTypes, ['service']);
+    const remoteInput = { tenant: 't1', body: { referenceType: 'MEDIA_SET', referenceCode: 'phone-primary-set' } };
+    const originalSet = SERVICE.DefaultMediaSetService.get;
+    let remoteReads = 0;
+    SERVICE.DefaultMediaSetService.get = async r => { remoteReads++; return originalSet(r); };
+    const oldPolicy = CONFIG.get;
+    CONFIG.get = (k, t) => k === 'media' ? { ...properties.media, referenceLookup: {
+        ...properties.media.referenceLookup, requireServiceToken: false } } : oldPolicy(k, t);
+    for (const authData of [{ tokenType: 'access', serviceId: 'apiAdmin', tenant: 't1' },
+        { tokenType: 'service', serviceId: 'apiAdmin', tenant: 'other' },
+        { tokenType: 'service', tenant: 't1' }, { tokenType: 'service', serviceId: 'apiAdmin' }]) {
+        await assert.rejects(service.validate({ ...remoteInput, authData }), { code: 'ERR_MED_00007' });
+    }
+    assert.equal(remoteReads, 0);
+    const signed = { tokenType: 'service', serviceId: 'apiAdmin', tenant: 't1', modules: ['externalCaller'] };
+    SERVICE.DefaultMediaSetService.get = async r => {
+        assert.deepEqual(r.authData, signed); signed.tenant = 'other'; return originalSet(r);
+    };
+    await assert.rejects(service.validate({ ...remoteInput, authData: signed }), { code: 'ERR_MED_00007' });
+    SERVICE.DefaultMediaSetService.get = originalSet;
+    CONFIG.get = oldPolicy;
     const retry = require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/process/init/defaultImportRetryPolicyService');
     const cms = require('../../cms/src/service/validation/defaultCmsContractValidationService');
     SERVICE.DefaultMediaReferenceLookupService = service;
@@ -83,9 +104,23 @@ global.SERVICE = {
         await assert.rejects(cms.validateNMediaReference({ tenant: 't1', authData: {} }, 'MEDIA', 'later-asset'),
             error => error.code === 'ERR_MED_00008' && !retry.canRetry(error));
     }
-    SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', query, count: 1,
-        result: [{ code: 'later-asset', status: 'READY' }] });
-    assert.equal(await cms.validateNMediaReference({ tenant: 't1', authData: {} }, 'MEDIA', 'later-asset'), true);
+    const human = { tenant: 't1', tokenType: 'access', employeeCode: 'editor' };
+    SERVICE.DefaultMediaService.get = async input => {
+        assert.equal(input.tenant, 't1');
+        assert.deepEqual(input.authData, human);
+        return { code: 'SUC_FIND_00000', query, count: 1, result: [{ code: 'later-asset', status: 'READY' }] };
+    };
+    assert.equal(await cms.validateNMediaReference({ tenant: 't1', authData: human }, 'MEDIA', 'later-asset'), true);
+    SERVICE.DefaultMediaService.get = originalGet;
+    const purpose = { tenant: 't1', mediaCode: 'purpose-file' };
+    for (const retentionUntil of [false, '', 'invalid', 0]) {
+        SERVICE.DefaultMediaService.get = async () => ({ result: [{ code: purpose.mediaCode, status: 'READY', retentionUntil }] });
+        await assert.rejects(service.validatePurposeBound(purpose), { code: 'ERR_MED_00008' });
+    }
+    for (const retentionUntil of [undefined, null, new Date(Date.now() + 60000)]) {
+        SERVICE.DefaultMediaService.get = async () => ({ result: [{ code: purpose.mediaCode, status: 'READY', retentionUntil }] });
+        assert.equal((await service.validatePurposeBound(purpose)).code, purpose.mediaCode);
+    }
     SERVICE.DefaultMediaService.get = originalGet;
     console.log('media reference lookup contract validated');
 })().catch(error => { console.error(error); process.exit(1); });

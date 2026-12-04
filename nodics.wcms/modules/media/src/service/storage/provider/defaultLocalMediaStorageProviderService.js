@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const mediaPolicy = require('../../../utils/utils');
 
 /**
  * @module nodics.wcms/media/src/service/storage/provider/defaultLocalMediaStorageProviderService
@@ -116,10 +117,16 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_MED_00004', 'Media key strategy lacks retained-byte isolation');
         }
         await fs.promises.mkdir(path.dirname(location.internalAbsolutePath), { recursive: true });
-        let file = await fs.promises.open(location.internalAbsolutePath, 'wx', 0o400);
-        try { await file.writeFile(request.buffer); await file.sync(); } finally { await file.close(); }
-        let directory = await fs.promises.open(path.dirname(location.internalAbsolutePath), 'r');
-        try { await directory.sync(); } finally { await directory.close(); }
+        const file = await fs.promises.open(location.internalAbsolutePath, 'wx', 0o400);
+        try {
+            try { await file.writeFile(request.buffer); await file.sync(); } finally { await file.close(); }
+            const directory = await fs.promises.open(path.dirname(location.internalAbsolutePath), 'r');
+            try { await directory.sync(); } finally { await directory.close(); }
+        } catch (error) {
+            // Only this call's exclusively created, unacknowledged placement may be removed.
+            await fs.promises.unlink(location.internalAbsolutePath);
+            throw error;
+        }
         return { providerCode: location.providerCode, storageKey: location.storageKey, sizeBytes: request.buffer.length };
     },
 
@@ -131,13 +138,35 @@ module.exports = {
         if (!absolutePath.startsWith(basePath + path.sep) && absolutePath !== basePath) {
             return Promise.reject(new CLASSES.NodicsError('ERR_MED_00004', 'Unsafe media storage key'));
         }
-        return fs.promises.stat(absolutePath).then(stat => {
-            let maximum = Number(request.maximumBytes || 0);
-            if (maximum > 0 && stat.size > maximum) {
+        return this.readBoundedFile(absolutePath, request.maximumBytes);
+    },
+
+    /**
+     * Reads one stable size from one open handle within the operation's byte limit.
+     * @param {string} filePath Backend-resolved local path.
+     * @param {number} maximumBytes Maximum approved bytes.
+     * @returns {Promise<Buffer>} Bounded file contents.
+     */
+    readBoundedFile: async function (filePath, maximumBytes) {
+        const maximum = mediaPolicy.mediaPublicationLimit({ maximumBytes }, 'maximumBytes');
+        const file = await fs.promises.open(filePath, 'r');
+        try {
+            const stat = await file.stat();
+            if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size > maximum) {
                 throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication payload exceeds configured boundary');
             }
-            return fs.promises.readFile(absolutePath);
-        });
+            const bytes = Buffer.alloc(stat.size);
+            let offset = 0;
+            while (offset < bytes.length) {
+                const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
+                if (!bytesRead) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media file changed during read');
+                offset += bytesRead;
+            }
+            if ((await file.stat()).size !== bytes.length) {
+                throw new CLASSES.NodicsError('ERR_MED_00012', 'Media file changed during read');
+            }
+            return bytes;
+        } finally { await file.close(); }
     },
 
     /**
@@ -162,23 +191,15 @@ module.exports = {
             }
             let location = this.resolveLocation(request);
             this.assertMutableKey(location.storageKey);
-            return fs.promises.stat(sourceAbsolutePath).then(stat => {
-                let maximum = Number(request.maximumBytes || 0);
-                if (maximum > 0 && stat.size > maximum) {
-                    throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication payload exceeds configured boundary');
+            return this.readBoundedFile(sourceAbsolutePath, request.maximumBytes).then(async bytes => {
+                if (request.buffer && (!Buffer.isBuffer(request.buffer) || !request.buffer.equals(bytes))) {
+                    throw new CLASSES.NodicsError('ERR_MED_00012', 'Media transfer source changed');
                 }
-                if (sourceAbsolutePath === location.internalAbsolutePath) {
-                    return Object.assign({}, location, {
-                        sizeBytes: stat.size,
-                        fullPath: location.internalAbsolutePath
-                    });
+                if (sourceAbsolutePath !== location.internalAbsolutePath) {
+                    await fs.promises.mkdir(path.dirname(location.internalAbsolutePath), { recursive: true });
+                    await fs.promises.writeFile(location.internalAbsolutePath, bytes);
                 }
-                return fs.promises.mkdir(path.dirname(location.internalAbsolutePath), { recursive: true })
-                    .then(() => fs.promises.copyFile(sourceAbsolutePath, location.internalAbsolutePath))
-                    .then(() => Object.assign({}, location, {
-                        sizeBytes: stat.size,
-                        fullPath: location.internalAbsolutePath
-                    }));
+                return Object.assign({}, location, { sizeBytes: bytes.length, fullPath: location.internalAbsolutePath });
             });
         } catch (error) {
             return Promise.reject(error);

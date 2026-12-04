@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description CMS Site binding Nodics Axis documentation to the shared documentation content catalog. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationSiteData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description CMS Site binding Nodics Axis documentation to the shared documentation content catalog. */
 module.exports = {
   "record0": {
     "code": "axisDocumentationSite",

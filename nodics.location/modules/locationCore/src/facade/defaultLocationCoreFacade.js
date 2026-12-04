@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationCore/src/facade/defaultLocationCoreFacade @description Coordinates Location Core API intents with the Location operation service. @layer facade @owner locationCore */
+/**
+ * @module locationCore/src/facade/defaultLocationCoreFacade
+ * @description Coordinates Location Core API intents with the Location operation service.
+ * @layer facade
+ * @owner locationCore
+ * @override A later active module can extend DefaultLocationCoreFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Delegates semantic-place creation to the Location owner while preserving trusted request context. */
     createLocation: function (request) {

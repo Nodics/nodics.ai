@@ -9,4 +9,22 @@
 
  */
 /** @module contactSubmission/src/service/defaultContactRoutingService @description Applies configuration-first queue, team, priority, and SLA routing with safe fallback. @layer service @owner contactSubmission @override Tenant layers may add reason routing without hardcoded project queues. */
-module.exports = { route: function (contact, configuration, now) { let rule = (configuration.reasons || {})[contact.reasonCode] || {}; let start = new Date(now); return { queueCode: rule.queueCode || configuration.fallbackQueue, teamCode: rule.teamCode || configuration.fallbackTeam, priorityCode: rule.priorityCode || 'NORMAL', dueAt: new Date(start.getTime() + Number(rule.slaMinutes || configuration.defaultSlaMinutes) * 60000).toISOString(), fallback: !configuration.reasons[contact.reasonCode] }; } };
+const ownerRouting = require('../../config/properties').contactSubmission.routing;
+const policyValues = require('../../../engagementCore/src/utils/engagementPolicyValues');
+
+module.exports = {
+    /** Selects the matching reason rule and calculates its deadline from the original intake time. */
+    route: function (contact, configuration, now) {
+        const reasons = configuration.reasons || {};
+        const matched = Object.hasOwn(reasons, contact.reasonCode);
+        const rule = matched ? reasons[contact.reasonCode] : {};
+        const minutes = policyValues.integer(rule.slaMinutes, configuration.defaultSlaMinutes === undefined ? ownerRouting.defaultSlaMinutes : configuration.defaultSlaMinutes, 'slaMinutes', 0);
+        return {
+            queueCode: rule.queueCode || configuration.fallbackQueue,
+            teamCode: rule.teamCode || configuration.fallbackTeam,
+            priorityCode: rule.priorityCode || 'NORMAL',
+            dueAt: new Date(new Date(now).getTime() + minutes * 60000).toISOString(),
+            fallback: !matched,
+        };
+    },
+};

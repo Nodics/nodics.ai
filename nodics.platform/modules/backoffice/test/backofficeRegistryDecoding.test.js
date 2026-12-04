@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module backoffice/test/backofficeRegistryDecoding.test
+ * @description Checks registry decoding reuse, visibility of another writer and stale-read rejection.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { test } = require('node:test');

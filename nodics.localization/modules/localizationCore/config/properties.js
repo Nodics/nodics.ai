@@ -11,14 +11,14 @@
 
 /**
  * @module localizationCore/config/properties
- * @description Reserves layered defaults for the persisted Localization authority.
+ * @description Configures translation validation, scoped overrides, publication and the repository port.
  * @layer config
  * @owner localizationCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "localizationCore": {
                 "serviceNames": {
@@ -39,10 +39,6 @@ module.exports = {
     },
     localization: {
         authority: {
-            enabled: true,
-            contractVersion: 0,
-            phase: 'REGISTRY_AND_BUNDLES',
-            domain: 'localization',
             repositoryService: 'DefaultLocalizationRepositoryService',
             eventService: 'DefaultEventService',
             maximumKeysPerRelease: 10000,

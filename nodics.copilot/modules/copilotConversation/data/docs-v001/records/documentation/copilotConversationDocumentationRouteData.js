@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation routes. */
+/**
+ * @module copilotConversation/data/docs-v001/records/documentation/copilotConversationDocumentationRouteData
+ * @owner copilotConversation
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation routes. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsRoutecopilotRetentionLifecycle",

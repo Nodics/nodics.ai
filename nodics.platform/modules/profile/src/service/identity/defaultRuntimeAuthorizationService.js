@@ -11,23 +11,27 @@
 
 /**
  * @module profile/service/identity/DefaultRuntimeAuthorizationService
- * @description Binds authenticated service instances to Profile-owned deployment scope assignments before runtime credential issuance or renewal.
+ * @description Validates authenticated service credentials, signed runtime placement and module scope before issuance or renewal. Dedicated provisioned tenant namespaces also require their active bound Profile assignment.
  * @layer service
  * @owner profile
  * @override Identity providers may supply authenticated service principals; deployment grants remain governed Profile assignments and cannot be inferred from caller declarations.
  */
+const { isDeepStrictEqual } = require('node:util');
+const { confirmedGeneratedInsertRow } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
     /** Imports explicitly bound deployment assignments without restoring revoked or narrowed authority. */
     ensureDeploymentAll: async function (service, request) {
         const fail = () => { throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Explicit deployment assignment import is invalid'); };
         if (service !== SERVICE.DefaultPrincipalScopeAssignmentService || !request?.authData ||
             !Array.isArray(request.models) || !request.models.length || request.models.length > 1000) fail();
-        await SERVICE.DefaultIdentityCatalogueGovernanceService.authorizeSeed(request, service);
+        const { tenant, authData } = request;
         const models = structuredClone(request.models), codes = new Set(), placements = new Set();
+        await SERVICE.DefaultIdentityCatalogueGovernanceService.authorizeSeed(request, service);
         const read = async model => {
             const inspect = async query => {
                 const rows = await SERVICE.DefaultPrincipalSecurityStampGovernanceService.inventory(
-                    service, request.tenant, query,
+                    service, tenant, query,
                 );
                 if (!Array.isArray(rows) || rows.length > 1) fail();
                 return rows[0];
@@ -47,7 +51,7 @@ module.exports = {
             if (!model || Object.getPrototypeOf(model) !== Object.prototype || model._id ||
                 Object.keys(model).some(key => key.startsWith('$') || key.includes('.')) ||
                 model.scopeType !== 'RUNTIME_DEPLOYMENT' || model.scopeCode !== model.code ||
-                model.tenantCode !== request.tenant || model.status !== 'ACTIVE' || model.active !== true ||
+                model.tenantCode !== tenant || model.status !== 'ACTIVE' || model.active !== true ||
                 model.effect !== 'ALLOW' || codes.has(model.code)) fail();
             this.assertCode(model.code, 'assignment code');
             this.validateAssignment(model);
@@ -56,21 +60,42 @@ module.exports = {
             if (placements.has(placement)) fail();
             placements.add(placement); codes.add(model.code);
         }
+        const dedicated = tenant !== (CONFIG.get("defaultTenant") || "default");
+        const qualify = async model => {
+            if (!dedicated) return;
+            const scope = model.runtimeScope;
+            const bootstrap = SERVICE.DefaultMandatoryIdentityBootstrapService;
+            const code = bootstrap.runtimeDeploymentGrantCode(scope.environmentCode, scope.serverCode);
+            if (model.principalCode !== 'apiAdmin' || model.code !== code ||
+                model.enterpriseCode !== await SERVICE.DefaultEnterpriseTenantProvisioningService.authorizeRuntimeBootstrapScope(tenant, scope)) fail();
+            const authorityTenant = CONFIG.get("defaultTenant") || "default";
+            const principal = { tenant: authorityTenant, entCode: CONFIG.get("defaultAuthDetail", authorityTenant)?.entCode,
+                serviceId: model.principalCode };
+            const parent = await this.approvedDeployment(principal, scope, scope.modules, CONFIG.get("profile")?.tenantProvisioning?.permission);
+            if (!parent || scope.permissions.some(permission => !parent.permissions.includes(permission)) ||
+                (parent.effectiveTo != null && (model.effectiveTo == null ||
+                    new Date(model.effectiveTo).getTime() > new Date(parent.effectiveTo).getTime()))) fail();
+        };
         const originals = [];
         for (const model of models) originals.push(await read(model));
         for (let index = 0; index < models.length; index++) {
-            if (!originals[index]) await SERVICE.DefaultIdentityCatalogueService.requirePermissions(models[index].runtimeScope.permissions);
+            if (!originals[index]) {
+                await qualify(models[index]);
+                await SERVICE.DefaultIdentityCatalogueService.requirePermissions(models[index].runtimeScope.permissions);
+            }
         }
         for (let index = 0; index < models.length; index++) {
             if (originals[index]) continue;
+            await qualify(models[index]);
             await SERVICE.DefaultIdentityCatalogueGovernanceService.authorizeSeed(request, service);
-            const saved = await service.save({ tenant: request.tenant, authData: request.authData,
+            if (request.tenant !== tenant || request.authData !== authData) fail();
+            const saved = await service.save({ tenant, authData,
                 model: structuredClone(models[index]), options: { insertOnly: true } });
-            if (!/^SUC_/.test(saved?.code || '') ||
-                saved.success !== undefined && saved.success !== true ||
-                saved.acknowledged !== undefined && saved.acknowledged !== true ||
-                saved.result?.acknowledged !== undefined && saved.result.acknowledged !== true || saved.error ||
-                saved.errors && (!Array.isArray(saved.errors) || saved.errors.length) || !await read(models[index])) fail();
+            const row = confirmedGeneratedInsertRow(saved);
+            if (!row || [saved.success, saved.acknowledged, row.acknowledged].some(value => value !== undefined && value !== true) ||
+                Object.keys(models[index]).some(field => !isDeepStrictEqual(row[field], models[index][field]))) fail();
+            const confirmed = await read(models[index]);
+            if (!confirmed || Object.keys(models[index]).some(field => !isDeepStrictEqual(confirmed[field], models[index][field]))) fail();
         }
         return { result: models.map(model => ({ code: model.code })) };
     },
@@ -120,6 +145,48 @@ module.exports = {
         return matches[0];
     },
 
+    /** Reads the one current direct deployment approval for a Profile-owned provisioning operation. */
+    approvedDeployment: async function (auth, claims, modules, permission) {
+        const row = await this.approvedDeploymentRecord(auth, claims, modules, permission);
+        return row && { ...row.runtimeScope, effectiveTo: row.effectiveTo };
+    },
+
+    /** Returns the exact freshly admitted assignment for protected owner decisions bound to grant identity and revision. */
+    approvedDeploymentRecord: async function (auth, claims, modules, permission) {
+        const coordinates = ['projectCode', 'environmentCode', 'serverCode', 'instanceCode'];
+        this.assertCode(permission, 'deployment permission');
+        if (!Array.isArray(modules)) this.deny();
+        const code = this.assertCode(SERVICE.DefaultMandatoryIdentityBootstrapService.runtimeDeploymentGrantCode(
+            claims.environmentCode, claims.serverCode), 'deployment approval code');
+        if (claims.assignmentCode !== undefined && claims.assignmentCode !== code) this.deny();
+        const identity = {
+            scopeType: 'RUNTIME_DEPLOYMENT', principalType: 'service', principalCode: auth.serviceId,
+            tenantCode: auth.tenant, enterpriseCode: auth.entCode
+        };
+        const query = { ...identity, ...Object.fromEntries(coordinates.map(key =>
+            ['runtimeScope.' + key, this.assertCode(claims[key], key)])) };
+        [identity.principalCode, identity.tenantCode, identity.enterpriseCode].forEach(code =>
+            this.assertCode(code, 'deployment approval subject'));
+        const governance = SERVICE.DefaultPrincipalScopeGovernanceService;
+        const rows = await SERVICE.DefaultPrincipalSecurityStampGovernanceService.inventory(
+            SERVICE.DefaultPrincipalScopeAssignmentService, auth.tenant, query);
+        if (!Array.isArray(rows)) this.deny();
+        for (const row of rows) {
+            if (Object.entries(identity).some(([key, value]) => row[key] !== value) ||
+                coordinates.some(key => row.runtimeScope?.[key] !== claims[key]) ||
+                row.scopeCode !== code || row.code !== code || !['ALLOW', 'DENY'].includes(row.effect)) this.deny();
+            this.validateAssignment(row);
+            governance.assertDateOrder(row);
+        }
+        if (!rows.length) return undefined;
+        if (rows.length !== 1) this.deny();
+        const [row] = rows;
+        if (row.active !== true || row.effect !== 'ALLOW' || !governance.isEffective(row) ||
+            !row.runtimeScope.permissions.includes(permission) ||
+            modules.some(module => !row.runtimeScope.modules.includes(module))) this.deny();
+        return row;
+    },
+
     /** Refuses invalid installation proof or deployment identity without reflecting credentials. */
     deny: function () { throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Shared runtime identity or deployment scope is invalid'); },
 
@@ -141,17 +208,41 @@ module.exports = {
         for (const [key, value] of Object.entries(claims)) this.assertCode(value, key);
         const limit = policy.maxDeclaredModules;
         const moduleNamePattern = new RegExp(policy.moduleNamePattern);
-        const modules = typeof headers['x-nodics-modules'] === 'string' ? headers['x-nodics-modules'].split(',').map(name => name.trim()) : [];
+        const defaultTenant = CONFIG.get('defaultTenant') || 'default';
+        const dedicated = request.tenant !== defaultTenant && CONFIG.get('profile')?.tenantProvisioning?.enabled === true &&
+            !!CONFIG.get('database', request.tenant)?.tenantNamespace;
+        const subject = { tenant: request.tenant, entCode: auth.entCode, serviceId: principal.loginId };
+        let modules;
+        if (Object.hasOwn(headers, 'x-nodics-module-selection')) {
+            if (!dedicated || headers['x-nodics-module-selection'] !== 'approved' || Object.hasOwn(headers, 'x-nodics-modules')) this.deny();
+            const placement = this.deployment(claims, []);
+            const retained = await this.approvedDeployment(subject, claims, [], policy.routePermission);
+            if (!retained) this.deny();
+            modules = retained.modules.filter(name => placement.modules.includes(name));
+        } else {
+            modules = typeof headers['x-nodics-modules'] === 'string' ? headers['x-nodics-modules'].split(',').map(name => name.trim()) : [];
+        }
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 512 || !modules.length || modules.length > limit ||
             new Set(modules).size !== modules.length || modules.some(name => !moduleNamePattern.test(name))) this.deny();
         this.deployment(claims, modules);
-        const permissions = auth.permissions;
+        let permissions = auth.permissions;
         if (!Array.isArray(permissions) || !permissions.includes(policy.routePermission) ||
             permissions.some(value => typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9_.:-]{0,191}$/.test(value))) this.deny();
+        let approval;
+        const provisioning = SERVICE.DefaultEnterpriseTenantProvisioningService;
+        if (dedicated) {
+            approval = await provisioning.requireBoundRuntimeApproval(subject, claims, modules, policy.routePermission);
+            if (!approval) this.deny();
+            permissions = permissions.filter(permission =>
+                principal.apiKeyScopes.includes(permission) && approval.permissions.includes(permission));
+            if (!permissions.includes(policy.routePermission)) this.deny();
+        }
         const lifetime = policy.maximumLifetimeSeconds;
         if (!Number.isSafeInteger(lifetime) || lifetime < 30 || lifetime > 900) this.deny();
-        const expiresIn = principal.apiKeyExpiresAt == null ? lifetime :
-            Math.floor((new Date(principal.apiKeyExpiresAt).getTime() - Date.now()) / 1000);
+        const now = Date.now();
+        const expiresIn = Math.min(lifetime,
+            principal.apiKeyExpiresAt == null ? lifetime : Math.floor((new Date(principal.apiKeyExpiresAt).getTime() - now) / 1000),
+            approval?.effectiveTo == null ? lifetime : Math.floor((new Date(approval.effectiveTo).getTime() - now) / 1000));
         if (!Number.isSafeInteger(expiresIn) || expiresIn < 1) this.deny();
         return { tenant: request.tenant, entCode: auth.entCode, serviceId: principal.loginId,
             principalType: 'service', runtimeInstanceId: claims.instanceCode, runtimeScope: { ...claims, assignmentCode: this.assertCode(

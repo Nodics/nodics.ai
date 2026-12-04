@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module loyaltyRewardPayment/test/loyaltyRewardPriceGuard @description Rejects caller-controlled underpayment and unconfigured reward conversions. @layer test @owner loyaltyRewardPayment */
+/**
+ * @module loyaltyRewardPayment/test/loyaltyRewardPriceGuard
+ * @description Rejects caller-controlled underpayment and unconfigured reward conversions.
+ * @layer test
+ * @owner loyaltyRewardPayment
+ * @override Extend the loyaltyRewardPayment test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   method = require("../src/service/defaultLoyaltyRewardPaymentMethodService");

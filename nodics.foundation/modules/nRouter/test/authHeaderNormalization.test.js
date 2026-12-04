@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module router/test/authHeaderNormalization.test
+ * @description Checks how the incoming request pipeline normalizes authenticated headers and rejects invalid inputs.
+ * @layer test
+ * @owner router
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 global.SERVICE = { DefaultLoggerService: require('../../nConfig/src/service/DefaultLoggerService') };
 

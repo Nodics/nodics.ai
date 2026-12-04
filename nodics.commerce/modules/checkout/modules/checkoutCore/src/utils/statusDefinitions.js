@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module checkoutCore/utils/statusDefinitions @description Customer-safe Checkout payment outcome failures. @layer utility @owner checkoutCore */
+/**
+ * @module checkoutCore/utils/statusDefinitions
+ * @description Customer-safe Checkout payment outcome failures.
+ * @layer config
+ * @owner checkoutCore
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   ERR_CHECKOUT_COMPENSATION_REQUIRED: {
     code: "409",
@@ -29,6 +35,10 @@ module.exports = {
     code: "409",
     message:
       "The payment was cancelled. Your cart is available when you are ready to try again.",
+  },
+  ERR_CHECKOUT_PAYMENT_CAPTURE_UNCONFIRMED: {
+    code: "409",
+    message: "Payment capture could not be confirmed. Check the original checkout status before taking further action.",
   },
   ERR_CHECKOUT_PAYMENT_UNCONFIRMED: {
     code: "409",

@@ -11,7 +11,14 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotWorkbench/test/copilotActionRecovery @description Original native receipts, current authority, revision races and approval-bound continuation without replay. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotActionRecovery
+ * @description Original native receipts, current authority, revision races and approval-bound continuation
+ *   without replay.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const recovery = require("../src/service/defaultCopilotActionRecoveryService");

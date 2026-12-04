@@ -14,9 +14,11 @@
 const { isDeepStrictEqual } = require("node:util");
 const inspection = require("../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteInstalledDataInspectionService");
 const diagnostics = require("../utils/digitalSaleDiagnostics");
+const { isCompleteGeneratedFind } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 /** @module eWaste/service/defaultEWasteDigitalSaleEvidenceService
  * @description Exact private original-sale ownership evidence through Waste's verified generated-read partition. Tenant-less domain rows stay unchanged; response tenant is an envelope projection, never persisted authority. No arbitrary query, mutation, grant or inspector disclosure expansion.
  * @layer service @owner eWaste
+ * @override A later active module can extend DefaultEWasteDigitalSaleEvidenceService through the service loader using the same artifact name.
  */
 const owner = {
   fail(gate = "OWNER") { throw new Error("Exact original digital ownership evidence is unavailable: " + gate); },
@@ -45,15 +47,15 @@ const owner = {
     const auth = structuredClone(input.authData), policy = structuredClone(r.settings);
     const scope = { tenant: r.tenant, enterpriseCode: r.enterpriseCode };
     const originalScope = { tenant: input.tenant, enterpriseCode: input.enterpriseCode, entCode: input.entCode };
-    const check = () => { stage.gate = "EVIDENCE_AUTHORITY"; sale.recheckAuthority(r); if (!isDeepStrictEqual(request.authData, auth) ||
+    const check = async () => { stage.gate = "EVIDENCE_AUTHORITY"; await sale.recheckAuthority(r); if (!isDeepStrictEqual(request.authData, auth) ||
       !isDeepStrictEqual(input.authData, auth) || !isDeepStrictEqual(r.authData, auth) ||
       request.tenant !== auth.tenant || r.tenant !== scope.tenant || r.enterpriseCode !== scope.enterpriseCode ||
       !isDeepStrictEqual({ tenant: input.tenant, enterpriseCode: input.enterpriseCode, entCode: input.entCode }, originalScope) ||
-      !isDeepStrictEqual(CONFIG.get("eWaste")?.marketplace?.digitalOwnership, policy) ||
+      !isDeepStrictEqual(CONFIG.get("eWaste", scope.tenant)?.marketplace?.digitalOwnership, policy) ||
       SERVICE.DefaultLoggerService.hasPrivateCaptureProtection(request) !== true) this.fail("AUTHORITY_DRIFT"); };
-    check();
+    await check();
     const resolved = await this.dependency("BINDING_OWNER", () => sale.binding(r)), { asset, projection, policies } = resolved;
-    check();
+    await check();
     stage.gate = "EVIDENCE_PROJECTION";
     if (asset.code !== p.assetCode || resolved.ref.assetCode !== p.assetCode ||
         (asset.tenant !== undefined && asset.tenant !== scope.tenant)) this.fail("ASSET_SCOPE");
@@ -100,7 +102,7 @@ const owner = {
     }
     // Verify the actual generated-read envelope, not a tenant field absent from operational schemas.
     for (const [schema, record] of observations) {
-      check();
+      await check();
       if (!record?.code || (record.tenant !== undefined && record.tenant !== scope.tenant)) this.fail();
       stage.gate = "EVIDENCE_GENERATED_CONTEXT";
       const storedRequest = { ...waste.store().context(r), query: { code: record.code },
@@ -110,7 +112,7 @@ const owner = {
           !isDeepStrictEqual(storedRequest.authData, SERVICE.DefaultIdentityGovernanceService.getSystemAuthData())) this.fail("GENERATED_PARTITION");
       const storedAuth = structuredClone(storedRequest.authData);
       const response = await this.dependency("GENERATED_READ_OWNER", () => waste.store().repository(schema).get(storedRequest));
-      check();
+      await check();
       stage.gate = "EVIDENCE_GENERATED_RECORDS";
       const expectedPage = { pageSize: 2, pageNumber: 1 };
       const boundedPage = [expectedPage, { ...expectedPage, limit: 2, skip: 0, snapshot: false }]
@@ -119,13 +121,11 @@ const owner = {
           !isDeepStrictEqual(storedRequest.query, { code: record.code }) ||
           !boundedPage ||
           !isDeepStrictEqual(storedRequest.options, { recursive: false, skipItemCache: true }) ||
-          !/^SUC_/.test(response?.code || "") || response.error || response.success === false || response.acknowledged === false ||
-          (response.errors && (!Array.isArray(response.errors) || response.errors.length)) || !Array.isArray(response.result) ||
-          response.result.length !== 1 || [response.count, response.total, response.totalCount].some(value => value !== undefined && value !== 1)) this.fail("GENERATED_ENVELOPE");
+          !isCompleteGeneratedFind(response, 1) || response.result.length !== 1) this.fail("GENERATED_ENVELOPE");
       const stored = waste.store().records(response)[0];
       if (!stored || (stored.tenant !== undefined && stored.tenant !== scope.tenant) || !isDeepStrictEqual(record, stored)) this.fail("GENERATED_READBACK");
     }
-    check(); return evidence;
+    await check(); return evidence;
   },
 };
 module.exports = {

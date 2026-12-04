@@ -9,5 +9,11 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialContentTypePolicyService @description Evaluates Editorial content-type authoring policy. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialContentTypePolicyService
+ * @description Evaluates Editorial content-type authoring policy.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialContentTypePolicyService through the service loader using the same artifact name.
+ */
 module.exports = { /** Returns whether a content type may accept new authoring work. */ isAuthoringEnabled: function (contentType) { return Boolean(contentType && contentType.code && contentType.active === true); } };

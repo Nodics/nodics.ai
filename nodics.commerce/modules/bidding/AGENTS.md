@@ -30,7 +30,8 @@ storage identity and command hashes until an explicit owner-governed migration.
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceCustomer`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 ## Persisted auctions
@@ -49,6 +50,12 @@ and retained employee audit identity. A governed store determines the listing's
 Commerce partition; it cannot replace the signed actor/owner context.
 
 Only implementing framework `config/properties.js` owns definitions/defaults.
+Operational Store decisions use the tenant Bidding record and the existing
+explicit nImport owner workflow. Preserve exact published Tax and retained
+purchase evidence. See the governed Store policy in the round contract.
+Staged Store admission has its own signed, exact deployment adoption through
+the same owner. Keep explicit Product seller proof and no checkout terms in
+that projection. An Operational receipt does not authorize Staged admission.
 The Loyalty port owns precision, affordability, reservation adjustment and release.
 Profile owns permissions; one reusable consuming-Commerce policy owns actor spend
 limits and supplies Bidding proof, never a second Wallet assignment.
@@ -147,3 +154,10 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.bidding.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

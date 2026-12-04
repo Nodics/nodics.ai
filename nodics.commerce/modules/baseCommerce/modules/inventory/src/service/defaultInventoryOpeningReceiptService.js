@@ -11,6 +11,8 @@
 
 'use strict';
 const crypto = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
+const { confirmedGeneratedInsertRow, isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 /**
  * @module inventory/service/DefaultInventoryOpeningReceiptService
@@ -60,12 +62,16 @@ module.exports = {
     /** Fingerprints canonical owner-built identities and intent. @param {Object} value Ordered JSON. @returns {string} Digest. */
     digest: function (value) { return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex'); },
 
-    /** Rejects failed generated envelopes without interpreting failure as absence or acknowledgement. @param {Object} response Owner response. @returns {*} Generated result. */
-    result: function (response) {
-        if (!response || response.error || response.success === false || response.acknowledged === false ||
-            response.code && !/^SUC_/.test(response.code) || response.errors?.length ||
-            response.result?.error || response.result?.success === false || response.result?.acknowledged === false) this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');
-        return response.result;
+    /** Confirms the expected generated operation before interpreting an intake read or insert. */
+    result: function (response, operation = response?.code) {
+        if (operation === 'SUC_FIND_00000' && isCompleteGeneratedFind(response, 1) &&
+            !Object.hasOwn(response, 'data') && response.count === response.result.length &&
+            (response.totalCount === undefined || response.totalCount === response.count)) return response.result;
+        if (operation === 'SUC_SAVE_00000') {
+            const row = confirmedGeneratedInsertRow(response);
+            if (row) return row;
+        }
+        this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');
     },
 
     /** Builds exact replay/stock identities without trusting a source balance code. @param {Object} request Scoped context. @param {Object} input Validated intake. @param {Object} source Immutable pack identity. @returns {Object} Identities. */
@@ -86,13 +92,13 @@ module.exports = {
     read: async function (name, request, query) {
         const service = SERVICE[name];
         if (!service || typeof service.get !== 'function') this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');
-        const response = await service.get({ tenant: request.tenant, authData: request.authData,
-            query, options: { skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1, limit: 2 },
+        const selection = structuredClone(query);
+        const response = await service.get({ tenant: request.tenant, authData: structuredClone(request.authData),
+            query: structuredClone(selection), options: { skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1, limit: 2 },
             ...(request.transactionContext ? { transactionContext: request.transactionContext } : {}) });
-        const rows = this.result(response);
-        if (!Array.isArray(rows) || rows.length > 1) this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');
+        const rows = this.result(response, 'SUC_FIND_00000');
         const row = rows[0];
-        if (row && Object.entries(query).some(([key, value]) => row[key] !== value)) this.fail('ERR_INVENTORY_OPENING_CONFLICT');
+        if (row && Object.entries(selection).some(([key, value]) => row[key] !== value)) this.fail('ERR_INVENTORY_OPENING_CONFLICT');
         return row;
     },
 
@@ -103,15 +109,18 @@ module.exports = {
         const product = SERVICE.DefaultProductDiscoveryService, inventory = SERVICE.DefaultInventoryPublicationService;
         if (!product || !inventory || typeof product.activeSelection !== 'function' ||
             typeof product.resolveVariantSku !== 'function' || typeof inventory.readConfigured !== 'function') this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');
-        if (await product.activeSelection(scoped) === undefined || await product.resolveVariantSku(scoped) !== input.sku) this.fail('ERR_INVENTORY_OPENING_POLICY');
+        const versions = structuredClone(await product.activeSelection(scoped));
+        if (!Array.isArray(versions) || !versions.length || versions.some(version => typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)) ||
+            await product.resolveVariantSku(scoped) !== input.sku) this.fail('ERR_INVENTORY_OPENING_POLICY');
         const records = await inventory.readConfigured(scoped);
         if (!Array.isArray(records) || records.filter(row => row.schema === 'warehouse' && row.policy?.code === input.warehouseCode &&
-            row.policy.status === 'ACTIVE' && row.policy.tenant === request.tenant && row.policy.enterpriseCode === request.enterpriseCode).length !== 1) this.fail('ERR_INVENTORY_OPENING_POLICY');
+            row.policy.status === 'ACTIVE' && row.policy.tenant === request.tenant && row.policy.enterpriseCode === request.enterpriseCode).length !== 1 ||
+            !isDeepStrictEqual(versions, await product.activeSelection(scoped))) this.fail('ERR_INVENTORY_OPENING_POLICY');
     },
 
     /** Verifies installed insert-only identities and transaction-eligible schemas through the database owner, not metadata flags. @param {Object} request Scoped context. @returns {Promise<void>} Qualified. */
     persistence: async function (request) {
-        const policy = CONFIG.get('databaseTransactions') || {};
+        const policy = CONFIG.get('database', request.tenant)?.transactions || {};
         if (policy.enabled !== true || policy.failClosed !== true ||
             !Number.isSafeInteger(policy.maximumCommitTimeMs) || policy.maximumCommitTimeMs < 1) this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');
         const handler = SERVICE.DefaultDatabaseModelHandlerService, transaction = SERVICE.DefaultDatabaseTransactionService;
@@ -164,9 +173,9 @@ module.exports = {
     insert: async function (name, request, model) {
         const service = SERVICE[name];
         if (!service || typeof service.save !== 'function') this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');
-        const response = await service.save({ tenant: request.tenant, authData: request.authData, transactionContext: request.transactionContext,
+        const response = await service.save({ tenant: request.tenant, authData: structuredClone(request.authData), transactionContext: request.transactionContext,
             query: { code: model.code, tenant: request.tenant, enterpriseCode: request.enterpriseCode }, options: { insertOnly: true }, model: structuredClone(model) });
-        const result = this.result(response);
+        const result = this.result(response, 'SUC_SAVE_00000');
         if (!result || Array.isArray(result) ||
             Object.entries(model).some(([key, value]) => key !== 'created' && key !== 'updated' &&
                 (value instanceof Date ? new Date(result[key]).getTime() !== value.getTime() : result[key] !== value))) this.fail('ERR_INVENTORY_OPENING_UNAVAILABLE');

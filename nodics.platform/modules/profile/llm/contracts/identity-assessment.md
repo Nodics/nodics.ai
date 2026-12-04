@@ -111,7 +111,7 @@ and preserve existing mappings, including deliberately narrowed grants. Optional
 capability groups and enterprise roles enter the installation through explicit setup.
 This source release is not authorization to edit customer runtime permissions.
 
-The manifest selects Release 0 (`0.0.1`) within `init-v001`; historical installation receipts are not rewritten. Startup
+Read the selected version and checksum for `init-v001` from the [Profile manifest](../../data/manifest.json). Existing installation receipts retain their original identities. Startup
 accepts the explicit newer version; a changed checksum at the same installed
 version remains a refusal. No initializer removes prior records, relinks people,
 reclassifies humans as services, grants access or suppresses inventory findings.

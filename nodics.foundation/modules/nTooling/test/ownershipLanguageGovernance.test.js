@@ -55,4 +55,24 @@ assert(report.findings.some(finding => finding.code === 'consumer-project-named-
 assert(report.findings.some(finding => finding.code === 'frontend-backend-data-owner'));
 assert(report.findings.some(finding => finding.code === 'runtime-server-functional-module-owner'));
 
+
+const receiver = path.join(tempRoot, 'reviewReceiver');
+fs.mkdirSync(receiver);
+fs.writeFileSync(path.join(receiver, 'package.json'), JSON.stringify({ nodics: { kind: 'server' } }));
+for (const relativeFile of ['src/controller/gen/example.js', 'test/gen/example.js', 'generated/build.json', 'generated/openapi/openapi.json']) {
+    const file = path.join(receiver, relativeFile);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, kickoffBadOwnership);
+}
+for (const [base, relativeFile] of [[receiver, 'src/controller/handwritten.js'], [receiver, 'generated/author-notes.md'], [tempRoot, 'other/src/controller/gen/check.js']]) {
+    const file = path.join(base, relativeFile);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, kickoffBadOwnership);
+}
+const mixed = ownershipLanguage.inspectFiles({ rootDir: tempRoot });
+assert.strictEqual(mixed.filesChecked, 6);
+for (const expected of ['reviewReceiver/src/controller/handwritten.js', 'reviewReceiver/generated/author-notes.md', 'other/src/controller/gen/check.js']) {
+    assert(mixed.findings.some(finding => finding.file === expected));
+}
+
 console.log('Ownership-language governance validated');

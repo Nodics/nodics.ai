@@ -10,9 +10,9 @@ ceiling; zero permits only free purchases. The framework ceiling, if configured,
 cannot be raised by an Enterprise selection. These are per-purchase limits, not
 daily budgets, currency conversions or an approval workflow.
 
-All property definitions, complete defaults and standard Profile transport are
-in `checkoutCore/config/properties.js`. Customer and runtime modules contain
-intentional overriding values only. Actual employee selections live in the
+`checkoutCore/config/properties.js` owns the purchase limit, Profile publication
+and timeout. Checkout uses the logical `profile` client for scope checks. A
+deployment using another Profile connection can override only `connectionName`. Actual employee selections live in the
 private `commerceParticipantSpendPolicy` schema under tenant, purchasing
 Enterprise, employee and currency, with generated revision concurrency.
 

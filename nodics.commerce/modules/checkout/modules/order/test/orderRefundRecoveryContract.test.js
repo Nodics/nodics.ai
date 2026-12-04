@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module order/test/orderRefundRecoveryContract @description Verifies immutable approval, captured totals, scope, owner port recovery and one refund per order through the real Order lifecycle processor. @layer test @owner order */
+/**
+ * @module order/test/orderRefundRecoveryContract
+ * @description Verifies immutable approval, captured totals, scope, owner port recovery and one refund per
+ *   order through the real Order lifecycle processor.
+ * @layer test
+ * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const service = require("../src/service/defaultOrderRefundRecoveryService"),
@@ -128,6 +135,8 @@ test.beforeEach(() => {
     return { status: "COMPLETED" };
   };
   global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ["order"].includes(moduleName), },
+    DefaultOrderReviewAdmissionService: { decision: async () => undefined },
+    DefaultOrderReviewPolicyService: { firstUse: async (_request, _operation, policy) => ({ policy, governed: false }) },
     DefaultOrderLifecycleService: lifecycle,
     DefaultOrderLifecycleRequestService: store(rows),
     DefaultCommerceOrderService: store(orders),
@@ -308,7 +317,7 @@ for (const [phase, code] of [["SETTLE", "ERR_ORDER_REFUND_REPLAY_AUTHORITY"], ["
     assert.deepEqual(phaseCalls, effects);
   });
 }
-for (const fault of ["failed", "missing-code", "missing-count", "truncated", "duplicate", "tenant", "enterpriseCode", "ownerId", "orderCode", "requestType"]) {
+for (const fault of ["failed", "failed-flag", "missing-code", "missing-count", "truncated", "duplicate", "tenant", "enterpriseCode", "ownerId", "orderCode", "requestType"]) {
   test("completed replay refuses " + fault + " original-case read evidence without effects", async () => {
     const r = await approvedInput();
     await service.execute(r);
@@ -319,6 +328,7 @@ for (const fault of ["failed", "missing-code", "missing-count", "truncated", "du
       assert.deepEqual(request.options, { recursive: false, skipItemCache: true });
       assert.deepEqual(request.searchOptions, { pageSize: 2, pageNumber: 1 });
       if (fault === "failed") response.code = "ERR_READ";
+      else if (fault === "failed-flag") response.failed = true;
       else if (fault === "missing-code") delete response.code;
       else if (fault === "missing-count") delete response.count;
       else if (fault === "truncated") response.count = 10;
@@ -331,7 +341,7 @@ for (const fault of ["failed", "missing-code", "missing-count", "truncated", "du
     assert.deepEqual(phaseCalls, effectsBefore);
   });
 }
-for (const ack of [{ code: "ERR_WRITE" }, { code: "SUC_UPD_00000", result: {} },
+for (const ack of [{ code: "SUC_FIND_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }, { code: "ERR_WRITE" }, { code: "SUC_UPD_00000", result: {} },
   { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } },
   { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1, code: "ERR_WRITE" } }]) {
   test("stale completed projection refuses unconfirmed generated write " + JSON.stringify(ack), async () => {
@@ -468,6 +478,15 @@ test("failed domain checkpoint cannot advance to Payment or a completed refund",
   assert.notEqual(orders.get("ORDER_1").status, "REFUNDED");
 });
 
+test("an explicit owner refusal cannot authorize Payment despite a successful-looking status", async () => {
+  const r = await approvedInput();
+  SERVICE.DefaultDigitalCommerceRefundService.settle = async () => ({ failed: true, status: "SETTLED" });
+  assert.equal((await service.execute(r)).status, "RECONCILIATION_REQUIRED");
+  assert.equal(phaseCalls.PAYMENT, undefined);
+  assert.notEqual(orders.get("ORDER_1").status, "REFUNDED");
+  assert.equal(service.checkpointReady("PAYMENT", { status: "REFUND_SUCCEEDED", transactionCode: {} }), false);
+});
+
 test("unconfirmed financial preflight cannot reach a domain owner", async () => {
   const r = await approvedInput();
   SERVICE.DefaultPaymentRefundExecutionService.preflightOrder = async () => ({ eligible: false });
@@ -490,15 +509,24 @@ function connectPayment() {
   const state = { calls: [], transactions: [], reconciliations: [], status: "REFUNDED", reference: "refund-ledger" };
   const captures = [{ code: "CAPTURE", tenant: "runtime", ownerId: "buyer", orderCode: "ORDER_1", status: "CAPTURED", totalAmount: "12", currency: "POINTS",
     evidence: { operation: "CAPTURE", providerCode: "loyalty-reward-points", methodCode: "LOYALTY_REWARD", walletCode: "wallet", programCode: "program", rewardTypeCode: "points", providerReference: "capture-ledger" } }];
-  const get = list => async r => ({ code: "SUC_GET", result: clone(list.filter(row => Object.entries(r.query).every(([key, value]) =>
-    key.split(".").reduce((v, k) => v?.[k], row) === value))) });
+  const get = list => async r => {
+    const result = clone(list.filter(row => Object.entries(r.query).every(([key, value]) =>
+      key.split(".").reduce((v, k) => v?.[k], row) === value)));
+    return { code: "SUC_FIND_00000", count: result.length, result };
+  };
   const persisted = list => ({ get: get(list), save: async r => {
     // Retain only schema-owned top-level fields, as a generated owner may do.
     const row = Object.fromEntries(Object.entries(r.model).filter(([key]) => ["code", "tenant", "ownerId", "orderCode", "status", "revision", "idempotencyKey", "correlationId", "evidence", "occurredAt", "currency", "totalAmount"].includes(key)));
-    list.push(clone(row)); return { code: "SUC_SAVE", result: row };
+    assert.equal(r.options.insertOnly, true);
+    list.push(clone(row)); return { code: "SUC_SAVE_00000", result: row };
   } });
+  const selector = require("../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService");
+  const provider = require("../../../../payment/modules/paymentProviders/modules/loyaltyRewardProvider/config/properties");
+  const config = CONFIG.get;
+  CONFIG.get = key => key === "commerce" ? { ...config(key), payment: provider.commerce.payment } : config(key);
   Object.assign(SERVICE, {
     DefaultOrderRefundRecoveryService: service, DefaultPaymentRefundExecutionService: refund,
+    DefaultPaymentProviderSelectionService: selector,
     DefaultPaymentExecutionService: payment, DefaultExactAmountService: exact,
     DefaultPaymentTransactionEntryService: { get: get(captures) },
     DefaultPaymentTransactionService: persisted(state.transactions),

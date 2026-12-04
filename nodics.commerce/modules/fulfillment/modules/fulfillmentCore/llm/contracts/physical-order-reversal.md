@@ -11,13 +11,16 @@ impersonation is introduced.
 
 `DefaultPhysicalOrderReversalService.preview/prepare/settle/complete` implements
 the local `fulfillmentCore` provider of the existing guarded Order refund processor.
-`order.refunds.ownerByStore.<storeCode>` selects it using only the retained
-`order.evidence.storeCode`, verified against the original owner-bound Cart Store.
-Explicit `storeCodes.<storeCode>: true` admits that Store. Legacy configured
-`orderCodePrefixes` and `defaultOwnerPort` remain supported for external domains;
-they do not implicitly admit a physical Store. Unknown owner selectors reject.
-Framework disputes/refunds and `fulfillmentCore.physicalOperations.enabled` default
-disabled. Applications declare actual Store/feature selections, not copied defaults.
+The governed Order refund decision selects it from `order.evidence.storeCode`,
+verified against the original owner-bound Cart Store. Fulfillment admits manual
+dispatch through the exact governed physical Store decision for disputes. A
+legacy Order prefix cannot authorize handover or an unfinished stock effect. A
+completed legacy handover can replay its receipt only when exact original
+Order and Cart Store, consignment, shipment, command and consumed Inventory
+proof agree. Every path requires local Operational Fulfillment. An explicit
+disabled override still denies execution.
+Existing intentional deployments with a legacy enabled override may retain
+their original configured Store and owner selectors during migration.
 
 Each effect re-resolves Profile scope. Order requires `commerce.dispute.review`;
 physical work independently requires `commerce.fulfillment.return` with current

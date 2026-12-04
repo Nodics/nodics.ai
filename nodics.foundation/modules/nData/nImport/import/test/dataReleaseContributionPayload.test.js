@@ -9,7 +9,9 @@
 
  */
 
-/** @module import/test/dataReleaseContributionPayload @description Verifies owner-qualified detached JSON, byte integrity, containment and bounded failures with an independent partner. @layer test @owner import */
+/** @module import/test/dataReleaseContributionPayload @description Verifies owner-qualified detached JSON, byte integrity, containment and bounded failures with an independent partner. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fs = require("node:fs");
@@ -212,6 +214,14 @@ test("payload and whole source sizes are bounded and later policy can tighten or
   await f.rejects(f.read());
   f.policy.maximumContributionBytes = -1;
   await f.rejects(f.read());
+  delete f.policy.maximumContributionBytes;
+  for (const field of ["maximumFilesPerRelease", "maximumContributionBytes", "maximumContributionPayloadBytes"]) {
+    for (const invalid of [0, null, 1.5, "1024"]) {
+      f.policy[field] = invalid;
+      await f.rejects(f.read());
+    }
+    delete f.policy[field];
+  }
 });
 
 test("default byte limits admit a 200 KB partner payload and reject a file larger than 1 MiB", async (t) => {

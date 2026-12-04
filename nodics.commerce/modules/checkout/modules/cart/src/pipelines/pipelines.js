@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module cart/src/pipelines/pipelines @description Defines the overrideable Cart validation, owner-delegation, aggregate, and persistence pipeline. @layer pipeline @owner cart */
+/**
+ * @module cart/src/pipelines/pipelines
+ * @description Defines the overrideable Cart validation, owner-delegation, aggregate, and persistence pipeline.
+ * @layer pipeline
+ * @owner cart
+ * @override A later active module can extend the named pipeline at src/pipelines/pipelines.js through the pipeline registry.
+ */
 module.exports = { commerceCartCalculationPipeline: {
     startNode: 'validate', hardStop: true, handleError: 'handleError',
     nodes: {

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module eWaste/test/eWasteJourneyService.test
+ * @description Covers the scenarios “independent domain preview uses eWaste policy without a Location runtime or persistence” and “missing domain policy fails closed and a later-layer settings hook is honored”.
+ * @layer test
+ * @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 "use strict";
 
 const test = require("node:test");
@@ -44,11 +51,13 @@ test.beforeEach(() => {
   global.CONFIG = {
     get: (key) => {
       assert.equal(key, "eWaste");
-      return { journey: policy };
+      return { journey: policy, applicationCode: "EWASTE" };
     },
   };
   global.SERVICE = {
+    DefaultEWasteJourneyPolicyService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) },
     DefaultWastePersistenceService: {
+      context: (request) => ({ tenant: request.tenant || "default" }),
       fail: (code, message) => {
         throw Object.assign(new Error(message), { code });
       },
@@ -104,7 +113,7 @@ test("independent domain preview uses eWaste policy without a Location runtime o
 });
 
 test("missing domain policy fails closed and a later-layer settings hook is honored", async () => {
-  CONFIG.get = () => ({});
+  CONFIG.get = () => ({ applicationCode: "EWASTE" });
   assert.throws(() => service.position(observation), {
     code: "ERR_EWASTE_JOURNEY_UNAVAILABLE",
   });
@@ -132,10 +141,10 @@ test("framework journey defaults preserve the approved radius and validate deplo
   assert.equal(defaults.maximumPositionAgeMs, 60000);
   assert.equal(defaults.captureTimeoutMs, 12000);
   assert.equal(defaults.nearestCentreCount, 3);
-  assert.equal(defaults.reviewAssignment, null);
+  assert.equal(defaults.reviewAssignment, undefined);
   assert.equal(
     defaults.depositInstruction,
-    "Follow the collection centre's deposit instructions.",
+    "Please place your item in the designated eWaste bin at {centreName}, following the centre's handling instructions.",
   );
   assert.deepEqual(service.validateSettings(defaults), defaults);
   const selected = { ...defaults, arrivalRadiusMetres: 150, captureTimeoutMs: 18000 };
@@ -223,7 +232,7 @@ test("confirmation rechecks coordinates, preserves revisions, and replays withou
     idempotencyKey: "confirm",
   });
   assert.equal(result.metadata.reviewAssignment.status, "PENDING");
-  assert.equal(result.metadata.depositInstruction, policy.depositInstruction);
+  assert.equal(result.metadata.depositInstruction, policy.depositInstruction.replace("{centreName}", "Centre"));
   const count = calls.length;
   centres = [];
   service.now = () => 999999;
@@ -234,12 +243,15 @@ test("confirmation rechecks coordinates, preserves revisions, and replays withou
   assert.equal(calls.length, count);
 });
 
-test("confirmation consumes later assignment and instruction overrides", async () => {
+test("confirmation consumes the adopted queue and later instruction override", async () => {
   service.settings = () => ({
     ...policy,
-    reviewAssignment: { queueCode: "PARTNER_REVIEW", label: "Partner reviewers" },
     depositInstruction: "Deposit at {centreName}.",
   });
+  SERVICE.DefaultEWasteJourneyPolicyService.get = async () => ({ code: "SUC_FIND_00000", count: 1, result: [{
+    code: "EWASTE", tenant: "default", arrivalRadiusMetres: 75,
+    reviewAssignment: { queueCode: "PARTNER_REVIEW", label: "Partner reviewers" },
+  }] });
   await service.arrival({
     expectedRevision: 4,
     payload: { position: observation },
@@ -255,7 +267,69 @@ test("confirmation consumes later assignment and instruction overrides", async (
     assignedAt: new Date(100000).toISOString(),
   });
   assert.equal(result.metadata.depositInstruction, "Deposit at Centre.");
-  assert.equal(policy.reviewAssignment, null);
+  assert.equal(policy.reviewAssignment, undefined);
+});
+
+test("photo metadata consent uses the exact active journey row and rejects malformed decisions", async () => {
+  const input = { tenant: "default" };
+  const owner = SERVICE.DefaultEWasteJourneyPolicyService;
+  let result = [];
+  owner.get = async ({ query, options }) => {
+    assert.deepEqual(query, { tenant: "default", code: "EWASTE" });
+    assert.equal(options.skipItemCache, true);
+    return { code: "SUC_FIND_00000", count: result.length, result };
+  };
+  assert.deepEqual(await service.photoMetadataConsent(input),
+    { tenant: "default", applicationCode: "EWASTE", enabled: undefined });
+  const row = { tenant: "default", code: "EWASTE", active: true };
+  for (const photoMetadataSuggestionEnabled of [true, false]) {
+    result = [{ ...row, photoMetadataSuggestionEnabled }];
+    assert.equal((await service.photoMetadataConsent(input)).enabled, photoMetadataSuggestionEnabled);
+  }
+  for (const change of [{ active: false }, { tenant: "foreign" }, { code: "FOREIGN" },
+    { photoMetadataSuggestionEnabled: undefined }, { photoMetadataSuggestionEnabled: "true" }]) {
+    result = [{ ...row, photoMetadataSuggestionEnabled: true, ...change }];
+    await assert.rejects(service.photoMetadataConsent(input), { code: "ERR_EWASTE_JOURNEY_UNAVAILABLE" });
+  }
+});
+
+test("dedicated journey uses its own application, consent and position freshness", async () => {
+  const tenant = "customer-tenant";
+  CONFIG.get = (key, selected) => selected === tenant
+    ? { applicationCode: "DEDICATED", journey: { ...policy, maximumPositionAgeMs: 500 } }
+    : { applicationCode: "EWASTE", journey: policy };
+  SERVICE.DefaultEWasteJourneyPolicyService.get = async ({ query }) => {
+    assert.deepEqual(query, { tenant, code: "DEDICATED" });
+    return { code: "SUC_FIND_00000", count: 1, result: [{ ...query, active: true, photoMetadataSuggestionEnabled: false }] };
+  };
+  const input = { tenant, authData: { tenant }, payload: { position: observation } };
+  assert.deepEqual(await service.photoMetadataConsent(input), { tenant, applicationCode: "DEDICATED", enabled: false });
+  assert.equal((await service.previewArrival(input)).policy.maximumPositionAgeMs, 500);
+  await assert.rejects(service.previewArrival({ ...input, payload: { position: { ...observation, capturedAt: 99000 } } }),
+    { code: "ERR_EWASTE_POSITION_STALE" });
+});
+
+test("journey policy requires an exact healthy owner read", async () => {
+  const valid = { code: "EWASTE", tenant: "default", arrivalRadiusMetres: 123 };
+  const owner = SERVICE.DefaultEWasteJourneyPolicyService;
+  for (const response of [
+    { code: "ERR_DBS_READ_FAILED", result: [] },
+    { code: "SUC_FIND_00000", failed: true, count: 0, result: [] },
+    { code: "SUC_FIND_00000", result: [] },
+    { code: "SUC_SAVE_00000", count: 0, result: [] },
+    { code: "SUC_FIND_00000", count: 1, result: [{ ...valid, tenant: "other" }] },
+    { code: "SUC_FIND_00000", count: 1, result: [{ ...valid, code: "OTHER" }] },
+    { code: "SUC_FIND_00000", count: 2, result: [valid, valid] },
+    { code: "SUC_FIND_00000", count: 1, result: [{ ...valid, arrivalRadiusMetres: -1 }] },
+  ]) {
+    owner.get = async () => response;
+    await assert.rejects(service.settingsFor({ tenant: "default" }),
+      { code: "ERR_EWASTE_JOURNEY_UNAVAILABLE" });
+  }
+  owner.get = async () => ({ code: "SUC_FIND_00000", count: 1, result: [{ ...valid, active: false }] });
+  const effective = await service.settingsFor({ tenant: "default" });
+  assert.equal(effective.arrivalRadiusMetres, policy.arrivalRadiusMetres);
+  assert.equal(effective.reviewAssignment, null);
 });
 
 test("confirmation rejects missing or invalid instructions without fallback or writes", async () => {

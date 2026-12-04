@@ -12,8 +12,9 @@
 /**
  * @module nodics.foundation/modules/nValidator/data/sample-v001/headers/validator/defaultSampleValidatorHeader
  * @description Imports sample validator records for local validation demonstrations.
- * @layer data-header
- * @owner nValidator
+ * @layer data
+ * @owner validator
+ * @override Select an owner-authored Sample to change the destination or import operation.
  */
 module.exports = {
     validator: {

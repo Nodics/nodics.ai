@@ -11,5 +11,11 @@
 
 'use strict';
 
-/** @module cmsStaged/config/properties @description Reserved layered configuration for CMS Staged versioning. */
+/**
+ * @module cmsStaged/config/properties
+ * @description Reserved layered configuration for CMS Staged versioning.
+ * @layer config
+ * @owner cmsStaged
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -10,7 +10,9 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module import/test/helpers/isolatedIncrementalAcceptanceHarness @description Test-owned canonical deployment and exact-source adoption with private providers; never modifies the shipping owner or grants. @layer test @owner import */
+/** @module import/test/helpers/isolatedIncrementalAcceptanceHarness @description Test-owned canonical deployment and exact-source adoption with private providers; never modifies the shipping owner or grants. @layer test @owner import
+ * @override Supply isolated caller, receiver and persistence doubles in a project-owned test.
+ */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,13 +27,23 @@ const require = createRequire(import.meta.url);
 const frameworkRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../../..');
 const composition = require(path.join(frameworkRoot, 'nodics.foundation/modules/nTooling/src/service/command/defaultRepositoryBuildCompositionService'));
 const projection = require(path.join(frameworkRoot, 'nodics.foundation/modules/nConfig/src/service/defaultDeploymentConfigurationProjectionService'));
+const { createFixtureTls, createFixtureRequest } = require(path.join(frameworkRoot, 'nodics.foundation/modules/nTooling/test/helpers/runtimeAcceptance/loopbackTls.cjs'));
+const { fetchAcceptanceReceiver, parseAcceptanceResponse } = await import(
+    pathToFileURL(path.join(frameworkRoot, 'nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs')).href);
 const releaseOwner = require('../../src/service/release/defaultDataReleaseService');
 const owned = new WeakMap();
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
+/** Pins the original BSON id on the private MongoDB fixture's conditional generated update. */
+export function originalMongoIdentity(id) {
+  assert.match(id, /^[a-f0-9]{24}$/i, 'Expected the private MongoDB fixture identifier');
+  return { $expr: { $eq: ['$_id', { $toObjectId: { $literal: id } }] } };
+}
+
 /** Creates a new private project, never overlays an existing deployment or imports security data. */
 export function createIsolatedDeployment({ ports }) {
-  assert.equal(new Set(Object.values(ports)).size, 3);
+  assert.deepEqual(Object.keys(ports).sort(), ['http', 'https', 'mongo', 'redis']);
+  assert.equal(new Set(Object.values(ports)).size, 4);
   for (const value of Object.values(ports)) assert(Number.isInteger(value) && value > 1024 && value < 65536);
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-import-acceptance-')));
   fs.chmodSync(root, 0o700);
@@ -54,9 +66,7 @@ export function createIsolatedDeployment({ ports }) {
   composition.writeModule(moduleRoot, { packageJson: metadata(spec.moduleName, '9000.05', 'capability') });
   composition.writeModule(environmentRoot, { packageJson: metadata(environmentName, '9000.10', 'group'), properties: {
     environment: { code: environmentName, class: 'LOCAL' },
-    log: { level: 'error', requestPrivacy: { qualified: {
-      $config: 'env', name: 'NODICS_ISOLATED_IMPORT_PRIVATE_CAPTURE_QUALIFIED', type: 'boolean',
-    } } },
+    log: { level: 'error' },
     runtimeRole: { code: 'PLATFORM', publication: 'OPERATIONAL' },
     bootstrapIdentity,
     defaultAuthDetail: { apiKey: bootstrapIdentity.serviceApiKey, entCode: 'default' },
@@ -71,7 +81,7 @@ export function createIsolatedDeployment({ ports }) {
   serverPackage.nodics.runtimeIdentity = { instanceCode: 'isolated-import-1' };
   composition.writeModule(serverRoot, { packageJson: serverPackage, properties: {
     activeModules: { groups: [], modules: ['profile', 'redisCache', spec.moduleName, 'nodics.incremental-acceptance'] },
-    servers: { default: { endpoint: { httpHost: '127.0.0.1', httpPort: ports.http, httpsPort: 0 }, abstractEndpoint: { httpHost: '127.0.0.1', httpPort: ports.http, httpsPort: 0 } } },
+    servers: { default: { endpoint: { httpHost: '127.0.0.1', httpPort: ports.http, httpsHost: '127.0.0.1', httpsPort: ports.https }, abstractEndpoint: { httpHost: '127.0.0.1', httpPort: ports.http, httpsHost: '127.0.0.1', httpsPort: ports.https } } },
   } });
   const c = { root, frameworkRoot, environmentName, serverName, moduleRoot, ports: { ...ports }, secrets, bootstrapIdentity, stage: null, runtimeRunning: false };
   owned.set(c, { root, moduleRoot });
@@ -137,7 +147,7 @@ export function inspectDeployment(c) {
   assert.equal(result.properties.authSecurity.refreshToken.requireDistributedCache, true);
   assert.equal(result.properties.cache.auth.channels.auth.fallback, false);
   assert.equal(result.properties.log.requestPrivacy.captureMode, 'disabled');
-  assert.notEqual(result.properties.log.requestPrivacy.qualified, true);
+  assert.equal(typeof result.properties.log.requestPrivacy.qualified, 'boolean');
   return { moduleName: spec.moduleName, implementingOwner: 'import', discovered: true, stage: c.stage, authenticationBypass: false };
 }
 
@@ -157,19 +167,37 @@ async function freePort() {
 /** Executes the fixed test sequence using fresh private providers and normal runtime/bootstrap/HTTP authority. */
 export async function runIsolatedIncrementalAcceptance({ outputDirectory, execute = false } = {}) {
   assert.equal(execute, true, 'Explicit isolated test execution required');
+  assert.equal(process.env.NODICS_PRIVATE_CAPTURE_QUALIFIED, 'true', 'Explicit private-capture launch qualification required');
   assert(outputDirectory && fs.statSync(outputDirectory).isDirectory(), 'Existing evidence directory required');
-  const c = createIsolatedDeployment({ ports: { mongo: await freePort(), redis: await freePort(), http: await freePort() } });
+  const c = createIsolatedDeployment({ ports: { mongo: await freePort(), redis: await freePort(), http: await freePort(), https: await freePort() } });
+  const tls = createFixtureTls(c.root);
+  const origin = 'https://127.0.0.1:' + c.ports.https;
+  const privateFetch = createFixtureRequest(origin, tls.certificateFile);
   const children = [], reports = [];
   const runId = crypto.randomUUID();
-  const safe = value => c.secrets.reduce((text, secret) => text.split(secret).join('[REDACTED]'), String(value))
-    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[REDACTED_TOKEN]');
-  const launch = (binary, args, ipc = false) => {
-    const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+  const launch = (binary, args, ipc = false, readyMarker) => {
+    const env = { PATH: process.env.PATH, HOME: c.root };
     // The isolated worker has no inherited preload, APM or proxy variables.
     // Its only endpoints bind loopback and its output is captured in private pipes.
-    if (ipc && binary === process.execPath) env.NODICS_ISOLATED_IMPORT_PRIVATE_CAPTURE_QUALIFIED = 'true';
-    const child = spawn(binary, args, { cwd: c.root, env, stdio: ['ignore', 'pipe', 'pipe', ...(ipc ? ['ipc'] : [])] });
-    child.output = ''; child.stdout.on('data', bytes => { child.output += safe(bytes); }); child.stderr.on('data', bytes => { child.output += safe(bytes); });
+    if (ipc && binary === process.execPath) Object.assign(env, {
+      NODICS_PRIVATE_CAPTURE_QUALIFIED: process.env.NODICS_PRIVATE_CAPTURE_QUALIFIED,
+      NODICS_HTTPS_KEY_FILE: tls.keyFile, NODICS_HTTPS_CERT_FILE: tls.certificateFile,
+      NODE_EXTRA_CA_CERTS: tls.certificateFile
+    });
+    const child = spawn(binary, args, { cwd: c.root, env,
+      stdio: ['ignore', readyMarker ? 'pipe' : 'ignore', 'ignore', ...(ipc ? ['ipc'] : [])] });
+    child.ready = false;
+    if (readyMarker) {
+      let prefixLength = 0;
+      // Retain only a prefix of the public marker, even if stdout divides it across chunks.
+      child.stdout.on('data', bytes => {
+        if (child.ready) return;
+        const frame = readyMarker.slice(0, prefixLength) + bytes.toString();
+        child.ready = frame.includes(readyMarker);
+        prefixLength = readyMarker.length - 1;
+        while (prefixLength && !frame.endsWith(readyMarker.slice(0, prefixLength))) prefixLength--;
+      });
+    }
     child.once('error', error => { child.launchError = error; }); children.push(child); return child;
   };
   const stop = async child => {
@@ -183,14 +211,14 @@ export async function runIsolatedIncrementalAcceptance({ outputDirectory, execut
     child.on('message', message => { if (message.state === state) { clearTimeout(timer); resolve(); } });
     child.once('exit', code => { clearTimeout(timer); reject(new Error('Isolated runtime exited before ' + state + ': ' + code)); });
   });
-  let runtime, failure, authenticatedRequest;
+  let runtime, failure, authenticatedRequest, stage = 'bootstrap';
   try {
     inspectDeployment(c);
     for (const dir of ['mongo', 'redis']) fs.mkdirSync(path.join(c.root, dir));
-    const mongo = launch(process.env.NODICS_MONGOD_BINARY || 'mongod', ['--bind_ip', '127.0.0.1', '--port', String(c.ports.mongo), '--dbpath', path.join(c.root, 'mongo')]);
-    const redis = launch(process.env.NODICS_REDIS_BINARY || 'redis-server', ['--bind', '127.0.0.1', '--port', String(c.ports.redis), '--dir', path.join(c.root, 'redis'), '--save', '', '--appendonly', 'no']);
+    const mongo = launch(process.env.NODICS_MONGOD_BINARY || 'mongod', ['--bind_ip', '127.0.0.1', '--port', String(c.ports.mongo), '--dbpath', path.join(c.root, 'mongo')], false, 'Waiting for connections');
+    const redis = launch(process.env.NODICS_REDIS_BINARY || 'redis-server', ['--bind', '127.0.0.1', '--port', String(c.ports.redis), '--dir', path.join(c.root, 'redis'), '--save', '', '--appendonly', 'no'], false, 'Ready to accept connections');
     const deadline = Date.now() + 12000;
-    while (!mongo.output.includes('Waiting for connections') || !redis.output.includes('Ready to accept connections')) {
+    while (!mongo.ready || !redis.ready) {
       if (mongo.launchError || redis.launchError || mongo.exitCode !== null || redis.exitCode !== null || Date.now() > deadline) throw new Error('Private provider startup failed');
       await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -200,35 +228,40 @@ export async function runIsolatedIncrementalAcceptance({ outputDirectory, execut
       await wait(build, 'BUILT'); await stop(build);
       runtime = launch(process.execPath, [worker, path.join(c.root, 'selection.json'), 'start'], true);
       c.runtimeRunning = true; await wait(runtime, 'STARTED');
-      const origin = 'http://127.0.0.1:' + c.ports.http;
       const request = async (route, options = {}, token) => {
         assert(route.startsWith('/nodics/'));
-        const response = await fetch(origin + route, { redirect: 'error', signal: AbortSignal.timeout(30000), ...options,
+        const response = await fetchAcceptanceReceiver(origin, route, { method: options.method,
           body: options.body ? JSON.stringify(options.body) : undefined,
-          headers: { 'Content-Type': 'application/json', tenant: 'default', 'x-enterprise-code': 'default', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
-        const body = await response.json();
-        if (!response.ok) { const error = new Error('Owner HTTP ' + response.status + ' ' + (body.code || 'UNKNOWN')); error.code = body.code; throw error; }
-        return body;
+          headers: { 'Content-Type': 'application/json', tenant: 'default', 'x-enterprise-code': 'default', ...(token ? { Authorization: 'Bearer ' + token } : {}) }
+        }, privateFetch);
+        return parseAcceptanceResponse(response);
       };
       const ready = await request('/nodics/system/v0/health/ready'); assert.equal(ready.data?.status, 'UP');
       const login = await request('/nodics/profile/v0/employee/authenticate', { method: 'POST', body: { loginId: 'admin', password: c.bootstrapIdentity.adminPassword } });
       const token = login.result?.accessToken || login.data?.accessToken || login.result?.authToken || login.data?.authToken;
-      assert.equal(typeof token, 'string', 'Normal native administrator access token required'); c.secrets.push(token);
+      assert.equal(typeof token, 'string', 'Normal native administrator access token required');
       authenticatedRequest = (route, options) => request(route, options, token);
     };
     await start();
-    let client = incrementalAcceptanceApiClient(authenticatedRequest);
-    for (const phase of ['install-predecessor', 'edit']) reports.push(await runIncrementalReleaseAcceptance({ client, phase, execute: true }));
+    let client = incrementalAcceptanceApiClient(authenticatedRequest, originalMongoIdentity);
+    for (const phase of ['install-predecessor', 'edit']) {
+      stage = phase; reports.push(await runIncrementalReleaseAcceptance({ client, phase, execute: true }));
+    }
     await stop(runtime); c.runtimeRunning = false;
+    stage = 'adopt-successor';
     adoptSource(c, 'successor', reports.at(-1)); inspectDeployment(c);
-    await start(); client = incrementalAcceptanceApiClient(authenticatedRequest);
-    for (const phase of ['attempt-successor', 'resolve-conflict', 'retry-successor', 'verify-current'])
-      reports.push(await runIncrementalReleaseAcceptance({ client, phase, execute: true, prior: reports.at(-1) }));
-  } catch (error) { failure = safe(error.message); }
+    await start(); client = incrementalAcceptanceApiClient(authenticatedRequest, originalMongoIdentity);
+    for (const phase of ['attempt-successor', 'resolve-conflict', 'retry-successor', 'verify-current']) {
+      stage = phase; reports.push(await runIncrementalReleaseAcceptance({ client, phase, execute: true, prior: reports.at(-1) }));
+    }
+  } catch (error) {
+    const code = typeof error?.code === 'string' && /^(?:ERR_[A-Z][A-Z0-9_]{1,64}|E[A-Z]{2,18})$/.test(error.code) ? error.code : 'RECEIVER_FAILURE';
+    failure = stage + ': ' + code;
+  }
   finally {
     for (const child of [...children].reverse()) await stop(child);
     c.runtimeRunning = false;
-    fs.writeFileSync(path.join(outputDirectory, 'isolated-incremental-' + runId + '.log'), children.map(child => safe(child.output)).join('\n'), { mode: 0o600 });
+    fs.writeFileSync(path.join(outputDirectory, 'isolated-incremental-' + runId + '.log'), children.map(child => JSON.stringify({ ready: child.ready, exitCode: child.exitCode, signal: child.signalCode })).join('\n'), { mode: 0o600 });
   }
   const result = { runId, state: failure ? 'BLOCKED' : 'PASSED', failure: failure || null,
     projectRoot: c.root, providerStateRetained: true, shippingChanges: false, grantsAdded: false, activeDeploymentRestarts: 0, reports };

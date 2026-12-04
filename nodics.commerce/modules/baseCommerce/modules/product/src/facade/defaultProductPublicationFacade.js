@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const productPolicy = require('../utils/utils');
 
 /**
  * @module product/facade/defaultProductPublicationFacade
@@ -24,6 +25,16 @@ module.exports = {
         const auth = request.authData || {};
         if (!auth.tenant || request.tenant && request.tenant !== auth.tenant) throw new Error('Authenticated Product tenant is required');
         return Object.assign({}, request, { tenant: auth.tenant });
+    },
+    /** Binds legacy search publication and recovery to the authenticated operator and receiver tenant. */
+    searchContext: function (request) {
+        const context = this.governedContext(request), auth = context.authData;
+        const actorId = auth.principalId || auth.loginId || auth.serviceId || auth.code;
+        if (typeof actorId !== 'string' || !actorId.trim()) throw new Error('Authenticated Product operator is required');
+        const enterpriseCode = auth.enterpriseCode || auth.entCode;
+        if ([auth.entCode, request.entCode, request.enterpriseCode].some(value =>
+            value !== undefined && value !== enterpriseCode)) throw new Error('Product publication Enterprise scope differs');
+        return { ...context, actorId, enterpriseCode };
     },
     /** Captures immutable membership and starts nPublish approval. */
     createGoverned: function (request) {
@@ -53,7 +64,7 @@ module.exports = {
                 scope: operation === 'deploy' ? input.manifest && input.manifest.scope : input.scope,
                 version: operation === 'deploy' ? input.manifest && input.manifest.version : operation === 'withdraw' ? '' : input.version };
             const approved = await SERVICE.DefaultProductPublicationTransportService.authorize(command, request);
-            if (!approved || approved.authorized !== true || approved.fingerprint !== SERVICE.DefaultProductPublicationGraphService.hash(command)) {
+            if (!productPolicy.productPublicationResponseConfirmed(approved) || approved.authorized !== true || approved.fingerprint !== SERVICE.DefaultProductPublicationGraphService.hash(command)) {
                 throw new Error('Product source authorization mismatch');
             }
         }
@@ -76,22 +87,14 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
 
     /** Publishes selected persisted Products into Product search projections. @param {Object} request Nodics request. @returns {Promise<Object>} Publication summary. */
-    publishSearch: function (request) {
-        let auth = request.authData || {};
-        request.tenant = auth.tenant || request.tenant;
-        request.actorId = auth.principalId || auth.loginId || auth.serviceId || auth.code || request.actorId;
-        if (!request.tenant || !request.actorId) return Promise.reject(new Error('Authenticated tenant and operator are required'));
-        return Promise.resolve().then(() =>
-            SERVICE.DefaultProductCatalogPublicationOrchestrationService.publishSearch(request, request.payload || {}));
+    publishSearch: async function (request) {
+        const context = this.searchContext(request);
+        return SERVICE.DefaultProductCatalogPublicationOrchestrationService.publishSearch(context, context.payload || {});
     },
 
     /** Restores evidenced Product search projections into an Online runtime. @param {Object} request Nodics request. @returns {Promise<Object>} Restoration summary. */
-    restoreSearch: function (request) {
-        let auth = request.authData || {};
-        request.tenant = auth.tenant || request.tenant;
-        request.actorId = auth.principalId || auth.loginId || auth.serviceId || auth.code || request.actorId;
-        if (!request.tenant || !request.actorId) return Promise.reject(new Error('Authenticated tenant and operator are required'));
-        return Promise.resolve().then(() =>
-            SERVICE.DefaultProductCatalogPublicationOrchestrationService.restoreSearch(request, request.payload || {}));
+    restoreSearch: async function (request) {
+        const context = this.searchContext(request);
+        return SERVICE.DefaultProductCatalogPublicationOrchestrationService.restoreSearch(context, context.payload || {});
     }
 };

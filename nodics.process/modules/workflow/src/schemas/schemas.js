@@ -18,6 +18,18 @@
  */
 module.exports = {
   workflow: {
+    workflowRuntimeReceiverApproval: {
+      super: "runtimeReceiverApprovalRecord",
+      model: true,
+      service: { enabled: true },
+      runtimeReceiverApprovalScopes: {
+        ownedStarts: ["process", "runtime", "internalStarts", "allowedDefinitions"],
+        remoteActionEnterprises: ["process", "remoteActions", "runtimeEnterpriseScope", "enterpriseCodes"],
+        deployedActionAdapters: null,
+        additionalActionAdapters: null,
+        operatorDeadLetterRequeue: null,
+      },
+    },
     processCommandReceipt: {
       super: "commandReceipt",
       model: true,

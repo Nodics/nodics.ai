@@ -9,6 +9,9 @@
 
  */
 
+
+const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+
 /**
  * @module profile/service/identity/DefaultIdentityCatalogueGovernanceService
  * @description Governs generated permission and role CRUD without creating another assignment authority.
@@ -44,7 +47,7 @@ module.exports = {
     if (!directGroups.some(code => ["platformAdministratorUserGroup", "adminGroup", "runtimeConfigAdminUserGroup"].includes(code))) owner.fail();
     const groups = await membership.groups(owner.tenant(), person.userGroups || []);
     const groupCodes = SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups({ userGroups: groups });
-    if (groupCodes.includes("serviceAccountUserGroup")) owner.fail();
+    if (excludesHumanEligibilityByServiceGroup(groupCodes)) owner.fail();
     if (!SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator({
       ...auth, userGroups: groupCodes, allUserGroupCodes: [],
     })) owner.fail();
@@ -57,8 +60,14 @@ module.exports = {
   },
   /** Admits tenant-local groups only through the exact release capability; global definitions stay in the authority partition. */
   authorizeSeed: async function (request, service) {
-    if (!request.tenant || request.tenant !== SERVICE.DefaultIdentityCatalogueService.tenant() &&
-        (!SERVICE.DefaultUserGroupService || service !== SERVICE.DefaultUserGroupService)) SERVICE.DefaultIdentityCatalogueService.fail();
+    const owner = SERVICE.DefaultIdentityCatalogueService;
+    if (!request.tenant) owner.fail();
+    if (request.tenant !== owner.tenant() && (!SERVICE.DefaultUserGroupService || service !== SERVICE.DefaultUserGroupService)) {
+      if (service && service === SERVICE.DefaultPrincipalScopeAssignmentService &&
+          SERVICE.DefaultDataReleaseService?.isIdentityAuthorityReleaseExecution?.(
+            request.tenant, "principalScopeAssignment", "ensureDeploymentAll", request) === true) return true;
+      owner.fail();
+    }
     const schemaName = service === SERVICE.DefaultUserGroupService ? "userGroup"
       : service === SERVICE.DefaultPermissionService ? "permission"
       : service === SERVICE.DefaultEnterpriseRoleService ? "enterpriseRole" : "principalScopeAssignment";

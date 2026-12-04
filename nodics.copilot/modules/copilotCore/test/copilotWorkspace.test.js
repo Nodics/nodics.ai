@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module copilotCore/test/copilotWorkspace @description Verifies bounded enterprise-isolated workspace projections and pre-access denial. @layer test @owner copilotCore */
+/**
+ * @module copilotCore/test/copilotWorkspace
+ * @description Verifies bounded enterprise-isolated workspace projections and pre-access denial.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const conversation = require("../../copilotConversation/src/service/defaultCopilotConversationService");
@@ -116,17 +122,25 @@ test("attention rechecks action scope and exposes uncertainty without execution 
   }
 });
 
-test("conversation context exposes active authorized group names only and denies before group lookup", () => {
+test("conversation context exposes active authorized group names only and denies before group lookup", async () => {
   const previous = { SERVICE: global.SERVICE, CLASSES: global.CLASSES };
   const core = require("../src/service/defaultCopilotOrchestrationService");
-  let granted = true,
-    calls = 0;
+  const adoptedGroups = { enabled: true };
+  let granted = true, policyReads = 0, calls = 0;
   global.CLASSES = { NodicsError: class extends Error {} };
   global.SERVICE = {
     DefaultCopilotPolicyService: { hasPermission: () => granted },
     DefaultCopilotConversationService: conversation,
+    DefaultCopilotKnowledgeDefinitionService: {
+      migratedConfiguration: async (input, current) => {
+        assert.equal(input, request);
+        policyReads++;
+        return { ...current, knowledge: { ...current.knowledge, groups: adoptedGroups } };
+      },
+    },
     DefaultCopilotKnowledgeRuntimeService: {
-      groupScope: () => {
+      groupScope: current => {
+        assert.equal(current.knowledge.groups, adoptedGroups);
         calls++;
         return {
           enabled: true,
@@ -149,14 +163,12 @@ test("conversation context exposes active authorized group names only and denies
     securityContext: () => ({ enterprise: "enterprise" }),
   };
   try {
-    const result = service.getConversationContext(request);
+    const result = await service.getConversationContext(request);
     assert.deepEqual(result.groups.items, [{ code: "active", name: "Active" }]);
     assert.doesNotMatch(JSON.stringify(result), /private-source|inactive/);
     granted = false;
-    assert.throws(
-      () => service.getConversationContext(request),
-      /ERR_CPK_00014/,
-    );
+    await assert.rejects(service.getConversationContext(request), /ERR_CPK_00014/);
+    assert.equal(policyReads, 1);
     assert.equal(calls, 1);
   } finally {
     global.SERVICE = previous.SERVICE;
@@ -194,6 +206,52 @@ test("authorized source metadata is bounded with explicit overflow", async () =>
   } finally {
     global.SERVICE = previous;
   }
+});
+
+test("Workspace and its explicit probe use the same conversational provider choice", async (t) => {
+  const core = require("../src/service/defaultCopilotOrchestrationService");
+  const provider = require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService");
+  const runtime = {
+    ...configuration,
+    api: { enabled: true },
+    conversation: storage,
+    providers: {
+      enabled: null,
+      default: { profile: "conversation" },
+      adapters: {
+        model: { enabled: true, locality: "LOCAL_PROCESS" },
+        photo: { enabled: true, locality: "EXTERNAL" },
+      },
+      profiles: { conversation: {}, photo: { imageDetail: "high" } },
+    },
+  };
+  const previous = global.SERVICE;
+  t.after(() => { global.SERVICE = previous; });
+  const context = { ...core, configuration: () => runtime };
+  const selected = [];
+  global.SERVICE = {
+    DefaultCopilotConversationService: owner(),
+    DefaultCopilotOrchestrationService: context,
+    DefaultCopilotWorkspaceService: workspace,
+    DefaultCopilotProviderService: {
+      describeConfiguration({ configuration }) {
+        selected.push(configuration);
+        return { state: "CONFIGURED", health: "NOT_CHECKED", model: provider.selectDefaultAdapter(configuration) };
+      },
+      checkConnection(input, configuration) {
+        assert.equal(input, request);
+        selected.push(configuration);
+        return { state: "UP" };
+      },
+    },
+  };
+  assert.equal((await context.getWorkspace(request)).provider.model, "model");
+  assert.deepEqual(context.checkProvider(request), { state: "UP" });
+  assert.equal(selected.length, 2);
+  assert.deepEqual(selected[0], selected[1]);
+  assert.equal(selected[0].enabled, true);
+  assert.deepEqual(Object.keys(selected[0].adapters), ["model"]);
+  assert.deepEqual(Object.keys(selected[0].profiles), ["conversation"]);
 });
 
 test("private conversation persistence has no generic CRUD route bypass", () => {

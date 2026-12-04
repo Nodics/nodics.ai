@@ -9,7 +9,13 @@
 
  */
 
-/** @module digitalCore/src/schemas/schemas @description Defines Digital Commerce binding, entitlement, delivery, and reversal evidence. @layer schema @owner digitalCore */
+/**
+ * @module digitalCore/src/schemas/schemas
+ * @description Defines Digital Commerce binding, entitlement, delivery, and reversal evidence.
+ * @layer schema
+ * @owner digitalCore
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 const common = {
     code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'},
     tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'},
@@ -130,3 +136,20 @@ for (const name of ['digitalBundleOwnerPolicy', 'digitalParticipationCommand']) 
         backoffice: { operations: [], mutationMode: 'READ_ONLY' },
     });
 }
+
+module.exports.digitalCore.digitalCoreRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    runtimeReceiverApprovalScopes: {
+        couponAcquisitionSource: ["digitalCore", "couponAcquisition", "sourceProof", "callers"],
+        ownershipEvidence: ["digitalCore", "ownershipEvidence", "callers"],
+        sourceCallers: ["digitalCore", "couponReminders", "sourceCallers"],
+        sweepCallers: ["digitalCore", "couponReminders", "sweepCallers"],
+        dispatchCallers: ["digitalCore", "couponReminders", "dispatchCallers"],
+        merchantRedemption: null,
+    },
+    runtimeReceiverApprovalValidators: {
+        merchantRedemption: 'DefaultDigitalCommerceMerchantService.validateRedemptionEnrollment',
+    },
+};

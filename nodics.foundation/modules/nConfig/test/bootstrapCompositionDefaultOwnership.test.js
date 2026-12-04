@@ -8,7 +8,10 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module config/test/bootstrapCompositionDefaultOwnership @description Verifies actual early composition loading preserves Framework defaults below project/runtime choices without requiring copied definitions. @layer test @owner config */
+/** @module config/test/bootstrapCompositionDefaultOwnership @description Verifies actual early composition loading preserves Framework defaults below project/runtime choices without requiring copied definitions. @layer test @owner config
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
+const { captureTestProperties } = require('./helpers/propertyState.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -24,7 +27,7 @@ test('Framework and discovered defaults precede project/server/node composition 
     write(server, { activeModules: { compositions: { mail: { selection: 'employee' } } } });
     write(node, { activeModules: { compositions: { mail: { selection: 'none' } } } });
     fs.writeFileSync(path.join(server, 'package.json'), JSON.stringify({ nodics: { runtimeModuleRoots: ['messages'] } }));
-    const previous = global.NODICS;
+    const restoreRuntime = captureTestProperties(global, 'NODICS');
     try {
         delete global.NODICS;
         const roots = { framework, project, server };
@@ -44,7 +47,72 @@ test('Framework and discovered defaults precede project/server/node composition 
         write(foreignServer, { activeModules: { compositions: { mail: { selection: 'employee' } } } });
         global.NODICS = { getRawModules: () => ({ foreign: { path: foreignServer, metaData: { nodics: { kind: 'server' } } } }) };
         assert.equal(owner.readBootstrapCompositionDefinitions({ roots: { framework, project: emptyProject, server: emptyServer } }).mail.selection, 'none');
+    } finally { restoreRuntime(); fs.rmSync(root, { recursive: true, force: true }); }
+});
 
-
-    } finally { global.NODICS = previous; fs.rmSync(root, { recursive: true, force: true }); }
+test('reference pack composition and contributor identity use exact installed package metadata', t => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-composition-packs-')));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const framework = path.join(root, 'framework');
+    const project = path.join(root, 'project');
+    const environment = path.join(project, 'envs', 'isolated');
+    const writePackage = (directory, name, kind, options = {}) => {
+        fs.mkdirSync(directory, { recursive: true });
+        fs.writeFileSync(path.join(directory, 'package.json'),
+            JSON.stringify({ name, index: '1', nodics: { kind, runtimeModule: true, ...options } }));
+    };
+    writePackage(framework, 'framework-root', 'framework');
+    writePackage(path.join(framework, 'modules', 'group-folder'), 'business.parcel', 'group');
+    writePackage(project, 'project-root', 'application');
+    writePackage(environment, 'isolated', 'group');
+    const pack = path.join(project, 'modules', 'pack-folder');
+    writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['business.parcel'] });
+    writePackage(path.join(project, 'modules', 'unselected'), 'customer.unselected', 'content-pack', { extends: ['parcel'] });
+    const directory = path.join(pack, 'config');
+    fs.mkdirSync(directory);
+    const contribution = {
+        activeModules: { compositions: { receiving: { domains: { $config: 'domainPacks', groups: ['parcel'] } } } },
+        selectedPack: [{ $config: 'composition', name: 'receiving', field: 'projectPacks', spread: true }],
+        ownerCode: { $config: 'context', name: 'moduleCode' },
+    };
+    const file = path.join(directory, 'properties.js');
+    fs.writeFileSync(file, 'module.exports=' + JSON.stringify(contribution));
+    const context = () => owner.deploymentPropertyContext({ projectRoot: project, frameworkRoot: framework, environmentCode: 'isolated' });
+    const resolved = owner.readPropertyContribution(file, {}, context());
+    assert.deepEqual(resolved.activeModules.compositions.receiving.domains,
+        [{ code: 'business.parcel', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
+    assert.deepEqual(resolved.selectedPack, ['customer.receiving']);
+    assert.equal(resolved.ownerCode, 'customer.receiving');
+    const bindings = require('../src/service/defaultConfigurationBindingService');
+    assert.equal(bindings.resolveLayeredProperty([{ directory, properties: contribution }], 'ownerCode', context()), 'customer.receiving');
+    assert.deepEqual(bindings.resolve({ domains: { $config: 'domainPacks', groups: ['business.parcel'] } }, {}, context()).domains,
+        [{ code: 'business.parcel', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
+    assert.throws(() => bindings.resolve({ domains: { $config: 'domainPacks', groups: ['parcel', 'business.parcel'] } }, {}, context()),
+        /distinct groups/);
+    assert.throws(() => bindings.resolve({ domains: { $config: 'domainPacks', groups: ['missing'] } }, {}, context()),
+        /one project reference pack for missing/);
+    const receivingPreset = { packs: ['customer.receiving'], packDomains: { 'customer.receiving': 'freight' } };
+    const builder = { presets: { first: receivingPreset, another: receivingPreset } };
+    writePackage(project, 'project-root', 'application', { applicationBuilder: builder });
+    const domains = () => bindings.resolve({ domains: { $config: 'domainPacks', groups: ['parcel'] } }, {}, context()).domains;
+    assert.deepEqual(domains(), [{ code: 'freight', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
+    writePackage(path.join(framework, 'modules', 'group-folder'), 'business.parcel', 'group');
+    const groupManifest = path.join(framework, 'modules', 'group-folder', 'package.json');
+    const group = JSON.parse(fs.readFileSync(groupManifest, 'utf8'));
+    group.requiredModules = ['dispatch'];
+    fs.writeFileSync(groupManifest, JSON.stringify(group));
+    writePackage(path.join(framework, 'modules', 'group-folder', 'modules', 'ship'), 'dispatch', 'capability');
+    writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel', 'dispatch'] });
+    assert.deepEqual(domains(), [{ code: 'freight', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
+    writePackage(path.join(framework, 'modules', 'other'), 'other', 'capability');
+    writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel', 'other'] });
+    assert.throws(domains, /one project reference pack/);
+    writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel'] });
+    builder.presets.another = { packs: ['customer.receiving'], packDomains: { 'customer.receiving': 'ground' } };
+    writePackage(project, 'project-root', 'application', { applicationBuilder: builder });
+    assert.throws(domains, /Conflicting domain declarations/);
+    writePackage(project, 'project-root', 'application');
+    writePackage(path.join(project, 'modules', 'competing'), 'customer.competing', 'content-pack',
+        { referenceDemo: true, extends: ['parcel'] });
+    assert.throws(() => owner.readPropertyContribution(file, {}, context()), /one project reference pack for parcel/);
 });

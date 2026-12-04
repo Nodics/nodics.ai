@@ -50,7 +50,7 @@ module.exports = {
      * @returns {Object} Strategy context.
      */
     resolveStrategy: function (request, descriptor) {
-        let configuration = SERVICE.DefaultMediaStoragePolicyService.getConfiguration();
+        let configuration = SERVICE.DefaultMediaStoragePolicyService.getConfiguration(request?.tenant);
         let storage = configuration.storage || {};
         let strategies = storage.keyStrategies || {};
         let strategyServices = storage.keyStrategyServices || {};

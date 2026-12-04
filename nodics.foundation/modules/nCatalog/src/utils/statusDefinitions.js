@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nCatalog/src/utils/statusDefinitions.js
- * @description Provides shared catalog status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for catalog status definitions. This file contributes no entries.
+ * @layer config
  * @owner catalog
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

@@ -10,7 +10,9 @@
  */
 
 "use strict";
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
+const { applicationCode } = require("../utils/utils");
 const businessAdmissions = new WeakMap();
 /** @module eWaste/service/defaultEWasteDigitalSaleService @description Secured persisted digital-sale orchestration over Waste locks, Commerce capture and Loyalty ledgers; never implies physical custody. @layer service @owner eWaste @override Later layers select exact active policies and trusted service principals; no policy or qualification is enabled by this source. */
 module.exports = {
@@ -23,8 +25,8 @@ module.exports = {
     return value instanceof Date ? value.getTime() : typeof value === "string" ? Date.parse(value) : NaN;
   },
   /** Checks signed scoped authority for owner-selected operations; this alone never admits a sale. */
-  authority: function (input, permission) {
-    const p = (CONFIG.get("eWaste") || {}).marketplace?.digitalOwnership || {}, a = input.authData || {};
+  authority: async function (input, permission) {
+    const a = input.authData || {};
     const principalEnterpriseCode = a.enterpriseCode || a.entCode;
     const runtimeIdentity = a.principalId === undefined;
     const serviceIdentity = runtimeIdentity ? a.serviceId : a.principalId;
@@ -34,7 +36,7 @@ module.exports = {
     const enterprises = [input.enterpriseCode, input.entCode].filter(value => value !== undefined);
     const security = SERVICE.DefaultSecuredRequestPipelineService;
     if (a.tokenType !== "service" || a.principalType !== "service" ||
-        !identifier(serviceIdentity) || !Array.isArray(p.allowedServicePrincipals) || !p.allowedServicePrincipals.includes(serviceIdentity) ||
+        !identifier(serviceIdentity) ||
         !identifier(a.tenant) || !identifier(input.tenant) || tenants.some(value => !identifier(value) || value !== a.tenant) ||
         !identifier(principalEnterpriseCode) || [a.enterpriseCode, a.entCode].some(value => value !== undefined && value !== principalEnterpriseCode) ||
         [input.privateRequest?.enterpriseCode, input.privateRequest?.entCode, input.privateRequest?.httpRequest?.headers?.["x-enterprise-code"]]
@@ -49,61 +51,110 @@ module.exports = {
           SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(input.privateRequest) !== true)
         throw new Error("Digital ownership service authority is unavailable");
     }
+    const p = CONFIG.get("eWaste", a.tenant)?.marketplace?.digitalOwnership || {};
+    const r = { tenant: a.tenant, enterpriseCode, authData: structuredClone(a), correlationId: input.correlationId,
+      payload: structuredClone(input.payload || {}), settings: p };
+    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const proof = {
+      input, request: input.privateRequest, auth: structuredClone(a), policy: structuredClone(p), enterpriseCode,
+      principalRequest: runtimeIdentity || delegated ? input.privateRequest : input,
+      runtimeScoped: runtimeIdentity || delegated,
+    };
+    proof.principals = await approvals.open(proof.principalRequest, "eWaste", "digitalOwnershipServicePrincipals");
+    this.checkAuthoritySnapshot(r, proof);
+    if (!proof.principals.entries.every(identifier) || !proof.principals.entries.includes(serviceIdentity))
+      throw new Error("Digital ownership service authority is unavailable");
     if (delegated) {
-      if (!input.privateRequest || !Array.isArray(p.businessCallers)) throw new Error("Digital ownership service authority is unavailable");
-      const grants = (Array.isArray(p.businessCallers) ? p.businessCallers : []).filter(g => g.tenant === a.tenant &&
+      proof.approval = await approvals.open(proof.request, "eWaste", "digitalOwnership");
+      await approvals.assertCurrent(proof.principals, proof.principalRequest, "eWaste", "digitalOwnershipServicePrincipals");
+      this.checkAuthoritySnapshot(r, proof);
+      const grants = proof.approval.entries.filter(g => g && g.tenant === a.tenant &&
         g.principalEnterpriseCode === principalEnterpriseCode && g.enterpriseCode === enterpriseCode && g.serviceId === a.serviceId &&
         Array.isArray(g.permissions) && g.permissions.includes(permission) &&
         ["projectCode", "environmentCode", "serverCode", "instanceCode", "assignmentCode"].every(k => identifier(g[k]) && g[k] === a.runtimeScope?.[k]) &&
         g.instanceCode === a.runtimeInstanceId && g.environmentCode === NODICS.getSelectedEnvironmentName());
       if (grants.length !== 1) throw new Error("Digital ownership service authority is unavailable");
     }
-    const r = { tenant: a.tenant, enterpriseCode, authData: structuredClone(a), correlationId: input.correlationId,
-      payload: structuredClone(input.payload || {}), settings: p };
-    if (runtimeIdentity || delegated) businessAdmissions.set(r, { input, auth: structuredClone(a), policy: structuredClone(p) });
+    businessAdmissions.set(r, proof);
+    Object.defineProperty(r, "validateAuthority", { value: () => this.recheckAuthority(r) });
     return r;
   },
-  /** Rechecks original delegated authority across asynchronous owner transport without rewriting token enterprise/groups. */
-  recheckAuthority: function (r) {
-    const proof = businessAdmissions.get(r);
-    if (proof && (!isDeepStrictEqual(proof.input.privateRequest.authData, proof.auth) || !isDeepStrictEqual(r.authData, proof.auth) ||
-        [proof.input.privateRequest.enterpriseCode, proof.input.privateRequest.entCode, proof.input.privateRequest.httpRequest?.headers?.["x-enterprise-code"]]
+  /** Compares the original signed request, selected business scope and policy without rewriting claims. */
+  checkAuthoritySnapshot: function (r, proof) {
+    if (proof.input.privateRequest !== proof.request ||
+        !isDeepStrictEqual(proof.input.authData, proof.auth) || !isDeepStrictEqual(r.authData, proof.auth) ||
+        r.tenant !== proof.auth.tenant || proof.input.tenant !== r.tenant ||
+        r.enterpriseCode !== proof.enterpriseCode ||
+        (proof.input.enterpriseCode ?? (proof.auth.enterpriseCode || proof.auth.entCode)) !== proof.enterpriseCode ||
+        [proof.request?.enterpriseCode, proof.request?.entCode, proof.request?.httpRequest?.headers?.["x-enterprise-code"]]
           .some(value => value !== undefined && value !== (proof.auth.enterpriseCode || proof.auth.entCode)) ||
-        !isDeepStrictEqual(CONFIG.get("eWaste")?.marketplace?.digitalOwnership, proof.policy) ||
-        NODICS.getSelectedEnvironmentName() !== proof.auth.runtimeScope.environmentCode ||
-        SERVICE.DefaultLoggerService.hasPrivateCaptureProtection(proof.input.privateRequest) !== true))
+        !isDeepStrictEqual(CONFIG.get("eWaste", proof.auth.tenant)?.marketplace?.digitalOwnership, proof.policy) ||
+        (proof.runtimeScoped && (!isDeepStrictEqual(proof.request.authData, proof.auth) || proof.request.tenant !== r.tenant ||
+          NODICS.getSelectedEnvironmentName() !== proof.auth.runtimeScope.environmentCode ||
+          SERVICE.DefaultLoggerService.hasPrivateCaptureProtection(proof.request) !== true)))
       throw new Error("Digital ownership service authority changed");
   },
+  /** Revalidates the exact owner approval across asynchronous transport and persistence. */
+  recheckAuthority: async function (r) {
+    const proof = businessAdmissions.get(r);
+    if (!proof) return;
+    this.checkAuthoritySnapshot(r, proof);
+    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+    await approvals.assertCurrent(proof.principals, proof.principalRequest, "eWaste", "digitalOwnershipServicePrincipals");
+    if (proof.approval) {
+      await approvals.assertCurrent(proof.approval, proof.request, "eWaste", "digitalOwnership");
+    }
+    if (proof.integration && !isDeepStrictEqual(await this.saleIntegration(r), proof.integration))
+      throw new Error("Digital ownership service authority changed");
+    this.checkAuthoritySnapshot(r, proof);
+  },
+  /** Reads the exact application's current transfer integration through the existing marketplace owner. */
+  saleIntegration: async function (request) {
+    // Older explicit integrations without an application identity have no scoped owner policy to read.
+    if (!applicationCode(CONFIG.get("eWaste", request.tenant))) {
+      const { enabled, qualified } = request.settings;
+      return { enabled, qualified };
+    }
+    const binding = await SERVICE.DefaultEWasteMarketplaceService.readBinding(request);
+    return { storeCode: binding.storeCode, enabled: binding.digitalOwnership?.enabled,
+      qualified: binding.digitalOwnership?.qualified };
+  },
   /** Requires explicit integration selection in addition to signed transfer authority. */
-  context: function (input) {
-    const r = this.authority(input, "waste.asset.sale.transfer");
-    if (r.settings.enabled !== true || r.settings.qualified !== true)
+  context: async function (input) {
+    const r = await this.authority(input, "waste.asset.sale.transfer");
+    if (r.settings.enabled === false || r.settings.qualified === false)
       throw new Error("Digital ownership service authority is unavailable");
+    const integration = await this.saleIntegration(r);
+    if (integration.enabled !== true || integration.qualified !== true ||
+        (integration.storeCode != null && Object.hasOwn(r.payload, "storeCode") && r.payload.storeCode !== integration.storeCode))
+      throw new Error("Digital ownership service authority is unavailable");
+    const proof = businessAdmissions.get(r);
+    this.checkAuthoritySnapshot(r, proof);
+    proof.integration = integration;
     return r;
   },
   /** Calls only existing owning APIs with server-selected targets, no caller-selected services or automatic retries. */
   remote: async function (r, moduleName, connectionName, apiName, body, principalNamespace = false) {
-    this.recheckAuthority(r);
+    await this.recheckAuthority(r);
     if (!r.settings.targets?.[connectionName]) throw new Error("Digital-sale owner target is unavailable");
-    const result = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName, connectionName,
+    const result = await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, local: false, moduleName, connectionName,
       targetAuthority: r.settings.targets?.[connectionName], apiName, methodName: "POST", tenant: r.tenant,
       request: { tenant: r.tenant }, requestBody: body,
       header: { ...(principalNamespace ? {} : { "X-Enterprise-Code": r.enterpriseCode }), "Idempotency-Key": body.idempotencyKey || r.payload.idempotencyKey,
         "X-Correlation-Id": r.correlationId || r.payload.idempotencyKey }, timeoutMs: 15000, maxAttempts: 1 });
-    this.recheckAuthority(r);
-    let value = result;
-    for (let n = 0; n < 6 && value; n++) {
-      if (value.error || value.success === false || value.acknowledged === false ||
-          (value.errors && (!Array.isArray(value.errors) || value.errors.length)) || /^ERR_/.test(value.code || "")) throw new Error("Digital-sale owner response failed");
-      if (value.count !== undefined) {
-        const rows = value.result ?? value.data;
-        if (!Array.isArray(rows) || value.count !== rows.length) throw new Error("Digital-sale owner read is truncated");
+    await this.recheckAuthority(r);
+    const payload = confirmedModuleResponsePayload(result, 6);
+    if (!payload) throw new Error("Digital-sale owner response failed");
+    // A count belongs to its own list envelope, including a declared count on a terminal object.
+    let envelope = result;
+    while (true) {
+      if (envelope.count !== undefined) {
+        const rows = envelope.result ?? envelope.data;
+        if (!Array.isArray(rows) || envelope.count !== rows.length) throw new Error("Digital-sale owner read is truncated");
       }
-      if (value.result !== undefined) value = value.result;
-      else if (value.data !== undefined) value = value.data;
-      else break;
+      if (envelope === payload) return payload;
+      envelope = envelope.result ?? envelope.data;
     }
-    return value;
   },
   /** Generic schema HTTP is not an integration contract, including when the module router happens to be enabled. */
   rows: async function (r, moduleName, connectionName, schema, query) {
@@ -165,7 +216,7 @@ module.exports = {
   sellerWalletEvidence: async function (r, event) {
     const command = structuredClone(event.metadata.digitalSale.command), terms = command.policies.reward.metadata.digitalOwnership;
     const current = async () => {
-      this.recheckAuthority(r);
+      await this.recheckAuthority(r);
       const projection = await SERVICE.DefaultWasteAssetTransferOperationService.digitalRead(r, "wasteAssetMarketplaceProjection", command.projectionCode);
       if (r.tenant !== command.tenant || r.enterpriseCode !== command.enterpriseCode ||
           !projection || projection.active !== true || projection.assetCode !== command.assetCode ||
@@ -173,7 +224,7 @@ module.exports = {
           !isDeepStrictEqual(await this.buyer(r, command.sellerRef.code), command.sellerRef) ||
           !isDeepStrictEqual(event.metadata.digitalSale.command, command))
         throw new Error("Original seller settlement scope changed");
-      this.recheckAuthority(r);
+      await this.recheckAuthority(r);
     };
     await current();
     const evidence = await this.remote(r, "loyaltyApi", "loyalty", "/wallet-evidence", {
@@ -329,9 +380,10 @@ module.exports = {
     let event = await this.event(r);
     await waste.digitalCompensationState(r, event);
     await this.refundedCompensationProof(r, event);
-    this.recheckAuthority(r);
+    await this.recheckAuthority(r);
     const current = await this.event(r);
     if (!isDeepStrictEqual(current, event)) throw new Error("Original digital compensation changed");
+    await this.recheckAuthority(r);
     const { evidence, ...unit } = this.result(event, "ORIGINAL_COMMAND_RESOLVED");
     return { ...unit, contractVersion: 1, eventRevision: event.revision, commandDigest: this.compensationDigest(event) };
   },
@@ -388,7 +440,7 @@ module.exports = {
     const waste = SERVICE.DefaultWasteAssetTransferOperationService;
     await waste.digitalCompensationState(r, event);
     const proof = await this.refundedCompensationProof(r, event);
-    this.recheckAuthority(r);
+    await this.recheckAuthority(r);
     event = await waste.fenceDigitalCompensation(r, event, proof);
     const c = event.metadata.digitalSale.command, terms = c.policies.reward.metadata.digitalOwnership;
     const evidence = await this.purchaseEvidence(r, event);
@@ -400,14 +452,16 @@ module.exports = {
       { earningIdempotencyKey, sourceType: "WASTE_ASSET_SALE", sourceCode: event.code });
     if (loyalty.entries.length !== 0) throw new Error("Digital compensation absence is unconfirmed");
     if (!isDeepStrictEqual(proof, await this.refundedCompensationProof(r, event))) throw new Error("Original digital compensation changed");
-    this.recheckAuthority(r);
-    return this.result(await waste.completeDigitalCompensation(r, event, proof, { contractVersion: 1,
-      reservationCode: event.code, entitlementCount: 0, sellerEarningCount: 0, sellerWalletCode: loyalty.wallet.code, earningIdempotencyKey }), "CANCELLED");
+    await this.recheckAuthority(r);
+    const cancelled = await waste.completeDigitalCompensation(r, event, proof, { contractVersion: 1,
+      reservationCode: event.code, entitlementCount: 0, sellerEarningCount: 0, sellerWalletCode: loyalty.wallet.code, earningIdempotencyKey });
+    await this.recheckAuthority(r);
+    return this.result(cancelled, "CANCELLED");
   },
   /** Verifies a fresh canonical Order entry and unique captured Payment. Refund coordination supplies its independently approved locked Order states. */
   capture: async function (r, event, orderStatuses = ["PLACED", "COMPLETED", "FULFILLED"]) {
     const check = async () => {
-      this.recheckAuthority(r);
+      await this.recheckAuthority(r);
       const current = await SERVICE.DefaultWasteAssetTransferOperationService.digitalRead(r, "wasteAssetOwnershipEvent", event.code);
       if (!current || !["RESERVED", "COMPLETED"].includes(current.transferStatus) || current.metadata?.digitalSale?.compensationRecovery ||
           !isDeepStrictEqual(current.metadata?.digitalSale?.command, event.metadata?.digitalSale?.command))
@@ -499,30 +553,28 @@ module.exports = {
   /** Coordinates allowlisted phases only. Missing policy, ambiguous payment and uncertain ledger outcomes remain recovery-required. */
   invoke: async function (input, phase) {
     if (phase === "bundle-holdings") {
-      const r = this.context(input);
-      r.validateAuthority = () => this.recheckAuthority(r);
+      const r = await this.context(input);
       return SERVICE.DefaultWasteCertificateHoldingsService.list(r, r.payload);
     }
     if (["coupon-inspect", "coupon-reserve", "coupon-consume", "coupon-release"].includes(phase)) {
-      const r = this.context(input);
-      r.validateAuthority = () => this.recheckAuthority(r);
+      const r = await this.context(input);
       return SERVICE.DefaultWasteCertificateCouponService.invoke(r, r.payload, phase.slice(7));
     }
     if (["bundle-inspect", "bundle-reserve", "bundle-transfer", "bundle-release", "bundle-finalize"].includes(phase)) {
-      const r = this.context(input);
-      r.validateAuthority = () => this.recheckAuthority(r);
+      const r = await this.context(input);
       return SERVICE.DefaultWasteCertificateBundleComponentService[phase.slice(7)](r, r.payload);
     }
     if (phase === "evidence") return SERVICE.DefaultEWasteDigitalSaleEvidenceService.read(input);
     if (["refund-preview", "refund-prepare", "refund-settle", "refund-complete"].includes(phase)) {
-      this.context(input);
+      await this.context(input);
       if (phase === "refund-preview") return { eligible: false, reason: "COMPLETED_BUNDLE_FINAL_SALE" };
       throw new Error("Completed ownership purchases are final sales; incomplete purchases require original Checkout recovery");
     }
-    const r = this.context(input), waste = SERVICE.DefaultWasteAssetTransferOperationService;
+    const r = await this.context(input), waste = SERVICE.DefaultWasteAssetTransferOperationService;
     if (phase === "compensation-resolve") return this.resolveCompensation(r);
     if (["availability", "reserve"].includes(phase)) {
       const resolved = await this.binding(r);
+      await this.recheckAuthority(r);
       if (phase === "availability") return { available: false, status: "OWNER_CHECKED", assetCode: resolved.ref.assetCode,
         reasonCode: "COMMON_COMMERCE_BUNDLE_REQUIRED" };
       throw new Error("Publish a governed Digital bundle before common Commerce purchase; legacy sale admission is closed");
@@ -548,7 +600,9 @@ module.exports = {
           (!payments.length && (intent || !Array.isArray(checkpoint.evidence?.completed) ||
             checkpoint.evidence.completed.some(step => ["AUTHORIZED", "ORDERED", "PAYMENT_CAPTURED"].includes(step)))))
         throw new Error("Uncaptured terminal payment is unconfirmed");
-      return this.result(await waste.cancelDigitalSale(r, event), this.timestamp(event.metadata.digitalSale.expiresAt) <= Date.now() ? "EXPIRED" : "CANCELLED");
+      const cancelled = await waste.cancelDigitalSale(r, event);
+      await this.recheckAuthority(r);
+      return this.result(cancelled, this.timestamp(event.metadata.digitalSale.expiresAt) <= Date.now() ? "EXPIRED" : "CANCELLED");
     }
     if (phase === "confirm") {
       const capture = await this.capture(r, event);
@@ -559,12 +613,15 @@ module.exports = {
         event = await waste.verifyDigitalSale(r, event);
       }
       await this.verifySettlement(r, event);
+      await this.recheckAuthority(r);
       return this.result(event, "SOLD");
     }
     if (phase === "deliver") {
       if (!isDeepStrictEqual(event.metadata.digitalSale.capture, await this.capture(r, event))) throw new Error("Original capture changed");
       await this.verifySettlement(r, event);
-      return this.result(await waste.verifyDigitalSale(r, event), "DELIVERED");
+      const delivered = await waste.verifyDigitalSale(r, event);
+      await this.recheckAuthority(r);
+      return this.result(delivered, "DELIVERED");
     }
     throw new Error("Unsupported digital-sale phase");
   },

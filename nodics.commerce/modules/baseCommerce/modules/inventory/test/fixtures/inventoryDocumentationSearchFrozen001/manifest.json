@@ -1,0 +1,174 @@
+{
+  "contractVersion": 2,
+  "module": "inventory",
+  "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "inventory permissionCatalogue",
+      "description": "Explicit inventory identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "inventory",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/inventoryPermissionHeader.js": "38b3d4e6e7a9271b4f0a88ba0760aea2f2a15e15c91e7af3e97b945d893ebf7c",
+        "init-v001/records/identity/inventoryPermissionData.js": "350ed36fc9abdf64d2c5f433220d9cb1b1b7a9c626e3715ed3244a18f9ff4389"
+      }
+    },
+    "inventoryPublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Inventory Policy Publication Approval",
+      "description": "Forward Process approval contribution for exact retained policy.",
+      "owningDomain": "inventory",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/inventoryPublicationWorkflowDefinitionData.js": "eb8ba0c8e59a3610ac392c1d3f948df6fab6d51e1480787b7361a5b0da83a3d3"
+      }
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "inventory",
+      "version": "0.0.1",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "af01e92febcd5c55a3435b054b031f663b80a910d629985503276e055530ed82",
+      "generatedHashes": {
+        "docs-v001/records/documentation/inventoryDocumentationNodeData.js": "7481590dcdfd772040062ed5c52dc89a2a7d70bb9638b30f770f12169449640d",
+        "docs-v001/records/documentation/inventoryDocumentationPageMetadataData.js": "d243054fe13d6ec59f5c065a9ec4c38b2246d02727bdb4c77d982f192c6e4366",
+        "docs-v001/records/documentation/inventoryDocumentationPublicationStateData.js": "4bd7ad2b059c285e9a63a80997b12710711cb514f017987db60280177a70d413",
+        "docs-v001/records/documentation/inventoryDocumentationSearchMetadataData.js": "4070813c165fb5106c35eb33ef9be52c41fb6e55a2e37c99a9d066afa3825cb2",
+        "docs-v001/records/documentation/inventoryDocumentationComponentData.js": "090b830916a80f1dd9595d04a0eddc4756c4b809a1f2e899d71d1d757481e3be",
+        "docs-v001/records/documentation/inventoryDocumentationPageData.js": "49df1d09255ca5cee970c0639e37a5a7475c1aafc07158cc44c77f27f22276e7",
+        "docs-v001/records/documentation/inventoryDocumentationRouteData.js": "f56cb77b11f50a4001f135fb6ace6d8e07c759243a3b61f6eaa145b487c74a0a",
+        "docs-v001/headers/100_inventoryDocumentationContentPackHeader.js": "feef775ded8492dc0b550f0aa78bedcf7b38445b1dbe95d1bbbc5dbbd2d56195"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    },
+    "specialAccessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "Opening Inventory Group",
+      "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
+      "owningDomain": "inventory",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/inventorySpecialAccessGroupHeader.js": "57e789f747cad25c0c8cd83cb934b4e6cf21212ba2f7258e6c3dc4c742f0261b",
+        "init-v001/records/identity/inventorySpecialAccessGroupData.js": "5892a88bca32e6d8a15fb50b0518d8c58dd6829358c22b54de262fd1c6246ec4"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "profile",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+        },
+        {
+          "moduleName": "inventory",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "39a027106d9be809e1a809c0290808dc283faac29f6f7dbcb316ef2092a16baf",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "specialAccessRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "Opening Inventory Role",
+      "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
+      "owningDomain": "inventory",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/inventorySpecialAccessRoleHeader.js": "62e6280d3eb973315d5f56a6a89e3df2a60b7788880a11581a2e7085b87d45cb",
+        "init-v001/records/identity/inventorySpecialAccessRoleData.js": "373d9f14bdb79195dd8a107da3fd07489eaaf3ca6b9614e1f52efb6b5f969af2"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "inventory",
+          "sectionCode": "specialAccessGroups",
+          "version": "0.0.2",
+          "checksum": "e008e48771ebded0d9dbb11f34ec6a8ebdf6fd14cd968110ce45336b4fce5679"
+        }
+      ]
+    }
+  }
+}

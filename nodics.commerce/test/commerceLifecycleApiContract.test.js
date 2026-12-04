@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commerceLifecycleApiContract.test
+ * @description Checks the Commerce lifecycle API registrations, downstream actions and the evidence each
+ *   action retains.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('node:assert/strict'); const path = require('node:path');
@@ -31,7 +40,7 @@ const api = require(path.join(orderRoot, 'src/service/defaultOrderLifecycleOpera
         getGrantedPermissions: request => request.authData.permissions,
         isPermissionGranted: (permission, granted) => granted.includes(permission)
     };
-    SERVICE.DefaultOrderLifecycleRequestService = { get: async request => ({ code: 'SUC_READ', result:
+    SERVICE.DefaultOrderLifecycleRequestService = { get: async request => ({ code: 'SUC_FIND_00000', result:
         saved.filter(row => Object.entries(request.query).every(([key, value]) => row[key] === value)) }) };
     const staff = (actorId, tenant = 't1') => ({ tokenType: 'access', principalType: 'human', principalId: actorId,
         tenant, enterpriseCode: 'merchant', userGroups: ['employeeUserGroup'], permissions: ['commerce.lifecycle.act'] });

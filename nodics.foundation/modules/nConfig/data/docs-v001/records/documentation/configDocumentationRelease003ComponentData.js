@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Immutable documentation provenance correction 0.0.2; article bodies preserved, normal Staged review and Online publication required. */
+/**
+ * @module config/data/docs-v001/records/documentation/configDocumentationRelease003ComponentData
+ * @owner config
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Immutable documentation provenance correction 0.0.2; article bodies preserved, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsComponentframeworkRuntimeServerComposition",

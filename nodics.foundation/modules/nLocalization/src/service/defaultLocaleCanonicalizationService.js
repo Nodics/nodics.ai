@@ -18,6 +18,8 @@
  * @override Projects may replace individual methods through the standard service
  * merge path while preserving canonical BCP 47 output and fail-closed validation.
  */
+const localizationSettings = require('../utils/localizationSettings');
+
 module.exports = {
     /** Initializes the stateless locale service. */
     init: function () { return Promise.resolve(true); },
@@ -30,8 +32,8 @@ module.exports = {
      * @returns {string} Canonical BCP 47 locale tag.
      * @throws {Error} `ERR_L10N_00000` when the input is blank, reserved, too long, or malformed.
      */
-    canonicalize: function (value) {
-        let maximum = this.limits().maximumLocaleLength;
+    canonicalize: function (value, tenant) {
+        let maximum = this.limits(tenant).maximumLocaleLength;
         if (typeof value !== 'string' || !value.trim() || value.length > maximum) {
             throw this.error('ERR_L10N_00000', 'Locale must be a bounded non-empty string');
         }
@@ -53,12 +55,12 @@ module.exports = {
      * @param {string[]} values Locale values.
      * @returns {string[]} Canonical locale values in original order.
      */
-    canonicalizeList: function (values) {
-        if (!Array.isArray(values) || values.length > this.limits().maximumFallbackLocales + 1) {
+    canonicalizeList: function (values, tenant) {
+        if (!Array.isArray(values) || values.length > this.limits(tenant).maximumFallbackLocales + 1) {
             throw this.error('ERR_L10N_00000', 'Locale list is invalid or exceeds the configured bound');
         }
         let seen = new Set();
-        return values.map(value => this.canonicalize(value)).filter(value => {
+        return values.map(value => this.canonicalize(value, tenant)).filter(value => {
             if (seen.has(value)) return false;
             seen.add(value);
             return true;
@@ -71,20 +73,22 @@ module.exports = {
      * @param {Object} policy Trusted effective locale policy.
      * @returns {Object} Requested, resolved, and remaining fallback locales.
      */
-    resolve: function (requestedLocale, policy) {
+    resolve: function (requestedLocale, policy, tenant) {
         policy = policy || {};
-        let supported = this.canonicalizeList(policy.supportedLocales || []);
+        let supported = this.canonicalizeList(policy.supportedLocales || [], tenant);
         if (!supported.length) throw this.error('ERR_L10N_00003', 'Supported locales are required');
-        let defaultLocale = this.canonicalize(policy.defaultLocale);
+        let defaultLocale = this.canonicalize(policy.defaultLocale, tenant);
         if (!supported.includes(defaultLocale)) {
             throw this.error('ERR_L10N_00003', 'Default locale must be supported');
         }
-        let requested = requestedLocale ? this.canonicalize(requestedLocale) : defaultLocale;
-        let candidates = [requested];
-        let baseLanguage = new Intl.Locale(requested).language;
-        if (baseLanguage !== requested) candidates.push(baseLanguage);
-        candidates = candidates.concat(policy.fallbackLocales || [], [defaultLocale]);
-        candidates = this.canonicalizeList(candidates).filter(value => supported.includes(value));
+        let requested = requestedLocale ? this.canonicalize(requestedLocale, tenant) : defaultLocale;
+        const fallbackLocales = policy.fallbackLocales ?? [];
+        if (!Array.isArray(fallbackLocales) || fallbackLocales.length > this.limits(tenant).maximumFallbackLocales) {
+            throw this.error('ERR_L10N_00000', 'Fallback locales exceed the configured bound');
+        }
+        const baseLanguage = new Intl.Locale(requested).language;
+        const candidates = [...new Set([requested, baseLanguage, ...this.canonicalizeList(fallbackLocales, tenant), defaultLocale])]
+            .filter(value => supported.includes(value));
         if (!candidates.length) throw this.error('ERR_L10N_00001', 'No supported locale can satisfy the request');
         return Object.freeze({
             requestedLocale: requested,
@@ -98,11 +102,14 @@ module.exports = {
      * @param {string} locale Canonical or canonicalizable locale.
      * @returns {Object} Locale metadata safe to place in LocalizationContext.
      */
-    describe: function (locale) {
-        let canonical = this.canonicalize(locale);
+    describe: function (locale, tenant) {
+        let canonical = this.canonicalize(locale, tenant);
         let parsed = new Intl.Locale(canonical);
         let expanded = parsed.maximize();
-        let rtlScripts = this.settings().rtlScripts || [];
+        const rtlScripts = this.settings(tenant).rtlScripts;
+        if (!Array.isArray(rtlScripts) || rtlScripts.some(script => typeof script !== 'string' || !/^[A-Z][a-z]{3}$/.test(script))) {
+            throw this.error('ERR_L10N_00003', 'Localization script policy is invalid');
+        }
         return Object.freeze({
             locale: canonical,
             language: parsed.language,
@@ -113,17 +120,13 @@ module.exports = {
     },
 
     /** Returns effective stateless localization context configuration. */
-    settings: function () {
-        return typeof CONFIG !== 'undefined' && CONFIG.get ?
-            ((CONFIG.get('localization') || {}).context || {}) :
-            { contractVersion: 0, defaultLocale: 'en', defaultChannel: 'web', rtlScripts: ['Arab', 'Hebr', 'Thaa', 'Nkoo', 'Adlm', 'Rohg', 'Syrc'] };
+    settings: function (tenant) {
+        return localizationSettings.section('context', tenant) || {};
     },
 
     /** Returns effective input bounds. */
-    limits: function () {
-        return typeof CONFIG !== 'undefined' && CONFIG.get ?
-            ((CONFIG.get('localization') || {}).limits || {}) :
-            { maximumLocaleLength: 64, maximumFallbackLocales: 16, maximumScopePartLength: 128 };
+    limits: function (tenant) {
+        return localizationSettings.limits(tenant);
     },
 
     /** Creates a stable localization error without exposing implementation details. */

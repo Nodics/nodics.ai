@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/csvImport/src/utils/enums.js
- * @description Provides shared csvImport enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for csvImport enumerations. This file contributes no entries.
+ * @layer config
  * @owner csvImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/promotionCouponReservationRecoveryContract @description Original unused reservation cleanup, count and lifecycle boundaries. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionCouponReservationRecoveryContract
+ * @description Original unused reservation cleanup, count and lifecycle boundaries.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const operation = require('../src/service/defaultPromotionOperationService');
@@ -24,7 +30,7 @@ function fixture(empty = false) {
   global.SERVICE = { DefaultCouponService: { get: async r => {
     assert.deepEqual(r.query, { tenant: 't', idempotencyKey: request.idempotencyKey });
     assert.equal(r.options.skipItemCache, true);
-    return state.envelope({ code: 'SUC_GET', count: state.rows.length, result: structuredClone(state.rows) });
+    return state.envelope({ code: 'SUC_FIND_00000', count: state.rows.length, result: structuredClone(state.rows) });
   } } };
   const service = { ...operation, requireOperationalRuntime() {}, releaseCouponCodeReservation: async r => {
     state.releases++; assert.equal(r.idempotencyKey, request.idempotencyKey);

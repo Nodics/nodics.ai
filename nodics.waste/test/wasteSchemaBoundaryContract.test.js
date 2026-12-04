@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module waste/test/wasteSchemaBoundaryContract @description Verifies Waste schemas remain generic, lifecycle-separated, and partner-customizable. @layer test @owner waste */
+/**
+ * @module waste/test/wasteSchemaBoundaryContract
+ * @description Verifies Waste schemas remain generic, lifecycle-separated, and partner-customizable.
+ * @layer test
+ * @owner nodics.waste
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the nodics.waste owner checks.
+ */
 const assert = require('assert');
 const path = require('path');
 

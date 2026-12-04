@@ -16,14 +16,44 @@ const path = require('path');
 /**
  * @module config/utils/utils
  * @description Shared nConfig utilities for module discovery, runtime activation, hierarchy traversal, generated artifact creation, filesystem cleanup, and router enablement decisions.
- * @layer utility
- * @owner nConfig
+ * @layer module
+ * @owner config
  * @override Later modules may merge additional utility functions through the layered utility loader. Replacements must preserve metadata-driven discovery, module ownership boundaries, effective-schema generation, and clean/build behavior.
  * @property {Object} NODICS Global runtime and module registry.
  * @property {Object} CONFIG Effective layered configuration registry.
  * @property {Object} UTILS Layered utility registry used for recursive and generation calls.
  */
 module.exports = {
+    /** Refuses symbolic components below an admitted owner root, including dangling links. Missing descendants remain available to optional/staging callers. */
+    isUnlinkedOwnedPath: function (root, target) {
+        const relative = path.relative(root, target);
+        if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) return false;
+        let current = root;
+        for (const component of relative.split(path.sep).filter(Boolean)) {
+            current = path.join(current, component);
+            const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+            if (!stat) break;
+            if (stat.isSymbolicLink()) return false;
+        }
+        return true;
+    },
+
+
+    /** Returns whether the module directory is the project directory or one of its lexical ancestors. */
+    isProjectDirectoryOrAncestor: function (modulePath, projectPath) {
+        if (!modulePath || !projectPath) return false;
+        const relative = path.relative(modulePath, projectPath);
+        return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+    },
+
+    /** Returns fresh relative paths for build outputs shared by the nodes of a selected server. */
+    getGeneratedArtifactLocations: function () {
+        return {
+            service: ['src', 'service', 'gen'], facade: ['src', 'facade', 'gen'],
+            controller: ['src', 'controller', 'gen'], test: ['test', 'gen'],
+            openapi: ['generated', 'openapi'], dist: ['src', 'dist'], buildManifest: ['generated', 'build.json']
+        };
+    },
 
     /**
      * Determines whether a value is absent or has no enumerable keys.
@@ -82,12 +112,12 @@ module.exports = {
                     console.error('Invalid initialization, could not load module: ' + moduleName);
                     process.exit(1);
                 }
-                if (moduleName === (props.dynamoModuleName || 'dynamo') && !props.dynamoEnabled) {
+                if (moduleName === (props.dynamoModuleName || require('../../config/properties').dynamoModuleName) && props.dynamoEnabled !== true) {
                     let currentdate = new Date();
                     let datetime = currentdate.getFullYear() + '-' + (currentdate.getMonth() + 1) + '-' + currentdate.getDate() +
                         ' ' + currentdate.getHours() + ':' + currentdate.getMinutes() + ":" + currentdate.getSeconds();
                     console.log(datetime, ' info: [DefaultModuleInitializerService] Dynamo module is not activated');
-                } else if (this.isPublishModule(moduleObject.metaData) && props.publishEnabled) {
+                } else if (this.isPublishModule(moduleObject.metaData) && props.publishEnabled === true) {
                     modulesList.push(moduleName);
                 } else if (this.isAlwaysLoadableModule(moduleObject.metaData)) {
                     modulesList.push(moduleName);
@@ -214,19 +244,29 @@ module.exports = {
         return this.createInstalledSourceResolver()(moduleName);
     },
 
-    /** Creates one bounded canonical installed-source snapshot for a graph traversal; never registers sources. */
-    createInstalledSourceResolver: function () {
-        if (typeof NODICS === 'undefined' || typeof NODICS.getNodicsHome !== 'function' ||
-            typeof NODICS.getCustomHome !== 'function') {
-            throw new Error('Invalid installed source owner selection');
+    /** Reads one bounded canonical installed-source index without registering or activating sources.
+     * @param {Object} [roots] Trusted framework and project roots. Defaults to the selected installation.
+     * @returns {Object} Validated roots, source records and their canonical index.
+     */
+    readInstalledSourceIndex: function (roots) {
+        if (!roots) {
+            if (typeof NODICS === 'undefined' || typeof NODICS.getNodicsHome !== 'function' ||
+                typeof NODICS.getCustomHome !== 'function') {
+                throw new Error('Invalid installed source owner selection');
+            }
+            roots = {
+                framework: path.dirname(fs.realpathSync(NODICS.getNodicsHome())),
+                project: NODICS.getCustomHome()
+            };
         }
-        const foundation = fs.realpathSync(NODICS.getNodicsHome());
-        const framework = path.dirname(foundation);
-        const project = fs.realpathSync(NODICS.getCustomHome());
+        if (typeof roots.framework !== 'string' || typeof roots.project !== 'string') {
+            throw new Error('Invalid installed source roots');
+        }
+        const framework = fs.realpathSync(roots.framework);
+        const project = fs.realpathSync(roots.project);
         const records = [];
         const modules = Object.create(null);
-        const roots = [...new Set([framework, project])];
-        for (const root of roots) {
+        for (const root of new Set([framework, project])) {
             const discovery = { root, visited: new Set(), directories: 0, depth: 0 };
             const metadata = this.readInstalledSourceMetadata(root, discovery);
             if (!metadata || (root === framework ? this.getModuleKind(metadata) !== 'framework' :
@@ -236,19 +276,32 @@ module.exports = {
             this.collectModuleRecords(root, records, null, discovery);
         }
         this.indexModuleRecords(records, modules);
-        return moduleName => {
+        return { framework, project, records, modules };
+    },
+
+    /** Resolves one installed owner without activating it. Only ordinary property readers admit short selectors.
+     * @param {Object} [roots] Trusted framework and project roots. Defaults to the selected installation.
+     * @param {Object} [sourceIndex] The same validated installed-source index for callers that already have it.
+     * @returns {Function} Optional lookup returns undefined only for an absent owner.
+     */
+    createInstalledSourceResolver: function (roots, sourceIndex = this.readInstalledSourceIndex(roots)) {
+        const { records, modules } = sourceIndex;
+        return (moduleName, { optional = false, ordinaryProperty = false } = {}) => {
             if (typeof moduleName !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,191}$/.test(moduleName)) {
                 throw new Error('Invalid installed source owner selection');
             }
-            if (records.filter(item => item.name === moduleName).length > 1) {
+            const name = ordinaryProperty ? this.resolveConfigurationModuleName(moduleName, modules) : moduleName;
+            if (records.filter(item => item.name === name).length > 1) {
                 throw new Error('Ambiguous installed source owner: ' + moduleName);
             }
-            const matches = Object.values(modules).filter(item => item.name === moduleName);
+            const matches = Object.values(modules).filter(item => item.name === name);
+            if (!matches.length && optional) return undefined;
             if (matches.length !== 1) {
                 throw new Error(matches.length ? 'Ambiguous installed source owner: ' + moduleName :
                     'Missing installed source owner: ' + moduleName);
             }
-            if (!['application', 'capability', 'group', 'publish', 'template'].includes(this.getModuleKind(matches[0].metaData))) {
+            const metadata = matches[0].metaData;
+            if (!this.isConfigurationModule(metadata) || (!ordinaryProperty && this.getModuleKind(metadata) === 'content-pack')) {
                 throw new Error('Installed source owner must not be a topology package: ' + moduleName);
             }
             return matches[0];
@@ -319,6 +372,147 @@ module.exports = {
             finally { if (sourceDiscovery) sourceDiscovery.depth--; }
         }
         return record;
+    },
+
+    /** Identifies a loadable source whose package kind may own ordinary module configuration. */
+    isConfigurationModule: function (metadata) {
+        return this.isRuntimeModule(metadata) && ['application', 'capability', 'content-pack', 'group', 'publish', 'template']
+            .includes(this.getModuleKind(metadata));
+    },
+
+    /**
+     * Resolves a short authored module selector within a trusted installed registry.
+     * @param {string} name Authored module name.
+     * @param {Object} modules Registry keyed by canonical module references.
+     * @param {Object} [options] Selector-kind restrictions for the owning consumer.
+     * @returns {string} Exact registered reference when unique, or the original name.
+     * @throws {Error} When multiple eligible installed packages share the short name.
+     */
+    resolveConfigurationModuleName: function (name, modules = {}, { groupOnly = false } = {}) {
+        if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(name) || Object.hasOwn(modules, name)) return name;
+        const suffix = '.' + name;
+        const matches = Object.entries(modules).filter(([reference, module]) =>
+            reference.endsWith(suffix) && this.isConfigurationModule(module?.metaData) &&
+            (!groupOnly || this.getModuleKind(module.metaData) === 'group'));
+        if (matches.length > 1) {
+            throw new Error('Ambiguous configuration ' + (groupOnly ? 'group' : 'module') + ' name: ' + name);
+        }
+        return matches.length === 1 ? matches[0][0] : name;
+    },
+
+    /** Shares a bounded installed index for authored selectors in one runtime or projection.
+     * Exact discoveries take precedence, including inactive names which shadow a short selector.
+     */
+    createConfigurationSelectorReader: function (roots, rawModules = {}) {
+        let installed;
+        const getInstalled = () => installed ||= roots?.framework && roots.project && fs.existsSync(path.join(roots.framework, 'package.json'))
+            ? this.readInstalledSourceIndex(roots).modules : rawModules;
+        return (name, options) => {
+            if (options?.moduleExtension === true) return this.resolveModuleExtension(name, getInstalled());
+            if (options?.readOwnerCode) {
+                const owners = Object.entries(getInstalled()).filter(([, module]) =>
+                    this.isConfigurationModule(module?.metaData) && options.readOwnerCode(module.metaData) === name);
+                if (owners.length > 1) throw new Error('Ambiguous installed configuration owner: ' + name);
+                return owners[0]?.[0];
+            }
+            if (Object.hasOwn(rawModules, name) || typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(name)) return name;
+            return this.resolveConfigurationModuleName(name, getInstalled(), options);
+        };
+    },
+
+    /**
+     * Resolves an inheritance edge. Functional identities are declared by their
+     * owning group and may differ from its registered package name.
+     * @param {string|Object} selector Package selector or a functionalModule selector.
+     * @param {Object|Object[]} modules Bounded installed package index for strings. Typed selectors also accept
+     * duplicate-preserving catalogue descriptors with name and metaData for each installed source.
+     * @returns {string} Registered package to use for the dependency edge.
+     */
+    resolveModuleExtension: function (selector, modules = {}) {
+        if (typeof selector === 'string') return this.resolveConfigurationModuleName(selector, modules);
+        if (!_.isPlainObject(selector) || Object.keys(selector).length !== 1 ||
+            !Object.hasOwn(selector, 'functionalModule') || typeof selector.functionalModule !== 'string' ||
+            !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(selector.functionalModule)) {
+            throw new Error('Invalid functional module inheritance selector');
+        }
+        const name = selector.functionalModule;
+        const short = !name.includes('.');
+        const sourceRecords = Array.isArray(modules);
+        const owners = [];
+        for (const [key, descriptor] of Object.entries(modules)) {
+            const metadata = descriptor?.metaData;
+            if (!this.isRuntimeModule(metadata) || this.getModuleKind(metadata) !== 'group') continue;
+            const identity = metadata.nodics.functionalModule?.identity;
+            if (typeof identity !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(identity)) continue;
+            const registered = sourceRecords ? descriptor.name : key;
+            if (identity === name || (short && identity.endsWith('.' + name))) owners.push(registered);
+        }
+        if (owners.length !== 1) throw new Error((owners.length ? 'Ambiguous' : 'Missing') + ' functional module owner: ' + name);
+        const registered = owners[0];
+        if (sourceRecords && (typeof registered !== 'string' || !registered ||
+            modules.filter(source => source?.name === registered && this.isConfigurationModule(source.metaData)).length !== 1)) {
+            throw new Error('Ambiguous functional module package: ' + name);
+        }
+        return registered;
+    },
+
+    /** Resolves an authored database group selector using only eligible runtime group candidates. */
+    resolveConfigurationGroupName: function (name, modules) {
+        return this.resolveConfigurationModuleName(name, modules, { groupOnly: true });
+    },
+
+    /**
+     * Uses the declared physical roots when present. Otherwise select installed packages
+     * by identity and return their actual framework-relative directories. The project
+     * is already a loader root and supplies its own selected packages.
+     */
+    configurationModuleRoots: function (metadata = {}, frameworkRoot, projectRoot, sourceModules) {
+        if (metadata.runtimeModuleRoots !== undefined) {
+            if (!Array.isArray(metadata.runtimeModuleRoots)) throw new Error('Invalid runtime module roots');
+            return metadata.runtimeModuleRoots;
+        }
+        const names = [].concat(metadata.extends || []);
+        if (!names.length) return [];
+        const framework = fs.realpathSync(frameworkRoot);
+        const modules = sourceModules || this.readInstalledSourceIndex({ framework, project: projectRoot }).modules;
+        const roots = new Set();
+        for (const name of names) {
+            const key = this.resolveModuleExtension(name, modules);
+            const source = Object.hasOwn(modules, key) && modules[key];
+            if (!this.isConfigurationModule(source?.metaData)) {
+                throw new Error('Invalid module root owner: ' + name);
+            }
+            const directory = path.relative(framework, source.path);
+            if (directory && directory !== '..' && !directory.startsWith('..' + path.sep)) roots.add(directory);
+        }
+        return [...roots];
+    },
+
+    /** Returns a pack's single extended group, allowing explicit adoption of its required direct capabilities. */
+    referencePackGroup: function (extensions, modules) {
+        if (!extensions.length || new Set(extensions).size !== extensions.length) return undefined;
+        const groups = extensions.filter(name => modules[name] && this.getModuleKind(modules[name].metaData) === 'group');
+        if (groups.length !== 1) return undefined;
+        const [group] = groups;
+        if (extensions.length === 1) return group;
+        const required = new Set((modules[group].metaData.requiredModules || [])
+            .map(selector => this.resolveModuleExtension(selector, modules)));
+        return extensions.every(name => name === group || (modules[name]?.parent === group && required.has(name)))
+            ? group : undefined;
+    },
+
+    /** Reads the business domain declared for an exact pack by installed project presets. */
+    referencePackDomain: function (pack, presets) {
+        const domains = new Set(presets
+            .filter(preset => Array.isArray(preset?.packs) && preset.packs.includes(pack) &&
+                Object.hasOwn(preset.packDomains || {}, pack))
+            .map(preset => preset.packDomains[pack]));
+        if (domains.size > 1) throw new Error('Conflicting domain declarations for reference pack ' + pack);
+        if (!domains.size) return undefined;
+        const [domain] = domains;
+        if (typeof domain !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(domain))
+            throw new Error('Invalid domain declaration for reference pack ' + pack);
+        return domain;
     },
 
     /** Builds canonical runtime identities and the compatibility registry after duplicate-safe discovery. */
@@ -581,6 +775,23 @@ module.exports = {
     },
 
     /**
+     * Renders inline documentation from the generator's actual artifact and owner.
+     * @param {Object} metadata File identity, purpose, architectural layer, owner and extension instructions.
+     * @returns {string} One non-executable generated-file JSDoc block.
+     */
+    generatedSourceDocumentation: function ({ moduleName, description, layer, owner, override, schema, model, sourceTemplate }) {
+        const fields = { module: moduleName, description, layer, owner, schema, model, sourceTemplate, override };
+        const lines = ['/**', ' * @generated'];
+        for (const [tag, value] of Object.entries(fields)) {
+            if (value === undefined && ['schema', 'model', 'sourceTemplate'].includes(tag)) continue;
+            if (typeof value !== 'string' || !value.trim()) throw new Error('Missing generated source documentation: ' + tag);
+            const text = value.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/\*\//g, '* /');
+            lines.push(' * @' + tag + ' ' + text);
+        }
+        return lines.concat(' */', '').join('\n');
+    },
+
+    /**
      * Builds the standard generated-file documentation header.
      *
      * @param {Object} options Generation options from schema walk-through.
@@ -594,17 +805,12 @@ module.exports = {
         let schemaCode = options.schemaName || 'unknown';
         let schemaModel = options.modelName ? options.modelName + 'Model' : 'unknown';
         let generatedName = 'Default' + entityName;
-        return '/**\n' +
-            ' * @generated\n' +
-            ' * @module generated/' + layer + '/' + generatedName + '\n' +
-            ' * @description Generated ' + layer + ' for schema `' + schemaCode + '` owned by module `' + owner + '`. This file is recreated by clean/build from the effective schema and common ' + layer + ' template.\n' +
-            ' * @layer ' + layer + '\n' +
-            ' * @owner ' + owner + '\n' +
-            ' * @schema ' + schemaCode + '\n' +
-            ' * @model ' + schemaModel + '\n' +
-            ' * @sourceTemplate /src/' + layer + '/common.js\n' +
-            ' * @override Do not edit generated files directly. Customize behavior by adding a later module in the hierarchy that overrides this generated artifact or its source template contract.\n' +
-            ' */\n';
+        return module.exports.generatedSourceDocumentation({
+            moduleName: 'generated/' + layer + '/' + generatedName,
+            description: 'Generated ' + layer + ' for schema `' + schemaCode + '` owned by module `' + owner + '`. This file is recreated by clean/build from the effective schema and common ' + layer + ' template.',
+            layer, owner, schema: schemaCode, model: schemaModel, sourceTemplate: '/src/' + layer + '/common.js',
+            override: 'Do not edit generated files directly. Customize behavior by adding a later module in the hierarchy that overrides this generated artifact or its source template contract.'
+        });
     },
 
     /**
@@ -660,7 +866,7 @@ module.exports = {
         if (moduleObject &&
             moduleObject.metaData &&
             this.getModuleRuntime(moduleObject.metaData).router === true &&
-            (moduleName !== (CONFIG.get('dynamoModuleName') || 'dynamo') || CONFIG.get('dynamoEnabled'))) {
+            (moduleName !== (CONFIG.get('dynamoModuleName') || 'dynamo') || CONFIG.get('dynamoEnabled') === true)) {
             return true;
         }
         return false;

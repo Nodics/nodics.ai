@@ -24,7 +24,8 @@ const controller = require('../src/controller/defaultEditorialAuthoringControlle
 const facade = require('../src/facade/defaultEditorialAuthoringFacade');
 const adapter = require('../src/service/defaultEditorialWorkflowAdapterService');
 const drafts = require('../src/service/defaultEditorialDraftCommandService');
-const previous = Object.fromEntries(['CLASSES', 'CONFIG', 'SERVICE', 'FACADE', 'fetch'].map(key => [key, global[key]]));
+const selectWorkflow = require('./helpers/editorialWorkflowPlacement');
+const previous = Object.fromEntries(['NODICS', 'CLASSES', 'CONFIG', 'SERVICE', 'FACADE', 'fetch'].map(key => [key, global[key]]));
 class NodicsError extends Error {
     constructor(code, detail) {
         super((statuses[code]?.message || code) + (detail ? ': ' + detail : ''));
@@ -39,8 +40,9 @@ function fixture() {
     const authData = { principalType: 'human', tokenType: 'access', type: 'Employee', tenant: 'tenant-one', enterpriseCode: 'enterprise-one', loginId: 'reviewer', userGroups: ['employeeUserGroup'] };
     const request = { tenant: 'tenant-one', authData, httpRequest: { params: { articleCode: article.code }, headers: { authorization: 'Bearer original-actor', tenant: 'tenant-one', 'x-enterprise-code': 'enterprise-one' }, body: { workflowInstanceCode: 'foreign-instance', article: { code: 'foreign-article', revision: 99 } } } };
     global.CLASSES = { NodicsError };
-    global.CONFIG = { get: () => ({ publication: { runtimeRole: 'STAGED' }, workflow: { processBaseUrl: 'http://process.local' } }) };
+    global.CONFIG = { get: () => ({ publication: { runtimeRole: 'STAGED' }, workflow: { processBaseUrl: 'https://process.local' } }) };
     global.SERVICE = {
+        DefaultEditorialArticleAuthoringService: require('../src/service/defaultEditorialArticleAuthoringService'),
         DefaultEditorialWorkflowAdapterService: adapter,
         DefaultEditorialDraftCommandService: drafts,
         DefaultSecuredRequestPipelineService: {
@@ -49,11 +51,12 @@ function fixture() {
             isPermissionGranted: (permission, permissions) => permissions.includes(permission),
         },
         DefaultEditorialArticleService: {
-            get: async input => { reads.push(input); return { code: 'SUC_SYS_00000', result: [structuredClone(article)] }; },
+            get: async input => { reads.push(input); return { code: 'SUC_FIND_00000', result: [structuredClone(article)] }; },
             update: () => { throw new Error('Inspection must never write'); },
         },
     };
     global.FACADE = { DefaultEditorialAuthoringFacade: facade };
+    selectWorkflow(false);
     global.fetch = async (url, options) => {
         calls.push({ url, options });
         return { ok: true, status: 200, text: async () => JSON.stringify({ data: { instance: { code: 'editorial-local-article-r4', status: 'COMPLETED', context: { ownerModule: 'editorial', articleCode: 'local-article', articleRevision: 4 } }, tasks: [], auditEvents: [] } }) };
@@ -66,7 +69,7 @@ test('HTTP GET resolves the saved review, ignores caller pointers and retains or
     assert.equal(result.instance.code, 'editorial-local-article-r4');
     assert.equal(result.instance.status, 'COMPLETED');
     assert.equal(f.calls.length, 1);
-    assert.equal(f.calls[0].url, 'http://process.local/nodics/process/v0/instances/editorial-local-article-r4/detail');
+    assert.equal(f.calls[0].url, 'https://process.local/nodics/process/v0/instances/editorial-local-article-r4/detail');
     assert.equal(f.calls[0].options.method, 'GET');
     assert.equal(f.calls[0].options.body, undefined);
     assert.equal(f.calls[0].options.headers.authorization, 'Bearer original-actor');
@@ -97,6 +100,7 @@ test('typed remote instance absence is a review-specific 404 and never an articl
 });
 test('colocated inspection uses the same source correlation and typed absence without HTTP', async () => {
     const f = fixture();
+    selectWorkflow(true);
     global.SERVICE.DefaultProcessRuntimeLifecycleService = { getInstanceDetail: async input => {
         assert.equal(input.instanceCode, 'editorial-local-article-r4');
         assert.equal(input.authData, f.request.authData);
@@ -109,8 +113,8 @@ for (const kind of ['permission', 'missing-source', 'ambiguous-source', 'foreign
     test(`${kind} fails before any Process read`, async () => {
         const f = fixture();
         if (kind === 'permission') global.SERVICE.DefaultSecuredRequestPipelineService.getGrantedPermissions = () => [];
-        if (kind === 'missing-source') global.SERVICE.DefaultEditorialArticleService.get = async () => ({ code: 'SUC_SYS_00000', result: [] });
-        if (kind === 'ambiguous-source') global.SERVICE.DefaultEditorialArticleService.get = async () => ({ code: 'SUC_SYS_00000', result: [f.article, f.article] });
+        if (kind === 'missing-source') global.SERVICE.DefaultEditorialArticleService.get = async () => ({ code: 'SUC_FIND_00000', result: [] });
+        if (kind === 'ambiguous-source') global.SERVICE.DefaultEditorialArticleService.get = async () => ({ code: 'SUC_FIND_00000', result: [f.article, f.article] });
         if (kind === 'foreign-reference') f.article.workflowInstanceCode = 'editorial-other-article-r4';
         if (kind === 'invalid-revision') f.article.revision = 0;
         await assert.rejects(controller.inspectWorkflow(f.request));

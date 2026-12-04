@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commercePhase2FoundationContract.test
+ * @description Exercises price arithmetic, stock preparation, Store resolution, tax and publication through
+ *   their Foundation-facing owners.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('node:assert/strict');

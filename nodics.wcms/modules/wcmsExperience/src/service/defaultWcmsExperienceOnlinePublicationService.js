@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
+const settings = require('./defaultWcmsExperienceSettingsService');
 const crypto = require('node:crypto');
 /** @module wcmsExperience/service/defaultWcmsExperienceOnlinePublicationService
  * @description Publishes complete immutable Online experience generations from active public CMS manifests through Discovery.
@@ -18,7 +19,7 @@ const crypto = require('node:crypto');
  * @override Preserve current CMS pointer checks, guarded writes, scoped visibility and explicit pending-writer retirement. */
 module.exports = {
     /** Returns Framework-owned bounded defaults. */
-    policy: function () { return (CONFIG.get('wcmsExperience') || {}).indexing || {}; },
+    policy: function (tenant) { return (CONFIG.get('wcmsExperience', tenant) || {}).indexing || {}; },
     /** Fails without exposing provider details. */
     fail: function () { throw SERVICE.DefaultWcmsExperienceResolverService.error('ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE'); },
     /** Requires the Online owner and a bounded site. */
@@ -28,23 +29,45 @@ module.exports = {
     /** Reuses Discovery's existing generation identity as the logical current alias. */
     scope: function (site, request) {
         this.assertOwner(site);
-        const projection = (CONFIG.get('wcmsExperience') || {}).projection || {};
-        return {tenant: request.tenant, authData: request.authData, guardedWrites: true, indexName: projection.indexName,
-            indexConfigurationCode: projection.indexConfigurationCode, ownerType: projection.ownerType,
+        const projection = (CONFIG.get('wcmsExperience', request.tenant) || {}).projection || {};
+        return {tenant: request.tenant, authData: request.authData, guardedWrites: true, indexName: settings.current().text(projection, 'indexName'),
+            indexConfigurationCode: settings.current().text(projection, 'indexConfigurationCode'), ownerType: settings.current().text(projection, 'ownerType'),
             ownerCode: 'experience-online-' + crypto.createHash('sha256').update(site).digest('hex').slice(0,40)};
     },
-    /** Finds a component only within the exact approved route graph. */
-    component: function (items, code, depth = 0) {
-        if (depth > ((CONFIG.get('wcmsExperience') || {}).resolver?.maxDepth || 10)) this.fail();
-        for (const item of items || []) { if (item.code === code) return item; const child = this.component(item.components, code, depth + 1); if (child) return child; }
+    /** Indexes only this approved route, retaining the first depth-first occurrence of a shared component. */
+    componentIndex: function (items, startDepth = 0, tenant) {
+        const resolver = settings.current().config(tenant).resolver, owner = settings.current();
+        const code = 'ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE';
+        const maxDepth = owner.bound(resolver, 'maxDepth', code), maxComponents = owner.bound(resolver, 'maxComponents', code);
+        const byCode = new Map();
+        let total = 0;
+        const visit = (children, depth) => {
+            if (!Array.isArray(children) || (children.length && depth >= maxDepth)) this.fail();
+            total += children.length;
+            if (total > maxComponents) this.fail();
+            for (const item of children) {
+                if (!item || typeof item.code !== 'string' || !item.code) this.fail();
+                if (!byCode.has(item.code)) byCode.set(item.code, item);
+                visit(item.components ?? [], depth + 1);
+            }
+        };
+        if (!Number.isSafeInteger(startDepth) || startDepth < 0) this.fail();
+        visit(items ?? [], startDepth);
+        return byCode;
+    },
+    /** Keeps the component lookup extension on the original approved route graph. */
+    component: function (items, code, depth = 0, index) {
+        return (index || this.componentIndex(items, depth)).get(code);
     },
     /** Reads bounded active public pointers and their immutable route graphs; never reads mutable placements. */
     source: async function (site, request) {
         this.assertOwner(site);
-        const max = this.policy().maximumRoutes, limit = this.policy().maximumPlacements;
-        if (!Number.isSafeInteger(max) || max < 1 || !Number.isSafeInteger(limit) || limit < 1) this.fail();
+        const policy = this.policy(request.tenant), owner = settings.current();
+        const code = 'ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE';
+        const max = owner.bound(policy, 'maximumRoutes', code), limit = owner.bound(policy, 'maximumPlacements', code);
+        const maxBytes = owner.bound(policy, 'maximumProjectionBytes', code);
         const response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({tenant: request.tenant, authData: request.authData,
-            query: {site, active: true, accessMode: 'PUBLIC'}, options: {skipItemCache:true}, searchOptions:{limit:max+1,pageSize:max+1}});
+            query: {site, active: true, accessMode: 'PUBLIC'}, options: {skipItemCache:true}, searchOptions:{pageNumber: 1, limit:max+1,pageSize:max+1}});
         if (!Array.isArray(response?.result) || response.result.length > max) this.fail();
         const pointers = response.result.sort((a,b) => JSON.stringify([a.path,a.locale,a.channel]).localeCompare(JSON.stringify([b.path,b.locale,b.channel])));
         const manifests = SERVICE.DefaultCmsPublicationManifestOrchestrationService, memo = new Map(), entries = new Map(), pins = [];
@@ -62,9 +85,11 @@ module.exports = {
             }
             if (!graph || ['site','path','locale','channel','accessMode'].some(key=>graph[key]!==pointer[key]) || !graph.page) this.fail();
             pins.push([pointer.path,pointer.locale,pointer.channel,pointer.manifestCode,manifest.contentHash]);
+            let components;
             for (const placement of manifest.cmsExperiencePlacements || []) {
                 if (placement.site !== site || (placement.locale && placement.locale !== graph.locale) || (placement.channel && placement.channel !== graph.channel)) continue;
-                const component = this.component(graph.page.components,placement.component);
+                components ??= this.componentIndex(graph.page.components, 0, request.tenant);
+                const component = this.component(graph.page.components, placement.component, 0, components);
                 if (!component) continue;
                 const payload = SERVICE.DefaultWcmsExperiencePublicationIndexingService.toProjectionPayload({...placement,
                     rendererKey: placement.rendererKey, contractVersion: placement.contractVersion,
@@ -77,13 +102,15 @@ module.exports = {
             }
         }
         const values = [...entries.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,value])=>value);
-        if (values.length > limit || Buffer.byteLength(JSON.stringify(values)) > this.policy().maximumProjectionBytes) this.fail();
+        if (values.length > limit || Buffer.byteLength(JSON.stringify(values)) > maxBytes) this.fail();
         const digest = crypto.createHash('sha256').update(JSON.stringify([pins,values])).digest('hex');
         return {digest,values,pins};
     },
     /** Publishes only after every write, refresh, exact count and fresh CMS pointer read agrees. */
     publish: async function (site, request, options = {}) {
-        const scope = this.scope(site,request), source = await this.source(site,request), owner = SERVICE.DefaultDiscoveryGenerationPublicationService;
+        // CMS reads frozen private records locally. Discovery receives the original receiver actor for its own admission.
+        const projectionRequest = options.projectionActor ? { tenant: request.tenant, authData: options.projectionActor } : request;
+        const scope = this.scope(site,projectionRequest), source = await this.source(site,request), owner = SERVICE.DefaultDiscoveryGenerationPublicationService;
         const descriptor = {digest:source.digest,contentDigest:source.digest,count:source.values.length};
         const assertCurrent = async()=>{if((await this.source(site,request)).digest!==source.digest)this.fail();};
         const unchanged = await owner.unchanged(scope,descriptor,{assertCurrent});
@@ -95,14 +122,14 @@ module.exports = {
             await assertCurrent();
             const started = await owner.startWrite(scope,claimed);
             const payload = {...value,publicationOwner:scope.ownerCode,publicationGeneration:token};
-            const result = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSave({tenant:request.tenant,authData:request.authData,
+            const result = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSave({tenant:request.tenant,authData:projectionRequest.authData,
                 targetAuthority:{publication:'ONLINE'},indexName:scope.indexName,model:{code:'experience-online-'+token+'-'+position,tenant:request.tenant,
                     active:true,ownerType:scope.ownerType,ownerCode:value.code,indexConfigurationCode:scope.indexConfigurationCode,status:'CURRENT',payload,sourceHash:source.digest}});
             if(!owner.acknowledged(result))this.fail();
             claimed=await owner.completeWrite(scope,started);
         }
         claimed=await owner.sealWriter(scope,claimed);
-        const refreshed=await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({tenant:request.tenant,authData:request.authData,targetAuthority:{publication:'ONLINE'},indexName:scope.indexName});
+        const refreshed=await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({tenant:request.tenant,authData:projectionRequest.authData,targetAuthority:{publication:'ONLINE'},indexName:scope.indexName});
         const shards=(refreshed?.result?.body || refreshed?.result)?._shards;
         if(!owner.acknowledged(refreshed)||!shards||shards.failed!==0||!Number.isSafeInteger(shards.successful)||shards.successful<1||await owner.count(scope,token)!==descriptor.count)this.fail();
         await assertCurrent();await owner.publish(scope,claimed);
@@ -114,7 +141,7 @@ module.exports = {
         const manifest=await owner.read(scope),current=manifest?.currentGeneration;
         if(!current)return [];
         const response=await SERVICE.DefaultDiscoveryDocumentProjectionService.doSearch({tenant:request.tenant,authData:request.authData,targetAuthority:{publication:'ONLINE'},
-            indexName:scope.indexName,query:owner.query(scope,current.token),options:{size:this.policy().maximumPlacements,track_total_hits:true}});
+            indexName:scope.indexName,query:owner.query(scope,current.token),options:{size:settings.current().bound(this.policy(request.tenant), 'maximumPlacements', 'ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE'),track_total_hits:true}});
         const result=response?.result?.body || response?.result,hits=SERVICE.DefaultDiscoveryRuntimeService.findHits(response,0);
         if(!owner.acknowledged(response)||result?.timed_out!==false||result?._shards?.failed!==0||!hits||hits.total?.relation!=='eq'||hits.total.value!==current.count||hits.hits.length!==current.count)this.fail();
         const rows=SERVICE.DefaultDiscoveryRuntimeService.records(response);

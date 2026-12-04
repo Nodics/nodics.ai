@@ -10,12 +10,13 @@
  */
 
 const _ = require("lodash");
+const providerDefaults = require("../../config/properties").database.default.mongodb.options;
 
 /**
  * @module nodics.foundation/modules/nDatabase/mongodb/src/schemas/model
  * @description Defines nDatabase schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nDatabase
+ * @layer schema
+ * @owner mongodb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -332,15 +333,38 @@ module.exports = {
       return cursor.toArray();
     },
 
-    /**
-     * Applies an update payload to a returned model snapshot.
-     */
+    /** Projects normalized literal Mongo assignments onto a pre-read model. Returns null when an operator requires an actual postimage. */
     mergeUpdatedSnapshot: function (snapshot, model) {
-      if (!this.isMongoUpdateOperatorPayload(model))
-        return _.merge(snapshot, model);
-      if (model.$set) _.merge(snapshot, model.$set);
-      if (model.$unset)
-        Object.keys(model.$unset).forEach((key) => _.unset(snapshot, key));
+      const update = this.buildUpdateDocument(model);
+      if (Object.keys(update).some(operator => operator !== "$set" && operator !== "$unset")) return null;
+      for (const [operator, fields] of Object.entries(update)) {
+        for (const [path, value] of Object.entries(fields)) {
+          const parts = path.split(".");
+          if (parts.some(part => !part || part.startsWith("$"))) return null;
+          let current = snapshot;
+          for (let i = 0; i < parts.length; i++) {
+            const part = parts[i], last = i === parts.length - 1;
+            if (!current || typeof current !== "object") return null;
+            if (Array.isArray(current) && !/^(0|[1-9]\d*)$/.test(part)) return null;
+            if (operator === "$unset") {
+              if (!Object.hasOwn(current, part)) break;
+              if (last) {
+                if (Array.isArray(current)) current[part] = null;
+                else delete current[part];
+                break;
+              }
+            } else if (last || !Object.hasOwn(current, part)) {
+              const previousLength = Array.isArray(current) ? current.length : 0;
+              Object.defineProperty(current, part, { value: last ? value : {},
+                writable: true, enumerable: true, configurable: true });
+              if (Array.isArray(current) && current.length > previousLength) {
+                current.fill(null, previousLength, current.length - 1);
+              }
+            }
+            if (!last) current = current[part];
+          }
+        }
+      }
       return snapshot;
     },
 
@@ -505,10 +529,7 @@ module.exports = {
                 updateDocument,
                 Object.assign(
                   {},
-                  this.dataBase.getOptions().modelSaveOptions || {
-                    upsert: true,
-                    returnDocument: "after",
-                  },
+                  this.dataBase.getOptions().modelSaveOptions || providerDefaults.modelSaveOptions,
                   operationOptions,
                   input.options && input.options.upsert === false
                     ? { upsert: false }
@@ -644,6 +665,12 @@ module.exports = {
         } else if (!input.query || UTILS.isBlank(input.query)) {
           reject(new CLASSES.NodicsError("ERR_MDL_00003"));
         } else {
+          const updateOptions = Object.assign(
+            {},
+            this.dataBase.getOptions().modelUpdateOptions || providerDefaults.modelUpdateOptions,
+            operationOptions,
+          );
+          if (input.options?.upsert === false) updateOptions.upsert = false;
           if (input.options && input.options.returnModified) {
             this.find(
               input.query,
@@ -655,20 +682,15 @@ module.exports = {
                 this.updateMany(
                   input.query,
                   this.buildUpdateDocument(input.model),
-                  Object.assign(
-                    {},
-                    this.dataBase.getOptions().modelUpdateOptions || {
-                      upsert: false,
-                      returnNewDocument: true,
-                    },
-                    operationOptions,
-                  ),
+                  updateOptions,
                 )
                   .then((success) => {
-                    response.forEach((element) => {
-                      this.mergeUpdatedSnapshot(element, input.model);
-                    });
-                    success.models = response;
+                    const confirmed = success.acknowledged === true &&
+                      Number.isSafeInteger(success.matchedCount) && success.matchedCount >= response.length;
+                    const models = confirmed && success.matchedCount > 0
+                      ? response.map(element => this.mergeUpdatedSnapshot(element, input.model))
+                      : [];
+                    success.models = models.every(Boolean) ? models : [];
                     resolve(success);
                   })
                   .catch((error) => {
@@ -686,14 +708,7 @@ module.exports = {
             this.updateMany(
               input.query,
               this.buildUpdateDocument(input.model),
-              Object.assign(
-                {},
-                this.dataBase.getOptions().modelUpdateOptions || {
-                  upsert: false,
-                  returnNewDocument: true,
-                },
-                operationOptions,
-              ),
+              updateOptions,
             )
               .then((success) => {
                 resolve(success);
@@ -731,9 +746,7 @@ module.exports = {
                   input.query,
                   Object.assign(
                     {},
-                    this.dataBase.getOptions().modelRemoveOptions || {
-                      j: false,
-                    },
+                    this.dataBase.getOptions().modelRemoveOptions || providerDefaults.modelRemoveOptions,
                     operationOptions,
                   ),
                 )
@@ -754,9 +767,7 @@ module.exports = {
               input.query,
               Object.assign(
                 {},
-                this.dataBase.getOptions().modelRemoveOptions || {
-                  j: false,
-                },
+                this.dataBase.getOptions().modelRemoveOptions || providerDefaults.modelRemoveOptions,
                 operationOptions,
               ),
             )

@@ -1,0 +1,174 @@
+{
+  "contractVersion": 2,
+  "module": "media",
+  "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "media permissionCatalogue",
+      "description": "Explicit media identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "media",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/mediaPermissionHeader.js": "0050d092d5d1883036f981e34939b6213364daf7a0fcc23480ab9bffff7adaa3",
+        "init-v001/records/identity/mediaPermissionData.js": "09c5bf444e6f33da2cad955682913fc3872d702b3de93f9d1d693535c6d42844"
+      }
+    },
+    "mediaPublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Media Publication Approval",
+      "description": "Media-owned exact retained-content approval through Process and nPublish.",
+      "owningDomain": "media",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "files": {
+        "init-v001/records/process/mediaPublicationWorkflowDefinitionData.js": "7c16447da08484739a83c314d1349b29edd8ee1b578255eae8e72e105989740f"
+      },
+      "sourceRoot": "init-v001"
+    },
+    "mediaReplicationRetryJob": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Media Replication Retry Job",
+      "description": "Media-owned Cron job for retrying pending media replication obligations.",
+      "owningDomain": "media",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "CRON",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "CRON_JOB",
+      "files": {
+        "init-v001/records/jobs/mediaReplicationRetryJobData.js": "ddfb91d7cfd062803240c0030feed435db50ce52d064196b1cc74f0bc7226a7b",
+        "init-v001/headers/jobs/mediaReplicationRetryJobHeader.js": "e4f5182a5568a584ceb022134db61b165e8ae1747672551832f0e65b744b7721"
+      },
+      "sourceRoot": "init-v001"
+    },
+    "mediaCleanupRetentionJob": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Media Cleanup Retention Job",
+      "description": "Media-owned Cron job for approved passive-retention physical cleanup.",
+      "owningDomain": "media",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "CRON",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "CRON_JOB",
+      "files": {
+        "init-v001/records/jobs/mediaCleanupRetentionJobData.js": "08379f55befaf6a09ae12de8d6283327c76403f141f1d81cbd951fd86dc4de01",
+        "init-v001/headers/jobs/mediaCleanupRetentionJobHeader.js": "f8a07b70a337e5754cfb6690839a732e985f4d6c2e0a9d90a3d53e56fed8e8f8"
+      },
+      "sourceRoot": "init-v001"
+    },
+    "mediaDataPackStandard": {
+      "kind": "SOURCE_CONTRIBUTION",
+      "version": "0.0.0",
+      "displayName": "Media Data-Pack Standard",
+      "description": "Standard path-free media package structure and non-publishable artifact policy for content, product, docs, and accelerators.",
+      "owningDomain": "media",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "ALL",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "DOCUMENTATION",
+      "files": {
+        "standard/data-pack-media-structure.md": "dccd5a5ecaa57ef3efddf726d1e1f3d5cf0e31dc83700d74959b0b13a7498d7d",
+        "standard/non-publishable-media-policy.json": "c393f8c190b31bc3b5418f561869e64f1674b805d54da3cd9aff4aa4d46b6a1d"
+      },
+      "sourceRoot": "standard"
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "media",
+      "version": "0.0.4",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 4,
+      "components": 4,
+      "routes": 4,
+      "releaseChecksum": "6d4d738582813b70309c48520b491ccd0d29096b48b92bfd7028c336d09efef1",
+      "generatedHashes": {
+        "docs-v001/records/documentation/mediaDocumentationRelease004NodeData.js": "735829987d649ccc820e42ff07e1d18c13a584d9dcc656c455dbb8835f188cbe",
+        "docs-v001/records/documentation/mediaDocumentationRelease004PageMetadataData.js": "4ea323f0b6b163978b62c51d5cf2ccb9d5e2773671fe5c47cac0646e6aceaef2",
+        "docs-v001/records/documentation/mediaDocumentationRelease004PublicationStateData.js": "752ac7b3bc6694c754341b1eb404d4af0b164fbfcb7bdca61005b07345bfe3db",
+        "docs-v001/records/documentation/mediaDocumentationRelease004SearchMetadataData.js": "e92690ebd1d743444bf4db95fd8f2e171bbb8a5687e6a5639ad1cd8a79b2f1be",
+        "docs-v001/records/documentation/mediaDocumentationRelease004ComponentData.js": "760771f2b316f43455ee7ff1e2552041d7ed91e5f74729eb98d383c3dda96aef",
+        "docs-v001/records/documentation/mediaDocumentationPageData.js": "9101757e4337605c93e4648ca24ff2ba6ad61f15da7f2ebc18bcd8a1d18b2c0b",
+        "docs-v001/records/documentation/mediaDocumentationRelease004RouteData.js": "7831b9d809a12dfefaac4fc17a6434b0a186dbc3198857dfeda28e0361b3ef55",
+        "docs-v001/headers/100_mediaDocumentationRelease004ContentPackHeader.js": "41c7953c6575d2fa65e3aeda6820d0851529ff8caadfd6db5e42e6434b31eb50"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

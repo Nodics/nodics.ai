@@ -40,19 +40,16 @@ module.exports = {
     },
 
     /**
-
-     * Updates apikey information.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
+     * Delegates only when the active service implements this extension.
+     * @param {Object} request Trusted caller request.
+     * @returns {Promise} The selected service result.
      */
-
     updateAPIKey: function (request) {
-        return SERVICE.DefaultAPIKeyService.updateAPIKey(request);
+        const service = SERVICE.DefaultAPIKeyService;
+        if (typeof service?.updateAPIKey !== 'function') {
+            return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00002', 'Direct API-key updates are unavailable on this runtime'));
+        }
+        return service.updateAPIKey(request);
     }
 
 };

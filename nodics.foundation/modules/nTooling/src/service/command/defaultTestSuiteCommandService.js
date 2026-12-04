@@ -15,10 +15,10 @@ const defaultProperties = require('../../../config/properties');
 
 /**
  * @module nTooling/service/command/defaultTestSuiteCommandService
- * @description Runs named Nodics test suites from tooling-owned suite configuration so root package scripts stay small while test composition remains source-controlled and overrideable.
- * @layer tooling
+ * @description Runs named Nodics test suites from tooling-owned suite configuration so root package scripts use the Framework-owned basic and full release graph.
+ * @layer service
  * @owner nTooling
- * @override Project tooling modules may replace this command handler or add suite definitions through the governed tooling command/configuration path.
+ * @override The Framework suite registry supplies the steps for this handler. Projects can contribute their own commands through tooling.commands.
  */
 module.exports = {
     /**
@@ -45,7 +45,7 @@ module.exports = {
     },
 
     /**
-     * Returns configured test suite definitions.
+     * Returns the test suites declared by the Framework tooling owner.
      *
      * @returns {Object<string,Object[]>} Suite definitions.
      */

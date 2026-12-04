@@ -45,7 +45,7 @@ module.exports = {
    */
   spend: async function (request, round, operation, command) {
     const auctions = SERVICE.DefaultBiddingAuctionService;
-    const owner = SERVICE[CONFIG.get("bidding").auction.spendService];
+    const owner = SERVICE[CONFIG.get("bidding", request.tenant).auction.spendService];
     if (typeof owner?.evaluateAuction !== "function") auctions.fail("Commerce spend admission is unavailable");
     const result = await owner.evaluateAuction(request, { round: structuredClone(round), operation, command: structuredClone(command) });
     if (result?.confirmed !== true || !isDeepStrictEqual(result.ownerRef, command.ownerRef) ||
@@ -73,8 +73,9 @@ module.exports = {
     let request;
     if (input.authData?.principalType === "service") {
       request = auctions.scheduler(base);
-      const store = CONFIG.get("bidding").stores[supplied.storeCode];
+      const store = await SERVICE.DefaultBiddingService.storePolicy(request, supplied.storeCode);
       if (store?.enterpriseCode !== request.enterpriseCode) auctions.fail("Auction scheduler partition mismatch");
+      request.governedStore = SERVICE.DefaultBiddingStorePolicyService?.isGoverned?.(store) === true;
     } else request = await auctions.participant(base);
     const round = await auctions.load(request, supplied.roundCode), pending = round.pending;
     const same = (a, b) => isDeepStrictEqual(a, b);
@@ -88,6 +89,7 @@ module.exports = {
         bid.reservation?.code === supplied.reservationCode && auctions.same(bid.buyerRef, request.buyerRef)))
         auctions.fail("Original auction hold is not owned by this buyer");
       return { confirmed: true, tenant: input.tenant, operation, command: supplied,
+        ...(request.governedStore === true ? { governedStore: true } : {}),
         spendAdmission: await this.spend(request, round, operation, supplied) };
     }
     let bid = round.bids[supplied.sourceCode], key, checkoutRequired = false;

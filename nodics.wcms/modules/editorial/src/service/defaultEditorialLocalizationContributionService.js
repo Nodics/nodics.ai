@@ -9,5 +9,11 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialLocalizationContributionService @description Evaluates localized Editorial authoring contributions. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialLocalizationContributionService
+ * @description Evaluates localized Editorial authoring contributions.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialLocalizationContributionService through the service loader using the same artifact name.
+ */
 module.exports = { /** Returns whether a localization contains the minimum ready contribution. */ isReady: function (item) { return Boolean(item && item.articleCode && item.localeCode && item.title && item.slug && item.body && item.status === 'READY'); } };

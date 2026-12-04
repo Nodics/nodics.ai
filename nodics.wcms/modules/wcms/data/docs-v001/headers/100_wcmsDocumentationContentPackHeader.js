@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Imports module-owned documentation Media followed by CMS records. */
+/**
+ * @module wcms/data/docs-v001/headers/100_wcmsDocumentationContentPackHeader
+ * @owner wcms
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Imports module-owned documentation Media followed by CMS records. */
 module.exports = {
   "cms": {
     "wcmsDocumentationNodeData": {

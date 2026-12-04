@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical module-owned documentation CMS component records. */
+/**
+ * @module discoveryRuntime/data/docs-v001/records/documentation/discoveryRuntimeDocumentationComponentData
+ * @owner discoveryRuntime
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsComponentdiscoverySearchIndexing",

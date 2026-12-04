@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module editorial/test/editorialSchemaContract.test
+ * @description Checks the Editorial schema definitions and field boundaries.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const schemas = require('../src/schemas/schemas').editorial;
 const expected = ['editorialContentType', 'editorialArticle', 'editorialArticleLocalization', 'editorialAuthor', 'editorialTaxonomyTerm', 'editorialArticleTaxonomy', 'editorialSeries', 'editorialCorrection', 'editorialOnlineArticle', 'editorialPublicationReceipt'];

@@ -60,7 +60,7 @@ const dispatcher = require(
 const clone = (value) => structuredClone(value);
 
 test("Store placement defaults do not select a physical runtime role", () => {
-  assert.deepEqual(properties.store.placementRead, { enabled: false, callers: [] });
+  assert.deepEqual(properties.store.placementRead, { callers: [] });
   assert.equal(properties.store.runtimeRoleProfiles, undefined);
 });
 
@@ -141,6 +141,7 @@ function fixture(t) {
     PipelineNode: require(foundation + "nPipeline/src/lib/pipelineNode"),
   };
   global.UTILS = {
+    ...require(foundation + "nDatabase/database/src/utils/utils"),
     isBlank: (value) => value == null || _.isEmpty(value),
     isObject: _.isObject,
     generateUniqueCode: () => "fixture",
@@ -208,6 +209,7 @@ function fixture(t) {
   };
   const model = {
     ...mongo,
+    tenant: "tenant",
     moduleName: "store",
     schemaName: "store",
     rawSchema: effective.store,
@@ -241,6 +243,18 @@ function fixture(t) {
   };
   const generated = generatedStore();
   global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ["store"].includes(moduleName), },
+    DefaultRuntimeReceiverApprovalService: {
+      open: async (_request, moduleName, scopeCode, options) => {
+        assert.equal(moduleName, "store");
+        assert.equal(scopeCode, "placementRead");
+        if (options?.requireAdopted && !state.approvedEntries) throw new Error("No adopted placement");
+        return { entries: clone(state.approvedEntries ?? config.store.placementRead.callers) };
+      },
+      assertCurrent: async proof => {
+        if (state.approvalRevoked) throw new Error("Store placement approval revoked");
+        assert.deepEqual(proof.entries, state.approvedEntries ?? config.store.placementRead.callers);
+      },
+    },
     DefaultStorePlacementService: owner,
     DefaultStoreMerchantReadService: require("../src/service/defaultStoreMerchantReadService"),
     DefaultServiceTokenService: runtime,
@@ -348,6 +362,27 @@ test("private signed placement executes real generated access and Mongo pipeline
   );
 });
 
+test("Store v2 returns only the exact admitted catalogue and rejects mid-readback drift", async t => {
+  const f = fixture(t);
+  f.rows[0].marketplaceCatalogVersion = "catalogStaged";
+  const version1 = await controller.placement(f.request);
+  assert.equal(version1.data.contractVersion, 1);
+  assert.equal(Object.hasOwn(version1.data.store, "catalogVersion"), false);
+
+  f.request.payload.contractVersion = 2;
+  assert.deepEqual(await controller.placement(f.request), {
+    data: { ...version1.data, contractVersion: 2, store: { ...version1.data.store, catalogVersion: "catalogStaged" } },
+  });
+  f.rows[0].marketplaceCatalogVersion = "../invalid";
+  await assert.rejects(controller.placement(f.request), /marketplace catalogue is invalid/);
+  delete f.rows[0].marketplaceCatalogVersion;
+  assert.equal((await controller.placement(f.request)).data.store.catalogVersion, null);
+
+  f.rows[0].marketplaceCatalogVersion = "catalogStaged";
+  f.afterGet = () => { f.rows[0].marketplaceCatalogVersion = "other"; };
+  await assert.rejects(controller.placement(f.request), /placement changed/);
+});
+
 test(
   "actual HTTP dispatcher completes once on Store success without caching private evidence",
   { timeout: 1000 },
@@ -360,7 +395,7 @@ test(
       errors = 0;
     await new Promise((resolve, reject) =>
       dispatcher.handleRequest.call(
-        { LOG: { debug() {} } },
+        { ...dispatcher, LOG: { debug() {} } },
         f.request,
         response,
         {
@@ -418,7 +453,7 @@ test(
       const response = {};
       const failure = await new Promise((resolve) =>
         dispatcher.handleRequest.call(
-          { LOG: { debug() {} } },
+          { ...dispatcher, LOG: { debug() {} } },
           f.request,
           response,
           {
@@ -621,6 +656,9 @@ for (const [name, mutate] of [
       f.rows[0].tenant = "other";
     },
   ],
+  ["foreign physical model", f => { f.model.tenant = "other"; }],
+  ["different generated operation", f => { f.afterGet = response => { response.code = "SUC_SAVE_00000"; }; }],
+  ["contradictory generated failure", f => { f.afterGet = response => { response.failed = true; }; }],
   [
     "foreign Store",
     (f) => {
@@ -746,6 +784,20 @@ test("original caller/config drift during generated I/O fails readback and recov
   );
 });
 
+test("confirmed Store approval is authoritative and revocation during a private read withholds placement", async (t) => {
+  const f = fixture(t);
+  f.approvedEntries = clone(f.config.store.placementRead.callers);
+  f.config.store.placementRead.callers = [];
+  assert.equal((await owner.placement(f.request)).store.enterpriseCode, "store-enterprise");
+  f.config.store.placementRead.callers = [f.caller];
+  f.duringRead = () => { f.approvalRevoked = true; };
+  await assert.rejects(owner.placement(f.request), /approval revoked/);
+  f.duringRead = undefined;
+  f.approvalRevoked = false;
+  f.approvedEntries = [];
+  await assert.rejects(owner.placement(f.request), /Exact Store deployment placement binding/);
+});
+
 test("copied/mutated fixed query is denied before driver I/O, simultaneous originals remain isolated", async (t) => {
   const f = fixture(t);
   f.beforeGet = (context) => {
@@ -764,14 +816,23 @@ test("copied/mutated fixed query is denied before driver I/O, simultaneous origi
   assert.notEqual(f.contexts.at(-1).authData, f.contexts.at(-2).authData);
 });
 
+test("the default private placement reader requires adopted evidence", async t => {
+  const f = fixture(t);
+  delete f.config.store.placementRead.enabled;
+  await assert.rejects(owner.placement(f.request), /No adopted placement/);
+  assert.equal(f.finds, 0);
+  f.approvedEntries = f.config.store.placementRead.callers;
+  const result = await owner.placement(f.request);
+  assert.equal(result.contractVersion, 1);
+  assert.equal(f.finds, 2);
+});
+
 test("inert owner defaults and route do not expose generic schema or write authority", () => {
-  assert.equal(properties.store.placementRead.enabled, false);
+  assert.equal(properties.store.placementRead.enabled, undefined);
   assert.equal(properties.store.placementRead.runtimeRole, undefined);
   assert.deepEqual(properties.store.placementRead.callers, []);
-  assert.equal(
-    properties.apiExposure.categories.storePlacementRead.enabled,
-    false,
-  );
+  assert.deepEqual(properties.apiExposure.categories.storePlacementRead, { receiverSelectable: true });
+  assert.deepEqual(route.apiExposure, { category: "storePlacementRead", requireAdmission: true });
   assert.equal(route.permission, "commerce.store.read");
   assert.deepEqual(route.authTokenTypes, ["service"]);
   assert.equal(route.requestPrivacy.sensitive, true);
@@ -804,4 +865,11 @@ test('unbound Store is a typed authorization refusal and malformed selectors are
   delete f.request.payload.storeCode;
   await assert.rejects(owner.placement(f.request), { code: 'ERR_SYS_00001' });
   assert.equal(f.finds, 0);
+});
+
+test('placement enforces tenant-specific receiver denial before the governed caller can read', async t => {
+  const f = fixture(t), original = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === 'store' && tenant === f.request.authData.tenant ?
+    { placementRead: { ...f.config.store.placementRead, enabled: false } } : original(key, tenant);
+  await assert.rejects(owner.placement(f.request));
 });

@@ -1,0 +1,32 @@
+{
+  "contractVersion": 2,
+  "module": "localizationCore",
+  "sections": {
+    "core-v001": {
+      "kind": "DATA_RELEASE",
+      "dataType": "core",
+      "version": "0.0.1",
+      "description": "Localization Core core data",
+      "owningDomain": "localization",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "files": {
+        "core-v001/records/localization/defaultLocalizationKeyData.js": "d7b974f063b851f5e529b9eec830fdae89c8437fe64388ca8722c5a48d5afbad",
+        "core-v001/records/localization/defaultLocalizationOnlinePointerData.js": "19e7eb7b0d7a7e922c96db69c9f9b1500828ae0c320c13e59d8191043e35230f",
+        "core-v001/records/localization/defaultLocalizationReleaseData.js": "81a9f710230b0dae06ae46b69e7488674065d908f2db8dfc3c4bdab791e47894",
+        "core-v001/records/localization/defaultLocalizationValueData.js": "f4f530e3da11c6740488699b4332d7bf7f3b9c46e0f17cd444654da3162b10d2",
+        "core-v001/headers/localization/defaultLocalizationRuntimeHeader.js": "5b4f65ad5c2fcd98ae7b845d53931a8fa95701d1effdfda9973a11cec8aacc05",
+        "core-v001/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+      },
+      "sourceRoot": "core-v001"
+    }
+  }
+}

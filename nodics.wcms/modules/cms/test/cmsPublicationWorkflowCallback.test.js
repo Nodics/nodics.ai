@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationWorkflowCallback.test
+ * @description Checks CMS workflow decisions against original approval evidence, audit trail and lifecycle
+ *   status.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Checks decision replay against committed journal identity without replaying approval or activation. */
 const assert = require('node:assert/strict');
 class NodicsError extends Error { constructor(code, message) { super(message); this.code = code; } }

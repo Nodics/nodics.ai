@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module eWaste/utils/reviewDiagnostics @description Static registered review-stage diagnostics; never copies dependency messages, causes, credentials or provider bodies. @layer utility @owner eWaste */
+/**
+ * @module eWaste/utils/reviewDiagnostics
+ * @description Static registered review-stage diagnostics; never copies dependency messages, causes, credentials or provider bodies.
+ * @layer module
+ * @owner eWaste
+ * @override This helper is imported by its owner. Customize the calling capability through its supported extension point.
+ */
 const statuses = {
   ERR_EWASTE_REWARD_RECOVERY_TERMS_REQUIRED: {
     code: "409",

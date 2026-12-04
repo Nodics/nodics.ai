@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module engagementCore/test/engagementResiliencePhase12Contract.test
+ * @description Exercises region admission, signed recovery evidence, paging, capacity and retry timing.
+ * @layer test
+ * @owner engagementCore
+ * @override Extend the engagementCore test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('assert');
 const service = require('../src/service/defaultEngagementResilienceService');
@@ -21,3 +29,22 @@ assert.strictEqual(service.compatibility({ tenant: 't1', contractType: 'API', co
 assert.strictEqual(service.compatibility({ tenant: 't1', contractType: 'API', contractCode: 'reviews', version: '0.0.0', evidence: {}, correlationId: 'c1' }, policy).compatibility, 'BREAKING');
 assert.throws(() => service.compatibility({ version: '0.0.0', deprecatedAt: '2026-01-01', sunsetAt: '2026-02-01' }, policy), /deprecation window/);
 console.log('Engagement enterprise resilience contract validated');
+
+assert.equal(service.page({ limit: 9 }, { maximumPageSize: '2' }).limit, 2);
+assert.throws(() => service.page({}, { maximumPageSize: 'invalid' }), /maximumPageSize/);
+assert.equal(service.page({ limit: '4' }, policy).limit, 4);
+assert.equal(service.page({ limit: -4 }, policy).limit, 1);
+for (const invalid of ['invalid', 3.5, false, Infinity]) assert.throws(() => service.page({ limit: invalid }, policy), /limit/);
+assert.equal(service.page({ limit: 0 }, policy).limit, 25);
+const epoch = new Date(0);
+const epochSignature = service.sign({ code: 'e1' }, epoch, 'secret', policy);
+assert.equal(service.verify({ code: 'e1' }, epoch, epochSignature, 'secret', epoch, policy), true);
+const earliest = service.sign({ code: 'e1' }, '0', 'secret', policy);
+assert.equal(service.verify({ code: 'e1' }, '0', earliest, 'secret', new Date(0), policy), true);
+assert.equal(service.verify({ code: 'e1' }, '0', earliest, 'secret', 0, policy), true);
+for (const missingTime of [undefined, null, '', 'invalid']) {
+    assert.equal(service.verify({ code: 'e1' }, missingTime, '', 'secret', 1000, policy), false);
+}
+assert.equal(service.capacity(0, { maximumInFlightDeliveries: 0 }).accepted, false);
+assert.equal(service.verify({ code: 'e1' }, 1000, signature, 'secret', 1001, { webhook: { replayWindowSeconds: 0 } }), false);
+assert.equal(service.verify({ code: 'e1' }, 1000, signature, 'secret', 1000, { webhook: { replayWindowSeconds: 0 } }), true);

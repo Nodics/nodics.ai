@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module eWaste/service/defaultEWasteCatalogueService @description Adapts electronics presentation to Product-owned complete available-Shop queries. No local catalogue filtering, sorting, stock or pagination authority. @layer service @owner eWaste */
+/**
+ * @module eWaste/service/defaultEWasteCatalogueService
+ * @description Adapts electronics presentation to Product-owned complete available-Shop queries. No local catalogue filtering, sorting, stock or pagination authority.
+ * @layer service
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteCatalogueService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Rejects invalid domain selectors before owner transport. */
   fail: function (message, status = 400, code) {

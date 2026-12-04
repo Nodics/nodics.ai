@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module wasteReward/test/wasteRewardAssessmentContract.test
+ * @description Verifies the Waste reward assessment schema and the evidence it retains.
+ * @layer test
+ * @owner wasteReward
+ * @override Extend the wasteReward test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');

@@ -10,7 +10,13 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module product/service/DefaultProductBackofficeCapabilityService @description Publishes Product-owned BackOffice catalogue and localization workspaces. @layer service @owner product */
+/**
+ * @module product/service/DefaultProductBackofficeCapabilityService
+ * @description Publishes Product-owned BackOffice catalogue and localization workspaces.
+ * @layer service
+ * @owner product
+ * @override A later active module can extend DefaultProductBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers the Product BackOffice capability provider. */
     init: function () { SERVICE.DefaultModuleRegistrationAgentService.registerBackofficeCapabilityProvider('product', this); return Promise.resolve(true); },
@@ -22,6 +28,7 @@ module.exports = {
         let item = (id, parentId, label, route, schemaName, order, summary, presentation, featureState) => definitions.workbench({
             id: id, parentId: parentId, label: label, route: route, moduleName: 'product', schemaName: schemaName,
             order: order, permission: 'commerce.product.read',
+            documentationRoute: id === 'catalog-and-products' ? '/docs/framework/catalog-product-discovery-management' : undefined,
             summary: summary, presentation: schemaName === 'product' ? this.rootPresentation(presentation) : presentation, featureState: featureState,
             lifecycleActions: schemaName === 'product' ? this.rootActions() : undefined,
             group: id === 'catalog-and-products' ? { id: 'products-merchandising', label: 'Products & Merchandising', order: 500 } : undefined

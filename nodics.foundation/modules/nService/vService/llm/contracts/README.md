@@ -51,8 +51,9 @@ query constraints. Latest authoring is not approved or Online publication.
 
 Schema activation requires installed-data/index qualification and invalidation of
 old query caches. Product currently disables these caches, but other adopters
-must qualify their effective cache lifecycle. No existing schema is opted in by
-this extension. Later layers may override read selection while preserving the
+must qualify their effective cache lifecycle. vService supplies no global opt-in.
+Product, Pricing, Inventory, Promotion and Tax supply their own Staged schema
+policies through `schemaPolicies` and their publication consumers verify CURRENT mode. Later layers may override read selection while preserving the
 owner's explicit policy, authorization and exact-version contract.
 
 Run `test/versionedReadResponseContract.test.js` for default/override behavior,

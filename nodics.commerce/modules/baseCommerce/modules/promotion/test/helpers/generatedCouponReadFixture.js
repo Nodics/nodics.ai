@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/helpers/generatedCouponReadFixture @description Connects real generated Promotion get services, pipeline, Mongo adapter and protected hooks to isolated cursors. No native persistence or qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/helpers/generatedCouponReadFixture
+ * @description Connects real generated Promotion get services, pipeline, Mongo adapter and protected hooks to isolated cursors. No native persistence or qualification.
+ * @layer test
+ * @owner promotion
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
 const root = path.resolve(__dirname, '../../../../../../..');
 const foundation = relative => require(path.join(root, 'nodics.foundation/modules', relative));
@@ -41,8 +47,8 @@ module.exports = function (t, records, schemaNames = ['coupon', 'couponBatch']) 
     const schemaPolicies = bindings.resolve(require('../../config/properties').schemaPolicies, {}, {
         serverCode: 'operationalPromotion', readRuntimeProperty: () => 'OPERATIONAL'
     });
-    global.CONFIG = { get: key => ({ schemaPolicies,
-        accessPoints: { readAccessPoint: 1, fullAccessPoint: 10 }, cache: { enabled: false }, defaultPageNumber: 1 }[key] ?? get(key)) };
+    global.CONFIG = { get: (key, ...scope) => ({ schemaPolicies,
+        accessPoints: { readAccessPoint: 1, fullAccessPoint: 10 }, cache: { enabled: false }, defaultPageNumber: 1 }[key] ?? get(key, ...scope)) };
     global.CLASSES = { ...CLASSES, PipelineHead: foundation('nPipeline/src/lib/pipelineHead'),
         PipelineNode: foundation('nPipeline/src/lib/pipelineNode') };
     if (typeof CLASSES.NodicsError.enrich !== 'function') CLASSES.NodicsError.enrich = error => error;

@@ -21,6 +21,7 @@
  */
 
 const assert = require('assert');
+const acorn = require('acorn');
 const fs = require('fs');
 const path = require('path');
 
@@ -32,7 +33,7 @@ const rootOptionalDependencies = rootPackage.optionalDependencies || {};
 const rootInstallDependencies = Object.assign({}, rootDependencies, rootDevDependencies, rootOptionalDependencies);
 const dependencyGovernance = rootPackage.nodics && rootPackage.nodics.dependencyGovernance;
 const ownedDependencies = dependencyGovernance && dependencyGovernance.ownedDependencies;
-const expectedDevDependencies = ['chai', 'mocha'];
+const expectedDevDependencies = ['mocha'];
 const expectedOptionalProviderDependencies = [
     '@elastic/elasticsearch',
     'hazelcast-client',
@@ -53,7 +54,7 @@ function walk(directory, files) {
         const entryPath = path.join(directory, entry.name);
         if (entry.isDirectory()) {
             walk(entryPath, files);
-        } else if (entry.name.endsWith('.js')) {
+        } else if (entry.isFile() && /\.[cm]?js$/.test(entry.name)) {
             files.push(entryPath);
         }
     });
@@ -71,14 +72,45 @@ function walkPackageFiles(directory, files) {
     });
 }
 
-function packageImports(filePath, packageName) {
-    const source = fs.readFileSync(filePath, 'utf8');
-    return source.includes('require("' + packageName) ||
-        source.includes("require('" + packageName) ||
-        source.includes('import("' + packageName) ||
-        source.includes("import('" + packageName) ||
-        source.includes('from "' + packageName) ||
-        source.includes("from '" + packageName);
+// Include root packages and package subpaths, with scoped names kept whole.
+function collectPackageImports(source, sourceType) {
+    const packages = new Set();
+    const options = { ecmaVersion: 'latest', allowReturnOutsideFunction: true };
+    let syntax;
+    if (sourceType === 'auto') {
+        // A .js owner can select CommonJS or ESM through its package boundary.
+        try {
+            syntax = acorn.parse(source, { ...options, sourceType: 'script' });
+        } catch {
+            syntax = acorn.parse(source, { ...options, sourceType: 'module' });
+        }
+    } else {
+        syntax = acorn.parse(source, { ...options, sourceType });
+    }
+    function visit(node) {
+        let specifier;
+        if (['ImportDeclaration', 'ImportExpression', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(node.type)) {
+            specifier = node.source;
+        } else if (node.type === 'CallExpression') {
+            const callee = node.callee;
+            if (callee.type === 'Identifier' && callee.name === 'require' ||
+                callee.type === 'MemberExpression' && !callee.computed && (
+                    callee.object.name === 'require' && callee.property.name === 'resolve' ||
+                    callee.object.name === 'module' && callee.property.name === 'require')) {
+                specifier = node.arguments[0];
+            }
+        }
+        if (typeof specifier?.value === 'string') {
+            const parts = specifier.value.split('/');
+            packages.add(specifier.value.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]);
+        }
+        for (const value of Object.values(node)) {
+            if (Array.isArray(value)) value.forEach(child => { if (child?.type) visit(child); });
+            else if (value && typeof value.type === 'string') visit(value);
+        }
+    }
+    visit(syntax);
+    return packages;
 }
 
 function readJson(filePath) {
@@ -132,25 +164,50 @@ collectPackageFiles().filter(packagePath => packagePath !== path.join(repository
     assert.deepStrictEqual(modulePackage.dependencies || {}, {},
         'Module package.json must not declare dependencies; root package.json is the only install authority: ' +
         normalizePath(path.relative(repositoryRoot, packagePath)));
+    assert.deepStrictEqual(modulePackage.optionalDependencies || {}, {},
+        'Only the root package may install optional dependencies: ' + normalizePath(path.relative(repositoryRoot, packagePath)));
     assert.deepStrictEqual(modulePackage.devDependencies || {}, {},
         'Module package.json must not declare devDependencies; root package.json is the only install authority: ' +
         normalizePath(path.relative(repositoryRoot, packagePath)));
 });
 
+// Import-like examples in comments or documentation strings do not install a package.
+assert.deepStrictEqual([...collectPackageImports([
+    "import '@example/first/feature'; export * from 'second/subpath';",
+    "import('third'); require('fourth-client'); module.require('fifth'); require.resolve('sixth');",
+    "// require('phantom');",
+    `"require('text-only')";`
+].join('\n'), 'module')], ['@example/first', 'second', 'third', 'fourth-client', 'fifth', 'sixth']);
+
 const sourceFiles = [];
 walk(repositoryRoot, sourceFiles);
 
-Object.keys(rootInstallDependencies).forEach(packageName => {
-    const hits = sourceFiles.filter(filePath => packageImports(filePath, packageName));
-    assert(hits.length > 0, 'Root dependency is declared but not imported by repository source: ' + packageName);
-});
+const importsByPackage = new Map(Object.keys(rootInstallDependencies).map(name => [name, []]));
+for (const file of sourceFiles) {
+    const sourceType = { '.js': 'auto', '.mjs': 'module', '.cjs': 'script' }[path.extname(file)];
+    let imported;
+    try {
+        imported = collectPackageImports(fs.readFileSync(file, 'utf8'), sourceType);
+    } catch (error) {
+        throw new Error('Cannot inspect dependency imports in ' + path.relative(repositoryRoot, file), { cause: error });
+    }
+    for (const name of imported) importsByPackage.get(name)?.push(file);
+}
+
+for (const [name, files] of importsByPackage) {
+    assert(files.length > 0, 'Root dependency is declared but not imported by repository source: ' + name);
+}
 
 Object.keys(ownedDependencies).forEach(packageName => {
     const ownership = ownedDependencies[packageName];
     if (ownership.restricted !== true) return;
 
     const allowedRoots = [].concat(ownership.owners || [], ownership.allowedConsumers || []);
-    const hits = sourceFiles.filter(filePath => packageImports(filePath, packageName));
+    for (const ownerPath of allowedRoots) {
+        assert(fs.statSync(path.join(repositoryRoot, ownerPath), { throwIfNoEntry: false })?.isDirectory(),
+            'Registered dependency owner or consumer directory is unavailable: ' + packageName + ' / ' + ownerPath);
+    }
+    const hits = importsByPackage.get(packageName);
     hits.forEach(filePath => {
         const relativePath = normalizePath(path.relative(repositoryRoot, filePath));
         assert(

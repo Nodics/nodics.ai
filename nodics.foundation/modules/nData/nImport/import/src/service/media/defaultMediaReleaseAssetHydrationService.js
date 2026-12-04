@@ -18,7 +18,7 @@ const path = require('path');
  * @description Hydrates declarative media release records by storing their
  * physical assets through the nMedia storage provider before schema import.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may extend asset metadata validation while
  * preserving provider-owned media storage fields and declarative data files.
  */
@@ -82,7 +82,16 @@ module.exports = {
         }
         this.assertNoAuthoredStorageFields(model, asset);
         let sourcePath = this.resolveSourcePath(request, asset.sourceFile);
-        let buffer = await fs.promises.readFile(sourcePath);
+        const file = await fs.promises.open(sourcePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+        let buffer;
+        try {
+            if (!(await file.stat()).isFile()) {
+                throw new CLASSES.DataImportError('ERR_IMP_00003', 'Media release asset must be a regular file within its release');
+            }
+            buffer = await file.readFile();
+        } finally {
+            await file.close();
+        }
         let checksumAlgorithm = this.resolveChecksumAlgorithm(asset);
         let checksum = this.calculateChecksum(buffer, checksumAlgorithm);
         this.assertExpectedChecksum(asset, checksum, checksumAlgorithm);
@@ -153,9 +162,13 @@ module.exports = {
         for (let index = 0; index < roots.length; index++) {
             let baseRoot = roots[index];
             let candidate = path.resolve(baseRoot, relativePath);
-            if (this.isWithin(candidate, baseRoot) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-                return candidate;
+            if (!this.isWithin(candidate, baseRoot) || !fs.existsSync(candidate)) continue;
+            const root = fs.realpathSync(baseRoot);
+            const source = fs.realpathSync(candidate);
+            if (source !== path.resolve(root, relativePath)) {
+                throw new CLASSES.DataImportError('ERR_IMP_00003', 'Media release asset must be a regular file within its release');
             }
+            if (fs.statSync(source).isFile()) return source;
         }
         throw new CLASSES.DataImportError('ERR_IMP_00003',
             'Media release asset not found: ' + relativePath);

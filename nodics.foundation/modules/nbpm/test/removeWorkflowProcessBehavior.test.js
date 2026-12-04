@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module bpm/test/removeWorkflowProcessBehavior.test
+ * @description Checks which workflow removal events are emitted for the original schema and model records.
+ * @layer test
+ * @owner bpm
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 // @nodics-capability-behavior @nodics-area workflow

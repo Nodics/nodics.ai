@@ -13,10 +13,13 @@
 "use strict";
 /**
  * @module copilotWorkbench/test/copilotProductRuntime
- * @description Qualifies reviewed Product and Pricing authoring across native owners with real employee authority.
+ * @description Qualifies reviewed Product and Pricing authoring across native owners with real employee
+ *   authority.
  * @layer test
  * @owner copilotWorkbench
- * @sideEffects Creates only synthetic drafts in owned disposable databases. Does not publish or activate catalogue content.
+ * @sideEffects Creates only synthetic drafts in owned disposable databases. Does not publish or activate
+ *   catalogue content.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -50,7 +53,7 @@ for (const scenario of ["normal", "response-loss", "natural-language"]) {
         expected = 200,
         origin = runtime.baseUrl,
       ) {
-        const response = await fetch(origin + "/nodics/" + path, {
+        const response = await runtime.fetch(origin + "/nodics/" + path, {
           method: body === undefined ? "GET" : "POST",
           redirect: "error",
           signal: AbortSignal.timeout(120000),

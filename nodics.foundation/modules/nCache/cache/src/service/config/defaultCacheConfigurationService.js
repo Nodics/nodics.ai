@@ -13,7 +13,7 @@
  * @module nCache/cache/service/config/DefaultCacheConfigurationService
  * @description Builds layered cache engine/channel configuration and deterministic tenant- and principal-scoped cache keys.
  * @layer service
- * @owner nCache/cache
+ * @owner cache
  * @override Project modules may extend channel mappings and cache-key material while preserving deterministic tenant and principal isolation.
  */
 
@@ -45,6 +45,11 @@ module.exports = {
         });
     },
 
+    /** Selects the deployment's configured Search channel for an index or the Search channel by default. */
+    getSearchCacheChannel: function (indexName) {
+        return CONFIG.get('cache')?.schemaCacheChannelNameMapping?.[indexName] || 'search';
+    },
+
     /** Returns the effective cache channels for one active module. */
     getCacheChannels: function (moduleName) {
         return this.channels[moduleName];
@@ -65,12 +70,13 @@ module.exports = {
         }
     },
 
-    /** Returns normalized adapter capabilities while retaining legacy metadata compatibility. */
+    /** Gives declared capability fields precedence and accepts flat flags from legacy adapters. */
     getEngineCapabilities: function (engineOptions) {
         engineOptions = engineOptions || {};
         return Object.assign({
             distributed: engineOptions.distributed === true,
             atomicConsume: engineOptions.atomicConsume === true,
+            atomicBoundedIncrement: engineOptions.atomicBoundedIncrement === true,
             atomicVersionWrite: engineOptions.atomicVersionWrite === true,
             ttl: true,
             nonExpiringTtl: true,
@@ -78,6 +84,26 @@ module.exports = {
             keyFlush: true,
             serialization: 'custom'
         }, engineOptions.capabilities || {});
+    },
+
+    /**
+     * Composes one module's configured channels and engines before provider initialization.
+     * @param {string} moduleName Loaded module or logical cache namespace.
+     * @param {Object} cache Resolved cache properties.
+     * @returns {{channels: Object, engines: Object}} Detached effective options.
+     */
+    resolveModuleCacheConfiguration: function (moduleName, cache = CONFIG.get('cache') || {}) {
+        const defaults = cache.default || {};
+        const contribution = cache[moduleName] || {};
+        const channels = _.merge({}, defaults.channels, contribution.channels);
+        const engines = _.merge({}, defaults.engines, contribution.engines);
+        const requiredEngines = new Set(Object.values(channels)
+            .filter(channel => channel?.enabled === true && channel.fallback === false)
+            .map(channel => channel.engine));
+        for (const [name, options] of Object.entries(engines)) {
+            if (options?.enabled === null) options.enabled = requiredEngines.has(name);
+        }
+        return { channels, engines };
     },
 
     /** Resolves TTL consistently: explicit zero never expires, positive values override defaults, and negative/invalid values fail. */
@@ -113,21 +139,11 @@ module.exports = {
     loadCacheConfiguration: function () {
         return new Promise((resolve, reject) => {
             try {
-                let defaultChannels = CONFIG.get('cache').default.channels;
-                let defaultEngines = CONFIG.get('cache').default.engines;
-                let modules = Object.keys(NODICS.getModules());
-                for (var count = 0; count < modules.length; count++) {
-                    let moduleName = modules[count];
-                    let moduleChannels = {};
-                    let moduleEngines = {};
-                    if (CONFIG.get('cache')[moduleName] && CONFIG.get('cache')[moduleName].channels) {
-                        moduleChannels = CONFIG.get('cache')[moduleName].channels;
-                    }
-                    if (CONFIG.get('cache')[moduleName] && CONFIG.get('cache')[moduleName].engines) {
-                        moduleEngines = CONFIG.get('cache')[moduleName].engines;
-                    }
-                    this.channels[moduleName] = _.merge(_.merge({}, defaultChannels), moduleChannels || {});
-                    this.engines[moduleName] = _.merge(_.merge({}, defaultEngines), moduleEngines || {});
+                const cache = CONFIG.get('cache');
+                for (const moduleName of Object.keys(NODICS.getModules())) {
+                    const { channels, engines } = this.resolveModuleCacheConfiguration(moduleName, cache);
+                    this.channels[moduleName] = channels;
+                    this.engines[moduleName] = engines;
                 }
                 resolve(true);
             } catch (error) {
@@ -157,24 +173,26 @@ module.exports = {
         const httpRequest = request.httpRequest || request;
         const authData = request.authData || {};
         const method = String(httpRequest.method || request.method || 'GET').toUpperCase();
+        const scope = this.readScope(request);
         const principal = {
-            id: authData.serviceId || authData.loginId || authData.userId || authData.uid || authData.code || authData.email || null,
-            isSystem: authData.isSystem === true,
-            userGroups: [].concat(authData.userGroups || []).sort(),
-            permissions: [].concat(authData.permissions || []).sort()
+            id: scope.principal.id || authData.email || null,
+            isSystem: scope.principal.isSystem,
+            userGroups: scope.principal.groups,
+            permissions: scope.principal.permissions
         };
         return this.stableStringify({
             method: method,
             url: httpRequest.originalUrl || request.originalUrl,
             body: ['POST', 'PUT', 'PATCH'].includes(method) ? httpRequest.body || null : null,
             tenant: request.tenant || authData.tenant || CONFIG.get('defaultTenant') || 'default',
-            enterprise: request.entCode || authData.entCode || null,
+            enterprise: scope.enterprise,
             principal: principal
         });
     },
 
     /** Deterministically serializes cache-key material without credential values. */
     stableStringify: function (value) {
+        if (value instanceof Date) return JSON.stringify(value);
         if (Array.isArray(value)) return '[' + value.map(item => this.stableStringify(item)).join(',') + ']';
         if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + this.stableStringify(value[key])).join(',') + '}';
         return JSON.stringify(value);
@@ -182,32 +200,38 @@ module.exports = {
 
     /** Builds a tenant-scoped item-cache key from schema query and read options. */
     createItemKey: function (request) {
-        let options = _.merge({}, request.options);
-        let hashString = '';
-        if (request.options) {
-            options.recursive = request.options.recursive || false;
-        }
-        hashString = JSON.stringify(options) + JSON.stringify(request.searchOptions || {}) + JSON.stringify(request.query || {});
-        return request.schemaModel.schemaName + '_' +
-            request.tenant + '_' +
-            UTILS.generateHash(hashString);
-    },
-
-    /** Hashes the complete query and current non-secret caller scope; structured source filters must never share cached results. */
-    createSearchKey: function (request) {
-        const auth = request.authData || {};
         const material = {
             version: 2,
-            module: request.searchModel.moduleName || request.moduleName || null,
-            index: request.searchModel.indexName,
-            tenant: request.tenant,
+            ...this.readScope(request),
+            options: { ...request.options, recursive: request.options?.recursive || false },
+            searchOptions: request.searchOptions || {},
+            query: request.query || {}
+        };
+        return request.schemaModel.schemaName + '_' + request.tenant + '_' + UTILS.generateHash(JSON.stringify(material));
+    },
+
+    /** Original enterprise, identity, groups and permissions used by generated item and Search reads. */
+    readScope: function (request) {
+        const auth = request.authData || {};
+        return {
             enterprise: request.enterpriseCode || request.entCode || auth.enterpriseCode || auth.entCode || null,
             principal: {
                 id: auth.serviceId || auth.loginId || auth.userId || auth.uid || auth.code || null,
                 isSystem: auth.isSystem === true,
                 groups: [].concat(auth.userGroups || auth.groups || []).sort(),
                 permissions: [].concat(auth.permissions || []).sort()
-            },
+            }
+        };
+    },
+
+    /** Hashes the complete query and current non-secret caller scope; structured source filters must never share cached results. */
+    createSearchKey: function (request) {
+        const material = {
+            version: 2,
+            module: request.searchModel.moduleName || request.moduleName || null,
+            index: request.searchModel.indexName,
+            tenant: request.tenant,
+            ...this.readScope(request),
             options: request.options || {},
             searchOptions: request.searchOptions || {},
             query: request.query || null,

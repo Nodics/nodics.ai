@@ -9,14 +9,21 @@
 
  */
 
-/** @module backoffice/acceptance/defaultApplicationBootstrapAcceptanceService @description Cross-capability application administration acceptance through owning APIs. @owner backoffice @layer tooling */
+/**
+ * @module backoffice/acceptance/defaultApplicationBootstrapAcceptanceService
+ * @description Cross-capability application administration acceptance through owning APIs.
+ * @layer service
+ * @owner backoffice
+ * @override Extend the runner through its existing acceptance inputs and preserve the backoffice receiver
+ *   checks.
+ */
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { completeAcceptanceWorkflow, parseAcceptanceResponse, stopAcceptanceChildren } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { completeAcceptanceWorkflow, fetchAcceptanceReceiver, parseAcceptanceResponse, stopAcceptanceChildren } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { readProjectEnvironmentConfiguration, projectRuntimeAcceptance, projectRuntime, projectEndpointUrl, projectCorsOrigin } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 import localRuntimeCredentialService from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectLocalRuntimeCredentialService.js';
 import configurationProbe from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
@@ -56,7 +63,7 @@ export async function runApplicationBootstrapAcceptance({
 } = {}) {
   if (execute !== true || approvePublications !== true) throw new Error('Explicit --execute --approve-publications is required');
   if (resetLocal && !startRuntimes) throw new Error('Fresh reset requires explicit --start-runtimes and exclusive owned runtime startup');
-  const fetch = (url, options = {}) => fetchRequest(url, { ...options, signal: AbortSignal.timeout(30000) });
+  const fetch = (baseUrl, route, options) => fetchAcceptanceReceiver(baseUrl, route, options, fetchRequest);
   const applicationDeliveryPath = fixture => {
     if (!fixture?.site || !fixture.path) throw new Error('Select an application delivery fixture');
     return '/nodics/cms/v0/delivery/pages/resolve?' + new URLSearchParams({ site: fixture.site, path: fixture.path, locale: fixture.locale || 'en', channel: fixture.channel || 'web' });
@@ -64,18 +71,18 @@ export async function runApplicationBootstrapAcceptance({
   const execFileAsync = promisify(execFile);
   const workspaceRoot = resolve(projectRoot, "..");
 
-  const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || environment.NODICS_ACCEPTANCE_RUNTIME || '');
-  const acceptance = acceptanceConfiguration || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: "PLATFORM" });
-  const selection = validateBootstrapSelection(acceptance.localBootstrap);
+  const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || environment.NODICS_ACCEPTANCE_RUNTIME || '', environment);
+  const acceptance = acceptanceConfiguration || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: "PLATFORM" }, environment);
+  const selection = validateBootstrapSelection(acceptance.applicationBootstrap);
   const platformRuntime = projectRuntime(environmentProfile, { role: "PLATFORM" });
   const effective = configurationProjection || configurationProbe.read({ projectRoot, environment: environmentProfile.environment, server: platformRuntime.server, inheritEnvironment: true }).properties;
   if (effective.environment?.class !== "LOCAL") throw new Error("Local bootstrap acceptance requires the LOCAL environment class");
-  const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' });
-  const wcmsUrl = environment.AXIS_WCMS_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_STAGED' });
-  const wcmsOnlineUrl = environment.NEXUS_CMS_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_ONLINE' });
-  const processUrl = environment.AXIS_PROCESS_URL || projectEndpointUrl(environmentProfile, { role: 'PROCESS' });
+  const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' }, 'backends', 'secure');
+  const wcmsUrl = environment.AXIS_WCMS_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_STAGED' }, 'backends', 'secure');
+  const wcmsOnlineUrl = environment.NEXUS_CMS_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_ONLINE' }, 'backends', 'secure');
+  const processUrl = environment.AXIS_PROCESS_URL || projectEndpointUrl(environmentProfile, { role: 'PROCESS' }, 'backends', 'secure');
   const locationUrl = selection.locationInitializationProfile || selection.verifyDefaultLocationMap
-    ? environment.AXIS_LOCATION_URL || projectEndpointUrl(environmentProfile, locationSetupRuntime(environmentProfile, selection.locationInitializationProfile)) : undefined;
+    ? environment.AXIS_LOCATION_URL || projectEndpointUrl(environmentProfile, locationSetupRuntime(environmentProfile, selection.locationInitializationProfile), 'backends', 'secure') : undefined;
   const operatorOrigin = environment.NODICS_ACCEPTANCE_ORIGIN || projectCorsOrigin(environmentProfile, 'axis');
   const enterpriseCode = environment.AXIS_ENTERPRISE || "default";
   const loginId = environment.AXIS_LOGIN_ID || "admin";
@@ -99,14 +106,18 @@ export async function runApplicationBootstrapAcceptance({
   }
 
   function defaultLocalBootstrapCapabilities() {
-    const selection = acceptance.localBootstrap || {};
+    const selection = acceptance.applicationBootstrap || {};
     if (!Array.isArray(selection.documentationPackCodes) || !selection.documentationPackCodes.length)
       throw new Error("Select documentation pack codes for local bootstrap acceptance");
     return {
       documentationPacks: selection.documentationPackCodes.map(code => {
-        const pack = selection.documentationPacks?.[code];
-        if (!pack || pack.code !== code) throw new Error("Documentation acceptance descriptor is unavailable: " + code);
-        return pack;
+        const packs = selection.documentationPacks;
+        const pack = packs && Object.hasOwn(packs, code) ? packs[code] : undefined;
+        if (!pack || typeof pack !== "object" || Array.isArray(pack) ||
+          (pack.code !== undefined && pack.code !== code)) {
+          throw new Error("Documentation acceptance descriptor is unavailable: " + code);
+        }
+        return { ...pack, code };
       }),
       contentPacks: [],
     };
@@ -135,32 +146,28 @@ export async function runApplicationBootstrapAcceptance({
       }
     };
     if (!isObject(capabilities)) {
-      return ["acceptance.localBootstrap must be an object."];
+      return ["acceptance.applicationBootstrap must be an object."];
     }
     if (!Array.isArray(capabilities.documentationPacks)) {
-      errors.push("acceptance.localBootstrap.documentationPacks must be an array.");
+      errors.push("acceptance.applicationBootstrap.documentationPacks must be an array.");
     } else {
       capabilities.documentationPacks.forEach((pack, index) => {
-        const base = `acceptance.localBootstrap.documentationPacks[${index}]`;
+        const base = `acceptance.applicationBootstrap.documentationPacks[${index}]`;
         if (!isObject(pack)) {
           errors.push(`${base} must be an object.`);
           return;
         }
         requireString(pack.code, `${base}.code`);
         requireString(pack.profileCode, `${base}.profileCode`);
-        requireString(pack.navigationComponent, `${base}.navigationComponent`);
         requireString(pack.site, `${base}.site`);
         requireString(pack.path, `${base}.path`);
         if (typeof pack.path === "string" && !pack.path.startsWith("/")) {
           errors.push(`${base}.path must start with /.`);
         }
-        if (!Number.isInteger(pack.minimumRoutes) || pack.minimumRoutes < 0) {
-          errors.push(`${base}.minimumRoutes must be a non-negative integer.`);
-        }
       });
     }
     if (!Array.isArray(capabilities.contentPacks)) {
-      errors.push("acceptance.localBootstrap.contentPacks must be an array.");
+      errors.push("acceptance.applicationBootstrap.contentPacks must be an array.");
     }
     return errors;
   }
@@ -192,9 +199,6 @@ export async function runApplicationBootstrapAcceptance({
     console.log(`[acceptance] ${message}`);
   }
 
-  function endpoint(baseUrl, path) {
-    return new URL(path, baseUrl).toString();
-  }
 
   function stableId(value) {
     return createHash("sha256").update(value).digest("hex").slice(0, 12);
@@ -223,7 +227,7 @@ export async function runApplicationBootstrapAcceptance({
   }
 
   async function requestJson(baseUrl, path, options = {}) {
-    const response = await fetch(endpoint(baseUrl, path), {
+    const response = await fetch(baseUrl, path, {
       ...options,
       headers: {
         Accept: "application/json",
@@ -233,16 +237,13 @@ export async function runApplicationBootstrapAcceptance({
       },
     });
     return parseAcceptanceResponse(response, {
-      route: path,
-      errorLimit: 500,
-      malformed: (response, text) => `${path} returned non-JSON response: ${text.slice(0, 200)}`,
       unwrap: body => body?.result || body?.data || body,
     });
   }
 
   /** Executes an authenticated JSON request while preserving expected error responses for negative gates. */
   async function requestJsonResponse(baseUrl, path, options = {}) {
-    const response = await fetch(endpoint(baseUrl, path), {
+    const response = await fetch(baseUrl, path, {
       ...options,
       headers: {
         Accept: "application/json",
@@ -256,7 +257,7 @@ export async function runApplicationBootstrapAcceptance({
     try {
       body = text ? JSON.parse(text) : undefined;
     } catch {
-      throw new Error(`${path} returned non-JSON response: ${text.slice(0, 200)}`);
+      throw new Error("Acceptance receiver returned invalid JSON");
     }
     return { status: response.status, body: body?.result || body?.data || body };
   }
@@ -278,7 +279,7 @@ export async function runApplicationBootstrapAcceptance({
       await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
     }
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`${path} returned HTTP ${String(response.status)}: ${JSON.stringify(response.body).slice(0, 500)}`);
+      throw new Error(`Public delivery returned HTTP ${String(response.status)}`);
     }
     return response.body;
   }
@@ -287,7 +288,7 @@ export async function runApplicationBootstrapAcceptance({
   async function verifyPublicationOperations(headers) {
     const diagnostics = await requestJson(wcmsUrl, "/nodics/publish/v0/publications/operations/diagnostics", { headers });
     if (!diagnostics?.metrics || !["READY", "DEGRADED"].includes(diagnostics.readiness)) {
-      throw new Error(`Publication diagnostics are invalid: ${JSON.stringify(diagnostics)}`);
+      throw new Error(`Publication diagnostics are invalid`);
     }
     const dryRun = await requestJson(wcmsUrl, "/nodics/publish/v0/publications/operations/reconcile", {
       headers,
@@ -295,7 +296,7 @@ export async function runApplicationBootstrapAcceptance({
       body: JSON.stringify({ repairEvidence: false }),
     });
     if (!dryRun?.projection || !Array.isArray(dryRun.target)) {
-      throw new Error(`Publication dry-run reconciliation is invalid: ${JSON.stringify(dryRun)}`);
+      throw new Error(`Publication dry-run reconciliation is invalid`);
     }
     const repairNeeded = dryRun.target.some((entry) =>
       ["FAILED", "EVIDENCE_GAP"].includes(entry.result?.status) ||
@@ -313,13 +314,13 @@ export async function runApplicationBootstrapAcceptance({
     });
     if (!repaired?.projection || !Array.isArray(repaired.target) ||
         repaired.target.some((entry) => entry.result?.status === "FAILED")) {
-      throw new Error(`Publication repair reconciliation is invalid: ${JSON.stringify(repaired)}`);
+      throw new Error(`Publication repair reconciliation is invalid`);
     }
     log(`publication diagnostics, dry-run, and governed evidence repair passed for ${String(repaired.target.length)} target releases`);
   }
 
   async function expectHttpOk(baseUrl, path) {
-    const response = await fetch(endpoint(baseUrl, path), {
+    const response = await fetch(baseUrl, path, {
       headers: {
         "x-enterprise-code": enterpriseCode,
         "x-nodics-client-contract-version": clientContractVersion,
@@ -327,7 +328,7 @@ export async function runApplicationBootstrapAcceptance({
     });
     if (!response.ok) {
       throw new Error(
-        `${endpoint(baseUrl, path)} returned HTTP ${String(response.status)}`,
+        `Readiness probe returned HTTP ${String(response.status)}`,
       );
     }
   }
@@ -336,7 +337,7 @@ export async function runApplicationBootstrapAcceptance({
   async function verifyLocalRouteSecurityMatrix() {
     const applicationOrigin = new URL(publicOrigin).origin;
     const axisOrigin = new URL(operatorOrigin).origin;
-    const probe = (baseUrl, path, origin, options = {}) => fetch(endpoint(baseUrl, path), {
+    const probe = (baseUrl, path, origin, options = {}) => fetch(baseUrl, path, {
       redirect: "manual",
       ...options,
       headers: {
@@ -374,19 +375,17 @@ export async function runApplicationBootstrapAcceptance({
 
   async function waitForHttp(baseUrl, path, label, timeoutMs = 60000) {
     const start = Date.now();
-    let lastError;
     while (Date.now() - start < timeoutMs) {
       try {
         await expectHttpOk(baseUrl, path);
         log(`${label} is reachable`);
         return;
-      } catch (error) {
-        lastError = error;
+      } catch {
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
     }
     throw new Error(
-      `${label} did not become reachable: ${lastError?.message || "timeout"}`,
+      `${label} did not become reachable before the readiness deadline`,
     );
   }
 
@@ -440,16 +439,16 @@ export async function runApplicationBootstrapAcceptance({
     child.launchFailure = new Promise((resolve, reject) => child.once('error', reject));
     const errors = [];
     const entry = { child, errors, label, readyPort, active: true };
-    child.stdout.on("data", (chunk) => {
+    const captureOutput = chunk => {
+      if (!entry.active || !captureRuntimeErrorOutput) return;
       const text = chunk.toString();
-      process.stdout.write(`[${label}] ${text}`);
-      if (entry.active && captureRuntimeErrorOutput && isErrorLevelLog(text)) errors.push(text.trim());
-    });
-    child.stderr.on("data", (chunk) => {
-      const text = chunk.toString();
-      process.stderr.write(`[${label}] ${text}`);
-      if (entry.active && captureRuntimeErrorOutput && isErrorLevelLog(text)) errors.push(text.trim());
-    });
+      if (!isErrorLevelLog(text)) return;
+      if (isExpectedAcceptanceLog(text)) errors.push("expected");
+      else if (/\[DefaultPipelineService\] Pipeline: .* has error/u.test(text)) errors.push("pipeline");
+      else errors.push("unexpected");
+    };
+    child.stdout.on("data", captureOutput);
+    child.stderr.on("data", captureOutput);
     child.on("exit", (code) => {
       if (code !== 0 && code !== null) {
         console.error(`[${label}] exited with code ${String(code)}`);
@@ -501,7 +500,7 @@ export async function runApplicationBootstrapAcceptance({
   function resolveExpectedResetProviderCount(status) {
     const count = Number(status && status.providerCount);
     if (!Number.isInteger(count) || count <= 0) {
-      throw new Error(`governed Local reset did not expose a valid provider count: ${JSON.stringify(status)}`);
+      throw new Error(`governed Local reset did not expose a valid provider count`);
     }
     return count;
   }
@@ -515,7 +514,7 @@ export async function runApplicationBootstrapAcceptance({
     if (!dropLocalDb) return false;
     const status = await requestJson(platformUrl, "/nodics/backoffice/v0/operations/local-reset", { headers });
     if (status.ready !== true || status.apiOnly !== true) {
-      throw new Error(`governed Local reset is not ready: ${JSON.stringify(status)}`);
+      throw new Error(`governed Local reset is not ready`);
     }
     const expectedProviderCount = resolveExpectedResetProviderCount(status);
     const result = await requestJson(platformUrl, "/nodics/backoffice/v0/operations/local-reset", {
@@ -524,7 +523,7 @@ export async function runApplicationBootstrapAcceptance({
       body: JSON.stringify({ confirmation: "RESET_LOCAL_NODICS_DATA", reason: "fresh local publishing acceptance verification" }),
     });
     if (result.acknowledged !== true || result.providerCount !== expectedProviderCount) {
-      throw new Error(`governed Local reset was not fully acknowledged: ${JSON.stringify(result)}`);
+      throw new Error(`governed Local reset was not fully acknowledged`);
     }
     log(`all ${String(result.providerCount)} runtime owners acknowledged API-only Local reset`);
     await stopManagedProcesses();
@@ -623,7 +622,7 @@ export async function runApplicationBootstrapAcceptance({
       );
     }
     if (current.registrationState !== "REGISTERED" || current.enabled !== true) {
-      throw new Error(`${functionalModule} did not become active: ${JSON.stringify(current)}`);
+      throw new Error(`${functionalModule} did not become active`);
     }
     log(`${functionalModule} is registered and active for ${projectCode}`);
     return current;
@@ -734,7 +733,7 @@ export async function runApplicationBootstrapAcceptance({
         body: "{}",
       });
       if (validation.mode !== "VALIDATE") {
-        throw new Error(`${label} initialization validation did not use validation-only mode: ${JSON.stringify(validation)}`);
+        throw new Error(`${label} initialization validation did not use validation-only mode`);
       }
       const installation = await requestJson(baseUrl, `/nodics/import/v0/initialization-profiles/${encodeURIComponent(profileCode)}/install`, {
         headers,
@@ -742,17 +741,17 @@ export async function runApplicationBootstrapAcceptance({
         body: "{}",
       });
       if (installation.mode !== "INSTALL" || installation.profile?.status !== "CURRENT") {
-        throw new Error(`${label} initialization did not become CURRENT: ${JSON.stringify(installation)}`);
+        throw new Error(`${label} initialization did not become CURRENT`);
       }
       if (![].concat(installation.profile.steps || []).flatMap((item) => item.releases || []).every((item) => item.status === "CURRENT")) {
-        throw new Error(`${label} initialization has non-current releases: ${JSON.stringify(installation.profile)}`);
+        throw new Error(`${label} initialization has non-current releases`);
       }
     }
     const current = profiles.find((item) => item.profileCode === profileCode)?.status === "CURRENT" ?
       profile :
       await requestJson(baseUrl, `/nodics/import/v0/initialization-profiles/${encodeURIComponent(profileCode)}`, { headers });
     if (current.status !== "CURRENT") {
-      throw new Error(`${label} initialization state did not persist: ${JSON.stringify(current)}`);
+      throw new Error(`${label} initialization state did not persist`);
     }
     log(`${label} initialization profile ${profileCode} is CURRENT`);
   }
@@ -777,7 +776,7 @@ export async function runApplicationBootstrapAcceptance({
       effective.fallbackPolicy !== "ALLOW_BASIC_MAP" ||
       !String(effective.styleUrl || "").includes("mapbox://styles/mapbox/streets-v12")
     ) {
-      throw new Error(`Location Map defaults are not effective for Axis collection centres: ${JSON.stringify(effective)}`);
+      throw new Error(`Location Map defaults are not effective for Axis collection centres`);
     }
     log(configured ? "Location Map defaults resolve Mapbox active with OSM fallback" :
       "Location Map defaults require a Mapbox key and expose the approved OSM fallback; external provider access is unqualified");
@@ -796,7 +795,7 @@ export async function runApplicationBootstrapAcceptance({
     });
     const publicationCode = initiated.publication?.code;
     if (!publicationCode || initiated.publication?.state !== "PENDING_APPROVAL") {
-      throw new Error(`Axis baseline did not enter approval: ${JSON.stringify(initiated)}`);
+      throw new Error(`Axis baseline did not enter approval`);
     }
     const instances = await requestJson(processUrl, "/nodics/process/v0/instances?limit=100", { headers });
     const instance = [].concat(instances.items || instances || []).find(
@@ -824,11 +823,11 @@ export async function runApplicationBootstrapAcceptance({
       body: JSON.stringify({ decision: { approved: true, reason: "Local end-to-end baseline acceptance" } }),
     });
     if (completed.instance?.status !== "COMPLETED") {
-      throw new Error(`Axis publication workflow did not complete: ${JSON.stringify(completed)}`);
+      throw new Error(`Axis publication workflow did not complete`);
     }
     status = await requestJson(platformUrl, "/nodics/backoffice/v0/axis/initialization", { headers });
     if (status.readiness !== "READY" || status.publication?.state !== "ONLINE") {
-      throw new Error(`Axis baseline is not ONLINE after approval: ${JSON.stringify(status)}`);
+      throw new Error(`Axis baseline is not ONLINE after approval`);
     }
     log(`Axis baseline ${publicationCode} is ONLINE through Process approval`);
   }
@@ -847,13 +846,13 @@ export async function runApplicationBootstrapAcceptance({
       });
       const publicationCode = initiated.publication?.code;
       if (!publicationCode || initiated.publication?.state !== "PENDING_APPROVAL") {
-        throw new Error(`${profileCode} application bundle did not enter approval: ${JSON.stringify(initiated)}`);
+        throw new Error(`${profileCode} application bundle did not enter approval`);
       }
       await decidePublication(headers, publicationCode, true, reason);
       status = await requestJson(platformUrl, profilePath, { headers });
     }
     if (status.readiness !== "READY" || status.publication?.state !== "ONLINE") {
-      throw new Error(`${profileCode} application bundle is not READY Online: ${JSON.stringify(status)}`);
+      throw new Error(`${profileCode} application bundle is not READY Online`);
     }
     const repeated = await requestJson(platformUrl, `${profilePath}/initiate`, {
       headers, method: 'POST', body: JSON.stringify({ reason }),
@@ -864,7 +863,7 @@ export async function runApplicationBootstrapAcceptance({
       `/nodics/cms/v0/delivery/pages/resolve?site=${encodeURIComponent(deliveryProbe.site)}&path=${encodeURIComponent(deliveryProbe.path)}&locale=${encodeURIComponent(deliveryProbe.locale || "en")}&channel=${encodeURIComponent(deliveryProbe.channel || "web")}`,
     );
     if (!delivered || !delivered.page) {
-      throw new Error(`${profileCode} Online delivery probe failed: ${JSON.stringify(delivered)}`);
+      throw new Error(`${profileCode} Online delivery probe failed`);
     }
     log(`${profileCode} application bundle is READY through Staged, Process approval, and Online delivery`);
   }
@@ -898,7 +897,7 @@ export async function runApplicationBootstrapAcceptance({
         if (current.readiness === "READY" && current.publication?.state === "ONLINE") return current;
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      throw new Error(`${label} did not reach ONLINE: ${JSON.stringify(current)}`);
+      throw new Error(`${label} did not reach ONLINE`);
     };
     const assertMarker = async (expected, label) => {
       let response;
@@ -914,7 +913,7 @@ export async function runApplicationBootstrapAcceptance({
 
     const initialStatus = await requestJson(platformUrl, profilePath, { headers });
     if (initialStatus.publication?.state === "FAILED") {
-      throw new Error(`Application v2 retained lifecycle requires recovery: ${JSON.stringify(initialStatus)}`);
+      throw new Error(`Application v2 retained lifecycle requires recovery`);
     }
     if (initialStatus.readiness === "READY" && initialStatus.publication?.state === "ONLINE") {
       await assertMarker(true, "Retained v2");
@@ -923,37 +922,37 @@ export async function runApplicationBootstrapAcceptance({
     }
 
     let update = await initiate("Application v2 rejection qualification");
-    if (update.publication?.state !== "PENDING_APPROVAL") throw new Error(`Application v2 did not enter approval: ${JSON.stringify(update)}`);
+    if (update.publication?.state !== "PENDING_APPROVAL") throw new Error(`Application v2 did not enter approval`);
     await decidePublication(headers, update.publication.code, false, "Acceptance rejection proves Online v1 remains unchanged");
     let status = await requestJson(platformUrl, profilePath, { headers });
-    if (status.publication?.state !== "REJECTED") throw new Error(`Application v2 was not rejected: ${JSON.stringify(status)}`);
+    if (status.publication?.state !== "REJECTED") throw new Error(`Application v2 was not rejected`);
     await assertMarker(false, "Rejected v2");
 
     update = await initiate("Governed Application v2 resubmission qualification");
-    if (update.publication?.state !== "PENDING_APPROVAL") throw new Error(`Rejected Application v2 did not re-enter approval: ${JSON.stringify(update)}`);
+    if (update.publication?.state !== "PENDING_APPROVAL") throw new Error(`Rejected Application v2 did not re-enter approval`);
     await decidePublication(headers, update.publication.code, true, "Approve immutable Application v2");
     status = await requestJson(platformUrl, profilePath, { headers });
     if (status.readiness !== "READY" || status.publication?.state !== "ONLINE" || !status.publication.previousOnlineVersion) {
-      throw new Error(`Application v2 is not Online with captured v1: ${JSON.stringify(status)}`);
+      throw new Error(`Application v2 is not Online with captured v1`);
     }
     await assertMarker(true, "Approved v2");
     const replay = await initiate("Response-loss and idempotency replay qualification");
     if (replay.publication?.code !== status.publication.code || replay.publication?.state !== "ONLINE") {
-      throw new Error(`Application v2 initiate replay was not idempotent: ${JSON.stringify(replay)}`);
+      throw new Error(`Application v2 initiate replay was not idempotent`);
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
     const lifecycle = await requestJson(platformUrl, profilePath, { headers });
     if (lifecycle.publication?.state !== "ONLINE") {
-      throw new Error(`Application v2 lifecycle diverged before retirement: ${JSON.stringify(lifecycle)}`);
+      throw new Error(`Application v2 lifecycle diverged before retirement`);
     }
 
     const retired = await requestJson(platformUrl, `${profilePath}/retire`, { headers, method: "POST" });
     if (retired.readiness !== "RETIRED" || retired.publication?.state !== "WITHDRAWN") {
-      throw new Error(`Application v2 retirement failed: ${JSON.stringify(retired)}`);
+      throw new Error(`Application v2 retirement failed`);
     }
     const retirementErrorWindow = managedProcesses.map((entry) => ({ entry, errorCount: entry.errors.length }));
     const unavailable = await requestJsonResponse(wcmsOnlineUrl, deliveryPath);
-    if (unavailable.status !== 404) throw new Error(`Retired Application delivery remained visible: ${JSON.stringify(unavailable)}`);
+    if (unavailable.status !== 404) throw new Error(`Retired Application delivery remained visible`);
     retirementErrorWindow.forEach(({ entry, errorCount }) => entry.errors.splice(errorCount));
     update = await initiate("Governed Application v2 recovery after retirement");
     await decidePublication(headers, update.publication.code, true, "Reapprove Application v2 after retirement");
@@ -961,7 +960,7 @@ export async function runApplicationBootstrapAcceptance({
     await waitOnline("Retirement recovery");
 
     const rolledBack = await requestJson(platformUrl, `${profilePath}/rollback`, { headers, method: "POST" });
-    if (rolledBack.publication?.state !== "ROLLED_BACK") throw new Error(`Application v2 rollback failed: ${JSON.stringify(rolledBack)}`);
+    if (rolledBack.publication?.state !== "ROLLED_BACK") throw new Error(`Application v2 rollback failed`);
     await assertMarker(false, "Rolled back v1");
     update = await initiate("Governed Application v2 recovery after rollback");
     await decidePublication(headers, update.publication.code, true, "Reapprove Application v2 after rollback");
@@ -970,14 +969,14 @@ export async function runApplicationBootstrapAcceptance({
     const lifecycleOperations = new Set([].concat(status.lineage?.target?.receipts || []).map((item) => item.operation));
     const lifecycleStates = new Set([].concat(status.lineage?.publication?.transitions || []).map((item) => item.toState));
     for (const operation of ["DEPLOY", "WITHDRAW", "ROLLBACK"]) {
-      if (!lifecycleOperations.has(operation)) throw new Error(`Application v2 lineage lacks ${operation}: ${JSON.stringify(status.lineage)}`);
+      if (!lifecycleOperations.has(operation)) throw new Error(`Application v2 lineage lacks ${operation}`);
     }
     for (const state of ["REJECTED", "ONLINE", "WITHDRAWN", "ROLLED_BACK"]) {
-      if (!lifecycleStates.has(state)) throw new Error(`Application v2 audit lineage lacks ${state}: ${JSON.stringify(status.lineage)}`);
+      if (!lifecycleStates.has(state)) throw new Error(`Application v2 audit lineage lacks ${state}`);
     }
     if (!status.lineage?.actor || !status.lineage?.source?.releaseCode || !status.lineage?.publication?.workflowRef ||
         !status.lineage?.target?.manifest?.contentHash) {
-      throw new Error(`Application v2 lineage is incomplete: ${JSON.stringify(status.lineage)}`);
+      throw new Error(`Application v2 lineage is incomplete`);
     }
     log("Application v1 -> v2 rejection, publication, retry, rollback, retirement, and recovery are qualified");
   }
@@ -992,7 +991,7 @@ export async function runApplicationBootstrapAcceptance({
         });
         const publicationCode = initiated.publication?.code;
         if (!publicationCode || initiated.publication?.state !== "PENDING_APPROVAL") {
-          throw new Error(`${profile.profileCode} did not enter approval: ${JSON.stringify(initiated)}`);
+          throw new Error(`${profile.profileCode} did not enter approval`);
         }
         const instances = await requestJson(processUrl, "/nodics/process/v0/instances?limit=100", { headers });
         const instance = [].concat(instances.items || instances || []).find(
@@ -1014,11 +1013,11 @@ export async function runApplicationBootstrapAcceptance({
         status = await requestJson(platformUrl, `/nodics/backoffice/v0/applications/${profile.profileCode}/initialization`, { headers });
       }
       if (status.readiness !== "READY" || status.publication?.state !== "ONLINE") {
-        throw new Error(`${profile.profileCode} is not READY Online: ${JSON.stringify(status)}`);
+        throw new Error(`${profile.profileCode} is not READY Online`);
       }
       const delivered = await requestPublicDeliveryJson(
         `/nodics/cms/v0/delivery/pages/resolve?site=${encodeURIComponent(profile.site)}&path=${encodeURIComponent(profile.path)}&locale=en&channel=web`);
-      if (!delivered?.page) throw new Error(`${profile.code} Online delivery failed: ${JSON.stringify(delivered)}`);
+      if (!delivered?.page) throw new Error(`${profile.code} Online delivery failed`);
     }
     log("optional documentation bundles are READY through Axis/Platform, Staged, Process, and Online delivery");
   }
@@ -1033,14 +1032,14 @@ export async function runApplicationBootstrapAcceptance({
         {
           headers,
           method: "POST",
-          body: JSON.stringify({ reason: "Docker Local documentation release rollback qualification" }),
+          body: JSON.stringify({ reason: "Local documentation release rollback qualification" }),
         },
       );
       const previousOnlineVersion = rolledBack.lineage?.target?.receipts?.find(
         (receipt) => receipt.operation === "DEPLOY",
       )?.previousOnlineVersion;
       if (rolledBack.readiness !== "ROLLED_BACK" || rolledBack.publication?.state !== "ROLLED_BACK" || !previousOnlineVersion) {
-        throw new Error(`${profileCode} rollback evidence is incomplete: ${JSON.stringify(rolledBack)}`);
+        throw new Error(`${profileCode} rollback evidence is incomplete`);
       }
     }
     await publishDocumentationBundles(headers);
@@ -1062,7 +1061,7 @@ export async function runApplicationBootstrapAcceptance({
       exported.provenance?.onlineWriteAuthorization !== false ||
       !/^[a-f0-9]{64}$/.test(exported.provenance?.checksum || "")
     ) {
-      throw new Error(`WCMS Staged export lacks governed provenance: ${JSON.stringify(exported)}`);
+      throw new Error(`WCMS Staged export lacks governed provenance`);
     }
     const roundTrip = await requestJson(wcmsUrl, "/nodics/import/v0/media", {
       headers,
@@ -1076,7 +1075,7 @@ export async function runApplicationBootstrapAcceptance({
       }),
     });
     if (roundTrip.validationOnly !== true && roundTrip.validateOnly !== true) {
-      throw new Error(`Export-to-import validation did not remain non-mutating: ${JSON.stringify(roundTrip)}`);
+      throw new Error(`Export-to-import validation did not remain non-mutating`);
     }
     const expectedErrorWindow = managedProcesses.map((entry) => ({
       entry,
@@ -1088,7 +1087,7 @@ export async function runApplicationBootstrapAcceptance({
       body: JSON.stringify({ moduleName: "cms", schemaName: "cmsSite", format: "json" }),
     });
     if (online.status !== 403 || online.body?.code !== "ERR_AUTH_00003") {
-      throw new Error(`WCMS Online export did not fail closed: ${JSON.stringify(online)}`);
+      throw new Error(`WCMS Online export did not fail closed`);
     }
     const process = await requestJsonResponse(processUrl, "/nodics/export/v0/export", {
       headers,
@@ -1096,7 +1095,7 @@ export async function runApplicationBootstrapAcceptance({
       body: JSON.stringify({ moduleName: "workflow", schemaName: "processDefinition", format: "json" }),
     });
     if (process.status !== 403 || process.body?.code !== "ERR_AUTH_00003") {
-      throw new Error(`Process export did not fail closed without governed media: ${JSON.stringify(process)}`);
+      throw new Error(`Process export did not fail closed without governed media`);
     }
     const crossEnterprise = await requestJsonResponse(wcmsUrl, "/nodics/export/v0/export", {
       headers,
@@ -1104,7 +1103,7 @@ export async function runApplicationBootstrapAcceptance({
       body: JSON.stringify({ enterpriseCode: "anotherEnterprise", moduleName: "cms", schemaName: "cmsSite", format: "json" }),
     });
     if (crossEnterprise.status !== 400 || crossEnterprise.body?.code !== "ERR_EXP_00001") {
-      throw new Error(`Cross-enterprise export did not fail closed: ${JSON.stringify(crossEnterprise)}`);
+      throw new Error(`Cross-enterprise export did not fail closed`);
     }
     expectedErrorWindow.forEach(({ entry, errorCount }) => {
       entry.errors.splice(errorCount);
@@ -1128,7 +1127,7 @@ export async function runApplicationBootstrapAcceptance({
       !operations.includes("saveDraftComposition")
     ) {
       throw new Error(
-        `WCMS Designer authoring model is not available to the reference runtime: ${JSON.stringify(model)}`,
+        `WCMS Designer authoring model is not available to the reference runtime`,
       );
     }
     log("Reference runtime can observe the WCMS-owned Designer authoring model");
@@ -1202,18 +1201,10 @@ export async function runApplicationBootstrapAcceptance({
     await qualifyDocumentationReleaseRollback(refreshedHeaders);
     await verifyPublicationOperations(refreshedHeaders);
     await verifyWcmsDesignerAuthoringAvailability(refreshedHeaders);
-    const noisy = managedProcesses.flatMap((entry) =>
-      entry.errors
-        .filter((message) => {
-          if (isExpectedAcceptanceLog(message)) return false;
-          const hasExpectedAcceptanceLog = entry.errors.some((candidate) => isExpectedAcceptanceLog(candidate));
-          const isCompanionPipelineError = /\[DefaultPipelineService\] Pipeline: .* has error/u.test(message);
-          return !(hasExpectedAcceptanceLog && isCompanionPipelineError);
-        })
-        .map((message) => `${entry.label}: ${message}`),
-    );
+    const noisy = managedProcesses.filter(entry => entry.errors.some(kind =>
+      kind === "unexpected" || (kind === "pipeline" && !entry.errors.includes("expected"))));
     if (noisy.length > 0) {
-      throw new Error(`Startup emitted error-level output:\n${noisy.join("\n")}`);
+      throw new Error(`Startup emitted error-level output in ${noisy.length} managed runtimes`);
     }
     log("API-only retained-data local bootstrap acceptance completed successfully");
   }

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nValidator/src/service/validator/defaultValidatorScriptExecutionService
  * @description Implements nValidator default validator script execution service business behavior and extension logic.
  * @layer service
- * @owner nValidator
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -39,34 +39,9 @@ module.exports = {
         });
     },
 
-    /**
-
-     * Executes evaluate script behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @param {*} script Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    evaluateScript: function (request, response, script) {
-        return new Promise((resolve, reject) => {
-            try {
-                let result = eval(script);
-                if (result) {
-                    resolve(true);
-                } else {
-                    reject(false);
-                }
-            } catch (error) {
-                reject(error);
-            }
-        });
+    /** Refuses stored expressions until an explicit evaluator is provided by an active owner. */
+    evaluateScript: function () {
+        return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00001',
+            'No qualified evaluator is available for this validator expression'));
     }
 };

@@ -5,6 +5,7 @@
 authentication versioning and runtime startup remain unchanged. This provider
 never executes a global flush or accepts arbitrary raw key names from CLI.
 
+Offline tooling uses the same resolved Redis prefix as runtime startup.
 The exact namespace must equal nCache's configured auth storage prefix, carry
 the selected environment prefix, and belong to an explicitly operator-attested
 exclusive disposable deployment with all writers excluded. Require enabled
@@ -13,8 +14,8 @@ TLS/ambiguous URL/socket selection or fallback transport. Naming is not proof of
 exclusivity; nTooling records the attestations without claiming independent proof.
 
 The existing engine opens the owned client with reconnect disabled and bounded
-connect timeout. Redis owns the reusable `redisLocalResetMaintenance` defaults:
-1000 unique keys, 1 MiB key material, 2048 characters per key, 256 scan pages,
+connect timeout. Redis owns the reusable `cache.default.engines.redis.authNamespaceCleanup` defaults:
+50,000 unique keys, 1 MiB key-name material, 2048 characters per key, 256 scan pages,
 10 seconds per inventory, five seconds per command, scan count 100 and deletion
 batches of 100. A deployment may override only the bounds it genuinely needs
 through normal configuration layering; provider safety ceilings still apply.

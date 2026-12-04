@@ -7,6 +7,8 @@ Never restore page-one-only queues or client status-list merging. See the
 task queue pagination contract in `llm/contracts/README.md` and
 `test/processInspectionPagination.test.js`.
 
+CMS publication starts must retain the native employee proof through the fixed private Process entry. Validate the declared Staged owner and exact employee scope before first-use installation, a new protected task or a successor repair. Preserve each existing task’s published version and the independent reviewer permission. See the workflow runtime governance contract and `test/processCmsEmployeeStart.test.js`.
+
 The CMS approval lazy installer selects its exact contribution version from the
 existing nImport catalogue and passes that observed version to execution. Never
 hard-code release pins or bypass drift checks; existing definitions are not
@@ -67,15 +69,17 @@ selects application history. A completed task is a read-only competing outcome
 even after instance advancement. Preserve immutable execution identity and reject
 generic upserts/update pipelines that evade retirement fences.
 
-Service-owned starts remain default-disabled, explicitly allowlisted and scoped
-to the published domain owner/version. Preserve existing start/replay and
+Service-owned starts require exact adopted receiver data by default and remain
+scoped to the published domain owner/version. Preserve existing start/replay and
 immutable task actor policy; never substitute human credentials for a service
 principal. See `llm/contracts/README.md#service-owned-starts-and-human-review`.
 
 Explicit allowed action strings can resolve remote declarations from discovered
-inactive owners through the existing action registry. Keep the allowlist and
-remote targets deployment-owned; do not copy owner definitions into Process or
-activate a domain just to read them. See `llm/contracts/README.md`.
+inactive owners through the existing action registry. Keep the allowlist with
+the deployment. Resolve typed remote targets from the declared runtime graph
+unless the deployment supplies a deliberate connection override. Use verified
+HTTPS and preserve scoped authentication and claim checks. Read domain
+declarations without activating their modules. See `llm/contracts/README.md`.
 The deployment must include each selected inactive owner's group in its existing
 `runtimeModuleRoots` discovery metadata. A remote identity grant or allowed action
 string does not discover source declarations. Verify the real prepared graph,
@@ -121,7 +125,9 @@ caller's authorization/audit context. Existing instances retain their completion
 cancellation and recovery contract after business deactivation; definition and
 incident management do not silently start new instances.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Remote actions use the existing allowlist and nService with scoped runtime identity. Process persists an expiring single-claim execution in its instance; the target claims authoritative context before mutation. Completed task decisions and immutable versions are read-only through generic APIs. See `llm/contracts/README.md`; no domain HTTP implementation or new identity authority belongs in Process.
@@ -142,3 +148,10 @@ runtimeRole selectors before issuing a handle. Keep immutable version/API bindin
 original signed runtime scope, completed task evidence and one-use claim CAS.
 The separate CMS decision callback retains its exact API/payload and requires
 explicit STAGED; never infer WCMS_STAGED or migrate stored workflow evidence.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.workflow.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

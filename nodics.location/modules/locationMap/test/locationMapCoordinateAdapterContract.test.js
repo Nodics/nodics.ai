@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/test/locationMapCoordinateAdapterContract @description Verifies provider coordinate arrays remain behind the Location Map adapter boundary. @layer test @owner locationMap */
+/**
+ * @module locationMap/test/locationMapCoordinateAdapterContract
+ * @description Verifies provider coordinate arrays remain behind the Location Map adapter boundary.
+ * @layer test
+ * @owner locationMap
+ * @override Extend the locationMap test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const adapter = require('../src/service/defaultLocationMapCoordinateAdapterService');
 
@@ -33,5 +39,10 @@ assert.deepStrictEqual(adapter.fromGeoJsonPoint({
 
 assert.throws(() => adapter.domainPoint({ coordinates: [55.2708, 25.2048] }), /latitude must be a number/);
 assert.throws(() => adapter.fromProviderPosition([25.2048, 181]), /latitude must be a number/);
+
+for (const value of [false, true, null, [], [0], {}, '', '   ']) {
+    assert.throws(() => adapter.fromProviderPosition([value, 0]), { code: 'ERR_LOCATION_MAP_COORDINATE_INVALID' });
+}
+assert.deepEqual(adapter.fromProviderPosition(['0', 0]), { latitude: 0, longitude: 0 });
 
 console.log('Location Map coordinate adapter contract validated');

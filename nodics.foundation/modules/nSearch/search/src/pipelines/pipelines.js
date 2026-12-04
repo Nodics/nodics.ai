@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nSearch/search/src/pipelines/pipelines
  * @description Defines nSearch pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nSearch
+ * @layer pipeline
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -409,7 +409,7 @@ module.exports = {
             executeQuery: {
                 type: 'function',
                 handler: 'DefaultDoBulkModelsInitializerService.executeQuery',
-                success: 'populateSubModels'
+                success: 'updateCache'
             },
             populateSubModels: {
                 type: 'function',
@@ -429,12 +429,12 @@ module.exports = {
             applyPostInterceptors: {
                 type: 'function',
                 handler: 'DefaultDoBulkModelsInitializerService.applyPostInterceptors',
-                success: 'updateCache'
+                success: 'successEnd'
             },
             updateCache: {
                 type: 'function',
                 handler: 'DefaultDoBulkModelsInitializerService.updateCache',
-                success: 'successEnd'
+                success: 'populateSubModels'
             }
         }
     },
@@ -635,7 +635,7 @@ module.exports = {
             executeQuery: {
                 type: 'function',
                 handler: 'DefaultDoUpdateSchemaInitializerService.executeQuery',
-                success: 'applyPostInterceptors'
+                success: 'applyPostValidators'
             },
             applyPostValidators: {
                 type: 'function',
@@ -679,7 +679,7 @@ module.exports = {
             executeQuery: {
                 type: 'function',
                 handler: 'DefaultDoRemoveIndexInitializerService.executeQuery',
-                success: 'applyPostValidators'
+                success: 'invalidateRouterCache'
             },
             applyPostValidators: {
                 type: 'function',
@@ -689,7 +689,7 @@ module.exports = {
             applyPostInterceptors: {
                 type: 'function',
                 handler: 'DefaultDoRemoveIndexInitializerService.applyPostInterceptors',
-                success: 'invalidateRouterCache'
+                success: 'triggerModelChangeEvent'
             },
             invalidateRouterCache: {
                 type: 'function',
@@ -699,7 +699,7 @@ module.exports = {
             invalidateSearchCache: {
                 type: 'function',
                 handler: 'DefaultDoRemoveIndexInitializerService.invalidateSearchCache',
-                success: 'successEnd'
+                success: 'applyPostValidators'
             },
             triggerModelChangeEvent: {
                 type: 'function',
@@ -731,11 +731,13 @@ module.exports = {
             buildOptions: {
                 type: 'function',
                 handler: 'DefaultIndexerInitializerService.buildOptions',
-                success: 'triggerIndex'
+                success: 'triggerIndex',
+                error: 'errorHandler'
             },
             triggerIndex: {
                 type: 'function',
                 handler: 'DefaultIndexerInitializerService.triggerIndex',
+                error: 'errorHandler',
                 success: {
                     internalIndexerInitializer: 'internalIndexerInitializerPipeline',
                     externalIndexerInitializer: 'externalIndexerInitializerPipeline'

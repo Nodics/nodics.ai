@@ -151,10 +151,4 @@ module.exports = {
   },
 };
 
-module.exports.loyaltyLedger.rewardLedgerEntry.indexes = {
-  code: {
-    key: { code: 1 },
-    mongodb: { enabled: true, options: { unique: true } },
-  },
-};
 module.exports.loyaltyLedger.rewardLedgerEntry.transaction = { enabled: true, sideEffects: 'none' };

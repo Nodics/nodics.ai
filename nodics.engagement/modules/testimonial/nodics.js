@@ -11,7 +11,7 @@
 
 /**
  * @module testimonial
- * @description Loads the consent-governed testimonial editorial and publication capability.
+ * @description Provides the testimonial lifecycle hooks. Both resolve without adding startup work.
  * @layer module
  * @owner testimonial
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.

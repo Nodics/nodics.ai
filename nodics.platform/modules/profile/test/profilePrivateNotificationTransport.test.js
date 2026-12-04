@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/profilePrivateNotificationTransport @description Exercises detached private transport and redacted errors; fixtures do not qualify a deployment. @owner profile @layer test */
+/**
+ * @module profile/test/profilePrivateNotificationTransport
+ * @description Exercises detached private transport and redacted errors; fixtures do not qualify a
+ *   deployment.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/enterprise/defaultEnterpriseManagementService");
@@ -54,29 +61,24 @@ const command = () => ({
 test("qualification failure precedes transport and returns only a fixed error", async (t) => {
   const f = fixture(t, false);
   await assert.rejects(
-    f.owner.invokePrivateCommunication(command(), {}),
+    f.owner.invokePrivateCommunication(command()),
     (error) =>
       error.message === "ERR_PRFL_00003" && !error.cause && !error.errInfo,
   );
   assert.equal(f.calls.length, 0);
 });
-test("owner envelope is detached, exact-private and HTTPS by default; loopback is explicit", async (t) => {
+test("owner envelope is detached and exact-private with mandatory verified HTTPS", async (t) => {
   const f = fixture(t),
     input = command();
-  await f.owner.invokePrivateCommunication(input, {});
+  await f.owner.invokePrivateCommunication({ ...input,
+    secureTransport: { required: true, allowInsecureLoopback: true },
+  });
   assert.notEqual(f.calls[0].request, input.request);
   assert.deepEqual(f.calls[0].request, { tenant: "tenant" });
-  assert.deepEqual(f.calls[0].secureTransport, {
-    required: true,
-    allowInsecureLoopback: false,
-  });
+  assert.deepEqual(f.calls[0].secureTransport, { required: true });
   assert.equal(f.calls[0].followRedirects, false);
   assert.equal(f.calls[0].maxAttempts, 1);
   assert.equal(f.calls[0].requireInternalAuth, true);
-  await f.owner.invokePrivateCommunication(input, {
-    allowInsecureLoopback: true,
-  });
-  assert.equal(f.calls[1].secureTransport.allowInsecureLoopback, true);
 });
 test("private provider errors and unrelated paths cannot leave the owner boundary", async (t) => {
   const f = fixture(t);
@@ -87,14 +89,13 @@ test("private provider errors and unrelated paths cannot leave the owner boundar
     });
   };
   await assert.rejects(
-    f.owner.invokePrivateCommunication(command(), {}),
+    f.owner.invokePrivateCommunication(command()),
     (error) =>
       error.message === "ERR_PRFL_00003" && !error.errInfo && !error.cause,
   );
   await assert.rejects(
     f.owner.invokePrivateCommunication(
       { ...command(), apiName: "/arbitrary" },
-      {},
     ),
     /ERR_PRFL_00003/,
   );
@@ -113,9 +114,9 @@ test("verification retry states preserve only fixed codes without private provid
       throw Object.assign(new Error("private proof and provider response"), { code, errInfo: "private", cause: "private" });
     };
     await assert.rejects(
-      f.owner.invokePrivateCommunication({ ...command(), apiName: "/internal/verification/commands" }, {}),
+      f.owner.invokePrivateCommunication({ ...command(), apiName: "/internal/verification/commands" }),
       error => error.message === code && !error.errInfo && !error.cause,
     );
-    await assert.rejects(f.owner.invokePrivateCommunication(command(), {}), /ERR_PRFL_00003/);
+    await assert.rejects(f.owner.invokePrivateCommunication(command()), /ERR_PRFL_00003/);
   }
 });

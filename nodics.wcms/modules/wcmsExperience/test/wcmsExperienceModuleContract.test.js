@@ -16,7 +16,13 @@ const schemas = require('../src/schemas/schemas');
 const backoffice = require('../src/service/defaultWcmsExperienceBackofficeCapabilityService');
 const packageDefinition = require('../package.json');
 
-/** @module wcmsExperience/test/wcmsExperienceModuleContract @description Verifies module loader, schema wrapper, and BackOffice capability contracts. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/wcmsExperienceModuleContract
+ * @description Verifies module loader, schema wrapper, and BackOffice capability contracts.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 
 assert.equal(packageDefinition.name, 'wcmsExperience');
 assert.equal(packageDefinition.index, '75.90');

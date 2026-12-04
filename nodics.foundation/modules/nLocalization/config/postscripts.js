@@ -13,7 +13,7 @@
  * @module nLocalization/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for nLocalization.
  * @layer config
- * @owner generated
+ * @owner nLocalization
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

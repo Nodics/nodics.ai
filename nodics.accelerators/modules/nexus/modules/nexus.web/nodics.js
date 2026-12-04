@@ -13,7 +13,7 @@
 
 /**
  * @module nexus.web/nodics
- * @description Registers the accelerator-owned Nexus content-pack module.
+ * @description Provides the nexus.web lifecycle hooks. Both resolve without adding startup work.
  * @layer module
  * @owner nexus.web
  * @override Customer projects replace or extend records through their own later-loaded data module.

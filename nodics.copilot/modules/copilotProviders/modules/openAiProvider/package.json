@@ -14,7 +14,8 @@
     "owns": [
       "configuration",
       "service",
-      "llm"
+      "llm",
+      "test"
     ],
     "runtime": {
       "router": false,

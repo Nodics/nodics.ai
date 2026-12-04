@@ -36,6 +36,26 @@ validateRootFiles(rootFailures);
 assert.deepStrictEqual(rootFailures, [],
     'repository-root AI governance and shared memory must resolve through AGENTS.md and modules/nSetup/llm');
 
+const governance = require('../src/service/quality/defaultAiGovernanceValidationService');
+const displaced = [];
+validateRootFiles.call({
+    ...governance,
+    readRelative(relativePath) {
+        const value = governance.readRelative(relativePath);
+        if (!relativePath.endsWith('/ai-manifest.json')) return value;
+        const manifest = JSON.parse(value);
+        manifest.moduleDocumentationDirectory = 'docs';
+        manifest.globalAiGuidance = 'modules/nSetup/llm/ai-enablement-index.md';
+        manifest.contractsDirectory = 'modules/nSetup/llm/contracts';
+        manifest.generatedAiContextExclusions = [];
+        manifest.toolBridgeTemplates = ['templates/tool-bridges/CONVENTIONS.md'];
+        return JSON.stringify(manifest);
+    }
+}, displaced);
+for (const message of ['owner CMS data', 'guidance index', 'contractsDirectory', 'authored nSetup', 'tool bridge template']) {
+    assert(displaced.some(issue => issue.includes(message)), message);
+}
+
 const packageFailures = [];
 validatePackageFiles(packageFailures);
 assert(!packageFailures.some(failure => failure.includes('./llm/')),

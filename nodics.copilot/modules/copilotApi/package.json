@@ -24,7 +24,8 @@
             "search",
             "utility",
             "test",
-            "llm"
+            "llm",
+            "data"
         ],
         "runtime": {
             "router": true,

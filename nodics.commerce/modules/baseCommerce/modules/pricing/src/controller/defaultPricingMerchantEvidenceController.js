@@ -11,9 +11,15 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module pricing/controller/defaultPricingMerchantEvidenceController @description Maps service-only native priced evidence through the fixed facade and sanitizes private failures. @layer controller @owner pricing */
+/**
+ * @module pricing/controller/defaultPricingMerchantEvidenceController
+ * @description Maps service-only native priced evidence through the fixed facade and sanitizes private failures.
+ * @layer controller
+ * @owner pricing
+ * @override A later active module can extend DefaultPricingMerchantEvidenceController through the controller loader using the same artifact name.
+ */
 module.exports = {
-  /** Maps internal HTTP coordinates, never prices or recipients. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<Object>|void} */
+  /** Maps internal HTTP coordinates, never prices or recipients. @param {Object} r Signed request. @param {Function} c Callback. @returns {Promise<*>} */
   evaluate: function (r, c) {
     r.httpResponse?.setHeader?.("Cache-Control", "no-store");
     const promise = Promise.resolve()
@@ -36,6 +42,6 @@ module.exports = {
       .catch(() => {
         throw new CLASSES.NodicsError("ERR_PRICING_MERCHANT_UNCONFIRMED");
       });
-    return c ? promise.then((value) => c(null, value)).catch(c) : promise;
+    return c ? promise.then((value) => c(null, value), c) : promise;
   },
 };

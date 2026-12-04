@@ -136,14 +136,26 @@ module.exports = {
             throw error;
         }
     },
+    /** Recognizes a local plaintext browser request using the registered Express transport and its socket peer. */
+    isLoopbackHttpRequest: function (request, origin) {
+        const http = request?.httpRequest;
+        const loopbackHosts = ['localhost', '127.0.0.1', '[::1]', '::1'];
+        const loopbackPeers = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+        return origin.protocol === 'http:' && loopbackHosts.includes(origin.hostname) &&
+            http?.protocol === 'http' && http.secure !== true && http.socket?.encrypted !== true &&
+            loopbackHosts.includes(http.hostname) && loopbackPeers.includes(http.socket?.remoteAddress);
+    },
     /** Resolves request-scoped cookie policy without mutating configuration. Explicit local HTTP loopback support retains Secure cookies for HTTPS; origin authorization remains mandatory. */
     config: function (request) {
-        const key =
-            request && request.browserSessionPrincipalType === 'Customer'
-                ? 'profileCustomerBrowserSession'
-                : 'profileBrowserSession';
+        const customer = request?.browserSessionPrincipalType === 'Customer';
+        const key = customer ? 'profileCustomerBrowserSession' : 'profileBrowserSession';
+        const category = customer ? 'profileCustomerBrowserSession' : 'profileEmployeeBrowserSession';
         let config = CONFIG.get(key) || {};
-        if (config.enabled !== true) {
+        const exposure = typeof SERVICE !== 'undefined' && SERVICE.DefaultRequestHandlerPipelineService;
+        const admitted = typeof exposure?.isApiExposureEnabled === 'function'
+            ? exposure.isApiExposureEnabled(category, { requireAdmission: true })
+            : config.enabled === true;
+        if (!admitted) {
             throw new CLASSES.NodicsError(
                 'ERR_AUTH_00001',
                 'Browser sessions are disabled',
@@ -153,12 +165,7 @@ module.exports = {
             const origin = request?.httpRequest?.headers?.origin;
             try {
                 const parsed = new URL(origin);
-                if (
-                    parsed.protocol === 'http:' &&
-                    ['localhost', '127.0.0.1', '[::1]'].includes(
-                        parsed.hostname,
-                    )
-                ) {
+                if (this.isLoopbackHttpRequest(request, parsed)) {
                     config = Object.assign({}, config, { secure: false });
                 }
             } catch (_) {
@@ -256,13 +263,7 @@ module.exports = {
                 'Browser session origin is invalid',
             );
         }
-        let loopback = ['localhost', '127.0.0.1', '[::1]'].includes(
-            parsed.hostname,
-        );
-        if (
-            config.secure !== true &&
-            (!loopback || parsed.protocol !== 'http:')
-        ) {
+        if (config.secure !== true && !this.isLoopbackHttpRequest(request, parsed)) {
             throw new CLASSES.NodicsError(
                 'ERR_AUTH_00001',
                 'Non-secure browser cookies are allowed only for loopback HTTP development',

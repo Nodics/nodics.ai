@@ -13,7 +13,8 @@
  * @module nodics.foundation/modules/nValidator/data/sample-v001/records/validator/defaultSampleValidatorData
  * @description Provides sample validator records for local validation demonstrations.
  * @layer data
- * @owner nValidator
+ * @owner validator
+ * @override Contribute a project Sample for different rules or registered handlers.
  */
 module.exports = {
     record0: {

@@ -10,21 +10,30 @@
  */
 
 import crypto from 'node:crypto';
+import cmsDefaults from '../../../config/properties.js';
 import { pathToFileURL } from 'node:url';
 import { completeAcceptanceWorkflow } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { readProjectEnvironmentConfiguration, projectRuntimeAcceptance, projectEndpointUrl, projectCorsOrigin, projectRuntime, projectInitializationProfile } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
-/** @module cms/acceptance/runGuidedInitializationAcceptance @description Executes the owning capability's canonical API acceptance against an explicitly selected customer deployment. @owner cms @layer tooling */
+/**
+ * @module cms/acceptance/runGuidedInitializationAcceptance
+ * @description Executes the owning capability's canonical API acceptance against an explicitly selected
+ *   customer deployment.
+ * @layer service
+ * @owner cms
+ * @override Extend the runner through its existing acceptance inputs and preserve the cms receiver checks.
+ */
 export async function runGuidedInitializationAcceptance({
   projectRoot = process.env.NODICS_PROJECT_ROOT || process.cwd(), environment = process.env,
   configuration, acceptance, execute = false, approvePublications = false,
   fetch: fetchRequest = globalThis.fetch, log = console.log,
 } = {}) {
   if (!execute || !approvePublications) throw new Error('Explicit --execute --approve-publications is required for mutating acceptance');
-  const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || '');
-  const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'WCMS_STAGED' }).guidedInitialization || {};
-  const requestTimeoutMs = boundedTimeout(config.requestTimeoutMs, 30000);
-  const initializationTimeoutMs = boundedTimeout(config.initializationTimeoutMs, 360000);
+  const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || '', environment);
+  const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'WCMS_STAGED' }, environment).guidedInitialization || {};
+  const defaults = cmsDefaults.tooling.acceptance.guidedInitialization;
+  const requestTimeoutMs = boundedTimeout(config.requestTimeoutMs, defaults.requestTimeoutMs);
+  const initializationTimeoutMs = boundedTimeout(config.initializationTimeoutMs, defaults.initializationTimeoutMs);
   const platformUrl = environment.NODICS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' });
   const processUrl = environment.NODICS_PROCESS_URL || projectEndpointUrl(environmentProfile, { role: 'PROCESS' });
   const origin = environment.AXIS_ORIGIN || projectCorsOrigin(environmentProfile, 'axis');

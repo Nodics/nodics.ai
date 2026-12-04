@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module database/test/generatedMutationParityContract @description Verifies generated mutation context and shared Workbench field rules. @layer test @owner nDatabase */
+/**
+ * @module database/test/generatedMutationParityContract
+ * @description Verifies generated mutation context and shared Workbench field rules.
+ * @layer test
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const { test, beforeEach } = require('node:test');
@@ -332,4 +338,64 @@ test('selective schema APIs cannot mutate excluded or inaccessible schema metada
     request.authData.access = 0;
     await assert.rejects(controller.save(generatedRequest({ code: 'one', name: 'One' })), { code: 'ERR_AUTH_00003' });
     assert.equal(captured.length, 0);
+});
+
+test('generated ID reads and removes use the selected provider for opaque IDs and reject malformed values', async () => {
+    const database = require('../src/service/config/defaultDatabaseConfigurationService');
+    const model = { dataBase: { getOptions: () => ({ modelHandler: 'FixtureIdentifierOwner' }) } };
+    NODICS.getModels = (moduleName, tenant) => { assert.equal(moduleName, 'mdulnm'); assert.equal(tenant, 'tenant-one'); return { mdlnm: model }; };
+    SERVICE.DefaultDatabaseConfigurationService = database;
+    UTILS.isObject = value => value && typeof value === 'object'; UTILS.isObjectId = () => false;
+    const converted = [];
+    SERVICE.FixtureIdentifierOwner = { toObjectId: value => {
+        if (typeof value !== 'string' || !value.startsWith('opaque:')) throw new Error('invalid provider ID');
+        converted.push(value); return value;
+    } };
+    for (const callback of [false, true]) {
+        const input = { ...request, httpRequest: { ...request.httpRequest, params: { id: 'opaque:record-1' } } };
+        if (callback) await new Promise((resolve, reject) => controller.get(input, (error, value) => error ? reject(error) : resolve(value)));
+        else await controller.get(input);
+        assert.deepEqual(captured.at(-1).query, { _id: 'opaque:record-1' });
+        await controller.removeById(input); assert.deepEqual(captured.at(-1).ids, ['opaque:record-1']);
+    }
+    const count = captured.length;
+    assert.throws(() => controller.get({ ...request, httpRequest: { ...request.httpRequest, params: { id: 'bad' } } }), /invalid provider ID/);
+    assert.equal(captured.length, count);
+    assert.equal(converted.length, 4);
+});
+
+
+test('generated ID routes retain MongoDB conversion and malformed-ID denial through the provider owner', async () => {
+    const database = require('../src/service/config/defaultDatabaseConfigurationService');
+    const handler = require('../../mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService');
+    const model = { dataBase: { getOptions: () => ({ modelHandler: 'DefaultMongodbDatabaseModelHandlerService' }) } };
+    NODICS.getModels = () => ({ mdlnm: model });
+    SERVICE.DefaultDatabaseConfigurationService = database;
+    SERVICE.DefaultMongodbDatabaseModelHandlerService = handler;
+    UTILS.isObject = value => value !== null && typeof value === 'object';
+    UTILS.isObjectId = require('../src/utils/utils').isObjectId;
+    const id = '507f1f77bcf86cd799439011';
+    const input = { ...request, httpRequest: { ...request.httpRequest, params: { id } } };
+    await controller.get(input);
+    assert.equal(captured.at(-1).query._id.toHexString(), id);
+    assert.equal(handler.isSafePublicScalar(captured.at(-1).query._id), true);
+    await controller.removeById(input);
+    assert.equal(captured.at(-1).ids[0].toHexString(), id);
+    const count = captured.length;
+    assert.throws(() => controller.get({ ...input, httpRequest: { ...input.httpRequest, params: { id: 'invalid' } } }));
+    assert.equal(captured.length, count);
+});
+
+test('generated reads preserve routed recursion and otherwise use only the declared boolean input', async () => {
+    for (const [routed, header, body, expected] of [
+        [true, undefined, undefined, true], [false, 'true', true, false],
+        [undefined, 'true', undefined, true], [undefined, undefined, true, true],
+        [undefined, 'true', false, false], [undefined, 'invalid', undefined, false],
+    ]) {
+        const input = { ...request, options: routed === undefined ? {} : { recursive: routed },
+            httpRequest: { ...request.httpRequest, get: () => header,
+                body: body === undefined ? {} : { options: { recursive: body } } } };
+        await controller.get(input);
+        assert.equal(captured.at(-1).options.recursive, expected);
+    }
 });

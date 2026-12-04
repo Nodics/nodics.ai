@@ -22,7 +22,9 @@ const saved = await SERVICE.DefaultCronJobScheduleDraftService.create({
 });
 ```
 
-This code does not grant access or configure a target. `ERR_JOB_00011` requires
+An authorized deployment administrator must first enroll the exact target through
+`/schedules/targets/approve` on the intended node, using the verified Enterprise.
+An inactive draft does not grant access or approve a target. `ERR_JOB_00011` requires
 original-code/digest inspection, never automatic retry. A saved inactive draft
 does not prove that the Process trigger exists, is published or can access a
 Copilot source. The canonical guide supplies deployment and recovery steps.

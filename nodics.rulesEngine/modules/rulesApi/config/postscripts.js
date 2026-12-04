@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesApi/config/postscripts @description Post-start extension declarations for rulesApi. @layer config @owner rulesApi */
+/**
+ * @module rulesApi/config/postscripts
+ * @description Post-start extension declarations for rulesApi.
+ * @layer config
+ * @owner rulesApi
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

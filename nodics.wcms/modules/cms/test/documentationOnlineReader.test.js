@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module cms/test/documentationOnlineReader.test
+ * @description Checks that online documentation resolves only pinned topics and imported guides visible to
+ *   the viewer.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 /** Verifies exact Online publication pins, employee scope, and authored project references through the HTTP controller. */

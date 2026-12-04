@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryPublication/test/discoveryGenerationRouting @description Verifies explicit owner routing and fixed manifest CAS admission with no external providers. @layer test @owner discoveryPublication */
+/**
+ * @module discoveryPublication/test/discoveryGenerationRouting
+ * @description Verifies explicit owner routing and fixed manifest CAS admission with no external providers.
+ * @layer test
+ * @owner discoveryPublication
+ * @override Extend the discoveryPublication test fixtures and expectations when this owner contract changes.
+ */
+global.UTILS = { ...global.UTILS, ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const transport = require('../src/service/defaultDiscoveryGenerationTransportService');
@@ -31,11 +38,11 @@ for (const scenario of ['local', 'remoteOnly', 'inactive', 'otherPublication']) 
         global.SERVICE = {DefaultDiscoveryGenerationPublicationService: publication, DefaultDiscoveryGenerationOwnerService: owner,
             DefaultDiscoveryGenerationTransportService: transport, DefaultDiscoveryProjectionTransportService: require('../../discoveryProjection/src/service/defaultDiscoveryProjectionTransportService'),
             DefaultRouterService: {getModuleServerConfig: () => ({getOptions: () => ({remoteOnly: scenario === 'remoteOnly'})})},
-            DefaultDiscoveryGenerationService: {get: async request => {local++; assert.deepEqual(request.query, publication.scope(scope)); assert.equal(request.searchOptions.pageSize, 2); return {code: 'SUC_DB', result: []};}}};
+            DefaultDiscoveryGenerationService: {get: async request => {local++; assert.deepEqual(request.query, publication.scope(scope)); assert.equal(request.searchOptions.pageSize, 2); return {code: 'SUC_FIND_00000', result: []};}}};
         SERVICE.DefaultModuleService = {...dms, invokeRemoteModule: async call => {
             remote++; assert.equal(call.apiName, '/internal/generation/read'); assert.equal(call.targetAuthority.publication, 'ONLINE');
             assert.equal(call.requestBody.authData, undefined); assert.equal(call.requestBody.query, undefined);
-            return {code: 'SUC_DB', result: []};
+            return {code: 'SUC_FIND_00000', result: []};
         }};
         assert.equal(await publication.read({...scope, authData: {actor: 'source'}}), null);
         assert.equal(local, scenario === 'local' ? 1 : 0); assert.equal(remote, scenario === 'local' ? 0 : 1);
@@ -48,7 +55,7 @@ test('owner transition denies identity rewriting, stale revisions, protocol down
     global.SERVICE = {DefaultDiscoveryGenerationPublicationService: publication,
         DefaultDiscoveryGenerationTransportService: {targetAuthority: () => ({publication: 'ONLINE'})},
         DefaultModuleService: {isLocalModuleActive: () => true, isCurrentRuntimeAuthority: () => true},
-        DefaultDiscoveryGenerationService: {get: async () => ({code: 'SUC_DB', result: [row]}), update: async request => {writes++; assert.equal(request.query.revision, 1); return {code: 'SUC_DB', result: {matchedCount: 0}};}}};
+        DefaultDiscoveryGenerationService: {get: async () => ({code: 'SUC_FIND_00000', result: [row]}), update: async request => {writes++; assert.equal(request.query.revision, 1); return {code: 'SUC_UPD_00000', result: {acknowledged: true, matchedCount: 0, modifiedCount: 0}};}}};
     const request = {tenant: 'tenant', authData: {actor: 'service'}, scope: {...scope}, expectedRevision: 1, patch: {revision: 2}};
     delete request.scope.tenant;
     await assert.rejects(owner.advance({...request, patch: {revision: 2, ownerCode: 'forged'}}), /Invalid/);
@@ -75,6 +82,6 @@ test('manifest routes expose no generic schema CRUD, arbitrary operation or brow
 test('actorless domain reads cross the authenticated service boundary even when the owner is cohosted', async t => {
     const saved={SERVICE:global.SERVICE,CONFIG:global.CONFIG};t.after(()=>Object.assign(global,saved));
     global.CONFIG={get:key=>key==='discovery'?{publication:{targetAuthority:{publication:'ONLINE'}}}:undefined};
-    global.SERVICE={DefaultModuleService:{invokeModule:async call=>{assert.equal(call.local,false);assert.equal(call.request.authData,undefined);assert.equal(call.requestBody.tenant,'tenant');assert.equal(call.apiName,'/internal/generation/read');return {code:'SUC_DB',result:[]};}}};
+    global.SERVICE={DefaultModuleService:{invokeModule:async call=>{assert.equal(call.local,false);assert.equal(call.request.authData,undefined);assert.equal(call.requestBody.tenant,'tenant');assert.equal(call.apiName,'/internal/generation/read');return {code:'SUC_FIND_00000',result:[]};}}};
     await transport.get({tenant:'tenant',query:scope});
 });

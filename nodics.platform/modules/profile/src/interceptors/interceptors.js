@@ -12,7 +12,7 @@
 /**
  * @module nodics.platform/modules/profile/src/interceptors/interceptors
  * @description Registers profile interceptor wiring for pipeline extension points.
- * @layer interceptors
+ * @layer interceptor
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
@@ -22,6 +22,18 @@ module.exports = {
   publicEmployeeLifecycleUpdate: { type: "schema", item: "employee", trigger: "preUpdate", active: "true", index: -70, handler: "DefaultEmployeeUpdateInterceptorService.guardPublicUpdate" },
   publicEnterpriseLifecycleRemove: { type: "schema", item: "enterprise", trigger: "preRemove", active: "true", index: -37, handler: "DefaultEnterpriseUpdateInterceptorService.guardPublicRemoval" },
   publicEnterpriseLifecycleUpdate: { type: "schema", item: "enterprise", trigger: "preUpdate", active: "true", index: -70, handler: "DefaultEnterpriseUpdateInterceptorService.guardPublicUpdate" },
+  ...Object.fromEntries([
+    ["preGet", "guardRead"], ["preSave", "guardWrite"], ["preUpdate", "guardWrite"], ["preRemove", "guardRemove"],
+  ].map(([trigger, method]) => ["browserSignupAdmission_" + trigger, {
+    type: "schema", item: "browserSignupAdmission", trigger, active: "true", index: -40,
+    handler: "DefaultCustomerBrowserSignupAdmissionService." + method,
+  }])),
+  ...Object.fromEntries([
+    ["preGet", "guardRead"], ["preSave", "guardWrite"], ["preUpdate", "guardWrite"], ["preRemove", "guardRemove"],
+  ].map(([trigger, method]) => ["externalIdentityApplication_" + trigger, {
+    type: "schema", item: "externalIdentityApplication", trigger, active: "true", index: -40,
+    handler: "DefaultExternalApplicationEnrollmentService." + method,
+  }])),
   ...Object.fromEntries(["permission", "enterpriseRole"].flatMap(item => [
     ["preGet", "authorize"], ["preSave", "validate"], ["preUpdate", "validate"], ["preRemove", "remove"],
     ["postSave", "finalize"], ["postUpdate", "finalize"], ["postRemove", "finalize"],
@@ -783,7 +795,7 @@ for (const trigger of [
     index: before ? -30 : 50,
     handler:
       "DefaultCustomerEligibilityDecisionGovernanceService." +
-      (before ? "preparePolicyChange" : "completePolicyChange"),
+      (before ? "preparePolicy" + trigger.slice(3) : "completePolicyChange"),
   };
 }
 // Preserve the existing stamp owner; only exact private metadata CAS inventory gets adapted.

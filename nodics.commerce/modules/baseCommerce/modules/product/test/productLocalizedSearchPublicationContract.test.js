@@ -14,24 +14,27 @@ const test = require('node:test');
 
 /**
  * @module product/test/productLocalizedSearchPublicationContract
- * @description Proves the sample import-to-publication-to-projection-to-nSearch boundary for every required locale.
+ * @description Proves the sample import-to-publication-to-projection-to-nSearch boundary for every required
+ *   locale.
  * @layer test
  * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
  */
 
 const publication = require('../src/service/defaultProductSearchPublicationService');
 const indexes = require('../src/search/indexes');
 const sampleProducts = require('../data/sample-v001/records/product/sampleProductData');
 const sampleLocalizations = require('../data/sample-v001/records/product/sampleProductLocalizationData');
+const searchIndexReceipt = require('./helpers/searchIndexReceipt');
 const publicationFixture = require('./helpers/searchPublication');
 let persisted, indexed, updated, removed;
 
 // Neutral owner records exercise actual Pricing and Inventory summaries together.
 const summaryRecords = {
-    priceBooks: [{ code: 'sampleRetail', tenant: 'default', currency: 'USD', status: 'ACTIVE' }],
-    priceRows: [{ code: 'samplePriceRow', tenant: 'default', priceBookCode: 'sampleRetail',
+    priceBooks: [{ code: 'sampleRetail', tenant: 'default', enterpriseCode: 'sampleEnterprise', currency: 'USD', status: 'ACTIVE' }],
+    priceRows: [{ code: 'samplePriceRow', tenant: 'default', enterpriseCode: 'sampleEnterprise', priceBookCode: 'sampleRetail',
         productCode: 'sampleRunningShoe', currency: 'USD', unitAmount: '89.00', minQuantity: '1' }],
-    inventoryBalances: [{ tenant: 'default', warehouseCode: 'sampleWarehouse', sku: 'SAMPLE-RUN-BLUE-42',
+    inventoryBalances: [{ tenant: 'default', enterpriseCode: 'sampleEnterprise', warehouseCode: 'sampleWarehouse', sku: 'SAMPLE-RUN-BLUE-42',
         available: '3', priority: 1, revision: 1 }]
 };
 
@@ -56,7 +59,7 @@ test('sample release publishes one isolated nSearch document for English and Ara
     assert.equal(persisted.length, 2);
     assert(persisted.every(item => item.model.active === true && item.model.created instanceof Date && item.model.updated instanceof Date));
     assert.equal(indexed.length, 2);
-    assert(indexed.every(item => item.moduleName === 'product' && item.indexName === 'productLocalized'));
+    assert(indexed.every(item => item.moduleName === 'product' && item.indexName === 'productLocalized' && item.authData === request.authData));
     assert.deepEqual(Object.fromEntries(indexed.map(item => [item.model.locale, item.searchOptions.analyzer])), {
         en: 'standard', ar: 'arabic'
     });
@@ -189,10 +192,40 @@ test('Product contributes a provider-neutral tenant Store and locale partitioned
 test('publication refreshes index visibility before invalidating cached search reads', async () => {
     const calls = [], search = global.SERVICE.DefaultSearchService, cache = global.SERVICE.DefaultCacheService;
     const priorRefresh = search.doRefresh;
-    search.doRefresh = async request => { calls.push('refresh:' + request.indexName); };
+    search.doRefresh = async request => { calls.push('refresh:' + request.indexName); return searchIndexReceipt.refresh(); };
     global.SERVICE.DefaultCacheService = { invalidateResource: async request => { calls.push('invalidate:' + request.resourceName); } };
     try { await publication.refreshPublishedIndex({tenant:'default'}); assert.deepEqual(calls,['refresh:productLocalized','invalidate:productLocalized']); }
     finally { if(priorRefresh)search.doRefresh=priorRefresh;else delete search.doRefresh;global.SERVICE.DefaultCacheService=cache; }
+});
+
+test('missing or partial refresh cannot invalidate reads or qualify pointer activation', async t => {
+    const search = SERVICE.DefaultSearchService; let invalidations = 0;
+    SERVICE.DefaultCacheService = { invalidateResource: async () => { invalidations++; } };
+    for (const value of [undefined, {}, { ...searchIndexReceipt.refresh(), failed: true },
+        { code:'SUC_SRCH_00000', result:{ _shards:{total:2, successful:1, failed:1} } }]) {
+        search.doRefresh = async () => value;
+        await assert.rejects(publication.refreshPublishedIndex(request), /refresh was unconfirmed/);
+    }
+    delete search.doRefresh;
+    await assert.rejects(publication.refreshPublishedIndex(request), /refresh was unconfirmed/);
+    assert.equal(invalidations, 0);
+});
+
+test('withdrawal requires both owner receipts, allowing confirmed empty retries', async () => {
+    const search = SERVICE.DefaultSearchService, store = SERVICE.DefaultProductSearchProjectionService;
+    const input = { storeCode:'s', productCode:'product' };
+    let indexed = 0;
+    search.doRemoveByQuery = async () => { indexed++; return searchIndexReceipt.remove(); };
+    for (const result of [undefined, {...searchIndexReceipt.withdraw(),failed:true},
+        {code:'SUC_UPD_00000',result:{acknowledged:true,matchedCount:1,modifiedCount:0}}]) {
+        store.update = async () => result;
+        await assert.rejects(publication.withdraw(request, input), /projection withdrawal was unconfirmed/);
+    }
+    assert.equal(indexed, 0);
+    store.update = async value => { assert.equal(value.options.upsert,false); return searchIndexReceipt.withdraw(); };
+    assert.equal((await publication.withdraw(request,input)).status,'WITHDRAWN');
+    search.doRemoveByQuery = async () => ({code:'SUC_SRCH_00000',result:{...searchIndexReceipt.remove(1).result,timed_out:true}});
+    await assert.rejects(publication.withdraw(request,input), /search withdrawal was unconfirmed/);
 });
 
 test('generated projection search ports preserve combined safe summaries and exact locale write counts', async () => {
@@ -216,4 +249,65 @@ test('generated projection search ports preserve combined safe summaries and exa
         assert.equal(model.payload.availability.sku, undefined);
         assert.equal(model.payload.availability.availableQuantity, undefined);
     }
+});
+
+test('each public summary uses the selected Enterprise; failed reads omit only the affected summary', async () => {
+    const input = { product, localizations, storeCode: 'sampleStore', variants: [{ sku: 'SAMPLE-RUN-BLUE-42' }] };
+    const enrichment = SERVICE.DefaultProductSearchEnrichmentService;
+    const observed = [];
+    for (const name of ['DefaultPriceBookService', 'DefaultPriceRowService', 'DefaultInventoryBalanceService']) {
+        const owner = SERVICE[name], get = owner.get;
+        owner.get = async r => { observed.push(r); return get(r); };
+    }
+    const both = await enrichment.enrich(request, input);
+    assert.equal(both.price.unitAmount, '89');
+    assert.equal(both.availability.available, true);
+    assert.equal(observed.length, 3);
+    assert(observed.every(r => r.query.enterpriseCode === request.enterpriseCode && r.authData.enterpriseCode === request.enterpriseCode));
+    const conflicting = { ...request, authData: { tenant: request.tenant, enterpriseCode: 'other' } };
+    assert.deepEqual(await enrichment.enrich(conflicting, input), {});
+    assert.equal(observed.length, 3);
+    SERVICE.DefaultPriceRowService.get = async () => ({ data: { failed: true, result: summaryRecords.priceRows } });
+    assert.deepEqual(await enrichment.enrich(request, input), { availability: both.availability });
+    SERVICE.DefaultInventoryBalanceService.get = async () => ({ success: false, result: summaryRecords.inventoryBalances });
+    assert.deepEqual(await enrichment.enrich(request, input), {});
+});
+
+test('Product accepts only one affirmative save from its selected index and exact document', () => {
+    const model = { code: 'p|store|en', tenant: 'default' };
+    const good = { _id: model.code, result: 'created', _shards: { failed: 0 } };
+    assert.doesNotThrow(() => publication.assertSearchSaveSucceeded({ code: 'SUC_SRCH_00000', result: [good] }, model));
+    for (const response of [undefined, {}, { result: [] }, { result: [good, good] },
+        { failed: true, result: [good] }, { result: [{ ...good, failed: true }] }, { result: [{ ...good, _id: 'other' }] },
+        { result: [{ ...good, _shards: { failed: 1 } }] }, { result: [{ error: 'private provider message' }] }]) {
+        assert.throws(() => publication.assertSearchSaveSucceeded(response, model), error =>
+            error.code === 'ERR_PRODUCT_SEARCH_INDEX_0001' && !error.message.includes('private provider message'));
+    }
+});
+
+test('publishing a fresh Product cannot index a failed generated projection read', async () => {
+    SERVICE.DefaultProductSearchProjectionService.get = async () => ({code:'SUC_FIND_00000',failed:true,result:[]});
+    await assert.rejects(publication.publish(request, {product,localizations,storeCode:'sampleStore'}), /needs reconciliation/);
+    assert.equal(indexed.length,0);
+});
+
+test('restoration indexes only the exact projection confirmed by the owning database', async () => {
+    const row = { tenant: 'default', storeCode: 's', productCode: 'p', code: 'p|s|en', locale: 'en', status: 'CURRENT',
+        sourceHash: 'original', enterpriseCode: 'merchant', payload: { code: 'p' } };
+    const request = { tenant: row.tenant };
+    const group = { storeCode: row.storeCode, productCode: row.productCode, projections: [row] };
+    const owner = SERVICE.DefaultProductSearchProjectionService;
+    for (const response of [{ code: 'SUC_FIND_00000', result: [row], failed: true },
+        { code: 'SUC_FIND_00000', count: 2, result: [row] },
+        { code: 'SUC_FIND_00000', result: [{ ...row, payload: { code: 'elsewhere' } }] },
+        ...['tenant', 'storeCode', 'productCode', 'code', 'locale', 'status', 'sourceHash', 'enterpriseCode']
+            .map(key => ({ code: 'SUC_FIND_00000', result: [{ ...row, [key]: 'different' }] }))]) {
+        owner.get = async () => response;
+        await assert.rejects(publication.restore(request, group), /needs reconciliation/);
+    }
+    assert.equal(indexed.length, 0);
+    delete owner.get;
+    await assert.rejects(publication.restore(request, group), /readback is required/);
+    await assert.rejects(publication.replaceStore(request, group), /readback is required/);
+    assert.equal(removed.length, 0);
 });

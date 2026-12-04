@@ -18,7 +18,7 @@ const _ = require('lodash');
  * hierarchy with persisted pipeline models when available, then executes
  * pipelines through `PipelineHead`.
  * @layer service
- * @owner nPipeline
+ * @owner pipeline
  * @override Project modules may override this service to customize persisted
  * pipeline loading, dynamic update policy, execution strategy, or error
  * terminals while preserving `start(name, request, response)` behavior.
@@ -28,6 +28,17 @@ const _ = require('lodash');
  * @property {Object} CLASSES.PipelineHead Runtime pipeline executor class.
  */
 module.exports = {
+    /** Validates a persisted Pipeline model code before registry lookup. */
+    validModelCode: function (code) {
+        return typeof code === 'string' && code.trim().length > 0 && code !== 'prototype' && !Object.hasOwn(Object.prototype, code);
+    },
+
+    /** Checks the tenant and status on a persisted Pipeline record. */
+    validModelRecord: function (record, tenant) {
+        return record && this.validModelCode(record.code) && (record.tenant === undefined || record.tenant === tenant) &&
+            (record.active === undefined || typeof record.active === 'boolean');
+    },
+
     /**
      * Initializes the pipeline service without starting an execution.
      * @param {Object} options Layered service initialization options.
@@ -56,31 +67,34 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves after the global `PIPELINE` registry is ready.
      * @sideEffects Replaces and mutates global `PIPELINE`.
      */
-    loadPipelines: function () {
-        return new Promise((resolve, reject) => {
-            global.PIPELINE = SERVICE.DefaultFilesLoaderService.loadFiles('/src/pipelines/pipelines.js');
-            if (!this.isPersistedPipelineModelAvailable()) {
-                this.LOG.warn('Persisted pipeline loading skipped; no pipeline model service is available');
-                resolve(true);
-                return;
+    loadPipelines: async function () {
+        const source = SERVICE.DefaultFilesLoaderService.loadFiles('/src/pipelines/pipelines.js');
+        if (!this.isPersistedPipelineModelAvailable()) {
+            this.LOG.warn('Persisted pipeline loading skipped; no pipeline model service is available');
+            global.PIPELINE = source;
+            return true;
+        }
+        const tenant = CONFIG.get('defaultTenant');
+        const pageSize = CONFIG.get('defaultPageSize', tenant);
+        let rows;
+        try {
+            rows = await UTILS.readPartitionedGeneratedRows({ get: async request => {
+                const page = await this.get(request);
+                if (page?.code !== 'SUC_FIND_00000') throw new Error('Unconfirmed Pipeline read');
+                return page;
+            } }, { tenant, query: {}, options: { skipItemCache: true, recursive: false } }, pageSize);
+        } catch (error) {
+            throw new CLASSES.NodicsError('ERR_PIPE_00000', 'The current pipeline definitions could not be verified');
+        }
+        for (const row of rows) {
+            if (!this.validModelRecord(row, tenant)) {
+                throw new CLASSES.NodicsError('ERR_PIPE_00000', 'The current pipeline definition is ambiguous');
             }
-            this.get({
-                tenant: CONFIG.get('defaultTenant') || 'default'
-            }).then(success => {
-                if (success.result && success.result.length > 0) {
-                    success.result.forEach(pipelineObj => {
-                        if (PIPELINE[pipelineObj.code]) {
-                            PIPELINE[pipelineObj.code] = _.merge(PIPELINE[pipelineObj.code], pipelineObj);
-                        } else {
-                            PIPELINE[pipelineObj.code] = pipelineObj;
-                        }
-                    });
-                }
-                resolve(true);
-            }).catch(error => {
-                reject(error);
-            });
-        });
+            if (row.active === false) delete source[row.code];
+            else source[row.code] = _.merge({}, source[row.code], row);
+        }
+        global.PIPELINE = source;
+        return true;
     },
 
     /**
@@ -93,7 +107,10 @@ module.exports = {
             return false;
         }
         try {
-            let models = NODICS.getModels(CONFIG.get('dynamoModuleName') || 'dynamo', CONFIG.get('defaultTenant') || 'default');
+            const owner = CONFIG.get('dynamoModuleName');
+            const tenant = CONFIG.get('defaultTenant');
+            if (!owner || !tenant) return false;
+            const models = NODICS.getModels(owner, tenant);
             return !!(models && models.PipelineModel);
         } catch (error) {
             return false;
@@ -109,36 +126,51 @@ module.exports = {
      * @returns {Promise<string>} Success message after registry update.
      * @sideEffects Mutates global `PIPELINE`.
      */
-    handlePipelineChangeEvent: function (request) {
-        return new Promise((resolve, reject) => {
-            this.get({
-                authData: request.authData,
-                tenant: request.tenant,
-                searchOptions: {
-                    projection: { _id: 0 }
-                },
-                query: {
-                    code: {
-                        $in: request.event.data.models
-                    }
-                }
-            }).then(success => {
-                if (success.result && success.result.length > 0) {
-                    success.result.forEach(pipeline => {
-                        if (!pipeline.active && PIPELINE[pipeline.code]) {
-                            delete PIPELINE[pipeline.code];
-                        } else if (PIPELINE[pipeline.code]) {
-                            PIPELINE[pipeline.code] = _.merge(PIPELINE[pipeline.code], pipeline);
-                        } else {
-                            PIPELINE[pipeline.code] = pipeline;
-                        }
-                    });
-                }
-                resolve('Successfully pipeline updated');
-            }).catch(error => {
-                reject(error);
+    handlePipelineChangeEvent: async function (request) {
+        const tenant = CONFIG.get('defaultTenant');
+        const owner = CONFIG.get('dynamoModuleName');
+        const event = request?.event;
+        const removed = event?.event === 'pipelineRemoved';
+        const models = event?.data?.models;
+        const codes = removed && Array.isArray(models) ? models.map(model => this.validModelRecord(model, tenant) && model.code) : models;
+        if (!owner || !tenant || request?.tenant !== tenant || event?.tenant !== tenant ||
+            (request.authData?.tenant !== undefined && request.authData.tenant !== tenant) ||
+            event.sourceName !== owner || event.target !== owner ||
+            (request.moduleName !== undefined && request.moduleName !== owner) ||
+            (event.moduleName !== undefined && event.moduleName !== owner) ||
+            !['pipelineSave', 'pipelineUpdated', 'pipelineRemoved'].includes(event.event) || event.data?.schemaName !== 'pipeline' ||
+            (removed ? event.data?.modelName !== 'PipelineModel' : event.data?.propertyName !== 'code') || !Array.isArray(codes) || !codes.length ||
+            codes.some(code => !this.validModelCode(code)) ||
+            !this.isPersistedPipelineModelAvailable()) {
+            throw new CLASSES.NodicsError('ERR_PIPE_00000', 'Pipeline change requires the current owner and its model codes');
+        }
+        const selected = new Set(codes);
+        const refresh = (this.pendingPipelineChange || Promise.resolve()).catch(() => {}).then(async () => {
+            const response = await this.get({
+                authData: request.authData, tenant, options: { skipItemCache: true, recursive: false },
+                searchOptions: { pageNumber: 1, pageSize: selected.size, projection: { _id: 0 } },
+                query: { code: { $in: [...selected] } }
             });
+            const rows = response?.result;
+            if (!UTILS.isCompleteGeneratedFind(response, selected.size) ||
+                (removed ? response.count !== rows.length : rows.length !== selected.size) ||
+                rows.some(row => !this.validModelRecord(row, tenant) || !selected.has(row.code))) {
+                throw new CLASSES.NodicsError('ERR_PIPE_00000', 'The current pipeline changes could not be verified');
+            }
+            const source = SERVICE.DefaultFilesLoaderService.loadFiles('/src/pipelines/pipelines.js');
+            const current = new Map(rows.map(row => [row.code, row]));
+            for (const code of selected) {
+                const row = current.get(code);
+                if (row?.active === false) delete PIPELINE[code];
+                else if (row) PIPELINE[code] = _.merge({}, source[code], row);
+                else if (Object.hasOwn(source, code)) PIPELINE[code] = source[code];
+                else delete PIPELINE[code];
+            }
+            return removed ? 'Successfully pipeline removed' : 'Successfully pipeline updated';
         });
+        this.pendingPipelineChange = refresh;
+        try { return await refresh; }
+        finally { if (this.pendingPipelineChange === refresh) this.pendingPipelineChange = undefined; }
     },
 
     /**
@@ -151,14 +183,10 @@ module.exports = {
      * @sideEffects Deletes entries from global `PIPELINE`.
      */
     handlePipelineRemovedEvent: function (request) {
-        return new Promise((resolve, reject) => {
-            if (request.event.data.models && request.event.data.models.length > 0) {
-                request.event.data.models.forEach(pipeline => {
-                    if (PIPELINE[pipeline.code]) delete PIPELINE[pipeline.code];
-                });
-            }
-            resolve('Successfully pipeline removed');
-        });
+        if (request?.event?.event !== 'pipelineRemoved') {
+            return Promise.reject(new CLASSES.NodicsError('ERR_PIPE_00000', 'Pipeline removal requires its owner event'));
+        }
+        return this.handlePipelineChangeEvent(request);
     },
 
     /**
@@ -215,7 +243,7 @@ module.exports = {
     start: function (name, request, response) {
         SERVICE.DefaultLoggerService.inheritRequestPrivacy(request);
         return new Promise((resolve, reject) => {
-            if ((typeof name === 'string' || name instanceof String) && name !== 'defaultPipeline' && PIPELINE[name]) {
+            if ((typeof name === 'string' || name instanceof String) && name !== 'defaultPipeline' && Object.hasOwn(PIPELINE, name) && PIPELINE[name] && PIPELINE[name].active !== false) {
                 let id = name + '_' + UTILS.generateUniqueCode();
                 try {
                     let defaultPipeline = _.merge({}, PIPELINE.defaultPipeline);

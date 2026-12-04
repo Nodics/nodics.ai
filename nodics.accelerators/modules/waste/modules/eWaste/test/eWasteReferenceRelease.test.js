@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module eWaste/test/eWasteReferenceRelease @description Verifies neutral source adoption through nImport with in-memory ports, independently of any customer checkout. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteReferenceRelease @description Verifies neutral source adoption through nImport with in-memory ports, independently of any customer checkout. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const path = require('node:path');

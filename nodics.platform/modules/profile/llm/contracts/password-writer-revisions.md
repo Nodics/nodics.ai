@@ -73,9 +73,9 @@ install the marker; it uses the actual [database primitive](../../../../../nodic
 | Enterprise employee/admin registration | `DefaultEnterpriseRegistrationService.provisionOwned` uses insert-only deterministic Password generated save, never an overwrite. Fresh credential and completion re-ack now validate actual configured policy and positive token before adoption. Existing conflicting/inactive originals refuse.                                                                                                                                                                                                                                                                                                                            |
 | Customer registration                  | `DefaultCustomerRegistrationService` supplies a nested new Password; `DefaultModelService.saveNestedModels` dispatches generated `saveAll`. No credential update or separate customer persistence path was found. New managed child credentials initialize once; an existing child update must carry its original revision.                                                                                                                                                                                                                                                                                                   |
 | Generic Employee/User creation         | The existing `user.refSchema.password` saves nested objects through the same generated child lifecycle. Reference-only descriptors stay references and do not write Password. Ordinary unrelated Employee changes remain unchanged.                                                                                                                                                                                                                                                                                                                                                                                           |
-| Local administrator bootstrap repair   | `DefaultMandatoryIdentityBootstrapService.reconcileLocalAdministratorCredential` freshly inventories configured administrators and resolves the original Password owner in both legacy and managed modes. Matching proof is a zero-write result. Repair uses generated update against the exact original ID, unchanged login/code and either original hash or managed revision, with active/absence filters and no upsert. It requires exactly one matched receipt and fresh readback (including the next managed revision). It never relinks Employee, creates a natural-code replacement or reactivates a retired original. |
+| Built-in administrator self-service | Profile changes only the exact native administrator's original Password with proof of the current password, an exact conditional generated write and current security-stamp acknowledgement. Startup does not rewrite installed credentials. |
 | Password recovery/reset                | `DefaultEmployeeRecoveryService.complete` uses the fresh original credential and actual prepared model policy. Configured selectors are hash-free and revision-fenced; the private consumed continuation stores only credential ID/code/original revision. `confirmReset` requires that exact next revision, active original and matching proof before stamp/completion. Pre-write same-password and competing-version states cannot fake a reset receipt. Unmanaged reset retains its old conditional hash predicate.                                                                                                        |
-| Administrative/general password change | Generated `DefaultPasswordService.save/update` uses the shared managed pipeline. The existing Password preSave/preUpdate interceptor still hashes plaintext. Configured updates require an explicit original code/revision and plain patch; no new change-password facade or authority is introduced.                                                                                                                                                                                                                                                                                                                         |
+| Administrative/general password change | Generated `DefaultPasswordService.save/update` uses the shared managed pipeline. The existing Password preSave/preUpdate interceptor still hashes plaintext. Configured updates require an explicit original code/revision and plain patch; generated HTTP Password mutations stay disabled.                                                                                                                                                                                                                                                                                                                         |
 | Generic removal                        | Generated remove delegates to the same managed CAS with original token and non-retired state. Token-free convenience removers, bulk mutation, operators and dotted changes do not acquire implicit tokens or bypass the managed contract; unsupported selections refuse.                                                                                                                                                                                                                                                                                                                                                      |
 | Local/remote/release/file imports      | `DefaultModelImportProcessService` reconciles managed `saveAll` tokens through fresh uncached generated reads, retains first snapshots across retries, rejects inactive or unmigrated original credentials, then uses ordinary generated save. Runtime fallback services and nested imports also invoke those pipelines. Source rows do not own technical revision values.                                                                                                                                                                                                                                                    |
 | Historical linking                     | `DefaultCanonicalHistoricalIdentityLinkService` uses the private actual generated retirement primitive with exact original token, marker and recovery stages. It never uses the ordinary change/reset path as retirement admission.                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -88,6 +88,35 @@ reconciliation. Authentication, Membership, Consent, customer participation,
 security stamps and migration assessment contain Password reads; they are not
 additional credential writers. Source data contributes through the same import
 and nested-save paths. This inventory is not an installed custom-writer audit.
+
+## Built-in Administrator Self-service
+
+Send a secure `POST /nodics/profile/v0/identity/credential/change-password` with
+the current native Employee access token in `Authorization: Bearer ...`. The
+JSON body contains only `currentPassword` and `newPassword`. nRouter requires
+`identity.credential.rotate`, private request capture and a runtime-config
+administrator session. Profile also requires local OPERATIONAL ownership and
+fresh active native `admin` Employee coordinates, the original default
+Enterprise and authority tenant, a current PASSWORD security stamp, and the
+persisted reserved Platform-administrator grant. A service, impersonated,
+linked, or enterprise-switched session cannot use this operation.
+
+Incorrect proof counts toward the existing native Employee lockout. A proposed
+password follows nAuth's strict administrator password strength policy and must
+fit bcrypt's 72-byte UTF-8 limit. Profile changes only the existing active
+Password with one generated, non-upserting conditional update. A managed writer
+requires the original credential code and revision. The stock Password schema
+uses the original `_id` and login ID with its stored hash in legacy mode.
+Profile checks the exact updated credential and the advanced Employee security
+stamp before returning `passwordChanged: true` and `signInRequired: true`.
+Previously issued access and refresh credentials no longer authorize the
+administrator. The client signs in again through the normal Profile session
+route. Responses, audit events and traces carry no submitted secrets.
+
+An uncertain result is not retried by the service. The operator verifies
+delivery of the change using the normal sign-in journey. Launch-time bootstrap
+input remains a separately managed installation credential. Startup never
+replaces an installed administrator credential.
 
 ## Owner Helpers And Recovery Limits
 
@@ -161,7 +190,7 @@ runtime restart require separate explicit operator authorization and live eviden
 Focused fixtures are `../../test/passwordOwnershipPipelineContract.test.js`,
 `../../test/passwordWriterRevisionContract.test.js`,
 `../../test/employeeRecoveryContract.test.js`, and
-`../../../../foundation/nDatabase/database/test/credentialWriterRevisionContract.test.js`.
+`../../../../../nodics.foundation/modules/nDatabase/database/test/credentialWriterRevisionContract.test.js`.
 They cover configured/legacy policy, fresh original bootstrap identity, recovery
 next-revision receipts, generic create/change/remove, retired and competing state,
 and retained import snapshots. The ownership fixture exercises real generated

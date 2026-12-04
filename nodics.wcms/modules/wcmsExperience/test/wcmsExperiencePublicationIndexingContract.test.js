@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module wcmsExperience/test/wcmsExperiencePublicationIndexingContract.test
+ * @description Checks publication-event dispatch to the governed online generation and indexing owners.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -23,4 +31,30 @@ test('committed events delegate guarded Online generation publication and never 
  SERVICE.DefaultWcmsExperienceOnlinePublicationService.publish=async()=>{throw new Error('unacknowledged');};
  await assert.rejects(indexing.handlePublicationEvent({eventType:'CMS_ONLINE_CHANGED',manifestCode:'manifest',operation:'DEPLOY'},{tenant:'tenant'}),/unacknowledged/);
  assert.equal((await indexing.handlePublicationEvent({eventType:'OTHER'},{})).skipped,true);
+});
+
+test('outbox retry keeps the CMS persistence identity local to frozen source reads', async () => {
+    const online = require('../src/service/defaultWcmsExperienceOnlinePublicationService');
+    const actor = { principalType: 'service', tenant: 'tenant', userGroups: [] };
+    const cms = { tenant: 'tenant', authData: { ...actor, isSystem: true } };
+    const projections = [];
+    const context = {
+        ...online,
+        scope(site, request) { assert.equal(request.authData, actor); return { site, tenant: request.tenant }; },
+        async source(site, request) { assert.equal(request, cms); return { digest: 'current', values: [] }; }
+    };
+    global.SERVICE = {
+        DefaultDiscoveryGenerationPublicationService: { async unchanged(scope, descriptor, options) {
+            projections.push(scope); await options.assertCurrent(); return { currentGeneration: { token: 'current' } };
+        } },
+        DefaultCmsPublicationManifestOrchestrationService: { async getManifest(_code, request) {
+            assert.equal(request, cms); return { snapshot: { site: 'site' } };
+        } },
+        DefaultWcmsExperienceOnlinePublicationService: context
+    };
+    global.CONFIG = { get: key => key === 'wcmsExperience' ? { enabled: true, projection: { provider: 'DISCOVERY' } } : {} };
+    const result = await indexing.handlePublicationEvent({ code: 'event', eventType: 'CMS_ONLINE_CHANGED',
+        manifestCode: 'manifest', operation: 'DEPLOY', attempts: 3 }, cms, actor);
+    assert.equal(result.unchanged, true);
+    assert.deepEqual(projections, [{ site: 'site', tenant: 'tenant' }]);
 });

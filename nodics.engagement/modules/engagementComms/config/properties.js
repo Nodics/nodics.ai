@@ -11,7 +11,7 @@
 
 /**
  * @module engagementComms/config/properties
- * @description Reserves the layered configuration boundary for engagementComms; no active business defaults are enabled.
+ * @description Supplies the scenario, purpose and channel defaults a caller may select for the Engagement communication bridge.
  * @layer config
  * @owner engagementComms
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.

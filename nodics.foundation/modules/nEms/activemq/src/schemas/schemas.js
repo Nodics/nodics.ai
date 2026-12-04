@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nEms/activemq/src/schemas/schemas
- * @description Defines nEms schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nEms
+ * @description Reserves the extension point for activemq schema definitions. This file contributes no entries.
+ * @layer schema
+ * @owner activemq
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

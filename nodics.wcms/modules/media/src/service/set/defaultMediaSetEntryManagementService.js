@@ -39,7 +39,7 @@ module.exports = {
         if (!SERVICE.DefaultMediaLibraryService.inScope(asset, request) || asset.status !== 'READY') {
             throw new CLASSES.NodicsError('ERR_MED_00014', 'Choose a ready Media item in the current enterprise');
         }
-        const format = SERVICE.DefaultMediaStoragePolicyService.getFormatPolicy(model.formatCode || asset.formatCode);
+        const format = SERVICE.DefaultMediaStoragePolicyService.getFormatPolicy(model.formatCode || asset.formatCode, context.tenant);
         if (format.code !== asset.formatCode) {
             throw new CLASSES.NodicsError('ERR_MED_00010', 'The Media item does not contain the selected format');
         }
@@ -61,7 +61,7 @@ module.exports = {
 
     /** Reads at most one exact row with the original actor and verifies its acknowledgement. */
     readScoped: async function (service, context, query) {
-        const result = await service.get({ ...context, query, skipcache: true, searchOptions: { limit: 2 } });
+        const result = await service.get({ ...context, query, skipcache: true, searchOptions: { pageSize: 2, pageNumber: 1 } });
         if (!this.acknowledged(result) || !Array.isArray(result.result) || result.result.length > 1 ||
             result.result.some(row => !row || !Object.entries(query).every(([key, value]) => row[key] === value))) {
             throw new CLASSES.NodicsError('ERR_MED_00015', 'Scoped Media set read could not be confirmed');

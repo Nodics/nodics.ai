@@ -32,9 +32,7 @@ module.exports = {
                 cache: { enabled: false },
                 help: {
                     requestType: 'public',
-                    message: 'Resolve Online WCMS Experience slots for a storefront journey.',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/wcmsExperience/delivery/resolve'
+                    message: 'Resolve Online WCMS Experience slots for a storefront journey.'
                 }
             }
         },

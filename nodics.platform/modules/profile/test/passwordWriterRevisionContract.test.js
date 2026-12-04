@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/passwordWriterRevisionContract @description Deferred actual Password writer policy, recovery acknowledgement and bootstrap original-reference fixtures; no installed or behavioral qualification. @layer test @owner profile */
+/**
+ * @module profile/test/passwordWriterRevisionContract
+ * @description Deferred actual Password writer policy, recovery acknowledgement and bootstrap
+ *   original-reference fixtures; no installed or behavioral qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const writer = require("../src/service/interceptors/defaultPasswordSaveInterceptorService");

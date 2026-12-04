@@ -17,7 +17,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import facade from '../src/facade/defaultWasteInternalFacade.js';
-/** @module wasteApi/test/wasteManagementAcceptance @description Exercises canonical journey with real domain services and injected transport. @layer test @owner wasteApi */
+/**
+ * @module wasteApi/test/wasteManagementAcceptance
+ * @description Exercises canonical journey with real domain services and injected transport.
+ * @layer test
+ * @owner wasteApi
+ * @override Extend the wasteApi test fixtures and expectations when this owner contract changes.
+ */
 function fixture() {
   return { runId: 'partner-run', submissionCode: 'partner-sub', resultCode: 'partner-impact', requiresReceipt: true,
     collectionPoint: { code: 'partner-centre', collectionPointType: 'RECYCLING_DROP_OFF' },

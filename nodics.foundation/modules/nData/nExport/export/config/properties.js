@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nExport/export/config/properties
  * @description Defines default nExport configuration used during module startup and layering.
  * @layer config
- * @owner nExport
+ * @owner export
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -31,7 +31,7 @@ module.exports = {
   apiExposure: {
     categories: {
       dataExport: {
-        enabled: false,
+        receiverSelectable: true,
       },
       dataExportStatus: {
         enabled: true,

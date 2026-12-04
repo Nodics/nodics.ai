@@ -26,9 +26,18 @@ module.exports = {
   authorize: function (
     request,
     permission = "copilot.knowledge.cleanup.execute",
+    resolved,
   ) {
+    const base = resolved || SERVICE.DefaultCopilotKnowledgeRuntimeService.configuration();
+    const owner = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+    return owner && !resolved
+      ? owner.migratedConfiguration(request, base).then(configuration =>
+          this.authorizeWithConfiguration(request, permission, configuration))
+      : this.authorizeWithConfiguration(request, permission, base);
+  },
+  /** Applies existing maintenance permission and routing to the selected policy. */
+  authorizeWithConfiguration: function (request, permission, configuration) {
     const runtime = SERVICE.DefaultCopilotKnowledgeRuntimeService;
-    const configuration = runtime.configuration();
     const source = runtime.authorizeManagement(request, configuration);
     const context = runtime.securityContext(request, configuration);
     if (
@@ -78,12 +87,13 @@ module.exports = {
     selected,
     permission = "copilot.knowledge.cleanup.execute",
   ) {
+    const verify = current => {
+      if (current.binding !== selected.binding ||
+          current.source.sourcePolicyDigest !== selected.source.sourcePolicyDigest)
+        this.fail();
+    };
     const current = this.authorize(request, permission);
-    if (
-      current.binding !== selected.binding ||
-      current.source.sourcePolicyDigest !== selected.source.sourcePolicyDigest
-    )
-      this.fail();
+    return current?.then ? current.then(verify) : verify(current);
   },
   /** Appends exact immutable authorization/completion evidence through generated persistence. @param {Object} request Trusted employee. @param {Object} selected Authorized source. @param {string} operationCode Correlation identity. @param {string} stage Receipt stage. @param {number} revision Manifest revision. @returns {Promise<void>} Resolves only on exact acknowledgement. */
   audit: async function (request, selected, operationCode, stage, revision) {
@@ -125,7 +135,7 @@ module.exports = {
   },
   /** Reads a bounded cleanup review without index mutation or writer takeover. @param {Object} request Trusted employee request. @returns {Promise<Object>} Inert review. */
   preview: async function (request) {
-    const selected = this.authorize(request);
+    const selected = await this.authorize(request);
     if (Object.keys(request.body || {}).length) this.fail();
     let manifest;
     try {
@@ -136,7 +146,7 @@ module.exports = {
     } catch {
       this.fail();
     }
-    this.current(request, selected);
+    await this.current(request, selected);
     if (!manifest || manifest.pendingGeneration) this.fail();
     const eligibleGenerations =
       SERVICE.DefaultDiscoveryGenerationPublicationService.cleanupTokens(
@@ -156,7 +166,7 @@ module.exports = {
   },
   /** Executes exact reviewed published or quiescent debt; failures never authorize automatic retries. @param {Object} request Trusted confirmation. @returns {Promise<Object>} Acknowledged maintenance result. */
   execute: async function (request) {
-    const selected = this.authorize(request);
+    const selected = await this.authorize(request);
     const body = request.body || {};
     if (
       Object.keys(body).length !== 4 ||
@@ -188,7 +198,7 @@ module.exports = {
       )
         this.fail();
       const operationCode = "cleanup-" + crypto.randomUUID();
-      this.current(request, selected);
+      await this.current(request, selected);
       await this.audit(
         request,
         selected,
@@ -201,7 +211,7 @@ module.exports = {
         publishedOnly: false,
         assertCurrent: () => this.current(request, selected),
       });
-      this.current(request, selected);
+      await this.current(request, selected);
       if (!result || owner.cleanupTokens(result).length) this.fail();
       await this.audit(
         request,
@@ -210,7 +220,7 @@ module.exports = {
         "CLEANUP_COMPLETED",
         result.revision,
       );
-      this.current(request, selected);
+      await this.current(request, selected);
       return {
         contractVersion: 1,
         state: "CLEANED",

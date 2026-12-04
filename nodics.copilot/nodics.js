@@ -13,7 +13,7 @@
  * @module nodics.copilot
  * @description Generated Nodics lifecycle entrypoint for nodics.copilot.
  * @layer module
- * @owner generated
+ * @owner nodics.copilot
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

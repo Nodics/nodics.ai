@@ -14,7 +14,6 @@ module.exports = {
   backofficeApplicationInitialization: {
     profiles: {
       nexus: {
-        code: "nexus",
         type: "WEBSITE_BUNDLE",
         owner: "nexus.web",
         applicationCode: "nexus",
@@ -40,12 +39,7 @@ module.exports = {
           value: [
             {
               code: "media:mediaPublicationWorkflow",
-              kind: "Media publication approval workflow",
-              required: true,
-              trigger: "USER",
-              dataType: "init",
-              targetServer: "process",
-              targetRuntimeRole: "PROCESS",
+              useOwnerRelease: true,
             },
             {
               code: "nexus.web:nexusCorporateSite",
@@ -53,7 +47,6 @@ module.exports = {
               required: true,
               trigger: "ACTIVATION",
               dataType: "sample",
-              targetServer: "wcmsStaged",
               targetRuntimeRole: "WCMS_STAGED",
             },
             {
@@ -62,7 +55,6 @@ module.exports = {
               required: true,
               trigger: "ACTIVATION",
               dataType: "sample",
-              targetServer: "wcmsStaged",
               targetRuntimeRole: "WCMS_STAGED",
             },
             {
@@ -71,7 +63,6 @@ module.exports = {
               required: true,
               trigger: "ACTIVATION",
               dataType: "sample",
-              targetServer: "wcmsStaged",
               targetRuntimeRole: "WCMS_STAGED",
             },
             {
@@ -80,7 +71,6 @@ module.exports = {
               kind: "Corporate media files",
               required: true,
               trigger: "ACTIVATION",
-              targetServer: "wcmsStaged",
               targetRuntimeRole: "WCMS_STAGED",
               manifestPath:
                 "data/sample-v001/content/assets/nexus-cms-media/assetManifest.js",
@@ -93,8 +83,7 @@ module.exports = {
               required: true,
               trigger: "ACTIVATION",
               dataType: "sample",
-              targetServer: "engagementServer",
-              targetRuntimeRole: "ENGAGEMENT",
+              targetAuthority: { publication: "OPERATIONAL" },
             },
           ],
         },

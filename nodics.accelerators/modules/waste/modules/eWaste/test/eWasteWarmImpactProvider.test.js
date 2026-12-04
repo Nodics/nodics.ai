@@ -9,7 +9,9 @@
 
  */
 
-/** @module eWaste/test/eWasteWarmImpactProvider @description Checks sourced WARM factors, weight uncertainty, unsupported boundaries and provider provenance through the real dispatcher. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteWarmImpactProvider @description Checks sourced WARM factors, weight uncertainty, unsupported boundaries and provider provenance through the real dispatcher. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const provider = require("../src/service/defaultEWasteWarmImpactProviderService");

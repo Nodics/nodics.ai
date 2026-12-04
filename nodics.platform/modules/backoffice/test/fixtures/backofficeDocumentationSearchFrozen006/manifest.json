@@ -1,0 +1,79 @@
+{
+  "contractVersion": 2,
+  "module": "backoffice",
+  "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "backoffice permissionCatalogue",
+      "description": "Explicit backoffice identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "backoffice",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/backofficePermissionHeader.js": "82b4c319a6a94bd7322d9a946b7757b7575556e0a5d0e1461f3cca6bc681480b",
+        "init-v001/records/identity/backofficePermissionData.js": "ad55afef84e1164168753b9719f0ccbc3d380caa6fec76734f2b7ef21e2eced4"
+      }
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "backoffice",
+      "version": "0.0.6",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 4,
+      "components": 4,
+      "routes": 4,
+      "releaseChecksum": "03dafe86aad679f712ac7720d76f086e129c70a92c82ecb6fc313f29a10c3bd7",
+      "generatedHashes": {
+        "docs-v001/records/documentation/backofficeDocumentationRelease006NodeData.js": "ae8e4d6b2c3bbe076110944ccb40530836041bfe265ce5b98afb227f1c046ae4",
+        "docs-v001/records/documentation/backofficeDocumentationPageData.js": "6b659fabcefc24463e74f03fa5c23bfed0407714c2d6b0ef506db47157258c7d",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006RouteData.js": "b4ce7ba38f06383c27efd7dd0c8b8850aa127b4e0664f82a82d19783d3e9ae6e",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006PageMetadataData.js": "9630255858a458cb5587f213356329bcf188078e9632267f9fb3a5cd1095a83e",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006PublicationStateData.js": "181964b4882a8191779f6d25ef0ec1537100bbce63727744cd0821feda1fef3e",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006SearchMetadataData.js": "c7cff694fdf6473407e47245b5edd8745c5a71457787c91cf1de695b0e2f8b22",
+        "docs-v001/records/documentation/backofficeDocumentationRelease006ComponentData.js": "11c2829ce830807e9ff4645aa244f3d2c65c3be6e9abffc6a4ef1180358ba8c3",
+        "docs-v001/headers/102_backofficeDocumentationRelease006ContentPackHeader.js": "8a3903d526080b2dd26427e47f87131bd5d0ad1f5753f8eabda80f1b4040955d"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -11,11 +11,17 @@
 
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/utils/utils
- * @description Provides shared nEms utility exports for utils.
- * @layer utils
- * @owner nEms
+ * @description Defines EMS client route metadata helpers.
+ * @layer module
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
-
+    /** Describes the supported list and named-list forms for a batch close command. */
+    emsCloseRequestBody: function (field, nameList) {
+        return { required: true, content: { 'application/json': { schema: { oneOf: [
+            nameList,
+            { type: 'object', required: [field], properties: { [field]: nameList } },
+        ] } } } };
+    },
 };

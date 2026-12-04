@@ -18,7 +18,16 @@
  */
 const assert = require('assert');
 const properties = require('../config/properties').backofficeRegistry;
-const budget = properties.benchmark;
+const budget = {
+  registrationModules: 128,
+  registryLeases: 2000,
+  hostedModulesPerInstance: 64,
+  concurrentRefreshRequests: 32,
+  maxAdminResultPage: 100,
+  maxAdminStoreScans: 3,
+  maxAvailabilityProbesPerInstance: 1,
+  maxRefreshExecutionsPerIdempotencyKey: 1,
+};
 const elapsedMs = (started) => Number(process.hrtime.bigint() - started) / 1000000;
 global.CONFIG = {
     get: (key) => (key === 'backofficeRegistry' ? properties : key === 'defaultTenant' ? 'default' : undefined),

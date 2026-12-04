@@ -16,7 +16,7 @@ const { spawnSync } = require('child_process');
 /**
  * @module nTest/service/tooling/defaultGeneratedTestRunnerService
  * @description Discovers and executes generated schema, API, API-scenario, and opt-in destructive CRUD tests across a target Nodics project.
- * @layer tooling
+ * @layer service
  * @owner nTest
  * @override Projects may contribute generated tests or explicitly replace this command without bypassing destructive-test selection.
  */
@@ -62,6 +62,7 @@ module.exports = exportedService = {
             return;
         }
 
+        if (!entry.isFile()) return;
         if ((this.isGeneratedTestPath || exportedService.isGeneratedTestPath).call(this, entryPath, options)) {
             tests.push(entryPath);
         }
@@ -92,8 +93,9 @@ module.exports = exportedService = {
         if (!serverCode) throw new Error('Select --server=<code> or --root=<generated-test-root> for generated tests');
         const runtime = require('../../../../nTooling/src/service/project/defaultProjectRuntimeStartService');
         const environmentArg = args.find(value => value.startsWith('--environment='));
-        const selectedEnvironment = Object.assign({}, environment, environmentArg ? { ENV: environmentArg.slice('--environment='.length) } : {});
-        const server = runtime.resolveServer(home, runtime.readManifest(home), serverCode, selectedEnvironment);
+        const selectedEnvironment = { ...environment, ENV: environmentArg ? environmentArg.slice('--environment='.length) : environment.ENV || environment.E };
+        runtime.readManifest(home);
+        const server = runtime.resolveServer(home, serverCode, selectedEnvironment);
         return path.join(home, 'envs', server.environment, server.server, 'test', 'gen');
     },
 

@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/export/src/utils/utils
- * @description Provides shared nExport utility exports for export orchestration helpers.
- * @layer utils
- * @owner nExport
+ * @description Reserves the extension point for export utility functions. This file contributes no entries.
+ * @layer module
+ * @owner export
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

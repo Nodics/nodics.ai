@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module backoffice/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/backofficeDocumentationRelease003PageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner backoffice
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description BackOffice documentation 0.0.3 metadata correction; unchanged article source remains selected. */
 module.exports = {
   "record0": {

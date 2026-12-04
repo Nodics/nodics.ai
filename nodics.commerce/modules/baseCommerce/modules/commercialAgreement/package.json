@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "index": "76.15",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "main": "nodics.js",
   "description": "Enterprise commercial assignments, descriptive terms, amendments and benefit evidence.",
   "nodics": {

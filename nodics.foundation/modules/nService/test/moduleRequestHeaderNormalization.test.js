@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nService/test/moduleRequestHeaderNormalization.test
+ * @description Checks the target URL and forwarded headers for an inter-module request.
+ * @layer test
+ * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {

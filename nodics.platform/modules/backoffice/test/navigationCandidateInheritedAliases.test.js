@@ -8,7 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module backoffice/test/navigationCandidateInheritedAliases @description Verifies exact authorized inherited navigation aliases without admitting new routing or execution authority. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/navigationCandidateInheritedAliases
+ * @description Verifies exact authorized inherited navigation aliases without admitting new routing or
+ *   execution authority.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/registry/defaultBackofficeRegistryService');

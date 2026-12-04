@@ -10,6 +10,13 @@
  */
 
 "use strict";
+const { isCompleteGeneratedFind } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const checkoutChannelRoute = require("../router/routers").eWaste.experience.checkoutChannelSource;
+const { isDeepStrictEqual } = require("node:util");
+const { applicationCode } = require("../utils/utils");
+const marketplaceTerms = new WeakMap();
+const marketplaceBindings = new WeakMap();
+
 /** @module eWaste/service/defaultEWasteMarketplaceService @description Composes Product discovery and customer Commerce checkout with Waste ownership and Loyalty references. @layer service @owner eWaste @override Configured stores and settlement policies remain in later layers. */
 module.exports = {
   /** Rejects incomplete catalogue reads without exposing provider details. */
@@ -19,8 +26,8 @@ module.exports = {
     throw error;
   },
   /** Calls only the configured store's published Product customer API. Caller store/runtime fields are never forwarded. */
-  products: function (request, path, selectors) {
-    const { storeCode, locale } = this.settings();
+  products: async function (request, path, selectors) {
+    const { storeCode, locale } = await this.settingsFor(request);
     if (!this.bindingIdentifier(storeCode) || !this.bindingLocale(locale))
       this.catalogueFailure("Marketplace discovery binding is unavailable", 503);
     const query = new URLSearchParams({ storeCode, locale });
@@ -33,8 +40,11 @@ module.exports = {
       request,
       "product",
       "commerce",
-      path + "?" + query,
+      path,
       "GET",
+      undefined,
+      undefined,
+      { params: query },
     );
   },
   /** Projects customer-facing copy only; arbitrary localized attributes are never serialized. */
@@ -91,7 +101,6 @@ module.exports = {
     if (
       !["ASSET", "BUNDLE", "COUPON"].includes(attrs.kind) ||
       !price ||
-      price.currency !== this.settings().currency ||
       !/^(0|[1-9]\d*)(\.\d+)?$/.test(String(price.unitAmount)) ||
       (attrs.kind !== "COUPON" && !/[1-9]/.test(String(price.unitAmount)))
     )
@@ -102,7 +111,8 @@ module.exports = {
         Date.parse(expiresAt) <= Date.now())
     )
       return null;
-    const commerce = this.commerceBinding(product);
+    const binding = await this.checkoutTerms(request);
+    const commerce = this.commerceBinding(product, binding);
     if (!commerce) return null;
     const acquisitionRequirements = attrs.kind === 'COUPON' ? this.acquisitionRequirements(product) : undefined;
     let asset, descriptor, auction;
@@ -111,10 +121,10 @@ module.exports = {
       if (terms?.enabled !== true || terms.mode !== 'AUCTION' || typeof terms.publicationCode !== 'string')
         this.catalogueFailure('Published bundle auction terms are unavailable');
       const source = await this.experience().remote(request, 'bidding', 'commerce', '/internal/auctions/publication', 'POST', {
-        productCode: product.productCode, publicationCode: terms.publicationCode, storeCode: this.settings().storeCode,
+        productCode: product.productCode, publicationCode: terms.publicationCode, storeCode: binding.storeCode,
       });
       if (source?.productCode !== product.productCode || source.publicationCode !== terms.publicationCode ||
-          source.storeCode !== this.settings().storeCode || !(source.roundCode === null || /^AUCTION_[a-f0-9]{64}$/.test(source.roundCode)))
+          source.storeCode !== binding.storeCode || !(source.roundCode === null || /^AUCTION_[a-f0-9]{64}$/.test(source.roundCode)))
         this.catalogueFailure('Published bundle auction binding is unconfirmed');
       auction = { biddingMode: 'AUCTION', biddingAvailable: true,
         ...(source.roundCode ? { auction: { roundCode: source.roundCode, storeCode: source.storeCode } } : {}) };
@@ -137,7 +147,7 @@ module.exports = {
       )
         return null;
       descriptor = {
-        ...SERVICE.DefaultWasteItemDescriptorService.describe(asset, catalogue),
+        ...SERVICE.DefaultWasteItemDescriptorService.describe(asset, catalogue, request.tenant),
         photo: null,
       };
     }
@@ -261,8 +271,64 @@ module.exports = {
     return SERVICE.DefaultEWasteExperienceService;
   },
   /** Resolves the configured marketplace binding. */
-  settings: function () {
-    return this.experience().settings().marketplace || {};
+  settings: function (tenant) {
+    return this.experience().settings(tenant).marketplace || {};
+  },
+  /** Reads one exact marketplace binding for the application and routed tenant. */
+  readBinding: async function (request) {
+    const tenant = request.tenant;
+    const defaults = structuredClone(this.settings(tenant));
+    const code = applicationCode(this.experience().settings(tenant));
+    const matchesTenant = () => [request.tenant, request.tenantCode, request.authData?.tenant, request.authData?.tenantCode]
+      .every(value => value === undefined || value === tenant);
+    if (!this.bindingIdentifier(code) || !this.bindingIdentifier(tenant) || !matchesTenant())
+      this.catalogueFailure("Marketplace binding is unavailable", 503);
+    let response;
+    try {
+      const store = this.experience().store();
+      response = await SERVICE.DefaultEWasteMarketplaceBindingService.get({
+        ...store.context(request), tenant, query: { code, tenant },
+        searchOptions: { pageNumber: 1, pageSize: 2 }, options: { recursive: false, skipItemCache: true },
+      });
+    } catch {
+      this.catalogueFailure("Marketplace binding is unavailable", 503);
+    }
+    if (!isCompleteGeneratedFind(response, 1) || response.count !== response.result.length ||
+        applicationCode(this.experience().settings(tenant)) !== code || !isDeepStrictEqual(defaults, this.settings(tenant)) ||
+        request.tenant !== tenant || !matchesTenant())
+      this.catalogueFailure("Marketplace binding is unavailable", 503);
+    const [row] = response.result;
+    if (!row) return defaults;
+    const keys = ["storeCode", "programCode", "rewardTypeCode"];
+    if (row.code !== code || row.tenant !== tenant || row.active !== true ||
+        keys.some(key => !this.bindingIdentifier(row[key]) || (defaults[key] != null && defaults[key] !== row[key])))
+      this.catalogueFailure("Marketplace binding is unavailable", 503);
+    const binding = { ...defaults, ...Object.fromEntries(keys.map(key => [key, row[key]])) };
+    if (Object.hasOwn(row, "listingHandoffEnabled")) {
+      if (typeof row.listingHandoffEnabled !== "boolean") this.catalogueFailure("Marketplace binding is unavailable", 503);
+      binding.listingHandoff = {
+        ...defaults.listingHandoff,
+        enabled: defaults.listingHandoff?.enabled === false ? false : row.listingHandoffEnabled,
+      };
+    }
+    if (Object.hasOwn(row, "digitalOwnership")) {
+      const policy = row.digitalOwnership;
+      if (!policy || Object.getPrototypeOf(policy) !== Object.prototype ||
+          Object.keys(policy).sort().join(",") !== "enabled,qualified" ||
+          typeof policy.enabled !== "boolean" || typeof policy.qualified !== "boolean")
+        this.catalogueFailure("Marketplace binding is unavailable", 503);
+      binding.digitalOwnership = {
+        ...defaults.digitalOwnership,
+        enabled: defaults.digitalOwnership?.enabled === false ? false : policy.enabled,
+        qualified: defaults.digitalOwnership?.qualified === false ? false : policy.qualified,
+      };
+    }
+    return binding;
+  },
+  /** Keeps public Product discovery and its offer projections in one binding for this request. */
+  settingsFor: function (request) {
+    if (!marketplaceBindings.has(request)) marketplaceBindings.set(request, this.readBinding(request));
+    return marketplaceBindings.get(request);
   },
   /** Runtime-specific identities are required selections, never implicit programmes or currencies. */
   bindingIdentifier: function (value) {
@@ -272,9 +338,31 @@ module.exports = {
   bindingLocale: function (value) {
     return typeof value === "string" && value.length <= 64 && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(value);
   },
+  /** Resolves governed Commerce terms once per customer request when existing project terms are absent. */
+  checkoutTerms: async function (request) {
+    const settings = await this.settingsFor(request);
+    if (settings.currency != null || settings.jurisdiction != null || !this.bindingIdentifier(settings.storeCode))
+      return settings;
+    if (!marketplaceTerms.has(request)) {
+      const experience = this.experience();
+      const moduleOwner = SERVICE.DefaultModuleService;
+      const localOwner = moduleOwner.isLocalModuleActive("bidding") &&
+        moduleOwner.isCurrentRuntimeAuthority(experience.targetAuthority("commerce", request.tenant));
+      const terms = localOwner
+        ? SERVICE.DefaultBiddingStorePolicyService.customerTerms(request.tenant, settings.storeCode)
+        : experience.remote(request, "bidding", "commerce", "/internal/auctions/store-terms", "POST",
+          { storeCode: settings.storeCode }, undefined, { secureTransport: { required: true } });
+      marketplaceTerms.set(request, Promise.resolve(terms).then(terms => {
+        if (terms?.tenant !== request.tenant || terms.storeCode !== settings.storeCode ||
+            !this.bindingIdentifier(terms.currency) || !this.bindingIdentifier(terms.jurisdiction))
+          this.catalogueFailure("Marketplace checkout terms are unavailable", 503);
+        return { ...settings, currency: terms.currency, jurisdiction: terms.jurisdiction };
+      }));
+    }
+    return marketplaceTerms.get(request);
+  },
   /** Only complete configured bindings with a retained Product variant are actionable. */
-  commerceBinding: function (product) {
-    const settings = this.settings();
+  commerceBinding: function (product, settings = this.settings()) {
     const binding = Object.fromEntries(["storeCode", "currency", "jurisdiction", "programCode", "rewardTypeCode"]
       .map(key => [key, settings[key]]));
     const locale = product.locale ?? settings.locale, variantCode = product.variantCodes?.[0];
@@ -284,25 +372,33 @@ module.exports = {
     return { ...binding, locale, variantCode };
   },
   /** Calls a customer-scoped owner API using the original access token. */
-  customerRemote: async function (request, moduleName, path, method, body) {
+  customerRemote: async function (request, moduleName, path, method, body, { secureTransport, params } = {}) {
+    const auth = request.authData || {}, enterprise = auth.enterpriseCode ?? auth.entCode;
+    if ([auth.enterpriseCode, auth.entCode].some(value => value !== undefined && value !== enterprise) ||
+        (enterprise !== undefined && !this.bindingIdentifier(enterprise)) ||
+        [auth.tenant, auth.tenantCode].some(value => value !== undefined && value !== request.tenant))
+      this.catalogueFailure("Customer Commerce authority is unavailable", 403);
     const result = await SERVICE.DefaultModuleService.invokeModule({
       local: false,
-      targetAuthority: (this.experience().settings().targetAuthorities || {})
-        .commerce,
+      targetAuthority: this.experience().targetAuthority("commerce", request.tenant),
       moduleName: moduleName,
       connectionName: "commerce",
       apiName: path,
+      ...(params ? { params } : {}),
       methodName: method,
       tenant: request.tenant,
       request: { tenant: request.tenant },
       requestBody: body || {},
       header: {
         Authorization: request.authorization,
+        ...(enterprise ? { "X-Enterprise-Code": enterprise } : {}),
         "Idempotency-Key": request.idempotencyKey,
         "X-Correlation-Id": request.correlationId || request.idempotencyKey,
       },
       timeoutMs: 30000,
       maxAttempts: 1,
+      secureTransport: secureTransport ?? { required: true },
+      followRedirects: false,
     });
     return this.experience().unwrap(result);
   },
@@ -355,14 +451,14 @@ module.exports = {
   },
   /** Collects bounded complete Bidding pages with original signed participant identity and a governed Store. */
   bids: async function (request) {
-    const same = require('node:util').isDeepStrictEqual;
-    const settings = this.settings(), p = settings.auctionHistory, auth = request.authData;
-    const target = this.experience().settings().targetAuthorities?.commerce;
+    const same = isDeepStrictEqual;
+    const p = this.settings(request.tenant).auctionHistory, auth = request.authData;
+    const target = this.experience().settings(request.tenant).targetAuthorities?.commerce;
     const enterprise = auth?.enterpriseCode || auth?.entCode;
     if (!p || !Number.isSafeInteger(p.maximumPages) || p.maximumPages < 1 ||
         !Number.isSafeInteger(p.maximumRounds) || p.maximumRounds < 1 ||
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1 ||
-        !this.bindingIdentifier(settings.storeCode) || (target?.publication !== 'OPERATIONAL' || Object.entries(target).some(([key,value]) => !['publication','server','environment'].includes(key) || typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+        (target?.publication !== 'OPERATIONAL' || Object.entries(target).some(([key,value]) => !['publication','server','environment'].includes(key) || typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
         !auth || auth.isSystem || auth.tokenType !== 'access' ||
         !['customer', 'human'].includes(auth.principalType) || !auth.loginId || !enterprise ||
         !auth.tenant || auth.tenant !== request.tenant || typeof request.authorization !== 'string' ||
@@ -371,20 +467,26 @@ module.exports = {
           .some(value => value !== undefined && value !== enterprise) ||
         Object.keys(request.payload || {}).length || Object.keys(request.query || {}).length)
       this.catalogueFailure('Auction history authority or configuration is unavailable', 403);
-    const pin = structuredClone({ auth, authorization: request.authorization, tenant: request.tenant,
-      storeCode: settings.storeCode, policy: p, target: this.experience().settings().targetAuthorities?.commerce });
+    const scope = () => ({ auth: request.authData, authorization: request.authorization, tenant: request.tenant,
+      policy: this.settings(request.tenant).auctionHistory, target: this.experience().settings(request.tenant).targetAuthorities?.commerce });
+    const admitted = structuredClone(scope());
+    const settings = await this.settingsFor(request);
+    if (!this.bindingIdentifier(settings.storeCode) || !same(admitted, scope()))
+      this.catalogueFailure('Auction history authority or configuration is unavailable', 403);
+    const pin = { ...admitted, storeCode: settings.storeCode };
     const rounds = [], seen = new Set(); let cursor = null;
     for (let page = 0; page < p.maximumPages; page++) {
       const query = new URLSearchParams({ storeCode: pin.storeCode, ...(cursor ? { afterCode: cursor } : {}) });
       const result = this.experience().unwrap(await SERVICE.DefaultModuleService.invokeModule({
+        secureTransport: { required: true },
+        followRedirects: false,
         local: false, moduleName: 'bidding', connectionName: 'commerce', targetAuthority: pin.target,
-        tenant: pin.tenant, request: { tenant: pin.tenant }, methodName: 'GET', apiName: '/auctions?' + query,
+        tenant: pin.tenant, request: { tenant: pin.tenant }, methodName: 'GET', apiName: '/auctions', params: query,
         header: { Authorization: pin.authorization, 'X-Enterprise-Code': enterprise },
         timeoutMs: p.timeoutMs, maxAttempts: 1,
       }));
-      if (!same(pin, { auth: request.authData, authorization: request.authorization, tenant: request.tenant,
-        storeCode: this.settings().storeCode, policy: this.settings().auctionHistory,
-        target: this.experience().settings().targetAuthorities?.commerce }) ||
+      const currentStore = (await this.readBinding(request)).storeCode;
+      if (!same(pin, { ...scope(), storeCode: currentStore }) ||
         !Array.isArray(result?.rounds) || result.afterCode !== null &&
         (typeof result.afterCode !== 'string' || !/^AUCTION_[a-f0-9]{64}$/.test(result.afterCode) ||
           cursor !== null && result.afterCode <= cursor))
@@ -400,28 +502,76 @@ module.exports = {
     }
     this.catalogueFailure('Auction history exceeds its configured bound');
   },
+  /** Verifies the original buyer's Telegram entry against this application's adopted Store. */
+  checkoutChannelSource: async function (request) {
+    this.experience().store().customer(request);
+    const { storeCode, proof } = request.payload || {};
+    const auth = request.authData;
+    // Local service dispatch has no HTTP route pipeline. Use the same signed access rules.
+    const admission = SERVICE.DefaultSecuredRequestPipelineService;
+    const securedRequest = { ...request, router: checkoutChannelRoute };
+    if (request.tenant !== auth?.tenant || !this.bindingIdentifier(storeCode) ||
+        !admission.hasAcceptedTokenType(securedRequest) || !admission.hasAccessGroup(securedRequest) ||
+        !admission.hasRoutePermission(securedRequest) ||
+        (proof === undefined ? typeof auth.externalIdentityLinkCode !== "string" :
+          typeof proof !== "string" || !proof.trim() || proof.length > 8192)) {
+      this.catalogueFailure("Checkout channel verification is unavailable", 403);
+    }
+    const application = applicationCode(this.experience().settings(request.tenant));
+    const binding = await this.readBinding(request);
+    if (!this.bindingIdentifier(application) || binding.storeCode !== storeCode)
+      this.catalogueFailure("Checkout channel verification is unavailable", 403);
+    const origin = await SERVICE.DefaultEWasteChannelAuthenticationService.origin(proof, request, "TELEGRAM");
+    if (origin?.channel !== "TELEGRAM" || (await this.readBinding(request)).storeCode !== storeCode ||
+        applicationCode(this.experience().settings(request.tenant)) !== application)
+      this.catalogueFailure("Checkout channel verification is unavailable", 403);
+    return { tenant: request.tenant, storeCode, applicationCode: application, moduleName: "eWaste", code: "telegram" };
+  },
   /** Returns purchase and entitlement history through the customer's owning Commerce APIs. */
   purchases: async function (request) {
     this.experience().store().customer(request);
-    const orders = await this.customerRemote(
-      request,
-      "order",
-      "/orders?limit=100",
-      "GET",
-    );
-    const issued = await this.customerRemote(
-      request,
-      "digitalCore",
-      "/entitlements",
-      "GET",
-    );
+    const { storeCode } = await this.readBinding(request);
+    if (!this.bindingIdentifier(storeCode))
+      this.catalogueFailure("Marketplace purchase history is unavailable", 503);
+    const orders = await this.customerRemote(request, "order", "/orders", "GET", undefined,
+      { params: new URLSearchParams({ limit: "100" }) });
+    const issued = await this.customerRemote(request, "digitalCore", "/entitlements", "GET");
+    if (!Array.isArray(orders) || !Array.isArray(issued?.entitlements))
+      this.catalogueFailure("Marketplace purchase history is unavailable", 503);
+
+    const byCode = new Map();
+    for (const order of orders) {
+      if (!this.bindingIdentifier(order?.code) || order.tenant !== request.tenant || byCode.has(order.code))
+        this.catalogueFailure("Marketplace purchase history is unavailable", 503);
+      byCode.set(order.code, order);
+    }
+    for (const entitlement of issued.entitlements) {
+      const code = entitlement?.orderCode;
+      if (!this.bindingIdentifier(code) || byCode.has(code)) continue;
+      let detail;
+      try {
+        detail = await this.customerRemote(request, "order", "/orders/" + encodeURIComponent(code), "GET",
+          undefined, { secureTransport: { required: true } });
+      } catch (error) {
+        const failure = error?.metadata?.remoteHttpFailure;
+        if (failure?.httpStatus !== 403 || failure.code !== "ERR_AUTH_00003") throw error;
+        // Order uses the same signed denial for a missing or inaccessible Order.
+        byCode.set(code, null);
+        continue;
+      }
+      const order = detail?.order;
+      if (order?.code !== code || order.tenant !== request.tenant)
+        this.catalogueFailure("Marketplace purchase history is unavailable", 503);
+      byCode.set(code, order);
+    }
+    const matchesStore = order => order.evidence?.storeCode === storeCode;
     return {
-      orders: (Array.isArray(orders) ? orders : []).filter((o) =>
-        String(o.code).startsWith(this.settings().orderCodePrefix),
-      ),
-      entitlements: (issued.entitlements || []).filter((e) =>
-        String(e.orderCode).startsWith(this.settings().orderCodePrefix),
-      ),
+      orders: orders.filter(matchesStore),
+      entitlements: issued.entitlements.filter(entitlement => {
+        const order = byCode.get(entitlement?.orderCode);
+        return order && matchesStore(order) && order.enterpriseCode === entitlement.enterpriseCode &&
+          order.ownerId === entitlement.ownerId;
+      }),
     };
   },
   /** Returns configured merchant choices for the customer's entitlement. */
@@ -448,13 +598,17 @@ module.exports = {
     );
   },
   /** Reveals one entitlement through Commerce customer ownership checks. */
-  reveal: function (request) {
-    return this.customerRemote(
+  reveal: async function (request) {
+    const logger = SERVICE.DefaultLoggerService;
+    logger.assertSensitiveRequest(request);
+    const result = await this.customerRemote(
       request,
       "digitalCore",
       "/entitlements/" + encodeURIComponent(request.code) + "/reveal",
       "POST",
-      { confirmed: true },
+      {},
     );
+    logger.assertSensitiveRequest(request);
+    return result;
   },
 };

@@ -10,5 +10,22 @@
  */
 
 'use strict';
-/** @module smtpCommsProvider/nodics @description Declares the optional email provider lifecycle. @layer module @owner smtpCommsProvider */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module smtpCommsProvider/nodics
+ * @description Declares the optional email provider lifecycle.
+ * @layer module
+ * @owner smtpCommsProvider
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of smtpCommsProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of smtpCommsProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

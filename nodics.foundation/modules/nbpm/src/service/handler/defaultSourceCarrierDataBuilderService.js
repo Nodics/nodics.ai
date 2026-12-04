@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nbpm/src/service/handler/defaultSourceCarrierDataBuilderService
  * @description Implements nbpm default source carrier data builder service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -58,25 +58,24 @@ module.exports = {
 
      */
 
-    buildCarrier: function (schemaDef, model, workflow) {
-        let sourceBuilder = workflow.sourceBuilder;
-        let codeGeneratorKey = (sourceBuilder.codeStrategy) ? sourceBuilder.codeStrategy.name || 'DEFAULT' : 'DEFAULT'; // CONFIG.get('workflow').carrierCodeStrategy2Hnadler.DEFAULT;
-        let codeGeneratorService = CONFIG.get('workflow').carrierCodeStrategy2Hnadler[codeGeneratorKey];
-        if (!codeGeneratorService) {
+    buildCarrier: function (schemaDef, model, workflow, tenant = schemaDef.tenant) {
+        const defaults = CONFIG.get('defaultWorkflowConfig', tenant).sourceBuilder.codeStrategy;
+        const strategy = _.merge({}, defaults, workflow.sourceBuilder?.codeStrategy);
+        const workflowPolicy = CONFIG.get('workflow', tenant);
+        const codeGeneratorKey = strategy.name || 'DEFAULT';
+        const codeGeneratorService = workflowPolicy.carrierCodeStrategy2Hnadler[codeGeneratorKey];
+        if (!codeGeneratorService || !Object.hasOwn(workflowPolicy.carrierCodeStrategy2Hnadler, codeGeneratorKey)) {
             throw new Error('Invalid source builder configuration, check code strategy value');
         } else {
             return {
-                code: SERVICE[CONFIG.get('workflow').carrierCodeStrategy2Hnadler[codeGeneratorKey]].generateCarrierCode({
-                    schemaDef: schemaDef,
-                    model: model,
-                    workflow: workflow,
-                    params: sourceBuilder.codeStrategy.params
+                code: SERVICE[codeGeneratorService].generateCarrierCode({
+                    schemaDef, model, workflow, tenant, params: strategy.params
                 }),
                 sourceDetail: {
                     schemaName: schemaDef.schemaName,
                     moduleName: schemaDef.moduleName,
                 },
-                type: workflow.carrierType || CONFIG.get('workflow').defaultCarrierType,
+                type: workflow.carrierType || workflowPolicy.defaultCarrierType,
                 event: {
                     enabled: true,
                     isInternal: true

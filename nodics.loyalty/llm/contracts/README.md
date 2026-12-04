@@ -45,20 +45,34 @@ authority.
 
 ## Explicit release contribution composition
 
-Loyalty contributes eight selected sections from three source owners: Profile permission, enterprise-reference and wallet access definitions.
-The group owns ordinary `data.dataReleases.contributions` source selectors,
-expressed with `$config: "keyed"`, `key: "moduleName"`, and explicit replacement
-of each owner's `sections`. Duplicate source entries from retired role buckets
-are combined once. No `runtimeRoleProfiles` fold or role-to-destination map remains.
+The Loyalty group selects Loyalty Program's eligibility administration
+permission and Loyalty Core's Enterprise reference. Its Wallet selection
+references the eight-section access-definition recipe in Wallet's
+`data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions`.
+Group source selectors use `data.dataReleases.contributions` keyed by
+`moduleName`.
+
+nImport can discover the same Wallet recipe from an active Wallet peer when
+the Operational Profile receiver has an owner-declared initialization profile
+that includes access definitions. A receiver without that profile can
+explicitly select the group. Include `nodics.loyalty` in its existing
+`nodics.runtimeModuleRoots` and add this entry to
+`nodics.runtimeConfigurationContributions`.
+
+```json
+{
+  "moduleName": "nodics.loyalty",
+  "namespace": "data"
+}
+```
 
 Source visibility does not activate modules, install releases or grant permissions.
 The selected immutable headers and existing nImport destination contract admit
 only actual module/schema owners, or the explicitly configured owner installer.
 Environment, tenant, lifecycle, publication, prerequisite and permission checks
-remain authoritative. Existing manifest selection policies and checksums are
-unchanged; this migration does not add startup profile selections or imports.
-Later customer layers may narrow/remove sources through the same collection
-operators, without copying framework defaults or enabling business capabilities.
+remain authoritative. Wallet access definitions are `EXPLICIT` Init releases.
+Discovering them does not add them to any startup profile. Later customer
+layers may narrow or remove sources through the same collection operators.
 
 The cross-group offline regression is
 `nodics.commerce/test/frameworkReleaseContributionComposition.test.js`; it uses

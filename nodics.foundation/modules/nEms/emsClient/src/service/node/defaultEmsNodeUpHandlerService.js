@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/service/node/defaultEmsNodeUpHandlerService
  * @description Implements nEms default ems node up handler service business behavior and extension logic.
  * @layer service
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -84,14 +83,25 @@ module.exports = {
      */
 
     shutdownResponsibilities: function (request, response, process) {
-        SERVICE.DefaultEmsClientConfigurationService.closeConsumers(request.remoteData.consumers).then(success => {
-            SERVICE.DefaultEmsClientConfigurationService.closePublishers(request.remoteData.publishers).then(success => {
-                process.nextSuccess(request, response);
-            }).catch(error => {
-                process.error(request, response, error);
-            });
-        }).catch(error => {
-            process.error(request, response, error);
+        return this.releaseAssignments(request).then(() => process.nextSuccess(request, response),
+            error => process.error(request, response, error));
+    },
+
+    /** Releases only the recovered peer’s temporary registrations and keeps NMS handoff evidence until both closes succeed. */
+    releaseAssignments: async function (request) {
+        const owner = SERVICE.DefaultEmsClientConfigurationService;
+        const localNode = CONFIG.get('nodeId');
+        const held = (names, registry) => (names || []).filter(name => {
+            const active = registry[name]?.config;
+            return active && active.runOnNode === request.remoteNode && active.tempNode === localNode;
         });
+        const confirm = receipt => {
+            if (receipt?.code !== 'SUC_SYS_00000' || receipt.success !== true ||
+                (receipt.failed !== undefined && (!Array.isArray(receipt.failed) || receipt.failed.length > 0)))
+                throw new CLASSES.NodicsError('ERR_EMS_00000', 'Messaging could not release all temporary registrations');
+        };
+        confirm(await owner.closeConsumers(held(request.remoteData.consumers, owner.emsConsumers)));
+        confirm(await owner.closePublishers(held(request.remoteData.publishers, owner.emsPublishers)));
+        return true;
     }
 };

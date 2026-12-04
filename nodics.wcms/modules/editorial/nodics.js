@@ -13,7 +13,7 @@
  * @module editorial
  * @description Generated Nodics lifecycle entrypoint for editorial.
  * @layer module
- * @owner generated
+ * @owner editorial
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

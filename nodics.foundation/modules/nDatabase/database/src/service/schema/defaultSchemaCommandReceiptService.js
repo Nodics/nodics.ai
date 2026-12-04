@@ -13,7 +13,7 @@
 "use strict";
 /** @module database/service/schema/DefaultSchemaCommandReceiptService
  * @description Adds opt-in native receipts around generated single-record create, update, and delete paths without adding a second mutation dispatcher.
- * @layer service @owner nDatabase
+ * @layer service @owner database
  * @override Preserve current effective schema access, Staged authoring, private owner journals and the original generated operation.
  */
 module.exports = {
@@ -32,7 +32,7 @@ module.exports = {
       schemaName,
     );
     const security = SERVICE.DefaultSecuredRequestPipelineService;
-    const permission = CONFIG.get("schemaApi")?.writePermission;
+    const permission = CONFIG.get("schemaApi", request.authData?.tenant || request.tenant)?.writePermission;
     if (
       !schema?.commandReceipt?.journalSchema ||
       !["create", "update", "delete"].includes(operation) ||
@@ -54,16 +54,24 @@ module.exports = {
     return { moduleName, journalSchema: schema.commandReceipt.journalSchema };
   },
   /** Resolves one exact affected-record acknowledgement from generated persistence shapes. @param {Object} result Native result. @returns {number} Affected count. */
-  affected: function (result) {
-    for (const key of [
-      "matchedCount",
-      "modifiedCount",
-      "deletedCount",
-      "nModified",
-      "n",
-    ])
-      if (Number.isSafeInteger(result?.[key])) return result[key];
-    return Number.NaN;
+  affected: function (result, operation) {
+    const fields = operation === "delete" ? ["deletedCount", "n"] :
+      operation === "update" ? ["matchedCount", "modifiedCount", "nModified", "n"] :
+      ["matchedCount", "modifiedCount", "deletedCount", "nModified", "n"];
+    if (!result || result.failed === true || result.error || result.success === false ||
+        (result.ok !== undefined && result.ok !== 1) ||
+        (result.acknowledged !== undefined && result.acknowledged !== true) ||
+        result.writeConcernError || ["errors", "writeErrors", "writeConcernErrors"].some(key =>
+          result[key] !== undefined && (!Array.isArray(result[key]) || result[key].length))) return Number.NaN;
+    const counts = fields.filter(key => result[key] !== undefined);
+    if (!counts.length || counts.some(key => !Number.isSafeInteger(result[key]) || result[key] < 0)) return Number.NaN;
+    const matched = result.matchedCount ?? result.n;
+    const modified = result.modifiedCount ?? result.nModified;
+    if ((result.matchedCount !== undefined && result.n !== undefined && result.matchedCount !== result.n) ||
+        (result.modifiedCount !== undefined && result.nModified !== undefined && result.modifiedCount !== result.nModified) ||
+        (matched !== undefined && modified > matched) ||
+        (result.deletedCount !== undefined && matched !== undefined && result.deletedCount !== matched)) return Number.NaN;
+    return result[counts[0]];
   },
   /** Builds a fixed native receipt declaration from compiled schema metadata. @param {Object} request Original request. @param {string} schemaName Compiled schema. @param {string} operation Fixed operation. @param {Object} input Original normalized input. @param {string} key Original key. @returns {Object} Private declaration. */
   command: function (request, schemaName, operation, input, key) {
@@ -79,6 +87,8 @@ module.exports = {
           this.receipts().fail();
       },
       resultIdentity: (response) => {
+        const expectedCode = { create: "SUC_SAVE_00000", update: "SUC_UPD_00000", delete: "SUC_DEL_00000" }[operation];
+        if (response?.code !== expectedCode) this.receipts().fail();
         const row = this.receipts().result(response);
         if (operation === "create") {
           if (
@@ -89,7 +99,7 @@ module.exports = {
             this.receipts().fail();
           return row.code;
         }
-        if (this.affected(row) !== 1) this.receipts().fail();
+        if (this.affected(row, operation) !== 1) this.receipts().fail();
         return operation + ":" + this.receipts().digest(input.query);
       },
     };

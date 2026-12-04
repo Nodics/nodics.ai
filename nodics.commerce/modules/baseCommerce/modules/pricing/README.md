@@ -15,15 +15,17 @@ See [native publication](llm/contracts/pricing-lifecycle-and-publication.md#nati
 
 Digital bundle listings use the persisted
 [`DefaultPricingBundleListingService` port](llm/contracts/bundle-listing-prices.md).
-Its default-disabled automatic policy appends the exact source-proven row to the
-complete activated book through existing Pricing retention, managed CAS and
-receipts. It preserves ordinary Staged authoring and individual-row publication.
+With Framework defaults, an adopted Pricing decision must admit the exact tenant,
+Enterprise, Store, price book and operation phase. Pricing appends the source-proven
+row to the complete activated book using its existing retention, managed CAS and
+receipts. An explicit disablement closes the operation. It preserves ordinary Staged authoring and individual-row publication.
 Registration and unit proof do not activate or qualify an installed deployment.
 
 Individual price rows can be captured with their exact existing book version and
 approved Product reference through the existing publication API and Process
 approval. They use separate row pointers and never replace the book snapshot.
-Row delivery is disabled by default and requires actual consumed Product pins.
+An approved Store rollout may include exact row releases. A whole-book-only
+override excludes them. Row delivery requires the actual consumed Product pins.
 See [individual row releases](llm/contracts/pricing-lifecycle-and-publication.md#individual-row-releases)
 and the fixed [exact row evidence](llm/contracts/pricing-lifecycle-and-publication.md#exact-row-evidence)
 for the employee API, consumer handoff and namespace/qualification boundaries.
@@ -43,14 +45,14 @@ Native merchant evidence supports exact receipt-bound vendor coupons while
 retaining issuer-owned Cart/Store/activated Pricing authority. It uses the existing
 private fixed route and Promotion receipt owners, not a general cross-enterprise
 lookup. See [membership and refusal](llm/contracts/native-merchant-priced-evidence-v1.md).
-An exact deployment allowlist can admit a body-selected business issuer while
-keeping original runtime auth unchanged. `merchantEvidence.businessCallers` is
-disabled by default and grants no customer membership or general CRUD authority.
+A delegated issuer requires an exact receiver approval for the tenant, Enterprise,
+signed service and deployment. Pricing rechecks this decision while reading
+evidence. The Framework defaults admit no delegated issuer until an owner adopts
+the decision. The original signed identity remains the caller.
 
-Independently prepared Stores may select exact retained policy roots through
-`publication.delivery.rootCodesByStore`. See
-[Store-scoped delivery](llm/contracts/pricing-lifecycle-and-publication.md#publication-qualification-boundary);
-selection is not publication or acceptance evidence.
+An approved nPublish rollout selects the exact retained Pricing roots for
+each Store. Pricing verifies publication and receipt evidence separately.
+See [Store-scoped delivery](llm/contracts/pricing-lifecycle-and-publication.md#isolated-delivery-qualification).
 
 PriceRow native create receipts are default-disabled and preserve Pricing's
 existing authoring checks. See [original results and continuation](data/docs-v001/records/documentation/pricingDocumentationComponentData.js).
@@ -72,10 +74,28 @@ See [the authoring contract](llm/contracts/README.md#source-authoring-apis) and
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 See [publication qualification](llm/contracts/README.md#publication-qualification-boundary):
 policy capture is a projection, not immutable storage proof. Mutable restoration
 is disabled; provider registration and activation require owner migration,
 retained target policy, durable receipts, pointer CAS and no-source-fallback reads.
+
+Activation routing is owned here: administrativeAuthoringPermission and administrativePublicationPermission use the Profile receiver.
+Declare only the logical targetModule in the existing module-owned activation-data
+configuration. nService derives its unique importable server from nConfig's
+canonical deployment ownership. Keep manifest-required/USER/ACTIVATION policy,
+permissions and installed provenance unchanged; routing does not select an
+EXPLICIT release or grant access. Projects override only genuine deployment
+differences. See [activation routing](llm/contracts/README.md#activation-routing).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.pricing.accessDefinitions` and `data.dataReleases.contributionDefaults.pricing.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

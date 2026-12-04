@@ -31,7 +31,15 @@ module.exports = {
   },
   /** Selects current source authority and derives a stable original command identity independent of mutable source policy/version. @param {Object} request Employee request. @param {boolean} inspection Whether this is a read-only inspection. @returns {Object} Authorized selection. */
   select: function (request, inspection = false) {
-    const configuration = CONFIG.get("copilot") || {};
+    const base = CONFIG.get("copilot", request.tenant) || {};
+    const owner = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+    return owner
+      ? owner.migratedConfiguration(request, base).then(configuration =>
+          this.selectWithConfiguration(request, inspection, configuration))
+      : this.selectWithConfiguration(request, inspection, base);
+  },
+  /** Applies the existing Process assignment to the current source selection. */
+  selectWithConfiguration: function (request, inspection, configuration) {
     const input = request.body;
     const fields = inspection
       ? ["requestId"]
@@ -49,7 +57,7 @@ module.exports = {
     )
       this.fail();
     const selected =
-      SERVICE.DefaultCopilotKnowledgeHistoryService.authorize(request);
+      SERVICE.DefaultCopilotKnowledgeHistoryService.authorize(request, configuration);
     const { source, context, assignment, target } = selected;
     if (
       request.authData?.tokenType !== "access" ||
@@ -105,18 +113,18 @@ module.exports = {
   },
   /** Returns a non-mutating employee/source-bound review. @param {Object} request Trusted employee request. @returns {Object} Inert preview. */
   preview: function (request) {
+    const project = selected => {
+      if (request.body.reviewDigest !== undefined || request.body.confirmed !== undefined)
+        this.fail();
+      const { target, ...review } = selected;
+      return { contractVersion: 1, state: "REVIEW", ...review };
+    };
     const selected = this.select(request);
-    if (
-      request.body.reviewDigest !== undefined ||
-      request.body.confirmed !== undefined
-    )
-      this.fail();
-    const { target, ...review } = selected;
-    return { contractVersion: 1, state: "REVIEW", ...review };
+    return selected?.then ? selected.then(project) : project(selected);
   },
   /** Dispatches exactly one canonical Process start after fresh confirmation; no ingestion fallback or transport retry. @param {Object} request Employee confirmation. @returns {Promise<Object>} Process acknowledgement, not index readiness. */
   start: async function (request) {
-    const selected = this.select(request);
+    const selected = await this.select(request);
     if (
       request.body.confirmed !== true ||
       request.body.reviewDigest !== selected.reviewDigest
@@ -128,7 +136,7 @@ module.exports = {
           request,
           selected,
         );
-      if (JSON.stringify(this.select(request)) !== JSON.stringify(selected))
+      if (JSON.stringify(await this.select(request)) !== JSON.stringify(selected))
         this.fail();
       return {
         ...receipt,
@@ -142,7 +150,7 @@ module.exports = {
   /** Reads only this actor's original command attempts; absence is unknown, not permission to retry. @param {Object} request Original command reference. @returns {Promise<Object>} Bounded read-only Process evidence. */
   inspect: async function (request) {
     try {
-      const selected = this.select(request, true);
+      const selected = await this.select(request, true);
       const history =
         await SERVICE.DefaultCopilotKnowledgeHistoryService.history({
           ...request,
@@ -150,7 +158,7 @@ module.exports = {
           historyInstanceCode: selected.instanceCode,
         });
       if (
-        JSON.stringify(this.select(request, true)) !==
+        JSON.stringify(await this.select(request, true)) !==
           JSON.stringify(selected) ||
         history.items.some(
           (item) => item.instanceCode !== selected.instanceCode,

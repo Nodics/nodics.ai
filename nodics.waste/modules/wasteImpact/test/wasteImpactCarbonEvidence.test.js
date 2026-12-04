@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module wasteImpact/test/carbonEvidence @description Checks the persisted provenance handoff preserves calculation/issuance separation and trusted service scope. @owner wasteImpact @layer test */
+/**
+ * @module wasteImpact/test/carbonEvidence
+ * @description Checks the persisted provenance handoff preserves calculation/issuance separation and trusted
+ *   service scope.
+ * @layer test
+ * @owner wasteImpact
+ * @override Extend the wasteImpact test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultWasteImpactAssessmentService');

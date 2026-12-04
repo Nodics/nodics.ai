@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.localization/test/localizationModuleMetadataContract.test
+ * @description Verifies registered Localization workspace and package metadata.
+ * @layer test
+ * @owner nodics.localization
+ * @override Extend the nodics.localization test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const path = require('path');
 

@@ -28,7 +28,6 @@ const lodash = require('lodash');
 const probe = require('./defaultProjectConfigurationProbeService');
 const database = require('../../../../nDatabase/database/src/service/config/defaultDatabaseConfigurationService');
 const cache = require('../../../../nCache/cache/src/service/config/defaultCacheConfigurationService');
-const searchCache = require('../../../../nSearch/search/src/service/cache/defaultCacheService');
 const nativeMaintenance = require('../../../../nDatabase/mongodb/src/service/maintenance/defaultMongodbLocalResetMaintenanceService');
 const maximumTargets = 128;
 const registeredTargets = new WeakMap();
@@ -162,10 +161,20 @@ export async function consumeRuntime(snapshot, registration, searchBindings) {
   const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, CLASSES: global.CLASSES };
   const modules = Object.fromEntries(snapshot.modules.map(name => [name, { name }]));
   try {
-    const selectedOwner = global.SERVICE?.DefaultDatabaseConfigurationService || database;
+    const liveOwner = global.SERVICE?.DefaultDatabaseConfigurationService || database;
+    const selectedOwner = Object.create(liveOwner);
+    const databaseGroups = snapshot.databaseGroupMembership;
+    // The projection has already resolved canonical group membership for this exact runtime.
+    selectedOwner.getDatabaseGroupName = name => Object.hasOwn(databaseGroups || {}, name)
+      ? databaseGroups[name] : undefined;
     if (registration && !registration.owner.isRegisteredTenantObservation(registration.receipt, registration.options))
       throw refusal('RESET_REGISTERED_PROOF_REQUIRED');
     const tenants = registration?.receipt.tenants || [];
+    const databaseConfigs = [snapshot.properties.database, ...tenants.map(tenant => tenant.properties?.database)];
+    if (databaseGroups == null && databaseConfigs.some(config => Object.values(config || {})
+      .some(fragment => fragment?.inheritToMembers === true))) {
+      throw refusal('RESET_DATABASE_GROUP_MEMBERSHIP_REQUIRED');
+    }
     global.CONFIG = { get: (key, tenant) => {
       if (key !== 'database' || !tenant || tenant === (snapshot.properties.defaultTenant || 'default')) return snapshot.properties[key];
       const stored = tenants.find(row => row.code === tenant);
@@ -241,7 +250,7 @@ export async function consumeRuntime(snapshot, registration, searchBindings) {
     const selected = { ...cache, engines: {}, channels: {} };
     await selected.loadCacheConfiguration();
     for (const binding of searchBindings || []) {
-      const cacheOwner = global.SERVICE?.DefaultCacheService?.getSearchCacheChannel ? global.SERVICE.DefaultCacheService : searchCache;
+      const cacheOwner = global.SERVICE?.DefaultCacheService?.getSearchCacheChannel ? global.SERVICE.DefaultCacheService : selected;
       const channelName = cacheOwner.getSearchCacheChannel(binding.cacheIndexName || binding.index);
       const channel = selected.channels[binding.moduleName]?.[channelName];
       const engine = selected.engines[binding.moduleName]?.[channel?.engine];

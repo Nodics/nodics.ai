@@ -127,6 +127,24 @@ const service = require('../src/service/health/defaultHealthService');
     assert(!JSON.stringify(timeoutFailure).includes('URI'));
     assert(!JSON.stringify(timeoutFailure).includes('token'));
 
+    let invalidDispatches = 0;
+    for (const timeoutMs of [null, 0, -1, '', true, 1.5, 2147483648]) {
+        const invalid = await service.evaluateReadinessContributor({ name: 'invalid', timeoutMs, check: () => { invalidDispatches++; return true; } });
+        assert.strictEqual(invalid.status, 'DOWN');
+    }
+    assert.strictEqual(invalidDispatches, 0);
+    service.resetReadinessContributors();
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    service.registerReadinessContributor('old', { check: () => pending });
+    const oldSnapshot = service.getContributorReadinessChecks();
+    service.resetReadinessContributors();
+    service.registerReadinessContributor('current', { check: () => true });
+    const current = await service.getContributorReadinessChecks();
+    finish(true);
+    await oldSnapshot;
+    assert.deepStrictEqual(service._readinessCache.checks.map(check => check.name), ['current']);
+    assert.deepStrictEqual((await service.getContributorReadinessChecks()).map(check => check.name), current.map(check => check.name));
     console.log('System health service behavior validated');
 })().catch((error) => {
     console.error(error);

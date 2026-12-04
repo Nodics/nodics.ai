@@ -11,13 +11,13 @@
 
 const _ = require('lodash');
 const fse = require('fs-extra');
-const util = require('util');
+const path = require('node:path');
 
 /**
  * @module nodics.foundation/modules/nSearch/search/src/service/procs/indexer/external/defaultExternalIndexerInitializerService
  * @description Implements nSearch default external indexer initializer service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -61,7 +61,8 @@ module.exports = {
 
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating external indexer request');
-        if (!request.source && !request.source.dataPath) {
+        const sourcePath = request.source?.dataPath ?? request.source?.rootPath;
+        if (typeof sourcePath !== 'string' || !sourcePath.trim()) {
             process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid data file to locate data'));
         } else if (!request.target) {
             process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid index definition information'));
@@ -83,9 +84,9 @@ module.exports = {
             options: {
                 indexName: request.target.indexName,
                 typeName: request.target.typeName,
-                operation: request.indexerConfig.target.operation || CONFIG.get('search').defaultDoSaveOperation || 'doSave',
+                operation: SERVICE.DefaultIndexerService.targetOperation(request.indexerConfig.target, request.tenant),
                 tenants: [request.tenant],
-                moduleName: request.moduleName,
+                moduleName: request.target.moduleName || request.moduleName,
                 dataHandler: 'indexerDataHandlerPipeline',
                 userGroups: request.authData ? request.authData.userGroups : []
             },
@@ -125,11 +126,17 @@ module.exports = {
 
     prepareInputPath: function (request, response, process) {
         this.LOG.debug('Preparing input data path');
+        const rootPath = request.source.rootPath || path.dirname(request.source.dataPath);
+        const dataPath = request.source.dataPath || path.join(rootPath, request.target.indexName);
+        try {
+            if (!fse.statSync(dataPath).isDirectory()) throw new Error();
+        } catch {
+            return process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003', 'Index source directory is unavailable'));
+        }
         request.inputPath = {
-            rootPath: request.source.rootPath,
-            dataPath: request.source.dataPath || request.source.rootPath + '/' + request.target.indexName,
-            successPath: request.source.successPath || request.source.rootPath + '/success',
-            errorPath: request.source.errorPath || request.source.rootPath + '/error'
+            rootPath, dataPath,
+            successPath: request.source.successPath || path.join(rootPath, 'success'),
+            errorPath: request.source.errorPath || path.join(rootPath, 'error')
         };
         process.nextSuccess(request, response);
     },
@@ -179,6 +186,20 @@ module.exports = {
 
     flushOutputFolder: function (request, response, process) {
         if (request.header.options.finalizeData) {
+            try {
+                const source = fse.realpathSync(request.inputPath.dataPath);
+                const destination = path.resolve(request.outputPath.dataPath);
+                let ancestor = destination;
+                while (!fse.existsSync(ancestor) && ancestor !== path.dirname(ancestor)) ancestor = path.dirname(ancestor);
+                const output = path.resolve(fse.realpathSync(ancestor), path.relative(ancestor, destination));
+                const relative = [path.relative(source, output), path.relative(output, source)];
+                if (relative.some(part => !part || (part !== '..' && !part.startsWith('..' + path.sep) && !path.isAbsolute(part)))) {
+                    return process.error(request, response, new CLASSES.SearchError('ERR_SRCH_00003',
+                        'Index source and output directories must be separate'));
+                }
+            } catch (error) {
+                return process.error(request, response, error);
+            }
             this.LOG.debug('Cleaning output directory : ' + request.outputPath.dataPath);
             fse.remove(request.outputPath.dataPath).then(() => {
                 process.nextSuccess(request, response);
@@ -282,13 +303,12 @@ module.exports = {
     triggerProcess: function (request, response, process) {
         this.LOG.debug('Starting process to read index data');
         let indexerConfig = request.header.local.indexerConfig;
-        request.data = {
-            headers: {}
-        };
-        request.data.headers[indexerConfig.target.indexName + 'DataHeader'] = request.header;
-        delete request.header;
-        delete request.dataFiles;
-        SERVICE.DefaultPipelineService.start('dataImportInitializerPipeline', request, {}).then(success => {
+        const importRequest = { ...request, data: { headers: {
+            [indexerConfig.target.indexName + 'DataHeader']: request.header
+        } } };
+        delete importRequest.header;
+        delete importRequest.dataFiles;
+        SERVICE.DefaultPipelineService.start('dataImportInitializerPipeline', importRequest, {}).then(success => {
             process.nextSuccess(request, response);
         }).catch(error => {
             process.error(request, response, error);
@@ -313,8 +333,7 @@ module.exports = {
 
     importFinalizeData: function (request, response, process) {
         try {
-            let indexerConfig = request.indexerConfig;
-            if (indexerConfig.finalizeData) {
+            if (request.header.options.finalizeData) {
                 SERVICE.DefaultImportService.processImportData({
                     tenant: request.tenant,
                     inputPath: {

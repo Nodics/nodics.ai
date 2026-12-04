@@ -1,5 +1,7 @@
 # cms Module
 
+The Page Designer reads supported media types from the registered CMS component media schema. A deployment can narrow the options with `cms.mediaReference.mediaTypes`. An empty selection removes every option. CMS applies the same policy when validating the reference. The restriction target selector likewise uses the registered CMS restriction schema. Media validation calls its owner locally when available and otherwise uses its authenticated remote service.
+
 Generic authoring follows effective schema publication metadata and the existing
 runtime role: publishable sources are Staged-only; publication projections and
 receipts are read-only to Workbench/generated HTTP CRUD. Owning publication and
@@ -35,6 +37,12 @@ BackOffice runtime before applying CMS-local authority; the baseline pins the pa
 and release and requires the delegated human actor. nImport remains the executor.
 Installation does not create a publication, request approval or activate Online.
 The baseline controller and content-pack service tests cover that boundary.
+
+Before handing a documentation pack to nPublish, CMS matches every product,
+navigation entry, node, page, dashboard, access policy and search record to one
+publication state. Duplicate targets, blank target codes and states for records
+outside the pack block submission. Correct the submitted pack and rerun
+readiness. The existing Staged review and Online publication still apply.
 
 ## Business Authoring
 
@@ -81,14 +89,36 @@ exact paths on an existing publication baseline Site descriptor. Employee
 authentication and permissions remain unchanged; business data and ordinary CMS
 reads stay tenant-local. See [shared employee composition](llm/contracts/content-delivery-contract.md#shared-employee-composition).
 
+The optional audience-bound storefront delivery route requires an installed
+Storefront context service in the receiver or a trusted HTTPS introspection
+endpoint. The authority must verify the handle and return the CMS audience,
+tenant, Enterprise, storefront, Site, locale and channel. A handle without an
+access mode selects public delivery. The standard Native deployment supplies the CMS
+consumer. Qualify the authority before enabling this integration. Ordinary CMS
+delivery continues to use its public or authenticated routes.
+
 ## Documentation
 
 Deep documentation lives in:
 
-- `nodics.wcms/modules/cms/data/docs-v001/records/documentation/cmsDocumentationRelease005ComponentData.js`
+- `nodics.wcms/modules/cms/data/docs-v001/records/documentation/cmsDocumentationRelease006ComponentData.js`
 
 ## Verification
 
 See the [validation and operational safeguards](llm/contracts/README.md#validation-and-operational-safeguards) for exact admission, failure and recovery boundaries.
 
 Run the affected owner tests, `npm --prefix nodics.docs test` and `npm run quality:docs`.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.cms.accessDefinitions` and `data.dataReleases.contributionDefaults.cms.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

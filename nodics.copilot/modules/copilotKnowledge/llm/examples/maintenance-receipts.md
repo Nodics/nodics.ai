@@ -31,7 +31,7 @@ bounded fixture tests.
 
 ## Operator Journey
 
-1. Select the enterprise through Axis and open Knowledge Studio. Select the exact
+1. Select the enterprise through Axis and open **AI & Copilot > Knowledge sources**. Select the exact
    source used by the original operation.
 2. Choose **Load maintenance receipts**. The initial view does not fetch history
    automatically. Each uncached page contains at most 25 newest receipts, sorted

@@ -13,7 +13,7 @@
  * @module localizationApi/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for localizationApi.
  * @layer config
- * @owner generated
+ * @owner localizationApi
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

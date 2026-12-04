@@ -18,6 +18,7 @@ const assert = require('assert');
  * the complete import lifecycle.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 global.NODICS = {

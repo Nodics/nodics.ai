@@ -21,31 +21,25 @@ module.exports = {
      * Creates and starts a newly saved active job whose state is NEW.
      *
      * @param {Object} request Interceptor request containing tenant and model.
-     * @param {Object} response Interceptor response context.
      * @returns {Promise<boolean>} Resolves immediately after scheduling best-effort activation.
      */
-    activateJob: function (request, response) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            resolve(true);
-            try {
-                let model = request.model;
-                if (model.active && model.state === ENUMS.CronJobState.NEW.key) {
-                    model.tenant = request.tenant;
-                    SERVICE.DefaultCronJobService.getCronJobRuntimeService().createJob(NODICS.getInternalAuthToken(model.tenant), model).then(success => {
-                        SERVICE.DefaultCronJobService.getCronJobRuntimeService().startJobs(request.tenant, [model.code]).then(success => {
-                            _self.LOG.info(success);
-                        }).catch(error => {
-                            _self.LOG.error(error);
-                        });
-                    }).catch(error => {
-                        _self.LOG.error(error);
-                    });
-                }
-            } catch (error) {
-                _self.LOG.error('Failed to start job: ' + request.model.code);
-                _self.LOG.error(error);
-            }
-        });
+    activateJob: async function (request) {
+        const { tenant, model } = request;
+        if (model?.active !== true || model.state !== ENUMS.CronJobState.NEW.key) return true;
+        const code = model.code;
+        try {
+            const runtime = SERVICE.DefaultCronJobService.getCronJobRuntimeService();
+            const definition = { ...model, tenant };
+            runtime.createJob(NODICS.getInternalAuthToken(tenant), definition)
+                .then(() => runtime.startJobs(tenant, [code]))
+                .then(outcome => {
+                    if (outcome?.failed?.length) this.LOG.error(outcome);
+                    else this.LOG.info(outcome);
+                })
+                .catch(error => this.LOG.error(error));
+        } catch (error) {
+            this.LOG.error(error);
+        }
+        return true;
     },
 };

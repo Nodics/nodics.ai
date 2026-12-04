@@ -30,8 +30,8 @@ module.exports = {
   /** Validates exact canonical identifiers without normalization or aliases. */
   identifier: function (value) { return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@|-]{0,199}$/.test(value); },
   /** Reads complete framework-owned bounds and the existing Profile proof path. */
-  policy: function () {
-    const p = CONFIG.get("loyalty")?.programEligibilityAdministration;
+  policy: function (tenant) {
+    const p = CONFIG.get("loyalty", tenant)?.programEligibilityAdministration;
     if (!p || !Number.isSafeInteger(p.maximumRewardTypes) || p.maximumRewardTypes < 1 ||
       !Number.isSafeInteger(p.maximumReasonLength) || p.maximumReasonLength < 1 ||
       typeof p.platformAdministratorEvidencePath !== "string" || !/^\/[A-Za-z0-9/_-]+$/.test(p.platformAdministratorEvidencePath)) this.fail("UNAVAILABLE");
@@ -45,7 +45,7 @@ module.exports = {
   },
   /** Pins the original human request and rejects caller context/query/transaction substitution. */
   context: function (request, updating) {
-    const policy = this.policy(), input = request.payload ?? request.body ?? request.httpRequest?.body;
+    const policy = this.policy(request.tenant), input = request.payload ?? request.body ?? request.httpRequest?.body;
     const fields = updating ? ["expectedRevision", "partnerConversionRewardTypeCodes", "programCode", "reason"] : ["programCode"];
     if (!input || Object.getPrototypeOf(input) !== Object.prototype || !same(Object.keys(input).sort(), fields) ||
       !this.identifier(input.programCode) || request.transactionContext !== undefined) this.fail("INVALID");
@@ -66,7 +66,7 @@ module.exports = {
         auth.isSystem || auth.sessionContext !== undefined || auth.runtimeScope !== undefined || auth.externalIdentityLinkCode !== undefined ||
         !Number.isSafeInteger(auth.authVersion) || auth.authVersion < 1 || typeof authorization !== "string" || !/^Bearer \S+$/.test(authorization) ||
         !same(request.authData, auth) || request.tenant !== tenant || request.authorization !== authorization ||
-        request.transactionContext !== undefined || !same(headers(), headerPin) || !same(this.policy(), policy) ||
+        request.transactionContext !== undefined || !same(headers(), headerPin) || !same(this.policy(tenant), policy) ||
         [request.payload, request.body, request.httpRequest?.body].some(value => value !== undefined && !same(value, original)) ||
         [request.query, request.httpRequest?.query].some(value => value && Object.keys(value).length) ||
         [auth.enterpriseCode, request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== auth.entCode) ||

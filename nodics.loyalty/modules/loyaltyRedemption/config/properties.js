@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyRedemption/config/properties @description Defines loyaltyRedemption schema access policy. @layer config @owner loyaltyRedemption */
+/**
+ * @module loyaltyRedemption/config/properties
+ * @description Defines loyaltyRedemption schema access policy.
+ * @layer config
+ * @owner loyaltyRedemption
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyRedemption defaults remain the base.
+ */
 module.exports = {
   schemaPolicies: {
     loyaltyRedemption: {
@@ -22,7 +28,7 @@ module.exports = {
       },
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       loyaltyRedemption: {
         serviceNames: {

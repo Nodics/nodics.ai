@@ -23,6 +23,7 @@ const assert = require('assert');
  */
 
 global.UTILS = {
+    ...require('../../../../nSearch/search/src/utils/utils'),
     isArray: Array.isArray,
     createModelName: function (schemaName) {
         return schemaName + 'Model';
@@ -103,7 +104,7 @@ async function insertModel(request) {
                     request: request
                 });
                 return Promise.resolve({
-                    code: 'SUC_SRCH_00001',
+                    code: 'SUC_SRCH_00000',
                     result: request.models.map(model => ({
                         code: model.code,
                         indexed: true
@@ -354,7 +355,7 @@ async function insertModel(request) {
                     request: request
                 });
                 return Promise.resolve({
-                    code: 'SUC_SRCH_00001',
+                    code: 'SUC_SRCH_00000',
                     result: request.models.map(model => ({
                         code: model.code,
                         indexed: true
@@ -424,6 +425,24 @@ async function insertModel(request) {
     } catch (error) {
         assert.strictEqual(error.code, 'ERR_SRCH_00000');
     }
+
+    const request = { tenant: 'test-tenant', header: { options: {
+        moduleName: 'catalog', indexName: 'product', operation: 'doSave', userGroups: ['searchImporterUserGroup']
+    } }, dataModel: [{ code: 'example' }] };
+    const valid = { code: 'SUC_SRCH_00000', result: [{ indexed: true }] };
+    for (const invalid of [{ ...valid, success: false }, { ...valid, code: 'SUC_SRCH_00001' },
+        { ...valid, result: [] }, { ...valid, result: [{ acknowledged: false }] },
+        { ...valid, result: [{ body: { error: true } }] }]) {
+        global.SERVICE.DefaultSearchService.doSave = async () => invalid;
+        await assert.rejects(insertModel(request), { code: 'ERR_IMP_00001' });
+    }
+    global.SERVICE.DefaultSearchService.doSave = async () => valid;
+    const stopped = new Error('completed observer');
+    let second = 0;
+    await assert.rejects(createService().insertModel(request, {}, {
+        nextSuccess() { throw stopped; }, error() { second++; }
+    }), error => error === stopped);
+    assert.strictEqual(second, 0);
 
     console.log('Import target dispatch contract validated for schema and search targets');
 })().catch(error => {

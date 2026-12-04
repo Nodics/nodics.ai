@@ -303,3 +303,44 @@ Profile participant/scope reads retain the original signed bearer and enterprise
 Settlement and certificate evidence retain internal credentials, exact APIs,
 operation keys and original source evidence. Relocation never widens permission,
 changes wallet ownership, rewrites receipts or authorizes a business operation.
+
+## Receiver contribution defaults
+
+wasteCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.wasteCore.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Approved opening sample payloads
+
+Waste resolves each owner schema's payload from nImport's exact approved
+manifest. A basename may use the schema's code followed by `Data.json` or a
+prefix followed by the capitalized schema code and `Data.json`. Require one
+match per schema. An existing explicit filename map supports reviewed releases
+with different naming. The release checksum, tenant, Enterprise, human
+permissions, owner admission and full payload verification apply in both cases.
+
+The existing asset and impact installer bindings carry their fixed installer,
+schema and dependency identities. Both invoke the loaded
+`DefaultWasteOpeningSampleContributionService` in Waste Core. Preflight and
+installation use effective service members, with independent owner admission
+and prerequisite verification before generated writes. Retained rows are
+accepted only on exact readback. An unavailable, unqualified or conflicting
+opening sample uses Waste Core's `ERR_WASTE_OPENING_SAMPLE` status when the
+shared owner evaluates it.
+
+## Settlement policy units
+
+The reward settlement policy owns its wallet currency and the carbon settlement policy owns its unit. Sale, gift, donation and coupon planners carry the selected policy values and keep the existing event identities for replay. The Digital sale owner checks the payment currency against its recorded reward policy.

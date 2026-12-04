@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationAuditService.test
+ * @description Checks that the runtime configuration audit service records the reviewed change and its result.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {

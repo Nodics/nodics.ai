@@ -7,7 +7,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -29,11 +29,17 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 This capability declares an inert model-service inventory for [governed Local reset](llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
+Advertise only a bounded policy digest through the authenticated system lease.
+Require the exact enrolled target, verified tenant and current model/index
+proof at preflight and before reset. See [Local reset](llm/contracts/local-reset.md).
+
 The existing Local reset provider accepts inert capability-owned inventories and
 explicit server module selection. Preserve final-scope validation before mutation;
 see [Local reset](llm/contracts/local-reset.md#capability-owned-inventories).
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared categories `moduleInternal`, `schemaMaintenance`, `serviceRegistry`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Secured service-registry API exposure defaults to enabled for runtime registration/contract retrieval. Exposure never bypasses service-token, grant or route permissions. Standalone deployments can explicitly disable the category.

@@ -11,7 +11,14 @@
 
 "use strict";
 
-/** @module copilotKnowledge/test/copilotKnowledgeStartupContract @description Proves opt-in startup orchestration and trusted source selection without a customer checkout or live providers. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeStartupContract
+ * @description Proves opt-in startup orchestration and trusted source selection without a customer checkout
+ *   or live providers.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const runtime = require("../src/service/defaultCopilotKnowledgeRuntimeService");
@@ -160,6 +167,22 @@ function fixture(t) {
   return { configuration, ingestion, service, calls, logs };
 }
 
+test("retrieval follows effective ingestion unless a later layer overrides it", () => {
+  const binding = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const configuration = structuredClone(defaults);
+  assert.equal(runtime.retrievalEnabled(configuration), false);
+  const effective = binding.merge(configuration, { knowledge: { ingestion: { enabled: true } } });
+  assert.equal(runtime.retrievalEnabled(effective), true);
+  assert.equal(effective.knowledge.ingestion.ingestOnStart, false);
+  const writeOnly = binding.merge(effective, { knowledge: { retrieval: { enabled: false } } });
+  assert.equal(runtime.retrievalEnabled(writeOnly), false);
+  const readOnly = binding.merge(configuration, { knowledge: { retrieval: { enabled: true } } });
+  assert.equal(runtime.retrievalEnabled(readOnly), true);
+  assert.equal(readOnly.knowledge.ingestion.enabled, false);
+  const invalid = binding.merge(effective, { knowledge: { retrieval: { enabled: "true" } } });
+  assert.equal(runtime.retrievalEnabled(invalid), false);
+});
+
 test("framework defaults and either disabled gate perform no registry or ingestion work", async (t) => {
   assert.equal(defaults.knowledge.ingestion.enabled, false);
   assert.equal(defaults.knowledge.ingestion.ingestOnStart, false);
@@ -240,6 +263,19 @@ test("project selector narrows ingestion and a later unmatched selector performs
   await f.service.ingestOnStart();
   assert.equal(f.calls.length, 1);
   assert.deepEqual(f.logs, []);
+});
+
+test("startup inherits the core locale and accepts a dedicated startup override", async t => {
+  const fixtureState = fixture(t);
+  fixtureState.configuration.core = { defaultLocale: "ar" };
+  await fixtureState.service.ingestOnStart();
+  assert.ok(fixtureState.calls.length > 0);
+  assert.ok(fixtureState.calls.every(call => call.locale === "ar"));
+  fixtureState.calls.length = 0;
+  fixtureState.ingestion.startup.locale = "fr";
+  await fixtureState.service.ingestOnStart();
+  assert.ok(fixtureState.calls.length > 0);
+  assert.ok(fixtureState.calls.every(call => call.locale === "fr"));
 });
 
 test("invalid startup policy or source registry fails before source ingestion", async (t) => {

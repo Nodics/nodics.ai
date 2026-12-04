@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module paymentCore/test/paymentReservationDecision.test
+ * @description Exercises durable Payment and provider reservation denial and its replay.
+ * @layer test
+ * @owner paymentCore
+ * @override Extend the paymentCore test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');

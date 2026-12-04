@@ -16,6 +16,6 @@
  * @description Exposes workflow functional-module pre-start script hooks for runtime layering.
  * @layer config
  * @owner workflow
- * @override Project, environment, server, node, tenant, or customer layers may provide executable pre-start scripts without changing the out-of-the-box workflow module.
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {};

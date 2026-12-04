@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const { isDeepStrictEqual: same } = require("node:util");
 /**
  * @module digitalCore/service/defaultDigitalCommerceAuctionService
@@ -37,13 +38,19 @@ module.exports = {
    * Failure behavior: Throws when listings disabled, Pricing missing or Product target/timeout invalid.
    * @override Keep STAGED Product ownership and explicit qualification separate from source wiring.
    */
-  settings: function () {
-    const p = CONFIG.get("digitalCore")?.bundleListings;
-    if (p?.enabled !== true || typeof p.pricingService !== "string" || !p.productTarget?.connectionName ||
-        p.productTarget.moduleName !== "product" || (p.productTarget.targetAuthority?.publication !== "STAGED" || Object.entries(p.productTarget.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+  settings: function (tenant) {
+    const p = CONFIG.get("digitalCore", tenant)?.bundleListings;
+    const selected = p?.enabled === true || (p?.enabled === undefined &&
+      CONFIG.get("runtimeRole")?.publication === "OPERATIONAL");
+    if (!selected || typeof p?.pricingService !== "string" ||
+        p.productTarget?.moduleName !== "product" || (p.productTarget.targetAuthority?.publication !== "STAGED" || Object.entries(p.productTarget.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
         !Number.isSafeInteger(p.productTarget.timeoutMs) || p.productTarget.timeoutMs < 1 || p.productTarget.maxAttempts !== 1)
       throw new Error("Bundle listing owners are not configured");
-    return structuredClone(p);
+    const connectionName = p.productTarget.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+      ?.staticModuleReceiver?.("product", p.productTarget.targetAuthority)?.connectionName;
+    if (typeof connectionName !== "string" || !connectionName.trim() || ["default", "options"].includes(connectionName))
+      throw new Error("Bundle listing owners are not configured");
+    return structuredClone({ ...p, productTarget: { ...p.productTarget, connectionName } });
   },
   /**
    * Uses the existing bundle repository and its installed unique identity/CAS qualification.
@@ -68,7 +75,7 @@ module.exports = {
     const token = NODICS.getInternalAuthToken?.(r.tenant);
     if (!token) throw new Error('Listing runtime credential is unavailable');
     const result = SERVICE.DefaultDigitalBundleAuthorityService.unwrap(await SERVICE.DefaultModuleService.invokeModule({
-      ...this.settings().productTarget, local: false, tenant: r.tenant, methodName: 'POST',
+      ...this.settings(r.tenant).productTarget, local: false, secureTransport: { required: true }, tenant: r.tenant, methodName: 'POST',
       apiName: '/internal/products/listings/store-context', requestBody: { contractVersion: 1, storeCode },
       header: { Authorization: 'Bearer ' + token, tenant: r.tenant }, followRedirects: false, rejectUnauthorized: true }));
     if (result?.contractVersion !== 1 || result.tenant !== r.tenant || result.store?.code !== storeCode ||
@@ -139,14 +146,14 @@ module.exports = {
    */
   product: async function (r, phase, row) {
     if (!["prepare", "publish", "inspect", "withdraw"].includes(phase)) throw new Error("Unknown Product listing phase");
-    const policy = this.settings(), token = NODICS.getInternalAuthToken?.(r.tenant);
+    const policy = this.settings(r.tenant), token = NODICS.getInternalAuthToken?.(r.tenant);
     if (typeof token !== "string" || !token) throw new Error("Product runtime authentication unavailable");
-    const result = await SERVICE.DefaultModuleService.invokeModule({ ...policy.productTarget, local: false,
+    const result = await SERVICE.DefaultModuleService.invokeModule({ ...policy.productTarget, local: false, secureTransport: { required: true },
       tenant: r.tenant, methodName: "POST", apiName: "/internal/products/bundle-listings/" + phase,
       header: { Authorization: "Bearer " + token, tenant: r.tenant },
       requestBody: { operationCode: row.code, storeCode: row.evidence.listing.terms.storeCode },
       followRedirects: false, rejectUnauthorized: true });
-    if (!same(policy, this.settings())) throw new Error("Bundle publication configuration changed");
+    if (!same(policy, this.settings(r.tenant))) throw new Error("Bundle publication configuration changed");
     return SERVICE.DefaultDigitalBundleAuthorityService.unwrap(result);
   },
   /**
@@ -161,7 +168,7 @@ module.exports = {
    * @override Keep monetary row ownership in Pricing and require persisted exact evidence.
    */
   price: async function (r, row, phase) {
-    const owner = SERVICE[this.settings().pricingService], listing = row.evidence.listing;
+    const owner = SERVICE[this.settings(r.tenant).pricingService], listing = row.evidence.listing;
     if (typeof owner?.[phase] !== "function") throw new Error("Pricing bundle listing owner unavailable");
     const proof = await owner[phase](r, { operationCode: row.code, terms: structuredClone(listing.terms),
       product: structuredClone(listing.product), idempotencyKey: row.code + ":price" });
@@ -213,7 +220,7 @@ module.exports = {
   publish: async function (r, input) {
     r = { ...r, authData: structuredClone(r.authData || {}) };
     input = structuredClone(input);
-    this.settings();
+    this.settings(r.tenant);
     const b = this.bundles(), manifest = b.manifest(await b.read(r, "DefaultDigitalBundleManifestService", input.manifestCode));
     if (input.confirmed !== true || manifest.revision !== input.manifestRevision ||
         typeof input.idempotencyKey !== "string" || !input.idempotencyKey)
@@ -227,7 +234,7 @@ module.exports = {
     const context = await SERVICE.DefaultDigitalBundleCompositionService.admit(r, command, terms, manifest.ownerRef);
     const manifestEnterpriseCode = r.enterpriseCode, store = context.store;
     r = { ...r, enterpriseCode: store.enterpriseCode };
-    b.commandKey(input.idempotencyKey);
+    b.commandKey(input.idempotencyKey, r.tenant);
     const code = "bundle-operation:" + b.digest([r.tenant, r.enterpriseCode, manifest.ownerRef, input.idempotencyKey]);
     const digest = b.digest(terms);
     let row = await b.read(r, "DefaultDigitalBundleOperationService", code);
@@ -391,9 +398,8 @@ module.exports = {
     const response = await SERVICE.DefaultDigitalBundleOperationService.get({ tenant: r.tenant,
       authData: persistence.serviceAuthData(r), query: { ...this.bundles().scope(r), code },
       options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } });
-    persistence.assertPersistence(response);
-    const rows = persistence.unwrap(response);
-    if (response.acknowledged === false || !Array.isArray(rows) || rows.length !== 1 || response.count !== 1 ||
+    const rows = response?.result;
+    if (!isCompleteGeneratedFind(response, 1) || rows.length !== 1 || response.count !== 1 ||
         [response.total, response.totalCount].some(value => value !== undefined && value !== 1))
       throw new Error('Exact complete bundle publication evidence is required');
     const row = rows[0], listing = row?.evidence?.listing;
@@ -422,20 +428,22 @@ module.exports = {
     const state = () => structuredClone({ tenant: r.tenant, tenantCode: r.tenantCode, enterpriseCode: r.enterpriseCode,
       entCode: r.entCode, authData: r.authData, authorization: r.authorization, payload: r.payload,
       query: r.query, headers: r.httpRequest?.headers, body: r.httpRequest?.body, httpQuery: r.httpRequest?.query });
-    const original = state(), policy = this.settings();
-    const enterprisePolicy = structuredClone(CONFIG.get('publish')?.approvalWorkflow?.runtimeEnterpriseScope);
+    const original = state(), policy = this.settings(r.tenant);
+    const enterprisePolicy = structuredClone(CONFIG.get('publish', scope.tenant)?.approvalWorkflow?.runtimeEnterpriseScope);
     let store;
     const check = () => {
       if (!same(scope, this.proofScope(r)) || !same(original, state()) || !same(input, selectors) ||
-          !same(policy, this.settings()) || !same(enterprisePolicy, CONFIG.get('publish')?.approvalWorkflow?.runtimeEnterpriseScope))
+          !same(policy, this.settings(r.tenant)) || !same(enterprisePolicy, CONFIG.get('publish', scope.tenant)?.approvalWorkflow?.runtimeEnterpriseScope))
         throw new Error('Bundle publication proof authority changed');
-      if (store && store.enterpriseCode !== scope.enterpriseCode) {
-        const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
-        if (!workflow?.requireRuntimeEnterprise) throw new Error('Bundle Store Enterprise is not qualified');
-        workflow.requireRuntimeEnterprise(r.authData, store.enterpriseCode);
-      }
     };
     store = await this.placement(r, selectors.storeCode); check();
+    let checkEnterprise;
+    if (store && store.enterpriseCode !== scope.enterpriseCode) {
+      const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
+      if (!workflow?.openRuntimeEnterprise) throw new Error('Bundle Store Enterprise is not qualified');
+      checkEnterprise = await workflow.openRuntimeEnterprise(r, store.enterpriseCode);
+      check();
+    }
     // Only the private persistence context uses business placement; the signed request stays intact.
     const context = { ...r, enterpriseCode: store.enterpriseCode };
     const row = await this.proofOperation(context, selectors.operationCode); check();
@@ -448,6 +456,7 @@ module.exports = {
     check();
     if (!same(await this.placement(r, selectors.storeCode), store)) throw new Error('Listing Store placement changed during proof');
     check();
+    await checkEnterprise?.(); check();
     return { confirmed: true, tenant: r.tenant, enterpriseCode: row.enterpriseCode, operationCode: row.code,
       ownerRef: row.ownerRef, termsDigest: listing.termsDigest, terms: listing.terms,
       manifest: { code: manifest.code, revision: manifest.revision, digest: manifest.digest },

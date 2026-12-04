@@ -9,5 +9,11 @@
 
  */
 
-/** @module cart/config/postscripts @layer config @owner cart */
+/**
+ * @module cart/config/postscripts
+ * @description Reserves the extension point for cart post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner cart
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

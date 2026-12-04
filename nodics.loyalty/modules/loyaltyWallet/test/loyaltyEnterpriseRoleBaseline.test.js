@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyWallet/test/loyaltyEnterpriseRoleBaseline @description Checks bounded source role composition through the participant admission owner. @owner loyaltyWallet @layer test */
+/**
+ * @module loyaltyWallet/test/loyaltyEnterpriseRoleBaseline
+ * @description Checks bounded source role composition through the participant admission owner.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const participant = require("../src/service/defaultLoyaltyParticipantService");
 const groups = Object.assign({}, ...["loyaltyEnterpriseParticipationGroupData", "loyaltyWalletParticipantReadGroupData", "loyaltyWalletParticipantTransactionGroupData"].map(file =>

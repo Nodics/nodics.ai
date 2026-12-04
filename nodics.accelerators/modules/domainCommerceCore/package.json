@@ -11,6 +11,19 @@
     "displayName": "Domain Commerce Core",
     "runtimeModule": true,
     "loadableByNodicsModuleLoader": true,
+    "storefrontCors": {
+      "receivers": [
+        { "moduleName": "profile", "publication": "OPERATIONAL" },
+        { "moduleName": "backoffice", "publication": "OPERATIONAL" },
+        { "moduleName": "engagementApi", "publication": "OPERATIONAL" },
+        { "moduleName": "cms", "publication": "ONLINE" },
+        { "moduleName": "media", "publication": "ONLINE" },
+        { "moduleName": "product", "publication": "OPERATIONAL", "localOwner": true },
+        { "moduleName": "cart", "publication": "OPERATIONAL", "localOwner": true },
+        { "moduleName": "checkoutCore", "publication": "OPERATIONAL", "localOwner": true },
+        { "moduleName": "order", "publication": "OPERATIONAL", "localOwner": true }
+      ]
+    },
     "owns": [
       "configuration",
       "schema",

@@ -24,7 +24,16 @@ module.exports = {
     /** Completes repository initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns effective history, approval, and retention policy. */
-    getConfiguration: function () { return (CONFIG.get('backofficeRegistry') || {}).contractHistory || {}; },
+    getConfiguration: function () {
+        const policy = CONFIG.get('backofficeRegistry')?.contractHistory;
+        if (!Number.isSafeInteger(policy?.historyLimit) || policy.historyLimit < 1 ||
+            !Number.isSafeInteger(policy.retentionPerModule) || policy.retentionPerModule < 2 ||
+            !Number.isSafeInteger(policy.diagnosticsLimit) || policy.diagnosticsLimit < 1 ||
+            !Array.isArray(policy.approvalClassifications) || !Array.isArray(policy.automaticClassifications)) {
+            throw new CLASSES.NodicsError('ERR_BOF_00000', 'BackOffice contract history policy is incomplete');
+        }
+        return policy;
+    },
     /** Resolves the tenant used for BackOffice-owned operational observations. */
     getTenant: function (request) { return request && request.tenant || CONFIG.get('defaultTenant') || 'default'; },
     /** Builds the governed system request used only for pointer-authoritative state repair. */
@@ -66,20 +75,31 @@ module.exports = {
     /** Finds one snapshot by module and normalized hash. */
     getSnapshot: async function (moduleName, hash, request) {
         let response = await this.getServices().snapshot.get({ tenant: this.getTenant(request), authData: request && request.authData,
-            query: { code: this.createSnapshotCode(moduleName, hash), moduleName: moduleName, contractHash: hash }, searchOptions: { limit: 1 } });
+            query: { code: this.createSnapshotCode(moduleName, hash), moduleName: moduleName, contractHash: hash }, searchOptions: { pageSize: 1, pageNumber: 1 } });
         return this.getItems(response)[0];
+    },
+    /** Refuses negative or oversized generated reads before interpreting a history/diagnostic page. */
+    boundedRows: function (response, limit) {
+        if (!Array.isArray(response?.result) || response.result.length > limit || response.error || response.success === false ||
+            response.acknowledged === false || (response.code !== undefined && response.code !== 'SUC_FIND_00000') ||
+            (response.errors != null && (!Array.isArray(response.errors) || response.errors.length)))
+            throw new CLASSES.NodicsError('ERR_BOF_00000', 'BackOffice contract history could not be confirmed');
+        return response.result;
     },
     /** Returns bounded snapshot history newest first. */
     getHistory: async function (moduleName, request) {
-        let limit = Math.max(1, Number(request && request.limit || this.getConfiguration().historyLimit || 50));
+        const configured = this.getConfiguration().historyLimit;
+        const bound = request?.limit;
+        const limit = bound === undefined ? configured : typeof bound === 'string' && bound.trim() ? Number(bound) : bound;
+        if (!Number.isSafeInteger(limit) || limit < 1) throw new CLASSES.NodicsError('ERR_BOF_00000', 'History limit must be a positive integer');
         let response = await this.getServices().snapshot.get({ tenant: this.getTenant(request), authData: request && request.authData,
-            query: { moduleName: moduleName }, searchOptions: { limit: limit, sort: { discoveredAt: -1 } } });
-        return this.getItems(response);
+            query: { moduleName: moduleName }, searchOptions: { pageNumber: 1, pageSize: limit, sort: { discoveredAt: -1 } } });
+        return this.boundedRows(response, limit);
     },
     /** Returns the optimistic active-hash pointer for one module. */
     getActivation: async function (moduleName, request) {
         let response = await this.getServices().activation.get({ tenant: this.getTenant(request), authData: request && request.authData,
-            query: { code: moduleName, moduleName: moduleName }, searchOptions: { limit: 1 } });
+            query: { code: moduleName, moduleName: moduleName }, searchOptions: { pageSize: 1, pageNumber: 1 } });
         return this.getItems(response)[0];
     },
     /** Returns the active normalized snapshot selected by the durable pointer. */
@@ -100,7 +120,7 @@ module.exports = {
             let active = await this.getSnapshot(moduleName, activation.activeHash, persistenceRequest);
             if (!active) throw new CLASSES.NodicsError('ERR_BOF_00000', 'Active contract snapshot is missing');
             let configuration = this.getConfiguration();
-            let limit = Math.max(Number(configuration.historyLimit || 50), Number(configuration.retentionPerModule || 25)) + 100;
+            let limit = Math.max(configuration.historyLimit, configuration.retentionPerModule) + 100;
             let history = await this.getHistory(moduleName, Object.assign({}, persistenceRequest, { limit: limit }));
             let repairs = 0;
             for (let snapshot of history) {
@@ -125,15 +145,15 @@ module.exports = {
         let result = { metrics: Object.assign({}, this._metrics), pendingApprovals: null, activeSelections: null,
             persistenceStatus: 'AUTH_CONTEXT_REQUIRED' };
         if (!request || !request.authData || !Array.isArray(request.authData.userGroups)) return result;
-        let limit = Math.max(1, Number(this.getConfiguration().diagnosticsLimit || 1000));
+        let limit = this.getConfiguration().diagnosticsLimit;
         try {
             let services = this.getServices();
             let pending = await services.snapshot.get({ tenant: this.getTenant(request), authData: request.authData,
-                query: { state: 'PENDING_APPROVAL' }, searchOptions: { limit: limit } });
+                query: { state: 'PENDING_APPROVAL' }, searchOptions: { pageNumber: 1, pageSize: limit } });
             let activations = await services.activation.get({ tenant: this.getTenant(request), authData: request.authData,
-                query: {}, searchOptions: { limit: limit } });
-            result.pendingApprovals = this.getItems(pending).length;
-            result.activeSelections = this.getItems(activations).length;
+                query: {}, searchOptions: { pageNumber: 1, pageSize: limit } });
+            result.pendingApprovals = this.boundedRows(pending, limit).length;
+            result.activeSelections = this.boundedRows(activations, limit).length;
             result.persistenceStatus = 'AVAILABLE';
             result.countsCappedAt = limit;
         } catch (error) {
@@ -208,8 +228,7 @@ module.exports = {
     /** Persists a discovered candidate and automatically selects only safe classifications. */
     recordDiscovery: async function (snapshot, request) {
         let configuration = this.getConfiguration();
-        let approvalClassifications = configuration.approvalClassifications || ['POTENTIALLY_BREAKING', 'BREAKING'];
-        let automaticClassifications = configuration.automaticClassifications || ['INITIAL', 'UNCHANGED', 'NON_BREAKING'];
+        const { approvalClassifications, automaticClassifications } = configuration;
         let requiresApproval = approvalClassifications.includes(snapshot.changeClassification);
         if (!requiresApproval && !automaticClassifications.includes(snapshot.changeClassification)) {
             throw new CLASSES.NodicsError('ERR_BOF_00000', 'Contract change classification is not governed');
@@ -279,7 +298,7 @@ module.exports = {
     /** Removes only old inactive history beyond configured retention while protecting active and pending records. */
     enforceRetention: async function (moduleName, request) {
         this._metrics.retentionRuns++;
-        let retention = Math.max(2, Number(this.getConfiguration().retentionPerModule || 25));
+        let retention = this.getConfiguration().retentionPerModule;
         let history = await this.getHistory(moduleName, Object.assign({}, request, { limit: retention + 100 }));
         let removable = history.slice(retention).filter(item => !['ACTIVE', 'PENDING_APPROVAL'].includes(item.state));
         await Promise.all(removable.map(item => this.getServices().snapshot.remove({ tenant: this.getTenant(request),

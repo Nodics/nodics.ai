@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "shoppingList",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "shoppingList",
+      "version": "0.0.4",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "7d31aea65e21ce1b1296c2cd72d8884384ce3ab8f42dae49e4cfa805d8817b35",
+      "generatedHashes": {
+        "docs-v001/records/documentation/shoppingListDocumentationNodeData.js": "7183c2cfe3b2dce9bcf2c222f48972a5c320a3cdf0c496cba96b28c81e15f060",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004PageMetadataData.js": "899a626b05fa9faa3216801cb25f0047fb0cf06b566dd767b85a4f9b5c263dce",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004PublicationStateData.js": "d569efb24b3541eeed20f05a7baa9930d89e0b879505c94b230d4a75f205f5d9",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004SearchMetadataData.js": "176189dd6e8e47e30c06ba3f8adfbf0fd9cfcf745b7780643b5a039399cff3fd",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004ComponentData.js": "3d7400785ef5d64516ade147edb5bbd52e42ab389cbd10c0689c75197e1347eb",
+        "docs-v001/records/documentation/shoppingListDocumentationPageData.js": "af55d9beb45a3ee1755fec86f060e3e4d0d27bba9cad72fd1bf5d0c1b26f1e68",
+        "docs-v001/records/documentation/shoppingListDocumentationRouteData.js": "13b332bc542c3e979f0321756f2163d6cc672272fd5557c1cb792837b96baf73",
+        "docs-v001/headers/100_shoppingListDocumentationRelease004ContentPackHeader.js": "cff3716216b79f41026571bbf02fa22c15aaf02379cd5e67fc2799890103d7b0"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

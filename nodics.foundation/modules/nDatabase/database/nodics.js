@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDatabase/database/nodics
  * @description Registers the nDatabase module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nDatabase
+ * @owner database
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {
@@ -33,47 +33,26 @@ module.exports = {
      * defined it that with Promise way
      * @param {*} options 
      */
-    postInit: function (options) {
-        return new Promise((resolve, reject) => {
-            this.LOG.info('Starting database configuration process');
-            SERVICE.DefaultDatabaseConnectionHandlerService.createDatabaseConnection().then(() => {
-                SERVICE.DefaultDatabaseConfigurationService.setRawSchema(SERVICE.DefaultFilesLoaderService.loadSchemaFiles('/src/schemas/schemas.js', null));
-                return new Promise((resolve, reject) => {
-                    SERVICE.DefaultDatabaseConnectionHandlerService.getRuntimeSchema().then(runtimeSchema => {
-                        SERVICE.DefaultDatabaseConfigurationService.setRawSchema(SERVICE.DefaultFilesLoaderService.mergeRuntimeSchemaFiles(
-                            SERVICE.DefaultDatabaseConfigurationService.getRawSchema(),
-                            runtimeSchema
-                        ));
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                });
-            }).then(() => {
-                return SERVICE.DefaultDatabaseSchemaHandlerService.buildDatabaseSchema(SERVICE.DefaultDatabaseConfigurationService.getRawSchema());
-            }).then(() => {
-                let defaultEnterprise = CONFIG.get('defaultEnterprise') || 'default';
-                let defaultTenant = CONFIG.get('defaultTenant') || 'default';
-                NODICS.addActiveEnterprise(defaultEnterprise, defaultTenant);
-                NODICS.addActiveTenant(defaultTenant);
-                return SERVICE.DefaultDatabaseModelHandlerService.buildModelsForTenant();
-            }).then(() => {
-                return SERVICE.DefaultDatabaseModelHandlerService.ensureGeneratedSchemaServices();
-            }).then(() => {
-                return SERVICE.DefaultDatabaseConnectionHandlerService.isInitRequired();
-            }).then(() => {
-                return new Promise((resolve, reject) => {
-                    if (NODICS.isModuleActive(CONFIG.get('profileModuleName'))) {
-                        resolve(true);
-                    } else {
-                        resolve(true);
-                    }
-                });
-            }).then(() => {
-                resolve(true);
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    postInit: async function () {
+        this.LOG.info('Starting database configuration process');
+        const tenant = CONFIG.get('defaultTenant');
+        const enterprise = CONFIG.get('defaultEnterprise');
+        if (typeof tenant !== 'string' || !tenant.trim() || typeof enterprise !== 'string' || !enterprise.trim()) {
+            throw new Error('Database startup requires the configured default tenant and enterprise');
+        }
+        const connections = SERVICE.DefaultDatabaseConnectionHandlerService;
+        const configuration = SERVICE.DefaultDatabaseConfigurationService;
+        const loader = SERVICE.DefaultFilesLoaderService;
+        await connections.createDatabaseConnection();
+        configuration.setRawSchema(loader.loadSchemaFiles('/src/schemas/schemas.js', null));
+        const runtimeSchemas = await connections.getRuntimeSchema();
+        configuration.setRawSchema(loader.mergeRuntimeSchemaFiles(configuration.getRawSchema(), runtimeSchemas));
+        await SERVICE.DefaultDatabaseSchemaHandlerService.buildDatabaseSchema(configuration.getRawSchema());
+        NODICS.addActiveEnterprise(enterprise, tenant);
+        NODICS.addActiveTenant(tenant);
+        await SERVICE.DefaultDatabaseModelHandlerService.buildModelsForTenant(tenant);
+        await SERVICE.DefaultDatabaseModelHandlerService.ensureGeneratedSchemaServices();
+        await connections.isInitRequired();
+        return true;
     },
 };

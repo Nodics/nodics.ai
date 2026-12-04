@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module product/test/productBusinessAuthoring @description Actual access records, compiled generated service, base/vService pipeline steps and vMongodb provider with isolated driver I/O. Not live qualification. @layer test @owner product */
+/**
+ * @module product/test/productBusinessAuthoring
+ * @description Actual access records, compiled generated service, base/vService pipeline steps and vMongodb
+ *   provider with isolated driver I/O. Not live qualification.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), Module = require('node:module');
 const _ = require('lodash');
@@ -117,6 +124,7 @@ function fixture(t, level = 'edit') {
         DefaultIdentityGovernanceService: identity, DefaultSchemaAccessHandlerService: access,
         DefaultModelSaveInitializerService: writer, DefaultModelsUpdateInitializerService: updater, DefaultModelsGetInitializerService: reader,
         DefaultRecordOwnershipPolicyService: require(db + 'src/service/access/defaultRecordOwnershipPolicyService'),
+        DefaultPropertyInitialValueProviderService: require(db + 'src/service/init/defaultPropertyInitialValueProviderService'),
         DefaultBackofficeCapabilityDefinitionService: require(foundation + 'nService/src/service/module/defaultBackofficeCapabilityDefinitionService'),
     };
     SERVICE.DefaultPipelineService = { start: async (pipeline, input) => {
@@ -193,6 +201,23 @@ test('native ordinary updates retain marketplace-bound root refusal', async t =>
     const f = fixture(t, 'fullControl'), run = nativeFixture(f);
     f.seed({ listingAuthoring: { proof: 'owned-elsewhere' } });
     await assert.rejects(run('Update', update), /CONFLICT/); assert.equal(f.inserted.length, 0);
+});
+
+test('Product supplies the same admitted tenant to Workbench field, bulk, query and form projections', t => {
+    const f = fixture(t);
+    const scopes = {};
+    const wrapped = { ...utility };
+    for (const name of ['buildFields', 'buildBulkCapabilities', 'buildQueryCapabilities', 'buildForm']) {
+        wrapped[name] = function (...args) {
+            scopes[name] = args.at(-1);
+            return utility[name].apply(this, args);
+        };
+    }
+    SERVICE.DefaultSchemaUtilityService = wrapped;
+    const descriptor = owner.descriptor(f.request);
+    assert.deepEqual(scopes, Object.fromEntries(['buildFields', 'buildBulkCapabilities', 'buildQueryCapabilities', 'buildForm']
+        .map(key => [key, f.request.tenant])));
+    assert.deepEqual(descriptor.bulkCapabilities.operations, []);
 });
 
 for (const level of ['view', 'edit', 'fullControl']) test('actual ' + level + ' role exposes scoped descriptor/reads with schema ACL zero', async t => {
@@ -418,6 +443,13 @@ test('safe queries cannot inject enterprise filters or raw operators; current gr
     const f = fixture(t, 'view'); f.seed(); f.seed({ versionId: 1, status: 'ARCHIVED' });
     const page = await command(f, 'search', { query: { search: 'Product', pageSize: 10 } });
     assert.equal(page.records.length, 1); assert.equal(page.records[0].versionId, 1);
+    for (const alter of [r => { r.failed = true; }, r => { r.data = r.result; },
+        r => { r.totalCount = 2; }, r => { r.result = []; r.count = 1; }]) {
+        f.setAfterRead(alter);
+        await assert.rejects(command(f, 'search', { query: { search: 'Product', pageSize: 10 } }));
+    }
+    f.setAfterRead(() => {});
+
     for (const query of [{ tenant: 'foreign' }, { $where: 'unsafe' }, { pageNumber: 10001 },
         { filters: { operator: 'AND', conditions: [{ field: 'enterpriseCode', operator: 'EQUALS', value: 'foreign' }] } }])
         await assert.rejects(command(f, 'search', { query }));

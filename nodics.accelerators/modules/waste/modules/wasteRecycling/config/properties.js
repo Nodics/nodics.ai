@@ -9,13 +9,11 @@
 
  */
 
-/** @module wasteRecycling/config/properties @description Provides lightweight recycling accelerator metadata while provider settings remain project-owned. @layer config @owner wasteRecycling */
-module.exports = {
-    wasteRecycling: {
-        contractPack: {
-            code: 'WASTE_RECYCLING_HANDOFF_CONTRACTS',
-            enabled: true,
-            targetModule: 'nodics.waste'
-        }
-    }
-};
+/**
+ * @module wasteRecycling/config/properties
+ * @description Reserves the configuration extension point for the recycling handoff capability.
+ * @layer config
+ * @owner wasteRecycling
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

@@ -9,10 +9,18 @@
 
  */
 'use strict';
-/** @module wasteSubmission/test/wasteRecognitionAlignment @description Verifies complete catalogue/schema coverage and provider-to-suggestion-to-submission-to-descriptor property fidelity. @owner wasteSubmission @layer test */
+/**
+ * @module wasteSubmission/test/wasteRecognitionAlignment
+ * @description Verifies complete catalogue/schema coverage and
+ *   provider-to-suggestion-to-submission-to-descriptor property fidelity.
+ * @layer test
+ * @owner wasteSubmission
+ * @override Extend the wasteSubmission test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const analysis = require('../src/service/defaultWasteMetadataAnalysisService');
+const photoProvider = require('../src/service/defaultWastePhotoMetadataProviderService');
 const operations = require('../src/service/defaultWasteSubmissionOperationService');
 const descriptor = require('../../wasteMaterial/src/service/defaultWasteItemDescriptorService');
 const defaults = require('../../wasteMaterial/config/properties').wasteMaterial;
@@ -28,7 +36,7 @@ test('complete paged taxonomy and structured properties survive persistence, app
   page:async(schema,_r,_q,page,limit)=>({items:catalogues[schema].slice((page-1)*limit,page*limit),total:catalogues[schema].length}),
   revision(record,expected){assert.equal(record.revision,expected);},fail(code,message){throw Object.assign(new Error(message),{code});},
   create:async(_s,_r,value)=>{suggestion=value;},update:async(_s,_r,_c,patch)=>(current={...current,...patch,revision:current.revision+1}),
- },DefaultCopilotProviderService:{invoke:async(request)=>{sent=request;return{content:JSON.stringify(response),provider:'openai',model:'configured'};}}};
+ },DefaultWastePhotoMetadataProviderService:{...photoProvider,invoke:async(request)=>{sent=request;return{content:JSON.stringify(response),provider:'openai',model:'configured'};}}};
  const temporary = await analysis.inspect({photo:{contentBase64:'fixture'}}, null);
  assert.equal(temporary.proposal.name, 'Control unit');
  assert.equal(temporary.recognition.draftRevision, 0);

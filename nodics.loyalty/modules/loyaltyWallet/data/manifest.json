@@ -47,7 +47,7 @@
     "transferNotificationPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Transfer notification source permission",
       "description": "Private source permission definition only; no runtime grants or delivery activation.",
       "owningDomain": "loyaltyWallet",
@@ -64,14 +64,15 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/loyaltyTransferNotificationPermissionHeader.js": "75b2b32a70697db0a8dfffef3f4ba6ed3862ea8f785425300b921bdd3c6e1116",
-        "init-v001/records/identity/loyaltyTransferNotificationPermissionData.js": "b0000fb420a6cfade95f374d54917f3264ebff3182251f9592531a0d0bdc50df"
+        "init-v001/headers/identity/loyaltyTransferNotificationPermissionHeader.js": "da1028c113289924ffed3d7a0a337a15742a5851c2d95108f4c0c8a2e71ab255",
+        "init-v001/records/identity/loyaltyTransferNotificationPermissionData.js": "a971e55c998e54af48a50df2b5fb0c9cbd57e2c3f4ef93634086a15c65e6f2d6"
       }
     },
     "participationWorkspace": {
       "kind": "DATA_RELEASE",
+      "workspacePresentationFor": "axis:axisBaseline",
       "dataType": "core",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Loyalty participation workspace presentation",
       "description": "CMS copy for implemented wallet, transfer settings and isolated Enterprise test credit controls; no selections, grants or funds.",
       "owningDomain": "loyaltyWallet",
@@ -115,12 +116,12 @@
         ]
       },
       "files": {
-        "core-v001/headers/workspace/loyaltyParticipationWorkspaceHeader.js": "c4ba746dc41db3d9b9082c1bf7275c0787ad334e5b5c33a02ee1bbbebffe2eb5",
-        "core-v001/records/workspace/loyaltyParticipationCmsComponentData.js": "06e8b8cbb97ee2378651ae95439962a159ddca3c00be5126b89048942aea9e95",
-        "core-v001/records/workspace/loyaltyParticipationCmsPageData.js": "e4148f5b3c256f30a386aa83c70744c30b7332e7a8da364e85385e30e3dfdd2f",
-        "core-v001/records/workspace/loyaltyParticipationCmsRendererData.js": "854ac30a0f7164558dce89510d6faf0bcb248d50df537d4c3c3fceadb00bf14f",
-        "core-v001/records/workspace/loyaltyParticipationCmsRouteData.js": "a8b33a8c9391e41cd234dce400af79e4cc22b08ae5717ed1e3a2844a5d218cfb",
-        "core-v001/records/workspace/loyaltyParticipationCmsTypeData.js": "09bf367f9f81d3552cca82c1cbb0c82f2d02dd23f9b44daf7d372463827591dd"
+        "core-v001/headers/workspace/loyaltyParticipationWorkspaceHeader.js": "4b9b7c164d8b317996ea7d7d5a4543f0283f2e12a533103eb9091cc2d39ec4fe",
+        "core-v001/records/workspace/loyaltyParticipationCmsComponentData.js": "fc986a3df2ef0feae5bb849316943a8cff80e24f60ec205fd5ba407980be1b30",
+        "core-v001/records/workspace/loyaltyParticipationCmsPageData.js": "393d58ab5d86c654c17bc5ae2c66261754f0caf37cf79543cfcd505907a5a81f",
+        "core-v001/records/workspace/loyaltyParticipationCmsRendererData.js": "5492de16954720a6f444d38624b25014ba0e16c43d480d5192ecab43f2343e09",
+        "core-v001/records/workspace/loyaltyParticipationCmsRouteData.js": "35d4523dd4cefcfc40d5f981b2ec9991d03a8739a0065090fcd531452230972d",
+        "core-v001/records/workspace/loyaltyParticipationCmsTypeData.js": "c79002d01ed1f7ac6c2a0b126a08d728746db7db745fb88d2156c90654724791"
       }
     },
     "transferPermissions": {
@@ -174,7 +175,7 @@
     "sample-lifecycle": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Loyalty Wallet Lifecycle Sample",
       "description": "Local sample wallet and balance projection after earn, reserve, and capture operations.",
       "owningDomain": "loyalty",
@@ -189,60 +190,11 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "sample-v001/records/loyalty/loyaltyWalletLifecycleData.js": "26e30dde94fc6ea6d78c3f45ccb3e2d1e5a6a86625f9759c3f5b1525f68e6b24",
-        "sample-v001/records/loyalty/loyaltyWalletRewardBalanceLifecycleData.js": "c225c36e2554b51ae982ee2b406bf9b5974ef507750bd9651dd0b9ccf3779ed2",
-        "sample-v001/headers/loyalty/loyaltyWalletLifecycleHeader.js": "d435fd5b293161427af6a552a82d3e53a3a2b6ebc12a052eb563824dd2451d39"
+        "sample-v001/records/loyalty/loyaltyWalletLifecycleData.js": "367fbf76ba49f9a5c8ad917294cfc5eca7c20b0f605d3ae16f1333cbb817c75f",
+        "sample-v001/records/loyalty/loyaltyWalletRewardBalanceLifecycleData.js": "298e9c984674fdac4fadcd134ce1bd16bfc88e2871aee21cfe5755d7ce0730c0",
+        "sample-v001/headers/loyalty/loyaltyWalletLifecycleHeader.js": "ab188fc6edcb3af144b6d4eb18732e00fa1e2e71313a1533beef2e04ea96869c"
       },
       "sourceRoot": "sample-v001"
-    },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "loyaltyWallet",
-      "version": "0.0.3",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 1,
-      "components": 1,
-      "routes": 1,
-      "releaseChecksum": "56b201547c0363aa153bb3685b57dd9c1110659365afe3b1e588361ed4aeb862",
-      "generatedHashes": {
-        "docs-v001/records/documentation/loyaltyWalletDocumentationComponentData.js": "3480daea8fb1b2d1d6400c34d582e35fc780a0fdaf4c27d39050aba5fc1b9a5c",
-        "docs-v001/records/documentation/loyaltyWalletDocumentationPageMetadataData.js": "30bbd041e26bf5a83672d03c7dd1650f8f72d76d3192e20471e7680518f2a997",
-        "docs-v001/records/documentation/loyaltyWalletDocumentationNodeData.js": "f868470e0f191ed2adee07fbad622b2b1c469579847db64abc2860501901948a",
-        "docs-v001/records/documentation/loyaltyWalletDocumentationSearchMetadataData.js": "bfb9039bedd7aeb9c52ff2c4feb3a250e6440b69254503737e762e0e96df5160",
-        "docs-v001/records/documentation/loyaltyWalletDocumentationPageData.js": "ab89161e83f468b6008444101c3f830ef12d613edf014bc8753abbc1d3110a4e",
-        "docs-v001/records/documentation/loyaltyWalletDocumentationRouteData.js": "3dc2f0f1cbf4462ba7d0a35845f45276c42a2915bfa9223e06e5e4d744e00b3f",
-        "docs-v001/records/documentation/loyaltyWalletDocumentationPublicationStateData.js": "5c3328d88684ee23d44f91e9e74287374aa8fb826a6aba4b896efbbe7d33453c",
-        "docs-v001/headers/100_loyaltyWalletDocumentationContentPackHeader.js": "6b15d6f4cb436506992b04a49ed540a59c999346e1a65033fe8c2db888fdf451"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ]
     },
     "specialAccessGroups": {
       "kind": "DATA_RELEASE",
@@ -432,6 +384,55 @@
           "version": "0.0.1",
           "checksum": "df049e825596d034535eba67b80fa9c8b3ebafc71250696a7a85e385b5ba5770",
           "partition": "DEFAULT"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "loyaltyWallet",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "d87181c34ffd1de1eceb5f634a8704e5d7d22e37caabdb6bf3194c492df87f5d",
+      "generatedHashes": {
+        "docs-v001/records/documentation/loyaltyWalletDocumentationComponentData.js": "31e9293b3e7375ab32a084f3d315ba75cc3e324d8592f81dfeef5aed58297f33",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationPageMetadataData.js": "6dd9b0762d8dab16479677dd528bf5c2f6f01702c3ab5bf007e16dff84c9a341",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationNodeData.js": "5dce3dce051093631da50b431068a4fb9b6404671b1a6207234de5fef22b95bc",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationSearchMetadataData.js": "1fa783c9ea4c40325f20ab9a655abac641afc7750d6aea616fc91a1bc5f44c25",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationPageData.js": "61f5775aad6c5018f35087d8c70e220ab809c0a1e1b41687589e27992b053710",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationRouteData.js": "3ac3fe9162e6112d9d69e6e3f7394aaf7b287fdd252f033c8c1209a01e2eaf60",
+        "docs-v001/records/documentation/loyaltyWalletDocumentationPublicationStateData.js": "07e820065b74614cadc406f728f586a7032d8ae3bd51953cf817aa06aa65f119",
+        "docs-v001/headers/100_loyaltyWalletDocumentationContentPackHeader.js": "f8a750825d51657e422e9814de0e7d117f0a738026f56b5308b31c7dbb7541ce"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
         }
       ]
     }

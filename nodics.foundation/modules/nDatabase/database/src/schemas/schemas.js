@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nDatabase/database/src/schemas/schemas
  * @description Defines nDatabase schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nDatabase
+ * @layer schema
+ * @owner database
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

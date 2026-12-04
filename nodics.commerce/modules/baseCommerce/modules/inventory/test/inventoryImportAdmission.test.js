@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module inventory/test/inventoryImportAdmission @description Proves policy/runtime isolation and refusal of unapproved opening stock snapshot imports. @layer test @owner inventory */
+/**
+ * @module inventory/test/inventoryImportAdmission
+ * @description Proves policy/runtime isolation and refusal of unapproved opening stock snapshot imports.
+ * @layer test
+ * @owner inventory
+ * @override Extend the inventory test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const service = require("../src/service/defaultInventoryOperationService");

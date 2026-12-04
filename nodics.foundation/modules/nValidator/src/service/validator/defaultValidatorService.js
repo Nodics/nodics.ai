@@ -10,12 +10,14 @@
  */
 
 const _ = require('lodash');
+const { isAcknowledgedGeneratedFind } = require('../../../../nDatabase/database/src/utils/utils');
+const ownerName = require('../../../package.json').name;
 
 /**
  * @module nodics.foundation/modules/nValidator/src/service/validator/defaultValidatorService
  * @description Implements nValidator default validator service business behavior and extension logic.
  * @layer service
- * @owner nValidator
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -63,28 +65,76 @@ module.exports = {
      */
 
 
-    loadTenantValidators: function (tenants, validators = {}) {
-        return new Promise((resolve, reject) => {
-            try {
-                if (tenants && tenants.length > 0) {
-                    let tenant = tenants.shift();
-                    this.get({
-                        tenant: tenant
-                    }).then(validatorItems => {
-                        validators[tenant] = validatorItems.result || [];
-                        this.loadTenantValidators(tenants, validators).then(validators => {
-                            resolve(validators);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    });
-                } else {
-                    resolve(validators);
-                }
-            } catch (error) {
-                reject(error);
+    loadTenantValidators: async function (tenants, validators = {}) {
+        for (const tenant of tenants || []) {
+            validators[tenant] = await this.readStartupDefinitions(this, tenant, true);
+        }
+        return validators;
+    },
+
+    /** Reads every registered handler using the generated reader's normal tenant, page size and sort.
+     * Existing script records retain the original first-page selection until the evaluator is qualified. */
+    readStartupDefinitions: async function (modelService, tenant, retainLegacyScripts = false) {
+        const size = CONFIG.get('defaultPageSize');
+        if (typeof tenant !== 'string' || !tenant.trim() || !Number.isSafeInteger(size) || size < 1) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Definition loading requires the configured tenant and page size');
+        }
+        const check = result => {
+            if (!isAcknowledgedGeneratedFind(result) || !Array.isArray(result?.result) || result.result.length > size) {
+                throw new CLASSES.NodicsError('ERR_SYS_00001', 'Definition owner returned an incomplete page');
             }
-        });
+            return result.result;
+        };
+        const validateIdentity = row => {
+            if (!row || typeof row.code !== 'string' || !row.code || Object.hasOwn(Object.prototype, row.code) ||
+                row.code === 'prototype' || (row.tenant !== undefined && row.tenant !== tenant)) {
+                throw new CLASSES.NodicsError('ERR_SYS_00001', 'Definition owner returned an invalid identity');
+            }
+        };
+        const selected = new Map();
+        if (retainLegacyScripts) {
+            // Keep the original generated query, including its implicit ordering.
+            const first = check(await modelService.get({ tenant, options: { skipItemCache: true } }));
+            for (const row of first) {
+                validateIdentity(row);
+                if (row.active !== false && !row.handler && row.script) {
+                    if (selected.has(row.code)) throw new CLASSES.NodicsError('ERR_SYS_00001', 'Duplicate definition identity');
+                    selected.set(row.code, row);
+                }
+            }
+        }
+        const seen = new Set();
+        let expectedCount;
+        for (let pageNumber = 1; ; pageNumber++) {
+            const page = await modelService.get({ tenant, options: { recursive: false, skipItemCache: true },
+                query: { handler: { $type: 'string', $ne: '' } },
+                searchOptions: { pageSize: size, pageNumber, sort: { code: 1, _id: 1 } } });
+            const rows = check(page);
+            const count = page.count ?? page.total ?? page.totalCount;
+            if (pageNumber === 1) expectedCount = count;
+            const consumed = seen.size + rows.length;
+            if ([page.count, page.total, page.totalCount].some(value => value !== undefined && value !== count) ||
+                count !== expectedCount || (count !== undefined && (!Number.isSafeInteger(count) ||
+                    consumed > count || (consumed < count && rows.length < size)))) {
+                throw new CLASSES.NodicsError('ERR_SYS_00001', 'Definition owner returned inconsistent inventory counts');
+            }
+            for (const row of rows) {
+                validateIdentity(row);
+                if (seen.has(row.code) || selected.has(row.code)) {
+                    throw new CLASSES.NodicsError('ERR_SYS_00001', 'Duplicate definition identity');
+                }
+                seen.add(row.code);
+                if (row.active === false) continue;
+                const [service, method, ...extra] = typeof row.handler === 'string' ? row.handler.split('.') : [];
+                if (!service || !method || extra.length || !Object.hasOwn(SERVICE, service) ||
+                    Object.hasOwn(Object.prototype, method) || typeof SERVICE[service]?.[method] !== 'function') {
+                    throw new CLASSES.NodicsError('ERR_SYS_00001', 'Definition handler is unavailable on this runtime');
+                }
+                selected.set(row.code, row);
+            }
+            if (rows.length < size || seen.size === expectedCount) break;
+        }
+        return [...selected.values()];
     },
 
     /**
@@ -177,20 +227,22 @@ module.exports = {
 
      */
 
-    handleValidatorChangeEvent: function (request) {
-        return new Promise((resolve, reject) => {
-            SERVICE.DefaultPipelineService.start('validatorUpdatedPipeline', {
-                authData: request.authData,
-                tenant: request.tenant,
-                moduleName: request.moduleName,
-                event: request.event,
-                data: request.event.data
-            }, {}).then(success => {
-                resolve('Validator updated successfully');
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    handleValidatorChangeEvent: async function (request) {
+        const owner = this.validatorChangeModel(request);
+        SERVICE.DefaultDatabaseConfigurationService.modelChangeIdentifiers(request, owner);
+        await SERVICE.DefaultPipelineService.start('validatorUpdatedPipeline', {
+            authData: request.authData, tenant: request.tenant, moduleName: owner.moduleName,
+            event: request.event, data: request.event.data
+        }, {});
+        return 'Validator updated successfully';
+    },
+
+    /** Resolves the tenant's actual generated model without using a notification-supplied owner. */
+    validatorChangeModel: function (request) {
+        if (!NODICS.getActiveTenants().includes(request?.tenant)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Validator tenant is unavailable');
+        }
+        return NODICS.getModels(ownerName, request.tenant)?.ValidatorModel;
     },
 
     /**
@@ -209,41 +261,23 @@ module.exports = {
 
      */
 
-    executeValidators: function (validatorList, request, response) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                if (validatorList && validatorList.length > 0) {
-                    let validator = validatorList.shift();
-                    if (validator.handler) {
-                        let serviceName = validator.handler.substring(0, validator.handler.indexOf('.'));
-                        let functionName = validator.handler.substring(validator.handler.indexOf('.') + 1, validator.handler.length);
-                        SERVICE[serviceName][functionName](request, response).then(success => {
-                            _self.executeValidators(validatorList, request, response).then(success => {
-                                resolve(success);
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    } else {
-                        UTILS.evaluateScript(request, response, validator.script).then(success => {
-                            _self.executeValidators(validatorList, request, response).then(success => {
-                                resolve(success);
-                            }).catch(error => {
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }
-                } else {
-                    resolve(true);
+    executeValidators: async function (validatorList, request, response) {
+        for (const validator of validatorList || []) {
+            if (validator.handler) {
+                const separator = validator.handler.indexOf('.');
+                const service = validator.handler.substring(0, separator);
+                const method = validator.handler.substring(separator + 1);
+                await SERVICE[service][method](request, response);
+            } else {
+                const evaluator = SERVICE.DefaultValidatorScriptExecutionService;
+                if (typeof evaluator?.evaluateScript !== 'function') {
+                    throw new CLASSES.NodicsError('ERR_SYS_00001', 'Validator expression evaluator is unavailable');
                 }
-            } catch (error) {
-                reject(error);
+                if (await evaluator.evaluateScript(request, response, validator.script) !== true) {
+                    return Promise.reject(false);
+                }
             }
-        });
+        }
+        return true;
     },
 };

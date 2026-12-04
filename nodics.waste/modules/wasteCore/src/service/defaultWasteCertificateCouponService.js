@@ -26,21 +26,22 @@ module.exports = {
   /**
    * Requires nonserializable domain admission and rechecks it across asynchronous work.
    * @param {Object} r Admitted tenant-scoped request; private admission must remain attached.
-   * @returns {void} Admission succeeds without return data; effects and evidence checks are described above.
+   * @returns {Promise<void>|void} The domain recheck completes before the owner continues.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   authorize: function (r) {
-    SERVICE.DefaultWasteCertificateBundleComponentService.authorize(r);
+    return SERVICE.DefaultWasteCertificateBundleComponentService.authorize(r);
   },
   /**
    * Normalizes an immutable command, not arbitrary client metadata.
    * @param {Object} input Operation-specific command or evidence input described above; not authorization.
+   * @param {string} tenant Tenant of the admitted certificate operation.
    * @returns {*} Normalizes an immutable command, not arbitrary client metadata.
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  command: function (input) {
+  command: function (input, tenant) {
     const id = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@|\-]{0,255}$/.test(value);
     if (input?.contractVersion !== 1 || !["CUSTOMER", "ENTERPRISE"].includes(input.ownerRef?.type) || !id(input.ownerRef.code) ||
         !["ownerId", "orderCode", "entryCode", "productCode", "promotionCode", "operationKey", "idempotencyKey"].every(k => id(input[k])) ||
@@ -48,7 +49,7 @@ module.exports = {
         !Array.isArray(input.certificateCodes) || !input.certificateCodes.length || input.certificateCodes.some(c => !id(c)) ||
         new Set(input.certificateCodes).size !== input.certificateCodes.length || !input.requirements ||
         !["CERTIFICATES", "BOTH"].includes(input.requirements.type)) throw new Error("Exact certificate coupon command is required");
-    const limit = CONFIG.get("waste")?.certificateCoupons?.maximumCertificates;
+    const limit = CONFIG.get("waste", tenant)?.certificateCoupons?.maximumCertificates;
     if (!Number.isSafeInteger(limit) || limit < 1 || input.certificateCodes.length > limit) throw new Error("Certificate coupon limit is unavailable");
     return { contractVersion: 1, ownerRef: { type: input.ownerRef.type, code: input.ownerRef.code }, ownerId: input.ownerId,
       orderCode: input.orderCode, entryCode: input.entryCode, productCode: input.productCode, promotionCode: input.promotionCode,
@@ -75,15 +76,15 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   source: async function (r, command, phase) {
-    this.authorize(r);
-    const p = CONFIG.get("waste")?.certificateCoupons?.commerce;
-    if (!p?.connectionName || !p.targetAuthority || p.targetAuthority.publication !== 'OPERATIONAL' ||
+    await this.authorize(r);
+    const p = CONFIG.get("waste", r.tenant)?.certificateCoupons?.commerce;
+    if (!p || (p.connectionName !== undefined && !p.connectionName) || !p.targetAuthority || p.targetAuthority.publication !== 'OPERATIONAL' ||
             Object.keys(p.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
             Object.values(p.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()) || !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1)
       throw new Error("Certificate coupon evidence target is unavailable");
     let value;
     try {
-      value = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: "digitalCore",
+      value = await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, local: false, moduleName: "digitalCore",
         connectionName: p.connectionName, targetAuthority: p.targetAuthority, methodName: "POST", tenant: r.tenant,
         apiName: "/internal/coupons/acquisition/source", request: { tenant: r.tenant },
         requestBody: { ...command, phase, enterpriseCode: r.enterpriseCode },
@@ -104,7 +105,7 @@ module.exports = {
       else if (value.result !== undefined) value = value.result;
       else break;
     }
-    this.authorize(r);
+    await this.authorize(r);
     if (value?.contractVersion !== 1 || value.tenant !== r.tenant || value.enterpriseCode !== r.enterpriseCode ||
         value.phase !== phase || value.allowed !== true || !same(value.command, command))
       throw new Error("Original certificate coupon acquisition is unconfirmed");
@@ -121,7 +122,7 @@ module.exports = {
     const ref = asset?.verificationRef;
     if (ref?.module !== "wasteVerification" || ref.schema !== "wasteVerification" || !ref.code) return { valid: false, milestoneCodes: [] };
     const rows = await SERVICE.DefaultWastePersistenceService.list("wasteVerification", r, { code: ref.code }, 2);
-    this.authorize(r);
+    await this.authorize(r);
     const verification = rows[0];
     if (rows.length !== 1 || verification.active !== true || verification.submissionCode !== asset.sourceSubmissionCode ||
         !["VERIFIED", "APPROVED"].includes(verification.verificationStatus)) return { valid: false, milestoneCodes: [] };
@@ -188,10 +189,10 @@ module.exports = {
       transferType: "REDEEM", transferStatus: ENUMS.WasteCertificateOperationStatus.RESERVED.key, revision: 0, occurredAt: new Date().toISOString(),
       idempotencyKey: command.operationKey, commerceOrderRef: { module: "order", schema: "commerceOrder", code: command.orderCode },
       metadata: { couponConsumption: { command, phase: ENUMS.WasteCertificateOperationStatus.RESERVED.key, previousStatus: asset.assetStatus } } };
-    this.authorize(r);
+    await this.authorize(r);
     await op.digitalUpdate(r, "wasteAsset", asset, { assetStatus: ENUMS.WasteAssetStatus.REDEMPTION_PENDING.key, metadata: { ...asset.metadata,
       pendingTransferCode: code, pendingTransferEvent: event, couponConsumption: { operationKey: command.operationKey, orderCode: command.orderCode } } });
-    this.authorize(r);
+    await this.authorize(r);
     await op.digitalCreate(r, event);
   },
   /**
@@ -210,9 +211,9 @@ module.exports = {
     if (!event && asset.metadata?.pendingTransferCode === code && same(asset.metadata.pendingTransferEvent?.metadata?.couponConsumption?.command, command))
       event = await op.digitalCreate(r, asset.metadata.pendingTransferEvent);
     if (!event && phase === ENUMS.WasteCertificateOperation.RELEASE.value && (await this.projection(r, command, asset)).available) {
-      this.authorize(r);
+      await this.authorize(r);
       await op.digitalUpdate(r, "wasteAsset", asset, { metadata: { ...asset.metadata, lastCouponOperation: { code, phase: ENUMS.WasteCertificateOperationStatus.RELEASED.key } } });
-      this.authorize(r);
+      await this.authorize(r);
       await op.digitalCreate(r, { code, assetCode: asset.code, fromOwnerRef: asset.ownerRef, toOwnerRef: asset.ownerRef,
         transferType: "REDEEM", transferStatus: ENUMS.WasteCertificateOperationStatus.CANCELLED.key, revision: 0, occurredAt: new Date().toISOString(), idempotencyKey: command.operationKey,
         metadata: { couponConsumption: { command, phase: ENUMS.WasteCertificateOperationStatus.RELEASED.key, previousStatus: asset.assetStatus } } });
@@ -224,7 +225,7 @@ module.exports = {
     const pending = phase === ENUMS.WasteCertificateOperation.CONSUME.value ? ENUMS.WasteCertificateOperationStatus.CONSUMING.key : ENUMS.WasteCertificateOperationStatus.RELEASING.key;
     if (![ENUMS.WasteCertificateOperationStatus.RESERVED.key, pending].includes(data.phase)) throw new Error("Certificate coupon decision is final");
     if (data.phase === ENUMS.WasteCertificateOperationStatus.RESERVED.key) {
-      this.authorize(r);
+      await this.authorize(r);
       event = await op.digitalUpdate(r, "wasteAssetOwnershipEvent", event, { metadata: { ...event.metadata,
         couponConsumption: { ...data, phase: pending } } });
       data = event.metadata.couponConsumption;
@@ -232,14 +233,14 @@ module.exports = {
     if (!same(asset.ownerRef, this.owner(command))) throw new Error("Certificate coupon owner changed");
     if (asset.metadata?.pendingTransferCode === code) {
       if (asset.assetStatus !== ENUMS.WasteAssetStatus.REDEMPTION_PENDING.key) throw new Error("Certificate coupon lock changed");
-      this.authorize(r);
+      await this.authorize(r);
       await op.digitalUpdate(r, "wasteAsset", asset, { assetStatus: phase === ENUMS.WasteCertificateOperation.CONSUME.value ? ENUMS.WasteAssetStatus.REDEEMED.key : data.previousStatus,
         metadata: { ...asset.metadata, pendingTransferCode: null, pendingTransferEvent: null,
           couponConsumption: phase === ENUMS.WasteCertificateOperation.CONSUME.value ? { operationKey: command.operationKey, orderCode: command.orderCode } : null,
           lastCouponOperation: { code, phase: target } } });
     } else if (asset.metadata?.pendingTransferCode || !same(asset.metadata?.lastCouponOperation, { code, phase: target }))
       throw new Error("Certificate coupon successor is unconfirmed");
-    this.authorize(r);
+    await this.authorize(r);
     await op.digitalUpdate(r, "wasteAssetOwnershipEvent", event, { transferStatus: phase === ENUMS.WasteCertificateOperation.CONSUME.value ? ENUMS.WasteCertificateOperationStatus.COMPLETED.key : ENUMS.WasteCertificateOperationStatus.CANCELLED.key,
       metadata: { ...event.metadata, couponConsumption: { ...data, phase: target } } });
   },
@@ -253,20 +254,20 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   invoke: async function (r, input, phase) {
-    this.authorize(r);
+    await this.authorize(r);
     if (![ENUMS.WasteCertificateOperation.INSPECT.value, ENUMS.WasteCertificateOperation.RESERVE.value, ENUMS.WasteCertificateOperation.CONSUME.value, ENUMS.WasteCertificateOperation.RELEASE.value].includes(phase)) throw new Error("Unsupported certificate coupon phase");
-    const command = this.command(input), op = this.operations();
+    const command = this.command(input, r.tenant), op = this.operations();
     if (phase !== ENUMS.WasteCertificateOperation.INSPECT.value) await this.source(r, command, phase);
     for (const code of command.certificateCodes) {
       const asset = await op.digitalRead(r, "wasteAsset", code);
       await this.projection(r, command, asset);
-      this.authorize(r);
+      await this.authorize(r);
       if (phase === ENUMS.WasteCertificateOperation.RESERVE.value) await this.reserve(r, command, asset);
       else if (phase !== ENUMS.WasteCertificateOperation.INSPECT.value) await this.finish(r, command, asset, phase);
     }
     const certificates = [];
     for (const code of command.certificateCodes) certificates.push(await this.projection(r, command, await op.digitalRead(r, "wasteAsset", code)));
-    this.authorize(r);
+    await this.authorize(r);
     return { contractVersion: 1, tenant: r.tenant, enterpriseCode: r.enterpriseCode, orderCode: command.orderCode,
       operationKey: command.operationKey, ownerRef: command.ownerRef, certificates };
   },

@@ -1,0 +1,32 @@
+{
+  "contractVersion": 2,
+  "module": "nexus.web",
+  "sections": {
+    "nexusEngagementOperational": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "sourceRoot": "sample-v001",
+      "version": "0.0.1",
+      "displayName": "Nexus Engagement Operational Data",
+      "description": "Local versioned Engagement form definitions and sanitized testimonial projections",
+      "owningDomain": "nexus.engagement",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "ENGAGEMENT",
+      "environmentScope": [
+        "LOCAL",
+        "LOCAL_PRODUCTION_SIMULATION"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "files": {
+        "sample-v001/content/headers/engagement/nexusExperienceConfigurationHeader.js": "8cf207eeccd5dfad3b3c4f3929f061fc733cefac3b142438c9356afdc618e282",
+        "sample-v001/content/records/engagement/nexusContactFormDefinitionData.js": "569098fce6666a37d56345e52ef9a35182472fa5a2031281ab9e67a1223c2148",
+        "sample-v001/content/records/engagement/nexusContactFormVersionData.js": "83827670b3ce283c2a3e39a79110897452ee05f5f9281a1cb835ed9271a20a85",
+        "sample-v001/content/records/engagement/nexusTestimonialProjectionData.js": "edbbe33251bb3ee8c6438f01238d5d1c2d192f6afd7af3f7b64347cf936e9fe9"
+      }
+    }
+  }
+}

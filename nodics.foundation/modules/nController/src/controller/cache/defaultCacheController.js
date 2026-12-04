@@ -59,11 +59,7 @@ module.exports = {
             request.keys = request.httpRequest.body;
         }
         if (callback) {
-            FACADE.DefaultCacheFacade.flushCache(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultCacheFacade.flushCache(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultCacheFacade.flushCache(request);
         }
@@ -78,11 +74,7 @@ module.exports = {
     updateRouterCacheConfiguration: function (request, callback) {
         request.config = request.httpRequest.body || {};
         if (callback) {
-            FACADE.DefaultCacheFacade.updateRouterCacheConfiguration(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultCacheFacade.updateRouterCacheConfiguration(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultCacheFacade.updateRouterCacheConfiguration(request);
         }
@@ -96,11 +88,7 @@ module.exports = {
     updateSchemaCacheConfiguration: function (request, callback) {
         request.config = request.httpRequest.body || {};
         if (callback) {
-            FACADE.DefaultCacheFacade.updateSchemaCacheConfiguration(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultCacheFacade.updateSchemaCacheConfiguration(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultCacheFacade.updateSchemaCacheConfiguration(request);
         }

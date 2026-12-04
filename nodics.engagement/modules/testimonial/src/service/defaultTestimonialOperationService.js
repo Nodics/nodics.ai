@@ -15,19 +15,16 @@ module.exports = {
     text: function (value) { return String(value || '').trim(); },
     /** Creates a stable anonymous owner key for public testimonial intake. */
     publicOwnerId: function (email, request) { let source = this.text(email) || this.text(request.correlationId) || crypto.randomUUID(); return 'public:' + crypto.createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 24); },
-    /** Returns testimonial configuration with safe defaults. */
-    configuration: function () { return typeof CONFIG !== 'undefined' && CONFIG.get ? CONFIG.get('testimonial') || {} : {}; },
     /** Accepts a public testimonial candidate for Axis curation without publishing it. */
     submitCandidate: async function (request) {
         let payload = request.payload || {};
         let originalText = this.text(payload.originalText || payload.testimonial || payload.message);
         let email = this.text(payload.contactEmail || payload.email);
-        let configuration = this.configuration();
-        let maximumTextLength = Number(configuration.intake && configuration.intake.publicCandidateMaximumTextLength || 1000);
+        const maximumTextLength = SERVICE.DefaultTestimonialPolicyService.intakeLimit(request.tenant);
         if (!originalText) throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00009', 'testimonial text is required');
         if (originalText.length > maximumTextLength) throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00010', 'testimonial text exceeds configured public intake length');
         let now = new Date();
-        let candidate = await SERVICE.DefaultTestimonialRepositoryService.save('testimonialCandidate', request.tenant, {
+        const value = {
             tenant: request.tenant,
             ownerId: this.publicOwnerId(email, request),
             sourceType: 'DIRECT',
@@ -48,16 +45,91 @@ module.exports = {
             revision: 0,
             correlationId: request.correlationId,
             capturedAt: now
-        }, request.authData);
-        return { referenceCode: candidate.code, status: candidate.status, verificationRequired: true };
+        };
+        const repository = SERVICE.DefaultTestimonialRepositoryService;
+        const candidate = request.idempotencyKey === undefined
+            ? await repository.save('testimonialCandidate', request.tenant, value, request.authData)
+            : await repository.savePublicIntake(value, request);
+        return { referenceCode: candidate.code, status: 'CANDIDATE', verificationRequired: true };
     },
     /** Returns active public projections for one explicit channel, region, and locale. */
-    listPublished: function (request) { let query = request.query || {}; return SERVICE.DefaultTestimonialRepositoryService.list('testimonialProjection', request.tenant, { status: 'PUBLISHED', channel: query.channel, region: query.region, locale: query.locale || 'en' }, undefined, query.limit); },
+    listPublished: async function (request) {
+        const query = request.query || {};
+        if (typeof query.channel !== 'string' || !query.channel.trim() || typeof query.region !== 'string' || !query.region.trim()) return [];
+        const repository = SERVICE.DefaultTestimonialRepositoryService, policy = SERVICE.DefaultTestimonialPolicyService;
+        const locale = query.locale || policy.defaultLocale(request.tenant);
+        const items = await repository.list('testimonialProjection', request.tenant,
+            { status: 'PUBLISHED', channel: query.channel, region: query.region, locale }, undefined, query.limit);
+        const evidence = new Map(), result = [];
+        for (const item of items) {
+            if (item?.tenant !== request.tenant || !item.candidateCode || item.status !== 'PUBLISHED' ||
+                item.channel !== query.channel || item.region !== query.region || item.locale !== locale) continue;
+            if (!evidence.has(item.candidateCode)) evidence.set(item.candidateCode,
+                await repository.consentsFor(request.tenant, item.candidateCode));
+            if (policy.currentConsent(item, evidence.get(item.candidateCode), new Date())) result.push(item);
+        }
+        return result;
+    },
     /** Returns one customer-owned consent record. */
-    getOwnConsent: async function (request) { let principalId = request.principalId || request.authData && (request.authData.principalId || request.authData.code || request.authData.loginId); let record = await SERVICE.DefaultTestimonialRepositoryService.get('testimonialConsent', request.tenant, request.consentCode, request.authData); return record && record.ownerId === principalId ? record : undefined; },
-    /** Withdraws customer consent and synchronously removes every active public projection. */
-    withdrawOwnConsent: async function (request) { let consent = await this.getOwnConsent(request); if (!consent) { let error = new Error('testimonial consent not found'); error.code = 'ERR_TESTIMONIAL_00001'; throw error; } let now = new Date(); consent = Object.assign({}, consent, { status: 'WITHDRAWN', withdrawnAt: now }); await SERVICE.DefaultTestimonialRepositoryService.save('testimonialConsent', request.tenant, consent, request.authData); let projections = await SERVICE.DefaultTestimonialRepositoryService.list('testimonialProjection', request.tenant, { candidateCode: consent.candidateCode }, undefined, 100); let hidden = SERVICE.DefaultTestimonialLifecycleService.hideAll(projections, 'CONSENT_WITHDRAWN', now); await Promise.all(hidden.filter((item, index) => item !== projections[index]).map(item => SERVICE.DefaultTestimonialRepositoryService.save('testimonialProjection', request.tenant, item))); return { consentCode: consent.code, status: consent.status, hiddenCount: hidden.filter(item => item.status === 'WITHDRAWN').length, withdrawnAt: now }; },
-    /** Executes a secured operator testimonial action. */
-    act: async function (request) { let action = String(request.actionCode || '').toUpperCase(); if (action === 'EMERGENCY_HIDE') { let items = await SERVICE.DefaultTestimonialRepositoryService.list('testimonialProjection', request.tenant, { candidateCode: request.testimonialCode }, request.authData, 100); let hidden = SERVICE.DefaultTestimonialLifecycleService.hideAll(items, 'EMERGENCY', new Date()); await Promise.all(hidden.filter((item, index) => item !== items[index]).map(item => SERVICE.DefaultTestimonialRepositoryService.save('testimonialProjection', request.tenant, item, request.authData))); return { testimonialCode: request.testimonialCode, status: 'HIDDEN', hiddenCount: hidden.filter(item => item.status === 'HIDDEN').length }; } if (action === 'RECONCILE') { let items = await SERVICE.DefaultTestimonialRepositoryService.list('testimonialProjection', request.tenant, { candidateCode: request.testimonialCode }, request.authData, 100); let consents = await SERVICE.DefaultTestimonialRepositoryService.list('testimonialConsent', request.tenant, { candidateCode: request.testimonialCode }, request.authData, 100); let result = SERVICE.DefaultTestimonialLifecycleService.reconcile(items, consents, new Date()); await Promise.all(result.projections.filter((item, index) => item !== items[index]).map(item => SERVICE.DefaultTestimonialRepositoryService.save('testimonialProjection', request.tenant, item, request.authData))); return result; } let error = new Error('unsupported testimonial action'); error.code = 'ERR_TESTIMONIAL_00006'; throw error; },
-    /** Executes a purpose-bound privacy operation on one testimonial candidate. */ privacy: async function (request) { let repository = SERVICE.DefaultTestimonialRepositoryService; let record = await repository.get('testimonialCandidate', request.tenant, request.domainCode, request.authData); if (!record) throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00001', 'testimonial candidate not found'); let command = Object.assign({}, request.payload, { actorId: request.authData && (request.authData.principalId || request.authData.code), domainType: 'TESTIMONIAL', correlationId: request.correlationId }); if (request.payload.operation === 'EXPORT') return { record: record, result: SERVICE.DefaultEngagementPrivacyService.exportRecord(record, command, ['code', 'sourceType', 'originalText', 'status', 'capturedAt']) }; let result = SERVICE.DefaultEngagementPrivacyService.anonymize(record, command, { redactFields: ['originalText'], clearArrayFields: ['evidenceReferences'], removeFields: ['provenance'] }); if (result.changed) result.record = await repository.save('testimonialCandidate', request.tenant, result.record, request.authData); return { record: record, result: result }; }
+    getOwnConsent: async function (request) {
+        const auth = request.authData || {}, principal = auth.principalId || auth.customerCode || auth.code || auth.loginId;
+        if (!principal || !request.consentCode) return undefined;
+        const record = await SERVICE.DefaultTestimonialRepositoryService.get('testimonialConsent', request.tenant, request.consentCode, auth);
+        return record?.tenant === request.tenant && record.code === request.consentCode && record.ownerId === principal ? record : undefined;
+    },
+    /** Hides matching projections under the actor who owns the operation. */
+    hideProjections: async function (tenant, candidate, reason, now, auth) {
+        const repo = SERVICE.DefaultTestimonialRepositoryService;
+        let hiddenCount = 0;
+        for await (const page of repo.candidatePages('testimonialProjection', tenant, candidate, auth)) {
+            const hidden = SERVICE.DefaultTestimonialLifecycleService.hideAll(page, reason, now);
+            for (let i = 0; i < page.length; i++) {
+                if (hidden[i] !== page[i]) await repo.save('testimonialProjection', tenant, hidden[i], auth);
+                if (hidden[i].status === (reason === 'CONSENT_WITHDRAWN' ? 'WITHDRAWN' : 'HIDDEN')) hiddenCount++;
+            }
+        }
+        return hiddenCount;
+    },
+    /** Withdraws verified customer consent before removing every active projection. */
+    withdrawOwnConsent: async function (request) {
+        const consent = await this.getOwnConsent(request);
+        if (!consent?.candidateCode) throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00001', 'testimonial consent not found');
+        const withdrawnAt = consent.withdrawnAt ?? new Date();
+        if (consent.status !== 'WITHDRAWN' || !consent.withdrawnAt)
+            await SERVICE.DefaultTestimonialRepositoryService.save('testimonialConsent', request.tenant,
+                { ...consent, status: 'WITHDRAWN', withdrawnAt }, request.authData);
+        const hiddenCount = await this.hideProjections(request.tenant, consent.candidateCode, 'CONSENT_WITHDRAWN', withdrawnAt);
+        return { consentCode: consent.code, status: 'WITHDRAWN', hiddenCount, withdrawnAt };
+    },
+    /** Executes the admitted operator action against a single candidate. */
+    act: async function (request) {
+        const action = String(request.actionCode || '').toUpperCase(), now = new Date();
+        const candidate = request.testimonialCode, auth = request.authData, repo = SERVICE.DefaultTestimonialRepositoryService;
+        if (action === 'EMERGENCY_HIDE') {
+            const hiddenCount = await this.hideProjections(request.tenant, candidate, 'EMERGENCY', now, auth);
+            return { testimonialCode: candidate, status: 'HIDDEN', hiddenCount };
+        }
+        if (action !== 'RECONCILE') throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00006', 'unsupported testimonial action');
+        const consents = await repo.consentsFor(request.tenant, candidate, auth);
+        const result = { examined: 0, repaired: 0, projections: [] };
+        for await (const page of repo.candidatePages('testimonialProjection', request.tenant, candidate, auth)) {
+            const batch = SERVICE.DefaultTestimonialLifecycleService.reconcile(page, consents, now);
+            for (let i = 0; i < page.length; i++) if (page[i] !== batch.projections[i])
+                await repo.save('testimonialProjection', request.tenant, batch.projections[i], auth);
+            result.examined += batch.examined;
+            result.repaired += batch.repaired;
+            result.projections.push(...batch.projections);
+        }
+        return result;
+    },
+    /** Performs an exact operation against the original customer record and legal-hold decision. */
+    privacy: async function (request) {
+        const repository = SERVICE.DefaultTestimonialRepositoryService;
+        const record = await repository.get('testimonialCandidate', request.tenant, request.domainCode, request.authData);
+        if (!record) throw Object.assign(new Error('testimonialCandidate not found'), { code: 'ERR_TESTIMONIAL_00001' });
+        return SERVICE.DefaultEngagementPrivacyService.applyToOwner(request, record, {
+            exportFields: ['code', 'sourceType', 'originalText', 'status', 'capturedAt'],
+            redactFields: ['originalText'], clearArrayFields: ['evidenceReferences'], clearObjectFields: ['provenance'],
+        }, change => repository.updatePrivacy(change), 'ERR_TESTIMONIAL_00005');
+    }
 };

@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nNms/src/facade/defaultNodeManagerFacade
  * @description Coordinates facade-level delegation for nNms default node manager facade operations.
  * @layer facade
- * @owner nNms
+ * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

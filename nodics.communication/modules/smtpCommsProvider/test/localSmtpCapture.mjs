@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module smtpCommsProvider/test/localSmtpCapture @description Explicit private Local fixture session; not a runtime provider or registration qualifier. @owner smtpCommsProvider @layer test */
+/**
+ * @module smtpCommsProvider/test/localSmtpCapture
+ * @description Explicit private Local fixture session; not a runtime provider or registration qualifier.
+ * @layer test
+ * @owner smtpCommsProvider
+ * @override Extend the smtpCommsProvider test fixtures and expectations when this owner contract changes.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

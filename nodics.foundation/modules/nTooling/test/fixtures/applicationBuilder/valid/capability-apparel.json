@@ -1,0 +1,16 @@
+{
+  "contractVersion": 1,
+  "code": "agora",
+  "kind": "DOMAIN",
+  "owner": "nodics.accelerators",
+  "version": "0.0.0",
+  "packageMetadata": { "packageName": "agora", "moduleRoot": "nodics.accelerators/modules/agora", "metadataDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+  "backend": { "packages": ["agoraCore", "agoraCatalog", "agoraWeb"], "publicApiCategories": ["customer", "operator"], "lifecycleAuthorities": ["order", "workflow"] },
+  "frontend": { "packages": ["nodics.agora.apparel"], "compositionEntries": ["src/composition/apparel.ts"], "routes": ["/apparel"], "rendererKeys": ["agora.apparel.product-card"] },
+  "dependencies": { "requires": ["nodics.commerce"], "extends": ["commerce"], "conflictsWith": [], "optional": ["nodics.engagement"] },
+  "dataPacks": ["agora.apparel"],
+  "topologyRoles": ["PLATFORM", "PROCESS", "COMMERCE", "AXIS", "AGORA"],
+  "compatibility": { "nodicsRange": ">=0.0.1 <1.0.0", "contractRange": "1.x", "deprecated": false },
+  "qualification": { "tests": ["nodics.accelerators/modules/agora/modules/agoraCatalog/test/apparelProductContract.test.js"], "journeys": ["apparel.size-colour-checkout"] },
+  "integrity": { "descriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactDigests": { "src/composition/apparel.ts": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" } }
+}

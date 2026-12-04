@@ -12,22 +12,28 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const { createHash } = require("node:crypto"), { isDeepStrictEqual: same } = require("node:util");
-/** @module profile/service/identity/defaultProfileGiftNotificationRecipientService @description Resolves whole-gift source-proven participants through current Profile identity, permission, scope and consent without changing gift decisions or Communication ownership. @layer service @owner profile */
+/**
+ * @module profile/service/identity/defaultProfileGiftNotificationRecipientService
+ * @description Resolves whole-gift source-proven participants through current Profile identity, permission, scope and consent without changing gift decisions or Communication ownership.
+ * @layer service
+ * @owner profile
+ * @override A later active module can extend DefaultProfileGiftNotificationRecipientService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Redacts private source and identity diagnostics. */
   fail: function () { throw new CLASSES.NodicsError("ERR_AUTH_00003"); },
   /** Shares canonical bounded identity validation, never contact/destination selection. */
   identifier: function (value) { return SERVICE.DefaultProfileNotificationRecipientService.identifier(value); },
   /** Requires complete framework definitions and separate explicit activation/qualification. */
-  policy: function () {
-    const p = CONFIG.get("profileGiftNotifications");
+  policy: function (tenant) {
+    const p = SERVICE.DefaultProfileNotificationRecipientService.sourcePolicy("profileGiftNotifications", tenant);
     if (p?.enabled !== true || p.qualified !== true || typeof p.allowInsecureLoopback !== "boolean" ||
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1 || p.timeoutMs > 60000 ||
         !Number.isSafeInteger(p.maxResponseBytes) || p.maxResponseBytes < 1 ||
         !Array.isArray(p.events) || !p.events.length || p.events.length > 20 || new Set(p.events).size !== p.events.length ||
         p.events.some(v => typeof v !== "string" || v !== v.trim() || !/^[A-Z_]+$/.test(v))) this.fail();
     this.identifier(p.permission); this.identifier(p.sourceConnectionName);
-    SERVICE.DefaultProfileNotificationRecipientService.policy({ ...p.recipientSelection, maximumRecipients: p.maximumRecipients });
+    SERVICE.DefaultProfileNotificationRecipientService.policy({ ...p.recipientSelection, maximumRecipients: p.maximumRecipients }, tenant);
     return structuredClone(p);
   },
   /** Digital alone proves original participants, manifest and complete component receipts in the selected business partition. */
@@ -56,7 +62,8 @@ module.exports = {
   resolve: async function (request) {
     try {
       SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-      const p = this.policy(), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "profile");
+      const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "profile");
+      const p = this.policy(auth.tenant);
       const body = request.body ?? request.payload ?? request.httpRequest?.body, tenant = this.identifier(request.tenant);
       if (request.transactionContext !== undefined || auth.principalType !== "service" || auth.isSystem || auth.tenant !== tenant ||
           !Array.isArray(auth.modules) || !auth.modules.includes("digitalCore") || !Array.isArray(auth.permissions) || !auth.permissions.includes(p.permission) ||
@@ -68,7 +75,7 @@ module.exports = {
       const pin = structuredClone({ auth, body, headers: request.httpRequest?.headers }), enterprise = auth.entCode;
       const bound = () => {
         SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-        if (request.transactionContext !== undefined || request.tenant !== tenant || !same(this.policy(), p) || !same(request.authData, pin.auth) ||
+        if (request.transactionContext !== undefined || request.tenant !== tenant || !same(this.policy(tenant), p) || !same(request.authData, pin.auth) ||
             !same(body, pin.body) || !same(request.httpRequest?.headers, pin.headers) ||
             [request.tenantCode, auth.tenantCode, pin.headers?.["x-tenant-code"]].some(v => v !== undefined && v !== tenant) ||
             [request.entCode, request.enterpriseCode, auth.enterpriseCode, pin.headers?.["x-enterprise-code"]].some(v => v !== undefined && v !== enterprise) ||

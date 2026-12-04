@@ -11,11 +11,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const configUtils = require('../../../../nConfig/src/utils/utils');
 
 /**
  * @module nTooling/service/quality/defaultOwnershipLanguageQualityService
  * @description Finds documentation, test, and acceptance wording that assigns framework-owned contracts to consumer projects, frontend renderers, or runtime servers.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may add stricter wording rules, but the base Nodics ownership-language rules must stay active so acceptance checks do not become false ownership authorities.
  */
@@ -113,14 +114,26 @@ module.exports = exportedService = {
 },
 
     /** Implements walk as an overrideable service operation. */
-    walk: function (directory, rootDir, files) {
-    fs.readdirSync(directory, { withFileTypes: true }).forEach(entry => {
+    walk: function (directory, rootDir, files, generatedOutputs) {
+    const entries = fs.readdirSync(directory, { withFileTypes: true });
+    if (entries.some(entry => entry.name === 'package.json' && entry.isFile())) {
+        const source = fs.readFileSync(path.join(directory, 'package.json'), 'utf8');
+        let metadata;
+        try { metadata = JSON.parse(source); }
+        catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+        if (metadata?.nodics?.kind === 'server') {
+            generatedOutputs = new Set(Object.values(configUtils.getGeneratedArtifactLocations())
+                .map(parts => path.join(directory, ...parts)));
+        }
+    }
+    entries.forEach(entry => {
         const fullPath = path.join(directory, entry.name);
+        if (generatedOutputs?.has(fullPath)) return;
         if (entry.isDirectory()) {
             if (ignoredDirectories.has(entry.name)) {
                 return;
             }
-            (this.walk || exportedService.walk).call(this, fullPath, rootDir, files);
+            (this.walk || exportedService.walk).call(this, fullPath, rootDir, files, generatedOutputs);
             return;
         }
         if (entry.isFile() && (this.isTextFile || exportedService.isTextFile).call(this, fullPath) && !this.shouldSkipFile(fullPath, rootDir)) {

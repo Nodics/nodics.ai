@@ -12,7 +12,7 @@
 /**
  * @module backoffice/src/interceptors/interceptors
  * @description Interceptor definition registry for this boundary.
- * @layer definition
+ * @layer interceptor
  * @owner backoffice
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */

@@ -1,7 +1,7 @@
 {
   "name": "locationType",
   "index": "65.20",
-  "description": "LocationTypeRegistryCapability",
+  "description": "Defines location categories, location types and the location capability registry.",
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,

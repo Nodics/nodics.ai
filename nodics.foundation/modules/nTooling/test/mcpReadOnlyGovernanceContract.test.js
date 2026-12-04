@@ -62,6 +62,50 @@ assert.throws(() => {
 }, /must stay inside the selected Nodics home/,
 'MCP governance lookup must not read outside the selected home');
 
+const frameworkHome = path.dirname(repositoryRoot);
+const frameworkReport = readOnlyGovernanceService.createReport({ home: frameworkHome });
+const groupReferences = report.workspace.sourceOfTruthContracts;
+assert.strictEqual(groupReferences.length, 6);
+assert.deepStrictEqual(frameworkReport.workspace.sourceOfTruthContracts,
+    groupReferences.map(name => name === 'AGENTS.md' ? name : 'nodics.foundation/' + name));
+for (const home of [frameworkHome, repositoryRoot]) {
+    const plan = mutationGuardService.createPlan({ home, action: 'documentation-update' });
+    const guide = plan.sourceOfTruth.find(source => source.endsWith('/documentation-impact-contract.md'));
+    assert(require('fs').statSync(path.resolve(home, guide)).isFile());
+    assert.strictEqual(plan.requiresExplicitApproval, true);
+}
+for (const [example, category] of [
+    ['config/properties.js', 'layered properties'], ['config/postscripts.js', 'startup extension script'],
+    ['src/schemas/schemas.js', 'schema definition'], ['src/router/routers.js', 'router definition'],
+    ['src/service/payment.js', 'service behavior'], ['src/controller/contact.js', 'API layer'],
+    ['src/pipelines/pipelines.js', 'pipeline or event extension'], ['data/manifest.json', 'module-owned data'],
+    ['test/contract.test.js', 'test coverage'], ['gen/model.js', 'generated artifact']
+]) {
+    const rootCategories = readOnlyGovernanceService.classifyArtifact(example);
+    assert(rootCategories.includes(category), example);
+    assert.deepStrictEqual(rootCategories, readOnlyGovernanceService.classifyArtifact('module/' + example));
+}
+const moduleHome = path.join(repositoryRoot, 'modules/nTooling');
+assert.deepStrictEqual(readOnlyGovernanceService.createReport({ home: moduleHome }).workspace.sourceOfTruthContracts, ['AGENTS.md']);
+const documentationPlan = {
+    home: repositoryRoot, action: 'documentation-update', inputs: { owningModule: 'nTooling' }
+};
+assert(mutationGuardService.createPlan(documentationPlan).missingInputs.includes('targetPath'));
+for (const selector of [{ targetPath: 'modules/nTooling' }, { target: 'modules/nTooling' },
+    { inputs: { owningModule: 'nTooling', targetPath: 'modules/nTooling' } }]) {
+    const plan = mutationGuardService.createPlan({ ...documentationPlan, ...selector });
+    assert.strictEqual(plan.target.owningModule, 'nTooling');
+    assert.strictEqual(plan.target.path, 'modules/nTooling');
+    assert.strictEqual(plan.ready, true);
+    assert.strictEqual(plan.executableByDefault, false);
+}
+assert.throws(() => mutationGuardService.createPlan({
+    ...documentationPlan, target: 'modules/nTooling', inputs: { owningModule: 'nTooling', targetPath: 'modules/nSetup' }
+}), /target paths must match/);
+const externalGuide = mutationGuardService.createPlan({ home: moduleHome }).sourceOfTruth[0];
+assert(externalGuide.startsWith('Framework repository: nodics.foundation/'));
+assert.throws(() => mutationGuardService.createPlan({ home: moduleHome, action: 'constructor' }), /Unsupported MCP mutation action/);
+
 const registry = toolingCommandService.loadCommands(repositoryRoot);
 assert.strictEqual(registry['mcp:governance'].sourceModule, 'nTooling',
     'nTooling must own the default read-only MCP governance command');
@@ -83,6 +127,12 @@ assert(approvedChecks['ai:validate'], 'MCP validation catalog must include ai:va
 assert.throws(() => validationService.resolveChecks(['npm:unsafe']), /Unsupported MCP validation check/,
     'MCP validation must reject commands outside the approved catalog');
 
+assert.strictEqual(approvedChecks['test:tooling'].command, 'nodics test:suite --suite=tooling');
+assert.strictEqual(approvedChecks['test:config'].scope, 'framework');
+assert.strictEqual(approvedChecks['llm:validate'].scope, 'target');
+assert.throws(() => validationService.resolveChecks(['constructor']), /Unsupported MCP validation check/);
+assert.throws(() => validationService.runCheck(repositoryRoot, 'unlisted'), /Unsupported MCP validation check/);
+
 const runtimeContext = runtimeContextService.createRuntimeContext({
     home: repositoryRoot,
     path: 'modules/nTooling'
@@ -93,8 +143,36 @@ assert.strictEqual(runtimeContext.selectedServer.name, 'nTooling',
     'MCP runtime context must resolve the selected source-backed module');
 assert.strictEqual(runtimeContext.selectedServer.path, 'modules/nTooling',
     'MCP runtime context must report the current module path');
-assert.strictEqual(runtimeContext.activeModuleDeclaration.source, 'modules/nTooling/config/properties.js',
-    'MCP runtime context must read active module declarations from selected module properties when no server is selected');
+assert.strictEqual(runtimeContext.activeModuleDeclaration.source, null,
+    'An ordinary capability with unrelated groups or modules has no activation declaration');
+const fs = require('node:fs'), os = require('node:os');
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-mcp-activation-'));
+try {
+    fs.writeFileSync(path.join(scratch, 'package.json'), JSON.stringify({ name:'sampleProject', index:'1001.0',
+        nodics:{ kind:'application', runtimeModule:true } }));
+    const environment = path.join(scratch,'envs','dev');
+    fs.mkdirSync(environment,{recursive:true});
+    fs.writeFileSync(path.join(environment,'package.json'),JSON.stringify({name:'dev',nodics:{kind:'group',runtimeModule:true}}));
+    fs.writeFileSync(path.join(environment,'nodics.js'),'module.exports = {};');
+    const server = path.join(environment,'testServer');
+    fs.mkdirSync(path.join(server,'config'),{recursive:true});
+    fs.writeFileSync(path.join(server,'nodics.js'),'module.exports = {};');
+    fs.writeFileSync(path.join(server,'package.json'),JSON.stringify({ name:'testServer', index:'1002.0',
+        nodics:{ kind:'server', runtimeModule:true, activeModules:{
+            groups:[{ $config:'composition', name:'sample', field:'frameworkGroups', spread:true }],
+            modules:['profile'],
+        } } }));
+    fs.writeFileSync(path.join(server,'config','properties.js'), "module.exports = { other:{modules:['display-only']}, activeModules:{ modules:['search'] } };");
+    const result = runtimeContextService.createRuntimeContext({ home:scratch, framework:frameworkHome, server:'testServer' });
+    assert.equal(result.runtimeBootstrap,false);
+    assert.equal(result.environment.name,'dev');
+    assert.deepEqual(result.activeModuleDeclaration.modules,['profile','search']);
+    assert.deepEqual(result.activeModuleDeclaration.unresolvedModules,[]);
+    assert.deepEqual(result.activeModuleDeclaration.declarations.map(layer=>layer.source),
+        ['envs/dev/testServer/package.json','envs/dev/testServer/config/properties.js']);
+    assert.deepEqual(result.activeModuleDeclaration.declarations[0].bindings,
+        [{field:'groups', operator:'composition', name:'sample', selection:'frameworkGroups'}]);
+} finally { fs.rmSync(scratch,{recursive:true,force:true}); }
 
 const mutationPlan = mutationGuardService.createPlan({
     home: repositoryRoot,
@@ -111,5 +189,9 @@ assert.strictEqual(mutationPlan.requiresExplicitApproval, true,
     'MCP mutation plans must require explicit approval');
 assert(mutationPlan.missingInputs.includes('approvedHierarchy'),
     'Module skeleton planning must require approved hierarchy evidence');
+
+assert.strictEqual(mutationPlan.validationDirectories['nodics module:metadata:validate'], repositoryRoot);
+assert.strictEqual(mutationPlan.validationDirectories['nodics test:suite --suite=tooling'], frameworkHome);
+assert(mutationPlan.validation.every(command => command.startsWith('nodics ')));
 
 console.log('MCP read-only governance contract validated');

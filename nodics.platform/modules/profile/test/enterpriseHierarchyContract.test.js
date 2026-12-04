@@ -16,6 +16,7 @@
  * @description Deferred fixtures for fresh code-reference traversal and non-authorizing creation checks.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -85,7 +86,7 @@ function fixture() {
     if (faults.drift && calls.length === 7)
       enterprises.child.superEnterprise = "root";
     const row = rows[request.query.code];
-    return { code: "SUC_GET", result: row ? [structuredClone(row)] : [] };
+    return { code: "SUC_FIND_00000", result: row ? [structuredClone(row)] : [] };
   };
   const owner = { ...source, get: reader("enterprise", enterprises) };
   global.SERVICE = {
@@ -160,17 +161,21 @@ test("self-parent and descendant-parent creation reject", async () => {
 test("failed, ambiguous and malformed generated envelopes never imply a hierarchy", async () => {
   for (const result of [
     { code: "ERR_GET", result: [] },
-    { code: "SUC_GET", result: [] },
+    { code: "SUC_UPD_00000", result: [{ code: "child", active: true }] },
+    { code: "SUC_FIND_00000", count: 2, result: [{ code: "child", active: true }] },
+    { code: "SUC_FIND_00000", failed: true, result: [{ code: "child", active: true }] },
+    { code: "SUC_FIND_00000", data: [], result: [{ code: "child", active: true }] },
+    { code: "SUC_FIND_00000", result: [] },
     {
-      code: "SUC_GET",
+      code: "SUC_FIND_00000",
       result: [
         { code: "child", active: true },
         { code: "child", active: true },
       ],
     },
-    { code: "SUC_GET", result: [{ code: "other", active: true }] },
-    { code: "SUC_GET", success: false, result: [] },
-    { code: "SUC_GET", errors: {}, result: [] },
+    { code: "SUC_FIND_00000", result: [{ code: "other", active: true }] },
+    { code: "SUC_FIND_00000", success: false, result: [] },
+    { code: "SUC_FIND_00000", errors: {}, result: [] },
   ]) {
     const f = fixture();
     f.faults.read = result;
@@ -202,7 +207,7 @@ test("creation rejects an invalid parent before tenant, enterprise or activation
   };
   SERVICE.DefaultEnterpriseService = {
     ...source,
-    get: async () => ({ code: "SUC_GET", result: [] }),
+    get: async () => ({ code: "SUC_FIND_00000", result: [] }),
     hierarchy: async () => {
       throw new Error("invalid parent");
     },

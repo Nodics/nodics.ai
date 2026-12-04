@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/utils/statusDefinitions
  * @description Provides shared nEms utility exports for status definitions.
- * @layer utils
- * @owner nEms
+ * @layer config
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -22,6 +22,6 @@ module.exports = {
             return SERVICE.DefaultCouponAcquisitionRefreshService.refresh(request, request.httpRequest?.body || request.payload);
         }).then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
 };

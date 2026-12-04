@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module promotion/test/promotionIssuerAuthorityContract @description Verifies original signed issuer authority, bounded Profile evidence and immutable consent-command inputs using isolated ports; not installed acceptance. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionIssuerAuthorityContract
+ * @description Verifies original signed issuer authority, bounded Profile evidence and immutable
+ *   consent-command inputs using isolated ports; not installed acceptance.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/defaultCouponSellerAuthorizationService");
@@ -40,7 +47,8 @@ function fixture(t) {
       if (command.apiName !== "/identity/scopes/me") {
         assert.deepEqual(command, {
           local: false, moduleName: "profile", connectionName: "profile",
-          targetAuthority: { runtimeRole: "PLATFORM" },
+          targetAuthority: { publication: "OPERATIONAL" },
+          secureTransport: { required: true }, followRedirects: false,
           tenant: "tenantA", request: { tenant: "tenantA" },
           apiName: "/references/read", methodName: "POST",
           requestBody: { type: "enterprise", codes: ["sellerB"] },

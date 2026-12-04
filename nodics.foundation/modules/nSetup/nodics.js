@@ -18,7 +18,7 @@
 
 /**
  * @module modules/nSetup/nodics
- * @description Registers the nSetup module lifecycle hooks and module-level startup behavior.
+ * @description Provides the nSetup lifecycle hooks. Both resolve without adding startup work.
  * @layer module
  * @owner nSetup
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
@@ -26,21 +26,15 @@
 module.exports = {
     /**
      * Initializes  behavior for the module runtime.
-     *
-     * @returns {*} Method result.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */
     init: function () {
         return Promise.resolve(true);
     },
 
     /**
-
      * Runs post-initialization behavior after the module runtime is available.
-
-     *
-
-     * @returns {*} Method result.
-
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */
 
     postInit: function () {

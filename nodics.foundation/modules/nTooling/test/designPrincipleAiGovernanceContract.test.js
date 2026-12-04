@@ -95,6 +95,10 @@ assert.deepStrictEqual(intactFailures, [], 'authored principle contracts must pa
     ['modules/nSetup/llm/contracts/nodics-principles.md', '### Framework defaults, customer deltas'],
     ...[
         '## Mandatory Default Ownership Gate',
+        '### Startup necessity and operational ownership',
+        '### Provider bindings by operation',
+        '### Retiring a property and verifying reruns',
+        'Configuration placement evidence names the reader, first required phase,',
         'Customer configuration is an override, not a',
         'Registration is not activation or authorization.',
         'Do not limit ownership review to equal-value or duplicate-line detection.'
@@ -108,7 +112,13 @@ assert.deepStrictEqual(intactFailures, [], 'authored principle contracts must pa
         'modules/nSetup/llm/' + relativePath,
         'customer-config-classification-contract.md#mandatory-default-ownership-gate'
     ]),
+    ...['contracts/nodics-principles.md', 'contracts/ai-coding-and-customization-contract.md',
+        'playbooks/change-gate-contract.md'].map(relativePath => [
+        'modules/nSetup/llm/' + relativePath,
+        'customer-config-classification-contract.md#retiring-a-property-and-verifying-reruns'
+    ]),
     [partnerContract, '## Schema Ownership And Data Contributions'],
+    ['modules/nSetup/llm/contracts/nodics-principles.md', 'customer-config-classification-contract.md#provider-bindings-by-operation'],
     [partnerContract, '## Separate Contribution And Release Channel'],
     [partnerContract, 'Promotion is never an automatic partner action.'],
     ['modules/nSetup/llm/contracts/ai-coding-and-customization-contract.md', 'customer-project-mode-contract.md'],

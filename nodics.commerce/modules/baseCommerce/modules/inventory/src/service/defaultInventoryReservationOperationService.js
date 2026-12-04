@@ -13,6 +13,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const { isDeepStrictEqual: same } = require('node:util');
+const { confirmedGeneratedInsertRow, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 /** @module inventory/service/defaultInventoryReservationOperationService @description Atomically acquires and releases Order stock holds through generated Inventory owners. @layer service @owner inventory @override Preserve signed buyer scope, installed persistence qualification, exact arithmetic, revision checks and atomic replay evidence. */
 module.exports = {
     /** Refuses uncertain stock evidence without exposing owner records. */
@@ -26,7 +27,7 @@ module.exports = {
             CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' || CONFIG.get('inventory')?.publication?.runtimeRole !== 'ONLINE' || auth.principalType !== 'customer' ||
             [auth.tenant,enterpriseCode,ownerId,input.payload?.orderCode].some(value => typeof value !== 'string' || !value ||
                 value.length > 192 || /[\u0000-\u0020\u007f]/.test(value)) ||
-            auth.tokenType !== 'access' || auth.tenant !== input.tenant || !enterpriseCode || !ownerId ||
+            auth.tokenType !== 'access' || auth.tenant !== input.tenant || [auth.tenantCode, input.tenantCode].some(value => value !== undefined && value !== auth.tenant) || !enterpriseCode || !ownerId ||
             input.ownerId !== ownerId || [input.enterpriseCode, input.entCode, auth.enterpriseCode, auth.entCode].some(value =>
                 value !== undefined && value !== enterpriseCode) ||
             !security?.isPermissionGranted('commerce.checkout.place', security.getGrantedPermissions(input), {})) this.fail();
@@ -65,27 +66,33 @@ module.exports = {
         return { tenant: r.tenant, authData: SERVICE.DefaultInventoryOperationService.serviceAuthData(r),
             options: { recursive: false, skipItemCache: true }, ...(r.transactionContext ? { transactionContext: r.transactionContext } : {}) };
     },
-    /** Requires successful generated persistence evidence. */
-    result: function (response) {
-        if (!response || !/^SUC_/.test(response.code || '') || response.error || response.success === false ||
-            response.errors?.length || response.result?.acknowledged === false) this.fail();
-        return response.result;
+    /** Requires the specific registered database operation for each stock read, insertion and revision change. */
+    result: function (response, expected = response?.code) {
+        if (expected === 'SUC_FIND_00000' && isCompleteGeneratedFind(response, 1) && !Object.hasOwn(response, 'data') &&
+            response.count === response.result.length && (response.totalCount === undefined || response.totalCount === response.count)) return response.result;
+        if (expected === 'SUC_SAVE_00000') {
+            const row = confirmedGeneratedInsertRow(response);
+            if (row) return row;
+        }
+        if (expected === 'SUC_UPD_00000' && isConfirmedGeneratedRevisionUpdate(response)) return response.result;
+        this.fail();
     },
     /** Reads one exact record; missing, foreign and ambiguous results never count as a hold. */
     read: async function (name, r, query) {
         const scope = { ...query, tenant: r.tenant, enterpriseCode: r.enterpriseCode };
-        const rows = this.result(await SERVICE[name].get({ ...this.storage(r), query: scope,
-            searchOptions: { limit: 2, pageSize: 2, pageNumber: 1 } }));
+        const rows = this.result(await SERVICE[name].get({ ...this.storage(r), query: structuredClone(scope),
+            searchOptions: { limit: 2, pageSize: 2, pageNumber: 1 } }), 'SUC_FIND_00000');
         if (!Array.isArray(rows) || rows.length > 1 || rows.some(row => Object.entries(scope).some(([key,value]) => row[key] !== value))) this.fail();
         return rows[0];
     },
     /** Checks installed atomic models and unique identities, not only configuration declarations. */
-    persistence: async function (r) {
-        const policy = CONFIG.get('databaseTransactions') || {}, transaction = SERVICE.DefaultDatabaseTransactionService;
+    persistence: async function (r, includeReservations = true) {
+        const policy = CONFIG.get('database', r.tenant)?.transactions || {}, transaction = SERVICE.DefaultDatabaseTransactionService;
         if (policy.enabled !== true || policy.failClosed !== true || !Number.isSafeInteger(policy.maximumCommitTimeMs) ||
             policy.maximumCommitTimeMs < 1 || transaction?.capabilities({ moduleName: 'inventory', tenant: r.tenant }).multiRecordAtomic !== true) this.fail();
         const models = NODICS.getModels('inventory', r.tenant) || {};
-        for (const name of ['inventoryBalance', 'inventoryReservation', 'inventoryMovement']) {
+        const names = includeReservations ? ['inventoryBalance', 'inventoryReservation', 'inventoryMovement'] : ['inventoryBalance', 'inventoryMovement'];
+        for (const name of names) {
             const model = models[UTILS.createModelName(name)];
             if (!model || model.versioned === true || typeof model.compareAndSetItem !== 'function' ||
                 SERVICE.DefaultModelConcurrencyService?.getField(model.rawSchema)) this.fail();
@@ -114,8 +121,9 @@ module.exports = {
     },
     /** Inserts once inside the opaque owner transaction and verifies current readback. */
     insert: async function (name, r, model) {
-        this.result(await SERVICE[name].save({ ...this.storage(r), query: { tenant:r.tenant,enterpriseCode:r.enterpriseCode,code:model.code },
-            options: { insertOnly:true,recursive:false }, model }));
+        const inserted = this.result(await SERVICE[name].save({ ...this.storage(r), query: { tenant:r.tenant,enterpriseCode:r.enterpriseCode,code:model.code },
+            options: { insertOnly:true,recursive:false }, model: structuredClone(model) }), 'SUC_SAVE_00000');
+        if (inserted.code !== model.code || inserted.tenant !== r.tenant || inserted.enterpriseCode !== r.enterpriseCode) this.fail();
         const stored = await this.read(name,r,{code:model.code});
         if (!stored || Object.entries(model).some(([key,value]) => !['created','updated'].includes(key) &&
             JSON.stringify(stored[key]) !== JSON.stringify(value))) this.fail();
@@ -124,9 +132,9 @@ module.exports = {
     /** Updates exactly the observed revision and confirms intended fields within the transaction. */
     update: async function (name,r,row,patch) {
         if (!Number.isSafeInteger(row.revision) || row.revision < 0 || row.revision >= Number.MAX_SAFE_INTEGER) this.fail();
-        const result = this.result(await SERVICE[name].update({ ...this.storage(r),
-            query:{tenant:r.tenant,enterpriseCode:r.enterpriseCode,code:row.code,revision:row.revision}, model:{$set:patch} }));
-        if (result?.acknowledged !== true || result.matchedCount !== 1) this.fail();
+        this.result(await SERVICE[name].update({ ...this.storage(r),
+            query:{tenant:r.tenant,enterpriseCode:r.enterpriseCode,code:row.code,revision:row.revision},
+            model:{$set:structuredClone(patch)}, options: { recursive: false, skipItemCache: true, upsert: false, returnModified: false } }), 'SUC_UPD_00000');
         const stored = await this.read(name,r,{code:row.code});
         if (!stored || Object.entries(patch).some(([key,value]) => !['created','updated'].includes(key) &&
             JSON.stringify(stored[key]) !== JSON.stringify(value))) this.fail();
@@ -149,7 +157,8 @@ module.exports = {
     /** Atomically acquires every physical entry or none; repeated original commands never subtract stock twice. */
     reserveAll: async function (input,commands) {
         if (!Array.isArray(commands) || commands.some(command => !command || typeof command !== 'object')) this.fail();
-        const r = await this.resolveContext(input), intents = commands.map(command => this.instruction(r,structuredClone(command)));
+        const originalCommands = structuredClone(commands);
+        const r = await this.resolveContext(input), intents = originalCommands.map(command => this.instruction(r,command));
         if (!intents.length || intents.length > 100 || new Set(intents.map(row=>row.code)).size !== intents.length) this.fail();
         await this.persistence(r);
         try {

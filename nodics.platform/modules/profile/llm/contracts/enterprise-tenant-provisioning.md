@@ -41,10 +41,27 @@ Both routes are service-only, private, uncached and capability-owned through
 calls facade, which calls the provisioning service. Local module invocation uses
 the same retained bearer verification, revocation/stamp checks and fresh
 deployment-grant admission as HTTP. Caller authData or system flags alone cannot
-admit a command. HTTP responses use no-store and fixed safe errors.
+admit a command. API responses use no-store and fixed safe errors.
 
-`profileTenantProvisioning.enabled` defaults false and explicitly selects the
-new bootstrap inventory. When unselected, default-only deployments retain the
+The runtime that owns Profile uses its local service. Peer runtimes call the
+Profile API over verified HTTPS for inventory, namespace binding, and issuance
+and renewal of their provisioning credentials. nService uses the selected
+runtime endpoint through the existing topology or registry, with redirects
+disabled. Supply the deployed listener's certificate and private key through
+nRouter's HTTPS inputs and establish certificate trust in the calling runtime.
+
+Profile owns `profile.tenantProvisioning.enabled` and binds the boolean
+`NODICS_TENANT_PROVISIONING_ENABLED` with a false default. Set the input to
+`true` at launch for every participating runtime that should use the protected
+bootstrap inventory. nService references only Profile's enablement leaf during
+peer configuration loading. Peers can use the inventory with Profile services
+hosted remotely. Module and deployment overrides retain their ordinary ordering.
+A runtime can explicitly link its route gate to the effective enablement.
+An early reference can read the same Profile leaf when the layered value is absent.
+Move any deployment override of the former top-level `profileTenantProvisioning`
+object to `profile.tenantProvisioning` when adopting this configuration path.
+
+When unselected, default-only deployments retain the
 existing proof-bound `/enterprise/get` lookup and transport policy, without a
 namespace-binding permission. Selected inventory failure never falls back.
 Inventory uses the existing `profile.enterprise.search` permission independently
@@ -83,6 +100,37 @@ and endpoint fingerprints. These are configuration identities, not proof of an
 installed physical cluster. A trusted authorized runtime attests its effective
 configuration; Profile does not reconstruct another server's configuration.
 
+## Reviewed technical owner succession
+
+The original Enterprise creation scope and complete namespace pins remain immutable.
+A protected Tenant may acquire an append-only successor for the same existing deployment,
+after the owner package declares a reviewed technical group replacement and the applicable
+Profile deployment grants have been approved for the new names. The declaration identifies
+the former group, exact storage-owner renames and individually retired storage owners.
+nConfig verifies the active replacement group's declared physical children on this receiver.
+Package metadata alone confers no grant.
+
+Use the private Profile POST commands
+`/internal/tenants/:tenantCode/namespace-bindings/successor/review` and
+`/internal/tenants/:tenantCode/namespace-bindings/successor/adopt`. Review accepts
+`serverCode` and `successorGroup`. Adopt adds the exact returned `expectedReview`
+fingerprint. Both require signed, capture-qualified native Platform human PASSWORD evidence,
+current administrator authority for the original Enterprise, and explicit migration permission.
+The database owner independently derives the complete peer candidate through the selected
+deployment and validates all original and current physical identities. The dedicated and
+default PrincipalScopeAssignments must both admit the affected owners for this exact
+deployment. Grant authoring, status, permissions and revocation remain with Profile Identity.
+
+The protected write compares all original Tenant properties, appends one attributed
+receipt and requires fresh identical owner readback. Repeating the same reviewed decision
+returns its current result. Concurrent conflicting edits, module ambiguity, physical drift,
+changed grant evidence and an unavailable owner hold the operation. Each receipt links
+to its predecessor; stored creation properties, earlier pins and audit receipts remain
+intact. Bind and target credential issuance revalidate the current deployment and both
+grants. Only the exact signed runtime binding receives the effective successor pin.
+Private receipt history is removed from bootstrap views. No project migration properties
+or automatic startup migration are introduced.
+
 ## Pin Commit And Replay
 
 First pin requires genuine original provenance and the snapshotted deployment
@@ -110,7 +158,7 @@ namespace configuration. Provisional addressability is not readiness.
 
 ### Selected Subject Completion And Credential Realm
 
-With `profileTenantProvisioning.enabled: true`, namespace admission authenticates
+With `profile.tenantProvisioning.enabled: true`, namespace admission authenticates
 the default tenant and treats the nondefault tenant as its protected subject.
 Operational completion is different: after target providers, required Init data
 and identity reconciliation, the existing provider must authenticate the actual
@@ -131,15 +179,21 @@ setup key/hash, active Enterprise/Tenant, approved stable deployment snapshot,
 current runtime namespace pin and actual authenticated default-principal grant.
 The latter must still allow namespace binding and every requested permission;
 modules must remain inside the original snapshot except for the explicit remote-only
-deployment adoption described below. Native Local target assignments
-reuse PrincipalScopeAssignment ownership. Their deterministic code suffix binds
-the original enterprise without rewriting any legacy wrong-enterprise assignment.
-Revoked, denied, ambiguous or drifted retained assignments remain held, not
-reactivated. Sibling scopes are only those originally admitted and currently
-grant-approved; package discovery alone adds no authority.
+deployment adoption described below. This method validates an existing scope and returns the canonical Enterprise code.
+It creates no assignment. For target token issuance, Profile looks in the target
+tenant for the deployment's canonical assignment code, the exact service principal,
+Enterprise and runtime coordinates. A denied, expired or ambiguous assignment holds
+issuance. A missing assignment requires separately authorized provisioning or
+restoration through Profile. An explicitly selected Profile deployment release may
+provide the first target assignment under the identity-access-lifecycle contract.
+The Native provider asks for the current approved module set on dedicated startup
+and renewal. Profile intersects it with the registered deployment and rechecks the
+current namespace, assignment, API-key proof and permission ceiling before signing.
+An explicit module list retains its original exact admission rules. Each sibling
+deployment needs its own original approval.
 
 An existing deployment may explicitly adopt
-`profileTenantProvisioning.runtimeRemoteModuleExtensions` (default `[]`) in
+`profile.tenantProvisioning.runtimeRemoteModuleExtensions` (default `[]`) in
 its own server layer. Only additional modules present in that server's canonical
 `runtimeIdentity.remoteModules`, absent from its active module graph, and included
 in its current authenticated default-principal grant may pass. The selected
@@ -208,7 +262,7 @@ non-authority seeds, caller startup flags or protected configuration replacement
 
 ## Deployment And Evidence Gates
 
-Permission is `profileTenantProvisioning.permission`, default
+Permission is `profile.tenantProvisioning.permission`, default
 `profile.tenant.namespace.bind`; this implementation does not grant it. Deployment
 authority comes from persisted, approved `principalScopeAssignment` records and
 current service credential scopes. Migration properties supply no permission list
@@ -216,13 +270,23 @@ or grant targets. Adopt only explicitly approved runtime modules/permissions thr
 existing governance and qualify retained assignments/credential scope; no wildcard or group expansion.
 An old grant missing the permission is not qualified by bootstrapping alone.
 
-Bootstrap admission additionally requires strict Boolean
-`identityGovernance.migration.runtimeDeploymentBootstrapEnabled: true`, whose
-framework default is false, and the existing private runtime proof. A `Local`
-name suffix, old property names, package presence or caller headers cannot select
-it. Use the normal environment/server layers; every resolved sibling and remote
-adoption must carry its own effective selection. False opts that sibling out;
-missing/malformed policy is a held configuration, never caller fallback.
+Profile defaults `profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled`
+to true. With the existing private runtime proof and an approved namespace
+bind, Profile projects the canonical Enterprise code when the Tenant has no
+explicit `defaultAuthDetail`. Inherit the default unless a deployment requires
+an explicit false override to withhold that projection. Explicit Tenant auth
+keeps precedence at either value.
+
+The local Profile service and the resolved target-runtime policy for
+remote-only extension review both use this path.
+
+Profile intersects current default-tenant approvals with actual placements
+when capturing new intent. Inventory and derived binding require the exact
+current approval. Issuance and refresh verify the target Tenant's approval
+against the pinned namespace and original Enterprise, then limit the token
+to the credential and approval ceilings. These checks apply at either
+setting. Ordinary shared service tokens outside derived dedicated Tenant
+provisioning retain their existing credential and placement contract.
 
 The selector never enables automatic API-key, administrator-password, failed-login,
 group or deployment-grant repair, including in LOCAL. Credentials and grants
@@ -241,8 +305,7 @@ metadata. `mandatoryIdentityBootstrapService.test.js` covers no-write reconcilia
 and deliberately injects retired policy keys to prove they confer no authority.
 This does not expand retained module ceilings, change physical pins, or qualify installed grants.
 
-HTTPS is required; explicit `profileTenantProvisioning.allowInsecureLoopback`
-defaults false. Source privacy guards do not certify external APM/capture.
+Source privacy guards do not certify external APM/capture.
 Qualification requires focused mocks/pipeline checks, installed index/grant and
 privacy evidence, followed by controlled multi-runtime acceptance. No tests in
 this contract authorize live provider writes or activation.
@@ -257,8 +320,8 @@ HELD before any configuration write. Current approved grants cannot reconstruct
 that snapshot; `prepare` never persists an incomplete intent as recovery.
 Only genuine new creation captures original deployment scopes. Existing exact
 namespace/provenance is read without replacement. Inventory's prepared GET route
-selects `profileTenantProvisioning.inventoryPermission`; binding POST separately
-selects `profileTenantProvisioning.permission`.
+selects `profile.tenantProvisioning.inventoryPermission`; binding POST separately
+selects `profile.tenantProvisioning.permission`.
 
 Default-tenant Init installation precedes mandatory identity reconciliation and
 runtime proof issuance in the canonical startup coordinator. The default

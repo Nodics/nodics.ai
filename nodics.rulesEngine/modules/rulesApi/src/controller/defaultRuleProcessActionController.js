@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module rulesApi/src/controller/defaultRuleProcessActionController @description Claims one Process-owned remote action before applying its authoritative maker-checker decision to a Rules draft. @layer controller @owner rulesApi */
+/**
+ * @module rulesApi/src/controller/defaultRuleProcessActionController
+ * @description Claims one Process-owned remote action before applying its authoritative maker-checker decision to a Rules draft.
+ * @layer controller
+ * @owner rulesApi
+ * @override A later active module can extend DefaultRuleProcessActionController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Implements claimExecution as an overrideable service operation. */
     claimExecution: async function (request) {
@@ -29,9 +35,11 @@ module.exports = {
         return SERVICE.DefaultModuleService.invokeModule({
             moduleName: 'workflow',
             connectionName: target.connectionName,
-            connectionType: target.connectionType || 'abstract',
+            connectionType: target.connectionType,
             targetAuthority: { ...target.targetAuthority },
             local: false,
+            secureTransport: { required: true },
+            followRedirects: false,
             tenant: request.tenant,
             methodName: 'POST',
             apiName: '/instances/' + encodeURIComponent(input.instanceCode) + '/actions/claim',
@@ -48,17 +56,17 @@ module.exports = {
 
     /** Implements applyDecision as an overrideable service operation. */
     applyDecision: async function (request, callback) {
+        let result;
         try {
             let execution = await this.claimExecution(request);
             let systemRequest = Object.assign({}, request, {
                 authData: Object.assign({}, request.authData, SERVICE.DefaultIdentityGovernanceService.getSystemAuthData())
             });
-            let result = await SERVICE.DefaultRuleApprovalService.applyProcessDecision(systemRequest, execution);
-            if (callback) return callback(null, { code: 'SUC_SYS_00000', result: result });
-            return result;
+            result = await SERVICE.DefaultRuleApprovalService.applyProcessDecision(systemRequest, execution);
         } catch (error) {
             if (callback) return callback(error);
             throw error;
         }
+        return callback ? callback(null, { code: 'SUC_SYS_00000', result }) : result;
     }
 };

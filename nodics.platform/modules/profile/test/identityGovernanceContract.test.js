@@ -9,10 +9,20 @@
 
  */
 
+/**
+ * @module profile/test/identityGovernanceContract.test
+ * @description Verifies administrative access, identity catalogue rules and the Profile schema policies that
+ *   enforce them.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const path = require('path');
 const repositoryRoot = path.resolve(__dirname, '../../../..');
 
+let retiredGeneration;
 global.CONFIG = {
     get: function (key) {
         if (key === 'schemaPolicies') {
@@ -31,7 +41,7 @@ global.CONFIG = {
                 customerRegistration: { group: 'customerUserGroup', principalType: 'customer', active: true }
             };
         }
-        if (key === 'forceAPIKeyGenerate') return false;
+        if (key === 'forceAPIKeyGenerate') return retiredGeneration;
         if (key === 'authSecurity') return { apiKey: { defaultLifetimeSeconds: 3600, pepper: 'test-api-key-pepper-with-more-than-thirty-two-characters' } };
         if (key === 'accessPoints') return { readAccessPoint: 1, writeAccessPoint: 2, removeAccessPoint: 3, fullAccessPoint: 10 };
         return undefined;
@@ -135,15 +145,33 @@ assert.strictEqual(schemaAccessHandler.getAccessPoint({ userGroups: ['adminGroup
         principalType: 'service', userGroups: ['serviceAccountUserGroup'], apiKey: 'too-short'
     } }), /at least 32 characters/);
 
+    const originalRead = CONFIG.get;
+    const ownerPolicy = originalRead('identityGovernance').principalPolicy;
+    try {
+        for (const delta of [{ serviceGroup: [] }, { serviceGroup: ' ' }, { serviceType: 'undefinedType' }]) {
+            CONFIG.get = key => key === 'identityGovernance' ? { principalPolicy: { ...ownerPolicy, ...delta } } : originalRead(key);
+            assert.throws(() => principalGovernance.getPrincipalPolicy(), error => error.code === 'ERR_AUTH_00003');
+        }
+        for (const minimum of [0, 31, 96]) {
+            CONFIG.get = key => key === 'identityGovernance' ? { principalPolicy: { ...ownerPolicy,
+                minimumServiceApiKeyLength: minimum } } : originalRead(key);
+            assert.throws(() => principalGovernance.validateModels([{ principalType: 'service',
+                userGroups: ['serviceAccountUserGroup'], apiKey: 'x'.repeat(40) }]), error => error.code === 'ERR_AUTH_00003');
+        }
+    } finally {
+        CONFIG.get = originalRead;
+    }
+    assert.throws(() => principalGovernance.validateModels([{ principalType: ownerPolicy.serviceType, userGroups: ownerPolicy.serviceGroup }]),
+        error => error.code === 'ERR_AUTH_00003');
     let groupLookupCount = 0;
     global.SERVICE.DefaultUserGroupService = {
         get: request => {
             groupLookupCount++;
-            return Promise.resolve({ result: request.query.code.$in.map(code => ({ code: code, active: true })) });
+            return Promise.resolve({ code: 'SUC_FIND_00000', result: request.query.code.$in.map(code => ({ code: code, active: true })) });
         }
     };
     global.SERVICE.DefaultEmployeeService = {
-        get: () => Promise.resolve({ result: [] })
+        get: () => Promise.resolve({ code: 'SUC_FIND_00000', result: [] })
     };
     await principalGovernance.validateSave({
         tenant: 'default',
@@ -171,17 +199,51 @@ assert.strictEqual(schemaAccessHandler.getAccessPoint({ userGroups: ['adminGroup
     assert.strictEqual(serviceRequest.model.apiKeyStatus, 'active');
     await assert.rejects(apiKeyInterceptor.generateAPIKey({ model: { apiKeyHash: 'caller-supplied-digest' }, authData: { loginId: 'admin' } }, {}), /governed credential service/);
     await assert.rejects(apiKeyInterceptor.generateAPIKey({ tenant: 'default', model: { principalType: 'service', rotateAPIKey: true } }, {}), /Server-generated API-key rotation is disabled/);
+    retiredGeneration = true;
+    await assert.rejects(apiKeyInterceptor.generateAPIKey({ tenant: 'default', model: { principalType: 'service' } }, {}), /Server-generated API-key rotation is disabled/);
+    retiredGeneration = undefined;
 
     let lookupQuery;
     employeeService.get = request => {
         lookupQuery = request.query;
-        return Promise.resolve({ result: [{ loginId: 'service', principalType: 'service', apiKeyStatus: 'active', active: true }] });
+        assert.equal(request.options.skipItemCache, true);
+        return Promise.resolve({ code: 'SUC_FIND_00000', count: 1, result: [{ loginId: 'service', principalType: 'service', apiKeyHash: request.query.apiKeyHash, apiKeyStatus: 'active', active: true }] });
     };
     let servicePrincipal = await employeeService.findByAPIKey({ tenant: 'default', apiKey: 'client-generated-key-value-1234567890' });
     assert.strictEqual(servicePrincipal.loginId, 'service');
     assert.strictEqual(lookupQuery.apiKeyHash, apiKeyCredential.digest('client-generated-key-value-1234567890'));
     assert.strictEqual(lookupQuery.apiKey, undefined);
 
+    const submitted = serviceRequest.model.apiKeyHash;
+    const valid = { principalType: 'service', active: true, apiKeyHash: submitted };
+    const originalGet = CONFIG.get;
+    CONFIG.get = (name, ...args) => name === 'authSecurity' ? { apiKey: { ...originalGet(name, ...args).apiKey, allowLegacyPlaintextLookup: true } } : originalGet(name, ...args);
+    try {
+        for (const refused of [
+            { code: 'ERR_READ', result: [], count: 0 },
+            { code: 'SUC_SAVE_00000', result: [valid], count: 1 },
+            { code: 'SUC_FIND_00000', result: [], count: 1 },
+            { code: 'SUC_FIND_00000', result: [valid], data: [valid], count: 1 },
+            { code: 'SUC_FIND_00000', result: [{ ...valid, apiKeyHash: 'other' }], count: 1 },
+            { code: 'SUC_FIND_00000', result: [{ ...valid, active: false }], count: 1 }
+        ]) {
+            let lookups = 0;
+            employeeService.get = async command => { lookups++; assert.ok(command.query.apiKeyHash); return refused; };
+            await assert.rejects(employeeService.findByAPIKey({ tenant: 'default', apiKey: 'client-generated-key-value-1234567890' }));
+            assert.strictEqual(lookups, 1);
+        }
+        const calls = [];
+        employeeService.get = async command => {
+            calls.push(command);
+            const rows = command.query.apiKey ? [{ principalType: 'service', ...command.query }] : [];
+            return { code: 'SUC_FIND_00000', result: rows, count: rows.length };
+        };
+        assert.equal((await employeeService.findByAPIKey({ tenant: 'default', apiKey: 'client-generated-key-value-1234567890' })).principalType, 'service');
+        assert.equal(calls.length, 2);
+        assert.ok(calls.every(command => command.tenant === 'default' && command.options.skipItemCache));
+    } finally {
+        CONFIG.get = originalGet;
+    }
     console.log('Profile identity governance contract validated');
 })().catch(error => {
     console.error(error);

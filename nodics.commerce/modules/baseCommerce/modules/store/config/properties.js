@@ -9,11 +9,35 @@
 
  */
 
-/** @module store/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner store */
+/**
+ * @module store/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner store
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The store defaults remain the base.
+ */
 module.exports = {
-  data: { dataReleases: { targetValidators: { store: "DefaultStoreContextService" } } },
+  data: {
+    "dataReleases": {
+      "targetValidators": {
+        "store": "DefaultStoreContextService"
+      },
+      "contributionDefaults": {
+        "store": {
+          "accessDefinitions": {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "salesChannelManagementPermission",
+              "accessGroups"
+            ]
+          }
+        }
+      }
+    }
+  },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       store: {
         serviceNames: {
@@ -26,10 +50,9 @@ module.exports = {
   },
 
   store: {
-    enabled: true,
-    placementRead: { enabled: false, callers: [] },
+    placementRead: { callers: [] },
   },
-  apiExposure: { categories: { storePlacementRead: { enabled: false } } },
+  apiExposure: { categories: { storePlacementRead: { receiverSelectable: true } } },
   schemaPolicies: {
     store: {
       operational: {
@@ -64,6 +87,18 @@ module.exports = {
           subjectGroups: { customerUserGroup: true },
           principalTypes: { customer: true },
         },
+      },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      store: {
+        "store:accessGroups": {
+          "kind": "Store operator access",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
     },
   },

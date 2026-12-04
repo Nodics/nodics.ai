@@ -12,7 +12,7 @@
 /**
  * @module checkoutCore/utils/enums
  * @description Reserved enums contribution registry for checkoutCore.
- * @layer utils
+ * @layer config
  * @owner checkoutCore
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

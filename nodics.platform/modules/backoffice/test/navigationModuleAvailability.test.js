@@ -9,7 +9,14 @@
 
  */
 
-/** @module backoffice/test/navigationModuleAvailability @description Verifies feature-scoped availability for every standard functional group using existing target/action contracts. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/navigationModuleAvailability
+ * @description Verifies feature-scoped availability for every standard functional group using existing
+ *   target/action contracts.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

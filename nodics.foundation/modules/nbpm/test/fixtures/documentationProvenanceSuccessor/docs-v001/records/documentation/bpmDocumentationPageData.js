@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nbpm/test/fixtures/documentationProvenanceSuccessor/docs-v001/records/documentation/bpmDocumentationPageData
+ * @description Preserves original CMS pages and their component relationships for exact historical replay.
+ * @owner nbpm
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation pages. */
 module.exports = {
   "record0": {

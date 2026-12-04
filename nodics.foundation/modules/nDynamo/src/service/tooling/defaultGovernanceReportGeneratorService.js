@@ -15,8 +15,8 @@ const path = require('path');
 /**
  * @module nDynamo/service/tooling/defaultGovernanceReportGeneratorService
  * @description Generates a server-owned report of effective schema, router, artifact, generated-file, warning, and override traceability state.
- * @layer tooling
- * @owner nDynamo
+ * @layer service
+ * @owner dynamo
  * @override Projects may explicitly replace the `governance:report` command or extend governed runtime definitions through the standard module hierarchy.
  */
 
@@ -25,7 +25,7 @@ const config = require(path.join(frameworkRootDir, 'nConfig'));
 const tooling = require(path.join(frameworkRootDir, 'nTooling/src/service/defaultToolingCommandService'));
 const runtime = require(path.join(frameworkRootDir, 'nTooling/src/service/project/defaultProjectRuntimeStartService'));
 const composition = require(path.join(frameworkRootDir, 'nTooling/src/service/command/defaultRepositoryBuildCompositionService'));
-const projectRootDir = path.resolve(process.env.NODICS_HOME || process.cwd());
+const repositoryRoot = path.resolve(frameworkRootDir, '../..');
 
 /**
  * Resolves governance-report targets through canonical nTooling project metadata
@@ -188,7 +188,7 @@ module.exports = exportedService = {
 
     /** Implements normalizeModulePath as an overrideable service operation. */
     normalizeModulePath: function (moduleObject) {
-    return path.relative(projectRootDir, moduleObject.path).split(path.sep).join('/');
+    return path.relative(repositoryRoot, moduleObject.path).split(path.sep).join('/');
 },
 
     /** Implements extractReadmeMaturity as an overrideable service operation. */
@@ -339,7 +339,7 @@ module.exports = exportedService = {
     let routes = (this.collectRouterSummary || exportedService.collectRouterSummary).call(this, rawRouters);
     let artifacts = (this.collectArtifactSummary || exportedService.collectArtifactSummary).call(this, );
     let generatedFiles = (this.collectGeneratedSummary || exportedService.collectGeneratedSummary).call(this, );
-    let rootPackage = (this.readJsonIfExists || exportedService.readJsonIfExists).call(this, path.join(projectRootDir, 'package.json')) || {};
+    let rootPackage = (this.readJsonIfExists || exportedService.readJsonIfExists).call(this, path.join(repositoryRoot, 'package.json')) || {};
     let ownedDependencies = rootPackage.nodics && rootPackage.nodics.dependencyGovernance ?
         rootPackage.nodics.dependencyGovernance.ownedDependencies || {} : {};
     let providerCapabilityMaturity = (this.collectProviderCapabilityMaturitySummary || exportedService.collectProviderCapabilityMaturitySummary).call(this,

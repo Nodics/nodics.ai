@@ -1,0 +1,70 @@
+{
+  "version": "0.0.12",
+  "section": "documentationReaderCorrections",
+  "previousComposition": "61c7f4263f41b4236529267e3c5e7fa3628a21112630c4f482782199cd0d88b3",
+  "successorComposition": "11855395d32ad95243a17adb329113a07b2e0380e43135e6fe11255351d0373a",
+  "sourceDocuments": 177,
+  "includedOwnerPacks": 62,
+  "referenceGraph": 1230,
+  "reviewedSources": [
+    "nodics.accelerators/modules/waste/modules/eWaste/test/fixtures/documentationReaderCorrections/selection.json",
+    "nodics.commerce/modules/baseCommerce/modules/pricing/test/fixtures/documentationReaderCorrections/selection.json",
+    "nodics.commerce/modules/baseCommerce/modules/product/test/fixtures/documentationReaderCorrections/selection.json",
+    "nodics.communication/modules/commsCore/test/fixtures/documentationReaderCorrections/selection.json",
+    "nodics.copilot/modules/copilotCapability/test/fixtures/documentationReaderCorrections/selection.json",
+    "nodics.wcms/modules/cms/test/fixtures/documentationReaderCorrections/selection.json",
+    "nodics.wcms/modules/wcmsExperience/test/fixtures/documentationReaderCorrections/selection.json",
+    "nodics.docs/test/fixtures/documentationReaderCorrections/selection.json"
+  ],
+  "documents": [
+    {
+      "document": "accelerators.circa-source-inventory",
+      "route": "/docs/framework/accelerators/circa/source-inventory",
+      "beforeBlocksSha256": "129d9883d911805dacb0f7d97b9b0bd235eb41a58a19bdbff4411bdcdc83c943",
+      "proposedBlocksSha256": "d7564af9cfdf8487ff7c681b86e842fbb0efae30d6c558041b0a23a305866ee2"
+    },
+    {
+      "document": "pricing.promotions-tax-management",
+      "route": "/docs/framework/pricing-promotions-tax-management",
+      "beforeBlocksSha256": "b01d46a74e43cc5607f54ed8bc59245cc9828503a4ea6065708a0041cec8d3dc",
+      "proposedBlocksSha256": "d58174d248a0bc4f3e37028ec7c8c072d7a4a4d2fe15f86eb567f05d7040a31a"
+    },
+    {
+      "document": "catalog.product-discovery-management",
+      "route": "/docs/framework/catalog-product-discovery-management",
+      "beforeBlocksSha256": "53a3cfaeaaac8e97314fa1214c28985bcbe1f070b05d64b59053ea8224894036",
+      "proposedBlocksSha256": "7426836086c28ef5c344fbd4cdf2f95fd3836c9f4c4487ba788e7eaadf8cb0d3"
+    },
+    {
+      "document": "communication.provider-runbooks",
+      "route": "/docs/framework/communication-provider-runbooks",
+      "beforeBlocksSha256": "11167c640804d5e6ee7d0039724d06d9740418244d9be20de1eaec0e702c0262",
+      "proposedBlocksSha256": "b0afc7c663e66f74ba54df4972dde5ddc1e65f2d9b6a91cdd37d8ac29234f436"
+    },
+    {
+      "document": "communication.overview",
+      "route": "/docs/framework/communication-overview",
+      "beforeBlocksSha256": "9e5d3025d880f365c336604ca709e749fd92549bd69bd3e69b5cbeb13f811e88",
+      "proposedBlocksSha256": "eb1041c323e811799ce07398a168389dc76b1cc302e1912770f9a9ad70c7c47a"
+    },
+    {
+      "document": "copilot.rules-inspection",
+      "route": "/docs/framework/copilot/rules-inspection",
+      "beforeBlocksSha256": "052445be2f7f4d9de5bd5c6752077fda693e3ffe41a4a51ae448e1b8b28a087e",
+      "proposedBlocksSha256": "9e0284c15ac1a3d36eef2fd34c38b026078a6bbe4ffa346a99416867fe14c98e"
+    },
+    {
+      "document": "wcms.cms-source-map-authoring-contract",
+      "route": "/docs/framework/wcms-cms-source-map-authoring-contract",
+      "beforeBlocksSha256": "77a5c937991d719405138c0a10ecf7535f02d0f8a9fd04dafd7bdc3f4379217b",
+      "proposedBlocksSha256": "13a757b254abee8443365c7917d18aaedbab42fbe8b8ca93aa74b6346a9bfc38"
+    },
+    {
+      "document": "wcms.experience-placement-delivery",
+      "route": "/docs/framework/wcms-experience-placement-delivery",
+      "beforeBlocksSha256": "5aa3e66b08538a390dd6b51a499f818a448119d6cf47de9930695ccf38c552a2",
+      "proposedBlocksSha256": "880c16e7c689f4910a7d0166a405a5fb8c5d4e1a3bd4e93a304c2c4daf5448d0"
+    }
+  ],
+  "outcome": "Source for review only. Shipping selection and installed records retain their current identities."
+}

@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const privateSaveFailures = new WeakMap();
 
 /**
  * @module database/service/procs/save/DefaultModelsSaveInitializerService
@@ -18,7 +19,7 @@ const _ = require('lodash');
  * single-model save pipeline, aggregates successes/failures, and resolves a
  * stable bulk response.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override bulk save steps to customize batching,
  * partial failure policy, or processors while preserving generated CRUD response
  * shape.
@@ -203,6 +204,13 @@ module.exports = {
         response.failed.push(failure);
     },
 
+    /** Reads one exact local save result's pre-write declarations without exposing private diagnostics on the wire. */
+    takePrivateRetryDeclarations: function (receipt) {
+        const declarations = privateSaveFailures.get(receipt);
+        privateSaveFailures.delete(receipt);
+        return declarations;
+    },
+
     /**
      * Converts a save failure into response-safe JSON.
      *
@@ -263,6 +271,18 @@ module.exports = {
             result: response.success
         };
         if (response.failed && response.failed.length > 0) {
+            // Public serialization redacts private rows. Retain only the owner-declared classification
+            // for a fully unapplied local batch; a copied or transported result has no such proof.
+            if (!response.success?.length && SERVICE.DefaultLoggerService?.isSensitiveRequest(request) &&
+                response.failed.every(error => error instanceof CLASSES.NodicsError &&
+                    /^ERR_[A-Z0-9_]{1,80}$/.test(error.code) && !error.cause && !error.causes?.length &&
+                    !error.errors?.length && ['DEPENDENCY', 'TRANSIENT'].includes(error.metadata?.importRetry?.kind) &&
+                    error.metadata.importRetry.writeOutcome === 'NOT_APPLIED')) {
+                privateSaveFailures.set(output, response.failed.map(error => ({
+                    code: error.code, responseCode: error.responseCode,
+                    metadata: { importRetry: { kind: error.metadata.importRetry.kind, writeOutcome: 'NOT_APPLIED' } }
+                })));
+            }
             output.errors = [];
             response.failed.forEach(error => {
                 output.errors.push(this.serializeFailure(error));

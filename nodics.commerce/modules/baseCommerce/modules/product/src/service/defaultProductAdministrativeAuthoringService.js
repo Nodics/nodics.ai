@@ -28,7 +28,7 @@ module.exports = {
             if (
                 !value ||
                 typeof value !== 'object' ||
-                value.error ||
+                value.error || value.failed === true ||
                 value.success === false ||
                 value.acknowledged === false ||
                 (value.code !== undefined && !/^SUC_/.test(value.code)) ||
@@ -46,12 +46,16 @@ module.exports = {
         return this.unwrap(
             await SERVICE.DefaultModuleService.invokeModule({
                 local: false,
-                ...policy.identityTarget,
+                moduleName: policy.identityTarget.moduleName,
+                connectionName: policy.identityTarget.connectionName,
+                targetAuthority: policy.identityTarget.targetAuthority,
+                apiVersion: policy.identityTarget.apiVersion,
                 apiName: route,
                 methodName: 'POST',
                 requestBody: body,
                 tenant: request.authData.tenant,
                 request: { tenant: request.authData.tenant },
+                secureTransport: { required: true }, followRedirects: false,
                 header: { Authorization: request.authorization, 'X-Enterprise-Code': request.authData.entCode },
                 timeoutMs: policy.timeoutMs,
                 maxAttempts: 1,
@@ -73,8 +77,8 @@ module.exports = {
             archive: 'archivePermission',
         };
         if (!permissions[operation]) this.fail();
-        const policy = structuredClone(CONFIG.get('product')?.administrativeAuthoring);
-        const permissionPolicy = structuredClone(owner.policy());
+        const policy = structuredClone(CONFIG.get('product', request.tenant)?.administrativeAuthoring);
+        const permissionPolicy = structuredClone(owner.policy(request.tenant));
         const permission = permissionPolicy[permissions[operation]],
             auth = structuredClone(request.authData || {});
         const raw = owner.object(
@@ -119,8 +123,8 @@ module.exports = {
                     (x) => x !== undefined && !isDeepStrictEqual(x, input),
                 ) ||
                 [request.query, request.httpRequest?.query].some((x) => x && Object.keys(x).length) ||
-                !isDeepStrictEqual(CONFIG.get('product')?.administrativeAuthoring, policy) ||
-                !isDeepStrictEqual(owner.policy(), permissionPolicy) ||
+                !isDeepStrictEqual(CONFIG.get('product', request.tenant)?.administrativeAuthoring, policy) ||
+                !isDeepStrictEqual(owner.policy(request.tenant), permissionPolicy) ||
                 headerPin.some((h) =>
                     Object.entries(h).some(
                         ([k, v]) =>
@@ -137,7 +141,9 @@ module.exports = {
             typeof permission !== 'string' ||
             !permission ||
             policy.identityTarget?.moduleName !== 'profile' ||
-            !policy.identityTarget.connectionName ||
+            (Object.hasOwn(policy.identityTarget, 'connectionName') &&
+                (typeof policy.identityTarget.connectionName !== 'string' || !policy.identityTarget.connectionName.trim() ||
+                    ['default', 'options'].includes(policy.identityTarget.connectionName))) ||
             (policy.identityTarget.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.identityTarget.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
             !/^v\d+$/.test(policy.identityTarget.apiVersion) ||
             !Number.isSafeInteger(policy.timeoutMs) ||

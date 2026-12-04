@@ -12,7 +12,7 @@
 /**
  * @module nodics.wcms/media/src/utils/statusDefinitions
  * @description Defines media success and error status metadata.
- * @layer utils
+ * @layer config
  * @owner media
  * @override Later framework or project layers may extend messages while preserving code semantics.
  */

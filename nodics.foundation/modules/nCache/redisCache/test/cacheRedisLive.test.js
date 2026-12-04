@@ -11,12 +11,13 @@
 
 const assert = require('assert');
 const redis = require('redis');
+const { randomUUID } = require('node:crypto');
 
 /**
  * @module redisCache/test/cacheRedisLive
  * @description Verifies the complete Redis cache adapter contract against the environment-provided live endpoint, or fails closed when none exists.
  * @layer test
- * @owner nCache/redisCache
+ * @owner redisCache
  * @override CI, release, and deployment pipelines provide NODICS_CACHE_REDIS_URL when live provider evidence is mandatory.
  */
 
@@ -35,10 +36,11 @@ global.SERVICE = { DefaultCacheConfigurationService: configurationService };
         console.log('Redis cache live contract NOT EXECUTED: set NODICS_CACHE_REDIS_URL and use --require-live when live provider evidence is mandatory');
         return;
     }
-    const client = redis.createClient({ url });
-    await client.connect();
+    const client = redis.createClient({ url, socket: { reconnectStrategy: false } });
+    let failed = false;
+    client.on('error', () => { failed = true; });
     const service = Object.assign({}, require('../src/service/cache/defaultRedisCacheService'), { LOG: { debug: () => {} } });
-    const prefix = 'nodics-cache-live-' + Date.now();
+    const prefix = 'nodics-cache-live-' + randomUUID();
     const channel = {
         channelName: 'contract',
         channelOptions: { ttl: 10 },
@@ -46,6 +48,7 @@ global.SERVICE = { DefaultCacheConfigurationService: configurationService };
         client
     };
     try {
+        await client.connect();
         const versioned = { tenant: 'test-tenant', channel, key: 'stamp', ttl: 0, versionProperty: 'authVersion', value: { authVersion: 10 } };
         await service.putVersioned(versioned);
         const writes = await Promise.allSettled([25, 3, 19, 26, 1].map(version => service.putVersioned({ ...versioned, value: { authVersion: version } })));
@@ -72,12 +75,34 @@ global.SERVICE = { DefaultCacheConfigurationService: configurationService };
         assert.strictEqual((await service.get({ tenant: 'test-tenant', channel, key: 'keep' })).result, 2);
         await service.flushByKeys({ tenant: 'test-tenant', channel, keys: ['keep'] });
         await assert.rejects(service.get({ tenant: 'test-tenant', channel, key: 'keep' }));
-        console.log('Redis cache live contract validated');
+    } catch {
+        failed = true;
     } finally {
-        await service.flushByPrefix({ tenant: 'test-tenant', channel }).catch(() => false);
-        await client.quit().catch(() => false);
+        if (client.isReady) {
+            for (const [tenant, keys] of [
+                ['test-tenant', ['stamp', 'read', 'prefix-a', 'keep']],
+                ['another-tenant', ['stamp']]
+            ]) {
+                try {
+                    await service.flushByKeys({ tenant, channel, keys });
+                    const physicalKeys = keys.map(key => configurationService.createStorageKey({ tenant, channel, key }));
+                    if (await client.exists(physicalKeys) !== 0) failed = true;
+                } catch { failed = true; }
+            }
+        } else {
+            failed = true;
+        }
+        if (client.isOpen) {
+            try { await client.quit(); }
+            catch {
+                failed = true;
+                if (client.isOpen) await client.disconnect().catch(() => {});
+            }
+        }
     }
+    assert(!failed, 'Redis cache live contract or exact test-key cleanup was unconfirmed');
+    console.log('Redis cache live contract validated');
 })().catch(error => {
-    console.error(error);
-    process.exit(1);
+    console.error(error instanceof assert.AssertionError ? error.message : 'Redis cache live contract failed');
+    process.exitCode = 1;
 });

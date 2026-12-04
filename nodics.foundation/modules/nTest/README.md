@@ -12,6 +12,8 @@ order, so later project, environment, server, and optional node modules may
 extend or replace earlier suites without changing Nodics source. Module names
 and folder-name suffixes do not control behavior.
 
+Test execution and the corresponding test database require Boolean enablement. Discovery accepts subdirectories of the indexed module. Linked directories must resolve inside that module, and overlapping or cyclic links are visited once.
+
 Additional module-relative discovery locations may be configured through:
 
 ```js
@@ -36,19 +38,32 @@ driven and avoids hardcoded names such as `local` or `production`.
 
 - `npm run test:basic` runs deterministic framework and module contracts.
 - `npm run test:full` adds consolidated and modular topology checks.
-- `npm run test:generated` validates generated schema and API contracts.
+- `npm run test:suite -- --suite=generated` validates generated schema and API contracts.
 - Guarded live CRUD/access-policy tests require an explicit dedicated test
   tenant and destructive-test opt-in variables.
 - Test reports are generated under the selected server module, normally under
   `generated/test-reports`. Repository root `temp` and `tmp` folders must not
-  own generated reports or runtime output.
+  own generated reports or runtime output. From the Framework checkout,
+  `npm run test:full:report` runs the suite once and writes its result beneath
+  the server materialized by the repository build. From a customer project,
+  select its environment and server when invoking the reporter. For example,
+  `nodics test:report --environment=qa --server=orders --suite=orders -- npm test`
+  runs the command following the separator. A failed or interrupted child
+  produces a failed report and a nonzero exit status. When the child emits a complete
+  Node TAP or spec summary, the report counts its passed, failed, cancelled, skipped
+  and pending tests. The tests list also retains recognised Nodics file and suite output.
 
 ## Test Model
 
-Nodics separates U-Test and N-Test concepts and supports suite options plus
-startup/API-triggered execution. Preserve that developer-facing distinction when
-writing module guidance, while keeping current behavior governed by the layered
-discovery and generated-context contracts above.
+With test discovery enabled, startup registers suites from active modules. An
+active nTest module contributes `POST /test/runUTest` and `POST /test/runNTest`
+beneath the system API base. The receiver must enable the `testExecution`
+exposure category and the caller must hold `system.test.unit.run` or
+`system.test.nodics.run` respectively. U-Test temporarily
+selects the test channel. N-Test runs on the current channel with the integration
+flag set. The owner serializes these operations and restores the previous state
+after each run. Disabled or empty pools and failed assertions return an error.
+The same runtime can serve a later authorized request after a failed test.
 
 Every feature that adds or changes an extension point should include a test
 showing that a later-loaded module can override or customize the behavior
@@ -114,6 +129,8 @@ When a generated test fails, first identify which contract failed:
 Do not copy an entire framework test into a project just to remove one field.
 Override or regenerate the contract-specific fixture/assertion source in the
 project layer so the common Nodics test engine remains reusable.
+
+Schema contract tests compare the selected receiver’s generated service, facade and controller files against the effective model and service settings. Each generated file must identify the matching schema, owner and artifact type. Models with generation disabled must have no owned output. A closed HTTP router may still have an internal controller. Route admission is covered separately.
 
 Generated tests use the selected server `test/gen/<type>/<module>` directory.
 Select a server or explicit root when running them; missing output fails. See

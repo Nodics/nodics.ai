@@ -7,11 +7,21 @@ preserves the existing human workflow and avoids putting a publisher identity in
 a customer's claims. It implements P04/P06 without using Product to write money
 or Digital to fabricate approval/activation receipts.
 
-`product.marketplaceAuthoring.bundlePublication` defines the default-disabled
-automatic policy and fixed Digital source transport. Customer layers contain only
-intentional overrides. Listing selections live in the Digital operation, never
-config. Source schemas must already be qualified CURRENT versioned storage;
-this owner does not migrate or enable them.
+`product.marketplaceAuthoring.bundlePublication` owns the fixed Digital source
+transport and the inert default. Automatic first use needs an adopted Product
+receiver approval in the current Staged tenant and deployment, scoped to
+`automaticBundlePublication`. Each entry identifies the caller's signed project,
+environment, server, instance, assignment, service and principal Enterprise, the
+exact business Enterprise, Store and catalogue, and one of prepare, publish,
+inspect or withdraw. Before first adoption, Product checks the Staged receiver, tenant, exact caller
+and catalogue fields and supported phase on every tuple. nAuth rejects duplicate
+tuples including those with different field order. Existing records retain
+their original identity and revocation path. The existing private owner model and signed EXPLICIT nImport
+adoption and revocation path hold this decision. A legacy `enabled: true` value
+applies only on acknowledged absence. An explicit `false` still refuses use.
+Once adopted, a mismatched, changed or revoked decision refuses use regardless
+of compatibility settings. Listing selections live in the Digital operation.
+Source schemas must already be qualified CURRENT versioned storage.
 
 Service-only, private, no-store POST routes:
 

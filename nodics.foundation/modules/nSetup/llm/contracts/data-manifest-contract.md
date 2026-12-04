@@ -96,27 +96,29 @@ must not be absolute, traverse with `..`, or resolve through symbolic links.
 
 ## Unreleased Owner Baseline
 
-Before the first production release, authored shipping data uses each concrete
-owner's `init-v001`, `core-v001`, `sample-v001` and `docs-v001` as applicable.
-Merge current authored content into that owner's baseline, remove superseded
-payloads and `retainedRoots` snapshots, and update current consumers. Do not
-retain compatibility packs, aliases or forward-patch sections that duplicate
-the same record identities. Ambiguous conflicting writes require owner review,
-not blind folder renaming. Keep historical test/evidence outside shipping data.
+Before the first production release, maintain Release 0 with the latest
+authored shipping payload for each Framework, accelerator and customer owner.
+Keep Init, Core, Sample and CMS data in the owner's applicable `init-v001`,
+`core-v001`, `sample-v001` and `docs-v001` folders. When an owner ships
+multiple releases of the same dataset, fold the latest reviewed payload into
+one Release 0 section with manifest version `0.0.0`. Identify the dataset from
+its owner, records, and actual selection and execution contract. Keep independent
+data sections and distinct approved scopes separately selectable. Keep
+superseded payloads and retained-root snapshots in test evidence outside
+shipping data.
 
-Init, Core and Sample DATA_RELEASE sections retain their respective `v001`
-folders while preserving semantic manifest versions. Advance the version when
-installed source bytes or prerequisite pins change; never downgrade a published
-Git candidate to `0.0.1` merely to consolidate source folders. Resolve prerequisite checksums
-after normalizing referenced versions. Package versions, documentation packs,
-source contributions and business record revisions have independent lifecycles.
-There is no backwards compatibility obligation for this unreleased baseline.
-Generic multi-version discovery, immutable-release checks, upgrade/downgrade
-policy and retained-root support remain intact for released deployments and
-deliberate isolated versioning tests. Test-owned fixtures may use other versions
-and retained roots, but must not enter a shipping manifest or runtime catalogue.
-Exercise them through canonical discovery and validation in disposable test
-module roots, never special runtime bypasses.
+Current exact prerequisites, signed setup plans and installed receipts retain
+their reviewed versions and checksums until their owners approve and verify a
+coordinated replacement. nImport requires a stable version and checksum for a
+prerequisite. Validate all dependencies, consumer pins and digests together
+before switching them.
+Source consolidation preserves business-record revisions, package versions,
+signed scopes and installation history.
+
+Production releases and deliberately versioned test fixtures use their
+existing immutable release, upgrade and downgrade contracts. Keep test-only
+releases in disposable test roots. Execute data through the canonical owner
+and loader.
 
 `DefaultProjectDataManifestService.validateUnreleasedBaseline` accepts an explicit
 `projectRoot` and optional `dependencyRoots` for prerequisite resolution. It is a

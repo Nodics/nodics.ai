@@ -1,7 +1,7 @@
 {
   "contract": "nodics.documentation.validation/v1",
   "generatedAt": "2026-08-26T00:00:00.000Z",
-  "release": "0.0.2",
+  "release": "0.0.0",
   "source": "nodics.platform/modules/axis/data/manifest.json",
   "owner": "nodics.platform.axis",
   "validationScope": "AUTHORING",
@@ -297,7 +297,7 @@
       ],
       "passed": true,
       "target": "publishable documentation records",
-      "message": "Every publishable documentation item must have publication-state evidence.",
+      "message": "Every publishable documentation item must have a unique publication state.",
       "remediation": "Generate cmsDocumentationPublicationState records for product, navigation, node, dashboard, and page items."
     },
     {
@@ -456,7 +456,7 @@
     "readinessScore": 100
   },
   "integrity": {
-    "checksum": "242e2d6a6b1d7efb84dddd37efb78c644f20fc81ddce3d3804962f9d35426e95",
+    "checksum": "11fed8b7a890364d3493a8f2f4cc4405b52659e9df7984c85ce6a1ad634f4573",
     "meaning": "Deterministic digest for validation-report integrity; it is not a production approval signature."
   }
 }

@@ -10,10 +10,17 @@
  */
 
 'use strict';
-/** @module cms/test/cmsBaselineRelocationContract @description Offline proof that physical host relocation does not rewrite governed release metadata. @owner cms @layer test */
+/**
+ * @module cms/test/cmsBaselineRelocationContract
+ * @description Offline proof that physical host relocation does not rewrite governed release metadata.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const baseline = require('../src/service/publication/defaultCmsPublicationBaselineService');
+const { contentPackBaselineSite } = require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService');
 
 test('renamed and combined STAGED hosts retain exact baseline destination/version/lifecycle metadata', async t => {
     const saved = {CONFIG:global.CONFIG,SERVICE:global.SERVICE,CLASSES:global.CLASSES};
@@ -27,7 +34,7 @@ test('renamed and combined STAGED hosts retain exact baseline destination/versio
     global.CONFIG = {get:key => key === 'cms' ? {publication:settings} : key === 'runtimeRole' ? runtime : undefined};
     global.SERVICE = {
         DefaultDataReleaseService:{getCatalogue:async()=>({data:[release]})},
-        DefaultContentPackService:{resolvePackContext:()=>({}),inspectRelease:()=>({available:true,version:'1',manifest}),
+        DefaultContentPackService:{contentPackBaselineSite,resolvePackContext:()=>({}),inspectRelease:()=>({available:true,version:'1',manifest}),
             getStatus:async()=>({state:'CURRENT'})}
     };
     for (const code of ['RENAMED_AUTHOR','COMBINED_BUSINESS_HOST']) {

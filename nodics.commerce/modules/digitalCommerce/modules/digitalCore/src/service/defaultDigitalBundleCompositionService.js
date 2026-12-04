@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { isAcknowledgedGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const { isDeepStrictEqual: same } = require('node:util');
 /**
  * @module digitalCore/service/defaultDigitalBundleCompositionService
@@ -35,15 +36,17 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  settings: function () {
-    const policy = CONFIG.get('digitalCore')?.bundleListings, p = policy?.contexts;
-    if (typeof policy?.enabled !== 'boolean' || !p || !Number.isSafeInteger(p.maximumConfiguredBound) || p.maximumConfiguredBound < 1 ||
+  settings: function (tenant) {
+    const policy = CONFIG.get('digitalCore', tenant)?.bundleListings, p = policy?.contexts;
+    if ((policy?.enabled !== undefined && typeof policy.enabled !== 'boolean') || !p ||
+        !Number.isSafeInteger(p.maximumConfiguredBound) || p.maximumConfiguredBound < 1 ||
         !['maximumRecords', 'maximumCategories'].every(key => Number.isSafeInteger(p[key]) && p[key] > 0 && p[key] < p.maximumConfiguredBound) ||
         typeof p.validation?.identifierPattern !== 'string' || !p.validation.identifierPattern.startsWith('^') || !p.validation.identifierPattern.endsWith('$') ||
         !Number.isSafeInteger(p.validation.maximumNameLength) || p.validation.maximumNameLength < 1 || p.validation.maximumNameLength > p.maximumConfiguredBound)
       throw new Error('Bundle composition configuration is incomplete');
     new RegExp(p.validation.identifierPattern);
-    return structuredClone(policy);
+    return structuredClone({ ...policy,
+      enabled: policy.enabled ?? (CONFIG.get('runtimeRole')?.publication === 'OPERATIONAL') });
   },
   /**
    * Explicit participant namespace is discovery scope, not merchant Store authority.
@@ -84,10 +87,10 @@ module.exports = {
    */
   reward: async function (r, selected) {
     const owner = SERVICE.DefaultDigitalBundleSettlementService;
-    const policy = structuredClone(owner.settings().loyalty);
+    const policy = structuredClone(owner.settings(r.tenant).loyalty);
     const evidence = await owner.loyalty(r, '/reward-unit-evidence', { enterpriseCode: r.enterpriseCode,
       programCode: selected.programCode, rewardTypeCode: selected.rewardTypeCode });
-    if (!same(policy, owner.settings().loyalty) || evidence?.contractVersion !== 1 || evidence.tenant !== r.tenant ||
+    if (!same(policy, owner.settings(r.tenant).loyalty) || evidence?.contractVersion !== 1 || evidence.tenant !== r.tenant ||
         evidence.enterpriseCode !== r.enterpriseCode || evidence.programCode !== selected.programCode ||
         evidence.rewardTypeCode !== selected.rewardTypeCode || !Number.isSafeInteger(evidence.scale) || evidence.scale < 0 ||
         ![evidence.programRevision, evidence.rewardTypeRevision].every(n => Number.isSafeInteger(n) && n >= 0))
@@ -112,9 +115,8 @@ module.exports = {
     const response = await generated.get({ tenant: r.tenant, authData: persistence.serviceAuthData(r),
       query: { tenant: r.tenant, enterpriseCode: r.enterpriseCode, active: true, status: 'ACTIVE', ...(code === undefined ? {} : { code }) },
       options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: policy.contexts.maximumRecords + 1, pageNumber: 1 } });
-    persistence.assertPersistence(response);
-    const rows = persistence.unwrap(response);
-    if (!Array.isArray(rows) || rows.length > policy.contexts.maximumRecords || !Number.isSafeInteger(response.count) ||
+    const rows = response?.result;
+    if (response?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(response) || !Array.isArray(rows) || rows.length > policy.contexts.maximumRecords || !Number.isSafeInteger(response.count) ||
         response.count !== rows.length || [response.total, response.totalCount].some(n => n !== undefined && n !== rows.length))
       throw new Error('Complete listing contexts are unavailable');
     const items = rows.map(row => this.project(r, row, policy));
@@ -163,7 +165,7 @@ module.exports = {
    * evidence checks described above.
    */
   admit: async function (r, input, terms, ownerRef) {
-    const policy = this.settings(), ref = input.listingContextRef;
+    const policy = this.settings(r.tenant), ref = input.listingContextRef;
     if (!policy.enabled || !ref || Object.keys(ref).sort().join(',') !== 'code,revision' ||
         typeof ref.code !== 'string' || !new RegExp(policy.contexts.validation.identifierPattern).test(ref.code) ||
         !Number.isSafeInteger(ref.revision) || ref.revision < 0 || r.enterpriseCode !== (r.authData?.enterpriseCode || r.authData?.entCode))
@@ -179,7 +181,7 @@ module.exports = {
     const store = await SERVICE.DefaultDigitalCommerceAuctionService.placement(r, original.storeCode);
     if (!same(original, (await this.records(r, policy, ref.code))[0])) throw new Error('Listing context changed during admission');
     await SERVICE.DefaultDigitalBundleService.authorize(r, ownerRef, 'BUNDLE_LIST');
-    if (!same(policy, this.settings()) || !same(state, { tenant: r.tenant, enterpriseCode: r.enterpriseCode,
+    if (!same(policy, this.settings(r.tenant)) || !same(state, { tenant: r.tenant, enterpriseCode: r.enterpriseCode,
       authData: r.authData, authorization: r.authorization })) throw new Error('Listing admission authority changed');
     return { store, contextRef: { code: ref.code, revision: ref.revision }, rewardEvidence };
   },
@@ -207,10 +209,10 @@ module.exports = {
     if (r.enterpriseCode !== (auth.enterpriseCode || auth.entCode) ||
         auth.enterpriseCode && auth.entCode && auth.enterpriseCode !== auth.entCode)
       throw new Error('Original participant namespace is required');
-    const policy = this.settings(), snapshot = structuredClone({ tenant: r.tenant, enterpriseCode: r.enterpriseCode, authData: r.authData,
+    const policy = this.settings(r.tenant), snapshot = structuredClone({ tenant: r.tenant, enterpriseCode: r.enterpriseCode, authData: r.authData,
       authorization: r.authorization, headers: r.httpRequest?.headers });
     const check = () => {
-      if (!same(policy, this.settings()) || !same(snapshot, { tenant: r.tenant, enterpriseCode: r.enterpriseCode, authData: r.authData,
+      if (!same(policy, this.settings(r.tenant)) || !same(snapshot, { tenant: r.tenant, enterpriseCode: r.enterpriseCode, authData: r.authData,
         authorization: r.authorization, headers: r.httpRequest?.headers })) throw new Error('Composition authority changed');
     };
     const ownerRef = await authority.currentOwner(r); check();

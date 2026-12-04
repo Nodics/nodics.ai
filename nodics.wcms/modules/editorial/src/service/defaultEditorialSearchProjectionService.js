@@ -9,7 +9,13 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialSearchProjectionService @description Projects activated Editorial delivery records into the configured Search boundary. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialSearchProjectionService
+ * @description Projects activated Editorial delivery records into the configured Search boundary.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialSearchProjectionService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Projects the currently qualified complete target set; an old completion receipt cannot remove or index a newer deployment. */
     projectActivation: async function (publication, activation, request) {

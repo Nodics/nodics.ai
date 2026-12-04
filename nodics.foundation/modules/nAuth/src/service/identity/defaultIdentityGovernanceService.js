@@ -14,9 +14,17 @@
  * @description Supplies layered identity governance decisions for trusted
  * framework operations and administrative access checks.
  * @layer service
- * @owner nAuth
+ * @owner auth
+ * @override A later active module can extend DefaultIdentityGovernanceService through the service loader using the same artifact name.
  */
 module.exports = {
+    /** Validates the owner-supplied list of exact group codes and returns an independent copy. */
+    configuredGroups: function (value) {
+        if (!Array.isArray(value) || !value.every(group =>
+            typeof group === 'string' && group.length > 0 && group === group.trim())) return [];
+        return value.slice();
+    },
+
     /**
      * Retrieves configuration information.
      *
@@ -40,7 +48,7 @@ module.exports = {
         let configuration = this.getConfiguration();
         return {
             isSystem: true,
-            userGroups: (configuration.systemAccessGroups || []).slice(),
+            userGroups: this.configuredGroups(configuration.systemAccessGroups),
             permissions: []
         };
     },
@@ -59,7 +67,7 @@ module.exports = {
 
     hasAdministrativeAccess: function (authData) {
         let groups = authData && Array.isArray(authData.userGroups) ? authData.userGroups : [];
-        let administrativeGroups = this.getConfiguration().administrativeGroups || [];
+        const administrativeGroups = this.configuredGroups(this.getConfiguration().administrativeGroups);
         return groups.some(group => administrativeGroups.includes(group));
     }
 };

@@ -15,7 +15,7 @@
  * execution step. It delegates to versioned update behavior when the schema
  * model is marked `versioned`.
  * @layer service
- * @owner nService
+ * @owner vService
  * @override Project modules may override this service to customize versioned
  * update semantics while preserving the update pipeline request/response/process
  * contract.
@@ -58,40 +58,28 @@ module.exports = {
      * @param {Object} request Nodics update request.
      * @param {Object} response Pipeline response accumulator.
      * @param {Object} process Pipeline process controller.
-     * @returns {undefined}
+     * @returns {Promise<*>} Pipeline completion.
      */
-    executeQuery: function (request, response, process) {
-        this.LOG.debug('Executing remove query');
+    executeQuery: async function (request, response, process) {
+        this.LOG.debug('Executing update query');
+        let result;
         try {
-            const update = this.persistUpdates(request);
-            update
-                .then((result) => {
-                    response.success = {
-                        success: true,
-                        code: 'SUC_UPD_00000',
-                        result: result,
-                    };
-                    process.nextSuccess(request, response);
-                })
-                .catch((error) => {
-                    this.LOG.error(error);
-                    if (error && error.errInfo)
-                        this.LOG.error(
-                            'Model update validation details',
-                            error.errInfo,
-                        );
-                    process.error(request, response, {
-                        success: false,
-                        code: 'ERR_UPD_00000',
-                        error: error,
-                    });
-                });
+            result = await this.persistUpdates(request);
         } catch (error) {
-            process.error(request, response, {
+            const logger = SERVICE.DefaultLoggerService;
+            const privateRequest = !logger?.isSensitiveRequest || logger.isSensitiveRequest(request);
+            this.LOG.error(privateRequest ? 'ERR_UPD_00000' : error);
+            return process.error(request, response, {
                 success: false,
                 code: 'ERR_UPD_00000',
                 error: error,
             });
         }
+        response.success = {
+            success: true,
+            code: 'SUC_UPD_00000',
+            result: result,
+        };
+        return process.nextSuccess(request, response);
     },
 };

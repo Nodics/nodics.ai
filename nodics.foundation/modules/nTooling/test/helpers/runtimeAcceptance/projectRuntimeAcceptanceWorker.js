@@ -14,6 +14,7 @@
  * @description Runs a real selected runtime and verifies remote identity, HTTP rejection, restart and partial-start cleanup.
  * @layer test
  * @owner nTooling
+ * @override Extend the disposable runtime scenario in the owning project test suite.
  */
 const fs = require("node:fs"),
   path = require("node:path"),
@@ -125,24 +126,27 @@ const root = path.resolve(__dirname, "../../../../../..");
       );
       process.send({
         phase: "revoke-runtime",
-        grantCode: c.grantCode || "worker_runtime_grant",
+        proof: token,
         generatedPath: NODICS.getGeneratedArtifactPath("service"),
         node: NODICS.getNodeName(),
         instance: c.instanceCode,
         marker: CONFIG.get("acceptanceNode"),
       });
-      assert.equal((await verdict).phase, "runtime-revoked");
-      await assert.rejects(
-        SERVICE.DefaultAuthorizationProviderService.authorizeToken({
-          authToken: token,
-        }),
-      );
-      await assert.rejects(
-        SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken(
-          "default",
-        ),
-      );
-      console.log("PERSISTED_RUNTIME_REVOCATION_PASS");
+      const decision = await verdict;
+      if (decision.phase === "credential-revoked") {
+        await assert.rejects(SERVICE.DefaultAuthorizationProviderService.authorizeToken({authToken: token}));
+        await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("default"));
+        console.log("PERSISTED_RUNTIME_REVOCATION_PASS");
+      } else {
+        assert.equal(decision.phase, "approval-revoked");
+        await assert.rejects(SERVICE.DefaultAuthorizationProviderService.authorizeToken({authToken: token}));
+        const fresh = await SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("default");
+        const renewed = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({authToken: fresh.authToken});
+        assert.deepEqual(renewed.result.runtimeScope, decoded.runtimeScope);
+        assert.equal(renewed.result.tenant, decoded.tenant);
+        assert.equal(renewed.result.entCode, decoded.entCode);
+        console.log("SHARED_CREDENTIAL_RENEWAL_PASS");
+      }
       console.log(
         "REMOTE_PROFILE_BOOTSTRAP_PASS " +
           JSON.stringify({
@@ -151,95 +155,6 @@ const root = path.resolve(__dirname, "../../../../../..");
           }),
       );
       return;
-    }
-    const { spawn } = require("node:child_process");
-    const observations = [];
-    await Promise.all(
-      (c.clusterSelections || [path.join(c.root, "worker-selection.json")]).map(
-        async (selection) => {
-          const remote = spawn(
-            process.execPath,
-            [__filename, selection, "start"],
-            { cwd: root, stdio: ["ignore", "pipe", "pipe", "ipc"] },
-          );
-          remoteChildren.push(remote);
-          if (c.variant === "process")
-            require("./processRuntimeAcceptance").authority(remote);
-          remote.on("message", (message) => {
-            if (message.phase !== "revoke-runtime") return;
-            observations.push({
-              generatedPath: message.generatedPath,
-              node: message.node,
-              instance: message.instance,
-              marker: message.marker,
-            });
-            Promise.resolve()
-              .then(async () => {
-                const result =
-                  await SERVICE.DefaultPrincipalScopeAssignmentService.update({
-                    tenant: "default",
-                    authData:
-                      SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-                    query: { code: message.grantCode },
-                    model: { $set: { status: "INACTIVE" } },
-                  });
-                assert(
-                  result &&
-                    /^SUC_/.test(result.code) &&
-                    result.result.acknowledged &&
-                    result.result.matchedCount === 1,
-                );
-                remote.send({ phase: "runtime-revoked" });
-              })
-              .catch((error) => {
-                console.error(error);
-                remote.kill("SIGTERM");
-              });
-          });
-          let remoteOutput = "";
-          remote.stdout.on("data", (value) => (remoteOutput += value));
-          remote.stderr.on("data", (value) => (remoteOutput += value));
-          const remoteCode = await new Promise((resolve) => {
-            const timer = setTimeout(() => {
-              remote.kill("SIGTERM");
-              resolve(-1);
-            }, 20000);
-            remote.on("exit", (code) => {
-              clearTimeout(timer);
-              resolve(code);
-            });
-          });
-          if (remoteCode !== 0) {
-            console.error(remoteOutput);
-            throw new Error("Remote runtime failed: " + remoteCode);
-          }
-          assert(remoteOutput.includes("REMOTE_PROFILE_BOOTSTRAP_PASS"));
-          assert(remoteOutput.includes("PERSISTED_RUNTIME_REVOCATION_PASS"));
-          if (c.variant === "process")
-            assert(remoteOutput.includes("PROCESS_REGISTRY_LIFECYCLE_PASS"));
-          console.log("PERSISTED_RUNTIME_REVOCATION_PASS");
-          if (c.variant === "process")
-            console.log("PROCESS_REGISTRY_LIFECYCLE_PASS");
-          console.log(
-            remoteOutput
-              .split("\n")
-              .find((line) => line.startsWith("REMOTE_PROFILE_BOOTSTRAP_PASS")),
-          );
-          console.log("SEPARATE_RUNTIME_PROFILE_BOOTSTRAP_PASS");
-        },
-      ),
-    );
-    if (c.clusterSelections) {
-      assert.equal(observations.length, 2);
-      assert.equal(new Set(observations.map((x) => x.generatedPath)).size, 1);
-      assert.equal(new Set(observations.map((x) => x.instance)).size, 2);
-      assert.equal(new Set(observations.map((x) => x.marker)).size, 2);
-      console.log(
-        "CLUSTER_SHARED_GENERATION_DISTINCT_INSTANCES_PASS " +
-          JSON.stringify(
-            observations.map(({ generatedPath, ...item }) => item),
-          ),
-      );
     }
     const provider = SERVICE.DefaultInternalAuthenticationProviderService;
     const proof = CONFIG.get("defaultAuthDetail");
@@ -250,6 +165,7 @@ const root = path.resolve(__dirname, "../../../../../..");
     };
     const request = SERVICE.DefaultModuleService.buildRequest({
       moduleName: "profile",
+      secureTransport: { required: true }, followRedirects: false,
       methodName: "GET",
       apiName: "/auth/token/default",
       requestBody: {},
@@ -273,6 +189,7 @@ const root = path.resolve(__dirname, "../../../../../..");
     ]) {
       const denied = SERVICE.DefaultModuleService.buildRequest({
         moduleName: "profile",
+        secureTransport: { required: true }, followRedirects: false,
         methodName: "GET",
         apiName: "/auth/token/default",
         requestBody: {},
@@ -282,6 +199,123 @@ const root = path.resolve(__dirname, "../../../../../..");
       await assert.rejects(SERVICE.DefaultModuleService.fetch(denied));
     }
     console.log("PROFILE_HTTP_SCOPE_REJECTIONS_PASS");
+    const { spawn } = require("node:child_process");
+    const observations = [];
+    const peers = [];
+    const selections = c.clusterSelections || [path.join(c.root, "worker-selection.json")];
+    const restart = process.argv[3] === "restart";
+    async function checkPeerApprovals() {
+      const authData = SERVICE.DefaultIdentityGovernanceService.getSystemAuthData();
+      const authorization = SERVICE.DefaultRuntimeAuthorizationService;
+      const eligibleInstance = c.clusterSelections ? "cluster-0" : "worker-1";
+      const peersWithScope = await Promise.all(peers.map(async ({proof, remote}) => {
+        const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: proof });
+        const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(
+          { authData: verified.result, tenant: "default" }, "profile");
+        assert.equal(auth.serviceId, "apiAdmin");
+        assert.equal(auth.entCode, "default");
+        assert.equal(auth.runtimeScope.serverCode, "remoteWorkerServer");
+        const inspect = () => authorization.approvedDeployment(auth, auth.runtimeScope, ["profile"], "profile.enterprise.search");
+        if (auth.runtimeScope.instanceCode !== eligibleInstance) assert.equal(await inspect(), undefined);
+        return { auth, inspect, remote };
+      }));
+      const selected = peersWithScope.filter(peer => peer.auth.runtimeScope.instanceCode === eligibleInstance);
+      assert.equal(selected.length, 1);
+      const { auth, inspect } = selected[0];
+      if (!restart) {
+        assert.equal((await inspect()).instanceCode, eligibleInstance);
+        const result = await SERVICE.DefaultPrincipalScopeAssignmentService.update({
+          tenant: "default", authData,
+          query: { code: auth.runtimeScope.assignmentCode, status: "ACTIVE", principalCode: auth.serviceId,
+            "runtimeScope.instanceCode": eligibleInstance },
+          model: { $set: { status: "INACTIVE" } },
+        });
+        assert.equal(result.result.acknowledged, true);
+        assert.equal(result.result.matchedCount, 1);
+      }
+      await assert.rejects(inspect, error => error.code === "ERR_AUTH_00003");
+      if (restart) {
+        const result = await SERVICE.DefaultEmployeeService.update({
+          tenant: "default", authData,
+          query: { loginId: "apiAdmin", code: "apiAdmin", principalType: "service", apiKeyStatus: "active" },
+          model: { $set: { apiKeyStatus: "revoked" } },
+        });
+        assert.equal(result.result.acknowledged, true);
+        assert.equal(result.result.matchedCount, 1);
+      }
+      for (const peer of peersWithScope)
+        peer.remote.send({ phase: restart ? "credential-revoked" : "approval-revoked" });
+    }
+    await Promise.all(
+      selections.map(
+        async (selection) => {
+          const remote = spawn(
+            process.execPath,
+            [__filename, selection, "start"],
+            { cwd: root, stdio: ["ignore", "pipe", "pipe", "ipc"] },
+          );
+          remoteChildren.push(remote);
+          if (c.variant === "process")
+            require("./processRuntimeAcceptance").authority(remote);
+          remote.on("message", (message) => {
+            if (message.phase !== "revoke-runtime") return;
+            observations.push({
+              generatedPath: message.generatedPath,
+              node: message.node,
+              instance: message.instance,
+              marker: message.marker,
+            });
+            peers.push({remote, proof: message.proof});
+            if (peers.length === selections.length) checkPeerApprovals().catch(error => {
+              console.error(error);
+              for (const peer of peers) peer.remote.kill("SIGTERM");
+            });
+          });
+          let remoteOutput = "";
+          remote.stdout.on("data", (value) => (remoteOutput += value));
+          remote.stderr.on("data", (value) => (remoteOutput += value));
+          const remoteCode = await new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              remote.kill("SIGTERM");
+              resolve(-1);
+            }, 20000);
+            remote.on("exit", (code) => {
+              clearTimeout(timer);
+              resolve(code);
+            });
+          });
+          if (remoteCode !== 0) {
+            console.error(remoteOutput);
+            throw new Error("Remote runtime failed: " + remoteCode);
+          }
+          assert(remoteOutput.includes("REMOTE_PROFILE_BOOTSTRAP_PASS"));
+          assert(remoteOutput.includes(restart ? "PERSISTED_RUNTIME_REVOCATION_PASS" : "SHARED_CREDENTIAL_RENEWAL_PASS"));
+          if (c.variant === "process")
+            assert(remoteOutput.includes("PROCESS_REGISTRY_LIFECYCLE_PASS"));
+          console.log(restart ? "PERSISTED_RUNTIME_REVOCATION_PASS" : "SHARED_CREDENTIAL_RENEWAL_PASS");
+          if (c.variant === "process")
+            console.log("PROCESS_REGISTRY_LIFECYCLE_PASS");
+          console.log(
+            remoteOutput
+              .split("\n")
+              .find((line) => line.startsWith("REMOTE_PROFILE_BOOTSTRAP_PASS")),
+          );
+          console.log("SEPARATE_RUNTIME_PROFILE_BOOTSTRAP_PASS");
+        },
+      ),
+    );
+    if (c.clusterSelections) {
+      assert.equal(observations.length, 2);
+      assert.equal(new Set(observations.map((x) => x.generatedPath)).size, 1);
+      assert.equal(new Set(observations.map((x) => x.instance)).size, 2);
+      assert.equal(new Set(observations.map((x) => x.marker)).size, 2);
+      console.log(
+        "CLUSTER_SHARED_GENERATION_DISTINCT_INSTANCES_PASS " +
+          JSON.stringify(
+            observations.map(({ generatedPath, ...item }) => item),
+          ),
+      );
+    }
     console.log(
       "PROFILE_DISPOSABLE_START_PASS " +
         JSON.stringify({

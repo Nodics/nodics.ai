@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Workflow 0.0.2 source editorial successor; changed records require normal Staged review and Online publication. */
+/**
+ * @module workflow/data/docs-v001/records/documentation/workflowDocumentationRelease002PageMetadataData
+ * @owner workflow
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Workflow 0.0.2 source editorial successor; changed records require normal Staged review and Online publication. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsMetadataprocessVisualDesigner",

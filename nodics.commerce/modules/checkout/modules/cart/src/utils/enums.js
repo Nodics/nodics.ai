@@ -12,7 +12,7 @@
 /**
  * @module cart/utils/enums
  * @description Reserved enumeration contribution registry for Cart.
- * @layer utils
+ * @layer config
  * @owner cart
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

@@ -9,9 +9,17 @@
 
  */
 'use strict';
-/** @module wasteSubmission/test/wasteRecognitionRecovery @description Verifies configured generic matching preserves observable facts without inventing taxonomy or accepting unsupported evidence. @layer test @owner wasteSubmission */
+/**
+ * @module wasteSubmission/test/wasteRecognitionRecovery
+ * @description Verifies configured generic matching preserves observable facts without inventing taxonomy or
+ *   accepting unsupported evidence.
+ * @layer test
+ * @owner wasteSubmission
+ * @override Extend the wasteSubmission test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultWasteMetadataAnalysisService');
+const photoProvider = require('../src/service/defaultWastePhotoMetadataProviderService');
 const defaults = require('../config/properties').wasteSubmission.metadataSuggestion;
 let settings, parsed, saved, writes, prompt;
 const items = [
@@ -29,18 +37,21 @@ global.SERVICE = {
     create: async () => { writes++; },
     update: async (_schema, _request, current, patch) => { writes++; saved = { ...current, ...patch }; return saved; },
   },
-  DefaultCopilotProviderService: { invoke: async request => { prompt = request.messages[0].content; return { content: JSON.stringify(parsed), provider: 'test', model: 'test' }; } },
+  DefaultWastePhotoMetadataProviderService: { ...photoProvider },
 };
 SERVICE.DefaultWastePersistenceService.page = async schema => { const items = await SERVICE.DefaultWastePersistenceService.list(schema); return { items, total: items.length }; };
 const request = { expectedRevision: 3, photo: { code: 'PHOTO', contentBase64: 'bounded-test-photo' } };
 const suggest = () => service.suggest(request);
 (async () => {
-  assert.equal(defaults.enabled, false);
+  assert.equal(defaults.enabled, null);
   assert.equal(defaults.fallbackItemTypeCode, null);
   settings = { ...defaults, enabled: true, subjectLabel: 'electronic item', fallbackItemTypeCode: 'GENERIC_DEVICE' };
-  SERVICE.DefaultCopilotProviderService.invoke = async () => { throw Error('COPILOT_SECRET_NOT_FOUND'); };
-  await assert.rejects(suggest(), { code: 'ERR_WASTE_RECOGNITION_UNAVAILABLE' });
-  SERVICE.DefaultCopilotProviderService.invoke = async request => { prompt = request.messages[0].content; return { content: JSON.stringify(parsed), provider: 'test', model: 'test' }; };
+  for (const reason of ['COPILOT_SECRET_NOT_FOUND', 'WASTE_PHOTO_PROVIDER_SELECTION_REQUIRED',
+    'WASTE_PHOTO_PROVIDER_NOT_QUALIFIED', 'COPILOT_PROVIDER_UNAVAILABLE']) {
+    SERVICE.DefaultWastePhotoMetadataProviderService.invoke = async () => { throw Error(reason); };
+    await assert.rejects(suggest(), { code: 'ERR_WASTE_RECOGNITION_UNAVAILABLE' });
+  }
+  SERVICE.DefaultWastePhotoMetadataProviderService.invoke = async request => { prompt = request.prompt; return { content: JSON.stringify(parsed), provider: 'test', model: 'test' }; };
   parsed = { contractVersion: 1, imageEvidence: {sourceType:'ITEM_PHOTOGRAPH',confidence:.95,reason:'Direct item photo'}, assessment: 'SUPPORTED', name: 'Remote control', description: 'Black handheld remote.', itemTypeCode: 'UNREGISTERED_REMOTE', categoryCode: 'INVENTED', qualityFlags: [], confidence: .8, carbon: 500 };
   writes = 0;
   await suggest();

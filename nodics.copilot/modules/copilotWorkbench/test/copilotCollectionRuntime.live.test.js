@@ -13,10 +13,13 @@
 "use strict";
 /**
  * @module copilotWorkbench/test/copilotCollectionRuntime
- * @description Qualifies governed collection-centre creation against separate native Waste and Location owners.
+ * @description Qualifies governed collection-centre creation against separate native Waste and Location
+ *   owners.
  * @layer test
  * @owner copilotWorkbench
- * @sideEffects Creates only synthetic addresses, places and collection centres in private disposable databases.
+ * @sideEffects Creates only synthetic addresses, places and collection centres in private disposable
+ *   databases.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -54,7 +57,7 @@ for (const scenario of ["normal", "response-loss", "natural-language"]) {
         origin = runtime.baseUrl,
         method = body === undefined ? "GET" : "POST",
       ) {
-        const response = await fetch(origin + "/nodics/" + path, {
+        const response = await runtime.fetch(origin + "/nodics/" + path, {
           method,
           redirect: "error",
           signal: AbortSignal.timeout(120000),

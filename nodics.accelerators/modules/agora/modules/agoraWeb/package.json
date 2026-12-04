@@ -1,0 +1,34 @@
+{
+  "name": "agoraWeb",
+  "version": "0.0.0",
+  "index": "92.12",
+  "private": true,
+  "main": "nodics.js",
+  "description": "Declares the Agora storefront browser endpoint and its Commerce receiver binding.",
+  "license": "SEE LICENSE IN LICENSE",
+  "nodics": {
+    "kind": "capability",
+    "displayName": "Agora Web",
+    "runtimeModule": true,
+    "loadableByNodicsModuleLoader": true,
+    "owns": [
+      "configuration",
+      "llm"
+    ],
+    "runtime": {
+      "router": false,
+      "publish": false,
+      "web": false
+    },
+    "storefrontCors": {
+      "frontend": {
+        "packageName": "nodics.agora.apparel",
+        "endpoints": {
+          "browser": "agora"
+        }
+      },
+      "receiverOwner": "domainCommerceCore"
+    }
+  },
+  "scripts": {}
+}

@@ -27,12 +27,24 @@ const handoffReads = new WeakMap();
  * Inputs and outputs are specified on each exported member below.
  * Effects and failures remain in the existing owner flow; missing evidence is never synthetic success.
  * Exported members: listingDate, listingTerms, sourceEvidence, listingPublicationEvidence, storeContext,
- * requestState, humanScope, proofSelectors, readStore, readIntentProof, validateIntentProof,
- * createHuman, scope, runtimeScope, create.
+ * authoringAvailable, requestState, humanScope, proofSelectors, readStore, readIntentProof, validateIntentProof,
+ * createHuman, scope, runtimeScope, openDirectCatalogue, create.
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
 module.exports = {
+  /** Resolves authoring locales from Product localization unless explicitly narrowed. */
+  authoringSettings: function (tenant) {
+    const product = CONFIG.get('product', tenant);
+    const policy = product?.marketplaceAuthoring;
+    if (!policy || Object.hasOwn(policy, 'locales')) return policy;
+    return { ...policy, locales: product.localization?.supportedLocales };
+  },
+  /** Accepts governed catalogue admission by default, preserving explicit denial and legacy opt-in. */
+  authoringAvailable: function (settings) {
+    return !!settings && (settings.enabled === true ||
+      (settings.enabled === undefined && settings.catalogVersion == null));
+  },
   /**
    * Validates and normalizes one optional Product listing-window UTC timestamp.
    * @param {string|null} value Exact UTC timestamp, or null/empty string for an unbounded endpoint.
@@ -98,44 +110,47 @@ module.exports = {
   sourceEvidence: async function (request) {
     if (humanAdmissions.has(request) || handoffReads.has(request)) throw new Error('Listing request is already admitted');
     const originalScope = this.runtimeScope(request, 'commerce.product.read'), state = this.requestState(request), selectors = this.proofSelectors(request.payload);
-    const settings = structuredClone(CONFIG.get('product')?.marketplaceAuthoring), role = structuredClone(CONFIG.get('runtimeRole'));
-    const enterprisePolicy = structuredClone(CONFIG.get('publish')?.approvalWorkflow?.runtimeEnterpriseScope);
-    if (settings?.enabled !== true) throw new Error('Marketplace authoring is not enabled on this runtime');
-    let store;
+    const settings = structuredClone(this.authoringSettings(request.tenant)), role = structuredClone(CONFIG.get('runtimeRole'));
+    const enterprisePolicy = structuredClone(CONFIG.get('publish', request.tenant)?.approvalWorkflow?.runtimeEnterpriseScope);
+    if (!this.authoringAvailable(settings)) throw new Error('Marketplace authoring is not enabled on this runtime');
     const check = () => {
       if (!isDeepStrictEqual(this.runtimeScope(request, 'commerce.product.read'), originalScope) || !isDeepStrictEqual(this.requestState(request), state) ||
-          !isDeepStrictEqual(CONFIG.get('product')?.marketplaceAuthoring, settings) || !isDeepStrictEqual(CONFIG.get('runtimeRole'), role) ||
-          !isDeepStrictEqual(CONFIG.get('publish')?.approvalWorkflow?.runtimeEnterpriseScope, enterprisePolicy))
+          !isDeepStrictEqual(this.authoringSettings(request.tenant), settings) || !isDeepStrictEqual(CONFIG.get('runtimeRole'), role) ||
+          !isDeepStrictEqual(CONFIG.get('publish', request.tenant)?.approvalWorkflow?.runtimeEnterpriseScope, enterprisePolicy))
         throw new Error('Listing source read authority changed');
-      if (store && store.enterpriseCode !== originalScope.enterpriseCode) {
-        const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
-        if (!workflow?.requireRuntimeEnterprise) throw new Error('Listing source business enterprise is not qualified');
-        workflow.requireRuntimeEnterprise(request.authData, store.enterpriseCode);
-      }
     };
     handoffReads.set(request, { selectors, check });
     try {
       const proof = await this.readIntentProof(request, selectors); check();
-      store = await this.readStore(request, selectors.storeCode); check();
-      if (!isDeepStrictEqual(store, proof.storeContext) || proof.authoringContext.catalogVersion !== settings.catalogVersion ||
+      const selection = await this.readAuthoringStore(request, selectors.storeCode, settings); check();
+      const { store, catalogVersion } = selection;
+      let checkEnterprise;
+      if (store && store.enterpriseCode !== originalScope.enterpriseCode) {
+        const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
+        if (!workflow?.openRuntimeEnterprise) throw new Error('Listing source business enterprise is not qualified');
+        checkEnterprise = await workflow.openRuntimeEnterprise(request, store.enterpriseCode);
+        check();
+      }
+      if (!isDeepStrictEqual(store, proof.storeContext) || proof.authoringContext.catalogVersion !== catalogVersion ||
           !Array.isArray(settings.locales) || !isDeepStrictEqual([...proof.authoringContext.locales].sort(), [...settings.locales].sort()))
         throw new Error('Listing source Store or authoring terms changed');
       const binding = { contractVersion: 1, assetCode: proof.assetCode, listingKey: proof.listingKey,
         requestRevision: proof.requestRevision, intentDigest: proof.intentDigest, storeContext: proof.storeContext };
       const admitted = { mode: 'inspect', scope: { tenant: originalScope.tenant, enterpriseCode: store.enterpriseCode },
-        command: proof.productCommand, binding, check };
+        command: proof.productCommand, binding, catalogVersion, check };
       humanAdmissions.set(request, admitted);
       const graph = await this.create(request); check(); admitted.inspection = graph;
       const publication = await this.listingPublicationEvidence(request, graph); check();
       const freshProof = await this.readIntentProof(request, selectors); check();
-      const freshStore = await this.readStore(request, selectors.storeCode); check();
+      const freshSelection = await this.readAuthoringStore(request, selectors.storeCode, settings); check();
       const freshGraph = await this.create(request); check();
-      if (!isDeepStrictEqual(freshProof, proof) || !isDeepStrictEqual(freshStore, store) || !isDeepStrictEqual(freshGraph, graph))
+      if (!isDeepStrictEqual(freshProof, proof) || !isDeepStrictEqual(freshSelection, selection) || !isDeepStrictEqual(freshGraph, graph))
         throw new Error('Listing source evidence changed during readback');
+      await checkEnterprise?.(); check();
       return { contractVersion: 1, tenant: originalScope.tenant, assetCode: selectors.assetCode,
         listingKey: selectors.listingKey, intentDigest: selectors.intentDigest, storeCode: selectors.storeCode,
         product: graph.present ? { productCode: graph.productCode, variantCode: graph.variantCode, sku: graph.sku,
-          catalogVersion: settings.catalogVersion, locales: [...settings.locales].sort(), versionId: graph.root.versionId } : null,
+          catalogVersion, locales: [...settings.locales].sort(), versionId: graph.root.versionId } : null,
         ...publication };
     } finally { humanAdmissions.delete(request); handoffReads.delete(request); }
   },
@@ -193,25 +208,26 @@ module.exports = {
   storeContext: async function (request) {
     if (handoffReads.has(request) || humanAdmissions.has(request)) throw new Error('Listing request is already admitted');
     const scope = this.runtimeScope(request, 'commerce.product.read'), state = this.requestState(request);
-    const p = request.payload || {}, settings = structuredClone(CONFIG.get('product')?.marketplaceAuthoring);
+    const p = request.payload || {}, settings = structuredClone(this.authoringSettings(request.tenant));
     const role = structuredClone(CONFIG.get('runtimeRole'));
     if (Object.keys(p).sort().join(',') !== 'contractVersion,storeCode' || p.contractVersion !== 1 ||
         Object.keys(request.query || {}).length || Object.keys(request.httpRequest?.query || {}).length ||
-        typeof p.storeCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(p.storeCode) || settings?.enabled !== true ||
-        typeof settings.catalogVersion !== 'string' || !settings.catalogVersion || !Array.isArray(settings.locales) ||
+        typeof p.storeCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(p.storeCode) || !this.authoringAvailable(settings) ||
+        (settings.catalogVersion != null && (typeof settings.catalogVersion !== 'string' || !settings.catalogVersion)) ||
+        !Array.isArray(settings.locales) ||
         !settings.locales.length || settings.locales.length > 32 || new Set(settings.locales).size !== settings.locales.length ||
         settings.locales.some(locale => typeof locale !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(locale)))
       throw new Error('Exact listing Store selection is required');
     const check = () => {
       if (!isDeepStrictEqual(this.runtimeScope(request, 'commerce.product.read'), scope) || !isDeepStrictEqual(this.requestState(request), state) ||
-          !isDeepStrictEqual(CONFIG.get('runtimeRole'), role) || !isDeepStrictEqual(CONFIG.get('product')?.marketplaceAuthoring, settings))
+          !isDeepStrictEqual(CONFIG.get('runtimeRole'), role) || !isDeepStrictEqual(this.authoringSettings(request.tenant), settings))
         throw new Error('Listing Store read authority changed');
     };
     handoffReads.set(request, { selectors: structuredClone(p), check });
     try {
-      const store = await this.readStore(request, p.storeCode); check();
+      const { store, catalogVersion } = await this.readAuthoringStore(request, p.storeCode, settings); check();
       return { contractVersion: 1, tenant: scope.tenant, store: { ...store, active: true, status: 'ACTIVE' },
-        authoring: { catalogVersion: settings.catalogVersion, locales: [...settings.locales].sort() } };
+        authoring: { catalogVersion, locales: [...settings.locales].sort() } };
     } finally { handoffReads.delete(request); }
   },
   /** Captures business/auth coordinates without retaining raw bearer headers. */
@@ -252,37 +268,51 @@ module.exports = {
       throw new Error('Exact retained listing proof selectors are required');
     return structuredClone(input);
   },
+  /** Resolves the exact admitted Store and its catalogue while retaining explicit runtime overrides. */
+  readAuthoringStore: async function (request, storeCode, settings) {
+    const configured = settings.catalogVersion != null;
+    const { catalogVersion: storedCatalog, ...store } = await this.readStore(request, storeCode, configured ? 1 : 2);
+    const catalogVersion = configured ? settings.catalogVersion : storedCatalog;
+    if (typeof catalogVersion !== 'string' || !catalogVersion.trim())
+      throw new Error('Exact Store marketplace catalogue is unavailable');
+    return { store, catalogVersion };
+  },
   /** Reads the configured operational Store owner's fixed placement route; there is no Staged-local or current Store fallback. */
-  readStore: async function (request, storeCode) {
+  readStore: async function (request, storeCode, contractVersion = 1) {
     const admitted = handoffReads.get(request);
     if (!admitted || admitted.selectors.storeCode !== storeCode) throw new Error('Private listing Store read admission is required');
     admitted.check();
-    const source = structuredClone(CONFIG.get('product')?.marketplaceAuthoring?.storeSource);
+    const source = structuredClone(CONFIG.get('product', request.tenant)?.marketplaceAuthoring?.storeSource);
     const originalAuth = request.authData, originalRouter = request.router, originalState = this.requestState(request);
+    const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+    if (!source || Object.keys(source).sort().join(',') !== 'connectionName,connectionType,moduleName,targetAuthority,timeoutMs' ||
+        source.moduleName !== 'store' ||
+        source.connectionType !== 'abstract' || (source.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(source.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+        !Number.isInteger(source.timeoutMs) || source.timeoutMs < 1 || source.timeoutMs > 15000 ||
+        !SERVICE.DefaultModuleService?.invokeModule)
+      throw new Error('Product Store placement transport is not qualified');
+    const resolveConnection = () => source.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+      ?.staticModuleReceiver?.('store', source.targetAuthority)?.connectionName;
+    const connectionName = resolveConnection();
+    if (!identifier(connectionName) || ['default', 'options'].includes(connectionName))
+      throw new Error('Product Store placement transport is not qualified');
     const check = () => {
       admitted.check();
       if (request.authData !== originalAuth || request.router !== originalRouter ||
           !isDeepStrictEqual(this.requestState(request), originalState) ||
-          !isDeepStrictEqual(CONFIG.get('product')?.marketplaceAuthoring?.storeSource, source))
+          !isDeepStrictEqual(CONFIG.get('product', request.tenant)?.marketplaceAuthoring?.storeSource, source) || resolveConnection() !== connectionName)
         throw new Error('Product Store placement authority changed');
     };
-    const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
-    if (!source || Object.keys(source).sort().join(',') !== 'allowInsecureLoopback,connectionName,connectionType,moduleName,targetAuthority,timeoutMs' ||
-        source.moduleName !== 'store' || !identifier(source.connectionName) || source.connectionName === 'default' ||
-        source.connectionType !== 'abstract' || (source.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(source.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
-        !Number.isInteger(source.timeoutMs) || source.timeoutMs < 1 || source.timeoutMs > 15000 ||
-        typeof source.allowInsecureLoopback !== 'boolean' || !SERVICE.DefaultModuleService?.invokeModule)
-      throw new Error('Product Store placement transport is not qualified');
     const token = NODICS.getInternalAuthToken?.(request.tenant);
     if (typeof token !== 'string' || !token) throw new Error('Product Store runtime authentication is unavailable');
     check();
     let response;
     try {
       response = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: 'store',
-        connectionName: source.connectionName, connectionType: source.connectionType,
+        connectionName, connectionType: source.connectionType,
         targetAuthority: structuredClone(source.targetAuthority), tenant: request.tenant, methodName: 'POST',
-        apiName: '/internal/stores/placement', requestBody: { contractVersion: 1, storeCode }, maxAttempts: 1, timeoutMs: source.timeoutMs,
-        secureTransport: { required: true, allowInsecureLoopback: source.allowInsecureLoopback },
+        apiName: '/internal/stores/placement', requestBody: { contractVersion, storeCode }, maxAttempts: 1, timeoutMs: source.timeoutMs,
+        secureTransport: { required: true },
         followRedirects: false, rejectUnauthorized: true, header: { Authorization: 'Bearer ' + token, tenant: request.tenant } });
     } catch (_) {
       check();
@@ -301,14 +331,18 @@ module.exports = {
       else break;
     }
     const row = response?.store;
-    if (!response || Object.keys(response).sort().join(',') !== 'contractVersion,store,tenant' || response.contractVersion !== 1 ||
+    if (!response || Object.keys(response).sort().join(',') !== 'contractVersion,store,tenant' || response.contractVersion !== contractVersion ||
         response.tenant !== request.tenant || !row || typeof row !== 'object' || Array.isArray(row) ||
-        Object.keys(row).sort().join(',') !== 'active,code,enterpriseCode,revision,status' ||
+        Object.keys(row).sort().join(',') !== (contractVersion === 2
+          ? 'active,catalogVersion,code,enterpriseCode,revision,status' : 'active,code,enterpriseCode,revision,status') ||
+        (contractVersion === 2 && row.catalogVersion !== null &&
+          (typeof row.catalogVersion !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(row.catalogVersion))) ||
         row.code !== storeCode || row.active !== true || row.status !== 'ACTIVE' || !Number.isSafeInteger(row.revision) || row.revision < 1 ||
         typeof row.enterpriseCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(row.enterpriseCode))
       throw new Error('Exact active Product Store placement is unavailable');
     check();
-    return { code: row.code, enterpriseCode: row.enterpriseCode, revision: row.revision };
+    return { code: row.code, enterpriseCode: row.enterpriseCode, revision: row.revision,
+      ...(contractVersion === 2 ? { catalogVersion: row.catalogVersion } : {}) };
   },
   /** Consumes only the fixed read-only source proof route with this runtime's token, never the human bearer or an enterprise override. */
   readIntentProof: async function (request, selectors) {
@@ -316,28 +350,35 @@ module.exports = {
     const admitted = handoffReads.get(request);
     if (!admitted || !isDeepStrictEqual(admitted.selectors, selectors)) throw new Error('Private listing proof read admission is required');
     admitted.check();
-    const source = CONFIG.get('product')?.marketplaceAuthoring?.intentSource;
+    const source = structuredClone(CONFIG.get('product', request.tenant)?.marketplaceAuthoring?.intentSource);
     const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
     const authority = source?.targetAuthority;
     const exactAuthority = authority && typeof authority === 'object' && !Array.isArray(authority) &&
       authority.publication === 'OPERATIONAL' &&
       Object.keys(authority).every(key => ['publication', 'server', 'environment'].includes(key)) &&
       ['server', 'environment'].every(key => authority[key] === undefined || identifier(authority[key]));
-    if (!source || Object.hasOwn(source, 'runtimeRole') || !exactAuthority || !identifier(source.moduleName) || !identifier(source.connectionName) || source.connectionName === 'default' ||
+    if (!source || Object.hasOwn(source, 'runtimeRole') || !exactAuthority || !identifier(source.moduleName) ||
         source.connectionType !== 'abstract' ||
         !Number.isInteger(source.timeoutMs) || source.timeoutMs < 1 || source.timeoutMs > 15000 ||
-        typeof source.allowInsecureLoopback !== 'boolean' || !SERVICE.DefaultModuleService?.invokeModule)
+        !SERVICE.DefaultModuleService?.invokeModule)
+      throw new Error('Listing intent read transport is not qualified');
+    const resolveConnection = () => source.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
+      ?.staticModuleReceiver?.(source.moduleName, authority)?.connectionName;
+    const connectionName = resolveConnection();
+    if (!identifier(connectionName) || ['default', 'options'].includes(connectionName))
       throw new Error('Listing intent read transport is not qualified');
     const token = NODICS.getInternalAuthToken?.(request.tenant);
     if (typeof token !== 'string' || !token) throw new Error('Listing intent runtime authentication is unavailable');
     let response = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: source.moduleName,
-      connectionName: source.connectionName, connectionType: source.connectionType,
+      connectionName, connectionType: source.connectionType,
       targetAuthority: structuredClone(authority), tenant: request.tenant, methodName: 'POST',
       apiName: '/internal/listing-requests/proof', requestBody: selectors, maxAttempts: 1, timeoutMs: source.timeoutMs,
-      secureTransport: { required: true, allowInsecureLoopback: source.allowInsecureLoopback },
+      secureTransport: { required: true },
       followRedirects: false, rejectUnauthorized: true,
       header: { Authorization: 'Bearer ' + token, tenant: request.tenant } });
     admitted.check();
+    if (!isDeepStrictEqual(CONFIG.get('product', request.tenant)?.marketplaceAuthoring?.intentSource, source) || resolveConnection() !== connectionName)
+      throw new Error('Listing intent read transport changed');
     for (let depth = 0; depth < 6; depth++) {
       if (!response || typeof response !== 'object' || Array.isArray(response) || response.error || response.success === false ||
           response.acknowledged === false || /^ERR_/.test(response.code || '') ||
@@ -396,28 +437,35 @@ module.exports = {
   createHuman: async function (request) {
     if (humanAdmissions.has(request) || handoffReads.has(request)) throw new Error('Listing authoring request is already admitted');
     const scope = this.humanScope(request), state = this.requestState(request), selectors = this.proofSelectors(request.payload);
-    const settings = structuredClone(CONFIG.get('product')?.marketplaceAuthoring), role = structuredClone(CONFIG.get('runtimeRole'));
-    if (settings?.enabled !== true) throw new Error('Marketplace authoring is not enabled on this runtime');
+    const settings = structuredClone(this.authoringSettings(request.tenant)), role = structuredClone(CONFIG.get('runtimeRole'));
+    if (!this.authoringAvailable(settings)) throw new Error('Marketplace authoring is not enabled on this runtime');
     const check = () => {
       if (!isDeepStrictEqual(this.humanScope(request), scope) || !isDeepStrictEqual(this.requestState(request), state) ||
-          !isDeepStrictEqual(CONFIG.get('product')?.marketplaceAuthoring, settings) || !isDeepStrictEqual(CONFIG.get('runtimeRole'), role))
+          !isDeepStrictEqual(this.authoringSettings(request.tenant), settings) || !isDeepStrictEqual(CONFIG.get('runtimeRole'), role))
         throw new Error('Human listing authority changed');
     };
     handoffReads.set(request, { selectors, check });
     try {
       const proof = await this.readIntentProof(request, selectors); check();
-      const store = await this.readStore(request, selectors.storeCode); check();
+      const selection = await this.readAuthoringStore(request, selectors.storeCode, settings); check();
+      const { store, catalogVersion } = selection;
       if (!isDeepStrictEqual(store, proof.storeContext) || store.enterpriseCode !== scope.enterpriseCode ||
-          proof.authoringContext.catalogVersion !== settings.catalogVersion || !Array.isArray(settings.locales) ||
+          proof.authoringContext.catalogVersion !== catalogVersion || !Array.isArray(settings.locales) ||
           !isDeepStrictEqual([...proof.authoringContext.locales].sort(), [...settings.locales].sort()))
         throw new Error('Listing intent does not match the authenticated Store publisher');
       const binding = { contractVersion: 1, assetCode: proof.assetCode, listingKey: proof.listingKey,
         requestRevision: proof.requestRevision, intentDigest: proof.intentDigest, storeContext: proof.storeContext };
-      humanAdmissions.set(request, { mode: 'human', scope, command: proof.productCommand, binding, check });
+      const assertCatalogueCurrent = settings.catalogVersion != null ? undefined : async () => {
+        const fresh = await this.readAuthoringStore(request, selectors.storeCode, settings);
+        check();
+        if (!isDeepStrictEqual(fresh, selection)) throw new Error('Listing Store or marketplace catalogue changed');
+      };
+      humanAdmissions.set(request, { mode: 'human', scope, command: proof.productCommand, binding,
+        catalogVersion, assertCatalogueCurrent, check });
       const result = await this.create(request); check();
       const freshProof = await this.readIntentProof(request, selectors); check();
-      const freshStore = await this.readStore(request, selectors.storeCode); check();
-      if (!isDeepStrictEqual(freshProof, proof) || !isDeepStrictEqual(freshStore, store)) throw new Error('Listing source proof changed during authoring');
+      const freshSelection = await this.readAuthoringStore(request, selectors.storeCode, settings); check();
+      if (!isDeepStrictEqual(freshProof, proof) || !isDeepStrictEqual(freshSelection, selection)) throw new Error('Listing source proof changed during authoring');
       return { ...result, locales: [...settings.locales].sort(), sourceProof: structuredClone(binding), publicationRequired: true };
     } finally { humanAdmissions.delete(request); handoffReads.delete(request); }
   },
@@ -454,6 +502,32 @@ module.exports = {
       throw new Error("Scoped Product listing authority is required");
     return { tenant: auth.tenant, enterpriseCode: auth.entCode };
   },
+  /** Pins a governed Store-less catalogue for the original signed Staged Product caller. */
+  openDirectCatalogue: async function (request, scope) {
+    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const unavailable = () => new Error("Exact direct Product catalogue is unavailable");
+    if (!approvals?.open || !approvals?.assertCurrent) throw unavailable();
+    const scopeCode = "directListingCatalogue";
+    const proof = await approvals.open(request, "product", scopeCode, { requireAdopted: true });
+    const entries = proof?.entries;
+    const identifier = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
+    if (!Array.isArray(entries) || entries.length > 100 || entries.some(entry => !entry ||
+        Object.keys(entry).sort().join(",") !== "catalogVersion,enterpriseCode" ||
+        !identifier(entry.enterpriseCode) || !identifier(entry.catalogVersion)) ||
+        new Set(entries.map(entry => entry.enterpriseCode)).size !== entries.length)
+      throw unavailable();
+    const selection = entries.find(entry => entry.enterpriseCode === scope.enterpriseCode);
+    if (!selection) throw unavailable();
+    return {
+      catalogVersion: selection.catalogVersion,
+      assertCurrent: async () => {
+        if (SERVICE.DefaultRuntimeReceiverApprovalService !== approvals ||
+          await approvals.assertCurrent(proof, request, "product", scopeCode) !== true ||
+          SERVICE.DefaultRuntimeReceiverApprovalService !== approvals)
+          throw unavailable();
+      },
+    };
+  },
   /**
    * Authors immutable listing identity after a trusted application confirmed its source asset.
    * @param {Object} request Original owner request with tenant, authData and operation selectors;
@@ -469,8 +543,11 @@ module.exports = {
    */
   create: async function (request) {
     const scope = this.scope(request);
-    const policy = (CONFIG.get("product") || {}).marketplaceAuthoring || {},
-      original = SERVICE.DefaultProductBundlePublicationService?.admission(request)?.command || humanAdmissions.get(request)?.command || request.payload || {},
+    const policy = this.authoringSettings(request.tenant);
+    if (!this.authoringAvailable(policy))
+      throw new Error("Marketplace authoring is not enabled on this runtime");
+    const admitted = SERVICE.DefaultProductBundlePublicationService?.admission(request) || humanAdmissions.get(request);
+    const original = admitted?.command || request.payload || {},
       p = structuredClone(original),
       originalBody = structuredClone(request.payload || {}),
       auth = structuredClone(request.authData),
@@ -478,8 +555,6 @@ module.exports = {
       runtime = structuredClone(CONFIG.get("runtimeRole"));
     const listingTerms = this.listingTerms(p);
     const storage = [];
-    if (policy.enabled !== true)
-      throw new Error("Marketplace authoring is not enabled on this runtime");
     if (
       !p.sourceRef ||
       !p.sourceRef.module ||
@@ -498,7 +573,6 @@ module.exports = {
     if ([p, p.sourceRef, p.ownerRef].some(value =>
       [value.tenant, value.tenantCode].some(tenant => tenant !== undefined && tenant !== scope.tenant) ||
       [value.enterpriseCode, value.entCode].some(enterprise => enterprise !== undefined && enterprise !== scope.enterpriseCode)) ||
-      typeof policy.catalogVersion !== "string" || !policy.catalogVersion.trim() ||
       !Array.isArray(policy.locales || ["en"]) || !(policy.locales || ["en"]).length ||
       (policy.locales || ["en"]).length > 32 ||
       (policy.locales || ["en"]).some(locale => typeof locale !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(locale)) ||
@@ -509,7 +583,7 @@ module.exports = {
         !isDeepStrictEqual(request.authData, auth) ||
         !isDeepStrictEqual(request.payload || {}, originalBody) ||
         !isDeepStrictEqual(CONFIG.get("runtimeRole"), runtime) ||
-        !isDeepStrictEqual((CONFIG.get("product") || {}).marketplaceAuthoring || {}, pinnedPolicy) ||
+        !isDeepStrictEqual(this.authoringSettings(request.tenant), pinnedPolicy) ||
         storage.some(entry => NODICS.getModels("product", scope.tenant)?.[entry.modelName] !== entry.wrapper ||
           entry.wrapper.versioned !== entry.versioned ||
           entry.wrapper.rawSchema !== entry.rawSchema ||
@@ -519,6 +593,11 @@ module.exports = {
             SERVICE.DefaultModelSaveInitializerService?.resolveSaveMethod?.({ schemaModel: entry.wrapper }) !== "saveVersionedItems")))
         throw new Error("Product listing authority changed");
     };
+    const directCatalogue = !admitted && policy.catalogVersion == null ? await this.openDirectCatalogue(request, scope) : undefined;
+    if (directCatalogue) check();
+    const catalogVersion = admitted?.catalogVersion ?? policy.catalogVersion ?? directCatalogue?.catalogVersion;
+    if (typeof catalogVersion !== "string" || !catalogVersion.trim())
+      throw new Error("Product listing scope or locale configuration is invalid");
     const code =
         "LISTING_" +
         crypto
@@ -582,7 +661,7 @@ module.exports = {
     const product = Object.assign({}, base, {
       code,
       name: p.name.trim(),
-      catalogVersion: policy.catalogVersion,
+      catalogVersion,
       productType: "DIGITAL",
       fulfillmentStrategy: "DIGITAL_COMMERCE",
       digitalDeliveryType: "DIGITAL_OWNERSHIP",
@@ -591,7 +670,7 @@ module.exports = {
         description: String(p.description || "").slice(0, 2000), issuer: p.issuer || "Community asset",
         imageUrl: p.imageUrl, biddingEnabled: p.biddingEnabled === true, sample: p.sample === true,
         ...listingTerms,
-        catalogVersion: policy.catalogVersion, locales: policy.locales || ["en"],
+        catalogVersion, locales: policy.locales || ["en"],
         ...(humanAdmissions.has(request) ? { sourceProof: humanAdmissions.get(request).binding } : {}) }),
     });
     const graph = [{ service: SERVICE.DefaultProductService, modelName: "ProductModel", model: product }];
@@ -671,9 +750,12 @@ module.exports = {
       return { present: Boolean(existing[0]), productCode: code, variantCode, sku,
         ...(existing[0] ? { root: existing[0] } : {}) };
     }
+    if (existing.some(row => !row)) await admitted?.assertCatalogueCurrent?.();
     for (let index = 0; index < graph.length; index++) {
       if (existing[index]) continue;
       const entry = graph[index];
+      if (directCatalogue) await directCatalogue.assertCurrent();
+      await admitted?.assertAutomaticCurrent?.();
       try {
         await entry.service.save({ ...local(), query: { ...scope, code: entry.model.code },
           options: { recursive: false, ...(entry.versioned ? {} : { insertOnly: true }) },
@@ -692,11 +774,15 @@ module.exports = {
     if (humanAdmissions.has(request) || SERVICE.DefaultProductBundlePublicationService?.admission(request)) {
       const root = await read(graph[0]); matches(graph[0], root); versionId = root.versionId;
     }
+    if (directCatalogue) {
+      await directCatalogue.assertCurrent();
+      check();
+    }
     return {
       productCode: code,
       variantCode,
       sku,
-      catalogVersion: policy.catalogVersion,
+      catalogVersion,
       ...(versionId !== undefined ? { versionId } : {}),
     };
   },

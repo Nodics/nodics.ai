@@ -13,26 +13,9 @@
 
 /**
  * @module nodics.process/modules/workflow/src/router/appConfig
- * @description Reserves workflow API route registration hooks for process HTTP exposure.
+ * @description Reserves the workflow Express middleware contribution.
  * @layer router
  * @owner workflow
  * @override Customer process overlays may extend route bootstrap behavior through later active modules.
  */
-module.exports = {
-    process: {
-        /** @param {*} app Express application. @returns {void} */
-        initSession: function (app) {},
-        /** @param {*} app Express application. @returns {void} */
-        initLogger: function (app) {},
-        /** @param {*} app Express application. @returns {void} */
-        initCache: function (app) {},
-        /** @param {*} app Express application. @returns {void} */
-        initBodyParser: function (app) {},
-        /** @param {*} app Express application. @returns {void} */
-        initHeaders: function (app) {},
-        /** @param {*} app Express application. @returns {void} */
-        initErrorRoutes: function (app) {},
-        /** @param {*} app Express application. @returns {void} */
-        initExtras: function (app) {}
-    }
-};
+module.exports = {};

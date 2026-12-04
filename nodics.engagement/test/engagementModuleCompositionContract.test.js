@@ -14,6 +14,7 @@
  * @description Verifies the Customer Engagement group composition and deterministic package order.
  * @layer test
  * @owner nodics.engagement
+ * @override Extend the nodics.engagement test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const fs = require('fs');
@@ -35,7 +36,7 @@ const expectedModules = [
 assert.strictEqual(groupPackage.name, 'nodics.engagement');
 assert.strictEqual(groupPackage.index, '90.99');
 assert.deepStrictEqual(groupPackage.requiredModules, expectedModules.map(item => item[0]));
-assert.deepStrictEqual(groupPackage.nodics.extends, ['nodics.foundation']);
+assert.deepStrictEqual(groupPackage.nodics.extends, ['foundation']);
 assert.strictEqual(groupPackage.nodics.functionalModule.identity, 'nodics.engagement');
 assert.strictEqual(groupPackage.nodics.kind, 'group');
 assert.strictEqual(groupPackage.nodics.runtime.router, false);

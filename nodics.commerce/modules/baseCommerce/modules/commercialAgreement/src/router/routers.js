@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/router @description Scoped agreement commands; no generic commercial CRUD. @layer router @owner commercialAgreement */
+/**
+ * @module commercialAgreement/router
+ * @description Scoped agreement commands; no generic commercial CRUD.
+ * @layer router
+ * @owner commercialAgreement
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = { commercialAgreement: { management: {
     workspace: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'],
         permissionConfig: 'commercialAgreement.readPermission', apiExposure: 'commerceManagement', cache: { enabled: false },

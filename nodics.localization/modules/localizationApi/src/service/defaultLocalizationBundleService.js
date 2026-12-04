@@ -9,11 +9,69 @@
 
  */
 'use strict';
+const { createHash } = require('node:crypto');
 const zlib = require('zlib');
 /** @module localizationApi/service/DefaultLocalizationBundleService @description Projects published immutable releases into allow-listed public runtime bundles with ETag and optional gzip transport metadata. @layer service @owner localizationApi @override Cache transports may vary while preserving scope, exposure, version, and checksum boundaries. */
 module.exports = {
-    /** Returns API limits. */ configuration: function () { return ((CONFIG.get('localization') || {}).api || {}); },
-    /** Returns a published public-safe runtime bundle or a not-modified result. */ get: async function (request) { this.validateRequest(request); let repository = SERVICE.DefaultLocalizationReleaseManagementService.repository(); let online = await repository.getOnline(request.scopeCode, request); if (!online) throw this.error('ERR_LAPI_00001', 'Published localization release is unavailable'); let release = await repository.getRelease(online.version || online.releaseVersion, request); SERVICE.DefaultLocalizationReleaseManagementService.validate(release); let allowed = (((CONFIG.get('localization') || {}).authority || {}).publicExposures || ['PUBLIC']); let namespaces = new Set(request.namespaces); let entries = Object.fromEntries(Object.entries(release.entries || {}).filter(([identity, value]) => namespaces.has(identity.split(':')[0]) && allowed.includes(value.exposure)).map(([identity, value]) => [identity.replace(':', '.'), value.message])); if (Object.keys(entries).length > Number(this.configuration().maximumBundleKeys || 10000)) throw this.error('ERR_LAPI_00002', 'Bundle contains too many keys'); let etag = '"loc-' + release.checksum + '"'; if (request.ifNoneMatch === etag) return { statusCode: 304, etag: etag, releaseVersion: release.version, notModified: true }; let bundle = { contractVersion: 0, locale: release.locale, scopeCode: release.scopeCode, channel: release.channel, namespaces: [...namespaces].sort(), releaseVersion: release.version, entries: entries }; let serialized = Buffer.from(JSON.stringify(bundle)); let response = { statusCode: 200, etag: etag, cacheControl: this.configuration().cacheControl, releaseVersion: release.version, bundle: bundle }; if (request.acceptsGzip === true && serialized.length >= Number(this.configuration().compressionThresholdBytes || 1024)) { response.contentEncoding = 'gzip'; response.encodedBody = zlib.gzipSync(serialized).toString('base64'); delete response.bundle; } return Object.freeze(response); },
-    /** Validates bounded trusted public bundle scope. */ validateRequest: function (request) { let maximum = Number(this.configuration().maximumNamespaces || 50); if (!request || !request.tenant || !request.scopeCode || !request.channel || !request.locale || !Array.isArray(request.namespaces) || !request.namespaces.length || request.namespaces.length > maximum || request.namespaces.some(value => typeof value !== 'string' || !/^[a-z][a-z0-9.-]*$/.test(value))) throw this.error('ERR_LAPI_00000', 'Bundle scope is invalid'); },
+    /** Validates the layered API bounds before any repository read. */
+    configuration: function (tenant) {
+        const config = CONFIG.get('localization', tenant)?.api;
+        const result = { ...config };
+        for (const field of ['maximumNamespaces', 'maximumBundleKeys', 'compressionThresholdBytes', 'contractVersion']) {
+            const raw = config?.[field];
+            const value = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+            if (!Number.isSafeInteger(value) || value < 0) throw this.error('ERR_LAPI_00002', 'Invalid localization API setting: ' + field);
+            result[field] = value;
+        }
+        return result;
+    },
+    /** Returns only public messages from the exact Online scope and revision. */
+    get: async function (request) {
+        const config = this.configuration(request?.tenant);
+        this.validateRequest(request, config);
+        const repository = SERVICE.DefaultLocalizationReleaseManagementService.repository(request.tenant);
+        const online = await repository.getOnline(request.scopeCode, request);
+        const version = online?.version || online?.releaseVersion;
+        if (!version || online.active === false) throw this.error('ERR_LAPI_00001', 'Published localization release is unavailable');
+        const release = await repository.getRelease(version, request);
+        if (release?.version !== version || release.active === false || ['tenant', 'scopeCode', 'channel', 'locale'].some(field => release[field] !== request[field])) {
+            throw this.error('ERR_LAPI_00001', 'Published localization release is unavailable');
+        }
+        SERVICE.DefaultLocalizationReleaseManagementService.validate(release, request.tenant);
+        const exposures = CONFIG.get('localization', request.tenant)?.authority?.publicExposures;
+        const publicAdmitted = Array.isArray(exposures) && exposures.includes('PUBLIC');
+        const namespaces = new Set(request.namespaces);
+        const entries = {};
+        let count = 0;
+        for (const [identity, value] of Object.entries(release.entries || {})) {
+            if (!publicAdmitted || value.exposure !== 'PUBLIC' || !namespaces.has(identity.split(':')[0])) continue;
+            if (++count > config.maximumBundleKeys) throw this.error('ERR_LAPI_00002', 'Bundle contains too many keys');
+            entries[identity.replace(':', '.')] = value.message;
+        }
+        const bundle = { contractVersion: config.contractVersion, locale: release.locale, scopeCode: release.scopeCode,
+            channel: release.channel, namespaces: [...namespaces].sort(), releaseVersion: version, entries };
+        const serialized = Buffer.from(JSON.stringify(bundle));
+        const gzip = request.acceptsGzip === true && serialized.length >= config.compressionThresholdBytes;
+        const payload = gzip ? zlib.gzipSync(serialized) : serialized;
+        const etag = '"loc-' + createHash('sha256').update(payload).digest('hex') + '"';
+        if (request.ifNoneMatch === etag) return { statusCode: 304, etag, cacheControl: config.cacheControl, releaseVersion: version, notModified: true };
+        const response = { statusCode: 200, etag, cacheControl: config.cacheControl, releaseVersion: version };
+        if (gzip) {
+            response.contentEncoding = 'gzip';
+            response.encodedBody = payload.toString('base64');
+        } else {
+            response.bundle = bundle;
+        }
+        return Object.freeze(response);
+    },
+    /** Validates bounded trusted public bundle scope. */
+    validateRequest: function (request, config = this.configuration(request?.tenant)) {
+        if (!request || ['tenant', 'scopeCode', 'channel', 'locale'].some(field =>
+            typeof request[field] !== 'string' || !request[field].trim()) ||
+            !Array.isArray(request.namespaces) || !request.namespaces.length || request.namespaces.length > config.maximumNamespaces ||
+            request.namespaces.some(value => typeof value !== 'string' || !/^[a-z][a-z0-9.-]*$/.test(value))) {
+            throw this.error('ERR_LAPI_00000', 'Bundle scope is invalid');
+        }
+    },
     /** Creates a stable bundle error. */ error: function (code, message) { let error = typeof CLASSES !== 'undefined' && CLASSES.NodicsError ? new CLASSES.NodicsError(code, message) : new Error(message); error.code = error.code || code; return error; }
 };

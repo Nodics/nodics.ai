@@ -7,12 +7,13 @@ existing Profile membership, principal-scope, Enterprise-team and explicit
 administration-consent APIs. It creates no identity, membership, scope, role,
 permission, hierarchy, consent grant or parallel authorization record.
 
-The reusable command registration, routes, limits and refusal-status defaults
-belong to Profile `config/properties.js`. A customer project may select existing
-fixture codes in a reviewed JSON file and may override a framework-defined value
-through normal layering; it must not copy the command, define missing defaults or
-store bearer credentials. Owner and disposable-subject tokens are supplied only
-through `NODICS_PROFILE_ACCEPTANCE_OWNER_TOKEN` and
+Profile's `config/properties.js` registers the command. The command owns its
+selection version, scope limit and refusal-status defaults. It derives the
+route suffixes and revocation request bounds from Profile's route declarations
+for the command's fixed `/nodics/profile/v0` API. Programmatic callers can
+supply an explicit policy. Customer projects select existing fixture codes
+through a reviewed JSON file. Owner and disposable-subject tokens are supplied
+only through `NODICS_PROFILE_ACCEPTANCE_OWNER_TOKEN` and
 `NODICS_PROFILE_ACCEPTANCE_SUBJECT_TOKEN` at execution time.
 
 ## Acceptance Boundary

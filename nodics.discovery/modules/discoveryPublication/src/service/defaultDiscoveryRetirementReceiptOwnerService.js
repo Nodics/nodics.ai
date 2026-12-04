@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryPublication/service/defaultDiscoveryRetirementReceiptOwnerService @description Exact original retirement/erasure journal commands; generated persistence retains unique insert and scalar CAS. @layer service @owner discoveryPublication */
+/**
+ * @module discoveryPublication/service/defaultDiscoveryRetirementReceiptOwnerService
+ * @description Exact original retirement/erasure journal commands; generated persistence retains unique insert and scalar CAS.
+ * @layer service
+ * @owner discoveryPublication
+ * @override A later active module can extend DefaultDiscoveryRetirementReceiptOwnerService through the service loader using the same artifact name.
+ */
 module.exports={
     /** Validates exact scalar fields without accepting arbitrary predicates.
      * @param {Object} value Exact record or predicate.
@@ -31,7 +37,7 @@ module.exports={
      */
     context:function(request,binding){
         const dms=SERVICE.DefaultModuleService;
-        if(!dms.isLocalModuleActive('discoveryPublication')||!dms.isCurrentRuntimeAuthority(SERVICE.DefaultDiscoveryGenerationTransportService.targetAuthority())||!request.authData||request.tenant!==binding.tenantCode)throw new Error('Retirement receipt owner denied');
+        if(!dms.isLocalModuleActive('discoveryPublication')||!dms.isCurrentRuntimeAuthority(SERVICE.DefaultDiscoveryGenerationTransportService.targetAuthority(request.tenant))||!request.authData||request.tenant!==binding.tenantCode)throw new Error('Retirement receipt owner denied');
         for(const key of ['tenantCode','enterpriseCode','indexName','ownerType'])if(typeof binding[key]!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,191}$/.test(binding[key]))throw new Error('Invalid retirement receipt scope');
         if(binding.code!==undefined){
             const scope={tenantCode:binding.tenantCode,enterpriseCode:binding.enterpriseCode,indexName:binding.indexName,indexUUID:binding.indexUUID,ownerType:binding.ownerType};

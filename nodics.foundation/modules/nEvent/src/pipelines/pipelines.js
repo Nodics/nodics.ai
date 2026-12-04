@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nEvent/src/pipelines/pipelines
- * @description Defines nEvent pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nEvent
+ * @description Reserves the extension point for event pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner event
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

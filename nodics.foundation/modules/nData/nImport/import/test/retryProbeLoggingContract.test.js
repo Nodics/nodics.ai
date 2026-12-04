@@ -18,6 +18,7 @@ const assert = require('assert');
  * error-level logs while final or fail-fast failures remain visible.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 let stopImportOnFailure = false;

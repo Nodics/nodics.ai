@@ -10,18 +10,84 @@
  */
 
 'use strict';
-/** @module engagementCore/src/service/defaultEngagementOperationsEvidenceRepositoryService @description Persists tenant-scoped batch, export, and repair execution evidence through generated internal model services. @layer service @owner engagementCore */
+/**
+ * @module engagementCore/src/service/defaultEngagementOperationsEvidenceRepositoryService
+ * @description Persists tenant-scoped batch, export, and repair execution evidence through generated internal model services.
+ * @layer service
+ * @owner engagementCore
+ * @override A later active module can extend DefaultEngagementOperationsEvidenceRepositoryService through the service loader using the same artifact name.
+ */
 module.exports = {
-    /** Returns the internal evidence-writer identity. */
-    auth: function () { return { tokenType: 'internal', internal: true, groups: ['adminGroup'] }; },
+    /** Validates the generated owner acknowledgment before using its result. */
+    evidenceResult: function (response) {
+        if (!response || !/^SUC_/.test(response.code || '') || response.error ||
+            response.success === false || response.acknowledged === false ||
+            (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length))) {
+            throw new CLASSES.NodicsError('ERR_ENG_00007', 'Engagement persistence evidence is unavailable');
+        }
+        return response.result;
+    },
+    /** Preserves the admitted caller and the exact tenant on every generated model call. */
+    context: function (request, tenant) {
+        const auth = request?.authData;
+        if (typeof tenant !== 'string' || !tenant || request?.tenant !== tenant ||
+            auth?.tenant !== tenant || !Array.isArray(auth.userGroups) || !auth.userGroups.length) {
+            throw new CLASSES.NodicsError('ERR_ENG_00007', 'Engagement evidence requires the authenticated tenant');
+        }
+        return { tenant, authData: auth };
+    },
+
     /** Finds one tenant-scoped batch receipt by idempotency key. */
-    findBatch: function (tenant, idempotencyKey) { return SERVICE.DefaultEngagementBatchRunService.get({ tenant: tenant, authData: this.auth(), query: { tenant: tenant, idempotencyKey: idempotencyKey }, searchOptions: { limit: 1 } }).then(response => (response.result || [])[0]); },
+    findBatch: async function (tenant, idempotencyKey, request) {
+        if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+            throw new CLASSES.NodicsError('ERR_ENG_00007', 'Engagement batch replay requires its original key');
+        }
+        const response = await SERVICE.DefaultEngagementBatchRunService.get({
+            ...this.context(request, tenant), query: { tenant, idempotencyKey }, searchOptions: { pageSize: 2, pageNumber: 1 }
+        });
+        const rows = this.evidenceResult(response);
+        if (!Array.isArray(rows) || rows.length > 1 ||
+            (response.count !== undefined && response.count !== rows.length) ||
+            rows.some(row => row?.tenant !== tenant || row?.idempotencyKey !== idempotencyKey)) {
+            throw new CLASSES.NodicsError('ERR_ENG_00007', 'Engagement batch replay evidence is ambiguous');
+        }
+        return rows[0];
+    },
+
+    /** Saves through the generated owner and checks the original receipt coordinates before treating it as recorded. */
+    saveEvidence: async function (service, model, request) {
+        const expected = Object.fromEntries(['tenant','code','idempotencyKey','domainType','domainCode','operation',
+            'status','checksum','correlationId','requestedBy','approvedBy','recordCount','succeeded','failed','total','cursor']
+            .filter(key => model[key] !== undefined).map(key => [key, model[key]]));
+        const response = await service.save({ ...this.context(request, model.tenant), model });
+        const row = this.evidenceResult(response);
+        if (!row || typeof row !== 'object' || Array.isArray(row) ||
+            Object.entries(expected).some(([key, value]) => row[key] !== value)) {
+            throw new CLASSES.NodicsError('ERR_ENG_00007', 'Engagement receipt identity is unconfirmed');
+        }
+        return row;
+    },
+
     /** Persists one resumable batch receipt. */
-    saveBatch: function (value) { return SERVICE.DefaultEngagementBatchRunService.save({ tenant: value.tenant, authData: this.auth(), model: value }).then(response => response.result || response); },
+    saveBatch: function (value, request) {
+        return this.saveEvidence(SERVICE.DefaultEngagementBatchRunService, value, request);
+    },
+
     /** Persists masked export evidence while returning approved rows only to the caller. */
-    saveExport: function (value) { let model = Object.assign({}, value); delete model.rows; return SERVICE.DefaultEngagementExportEvidenceService.save({ tenant: value.tenant, authData: this.auth(), model: model }).then(response => Object.assign({}, value, { evidence: response.result || response })); },
+    saveExport: async function (value, request) {
+        const { rows, ...model } = value;
+        const evidence = await this.saveEvidence(SERVICE.DefaultEngagementExportEvidenceService, model, request);
+        return { ...value, evidence };
+    },
+
     /** Persists one governed repair outcome. */
-    saveRepair: function (value) { let model = Object.assign({}, value); delete model.repairedAt; return SERVICE.DefaultEngagementRepairCaseService.save({ tenant: value.tenant, authData: this.auth(), model: model }).then(response => response.result || response); }
+    saveRepair: async function (value, request) {
+        const { repairedAt, ...model } = value;
+        return this.saveEvidence(SERVICE.DefaultEngagementRepairCaseService, model, request);
+    },
+
     /** Persists one privacy execution outcome. */
-    , savePrivacy: function (value) { return SERVICE.DefaultEngagementPrivacyCaseService.save({ tenant: value.tenant, authData: this.auth(), model: value }).then(response => response.result || response); }
+    savePrivacy: async function (value, request) {
+        return this.saveEvidence(SERVICE.DefaultEngagementPrivacyCaseService, value, request);
+    }
 };

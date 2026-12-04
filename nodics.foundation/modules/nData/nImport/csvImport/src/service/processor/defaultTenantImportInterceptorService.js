@@ -9,66 +9,35 @@
 
  */
 
-const csv = require('csvtojson');
-const fs = require('fs');
-var sizeof = require('object-sizeof');
-
-
 /**
  * @module nodics.foundation/modules/nData/nImport/csvImport/src/service/processor/defaultTenantImportInterceptorService
  * @description Implements nData default tenant import interceptor service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner csvImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
-    /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
-     */
-    init: function (options) {
-        return new Promise((resolve, reject) => {
-            resolve(true);
-        });
-    },
+    /** Completes the normal synchronous registration phase. */
+    init: function () { return Promise.resolve(true); },
+
+    /** Completes registration after other selected import owners have loaded. */
+    postInit: function () { return Promise.resolve(true); },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
-     * defined it that with Promise way
-     * @param {*} options 
+     * Normalizes every supplied Tenant active flag before changing any row in the chunk.
+     * @param {Object} request Bounded import chunk assembled by the selected format parser.
+     * @returns {Promise<boolean>} Confirmation that the complete chunk has valid active flags.
      */
-    postInit: function (options) {
-        return new Promise((resolve, reject) => {
-            resolve(true);
-        });
-    },
-
-    /**
-
-     * Executes convert active value to boolean behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    convertActiveValueToBoolean: function (request, response) {
-        return new Promise((resolve, reject) => {
-            if (request.models && request.models.length > 0) {
-                request.models.forEach(element => {
-                    if (element.active !== undefined && typeof element.active !== 'boolean') {
-                        element.active = element.active.toLowerCase() == 'true' ? true : false;
-                    }
-                });
-            }
-            resolve(true);
-        });
+    convertActiveValueToBoolean: async function (request) {
+        const models = request.models || [];
+        const changes = [];
+        for (const model of models) {
+            if (model.active === undefined || typeof model.active === 'boolean') continue;
+            const value = SERVICE.DefaultModelImportProcessService.normalizeScalarValue('bool', model.active);
+            if (typeof value !== 'boolean') throw new Error('Tenant active must be a boolean');
+            changes.push([model, value]);
+        }
+        for (const [model, value] of changes) model.active = value;
+        return true;
     }
 };
-

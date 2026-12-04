@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module profile/data/init-v001/process/profileEmployeeApplicationReviewDefinitionData @description Immutable Profile-owned employee application review contribution for the existing Process installer. @owner profile @layer module-data */
+/**
+ * @module profile/data/init-v001/records/process/profileEmployeeApplicationReviewDefinitionData
+ * @description Immutable Profile-owned employee application review contribution for the existing Process installer.
+ * @owner profile
+ * @layer data
+ * @override Extend the Employee Application Review dataset through its owner’s Init release and keep its PROCESS destination.
+ */
 module.exports = {
     definitions: [{
         code: 'profileEmployeeApplicationReview', name: 'Employee Application Review',

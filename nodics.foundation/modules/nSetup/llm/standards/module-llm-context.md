@@ -2,9 +2,9 @@
 
 Nodics modules may own their own LLM context just like they own `config`, `data`, `src`, and `test`.
 
-Global LLM instructions live in root `AGENTS.md` and `modules/nSetup/llm`. Module-specific knowledge lives beside the module that owns the capability.
+Global LLM instructions live in root `AGENTS.md` and `nodics.foundation/modules/nSetup/llm`. Module-specific knowledge lives beside the module that owns the capability.
 
-`nSetup` itself is the global human-authored LLM enablement module. It should not receive generated module context under `modules/nSetup/llm/generated`.
+`nSetup` itself is the global human-authored LLM enablement module. It should not receive generated module context under `nodics.foundation/modules/nSetup/llm/generated`.
 
 ## Folder Contract
 
@@ -14,7 +14,8 @@ Each module can contain:
 AGENTS.md
 README.md
 llm/
-  README.md
+  contracts/
+  examples/
   generated/
     module-context.md
     schemas.md
@@ -69,11 +70,11 @@ These states describe documentation only; they never imply that a file, module, 
 
 ## Tool-Neutrality Contract
 
-The `llm` folder name describes the intended consumer category; it does not bind Nodics to a vendor or product. Canonical guidance must remain portable Markdown and JSON, avoid proprietary command requirements, and work for humans as well as automated assistants. Optional vendor adapters may point to root `AGENTS.md` and `modules/nSetup/llm/ai-enablement-index.md`, but must not duplicate or replace canonical Nodics rules.
+The `llm` folder name describes the intended consumer category; it does not bind Nodics to a vendor or product. Canonical guidance must remain portable Markdown and JSON, avoid proprietary command requirements, and work for humans as well as automated assistants. Optional vendor adapters may point to root `AGENTS.md` and `nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`, but must not duplicate or replace canonical Nodics rules.
 
 ## Override Rule
 
-If a project module overrides a framework module, the project module should add its own `llm` context. LLMs must read global `modules/nSetup/llm`, then framework module context, then later project/environment/server/node module context to understand effective behavior.
+If a project module overrides a framework module, the project module should add its own `llm` context. LLMs must read global `nodics.foundation/modules/nSetup/llm`, then framework module context, then later project/environment/server/node module context to understand effective behavior.
 
 Do not change out-of-the-box Nodics code when the intended behavior can be implemented in a later module layer.
 

@@ -29,7 +29,8 @@
 
 const _ = require('lodash');
 const Mocha = require('mocha');
-const Chai = require('chai');
+// Mocha pools share the process-wide active channel and integration-running flag.
+let pendingRun = Promise.resolve();
 const Test = Mocha.Test;
 
 /**
@@ -69,17 +70,17 @@ module.exports = {
      *
      * @param {Object} input Test execution input; currently reserved for tenant and enterprise context.
      * @param {Function} [callback] Optional Node-style callback.
-     * @returns {Promise<boolean>|void} Promise when no callback is supplied.
+     * @returns {Promise} Resolves from the owner or its supplied callback.
      */
     runUTest: function (input, callback) {
         let _self = this;
         if (callback) {
-            _self.executeUTest().then(success => {
+            return _self.executeUTest().then(() => {
                 _self.LOG.info('U-Test cases Executed successfully');
-                callback(null, 'U-Test cases Executed successfully');
-            }).catch(error => {
+                return 'U-Test cases Executed successfully';
+            }).then(message => callback(null, message), error => {
                 _self.LOG.error(error);
-                callback(error);
+                return callback(error);
             });
         } else {
             return _self.executeUTest();
@@ -91,100 +92,79 @@ module.exports = {
      *
      * @param {Object} input Test execution input; currently reserved for tenant and enterprise context.
      * @param {Function} [callback] Optional Node-style callback.
-     * @returns {Promise<boolean>|void} Promise when no callback is supplied.
+     * @returns {Promise} Resolves from the owner or its supplied callback.
      */
     runNTest: function (input, callback) {
         let _self = this;
         if (callback) {
-            _self.executeNTest().then(success => {
+            return _self.executeNTest().then(() => {
                 _self.LOG.info('N-Test cases Executed successfully');
-                callback(null, 'N-Test cases Executed successfully');
-            }).catch(error => {
+                return 'N-Test cases Executed successfully';
+            }).then(message => callback(null, message), error => {
                 _self.LOG.error(error);
-                callback(error);
+                return callback(error);
             });
         } else {
             return _self.executeNTest();
         }
     },
 
-    /**
-     * Executes the configured unit-test pool using Mocha.
-     *
-     * @returns {Promise<boolean>} Resolves after unit tests finish; rejects when tests are disabled or unavailable.
-     * @sideEffects Temporarily switches the active channel to `test` and restores `master` after execution.
-     */
+    /** Runs enabled unit suites on the test channel and returns their actual result. */
     executeUTest: function () {
-        return new Promise((resolve, reject) => {
-            let testConfig = CONFIG.get('test');
-            if (testConfig.enabled && testConfig.uTest.enabled) {
-                if (!UTILS.isBlank(TEST.uTestPool.suites)) {
-                    NODICS.setActiveChannel('test');
-                    this.LOG.debug('Starting Unit Test Execution Process with Active Channel : ' + NODICS.getActiveChannel());
-                    try {
-                        let uTestMasterMocha = new Mocha({ timeout: 10 });
-                        let uTestMasterSuite = Mocha.Suite.create(uTestMasterMocha.suite, 'Starting master suite execution for U-Test');
-                        this.createSuites(uTestMasterSuite, TEST.uTestPool);
-                        uTestMasterMocha.run(failures => {
-                            process.on('exit', () => {
-                                NODICS.setActiveChannel('master');
-                                process.exit(failures);
-                            });
-                        }).on('end', () => {
-                            NODICS.setActiveChannel('master');
-                            resolve(true);
-                        }).on('error', (error) => {
-                            this.LOG.error('some error : ', error);
-                        });
-                    } catch (error) {
-                        NODICS.setActiveChannel('master');
-                        reject(new CLASSES.NodicsError(error, 'got error while starting unit test case execution', 'ERR_SYS_00000'));
-                    }
-                } else {
-                    reject(new CLASSES.NodicsError('ERR_SYS_00000', 'There are none test cases to execute, please write some'));
-                }
-            } else {
-                reject(new CLASSES.NodicsError('ERR_SYS_00000', 'Test cases are not allowed to be executed, change configuration'));
-            }
-        });
+        return this.executePool('uTest');
+    },
+
+    /** Runs enabled integration suites with the runtime's integration flag set. */
+    executeNTest: function () {
+        return this.executePool('nTest');
     },
 
     /**
-     * Executes the configured Nodics test pool using Mocha.
-     *
-     * @returns {Promise<boolean>} Resolves after n-tests finish; rejects when tests are disabled or unavailable.
-     * @sideEffects Marks n-test execution as running while the suite is active.
+     * Serializes suites which change process-wide state. A failed run does not prevent queued work.
+     * @param {string} type Existing uTest or nTest pool.
+     * @returns {Promise<boolean>} True on success, rejection on disabled, empty or failed suites.
      */
-    executeNTest: function () {
-        return new Promise((resolve, reject) => {
-            let testConfig = CONFIG.get('test');
-            if (testConfig.enabled && testConfig.nTest.enabled) {
-                if (!UTILS.isBlank(TEST.nTestPool.suites)) {
-                    NODICS.setNTestRunning(true);
-                    this.LOG.debug('Starting N-Test Execution Process with Active Channel : ' + NODICS.getActiveChannel());
-                    try {
-                        let nTestMasterMocha = new Mocha();
-                        let nTestMasterSuite = Mocha.Suite.create(nTestMasterMocha.suite, 'Starting master suite execution for N-Test');
-                        this.createSuites(nTestMasterSuite, TEST.nTestPool);
-                        nTestMasterMocha.run(function (failures) {
-                            process.on('exit', function () {
-                                process.exit(failures);
-                            });
-                        }).on('end', () => {
-                            NODICS.setNTestRunning(false);
-                            resolve(true);
-                        });
-                    } catch (error) {
-                        NODICS.setNTestRunning(false);
-                        reject(new CLASSES.NodicsError(error, 'got error while starting n-test case execution', 'ERR_SYS_00000'));
-                    }
-                } else {
-                    reject(new CLASSES.NodicsError('ERR_SYS_00000', 'There are none test cases to execute, please write some'));
-                }
-            } else {
-                reject(new CLASSES.NodicsError('ERR_SYS_00000', 'Test cases are not allowed to be executed, change configuration'));
+    executePool: function (type) {
+        const next = pendingRun.then(() => this.runConfiguredPool(type));
+        pendingRun = next.catch(() => {});
+        return next;
+    },
+
+    /** Executes one admitted Mocha run and restores the runtime state on every outcome. */
+    runConfiguredPool: async function (type) {
+        const config = CONFIG.get('test');
+        if (!['uTest', 'nTest'].includes(type) || config?.enabled !== true || config[type]?.enabled !== true) {
+            throw new CLASSES.NodicsError('ERR_SYS_00000', 'Test execution is disabled for this pool');
+        }
+        const pool = TEST[type + 'Pool'];
+        if (UTILS.isBlank(pool?.suites)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00000', 'There are no test cases to execute');
+        }
+        const unit = type === 'uTest';
+        const previous = unit ? NODICS.getActiveChannel() : NODICS.isNTestRunning();
+        const update = value => unit ? NODICS.setActiveChannel(value) : NODICS.setNTestRunning(value);
+        const mocha = new Mocha(unit ? { timeout: 10 } : {});
+        try {
+            update(unit ? 'test' : true);
+            this.LOG.debug('Starting ' + type + ' on channel ' + NODICS.getActiveChannel());
+            const suite = Mocha.Suite.create(mocha.suite, 'Starting master suite execution for ' + (unit ? 'U-Test' : 'N-Test'));
+            this.createSuites(suite, pool);
+            const failures = await new Promise((resolve, reject) => {
+                let runnerError;
+                const runner = mocha.run(count => runnerError ? reject(runnerError) : resolve(count));
+                runner.once('error', error => {
+                    runnerError = error;
+                    runner.abort();
+                });
+            });
+            if (failures) {
+                throw new CLASSES.NodicsError('ERR_SYS_00000', type + ' failed ' + failures + ' test(s)');
             }
-        });
+            return true;
+        } finally {
+            update(previous);
+            mocha.dispose();
+        }
     },
 
     /**

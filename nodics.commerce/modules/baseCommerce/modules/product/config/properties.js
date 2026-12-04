@@ -9,7 +9,13 @@
 
  */
 
-/** @module product/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner product */
+/**
+ * @module product/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner product
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The product defaults remain the base.
+ */
 module.exports = {
   // Search participation follows this capability, independently of runtime role labels.
   search: { product: { options: { enabled: true } } },
@@ -114,7 +120,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       product: {
         serviceNames: {
@@ -132,7 +138,6 @@ module.exports = {
   },
 
   product: {
-    "enabled": true,
     "acceptance": {
       "couponCatalogueAvailability": {
         "requestTimeoutMs": 30000,
@@ -152,7 +157,6 @@ module.exports = {
       "recipientPath": "/participants/resolve",
       "identityTarget": {
         "moduleName": "profile",
-        "connectionName": "profile",
         "targetAuthority": {
           "publication": "OPERATIONAL"
         },
@@ -166,66 +170,18 @@ module.exports = {
         "title": "Cross-enterprise Product management",
         "targetEnterpriseCode": "Product owner Enterprise",
         "createGraph": "Create catalogue graph"
-      },
-      "graphFields": {
-        "product": [
-          "code",
-          "name",
-          "catalogVersion",
-          "productType",
-          "fulfillmentStrategy",
-          "digitalDeliveryType",
-          "status"
-        ],
-        "productVariant": [
-          "code",
-          "productCode",
-          "sku",
-          "productType",
-          "fulfillmentStrategy",
-          "digitalDeliveryType",
-          "attributes",
-          "status"
-        ],
-        "productLocalization": [
-          "code",
-          "productCode",
-          "locale",
-          "name",
-          "description",
-          "slug",
-          "seo",
-          "attributes",
-          "classificationValues",
-          "media",
-          "status"
-        ],
-        "productVariantLocalization": [
-          "code",
-          "productCode",
-          "variantCode",
-          "locale",
-          "attributes",
-          "media",
-          "status"
-        ]
       }
     },
     "marketplaceAuthoring": {
-      "enabled": false,
       "catalogVersion": null,
-      "locales": [],
       "bundlePublication": {
-        "enabled": false,
+        "enabled": null,
         "source": {
           "moduleName": "digitalCore",
-          "connectionName": "commerce",
           "targetAuthority": {
             "publication": "OPERATIONAL"
           },
-          "apiVersion": "v0",
-          "timeoutMs": 15000,
-          "maxAttempts": 1
+          "timeoutMs": 15000
         }
       },
       "intentSource": {
@@ -233,16 +189,14 @@ module.exports = {
         "targetAuthority": null,
         "connectionName": null,
         "connectionType": "abstract",
-        "timeoutMs": 15000,
-        "allowInsecureLoopback": false
+        "timeoutMs": 15000
       },
       "storeSource": {
         "moduleName": "store",
         "connectionName": null,
         "connectionType": "abstract",
         "targetAuthority": { "publication": "OPERATIONAL" },
-        "timeoutMs": 15000,
-        "allowInsecureLoopback": false
+        "timeoutMs": 15000
       }
     },
     "localization": {
@@ -265,11 +219,9 @@ module.exports = {
         "name"
       ],
       "requiredVariantFields": [],
-      "allowLegacySharedText": true,
       "maximumLocalizedFields": 100,
       "maximumBatchSize": 100,
       "searchIndexName": "productLocalized",
-      "searchCacheTtlSeconds": 300,
       "analyzerByLocale": {
         "en": "standard",
         "ar": "arabic"
@@ -345,48 +297,11 @@ module.exports = {
         "saleCollectionCodes": []
       },
       "defaultStoreCode": "defaultStore",
-      "defaultLocale": "en",
       "maximumPageSize": 100,
       "defaultPageSize": 24,
       "allowTenantQuery": false,
-      "searchIndexName": "productLocalized",
       "mediaDeliveryBaseUrl": "/nodics/media/v0/content",
-      "rankingFailureBehavior": "omit",
-      "cardFields": [
-        "productCode",
-        "name",
-        "slug",
-        "summary",
-        "categoryCodes",
-        "variantCodes",
-        "seo",
-        "localizedAttributes",
-        "media",
-        "price",
-        "availability"
-      ],
-      "detailFields": [
-        "productCode",
-        "name",
-        "slug",
-        "summary",
-        "description",
-        "categoryCodes",
-        "variantCodes",
-        "seo",
-        "localizedAttributes",
-        "media",
-        "price",
-        "availability"
-      ],
-      "filterableFields": [
-        "categoryCodes"
-      ],
-      "exposedSorts": [
-        "relevance",
-        "name-asc",
-        "name-desc"
-      ]
+      "rankingFailureBehavior": "omit"
     },
     "publication": {
       "targetTransportProvider": "DefaultProductPublicationTransportService",
@@ -476,16 +391,61 @@ module.exports = {
 
   apiExposure: {
     categories: {
-      productPublicationSource: { enabled: false },
-      productPublicationTarget: { enabled: false },
-      commerceCustomer: {
-        enabled: true,
+      productPublicationSource: { receiverSelectable: true },
+      productPublicationTarget: { receiverSelectable: true },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      product: {
+        "product:businessAccessRoles": {
+          "kind": "Product business access levels",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "product:enterpriseRoles": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "product:productPublicationWorkflow": {
+          "kind": "Product publication approval workflow",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "product:accessGroups": {
+          "kind": "Enterprise-scoped Commerce setup publisher role",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
       },
-      commerceManagement: {
-        enabled: true,
-      },
-      commercePublicationIngestion: {
-        enabled: true,
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        product: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "accessGroups",
+              "enterpriseRoles",
+              "permissionCatalogue",
+              "businessAccessRoles",
+              "businessAccessGroups"
+            ]
+          },
+          processDefinitions: {
+            "$config": "replace",
+            "value": [
+              "productPublicationWorkflow"
+            ]
+          },
+        },
       },
     },
   },

@@ -9,7 +9,9 @@
 
  */
 
-/** @module nodics.docs/test/sourceCoverageScope @description Proves coverage is independent of sibling customers and writes selected project evidence only to explicit project output. @layer test @owner nodics.docs */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/sourceCoverageScope @description Proves coverage is independent of sibling customers and writes selected project evidence only to explicit project output. @layer test @owner nodics.docs */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';

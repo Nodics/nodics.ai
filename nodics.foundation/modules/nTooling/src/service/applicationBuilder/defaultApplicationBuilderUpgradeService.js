@@ -12,13 +12,14 @@
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderUpgradeService
  * @description Creates digest-bound local Builder release manifests and non-mutating upgrade plans from existing solution locks to approved target plans.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling may add release channels or external signatures, but must preserve digest verification, lock comparison, non-mutating planning, and explicit target approval.
  */
 const catalogueService = require("./defaultApplicationBuilderCatalogueService");
 const contractService = require("./defaultApplicationBuilderContractService");
 const generationService = require("./defaultApplicationBuilderGenerationService");
+const planningService = require("./defaultApplicationBuilderPlanningService");
 
 module.exports = {
   /** Returns a JSON-safe copy of a value. */
@@ -34,7 +35,8 @@ module.exports = {
   },
 
   /** Creates a deterministic local release manifest for an approved Builder plan. */
-  createReleaseManifest: function (solution, plan, catalogue, options = {}) {
+  createReleaseManifest: function (candidate, plan, catalogue, options = {}) {
+    const solution = planningService.canonicalizeSolution(candidate, catalogue);
     const solutionValidation = contractService.validateDocument(
       "solution",
       solution,
@@ -161,10 +163,11 @@ module.exports = {
     currentLock,
     targetManifest,
     targetPlan,
-    targetSolution,
+    candidate,
     catalogue,
     options = {},
   ) {
+    const targetSolution = planningService.canonicalizeSolution(candidate, catalogue);
     const manifestValidation = this.verifyReleaseManifest(targetManifest);
     const errors = manifestValidation.errors.slice();
     const lockValidation = contractService.validateDocument(

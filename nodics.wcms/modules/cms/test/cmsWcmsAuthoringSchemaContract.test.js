@@ -18,6 +18,19 @@
  */
 const assert = require("assert");
 const schemas = require("../src/schemas/schemas").cms;
+const { schemaRouteDefinitions } = require("../../../../nodics.foundation/modules/nRouter/test/routerContractTestUtils");
+const pageRoutes = schemaRouteDefinitions("cms", "cmsPage", schemas.cmsPage);
+assert.deepStrictEqual(Object.keys(schemas.cmsPage.router.groups).filter(key => schemas.cmsPage.router.groups[key]), ["schemaOperations"]);
+assert.ok(pageRoutes.length > 0);
+for (const route of pageRoutes) {
+  assert.strictEqual(route.controller, "DefaultCmsPageController");
+  assert.strictEqual(route.secured, true);
+  assert.strictEqual(route.schemaGoverned, true);
+  assert.strictEqual(route.apiExposure, "schemaApi");
+  assert.strictEqual(route["x-nodics"].schemaOwner, "cms");
+}
+assert.ok(pageRoutes.some(route => route.operation === "safeSearch" && route.key === "/cmspage/safe-search"));
+assert.ok(pageRoutes.every(route => !route.key.includes("code/:code")));
 const cmsNavigation = [
   require("../src/service/defaultCmsBackofficeCapabilityService").getCapability(),
   require("../../../../nodics.foundation/modules/nCatalog/src/service/defaultCatalogBackofficeCapabilityService").getCapability(),
@@ -27,7 +40,35 @@ const validationService = require("../src/service/validation/defaultCmsContractV
 const interceptors = require("../src/interceptors/interceptors");
 const statusDefinitions = require("../src/utils/statusDefinitions");
 
-for (const schema of Object.values(schemas).filter(item => item.model === true)) {
+const receiverApproval = schemas.cmsRuntimeReceiverApproval;
+assert.strictEqual(receiverApproval.super, "runtimeReceiverApprovalRecord");
+const receiverBase = require("../../../../nodics.foundation/modules/nAuth/src/schemas/schemas").default[receiverApproval.super];
+const privateReceiver = { ...receiverBase, ...receiverApproval };
+assert.deepStrictEqual(privateReceiver.runtimeReceiverApprovalScopes, { immutableDelivery: null });
+assert.deepStrictEqual(privateReceiver.accessGroups, { serviceAccountUserGroup: 10 });
+assert.strictEqual(privateReceiver.backoffice.enabled, false);
+assert.strictEqual(privateReceiver.router.enabled, false);
+assert.deepStrictEqual(privateReceiver.runtimeReceiverApprovalValidators, {
+  immutableDelivery: 'DefaultCmsDeliveryService.validateImmutableDeliverySelection',
+});
+const deliveryOwner = require('../src/service/delivery/defaultCmsDeliveryService');
+const savedConfig = global.CONFIG;
+try {
+  for (const runtimeRole of ['STAGED', 'ONLINE', 'OPERATIONAL']) {
+    global.CONFIG = { get: key => ({ cms: { publication: { runtimeRole } }, runtimeRole: { publication: runtimeRole } })[key] };
+    assert.strictEqual(deliveryOwner.validateImmutableDeliverySelection({ entries: ['IMMUTABLE'] }), runtimeRole !== 'OPERATIONAL');
+    for (const entries of [[], 'IMMUTABLE', ['RETAINED'], ['immutable'], ['IMMUTABLE', 'IMMUTABLE'], [{ mode: 'IMMUTABLE' }]]) {
+      assert.strictEqual(deliveryOwner.validateImmutableDeliverySelection({ entries }), false);
+    }
+  }
+  global.CONFIG = { get: key => ({ cms: { publication: { runtimeRole: 'ONLINE' } }, runtimeRole: { publication: 'STAGED' } })[key] };
+  assert.strictEqual(deliveryOwner.validateImmutableDeliverySelection({ entries: ['IMMUTABLE'] }), false);
+} finally {
+  if (savedConfig === undefined) delete global.CONFIG;
+  else global.CONFIG = savedConfig;
+}
+
+for (const schema of Object.values(schemas).filter(item => item.model === true && item !== receiverApproval)) {
   assert.strictEqual(schema.accessGroups.cmsBusinessFullControlUserGroup, undefined);
   assert.deepStrictEqual(schema.dataRelease?.stagedSourceWriterGroups,
     schema.dataRelease?.stagedSourceOperation === "saveAll" ? ["cmsBusinessFullControlUserGroup"] : undefined);
@@ -764,7 +805,7 @@ async function verifySlotTemplateImportPhases() {
   });
   assert.deepStrictEqual(
     templateLookup.searchOptions,
-    { limit: 2, sort: { versionId: -1 } },
+    { pageNumber: 1, pageSize: 2, sort: { versionId: -1 } },
     "Staged reference validation must resolve the latest immutable revision deterministically",
   );
 

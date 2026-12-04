@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "index": "70.34",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "main": "nodics.js",
   "description": "Nodics Commerce Bank Transfer Payment method capability.",
   "nodics": {

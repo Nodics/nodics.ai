@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/pipelines/pipelines
  * @description Defines nEms pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nEms
+ * @layer pipeline
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

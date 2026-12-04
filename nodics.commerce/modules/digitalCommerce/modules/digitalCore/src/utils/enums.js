@@ -12,7 +12,7 @@
 /**
  * @module digitalCore/utils/enums
  * @description Defines bounded DigitalCore integration availability reasons.
- * @layer utils
+ * @layer config
  * @owner digitalCore
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

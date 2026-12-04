@@ -9,7 +9,13 @@
 
  */
 'use strict';
-/** @module commercialAgreement/config/properties @description Complete agreement mechanics defaults, never business selections. @layer config @owner commercialAgreement */
+/**
+ * @module commercialAgreement/config/properties
+ * @description Complete agreement mechanics defaults, never business selections.
+ * @layer config
+ * @owner commercialAgreement
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The commercialAgreement defaults remain the base.
+ */
 module.exports = {
     tooling: {
         commands: {
@@ -32,17 +38,16 @@ module.exports = {
         readPermission: 'commerce.agreement.read',
         writePermission: 'commerce.agreement.manage',
         enterpriseReference: {
-            connectionName: 'profile',
             apiVersion: 'v0',
             targetAuthority: { publication: 'OPERATIONAL' },
             timeoutMs: 30000,
             validation: { timeoutMs: { minimum: 1, maximum: 60000 } }
         },
         // Catalogue sources may be detached from the operational Agreement runtime.
-        // Deployments select REMOTE only when Product/Pricing authoring lives elsewhere.
+        // The installed catalogue ownership determines placement unless intentionally overridden.
         catalogueReferences: {
-            mode: 'LOCAL',
-            connectionName: 'commerceStaged',
+            mode: null,
+            connectionName: null,
             apiVersion: 'v0',
             targetAuthority: { publication: 'STAGED' },
             timeoutMs: 30000,
@@ -56,6 +61,5 @@ module.exports = {
             maximumConfiguredBound: 10000000
         }
     },
-    schemaPolicies: { commercialAgreement: { operational: { accessGroups: { serviceAccountUserGroup: 10 } } } },
-    apiExposure: { categories: { commerceManagement: { enabled: true } } }
+    schemaPolicies: { commercialAgreement: { operational: { accessGroups: { serviceAccountUserGroup: 10 } } } }
 };

@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "otp",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "aee9f5fd46115806c035175aa3af6a75c9652b350ef9f8152af7a349ec1aa8a6",
+      "releaseChecksum": "8f86ee4fe94a5407fc5974abf61043f88c553a765a9b3909906288aee5d20e78",
       "generatedHashes": {
-        "docs-v001/records/documentation/otpDocumentationNodeData.js": "75846f32f4214d3474e205b10aefeb9b9bf1f38ee11bff78a239375a80d2602c",
-        "docs-v001/records/documentation/otpDocumentationPageMetadataData.js": "8ff55a225f1ba988a4bdfe497215fbf26cc36b62fcd37ec2db19a72b8e8690ae",
-        "docs-v001/records/documentation/otpDocumentationPublicationStateData.js": "b21eb7a27996229360add6d7e88756b92e9dfa14547680151d495170e261dab6",
-        "docs-v001/records/documentation/otpDocumentationSearchMetadataData.js": "511263717592b8637232c364b5e04310764d86b652e0ba2461ae50ef2754e684",
-        "docs-v001/records/documentation/otpDocumentationComponentData.js": "f4b89d5e88ea975b201b71a408024772b429ff88d5022a9c814a470af35acd71",
-        "docs-v001/records/documentation/otpDocumentationPageData.js": "14058c3ba61f14d969a1d3d01c15dd14e056ee98cd482e3b00f6135c045e711f",
-        "docs-v001/records/documentation/otpDocumentationRouteData.js": "87f0c68156beddc379cdd519a71d6c7250918a6dc8e366470225d38bd4dc11e9",
-        "docs-v001/headers/100_otpDocumentationContentPackHeader.js": "2cd214add003a16117b3f2aefc6af5c49ac56377ee97be4baa92bbf03d81a998"
+        "docs-v001/records/documentation/otpDocumentationRelease002NodeData.js": "1a70454e2dc9c9694bccbb4a6a5dc99798a51a636b905974ab986e921af42424",
+        "docs-v001/records/documentation/otpDocumentationPageData.js": "e708fa7dd82da2b88018294bb74dabd49de88cac8bb3f031f2b92078b0cdee2c",
+        "docs-v001/records/documentation/otpDocumentationRelease002RouteData.js": "4937456c712e6747d8769a17bacb1c809c1b4039758e535c1916cd897ebdacca",
+        "docs-v001/records/documentation/otpDocumentationRelease003PageMetadataData.js": "55f7e42a7cf5af50a8319e9b66383c59908346712e2cc6a55f73af3d1f0048ee",
+        "docs-v001/records/documentation/otpDocumentationRelease003PublicationStateData.js": "d0d76e9de838b905298a2cbd72778dd2420f787fffce6cb749cfc18891a8ce31",
+        "docs-v001/records/documentation/otpDocumentationRelease003SearchMetadataData.js": "10110d44460e1a6f4e73b63c4963396483691efe07aad7295c95c8b869d26bb4",
+        "docs-v001/records/documentation/otpDocumentationRelease003ComponentData.js": "622a22b8effce95177bfaedbe09cd64200e6ff3a389fa407f1ca260588ae01e7",
+        "docs-v001/headers/100_otpDocumentationRelease003ContentPackHeader.js": "7e1b69ca9e3fe2c0112713b7688a041b7c9bebc8e3c4d55d6e412663a54684c5"
       },
       "includes": [
         {

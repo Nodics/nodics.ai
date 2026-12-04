@@ -12,8 +12,8 @@
 /**
  * @module copilotConversation/src/router/routers
  * @description Router definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer router
+ * @owner copilotConversation
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

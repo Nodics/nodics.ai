@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const crypto = require('crypto');
+const defaults = require('../../../config/properties').process.definitionContributions;
 
 /**
  * @module workflow/service/definition/DefaultProcessDefinitionContributionService
@@ -39,8 +40,46 @@ module.exports = {
         return 0;
     },
 
+    /** A manual Sample contains one checked JSON member and may only contribute the Workflow owner's human task diagram. */
+    loadManualSample: function (contribution) {
+        const root = contribution.sourceRoot;
+        const member = root + '/records/process/manualReview.json';
+        if (contribution.dataType !== 'sample' || !/^sample-v\d{3}$/.test(root) || contribution.moduleName !== 'workflow' ||
+            contribution.owningDomain !== 'workflow' || contribution.destinationRole !== 'PROCESS' ||
+            contribution.selectionPolicy !== 'EXPLICIT' || contribution.lifecycle !== 'OPERATIONAL_VERSIONED' ||
+            !isDeepStrictEqual(contribution.declaredFiles, [member])) {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'An explicit Workflow Sample must select its exact manual-review member');
+        }
+        return SERVICE.DefaultDataReleaseService.readContributionSourcePayload(contribution, 'PROCESS_DEFINITION', 'manualReview.json');
+    },
+
+    /** A Sample is an editable manual review. It can neither declare side effects nor assign or expand reviewer authority. */
+    validateManualSample: function (payload) {
+        const exact = (value, keys) => value && Object.getPrototypeOf(value) === Object.prototype &&
+            isDeepStrictEqual(Object.keys(value).sort(), keys.slice().sort());
+        const definition = payload?.definitions?.[0];
+        const graph = definition?.graph;
+        const actorPolicy = { permission: 'process.task.complete', enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' };
+        const invalid = () => { throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'The Workflow Sample must contain one signed employee review with no other execution'); };
+        if (!exact(payload, ['definitions']) || !Array.isArray(payload.definitions) || payload.definitions.length !== 1 ||
+            !exact(definition, ['code', 'name', 'ownerModule', 'policy', 'graph']) || definition.ownerModule !== 'workflow' ||
+            !isDeepStrictEqual(definition.policy, { startIdentity: 'SIGNED_EMPLOYEE', actorPolicy }) ||
+            !exact(graph, ['nodes', 'transitions']) || !Array.isArray(graph.nodes) || graph.nodes.length !== 3 ||
+            !Array.isArray(graph.transitions) || graph.transitions.length !== 2 ||
+            graph.nodes.some(node => !exact(node, ['code', 'type', 'name'])) ||
+            graph.transitions.some(edge => !exact(edge, ['code', 'source', 'target']))) invalid();
+        const nodes = Object.fromEntries(graph.nodes.map(node => [node.type, node.code]));
+        if (!nodes.START || !nodes.TASK || !nodes.END ||
+            !graph.transitions.some(edge => edge.source === nodes.START && edge.target === nodes.TASK) ||
+            !graph.transitions.some(edge => edge.source === nodes.TASK && edge.target === nodes.END)) invalid();
+    },
+
     /** Loads only JS payloads declared and checksum-qualified by nImport from a known Nodics module. */
     loadPayload: function (contribution) {
+        if (contribution.dataType === 'sample') return this.loadManualSample(contribution);
+        if (contribution.dataType !== undefined && contribution.dataType !== 'init') {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'A Process contribution must be Init or an explicit manual Sample');
+        }
         let owner = NODICS.getRawModule(contribution.moduleName);
         if (!owner || !owner.path) throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Contribution owner is unavailable');
         let candidates = (contribution.declaredFiles || []).filter(file =>
@@ -63,7 +102,13 @@ module.exports = {
             !/^\d+\.\d+\.\d+$/.test(contribution.version || '') || !/^[a-f0-9]{64}$/.test(contribution.checksum || '')) {
             throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Process definition contribution contract is invalid');
         }
-        let maximum = Number(this.getPolicy().maximumDefinitionsPerContribution || 50);
+        if (contribution.dataType === 'sample') this.validateManualSample(payload);
+        const { maximumDefinitionsPerContribution = defaults.maximumDefinitionsPerContribution } = this.getPolicy();
+        const maximum = typeof maximumDefinitionsPerContribution === 'string' && maximumDefinitionsPerContribution.trim()
+            ? Number(maximumDefinitionsPerContribution) : maximumDefinitionsPerContribution;
+        if (!Number.isSafeInteger(maximum) || maximum < 1) {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Process definition contribution limit is invalid');
+        }
         if (!payload || !Array.isArray(payload.definitions) || payload.definitions.length === 0 || payload.definitions.length > maximum) {
             throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Process definition contribution payload is invalid');
         }
@@ -166,15 +211,19 @@ module.exports = {
     qualifyRelease: async function (request) {
         let selection = request && request.releaseRequest;
         if (!selection || !Array.isArray(selection.releaseCodes) || selection.releaseCodes.length !== 1 ||
-            selection.modules || selection.dataType !== 'init') {
-            throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Select exactly one Init process contribution release');
+            selection.modules || !['init', 'sample'].includes(selection.dataType)) {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Select exactly one Init process contribution release or explicit manual Sample');
         }
         let plan = await SERVICE.DefaultDataReleaseService.preparePlan(request);
         if (plan.releases.length !== 1 || plan.releases[0].releaseCode !== selection.releaseCodes[0] ||
             plan.releases[0].installer !== 'PROCESS_DEFINITION' || plan.releases[0].destinationRole !== 'PROCESS') {
             throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Selected release is not a Process definition contribution');
         }
-        return plan.releases[0];
+        const qualified = plan.releases[0];
+        if ((qualified.dataType !== undefined || selection.dataType === 'sample') && qualified.dataType !== selection.dataType) {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Selected Process contribution type differs from the requested catalogue');
+        }
+        return qualified;
     },
 
     /** Reports qualified target and installed evidence before transition approval, without granting authority or writing state. */
@@ -314,6 +363,7 @@ module.exports = {
     /** Loads and validates detached definitions plus later-layer customer policy. */
     contributionDefinitions: function (contribution) {
         let payload = this.loadPayload(contribution);
+        if (contribution.dataType === 'sample') return this.validateContribution(contribution, payload);
         let definitions = this.validateContribution(contribution, payload).map(definition => {
             let customized = this.customizeDefinition(JSON.parse(JSON.stringify(definition)), contribution);
             if (!customized || customized.code !== definition.code || customized.ownerModule !== definition.ownerModule) {

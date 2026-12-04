@@ -9,12 +9,20 @@
 
  */
 
+/**
+ * @module import/test/systemCoreSampleDataCatalog
+ * @description Checks that enabled Init, Core and Sample headers in discovered backend modules match their owner data files.
+ * @layer test
+ * @owner import
+ * @override Add project-specific data contracts alongside the module that contributes the headers and records.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const repoRoot = path.resolve(__dirname, '../../../../../../');
 const dataTypes = ['init', 'core', 'sample'];
+const moduleDiscovery = require('../../../../nTooling/src/service/context/defaultModuleLlmContextUtilsService');
 
 function walk(dir, matcher, result = []) {
     if (!fs.existsSync(dir)) {
@@ -32,27 +40,6 @@ function walk(dir, matcher, result = []) {
         }
     });
     return result;
-}
-
-function collectBackendModules() {
-    let rootPackage = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-    let modules = [];
-    (rootPackage.workspaces || []).forEach(workspaceName => {
-        walk(path.join(repoRoot, workspaceName), (filePath, fileName) => {
-            if (fileName !== 'package.json') {
-                return false;
-            }
-            let packageJson = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-            if (packageJson.nodics && packageJson.nodics.loadableByNodicsModuleLoader !== false) {
-                modules.push({
-                    name: packageJson.name,
-                    path: path.dirname(filePath)
-                });
-            }
-            return false;
-        });
-    });
-    return modules;
 }
 
 function getActiveDataTypeRoots(activeModules) {
@@ -124,7 +111,8 @@ function getEnabledHeaders(headerFiles) {
 
 let failures = [];
 let scannedRoots = [];
-let activeModules = collectBackendModules();
+let activeModules = moduleDiscovery.scanModules(repoRoot).filter(moduleObject =>
+    moduleObject.packageJson.nodics && moduleObject.packageJson.nodics.loadableByNodicsModuleLoader !== false);
 let activeDataTypeRoots = getActiveDataTypeRoots(activeModules);
 
 activeDataTypeRoots.forEach(dataTypeRoot => {

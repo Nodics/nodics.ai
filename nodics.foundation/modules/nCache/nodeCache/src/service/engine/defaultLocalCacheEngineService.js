@@ -9,14 +9,13 @@
 
  */
 
-const NodeCache = require("node-cache");
 const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nCache/nodeCache/src/service/engine/defaultLocalCacheEngineService
  * @description Implements nCache default local cache engine service business behavior and extension logic.
  * @layer service
- * @owner nCache
+ * @owner nodeCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -59,7 +58,8 @@ module.exports = {
     initCache: function (localCacheConfig, moduleName) {
         return new Promise((resolve, reject) => {
             try {
-                let client = new NodeCache(localCacheConfig.options);
+                const NodeCache = require('node-cache');
+                const client = new NodeCache(localCacheConfig.options);
                 resolve({
                     code: 'SUC_CACHE_00000',
                     result: client
@@ -135,10 +135,13 @@ module.exports = {
 
     registerEvents: function (options) {
         let moduleObject = NODICS.getModule(options.moduleName);
+        if (typeof options.storagePrefix !== 'string' || !options.storagePrefix)
+            throw new CLASSES.CacheError('ERR_CACHE_00009', 'Local cache events require the selected channel namespace');
         _.each(options.options.events, (trigger, event) => {
             let serviceName = trigger.substring(0, trigger.indexOf('.'));
             let functionName = trigger.substring(trigger.indexOf('.') + 1, trigger.length);
             options.publishClient.on(event, function (key, value) {
+                if (typeof key !== 'string' || !key.startsWith(options.storagePrefix)) return;
                 if (key.startsWith('authToken_')) {
                     key = key.substring(10, key.length);
                 }

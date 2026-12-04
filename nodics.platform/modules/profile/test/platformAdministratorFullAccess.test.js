@@ -9,9 +9,13 @@
 
  */
 
-/** @module profile/test/platformAdministratorFullAccess
- * @description Exercises reserved authority and reviewed native-account adoption with real governance/stamp owners and isolated persistence.
- * @owner profile @layer test
+/**
+ * @module profile/test/platformAdministratorFullAccess
+ * @description Exercises reserved authority and reviewed native-account adoption with real governance/stamp
+ *   owners and isolated persistence.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -51,7 +55,7 @@ function fixture(t) {
     permissions: code === groupCode ? ['*'] : [] }));
   const enterprises = [{ _id: 'platform-id', code: 'PLATFORM', tenant: 'authority', active: true }];
   const state = { fresh: true, bootstrap: false }, writes = [], registered = [], audits = [];
-  const envelope = rows => ({ code: 'SUC_READ', count: rows.length, result: structuredClone(rows) });
+  const envelope = rows => ({ code: 'SUC_FIND_00000', count: rows.length, result: structuredClone(rows) });
   const port = rows => ({ get: async request => envelope(rows.filter(row => matches(row, request.query || {}))) });
   const catalogue = { ...catalogueSource, rows: async (name, query) => {
     const rows = name === 'DefaultPermissionService' ? permissions : groups;
@@ -86,7 +90,7 @@ function fixture(t) {
     selected.forEach(row => Object.assign(row, structuredClone(request.model)));
     if (selected.length === 1) await stamps.registerPreparedPrincipalUpdate(request);
     if (state.afterUpdate) state.afterUpdate(request);
-    return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: selected.length } };
+    return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: selected.length, modifiedCount: selected.length } };
   } };
   global.SERVICE = {
     DefaultLoggerService: { assertSensitiveRequest() {}, inheritRequestPrivacy() {} },
@@ -177,6 +181,27 @@ test('existing owner stamp-only invalidation stays available; system authority c
   await principal.validateUpdate(request);
   await assert.rejects(principal.validateUpdate({ ...request, model: { userGroups: ['adminGroup'] } }));
   await assert.rejects(principal.validateUpdate({ ...request, model: { userGroups: [...f.person.userGroups] } }));
+});
+
+test('principal mutation requires a confirmed original record and each confirmed active group', async t => {
+  const f = fixture(t), request = { tenant: 'authority', schemaModel: { schemaName: 'employee' },
+    authData: { isSystem: true }, query: { _id: f.person._id }, model: { authVersion: 8 } };
+  const read = SERVICE.DefaultEmployeeService.get;
+  for (const reply of [{ code: 'SUC_UPD_00000', result: [f.person] },
+      { code: 'SUC_FIND_00000', failed: true, result: [f.person] },
+      { code: 'SUC_FIND_00000', total: 2, result: [f.person] },
+      { code: 'SUC_FIND_00000', result: [{ ...f.person, _id: 'different' }] }]) {
+    SERVICE.DefaultEmployeeService.get = async () => reply;
+    await assert.rejects(principal.validateUpdate(request), { code: 'ERR_AUTH_00003' });
+  }
+  SERVICE.DefaultEmployeeService.get = read;
+  const selected = { ...request, model: { userGroups: ['employeeUserGroup'], principalType: 'human' } };
+  for (const reply of [{ code: 'SUC_SAVE_00000', result: [{code:'employeeUserGroup',active:true}] },
+      { code: 'SUC_FIND_00000', acknowledged: false, result: [{code:'employeeUserGroup',active:true}] },
+      { code: 'SUC_FIND_00000', result: [{code:'employeeUserGroup',active:false}] }]) {
+    SERVICE.DefaultUserGroupService.get = async () => reply;
+    await assert.rejects(principal.validateSave(selected), { code: 'ERR_AUTH_00003' });
+  }
 });
 
 test('reserved group updates by database id and removal require fresh Platform authority', async t => {

@@ -18,10 +18,42 @@
  */
 module.exports = {
   profile: {
+    customerBrowserSignupAdmission: {
+      inspect: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup", "adminGroup"],
+        permission: "profile.customer.register", apiExposure: "profileManagement",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/identity/browser-signup/inspect", method: "POST",
+        controller: "DefaultCustomerBrowserSignupAdmissionController", operation: "inspect",
+      },
+      configure: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup", "adminGroup"],
+        permission: "profile.customer.register", apiExposure: "profileManagement",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/identity/browser-signup/configure", method: "POST",
+        controller: "DefaultCustomerBrowserSignupAdmissionController", operation: "configure",
+      },
+    },
+    externalApplicationEnrollment: {
+      inspect: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup", "adminGroup"],
+        permission: "profile.enterpriseAccess.assign", apiExposure: "profileManagement",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/identity/external-applications/inspect", method: "POST",
+        controller: "DefaultExternalApplicationEnrollmentController", operation: "inspect",
+      },
+      configure: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup", "adminGroup"],
+        permission: "profile.enterpriseAccess.assign", apiExposure: "profileManagement",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/identity/external-applications/configure", method: "POST",
+        controller: "DefaultExternalApplicationEnrollmentController", operation: "configure",
+      },
+    },
     giftNotificationRecipients: {
       resolve: {
         secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-        permissionConfig: "profileGiftNotifications.permission", apiExposure: "moduleInternal",
+        permissionConfig: "profileGiftNotifications.permission", apiExposure: { category: "profileInternal", requireAdmission: true },
         requestPrivacy: { sensitive: true }, cache: { enabled: false },
         key: "/internal/bundles/gifts/notification-recipients", method: "POST",
         controller: "DefaultProfileGiftNotificationRecipientController", operation: "resolve",
@@ -30,7 +62,7 @@ module.exports = {
     auctionNotificationRecipients: {
       resolve: {
         secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-        permissionConfig: "profileAuctionNotifications.permission", apiExposure: "moduleInternal",
+        permissionConfig: "profileAuctionNotifications.permission", apiExposure: { category: "profileInternal", requireAdmission: true },
         requestPrivacy: { sensitive: true }, cache: { enabled: false },
         key: "/internal/auctions/notification-recipients", method: "POST",
         controller: "DefaultProfileAuctionNotificationRecipientController", operation: "resolve",
@@ -39,7 +71,7 @@ module.exports = {
     couponNotificationRecipients: {
       resolve: {
         secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-        permissionConfig: "profileCouponNotifications.permission", apiExposure: "moduleInternal",
+        permissionConfig: "profileCouponNotifications.permission", apiExposure: { category: "profileInternal", requireAdmission: true },
         requestPrivacy: { sensitive: true }, cache: { enabled: false },
         key: "/internal/coupons/notification-recipients", method: "POST",
         controller: "DefaultProfileCouponNotificationRecipientController", operation: "resolve",
@@ -55,7 +87,7 @@ module.exports = {
     transferNotificationRecipients: {
       resolve: {
         secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-        permission: "profile.transfer.notification.recipient.resolve", apiExposure: "moduleInternal",
+        permission: "profile.transfer.notification.recipient.resolve", apiExposure: { category: "profileInternal", requireAdmission: true },
         requestPrivacy: { sensitive: true }, cache: { enabled: false },
         key: "/internal/transfers/notification-recipients", method: "POST",
         controller: "DefaultProfileTransferNotificationRecipientController", operation: "resolve",
@@ -101,7 +133,7 @@ module.exports = {
         secured: true,
         authTokenTypes: ["service"],
         accessGroups: ["serviceAccountUserGroup"],
-        permissionConfig: "profileTenantProvisioning.inventoryPermission",
+        permissionConfig: "profile.tenantProvisioning.inventoryPermission",
         apiExposure: "profileTenantProvisioning",
         requestPrivacy: { sensitive: true },
         cache: { enabled: false },
@@ -110,11 +142,25 @@ module.exports = {
         controller: "DefaultTenantNamespaceBindingController",
         operation: "inventory",
       },
+      reviewSuccessor: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["adminGroup", "runtimeConfigAdminUserGroup"],
+        permission: "identity.migration.apply", apiExposure: "profileTenantProvisioning",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/internal/tenants/:tenantCode/namespace-bindings/successor/review", method: "POST",
+        controller: "DefaultTenantNamespaceBindingController", operation: "reviewSuccessor",
+      },
+      adoptSuccessor: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["adminGroup", "runtimeConfigAdminUserGroup"],
+        permission: "identity.migration.apply", apiExposure: "profileTenantProvisioning",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/internal/tenants/:tenantCode/namespace-bindings/successor/adopt", method: "POST",
+        controller: "DefaultTenantNamespaceBindingController", operation: "adoptSuccessor",
+      },
       bind: {
         secured: true,
         authTokenTypes: ["service"],
         accessGroups: ["serviceAccountUserGroup"],
-        permissionConfig: "profileTenantProvisioning.permission",
+        permissionConfig: "profile.tenantProvisioning.permission",
         apiExposure: "profileTenantProvisioning",
         requestPrivacy: { sensitive: true },
         cache: { enabled: false },
@@ -653,8 +699,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "GET",
-          url: "http://host:port/nodics/profile/auth/token/:tntCode",
           body: {
             "x-api-key": "xxxxxx--xxxx---xxxx---xxxxx",
           },
@@ -675,8 +719,6 @@ module.exports = {
           requestType: "secured",
           message:
             "x-enterprise-code header is preferred; legacy entCode header is deprecated",
-          method: "GET",
-          url: "http://host:port/nodics/profile/enterprise/get",
         },
       },
       getTenants: {
@@ -692,8 +734,6 @@ module.exports = {
         operation: "getTenants",
         help: {
           requestType: "secured",
-          method: "GET",
-          url: "http://host:port/nodics/profile/tenant/get",
         },
       },
       searchEnterprises: {
@@ -1204,8 +1244,6 @@ module.exports = {
           requestType: "pre-authentication",
           message:
             "Send loginId and password in the JSON body; x-enterprise-code is the enterprise header",
-          method: "POST",
-          url: "http://host:port/nodics/profile/employee/authenticate",
           parameters: [
             {
               name: "x-enterprise-code",
@@ -1225,6 +1263,7 @@ module.exports = {
         },
       },
       authenticateEmployeeBrowser: {
+        apiExposure: { category: "profileEmployeeBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
         key: "/employee/browser/authenticate",
@@ -1235,11 +1274,10 @@ module.exports = {
           requestType: "pre-authentication",
           message:
             "Authenticate an employee and establish a secure browser refresh session",
-          method: "POST",
-          url: "http://host:port/nodics/profile/employee/browser/authenticate",
         },
       },
       restoreEmployeeBrowser: {
+        apiExposure: { category: "profileEmployeeBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
         key: "/employee/browser/restore",
@@ -1250,11 +1288,10 @@ module.exports = {
           requestType: "browser-session",
           message:
             "Rotate the HttpOnly browser refresh session after CSRF validation",
-          method: "POST",
-          url: "http://host:port/nodics/profile/employee/browser/restore",
         },
       },
       logoutEmployeeBrowser: {
+        apiExposure: { category: "profileEmployeeBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
         key: "/employee/browser/logout",
@@ -1265,13 +1302,12 @@ module.exports = {
           requestType: "browser-session",
           message:
             "Revoke and clear the browser refresh session after CSRF validation",
-          method: "POST",
-          url: "http://host:port/nodics/profile/employee/browser/logout",
         },
       },
       externalCustomerLaunch: {
         secured: false,
         accessGroups: ["userGroup"],
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/customer/external/launch",
         method: "POST",
@@ -1286,6 +1322,7 @@ module.exports = {
         secured: true,
         authTokenTypes: ["access"],
         accessGroups: ["customerUserGroup"],
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/customer/external/origin",
         method: "POST",
@@ -1298,6 +1335,7 @@ module.exports = {
         },
       },
       authenticateCustomerBrowser: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
         cache: { enabled: false },
@@ -1311,6 +1349,7 @@ module.exports = {
         },
       },
       registerCustomerBrowser: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
         requestPrivacy: { sensitive: true },
@@ -1325,6 +1364,7 @@ module.exports = {
         },
       },
       restoreCustomerBrowser: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
         cache: { enabled: false },
@@ -1338,6 +1378,7 @@ module.exports = {
         },
       },
       logoutCustomerBrowser: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
         cache: { enabled: false },
@@ -1351,10 +1392,12 @@ module.exports = {
         },
       },
       prepareExternalBrowserSession: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: true,
         authTokenTypes: ["service"],
         accessGroups: ["serviceAccountUserGroup"],
         permission: "profile.externalIdentity.prepare",
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/internal/external-identity/browser-handoff",
         method: "POST",
@@ -1362,8 +1405,10 @@ module.exports = {
         operation: "prepareExternalSession",
       },
       completeExternalBrowserSession: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/customer/browser/external/complete",
         method: "POST",
@@ -1379,6 +1424,7 @@ module.exports = {
         accessGroups: ["serviceAccountUserGroup"],
         authTokenTypes: ["service"],
         permission: "communication.request",
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/internal/external-identity/destination",
         method: "POST",
@@ -1386,8 +1432,10 @@ module.exports = {
         operation: "destination",
       },
       externalCustomerBrowser: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: false,
         accessGroups: ["userGroup"],
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/customer/browser/external/session",
         method: "POST",
@@ -1399,9 +1447,11 @@ module.exports = {
         },
       },
       linkExternalCustomer: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: true,
         accessGroups: ["customerUserGroup"],
         authTokenTypes: ["access"],
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/customer/browser/external/link",
         method: "POST",
@@ -1413,9 +1463,11 @@ module.exports = {
         },
       },
       unlinkExternalCustomer: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: true,
         accessGroups: ["customerUserGroup"],
         authTokenTypes: ["access"],
+        requestPrivacy: { sensitive: true },
         cache: { enabled: false },
         key: "/customer/browser/external/unlink",
         method: "POST",
@@ -1437,8 +1489,6 @@ module.exports = {
           requestType: "pre-authentication",
           message:
             "Send loginId and password in the JSON body; x-enterprise-code is the enterprise header",
-          method: "POST",
-          url: "http://host:port/nodics/profile/customer/authenticate",
           parameters: [
             {
               name: "x-enterprise-code",
@@ -1467,8 +1517,6 @@ module.exports = {
         help: {
           requestType: "public",
           message: "Exchange a refresh token once for a rotated token pair",
-          method: "POST",
-          url: "http://host:port/nodics/profile/token/refresh",
           body: { refreshToken: "" },
         },
       },
@@ -1483,8 +1531,6 @@ module.exports = {
         help: {
           requestType: "secured",
           message: "Revoke the current access token and optional refresh token",
-          method: "POST",
-          url: "http://host:port/nodics/profile/token/logout",
           body: { refreshToken: "" },
         },
       },
@@ -1502,8 +1548,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/profile/authorize",
         },
       },
     },
@@ -1755,6 +1799,34 @@ module.exports = {
         controller: "DefaultIdentityGovernanceController",
         operation: "updateServiceScopes",
       },
+      changeAdministratorPassword: {
+        secured: true,
+        authTokenTypes: ["access"],
+        accessGroups: ["runtimeConfigAdminUserGroup"],
+        permission: "identity.credential.rotate",
+        requestPrivacy: { sensitive: true },
+        cache: { enabled: false },
+        key: "/identity/credential/change-password",
+        method: "POST",
+        controller: "DefaultIdentityGovernanceController",
+        operation: "changeAdministratorPassword",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                required: ["currentPassword", "newPassword"],
+                properties: {
+                  currentPassword: { type: "string", minLength: 1, maxLength: 1024, writeOnly: true },
+                  newPassword: { type: "string", minLength: 1, maxLength: 72, writeOnly: true },
+                },
+              },
+            },
+          },
+        },
+      },
       rotateServiceKey: {
         secured: true,
         accessGroups: ["runtimeConfigAdminUserGroup"],
@@ -1777,8 +1849,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/profile/customer/exist",
           body: {
             loginId: "",
           },
@@ -1808,8 +1878,6 @@ module.exports = {
           requestType: "secured",
           message:
             "Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated",
-          method: "POST",
-          url: "http://host:port/nodics/profile/customer/signUp",
           body: {
             //complete customer profile data
           },
@@ -2126,7 +2194,7 @@ module.exports.profile.loadDefaults.applyEmployeeApplicationDecision = {
   accessGroups: ["serviceAccountUserGroup"],
   permissionConfig:
     "enterpriseManagement.applications.review.callbackPermission",
-  apiExposure: "moduleInternal",
+  apiExposure: { category: "profileInternal", requireAdmission: true },
   key: "/enterprise-access/applications/process-decision",
   method: "POST",
   cache: { enabled: false },

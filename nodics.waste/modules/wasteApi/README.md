@@ -37,14 +37,15 @@ context comes from the authenticated controller envelope; payload fields cannot
 select tenant configuration or adapters. See the
 [impact provider guide](../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js).
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Waste supplies the shared category `wasteInternal`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 ## Canonical Waste Acceptance
 
 Waste API owns the protected `acceptance:waste-management` command and its
-complete exported suite. Customer fixture data is supplied through effective
-WASTE runtime `tooling.acceptance.wasteManagement.fixture`, resolved by nConfig.
+complete exported suite. nTooling selects the Waste receiver and resolves `wasteManagement.fixture`
+from `test/fixtures/acceptance.json` and its optional environment overlay.
 Declarative fixture properties contain `dataModule`, `ruleRecordsPath`,
 `impactProfileRecordsPath` and `impactProfileCode`. The existing module registry
 must identify exactly one owner. Paths are owner-relative JS/JSON data files;
@@ -79,3 +80,9 @@ They are not live router, import or database evidence. Former customer scripts'
 manual bootstrap/generated-model/import paths are intentionally not relocated.
 Operators must run separate authorized import/persistence acceptance before
 claiming that evidence. No reset, force-current import, or Docker run is implied.
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

@@ -29,3 +29,16 @@ owns the WASTE_COLLECTION location capability in Core.
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteCollection.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Collection Point Type makes its code, base location category and location type
+code eligible for scoped Knowledge evidence through the existing schema
+descriptor. These are reference fields. Collection point records, operator
+references and receipt and verification policy fields retain their own access
+and purpose. The Knowledge owner handles selection and approved builds.

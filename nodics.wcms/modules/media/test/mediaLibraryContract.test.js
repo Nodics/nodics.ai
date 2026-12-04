@@ -12,9 +12,11 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module media/test/MediaLibraryContract
- * @description Verifies scoped library projection, real registration contracts and exact-version owner delegation without runtime providers.
+ * @description Verifies scoped library projection, real registration contracts and exact-version owner
+ *   delegation without runtime providers.
  * @layer test
  * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -298,7 +300,7 @@ function qualify(f) {
     SERVICE.DefaultMediaRetainedPublicationService = {
         ...retained,
         capture: async (identity, request) => {
-            retained.assertScope(request, 'STAGED');
+            await retained.assertScope(request, 'STAGED');
             retained.assertVersionedSource(request);
             calls.push(['capture', identity]);
             return {
@@ -491,6 +493,10 @@ test('real workflow owner enforces selected Staged authority and caller read/sta
     };
     NODICS.getRawModule = () => ({ metaData: require('../package.json') });
     NODICS.getModule = () => ({ rawSchema: require('../src/schemas/schemas').media });
+    SERVICE.DefaultRuntimeReceiverApprovalService = {
+        scope: (tenant, moduleName, operation) => ({ code: [tenant, moduleName, operation].join(':') }),
+        read: async () => undefined
+    };
     SERVICE.DefaultModuleRegistrationAgentService = { ...agentSource, getLocalModules: () => ['media'] };
     SERVICE.DefaultPublicationLifecycleService.getWorkflowProvider = () =>
         owner;
@@ -884,7 +890,7 @@ test('actual Media capability and generic workspaces satisfy strict BackOffice c
         defaults.schemaPolicies.media.publicationVersioned.cases.ONLINE.isVersionedEnabled,
         false
     );
-    assert.equal(defaults.media.publication.versionProviderEnabled, false);
+    assert.equal(defaults.media.publication.versionProviderEnabled, null);
 });
 
 test('Media capability hash is independent of physical host naming and explicit publication context', (t) => {

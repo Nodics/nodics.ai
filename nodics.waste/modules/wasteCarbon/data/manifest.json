@@ -50,55 +50,6 @@
         "init-v001/records/identity/wasteCarbonPermissionData.js": "f9a59044e462d1ea4857505d7a16be5242f7717f8a0ff38b4e9849251d936f72"
       }
     },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "wasteCarbon",
-      "version": "0.0.1",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 1,
-      "components": 1,
-      "routes": 1,
-      "releaseChecksum": "aad198eb981558e11ac57cfa2cc4e8ab195af61698281763069edd2355511190",
-      "generatedHashes": {
-        "docs-v001/headers/100_wasteCarbonDocumentationContentPackHeader.js": "9ad3cd751d029b1db3d8b1a222f60750e2b0de3a472827d047916d45453f192a",
-        "docs-v001/records/documentation/wasteCarbonDocumentationComponentData.js": "b533a5eed0190cbeffe1b2a80aa65f08d54b255698a8425055979eebb2ce1e21",
-        "docs-v001/records/documentation/wasteCarbonDocumentationNodeData.js": "df2390b60605743ba159e701c4e24d3b88f17ffb39c4ba8581a641735161a8e0",
-        "docs-v001/records/documentation/wasteCarbonDocumentationPageData.js": "5f30945041093460c4a3b3fe7d364f8c60a77098576fda235d63625db494b9f4",
-        "docs-v001/records/documentation/wasteCarbonDocumentationPageMetadataData.js": "d3f0cafe07c202410185274301be7186c0b183cb41b3f352b19904dee6e06d77",
-        "docs-v001/records/documentation/wasteCarbonDocumentationPublicationStateData.js": "289fcbe7474e292bea5efbed8bd38f6af43bdbbeca50fbd152bc7eaa524a924b",
-        "docs-v001/records/documentation/wasteCarbonDocumentationRouteData.js": "0fa81f492075f1ff090641c5cf6df761d4cd7c46355334e19f9f82344ccd42b5",
-        "docs-v001/records/documentation/wasteCarbonDocumentationSearchMetadataData.js": "19de070dbf0530047398db222f7c79e3bb9e7ced426b756ba3c96ffabf146f60"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ]
-    },
     "participantAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
@@ -136,6 +87,55 @@
           "version": "0.0.1",
           "checksum": "6a71b997ef08f8e7626d0a32f9d7177d9ef73f51dc4e87b66758f13cc1b09ba3",
           "partition": "DEFAULT"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "wasteCarbon",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "839c3f2768dfd902b00cbf9983c0221362afeaf1986b8cb80ebbafdce9d9b40a",
+      "generatedHashes": {
+        "docs-v001/records/documentation/wasteCarbonDocumentationComponentData.js": "570bac0ac2f5d3f702803ac8b3296ddc2f875ad9484b47f214325c42bf3695e0",
+        "docs-v001/records/documentation/wasteCarbonDocumentationNodeData.js": "d77c3b6deeb7844331717f790b83d4dcffd8484d1df5463a187e246cc8555cbe",
+        "docs-v001/records/documentation/wasteCarbonDocumentationPageData.js": "5affb792d79f22ea5d8decb2fdbd3688008e0f6b6fdd634cee256a81e51d39d9",
+        "docs-v001/records/documentation/wasteCarbonDocumentationPageMetadataData.js": "bb7cd0c7a8efcdcb8290c7c090271d094e6ccdfe0cb442fa8d0fb73001a0666d",
+        "docs-v001/records/documentation/wasteCarbonDocumentationRouteData.js": "94d117168e2b34572c789eda045d859050d94f712cdf553376653373325ff9fa",
+        "docs-v001/records/documentation/wasteCarbonDocumentationSearchMetadataData.js": "3e66d3c2c03cd6148cc9e6148a2c57cec3cec62377e28bdd8a98dcaf2c10b5d0",
+        "docs-v001/headers/100_wasteCarbonDocumentationRelease002ContentPackHeader.js": "993c88c75456a6b778ed7a4947797144612e6beed4ea7872560d6e36f178971e",
+        "docs-v001/records/documentation/wasteCarbonDocumentationRelease002PublicationStateData.js": "9cf37d021e9648514c65da11e781ce6720c4e88c01c95d5010d9b509ab705a41"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
         }
       ]
     }

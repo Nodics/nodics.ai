@@ -17,6 +17,8 @@
  * @override Project modules may replace this interceptor to resolve renderers from a different mapping source or rendering policy.
  * @property {Object} SERVICE.DefaultCmsTypeCode2RendererService Loads renderer mappings for CMS type codes.
  */
+const { isCompleteGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
     /**
      * Initializes CMS renderer enrichment handlers during service registration.
@@ -69,49 +71,30 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves after renderer lookup completes for all models.
      * @sideEffects Mutates `model.renderer` and `model.rendererContractVersion` when a type-code mapping is found.
      */
-    fatchItemRenderer: function (request, models, counter = 0) {
-        return new Promise((resolve, reject) => {
-            if (models && counter < models.length) {
-                let model = models[counter];
-                let typeCode = model.typeCode;
-                if (UTILS.isObject(typeCode)) {
-                    typeCode = typeCode.code;
-                }
-                if (typeCode) {
-                    SERVICE.DefaultCmsTypeCode2RendererService.get({
-                        tenant: request.tenant,
-                        authData: request.authData,
-                        options: request.options,
-                        query: {
-                            code: typeCode
-                        }
-                    }).then(success => {
-                        if (success.result && success.result.length > 0) {
-                            let mapping = success.result[0];
-                            model.renderer = model.renderer || mapping.renderer;
-                            model.rendererContractVersion = mapping.contractVersion || 1;
-                            model.rendererChannels = mapping.channels || ['web'];
-                            model.rendererDeprecated = mapping.deprecated === true;
-                            if (mapping.replacementRenderer) model.rendererReplacement = mapping.replacementRenderer;
-                        }
-                        this.fatchItemRenderer(request, models, ++counter).then(success => {
-                            resolve(success);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
-                } else {
-                    this.fatchItemRenderer(request, models, ++counter).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }
-            } else {
-                resolve(true);
+    fatchItemRenderer: async function (request, models, counter = 0) {
+        const tenant = request.tenant;
+        for (const model of (models || []).slice(counter)) {
+            const typeCode = UTILS.isObject(model.typeCode) ? model.typeCode.code : model.typeCode;
+            if (!typeCode) continue;
+            const response = await SERVICE.DefaultCmsTypeCode2RendererService.get({
+                tenant,
+                authData: request.authData,
+                options: request.options,
+                searchOptions: { pageNumber: 1, pageSize: 2 },
+                query: { code: typeCode }
+            });
+            if (!isCompleteGeneratedFind(response, 1) || request.tenant !== tenant ||
+                response.result.some(row => row.code !== typeCode || (row.tenant !== undefined && row.tenant !== tenant))) {
+                throw new Error('CMS renderer mapping could not be verified');
             }
-        });
+            const [mapping] = response.result;
+            if (!mapping) continue;
+            model.renderer = model.renderer || mapping.renderer;
+            model.rendererContractVersion = mapping.contractVersion || 1;
+            model.rendererChannels = mapping.channels || ['web'];
+            model.rendererDeprecated = mapping.deprecated === true;
+            if (mapping.replacementRenderer) model.rendererReplacement = mapping.replacementRenderer;
+        }
+        return true;
     }
 };

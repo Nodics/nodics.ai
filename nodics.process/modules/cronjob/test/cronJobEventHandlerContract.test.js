@@ -47,9 +47,7 @@ global.ENUMS = {
         SUCCESS: { key: 'SUCCESS' },
         ERROR: { key: 'ERROR' }
     },
-    CronJobState: {
-        FINISHED: { key: 'FINISHED' }
-    }
+    CronJobState: {}
 };
 
 global.CLASSES = {
@@ -78,6 +76,8 @@ let shouldFetchFail = false;
 
 global.SERVICE = {
     DefaultModuleService: {
+        isModuleEndpointAvailable: ({ moduleName }) => moduleName === 'nems',
+        buildInternalAuthorizationHeader: require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService').buildInternalAuthorizationHeader,
         buildRequest: function (request) {
             buildRequests.push(request);
             return Object.assign({ built: true }, request);
@@ -124,14 +124,26 @@ eventHandlerJobService.LOG = logger;
     assert.strictEqual(url.moduleName, 'nems', 'event handler should call the configured NEMS module');
     assert.strictEqual(url.apiName, '/event/process', 'event handler should target event processing API');
     assert.strictEqual(url.header.Authorization, 'Bearer token-tenantA', 'event handler should use tenant internal auth token');
+    assert.deepStrictEqual(url.secureTransport, { required: true });
+    assert.strictEqual(url.followRedirects, false);
 
+    const cron = require('../src/service/trigger/defaultCronJobTriggerHandlerService');
+    const internal = {module:'nems',uri:'/owned/run',method:'POST',body:{scope:'selected'}};
+    const selected = cron.prepareInternalURL({ tenant:'tenantA', jobDetail:{internal} });
+    assert.deepStrictEqual(selected.secureTransport,{required:true}); assert.strictEqual(selected.followRedirects,false);
+    assert.strictEqual(selected.header.Authorization, 'Bearer token-tenantA');
+    const previousCount = buildRequests.length;
+    SERVICE.DefaultModuleService.isModuleEndpointAvailable = () => false;
+    assert.throws(() => eventHandlerJobService.prepareURL(definition));
+    assert.throws(() => cron.prepareInternalURL({tenant:'tenantA',jobDetail:{internal}}));
+    assert.strictEqual(buildRequests.length,previousCount); assert.strictEqual(fetchRequests.length,0);
+    SERVICE.DefaultModuleService.isModuleEndpointAvailable = ({moduleName}) => moduleName === 'nems';
     let success = await eventHandlerJobService.triggerEventHandlerJob(definition, {});
     assert.strictEqual(success.code, 'SUC_JOB_00000', 'successful NEMS processing should resolve as job success envelope');
-    assert.strictEqual(definition.lastResult, 'SUCCESS', 'successful NEMS processing should mark last result success');
-    assert.strictEqual(definition.state, 'FINISHED', 'successful NEMS processing should finish the job');
-    assert.strictEqual(savedLogs.length, 1, 'successful NEMS processing should save a log when enabled');
-    assert.strictEqual(savedJobs[0].model.code, 'eventProcessor', 'successful NEMS processing should persist job state');
-
+    assert.equal(definition.lastResult, undefined);
+    assert.equal(definition.state, undefined);
+    assert.deepEqual(savedJobs, []);
+    assert.deepEqual(savedLogs, []);
     shouldFetchFail = true;
     definition = {
         code: 'eventProcessorFailure',
@@ -139,14 +151,15 @@ eventHandlerJobService.LOG = logger;
         logResult: true
     };
 
-    success = await eventHandlerJobService.triggerEventHandlerJob(definition, {});
-    assert.strictEqual(success.code, 'SUC_JOB_00000', 'failed NEMS processing should still resolve after recording job error');
-    assert.strictEqual(definition.lastResult, 'ERROR', 'failed NEMS processing should mark last result error');
-    assert.strictEqual(definition.state, 'FINISHED', 'failed NEMS processing should finish the job');
-    assert.strictEqual(savedLogs.length, 2, 'failed NEMS processing should save an error log when enabled');
+    await assert.rejects(eventHandlerJobService.runJob({ definition, job: {} }), /nems failed/);
+    assert.equal(definition.state, undefined);
+    assert.deepEqual(savedJobs, []);
+    assert.deepEqual(savedLogs, []);
     assert.strictEqual(fetchRequests[1].connectionType, 'abstract', 'missing target node should use abstract module connection');
 
-    console.log('CronJob event handler contract validated: NEMS request, state update, logs');
+    SERVICE.DefaultModuleService.fetch = async () => ({ code: 'ERR_SYS_00000' });
+    await assert.rejects(eventHandlerJobService.runJob(definition), /did not confirm/);
+    console.log('Cron event target follows receiver acknowledgement and scheduler-owned bookkeeping');
 })().catch((error) => {
     console.error(error);
     process.exit(1);

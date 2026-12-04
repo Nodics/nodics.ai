@@ -65,11 +65,17 @@ acknowledgement. Its generated asset/event records remain authoritative.
 
 `DefaultDigitalCarbonComponentService` calls the actual WasteCarbon holdings,
 reservation, transfer, release and transfer-finalization APIs through configured
-Waste authority. Carbon qualification defaults false and is unchanged by this
-source integration. The adapter declares `retainsTransferLock:true`: TRANSFERRED
-evidence carries destinationHold HELD, and recipient quantity remains reserved
-until Digital retains every transfer receipt. Mixed certificate/carbon and
-multi-carbon manifests use the normal complete-bundle phases.
+Waste authority. Carbon uses its exact declared Operational peer by default when
+the local Digital sender declares the Carbon remote module and the installed
+owner contributes the matching route category. Missing or ambiguous declarations
+refuse before dispatch. An explicit false still denies and an explicit true
+keeps the existing qualified connection override. nService uses verified HTTPS,
+and the Carbon receiver still admits every signed operation and verifies its
+current holding and retained receipt independently. The adapter declares
+`retainsTransferLock:true`. TRANSFERRED evidence carries destinationHold HELD,
+and recipient quantity remains reserved until Digital retains every transfer
+receipt. Mixed certificate/carbon and multi-carbon manifests use the normal
+complete-bundle phases.
 
 Unqualified Carbon transport (or incomplete existing transport settings) refuses
 before RPC with `ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE` (HTTP 503). This is owner
@@ -78,17 +84,17 @@ qualification guard and fixed public message; do not turn downstream failures
 into availability evidence or expose transport internals.
 
 Qualification remains a separate deployment boundary. Digital's Carbon adapter
-calls `DefaultModuleService.invokeModule` without forwarding the human bearer;
-the existing transport obtains its runtime service credential. The selected
+calls `DefaultModuleService.invokeModule` over verified HTTPS with redirects
+disabled. nService attaches the runtime service credential. The selected
 Commerce-to-Waste service principal must be admitted in the same tenant with the
 exact Carbon endpoint permissions: read for inspection, then reserve/transfer/
 release/finalize for their respective phases, with route exposure, target routing
 and private owner persistence independently qualified. Native human Admin Carbon
 reads or synthetic lot availability do not qualify that service-to-service path.
 Human bundle authorization remains an independent Digital/Profile gate. This
-error correction neither activates qualification nor creates a service profile,
-role, runtime grant, or authority substitution. Resolve any missing existing
-service authority separately; never forward Admin credentials as a workaround.
+transport projection creates no service profile, role, runtime grant or
+authority substitution. Resolve any missing existing service authority
+separately; never forward Admin credentials as a workaround.
 
 The focused Carbon adapter test uses the real NodicsError/status convention and
 asserts HTTP 503 with zero RPC calls for false qualification and malformed

@@ -15,7 +15,7 @@
  * resolves enterprise metadata, and derives the active tenant for public or
  * pre-authentication routes.
  * @layer pipeline
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service or non-secured request
  * pipeline definition to change enterprise lookup, tenant resolution, or public API governance.
  *
@@ -82,22 +82,20 @@ module.exports = {
      * @sideEffects Temporarily uses default tenant for lookup, then writes `request.enterprise` and `request.tenant`.
      * @throws Propagates enterprise provider errors through the pipeline.
      */
-    loadEnterprise: function (request, response, process) {
+    loadEnterprise: async function (request, response, process) {
         this.LOG.debug('Loading Enterprise code : ' + request.entCode);
+        request.tenant = CONFIG.get('defaultTenant') || 'default';
         try {
-            request.tenant = CONFIG.get('defaultTenant') || 'default';
-            SERVICE.DefaultEnterpriseProviderService.loadEnterprise(request).then(response => {
-                request.enterprise = response;
-                request.tenant = response.tenant.code;
-                process.nextSuccess(request, response);
-            }).catch(error => {
-                this.LOG.error('Enterprise code is not valid');
-                process.error(request, response, error);
-            });
+            const enterprise = await SERVICE.DefaultEnterpriseProviderService.loadEnterprise(request);
+            if (typeof enterprise?.tenant?.code !== 'string' || !enterprise.tenant.code.trim()) {
+                throw new CLASSES.NodicsError('ERR_TNT_00000', 'Tenant is null or invalid');
+            }
+            request.enterprise = enterprise;
+            request.tenant = enterprise.tenant.code;
         } catch (error) {
-            this.LOG.error('Enterprise code is not valid: ', error);
-            process.error(request, response, new CLASSES.NodicsError(error, null, 'ERR_ENT_00000'));
+            return process.error(request, response, error);
         }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -112,15 +110,10 @@ module.exports = {
      */
     validateTenantId: function (request, response, process) {
         this.LOG.debug('Validating Tenant Id : ' + request.tenant);
-        try {
-            if (UTILS.isBlank(request.tenant)) {
-                this.LOG.error('Tenant is null or invalid');
-                process.error(request, response, new CLASSES.NodicsError(error, null, 'ERR_ENT_00000'));
-            } else {
-                process.nextSuccess(request, response);
-            }
-        } catch (err) {
-            process.error(request, response, new CLASSES.NodicsError('ERR_TNT_00000', 'Tenant is null or invalid'));
+        if (typeof request.tenant !== 'string' || !request.tenant.trim()) {
+            this.LOG.error('Tenant is null or invalid');
+            return process.error(request, response, new CLASSES.NodicsError('ERR_TNT_00000', 'Tenant is null or invalid'));
         }
+        return process.nextSuccess(request, response);
     }
 };

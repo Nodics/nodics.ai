@@ -30,15 +30,14 @@ continuation failure/recovery; never turn create into an adoption/upsert path.
 Publication review TASK nodes explicitly declare Process's typed APPROVAL decision
 contract. Keep it in a forward Product-owned workflow contribution, never inferred
 from names in Axis or grafted onto persisted tasks. Preserve pinned old versions;
-source upgrades do not migrate waiting instances. Run
-`test/productPublicationDecisionContract.test.js` with the Process projection suite.
+source upgrades do not migrate waiting instances. Run the [Commerce baseline assertion](../../../../test/consolidatedDataReleases.test.js), the [Product publication admission tests](test/productGovernedPublicationContract.test.js) and the [Process pinned-task projection suite](../../../../../nodics.process/modules/workflow/test/processTaskDecisionContract.test.js).
 
 Isolated discovery fixtures load Product's actual `config/properties` and apply
 only test-specific overrides. Do not repeat inherited pagination defaults.
 
 For bundle automation read `llm/contracts/automatic-bundle-publication.md`.
 Keep signed runtime scope distinct from independently proven Store business
-scope. Reuse `requireRuntimeEnterprise` for cross-Enterprise selection, pin that
+scope. Reuse `openRuntimeEnterprise` for cross-Enterprise selection, pin that
 policy across awaits, and never rewrite request/auth aliases or weaken runtimeScope.
 Preserve the private exact-root capability, independent Digital/Store proof,
 explicit automatic nPublish audit and actual Online receipt. Never manufacture
@@ -127,6 +126,13 @@ DIGITAL_COMMERCE attributes through the real localized projection builder;
 `kind: ASSET` never substitutes for classification or DigitalCore admission.
 
 Human `/products/listings` accepts only independent source proof selectors.
+Marketplace authoring derives from the approved Store's catalogue or the
+Product owner's adopted direct-catalogue scope. Keep an explicit false as a
+deployment opt-out and require legacy configured catalogues to opt in. Automatic
+bundle publication uses the private Product automatic receiver scope and the
+[automatic bundle publication contract](llm/contracts/automatic-bundle-publication.md).
+Keep compatibility limited to acknowledged absence and recheck approval before
+owner effects. Keep the original graph and target receipt on retry.
 The proof is Product-only: identity, revisions, opaque intent digest, Store and
 catalogue context, and the exact Product command. Do not require or parse price
 rows, reward/carbon/transfer policy references, or accelerator settlement terms.
@@ -207,7 +213,12 @@ DigitalCore Cart availability tests after changes to this owner split.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared categories `commerceCustomer`, `commerceManagement`, `commercePublicationIngestion`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
+Keep `productPublicationSource` receiver-selectable and require exact admission
+on every associated route. Preserve an explicit deny and the existing signed
+human and runtime checks. Keep the target and ordinary Commerce categories separate.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 This capability owns its publication providers, standard transport and source
@@ -243,7 +254,9 @@ replace local ownership; STAGED remains forbidden for target serving operations.
 Listing intent transport selects the logical source module with explicit
 OPERATIONAL target publication and optional exact server/environment, never a
 physical role label. Preserve the Staged receiver, private proof admission, runtime
-credential and fixed proof API; old intentSource.runtimeRole selectors refuse.
+credential and fixed proof API. The listing intent and Store placement reads
+use verified HTTPS with one attempt and redirects disabled.
+[Product publication contract](llm/contracts/product-lifecycle-and-publication.md)
 
 Publication transport addresses the logical owner with an explicit publication
 context: STAGED for source authorization, OPERATIONAL or ONLINE for delivery.
@@ -260,3 +273,17 @@ remain exact. Reject missing publication and obsolete role selectors. Preserve
 original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.product.accessDefinitions` and `data.dataReleases.contributionDefaults.product.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

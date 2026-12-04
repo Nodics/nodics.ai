@@ -18,7 +18,7 @@ const _ = require('lodash');
  * models to expose computed values without hardcoding behavior into the base
  * persistence layer.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override virtual property population to support
  * async lookups, tenant-aware computation, or additional method formats while
  * preserving schema-defined virtual property contracts.
@@ -37,11 +37,9 @@ module.exports = {
      * @sideEffects Mutates document objects by assigning computed virtual properties.
      */
     populateVirtualProperties: function (virtualProperties, documents) {
-        if (documents instanceof Array) {
-            documents.forEach(document => {
-                this.populateProperties(virtualProperties, document);
-            });
-        } else {
+        if (Array.isArray(documents)) {
+            documents.forEach(document => this.populateVirtualProperties(virtualProperties, document));
+        } else if (documents && typeof documents === 'object') {
             this.populateProperties(virtualProperties, documents);
         }
     },
@@ -71,14 +69,8 @@ module.exports = {
      * @sideEffects Mutates the document with computed values.
      */
     populateProperty: function (property, method, document) {
-        let _self = this;
-        if (method instanceof Object) {
-            let doc = document[property];
-            if (!UTILS.isBlank(doc)) {
-                _.each(method, (value, prop) => {
-                    _self.populateProperty(prop, value, doc);
-                });
-            }
+        if (method && typeof method === 'object') {
+            this.populateVirtualProperties(method, document[property]);
         } else {
             this.populate(property, method, document);
         }

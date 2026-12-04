@@ -11,9 +11,17 @@
 
 'use strict';
 
-/** @module copilotProvider/test/copilotUsage @description Exercises distributed-style atomic budget accounting through an isolated generated-service fixture. @layer test @owner copilotProvider */
+/**
+ * @module copilotProvider/test/copilotUsage
+ * @description Exercises distributed-style atomic budget accounting through an isolated generated-service
+ *   fixture.
+ * @layer test
+ * @owner copilotProvider
+ * @override Extend the copilotProvider test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const budgetRecords = require('./helpers/budgetRecords');
 const usage = require('../src/service/defaultCopilotUsageService');
 const provider = require('../src/service/defaultCopilotProviderService');
 const defaults = require('../config/properties').copilot.providers;
@@ -68,26 +76,26 @@ function fixture(t) {
     });
     const policy = {
         ...structuredClone(defaults.accounting),
-        enabled: true,
-        tenantLimit: 1000,
-        enterprises: [
-            {
-                tenantCode: 'tenant',
-                enterpriseCode: 'enterprise',
-                limit: 1000,
-                adapters: ['test'],
-                profiles: ['conversation'],
-                users: [
-                    { principalCode: 'employee', limit: 1000 },
-                    { principalCode: 'other', limit: 1000 },
-                ],
-            },
-        ],
     };
+    const enterprises = [
+        {
+            tenantCode: 'tenant',
+            enterpriseCode: 'enterprise',
+            limit: 1000,
+            adapters: ['test'],
+            profiles: ['conversation'],
+            users: [
+                { principalCode: 'employee', limit: 1000 },
+                { principalCode: 'other', limit: 1000 },
+            ],
+        },
+    ];
+    budgetRecords(enterprises);
     const request = {
         tenant: 'tenant',
         authData: {
             loginId: 'employee',
+            principalType: 'human',
             enterpriseCode: 'enterprise',
             permissions: ['copilot.assistant.use', 'copilot.assistant.read'],
         },
@@ -101,7 +109,7 @@ function fixture(t) {
         purpose: 'CONVERSATION',
         tokens: 600,
     };
-    return { rows, store, policy, request, input };
+    return { rows, store, policy, enterprises, request, input };
 }
 
 test('one atomic shared pool prevents competing user caps from overspending', async (t) => {
@@ -136,14 +144,14 @@ test('one atomic shared pool prevents competing user caps from overspending', as
 
 test('explicit empty provider or profile ceilings revoke new calls without creating a reservation', async t => {
     const f = fixture(t);
-    f.policy.enterprises[0].adapters = [];
+    f.enterprises[0].adapters = [];
     await assert.rejects(usage.reserve(f.input, f.policy), { code: 'ERR_CPP_00002' });
-    f.policy.enterprises[0].adapters = ['test'];
-    f.policy.enterprises[0].profiles = [];
+    f.enterprises[0].adapters = ['test'];
+    f.enterprises[0].profiles = [];
     await assert.rejects(usage.reserve(f.input, f.policy), { code: 'ERR_CPP_00002' });
     assert.equal(f.rows.size, 0);
-    f.policy.enterprises[0].profiles = ['conversation', 'conversation'];
-    assert.throws(() => usage.validate(f.policy), { code: 'ERR_CPP_00001' });
+    f.enterprises[0].profiles = ['conversation', 'conversation'];
+    await assert.rejects(usage.reserve(f.input, f.policy), { code: 'ERR_CPP_00001' });
 });
 
 test('missing usage and transport ambiguity retain reservations, measured settlement is idempotent', async (t) => {
@@ -181,7 +189,7 @@ test('unassigned, malformed, foreign persistence and failed reads cannot invent 
         { code: 'ERR_CPP_00002' },
     );
     await assert.rejects(
-        usage.reserve(f.input, { ...f.policy, tenantLimit: -1 }),
+        usage.reserve(f.input, { ...f.policy, maximumEntries: -1 }),
         { code: 'ERR_CPP_00001' },
     );
     await assert.rejects(
@@ -372,11 +380,10 @@ test('later limits and bounded journal capacity fail closed without deleting exi
         ),
         { code: 'ERR_CPP_00001' },
     );
-    const restricted = structuredClone(f.policy);
-    restricted.enterprises[0].users[0].limit = 100;
-    assert.equal((await usage.summary(f.request, restricted)).available, 0);
+    f.enterprises[0].users[0].limit = 100;
+    assert.equal((await usage.summary(f.request, f.policy)).available, 0);
     await assert.rejects(
-        usage.reserve({ ...f.input, callId: 'next', tokens: 1 }, restricted),
+        usage.reserve({ ...f.input, callId: 'next', tokens: 1 }, f.policy),
         { code: 'ERR_CPP_00003' },
     );
     assert.equal([...f.rows.values()][0].journal.items.length, 1);
@@ -397,7 +404,7 @@ test(
         );
         configuration.adapters.ollama.enabled = true;
         configuration.profiles.conversation.maximumOutputTokens = 16;
-        f.policy.enterprises[0].adapters = ['ollama'];
+        f.enterprises[0].adapters = ['ollama'];
         configuration.accounting = f.policy;
         global.SERVICE.DefaultOllamaCopilotProviderAdapterService = adapter;
         const health = await provider.checkConnection({ ...f.request,
@@ -458,12 +465,11 @@ test('local Ollama prepares a literal enterprise proposal through Core with isol
         configuration.adapters = structuredClone(require('../../ollamaProvider/config/properties').copilot.providers.adapters);
         configuration.adapters.ollama.enabled = true;
         configuration.profiles.conversation.maximumOutputTokens = 2048;
-        f.policy.tenantLimit = 100000;
-        f.policy.enterprises[0].limit = 100000;
-        f.policy.enterprises[0].users[0].limit = 100000;
-        f.policy.enterprises[0].adapters = ['ollama'];
+        f.enterprises[0].limit = 100000;
+        f.enterprises[0].users[0].limit = 100000;
+        f.enterprises[0].adapters = ['ollama'];
         configuration.accounting = f.policy;
-        const copilot = { providers: configuration, core: { intentPlanning: { enabled: true, clarificationMessage: 'Provide complete values.' } }, workbench: { enterpriseTarget: { enabled: true } } };
+        const copilot = { api: { enabled: true }, providers: configuration, core: { intentPlanning: { enabled: true, clarificationMessage: 'Provide complete values.' } }, workbench: { enterpriseTarget: { enabled: true } } };
         global.CONFIG = { get: () => copilot };
         SERVICE.DefaultOllamaCopilotProviderAdapterService = require('../../ollamaProvider/src/service/defaultOllamaCopilotProviderAdapterService');
         SERVICE.DefaultCopilotProviderService = provider;

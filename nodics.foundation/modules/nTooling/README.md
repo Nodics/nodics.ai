@@ -1,5 +1,7 @@
 # nTooling
 
+The independent `docs-ntooling` selection and the full library read this module’s `documentation@0.0.0`. The Native Local quick-start guide covers trusted HTTPS, the seven backend runtimes and separate frontend launch. Historical review fixtures preserve earlier compositions.
+
 Project validation and the design-principle audit enforce
 [reference demo ownership](llm/contracts/tooling-governance-contracts.md#reference-demo-ownership)
 for explicitly marked packages without evaluating their JavaScript.
@@ -28,21 +30,27 @@ CMS-owned enum. Documentation lifecycle `STAGED` is not a route delivery state;
 unpublished source routes use `DRAFT`. This source check does not import, approve
 or establish Online readiness.
 
-Detailed material is preserved in the adjacent [implementation and operations guide](tooling-operations-guide.md). This README is the discovery index, not a replacement authority or evidence that runtime qualification passed.
+Detailed material is preserved in the adjacent [implementation and operations guide](llm/contracts/tooling-operations-guide.md). This README is the discovery index, not a replacement authority or evidence that runtime qualification passed.
 
 Read [owner guidance](AGENTS.md) before changing behavior. Customize through the established later-loaded configuration, services, providers, schemas and runtime layers described in the guide; do not copy framework owners or bypass their invariants. Verification commands and their limits are retained in the guide. This documentation-only reorganization runs no behavioral tests or operations.
 
+## Read-only topology checks
+
+From the Framework root, run `npm run test:topology:consolidated -- --project=/path/to/project --environment=qa --server=allInOne` for one supervised server. For a modular deployment, use `npm run test:topology:modular -- --project=/path/to/project --environment=qa --server=identity,commerce` with the selected servers in dependency order. The names in these examples are placeholders. An existing environment `test.runtimeTopology` selection supplies the server names when the operator omits `--server`.
+
+The shorter `npm run test:topology` command uses the consolidated check. Both commands check nSystem readiness and the selected servers’ declared read-only probes, and fail on unknown servers, an unowned supervisor or an unavailable child. Start the target explicitly through its topology command before running the smoke check. Signed business journeys, restarts and recovery have separate acceptance commands and evidence.
+
 ## Capability
 
-See [Capability](tooling-operations-guide.md#capability).
+See [Capability](llm/contracts/tooling-operations-guide.md#capability).
 
 ## Local Runtime Isolation
 
-See [Local Runtime Isolation](tooling-operations-guide.md#local-runtime-isolation).
+See [Local Runtime Isolation](llm/contracts/tooling-operations-guide.md#local-runtime-isolation).
 
 ## Maintenance Outage
 
-See [Maintenance Outage](tooling-operations-guide.md#maintenance-outage).
+See [Maintenance Outage](llm/contracts/tooling-operations-guide.md#maintenance-outage).
 Maintenance awaits the configuration owner's asynchronous projection, which loads
 effective maintenance services once. Caller registries remain scoped until both
 projection and inspection settle, including rejection; no provider initialization
@@ -56,23 +64,23 @@ refuses incomplete coverage; an unbound runtime contributes no derived target.
 
 ## Post-Reset Readiness
 
-See [Post-Reset Readiness](tooling-operations-guide.md#post-reset-readiness).
+See [Post-Reset Readiness](llm/contracts/tooling-operations-guide.md#post-reset-readiness).
 
 ## Command Contract
 
-See [Command Contract](tooling-operations-guide.md#command-contract).
+See [Command Contract](llm/contracts/tooling-operations-guide.md#command-contract).
 
 ## Extension Path
 
-See [Extension Path](tooling-operations-guide.md#extension-path).
+See [Extension Path](llm/contracts/tooling-operations-guide.md#extension-path).
 
 ## Tests
 
-See [Tests](tooling-operations-guide.md#tests).
+See [Tests](llm/contracts/tooling-operations-guide.md#tests).
 
 ## What To Avoid
 
-See [What To Avoid](tooling-operations-guide.md#what-to-avoid).
+See [What To Avoid](llm/contracts/tooling-operations-guide.md#what-to-avoid).
 
 Configuration projection uses nConfig's canonical owner. Direct asynchronous
 resolution and the tooling CLI entry wait for the completed graph; the isolated
@@ -91,3 +99,17 @@ Full source promotion uses `npm run release:check -- --execute --full`. The
 Framework-owned gate includes the documentation package's complete source,
 semantic-evidence, coverage and hardening checks. Any refusal blocks qualification.
 Downstream project qualification and live owner acceptance remain separate.
+
+The shared API acceptance client sends credentials and operation bodies to the selected receiver’s configured HTTPS listener. Trust its certificate in the Node process running acceptance. The client refuses redirects and reports the HTTP status and the receiver’s typed failure code. Public readiness probes can use the ordinary listener. The eWaste ownership runner checks its private capture qualification and exact Native loopback address before using its existing local transport exception.
+
+Acceptance commands read optional project testing inputs through the existing
+projectRuntimeAcceptance API. Scenario data and environment receipts remain
+in the project testing directory. Pass the same launch environment to topology,
+receiver configuration and testing inputs so the command sees the selected
+deployment. Framework modules own the capability defaults and assertions.
+See [input ownership and CLI adoption](llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+The reference ownership gate keeps reviewed observation envelopes and catalogue
+evidence outside config. Properties may select nPublish's existing four scalar
+plan-reference fields; they do not own observation defaults or receiver enablement.
+See [reference ownership](llm/contracts/tooling-governance-contracts.md#reference-demo-ownership).

@@ -9,5 +9,11 @@
 
  */
 
-/** @module discoveryProjection/config/prescripts @description Declares no Discovery Projection prescripts. @layer config @owner discoveryProjection */
+/**
+ * @module discoveryProjection/config/prescripts
+ * @description Declares no Discovery Projection prescripts.
+ * @layer config
+ * @owner discoveryProjection
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

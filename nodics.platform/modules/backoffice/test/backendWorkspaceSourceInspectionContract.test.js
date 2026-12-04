@@ -18,6 +18,7 @@
  * @description Protects bounded row navigation, fresh owner inspection and static Media workspace metadata.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

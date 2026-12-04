@@ -11,8 +11,23 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module cart/src/service/defaultCartCalculationEngineService @description Coordinates owner decisions into exact Cart evidence without taking ownership. @layer service @owner cart */
+const { cartOwnerDecisionMatches } = require("../utils/utils");
+/**
+ * @module cart/src/service/defaultCartCalculationEngineService
+ * @description Coordinates owner decisions into exact Cart evidence without taking ownership.
+ * @layer service
+ * @owner cart
+ * @override A later active module can extend DefaultCartCalculationEngineService through the service loader using the same artifact name.
+ */
 module.exports = {
+  /** Reads the exact monetary result and verifies the owner-supplied coordinates against this Cart. */
+  ownerAmount: function (cart, decision, field) {
+    if (decision?.[field] === undefined || !cartOwnerDecisionMatches(cart, decision)) {
+      throw new Error('Cart requires a successful scoped owner decision for ' + field);
+    }
+    return decision[field];
+  },
+
   /** Calculates a tenant cart using exact arithmetic and the Pricing, Tax, Promotion and Inventory ports; missing owner ports fail. */
   calculate: async function (cart, ports) {
     if (
@@ -42,7 +57,9 @@ module.exports = {
         sku: entry.sku,
         quantity: entry.quantity,
       });
-      if (!availability || availability.available !== true)
+      if (typeof availability?.available !== 'boolean' || !cartOwnerDecisionMatches(cart, availability))
+        throw new Error('Inventory availability decision is unavailable');
+      if (!availability.available)
         throw new CLASSES.NodicsError('ERR_CART_INVENTORY_UNAVAILABLE');
       const price = await ports.pricing({
         tenant: cart.tenant,
@@ -57,7 +74,7 @@ module.exports = {
         quantity: entry.quantity,
         currency: cart.currency,
       });
-      subtotal = ports.exact.add(subtotal, price.totalAmount);
+      subtotal = ports.exact.add(subtotal, this.ownerAmount(cart, price, 'totalAmount'));
       entries.push({
         code: entry.code,
         productCode: entry.productCode,
@@ -106,15 +123,15 @@ module.exports = {
       couponCode: cart.couponCode,
       idempotencyKey: cart.idempotencyKey,
     });
-    const taxable = ports.exact.add(
-      subtotal,
-      "-" + ports.exact.normalize(discount.discountAmount || "0"),
-    );
+    const quotedDiscount = this.ownerAmount(cart, discount, 'discountAmount');
+    const discountAmount = ports.exact.normalize(quotedDiscount === 0 ? '0' : quotedDiscount);
+    const taxable = ports.exact.add(subtotal, "-" + discountAmount);
     const tax = await ports.tax({
       tenant: cart.tenant,
       taxableAmount: taxable,
       currency: cart.currency,
     });
+    const taxAmount = this.ownerAmount(cart, tax, 'taxAmount');
     return Object.freeze({
       tenant: cart.tenant,
       enterpriseCode: cart.enterpriseCode,
@@ -122,9 +139,9 @@ module.exports = {
       revision: cart.revision,
       entries,
       subtotal,
-      discountAmount: ports.exact.normalize(discount.discountAmount || "0"),
-      taxAmount: tax.taxAmount,
-      totalAmount: ports.exact.add(taxable, tax.taxAmount),
+      discountAmount,
+      taxAmount,
+      totalAmount: ports.exact.add(taxable, taxAmount),
       currency: cart.currency,
       decisions: { discount, tax },
       correlationId: cart.correlationId,

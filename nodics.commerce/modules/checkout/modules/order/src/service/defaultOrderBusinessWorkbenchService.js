@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module order/service/defaultOrderBusinessWorkbenchService @description Projects immutable Order business records through existing Workbench metadata and bounded safe-query parsing. @layer service @owner order */
+/**
+ * @module order/service/defaultOrderBusinessWorkbenchService
+ * @description Projects immutable Order business records through existing Workbench metadata and bounded safe-query parsing.
+ * @layer service
+ * @owner order
+ * @override A later active module can extend DefaultOrderBusinessWorkbenchService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Fixed owner projections exclude private financial and workflow evidence. */
   selection: function (schemaName) {
@@ -43,7 +49,7 @@ module.exports = {
     if (!capabilities || !search || capabilities.active === false || search.active === false) throw new Error("Order business routes are unavailable");
     return { ...source, fields, displayProperty: "code", displayProperties: ["code"],
       operations: ["search", "read"], mutationMode: "READ_ONLY", relationships: [], aggregateOperations: [], form: undefined,
-      bulkCapabilities: { operations: [], maximumItems: 100, idempotencyRequired: true, outcomeMode: "AUTHORITATIVE_RESULT" },
+      bulkCapabilities: { ...source.bulkCapabilities, operations: [] },
       apiOperations: { capabilities, search },
       queryCapabilities: { ...query, searchableFields: query.searchableFields.filter(name => allowed.has(name)),
         sortableFields, defaultSort, filterFields: query.filterFields.filter(field => allowed.has(field.field)),
@@ -64,7 +70,7 @@ module.exports = {
   search: async function (request, schemaName) {
     const selection = this.selection(schemaName), access = SERVICE.DefaultOrderBusinessAccessService;
     const context = access.context(request, selection.permission), descriptor = this.descriptor(request, schemaName);
-    const input = SERVICE.DefaultSchemaSafeQueryService.buildSearchInput(request.payload || {}, descriptor);
+    const input = SERVICE.DefaultSchemaSafeQueryService.buildSearchInput(request.payload || {}, descriptor, context.tenant);
     const response = await SERVICE[selection.service].get({ tenant: context.tenant, authData: access.persistenceAuth(),
       query: { $and: [{ tenant: context.tenant, enterpriseCode: context.enterpriseCode }, input.query] },
       options: { recursive: false, skipItemCache: true },

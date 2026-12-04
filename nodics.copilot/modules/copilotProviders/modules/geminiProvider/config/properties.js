@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module geminiProvider/config/properties @description Disabled-by-default Google Gemini generateContent adapter configuration. */
+/**
+ * @module geminiProvider/config/properties
+ * @description Disabled-by-default Google Gemini generateContent adapter configuration.
+ * @layer config
+ * @owner geminiProvider
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The geminiProvider defaults remain the base.
+ */
 module.exports = { copilot: { providers: { adapters: { gemini: {
     enabled: false, contractVersion: 1, handler: 'DefaultGeminiCopilotProviderAdapterService', locality: 'EXTERNAL',
     credential: { mode: 'SECRET_REFERENCE', secretRef: 'env:GEMINI_API_KEY' },

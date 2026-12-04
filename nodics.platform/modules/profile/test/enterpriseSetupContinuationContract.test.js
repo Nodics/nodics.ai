@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseSetupContinuationContract
- * @description Composes setup continuation and Team serialization, with opt-in disposable native persistence probes. Authentication and external-effect doubles never qualify live operation.
- * @owner profile
+ * @description Composes setup continuation and Team serialization, with opt-in disposable native persistence
+ *   probes. Authentication and external-effect doubles never qualify live operation.
  * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -696,8 +698,10 @@ test(
       "DefaultSchemaReadAccessPolicyService",
       "DefaultProfileVerifiedContactInterceptorService",
       "DefaultProfileVerifiedContactService",
+      "DefaultEmployeeGetInterceptorService",
       "DefaultCustomerEligibilityDecisionGovernanceService",
       "DefaultCanonicalHistoricalIdentityLinkService",
+      protectedFixture.modelHandler,
     ])
       SERVICE[key] = protection[key];
     const foundation = "../../../../nodics.foundation/modules/";
@@ -745,7 +749,7 @@ test(
           schemaName: "employee",
         },
         databaseOptions: {
-          modelHandler: "DefaultMongodbDatabaseModelHandlerService",
+          modelHandler: protectedFixture.modelHandler,
           defaultIndexes: ["_id"],
         },
       });
@@ -760,12 +764,10 @@ test(
         foundation +
           "nDatabase/database/src/service/config/defaultDatabaseConfigurationService",
       );
-      SERVICE.DefaultDatabaseConfigurationService.toObjectId =
-        configuration.toObjectId;
-      SERVICE.DefaultMongodbDatabaseModelHandlerService = require(
-        foundation +
-          "nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService",
-      );
+      Object.assign(SERVICE.DefaultDatabaseConfigurationService, {
+        toObjectId: configuration.toObjectId,
+        isSafePublicScalar: configuration.isSafePublicScalar,
+      });
       global.UTILS = {
         ...UTILS,
         isObject: (value) => value !== null && typeof value === "object",
@@ -1227,6 +1229,16 @@ test("checkpoint query drift cannot weaken exact private CAS admission", async (
 
 async function nativeReadFixture() {
   const f = await fixture();
+  const foundation = "../../../../nodics.foundation/modules/";
+  const modelHandler = "DefaultMongodbDatabaseModelHandlerService";
+  SERVICE[modelHandler] = require(
+    foundation +
+      "nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService",
+  );
+  SERVICE.DefaultDatabaseConfigurationService.isSafePublicScalar = require(
+    foundation +
+      "nDatabase/database/src/service/config/defaultDatabaseConfigurationService",
+  ).isSafePublicScalar;
   global.ENUMS = {
     ContactType: Object.fromEntries(
       ["EMAIL", "PHONE", "FAX", "PAGER"].map((key) => [key, { key }]),
@@ -1246,6 +1258,8 @@ async function nativeReadFixture() {
   SERVICE.DefaultProfileVerifiedContactService = {
     ...require("../src/service/contact/defaultProfileVerifiedContactService"),
   };
+  SERVICE.DefaultEmployeeGetInterceptorService =
+    require("../src/service/interceptors/defaultEmployeeGetInterceptorService");
   SERVICE.DefaultCustomerEligibilityDecisionGovernanceService = {
     ...require("../src/service/customer/defaultCustomerEligibilityDecisionGovernanceService"),
   };
@@ -1301,7 +1315,7 @@ async function nativeReadFixture() {
         },
       );
     });
-  return Object.assign(f, { schemas, model, calls, get, pipeline });
+  return Object.assign(f, { schemas, model, modelHandler, calls, get, pipeline });
 }
 
 /** Binds source-composed setup/Team owners to disposable native persistence. Authentication and external effects remain fixture collaborators, never installed qualification. @param {Object} connection Native connection owner result. @param {string} namespace Admitted disposable database. @returns {Promise<Object>} Provider-composed fixture and exact cleanup. */
@@ -1335,6 +1349,7 @@ async function installedSetupFixture(connection, namespace) {
     },
     databaseOptions: {
       defaultIndexes: ["_id"],
+      modelHandler: f.modelHandler,
       modelRemoveOptions: { j: true },
     },
   });
@@ -1411,6 +1426,7 @@ function installGeneratedUpdateOwners(f, model, foundation) {
         : previousConfig(key);
   const log = { debug() {}, info() {}, error() {}, warn() {} };
   Object.assign(SERVICE.DefaultLoggerService, {
+    isSensitiveRequest: require(foundation + "nConfig/src/service/DefaultLoggerService").isSensitiveRequest,
     inheritRequestPrivacy() {},
     createLogger: () => log,
   });
@@ -1419,6 +1435,9 @@ function installGeneratedUpdateOwners(f, model, foundation) {
   );
   SERVICE.DefaultEnterpriseMembershipService.paths =
     require("../src/service/enterprise/defaultEnterpriseMembershipService").paths;
+  SERVICE.DefaultSchemaUtilityService = {
+    ...require(foundation + "nDatabase/database/src/service/schema/defaultSchemaUtilityService"),
+  };
   SERVICE.DefaultModelsUpdateInitializerService = {
     ...require(
       foundation +
@@ -1534,9 +1553,10 @@ function installGeneratedUpdateOwners(f, model, foundation) {
   for (const node of Object.values(
     PIPELINE.modelsUpdateInitializerPipeline.nodes,
   )) {
-    const operation = node.handler.split(".")[1];
-    const original = SERVICE.DefaultModelsUpdateInitializerService[operation];
-    SERVICE.DefaultModelsUpdateInitializerService[operation] = function (
+    const [owner, operation] = node.handler.split(".");
+    const original = SERVICE[owner][operation];
+    assert.equal(typeof original, "function", "each update stage has a loaded owner");
+    SERVICE[owner][operation] = function (
       ...args
     ) {
       trace.push(operation);
@@ -1679,9 +1699,10 @@ if (process.env.NODICS_PROFILE_INSTALLED_SETUP_MONGO_URI)
               1,
             );
           }
-          const declaredNodes = Object.values(
-            PIPELINE.modelsUpdateInitializerPipeline.nodes,
-          ).map((node) => node.handler.split(".")[1]);
+          const pipeline = PIPELINE.modelsUpdateInitializerPipeline;
+          const declaredNodes = Object.entries(pipeline.nodes)
+            .filter(([name]) => name !== pipeline.handleError)
+            .map(([, node]) => node.handler.split(".")[1]);
           for (const operation of declaredNodes)
             assert(
               f.updateTrace.includes(operation),
@@ -1932,6 +1953,171 @@ test("actual setup route privacy middleware requires early binding and selected 
     }),
   );
   assert.equal(admitted, 1);
+});
+
+/** Exercises real selected Mongo scalar policy and generated get with only in-memory records, fixture admission and model registration. */
+async function nativeScalarReadFixture() {
+  const f = await nativeReadFixture();
+  const foundation = "../../../../nodics.foundation/modules/";
+  const { ObjectId } = require("mongodb");
+  require(
+    foundation + "nConfig/config/prescripts",
+  ).addStringCamelCaseFunction();
+  const log = { debug() {}, info() {}, error() {}, warn() {} };
+  const hooks = Object.values(
+    require("../src/interceptors/interceptors"),
+  ).filter(
+    (hook) => hook.item === "enterprise" && String(hook.active) === "true",
+  );
+  const readHooks = Object.fromEntries(
+    ["preGet", "postGet"].map((trigger) => [
+      trigger,
+      hooks
+        .filter((hook) => hook.trigger === trigger)
+        .sort((a, b) => a.index - b.index),
+    ]),
+  );
+  Object.assign(SERVICE.DefaultDatabaseConfigurationService, {
+    getSchemaInterceptors: (schema) => schema === "enterprise" ? readHooks : {},
+    getSchemaValidators: () => ({}),
+  });
+  SERVICE.DefaultInterceptorService = require(
+    foundation + "nCommon/src/service/interceptor/defaultInterceptorService",
+  );
+  SERVICE.DefaultModelsGetInitializerService = { ...f.get, LOG: log };
+  SERVICE.DefaultEnterpriseVirtualService =
+    require("../src/service/virtual/defaultEnterpriseVirtualService");
+  SERVICE.DefaultSchemaVirtualPropertiesHandlerService = require(
+    foundation +
+      "nDatabase/database/src/service/virtual/defaultSchemaVirtualPropertiesHandlerService",
+  );
+  SERVICE.DefaultSchemaAccessHandlerService = { getAccessPoint: () => 1 };
+  SERVICE.DefaultRecordOwnershipPolicyService = { enforce: async () => true };
+  const getConfig = CONFIG.get;
+  CONFIG.get = (key) =>
+    key === "accessPoints" ? { readAccessPoint: 1 } : getConfig(key);
+  CLASSES.NodicsError.enrich = (error) => error;
+  CLASSES.PipelineHead = require(foundation + "nPipeline/src/lib/pipelineHead");
+  CLASSES.PipelineNode = require(foundation + "nPipeline/src/lib/pipelineNode");
+  UTILS.generateUniqueCode = randomUUID;
+  UTILS.isObject = (value) => value !== null && typeof value === "object";
+  Object.assign(SERVICE.DefaultLoggerService, {
+    ...require(foundation + "nConfig/src/service/DefaultLoggerService"),
+    createLogger: () => log,
+  });
+  SERVICE.DefaultPipelineService = {
+    ...require(
+      foundation + "nPipeline/src/service/pipeline/defaultPipelineService",
+    ),
+    LOG: log,
+  };
+  global.PIPELINE = merge(
+    {},
+    require(foundation + "nPipeline/src/pipelines/pipelines"),
+    require(foundation + "nDatabase/database/src/pipelines/pipelines"),
+  );
+  NODICS.getServerState = () => "started";
+  NODICS.getModels = (moduleName, tenant) => {
+    assert.equal(moduleName, "profile");
+    assert.equal(tenant, "default");
+    return { mdlnm: f.model };
+  };
+  const generated = require(foundation + "nService/src/service/common");
+  SERVICE.DefaultEnterpriseService.get = (command) => {
+    command.moduleName = "profile";
+    return generated.get(command);
+  };
+  f.model.dataBase = { getOptions: () => ({ modelHandler: f.modelHandler }) };
+  f.model.find = () => {
+    f.calls.find++;
+    return { toArray: async () => [f.row] };
+  };
+  f.policy.setupContinuation = {};
+  return { ...f, ObjectId };
+}
+
+test("generated Enterprise owner preserves selected Mongo IDs and hides private evidence", async () => {
+  const f = await nativeScalarReadFixture();
+  const id = "000000000000000000000001";
+  f.row._id = new f.ObjectId(id);
+  f.row.teamRevision = 2;
+  const request = {
+    tenant: "default",
+    query: { code: "example" },
+    options: { recursive: false },
+    searchOptions: { pageSize: 2, pageNumber: 1 },
+  };
+
+  const enterprise = SERVICE.DefaultEnterpriseService;
+  const get = enterprise.get;
+  const result = await get(request);
+  assert.equal(result.count, 1);
+  assert.equal(result.result[0]._id.toHexString(), id);
+  for (const field of [
+    "setupContinuation",
+    "setupRequestKey",
+    "setupRequestHash",
+    "teamRevision",
+    "defaultAdminAssignmentCode",
+  ])
+    assert.equal(result.result[0][field], undefined);
+
+  let originalRead;
+  enterprise.get = (command) => {
+    originalRead = command;
+    return get(command);
+  };
+  assert.ok((await f.owner.readEnterprise("example")).setupContinuation);
+  assert.equal(f.team.ownsEnterpriseRead(originalRead), false);
+  const copied = await get({ ...originalRead });
+  const replayed = await get(originalRead);
+  assert.equal(copied.result[0].setupContinuation, undefined);
+  assert.equal(replayed.result[0].setupContinuation, undefined);
+  assert.ok(f.row.setupContinuation);
+  assert.equal(f.row.teamRevision, 2);
+  assert.deepEqual(f.calls, { find: 4, count: 4, cache: 0 });
+});
+
+test("generated Enterprise postGet receives the selected model independently of provider redaction", async () => {
+  const f = await nativeScalarReadFixture();
+  const id = "000000000000000000000003";
+  f.row._id = new f.ObjectId(id);
+  f.row.teamRevision = 2;
+  const response = { success: { result: [f.row] } };
+  await f.pipeline(
+    "applyPostInterceptors",
+    { schemaModel: f.model, query: { code: "example" } },
+    response,
+  );
+  assert.equal(response.success.result[0]._id.toHexString(), id);
+  assert.equal(response.success.result[0].setupContinuation, undefined);
+  assert.equal(response.success.result[0].teamRevision, undefined);
+  assert.ok(f.row.setupContinuation);
+});
+
+test("direct Enterprise provider uses its prepared model and rejects unsafe or unselected scalars", async () => {
+  const f = await nativeScalarReadFixture();
+  const id = "000000000000000000000002";
+  f.row._id = new f.ObjectId(id);
+  const direct = { query: {}, options: {} };
+  const result = await f.model.getItems(direct);
+  assert.equal(result.result[0]._id.toHexString(), id);
+  assert.equal(result.result[0].setupContinuation, undefined);
+  assert.equal(direct.schemaModel, undefined);
+
+  const unselected = { ...f.model, dataBase: { getOptions: () => ({}) } };
+  await assert.rejects(unselected.getItems({ ...direct, schemaModel: f.model }), {
+    code: "ERR_PROFILE_TEAM_UNAVAILABLE",
+  });
+
+  Object.defineProperty(f.row._id, "setupContinuation", {
+    get() {
+      assert.fail("public validators must not invoke a scalar accessor");
+    },
+  });
+  await assert.rejects(f.model.getItems(direct), {
+    code: "ERR_PROFILE_TEAM_UNAVAILABLE",
+  });
 });
 
 test("actual prepared Enterprise Mongo boundary rejects private selectors before find/count with flags OFF", async () => {

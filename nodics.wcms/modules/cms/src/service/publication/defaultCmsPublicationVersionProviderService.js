@@ -16,6 +16,8 @@
  * @owner cms
  * @override Projects may replace storage orchestration while preserving exact-version activation, idempotency, and rollback contracts.
  */
+const runtimeSettings = require('../../utils/cmsRuntimeSettings');
+
 module.exports = {
     /** Initializes the CMS publication version provider. */
     init: function () { return Promise.resolve(true); },
@@ -51,7 +53,7 @@ module.exports = {
         this.assertStagedRuntime();
         let route = await this.getVersion(publication, request);
         if (publication.rootType !== 'site') {
-            const locales = this.manifests().routePublicationLocales(route);
+            const locales = this.manifests().routePublicationLocales(route, request.tenant);
             if (locales.length > 1 || locales[0] !== route.locale) {
                 const versions = [];
                 for (const locale of locales) versions.push(await this.transport().getStatus({ scope: {
@@ -118,11 +120,15 @@ module.exports = {
         }
         const activation = this.activationIdentity(publication);
         const retained = { ...publication, revision: activation.revision };
+        let chunkThreshold;
+        if (publication.rootType === 'site') {
+            const policy = CONFIG.get('cms')?.publication;
+            chunkThreshold = policy?.siteBundleChunkThresholdBytes === undefined && policy?.target?.maxManifestBytes !== undefined
+                ? runtimeSettings.integer(policy.target, runtimeSettings.defaults.publication.target, 'maxManifestBytes')
+                : runtimeSettings.integer(policy, runtimeSettings.defaults.publication, 'siteBundleChunkThresholdBytes');
+        }
         let manifest = await this.manifests().persist(retained, request);
         if (publication.rootType === 'site') {
-            let publicationPolicy = ((CONFIG.get('cms') || {}).publication || {});
-            let targetPolicy = (publicationPolicy.target || {});
-            let chunkThreshold = Number(publicationPolicy.siteBundleChunkThresholdBytes || targetPolicy.maxManifestBytes || 5242880);
             if (manifest.snapshot && manifest.snapshot.bundleType === 'SITE' && this.manifests().manifestBytes(manifest) > chunkThreshold) {
                 manifest = await this.manifests().persistChunkedSite(retained, manifest, request);
             }

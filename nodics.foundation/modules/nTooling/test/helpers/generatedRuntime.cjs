@@ -17,11 +17,14 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const frameworkRoot = path.resolve(__dirname, '../../../../..');
 
-/** Exercises real owner generation in a disposable deployment and isolated process.
- * Selections and schema contracts are supplied by the owning suite. No providers,
- * post-init hooks, listeners, imports or persistence operations are started.
+/**
+ * @module nTooling/test/helpers/generatedRuntime
+ * @description Builds selected schema services, facades and controllers in a disposable deployment and removes its generated files after inspection.
+ * @layer test
+ * @owner nTooling
+ * @override Supply module roots, active modules, expected schemas and generated layers. Use the inspection callback for receiver-specific assertions.
  */
-module.exports = function verifyGeneratedRuntime(selection) {
+module.exports = function verifyGeneratedRuntime(selection, inspectReceiver) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-generation-'));
     try {
         const write = (file, content) => {
@@ -40,7 +43,7 @@ module.exports = function verifyGeneratedRuntime(selection) {
             version: '1.0.0', private: true, nodics: { kind: 'group', runtimeModule: false } }));
         boundary(path.join(root, 'envs', 'quality'), 'quality', 'group', '1001.00', {});
         boundary(path.join(root, 'envs', 'quality', 'worker'), 'worker', 'server', '1002.00', {
-            activeModules: { modules: ['nodics.foundation', ...selection.activeModules, 'independent.generation', 'quality', 'worker'] },
+            activeModules: { modules: ['nodics.foundation', 'redisCache', ...selection.activeModules, 'independent.generation', 'quality', 'worker'] },
             runtimeRole: { code: selection.role, publication: 'OPERATIONAL' },
             cache: { default: { engines: { redis: { enabled: true } } } },
             servers: { default: { endpoint: { httpHost: '127.0.0.1', httpPort: 5891 } },
@@ -57,6 +60,7 @@ module.exports = function verifyGeneratedRuntime(selection) {
         });
         assert.equal(result.status, 0, result.error?.message || result.stderr || result.stdout);
         assert(!fs.existsSync(path.join(root, 'src/service/gen')), 'generation must be selected-server owned');
+        if (inspectReceiver) inspectReceiver(path.join(root, 'envs', 'quality', 'worker'));
         return result.stdout;
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 };
@@ -81,7 +85,12 @@ async function generate(root, selection) {
     const schema = SERVICE.DefaultFilesLoaderService.loadSchemaFiles('/src/schemas/schemas.js', null);
     SERVICE.DefaultDatabaseConfigurationService.setRawSchema(schema);
     await SERVICE.DefaultDatabaseSchemaHandlerService.buildDatabaseSchema(schema);
-    await SERVICE.DefaultInfraService.buildServices();
+    const generators = { service: 'buildServices', facade: 'buildFacades', controller: 'buildControllers' };
+    const layers = selection.layers || ['service'];
+    for (const layer of layers) {
+        assert(Object.hasOwn(generators, layer), 'unknown generated layer ' + layer);
+        await SERVICE.DefaultInfraService[generators[layer]]();
+    }
     const generatedRoot = NODICS.getGeneratedArtifactPath('service');
     assert.equal(generatedRoot, path.join(root, 'envs/quality/worker/src/service/gen'));
     const scopedJournalSchemas = new Set(selection.scopedJournalSchemas || []);
@@ -97,18 +106,19 @@ async function generate(root, selection) {
                 moduleName + '.' + schemaName + ' router exposure must match the owner contract',
             );
             if (exposed) assert.equal(effective.router.groups.schemaOperations, true);
+            const expectedFields = selection.expectedDefinitions?.[moduleName]?.[schemaName] || {};
             if (scopedJournalSchemas.has(moduleName + '.' + schemaName)) {
                 assert(effective.definition.tenantCode, schemaName + ' must retain its private tenant partition');
                 assert(effective.definition.enterpriseCode, schemaName + ' must retain its private enterprise partition');
             } else {
-                assert.equal(effective.definition.tenant, undefined);
+                assert.deepEqual(effective.definition.tenant, expectedFields.tenant, schemaName + ' tenant provenance');
                 assert.equal(effective.definition.enterpriseCode, undefined);
             }
             const name = 'Default' + schemaName[0].toUpperCase() + schemaName.slice(1) + 'Service';
             const generated = require(path.join(generatedRoot, name + '.js'));
             assert.equal(typeof generated.get, 'function', name + '.get');
             assert.equal(typeof generated.save, 'function', name + '.save');
-            for (const [field, definition] of Object.entries(selection.expectedDefinitions?.[moduleName]?.[schemaName] || {}))
+            for (const [field, definition] of Object.entries(expectedFields))
                 assert.deepEqual(effective.definition[field], definition, schemaName + '.' + field);
         }
     }

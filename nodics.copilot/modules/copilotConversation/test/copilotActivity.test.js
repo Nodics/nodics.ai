@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module copilotConversation/test/copilotActivity @description Verifies pre-storage activity permission, scope predicates and transcript-free projection. @layer test @owner copilotConversation */
+/**
+ * @module copilotConversation/test/copilotActivity
+ * @description Verifies pre-storage activity permission, scope predicates and transcript-free projection.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const activity = require('../src/service/defaultCopilotActivityService');

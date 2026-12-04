@@ -1,9 +1,10 @@
 # Waste Reward
 
-The canonical material-value article is `waste.material-value`, maintained
-directly in `data/docs-v001/records/documentation`. Select its documentation pack
-independently from business permissions and releases; these draft records do
-not qualify payment evidence or activate contributor credits.
+The material-value guide is `waste.material-value`. Select `documentation` at `0.0.0` in
+[data/manifest.json](data/manifest.json). Its four draft publication records
+identify the navigation, page and search snapshots. The [archived manifest](test/fixtures/preproductionDocumentationReview/manifest.json)
+retains the exact 0.0.1 and 0.0.2 source selections for receipt recovery.
+Review and publish the selected guide through the WCMS workflow.
 
 Material-value credits target the canonical LOYALTY runtime role. They do not use
 COMMERCE as a transport alias or add customer-owned routing defaults.
@@ -30,3 +31,10 @@ not qualify real registry issuance or recycler payment. No Local adoption is aut
 Installed Local mock acceptance now has an owner command; see the installed HTTP
 section in [the owner contract](llm/contracts/material-value.md) for exact selections, authorization,
 effects and evidence limits. Plan mode makes no HTTP calls.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteReward.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

@@ -11,7 +11,9 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 
-/** @module nodics.docs/test/authoringValidationContract @description Checks current composed authoring records without inventing approval actors or relaxing public delivery. @layer test @owner nodics.docs */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/authoringValidationContract @description Checks current composed authoring records without inventing approval actors or relaxing public delivery. @layer test @owner nodics.docs */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';

@@ -9,8 +9,18 @@
 
  */
 
+/**
+ * @module cms/test/guidedInitializationAcceptance.test
+ * @description Exercises the guided-initialization runner’s independent execution and publication approval
+ *   requirements.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import cmsDefaults from '../config/properties.js';
 import { runGuidedInitializationAcceptance } from '../src/service/acceptance/defaultGuidedInitializationAcceptanceService.mjs';
 
 function fixture({ denyApproval = false, onlineImportAllowed = false, badNoOp = false,
@@ -130,6 +140,23 @@ test('CMS-owned timeout policy rejects unsafe project overrides before any reque
       execute: true, approvePublications: true, acceptance,
       configuration: {}, fetch: () => assert.fail('no request'),
     }), /between 1000 and 600000 milliseconds/);
+});
+
+test('partial guided presets inherit each CMS deadline independently', async t => {
+  const original = AbortSignal.timeout.bind(AbortSignal);
+  const durations = [];
+  t.mock.method(AbortSignal, 'timeout', value => { durations.push(value); return original(value); });
+  const defaults = cmsDefaults.tooling.acceptance.guidedInitialization;
+  for (const delta of [{}, { requestTimeoutMs: 1200 }, { initializationTimeoutMs: 1800 }]) {
+    const f = fixture();
+    Object.assign(f.options.acceptance, delta);
+    durations.length = 0;
+    await runGuidedInitializationAcceptance(f.options);
+    assert.deepEqual(new Set(durations), new Set([
+      delta.requestTimeoutMs ?? defaults.requestTimeoutMs,
+      delta.initializationTimeoutMs ?? defaults.initializationTimeoutMs,
+    ]));
+  }
 });
 
 test('partner-specific inputs consume canonical initialization, denial and publication assertions', async () => {

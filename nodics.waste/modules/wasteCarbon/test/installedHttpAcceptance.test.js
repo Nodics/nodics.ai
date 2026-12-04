@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteCarbon/test/installedHttpAcceptance @description In-memory HTTP boundary over actual owner services; no network or live writes. @owner wasteCarbon @layer test */
+/**
+ * @module wasteCarbon/test/installedHttpAcceptance
+ * @description In-memory HTTP boundary over actual owner services; no network or live writes.
+ * @layer test
+ * @owner wasteCarbon
+ * @override Extend the wasteCarbon test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');

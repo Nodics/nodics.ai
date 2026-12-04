@@ -9,5 +9,11 @@
 
  */
 
-/** @module loyaltyRewardPayment/config/properties @description Defines Commerce payment-method defaults for paying with Loyalty reward balances. @layer config @owner loyaltyRewardPayment */
-module.exports = { loyaltyRewardPayment: { enabled: true, providerCode: 'loyalty-reward-points', defaultCurrency: 'POINTS', defaultProgramCode: 'default', defaultRewardTypeCode: 'points' } };
+/**
+ * @module loyaltyRewardPayment/config/properties
+ * @description Defines Commerce payment-method defaults for paying with Loyalty reward balances.
+ * @layer config
+ * @owner loyaltyRewardPayment
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyRewardPayment defaults remain the base.
+ */
+module.exports = { loyaltyRewardPayment: { enabled: true, defaultProgramCode: 'default', defaultRewardTypeCode: 'points' } };

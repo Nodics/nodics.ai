@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module wasteImpact/test/documentationForwardRelease @description Source-only immutable release and unpublished successor regressions. @owner wasteImpact @layer test */
+/**
+ * @module wasteImpact/test/documentationForwardRelease
+ * @description Source-only immutable release and unpublished successor regressions.
+ * @layer test
+ * @owner wasteImpact
+ * @override Extend the wasteImpact test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

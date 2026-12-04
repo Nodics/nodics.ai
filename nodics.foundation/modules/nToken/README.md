@@ -19,7 +19,7 @@ The `token.token` schema stores generated tokens with:
 - `expireAt`: expiration timestamp;
 - `type`: token type such as `OTP` or `ORDER`.
 
-The schema disables public generated routes by default. Token behavior is consumed by services and higher-level modules rather than exposed as a generic public API.
+Generated token routes participate in the schema-operation admission category. The deployment’s router policy and signed operation permissions control access. Higher-level modules call the token service directly.
 
 ## Runtime Flow
 
@@ -27,8 +27,8 @@ Token generation uses `generateTokenPipeline`:
 
 1. validate the request;
 2. require `key` and `ops`;
-3. apply the configured attempt limit;
-4. look for an active existing token for the same key and operation;
+3. apply the authenticated tenant’s limit for the selected token type, using the generic limit for types with no specific policy;
+4. look for an active existing token for the same tenant, issued type, key and operation, and check the returned scope before reuse;
 5. reuse the active unexpired token when one exists;
 6. save a new token when no valid token exists.
 
@@ -36,10 +36,10 @@ Token validation uses `validateTokenPipeline`:
 
 1. validate the request;
 2. require `key`, `ops`, and `value`;
-3. load the latest active token for the key and operation;
+3. load the active token for the key and operation. When the caller selects a type, both the read and conditional update require it. OTP selects its own type;
 4. accept matching unexpired token values;
 5. deactivate expired tokens;
-6. decrement the remaining limit for wrong values and deactivate the token when the limit reaches zero;
+6. update the observed active record and remaining limit through the generated service. A single-use success requires one acknowledged conditioned update. A wrong value consumes one remaining attempt. Concurrent misses reload the same record only when its attempt count has decreased;
 7. return token validation success or a token error.
 
 ## Source Contracts
@@ -121,7 +121,7 @@ When changing token lifecycle behavior, add focused tests for:
 Run:
 
 ```bash
-npm run test:generated
+npm run test:suite -- --suite=generated
 npm run test:basic
 npm run quality:docs
 ```

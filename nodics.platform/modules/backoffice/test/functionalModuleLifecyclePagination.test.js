@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/test/functionalModuleLifecyclePagination @description Verifies complete lifecycle reads, replica membership and fail-closed reconciliation. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/functionalModuleLifecyclePagination
+ * @description Verifies complete lifecycle reads, replica membership and fail-closed reconciliation.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const definition = require('../src/service/registry/defaultFunctionalModuleCatalogueService');
 const paging = Object.assign({}, require('../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/get/defaultModelsGetInitializerService'),
@@ -29,10 +35,10 @@ const service = Object.assign({}, definition, {
         if (request.searchOptions.pageNumber === failedPage) throw new Error('page unavailable');
         paging.buildOptions(request, {}, { nextSuccess() {} });
         const filtered = records.filter(record => Object.entries(request.query).every(([key, value]) => record[key] === value));
-        return { result: filtered.slice(request.searchOptions.skip, request.searchOptions.skip + request.searchOptions.limit) };
+        return { code: "SUC_FIND_00000", count: filtered.length, result: filtered.slice(request.searchOptions.skip, request.searchOptions.skip + request.searchOptions.limit) };
     },
     projectClientSafeWithReceipts: async record => record,
-    updateRecord: async request => { updates.push(request); return { result: { modifiedCount: 1 } }; }
+    updateRecord: async request => { updates.push(request); return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; }
 });
 service.getReceiptRecords = service.getRecords;
 const request = { project: 'project-one', tenant: 'tenant-one', authData };
@@ -88,6 +94,37 @@ async function run() {
     await service.reconcileActiveRuntimeLeases([], ['project-one'], request,
         { completeSnapshot: true, snapshotAt: Date.parse(records[0].lastObservedAt) });
     assert.equal(updates.length, 0, 'a stale full snapshot cannot retire a concurrent registration');
+
+    const snapshotAt = Date.parse('2026-11-12T00:01:00.000Z');
+    const completeScope = { projectCode: 'project-one', environmentCode: 'local' };
+    records = [
+        { ...records[0], code: 'local-offline', functionalModule: 'module-one',
+            observedServers: ['local:stale:default'], runtimeState: 'ACTIVE' },
+        { ...records[0], code: 'another-environment', functionalModule: 'module-two',
+            observedServers: ['local:stale:default', 'local-other:active:default'], runtimeState: 'ACTIVE' },
+        { ...records[0], code: 'renewed', functionalModule: 'module-three',
+            observedServers: ['local:renewed:default'], runtimeState: 'ACTIVE',
+            lastObservedAt: new Date(snapshotAt).toISOString() },
+        { ...records[0], code: 'live', functionalModule: 'module-four',
+            observedServers: ['local:old:default'], runtimeState: 'ACTIVE' },
+    ];
+    await service.reconcileActiveRuntimeLeases([], ['project-one'], request, {
+        completeSnapshot: false, completeScope: { ...completeScope, projectCode: 'project-two' }, snapshotAt,
+    });
+    assert.equal(updates.length, 0, 'a complete snapshot cannot retire another project');
+    await service.reconcileActiveRuntimeLeases([
+        { ...leases[0], functionalModuleIdentity: 'module-one', expiresAt: snapshotAt },
+        { ...leases[1], functionalModuleIdentity: 'module-four', expiresAt: snapshotAt + 1000 },
+    ], ['project-one'], request, { completeSnapshot: false, completeScope, snapshotAt });
+    assert.deepEqual(updates.map(({ query, model }) => [query.code, model.runtimeState, model.observedServers]), [
+        ['local-offline', 'OFFLINE', []],
+        ['another-environment', 'ACTIVE', ['local-other:active:default']],
+        ['live', 'ACTIVE', ['local:b:default']],
+    ]);
+    assert.deepEqual(updates[1].model.technicalModules, records[1].technicalModules);
+    assert.deepEqual(updates[2].model.technicalModules, ['leaf-two']);
+    assert.equal(updates[0].query.catalogueRevision, 4);
+    assert.equal(updates[0].query.lastObservedAt, records[0].lastObservedAt);
     console.log('Functional-module lifecycle paging, partial peer preservation and snapshot fences validated');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module wasteRecycling/test/wasteRecyclingHandoffContract @description Verifies reusable recycling handoff contracts remain provider-neutral and compose with Waste donation completion. @layer test @owner wasteRecycling */
+/** @module wasteRecycling/test/wasteRecyclingHandoffContract @description Verifies reusable recycling handoff contracts remain provider-neutral and compose with Waste donation completion. @layer test @owner wasteRecycling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const service = require('../src/service/defaultWasteRecyclingHandoffContractService');
 const donationService = require('../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteAssetDonationTransferService');

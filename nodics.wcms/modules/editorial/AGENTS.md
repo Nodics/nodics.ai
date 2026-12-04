@@ -19,7 +19,9 @@ Before implementing non-trivial behavior here, record the business outcome, owni
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Remote workflow callbacks accept only scoped Workflow runtime credentials and opaque execution handles. Claim the current action from Process before using its context; never accept caller-supplied decisions. Editorial enforces exact revision/instance correlation, optimistic decision mutation and publication through nPublish. Human authoring permissions stay on the existing authoring APIs. See `llm/contracts/README.md`.
@@ -40,3 +42,27 @@ installed qualification and approvals remain independently required. Run
 `nodics.wcms/test/wcmsPublicationConfiguration.test.js` from Framework root.
 
 Featured-image qualification uses `DefaultEditorialFeaturedMediaService` for the saved reference and `DefaultMediaDependencyReadinessService` for retained bytes and publication identity. Preserve original request authority, exact reference correlation and fresh pre-publication checks. No automatic dependency approval or additional two-person rule. Presentation defaults live in `editorial.authoring.featuredMedia`.
+
+Activation routing is owned here: editorialWorkflows uses the Workflow receiver.
+Declare only the logical targetModule in the existing module-owned activation-data
+configuration. nService derives its unique importable server from nConfig's
+canonical deployment ownership. Keep manifest-required/USER/ACTIVATION policy,
+permissions and installed provenance unchanged; routing does not select an
+EXPLICIT release or grant access. Projects override only genuine deployment
+differences. See [activation routing](llm/contracts/README.md#activation-routing).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.editorial.accessDefinitions` and `data.dataReleases.contributionDefaults.editorial.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+The public article byline belongs to the reviewed Editorial revision. Resolve the ordered active author records under the original request, retain only their codes and display names in the existing source decision and Process context, and verify those values before approval and first publication. Preserve the exact target bytes and receipts on retry, rollback and withdrawal. Historical projections without an approved byline remain author-code only.

@@ -9,5 +9,11 @@
 
  */
 
-/** @module tax/config/prescripts @layer config @owner tax */
+/**
+ * @module tax/config/prescripts
+ * @description Reserves the extension point for tax pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner tax
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

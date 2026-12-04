@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesCore/src/utils/statusDefinitions @description Status and error definitions owned by rulesCore. @layer utility @owner rulesCore */
+/**
+ * @module rulesCore/src/utils/statusDefinitions
+ * @description Status and error definitions owned by rulesCore.
+ * @layer config
+ * @owner rulesCore
+ * @override A later active module can contribute status definitions at the same registry path.
+ */
 module.exports = {};

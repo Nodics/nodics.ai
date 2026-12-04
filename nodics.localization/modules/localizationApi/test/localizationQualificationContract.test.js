@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module localizationApi/test/localizationQualificationContract.test
+ * @description Exercises release checksum verification and qualified retrieval of the version selected by
+ *   the online pointer.
+ * @layer test
+ * @owner localizationApi
+ * @override Extend the localizationApi test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
@@ -73,5 +82,42 @@ global.SERVICE = {
     assert.throws(() => bundleService.validateRequest(Object.assign({}, request, { namespaces: ['common', '../internal'] })), error => error.code === 'ERR_LAPI_00000');
     assert.throws(() => validation.validate('<img src=x onerror=alert(1)> {name}', []), error => error.code === 'ERR_LOC_00001', 'undeclared interpolation must fail');
     assert.deepEqual(validation.validate('<script>alert(1)</script>', []), [], 'messages remain inert strings and are never executed by the backend');
+    const active = CONFIG.get('localization');
+    global.CONFIG = { get: () => active };
+    for (const field of ['version', 'tenant', 'scopeCode', 'channel', 'locale']) {
+        const saved = corrupt[field];
+        corrupt[field] = 'different';
+        await assert.rejects(bundleService.get({ ...request, ifNoneMatch: response.etag }), { code: 'ERR_LAPI_00001' });
+        corrupt[field] = saved;
+    }
+    corrupt.active = false;
+    await assert.rejects(bundleService.get(request), { code: 'ERR_LAPI_00001' });
+    delete corrupt.active;
+    const initialExposures = active.authority.publicExposures;
+    active.authority = { ...active.authority, publicExposures: ['PUBLIC', 'INTERNAL', 'OPERATOR'] };
+    assert.deepEqual((await bundleService.get(request)).bundle.entries, response.bundle.entries);
+    active.authority.publicExposures = [];
+    const revoked = await bundleService.get({ ...request, ifNoneMatch: response.etag });
+    assert.equal(revoked.statusCode, 200);
+    assert.deepEqual(revoked.bundle.entries, {});
+    assert.notEqual(revoked.etag, response.etag);
+    active.authority.publicExposures = initialExposures;
+    const variant = await bundleService.get({ ...request, namespaces: ['auth'], ifNoneMatch: response.etag });
+    assert.equal(variant.statusCode, 200);
+    assert.deepEqual(variant.bundle.entries, {});
+    for (const field of ['maximumBundleKeys', 'maximumNamespaces', 'compressionThresholdBytes']) {
+        const saved = active.api[field];
+        for (const invalid of [undefined, null, ' ', Infinity, -1, 0.5]) {
+            active.api[field] = invalid;
+            await assert.rejects(bundleService.get(request), { code: 'ERR_LAPI_00002' });
+        }
+        active.api[field] = saved;
+    }
+    active.api.maximumBundleKeys = 0;
+    await assert.rejects(bundleService.get(request), { code: 'ERR_LAPI_00002' });
+    active.api.maximumBundleKeys = 1;
+    active.api.compressionThresholdBytes = 0;
+    assert.equal((await bundleService.get({ ...request, acceptsGzip: true })).contentEncoding, 'gzip');
+    assert.throws(() => bundleService.validateRequest({ ...request, scopeCode: {} }), { code: 'ERR_LAPI_00000' });
     console.log('localizationQualificationContract.test.js passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -9,7 +9,14 @@
 
  */
 
-/** @module checkoutCore/acceptance/defaultCheckoutContractAcceptanceService @description Proves effective transaction and recovery API coverage. @owner checkoutCore @layer tooling */
+/**
+ * @module checkoutCore/acceptance/defaultCheckoutContractAcceptanceService
+ * @description Proves effective transaction and recovery API coverage.
+ * @layer service
+ * @owner checkoutCore
+ * @override Extend the runner through its existing acceptance inputs and preserve the checkoutCore receiver
+ *   checks.
+ */
 import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { pathToFileURL } from 'node:url';
 

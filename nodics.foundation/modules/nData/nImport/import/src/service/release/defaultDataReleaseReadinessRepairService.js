@@ -16,6 +16,8 @@
  * @owner import
  * @override Projects may extend release policy through nImport configuration; Axis and BackOffice must not duplicate import execution logic.
  */
+const { isAcknowledgedModuleResponse } = require("../../../../../../nService/src/utils/utils");
+
 module.exports = {
   providerCode: "dataReleaseReadinessRepairProvider",
   ownerModule: "import",
@@ -179,7 +181,12 @@ module.exports = {
 
   /** Converts nImport preflight/execution evidence to the BackOffice repair contract. */
   toRepairResult: function (repair, target, response, validateOnly) {
-    const data = (response && response.data) || {};
+    const data = response?.data;
+    if (!isAcknowledgedModuleResponse(response) || response.code !== "SUC_IMP_00000" ||
+        !isAcknowledgedModuleResponse(data) || data.dataType !== target.dataType || !Array.isArray(data.releases) ||
+        data.releases.filter(item => item?.releaseCode === target.releaseCode &&
+          (target.expectedVersion === undefined || item.version === target.expectedVersion)).length !== 1)
+      throw new Error("The selected data-release owner response was not confirmed");
     const dryRun = data.dryRun || {};
     const summary = dryRun.summary || {};
     const releases = [].concat(data.releases || []);
@@ -196,8 +203,13 @@ module.exports = {
       ? Number(summary.blocked || 0) + Number(summary.wait || 0)
       : 0;
     const execution = data.execution;
-    const confirmed = validateOnly || ["COMPLETED", "READY"].includes(execution?.status);
-    const completed = execution?.status === "COMPLETED";
+    const steps = Array.isArray(execution?.steps) ? execution.steps : [];
+    const verifiedStep = step => ["COMPLETED", "SKIPPED"].includes(step?.status);
+    const receipt = /^releaseExecution_[a-f0-9]{64}$/.test(execution?.code || "") &&
+      steps.length > 0 && steps.some(step => step?.releaseCode === target.releaseCode);
+    const completed = receipt && execution.status === "COMPLETED" && steps.every(verifiedStep);
+    const confirmed = validateOnly || completed || (receipt && execution.status === "READY" &&
+      steps.every(step => verifiedStep(step) || step?.status === "PENDING") && steps.some(verifiedStep));
     const publicationFollowUps = [].concat(dryRun.publicationFollowUps || []);
     const refreshScopes = ["imports", "operationalReadiness"].concat(
       publicationFollowUps.length > 0 ? ["publishing"] : [],
@@ -280,7 +292,7 @@ module.exports = {
         },
         refreshScopes: ["imports", "operationalReadiness"],
         evidenceReference: error && error.code ? String(error.code) : undefined,
-        message: message || "Data release source package requires repair.",
+        message: "Data release source package requires repair.",
         nextAction:
           "Repair the owning source release and run the release validation pipeline before retrying from Axis.",
       };
@@ -297,7 +309,7 @@ module.exports = {
       },
       refreshScopes: ["imports", "operationalReadiness"],
       evidenceReference: error && error.code ? String(error.code) : undefined,
-      message: message || "Data release repair failed.",
+      message: "Data release repair failed. Inspect the owner execution receipt.",
       nextAction:
         "Review nImport execution evidence, repair the blocker, and retry when the owner service is healthy.",
     };

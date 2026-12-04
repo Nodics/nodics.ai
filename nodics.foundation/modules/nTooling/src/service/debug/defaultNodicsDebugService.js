@@ -10,11 +10,14 @@
  */
 
 const { spawn } = require('child_process');
+const { constants } = require('node:os');
+const lifecycle = require('../command/defaultNodicsLifecycleCommandService');
+const runtime = require('../project/defaultProjectRuntimeStartService');
 
 /**
  * @module nTooling/service/debug/defaultNodicsDebugService
  * @description Launches Nodics start, build, or clean lifecycle methods under the Node inspector while preserving project arguments and exit status.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may explicitly replace registered debug commands without modifying this launcher.
  */
@@ -67,32 +70,47 @@ module.exports = {
         };
     },
 
+    /** Selects the same runtime owner as start/build/clean, preserving the documented coordinate aliases. */
+    invocation: function (options, home, environment) {
+        if (!Object.hasOwn(commands, options.command)) throw new Error('Unsupported Nodics debug command');
+        const translated = { SERVER: 'server', NODE: 'node', ENV: 'environment' };
+        const args = options.passthrough.map(value => {
+            const separator = value.indexOf('=');
+            const key = value.slice(0, separator);
+            return separator > 0 && Object.hasOwn(translated, key) ? '--' + translated[key] + value.slice(separator) : value;
+        });
+        const context = { home, args, frameworkHome: runtime.resolveFrameworkRoot(home, environment) };
+        if (options.command === 'start') {
+            return {
+                args: [require.resolve('../project/defaultProjectRuntimeStartService')].concat(args),
+                environment: { NODICS_PROJECT_ROOT: home, NODICS_FRAMEWORK_ROOT: context.frameworkHome },
+            };
+        }
+        return lifecycle.lifecycleInvocation(context, commands[options.command]);
+    },
+
     /**
      * Launches the selected Nodics lifecycle command under Node inspector.
      * @param {string[]} argv Process argument array.
      * @returns {void}
      */
     runCli: function (argv) {
-        let options = this.parseArgs(argv);
-        let nodicsMethod = commands[options.command];
-
-        if (!nodicsMethod) {
+        const options = this.parseArgs(argv);
+        if (!Object.hasOwn(commands, options.command)) {
             this.printUsage();
-            process.exit(1);
+            process.exitCode = 1;
+            return;
         }
-
-        let inspectFlag = '--inspect' + (options.breakOnStart ? '-brk' : '') + '=' + options.port;
-        let child = spawn(process.execPath, [
-            inspectFlag,
-            '-e',
-            'require("./nodics").' + nodicsMethod + '()'
-        ].concat(options.passthrough), {
-            cwd: process.cwd(),
-            stdio: 'inherit'
+        const home = process.env.NODICS_PROJECT_ROOT || process.cwd();
+        const launch = this.invocation(options, home, process.env);
+        const inspectFlag = '--inspect' + (options.breakOnStart ? '-brk' : '') + '=' + options.port;
+        const child = spawn(process.execPath, [inspectFlag].concat(launch.args), {
+            cwd: home,
+            env: { ...process.env, ...launch.environment },
+            stdio: 'inherit',
         });
-
-        child.on('exit', code => {
-            process.exit(code || 0);
+        child.on('exit', (code, signal) => {
+            process.exitCode = code ?? (constants.signals[signal] ? 128 + constants.signals[signal] : 1);
         });
 
         child.on('error', error => {

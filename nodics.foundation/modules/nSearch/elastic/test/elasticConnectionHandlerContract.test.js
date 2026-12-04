@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/elastic/test/elasticConnectionHandlerContract
  * @description Verifies the Elastic connection handler registers provider model definitions and reads cluster index metadata through the configured engine connection.
  * @layer test
- * @owner nSearch/elastic
+ * @owner elastic
  * @override Project search providers may use their own connection handler, but must publish raw model definitions and index metadata through nSearch configuration services.
  */
 
@@ -114,6 +114,38 @@ const service = Object.assign({}, require('../src/service/connection/defaultElas
         return true;
     });
 
+    global.CONFIG = { get(_key, tenant) { assert.equal(tenant, 'tenantA'); return { requestTimeout: 200 }; } };
+    CLASSES.SearchEngine = require('../../search/src/lib/searchEngine');
+    const sdkPath = require.resolve('@elastic/elasticsearch');
+    const sdk = require('@elastic/elasticsearch');
+    const previous = require.cache[sdkPath].exports;
+    let failedAt = 'ping';
+    let closes = 0;
+    class Client {
+        constructor(options) { assert.equal(options.requestTimeout, 200); }
+        ping() { return failedAt === 'ping' ? Promise.reject(new Error('ping failed')) : Promise.resolve(true); }
+        get cluster() {
+            return { state: () => failedAt === 'state' ? Promise.reject(new Error('state failed')) :
+                Promise.resolve({ metadata: { indices: { books: { aliases: {} } } } }) };
+        }
+        async close() { closes++; }
+    }
+    try {
+        require.cache[sdkPath].exports = { ...sdk, Client };
+        const request = { tntCode: 'tenantA', options: {}, connection: { node: 'http://localhost:9200' } };
+        for (failedAt of ['ping', 'state']) {
+            await assert.rejects(service.createSearchConnection(request), { code: 'ERR_SRCH_00009' });
+        }
+        assert.strictEqual(closes, 2);
+        failedAt = undefined;
+        const ready = await service.createSearchConnection({ ...request, tntCode: undefined, tenant: 'tenantA' });
+        await assert.rejects(service.createSearchConnection({ ...request, tenant: 'other' }), { code: 'ERR_SRCH_00000' });
+        assert.strictEqual(ready.isActive(), true);
+        assert.deepStrictEqual(ready.getIndex('books'), { aliases: {} });
+        assert.strictEqual(closes, 2);
+    } finally {
+        require.cache[sdkPath].exports = previous;
+    }
     console.log('Elastic connection handler contract validated');
 })().catch(error => {
     console.error(error);

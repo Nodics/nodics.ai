@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "agoraCatalog",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "apparelProduct",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "d8c366634bdfe07c11dc9a734e36d57051e4d0ad59a69e8455b14fd6978f3813",
+      "generatedHashes": {
+        "docs-v001/records/documentation/apparelProductDocumentationPageData.js": "c57c806896be7a3c817822180d744d84d2f4cd23fe5ce6998070814cec2795ee",
+        "docs-v001/records/documentation/apparelProductDocumentationRelease003NodeData.js": "a8244550b3749a5637cf9ee256e874b4bebc5d28c2983e8640073152730a18db",
+        "docs-v001/records/documentation/apparelProductDocumentationRelease003PageMetadataData.js": "2bbd56ecf920f52cab6805e1a2ae071e394f5fb04f61d38548616652b6e55431",
+        "docs-v001/records/documentation/apparelProductDocumentationRelease003SearchMetadataData.js": "c3b7665415c5dc266e9f209cc26e153023f4cd94a183d52919361afdb23beaa1",
+        "docs-v001/records/documentation/apparelProductDocumentationRelease003ComponentData.js": "50f5a926a79830e99db5480ec6fdbd4904ab372cbfafa1b287eb171d2e7bed3f",
+        "docs-v001/records/documentation/apparelProductDocumentationRelease003RouteData.js": "10acbc22f2faf3367745a551e9bc0ac777efbc9bd57d82d9e398fc473298e8ce",
+        "docs-v001/records/documentation/apparelProductDocumentationRelease003PublicationStateData.js": "1e31e688376482984fc42fd6e045d34f75b003be53a83f4db858e12ef44f7d61",
+        "docs-v001/headers/100_apparelProductDocumentationRelease003ContentPackHeader.js": "640f3eda24ef2caa16e7cea0a0fcc8e495e03cfda1295aefa6193d276364fcdf"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

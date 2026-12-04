@@ -20,6 +20,8 @@ const retirementWrites = new WeakSet();
  * @owner workflow
  * @override Customer process overlays may override focused runtime methods for domain policy, assignment, SLA, tenant redaction, or execution providers without moving runtime truth into Axis.
  */
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
   /** Admits this owner's exact retirement write at generated hooks. @param {Object} service Existing generated owner. @param {Object} request Exact CAS request. @returns {Promise<Object>} Generated envelope with transient private admission. */
   writeRetirement: async function (service, request) {
@@ -117,7 +119,8 @@ module.exports = {
     );
     if (
       !response ||
-      !/^SUC_/.test(response.code || "") ||
+      !isCompleteGeneratedFind(response, 100) ||
+      response.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
       response.error ||
       response.success === false ||
       (response.errors &&
@@ -576,8 +579,8 @@ module.exports = {
       /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
     const nodes = version.graph && version.graph.nodes;
     const cms = instance.definitionCode === "cmsPublicationApproval";
-    // Adapt the current CMS start contract's siteCode into the shared public
-    // envelope. Its published context allowlist and stored decisions stay intact.
+    // The fixed CMS start pins a Site and a publication identity. CMS owns the
+    // subject of that publication and returns it in its task-scoped review.
     const context = cms
       ? {
           ownerModule: "cms",
@@ -585,8 +588,7 @@ module.exports = {
           workflowRef: instance.code,
           actionKey: "cms.applyPublicationDecision",
           publicationCode: stored.publicationCode,
-          rootType: "site",
-          rootCode: stored.siteCode,
+          siteCode: stored.siteCode,
           sourceVersion: stored.sourceVersion,
         }
       : stored;
@@ -597,9 +599,8 @@ module.exports = {
       !text(context.ownerModule) ||
       context.definitionCode !== instance.definitionCode ||
       context.workflowRef !== instance.code ||
-      !["publicationCode", "rootType", "rootCode", "sourceVersion"].every(
-        (key) => text(context[key]),
-      ) ||
+      !text(context.publicationCode) || !text(context.sourceVersion) ||
+      (cms ? !text(context.siteCode) : !text(context.rootType) || !text(context.rootCode)) ||
       !Array.isArray(nodes) ||
       nodes.filter(
         (node) =>
@@ -614,11 +615,10 @@ module.exports = {
     )
       return undefined;
     const result = {
-      contractVersion: 1,
+      contractVersion: cms ? 2 : 1,
       owner: context.ownerModule,
       publicationCode: context.publicationCode,
-      rootType: context.rootType,
-      rootCode: context.rootCode,
+      ...(cms ? { siteCode: context.siteCode } : { rootType: context.rootType, rootCode: context.rootCode }),
       sourceVersion: context.sourceVersion,
     };
     if (
@@ -808,13 +808,7 @@ module.exports = {
    * @returns {Promise<Object>} Process definition.
    */
   requireDefinition: async function (request, definitionCode) {
-    let response = await this.definitionService().get(
-      this.serviceRequest(request, {
-        query: { code: this.assertCode(definitionCode) },
-        searchOptions: { limit: 1 },
-      }),
-    );
-    let definition = response && response.result && response.result[0];
+    const definition = await this.readOwnedStartRecord(request, this.definitionService(), { code: this.assertCode(definitionCode) }, true);
     if (!definition)
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00002",
@@ -846,7 +840,8 @@ module.exports = {
     );
     if (
       !response ||
-      !/^SUC_/.test(response.code || "") ||
+      !isCompleteGeneratedFind(response, 1) ||
+      response.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
       response.error ||
       response.errors ||
       response.success === false ||
@@ -900,7 +895,7 @@ module.exports = {
     );
     if (
       !response ||
-      !/^SUC_/.test(response.code || "") ||
+      !isConfirmedGeneratedRevisionUpdate(response) ||
       response.error ||
       response.errors ||
       response.success === false ||
@@ -939,7 +934,8 @@ module.exports = {
       );
       const rows = response?.result;
       if (
-        !/^SUC_/.test(response?.code || "") ||
+        !isCompleteGeneratedFind(response, 1) ||
+      response.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
         response.error ||
         response.success === false ||
         response.acknowledged === false ||
@@ -1002,16 +998,9 @@ module.exports = {
    * @returns {Promise<Object>} Published version.
    */
   requireVersion: async function (request, definitionCode, version) {
-    let response = await this.versionService().get(
-      this.serviceRequest(request, {
-        query: {
-          definitionCode: this.assertCode(definitionCode),
-          version: Number(version),
-        },
-        searchOptions: { limit: 1 },
-      }),
-    );
-    let processVersion = response && response.result && response.result[0];
+    const processVersion = await this.readOwnedStartRecord(request, this.versionService(), {
+      definitionCode: this.assertCode(definitionCode), version: Number(version)
+    }, true);
     if (!processVersion || processVersion.status !== "PUBLISHED") {
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00011",
@@ -1149,7 +1138,12 @@ module.exports = {
     let response = await this.auditService().save(
       this.serviceRequest(request, { model: auditModel }),
     );
-    return response.result || response;
+    const savedEvent = confirmedGeneratedInsertRow(response);
+    if (!savedEvent || (savedEvent.tenant !== undefined && savedEvent.tenant !== this.getTenant(request)) ||
+        Object.entries({ eventType: auditModel.eventType, instanceCode: auditModel.instanceCode, definitionCode: auditModel.definitionCode }).some(([key, value]) => value !== undefined && savedEvent[key] !== value))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027", "Process owner insert was not confirmed");
+
+    return savedEvent;
   },
 
   /**
@@ -1180,8 +1174,13 @@ module.exports = {
       approvalPolicy: governance.approvalPolicy,
     };
     let response = await this.taskService().save(
-      this.serviceRequest(request, { model: taskModel }),
+      this.serviceRequest(request, { model: taskModel, options: { insertOnly: true } }),
     );
+    const savedTask = confirmedGeneratedInsertRow(response);
+    if (!savedTask || (savedTask.tenant !== undefined && savedTask.tenant !== this.getTenant(request)) ||
+        savedTask.code !== taskModel.code || savedTask.instanceCode !== taskModel.instanceCode || savedTask.nodeCode !== taskModel.nodeCode)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027", "Process owner insert was not confirmed");
+
     await this.audit(request, {
       definitionCode: instance.definitionCode,
       instanceCode: instance.code,
@@ -1196,7 +1195,7 @@ module.exports = {
         approvalPolicy: taskModel.approvalPolicy,
       },
     });
-    return response.result || response;
+    return savedTask;
   },
 
   /**
@@ -1328,10 +1327,15 @@ module.exports = {
       lastErrorAt: failedAt,
     };
     let saved = await this.incidentService().save(
-      this.serviceRequest(request, { model: incident }),
+      this.serviceRequest(request, { model: incident, options: { insertOnly: true } }),
     );
-    incident = saved.result || saved;
-    await this.instanceService().update(
+    const savedIncident = confirmedGeneratedInsertRow(saved);
+    if (!savedIncident || (savedIncident.tenant !== undefined && savedIncident.tenant !== this.getTenant(request)) ||
+        savedIncident.code !== incident.code || savedIncident.instanceCode !== incident.instanceCode || savedIncident.nodeCode !== incident.nodeCode)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027", "Process owner insert was not confirmed");
+
+    incident = savedIncident;
+    this.assertTaskTransitionWrite(await this.instanceService().update(
       this.serviceRequest(request, {
         query: { code: instance.code },
         model: {
@@ -1344,7 +1348,7 @@ module.exports = {
           },
         },
       }),
-    );
+    ));
     await this.audit(request, {
       definitionCode: instance.definitionCode,
       instanceCode: instance.code,
@@ -1373,7 +1377,7 @@ module.exports = {
   enterNode: async function (request, instance, version, node, body) {
     if (!node || node.type === "END") {
       let completedAt = new Date();
-      await this.instanceService().update(
+      this.assertTaskTransitionWrite(await this.instanceService().update(
         this.serviceRequest(request, {
           query: { code: instance.code },
           model: {
@@ -1384,7 +1388,7 @@ module.exports = {
             },
           },
         }),
-      );
+      ));
       await this.audit(request, {
         definitionCode: instance.definitionCode,
         instanceCode: instance.code,
@@ -1404,14 +1408,14 @@ module.exports = {
     }
     await this.auditNodeEntered(request, instance, version, node);
     if (node.type === "TASK") {
-      await this.instanceService().update(
+      this.assertTaskTransitionWrite(await this.instanceService().update(
         this.serviceRequest(request, {
           query: { code: instance.code },
           model: {
             $set: { status: "WAITING", currentNode: node.code },
           },
         }),
-      );
+      ));
       let updatedInstance = Object.assign({}, instance, {
         status: "WAITING",
         currentNode: node.code,
@@ -1523,8 +1527,30 @@ module.exports = {
     );
   },
 
+  /**
+   * Binds a Workflow-owned manual review to its initiating employee, using the signed tenant and Enterprise.
+   * @param {Object} request Existing authorized start request.
+   * @param {Object} version Immutable published Workflow version.
+   * @param {Object} supplied Original operator context.
+   * @returns {Object} Context used to create this instance without trusting identity fields supplied by a client.
+   */
+  manualReviewStartContext: function (request, version, supplied) {
+    const context = supplied || {};
+    if (version.contributionOwner !== "workflow" || version.policy?.startIdentity !== "SIGNED_EMPLOYEE") return context;
+    const actor = request.authData;
+    if (!actor || actor.tokenType !== "access" || actor.principalType !== "human" || actor.isSystem ||
+        !request.tenant || actor.tenant !== request.tenant ||
+        typeof actor.entCode !== "string" || !actor.entCode || typeof actor.loginId !== "string" || !actor.loginId ||
+        Object.getPrototypeOf(context) !== Object.prototype ||
+        (Object.hasOwn(context, "enterpriseCode") && context.enterpriseCode !== actor.entCode) ||
+        (Object.hasOwn(context, "requestedBy") && context.requestedBy !== actor.loginId)) {
+      throw new CLASSES.NodicsError("ERR_PROCESS_00029");
+    }
+    return { ...context, enterpriseCode: actor.entCode, requestedBy: actor.loginId };
+  },
+
   /** Binds an instance start to immutable input, independent of JSON key order and later context updates. */
-  startFingerprint: function (request, body, version) {
+  startFingerprint: function (request, body, version, signedEmployee = false) {
     const input = Object.assign({}, body);
     delete input.instanceCode;
     delete input.definitionCode;
@@ -1538,6 +1564,9 @@ module.exports = {
       version: version.version,
       input,
     };
+    if (signedEmployee || version.contributionOwner === "workflow" && version.policy?.startIdentity === "SIGNED_EMPLOYEE") {
+      identity.manualReviewRequester = auth.loginId;
+    }
     const serialized = JSON.stringify(identity, (key, value) =>
       value && typeof value === "object" && !Array.isArray(value)
         ? Object.fromEntries(
@@ -1560,8 +1589,12 @@ module.exports = {
         (body.definitionCode || request.definitionCode) ||
       ((body.version || request.version) &&
         Number(body.version || request.version) !== instance.version) ||
-      instance.startFingerprint !==
-        this.startFingerprint(request, body, instance)
+      (instance.startFingerprint !== this.startFingerprint(request, body, instance) &&
+        !(request.authData?.principalType === "human" && request.authData.tokenType === "access" &&
+          !request.authData.isSystem && request.authData.tenant === request.tenant &&
+          instance.context?.enterpriseCode === request.authData.entCode &&
+          instance.context?.requestedBy === request.authData.loginId &&
+          instance.startFingerprint === this.startFingerprint(request, body, instance, true)))
     ) {
       throw new CLASSES.NodicsError("ERR_PROCESS_00026");
     }
@@ -1575,10 +1608,11 @@ module.exports = {
    * @param {Object} request Authorized service request retaining tenant and principal.
    * @param {Object} service Effective generated definition or version service.
    * @param {Object} query Exact owner-built definition/version identity.
-   * @returns {Promise<Object>} One record; missing, ambiguous or failed reads reject.
+   * @param {boolean} [allowMissing=false] A confirmed empty result is valid only for create-or-replay discovery.
+   * @returns {Promise<Object|undefined>} Exact owner record, or an admitted absence.
    * @throws {CLASSES.NodicsError} ERR_PROCESS_00028 for invalid persistence evidence.
    */
-  readOwnedStartRecord: async function (request, service, query) {
+  readOwnedStartRecord: async function (request, service, query, allowMissing = false) {
     const result = await service.get(
       this.serviceRequest(request, {
         query,
@@ -1588,13 +1622,16 @@ module.exports = {
     );
     if (
       !result ||
-      !/^SUC_/.test(result.code || "") ||
-      result.success === false ||
+      !isCompleteGeneratedFind(result, 1) ||
+      result.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
+      result.success === false || result.acknowledged === false ||
       result.error ||
       (result.errors &&
         (!Array.isArray(result.errors) || result.errors.length)) ||
       !Array.isArray(result.result) ||
-      result.result.length !== 1
+      (result.count !== undefined && result.count !== result.result.length) ||
+      result.result.length > 1 || (!allowMissing && result.result.length === 0) ||
+      result.result.some(row => !row || Object.entries(query).some(([field, value]) => row[field] !== value))
     )
       throw new CLASSES.NodicsError("ERR_PROCESS_00028");
     return result.result[0];
@@ -1610,15 +1647,14 @@ module.exports = {
    * @override Narrow deployment selections without weakening source, version or scope checks.
    */
   startOwnedInstance: async function (request) {
-    const policy = ((CONFIG.get("process") || {}).runtime || {}).internalStarts;
-    const input = this.bodyOf(request);
+    const policy = structuredClone(CONFIG.get("process")?.runtime?.internalStarts);
+    const input = structuredClone(this.bodyOf(request));
     const fail = () => {
       throw new CLASSES.NodicsError("ERR_PROCESS_00028");
     };
     if (
       !policy ||
-      policy.enabled !== true ||
-      !Array.isArray(policy.allowedDefinitions) ||
+      (policy.enabled !== undefined && policy.enabled !== true) ||
       typeof policy.permission !== "string" ||
       !policy.permission ||
       !Number.isSafeInteger(policy.maximumContextBytes) ||
@@ -1646,8 +1682,7 @@ module.exports = {
       !this.isCode(input.definitionCode) ||
       !this.isCode(input.instanceCode) ||
       !Number.isSafeInteger(input.version) ||
-      input.version < 1 ||
-      !policy.allowedDefinitions.includes(input.definitionCode)
+      input.version < 1
     )
       fail();
     const authority = SERVICE.DefaultServiceTokenService;
@@ -1660,6 +1695,15 @@ module.exports = {
       !Array.isArray(auth.permissions) ||
       !auth.permissions.includes(policy.permission)
     )
+      fail();
+    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+    if (!approvals?.open || !approvals?.assertCurrent) fail();
+    const approval = await approvals.open(request, "workflow", "ownedStarts", {
+      requireAdopted: policy.enabled !== true,
+    });
+    if (!Array.isArray(approval?.entries) || !approval.entries.every(code => this.isCode(code)) ||
+        new Set(approval.entries).size !== approval.entries.length ||
+        !approval.entries.includes(input.definitionCode))
       fail();
     const definition = await this.readOwnedStartRecord(
       request,
@@ -1695,6 +1739,11 @@ module.exports = {
       (context.enterpriseCode !== undefined &&
         context.enterpriseCode !== auth.entCode)
     )
+      fail();
+    if (await approvals.assertCurrent(approval, request, "workflow", "ownedStarts") !== true) fail();
+    const equal = require("node:util").isDeepStrictEqual;
+    if (!equal(policy, CONFIG.get("process")?.runtime?.internalStarts) ||
+        !equal(input, this.bodyOf(request)))
       fail();
     return this.startInstance({
       ...request,
@@ -1981,16 +2030,15 @@ module.exports = {
     let body = this.bodyOf(request);
     if (body.instanceCode !== undefined) {
       this.assertCode(body.instanceCode);
-      const found = await this.instanceService().get(
-        this.serviceRequest(request, {
-          query: { code: body.instanceCode },
-          searchOptions: { limit: 1 },
-        }),
-      );
-      if (found && found.result && found.result[0])
-        return this.replayStart(request, body, found.result[0]);
+      const found = await this.readOwnedStartRecord(request, this.instanceService(), { code: body.instanceCode }, true);
+      if (found) return this.replayStart(request, body, found);
     }
     let version = await this.resolveStartVersion(request, body);
+    if (version.definitionCode === "cmsPublicationApproval") {
+      const approval = SERVICE.DefaultProcessPublicationApprovalService;
+      approval.assertFixedStart(request);
+      if (approval.requiresEmployeeStart(version)) await approval.assertEmployeeStart(request);
+    }
     let instanceModel = {
       code: body.instanceCode || this.runtimeCode(version.definitionCode),
       active: true,
@@ -1998,7 +2046,7 @@ module.exports = {
       definitionCode: version.definitionCode,
       version: version.version,
       status: "RUNNING",
-      context: body.context || {},
+      context: this.manualReviewStartContext(request, version, body.context),
       currentNode: "start",
       startedAt: new Date(),
       startFingerprint: this.startFingerprint(request, body, version),
@@ -2014,17 +2062,21 @@ module.exports = {
         }),
       );
     } catch (error) {
-      const found = await this.instanceService().get(
-        this.serviceRequest(request, {
-          query: { code: instanceModel.code },
-          searchOptions: { limit: 1 },
-        }),
-      );
-      if (found && found.result && found.result[0])
-        return this.replayStart(request, body, found.result[0]);
+      const found = await this.readOwnedStartRecord(request, this.instanceService(), { code: instanceModel.code }, true);
+      if (found) return this.replayStart(request, body, found);
       throw error;
     }
-    let instance = saved.result || saved;
+    const created = confirmedGeneratedInsertRow(saved);
+    if (!created || (created.tenant !== undefined && created.tenant !== this.getTenant(request)) ||
+      created?.code !== instanceModel.code || created.startFingerprint !== instanceModel.startFingerprint ||
+      created.definitionCode !== version.definitionCode || created.version !== version.version ||
+      created.startCompleted !== false ||
+      (saved.errors && (!Array.isArray(saved.errors) || saved.errors.length)))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027");
+    const instance = await this.readOwnedStartRecord(request, this.instanceService(), { code: instanceModel.code });
+    if (instance.startFingerprint !== instanceModel.startFingerprint || instance.startCompleted !== false ||
+        instance.definitionCode !== version.definitionCode || instance.version !== version.version)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027");
     await this.audit(request, {
       definitionCode: instance.definitionCode,
       instanceCode: instance.code,
@@ -2048,19 +2100,12 @@ module.exports = {
         model: { $set: { startCompleted: true } },
       }),
     );
-    const result = completed && completed.result;
-    if (
-      !result ||
-      Number(
-        result.modifiedCount === undefined
-          ? result.nModified === undefined
-            ? result.n
-            : result.nModified
-          : result.modifiedCount,
-      ) !== 1
-    ) {
+    if (!isConfirmedGeneratedRevisionUpdate(completed)) {
       throw new CLASSES.NodicsError("ERR_PROCESS_00027");
     }
+    const confirmed = await this.readOwnedStartRecord(request, this.instanceService(), { code: instanceModel.code });
+    if (confirmed.startFingerprint !== instanceModel.startFingerprint || confirmed.startCompleted !== true)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027");
     entered.instance = Object.assign({}, entered.instance, {
       startCompleted: true,
     });
@@ -2075,13 +2120,7 @@ module.exports = {
    * @returns {Promise<Object>} Process task.
    */
   requireTask: async function (request, taskCode) {
-    let response = await this.taskService().get(
-      this.serviceRequest(request, {
-        query: { code: this.assertCode(taskCode) },
-        searchOptions: { limit: 1 },
-      }),
-    );
-    let task = response && response.result && response.result[0];
+    const task = await this.readOwnedStartRecord(request, this.taskService(), { code: this.assertCode(taskCode) }, true);
     if (!task)
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00008",
@@ -2098,13 +2137,7 @@ module.exports = {
    * @returns {Promise<Object>} Process instance.
    */
   requireInstance: async function (request, instanceCode) {
-    let response = await this.instanceService().get(
-      this.serviceRequest(request, {
-        query: { code: this.assertCode(instanceCode) },
-        searchOptions: { limit: 1 },
-      }),
-    );
-    let instance = response && response.result && response.result[0];
+    const instance = await this.readOwnedStartRecord(request, this.instanceService(), { code: this.assertCode(instanceCode) }, true);
     if (!instance)
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00007",
@@ -2115,13 +2148,7 @@ module.exports = {
 
   /** Loads one Process-owned recovery incident. */
   requireIncident: async function (request, incidentCode) {
-    let response = await this.incidentService().get(
-      this.serviceRequest(request, {
-        query: { code: this.assertCode(incidentCode) },
-        searchOptions: { limit: 1 },
-      }),
-    );
-    let incident = response && response.result && response.result[0];
+    const incident = await this.readOwnedStartRecord(request, this.incidentService(), { code: this.assertCode(incidentCode) }, true);
     if (!incident)
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00022",
@@ -2142,11 +2169,12 @@ module.exports = {
       this.serviceRequest(request, {
         query: { code: this.assertCode(execution?.instance?.code) },
         options: { recursive: false, skipItemCache: true },
-        searchOptions: { limit: 2 },
+        searchOptions: { pageSize: 2, pageNumber: 1 },
       }),
     );
     if (
-      !/^SUC_/.test(response?.code || "") ||
+      !isCompleteGeneratedFind(response, 1) ||
+      response.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
       response.error ||
       response.errors ||
       response.success === false ||
@@ -2207,11 +2235,12 @@ module.exports = {
           status: "COMPLETED",
         },
         options: { recursive: false, skipItemCache: true },
-        searchOptions: { limit: 2 },
+        searchOptions: { pageSize: 2, pageNumber: 1 },
       }),
     );
     if (
-      !/^SUC_/.test(tasks?.code || "") ||
+      !isCompleteGeneratedFind(tasks, 1) ||
+      tasks.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
       tasks.error ||
       tasks.errors ||
       tasks.success === false ||
@@ -2294,9 +2323,52 @@ module.exports = {
     });
   },
 
+  /** Verifies the original operator permission and tenant before any new requeue reads. */
+  assertDeadLetterRequeueOperator: function (request) {
+    const auth = request.authData;
+    const tenant = request.tenant;
+    const codeOf = value => typeof value === "string" ? value : value?.code;
+    if (auth?.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || auth.runtimeScope ||
+        typeof tenant !== "string" || !tenant || auth.tenant !== tenant ||
+        [request.tenantCode, auth.tenantCode, codeOf(request.enterprise?.tenant)]
+          .some(value => value !== undefined && value !== tenant) ||
+        typeof auth.entCode !== "string" || !auth.entCode ||
+        [request.entCode, request.enterpriseCode, codeOf(request.enterprise), auth.enterpriseCode]
+          .some(value => value !== undefined && value !== auth.entCode))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00023", "Process dead-letter requeue is unavailable");
+    SERVICE.DefaultProcessInstanceCommandReceiptService.authorize(request, "retry");
+  },
+
+  /**
+   * Holds the exact Workflow receiver approval before starting a new requeue.
+   * @param {Object} request Original authenticated operator request.
+   * @param {boolean|null} enabled Compatibility value or deliberate denial.
+   * @param {number} maximumRequeues Previously validated technical bound.
+   * @returns {Promise<void>} Verified current receiver admission.
+   */
+  authorizeDeadLetterRequeue: async function (request, enabled, maximumRequeues) {
+    const unavailable = () => new CLASSES.NodicsError(
+      "ERR_PROCESS_00023", "Process dead-letter requeue is unavailable",
+    );
+    if (enabled !== true && enabled != null) throw unavailable();
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    if (!owner) throw unavailable();
+    const scope = "operatorDeadLetterRequeue";
+    const proof = await owner.open(request, "workflow", scope);
+    const { entries } = proof;
+    const approved = entries.length === 1 && entries[0] === "deadLetterRequeue";
+    if (!approved && (entries.length || enabled !== true)) throw unavailable();
+    await owner.assertCurrent(proof, request, "workflow", scope);
+    this.assertDeadLetterRequeueOperator(request);
+    const current = CONFIG.get("process")?.runtime?.deadLetterRequeue;
+    if (current?.enabled !== enabled || Number(current?.maximumRequeues) !== maximumRequeues)
+      throw unavailable();
+  },
+
   /** Retries the failed ACTION of one Process instance under bounded policy. Decision adapters restore original completed-task evidence through the registry. */
   retryInstance: async function (request) {
     let body = this.bodyOf(request);
+    if (body.requeueDeadLetter === true) this.assertDeadLetterRequeueOperator(request);
     let requeuedInRequest = false;
     let instance = await this.requireInstance(
       request,
@@ -2309,8 +2381,9 @@ module.exports = {
       );
     let incident = await this.requireIncident(request, instance.incidentCode);
     if (
-      body.expectedAttempt !== undefined &&
-      Number(body.expectedAttempt) !== incident.attempt
+      (body.requeueDeadLetter === true && body.expectedAttempt == null) ||
+      (body.expectedAttempt !== undefined &&
+        Number(body.expectedAttempt) !== incident.attempt)
     ) {
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00024",
@@ -2326,7 +2399,6 @@ module.exports = {
       if (
         incident.status !== "DEAD_LETTER" ||
         incident.attempt < incident.maximumAttempts ||
-        policy.enabled !== true ||
         !Number.isSafeInteger(maximumRequeues) ||
         maximumRequeues < 1 ||
         maximumRequeues > 10 ||
@@ -2341,6 +2413,7 @@ module.exports = {
           "Process dead-letter requeue is unavailable",
         );
       }
+      await this.authorizeDeadLetterRequeue(request, policy.enabled, maximumRequeues);
       const requeuedAt = new Date();
       const requeued = await this.incidentService().update(
         this.serviceRequest(request, {
@@ -2348,6 +2421,8 @@ module.exports = {
             code: incident.code,
             status: "DEAD_LETTER",
             attempt: incident.attempt,
+            requeueCount: incident.requeueCount === undefined
+              ? { $exists: false } : incident.requeueCount,
           },
           model: {
             $set: {
@@ -2726,7 +2801,7 @@ module.exports = {
     );
     if (
       !claimed ||
-      !/^SUC_/.test(claimed.code || "") ||
+      !isConfirmedGeneratedRevisionUpdate(claimed) ||
       claimed.success === false ||
       claimed.error ||
       (claimed.errors &&
@@ -2924,7 +2999,7 @@ module.exports = {
   assertTaskTransitionWrite: function (response) {
     if (
       !response ||
-      !/^SUC_/.test(response.code || "") ||
+      !isConfirmedGeneratedRevisionUpdate(response) ||
       response.error ||
       response.errors ||
       response.success === false ||
@@ -2949,7 +3024,8 @@ module.exports = {
     );
     if (
       !response ||
-      !/^SUC_/.test(response.code || "") ||
+      !isCompleteGeneratedFind(response, 1) ||
+      response.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
       response.error ||
       response.errors ||
       response.success === false ||
@@ -3112,7 +3188,10 @@ module.exports = {
     );
     if (
       !cancelledTasks ||
-      !/^SUC_/.test(cancelledTasks.code || "") ||
+      cancelledTasks.code !== "SUC_UPD_00000" || cancelledTasks.acknowledged === false ||
+      cancelledTasks.result?.acknowledged !== true || !Number.isSafeInteger(cancelledTasks.result.modifiedCount) ||
+      cancelledTasks.result.modifiedCount < 0 || cancelledTasks.result.matchedCount !== cancelledTasks.result.modifiedCount ||
+      cancelledTasks.result.writeConcernError || cancelledTasks.result.writeErrors?.length ||
       cancelledTasks.error ||
       cancelledTasks.success === false ||
       (cancelledTasks.errors !== undefined &&
@@ -3140,7 +3219,8 @@ module.exports = {
     );
     if (
       !remaining ||
-      !/^SUC_/.test(remaining.code || "") ||
+      !isCompleteGeneratedFind(remaining, 0) ||
+      remaining.result.some(row => row.tenant !== undefined && row.tenant !== this.getTenant(request)) ||
       remaining.error ||
       remaining.success === false ||
       !Array.isArray(remaining.result) ||
@@ -3208,7 +3288,7 @@ module.exports = {
     );
     if (
       !response ||
-      !/^SUC_/.test(response.code || "") ||
+      confirmedGeneratedInsertRow(response)?.code !== triggerModel.code ||
       response.error ||
       response.errors ||
       response.success === false ||
@@ -3453,24 +3533,17 @@ module.exports = {
    */
   getInstanceDetail: async function (request) {
     let instance = await this.requireInstance(request, request.instanceCode);
-    let tasks = await this.taskService().get(
-      this.serviceRequest(request, {
-        query: { instanceCode: instance.code },
-        searchOptions: { limit: 100, sort: { createdAt: 1 } },
-      }),
-    );
-    let auditEvents = await this.auditService().get(
-      this.serviceRequest(request, {
-        query: { instanceCode: instance.code },
-        searchOptions: { limit: 100, sort: { createdAt: 1 } },
-      }),
-    );
+    const inspection = SERVICE.DefaultProcessOperationsInspectionService;
+    const query = { instanceCode: instance.code };
+    const page = { pageSize: 100, pageNumber: 1, sort: { createdAt: 1 } };
+    const tasks = await inspection.readInspectionPage(this.taskService(), request, query, { ...page });
+    const auditEvents = await inspection.readInspectionPage(this.auditService(), request, query, { ...page }, "ERR_PROCESS_00006", "_id");
     return {
       code: "SUC_PROCESS_00000",
       data: {
         instance: instance,
-        tasks: await this.projectTaskDecisions(request, tasks.result || []),
-        auditEvents: auditEvents.result || [],
+        tasks: await this.projectTaskDecisions(request, tasks.result),
+        auditEvents: auditEvents.result,
       },
     };
   },

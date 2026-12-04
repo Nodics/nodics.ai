@@ -9,8 +9,26 @@
 
  */
 
-/** @module promotion/src/interceptors/interceptors @description Separates Staged policy authoring from operational mutations. @layer interceptors @owner promotion */
+/**
+ * @module promotion/src/interceptors/interceptors
+ * @description Separates Staged policy authoring from operational mutations.
+ * @layer interceptor
+ * @owner promotion
+ * @override A later active module can contribute interceptor declarations at src/interceptors/interceptors.js and retain their pipeline ordering.
+ */
 module.exports = {
+  reportChannelCatalogueSave: {
+    type: 'schema', item: 'promotionReportChannelCatalogue', trigger: 'preSave', active: 'true', index: -70,
+    handler: 'DefaultPromotionReportChannelContributionService.guardSave',
+  },
+  reportChannelCatalogueUpdate: {
+    type: 'schema', item: 'promotionReportChannelCatalogue', trigger: 'preUpdate', active: 'true', index: -70,
+    handler: 'DefaultPromotionReportChannelContributionService.fail',
+  },
+  reportChannelCatalogueRemove: {
+    type: 'schema', item: 'promotionReportChannelCatalogue', trigger: 'preRemove', active: 'true', index: -70,
+    handler: 'DefaultPromotionReportChannelContributionService.fail',
+  },
   couponOfferSave: {
     type: 'schema', item: 'promotion', trigger: 'preSave', active: 'true', index: -70,
     handler: 'DefaultCouponOfferService.protect',
@@ -46,6 +64,18 @@ module.exports = {
   couponSecretRemove: {
     type: 'schema', item: 'coupon', trigger: 'preRemove', active: 'true', index: -60,
     handler: 'DefaultCouponSecureIssuanceService.protectRemove',
+  },
+  couponPurchasedRightsSave: {
+    type: 'schema', item: 'coupon', trigger: 'preSave', active: 'true', index: -55,
+    handler: 'DefaultPromotionOperationService.protectPurchasedRights',
+  },
+  couponPurchasedRightsUpdate: {
+    type: 'schema', item: 'coupon', trigger: 'preUpdate', active: 'true', index: -55,
+    handler: 'DefaultPromotionOperationService.protectPurchasedRights',
+  },
+  couponPurchasedRightsRemove: {
+    type: 'schema', item: 'coupon', trigger: 'preRemove', active: 'true', index: -55,
+    handler: 'DefaultPromotionOperationService.protectPurchasedRights',
   },
   couponIssuanceSave: {
     type: 'schema', item: 'couponBatch', trigger: 'preSave', active: 'true', index: -60,
@@ -278,4 +308,13 @@ for (const item of ['couponOfferSupply', 'couponOwnerAllowance', 'couponAcquisit
     type: 'schema', item, trigger, active: 'true', index: -70,
     handler: 'DefaultCouponAcquisitionPersistenceService.protect',
   };
+}
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['promotionRuntimeReceiverApproval' + trigger] = {
+        type: 'schema', item: 'promotionRuntimeReceiverApproval', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
 }

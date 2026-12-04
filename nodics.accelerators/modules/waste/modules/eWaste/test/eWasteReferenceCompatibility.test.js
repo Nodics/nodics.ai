@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module eWaste/test/eWasteReferenceCompatibility @description Qualifies neutral forward reference candidates without importing or rewriting installed data. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteReferenceCompatibility @description Qualifies neutral forward reference candidates without importing or rewriting installed data. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -30,6 +32,12 @@ test('consolidated eWaste reference bytes match the declared manifest; historica
     const section = require('../data/manifest.json').sections['core-reference'];
     for (const [file, hash] of Object.entries(section.files)) {
         assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(dataRoot, file))).digest('hex'), hash, file);
+    }
+    const recover = require('../../../../../../nodics.foundation/modules/nTooling/test/helpers/readFrozenFixtureSource');
+    const historical = require('./fixtures/historicalMemberDocumentation.json');
+    for (const [member, receipt] of Object.entries(historical)) {
+        const bytes = fs.readFileSync(path.join(__dirname, 'fixtures', member));
+        assert.ok(recover(bytes, receipt.originalSha256, receipt), member);
     }
     assert.equal(records('eWasteImpactProfileData').find(record => record.code === 'CIRCA_EWASTE_ESTIMATE').name.en,
         'Circa e-waste environmental estimate');

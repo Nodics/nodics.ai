@@ -13,7 +13,7 @@
  * @module database/test/TenantPhysicalNamespaceContract
  * @description Source-only namespace resolution and pre-provider admission regressions; no network or provider writes.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Later-layer providers must implement the same pure namespace methods.
  */
 'use strict';
@@ -75,6 +75,67 @@ check('each runtime/module base participates in stable derivation', () => {
     pin();
     assert.notEqual(owner.getDatabaseConfiguration('profile', 'alpha').master.databaseName,
         owner.getDatabaseConfiguration('default', 'alpha').master.databaseName);
+});
+check('selected package groups preserve exact module destinations and existing tenant pins', () => {
+    const groupName = 'fixture.group';
+    const descriptor = {
+        name: groupName, metaData: { nodics: { kind: 'group' }, requiredModules: ['wallet', 'ledger', 'foreign'] }
+    };
+    const modules = {
+        default: {}, profile: {}, [groupName]: descriptor,
+        wallet: { name: 'wallet', parentKey: groupName },
+        ledger: { name: 'ledger', parent: groupName },
+        unlisted: { name: 'unlisted', parent: groupName },
+        foreign: { name: 'foreign', parent: 'other.group' }
+    };
+    const getModules = NODICS.getModules;
+    NODICS.getModules = () => modules;
+    NODICS.getRawModule = name => modules[name];
+    const group = { mongodb: {
+        options: { maxPoolSize: 12 },
+        master: { databaseName: 'groupMaster' },
+        test: { databaseName: 'groupTest' }
+    } };
+    try {
+        for (const database of Object.values(configs)) database[groupName] = _.cloneDeep(group);
+        assert.deepEqual(owner.getDatabaseActiveModules(), ['default', 'profile', groupName]);
+        assert.equal(owner.getDatabaseConfiguration('wallet', 'default').master.databaseName, 'runtimePlatform');
+
+        // Capture the existing pin with the same destinations expressed as exact member blocks.
+        for (const database of Object.values(configs)) {
+            database.wallet = _.cloneDeep(group);
+            database.ledger = _.cloneDeep(group);
+        }
+        configs.alpha.wallet.mongodb.options.maxPoolSize = 7;
+        configs.alpha.wallet.mongodb.test.databaseName = 'explicitAlphaWalletTest';
+        pin();
+        const before = _.cloneDeep(configs.alpha.tenantNamespaceBindings);
+        const expectedModules = ['default', 'profile', groupName, 'wallet', 'ledger'];
+        const captureDestinations = () => Object.fromEntries(tenants.map(tenant => [tenant,
+            Object.fromEntries(expectedModules.map(moduleName =>
+                [moduleName, owner.getDatabaseConfiguration(moduleName, tenant)]))
+        ]));
+        const destinations = captureDestinations();
+
+        for (const database of Object.values(configs)) {
+            database[groupName].inheritToMembers = true;
+            delete database.wallet;
+            delete database.ledger;
+        }
+        configs.alpha.wallet = { mongodb: { options: { maxPoolSize: 7 }, test: { databaseName: 'explicitAlphaWalletTest' } } };
+        assert.deepEqual(owner.getDatabaseActiveModules(), expectedModules);
+        assert.deepEqual(captureDestinations(), destinations);
+        assert.deepEqual(configs.alpha.tenantNamespaceBindings, before);
+        const { scopeKey, binding } = owner.buildTenantNamespaceBinding('alpha');
+        assert.deepEqual(binding, before[scopeKey]);
+        assert.deepEqual(Object.keys(binding.modules.ledger.channels), ['master', 'test']);
+        for (const name of ['unlisted', 'foreign']) {
+            assert.equal(owner.getDatabaseConfiguration(name, 'default').master.databaseName, 'runtimePlatform');
+        }
+    } finally {
+        NODICS.getModules = getModules;
+        delete NODICS.getRawModule;
+    }
 });
 check('explicit isolated legacy override remains unchanged without opt-in', () => {
     delete configs.alpha.tenantNamespace;
@@ -250,6 +311,44 @@ check('transport rejects wrong scope, unbounded/extra/private fields and invalid
         assert.throws(() => owner.validateTenantNamespaceBindingCandidate(copy, expected), error => error.code === 'ERR_DATABASE_TENANT_BINDING');
     }
 });
+check('pin succession verifies exact owner changes, original scope and every master and test identity', () => {
+    const expected = { tenantCode: 'alpha', projectCode: 'kickoff', environmentCode: 'Local', serverCode: 'platformServer' };
+    const original = owner.buildTenantNamespaceBinding('alpha');
+    const modules = original.binding.modules;
+    modules.previousCatalog = structuredClone(modules.profile);
+    modules.retiredCatalog = structuredClone(modules.profile);
+    const current = structuredClone(original);
+    current.binding.modules.nextCatalog = current.binding.modules.previousCatalog;
+    delete current.binding.modules.previousCatalog;
+    delete current.binding.modules.retiredCatalog;
+    const changes = { renames: [{ from: 'previousCatalog', to: 'nextCatalog' }], retirements: ['retiredCatalog'] };
+    const equal = (before, after, scope, review) => owner.validateTenantNamespaceBindingSuccessor(before, after, scope, review);
+    const held = error => error.code === 'ERR_DATABASE_TENANT_BINDING';
+    assert.equal(equal(original, current, expected, changes), true);
+    assert.throws(() => equal(original, current, { ...expected, tenantCode: 'beta' }, changes), held);
+    assert.throws(() => equal(original, current, { ...expected, serverCode: 'otherServer' }, changes), held);
+    assert.throws(() => equal(original, current, expected, { ...changes, retirements: [] }), held);
+    assert.throws(() => equal(original, current, expected, { ...changes, renames: [] }), held);
+    assert.throws(() => equal(original, current, expected, { ...changes, retirements: ['retiredCatalog', 'retiredCatalog'] }), held);
+    assert.throws(() => equal(original, current, expected, { ...changes, renames: [...changes.renames, ...changes.renames] }), held);
+    for (const mutate of [
+        dto => { dto.binding.modules.extra = structuredClone(dto.binding.modules.profile); },
+        dto => { delete dto.binding.modules.profile; },
+        dto => { dto.binding.modules.nextCatalog.connectionHandler = 'otherHandler'; },
+        dto => { dto.binding.modules.nextCatalog.channels.master.base.databaseName += 'other'; },
+        dto => { dto.binding.modules.nextCatalog.channels.master.destination.databaseName += 'other'; },
+        dto => { dto.binding.modules.nextCatalog.channels.master.destination.endpointFingerprint = 'a'.repeat(64); },
+        dto => { dto.binding.modules.nextCatalog.channels.test.destination.databaseName += 'other'; },
+        dto => { dto.binding.modules.profile.channels.master.destination.databaseName += 'other'; },
+    ]) {
+        const altered = structuredClone(current);
+        mutate(altered);
+        assert.throws(() => equal(original, altered, expected, changes), held);
+    }
+    assert.equal(Object.hasOwn(original.binding.modules, 'previousCatalog'), true);
+    assert.equal(Object.hasOwn(original.binding.modules, 'nextCatalog'), false);
+});
+
 check('endpoint fingerprint excludes credentials and includes endpoint/topology configuration only', () => {
     const first = { databaseName: 'fixtureDb', URI: 'mongodb://fixtureUser:fixturePassword@localhost:27017/?replicaSet=rs0&authSource=admin&tlsCertificateKeyFilePassword=fixtureSecret' };
     const rotated = { databaseName: 'fixtureDb', URI: 'mongodb://otherUser:otherPassword@LOCALHOST/?authSource=other&replicaSet=rs0&tlsCertificateKeyFilePassword=rotatedSecret' };
@@ -386,6 +485,38 @@ check('readiness never retains pin approval, fabricates missing handles or hides
     assert.equal(connections.areRequiredConnectionsReady(), false);
 });
 (async () => {
+    setup();
+    const probe = require('../src/lib/tenantNamespaceProjection');
+    const originalRead = probe.read;
+    const priorNodics = global.NODICS;
+    const projectRoot = '/owner-test/kickoff';
+    global.NODICS = { ...priorNodics, getCustomHome: () => projectRoot, getNodicsHome: () => '/owner-test/framework/nodics.foundation' };
+    try {
+        const selection = { projectRoot, environmentCode: 'Local', serverCode: 'platformServer', tenantCode: 'alpha', tenantDatabase: configs.alpha };
+        const candidate = owner.buildTenantNamespaceBinding('alpha');
+        let calls = 0;
+        probe.read = async input => {
+            calls++;
+            assert.equal(input.database.tenantNamespaceBindings, undefined);
+            assert.deepEqual(input.database.tenantNamespace, configs.alpha.tenantNamespace);
+            return candidate;
+        };
+        for (const change of [
+            { projectRoot: '/other/project' }, { environmentCode: 'Other' }, { serverCode: '../Other' },
+            { tenantCode: 'beta' }, { tenantDatabase: {} },
+        ]) await assert.rejects(owner.projectTenantNamespaceBinding({ ...selection, ...change }), error => error.code === 'ERR_DATABASE_TENANT_BINDING');
+        assert.equal(calls, 0);
+        assert.deepEqual(await owner.projectTenantNamespaceBinding(selection), candidate);
+        assert.equal(calls, 1);
+        assert.deepEqual(configs.alpha.tenantNamespaceBindings[candidate.scopeKey], candidate.binding);
+        probe.read = async () => owner.buildTenantNamespaceBinding('beta');
+        await assert.rejects(owner.projectTenantNamespaceBinding(selection), error => error.code === 'ERR_DATABASE_TENANT_BINDING');
+        probe.read = async () => { throw new Error('private-fixture-material'); };
+        await assert.rejects(owner.projectTenantNamespaceBinding(selection), error =>
+            error.code === 'ERR_DATABASE_TENANT_BINDING' && !error.message.includes('private-fixture-material'));
+        passed++;
+        console.log('PASS peer preview checks owner coordinates and scope and keeps private inputs out of results and failures');
+    } finally { global.NODICS = priorNodics; probe.read = originalRead; }
     const path = require('node:path');
     const initializer = require('../../../nConfig/src/service/DefaultFrameworkInitializerService');
     const files = require('../../../nConfig/src/service/defaultFilesLoaderService');

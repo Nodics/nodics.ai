@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { getModuleClientTarget, confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto");
 const { isDeepStrictEqual: same } = require("node:util");
 /**
@@ -52,14 +53,17 @@ module.exports = {
    * @sideEffects Reads CONFIG and exact-amount validation only.
    * @override Keep this.limit validation and safe null ceiling; never supply a customer identity or inline default.
    */
-  defaults: function () {
-    const policy = CONFIG.get("checkoutCore")?.participantSpend;
+  defaults: function (tenant) {
+    const policy = CONFIG.get("checkoutCore", tenant)?.participantSpend;
+    const client = getModuleClientTarget("profile", policy?.profile);
     if (!policy || policy.perPurchaseLimit !== null && typeof policy.perPurchaseLimit !== "string" ||
-        !policy.profile?.connectionName || (policy.profile.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.profile.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+        !client || (policy.profile.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.profile.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
         !Number.isSafeInteger(policy.profile.timeoutMs) || policy.profile.timeoutMs < 1)
       this.fail("Commerce spending policy is unavailable");
     this.limit(policy.perPurchaseLimit);
-    return structuredClone(policy);
+    const resolved = structuredClone(policy);
+    Object.assign(resolved.profile, client);
+    return resolved;
   },
   /**
    * Validates an exact non-negative ceiling or explicit no-ceiling null.
@@ -117,10 +121,9 @@ module.exports = {
       code: this.key(request.tenant, enterpriseCode, actorCode, currency) };
     const service = SERVICE.DefaultCommerceParticipantSpendPolicyService;
     if (!service?.get) this.fail("Commerce spending persistence is unavailable");
-    const result = await service.get({ ...this.context(request), query, searchOptions: { pageSize: 2, pageNumber: 1 } });
-    if (!/^SUC_/.test(result?.code || "") || result.error || result.success === false || result.acknowledged === false ||
-        result.errors && (!Array.isArray(result.errors) || result.errors.length) || !Array.isArray(result.result) ||
-        result.count !== result.result.length || result.result.length > 1 ||
+    const result = await service.get({ ...this.context(request), query: structuredClone(query), searchOptions: { pageSize: 2, pageNumber: 1 } });
+    if (!UTILS.isCompleteGeneratedFind(result, 1) || Object.hasOwn(result, 'data') ||
+        result.count !== result.result.length || request.tenant !== query.tenant ||
         result.result.some(row => Object.keys(query).some(key => !same(row[key], query[key]))))
       this.fail("Commerce spending policy read was not confirmed");
     return result.result[0];
@@ -135,7 +138,7 @@ module.exports = {
    * @override Preserve the stricter limit and exact comparisons; actorAuthorized is not fresh Profile proof by itself.
    */
   assess: async function (request, terms) {
-    const defaults = this.defaults(), { ownerRef, actorRef, amount, currency } = terms;
+    const tenant = request.tenant, defaults = this.defaults(tenant), { ownerRef, actorRef, amount, currency } = structuredClone(terms);
     if (ownerRef?.module !== "profile" || !["customer", "enterprise"].includes(ownerRef.schema) ||
         !actorRef || typeof amount !== "string" || !/^\d+(?:\.\d+)?$/.test(amount)) this.fail("Invalid Commerce spending terms");
     this.code(ownerRef.code); this.code(actorRef.loginId); this.code(currency);
@@ -150,6 +153,9 @@ module.exports = {
           limit = record.perPurchaseLimit;
       }
     } else if (actorRef.principalType !== "customer") this.fail("Customer actor does not match owner");
+    if (request.tenant !== tenant || !same(defaults, this.defaults(tenant)) ||
+        !same(ownerRef, terms.ownerRef) || !same(actorRef, terms.actorRef) || amount !== terms.amount || currency !== terms.currency)
+      this.fail("Commerce spending owner changed");
     return { confirmed: true, ownerRef: structuredClone(ownerRef), actorRef: structuredClone(actorRef), amount, currency,
       actorAuthorized: true, withinLimit: limit === null || SERVICE.DefaultExactAmountService.compare(amount, limit) <= 0,
       perPurchaseLimit: limit };
@@ -233,33 +239,30 @@ module.exports = {
    * @override Preserve original pins and this.matchesAdministratorScope for both allow and deny.
    */
   administrator: async function (input) {
-    const auth = structuredClone(input.authData || {}), policy = this.defaults();
+    const auth = structuredClone(input.authData || {}), policy = this.defaults(input.authData?.tenant);
     const enterpriseCode = auth.enterpriseCode || auth.entCode, permission = "commerce.checkout.spend.manage";
     const security = SERVICE.DefaultSecuredRequestPipelineService;
-    const authorization = input.authorization || input.httpRequest?.headers?.authorization;
-    if (auth.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || !auth.loginId || !authorization ||
-        auth.tenant !== input.tenant || !enterpriseCode ||
-        [input.enterpriseCode, input.entCode, auth.enterpriseCode, auth.entCode].some(v => v !== undefined && v !== enterpriseCode) ||
+    const bearers = () => [input.authorization, input.httpRequest?.headers?.authorization, input.httpRequest?.headers?.Authorization,
+      input.header?.Authorization, input.header?.authorization].filter(value => value !== undefined);
+    const [authorization] = bearers();
+    const sameScope = () => auth.tenant === input.tenant && [auth.tenantCode, input.tenantCode].every(value => value === undefined || value === auth.tenant) &&
+      [input.enterpriseCode, input.entCode, auth.enterpriseCode, auth.entCode].every(value => value === undefined || value === enterpriseCode) &&
+      bearers().length > 0 && bearers().every(value => value === authorization);
+    if (auth.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || auth.runtimeScope || !auth.loginId ||
+        typeof authorization !== "string" || !/^Bearer [^\s]+$/i.test(authorization) ||
+        !sameScope() || !enterpriseCode ||
         !security.isPermissionGranted(permission, security.getGrantedPermissions(input), {})) this.fail("Enterprise spending administration is not authorized");
-    let response = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: "profile",
-      ...policy.profile, apiName: "/identity/scopes/me", methodName: "GET", tenant: input.tenant,
-      request: { tenant: input.tenant }, header: { Authorization: authorization, "X-Enterprise-Code": enterpriseCode }, maxAttempts: 1 });
-    for (let n = 0; n < 8 && response; n++) {
-      if (response.error || response.success === false || /^ERR_/.test(response.code || "") ||
-          response.errors && (!Array.isArray(response.errors) || response.errors.length)) this.fail("Profile authority is unavailable");
-      if (response.data !== undefined) response = response.data;
-      else if (response.result !== undefined) response = response.result;
-      else break;
-    }
-    if (!same(input.authData, auth) || input.tenant !== auth.tenant || !same(this.defaults(), policy) ||
-        [input.enterpriseCode, input.entCode].some(v => v !== undefined && v !== enterpriseCode) ||
-        (input.authorization || input.httpRequest?.headers?.authorization) !== authorization ||
+    const receipt = await SERVICE.DefaultModuleService.invokeModule({ ...policy.profile, local: false, apiName: "/identity/scopes/me", methodName: "GET", tenant: input.tenant,
+      request: { tenant: input.tenant }, secureTransport: { required: true }, followRedirects: false, header: { Authorization: authorization, "X-Enterprise-Code": enterpriseCode }, maxAttempts: 1 });
+    const response = confirmedModuleResponsePayload(receipt, 8);
+    if (!same(input.authData, auth) || !sameScope() || !same(this.defaults(auth.tenant), policy) ||
+        !security.isPermissionGranted(permission, security.getGrantedPermissions(input), {}) ||
         response?.principalCode !== auth.loginId || !Array.isArray(response.scopes) || !Array.isArray(response.deniedScopes))
       this.fail("Profile spending authority changed");
     if (!response.scopes.some(scope => this.matchesAdministratorScope(scope, input, enterpriseCode, permission)) ||
         response.deniedScopes.some(scope => this.matchesAdministratorScope(scope, input, enterpriseCode, permission)))
       this.fail("Enterprise spending administration denied");
-    return { ...input, enterpriseCode, authorization, actorCode: auth.loginId };
+    return { ...input, authData: auth, enterpriseCode, authorization, actorCode: auth.loginId };
   },
   /**
    * Reads one employee/currency limit under the signed administrator Enterprise.
@@ -274,7 +277,7 @@ module.exports = {
     const actorCode = this.code(p.actorCode), currency = this.code(p.currency);
     const row = await this.read(request, request.enterpriseCode, actorCode, currency);
     return { enterpriseCode: request.enterpriseCode, actorCode, currency, revision: row?.revision ?? null,
-      perPurchaseLimit: row ? row.perPurchaseLimit : this.defaults().perPurchaseLimit };
+      perPurchaseLimit: row ? row.perPurchaseLimit : this.defaults(request.tenant).perPurchaseLimit };
   },
   /**
    * Persists one governed employee/currency selection with revision checks.
@@ -299,20 +302,26 @@ module.exports = {
     const before = await this.read(request, request.enterpriseCode, actorCode, currency);
     if ((before?.revision ?? null) !== p.expectedRevision) this.fail("Spending policy changed; reload before saving");
     const fresh = await this.administrator(input);
-    if (!same(input.payload, original) || fresh.enterpriseCode !== request.enterpriseCode || fresh.actorCode !== request.actorCode)
+    if (!same(input.payload, original) || fresh.tenant !== request.tenant || fresh.authorization !== request.authorization ||
+        !same(fresh.authData, request.authData) || fresh.enterpriseCode !== request.enterpriseCode || fresh.actorCode !== request.actorCode)
       this.fail("Spending policy command changed");
     const code = this.key(request.tenant, request.enterpriseCode, actorCode, currency);
     const fields = { code, tenant: request.tenant, enterpriseCode: request.enterpriseCode, actorCode, currency,
       perPurchaseLimit: p.perPurchaseLimit, status: "ACTIVE", updatedBy: request.actorCode };
     const service = SERVICE.DefaultCommerceParticipantSpendPolicyService;
+    if (before && Object.entries(fields).every(([key, value]) => same(before[key], value)))
+      return { enterpriseCode: request.enterpriseCode, actorCode, currency, perPurchaseLimit: before.perPurchaseLimit, revision: before.revision };
+    // Omission of the initial revision is the managed schema's atomic create-only contract.
     const response = before
-      ? await service.update({ ...this.context(request), query: { code, tenant: request.tenant, revision: before.revision }, model: { ...fields, revision: before.revision } })
-      : await service.save({ ...this.context(request), model: fields, options: { insertOnly: true, recursive: false } });
-    if (!/^SUC_/.test(response?.code || "") || response.error || response.success === false || response.acknowledged === false)
-      this.fail("Spending policy write was not confirmed");
+      ? await service.update({ ...this.context(request), query: { code, tenant: request.tenant, revision: before.revision },
+        model: { ...structuredClone(fields), revision: before.revision } })
+      : await service.save({ ...this.context(request), model: structuredClone(fields) });
+    const inserted = before ? undefined : UTILS.confirmedGeneratedInsertRow(response);
+    if (before ? !UTILS.isConfirmedGeneratedRevisionUpdate(response) : !inserted || inserted.revision !== 1 ||
+        Object.keys(fields).some(key => !same(inserted[key], fields[key]))) this.fail("Spending policy write was not confirmed");
     const saved = await this.read(request, request.enterpriseCode, actorCode, currency);
-    if (!saved || Object.keys(fields).some(key => !same(saved[key], fields[key])) ||
-        before && saved.revision !== before.revision + 1) this.fail("Spending policy readback was not confirmed");
+    if (!saved || saved.revision !== (before ? before.revision + 1 : 1) || Object.keys(fields).some(key => !same(saved[key], fields[key])))
+      this.fail("Spending policy readback was not confirmed");
     return { enterpriseCode: request.enterpriseCode, actorCode, currency, perPurchaseLimit: saved.perPurchaseLimit, revision: saved.revision };
   },
 };

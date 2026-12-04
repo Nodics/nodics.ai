@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/test/installedHttpAcceptance @description In-memory HTTP boundary over actual owner services; no network or live writes. @owner wasteReward @layer test */
+/**
+ * @module wasteReward/test/installedHttpAcceptance
+ * @description In-memory HTTP boundary over actual owner services; no network or live writes.
+ * @layer test
+ * @owner wasteReward
+ * @override Extend the wasteReward test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -51,7 +57,8 @@ beforeEach(async () => {
         valuationProviderService: 'DefaultWasteMaterialValueMockProviderService', paymentProviderService: 'DefaultWasteMaterialValueMockProviderService',
         allowSynthetic: true, qualificationRef: qualification } }) };
     global.SERVICE = { ...f.services, DefaultWasteMaterialValueAssessmentService: assessment,
-        DefaultWasteMaterialValueMockProviderService: mock };
+        DefaultWasteMaterialValueMockProviderService: mock,
+        DefaultRuntimeReceiverApprovalService: fixture.absentReceiverApprovals };
     f.put('wasteSubmission', { code: 'submission', submitterRef: original });
     f.put('wasteReceipt', { code: 'receipt', submissionCode: 'submission', receiptStatus: 'RECEIVED', receivedQuantity: '1',
         receivedFacts: { materialCategoryCode: 'TEST', quantityUnitOfMeasure: 'item' } });

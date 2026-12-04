@@ -89,7 +89,7 @@ The existing registered model delegates `inspectRetirement` and `retireIndex` to
 names, exact UUID, no aliases/data streams, current owner callbacks and modern
 promise-based client methods with per-request `maxRetries: 0`. Never reuse an old
 physical name during retirement. Positive whole-index and shard acknowledgement
-plus same-UUID blocked readback is mandatory. A timeout or metadata-only block
+plus same-UUID blocked readback is mandatory. Recheck the registered provider and exact unblocked UUID after asynchronous owner approval and before issuing the barrier. A contradictory status or malformed alias/data-stream representation cannot establish identity or absence. A timeout or metadata-only block
 does not prove quiescence. Retirement performs no delete, recreate, unblock or
 credential mutation. Discovery owns the durable original receipt; Copilot owns source
 authority and replacement qualification. See the canonical Knowledge Progress
@@ -124,3 +124,9 @@ Use these files for rules that are more specific than root `AGENTS.md` and the m
   Elasticsearch client or refresh an index directly.
 
 The Local Elasticsearch baseline is `http://localhost:9200` in this provider. Local customer properties inherit it. Other environments override only actual differences such as service DNS, TLS or authentication; do not copy the Local address into customer configuration.
+
+Elastic mapping preparation applies later authored or persisted deltas to the
+tenant's existing index definition before filling empty defaults. An explicit
+scalar `index: false` reaches the native mapping. Same-owner reference expansion
+checks the target schema's tenant selection and tracks cycles per branch. An
+unrelated same-named schema cannot supply a foreign reference's fields.

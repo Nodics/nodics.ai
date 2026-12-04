@@ -53,9 +53,10 @@ module.exports = {
    * Reuses discovered owners and indexed module order, followed by selected runtime scopes.
    * Explicit non-active resource owners contribute files only, never executable services.
    * @param {object} policy Effective Communication policy.
+   * @param {string} [resourceOwner] Exact inactive owner for a selected published resource.
    * @returns {object[]} Ordered known module paths; throws for an undiscovered selected owner.
    */
-  layers: function (policy) {
+  layers: function (policy, resourceOwner) {
     const limits = this.limits(policy);
     if (typeof NODICS === "undefined")
       throw new Error("Communication template discovery is unavailable");
@@ -75,6 +76,9 @@ module.exports = {
     const selected = Object.entries(limits.modules || {})
       .filter(([, enabled]) => enabled === true)
       .map(([name]) => name);
+    if (resourceOwner && limits.modules?.[resourceOwner] !== false &&
+        NODICS.getRawModule(resourceOwner)?.path)
+      selected.push(resourceOwner);
     const names = [
       ...new Set([
         ...selected.filter((name) => !indexed.includes(name)),
@@ -323,9 +327,10 @@ module.exports = {
    * Later layers replace individual files; malformed files never silently fall back.
    * @param {object} command Immutable caller template selection.
    * @param {object} policy Effective Communication policy.
+   * @param {string} [resourceOwner] Only the owning source selected by a published reference.
    * @returns {object|undefined} Detached renderable template with content identity/provenance.
    */
-  resolve: function (command, policy) {
+  resolve: function (command, policy, resourceOwner) {
     if (
       !["EMAIL", "SMS", "TELEGRAM", "IN_APP"].includes(command.channel) ||
       policy.templateResources?.enabled !== true
@@ -334,9 +339,10 @@ module.exports = {
     if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(command.locale || ""))
       throw new Error("Communication template locale is invalid");
     const limits = this.limits(policy),
-      layers = this.layers(policy);
+      layers = this.layers(policy, resourceOwner);
     const found = this.manifest(layers, command, limits);
-    if (!found) return undefined;
+    if (!found || (resourceOwner && found.manifest.ownerModule !== resourceOwner))
+      return undefined;
     const manifest = found.manifest,
       files = {},
       provenance = {};
@@ -395,6 +401,15 @@ module.exports = {
     };
   },
 
+  /** Validates the effective render limits before interpolation or legacy conversion. Zero variables permits literal-only templates. */
+  renderingLimits: function (policy) {
+    const rendering = policy?.rendering;
+    if (!Number.isSafeInteger(rendering?.maximumVariables) || rendering.maximumVariables < 0 ||
+        !Number.isSafeInteger(rendering.maximumRenderedBytes) || rendering.maximumRenderedBytes < 1)
+      throw new Error("Communication template rendering limits are invalid");
+    return rendering;
+  },
+
   /**
    * Builds scalar render data from declared caller inputs and optional trusted defaults.
    * @param {object} template Resolved template contract.
@@ -403,12 +418,13 @@ module.exports = {
    * @returns {object} Own-property-only string values; throws on unknown/missing/unsafe input.
    */
   parameters: function (template, variables, policy) {
+    const rendering = this.renderingLimits(policy);
     if (
       !variables ||
       typeof variables !== "object" ||
       Array.isArray(variables) ||
       Object.keys(template.parameters).length >
-        policy.rendering.maximumVariables ||
+        rendering.maximumVariables ||
       Object.keys(variables).some(
         (name) => !Object.hasOwn(template.parameters, name),
       )
@@ -687,13 +703,12 @@ module.exports = {
       !Array.isArray(template.declaredVariables)
     )
       throw new Error("Communication legacy text template is invalid");
-    const limit = policy.rendering.maximumRenderedBytes;
+    const rendering = this.renderingLimits(policy);
+    const limit = rendering.maximumRenderedBytes;
     if (
-      !Number.isSafeInteger(limit) ||
-      limit < 1 ||
       Buffer.byteLength(template.bodyTemplate) > limit ||
       Buffer.byteLength(template.subjectTemplate || "") > limit ||
-      template.declaredVariables.length > policy.rendering.maximumVariables
+      template.declaredVariables.length > rendering.maximumVariables
     )
       throw new Error("Communication legacy text template exceeds limits");
     const parameters = Object.fromEntries(
@@ -702,7 +717,7 @@ module.exports = {
         {
           type: "string",
           required: false,
-          maximumLength: policy.rendering.maximumRenderedBytes,
+          maximumLength: limit,
         },
       ]),
     );

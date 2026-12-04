@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { getModuleClientTarget } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 /** @module promotion/service/defaultPromotionAdministrativeReviewService
@@ -24,9 +25,12 @@ module.exports = {
     /** Uses the original bearer against the configured Profile owner, never the target issuer's context. */
     profile: async function (request, policy, path, body) {
         const target = policy.identityTarget;
+        const client = getModuleClientTarget(target?.moduleName, target);
+        if (!client || client.moduleName !== "profile") this.fail();
         return SERVICE.DefaultCouponSellerAuthorizationService.profileResult(await SERVICE.DefaultModuleService.invokeModule({
-            local: false, ...target, apiName: path, methodName: "POST", requestBody: body,
+            local: false, ...target, ...client, apiName: path, methodName: "POST", requestBody: body,
             tenant: request.authData.tenant, request: { tenant: request.authData.tenant },
+            secureTransport: { required: true }, followRedirects: false,
             header: { Authorization: request.authorization, "X-Enterprise-Code": request.authData.entCode },
             timeoutMs: policy.timeoutMs, maxAttempts: 1,
         }));
@@ -68,7 +72,7 @@ module.exports = {
                 headerPin.some(h => Object.entries(h).some(([k,v]) => k.toLowerCase() === "authorization" && v !== authorization ||
                     k.toLowerCase() === "x-enterprise-code" && v !== auth.entCode || k.toLowerCase() === "x-tenant-code" && v !== auth.tenant))) this.fail();
         };
-        if (!policy || policy.identityTarget?.moduleName !== "profile" || !policy.identityTarget.connectionName ||
+        if (!policy || policy.identityTarget?.moduleName !== "profile" || !getModuleClientTarget(policy.identityTarget.moduleName, policy.identityTarget) ||
             (policy.identityTarget.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.identityTarget.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !/^v\d+$/.test(policy.identityTarget.apiVersion) ||
             !Number.isSafeInteger(policy.timeoutMs) || policy.timeoutMs < 1 || policy.timeoutMs > 60000 ||
             [policy.evidencePath, policy.recipientPath].some(p => typeof p !== "string" || !/^\/[A-Za-z0-9/_-]+$/.test(p))) this.fail();

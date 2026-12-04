@@ -10,10 +10,14 @@
  */
 
 "use strict";
-/** @module cronjob/test/cronJobRemovalTenantPipeline
- * @description Reproduces ordinary reactivation with the real removal pipeline,
- * handler and tenant validator configuration; storage and timer effects are isolated.
- * @layer test @owner cronjob No runtime server or native data is touched.
+/**
+ * @module cronjob/test/cronJobRemovalTenantPipeline
+ * @description Reproduces ordinary reactivation with the real removal pipeline, handler and tenant validator
+ *   configuration; storage and timer effects are isolated.
+ * @layer test
+ * @owner cronjob
+ * @remarks No runtime server or native data is touched.
+ * @override Extend the cronjob test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test"), assert = require("node:assert/strict");
 const runtimeSource = require("../src/service/cronjob/defaultCronJobRuntimeService");
@@ -46,7 +50,7 @@ test("reactivation removes a stopped wrapper through the real pipeline with its 
     isObject: value => value !== null && typeof value === "object", generateUniqueCode: () => "isolated-removal" };
   global.CONFIG = { get: key => key === "nodeId" ? "node0" : undefined };
   global.NODICS = { getActiveTenants: () => ["tenantA", "tenantB"] };
-  global.ENUMS = { CronJobState: { CREATED: { key: "CREATED" }, REMOVED: { key: "REMOVED" } }, InterceptorType: { schema: { key: "schema" } } };
+  global.ENUMS = { CronJobState: { CREATED: { key: "CREATED" }, REMOVED: { key: "REMOVED" } }, ValidatorType: { job: { key: "job" } } };
   global.PIPELINE = { ...require("../../../../nodics.foundation/modules/nPipeline/src/pipelines/pipelines"),
     ...require("../src/pipelines/pipelines") };
   const runtime = { ...runtimeSource, jobPool: {}, LOG: log };
@@ -60,7 +64,7 @@ test("reactivation removes a stopped wrapper through the real pipeline with its 
     DefaultPipelineService: { ...pipelineSource, LOG: log },
     DefaultLoggerService: { createLogger: () => log, inheritRequestPrivacy() {}, isSensitiveRequest: () => false },
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
-    DefaultCronJobService: { update: async request => { writes.push(structuredClone(request)); return { code: "SUC_DBS_00000", result: { matchedCount: 1 } }; } },
+    DefaultCronJobService: { update: async request => { writes.push(structuredClone(request)); return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; } },
   };
   const definition = tenant => ({ tenant, code: "sameJob", trigger: "0 * * * * *", runOnNode: "node0" });
   await runtime.createJob("fixture-A", definition("tenantA"));
@@ -81,4 +85,52 @@ test("reactivation removes a stopped wrapper through the real pipeline with its 
   assert.notEqual(runtime.jobPool.tenantA.sameJob, old);
   assert.equal(runtime.jobPool.tenantA.sameJob.isActive(), true);
   assert.equal(runtime.jobPool.tenantB.sameJob, foreign);
+});
+
+test("each lifecycle event follows only its own job selection and original tenant", async t => {
+  const saved = { CONFIG: global.CONFIG, ENUMS: global.ENUMS, SERVICE: global.SERVICE };
+  t.after(() => Object.assign(global, saved));
+  const events = [];
+  global.CONFIG = { get: () => "node0" };
+  global.ENUMS = { TargetType: { MODULE: { key: "MODULE" } } };
+  global.SERVICE = { DefaultEventService: { publish: async event => { events.push(event); } } };
+  const phases = [
+    ["Start", "started", "JobStarted"], ["Stop", "stoped", "JobStoped"],
+    ["Paused", "paused", "JobPaused"], ["Resumed", "resumed", "JobResumed"],
+    ["Completed", "completed", "JobCompleted"], ["Error", "error", "JobError"],
+    ["Removed", "removed", "JobRemoved"], ["Trigger", "executed", "JobExecuted"],
+  ];
+  for (const [handler, selection, eventCode] of phases) {
+    const owner = require("../src/service/trigger/defaultCronJob" + handler + "HandlerService");
+    const context = { ...owner, LOG: { debug() {}, error() {} } };
+    for (const [, flag] of phases) {
+      const definition = { code: "fixture", tenant: "dedicated", event: { [flag]: true, targetModule: "workflow" } };
+      const before = events.length;
+      let advanced = 0;
+      owner.triggerEvent.call(context, { definition, tenant: definition.tenant }, {}, { nextSuccess() { advanced++; } });
+      assert.equal(advanced, 1);
+      assert.equal(events.length - before, Number(selection === flag), handler + "/" + flag);
+      if (selection === flag) {
+        const event = events.at(-1);
+        assert.equal(event.event, "fixture" + eventCode);
+        assert.equal(event.tenant, definition.tenant);
+        assert.equal(event.target, "workflow");
+      }
+    }
+  }
+});
+
+test("an error interceptor rejection retains the pipeline request, response and original error", async t => {
+  const service = global.SERVICE;
+  t.after(() => { global.SERVICE = service; });
+  const failure = new Error("interceptor rejected");
+  global.SERVICE = {
+    DefaultCronJobConfigurationService: { getJobInterceptors: () => ({ error: ["reject"] }) },
+    DefaultInterceptorService: { executeInterceptors: async () => { throw failure; } }
+  };
+  const handler = require("../src/service/trigger/defaultCronJobErrorHandlerService");
+  const request = { definition: { code: "owned", tenant: "original" }, job: {} }, response = {};
+  const args = await new Promise(resolve => handler.applyInterceptors.call({ LOG: { debug() {} } }, request, response,
+    { error: (...args) => resolve(args) }));
+  assert.deepEqual(args, [request, response, failure]);
 });

@@ -9,5 +9,11 @@
 
  */
 
-/** @module wcmsExperience/config/postscripts @description Reserved post-start contribution point for WCMS Experience. @layer configuration @owner wcmsExperience */
+/**
+ * @module wcmsExperience/config/postscripts
+ * @description Reserved post-start contribution point for WCMS Experience.
+ * @layer config
+ * @owner wcmsExperience
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation hierarchy nodes. */
+/**
+ * @module copilotCapability/data/docs-v001/records/documentation/copilotCapabilityDocumentationNodeData
+ * @owner copilotCapability
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation hierarchy nodes. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsNodePagecopilotImportInspection",

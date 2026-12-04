@@ -17,7 +17,7 @@ const _ = require('lodash');
  * from explicit query input, `_id`, primary keys, and model property placeholders.
  * It is used by schema-driven save/update/remove flows to resolve target models.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override query-building steps to support
  * project-specific natural keys or query conventions while preserving the
  * pipeline request/response/process contract.
@@ -163,36 +163,24 @@ module.exports = {
      * @throws {Error} When a placeholder cannot be resolved from the model.
      */
     resolveQuery: function (query, model) {
-        let queryStr = {};
-        _.each(query, (propertyValue, propertyName) => {
-            if (propertyName.indexOf(".") > 0 && typeof propertyValue === 'string' && propertyValue.startsWith('$')) {
-                let properties = propertyName.split('.');
-                let value = model;
-                for (let element of properties) {
-                    if (value[element]) {
-                        value = value[element];
-                    } else {
-                        value = null;
-                        break;
-                    }
-                }
-                if (value !== null && value !== undefined && value !== '') {
-                    queryStr[propertyName] = value;
-                }
-            } else if (typeof propertyValue === 'string' && propertyValue.startsWith('$')) {
-                propertyValue = propertyValue.substring(1, propertyValue.length);
-                if (Object.prototype.hasOwnProperty.call(model, propertyValue) &&
-                    model[propertyValue] !== null &&
-                    model[propertyValue] !== undefined &&
-                    model[propertyValue] !== '') {
-                    queryStr[propertyName] = model[propertyValue];
-                } else {
-                    throw new Error('could not find a valid property ' + propertyName);
-                }
-            } else {
-                queryStr[propertyName] = propertyValue;
+        const resolved = {};
+        for (const [field, template] of Object.entries(query)) {
+            if (typeof template !== 'string' || !template.startsWith('$')) {
+                resolved[field] = template;
+                continue;
             }
-        });
-        return queryStr;
+            // Dotted destination fields historically address the same model path.
+            const path = field.includes('.') ? field.split('.') : [template.slice(1)];
+            let value = model;
+            for (const part of path) {
+                if (value == null || !Object.hasOwn(value, part)) {
+                    throw new Error('could not find a valid property ' + field);
+                }
+                value = value[part];
+            }
+            if (value == null || value === '') throw new Error('could not find a valid property ' + field);
+            resolved[field] = value;
+        }
+        return resolved;
     }
 };

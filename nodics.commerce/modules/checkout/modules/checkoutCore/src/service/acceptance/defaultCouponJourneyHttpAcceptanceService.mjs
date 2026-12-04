@@ -11,18 +11,21 @@
 
 /**
  * @module checkoutCore/acceptance/defaultCouponJourneyHttpAcceptanceService
- * @description Checkout-owned coupon acquisition and staff-redemption acceptance through canonical HTTP owners.
- * @layer tooling
+ * @description Checkout-owned coupon acquisition and staff-redemption acceptance through canonical HTTP
+ *   owners.
+ * @layer service
  * @owner checkoutCore
+ * @override Extend the runner through its existing acceptance inputs and preserve the checkoutCore receiver
+ *   checks.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import properties from '../../../config/properties.js';
 import exact from '../../../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService.js';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const modes = Object.freeze({ ACQUISITION: 'couponAcquisition', REDEMPTION: 'couponRedemption' });
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/;
@@ -44,22 +47,13 @@ function exactKeys(value, keys) {
 
 /** Unwraps bounded success envelopes without exposing private owner payloads. */
 export function couponJourneyData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    required(object(value) && value.success !== false && !value.error &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'OWNER_RESPONSE_REFUSED');
-    const hasData = Object.hasOwn(value, 'data'), hasResult = Object.hasOwn(value, 'result');
-    required(!(hasData && hasResult), 'OWNER_RESPONSE_AMBIGUOUS');
-    if (!hasData && !hasResult) return value;
-    value = hasData ? value.data : value.result;
-  }
-  required(false, 'OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value);
 }
 
 function localOrigin(value) {
   let url;
   try { url = new URL(value); } catch { required(false, 'LOCAL_COUPON_ACCEPTANCE_TARGET_REQUIRED'); }
-  required(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash,
+  required(isVerifiedNativeAcceptanceEndpoint(url),
   'LOCAL_COUPON_ACCEPTANCE_TARGET_REQUIRED');
   return url.origin;
 }
@@ -466,27 +460,67 @@ function selectProfile(profiles, name) {
   return profiles[name];
 }
 
-function checkpointAdapter(projectRoot, policy, mode, name) {
-  const directory = path.resolve(projectRoot, policy.checkpointDirectory);
-  const relative = path.relative(projectRoot, directory);
+/** Opens the selected profile's private, project-confined recovery journal. */
+export function couponAcceptanceCheckpoint(projectRoot, policy, mode, name) {
+  required(typeof mode === 'string' && Object.hasOwn(modes, mode) && typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name), 'COUPON_ACCEPTANCE_SELECTION_INVALID');
+  const root = fs.realpathSync(projectRoot), directory = path.resolve(root, policy.checkpointDirectory);
+  const relative = path.relative(root, directory);
   required(relative && !relative.startsWith('..') && !path.isAbsolute(relative), 'COUPON_ACCEPTANCE_CHECKPOINT_DIRECTORY_INVALID');
   const file = path.join(directory, mode.toLowerCase() + '-' + name + '.json');
+  function directoryAvailable(create) {
+    let current = root;
+    for (const part of relative.split(path.sep)) {
+      current = path.join(current, part);
+      if (create) {
+        try { fs.mkdirSync(current, { mode: 0o700 }); }
+        catch (error) { if (error.code !== 'EEXIST') throw error; }
+      }
+      const info = fs.lstatSync(current, { throwIfNoEntry: false });
+      if (!info) return false;
+      required(info.isDirectory() && !info.isSymbolicLink(), 'COUPON_ACCEPTANCE_CHECKPOINT_DIRECTORY_INVALID');
+    }
+    return true;
+  }
   let checkpoint;
-  if (fs.existsSync(file)) checkpoint = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (directoryAvailable(false)) {
+    const info = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (info) {
+      required(info.isFile() && info.nlink === 1, 'COUPON_ACCEPTANCE_CHECKPOINT_INVALID');
+      const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      try {
+        const opened = fs.fstatSync(fd);
+        required(opened.isFile() && opened.dev === info.dev && opened.ino === info.ino && opened.nlink === 1,
+          'COUPON_ACCEPTANCE_CHECKPOINT_INVALID');
+        checkpoint = JSON.parse(fs.readFileSync(fd, 'utf8'));
+      } finally { fs.closeSync(fd); }
+    }
+  }
   return { checkpoint, saveCheckpoint: async value => {
-    fs.mkdirSync(directory, { recursive: true });
-    const temporary = file + '.' + process.pid + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(temporary, file);
+    directoryAvailable(true);
+    const temporary = file + '.' + randomUUID() + '.tmp';
+    const fd = fs.openSync(temporary, 'wx', 0o600);
+    try {
+      try {
+        fs.writeFileSync(fd, JSON.stringify(value, null, 2) + '\n');
+        fs.fsyncSync(fd);
+      } finally { fs.closeSync(fd); }
+      fs.renameSync(temporary, file);
+    } finally { fs.rmSync(temporary, { force: true }); }
   } };
 }
 
 /** Loads customer-selected values and runtime-only sessions for a registered Checkout command. */
 export async function runConfiguredCouponAcceptance(options = {}) {
-  const context = await createAcceptanceContext(options), mode = options.mode || acceptanceMode(options.argv || []);
-  const defaultName = modes[mode], name = options.acceptanceName || defaultName;
-  const profiles = projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' });
-  const selection = options.selection || selectProfile(profiles, name), policy = policyOf(options);
+  required(options.execute === true, 'EXPLICIT_EXECUTION_AND_DURABLE_CHECKPOINT_REQUIRED');
+  const mode = options.mode === undefined ? acceptanceMode(options.argv || []) : options.mode;
+  required(typeof mode === 'string' && Object.hasOwn(modes, mode), 'COUPON_ACCEPTANCE_JOURNEY_INVALID');
+  const name = options.acceptanceName === undefined ? modes[mode] : options.acceptanceName;
+  required(typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name), 'COUPON_ACCEPTANCE_SELECTION_INVALID');
+  const context = await createAcceptanceContext(options);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const selection = options.selection || selectProfile(
+    receiver.acceptance, name);
+  const policy = policyOf({ policy: { ...receiver.properties.checkoutCore?.couponAcceptance, ...options.policy } });
   const token = key => { const value = context.environment[key] || ''; return value.startsWith('Bearer ') ? value : value ? 'Bearer ' + value : ''; };
   const sessions = options.sessions || (mode === 'ACQUISITION' ? {
     customer: { authorization: token('NODICS_COUPON_ACCEPTANCE_CUSTOMER_TOKEN'), enterpriseCode: selection.customer?.enterpriseCode },
@@ -496,10 +530,10 @@ export async function runConfiguredCouponAcceptance(options = {}) {
     staff: { authorization: token('NODICS_COUPON_REDEMPTION_STAFF_TOKEN'), enterpriseCode: selection.staff?.enterpriseCode },
   });
   const journal = options.saveCheckpoint ? { checkpoint: options.checkpoint, saveCheckpoint: options.saveCheckpoint } :
-    checkpointAdapter(context.projectRoot, policy, mode, name);
+    couponAcceptanceCheckpoint(context.projectRoot, policy, mode, name);
   const run = mode === 'ACQUISITION' ? runCouponAcquisitionAcceptance : runStaffCouponRedemptionAcceptance;
   return run({ ...options, execute: options.execute, selection, sessions, policy,
-    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }), ...journal });
+    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure'), ...journal });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -11,6 +11,8 @@
 
 'use strict';
 
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 /**
  * @module nodics.process/modules/workflow/src/service/operation/defaultProcessOperationsInspectionService
  * @description Provides bounded read APIs for process runtime instances, human tasks, and audit events without creating a second runtime authority.
@@ -26,7 +28,11 @@ module.exports = {
      * @returns {string} Tenant code.
      */
     getTenant: function (request) {
-        return request && request.tenant || CONFIG.get('defaultTenant') || 'default';
+        const signedTenant = request?.authData?.tenant;
+        if (signedTenant && request.tenant && signedTenant !== request.tenant) {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00006', 'Process inspection tenant does not match the authorized request');
+        }
+        return request?.tenant || signedTenant || CONFIG.get('defaultTenant') || 'default';
     },
 
     /**
@@ -127,6 +133,42 @@ module.exports = {
         return Math.min(Math.floor(limit), 100);
     },
 
+    /** Reads one authorized generated page and verifies scope before projecting operational records. */
+    readInspectionPage: async function (service, request, query, searchOptions, failureCode = 'ERR_PROCESS_00006', identityField = 'code') {
+        const input = this.serviceRequest(request, { query, searchOptions });
+        const response = await service.get(input);
+        const rows = response?.result;
+        const filters = query.$and ? query.$and[0] : query;
+        const statuses = query.$and?.[1]?.status?.$in;
+        const identities = Array.isArray(rows) ? rows.map(row => {
+            const value = row?.[identityField];
+            return typeof value === 'string' ? value : identityField === '_id' ? value?.toHexString?.() : undefined;
+        }) : [];
+        const counts = [response?.count, response?.total, response?.totalCount].filter(value => value !== undefined);
+        if (response?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(response) ||
+            !Array.isArray(rows) || rows.length > searchOptions.pageSize ||
+            counts.some(value => !Number.isSafeInteger(value) || value < rows.length || value !== counts[0]) ||
+            identities.some(value => typeof value !== 'string' || !value) ||
+            rows.some(row => (row.tenant !== undefined && row.tenant !== input.tenant) ||
+                Object.entries(filters).some(([key, value]) => row[key] !== value) ||
+                (statuses && !statuses.includes(row.status))) ||
+            new Set(identities).size !== rows.length) {
+            throw new CLASSES.NodicsError(failureCode, 'Process inspection page is unavailable');
+        }
+        return response;
+    },
+
+    /** Reads an exact operational code. Only a confirmed empty unique selection means absent. */
+    readInspectionRecord: async function (service, request, code, notFoundCode, notFoundMessage) {
+        const response = await this.readInspectionPage(service, request, { code: this.assertCode(code) },
+            { pageSize: 2, pageNumber: 1 });
+        if (!isCompleteGeneratedFind(response, 1)) {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00006', 'Process inspection record is ambiguous');
+        }
+        if (!response.result.length) throw new CLASSES.NodicsError(notFoundCode, notFoundMessage);
+        return response.result[0];
+    },
+
     /**
      * Lists runtime instances using safe filters.
      *
@@ -134,11 +176,10 @@ module.exports = {
      * @returns {Promise<Object>} Runtime instance list.
      */
     listInstances: async function (request) {
-        let response = await this.instanceService().get(this.serviceRequest(request, {
-            query: this.safeQuery(request, ['definitionCode', 'status']),
-            searchOptions: { pageSize: this.listLimit(request), pageNumber: 1, sort: { startedAt: -1 } }
-        }));
-        return { code: 'SUC_PROCESS_00000', data: response.result || [] };
+        const response = await this.readInspectionPage(this.instanceService(), request,
+            this.safeQuery(request, ['definitionCode', 'status']),
+            { pageSize: this.listLimit(request), pageNumber: 1, sort: { startedAt: -1 } });
+        return { code: 'SUC_PROCESS_00000', data: response.result };
     },
 
     /** Lists declared trigger relationships with paging controls separate from safe record filters and original human scope. */
@@ -148,16 +189,10 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_PROCESS_00014', 'Process trigger inspection is unavailable');
         const query = this.safeQuery(request, ['code', 'definitionCode', 'triggerType', 'cronJobCode', 'status']);
         const pageSize = this.listLimit(request);
-        const response = await service.get(this.serviceRequest(request, {
-            query,
-            searchOptions: { pageSize, pageNumber: 1, sort: { code: 1 } }
-        }));
-        const rows = response && response.result;
-        if (!response || !/^SUC_/.test(response.code || '') || response.success === false || response.error || response.errors ||
-            !Array.isArray(rows) || rows.length > pageSize ||
-            rows.some(row => !row || !this.isCode(row.code) || Object.entries(query).some(([key, value]) => row[key] !== value)) ||
-            new Set(rows.map(row => row.code)).size !== rows.length ||
-            (response.count !== undefined && (!Number.isSafeInteger(response.count) || response.count < rows.length)))
+        const response = await this.readInspectionPage(service, request, query,
+            { pageSize, pageNumber: 1, sort: { code: 1 } }, 'ERR_PROCESS_00014');
+        const rows = response.result;
+        if (rows.some(row => !this.isCode(row.code)))
             throw new CLASSES.NodicsError('ERR_PROCESS_00014', 'Process trigger inspection is unavailable');
         return { code: 'SUC_PROCESS_00010', data: rows };
     },
@@ -169,12 +204,8 @@ module.exports = {
      * @returns {Promise<Object>} Runtime instance projection.
      */
     getInstance: async function (request) {
-        let response = await this.instanceService().get(this.serviceRequest(request, {
-            query: { code: this.assertCode(request.instanceCode) },
-            searchOptions: { pageSize: 2, pageNumber: 1 }
-        }));
-        let instance = response.result && response.result[0];
-        if (!instance) throw new CLASSES.NodicsError('ERR_PROCESS_00007', 'Process instance was not found');
+        const instance = await this.readInspectionRecord(this.instanceService(), request, request.instanceCode,
+            'ERR_PROCESS_00007', 'Process instance was not found');
         return { code: 'SUC_PROCESS_00000', data: instance };
     },
 
@@ -220,14 +251,9 @@ module.exports = {
     /** Lists one stable owner page; count and rows share the generated service authorization and filters. */
     listTasks: async function (request) {
         const { page, pageSize } = this.taskPagination(request);
-        let response = await this.taskService().get(this.serviceRequest(request, {
-            query: this.taskQuery(request),
-            searchOptions: { pageSize, pageNumber: page, sort: { dueAt: 1, code: 1 } }
-        }));
-        if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false ||
-            (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length)) ||
-            !Array.isArray(response.result) || response.result.length > pageSize ||
-            !Number.isSafeInteger(response.count) || response.count < response.result.length) {
+        const response = await this.readInspectionPage(this.taskService(), request, this.taskQuery(request),
+            { pageSize, pageNumber: page, sort: { dueAt: 1, code: 1 } });
+        if (!Number.isSafeInteger(response.count)) {
             throw new CLASSES.NodicsError('ERR_PROCESS_00006', 'Process task page is unavailable');
         }
         const tasks = await SERVICE.DefaultProcessRuntimeLifecycleService.projectTaskDecisions(
@@ -247,32 +273,24 @@ module.exports = {
      * @returns {Promise<Object>} Human task projection.
      */
     getTask: async function (request) {
-        let response = await this.taskService().get(this.serviceRequest(request, {
-            query: { code: this.assertCode(request.taskCode) },
-            searchOptions: { pageSize: 2, pageNumber: 1 }
-        }));
-        let task = response.result && response.result[0];
-        if (!task) throw new CLASSES.NodicsError('ERR_PROCESS_00008', 'Process task was not found');
+        const task = await this.readInspectionRecord(this.taskService(), request, request.taskCode,
+            'ERR_PROCESS_00008', 'Process task was not found');
         const projected = await SERVICE.DefaultProcessRuntimeLifecycleService.projectTaskDecisions(request, [task]);
         return { code: 'SUC_PROCESS_00000', data: projected[0] };
     },
 
     /** Lists recovery incidents using bounded operational filters. */
     listIncidents: async function (request) {
-        let response = await this.incidentService().get(this.serviceRequest(request, {
-            query: this.safeQuery(request, ['instanceCode', 'definitionCode', 'nodeCode', 'status', 'errorCode']),
-            searchOptions: { pageSize: this.listLimit(request), pageNumber: 1, sort: { lastErrorAt: -1 } }
-        }));
-        return { code: 'SUC_PROCESS_00000', data: response.result || [] };
+        const response = await this.readInspectionPage(this.incidentService(), request,
+            this.safeQuery(request, ['instanceCode', 'definitionCode', 'nodeCode', 'status', 'errorCode']),
+            { pageSize: this.listLimit(request), pageNumber: 1, sort: { lastErrorAt: -1 } });
+        return { code: 'SUC_PROCESS_00000', data: response.result };
     },
 
     /** Reads one Process-owned recovery incident. */
     getIncident: async function (request) {
-        let response = await this.incidentService().get(this.serviceRequest(request, {
-            query: { code: this.assertCode(request.incidentCode) }, searchOptions: { pageSize: 2, pageNumber: 1 }
-        }));
-        let incident = response.result && response.result[0];
-        if (!incident) throw new CLASSES.NodicsError('ERR_PROCESS_00022', 'Process recovery incident was not found');
+        const incident = await this.readInspectionRecord(this.incidentService(), request, request.incidentCode,
+            'ERR_PROCESS_00022', 'Process recovery incident was not found');
         return { code: 'SUC_PROCESS_00000', data: incident };
     },
 
@@ -283,10 +301,9 @@ module.exports = {
      * @returns {Promise<Object>} Audit event list.
      */
     listAuditEvents: async function (request) {
-        let response = await this.auditService().get(this.serviceRequest(request, {
-            query: this.safeQuery(request, ['definitionCode', 'instanceCode', 'eventType', 'outcome']),
-            searchOptions: { pageSize: this.listLimit(request), pageNumber: 1, sort: { createdAt: -1 } }
-        }));
-        return { code: 'SUC_PROCESS_00000', data: response.result || [] };
+        const response = await this.readInspectionPage(this.auditService(), request,
+            this.safeQuery(request, ['definitionCode', 'instanceCode', 'eventType', 'outcome']),
+            { pageSize: this.listLimit(request), pageNumber: 1, sort: { createdAt: -1 } }, 'ERR_PROCESS_00006', '_id');
+        return { code: 'SUC_PROCESS_00000', data: response.result };
     }
 };

@@ -12,15 +12,12 @@
   "capabilities": {
     "selected": [
       "nodics.commerce",
-      "apparel"
+      "agora"
     ],
     "domains": [
       "APPAREL"
     ],
-    "excluded": [
-      "electronics",
-      "telco"
-    ]
+    "excluded": []
   },
   "commerce": {
     "stores": [

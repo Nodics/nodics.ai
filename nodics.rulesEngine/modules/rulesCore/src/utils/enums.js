@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesCore/src/utils/enums @description Stable generic enum vocabulary owned by rulesCore. @layer utility @owner rulesCore */
+/**
+ * @module rulesCore/src/utils/enums
+ * @description Stable generic enum vocabulary owned by rulesCore.
+ * @layer config
+ * @owner rulesCore
+ * @override A later active module can contribute enumerations at the same registry path.
+ */
 module.exports = {};

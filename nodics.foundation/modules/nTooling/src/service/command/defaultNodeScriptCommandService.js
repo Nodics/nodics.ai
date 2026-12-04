@@ -11,11 +11,12 @@
 
 const path = require('path');
 const { spawnSync } = require('child_process');
+const tooling = require('../defaultToolingCommandService');
 
 /**
  * @module nTooling/service/command/defaultNodeScriptCommandService
  * @description Executes a trusted Node.js tooling script owned by the effective command-contributing module while preserving the selected project home.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may explicitly replace a command with their own in-module handler or script.
  */
@@ -26,12 +27,14 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves when the script exits successfully.
      */
     run: async function (context) {
-        const scriptPath = path.resolve(context.command.sourcePath, context.command.script);
-        const relativeScriptPath = path.relative(context.command.sourcePath, scriptPath);
+        const ownerPath = context.command.xNodics?.executableOwners?.script || context.command.sourcePath;
+        const scriptPath = path.resolve(ownerPath, context.command.script);
+        const relativeScriptPath = path.relative(ownerPath, scriptPath);
         if (relativeScriptPath.startsWith('..') || path.isAbsolute(relativeScriptPath)) {
             throw new Error('Tooling script must remain inside its owning module: ' + context.command.script);
         }
-        const result = spawnSync(process.execPath, [scriptPath].concat(context.command.arguments || [], context.args), {
+        const executable = tooling.resolveOwnedExecutable(ownerPath, require.resolve(scriptPath));
+        const result = spawnSync(process.execPath, [executable].concat(context.command.arguments || [], context.args), {
             cwd: context.home,
             env: Object.assign({}, process.env, { NODICS_HOME: context.home, NODICS_PROJECT_ROOT: context.home }),
             stdio: 'inherit'

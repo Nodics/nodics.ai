@@ -39,6 +39,30 @@ definition key and retain the existing physical-key contributor as a compatibili
 fallback. Engine creation/existence bookkeeping uses the physical lowercase name.
 Tenant/module validation and provider activation remain unchanged.
 
+A deployment that uses environment-scoped physical names may select
+`nodics.searchIndexNaming: "ENVIRONMENT_PREFIX"` in its concrete environment
+package. nSearch derives a missing static `indexName` from the selected
+environment code and the owner definition or schema key, lowercased and
+separated by an underscore. Explicit index names still win. Other environments
+keep the existing fallback regardless of their deployment class. Persisted
+definitions and historical retirement targets never inherit the naming rule.
+Startup and offline maintenance reuse the same physical-name resolution.
+Changing this selection on an existing deployment requires preserving or
+explicitly migrating its physical index identities.
+
+### Persisted schema preparation
+
+Generated index reads use their acknowledged result and paging metadata.
+Preparation awaits every selected tenant and applies the persisted definitions
+after assembling the complete set. A missing index model service or inactive
+engine supplies no persisted definitions. An enabled adapter must implement
+`loadSearchSchemaFromDatabase`. New definitions author `moduleName`. Retained
+records may be read with `moduleNane` when the canonical field is absent.
+Conflicting owners and duplicate logical models fail before registration.
+Do not rewrite a retained record or change its physical index during startup.
+Provider normalization uses independent input per tenant and keeps explicit zero
+weights or sequences.
+
 ### Historical Retirement Bindings
 
 An explicit `retirement` field reserves a logical model for an existing physical

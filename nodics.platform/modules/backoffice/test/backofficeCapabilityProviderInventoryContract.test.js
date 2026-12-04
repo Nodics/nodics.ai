@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module backoffice/test/backofficeCapabilityProviderInventoryContract.test
+ * @description Checks capability provider discovery and its active contributions across BackOffice module
+ *   owners.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

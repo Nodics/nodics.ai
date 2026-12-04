@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated authenticated Nodics Axis documentation routes. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationRouteData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated authenticated Nodics Axis documentation routes. */
 module.exports = {
   "record0": {
     "code": "axisDocsRouteoverview",

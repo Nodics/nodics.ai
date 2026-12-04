@@ -153,6 +153,36 @@ function fixture(managed = true, versioned = false) {
     return { model, calls, request, current: () => _.cloneDeep(record) };
 }
 
+test('private versioned updates preserve the pipeline error and record only its fixed status', async t => {
+    const earlier = SERVICE.DefaultLoggerService;
+    t.after(() => { SERVICE.DefaultLoggerService = earlier; });
+    const request = fixture(false, true).request({ version: 'v2' });
+    const failure = Object.assign(new Error('test provider detail'), { errInfo: { property: 'fixture' } });
+    const logged = [];
+    const isolated = { ...update, LOG: { debug() {}, error: (...args) => logged.push(args) },
+        persistUpdates: async () => { throw failure; } };
+    SERVICE.DefaultLoggerService = { isSensitiveRequest: value => value === request };
+    const received = await isolated.executeQuery(request, {}, { error: (_request, _response, error) => error });
+    assert.equal(received.error, failure);
+    assert.equal(received.code, 'ERR_UPD_00000');
+    assert.equal(received.success, false);
+    assert.deepEqual(logged, [['ERR_UPD_00000']]);
+});
+
+test('base and versioned update completion are observable once after persistence', async () => {
+    const base = require(database + '/src/service/procs/update/defaultModelsUpdateInitializerService');
+    const failure = new Error('next-step fixture');
+    for (const owner of [base, update]) {
+        const service = { ...owner, LOG: log, persistUpdates: async () => ({ modifiedCount: 1 }) };
+        let failures = 0;
+        await assert.rejects(service.executeQuery({}, {}, {
+            nextSuccess: () => { throw failure; },
+            error: () => { failures++; },
+        }), error => error === failure);
+        assert.equal(failures, 0);
+    }
+});
+
 test('merged managed save/update uses existing provider CAS, rejects stale tokens and preserves unchanged saves', async () => {
     const f = fixture();
     const create = f.request({

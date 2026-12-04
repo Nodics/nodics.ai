@@ -29,11 +29,7 @@ module.exports = {
             request.tenant = request.httpRequest.params.tntCode;
         }
         if (callback) {
-            FACADE.DefaultInternalAuthenticationProviderFacade.getInternalAuthToken(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultInternalAuthenticationProviderFacade.getInternalAuthToken(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultInternalAuthenticationProviderFacade.getInternalAuthToken(request);
         }

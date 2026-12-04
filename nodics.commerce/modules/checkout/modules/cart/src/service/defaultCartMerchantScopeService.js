@@ -10,6 +10,8 @@
  */
 'use strict';
 const { isDeepStrictEqual: same } = require('node:util');
+const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { confirmedModuleResponsePayload } = require('../../../../../../../nodics.foundation/modules/nService/src/utils/utils');
 /**
  * @module cart/service/defaultCartMerchantScopeService
  * @description Resolves canonical selling scope separately from the freshly admitted purchasing
@@ -37,11 +39,11 @@ module.exports = {
      * evidence checks described above.
      */
     state: function (r) {
-        return structuredClone({ authData: r.authData, tenant: r.tenant, enterpriseCode: r.enterpriseCode, entCode: r.entCode,
+        return structuredClone({ authData: r.authData, tenant: r.tenant, tenantCode: r.tenantCode, enterpriseCode: r.enterpriseCode, entCode: r.entCode,
             participantEnterpriseCode: r.participantEnterpriseCode, ownerId: r.ownerId, ownerRef: r.ownerRef, actorRef: r.actorRef,
             authorization: r.authorization, cartCode: r.cartCode, orderCode: r.orderCode, commandCode: r.commandCode,
             storeCode: r.storeCode, payload: r.payload, query: r.query,
-            headers: Object.fromEntries(['authorization', 'Authorization', 'x-enterprise-code', 'X-Enterprise-Code', 'tenant']
+            headers: Object.fromEntries(['authorization', 'Authorization', 'x-enterprise-code', 'X-Enterprise-Code', 'entCode', 'tenant']
                 .map(key => [key, r.httpRequest?.headers?.[key]])) });
     },
     /**
@@ -69,6 +71,9 @@ module.exports = {
         const a = r.authData || {}, enterprise = a.enterpriseCode || a.entCode;
         if (!this.identifier(r.tenant) || a.tenant !== r.tenant || !this.identifier(enterprise) || a.isSystem ||
             a.tokenType !== 'access' || !['customer', 'human'].includes(a.principalType) ||
+            [r.tenantCode, a.tenantCode, r.httpRequest?.headers?.tenant].some(v => v !== undefined && v !== r.tenant) ||
+            [a.entCode, a.enterpriseCode, r.httpRequest?.headers?.entCode, r.httpRequest?.headers?.['x-enterprise-code'],
+                r.httpRequest?.headers?.['X-Enterprise-Code']].some(v => v !== undefined && v !== enterprise) ||
             r.participantEnterpriseCode !== enterprise || !this.identifier(r.ownerId) ||
             r.ownerRef?.module !== 'profile' || !this.identifier(r.ownerRef.code) ||
             r.ownerRef.schema !== (a.principalType === 'human' ? 'enterprise' : 'customer') ||
@@ -104,10 +109,8 @@ module.exports = {
      * evidence checks described above.
      */
     records: function (result) {
-        if (!result || typeof result.code !== 'string' || !/^SUC_/.test(result.code) || result.success === false || result.acknowledged === false || result.error ||
-            result.errors && (!Array.isArray(result.errors) || result.errors.length) || !Array.isArray(result.result) ||
-            result.count !== result.result.length || result.result.length > 1 || result.result.some(row => !row || typeof row !== 'object' || Array.isArray(row)) ||
-            [result.total, result.totalCount].some(n => n !== undefined && n !== result.result.length))
+        if (!isCompleteGeneratedFind(result, 1) || result.count !== result.result.length ||
+            (result.totalCount !== undefined && result.totalCount !== result.count))
             throw new Error('Purchase scope read is unconfirmed or ambiguous');
         return result.result;
     },
@@ -174,25 +177,22 @@ module.exports = {
         this.participant(r);
         const storeCode = SERVICE.DefaultStoreContextService.resolveStoreCode(r);
         if (!this.identifier(storeCode)) throw new Error('Explicit Store code is invalid');
-        const policy = structuredClone(CONFIG.get('cart')?.merchantScope?.storeTarget), snapshot = this.state(r);
-        if (!this.identifier(policy?.connectionName) || !policy.targetAuthority || typeof policy.targetAuthority !== 'object' ||
+        const policy = structuredClone(CONFIG.get('cart', r.tenant)?.merchantScope?.storeTarget), snapshot = this.state(r);
+        if (!policy || (Object.hasOwn(policy, 'connectionName') && (!this.identifier(policy.connectionName) ||
+            ['default', 'options'].includes(policy.connectionName))) || !policy.targetAuthority || typeof policy.targetAuthority !== 'object' ||
             Array.isArray(policy.targetAuthority) || (policy.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
             !Number.isSafeInteger(policy.timeoutMs) || policy.timeoutMs < 1)
             throw new Error('Store placement transport is unavailable');
         const token = NODICS.getInternalAuthToken(r.tenant);
         if (typeof token !== 'string' || !token) throw new Error('Store placement runtime credential is unavailable');
-        let result = await SERVICE.DefaultModuleService.invokeModule({ ...policy, local: false, tenant: r.tenant,
+        let result = await SERVICE.DefaultModuleService.invokeModule({ connectionName: policy.connectionName, targetAuthority: policy.targetAuthority,
+            timeoutMs: policy.timeoutMs, local: false, tenant: r.tenant,
             moduleName: 'store', apiName: '/internal/stores/placement', methodName: 'POST',
             requestBody: { contractVersion: 1, storeCode }, header: { Authorization: 'Bearer ' + token, tenant: r.tenant },
-            maxAttempts: 1, followRedirects: false, rejectUnauthorized: true });
-        for (let n = 0; n < 8 && result; n++) {
-            if (result.error || result.success === false || result.acknowledged === false || /^ERR_/.test(result.code || '') ||
-                result.errors && (!Array.isArray(result.errors) || result.errors.length)) throw new Error('Store placement failed');
-            if (result.data !== undefined) result = result.data;
-            else if (result.result !== undefined) result = result.result;
-            else break;
-        }
-        if (!same(this.state(r), snapshot) || !same(policy, CONFIG.get('cart')?.merchantScope?.storeTarget) ||
+            maxAttempts: 1, followRedirects: false, rejectUnauthorized: true, secureTransport: { required: true } });
+        result = confirmedModuleResponsePayload(result, 8);
+        if (!result) throw new Error('Store placement failed');
+        if (!same(this.state(r), snapshot) || !same(policy, CONFIG.get('cart', r.tenant)?.merchantScope?.storeTarget) ||
             result?.contractVersion !== 1 || result.tenant !== r.tenant || result.store?.code !== storeCode ||
             result.store.active !== true || result.store.status !== 'ACTIVE') throw new Error('Canonical Store placement is unavailable');
         const scoped = this.apply(r, { contractVersion: 1, storeCode, enterpriseCode: result.store.enterpriseCode, revision: result.store.revision });

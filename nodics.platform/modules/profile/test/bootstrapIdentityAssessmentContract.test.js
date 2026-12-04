@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/bootstrapIdentityAssessmentContract
- * @description Source-backed read-only assessment review fixtures; not installed qualification or browser acceptance.
+ * @description Source-backed read-only assessment review fixtures; not installed qualification or browser
+ *   acceptance.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -111,7 +113,6 @@ async function fixture() {
   const enumKeys = require("../src/utils/enums").ContactType.definition;
   global.ENUMS = { ContactType: Object.fromEntries(enumKeys.map(key => [key, { key }])) };
   global.NODICS = {
-    getModule: name => name === "profile" ? { rawSchema: require("../src/schemas/schemas").profile } : undefined,
     getNodicsHome: () => path.resolve(__dirname, "../../../../nodics.foundation"),
     getCustomHome: () => path.resolve(__dirname, "../../../.."),
     getActiveModules: () => ["profile"],
@@ -354,7 +355,7 @@ test("owner group seeds preserve installed narrowing and administrative decision
   const upgraded = new Map([...installed].map(([code, group]) => [code, { ...structuredClone(group), _id: code }]));
   const groups = {
     ...require("../src/service/group/defaultUserGroupService"),
-    get: async request => ({ code: "SUC_READ", count: 1, result: [structuredClone(upgraded.get(request.query.code))] }),
+    get: async request => ({ code: "SUC_FIND_00000", count: 1, result: [structuredClone(upgraded.get(request.query.code))] }),
     save: () => assert.fail("Retained groups must not be rewritten"),
   };
   SERVICE.DefaultUserGroupService = groups;
@@ -1093,5 +1094,19 @@ test("expiry during the last awaited operator read and copied receipt/request fa
     assert.equal(audits, 0);
   } finally {
     Date.now = originalNow;
+  }
+});
+
+test("bootstrap challenge and confirmation require a fresh human record under the configured service classification", async () => {
+  for (const code of ["serviceAccountUserGroup", "renamedServiceGroup"]) {
+    const f = await fixture();
+    f.configuration.identityGovernance.principalPolicy = { serviceGroup: "renamedServiceGroup" };
+    const actor = f.state.partitions[0].employees.find(person => person.loginId === f.request.authData.loginId);
+    const challenge = await f.owner.challenge(f.request, f.state, f.report);
+    actor.userGroups.push(code);
+    await assert.rejects(f.owner.operator(f.request, f.state));
+    await assert.rejects(f.owner.challenge(f.request, f.state, f.report));
+    f.request.identityMigration = { confirmed: true, reviewToken: challenge.reviewToken };
+    await assert.rejects(f.owner.review(f.request, f.state, f.report));
   }
 });

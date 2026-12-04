@@ -11,14 +11,20 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryPublication/service/defaultDiscoveryGenerationTransportService @description Fixed manifest read, initialize and revision-CAS transport; domain callbacks remain in source-owner orchestration. @layer service @owner discoveryPublication */
+/**
+ * @module discoveryPublication/service/defaultDiscoveryGenerationTransportService
+ * @description Fixed manifest read, initialize and revision-CAS transport; domain callbacks remain in source-owner orchestration.
+ * @layer service
+ * @owner discoveryPublication
+ * @override A later active module can extend DefaultDiscoveryGenerationTransportService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Resolves explicit publication authority through DMS validation.
      * @returns {Object} Canonical selector.
      * @throws {Error} Missing or invalid configured context.
      */
-    targetAuthority: function () {
-        const configured = ((CONFIG.get('discovery') || {}).publication || {}).targetAuthority;
+    targetAuthority: function (tenant) {
+        const configured = ((CONFIG.get('discovery', tenant) || {}).publication || {}).targetAuthority;
         if (!configured) throw new Error('Discovery publication requires explicit authority');
         return require('../../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService').normalizeTargetAuthority(
             Object.fromEntries(Object.entries(configured).filter(([key, value]) => !(['server', 'environment'].includes(key) && value === null))));
@@ -37,7 +43,7 @@ module.exports = {
             body.expectedRevision = source.revision;
             body.patch = SERVICE.DefaultDiscoveryProjectionTransportService.data(request.model);
         }
-        return SERVICE.DefaultModuleService.invokeModule({local: request.authData ? undefined : false, moduleName: 'discoveryPublication', targetAuthority: this.targetAuthority(),
+        return SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, local: request.authData ? undefined : false, moduleName: 'discoveryPublication', targetAuthority: this.targetAuthority(request.tenant),
             serviceName: 'DefaultDiscoveryGenerationOwnerService', operationName: operation,
             apiName: '/internal/generation/' + operation, methodName: 'POST', tenant: request.tenant,
             request: {...body, authData: request.authData}, requestBody: body});

@@ -9,7 +9,13 @@
 
  */
 'use strict';
-/** @module wasteCore/service/DefaultWasteBusinessWorkbenchService @description Collection-scoped read-only Workbench over existing schema metadata and generated persistence. @layer service @owner wasteCore */
+/**
+ * @module wasteCore/service/DefaultWasteBusinessWorkbenchService
+ * @description Collection-scoped read-only Workbench over existing schema metadata and generated persistence.
+ * @layer service
+ * @owner wasteCore
+ * @override A later active module can extend DefaultWasteBusinessWorkbenchService through the service loader using the same artifact name.
+ */
 const { isDeepStrictEqual } = require('node:util');
 
 // Fixed domain relationships and disclosure ceilings, not caller-selected repositories.
@@ -74,14 +80,15 @@ module.exports = {
     },
     /** Records immutable caller context for each bounded operation. */
     admission: function (request) {
-        return { request, scope: this.scope(request), auth: structuredClone(request.authData), authorization: request.authorization,
-            policy: structuredClone((CONFIG.get('waste') || {}).operations || {}) };
+        const scope = this.scope(request);
+        return { request, scope, auth: structuredClone(request.authData), authorization: request.authorization,
+            policy: structuredClone(SERVICE.DefaultWasteOperationalAccessService.settings(scope.tenant)) };
     },
     /** Rechecks caller and policy after every asynchronous owner boundary. */
     current: function (context) {
         if (!isDeepStrictEqual(this.scope(context.request), context.scope) ||
             !isDeepStrictEqual(context.request.authData, context.auth) || context.request.authorization !== context.authorization ||
-            !isDeepStrictEqual((CONFIG.get('waste') || {}).operations || {}, context.policy)) this.fail('SCOPE');
+            !isDeepStrictEqual(SERVICE.DefaultWasteOperationalAccessService.settings(context.scope.tenant), context.policy)) this.fail('SCOPE');
     },
     /** Resolves only a qualified active owner schema. */
     schema: function (name) {
@@ -91,7 +98,7 @@ module.exports = {
         return schema;
     },
     /** Reuses metadata builders but exposes no generic CRUD, references or evidence fields. */
-    descriptor: function (name) {
+    descriptor: function (name, tenant) {
         const schema = this.schema(name), resource = resources[name], utility = SERVICE.DefaultSchemaUtilityService;
         const definition = Object.fromEntries(resource.fields.map(field => [field, schema.definition[field]]).filter(([, value]) => value));
         if (!definition.code) this.fail('UNAVAILABLE');
@@ -100,8 +107,13 @@ module.exports = {
             fields: Object.fromEntries(Object.keys(definition).map(field => [field, { readOnly: true }])),
             searchableFields: ['code'], sortableFields: ['code'], filterFields: ['code'],
             form: { defaultColumns: Object.keys(definition) } };
-        const queryCapabilities = utility.buildQueryCapabilities(projected, config, 'code');
-        const bulkCapabilities = utility.buildBulkCapabilities({ bulkOperations: [] });
+        let queryCapabilities, bulkCapabilities;
+        try {
+            queryCapabilities = utility.buildQueryCapabilities(projected, config, 'code', tenant);
+            bulkCapabilities = utility.buildBulkCapabilities({ bulkOperations: [] }, tenant);
+        } catch {
+            this.fail('UNAVAILABLE');
+        }
         if (!Number.isSafeInteger(queryCapabilities.maximumPageSize) || queryCapabilities.maximumPageSize < 1 ||
             !Number.isSafeInteger(bulkCapabilities.maximumItems) || bulkCapabilities.maximumItems < 1) this.fail('UNAVAILABLE');
         queryCapabilities.maximumPageSize = Math.min(100, queryCapabilities.maximumPageSize);
@@ -120,7 +132,7 @@ module.exports = {
             displayProperty: 'code', displayProperties: ['code'], operations: ['read', 'search'], mutationMode: 'READ_ONLY',
             mutationPolicy: { ...utility.buildMutationPolicy(config), savePath: 'NONE', deleteStrategy: 'NONE' },
             authoring: { ...utility.getAuthoringAuthority(schema), authoringAllowed: false },
-            fields: utility.buildFields(resource.owner, projected, config), form: utility.buildForm(resource.owner, projected, config),
+            fields: utility.buildFields(resource.owner, projected, config, tenant), form: utility.buildForm(resource.owner, projected, config, tenant),
             relationships: [], aggregateOperations: [], concurrency: utility.buildConcurrency(schema, config),
             queryCapabilities, bulkCapabilities,
             apiOperations: { search: route('search'), capabilities: route('capabilities'),
@@ -246,11 +258,11 @@ module.exports = {
         const context = this.admission(request), points = await this.points(context);
         let result;
         if (operation === 'schemas') result = { schemas: Object.keys(resources).filter(schema =>
-            NODICS.isModuleActive(resources[schema].owner) && NODICS.getModule(resources[schema].owner)?.rawSchema?.[schema]?.model).map(schema => this.descriptor(schema)) };
-        else if (operation === 'capabilities') result = this.descriptor(name);
+            NODICS.isModuleActive(resources[schema].owner) && NODICS.getModule(resources[schema].owner)?.rawSchema?.[schema]?.model).map(schema => this.descriptor(schema, context.scope.tenant)) };
+        else if (operation === 'capabilities') result = this.descriptor(name, context.scope.tenant);
         else {
             this.object(body.query || {}, ['search', 'filters', 'sort', 'pageNumber', 'pageSize']);
-            const descriptor = this.descriptor(name), input = SERVICE.DefaultSchemaSafeQueryService.buildSearchInput(body.query || {}, descriptor);
+            const descriptor = this.descriptor(name, context.scope.tenant), input = SERVICE.DefaultSchemaSafeQueryService.buildSearchInput(body.query || {}, descriptor, context.scope.tenant);
             if (input.pageNumber > 1000) this.fail('INPUT');
             const selection = await this.selection(context, name, points);
             const response = await this.read(context, name, { $and: [selection.query, input.query] },

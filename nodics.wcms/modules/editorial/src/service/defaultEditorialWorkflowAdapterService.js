@@ -9,17 +9,31 @@
 
  */
 
-/** @module editorial/service/DefaultEditorialWorkflowAdapterService @description Bridges Editorial readiness to Process-owned workflow execution and inspection. @layer service @owner editorial */
+/**
+ * @module editorial/service/DefaultEditorialWorkflowAdapterService
+ * @description Bridges Editorial readiness to Process-owned workflow execution and inspection.
+ * @layer service
+ * @owner editorial
+ * @override A later active module can extend DefaultEditorialWorkflowAdapterService through the service loader using the same artifact name.
+ */
+const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
-    /** Returns the configured remote Process base URL, when Editorial and Process run in separate runtimes. */
+    /** Resolves the configured override or the unique operational Workflow owner's HTTPS API base. */
     processBaseUrl: function () {
-        let settings = (CONFIG.get('editorial') || {}).workflow || {};
+        const settings = CONFIG.get('editorial')?.workflow || {};
         if (settings.processBaseUrl) return String(settings.processBaseUrl).replace(/\/+$/, '');
-        if (!settings.processConnectionName) return '';
+        const authority = { publication: 'OPERATIONAL' };
+        const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
+        const override = settings.processConnectionName;
+        const peer = topology?.staticModuleReceiver?.('workflow', authority,
+            override == null ? {} : { connectionName: override });
+        const connectionName = override ?? peer?.connectionName;
+        if (typeof connectionName !== 'string' || !connectionName.trim() ||
+            ['default', 'options'].includes(connectionName) || (!peer && topology?.hasStaticPeerConnection?.(connectionName))) return '';
         const router = SERVICE.DefaultRouterService;
-        const pool = router.getModulesPool();
-        if (!pool.isAvailableModuleConfig(settings.processConnectionName)) return '';
-        return router.getURL(pool.getModule(settings.processConnectionName).getAbstractEndpoint());
+        if (!router?.getModulesPool?.()?.isAvailableModuleConfig?.(connectionName)) return '';
+        return router.prepareUrl({ moduleName: 'workflow', connectionName, secured: true }, peer) || '';
     },
 
     /** Preserves the authenticated actor and tenant context when delegating to the Process runtime. */
@@ -41,16 +55,27 @@ module.exports = {
     },
 
     /** Calls Process once, preserving denial/setup semantics and holding unconfirmed outcomes. */
-    callProcess: async function (request, path, body, method) {
-        let baseUrl = this.processBaseUrl();
-        if (!baseUrl) throw new CLASSES.NodicsError('ERR_EDT_00010');
+    callProcess: async function (request, path, body, method, originalCommand) {
         let response;
         let payload;
         try {
-            response = await fetch(baseUrl + path, {
+            const base = new URL(this.processBaseUrl());
+            const route = /^\/nodics\/process(\/v\d+\/.+)$/.exec(path);
+            if (!route || base.protocol !== 'https:' || base.username || base.password || base.search || base.hash ||
+                process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new Error('Secure Workflow endpoint is unavailable');
+            const explicitUrl = CONFIG.get('editorial')?.workflow?.processBaseUrl;
+            const url = base.toString().replace(/\/+$/, '') + (explicitUrl ? path : route[1]);
+            const headers = this.delegatedHeaders(request);
+            if (request.authorization) headers.authorization = request.authorization;
+            if (request.authData?.tenant) headers.tenant = request.authData.tenant;
+            const enterprise = request.authData?.enterpriseCode || request.authData?.entCode;
+            if (enterprise) headers['x-enterprise-code'] = enterprise;
+            if (originalCommand?.key !== undefined) headers['idempotency-key'] = originalCommand.key;
+            response = await fetch(url, {
                 method: method || 'POST',
-                headers: this.delegatedHeaders(request),
+                headers,
                 body: body === undefined ? undefined : JSON.stringify(body),
+                redirect: 'error',
             });
         } catch (error) {
             // The request may have reached Process. Never replay it or expose transport diagnostics.
@@ -78,21 +103,67 @@ module.exports = {
             }
             throw new CLASSES.NodicsError('ERR_EDT_00010');
         }
-        return payload.result || payload.data || payload;
+        return originalCommand?.preserveEnvelope ? payload : payload.result || payload.data || payload;
+    },
+
+    /** Dispatches through the effective Workflow route and facade locally or its secured typed endpoint remotely. */
+    invokeProcess: async function (request, operation, path, { body, params = {}, query, preserveEnvelope = false } = {}) {
+        if (typeof NODICS === 'undefined' || typeof NODICS.isModuleActive !== 'function')
+            throw new CLASSES.NodicsError('ERR_EDT_00010');
+        const auth = request.authData;
+        const enterprise = auth?.enterpriseCode || auth?.entCode;
+        const originalHeaders = request.httpRequest?.headers || {};
+        if (auth?.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem || auth.runtimeScope ||
+            !auth.tenant || auth.tenant !== request.tenant || !enterprise ||
+            [auth.tenantCode, request.tenantCode, originalHeaders.tenant].some(value => value !== undefined && value !== auth.tenant) ||
+            [auth.entCode, request.entCode, request.enterpriseCode, originalHeaders['x-enterprise-code']].some(value => value !== undefined && value !== enterprise))
+            throw new CLASSES.NodicsError('ERR_EDT_00011');
+        let command;
+        if (body !== undefined) {
+            const headers = request.httpRequest?.headers || request.headers || {};
+            const key = request.idempotencyKey !== undefined ? request.idempotencyKey :
+                Object.hasOwn(headers, 'idempotency-key') ? headers['idempotency-key'] : headers['Idempotency-Key'];
+            // Never normalize an original key into a different receipt or an unkeyed command.
+            if (key !== undefined && (typeof key !== 'string' || !key || key.trim() !== key || /[\u0000-\u001f\u007f]/.test(key)))
+                throw new CLASSES.NodicsError('ERR_EDT_00001', 'Invalid original workflow command key');
+            command = { key, preserveEnvelope };
+        }
+        if (!NODICS.isModuleActive('workflow'))
+            return this.callProcess(request, path, body, command ? 'POST' : 'GET', command);
+
+        const admission = await SERVICE.DefaultProcessCommandCapabilityService?.routeAuthorization?.(request, operation);
+        if (admission === 'DENIED') throw new CLASSES.NodicsError('ERR_EDT_00011');
+        const facade = typeof FACADE === 'undefined' ? undefined : FACADE.DefaultProcessOperationsFacade;
+        if (admission !== 'AUTHORIZED' || typeof facade?.[operation] !== 'function')
+            throw new CLASSES.NodicsError('ERR_EDT_00010');
+        return facade[operation]({
+            ...request, ...params, moduleName: 'workflow', editorial: undefined, runtimeOperation: body, query,
+            httpRequest: { ...request.httpRequest, params, query, body }
+        });
+    },
+
+    /** Creates only the requested Process trigger metadata and requires an exact owner acknowledgement. */
+    createProcessTrigger: async function (request, runtimeOperation) {
+        const result = await this.invokeProcess(request, 'createTrigger', '/nodics/process/v0/triggers', {
+            body: runtimeOperation, preserveEnvelope: true
+        });
+        const trigger = result?.data ?? result?.result;
+        if (result?.code !== 'SUC_PROCESS_00010' || (result.data !== undefined && result.result !== undefined) ||
+            !trigger || typeof trigger !== 'object' || trigger.code !== runtimeOperation.code ||
+            trigger.definitionCode !== runtimeOperation.definitionCode || trigger.ownerModule !== runtimeOperation.ownerModule ||
+            trigger.triggerType !== runtimeOperation.triggerType || trigger.status !== runtimeOperation.status ||
+            trigger.cronJobCode !== runtimeOperation.cronJobCode || trigger.schedule?.runAt !== runtimeOperation.schedule.runAt ||
+            [result, trigger].some(row => row.error || row.success === false || row.acknowledged === false ||
+                (row.errors !== undefined && (!Array.isArray(row.errors) || row.errors.length)))) {
+            throw new CLASSES.NodicsError('ERR_EDT_00010');
+        }
+        return result;
     },
 
     /** Starts a published definition; missing setup never becomes an article-not-found claim. */
     startProcessInstance: async function (request, runtimeOperation) {
         try {
-            if (
-                SERVICE.DefaultProcessRuntimeLifecycleService &&
-                SERVICE.DefaultProcessRuntimeLifecycleService.startInstance
-            ) {
-                return await SERVICE.DefaultProcessRuntimeLifecycleService.startInstance(
-                    Object.assign({}, request, { runtimeOperation: runtimeOperation }),
-                );
-            }
-            return await this.callProcess(request, '/nodics/process/v0/instances', runtimeOperation, 'POST');
+            return await this.invokeProcess(request, 'startInstance', '/nodics/process/v0/instances', { body: runtimeOperation });
         } catch (error) {
             if (error && error.code === 'ERR_PROCESS_00002') {
                 throw new CLASSES.NodicsError('ERR_EDT_00009');
@@ -104,20 +175,8 @@ module.exports = {
     /** Reads Process instance detail through either same-runtime services or the configured remote Process API. */
     getProcessInstanceDetail: async function (request, instanceCode) {
         try {
-            if (
-                SERVICE.DefaultProcessRuntimeLifecycleService &&
-                SERVICE.DefaultProcessRuntimeLifecycleService.getInstanceDetail
-            ) {
-                return await SERVICE.DefaultProcessRuntimeLifecycleService.getInstanceDetail(
-                    Object.assign({}, request, { instanceCode: instanceCode }),
-                );
-            }
-            return await this.callProcess(
-                request,
-                '/nodics/process/v0/instances/' + encodeURIComponent(instanceCode) + '/detail',
-                undefined,
-                'GET',
-            );
+            return await this.invokeProcess(request, 'getInstanceDetail',
+                '/nodics/process/v0/instances/' + encodeURIComponent(instanceCode) + '/detail', { params: { instanceCode } });
         } catch (error) {
             if (error && error.code === 'ERR_PROCESS_00007') {
                 throw new CLASSES.NodicsError('ERR_EDT_00013');
@@ -128,65 +187,22 @@ module.exports = {
 
     /** Lists open review tasks through same-runtime Process services or the configured remote Process API. */
     listReviewTasks: function (request, instanceCode) {
-        if (
-            SERVICE.DefaultProcessOperationsInspectionService &&
-            SERVICE.DefaultProcessOperationsInspectionService.listTasks
-        ) {
-            return SERVICE.DefaultProcessOperationsInspectionService.listTasks(
-                Object.assign({}, request, { query: { instanceCode: instanceCode, limit: 20 } }),
-            );
-        }
-        return this.callProcess(
-            request,
+        return this.invokeProcess(request, 'listTasks',
             '/nodics/process/v0/tasks?instanceCode=' + encodeURIComponent(instanceCode) + '&limit=20',
-            undefined,
-            'GET',
-        );
+            { query: { instanceCode, limit: 20 } });
     },
 
     /** Claims a review task through same-runtime Process services or the configured remote Process API. */
     claimReviewTask: function (request, taskCode) {
-        if (
-            SERVICE.DefaultProcessRuntimeLifecycleService &&
-            SERVICE.DefaultProcessRuntimeLifecycleService.claimTask
-        ) {
-            return SERVICE.DefaultProcessRuntimeLifecycleService.claimTask(
-                Object.assign({}, request, {
-                    taskCode: taskCode,
-                    editorial: undefined,
-                    httpRequest: Object.assign({}, request.httpRequest, { body: {} }),
-                }),
-            );
-        }
-        return this.callProcess(
-            request,
-            '/nodics/process/v0/tasks/' + encodeURIComponent(taskCode) + '/claim',
-            {},
-            'POST',
-        );
+        return this.invokeProcess(request, 'claimTask', '/nodics/process/v0/tasks/' + encodeURIComponent(taskCode) + '/claim',
+            { params: { taskCode }, body: {} });
     },
 
     /** Completes a review task through same-runtime Process services or the configured remote Process API. */
     completeReviewTask: function (request, taskCode, action, reason) {
         const body = { decision: { approved: action === 'APPROVE', action: action, ...(reason ? { reason } : {}) } };
-        if (
-            SERVICE.DefaultProcessRuntimeLifecycleService &&
-            SERVICE.DefaultProcessRuntimeLifecycleService.completeTask
-        ) {
-            return SERVICE.DefaultProcessRuntimeLifecycleService.completeTask(
-                Object.assign({}, request, {
-                    taskCode: taskCode,
-                    editorial: undefined,
-                    httpRequest: Object.assign({}, request.httpRequest, { body: body }),
-                }),
-            );
-        }
-        return this.callProcess(
-            request,
-            '/nodics/process/v0/tasks/' + encodeURIComponent(taskCode) + '/complete',
-            body,
-            'POST',
-        );
+        return this.invokeProcess(request, 'completeTask', '/nodics/process/v0/tasks/' + encodeURIComponent(taskCode) + '/complete',
+            { params: { taskCode }, body });
     },
 
     /** Starts the configured published Process definition with exact article revision correlation. */
@@ -208,10 +224,11 @@ module.exports = {
                 'ERR_EDT_00002',
                 'Editorial article is not ready for workflow submission',
             );
-        let settings = (CONFIG.get('editorial') || {}).workflow || {};
+        let settings = (CONFIG.get('editorial', request.tenant) || {}).workflow || {};
         let revision = Number(input.article.revision);
         if (!Number.isInteger(revision) || revision < 1)
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial revision is required');
+        const byline = await SERVICE.DefaultEditorialAuthorPolicyService.capture(request, input.article);
         let result = await this.startProcessInstance(request, {
             definitionCode: input.contentType.workflowDefinitionCode || settings.definitionCode,
             instanceCode: 'editorial-' + input.article.code + '-r' + revision,
@@ -220,8 +237,9 @@ module.exports = {
                 ownerModule: 'editorial',
                 articleCode: input.article.code,
                 articleRevision: revision,
+                byline,
                 contentTypeCode: input.article.contentTypeCode,
-                correlationId: request.correlationId || request.requestId,
+                ...(request.correlationId || request.requestId ? { correlationId: request.correlationId || request.requestId } : {}),
             },
         });
         let data = (result && result.data) || result;
@@ -229,6 +247,16 @@ module.exports = {
         if (workflowInstanceCode !== 'editorial-' + input.article.code + '-r' + revision) {
             throw new CLASSES.NodicsError('ERR_EDT_00002',
                 'Process submission could not be confirmed for this exact article revision; inspect Process before continuing');
+        }
+        const instance = data?.instance || data;
+        const detail = instance.context?.byline ? undefined : await this.getProcessInstanceDetail(request, workflowInstanceCode);
+        const started = detail ? (detail.data || detail.result || detail).instance : instance;
+        const original = started?.code === workflowInstanceCode ? started.context : undefined;
+        if (original?.ownerModule !== 'editorial' || original.articleCode !== input.article.code || original.articleRevision !== revision ||
+            original.contentTypeCode !== input.article.contentTypeCode ||
+            original.byline?.digest !== byline.digest || !SERVICE.DefaultEditorialAuthorPolicyService.publicAuthorsMatch(input.article.authorCodes, original.byline.authors) ||
+            SERVICE.DefaultEditorialAuthorPolicyService.digest(input.article, original.byline.authors) !== byline.digest) {
+            throw new CLASSES.NodicsError('ERR_EDT_00008', 'Inspect the original Process review before continuing; the submitted byline could not be confirmed.');
         }
         if (input.notification && SERVICE.DefaultCommunicationRequestService && request.communicationPorts) {
             await SERVICE.DefaultCommunicationRequestService.request(
@@ -241,7 +269,7 @@ module.exports = {
                     recipientId: input.notification.recipientId,
                     recipientAddressReference: input.notification.recipientAddressReference,
                     purpose: 'TRANSACTIONAL',
-                    channel: input.notification.channel || 'INBOX',
+                    channel: input.notification.channel || 'IN_APP',
                     locale: input.notification.locale || 'en',
                     variables: {
                         articleCode: input.article.code,
@@ -252,7 +280,7 @@ module.exports = {
                     now: new Date(),
                 },
                 request.communicationPorts,
-                CONFIG.get('communication') || {},
+                CONFIG.get('communication', request.tenant) || {},
             );
         }
         const updated = await SERVICE.DefaultEditorialArticleService.update({
@@ -260,7 +288,7 @@ module.exports = {
             authData: request.authData,
             query: { code: input.article.code, revision: revision, status: 'READY' },
             model: {
-                $set: { status: 'IN_REVIEW', workflowInstanceCode: workflowInstanceCode },
+                $set: { status: 'IN_REVIEW', workflowInstanceCode: workflowInstanceCode, decisionEvidence: { byline } },
             },
             options: { recursive: false },
         });
@@ -274,7 +302,7 @@ module.exports = {
             workflowInstanceCode: workflowInstanceCode,
             article: Object.assign({}, input.article, {
                 status: 'IN_REVIEW',
-                workflowInstanceCode: workflowInstanceCode,
+                workflowInstanceCode: workflowInstanceCode, decisionEvidence: { byline },
             }),
             processResult: data,
         };
@@ -305,6 +333,11 @@ module.exports = {
         if (!instance || instance.code !== expected || !context || context.ownerModule !== 'editorial' ||
             context.articleCode !== code || context.articleRevision !== article.revision) {
             throw new CLASSES.NodicsError('ERR_EDT_00008');
+        }
+        const byline = article.decisionEvidence?.byline;
+        if (byline !== undefined && (!context.byline || !SERVICE.DefaultEditorialAuthorPolicyService.publicAuthorsMatch(article.authorCodes, context.byline.authors) ||
+            context.byline.digest !== byline.digest || SERVICE.DefaultEditorialAuthorPolicyService.digest(article, context.byline.authors) !== byline.digest)) {
+            throw new CLASSES.NodicsError('ERR_EDT_00008', 'The review does not match the author names retained on this article revision.');
         }
         const current = await owner.root(request, code);
         if (current.revision !== article.revision || current.status !== article.status ||
@@ -343,13 +376,8 @@ module.exports = {
         const instance = (execution && execution.instance) || {};
         const context = instance.context || {};
         const decision = (execution.body && execution.body.decision) || execution.decision || {};
-        const response = await SERVICE.DefaultEditorialArticleService.get({
-            tenant: request.tenant,
-            authData: request.authData,
-            query: { code: context.articleCode, revision: Number(context.articleRevision) },
-            searchOptions: { limit: 1 },
-        });
-        const article = response && response.result && response.result[0];
+        const article = await SERVICE.DefaultEditorialPublicationService.savedSource(request, context.articleCode,
+            Number(context.articleRevision), 'ERR_EDT_00001', 'Editorial workflow revision correlation failed');
         if (!article || article.workflowInstanceCode !== instance.code) {
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial workflow revision correlation failed');
         }
@@ -379,6 +407,15 @@ module.exports = {
                 'Only an in-review Editorial revision can receive a Process decision',
             );
         }
+        const byline = previous.byline;
+        if (byline !== undefined || context.byline !== undefined) {
+            const policy = SERVICE.DefaultEditorialAuthorPolicyService;
+            if (!byline || !context.byline || !policy.publicAuthorsMatch(article.authorCodes, context.byline.authors) ||
+                policy.digest(article, context.byline.authors) !== byline.digest || context.byline.digest !== byline.digest) {
+                throw new CLASSES.NodicsError('ERR_EDT_00008', 'The Process decision does not match the author names on the saved review.');
+            }
+            if (action === 'APPROVE') await policy.verified(request, article);
+        }
         const patch = this.applyDecision(article, {
             articleRevision: context.articleRevision,
             workflowInstanceCode: instance.code,
@@ -390,6 +427,7 @@ module.exports = {
             completedAt: new Date(),
         });
         Object.assign(patch.decisionEvidence, {
+            ...(byline ? { byline } : {}),
             workflowInstanceCode: instance.code,
             nodeCode: nodeCode,
             executionCode: execution.executionCode,
@@ -406,12 +444,16 @@ module.exports = {
             model: patch,
             options: { recursive: false },
         });
-        if (SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(updated) !== 1) {
+        if (!isConfirmedGeneratedRevisionUpdate(updated)) {
             throw new CLASSES.NodicsError(
                 'ERR_EDT_00002',
                 'Editorial review state changed before applying the decision',
             );
         }
+        const saved = await SERVICE.DefaultEditorialPublicationService.savedSource(request, article.code, article.revision);
+        if (saved.workflowInstanceCode !== instance.code || saved.status !== patch.status ||
+            !Object.entries(patch.decisionEvidence).every(([key, value]) => require('node:util').isDeepStrictEqual(saved.decisionEvidence?.[key], value)))
+            throw new CLASSES.NodicsError('ERR_EDT_00002', 'Editorial decision is unconfirmed; inspect the article');
         return {
             status: 'COMPLETED',
             output: {
@@ -429,6 +471,8 @@ module.exports = {
                 'ERR_EDT_00002',
                 'Only an in-review Editorial article can receive a review decision',
             );
+        if (action === 'APPROVE' && input.article.decisionEvidence?.byline !== undefined)
+            await SERVICE.DefaultEditorialAuthorPolicyService.verified(request, input.article);
         let listed = await this.listReviewTasks(request, input.article.workflowInstanceCode);
         let items = Array.isArray(listed)
             ? listed

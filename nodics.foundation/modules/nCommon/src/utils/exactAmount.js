@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module nCommon/utils/exactAmount @description Pure canonical decimal-string arithmetic shared across independently deployed capabilities. No configuration, persistence, currency policy or runtime service is required. @layer utility @owner nCommon */
+/**
+ * @module nCommon/utils/exactAmount
+ * @description Pure canonical decimal-string arithmetic shared across independently deployed capabilities. No configuration, persistence, currency policy or runtime service is required.
+ * @layer module
+ * @owner nCommon
+ * @override This helper is imported by its owner. Customize the calling capability through its supported extension point.
+ */
 const DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/u;
 let exported;
 module.exports = exported = {

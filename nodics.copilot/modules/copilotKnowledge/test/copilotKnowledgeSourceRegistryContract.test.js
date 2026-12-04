@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeSourceRegistryContract.test
+ * @description Checks Knowledge source templates against explicit source identities, scopes and replacement
+ *   choices.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -36,6 +45,11 @@ test('opt-in templates preserve explicit identity, scope and replacement semanti
     assert.deepEqual(normalized.requiredPermissions, ['copilot.knowledge.internal.read']);
     assert.deepEqual(registryService.normalize({ ...source, paths: ['README.md'] }, knowledgeConfiguration, policy).paths, ['README.md']);
     assert.throws(() => registryService.normalize({ ...source, paths: [] }, knowledgeConfiguration, policy), /SOURCE_INVALID/);
+    for (const value of ['C:/project/guide.md', 'D:guide.md', 'C:\\project\\guide.md', '//server/guide', '/root/guide', '  ', 42]) {
+        assert.equal(registryService.validRelativePath(value), false);
+        assert.throws(() => registryService.normalize({ ...source, paths: [value] }, knowledgeConfiguration, policy), /SOURCE_INVALID/);
+    }
+    assert.equal(registryService.validRelativePath('docs/guide.md'), true);
     assert.throws(() => registryService.normalize({ ...source, template: 'missing' }, knowledgeConfiguration, policy), /TEMPLATE_INVALID/);
     assert.throws(() => registryService.normalize({ ...source, template: 'customerReadme' }, knowledgeConfiguration, policy), /PROJECT_SCOPE_REQUIRED/);
     assert.throws(() => registryService.normalize({ ...source, classification: 'PUBLIC' }, knowledgeConfiguration, policy), /CLASSIFICATION_TOO_WEAK/);
@@ -92,7 +106,7 @@ test('pre-retrieval scopes expose only sources authorized for the current channe
 test('runtime readiness reports configured, indexed, and blocked knowledge source state', () => {
     const sourceDefinition = definition();
     global.CONFIG = { get: key => key === 'copilot' ? {
-        providers: { enabled: true, default: { adapter: 'fixture' }, adapters: { fixture: { enabled: true, model: { name: 'fixture' } } } },
+        providers: { enabled: true, adapters: { fixture: { enabled: true, locality: 'LOCAL_PROCESS', model: { name: 'fixture' } } } },
         policy: policyConfiguration, knowledge: Object.assign({}, fullKnowledgeConfiguration, {
         ingestion: Object.assign({}, fullKnowledgeConfiguration.ingestion, { enabled: true }),
         retrieval: Object.assign({}, fullKnowledgeConfiguration.retrieval, { enabled: true }),
@@ -100,6 +114,7 @@ test('runtime readiness reports configured, indexed, and blocked knowledge sourc
     }) } : undefined };
     global.SERVICE = {
         DefaultCopilotKnowledgeSourceRegistryService: registryService,
+        DefaultCopilotProviderService: require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService"),
         DefaultCopilotPolicyService: policy
     };
     try {
@@ -126,7 +141,8 @@ test('runtime readiness reports configured, indexed, and blocked knowledge sourc
 });
 
 test('readiness never silently selects another enabled provider', () => {
-    const previousConfig = global.CONFIG;
+    const previousConfig = global.CONFIG, previousService = global.SERVICE;
+    global.SERVICE = { DefaultCopilotProviderService: require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService") };
     const service = Object.assign({}, runtimeService, { registry: () => ({ sources: [] }) });
     try {
         for (const providers of [
@@ -143,5 +159,20 @@ test('readiness never silently selects another enabled provider', () => {
     } finally {
         if (previousConfig === undefined) delete global.CONFIG;
         else global.CONFIG = previousConfig;
+        if (previousService === undefined) delete global.SERVICE;
+        else global.SERVICE = previousService;
     }
+});
+
+test('registry accepts a narrower classification policy and refuses malformed or weakened floors', () => {
+    const source = definition({ sourceType: 'README', classification: 'INTERNAL', public: false });
+    const normalize = (policyDelta, input = source) =>
+        registryService.normalize(input, { ...knowledgeConfiguration, ...policyDelta }, policy);
+    for (const allowedClassifications of [null, 'INTERNAL', [], ['INTERNAL', 'UNREVIEWED']])
+        assert.throws(() => normalize({ allowedClassifications }), /SOURCE_INVALID/);
+    for (const minimum of ['MISSING', null, 'CUSTOMER'])
+        assert.throws(() => normalize({ minimumClassificationByType: { README: minimum } }), /CLASSIFICATION_TOO_WEAK/);
+    const stricter = { allowedClassifications: ['RESTRICTED'], minimumClassificationByType: { README: 'RESTRICTED' } };
+    assert.equal(normalize(stricter, { ...source, classification: 'RESTRICTED' }).classification, 'RESTRICTED');
+    assert.throws(() => normalize(stricter), /SOURCE_INVALID/);
 });

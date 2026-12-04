@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module nodics.commerce/config/prescripts @description Reserves Nodics Commerce lifecycle hooks. @layer config @owner nodics.commerce */
+/**
+ * @module nodics.commerce/config/prescripts
+ * @description Reserves Nodics Commerce lifecycle hooks.
+ * @layer config
+ * @owner nodics.commerce
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

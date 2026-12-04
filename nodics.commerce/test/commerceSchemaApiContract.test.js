@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commerce/test/commerceSchemaApiContract @description Verifies selective owner APIs and source authoring boundaries. @layer test @owner commerce */
+/**
+ * @module commerce/test/commerceSchemaApiContract
+ * @description Verifies selective owner APIs and source authoring boundaries.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the nodics.commerce owner checks.
+ */
 'use strict';
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');

@@ -20,13 +20,13 @@ module.exports = {
   /** Validates a canonical reference, never a contact address. */
   identifier: function (value) { return typeof value === "string" && value === value.trim() && /^[A-Za-z0-9_.:@|-]{1,200}$/.test(value); },
   /** Reads complete framework transport and recipient bounds without enabling anything. */
-  policy: function () {
-    const p = CONFIG.get("profileTransferNotifications");
+  policy: function (tenant) {
+    const p = SERVICE.DefaultProfileNotificationRecipientService.sourcePolicy("profileTransferNotifications", tenant);
     if (p?.enabled !== true || p.qualified !== true || !this.identifier(p.sourceConnectionName) ||
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1 || typeof p.allowInsecureLoopback !== "boolean" ||
         !Number.isSafeInteger(p.maxResponseBytes) || p.maxResponseBytes < 1 ||
         !Number.isSafeInteger(p.maximumRecipients) || p.maximumRecipients < 1 || !this.identifier(p.permission)) this.fail();
-    SERVICE.DefaultProfileNotificationRecipientService.policy({ ...p.recipientSelection, maximumRecipients: p.maximumRecipients });
+    SERVICE.DefaultProfileNotificationRecipientService.policy({ ...p.recipientSelection, maximumRecipients: p.maximumRecipients }, tenant);
     return structuredClone(p);
   },
   /** Reads exact committed accounting evidence through existing runtime-credential transport, never service flags. */
@@ -56,7 +56,8 @@ module.exports = {
   resolve: async function (request) {
     try {
       SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-      const p = this.policy(), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "profile");
+      const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "profile");
+      const p = this.policy(auth.tenant);
       const body = request.body ?? request.payload ?? request.httpRequest?.body;
       if (auth.principalType !== "service" || auth.isSystem || !auth.modules.includes("loyaltyWallet") || !Array.isArray(auth.permissions) || !auth.permissions.includes(p.permission) ||
           request.entCode !== undefined && request.entCode !== auth.entCode || !body ||
@@ -72,7 +73,7 @@ module.exports = {
             [request.entCode, request.enterpriseCode, original.entCode, original.enterpriseCode, headers?.["x-enterprise-code"]].some(v => v !== undefined && v !== enterprise) ||
             !isDeepStrictEqual(request.httpRequest?.headers, headers) ||
             !isDeepStrictEqual(request.authData, original) ||
-            !isDeepStrictEqual(body, input) || !isDeepStrictEqual(this.policy(), p) ||
+            !isDeepStrictEqual(body, input) || !isDeepStrictEqual(this.policy(scope.tenant), p) ||
             [request.body, request.payload, request.httpRequest?.body].some(value => value !== undefined && !isDeepStrictEqual(value, input)) ||
             Object.keys(request.query || {}).length || Object.keys(request.httpRequest?.query || {}).length) this.fail();
       };

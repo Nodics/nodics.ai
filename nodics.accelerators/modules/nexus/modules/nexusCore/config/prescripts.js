@@ -13,7 +13,7 @@
  * @module nexusCore/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for nexusCore.
  * @layer config
- * @owner generated
+ * @owner nexusCore
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

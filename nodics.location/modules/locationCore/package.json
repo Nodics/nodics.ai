@@ -1,7 +1,7 @@
 {
   "name": "locationCore",
   "index": "65.10",
-  "description": "LocationCoreSemanticPlaceCapability",
+  "description": "Owns location records, distance calculation and governed location operations.",
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,

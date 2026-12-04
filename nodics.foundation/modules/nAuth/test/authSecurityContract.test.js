@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module auth/test/authSecurityContract.test
+ * @description Checks administrative access, signed context, private bootstrap credentials and issued principal scopes.
+ * @layer test
+ * @owner auth
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
@@ -30,6 +37,21 @@ function configuration(values) {
       return effective[key];
     },
   };
+}
+
+{
+  const identity = require("../src/service/identity/defaultIdentityGovernanceService");
+  const policy = { ...identity, getConfiguration() { return this.settings; } };
+  for (const setting of [undefined, "group", {}, [""], [" group"], [false, "group"]]) {
+    policy.settings = { administrativeGroups: setting, systemAccessGroups: setting };
+    assert.strictEqual(policy.hasAdministrativeAccess({ userGroups: ["group"] }), false);
+    assert.deepStrictEqual(policy.getSystemAuthData().userGroups, []);
+  }
+  policy.settings = { administrativeGroups: ["group"], systemAccessGroups: ["service"] };
+  assert.strictEqual(policy.hasAdministrativeAccess({ userGroups: ["group"] }), true);
+  assert.strictEqual(policy.hasAdministrativeAccess({ userGroups: ["other"] }), false);
+  policy.getSystemAuthData().userGroups.push("extra");
+  assert.deepStrictEqual(policy.getSystemAuthData().userGroups, ["service"]);
 }
 
 const strongSecret =
@@ -56,6 +78,14 @@ assert.throws(
   /Profile bootstrap identity policy is required/,
 );
 
+for (const minimumSecretLength of [0, 31, null, false, "invalid"]) {
+  assert.throws(() => authSecurity.getJwtSecret(configuration({
+    authSecurity: {jwt: {secret: strongSecret, minimumSecretLength}},
+  })), /minimum secret length/);
+}
+assert.equal(authSecurity.getJwtSecret(configuration({
+  authSecurity: {jwt: {secret: strongSecret, minimumSecretLength: "40"}},
+})), strongSecret);
 assert.throws(
   () => authSecurity.getJwtSecret(configuration({})),
   /strong JWT secret/,
@@ -114,6 +144,21 @@ assert.strictEqual(
   ).source,
   "test",
 );
+{
+  const valid = { source: "environment", adminPassword: "fixture-a-private-credential",
+    servicePassword: "fixture-b-private-credential", serviceApiKey: "fixture-service-key-sufficiently-long-for-bootstrap" };
+  for (const minimum of [0, null, false, "invalid", 1.5]) {
+    const config = configuration({ bootstrapIdentity: valid, authSecurity: { bootstrapIdentity: { minimumPasswordLength: minimum } } });
+    assert.throws(() => authSecurity.validateBootstrapIdentity(config), /Invalid bootstrap credential minimum length/);
+  }
+  const compatibility = { allowLocalBootstrapIdentity: true };
+  const external = configuration({ bootstrapIdentity: { ...valid, adminPassword: "x" }, authSecurity: { compatibility } });
+  assert.throws(() => authSecurity.validateBootstrapIdentity(external), /strong bootstrap adminPassword/);
+  const local = configuration({ bootstrapIdentity: { ...valid, source: "test", serviceApiKey: "" }, authSecurity: { compatibility } });
+  assert.throws(() => authSecurity.validateBootstrapIdentity(local), /bootstrap serviceApiKey must be supplied/);
+  const numeric = configuration({ bootstrapIdentity: valid, authSecurity: { bootstrapIdentity: { minimumPasswordLength: "16" } } });
+  assert.equal(authSecurity.validateBootstrapIdentity(numeric).source, "environment");
+}
 assert.throws(
   () => authSecurity.getSignOptions(secureConfiguration, { lifetime: true }),
   /Non-expiring/,
@@ -140,6 +185,31 @@ assert.throws(
   () => authSecurity.getBrowserAudience(secureConfiguration, "../cms"),
   /valid target module/,
 );
+
+// A partial configuration facade inherits the same module identity grammar as the registered owner.
+const browserConfiguration = browserAccess => ({
+  get: key => key === "authSecurity" ? { jwt: {}, compatibility: {}, browserAccess } : undefined,
+});
+assert.strictEqual(
+  authSecurity.getBrowserAudience(browserConfiguration({}), "partner.catalog"),
+  authDefaults.browserAccess.audiencePrefix + "partner.catalog",
+);
+assert.throws(
+  () => authSecurity.getBrowserAudience(browserConfiguration({ moduleNamePattern: "^[a-z]+$" }), "partner.catalog"),
+  /valid target module/,
+);
+
+assert.equal(
+  authSecurity.getBrowserAudience(browserConfiguration({}), "toString"),
+  authDefaults.browserAccess.audiencePrefix + "toString",
+);
+const explicitAudience = audience => browserConfiguration({ moduleAudiences: { "partner.catalog": audience } });
+assert.equal(authSecurity.getBrowserAudience(explicitAudience("catalog-v2"), "partner.catalog"), "catalog-v2");
+assert.equal(authSecurity.getBrowserAudience(explicitAudience(""), "partner.catalog"),
+  authDefaults.browserAccess.audiencePrefix + "partner.catalog");
+for (const audience of [{}, ["catalog"], "  "]) {
+  assert.throws(() => authSecurity.getBrowserAudience(explicitAudience(audience), "partner.catalog"), /nonblank string/);
+}
 
 global.CONFIG = secureConfiguration;
 global.CLASSES = {
@@ -233,6 +303,44 @@ assert.strictEqual(servicePayload.runtimeInstanceId, "runtime-a");
 assert.deepStrictEqual(servicePayload.modules, ["module-a", "module-b"]);
 assert.ok(servicePayload.exp > servicePayload.iat);
 
+// A co-located Profile must preserve the independently configured nAuth algorithm and actor lifetimes.
+const profileOwner = require(path.join(repositoryRoot, "nodics.platform/modules/profile/config/properties")).profile;
+const applicationOptions = {
+  tenant: "tenant-a", entCode: "enterprise-a", serviceId: "module-a", principalType: "service",
+  runtimeInstanceId: "runtime-a", runtimeScope: { projectCode: "project-a", environmentCode: "env-a",
+    serverCode: "service-a", instanceCode: "runtime-a", assignmentCode: "approved-scope-a" },
+  permissions: ["profile.read"], modules: ["module-a"], authVersion: 7, userGroups: [], jti: "issuance-contract",
+};
+const actorConfiguration = configuration({ profile: profileOwner, authSecurity: {
+  jwt: { secret: strongSecret, issuer: "contract-test", audience: "contract-services", algorithms: ["HS384"],
+    accessTokenExpiresIn: "6m", serviceTokenExpiresIn: "2m" } } });
+const priorConfig = global.CONFIG;
+try {
+  global.CONFIG = actorConfiguration;
+  const signed = options => jwt.verify(provider.generateAuthToken(options), strongSecret, {
+    ...authSecurity.getVerifyOptions(global.CONFIG), complete: true,
+  });
+  const serviceProof = signed(applicationOptions);
+  assert.equal(serviceProof.header.alg, "HS384");
+  assert.equal(serviceProof.payload.exp - serviceProof.payload.iat, 120);
+  for (const field of ["tenant", "entCode", "serviceId", "principalType", "runtimeInstanceId", "runtimeScope", "permissions", "modules", "authVersion"]) {
+    assert.deepEqual(serviceProof.payload[field], applicationOptions[field], field);
+  }
+  assert.equal(serviceProof.payload.userGroups, undefined);
+  assert.equal(serviceProof.payload.iss, "contract-test");
+  assert.equal(serviceProof.payload.aud, "contract-services");
+  assert.equal(serviceProof.payload.sub, "module-a");
+  const humanProof = signed({ loginId: "employee-a", tenant: "tenant-a", entCode: "enterprise-a", principalType: "human" });
+  assert.equal(humanProof.payload.exp - humanProof.payload.iat, 360);
+  const bounded = signed({ ...applicationOptions, tokenLife: 43 });
+  assert.equal(bounded.payload.exp - bounded.payload.iat, 43);
+  const legacy = configuration({ profile: { jwtSignOptions: { expiresIn: "4m" }, jwtVerifyOptions: { algorithms: ["HS256"] }} });
+  assert.equal(authSecurity.getSignOptions(legacy, applicationOptions).expiresIn, "4m");
+  assert.deepEqual(authSecurity.getVerifyOptions(legacy).algorithms, ["HS256"]);
+} finally {
+  global.CONFIG = priorConfig;
+}
+
 const passwordInterceptor = require(
   path.join(
     repositoryRoot,
@@ -263,7 +371,7 @@ async function validateAsyncContracts() {
     password: "$2a$10$1234567890123456789012existinghashvalue",
   };
   const inventoryResponse = (rows) => ({
-    code: "SUC_FIXTURE",
+    code: "SUC_FIND_00000",
     result: rows,
     count: rows.length,
   });
@@ -696,17 +804,21 @@ async function validateAsyncContracts() {
       getSystemAuthData: () => ({ isSystem: true }),
     },
   };
-  for (const status of [
-    "active",
-    "revoked",
-    "inactive",
-    "disabled",
-    "pending",
+  for (const [status, expiresAt, admitted] of [
+    ["active", undefined, true],
+    ["active", "2000-01-01T00:00:00Z", false],
+    ["active", "invalid", false],
+    ["revoked", undefined, false],
+    ["inactive", undefined, false],
+    ["disabled", undefined, false],
+    ["pending", undefined, false],
   ]) {
     const principal = {
       principalType: "service",
       active: true,
+      apiKeyHash: "fixture-digest",
       apiKeyStatus: status,
+      apiKeyExpiresAt: expiresAt,
       apiKeyScopes: ["profile.read"],
     };
     const owner = {
@@ -716,14 +828,14 @@ async function validateAsyncContracts() {
           active: true,
           apiKeyHash: "fixture-digest",
         });
-        return { result: [principal] };
+        return { code: "SUC_FIND_00000", count: 1, result: [principal] };
       },
     };
     const lookup = owner.findByAPIKey({
       tenant: "tenant-a",
       apiKey: "fixture-proof",
     });
-    if (status === "active") assert.strictEqual(await lookup, principal);
+    if (admitted) assert.strictEqual(await lookup, principal);
     else await assert.rejects(lookup, /inactive, expired, or outside policy/);
   }
 }
@@ -750,9 +862,6 @@ const profileProviderSource = read(
 const apiKeyInterceptorSource = read(
   "nodics.platform/modules/profile/src/service/interceptors/defaultAPIKeyInterceptorService.js",
 );
-const employeeServiceSource = read(
-  "nodics.platform/modules/profile/src/service/employee/defaultEmployeeService.js",
-);
 const profileEmployeeData = read(
   "nodics.platform/modules/profile/data/init-v001/records/user/defaultEmployeeData.js",
 );
@@ -761,7 +870,10 @@ const retiredCmsEmployeePath = path.join(
   "nodics.wcms/modules/cms/data/init-v001/records/user/defaultCmsEmployeeData.js",
 );
 const auditService = require("../src/service/audit/defaultAuthAuditService");
-const routerProperties = require("../../nRouter/config/properties");
+const bootstrapGroups = require(path.join(repositoryRoot,
+  "nodics.platform/modules/profile/data/init-v001/records/identity/profileUserGroupData.js"));
+const bootstrapServiceGroup = Object.values(bootstrapGroups).find(group => group.code === "serviceAccountUserGroup");
+assert.equal(bootstrapServiceGroup.active, true);
 assert.ok(!coreProperties.includes("jwtSecretKey: 'nodics'"));
 assert.ok(!coreProperties.includes("apiKey: '944515ac"));
 assert.ok(!profileEmployeeData.includes("password: 'profile"));
@@ -778,9 +890,25 @@ assert.ok(
 );
 assert.ok(!moduleServiceSource.includes("JSON.stringify(requestUrl)"));
 assert.ok(!moduleServiceSource.includes("rejectUnauthorized: false"));
-assert.ok(
-  moduleServiceSource.includes("requestPromise(requestUrl.uri, fetchOptions)"),
-);
+const moduleTransport = require("../../nService/src/service/module/defaultModuleService");
+const secureRequest = {
+  method: "GET",
+  uri: "https://receiver.example/nodics/profile",
+  followRedirects: false,
+  secureTransport: { required: true },
+};
+assert.equal(moduleTransport.resolveFetchUri(secureRequest), secureRequest.uri);
+assert.throws(() => moduleTransport.resolveFetchUri({ ...secureRequest, followRedirects: true }));
+const scopedUri = new URL(moduleTransport.resolveFetchUri({
+  ...secureRequest,
+  params: new URLSearchParams({ code: "example item" }),
+}));
+assert.equal(scopedUri.origin, new URL(secureRequest.uri).origin);
+assert.equal(scopedUri.searchParams.get("code"), "example item");
+assert.throws(() => moduleTransport.resolveFetchUri({
+  ...secureRequest,
+  uri: "http://receiver.example/nodics/profile",
+}));
 assert.ok(!profileProviderSource.includes("password: options.password"));
 assert.ok(profileProviderSource.includes("rotateRefreshToken"));
 assert.ok(profileProviderSource.includes("revokeSession"));
@@ -789,8 +917,6 @@ assert.ok(
     "Server-generated API-key rotation is disabled",
   ),
 );
-assert.ok(employeeServiceSource.includes("apiKeyExpiresAt"));
-assert.match(employeeServiceSource, /\bstatus\s*!==\s*(["'])active\1/);
 [
   "auth.internal.token.read",
   "auth.internal.token.read.anyTenant",
@@ -804,9 +930,7 @@ assert.match(employeeServiceSource, /\bstatus\s*!==\s*(["'])active\1/);
   "profile.enterprise.reference.read",
 ].forEach((permission) =>
   assert(
-    routerProperties.routeActionAuthorization.groupPermissions.serviceAccountUserGroup.includes(
-      permission,
-    ),
+    bootstrapServiceGroup.permissions.includes(permission),
     "Service account group must include " + permission + " for modular startup",
   ),
 );

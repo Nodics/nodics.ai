@@ -15,7 +15,7 @@
  * It delegates to versioned persistence when the schema model is marked
  * `versioned`, otherwise it preserves the default save behavior.
  * @layer service
- * @owner nService
+ * @owner vService
  * @override Project modules may override this service to customize versioned
  * save semantics while preserving the save pipeline request/response/process
  * contract.
@@ -82,7 +82,7 @@ module.exports = {
                 process.nextSuccess(request, response);
             })
             .catch((error) => {
-                this.LOG.error(error);
+                this.logSaveFailure(request, error);
                 process.error(
                     request,
                     response,

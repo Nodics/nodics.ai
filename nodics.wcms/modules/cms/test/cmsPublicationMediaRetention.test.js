@@ -9,7 +9,14 @@
 
  */
 
-/** @module cms/test/CmsPublicationMediaRetention */
+/**
+ * @module cms/test/CmsPublicationMediaRetention
+ * @description Checks retained media evidence during CMS publication target selection and manifest
+ *   preparation.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const service = require('../src/service/publication/defaultCmsPublicationTargetService');
 
@@ -46,5 +53,24 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     global.SERVICE.DefaultCmsPublicationManifestOrchestrationService.getManifest = async code => code === 'release-1' ? undefined : { code: code };
     await assert.rejects(service.collectMediaGarbage({ cmsPublicationTarget: {} }),
         error => error.code === 'CMS_PUBLICATION_MEDIA_RETENTION_INCOMPLETE');
+    const originalGet = CONFIG.get;
+    CONFIG.get = key => key === 'cms' ? { publication: { runtimeRole: 'ONLINE',
+        mediaGarbageCollection: { maximumProtectedManifests: null, maximumPointers: -1 },
+        mediaReplicationRetry: { maximumQueueRecords: 3 } } } : originalGet(key);
+    const manifests = require('../src/service/publication/defaultCmsPublicationManifestOrchestrationService');
+    await assert.rejects(manifests.getRetentionPointers({ tenant: 'default' }), { code: 'ERR_CMS_00109' });
+    await assert.rejects(service.collectMediaGarbage({ tenant: 'default' }), { code: 'ERR_CMS_00109' });
+    const pageSizes = [];
+    SERVICE.DefaultMediaReplicationQueueService = { get: async request => {
+        pageSizes.push(request.searchOptions.pageSize);
+        return { code: 'SUC_FIND_00000', result: [] };
+    } };
+    for (const limit of [0, null, -1, 'invalid']) {
+        await assert.rejects(service.retryPendingMediaReplication({ tenant: 'default', limit }), { code: 'ERR_CMS_00109' });
+    }
+    await assert.rejects(service.retryPendingMediaReplication({ tenant: 'default', limit: 4 }), { code: 'ERR_CMS_00109' });
+    await service.retryPendingMediaReplication({ tenant: 'default', limit: '2' });
+    await service.retryPendingMediaReplication({ tenant: 'default' });
+    assert.deepEqual(pageSizes, [2, 3]);
     console.log('cms publication media retention validated');
 })().catch(error => { console.error(error); process.exit(1); });

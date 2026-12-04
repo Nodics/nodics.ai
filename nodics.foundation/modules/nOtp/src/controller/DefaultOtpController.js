@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nOtp/src/controller/DefaultOtpController
  * @description Exposes request handlers for nOtp default otp controller operations.
  * @layer controller
- * @owner nOtp
+ * @owner otp
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -49,13 +48,12 @@ module.exports = {
      * @returns {*} Method result.
      */
     generateOtp: function (request, callback) {
-        request.model = request.httpRequest.body;
+        const { key, ops, limit, singleUseToken } = request.httpRequest.body || {};
+        request.model = { key, ops };
+        if (limit !== undefined) request.model.limit = limit;
+        if (singleUseToken !== undefined) request.model.singleUseToken = singleUseToken;
         if (callback) {
-            FACADE.DefaultOtpFacade.generateOtp(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultOtpFacade.generateOtp(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultOtpFacade.generateOtp(request);
         }
@@ -68,13 +66,10 @@ module.exports = {
      * @returns {*} Method result.
      */
     validateOtp: function (request, callback) {
-        request.model = request.httpRequest.body;
+        const { key, ops, value } = request.httpRequest.body || {};
+        request.model = { key, ops, value };
         if (callback) {
-            FACADE.DefaultOtpFacade.validateOtp(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultOtpFacade.validateOtp(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultOtpFacade.validateOtp(request);
         }

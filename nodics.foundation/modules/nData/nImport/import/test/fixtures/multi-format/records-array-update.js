@@ -12,7 +12,7 @@
 /**
  * @module nImport/test/fixtures/multi-format/records-array-update
  * @description Updated JavaScript import fixture proving arrays replace stale values.
- * @layer test-fixture
+ * @layer test
  * @owner import
  * @override Test fixtures may change sample values while preserving import-parser coverage.
  */

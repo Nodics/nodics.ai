@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nbpm/src/interceptors/interceptors
  * @description Registers nbpm interceptor wiring for pipeline extension points.
- * @layer interceptors
- * @owner nbpm
+ * @layer interceptor
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationActivationPolicyService.test
+ * @description Checks how the activation owner interprets its policy for a runtime configuration request.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
@@ -36,7 +43,7 @@ global.SERVICE = {
     DefaultIdentityGovernanceService: { getSystemAuthData: function () { return { isSystem: true }; } },
     DefaultConfigurationActivationRequestService: {
         get: function () {
-            return Promise.resolve({ result: [{
+            return Promise.resolve({ code: 'SUC_FIND_00000', result: [{
                 code: 'approved-request', configurationType: 'routerConfiguration', configurationCode: 'runtimeUser',
                 requestedBy: 'requester', approvedBy: 'change-manager', approvalReason: 'Approved change ticket',
                 approvalStatus: 'APPROVED', status: 'ACTIVATING', revision: 2, activatedBy: 'operator'

@@ -9,7 +9,14 @@
 
  */
 
-/** @module backoffice/test/applicationModuleMediaManifest @description Verifies registry-owned accelerator assets, traversal rejection and project compatibility without uploads. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/applicationModuleMediaManifest
+ * @description Verifies registry-owned accelerator assets, traversal rejection and project compatibility
+ *   without uploads.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

@@ -11,6 +11,8 @@
 
 "use strict";
 
+const productPolicy = require('../utils/utils');
+
 /**
  * @module product/service/defaultProductCatalogueQueryService
  * @description Applies complete, bounded catalogue filtering to published Product projections.
@@ -39,8 +41,8 @@ module.exports = {
   },
 
   /** Returns the opt-in, runtime-configurable catalogue policy. */
-  policy: function () {
-    return ((CONFIG.get("product") || {}).discovery || {}).catalogue || {};
+  policy: function (tenant) {
+    return ((CONFIG.get("product", tenant) || {}).discovery || {}).catalogue || {};
   },
 
   /** Rejects unsupported customer queries without exposing implementation detail. */
@@ -174,19 +176,10 @@ module.exports = {
    * evidence checks described above.
    */
   candidates: async function (request, discovery, policy) {
-    let maximum = Number(policy.maximumCandidates),
-      batch = Math.min(
-        Number(policy.readPageSize),
-        Number(discovery.policy().maximumPageSize),
-      );
-    if (
-      !Number.isInteger(maximum) ||
-      maximum < 1 ||
-      maximum > 10000 ||
-      !Number.isInteger(batch) ||
-      batch < 1
-    )
-      throw new Error("Catalogue query limits are invalid");
+    const maximum = productPolicy.productPositiveLimit(policy.maximumCandidates, "discovery.catalogue.maximumCandidates");
+    const requestedBatch = productPolicy.productPositiveLimit(policy.readPageSize, "discovery.catalogue.readPageSize");
+    if (maximum > 10000) throw new Error("Catalogue query limits are invalid");
+    const batch = Math.min(requestedBatch, productPolicy.productPageLimits(discovery.policy()).maximum);
     let source = Object.assign({}, request, {
       query: Object.assign({}, request.query, { q: undefined }),
     });
@@ -209,7 +202,7 @@ module.exports = {
             "The catalogue could not be loaded consistently. Please try again.",
           );
         seen.add(code);
-        result.push(discovery.card(record));
+        result.push(discovery.card(record, request.tenant));
         if (result.length > maximum) {
           let error = new Error(
             "This catalogue requires a larger configured search provider.",
@@ -273,18 +266,19 @@ module.exports = {
    */
   list: async function (request) {
     let discovery = SERVICE.DefaultProductDiscoveryService,
-      policy = this.policy(),
+      policy = this.policy(request.tenant),
       input = request.query || {};
     let dimensions = policy.dimensions || {},
       filters = this.filters(input, dimensions);
     if ([input.page, input.pageSize, input.limit].some(value => value !== undefined && !["string", "number"].includes(typeof value)))
       throw this.invalid("Product page is invalid.");
     if (input.q !== undefined && typeof input.q !== "string") throw this.invalid("Search text is invalid.");
-    let page = Number(input.page || 1),
+    const limits = productPolicy.productPageLimits(discovery.policy());
+    let page = Number(input.page ?? 1),
       pageSize = Number(
-        input.pageSize ||
-          input.limit ||
-          discovery.policy().defaultPageSize,
+        input.pageSize ??
+          input.limit ??
+          limits.initial,
       );
     if (
       !Number.isInteger(page) ||
@@ -292,7 +286,7 @@ module.exports = {
       page > 10000 ||
       !Number.isInteger(pageSize) ||
       pageSize < 1 ||
-      pageSize > Number(discovery.policy().maximumPageSize)
+      pageSize > limits.maximum
     )
       throw this.invalid("Product page is invalid.");
     let term = String(input.q || "")

@@ -103,7 +103,7 @@ test.beforeEach(() => {
           recursive: false,
           skipItemCache: true,
         });
-        return { code: "SUC_TEST", result: structuredClone(rows) };
+        return { code: "SUC_FIND_00000", result: structuredClone(rows) };
       },
     },
     DefaultCommsDeliveryAttemptService: {
@@ -113,7 +113,7 @@ test.beforeEach(() => {
         assert.deepEqual(input.query, { code: code + "_1", intentCode: code, attempt: 1, tenant: "inspection-test" });
         assert.deepEqual(input.searchOptions, { pageSize: 2, pageNumber: 1 });
         assert.deepEqual(input.options, { recursive: false, skipItemCache: true });
-        return { code: "SUC_TEST", result: structuredClone(attempts) };
+        return { code: "SUC_FIND_00000", result: structuredClone(attempts) };
       },
     },
   };
@@ -199,17 +199,14 @@ test("extra and non-object bodies cannot select source, credentials or authority
 
 test("configured but unsigned stored source and missing or duplicate records disclose nothing", async () => {
   const saved = structuredClone(rows[0]);
-  for (const records of [
-    [{ ...saved, sourceModule: "profile" }],
-    [],
-    [saved, saved],
-    [{ ...saved, sourceModule: undefined }],
+  for (const [records, expected] of [
+    [[{ ...saved, sourceModule: "profile" }], /INTEGRATION_CONTEXT/],
+    [[], /INTEGRATION_CONTEXT/],
+    [[saved, saved], /INTEGRATION_STORAGE/],
+    [[{ ...saved, sourceModule: undefined }], /INTEGRATION_CONTEXT/],
   ]) {
     rows = records;
-    await assert.rejects(
-      facade.inspectDelivery(request()),
-      /INTEGRATION_CONTEXT/,
-    );
+    await assert.rejects(facade.inspectDelivery(request()), expected);
   }
 });
 
@@ -385,7 +382,7 @@ test("duplicate, failed, and concurrently changed attempt reads are safe refusal
   SERVICE.DefaultCommsDeliveryAttemptService.get = async () => { throw Error("PRIVATE raw failure"); };
   await assert.rejects(controller.diagnoseDelivery(diagnosticRequest()), error => error.code === "ERR_COMMS_INTEGRATION_STORAGE" && !error.message.includes("PRIVATE"));
   uncertainAttempt();
-  SERVICE.DefaultCommsDeliveryAttemptService.get = async () => { rows[0].revision++; return { code: "SUC_TEST", result: attempts }; };
+  SERVICE.DefaultCommsDeliveryAttemptService.get = async () => { rows[0].revision++; return { code: "SUC_FIND_00000", result: attempts }; };
   await assert.rejects(controller.diagnoseDelivery(diagnosticRequest()), /INTEGRATION_STORAGE/);
 });
 

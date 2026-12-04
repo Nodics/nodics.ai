@@ -1,36 +1,35 @@
 # Documentation import contract
 
-Platform is the runtime authority for documentation visible to Axis. The
-content producer is an independent project and does not participate in runtime
-module loading.
+Axis uses the existing BackOffice setup, nImport release and WCMS publication
+owners to install and publish documentation. An administrator selects a named
+pack and its reviewed release, and can inspect its status, source and history
+through the existing initialization workflow.
 
-## Release input
+## Source and release identity
 
-A release uses contract `nodics.documentation/v1` and contains immutable
-Markdown plus a catalogue with:
+Each Framework module or customer project keeps its documents in the CMS records
+named by its manifest section. The manifest pins the ordered members, their
+checksums and any referenced releases. Stable document IDs, functional-module
+ownership, locale, navigation, search metadata and source references are validated
+together. nTooling derives the `nodics.documentation/v1` catalogue from those CMS
+records. The catalogue is an inspection and validation projection.
 
-- globally stable document ID;
-- canonical `functionalModule` owner;
-- optional `technicalModule` detail owner;
-- title, summary, and locale;
-- package-relative content location and release-time SHA-256 digest.
+[Documentation authoring and release composition](../../../nodics.docs/AGENTS.md) ·
+[Documentation compiler and validation](../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService.js)
 
-## Import boundary
+## Installation and publication
 
-The Platform initialization API will accept a released content package, never a
-source repository path. Before persistence it must:
+BackOffice resolves the selected pack and the current receiver through the
+existing initialization profile. The authorized Staged nImport owner verifies
+the selected manifest and records the installation in that tenant. The
+publication owner handles human review, the Staged-to-Online transition,
+receiver admission, the original receipt and recovery. A release file, an
+available profile or a successful Staged install alone does not publish content.
 
-1. validate the contract and release version;
-2. reject duplicate IDs, unsafe paths, unsupported locales, and hash mismatch;
-3. require every functional owner to exist in the project catalogue;
-4. stage all documents under one candidate catalogue revision;
-5. activate that revision atomically and retain the previous revision for rollback;
-6. record release, actor, time, result, and document counts in the audit trail.
+Axis and Nexus consume the published WCMS projection through their respective
+admitted connections. The CMS Site, navigation, route delivery state and audience
+control what each reader can see. Administrative import and publication grants
+remain separate from reader access.
 
-Axis retrieves only the active, permission-filtered Platform projection. It
-renders a document only when the same functional-module gate used by the owning
-route is active. Axis never reads Markdown files or package paths directly.
-
-The executable upload/preview/activate API is the next implementation slice and
-will share the initialization-run lifecycle rather than create a second import
-control plane.
+[BackOffice setup lifecycle](../../modules/backoffice/llm/contracts/governed-application-setup.md) ·
+[WCMS publication contract](../../../nodics.wcms/modules/cms/llm/contracts/publication-manifest-contract.md)

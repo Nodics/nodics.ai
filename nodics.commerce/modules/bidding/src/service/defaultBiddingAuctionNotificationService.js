@@ -10,6 +10,8 @@
  */
 
 "use strict";
+const { intentCode: communicationIntentCode } = require("../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { getModuleClientTarget } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { createHash } = require('node:crypto');
 const { isDeepStrictEqual: same } = require('node:util');
 /**
@@ -101,18 +103,25 @@ module.exports = {
   },
   /**
    * Validates complete framework defaults and explicit qualification without enabling delivery.
+   * @param {string} tenant Original tenant of the notification or callback.
    * @returns {Object} Detached validated notification transport/presentation policy.
    * @remarks Effects: Reads implementing properties; does not activate delivery.
    * Failure behavior: Rejects incomplete, disabled or unqualified policy.
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  policy: function () {
-    const p = CONFIG.get('bidding')?.auction?.notifications;
+  policy: function (tenant) {
+    const settings = CONFIG.get('bidding', tenant)?.auction?.notifications;
+    if (!settings) this.fail();
+    const profile = getModuleClientTarget('profile', Object.hasOwn(settings, 'profileConnectionName')
+      ? { connectionName: settings.profileConnectionName } : {});
+    const p = { ...settings, profileConnectionName: profile?.connectionName };
     if (p?.enabled !== true || p.qualified !== true || !Number.isSafeInteger(p.maximumRecipients) || p.maximumRecipients < 1 ||
         !Number.isSafeInteger(p.maximumEventsPerRun) || p.maximumEventsPerRun < 1 ||
         !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1 || typeof p.allowInsecureLoopback !== 'boolean' ||
-        [p.locale, p.profileConnectionName, p.communicationConnectionName, p.biddingConnectionName, ...Object.values(p.templates || {})].some(v => typeof v !== 'string' || !v) ||
+        [p.locale, p.profileConnectionName, ...Object.values(p.templates || {})].some(v => typeof v !== 'string' || !v) ||
+        (Object.hasOwn(p, 'communicationConnectionName') && !getModuleClientTarget('commsApi', { connectionName: p.communicationConnectionName })) ||
+        (Object.hasOwn(p, 'biddingConnectionName') && !getModuleClientTarget('bidding', { connectionName: p.biddingConnectionName })) ||
         ['SELECTED', 'CANCELLED', 'UNSELECTED_RELEASED', 'WINNER_PENDING', 'UNSOLD'].some(kind => !p.templates?.[kind])) this.fail();
     return structuredClone(p);
   },
@@ -142,23 +151,23 @@ module.exports = {
    */
   source: async function (request) {
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-    const policy = this.policy(), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'bidding');
+    const policy = this.policy(request.tenant), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'bidding');
     const body = request.httpRequest?.body ?? request.payload;
     if (auth.principalType !== 'service' || !auth.modules?.includes('profile') ||
         !auth.permissions?.includes('commerce.bid.manage') || auth.tenant !== request.tenant ||
         !body || Object.keys(body).sort().join(',') !== 'channel,eventCode,roundCode,storeCode' || body.channel !== 'IN_APP' ||
         !/^AUCTION_[a-f0-9]{64}$/.test(body.roundCode) || !/^AUCTION_EVENT_[a-f0-9]{64}$/.test(body.eventCode) ||
-        typeof body.storeCode !== 'string' || !Object.hasOwn(CONFIG.get('bidding').stores, body.storeCode) ||
+        typeof body.storeCode !== 'string' ||
         auth.enterpriseCode && auth.entCode && auth.enterpriseCode !== auth.entCode ||
         Object.keys(request.httpRequest?.query || request.query || {}).length) this.fail();
     const snapshot = structuredClone({ auth, body, tenant: request.tenant });
-    const store = CONFIG.get('bidding').stores[body.storeCode];
+    const store = await SERVICE.DefaultBiddingService.storePolicy(request, body.storeCode);
     if (!store?.enterpriseCode) this.fail();
     const round = await SERVICE.DefaultBiddingAuctionService.load({ tenant: request.tenant, authData: auth,
       enterpriseCode: store.enterpriseCode, storeCode: body.storeCode }, body.roundCode);
     const event = round.notificationEvents?.[body.eventCode];
     if (!event || round.tenant !== request.tenant || !same(snapshot, { auth: request.authData, body, tenant: request.tenant }) ||
-        !same(policy, this.policy())) this.fail();
+        !same(policy, this.policy(request.tenant))) this.fail();
     return this.proof(request, event);
   },
   /**
@@ -199,9 +208,16 @@ module.exports = {
    * evidence checks described above.
    */
   rpc: async function (request, moduleName, path, body, p) {
+    const targetAuthority = { publication: "OPERATIONAL" };
+    let connectionName = p.profileConnectionName;
+    if (moduleName === 'bidding' || moduleName === 'commsApi') {
+      const key = moduleName === 'bidding' ? 'biddingConnectionName' : 'communicationConnectionName';
+      connectionName = Object.hasOwn(p, key) ? p[key]
+        : SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(moduleName, targetAuthority)?.connectionName;
+    } else if (moduleName !== 'profile') this.fail();
+    if (!getModuleClientTarget(moduleName, { connectionName }) || ['default', 'options'].includes(connectionName)) this.fail();
     const invocation = { local: false, moduleName, tenant: request.tenant, request: { tenant: request.tenant },
-      connectionName: moduleName === 'profile' ? p.profileConnectionName : moduleName === 'bidding' ? p.biddingConnectionName : p.communicationConnectionName,
-      targetAuthority: { publication: "OPERATIONAL" },
+      connectionName, targetAuthority,
       apiName: path, methodName: 'POST', requestBody: body, requireInternalAuth: true,
       timeoutMs: p.timeoutMs, maxAttempts: 1, maxResponseBytes: 65536, followRedirects: false,
       secureTransport: { required: true, allowInsecureLoopback: p.allowInsecureLoopback } };
@@ -248,7 +264,7 @@ module.exports = {
    * evidence checks described above.
    */
   flush: async function (input, code) {
-    const p = this.policy(), auctions = SERVICE.DefaultBiddingAuctionService;
+    const p = this.policy(input.tenant), auctions = SERVICE.DefaultBiddingAuctionService;
     const request = input.authData?.principalType === 'service' ? auctions.scheduler(input) : await auctions.participant(input);
     let round = await auctions.load(request, code);
     if (input.authData?.principalType !== 'service' && !auctions.isSeller(request, round) &&
@@ -273,19 +289,29 @@ module.exports = {
           }
         }
         for (const message of event.messages) {
-          if (message.intentCode) continue;
-          if (!same(p, this.policy())) this.fail();
+          const commandKey = 'auction:' + this.hash([request.tenant, event.code, message.recipientId]);
+          const expectedIntent = communicationIntentCode(request.tenant, commandKey);
+          if (message.idempotencyKey !== commandKey) this.fail();
+          if (message.intentCode) {
+            if (message.intentCode !== expectedIntent) this.fail();
+            continue;
+          }
+          if (!same(p, this.policy(request.tenant))) this.fail();
           const response = await this.rpc(request, 'commsApi', '/internal/communications', {
             ...message, sourceModule: 'bidding', sourceType: 'AUCTION_' + event.kind, sourceCode: event.code,
             requiresSourceEligibility: true }, p);
-          if (!/^COMM_[a-f0-9]{64}$/.test(response?.intentCode || '') || !['ACCEPTED', 'QUEUED', 'DELIVERING', 'DELIVERED',
+          if (response?.intentCode !== expectedIntent || !['ACCEPTED', 'QUEUED', 'DELIVERING', 'DELIVERED',
             'RETRY_PENDING', 'UNCERTAIN', 'SUPPRESSED', 'FAILED', 'CANCELLED', 'DEAD_LETTER', 'UNCONFIGURED'].includes(response.status)) this.fail();
           round = await auctions.load(request, code);
           event = round.notificationEvents[event.code];
+          const matches = event.messages.filter(m => m.idempotencyKey === commandKey);
+          if (matches.length !== 1 || !same({ ...matches[0], intentCode: undefined }, { ...message, intentCode: undefined }) ||
+              matches[0].intentCode !== undefined && matches[0].intentCode !== expectedIntent) this.fail();
           const messages = event.messages.map(m => m.idempotencyKey === message.idempotencyKey ? { ...m, intentCode: response.intentCode } : m);
           round = await auctions.save(request, round, { notificationEvents: { ...round.notificationEvents, [event.code]: { ...event, messages } } });
           event = round.notificationEvents[event.code];
         }
+        if (event.messages.some(message => message.intentCode !== communicationIntentCode(request.tenant, message.idempotencyKey))) this.fail();
         round = await auctions.save(request, round, { notificationEvents: { ...round.notificationEvents, [event.code]: { ...event, recorded: true } } });
       } catch (_) { round = await auctions.load(request, code); }
     }
@@ -302,7 +328,7 @@ module.exports = {
    * evidence checks described above.
    */
   isDispatchEligible: async function (input) {
-    const p = this.policy();
+    const p = this.policy(input.tenant);
     const body = Object.fromEntries(['sourceModule', 'sourceType', 'sourceCode', 'recipientId', 'recipientAddressReference',
       'purpose', 'channel', 'idempotencyKey'].map(key => [key, input[key]]));
     return this.rpc(input, 'bidding', '/internal/auctions/notification-eligibility', body, p);
@@ -320,7 +346,7 @@ module.exports = {
    */
   eligibility: async function (request) {
     SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
-    const p = this.policy(), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'bidding');
+    const p = this.policy(request.tenant), auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'bidding');
     const body = request.httpRequest?.body ?? request.payload;
     if (auth.principalType !== 'service' || !auth.modules?.includes('commsApi') || !auth.permissions?.includes('commerce.bid.manage') ||
         auth.tenant !== request.tenant || !auth.entCode || auth.enterpriseCode && auth.enterpriseCode !== auth.entCode ||
@@ -336,7 +362,7 @@ module.exports = {
       m.recipientAddressReference === body.recipientAddressReference && m.purpose === body.purpose && m.channel === body.channel);
     if (!frozen || body.sourceType !== 'AUCTION_' + event.kind) this.fail();
     const recipients = await this.recipients(r, event, p);
-    if (!same(snapshot, { body, auth: request.authData, tenant: request.tenant }) || !same(p, this.policy())) this.fail();
+    if (!same(snapshot, { body, auth: request.authData, tenant: request.tenant }) || !same(p, this.policy(request.tenant))) this.fail();
     return { eligible: recipients.some(recipient => recipient.recipientId === frozen.recipientId &&
       recipient.recipientAddressReference === frozen.recipientAddressReference), tenant: r.tenant,
       sourceCode: event.code, recipientId: frozen.recipientId, recipientAddressReference: frozen.recipientAddressReference };

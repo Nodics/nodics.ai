@@ -12,6 +12,8 @@ identity resolution, never the runtime service credential. Strict generated-read
 success and one matching customer are required before inbox/source reads. See
 [customer inbox identity](llm/contracts/README.md#customer-inbox-identity).
 
+The authenticated tenant supplies the inbox query limit and response projection. The Framework limit is 100 and the default request asks for 25. A project can narrow the returned fields for a tenant. Employee identity lookups also use that tenant's connection and response bounds.
+
 Source-authorized service integrations may inspect an existing intent through
 `POST /internal/communications/:intentCode/inspect` with body `{}`. Only
 intentCode, persisted status and revision are returned; no delivery action occurs.
@@ -22,10 +24,11 @@ owner path for a reviewed source binding: one durable delivery, exact replay
 deduplication, suppression and one governed retry. Run the same command with
 `--phase=inspect` after restarting Communication to prove persisted intent
 inspection without another send. Projects contribute only stable scenario
-selections under `tooling.acceptance.communicationSourceDelivery`; the signed
-service bearer remains in `NODICS_COMMUNICATION_ACCEPTANCE_TOKEN`. Source-domain
-eligibility is resolved through the normal configured source binding and is not
-reimplemented by this module.
+selections through the `communicationSourceDelivery` acceptance profile. The
+acceptance service owns request and retry timing defaults and accepts explicit
+`policy` input. The signed service bearer remains in
+`NODICS_COMMUNICATION_ACCEPTANCE_TOKEN`. The configured source binding
+determines source-domain eligibility.
 
 For retained uncertainty, the separate source-authorized
 `POST /internal/communications/:intentCode/diagnostic` accepts exactly

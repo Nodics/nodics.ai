@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteAuctionProjection @description Verifies public bundle auction coordinates without leaking participant evidence or using legacy negotiations. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteAuctionProjection @description Verifies public bundle auction coordinates without leaking participant evidence or using legacy negotiations. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const marketplace = require('../src/service/defaultEWasteMarketplaceService');
 function fixture() {
@@ -22,6 +24,7 @@ function fixture() {
   let proof = { productCode: 'bundle', publicationCode: 'publication', storeCode: 'store', roundCode: 'AUCTION_' + 'a'.repeat(64) };
   const calls = [];
   const service = { ...marketplace, settings: () => ({ storeCode: 'store', currency: 'POINTS', programCode: 'program', rewardTypeCode: 'points', jurisdiction: 'AE', locale: 'en' }),
+    readBinding: async function () { return this.settings(); },
     experience: () => ({ remote: async (...args) => { calls.push(args); return proof; } }) };
   return { service, product, calls, setProof: value => { proof = value; } };
 }

@@ -12,7 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyProtectedHoldContract @description Canonical reserve/capture/release guards for uncertain external outcomes. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyProtectedHoldContract
+ * @description Canonical reserve/capture/release guards for uncertain external outcomes.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const ops = require("../src/service/defaultLoyaltyRewardOperationService");
 function setup(t) {
@@ -26,9 +32,9 @@ function setup(t) {
     rows[name] = [];
     const match = (row, query) => Object.entries(query || {}).every(([key, value]) => row[key] === value);
     SERVICE["Default" + name + "Service"] = {
-      get: async r => ({ result: rows[name].filter(row => match(row, r.query)) }),
-      save: async r => { rows[name].push({ ...r.model }); return { result: r.model }; },
-      update: async r => { const row = rows[name].find(row => match(row, r.query)); assert.ok(row); Object.assign(row, r.model); return { result: row }; },
+      get: async r => ({ code: "SUC_FIND_00000", result: rows[name].filter(row => match(row, r.query)) }),
+      save: async r => { rows[name].push({ ...r.model }); return { code: "SUC_SAVE_00000", result: r.model }; },
+      update: async r => { const row = rows[name].find(row => match(row, r.query)); assert.ok(row); Object.assign(row, r.model); return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; },
     };
   }
   const input = { tenant: "t", authData: { tenant: "t", principalType: "customer" }, walletCode: "w", programCode: "p", rewardTypeCode: "points", amount: "5.00", scale: 2,
@@ -54,7 +60,11 @@ test("ordinary reservation expiry follows framework Reservation settings, not an
   const f = setup(t); await f.fund();
   const settings = structuredClone(require("../../loyaltyReservation/config/properties").loyalty);
   settings.reservations.ttlSeconds = 42;
-  global.CONFIG = { get: () => settings };
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  const registry = new Config();
+  registry.setProperties({ loyalty: { reservations: { ttlSeconds: 300 } } });
+  registry.setProperties({ loyalty: settings }, f.input.tenant);
+  global.CONFIG = registry;
   const reserved = await ops.reserve({ ...f.input, holdPolicy: undefined, conversionContext: undefined, sourceType: "CHECKOUT", now: "2026-10-18T10:00:00Z" });
   assert.equal(reserved.reservation.expiresAt.toISOString(), "2026-10-18T10:00:42.000Z");
   assert.equal(reserved.reservation.holdPolicy, undefined);

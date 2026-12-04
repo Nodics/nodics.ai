@@ -37,7 +37,7 @@ module.exports = {
             return { data: data };
         });
         if (!callback) return promise;
-        promise.then(function (value) { callback(null, value); }).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
 
     /** Checks collection acceptance. */

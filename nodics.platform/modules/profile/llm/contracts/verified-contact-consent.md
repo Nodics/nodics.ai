@@ -408,8 +408,9 @@ verificationTransportQualified true. deliveryQualified and receiptRepairQualifie
 are separate gates. Every gate defaults false when absent.
 
 Limits: maximumContacts 1..100; maximumVerifiedAgeSeconds 1..31536000;
-clockSkewSeconds 0..60. Transport has bounded connectionName, timeoutMs 1..60000,
-optional targetAuthority and explicitly false allowInsecureLoopback by default.
+clockSkewSeconds 0..60. Transport uses `commsApi` as its effective client and
+accepts a bounded `connectionName` override. Its timeoutMs is 1..60000,
+targetAuthority is optional and allowInsecureLoopback defaults to false.
 Rates ISSUE/VERIFY/CONSUME require limit 1..100, windowSeconds 1..86400 and the
 existing distributed limiter. Purposes are a reviewed map (at most 32) of exact
 `{category:"TRANSACTIONAL",channels:["EMAIL","SMS"],requiresConsent:true,version}`

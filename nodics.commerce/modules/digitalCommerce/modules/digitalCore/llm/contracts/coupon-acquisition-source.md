@@ -46,6 +46,38 @@ financial partition fallback. The actual Checkout compensation composition in
 `checkoutCore/test/checkoutCouponConsideration.test.js` covers distinct Enterprise
 buyers, foreign receipts and changed recovery bindings.
 
+### Priced coupons
+
+For a Promotion offer with `requirements.type = PAYMENT`, Digital uses the
+retained `priceRef` and Cart's Pricing decision. Checkout calls
+`assertPricedCouponPayment(requirements, entry, calculation, methodCode, scope)`
+before provider authorization. The scope contains the admitted tenant and Store.
+The entry must carry the exact positive unit price, quantity and line amount. The
+original Checkout calculation determines the total and currency. An immediately
+captured CARD or WALLET method is eligible subject to its Payment provider.
+Deferred payment and reward settlement do not supply ordinary paid consideration.
+
+Cart retains a single order-level discount. A positive discount on a single
+coupon in a one-unit Cart is attributable to that coupon and must leave a
+positive price before tax. In a multi-line or multi-unit Cart, remove the
+order-level discount or purchase the coupon separately. Undiscounted mixed
+Carts use their ordinary per-entry Pricing decisions. Owner confirmation uses
+the same calculation on recovery.
+
+An allocation accepts zero certificates. When Checkout commits or resumes,
+Digital rereads the original Order, Cart calculation and exact Order entry,
+including its reservation membership and original shopper or Enterprise actor.
+Ordinary Payment is recorded in the merchant Enterprise. The authorization and
+capture independently retain the authenticated participant Enterprise. Both
+receipts must share the reviewed method, provider, amount, currency and original
+command. Capture must reference the preceding authorization. A qualified
+offline capture is rechecked by its provider. Additional, ambiguous, unconfirmed
+or reversed transactions refuse current delivery and reveal. The atomic
+Promotion proof carries `paymentCaptureReference`, the original Payment row
+code, separately from rewards. Inspection of an existing historical receipt does
+not trigger a provider operation or replace that proof. The original REWARDS,
+CERTIFICATES and BOTH purchase receipts retain their earlier shape.
+
 ## Certificate Transport
 
 The existing `DefaultDigitalCommerceOwnershipService.remote` carries fixed phases
@@ -274,15 +306,16 @@ write succeeded or predict mutation success; retain the hold pending owner revie
 
 Exact callable: `DefaultDigitalCommerceCouponReminderService.sweep(request, execution)`.
 The owner contributes the remote `process.actionAdapters.definitions["digitalCore.couponExpirySweep"]`;
-it does not add an allowed action, Process definition, Cron record or active schedule.
-The existing Cronjob `jobDetail.processTrigger` contract starts a governed Process
-whose ACTION is `{moduleName:"digitalCore", operation:"couponExpirySweep"}`.
-The registry calls this local service with the original signed principal and
-persisted instance context. This local declaration requires co-located owners;
-separate PROCESS/COMMERCE deployment still needs the normal claimed remote action
-adapter/route, not an arbitrary local service invocation on another runtime.
+the owner manifest offers the EXPLICIT `couponReminderWorkflow`,
+`couponReminderTrigger` and `couponReminderSchedule` releases. A reviewer
+selects them through their Process or Cron receiver. The trigger and schedule
+start inactive. Cron starts the governed Process through `jobDetail.processTrigger`.
+Its `digitalCore.couponExpirySweep` ACTION resolves Digital Core from the
+OPERATIONAL deployment graph. The private receiver claims the single-use
+Process handle and rechecks the signed Workflow caller and reviewed Enterprise
+before evaluating the offer. See [coupon expiry reminders](coupon-expiry-reminders.md).
 
-Complete framework defaults are `digitalCore.couponReminders`: disabled,
+Complete framework defaults are `digitalCore.couponReminders`:
 86400-second lead time, 200 maximum candidates, 300-second trigger freshness.
 The source inherits the validated acquisition paging bounds. Selection/activation
 is a separate reviewed deployment decision; customers override values only.
@@ -303,7 +336,7 @@ The sweep submits candidates through `DefaultDigitalCouponReminderDeliveryServic
 using Profile's independent source callback and current recipients. Process output
 contains per-occurrence outcomes (`SKIPPED`, `RECORDED`, `UNCONFIRMED`), original
 Communication references/statuses and whether delivery was attempted. Completed
-action execution does not claim every message was delivered. Disabled execution
+action execution does not claim every message was delivered. A refused action
 reads nothing. See [actual expiry delivery](coupon-expiry-reminders.md) for source
 grants, recipient records, inbox routing, frozen retries and composed real-owner
 unit evidence. No second outbox or active schedule is introduced.

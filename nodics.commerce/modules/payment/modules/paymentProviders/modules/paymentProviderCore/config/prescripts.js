@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentProviderCore/config/prescripts @layer config @owner paymentProviderCore */
+/**
+ * @module paymentProviderCore/config/prescripts
+ * @description Reserves the extension point for paymentProviderCore pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner paymentProviderCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

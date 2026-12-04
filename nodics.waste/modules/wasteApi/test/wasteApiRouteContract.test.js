@@ -11,10 +11,17 @@
 
 'use strict';
 
-/** @module wasteApi/test/wasteApiRouteContract @description Verifies Waste API routes remain secured, generic, and resource-oriented. @layer test @owner wasteApi */
+/**
+ * @module wasteApi/test/wasteApiRouteContract
+ * @description Verifies Waste API routes remain secured, generic, and resource-oriented.
+ * @layer test
+ * @owner wasteApi
+ * @override Extend the wasteApi test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const routes = require('../src/router/routers').wasteApi.internal;
 const controller = require('../src/controller/defaultWasteInternalController');
+const facade = require('../src/facade/defaultWasteInternalFacade');
 
 Object.values(routes).forEach(function (route) {
     assert.strictEqual(route.secured, true);
@@ -369,6 +376,20 @@ async function main() {
         }
     });
     assert.strictEqual(response.data.status, 'cancelled');
+    const collections = {
+        evaluate: function (input) {
+            assert.strictEqual(this, collections);
+            return { collectionPoint: input.collectionPoint.code };
+        }
+    };
+    global.FACADE.DefaultWasteInternalFacade = facade;
+    global.SERVICE = { DefaultWasteAcceptancePolicyService: collections };
+    response = await controller.collectionAcceptanceCheck({
+        httpRequest: { params: { collectionPointCode: 'configured-centre' }, headers: {}, body: {} }
+    });
+    assert.deepStrictEqual(response.data, { collectionPoint: 'configured-centre' });
+    assert.throws(() => facade.searchCollectionCentres({}), { code: 'ERR_WASTE_RUNTIME_UNAVAILABLE' });
+    delete global.SERVICE;
     delete global.FACADE;
     console.log('Waste API route contract validated');
 }

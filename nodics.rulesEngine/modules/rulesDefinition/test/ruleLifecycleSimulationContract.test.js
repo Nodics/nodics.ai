@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module rulesDefinition/test/ruleLifecycleSimulationContract.test
+ * @description Exercises Rules lifecycle simulation, pinned band versions and the retained audit.
+ * @layer test
+ * @owner rulesDefinition
+ * @override Extend the rulesDefinition test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');
@@ -49,17 +57,34 @@ global.SERVICE = {
     DefaultScoreBandSetVersionService: {
         get: async request => result(request.query.bandSetCode === 'BANDS' && Number(request.query.version) === 1 ? [bandVersion] : [])
     },
-    DefaultRuleSetVersionService: { get:async () => result([{ ...rows.POLICY, version:1, definition:{ groups:[] } }]), save:async request => result(request.model) }
+    DefaultRuleSetVersionService: { get:async () => result([{ ...rows.POLICY, ruleSetCode:'POLICY', version:1, definition:{ groups:[] } }]), save:async request => result(request.model) }
 };
 
 global.CONFIG = { get: () => ({}) };
 
 (async () => {
+    const read = SERVICE.DefaultScoreBandSetVersionService.get;
+    const current = SERVICE.DefaultScoreBandSetService.get;
+    const request = { tenant:'testTenant', authData:{ tenant:'testTenant' } };
+    for (const receipt of [{ result:null }, { failed:true, result:[bandVersion] }, { result:[bandVersion, bandVersion] },
+        { result:[{ ...bandVersion, bandSetCode:'OTHER' }] }, { result:[{ ...bandVersion, version:2 }] },
+        { result:[{ ...bandVersion, tenant:'other' }] }, { result:[bandVersion], count:2 }]) {
+        SERVICE.DefaultScoreBandSetVersionService.get = async () => receipt;
+        await assert.rejects(lifecycle.requireBandVersion(request, 'BANDS', 1), /not confirmed/);
+    }
+    SERVICE.DefaultScoreBandSetVersionService.get = read;
+    SERVICE.DefaultScoreBandSetService.get = async () => { throw Error('A historical pin must not read the current pointer'); };
+    assert.strictEqual((await lifecycle.requireBandVersion(request, 'BANDS', '1')).version, 1);
+    await assert.rejects(lifecycle.requireBandVersion({ ...request, authData:{ tenant:'other' } }, 'BANDS', 1), /tenant/);
+    for (const invalid of [0, -1, true, '1.0', '01']) await assert.rejects(lifecycle.requireBandVersion(request, 'BANDS', invalid), /published version/);
+    SERVICE.DefaultScoreBandSetService.get = async () => ({ result:[{ ...band, code:'OTHER' }] });
+    await assert.rejects(lifecycle.currentBandVersion(request, 'BANDS'), /not confirmed/);
+    SERVICE.DefaultScoreBandSetService.get = current;
     const created = await lifecycle.createRuleSet({
         tenant:'default',
         authData:{ loginId:'creator' },
         model:{
-            code:'POLICY',
+            code:'POLICY', lastSimulation:{sourceHash:'from-input'}, approval:{status:'PENDING'},
             consumerModule:'sample',
             policyType:'SCORE',
             propertyProviderCode:'sample',
@@ -70,6 +95,26 @@ global.CONFIG = { get: () => ({}) };
         }
     });
     assert.strictEqual(created.data.status, 'DRAFT');
+    assert.strictEqual(created.data.lastSimulation, undefined);
+    assert.strictEqual(created.data.approval, undefined);
+    for (const returned of [null, {failed:true,result:{modifiedCount:1}},
+        {code:'ERR_UPD_00000',result:{modifiedCount:1}}, {result:{acknowledged:false,modifiedCount:1}},
+        {result:{matchedCount:0,modifiedCount:1}}])
+        assert.throws(() => lifecycle.assertDraftWrite(returned), /could not be confirmed/);
+    await assert.rejects(lifecycle.createDraft(request, {save:async input => {
+        assert.strictEqual(input.options.insertOnly, true);
+        return {result:{...input.model,tenant:'other'}};
+    }}, created.data), /could not be confirmed/);
+    const auditOwner = require('../src/service/defaultRuleAuditService');
+    const event = {ruleSetCode:'POLICY', draftRevision:1, eventType:'RULE_SET_CREATED'};
+    await assert.rejects(auditOwner.record(request,event), /audit persistence/);
+    for (const returned of [{result:{...event,actor:'wrong'}},
+        {failed:true,result:{...event,outcome:'SUCCESS'}}]) {
+        SERVICE.DefaultRuleAuditEventService = {save:async () => returned};
+        await assert.rejects(auditOwner.record(request,event), /audit persistence/);
+    }
+    SERVICE.DefaultRuleAuditEventService = {save:async input => ({code:'SUC_SAVE_00000',result:input.model})};
+    assert.strictEqual((await auditOwner.record(request,event)).ruleSetCode,'POLICY');
     assert.strictEqual(created.data.validation.valid, false,
         'business users must be able to save an incomplete draft before it is publishable');
 
@@ -107,6 +152,26 @@ global.CONFIG = { get: () => ({}) };
     assert.strictEqual(rows.POLICY.status, 'DRAFT');
     assert.strictEqual(rows.POLICY.draftRevision, 3);
     ['validation','lastSimulation','approval'].forEach(key => assert.strictEqual(rows.POLICY[key], undefined));
+    const head = {code:'RULE', draftRevision:2, currentVersion:0};
+    const data = {code:'RULE_v1',ruleSetCode:'RULE',version:1,status:'ACTIVE',active:true};
+    let snapshots = [], updates = [];
+    const immutable = {save:async input => {
+        assert.equal(input.options.insertOnly,true);
+        assert.equal(input.tenant,request.tenant);
+        assert.equal(input.authData,request.authData);
+        snapshots.push(structuredClone(input.model));
+        return {code:'SUC_SAVE_00000',result:{...input.model}};
+    }};
+    const mutable = {update:async input => { updates.push(input); return {code:'SUC_UPD_00000',result:{modifiedCount:1}}; }};
+    await lifecycle.commitPublishedVersion(request,head,{...data},immutable,mutable,{});
+    assert.equal(snapshots[0].draftRevision,2);
+    assert.match(snapshots[0].checksum,/^[0-9a-f]{64}$/);
+    assert.deepEqual(updates[0].query,{code:'RULE',status:'DRAFT',draftRevision:2,currentVersion:0});
+    await assert.rejects(lifecycle.commitPublishedVersion(request,head,{...data},
+        {save:async r => ({failed:true,result:r.model})},mutable,{}),/immutable version/);
+    assert.equal(updates.length,1);
+    await assert.rejects(lifecycle.commitPublishedVersion(request,head,{...data},immutable,
+        {update:async () => ({code:'SUC_UPD_00000',result:{matchedCount:0,modifiedCount:0}})},{}),/draft write/);
     assert(audit.some(event => event.eventType === 'RULE_SET_CREATED'));
     console.log('Rules draft-first authoring and current-simulation governance contracts validated');
 })().finally(() => {

@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module wasteMaterial/test/wasteImageEvidenceReview @description Protects advisory image-source assessment, sticky manual-approval holds, conservative unknown handling and shared customer/asset projections. @owner wasteMaterial @layer test */
+/**
+ * @module wasteMaterial/test/wasteImageEvidenceReview
+ * @description Protects advisory image-source assessment, sticky manual-approval holds, conservative unknown
+ *   handling and shared customer/asset projections.
+ * @layer test
+ * @owner wasteMaterial
+ * @override Extend the wasteMaterial test fixtures and expectations when this owner contract changes.
+ */
 const {test,beforeEach}=require('node:test');
 const assert=require('node:assert/strict');
 const descriptor=require('../src/service/defaultWasteItemDescriptorService');
@@ -51,4 +58,26 @@ test('reanalysis or replacing a flagged photo cannot clear its hold; resulting a
  assert.equal(asset.evidenceReview.label,'Approved after manual evidence review');
  assert.equal(JSON.stringify(asset.evidenceReview).includes('private-staff-code'),false);
  assert.equal(asset.evidenceReview.principalRef,undefined);
+});
+
+
+test('manual image evidence uses the routed tenant threshold and rejects malformed confidence and limits', () => {
+ const settings = { minimumPhotoConfidence: .9 };
+ global.SERVICE = { DefaultWastePersistenceService: { fail(code, message) { throw Object.assign(new Error(message), { code }); } } };
+ CONFIG.get = (key, tenant) => key === 'wasteMaterial' && tenant === 'selected'
+   ? { descriptor:{ imageEvidence: settings } } : defaults;
+ const evidence = confidence => ({ sourceType:'ITEM_PHOTOGRAPH', confidence });
+ const classify = (confidence, tenant) => descriptor.normalizeImageEvidence(evidence(confidence), null, photo('P'), tenant);
+ assert.equal(classify(.85, 'selected').manualApprovalRequired, true);
+ assert.equal(classify(.85, 'other').manualApprovalRequired, false);
+ const record = { metadata:{ photo:{ code:'P' }, evidenceReview:classify(.95, 'selected') } };
+ for (const value of [NaN, Infinity, -1, 1.1]) {
+    assert.equal(classify(value, 'selected').manualApprovalRequired, true);
+    record.metadata.evidenceReview.confidence = value;
+    assert.equal(descriptor.evidenceReview(record, 'selected').manualApprovalRequired, true);
+ }
+ for (const value of [null, NaN, 1.1, -1, false]) {
+   settings.minimumPhotoConfidence = value;
+   assert.throws(() => classify(.95, 'selected'), { code:'ERR_WASTE_DESCRIPTOR_INVALID' });
+ }
 });

@@ -1,11 +1,12 @@
 # copilotProvider contracts
 
-Recurring enterprise/user `defaultLimit` is optional, bounded by its `limit`
-ceiling and used when the current-period journal has no target override. Zero
-must remain zero; missing eligibility never grants capacity. Calendar resets
-do not copy operational allocations or refund unresolved usage. Configuration
-governance remains with nConfig/nDynamo. See the
-[allocation administration guide](../examples/allocation-administration.md).
+Recurring Enterprise and Employee budgets use the same private
+`copilotBudget` schema. Profile authorizes administrators and supplies the
+Enterprise tenant and active Employee inventory. An Employee allocation depends
+on its active Enterprise pool. `defaultLimit` is optional, bounded by `limit`,
+and applies when the journal has no current-period override. A zero limit
+provides zero capacity. The Framework Init uses the existing Platform owner
+identity and preserves installed records.
 
 Historical usage reads two precisely derived accounting periods and filters both
 by the same trusted identity and selectors. Do not infer a tenant's history from
@@ -57,21 +58,47 @@ from two measured components with a safe integer sum; partial input cannot
 manufacture a zero. Measurement state is not a reservation/reconciliation state.
 Do not log prompts, secrets, or raw provider errors when implementing recovery.
 
-When accounting is enabled, both invocation paths reserve before dispatch and
-settle through `DefaultCopilotUsageService`. Atomic tenant/enterprise/user caps
-and current period membership are checked together. Missing usage is pending;
-lost persistence acknowledgement is not proof of rollback. Generic accounting
-CRUD routes remain disabled. See [bounded accounting contract and limitations](../examples/usage-and-budgets.md).
+Both attributed business invocation paths reserve before dispatch and settle
+through `DefaultCopilotUsageService`. Check the persisted Enterprise and Employee
+budget revisions and enforce both caps through the period journal. Missing
+measurements stay pending. An uncertain persistence acknowledgement preserves
+the affected reservation. Generated budget and journal CRUD routes stay private.
 
-`DefaultCopilotBudgetService` owns current-period operational allocation changes.
-Read plus target-specific grants are checked in trusted request scope; caller
-identity is never accepted from the body. Preview is read-only. Confirmed changes
-bind to period, effective policy digest, allocation revision and stable command
-identity. Allocation and audit share the usage journal CAS. Known conflicts may
-retry CAS; ambiguous acknowledgements may not trigger a second write. Configured
-ceilings and identity/provider eligibility remain in nConfig. Read the
-[administration contract](../examples/allocation-administration.md) for bounds,
-reset behavior and operator recovery.
+`DefaultCopilotRecurringBudgetService` reviews exact recurring commands against
+Profile authority and the persisted revision. Employee writes fence the parent
+budget in the same transaction. The bulk command reviews Profile’s complete
+paginated Employee roster and reads all scoped budget pages. It creates missing
+allocations while preserving active and revoked records, and maintains the
+reviewed roster and parent revision through confirmation.
+`DefaultCopilotBudgetService` owns the current-period projection and atomic
+allocation audit. Its review binds the calendar policy, recurring budget revision
+and operational allocation revision. See the [budget administration contract](../examples/allocation-administration.md).
+
+The Platform administrator budget Init belongs to the runtime that owns local
+Profile. The installer reports no applicable startup scope for a receiving
+composition with only remote Profile. On the local owner, it uses Profile's
+canonical default Enterprise tenant resolver. Missing owner evidence and lookup
+errors fail closed. Manual preflight and installation independently require the
+local Profile owner and the existing authorization checks.
+
+`selectDefaultAdapter(configuration)` preserves an explicit later selector.
+Without one, a single enabled local process can be selected among in-process
+adapters. An in-process-only composition with one enabled adapter retains its
+default. An installed but disabled local process prevents implicit mock
+substitution. Competing transports and external adapters require explicit
+selection. The caller supplies its operation's effective configuration.
+Core derives employee invocation admission from its API selection and keeps
+any explicit denial. Waste Submission binds an exact image adapter and profile
+through its own policy. Direct consumers supply their explicit execution
+selection. Provider preflight validates handlers and credentials, and
+accounted employee invocations require persisted budget admission.
+
+Trusted customer-guidance callers may set `deriveLocalChatAdapter` on the
+provider invocation when they have no explicit adapter selection. The provider
+uses exactly one enabled loopback process supporting chat and structured output
+with remote access disabled. Zero or competing candidates hold guidance before
+transport. An explicit capability adapter stays authoritative. This invocation
+option leaves employee defaults and the separate evidence provider paths intact.
 
 `describeConfiguration(options)` is the read-only configuration projection for
 dashboard consumers. It reuses canonical effective configuration and handler

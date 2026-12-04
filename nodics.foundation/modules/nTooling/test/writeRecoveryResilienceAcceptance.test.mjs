@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/writeRecoveryResilienceAcceptance @description Proves bounded owner composition, restart ordering, stable keys and fail-closed recovery evidence. @owner nTooling @layer test */
+/** @module nTooling/test/writeRecoveryResilienceAcceptance @description Proves bounded owner composition, restart ordering, stable keys and fail-closed recovery evidence. @owner nTooling @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

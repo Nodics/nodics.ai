@@ -25,20 +25,17 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
 
     /** Returns the effective customer summary policy. @returns {Object} Policy. */
-    policy: function () { return (((CONFIG.get('pricing') || {}).customerSummary) || {}); },
+    policy: function (tenant) { return (((CONFIG.get('pricing', tenant) || {}).customerSummary) || {}); },
 
     /** Extracts generated-service records. @param {*} response Service response. @returns {Array} Records. */
     records: function (response) {
-        if (Array.isArray(response)) return response;
-        if (response && Array.isArray(response.result)) return response.result;
-        if (response && response.data && Array.isArray(response.data.result)) return response.data.result;
-        if (response && response.data && Array.isArray(response.data)) return response.data;
-        return [];
+        return UTILS.confirmedGeneratedFindRows(response);
     },
 
     /** Returns bounded unique Product codes. @param {Array} productCodes Requested Product codes. @returns {Array} Product codes. */
-    productCodes: function (productCodes) {
-        let maximum = Number(this.policy().maximumProductsPerRequest || 100);
+    productCodes: function (productCodes, tenant) {
+        const maximum = this.policy(tenant).maximumProductsPerRequest;
+        if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Invalid pricing customer summary product limit');
         return Array.from(new Set((productCodes || []).filter(Boolean).map(String))).slice(0, maximum);
     },
 
@@ -82,23 +79,26 @@ module.exports = {
 
     /** Summarizes customer-safe Product prices keyed by Product code. @param {Object} request Request. @returns {Promise<Object>} Summary by Product code. */
     summarize: async function (request) {
-        let policy = this.policy();
-        if (policy.enabled === false) return {};
+        const policy = this.policy(request?.tenant);
+        if (policy.enabled !== true) return {};
         if (!request || !request.tenant) throw new Error('Tenant is required for customer price summary');
-        let productCodes = this.productCodes(request.productCodes);
+        let productCodes = this.productCodes(request.productCodes, request.tenant);
         if (productCodes.length === 0) return {};
-        const delivery = ((CONFIG.get('pricing') || {}).publication || {}).delivery || {};
-        const activated = delivery.enabled === true && SERVICE.DefaultPricingPublicationService.deliveryEnabled(request);
+        const publication = SERVICE.DefaultPricingPublicationService;
+        if (typeof publication?.deliveryEnabled !== 'function' && SERVICE.DefaultModuleService?.isLocalModuleActive?.('pricing') === true)
+            throw new Error('Pricing publication owner is unavailable');
+        const activated = (await publication?.deliveryEnabled?.(request)) === true;
         if (!SERVICE.DefaultPriceSelectionService || !SERVICE.DefaultExactAmountService) {
             if (activated) throw new Error('Activated Pricing dependencies unavailable');
             return {};
         }
 
-        let currency = request.currency || policy.defaultCurrency || 'USD';
-        let quantity = request.quantity || policy.defaultQuantity || '1';
+        let currency = request.currency || policy.defaultCurrency;
+        let quantity = request.quantity || policy.defaultQuantity;
+        if (!currency || !quantity) throw new Error('Missing pricing customer summary currency or quantity');
         let books, rows;
         if (activated) {
-            const records = await SERVICE.DefaultPricingPublicationService.readConfigured({ ...request, productCodes });
+            const records = await publication.readConfigured({ ...request, productCodes });
             books = records.filter(item => item.schema === 'priceBook').map(item => item.policy);
             rows = records.filter(item => item.schema === 'priceRow').map(item => item.policy);
         } else {

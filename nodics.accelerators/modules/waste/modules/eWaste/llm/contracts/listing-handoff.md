@@ -208,16 +208,12 @@ Only this path transitions the asset to LISTED and finishes its original project
 Existing LISTED onboarding remains compatible. No stock, financial effect,
 physical custody change, generic restore, self-approval or automatic replay occurs.
 
-New intent capture requires `marketplace.autoPublishListings:true` (the existing
-customer command-selection gate), `marketplace.listingHandoff.enabled:true`,
-an exact configured `targetAuthorities.commerceStaged`, canonical active Store
-context, matching `catalogVersion`, and explicit `storeCode`, `priceBookCode`,
-`currency`, `transferPolicyCode`, `rewardSettlementPolicyCode` and
-`carbonSettlementPolicyCode`. No missing value is inferred. Capture pins the
-three active supported Waste policy hashes, including original refund semantics
-and currency. Fresh completion must match those hashes; changed policy requires
-explicit reconciliation, not silent adoption. The existing selection flag does
-not authorize automatic publication, source authoring or approval.
+Retained v2 intent inspection requires `marketplace.listingHandoff.enabled:true`,
+the exact configured `targetAuthorities.commerceStaged` and canonical Store.
+Catalogue version, warehouse, price book, original currency, presentation and
+policy selectors come from the saved intent. Completion compares the original
+supported policy hashes and scope. Drift requires explicit reconciliation. New
+listing commands use the common Digital manifest and reviewed context.
 
 The pending command includes original intent digest/request revision, exact
 ProductReference, Online pointer revision and Pricing activation/receipt pins.
@@ -375,11 +371,11 @@ owner instead selects `{ "moduleName": "eWaste", "namespace": "digitalCore" }`.
 No role selector is accepted and eWaste need not be active on either consumer.
 The source eWaste owner and its runtime grants remain independently deployed.
 
-| Ordinary property | Supplied descriptor | Deployment selection still required |
+| Ordinary property | Supplied descriptor | Resolution and admission |
 | --- | --- | --- |
-| `product.marketplaceAuthoring.intentSource` | `moduleName: eWaste`, `targetAuthority.publication: OPERATIONAL`; fixed consumer API `/internal/listing-requests/proof` | Reviewed `connectionName`, enabled authoring, signed source grant; optional exact target server/environment |
-| `digitalCore.digitalOwnership.owner` | `moduleName: eWaste`, `apiPrefix: /internal/digital-sales`, `targetAuthority.publication: OPERATIONAL` | Reviewed `connectionName`, independent enabled/qualified policy and signed source grant |
-| `digitalCore.ownershipEvidence.bindingAdmission` | `moduleName: eWaste`, `apiName: /internal/digital-listings/plan`, `targetAuthority.publication: OPERATIONAL` | Reviewed `connectionName`, exact `targetAuthority.server` (optional environment), explicit admission enablement and exact signed callers |
+| `product.marketplaceAuthoring.intentSource` | `moduleName: eWaste`, `targetAuthority.publication: OPERATIONAL`; fixed consumer API `/internal/listing-requests/proof` | Product resolves the connection from module and publication when no override is supplied. Authoring and the signed source grant are checked separately. |
+| `digitalCore.digitalOwnership.owner` | `moduleName: eWaste`, `apiPrefix: /internal/digital-sales`, `targetAuthority.publication: OPERATIONAL` | Digital resolves the unique Operational receiver from the selected contribution. eWaste checks the governed application binding and signed source grant. |
+| `digitalCore.ownershipEvidence.bindingAdmission` | `moduleName: eWaste`, `apiName: /internal/digital-listings/plan`, `targetAuthority.publication: OPERATIONAL` | Digital derives the connection and exact server from the Operational owner when absent. The evidence reader requires an exact caller grant and adopted approval for derived admission. Explicit denials remain effective. |
 
 Namespace selection never enables providers, adds active modules, changes grants,
 or supplies host connections. Remove the superseded runtimeRoleProfiles wrappers

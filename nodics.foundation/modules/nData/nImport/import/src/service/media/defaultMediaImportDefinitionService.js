@@ -10,7 +10,7 @@
  */
 
 const fs = require('fs');
-const fse = require('fs-extra');
+const dataWorkspace = require('../../../../../dataCore/src/utils/utils');
 const path = require('path');
 
 /**
@@ -20,6 +20,9 @@ const path = require('path');
  * @owner import
  * @override Projects may override definition lookup or header projection while preserving mediaCode input, media storage authority, and nImport execution authority.
  */
+const source = require('../../../../../../nConfig/src/utils/utils');
+const { importWorkTenant } = require('../../utils/utils');
+
 module.exports = {
 
     /** Initializes media import definition handling. */
@@ -43,10 +46,20 @@ module.exports = {
         request = request || {};
         let definition = await this.resolveDefinition(request);
         this.validateDefinition(definition);
+        if (definition.schemaName) {
+            const owner = SERVICE.DefaultModelImportProcessService;
+            owner.assertMediaTargetWritable(owner.resolveRawSchema(definition.moduleName, definition.schemaName));
+        }
         let stageResult = await SERVICE.DefaultMediaImportSourceStagingService.stage(Object.assign({}, request, {
             dataFilePrefix: definition.dataFilePrefix
         }));
         this.validateMediaAgainstDefinition(stageResult.mediaSource, definition);
+        try {
+            const finalized = await dataWorkspace.ensureImportSubdirectory(stageResult.inputPath.rootPath, 'finalized');
+            for (const name of ['data', 'success', 'error']) await dataWorkspace.ensureImportSubdirectory(finalized, name);
+        } catch {
+            throw new CLASSES.DataImportError('ERR_IMP_00009', 'Media import output directory is unavailable');
+        }
         let headerPath = await this.writeHeaderFile(stageResult.inputPath.rootPath, definition, request);
         return {
             inputPath: Object.assign({}, stageResult.inputPath, {
@@ -83,19 +96,20 @@ module.exports = {
         if (!SERVICE.DefaultImportDefinitionService || typeof SERVICE.DefaultImportDefinitionService.get !== 'function') {
             throw new CLASSES.DataImportError('ERR_IMP_00009', 'Import definition service is unavailable');
         }
-        let response = await SERVICE.DefaultImportDefinitionService.get({
-            tenant: request.tenant || CONFIG.get('defaultTenant') || 'default',
+        const tenant = importWorkTenant(request);
+        const response = await SERVICE.DefaultImportDefinitionService.get({
+            tenant,
             authData: request.authData,
             query: { code: definitionCode },
-            options: { recursive: false },
+            options: { recursive: false, skipItemCache: true },
             searchOptions: { pageSize: 2, pageNumber: 1 }
         });
-        let values = (response && Array.isArray(response.result) ? response.result : [])
-            .filter(value => value && value.code === definitionCode && value.active !== false && value.enabled !== false);
-        if (values.length !== 1) {
-            throw new CLASSES.DataImportError('ERR_IMP_00009', 'Active import definition was not found: ' + definitionCode);
+        const definition = UTILS.isCompleteGeneratedFind(response, 1) && response.result[0];
+        if (!definition || definition.code !== definitionCode || definition.active === false || definition.enabled === false ||
+            (definition.tenant !== undefined && definition.tenant !== tenant)) {
+            throw new CLASSES.DataImportError('ERR_IMP_00009', 'Active import definition was not confirmed');
         }
-        return values[0];
+        return definition;
     },
 
     /**
@@ -151,7 +165,7 @@ module.exports = {
             schemaName: schemaName,
             indexName: indexName,
             operation: operation,
-            tenants: [request.tenant || CONFIG.get('defaultTenant') || 'default'],
+            tenants: [importWorkTenant(request)],
             dataFilePrefix: request.dataFilePrefix ? this.safeSegment(request.dataFilePrefix, 'Invalid data file prefix') : this.defaultDataFilePrefix(targetName),
             query: request.query || this.defaultQuery(),
             genericSchemaImport: Boolean(schemaName),
@@ -240,19 +254,37 @@ module.exports = {
      * @returns {Promise<string>} Header file path.
      */
     writeHeaderFile: async function (rootPath, definition, request) {
-        let headersPath = path.join(rootPath, 'headers');
-        await fse.ensureDir(headersPath);
+        let headersPath;
+        try { headersPath = await dataWorkspace.ensureImportSubdirectory(rootPath, 'headers'); }
+        catch { throw new CLASSES.DataImportError('ERR_IMP_00009', 'Media import header directory is unavailable'); }
         let headerName = this.safeName(definition.code) + 'Header';
         let headerFile = path.join(headersPath, headerName + '.js');
         let headerPayload = {};
         headerPayload[definition.moduleName] = {};
         headerPayload[definition.moduleName][definition.code] = this.buildHeader(definition, request);
         let content = [
-            '/* Runtime-generated import header. Source authority: nImport media import request. */',
+            source.getCopywriteComment(),
+            source.generatedSourceDocumentation({
+                moduleName: 'generated/data/mediaImportHeader', layer: 'data', owner: 'import',
+                description: 'Selects the header and format for the run-local media import using its admitted import definition.',
+                override: 'Change the approved import definition or the module-owned media import adapter before staging.'
+            }),
             'module.exports = ' + this.serialize(headerPayload) + ';',
             ''
         ].join('\n');
-        fs.writeFileSync(headerFile, content, 'utf8');
+        const staging = await fs.promises.mkdtemp(path.join(headersPath, '.header-'));
+        try {
+            const candidate = path.join(staging, 'header');
+            await fs.promises.writeFile(candidate, content, { flag: 'wx', mode: 0o600 });
+            try { await SERVICE.DefaultFileHandlerService.moveExclusive(candidate, headerFile); }
+            catch (error) {
+                if (error.code !== 'EEXIST') throw error;
+                const existing = await fs.promises.lstat(headerFile);
+                if (!existing.isFile() || existing.size !== Buffer.byteLength(content) ||
+                    await fs.promises.readFile(headerFile, 'utf8') !== content)
+                    throw new CLASSES.DataImportError('ERR_IMP_00009', 'Existing Media import header differs from this run');
+            }
+        } finally { await fs.promises.rm(staging, { recursive: true, force: true }); }
         return headerFile;
     },
 
@@ -300,7 +332,7 @@ module.exports = {
      */
     resolveTenants: function (definition, request) {
         let configured = [].concat(definition.tenants || []).filter(Boolean);
-        let tenant = request.tenant || CONFIG.get('defaultTenant') || 'default';
+        let tenant = importWorkTenant(request);
         if (configured.length === 0) {
             return [tenant];
         }

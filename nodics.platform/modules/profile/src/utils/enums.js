@@ -12,7 +12,7 @@
 /**
  * @module nodics.platform/modules/profile/src/utils/enums
  * @description Provides shared profile utility exports for enums.
- * @layer utils
+ * @layer config
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

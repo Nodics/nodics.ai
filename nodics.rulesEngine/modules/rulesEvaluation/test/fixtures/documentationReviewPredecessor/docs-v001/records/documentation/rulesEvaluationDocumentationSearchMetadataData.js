@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module rulesEvaluation/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/rulesEvaluationDocumentationSearchMetadataData
+ * @description Preserves historical documentation search entries and their reader-visible content and lifecycle metadata.
+ * @owner rulesEvaluation
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsSearchnodenodicsdocsnodepagerulesdeterministicevaluation": {

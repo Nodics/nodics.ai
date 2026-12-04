@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteCarbon/config/postscripts @description Empty startup hooks; no external activation. @owner wasteCarbon @layer config */
+/**
+ * @module wasteCarbon/config/postscripts
+ * @description Empty startup hooks; no external activation.
+ * @layer config
+ * @owner wasteCarbon
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

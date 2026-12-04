@@ -15,8 +15,9 @@
  * @module commsApi/utils/statusDefinitions
  * @description Defines source-private integration authority refusal without
  * revealing whether an intent, source, recipient or rendered message exists.
- * @layer utils
+ * @layer config
  * @owner commsApi
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
  */
 module.exports = {
   ERR_COMMS_TELEGRAM_CONTEXT: {

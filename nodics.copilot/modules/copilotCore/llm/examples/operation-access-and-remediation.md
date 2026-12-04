@@ -73,7 +73,8 @@ assignment through Knowledge governance, and feature enablement through effectiv
 configuration governance. Superadmin ceilings still limit enterprise delegation.
 No inline permission-edit or self-approval command is provided in this panel.
 
-Later layers may customize
+The Core BackOffice presentation resource supplies the default captions. Later
+layers may customize individual fields at
 `copilot.core.conversationContext.journeys.{title,notice,labels,states,reasons,steps}`.
 Preserve keys, inert text bounds and the distinction between prerequisite and
 authority. To support a new journey, its capability owner first supplies and

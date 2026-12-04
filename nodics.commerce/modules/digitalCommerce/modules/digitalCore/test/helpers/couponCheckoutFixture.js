@@ -18,13 +18,21 @@ const digital = require("../../src/service/defaultDigitalCommerceEntitlementServ
 const notifications = require("../../src/service/defaultDigitalCommerceNotificationService");
 const refund = require("../../src/service/defaultDigitalCommerceRefundService");
 const defaults = require("../../config/properties");
+const cartDefaults = require("../../../../../checkout/modules/cart/config/properties");
 const cart = require("../../../../../checkout/modules/cart/src/facade/defaultCartCustomerFacade");
 const wasteCoupon = require("../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteCertificateCouponService");
+const wastePersistence = require("../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWastePersistenceService");
 const wasteOperations = require("../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteAssetTransferOperationService");
 const wasteComponents = require("../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteCertificateBundleComponentService");
 const wasteDefaults = require("../../../../../../../nodics.waste/modules/wasteCore/config/properties");
 const installWasteEnums = require("../../../../../../../nodics.waste/modules/wasteCore/test/helpers/runtimeEnums");
-/** @module digitalCore/test/helpers/couponCheckoutFixture @description Composes actual Digital checkout/acquisition/entitlement and Promotion allocation/private persistence with isolated generated records and domain transport. No installed provider or database is exercised. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/helpers/couponCheckoutFixture
+ * @description Composes actual Digital checkout/acquisition/entitlement and Promotion allocation/private persistence with isolated generated records and domain transport. No installed provider or database is exercised.
+ * @owner digitalCore
+ * @layer test
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 /** Installs the actual coupon acquisition owners with isolated persistence and transport. */
 function setup(t, type = "CERTIFICATES", enterprise = false, buyerEnterprise = "issuer") {
   const f = fixture(t), priorFacade = global.FACADE, priorEnums = global.ENUMS, hadEnums = Object.hasOwn(global, "ENUMS");
@@ -36,7 +44,7 @@ function setup(t, type = "CERTIFICATES", enterprise = false, buyerEnterprise = "
   global.ENUMS = { ...priorEnums };
   installWasteEnums();
   const config = structuredClone(defaults.digitalCore), previous = CONFIG.get;
-  CONFIG.get = name => name === "digitalCore" ? config : name === "cart" ? { participation: { profile: config.couponAccess.profile } } : previous(name);
+  CONFIG.get = name => name === "digitalCore" ? config : name === "cart" ? cartDefaults.cart : previous(name);
   f.campaign.couponOffer.supply = { mode: "UNLIMITED" };
   f.campaign.conditions.sourceProductCode = "product";
   f.campaign.couponOffer.requirements = { type, ...(type === "CERTIFICATES" ? {} : { priceRef: "price" }),
@@ -72,6 +80,7 @@ function setup(t, type = "CERTIFICATES", enterprise = false, buyerEnterprise = "
   SERVICE.DefaultCouponSecureRevealService = require("../../../../../baseCommerce/modules/promotion/src/service/defaultCouponSecureRevealService");
   SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
   SERVICE.DefaultExactAmountService = require("../../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService");
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("./runtimeReceiverApprovalFixture");
   SERVICE.DefaultDigitalCommerceCouponAcquisitionService = acquisition;
   SERVICE.DefaultDigitalCommerceCheckoutService = checkout;
   SERVICE.DefaultDigitalCommerceEntitlementService = digital;
@@ -108,10 +117,10 @@ function setup(t, type = "CERTIFICATES", enterprise = false, buyerEnterprise = "
   for (const name of Object.keys(db)) SERVICE[name] = { get: async input => {
     const rows = db[name].filter(row => Object.entries(input.query || {}).every(([k, v]) => k.split('.').reduce((a, k) => a?.[k], row) === v));
     const start = ((input.searchOptions?.pageNumber || 1) - 1) * (input.searchOptions?.pageSize || 101);
-    return { code: "SUC_READ", count: rows.length, result: structuredClone(rows.slice(start, start + (input.searchOptions?.pageSize || 101))) };
+    return { code: 'SUC_FIND_00000', count: rows.length, result: structuredClone(rows.slice(start, start + (input.searchOptions?.pageSize || 101))) };
   }, save: async input => {
     if (db[name].some(v => v.code === input.model.code)) throw Error("duplicate");
-    db[name].push(structuredClone(input.model)); return { code: "SUC_SAVE", result: structuredClone(input.model) };
+    db[name].push(structuredClone(input.model)); return { code: "SUC_SAVE_00000", result: structuredClone(input.model) };
   } };
   const finish = async () => {
     const reservations = await checkout.reserveForCheckout(r, { entries: [entry] });
@@ -135,17 +144,20 @@ function realWaste(f) {
     verificationRef: { module: "wasteVerification", schema: "wasteVerification", code: "verification" } };
   rows.wasteAsset.set(original.code, structuredClone(original));
   const repositories = Object.fromEntries(Object.keys(rows).map(schema => [schema, {
-    get: async r => ({ code: "SUC_GET", result: [...rows[schema].values()].filter(row => row.code === r.query.code).map(row => structuredClone(row)) }),
+    get: async r => {
+      const result = [...rows[schema].values()].filter(row => row.code === r.query.code).map(row => structuredClone(row));
+      return { code: "SUC_FIND_00000", result, count: result.length };
+    },
     save: async r => { assert.equal(r.options.insertOnly, true); if (rows[schema].has(r.model.code)) throw Error("duplicate");
-      rows[schema].set(r.model.code, structuredClone(r.model)); return { code: "SUC_SAVE" }; },
+      rows[schema].set(r.model.code, structuredClone(r.model)); return { code: "SUC_SAVE_00000", result: structuredClone(r.model) }; },
     update: async r => { const row = rows[schema].get(r.query.code), matches = row?.revision === r.query.revision;
       if (schema === "wasteAsset" && r.query.code === f.state.failConsumeCode && r.model.assetStatus === "REDEEMED") throw Error("lost second certificate consume");
       if (matches) Object.assign(row, structuredClone(r.model), { revision: row.revision + 1 });
-      return { code: "SUC_UPDATE", result: { matchedCount: matches ? 1 : 0 } }; },
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 } }; },
   }]));
   SERVICE.DefaultWasteAssetTransferOperationService = wasteOperations;
   SERVICE.DefaultWasteCertificateBundleComponentService = wasteComponents;
-  SERVICE.DefaultWastePersistenceService = { repository: s => repositories[s], context: r => ({ tenant: r.tenant }), records: r => r.result,
+  SERVICE.DefaultWastePersistenceService = { ...wastePersistence, repository: s => repositories[s],
     list: async () => [{ code: "verification", active: true, submissionCode: "submission", verificationStatus: "APPROVED", verifiedCategoryCode: "phone" }] };
   const getModels = NODICS.getModels;
   NODICS.getModels = (module, tenant) => module !== "wasteCore" ? getModels(module, tenant) :

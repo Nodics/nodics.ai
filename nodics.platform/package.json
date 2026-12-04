@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "index": "60.99",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Nodics platform module group.",
   "main": "nodics.js",
   "requiredModules": [
@@ -14,7 +15,7 @@
   "nodics": {
     "kind": "group",
     "extends": [
-      "nodics.foundation"
+      "foundation"
     ],
     "runtimeModule": true,
     "loadableByNodicsModuleLoader": true,

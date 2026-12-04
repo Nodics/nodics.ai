@@ -13,7 +13,7 @@
 
 /**
  * @module product/router/routers
- * @description Declares Product-owned discovery/PDP APIs and publication orchestration routes.
+ * @description Declares Product business and administrative authoring, customer catalogue discovery, and publication source and target routes.
  * @layer router
  * @owner product
  * @override Later Product extension modules may add routes or replace handlers while preserving tenant, Store, and locale isolation.
@@ -61,22 +61,27 @@ module.exports = {
         },
         operator: {
             createGoverned: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'],
-                permission: 'commerce.product.publish', apiExposure: 'productPublicationSource', key: '/products/publication', method: 'POST',
+                permission: 'commerce.product.publish', apiExposure: { category: 'productPublicationSource', requireAdmission: true },
+                key: '/products/publication', method: 'POST',
                 controller: 'DefaultProductPublicationController', operation: 'createGoverned' },
             applyPublicationDecision: { active: true, secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'],
-                permission: 'commerce.product.publish', apiExposure: 'productPublicationSource', key: '/workflow/actions/applyPublicationDecision', method: 'POST',
+                permission: 'commerce.product.publish', apiExposure: { category: 'productPublicationSource', requireAdmission: true },
+                key: '/workflow/actions/applyPublicationDecision', method: 'POST',
                 controller: 'DefaultProductPublicationController', operation: 'applyPublicationDecision' },
             createListing:{secured:true,authTokenTypes:['service'],accessGroups:['serviceAccountUserGroup'],permission:'commerce.product.publish',apiExposure:'commerceManagement',requestPrivacy:{sensitive:true},cache:{enabled:false},key:'/internal/products/listings',method:'POST',controller:'DefaultProductListingAuthoringController',operation:'create'},
             createHumanListing: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'],
-                permission: 'commerce.product.publish', apiExposure: 'productPublicationSource', requestPrivacy: { sensitive: true },
+                permission: 'commerce.product.publish', apiExposure: { category: 'productPublicationSource', requireAdmission: true },
+                requestPrivacy: { sensitive: true },
                 cache: { enabled: false }, key: '/products/listings', method: 'POST',
                 controller: 'DefaultProductListingAuthoringController', operation: 'createHuman' },
             listingStoreContext: { active: true, secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'],
-                permission: 'commerce.product.read', apiExposure: 'productPublicationSource', requestPrivacy: { sensitive: true },
+                permission: 'commerce.product.read', apiExposure: { category: 'productPublicationSource', requireAdmission: true },
+                requestPrivacy: { sensitive: true },
                 cache: { enabled: false }, key: '/internal/products/listings/store-context', method: 'POST',
                 controller: 'DefaultProductListingAuthoringController', operation: 'storeContext' },
             listingSourceEvidence: { active: true, secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'],
-                permission: 'commerce.product.read', apiExposure: 'productPublicationSource', requestPrivacy: { sensitive: true },
+                permission: 'commerce.product.read', apiExposure: { category: 'productPublicationSource', requireAdmission: true },
+                requestPrivacy: { sensitive: true },
                 cache: { enabled: false }, key: '/internal/products/listings/source-evidence', method: 'POST',
                 controller: 'DefaultProductListingAuthoringController', operation: 'sourceEvidence' },
             publishSearch: {
@@ -100,7 +105,9 @@ module.exports = {
 for (const [operation, path] of Object.entries({ targetDeploy: 'deploy', targetStatus: 'status', targetRollback: 'rollback', targetWithdraw: 'withdraw', authorizeTarget: 'authorize-target' })) {
     module.exports.product.operator[operation] = { active: true, secured: true, authTokenTypes: ['service'],
         accessGroups: ['serviceAccountUserGroup'], permission: 'commerce.product.publish',
-        apiExposure: operation === 'authorizeTarget' ? 'productPublicationSource' : 'productPublicationTarget',
+        apiExposure: operation === 'authorizeTarget'
+            ? { category: 'productPublicationSource', requireAdmission: true }
+            : { category: 'productPublicationTarget', requireAdmission: true },
         key: '/internal/products/publication/' + path, method: 'POST', controller: 'DefaultProductPublicationController', operation };
 }
 
@@ -122,7 +129,8 @@ for (const [operation, path, permission] of [
 }
 for (const operation of ['prepare', 'publish', 'inspect', 'withdraw']) {
     module.exports.product.operator['bundleListing' + operation] = { active: true, secured: true, authTokenTypes: ['service'],
-        accessGroups: ['serviceAccountUserGroup'], permission: 'commerce.product.publish', apiExposure: 'productPublicationSource',
+        accessGroups: ['serviceAccountUserGroup'], permission: 'commerce.product.publish',
+        apiExposure: { category: 'productPublicationSource', requireAdmission: true },
         requestPrivacy: { sensitive: true }, cache: { enabled: false }, method: 'POST',
         key: '/internal/products/bundle-listings/' + operation, controller: 'DefaultProductBundlePublicationController', operation };
 }

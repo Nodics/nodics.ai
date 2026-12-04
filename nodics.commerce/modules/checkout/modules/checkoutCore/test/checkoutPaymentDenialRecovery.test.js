@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module checkoutCore/test/checkoutPaymentDenialRecovery.test
+ * @description Exercises payment denial and cleanup against the original Checkout and Digital evidence.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -40,7 +48,7 @@ function fixture() {
   global.CONFIG = { get: key => key === 'loyaltyRewardProvider'
     ? require('../../../../payment/modules/paymentProviders/modules/loyaltyRewardProvider/config/properties').loyaltyRewardProvider : undefined };
   global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) }, DefaultCheckoutCompensationRecoveryService: recovery,
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection, DefaultCheckoutCompensationRecoveryService: recovery,
     DefaultCheckoutPlacementPortsService: { serviceAuthData: r => ({ tenant: r.tenant, enterpriseCode: r.enterpriseCode }) },
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultPaymentExecutionService: payment, DefaultLoyaltyRewardPaymentProviderService: provider,
@@ -73,13 +81,13 @@ function fixture() {
   for (const table of Object.keys(db)) SERVICE['Default' + table + 'Service'] = {
     get: async r => {
       const result = clone(db[table].filter(row => Object.entries(r.query).every(([k,v]) => same(row[k], v))));
-      return { code: 'SUC_READ', count: state.badRead ? undefined : result.length, result };
+      return { code: 'SUC_FIND_00000', count: state.badRead ? undefined : result.length, result };
     },
     update: async r => {
       const row = db[table].find(row => Object.entries(r.query).every(([k,v]) => same(row[k], v)));
       if (row) Object.assign(row, clone(r.model));
       if (state.loseCAS) { state.loseCAS = false; throw Error('lost checkpoint response'); }
-      return { code: 'SUC_UPDATE', result: { matchedCount: row ? 1 : 0 } };
+      return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
     }
   };
   return { request, db, state, get row() { return db.CheckoutCheckpoint[0]; } };
@@ -149,7 +157,7 @@ test('prospective persisted Payment denial is reconciled without creating anothe
   const f = fixture(); f.row.evidence.couponAcquisitionRecovery.paymentMethod = 'LOYALTY_REWARD';
   const receipt = await payment.authorizationDecision({ ...f.request, orderCode: 'order' }, 'cancel');
   f.state.decision.status = 'DENIED'; receipt.status = 'DENIED';
-  f.db.PaymentTransactionEntry.push({ tenant: 't', enterpriseCode: 'buyer-enterprise', ownerId: f.request.ownerId,
+  f.db.PaymentTransactionEntry.push({ code: 'original-payment-denial', tenant: 't', enterpriseCode: 'buyer-enterprise', ownerId: f.request.ownerId,
     orderCode: 'order', cartCode: 'cart', idempotencyKey: 'original:payment', status: 'DECLINED',
     evidence: { operation: 'AUTHORIZE', methodCode: 'LOYALTY_REWARD', reservationDecision: receipt,
       participant: { ownerRef: f.request.ownerRef, actorRef: f.request.actorRef } } });

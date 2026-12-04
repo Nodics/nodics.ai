@@ -9,6 +9,30 @@ This metadata does not enable API/provider access or supply actor authority.
 Missing context stays missing, runtime role names do not select defaults, and later customer
 overrides use normal layering. See `test/copilotEnvironmentConfigurationOwnership.test.js`.
 
+## Axis presentation ownership
+
+Core's `data/backoffice/copilotPresentation.json` supplies the workspace and conversation-context
+captions through the two existing effective property paths. A later layer may override one nested
+label or explicitly replace an object. Missing optional live-read labels remain absent. An access
+diagnostic still requires a valid employee, enterprise and independent permissions. Captions
+never select an application, source, command, grant or tool. The system prompt, message bound and
+workspace history bound stay with Core's runtime configuration.
+
+## Conversational provider resolution
+
+`DefaultCopilotOrchestrationService.providerConfiguration` binds the effective
+provider configuration for conversation, intent planning, Workspace, probes,
+and recurring-budget management. The active Copilot API can inherit provider
+activation when the shared provider value is null or absent. Explicit disablement
+and an inactive API keep conversational inference unavailable. The shared
+provider still validates the selected adapter, credentials, limits and budget.
+
+Implicit selection stays local when external transports are also enabled. An
+explicitly selected external conversational adapter uses the existing provider
+qualification checks. Conversation profiles exclude image detail and web search.
+Other provider consumers keep their own policies and selection. Core does not
+alter the shared adapter or profile configuration.
+
 Deterministic module inventory routes apply to counts, lists and exports.
 Explanations of module ownership/responsibility stay on governed knowledge
 retrieval, even when the question contains "which" or "what". This routing
@@ -58,9 +82,22 @@ The former `createOwnedWorkbenchRecord` extension point is replaced by
 `createOwnedSchemaRecord`. Move overrides to that existing orchestration helper;
 custom route paths can be handled there while retaining canonical API semantics.
 Do not introduce a new frontend/backend operation registry. Existing target-module
-and connection configuration remains the deployment boundary. Schema writes are
-Staged-only; publication is a separate domain operation. Idempotency forwarding
-is not durable replay protection and ordered plan writes are not a transaction.
+and connection configuration remains the deployment boundary. Standard
+Product and PriceRow authoring uses the Staged publication. When both the
+authority and connection are omitted, Core asks nConfig for the common Staged
+receiver and snapshots its connection alias and publication. Missing or split
+Staged ownership leaves execution unavailable. Preserve explicit routing and
+bind the exact resolved target in the approved plan. Publication remains a
+separate domain operation. Idempotency forwarding is not durable replay
+protection and ordered plan writes are not a transaction.
+## Employee Project Scope
+
+Core uses authenticated project scope when supplied. An existing explicit
+deployment scope alias takes precedence over the default derived from nConfig's
+`runtimeIdentity.projectCode`. Early or detached runtimes use the existing
+project metadata getter. Customer source records can bind the canonical project
+code through their existing ownership and access policy.
+
 ## Non-Authoritative Access Explanations
 
 Core may compose bounded initial-prerequisite diagnostics from existing grants

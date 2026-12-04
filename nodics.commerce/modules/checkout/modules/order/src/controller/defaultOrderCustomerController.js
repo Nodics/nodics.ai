@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module order/src/controller/defaultOrderCustomerController @description Maps customer Order read inputs to Order-owned facade operations. @layer controller @owner order */
+/**
+ * @module order/src/controller/defaultOrderCustomerController
+ * @description Maps customer Order read inputs to Order-owned facade operations.
+ * @layer controller
+ * @owner order
+ * @override A later active module can extend DefaultOrderCustomerController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Applies route params and query values to a customer Order request. @param {Object} request Nodics request. @returns {Object} Request. */
     applyHttp: function (request) {
@@ -21,14 +27,14 @@ module.exports = {
         request.query = Object.assign({}, request.query || {}, http.query || {});
         return request;
     },
-    /** Invokes a customer Order facade operation. @param {string} operation Operation. @param {Object} request Request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Response. */
+    /** Invokes a customer Order facade operation. @param {string} operation Operation. @param {Object} request Request. @param {Function} callback Optional callback. @returns {Promise<*>} Response. */
     invoke: function (operation, request, callback) {
         const promise = FACADE.DefaultOrderCustomerFacade[operation](this.applyHttp(request)).then(data => ({ data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
-    /** Reads a customer-owned Order. @param {Object} request Request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Response. */
+    /** Reads a customer-owned Order. @param {Object} request Request. @param {Function} callback Optional callback. @returns {Promise<*>} Response. */
     read: function (request, callback) { return this.invoke('read', request, callback); },
-    /** Lists customer-owned Orders. @param {Object} request Request. @param {Function} callback Optional callback. @returns {Promise<Object>|void} Response. */
+    /** Lists customer-owned Orders. @param {Object} request Request. @param {Function} callback Optional callback. @returns {Promise<*>} Response. */
     listOwn: function (request, callback) { return this.invoke('listOwn', request, callback); }
 };

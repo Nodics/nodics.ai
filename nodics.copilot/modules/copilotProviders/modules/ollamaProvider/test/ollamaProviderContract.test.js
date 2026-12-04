@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module ollamaProvider/test/ollamaProviderContract.test
+ * @description Checks Ollama’s owner defaults for endpoint, model, limits, generation and capabilities.
+ * @layer test
+ * @owner ollamaProvider
+ * @override Extend the ollamaProvider test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -16,7 +24,7 @@ const adapter = require('../src/service/defaultOllamaCopilotProviderAdapterServi
 const properties = require('../config/properties').copilot.providers.adapters.ollama;
 
 test('Ollama properties own endpoint, model, limits, generation, and capability metadata', () => {
-    assert.equal(properties.enabled, false);
+    assert.equal(properties.enabled, true);
     assert.equal(properties.handler, 'DefaultOllamaCopilotProviderAdapterService');
     assert.equal(properties.credential.mode, 'NONE');
     assert.equal(properties.connection.host, '127.0.0.1');

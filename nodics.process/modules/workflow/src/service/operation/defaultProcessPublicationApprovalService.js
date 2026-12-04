@@ -12,9 +12,81 @@
 'use strict';
 
 const crypto = require('crypto');
+const fixedStartRequests = new WeakMap();
+const employeeStartCredentials = new WeakMap();
 
-/** @module workflow/service/operation/DefaultProcessPublicationApprovalService @description Starts the fixed CMS publication approval workflow from bounded service-authenticated context. */
+/**
+ * @module workflow/service/operation/DefaultProcessPublicationApprovalService
+ * @description Starts the fixed CMS publication approval workflow from bounded service-authenticated context.
+ * @layer service
+ * @owner workflow
+ * @override A later active module can extend DefaultProcessPublicationApprovalService through the service loader using the same artifact name.
+ */
 module.exports = {
+    /**
+     * Takes the employee proof only from the private fixed POST before the controller creates the business operation.
+     * The native runtime authentication on the request stays independent. The captured credential never becomes a DTO field.
+     */
+    withPrivateStartInput: async function (request, proceed) {
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+        const http = request.httpRequest;
+        const body = http?.body;
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+        const supplied = Object.hasOwn(body, 'authToken');
+        const proof = supplied ? body.authToken : undefined;
+        delete body.authToken;
+        let conflicting = false;
+        for (const projection of [request.body, request.runtimeOperation, request.publicationApproval]) {
+            if (projection && projection !== body && Object.hasOwn(projection, 'authToken')) {
+                delete projection.authToken;
+                conflicting = true;
+            }
+        }
+        if (conflicting || Object.keys(http.headers || {}).some(key => key.toLowerCase() === 'accesstoken') ||
+            (supplied && (typeof proof !== 'string' || proof.length > 32768 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(proof)))) {
+            throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+        }
+        if (supplied) employeeStartCredentials.set(request, proof);
+        try {
+            return await proceed();
+        } finally {
+            employeeStartCredentials.delete(request);
+        }
+    },
+    /** Forbids creating a fixed CMS approval through generic, trigger or arbitrary service starts, even when an older version is selected. */
+    assertFixedStart: function (command) {
+        if (!fixedStartRequests.has(command)) throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+    },
+    /** Checks whether this pinned CMS definition requires an original employee for a new instance. */
+    requiresEmployeeStart: function (version) {
+        return version?.definitionCode === 'cmsPublicationApproval' &&
+            (version.policy?.actorPolicy !== undefined ||
+                version.graph?.nodes?.some(node => node.type === 'TASK' && node.policy?.actorPolicy !== undefined) === true);
+    },
+    /** Requires the fixed private CMS path, signed Staged owner and live employee scope before Process persists a new governed start. */
+    assertEmployeeStart: async function (command) {
+        const request = fixedStartRequests.get(command);
+        const refuse = () => { throw new CLASSES.NodicsError('ERR_PROCESS_00028'); };
+        if (!request) return refuse();
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+        const caller = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'cms');
+        const context = command.runtimeOperation.context;
+        const scope = caller.runtimeScope;
+        const placements = SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology().filter(placement =>
+            placement.runtimeRole?.publication === 'STAGED' && placement.modules.includes('cms') && !placement.remoteModules.includes('cms') &&
+            ['projectCode', 'environmentCode', 'serverCode', 'instanceCode'].every(key => placement[key] === scope[key]));
+        const owned = SERVICE.DefaultDeploymentModuleOwnershipService.functionalModulePlacements('cms').some(owner =>
+            owner.publication === 'STAGED' && owner.environment === scope.environmentCode && owner.server === scope.serverCode);
+        if (caller.principalType !== 'service' || caller.isSystem || placements.length !== 1 || !owned ||
+            request.tenant !== context.tenantCode || !context.requestedBy || !context.enterpriseCode) return refuse();
+        const proof = employeeStartCredentials.get(request);
+        if (!proof) return refuse();
+        const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({authToken: proof});
+        const employee = verified?.code === 'SUC_SYS_00000' && verified.result;
+        if (!employee || employee.tokenType !== 'access' || employee.principalType !== 'human' || employee.isSystem ||
+            employee.serviceId || employee.runtimeScope || employee.tenant !== request.tenant ||
+            employee.entCode !== context.enterpriseCode || employee.loginId !== context.requestedBy) return refuse();
+    },
     /** Builds a deterministic instance identity so response loss and retries cannot create duplicate approvals. */
     instanceCode: function (publicationCode, publicationRevision) {
         return 'cmsPublicationApproval-' + crypto.createHash('sha256')
@@ -103,12 +175,12 @@ module.exports = {
     diagnose: async function (request) {
         let input = this.diagnosticInput(request);
         let definition = await SERVICE.DefaultProcessDefinitionService.get({ tenant: request.tenant,
-            query: { code: 'cmsPublicationApproval' }, searchOptions: { limit: 1 }, authData: request.authData })
+            query: { code: 'cmsPublicationApproval' }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData })
             .then(response => response && response.result && response.result[0]);
         if (!definition) return { code: 'SUC_PROCESS_00008',
             data: this.diagnostic('WORKFLOW_DEFINITION_MISSING', input) };
         let instance = await SERVICE.DefaultProcessInstanceService.get({ tenant: request.tenant,
-            query: { code: input.workflowRef }, searchOptions: { limit: 1 }, authData: request.authData })
+            query: { code: input.workflowRef }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData })
             .then(response => response && response.result && response.result[0]);
         if (!instance) return { code: 'SUC_PROCESS_00008',
             data: this.diagnostic('TASK_REFERENCE_MISSING', input) };
@@ -122,11 +194,11 @@ module.exports = {
         input.publicationRevision = context.publicationRevision;
         let taskResponse = await SERVICE.DefaultProcessTaskService.get({ tenant: request.tenant,
             query: { instanceCode: instance.code, status: { $in: ['OPEN', 'CLAIMED', 'ESCALATED'] } },
-            searchOptions: { limit: 1 }, authData: request.authData });
+            searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData });
         let task = taskResponse && taskResponse.result && taskResponse.result[0];
         if (!task) {
             let fallback = await SERVICE.DefaultProcessTaskService.get({ tenant: request.tenant,
-                query: { instanceCode: instance.code }, searchOptions: { limit: 1 }, authData: request.authData });
+                query: { instanceCode: instance.code }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData });
             task = fallback && fallback.result && fallback.result[0];
         }
         const completedDecision = task?.status === 'COMPLETED' && typeof task.decision?.approved === 'boolean';
@@ -146,11 +218,18 @@ module.exports = {
         }
         return { code: 'SUC_PROCESS_00008', data: this.diagnostic('WAITING_REVIEWER', input, instance, task) };
     },
+    /** Looks up only the fixed definition and distinguishes a confirmed absence from an invalid read. */
+    currentDefinition: async function (request) {
+        const read = await SERVICE.DefaultProcessDefinitionService.get({tenant: request.tenant,
+            query: {code: 'cmsPublicationApproval'}, searchOptions: {pageSize: 2, pageNumber: 1}, authData: request.authData});
+        if (!Array.isArray(read?.result) || read.result.length > 1 ||
+            (read.result.length && read.result[0]?.code !== 'cmsPublicationApproval'))
+            throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+        return read.result[0];
+    },
     /** Ensures the framework-owned approval definition through the governed nImport contribution installer. */
     ensureDefinition: async function (request) {
-        let definition = await SERVICE.DefaultProcessDefinitionService.get({ tenant: request.tenant,
-            query: { code: 'cmsPublicationApproval' }, searchOptions: { limit: 1 }, authData: request.authData })
-            .then(response => response && response.result && response.result[0]);
+        let definition = await this.currentDefinition(request);
         if (definition) return definition;
         let releaseCode = 'cms:cmsPublicationApproval';
         let catalogue = await SERVICE.DefaultDataReleaseService.getCatalogue({ tenant: request.tenant,
@@ -164,7 +243,7 @@ module.exports = {
             releaseRequest: { dataType: 'init', releaseCodes: [releaseCode],
                 expectedReleases: { [releaseCode]: releases[0].version } } });
         definition = await SERVICE.DefaultProcessDefinitionService.get({ tenant: request.tenant,
-            query: { code: 'cmsPublicationApproval' }, searchOptions: { limit: 1 }, authData: request.authData })
+            query: { code: 'cmsPublicationApproval' }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData })
             .then(response => response && response.result && response.result[0]);
         if (!definition) throw new CLASSES.NodicsError('ERR_PROCESS_00002', 'CMS publication approval definition installation failed');
         return definition;
@@ -174,7 +253,7 @@ module.exports = {
         let lifecycle = SERVICE.DefaultProcessRuntimeLifecycleService;
         let taskResponse = await SERVICE.DefaultProcessTaskService.get({ tenant: request.tenant,
             query: { instanceCode: instance.code, status: { $in: ['OPEN', 'CLAIMED', 'ESCALATED'] } },
-            searchOptions: { limit: 1 }, authData: request.authData });
+            searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData });
         let existingTask = taskResponse && taskResponse.result && taskResponse.result[0];
         if (existingTask || instance.status !== 'WAITING' || !instance.currentNode) return existingTask;
         let version = await lifecycle.requireVersion(request, instance.definitionCode, instance.version);
@@ -193,14 +272,9 @@ module.exports = {
             !Number.isInteger(Number(input.publicationRevision)) || !input.sourceVersion || !input.correlationId) {
             throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Publication approval request is invalid');
         }
-        await this.ensureDefinition(request);
         let instanceCode = this.instanceCode(input.publicationCode, Number(input.publicationRevision));
         let existing = await SERVICE.DefaultProcessInstanceService.get({ tenant: request.tenant, query: { code: instanceCode },
-            searchOptions: { limit: 1 }, authData: request.authData }).then(response => response && response.result && response.result[0]);
-        if (existing) {
-            let task = await this.repairWaitingTask(request, existing);
-            return { code: 'SUC_PROCESS_00007', data: { instance: existing, task: task, replay: true } };
-        }
+            searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData }).then(response => response && response.result && response.result[0]);
         let context = {
             publicationCode: input.publicationCode,
             publicationRevision: Number(input.publicationRevision),
@@ -218,9 +292,40 @@ module.exports = {
         if (Buffer.byteLength(JSON.stringify(context), 'utf8') > 65536) {
             throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Publication approval context exceeds the allowed boundary');
         }
-        return SERVICE.DefaultProcessRuntimeLifecycleService.startInstance(Object.assign({}, request, {
+        const lifecycle = SERVICE.DefaultProcessRuntimeLifecycleService;
+        const command = Object.assign({}, request, {
             runtimeOperation: { definitionCode: 'cmsPublicationApproval', instanceCode: instanceCode,
                 name: 'CMS Publication ' + input.publicationCode, context: context }
-        }));
+        });
+        fixedStartRequests.set(command, request);
+        try {
+            if (existing) {
+                if (existing.definitionCode !== 'cmsPublicationApproval' || !Number.isSafeInteger(existing.version) || existing.version < 1)
+                    throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+                const pinned = await lifecycle.requireVersion(request, existing.definitionCode, existing.version);
+                if (!pinned || pinned.definitionCode !== existing.definitionCode || pinned.version !== existing.version)
+                    throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+                if (this.requiresEmployeeStart(pinned)) {
+                    if (existing.context?.publicationCode !== context.publicationCode || existing.context?.publicationRevision !== context.publicationRevision ||
+                        existing.context?.sourceVersion !== context.sourceVersion || existing.context?.tenantCode !== context.tenantCode ||
+                        existing.context?.enterpriseCode !== context.enterpriseCode || existing.context?.requestedBy !== context.requestedBy)
+                        throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+                    await this.assertEmployeeStart(command);
+                }
+                const task = await this.repairWaitingTask(request, existing);
+                return { code: 'SUC_PROCESS_00007', data: {instance: existing, task, replay: true} };
+            }
+            const definition = await this.currentDefinition(request);
+            if (!definition) {
+                // Prove the native signer's scope before the first possible nImport write.
+                await this.assertEmployeeStart(command);
+                await this.ensureDefinition(request);
+            } else if (employeeStartCredentials.has(request)) {
+                await this.assertEmployeeStart(command);
+            }
+            return await lifecycle.startInstance(command);
+        } finally {
+            fixedStartRequests.delete(command);
+        }
     }
 };

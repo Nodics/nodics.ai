@@ -13,9 +13,12 @@ bundle approval or automatic activation authority.
 Setup status is human/access-token and enterprise-bound. Its
 [read authority boundary](llm/contracts/publication-setup.md#read-authority-boundary)
 does not authorize foreign aggregate observation through a runtime credential.
-The separate [exact-plan observer](llm/contracts/setup-observation.md) is disabled
-by default: require reviewed deployment/plan authority and the dedicated explicit
-permission before any private canonical owner reads. Never modify signed claims,
+The separate [exact-plan observer](llm/contracts/setup-observation.md) requires
+reviewed plan authority and the dedicated signed permission before private owner
+reads. Derive native caller admission from the signed BackOffice placement, its
+active plan owner and the reviewed plan bound to the selected preparation recipe.
+Preserve explicit disablement and require opt-in for custom caller maps.
+Never modify signed claims,
 borrow human identity or expose that internal persistence context to actions.
 BASELINE must preserve canonical non-ready CMS states, release identity and safe
 workflow/task diagnostics through an explicit scalar projection. Never turn pending
@@ -36,16 +39,18 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.foundation guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
 ## Module Work Rules
 
-Keep approval bridge transport type and required Workflow publication selector defaults in
-nPublish properties. Keep actual connection names and provider opt-ins explicit
-in deployment configuration; never turn the default null connection into an
-inferred target. Require the policy's local DMS module owner and explicit STAGED sourcePublication.
+Keep approval bridge transport type and required Workflow publication selector
+defaults in nPublish properties. Resolve the unique declared Workflow receiver
+when no connection override is supplied. Require verified HTTPS for the
+receiver call. Preserve deliberate connection overrides and independent
+provider opt-ins. Require the policy's local DMS module owner and explicit
+STAGED sourcePublication.
 Route Workflow with targetAuthority.publication OPERATIONAL, preserving optional
 exact server/environment pins. Reject retired role selectors; preserve scope,
 signed requester/execution claims and permission guards.
@@ -53,9 +58,11 @@ signed requester/execution claims and permission guards.
 Approval is permission-based, including for the original requesting user.
 Shared deployment callbacks retain signed deployment identity; separately bind
 the exact claimed business enterprise to the stored publication. Cross-enterprise
-use requires the explicit bounded `approvalWorkflow.runtimeEnterpriseScope`
-selection. Never derive this authority from an enterprise header or widen human
-submission scope; cover absent, malformed and foreign selections.
+use requires the current receiver-local nAuth `publish/runtimeEnterprises`
+approval. The existing explicit false disables cross-enterprise use. An
+explicit true permits a legacy list only after confirmed absence. Recheck the original signed
+request and exact approval before writes or returning evidence. An enterprise
+header supplies no authority. Preserve the separate human and domain grants.
 Native requester binding proves provenance, not separation of users. Reuse
 Process authority and preserve scoped identity and immutable decision evidence;
 do not add a username-based admin bypass or reinstate self-approval exclusion.
@@ -114,3 +121,11 @@ Foundation-wide exemption or caller-supplied classification is permitted.
 
 
 A provider may admit retry of a failed legacy rollback only through canRetryRejectedRollback returning exactly true after fresh owner checks. CMS admits only its transaction-scoped ERR_CMS_00116 rejection, a contiguous Online to Rolling Back to Failed journal, unchanged activation/predecessor identities and the same current Online pointer. Retry appends audit evidence and uses current pointer fencing; it never rewrites the old journal or activates a new revision. Timeouts, response loss, incomplete history and other failures remain blocked unless the existing qualified command receipt contract proves recovery.
+
+Store selected reference observation envelopes and reviewed catalogues in their
+owning module's existing test/evidence scope. Keep only nPublish's existing exact
+moduleName/path/checksum selector in properties. Derive the revision from the
+verified bytes and match any explicit pin. Reuse the same bounded
+module-confined reader; a path move cannot change bytes, authority, revision or
+profile/stage identities. Missing deployed bytes must fail closed. See the
+[plan contract](llm/contracts/setup-observation.md#reviewed-plan).

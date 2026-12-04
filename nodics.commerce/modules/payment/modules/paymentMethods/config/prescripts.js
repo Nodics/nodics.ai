@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentMethods/config/prescripts @description Declares no Phase 1 prescripts. @layer config @owner paymentMethods */
+/**
+ * @module paymentMethods/config/prescripts
+ * @description Declares no Phase 1 prescripts.
+ * @layer config
+ * @owner paymentMethods
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

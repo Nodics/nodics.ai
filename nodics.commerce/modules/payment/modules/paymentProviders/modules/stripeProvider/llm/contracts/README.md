@@ -2,19 +2,18 @@
 
 ## Explicit deployment selection
 
-The owning module defaults to `enabled: false`, `maturity: "OFFLINE_CONFORMANCE"`,
-`sandboxOnly: true`, and `liveQualified: false`. A Commerce role or module
-relocation never enables the provider. An intended isolated local/test runtime
-may override only `stripeProvider.enabled: true` through ordinary configuration
-layering. Inherit the sandbox and maturity defaults; selection neither grants
-payment authority nor qualifies a live integration. Staged catalogue runtimes
-remain disabled without a redundant override or role-specific maturity label.
+The owning module contributes the offline Card implementation and its
+operation contract to `commerce.payment.providerBindings`. New authorization
+requires an explicit `commerce.payment.providerSelection.CARD = "stripe-sandbox"`
+on an Operational placement with the local/test deployment class. A loaded
+module supplies implementation availability. The server still derives signed
+Commerce authority and validates the method. Staged has no simulator selection.
 
 ## Offline Original Capture
 
-No method in this adapter contacts Stripe or moves funds. Provider properties
-remain `sandboxOnly: true`, `liveQualified: false`; no enabling flags are changed.
-Legacy execute behavior is unchanged unless explicit new mode is selected.
+The adapter runs offline and returns simulated funds evidence.
+Payment retains the mode in its original operation intent. Legacy unbound
+receipts remain ineligible for guarded Order refunds.
 
 `captureBinding` / `captureOriginal` accept only CARD captures explicitly marked
 `LOCAL_SANDBOX_DEMO`. Binding includes tenant, enterprise, owner, Order, method,
@@ -59,10 +58,10 @@ recovery work under the original identity, never permission for a fresh key.
 
 ## Native Integration And Proof Limits
 
-Checkout must set the mode from trusted server-owned local-demo configuration,
-not forward a browser selection. Capture already needs a persisted Order and
-trusted owner/amount/currency; enterprise can come from the existing signed
-authData.entCode/enterpriseCode. Order must propagate `sandbox: true`,
+Checkout gets the admitted mode through Payment Core's provider selection.
+Capture uses the retained authorization mode, the persisted Order and the
+trusted owner, amount and currency. Enterprise comes from the existing signed
+`authData.entCode` or `authData.enterpriseCode`. Order must propagate `sandbox: true`,
 `sandboxMode: LOCAL_SANDBOX_DEMO` and `maturity: OFFLINE_CONFORMANCE` from Payment
 preflight/results without exposing private receipts to customer channels.
 
@@ -80,3 +79,7 @@ cross-worker atomicity or live financial execution.
 Validation lives in Payment Core's paymentOriginalCaptureSandboxContract and
 paymentCardOriginalCaptureContract tests, using the real adapter with isolated
 generated owners and guarded authority fixtures. No runtime or network is needed.
+
+## Original empty offline authorization
+
+The simulated Card provider can reproduce the terminal void receipt for its own retained zero-value authorization on a Local or Test operational receiver. The receipt binds the original authorization, native reference, tenant, Enterprise, customer, Cart, Order, currency and original void key. Payment persists the deterministic result through its generated owner. The code sends no network request, takes no provider token and creates no capture or refund.

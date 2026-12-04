@@ -12,7 +12,7 @@
 /**
  * @module nTooling/service/command/defaultProjectCommandService
  * @description Executes framework-owned project command aliases discovered from project package, environment server and acceptance-script structure.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects customize behavior through module structure and layered configuration; framework command execution and validation remain owned by nTooling.
  */
@@ -23,6 +23,8 @@ const { spawnSync } = require('child_process');
 const toolingCommandService = require('../defaultToolingCommandService');
 const localRuntimeCredentials = require('../project/defaultProjectLocalRuntimeCredentialService');
 
+const commandDefaults = require('../../../config/properties').tooling.commands;
+
 module.exports = {
     /**
      * Executes a project command operation.
@@ -30,7 +32,7 @@ module.exports = {
      * @returns {Promise<boolean>} Whether the operation completed.
      */
     run: async function (context) {
-        const operation = context.command.operation || 'validate';
+        const operation = context.command.operation || commandDefaults['project:validate'].operation;
         const environment = toolingCommandService.readOption(context.args, '--environment');
         if (operation === 'validate') {
             this.validateProject(context.home, environment);
@@ -310,7 +312,7 @@ module.exports = {
                 "home": "project",
                 "args": ["dockerLocal", "soak"]
             },
-            "acceptance:agora-commerce:docker": {
+            "acceptance:commerce:docker": {
                 "type": "frameworkCommand",
                 "command": "project:container-qualification",
                 "home": "project",

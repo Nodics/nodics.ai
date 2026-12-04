@@ -9,7 +9,13 @@
 
  */
 
-/** @module testimonial/service/DefaultTestimonialBackofficeCapabilityService @description Publishes the concrete testimonial-owned BackOffice capability projection. @layer service @owner testimonial */
+/**
+ * @module testimonial/service/DefaultTestimonialBackofficeCapabilityService
+ * @description Publishes the concrete testimonial-owned BackOffice capability projection.
+ * @layer service
+ * @owner testimonial
+ * @override A later active module can extend DefaultTestimonialBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "customer-engagement-testimonial",
@@ -64,7 +70,7 @@ const capability = {
                 ]
             },
             "help": {
-                "summary": "Curate provenance-safe candidates while preserving original customer evidence."
+                "summary": "A submission stays private. Check Consent & Rights for the participant’s verified permission and Editorial Versions for the approved wording before using a quote."
             },
             "parentModuleName": "engagementCore"
         },
@@ -107,7 +113,7 @@ const capability = {
                 ]
             },
             "help": {
-                "summary": "Manage immutable editorial versions, customer confirmation, and approval."
+                "summary": "Check which wording the participant confirmed and which version a reviewer approved. Keep the submission private while either is outstanding."
             },
             "parentModuleName": "engagementCore"
         },
@@ -152,7 +158,7 @@ const capability = {
                 ]
             },
             "help": {
-                "summary": "Inspect attribution, channel, region, duration, likeness, and media rights."
+                "summary": "Check who confirmed the quote, the approved attribution, where it may appear and when permission expires. A form submission alone does not grant publication permission."
             },
             "parentModuleName": "engagementCore"
         },
@@ -231,7 +237,7 @@ const capability = {
                 }
             ],
             "help": {
-                "summary": "Preview, schedule, publish, hide, expire, and repair testimonial projections through domain and nPublish contracts."
+                "summary": "Check existing publications against participant permission and the approved version. Use Emergency hide to remove a quote immediately. Reconcile checks existing visibility after a consent change."
             },
             "parentModuleName": "engagementCore"
         }

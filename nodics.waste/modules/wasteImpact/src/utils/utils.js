@@ -12,7 +12,7 @@
 /**
  * @module wasteImpact/utils/utils
  * @description Reserved utils contribution registry for wasteImpact.
- * @layer utils
+ * @layer module
  * @owner wasteImpact
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

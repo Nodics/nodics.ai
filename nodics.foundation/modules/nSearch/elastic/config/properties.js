@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nSearch/elastic/config/properties
  * @description Defines default nSearch configuration used during module startup and layering.
  * @layer config
- * @owner nSearch
+ * @owner elastic
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -29,8 +29,6 @@ module.exports = {
                 options: {
                     connectionHandler: 'DefaultElasticSearchEngineConnectionHandlerService',
                     schemaHandler: 'DefaultElasticSearchSchemaHandlerService',
-                    fullIndexDataQuery: {},
-                    incrementalIndexDataQuery: {},
 
                     existsOptions: {
                         //level: 'indices'
@@ -44,9 +42,7 @@ module.exports = {
                         op_type: 'index'
                     },
 
-                    bulkOptions: {
-                        op_type: 'create'
-                    },
+                    bulkOptions: {},
 
                     searchOptions: {
 
@@ -74,69 +70,9 @@ module.exports = {
 
                 },
                 connection: {
-                    hosts: ['http://localhost:9200'],
-                    log: 'info',
-                    deadTimeout: 1000
+                    hosts: ['http://localhost:9200']
                 }
             }
-        },
-
-        // profile: {
-        //     elastic: {
-        //         options: {
-        //             connectionHandler: 'DefaultElasticSearchEngineConnectionHandlerService',
-        //             schemaHandler: 'DefaultElasticSearchSchemaHandlerService',
-        //             fullIndexDataQuery: {},
-        //             incrementalIndexDataQuery: {},
-
-        //             existsOptions: {
-        //                 //level: 'indices'
-        //             },
-
-        //             healthOptions: {
-        //                 level: 'indices'
-        //             },
-
-        //             saveOptions: {
-        //                 op_type: 'index'
-        //             },
-
-        //             bulkOptions: {
-        //                 op_type: 'create'
-        //             },
-
-        //             searchOptions: {
-
-        //             },
-
-        //             removeOptions: {
-
-        //             },
-
-        //             removeIndexOptions: {
-
-        //             },
-
-        //             schemaGetOptions: {
-
-        //             },
-
-        //             schemaPutOptions: {
-
-        //             },
-
-        //             refreshOptions: {
-        //                 ignore_unavailable: false,
-        //                 expand_wildcards: 'all'
-        //             }
-
-        //         },
-        //         connection: {
-        //             hosts: ['http://localhost:9200'],
-        //             log: 'info',
-        //             deadTimeout: 1000
-        //         }
-        //     }
-        // }
+        }
     }
 };

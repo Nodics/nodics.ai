@@ -38,6 +38,23 @@ module.exports = {
         throw error;
     },
 
+    /**
+     * Dispatches a fixed facade operation through its effective owner service.
+     * @param {string} name Loader-visible service name.
+     * @param {Object} standalone Service export for offline callers without a registry.
+     * @param {string} operation Facade-selected owner operation.
+     * @param {...*} args The unchanged owner operation arguments.
+     * @returns {*} Owner result.
+     * @throws {Error} If the effective owner is incomplete or absent.
+     */
+    invokeOwner: function (name, standalone, operation, ...args) {
+        const owner = typeof SERVICE === 'undefined' ? standalone : SERVICE[name];
+        if (typeof owner?.[operation] !== 'function') {
+            this.fail('ERR_WASTE_RUNTIME_UNAVAILABLE', name + ' is unavailable');
+        }
+        return owner[operation](...args);
+    },
+
     /** Resolves a request idempotency key. */
     idempotencyKey: function (request) {
         return request.idempotencyKey || request.payload && request.payload.idempotencyKey || request.requestId;
@@ -48,12 +65,12 @@ module.exports = {
         request = request || {};
         let payload = request.payload || {};
         let collectionPoint = Object.assign({}, payload.collectionPoint || {}, { code: request.params && request.params.collectionPointCode || payload.collectionPointCode || payload.collectionPoint && payload.collectionPoint.code });
-        return Promise.resolve(acceptanceService.evaluate({ collectionPoint: collectionPoint, rules: payload.rules || [], facts: payload.facts || payload.submission || {} }));
+        return Promise.resolve(this.invokeOwner('DefaultWasteAcceptancePolicyService', acceptanceService, 'evaluate', { collectionPoint: collectionPoint, rules: payload.rules || [], facts: payload.facts || payload.submission || {} }));
     },
 
     /** Searches Waste collection centres through role-aware business filters. */
     searchCollectionCentres: function (request) {
-        return collectionCentreService.search(request);
+        return this.invokeOwner('DefaultWasteCollectionCentreService', collectionCentreService, 'search', request);
     },
 
     /** Returns a sanitized generic submission payload for persistence by an owning generated service. */
@@ -72,7 +89,7 @@ module.exports = {
         let payload = request.payload || {};
         if (!payload.submission) this.fail('ERR_WASTE_SUBMISSION_REQUIRED', 'submission is required');
         if (!payload.targetStatus) this.fail('ERR_WASTE_TARGET_STATUS_REQUIRED', 'targetStatus is required');
-        return Promise.resolve(lifecycleService.transition(payload.submission, payload.targetStatus, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteSubmissionLifecycleService', lifecycleService, 'transition', payload.submission, payload.targetStatus, {
             idempotencyKey: this.idempotencyKey(request),
             correlationId: request.correlationId || payload.correlationId,
             now: payload.now
@@ -102,7 +119,7 @@ module.exports = {
     createAssetFromApprovedSubmission: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(assetCreationService.createFromApprovedSubmission(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetCreationService', assetCreationService, 'createFromApprovedSubmission', Object.assign({}, payload, {
             idempotencyKey: this.idempotencyKey(request),
             correlationId: request.correlationId || payload.correlationId,
             principalRef: request.authData && request.authData.principalRef
@@ -113,7 +130,7 @@ module.exports = {
     ownedAssets: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(assetCreationService.ownedAssets({
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetCreationService', assetCreationService, 'ownedAssets', {
             ownerRef: payload.ownerRef,
             authOwnerRef: request.authData && request.authData.ownerRef,
             assets: payload.assets || []
@@ -124,7 +141,7 @@ module.exports = {
     requestMarketplaceProjection: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(marketplaceProjectionService.requestProjection(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetMarketplaceProjectionService', marketplaceProjectionService, 'requestProjection', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -137,7 +154,7 @@ module.exports = {
     completeMarketplaceProjection: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(marketplaceProjectionService.completeProjection(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetMarketplaceProjectionService', marketplaceProjectionService, 'completeProjection', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             projection: Object.assign({}, payload.projection || {}, { code: request.params && request.params.projectionCode || payload.projection && payload.projection.code }),
             idempotencyKey: this.idempotencyKey(request),
@@ -150,7 +167,7 @@ module.exports = {
     closeMarketplaceProjection: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(marketplaceProjectionService.closeProjection(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetMarketplaceProjectionService', marketplaceProjectionService, 'closeProjection', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             projection: Object.assign({}, payload.projection || {}, { code: request.params && request.params.projectionCode || payload.projection && payload.projection.code }),
             idempotencyKey: this.idempotencyKey(request),
@@ -163,7 +180,7 @@ module.exports = {
     reserveAssetSale: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(saleTransferService.reserveSale(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetSaleTransferService', saleTransferService, 'reserveSale', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             idempotencyKey: this.idempotencyKey(request),
             correlationId: request.correlationId || payload.correlationId,
@@ -175,7 +192,7 @@ module.exports = {
     completeAssetSale: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(saleTransferService.completeSale(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetSaleTransferService', saleTransferService, 'completeSale', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             idempotencyKey: this.idempotencyKey(request),
             correlationId: request.correlationId || payload.correlationId,
@@ -187,7 +204,7 @@ module.exports = {
     cancelAssetSale: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(saleTransferService.cancelSale(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetSaleTransferService', saleTransferService, 'cancelSale', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             idempotencyKey: this.idempotencyKey(request),
             correlationId: request.correlationId || payload.correlationId,
@@ -199,7 +216,7 @@ module.exports = {
     reverseAssetSale: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(saleTransferService.reverseSale(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetSaleTransferService', saleTransferService, 'reverseSale', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             idempotencyKey: this.idempotencyKey(request),
             correlationId: request.correlationId || payload.correlationId,
@@ -211,7 +228,7 @@ module.exports = {
     requestAssetGift: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(giftTransferService.requestGift(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetGiftTransferService', giftTransferService, 'requestGift', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -224,7 +241,7 @@ module.exports = {
     acceptAssetGift: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(giftTransferService.acceptGift(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetGiftTransferService', giftTransferService, 'acceptGift', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -237,7 +254,7 @@ module.exports = {
     cancelAssetGift: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(giftTransferService.cancelGift(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetGiftTransferService', giftTransferService, 'cancelGift', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -250,7 +267,7 @@ module.exports = {
     requestAssetCouponRedemption: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(couponRedemptionService.requestRedemption(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetCouponRedemptionService', couponRedemptionService, 'requestRedemption', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -263,7 +280,7 @@ module.exports = {
     completeAssetCouponRedemption: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(couponRedemptionService.completeRedemption(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetCouponRedemptionService', couponRedemptionService, 'completeRedemption', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -276,7 +293,7 @@ module.exports = {
     cancelAssetCouponRedemption: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(couponRedemptionService.cancelRedemption(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetCouponRedemptionService', couponRedemptionService, 'cancelRedemption', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -289,7 +306,7 @@ module.exports = {
     requestAssetDonation: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(donationTransferService.requestDonation(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetDonationTransferService', donationTransferService, 'requestDonation', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -302,7 +319,7 @@ module.exports = {
     completeAssetDonation: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(donationTransferService.completeDonation(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetDonationTransferService', donationTransferService, 'completeDonation', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),
@@ -315,7 +332,7 @@ module.exports = {
     cancelAssetDonation: function (request) {
         request = request || {};
         let payload = request.payload || {};
-        return Promise.resolve(donationTransferService.cancelDonation(Object.assign({}, payload, {
+        return Promise.resolve(this.invokeOwner('DefaultWasteAssetDonationTransferService', donationTransferService, 'cancelDonation', Object.assign({}, payload, {
             asset: Object.assign({}, payload.asset || {}, { code: request.params && request.params.assetCode || payload.asset && payload.asset.code }),
             authOwnerRef: request.authData && request.authData.ownerRef,
             idempotencyKey: this.idempotencyKey(request),

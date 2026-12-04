@@ -21,6 +21,8 @@ Deep documentation lives in:
 
 ## Verification
 
+Response caching and diagnostic policies use the request's selected tenant. The runtime owns the physical adapter and channel inventory. If reading the selected cache policy fails, responses skip the cache. A diagnostics policy read failure also suppresses metric collection for that operation. Set cross-node invalidation to a Boolean to override event-based discovery.
+
 Run cache-focused tests when behavior changes, then run:
 
 ```bash

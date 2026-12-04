@@ -1,17 +1,11 @@
 # Digital Commerce And Coupon Marketplace Contract
 
-Status: planned implementation contract.
-
-This document records the backend architecture, principles, module ownership,
-extension model, examples, and step-by-step implementation path for making
-Nodics Commerce compatible with digital products and coupon marketplace
-journeys.
-
-It is intentionally placed in the Commerce LLM contracts lane because the
-capability affects multiple Commerce modules and must be discoverable by future
-developers and AI tools before implementation. It does not claim the behavior is
-fully implemented until schemas, services, tests, generated context, and module
-documentation are updated.
+This cross-module design records the original digital marketplace proposal,
+business ownership and implementation examples. The [Digital Core contract](../../modules/digitalCommerce/modules/digitalCore/llm/contracts/README.md)
+and the [current service owners](#strategy-registry-contract) describe the
+implemented extension points. Proposed package names and staged work items below
+capture the original design. Additions use the registered owner and its existing
+service, schema or handler.
 
 ## Business Scenario
 
@@ -947,6 +941,17 @@ LICENSE_KEY -> licenseAccess
 COUPON_CODE -> couponAccess
 ```
 
+The service names below illustrate the design proposal. For an extension to
+the current Framework, start with these implementing owners.
+
+| Operation | Source owner |
+| --- | --- |
+| Checkout availability, reservation and recovery for a selected Digital entry | [Digital checkout service](../../modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceCheckoutService.js) |
+| Persisted entitlement and purchase evidence | [Digital entitlement service](../../modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceEntitlementService.js) |
+| Retained Digital refund handling | [Digital refund service](../../modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceRefundService.js) |
+| Promotion coupon operations and protected issuance | [Promotion operations](../../modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js), [secure issuance](../../modules/baseCommerce/modules/promotion/src/service/defaultCouponSecureIssuanceService.js) |
+| Protected coupon reveal | [Promotion secure reveal](../../modules/baseCommerce/modules/promotion/src/service/defaultCouponSecureRevealService.js) |
+
 Suggested service contracts:
 
 ```text
@@ -1402,29 +1407,25 @@ Implementation must preserve:
 - source-free Commerce root;
 - module-level ownership and extension hierarchy.
 
-## Current Known Backend Gaps
+## Reconciliation with the implementation
 
-As of this planning contract, the current backend has these known gaps:
+The Digital Commerce group loads Digital Core. Product classifies digital
+sale types, and Digital Checkout obtains coupon availability and coordinates
+reservation, sale, delivery and release through Promotion. Digital Core owns
+the generated entitlement, delivery and reversal records. Promotion retains the
+coupon sale and benefit states. Customer claim, redemption and original-key
+recovery recheck the purchased unit, merchant and customer authority.
 
-- some older Commerce records still use scalar `enterpriseCode` as transitional
-  request or persistence context while role-aware enterprise references are
-  adopted module by module;
-- `digitalCommerce` does not yet exist as a module group;
-- Product does not yet classify digital/coupon-code products as first-class
-  sellable digital products;
-- coupon-code pool availability is not exposed through a digital inventory
-  strategy;
-- cart mutation does not yet always return validation and calculation together;
-- cart calculation is separate from cart entry mutation;
-- checkout does not yet reserve coupon codes just before payment;
-- payment/order/fulfillment compensation does not yet release coupon-code
-  reservations;
-- digital entitlement and digital delivery evidence are not yet modeled;
-- coupon sale status and benefit status are not yet separated;
-- claim and redeem lifecycle is not yet complete for purchased coupon codes.
+| Evidence | Current owner |
+| --- | --- |
+| Loadable groups and modules | [Digital Commerce metadata](../../modules/digitalCommerce/package.json) |
+| Entitlement, delivery and reversal models | [Digital schemas](../../modules/digitalCommerce/modules/digitalCore/src/schemas/schemas.js) |
+| Purchased rights and provider units through Checkout | [Digital checkout](../../modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceCheckoutService.js) |
+| Retained sale and benefit states | [Promotion schemas](../../modules/baseCommerce/modules/promotion/src/schemas/schemas.js) |
 
-These gaps are implementation targets, not permission to bypass existing
-Product, Promotion, Checkout, Order, Payment, or Fulfillment contracts.
+Enterprise reference migration, individual provider qualification and installed
+acceptance retain their own scope. Consult each capability’s current owner
+contract before extending a flow or changing its historical storage identity.
 
 ## Implementation Reminder
 

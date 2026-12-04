@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/protectedSchemaProviderReadContract @description Isolated standard Mongo/cache privacy and independent evidence-owner admission fixtures; not live provider or installation qualification. @owner profile @layer test */
+/**
+ * @module profile/test/protectedSchemaProviderReadContract
+ * @description Isolated standard Mongo/cache privacy and independent evidence-owner admission fixtures; not
+ *   live provider or installation qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const foundation = "../../../../nodics.foundation/modules/";

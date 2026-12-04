@@ -13,10 +13,15 @@ preserving customer ownership and Product authority.
 
 Extend `shoppingList` when the use case is "keep these products for a later
 commerce journey." Examples include outfit ideas, gift ideas, replenishment
-candidates, or saved cart items. Add a new list type in configuration, define a
-bounded item limit, reuse the existing `/lists/:listType` customer APIs, and
-store only Product/variant/store/locale references plus lightweight intent
-metadata.
+candidates, or saved cart items. Extend the `listType` enum in both the
+`shoppingList` and `shoppingListEntry` schemas. The customer API discovers the
+types shared by both effective schemas. Use `shoppingList.customerApi.supportedListTypes`
+only when a deployment needs to narrow those choices. The existing
+`/lists/:listType` routes retain customer and Store scope plus an owner-defined
+item limit. Each addition claims a revision of the customer's Store list before
+creating or reactivating the entry. A retry can complete an interrupted addition
+from its original Product reference and entry revision. Concurrent requests for
+the last available place cannot both add an entry.
 
 Do not create another module for each saved-product journey unless the journey
 has a different owner or lifecycle. Do not store Profile data, pricing snapshots,
@@ -44,7 +49,15 @@ same route family. Never use a new wrapper layer or store-specific API.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceCustomer`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
-Documentation provenance release 0.0.3 preserves article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](data/manifest.json) selects it; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The shipping documentation section selects version `0.0.0` with the current Shopping List guide, search records and source references. Historical release bytes remain in the owner test fixtures. [Documentation manifest](data/manifest.json)
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.shoppingList.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

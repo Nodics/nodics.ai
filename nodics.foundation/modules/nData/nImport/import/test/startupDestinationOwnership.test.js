@@ -10,7 +10,9 @@
  */
 
 'use strict';
-/** @module import/test/startupDestinationOwnership @description Qualifies selected destination owners, explicit publication and local receipts without providers. @layer test @owner import */
+/** @module import/test/startupDestinationOwnership @description Qualifies selected destination owners, explicit publication and local receipts without providers. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -40,7 +42,7 @@ function fixture(t) {
         getRawModule: name => name === 'sourcePackage' ? { name, path: root } : undefined,
         getSelectedEnvironmentName: () => 'local', getServerName: () => 'selectedServer' };
     global.SERVICE = { DefaultSchemaAuthoringPolicyService: authoring,
-        DefaultDataInstallationService: { get: async request => { effects.push(request); return { code: 'SUC_DBS_00000', result: [] }; } } };
+        DefaultDataInstallationService: { get: async request => { effects.push(request); return { code: 'SUC_FIND_00000', result: [] }; } } };
     const release = { releaseCode: 'sourcePackage:seed', moduleName: 'sourcePackage', sectionCode: 'seed',
         dataType: 'core', sourceRoot: 'core-v001', version: '1.0.0', checksum: 'a'.repeat(64),
         declaredFiles: [file], destinationRole: 'RETIRED_ROLE_LABEL', environmentScope: ['LOCAL'], lifecycle: 'REFERENCE' };
@@ -131,8 +133,10 @@ test('folder lifecycle does not synthesize publication policy from runtime label
 
 test('disabled guards and malformed explicit module overrides cannot restore fallback admission', t => {
     const f = fixture(t);
-    f.policy.destinationEnforced = false;
-    assert.throws(() => f.service.validateDestination(f.release), /cannot be disabled/);
+    for (const attemptedOverride of [false, null, 0, "false"]) {
+        f.policy.destinationEnforced = attemptedOverride;
+        assert.throws(() => f.service.validateDestination(f.release), /cannot be disabled/);
+    }
     f.policy.destinationEnforced = true;
     for (const value of ['', null, false]) {
         f.header.sourcePackage.seed.options.moduleName = value;
@@ -400,4 +404,53 @@ test("manual destination policy requires local ownership and refuses retired rol
   properties.data.dataReleases.allowedDestinationRoles = ["WCMS_ONLINE"];
   assert.equal(base.isDestinationCompatible(release), false);
   assert.throws(() => base.validateDestination(release), /allowedDestinationRoles is retired/);
+});
+
+test("installer routing follows the original EXPLICIT release and unique installed receiver", t => {
+  const previous = global.SERVICE;
+  t.after(() => { global.SERVICE = previous; });
+  const release = { installer: "REVIEWED_INSTALLER", destinationRole: "RECEIVER", selectionPolicy: "EXPLICIT" };
+  const receiver = { server: "partnerOperations", connectionName: "partnerRoute", runtimeRole: { code: "RECEIVER", publication: "OPERATIONAL" } };
+  const placement = { serverCode: receiver.server, environmentCode: "deployment", runtimeRole: receiver.runtimeRole,
+    modules: ["publisher", "processor", "peer", "topology"], remoteModules: ["peer"] };
+  const registrations = { processor: "OriginalInstaller", peer: "RemoteInstaller", topology: "TopologyInstaller" };
+  let topology = [placement], refusePlacement = false;
+  const owner = {
+    runtimeTopology: () => topology,
+    selectedModuleMetadata(key, publication) {
+      assert.equal(key, "kind");
+      assert.equal(publication, "OPERATIONAL");
+      return placement.modules.map(moduleName => ({ moduleName }));
+    },
+    readSelectedModuleProperty(moduleName, fields, publication, options) {
+      assert.deepEqual(fields, ["data", "dataReleases", "installers", release.installer]);
+      assert.equal(publication, "OPERATIONAL");
+      assert.deepEqual(options, { optionalProperty: true });
+      assert.ok(["publisher", "processor"].includes(moduleName));
+      return registrations[moduleName];
+    },
+    staticModuleReceiver(moduleName, authority) {
+      assert.deepEqual(authority, { publication: "OPERATIONAL", server: "partnerOperations", environment: "deployment" });
+      return !refusePlacement && moduleName !== "topology" ? receiver : undefined;
+    },
+  };
+  global.SERVICE = { DefaultDeploymentModuleOwnershipService: owner };
+  assert.deepEqual(base.releaseInstallerReceiver(release), receiver);
+  assert.deepEqual(base.releaseInstallerReceiver(release, "OPERATIONAL"), receiver);
+  assert.equal(base.releaseInstallerReceiver(release, "STAGED"), undefined);
+  assert.equal(base.releaseInstallerReceiver({ ...release, selectionPolicy: "AUTOMATIC" }), undefined);
+  assert.equal(base.releaseInstallerReceiver({ ...release, invalidManifest: true }), undefined);
+  assert.equal(base.releaseInstallerReceiver({ ...release, destinationRole: "WRONG" }), undefined);
+  topology = [placement, { ...placement, serverCode: "ambiguousOperations" }];
+  assert.equal(base.releaseInstallerReceiver(release), undefined);
+  topology = [placement, { ...placement, nodeCode: "worker" }];
+  assert.deepEqual(base.releaseInstallerReceiver(release), receiver);
+  registrations.publisher = "AnotherInstaller";
+  assert.equal(base.releaseInstallerReceiver(release), undefined);
+  delete registrations.publisher;
+  delete registrations.processor;
+  assert.equal(base.releaseInstallerReceiver(release), undefined);
+  registrations.processor = "OriginalInstaller";
+  refusePlacement = true;
+  assert.equal(base.releaseInstallerReceiver(release), undefined);
 });

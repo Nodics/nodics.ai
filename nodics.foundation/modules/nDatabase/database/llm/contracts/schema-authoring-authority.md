@@ -50,9 +50,10 @@ module.exports = { projectCatalogue: { promotionCopy: {
 } } };
 ```
 
-Use the project's existing environment contribution to set
-`runtimeRole: { code: 'PROJECT_STAGED', publication: 'STAGED' }`. Never accept it
-from a browser. Mark derived publication schemas with
+The authoring server declares its role in its existing `package.json` under
+`nodics.runtimeRole`, for example `{ "code": "PROJECT_STAGED", "publication": "STAGED" }`.
+nConfig projects that server metadata into the effective runtime configuration.
+The browser cannot supply the publication stage. Mark derived publication schemas with
 `backoffice: { mutationMode: 'READ_ONLY', operations: ['search', 'read'] }`.
 These declarations do not implement a publishing workflow; wire the owning
 nPublish adapter/version provider before promising a live Published view.

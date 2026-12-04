@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/schemaAccessPolicyResolverService.test
+ * @description Verifies rules, tenant, principal context and masking when resolving access to schema fields.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
@@ -179,7 +186,7 @@ global.SERVICE.DefaultSchemaAccessPolicyService = {
             schemaName: 'product'
         });
         return Promise.resolve({
-            result: [{
+            code: 'SUC_FIND_00000', count: 1, result: [{
                 code: 'dbMask',
                 moduleName: 'catalog',
                 schemaName: 'product',
@@ -198,6 +205,50 @@ service.resolveAccess({}, Object.assign({}, context, {
     assert.strictEqual(dbDecision.effect, 'MASK');
     assert.strictEqual(dbDecision.policyCode, 'dbMask');
     assert.strictEqual(dbDecision.context.tenant, 'electronics');
+    return (async () => {
+        const originalConfig = global.CONFIG;
+        const read = global.SERVICE.DefaultSchemaAccessPolicyService;
+        const base = { moduleName: 'catalog', schemaName: 'product', propertyName: 'productDescription',
+            actions: ['read'], effect: 'ALLOW', appliesToTenants: ['another'] };
+        const rows = ['a', 'b', 'c', 'd', 'e'].map(code => ({ ...base, code }));
+        rows[4] = { ...rows[4], effect: 'MASK', appliesToTenants: ['electronics'] };
+        const calls = [];
+        global.CONFIG = { get: key => key === 'defaultPageSize' ? 2 : originalConfig.get(key) };
+        global.SERVICE.DefaultSchemaAccessPolicyService = { get: async request => {
+            assert.equal(request.tenant, 'default');
+            assert.equal(request.searchOptions.pageNumber, 1);
+            assert.deepEqual(request.searchOptions.sort, { code: 1, _id: 1 });
+            assert.equal(request.options.skipItemCache, true);
+            const cursor = request.query.code?.$gte;
+            calls.push(cursor);
+            const remaining = rows.filter(row => cursor === undefined || row.code >= cursor);
+            return { code: 'SUC_FIND_00000', count: remaining.length, result: remaining.slice(0, request.searchOptions.pageSize) };
+        } };
+        try {
+            const decision = await service.resolveAccess({}, { ...context, propertyName: 'productDescription' });
+            assert.equal(decision.effect, 'MASK');
+            assert.equal(decision.policyCode, 'e');
+            assert.deepEqual(calls, [undefined, 'b', 'd']);
+            for (const second of [undefined, [], [rows[0]], [rows[1], rows[1]], [{ ...rows[1], effect: 'DENY' }], [rows[1], { ...rows[2], schemaName: 'other' }]]) {
+                let count = 0;
+                global.SERVICE.DefaultSchemaAccessPolicyService.get = async () => count++ ?
+                    { code: 'SUC_FIND_00000', count: 4, result: second } : { code: 'SUC_FIND_00000', count: 5, result: rows.slice(0, 2) };
+                await assert.rejects(service.resolveAccess({}, context), /schema access policy/);
+            }
+            for (const invalid of [
+                { failed: true }, { acknowledged: false }, { code: 'SUC_SAVE_00000' }, { total: 3 }, { count: 2 },
+                { result: [{ ...rows[0], tenant: 'anotherStore' }] },
+                { result: [{ ...rows[0], appliesToTenants: 'another' }] }, { result: [{ ...rows[0], effect: 'UNKNOWN' }] }
+            ]) {
+                global.SERVICE.DefaultSchemaAccessPolicyService.get = async () => ({ code: 'SUC_FIND_00000', count: 1, result: [rows[0]], ...invalid });
+                await assert.rejects(service.resolveAccess({}, context), /schema access policy/);
+            }
+            assert.throws(() => service.resolveFromPolicies(context, [{ ...policies[0], condition: { projectDecision: true } }]), /requires its owner resolver/);
+            global.SERVICE.DefaultSchemaAccessPolicyService.get = async () => ({ success: false, result: [] });
+            await assert.rejects(service.resolveAccess({}, context), /Incomplete schema access policy page/);
+        } finally { global.CONFIG = originalConfig; global.SERVICE.DefaultSchemaAccessPolicyService = read; }
+    })();
+}).then(() => {
     global.CONFIG = {
         get: function (key) {
             if (key === 'schemaAccessPolicy') {

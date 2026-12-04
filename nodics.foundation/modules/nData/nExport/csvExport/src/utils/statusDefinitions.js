@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nData/nExport/csvExport/src/utils/statusDefinitions.js
- * @description Provides shared csvExport status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for csvExport status definitions. This file contributes no entries.
+ * @layer config
  * @owner csvExport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

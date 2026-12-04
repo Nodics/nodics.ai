@@ -2,7 +2,6 @@
     "name": "partnerWasteOverlay",
     "index": "99.71",
     "description": "Fixture partner Waste overlay proving later-loaded project data customization.",
-    "main": "nodics.js",
     "version": "0.0.0",
     "private": true,
     "license": "SEE LICENSE IN LICENSE",

@@ -11,16 +11,23 @@
 
 'use strict';
 
+const ownerDefaults = require('../config/properties').wcmsExperience;
 const assert = require('node:assert/strict');
 const resolver = require('../src/service/defaultWcmsExperienceResolverService');
 const projection = require('../src/service/defaultWcmsExperienceProjectionService');
 
-/** @module wcmsExperience/test/wcmsExperienceResolverContract @description Verifies first-slice WCMS Experience resolution behavior. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/wcmsExperienceResolverContract
+ * @description Verifies first-slice WCMS Experience resolution behavior.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 
 global.CONFIG = {
     get: key => key === 'wcmsExperience' ? {
         enabled: true,
-        resolver: {
+        resolver: { ...ownerDefaults.resolver,
             fallbackTargetType: 'DEFAULT',
             fallbackTargetCode: '*',
             defaultLocale: 'en-US',

@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "bpm",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "bpm",
+      "version": "0.0.6",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "e0779c4f1855e574d6d9f8573d2e2d661fcf9a28efb9ce085ff7acd7c5704fda",
+      "generatedHashes": {
+        "docs-v001/records/documentation/bpmDocumentationRelease005NodeData.js": "8411539b586374fc8f8c6df23f5f8ae3c6809150bde3ed01946950276e79b0dc",
+        "docs-v001/records/documentation/bpmDocumentationRelease005PageMetadataData.js": "6d73f95b3186058ac22390ba9b18d217c5a048a85bced1d2996d372ec82ad8e4",
+        "docs-v001/records/documentation/bpmDocumentationRelease006PublicationStateData.js": "391578c1b9dcef0a8722d70180e14bebd4e9e76e9540081149103f2748bc359b",
+        "docs-v001/records/documentation/bpmDocumentationRelease006SearchMetadataData.js": "72e6a32af3758342e15ff650fdf572a94b6e8430cd7e28b5b5281209a45b4074",
+        "docs-v001/records/documentation/bpmDocumentationRelease005ComponentData.js": "2ad1e7b7655519b30d60b3d68729423ae5cd85f2cb3bfc8d3da9c6beec256495",
+        "docs-v001/records/documentation/bpmDocumentationPageData.js": "9e9f520c2396420f1c8bd16aeb03e69ec2d765e6d4900e51f7aa8a674a27feca",
+        "docs-v001/records/documentation/bpmDocumentationRelease005RouteData.js": "4debc529bae581aba852fcf391c23d392fe3d64034b21ee8b80dad8cc3683e5e",
+        "docs-v001/headers/100_bpmDocumentationRelease006ContentPackHeader.js": "9cb55abf369094429aa9e2666be8eec44c41aed055be6da6914edc190345d492"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

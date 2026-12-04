@@ -18,12 +18,16 @@
 module.exports = {
   /** Copies trusted runtime context and allowlisted channel/proof input; credentials and browser grants are not cached. */
   input: function (request) {
+    const logger = SERVICE.DefaultLoggerService;
+    logger.assertSensitiveRequest(request);
     request.httpResponse?.setHeader("Cache-Control", "no-store");
-    return {
+    const input = {
       ...request,
       channel: request.httpRequest?.params?.channel,
       proof: request.httpRequest?.body?.proof,
     };
+    logger.inheritRequestPrivacy(input, request);
+    return input;
   },
   /** Begins configured channel sign-in and returns the accelerator's shared-form or Profile-handoff result. */
   enter: function (request, callback) {
@@ -33,9 +37,12 @@ module.exports = {
           this.input(request),
         ),
       )
-      .then((data) => ({ data }));
+      .then((data) => {
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+        return { data };
+      });
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then((result) => callback(null, result), callback);
   },
   /** Links a channel for the access-token customer selected by the secured route. */
   link: function (request, callback) {
@@ -45,8 +52,11 @@ module.exports = {
           this.input(request),
         ),
       )
-      .then((data) => ({ data }));
+      .then((data) => {
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+        return { data };
+      });
     if (!callback) return promise;
-    promise.then((result) => callback(null, result)).catch(callback);
+    return promise.then((result) => callback(null, result), callback);
   },
 };

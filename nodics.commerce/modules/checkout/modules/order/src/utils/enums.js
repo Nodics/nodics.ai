@@ -12,7 +12,7 @@
 /**
  * @module order/utils/enums
  * @description Reserved enums contribution registry for order.
- * @layer utils
+ * @layer config
  * @owner order
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

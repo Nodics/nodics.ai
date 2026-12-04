@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical cart documentation import header; shared foundation is selected by the content-pack manifest. */
+/**
+ * @module cart/data/docs-v001/headers/100_cartDocumentationContentPackHeader
+ * @owner cart
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Canonical cart documentation import header; shared foundation is selected by the content-pack manifest. */
 module.exports = {
   "cms": {
     "cartDocumentationNodeData": {

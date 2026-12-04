@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module digitalCore/test/digitalCommerceMerchantContract @description Verifies the Axis-only enterprise employee coupon journey, Profile scope denial, presented-code validation, immutable receipts and interrupted redemption recovery. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCommerceMerchantContract
+ * @description Verifies the Axis-only enterprise employee coupon journey, Profile scope denial,
+ *   presented-code validation, immutable receipts and interrupted redemption recovery.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   merchant = require("../src/service/defaultDigitalCommerceMerchantService"),
@@ -74,6 +81,7 @@ test.beforeEach(() => {
         : { merchantRedemption: { enabled: true } },
   };
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("./helpers/runtimeReceiverApprovalFixture"),
     DefaultDigitalCommerceEntitlementService: entitlements,
     DefaultDigitalCommerceMerchantScreenProviderService: provider,
     DefaultSecuredRequestPipelineService: {
@@ -106,15 +114,17 @@ test.beforeEach(() => {
       },
     },
     DefaultDigitalEntitlementService: {
-      get: async (r) => ({
-        code: "SUC_READ",
-        result: Object.entries(r.query).every(
-          ([k, v]) =>
-            k === "tenant" || k.startsWith("evidence.") || row[k] === v,
+      get: async (r) => {
+        const selectedRows = Object.entries(r.query).every(
+          ([key, expected]) => {
+            const value = key.split(".").reduce((part, field) => part?.[field], row);
+            return typeof expected?.$exists === "boolean" ? (value !== undefined) === expected.$exists : value === expected;
+          },
         )
           ? [clone(row)]
-          : [],
-      }),
+          : [];
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
       update: async (r) => {
         if (r.query.revision !== row.revision) throw Error("revision conflict");
         assert.equal(
@@ -128,21 +138,21 @@ test.beforeEach(() => {
         }
         row = { ...row, ...clone(r.model), revision: row.revision + 1 };
         return {
-          code: "SUC_SYS_00000",
-          result: { acknowledged: true, matchedCount: 1 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         };
       },
     },
     DefaultDigitalDeliveryService: {
-      get: async (r) => ({
-        code: "SUC_READ",
-        result: receipts.has(r.query.code)
+      get: async (r) => {
+        const selectedRows = receipts.has(r.query.code)
           ? [clone(receipts.get(r.query.code))]
-          : [],
-      }),
+          : [];
+        return { code: 'SUC_FIND_00000', count: selectedRows.length, result: selectedRows };
+      },
       save: async (r) => {
         receipts.set(r.model.code, clone(r.model));
-        return { code: "SUC_SAVE", result: r.model };
+        return { code: "SUC_SAVE_00000", result: r.model };
       },
     },
     DefaultPromotionOperationService: {
@@ -403,10 +413,10 @@ test("failed receipt acknowledgement cannot redeem a claimed coupon", async () =
 test("a missing or altered saved receipt cannot fabricate redemption", async () => {
   const r = await validated();
   SERVICE.DefaultDigitalDeliveryService.save = async () => ({
-    code: "SUC_SAVE",
+    code: "SUC_SAVE_00000",
     result: {},
   });
-  await assert.rejects(merchant.confirm(r), /saved identity/);
+  await assert.rejects(merchant.confirm(r), /persistence was not confirmed/);
   assert.equal(coupon, "CLAIMED");
   assert.equal(row.claimStatus, "CLAIMED");
 });
@@ -495,4 +505,63 @@ test("framework storage timestamps do not replace or invalidate original fulfill
   );
   const inspected = await merchant.inspectReceipt(r);
   assert.equal(inspected.state, "COMPLETED");
+});
+
+test("merchant admission and source selection honor the routed tenant and recheck its denial", async () => {
+  const request = employee();
+  request.authData.tenant = request.tenant;
+  const tenantPolicy = { enabled: false };
+  const previousGet = CONFIG.get;
+  CONFIG.get = (key, tenant) => {
+    if (key === "digitalCore" && tenant === request.tenant) return { merchantRedemption: tenantPolicy };
+    if (key === "promotion") return { merchantBenefits: { enabled: tenant === request.tenant,
+      evidenceService: "DefaultPromotionPricedTransactionAdapterService" } };
+    return previousGet(key, tenant);
+  };
+  await assert.rejects(merchant.redemptionDecision(request), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
+  tenantPolicy.enabled = true;
+  assert.deepEqual(await merchant.redemptionDecision(request), { storeRequired: false });
+  assert.equal(merchant.nativePricingSelected(request.tenant), true);
+  assert.equal(merchant.nativePricingSelected("default"), false);
+  tenantPolicy.enabled = false;
+  await assert.rejects(merchant.redemptionDecision(request), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
+});
+
+test("governed redemption rechecks Profile placement and the original signed Enterprise", async () => {
+  const policy = { enabled: null, storeScope: { enabled: null } };
+  const get = CONFIG.get;
+  CONFIG.get = key => key === "digitalCore" ? { merchantRedemption: policy } : get(key);
+  const entry = { enterpriseCode: "partition", outletPolicy: "STORE_REQUIRED" };
+  let rows = [entry], placement = "runtime", afterLookup;
+  SERVICE.DefaultRuntimeReceiverApprovalService = {
+    open: async () => ({ entries: structuredClone(rows) }),
+    assertCurrent: async proof => require("node:util").isDeepStrictEqual(proof.entries, rows),
+  };
+  const lookedUp = [];
+  SERVICE.DefaultEnterpriseProviderService = { resolveEnterpriseTenant: async code => {
+    lookedUp.push(code);
+    afterLookup?.();
+    return placement;
+  } };
+  for (const principalType of ["human", "customer"]) {
+    const request = employee();
+    request.authData = { ...request.authData, tenant: request.tenant, principalType };
+    assert.deepEqual(await merchant.redemptionDecision(request), { storeRequired: true });
+    placement = "other";
+    await assert.rejects(merchant.redemptionDecision(request), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
+    placement = "runtime";
+    afterLookup = () => { request.authData.entCode = "other"; };
+    await assert.rejects(merchant.redemptionDecision(request), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
+    afterLookup = undefined;
+  }
+  assert(lookedUp.every(code => code === "partition"));
+  const historical = employee();
+  historical.authData.tenant = historical.tenant;
+  rows = [{ ...entry, tenant: historical.tenant }];
+  assert.deepEqual(await merchant.redemptionDecision(historical), { storeRequired: true });
+  placement = "other";
+  await assert.rejects(merchant.redemptionDecision(historical), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
+  rows = [{ ...entry, tenant: "other" }];
+  placement = "runtime";
+  await assert.rejects(merchant.redemptionDecision(employee()), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
 });

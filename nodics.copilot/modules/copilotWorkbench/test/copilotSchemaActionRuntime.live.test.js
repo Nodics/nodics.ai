@@ -13,10 +13,12 @@
 "use strict";
 /**
  * @module copilotWorkbench/test/copilotSchemaActionRuntime
- * @description Qualifies selected and explicitly allowlisted generated create, update, and delete against real Profile, Copilot, Product, MongoDB, and private native receipts.
+ * @description Qualifies selected and explicitly allowlisted generated create, update, and delete against
+ *   real Profile, Copilot, Product, MongoDB, and private native receipts.
  * @layer test
  * @owner copilotWorkbench
  * @sideEffects Uses only one synthetic schema and record in disposable acceptance databases.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -44,7 +46,7 @@ test(
       { method = "POST", body, origin = runtime.baseUrl } = {},
       expected = 200,
     ) {
-      const response = await fetch(origin + "/nodics/" + path, {
+      const response = await runtime.fetch(origin + "/nodics/" + path, {
         method,
         redirect: "error",
         signal: AbortSignal.timeout(120000),

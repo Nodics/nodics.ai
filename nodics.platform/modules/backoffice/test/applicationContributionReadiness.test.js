@@ -9,7 +9,14 @@
 
  */
 
-/** @module backoffice/test/applicationContributionReadiness @description Keeps owner contribution refusals blocked despite current receipts without exposing raw owner evidence. @layer test @owner backoffice */
+/**
+ * @module backoffice/test/applicationContributionReadiness
+ * @description Keeps owner contribution refusals blocked despite current receipts without exposing raw owner
+ *   evidence.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const base = require("../src/service/defaultBackofficeApplicationInitializationService");
@@ -147,7 +154,8 @@ function phasedFixture(t) {
     applicationCode: "partnerApp", siteCode: "partnerSite", baselineCode: "partnerBaseline",
     target: { moduleName: "cms", connectionName: "contentStaged", publication: "STAGED", timeoutMs: 120000 },
     dataPackages: [before, media, ...after] };
-  const request = { tenant: "partnerTenant", requestId: "partner-setup-1", authData: { principalId: "partner-admin" },
+  const request = { tenant: "partnerTenant", requestId: "partner-setup-1", authData: { principalId: "partner-admin", loginId: "partner-admin", principalType: "human", tokenType: "access",
+    tenant: "partnerTenant", entCode: "partner" },
     httpRequest: { headers: { authorization: "Bearer original-partner-human" } } };
   const installed = new Set([before.code]);
   const authority = { readiness: "READY", releaseStatus: "CURRENT", releaseCode: "partner.storefront:site",
@@ -235,7 +243,7 @@ function governedFixture(t) {
 
 function scopedFixture(t) {
   const f = governedFixture(t);
-  f.request.authData = { principalId: "issuer-staff", principalType: "human", tokenType: "access",
+  f.request.authData = { principalId: "issuer-staff", loginId: "issuer-staff", entCode: "ISSUER_A", principalType: "human", tokenType: "access",
     tenant: f.request.tenant, enterpriseCode: "ISSUER_A" };
   for (const item of f.application.dataPackages.filter(item => item.phase === "AFTER_PUBLICATION"))
     item.operatorEnterpriseCode = "ISSUER_A";
@@ -267,8 +275,15 @@ function observationFixture(t) {
       enterpriseCode: step.operatorEnterpriseCode || "SHARED", online: { server: "online", runtimeRole: "COMMERCE" } })),
     baseline: { server: f.application.target.connectionName, runtimeRole: "WCMS_STAGED", enterpriseCode: "SHARED" } };
   const checksum = "a".repeat(64), oldGet = global.CONFIG.get, invoke = global.SERVICE.DefaultModuleService.invokeModule;
-  global.CONFIG.get = key => key === "publish" ? { setup: { observation: { enabled: true,
-    profilePlans: { [f.application.code]: plan.code } } } } : oldGet(key);
+  global.CONFIG.get = key => {
+    if (key === "publish") return { setup: { observation: { enabled: null, callers: null } } };
+    if (key === "backofficeApplicationInitialization") {
+      const config = oldGet(key);
+      return { ...config, profiles: { [f.application.code]: { ...f.application, preparationSelection: "reviewed" } },
+        referencePreparation: { reviewed: { observationPlan: plan.code } } };
+    }
+    return oldGet(key);
+  };
   global.SERVICE.DefaultPublicationSetupObservationService = Object.assign(Object.create(observer), {
     resolvePlan: () => ({ plan: structuredClone(plan), checksum, reference: { moduleName: f.application.owner } }),
   });
@@ -294,7 +309,7 @@ function observationFixture(t) {
       runtimeRole: body.mode === "TARGET" ? stage.online.runtimeRole : body.mode === "BASELINE" ? stage.runtimeRole : stage.descriptor.targetRuntimeRole,
       ready: f.state.observationReady, items, version: "1.0.0", evidenceKind: "PERSISTED_CURRENT_METADATA",
       ...(body.mode === "INSTALLATION" && !f.state.omitObservationStatus
-        ? { status: f.state.observationReady ? "CURRENT" : "NOT_CURRENT" } : {}),
+        ? { status: f.state.observationReady ? "CURRENT" : "NOT_CURRENT", installationStatus: f.state.observationReady ? "CURRENT" : "NOT_INSTALLED" } : {}),
       authority: structuredClone(f.authority) } };
   };
   return { ...f, foreign, foreignRelease, plan };
@@ -475,7 +490,7 @@ test("actual installation observer envelope preserves plan hash through foreign 
   global.SERVICE.DefaultDataInstallationService = { get: async request => {
     assert.equal(request.authData.isSystem, true); assert.equal(request.options.skipItemCache, true);
     assert.deepEqual(request.query, { code: "exact-installation" });
-    return { result: [{ ...release, code: "exact-installation", tenant: f.request.tenant,
+    return { code: "SUC_FIND_00000", count: 1, result: [{ ...release, code: "exact-installation", tenant: f.request.tenant,
       environment: "local", active: true, status: "CURRENT", executionId: "typed-execution" }] };
   } };
   const actual = Object.assign(Object.create(owner), {
@@ -650,11 +665,11 @@ test("a completed foreign operator view and caller CURRENT claims never become a
   f.application.dataPackages.push(foreignBudget);
   f.state.publications.forEach(item => { item.status = "CURRENT"; });
   f.installed.add(foreignBudget.code);
-  f.request.authData.enterpriseCode = "ISSUER_B";
+  f.request.authData.entCode = f.request.authData.enterpriseCode = "ISSUER_B";
   const prior = await f.status();
   assert.equal(prior.preparation.steps.find(step => step.code === foreign.code).status, "CURRENT");
   assert.equal(prior.preparation.steps.find(step => step.code === foreignBudget.code).status, "CURRENT");
-  f.request.authData.enterpriseCode = "ISSUER_A";
+  f.request.authData.entCode = f.request.authData.enterpriseCode = "ISSUER_A";
   f.request.applicationInitialization = { readiness: "READY", preparation: prior.preparation };
   for (const stage of [foreign, foreignBudget]) stage.status = "CURRENT";
   f.after.forEach(step => f.installed.add(step.code));
@@ -765,7 +780,7 @@ test("scoped import boundary refuses batched, unselected and foreign execution b
   f.select(steps[1].code);
   assert.throws(() => f.service.invokeDataReleaseOperation("execute", group, f.request),
     error => error.code === "ERR_BOF_00082");
-  f.request.authData.enterpriseCode = "ISSUER_B";
+  f.request.authData.entCode = f.request.authData.enterpriseCode = "ISSUER_B";
   assert.throws(() => f.service.invokeDataReleaseOperation("preflight", group, f.request),
     error => error.code === "ERR_BOF_00082");
   assert.deepEqual(f.calls, []);
@@ -988,7 +1003,7 @@ test("scoped execution detaches signed authority and selector before awaiting ot
   global.SERVICE.DefaultModuleService.invokeModule = async input => {
     if (!changed && input.moduleName === "cms") {
       changed = true;
-      f.request.authData.enterpriseCode = "ISSUER_B";
+      f.request.authData.entCode = f.request.authData.enterpriseCode = "ISSUER_B";
       f.request.applicationInitialization.afterPublicationStepCode = f.after[1].code;
       f.request.httpRequest.headers.authorization = "Bearer replaced-request";
     }
@@ -1042,6 +1057,9 @@ test('coordinated publication status and submission precede any operational owne
   const status = await f.status();
   assert.notEqual(status.readiness, 'READY');
   assert.deepEqual(status.allowedActions, ['INITIALIZE']);
+  const governedStep = status.preparation.steps.find(step => step.type === 'GOVERNED_PUBLICATIONS');
+  const repair = status.capability.blockers.find(blocker => blocker.owner === governedStep.code).repair;
+  assert.deepEqual([repair.operation, repair.action, repair.available], ['applicationInitialization.initiate', 'INITIALIZE', true]);
   assert(f.calls.some(call => call.owner === 'publish' && call.operation.endsWith('/status')));
   assert(!f.calls.some(call => call.codes?.includes(f.after[0].code)));
   f.calls.length = 0;

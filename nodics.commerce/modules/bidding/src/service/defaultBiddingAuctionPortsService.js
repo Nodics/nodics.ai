@@ -26,6 +26,7 @@
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const { confirmedModuleResponsePayload } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
 module.exports = {
   /**
    * Reads the complete framework-owned adapter definitions.
@@ -35,7 +36,7 @@ module.exports = {
    * @override Override through the effective module member; retain the original owner, scope and
    * evidence checks described above.
    */
-  policy: function () { return CONFIG.get("bidding").auction; },
+  policy: function (tenant) { return CONFIG.get("bidding", tenant).auction; },
   /**
    * Rejects owner error envelopes before extracting evidence.
    * @param {Object} value Owner input value; exact shape is constrained by this operation's retained
@@ -47,15 +48,9 @@ module.exports = {
    * evidence checks described above.
    */
   unwrap: function (value) {
-    for (let i = 0; i < 8 && value; i++) {
-      if (value.success === false || value.error || /^ERR_/.test(value.code || "") ||
-          (value.errors && (!Array.isArray(value.errors) || value.errors.length)))
-        SERVICE.DefaultBiddingService.fail("Auction owner evidence is unavailable");
-      if (value.data !== undefined) value = value.data;
-      else if (value.result !== undefined) value = value.result;
-      else return value;
-    }
-    SERVICE.DefaultBiddingService.fail("Auction owner evidence is unavailable");
+    const evidence = confirmedModuleResponsePayload(value, 7);
+    if (evidence === undefined) SERVICE.DefaultBiddingService.fail("Auction owner evidence is unavailable");
+    return evidence;
   },
   /**
    * Delegates to the Loyalty API with stable operation identity and retained canonical owner context.
@@ -70,12 +65,22 @@ module.exports = {
    * evidence checks described above.
    */
   funds: async function (operation, request, payload) {
-    const target = this.policy().loyaltyTarget, path = this.policy().fundsPaths[operation];
-    if (!path) SERVICE.DefaultBiddingService.fail("Auction funds operation is unavailable");
+    const policy = this.policy(request.tenant), target = policy.loyaltyTarget, paths = policy.fundsPaths;
+    const path = paths && Object.hasOwn(paths, operation) ? paths[operation] : undefined;
+    if (typeof path !== "string" || !/^\/(?:[A-Za-z0-9_-]+|:code)(?:\/(?:[A-Za-z0-9_-]+|:code))*$/.test(path) ||
+        target?.moduleName !== "loyaltyApi" || target.targetAuthority?.publication !== "OPERATIONAL" ||
+        Object.entries(target.targetAuthority).some(([key, value]) => !["publication", "environment", "server", "node"].includes(key) ||
+          typeof value !== "string" || !/^[A-Za-z0-9_.-]{1,128}$/.test(value)) ||
+        typeof target.apiVersion !== "string" || !/^v[0-9]+$/.test(target.apiVersion) ||
+        !Number.isSafeInteger(target.timeoutMs) || target.timeoutMs < 1 || target.maxAttempts !== 1 ||
+        (Object.hasOwn(target, "connectionName") && (typeof target.connectionName !== "string" || !/^[A-Za-z0-9_.-]+$/.test(target.connectionName))) ||
+        Object.keys(target).some(key => !["moduleName", "connectionName", "targetAuthority", "apiVersion", "timeoutMs", "maxAttempts"].includes(key)))
+      SERVICE.DefaultBiddingService.fail("Auction funds operation is unavailable");
     return this.unwrap(await SERVICE.DefaultModuleService.invokeModule({
       ...target, local: false, tenant: request.tenant,
       apiName: path.replace(":code", encodeURIComponent(payload.reservationCode || "")),
       methodName: "POST", idempotencyKey: payload.idempotencyKey,
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: request.authorization, "X-Enterprise-Code": request.participantEnterpriseCode || request.enterpriseCode },
       request: { tenant: request.tenant, authData: request.authData, payload },
       requestBody: payload,
@@ -160,7 +165,7 @@ module.exports = {
    * evidence checks described above.
    */
   owner: function (key, operation, request, payload) {
-    const service = SERVICE[this.policy()[key]];
+    const service = SERVICE[this.policy(request.tenant)[key]];
     if (typeof service?.[operation] !== "function")
       SERVICE.DefaultBiddingService.fail("Auction owner port unavailable: " + key + "." + operation);
     return service[operation](request, payload);

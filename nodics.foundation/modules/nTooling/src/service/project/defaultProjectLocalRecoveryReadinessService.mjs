@@ -15,6 +15,7 @@
  * @description Produces the operator-facing local recovery readiness snapshot from canonical post-reset readiness evidence.
  * @layer tooling
  * @owner nTooling
+ * @override Select the customer deployment and supply its recovery evidence through the readiness command.
  */
 
 import fs from 'node:fs/promises';
@@ -22,6 +23,7 @@ import path from 'node:path';
 import {
   buildPostResetReadinessReport,
   formatPostResetReadinessReport,
+  readinessCliOptions,
 } from './defaultProjectPostResetReadinessService.mjs';
 
 function optionValue(args, name, fallback = '') {
@@ -38,8 +40,13 @@ function snapshotPath(projectRoot, environment, args) {
   return path.resolve(projectRoot, 'envs', environment, 'generated', 'acceptance', 'local-recovery-readiness-snapshot.json');
 }
 
+function sectionBlockers(section) {
+  const source = section.evidence?.readiness?.blockers ?? section.blockers;
+  return Array.isArray(source) ? source.filter(blocker => blocker && typeof blocker === 'object') : [];
+}
+
 function blockersFromSections(sections) {
-  return sections.flatMap(section => (section.blockers || []).map(blocker => ({
+  return sections.flatMap(section => sectionBlockers(section).map(blocker => ({
     section: section.id || section.key || section.title,
     code: blocker.code || blocker.blockerCode,
     severity: blocker.severity,
@@ -68,7 +75,7 @@ export function localRecoverySnapshot(report, filePath) {
       title: section.title,
       state: section.state,
       nextAction: section.nextAction,
-      blockerCount: (section.blockers || []).length,
+      blockerCount: sectionBlockers(section).length,
     })),
   };
 }
@@ -82,14 +89,7 @@ async function main() {
   const args = process.argv.slice(2);
   const projectRoot = process.env.NODICS_PROJECT_ROOT || process.env.NODICS_HOME || process.cwd();
   const environmentCode = optionValue(args, 'environment', optionValue(args, 'env', ''));
-  const report = await buildPostResetReadinessReport(projectRoot, environmentCode, {
-    live: args.includes('--live'),
-    timeoutMs: Number(optionValue(args, 'timeout-ms', '2000')),
-    accessToken: optionValue(args, 'access-token', ''),
-    accessTokenFile: optionValue(args, 'access-token-file', ''),
-    browserValidationEvidenceFile: optionValue(args, 'browser-validation-evidence-file', ''),
-    clientContractVersion: Number(optionValue(args, 'client-contract-version', '1')),
-  });
+  const report = await buildPostResetReadinessReport(projectRoot, environmentCode, readinessCliOptions(args));
   const filePath = snapshotPath(projectRoot, report.environment, args);
   const snapshot = localRecoverySnapshot(report, filePath);
   if (!args.includes('--dry-run')) await writeSnapshot(filePath, snapshot);

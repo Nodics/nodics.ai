@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Documentation asset declarations for governed Media import. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/predecessor/docs-v001/assets/documentation/eWasteDocumentationAssetManifest
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Documentation asset declarations for governed Media import. */
 module.exports = [
   {
     "mediaCode": "nodicsDocsImage_04cc18321002883fc61a7d99",

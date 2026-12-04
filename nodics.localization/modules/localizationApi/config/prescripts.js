@@ -13,7 +13,7 @@
  * @module localizationApi/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for localizationApi.
  * @layer config
- * @owner generated
+ * @owner localizationApi
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

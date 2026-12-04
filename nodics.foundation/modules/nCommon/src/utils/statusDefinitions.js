@@ -12,7 +12,7 @@
 /**
  * @module nCommon/utils/statusDefinitions
  * @description Baseline platform success and error status definitions used when a capability-specific status is unavailable.
- * @layer utility
+ * @layer config
  * @owner nCommon
  * @override Later modules may contribute additional status codes or intentionally override definitions through the layered status catalog.
  */

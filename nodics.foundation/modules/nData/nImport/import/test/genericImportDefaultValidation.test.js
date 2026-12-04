@@ -63,3 +63,31 @@ test('false and zero defaults are supplied by the owner; absent or empty default
         managed: { required: true, readOnly: true },
     }), ['name', 'nullDefault', 'emptyDefault', 'undefinedDefault']);
 });
+
+test('generic import keeps the Editorial command in charge of managed lifecycle fields', () => {
+    const article = editorial.editorial.editorialArticle;
+    const validator = Object.assign({}, service, { resolveRawSchema: () => article });
+    const input = { header: { options: { genericSchemaImport: true, moduleName: 'editorial',
+        schemaName: 'editorialArticle', operation: 'saveAll' }, query: { code: '$code' } },
+        models: { record: { code: 'existing', contentTypeCode: 'BLOG', internalName: 'Article',
+            slug: 'article', siteCodes: ['nexus'], authorCodes: ['author'] } } };
+    const errors = () => validator.validateFinalizedFileSchemaProperties({}, 'article.json', input);
+    assert.deepEqual(errors(), []);
+    input.models.record.status = 'DRAFT';
+    assert.deepEqual(errors().map(e => [e.code, e.propertyName, e.rowNumber]),
+        [['ERR_IMP_VALIDATE_00012', 'status', 1]]);
+    input.header.options.genericSchemaImport = false;
+    assert.deepEqual(errors(), [], 'owner release input follows its separate validation path');
+});
+
+test('operation-specific presentation fields retain their distinct generic-file contracts', () => {
+    const schema = { definition: { code: {}, editable: {}, managedOnCreateOnly: {}, readOnlyOnUpdate: {}, displayReadOnly: {} },
+        backoffice: { form: { createOperation: 'createDraft', managedCreateFields: ['managedOnCreateOnly', 'readOnlyOnUpdate'] },
+            fields: { displayReadOnly: { readOnly: true }, readOnlyOnUpdate: { readOnlyOnUpdate: true } },
+            aggregateOperations: { createDraft: { enabled: true, purpose: 'CREATE' } } } };
+    const validator = Object.assign({}, service, { resolveRawSchema: () => schema });
+    const input = { header: { options: { genericSchemaImport: true, moduleName: 'editorial', schemaName: 'example',
+        operation: 'saveAll' }, query: { code: '$code' } },
+        models: { record: { code: 'one', editable: 'value', managedOnCreateOnly: 1, readOnlyOnUpdate: 2, displayReadOnly: 3 } } };
+    assert.deepEqual(validator.validateFinalizedFileSchemaProperties({}, 'example.json', input), []);
+});

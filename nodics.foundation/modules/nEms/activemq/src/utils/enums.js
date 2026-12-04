@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nEms/activemq/src/utils/enums.js
- * @description Provides shared activemq enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for activemq enumerations. This file contributes no entries.
+ * @layer config
  * @owner activemq
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

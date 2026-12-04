@@ -16,6 +16,7 @@
  * @description Fixed projection payload boundary, shared by local DMS and authenticated remote admission.
  * @layer service
  * @owner discoveryProjection
+ * @override A later active module can extend DefaultDiscoveryProjectionTransportService through the service loader using the same artifact name.
  */
 module.exports = {
     /** Copies JSON data, rejecting executable objects and circular graphs instead of silently losing guards.

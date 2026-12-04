@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/runtimeDeploymentConfigurationContract @description Verifies explicit deployment selection and remote-only ceilings without provider access, credentials or persistence. @owner profile @layer test */
+/**
+ * @module profile/test/runtimeDeploymentConfigurationContract
+ * @description Verifies explicit deployment selection and remote-only ceilings without provider access,
+ *   credentials or persistence.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test, beforeEach, afterEach } = require("node:test");
 const bootstrap = require("../src/service/identity/defaultMandatoryIdentityBootstrapService");
@@ -40,14 +47,17 @@ function fixture() {
     resolved: {
       modules: ["profile"],
       properties: {
-        identityGovernance: { migration: { runtimeDeploymentBootstrapEnabled: true } },
         runtimeIdentity: { instanceCode: "worker-1", remoteModules: ["commsApi"] },
-        profileTenantProvisioning: { runtimeRemoteModuleExtensions: ["commsApi"] },
+        profile: { tenantProvisioning: {
+          runtimeDeploymentBootstrapEnabled: profileDefaults.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled,
+          runtimeRemoteModuleExtensions: ["commsApi"],
+        } },
       },
     },
   };
   global.CONFIG = { get: key => ({
-    identityGovernance: { migration: { runtimeDeploymentBootstrapEnabled: state.selected } },
+    profile: { tenantProvisioning: { runtimeDeploymentBootstrapEnabled: state.selected } },
+    identityGovernance: state.retiredGovernance,
     environment: { class: state.environmentClass },
     defaultAuthDetail: { apiKey: state.apiKey },
     bootstrapIdentity: { adminPassword: "fictional-password-never-installed" },
@@ -70,11 +80,14 @@ function fixture() {
   };
 }
 
-test("framework deployment selectors are generic, default-off and carry no retired-key fallback", () => {
-  assert.equal(authDefaults.identityGovernance.migration.runtimeDeploymentBootstrapEnabled, false);
-  assert.equal(Object.hasOwn(authDefaults.identityGovernance.migration, "localRuntimeDeploymentGrantPermissions"), false);
-  assert.deepEqual(profileDefaults.profileTenantProvisioning.runtimeRemoteModuleExtensions, []);
-  assert.equal(Object.hasOwn(profileDefaults.profileTenantProvisioning, "localRuntimeRemoteModuleExtensions"), false);
+test("Profile owns the deployment bootstrap default without a retired-key fallback", () => {
+  assert.equal(Object.hasOwn(authDefaults.identityGovernance.migration || {}, "runtimeDeploymentBootstrapEnabled"), false);
+  assert.equal(Object.hasOwn(profileDefaults.identityGovernance.migration || {}, "runtimeDeploymentBootstrapEnabled"), false);
+  assert.equal(profileDefaults.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled, true);
+  assert.equal(Object.hasOwn(authDefaults.identityGovernance.migration || {}, "localRuntimeDeploymentGrantPermissions"), false);
+  assert.equal(Object.hasOwn(profileDefaults, "profileTenantProvisioning"), false);
+  assert.deepEqual(profileDefaults.profile.tenantProvisioning.runtimeRemoteModuleExtensions, []);
+  assert.equal(Object.hasOwn(profileDefaults.profile.tenantProvisioning, "localRuntimeRemoteModuleExtensions"), false);
 });
 
 for (const selection of [undefined, false, "true", 1, null]) {
@@ -92,6 +105,15 @@ test("explicit generic selection still requires an existing private proof", () =
   }
 });
 
+test("the former identity-governance path has no local bootstrap authority", () => {
+  const { state } = fixture();
+  state.retiredGovernance = { migration: { runtimeDeploymentBootstrapEnabled: true } };
+  state.selected = undefined;
+  assert.equal(bootstrap.isRuntimeDeploymentBootstrapEnabled(), false);
+  state.selected = false;
+  assert.equal(bootstrap.isRuntimeDeploymentBootstrapEnabled(), false);
+});
+
 test("generic grant formatter preserves existing persisted runtime identities", () => {
   assert.equal(bootstrap.runtimeDeploymentGrantCode("kickoffLocal", "commerceStagedServer"), "kickoff-local-commerce-staged-runtime-deployment");
   assert.equal(bootstrap.runtimeDeploymentGrantCode("reviewA", "workerServer"), "review-a-worker-runtime-deployment");
@@ -106,14 +128,28 @@ test("explicit remote-only deployment adoption preserves the original module cei
 
 for (const [name, change] of [
   ["current selection disabled", f => { f.state.selected = false; }],
-  ["target selection disabled", f => { f.state.resolved.properties.identityGovernance.migration.runtimeDeploymentBootstrapEnabled = false; }],
-  ["target selection missing", f => { delete f.state.resolved.properties.identityGovernance; }],
-  ["target selection malformed", f => { f.state.resolved.properties.identityGovernance.migration.runtimeDeploymentBootstrapEnabled = "true"; }],
-  ["retired allowlist only", f => { f.state.resolved.properties.profileTenantProvisioning = { localRuntimeRemoteModuleExtensions: ["commsApi"] }; }],
-  ["adoption absent", f => { f.state.resolved.properties.profileTenantProvisioning.runtimeRemoteModuleExtensions = []; }],
-  ["duplicate adoption", f => { f.state.resolved.properties.profileTenantProvisioning.runtimeRemoteModuleExtensions = ["commsApi", "commsApi"]; }],
-  ["sparse adoption", f => { f.state.resolved.properties.profileTenantProvisioning.runtimeRemoteModuleExtensions = new Array(1); }],
-  ["oversized adoption", f => { f.state.resolved.properties.profileTenantProvisioning.runtimeRemoteModuleExtensions = Array.from({ length: 513 }, (_, i) => "module" + i); }],
+  ["target selection disabled", f => { f.state.resolved.properties.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled = false; }],
+  ["target selection missing", f => { delete f.state.resolved.properties.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled; }],
+  ["target selection malformed", f => { f.state.resolved.properties.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled = "true"; }],
+  ["target selection only at the former migration path", f => {
+    const props = f.state.resolved.properties;
+    delete props.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled;
+    props.identityGovernance = { migration: { runtimeDeploymentBootstrapEnabled: true } };
+  }],
+  ["retired allowlist only", f => {
+    const policy = f.state.resolved.properties.profile.tenantProvisioning;
+    delete policy.runtimeRemoteModuleExtensions;
+    policy.localRuntimeRemoteModuleExtensions = ["commsApi"];
+  }],
+  ["former top-level allowlist only", f => {
+    const props = f.state.resolved.properties;
+    props.profileTenantProvisioning = props.profile.tenantProvisioning;
+    delete props.profile.tenantProvisioning;
+  }],
+  ["adoption absent", f => { f.state.resolved.properties.profile.tenantProvisioning.runtimeRemoteModuleExtensions = []; }],
+  ["duplicate adoption", f => { f.state.resolved.properties.profile.tenantProvisioning.runtimeRemoteModuleExtensions = ["commsApi", "commsApi"]; }],
+  ["sparse adoption", f => { f.state.resolved.properties.profile.tenantProvisioning.runtimeRemoteModuleExtensions = new Array(1); }],
+  ["oversized adoption", f => { f.state.resolved.properties.profile.tenantProvisioning.runtimeRemoteModuleExtensions = Array.from({ length: 513 }, (_, i) => "module" + i); }],
   ["remote declaration absent", f => { f.state.resolved.properties.runtimeIdentity.remoteModules = []; }],
   ["duplicate remote declaration", f => { f.state.resolved.properties.runtimeIdentity.remoteModules = ["commsApi", "commsApi"]; }],
   ["sparse remote declaration", f => { f.state.resolved.properties.runtimeIdentity.remoteModules = new Array(1); }],
@@ -133,3 +169,104 @@ for (const [name, change] of [
     assert.equal(JSON.stringify(f.originalModules), original);
   });
 }
+
+const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+const launchPolicies = [
+  [
+    "identityGovernance.migration.assessment.enabled",
+    "NODICS_IDENTITY_ASSESSMENT_ENABLED"
+  ],
+  [
+    "enterpriseManagement.teamAdministration.enabled",
+    "NODICS_INVITATION_WITHDRAWAL_ENABLED"
+  ],
+  [
+    "enterpriseManagement.teamAdministration.serializedWritesQualified",
+    "NODICS_TEAM_SERIALIZATION_QUALIFIED"
+  ],
+  [
+    "enterpriseManagement.teamAdministration.invitationWithdrawalQualified",
+    "NODICS_INVITATION_WITHDRAWAL_QUALIFIED"
+  ],
+  [
+    "enterpriseManagement.setupContinuation.inspectionQualified",
+    "NODICS_ENTERPRISE_SETUP_INSPECTION_QUALIFIED"
+  ],
+  [
+    "enterpriseManagement.setupContinuation.privateGuardsQualified",
+    "NODICS_ENTERPRISE_SETUP_PRIVACY_QUALIFIED"
+  ],
+  [
+    "enterpriseManagement.setupContinuation.resumeQualified",
+    "NODICS_ENTERPRISE_SETUP_RESUME_QUALIFIED"
+  ],
+  [
+    "enterpriseManagement.registration.enabled",
+    "NODICS_ENTERPRISE_ONBOARDING_ENABLED"
+  ],
+  [
+    "enterpriseManagement.registration.inventoryQualified",
+    "NODICS_REGISTRATION_INVENTORY_QUALIFIED"
+  ],
+  [
+    "enterpriseManagement.registration.assignmentClaimIndexQualified",
+    "NODICS_REGISTRATION_CLAIM_INDEX_QUALIFIED"
+  ],
+  [
+    "enterpriseManagement.accessAssignments.registrationVerification.enabled",
+    "NODICS_ENTERPRISE_ONBOARDING_ENABLED"
+  ],
+  [
+    "profileEmployeeRecovery.enabled",
+    "NODICS_EMPLOYEE_RECOVERY_ENABLED"
+  ],
+  [
+    "profileEmployeeRecovery.inventoryQualified",
+    "NODICS_RECOVERY_INVENTORY_QUALIFIED"
+  ],
+  [
+    "profileEmployeeRecovery.credentialWriteQualified",
+    "NODICS_RECOVERY_CREDENTIAL_WRITE_QUALIFIED"
+  ]
+];
+
+test("Profile launch policies default closed and require independent typed attestations", () => {
+  const fields = Object.fromEntries(launchPolicies.map(([path, input]) => [
+    input, path.split(".").reduce((value, key) => value[key], profileDefaults),
+  ]));
+  const resolve = variables => bindings.resolve(fields, {}, { environmentVariables: variables });
+  const baseline = Object.fromEntries(Object.keys(fields).map(name => [name, false]));
+  assert.deepEqual(resolve({}), baseline);
+  for (const name of Object.keys(fields)) {
+    assert.deepEqual(resolve({ [name]: "false" }), baseline);
+    assert.deepEqual(resolve({ [name]: "true" }), { ...baseline, [name]: true });
+    assert.throws(() => resolve({ [name]: "invalid" }), /boolean/i);
+  }
+  const routing = {
+    apiExposure: profileDefaults.apiExposure,
+    enterpriseManagement: {
+      teamAdministration: { enabled: profileDefaults.enterpriseManagement.teamAdministration.enabled },
+    },
+    profile: { tenantProvisioning: { enabled: profileDefaults.profile.tenantProvisioning.enabled } },
+    profileEmployeeRecovery: { enabled: profileDefaults.profileEmployeeRecovery.enabled },
+  };
+  const exposureInputs = {
+    profileTeam: "NODICS_INVITATION_WITHDRAWAL_ENABLED",
+    profileTenantProvisioning: "NODICS_TENANT_PROVISIONING_ENABLED",
+    profileEmployeeRecovery: "NODICS_EMPLOYEE_RECOVERY_ENABLED",
+  };
+  const exposures = (contribution, environmentVariables) => {
+    const selected = bindings.resolve(contribution, {}, { environmentVariables });
+    return Object.fromEntries(Object.keys(exposureInputs).map(category => [
+      category, selected.apiExposure.categories[category].enabled,
+    ]));
+  };
+  const closed = Object.fromEntries(Object.keys(exposureInputs).map(category => [category, false]));
+  assert.deepEqual(exposures(routing, {}), closed);
+  for (const [category, input] of Object.entries(exposureInputs)) {
+    assert.deepEqual(exposures(routing, { [input]: "true" }), { ...closed, [category]: true });
+  }
+  const narrowed = bindings.merge(routing, { apiExposure: { categories: { profileTeam: { enabled: false } } } });
+  assert.deepEqual(exposures(narrowed, { NODICS_INVITATION_WITHDRAWAL_ENABLED: "true" }), closed);
+  assert.equal(profileDefaults.enterpriseManagement.memberships.inventoryQualified, false);
+});

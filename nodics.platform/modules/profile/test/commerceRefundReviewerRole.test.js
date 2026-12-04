@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/commerceRefundReviewerRole @description Verifies explicit, checksum-pinned least-privilege role installation without changing bootstrap identities or approvals. @layer test @owner profile */
+/**
+ * @module profile/test/commerceRefundReviewerRole
+ * @description Verifies explicit, checksum-pinned least-privilege role installation without changing
+ *   bootstrap identities or approvals.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -54,7 +61,7 @@ test("order owns the explicit insert-only reviewer contribution", async () => {
   assert.equal(release.kind, "DATA_RELEASE");
   assert.equal(release.dataType, "init");
   assert.equal(release.sourceRoot, "init-v001");
-  assert.equal(release.version, "0.0.1");
+  fixtureCatalogue.assertHistoricalRelease("order:accessGroups", release);
   assert.equal(release.selectionPolicy, "EXPLICIT");
   assert.equal(release.destinationRole, "PLATFORM");
   assert.equal(header.profile.orderUserGroup.options.operation, "ensureReferenceAll");
@@ -66,9 +73,14 @@ test("order owns the explicit insert-only reviewer contribution", async () => {
   }
 });
 test("available role does not enable onboarding or expand any bootstrap employee", async () => {
-  assert.equal(properties.enterpriseManagement.registration.enabled, false);
-  assert.equal(properties.enterpriseManagement.registration.inventoryQualified, false);
-  assert.equal(properties.enterpriseManagement.registration.assignmentClaimIndexQualified, false);
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const registration = properties.enterpriseManagement.registration;
+  const gates = bindings.resolve({
+    enabled: registration.enabled,
+    inventoryQualified: registration.inventoryQualified,
+    assignmentClaimIndexQualified: registration.assignmentClaimIndexQualified,
+  }, {}, { environmentVariables: {} });
+  assert.deepEqual(gates, { enabled: false, inventoryQualified: false, assignmentClaimIndexQualified: false });
   const baseline = "init-v001/records/user/defaultEmployeeData.js";
   assert.equal(createHash("sha256").update(fs.readFileSync(path.join(__dirname, "../data", baseline))).digest("hex"), manifest.sections["init-v001"].files[baseline]);
   assert.deepEqual(Object.keys(header.profile), ["orderUserGroup"]);
@@ -100,7 +112,7 @@ test("API and Axis reviewer definitions share one owner, without duplicate Profi
   const axisHeader = source.header;
   assert.equal(release.kind, "DATA_RELEASE");
   assert.equal(release.dataType, "init");
-  assert.equal(release.version, "0.0.1");
+  fixtureCatalogue.assertHistoricalRelease("order:accessGroups", release);
   assert.equal(release.sourceRoot, "init-v001");
   assert.equal(release.selectionPolicy, "EXPLICIT");
   assert.equal(release.destinationRole, "PLATFORM");

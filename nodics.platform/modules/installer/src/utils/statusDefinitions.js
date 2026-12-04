@@ -10,7 +10,13 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module installer/utils/statusDefinitions @description Stable client-safe read-only Builder outcomes. @layer utils @owner installer */
+/**
+ * @module installer/utils/statusDefinitions
+ * @description Stable client-safe read-only Builder outcomes.
+ * @layer config
+ * @owner installer
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
   SUC_IST_00000: {
     code: "200",

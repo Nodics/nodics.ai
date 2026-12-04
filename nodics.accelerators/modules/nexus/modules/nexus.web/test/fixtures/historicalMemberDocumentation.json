@@ -1,0 +1,56 @@
+{
+  "nexusCorporateSite005/sample-v001/content/headers/wcms/nexusCorporateContentHeader.js": {
+    "originalSha256": "a37681b5787e98614c5ff8cc5563676b4b557eef83ea02b1ab6d63fffdd2ad95",
+    "documentedSha256": "228c8fd7832938a5a81a568a933c7ca9831f48ba38f269350d9df39255bd71a5",
+    "offset": 366,
+    "length": 374
+  },
+  "nexusDerivedDataRelease002/sample-v001/content/records/wcms/corporate/nexusComponentData.js": {
+    "originalSha256": "fac5e24dae3c0d61b4e0d51f7b2e178450f7b8177113132390aef32dfa457617",
+    "documentedSha256": "649e2cad97aa5c80395eb61bf06372d5203d7dead7942ad2e15637f52149701a",
+    "offset": 351,
+    "length": 384
+  },
+  "nexusEditorial004/sample-v001/content/headers/editorial/nexusEditorialSampleDataHeader.js": {
+    "originalSha256": "21324874c0f8a7c75122e20b4243449ee9b659f3f0ce966af4121e01d254042e",
+    "documentedSha256": "e86ca579497a205a3fcc89fd6690de368772184529fb5ad82f7e8e4dc59bdbe7",
+    "offset": 366,
+    "length": 365
+  },
+  "nexusEngagement001/sample-v001/content/headers/engagement/nexusExperienceConfigurationHeader.js": {
+    "originalSha256": "8cf207eeccd5dfad3b3c4f3929f061fc733cefac3b142438c9356afdc618e282",
+    "documentedSha256": "a09b95ec900b45d9917a26690490baad6195d7c1d0f389d84fccef0cafda4532",
+    "offset": 366,
+    "length": 376
+  },
+  "nexusMediaRelease003/sample-v001/content/headers/media/nexusMediaReferenceHeader.js": {
+    "originalSha256": "db5c6f1551dd4e5bb17702fdaddec94fb0e54a1eab8e58cbd3bcfd3323e046f9",
+    "documentedSha256": "8cde968a991f5e0897f865e56ea9dfa6c00d72a00d74157226a529c1addea57c",
+    "offset": 366,
+    "length": 353
+  },
+  "nexusPortfolio006/sample-v001/content/assets/nexus-cms-media/assetManifest.js": {
+    "originalSha256": "5ab1f364e1a3dc5b953c6ee7d0ef4d8781d1ace35c36c47c7abf3e31c68b094a",
+    "documentedSha256": "0db7a28ef7764655762045ed217dc80efe3751ab3b3636dbb20e455fe5cd8234",
+    "offset": 366,
+    "length": 370
+  },
+  "nexusPortfolio006/sample-v001/content/records/media/nexusComponentMediaData.js": {
+    "originalSha256": "e30b2087e950308d0ac5aaae0b37d2b39ab3631851763836dd888963cd1528af",
+    "documentedSha256": "b4d43e3324921fd6c62706f8f326f76e81f4d9b77189a61d176f28ce8f6770f0",
+    "offset": 366,
+    "length": 365
+  },
+  "nexusPortfolio006/sample-v001/content/records/wcms/corporate/nexusComponentData.js": {
+    "originalSha256": "fac5e24dae3c0d61b4e0d51f7b2e178450f7b8177113132390aef32dfa457617",
+    "documentedSha256": "45b681b6ef99cde202d566570bc345601d03c84f5ab5947296489a443cb1d440",
+    "offset": 351,
+    "length": 375
+  },
+  "nexusPortfolio006/sample-v001/content/records/wcms/corporate/nexusComponentLocalizationData.js": {
+    "originalSha256": "a5d74a369baaf963a24fc3ff75ae7fb5ce6f231e6b998a69222548f61c870330",
+    "documentedSha256": "d95a9a1d2d03d9c59965d56e88d57d95c1ca0bf53e17d66a352fa6f1427ceef8",
+    "offset": 416,
+    "length": 372
+  }
+}

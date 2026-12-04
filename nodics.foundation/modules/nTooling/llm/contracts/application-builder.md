@@ -30,10 +30,12 @@ journey.
   rendering and data ownership explicitly; neither is inferred from a brand or
   package-name suffix.
 
-Pass explicit framework, `--frontend`, and `--customer` roots. Optionally use
+Run the tool from the selected Framework checkout. Its command context supplies
+the Framework root. Pass explicit `--frontend` and `--customer` roots. Optionally use
 `--experience` with its existing `apps.json` and `--frontend-code` to select one
 frontend. A workspace with multiple storefronts requires explicit selection.
-Legacy `--agora`, `--kickoff`, and `--exp` spellings remain input aliases only;
+`--frontend` and `--customer` select repository roles without sample application aliases.
+The neutral `--exp` spelling remains an experience input alias;
 they provide no default source, project policy, or missing-repository fallback.
 Missing sources fail in CI exactly as they do locally. Package metadata and
 customer declarations participate in the catalogue digest. Tests create real
@@ -50,7 +52,7 @@ The guided flow must:
 
 - ask simple business questions: application name, commerce domain, market,
   locale, currency, desired frontends, and sample-data preference;
-- present domain presets such as Apparel, Electronics, Telco, and Combined in
+- present domain presets such as Apparel and generic Commerce in
   plain language before exposing raw capability codes;
 - explain the selected backend, storefront, and data-pack result before any
   write;
@@ -65,9 +67,7 @@ The guided flow must:
 
 Advanced commands may keep explicit roots and JSON documents, but the planned
 Builder user experience must include a guided wrapper that creates or updates
-those documents from answers. A user should not need to know that Telco extends
-Electronics, or that customer data lives in `agora.telco`, for the correct
-result to be generated.
+those documents from answers. Builder resolves dependencies and data ownership from the selected metadata.
 
 `builder:guide` is the initial wrapper. It accepts beginner answers, returns a
 full solution document, returns an approval-required plan, and explains the
@@ -85,10 +85,7 @@ projection of what would be built. It must not write review files or generated
 application files. It must show the beginner questions, selected backend
 capabilities, transitive backend dependencies, selected frontends, active
 domains, renderer keys, data packs, planned customer project outputs,
-ownership rules, validation gates, source digests, and approval state. Telco
-must be explained as Telco customer experience plus Electronics backend
-behavior; it must not include Electronics data packs or renderers unless the
-user selected Electronics or Combined.
+ownership rules, validation gates, source digests, and approval state.
 
 `builder:answers-template` creates the same guided answers document from simple
 business-facing flags. It may print the JSON only, or write exactly one absent
@@ -144,8 +141,19 @@ safe extension points.
 - Reject unknown fields, embedded secret-like values, unsafe target paths,
   unresolved material decisions, missing dependencies, selected/excluded
   conflicts, and frontend/data selections unsupported by discovery.
-- Resolve transitive dependencies from package metadata. In particular, Telco
-  extends Electronics, which extends Commerce.
+- Resolve transitive dependencies from package metadata. The Apparel preset
+  selects the registered Agora group, which extends Commerce.
+- Resolve package `nodics.extends` against discovered module metadata before
+  emitting dependency edges for capabilities and data packs. A declaration
+  such as `{ "functionalModule": "waste" }` selects a unique registered
+  functional group. A bare `"waste"` still selects an exact package named
+  `waste`. Plans carry the resolved package identity.
+- Resolve authored `capabilities.selected`, `capabilities.excluded` and
+  `data.packs` through the applicable source catalogue before calculating the
+  solution digest. An exact registered code takes precedence. The last segment
+  of a unique module name can select the same entry. Ambiguous or duplicate
+  selections fail validation. Plans, generated paths, release manifests and
+  locks use the exact catalogue identities.
 - Produce only relative, traversal-free planned targets with explicit
   `GENERATED` or `CUSTOMER_OWNED` ownership.
 - Plans start in `PENDING`, require approval, expire, and contain source
@@ -164,14 +172,11 @@ safe extension points.
 - Create customer-owned locations only when absent and never populate them with
   reusable framework/domain logic. Hash generated artifacts into the lock.
 - On failure, remove only the new root created by that generation invocation.
-- WP-B5 permits Electronics, Telco, and Combined generation after the same
-  approval and containment checks. Backend capabilities must equal the resolved
+- Backend capabilities must equal the resolved
   dependency closure, while active frontend domains, renderer keys, and customer
   data packs must equal the selected experience rather than every backend
   dependency.
-- Telco activates the Telco experience and data pack while resolving Electronics
-  as backend behavior. It does not become a second Electronics-Telco domain.
-- Combined output must contain each resolved capability, active domain, renderer
+- Generated output must contain each resolved capability, active domain, renderer
   key, and selected customer data pack exactly once.
 - WP-B6 qualification converts generated `solution-lock.json` state from
   `NOT_RUN` to `PASSED` or `FAILED` only through a schema-validated
@@ -192,8 +197,8 @@ safe extension points.
   commands. Generated self-tests must fail when handoff artifacts are missing
   or do not preserve the approved project identity and ownership boundary.
 - The complete beginner journey must remain testable as: questionnaire,
-  answers, dry-run, review pack, approval, generation, and qualification. Telco
-  and Combined are the minimum end-to-end cases because they prove dependency
+  answers, dry-run, review pack, approval, generation, and qualification. Apparel
+  and generic Commerce are the minimum end-to-end cases because they prove dependency
   closure, selected-domain rendering, data-pack symmetry, and optional supporting frontend
   participation.
 - A reference-workspace qualification can attach the separately recorded

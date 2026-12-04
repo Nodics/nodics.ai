@@ -16,8 +16,8 @@ Before implementing non-trivial behavior here, record the business outcome, owni
 
 ## Boundary rules
 
-- Treat this package as scaffolded until its implementation phase is approved.
+- The implemented one-way bridge is specified in [the Communication bridge contract](llm/contracts/README.md).
 - Do not copy archived CRES or gNotify implementation into this package.
-- Do not add `src/` or `data/` until exact ownership, security, tenancy, lifecycle, migration, and tests are approved.
+- Keep Engagement intent translation in the existing bridge service. New behavior or data outside that boundary requires approval of its ownership, tenant scope, security, lifecycle, migration and tests.
 - Preserve one-way dependencies and keep generated artifacts derived from source definitions.
-- Update local contracts, examples, tests, README, and generated context together when behavior begins.
+- Update local contracts, examples, tests, README, and generated context together whenever behavior or its extension contract changes.

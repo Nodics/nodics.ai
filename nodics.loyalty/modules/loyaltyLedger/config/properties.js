@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyLedger/config/properties @description Defines loyaltyLedger schema access policy. @layer config @owner loyaltyLedger */
+/**
+ * @module loyaltyLedger/config/properties
+ * @description Defines loyaltyLedger schema access policy.
+ * @layer config
+ * @owner loyaltyLedger
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyLedger defaults remain the base.
+ */
 module.exports = {
   schemaPolicies: {
     loyaltyLedger: {
@@ -22,11 +28,25 @@ module.exports = {
       },
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       loyaltyLedger: {
         serviceNames: {
           DefaultRewardLedgerEntryService: true,
+        },
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        loyaltyLedger: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
         },
       },
     },

@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module pricing/test/helpers/bundleProductComposition @description Connects real Digital, Product authoring, immutable graph, nPublish repository/lifecycle and Product target owners through in-memory generated storage and transport, without external services. @layer test @owner pricing */
+/**
+ * @module pricing/test/helpers/bundleProductComposition
+ * @description Connects real Digital, Product authoring, immutable graph, nPublish repository/lifecycle and Product target owners through in-memory generated storage and transport, without external services.
+ * @layer test
+ * @owner pricing
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const root = path.resolve(__dirname, "../../../../../../..");
@@ -27,6 +33,8 @@ function matches(row, query) {
 
 /** Installs actual Product/nPublish owners; only generated storage and transport authentication are isolated. */
 module.exports = function compose(t) {
+  const database = require(path.join(root,'nodics.foundation/modules/nDatabase/database/src/utils/utils'));
+  UTILS.isCompleteGeneratedFind = database.isCompleteGeneratedFind;
   const priorClasses = global.CLASSES;
   t.after(() => { global.CLASSES = priorClasses; });
   global.CLASSES = { ...priorClasses, NodicsError: class extends Error {
@@ -67,7 +75,7 @@ module.exports = function compose(t) {
         if (request.query.versionId === undefined) selected = selected.filter(row => !selected.some(other =>
           other.code === row.code && other.versionId > row.versionId));
         const result = clone(selected.filter(row => matches(row, request.query)));
-        return { code: "SUC_READ", result, count: result.length };
+        return { code: "SUC_FIND_00000", result, count: result.length };
       },
       save: async request => {
         assert.equal(request.authData.isSystem, true);
@@ -93,7 +101,7 @@ module.exports = function compose(t) {
     const managed = ["DefaultProductPublicationManifestService", "DefaultProductPublicationPointerService"].includes(service);
     SERVICE[service] = {
       get: async r => { const result = clone([...rows.values()].filter(row => row.tenant === r.tenant && matches(row, r.query)));
-        return { code: "SUC_READ", result, count: result.length }; },
+        return { code: "SUC_FIND_00000", result, count: result.length }; },
       save: async r => {
         const current = rows.get(r.model.code);
         if (managed) assert.equal(r.model.revision, current?.revision || 0, "managed pointer/manifest CAS");
@@ -108,13 +116,13 @@ module.exports = function compose(t) {
         if (!current || current.tenant !== r.tenant || !matches(current, r.query)) return { result: { modifiedCount: 0 } };
         Object.assign(current, clone(r.model.$set || r.model));
         for (const key of Object.keys(r.model.$unset || {})) delete current[key];
-        state.writes.push(service + ":transition"); return { code: "SUC_UPDATE", result: { modifiedCount: 1 } };
+        state.writes.push(service + ":transition"); return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
       },
     };
   }
   // Search I/O is isolated; projections and their immutable hashes are built and verified by actual Product owners.
   SERVICE.DefaultProductSearchPublicationService = {
-    persistenceModel: (_, model) => model, policy: () => ({ searchIndexName: "productLocalized" }),
+    ...require(path.join(productPath, "src/service/defaultProductSearchPublicationService")),
     searchService: () => ({ doSave: async r => ({ code: "SUC_INDEX", result: r.model }) }),
     assertSearchSaveSucceeded: result => assert.equal(result.code, "SUC_INDEX"), refreshPublishedIndex: async () => {},
   };
@@ -124,6 +132,13 @@ module.exports = function compose(t) {
     try { return await work(); } finally { state.runtime = before; }
   }
   const serving = { code: "COMMERCE", publication: "OPERATIONAL" }, staged = { code: "COMMERCE_STAGED", publication: "STAGED" };
+  SERVICE.DefaultDeploymentModuleOwnershipService = {
+    staticModuleReceiver(moduleName, authority) {
+      assert.equal(moduleName, "digitalCore");
+      assert.deepEqual(authority, { publication: "OPERATIONAL" });
+      return { server: "commerce", environment: "local", connectionName: "commerce", runtimeRole: serving };
+    },
+  };
   const facade = require(path.join(productPath, "src/facade/defaultProductPublicationFacade"));
   /** Supplies signed runtime claims at the simulated transport boundary, never alters the original human caller. */
   function runtime(module, input) {
@@ -133,17 +148,30 @@ module.exports = function compose(t) {
       modules: [module], permissions: ["commerce.product.read", "commerce.product.publish", "commerce.digital.bundle.publish"],
       userGroups: [], groups: [] } };
   }
-  const previousTransport = SERVICE.DefaultModuleService.invokeModule;
+  const modules = SERVICE.DefaultModuleService, previousTransport = modules.invokeModule;
+  const previousLocalModule = modules.isLocalModuleActive;
+  modules.isLocalModuleActive = name => name === "product" || previousLocalModule.call(modules, name);
   SERVICE.DefaultModuleService.invokeModule = async call => {
     state.calls.push(call.apiName);
     if (call.apiName === "/reward-unit-evidence") return previousTransport(call);
     assert.equal(call.header.Authorization, "Bearer runtime");
-    if (call.apiName === "/internal/stores/placement") return { contractVersion: 1, tenant: "tenant",
-      store: { code: "store", enterpriseCode: "market", revision: 1, active: true, status: "ACTIVE" } };
-    if (call.apiName === "/internal/bundle-listings/proof") return at(serving, () =>
-      SERVICE.DefaultDigitalCommerceAuctionService.proof(runtime("digitalCore", call.requestBody), call.requestBody));
+    if (call.apiName === "/internal/stores/placement") {
+      const { contractVersion } = call.requestBody;
+      assert.ok([1, 2].includes(contractVersion));
+      return { contractVersion, tenant: "tenant", store: { code: "store", enterpriseCode: "market", revision: 1,
+        active: true, status: "ACTIVE", ...(contractVersion === 2 ? { catalogVersion: "catalog" } : {}) } };
+    }
+    if (call.apiName === "/internal/bundle-listings/proof") {
+      assert.deepEqual(call.targetAuthority, { publication: "OPERATIONAL", server: "commerce", environment: "local" });
+      assert.deepEqual(call.secureTransport, { required: true });
+      return at(serving, () =>
+        SERVICE.DefaultDigitalCommerceAuctionService.proof(runtime("digitalCore", call.requestBody), call.requestBody));
+    }
     if (call.apiName.startsWith("/internal/products/publication/")) {
       const phase = call.apiName.split("/").pop(), request = runtime("product", call.requestBody);
+      assert.deepEqual(call.targetAuthority, { publication: phase === "authorize-target" ? "STAGED" : "OPERATIONAL" });
+      assert.deepEqual(call.secureTransport, { required: true });
+      assert.equal(call.followRedirects, false);
       if (phase === "authorize-target") return at(staged, () => facade.authorizeTarget(request));
       const method = phase === "status" ? "getStatus" : phase;
       assert.ok(["getStatus", "deploy", "withdraw", "rollback"].includes(method));
@@ -162,5 +190,75 @@ module.exports = function compose(t) {
       return SERVICE.DefaultProductBundlePublicationService.execute(request, phase);
     });
   };
-  return { sources, records, state, product, publish };
+  /** Selects the owners' unmodified defaults and uses real nAuth adoption over isolated receiver storage. */
+  function useOwnerApprovals(pricing) {
+    const pricingPath = path.resolve(productPath, "../pricing");
+    const defaultAuthoring = require(path.join(productPath, "config/properties")).product.marketplaceAuthoring;
+    product.marketplaceAuthoring.catalogVersion = defaultAuthoring.catalogVersion;
+    product.marketplaceAuthoring.bundlePublication.enabled = defaultAuthoring.bundlePublication.enabled;
+    pricing.bundleListings.enabled = require(path.join(pricingPath, "config/properties")).pricing.bundleListings.enabled;
+    const approvals = require(path.join(root, "nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService"));
+    const router = require(path.join(root, "nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"));
+    const releases = require(path.join(root, "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService"));
+    SERVICE.DefaultRuntimeReceiverApprovalService = approvals;
+    const owners = { pricing: { path: pricingPath, role: serving }, product: { path: productPath, role: staged } };
+    NODICS.getEnvironmentName = () => "project";
+    NODICS.getSelectedEnvironmentName = () => "local";
+    NODICS.getServerName = () => state.runtime.code === staged.code ? "staged" : "commerce";
+    NODICS.getModule = name => ({ rawSchema: require(path.join(owners[name].path, "src/schemas/schemas"))[name] });
+    for (const owner of Object.keys(owners)) {
+      const rows = new Map();
+      SERVICE["Default" + owner[0].toUpperCase() + owner.slice(1) + "RuntimeReceiverApprovalService"] = {
+        get: async request => {
+          approvals.guardRead(request);
+          const result = [...rows.values()].filter(row => matches(row, request.query)).map(row => clone(row));
+          return { code: "SUC_FIND_00000", count: result.length, result };
+        },
+        save: async request => {
+          approvals.guardSave(request);
+          assert.equal(request.options.insertOnly, true);
+          assert.equal(rows.has(request.model.code), false);
+          rows.set(request.model.code, clone(request.model));
+          return { code: "SUC_SAVE_00000", result: clone(request.model) };
+        },
+        update: async request => {
+          approvals.guardUpdate(request);
+          assert.equal(request.options.upsert, false);
+          const row = rows.get(request.query.code);
+          assert.ok(row && matches(row, request.query));
+          Object.assign(row, clone(request.model.$set));
+          return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+        },
+      };
+    }
+    return async function apply(moduleName, scopeCode, action, entries) {
+      return at(owners[moduleName].role, async () => {
+        const digest = approvals.digest(entries);
+        const policy = { moduleName, scopeCode, action, digest, ...(action === "ADOPT" ? { entries } : {}) };
+        const receiver = { project: "project", environment: "local", server: NODICS.getServerName() };
+        const payload = { contractVersion: 1, tenant: "tenant", receiver, policies: [policy] };
+        // The post-authentication principal and immutable input are fixtures. Admission runs through the actual owners.
+        const command = { tenant: "tenant", authData: { principalType: "human", tokenType: "access",
+          tenant: "tenant", entCode: "market", loginId: "fixtureOperator", userGroups: ["adminGroup"],
+          permissions: ["import.sample.run", "profile.enterpriseAccess.assign"] }, contribution: {
+          installer: "RUNTIME_RECEIVER_APPROVALS", dataType: "sample", selectionPolicy: "EXPLICIT",
+          destinationRole: state.runtime.code, lifecycle: "REFERENCE", moduleName: "fixture",
+          releaseCode: "fixture:" + moduleName + action, version: "0.0.0", checksum: approvals.digest(payload) } };
+        const previousSecurity = SERVICE.DefaultSecuredRequestPipelineService;
+        const previousReleases = SERVICE.DefaultDataReleaseService;
+        SERVICE.DefaultSecuredRequestPipelineService = router;
+        SERVICE.DefaultDataReleaseService = { matchesContributionTenant: releases.matchesContributionTenant,
+          readContributionPayload: async () => clone(payload) };
+        try {
+          assert.equal((await approvals.preflightContribution(command)).ready, true);
+          await approvals.installContribution(command);
+          return (await approvals.preflightContribution(command)).approvalStates[0];
+        } finally {
+          SERVICE.DefaultSecuredRequestPipelineService = previousSecurity;
+          SERVICE.DefaultDataReleaseService = previousReleases;
+        }
+      });
+    };
+  }
+  return { sources, records, state, product, publish, useOwnerApprovals };
 };

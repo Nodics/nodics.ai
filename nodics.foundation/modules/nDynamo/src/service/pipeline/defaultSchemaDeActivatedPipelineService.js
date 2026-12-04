@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaDeActivatedPipelineService
  * @description Implements nDynamo default schema de activated pipeline service business behavior and extension logic.
  * @layer service
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -78,13 +78,15 @@ module.exports = {
      */
 
     deactivateRawSchema: function (request, response, process) {
-        this.LOG.debug('Validating request for schema : ' + request.runtimeSchema.code);
-        let runtimeSchema = request.runtimeSchema;
-        let rawSchema = SERVICE.DefaultDatabaseConfigurationService.getRawSchema();
-        if (rawSchema[runtimeSchema.moduleName] && rawSchema[runtimeSchema.moduleName][runtimeSchema.code]) {
-            delete rawSchema[runtimeSchema.moduleName][runtimeSchema.code];
+        try {
+            if (request.expectedSchemaPreview) {
+                SERVICE.DefaultRuntimeConfigurationPreviewService.assertCurrentSchemaPreview(request.runtimeSchema, request.expectedSchemaPreview);
+            }
+            request.affectedSchemas = SERVICE.DefaultDatabaseSchemaHandlerService.applyRuntimeSchema(request.runtimeSchema);
+        } catch (error) {
+            return process.error(request, response, error);
         }
-        process.nextSuccess(request, response);
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -103,11 +105,13 @@ module.exports = {
 
      */
 
-    removeModels: function (request, response, process) {
-        this.LOG.debug('Validating request for schema : ' + request.runtimeSchema.code);
-        let runtimeSchema = request.runtimeSchema;
-        SERVICE.DefaultDatabaseModelHandlerService.removeModelFromModule(runtimeSchema.moduleName, runtimeSchema.code);
-        process.nextSuccess(request, response);
+    removeModels: async function (request, response, process) {
+        try {
+            await SERVICE.DefaultDatabaseModelHandlerService.reconcileRuntimeSchemaModels(request.affectedSchemas);
+        } catch (error) {
+            return process.error(request, response, error);
+        }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -126,11 +130,28 @@ module.exports = {
 
      */
 
-    removeSearchModels: function (request, response, process) {
-        this.LOG.debug('Validating request for schema : ' + request.runtimeSchema.code);
-        let runtimeSchema = request.runtimeSchema;
-        let indexName = runtimeSchema.indexName || runtimeSchema.typeName || runtimeSchema.code;
-        SERVICE.DefaultSearchModelHandlerService.removeSearchModelFromModule(runtimeSchema.moduleName, indexName);
-        process.nextSuccess(request, response);
+    removeSearchModels: async function (request, response, process) {
+        try {
+            if (NODICS.isModuleActive('search') && request.affectedSchemas.length) {
+                await SERVICE.DefaultSearchModelHandlerService.reconcileRuntimeSchemaModels(request.affectedSchemas);
+            }
+        } catch (error) {
+            return process.error(request, response, error);
+        }
+        return process.nextSuccess(request, response);
+    },
+
+    /** Restore the receiver bindings of surviving schemas using the same selection and denials as startup. */
+    restoreRouters: function (request, response, process) {
+        try {
+            if (NODICS.isModuleActive('router')) {
+                for (const { moduleName, schemaName } of request.affectedSchemas) {
+                    SERVICE.DefaultRouterService.registerRuntimeSchemaRoutes(moduleName, schemaName);
+                }
+            }
+        } catch (error) {
+            return process.error(request, response, error);
+        }
+        return process.nextSuccess(request, response);
     }
 };

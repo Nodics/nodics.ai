@@ -14,5 +14,8 @@
 /**
  * @module axis/nodics
  * @description Module marker for the backend-owned Axis product data module.
+ * @owner axis
+ * @layer module
+ * @override A project module can implement its own lifecycle hooks through nConfig.
  */
 module.exports = {};

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/initRequiredFlag.test
+ * @description Checks how Profile post-initialization handles the required initial-data flag.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 
 let initRequired;

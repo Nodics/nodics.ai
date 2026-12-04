@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalParticipantAccessRelease @description Verifies capability-owned Digital participant authority releases. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/digitalParticipantAccessRelease
+ * @description Verifies capability-owned Digital participant authority releases.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");

@@ -23,6 +23,14 @@ const genericKeys = [
 ];
 let operations, previousConfig, previousService;
 
+function staffRequest() {
+  return {
+    tenant: "default",
+    authorization: "Bearer fixture-reviewer",
+    authData: { principalType: "human", loginId: "reviewer", entCode: "default", tenant: "default" },
+  };
+}
+
 beforeEach(() => {
   previousConfig = global.CONFIG;
   previousService = global.SERVICE;
@@ -31,6 +39,15 @@ beforeEach(() => {
     get: (key) => (key === "waste" ? { operations } : undefined),
   };
   global.SERVICE = {
+    DefaultModuleService: {
+      invokeModule: async descriptor => {
+        assert.equal(descriptor.apiName, "/identity/scopes/me");
+        assert.deepEqual(descriptor.secureTransport, { required: true });
+        assert.equal(descriptor.followRedirects, false);
+        assert.equal(descriptor.header.Authorization, "Bearer fixture-reviewer");
+        return { data: { principalCode: "reviewer", scopes: [], deniedScopes: [] } };
+      },
+    },
     DefaultSecuredRequestPipelineService: {
       getGrantedPermissions: () => [
         "waste.review.queue.read",
@@ -47,6 +64,24 @@ afterEach(() => {
   global.SERVICE = previousService;
 });
 
+test("verification and approval select the signed tenant policy", async () => {
+  const previousGet = CONFIG.get;
+  const reads = [];
+  CONFIG.get = (key, tenant) => {
+    if (key !== "waste") return previousGet(key, tenant);
+    reads.push(tenant);
+    return { operations: { ...operations, requireDifferentApprover: tenant === "tenant-b" } };
+  };
+  const request = staffRequest();
+  request.tenant = request.authData.tenant = "tenant-b";
+  const result = await access.describe(request);
+  assert.equal(result.requireDifferentApprover, true);
+  assert.ok(reads.length > 0 && reads.every(tenant => tenant === "tenant-b"));
+  SERVICE.DefaultWastePersistenceService = require("../src/service/defaultWastePersistenceService");
+  await assert.rejects(access.authorize({ ...request, tenant: "other" }, "waste.review.queue.read"),
+    { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+});
+
 for (const requireVerification of [false, true]) {
   for (const requireDifferentApprover of [false, true]) {
     test(`generic presentation is neutral with verification=${requireVerification}, different approver=${requireDifferentApprover}`, async () => {
@@ -54,9 +89,7 @@ for (const requireVerification of [false, true]) {
         requireVerification,
         requireDifferentApprover,
       });
-      const result = await access.describe({
-        authData: { principalType: "human", loginId: "reviewer" },
-      });
+      const result = await access.describe(staffRequest());
       assert.equal(result.requireVerification, requireVerification);
       assert.equal(result.requireDifferentApprover, requireDifferentApprover);
       assert.equal(result.canVerify, true);
@@ -81,17 +114,18 @@ for (const requireVerification of [false, true]) {
   }
 }
 
-test("default authority flags remain unchanged", () => {
-  assert.equal(defaults.requireScopes, false);
-  assert.equal(defaults.requireVerification, false);
+test("staff scope has no opt-out and unbound review inherits strict verification", async () => {
+  assert.equal(defaults.requireScopes, undefined);
+  assert.equal(defaults.requireVerification, null);
   assert.equal(defaults.requireDifferentApprover, false);
+  operations.requireScopes = false;
+  assert.deepEqual(await access.scopeQuery(staffRequest(), "waste.review.queue.read"), { code: { $in: [] } });
+  assert.equal((await access.describe(staffRequest())).requireVerification, true);
 });
 
 test("review context delegates vocabulary to the implementing review owner when loaded", async () => {
   global.SERVICE.DefaultWasteReviewWorkspaceService = require("../../wasteVerification/src/service/defaultWasteReviewWorkspaceService");
-  const result = await access.describe({
-    authData: { principalType: "human", loginId: "reviewer" },
-  });
+  const result = await access.describe(staffRequest());
   assert.deepEqual(
     result.reviewWorkspace.descriptorOptions,
     require("../../wasteMaterial/src/utils/descriptorDefinitions"),
@@ -100,9 +134,7 @@ test("review context delegates vocabulary to the implementing review owner when 
   delete global.SERVICE.DefaultWasteReviewWorkspaceService;
   assert.deepEqual(
     (
-      await access.describe({
-        authData: { principalType: "human", loginId: "reviewer" },
-      })
+      await access.describe(staffRequest())
     ).reviewWorkspace,
     {},
   );
@@ -112,9 +144,7 @@ test("later-layer presentation does not change action permissions or actor polic
   operations.presentation.verifySaved =
     "Verified facts saved for final review.";
   operations.requireVerification = true;
-  const result = await access.describe({
-    authData: { principalType: "human", loginId: "reviewer" },
-  });
+  const result = await access.describe(staffRequest());
   assert.equal(
     result.presentation.verifySaved,
     operations.presentation.verifySaved,

@@ -9,5 +9,22 @@
 
  */
 
-/** @module walletPayment/nodics @description Declares the Wallet Payment capability lifecycle. @layer module @owner walletPayment */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module walletPayment/nodics
+ * @description Declares the Wallet Payment capability lifecycle.
+ * @layer module
+ * @owner walletPayment
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of walletPayment without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of walletPayment without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

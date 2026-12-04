@@ -13,7 +13,8 @@
  * @description Verifies Profile-owned Workbench setup, reference preservation and activation retry.
  * @layer test
  * @owner profile
- * Fixture maintenance is authored only; behavioral execution remains deferred.
+ * @remarks Fixture maintenance is authored only; behavioral execution remains deferred.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");
@@ -52,13 +53,13 @@ test("an activation failure retries the same persisted enterprise without a seco
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
     DefaultEnterpriseService: {
       get: async (request) => ({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: stored && request.query.code === stored.code ? [stored] : [],
       }),
       save: async (request) => {
         saves++;
         stored = { ...request.model };
-        return { code: "SUC_DBS_00000", result: stored };
+        return { code: "SUC_SAVE_00000", result: stored };
       },
     },
   };
@@ -120,7 +121,7 @@ test("Profile setup uses the shared metadata owner without Workbench and keeps l
     },
     DefaultEnterpriseService: {
       get: async () => ({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: [
           {
             code: "example",
@@ -227,7 +228,7 @@ test("canonical enterprise create preserves trusted scope and requires the trans
     DefaultEnterpriseManagementService: owner,
     DefaultEnterpriseService: {
       get: async () => ({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: [
           {
             code: "example",

@@ -12,15 +12,20 @@
 /**
  * @module digitalCore/acceptance/defaultDigitalBundlePublicationAcceptanceService
  * @description Proves one reviewed certificate-and-realized-carbon manifest, exact Digital holds and
- * canonical Product publication. It provisions no identity, holding, listing context or permission.
+ *   canonical Product publication. It provisions no identity, holding, listing context or permission.
+ * @layer service
  * @owner digitalCore
- * @layer tooling
+ * @override Extend the runner through its existing acceptance inputs and preserve the digitalCore receiver
+ *   checks.
  */
+import { isDeepStrictEqual as same } from 'node:util';
 import { createHash } from 'node:crypto';
+import digitalUtils from '../../utils/utils.js';
 import { pathToFileURL } from 'node:url';
+import properties from '../../../config/properties.js';
 import exact from '../../../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService.js';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'digitalBundlePublication';
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/;
@@ -40,7 +45,6 @@ function exactKeys(value, keys) {
 
 function identifier(value) { return typeof value === 'string' && identifierPattern.test(value); }
 function bearer(value) { return typeof value === 'string' && /^Bearer [^\s]{1,16384}$/i.test(value); }
-function same(left, right) { return JSON.stringify(left) === JSON.stringify(right); }
 function positiveAmount(value) { return typeof value === 'string' && value.length <= 128 && amountPattern.test(value) && /[1-9]/.test(value); }
 
 function owner(value) {
@@ -73,17 +77,11 @@ export function selectDigitalBundlePublicationAcceptance(profiles, name = defaul
   return profiles[name];
 }
 
-/** Validates one reviewed fixture and original participant/runtime sessions before owner I/O. */
-export function digitalBundlePublicationSelection(options = {}) {
-  requireEvidence(options.execute === true, 'EXPLICIT_BUNDLE_PUBLICATION_ACCEPTANCE_EXECUTION_REQUIRED');
-  requireEvidence(Number.isSafeInteger(options.maximumComponents) && options.maximumComponents >= 1,
+/** Validates the reviewed Digital owner manifest and fixed-listing selection for source preflight. */
+export function validateDigitalBundlePublicationManifest({ selection, maximumComponents } = {}) {
+  requireEvidence(Number.isSafeInteger(maximumComponents) && maximumComponents >= 1,
     'BUNDLE_PUBLICATION_COMPONENT_BOUND_REQUIRED');
-  const digitalUrl = new URL(options.digitalBaseUrl);
-  const productUrl = new URL(options.productBaseUrl);
-  for (const url of [digitalUrl, productUrl]) requireEvidence(['http:', 'https:'].includes(url.protocol) &&
-    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !url.username && !url.password && url.pathname === '/' &&
-    !url.search && !url.hash, 'LOCAL_BUNDLE_PUBLICATION_TARGET_REQUIRED');
-  const s = structuredClone(options.selection);
+  const s = structuredClone(selection);
   requireEvidence(exactKeys(s, ['contractVersion', 'approvalReference', 'localDemo', 'isolatedPartition', 'tenant', 'runCode',
     'owner', 'manifest', 'listing']) && s.contractVersion === 1 && s.localDemo === true && s.isolatedPartition === true &&
     [s.approvalReference, s.tenant, s.runCode].every(identifier) && s.runCode.length <= 80,
@@ -93,7 +91,7 @@ export function digitalBundlePublicationSelection(options = {}) {
   owner(s.owner.ownerRef);
   requireEvidence(exactKeys(s.manifest, ['idempotencyKey', 'components']) && identifier(s.manifest.idempotencyKey) &&
     Array.isArray(s.manifest.components) && s.manifest.components.length >= 1 &&
-    s.manifest.components.length <= options.maximumComponents, 'REVIEWED_BUNDLE_PUBLICATION_MANIFEST_REQUIRED');
+    s.manifest.components.length <= maximumComponents, 'REVIEWED_BUNDLE_PUBLICATION_MANIFEST_REQUIRED');
   const seen = new Set();
   for (const component of s.manifest.components) {
     const keys = component?.kind === 'REALIZED_CARBON'
@@ -110,7 +108,7 @@ export function digitalBundlePublicationSelection(options = {}) {
       requireEvidence(typeof component.unitOfMeasure === 'string' && component.unitOfMeasure.trim() &&
         component.unitOfMeasure.length <= 100, 'REALIZED_CARBON_UNIT_REQUIRED');
     }
-    const key = JSON.stringify(component.reference);
+    const key = digitalUtils.digitalBundleComponentKey(component.reference);
     requireEvidence(!seen.has(key), 'DUPLICATE_BUNDLE_PUBLICATION_COMPONENT');
     seen.add(key);
   }
@@ -137,6 +135,16 @@ export function digitalBundlePublicationSelection(options = {}) {
   'EXPLICIT_BUNDLE_PUBLICATION_WINDOW_REQUIRED');
   requireEvidence(s.listing.startsAt === null || s.listing.endsAt === null || s.listing.endsAt > s.listing.startsAt,
     'BUNDLE_PUBLICATION_WINDOW_INVALID');
+  return s;
+}
+
+/** Validates one reviewed fixture and original participant/runtime sessions before owner I/O. */
+export function digitalBundlePublicationSelection(options = {}) {
+  requireEvidence(options.execute === true, 'EXPLICIT_BUNDLE_PUBLICATION_ACCEPTANCE_EXECUTION_REQUIRED');
+  const digitalUrl = new URL(options.digitalBaseUrl);
+  const productUrl = new URL(options.productBaseUrl);
+  for (const url of [digitalUrl, productUrl]) requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_BUNDLE_PUBLICATION_TARGET_REQUIRED');
+  const s = validateDigitalBundlePublicationManifest(options);
   const sessions = {};
   for (const [actor, enterpriseCode] of [['participant', s.owner.enterpriseCode],
     ['digitalRuntime', s.listing.storeEnterpriseCode], ['productRuntime', s.listing.storeEnterpriseCode]]) {
@@ -150,15 +158,7 @@ export function digitalBundlePublicationSelection(options = {}) {
 
 /** Unwraps successful Nodics envelopes without accepting contradictory response shapes. */
 export function digitalBundlePublicationData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    requireEvidence(value && typeof value === 'object' && !value.error && value.success !== false &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'BUNDLE_PUBLICATION_OWNER_RESPONSE_REFUSED');
-    const data = Object.hasOwn(value, 'data'), result = Object.hasOwn(value, 'result');
-    requireEvidence(!(data && result), 'BUNDLE_PUBLICATION_OWNER_RESPONSE_AMBIGUOUS');
-    if (!data && !result) return value;
-    value = data ? value.data : value.result;
-  }
-  requireEvidence(false, 'BUNDLE_PUBLICATION_OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value, { prefix: 'BUNDLE_PUBLICATION_OWNER_RESPONSE', allowArray: true });
 }
 
 /** Creates or replays one exact manifest, publishes it and independently proves holds and Product Online state. */
@@ -200,7 +200,7 @@ export async function runDigitalBundlePublicationAcceptance(options = {}) {
     requireEvidence(manifestPattern.test(manifest.code || '') && manifest.status === 'ACTIVE' &&
       Number.isSafeInteger(manifest.revision) && manifest.revision >= 0 && same(manifest.ownerRef, s.owner.ownerRef) &&
       same(manifest.components, [...s.manifest.components].sort((left, right) =>
-        JSON.stringify(left.reference).localeCompare(JSON.stringify(right.reference)))) && digestPattern.test(manifest.digest || '') &&
+        digitalUtils.digitalBundleComponentKey(left.reference).localeCompare(digitalUtils.digitalBundleComponentKey(right.reference)))) && digestPattern.test(manifest.digest || '') &&
       !Object.hasOwn(manifest, 'rewards') && !manifest.components.some(component => /REWARD/i.test(component.kind)),
     'EXACT_CERTIFICATE_CARBON_MANIFEST_REQUIRED');
     const publication = await http(selected.digitalBaseUrl, sessions.participant, 'digitalCore', '/bundle-listings', {
@@ -249,8 +249,8 @@ export async function runDigitalBundlePublicationAcceptance(options = {}) {
 /** Loads only project-selected fixture identities and externally supplied original sessions. */
 export async function runConfiguredDigitalBundlePublicationAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
-  const profiles = projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' });
-  const selection = options.selection || selectDigitalBundlePublicationAcceptance(profiles,
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const selection = options.selection || selectDigitalBundlePublicationAcceptance(receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName);
   const token = value => value ? (value.startsWith('Bearer ') ? value : 'Bearer ' + value) : '';
   const sessions = options.sessions || {
@@ -261,12 +261,12 @@ export async function runConfiguredDigitalBundlePublicationAcceptance(options = 
     productRuntime: { authorization: token(context.environment.NODICS_DIGITAL_BUNDLE_PUBLICATION_PRODUCT_RUNTIME_TOKEN),
       enterpriseCode: selection.listing?.storeEnterpriseCode },
   };
-  const defaults = context.configuration?.digitalCore?.bundleListings?.acceptance || {};
+  const defaults = options.configuration?.tooling?.commands?.['acceptance:digital-bundle-publication']?.policy ?? receiver.properties.tooling?.commands?.['acceptance:digital-bundle-publication']?.policy ?? properties.tooling.commands['acceptance:digital-bundle-publication'].policy;
   return runDigitalBundlePublicationAcceptance({ ...options, execute: options.execute, selection, sessions,
-    maximumComponents: options.maximumComponents ?? context.configuration?.digitalCore?.bundles?.maximumComponents,
+    maximumComponents: options.maximumComponents ?? options.configuration?.digitalCore?.bundles?.maximumComponents ?? receiver.properties.digitalCore?.bundles?.maximumComponents,
     requestTimeoutMs: options.requestTimeoutMs ?? defaults.requestTimeoutMs,
-    digitalBaseUrl: options.digitalBaseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }),
-    productBaseUrl: options.productBaseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE_STAGED' }) });
+    digitalBaseUrl: options.digitalBaseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure'),
+    productBaseUrl: options.productBaseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE_STAGED' }, 'backends', 'secure') });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module loyaltyRewardProvider/test/loyaltyRewardWalletAuthorization @description Verifies customer wallet ownership before any reservation. @layer test @owner loyaltyRewardProvider */
+/**
+ * @module loyaltyRewardProvider/test/loyaltyRewardWalletAuthorization
+ * @description Verifies customer wallet ownership before any reservation.
+ * @layer test
+ * @owner loyaltyRewardProvider
+ * @override Extend the loyaltyRewardProvider test fixtures and expectations when this owner contract
+ *   changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   provider = require("../src/service/defaultLoyaltyRewardPaymentProviderService");
@@ -51,6 +58,8 @@ test("canonical Profile identity must match the wallet owner before payment", as
       operation: "AUTHORIZE",
       tenant: "default",
       walletCode: "foreign",
+      programCode: "default",
+      rewardTypeCode: "points",
       amount: "5",
       idempotencyKey: "test-key",
       authorization: "Bearer customer-test-token",
@@ -106,6 +115,10 @@ test("a reference alone, foreign movement or conflicting hold state never establ
   assert.throws(() => provider.validateEvidence("AUTHORIZE", payload, { reservation: { code: "hold" } }), /accounting evidence/);
   const result = { ledgerEntry: { ...payload, entryType: "RESERVE", code: "ledger", reservationCode: "hold" }, reservation: { ...payload, code: "hold", status: "RESERVED" } };
   provider.validateEvidence("AUTHORIZE", payload, result);
+  for (const field of ["ledgerEntry", "reservation", "redemption", "reversedEntry", "balance", "before"]) {
+    const received = { ...result, [field]: { ...result[field], tenant: "other" } };
+    assert.throws(() => provider.validateEvidence("AUTHORIZE", { ...payload, tenant: "default" }, received), /accounting evidence/);
+  }
   for (const key of ["walletCode", "programCode", "rewardTypeCode", "sourceCode", "targetCode", "idempotencyKey", "amount", "entryType"])
     assert.throws(() => provider.validateEvidence("AUTHORIZE", payload, { ...result, ledgerEntry: { ...result.ledgerEntry, [key]: key === "amount" ? "6.00" : "foreign" } }), /accounting evidence/);
   assert.throws(() => provider.validateEvidence("AUTHORIZE", payload, { ...result, reservation: { ...result.reservation, status: "RELEASED" } }), /reservation evidence/);
@@ -171,4 +184,36 @@ test("wildcard capability denials precede wallet reads and foreign Enterprise qu
   evidence.scopes = [{ scopeType: "ENTERPRISE", scopeCode: "enterprise-a" }];
   await assert.rejects(customized.assertWalletOwner(request, "wallet"), /not authorized/);
   assert.equal(walletReads, 1);
+});
+test("every owner envelope and its terminal value must acknowledge the original operation", () => {
+  const wrapped = (record, depth) => Array.from({length: depth}).reduce(value => ({data: value}), record);
+  const receipt = {tenant: "default", code: "ledger"};
+  assert.deepEqual(provider.normalizeLoyaltyResponse(wrapped(receipt, 8), "default"), receipt);
+  for (const response of [wrapped({acknowledged: false}, 8), wrapped(receipt, 9), {data: receipt, result: {}},
+    {tenant: "other", data: receipt}, {data: {tenant: "other"}}, {errors: {}, result: receipt}])
+    assert.throws(() => provider.normalizeLoyaltyResponse(response, "default"), /could not be confirmed/);
+});
+test("only the active direct service-account claim bypasses the participant wallet read", async () => {
+  global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
+    DefaultModuleService: {invokeModule: () => assert.fail("No transport is needed for these admission decisions")}
+  };
+  const check = authData => provider.assertWalletOwner({tenant: "default", authData: {tenant: "default", principalType: "service", ...authData}}, "wallet");
+  await check({userGroups: [{code: "serviceAccountUserGroup", active: true}]});
+  await check({groups: ["serviceAccountUserGroup"]});
+  for (const userGroups of [[{code: "serviceAccountUserGroup", active: false}], [{code: "child", parentGroups: ["serviceAccountUserGroup"]}], "serviceAccountUserGroup", []])
+    await assert.rejects(check({userGroups, groups: ["serviceAccountUserGroup"]}), /Authenticated participant/);
+  await assert.rejects(check({tenant: "other", userGroups: ["serviceAccountUserGroup"]}), /identity changed/);
+});
+test("customer wallet and Profile responses bind any returned tenant to the original tenant", async () => {
+  const wallet = {code: "wallet", ownerType: "CUSTOMER", ownerCode: identity.customer.code, status: "OPEN"};
+  const request = {tenant: "default", authData: customerAuth, authorization: "Bearer customer-test-token"};
+  let profile = {data: identity}, projection = {wallet};
+  global.SERVICE = {DefaultModuleService: {invokeModule: async input => input.moduleName === "profile" ? profile : projection}};
+  await provider.assertWalletOwner(request, "wallet");
+  projection = {wallet: {...wallet, tenant: "other"}};
+  await assert.rejects(provider.assertWalletOwner(request, "wallet"), /not available/);
+  projection = {wallet};
+  profile = {tenant: "other", data: identity};
+  await assert.rejects(provider.assertWalletOwner(request, "wallet"), /could not be confirmed/);
 });

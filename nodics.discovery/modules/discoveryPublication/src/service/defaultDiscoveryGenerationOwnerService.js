@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryPublication/service/defaultDiscoveryGenerationOwnerService @description Owns exact manifest reads, canonical initialization and validated revision CAS through generated persistence. @layer service @owner discoveryPublication */
+/**
+ * @module discoveryPublication/service/defaultDiscoveryGenerationOwnerService
+ * @description Owns exact manifest reads, canonical initialization and validated revision CAS through generated persistence.
+ * @layer service
+ * @owner discoveryPublication
+ * @override A later active module can extend DefaultDiscoveryGenerationOwnerService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Admits trusted tenant/context and reconstructs the immutable scope; never accepts caller code or persistence options.
      * @param {Object} request Authenticated capability request.
@@ -20,7 +26,7 @@ module.exports = {
      */
     context: function (request) {
         const dms = SERVICE.DefaultModuleService;
-        if (!dms.isLocalModuleActive('discoveryPublication') || !dms.isCurrentRuntimeAuthority(SERVICE.DefaultDiscoveryGenerationTransportService.targetAuthority())) throw new Error('Discovery generation owner unavailable');
+        if (!dms.isLocalModuleActive('discoveryPublication') || !dms.isCurrentRuntimeAuthority(SERVICE.DefaultDiscoveryGenerationTransportService.targetAuthority(request.tenant))) throw new Error('Discovery generation owner unavailable');
         if (!request.authData || !request.scope || Object.keys(request.scope).some(key => !['indexName', 'indexConfigurationCode', 'ownerType', 'ownerCode'].includes(key))) throw new Error('Invalid Discovery generation context');
         const domain = {...request.scope, tenant: request.tenant, guardedWrites: request.guardedWrites === true};
         const scope = SERVICE.DefaultDiscoveryGenerationPublicationService.scope(domain);
@@ -61,13 +67,13 @@ module.exports = {
         if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0 || !patch ||
             Object.keys(patch).some(key => !keys.includes(key)) || patch.revision !== request.expectedRevision + 1) throw new Error('Invalid Discovery generation transition');
         const response = await this.read(request);
-        if (!validator.acknowledged(response) || !Array.isArray(response.result) || response.result.length !== 1) throw new Error('DISCOVERY_GENERATION_READ_UNCONFIRMED');
+        if (!UTILS.isCompleteGeneratedFind(response, 1) || response.result.length !== 1) throw new Error('DISCOVERY_GENERATION_READ_UNCONFIRMED');
         const current = validator.validate(response.result[0], scope);
         if (current.revision !== request.expectedRevision) throw new Error('DISCOVERY_GENERATION_REVIEW_STALE');
         validator.assertGuarded(domain, current);
         const model = {...patch, updatedAt: new Date()};
         const next = validator.validate({...current, ...model}, scope);
         validator.assertGuarded(domain, next);
-        return SERVICE.DefaultDiscoveryGenerationService.update({...persistence, query: {...scope, revision: request.expectedRevision}, model});
+        return SERVICE.DefaultDiscoveryGenerationService.update({...persistence, query: {...scope, revision: request.expectedRevision}, model, options: {upsert: false}});
     }
 };

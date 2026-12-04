@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationTargetController.test
+ * @description Checks the CMS target status controller’s mapping to the publication owner.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Proves CMS Online target operations verify the CMS runtime before receiving target-local authority. */
 const assert = require('assert');
 let received;

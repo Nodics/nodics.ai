@@ -12,7 +12,7 @@
 /**
  * @module nodics.ai/NodicsFrameworkRoot
  * @description Declares the nodics.ai framework repository boundary as a standard module-group-shaped package without making it a runtime module.
- * @layer framework-root
+ * @layer module
  * @owner nodics.ai
  * @override Do not add runtime behavior here. Functional modules such as nodics.foundation, nodics.localization, nodics.platform, nodics.wcms, nodics.process, nodics.engagement, and nodics.docs own runtime behavior.
  */

@@ -12,12 +12,16 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module profile/test/principalSecurityInvalidationContract
- * @description Exercises bounded invalidation inventory and pre-removal/group interceptor contracts without runtime writes.
+ * @description Exercises bounded invalidation inventory and pre-removal/group interceptor contracts without
+ *   runtime writes.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+const defaults = require("../config/properties").identityGovernance;
 const owner = require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService");
 const interceptors = require("../src/interceptors/interceptors");
 const employee = require("../src/service/interceptors/defaultEmployeeUpdateInterceptorService");
@@ -26,7 +30,7 @@ test("post-write group propagation retains captured removed and renamed groups",
   const f = fixture();
   SERVICE.DefaultUserGroupService = {
     get: async () => ({
-      code: "SUC_READ",
+      code: "SUC_FIND_00000",
       count: 1,
       result: [{ _id: "child", code: "child", parentGroups: ["renamed"] }],
     }),
@@ -67,7 +71,9 @@ function fixture(rows = []) {
       }
     },
   };
-  global.CONFIG = { get: () => ({ pageSize: 2, maximumPages: 2 }) };
+  global.CONFIG = new Config();
+  CONFIG.setProperties({ identityGovernance: defaults });
+  CONFIG.changeTenantProperties({ identityGovernance: { securityStampInventory: { pageSize: 2, maximumPages: 2 } } }, "default");
   global.UTILS = { isObject: (value) => value && typeof value === "object" };
   const calls = [],
     registered = [];
@@ -77,7 +83,7 @@ function fixture(rows = []) {
       const start =
         (request.searchOptions.pageNumber - 1) * request.searchOptions.pageSize;
       return {
-        code: "SUC_READ",
+        code: "SUC_FIND_00000",
         count: rows.length,
         result: rows.slice(start, start + request.searchOptions.pageSize),
       };
@@ -112,14 +118,26 @@ test("inventory traverses all pages and preserves original tenant and fresh read
   );
 });
 
+test("a partial configuration uses Profile's inventory default, and malformed limits refuse before reading", async () => {
+  const f = fixture();
+  CONFIG.setProperties({});
+  await owner.inventory(f.service, "origin", {});
+  assert.equal(f.calls.pop().searchOptions.pageSize, defaults.securityStampInventory.pageSize);
+  for (const inventory of [null, {}, { pageSize: 0, maximumPages: 100 }, { pageSize: 100, maximumPages: 1001 }]) {
+    CONFIG.setProperties({ identityGovernance: { securityStampInventory: inventory } });
+    await assert.rejects(owner.inventory(f.service, "origin", {}), { code: "ERR_AUTH_00003" });
+  }
+  assert.equal(f.calls.length, 0);
+});
+
 test("malformed, changing, repeated, truncated and overflowing inventories fail closed", async () => {
   fixture();
   for (const response of [
     { code: "ERR_READ", count: 0, result: [] },
-    { code: "SUC_READ", result: [] },
-    { code: "SUC_READ", count: 2, result: [{ _id: "a" }] },
-    { code: "SUC_READ", count: 2, result: [{ _id: "a" }, { _id: "a" }] },
-    { code: "SUC_READ", count: 1, result: [null] },
+    { code: "SUC_FIND_00000", result: [] },
+    { code: "SUC_FIND_00000", count: 2, result: [{ _id: "a" }] },
+    { code: "SUC_FIND_00000", count: 2, result: [{ _id: "a" }, { _id: "a" }] },
+    { code: "SUC_FIND_00000", count: 1, result: [null] },
   ]) {
     await assert.rejects(
       owner.inventory({ get: async () => response }, "origin", {}),
@@ -130,7 +148,7 @@ test("malformed, changing, repeated, truncated and overflowing inventories fail 
     owner.inventory(
       {
         get: async () => ({
-          code: "SUC_READ",
+          code: "SUC_FIND_00000",
           count: ++page === 1 ? 3 : 4,
           result:
             page === 1
@@ -223,7 +241,7 @@ test("group mutation invalidates transitive pre-image members and validates ackn
       const start =
         (request.searchOptions.pageNumber - 1) * request.searchOptions.pageSize;
       return {
-        code: "SUC_READ",
+        code: "SUC_FIND_00000",
         count: rows.length,
         result: structuredClone(
           rows.slice(start, start + request.searchOptions.pageSize),
@@ -233,20 +251,20 @@ test("group mutation invalidates transitive pre-image members and validates ackn
   };
   SERVICE.DefaultEmployeeService = {
     get: async () => ({
-      code: "SUC_READ",
+      code: "SUC_FIND_00000",
       count: 1,
       result: [{ _id: "person", loginId: "person" }],
     }),
     update: async (request) => {
       f.calls.push(request);
       return {
-        code: "SUC_UPDATE",
-        result: { acknowledged: true, matchedCount: 1 },
+        code: "SUC_UPD_00000",
+        result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
       };
     },
   };
   SERVICE.DefaultCustomerService = {
-    get: async () => ({ code: "SUC_READ", count: 0, result: [] }),
+    get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }),
   };
   let affected;
   SERVICE.DefaultEnterpriseMembershipService = {
@@ -258,7 +276,7 @@ test("group mutation invalidates transitive pre-image members and validates ackn
   assert.deepEqual(affected.sort(), ["base", "child"]);
   assert.deepEqual(f.calls[0].query, { _id: "person" });
   SERVICE.DefaultEmployeeService.update = async () => ({
-    code: "SUC_UPDATE",
+    code: "SUC_UPD_00000",
     result: { acknowledged: false, matchedCount: 1 },
   });
   await assert.rejects(

@@ -10,11 +10,11 @@ There are no service-local default bounds. `digitalPolicyBounds.test.js` covers
 source defaults, explicit range overrides and arithmetic/Date overflow.
 
 Digital contributes inactive `digitalGiftExpiryJob` through the explicit
-`giftExpirySchedule` data-manifest section. The existing `CRON_JOB` installer
-owns persistence; Cron owns scheduling, operational admission and execution.
-There is no timer, automatic import or activation. The reference cadence is once
-per minute, with active false, runOnInit false and one selected node. Operators
-review the tenant, node and cadence as governed job selections before activation.
+`giftExpirySchedule` data-manifest section. It requires a `CRON_JOB` installer.
+Native Local has no registered installer for this section. Its reference cadence
+is once per minute with one selected node, `active: false` and `runOnInit: false`.
+Cron's reviewed draft path accepts an approved Process trigger. The Digital
+callable needs a reviewed mapping before it can be scheduled through that path.
 
 The job selects `DefaultDigitalGiftExpirySchedulerService.sweep`. The existing
 Cron `jobDetail.startNode` dispatcher supplies its freshly verified operational
@@ -28,9 +28,9 @@ and processes only the signed tenant/Enterprise partition. Cron activation grant
 neither those permissions nor cross-Enterprise scanning authority.
 
 Complete defaults live in `config/properties.js` under
-`digitalCore.bundles.giftExpiryScheduler`: enabled false, exact startNode, ten
-batches and the Digital/Commerce target with v0, 60000ms timeout and one transport
-attempt. Existing `giftExpirySweep` bounds each batch to 100 operations and
+`digitalCore.bundles.giftExpiryScheduler`: enabled false, ten batches and the operational Digital endpoint with v0, 60000ms
+timeout and one transport attempt. The Cron record names the callable and its binding
+validates that exact identity. nService resolves the destination from module ownership. Existing `giftExpirySweep` bounds each batch to 100 operations and
 generated read pages of 50. Later layers override defined values only; job/node/
 schedule selections remain Cron records. The Cron runtime must load this Digital
 callable and existing transport. Discovery is not installation or qualification.

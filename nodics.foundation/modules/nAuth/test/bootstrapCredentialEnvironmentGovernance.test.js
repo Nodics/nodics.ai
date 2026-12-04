@@ -22,7 +22,7 @@ const _ = require('lodash');
  * local compatibility environment and cannot satisfy protected environment
  * authentication-security validation.
  * @layer test
- * @owner nAuth
+ * @owner auth
  * @override Projects may add stricter environment secret gates, but must not
  * enable predictable bootstrap credentials outside explicit local/test layers.
  */

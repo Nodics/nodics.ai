@@ -1,3 +1,3 @@
 # locationType contracts
 
-Generated documentation entry for locationType.
+See the [module guide](../../README.md) for supported behavior and the [module contract](../../AGENTS.md) for ownership and extension rules.

@@ -14,7 +14,7 @@
  * @description Validates source-derived provider and capability maturity
  * evidence and offline runtime target selection emitted by the governance report generator.
  * @layer test
- * @owner nDynamo
+ * @owner dynamo
  * @override Projects may extend governance report fields, but provider and
  * capability maturity must remain generated from repository evidence.
  */
@@ -189,3 +189,16 @@ for (const failure of [null, 'prepareBuild', 'initUtilities', 'loadModules']) {
         }
     });
 }
+
+test('provider evidence belongs to the Framework repository even when the command runs in a customer project', () => {
+    const { execFileSync } = require('node:child_process');
+    withTargetFixture(({ project }) => {
+        const modulePath = path.join(repositoryRoot, 'nodics.foundation/modules/nSearch/elastic');
+        const program = 'const generator = require(process.argv[1]);' +
+            'process.stdout.write(generator.normalizeModulePath({path: process.argv[2]}));';
+        const result = execFileSync(process.execPath, ['-e', program,
+            require.resolve('../src/service/tooling/defaultGovernanceReportGeneratorService'), modulePath],
+            { cwd: project, env: { ...process.env, NODICS_HOME: project }, encoding: 'utf8' });
+        assert.strictEqual(result, 'nodics.foundation/modules/nSearch/elastic');
+    });
+});

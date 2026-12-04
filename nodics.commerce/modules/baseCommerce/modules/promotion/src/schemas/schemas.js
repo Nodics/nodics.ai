@@ -9,7 +9,13 @@
 
  */
 
-/** @module promotion/src/schemas/schemas @description Defines governed Phase 2 promotion persistence and decision evidence. @layer schema @owner promotion */
+/**
+ * @module promotion/src/schemas/schemas
+ * @description Defines governed Phase 2 promotion persistence and decision evidence.
+ * @layer schema
+ * @owner promotion
+ * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
+ */
 const enterpriseAssociationDefinitions = {
   enterpriseCode: {
     type: "string",
@@ -1136,6 +1142,19 @@ module.exports.promotion.promotion.definition.couponOffer = {
 module.exports.promotion.coupon.definition.offerAllocationCode = {
   type: 'string', required: false, description: 'Original private offer allocation reservation; never reassigned.',
 };
+module.exports.promotion.promotionReportChannelCatalogue = {
+  super: 'base', model: true, isVersionedEnabled: false,
+  service: { enabled: true }, router: { enabled: false },
+  cache: { enabled: false }, event: { enabled: false }, search: { enabled: false },
+  backoffice: { enabled: false }, accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10 },
+  indexes: { individual: { reportChannelCatalogueIdentity: { name: 'code', enabled: true, options: { unique: true } } } },
+  definition: {
+    code: { type: 'string', required: true, description: 'Stable reportChannels catalogue identity within this tenant.' },
+    tenant: { type: 'string', required: true, description: 'Tenant whose Promotion workspace projects these choices.' },
+    channels: { type: 'array', required: true, description: 'Ordered reporting channel codes and display names.' },
+    source: { type: 'object', required: true, description: 'Exact immutable nImport release identity that supplied the catalogue.' },
+  },
+};
 for (const name of ['couponOfferSupply', 'couponOwnerAllowance', 'couponAcquisitionReservation',
   'couponRedeemerAgreement', 'couponAcquisitionProjection']) {
   module.exports.promotion[name] = {
@@ -1155,3 +1174,12 @@ for (const name of ['couponOfferSupply', 'couponOwnerAllowance', 'couponAcquisit
     },
   };
 }
+
+module.exports.promotion.promotionRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    runtimeReceiverApprovalScopes: {
+        acquisitionRefresh: ["promotion", "acquisitionReporting", "refresh", "callers"],
+    },
+};

@@ -13,7 +13,7 @@
  * @module editorial/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for editorial.
  * @layer config
- * @owner generated
+ * @owner editorial
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /** @module media/service/DefaultMediaDependencyReadinessService
  * @description Qualifies exact caller-owned Media dependency snapshots through retained activation, byte integrity and a fresh pointer reread.
  * @layer service @owner media
@@ -45,7 +47,9 @@ module.exports = {
             message: 'Exact Media dependency evidence is unavailable. Inspect Media publication before continuing.' });
         try {
             const policy = CONFIG.get('media')?.publication;
-            if (policy?.versionProviderEnabled !== true || !publication || typeof publication.code !== 'string' ||
+            const retained = SERVICE.DefaultMediaRetainedPublicationService;
+            const enabled = await mediaPolicy.mediaRetainedPublicationEnabled(request, policy, retained);
+            if (!enabled || !publication || typeof publication.code !== 'string' ||
                 typeof publication.targetVersion !== 'string' || !Array.isArray(selection) ||
                 !Number.isSafeInteger(policy.maximumAssets) || policy.maximumAssets < 1 ||
                 selection.length > policy.maximumAssets || selection.some(asset => !asset ||

@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Unapproved exact target seals for the provenance and search-visibility successor. */
+/**
+ * @module config/data/docs-v001/records/documentation/configDocumentationRelease003PublicationStateData
+ * @owner config
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Unapproved exact target seals for the provenance and search-visibility successor. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsPublicationnodenodicsdocsnodepageframeworkruntimeservercomposition",

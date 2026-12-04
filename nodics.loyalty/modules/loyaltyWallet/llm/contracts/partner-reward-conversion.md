@@ -46,7 +46,8 @@ is returned. Clients present the retained quote and poll the owner status.
 POST `/participant/partner-conversions/options` under LoyaltyAPI accepts `{}`
 only, with `loyalty.partnerConversion.read` and the original participant bearer.
 It reuses coordinator admission, canonical wallet ownership, verified account
-links, issuer eligibility and qualified provider registration. It never creates
+links, issuer eligibility, qualified provider registration and adaptor-owned
+new-quote admission. It never creates
 accounts or wallets, quotes a rate or dispatches a conversion. The result is
 `{enabled, owner, walletCode, options}`; options contain only integration/partner/
 internal-link/program/reward identities, source precision and terms references.
@@ -73,22 +74,26 @@ belong in `loyaltyWallet/config/properties.js`:
 ```js
 loyalty: {
   partnerRewardConversion: {
-    enabled: false,
     providers: { mock: "DefaultLoyaltyMockPartnerRewardProviderService" },
-    mock: { enabled: false, outcome: "CREDITED", targetUnit: "SIMULATED_POINTS", quoteLifetimeMs: 60000 },
+    mock: { enabled: null, outcome: "CREDITED", targetUnit: "SIMULATED_POINTS", quoteLifetimeMs: 60000 },
     selection: { maximumAccounts: 100, maximumRewardsPerIntegration: 100 }
   }
 }
 ```
 
-Validate `enabled` as a boolean and `providers` as a plain object whose values
-are loader service names. Empty providers means no qualified adapter. Adapter
-selection keys are retained in governed integration records. Enabling this
-capability does not qualify a provider. Customer/runtime files may override only
+Validate an explicit `enabled` value as a boolean and `providers` as a plain
+object whose values are loader service names. Empty providers means no qualified
+adapter. Active governed integrations and verified account links select new
+conversions. An explicit `enabled: false` denies new quotes and first
+confirmation while preserving recovery. Each new provider strategy contributes
+its own loader service, stable provider key and technical defaults. Integration
+records select that key, and retained conversions keep their original key and
+provider binding. Keep existing keys bound to compatible adapters for recovery.
+Customer/runtime files may override only
 these framework definitions. No rate, fee, timeout or partner policy default is
 invented in the coordinator. Adapter-specific defaults and settings belong to
 the implementing framework provider's properties, after protocol review. The
-registered mock is simulation-only and disabled for new quotes by default.
+registered mock derives new-quote admission from approved Local simulation data.
 
 Add the following schemas inside `loyaltyWallet/src/schemas/schemas.js`. Every
 schema uses `super: 'base', model: true, service: {enabled: true},
@@ -215,7 +220,10 @@ refusal, rollback and original-key recovery. It is not live MongoDB qualificatio
 
 Existing transitions remain update-only with exact code, previous revision and
 previous status. They never select insert-only or recreate a missing record.
-Duplicate creation or lost acknowledgement triggers the existing exact-key
+The conversion owner checks the generated FIND receipt and reconciles any supplied
+totals before accepting an account selection or the absence of an existing quote.
+Only the generated SAVE receipt with the original conversion fields confirms a
+write. Duplicate creation or lost acknowledgement triggers the existing exact-key
 readback: recover only matching original intent and owner, reject conflicting
 intent, and preserve the winning record. No quote retry authorizes source holds
 or provider execution. See the framework
@@ -289,6 +297,14 @@ source precision is the Reward Type precision. Provider target precision is
 explicit and validated by the existing amount owner. The adapter must enforce
 its Enterprise-specific configured limits/rates/account evidence and quote terms.
 
+An adaptor can expose a synchronous, read-only `canQuote()` method when its
+current policy controls new quote availability. The options endpoint requires
+an exact `true` from a declared method. It keeps the existing behavior for v1
+adaptors that omit the method. Use the same policy validation as `quote`.
+This discovery check does not apply to existing quotes, confirmation or
+reconciliation. The mock uses its policy validator in both discovery and
+new quote creation.
+
 `execute` and `reconcile` receive an immutable operation snapshot with
 `operationReference` equal to the durable conversion code. Return an outcome
 `PENDING`, `UNKNOWN`, `CREDITED` or `NOT_CREDITED`. Terminal outcomes must bind
@@ -351,13 +367,15 @@ nothing and distinguishes fresh source accounting from retained-key recovery.
 `src/service/defaultLoyaltyMockPartnerRewardProviderService.js` implements the
 same `capabilities/quote/execute/reconcile` interface and is registered by Wallet
 properties under `providers.mock`. There is no additional workflow, registry,
-transport, external account store or simulated balance authority. Both conversion
-and mock new-quote activation default to false. No customer identifiers, endpoints
-or credentials are supplied by this adapter.
+transport, external account store or simulated balance authority. By default,
+new quotes require the existing active `mock` integration in a Local deployment.
+The governed integration must permit conversion, carry both simulation and
+test-only markers, and bind simulated terms and a simulated provider reference.
+No customer identifiers, endpoints or credentials are supplied by this adapter.
 
-Administrators may explicitly override `loyalty.partnerRewardConversion.enabled`
-and `.mock.enabled` to true, then select `providerKey: "mock"` in an existing
-governed integration. Existing partner Enterprise resolution, issuer eligibility,
+A deployment can explicitly override mock new-quote availability. The broader
+`loyalty.partnerRewardConversion.enabled` control can deny all new conversions.
+Existing partner Enterprise resolution, issuer eligibility,
 verified account-link ownership, participant permissions and transaction
 qualification still apply. Mock eligibility additionally requires the persisted
 wallet's `metadata.sample === true` and `metadata.testOnly === true`, checked
@@ -370,7 +388,7 @@ provide only actual overrides:
 
 | Setting under `.mock` | Default | Contract |
 | --- | --- | --- |
-| `enabled` | `false` | Explicit true permits new mock quotes; recovery uses retained terms. |
+| `enabled` | `null` | Derive from the governed Local simulation binding. Explicit booleans override admission. Recovery uses retained terms. |
 | `outcome` | `CREDITED` | Existing outcomes `CREDITED`, `NOT_CREDITED`, `PENDING`, `UNKNOWN` only. |
 | `targetUnit` | `SIMULATED_POINTS` | Bounded owner identifier; never removes simulation labeling. |
 | `quoteLifetimeMs` | `60000` | Positive safe integer producing a valid expiry date. |

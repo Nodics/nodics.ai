@@ -16,6 +16,8 @@
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { isCompleteGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
   /** Preserves installed bootstrap enterprises and their tenant binding during private forward Init. */
   ensureBootstrapAll: function (request) {
@@ -66,13 +68,7 @@ module.exports = {
       ? await privateReader(owner, request, execute)
       : await execute();
     if (
-      !response ||
-      !/^SUC_/.test(response.code || "") ||
-      response.success === false ||
-      response.error ||
-      (response.errors &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      !Array.isArray(response.result) ||
+      !isCompleteGeneratedFind(response, 1) ||
       response.result.length !== 1 ||
       response.result[0]?.code !== code ||
       response.result[0].active !== true
@@ -258,118 +254,66 @@ module.exports = {
     };
   },
 
-  /** Resolves only explicitly reviewed runtime/business placement; bootstrap lookup remains independently exact. */
+  /** Resolves approved enterprise placement while keeping the bootstrap and caller contexts exact. */
   resolveRuntimeEnterprise: async function (request) {
     const fail = () => { throw new CLASSES.NodicsError("ERR_AUTH_00003"); };
     const same = require("node:util").isDeepStrictEqual;
-    const identifier = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
-    const policy = CONFIG.get("profileRuntimeEnterpriseResolution"), payload = request.payload;
-    if (policy?.enabled !== true || (SERVICE.DefaultModuleService?.isLocalModuleActive?.("profile") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
-        !payload || Object.keys(payload).sort().join(",") !== "contractVersion,enterpriseCode" ||
-        payload.contractVersion !== 1 || !identifier(payload.enterpriseCode) || Object.keys(request.query || {}).length) fail();
+    const owner = SERVICE.DefaultRuntimeCallerApprovalService;
+    const payload = request.payload;
+    if (!payload || Object.keys(payload).sort().join(",") !== "contractVersion,enterpriseCode" ||
+        payload.contractVersion !== 1 || !owner.isIdentifier(payload.enterpriseCode)) fail();
+
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, CONFIG.get("profileModuleName") || "profile");
     if (auth.principalType !== "service" || auth.isSystem || !auth.permissions?.includes("profile.enterprise.search") ||
         auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode ||
-        [request.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
-        [request.entCode, request.enterpriseCode, request.httpRequest?.headers?.["x-enterprise-code"]]
-          .some(value => value !== undefined && value !== auth.entCode)) fail();
-    const coordinates = ["projectCode", "environmentCode", "serverCode", "instanceCode", "assignmentCode"];
-    const callers = policy.callers;
-    if (!Array.isArray(callers) || !callers.length || callers.length > 100 || callers.some(grant =>
-        !grant || Object.keys(grant).sort().join(",") !== "enterpriseCodes,environmentCode,instanceCode,principalEnterpriseCode,projectCode,serverCode,serviceId,tenant,assignmentCode".split(",").sort().join(",") ||
-        !["tenant", "principalEnterpriseCode", "serviceId", ...coordinates].every(key => identifier(grant[key])) ||
-        !Array.isArray(grant.enterpriseCodes) || !grant.enterpriseCodes.length || grant.enterpriseCodes.length > 100 ||
-        grant.enterpriseCodes.some(code => !identifier(code)) || new Set(grant.enterpriseCodes).size !== grant.enterpriseCodes.length)) fail();
-    const grants = callers.filter(grant => grant.tenant === auth.tenant && grant.principalEnterpriseCode === auth.entCode &&
-      grant.serviceId === auth.serviceId && grant.enterpriseCodes.includes(payload.enterpriseCode) &&
-      coordinates.every(key => grant[key] === auth.runtimeScope[key]) && grant.instanceCode === auth.runtimeInstanceId &&
-      grant.environmentCode === NODICS.getSelectedEnvironmentName());
-    if (grants.length !== 1) fail();
-    const pin = structuredClone({ policy, auth, payload });
+        auth.runtimeScope.environmentCode !== NODICS.getSelectedEnvironmentName()) fail();
+
+    const pin = structuredClone({ auth, payload });
     const check = () => {
-      if (!same(CONFIG.get("profileRuntimeEnterpriseResolution"), pin.policy) || !same(request.authData, pin.auth) ||
-          !same(request.payload, pin.payload) || request.tenant !== pin.auth.tenant ||
-          (SERVICE.DefaultModuleService?.isLocalModuleActive?.("profile") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
+      owner.requireLocalAuthority();
+      if (CONFIG.get("profileRuntimeEnterpriseResolution")?.enabled !== true ||
+          !same(request.authData, pin.auth) || !same(request.payload, pin.payload) ||
+          Object.keys(request.query || {}).length || request.tenant !== pin.auth.tenant ||
           NODICS.getSelectedEnvironmentName() !== pin.auth.runtimeScope.environmentCode ||
           [request.tenantCode, request.authData.tenantCode].some(value => value !== undefined && value !== pin.auth.tenant) ||
           [request.entCode, request.enterpriseCode, request.httpRequest?.headers?.["x-enterprise-code"]]
             .some(value => value !== undefined && value !== pin.auth.entCode)) fail();
     };
-    const placement = async () => {
-      check();
-      const rows = SERVICE.DefaultEnterpriseTenantProvisioningService;
-      const enterprises = await rows.rows("DefaultEnterpriseService", { code: pin.payload.enterpriseCode, active: true });
-      check();
-      const enterprise = enterprises.length === 1 ? enterprises[0] : undefined;
-      const tenantCode = typeof enterprise?.tenant === "string" ? enterprise.tenant : enterprise?.tenant?.code;
-      if (!enterprise || enterprise.code !== pin.payload.enterpriseCode || enterprise.active !== true || tenantCode !== pin.auth.tenant) fail();
-      const tenants = await rows.rows("DefaultTenantService", { code: tenantCode, active: true });
-      check();
-      if (tenants.length !== 1 || tenants[0].code !== pin.auth.tenant || tenants[0].active !== true) fail();
-      return { code: enterprise.code, active: true, revision: enterprise.revision,
-        tenant: { code: tenantCode, active: true, revision: tenants[0].revision } };
-    };
-    const before = await placement();
-    if (!same(before, await placement())) fail();
     check();
-    return { code: "SUC_FIND_00000", result: [{ code: before.code, active: true,
-      tenant: { code: before.tenant.code, active: true } }] };
+    const approval = await owner.requireApproval("RUNTIME_ENTERPRISE_RESOLUTION", pin.auth, pin.payload.enterpriseCode);
+    check();
+    const placement = await owner.placement(pin.payload.enterpriseCode, check);
+    if (!same(placement, await owner.placement(pin.payload.enterpriseCode, check))) fail();
+    if (!same(approval, await owner.requireApproval("RUNTIME_ENTERPRISE_RESOLUTION", pin.auth, pin.payload.enterpriseCode))) fail();
+    check();
+    return { code: "SUC_FIND_00000", result: [{ code: placement.code, active: true,
+      tenant: { code: placement.tenant.code, active: true } }] };
   },
 
   /**
-   * Retrieves enterprise information.
-   *
-   * @param {*} entCode Method input.
-   * @returns {*} Method result.
+   * Resolves login and runtime placement through Profile's authority partition.
+   * The original stored tenant reference selects an independently confirmed Tenant.
+   * The final read preserves the existing expanded Enterprise response.
+   * @param {string} entCode Exact Enterprise code.
+   * @returns {Promise<Object>} Active Enterprise and its verified Tenant.
    */
-  retrieveEnterprise: function (entCode) {
-    return new Promise((resolve, reject) => {
-      if (UTILS.isBlank(entCode)) {
-        reject(
-          new CLASSES.NodicsError(
-            "ERR_PRFL_00003",
-            "Enterprise code can not be null or empty",
-          ),
-        );
-      } else {
-        this.get({
-          tenant: CONFIG.get("defaultTenant") || "default",
-          authData:
-            SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-          options: {
-            recursive: true,
-          },
-          query: {
-            code: entCode,
-          },
-        })
-          .then((enterprises) => {
-            if (enterprises.result.length !== 1) {
-              reject(
-                new CLASSES.NodicsError(
-                  "ERR_PRFL_00003",
-                  "None enterprise found for code: " + entCode,
-                ),
-              );
-            } else if (
-              !enterprises.result[0].active ||
-              !enterprises.result[0].tenant ||
-              enterprises.result[0].tenant.active === false
-            ) {
-              reject(
-                new CLASSES.NodicsError(
-                  "ERR_AUTH_00003",
-                  "Enterprise or tenant is inactive",
-                ),
-              );
-            } else {
-              resolve(enterprises.result[0]);
-            }
-          })
-          .catch((error) => {
-            reject(error);
-          });
-      }
+  retrieveEnterprise: async function (entCode) {
+    if (typeof entCode !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(entCode))
+      throw new CLASSES.NodicsError("ERR_PRFL_00003", "Enterprise code is invalid");
+    const response = await this.get({
+      tenant: CONFIG.get("defaultTenant") || "default",
+      authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
+      query: { code: entCode }, options: { recursive: true, skipItemCache: true },
     });
+    if (!isCompleteGeneratedFind(response, 1) || response.result.length !== 1 ||
+        response.result[0].code !== entCode ||
+        (response.totalCount !== undefined && response.totalCount !== 1))
+      throw new CLASSES.NodicsError("ERR_PRFL_00003", "Enterprise lookup could not be confirmed for " + entCode);
+    const enterprise = response.result[0];
+    // nDatabase verifies the exact stored foreign key when populating its referenced Tenant.
+    if (enterprise.active !== true || enterprise.tenant?.active !== true)
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "Enterprise or tenant is inactive");
+    this.hierarchyReferenceCode(enterprise.tenant);
+    return enterprise;
   },
 };

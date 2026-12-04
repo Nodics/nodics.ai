@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/config/prescripts @description No automatic business setup. @layer config @owner commercialAgreement */
+/**
+ * @module commercialAgreement/config/prescripts
+ * @description No automatic business setup.
+ * @layer config
+ * @owner commercialAgreement
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

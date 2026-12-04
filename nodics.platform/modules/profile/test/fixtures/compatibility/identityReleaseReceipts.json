@@ -1,0 +1,22 @@
+{
+  "profile:init-v001": {
+    "version": "0.0.1",
+    "checksum": "02a769defe5fc036d0f4a5f5a4bf9ea3a8bdc0d29e336e79a6fbb8e3f44e3943",
+    "sourceCommit": "eb5f21eaafc5fbdfb89447ff61d2a25d4636770f"
+  },
+  "publish:accessGroups": {
+    "version": "0.0.1",
+    "checksum": "4d47083f2082be7115c3215f77097e6f1d87ae4c9c7648cdbea61e2bdf6f76a1",
+    "sourceCommit": "035a7b8064fadeeafad66af511f894de5c1c7f67"
+  },
+  "order:accessGroups": {
+    "version": "0.0.1",
+    "checksum": "b8b11d8cf93cb7f8f393e76fdd0fb0681ebca90970f31f7c65d2da41373caba8",
+    "sourceCommit": "035a7b8064fadeeafad66af511f894de5c1c7f67"
+  },
+  "product:accessGroups": {
+    "version": "0.0.1",
+    "checksum": "4b19aea018afc99eec52219a0409a0397e412e423ab6a00d3d5ca00a415bfd13",
+    "sourceCommit": "eb5f21eaafc5fbdfb89447ff61d2a25d4636770f"
+  }
+}

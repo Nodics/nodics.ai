@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/applicationImportHistoryHandoffContract
- * @description Uses actual authorized registry navigation and exact fresh runtime evidence for read-only recovery.
+ * @description Uses actual authorized registry navigation and exact fresh runtime evidence for read-only
+ *   recovery.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test, after } = require("node:test");
@@ -110,6 +112,7 @@ function fixture({
     get: (key) =>
       key === "backofficeRegistry"
         ? {
+            availability: require("../config/properties").backofficeRegistry.availability,
             clientSafeMetadata: [
               "moduleName",
               "instanceId",

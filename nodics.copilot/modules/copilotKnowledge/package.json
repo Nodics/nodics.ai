@@ -32,7 +32,8 @@
       "utility",
       "test",
       "llm",
-      "data"
+      "data",
+      "controller"
     ],
     "runtime": {
       "ownership": "functional",

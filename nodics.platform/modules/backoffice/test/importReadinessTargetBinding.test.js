@@ -10,9 +10,11 @@
  */
 /**
  * @module backoffice/test/importReadinessTargetBinding
- * @description Verifies owner catalogue reads against the actual module authority validator and preparation type boundary.
+ * @description Verifies owner catalogue reads against the actual module authority validator and preparation
+ *   type boundary.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('node:assert/strict');
 const { test, afterEach } = require('node:test');

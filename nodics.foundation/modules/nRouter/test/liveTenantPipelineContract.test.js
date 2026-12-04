@@ -12,7 +12,8 @@
  * @module nRouter/test/liveTenantPipelineContract
  * @description Verifies that admitted secured requests await the existing nService tenant owner before controller/cache work.
  * @layer test
- * @owner nRouter
+ * @owner router
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the router owner checks.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -22,7 +23,7 @@ const implementation = require('../src/service/request/defaultSecuredRequestPipe
 test('preparation follows route access and awaits acknowledgement before advancing', async () => {
     assert.equal(pipeline.nodes.checkAccess.success, 'prepareEnterpriseRuntime');
     assert.equal(pipeline.nodes.prepareEnterpriseRuntime.success, 'successEnd');
-    global.CONFIG = { get: () => ({ enabled: true }) };
+    global.CONFIG = { get: key => key === 'profile' ? { tenantProvisioning: { enabled: true } } : undefined };
     const request = {}, response = {}, calls = [];
     let release;
     global.SERVICE = { DefaultEnterpriseHandlerService: { ensureAuthenticatedEnterprise: value => {
@@ -36,19 +37,19 @@ test('preparation follows route access and awaits acknowledgement before advanci
 });
 
 test('owner refusal stops admission; an unselected deployment performs no preparation', async () => {
-    global.CONFIG = { get: () => ({ enabled: true }) };
+    global.CONFIG = { get: key => key === 'profile' ? { tenantProvisioning: { enabled: true } } : undefined };
     const failure = new Error('held'), calls = [];
     global.SERVICE = { DefaultEnterpriseHandlerService: { ensureAuthenticatedEnterprise: async () => { throw failure; } } };
     const continuation = { nextSuccess: () => calls.push('next'), error: (_q, _r, e) => { assert.equal(e, failure); calls.push('error'); } };
     await implementation.prepareEnterpriseRuntime({}, {}, continuation);
     assert.deepEqual(calls, ['error']);
-    CONFIG.get = () => ({ enabled: false });
+    CONFIG.get = key => key === 'profile' ? { tenantProvisioning: { enabled: false } } : undefined;
     await implementation.prepareEnterpriseRuntime({}, {}, continuation);
     assert.deepEqual(calls, ['error', 'next']);
 });
 
 test('a missing or nonpositive owner acknowledgement cannot advance a selected request', async () => {
-    global.CONFIG = { get: () => ({ enabled: true }) };
+    global.CONFIG = { get: key => key === 'profile' ? { tenantProvisioning: { enabled: true } } : undefined };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     for (const value of [false, undefined, { ready: true }]) {
         global.SERVICE = { DefaultEnterpriseHandlerService: { ensureAuthenticatedEnterprise: async () => value } };

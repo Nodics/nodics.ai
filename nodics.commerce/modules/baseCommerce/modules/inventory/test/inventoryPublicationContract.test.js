@@ -16,7 +16,13 @@ const test = require('node:test');
 const routers = require('../src/router/routers');
 const service = require('../src/service/defaultInventoryPublicationService');
 
-/** @module inventory/test/inventoryPublicationContract @description Keeps the secured legacy transport fail-closed until nPublish qualification. @layer test @owner inventory */
+/**
+ * @module inventory/test/inventoryPublicationContract
+ * @description Keeps the secured legacy transport fail-closed until nPublish qualification.
+ * @layer test
+ * @owner inventory
+ * @override Extend the inventory test fixtures and expectations when this owner contract changes.
+ */
 test('Inventory legacy transport remains secured and rejects before writes', async () => {
     const route = routers.inventory.operator.restoreOperational;
     assert.equal(route.apiExposure, 'commercePublicationIngestion');

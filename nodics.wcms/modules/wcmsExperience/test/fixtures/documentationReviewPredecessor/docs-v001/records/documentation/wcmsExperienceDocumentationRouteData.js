@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module wcmsExperience/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/wcmsExperienceDocumentationRouteData
+ * @description Preserves the canonical CMS route and page relationships used by the archived content pack.
+ * @owner wcmsExperience
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsRoutewcmsExperiencePlacementDelivery": {

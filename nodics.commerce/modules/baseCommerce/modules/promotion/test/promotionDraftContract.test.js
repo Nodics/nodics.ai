@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module promotion/test/promotionDraftContract @description Actual access records, generated service, base/vService steps, owner interceptors and vMongodb over isolated driver I/O. Not installed qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionDraftContract
+ * @description Actual access records, generated service, base/vService steps, owner interceptors and
+ *   vMongodb over isolated driver I/O. Not installed qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), Module = require('node:module');
 const _ = require('lodash');
@@ -126,6 +133,7 @@ function fixture(t, level = 'edit') {
         DefaultSchemaUtilityService: utility, DefaultSchemaAuthoringPolicyService: authoring,
         DefaultSchemaSafeQueryService: safeQuery, DefaultSecuredRequestPipelineService: security,
         DefaultIdentityGovernanceService: identity, DefaultSchemaAccessHandlerService: access,
+        DefaultPropertyInitialValueProviderService: require('../../../../../../nodics.foundation/modules/nDatabase/database/src/service/init/defaultPropertyInitialValueProviderService'),
         DefaultModelSaveInitializerService: writer, DefaultModelsUpdateInitializerService: updater, DefaultModelsGetInitializerService: reader,
         DefaultRecordOwnershipPolicyService: require(db + 'src/service/access/defaultRecordOwnershipPolicyService'),
         DefaultBackofficeCapabilityDefinitionService: require(foundation + 'nService/src/service/module/defaultBackofficeCapabilityDefinitionService'),
@@ -190,6 +198,29 @@ const offerCreate = () => ({ ...create, actions: { discountType: 'PERCENT', disc
         expiry: { mode: 'FIXED', at: '2026-11-08T19:59:59.999Z' },
         requirements: { type: 'REWARDS', priceRef: 'price-a' }, terms: ['Single use.'] },
     vendorEnterpriseRef: { moduleName: 'profile', schemaName: 'enterprise', code: 'marketplace-a' } });
+
+test('inherited Promotion qualification inspects installed tenant storage before draft creation', async t => {
+    const f = fixture(t);
+    f.config.promotion.publication.sourceVersioningQualified = null;
+    f.config.apiExposure = { categories: { promotionPublicationAuthoring: { enabled: true } } };
+    Object.assign(f.wrapper, { moduleName: 'promotion', tenant: f.request.tenant });
+    let missingVersionCount = 1;
+    Object.assign(SERVICE, {
+        DefaultPublicationSourceReadinessService: require('../../../../../../nodics.foundation/modules/nPublish/src/service/defaultPublicationSourceReadinessService'),
+        DefaultRequestHandlerPipelineService: require('../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService'),
+        DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({
+            versioned: true, recordCount: 1, missingVersionCount,
+            indexes: [{ key: { code: 1, versionId: 1 }, unique: true }],
+        }) },
+    });
+    SERVICE.DefaultModuleService = { ...SERVICE.DefaultModuleService, isLocalModuleActive: name => name === 'promotion' };
+    await assert.rejects(command(f, 'create', create), { code: 'ERR_PROMOTION_DRAFT_UNCONFIRMED' });
+    assert.equal(f.inserted.length, 0);
+    missingVersionCount = 0;
+    await command(f, 'create', create);
+    assert.equal(f.inserted.length, 1);
+    assert.equal(f.inserted[0].versionId, 0);
+});
 
 test('issuer-authorized new offer selects an active vendor without consent, publication or scope authority', async t => {
     const f = fixture(t), reads = [];
@@ -528,6 +559,19 @@ test('shared owner approval policy is the only maker-checker gate and shared sch
 const update = { query: { code: 'root-a', versionId: 0 }, model: { name: 'Revised', priority: 5 },
     options: { recursive: false, returnModified: true } };
 
+test('Promotion draft field metadata uses the independently admitted tenant', async t => {
+    const f = fixture(t, 'edit');
+    const fieldTenants = [];
+    SERVICE.DefaultSchemaUtilityService = { ...utility, buildFields(name, schema, config, tenant) {
+        if (name === 'promotion' && config.form?.sections?.details?.label === 'Campaign draft') fieldTenants.push(tenant);
+        return utility.buildFields.call(this, name, schema, config, tenant);
+    } };
+    const descriptor = (await controller.schemas(f.request)).data.schemas[0];
+    assert.ok(descriptor.fields.some(field => field.name === 'name'));
+    assert.ok(fieldTenants.length > 0);
+    assert.deepEqual([...new Set(fieldTenants)], [f.request.tenant]);
+});
+
 for (const level of ['view', 'edit', 'fullControl']) test('actual ' + level + ' group gets owner draft transport, never legacy manage or raw CRUD', async t => {
     const f = fixture(t, level), descriptor = (await controller.schemas(f.request)).data.schemas[0];
     assert.equal(access.getAccessPoint(f.request.authData, f.raw.accessGroups, f.request), 0);
@@ -547,7 +591,7 @@ for (const level of ['view', 'edit', 'fullControl']) test('actual ' + level + ' 
         else await assert.rejects(admit(f.request, route));
     }
     const publication = f.config.promotion.publication;
-    f.config.promotion.publication = { runtimeRole: 'ONLINE', delivery: { enabled: true } };
+    f.config.promotion.publication = { runtimeRole: 'ONLINE' };
     const budgetRequest = { ...f.request, authData: { ...f.request.authData, loginId: 'employee-a' }, payload: {} };
     assert.throws(() => SERVICE.DefaultPromotionBudgetAdmissionService.context(budgetRequest), { code: 'ERR_PROMOTION_BUDGET_ADMISSION_FORBIDDEN' });
     f.config.promotion.publication = publication;
@@ -795,3 +839,19 @@ test('Axis parser accepts the owner draft editor contract when the integration c
         assert.equal(typeof parser.parseWorkbenchSchemaList, 'function');
         parser.parseWorkbenchSchemaList(JSON.parse(JSON.stringify((await controller.schemas(f.request)).data)));
     });
+
+test('administrative review binds the actual Profile client while preserving native proof and issuer scope', async t => {
+    const f = administrativeFixture(t), target = f.config.promotion.administrativeReview.identityTarget;
+    for (const alias of ['profile', 'partnerProfile']) {
+        if (alias !== 'profile') target.connectionName = alias;
+        f.profileCalls.length = 0;
+        await owner.administrativeReview(f.adminRequest);
+        assert.ok(f.profileCalls.length >= 2);
+        assert.ok(f.profileCalls.every(call => call.moduleName === 'profile' && call.connectionName === alias && call.targetAuthority.publication === 'OPERATIONAL'));
+    }
+    f.profileCalls.length = 0;
+    target.connectionName = null;
+    await assert.rejects(owner.administrativeReview(f.adminRequest));
+    assert.equal(f.profileCalls.length, 0);
+    assert.equal(f.inserted.length, 0);
+});

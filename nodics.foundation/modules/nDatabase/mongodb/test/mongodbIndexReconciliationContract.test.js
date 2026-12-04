@@ -90,12 +90,34 @@ assert.deepStrictEqual(plan.create, [{
 }]);
 assert.deepStrictEqual(plan.drop, ['providerCode_1_enterpriseCode_1']);
 
-global.SERVICE = {
-    DefaultNodicsPromiseService: {
-        all: function (promises) {
-            return Promise.all(promises);
-        }
+// A named constraint has both a stable owner and an ordered physical key. Ordinary startup never drops a collision.
+const namedSchema = { definition: { tenant: {}, scope: {}, visible: {} }, indexes: { compounds: { scoped: {
+    fields: { tenant: 1, scope: -1 }, options: { unique: true, partialFilterExpression: { visible: true } }
+} } } };
+const [named] = service.namedCompoundIndexes(namedSchema);
+const installedNamed = { name: 'scoped', key: named.fields, unique: true, partialFilterExpression: { visible: true } };
+assert.deepStrictEqual(service.finalizeIndexes([named], [installedNamed], false), { create: [], drop: [] });
+for (const mismatch of [
+    { name: 'otherOwner' }, { key: { scope: -1, tenant: 1 } }, { unique: false },
+    { partialFilterExpression: { visible: false } },
+]) {
+    for (const cleanup of [true, false]) {
+        assert.throws(() => service.finalizeIndexes([named], [{ ...installedNamed, ...mismatch }], cleanup),
+            { code: 'ERR_DBS_00006' });
     }
+}
+for (const bad of [
+    { fields: { tenant: 1 } }, { fields: { tenant: 1, unknown: 1 } }, { fields: { tenant: 1, scope: 2 } },
+    { fields: named.fields, options: { unique: 1 } }, { fields: named.fields, options: { sparse: true } },
+    { fields: named.fields, options: { partialFilterExpression: {} } },
+    { fields: named.fields, options: { partialFilterExpression: { undeclared: false } } },
+]) {
+    assert.throws(() => service.namedCompoundIndexes({ ...namedSchema, indexes: { compounds: { scoped: bad } } }));
+}
+assert.throws(() => service.validateVersionedIndexTransition({ versioned: true }, [named], []), { code: 'ERR_DBS_00000' });
+
+global.SERVICE = {
+    DefaultNodicsPromiseService: require('../../../nCommon/src/service/promise/defaultNodicsPromiseService')
 };
 
 async function verifyStaleIndexIsDroppedBeforeReplacementCreate() {
@@ -147,15 +169,29 @@ async function verifyDropCompletionAndFailureGateCreates() {
         drop: ['old'], create: [{ fields: { code: 1 } }]
     }), /drop denied/);
     assert.deepStrictEqual(operations, [], 'failed drop must cause zero creates');
+
+    const creationError = new Error('duplicate index key');
+    let releaseCreate;
+    subject.createIndex = async (model, index) => {
+        if (index.name === 'bad') throw creationError;
+        await new Promise(resolve => { releaseCreate = resolve; });
+        operations.push('settled-sibling');
+    };
+    const creation = subject.executeIndexPlan({}, { create: [{ name: 'slow' }, { name: 'bad' }] });
+    await new Promise(resolve => setImmediate(resolve));
+    releaseCreate();
+    await assert.rejects(creation, error => error === creationError);
+    assert.deepStrictEqual(operations, ['settled-sibling']);
+
 }
 
 async function verifyDiscoveryFailureAndExplicitCleanupSelection() {
-    global.CONFIG = { get: () => ({ default: { options: { cleanOrphan: true } } }) };
+    const databaseOptions = { defaultIndexes: ['_id'], cleanOrphan: true };
     global.UTILS = { isBlank: value => !value || !value.length };
     const model = {
         schemaName: 'example', tenant: 'tenant-a', channel: 'master',
         rawSchema: { schemaOptions: { 'tenant-a': { indexedFields: [{ fields: { code: 1 } }] } } },
-        dataBase: { getOptions: () => ({ defaultIndexes: ['_id'] }) },
+        dataBase: { getOptions: () => databaseOptions },
         indexes: callback => callback(null, [{ name: '_id_', key: { _id: 1 } }, { name: 'custom', key: { custom: 1 } }])
     };
     const plans = [];
@@ -166,11 +202,21 @@ async function verifyDiscoveryFailureAndExplicitCleanupSelection() {
     assert.deepStrictEqual(plans[0].drop, [], 'explicit false must override true inherited cleanup');
     await subject.createIndexes(model);
     assert.deepStrictEqual(plans[1].drop, ['custom'], 'omitted selection inherits cleanup without dropping _id');
+    databaseOptions.cleanOrphan = false;
+    await subject.createIndexes(model);
+    assert.deepStrictEqual(plans[2].drop, [], 'the selected tenant and module can preserve unrelated indexes');
+    await subject.createIndexes(model, true);
+    assert.deepStrictEqual(plans[3].drop, ['custom'], 'explicit selection has precedence');
+    for (const invalid of ['false', null, 1]) {
+        await assert.rejects(subject.createIndexes(model, invalid));
+        databaseOptions.cleanOrphan = invalid;
+        await assert.rejects(subject.createIndexes(model));
+    }
     for (const [error, indexes] of [[new Error('index read denied'), []], [null, undefined], [null, {}]]) {
         model.indexes = callback => callback(error, indexes);
         await assert.rejects(subject.createIndexes(model, false));
     }
-    assert.strictEqual(plans.length, 2, 'failed index discovery must never dispatch a plan');
+    assert.strictEqual(plans.length, 4, 'invalid policy or failed discovery must never dispatch a plan');
 }
 
 async function verifyReadOnlyInstalledInspection() {
@@ -238,7 +284,7 @@ async function verifyStartupDoesNotMigrateInstalledIdentity() {
     const database = {
         getCollectionList: () => ['Example'],
         getConnection: () => ({ collection: () => model }),
-        getOptions: () => ({ defaultIndexes: ['_id'] })
+        getOptions: () => ({ ...require('../../database/config/properties').database.default.options, defaultIndexes: ['_id'] })
     };
     const subject = Object.assign({}, service, {
         LOG: { debug: () => {}, error: () => {} },

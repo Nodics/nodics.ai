@@ -11,7 +11,9 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module nService/test/moduleSessionContextBridgeContract @description Deferred topology, signed credential separation, exact owner proof and failure fixtures; not executed acceptance. @layer test @owner nService */
+/** @module nService/test/moduleSessionContextBridgeContract @description Deferred topology, signed credential separation, exact owner proof and failure fixtures; not executed acceptance. @layer test @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const bridge = require("../src/service/authorization/defaultModuleSessionContextValidationService");
@@ -39,9 +41,9 @@ function fixture(t) {
     captureProtectionQualified: true,
     timeoutMs: 5000,
   };
-  global.CONFIG = {
-    get: (key) => (key === "profileModuleName" ? "profile" : policy),
-  };
+  const Config = require("../../nConfig/bin/config");
+  global.CONFIG = new Config();
+  CONFIG.setProperties({ profileModuleName: "profile", authSecurity: { sessionContextValidation: policy } });
   const payload = Object.freeze({
     tokenType: "access",
     principalType: "human",
@@ -56,6 +58,7 @@ function fixture(t) {
   const proof = { valid: true, ...payload.sessionContext },
     observations = [];
   global.SERVICE = {
+    DefaultAuthSecurityService: require("../../nAuth/src/service/security/defaultAuthSecurityService"),
     ProfileOwner: { validate: async () => proof },
     DefaultLoggerService: {
       runSensitiveOperation: (request, execute) => execute(),
@@ -133,4 +136,19 @@ test("wrong, private and failed owner proofs reject without fallback", async (t)
   await assert.rejects(bridge.validate(payload, "h.p.s"), {
     message: "ERR_AUTH_00001",
   });
+});
+
+test("a hosted tenant can veto remote transport while the owner read is in flight", async t => {
+  const { policy, payload, proof } = fixture(t);
+  const scoped = { ...policy, timeoutMs: 300 };
+  CONFIG.setProperties({authSecurity:{sessionContextValidation:scoped}}, payload.tenant);
+  let dispatched = false;
+  SERVICE.DefaultModuleService.invokeModule = async options => {
+    assert.equal(options.timeoutMs, 300);
+    dispatched = true;
+    scoped.captureProtectionQualified = false;
+    return {code:"SUC_SYS_00000",result:proof};
+  };
+  await assert.rejects(bridge.validate(payload, "h.p.s"), {code:"ERR_AUTH_00001"});
+  assert.equal(dispatched, true);
 });

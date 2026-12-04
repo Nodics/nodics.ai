@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module nodics.waste/test/wasteModuleCompositionContract @description Verifies Waste framework composition and deterministic package order. @layer test @owner nodics.waste */
+/**
+ * @module nodics.waste/test/wasteModuleCompositionContract
+ * @description Verifies Waste framework composition and deterministic package order.
+ * @layer test
+ * @owner nodics.waste
+ * @override Extend the nodics.waste test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +43,7 @@ const expectedModules = [
 assert.strictEqual(groupPackage.name, 'nodics.waste');
 assert.strictEqual(groupPackage.index, '82.99');
 assert.deepStrictEqual(groupPackage.requiredModules, expectedModules.map(function (item) { return item[0]; }));
-assert.deepStrictEqual(groupPackage.nodics.extends, ['nodics.foundation']);
+assert.deepStrictEqual(groupPackage.nodics.extends, ['foundation']);
 assert.strictEqual(groupPackage.nodics.functionalModule.identity, 'nodics.waste');
 assert.strictEqual(groupPackage.nodics.kind, 'group');
 assert.strictEqual(groupPackage.nodics.runtime.router, false);

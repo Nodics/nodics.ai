@@ -19,6 +19,7 @@ const test = require('node:test');
  * @description Verifies customer Order read APIs stay Order-owned and customer-scoped.
  * @layer test
  * @owner order
+ * @override Extend the order test fixtures and expectations when this owner contract changes.
  */
 
 const routers = require('../src/router/routers');
@@ -143,4 +144,46 @@ test('Order customer API maps non-owned order reads to access denied when Nodics
         () => controller.read({ ...signed(), httpRequest: { params: { orderCode: 'order-2' } } }),
         error => error.code === 'ERR_AUTH_00003'
     );
+});
+
+
+test('generated Order reads use exact detail, requested list size, and complete child pages in the retained merchant scope', async () => {
+    const customer = { tenant: 'dedicated', ownerId: 'buyer', enterpriseCode: 'buyer-enterprise',
+        authData: { tenant: 'dedicated', principalId: 'actor', enterpriseCode: 'buyer-enterprise' } };
+    const order = { tenant: customer.tenant, ownerId: customer.ownerId, enterpriseCode: 'merchant', code: 'selected' };
+    const requests = [];
+    function reader(rows, exact) {
+        return { get: async input => {
+            requests.push(input);
+            const { pageSize, pageNumber } = input.searchOptions;
+            assert.equal(input.tenant, customer.tenant);
+            assert.equal(input.query.ownerId, customer.ownerId);
+            assert.equal(Object.hasOwn(input, 'pageSize'), false);
+            if (exact) assert.deepEqual(input.searchOptions.sort, { code: 1 });
+            return { result: rows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize), count: rows.length };
+        } };
+    }
+    const child = n => ({ code: 'entry-' + n, tenant: customer.tenant, ownerId: customer.ownerId,
+        orderCode: order.code, enterpriseCode: order.enterpriseCode });
+    SERVICE.DefaultCommerceOrderService = reader([order], false);
+    SERVICE.DefaultCommerceOrderEntryService = reader(Array.from({ length: 501 }, (_, i) => child(i)), true);
+    SERVICE.DefaultOrderLifecycleRequestService = reader(Array.from({ length: 101 }, (_, i) => child(i)), true);
+    const result = await service.read({ ...customer, orderCode: order.code });
+    assert.deepEqual(requests.map(i => [i.searchOptions.pageSize, i.searchOptions.pageNumber]), [[2,1],[500,1],[500,2],[100,1],[100,2]]);
+    assert.equal(result.entries.length, 501); assert.equal(result.lifecycle.length, 101);
+    assert.ok(requests.slice(1).every(input => input.query.enterpriseCode === order.enterpriseCode));
+    assert.equal(customer.authData.enterpriseCode, 'buyer-enterprise');
+    requests.length = 0;
+    await service.orders({ ...customer, query: { limit: 31 } });
+    assert.equal(requests[0].searchOptions.pageSize, 31);
+    for (const limit of ['invalid', NaN, {}, Infinity, 1.5]) await assert.rejects(service.orders({ ...customer, query:{ limit } }));
+    for (const response of [{ result: [{ ...order, code:'wrong' }] }, { result:[order, order], count:2 },
+        { result:[order], count:2 }, { result:[order], success:false }]) {
+        SERVICE.DefaultCommerceOrderService = { get: async () => response };
+        await assert.rejects(service.read({ ...customer, orderCode: order.code }), /not found/);
+    }
+    SERVICE.DefaultCommerceOrderEntryService = { get: async () => ({ result: Array.from({ length: 500 }, (_, i) => child(i)) }) };
+    await assert.rejects(service.entries({ ...customer, enterpriseCode: order.enterpriseCode }, order.code), /not found/);
+    SERVICE.DefaultCommerceOrderEntryService = { get: async () => ({ result: [child(1)], count: 2 }) };
+    await assert.rejects(service.entries({ ...customer, enterpriseCode: order.enterpriseCode }, order.code), /not found/);
 });

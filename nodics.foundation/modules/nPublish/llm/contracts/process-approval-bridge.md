@@ -45,11 +45,7 @@ No definition is installed implicitly by either bridge service.
 nPublish owns the neutral target defaults: `connectionName: null`,
 `connectionType: 'abstract'` and `targetAuthority: { publication: 'OPERATIONAL' }`.
 The logical destination is always `workflow`, resolved through nService/DMS.
-Domain modules contribute domain policies; deployments select the actual remote
-connection and explicitly opt into the provider. Inheriting these defaults does
-not select a provider, install a graph, grant access or enable publication.
-Later configuration may override transport settings; an absent/default connection
-or a missing/malformed/non-OPERATIONAL publication selector still rejects. The resolved service contract is:
+Domain modules contribute policies and provider selections. By default the bridge resolves the unique Operational Workflow receiver through the existing deployment graph. A deployment may override its connection. Provider registration does not install an approval graph or grant access. Invalid explicit connections and missing, ambiguous or malformed authority refuse dispatch. An example with an explicit connection follows.
 
 ```js
 publish: {
@@ -78,9 +74,11 @@ carry callable or persisted ownership evidence. Remote-only and source-only
 modules cannot grant source authority. Physical `runtimeRole.code` is not an
 admission predicate. Retired `sourceRuntimeRole` and target `runtimeRole` fields
 reject; no compatibility inference exists. Optional exact `server` and
-`environment` strings belong inside `targetAuthority` and are forwarded intact. An explicit remote-only Process connection is mandatory;
-`default` is rejected. Domain policy is shared capability configuration, not a
-customer-specific wrapper or copied runtime implementation.
+`environment` strings belong inside `targetAuthority` and are forwarded intact.
+The bridge resolves the unique declared Operational Workflow owner when a
+deployment omits its connection. It refuses missing or ambiguous ownership and
+requires verified HTTPS. An intentional named connection retains precedence.
+The domain policy stays in its implementing capability.
 
 The start request uses the existing `POST /instances` API with the original
 caller's bearer token and permissions. No service credential is substituted for
@@ -140,16 +138,23 @@ does not modify Process services, routes, domain graphs or shared configuration.
 
 ## Authority And Recovery
 
-A shared deployment principal retains its signed deployment enterprise. By
-default the claimed business enterprise must match it. The explicit
-`publish.approvalWorkflow.runtimeEnterpriseScope` selection can admit a bounded
-literal `enterpriseCodes` list for that deployment, only when `enabled: true`.
-This does not grant a human foreign-enterprise submission or manufacture a
-Process decision. The callback first claims the exact completed action and then
-binds its business enterprise to the stored publication before any transition.
-The private persistence request carries that separate business scope; signed
-principal fields remain unchanged. Wildcards, duplicates and unselected owners
-reject. Configure only the actual deployment owners and qualify native callbacks.
+A shared deployment principal retains its signed deployment enterprise. A
+different business enterprise requires the exact tenant and receiver's approved
+`publish/runtimeEnterprises` record through nAuth. Adopt the reviewed entries
+with an explicit receiver approval release and an original signed operator for
+that tenant. An explicit
+`publish.approvalWorkflow.runtimeEnterpriseScope.enabled: false` disables that
+path. Existing deployments with an explicit true can use their legacy
+`enterpriseCodes` list after acknowledged absence. Revocation, read errors and
+drift fail closed. Wildcards, duplicates and unselected owners reject.
+
+The callback first claims the exact completed action, then binds its business
+enterprise to the stored publication. Keep the current receiver proof bound to
+the original request and recheck it before transitions and before returning
+evidence. Domain readers and preparation/activation targets also recheck their
+own local publisher admission. The private persistence request carries the
+separate business scope with unchanged signed principal fields. This scope
+grants no human submission, Process decision or domain permission.
 
 Read-only operations diagnostics include `pending` using the existing bounded
 repository selection and safe reference projection, independently of `stuck`.

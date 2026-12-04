@@ -10,13 +10,19 @@
  */
 
 "use strict";
-/** @module pricing/src/router/routers @description Declares internal Pricing publication ingestion APIs. @layer router @owner pricing */
+/**
+ * @module pricing/src/router/routers
+ * @description Declares administrative Pricing authoring, merchant row evidence and governed pricing publication routes.
+ * @layer router
+ * @owner pricing
+ * @override A later active module can extend the router declaration at src/router/routers.js. Route exposure and permission checks still apply.
+ */
 module.exports = {
   pricing: {
     administrativeAuthoring: {
       publication: {
         active: true, secured: true, authTokenTypes: ["access"], accessGroups: ["userGroup"],
-        permissionConfig: "pricing.administrativeAuthoring.publishPermission", apiExposure: "pricingPublicationAuthoring",
+        permissionConfig: "pricing.administrativeAuthoring.publishPermission", apiExposure: { category: "pricingPublicationAuthoring", requireAdmission: true },
         key: "/publication/policy/administrative", method: "POST",
         controller: "DefaultPricingAdministrativeAuthoringController", operation: "publication",
         cache: { enabled: false }, requestPrivacy: { sensitive: true },
@@ -42,7 +48,7 @@ module.exports = {
         authTokenTypes: ["service"],
         accessGroups: ["serviceAccountUserGroup"],
         permission: "commerce.pricing.merchant.evidence",
-        apiExposure: "commerceMerchantPricing",
+        apiExposure: { category: "commerceMerchantPricing", requireAdmission: true },
         key: "/internal/merchant/priced-transaction",
         method: "POST",
         controller: "DefaultPricingMerchantEvidenceController",
@@ -82,7 +88,7 @@ module.exports.pricing.policyPublicationAuthoring = {
     authTokenTypes: ["access"],
     accessGroups: ["runtimeConfigAdminUserGroup"],
     permission: "publish.lifecycle.create",
-    apiExposure: "pricingPublicationAuthoring",
+    apiExposure: { category: "pricingPublicationAuthoring", requireAdmission: true },
     key: "/publication/policy",
     method: "POST",
     controller: "DefaultPricingPublicationTargetController",

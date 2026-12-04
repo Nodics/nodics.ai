@@ -1,3 +1,3 @@
 # Payment Core examples
 
-Use canonical Commerce documentation; archived examples are not current contracts.
+[Payment operations and provider boundaries](../../data/docs-v001/records/documentation/paymentCoreDocumentationRelease002ComponentData.js)

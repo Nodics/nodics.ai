@@ -1,7 +1,7 @@
 {
   "name": "nCache",
   "index": "1.8.99",
-  "description": "Nodics applicaion module. This module hold all configuration and business logic related to nCache",
+  "description": "Groups the shared cache capability with its node-local and distributed adapters.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "server",

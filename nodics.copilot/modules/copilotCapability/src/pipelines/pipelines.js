@@ -12,8 +12,8 @@
 /**
  * @module copilotCapability/src/pipelines/pipelines
  * @description Pipeline definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer pipeline
+ * @owner copilotCapability
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module rulesApi/test/rulesPermissionCatalogContract.test
+ * @description Checks the Rules permission catalogue and its Profile initialization prerequisites.
+ * @layer test
+ * @owner rulesApi
+ * @override Extend the rulesApi test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('assert');

@@ -14,5 +14,6 @@
  * @description Reserves Store application hooks without overriding router defaults.
  * @owner store
  * @layer router
+ * @override A later active module can contribute HTTP application settings at the same registry path.
  */
 module.exports = {};

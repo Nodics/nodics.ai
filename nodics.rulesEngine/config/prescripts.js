@@ -9,5 +9,11 @@
 
  */
 
-/** @module nodics.rulesEngine/config/prescripts @description Rules Engine group pre-start extension declarations. @layer config @owner nodics.rulesEngine */
+/**
+ * @module nodics.rulesEngine/config/prescripts
+ * @description Rules Engine group pre-start extension declarations.
+ * @layer config
+ * @owner nodics.rulesEngine
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

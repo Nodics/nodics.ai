@@ -11,7 +11,7 @@
 
 /**
  * @module nTooling/test/applicationBuilderMultiDomainGenerationContract
- * @description Qualifies deterministic Electronics, Telco, and Combined generation with exact backend dependency closure, Agora renderer/domain selection, customer data-pack symmetry, exclusions, locks, and governed CLI execution.
+ * @description Qualifies deterministic combined storefront and content generation with exact backend dependency closure, Agora renderer/domain selection, customer data-pack symmetry, exclusions, locks, and governed CLI execution.
  * @layer test
  * @owner nTooling
  * @override Future domain generators must add cases without weakening exact-union, no-duplicate, source-backed renderer, and customer data-pack invariants.
@@ -40,7 +40,7 @@ const fixtureRoot = path.join(
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 const tempParent = fs.mkdtempSync(
   path.join(os.tmpdir(), "nodics-builder-wp-b5-"),
@@ -95,40 +95,17 @@ function composition(root) {
 
 const cases = [
   {
-    fixture: "solution-electronics.json",
-    capabilities: ["electronics", "nodics.commerce", "nodics.foundation"],
-    domains: ["electronics"],
-    renderers: ["agora.electronics.product-card"],
-    packs: ["agora.electronics"],
-  },
-  {
-    fixture: "solution-telco.json",
+    fixture: "solution-apparel-nexus.json",
     capabilities: [
-      "electronics",
+      "agora",
       "nodics.commerce",
       "nodics.foundation",
-      "telco",
     ],
-    domains: ["telco"],
-    renderers: ["agora.telco.product-card"],
-    packs: ["agora.telco"],
-  },
-  {
-    fixture: "solution-combined.json",
-    capabilities: [
-      "apparel",
-      "electronics",
-      "nodics.commerce",
-      "nodics.foundation",
-      "telco",
-    ],
-    domains: ["apparel", "electronics", "telco"],
+    domains: ["apparel"],
     renderers: [
       "agora.apparel.product-card",
-      "agora.electronics.product-card",
-      "agora.telco.product-card",
     ],
-    packs: ["agora.apparel", "agora.electronics", "agora.telco", "nexus.web"],
+    packs: ["agora.apparel", "nexus.web"],
   },
 ];
 
@@ -160,14 +137,6 @@ try {
       graph.capabilities.length,
       "Backend graph must not duplicate capabilities",
     );
-    if (graph.capabilities.includes("telco")) {
-      assert(
-        graph.edges.some(
-          (edge) => edge.from === "telco" && edge.to === "electronics",
-        ),
-        "Telco must extend Electronics in the generated backend graph",
-      );
-    }
     const frontend = composition(output);
     assert.deepStrictEqual(
       frontend.rendererKeys,
@@ -387,8 +356,8 @@ try {
     );
   });
 
-  const invalidRenderer = loadSolution("solution-electronics.json");
-  invalidRenderer.experience.rendererKeys = ["agora.telco.product-card"];
+  const invalidRenderer = loadSolution("solution-apparel.json");
+  invalidRenderer.experience.rendererKeys = ["partner.unavailable.card"];
   const rendererValidation = planningService.validateSolution(
     invalidRenderer,
     catalogue,
@@ -405,8 +374,8 @@ try {
     "Renderer failure must identify source-backed composition availability",
   );
 
-  const invalidPack = loadSolution("solution-telco.json");
-  invalidPack.data.packs.push("agora.electronics");
+  const invalidPack = loadSolution("solution-apparel.json");
+  invalidPack.data.packs.push("nexus.web");
   const packValidation = planningService.validateSolution(
     invalidPack,
     catalogue,
@@ -414,7 +383,7 @@ try {
   assert.strictEqual(
     packValidation.valid,
     false,
-    "Telco must not silently include an Electronics customer data pack",
+    "Apparel must exclude unselected content packs",
   );
   assert(
     packValidation.errors.some((error) =>
@@ -423,19 +392,19 @@ try {
     "Unexpected data-pack failure must be actionable",
   );
 
-  const combined = loadSolution("solution-combined.json");
-  const cliPlan = planningService.createPlan(combined, catalogue, {
+  const apparelWithNexus = loadSolution("solution-apparel-nexus.json");
+  const cliPlan = planningService.createPlan(apparelWithNexus, catalogue, {
     createdAt: "2026-08-16T10:00:00.000Z",
     expiresAt: "2099-08-17T10:00:00.000Z",
   });
-  const cliPlanPath = path.join(tempParent, "combined-plan.json");
-  const cliApprovedPath = path.join(tempParent, "combined-approved.json");
+  const cliPlanPath = path.join(tempParent, "apparel-nexus-plan.json");
+  const cliApprovedPath = path.join(tempParent, "apparel-nexus-approved.json");
   fs.writeFileSync(cliPlanPath, JSON.stringify(cliPlan, null, 2));
   const cli = path.join(
     frameworkRoot,
     "nodics.foundation/modules/nTooling/bin/nodics-tool.js",
   );
-  const roots = ["--exp=" + expRoot, "--kickoff=" + kickoffRoot];
+  const roots = ["--exp=" + expRoot, "--customer=" + kickoffRoot];
   const approvedJson = childProcess.execFileSync(
     process.execPath,
     [cli, "builder:approve"].concat(roots, [
@@ -445,13 +414,13 @@ try {
     { cwd: frameworkRoot, encoding: "utf8" },
   );
   fs.writeFileSync(cliApprovedPath, approvedJson);
-  const cliOutput = path.join(tempParent, "combined-cli");
+  const cliOutput = path.join(tempParent, "apparel-nexus-cli");
   const result = JSON.parse(
     childProcess.execFileSync(
       process.execPath,
       [cli, "builder:generate"].concat(roots, [
         "--plan=" + cliApprovedPath,
-        "--solution=" + path.join(fixtureRoot, "solution-combined.json"),
+        "--solution=" + path.join(fixtureRoot, "solution-apparel-nexus.json"),
         "--output=" + cliOutput,
       ]),
       { cwd: frameworkRoot, encoding: "utf8" },
@@ -460,7 +429,7 @@ try {
   assert.strictEqual(
     result.generated,
     true,
-    "Governed CLI must generate the approved Combined application",
+    "Governed CLI must generate the approved Apparel storefront with Nexus",
   );
   childProcess.execFileSync("npm", ["test"], { cwd: cliOutput, stdio: "pipe" });
 } finally {
@@ -468,5 +437,5 @@ try {
 }
 
 console.log(
-  "Application Builder WP-B5 multi-domain generation contract validated",
+  "Application Builder storefront and content generation contract validated",
 );

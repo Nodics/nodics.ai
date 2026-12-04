@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/schemas/schemas
  * @description Defines nEms schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nEms
+ * @layer schema
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

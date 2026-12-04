@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/nodics
  * @description Registers the nDynamo module lifecycle hooks and module-level startup behavior.
  * @layer module
- * @owner nDynamo
+ * @owner dynamo
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {

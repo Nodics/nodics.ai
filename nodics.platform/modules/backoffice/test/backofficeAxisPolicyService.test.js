@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module backoffice/test/backofficeAxisPolicyService.test
+ * @description Checks effective Axis policy and projected capabilities against BackOffice configuration and
+ *   API contracts.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const path = require('path');
 const schemas = require('../src/schemas/schemas').backoffice;
@@ -35,15 +44,16 @@ let audit;
 global.SERVICE = {
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ tokenType: 'service' }) },
     DefaultBackofficeAxisPolicyService: {
-        get: async () => ({ result: persisted ? [persisted] : [] }),
+        get: async () => ({ code: "SUC_FIND_00000", count: persisted ? 1 : 0, result: persisted ? [persisted] : [] }),
         save: async request => {
             persisted = Object.assign({}, request.model);
-            return { result: [persisted] };
+            assert.equal(request.options.insertOnly, true);
+            return { code: "SUC_SAVE_00000", result: persisted };
         },
         update: async request => {
-            if (!persisted || persisted.revision !== request.query.revision) return { result: { modifiedCount: 0 } };
+            if (!persisted || persisted.revision !== request.query.revision) return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
             persisted = Object.assign({}, persisted, request.model);
-            return { result: { modifiedCount: 1 } };
+            return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
         }
     },
     DefaultBackofficeAuditService: {
@@ -71,6 +81,13 @@ const service = require(path.resolve(__dirname, '../src/service/policy/defaultAx
     assert.ok(fallback.sessionRecoveryPresentation?.lockedMessage.includes('unsaved'), 'Lock guidance must explain draft retention');
     assert.ok(fallback.sessionRecoveryPresentation?.expiredMessage.includes('inspect'), 'Expiry guidance must warn about completed pending actions');
 
+    const port = SERVICE.DefaultBackofficeAxisPolicyService, read = port.get;
+    port.get = async () => ({ code: 'SUC_FIND_00000', failed: true, result: [], count: 0 });
+    assert.equal((await service.getEffective({tenant: 'tenantA'})).source, 'DEFAULT');
+    await assert.rejects(service.update({tenant:'tenantA', authData:{tokenType:'human',principalId:'axis.admin'},
+        body:{expectedRevision:0,screenLockEnabled:true,idleTimeoutSeconds:900,recentNavigationLimit:12}}), /persistence is unavailable/);
+    assert.equal(persisted, undefined);
+    port.get = read;
     let created = await service.update({
         tenant: 'tenantA',
         authData: { tokenType: 'human', principalId: 'axis.admin' },

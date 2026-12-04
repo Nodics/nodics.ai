@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module inventory/src/facade/defaultInventoryPublicationFacade @description Enforces tenant context before Inventory publication ingestion. @layer facade @owner inventory */
+/**
+ * @module inventory/src/facade/defaultInventoryPublicationFacade
+ * @description Enforces tenant context before Inventory publication ingestion.
+ * @layer facade
+ * @owner inventory
+ * @override A later active module can extend DefaultInventoryPublicationFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Captures policy through the fixed owner using authenticated operator scope only. */
     createGoverned: async function (request) {

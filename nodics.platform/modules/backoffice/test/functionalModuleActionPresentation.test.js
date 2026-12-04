@@ -9,7 +9,14 @@
 
  */
 
-/** @module backoffice/test/functionalModuleActionPresentation @description Uses the real router permission evaluator to check actor-bound action projection, not execution authority. @owner backoffice @layer test */
+/**
+ * @module backoffice/test/functionalModuleActionPresentation
+ * @description Uses the real router permission evaluator to check actor-bound action projection, not
+ *   execution authority.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const source = require('../src/service/registry/defaultFunctionalModuleCatalogueService');

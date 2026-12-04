@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module smsCommsProvider/test/smsCommsProviderContract.test
+ * @description Exercises SMS provider delivery and its response contract.
+ * @layer test
+ * @owner smsCommsProvider
+ * @override Extend the smsCommsProvider test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 const assert = require('assert');
 const service = require('../src/service/defaultSmsCommunicationProviderService');

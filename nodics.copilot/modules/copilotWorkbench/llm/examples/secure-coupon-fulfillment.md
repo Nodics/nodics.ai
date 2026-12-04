@@ -41,22 +41,9 @@ does not assert verified delivery.
    action persistence. Keep the standard authentication and sensitive-request
    logger integration enabled.
 2. Configure a named remote `digitalCore` connection to the operational Commerce
-   runtime. The connection must resolve the `COMMERCE` runtime authority. Do not
+   runtime. The selected receiver must own Digital Core at `OPERATIONAL` publication. Do not
    reuse the Product author's Staged target or use a service credential fallback.
-3. Through existing layered configuration, set `copilot.workbench.couponTarget`:
-
-   ```js
-   {
-     enabled: true,
-     moduleName: 'digitalCore',
-     connectionName: 'commerce-owner',
-     targetAuthority: { runtimeRole: 'COMMERCE' }
-   }
-   ```
-
-   The connection name is illustrative; it must already exist in the deployment.
-   Configuration changes follow the normal runtime governance, not direct browser
-   routing or a new Copilot registry. Changing the target invalidates old plans.
+3. Enable `copilot.workbench.couponTarget.enabled` on the serving runtime once the receiver is qualified. The deployment graph supplies the connection for the single operational `digitalCore` owner. Override `connectionName` only to select an intentional deployment binding. An unavailable or ambiguous owner blocks preparation. Changing the resolved target invalidates an earlier plan.
 4. Assign only approved employee access through Profile: preparation needs
    `copilot.mutation.prepare`, `commerce.coupon.pos.redeem` and the native
    `profile.scope.read` permission; fulfillment and

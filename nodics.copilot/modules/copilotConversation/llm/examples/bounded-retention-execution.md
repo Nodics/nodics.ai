@@ -19,7 +19,7 @@ This is not backup erasure, export cleanup, a legacy migration or a close-sessio
    remote workers. Verify no legacy writer can bypass it. Local tests do not prove
    full writer coverage, and age is not proof that a worker has stopped.
 2. Qualify the actual transaction-capable MongoDB replica set or sharded topology.
-   Enable `databaseTransactions.enabled` with `failClosed: true`. All participating
+   Enable `database.transactions.enabled` with `failClosed: true`. All participating
    schemas retain transaction eligibility and disabled cache/events. The adapter
    must advertise `journaledCommit` and commit with majority plus journal.
 3. Enable canonical nDynamo persistence and

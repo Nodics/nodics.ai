@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesApi/src/utils/enums @description Stable Rules API enum vocabulary. @layer utility @owner rulesApi */
+/**
+ * @module rulesApi/src/utils/enums
+ * @description Stable Rules API enum vocabulary.
+ * @layer config
+ * @owner rulesApi
+ * @override A later active module can contribute enumerations at the same registry path.
+ */
 module.exports = {};

@@ -30,7 +30,7 @@ See [Documentation](media-lifecycle-contracts.md#documentation).
 
 Canonical framework documentation:
 
-- [nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease003ComponentData.js](../../data/docs-v001/records/documentation/mediaDocumentationRelease003ComponentData.js)
+- [nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js](../../data/docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js)
 
 ## Verification
 
@@ -111,3 +111,54 @@ Media reference lookup declares nImport's bounded pre-write dependency retry onl
 Library publication receipts use the shared bounded form summary and local next-step contract. Keep exact source version zero visible, retain the acknowledged publication reference across metadata refresh, and map the returned workflow reference only to an authorized Process destination. This adds no approval or publication authority.
 
 Physical artifacts, placements, transfer manifests, publication receipts, replication queue and cleanup candidates are operational evidence. Their effective schemas permit only search/read through generic administration and reject generated HTTP create/update/delete in every runtime. Existing Media provider, publication, replication and cleanup operations retain their own secured service writes. Schema metadata never supplies a manual way to invent checksum, approval or audit evidence.
+
+Media publication enforces the effective positive asset count, per-asset byte limit and total byte limit before accepting transfers. Replication and cleanup owners project failure evidence from registered status definitions or recognized provider codes. Queue retries and cleanup approvals use their existing scope and record identity.
+
+## Receiver contribution defaults
+
+media owns the complete reusable section lists at `data.dataReleases.contributionDefaults.media.accessDefinitions` and `data.dataReleases.contributionDefaults.media.processDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Customer upload intake
+
+The Media owner keeps direct customer intake and delegated byte storage in
+separate private deployment decisions. Those records admit the operation for
+an exact tenant and receiver. Existing customer identity, Profile verification,
+service permission, file checks and folder policy still apply. Current
+revocation closes new storage. An exact already-stored encoded photo keeps
+its existing checksum and owner-bound replay without writing bytes again.
+
+## Retained publication selection
+
+For first adoption on Staged or Online, Media accepts exactly one `RETAINED` entry
+in the reviewed receiver Sample. The retained source and digest continue to
+govern replay and revocation.
+Media's existing signed receiver approval chooses retained publication
+independently on the Staged and Online hosts. Each operation still proves its
+role, tenant, immutable source or target identity, exact authorization and
+atomic storage where required. Missing approval keeps the existing explicit
+mode during adoption. Revocation and an unavailable decision close retained
+operation and physical cleanup. They never move delivery to mutable bytes. An active Staged or Online Media
+receiver requires its selected decision service for reads, transfer and cleanup.
+An absent service cannot establish that the deployment uses ordinary Media.
+
+### Staged public image set Samples
+
+An explicitly selected REFERENCE Sample may contribute one sealed `mediaImageSet.json` through `MEDIA_PUBLIC_IMAGE_SET`. Media checks the signed Enterprise and `media.set.manage`, then rechecks the current READY public image, original source checksum, purpose and format for every entry. Tenant-shared sets can reference only public images with no Enterprise restriction. Existing exact members are replayable. An unavailable, private, changed or conflicting member blocks adoption. The Sample cannot bind rights, create versions or publish.
+
+The original signed employee may complete a proven partial image set through its existing nImport execution. Media re-reads the original set, an exhaustive set-membership page and each current authorized source image. It binds the set identity, retained member identities, source rights and filesystem-provider byte hashes to the offer. Only entries proved missing may be inserted. The owner rechecks that same binding and the completed membership before acknowledging installation.

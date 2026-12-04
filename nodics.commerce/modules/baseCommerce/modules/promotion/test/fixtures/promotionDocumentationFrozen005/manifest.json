@@ -1,0 +1,351 @@
+{
+  "contractVersion": 2,
+  "module": "promotion",
+  "sections": {
+    "couponOfferPresentation": {
+      "kind": "SOURCE_CONTRIBUTION",
+      "version": "0.0.0",
+      "description": "Promotion-owned coupon workspace presentation source; not an executable import.",
+      "sourceRoot": "backoffice",
+      "files": {
+        "backoffice/promotionCouponOfferPresentationData.js": "57b57baaaa6238dd286ad2ee242e53b8f61cd5923bd50ee30971b12225c4b5b8"
+      }
+    },
+    "acquisitionRefreshSchedule": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Inactive acquisition report refresh schedule",
+      "description": "Explicit inactive Cron definition; channel and deployment selections require operator review.",
+      "owningDomain": "promotion",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "CRON",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/jobs/promotionAcquisitionRefreshJobData.js": "9c60fa20a71edcd8bb532a8221f2b5bb345f4935a41098825c5747a0c3732ba6",
+        "init-v001/headers/jobs/promotionAcquisitionRefreshJobHeader.js": "52821dc3b990d695cfc82d0bad44c9302455c31c05fca395f689b7cc3c9a88d7"
+      }
+    },
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "promotion permissionCatalogue",
+      "description": "Explicit promotion identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "promotion",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/promotionPermissionHeader.js": "d77e5ae6725f7e47e881537ee53093ae78ac2555e11ed72b4230a3086049b56b",
+        "init-v001/records/identity/promotionPermissionData.js": "583205c0d517b3256fddb8d9c65fbd14671751fe853cf0cbd274331b58062861"
+      }
+    },
+    "enterpriseRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.4",
+      "displayName": "promotion enterpriseRoles",
+      "description": "Explicit promotion identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "promotion",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/promotionEnterpriseRoleHeader.js": "89ea6f04d5b9dcbf3877c06d67ea807a73aac82b2effa10b04a74781a204c797",
+        "init-v001/records/identity/promotionEnterpriseRoleData.js": "da5450b8c506eb20bcc43ecb8aabe38b5371d80670457e67339bd08c68c3af14"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "promotion",
+          "sectionCode": "accessGroups",
+          "version": "0.0.4",
+          "checksum": "642958f362319e7b5457ac5270630f19c6b30800e1e3df1e584ed7c7677ed245"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "promotion",
+      "version": "0.0.5",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "30a44146a5fe8183b59bb44c30aa71ce2c782cd6a107a062cbd96da1baffd43b",
+      "generatedHashes": {
+        "docs-v001/records/documentation/promotionDocumentationRelease003NodeData.js": "cbecdaff8f193a36f1d99c88528853568319ed872782a042844941f75666aab9",
+        "docs-v001/records/documentation/promotionDocumentationRelease005PageMetadataData.js": "79657902b578876737d875e7abff2affbc44340da9b1f2f6c517873993e1a1ca",
+        "docs-v001/records/documentation/promotionDocumentationRelease005SearchMetadataData.js": "1aaf3f5bd90d2fe04b7f49ff35cd62b6af15f40f08da17cda27be21b70b0a870",
+        "docs-v001/records/documentation/promotionDocumentationRelease005ComponentData.js": "7c96960d9a04c2445b38859c35b26d0420bea0b0372fcb048020a70fba14426c",
+        "docs-v001/records/documentation/promotionDocumentationRelease003PageData.js": "aecc25e90613da55fd644c230556b109d9204a2a145a921cfd616ce2d69c989c",
+        "docs-v001/records/documentation/promotionDocumentationRelease003RouteData.js": "867ccb2000c80b835b76a3f6bd3b6a48cd79c3f43390f3278b84310b48ca6f5c",
+        "docs-v001/records/documentation/promotionDocumentationRelease005PublicationStateData.js": "5ab9a90d782ec7f9492ac81b91e1a6d49ca1223c8e9aa5e94ab4c1bc1eb43a18",
+        "docs-v001/headers/100_promotionDocumentationRelease005ContentPackHeader.js": "a8c3da7dfeaf8a4176ee50f1fdec7e7666a51fac42613c458154315479949328"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ],
+      "referenceCatalogues": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "cart",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "digitalCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        },
+        {
+          "manifestPack": "fulfillmentCore",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
+            "manifestSection": "documentation"
+          }
+        }
+      ]
+    },
+    "promotionPublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "Promotion Policy Publication Approval",
+      "description": "Forward Process approval contribution for exact retained policy.",
+      "owningDomain": "promotion",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/promotionPublicationWorkflowDefinitionData.js": "ad5dc795058f225d31f37cba22d63751e722d25de162ab0a629e949c3b395628"
+      }
+    },
+    "accessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.4",
+      "displayName": "promotion accessGroups",
+      "description": "Explicit promotion identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "promotion",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/promotionUserGroupHeader.js": "1a4bc963f7b1ccdfe50af64f787e9c486083215e51ffa81eea010b66792f14e3",
+        "init-v001/records/identity/promotionUserGroupData.js": "490b9cee8df6a20e71f9dd7f20845af0b97028f83b045a9b6d9e88ec81be35f7"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "axis",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "backoffice",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "import",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.1",
+          "checksum": "b2eb5d1d7c50f2f4f885f407144dcf613634ffc2f441cd8b1f0c91e05425c7a1",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "profile",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+        },
+        {
+          "moduleName": "profile",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.3",
+          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "promotion",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.3",
+          "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "businessAccessGroups": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "Promotions business access groups",
+      "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
+      "owningDomain": "promotion",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/identity/promotionBusinessAccessGroupData.js": "9a0f27afa5c050e7a2325587925ed4d59186934fa33d31d88d8167fd9ec272f6",
+        "init-v001/headers/identity/promotionBusinessAccessGroupHeader.js": "d229aac13754b5e7aad5024c8ca6fd768068dc725a4b924b49d483b735cf2d5e"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "axis",
+          "sectionCode": "accessGroups",
+          "version": "0.0.3",
+          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+        },
+        {
+          "moduleName": "profile",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.3",
+          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "promotion",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.3",
+          "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
+    "businessAccessRoles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.2",
+      "displayName": "Promotions business access roles",
+      "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
+      "owningDomain": "promotion",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/identity/promotionBusinessAccessRoleData.js": "94ea72a886b3c63a603658bde0bbd9b0e4fe4321e3e7f35be61257eca2a73456",
+        "init-v001/headers/identity/promotionBusinessAccessRoleHeader.js": "dad5c09f57740a3227ee074bfcf6cb33633402b9b6166dac5f7fe90868524803"
+      },
+      "prerequisites": [
+        {
+          "moduleName": "promotion",
+          "sectionCode": "businessAccessGroups",
+          "version": "0.0.2",
+          "checksum": "070c871c1a5ede568ab3665b258b7104cdc3b0f42acb0644b7ef0355aa4c1d64"
+        }
+      ]
+    }
+  }
+}

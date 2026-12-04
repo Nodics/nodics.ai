@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeEventRefresh.test
+ * @description Checks duplicate Knowledge refresh events against the original Process operation and replay
+ *   identity.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Proves scoped event admission and canonical Process start/replay without provisioning grants, schedules or real sources. */
 "use strict";
 const { test, beforeEach } = require("node:test");
@@ -129,10 +138,23 @@ beforeEach(() => {
     DefaultModuleRegistrationAgentService: {
       assertModuleOperational: async () => {},
     },
+    DefaultRuntimeReceiverApprovalService: {
+      async open(_request, moduleName, scopeCode) {
+        assert.equal(moduleName, "workflow");
+        assert.equal(scopeCode, "ownedStarts");
+        return { entries: ["copilotKnowledgeRefresh"] };
+      },
+      async assertCurrent(approval, _request, moduleName, scopeCode) {
+        assert.equal(moduleName, "workflow");
+        assert.equal(scopeCode, "ownedStarts");
+        assert.deepEqual(approval.entries, ["copilotKnowledgeRefresh"]);
+        return true;
+      },
+    },
   };
   const instanceService = {
     get: async (r) => ({
-      code: "SUC_DB",
+      code: "SUC_FIND_00000",
       result: instances.has(r.query.code)
         ? [structuredClone(instances.get(r.query.code))]
         : [],
@@ -140,7 +162,7 @@ beforeEach(() => {
     save: async (r) => {
       if (instances.has(r.model.code)) throw new Error("duplicate");
       instances.set(r.model.code, structuredClone(r.model));
-      return { code: "SUC_DB", result: r.model };
+      return { code: "SUC_SAVE_00000", result: r.model };
     },
     update: async (r) => {
       const current = instances.get(r.query.code);
@@ -149,7 +171,7 @@ beforeEach(() => {
         current.startFingerprint === r.query.startFingerprint &&
         current.startCompleted === false;
       if (matched) Object.assign(current, r.model.$set);
-      return { code: "SUC_DB", result: { modifiedCount: matched ? 1 : 0 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 } };
     },
   };
   lifecycle = {
@@ -158,7 +180,7 @@ beforeEach(() => {
     audit: async () => {},
     definitionService: () => ({
       get: async () => ({
-        code: "SUC_DB",
+        code: "SUC_FIND_00000",
         result: [
           {
             code: "copilotKnowledgeRefresh",
@@ -170,9 +192,10 @@ beforeEach(() => {
     }),
     versionService: () => ({
       get: async (r) => ({
-        code: "SUC_DB",
+        code: "SUC_FIND_00000",
         result: [
           {
+            code: "copilotKnowledgeRefresh_v" + r.query.version,
             definitionCode: "copilotKnowledgeRefresh",
             version: r.query.version,
             status: "PUBLISHED",
@@ -197,7 +220,7 @@ beforeEach(() => {
   const runtimeAuth = structuredClone(request.authData);
   SERVICE.DefaultModuleService = {
     invokeModule: async (input) => {
-                assert.deepEqual(input.targetAuthority, { publication: "OPERATIONAL" });
+      assert.deepEqual(input.targetAuthority, { publication: "OPERATIONAL" });
       calls.push(input);
       assert.equal(input.requestBody.sourceModule, "copilotApi");
       return lifecycle.startOwnedInstance({
@@ -313,6 +336,8 @@ test("lost response is unconfirmed and explicit same-event delivery inspects the
 test("failed, foreign and partially acknowledged owner responses never fabricate accepted events", async () => {
   const invoke = SERVICE.DefaultModuleService.invokeModule;
   for (const alter of [
+    (r) => { r.code = "SUC_PROCESS_00009"; },
+    (r) => { r.data.instance.acknowledged = false; },
     (r) => { r.acknowledged = false; },
     (r) => { r.data.acknowledged = false; },
     (r) => {

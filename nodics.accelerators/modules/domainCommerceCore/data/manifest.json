@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "domainCommerceCore",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "8285e004864189b0279b94cfab378cc7b410849640dab887098814874dae51b9",
+      "releaseChecksum": "a3912e4b5957f6e500cd14c63fea3e240046a2147327cae39097c68d230ba284",
       "generatedHashes": {
-        "docs-v001/records/documentation/domainCommerceCoreDocumentationNodeData.js": "569765123201279cfaff0acd914094baadbbb4c40f183cb718dbc41f3ded6139",
-        "docs-v001/records/documentation/domainCommerceCoreDocumentationPageMetadataData.js": "efed03ed9e73cf94a13708a4be7102ee430dc1c0c39b2ab4af12d02c3b9e591b",
-        "docs-v001/records/documentation/domainCommerceCoreDocumentationPublicationStateData.js": "d5fe67c808344c4bb41b18dc9ecd7dbe719d8b0bb9914104f101b9e13be9dfba",
-        "docs-v001/records/documentation/domainCommerceCoreDocumentationSearchMetadataData.js": "d62aaa37d6a0df415622fa321ae8d3e8d82be6f0a3deb58c9c9c56446ae2bb26",
-        "docs-v001/records/documentation/domainCommerceCoreDocumentationComponentData.js": "e1f11d906d56cf332f7075a9b2b299e009cb387ea2e0d49468cc6562c7ae0344",
-        "docs-v001/records/documentation/domainCommerceCoreDocumentationPageData.js": "8313f5c3fdee1fb9433978baee76b32dd5c3af197d59b6fc0fe42d2f472234bf",
-        "docs-v001/records/documentation/domainCommerceCoreDocumentationRouteData.js": "593bf51684644d0538c057f6eec60df3a593cf5be9cf2eac36713df146bdca2c",
-        "docs-v001/headers/100_domainCommerceCoreDocumentationContentPackHeader.js": "13687f15a6ae7223ba99078dbfc19be398a5549bf316c26e1bdb9f219f754a90"
+        "docs-v001/records/documentation/domainCommerceCoreDocumentationPageData.js": "f0b33d6a4d069a144fa6485229581b9b1955362dc0c22ee2e9add31a2b3f7854",
+        "docs-v001/records/documentation/domainCommerceCoreDocumentationRelease002NodeData.js": "a926400ca0f94ea2f8a0511c70c6c3fc7be750aebe8fb2f65d5a463a4edfd394",
+        "docs-v001/records/documentation/domainCommerceCoreDocumentationRelease002RouteData.js": "1330b80448b2f6c33123525f5ab2d6dd0f615d9f9704f95b08cfd19e711f15cc",
+        "docs-v001/records/documentation/domainCommerceCoreDocumentationRelease003PageMetadataData.js": "87a910dd4eac282361b081b772c486ff029f3da19b21ee3595cb422a18e94179",
+        "docs-v001/records/documentation/domainCommerceCoreDocumentationRelease003ComponentData.js": "6019a884c2b2a082081ba49a4a7242d25cd720e47d384087ed86a3879a831a62",
+        "docs-v001/records/documentation/domainCommerceCoreDocumentationRelease003SearchMetadataData.js": "466bdfb8f831b275dbe6b7d3e6524a898fed6af5f68a639c1e4797d2fb0b9dae",
+        "docs-v001/records/documentation/domainCommerceCoreDocumentationRelease003PublicationStateData.js": "c35b9726d6801dc2cbaa10d89c434bbd87959039bd7888b495d3159102e91bbd",
+        "docs-v001/headers/100_domainCommerceCoreDocumentationRelease003ContentPackHeader.js": "0243bc4ccef8b22f7f2fce2e6e8461e6743f7b64c668e058eac1ca0f5de3f706"
       },
       "includes": [
         {

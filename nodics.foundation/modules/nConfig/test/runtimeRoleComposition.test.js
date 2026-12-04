@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module nConfig/test/runtimeRoleComposition @owner nConfig @layer test @description Verifies ordinary capability configuration and explicit ownership/publication separation. */
+/**
+ * @module nConfig/test/runtimeRoleComposition
+ * @owner config
+ * @layer test
+ * @description Verifies ordinary capability configuration and explicit ownership/publication separation.
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 global._ = require("lodash");
@@ -84,6 +90,8 @@ test('offline environment admission independently verifies installed owner scope
     moduleName:'mechanics',ownershipScope:'runtimeLocal',clientCallable:true,authorityClaims:[{kind:'schema'}],schemaEvidenceComplete:true,
   }]}});
   const options={projectRoot:project,frameworkRoot:framework,environment:'local'};
+  assert.throws(()=>projection.validateEnvironmentOwnership(options),/Missing installed environment metadata/);
+  write(path.join(project,'envs','local'),{name:'local',nodics:{kind:'group',runtimeModule:true}});
   assert.equal(projection.validateEnvironmentOwnership(options).length,2);
   write(owner,{name:'mechanics',nodics:{kind:'capability',runtimeModule:true}});
   assert.throws(()=>projection.validateEnvironmentOwnership(options),/differs from installed source/);

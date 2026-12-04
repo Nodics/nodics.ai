@@ -31,11 +31,12 @@ selections stay on governed Profile records, not runtime properties.
 
 `DefaultDigitalCommerceCouponReminderService.sweep(request, execution)` implements
 `digitalCore.couponExpirySweep`. The owner declaration uses the existing Process
-remote ACTION protocol, targeting COMMERCE. Cron's `jobDetail.processTrigger`
+remote ACTION protocol, targeting the runtime that owns Digital Core with OPERATIONAL publication. Cron's `jobDetail.processTrigger`
 starts the reviewed Process. Digital accepts only an opaque instance/execution
 handle, claims its single-use retained Process context, then scans the selected
-business Enterprise. `sweepCallers` must match the original signed runtime and
-reviewed business partition; headers and token namespaces remain unchanged.
+business Enterprise. Digital opens and rechecks its governed `sweepCallers`
+receiver scope for the original signed Workflow runtime and business partition.
+Only confirmed absence can use the compatible per-tenant caller list; headers and token namespaces remain unchanged.
 An optional reviewed `entitlementCode` narrows both eligibility reads. No definition,
 allowed action, schedule, grant or template selection activates by default.
 
@@ -69,12 +70,12 @@ stage before the operation; exception fields never choose it or enter the result
 attempted, including an unknown acknowledgement. These values prove neither
 intent absence nor delivery failure.
 
-An enabled sweep adds top-level `diagnosticCode`: REMINDER_NO_CANDIDATES for an
+An admitted sweep adds top-level `diagnosticCode`: REMINDER_NO_CANDIDATES for an
 empty eligible set, REMINDER_COMPLETE when no outcome is UNCONFIRMED, otherwise
 REMINDER_UNCONFIRMED_<stage> for the first unconfirmed outcome in candidate order.
 Later delivery overrides must retain the fixed failure-stage vocabulary; malformed
-unconfirmed stage evidence refuses instead of becoming audit text. Disabled sweeps
-retain their existing DISABLED result without a diagnostic code. COMPLETED and
+unconfirmed stage evidence refuses instead of becoming audit text. A refused
+Process action reads no sources. COMPLETED and
 output.sourceStatus semantics are unchanged. REMINDER_COMPLETE includes intentional
 skips and recorded submissions; it is not delivery proof.
 
@@ -122,8 +123,8 @@ Return version 1, tenant, sourceModule `digitalCore`, sourceType
 `DIGITAL_COUPON_EXPIRING`, exact `source` input and `eligible`. Eligible responses
 add canonical `{type,code}` ownerRef and retained expiresAt. No token/actor/contact.
 Require private runtime capture, Profile/Digital scopes,
-`commerce.digital.notification.read`, COMMERCE role and exactly one
-`digitalCore.couponReminders.sourceCallers` grant matching tenant,
+`commerce.digital.notification.read`, local Digital Core ownership on an OPERATIONAL
+runtime, and exactly one receiver approval for the Digital `sourceCallers` scope matching tenant,
 principalEnterpriseCode, business enterpriseCode, serviceId, projectCode,
 environmentCode, serverCode, instanceCode and assignmentCode. Never rewrite signed
 namespace headers to the business body. Foreign grants and request/policy drift refuse.
@@ -134,19 +135,24 @@ Source-bound recipients expose only recipientId and opaque address reference.
 See [Profile recipients](../../../../../../../nodics.platform/modules/profile/llm/contracts/coupon-notification-recipients.md).
 Submit to existing Communication `/internal/communications` with
 `requiresSourceEligibility:true`. The framework dispatch-owner contribution maps
-this purpose to `DefaultDigitalCouponReminderDeliveryService`. The ENGAGEMENT role contribution selects the remote Digital eligibility endpoint,
-so Communication does not activate Digital services or create shadow Commerce
-persistence. The existing source hook sends only frozen metadata and uses runtime
-internal authentication. `dispatchCallers` separately admits the exact Engagement
-runtime/business binding on Commerce. The Digital hook repeats Profile proof;
+this purpose to `DefaultDigitalCouponReminderDeliveryService`. Communication invokes
+the Digital owner through its typed OPERATIONAL endpoint. Digital retains authority
+over the original coupon records. The existing source hook sends only frozen metadata and uses runtime
+internal authentication. The Digital `dispatchCallers` receiver approval separately admits the exact
+signed dispatch runtime and business Enterprise. The Digital hook repeats Profile proof;
 missing owners or unavailable proof fail closed without a local fallback.
 
 ## Defaults
 
-`digitalCore.couponReminders` owns disabled enablement, 86400-second lead time,
-200 candidates and 300-second trigger freshness; acquisition paging bounds remain
-shared. Delivery defaults own IN_APP, English, template identifier, connection
-names, 10000ms timeout, 20 recipients and secure transport. Source grants start
+An opted-in retained Promotion offer can select the lead time for that
+purchase. Digital validates the selected time against its delivery bounds and
+requires the exact same retained terms from the original coupon. Offers without
+that term use the layered `digitalCore.couponReminders.leadTimeSeconds` fallback
+of 86400 seconds. The owner also defines 200 candidates and 300-second trigger
+freshness. Acquisition paging bounds remain shared. Delivery defaults own IN_APP, English, the template identifier,
+a 10000ms timeout and 20 recipients. The delivery service resolves the unique
+declared Operational `commsApi` receiver, accepts deliberate connection overrides
+and requires verified HTTPS. Source grants start
 empty. Framework owners define/validate defaults; later layers override values
 only. Actual recipients remain governed data.
 
@@ -200,11 +206,11 @@ Digital config; later layers override only actual choices. Missing/invalid bound
 refuse at POLICY before the claim, with no inline size fallback or diagnostic change.
 
 Process and Commerce share only opaque claim handles. Domain selection comes from
-the claimed published Process context and explicit `sweepCallers`, never caller
-payload. Communication uses its existing intent/claim/retry/inbox path and the
-owner-selected remote eligibility metadata. Local transport may explicitly allow
-loopback HTTP; secure defaults stay unchanged. A recorded Process outcome or intent
-is not proof of delivery: inspect the persisted Communication outcome.
+the claimed published Process context and the exact granted `sweepCallers`
+receiver scope. Communication uses its existing intent/claim/retry/inbox path and the
+owner-selected remote eligibility metadata. Remote recipient, Communication and
+source-proof calls use the existing verified HTTPS transport. Inspect the
+persisted Communication outcome for delivery evidence.
 
 ## Private sweep diagnostics
 
@@ -267,12 +273,12 @@ claim and send; no reminder/provider enablement follows from this descriptor.
 
 ### Owner routing adoption
 
-`digitalCore.couponReminders.actionAuthority` retains connectionName, timeoutMs and
-maxResponseBytes; replace its physical runtimeRole with
-`targetAuthority: { publication: "OPERATIONAL" }`. Optional server/environment
+`digitalCore.couponReminders.actionAuthority` owns timeoutMs, maxResponseBytes and
+`targetAuthority: { publication: "OPERATIONAL" }`. nService selects the typed Workflow
+owner and supports an explicit connectionName pin. Optional server/environment
 pins select an exact deployment. The logical owner is workflow; the fixed
 `/instances/:instanceCode/actions/claim` API, opaque handle, original signed
-runtimeInstanceId and exact sweepCallers admission remain mandatory. STAGED,
+runtimeInstanceId and exact governed sweep caller admission remain mandatory. STAGED,
 ONLINE, missing publication and legacy role selectors refuse before dispatch.
 Profile and Communication delivery targets likewise use OPERATIONAL. This
 migration does not select a schedule, enable delivery or grant a caller access.
@@ -283,6 +289,8 @@ Promotion accepts the boolean `couponOffer.expiryReminderEnabled` on fixed-expir
 offers and captures it in the purchase policy. Digital requires the retained
 value to be true during the sweep and each source recheck. Existing purchases
 without the field are ineligible. Profile independently checks recipient consent.
+Axis authoring and copy/prefill use the existing offer field. Recipient and
+runtime permissions are independent of the offer's choice.
 
 Select `couponReminderWorkflow` for the Process definition installer,
 `couponReminderTrigger` for Workflow's draft trigger, and
@@ -295,3 +303,5 @@ relationship before starting an instance. Its ACTION uses the existing opaque cl
 call the operational Digital owner on Commerce. Configure the authorized merchant
 context, execution node, caller grants and recipient/template bindings before
 activating the trigger and schedule. Import alone sends no messages.
+Pausing the schedule prevents new sweeps. Previously queued intents still
+undergo the existing source and recipient rechecks before each send or retry.

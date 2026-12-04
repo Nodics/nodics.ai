@@ -11,8 +11,7 @@ The module currently contributes:
 - standard module metadata;
 - empty layered configuration;
 - empty schema, router, pipeline, enum, status, and utility extension files;
-- common and environment-local smoke tests;
-- generated LLM context.
+- module-owned contracts and examples for the loader-visible extension points.
 
 It does not currently define a complete Elasticsearch database connection handler, model handler, persistence implementation, or live-provider release gate.
 
@@ -39,7 +38,7 @@ Do not hardcode endpoint, credential, index, or tenant namespace values in sourc
 
 ## Tests
 
-Current tests are smoke-level. A real Elasticsearch database adapter must add focused tests for:
+The structure gate checks the adapter skeleton. A real Elasticsearch database adapter must add focused tests for:
 
 - connection option resolution;
 - tenant/index resolution;

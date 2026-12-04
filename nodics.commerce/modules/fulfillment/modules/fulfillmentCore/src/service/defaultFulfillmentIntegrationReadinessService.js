@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService @description Declares Fulfillment-owned enterprise integration readiness requirements for carriers, return logistics, and warehouse receipt feeds. @layer service @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService
+ * @description Declares Fulfillment-owned enterprise integration readiness requirements for carriers, return logistics, and warehouse receipt feeds.
+ * @layer service
+ * @owner fulfillmentCore
+ * @override A later active module can extend DefaultFulfillmentIntegrationReadinessService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Returns carrier and warehouse integration controls for shipment, return, receipt, and inspection flows. @returns {Object} Readiness contract. */
     contract: function () {
@@ -44,16 +50,22 @@ module.exports = {
     /** Validates a carrier or warehouse declaration before production integration. @param {Object} adapter Provider declaration. @returns {Object} Validation result. */
     validateAdapter: function (adapter) {
         const missing = [];
-        if (!adapter || typeof adapter !== 'object') missing.push('adapter');
-        if (!adapter.providerCode) missing.push('providerCode');
+        if (!adapter || typeof adapter !== 'object' || Array.isArray(adapter)) {
+            missing.push('adapter');
+            adapter = {};
+        }
+        const hasText = value => typeof value === 'string' && value.trim().length > 0;
+        if (!hasText(adapter.providerCode)) missing.push('providerCode');
         if (!Array.isArray(adapter.supportedReturnMethods) || !adapter.supportedReturnMethods.includes('DROP_OFF')) missing.push('supportedReturnMethods.DROP_OFF');
         if (!Array.isArray(adapter.supportedEvents) || !adapter.supportedEvents.includes('DELIVERED')) missing.push('supportedEvents.DELIVERED');
         if (adapter.webhookSignatureValidation !== true) missing.push('webhookSignatureValidation');
         if (adapter.idempotencyRequired !== true) missing.push('idempotencyRequired');
         if (adapter.secretSource !== 'RUNTIME_CONFIGURATION') missing.push('secretSource');
-        if (!adapter.liveEvidenceReference) missing.push('liveEvidenceReference');
-        if (!adapter.certifiedAt) missing.push('certifiedAt');
-        if (!adapter.certifiedBy) missing.push('certifiedBy');
+        if (!hasText(adapter.liveEvidenceReference)) missing.push('liveEvidenceReference');
+        const instant = adapter.certifiedAt;
+        const dateInput = instant instanceof Date || typeof instant === 'number' || hasText(instant);
+        if (!dateInput || !Number.isFinite(new Date(instant).getTime())) missing.push('certifiedAt');
+        if (!hasText(adapter.certifiedBy)) missing.push('certifiedBy');
         if (adapter.productionTrafficApproved !== true) missing.push('productionTrafficApproved');
         return Object.freeze({ ready: missing.length === 0, missing });
     }

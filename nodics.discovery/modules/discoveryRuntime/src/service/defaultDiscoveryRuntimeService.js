@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module discoveryRuntime/service/defaultDiscoveryRuntimeService @description Executes generic Discovery search through resolved configuration and generated nSearch-backed services. @layer service @owner discoveryRuntime */
+/**
+ * @module discoveryRuntime/service/defaultDiscoveryRuntimeService
+ * @description Executes generic Discovery search through resolved configuration and generated nSearch-backed services.
+ * @layer service
+ * @owner discoveryRuntime
+ * @override A later active module can extend DefaultDiscoveryRuntimeService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Identifies the provider-neutral nSearch request contract. @param {*} query Candidate query. @returns {boolean} True for structured search requests. */
     isSearchRequest: function (query) {

@@ -9,13 +9,11 @@
 
  */
 
-const requireFromString = require('require-from-string');
-
 /**
  * @module nodics.foundation/modules/nDynamo/src/controller/class/defaultClassConfigurationController
  * @description Exposes request handlers for nDynamo default class configuration controller operations.
  * @layer controller
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -67,11 +65,7 @@ module.exports = {
     getClass: function (request, callback) {
         request.className = request.httpRequest.params.className;
         if (callback) {
-            FACADE.DefaultClassConfigurationFacade.getClass(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultClassConfigurationFacade.getClass(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultClassConfigurationFacade.getClass(request);
         }
@@ -95,11 +89,7 @@ module.exports = {
         request.className = request.httpRequest.params.className;
         request.type = request.httpRequest.params.type;
         if (callback) {
-            FACADE.DefaultClassConfigurationFacade.getSnapshot(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultClassConfigurationFacade.getSnapshot(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultClassConfigurationFacade.getSnapshot(request);
         }
@@ -124,11 +114,7 @@ module.exports = {
         request.type = request.httpRequest.params.type;
         request.body = request.httpRequest.body;
         if (callback) {
-            FACADE.DefaultClassConfigurationFacade.updateClass(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultClassConfigurationFacade.updateClass(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultClassConfigurationFacade.updateClass(request);
         }
@@ -159,11 +145,7 @@ module.exports = {
     executeClass: function (request, callback) {
         request.body = request.httpRequest.body;
         if (callback) {
-            FACADE.DefaultClassConfigurationFacade.executeClass(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultClassConfigurationFacade.executeClass(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultClassConfigurationFacade.executeClass(request);
         }

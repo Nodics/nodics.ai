@@ -8,11 +8,18 @@ Resolution applies these layers in order. Each later layer overrides earlier fie
 
 1. `locationMapConfiguration.defaultSelection` and the selected provider's `providerDefaults`.
 2. `projectOverrides[usageCode]` and the tenant's saved SHARED configuration.
-3. `applicationOverrides[surfaceCode][usageCode]` and the saved application configuration.
+3. The selected Sample content pack's viewport for the application surface and usage.
+4. `applicationOverrides[surfaceCode][usageCode]` and the tenant's saved application configuration.
 
 Changing provider starts with that provider's style and clears the previous
-provider's token. Use a partial source override for fields that must continue
-to inherit, such as Circa's Dubai viewport. Axis saves a complete configuration
+provider's token. A selected Sample content pack can declare `locationMapViewports`
+as a sealed `SOURCE_CONTRIBUTION` in its aggregate manifest. The JSON declares
+the exact surface and usage, latitude, longitude and zoom. LocationMap overlays
+only those three values. The configured provider, token, presentation and
+fallback continue to follow the tenant's existing settings. Unselected packs
+contribute nothing. Duplicate Sample entries for the same surface and usage
+are refused. The reference source creates no persisted rows or permissions.
+Axis saves a complete configuration
 for the chosen scope. Omit surfaceCode or request SHARED for the project view.
 Application rows use APP:AXIS or APP:CIRCA internally.
 FALLBACK rows are alternatives. Ambiguous primary selections fail.
@@ -24,7 +31,11 @@ style, public token, viewport, controls, category labels/colors/matching terms,
 and wheel mode, step, cooldown and animation. Saves use the existing secured
 Location route with `system.schema.manage`. The generated repository
 owns atomic revision increments; clients send `expectedRevision` from the form.
-A stale form must reload before editing again.
+The first save leaves the initial revision to Database. If a concurrent operator
+creates the row first, the pending save must reload. Existing rows accept an
+exactly matched update, including an unchanged selection. Before returning the
+form, Location checks an uncached read against the submitted selection and the
+acknowledged revision. Reload after an incomplete, conflicting or uncertain write.
 
 Mapbox requires a valid public `pk.` token and active setup status. `sk.` tokens
 are rejected. Provider selection alone does not activate incomplete setup. The
@@ -36,8 +47,16 @@ allowed provider failure keeps the centre list usable and reports the fallback.
 
 - Authenticated applications read `/location/maps/configurations/effective`.
 - Anonymous applications read `/location/maps/configurations/public`; only
-  allowlisted public usages and surfaces are exposed. This endpoint cannot
+  allowlisted public usages and surfaces are exposed. Application surfaces also
+  require an active Sample viewport for the exact usage and surface, or an
+  explicit application configuration for that usage. A saved provider record
+  alone confers no public scope. This endpoint cannot
   write and never returns internal metadata, token references or credentials.
+  A usage with an explicit tenant and `publicApplicationSurfaceCodes` owns
+  its application admissions. The usage must be active and these codes
+  must belong to the usage's existing surfaces. An empty approval denies
+  application access. An intentional deployment limit can further narrow
+  the approval. Keep the existing legacy selection until owner adoption.
 - Responses carry `contractVersion: 1`, stable `code`, `revision`,
   `refreshIntervalMs`, render descriptors, viewport, controls, `presentation`
   and `interaction`. Refresh visible views at the supplied interval and on focus.
@@ -57,6 +76,20 @@ map configuration never grants access to private collection or Location data.
 Business coordinates remain named `latitude` and `longitude`; conversion to
 provider arrays occurs only inside renderer adapters.
 
+## Existing usage isolation pin
+
+Location Map usage records imported before the public application policy use
+runtime model placement alone. An explicit, signed nImport Sample can pin a
+matching installed core usage to its authorized default tenant before its
+separate public admission Sample. The Location owner requires the tenant's
+registered master model and matching physical database, a unique original usage,
+the exact core revision and checksum, and an existing record ID. It only fills
+a missing isolation pin. The compare-and-set preserves active state, all usage
+fields and the absence of an existing anonymous admission. The installer refuses
+ambiguous or changed records and verifies the persisted pin from an uncached
+read. An exact previously pinned row is retained on replay. Tenant placement
+never selects a provider, approves a surface or grants business ownership.
+
 ## Customization and verification
 
 A later module may override `locationMapConfiguration` defaults and public usage
@@ -72,3 +105,11 @@ exact scope selection, shared public/authenticated reads, declarative customizat
 stale edits, duplicate primaries and private usage denial. Browser acceptance
 must change a label/color in Axis, observe another open application refresh,
 restore the original values, and check filters, wheel behavior and mobile layout.
+
+## Map reference initialization
+
+Location Map owns the inert `locationFoundation` initialization template
+under `data.dataReleases.initializationProfileDefaults`. It provides the
+standard map-reference copy and selects its existing
+`locationMap:core-map-reference` release. Deployments select the profile
+explicitly and can override individual fields on the selected profile.

@@ -2,6 +2,7 @@
   "name": "nodics.ai",
   "version": "0.0.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Nodics backend framework repository containing standard functional module groups.",
   "packageManager": "npm@11.6.2",
   "engines": {
@@ -56,25 +57,34 @@
       ],
       "ownedDependencies": {
         "htmlparser2": {
-          "owners": ["nodics.communication"],
+          "owners": [
+            "nodics.communication"
+          ],
           "type": "runtime-template",
           "reason": "Communication validates email HTML element and URL contexts with a parser rather than regular-expression markup handling.",
           "restricted": true,
-          "allowedConsumers": ["nodics.communication/modules/commsCore"]
+          "allowedConsumers": [
+            "nodics.communication/modules/commsCore"
+          ]
         },
         "handlebars": {
-          "owners": ["nodics.communication"],
+          "owners": [
+            "nodics.communication"
+          ],
           "type": "runtime-template",
           "reason": "Communication renders bounded module-owned HTML/text templates using restricted, escaped interpolation.",
           "restricted": true,
-          "allowedConsumers": ["nodics.communication/modules/commsCore"]
+          "allowedConsumers": [
+            "nodics.communication/modules/commsCore"
+          ]
         },
         "acorn": {
           "owners": [
-            "nodics.foundation"
+            "nodics.foundation/modules/nTooling",
+            "nodics.accelerators/modules/waste/modules/eWaste"
           ],
           "type": "development-governance",
-          "reason": "nTooling parses runtime source exports for complete, syntax-aware extension-contract governance."
+          "reason": "Framework tooling checks JavaScript extension contracts and eWaste source acceptance inspects the selected Digital ownership service."
         },
         "@formatjs/icu-messageformat-parser": {
           "owners": [
@@ -97,20 +107,26 @@
           "type": "runtime-http",
           "reason": "HTTP request parsing for generated Express routers."
         },
+        "bytes": {
+          "owners": [
+            "nodics.foundation/modules/nRouter"
+          ],
+          "type": "runtime-http",
+          "reason": "The Router JSON body parser converts its effective per-route or shared size limit into a validated byte count."
+        },
         "busboy": {
           "owners": [
-            "nodics.foundation",
-            "nodics.wcms"
+            "nodics.wcms/modules/media"
           ],
           "type": "runtime-upload",
-          "reason": "Multipart upload streaming for data import and governed media/content ingestion."
+          "reason": "Media streams bounded multipart fields and files through its upload parser."
         },
         "clear-module": {
           "owners": [
-            "nodics.foundation"
+            "nodics.foundation/modules/nData/nImport/import"
           ],
-          "type": "runtime-loader",
-          "reason": "Module cache invalidation for configurable startup and test loading."
+          "type": "runtime-import",
+          "reason": "The data import processor clears the Node module cache after loading an authored data file during phased import."
         },
         "cron": {
           "owners": [
@@ -128,10 +144,11 @@
         },
         "email-validator": {
           "owners": [
-            "nodics.platform"
+            "nodics.platform/modules/profile",
+            "nodics.communication/modules/smtpCommsProvider"
           ],
           "type": "runtime-validation",
-          "reason": "Email format validation for profile and identity flows."
+          "reason": "Profile validates login email addresses and the SMTP adapter validates sender and recipient addresses."
         },
         "exceljs": {
           "owners": [
@@ -193,11 +210,15 @@
           "reason": "MongoDB adapter for schema, CRUD, repository, and initializer data operations."
         },
         "mongodb-connection-string-url": {
-          "owners": ["nodics.foundation"],
+          "owners": [
+            "nodics.foundation"
+          ],
           "type": "runtime-database",
           "reason": "Structured parsing for private MongoDB tenant namespace endpoint fingerprints.",
           "restricted": true,
-          "allowedConsumers": ["nodics.foundation/modules/nDatabase/mongodb"]
+          "allowedConsumers": [
+            "nodics.foundation/modules/nDatabase/mongodb"
+          ]
         },
         "node-fetch": {
           "owners": [
@@ -250,17 +271,10 @@
         },
         "xml-js": {
           "owners": [
-            "nodics.foundation"
+            "nodics.foundation/modules/nEms/emsClient"
           ],
-          "type": "runtime-import-export",
-          "reason": "XML conversion support for import/export operations."
-        },
-        "chai": {
-          "owners": [
-            "nodics.foundation"
-          ],
-          "type": "test-framework",
-          "reason": "Assertion library used by framework contract tests."
+          "type": "runtime-messaging",
+          "reason": "The EMS XML message handler converts an incoming XML message into a compact JSON object before dispatch."
         },
         "mocha": {
           "owners": [
@@ -354,7 +368,7 @@
           "reason": "Optional Elasticsearch logging transport.",
           "restricted": true,
           "allowedConsumers": [
-            "nodics.foundation/modules/nLog"
+            "nodics.foundation/modules/nConfig"
           ]
         },
         "nodemailer": {
@@ -416,18 +430,18 @@
     "test:full": "npm run test:suite -- test:suite --suite=full",
     "test:import": "npm run test:suite -- test:suite --suite=import",
     "test:commerce": "node --test nodics.commerce/modules/baseCommerce/modules/pricing/test/pricingPublicationContract.test.js nodics.commerce/modules/baseCommerce/modules/inventory/test/inventoryPublicationContract.test.js nodics.commerce/modules/baseCommerce/modules/tax/test/taxPublicationContract.test.js nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionCustomerApiContract.test.js nodics.commerce/modules/baseCommerce/modules/shoppingList/test/shoppingListCustomerApiContract.test.js nodics.commerce/modules/checkout/modules/cart/test/cartCustomerApiContract.test.js nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutCustomerApiContract.test.js nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutPaymentMethodSelectionContract.test.js nodics.commerce/modules/checkout/modules/checkoutCore/test/orderPlacementContract.test.js nodics.commerce/modules/checkout/modules/order/test/orderCustomerApiContract.test.js nodics.commerce/modules/checkout/modules/order/test/orderReverseLifecycleDepthContract.test.js nodics.commerce/modules/checkout/modules/order/test/orderLifecycleOperationalReadinessContract.test.js nodics.commerce/modules/payment/modules/paymentCore/test/paymentRefundExecutionContract.test.js nodics.commerce/modules/payment/modules/paymentCore/test/paymentIntegrationReadinessContract.test.js nodics.commerce/modules/fulfillment/modules/fulfillmentCore/test/fulfillmentCustomerPolicyContract.test.js nodics.commerce/modules/fulfillment/modules/fulfillmentCore/test/fulfillmentReturnExecutionContract.test.js nodics.commerce/modules/fulfillment/modules/fulfillmentCore/test/fulfillmentIntegrationReadinessContract.test.js nodics.commerce/modules/baseCommerce/modules/product/test/productDiscoveryApiContract.test.js nodics.commerce/modules/baseCommerce/modules/product/test/productLocalizedSearchPublicationContract.test.js nodics.commerce/modules/baseCommerce/modules/pricing/test/customerPriceSummaryContract.test.js nodics.commerce/modules/baseCommerce/modules/inventory/test/customerAvailabilitySummaryContract.test.js nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/test/commerceSearchRankingContract.test.js nodics.commerce/modules/bidding/test/biddingContract.test.js nodics.commerce/modules/checkout/modules/order/test/orderRefundRecoveryContract.test.js nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalCommerceMerchantContract.test.js nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalCommerceRefundContract.test.js nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionCouponTokenCompatibilityContract.test.js",
-    "test:topology:consolidated": "npm run test:suite -- test:suite --suite=topology-consolidated",
-    "test:topology:modular": "npm run test:suite -- test:suite --suite=topology-modular",
-    "test:report": "echo test:report pending nTooling reporter implementation",
+    "test:topology": "npm run test:topology:consolidated --",
+    "test:topology:consolidated": "node nodics.foundation/modules/nTooling/bin/nodics-tool.js project:topology smoke-consolidated",
+    "test:topology:modular": "node nodics.foundation/modules/nTooling/bin/nodics-tool.js project:topology smoke-modular",
+    "test:report": "node nodics.foundation/modules/nTooling/bin/nodics-tool.js test:report",
     "governance:report": "node nodics.foundation/modules/nTooling/bin/nodics-tool.js governance:report",
-    "test:basic:report": "npm run test:suite -- test:suite --suite=basic --report && npm run test:report -- --suite=basic",
-    "test:full:report": "npm run test:suite -- test:suite --suite=full --report && npm run test:report -- --suite=full",
-    "test:import:report": "npm run test:suite -- test:suite --suite=import --report && npm run test:report -- --suite=import",
+    "test:basic:report": "npm run test:report -- --suite=basic -- npm run test:basic",
+    "test:full:report": "npm run test:report -- --suite=full -- npm run test:full",
+    "test:import:report": "npm run test:report -- --suite=import -- npm run test:import",
     "test": "npm run validate:root"
   },
   "devDependencies": {
     "acorn": "^8.18.0",
-    "chai": "^4.5.0",
     "mocha": "^11.7.6"
   },
   "optionalDependencies": {
@@ -449,6 +463,7 @@
     "@formatjs/icu-messageformat-parser": "^3.5.16",
     "bcryptjs": "^2.4.3",
     "body-parser": "^1.19.2",
+    "bytes": "~3.1.2",
     "busboy": "^1.6.0",
     "clear-module": "^4.1.3",
     "cron": "^1.8.2",

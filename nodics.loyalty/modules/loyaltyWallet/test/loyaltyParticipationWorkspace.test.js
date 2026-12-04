@@ -9,7 +9,13 @@
 
  */
 'use strict';
-/** @module loyaltyWallet/test/workspace @description Synthetic registration and governed presentation checks; no live enablement or credit. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/workspace
+ * @description Synthetic registration and governed presentation checks; no live enablement or credit.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
@@ -57,9 +63,9 @@ test('actual module registration advertises exact implemented views and existing
     }
     assert.deepEqual(routes.find(route => route.operation === 'enterpriseTestCredit').accessGroups, ['platformAdministratorUserGroup']);
     const properties = require('../config/properties').loyalty;
-    assert.equal(properties.enterpriseTestCredits.enabled, false);
-    assert.deepEqual(properties.enterpriseTestCredits.allowedEnvironments, []);
-    assert.equal(properties.transactions.enabled, false);
+    assert.equal(properties.enterpriseTestCredits.enabled, null);
+    assert.equal(properties.enterpriseTestCredits.allowedEnvironments, null);
+    assert.equal(properties.transactions.enabled, null);
 });
 test('workspace release binds copy to existing Axis templates, localized properties and exact files without policy selections or grants', () => {
     const manifest = require('../data/manifest.json').sections.participationWorkspace;

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/systemDataImportInitializerValidation.test
+ * @description Checks preflight, caller context and validation failure propagation in the system import initializer.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.UTILS = {
@@ -162,7 +169,8 @@ createService().buildHeaderInstances(serviceTokenRequest, {}, {
 });
 
 assert.strictEqual(serviceTokenState.success, true);
-assert.deepStrictEqual(serviceTokenRequest.data.headers['activeTarget:activeData'].options.userGroups, ['headerUserGroup']);
+assert.deepStrictEqual(serviceTokenRequest.data.headers['activeTarget:activeData'].options.userGroups, []);
+assert.deepStrictEqual(serviceTokenRequest.authData.userGroups, []);
 
 let overrideState = {};
 let overrideRequest = {

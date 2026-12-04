@@ -14,7 +14,7 @@
  * @description Proves concurrent single-use refresh consumption and strict
  * distributed auth-cache capability validation.
  * @layer test
- * @owner nAuth
+ * @owner auth
  * @override Distributed cache adapters may extend this contract with their own
  * live engine suite while preserving exactly-once consumption.
  */
@@ -79,9 +79,15 @@ async function run() {
         overrides = overrides || {};
         const cacheModuleName = overrides.cacheModuleName || 'profile';
         global.CONFIG = { get: key => key === 'authSecurity' ? { securityStamp: { enabled: true, failClosed: true, allowMissingStamp: false, cacheModuleName: overrides.cacheModuleName } } : key === 'cache' ? {
-            enabled: overrides.cacheEnabled,
-            [cacheModuleName]: { channels: { auth: Object.assign({ engine: engineName, fallback: fallback }, overrides.channel || {}) } },
-            default: { engines: { [engineName]: Object.assign({}, engineDefinition, overrides.engine || {}) } }
+            enabled: overrides.cacheEnabled ?? true,
+            [cacheModuleName]: {
+                channels: { auth: overrides.channel || {} },
+                engines: overrides.moduleEngine ? { [engineName]: overrides.moduleEngine } : {}
+            },
+            default: {
+                channels: { auth: { enabled: true, engine: engineName, fallback: fallback } },
+                engines: { [engineName]: Object.assign({ enabled: true }, engineDefinition, overrides.engine || {}) }
+            }
         } : undefined };
     }
     stampConfig('local', { distributed: false, atomicConsume: true, atomicVersionWrite: true }, false);
@@ -101,6 +107,12 @@ async function run() {
     stampConfig('redis', { distributed: true, atomicConsume: true, atomicVersionWrite: true }, false, { cacheModuleName: 'projectAuthState' });
     assert.strictEqual(stampService.getCacheModuleName(), 'projectAuthState');
     await stampService.validateConfiguration();
+    stampConfig('redis', { distributed: true, atomicConsume: true, atomicVersionWrite: true }, false,
+        { moduleEngine: { options: { prefix: 'differentNamespace' } } });
+    await stampService.validateConfiguration();
+    stampConfig('redis', { distributed: true, atomicConsume: true, atomicVersionWrite: true }, false,
+        { moduleEngine: { capabilities: { atomicVersionWrite: false } } });
+    await assert.rejects(stampService.validateConfiguration(), /enabled distributed auth cache/);
 
     console.log('nAuth distributed authentication shared-cache contract validated');
 }

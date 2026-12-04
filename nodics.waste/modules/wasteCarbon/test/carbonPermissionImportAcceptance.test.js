@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module wasteCarbon/test/carbonPermissionImportAcceptance @description Executes actual Carbon permission releases through the Foundation admitted import dispatch without installing grants. @owner wasteCarbon @layer test */
+/**
+ * @module wasteCarbon/test/carbonPermissionImportAcceptance
+ * @description Executes actual Carbon permission releases through the Foundation admitted import dispatch
+ *   without installing grants.
+ * @layer test
+ * @owner wasteCarbon
+ * @override Extend the wasteCarbon test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const dispatch = require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/process/model/defaultModelImportProcessService');

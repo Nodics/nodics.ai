@@ -9,7 +9,13 @@
 
  */
 
-/** @module publish/service/DefaultPublishBackofficeCapabilityService @description Publishes the concrete publish-owned BackOffice capability projection. @layer service @owner publish */
+/**
+ * @module publish/service/DefaultPublishBackofficeCapabilityService
+ * @description Publishes the concrete publish-owned BackOffice capability projection.
+ * @layer service
+ * @owner publish
+ * @override A later active module can extend DefaultPublishBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "content-management-publish",

@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module digitalCore/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/digitalCoreDocumentationRelease003PublicationStateData
+ * @description Preserves original target identities, versions and publication checksums for verification of the historical CMS state.
+ * @owner digitalCore
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical digitalCore documentation CMS records; business setup remains independently selectable. */
 module.exports = {
   "bundleGuide0": {

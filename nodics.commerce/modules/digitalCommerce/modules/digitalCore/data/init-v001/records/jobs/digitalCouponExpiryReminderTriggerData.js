@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/data/digitalCouponExpiryReminderTrigger @description Inactive reminder trigger for reviewed activation. @owner digitalCore @layer module-data */
+/**
+ * @module digitalCore/data/init-v001/records/jobs/digitalCouponExpiryReminderTriggerData
+ * @description Inactive reminder trigger for reviewed activation.
+ * @owner digitalCore
+ * @layer data
+ * @override Extend the Coupon expiry reminder trigger dataset through its owner’s Init release and keep its PROCESS destination.
+ */
 module.exports = {
   "record1": {
     "code": "digitalCouponExpiryReminderTrigger",

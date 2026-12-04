@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module rulesApi/src/controller/defaultRuleDefinitionController @description Maps secured Rules HTTP requests into facade operations while preserving trusted request context. @layer controller @owner rulesApi */
+/**
+ * @module rulesApi/src/controller/defaultRuleDefinitionController
+ * @description Maps secured Rules HTTP requests into facade operations while preserving trusted request context.
+ * @layer controller
+ * @owner rulesApi
+ * @override A later active module can extend DefaultRuleDefinitionController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Implements invoke as an overrideable service operation. */
     invoke: function (operation, request, callback) {
@@ -28,7 +34,7 @@ module.exports = {
         let result = FACADE.DefaultRuleDefinitionFacade[operation](request);
         let promise = Promise.resolve(result);
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
 
     /** Implements listDefinitions as an overrideable service operation. */

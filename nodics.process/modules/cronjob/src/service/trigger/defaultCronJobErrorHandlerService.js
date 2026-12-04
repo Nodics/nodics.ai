@@ -79,7 +79,7 @@ module.exports = {
             }, {}).then(success => {
                 process.nextSuccess(request, response);
             }).catch(error => {
-                process.error(error);
+                process.error(request, response, error);
             });
         } else {
             process.nextSuccess(request, response);

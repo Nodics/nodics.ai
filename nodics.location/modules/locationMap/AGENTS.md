@@ -17,5 +17,12 @@ Before implementing non-trivial behavior here, record the business outcome, owni
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Location supplies the shared category `locationInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+A selected Sample pack declares its application viewport as a sealed
+`locationMapViewports` source contribution. LocationMap overlays only its three
+viewport values. Tenant provider and saved app records retain their existing
+precedence. See [shared map configuration](llm/contracts/shared-map-configuration.md).

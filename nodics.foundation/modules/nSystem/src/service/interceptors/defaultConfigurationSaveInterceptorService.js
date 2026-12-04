@@ -9,53 +9,20 @@
 
  */
 
-const _ = require('lodash');
-
 /**
  * @module nodics.foundation/modules/nSystem/src/service/interceptors/defaultConfigurationSaveInterceptorService
  * @description Implements nSystem default configuration save interceptor service business behavior and extension logic.
  * @layer service
- * @owner nSystem
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
-
     /**
-
-     * Executes merge existing behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @returns {*} Method result.
-
+     * Keeps the registered configuration pre-save extension point callable for ordinary records.
+     * Runtime property changes are handled by the governed configuration request service.
+     * @returns {Promise<boolean>} Resolves without modifying the caller's model or its runtime.
      */
-
-    mergeExisting: function (request, response) {
-        return new Promise((resolve, reject) => {
-            SERVICE.DefaultConfigurationService.get({
-                tenant: request.tenant,
-                searchOptions: {
-                    projection: { _id: 0 }
-                },
-                query: {
-                    code: 'currentConfiguration'
-                }
-            }).then(success => {
-                if (success.result && success.result.length > 0) {
-                    let configModel = success.result[0];
-                    request.module.code = 'currentConfiguration';
-                    request.module.active = true;
-                    request.module.config = _.merge(configModel.config, request.module.config);
-                }
-                resolve(true);
-            }).catch(error => {
-                reject(error);
-            });
-            resolve(true);
-        });
+    mergeExisting: function () {
+        return Promise.resolve(true);
     }
 };

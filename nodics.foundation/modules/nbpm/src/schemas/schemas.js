@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nbpm/src/schemas/schemas
  * @description Defines nbpm schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nbpm
+ * @layer schema
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -45,7 +45,7 @@ module.exports = {
                 moduleName: {
                     type: 'string',
                     required: true,
-                    description: 'Required step code, it could be workflow head code or any of the action code'
+                    description: 'Active module that owns the bound schema. The save interceptor derives it when the schema has one owner.'
                 },
                 carrierDetail: {
                     type: 'object',

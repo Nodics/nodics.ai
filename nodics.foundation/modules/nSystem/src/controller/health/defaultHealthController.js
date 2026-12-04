@@ -54,11 +54,7 @@ module.exports = {
      */
     getLiveness: function (request, callback) {
         if (callback) {
-            FACADE.DefaultHealthFacade.getLiveness(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultHealthFacade.getLiveness(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultHealthFacade.getLiveness(request);
         }
@@ -73,11 +69,7 @@ module.exports = {
      */
     getReadiness: function (request, callback) {
         if (callback) {
-            FACADE.DefaultHealthFacade.getReadiness(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultHealthFacade.getReadiness(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultHealthFacade.getReadiness(request);
         }
@@ -86,11 +78,7 @@ module.exports = {
     /** Returns secured sanitized readiness details for operations users. */
     getReadinessDetails: function (request, callback) {
         if (callback) {
-            FACADE.DefaultHealthFacade.getReadinessDetails(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultHealthFacade.getReadinessDetails(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultHealthFacade.getReadinessDetails(request);
         }

@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/controller/identity/defaultProfilePlatformAdministratorEvidenceController @description Noncacheable native administrator evidence transport. @layer controller @owner profile */
+/**
+ * @module profile/controller/identity/defaultProfilePlatformAdministratorEvidenceController
+ * @description Noncacheable native administrator evidence transport.
+ * @layer controller
+ * @owner profile
+ * @override A later active module can extend DefaultProfilePlatformAdministratorEvidenceController through the controller loader using the same artifact name.
+ */
 module.exports = {
   /** Retains the original authenticated request and projects the existing Profile success envelope. */
   evidence: function (request, callback) {

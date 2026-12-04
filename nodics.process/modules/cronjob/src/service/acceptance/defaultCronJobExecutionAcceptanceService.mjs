@@ -10,20 +10,26 @@
  */
 /**
  * @module cronjob/acceptance/defaultCronJobExecutionAcceptanceService
- * @description Activates one reviewed inactive schedule and proves one explicit
- * Cron-owned execution through canonical lifecycle and persisted job APIs.
- * @layer tooling
+ * @description Activates one reviewed inactive schedule and proves one explicit Cron-owned execution through
+ *   canonical lifecycle and persisted job APIs.
+ * @layer service
  * @owner cronjob
+ * @override Extend the runner through its existing acceptance inputs and preserve the cronjob receiver
+ *   checks.
  */
 import { pathToFileURL } from "node:url";
-import properties from "../../../config/properties.js";
-import { createAcceptanceContext } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs";
+import { createAcceptanceContext, unwrapAcceptanceOwnerData } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs";
 import {
   projectEndpointUrl,
   projectRuntimeAcceptance,
 } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs";
 
 const defaultAcceptanceName = "cronJobExecution";
+const defaultAcceptancePolicy = {
+  requestTimeoutMs: 30000,
+  executionTimeoutMs: 120000,
+  pollIntervalMs: 500,
+};
 const object = (value) =>
   value && typeof value === "object" && !Array.isArray(value);
 const identifier = (value) =>
@@ -34,22 +40,7 @@ const required = (condition, code) => {
 };
 
 function unwrap(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (Array.isArray(value)) return value;
-    required(
-      object(value) &&
-        value.success !== false &&
-        !value.error &&
-        !(typeof value.code === "string" && value.code.startsWith("ERR_")),
-      "CRON_OWNER_RESPONSE_REFUSED",
-    );
-    const hasData = Object.hasOwn(value, "data");
-    const hasResult = Object.hasOwn(value, "result");
-    required(!(hasData && hasResult), "CRON_OWNER_RESPONSE_AMBIGUOUS");
-    if (!hasData && !hasResult) return value;
-    value = hasData ? value.data : value.result;
-  }
-  required(false, "CRON_OWNER_RESPONSE_DEPTH");
+  return unwrapAcceptanceOwnerData(value, { prefix: 'CRON_OWNER_RESPONSE', allowArray: true });
 }
 
 function one(value) {
@@ -124,7 +115,7 @@ function input(options) {
     "REVIEWED_CRON_EXECUTION_SELECTION_REQUIRED",
   );
   const policy = {
-    ...properties.cronjob.acceptance,
+    ...defaultAcceptancePolicy,
     ...(options.policy || {}),
   };
   required(
@@ -309,7 +300,7 @@ export async function runConfiguredCronJobExecutionAcceptance(options = {}) {
     selectCronJobExecutionAcceptance(
       projectRuntimeAcceptance(context.projectRoot, context.configuration, {
         role: "PROCESS",
-      }),
+      }, context.environment),
       options.acceptanceName || defaultAcceptanceName,
     );
   const raw = context.environment.NODICS_CRONJOB_ACCEPTANCE_TOKEN || "";

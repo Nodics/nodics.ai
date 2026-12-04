@@ -13,7 +13,7 @@ copied objects and enumerable body/options flags confer no admission.
 The effective model must declare `credentialRetirement` with `enabled:true`,
 `writerCoverageQualified:true`, `revisionField:'revision'`,
 `credentialField:'password'`, `activeField:'active'`,
-`evidenceField:'identityLinkRetirement'`, and the exact private mutation owner
+`evidenceField:'identityLinkRetirement'`, and a private mutation owner. Profile’s Password schema declares
 `ownerService:'DefaultCanonicalHistoricalIdentityLinkService'`. That owner must
 recognize the exact transient generated request through `ownsWrite`.
 
@@ -48,7 +48,9 @@ from the exact private CAS input. Returned fields are `_id`, `code`, `loginId`,
 `active`, `revision`, and `identityLinkRetirement`, never `password`. Callers
 cannot select this projection using flags. The primitive verifies the exact next
 revision, inactive state, unchanged identity and original marker before claiming
-acknowledgement. Ordinary generated CAS behavior is unchanged.
+acknowledgement. The enclosing generated update must also return the original
+`SUC_UPD_00000` receipt for one matched and modified record. A conflicting
+receipt leaves the effect uncertain until its owner reconciles the original marker.
 
 ## Failure And Recovery
 
@@ -86,5 +88,5 @@ eliminate the private stored-hash reads needed for original password proof.
 Fixtures: `../../test/credentialRetirementPrimitiveContract.test.js` covers actual
 generated dispatch and Mongo CAS projection with controlled provider doubles,
 reset races, lost acknowledgements, fake success, altered intent and unsupported
-models. These fixtures are authored **not run**; live concurrency, effective
-custom layers and privacy capture remain joint acceptance gates.
+models. Run the fixture with Node’s test runner. Installed writer coverage,
+live concurrency and privacy capture require separate deployment evidence.

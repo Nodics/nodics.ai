@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/importFailureTraceability.test
+ * @description Checks that a failed import preserves its source and original error in the associated run.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.UTILS = {

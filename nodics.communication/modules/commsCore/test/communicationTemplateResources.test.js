@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module commsCore/test/communicationTemplateResources @description Exercises real resource resolution, layering, typed rendering and hostile inputs with disposable filesystem fixtures. @owner commsCore @layer test */
+/**
+ * @module commsCore/test/communicationTemplateResources
+ * @description Exercises real resource resolution, layering, typed rendering and hostile inputs with
+ *   disposable filesystem fixtures.
+ * @layer test
+ * @owner commsCore
+ * @override Extend the commsCore test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -604,4 +611,19 @@ test("date-time member overrides remain escaped and bounded", () => {
       ),
     /presentation exceeds/,
   );
+});
+
+test("resource and legacy rendering refuse missing or malformed bounds and allow literal-only templates", () => {
+  const template = owner.resolve(command, policy), values = {code:"test"};
+  const legacy = { subjectTemplate:"Message", bodyTemplate:"{{code}}", declaredVariables:["code"] };
+  for (const field of ["maximumVariables","maximumRenderedBytes"]) {
+    for (const invalid of [undefined, null, true, "2000", -1, 1.5]) {
+      const rendering = {...policy.rendering, [field]:invalid};
+      assert.throws(() => owner.render(template, values, {...policy, rendering}), /rendering limits are invalid/);
+      assert.throws(() => owner.renderLegacy(legacy, values, {...policy, rendering}), /rendering limits are invalid/);
+    }
+  }
+  const literalPolicy = {...policy, rendering:{...policy.rendering,maximumVariables:0}};
+  assert.equal(owner.renderLegacy({bodyTemplate:"approved",declaredVariables:[]},{},literalPolicy).body,"approved");
+  assert.throws(() => owner.render(template,values,literalPolicy),/not declared/);
 });

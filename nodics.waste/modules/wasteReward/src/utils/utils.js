@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteReward/src/utils/utils @description Utility extension surface for Waste reward assessments. @layer utility @owner wasteReward */
+/**
+ * @module wasteReward/src/utils/utils
+ * @description Utility extension surface for Waste reward assessments.
+ * @layer module
+ * @owner wasteReward
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

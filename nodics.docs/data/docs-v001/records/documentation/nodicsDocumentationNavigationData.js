@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation navigation catalogue metadata. */
+/**
+ * @module nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationNavigationData
+ * @owner nodics.docs
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation navigation catalogue metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocumentationNavigation",

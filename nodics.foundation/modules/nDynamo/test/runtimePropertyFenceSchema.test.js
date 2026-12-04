@@ -14,6 +14,7 @@
 /** @module dynamo/test/runtimePropertyFenceSchema
  * @description Verifies the real generated MongoDB validator admits the owner-defined held and released fence states.
  * @layer test @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

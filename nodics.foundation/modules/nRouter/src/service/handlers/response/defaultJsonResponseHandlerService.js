@@ -14,7 +14,7 @@
  * @description Default JSON response handler for Nodics APIs. It normalizes success
  * payloads with status metadata and converts errors to standard Nodics error JSON.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this handler through router configuration to
  * customize response envelopes, headers, tracing, masking, or API version behavior.
  *
@@ -23,6 +23,7 @@
  */
 
 
+const publicErrorDefaults = require('../../../../config/properties').responseHandler.publicError;
 let exportedService;
 module.exports = exportedService = {
     /** Implements toHttpStatus as an overrideable service operation. */
@@ -35,13 +36,14 @@ module.exports = exportedService = {
 },
 
     /** Projects only definition-declared scalar localization parameters permitted for the public audience. */
-    localizationMetadata: function (code, metadata) {
+    localizationMetadata: function (code, metadata, authenticated) {
         let policy = CONFIG.get('responseHandler') && CONFIG.get('responseHandler').publicError || {};
         if (policy.includeLocalizationMetadata === false || !code) return undefined;
         let status;
         try { status = SERVICE.DefaultStatusService.get(code); } catch (ignored) { return undefined; }
-        let permitted = policy.permittedLocalizationExposures || ['PUBLIC'];
-        if (!status.messageKey || !permitted.includes(status.exposure)) return undefined;
+        const permitted = policy.permittedLocalizationExposures === undefined ? ['PUBLIC'] : policy.permittedLocalizationExposures;
+        if (!status.messageKey || !Array.isArray(permitted) || !permitted.includes(status.exposure) ||
+            (status.exposure !== 'PUBLIC' && !(status.exposure === 'AUTHENTICATED' && authenticated === true))) return undefined;
         let supplied = metadata && metadata.messageParameters || {};
         let parameters = {};
         (status.parameters || []).forEach(name => {
@@ -56,34 +58,31 @@ module.exports = exportedService = {
      * Creates the bounded public error envelope. Pipeline context, metadata,
      * causal internals, and stack traces remain server-side diagnostics.
      */
-    publicError: function (error) {
+    publicError: function (error, authenticated) {
         let policy = CONFIG.get('responseHandler') &&
             CONFIG.get('responseHandler').publicError || {};
-        let status = (this.toHttpStatus || exportedService.toHttpStatus).call(this, error.responseCode);
-        let message = error.message;
-        if (status >= 500 && policy.maskServerErrorMessages !== false) {
-            try {
-                message = SERVICE.DefaultStatusService.get(error.code).message;
-            } catch (ignored) {
-                message = 'Failed due to an internal error';
+        const project = item => {
+            const status = (this.toHttpStatus || exportedService.toHttpStatus).call(this, item.responseCode);
+            let message = item.message;
+            if (status >= 500 && policy.maskServerErrorMessages !== false) {
+                try {
+                    message = SERVICE.DefaultStatusService.get(item.code).message;
+                } catch (ignored) {
+                    message = 'Failed due to an internal error';
+                }
             }
-        }
-        let result = {
-            responseCode: error.responseCode,
-            code: error.code,
-            name: error.name,
-            message: message
+            const fields = { responseCode: item.responseCode, code: item.code, name: item.name, message };
+            return Object.assign(fields, (this.localizationMetadata || exportedService.localizationMetadata)
+                .call(this, item.code, item.metadata, authenticated));
         };
-        Object.assign(result, (this.localizationMetadata || exportedService.localizationMetadata).call(this, error.code, error.metadata));
+        const result = project(error);
         if (error.traceId) result.traceId = error.traceId;
         if (policy.includeValidationErrors !== false &&
             Array.isArray(error.errors) && error.errors.length > 0) {
-            let maximum = Number.isInteger(policy.maximumValidationErrors) ?
-                Math.max(1, policy.maximumValidationErrors) : 25;
-            result.errors = error.errors.slice(0, maximum).map(item => Object.assign({
-                responseCode: item.responseCode, code: item.code, name: item.name,
-                message: item.message
-            }, (this.localizationMetadata || exportedService.localizationMetadata).call(this, item.code, item.metadata)));
+            const limit = policy.maximumValidationErrors === undefined
+                ? publicErrorDefaults.maximumValidationErrors : policy.maximumValidationErrors;
+            const maximum = Number.isSafeInteger(limit) && limit > 0 ? limit : 0;
+            result.errors = error.errors.slice(0, maximum).map(project);
         }
         return result;
     },
@@ -152,6 +151,11 @@ module.exports = exportedService = {
             if (response.destroyed || response.writableEnded) return;
             if (error) { response.json(payload); return; }
             response.type('application/json');
+            const ownerTag = response.getHeader?.('ETag');
+            if (typeof ownerTag === 'string' && ownerTag.startsWith('"')) {
+                const checksum = require('node:crypto').createHash('sha256').update(compressed).digest('hex');
+                response.setHeader('ETag', '"' + checksum + '"');
+            }
             response.setHeader('Content-Encoding', 'gzip');
             response.send(compressed);
         });
@@ -167,7 +171,7 @@ module.exports = exportedService = {
      * @sideEffects Writes HTTP status and JSON body.
      * @throws Delegates formatting failures to `handleError`.
      */
-    handleSuccess: function (request, response, success, route) {
+    handleSuccess: function (request, response, success, route, authenticated) {
         try {
             if (success && success.metadata && success.metadata.rawResponse === true) {
                 if (success.metadata.contentType && response.type) {
@@ -180,11 +184,18 @@ module.exports = exportedService = {
             success.code = success.code || 'SUC_SYS_00000';
             success.responseCode = success.responseCode || SERVICE.DefaultStatusService.get(success.code).code;
             success.message = success.message || SERVICE.DefaultStatusService.get(success.code).message;
-            Object.assign(success, (this.localizationMetadata || exportedService.localizationMetadata).call(this, success.code, success.metadata));
+            const localization = (this.localizationMetadata || exportedService.localizationMetadata).call(this, success.code, success.metadata, authenticated);
+            success = { ...success };
+            for (const key of ['messageKey', 'messageParameters', 'messageExposure']) delete success[key];
+            if (success.metadata && Object.hasOwn(success.metadata, 'messageParameters')) {
+                success.metadata = { ...success.metadata };
+                delete success.metadata.messageParameters;
+            }
+            Object.assign(success, localization);
             response.status((this.toHttpStatus || exportedService.toHttpStatus).call(this, success.responseCode));
             (this.sendJson || exportedService.sendJson).call(this, request, response, success, route);
         } catch (error) {
-            (this.handleError || exportedService.handleError).call(this, request, response, error);
+            (this.handleError || exportedService.handleError).call(this, request, response, error, authenticated);
         }
 
     },
@@ -198,13 +209,13 @@ module.exports = exportedService = {
      * @returns {void}
      * @sideEffects Wraps non-Nodics errors, logs, and writes HTTP status plus JSON error body.
      */
-    handleError: function (request, response, error) {
+    handleError: function (request, response, error, authenticated) {
         if (SERVICE.DefaultRouterOperationService?.sendPrivateError(request, response, error)) return;
         if (!(error instanceof CLASSES.NodicsError)) {
             error = new CLASSES.NodicsError(error);
         }
         this.LOG.error(error);
         response.status((this.toHttpStatus || exportedService.toHttpStatus).call(this, error.responseCode));
-        response.json((this.publicError || exportedService.publicError).call(this, error));
+        response.json((this.publicError || exportedService.publicError).call(this, error, authenticated));
     }
 };

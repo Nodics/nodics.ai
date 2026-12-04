@@ -9,28 +9,34 @@
 
  */
 
-/** @module pricing/controller/defaultPricingPublicationTargetController @description Maps internal-service policy transport to owner operations without accepting body-supplied authentication/scope. @layer controller @owner pricing */
+/**
+ * @module pricing/controller/defaultPricingPublicationTargetController
+ * @description Maps internal-service policy transport to owner operations without accepting body-supplied authentication/scope.
+ * @layer controller
+ * @owner pricing
+ * @override A later active module can extend DefaultPricingPublicationTargetController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Reads one exact individual-row release; preserves original private runtime and standard response envelope. */
     rowEvidence: function (request, callback) {
         request.payload = request.httpRequest?.body || {};
         const promise = SERVICE.DefaultPricingPublicationService.rowEvidence(request).then(result => ({ code: 'SUC_SYS_00000', result }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
     /** Starts a governed capture; approval remains exclusively in nPublish and Process. */
     createGoverned: function (request, callback) {
         const promise = Promise.resolve().then(() => FACADE.DefaultPricingPublicationFacade.createGoverned(request))
             .then(result => ({ code: 'SUC_SYS_00000', result }));
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Fixed owner callback; the shared bridge claims Process execution and decides transitions. */
     applyPublicationDecision: function (request, callback) {
         const promise = SERVICE.DefaultPublicationApprovalCallbackService.applyDecision(request,
             { domain: 'pricing', actionKey: 'pricing.applyPublicationDecision' });
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Dispatches one fixed route operation and preserves Promise/callback envelopes. */
     invoke: function (operation, request, callback) {
@@ -43,13 +49,14 @@ module.exports = {
             if ([context.enterpriseCode, context.entCode, principal.enterpriseCode].some(value =>
                 value !== undefined && value !== principal.entCode)) throw new Error('Target runtime scope mismatch');
             const checkCaller = ['prepare', 'activate', 'reconcile', 'authorize'].includes(operation)
-                ? service.requirePublicationCaller(request, operation) : () => {};
+                ? await service.requirePublicationCaller(request, operation) : undefined;
             const enterpriseCode = operation === 'authorize' ? input.enterpriseCode : input.publication?.enterpriseCode;
+            let checkEnterprise;
             if (enterpriseCode !== undefined) {
                 if (enterpriseCode !== principal.entCode) {
                     const workflow = SERVICE.DefaultPublicationApprovalWorkflowService;
-                    if (!workflow?.requireRuntimeEnterprise) throw new Error('Cross-enterprise publication is not selected');
-                    workflow.requireRuntimeEnterprise(principal, enterpriseCode);
+                    if (!workflow?.openRuntimeEnterprise) throw new Error('Cross-enterprise publication is not selected');
+                    checkEnterprise = await workflow.openRuntimeEnterprise(request, enterpriseCode);
                 }
                 context.enterpriseCode = enterpriseCode;
             }
@@ -59,10 +66,11 @@ module.exports = {
             let recoveryAuthorization;
             if (operation === 'authorize') {
                 const approved = await service.authorizeTarget(input, context);
-                checkCaller(); return approved;
+                await checkCaller();
+                return approved;
             }
             if (!['prepare', 'status', 'activate', 'reconcile'].includes(operation)) throw new Error('Unknown policy transport operation');
-            service.requireTarget();
+            service.requireTarget(context.tenant);
             service.pointerCode(input.publication, context);
             const scope = service.scope(context);
             if ((input.publication.tenantCode && input.publication.tenantCode !== scope.tenant) ||
@@ -88,21 +96,22 @@ module.exports = {
                     targetVersion: operation === 'prepare' ? input.release.code : input.targetVersion,
                     expectedVersion: input.expectedVersion, expectedRevision: input.expectedRevision };
                 const approved = await SERVICE.DefaultPricingPublicationTransportService.authorizeTarget(command, context);
-                checkCaller();
+                await checkCaller();
                 if (!approved || approved.authorized !== true || approved.fingerprint !== service.fingerprint(command)) throw new Error('Independent publication source authority missing');
                 recoveryAuthorization = approved.legacyCasRecovery;
             }
             // Router/runtime checks and independent source authority precede private persistence.
+            await checkEnterprise?.();
             const local = { ...context, legacyCasRecoveryAuthorization: recoveryAuthorization, authData: Object.assign({}, persistenceAuth,
                 SERVICE.DefaultIdentityGovernanceService.getSystemAuthData()) };
             if (operation === 'status') return service.getTargetStatus(input.publication, local);
-            checkCaller();
+            await checkCaller();
             if (['prepare', 'activate', 'reconcile'].includes(operation))
                 return service.executePublicationTarget(operation, input, local, request);
             throw new Error('Unknown policy transport operation');
         });
         if (!callback) return promise.then(result => ({ code: 'SUC_SYS_00000', result }));
-        promise.then(result => callback(null, { code: 'SUC_SYS_00000', result })).catch(callback);
+        return promise.then(result => callback(null, { code: 'SUC_SYS_00000', result }), callback);
     },
     /** Prepares hidden policy content. */
     prepare: function (request, callback) { return this.invoke('prepare', request, callback); },

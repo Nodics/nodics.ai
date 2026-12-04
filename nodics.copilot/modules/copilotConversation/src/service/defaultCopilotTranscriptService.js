@@ -17,6 +17,9 @@ const crypto = require('crypto');
  * @layer service @owner copilotConversation
  * @override Preserve independent authorization, current enterprise, pre-read durable audit, bounded content and no export or provider invocation.
  */
+const { isDeepStrictEqual } = require('node:util');
+const { isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
     /** Resolves optional availability without disclosing protected records. @param {Object} request Trusted request. @param {Object} configuration Owner policy. @returns {boolean} Inspection allowed. */
     available: function (request, configuration) {
@@ -40,8 +43,11 @@ module.exports = {
     rows: function (response) {
         if (
             !response ||
-            !/^SUC_/.test(response.code || '') ||
-            !Array.isArray(response.result)
+            response.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(response) ||
+            !Array.isArray(response.result) ||
+            [response.count, response.total, response.totalCount].some(value => value !== undefined &&
+                (!Number.isSafeInteger(value) || value < response.result.length)) ||
+            new Set([response.count, response.total, response.totalCount].filter(value => value !== undefined)).size > 1
         )
             throw new CLASSES.NodicsError('ERR_CPC_00005');
         return response.result;
@@ -69,14 +75,12 @@ module.exports = {
             tenant: request.tenant,
             authData: request.authData,
             options: { insertOnly: true },
-            model,
+            model: structuredClone(model),
         });
-        if (
-            !response ||
-            !/^SUC_/.test(response.code || '') ||
-            !response.result ||
-            response.result.code !== code
-        )
+        const recorded = confirmedGeneratedInsertRow(response);
+        if (!recorded || Object.keys(model).some(field => field === 'occurredAt'
+            ? new Date(recorded[field]).getTime() !== new Date(model[field]).getTime()
+            : !isDeepStrictEqual(recorded[field], model[field])))
             throw new CLASSES.NodicsError('ERR_CPC_00005');
         return code;
     },

@@ -7,8 +7,8 @@ Capture qualification never substitutes for the source authority below.
 The internal communication request, inspection, retry and uncertainty-resolution routes require
 signed service token/principal type, service identity, exact authenticated/request
 tenant, explicit communication.request permission and signed commsApi module scope.
-A new intent additionally requires its configured trusted sourceModule in the same
-signed module scopes. A configured allowlist alone is not delegation.
+A new intent additionally requires its admitted source module in the same
+signed module scopes. Receiver source approval supplies an independent check.
 
 Retry/resolution first validate the service context, then read exactly one stored
 COMM intent through the generated owner and authorize its stored source. They do
@@ -137,3 +137,12 @@ New Telegram `DESTINATION_RESOLUTION_FAILED` attempts map to
 transport starts produces this code. They retain bounded `RETRY_PENDING`, not
 automatic resend authority. Historical `DELIVERY_INTERRUPTED` evidence is not
 reclassified and remains uncertain about whether a send occurred.
+
+## Receiver adoption
+
+The private `commsSchema.intentSources` receiver approval supplies the complete
+current source selection. The signed `communication.request` permission,
+signed tenant and both signed module scopes are still checked at the API. The
+owner rechecks the same tenant/receiver admission before creating or dispatching
+an intent. For an existing deployment, an acknowledged missing record may use
+the configured selection; revoked or unreadable evidence refuses the request.

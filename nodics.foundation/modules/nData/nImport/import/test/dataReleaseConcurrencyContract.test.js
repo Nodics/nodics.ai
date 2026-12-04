@@ -14,6 +14,7 @@
  * @description Exercises independent release executors against the real managed-counter owner and an atomic persistence fixture.
  * @layer test
  * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -43,11 +44,11 @@ function fixture() {
         }
     };
     global.SERVICE = { DefaultDataInstallationService: {
-        get: async request => ({ code: 'SUC_DBS_00000', ...await model.getItems(request) }),
-        save: async request => ({ code: 'SUC_DBS_00000', result: await concurrency.execute({ ...request, schemaModel: model }, 'save') }),
-        update: async request => ({ code: 'SUC_DBS_00000', result: await concurrency.execute({ ...request, schemaModel: model }, 'update') })
+        get: async request => ({ code: 'SUC_FIND_00000', ...await model.getItems(request) }),
+        save: async request => ({ code: 'SUC_SAVE_00000', result: await concurrency.execute({ ...request, schemaModel: model }, 'save') }),
+        update: async request => ({ code: 'SUC_UPD_00000', result: await concurrency.execute({ ...request, schemaModel: model }, 'update') })
     } };
-    const release = { releaseCode: 'warehouse:core', moduleName: 'warehouse', dataType: 'core', version: '1.0.0', checksum: 'first' };
+    const release = { releaseCode: 'warehouse:core', moduleName: 'warehouse', dataType: 'core', version: '1.0.0', checksum: '1'.repeat(64) };
     const plan = { tenant: 'tenant-a', dataType: 'core', releases: [release] };
     const executor = () => ({ ...releaseService, activeExecutions: new Map(),
         resolveCompositionSources: async (plan, release) => [release],
@@ -66,7 +67,7 @@ function zeroWorkFixture() {
         assert.deepEqual(request.query, { runId: 'zero-run' });
         assert.deepEqual(request.searchOptions, { pageSize: 2, pageNumber: 1 });
         assert.deepEqual(request.options, { recursive: false, skipItemCache: true });
-        return { code: 'SUC_DBS_00000', result: [structuredClone(run)] };
+        return { code: 'SUC_FIND_00000', result: [structuredClone(run)] };
     } };
     let imports = 0;
     owner.invokeImport = async request => {
@@ -89,7 +90,9 @@ test('two independent runtimes race an absent receipt; only one imports and the 
 test('competing updates to an existing receipt are fenced and stale completion is rejected', async () => {
     const f = fixture(), first = f.executor(), second = f.executor();
     const code = first.installationCode(f.plan.tenant, f.release);
-    f.records.set(code, { code, tenant: f.plan.tenant, status: 'FAILED', revision: 8 });
+    // recordInstallation persists the attempted source even when the first install fails.
+    f.records.set(code, { code, tenant: f.plan.tenant, status: 'FAILED', revision: 8,
+        availableVersion: f.release.version, availableChecksum: f.release.checksum });
     const left = { ...f.plan, executionId: 'left' }, right = { ...f.plan, executionId: 'right' };
     const claims = await Promise.allSettled([
         first.recordInstallation(left, f.release, undefined, 'RUNNING'),
@@ -135,7 +138,7 @@ test('explicit Local zero-work recovery preserves source and uses the normal fen
         const run = { runId: 'zero-run', tenant: f.plan.tenant, dataType: f.plan.dataType, status: 'NO_DATA',
             modules: [f.release.moduleName], dataReleases: [f.release], validationOnly: false,
             summary: Object.fromEntries(['recordsRead', 'recordsFinalized', 'recordsDispatched', 'recordsSucceeded', 'recordsFailed', 'recordsSkipped'].map(key => [key, 0])) };
-        SERVICE.DefaultImportRunService = { get: async () => ({ code: 'SUC_DBS_00000', result: [structuredClone(run)] }) };
+        SERVICE.DefaultImportRunService = { get: async () => ({ code: 'SUC_FIND_00000', result: [structuredClone(run)] }) };
         let imports = 0;
         owner.invokeImport = async request => { imports++; request.importRun = { runId: 'recovery-run', status: 'COMPLETED', summary: { recordsSucceeded: 1 } }; };
         await assert.rejects(owner.executePreparedPlan({}, f.plan), /already current/);
@@ -166,7 +169,7 @@ test('zero-work recovery rejects writes, ambiguous history, foreign scope, chang
                 modules: [f.release.moduleName], dataReleases: [structuredClone(f.release)], validationOnly: false,
                 summary: Object.fromEntries(['recordsRead', 'recordsFinalized', 'recordsDispatched', 'recordsSucceeded', 'recordsFailed', 'recordsSkipped'].map(key => [key, 0])) };
             mutate(run);
-            SERVICE.DefaultImportRunService = { get: async () => ({ code: 'SUC_DBS_00000', result: [run] }) };
+            SERVICE.DefaultImportRunService = { get: async () => ({ code: 'SUC_FIND_00000', result: [run] }) };
             owner.invokeImport = async () => assert.fail('Rejected recovery must not import');
             await assert.rejects(owner.executePreparedPlan({ releaseRequest: { forceCurrent: true } }, f.plan), /already current/);
             assert.equal(f.record().revision, 2);
@@ -188,15 +191,15 @@ test('Local recovery refuses an unacknowledged RUNNING claim before import dispa
         CONFIG = { get: key => key === 'environment' ? { class: 'LOCAL' } : {} };
         for (const [name, response] of [
             ['failed envelope', { code: 'ERR_DBS_00000', error: true }],
-            ['explicit negative acknowledgement', { code: 'SUC_DBS_00000', acknowledged: false }],
+            ['explicit negative acknowledgement', { code: 'SUC_FIND_00000', acknowledged: false }],
             ['missing acknowledgement', undefined],
-            ['missing result', { code: 'SUC_DBS_00000' }],
-            ['missing match count', { code: 'SUC_DBS_00000', result: {} }],
-            ['unmatched fence', { code: 'SUC_DBS_00000', result: { matchedCount: 0 } }],
-            ['ambiguous match count', { code: 'SUC_DBS_00000', result: { matchedCount: 2 } }],
-            ['nested negative acknowledgement', { code: 'SUC_DBS_00000', result: { matchedCount: 1, acknowledged: false } }],
-            ['nested failure', { code: 'SUC_DBS_00000', result: { matchedCount: 1, success: false } }],
-            ['nested errors', { code: 'SUC_DBS_00000', result: { matchedCount: 1, errors: [{}] } }],
+            ['missing result', { code: 'SUC_FIND_00000' }],
+            ['missing match count', { code: 'SUC_UPD_00000', result: {} }],
+            ['unmatched fence', { code: 'SUC_UPD_00000', result: { matchedCount: 0 } }],
+            ['ambiguous match count', { code: 'SUC_UPD_00000', result: { matchedCount: 2 } }],
+            ['nested negative acknowledgement', { code: 'SUC_UPD_00000', result: { matchedCount: 1, acknowledged: false } }],
+            ['nested failure', { code: 'SUC_UPD_00000', result: { matchedCount: 1, success: false } }],
+            ['nested errors', { code: 'SUC_UPD_00000', result: { matchedCount: 1, errors: [{}] } }],
         ]) await t.test(name, async () => {
             const f = zeroWorkFixture(), before = structuredClone(f.record());
             SERVICE.DefaultDataInstallationService.update = async () => response;
@@ -227,13 +230,13 @@ test('Local recovery requires successful unambiguous run evidence, not merely a 
         for (const [name, response] of [
             ['missing response', () => undefined], ['missing success code', run => ({ result: [run] })],
             ['failed code with records', run => ({ code: 'ERR_DBS_00000', result: [run] })],
-            ['error with records', run => ({ code: 'SUC_DBS_00000', error: true, result: [run] })],
-            ['success false', run => ({ code: 'SUC_DBS_00000', success: false, result: [run] })],
-            ['acknowledged false', run => ({ code: 'SUC_DBS_00000', acknowledged: false, result: [run] })],
-            ['errors with records', run => ({ code: 'SUC_DBS_00000', errors: [{}], result: [run] })],
-            ['missing result', () => ({ code: 'SUC_DBS_00000' })],
-            ['empty result', () => ({ code: 'SUC_DBS_00000', result: [] })],
-            ['ambiguous result', run => ({ code: 'SUC_DBS_00000', result: [run, structuredClone(run)] })],
+            ['error with records', run => ({ code: 'SUC_FIND_00000', error: true, result: [run] })],
+            ['success false', run => ({ code: 'SUC_FIND_00000', success: false, result: [run] })],
+            ['acknowledged false', run => ({ code: 'SUC_FIND_00000', acknowledged: false, result: [run] })],
+            ['errors with records', run => ({ code: 'SUC_FIND_00000', errors: [{}], result: [run] })],
+            ['missing result', () => ({ code: 'SUC_FIND_00000' })],
+            ['empty result', () => ({ code: 'SUC_FIND_00000', result: [] })],
+            ['ambiguous result', run => ({ code: 'SUC_FIND_00000', result: [run, structuredClone(run)] })],
         ]) await t.test(name, async () => {
             const f = zeroWorkFixture(), before = structuredClone(f.record());
             SERVICE.DefaultImportRunService.get = async () => response(structuredClone(f.run));
@@ -326,11 +329,11 @@ test('initial receipt creation requires the returned claim identity and managed 
     for (const [name, response] of [
         ['missing response', () => undefined],
         ['bare document', request => ({ ...request.model, revision: 1 })],
-        ['wrong receipt', request => ({ code: 'SUC_DBS_00000', result: { ...request.model, code: 'other', revision: 1 } })],
-        ['wrong attempt', request => ({ code: 'SUC_DBS_00000', result: { ...request.model, executionId: 'other', revision: 1 } })],
-        ['wrong status', request => ({ code: 'SUC_DBS_00000', result: { ...request.model, status: 'CURRENT', revision: 1 } })],
-        ['missing revision', request => ({ code: 'SUC_DBS_00000', result: request.model })],
-        ['wrong revision', request => ({ code: 'SUC_DBS_00000', result: { ...request.model, revision: 2 } })],
+        ['wrong receipt', request => ({ code: 'SUC_SAVE_00000', result: { ...request.model, code: 'other', revision: 1 } })],
+        ['wrong attempt', request => ({ code: 'SUC_SAVE_00000', result: { ...request.model, executionId: 'other', revision: 1 } })],
+        ['wrong status', request => ({ code: 'SUC_SAVE_00000', result: { ...request.model, status: 'CURRENT', revision: 1 } })],
+        ['missing revision', request => ({ code: 'SUC_SAVE_00000', result: request.model })],
+        ['wrong revision', request => ({ code: 'SUC_SAVE_00000', result: { ...request.model, revision: 2 } })],
     ]) await t.test(name, async () => {
         const f = fixture(), owner = f.executor();
         SERVICE.DefaultDataInstallationService.save = async request => response(request);
@@ -356,6 +359,15 @@ test('failed scoped receipt reads reject after recovery qualification without di
         assert.equal(f.owner.activeExecutions.size, 0);
     } finally { global.CONFIG = originalConfig; }
 });
+test('an unrelated success code or mismatched installation scope cannot grant a new receipt', async () => {
+    const f = fixture(), owner = f.executor(), store = SERVICE.DefaultDataInstallationService;
+    store.get = async () => ({ code: 'SUC_SAVE_00000', result: [] });
+    await assert.rejects(owner.getInstallations(f.plan.tenant), { code: 'ERR_IMP_00004' });
+    store.get = async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'other', tenant: f.plan.tenant }] });
+    await assert.rejects(owner.recordInstallation({ ...f.plan, executionId: 'original' }, f.release, undefined, 'RUNNING'),
+        { code: 'ERR_IMP_00004' });
+});
+
 test('generic custom installers can complete with acknowledged receipts and no importRun', async () => {
     const f = fixture(), owner = f.executor();
     f.release.installer = 'EXAMPLE_OWNER';

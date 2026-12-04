@@ -19,6 +19,7 @@ const test = require('node:test');
  * @description Verifies Commerce Search boost, bury, and pin ranking without exposing rule internals.
  * @layer test
  * @owner commerceSearchCore
+ * @override Extend the commerceSearchCore test fixtures and expectations when this owner contract changes.
  */
 
 const properties = require('../config/properties');
@@ -188,4 +189,48 @@ test('indexed ranking composes locale scope through the real Elastic adapter', a
 test('generated model lookup retains model locale operators', async () => {
     await ranking.loadRules({ tenant: 'default', storeCode: 'agoraApparelStore', locale: 'en', query: {} });
     assert.deepEqual(ruleRequests[0].query.$or, [{ locale: 'en' }, { locale: { $exists: false } }, { locale: null }]);
+});
+
+test('Commerce ranking admits the tenant policy and retains independent engine participation', async (t) => {
+    const previous = { CONFIG: global.CONFIG, SERVICE: global.SERVICE };
+    t.after(() => Object.assign(global, previous));
+    const properties = require('../config/properties');
+    const ranking = require('../src/service/defaultCommerceSearchRankingService');
+    const policy = require('../src/service/defaultCommerceSearchPolicyService');
+    const allowed = properties.commerceSearch.ranking;
+    assert.equal(Object.hasOwn(properties.commerceSearch, 'enabled'), false);
+    assert.equal(properties.search.commerceSearchCore.options.enabled, true);
+    global.CONFIG = { get: (key, tenant) => key === 'commerceSearch' && { ranking:
+        tenant === 'dedicated' ? { ...allowed, enabled: false, defaultRulePriority: 3 } : allowed } };
+    global.SERVICE = { DefaultCommerceSearchPolicyService: policy,
+        DefaultCommerceSearchRuleProjectionService: { get() { throw new Error('disabled tenant must not search'); } } };
+    assert.deepEqual(await ranking.loadRules({ tenant: 'dedicated', storeCode: 'store' }), []);
+    assert.equal(policy.priority({}, 'dedicated'), 3);
+    assert.equal(policy.priority({}, 'default'), allowed.defaultRulePriority);
+});
+
+test('ranking accepts only complete original Store and tenant receipts for generated and indexed reads', async () => {
+    const request = { tenant: 'default', storeCode: 'agoraApparelStore', locale: 'en', query: {} };
+    const projection = SERVICE.DefaultCommerceSearchRuleProjectionService;
+    for (const method of ['get', 'doSearch']) {
+        for (const negative of [{ failed: true }, { acknowledged: false }, { errors: ['partial'] }]) {
+            const page = method === 'get' ? { code:'SUC_FIND_00000', result:rules } :
+                { hits:{ hits:rules.map(row=>({_source:row})), total:{value:1,relation:'eq'} } };
+            projection[method] = async () => ({ data: { ...page, ...negative } });
+            await assert.rejects(ranking.loadRules(request));
+        }
+    }
+    projection.doSearch = async () => ({hits:{hits:[],total:{value:3,relation:'gte'}}});
+    await assert.rejects(ranking.loadRules(request), /paging is incomplete/);
+    for (const bad of [{timed_out:true}, {_shards:{failed:1}}]) {
+        projection.doSearch = async () => ({...bad,hits:{hits:[]}});
+        await assert.rejects(ranking.loadRules(request), /response is invalid/);
+    }
+    projection.doSearch = async () => ({ result:{hits:{hits:[]}}, body:{hits:{hits:[]}} });
+    await assert.rejects(ranking.loadRules(request), /response is invalid/);
+    delete projection.doSearch;
+    projection.get = async () => ({code:'SUC_FIND_00000',count:2,result:[]});
+    await assert.rejects(ranking.loadRules(request), /paging is incomplete/);
+    projection.get = async () => { throw new Error('unexpected generated read'); };
+    await assert.rejects(ranking.loadRules({...request,authData:{tenant:'other'}}), /tenant is invalid/);
 });

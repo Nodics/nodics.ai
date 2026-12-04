@@ -9,7 +9,9 @@
 
  */
 
-/** @module import/test/dataReleasePrerequisites @description Exercises exact dependency planning and awaited Init execution using offline owner ports. @layer test @owner import */
+/** @module import/test/dataReleasePrerequisites @description Exercises exact dependency planning and awaited Init execution using offline owner ports. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
@@ -47,7 +49,7 @@ function fixture(t, onImport) {
     NODICS.getActiveModules = () => ['authority'];
     const service = state.service;
     const write = moduleName => fs.writeFileSync(path.join(modules[moduleName].path, 'data/manifest.json'), JSON.stringify(manifests[moduleName]));
-    const add = (moduleName, sectionCode, overrides = {}) => {
+    const add = (moduleName, sectionCode, overrides = {}, target = { moduleName: 'authority', schemaName: sectionCode }) => {
         destinationSchemas[sectionCode] = { model: true };
         if (!manifests[moduleName]) {
             modules[moduleName] = { ...modules[moduleName], name: moduleName, path: path.join(root, moduleName), index: '90' };
@@ -59,8 +61,8 @@ function fixture(t, onImport) {
         const header = sourceRoot + '/headers/' + sectionCode + 'Header.js';
         const record = sourceRoot + '/records/' + sectionCode + 'Data.js';
         const sources = {
-            [header]: 'module.exports = ' + JSON.stringify({ authority: { [sectionCode]: { options: {
-                enabled: true, schemaName: sectionCode, operation: 'ensureReferenceAll', dataFilePrefix: sectionCode,
+            [header]: 'module.exports = ' + JSON.stringify({ [target.moduleName]: { [sectionCode]: { options: {
+                enabled: true, schemaName: target.schemaName, operation: 'ensureReferenceAll', dataFilePrefix: sectionCode,
             } } } }) + ';\n',
             [record]: 'module.exports = { record0: { code: "' + moduleName + '.' + sectionCode + '" } };\n'
         };
@@ -313,6 +315,21 @@ test('malformed and duplicate references are rejected rather than ignored', asyn
         await assert.rejects(f.service.preparePlan(f.request), /manifest is invalid/);
     }
     assert.equal(f.installations.length, 0);
+});
+
+test('operator planning applies validated owner limits and refuses malformed bounds before any write', async t => {
+    const f = fixture(t);
+    f.chain();
+    const policy = f.service.configuration();
+    for (const invalid of [0, null, -1, 1.5, '8', Number.NaN]) {
+        policy.maximumModulesPerRun = invalid;
+        await assert.rejects(f.service.preparePlan(f.request), /positive integer maximumModulesPerRun|manifest is invalid/);
+        assert.equal(f.imports.length, 0);
+        assert.equal(f.installations.length, 0);
+    }
+    delete policy.maximumModulesPerRun;
+    assert.equal(f.service.releaseLimit('maximumModulesPerRun'), require('../config/properties').data.dataReleases.maximumModulesPerRun);
+    await f.service.preparePlan(f.request);
 });
 
 test('cycles and conflicting pins reject before writes', async t => {
@@ -813,6 +830,63 @@ test('startup source review cannot hide missing, failed, running or unknown reta
     }
 });
 
+test('a scoped startup installer stays out of unrelated fresh and retained Init graphs', async t => {
+    const f = fixture(t);
+    const tenant = 'business';
+    const authority = 'profile-authority';
+    const installs = [];
+    let scope = authority;
+    f.add('authority', 'baseline', { selectionPolicy: 'DEFAULT' });
+    f.add('authority', 'scopedSeed', { selectionPolicy: 'DEFAULT', installer: 'SCOPED_SEED' });
+    f.service.configuration().installers = { SCOPED_SEED: 'ScopedInstaller' };
+    SERVICE.ScopedInstaller = {
+        startupTenant: async () => scope,
+        preflightContribution: async request => {
+            assert.equal(request.tenant, authority);
+            return { ready: true };
+        },
+        installContribution: async request => {
+            installs.push(request.tenant);
+            return { data: { added: 1 } };
+        },
+    };
+    await f.service.installStartupReleases({ tenant });
+    assert.equal(f.installations.some(row => row.tenant === tenant && row.releaseCode === 'authority:scopedSeed'), false);
+    f.manifests.authority.sections.baseline.version = '0.0.3';
+    f.write('authority');
+    const review = await f.service.installStartupReleases({ tenant });
+    assert.equal(review.reason, 'INIT_SOURCE_REVIEW_REQUIRED');
+    assert.deepEqual(review.deferredReleaseCodes, ['authority:baseline']);
+    assert.deepEqual(installs, []);
+    await f.service.installStartupReleases({ tenant: authority });
+    assert.deepEqual(installs, [authority]);
+    assert.equal(f.installations.some(row => row.tenant === authority && row.releaseCode === 'authority:scopedSeed'), true);
+    assert.equal((await f.service.installStartupReleases({ tenant: authority })).reason, 'INIT_CURRENT');
+    assert.deepEqual(installs, [authority]);
+    scope = undefined;
+    await assert.rejects(f.service.installStartupReleases({ tenant }), /Invalid startup tenant scope/);
+});
+
+test('an explicitly non-applicable custom installer skips startup before receipt inspection', async t => {
+    const f = fixture(t);
+    f.add('authority', 'scopedSeed', { selectionPolicy: 'DEFAULT', installer: 'SCOPED_SEED' });
+    f.service.configuration().installers = { SCOPED_SEED: 'ScopedInstaller' };
+    SERVICE.ScopedInstaller = {
+        startupTenant: async () => null,
+        preflightContribution: async () => assert.fail('Inapplicable startup must not preflight'),
+        installContribution: async () => assert.fail('Inapplicable startup must not install'),
+    };
+    const getInstallations = f.service.getInstallations;
+    t.after(() => { f.service.getInstallations = getInstallations; });
+    f.service.getInstallations = async () => assert.fail('Startup must skip before receipt reads');
+    assert.deepEqual(await f.service.installStartupReleases({ tenant: 'business' }),
+        { skipped: true, reason: 'NO_INIT_RELEASES' });
+    SERVICE.ScopedInstaller.startupTenant = async () => undefined;
+    await assert.rejects(f.service.installStartupReleases({ tenant: 'business' }), /Invalid startup tenant scope/);
+    SERVICE.ScopedInstaller.startupTenant = async () => { throw new Error('Profile lookup refused'); };
+    await assert.rejects(f.service.installStartupReleases({ tenant: 'business' }), /Profile lookup refused/);
+});
+
 test('a new source version preserves confirmed startup authority and leaves its new dependency for operator review', async t => {
     const f = fixture(t); f.chain(); await f.service.installStartupReleases({ tenant: 'default' });
     const before = structuredClone(f.installations), imports = f.imports.length;
@@ -929,4 +1003,81 @@ test('startup source review requires the owner-defined positive integer bound wi
     await assert.rejects(f.service.startupSourceReview({ tenant: 'default' }, roots), /exceeds the release limit/);
     assert.equal(f.imports.length, 0); assert.equal(f.installations.length, 0);
     policy.maximumModulesPerRun = inherited;
+});
+
+
+test('dedicated group preparation, import and history share only the directory-approved target and retain the original actor', async t => {
+    const history = require('../src/service/history/defaultImportRunHistoryService');
+    const authData = { tenant: 'default', entCode: 'default', loginId: 'platform-admin' };
+    const request = { tenant: 'default', authData,
+        httpRequest: { body: { enterpriseCode: 'shop', expectedVersion: '0.0.2', releaseCode: 'authority:accessGroups' } } };
+    const enterprise = { code: 'shop', active: true, tenant: { code: 'dedicated', active: true } };
+    let persisted, held;
+    const f = fixture(t, async imported => {
+        held = imported;
+        assert.equal(imported.authData, authData);
+        assert.equal(f.service.resolveTenant(imported), 'dedicated');
+        imported.importRun = { tenant: 'dedicated', code: 'fixture-run' };
+        persisted = history.prepareImportRunRecord(imported);
+        assert.equal(persisted.tenant, 'dedicated');
+        assert.throws(() => history.prepareImportRunRecord({ ...imported }), /matching tenant/);
+        imported.importRun.tenant = 'other';
+        assert.throws(() => history.prepareImportRunRecord(imported), /matching tenant/);
+        imported.importRun.tenant = 'dedicated';
+    });
+    SERVICE.DefaultDataReleaseService = f.service;
+    SERVICE.DefaultUserGroupService = { ensureReferenceAll() {} };
+    NODICS.getActiveModules = () => ['authority', 'profile'];
+    const originalLookup = NODICS.getModule;
+    NODICS.getModule = name => name === 'profile' ? { rawSchema: { userGroup: { model: true } } } : originalLookup(name);
+    f.add('authority', 'accessGroups', {}, { moduleName: 'profile', schemaName: 'userGroup' });
+    let authorized = true;
+    SERVICE.DefaultIdentityCatalogueGovernanceService = { authorize: async original => {
+        assert.equal(original, request);
+        assert.equal(original.tenant, original.authData.tenant);
+        if (!authorized) throw Error('authority revoked');
+    } };
+    SERVICE.DefaultEnterpriseManagementService = { retrieveEnterpriseForAccess: async code => {
+        assert.equal(code, enterprise.code);
+        return { enterprise, tenantCode: enterprise.tenant.code };
+    } };
+    SERVICE.DefaultEnterpriseHandlerService = { isEnterpriseRuntimeReady: () => true };
+    const preview = await f.service.setupTenantGroups(request, false);
+    assert.equal(preview.data.tenant, 'dedicated');
+    assert.deepEqual(preview.data.selection.requestedReleaseCodes, ['authority:accessGroups']);
+    assert.equal(f.installations.length, 0);
+    const installed = await f.service.setupTenantGroups(request, true);
+    assert.equal(installed.data.tenant, 'dedicated');
+    assert.equal(f.installations.length, 1);
+    assert.equal(f.installations[0].tenant, 'dedicated');
+    assert.equal(persisted.tenant, 'dedicated');
+    assert.throws(() => f.service.resolveTenant(held), /matching tenant/);
+    assert.throws(() => history.prepareImportRunRecord(held), /matching tenant/);
+    await assert.rejects(f.service.preparePlan({ ...request, tenant: 'other',
+        releaseRequest: { dataType: 'init', releaseCodes: ['authority:accessGroups'] } }), /matching tenant/);
+    enterprise.tenant.active = false;
+    await assert.rejects(f.service.setupTenantGroups(request, false), /not ready/);
+    enterprise.tenant.active = true;
+    authorized = false;
+    await assert.rejects(f.service.setupTenantGroups(request, true), /revoked/);
+    assert.equal(f.installations.length, 1);
+});
+
+test('an expanded continuation requalifies dependencies in the exact actor-bound receipt order', async t => {
+    const f = fixture(t);
+    const alpha = f.add('authority', 'alpha');
+    const zulu = f.add('authority', 'zulu');
+    f.add('authority', 'bootstrap', { prerequisites: [zulu, alpha] });
+    const initial = await f.service.preparePlan(f.request);
+    const codes = initial.releases.map(item => item.releaseCode);
+    assert.deepEqual(codes, ['authority:zulu', 'authority:alpha', 'authority:bootstrap']);
+    const executionCode = 'releaseExecution_' + '3'.repeat(64);
+    const request = { ...f.request, releaseRequest: { ...f.request.releaseRequest, continuation: true, executionCode, releaseCodes: codes } };
+    SERVICE.DefaultDataReleaseExecutionService = {
+        scope(input, write) { assert.equal(input, request); assert.equal(write, true); return { key: 'reviewer' }; },
+        async load(scope, code) { assert.equal(scope.key, 'reviewer'); assert.equal(code, executionCode); return { plan: initial }; }
+    };
+    const resumed = await f.service.preparePlan(request);
+    assert.deepEqual(resumed.releases.map(item => [item.releaseCode, item.checksum]),
+        initial.releases.map(item => [item.releaseCode, item.checksum]));
 });

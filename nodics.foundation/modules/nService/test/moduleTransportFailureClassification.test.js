@@ -19,6 +19,7 @@
  * @description Exercises real Nodics normalization and Axis outage/conflict projection with an isolated transport stub; no runtime endpoints or data writes.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('assert');
 const fs = require('fs');
@@ -152,6 +153,15 @@ const request = { uri: 'http://127.0.0.1:1/isolated-stub', method: 'GET', header
     assertions++;
     assert.strictEqual(service.classifyTransportFailure({ status: 403, code: 'ECONNRESET' }), undefined);
     assert.strictEqual(service.classifyTransportFailure({ status: 403, metadata: { transportFailure: { code: 'REMOTE_HTTP_503', httpStatus: 503 } } }), undefined);
+    service._circuits.clear();
+    outcome = () => ({
+        ok: true, status: 200, text: async () => 'fixture text',
+        json: async () => ({ format: 'json' })
+    });
+    const external = { uri: request.uri, contentType: 'application/json' };
+    assert.strictEqual(await service.fetch(service.buildExternalRequest({ ...external, responseType: false })), 'fixture text');
+    assert.deepStrictEqual(await service.fetch(service.buildExternalRequest(external)), { format: 'json' });
+    assertions += 2;
     await service.closeTransport();
     console.log('Transport normalization/Axis classification: ' + assertions + ' scenarios passed; no network requests');
 })().catch(async error => { await service.closeTransport(); console.error(error); process.exitCode = 1; });

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/profileAddressContract.test
+ * @description Checks the address fields and associations declared by Profile.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');

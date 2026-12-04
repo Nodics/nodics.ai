@@ -31,7 +31,8 @@ module.exports = {
       model.indexDef.retirement?.immutablePhysicalName !== true
     )
       this.fail();
-    const indices = model.searchEngine?.getConnection()?.indices;
+    const connection = model.searchEngine?.getConnection();
+    const indices = connection?.indices;
     if (
       typeof indices?.get !== "function" ||
       typeof indices?.addBlock !== "function" ||
@@ -39,7 +40,21 @@ module.exports = {
       indices.addBlock.constructor.name !== "AsyncFunction"
     )
       this.fail();
-    return { index, indices };
+    return { index, connection, indices };
+  },
+  /** Checks that a held command still resolves to the same physical provider and index scope. */
+  assertBinding: function (model, original) {
+    const current = this.binding(model);
+    if (current.connection !== original.connection || current.index !== original.index) this.fail();
+  },
+  /** Reads native response bodies and rejects provider failures, contradictions and negative wrapper status. */
+  body: function (response, index) {
+    if (!response || typeof response !== "object" || Array.isArray(response) ||
+        (Object.hasOwn(response, "statusCode") && response.statusCode !== 200)) this.fail();
+    const wrapper = Object.hasOwn(response, "body") && (index !== "body" || !response.body?.settings);
+    const body = wrapper ? response.body : response;
+    if (!body || typeof body !== "object" || Array.isArray(body) || (index !== "error" && body.error) || body.success === false) this.fail();
+    return body;
   },
   /** Reads exact UUID and write-block metadata without accepting aliases, data streams or provider error envelopes. @param {Object} model nSearch model. @param {boolean} [allowMissing=false] Accept only an exact typed index-not-found response for erasure inspection. @returns {Promise<Object>} Exact index evidence. */
   inspect: async function (model, allowMissing = false) {
@@ -57,26 +72,25 @@ module.exports = {
         { maxRetries: 0 },
       );
     } catch (error) {
-      const failure = error.meta?.body?.error;
+      const failure = error?.meta?.body?.error;
       if (
         allowMissing === true &&
         error.meta?.statusCode === 404 &&
         failure?.type === "index_not_found_exception" &&
-        failure.index === index
+        failure.index === index &&
+        (error.meta.body.status === undefined || error.meta.body.status === 404)
       )
         return { index, absent: true };
-      throw error;
+      this.fail();
     }
-    const body = response?.body || response;
+    const body = this.body(response, index);
     const record = body?.[index];
     const settings = record?.settings;
     if (
-      !body ||
-      Object.keys(body).length !== 1 ||
-      !record ||
-      record.data_stream ||
-      !record.aliases ||
-      Object.keys(record.aliases).length ||
+      Object.keys(body).length !== 1 || !Object.hasOwn(body, index) ||
+      !record || typeof record !== "object" || Array.isArray(record) || Object.hasOwn(record, "data_stream") ||
+      !record.aliases || typeof record.aliases !== "object" || Array.isArray(record.aliases) || Object.keys(record.aliases).length ||
+      !settings || typeof settings !== "object" || Array.isArray(settings) || Object.hasOwn(settings, "index") ||
       typeof settings?.["index.uuid"] !== "string" ||
       !/^[A-Za-z0-9_-]{10,128}$/.test(settings["index.uuid"]) ||
       (settings["index.blocks.write"] !== undefined &&
@@ -93,6 +107,7 @@ module.exports = {
   },
   /** Applies one provider barrier after exact identity and caller revalidation; ambiguous acknowledgement is never quiescence. @param {Object} model nSearch model. @param {Object} input Reviewed UUID and owner guard. @returns {Promise<Object>} Qualified retirement. */
   retire: async function (model, input) {
+    const held = this.binding(model);
     const original = await this.inspect(model);
     if (
       original.uuid !== input.expectedUUID ||
@@ -101,8 +116,11 @@ module.exports = {
     )
       this.fail();
     await input.assertCurrent();
-    const { index, indices } = this.binding(model);
-    if (index !== original.index) this.fail();
+    this.assertBinding(model, held);
+    const latest = await this.inspect(model);
+    if (latest.uuid !== original.uuid || latest.blocked !== false) this.fail();
+    this.assertBinding(model, held);
+    const { index, indices } = held;
     const response = await indices.addBlock(
       {
         index,
@@ -115,7 +133,7 @@ module.exports = {
       },
       { maxRetries: 0 },
     );
-    const body = response?.body || response;
+    const body = this.body(response);
     if (
       body?.acknowledged !== true ||
       body.shards_acknowledged !== true ||
@@ -130,12 +148,14 @@ module.exports = {
     )
       this.fail();
     const current = await this.inspect(model);
+    this.assertBinding(model, held);
     if (current.uuid !== original.uuid || !current.blocked) this.fail();
     return { ...current, acknowledged: true, quiescent: true, retained: true };
   },
   /** Verifies the deployment's exhaustive API-key-only writer inventory without changing credentials or cluster settings. Unknown/mixed writers require a different qualified provider. @param {Object} model Registered model. @returns {Promise<Object>} Private decommissioning evidence. */
   decommissioned: async function (model) {
-    const { index } = this.binding(model);
+    const held = this.binding(model);
+    const { index, connection } = held;
     const policy = model.indexDef.retirement.erasure;
     const ids = policy?.writerApiKeyIds;
     if (
@@ -150,7 +170,6 @@ module.exports = {
       )
     )
       this.fail();
-    const connection = model.searchEngine.getConnection();
     if (
       typeof connection.security?.getApiKey !== "function" ||
       typeof connection.cluster?.getSettings !== "function"
@@ -162,7 +181,7 @@ module.exports = {
         { id },
         { maxRetries: 0 },
       );
-      const body = response?.body || response;
+      const body = this.body(response);
       if (
         body?.error ||
         !Array.isArray(body?.api_keys) ||
@@ -176,7 +195,8 @@ module.exports = {
       { flat_settings: true, include_defaults: true },
       { maxRetries: 0 },
     );
-    const settings = response?.body || response;
+    const settings = this.body(response);
+    this.assertBinding(model, held);
     const automatic =
       settings?.transient?.["action.auto_create_index"] ??
       settings?.persistent?.["action.auto_create_index"] ??
@@ -191,7 +211,7 @@ module.exports = {
   },
   /** Deletes exactly one reviewed, still-blocked UUID after independent decommissioning and owner checks. A timeout is never retried. @param {Object} model Registered model. @param {Object} input Original UUID and fresh owner guard. @returns {Promise<Object>} Acknowledged removal and absence. */
   erase: async function (model, input) {
-    const connection = model.searchEngine?.getConnection();
+    const held = this.binding(model);
     const original = await this.inspect(model);
     if (
       original.uuid !== input.expectedUUID ||
@@ -203,13 +223,9 @@ module.exports = {
     await input.assertCurrent();
     const latest = await this.inspect(model);
     if (latest.uuid !== original.uuid || latest.blocked !== true) this.fail();
-    const { index, indices } = this.binding(model);
-    if (
-      index !== original.index ||
-      model.searchEngine.getConnection() !== connection ||
-      typeof indices.delete !== "function"
-    )
-      this.fail();
+    this.assertBinding(model, held);
+    const { index, indices } = held;
+    if (index !== original.index || typeof indices.delete !== "function") this.fail();
     const response = await indices.delete(
       {
         index,
@@ -221,10 +237,11 @@ module.exports = {
       },
       { maxRetries: 0 },
     );
-    const body = response?.body || response;
+    const body = this.body(response);
     if (body?.acknowledged !== true || body.error || body.success === false)
       this.fail();
     const current = await this.inspect(model, true);
+    this.assertBinding(model, held);
     if (current.absent !== true || current.index !== original.index)
       this.fail();
     return { index, uuid: original.uuid, acknowledged: true, absent: true };

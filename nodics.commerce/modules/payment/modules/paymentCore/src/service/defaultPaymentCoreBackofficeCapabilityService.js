@@ -10,7 +10,13 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module paymentCore/service/DefaultPaymentCoreBackofficeCapabilityService @description Publishes Payment-owned BackOffice operations and reconciliation workspaces. @layer service @owner paymentCore */
+/**
+ * @module paymentCore/service/DefaultPaymentCoreBackofficeCapabilityService
+ * @description Publishes Payment-owned BackOffice operations and reconciliation workspaces.
+ * @layer service
+ * @owner paymentCore
+ * @override A later active module can extend DefaultPaymentCoreBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers Payment Core as the BackOffice capability provider for payment and reconciliation workspaces. */
     init: function () {

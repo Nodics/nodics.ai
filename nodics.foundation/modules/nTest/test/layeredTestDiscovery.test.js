@@ -78,6 +78,23 @@ try {
     service.discover({ paths: ['test/project-scenarios'] });
     assert.strictEqual(TEST.discovery.contributions.length, 6);
     assert.strictEqual(TEST.discovery.overrides.length, 1);
+    assert.throws(() => service.getDiscoveryPaths({ paths: 'test/common' }), /must be a list/);
+    assert.throws(() => service.getDiscoveryPaths({ paths: [root] }), /module-relative/);
+    const common = path.join(modules[0].path, 'test', 'common');
+    fs.symlinkSync(common, path.join(common, 'same-directory'), 'dir');
+    service.discover({ paths: ['test/common'] });
+    assert.strictEqual(TEST.discovery.contributions.length, 5);
+    fs.symlinkSync(customPath, path.join(common, 'other-module'), 'dir');
+    assert.throws(() => service.discover({}), /outside the active module/);
+    const runs = [];
+    const startup = { ...service, discover: options => runs.push(options) };
+    for (const config of [{ enabled: 'false' }, { enabled: true, layeredDiscovery: { enabled: 'false' } },
+        { enabled: true, layeredDiscovery: false }, { enabled: true }]) {
+        global.CONFIG = { get: () => config };
+        startup.init();
+    }
+    assert.strictEqual(runs.length, 1);
+    delete global.CONFIG;
     console.log('Layered test discovery validated');
 } finally {
     fs.rmSync(root, { recursive: true, force: true });

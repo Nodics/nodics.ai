@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/employeeReferenceImport @description Verifies insert-only reference employee import and zero-write identity preservation. @layer test @owner profile */
+/**
+ * @module profile/test/employeeReferenceImport
+ * @description Verifies insert-only reference employee import and zero-write identity preservation.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const employee = require("../src/service/employee/defaultEmployeeService");
@@ -30,13 +36,13 @@ function fixture(rows = []) {
           Object.entries(query).every(([key, value]) => row[key] === value),
         ),
       );
-      return { code: "SUC_TEST", count: matches.length, result: matches };
+      return { code: "SUC_FIND_00000", count: matches.length, result: matches };
     },
     async save(request) {
       writes.push(request);
       const row = { ...request.model, _id: "employee-1" };
       rows.push(row);
-      return { code: "SUC_TEST", result: row };
+      return { code: "SUC_SAVE_00000", result: row };
     },
   };
   return { owner, reads, writes, rows };
@@ -98,11 +104,12 @@ test("existing identity conflicts, inactive, linked and service employees fail w
 test("ambiguous, failed and incomplete owner reads cannot become inserts", async () => {
   for (const response of [
     { code: "ERR_TEST", count: 0, result: [] },
-    { code: "SUC_TEST", result: [] },
-    { code: "SUC_TEST", count: 1, result: [] },
-    { code: "SUC_TEST", count: 0, result: [], errors: [{}] },
+    { code: "SUC_FIND_00000", result: [] },
+    { code: "SUC_FIND_00000", count: 1, result: [] },
+    { code: "SUC_FIND_00000", count: 0, result: [], errors: [{}] },
+    { code: "SUC_FIND_00000", count: 0, result: [], acknowledged: false },
     {
-      code: "SUC_TEST",
+      code: "SUC_FIND_00000",
       count: 2,
       result: [
         { ...model, _id: "a" },
@@ -140,11 +147,22 @@ test("uncertain save acknowledgement fails without a blind second write", async 
   const f = fixture();
   f.owner.save = async (input) => {
     f.writes.push(input);
-    return { code: "SUC_TEST", result: [] };
+    return { code: "SUC_FIND_00000", result: [] };
   };
   await assert.rejects(
     f.owner.ensureReferenceAll(request()),
     /ERR_PROFILE_CREDENTIAL_OWNERSHIP/,
   );
   assert.equal(f.writes.length, 1);
+});
+
+test("an unacknowledged retained-looking insert is never reported as adopted", async () => {
+  const f = fixture();
+  let writes = 0;
+  f.owner.save = async ({ model }) => {
+    writes++;
+    return { code: "SUC_SAVE_00000", acknowledged: false, result: { code: model.code, _id: "uncertain" } };
+  };
+  await assert.rejects(f.owner.ensureReferenceAll(request()), /ERR_PROFILE_CREDENTIAL_OWNERSHIP/);
+  assert.equal(writes, 1);
 });

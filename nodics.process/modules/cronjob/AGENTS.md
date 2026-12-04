@@ -4,7 +4,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../AGENTS.md`. The nodics.process guidance is in `../../AGENTS.md`.
 - Follow global AI/development guidance: `../../../nodics.foundation/modules/nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -36,7 +36,7 @@ change the verified principal. These metadata values are never authorization.
 
 Inactive schedule provisioning is owned by `DefaultCronJobScheduleDraftService`.
 Read `llm/contracts/inactive-schedule-drafts.md` before changing its APIs or Axis
-renderer. Deployment targets, scoped review, insert-only persistence, exact
+renderer. Private Cron target records, scoped review, insert-only persistence, exact
 acknowledgements and non-replaying inspection are mandatory. A saved draft is
 not a qualified Process trigger, source assignment or activated schedule.
 Optional source bindings are inert, exact policy-fingerprint associations. Validate
@@ -44,12 +44,25 @@ them against approved Process context; never treat them as a source grant or an
 activation receipt. Source-aware Axis surfaces must exclude unbound/stale choices.
 
 Startup retry timing is cronjob.processRetrySleepTime, defined by this consumer.
-It is independent of EMS retry timing; do not restore a shared global delay.
+Only explicit Boolean true enables startup scheduling. A host without lifecycle-ready hooks uses a positive, bounded millisecond timer interval. Native lifecycle readiness and shutdown remain authoritative. It is independent of EMS retry timing; do not restore a shared global delay.
 
-Scheduled-execution acceptance belongs to Cronjob. Register reusable command and
-timing defaults here; projects supply only reviewed schedule selections and
-runtime operator sessions. Use the canonical lifecycle, run and persisted job
+Scheduled-execution acceptance belongs to Cronjob. Register the command through
+the owner tooling catalogue. Keep its timing defaults in the acceptance command.
+Projects supply only reviewed schedule selections and runtime operator sessions. Use the canonical lifecycle, run and persisted job
 APIs. Never create schedules, call domain work directly or treat an HTTP run
 acknowledgement as execution evidence.
 
 Manual run admission must reuse the existing pooled wrapper. Never restore a temporary manual timer or allow replacement/removal of a running wrapper. Preserve safe failure and timing evidence and the single-node SKIP/no-replay boundary. See the execution failure and overlap contract.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.cronjob.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).

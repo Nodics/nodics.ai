@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeReadiness.test
+ * @description Exercises durable Knowledge readiness across restart and missing physical documents.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies durable, bounded and employee-scoped infrastructure knowledge readiness with real registry/publication composition and isolated physical evidence. */
 "use strict";
 const { test, beforeEach } = require("node:test");
@@ -20,10 +28,10 @@ const policy = require("../../copilotPolicy/src/service/defaultCopilotPolicyServ
 let configuration, request, physicalCount, pending, debt, reads;
 beforeEach(() => {
   configuration = {
+    api: { enabled: true },
     providers: {
-      enabled: true,
-      default: { adapter: "local" },
-      adapters: { local: { enabled: true, model: { name: "fixture" } } },
+      enabled: null,
+      adapters: { local: { enabled: true, locality: "LOCAL_PROCESS", model: { name: "fixture" } } },
     },
     policy: require("../../copilotPolicy/config/properties").copilot.policy,
     knowledge: structuredClone(
@@ -33,7 +41,7 @@ beforeEach(() => {
   Object.assign(configuration.knowledge, {
     generationPublication: { enabled: true },
     groups: { enabled: false },
-    retrieval: { enabled: true },
+    retrieval: { ...configuration.knowledge.retrieval, enabled: true },
   });
   configuration.knowledge.sourceRegistry.definitions = [
     {
@@ -70,6 +78,7 @@ beforeEach(() => {
   };
   global.SERVICE = {
     DefaultCopilotKnowledgeRuntimeService: runtime,
+    DefaultCopilotProviderService: require("../../copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService"),
     DefaultCopilotKnowledgeReadinessService: readiness,
     DefaultCopilotKnowledgePublicationService: publication,
     DefaultCopilotPolicyService: policy,
@@ -112,6 +121,25 @@ test("restart cannot erase durable readiness and a lost physical document cannot
   );
   assert.equal((await runtime.readiness(request)).indexedSourceCount, 0);
 });
+test("publication readiness shares the owner gate and preserves read-only and indexing-only deployment choices", async () => {
+  delete configuration.knowledge.retrieval.enabled;
+  configuration.knowledge.ingestion.enabled = true;
+  let state = await runtime.readiness(request);
+  assert.equal(state.retrievalEnabled, true);
+  assert.equal(state.ingestionEnabled, true);
+
+  configuration.knowledge.retrieval.enabled = false;
+  state = await runtime.readiness(request);
+  assert.equal(state.retrievalEnabled, false);
+  assert.equal(state.ingestionEnabled, true);
+
+  configuration.knowledge.ingestion.enabled = false;
+  configuration.knowledge.retrieval.enabled = true;
+  state = await runtime.readiness(request);
+  assert.equal(state.retrievalEnabled, true);
+  assert.equal(state.ingestionEnabled, false);
+});
+
 test("pending writers and cleanup debt are separate from a physically intact current generation", async () => {
   pending = true;
   debt = true;

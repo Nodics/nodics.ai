@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module copilotKnowledge/test/copilotIncidentEvidence @description Proves bounded owner-audited external evidence and fail-closed scope, freshness and minimization. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotIncidentEvidence
+ * @description Proves bounded owner-audited external evidence and fail-closed scope, freshness and
+ *   minimization.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const incident = require('../src/service/defaultCopilotIncidentEvidenceService');

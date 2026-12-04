@@ -1,19 +1,20 @@
 # copilotKnowledge Agents
 
-Knowledge owns its startup dispatch: postInit registers the supported Discovery
-providers and prepares the central runtime ready contributor. Ingestion runs only
-after Framework internal authentication and listener initialization. Do not add
-application/server hooks or duplicate the trigger. Both ingestion gates default
-off. Selected startup holds its required health check DOWN until acknowledged;
-failure or timeout stays DOWN, with no automatic retry or late-success promotion.
-Preserve source policy and authenticated Discovery owner writes. Timeout defaults
-belong to Framework; deployment selections remain layered properties. Cover
-lifecycle ordering, disabled gates and uncertain completion in startup contracts.
+Knowledge owns its private database definitions, approved revisions and
+builds. Axis calls the existing Copilot transport with the original employee
+identity. Select exact fields through the active schema owner's metadata.
+Review an exact draft before committing and building it. Use the existing
+guarded Knowledge publication path. Persist activation per approved base.
+Reuse the approved generation on reactivation and preserve serving state across
+build completion. Save exact owner-admitted fields when Axis selects all.
+Keep Search administration separate.
 
 Read [runtime knowledge configuration](llm/contracts/runtime-knowledge-configuration-contract.md).
-Keep source defaults empty and discover candidates through nConfig's active graph.
-Do not add application source catalogs or parallel persistence. Selecting a parent
-never selects child modules; preserve durable runtime governance and migration.
+A fresh installation has zero Knowledge Bases. Legacy launch settings and
+postInit ingestion apply to the registered source path during reviewed
+adoption. Preserve source policy, source visibility, readiness and the original
+acknowledgement requirements. Retire legacy properties after runtime and tenant
+adoption is verified. Selecting a parent never selects child modules.
 
 Dedicated legacy retirement requires current access to every configured
 replacement source, exact physical replacement count and sealed publication,

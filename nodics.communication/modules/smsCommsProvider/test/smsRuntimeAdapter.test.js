@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module smsCommsProvider/test/smsRuntimeAdapter @description Verifies frozen text, durable tenant/lease safety, uncertainty and replaceable sandbox ports without network delivery. @owner smsCommsProvider @layer test */
+/**
+ * @module smsCommsProvider/test/smsRuntimeAdapter
+ * @description Verifies frozen text, durable tenant/lease safety, uncertainty and replaceable sandbox ports
+ *   without network delivery.
+ * @layer test
+ * @owner smsCommsProvider
+ * @override Extend the smsCommsProvider test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/defaultSmsCommunicationProviderService");
@@ -134,4 +141,43 @@ test("later-layer content customization uses the effective exported member", asy
   };
   await customized.deliver(input);
   assert.equal(called, true);
+});
+
+test("durable SMS reads its bound tenant policy only and denies contradictory context before lookup", async () => {
+  const reads = [];
+  global.CONFIG.get = (name, tenant) => {
+    reads.push([name, tenant]);
+    return tenant === "a" ? policy : undefined;
+  };
+  assert.equal((await service.deliver(input)).status, "DELIVERED");
+  assert.deepEqual(reads, [["smsCommsProvider", "a"]]);
+  reads.length = 0;
+  input.request.tenant = "other";
+  assert.deepEqual(await service.deliver(input), {status: "FAILED", responseCode: "COMMS_PROVIDER_REQUEST"});
+  assert.deepEqual(reads, []);
+  input.request.authData.tenant = input.intent.tenant = "other";
+  assert.equal((await service.deliver(input)).status, "UNCONFIGURED");
+  assert.deepEqual(reads, [["smsCommsProvider", "other"]]);
+  assert.equal(calls.length, 1);
+});
+
+test("a sandbox credential lookup cannot outlive selection, intent or claim", async () => {
+  const steps = [];
+  SERVICE.FixtureSms.resolveCredential = async () => { steps.push("credential"); return "fixture"; };
+  input.deliverySelectionIsCurrent = async () => { steps.push("selection"); return false; };
+  const unavailable = {status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED"};
+  assert.deepEqual(await service.deliver(input), unavailable);
+  assert.deepEqual(steps, ["credential", "selection"]);
+  input.deliverySelectionIsCurrent = async () => { throw new Error("private"); };
+  assert.deepEqual(await service.deliver(input), unavailable);
+  input.deliverySelectionIsCurrent = async () => { input.intent.expiresAt = new Date(0); return true; };
+  assert.deepEqual(await service.deliver(input), {status: "SUPPRESSED"});
+  delete input.intent.expiresAt;
+  input.deliverySelectionIsCurrent = async () => { input.intent.leaseExpiresAt = new Date(0); return true; };
+  assert.deepEqual(await service.deliver(input), {status: "FAILED", responseCode: "COMMS_PROVIDER_REQUEST"});
+  assert.equal(calls.length, 0);
+  input.intent.leaseExpiresAt = new Date(Date.now() + 60000);
+  input.deliverySelectionIsCurrent = async () => true;
+  assert.equal((await service.deliver(input)).status, "DELIVERED");
+  assert.equal(calls.length, 1);
 });

@@ -15,7 +15,7 @@ const assert = require('assert');
  * @module nSearch/search/test/searchCachePolicyContract
  * @description Verifies search query cache writes use the centralized cacheability policy and preserve configured doSearch caching.
  * @layer test
- * @owner nSearch/search
+ * @owner search
  * @override Projects may add search-specific cacheability handlers while preserving the shared cache policy decision contract.
  */
 
@@ -92,6 +92,29 @@ function runUpdate(pipeline, request, success) {
     assert.strictEqual(doGetRequest.cachePolicyDecision.reason, 'payloadTooLarge');
     assert.strictEqual(doGetRequest.cachePolicyDecision.reasonCode, 'RSN_CACHE_00007');
 
+    for (const pipeline of [doGetPipeline, doSearchPipeline]) {
+        let reads = 0;
+        const cached = { result: [{ code: 'employee-a' }] };
+        SERVICE.DefaultCacheConfigurationService = { createSearchKey: () => 'search-key' };
+        SERVICE.DefaultCacheService.get = async () => { reads++; return cached; };
+        const runLookup = () => pipeline.lookupCache(searchRequest(), {}, {
+            nextSuccess: () => 'fresh',
+            stop: () => 'cached',
+            error: (_request, _response, error) => { throw error; }
+        });
+        resetPolicy({ enabled: false });
+        assert.strictEqual(await runLookup(), 'fresh');
+        resetPolicy();
+        assert.strictEqual(await runLookup(), 'cached');
+        cached.result[0].token = 'fixture';
+        assert.strictEqual(await runLookup(), 'fresh');
+        delete SERVICE.DefaultCachePolicyService;
+        assert.strictEqual(await runLookup(), 'fresh');
+        assert.strictEqual(reads, 3);
+        await runUpdate(pipeline, searchRequest(), cached);
+        assert.strictEqual(putCalls, 1);
+        SERVICE.DefaultCachePolicyService = policyService;
+    }
     console.log('Search cache policy contract validated');
 })().catch(error => {
     console.error(error);

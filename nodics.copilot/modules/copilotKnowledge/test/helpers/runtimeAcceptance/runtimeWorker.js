@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/runtimeWorker
- * @description Builds or starts the real Nodics acceptance composition through Foundation; exposes no test HTTP endpoints or replacement authority.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/runtimeWorker
+ * @description Builds or starts the real Nodics acceptance composition through Foundation; exposes no test
+ *   HTTP endpoints or replacement authority.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -546,7 +550,7 @@ async function main() {
       if (message?.action !== "notifySourceEvent") return;
       try {
         const origin = CONFIG.get("copilotAcceptance").refreshOrigin;
-        if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
+        if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin))
           throw new Error("Owned loopback required");
         const token = NODICS.getInternalAuthToken("default");
         const response = await fetch(

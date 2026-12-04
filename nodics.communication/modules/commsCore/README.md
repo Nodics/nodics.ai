@@ -26,12 +26,14 @@ remain unchanged; full legacy manifest overrides keep literal values. See the
 [timestamp contract](llm/contracts/template-resources.md#readable-timestamps).
 
 For complete inventory, configuration, branding, locale overrides and new email/SMS
-examples, use [the authoring guide](data/docs-v001/records/documentation/commsCoreDocumentationComponentData.js).
+examples, use [the authoring guide](data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js).
 New plain-text email/SMS copy also belongs in resources, not configuration.
 
-The reusable Telegram delivery form is Communication-owned and projected for
-the `ENGAGEMENT` runtime role. Applications contribute only their selected
-credential reference/path binding; schema availability never enables sending.
+Communication contributes the reusable Telegram delivery form when commsCore
+is active. The delivery runtime admits the exact bot reference. Schema discovery
+keeps delivery admission and qualification separate. The provider confirms the
+tenant-bound claim after destination and credential lookup, then sends to Telegram's
+fixed endpoint with redirects refused.
 See [delivery configuration authoring](llm/contracts/README.md#telegram-delivery-configuration-authoring)
 for runtime targeting, customization, prerequisites and safe setup.
 
@@ -49,3 +51,12 @@ qualify Profile registration/recovery. Deployments retain actual resource and
 recipient/provider choices; do not repeat these definitions or standard Profile
 resource wiring in a customer module. `profileEmployeeMailConfiguration` and
 installed project configuration tests protect default, selected and later overrides.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.commsCore.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+New intents and delivery retries resolve policy for the authenticated tenant, including allowed channels, rendering and retry limits, and the selected provider. Historical replay keeps the original rendered content. The ordinary authenticated callback acknowledges submitted provider metadata. The durable owner and its provider-specific receipt checks determine delivery state. This module has no automatic retention or expiry job for delivery evidence and inbox records.

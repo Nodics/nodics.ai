@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/test/backofficeApplicationInitializationContract @description Protects profile qualification, human initiation, projection, and fixed Staged routing. */
+/**
+ * @module backoffice/test/backofficeApplicationInitializationContract
+ * @description Protects profile qualification, human initiation, projection, and fixed Staged routing.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const controller = require("../src/controller/defaultBackofficeApplicationInitializationController");
 const service = require("../src/service/defaultBackofficeApplicationInitializationService");
@@ -56,7 +62,6 @@ global.CONFIG = {
               target: {
                 moduleName: "cms",
                 connectionName: "wcmsStaged",
-                connectionType: "abstract",
               },
             },
             frameworkdocs: {
@@ -70,7 +75,6 @@ global.CONFIG = {
               target: {
                 moduleName: "cms",
                 connectionName: "wcmsStaged",
-                connectionType: "abstract",
               },
             },
             nexusneedssetup: {
@@ -94,7 +98,6 @@ global.CONFIG = {
               target: {
                 moduleName: "cms",
                 connectionName: "wcmsStaged",
-                connectionType: "abstract",
               },
             },
             agoraapparel: {
@@ -143,7 +146,6 @@ global.CONFIG = {
               target: {
                 moduleName: "cms",
                 connectionName: "wcmsStaged",
-                connectionType: "abstract",
               },
             },
           },
@@ -183,16 +185,21 @@ let functionalModuleRecords = {
     runtimeState: "ACTIVE",
   },
 };
-const actor = { principalId: "admin", principalType: "human", tokenType: "access", tenant: "default", entCode: "default", userGroups: ["runtimeConfigAdminUserGroup"], permissions: ["backoffice.application.initialization.initiate", "backoffice.application.initialization.rollback", "backoffice.application.initialization.retire", "backoffice.application.initialization.reconcileApproval"] };
+const actor = { loginId: "admin", principalId: "admin", principalType: "human", tokenType: "access", tenant: "default", entCode: "default", userGroups: ["runtimeConfigAdminUserGroup"], permissions: ["backoffice.application.initialization.initiate", "backoffice.application.initialization.rollback", "backoffice.application.initialization.retire", "backoffice.application.initialization.reconcileApproval"] };
 global.SERVICE = {
   DefaultBackofficeAdministrativeSecurityService: require('../src/service/security/defaultBackofficeAdministrativeSecurityService'),
   DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
   DefaultModuleService: {
-    invokeModule: (request) => request.apiName === '/storage/readiness' ? Promise.resolve({ data: {
+    ...require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService"),
+    invokeModule: (request) => {
+      assert.deepEqual(request.secureTransport, { required: true });
+      assert.equal(request.followRedirects, false);
+      return request.apiName === '/storage/readiness' ? Promise.resolve({ data: {
       contractVersion: 1, owner: 'media', evidenceKind: 'PERSISTED_CURRENT_METADATA', checkedAt: new Date().toISOString(),
       items: request.requestBody.assets.map(asset => ({ mediaCode: asset.mediaCode, checksum: asset.checksum,
         versionId: 1, exists: true, metadataMatched: true, storedBytesVerified: false }))
-    } }) : moduleInvocationHandler(request),
+    } }) : moduleInvocationHandler(request);
+    },
   },
   DefaultFunctionalModuleCatalogueService: {
     getRecord: async (_project, functionalModule) =>
@@ -208,6 +215,8 @@ global.SERVICE = {
 };
 let mediaPrepared = false;
 global.fetch = async (url, options) => {
+  assert.equal(new URL(url).protocol, "https:");
+  assert.equal(options.redirect, "error");
   const inspecting = String(url).endsWith("/inspect");
   operationSequence.push(inspecting ? "media:inspect" : "media:upload");
   fetchUrls.push(String(url));
@@ -222,10 +231,40 @@ global.fetch = async (url, options) => {
 (async () => {
   const importGroup = { targetServer: "wcmsStaged", targetRuntimeRole: "WCMS_STAGED", dataType: "sample", steps: [{ code: "example:sample" }] };
   const operator = { tenant: "default", authData: { ...actor }, httpRequest: { headers: { authorization: "Bearer operator-token" } } };
-  const executed = await service.invokeDataReleaseOperation("execute", importGroup, operator);
-  assert.equal(executed.request.header.Authorization, "Bearer operator-token");
-  const checked = await service.invokeDataReleaseOperation("preflight", importGroup, operator);
-  assert.equal(checked.request.header.Authorization, "Bearer operator-token");
+  const originalResolver = SERVICE.DefaultBackofficeRegistryService.resolveRuntimeOwner;
+  const originalTargetBinding = service.applicationTargetBinding;
+  try {
+    service.applicationTargetBinding = () => ({ connectionName: "target" });
+    SERVICE.DefaultBackofficeRegistryService.resolveRuntimeOwner = async () => ({
+      endpoint: "http://runtime.test/nodics/media", httpsEndpoint: "https://runtime.test/nodics/media",
+    });
+    assert.equal(await service.moduleBaseUrl("target", "media"), "https://runtime.test/nodics");
+    SERVICE.DefaultBackofficeRegistryService.resolveRuntimeOwner = async () => ({ endpoint: "http://runtime.test/nodics/media" });
+    await assert.rejects(service.moduleBaseUrl("target", "media"), { code: "ERR_AUTH_00001" });
+  } finally {
+    SERVICE.DefaultBackofficeRegistryService.resolveRuntimeOwner = originalResolver;
+    service.applicationTargetBinding = originalTargetBinding;
+  }
+  const importRequests = [];
+  const originalInvocation = moduleInvocationHandler;
+  moduleInvocationHandler = (request) => {
+    importRequests.push(request);
+    return originalInvocation(request);
+  };
+  try {
+    const executed = await service.invokeDataReleaseOperation("execute", importGroup, operator);
+    const checked = await service.invokeDataReleaseOperation("preflight", importGroup, operator);
+    assert.equal(executed.readiness, "IMPORTED");
+    assert.equal(checked.readiness, "IMPORTED");
+    assert.deepEqual(importRequests.map(request => request.apiName), ["/sample/install", "/sample/validate"]);
+    for (const request of importRequests) {
+      assert.equal(request.header.Authorization, "Bearer operator-token");
+      assert.equal(request.request.originalRequest, operator);
+      assert.deepEqual(request.secureTransport, { required: true });
+    }
+  } finally {
+    moduleInvocationHandler = originalInvocation;
+  }
   for (const rejected of [
     { ...operator, httpRequest: { headers: {} } },
     { ...operator, httpRequest: { headers: { authorization: "Basic invalid" } } },
@@ -488,10 +527,13 @@ global.fetch = async (url, options) => {
       "wcmsStaged",
     ],
   );
-  assert(
-    preparationCalls.every((call) => call.local === false),
-    "HTTP preparation operations must not enter a local service path without an operation",
-  );
+  for (const call of preparationCalls.filter((call) => call.moduleName === "import")) {
+    assert.equal(call.serviceName, "DefaultDataReleaseService");
+    assert.equal(call.operationName, "dispatchGovernedRelease");
+    assert.equal(call.local, undefined);
+    assert.deepEqual(call.secureTransport, { required: true });
+  }
+  assert.equal(preparationCalls.at(-1).local, false);
   assert.strictEqual(
     preparationCalls.at(-1).requestBody.forceRefresh,
     true,

@@ -16,6 +16,7 @@
  * @description Composes real coupon acquisition owners over isolated generated persistence and explicit external-owner doubles; does not qualify installed transactions or runtime delivery.
  * @layer test
  * @owner promotion
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -37,7 +38,7 @@ function fixture(t, overrides = {}) {
     t.after(() => Object.assign(global, previous));
     const settings = structuredClone(defaults.promotion);
     global.CONFIG = { get: key => key === 'promotion' ? settings : key === 'runtimeRole' ? { code: 'UNRELATED', publication: 'OPERATIONAL' } :
-        key === 'databaseTransactions' ? { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } : undefined };
+        key === 'database' ? { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } } : undefined };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     const ref = code => ({ moduleName: 'profile', schemaName: 'enterprise', code });
     const campaign = { code: 'offer', tenant: 't', enterpriseCode: 'issuer', revision: 0, versionId: 0, status: 'ACTIVE',
@@ -47,7 +48,7 @@ function fixture(t, overrides = {}) {
     const tables = new Map(), models = {};
     let queue = Promise.resolve();
     const state = { eligibility: [], failure: undefined, captured: [], failNextWrite: undefined };
-    global.UTILS = { createModelName: name => name };
+    global.UTILS = { ...require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), createModelName: name => name };
     global.NODICS = { getModels: () => models };
     global.SERVICE = {
         DefaultModuleService: { isLocalModuleActive: name => name === "promotion" },
@@ -70,8 +71,9 @@ function fixture(t, overrides = {}) {
             authorize: async r => ({ tenant: r.tenant, ownerId: r.ownerId, ownerRef: r.ownerRef, orderCode: r.payload.orderCode }),
             readCertificateEligibility: async () => structuredClone(state.eligibility),
             completion: async r => ({ status: 'COMPLETED', orderCode: r.payload.orderCode, ownerRef: r.ownerRef,
-                certificateCodes: r.payload.certificateCodes || [], ...(campaign.couponOffer.requirements.type === 'CERTIFICATES' ? {} :
-                    { rewardCaptureReference: 'capture' }) }),
+                certificateCodes: r.payload.certificateCodes || [], ...(campaign.couponOffer.requirements.type === 'PAYMENT'
+                    ? { paymentCaptureReference: 'payment-capture' }
+                    : campaign.couponOffer.requirements.type === 'CERTIFICATES' ? {} : { rewardCaptureReference: 'capture' }) }),
             failed: async () => state.failure,
         },
         DefaultModelConcurrencyService: { getField: () => undefined },
@@ -96,25 +98,25 @@ function fixture(t, overrides = {}) {
                 if (persistence.schemas().includes(name)) persistence.providerRead(r, models[name]);
                 const rows = [...tables.get(name).values()].filter(row => Object.entries(r.query || {}).every(([key, value]) =>
                     key.split('.').reduce((current, part) => current?.[part], row) === value));
-                return { code: 'SUC_FIND', result: structuredClone(rows), count: rows.length };
+                return { code: 'SUC_FIND_00000', result: structuredClone(rows), count: rows.length };
             },
             save: async r => {
                 if (persistence.schemas().includes(name)) persistence.protect(r);
                 if (state.failNextWrite === name) { state.failNextWrite = undefined; throw new Error('lost write'); }
                 if (tables.get(name).has(r.model.code)) throw new Error('duplicate');
                 tables.get(name).set(r.model.code, structuredClone(r.model));
-                return { code: 'SUC_SAVE', result: structuredClone(r.model) };
+                return { code: 'SUC_SAVE_00000', result: structuredClone(r.model) };
             },
             update: async r => {
                 if (persistence.schemas().includes(name)) persistence.protect(r);
                 if (state.failNextWrite === name) { state.failNextWrite = undefined; throw new Error('lost write'); }
                 const row = tables.get(name).get(r.query.code);
                 if (!row || !Object.entries(r.query).every(([key, value]) => row[key] === value))
-                    return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 0 } };
+                    return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
                 const next = { ...row, ...structuredClone(r.model.$set || r.model) };
                 for (const key of Object.keys(r.model.$unset || {})) delete next[key];
                 tables.get(name).set(next.code, next);
-                return { code: 'SUC_UPDATE', result: { acknowledged: true, matchedCount: 1 } };
+                return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
             },
         };
         SERVICE['Default' + name[0].toUpperCase() + name.slice(1) + 'Service'] = generated;

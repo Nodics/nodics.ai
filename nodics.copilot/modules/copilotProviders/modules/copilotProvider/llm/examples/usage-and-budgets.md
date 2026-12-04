@@ -2,23 +2,15 @@
 
 ## Scope and Readiness
 
-The provider-neutral owner now implements opt-in token reservations and measured
-settlement through the private generated `copilotUsagePeriod` service. Axis
-renders the resulting Workspace balances and personal/enterprise usage views.
-This is bounded accounting, not a billing system or a completed allocation
-administration product. [Current-period editable/audited allocations](allocation-administration.md)
-are available separately. Monetary pricing, unlimited policy, recurring/default
-allocation administration, cross-tenant platform pools, role/capability caps and cross-period trends
-remain incomplete. [Evidence-backed call reconciliation and current-period
-insights](usage-insights-and-reconciliation.md) are implemented; they cannot
-reconstruct missing provider counts or browse arbitrary historical periods.
+Every Employee-attributed model call reserves capacity before dispatch and settles measured usage through the private generated `copilotUsagePeriod` service. Axis shows the Employee's allocation, the Enterprise pool and the personal or Enterprise usage view permitted by the current grants.
+[Budget administration](allocation-administration.md) covers recurring Enterprise and Employee assignments and current-period changes. [Call inspection and reconciliation](usage-insights-and-reconciliation.md) covers verified measurements and outstanding reservations. The accounting calendar and bounded history window determine which periods a user can inspect.
 
 The accounting record is one tenant/calendar-period aggregate, with an explicit
 maximum of 5,000 call entries. Capacity exhaustion of this journal blocks new
 model calls; it never drops old entries or silently starts another budget. This
 boundary needs a transaction-backed partitioned implementation before use at a
 higher volume. Private generic CRUD routes are disabled. Generated-service and
-unique-index deployment must be verified before enabling accounting.
+unique-index deployment must be verified before admitting Employee-attributed model calls.
 
 ## Business Journey
 
@@ -26,7 +18,7 @@ unique-index deployment must be verified before enabling accounting.
 2. Inspect Assigned limit, Consumed, In progress, Available and Pending
    reconciliation. Pending is part of In progress, not another charge.
 3. Check the explicit reset timestamp and budget timezone. Available is bounded
-   by both the personal cap and shared enterprise/tenant capacity.
+   by both the personal cap and shared Enterprise pool within this tenant.
 4. Open Usage and budgets to inspect the current period's call attribution.
 5. Use exact Model or Purpose filters and Apply filters. The displayed totals
    apply to the filtered period; the call list is limited to its newest 100 rows.
@@ -36,63 +28,30 @@ unique-index deployment must be verified before enabling accounting.
 7. When capacity is exhausted, inspect existing results/history without another
    model call. A provider switch or fresh conversation does not refill the pool.
 
-An assigned cap is a spending ceiling, not an exclusive allocation from the
-shared pool. For example, a 100,000 personal cap with 40,000 measured and 10,000
+An assigned cap bounds one employee’s spending from the shared Enterprise pool. For example, a 100,000 personal cap with 40,000 measured and 10,000
 reserved leaves at most 50,000 available. If the shared pool has only 8,000 left,
 Available is 8,000. No other employee's usage rows are included in that personal
 projection.
 
 ## Operator Setup
 
-1. Keep `copilot.providers.accounting.enabled` false while deploying the schema,
-   service, status definitions and API routes. Refresh BackOffice discovery for
-   the native `copilot.usage/overview` navigation contribution.
-2. Verify generated get/save/update services and the unique code index in the
-   owning runtime through normal framework deployment/acceptance procedures.
-3. Select the runtime-owned provider and profile. Start with the existing local
-   Ollama configuration and a locally installed model; do not copy credentials.
-4. Configure tenant capacity, exact tenant/enterprise assignments, permitted
-   adapter/profile names and employee caps in an authorized later configuration
-   layer. Do not add reusable behavior to a customer module.
-5. Inspect effective merged configuration before activation. Arrays must use the
-   existing nConfig replacement/keyed-change contract; a shortened list must not
-   accidentally retain old assignments.
-6. Enable accounting only after scoped acceptance. Unassigned identities and
-   missing generated persistence fail closed before provider dispatch.
+1. Build the active Copilot runtime to generate both private budget and period
+   services. Framework Init adds the default Enterprise pool and the existing
+   Platform administrator's allocation.
+2. Select and qualify the runtime's provider and profiles through their
+   deployment owners.
+3. Review and create Enterprise pools and Employee allocations through the
+   [recurring budget API](allocation-administration.md#recurring-budgets).
+   Give existing customized deployments explicit persisted assignments as part
+   of cutover.
+4. Verify that the intended employee can call the provider and that a peer
+   without an allocation is denied before model dispatch.
 
-Illustrative effective configuration, not a customer data pack or merge syntax:
-
-```js
-accounting: {
-    enabled: true,
-    period: 'MONTH',
-    timezone: 'Asia/Dubai',
-    tenantLimit: 200000,
-    warningPercentages: [80, 95],
-    maximumEntries: 5000,
-    maximumAttempts: 8,
-    enterprises: [{
-        tenantCode: 'example-runtime-tenant',
-        enterpriseCode: 'example-enterprise',
-        limit: 100000,
-        adapters: ['ollama'],
-        profiles: ['conversation'],
-        users: [{ principalCode: 'example-employee', limit: 50000 }]
-    }]
-}
-```
-
-Inherit the module-owned presentation map. `DAY` and `MONTH` are supported;
-calendar boundaries use the configured IANA timezone, including DST offsets.
-No carryover is implied. A zero cap blocks calls; an absent assignment is
-Unassigned. Unlimited is intentionally unsupported. `tenantLimit` is a cap for
-this runtime tenant, not a global platform cap across isolated databases.
-
-Do not change period/timezone in place during a live period: doing so changes
-the accounting partition. A governed cutover/migration contract is still needed
-for that administrative operation. Mid-period config edits do not have a new
-Copilot configuration change-history API in this implementation. Operational
-allocation changes are audited separately and expire at the configured reset.
+The module owns the default period, timezone, storage bounds and presentation.
+`DAY` and `MONTH` use calendar boundaries in the configured IANA timezone. A
+zero cap prevents calls. An employee without an active assignment is Unassigned.
+Changing the calendar in a live period changes the accounting partition and
+requires a separate governed cutover. Current-period edits expire at reset.
 
 ## Accounting Contract
 
@@ -104,7 +63,8 @@ sequenceDiagram
     participant A as Model adapter
     C->>P: Trusted request, call ID, purpose, minimized prompt
     P->>P: Validate profile and output bound
-    P->>L: Read tenant period and all applicable capacity
+    P->>P: Read persisted Enterprise pool and Employee allocation
+    P->>L: Read period commitments
     P->>L: Insert unique period or update exact revision
     alt Reservation acknowledged
         P->>A: Dispatch once with bounded output profile
@@ -127,8 +87,7 @@ than the top-level input.
 Standard and streaming paths use the same wrapper. The wrapper never retries
 dispatch. Each call requires a unique stable ID and a trusted purpose. Axis
 conversation calls use their turn code. Other call sites must supply an explicit
-owning identity and purpose; enabling accounting without that attribution blocks
-them. Supporting an `INDEXING` or `EVALUATION` purpose does not mean all such
+owning identity and purpose when they invoke the business-accounting path. Supporting an `INDEXING` or `EVALUATION` purpose does not mean all such
 framework workflows are integrated or shared preparation is correctly assigned.
 
 The generated record keeps identifiers, adapter/model/profile/purpose, estimated

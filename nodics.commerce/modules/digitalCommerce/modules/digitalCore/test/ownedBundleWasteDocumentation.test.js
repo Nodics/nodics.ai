@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/ownedBundleWasteDocumentation @description Validates direct owner CMS records and independent inert documentation releases without imports or installed readiness claims. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/ownedBundleWasteDocumentation
+ * @description Validates direct owner CMS records and independent inert documentation releases without
+ *   imports or installed readiness claims.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const root = path.resolve(__dirname, "../../../../../..");
 const contract = require(path.join(root, "nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService"));

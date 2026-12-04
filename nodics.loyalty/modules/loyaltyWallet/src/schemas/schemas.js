@@ -648,12 +648,37 @@ module.exports.loyaltyWallet.rewardTestCreditOperation = {
   },
   backoffice: { enabled: false },
 };
+module.exports.loyaltyWallet.loyaltySampleCreditApprovalRecord = {
+  ...transferRecordDefaults,
+  backoffice: { enabled: false },
+  definition: {
+    environmentCode: { type: "string", required: true, description: "Selected deployment environment of the approved Sample." },
+    tenantCode: { type: "string", required: true, description: "Exact tenant of the reviewed credit instruction." },
+    enterpriseCode: { type: "string", required: true, description: "Exact business Enterprise of the reviewed credit instruction." },
+    releaseCode: { type: "string", required: true, description: "Qualified nImport credit release." },
+    installer: { type: "string", required: true, enum: ["LOYALTY_SAMPLE_CREDITS"], description: "Wallet credit installer admitted by the review." },
+    instructionCode: { type: "string", required: true, description: "Exact instruction in the credit release." },
+    version: { type: "string", required: true, description: "Immutable reviewed release version." },
+    checksum: { type: "string", required: true, description: "Immutable reviewed release checksum." },
+    approvalReference: { type: "string", required: true, description: "Immutable review reference from the credit instruction." },
+    status: { type: "string", required: true, enum: ["APPROVED", "REVOKED"], description: "Reviewed approval or retained revocation." },
+    revision: { type: "int", required: true, description: "Compare-and-set revision shared by credit consumption and revocation." },
+    createdBy: { type: "string", required: true, description: "Actor establishing the reviewed record." },
+    revokedBy: { type: "string", required: false, description: "Actor recording the permanent revocation." },
+  },
+};
 for (const schema of Object.values(module.exports.loyaltyWallet)) {
   schema.transaction = { enabled: true, sideEffects: "none" };
-  schema.indexes = {
-    code: {
-      key: { code: 1 },
-      mongodb: { enabled: true, options: { unique: true } },
-    },
-  };
 }
+
+module.exports.loyaltyWallet.loyaltyWalletRuntimeReceiverApproval = {
+    super: 'runtimeReceiverApprovalRecord',
+    model: true,
+    service: { enabled: true },
+    runtimeReceiverApprovalScopes: {
+        readEvidence: ["loyalty", "api", "readEvidence", "callers"],
+        reservationDecisions: ["loyalty", "reservationDecisions", "callers"],
+        enterpriseTestFunding: null,
+        enterpriseTestProvisioning: null,
+    },
+};

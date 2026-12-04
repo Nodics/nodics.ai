@@ -11,8 +11,16 @@
 
 /** @module eWaste/nodics @description Declares the eWaste domain accelerator lifecycle over nodics.waste. @layer module @owner eWaste @override Partner modules may add e-waste policy and seed extensions without changing this domain accelerator. */
 module.exports = {
-    /** Initializes this eWaste accelerator. */
+    /**
+     * Initializes this eWaste accelerator.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     init: function (options) { return Promise.resolve(true); },
-    /** Completes this eWaste accelerator startup. */
+    /**
+     * Completes this eWaste accelerator startup.
+     * @param {Object} options Startup context supplied by the loader. This hook does not read it.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
     postInit: function (options) { return Promise.resolve(true); }
 };

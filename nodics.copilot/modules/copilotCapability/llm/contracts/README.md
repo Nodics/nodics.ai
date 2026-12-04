@@ -86,3 +86,15 @@ Later-layer descriptors must retain risk class, explicit permission and applicab
 scope restrictions. Test `test/copilotOperationCatalogue.test.js` for projection,
 permissions, bounds, and extension compatibility. The Workspace renders this
 projection; operation detail editors and enterprise enablement are not yet supplied.
+
+
+## Inspection presentation and export admission
+
+The four inspection catalogues read labels from their existing effective presentation
+paths. The standard copy is owned by `data/backoffice/capabilityPresentation.json`.
+Labels are returned only after the original owner, tenant, Enterprise and permission
+checks. For module exports, `copilot.capability.allowedExportFormats` may narrow
+the supported CSV, XLSX and text choices, including an empty list that disables
+every format. The export row bound and existing module registry permission still
+apply. Capability invocation rejects all mutating tools; typed mutations use
+Workbench's own review and authorization path.

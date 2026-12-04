@@ -10,13 +10,14 @@
  */
 
 const bodyParser = require('body-parser');
+const bytes = require('bytes');
 
 /**
  * @module router/service/handlers/parser/DefaultJsonBodyParserHandlerService
  * @description Body parser handler for JSON API routes. It supplies Express middleware
  * for URL-encoded and JSON payload parsing when a router uses the default JSON parser.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override or replace this handler through router
  * configuration to apply product-specific payload limits or parsing policies.
  *
@@ -56,17 +57,23 @@ module.exports = {
      * @returns {Array<Function>} Body parser middleware chain.
      */
     getBodyParser: function (router) {
-        let urlencodedOptions = SERVICE.DefaultHttpHardeningService
-            ? SERVICE.DefaultHttpHardeningService.getUrlencodedParserOptions()
-            : { extended: true };
-        let jsonOptions = SERVICE.DefaultHttpHardeningService
-            ? SERVICE.DefaultHttpHardeningService.getJsonParserOptions()
-            : {};
-        // Only a server-authored route may raise its bounded JSON intake limit.
-        if (router && router.jsonBodyLimit) jsonOptions = Object.assign({}, jsonOptions, { limit: router.jsonBodyLimit });
-        return [
-            bodyParser.urlencoded(urlencodedOptions),
-            bodyParser.json(jsonOptions)
-        ];
+        const urlencodedOptions = SERVICE.DefaultHttpHardeningService.getUrlencodedParserOptions();
+        const overrides = router?.jsonBodyLimit === undefined ? {} : { limit: router.jsonBodyLimit };
+        return [bodyParser.urlencoded(urlencodedOptions), this.getJsonParser(overrides)];
+    },
+
+    /** Applies the shared JSON parser policy plus intentional server-authored route options. */
+    getJsonParser: function (overrides = {}) {
+        const options = { ...SERVICE.DefaultHttpHardeningService.getJsonParserOptions(), ...overrides };
+        if (options.limit !== undefined) {
+            const value = options.limit;
+            if (typeof value === 'string' && !/^\+?\d+(?:\.\d+)?\s*(?:[kmgtp]?b)?$/i.test(value.trim())) {
+                throw new RangeError('Invalid JSON body byte limit');
+            }
+            const limit = bytes.parse(typeof value === 'string' ? value.trim().replace(/\s+/g, '') : value);
+            if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('Invalid JSON body byte limit');
+            options.limit = limit;
+        }
+        return bodyParser.json(options);
     }
 };

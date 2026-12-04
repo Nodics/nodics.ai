@@ -302,7 +302,7 @@ Strict implementation rules:
 AI tools must use a configuration-first approach for legitimate variation
 points:
 
-- permissions and access-group names;
+- supported route permission selectors that use an existing owner policy;
 - API exposure category enablement;
 - feature enablement;
 - provider selection;
@@ -318,7 +318,9 @@ the implementing framework module's `config/properties.js`. Project,
 environment, server or node property files may contain only explicit values
 that override a framework-defined default; they may not define properties,
 supply missing defaults or repeat inherited values. Keep governed business
-selections and topology metadata in their existing authorities.
+selections and topology metadata in their existing authorities. Profile owns
+permission definitions, group grants and business assignments as governed data.
+A route’s required action permission is an enforcement contract.
 
 Do not convert these into configuration merely because they are literals:
 
@@ -374,14 +376,16 @@ such as:
 
 - project policy differences;
 - environment-specific values;
-- server process composition;
-- node identity;
+- a genuine capability policy difference for one process or node;
 - local coordinates such as host/port;
 - remote endpoint coordinates;
 - secret-source references;
 - explicit enable/disable decisions.
 
-They must not define property schemas/contracts, supply missing defaults, or
+Server and node identity and the selected server’s static module composition
+come from package metadata.
+
+These layers must not define property schemas/contracts, supply missing defaults, or
 become a second catalogue of framework defaults. An unchanged inherited value
 must be omitted. If a value would still be correct after renaming the server or
 changing the port, inspect whether it belongs in the owning module instead.
@@ -514,6 +518,11 @@ loader, validator or competing checklist for the review.
    overrides and missing context. Remove equal-to-default property copies;
    mandatory security pins belong in framework enforcement. State whether
    external, tenant and persisted overrides were inspected or excluded.
+   Before rerunning a recorded step, check its current disposition in the
+   existing action record. Verify the affected generators, validation and
+   restore paths under the
+   [configuration retirement contract](customer-config-classification-contract.md#retiring-a-property-and-verifying-reruns)
+   and record what prevents the old placement from returning.
 5. **Authority and behavior:** verify authentication, permission, tenant,
    enterprise, business lifecycle, callback provenance, replay/idempotency and
    failure behavior where affected. Identifiers, matching context and caller
@@ -556,8 +565,10 @@ an unresolved material decision or action whose authorization is actually absent
 For unreleased framework changes, keep authored shipping data in each owner's
 v001 baseline as specified by
 [unreleased owner data](data-manifest-contract.md#unreleased-owner-baseline).
-Preserve section semantic versions independently; remove superseded retained roots
-and duplicate forward patches, not generic multi-version runtime capability.
+Consolidate the latest reviewed shipping payload for the same dataset at
+`0.0.0`. Keep independently selectable datasets distinct. Verify a replacement
+before changing a pinned plan or installed dependency. Retain previous payloads
+in the existing evidence scope and preserve generic versioned runtime behavior.
 Deliberate versioning fixtures remain isolated under test ownership.
 For unreleased framework changes, migrate current in-repository consumers and
 remove superseded routes/adapters in the same batch. Do not create compatibility

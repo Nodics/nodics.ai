@@ -26,4 +26,4 @@ Communication renders and transports; this domain retains business decisions.
 - Only allow-listed contact fields survive validation. Guest owner references are irreversible email digests; raw credentials and unknown fields are never persisted.
 - Internal correspondence is excluded from customer views. Operator mutation requires tenant scope, permission, and expected revision.
 - Process, Communication, CRM/helpdesk, and calendar outcomes are content-free references; missing providers defer and failures enter retry state without losing the contact.
-- The group `engagement.capabilities.contactSubmission` flag remains false by default; every contact API operation fails closed until a deployment or tenant layer enables it.
+- Contact Submission owns `engagement.capabilities.contactSubmission`. The current source supplies `true` when this capability loads. An explicit tenant or deployment value of `false` disables the guarded contact operations. The first-use contract requires a false default and explicit deployment or tenant opt-in. Reconciling the current implementation with that requirement needs a decision for the existing Process receiver.

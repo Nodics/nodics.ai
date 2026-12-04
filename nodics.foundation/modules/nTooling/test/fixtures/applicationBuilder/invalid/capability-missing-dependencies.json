@@ -1,15 +1,15 @@
 {
   "contractVersion": 0,
-  "code": "telco",
+  "code": "agora",
   "kind": "DOMAIN",
   "owner": "nodics.accelerators",
   "version": "0.0.0",
-  "packageMetadata": { "packageName": "telco", "moduleRoot": "nodics.accelerators/modules/telco", "metadataDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+  "packageMetadata": { "packageName": "agora", "moduleRoot": "nodics.accelerators/modules/agora", "metadataDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
   "backend": { "packages": [], "publicApiCategories": [], "lifecycleAuthorities": [] },
   "frontend": { "packages": [], "compositionEntries": [], "routes": [], "rendererKeys": [] },
   "dataPacks": [],
   "topologyRoles": [],
   "compatibility": { "nodicsRange": "1.x", "contractRange": "1.x" },
-  "qualification": { "tests": ["test/telco.test.js"], "journeys": ["telco.checkout"] },
+  "qualification": { "tests": ["test/apparel.test.js"], "journeys": ["apparel.checkout"] },
   "integrity": { "descriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactDigests": { "package.json": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" } }
 }

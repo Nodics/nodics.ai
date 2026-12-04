@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationTargetRouteContract.test
+ * @description Checks the internal target route that recovers a retained CMS approval.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

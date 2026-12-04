@@ -10,7 +10,13 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/customerParticipationLifecycleContract @description Injected withdrawal/CAS/invalidation fixtures, not consent/browser acceptance. @layer test @owner profile */
+/**
+ * @module profile/test/customerParticipationLifecycleContract
+ * @description Injected withdrawal/CAS/invalidation fixtures, not consent/browser acceptance.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/customer/defaultCustomerRegistrationService");

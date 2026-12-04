@@ -11,15 +11,34 @@
 
 /**
  * @module nRouter/test/routerPartialStartupCleanupContract
- * @description Proves sibling listener cleanup after asynchronous bind failure and synchronous topology failure.
+ * @description Verifies listener rollback, ordered middleware inheritance and effective application setup.
  * @layer test
- * @owner nRouter
+ * @owner router
+ * @override Exercise both shared and dedicated Express application topologies when changing setup.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const EventEmitter = require('node:events');
 const http = require('node:http');
 const source = require('../src/service/router/defaultRouterService');
+const config = require('../src/service/config/defaultRouterConfigurationService');
+const routerModule = require('../nodics');
+
+test('missing default app rejects the awaited router startup before registration', async t => {
+    t.mock.method(process, 'exit', () => assert.fail('Only the launcher may exit after cleanup'));
+    global.NODICS = { getModules: () => ({ default: {} }) };
+    global.CONFIG = { get: key => key === 'servers' ? { options: { runAsDefault: true } } : undefined };
+    global.SERVICE = {
+        DefaultFilesLoaderService: { loadRouterFiles: () => ({}), loadFiles: () => ({}) },
+        DefaultRouterInitializerService: { initializeRouters: async () => {} },
+        DefaultRouterService: {
+            prepareModulesConfiguration: async () => {},
+            registerRouter: () => assert.fail('Invalid app configuration must prevent router registration')
+        },
+        DefaultRouterConfigurationService: { ...config, LOG: { debug() {}, error() {} } }
+    };
+    await assert.rejects(routerModule.postInit({}), /Default router application is missing/);
+});
 
 test('one failed bind closes a sibling whose listening event arrives later and opens no unconfigured HTTPS port', async () => {
     const original = new Error('occupied port');
@@ -95,4 +114,81 @@ test('co-located module endpoint aliases share the consolidated default listener
         await service.closeRuntimeServers(true);
         http.createServer = createServer;
     }
+});
+
+test('registration failure reaches the startup owner before later routers or persisted overrides', async t => {
+    t.mock.method(process, 'exit', () => assert.fail('The launcher owns exit after cleanup'));
+    const failure = new Error('route could not bind');
+    const seen = [];
+    global.NODICS = { getModules: () => ({
+        default: { moduleRouter: {} }, disabled: {}, broken: {}, later: {}
+    }) };
+    global.UTILS = { isRouterEnabled: name => name !== 'disabled' };
+    global.SERVICE = {
+        DefaultFilesLoaderService: { loadRouterFiles: () => ({}) },
+        DefaultRouterInitializerService: { initializeRouters: async () => {} },
+        DefaultRouterService: { ...source, LOG: { error() {} }, prepareModulesConfiguration: async () => {},
+            activateRouters: async (router, owner, name) => {
+                seen.push(name);
+                if (name === 'broken') throw failure;
+            } },
+        DefaultRouterConfigurationService: { setRawRouters() {}, getRawRouters: () => ({}),
+            configureRouters: async () => {}, loadPersistedRouters: () => assert.fail('registration failed') }
+    };
+    await assert.rejects(routerModule.postInit({}), error => error === failure);
+    assert.deepEqual(seen, ['default', 'broken']);
+});
+
+for (const runAsDefault of [false, true]) {
+    test('applies common hooks once per selected Express app, runAsDefault=' + runAsDefault, () => {
+        const shared = { name: 'shared' };
+        const dedicated = { name: 'dedicated' };
+        const inactive = { name: 'inactive' };
+        const modules = {
+            default: { app: shared },
+            noHooks: { app: dedicated },
+            withHooks: { app: dedicated },
+            usesShared: {},
+            inactive: { app: inactive }
+        };
+        const configByModule = { default: 'common', withHooks: 'specific', usesShared: 'extra' };
+        global.NODICS = { getModules: () => modules };
+        global.UTILS = { isRouterEnabled: name => name !== 'inactive', isBlank: value => !value };
+        global.CONFIG = { get: () => ({ options: { runAsDefault } }) };
+        global.SERVICE = { DefaultFilesLoaderService: { loadFiles: () => configByModule } };
+        const calls = [];
+        const router = { ...config, LOG: { debug() {} },
+            executeRouterConfig: (app, hooks) => calls.push([app.name, hooks]) };
+        router.configureRouters();
+        assert.deepEqual(calls, runAsDefault
+            ? [['shared', 'common'], ['shared', 'specific'], ['shared', 'extra']]
+            : [['shared', 'common'], ['dedicated', 'common'], ['dedicated', 'specific'], ['shared', 'extra']]);
+    });
+}
+
+test('an earlier middleware contribution survives all unused default slots', () => {
+    const loader = { ...require('../../nConfig/src/service/defaultFilesLoaderService'), LOG: { debug() {} } };
+    const path = require('node:path');
+    const root = path.resolve(__dirname, '..');
+    global.NODICS = { getIndexedModules: () => [{path: root}], getNodicsHome: () => root };
+    const events = [];
+    const app = { use() { events.push('use'); } };
+    global.SERVICE = {
+        DefaultLoggerService: { runRequestPrivacy() {} },
+        DefaultHttpHardeningService: {
+            applyAppProperties() { events.push('properties'); },
+            applyHttpMiddleware() { events.push('hardening'); },
+            getUrlencodedParserOptions() { events.push('parser'); return { extended: true }; }
+        },
+        DefaultRouterOperationService: { privacyParserError() {} }
+    };
+    const extension = ['initSession', 'initLogger', 'initCache', 'initHeaders', 'initErrorRoutes', 'initExtras'];
+    const inherited = Object.fromEntries(extension.map(name => [name, () => events.push(name)]));
+    const effective = loader.loadFiles('/src/router/appConfig.js', { default: { ...inherited } });
+    for (const name of extension) assert.equal(effective.default[name], inherited[name]);
+    config.executeRouterConfig(app, effective.default);
+    assert.deepEqual(events, [
+        'use', 'properties', 'hardening', 'initSession', 'initLogger', 'initCache',
+        'parser', 'use', 'initHeaders', 'initErrorRoutes', 'initExtras'
+    ]);
 });

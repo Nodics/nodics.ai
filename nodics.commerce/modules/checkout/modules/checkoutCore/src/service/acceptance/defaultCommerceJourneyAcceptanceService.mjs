@@ -9,7 +9,14 @@
 
  */
 
-/** @module checkoutCore/acceptance/defaultCommerceJourneyAcceptanceService @description Canonical customer journey and isolation acceptance. @owner checkoutCore @layer tooling */
+/**
+ * @module checkoutCore/acceptance/defaultCommerceJourneyAcceptanceService
+ * @description Canonical customer journey and isolation acceptance.
+ * @layer service
+ * @owner checkoutCore
+ * @override Extend the runner through its existing acceptance inputs and preserve the checkoutCore receiver
+ *   checks.
+ */
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
@@ -20,10 +27,13 @@ export async function runCommerceJourneyAcceptance(options = {}) {
   if (options.execute !== true) throw new Error('Explicit --execute is required for the mutating Commerce journey');
   const context = await createAcceptanceContext(options);
   const environment = context.environment;
-  const config = options.acceptance || projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }).commerceJourney || {};
-  for (const field of ["productCode","categoryCode","storeCode","variantCode","secondaryProductCode","secondaryVariantCode","locale","channelCode","jurisdiction","currency","providerToken","shippingMethod","paymentMethod"]) {
+  const config = options.acceptance || projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment).commerceJourney || {};
+  for (const field of ["productCode","categoryCode","storeCode","variantCode","secondaryProductCode","secondaryVariantCode","locale","channelCode","jurisdiction","currency","shippingMethod","paymentMethod"]) {
     if (typeof config[field] !== 'string' || !config[field].trim()) throw new Error('Commerce journey requires fixture ' + field);
   }
+  const cashOnDelivery = config.paymentMethod === 'CASH_ON_DELIVERY';
+  if (cashOnDelivery && config.acceptTerms !== true) throw new Error('Cash-on-delivery acceptance requires explicit confirmation of the delivery terms');
+  if (!cashOnDelivery && (typeof config.providerToken !== 'string' || !config.providerToken.trim())) throw new Error('Commerce journey requires fixture providerToken');
   if (config.promotionCode !== undefined && (typeof config.promotionCode !== 'string' || !config.promotionCode.trim())) {
     throw new Error('Commerce journey promotionCode must be a non-empty selected campaign');
   }
@@ -42,7 +52,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
   function requireAutomationStep(preview, step, owner, label) {
     const plan = preview?.automationPlan;
     if (!Array.isArray(plan) || !plan.some((item) => item.step === step && (!owner || item.owner === owner))) {
-      throw new Error(`${label} did not expose automation step ${step}: ${JSON.stringify(preview)}`);
+      throw new Error(`${label} did not expose automation step ${step}`);
     }
   }
 
@@ -93,7 +103,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
     });
     const authToken = result?.authToken || result?.result?.authToken || result?.data?.authToken;
     if (!authToken) throw new Error(`Platform ${scope} customer authentication returned no token`);
-    log(`storefront ${scope} customer ${credentials.loginId} authenticated`);
+    log(`storefront ${scope} customer authenticated`);
     return { headers: { Authorization: `Bearer ${authToken}` }, credentials };
   }
 
@@ -138,10 +148,10 @@ export async function runCommerceJourneyAcceptance(options = {}) {
     const storeCode = config.storeCode;
     const locale = config.locale;
     const listing = dataOf(await request(commerceUrl, `/nodics/product/v0/products/discovery?storeCode=${encodeURIComponent(storeCode)}&locale=${encodeURIComponent(locale)}&categoryCode=${encodeURIComponent(categoryCode)}&pageSize=4`, { headers }));
-    if (!Array.isArray(listing?.products)) throw new Error(`Product discovery returned unexpected response: ${JSON.stringify(listing)}`);
-    if (listing.discovery?.source !== "SEARCH_INDEX") throw new Error(`Product discovery is not search-index backed: ${JSON.stringify(listing.discovery)}`);
+    if (!Array.isArray(listing?.products)) throw new Error("Product discovery returned unexpected response");
+    if (listing.discovery?.source !== "SEARCH_INDEX") throw new Error("Product discovery is not search-index backed");
     const detail = dataOf(await request(commerceUrl, `/nodics/product/v0/products/${encodeURIComponent(productCode)}?storeCode=${encodeURIComponent(storeCode)}&locale=${encodeURIComponent(locale)}`, { headers }));
-    if (detail?.product?.productCode !== productCode) throw new Error(`Product detail returned unexpected response: ${JSON.stringify(detail)}`);
+    if (detail?.product?.productCode !== productCode) throw new Error("Product detail returned unexpected response");
     const serializedListing = JSON.stringify(listing);
     const serializedDetail = JSON.stringify(detail);
     for (const forbidden of ["priceRowCode", "warehouseCode", "supplierCost", "internalOnly"]) {
@@ -175,13 +185,13 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       body: JSON.stringify(body),
     }));
     if (created?.cart?.code !== body.cartCode || created.cart.storeCode !== config.storeCode) {
-      throw new Error(`Customer cart creation returned unexpected response: ${JSON.stringify(created)}`);
+      throw new Error("Customer cart creation returned unexpected response");
     }
     const read = dataOf(await request(commerceUrl, `/nodics/cart/v0/carts/${encodeURIComponent(body.cartCode)}`, {
       headers: commonHeaders,
     }));
     if (read?.cart?.code !== body.cartCode || read.cart.storeCode !== config.storeCode || read.cart.currency !== config.currency) {
-      throw new Error(`Customer cart read returned unexpected response: ${JSON.stringify(read)}`);
+      throw new Error("Customer cart read returned unexpected response");
     }
     const added = dataOf(await request(commerceUrl, `/nodics/cart/v0/carts/${encodeURIComponent(body.cartCode)}/entries`, {
       method: "POST",
@@ -189,14 +199,14 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       body: JSON.stringify({ productCode: primaryProductCode, variantCode: primaryVariantCode, quantity: "1" }),
     }));
     const primaryEntry = added?.entries?.find((entry) => entry.productCode === primaryProductCode);
-    if (!primaryEntry?.code) throw new Error(`Customer cart add primary item returned unexpected response: ${JSON.stringify(added)}`);
+    if (!primaryEntry?.code) throw new Error("Customer cart add primary item returned unexpected response");
     const secondaryAdded = dataOf(await request(commerceUrl, `/nodics/cart/v0/carts/${encodeURIComponent(body.cartCode)}/entries`, {
       method: "POST",
       headers: commonHeaders,
       body: JSON.stringify({ productCode: secondaryProductCode, variantCode: secondaryVariantCode, quantity: "1" }),
     }));
     const secondaryEntry = secondaryAdded?.entries?.find((entry) => entry.productCode === secondaryProductCode);
-    if (!secondaryEntry?.code) throw new Error(`Customer cart add secondary item returned unexpected response: ${JSON.stringify(secondaryAdded)}`);
+    if (!secondaryEntry?.code) throw new Error("Customer cart add secondary item returned unexpected response");
     const updated = dataOf(await request(commerceUrl, `/nodics/cart/v0/carts/${encodeURIComponent(body.cartCode)}/entries/${encodeURIComponent(primaryEntry.code)}`, {
       method: "PATCH",
       headers: commonHeaders,
@@ -252,9 +262,9 @@ export async function runCommerceJourneyAcceptance(options = {}) {
         body: JSON.stringify({ productCode, variantCode, storeCode, locale }),
       }));
       const entry = added?.entries?.find((item) => item.productCode === productCode && item.variantCode === variantCode);
-      if (!entry?.code) throw new Error(`Shopping list ${listType} add returned unexpected response: ${JSON.stringify(added)}`);
+      if (!entry?.code) throw new Error(`Shopping list ${listType} add returned unexpected response`);
       const read = dataOf(await request(commerceUrl, `/nodics/shoppingList/v0/lists/${encodeURIComponent(listType)}?storeCode=${encodeURIComponent(storeCode)}&locale=${encodeURIComponent(locale)}`, { headers }));
-      if (!read?.entries?.some((item) => item.code === entry.code)) throw new Error(`Shopping list ${listType} read did not include added entry: ${JSON.stringify(read)}`);
+      if (!read?.entries?.some((item) => item.code === entry.code)) throw new Error(`Shopping list ${listType} read did not include added entry`);
       touched.push(`${listType}:${entry.code}`);
     }
     log(`shopping-list smoke passed for ${touched.length} entries`);
@@ -325,7 +335,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
         expectedCartRevision: cartSmoke.revision,
         calculationCode: cartSmoke.calculationCode,
         couponCode: config.couponCode,
-        providerToken: config.providerToken,
+        ...(cashOnDelivery ? { acceptTerms: config.acceptTerms } : { providerToken: config.providerToken }),
         customer: { email: customer.credentials.loginId, firstName: "Storefront", lastName: "Customer" },
         shippingAddress: config.shippingAddress,
         shippingMethod: config.shippingMethod,
@@ -345,7 +355,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       headers: cartSmoke.headers,
     }));
     if (order?.order?.code !== placedOrderCode) {
-      throw new Error(`Customer order read returned unexpected response: ${JSON.stringify(order)}`);
+      throw new Error("Customer order read returned unexpected response");
     }
     if (order.order.cartCode !== cartSmoke.cartCode ||
         (config.promotionCode && order.order.promotionCode !== config.promotionCode) ||
@@ -373,7 +383,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       body: JSON.stringify(cancellationPayload),
     }));
     if (lifecycle?.status !== "SUBMITTED") {
-      throw new Error(`Customer lifecycle create returned unexpected response: ${JSON.stringify(lifecycle)}`);
+      throw new Error("Customer lifecycle create returned unexpected response");
     }
     const returnPreview = dataOf(await request(commerceUrl, `/nodics/order/v0/orders/${encodeURIComponent(placedOrderCode)}/lifecycle/preview`, {
       method: "POST",
@@ -387,7 +397,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       }),
     }));
     if (returnPreview?.eligible === false || !returnPreview?.rmaCode && !Array.isArray(returnPreview?.returnMethods)) {
-      throw new Error(`Customer return preview returned unexpected response: ${JSON.stringify(returnPreview)}`);
+      throw new Error("Customer return preview returned unexpected response");
     }
     requireAutomationStep(returnPreview, "return-logistics", "fulfillment", "Customer return preview");
     requireAutomationStep(returnPreview, "inspection-disposition", "fulfillment+inventory", "Customer return preview");
@@ -404,7 +414,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       }),
     }));
     if (returnLifecycle?.status !== "SUBMITTED") {
-      throw new Error(`Customer return lifecycle create returned unexpected response: ${JSON.stringify(returnLifecycle)}`);
+      throw new Error("Customer return lifecycle create returned unexpected response");
     }
     const refundPayload = {
       code: `${placedOrderCode}:refund`,
@@ -419,7 +429,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       body: JSON.stringify(refundPayload),
     }));
     if (refundPreview?.eligible === false || !refundPreview?.refundPreview && !Array.isArray(refundPreview?.refundMethods)) {
-      throw new Error(`Customer refund preview returned unexpected response: ${JSON.stringify(refundPreview)}`);
+      throw new Error("Customer refund preview returned unexpected response");
     }
     requireAutomationStep(refundPreview, "refund-reconciliation", "payment", "Customer refund preview");
     const refundLifecycle = dataOf(await request(commerceUrl, `/nodics/order/v0/orders/${encodeURIComponent(placedOrderCode)}/lifecycle`, {
@@ -428,7 +438,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
       body: JSON.stringify(refundPayload),
     }));
     if (refundLifecycle?.status !== "SUBMITTED") {
-      throw new Error(`Customer refund lifecycle create returned unexpected response: ${JSON.stringify(refundLifecycle)}`);
+      throw new Error("Customer refund lifecycle create returned unexpected response");
     }
     const exchangePreview = dataOf(await request(commerceUrl, `/nodics/order/v0/orders/${encodeURIComponent(placedOrderCode)}/lifecycle/preview`, {
       method: "POST",
@@ -484,6 +494,6 @@ export async function runCommerceJourneyAcceptance(options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.includes('--help')) console.log('acceptance:commerce-journey --execute; requires tooling.acceptance.commerceJourney fixtures and running PLATFORM/COMMERCE roles. Creates customers, carts, orders and lifecycle requests.');
+  if (process.argv.includes('--help')) console.log('acceptance:commerce-journey --execute requires the commerceJourney project testing fixture and running PLATFORM/COMMERCE roles. Creates customers, carts, orders and lifecycle requests.');
   else runCommerceJourneyAcceptance({ execute: process.argv.includes('--execute'), log: console.log }).then(result => console.log(JSON.stringify(result))).catch(error => { console.error(error.message); process.exitCode = 1; });
 }

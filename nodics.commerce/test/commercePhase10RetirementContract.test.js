@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commercePhase10RetirementContract.test
+ * @description Scans the current Commerce tree and its package metadata for references that reintroduce
+ *   retired implementations.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('node:assert/strict'); const fs = require('node:fs'); const path = require('node:path');

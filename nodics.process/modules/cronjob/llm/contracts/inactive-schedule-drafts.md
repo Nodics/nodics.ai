@@ -8,7 +8,7 @@ Never infer activation from a generic success string or missing pool entry.
 Inspection/reconciliation never dispatch; explicit deactivation remains possible
 with new activation disabled. Preserve local command exclusion so deactivation
 cannot race a still-starting activation, while durable CAS remains authority.
-Read the [activation guide](../../data/docs-v001/records/documentation/cronjobDocumentationComponentData.js#reviewed-activation-and-recovery)
+Read the [activation guide](../../data/docs-v001/records/documentation/cronjobDocumentationRelease005ComponentData.js#reviewed-activation-and-recovery)
 and run `test/cronJobScheduleLifecycle.test.js` plus wrapper/runtime contracts.
 
 Timer pipelines persist bookkeeping through the Cron runtime owner's bounded
@@ -25,25 +25,62 @@ Axis is an authorized renderer, never a scheduler or alternate target registry.
 
 ## Admission and Configuration
 
-`cronjob.scheduleDrafts.enabled` defaults false; `targets` defaults empty. A later
-deployment layer may select approved targets with exact `tenantCode` and
-`enterpriseCode`, inert `code`/`label`, fixed `runOnNode`, Process `triggerCode`,
-approved `expressions` and bounded flat `context`. No wildcard enterprise scope,
-browser-supplied node, URL, handler, context, credentials, instance identity or
-version override is accepted. The existing `cron` parser validates expressions;
-deployment operators govern frequency and runtime timezone independently.
+`cronjob.scheduleDrafts.enabled` binds `NODICS_CRON_SCHEDULE_DRAFTS_ENABLED`
+and defaults false. `activationEnabled` independently binds
+`NODICS_CRON_SCHEDULE_ACTIVATION_ENABLED` and defaults false. Launch settings
+enable the respective operation. Cron reads approved targets from private
+`cronJobScheduleTargetRecord` rows in the verified tenant's database. Its
+scope is the verified Enterprise and the resolved project, environment, server and node
+metadata on the executing runtime. Its target includes an inert `code` and
+`label`, exact Process `triggerCode`, approved `expressions` and bounded
+flat `context`. No wildcard scope, caller-supplied placement, URL, handler,
+credentials, instance identity or version override is accepted. The existing
+`cron` parser validates expressions. Deployment operators govern frequency
+and runtime timezone independently.
 
-Limits: 100 configured targets, 24 unique expressions per target (120 characters
-each), 16 flat context entries, 256-character context strings and 160-character
-names/labels. Codes follow the canonical letter-led 128-character bound. Cron
-provenance and principal/credential fields are forbidden context keys. Secret
-values must never enter target configuration. Scoped target choices omit context.
+Limits are 100 active choices per scope, 24 unique expressions per target
+(120 characters each), 16 flat context entries, 256-character context strings
+and 160-character names/labels. Codes follow the canonical letter-led
+128-character bound. Cron provenance and principal/credential fields are
+forbidden context keys. Keep secrets out of approval records. Capability
+responses omit context.
+
+### Target approval
+
+Under the normal Cron v0 API, use the following target management operations.
+They require a verified human with `cronjob.lifecycle.manage` plus the governed
+runtime configuration administrator group or explicit Platform full access
+within its existing scope. The request uses the administrator's verified
+Enterprise/tenant and the selected runtime's node. Run it on the intended node.
+All three routes use the existing `processManagement` exposure gate. Standalone
+Cron inherits nRouter's unknown-category policy and its common default. When
+Workflow also loads, its explicit category enablement applies. A later
+`apiExposure.categories.processManagement.enabled: false` closes the routes in
+either composition. The same human, permission and scope checks apply when open.
+
+| Method | Relative Path | Input and effect |
+| --- | --- | --- |
+| POST | `/schedules/targets/approve` | `code`, `label`, `triggerCode`, `expressions`, optional `context` and `sourceBinding`, and `confirmed: true`. Inserts one immutable target approval. |
+| POST | `/schedules/targets/revoke` | `code` and `confirmed: true`. Revokes the exact target and retains the original evidence. |
+| POST | `/schedules/targets/inspect` | `code`. Returns the original scope's target and decision, or `OUTCOME_UNKNOWN`. |
+
+Prepare replacements under a new target code. Revocation takes the target out
+of new draft and activation decisions. Deactivate an existing timer through its
+separate reviewed lifecycle path. After an uncertain write, inspect the same
+target on the original runtime and scope before making any new decision.
+There are no startup writes, automatic approvals, public model CRUD or
+configuration fallbacks. For a previously configured target, enroll the
+identical target fields with its verified Enterprise at the intended node.
+The existing draft receipt digest retains its exact target projection.
 
 Every entry point requires a verified human access principal, exact tenant,
 nonempty enterprise/login identity and canonical `cronjob.lifecycle.manage`
 permission evaluation. The controller forwards verified identity separately from
-the body and marks responses no-store. Generic save access/ownership checks still
-apply. The new route does not confer generic Cron CRUD or Process authority.
+the body and marks responses no-store. The private target schema relies on Cron's
+scoped admission and its read/write interceptors for generated persistence. The
+router and BackOffice model surfaces stay disabled. Keep the common generated
+save access and ownership checks in place without adding a separate group policy
+for this private record.
 
 An approved target may additionally declare `sourceBinding` with exactly
 `moduleName`, `sourceCode` and a 64-character lowercase SHA-256 `policyDigest`.
@@ -75,16 +112,17 @@ Under the normal Cron v0 API:
 | POST | `/schedules/drafts/inspect` | Original save inspection, never replay |
 
 Review accepts only `code`, `name`, `targetCode`, `expression`. Creation adds
-`confirmed: true` and `reviewDigest`. Recompute the review from current effective
-configuration and verified actor before save. The digest is a change detector,
+`confirmed: true` and `reviewDigest`. Recompute the review from the current approved target and verified actor before save. The digest is a change detector,
 not a signature, grant, durable approval record or activation token.
 
 Use `DefaultCronJobService.save` with `options.insertOnly: true`. Persist NEW state
 and status, `active: false`, `runOnInit: false`, zero priority, current start time,
 fixed Process target/context and owner receipt metadata inside `jobDetail`.
 Pass a distinct model copy so hook mutation cannot change the expected receipt.
-Require a successful envelope and exactly one matching record, rejecting negative
-acknowledgements at envelope, payload and row levels. No scheduler call, Process
+Confirm the generated `SUC_SAVE_00000` and the original saved row. Inspection
+requires `SUC_FIND_00000` for the original actor, tenant, enterprise and draft.
+Activation and revocation check that the generated update changed the single
+expected record. Contradictory responses leave the outcome unresolved. No scheduler call, Process
 execution, automatic retry, upsert or fallback to generic HTTP save is allowed.
 
 The deployment must qualify the existing generated adapter and unique Cron code
@@ -117,15 +155,18 @@ operational evidence before leaving an unresolved save.
 
 ## Verification and Extension
 
-Extend only approved target configuration or owner presentation in a later module;
-do not copy this service into a customer kickoff module. Preserve all denials,
+Cron owns the standard draft and lifecycle captions in `data/backoffice/schedulePresentation.json`. The two existing configuration paths remain available for individual text overrides. Complete object replacement preserves the optional timing block: Axis displays it only when all six fields are supplied.
+
+Use the owner's scoped approval operations for targets and layer only reusable
+presentation and launch options through the configuration loader. Keep the
+service in Cron. Preserve all denials,
 limits and protocol versions in alternate implementations. Run
 `test/cronJobScheduleDraft.test.js`, route/controller/runtime Cron tests and
 Process trigger tests. Axis coverage lives in `test/cron/CronScheduleDraftPanel.test.tsx`.
-Test current configuration drift, a lost acknowledgement, negative/multiple/count
+Test target revocation or approval drift, a lost acknowledgement, negative/multiple/count
 responses, real inactive activator behavior and original-scope inspection.
 
-See the canonical [operator and customization guide](../../data/docs-v001/records/documentation/cronjobDocumentationComponentData.js).
+See the canonical [operator and customization guide](../../data/docs-v001/records/documentation/cronjobDocumentationRelease005ComponentData.js).
 
 Current lifecycle inspection returns the stored Cron expression, scheduler time
 zone and the next eligible tick only when the exact timer is active. Inactive

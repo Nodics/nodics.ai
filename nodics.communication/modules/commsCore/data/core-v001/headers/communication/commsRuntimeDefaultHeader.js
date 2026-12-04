@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module commsCore/data/core-v001/commsRuntimeDefaultHeader @description Imports governed resource selectors through the existing schema owner. @owner commsCore @layer data-header */
+/**
+ * @module commsCore/data/core-v001/headers/communication/commsRuntimeDefaultHeader
+ * @description Imports governed resource selectors through the existing schema owner.
+ * @owner commsCore
+ * @layer data
+ * @override Extend the Communication Runtime Defaults dataset through its owner’s Core release and keep its ENGAGEMENT destination.
+ */
 module.exports = {
   commsSchema: {
     commsRuntimeDefaultTemplateData: {

@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/copilotErasureRuntime
- * @description Opt-in real Profile HTTP, Copilot publication and erasure acceptance on disposable secured providers. Browser acceptance is separate.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/copilotErasureRuntime
+ * @description Opt-in real Profile HTTP, Copilot publication and erasure acceptance on disposable secured
+ *   providers. Browser acceptance is separate.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -58,7 +62,7 @@ test(
     });
     /** Calls a real registered HTTP endpoint; tokens and credentials are never logged. */
     async function request(path, body, token, enterprise = "default") {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         signal: AbortSignal.timeout(60000),
         method: body === undefined ? "GET" : "POST",
         headers: {
@@ -78,7 +82,7 @@ test(
       const response = await request(
         "profile/v0/employee/authenticate",
         {
-          loginId: "copilot_acceptance_" + role,
+          loginId: role === "foreign" ? "copilot_acceptance_foreign_employee" : "copilot_acceptance_" + role,
           password: runtime.password,
         },
         undefined,

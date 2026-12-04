@@ -15,7 +15,7 @@
  * During generation, placeholders are replaced with the owning search service,
  * schema, and index identifiers.
  * @layer template
- * @owner nSearch
+ * @owner search
  * @sourceTemplate /src/service/common.js
  * @override This file is consumed by build generators and is not loaded into
  * SERVICE directly. Project modules override generated `*Service.js` artifacts
@@ -57,15 +57,26 @@ module.exports = {
      */
 
     getSearchModel: function (request) {
-        let moduleName = request.moduleName || 'mdulnm';
-        request.schemaModel = NODICS.getModels(moduleName, request.tenant).mdlnm;
-        request.moduleName = moduleName;
-        request.indexName = request.indexName ? request.indexName : (request.schemaModel.typeName || request.schemaModel.indexName);
-        if (!request.tenant || !request.indexName) {
-            throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid request or search is not active for this type');
-        } else {
-            return NODICS.getSearchModel(moduleName, request.tenant, request.indexName);
+        const moduleName = request.moduleName || 'mdulnm';
+        const tenant = request.tenant;
+        if (typeof tenant !== 'string' || !tenant.trim() ||
+            (request.authData?.tenant !== undefined && request.authData.tenant !== tenant)) {
+            throw new CLASSES.SearchError('ERR_SRCH_00003', 'Invalid routed search tenant');
         }
+        const models = NODICS.getModels(moduleName, tenant);
+        const schemaModel = models?.mdlnm;
+        const indexName = request.indexName || schemaModel?.typeName || schemaModel?.indexName;
+        if (!models || !indexName) throw new CLASSES.SearchError('ERR_SRCH_00003', 'Search index is unavailable');
+        const searchModel = NODICS.getSearchModel(moduleName, tenant, indexName);
+        if (!searchModel || (searchModel.tntCode !== undefined && searchModel.tntCode !== tenant) ||
+            (searchModel.moduleName !== undefined && searchModel.moduleName !== moduleName &&
+                NODICS.getSearchModel(searchModel.moduleName, tenant, indexName) !== searchModel)) {
+            throw new CLASSES.SearchError('ERR_SRCH_00003', 'Search model is unavailable in the selected scope');
+        }
+        request.moduleName = moduleName;
+        request.schemaModel = schemaModel;
+        request.indexName = indexName;
+        return searchModel;
     },
 
     /**

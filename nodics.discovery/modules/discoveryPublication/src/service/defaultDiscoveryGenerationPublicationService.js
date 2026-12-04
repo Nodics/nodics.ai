@@ -50,6 +50,7 @@ module.exports = {
       !!response &&
       /^SUC_/.test(response.code || "") &&
       !response.error &&
+      response.failed !== true &&
       response.success !== false &&
       response.acknowledged !== false &&
       (response.errors === undefined ||
@@ -178,9 +179,7 @@ module.exports = {
       searchOptions: { pageSize: 2, pageNumber: 1 },
     });
     if (
-      !this.acknowledged(response) ||
-      !Array.isArray(response.result) ||
-      response.result.length > 1
+      !UTILS.isCompleteGeneratedFind(response, 1)
     )
       throw new Error("DISCOVERY_GENERATION_READ_UNCONFIRMED");
     const current = response.result.length
@@ -226,14 +225,7 @@ module.exports = {
       },
     });
     if (
-      !this.acknowledged(response) ||
-      response.result?.matchedCount !== 1 ||
-      response.result.error ||
-      response.result.success === false ||
-      response.result.acknowledged === false ||
-      (response.result.errors !== undefined &&
-        (!Array.isArray(response.result.errors) ||
-          response.result.errors.length))
+      UTILS.generatedRevisionUpdateCount(response) !== 1
     )
       throw new Error("DISCOVERY_GENERATION_TRANSITION_UNCONFIRMED");
     return next;

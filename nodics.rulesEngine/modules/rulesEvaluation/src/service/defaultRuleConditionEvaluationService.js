@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module rulesEvaluation/src/service/defaultRuleConditionEvaluationService @description Applies missing-value policy and one generic operator after centralized consumer property resolution. @layer service @owner rulesEvaluation */
+/**
+ * @module rulesEvaluation/src/service/defaultRuleConditionEvaluationService
+ * @description Applies missing-value policy and one generic operator after centralized consumer property resolution.
+ * @layer service
+ * @owner rulesEvaluation
+ * @override A later active module can extend DefaultRuleConditionEvaluationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements resolutionService as an overrideable service operation. */
     resolutionService: function () {
@@ -48,7 +54,7 @@ module.exports = {
         if (this.availabilityOperator(condition.operatorCode)) {
             let availabilityMatch = this.operatorService().evaluate(
                 condition.operatorCode,
-                resolution.available === true ? resolution.value : undefined
+                resolved.acceptable ? resolution.value : undefined
             );
             return {
                 conditionCode: condition.code,
@@ -57,7 +63,7 @@ module.exports = {
                 result: availabilityMatch ? 'MATCHED' : 'NOT_MATCHED',
                 matched: availabilityMatch,
                 applicable: true,
-                fallbackUsed: false,
+                fallbackUsed: resolved.fallbackUsed,
                 resolution: resolution
             };
         }

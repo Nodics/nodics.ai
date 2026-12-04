@@ -9,15 +9,23 @@
 
  */
 
-/** @module digitalCore/test/digitalBundlePublicationAcceptance @description Verifies the Digital-owned bundle publication acceptance runner and framework registration. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalBundlePublicationAcceptance
+ * @description Verifies the Digital-owned bundle publication acceptance runner and framework registration.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import defaults from '../config/properties.js';
+import probe from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
 import {
   digitalBundlePublicationAcceptanceArgument,
   digitalBundlePublicationSelection,
   runDigitalBundlePublicationAcceptance,
+  runConfiguredDigitalBundlePublicationAcceptance,
   selectDigitalBundlePublicationAcceptance,
 } from '../src/service/acceptance/defaultDigitalBundlePublicationAcceptanceService.mjs';
 
@@ -43,7 +51,7 @@ function selection() {
 
 function options(overrides = {}) {
   return { execute: true, selection: selection(), maximumComponents: 100, requestTimeoutMs: 30000,
-    digitalBaseUrl: 'http://localhost:4350', productBaseUrl: 'http://localhost:4352',
+    digitalBaseUrl: 'https://localhost:4350', productBaseUrl: 'https://localhost:4352',
     sessions: {
       participant: { authorization: 'Bearer participant', enterpriseCode: 'participant-enterprise' },
       digitalRuntime: { authorization: 'Bearer digital', enterpriseCode: 'store-enterprise' },
@@ -54,9 +62,9 @@ function options(overrides = {}) {
 test('registers one Digital-owned command and reusable acceptance bound', () => {
   assert.deepEqual(defaults.tooling.commands['acceptance:digital-bundle-publication'], {
     acceptanceContract: true, projectHome: true, handler: '@nTooling/node-script',
-    script: 'src/service/acceptance/defaultDigitalBundlePublicationAcceptanceService.mjs',
+    script: 'src/service/acceptance/defaultDigitalBundlePublicationAcceptanceService.mjs', policy: { requestTimeoutMs: 30000 },
   });
-  assert.deepEqual(defaults.digitalCore.bundleListings.acceptance, { requestTimeoutMs: 30000 });
+  assert.deepEqual(defaults.tooling.commands['acceptance:digital-bundle-publication'].policy, { requestTimeoutMs: 30000 });
 });
 
 test('admits certificate-only, carbon-only and mixed selections without weakening component checks', () => {
@@ -161,4 +169,44 @@ test('selects only own project profiles and exposes explicit CLI help', () => {
   assert.equal(result.status, 0);
   assert.match(result.stdout, /acceptance:digital-bundle-publication --execute/);
   assert.equal(result.stderr, '');
+});
+
+test('configured command takes its component limit and timeout from the selected Commerce receiver', async t => {
+  const selected = options();
+  delete selected.maximumComponents;
+  delete selected.requestTimeoutMs;
+  const configuration = { environment: 'partnerNative', topology: { groups: { backends: [
+    { server: 'retail', role: 'COMMERCE' },
+  ] } } };
+  const received = [];
+  const properties = { digitalCore: { bundles: { maximumComponents: 1 } }, tooling: {
+    commands: { 'acceptance:digital-bundle-publication': { policy: { requestTimeoutMs: 17 } } },
+  } };
+  t.mock.method(probe, 'read', input => {
+    received.push(input);
+    return { properties };
+  });
+  const invoke = () => runConfiguredDigitalBundlePublicationAcceptance({ ...selected,
+    projectRoot: process.cwd(), configuration, environment: { AXIS_ORIGIN: 'https://axis.invalid' },
+    fetch: () => assert.fail('invalid policy must refuse before transport'),
+  });
+  await assert.rejects(invoke, { code: 'REVIEWED_BUNDLE_PUBLICATION_MANIFEST_REQUIRED' });
+  properties.digitalCore.bundles.maximumComponents = 2;
+  properties.tooling.commands['acceptance:digital-bundle-publication'].policy.requestTimeoutMs = 0;
+  await assert.rejects(invoke, { code: 'BUNDLE_PUBLICATION_TIMEOUT_INVALID' });
+  assert.equal(received.length, 2);
+  for (const input of received) {
+    assert.equal(input.environment, 'partnerNative');
+    assert.equal(input.server, 'retail');
+    assert.deepEqual(input.variables, { AXIS_ORIGIN: 'https://axis.invalid' });
+    assert.notEqual(input.inheritEnvironment, true);
+  }
+});
+
+test('the reviewed manifest rejects a second occurrence of the same holding with reordered reference fields', () => {
+  const input = options();
+  const original = structuredClone(input.selection.manifest.components[0]);
+  const { module, schema, code } = original.reference;
+  input.selection.manifest.components = [original, { ...original, reference: { code, schema, module } }];
+  assert.throws(() => digitalBundlePublicationSelection(input), /DUPLICATE_BUNDLE_PUBLICATION_COMPONENT/);
 });

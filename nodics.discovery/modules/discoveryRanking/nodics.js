@@ -9,7 +9,13 @@
 
  */
 
-/** @module discoveryRanking/nodics @description Declares Discovery ranking lifecycle. @layer module @owner discoveryRanking */
+/**
+ * @module discoveryRanking/nodics
+ * @description Declares Discovery ranking lifecycle.
+ * @layer module
+ * @owner discoveryRanking
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
 module.exports = {
     /** Initializes the module. @param {Object} options Startup options. @returns {Promise<boolean>} Initialization result. */
     init: function (options) { return Promise.resolve(true); },

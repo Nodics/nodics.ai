@@ -16,6 +16,8 @@ const crypto = require('node:crypto');
 const resourceCeiling = Object.freeze({ ...require('../../config/properties').waste.installedDataInspection.resources });
 
 /** @module wasteCore/service/defaultWasteInstalledDataInspectionService @description Provides bounded read-only installed evidence through generated owner repositories, without migration authority. @layer service @owner wasteCore @override Later layers may narrow resources or page size; preserve authorization and transaction redaction. */
+const { NativeHumanAdministratorGroup } = require("../../../../../nodics.foundation/modules/nAuth/src/utils/enums");
+
 module.exports = {
     /** Raises a sanitized domain error. */
     fail: function (code, message) {
@@ -41,7 +43,7 @@ module.exports = {
         const auth = request.authData || {};
         const router = SERVICE.DefaultSecuredRequestPipelineService;
         if (auth.principalType !== 'human' || !auth.loginId || typeof auth.tenant !== 'string' || !auth.tenant.trim() ||
-            !router || !router.getEffectiveUserGroupCodes(auth.userGroups || []).includes('adminGroup') ||
+            !router || !router.getEffectiveUserGroupCodes(auth.userGroups || []).includes(NativeHumanAdministratorGroup.definition[0]) ||
             !router.isPermissionGranted('waste.audit.read', router.getGrantedPermissions(request), {})) {
             this.fail('ERR_WASTE_INSPECTION_FORBIDDEN', 'Tenant-wide installed-data inspection authority is required');
         }
@@ -55,7 +57,7 @@ module.exports = {
         if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
             this.fail('ERR_WASTE_INSPECTION_INVALID', 'Use an inspection request object');
         }
-        const settings = (CONFIG.get('waste') || {}).installedDataInspection || {};
+        const settings = (CONFIG.get('waste', context.tenant) || {}).installedDataInspection || {};
         const resource = payload.resource;
         const mode = settings.resources && Object.hasOwn(settings.resources, resource) && settings.resources[resource];
         const page = payload.page === undefined ? 1 : payload.page;

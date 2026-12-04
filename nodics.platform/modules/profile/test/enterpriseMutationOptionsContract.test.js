@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module profile/test/enterpriseMutationOptionsContract.test
+ * @description Checks that Enterprise update options survive interceptor handling by the owning operation.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const owner = require('../src/service/interceptors/defaultEnterpriseUpdateInterceptorService');

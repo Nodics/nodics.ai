@@ -9,7 +9,12 @@
 
  */
 
+const { intentCode: communicationIntentCode } = require("../../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const reviewDiagnostics = require("../utils/reviewDiagnostics");
+const deliveryStatuses = [
+  "ACCEPTED", "SUPPRESSED", "QUEUED", "DELIVERING", "DELIVERED", "FAILED",
+  "CANCELLED", "RETRY_PENDING", "UNCERTAIN", "DEAD_LETTER", "UNCONFIGURED",
+];
 /**
  * @module eWaste/service/defaultEWasteOutcomeCommunicationService
  * @description Composes persisted Waste decisions with Communication-owned delivery; source metadata stores references and a safe status projection, never a second delivery ledger.
@@ -17,6 +22,18 @@ const reviewDiagnostics = require("../utils/reviewDiagnostics");
  * @override Configure templates and owning endpoint. Recipient and comment always come from authorized immutable source records.
  */
 module.exports = {
+  /**
+   * Routes a protected outcome request to the active Operational Communication owner.
+   * @param {Object} request Original admitted Waste request.
+   * @param {Object} config Effective outcome communication settings.
+   * @param {string} path Exact existing Communication route.
+   * @param {Object} payload Canonical delivery source or lifecycle command.
+   * @returns {Promise<Object>} Acknowledgement from the owning route.
+   */
+  invokeCommunication: function (request, config, path, payload) {
+    return SERVICE.DefaultEWasteExperienceService.remote(request, "commsApi", config?.connectionName,
+      path, "POST", payload, undefined, { authorityName: "engagement", secureTransport: { required: true } });
+  },
   /** Composes a human-scoped read with an exact persisted source/intent diagnostic; never retries or updates delivery. */
   inspectDiagnostic: async function (request, detail) {
     if (!detail || !["APPROVED", "REJECTED"].includes(detail.submissionStatus) ||
@@ -34,15 +51,15 @@ module.exports = {
       if (pointer?.status !== "UNCERTAIN" || !/^COMM_[a-f0-9]{64}$/.test(pointer.intentCode || "") ||
         !Number.isSafeInteger(pointer.revision) || pointer.revision < 0)
         throw Error("Recorded intent required");
-      const result = await experience.remote(request, "commsApi", experience.settings().outcomeCommunication?.connectionName,
-        "/internal/communications/" + encodeURIComponent(pointer.intentCode) + "/diagnostic", "POST",
+      const result = await this.invokeCommunication(request, experience.settings(request.tenant).outcomeCommunication,
+        "/internal/communications/" + encodeURIComponent(pointer.intentCode) + "/diagnostic",
         { sourceModule: "eWaste", sourceType: "wasteSubmission", sourceCode: record.code });
       const diagnostic = result?.diagnostic;
       const classes = ["ATTEMPT_NOT_RECORDED", "TRANSPORT_ACK_UNCONFIRMED", "DELIVERY_INTERRUPTED", "INVALID_PROVIDER_OUTCOME",
         "PROVIDER_ACCEPTED", "PROVIDER_CONFIGURATION_REQUIRED", "DESTINATION_UNAVAILABLE", "PROVIDER_UNAVAILABLE",
         "PROVIDER_THROTTLED", "PROVIDER_REJECTED", "ATTEMPT_UNCLASSIFIED", "ATTEMPT_STATUS_DIFFERS"];
       if (result?.intentCode !== pointer.intentCode || !Number.isSafeInteger(result.revision) || result.revision < pointer.revision ||
-        !["ACCEPTED", "SUPPRESSED", "QUEUED", "DELIVERING", "DELIVERED", "FAILED", "CANCELLED", "RETRY_PENDING", "UNCERTAIN", "DEAD_LETTER", "UNCONFIGURED"].includes(result.status) ||
+        !deliveryStatuses.includes(result.status) ||
         !classes.includes(diagnostic?.classification) || !Number.isSafeInteger(diagnostic?.attempt) || diagnostic.attempt < 0 ||
         typeof diagnostic.message !== "string" || !diagnostic.message.trim() || diagnostic.message.length > 400 || /[\x00-\x1f\x7f]/.test(diagnostic.message))
         throw Error("Diagnostic acknowledgement required");
@@ -57,13 +74,65 @@ module.exports = {
       return { ...detail, notificationDiagnostic: unavailable };
     }
   },
-  /** Builds a record-specific link from trusted deployment configuration; the target still requires owner authentication. */
-  detailLink: function (config, channel, code) {
-    const link = config.detailLinks && config.detailLinks[channel];
+  /**
+   * Resolves the active application's browser endpoint or an explicit deployment selection.
+   * @param {Object} link Effective in-app link policy.
+   * @param {string} [tenant] Original submission tenant.
+   * @returns {string|null} Mobile destination when a qualified endpoint exists.
+   */
+  inAppDetailDestination: function (link, tenant) {
+    const settings = CONFIG.get("eWaste", tenant);
+    if (link === undefined) link = settings?.outcomeCommunication?.detailLinks?.IN_APP;
+    let code = link?.endpointCode;
+    if (!link || code === null) return null;
+    if (code !== undefined &&
+        (typeof code !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(code) || code === "constructor" || code === "prototype"))
+      throw new Error("Outcome detail link configuration is invalid");
+    const application = settings?.application;
+    const pack = application?.projectModuleName;
+    const active = typeof NODICS === "undefined" ? undefined : NODICS.getActiveModules?.();
+    if (!pack || !active?.includes(pack)) return null;
+    const cors = CONFIG.get("httpHardening")?.cors;
+    if (!cors) return null;
+    const endpoints = SERVICE.DefaultHttpHardeningService;
+    if (code === undefined) {
+      if (!active.includes("eWaste") || SERVICE.DefaultModuleService?.isLocalModuleActive?.("eWaste") !== true) return null;
+      const owner = NODICS.getRawModule?.("eWaste");
+      const frontend = endpoints.storefrontFrontend(owner?.metaData?.nodics?.storefrontCors);
+      if (!frontend || frontend.packageName !== application.frontendModuleName) return null;
+      code = frontend.endpoints.browser;
+    }
+    const originDefaults = cors.originDefaults || {};
+    const explicitOrigin = endpoints.resolveCorsEndpointOrigins({
+      originDefaults,
+      originEndpoints: cors.originEndpoints,
+    }).get(code);
+    const inheritedEndpoint = cors.originEndpointDefaults && Object.hasOwn(cors.originEndpointDefaults, code)
+      ? cors.originEndpointDefaults[code] : undefined;
+    const origin = explicitOrigin ?? (inheritedEndpoint === undefined
+      ? null
+      : endpoints.createCorsOrigin(inheritedEndpoint, originDefaults));
+    return origin === null ? null : new URL("/mobile", origin).href;
+  },
+  /**
+   * Builds a record-specific link from the channel override or selected storefront.
+   * @param {Object} config Effective outcome communication configuration.
+   * @param {string} channel Selected delivery channel.
+   * @param {string} code Recorded submission code.
+   * @param {string} [tenant] Original submission tenant.
+   * @returns {string|null} Detail link or null when no channel destination is selected.
+   */
+  detailLink: function (config, channel, code, tenant) {
+    const link = config.detailLinks?.[channel];
     if (!link) return null;
-    if (typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,179}$/.test(code) || typeof link.parameter !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(link.parameter)) throw new Error('Outcome detail link configuration is invalid');
-    const url = new URL(link.url);
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) throw new Error('Outcome detail link configuration is invalid');
+    const destination = link.url ?? (channel === "IN_APP" ? this.inAppDetailDestination(link, tenant) : null);
+    if (destination === null) return null;
+    if (typeof code !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,179}$/.test(code) ||
+      typeof link.parameter !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(link.parameter))
+      throw new Error("Outcome detail link configuration is invalid");
+    const url = new URL(destination);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.hash)
+      throw new Error("Outcome detail link configuration is invalid");
     url.searchParams.set(link.parameter, code);
     return url.href;
   },
@@ -71,43 +140,102 @@ module.exports = {
   assertDelivery: function (delivery, existing) {
     if (!delivery || typeof delivery.intentCode !== 'string' ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,179}$/.test(delivery.intentCode) ||
-      typeof delivery.status !== 'string' || !/^[A-Z][A-Z_]{0,63}$/.test(delivery.status) ||
+      !deliveryStatuses.includes(delivery.status) ||
       !Number.isSafeInteger(delivery.revision) || delivery.revision < 0 ||
       (existing?.intentCode && delivery.intentCode !== existing.intentCode) ||
       (Number.isSafeInteger(existing?.revision) && delivery.revision < existing.revision))
       throw new Error('Outcome notification acknowledgement is invalid');
-    return delivery;
+    const pointer = { intentCode: delivery.intentCode, status: delivery.status, revision: delivery.revision };
+    if (Number.isSafeInteger(delivery.attempt) && delivery.attempt >= 0) pointer.attempt = delivery.attempt;
+    if (pointer.status === "RETRY_PENDING" && (delivery.nextAttemptAt instanceof Date ||
+      typeof delivery.nextAttemptAt === "string" && delivery.nextAttemptAt.length <= 32) &&
+      Number.isFinite(new Date(delivery.nextAttemptAt).getTime())) pointer.nextAttemptAt = new Date(delivery.nextAttemptAt).toISOString();
+    return pointer;
+  },
+  /** Resolves current owner consent without changing the delivery recipient, template or transport. */
+  settingsFor: async function (request) {
+    const defaults = SERVICE.DefaultEWasteExperienceService.settings(request.tenant).outcomeCommunication || {};
+    if (Object.hasOwn(defaults, "enabled") && defaults.enabled !== null && typeof defaults.enabled !== "boolean")
+      throw new Error("Outcome delivery policy is unavailable");
+    if (defaults.enabled === false) return defaults;
+    const row = await SERVICE.DefaultEWasteJourneyService.readPolicy(request);
+    // The still-authored opt-in keeps existing installations usable until they adopt.
+    const retained = { ...defaults, enabled: defaults.enabled === true };
+    if (row === undefined) return retained;
+    if (row?.active !== true) return { ...defaults, enabled: false };
+    if (!Object.hasOwn(row, "outcomeCommunication")) return retained;
+    const policy = row.outcomeCommunication;
+    if (!policy || Object.getPrototypeOf(policy) !== Object.prototype ||
+        Object.keys(policy).sort().join(",") !== "enabled,telegramDetailUrl" ||
+        typeof policy.enabled !== "boolean" ||
+        (policy.telegramDetailUrl !== null &&
+          (typeof policy.telegramDetailUrl !== "string" ||
+            !/^https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{4,31}$/.test(policy.telegramDetailUrl))))
+      throw new Error("Outcome delivery policy is unavailable");
+    return {
+      ...defaults,
+      enabled: policy.enabled,
+      detailLinks: {
+        ...defaults.detailLinks,
+        TELEGRAM: { ...defaults.detailLinks?.TELEGRAM, url: policy.telegramDetailUrl },
+      },
+    };
+  },
+  /** Recovers a first acknowledgement from the exact original source, without sending or changing its content. */
+  recoverOriginal: async function (request, config, submission, idempotencyKey) {
+    const tenant = request.authData?.tenant || request.tenant;
+    if (typeof tenant !== "string" || !tenant ||
+        [request.tenant, request.tenantCode, request.authData?.tenantCode].some(value => value !== undefined && value !== tenant) ||
+        (request.code !== undefined && request.code !== submission.code)) return null;
+    const intentCode = communicationIntentCode(tenant, idempotencyKey);
+    try {
+      const value = await this.invokeCommunication(request, config,
+        "/internal/communications/" + intentCode + "/diagnostic",
+        { sourceModule: "eWaste", sourceType: "wasteSubmission", sourceCode: submission.code });
+      if (!value || !deliveryStatuses.includes(value.status)) return null;
+      return this.assertDelivery({ intentCode: value.intentCode, status: value.status, revision: value.revision }, { intentCode });
+    } catch (_) {
+      return null;
+    }
   },
   /** Sends the recorded outcome, isolating optional delivery failure from review and settlement. */
   notify: async function (request, submission) {
-    const experience = SERVICE.DefaultEWasteExperienceService,
-      config = experience.settings().outcomeCommunication;
+    const experience = SERVICE.DefaultEWasteExperienceService;
+    const existing = submission.metadata?.outcomeDelivery;
     if (
-      !config?.enabled ||
-      !["APPROVED", "REJECTED"].includes(submission.submissionStatus)
+      !["APPROVED", "REJECTED"].includes(submission.submissionStatus) ||
+      (existing?.intentCode && request.retryDelivery !== true)
     )
       return submission;
+    const config = await this.settingsFor(request);
+    const maySend = config.enabled === true;
+    if (!maySend && (existing?.intentCode ||
+        (existing?.status !== "PENDING" && request.retryDelivery !== true))) return submission;
     const origin = submission.metadata?.origin || {},
       comment = submission.metadata?.publicReason || "";
     const sourceKey = submission.metadata.reviewKey;
     if (!sourceKey)
       throw new Error("Recorded decision is required for outcome delivery");
     const channel = origin.channel === "TELEGRAM" ? "TELEGRAM" : "IN_APP";
-    const existing = submission.metadata?.outcomeDelivery;
-    if (existing?.intentCode && request.retryDelivery !== true) return submission;
+    const idempotencyKey = "waste-outcome:" + submission.code + ":" + sourceKey;
+    const tenant = request.authData?.tenant ?? request.tenant;
+    if (typeof tenant !== 'string' || !tenant || [request.tenant, request.tenantCode, request.authData?.tenantCode]
+      .some(value => value !== undefined && value !== tenant)) throw new Error('Original outcome tenant is required');
+    const expected = existing?.intentCode ? existing : { intentCode: communicationIntentCode(tenant, idempotencyKey) };
     let delivery, acknowledged, diagnostic;
     let stage = "LINK_CONFIGURATION";
     try {
-      const detailUrl = existing?.intentCode ? null : this.detailLink(config, channel, submission.code);
+      const detailUrl = !maySend || existing?.intentCode ? null : this.detailLink(config, channel, submission.code, request.tenant);
       stage = "DISPATCH";
-      if (existing?.intentCode) {
-        delivery = await experience.remote(request, 'commsApi', config.connectionName, '/internal/communications/' + encodeURIComponent(existing.intentCode) + '/retry', 'POST', {});
-      } else delivery = await experience.remote(
+      if (!maySend) {
+        delivery = await this.recoverOriginal(request, config, submission, idempotencyKey);
+        if (!delivery) return submission;
+      } else if (existing?.intentCode) {
+        delivery = await this.invokeCommunication(request, config, '/internal/communications/' + encodeURIComponent(existing.intentCode) + '/retry', {});
+      } else delivery = await this.invokeCommunication(
         request,
-        "commsApi",
-        config.connectionName,
+        config,
         "/internal/communications",
-        "POST",
         {
           sourceModule: "eWaste",
           sourceType: "wasteSubmission",
@@ -121,7 +249,7 @@ module.exports = {
           purpose: "WASTE_REVIEW_OUTCOME",
           channel,
           locale: "en",
-          idempotencyKey: "waste-outcome:" + submission.code + ":" + sourceKey,
+          idempotencyKey,
           variables: {
             submissionCode: submission.code,
             status: submission.submissionStatus,
@@ -132,20 +260,20 @@ module.exports = {
         },
       );
       stage = "ACKNOWLEDGEMENT";
-      acknowledged = this.assertDelivery(delivery, existing);
+      acknowledged = this.assertDelivery(delivery, expected);
+      delivery = acknowledged;
       if (
-        !existing?.intentCode && request.retryDelivery === true &&
-        ["RETRY_PENDING", "ACCEPTED", "DELIVERING"].includes(delivery.status)
+        maySend && !existing?.intentCode && request.retryDelivery === true &&
+        ["RETRY_PENDING", "ACCEPTED", "DELIVERING"].includes(delivery.status) &&
+        (await this.settingsFor(request)).enabled === true
       ) {
         stage = "DISPATCH";
-        const retried = await experience.remote(
+        const retried = await this.invokeCommunication(
           request,
-          "commsApi",
-          config.connectionName,
+          config,
           "/internal/communications/" +
             encodeURIComponent(delivery.intentCode) +
             "/retry",
-          "POST",
           {},
         );
         stage = "ACKNOWLEDGEMENT";
@@ -153,11 +281,14 @@ module.exports = {
       }
     } catch (error) {
       diagnostic = reviewDiagnostics.outcome(stage, error);
-      delivery = acknowledged || null;
+      delivery = acknowledged || (!existing?.intentCode && stage === "DISPATCH"
+        ? await this.recoverOriginal(request, config, submission, idempotencyKey)
+        : null);
     }
     const current = await experience
       .store()
       .one("wasteSubmission", request, submission.code);
+    if (current.code !== submission.code || current.metadata?.reviewKey !== sourceKey) return current;
     // A failed retry is not evidence that the durable intent or its status changed.
     const currentDelivery = current.metadata.outcomeDelivery;
     if (currentDelivery?.intentCode && (!delivery ||
@@ -195,15 +326,15 @@ module.exports = {
       throw new Error("No uncertain notification is available");
     if (!Number.isSafeInteger(pointer.revision) || payload.expectedDeliveryRevision !== pointer.revision)
       throw new Error("Notification evidence changed; reload before reconciliation");
-    const config = experience.settings().outcomeCommunication;
-    const delivery = this.assertDelivery(await experience.remote(
+    if (payload.action === "AUTHORIZE_RESEND" && (await this.settingsFor(request)).enabled !== true)
+      throw new Error("Outcome delivery is disabled");
+    const config = experience.settings(request.tenant).outcomeCommunication;
+    const delivery = this.assertDelivery(await this.invokeCommunication(
       request,
-      "commsApi",
-      config.connectionName,
+      config,
       "/internal/communications/" +
         encodeURIComponent(pointer.intentCode) +
         "/resolution",
-      "POST",
       {
         action: payload.action,
         confirmed: payload.confirmed === true,

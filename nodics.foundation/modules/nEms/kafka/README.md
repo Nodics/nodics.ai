@@ -32,12 +32,14 @@ The module contributes:
 3. The adapter creates a Kafka admin client, lists topics, and creates a producer.
 4. Publishers map configured queue names to Kafka topics.
 5. Publish requests are converted into Kafka message arrays and sent to the topic.
-6. Consumers subscribe by topic and group id, then pass message values into the EMS processing pipeline.
-7. Failed consumed messages can be stored through the EMS failed-message model when tenant context is available.
+6. A consumer waits for its EMS pipeline before returning success to KafkaJS. A failed pipeline keeps the delivery eligible for broker retry. Failure records use the queue's effective tenant policy. A configured `autoCommit: false` retains explicit offset ownership.
+7. Shutdown waits for consumers, then disconnects the Kafka producer and admin. A failed connection attempt releases unregistered handles.
 
 ## Configuration
 
-Kafka configuration should include:
+With the KafkaJS adapter, an assigned publisher inherits KafkaJS acknowledgements (all replicas in the in-sync set) and the 30-second produce timeout. An operator can set `publisherOptions.requireAcks` or `publisherOptions.ackTimeoutMs` on the client or publisher. A message's explicit `acks` takes precedence, including zero. `consumerOptions.keyEncoding` controls how the Kafka key is decoded. An already-created topic remains available when clients register concurrently.
+
+Kafka configuration supports:
 
 - broker list or `kafkaHost`;
 - client id;
@@ -45,7 +47,7 @@ Kafka configuration should include:
 - retry policy;
 - producer options;
 - consumer group id;
-- topic creation policy;
+- automatic creation of a missing consumer topic with one partition and one replica;
 - tenant/header/fallback policy from `emsClient`;
 - credentials and TLS/SASL settings through governed configuration when needed.
 

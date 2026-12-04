@@ -76,7 +76,7 @@
         "domains": {
           "type": "array",
           "items": {
-            "enum": ["APPAREL", "ELECTRONICS", "TELCO"]
+            "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"
           },
           "uniqueItems": true
         },

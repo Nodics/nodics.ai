@@ -26,15 +26,15 @@ module.exports = {
    * @description Invokes original persisted expiry commands through existing transport; never starts a timer, activates a job or manufactures authority. Repeat calls recover original receipts.
    */
   sweep: async function (input) {
-    const settings = () => CONFIG.get("digitalCore")?.bundles;
-    const p = structuredClone(settings()?.giftExpiryScheduler), bounds = structuredClone(settings()?.giftExpirySweep), validation = structuredClone(settings()?.validation);
     const tenant = input.definition?.tenant, definition = structuredClone(input.definition);
-    if (p?.enabled !== true || p.startNode !== "DefaultDigitalGiftExpirySchedulerService.sweep" ||
+    const settings = () => CONFIG.get("digitalCore", tenant)?.bundles;
+    const p = structuredClone(settings()?.giftExpiryScheduler), bounds = structuredClone(settings()?.giftExpirySweep), validation = structuredClone(settings()?.validation);
+    if (p?.enabled !== true || (Object.hasOwn(p, "startNode") && p.startNode !== "DefaultDigitalGiftExpirySchedulerService.sweep") ||
         ![p.maximumBatches, bounds?.maximumOperations, bounds?.pageSize].every(value => configuration.integer(value, validation?.capacity)) ||
         bounds.pageSize > bounds.maximumOperations ||
-        typeof tenant !== "string" || !tenant || definition?.jobDetail?.startNode !== p.startNode ||
+        typeof tenant !== "string" || !tenant || definition?.jobDetail?.startNode !== "DefaultDigitalGiftExpirySchedulerService.sweep" ||
         p.target?.moduleName !== "digitalCore" || p.target.apiName !== "/internal/bundles/gifts/expire" ||
-        typeof p.target.connectionName !== "string" || !p.target.connectionName || (p.target.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.target.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
+        !configuration.optionalPeer(p.target) || (p.target.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.target.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
         p.target.apiVersion !== "v0" || !configuration.integer(p.target.timeoutMs, validation?.timeoutMs) || p.target.maxAttempts !== 1)
       throw new Error("Gift expiry scheduler binding is not admitted");
     const auth = structuredClone(await SERVICE.DefaultCronJobService.assertOperational(tenant));
@@ -53,6 +53,7 @@ module.exports = {
       const result = SERVICE.DefaultDigitalBundleAuthorityService.unwrap(await SERVICE.DefaultModuleService.invokeModule({
         ...p.target, local: false, tenant, request: { tenant }, methodName: "POST",
         header: { Authorization: "Bearer " + token, tenant }, requestBody: afterCode ? { afterCode } : {},
+        secureTransport: { required: true },
         followRedirects: false, rejectUnauthorized: true,
       }));
       await bound();

@@ -15,7 +15,7 @@
  * @description Framework-owned bridge for executing framework lifecycle tooling
  * from a customer or reference project without moving lifecycle implementation
  * into the project repository.
- * @layer tooling
+ * @layer module
  * @owner nTooling
  * @override Customer projects may expose npm script aliases to this bridge, but
  * must not copy framework clean, build, or release lifecycle logic.
@@ -55,7 +55,7 @@ function assertFrameworkRoot(frameworkRoot) {
     if (!fs.existsSync(toolPath) || !fs.existsSync(packagePath)) {
         throw new Error(
             'Unable to resolve Nodics framework root. Set NODICS_FRAMEWORK_ROOT for this process ' +
-            'or run from a project beside the nodics.ai checkout before using Nodics lifecycle commands.'
+            'or install the declared Nodics Framework dependency before using lifecycle commands.'
         );
     }
     const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));

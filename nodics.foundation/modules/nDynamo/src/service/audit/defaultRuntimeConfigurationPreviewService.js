@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const { readRuntimeGovernanceRecord } = require('../../utils/utils');
 
 /**
  * @module dynamo/service/audit/DefaultRuntimeConfigurationPreviewService
@@ -138,13 +139,12 @@ module.exports = {
                 reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Runtime configuration service is not available for type: ' + payload.configurationType));
                 return;
             }
-            service.get({
-                tenant: this.getPreviewTenant(request),
-                query: {
-                    code: payload.configurationCode
-                }
-            }).then(success => {
-                let configuration = success.result && success.result.length > 0 ? success.result[0] : undefined;
+            if (payload.configurationType === 'schemaConfiguration') {
+                service.readActivationSource(request, payload.configurationCode).then(resolve, reject);
+                return;
+            }
+            readRuntimeGovernanceRecord(service, { tenant: this.getPreviewTenant(request), authData: request.authData },
+                payload.configurationCode).then(configuration => {
                 if (!configuration) {
                     reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Runtime configuration not found for code: ' + payload.configurationCode));
                 } else {
@@ -248,16 +248,8 @@ module.exports = {
                 resolve(undefined);
                 return;
             }
-            service.get({
-                tenant: this.getPreviewTenant(request),
-                query: {
-                    code: configurationCode
-                }
-            }).then(success => {
-                resolve(success.result && success.result.length > 0 ? success.result[0] : undefined);
-            }).catch(error => {
-                reject(error);
-            });
+            readRuntimeGovernanceRecord(service, { tenant: this.getPreviewTenant(request), authData: request.authData },
+                configurationCode).then(resolve, reject);
         });
     },
 
@@ -388,13 +380,17 @@ module.exports = {
     },
 
     /**
-     * Rejects prototype-mutating keys and secret-bearing runtime property paths.
+     * Rejects retired, prototype-mutating and secret-bearing runtime property paths.
      * Secrets belong in layered external configuration or a secret manager.
      *
      * @param {Object} configuration Proposed property patch.
+     * @param {Object} [options] Internal validation context for existing persisted snapshots.
      * @returns {void}
      */
-    validatePropertyConfiguration: function (configuration) {
+    validatePropertyConfiguration: function (
+        configuration,
+        { persistedSnapshot = false } = {},
+    ) {
         if (
             _.isPlainObject(configuration) &&
             Object.prototype.hasOwnProperty.call(
@@ -416,6 +412,9 @@ module.exports = {
         let unsafePaths = [];
         let sensitivePaths = [];
         let sensitivePatterns = this.getSensitivePropertyPatterns();
+        const retiredPaths = persistedSnapshot
+            ? new Map()
+            : SERVICE.DefaultConfigurationBindingService.getRetiredPropertyPaths();
         let count = 0;
         const ancestors = new Set();
         let inspect = (value, prefix, depth = 0) => {
@@ -445,6 +444,13 @@ module.exports = {
             ancestors.add(value);
             Object.keys(value).forEach((key) => {
                 let path = prefix ? prefix + '.' + key : key;
+                if (retiredPaths.has(path)) {
+                    throw new CLASSES.NodicsError(
+                        'ERR_DYN_PROPERTY_INVALID',
+                        'Retired runtime property path ' + path + '. ' +
+                            retiredPaths.get(path),
+                    );
+                }
                 if (
                     !/^[A-Za-z0-9_-]+$/.test(key) ||
                     ['__proto__', 'prototype', 'constructor'].includes(key) ||
@@ -569,9 +575,8 @@ module.exports = {
      */
     getSensitivePropertyPatterns: function () {
         let governance = CONFIG.get('runtimePropertyGovernance') || {};
-        let patterns = governance.sensitivePathPatterns || [
-            'password', 'passwd', 'secret', 'token', 'api[-_]?key', 'private[-_]?key', 'credential'
-        ];
+        const patterns = governance.sensitivePathPatterns ??
+            require('../../../config/properties').runtimePropertyGovernance.sensitivePathPatterns;
         return patterns.map(pattern => pattern instanceof RegExp ?
             new RegExp(pattern.source, pattern.flags.replace('g', '')) : new RegExp(pattern, 'i'));
     },
@@ -617,26 +622,46 @@ module.exports = {
      * @returns {Object} Schema preview result.
      */
     createSchemaPreview: function (descriptor) {
-        let configuration = descriptor.configuration;
-        let moduleName = descriptor.moduleName || configuration.moduleName;
-        let configurationCode = descriptor.configurationCode || configuration.code;
-        let previousSnapshot = this.getCurrentSchemaSnapshot(moduleName, configurationCode);
-        let effectiveRegistry = SERVICE.DefaultFilesLoaderService.mergeRuntimeSchemaFiles(
-            this.createSchemaRegistry(moduleName, configurationCode, previousSnapshot),
-            this.createSchemaRegistry(moduleName, configurationCode, configuration),
-            moduleName,
-            'runtime:preview'
-        );
-        let nextSnapshot = effectiveRegistry[moduleName] ? effectiveRegistry[moduleName][configurationCode] : undefined;
+        const configuration = descriptor.configuration;
+        const { moduleName, code } = configuration;
+        if (!moduleName || !code || (descriptor.moduleName && descriptor.moduleName !== moduleName) ||
+            (descriptor.configurationCode && descriptor.configurationCode !== code)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00001', 'Schema preview requires a matching module and code');
+        }
+        const { merged, changes } = SERVICE.DefaultDatabaseSchemaHandlerService.planRuntimeSchema(configuration);
+        const snapshot = value => value && _.cloneDeep(_.omit(value, 'schemaOptions'));
+        const primary = changes.find(change => change.owner === moduleName && change.name === code);
+        const previousSnapshot = moduleName === 'default'
+            ? snapshot(SERVICE.DefaultDatabaseConfigurationService.getRawSchema().default?.[code])
+            : snapshot(primary?.entry.rawSchema[code]);
+        const nextSnapshot = snapshot(moduleName === 'default' ? merged.default?.[code] : primary?.model);
+        const warnings = this.collectSchemaWarnings(previousSnapshot, configuration, nextSnapshot);
+        const affectedArtifacts = this.collectSchemaAffectedArtifacts(code, nextSnapshot || previousSnapshot);
+        let destructive = this.hasDestructiveChange(previousSnapshot, nextSnapshot, warnings);
+        for (const { owner, entry, name, model } of changes) {
+            if (owner === moduleName && name === code) continue;
+            const previous = snapshot(entry.rawSchema[name]);
+            const next = snapshot(model);
+            if (_.isEqual(previous, next)) continue;
+            const ownerWarnings = this.collectSchemaWarnings(previous, {}, next);
+            destructive ||= this.hasDestructiveChange(previous, next, ownerWarnings);
+            warnings.push(...ownerWarnings.map(warning => owner + '.' + name + ': ' + warning));
+            affectedArtifacts.push(...this.collectSchemaAffectedArtifacts(name, next || previous)
+                .map(artifact => ({ ...artifact, moduleName: owner })));
+        }
         return this.createPreviewResponse({
-            configurationType: descriptor.configurationType,
-            configurationCode: configurationCode,
-            moduleName: moduleName,
-            previousSnapshot: previousSnapshot,
-            nextSnapshot: nextSnapshot,
-            warnings: this.collectSchemaWarnings(previousSnapshot, configuration, nextSnapshot),
-            affectedArtifacts: this.collectSchemaAffectedArtifacts(configurationCode, nextSnapshot)
+            configurationType: descriptor.configurationType, configurationCode: code, moduleName,
+            previousSnapshot, nextSnapshot, warnings, affectedArtifacts, destructive
         });
+    },
+
+    /** Refuse a changed effective baseline immediately before the approved in-memory mutation. */
+    assertCurrentSchemaPreview: function (configuration, reviewed) {
+        const current = this.createSchemaPreview({ configurationType: 'schemaConfiguration', configuration });
+        const requests = SERVICE.DefaultRuntimeConfigurationActivationRequestService;
+        if (requests.createConfigurationDigest(reviewed) !== requests.createConfigurationDigest(current)) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Effective schema changed after activation policy evaluation');
+        }
     },
 
     /**

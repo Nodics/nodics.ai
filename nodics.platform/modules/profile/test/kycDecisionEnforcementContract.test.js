@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/kycDecisionEnforcementContract @description Isolated Profile consumer/readiness fixtures using actual Rules/inventory owners and synthetic in-memory evidence; no approved business policies or installed KYC qualification. @layer test @owner profile */
+/**
+ * @module profile/test/kycDecisionEnforcementContract
+ * @description Isolated Profile consumer/readiness fixtures using actual Rules/inventory owners and
+ *   synthetic in-memory evidence; no approved business policies or installed KYC qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../src/service/customer/defaultKycDecisionEnforcementService");
@@ -160,7 +167,7 @@ function fixture() {
         assert.deepEqual(request.searchOptions.sort, { _id: 1 });
         return (
           state.failure || {
-            code: "SUC_DBS_00000",
+            code: "SUC_FIND_00000",
             count: state.versions.length,
             result: state.versions,
           }
@@ -427,7 +434,7 @@ test("registered current Profile facts and declarative outcomes feed actual Rule
         request.query.loginId === person.loginId ||
           request.query._id === person._id,
       );
-      return { code: "SUC_DBS_00000", result: [person], count: 1 };
+      return { code: "SUC_FIND_00000", result: [person], count: 1 };
     },
   };
   await provider.init();
@@ -532,7 +539,7 @@ test("failed/truncated generated inventory, duplicate scope versions, expired or
   const f = fixture();
   for (const failure of [
     { code: "ERR_DBS_00000", count: 1, result: [f.policy] },
-    { code: "SUC_DBS_00000", count: 2, result: [f.policy] },
+    { code: "SUC_FIND_00000", count: 2, result: [f.policy] },
   ]) {
     f.state.failure = failure;
     await assert.rejects(

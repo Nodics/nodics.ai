@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/data/digitalCouponExpiryReminderJob @description Inactive reminder job for reviewed activation. @owner digitalCore @layer module-data */
+/**
+ * @module digitalCore/data/init-v001/records/jobs/digitalCouponExpiryReminderJobData
+ * @description Inactive reminder job for reviewed activation.
+ * @owner digitalCore
+ * @layer data
+ * @override Extend the Coupon expiry reminder sweep dataset through its owner’s Init release and keep its CRON destination.
+ */
 module.exports = {
   "record1": {
     "code": "digitalCouponExpiryReminderJob",

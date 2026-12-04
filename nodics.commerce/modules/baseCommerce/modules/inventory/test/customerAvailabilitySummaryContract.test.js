@@ -16,9 +16,11 @@ const test = require('node:test');
 
 /**
  * @module inventory/test/customerAvailabilitySummaryContract
- * @description Verifies customer-safe availability summaries retain Inventory authority and hide stock internals.
+ * @description Verifies customer-safe availability summaries retain Inventory authority and hide stock
+ *   internals.
  * @layer test
  * @owner inventory
+ * @override Extend the inventory test fixtures and expectations when this owner contract changes.
  */
 
 const properties = require('../config/properties');
@@ -34,6 +36,7 @@ const balances = [
 let balanceRequests;
 
 test.beforeEach(() => {
+    global.UTILS = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
     balanceRequests = [];
     global.CONFIG = { get: key => key === 'inventory' ? properties.inventory : undefined };
     global.SERVICE = {
@@ -41,6 +44,14 @@ test.beforeEach(() => {
         DefaultInventorySourcingService: sourcing,
         DefaultInventoryBalanceService: { get: async request => { balanceRequests.push(request); return { result: balances }; } }
     };
+});
+
+test('the routed tenant may decline its public summary without a generated read', async () => {
+    const get = CONFIG.get, scoped = { ...properties.inventory, customerSummary: { ...properties.inventory.customerSummary, enabled: false } };
+    CONFIG.get = (key, tenant) => key === 'inventory' && tenant === 'dedicated' ? scoped : get(key);
+    const result = await summary.summarize({ tenant: 'dedicated', enterpriseCode: 'enterprise-a', products: [{ productCode: 'sampleProduct', skus: ['SKU-1'] }] });
+    assert.deepEqual(result, {});
+    assert.equal(balanceRequests.length, 0);
 });
 
 test('customer availability summary exposes status only and hides SKU warehouse and quantity by default', async () => {
@@ -80,4 +91,39 @@ test('customer availability summary fails open when generated inventory service 
     let result = await summary.summarize({ tenant: 'default', products: [{ productCode: 'sampleProduct', skus: ['SKU-1'] }] });
 
     assert.deepEqual(result, {});
+});
+
+test('customer summary honors its owner bound and rejects an invalid active limit', async () => {
+    const inputs = [{"productCode": "a", "skus": ["x"]}, {"productCode": "b", "skus": ["y"]}];
+    let settings = { ...properties.inventory.customerSummary, maximumProductsPerRequest: 1 };
+    global.CONFIG = { get: key => key === 'inventory' ? { customerSummary: settings } : undefined };
+    assert.equal(summary.products(inputs).length, 1);
+    for (const invalid of [0, -1, undefined, 1.5, 'unbounded']) {
+        settings.maximumProductsPerRequest = invalid;
+        assert.throws(() => summary.products(inputs), /product limit/);
+    }
+    settings = { enabled: false };
+    assert.deepEqual(await summary.summarize({ tenant: 'default' }), {});
+});
+
+test('quantity disclosure sums exact positive balances and omits zero or negative stock', async () => {
+    const stock = [{ warehouseCode: 'one', available: '9007199254740993.1' }, { warehouseCode: 'two', available: '0.02' },
+        { warehouseCode: 'empty', available: '0.0' }, { warehouseCode: 'negative', available: '-1' }]
+        .map(item => ({ ...item, tenant: 'default', enterpriseCode: 'enterprise-a', sku: 'SKU-1', revision: 1 }));
+    const request = { tenant: 'default', enterpriseCode: 'enterprise-a', products: [{ productCode: 'coat', skus: ['SKU-1'] }] };
+    CONFIG.get = key => key === 'inventory' ? { customerSummary: { ...properties.inventory.customerSummary, includeQuantity: true } } : undefined;
+    SERVICE.DefaultInventoryBalanceService.get = async () => ({ result: stock });
+    assert.deepEqual((await summary.summarize(request)).coat, { available: true, status: 'IN_STOCK', availableQuantity: '9007199254740993.12' });
+    assert.deepEqual(sourcing.source({ ...request, sku: 'SKU-1' }, stock.slice(2)), []);
+});
+
+test('customer summary accepts confirmed rows and rejects failures before interpreting their contents', () => {
+    const rows = [{ code: 'one' }];
+    for (const page of [rows, { result: rows }, { data: rows }, { data: { code: 'SUC_FIND_00000', result: rows } }])
+        assert.deepEqual(summary.records(page), rows);
+    for (const error of [{ code: 'ERR_FIND_00001' }, { success: false }, { failed: true }, { acknowledged: false }, { errors: ['failure'] }]) {
+        assert.throws(() => summary.records({ ...error, data: { result: rows } }), /not confirmed/);
+        assert.throws(() => summary.records({ data: { ...error, result: rows } }), /not confirmed/);
+    }
+    assert.throws(() => summary.records({}), /not confirmed/);
 });

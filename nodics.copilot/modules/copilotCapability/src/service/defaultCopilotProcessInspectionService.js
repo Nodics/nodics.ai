@@ -9,6 +9,7 @@
 
  */
 "use strict";
+const { isCopilotModuleTarget } = require("../../../copilotCore/src/utils/utils");
 
 /**
  * @module copilotCapability/service/DefaultCopilotProcessInspectionService
@@ -142,7 +143,8 @@ module.exports = {
         code: "process.instance.tasks",
         permission: "process.backoffice.view",
         codes: "instanceCodes",
-        path: "/tasks?limit=25&instanceCode=",
+        path: "/tasks",
+        queryByInstance: true,
         suffix: "",
         reference: "instanceCode",
         multiple: true,
@@ -152,7 +154,8 @@ module.exports = {
         code: "process.instance.activity",
         permission: "process.backoffice.view",
         codes: "instanceCodes",
-        path: "/audit-events?limit=25&instanceCode=",
+        path: "/audit-events",
+        queryByInstance: true,
         suffix: "",
         reference: "instanceCode",
         multiple: true,
@@ -168,7 +171,8 @@ module.exports = {
         code: "process.instance.incidents",
         permission: "process.incident.read",
         codes: "instanceCodes",
-        path: "/incidents?limit=25&instanceCode=",
+        path: "/incidents",
+        queryByInstance: true,
         suffix: "",
         reference: "instanceCode",
         multiple: true,
@@ -256,12 +260,7 @@ module.exports = {
         "copilot.data.query",
       ) ||
       !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(settings.connectionName || "") ||
-      !/^[A-Z][A-Z0-9_]{0,63}$/.test(
-        settings.targetAuthority?.runtimeRole || "",
-      ) ||
-      Object.keys(settings.targetAuthority).some(
-        (key) => key !== "runtimeRole",
-      ) ||
+      !isCopilotModuleTarget(settings.targetAuthority) ||
       !Number.isInteger(settings.maximumRows) ||
       settings.maximumRows < 1 ||
       settings.maximumRows > 25 ||
@@ -533,6 +532,8 @@ module.exports = {
     let response;
     try {
       response = await SERVICE.DefaultModuleService.invokeModule({
+        secureTransport: { required: true },
+        followRedirects: false,
         moduleName: "workflow",
         connectionName: binding.connectionName,
         targetAuthority: binding.targetAuthority,
@@ -542,11 +543,14 @@ module.exports = {
         apiVersion: "v0",
         maxAttempts: 1,
         apiName:
-          binding.operation.requiresCode === false
+          binding.operation.requiresCode === false || binding.operation.queryByInstance
             ? binding.operation.path
             : binding.operation.path +
               encodeURIComponent(validated.code) +
               binding.operation.suffix,
+        ...(binding.operation.queryByInstance
+          ? { params: new URLSearchParams({ limit: "25", instanceCode: validated.code }) }
+          : {}),
         header: binding.header,
       });
     } catch (_) {

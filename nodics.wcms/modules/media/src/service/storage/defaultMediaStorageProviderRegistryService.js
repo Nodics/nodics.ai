@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module nodics.wcms/media/src/service/storage/defaultMediaStorageProviderRegistryService
  * @description Selects and invokes the configured media storage provider.
@@ -35,7 +37,7 @@ module.exports = {
      * @returns {Object} Provider context.
      */
     resolveProvider: function (request) {
-        let policy = SERVICE.DefaultMediaStoragePolicyService.getProviderPolicy(request && request.providerCode);
+        let policy = SERVICE.DefaultMediaStoragePolicyService.getProviderPolicy(request?.providerCode, request?.tenant);
         let serviceName = policy.provider.service;
         if (!serviceName || !SERVICE[serviceName]) {
             throw new CLASSES.NodicsError('ERR_MED_00002', 'Invalid media storage provider service');
@@ -90,16 +92,21 @@ module.exports = {
     },
 
     /** Reads one bounded backend-only payload through its owning provider. */
-    read: function (request) {
+    read: async function (request) {
+        const maximum = mediaPolicy.mediaPublicationLimit(request, 'maximumBytes');
         let context = this.resolveProvider(request);
         if (typeof context.service.read !== 'function') {
             throw new CLASSES.NodicsError('ERR_MED_00011', 'Media storage provider cannot read publication payloads');
         }
-        return context.service.read(Object.assign({}, request, {
+        const bytes = await context.service.read(Object.assign({}, request, {
             providerCode: context.code,
             provider: context.policy.provider,
             storage: context.policy.storage
         }));
+        if (!Buffer.isBuffer(bytes) || bytes.length > maximum) {
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Media provider returned an invalid or oversized payload');
+        }
+        return bytes;
     },
 
     /**
@@ -110,9 +117,13 @@ module.exports = {
      * @param {Object} request Media transfer request.
      * @returns {Promise<Object>} Target stored descriptor.
      */
-    transfer: function (request) {
-        let sourceContext = this.resolveProvider({ providerCode: request.sourceProviderCode || request.providerCode });
-        let targetContext = this.resolveProvider({ providerCode: request.targetProviderCode || request.providerCode });
+    transfer: async function (request) {
+        const maximum = mediaPolicy.mediaPublicationLimit(request, 'maximumBytes');
+        if (request.buffer !== undefined && (!Buffer.isBuffer(request.buffer) || request.buffer.length > maximum)) {
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Invalid or oversized Media transfer payload');
+        }
+        let sourceContext = this.resolveProvider({ tenant: request.tenant, providerCode: request.sourceProviderCode || request.providerCode });
+        let targetContext = this.resolveProvider({ tenant: request.tenant, providerCode: request.targetProviderCode || request.providerCode });
         let transferRequest = Object.assign({}, request, {
             sourceProviderCode: sourceContext.code,
             sourceProvider: sourceContext.policy.provider,
@@ -127,16 +138,14 @@ module.exports = {
         if (!request.sourceStorageKey) {
             return targetContext.service.store(transferRequest);
         }
-        return sourceContext.service.read({
-            providerCode: sourceContext.code,
-            provider: sourceContext.policy.provider,
-            storage: sourceContext.policy.storage,
-            storageKey: request.sourceStorageKey,
-            maximumBytes: request.maximumBytes
-        }).then(buffer => targetContext.service.store(Object.assign({}, transferRequest, {
-            buffer: buffer,
-            sizeBytes: buffer.length
-        })));
+        const buffer = await this.read({
+            tenant: request.tenant, authData: request.authData,
+            providerCode: sourceContext.code, storageKey: request.sourceStorageKey, maximumBytes: maximum
+        });
+        if (request.buffer && !request.buffer.equals(buffer)) {
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Media transfer source changed');
+        }
+        return targetContext.service.store(Object.assign({}, transferRequest, { buffer, sizeBytes: buffer.length }));
     },
 
     /**
@@ -180,15 +189,15 @@ module.exports = {
      * @returns {Object} Safe provider summary.
      */
     summarizeProviders: function (request) {
-        let configuration = SERVICE.DefaultMediaStoragePolicyService.getConfiguration();
+        let configuration = SERVICE.DefaultMediaStoragePolicyService.getConfiguration(request?.tenant);
         let storage = configuration.storage || {};
         let providers = storage.providers || {};
-        let defaultProvider = storage.defaultProvider || 'local';
+        let defaultProvider = mediaPolicy.mediaPolicyText(storage, 'storage', 'defaultProvider');
         return {
             activeProviderCode: defaultProvider,
-            keyStrategyName: storage.defaultKeyStrategy || 'default',
-            delivery: SERVICE.DefaultMediaStoragePolicyService.projectDeliveryPolicy(),
-            providers: Object.keys(providers).sort().map(code => this.projectProviderSummary(code, providers[code], code === defaultProvider))
+            keyStrategyName: storage.keyStrategies?.default || mediaPolicy.mediaPolicyText(storage, 'storage', 'defaultKeyStrategy'),
+            delivery: SERVICE.DefaultMediaStoragePolicyService.projectDeliveryPolicy(request?.tenant),
+            providers: Object.keys(providers).sort().map(code => this.projectProviderSummary(code, providers[code], code === defaultProvider, request?.tenant))
         };
     },
 
@@ -198,16 +207,21 @@ module.exports = {
      * @param {string} code Provider code.
      * @param {Object} provider Provider configuration.
      * @param {boolean} active Active provider flag.
+     * @param {string} tenant Selected tenant.
      * @returns {Object} Safe provider summary.
      */
-    projectProviderSummary: function (code, provider, active) {
+    projectProviderSummary: function (code, provider, active, tenant) {
         provider = provider || {};
         let serviceName = provider.service || '';
         let service = serviceName && SERVICE ? SERVICE[serviceName] : undefined;
         let providerType = this.providerType(code);
-        let health = service && typeof service.summarizeHealth === 'function'
-            ? service.summarizeHealth({ providerCode: code, provider: provider, active: active })
-            : { status: provider.enabled === true ? 'UNKNOWN' : 'DISABLED', message: provider.enabled === true ? 'Provider health is not published yet.' : 'Provider is disabled.' };
+        let observed;
+        try {
+            observed = service?.summarizeHealth?.({ providerCode: code, provider, active, tenant });
+        } catch (_) {
+            // A failed provider check leaves the rest of the registry available for inspection.
+        }
+        const health = this.projectHealth(observed, provider.enabled === true);
         return {
             providerCode: code,
             providerType: providerType,
@@ -218,6 +232,33 @@ module.exports = {
             secretsHidden: true,
             rawPathsHidden: true
         };
+    },
+
+    /**
+     * Projects provider observations into the operator response without adapter diagnostics.
+     * @param {Object} observed Synchronous adapter observation.
+     * @param {boolean} enabled Explicit provider selection.
+     * @returns {Object} Safe status and recognized filesystem or cloud dimensions.
+     */
+    projectHealth: function (observed, enabled) {
+        const messages = {
+            AVAILABLE: 'Provider reports availability.',
+            DISABLED: 'Provider is disabled.',
+            NOT_CONFIGURED: 'A concrete storage adapter is required.',
+            UNAVAILABLE: 'Provider is unavailable.',
+            DEGRADED: 'Provider reports degraded health.',
+            UNKNOWN: 'Provider health is not available.'
+        };
+        const reported = observed?.status;
+        const status = !enabled ? 'DISABLED' : typeof reported === 'string' && Object.hasOwn(messages, reported) ? reported : 'UNKNOWN';
+        const health = { status, message: messages[status], pathExposed: false };
+        if (['SERVER_RUNTIME_FALLBACK', 'CONFIGURED_ABSOLUTE', 'CONFIGURED_RELATIVE'].includes(observed?.rootMode)) {
+            health.rootMode = observed.rootMode;
+        }
+        if (['LOCAL_FILESYSTEM', 'SHARED_FILESYSTEM', 'CLOUD_OBJECT_STORAGE'].includes(observed?.providerType)) {
+            health.providerType = observed.providerType;
+        }
+        return health;
     },
 
     /**

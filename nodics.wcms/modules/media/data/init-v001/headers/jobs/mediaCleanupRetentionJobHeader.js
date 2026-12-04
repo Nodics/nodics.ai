@@ -12,9 +12,9 @@
 /**
  * @module media/data/init-v001/headers/jobs/mediaCleanupRetentionJobHeader
  * @description Import header for saving the media cleanup retention cronjob record.
- * @layer module-data
  * @owner media
- * @override Projects may contribute later headers for customer-specific media cleanup retention jobs.
+ * @layer data
+ * @override Extend the Media Cleanup Retention Job dataset through its owner’s Init release and keep its CRON destination.
  */
 module.exports = {
     cronjob: {

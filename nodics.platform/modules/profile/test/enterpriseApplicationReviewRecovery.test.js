@@ -9,10 +9,16 @@
 
  */
 "use strict";
-/** @module profile/test/enterpriseApplicationReviewRecovery
- * @description Exercises review correlation, notification idempotency and operator recovery with controlled owner fixtures.
- * @owner profile @layer test No runtime, database, SMTP or browser acceptance is asserted.
+/**
+ * @module profile/test/enterpriseApplicationReviewRecovery
+ * @description Exercises review correlation, notification idempotency and operator recovery with controlled
+ *   owner fixtures.
+ * @layer test
+ * @owner profile
+ * @remarks No runtime, database, SMTP or browser acceptance is asserted.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
+const { intentCode: communicationIntentCode } = require("../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Enum = require("../../../../nodics.foundation/modules/nConfig/bin/enum");
@@ -296,6 +302,17 @@ function fixture() {
         ? "default"
         : undefined,
   };
+  function captureNotification(command) {
+    assert.equal(command.moduleName, "commsApi");
+    assert.equal(command.apiName, "/internal/communications");
+    assert.equal(command.methodName, "POST");
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(command.request);
+    assert.equal(captured.has({ ...command.request }), false);
+    assert.deepEqual(command.secureTransport, { required: true });
+    assert.equal(command.followRedirects, false);
+    assert.equal(command.maxAttempts, 1);
+    sent.push(structuredClone(command));
+  }
   global.SERVICE = {
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
     DefaultLoggerService: {
@@ -315,20 +332,9 @@ function fixture() {
     DefaultEnterpriseApplicationService: intake,
     DefaultModuleService: {
       invokeModule: async (command) => {
-        if (command.moduleName === "workflow") assert.deepEqual(command.targetAuthority, { publication: "OPERATIONAL" });
-        if (command.apiName === "/internal/communications") {
-          SERVICE.DefaultLoggerService.assertSensitiveRequest(command.request);
-          assert.equal(captured.has({ ...command.request }), false);
-          assert.deepEqual(command.secureTransport, {
-            required: true,
-            allowInsecureLoopback: false,
-          });
-          assert.equal(command.followRedirects, false);
-          assert.equal(command.maxAttempts, 1);
-        }
-        sent.push(structuredClone(command));
+        captureNotification(command);
         return {
-          result: { intentCode: "COMM_" + "b".repeat(64), status: "ACCEPTED" },
+          result: { intentCode: communicationIntentCode(command.tenant, command.requestBody.idempotencyKey), status: "ACCEPTED" },
         };
       },
     },
@@ -337,6 +343,7 @@ function fixture() {
     owner,
     policy,
     sent,
+    captureNotification,
     get record() {
       return record;
     },
@@ -399,18 +406,25 @@ test("notification stores the existing intent once without changing the decision
   assert.equal(f.sent[0].maxAttempts, 1);
   assert.equal(
     f.record.application.review.notification.intentCode,
-    "COMM_" + "b".repeat(64),
+    communicationIntentCode(f.sent[0].tenant, f.sent[0].requestBody.idempotencyKey),
   );
+});
+test("a different owner intent cannot be attached to the approved application", async () => {
+  const f = fixture();
+  SERVICE.DefaultModuleService.invokeModule = async command => ({
+    result: { intentCode: communicationIntentCode(command.tenant, "different-original-command"), status: "ACCEPTED" },
+  });
+  assert.equal(await f.owner.requestNotification(f.record), "UNCONFIRMED");
+  assert.equal(f.record.application.review.notification.intentCode, undefined);
 });
 test("unconfirmed delivery preserves the original message across a later copy change", async () => {
   const f = fixture();
   let attempts = 0;
   SERVICE.DefaultModuleService.invokeModule = async (command) => {
-    if (command.moduleName === "workflow") assert.deepEqual(command.targetAuthority, { publication: "OPERATIONAL" });
-    f.sent.push(structuredClone(command));
+    f.captureNotification(command);
     if (++attempts === 1) throw new Error("lost response");
     return {
-      result: { intentCode: "COMM_" + "c".repeat(64), status: "ACCEPTED" },
+      result: { intentCode: communicationIntentCode(command.tenant, command.requestBody.idempotencyKey), status: "ACCEPTED" },
     };
   };
   assert.equal(await f.owner.requestNotification(f.record), "UNCONFIRMED");
@@ -585,4 +599,21 @@ test("review workspace remains visible when intake is paused without mutating sh
   assert.equal(config.applications.reviewWorkspace.sections.length, 2);
   config.applications.review.enabled = false;
   assert.deepEqual(management.buildAccessWorkspace({ publicOnly: false }).tabs, []);
+});
+
+test("review decision mail uses the logical Comms client or its specific deployment override", async () => {
+  for (const selected of [undefined, "reviewedComms", null]) {
+    const f = fixture();
+    if (selected === undefined) delete f.policy.mail.connectionName;
+    else f.policy.mail.connectionName = selected;
+    const status = await f.owner.requestNotification(f.record);
+    if (selected === null) {
+      assert.equal(status, "UNCONFIRMED");
+      assert.equal(f.sent.length, 0);
+    } else {
+      assert.equal(status, "ACCEPTED");
+      assert.equal(f.sent[0].moduleName, "commsApi");
+      assert.equal(f.sent[0].connectionName, selected || "commsApi");
+    }
+  }
 });

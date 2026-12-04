@@ -12,7 +12,7 @@
 /**
  * @module nodics.process/modules/workflow/src/utils/statusDefinitions
  * @description Stable Process success and error status definitions used by workflow definition APIs, validation, and lifecycle services.
- * @layer utils
+ * @layer config
  * @owner workflow
  * @override Customer process overlays may add later status codes without weakening the standard lifecycle vocabulary.
  */

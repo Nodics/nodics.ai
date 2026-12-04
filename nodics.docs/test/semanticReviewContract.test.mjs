@@ -9,7 +9,9 @@
 
  */
 
-/** @module nodics.docs/test/semanticReviewContract @description Rejects unsupported or stale editorial closure without conflating it with Online or provider acceptance. @layer test @owner nodics.docs */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/semanticReviewContract @description Rejects unsupported or stale editorial closure without conflating it with Online or provider acceptance. @layer test @owner nodics.docs */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
@@ -79,6 +81,12 @@ test('the integrated backlog retains every original scope and current manual evi
     assert.equal(original.items.length, 22);
     assert.equal(current.items.length, original.items.length);
     assert.equal(new Set(current.items.map(item => item.item)).size, current.items.length);
+    const dispositions = current.items.filter(item => item.disposition === 'PASS_SOURCE_REVIEW');
+    assert.equal(current.summary.totalItems, current.items.length);
+    assert.equal(current.summary.PASS_SOURCE_REVIEW, dispositions.length);
+    assert.equal(current.summary.OPEN_CONTENT_GAP,
+        current.items.filter(item => item.disposition === 'OPEN_CONTENT_GAP').length);
+    assert.equal(current.currentRevalidation.qualifiedItems, dispositions.length);
     for (const item of original.items) {
         const result = qualifySemanticReview({ item: item.item, action: item.requestedAction }, current, catalogue.documents, root);
         assert.equal(result.status, 'closed-with-evidence', item.item + ': ' + result.reviewDiagnostic);

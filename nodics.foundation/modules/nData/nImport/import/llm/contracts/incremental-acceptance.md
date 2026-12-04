@@ -9,8 +9,13 @@ execution, validation and persistence authority. This is not a new installer.
 ## Fixture And Adoption
 
 The exact selector is `importAcceptanceFixture:incrementalAcceptance`, Sample, PLATFORM, LOCAL only,
-EXPLICIT. The predecessor is 1.0.0 in sample-v901; the successor is 1.0.1 in
-sample-v902, exclusively under `test/fixtures/incrementalAcceptance/data`.
+EXPLICIT. The active fixture uses predecessor 1.0.4 in `sample-v905` and successor 1.0.5 in
+`sample-v906`, exclusively under `test/fixtures/incrementalAcceptance/data`.
+The six header-compliant members preserve the original import operations and disabled records.
+The adjacent `historical-sources.json` retains the exact 1.0.0 and 1.0.1 sources.
+`historical-sources-1.0.2-1.0.3.json` retains the 1.0.2 and 1.0.3 manifest and member bytes. The owner regression restores each release into a disposable
+source tree, checks every original SHA-256, replays its original CURRENT receipt, and
+checks that altering any single member refuses replay.
 `incrementalAcceptanceSource(stage)` reads and checksum-verifies these bytes,
 returning the section and retained-root metadata for a disposable isolated test
 module. The test materializes that module and uses canonical Import discovery;
@@ -41,7 +46,7 @@ contains only deployment, private-provider, isolation and secret overrides.
 No registry replacement, database driver, raw collection operation, custom grant
 or authentication bypass is provided.
 
-From the Import module, explicitly authorized execution is:
+Before execution, the operator qualifies the disposable request-capture path and sets the Framework launch input `NODICS_PRIVATE_CAPTURE_QUALIFIED=true`. The owner APIs use the disposable receiver’s verified HTTPS listener. From the Import module, run:
 
 ```sh
 node test/helpers/isolatedIncrementalAcceptanceHarness.mjs --execute-isolated --output=/absolute/existing/evidence-directory
@@ -50,9 +55,9 @@ node test/helpers/isolatedIncrementalAcceptanceHarness.mjs --execute-isolated --
 This command starts its own MongoDB, Redis and normal runtime on private loopback
 ports. It never accepts a customer project/database target or restarts existing
 runtimes. Do not execute it when starting any runtime is prohibited. Native
-provider binaries, normal build dependencies and an approved runtime deployment
-grant for the exact selected deployment are prerequisites. The harness does not
-create that grant. A refusal before readiness is BLOCKED, not an attempted
+provider binaries, normal build dependencies and Profile authentication for the
+selected deployment are prerequisites. Startup and renewal use the authenticated
+service principal. Each receiver applies its own admission. The harness grants no permissions. A refusal before readiness is BLOCKED, not an attempted
 fixture import or a passed recovery scenario. Stop on that refusal; never repair
 it by adding authority from this test harness.
 
@@ -73,7 +78,7 @@ API exposure and exact destination. Inspect advertised operations before dispatc
 2. `install-predecessor` requires NOT_INSTALLED and absent fixture rows, validates
    and installs only the exact version, then records owner rows and run evidence.
 3. `edit` changes only the second fixture description through its owner update.
-4. Coordinate successor source adoption. Review UPDATE_AVAILABLE, 1.0.0 -> 1.0.1,
+4. Coordinate successor source adoption. Review UPDATE_AVAILABLE, 1.0.4 -> 1.0.5,
    exact checksum and two conditional updates in Axis before execution.
 5. `attempt-successor` requires the business edit. The first conditional update
    succeeds; the edited second row must fail without overwriting that edit. A
@@ -99,8 +104,9 @@ the complete fixture records and owner run history unchanged.
 `catalogue`, `validate`, `install`, `history`,
 `readRecords` and `updateDescription` are explicit owner adapters, not arbitrary
 raw-persistence ports. `updateDescription` must use the original record identity
-and expected description in the generated update query, request modified records,
-and reject unmatched or ambiguous results. History must retain exact selected
+and expected description in the generated update query. The private MongoDB fixture
+compares the original BSON identifier inside that query. The owner must acknowledge one
+matched and modified row with the original identity and requested description. History must retain exact selected
 release/version/checksum entries and failure/success counts. Do not log tokens.
 
 This exercises explicit FAILED-release retry, not takeover of RUNNING work or

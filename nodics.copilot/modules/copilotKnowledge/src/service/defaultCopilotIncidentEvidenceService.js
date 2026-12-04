@@ -46,6 +46,8 @@ module.exports = {
     },
     /** Validates and invokes one registered live source without model, network or database shortcuts. @param {Object} request Trusted request. @param {Object} configuration Effective config. @returns {Promise<Object>} Minimized evidence. */
     queryEvidence: async function (request, configuration) {
+        configuration = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+            ?.migratedConfiguration(request, configuration) ?? configuration);
         const runtime = SERVICE.DefaultCopilotKnowledgeRuntimeService;
         const policy = SERVICE.DefaultCopilotPolicyService;
         const context = runtime.securityContext(request, configuration);
@@ -116,18 +118,8 @@ module.exports = {
         )
             throw new CLASSES.NodicsError('ERR_CPK_00007');
         const fields = settings.fields;
-        const known = [
-            'timestamp',
-            'severity',
-            'message',
-            'correlationId',
-            'runtimeCode',
-            'serviceCode',
-            'categoryCode',
-            'operation',
-            'outcome',
-            'revision',
-        ];
+        // The authored owner field vocabulary bounds every deployment's narrower projection.
+        const known = require('../../config/properties').copilot.knowledge.externalLogs.fields;
         if (
             !Array.isArray(fields) ||
             !fields.includes('timestamp') ||
@@ -217,7 +209,9 @@ module.exports = {
             );
         if (Buffer.byteLength(JSON.stringify(events)) > 262144)
             throw new CLASSES.NodicsError('ERR_CPK_00015');
-        const current = runtime.configuration();
+        const base = runtime.configuration();
+        const current = await (SERVICE.DefaultCopilotKnowledgeDefinitionService
+            ?.migratedConfiguration(request, base) ?? base);
         const currentContext = runtime.securityContext(request, current);
         const currentSource = runtime
             .groupScope(current, currentContext, request.knowledgeGroupCodes)

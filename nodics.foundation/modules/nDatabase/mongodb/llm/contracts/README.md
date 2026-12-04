@@ -27,6 +27,13 @@ The offline cross-owner regression lives in
 Mongo adapter with a driver-only stand-in, never an installed collection. Owner
 authorization and private credential guards remain independently mandatory.
 
+## Conditional Generated Updates
+
+`updateItems` preserves an explicit `options.upsert: false` from the prepared
+generated request, including when modified snapshots are returned. A concurrent
+selector miss stays a miss even if the selected engine allows upserts by default.
+Updates without the explicit fence retain their engine defaults.
+
 ## Internal Durable Journal Persistence
 
 The existing MongoDB `compareAndSetItem` port accepts one internal policy:

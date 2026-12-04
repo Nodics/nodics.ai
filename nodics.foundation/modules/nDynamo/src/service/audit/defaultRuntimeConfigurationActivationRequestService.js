@@ -9,7 +9,9 @@
 
  */
 
+const { isCompleteGeneratedFind, isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../nDatabase/database/src/utils/utils');
 const crypto = require('crypto');
+const { runtimeGovernancePage, confirmRuntimeGovernanceSave } = require('../../utils/utils');
 
 /**
  * @module dynamo/service/audit/DefaultRuntimeConfigurationActivationRequestService
@@ -238,13 +240,11 @@ module.exports = {
                 return;
             }
             let query = this.prepareActivationRequestQuery(request);
-            requestService.get({
-                tenant: this.getTenant(request),
-                authData: request.authData,
-                query: query,
-                searchOptions: request.searchOptions || this.prepareActivationRequestSearchOptions(request)
-            }).then(success => {
-                if (!success || !/^SUC_/.test(success.code || '') || !Array.isArray(success.result)) throw new CLASSES.NodicsError('ERR_SYS_00002', 'Activation request query was not acknowledged');
+            const tenant = this.getTenant(request);
+            const searchOptions = request.searchOptions || this.prepareActivationRequestSearchOptions(request);
+            requestService.get({ tenant, authData: request.authData, query, searchOptions,
+                options: { skipItemCache: true, recursive: false } }).then(success => {
+                runtimeGovernancePage(success, tenant, query, searchOptions.pageSize);
                 resolve({
                     code: 'SUC_SYS_00000',
                     message: 'Runtime configuration activation requests fetched successfully',
@@ -315,11 +315,10 @@ module.exports = {
                 pageNumber: 1,
                 sort: { notBefore: 1, code: 1 },
             },
-            options: { recursive: false },
+            options: { recursive: false, skipItemCache: true },
         });
         if (
-            !success ||
-            !/^SUC_/.test(success.code || '') ||
+            success?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(success) ||
             !Array.isArray(success.result) ||
             success.result.length > policy.maximumBatch ||
             success.result.some(
@@ -627,6 +626,7 @@ module.exports = {
                 autData: activationContext.autData,
                 model: activationRequest.configuration
             }).then(saveResult => {
+                confirmRuntimeGovernanceSave(saveResult, activationRequest.configuration, activationContext.tenant);
                 return this.recordSchemaAccessPolicyActivation(activationContext, activationRequest, 'SUCCESS').then(auditResult => {
                     resolve({
                         saveResult: saveResult,
@@ -634,9 +634,7 @@ module.exports = {
                     });
                 });
             }).catch(error => {
-                this.recordSchemaAccessPolicyActivation(activationContext, activationRequest, 'FAILED', error).then(() => {
-                    reject(error);
-                });
+                this.recordSchemaAccessPolicyActivation(activationContext, activationRequest, 'FAILED', error).then(() => reject(error), reject);
             });
         });
     },
@@ -821,14 +819,11 @@ module.exports = {
                         code: requestCode,
                     },
                     searchOptions: { pageSize: 2, pageNumber: 1 },
-                    options: { recursive: false },
+                    options: { recursive: false, skipItemCache: true },
                 })
                 .then((success) => {
                     if (
-                        !success ||
-                        !/^SUC_/.test(success.code || '') ||
-                        !Array.isArray(success.result) ||
-                        success.result.length > 1 ||
+                        !isCompleteGeneratedFind(success, 1) ||
                         success.result.some(
                             (row) =>
                                 !row ||
@@ -933,10 +928,12 @@ module.exports = {
         return requestService.save({
             tenant: this.getTenant(request),
             authData: request.authData,
-            model: model
+            model: model,
+            options: { insertOnly: true, recursive: false }
         }).then(response => {
-            const record = response && response.result;
-            if (!response || !/^SUC_/.test(response.code || '') || !record || Array.isArray(record) || record.code !== model.code || record.revision !== 0) {
+            const record = confirmedGeneratedInsertRow(response);
+            if (!record || ['code', 'configurationType', 'configurationCode', 'requestedBy', 'requestEnterpriseCode', 'status', 'approvalStatus', 'revision']
+                .some(key => record[key] !== model[key]) || record.revision !== 0) {
                 throw new CLASSES.NodicsError('ERR_SYS_00001', 'Activation request persistence was not acknowledged; inspect before retrying');
             }
             return response;
@@ -969,7 +966,7 @@ module.exports = {
             model: { status: next.status, approvalStatus: next.approvalStatus, approvedBy: next.approvedBy,
                 approvalReason: next.approvalReason, activatedBy: next.activatedBy, revision: next.revision, lifecycle: next.lifecycle }
         });
-        if (!response || !/^SUC_/.test(response.code || '') || !response.result || response.result.acknowledged === false || response.result.matchedCount !== 1) {
+        if (!isConfirmedGeneratedRevisionUpdate(response)) {
             throw new CLASSES.NodicsError('ERR_SYS_00002', 'Activation transition was not acknowledged or is stale; inspect before retrying');
         }
         return next;
@@ -1046,35 +1043,9 @@ module.exports = {
         return authData.loginId || authData.serviceId || authData.sub || authData.code || authData.userId || authData.uid || authData.email;
     },
 
-    /**
-
-     * Retrieves separation policy information.
-
-     *
-
-     * @returns {*} Method result.
-
-     */
-
-    getSeparationPolicy: function () {
-        let governance = CONFIG.get('identityGovernance') || {};
-        return governance.separationOfDuties || {};
-    },
-
-    /**
-
-     * Executes assert actor behavior.
-
-     *
-
-     * @param {*} actor Method input.
-
-     * @returns {*} Method result.
-
-     */
-
+    /** Every persisted request, decision, claim and recovery requires its original authenticated principal. */
     assertActor: function (actor) {
-        if (!actor && this.getSeparationPolicy().requireActor !== false) {
+        if (typeof actor !== 'string' || !actor.trim() || actor !== actor.trim()) {
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'An authenticated actor is required for governed runtime changes');
         }
     },

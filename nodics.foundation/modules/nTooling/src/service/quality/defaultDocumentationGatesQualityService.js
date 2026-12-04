@@ -11,17 +11,19 @@
 
 const fs = require('fs');
 const path = require('path');
-const _ = require('lodash');
+const tooling = require('../defaultToolingCommandService');
+const bindings = require('../../../../nConfig/src/service/defaultConfigurationBindingService');
 const defaultProperties = require('../../../config/properties');
+const runtime = require('../project/defaultProjectRuntimeStartService');
 const documentationCoverage = require('./defaultDocumentationCoverageQualityService');
 const documentationNavigation = require('./defaultDocumentationNavigationQualityService');
 
 /**
  * @module nTooling/service/quality/defaultDocumentationGatesQualityService
  * @description Applies project-overridable documentation governance configuration to enforced and report-only coverage gates.
- * @layer tooling
+ * @layer service
  * @owner nTooling
- * @override Projects may override `tooling.documentationGovernance` through properties or supply an explicit `--governance` file for temporary external checks.
+ * @override Projects may extend navigation through their tooling modules and project properties. An explicit `--governance` file supplies a complete policy for an external check.
  */
 
 
@@ -57,19 +59,37 @@ module.exports = exportedService = {
             governance: JSON.parse(fs.readFileSync(governancePath, 'utf8'))
         };
     }
-    return {
-        source: 'nodics.foundation/modules/nTooling/config/properties.js#tooling.documentationGovernance',
-        governance: _.get(defaultProperties, 'tooling.documentationGovernance', {})
-    };
+    const defaults = defaultProperties.tooling.documentationGovernance;
+    const sources = ['nodics.foundation/modules/nTooling/config/properties.js#tooling.documentationGovernance'];
+    let navigation = defaults.navigation;
+    const framework = runtime.resolveFrameworkRoot(rootDir, {});
+    if (fs.realpathSync(rootDir) !== fs.realpathSync(framework)) {
+        const modules = tooling.collectModules(path.join(rootDir, 'modules'), [])
+            .filter(owner => owner.packageJson.nodics?.kind === 'tooling')
+            .sort((a, b) => tooling.compareModuleIndex(a.index, b.index) || a.path.localeCompare(b.path));
+        const projectPackage = path.join(rootDir, 'package.json');
+        if (fs.existsSync(projectPackage)) {
+            modules.push({ path: rootDir, packageJson: JSON.parse(fs.readFileSync(projectPackage, 'utf8')) });
+        }
+        for (const owner of modules) {
+            const contribution = tooling.getContributionPath(owner);
+            if (!contribution) continue;
+            const policy = tooling.readToolingSection(contribution, 'documentationGovernance', rootDir);
+            if (!policy.navigation) continue;
+            navigation = bindings.merge(navigation, policy.navigation);
+            sources.push(path.relative(rootDir, contribution) + '#tooling.documentationGovernance.navigation');
+        }
+    }
+    return { source: sources.join(' + '), governance: { ...defaults, navigation } };
 },
 
     /** Implements toArgs as an overrideable service operation. */
     toArgs: function (gate, fail, rootDir) {
     const args = [
         '--home=' + rootDir,
-        '--scope=' + (gate.scope || 'all'),
         '--limit=' + (gate.limit || 30)
     ];
+    if (gate.scope) args.push('--scope=' + gate.scope);
     if (gate.module) {
         args.push('--module=' + gate.module);
     }
@@ -99,6 +119,10 @@ module.exports = exportedService = {
     const options = documentationCoverage.createOptions((this.toArgs || exportedService.toArgs).call(this, gate, fail, rootDir));
     const report = documentationCoverage.collectCoverage(options);
     documentationCoverage.printReport(report, options.reportLimit);
+    if (fail && gate.module && report.filesChecked === 0) {
+        console.error('Enforced documentation scope matched zero files for ' + gate.module);
+        return true;
+    }
     return documentationCoverage.hasMissingDocumentation(report);
 },
 

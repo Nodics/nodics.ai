@@ -19,7 +19,7 @@ const crypto = require('crypto');
  * removes generated services/facades/controllers/tests/dist folders and regenerates
  * schema-driven runtime files and generated tests from effective definitions.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Project modules may provide module-level `clean` and `build` hooks from
  * their `nodics.js` files. Replacing this service should preserve generated artifact
  * cleanup and regeneration semantics.

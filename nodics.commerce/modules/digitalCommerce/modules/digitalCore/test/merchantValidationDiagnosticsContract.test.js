@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/test/merchantValidationDiagnosticsContract @description Proves validation diagnostics retain only owner-minted fixed stages, never private error text. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/merchantValidationDiagnosticsContract
+ * @description Proves validation diagnostics retain only owner-minted fixed stages, never private error
+ *   text.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const merchant = require("../src/service/defaultDigitalCommerceMerchantService");
@@ -92,6 +99,7 @@ for (const [stage, member, operation] of [
       nativePricingSelected: () => false, admitDelegation: async () => true,
       delegation: () => delegation, assertEntitlement() {}, merchant: async () => ({}),
       withStore: async () => ({}), scoped: () => true, validateCoupon: async () => ({ conditions: {} }),
+      redemptionDecision: async () => ({ storeRequired: false }),
       summary: () => ({}), validationCode: () => "validation", pricedBinding: () => undefined };
     if (member !== "execute") owner[member] = () => { throw error; };
     await assert.rejects(owner.validate({}), (value) => value === error);

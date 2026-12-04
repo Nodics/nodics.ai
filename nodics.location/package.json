@@ -17,9 +17,14 @@
     ],
     "nodics": {
         "kind": "group",
+        "authorityContextFamily": {
+            "code": "location",
+            "publications": ["OPERATIONAL"]
+        },
+        "authorityContextOwner": "location",
         "displayName": "Nodics Location",
         "extends": [
-            "nodics.foundation"
+            "foundation"
         ],
         "runtimeModule": true,
         "loadableByNodicsModuleLoader": true,

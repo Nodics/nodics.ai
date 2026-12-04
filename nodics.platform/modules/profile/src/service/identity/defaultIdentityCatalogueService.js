@@ -16,6 +16,8 @@
  * @owner profile
  * @override Extend through Profile services and owner-module data packs, never configuration fallbacks or cached authority.
  */
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+
 module.exports = {
   /** Rejects incomplete or unavailable authority evidence. */
   fail: function () { throw new CLASSES.NodicsError("ERR_AUTH_00003", "Identity catalogue evidence is unavailable or invalid"); },
@@ -126,11 +128,11 @@ module.exports = {
           const response = await SERVICE.DefaultIdentityCatalogueGovernanceService.read(service, { tenant: request.tenant, authData: request.authData,
             query: { code: model.code }, options: { recursive: false, skipItemCache: true },
             searchOptions: { pageSize: 2, pageNumber: 1 } });
-          if (!/^SUC_/.test(response?.code || "") ||
+          if (!isCompleteGeneratedFind(response, 1) ||
               response.success !== undefined && response.success !== true ||
               response.acknowledged !== undefined && response.acknowledged !== true || response.error ||
               response.errors && (!Array.isArray(response.errors) || response.errors.length) ||
-              !Array.isArray(response.result) || response.count !== response.result.length || response.result.length > 1 ||
+              response.count !== response.result.length ||
               response.result.some(row => row.code !== model.code || !row._id)) this.fail();
           return response.result;
         };
@@ -145,12 +147,15 @@ module.exports = {
             tenant: request.tenant, authData: request.authData, model: structuredClone(model), options: { insertOnly: true },
           });
           stage = "WRITE_ACKNOWLEDGEMENT";
-          if (!/^SUC_/.test(saved?.code || "") ||
+          const inserted = confirmedGeneratedInsertRow(saved);
+          if (!inserted || inserted.code !== model.code ||
+              (model.ownerModule && inserted.ownerModule !== model.ownerModule) ||
               saved.success !== undefined && saved.success !== true ||
               saved.acknowledged !== undefined && saved.acknowledged !== true ||
               saved.result?.acknowledged !== undefined && saved.result.acknowledged !== true || saved.error ||
               saved.errors && (!Array.isArray(saved.errors) || saved.errors.length)) this.fail();
-          if ((await read("READBACK")).length !== 1) this.fail();
+          const [original] = await read("READBACK");
+          if (!original || (model.ownerModule && original.ownerModule !== model.ownerModule)) this.fail();
         }
         result.push({ code: model.code });
       }

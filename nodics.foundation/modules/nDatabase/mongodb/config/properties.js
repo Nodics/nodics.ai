@@ -13,12 +13,10 @@
  * @module nodics.foundation/modules/nDatabase/mongodb/config/properties
  * @description Defines default nDatabase configuration used during module startup and layering.
  * @layer config
- * @owner nDatabase
+ * @owner mongodb
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
-    profileModuleReconnectTimeout: 5000,
-
     database: {
         default: {
             mongodb: {
@@ -46,36 +44,22 @@ module.exports = {
                     URI: 'mongodb://127.0.0.1:27017',
                     databaseName: 'masterLocal',
                     options: {
-                        useNewUrlParser: true,
                         maxPoolSize: 5,
                         ignoreUndefined: true,
-                        connectTimeoutMS: 60000,
-                        useUnifiedTopology: true
+                        connectTimeoutMS: 60000
                     }
                 },
                 test: {
                     URI: 'mongodb://127.0.0.1:27017',
                     databaseName: 'testLocal',
                     options: {
-                        useNewUrlParser: true,
                         maxPoolSize: 5,
                         ignoreUndefined: true,
-                        connectTimeoutMS: 60000,
-                        useUnifiedTopology: true
+                        connectTimeoutMS: 60000
                     }
                 }
             }
         }
     }
-
-
-    // const MongoClient = require('mongodb').MongoClient;
-    // const uri = "mongodb+srv://<username>:<password>@nodicsmongonode0-wzf8z.gcp.mongodb.net/test?retryWrites=true&w=majority";
-    // const client = new MongoClient(uri, { useNewUrlParser: true });
-    // client.connect(err => {
-    //   const collection = client.db("test").collection("devices");
-    //   // perform actions on the collection object
-    //   client.close();
-    // });
 
 };

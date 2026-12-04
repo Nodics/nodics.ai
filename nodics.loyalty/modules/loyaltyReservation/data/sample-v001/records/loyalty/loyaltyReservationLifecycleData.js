@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module loyaltyReservation/data/sample-v001/records/loyaltyReservationLifecycleData @description Provides captured reservation evidence for the local sample lifecycle. @layer data @owner loyaltyReservation */
+/**
+ * @module loyaltyReservation/data/sample-v001/records/loyalty/loyaltyReservationLifecycleData
+ * @description Provides captured reservation evidence for the local sample lifecycle.
+ * @owner loyaltyReservation
+ * @layer data
+ * @override Extend the Loyalty Reservation Lifecycle Sample dataset through its owner’s Sample release and keep its LOYALTY destination.
+ */
 module.exports = {
     record0: {
         code: 'sample-reservation-001',

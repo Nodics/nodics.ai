@@ -14,7 +14,13 @@
 const UTILS = require('../utils/utils');
 const SOURCE_REF = require('./defaultWasteSourceReferenceService');
 
-/** @module wasteCore/src/service/defaultWasteAssetDonationTransferService @description Coordinates Waste-side donation and recycling transfer contracts without owning logistics, recycler operations, compliance review, or Wallet/Loyalty ledger state. @layer service @owner wasteCore */
+/**
+ * @module wasteCore/src/service/defaultWasteAssetDonationTransferService
+ * @description Coordinates Waste-side donation and recycling transfer contracts without owning logistics, recycler operations, compliance review, or Wallet/Loyalty ledger state.
+ * @layer service
+ * @owner wasteCore
+ * @override A later active module can extend DefaultWasteAssetDonationTransferService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Initializes this service. */
     init: function () { return Promise.resolve(true); },
@@ -70,14 +76,12 @@ module.exports = {
             code: request.rewardSettlementPolicyCode,
             triggerType: 'DONATION',
             settlementMode: transferPolicy.rewardTransferMode,
-            walletCurrencyCode: 'SUSTAINABILITY_REWARD',
             reversalAllowed: true
         }, request.rewardSettlementPolicy || {});
         let carbonPolicy = Object.assign({
             code: request.carbonSettlementPolicyCode,
             triggerType: 'DONATION',
             settlementMode: transferPolicy.carbonTransferMode,
-            carbonUnitCode: 'CARBON_CREDIT',
             reversalAllowed: true
         }, request.carbonSettlementPolicy || {});
         return { transferPolicy: transferPolicy, rewardPolicy: rewardPolicy, carbonPolicy: carbonPolicy };

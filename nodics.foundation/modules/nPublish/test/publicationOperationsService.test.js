@@ -9,7 +9,12 @@
 
  */
 
-/** @module nPublish/test/PublicationOperationsService */
+/** @module nPublish/test/PublicationOperationsService
+ * @description Checks publication diagnostics, stuck operations, readiness and authorized recovery information.
+ * @layer test
+ * @owner publish
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const service = require('../src/service/defaultPublicationOperationsService');
 const lifecycle = require('../src/service/defaultPublicationLifecycleService');
@@ -36,7 +41,6 @@ global.SERVICE = {
         reconciledScopes.push(['outbox', request.publicationCode]); return { delivered: 1 };
     } },
     DefaultPublicationLifecycleService: {
-        getConfiguration: () => ({ lifecycle: { requireExpectedRevision: true } }),
         requireExpectedRevision: lifecycle.requireExpectedRevision, copyRequest: lifecycle.copyRequest,
         getVersionProvider: () => ({ reconcile: async publication => ({ status: 'CONSISTENT', manifestCode: publication.targetVersion }) }),
         get: async request => rows.find(item => item.code === request.publicationCode),
@@ -90,5 +94,17 @@ global.SERVICE = {
     assert.strictEqual(recovered.state, 'VALIDATING');
     assert.strictEqual(retried.expectedRevision, 2);
     await assert.rejects(service.recover({ publicationCode: 'online' }), error => error.code === 'ERR_PUB_00003');
+    const Config = require('../../nConfig/bin/config');
+    const registry = new Config();
+    registry.setProperties({ publish: { reconciliation: { correlationSearchLimit: 6, stuckAfterMs: 1000, alertFailureCount: 1 } } });
+    registry.setProperties({ publish: { reconciliation: { correlationSearchLimit: 2, stuckAfterMs: 60000, alertFailureCount: 9 } } }, 'dedicated');
+    global.CONFIG = registry;
+    const projected = Object.create(service);
+    let observedLimit;
+    projected.repository = () => ({ list: async (request, limit) => { observedLimit = limit; return rows.slice(1, 3); } });
+    const narrowed = await projected.diagnostics({ tenant: 'dedicated' });
+    assert.strictEqual(observedLimit, 2);
+    assert.deepStrictEqual(narrowed.alerts, []);
+    assert.deepStrictEqual(narrowed.stuck, []);
     console.log('publication operations service validated');
 })().catch(error => { console.error(error); process.exit(1); });

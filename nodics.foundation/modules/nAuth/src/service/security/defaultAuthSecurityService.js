@@ -27,9 +27,12 @@ const INSECURE_BOOTSTRAP_VALUES = [
  * @module nodics.foundation/modules/nAuth/src/service/security/defaultAuthSecurityService
  * @description Implements nAuth token security configuration, JWT option, and payload construction behavior.
  * @layer service
- * @owner nAuth
+ * @owner auth
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const securityDefaults = require('../../../config/properties').authSecurity;
+const browserDefaults = securityDefaults.browserAccess;
+
 module.exports = {
   /** Copies bounded JSON-only verified claims and freezes every nested value before invoking an owning validator. @param {Object} payload Verified claims. @returns {Object} Detached immutable claims. */
   cloneAuthorizationClaims: function (payload) {
@@ -96,6 +99,24 @@ module.exports = {
     };
     return freeze(JSON.parse(json));
   },
+  /** Reads deployment admission and any loaded policy of the verified tenant. Remote authorities may lack a local tenant registry. */
+  authorizationContextPolicies: function (tenant) {
+    const deployment = CONFIG.get("authSecurity")?.sessionContextValidation;
+    if (!tenant || !CONFIG.getProperties?.(tenant)) return [deployment];
+    const scoped = CONFIG.get("authSecurity", tenant)?.sessionContextValidation;
+    if (!scoped) throw new CLASSES.NodicsError("ERR_AUTH_00001");
+    return [deployment, scoped];
+  },
+
+  /** Resolve only the qualified deployment-selected validator; a tenant may refuse this owner. */
+  authorizationContextValidator: function (tenant) {
+    const policies = this.authorizationContextPolicies(tenant);
+    const name = policies[0]?.validatorService;
+    if (typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name) ||
+        policies.some(policy => policy?.qualified !== true || policy.validatorService !== name) ||
+        typeof SERVICE[name]?.validate !== "function") throw new CLASSES.NodicsError("ERR_AUTH_00001");
+    return SERVICE[name];
+  },
   /**
    * Requires current capability-owner admission for a signed session context;
    * stamps alone never establish live consent or membership authority.
@@ -108,11 +129,12 @@ module.exports = {
     try {
       if (payload.sessionContext === undefined) {
         if(!["human","customer"].includes(payload.principalType))return true;
-        const policy = (CONFIG.get("authSecurity") || {}).sessionContextValidation;
-        if(policy?.qualified === true && policy.requiredPrincipalTypes !== undefined){
-          if(!Array.isArray(policy.requiredPrincipalTypes) || policy.requiredPrincipalTypes.length>2 ||
-            policy.requiredPrincipalTypes.some(value=>!["human","customer"].includes(value)))throw new Error("Invalid required context policy");
-          if(policy.requiredPrincipalTypes.includes(payload.principalType))throw new Error("Missing required person context");
+        for (const policy of this.authorizationContextPolicies(payload.tenant)) {
+          if (policy?.qualified !== true || policy.requiredPrincipalTypes === undefined) continue;
+          const types = policy.requiredPrincipalTypes;
+          if (!Array.isArray(types) || types.length > 2 ||
+              types.some(type => !["human", "customer"].includes(type)) || types.includes(payload.principalType))
+            throw new Error("Missing or invalid required person context");
         }
         return true;
       }
@@ -135,22 +157,14 @@ module.exports = {
         throw new Error("Invalid context");
       // Capture signed coordinates before awaiting the selected owner.
       const { owner, code, version } = context;
-      const policy = (CONFIG.get("authSecurity") || {})
-        .sessionContextValidation;
-      if (
-        policy?.qualified !== true ||
-        typeof policy.validatorService !== "string" ||
-        !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(policy.validatorService)
-      )
-        throw new Error("Unavailable validator");
-      const validator = SERVICE[policy.validatorService];
-      if (typeof validator?.validate !== "function")
-        throw new Error("Unavailable validator");
+      const tenant = payload.tenant;
+      const validator = this.authorizationContextValidator(tenant);
       const proof = await validator.validate(
         this.cloneAuthorizationClaims(payload),
         authToken,
       );
       if (
+        payload.tenant !== tenant || this.authorizationContextValidator(tenant) !== validator ||
         payload.sessionContext !== context ||
         context.owner !== owner ||
         context.code !== code ||
@@ -264,23 +278,26 @@ module.exports = {
         "Local bootstrap identity sources are disabled outside explicit local/test configuration",
       );
     }
+    const validation = { compatibility: {
+      allowLocalBootstrapIdentity: localSource && security.compatibility.allowLocalBootstrapIdentity === true,
+    } };
     this.validateBootstrapSecretValue(
       "adminPassword",
       identity.adminPassword,
       policy.minimumPasswordLength,
-      security,
+      validation,
     );
     this.validateBootstrapSecretValue(
       "servicePassword",
       identity.servicePassword,
       policy.minimumPasswordLength,
-      security,
+      validation,
     );
     this.validateBootstrapSecretValue(
       "serviceApiKey",
       identity.serviceApiKey,
       policy.minimumApiKeyLength,
-      security,
+      validation,
     );
     if (identity.adminPassword === identity.servicePassword) {
       throw new Error(
@@ -305,10 +322,14 @@ module.exports = {
     minimumLength,
     security,
   ) {
+    const minimum = typeof minimumLength === "string" && minimumLength.trim() ? Number(minimumLength) : minimumLength;
+    if (!Number.isSafeInteger(minimum) || minimum < 1)
+      throw new Error("Invalid bootstrap credential minimum length for " + name);
+    if (typeof value !== "string" || value.length === 0)
+      throw new Error("A bootstrap " + name + " must be supplied");
     const normalized = typeof value === "string" ? value.toLowerCase() : "";
     const insecure =
-      typeof value !== "string" ||
-      value.length < minimumLength ||
+      value.length < minimum ||
       INSECURE_BOOTSTRAP_VALUES.indexOf(normalized) >= 0 ||
       normalized.indexOf("change-me") >= 0;
     if (
@@ -332,9 +353,15 @@ module.exports = {
   getJwtSecret: function (config) {
     const security = this.getSecurityConfiguration(config);
     const secret = security.jwt.secret || this.read(config, "jwtSecretKey");
+    const configured = security.jwt.minimumSecretLength;
+    const minimum = configured === undefined ? securityDefaults.jwt.minimumSecretLength :
+      typeof configured === "string" && configured.trim() ? Number(configured) : configured;
+    if (!Number.isSafeInteger(minimum) || minimum < securityDefaults.jwt.minimumSecretLength) {
+      throw new Error("Invalid JWT minimum secret length");
+    }
     const insecure =
       typeof secret !== "string" ||
-      secret.length < security.jwt.minimumSecretLength ||
+      secret.length < minimum ||
       INSECURE_SECRETS.includes(secret.toLowerCase());
     if (
       insecure &&
@@ -430,7 +457,7 @@ module.exports = {
     const browser = security.browserAccess || {};
     const normalized = String(moduleName || "").trim();
     const pattern = new RegExp(
-      browser.moduleNamePattern || "^[A-Za-z][A-Za-z0-9_-]{0,127}$",
+      browser.moduleNamePattern || browserDefaults.moduleNamePattern,
     );
     if (!pattern.test(normalized)) {
       throw new Error(
@@ -438,10 +465,14 @@ module.exports = {
       );
     }
     const configured = browser.moduleAudiences || {};
-    return (
-      configured[normalized] ||
-      String(browser.audiencePrefix || "nodics-module:") + normalized
-    );
+    const audience = Object.hasOwn(configured, normalized) ? configured[normalized] : undefined;
+    if (audience !== undefined && audience !== null && audience !== "") {
+      if (typeof audience !== "string" || !audience.trim()) {
+        throw new Error("A browser module audience must be a nonblank string");
+      }
+      return audience;
+    }
+    return String(browser.audiencePrefix || browserDefaults.audiencePrefix) + normalized;
   },
 
   /**

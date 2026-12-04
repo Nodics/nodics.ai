@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import writeEnvironment from './helpers/environmentFixture.cjs';
 
@@ -22,6 +23,10 @@ import writeEnvironment from './helpers/environmentFixture.cjs';
  * Terminal-exit cases inject nSystem contributor diagnostics. Default Local public
  * /health/ready has no data.checks, so these cases do not qualify live early exit
  * in that composition; registration can stop retrying while readiness times out.
+ * @module nTooling/test/projectTopologyLifecycleContract.test
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 test('independent topology selection, dependency failures and supervisor ownership', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'topology-contract-')));
@@ -36,6 +41,18 @@ test('independent topology selection, dependency failures and supervisor ownersh
     process.env.ENV = 'qa';
     process.env.NODICS_FRAMEWORK_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
     const topology = await import('../src/service/project/defaultProjectTopologyService.mjs');
+    const frameworkRoot = fs.realpathSync(fileURLToPath(new URL('../../../../', import.meta.url)));
+    for (const [script, selectedServers] of [
+      ['test:topology', 'authority'], ['test:topology:consolidated', 'authority'],
+      ['test:topology:modular', 'authority,worker'],
+    ]) {
+      const child = spawnSync('npm', ['run', script, '--', '--project=' + root, '--environment=qa', '--server=' + selectedServers], {
+        cwd: frameworkRoot, env: { ...process.env, ENV: 'empty' }, encoding: 'utf8', timeout: 20000,
+      });
+      assert.ifError(child.error);
+      assert.notEqual(child.status, 0);
+      assert.match(child.stderr, /Readiness requires this project topology supervisor/);
+    }
     const selected = topology.selectRuntimes();
     assert.deepEqual(selected.map(runtime => runtime.code), ['authority', 'worker']);
     assert.equal(selected[0].readyPath, '/nodics/system/v0/health/ready');
@@ -65,6 +82,30 @@ test('independent topology selection, dependency failures and supervisor ownersh
     assert.equal(topology.isOwnedSupervisor(state, () => 'node unrelated.js'), false);
     assert.equal(topology.isOwnedSupervisor(state, () => { throw new Error('PID gone'); }), false);
     const ownedState = { ...state, children: [{ code: 'authority', pid: 201 }, { code: 'worker', pid: 202 }] };
+    const topologyProfile = { environment: 'qa',
+      manifest: { runtimeTopology: { monoServer: 'authority', modularServers: ['authority', 'worker'] } },
+      backendRuntimes: selected.map(runtime => ({ ...runtime, server: runtime.code + 'Server' })) };
+    const checks = [];
+    const smoke = (mode, selection, profile = topologyProfile) => topology.smokeSelectedTopology(mode, selection, {
+      topology: profile, assertReady: (codes, input) => topology.assertTopologyReadiness(codes, {
+        ...input, state: ownedState, owned: () => true,
+        probe: async runtime => { checks.push(runtime.code); return { data: { status: 'UP' } }; },
+      }),
+    });
+    assert.deepEqual((await smoke('consolidated')).runtimeCodes, ['authority']);
+    assert.deepEqual((await smoke('modular', ['authorityServer', 'worker'])).runtimeCodes, ['authority', 'worker']);
+    assert.equal((await smoke('modular')).scope, 'SUPERVISED_RUNTIME_READINESS');
+    assert.deepEqual(checks, ['authority', 'authority', 'worker', 'authority', 'worker']);
+    await assert.rejects(smoke('consolidated', ['absent']), /Unknown or ambiguous/);
+    await assert.rejects(smoke('modular', ['worker']), /at least two/);
+    await assert.rejects(smoke('modular', ['worker', 'authority']), /declared after/);
+    await assert.rejects(smoke('modular', ['authority', 'authorityServer']), /distinct explicit/);
+    await assert.rejects(smoke('consolidated', undefined, { ...topologyProfile, manifest: {} }), /Select one/);
+    await assert.rejects(smoke('consolidated', ['authority'], { ...topologyProfile,
+      backendRuntimes: [{ code: 'authority', readinessChecks: [{ method: 'POST' }] }] }), /read-only/);
+    await assert.rejects(topology.smokeSelectedTopology('consolidated', ['authority'], {
+      topology: topologyProfile, assertReady: () => Promise.reject(new Error('supervisor unavailable')),
+    }), /supervisor unavailable/);
     const calls = [];
     const dependencies = { runtimes: selected, state: ownedState, owned: () => true,
       probe: async runtime => { calls.push(runtime.code); return { data: { status: 'UP' } }; } };
@@ -152,6 +193,14 @@ test('independent topology selection, dependency failures and supervisor ownersh
     const result = await topology.preflight();
     for (const [id, status] of [['runtime-dependencies', 'PASSED'], ['framework-root', 'PASSED'], ['database-authority', 'DEFERRED_TO_RUNTIME_READINESS']])
       assert.equal(result.checks.find(check => check.id === id)?.state, status);
+    delete process.env.NODICS_FRAMEWORK_ROOT;
+    const installed = (await topology.preflight()).checks.find(check => check.id === 'framework-root');
+    assert.equal(installed.state, 'PASSED');
+    assert.equal(fs.realpathSync(installed.path), frameworkRoot);
+    process.env.NODICS_FRAMEWORK_ROOT = path.relative(root, frameworkRoot);
+    const relative = (await topology.preflight()).checks.find(check => check.id === 'framework-root');
+    assert.equal(relative.state, 'PASSED');
+    assert.equal(fs.realpathSync(relative.path), frameworkRoot);
     process.env.NODICS_FRAMEWORK_ROOT = path.join(root, 'missing-framework');
     assert.equal((await topology.preflight()).ready, false);
     const source = fs.readFileSync(new URL('../src/service/project/defaultProjectTopologyService.mjs', import.meta.url), 'utf8');

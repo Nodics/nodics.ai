@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nValidator/src/router/appConfig
- * @description Defines nValidator route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for validator HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nValidator
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

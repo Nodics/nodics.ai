@@ -11,6 +11,7 @@
 
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const mutations = new WeakMap(), admissions = new WeakMap(), fences = new WeakMap();
 const failures = new WeakMap();
 
@@ -33,7 +34,7 @@ module.exports = {
             !budget.identifier(enterprise) || [r.enterpriseCode, r.entCode, auth.enterpriseCode, auth.entCode].some(value => value !== undefined && value !== enterprise) ||
             [r.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== r.tenant) ||
             !budget.identifier(result.distributionStoreCode) ||
-            !SERVICE.DefaultPromotionPublicationService?.deliveryEnabled({ tenant: r.tenant, storeCode: result.distributionStoreCode })) this.fail();
+            !(await SERVICE.DefaultPromotionPublicationService?.deliveryEnabled({ tenant: r.tenant, storeCode: result.distributionStoreCode }))) this.fail();
         const original = { tenant: r.tenant, enterpriseCode: enterprise, authData: structuredClone(auth), storeCode: r.storeCode },
             actor = auth.principalId || auth.loginId || auth.code;
         if (original.authData.tokenType !== 'access' || original.authData.principalType !== 'human' ||
@@ -111,7 +112,7 @@ module.exports = {
             admission.policyFingerprint !== binding.policyFingerprint || !isDeepStrictEqual(admission.contribution, binding.admissionContribution) ||
             binding.admissionCommandReference !== undefined && admission.commandReference !== binding.admissionCommandReference) this.fail();
         if (envelope.mutationType === 'RELEASE') return true;
-        SERVICE.DefaultCouponSellerAuthorizationService.proof({ enterpriseCode: binding.sellerEnterpriseCode }, {
+        SERVICE.DefaultCouponSellerAuthorizationService.proof({ tenant: binding.tenant, enterpriseCode: binding.sellerEnterpriseCode }, {
             promotionCode: binding.promotionCode, issuerEnterpriseRef: binding.issuerEnterpriseRef,
             vendorEnterpriseRef: binding.vendorEnterpriseRef, sellerAuthorizationProof: binding.sellerAuthorizationProof,
         }, current);
@@ -147,9 +148,7 @@ module.exports = {
         let response;
         try { response = await seller.writeCoupon(command); }
         finally { fences.delete(command); }
-        SERVICE.DefaultPromotionBudgetMutationService.envelope(response);
-        const result = operation.unwrap(response);
-        if (result?.acknowledged !== true || result.matchedCount !== 1 || result.modifiedCount !== 1) this.fail();
+        if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail();
         const saved = (await this.stock(expected.admitted, transactionContext)).coupon;
         if (saved.status !== 'CLAIMED' || saved.revision !== coupon.revision + 1 || this.purchaseFingerprint(saved) !== envelope.purchaseFingerprint) this.fail();
         return { couponRevisionBefore: coupon.revision, couponRevisionAfter: saved.revision };

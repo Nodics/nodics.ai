@@ -26,55 +26,6 @@
         "init-v001/records/identity/wasteRewardPermissionData.js": "9595115503b6b02ff76c0e9e238e2547e32d85bee6f5f75777b0fc042c65476a"
       }
     },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "wasteReward",
-      "version": "0.0.1",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 1,
-      "components": 1,
-      "routes": 1,
-      "releaseChecksum": "8cb4176049f6767e9d938071a4a561a259c994e44c09640d3e663d077279b3cc",
-      "generatedHashes": {
-        "docs-v001/headers/100_wasteRewardDocumentationContentPackHeader.js": "ec157e376c80b098edaa7edba03a3bccbd81e2a8030d2a83d5841339199f9555",
-        "docs-v001/records/documentation/wasteRewardDocumentationComponentData.js": "81ca158db0ffcc138f23415424ec577f37d7e86b19231b243ed6950d02459137",
-        "docs-v001/records/documentation/wasteRewardDocumentationNodeData.js": "930a4bc5a9f798da588ee99435e6014a32991329adbc90c94b048bb1239eee31",
-        "docs-v001/records/documentation/wasteRewardDocumentationPageData.js": "68f08019f67f9c0acb7261092f7f78aaabb4776e5f1210655049e8507e88733f",
-        "docs-v001/records/documentation/wasteRewardDocumentationPageMetadataData.js": "9049da0998860074425d94ffb5a9a38abc5dda61de1ab5c17f9392e24694edc6",
-        "docs-v001/records/documentation/wasteRewardDocumentationPublicationStateData.js": "aede52bcd855d429b85bc2fc6ec009f2c503f3961e8e59d6747bf075a9d45401",
-        "docs-v001/records/documentation/wasteRewardDocumentationRouteData.js": "ed1cba3d914c8a2dd9fa1dc23957040e98f9ba632cc6221de51fe2c969d7416a",
-        "docs-v001/records/documentation/wasteRewardDocumentationSearchMetadataData.js": "dbeb03ece591f1fafd4fa7643f0dfd1bd76367d6aa740a4cd82834246ceb2da8"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ]
-    },
     "participantAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
@@ -112,6 +63,55 @@
           "version": "0.0.1",
           "checksum": "7f10365d6fdc95a42c8893a9d05e885d88b4d924a2b7b12e32860b61ecfb4777",
           "partition": "DEFAULT"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "wasteReward",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "11d1dffb38eec943020126166cdde6ea85facb265a5f35c4ddc29a846be91ca6",
+      "generatedHashes": {
+        "docs-v001/records/documentation/wasteRewardDocumentationComponentData.js": "d881456f70e47cd3323035f47cc5db5fde68da323defb7668ffebaeb2fb74b0c",
+        "docs-v001/records/documentation/wasteRewardDocumentationNodeData.js": "2f40f144fdef5324e5ba685998f90c0f74a501ea303b5459e5a729b75e1843e1",
+        "docs-v001/records/documentation/wasteRewardDocumentationPageData.js": "d4092217a3b171599e23c7c17e2a09ac382ad30912f5ec509117e0817da951f3",
+        "docs-v001/records/documentation/wasteRewardDocumentationPageMetadataData.js": "eaad2aaeb8589ec9b74751eb4cb61b7336d5ff3fc11df90f1f68d17a835e9af8",
+        "docs-v001/records/documentation/wasteRewardDocumentationRouteData.js": "a4445de4fd2736186f55ec915d5df0c59af4e03224f8777b329fd5453ae59cf0",
+        "docs-v001/records/documentation/wasteRewardDocumentationSearchMetadataData.js": "5609a4a97d483b0f2dbeb5b3373297b7eb4bae19ca9f11a3d0e646b2f19f40d6",
+        "docs-v001/headers/100_wasteRewardDocumentationRelease002ContentPackHeader.js": "305092ce90333d73926bc01a3d48179bbecafcc899288d92079cf6ae0ed76f17",
+        "docs-v001/records/documentation/wasteRewardDocumentationRelease002PublicationStateData.js": "a2a0a718a9b23dd2a46b72e74603222a13d4c21582d2216b83eb7edafb589c39"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
         }
       ]
     }

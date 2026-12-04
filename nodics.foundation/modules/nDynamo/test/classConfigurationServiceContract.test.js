@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/test/classConfigurationServiceContract.test
  * @description Validates persisted and runtime class configuration behavior for dynamic Nodics service classes.
  * @layer test
- * @owner nDynamo
+ * @owner dynamo
  * @override Projects may add focused dynamic-class fixtures beside this test while preserving class configuration contracts.
  */
 const assert = require('assert');
@@ -48,7 +48,7 @@ function resetGlobals() {
          * @returns {*} Method result.
          */
         get: function (key) {
-            return key === 'defaultTenant' ? 'default' : undefined;
+            return { defaultTenant: 'default', defaultPageSize: 1 }[key];
         }
     };
     global.CLASSES = {
@@ -57,7 +57,6 @@ function resetGlobals() {
     global.SERVICE = {
         DefaultClassConfigurationService: service
     };
-    global.GLOBAL = global;
     service.LOG = {
         /**
          * Records debug output for the test fixture.
@@ -83,9 +82,10 @@ function resetGlobals() {
 function setPersistedBody(body) {
     service.get = function () {
         if (!body) {
-            return Promise.resolve({ result: [] });
+            return Promise.resolve({ code: 'SUC_FIND_00000', result: [], count: 0 });
         }
         return Promise.resolve({
+            code: 'SUC_FIND_00000', count: 1,
             result: [{
                 code: 'defaultDynamicClassService',
                 type: 'SERVICE',
@@ -99,7 +99,7 @@ async function run() {
     resetGlobals();
     setPersistedBody('module.exports = { ping: function () { return "pong"; } };');
     const classBody = await service.getClass({ className: 'defaultDynamicClassService' });
-    assert(classBody.includes('module.exports = { ping: function () { return pong; } };'));
+    assert.equal(classBody, 'module.exports = { ping: function () { return "pong"; } };');
 
     resetGlobals();
     setPersistedBody(null);
@@ -154,45 +154,69 @@ async function run() {
     assert(Buffer.isBuffer(savedRequest.model.body));
 
     resetGlobals();
-    global.SERVICE.DefaultDynamicClassService = {
-        /**
-         * Executes sum behavior.
-         *
-         * @param {*} first Method input.
-         * @param {*} second Method input.
-         * @returns {*} Method result.
-         */
-        sum: function (first, second) {
-            return first + second;
-        },
-        /**
-         * Executes async ping behavior.
-         *
-         * @returns {*} Method result.
-         */
-        asyncPing: function () {
-            return Promise.resolve('pong');
-        }
+    let dispatches = 0;
+    global.SERVICE.DefaultDynamicClassService = { ping() { dispatches++; } };
+    await assert.rejects(service.executeClass({ body: {
+        type: 'SERVICE', className: 'defaultDynamicClassService', operationName: 'ping'
+    } }), error => error.code === 'ERR_AUTH_00003');
+    assert.equal(dispatches, 0);
+    let reads = 0;
+    service.get = async () => { reads++; return { result: [] }; };
+    await assert.rejects(service.updateClass({ type: 'UNKNOWN', className: 'sampleClass' }),
+        error => error.code === 'ERR_SYS_00001');
+    await assert.rejects(service.getSnapshot({ type: 'UNKNOWN', className: 'sampleClass' }),
+        error => error.code === 'ERR_SYS_00001');
+    for (const event of [{}, { data: { models: [] } }, { data: { models: [''] } }]) {
+        await assert.rejects(service.classUpdateEventHandler({ event }),
+            error => error.code === 'ERR_SYS_00001');
+    }
+    assert.equal(reads, 0);
+    service.get = async () => ({ result: [{ code: 'sampleClass', type: 'UNKNOWN', active: true }] });
+    await assert.rejects(service.loadPersistedClasses(), error => error.code === 'ERR_SYS_00001');
+    const deactivated = { code: 'sampleClass', type: 'SERVICE', active: false };
+    let read;
+    service.get = async query => { read = query; return { code: 'SUC_FIND_00000', count: 1, result: [deactivated] }; };
+    await assert.rejects(service.loadPersistedClasses(), error => error.code === 'ERR_SYS_00001');
+    assert.deepEqual(read, { tenant: 'default', query: { active: true }, options: { skipItemCache: true },
+        searchOptions: { pageNumber: 1, pageSize: 1, sort: { code: 1 } } });
+    await assert.rejects(service.classUpdateEventHandler({ event: { data: { models: ['sampleClass'] } } }),
+        error => error.code === 'ERR_SYS_00001');
+    assert.deepEqual(read, { tenant: 'default', query: { active: true, code: { $in: ['sampleClass'] } },
+        options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 1 } });
+    const failed = new Error('original read failure');
+    service.get = async () => { throw failed; };
+    await assert.rejects(service.loadPersistedClasses(), error => error === failed);
+    for (const response of [
+        { code: 'ERR_DBS_00000', result: [] },
+        { code: 'SUC_RES_00001', result: [] },
+        { code: 'SUC_FIND_00000', acknowledged: false, result: [] },
+        { code: 'SUC_FIND_00000', failed: true, result: [] },
+        { error: 'read failed', result: [] },
+        { success: false, result: [] },
+        { result: {} },
+        { result: [{ code: 'sampleClass', tenant: 'anotherTenant' }] },
+        { result: [{ code: 'sampleClass' }, { code: 'sampleClass' }] }
+    ]) {
+        service.get = async () => response;
+        await assert.rejects(service.loadPersistedClasses(), error => error.code === 'ERR_SYS_00001');
+    }
+    service.get = async () => ({ result: [{ code: 'wrongClass' }] });
+    await assert.rejects(service.getClass({ className: 'sampleClass' }), error => error.code === 'ERR_SYS_00001');
+    const pages = [];
+    const first = { code: 'sampleClass', type: 'SERVICE', active: true, body: Buffer.from('module.exports = {};') };
+    service.get = async input => {
+        pages.push(input.searchOptions.pageNumber);
+        return input.searchOptions.pageNumber === 1 ? { code: 'SUC_FIND_00000', count: 2, result: [first] } :
+            { code: 'SUC_SAVE_00000', result: [] };
     };
-    const syncExecution = await service.executeClass({
-        body: {
-            type: 'SERVICE',
-            className: 'defaultDynamicClassService',
-            operationName: 'sum',
-            params: [2, 3]
-        }
-    });
-    assert.strictEqual(syncExecution.response, 5);
+    await assert.rejects(service.loadPersistedClasses(), error => error.code === 'ERR_SYS_00001');
+    assert.deepEqual(pages, [1, 2]);
+    assert.equal(Object.hasOwn(SERVICE, 'SampleClass'), false);
+    service.get = async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] });
+    assert.equal(await service.loadPersistedClasses(), true);
+    delete service.get;
+    assert.equal(await service.loadPersistedClasses(), true);
 
-    const asyncExecution = await service.executeClass({
-        body: {
-            type: 'SERVICE',
-            className: 'defaultDynamicClassService',
-            operationName: 'asyncPing',
-            isReturnPromise: true
-        }
-    });
-    assert.strictEqual(asyncExecution, 'pong');
 }
 
 run().then(() => {

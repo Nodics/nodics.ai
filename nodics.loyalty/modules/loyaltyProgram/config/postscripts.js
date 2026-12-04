@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyProgram/config/postscripts @description Reserves loyaltyProgram post-start configuration. @layer config @owner loyaltyProgram */
+/**
+ * @module loyaltyProgram/config/postscripts
+ * @description Reserves loyaltyProgram post-start configuration.
+ * @layer config
+ * @owner loyaltyProgram
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {
 
 };

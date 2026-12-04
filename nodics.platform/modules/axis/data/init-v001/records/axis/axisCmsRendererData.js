@@ -103,7 +103,7 @@ module.exports = withAxisOwnership({
     "record10": {
         "code": "axisAssistantWorkspaceComponentType",
         "renderer": "axis.component.assistant-workspace",
-        "contractVersion": 0,
+        "contractVersion": 1,
         "channels": [
             "web",
             "mobile-webview"

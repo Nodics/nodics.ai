@@ -12,12 +12,18 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 /**
  * @module profile/test/customerRegistrationPlacementContract
- * @description Isolated registration placement regressions for import-shaped requests and independent Customer subjects; no runtime records or credentials are created.
+ * @description Isolated registration placement regressions for import-shaped requests and independent
+ *   Customer subjects; no runtime records or credentials are created.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const profileRegistrationDefaults = require("../config/properties").identityGovernance.customerRegistration;
+assert.equal(profileRegistrationDefaults.group, "customerUserGroup");
+assert.equal(profileRegistrationDefaults.principalType, "customer");
+assert.equal(profileRegistrationDefaults.active, true);
 const registration = require("../src/service/customer/defaultCustomerRegistrationService");
 const customer = require("../src/service/customer/defaultCustomerService");
 
@@ -96,10 +102,11 @@ function fixture() {
   };
   const owner = {
     ...customer,
-    get: async () => ({ code: "SUC_DBS_00000", result: [] }),
-    save: async () => {
+    get: async () => ({ code: "SUC_FIND_00000", result: [] }),
+    save: async request => {
       calls.save++;
-      return { code: "SUC_DBS_00000", result: [{ code: "target" }] };
+      assert.equal(request.options.insertOnly, true);
+      return { code: "SUC_SAVE_00000", result: { _id: "target-id", code: "target", loginId: request.model.loginId } };
     },
   };
   SERVICE.DefaultPipelineService = {
@@ -511,4 +518,105 @@ test("ordinary admitted import registers its target without eligibility or admin
   assert.equal(f.calls.save, 1);
   assert.equal(f.calls.decision, 0);
   assert.equal(request.authData.entCode, "source");
+});
+
+
+test("the real registration pipeline runs only implemented steps and preserves a later verified extension", async t => {
+  const old = new Map(["CONFIG","CLASSES","UTILS","SERVICE","PIPELINE","_"].map(key => [key,Object.getOwnPropertyDescriptor(global,key)]));
+  const methods = ["toUpperCaseFirstChar","toLowerCaseFirstChar","toUpperCaseEachWord","toLowerCaseEachWord"];
+  const strings = new Map(methods.map(key => [key,Object.getOwnPropertyDescriptor(String.prototype,key)]));
+  t.after(() => {
+    for (const [target, map] of [[global, old], [String.prototype, strings]])
+      for (const [key, descriptor] of map) if (descriptor) Object.defineProperty(target,key,descriptor); else delete target[key];
+  });
+  const f = fixture();
+  const base = "../../../../nodics.foundation/modules/";
+  const pipeline = require(base + "nPipeline/src/service/pipeline/defaultPipelineService");
+  const profile = require("../src/pipelines/pipelines").customerRegistrationHandlerPipeline;
+  const defaultPipeline = require(base + "nPipeline/src/pipelines/pipelines").defaultPipeline;
+  require(base + "nConfig/config/prescripts").addStringCamelCaseFunction();
+  const log = {debug() {}, warn() {}, error() {}};
+  global._ = require("lodash");
+  global.UTILS = { generateUniqueCode: () => "test", isObject: _.isPlainObject };
+  CLASSES.NodicsError.enrich = error => error;
+  CLASSES.PipelineHead = require(base + "nPipeline/src/lib/pipelineHead");
+  CLASSES.PipelineNode = require(base + "nPipeline/src/lib/pipelineNode");
+  SERVICE.DefaultLoggerService = { createLogger: () => log, inheritRequestPrivacy() {}, isSensitiveRequest: () => true };
+  SERVICE.DefaultPipelineService = {...pipeline, LOG: log};
+  SERVICE.DefaultCustomerRegistrationService = {...registration, LOG: log};
+  const baseGet = CONFIG.get;
+  CONFIG.get = key => key === "identityGovernance" ? {
+    ...baseGet(key), customerRegistration: { ...baseGet(key).customerRegistration, group: "customer", principalType: "customer", active: true },
+  } : baseGet(key);
+  const steps = ["validateRequest","validateIfCustomerExist","validateConfirmPassword","createCustomer"];
+  assert.deepEqual(Object.keys(profile.nodes), steps);
+  for (const [index, step] of steps.entries()) {
+    assert.equal(profile.nodes[step].handler, "DefaultCustomerRegistrationService." + step);
+    assert.equal(typeof SERVICE.DefaultCustomerRegistrationService[step], "function");
+    assert.equal(profile.nodes[step].success, steps[index+1] || "successEnd");
+  }
+  global.PIPELINE = {defaultPipeline, customerRegistrationHandlerPipeline: structuredClone(profile)};
+  const make = () => ({tenant:"t",enterprise:{code:"business"},authData:{principalType:"human",type:"Employee",entCode:"business"},
+    model:{loginId:"target@example.invalid", password:{password:"synthetic",confirmPassword:"synthetic"}}});
+  const first = await f.owner.signUp(make());
+  assert.equal(first.result.code,"target");
+  assert.equal(f.calls.save,1);
+  const invalid = make(); invalid.model.password.confirmPassword = "mismatch";
+  await assert.rejects(f.owner.signUp(invalid), {code:"ERR_PRFL_00003"});
+  assert.equal(f.calls.save,1);
+  // A later module still supplies its own complete node and implementation.
+  const selected = PIPELINE.customerRegistrationHandlerPipeline.nodes;
+  selected.createCustomer.success = "additionalApprovalEvidence";
+  selected.additionalApprovalEvidence = {type:"function",handler:"DefaultRegistrationExtension.evidence",success:"successEnd"};
+  let calls = 0;
+  SERVICE.DefaultRegistrationExtension = {evidence: (request,response,process) => {
+    calls++; assert.equal(request.tenant,"t"); assert.equal(response.success.result.code,"target");
+    process.nextSuccess(request,response);
+  }};
+  await f.owner.signUp(make());
+  assert.equal(calls,1);
+  f.deny();
+  await assert.rejects(f.owner.signUp(make()), {code:"ERR_PROFILE_MEMBERSHIP_FORBIDDEN"});
+  assert.equal(f.calls.save,2); assert.equal(calls,1);
+});
+
+test('customer login-format validation uses the routed tenant and keeps rejected identities out of errors', async t => {
+  const prior = { CONFIG: global.CONFIG, SERVICE: global.SERVICE };
+  t.after(() => Object.assign(global, prior));
+  const intercept = require('../src/service/interceptors/defaultCustomerLoginIdInterceptorService');
+  const validator = require('../src/service/validators/defaultLoginIdAsEmailValidatorService');
+  const defaults = require('../config/properties').profile;
+  const scopes = [];
+  global.CONFIG = { get(key, tenant) {
+    assert.equal(key, 'profile');
+    scopes.push(tenant);
+    return tenant === 'strict' ? { ...defaults, loginIdFormat: 'email' } : defaults;
+  } };
+  global.SERVICE = { DefaultLoginIdAsEmailValidatorService: validator };
+  const input = loginId => ({ tenant: 'strict', model: { tenant: 'default', loginId } });
+  assert.equal(await intercept.validateLoginId(input('guest')), true);
+  assert.equal(await intercept.validateLoginId(input('fixture@example.invalid')), true);
+  await assert.rejects(intercept.validateLoginId(input('rejected-example')), error =>
+    error instanceof Error && !error.message.includes('rejected-example'));
+  assert.equal(await intercept.validateLoginId({ tenant: 'default', model: { loginId: 'arbitrary' } }), true);
+  assert.deepEqual(scopes, ['strict', 'strict', 'strict', 'default']);
+});
+
+test("batch signup rejects uncertain absence and a conflicting insert receipt", async () => {
+  const f = fixture();
+  const request = { tenant: "t", authData: { entCode: "source", principalType: "human" },
+    models: [{ code: "target", loginId: "target@example.invalid" }] };
+  f.admissions.set(request, metadata());
+  const get = f.owner.get;
+  f.owner.get = async () => ({ code: "SUC_FIND_00000", acknowledged: false, result: [] });
+  await assert.rejects(f.owner.signUpAll(request), { code: "ERR_PRFL_00003" });
+  assert.equal(f.calls.save, 0);
+  f.owner.get = get;
+  const save = f.owner.save;
+  f.owner.save = async input => {
+    const receipt = await save(input);
+    return { ...receipt, result: { ...receipt.result, loginId: "other@example.invalid" } };
+  };
+  await assert.rejects(f.owner.signUpAll(request), { code: "ERR_PRFL_00003" });
+  assert.equal(f.calls.save, 1);
 });

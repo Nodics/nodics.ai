@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nValidator/src/service/event/defaultValidatorChangeListenerService
  * @description Implements nValidator default validator change listener service business behavior and extension logic.
  * @layer service
- * @owner nValidator
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -24,7 +24,7 @@ module.exports = {
 
      *
 
-     * @param {*} event Method input.
+     * @param {Object} request Original tenant-scoped event request.
 
      * @param {*} callback Method input.
 
@@ -32,18 +32,18 @@ module.exports = {
 
      */
 
-    handleValidatorChangeEvent: function (event, callback) {
+    handleValidatorChangeEvent: function (request, callback) {
         try {
-            SERVICE.DefaultValidatorService.handleValidatorChangeEvent(request).then(success => {
-                callback(null, {
+            return SERVICE.DefaultValidatorService.handleValidatorChangeEvent(request).then(success => {
+                return callback(null, {
                     code: 'SUC_EVNT_00000',
                     message: success
                 });
-            }).catch(error => {
-                callback(new CLASSES.EventError(error, 'Unable to handle validator change', 'ERR_EVNT_00000'));
+            }, error => {
+                return callback(new CLASSES.EventError(error, 'Unable to handle validator change', 'ERR_EVNT_00000'));
             });
         } catch (error) {
-            callback(new CLASSES.EventError(error, 'Unable to handle validator change', 'ERR_EVNT_00000'));
+            return callback(new CLASSES.EventError(error, 'Unable to handle validator change', 'ERR_EVNT_00000'));
         }
     }
 };

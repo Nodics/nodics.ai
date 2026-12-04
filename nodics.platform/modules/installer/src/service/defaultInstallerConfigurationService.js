@@ -11,6 +11,7 @@
 
 "use strict";
 
+const path = require("node:path");
 const localProperties = require("../../config/properties");
 
 /**
@@ -37,15 +38,17 @@ module.exports = {
 
   /** Reads layered runtime installer configuration when CONFIG is available. */
   readRuntimeConfig: function () {
-    if (global.CONFIG && typeof CONFIG.get === "function") {
-      return (
-        CONFIG.get("installer.applicationBuilder") ||
-        (CONFIG.get("installer") &&
-          CONFIG.get("installer").applicationBuilder) ||
-        {}
-      );
-    }
-    return {};
+    return global.CONFIG?.get?.("installer")?.applicationBuilder || {};
+  },
+
+  /** Reads the selected deployment identity supplied by nConfig. */
+  getDeploymentEnvironment: function () {
+    return global.CONFIG?.get?.("environment") || {};
+  },
+
+  /** Checks an explicit planning selection against Nodics deployment coordinate syntax. */
+  isEnvironmentCode: function (code) {
+    return typeof code === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(code);
   },
 
   /**
@@ -58,22 +61,58 @@ module.exports = {
       localProperties.installer.applicationBuilder,
     );
     const runtimeConfig = this.readRuntimeConfig();
+    const environment = this.getDeploymentEnvironment();
     const workspace = Object.assign(
       {},
       defaults.workspace || {},
       runtimeConfig.workspace || {},
       (overrides && overrides.workspace) || {},
     );
+    const legacyRoots = overrides?.allowedWorkspaceRoots;
+    const useLocalProjectRoot =
+      workspace.allowedRoots === undefined &&
+      legacyRoots === undefined &&
+      environment.class === "LOCAL";
+    const projectRoot = useLocalProjectRoot ? global.NODICS?.getCustomHome?.() : undefined;
+    const projectRoots = typeof projectRoot === "string" && path.isAbsolute(projectRoot)
+      ? [projectRoot]
+      : [];
     const allowedRoots = []
-      .concat(workspace.allowedRoots || [])
-      .concat((overrides && overrides.allowedWorkspaceRoots) || []);
+      .concat(workspace.allowedRoots || projectRoots)
+      .concat(legacyRoots || []);
 
-    return Object.assign({}, defaults, runtimeConfig, overrides || {}, {
+    // Launch bindings are resolved by nConfig. Without runtime selection
+    // the executing capability stays disabled.
+    const buildExecution = { ...runtimeConfig.buildExecution, ...overrides?.buildExecution };
+    const presets = typeof buildExecution.allowedPresets === "string"
+      ? buildExecution.allowedPresets.split(",").map((preset) => preset.trim())
+      : buildExecution.allowedPresets;
+    const allowedPresets = Array.isArray(presets) &&
+        presets.every((preset) => typeof preset === "string" && preset.length && preset.trim() === preset)
+      ? [...new Set(presets)]
+      : [];
+
+    const effective = { ...defaults, ...runtimeConfig, ...overrides };
+    if (effective.standaloneBootstrapCommand === undefined) {
+      const repository = effective.standaloneBootstrapRepository;
+      if (typeof repository !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(repository))
+        throw new Error("Invalid Application Builder bootstrap repository");
+      effective.standaloneBootstrapCommand = "npx github:" + repository;
+    }
+    return Object.assign(effective, {
+      buildExecution: {
+        ...buildExecution,
+        enabled: buildExecution.enabled === true,
+        experienceRoot: buildExecution.experienceRoot ?? null,
+        frontendCode: buildExecution.frontendCode ?? null,
+        allowedPresets,
+      },
       planning: Object.assign(
         {},
         defaults.planning,
         runtimeConfig.planning || {},
         (overrides && overrides.planning) || {},
+        { defaultEnvironment: environment.code ?? null },
       ),
       presentation: Object.assign(
         {},

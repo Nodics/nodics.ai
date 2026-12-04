@@ -15,7 +15,7 @@
  * boundary while tenant, permission, bootstrap-header, and rotation contracts
  * remain enforced.
  * @layer test
- * @owner nAuth
+ * @owner auth
  * @override Project modules may extend the process matrix with their own remote
  * services and permissions.
  */
@@ -79,7 +79,7 @@ async function run() {
         DefaultModuleService: {
             isLocalModuleActive: moduleName => { assert.strictEqual(moduleName, 'profile'); return false; },
             buildRequest: request => { capturedRequest = request; return { uri: 'http://profile.test/internal-token', source: request }; },
-            fetch: request => Promise.resolve({ result: { authToken: issuedToken } })
+            fetch: request => Promise.resolve({ code: 'SUC_AUTH_00000', result: { authToken: issuedToken } })
         }
     };
     remoteProvider.LOG = { error: function () {} };

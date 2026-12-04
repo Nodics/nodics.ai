@@ -17,7 +17,7 @@ const _ = require('lodash');
  * active tenants and channels. This keeps database-level validation aligned with
  * the effective schema produced by layered module configuration.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override validator refresh behavior to support
  * custom database engines, channel policies, or tenant filtering while preserving
  * module and schema scoped operations.
@@ -88,18 +88,8 @@ module.exports = {
                     });
                 });
                 if (allPromise.length > 0) {
-                    Promise.all(allPromise).then(success => {
-                        let response = [];
-                        success.forEach(element => {
-                            response.push(element);
-                        });
-                        resolve(response);
-                    }).catch(error => {
-                        let response = [];
-                        error.forEach(element => {
-                            response.push(element);
-                        });
-                        reject(response);
+                    Promise.all(allPromise).then(resolve, error => {
+                        reject(Array.isArray(error) ? error : [error]);
                     });
                 } else {
                     reject(new CLASSES.NodicsError('ERR_DBS_00000', 'No schema found on name: ' + moduleName));
@@ -135,18 +125,8 @@ module.exports = {
                     });
                 });
                 if (allPromise.length > 0) {
-                    Promise.all(allPromise).then(success => {
-                        let response = [];
-                        success.forEach(element => {
-                            response.push(element);
-                        });
-                        resolve(response);
-                    }).catch(error => {
-                        let response = [];
-                        error.forEach(element => {
-                            response.push(element);
-                        });
-                        reject(response);
+                    Promise.all(allPromise).then(resolve, error => {
+                        reject(Array.isArray(error) ? error : [error]);
                     });
                 } else {
                     reject(new CLASSES.NodicsError('ERR_DBS_00000', 'Please your request, invalid arguments'));

@@ -12,6 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 /**
+ * @module commsCore/test/fixtures/documentationRelease002/docs-v001/headers/110_communicationDurableOutcomesDocumentationContentPackHeader
+ * @description Maps owner CMS record files to schema import operations and scopes in the archived content-pack header.
+ * @owner commsCore
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
+/**
  * @module commsCore/data/docs-v001/headers/110_communicationDurableOutcomesDocumentationContentPackHeader
  * @description Declares the optional notification documentation import order; installation and publication remain governed.
  * @layer data

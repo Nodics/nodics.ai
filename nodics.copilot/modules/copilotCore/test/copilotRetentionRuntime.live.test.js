@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotCore/test/copilotRetentionRuntime
- * @description Qualifies bounded deletion of explicitly aged synthetic content through real scoped APIs, transactions and durable policy fences.
- * @layer test @owner copilotCore
+/**
+ * @module copilotCore/test/copilotRetentionRuntime
+ * @description Qualifies bounded deletion of explicitly aged synthetic content through real scoped APIs,
+ *   transactions and durable policy fences.
+ * @layer test
+ * @owner copilotCore
+ * @override Extend the copilotCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -34,7 +38,7 @@ test(
     let token;
     /** Uses the authenticated owning API, with no storage or command retries. */
     async function request(path, body, status = 200) {
-      const response = await fetch(runtime.baseUrl + "/nodics/" + path, {
+      const response = await runtime.fetch(runtime.baseUrl + "/nodics/" + path, {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(60000),
         headers: {

@@ -109,7 +109,7 @@ body fields are optional `dryRun:true`, bounded integer `limit` and `cursor`.
 The service first resolves the signed enterprise's collection points through
 generated Waste reads and then uses `DefaultWasteOperationalAccessService`
 point precedence to constrain submissions before paging. Effective
-`eWaste.applicationCode` further narrows selection. No body-selected application,
+`eWaste.application.code` further narrows selection. Existing explicit `eWaste.applicationCode` overrides retain their original durable scope. No body-selected application,
 tenant, customer, enterprise, schema, time, duration or database predicate is
 accepted. Generated reads use the existing `DefaultWastePersistenceService`
 context/repository boundary, strict positive acknowledgements and cache skipping.
@@ -242,19 +242,26 @@ Automatic asset refund and physical custody are not supported by that bridge.
 
 `DefaultEWasteJourneyService` owns centre selection, fresh arrival evidence,
 photo preparation and confirmation orchestration over the existing Waste
-operations. It creates no parallel records or routes. Controllers must retain
+operations. It reuses the canonical submission, collection and review routes. Controllers must retain
 the trusted request mapper and existing permission/owner checks.
 
 Its `settings()` reads `CONFIG.eWaste.journey`. Effective configuration must
 provide positive numeric `arrivalRadiusMetres`, `maximumPositionAgeMs` and
 `captureTimeoutMs`, plus integer `nearestCentreCount >= 3`; missing/invalid
-policy fails closed with `ERR_EWASTE_JOURNEY_UNAVAILABLE`. The framework owns the
-50-metre arrival default; native Kickoff selects 200 metres in its deployment
-layer, not in the reference demo module. Optional
-`reviewAssignment.queueCode/label` and `depositInstruction` control the
-confirmation handoff. The instruction may contain `{centreName}`.
-Configuration defaults are supplied by the owning properties layer, never
-inferred from a customer application.
+policy fails closed with `ERR_EWASTE_JOURNEY_UNAVAILABLE`. The accelerator owns
+the inherited 50-metre fallback. `settingsFor(request)`
+reads one `eWasteJourneyPolicy` record by the routed tenant and configured
+application code. The separately adopted Circa Sample supplies the reviewed
+distance and initial queue through the existing nImport workflow.
+
+The current collection centre's stored distance has first precedence, followed
+by a deployment override of `eWaste.journey.arrivalRadiusOverrideMetres`, the adopted application
+fallback and the inherited default. Missing or inactive application policy falls
+back to the owner's distance and leaves review pending. Malformed, foreign or
+unavailable data refuses.
+The queue code and label describe the initial handoff for new confirmations.
+Waste's permission and revision checks still govern employee review and
+assignment. The owner-supplied `depositInstruction` may contain `{centreName}`.
 
 Later project modules may override exported `settings`, `origin`, `errorCode`,
 `distance` and orchestration members using the standard service merge.
@@ -282,6 +289,18 @@ Run `node --test test/eWasteJourneyService.test.js` for standalone configuration
 customization, evidence preservation, origin, revision and replay coverage.
 Customer adapters must additionally run their public journey compatibility tests.
 
+
+## Checkout entry attribution
+
+The eWaste package advertises supported checkout channels. An active
+application pack supplies its existing business application identity through
+deployment discovery. Commerce verifies Telegram attribution through the
+eWaste owner, using the original authenticated buyer and the exact governed
+marketplace Store. eWaste reuses the adopted channel policy and Profile's
+live origin proof. Only the validated application and source identity are
+returned. Checkout resolves the resulting SalesChannel in the Store owner
+and persists the application and channel on the new Order.
+
 ## Reusable Customer Composition
 
 The historical customer-named `CIRCA_EWASTE_ESTIMATE` profile and its framework
@@ -299,11 +318,14 @@ store identity from request input. Preserve unsafe-media exclusion, expiry and
 price validation, ownership binding, private-photo exclusion, cancellation and
 duplicate-page detection. The legacy marketplace list DTO remains compatible.
 
-`DefaultEWasteWeightRewardValuationService` accepts an explicit policy from its
-caller. The application retains rates, reward/programme identifiers and public
-error mappings. The provider normalizes original approval evidence and computes
-illustrative amounts; it does not issue credits, settle wallets or revalue prior
-settlements. Missing defensible carbon remains unavailable rather than invented.
+`DefaultEWasteWeightRewardValuationService` accepts explicit rates and reward
+and programme identifiers from an application that selects this helper. The
+owner returns the `illustrative` marker on every result. The configuration
+default is null and the shipping approval flow uses the published Rules
+assessment documented below. Keep example rates in testing scope unless a
+runtime deliberately selects the helper. The assessment normalizes original
+approval evidence for a read-only calculation. Wallet and ledger settlement
+remain with their existing owners.
 
 Photo-access and privacy questions take precedence over capture-help keywords.
 Retain conservative owner/reviewer access wording and never invent retention
@@ -361,10 +383,16 @@ The provider does not issue credits or alter rewards. Retrieved citations and AI
 estimates still require qualification before certified/public claims.
 
 The `eWasteEnvironmentalAssessment` Waste Impact provider profile defines the
-OpenAI primary, WARM fallback, per-attempt timeout and failed-result policy. A
-Waste runtime explicitly selects it with `wasteImpact.calculation.providerProfile`.
-The profile declaration does not configure credentials or activate the provider.
-Future providers implement the same Waste protocol.
+OpenAI primary, WARM fallback, per-attempt timeout and failed-result policy.
+Authorized Item operations select it through the active same-tenant
+`EWASTE_ENVIRONMENTAL_ESTIMATE` profile with advisory-only scope. A retained
+profile can carry an explicit owner-approved binding with the same scope. The
+deployment-wide override remains available when needed. The selected chain uses
+the existing explicit assessment adapter and Copilot profile. An unset shared provider flag leaves this owner selection effective.
+An explicit shared disablement or disabled adapter blocks OpenAI while the
+configured WARM fallback remains available. Copilot still owns adapter
+qualification and credential resolution. Future providers implement the same
+Waste protocol.
 Preserve old assessments and use existing explicit reassessment operations.
 
 - eWaste is one domain accelerator: presets and reusable e-waste orchestration.
@@ -375,17 +403,22 @@ Preserve old assessments and use existing explicit reassessment operations.
   checks; it does not grant any Waste record permission.
 - Public domain experience returns taxonomy and centres. Application presentation
   and Profile/Engagement site-form adapters belong in the customer backend.
+  The active experience route supplies its existing application.enabled response
+  marker as a derived value.
 - CONFIG.eWaste is the reusable configuration namespace. Projects set only deltas:
   applicationCode, governed rewardRules record codes, Loyalty programme defaults,
   marketplace and conversation guidance.
 - Rules Engine evaluates the published, version-bound policy. Missing policy or
   band configuration leaves the confirmed assessment or settlement pending
   instead of inventing value.
-- Marketplace orderCodePrefix is stable deployment identity. Preserve it when
-  migrating an existing application so retries and history use the same orders.
-- autoPublishListings defaults false. Explicitly configured deployments can use
-  Product authoring/publication and owning operational restoration APIs. Sample
-  descriptions, imagery and labels must be supplied by the project.
+- Marketplace purchase history matches the adopted Store to each Order's
+  retained Store evidence. Entitlements resolve their originating Order using
+  the same signed Customer scope, including an exact Order lookup when it lies
+  outside the history page. Only an exact match admits the record. Retries use
+  the original Order identity.
+- Current listing and gift entry points use Digital's reviewed composition context
+  and Waste's certificate eligibility. Listing terms come from the reviewed
+  command and existing governed context, while publication stays with its owner.
 - Existing eWaste reference record codes, release identity and checksums remain
   independent of customer application naming.
 - DefaultEWasteJourneyContractService supplies domain journey metadata. Callers
@@ -448,9 +481,17 @@ centre is excluded even if its business status still says ACTIVE.
 ## Channel account entry
 
 `DefaultEWasteChannelAuthenticationService` owns eWaste channel-login policy and
-orchestration. Projects configure `eWaste.channelAuthentication` with enabled
-channels and Profile application references. Defaults disable channel entry;
-request bodies cannot select an application, principal, provider or service.
+orchestration. The active tenant journey policy selects each channel and
+seamless sign-in through its governed `channelAuthentication` record. An
+explicit deployment denial narrows admission. A confirmed absent policy or
+an active historical policy without this field uses the compatible settings.
+An enabled Telegram integration uses the existing application's
+`projectModuleName` when it declares Telegram identity. The channel can supply
+an explicit Profile application reference for a different approved application.
+Readiness uses the same selector. Profile verifies current enrollment for the
+exact application and Enterprise in that Enterprise's tenant. Defaults disable
+channel entry. Request bodies cannot select an application, principal, provider
+or service.
 
 `POST /authentication/channels/:channel/entry` validates the configured channel
 and asks Profile for a verified one-use browser handoff when `seamlessSignIn` is
@@ -489,8 +530,12 @@ readiness. It reports channel policy, Profile owner inspection status, masked
 local Telegram credential presence, OpenAI/environmental assessment profile readiness,
 manual image-analysis fallback, draft media lifecycle status and accept/reject
 scenario dependencies. The provider must not call Telegram, OpenAI, Media intake
-or customer workflow APIs while building readiness; it checks owner configuration
-and local service availability only. When Profile is remote, it must not inspect
+or customer workflow APIs while building readiness; it checks owner enrollment, configuration
+and local service availability only. For co-located Profile, call its redacted
+inspection of the exact application enrollment in the authenticated Enterprise
+and tenant. Readiness reflects the currently active enrollment and reports
+credential status without reading the token or exposing the credential reference.
+When Profile is remote, it must not inspect
 Waste-local Profile configuration or require a bot credential in Waste. Report
 `profileOwnerReadinessStatus` and `telegramCredentialReadinessStatus` as
 `REMOTE_OWNER_NOT_INSPECTED`, with an owner-inspection blocker. Remote mapping
@@ -510,13 +555,50 @@ readiness. An absent/throwing resolver is `LOCAL_INSPECTION_UNAVAILABLE`, not a
 missing credential. Later provider services may override that same inspection
 member; exceptions and secret values never enter the readiness DTO.
 
-OpenAI credential presence delegates to the local Copilot owner's pure
-`DefaultCopilotSecretResolverService.resolveReference`, matching provider execution
-for environment and `credentials:` references and disabled entries. Readiness
-returns only `openAiCredentialReadinessStatus`: `CONFIGURED`, `UNCONFIGURED`, or
-`INSPECTION_UNAVAILABLE`. An absent or throwing resolver is unknown, never proof
-of a missing credential. No provider transport or private diagnostic is exposed;
-configuration presence does not establish provider health.
+`imageAnalysisConfigured` uses Waste's dry photo-provider resolver with the
+effective tenant photo policy and provider settings. That resolver verifies
+the selected adapter, schema-capable image profile and request bound. eWaste
+also checks its local preparation dependencies, positive upload limit and any
+required credential presence. Manual review readiness is reported separately.
+eWaste pairs its `eWastePhotoMetadata` profile with the OpenAI adapter by
+default. The active tenant and application's journey policy chooses whether to
+send photos for analysis. An intentional deployment adapter override must meet
+the same image and strict-schema requirements. Employee and customer guidance
+select their own providers independently.
+
+Review outcome delivery uses the active `eWasteJourneyPolicy` for the exact
+routed tenant and application. Its approved `outcomeCommunication` object
+contains `enabled` and the public `telegramDetailUrl`. Null leaves the
+Telegram detail link absent. An acknowledged empty read or the active
+predecessor without this field can use an explicit legacy opt-in during
+adoption. Omitted enablement defaults to closed. An explicit deployment denial,
+inactive owner row or governed `enabled: false` suppresses new and retried
+eWaste dispatch and explicit resend approval. Malformed or wrong-scope reads
+refuse. Communication owns its already admitted queue and in-flight lifecycle.
+
+Use an explicit owner release to update only this field on the existing
+journey record. Preserve the original recorded arrival and review assignments,
+and verify the new policy and exact checksum before removing the deployment
+choices. Record revocation as a disabled policy in a later approved release.
+Retained deliveries keep their original intent, recipient, link and decision.
+Missing acknowledgements can be recovered through the existing signed
+Communication diagnostic for the deterministic original intent and exact
+source. This read never sends. The separately admitted non-sending resolution
+paths remain available for recorded intents after revocation.
+
+`openAiEnvironmentalAssessmentConfigured` describes the selected OpenAI
+assessment path. Waste Impact selects its provider profile independently of
+photo analysis. The deterministic WARM fallback has its own execution and
+evidence contract. Existing `openAiCredentialReadinessStatus` values describe
+assessment credentials and retain the `CONFIGURED`, `UNCONFIGURED` and
+`INSPECTION_UNAVAILABLE` states.
+
+Credential presence delegates to the Copilot owner's pure
+`DefaultCopilotSecretResolverService.resolveReference`, using the existing
+environment and `credentials:` precedence and disabled-state checks. Readiness
+redacts references, values and private diagnostics. These checks establish
+configuration presence. Health and business acceptance require separate
+owner verification.
 
 BackOffice may aggregate this report for Axis as `eWasteAcceptance`, but the
 rules stay in eWaste. Custom projects should supply only later-layer deltas such
@@ -541,8 +623,13 @@ as `electronic item` and `fallbackItemTypeCode` as the existing
 `UNKNOWN_ELECTRONIC_ITEM` preset. The Waste owner retains supported visual facts
 when a model's subtype is not registered, without creating taxonomy or pretending
 that an unrelated registered type matches. Partners may override these properties;
-a missing/inactive configured fallback cannot be used. Recognition enablement and
-provider selection remain deployment configuration, and explicit customer
+a missing/inactive configured fallback cannot be used. The active
+`eWasteJourneyPolicy.photoMetadataSuggestionEnabled` decision applies to the
+exact routed tenant and application. Photo preparation, saved-draft analysis
+and acceptance readiness consult the same decision. A reviewed partial
+EXPLICIT Waste release can adopt it without replacing arrival, review,
+channel or outcome settings. Keep only adapter, model, profile or other
+intentional technical differences in deployment configuration. Customer
 confirmation remains required.
 
 ## Environmental properties after analysis
@@ -561,17 +648,28 @@ not recovery yields, hazard measurements, lifecycle results or carbon credits.
 
 ## Review notification detail links
 
-The eWaste owner defines `outcomeCommunication.detailLinks` as an empty object.
-An unconfigured channel produces no link; configuration must not enable delivery
-or select a deployment destination by default.
+eWaste owns `outcomeCommunication.detailLinks` and the standard query parameters
+`submission` for IN_APP and `startapp` for TELEGRAM. The URL fields default to
+null. The active project's application frontend package must match the active
+local eWaste owner's `nodics.storefrontCors.frontend.packageName`. The default
+in-app link uses the declared browser endpoint and the `/mobile` route. nRouter
+resolves the effective origin by code, with an explicit layered address taking
+precedence over the inherited endpoint default. API receivers enforce CORS
+independently of link construction.
 
-`outcomeCommunication.detailLinks` may supply a trusted destination URL and query
-parameter per delivery channel. The immutable submission code is encoded into
-that URL; it selects a record and conveys no authorization. Local Circa uses a
-Telegram Main Mini App `startapp` link and a browser mobile-detail link. Profile
-and Communication receive logical Telegram credential references from layered
-configuration; runtime configuration supplies the secret value. A normal fresh
-Profile session and owner-scoped Waste read remain mandatory at the target.
+The journey policy owns notification consent and the actual Telegram bot URL.
+An intentional in-app endpoint, full URL or query parameter remains available
+for custom deployments. An explicit full URL takes precedence. A null in-app
+endpoint suppresses inheritance. Missing or inactive application metadata, a
+nonmatching frontend package or a missing endpoint omits the default in-app link.
+An unset Telegram destination omits that link. Set the entire channel entry to
+null to omit its link deliberately. Invalid addresses or parameters follow the
+existing link diagnostic and leave the recorded review available for recovery.
+
+The immutable submission code selects a record through the link. A fresh Profile
+session and an owner-scoped Waste read are required at the target. Profile and
+Communication continue to receive logical Telegram credential references through
+their established configuration.
 
 Notification templates can declare `detailUrl` alongside the exact public review
 comment. Configurations without a detail link retain the older variable contract.
@@ -589,25 +687,18 @@ The BackOffice capability source lives under `data/backoffice/`, declared as `SO
 
 ### Saved listing publication boundary
 
-`DefaultEWasteListingService.list` retains one revision-fenced v2 customer intent,
-not a service-authored Product. The intent contains original customer/source,
-command key, asking price, current canonical Store placement, authoring context,
-exact supported Waste policy hashes and seller-approved Product presentation.
-Configured presentation never falls back to a private submission-photo URL.
-Target selection is fingerprinted without credentials. Every await rechecks
-caller/input/policy; changed scope, ownership, revision or lifecycle stops writes.
-A different key cannot replace pending intent. Lost acknowledgements require
-explicit same-command recovery with the fresh asset revision, never automatic
-write retry, source authoring or compensation.
+`DefaultEWasteListingService.list` forwards a revision-fenced certificate and
+the reviewed request to the Digital manifest and publication owners. The owner
+rechecks the governed listing context and original participant. A record that
+already carries an old intent or reconciliation status requires existing owner
+reconciliation before any new listing reaches Digital.
 
-This is source preparation, **not automatic publication**. The old Pricing and
-Inventory `operational/restore` and Product projection search/restore calls are
-removed. Their immutable-owner qualification and restoration refusals remain
-unchanged. No balance, warehouse, price book, approval, pointer, binding, grant
-or financial mutation is synthesized. A successful Staged Product response or
-public catalogue card cannot move the asset to LISTED. The stable HTTP 409
-`ERR_EWASTE_LISTING_PUBLICATION_REQUIRED` leaves it LISTING_REQUESTED and states
-that owner publication review is required; it is not a transient retry promise.
+Previously retained v2 intents keep the original customer, source, key, asking
+price, Store placement, authoring context, exact Waste policy hashes and approved
+Product presentation. Handoff and reconciliation inspect those saved terms at
+the original revision. A Staged Product response or public catalogue card alone
+cannot move such an asset to LISTED. Original receipts and the verified binding
+remain the completion authority, including for an uncertain acknowledgement.
 
 Legacy pending commands without supported v2 intent fail with HTTP 409
 `ERR_EWASTE_LISTING_RECONCILIATION_REQUIRED` before any remote call or Waste write.
@@ -876,6 +967,8 @@ and verification references must agree. Current asset ownership never determines
 the approval beneficiary: an already-bound assessment may settle to the original
 submitter after a transfer, without modifying ownership. Missing, ambiguous,
 inactive or mismatched source/beneficiary evidence refuses before opening a wallet.
+A new posting must acknowledge the original customer wallet, reward programme,
+reward type, amount, operation and idempotency key before settlement completes.
 Completed settlements remain no-effect replays and zero outcomes make no wallet
 calls. Current reward configuration is read only for prospective assessment
 creation, never to fill historical settlement terms or change earning identity.
@@ -980,3 +1073,76 @@ Non-coupon listing expiry keeps its existing Product semantics. The effective
 `couponExpiry` member supports later-layer customization with the same source
 and failure contract. No extra remote read, config property, frontend change,
 immutable-term update or publication replay is required.
+
+## Setup preparation ownership
+
+eWaste owns seven optional ordered preparation blocks in its existing
+`backofficeApplicationInitialization.preparationReleases.eWaste` namespace:
+foundation, drop-off vocabulary, customer participation, business access,
+publication prerequisites, advanced operator access and opening Inventory access.
+They select 47 existing Framework and two eWaste release descriptors; capability
+definitions and manifests remain with their implementing owners. These blocks
+contain no Circa identity, Sample release, publication receipt or staff assignment.
+
+Select a feature with `{ code: "eWaste:dropOffLocation", useOwnerRelease: true }`
+in an application profile. Only selected blocks expand. When a selected owner
+release omits its target, BackOffice reads the release through nImport, resolves
+the installer or the destination modules declared by its records, and uses
+deployment ownership and publication metadata to find one eligible receiver.
+An explicitly selected connection keeps its existing scope. An unresolved or
+ambiguous receiver blocks preparation. Loading eWaste alone imports no release.
+Override individual leaves with the normal `$config: "keyed"` operation,
+keyed by `code`, under that owner's block. A complete target pair preserves
+an intentional deployment difference. Keep customer Sample data, exact variants,
+publication plans and operator scope in the customer profile. No block selects
+every available release or confers import, grant or publication authority.
+
+BackOffice owns [block composition](../../../../../../../nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md#module-owned-preparation-blocks).
+Use `test/eWasteSetupPreparation.test.js` for inert defaults and partial-feature
+customization. Source composition is independent of installation/qualification.
+
+## Identity initialization ownership
+
+The module's data manifest owns the neutral `eWasteIdentityDefinitions`
+template in `initializationProfileTemplates`. It selects the 27 explicit
+Framework Init releases needed by this journey. Profile and the implementing
+capabilities retain their definitions, manifests, prerequisites, exact-source
+checks and create-or-preserve operations. eWaste owns only reusable composition;
+the template contains no demo principal, assignment, Sample data or runtime name.
+
+An active Sample can select this template with an exact
+`eWaste:eWasteIdentityDefinitions` reference in its data manifest.
+nImport derives the guided profile on the actual Operational Profile receiver.
+Type-specific permissions, original actor, tenant and immutable receipt checks
+still apply.
+Identity definition preparation stays separate from the 93-stage reference plan,
+staff assignments, financial actions, qualification and publication.
+
+The Sample owns intentional labels, descriptions and completion wording.
+Deployment exceptions can disable the derived card or change its selection
+through nImport's existing explicit profile override. Keep the optional
+reference profile out of startup and the sealed application sequence.
+
+The release scope is an intentional bounded recipe. Current module activation
+does not decide which optional identity definitions should be installed. Reuse
+owner manifest facts without expanding this selection from all discovered
+releases or replacing the independent reference scope evidence. A changed
+selection requires review of its exact roots and inherited prerequisites.
+
+Use `test/eWasteSetupPreparation.test.js` for inert availability, 27-root
+manifest ownership, neutral selection, replacement/disablement and sparse
+module-reference overrides. nImport's existing owner tests retain the template,
+authorization and prerequisite contracts. Read-only source checks establish no
+installed identity, grant or live readiness.
+
+## Customer guidance adapter selection
+
+The existing eWaste customer guidance and draft correction operations resolve
+a tenant-effective provider with the owner guidance profile and qualified
+loopback text transport. Omission of the shared provider switch inherits this
+operation admission. An explicit shared refusal still holds both operations.
+A configured `eWaste.conversation.adapter` must meet the same loopback,
+structured-chat and enablement requirements as the unique implicit choice.
+Image and web-search profiles are excluded along with external adapters.
+Guidance still requires current scoped Knowledge evidence. Fixed domain replies
+and completed turn replay bypass model resolution.

@@ -13,7 +13,7 @@
  * @module copilotEvaluation/config/postscripts
  * @description Defines generated config/postscripts startup extension declarations for copilotEvaluation.
  * @layer config
- * @owner generated
+ * @owner copilotEvaluation
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

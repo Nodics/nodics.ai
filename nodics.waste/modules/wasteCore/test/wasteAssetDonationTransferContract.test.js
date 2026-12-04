@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module wasteCore/test/wasteAssetDonationTransferContract @description Verifies Waste-side donation and recycling transfer contracts stay policy-driven and externalize logistics, recycler operations, compliance review, and Wallet/Loyalty state. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteAssetDonationTransferContract
+ * @description Verifies Waste-side donation and recycling transfer contracts stay policy-driven and
+ *   externalize logistics, recycler operations, compliance review, and Wallet/Loyalty state.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const service = require('../src/service/defaultWasteAssetDonationTransferService');
 

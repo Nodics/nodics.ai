@@ -11,7 +11,7 @@
 /** @module commsSchema/config/properties @description Defines internal Communication schema access policies. @layer config @owner commsSchema @override Projects may narrow groups through layered configuration. */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "commsSchema": {
                 "serviceNames": {

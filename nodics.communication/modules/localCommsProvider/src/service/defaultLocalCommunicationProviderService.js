@@ -11,4 +11,15 @@
 'use strict';
 const crypto = require('crypto');
 /** @module localCommsProvider/src/service/defaultLocalCommunicationProviderService @description Provides deterministic development delivery evidence without sending content externally. @layer service @owner localCommsProvider @override Production provider modules implement the same bounded transport port. */
-module.exports = { /** Accepts local delivery and returns content-free provider evidence. */ deliver: async function (request) { return { status: 'DELIVERED', providerReference: 'local-' + crypto.createHash('sha256').update(request.intentCode + ':' + request.idempotencyKey).digest('hex').slice(0, 16), responseCode: 'LOCAL_ACCEPTED' }; } };
+module.exports = {
+    /** Returns content-free local evidence for the retained intent or a directly supplied delivery command. */
+    deliver: async function (request) {
+        const intentCode = request?.intent === undefined ? request?.intentCode : request.intent?.code;
+        const idempotencyKey = request?.intent === undefined ? request?.idempotencyKey : request.intent?.idempotencyKey;
+        if (typeof intentCode !== 'string' || !intentCode || typeof idempotencyKey !== 'string' || !idempotencyKey) {
+            throw new Error('COMMUNICATION_LOCAL_INTENT_REQUIRED');
+        }
+        const digest = crypto.createHash('sha256').update(intentCode + ':' + idempotencyKey).digest('hex');
+        return { status: 'DELIVERED', providerReference: 'local-' + digest.slice(0, 16), responseCode: 'LOCAL_ACCEPTED' };
+    },
+};

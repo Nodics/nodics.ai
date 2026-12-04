@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module copilotConversation/test/copilotLifecycle.test
+ * @description Checks that lifecycle previews preserve held or active conversations and unknown dates.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies retention preview never deletes, bypasses holds or reads transcript content. */
 'use strict';
 const { test, beforeEach } = require('node:test');
@@ -74,7 +82,7 @@ beforeEach(() => {
                     tenantCode: 'tenant',
                     enterpriseCode: 'acme',
                 });
-                return { code: 'SUC_TEST', result: rows };
+                return { code: 'SUC_FIND_00000', result: rows };
             },
         },
     };

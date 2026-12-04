@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module promotion/test/promotionBusinessWorkbenchContract @description Verifies real business groups, descriptor and safe-query owners plus generated read guards over isolated storage. No installed/runtime or browser qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionBusinessWorkbenchContract
+ * @description Verifies real business groups, descriptor and safe-query owners plus generated read guards
+ *   over isolated storage. No installed/runtime or browser qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const path = require("node:path"), root = path.resolve(__dirname, "../../../../../..");
 const foundation = file => require(path.join(root, "nodics.foundation/modules", file));
@@ -57,7 +64,7 @@ function fixture(t, group = groups[0]) {
     });
     const settings = { defaultPageSize: 25, routeActionAuthorization: { enabled: true, strict: true },
         defaultErrorCodes: { NodicsError: "ERR_SYS_00000" }, identityGovernance: { systemAccessGroups: ["serviceAccountUserGroup"] },
-        schemaApi: { defaultModelOperations: ["create", "read", "update", "delete", "search"], defaultMutationMode: "GENERATED_CRUD",
+        schemaApi: { maximumBulkItems: 23, defaultModelOperations: ["create", "read", "update", "delete", "search"], defaultMutationMode: "GENERATED_CRUD",
             defaultPageSize: 25, allowedPageSizes: [10, 25, 50, 100], maximumPageSize: 100 } };
     global.CONFIG = { get: key => settings[key] };
     global.CLASSES = { NodicsError: foundation("nCommon/src/lib/nodicsError") };
@@ -111,7 +118,7 @@ for (const group of groups) test(group.code + " discovers and searches own campa
     assert.deepEqual(descriptor.relationships, []);
     assert.deepEqual(descriptor.aggregateOperations, []);
     assert.deepEqual(descriptor.bulkCapabilities.operations, []);
-    assert(descriptor.bulkCapabilities.maximumItems > 0);
+    assert.equal(descriptor.bulkCapabilities.maximumItems, 23);
     assert.deepEqual((await controller.capabilities(f.request)).data, descriptor);
     const response = await controller.search(f.request);
     assert.equal(response.data.records.length, 1);
@@ -278,6 +285,10 @@ test("authority drift after provider await refuses without rewriting original au
 
 test("search rejects nonboolean acknowledgements and nested values in every projected field", async t => {
     const f = fixture(t);
+    for (const fields of [{ failed: true }, { code: "SUC_UPD_00000" }, { data: [] }]) {
+        f.state.afterGet = response => Object.assign(response, fields);
+        await assert.rejects(controller.search(f.request), unconfirmed);
+    }
     for (const acknowledged of [false, "true", "false", 0, 1, null, undefined, {}, []]) {
         f.state.afterGet = response => { response.acknowledged = acknowledged; };
         await assert.rejects(controller.search(f.request), unconfirmed);

@@ -9,7 +9,7 @@
 
  */
 
-/** @module wasteMaterial/utils/descriptorDefinitions @description Stable vocabulary for evidence-based item descriptors, independent of waste family or application. @owner wasteMaterial @layer utility @override Extend policy catalogues without redefining these evidence meanings. */
+/** @module wasteMaterial/utils/descriptorDefinitions @description Stable vocabulary for evidence-based item descriptors, independent of waste family or application. @owner wasteMaterial @layer module @override Extend policy catalogues without redefining these evidence meanings. */
 module.exports = {
   imageSourceTypes: ['ITEM_PHOTOGRAPH', 'PROMOTIONAL_GRAPHIC', 'ILLUSTRATION_OR_PAINTING', 'SCREENSHOT_OR_REPHOTO', 'SUSPECTED_GENERATED', 'UNCERTAIN'],
   bases: ['OBSERVED', 'INFERRED', 'TAXONOMY_POLICY', 'OPERATOR_VERIFIED', 'OPERATOR_MEASURED', 'UNKNOWN'],

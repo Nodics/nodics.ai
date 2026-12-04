@@ -14,6 +14,9 @@
  * @description Applies schema-declared record ownership constraints to the
  * existing generated CRUD request before persistence. Later modules may
  * override this service or schema ownership metadata without changing core.
+ * @layer service
+ * @owner database
+ * @override A later active module can extend DefaultRecordOwnershipPolicyService through the service loader using the same artifact name.
  */
 module.exports = {
     /** Returns ownership metadata from the effective layered schema. */
@@ -40,6 +43,33 @@ module.exports = {
         let groups = [].concat(authData.userGroups || []);
         if ((policy.subjectGroups || []).some(group => groups.includes(group))) return true;
         return Boolean(authData.principalType && policy.principalTypes.includes(authData.principalType));
+    },
+    /** Preserve owner and creation attribution across plain or operator updates; stamp the authenticated editor. */
+    stampOwnedUpdate: function (model, ownerProperty, actor) {
+        if (!model || typeof model !== 'object' || Array.isArray(model))
+            throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid owned record update');
+        const protectedFields = new Set([ownerProperty, 'ownerType', 'createdBy', 'updatedBy']);
+        const protectedPath = path => typeof path === 'string' && (protectedFields.has(path.split('.')[0]) ||
+            path === ownerProperty || path.startsWith(ownerProperty + '.') || ownerProperty.startsWith(path + '.'));
+        let operatorUpdate = false;
+        for (const [key, value] of Object.entries(model)) {
+            if (!key.startsWith('$')) {
+                if (protectedPath(key)) delete model[key];
+                continue;
+            }
+            operatorUpdate = true;
+            if (!value || typeof value !== 'object' || Array.isArray(value))
+                throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid owned record update');
+            for (const field of Object.keys(value)) {
+                if (protectedPath(field) || (key === '$rename' && protectedPath(value[field]))) delete value[field];
+            }
+            if (!Object.keys(value).length) delete model[key];
+        }
+        if (operatorUpdate) {
+            model.$set = Object.assign({}, model.$set, { updatedBy: actor });
+        } else {
+            model.updatedBy = actor;
+        }
     },
     /**
      * Applies create attribution or owner-scoped query constraints.
@@ -70,14 +100,7 @@ module.exports = {
                 request.query = Object.assign({}, request.query || {}, { [ownerProperty]: actor });
                 if (operation === 'update') {
                     request.model = request.model || {};
-                    delete request.model[ownerProperty];
-                    if (request.model.$set) {
-                        request.model.$set.updatedBy = actor;
-                        delete request.model.$set[ownerProperty];
-                    } else {
-                        request.model.updatedBy = actor;
-                    }
-                    if (request.model.$unset) delete request.model.$unset[ownerProperty];
+                    this.stampOwnedUpdate(request.model, ownerProperty, actor);
                 }
             }
             return Promise.resolve(true);

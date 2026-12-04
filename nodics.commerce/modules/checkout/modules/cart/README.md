@@ -14,7 +14,8 @@ Cart/entries. Selected auction carts are immutable and use only Checkout's retai
 merchant partition; browser owner/Enterprise selectors are not authority. See
 [auction and participant context](../checkoutCore/llm/contracts/auction-checkout.md).
 
-Activated policy rollout may be scoped by the owning domains' delivery.storeCodes.
+Pricing, Inventory, Promotion and Tax resolve each Store's publication rollout
+from its approved nPublish delivery policy.
 Calculation ports delegate this selection to each owner using the persisted Cart
 storeCode, never a calculation-body override. Unselected stores retain existing
 Pricing, Inventory, Promotion and Tax behavior. A selected store never falls
@@ -34,7 +35,8 @@ Configured calculation ports use activated Pricing, Inventory, Promotion and
 Tax policy through their owners, without mutable-source policy fallback. Live
 stock/coupon checks and private negotiated prices retain their existing owners.
 See [activated policy calculation](llm/contracts/README.md#activated-policy-calculation)
-and `test/cartActivatedPolicyPorts.test.js`; deployment defaults remain disabled.
+and `test/cartActivatedPolicyPorts.test.js` for first use, retained evidence and
+an unselected Store.
 
 ## Explicit store context
 
@@ -61,5 +63,13 @@ owner/tenant rejection and later-loaded context validation overrides.
 This capability declares an inert model-service inventory for [governed Local reset](../../../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceCustomer`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.cart.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

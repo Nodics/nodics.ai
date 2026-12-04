@@ -1,0 +1,636 @@
+{
+  "owner": "nodics.docs",
+  "predecessorSection": "documentation",
+  "predecessorVersion": "0.0.0",
+  "predecessorLocalChecksum": "083f65eda0148d5e653b4173200c8e8477c5cdf769cc81675908bb020d14c86a",
+  "sectionName": "documentationReaderCorrections",
+  "section": {
+    "kind": "CONTENT_PACK",
+    "contentPath": "docs-v001",
+    "pack": "nodics.docs",
+    "version": "0.0.12",
+    "owningDomain": "documentation",
+    "lifecycle": "PUBLISHABLE",
+    "destinationRole": "WCMS_STAGED",
+    "environmentScope": [
+      "ALL"
+    ],
+    "sensitivity": "PUBLIC",
+    "versioningPolicy": "IMMUTABLE",
+    "publicationPolicy": "REQUIRED",
+    "initialPublicationPolicy": "ADMIN_INITIATED",
+    "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+    "removalPolicy": "UNPUBLISH_OR_RETIRE",
+    "sourceMode": "cms-records",
+    "sourceAuthority": "data/docs-v001/records/documentation",
+    "sites": [
+      "nodicsDocumentationSite"
+    ],
+    "accessMode": "PUBLIC",
+    "pages": 29,
+    "components": 30,
+    "routes": 29,
+    "releaseChecksum": "083f65eda0148d5e653b4173200c8e8477c5cdf769cc81675908bb020d14c86a",
+    "generatedHashes": {
+      "docs-v001/records/documentation/nodicsDocumentationSiteData.js": "dca95742de072fe874b4c1cc68a564a4ff2da290ee8d8fad1e957d86fdef02ef",
+      "docs-v001/records/documentation/nodicsDocumentationProductData.js": "8e07bd3557b6b697fd8a04d26daa5443e666bd8106a0b7e42d581d525bcf3e41",
+      "docs-v001/records/documentation/nodicsDocumentationAccessPolicyData.js": "2eb8223389d092ad7dadf290dc759bda56448c35f468069f6809eaaeb9c30535",
+      "docs-v001/records/documentation/nodicsDocumentationNavigationData.js": "5bf3aad0a910934945f9eb5d71be8dae654bf206e275fb38be90d759b9a3116c",
+      "docs-v001/records/documentation/nodicsDocumentationLegacyNavigationCleanupData.js": "840fd3e700a9b7dd99d460c31eb20fefc683a8aeb1a5f42715bf68fa733b6742",
+      "docs-v001/records/documentation/nodicsDocumentationTypeCodeData.js": "2faa2c6f13debc89a708beca8b9e0be45361ce5dafcae59e7cbaa5f282a9a455",
+      "docs-v001/records/documentation/nodicsDocumentationRendererData.js": "ee9e78e63b52fa624add1d3f8998fbf4a3139403bf0cbdf5a2ce75b88f0c0fbe",
+      "docs-v001/records/documentation/nodicsDocumentationSlotData.js": "f704ea402b57d3219c33b1650eb2af1998137238d8e615e4723d7e557f6f9c84",
+      "docs-v001/records/documentation/nodicsDocumentationTemplateBootstrapData.js": "13732cdf5e38a765d81d2bc3437b05b76b1ee43be291066300144c15705b0781",
+      "docs-v001/records/documentation/nodicsDocumentationTemplateData.js": "2e467f7d7a14f13f4161532f4c9bca3045d5c3f518dabdd8ae80ed608f8709cc",
+      "docs-v001/records/documentation/nodicsDocumentationMediaData.js": "e88962f97f27747f0686b9b16f9e2bb373f3d3451f02767f7f15dae27de74ce7",
+      "docs-v001/assets/documentation/files/images/cloud-deployment-process.jpg": "564535cce2e19cd57c5bf57fbfef5d8e0a6b08a5c6b85aeb128dcbe8ffb98b1d",
+      "docs-v001/assets/documentation/files/images/cron-job-lifecycle.png": "8290d52e1e5c9041795fb39b5b729fb6c7086ff73635788795ee93ae1a375a52",
+      "docs-v001/assets/documentation/files/images/cronjob-process.jpg": "50550fb35544fd3b344f0f19986239356387500f7366819f69deec8f91323693",
+      "docs-v001/assets/documentation/files/images/data-export-process-flow.jpg": "0b2c7b6514e4095749704b1a9d6f5749567758859398c7e6f9e238937f2ec2f1",
+      "docs-v001/assets/documentation/files/images/data-import-process.jpg": "c2154b50090905f1830dc52281fb0745fad876a16a27293064dd67ca2e8a05ca",
+      "docs-v001/assets/documentation/files/images/enterprise-tenant-design.jpg": "17dc2f8e88fb6fe9562f2306734d6fc9b379014c6d14c7cddc6949d59612491b",
+      "docs-v001/assets/documentation/files/images/log-management-system.jpg": "671c80cf9200ba66755f82b3eaff3961343c968dc6cc0e22bc33ada2d648c8ff",
+      "docs-v001/assets/documentation/files/images/microservices-architecture.jpg": "a8a9fd05d8cb370f02458f81d445f1ee559732ea937717aa19833838a27e619f",
+      "docs-v001/assets/documentation/files/images/nodics-architecture.jpg": "164530e775a35b9c22c1314d87952f9de244390c8eaed310f3c69edc70b5226e",
+      "docs-v001/assets/documentation/files/images/api-cache-flow.jpg": "5f9dec9155c243c85506cdd132d57001e23de120e4bb069480eeb8a8e428e8e3",
+      "docs-v001/assets/documentation/files/images/ems-consumer-system.jpg": "61379238c526ed668981ae50eabedf5763e95df863bcd9b1a8e6568c57598160",
+      "docs-v001/assets/documentation/files/images/ems-producer-system.jpg": "460ae3584baee14cd036c782c1979cca40fade7f9259e3dcb4f5d84d55f37f91",
+      "docs-v001/assets/documentation/files/images/event-handler-process.jpg": "b52761cc826b3c37dfdb26d109a49c9c0fcdc8fcca2246598b6b46571afb08b4",
+      "docs-v001/assets/documentation/files/images/item-cache-flow.jpg": "b144786ede6898a81a68ebc1a90cd4b465d1a688c14dca919742c669925cf0d2",
+      "docs-v001/assets/documentation/files/images/request-process-design.jpg": "3a3376a50bb770d9ed24d036ee805734cbbadc661f84cda269396425fea32e65",
+      "docs-v001/assets/documentation/files/images/request-processor-flow.jpg": "7a70f1b6afe4cae0026bd995d23a41fdad3d030a9bd8d21811d1babca0680e41",
+      "docs-v001/assets/documentation/files/images/search-cache-flow.jpg": "bed208e5639cabdb443694d967978a9007151cca350f576e1fb9f93ee5b4ed9c",
+      "docs-v001/assets/documentation/assetManifest.js": "d0cf13c79051880c3ee4a031400687ff6446c1e0684f0b07d5b66b8012ab4de6",
+      "docs-v001/records/documentation/nodicsDocumentationPageData.js": "5c534fa14d5327777be9622c2e95f45a4356ad52fee9b0a36d3d086701706bd3",
+      "docs-v001/records/documentation/nodicsDocumentationRouteData.js": "d60b2d929795ad01f296160e1e73a61f263ad884716488c96847c78b4b5d645e",
+      "docs-v001/records/documentation/nodicsDocumentationRelease004NodeData.js": "0620ad8c1f6bd88c230ee9615157cf407233d91db6359f6eb4aa21a0330d9753",
+      "docs-v001/records/documentation/nodicsDocumentationRelease004DashboardData.js": "958a2cd17303b7d109c83e169866edd14dfb90ff8a953b2ba184ab6b037f183c",
+      "docs-v001/records/documentation/nodicsDocumentationComponentData.js": "dd14b5e49e01017a4ebf53e90a085910a5d702193c56b293414f0032b8d360ce",
+      "docs-v001/records/documentation/nodicsDocumentationRelease007PageMetadataData.js": "52e690d8b855ac53bcc06881ee8b99613c56d79691b8fbf3743920da6b1a50c1",
+      "docs-v001/records/documentation/nodicsDocumentationRelease007SearchMetadataData.js": "40921dec061776500bcd561bea4dfff19976017d0d22629973b6d1915e413d54",
+      "docs-v001/records/documentation/nodicsDocumentationRelease007PublicationStateData.js": "65f662de69f1c06b00e332f837b39c1fd1153996cfe10cd40b1775980bac0cbb",
+      "docs-v001/headers/007_nodicsDocumentationRelease007ContentPackHeader.js": "ddab474c4f8fde44b12f2ddcc5228f1253b8f5493a790a8898832ea9b70e7bc0"
+    },
+    "includes": [
+      {
+        "manifestPack": "promotion",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/baseCommerce/modules/promotion/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "cart",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/checkout/modules/cart/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "digitalCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "apparelProduct",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.accelerators/modules/agora/modules/agoraCatalog/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "domainCommerceCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.accelerators/modules/domainCommerceCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "nexus.web",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.accelerators/modules/nexus/modules/nexus.web/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "eWaste",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.accelerators/modules/waste/modules/eWaste/data/manifest.json",
+          "manifestSection": "documentationReaderCorrections"
+        }
+      },
+      {
+        "manifestPack": "commerceSearchCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "inventory",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/baseCommerce/modules/inventory/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "pricing",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/baseCommerce/modules/pricing/data/manifest.json",
+          "manifestSection": "documentationReaderCorrections"
+        }
+      },
+      {
+        "manifestPack": "product",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/baseCommerce/modules/product/data/manifest.json",
+          "manifestSection": "documentationReaderCorrections"
+        }
+      },
+      {
+        "manifestPack": "shoppingList",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/baseCommerce/modules/shoppingList/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "checkoutCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/checkout/modules/checkoutCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "order",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/checkout/modules/order/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "fulfillmentCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "paymentCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.commerce/modules/payment/modules/paymentCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "commsCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.communication/modules/commsCore/data/manifest.json",
+          "manifestSection": "documentationReaderCorrections"
+        }
+      },
+      {
+        "manifestPack": "copilotCapability",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.copilot/modules/copilotCapability/data/manifest.json",
+          "manifestSection": "documentationReaderCorrections"
+        }
+      },
+      {
+        "manifestPack": "copilotConversation",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.copilot/modules/copilotConversation/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "copilotKnowledge",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.copilot/modules/copilotKnowledge/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "copilotWorkbench",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.copilot/modules/copilotWorkbench/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "discoveryRuntime",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.discovery/modules/discoveryRuntime/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "contactSubmission",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.engagement/modules/contactSubmission/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "customerFeedback",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.engagement/modules/customerFeedback/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "customerReview",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.engagement/modules/customerReview/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "engagementCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.engagement/modules/engagementCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "cache",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nCache/cache/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "nCommon",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nCommon/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "config",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nConfig/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "import",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nData/nImport/import/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "database",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nDatabase/database/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "emsClient",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nEms/emsClient/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "nms",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nNms/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "otp",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nOtp/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "pipeline",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nPipeline/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "router",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nRouter/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "nService",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nService/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "nTooling",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nTooling/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "bpm",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nbpm/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "localizationCore",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.localization/modules/localizationCore/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "loyaltyWallet",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.loyalty/modules/loyaltyWallet/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "backoffice",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.platform/modules/backoffice/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "installer",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.platform/modules/installer/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "profile",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.platform/modules/profile/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "cronjob",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.process/modules/cronjob/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "workflow",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.process/modules/workflow/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "wasteImpact",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.waste/modules/wasteImpact/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "cms",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.wcms/modules/cms/data/manifest.json",
+          "manifestSection": "documentationReaderCorrections"
+        }
+      },
+      {
+        "manifestPack": "media",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.wcms/modules/media/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "wcms",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.wcms/modules/wcms/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "copilotProvider",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.copilot/modules/copilotProviders/modules/copilotProvider/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "copilotEvaluation",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.copilot/modules/copilotEvaluation/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "rulesEvaluation",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.rulesEngine/modules/rulesEvaluation/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "wasteMaterial",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.waste/modules/wasteMaterial/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "locationApproval",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.location/modules/locationApproval/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "locationDraft",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.location/modules/locationDraft/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "locationProjection",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.location/modules/locationProjection/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "locationSearch",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.location/modules/locationSearch/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "locationType",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.location/modules/locationType/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "locationMap",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.location/modules/locationMap/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      },
+      {
+        "manifestPack": "wcmsExperience",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.wcms/modules/wcmsExperience/data/manifest.json",
+          "manifestSection": "documentationReaderCorrections"
+        }
+      },
+      {
+        "manifestPack": "redisCache",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.foundation/modules/nCache/redisCache/data/manifest.json",
+          "manifestSection": "documentation"
+        }
+      }
+    ]
+  },
+  "reviewedMembers": []
+}

@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module product/test/productLocalizationPhase5Qualification.test
+ * @description Checks localized catalogue publication and category resolution for each ready locale.
+ * @layer test
+ * @owner product
+ * @override Extend the product test fixtures and expectations when this owner contract changes.
+ */
+
+const searchIndexReceipt = require('./helpers/searchIndexReceipt');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const test = require('node:test');
@@ -25,6 +34,7 @@ const product = require('../data/sample-v001/records/product/sampleProductData')
 const localizations = Object.values(require('../data/sample-v001/records/product/sampleProductLocalizationData'));
 
 const savedPublications = [];
+const records = [];
 const updatedPublications = [];
 const savedProjections = [];
 const indexedProjections = [];
@@ -36,17 +46,26 @@ global.SERVICE = {
     DefaultProductLocalizedProjectionBuilderService: builder,
     DefaultProductPublicationPolicyService: staging,
     DefaultProductSearchPublicationService: searchPublication,
+    DefaultProductPublicationGraphService: require('../src/service/defaultProductPublicationGraphService'),
     DefaultProductPublicationService: {
-        save: async request => savedPublications.push(request),
-        update: async request => updatedPublications.push(request)
+        get: async ({query}) => ({ result: records.filter(row => Object.entries(query).every(([key, value]) => row[key] === value)) }),
+        save: async request => { records.push(structuredClone(request.model)); savedPublications.push(request); },
+        update: async request => {
+            const row = records.find(item => Object.entries(request.query).every(([key, value]) => item[key] === value));
+            assert.ok(row, 'publication transition selected a current stored revision');
+            Object.assign(row, structuredClone(request.model));
+            updatedPublications.push(request);
+        }
     },
     DefaultProductSearchProjectionService: {
+        get: async request => searchIndexReceipt.read(savedProjections, request),
         save: async request => savedProjections.push(request),
-        update: async () => undefined
+        update: async () => searchIndexReceipt.withdraw()
     },
     DefaultSearchService: {
-        doSave: async request => indexedProjections.push(request),
-        doRemoveByQuery: async request => removedQueries.push(request)
+        doSave: async request => searchIndexReceipt.save(indexedProjections, request),
+        doRefresh: async () => searchIndexReceipt.refresh(),
+        doRemoveByQuery: async request => { removedQueries.push(request); return searchIndexReceipt.remove(); }
     }
 };
 
@@ -56,11 +75,48 @@ const input = { product: product, localizations: localizations, storeCode: 'samp
     categoryCodes: ['sampleFootwear'], variantCodes: ['sampleRunningShoeBlue42'], publicationRevision: 1 };
 
 test.beforeEach(() => {
+    searchIndexReceipt.install();
+    records.length = 0;
     savedPublications.length = 0;
     updatedPublications.length = 0;
     savedProjections.length = 0;
     indexedProjections.length = 0;
     removedQueries.length = 0;
+});
+
+test('catalogue publication resolves categories for each ready locale and honors direct projection overrides', async t => {
+    const catalogue = require('../src/service/defaultProductCatalogPublicationOrchestrationService');
+    const localized = localizations.map(row => ({
+        ...row,
+        classificationValues: { categoryCodes: row.locale === 'en' ? ['footwear'] : [] },
+    }));
+    const categoryHook = t.mock.method(catalogue, 'categoryCodes');
+    const result = await catalogue.publishOne(request, product, localized, [], input.storeCode);
+    assert.deepEqual(categoryHook.mock.calls.map(call => call.arguments[0].map(row => row.locale)).sort(), [['ar'], ['en']]);
+    const categories = Object.fromEntries(result.projections.map(row => [row.locale, row.payload.categoryCodes]));
+    assert.deepEqual(categories, { en: ['footwear'], ar: [] });
+    const explicit = builder.build(request, { ...input, localizations: localized, locale: 'ar', categoryCodes: ['selected'] });
+    assert.deepEqual(explicit.payload.categoryCodes, ['selected']);
+});
+
+test('preview, catalogue indexing and immutable graph validation use the request tenant for locales', async t => {
+    const graph = require('../src/service/defaultProductPublicationGraphService');
+    const canonicalizer = t.mock.method(localization, 'canonicalize');
+    const tenant = 'dedicated';
+    const context = { ...request, tenant };
+    const source = { ...input, product: { ...product, tenant }, localizations: localizations.map(row => ({ ...row, tenant })) };
+    const assertTenantCalls = () => {
+        const calls = canonicalizer.mock.calls;
+        assert.ok(calls.length > 0);
+        assert.ok(calls.every(call => call.arguments[1] === tenant));
+        canonicalizer.mock.resetCalls();
+    };
+    lifecycle.preview(context, source);
+    assertTenantCalls();
+    await searchPublication.publish(context, source);
+    assertTenantCalls();
+    graph.validateGraph(context, source.product, { productLocalization: source.localizations });
+    assertTenantCalls();
 });
 
 test('preview and stage preserve one identity while proving bilingual direction and completeness', async () => {
@@ -88,6 +144,9 @@ test('rollback withdraws current state, restores the target snapshot, and append
         catalogVersion: product.catalogVersion, storeCode: 'sampleStore', revision: 1, status: 'SUPERSEDED',
         sourceHash: 'source-1', localizationEvidence: { complete: true } };
     let current = Object.assign({}, target, { code: 'publication-2', revision: 2, status: 'PUBLISHED', sourceHash: 'source-2' });
+    target.projectionCodes = targetProjections.map(row => row.code);
+    target.localizationEvidence.projectionProof = lifecycle.projectionProof(targetProjections);
+    records.push(target, current);
     let result = await lifecycle.rollback(request, { currentPublication: current, targetPublication: target,
         targetProjections: targetProjections });
     assert.equal(result.publication.rollbackOf, 'publication-2');
@@ -125,9 +184,10 @@ test('search cache keys and index partitions isolate tenant Store and locale and
 test('partial indexing failure invokes tenant Product and Store compensation', async () => {
     let calls = 0;
     let original = global.SERVICE.DefaultSearchService.doSave;
-    global.SERVICE.DefaultSearchService.doSave = async () => {
+    global.SERVICE.DefaultSearchService.doSave = async input => {
         calls += 1;
         if (calls === 2) throw new Error('provider unavailable');
+        return original(input);
     };
     try {
         await assert.rejects(searchPublication.publish(request, input), /provider unavailable/);
@@ -136,4 +196,75 @@ test('partial indexing failure invokes tenant Product and Store compensation', a
     } finally {
         global.SERVICE.DefaultSearchService.doSave = original;
     }
+});
+
+
+test('unrelated Product translations cannot supply missing readiness, values or extra projected locales', async () => {
+    const foreign = localizations.map(row => ({ ...row, productCode: 'other', name: 'Other Product' }));
+    const mixed = { ...input, localizations: [...foreign, ...localizations] };
+    const preview = lifecycle.preview(request, mixed);
+    assert.ok(preview.projections.every(row => row.payload.name !== 'Other Product'));
+    assert.throws(() => lifecycle.preview(request, { ...input, localizations: [...foreign, localizations[0]] }),
+        { code: 'ERR_PRODUCT_L10N_0006' });
+    assert.throws(() => builder.build(request, { ...input, locale: 'en', localizations: foreign }), /Ready Product/);
+    assert.throws(() => lifecycle.preview(request, { ...input, localizations: [...localizations, localizations[0]] }), /duplicate/);
+    const own = { ...input, product: { ...product, enterpriseCode: 'owner' } };
+    const others = localizations.flatMap(row => ['foreign', null, ''].map(enterpriseCode => ({ ...row, enterpriseCode })));
+    assert.throws(() => lifecycle.preview(request, { ...own, localizations: others }), { code: 'ERR_PRODUCT_L10N_0006' });
+    const scoped = lifecycle.preview(request, { ...own, localizations: [...others, ...localizations] });
+    assert.deepEqual(scoped.projections.map(row => row.locale), preview.projections.map(row => row.locale));
+    assert.deepEqual((await searchPublication.publish(request, mixed)).projections.map(row => row.locale),
+        preview.projections.map(row => row.locale));
+});
+
+test('Store replacement preflights every group, including natural keys, before any withdrawal or save', async t => {
+    const catalogue = require('../src/service/defaultProductCatalogPublicationOrchestrationService');
+    const replacement = t.mock.method(searchPublication, 'replaceStore');
+    const rows = lifecycle.preview(request, input).projections;
+    const first = { productCode: product.code, projections: rows };
+    const other = { productCode: 'another', projections: [{ ...rows[0], productCode: 'another' }] };
+    const groups = [[first, { ...other, storeCode: 'other' }], [first, other], [first, first],
+        [{ ...first, projections: [] }], [{ ...first, projections: [rows[0], rows[0]] }],
+        [{ ...first, projections: [rows[0], { ...rows[1], publicationVersion: 'sealed' }] }]];
+    for (const projectionSnapshots of groups) {
+        await assert.rejects(catalogue.restoreSearch(request, { storeCode: input.storeCode, replaceStore: true, projectionSnapshots }));
+    }
+    await assert.rejects(searchPublication.restore(request, { ...first, storeCode: input.storeCode,
+        projections: [rows[0], { ...rows[1], payload: { code: 'another' } }] }));
+    assert.equal(replacement.mock.callCount(), 0);
+    assert.equal(savedProjections.length, 0);
+    assert.equal(indexedProjections.length, 0);
+    assert.equal(removedQueries.length, 0);
+});
+
+test('publication and rollback require the exact retained Product revision and reject changed snapshots before withdrawal', async () => {
+    const staged = await lifecycle.stage(request, input);
+    await assert.rejects(lifecycle.publish(request, { ...input, staged: { model: { ...staged.model, code: 'unknown' } } }));
+    await assert.rejects(lifecycle.publish(request, { ...input, staged, storeCode: 'another' }));
+    await assert.rejects(lifecycle.publish(request, { ...input, staged,
+        localizations: localizations.map(row => ({ ...row, name: 'Changed after staging' })) }));
+    assert.equal(savedProjections.length, 0);
+    const first = await lifecycle.publish({ ...request, correlationId: 'later-request' }, { ...input, staged });
+    const next = { ...input, previousPublication: first.publication, publicationRevision: 2 };
+    const second = await lifecycle.publish(request, next);
+    const target = records.find(row => row.code === first.publication.code);
+    const before = savedProjections.length;
+    for (const targetProjections of [first.projections.slice(0, 1), first.projections.map(row => ({ ...row,
+        payload: { ...row.payload, name: 'Different history' } })), [...first.projections, first.projections[0]]]) {
+        await assert.rejects(lifecycle.rollback(request, { currentPublication: second.publication, targetPublication: target, targetProjections }));
+    }
+    await assert.rejects(lifecycle.rollback(request, { currentPublication: second.publication,
+        targetPublication: { ...target, catalogVersion: 'other' }, targetProjections: first.projections }));
+    assert.equal(removedQueries.length, 0);
+    assert.equal(savedProjections.length, before);
+    const retained = structuredClone(target.localizationEvidence);
+    delete target.localizationEvidence.projectionProof;
+    await assert.rejects(lifecycle.rollback(request, { currentPublication: second.publication,
+        targetPublication: target, targetProjections: first.projections }), /retained publication evidence/);
+    assert.equal(removedQueries.length, 0);
+    target.localizationEvidence = retained;
+    const restored = await lifecycle.rollback(request, { currentPublication: second.publication,
+        targetPublication: target, targetProjections: first.projections });
+    assert.deepEqual(restored.publication.localizationEvidence.projectionProof, first.publication.localizationEvidence.projectionProof);
+    assert.equal(removedQueries.length, 1);
 });

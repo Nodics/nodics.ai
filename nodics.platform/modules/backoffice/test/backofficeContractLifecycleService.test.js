@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeContractLifecycleService
- * @description Validates safe projections, comparisons, bounded decisions, optimistic revision forwarding, and sanitized decision audit.
+ * @description Validates safe projections, comparisons, bounded decisions, optimistic revision forwarding,
+ *   and sanitized decision audit.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 const hash = 'a'.repeat(64);
@@ -27,6 +29,7 @@ let audits = [];
 let synchronized = [];
 let historyRequest;
 const repository = {
+    getConfiguration: () => require('../config/properties').backofficeRegistry.contractHistory,
     getActiveSnapshot: async () => active,
     getHistory: async (moduleName, request) => { historyRequest = request; return [candidate, active]; },
     getSnapshot: async () => candidate,

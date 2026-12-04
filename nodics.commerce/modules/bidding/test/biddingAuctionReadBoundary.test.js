@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module bidding/test/biddingAuctionReadBoundary @description Composes auction reads with actual generated query initialization and Mongo adapter using isolated driver I/O. @layer test @owner bidding */
+/**
+ * @module bidding/test/biddingAuctionReadBoundary
+ * @description Composes auction reads with actual generated query initialization and Mongo adapter using
+ *   isolated driver I/O.
+ * @layer test
+ * @owner bidding
+ * @override Extend the bidding test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const auction = require('../src/service/defaultBiddingAuctionService');
 const offers = require('../src/service/defaultBiddingOfferService');
@@ -23,13 +30,14 @@ const mongo = require('../../../../nodics.foundation/modules/nDatabase/mongodb/s
 const definitions = require('../src/utils/statusDefinitions');
 
 function fixture(t) {
-  const old = Object.fromEntries(['SERVICE','CONFIG','UTILS','CLASSES'].map(k => [k,global[k]]));
+  const old = Object.fromEntries(['SERVICE','CONFIG','UTILS','CLASSES','NODICS'].map(k => [k,global[k]]));
   t.after(() => Object.entries(old).forEach(([k,v]) => v === undefined ? delete global[k] : global[k] = v));
   class NodicsError extends Error { constructor(code) { super(definitions[code]?.message || String(code)); this.code = code; } }
   global.CLASSES = { NodicsError };
-  global.UTILS = { isObject: x => x && typeof x === 'object', isBlank: x => !x || !Object.keys(x).length };
+  global.UTILS = { ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils'), isObject: x => x && typeof x === 'object', isBlank: x => !x || !Object.keys(x).length };
   global.CONFIG = { get: key => key === 'bidding' ? { stores: { store: { enterpriseCode:'merchant', locale:'en' } } } : undefined };
   global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ["bidding"].includes(moduleName), }, DefaultBiddingService:bidding, DefaultNegotiatedPriceService:quote, DefaultBiddingAuctionPortsService:ports };
+  SERVICE.DefaultBiddingStorePolicyService = { ...require('../src/service/defaultBiddingStorePolicyService'), read: async () => null };
   const state = { rows:[], calls:[], fail:false };
   const schema = { ...mongo, versioned:false, rawSchema:require('../src/schemas/schemas').bidding.biddingAuctionRound,
     transactionOptions: () => ({}),
@@ -52,6 +60,123 @@ function fixture(t) {
   }};
   return state;
 }
+
+test('store terms bind an existing signed runtime, exact Store and active Tax jurisdiction', async t => {
+  fixture(t);
+  CONFIG.get = key => key === "runtimeRole" ? { publication: "OPERATIONAL" } : undefined;
+  const request = { tenant: "tenant", payload: { storeCode: "store" },
+    authData: { tenant: "tenant", principalType: "service", tokenType: "service", serviceId: "existing-service",
+      entCode: "caller", runtimeInstanceId: "instance", modules: ["bidding"], permissions: ["commerce.bid.participate"],
+      runtimeScope: { projectCode: "project", environmentCode: "local", serverCode: "reader",
+        instanceCode: "instance", assignmentCode: "existing" } } };
+  const policy = SERVICE.DefaultBiddingStorePolicyService;
+  policy.read = async tenant => {
+    assert.equal(tenant, request.tenant);
+    return { stores: [{ storeCode: "store", enterpriseCode: "merchant", currency: "POINTS",
+      orderCodePrefix: "ORDER_", allowOwnerReference: false, taxRootCode: "root" }] };
+  };
+  SERVICE.DefaultServiceTokenService = require("../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService");
+  policy.persistenceAuth = () => ({});
+  SERVICE.DefaultModuleService.isLocalModuleActive = name => ["bidding", "store"].includes(name);
+  SERVICE.DefaultStoreContextService = { resolveMerchantStore: async (r, enterprise) => {
+    assert.equal(r.tenant, request.tenant);
+    assert.equal(r.storeCode, "store");
+    assert.equal(enterprise, "merchant");
+    return { code: "store", enterpriseCode: "merchant", revision: 1 };
+  } };
+  const tax = { schema: "taxPolicy", policy: { code: "root", tenant: "tenant", enterpriseCode: "merchant",
+    status: "ACTIVE", active: true, jurisdiction: "AE" } };
+  SERVICE.DefaultTaxPublicationService = { readConfigured: async () => [tax] };
+  assert.deepEqual(await policy.publicTerms(request), { tenant: "tenant", storeCode: "store", currency: "POINTS", jurisdiction: "AE" });
+  await assert.rejects(policy.publicTerms({ ...request, payload: { storeCode: "other" } }));
+  await assert.rejects(policy.publicTerms({ ...request, authData: { ...request.authData, permissions: [] } }));
+  await assert.rejects(policy.publicTerms({ ...request, tenant: "foreign" }));
+  SERVICE.DefaultTaxPublicationService.readConfigured = async () => [tax, tax];
+  await assert.rejects(policy.publicTerms(request));
+  policy.read = async () => null;
+  await assert.rejects(policy.publicTerms(request));
+});
+
+test('Staged adopts only its exact Store reader scope and never enables seller-owner fallback', async t => {
+  fixture(t);
+  const policy = require('../src/service/defaultBiddingStorePolicyService');
+  SERVICE.DefaultBiddingStorePolicyService = policy;
+  const placement = { projectCode: 'project', environmentCode: 'local', serverCode: 'staged' };
+  global.NODICS = {
+    getEnvironmentName: () => placement.projectCode,
+    getSelectedEnvironmentName: () => placement.environmentCode,
+    getServerName: () => placement.serverCode,
+  };
+  const configuration = {
+    runtimeRole: { code: 'COMMERCE_STAGED', publication: 'STAGED' },
+    bidding: { stores: { stageStore: { enterpriseCode: 'merchant', currency: 'POINTS' } }, locale: 'en' },
+  };
+  CONFIG.get = key => configuration[key];
+  SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ service: 'owner' }) };
+  SERVICE.DefaultSecuredRequestPipelineService = {
+    hasPlatformFullAccess: request => request.authData.loginId === 'operator',
+    getGrantedPermissions: () => ['import.sample.run', 'commerce.bid.manage'],
+    isPermissionGranted: (permission, granted) => granted.includes(permission),
+  };
+  const tenant = 'staged-owner-test';
+  const payload = { contractVersion: 1, tenant, placement: structuredClone(placement),
+    stores: [{ storeCode: 'stageStore', ...configuration.bidding.stores.stageStore }] };
+  const request = { tenant, authData: { principalType: 'human', tokenType: 'access',
+    tenant, entCode: 'merchant', loginId: 'operator' }, contribution: {
+    installer: 'BIDDING_AUCTION_STORE_POLICY', owningDomain: 'bidding', dataType: 'sample',
+    selectionPolicy: 'EXPLICIT', lifecycle: 'REFERENCE', destinationRole: 'COMMERCE_STAGED',
+    moduleName: 'projectCore', version: '0.0.1', checksum: 'a'.repeat(64), releaseCode: 'projectCore:stagedStorePolicy',
+  } };
+  SERVICE.DefaultDataReleaseService = { readContributionPayload: async (_, __, file) => {
+    assert.equal(file, 'auctionPublicationStorePolicy.json');
+    return structuredClone(payload);
+  } };
+  let row;
+  SERVICE.DefaultBiddingAuctionStorePolicyService = {
+    get: async input => {
+      const result = row && row.tenant === input.tenant && row.code === input.query.code ? [structuredClone(row)] : [];
+      return { code: 'SUC_FIND_00000', count: result.length, result };
+    },
+    save: async input => {
+      assert.equal(policy.guardSave(input), true);
+      assert.equal(row, undefined);
+      row = structuredClone(input.model);
+      return { code: 'SUC_SAVE_00000', result: structuredClone(row) };
+    },
+  };
+  await assert.rejects(policy.preflightContribution({ ...request, tenant: 'foreign' }));
+  placement.serverCode = 'otherStaged';
+  await assert.rejects(policy.preflightContribution(request));
+  placement.serverCode = 'staged';
+  configuration.bidding.stores.stageStore.allowOwnerReference = true;
+  await assert.rejects(policy.preflightContribution(request));
+  delete configuration.bidding.stores.stageStore.allowOwnerReference;
+  const generated = SERVICE.DefaultBiddingAuctionStorePolicyService;
+  const read = generated.get, save = generated.save;
+  generated.get = async () => ({ code: 'SUC_FIND_00000', failed: true, count: 0, result: [] });
+  await assert.rejects(policy.preflightContribution(request));
+  generated.get = read;
+  generated.save = async input => ({ code: 'SUC_SAVE_00000', result: { ...input.model, tenant: 'foreign' } });
+  await assert.rejects(policy.installContribution(request));
+  generated.save = save;
+  assert.equal((await policy.preflightContribution(request)).data.status, 'READY');
+  assert.equal(row, undefined);
+  assert.equal((await policy.installContribution(request)).data.status, 'INSTALLED');
+  assert.equal((await policy.installContribution(request)).data.status, 'CURRENT');
+  delete configuration.bidding.stores.stageStore;
+  const sellerRef = { module: 'customer', schema: 'customer', code: 'seller' };
+  const product = { productCode: 'published', price: { currency: 'POINTS' }, localizedAttributes: { ownerRef: sellerRef } };
+  SERVICE.DefaultProductDiscoveryService = { detail: async () => ({ product }) };
+  await assert.rejects(offers.resolve({ tenant, enterpriseCode: 'merchant' }, 'published', 'stageStore'));
+  product.localizedAttributes.commerceBidding = { enabled: true, sellerRef };
+  assert.deepEqual((await offers.resolve({ tenant, enterpriseCode: 'merchant' }, 'published', 'stageStore')).sellerRef, sellerRef);
+  await assert.rejects(offers.resolve({ tenant, enterpriseCode: 'foreign' }, 'published', 'stageStore'));
+  await assert.rejects(policy.customerTerms(tenant, 'stageStore'), 'Staged must never return Operational checkout terms');
+  assert.equal(await policy.selected({ tenant: 'foreign' }, 'stageStore'), undefined);
+  row = undefined;
+  configuration.bidding.stores.stageStore = { enterpriseCode: 'merchant', currency: 'POINTS' };
+  await assert.rejects(policy.selected({ tenant }, 'stageStore'), 'A disappeared adopted record cannot restore the fallback');
+});
 
 test('round get accepts omitted sort/filter defaults through actual initializer and Mongo read',async t=>{
   const f=fixture(t), request={tenant:'tenant',enterpriseCode:'merchant'};
@@ -91,7 +216,8 @@ test('public catalogue handoff composes real Product discovery and retained ente
     productCode:'product',publicationVersion:version,sourceHash:'hash',status:'STALE',payload:{
       variantSkuMap:{variant:'SKU'},localizedAttributes:{commerceBidding:{enabled:true,sellerRef}}}};
   const config={bidding:{stores:{store:{enterpriseCode:'merchant',locale:'en',currency:'POINTS'}}},
-    product:{discovery:{activationService:'ActiveReader'},publication:{searchEnrichment:{}}}};
+    product:structuredClone(require('../../baseCommerce/modules/product/config/properties').product)};
+  config.product.discovery.activationService='ActiveReader';
   CONFIG.get=key=>config[key];
   const requests=[], prices=[];
   const reader={...discovery,publicationSelections:new WeakMap(),searchSelected:async(r,q)=>{
@@ -104,9 +230,9 @@ test('public catalogue handoff composes real Product discovery and retained ente
     DefaultProductSearchEnrichmentService:enrichment,
     DefaultProductSearchProjectionService:{get:async r=>{
       assert.deepEqual(r.query,{tenant:'tenant',storeCode:'store',code:{$in:['projection']}});
-      return {result:[structuredClone(row)]};
+      return {code:'SUC_FIND_00000',count:1,result:[structuredClone(row)]};
     }},
-    DefaultStoreService:{get:async()=>({result:[{tenant:'tenant',code:'store',enterpriseRef:{code:'merchant'},status:'ACTIVE',defaultCurrency:'POINTS'}]})},
+    DefaultStoreService:{get:async()=>({code:'SUC_FIND_00000',count:1,result:[{tenant:'tenant',code:'store',enterpriseRef:{code:'merchant'},status:'ACTIVE',defaultCurrency:'POINTS'}]})},
     DefaultCustomerPriceSummaryService:{summarize:async r=>{
       prices.push(r);return {product:{unitAmount:'1',currency:'POINTS'}};
     }},
@@ -144,7 +270,7 @@ test('round creation and transitions obey generated nullable schema, real manage
   const handler=require('../../../../nodics.foundation/modules/nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService');
   const rawSchema=require('../src/schemas/schemas').bidding.biddingAuctionRound;
   assert.equal(concurrency.getField(rawSchema),'revision');
-  let rows=[],writes=0,loseAck=false,race=false;
+  let rows=[],writes=0,loseAck=false,race=false,historical=false;
   const match=(row,q)=>Object.entries(q).every(([k,v])=>row[k]===v);
   function validate(model){
     for(const key of ['startsAt','endsAt','graceEndsAt','pending','selection']) {
@@ -172,9 +298,15 @@ test('round creation and transitions obey generated nullable schema, real manage
     DefaultModelValidatorService:{validateMandate:async()=>true,validateDataType:async()=>true},
     DefaultBiddingAuctionNotificationService:{capture:(_r,p)=>p},
     DefaultBiddingAuctionRoundService:{
-      get:async r=>({result:await schema.getItems(r)}),
-      save:async r=>{r={...r,schemaModel:schema};concurrency.initializeSave(r);await timestamp.setUpdatedTimestamp(r,{});return saveInit.persistModel(r);},
-      update:async r=>{r={...r,schemaModel:schema};await timestamp.setUpdatedTimestamp(r,{});return updateInit.persistUpdates(r);}
+      get:async r=>{ const result=await schema.getItems(r);return {code:"SUC_FIND_00000",count:result.length,result}; },
+      save:async r=>{
+        assert.equal(Object.hasOwn(r.model,'revision'),false);
+        if(historical) rows.push(clone({...r.model,revision:0,_id:new ObjectId(),floor:'99'}));
+        r={...r,schemaModel:schema};concurrency.initializeSave(r);await timestamp.setUpdatedTimestamp(r,{});
+        return {code:"SUC_SAVE_00000",result:await saveInit.persistModel(r)};
+      },
+      update:async r=>{r={...r,schemaModel:schema};await timestamp.setUpdatedTimestamp(r,{});return new Promise((resolve,reject)=>({...updateInit,LOG:{debug(){}}}).executeQuery(r,{},
+        {nextSuccess:(_r,res)=>resolve(res.success),error:(_r,_s,e)=>reject(e)}));}
     }});
   const sellerRef={module:'profile',schema:'customer',code:'seller'},request={tenant:'tenant',enterpriseCode:'merchant',storeCode:'store',
     sellerRefs:[sellerRef],buyerRef:sellerRef,idempotencyKey:'original-round',payload:{confirmed:true,storeCode:'store',productCode:'product',variantCode:'variant'}};
@@ -190,9 +322,37 @@ test('round creation and transitions obey generated nullable schema, real manage
     assert.equal((await owner.load(request,result.code)).endsAt,endsAt);
     const count=writes;await owner.open(request);assert.equal(writes,count);assert.equal(rows.length,1);
     const previous=await owner.load(request,result.code);
-    const next=await owner.save(request,previous,{status:'GRACE',pending:null});assert.equal(next.revision,2);
+    const next=await owner.save(request,previous,{status:'GRACE',pending:{action:'CLOSE',bidCode:undefined}});assert.equal(next.revision,2);
     await assert.rejects(owner.save(request,previous,{status:'CANCELLED'}));assert.equal(rows[0].status,'GRACE');
   }
   rows=[];endsAt=null;
   await owner.open(request);assert.equal(rows[0].endsAt,null);assert.equal(rows[0].graceEndsAt,null);
+  rows=[];writes=0;historical=true;
+  await assert.rejects(owner.open(request));assert.equal(writes,0);assert.equal(rows[0].floor,'99');assert.equal(rows[0].revision,0);
+  await assert.rejects(owner.open(request));assert.equal(writes,0);
+});
+
+test('Bidding accepts only its original generated merchant page and acknowledged exact successor', async t => {
+  fixture(t);
+  const request={tenant:'tenant',enterpriseCode:'merchant'}, row={code:'round',tenant:'tenant',enterpriseCode:'merchant',revision:3};
+  const fail=error=>error.code==='ERR_BIDDING_ROUND_READ_UNAVAILABLE';
+  const get=response=>{SERVICE.DefaultBiddingAuctionRoundService.get=async()=>response;};
+  for(const response of [{code:'SUC_OTHER',count:0,result:[]},{code:'SUC_FIND_00000',count:1,result:[]},
+    {code:'SUC_FIND_00000',count:2,result:[row]}, {code:'SUC_FIND_00000',count:1,result:[{...row,tenant:'other'}]},
+    {code:'SUC_FIND_00000',count:1,result:[{...row,code:'other'}]}, {code:'SUC_FIND_00000',count:1,result:[row],data:[]}]) {
+    get(response);await assert.rejects(auction.records(request,{code:'round'}),fail);
+  }
+  const successor={...row,revision:4,status:'CANCELLED'};
+  get({code:'SUC_FIND_00000',count:1,result:[successor]});
+  SERVICE.DefaultBiddingAuctionNotificationService={capture:(_r,p)=>p};
+  for(const receipt of [{code:'SUC_UPD_00000',result:{acknowledged:false,matchedCount:1,modifiedCount:1}},
+    {code:'SUC_UPD_00000',result:{matchedCount:1,modifiedCount:0}},
+    {code:'SUC_OTHER',result:{acknowledged:true,matchedCount:1,modifiedCount:1}}]){
+    SERVICE.DefaultBiddingAuctionRoundService.update=async()=>receipt;
+    await assert.rejects(auction.save(request,row,{status:'CANCELLED'}));
+  }
+  SERVICE.DefaultBiddingAuctionRoundService.update=async r=>{
+    r.model.status='CANCELLED';return {code:'SUC_UPD_00000',result:{matchedCount:1,modifiedCount:1}};
+  };
+  await assert.rejects(auction.save(request,row,{status:'GRACE'}));
 });

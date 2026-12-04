@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nSystem/src/pipelines/pipelines
- * @description Defines nSystem pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nSystem
+ * @description Reserves the extension point for system pipeline definitions. This file contributes no entries.
+ * @layer pipeline
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -15,7 +15,7 @@ const path = require('path');
 /**
  * @module nTooling/service/context/defaultNormalizeModuleMetadataService
  * @description Normalizes canonical package kind, runtime activation, loader eligibility, ownership, and topology descriptions across a target Nodics project.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may extend recognized package conventions through an explicit tooling command replacement rather than post-processing generated metadata.
  */
@@ -23,6 +23,7 @@ const path = require('path');
 const {
     rootPath,
     listFeatureFolders,
+    collectModuleOwnedFiles,
     scanModules
 } = require('./defaultModuleLlmContextUtilsService');
 
@@ -45,6 +46,7 @@ const generatedFolderToOwnership = {
 
 const preservedExplicitOwnership = new Set([
     'assets',
+    'composition',
     'documentation'
 ]);
 
@@ -169,9 +171,17 @@ module.exports = exportedService = {
         return ['llm'];
     }
     if (kind === 'tooling') {
-        return ['tooling', 'quality', 'configuration', 'service', 'test', 'llm'];
+        const owns = ['tooling', 'quality', 'configuration', 'service', 'test', 'llm'];
+        if (fs.existsSync(path.join(module.path, 'data', 'manifest.json'))) owns.push('data');
+        return owns;
     }
+    const declared = module.packageJson?.nodics?.owns;
+    const structuralGroup = (this.isStructuralGroup || exportedService.isStructuralGroup).call(this, module);
     let owns = listFeatureFolders(module.path)
+        .filter(folder => folder !== 'config' || !structuralGroup)
+        .filter(folder => folder !== 'test' || collectModuleOwnedFiles(path.join(module.path, 'test')).length > 0)
+        // Existing schema ownership selects a physical tenant namespace in nConfig.
+        .filter(folder => folder !== 'src/schemas' || !Array.isArray(declared) || declared.includes('schema'))
         .map(folder => generatedFolderToOwnership[folder])
         .filter(Boolean);
     if (fs.existsSync(path.join(module.path, 'docs'))) {
@@ -205,12 +215,13 @@ module.exports = exportedService = {
     packageJson.nodics = Object.assign({}, packageJson.nodics || {}, {
         kind: kind,
         runtime: (this.inferRuntime || exportedService.inferRuntime).call(this, packageJson, kind),
-        runtimeModule: runtimeLoadable,
-        loadableByNodicsModuleLoader: runtimeLoadable,
+        runtimeModule: runtimeLoadable && packageJson.runtimeModule !== false && packageJson.nodics?.runtimeModule !== false,
+        loadableByNodicsModuleLoader: runtimeLoadable && packageJson.nodics?.loadableByNodicsModuleLoader !== false,
         owns: (this.inferOwns || exportedService.inferOwns).call(this, module, kind)
     });
     delete packageJson.nodics.moduleType;
-    delete packageJson.type;
+    delete packageJson.runtimeModule;
+    if (!['commonjs', 'module'].includes(packageJson.type)) delete packageJson.type;
     delete packageJson.nodics.description;
     (this.writePackageJsonIfChanged || exportedService.writePackageJsonIfChanged).call(this, packagePath, packageJson, source);
 },

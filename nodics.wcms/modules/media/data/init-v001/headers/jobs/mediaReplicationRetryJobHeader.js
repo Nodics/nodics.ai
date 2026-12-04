@@ -10,11 +10,11 @@
  */
 
 /**
- * @module cms/data/init-v001/headers/jobs/mediaReplicationRetryJobHeader
+ * @module media/data/init-v001/headers/jobs/mediaReplicationRetryJobHeader
  * @description Import header for saving the media replication retry cronjob record.
- * @layer module-data
  * @owner media
- * @override Projects may contribute later headers for customer-specific scheduled media retry jobs.
+ * @layer data
+ * @override Extend the Media Replication Retry Job dataset through its owner’s Init release and keep its CRON destination.
  */
 module.exports = {
     cronjob: {

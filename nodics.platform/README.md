@@ -6,8 +6,10 @@ BackOffice registration/discovery, Axis backend metadata, the installed-runtime
 Application Builder capability, documentation import/delivery, and other
 explicitly approved platform capabilities.
 
-It does not contain frontend source or authored documentation content. Those
-belong to independent projects and communicate through governed contracts.
+The Platform group owns the backend composition. The Profile, BackOffice, Axis
+and Installer modules each publish their own documentation source through the
+`documentation` section of their data manifest. The independent frontend
+projects render those records. External content packs keep their own source.
 
 The platform group composes `profile`, `backoffice`, `axis`, and `installer`.
 The `installer` child module is not the public first-machine bootstrap package;

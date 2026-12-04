@@ -14,6 +14,7 @@
  * @description Maps secured Axis policy reads and updates to the owning facade.
  * @layer controller
  * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeAxisPolicyController through the controller loader using the same artifact name.
  */
 module.exports = {
     /** Initializes the Axis policy controller. */
@@ -23,7 +24,7 @@ module.exports = {
     /** Executes one policy facade operation with optional callback compatibility. */
     execute: function (operation, request, callback) {
         let promise = FACADE.DefaultBackofficeAxisPolicyFacade[operation](request);
-        if (callback) return promise.then(result => callback(null, result)).catch(callback);
+        if (callback) return promise.then(result => callback(null, result), callback);
         return promise;
     },
     /** Returns the effective Axis policy. */

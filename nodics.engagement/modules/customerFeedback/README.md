@@ -4,7 +4,7 @@ Customer feedback, complaint, survey, resolution, and insight capability.
 
 Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.
 
-For implementation rules, read this module `AGENTS.md` after the root-to-leaf ancestor `AGENTS.md` chain. For exact contracts and examples, read this module `llm/` guidance and the relevant global contracts under `modules/nSetup/llm`.
+Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.
 
 ## Capability status
 
@@ -29,3 +29,27 @@ override boundaries.
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.customerFeedback.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+### Submission privacy and insights
+
+Feedback records the effective retention policy at submission. Later selections
+apply to new records; historical records may have no recorded policy code. An
+anonymous submission retains no customer owner. Status changes compare the exact
+prior item revision in storage under the caller's tenant. The advisory insight
+operation requires all named source records and checks current source eligibility
+again before returning a generated value. A later layer can deny fresh insight
+generation through `customerFeedback.insight.enabled: false`. Deterministic and
+manual work remain available without an AI adapter.
+
+A purpose-bound source anonymization honors legal hold and retires the derived
+insights that reference the source in the same tenant. The update must confirm every
+matched insight was retired, including a confirmed count of zero on replay. Retrying completes an
+interrupted retirement without advancing the already anonymized source again.
+The record retains the source links, original decision evidence and deletion time.

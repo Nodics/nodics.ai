@@ -90,7 +90,7 @@ global.SERVICE = {
     },
     DefaultModuleService: {
         buildRequest: options => options,
-        fetch: request => { requests.push(request); return Promise.resolve({ data: { operationalState: { instanceId: 'cms-instance', projectCode: 'envs', expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } }); }
+        fetch: request => { requests.push(request); return Promise.resolve({ code: 'SUC_BOF_00000', data: { instanceId: 'cms-instance', registeredModules: 2, operationalState: { instanceId: 'cms-instance', projectCode: 'envs', expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } }); }
     }
 };
 
@@ -103,12 +103,38 @@ const service = Object.assign({}, definition, {
 });
 
 async function run() {
+    const savedGet = CONFIG.get;
+    const valid = savedGet('backofficeRegistration');
+    try {
+        for (const [key, value] of [['heartbeatIntervalMs', 0], ['retryIntervalMs', -1], ['requestTimeoutMs', 2147483648], ['maxModulesPerRegistration', 0], ['leaseTtlMs', 999]]) {
+            CONFIG.get = () => ({ ...valid, [key]: value });
+            assert.throws(() => service.getConfiguration(), /incomplete/);
+        }
+        CONFIG.get = () => ({ enabled: false });
+        assert.strictEqual(service.getConfiguration().enabled, false);
+    } finally { CONFIG.get = savedGet; }
+    const active = NODICS.getActiveModules;
+    let route = { active: true, publicProbe: true, secured: false, method: 'get', url: '/partner/status/v2/ready' };
+    try {
+        NODICS.getActiveModules = () => [...active(), 'system'];
+        NODICS.getRouter = (name, owner) => { assert.strictEqual(name, 'system_health_getreadiness'); assert.strictEqual(owner, 'system'); return route; };
+        assert.strictEqual(service.buildRegistration('cms').healthPath, route.url);
+        CONFIG.get = key => key === 'backofficeRegistration' ? { ...valid, healthPath: '/pinned' } : savedGet(key);
+        assert.strictEqual(service.buildRegistration('cms').healthPath, '/pinned');
+        CONFIG.get = savedGet;
+        route = { ...route, secured: true };
+        assert.strictEqual(service.getReadinessPath(), undefined);
+        route = { ...route, secured: false, active: false };
+        assert.strictEqual(service.getReadinessPath(), undefined);
+    } finally { CONFIG.get = savedGet; NODICS.getActiveModules = active; delete NODICS.getRouter; }
     await service.init();
     assert(contributor, 'registration agent must use the central lifecycle');
     assert(global.registrationReadinessContributor, 'registration agent must contribute runtime readiness diagnostics');
     assert.strictEqual(contributor.ready(), true, 'ready hook must not await BackOffice network traffic');
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.strictEqual(requests.length, 1, 'one bounded runtime batch should register active locally hosted modules');
+    assert.deepStrictEqual(requests[0].secureTransport, { required: true });
+    assert.strictEqual(requests[0].followRedirects, false);
     assert.strictEqual(requests[0].connectionName, 'default',
         'registration agent must honor an explicit BackOffice connection without creating a duplicate server alias');
     assert.strictEqual(requests[0].header.Authorization, 'Bearer service-token');
@@ -173,6 +199,9 @@ async function run() {
         'modules without UI display metadata must still produce valid bounded registration names');
     await contributor.drain();
     assert.strictEqual(requests.length, 2, 'drain should attempt one instance-wide deregistration');
+    assert.strictEqual(requests[1].connectionName, requests[0].connectionName);
+    assert.deepStrictEqual(requests[1].secureTransport, { required: true });
+    assert.strictEqual(requests[1].followRedirects, false);
     assert.strictEqual(service._timer, null);
 
     NODICS.getInternalAuthToken = () => undefined;
@@ -181,6 +210,8 @@ async function run() {
     assert.strictEqual(service.getReadinessStatus().status, 'DOWN',
         'missing operational state must be visible to System Information as runtime readiness degradation');
 
+    assert.strictEqual(service.isRefreshableAuthorizationFailure({ code: 'ERR_AUTH_00001' }), false,
+        'pre-dispatch transport and trust refusals must not request a new credential');
     let staleAttempts = 0;
     let currentToken = 'stale-token';
     refreshedRuntimeTokens = 0;
@@ -195,9 +226,10 @@ async function run() {
         if (request.header.Authorization === 'Bearer stale-token') {
             const error = new Error('Authentication token security stamp is stale');
             error.code = 'ERR_AUTH_00001';
+            error.metadata = { remoteHttpFailure: { code: error.code, httpStatus: 401 } };
             return Promise.reject(error);
         }
-        return Promise.resolve({ data: { operationalState: { instanceId: 'cms-instance', projectCode: 'envs', expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } });
+        return Promise.resolve({ code: 'SUC_BOF_00000', data: { instanceId: 'cms-instance', registeredModules: 2, operationalState: { instanceId: 'cms-instance', projectCode: 'envs', expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } });
     };
     assert.strictEqual(await service.runRegistration(), true,
         'registration must refresh stale runtime credentials and retry once');
@@ -210,7 +242,10 @@ async function run() {
     refreshedRuntimeTokens = 0;
     SERVICE.DefaultModuleService.fetch = async () => {
         staleAttempts++;
-        throw Object.assign(new Error('credentials unavailable'), { code: 'ERR_AUTH_00001' });
+        throw Object.assign(new Error('credentials unavailable'), {
+            code: 'ERR_AUTH_00001',
+            metadata: { remoteHttpFailure: { code: 'ERR_AUTH_00001', httpStatus: 401 } }
+        });
     };
     assert.equal(await service.runRegistration(), false);
     assert.equal(staleAttempts, 2, 'persistent authentication rejection cannot recurse');
@@ -227,7 +262,7 @@ async function run() {
         runtimeRole: { code: 'WCMS_STAGED', publication: 'STAGED' }, defaultTenant: 'default' }[key]);
     SERVICE.DefaultModuleService.fetch = () => {
         recoveryAttempts++;
-        return recoveryAttempts === 1 ? Promise.reject(new Error('BackOffice restarting')) : Promise.resolve({ data: { operationalState: { instanceId: 'cms-instance', projectCode: 'envs', expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } });
+        return recoveryAttempts === 1 ? Promise.reject(new Error('BackOffice restarting')) : Promise.resolve({ code: 'SUC_BOF_00000', data: { instanceId: 'cms-instance', registeredModules: 2, operationalState: { instanceId: 'cms-instance', projectCode: 'envs', expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } });
     };
     const recovering = Object.assign({}, definition, {
         _timer: null, _running: false, _registered: [], _backofficeCapabilityProviders: new Map(),
@@ -271,7 +306,7 @@ async function run() {
     assert.equal(permanent.isRefreshableAuthorizationFailure(new Error('expired runtime credential')), false,
         'message text must not trigger credential refresh');
     await permanent.stop(false);
-    SERVICE.DefaultModuleService.fetch = async () => ({ data: { operationalState: { instanceId: 'cms-instance',
+    SERVICE.DefaultModuleService.fetch = async () => ({ code: 'SUC_BOF_00000', data: { instanceId: 'cms-instance', registeredModules: 2, operationalState: { instanceId: 'cms-instance',
         projectCode: 'envs', expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } });
     assert.equal(await permanent.runRegistration(), true, 'explicit stop resets the rejected cycle after operator repair');
 
@@ -281,7 +316,7 @@ async function run() {
         SERVICE.DefaultModuleService.fetch = async () => {
             attempts++;
             if (attempts === 1) throw Object.assign(new Error('temporary unavailable'), failure);
-            return { data: { operationalState: { instanceId: 'cms-instance', projectCode: 'envs',
+            return { code: 'SUC_BOF_00000', data: { instanceId: 'cms-instance', registeredModules: 2, operationalState: { instanceId: 'cms-instance', projectCode: 'envs',
                 expiresAt: Date.now() + 30000, modules: ['cms', 'utility'].map(moduleName => ({ moduleName, enabled: true })) } } };
         };
         const transient = Object.assign({}, definition, { _started: false, _registrationPromise: null,
@@ -292,6 +327,25 @@ async function run() {
         assert.equal(transient._terminalRegistrationFailure, false);
         await transient.stop(false);
     }
+    const state = { instanceId: 'cms-instance', projectCode: 'envs', expiresAt: Date.now() + 10000,
+        modules: [{ moduleName: 'cms', enabled: true }] };
+    const accepted = { code: 'SUC_BOF_00000', data: { instanceId: 'cms-instance', registeredModules: 1, operationalState: state } };
+    for (const invalid of [{ ...accepted, code: 'SUC_BOF_00001' }, { ...accepted, success: false }, { ...accepted, result: {} },
+        { ...accepted, data: { ...accepted.data, instanceId: 'different' } },
+        { ...accepted, data: { ...accepted.data, registeredModules: 0 } }]) {
+        permanent.recordOperationalState(accepted, ['cms']);
+        assert.throws(() => permanent.recordOperationalState(invalid, ['cms']), /state is missing or invalid/);
+        assert.equal(permanent._operationalState, null);
+    }
+    permanent._registered = ['cms'];
+    permanent._registeredTarget = { moduleName: 'backoffice', connectionName: 'default' };
+    for (const invalid of [{ code: 'ERR_BOF_00000', data: { removed: 1 } },
+        { code: 'SUC_BOF_00001', data: { removed: -1 } }, { code: 'SUC_BOF_00001', data: { removed: 1 }, result: {} }]) {
+        SERVICE.DefaultModuleService.fetch = async () => invalid;
+        assert.equal(await permanent.deregister(), false);
+    }
+    SERVICE.DefaultModuleService.fetch = async () => ({ code: 'SUC_BOF_00001', data: { removed: 0 } });
+    assert.equal(await permanent.deregister(), true);
     console.log('Module registration agent validated');
 }
 

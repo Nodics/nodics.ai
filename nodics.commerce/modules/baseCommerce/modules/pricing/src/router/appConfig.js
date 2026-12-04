@@ -11,5 +11,11 @@
 
 'use strict';
 
-/** @module pricing/src/router/appConfig @description Pricing route runtime metadata. @layer router @owner pricing */
-module.exports = { pricing: { basePath: '/nodics/pricing/v0', secured: true } };
+/**
+ * @module pricing/src/router/appConfig
+ * @description Reserves the pricing Express middleware contribution.
+ * @layer router
+ * @owner pricing
+ * @override A later active module can contribute application hooks through src/router/appConfig.js. Route admission remains independent.
+ */
+module.exports = {};

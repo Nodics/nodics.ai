@@ -28,6 +28,12 @@ roots. nRouter may use the same metadata-only descriptor to resolve an API prefi
 exact `runtimeIdentity.remoteModules` selection absent from the raw module graph.
 It must preserve missing/ambiguous-source refusal and must not register the owner,
 merge configuration, activate services or infer authority from the descriptor.
+The canonical ordinary-property reader can also read the requested namespace of
+an installed content pack for a consuming module. It applies the same canonical
+identity, file and ordinary-namespace checks. The read leaves the selected
+runtime graph and installed sources unmodified. Descriptor-only callers retain
+their existing scope.
+
 Ordinary startup discovery is unchanged. A later customer module may
 customize the exported utility while retaining the same trust and nonactivation
 boundaries. Missing installed dependencies require installation through the normal
@@ -85,14 +91,53 @@ cyclic references reject before a contribution is installed.
 
 Current merge behavior is `lodash.merge`: object properties merge recursively,
 arrays merge by index, omitted properties inherit, and shorter arrays may keep
-inherited trailing elements. This refactor does not introduce replacement or
-delete semantics. Capability-specific enablement, removal and authorization
-contracts remain authoritative.
+inherited trailing elements. An intentional complete replacement uses `$config: "replace"`;
+`keyed` supports merging and removing named entries. See [explicit collection changes](#explicit-collection-changes).
+Capability-specific enablement, removal and authorization contracts remain authoritative.
 
 Verify with `test/configurationOwnershipContract.test.js`,
 `test/configurationValidation.test.js`, and the consuming project's real
-`prepareStart` scenarios. Read `nodics.foundation/modules/nConfig/data/docs-v001/records/documentation/configDocumentationComponentData.js`
+`prepareStart` scenarios. Read the [current configuration article components](../../data/docs-v001/records/documentation/configDocumentationRelease003ComponentData.js)
 for the human journey, examples, migration and operational limits.
+
+## Selected server topology metadata
+
+Declare intentional capability choices in the existing server package
+`nodics.activeModules` groups and modules arrays. Use literal module names and
+the existing spread composition binding for selected framework groups,
+shared modules and reference packs.
+Use `nodics.runtimeRole` for an explicit role code and publication value.
+nConfig loads these declarations at the selected server position, before its
+ordinary properties. The early activation loader, indexed configuration loader,
+offline projection and sibling property reader use the same topology baseline.
+Server and node properties still override it through ordinary merge rules.
+Declare composition definitions in their owning configuration layer. Use
+ordinary properties for intentional layer overrides.
+
+Read inherited groups from `extends` and mandatory capabilities from
+`requiredModules`. For servers using manifest activation, an existing required
+Dynamo dependency also supplies its effective activation flag. Older servers
+can continue to use their current layered selections. Capability placement,
+publication context and runtime identity never supply actor grants. Functional
+receiver discovery uses the validated ownership graph and a unique declared
+connection alias, falling back to the canonical server code.
+
+Physical peer endpoint projection uses the resolved functional placements and
+their publication contexts. A module name supplies a bare peer alias only when
+all its placements agree on one logical server and that server's base runtime
+serves the module. Source-only helpers, remote source loads and node-only
+placements supply no bare endpoint aliases. A caller can use its existing
+publication and node authority to resolve those functional placements that
+require qualification. An exact server name takes precedence over shorthand
+or implicit aliases. Declared runtime aliases and layered endpoint overrides
+retain their existing meaning.
+
+Bootstrap property references and the authored deployment preview resolve
+canonical server names, the existing unambiguous short spelling for a server
+ending in `Server`, and additional aliases from `nodics.runtimeAliases` before
+the functional graph exists. This keeps the property inputs independent of the graph they
+construct. Existing runtime consumers such as BackOffice read the finalized
+alias map from the installed graph.
 
 ## Capability-owned defaults
 
@@ -112,15 +157,16 @@ of role projection does not authorize imports or synthesize installer profiles.
 ### Explicit Inactive Owner Configuration
 
 A selected server may declare up to 32 `nodics.runtimeConfigurationContributions`
-entries in its existing package metadata. Each entry has exactly `moduleName`,
-and `namespace`; it never accepts a role selector, file path or URL. The owner
-must be discoverable beneath that server's declared `runtimeModuleRoots` (or
-`extends` when roots are omitted). nConfig uses its existing metadata discovery
-and duplicate-name validation, including in offline tooling without a global
-NODICS module map. It reads only the conventional owner `config/properties.js`,
-rejects escaped symlinks, and resolves only the selected ordinary namespace.
+entries in its existing package metadata. Each entry requires `moduleName` and
+`namespace` and may select an exact nested object with a `path` array of up
+to eight property names. The owner must be discoverable under the installed
+Foundation root, the project's conventional modules root or a server's
+declared `runtimeModuleRoots` (or `extends` when roots are omitted). nConfig uses existing metadata discovery
+and duplicate-name validation in startup and offline tooling. It reads the
+conventional owner `config/properties.js`, rejects escaped symlinks and
+resolves the selected own object under the original namespace and path.
 
-The contribution is the owner's ordinary `<namespace>` value.
+The contribution contains the selected owner defaults.
 It becomes a selected default through `configurationBindings.merge`, after
 ordinary framework contributions and before project/environment/server/node
 contributions. Active owner placeholders must not erase explicitly selected
@@ -133,9 +179,8 @@ collection operators in that input. The
 same merge applies offline. Explicit `$config: replace` with `value: []` disables
 an inherited path list; ordinary arrays retain their existing positional merge.
 References may reuse canonical owner descriptors rather than copying them.
-Unselected owners are not loaded. Duplicate namespace selectors,
-unknown selected owners/namespaces, unsafe identifiers and malformed selectors
-fail closed. Runtime activation, identity/credentials, topology and database
+Duplicate or overlapping selectors, missing owners or object paths, unsafe
+identifiers and malformed selectors fail closed. Runtime activation, identity/credentials, topology and database
 namespaces cannot be selected through this mechanism.
 
 For example, an Axis deployment's WCMS Online server can explicitly wire:
@@ -165,6 +210,14 @@ Deployment adoption must also test its actual composed graph and offline
 The isolated `runtimeRootDataReleaseProjectionContract.test.js` covers live and
 offline composition, retained later selectors, immutable inputs, and discovery
 rejection after removing delegation. It reads manifests but performs no imports.
+
+For a route category declared with `receiverSelectable: true` by its owner,
+the exact path `["categories", "<category>"]` in the `apiExposure` namespace
+also records that the receiving server selected the surface. Selecting the
+whole namespace or merely loading the owner does not select that surface.
+nRouter applies explicit category enablement first and any declared legacy
+switch second. An unselected surface remains closed. Origins, permissions and
+authentication remain independent.
 
 Validate selected and unselected owners, unrelated namespaces, empty and
 shortened arrays, immutable inputs and later overrides with
@@ -215,6 +268,14 @@ stops scheduling and waits for an in-flight refresh during drain. A cleanup
 deadline bounds waiting; it cannot cancel arbitrary provider code that ignores
 its own resource cancellation contract. Qualify provider recovery separately.
 
+## External property paths
+
+The configured `externalPropertyFile` list is evaluated in order after ordinary
+module properties. nConfig resolves a relative entry from Nodics home and uses
+an absolute entry directly for both existence checks and property evaluation.
+Full offline deployment projections apply the same external files before validation and use inert discovery loggers. Explicit tenant-specific lists follow the same path rule. Missing optional files
+retain their warning behavior.
+
 ## Declarative property bindings
 
 Project, environment, server, node and tenant property contributions resolve
@@ -224,18 +285,130 @@ Configuration files export data; they do not execute project composition loops,
 read sibling environment builders, or implement their own environment resolver.
 This does not add another configuration store, provider registry or load order.
 
+## Authored module selectors
+
+Resolve an authored selector from the package metadata visible to its reader. An exact
+registered name wins. A case-sensitive short name such as `commerce` selects
+`nodics.commerce` when exactly one eligible package has that final segment. This also
+works with customer namespaces. Ambiguity requires a qualified package name. An
+unknown selection retains the reader's missing-owner or optional-fallback behavior.
+Never add a prefix by string concatenation or maintain a list of shortened names.
+
+Use this rule for `activeModules.groups` and `activeModules.modules`, module
+inheritance, required dependencies, composition pack discovery, ordinary
+`ref.module` and definition `fallbackModule` bindings, inactive
+`runtimeConfigurationContributions[].moduleName` and module keys in
+`runtimeAuthorityContexts.modules`. Existing namespace restrictions, node placement,
+publication, receiver admission and activation rules apply after resolution.
+Application Builder emits canonical edges. Registration and recursive imports use
+canonical dependencies. A property read from an inactive owner grants no activation.
+
+For example, a server can select `"modules": ["rulesEngine"]`, and an ordinary
+binding can select `"module": "loyalty"`. An ordinary string always keeps
+its package meaning. Inside `nodics.extends`, use a `functionalModule`
+selector when the dependency is on a registered functional group. For example,
+the Waste server declares both relationships in its package metadata:
+
+```json
+{
+  "nodics": {
+    "extends": [{ "functionalModule": "waste" }],
+    "activeModules": { "modules": ["waste"] }
+  }
+}
+```
+
+The first entry resolves the runtime group declaring the functional identity
+`nodics.waste`. The second activates the accelerator registered as `waste`.
+The inheritance reader checks `nodics.functionalModule.identity` on installed
+loadable groups, including groups outside the selected roots. A short functional
+identity must identify one owner across all matching final segments. Installing
+a second owner, even one with that exact bare identity, makes the short selection
+ambiguous. Use the qualified functional identity or an exact package dependency
+to disambiguate. Missing owners and duplicate registrations fail. A project's plain
+`"extends": ["waste"]` continues to extend the accelerator. Native startup,
+peer discovery and Builder project the same canonical package edge.
+
+`authorityContextOwner` is also specific about the role of its target.
+The four WCMS participants use `{ "family": "wcms" }` for the existing family code, which
+resolves to the active owner only for its declared publications. The exact
+`wcms` package remains available for ordinary module activation. See the
+[authority-context contract](../../../nService/llm/contracts/README.md#selected-authority-context-defaults).
+
+Explicit `runtimeModuleRoots` entries are filesystem paths. In their absence
+startup and projections obtain each Framework directory from the selected
+package descriptor. Canonical registry IDs, functional catalogue identities, release
+owners, tenant pins, authority labels, signed grants and stored source references
+retain their exact values. A dotted value in one of those fields is an identity.
+
+For direct keys under `database`, resolve exact runtime package names first.
+Otherwise the last segment of a discovered dotted group name can select that
+group when the name is unique. nConfig derives the selector from the existing
+runtime module graph before resolving bindings or merging the contribution.
+For example, `database.loyalty` and
+`path: ["database", "loyalty", "mongodb", "master", "databaseName"]` resolve the
+canonical group `nodics.loyalty` when it is unambiguous. The exact package identity
+takes precedence over shorthand. An ambiguous shorthand or two keys spelling
+the same canonical group in one contribution fail validation. Contributions in
+different layers merge under the canonical group key in their usual order.
+
 Use an explicit `$config` object only when a value needs resolution:
+
+An owner can supply a plain `definition` to the existing `env` or `ref` binding.
+Use a module-qualified reference to select that definition at the consuming
+layer. An environment definition uses the same name, alias, ordered slot and
+type rules as the direct binding. The consuming `env` may override the fallback. The environment
+is read only when the deployment selects the binding. An ordinary reference
+definition supplies `path` and `fallbackModule`. It reads the current
+contribution and earlier values before using the exact owner default as a lazy
+fallback. A definition leaves the owner’s reusable inputs inert and preserves
+explicit false values and later overrides. Use existing reference and owner
+validation for path, identity and ambiguity.
 
 - `env`: `name`, optional `fallback` and `type` (`string`, `number`, `boolean`).
   Names are explicit uppercase environment variable names. Unset/empty values use
   the fallback; absent fallbacks omit the contribution. Booleans accept only
   `true`/`false`, and numbers must be finite. Secret values stay in the deployment
   environment; errors name the field without printing its value.
+  A scalar binding may supply an ordered `aliases` list. The first nonempty
+  value wins, starting with the canonical name. Only that value is type checked.
+  An ordered `names` list collects nonempty string values across explicit slots
+  and returns an empty list when no slot is populated and no fallback is supplied.
+  Each list contains at most 32 distinct names. A slot list cannot be combined
+  with a scalar name, aliases or type.
 - `ref`: `path` as an array of keys (preferred for keys containing dots), or a
   dotted path. Reads the current contribution plus earlier effective properties,
   returns an independent value, and rejects missing/cyclic/unsafe references.
-- `context`: one of `projectCode`, `environmentCode`, `serverCode`, `nodeCode`, `projectVersion`, `frameworkVersion`
-  from the selected runtime and its existing package manifests.
+  An explicit `fallback` value or binding resolves lazily when the effective
+  reference is absent. An explicit false, zero, empty value or null takes
+  precedence. Cycles and invalid bindings still reject.
+  With optional `module`, read one exact own property from the named installed
+  module's `config/properties.js`. The same bounded package hierarchy used for
+  installed-source lookup resolves the owner. Its local references and typed
+  environment bindings resolve in the selected deployment. This reads the
+  owner default as a value at the consuming layer. Later layers can extend
+  that value normally. It consumes no runtime configuration selector and does
+  not register or activate the owner or merge its other properties. A named
+  reference can use `fallback` only when its owner is absent from the installed
+  hierarchy. Ambiguous owners, missing own paths, escaping files and reference
+  cycles reject. Topology, identity, database and auth namespaces have the same
+  exclusions as explicit inactive-owner selectors.
+- Internal peer projection may layer deployment overrides onto a property from
+  one indexed owner after the consumer verifies that the owner is active at the
+  exact peer placement. The projection reads the owner's conventional file and
+  one bounded property path. It confers no activation or caller permission.
+- `context`: `projectCode`, `environmentCode`, `serverCode`, `nodeCode`,
+  `projectVersion`, `frameworkVersion`, `moduleCode` or the
+  [explicit publication context](#publication-conditioned-owner-leaves)
+  from the selected runtime and its existing package manifests. The deployment
+  code fields accept an optional literal string `suffix`. With a suffix, a
+  literal string `fallback` supplies the complete value when the coordinate is
+  missing or empty. Later property contributions override the resolved value
+  through the normal hierarchy.
+  `moduleCode` reads the canonical package name of the module that authored
+  the current configuration contribution. It requires a local conventional
+  configuration directory within the installed project or Framework and
+  supplies no runtime or caller authority.
 - `path`: a `base` of `project`, `framework`, `environment`, `server`, `file`,
   or a binding that resolves to an absolute path, plus a `relative` string.
   This supports explicit sibling checkout paths; it is not a filesystem sandbox.
@@ -243,6 +416,17 @@ Use an explicit `$config` object only when a value needs resolution:
   and optional `field`. Its declared `environmentVariable` chooses domains;
   `emptySelections` declares aliases, with only `none` supplied by default.
   No application identity or environment-variable name is inferred by nConfig.
+- `domainPacks`: a composition's `domains` can declare its explicit
+  Framework `groups` as a bounded list. nConfig finds the one installed
+  project reference content pack that directly extends that group. The pack may
+  also explicitly extend capabilities that are both direct children of the group
+  and declared in its `requiredModules`. This lets each capability keep its own
+  admission contract. Missing or multiple matching packs reject the binding.
+  A project Builder preset that selects the exact pack can supply its existing
+  `packDomains` mapping for the business selection code. Presets must agree on
+  that value. With no mapping the registered group name is the code. Short and
+  qualified group selectors produce the same domain and project-pack identity. Keep explicit domain definitions when the
+  deployment chooses a custom code, a specific pack, or no pack.
 - `selected`: composition `name`, array `field`, `includes`, `value`, optional
   `otherwise`. An omitted alternative omits that property/array contribution.
 - `all`: a bounded nonempty `values` array of boolean values or bindings.
@@ -359,9 +543,12 @@ projects a selected sibling server's authored endpoint through existing project,
 environment, server and optional `node` contributions. It does not start or activate
 that server. Metadata must identify each boundary and remain within the selected
 project. Missing/retired/escaping targets, unsafe paths and dependency cycles reject.
+A later value that replaces a parent also replaces its descendant properties
+in a narrow projection. The selected subtree resolves through its own
+dependencies.
 
-A runtime projection name may also select a unique alias from the existing
-validated deployment alias map. Exact server names retain precedence. Missing,
+A runtime projection name may also select a unique declared deployment alias.
+Exact server names retain precedence. Missing,
 ambiguous, retired and escaping targets reject; no inferred endpoint, provider
 startup or second target registry is introduced. `runtimeIdentity.serverCode`
 projects the canonical selected server, with project/environment/node coordinates
@@ -382,6 +569,18 @@ changes still target the actual consumer key; this is not live registry discover
 Runtime reference depth is bounded to 32; property projection preserves the
 64-level and 250,000-value bounds of nConfig. Tests cover binding timing, partial
 node overrides, independent results, cycles and boundary rejection.
+
+Both `ref` and `runtime` accept an optional plain-object `overrides`
+contribution after projection. nConfig resolves its declarative leaves and applies
+its existing object and collection merge once at that contribution boundary.
+Use it to reuse an explicitly selected object with the consumer's actual deltas,
+without another settings registry or configuration helper. Scalar/array sources,
+scalar/array/null overrides, unresolved collection operators at the override root,
+unsafe keys, missing targets and cycles reject. Selected sources remain unchanged.
+Later node/tenant layers still override the actual consumer keys; earlier bindings
+are snapshots. Sharing authority membership does not infer members from active
+modules or copy the source runtime's default context, grants, exposure or
+qualification. Explicit module/schema exceptions keep their normal precedence.
 
 The `ref` operator also accepts optional `fields`: direct object keys or projected
 keys on each array item. It returns independent values, rejects missing/unsafe
@@ -568,3 +767,12 @@ build. `serverGeneratedArtifactContract.test.js` covers the boundary.
 ### Projected runtime identity
 
 `readRuntimeProperty(..., runtimeIdentity, node)` uses the same selected project, environment, server and node declarations as local composition. Server metadata supplies the baseline; later property layers supply instance-specific values and collection overrides. Revalidate canonical coordinates after resolution. Never silently use the server instance for a distinct node, or let a node declaration substitute a different topology identity.
+
+A binding that selects `runtimeIdentity` can include `assignmentCode` in its
+`fields`. When the selected identity has no declared code, nConfig computes
+the native identifier with nAuth’s formatter and the canonical environment
+and server from the resolved peer. Aliases and node overrides use that same
+logical server code. A full identity read keeps its declared shape. An
+explicit caller override still uses the ordinary projection merge.
+The caller’s expected value remains subject to the original signed assignment,
+principal, business scope and permission checks.

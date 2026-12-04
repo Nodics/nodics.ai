@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/profileExternalBrowserHandoff @description Proves one-use browser handoff isolation, expiry, current proof/link/account revalidation and Profile cookie ownership. @owner profile @layer test */
+/**
+ * @module profile/test/profileExternalBrowserHandoff
+ * @description Proves one-use browser handoff isolation, expiry, current proof/link/account revalidation and
+ *   Profile cookie ownership.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const handoff = require("../src/service/identity/defaultExternalBrowserHandoffService");
@@ -17,6 +24,16 @@ const identity = require("../src/service/identity/defaultExternalIdentityService
 const browser = require("../src/service/authentication/defaultBrowserSessionService");
 const controller = require("../src/controller/authentication/defaultCustomerBrowserSessionController");
 const routes = require("../src/router/routers");
+const logger = require("../../../../nodics.foundation/modules/nConfig/src/service/DefaultLoggerService");
+
+function admitHttp(request) {
+  return logger.runRequestPrivacy(request.httpRequest, () => {
+    assert.equal(logger.resolveRequestPrivacy(request.httpRequest, true), true);
+    assert.equal(logger.admitPrivateRoute(request.httpRequest), true);
+    logger.inheritRequestPrivacy(request, request.httpRequest);
+    return request;
+  });
+}
 let config, cache, records, customer, locked, issued, subject;
 class OwnerError extends Error {
   constructor(code, message) {
@@ -36,8 +53,9 @@ const req = (extra = {}) => ({
   },
   applicationCode: "application-a",
   proof: "valid-proof",
-  httpRequest: { headers: { origin }, body: {} },
   ...extra,
+  httpRequest: { protocol: "http", hostname: "localhost", socket: { remoteAddress: "127.0.0.1" },
+    headers: { origin }, body: {}, ...extra.httpRequest },
 });
 async function link() {
   await identity.link(
@@ -60,6 +78,7 @@ beforeEach(() => {
   issued = 0;
   subject = "subject-a";
   customer = {
+    _id: "customer-record-a",
     code: "customer-a",
     loginId: "customer-a",
     active: true,
@@ -101,9 +120,11 @@ beforeEach(() => {
       },
     },
   };
+  config.log = { requestPrivacy: { qualified: true, captureMode: "disabled" } };
   global.CONFIG = { get: (key) => config[key] };
   global.CLASSES = { NodicsError: OwnerError };
   global.SERVICE = {
+    DefaultLoggerService: logger,
     DefaultHttpHardeningService: require("../../../../nodics.foundation/modules/nRouter/src/service/defaultHttpHardeningService"),
     DefaultExternalIdentityService: identity,
     DefaultExternalBrowserHandoffService: handoff,
@@ -129,13 +150,14 @@ beforeEach(() => {
     DefaultUserStateService: { findUserState: async () => ({ locked }) },
     DefaultExternalIdentityLinkService: {
       get: async (r) => ({
+        code: "SUC_FIND_00000", count: records.has(r.query.code) ? 1 : 0,
         result: records.has(r.query.code)
           ? [{ ...records.get(r.query.code) }]
           : [],
       }),
       save: async (r) => {
         records.set(r.model.code, { ...r.model });
-        return { result: { ...r.model } };
+        return { code: "SUC_SAVE_00000", result: { ...r.model } };
       },
     },
     DefaultAuthenticationProviderService: {
@@ -191,7 +213,7 @@ test("linked identity completes once on Profile browser path with HttpOnly refre
       },
     },
   });
-  const response = await controller.completeExternalSession(request);
+  const response = await controller.completeExternalSession(admitHttp(request));
   assert.deepEqual(response.result, {
     authToken: "access",
     loginId: "customer-a",
@@ -234,11 +256,12 @@ test("invalid proof and disallowed origin fail before handoff creation", async (
 });
 test("expiry, enterprise and allowed-but-different origin cannot redeem a handoff", async () => {
   await link();
-  for (const variation of ["expired", "enterprise", "origin"]) {
+  for (const variation of ["expired", "missingExpiry", "enterprise", "origin"]) {
     const prepared = await handoff.prepare(req());
     const request = req({ handoffToken: prepared.handoffToken });
     if (variation === "expired")
       [...cache.values()][0].expiresAt = Date.now() - 1;
+    if (variation === "missingExpiry") delete [...cache.values()][0].expiresAt;
     if (variation === "enterprise") request.entCode = "enterprise-b";
     if (variation === "origin")
       request.httpRequest.headers.origin = "http://localhost:3600";
@@ -299,7 +322,7 @@ test("application may require orchestration while other applications retain gene
       body: { applicationCode: "application-a", proof: "valid-proof" },
     },
   });
-  await assert.rejects(controller.externalSession(request), {
+  await assert.rejects(controller.externalSession(admitHttp(request)), {
     code: "ERR_PROFILE_EXTERNAL_ASSERTION",
   });
   assert.equal(issued, 0);
@@ -358,4 +381,25 @@ test("handoff credentials match the existing framework logger redaction contract
     logger.isSensitiveLogKey("handoffToken", logger.getRedactionConfig()),
     true,
   );
+});
+
+test("external proof, destination and session ingress require exact private admission before reading their payload", async () => {
+  const operations = ["launch", "origin", "prepareExternalSession", "completeExternalSession",
+    "destination", "externalSession", "link", "unlink"];
+  const all = Object.values(routes).flatMap(group => Object.values(group)).flatMap(group => Object.values(group));
+  const external = all.filter(route => route.operation && operations.includes(route.operation) &&
+    (route.key.includes("/external/") || route.key.includes("/external-identity/")));
+  assert.equal(external.length, operations.length);
+  for (const route of external) {
+    assert.deepEqual(route.requestPrivacy, { sensitive: true });
+    assert.deepEqual(route.cache, { enabled: false });
+    const request = req();
+    let payloadReads = 0;
+    Object.defineProperty(request.httpRequest, "body", { get() { payloadReads++; return {}; } });
+    await assert.rejects(controller[route.operation](request), /Sensitive request capture protection is required/);
+    assert.equal(payloadReads, 0);
+  }
+  const request = admitHttp(req());
+  config.log.requestPrivacy.qualified = false;
+  await assert.rejects(controller.launch(request), /Sensitive request capture protection is required/);
 });

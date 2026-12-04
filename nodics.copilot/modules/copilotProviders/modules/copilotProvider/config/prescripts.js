@@ -13,7 +13,7 @@
  * @module copilotProvider/config/prescripts
  * @description Defines generated config/prescripts startup extension declarations for copilotProvider.
  * @layer config
- * @owner generated
+ * @owner copilotProvider
  * @override Later active modules may override these declarations through configuration layering.
  */
 module.exports = {

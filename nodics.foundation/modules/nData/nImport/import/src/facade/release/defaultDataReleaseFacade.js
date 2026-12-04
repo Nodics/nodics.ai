@@ -9,7 +9,13 @@
 
  */
 
-/** @module import/facade/release/DefaultDataReleaseFacade @description Delegates data-release control-plane operations to the active owning service. */
+/**
+ * @module import/facade/release/DefaultDataReleaseFacade
+ * @description Delegates data-release control-plane operations to the active owning service.
+ * @layer facade
+ * @owner import
+ * @override A later active module can extend DefaultDataReleaseFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
   /** Initializes the facade. */
   init: function () {

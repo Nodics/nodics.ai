@@ -75,5 +75,13 @@ See [Remote owner transport](verification-lifecycle-contract.md#remote-owner-tra
 
 Canonical framework documentation:
 
-- [Communication overview](../../../commsCore/data/docs-v001/records/documentation/commsCoreDocumentationComponentData.js)
-- [Email and SMS templates](../../../commsCore/data/docs-v001/records/documentation/commsCoreDocumentationComponentData.js)
+- [Communication overview](../../../commsCore/data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js)
+- [Email and SMS templates](../../../commsCore/data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js)
+
+## Stored verification launch input
+
+The owner binds `communicationVerification.stored.enabled` to
+`NODICS_EMPLOYEE_VERIFICATION_STORE_ENABLED` with a false default. Explicit
+selection still requires the approved source modules, verified caller and
+qualified store. SMTP admission and Profile's inventory and credential-write
+attestations use their own independent policy.

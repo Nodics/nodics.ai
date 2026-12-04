@@ -15,7 +15,7 @@
  * services. It traverses `refSchema` definitions to save, populate, and remove
  * related models without hardcoding module-specific relationships.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this service to customize reference
  * traversal, recursive loading, or deep removal rules while preserving
  * schema-driven reference metadata.
@@ -24,6 +24,8 @@
  * @property {Object} SERVICE.DefaultDatabaseConfigurationService Converts database object ids.
  * @property {Object} SERVICE.Default<SchemaName>Service Generated schema service registry.
  */
+const { isDeepStrictEqual } = require('node:util');
+
 module.exports = {
 
     /**
@@ -184,41 +186,24 @@ module.exports = {
                             query: nestedQuery,
                             models: reconciledModels
                         })).then(success => {
-                            if (success.result && success.result.length > 0) {
-                                if (propertyObject.type === 'one') {
-                                    let key = (propertyObject.propertyName) ? success.result[0][propertyObject.propertyName] : success.result[0]._id;
-                                    // if (UTILS.isObjectId(key)) {
-                                    //     key = key.toString();
-                                    // }
-                                    model[property] = key;
-                                } else {
-                                    model[property] = [];
-                                    success.result.forEach((element, elementIndex) => {
-                                        element = element || models[elementIndex];
-                                        if (!element) throw new CLASSES.NodicsError('ERR_SAVE_00007', 'Nested model save returned an empty result');
-                                        let key = (propertyObject.propertyName) ? element[propertyObject.propertyName] : element._id;
-                                        if (key === undefined || key === null) throw new CLASSES.NodicsError('ERR_SAVE_00007', 'Nested model save did not return the configured reference property');
-                                        if (UTILS.isObjectId(key)) {
-                                            key = key.toString();
-                                        }
-                                        model[property].push(key);
-                                    });
-                                }
-                                SERVICE.DefaultModelService.saveNestedModels(options).then(success => {
-                                    resolve(true);
-                                }).catch(error => {
-                                    reject(error);
-                                });
-                            } else {
-                                let error = new CLASSES.NodicsError('ERR_SAVE_00007');
-                                if (success.errors && success.errors.length > 0) {
-                                    success.errors.forEach(err => {
-                                        error.add(err);
-                                    });
-                                }
-                                reject(error);
+                            if (!success || success.success === false || success.failed === true || success.acknowledged === false ||
+                                success.error || (success.code !== undefined && success.code !== 'SUC_SAVE_00000') ||
+                                (success.errors !== undefined && (!Array.isArray(success.errors) || success.errors.length)) ||
+                                !Array.isArray(success.result) || success.result.length !== models.length) {
+                                throw new CLASSES.NodicsError('ERR_SAVE_00007', 'Nested model save was incomplete');
                             }
-                        }).catch(error => {
+                            const key = propertyObject.propertyName || '_id';
+                            const references = success.result.map((record, index) => {
+                                const value = record?.[key];
+                                if (value === undefined || value === null ||
+                                    (models[index]?.[key] !== undefined && !isDeepStrictEqual(models[index][key], value))) {
+                                    throw new CLASSES.NodicsError('ERR_SAVE_00007', 'Nested model save did not confirm the configured reference');
+                                }
+                                return propertyObject.type !== 'one' && UTILS.isObjectId(value) ? value.toString() : value;
+                            });
+                            model[property] = propertyObject.type === 'one' ? references[0] : references;
+                            return SERVICE.DefaultModelService.saveNestedModels(options);
+                        }).then(() => resolve(true)).catch(error => {
                             reject(error);
                         });
                     } else {
@@ -257,12 +242,14 @@ module.exports = {
                 tenant: input.request.tenant,
                 authData: input.request.authData,
                 query: { code: model.code },
-                searchOptions: { limit: 1, sort: { versionId: -1 } },
+                searchOptions: { pageSize: 1, pageNumber: 1, sort: { versionId: -1 } },
                 options: { recursive: false, skipItemCache: true }
             });
-            const records = response && response.result;
-            if (!Array.isArray(records) || records.length > 1 ||
-                records[0] && (!Number.isSafeInteger(records[0].versionId) || records[0].versionId < 0)) {
+            const records = UTILS.confirmedGeneratedFindRows(response);
+            if (records.length > 1 || [response.count, response.total].some(count => count !== undefined &&
+                (!Number.isSafeInteger(count) || count < records.length || (records.length === 0 && count !== 0))) ||
+                (response.count !== undefined && response.total !== undefined && response.count !== response.total) ||
+                (records.length && (records[0]?.code !== model.code || !Number.isSafeInteger(records[0].versionId) || records[0].versionId < 0))) {
                 throw new CLASSES.NodicsError('ERR_SAVE_00007', 'Versioned CMS association evidence is invalid');
             }
             if (records[0]) model.versionId = records[0].versionId;
@@ -279,129 +266,72 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves after references are populated or skipped.
      * @sideEffects Replaces reference ids with loaded model documents when requested.
      */
-    populateNestedModels: function (options) {
-        return new Promise((resolve, reject) => {
-            if (options.propertiesList.length > 0) {
-                let request = options.request;
-                let model = options.model;
-                let propertiesList = options.propertiesList;
-                let property = propertiesList.shift();
-                let propertyObject = request.schemaModel.rawSchema.refSchema[property];
-                if (propertyObject.enabled && model[property] && (request.options.recursive === true || request.options.recursive[property])) {
-                    let query = {};
-                    if (propertyObject.type === 'one') {
-                        if (propertyObject.propertyName === '_id') {
-                            query[propertyObject.propertyName] = SERVICE.DefaultDatabaseConfigurationService.toObjectId(request.schemaModel, model[property]);
-                        } else {
-                            query[propertyObject.propertyName] = model[property];
-                        }
-                    } else {
-                        if (propertyObject.propertyName === '_id') {
-                            query[propertyObject.propertyName] = {
-                                '$in': model[property].map(id => {
-                                    return SERVICE.DefaultDatabaseConfigurationService.toObjectId(request.schemaModel, id);
-                                })
-                            };
-                        } else {
-                            query[propertyObject.propertyName] = {
-                                '$in': model[property]
-                            };
-                        }
-                    }
-                    let input = {
-                        tenant: request.tenant,
-                        authData: request.authData,
-                        options: request.options,
-                        searchOptions: request.searchOptions,
-                        query: query
-                    };
-                    SERVICE['Default' + propertyObject.schemaName.toUpperCaseFirstChar() + 'Service'].get(input).then(success => {
-                        if (success.result.length > 0) {
-                            if (propertyObject.type === 'one') {
-                                model[property] = success.result[0];
-                            } else {
-                                model[property] = success.result;
-                            }
-                        } else {
-                            model[property] = null;
-                        }
-                        SERVICE.DefaultModelService.populateNestedModels(options).then(success => {
-                            resolve(true);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
-
-                } else {
-                    SERVICE.DefaultModelService.populateNestedModels(options).then(success => {
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }
-            } else {
-                resolve(true);
-            }
-        });
+    populateNestedModels: async function (options) {
+        const {request, model, propertiesList} = options;
+        const owner = SERVICE.DefaultModelService;
+        while (propertiesList.length) {
+            const property = propertiesList.shift();
+            const reference = request.schemaModel.rawSchema.refSchema[property];
+            const stored = model[property];
+            if (!reference.enabled || stored === undefined || stored === null ||
+                !(request.options?.recursive === true || request.options?.recursive?.[property])) continue;
+            const one = reference.type === 'one';
+            const field = reference.propertyName || '_id';
+            const storedValues = one ? [stored] : stored;
+            if (!Array.isArray(storedValues)) throw new CLASSES.NodicsError('ERR_FIND_00003', 'Invalid stored reference');
+            const ids = storedValues.map(value => owner.referenceQueryValue(request, reference, field, value));
+            if (!ids.length) { model[property] = null; continue; }
+            const searchOptions = { ...request.searchOptions };
+            if (one) Object.assign(searchOptions, {pageSize: 2, pageNumber: 1, skip: 0, limit: 2});
+            const hideIdentity = owner.includeReferenceIdentity(searchOptions, field);
+            const service = SERVICE['Default' + reference.schemaName.toUpperCaseFirstChar() + 'Service'];
+            const response = await service.get({tenant: request.tenant, authData: request.authData, options: request.options,
+                searchOptions, query: { [field]: one ? ids[0] : { $in: ids } }});
+            const records = UTILS.confirmedGeneratedFindRows(response);
+            if (one && (records.length > 1 || [response.count, response.total].some(count => count !== undefined && count !== records.length)))
+                throw new CLASSES.NodicsError('ERR_FIND_00003', 'Single stored reference is ambiguous');
+            const rows = records.map(row => {
+                if (!row || !ids.some(id => isDeepStrictEqual(row[field], id)))
+                    throw new CLASSES.NodicsError('ERR_FIND_00003', 'Generated read did not confirm the stored reference');
+                if (!hideIdentity) return row;
+                const presented = { ...row };
+                delete presented[field];
+                return presented;
+            });
+            model[property] = rows.length ? (one ? rows[0] : rows) : null;
+        }
+        return true;
     },
 
-    /**
-     * Removes referenced models according to deep-remove request options.
-     *
-     * @param {Object} options Reference processing options.
-     * @param {Object} options.request Nodics model request.
-     * @param {Object} options.model Model being processed.
-     * @param {string[]} options.propertiesList Mutable reference property list.
-     * @returns {Promise<boolean>} Resolves after nested references are removed or skipped.
-     */
-    removeNestedModels: function (options) {
-        return new Promise((resolve, reject) => {
-            if (options.propertiesList.length > 0) {
-                let request = options.request;
-                let model = options.model;
-                let propertiesList = options.propertiesList;
-                let property = propertiesList.shift();
-                let propertyObject = request.schemaModel.rawSchema.refSchema[property];
-                if (propertyObject.enabled && model[property] && (request.options.deepRemove === true || request.options.deepRemove[property])) {
-                    let query = {};
-                    if (propertyObject.type === 'one') {
-                        query[propertyObject.propertyName] = model[property][propertyObject.propertyName] || model[property];
-                    } else {
-                        query[propertyObject.propertyName] = {
-                            '$in': model[property].map(item => {
-                                return item[propertyObject.propertyName] || item;
-                            })
-                        };
-                    }
-                    let input = {
-                        tenant: request.tenant,
-                        authData: request.authData,
-                        options: request.options,
-                        searchOptions: request.searchOptions,
-                        query: query
-                    };
-                    SERVICE['Default' + propertyObject.schemaName.toUpperCaseFirstChar() + 'Service'].remove(input).then(success => {
-                        SERVICE.DefaultModelService.populateNestedModels(options).then(success => {
-                            resolve(true);
-                        }).catch(error => {
-                            reject(error);
-                        });
-                    }).catch(error => {
-                        reject(error);
-                    });
+    /** Uses only a schema-owned portable reference, scalar, or identifier admitted by the selected database owner. */
+    referenceQueryValue: function (request, reference, field, value) {
+        const database = SERVICE.DefaultDatabaseConfigurationService;
+        if (this.isReferenceDescriptor(value, reference)) {
+            if (value.tenant !== undefined && value.tenant !== request.tenant)
+                throw new CLASSES.NodicsError('ERR_FIND_00003', 'Stored reference tenant differs');
+            value = value[field];
+        }
+        if (!['string', 'boolean'].includes(typeof value) && !Number.isFinite(value) &&
+            !(field === '_id' && database?.isSafePublicScalar?.(request.schemaModel, value)))
+            throw new CLASSES.NodicsError('ERR_FIND_00003', 'Stored reference identity is invalid');
+        return field === '_id' ? database.toObjectId(request.schemaModel, value) : value;
+    },
 
-                } else {
-                    SERVICE.DefaultModelService.populateNestedModels(options).then(success => {
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }
-            } else {
-                resolve(true);
-            }
-        });
+    /** Add the reference identity to an internal projection for confirmation and report whether to omit it on return. */
+    includeReferenceIdentity: function (searchOptions, field) {
+        const projection = searchOptions.projection;
+        if (!projection || !Object.keys(projection).length) return false;
+        const inclusion = Object.entries(projection).some(([key, value]) => key !== '_id' && Boolean(value)) ||
+            (Object.keys(projection).length === 1 && Boolean(projection._id));
+        if (Object.hasOwn(projection, field) ? Boolean(projection[field]) : !inclusion || field === '_id') return false;
+        searchOptions.projection = { ...projection };
+        if (inclusion) searchOptions.projection[field] = 1;
+        else delete searchOptions.projection[field];
+        return true;
+    },
+
+    /** Generic nested deletion has no domain transaction or compensation authority. */
+    removeNestedModels: async function () {
+        throw new CLASSES.NodicsError('ERR_DEL_00003', 'Nested removal requires a domain operation');
     },
 };

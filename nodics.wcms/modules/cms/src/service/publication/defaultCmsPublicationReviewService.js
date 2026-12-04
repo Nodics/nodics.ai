@@ -61,10 +61,11 @@ module.exports = {
             !['OPEN', 'CLAIMED', 'ESCALATED'].includes(task.status) ||
             task.status === 'CLAIMED' && task.assignee !== request.authData.loginId ||
             task.reviewerEligibility?.eligible === false ||
-            review?.contractVersion !== 1 || review.owner !== 'cms' ||
+            review?.contractVersion !== 2 || review.owner !== 'cms' ||
+            Object.hasOwn(review, 'rootCode') || Object.hasOwn(review, 'rootType') ||
             !context || context.tenantCode !== scope.tenant || context.enterpriseCode !== scope.enterpriseCode ||
             !this.identity(context.publicationCode) || review.publicationCode !== context.publicationCode ||
-            review.sourceVersion !== context.sourceVersion || review.rootCode !== context.siteCode ||
+            review.sourceVersion !== context.sourceVersion || review.siteCode !== context.siteCode ||
             !Number.isSafeInteger(context.publicationRevision) ||
             instanceCode !== SERVICE.DefaultCmsPublicationWorkflowService.reference({
                 code: context.publicationCode, revision: context.publicationRevision
@@ -131,6 +132,30 @@ module.exports = {
         return site.code === publication.siteCode && catalog === publication.catalogCode;
     },
 
+    /** Returns the exact subject from this pending CMS publication and its frozen route or Site evidence. */
+    reviewSubject: async function (publication, snapshot, manifests, read) {
+        const { rootType, rootCode, siteCode, sourceVersion } = publication;
+        if (!this.identity(rootCode) || !this.identity(siteCode)) this.deny();
+        const targets = snapshot?.routes || [snapshot];
+        if (!Array.isArray(targets) || !targets.length || targets.some(target => target?.site !== siteCode)) this.deny();
+        const dependencies = publication.dependencies || [];
+        if (rootType === 'site') {
+            const sites = dependencies.filter(item => item.schema === 'cmsSite');
+            if (rootCode !== siteCode || sites.length !== 1 || sites[0].code !== siteCode) this.deny();
+        } else if (rootType === 'pageRoute') {
+            const routes = dependencies.filter(item => item.schema === 'cmsPageRoute');
+            if (routes.length !== 1 || routes[0].code !== rootCode || routes[0].version !== sourceVersion) this.deny();
+            const route = await manifests.load(routes[0], read);
+            if (route?.code !== rootCode || String(route.versionId) !== sourceVersion || route.site !== siteCode ||
+                (route.authoringScope?.catalogCode && route.authoringScope.catalogCode !== publication.catalogCode)) this.deny();
+            // The existing CMS publication owner expands a shared-language route into its approved locale variants.
+            const expected = manifests.publicationRoutes([route], read.tenant).map(item => this.targetOf(item));
+            const key = item => JSON.stringify(this.targetOf(item));
+            if (!isDeepStrictEqual(expected.map(key).sort(), targets.map(key).sort())) this.deny();
+        } else this.deny();
+        return { rootType, rootCode, siteCode };
+    },
+
     /** Captures and rechecks the Online pointer using the configured target authority. */
     baseline: async function (publication, snapshot, provider, manifests, request) {
         try {
@@ -178,7 +203,7 @@ module.exports = {
         if (blocks.length > 1000) truncated = true;
         for (const block of blocks.slice(0, 1000)) {
             if (!block || typeof block !== 'object') { truncated = true; continue; }
-            if (['paragraph', 'heading', 'code', 'diagram', 'quote', 'callout'].includes(block.kind)) append(block.text);
+            if (['paragraph', 'heading', 'code', 'diagram', 'quote', 'blockquote', 'callout'].includes(block.kind)) append(block.text);
             else if (['ordered-list', 'unordered-list'].includes(block.kind)) values(block.items);
             else if (block.kind === 'table') {
                 values(block.headers);
@@ -307,6 +332,7 @@ module.exports = {
         const manifests = provider.manifests();
         const catalogCode = await this.reviewCatalog(publication, manifests, read);
         const snapshot = await manifests.buildSnapshot(publication, read);
+        const subject = await this.reviewSubject(publication, snapshot, manifests, read);
         const baseline = await this.baseline({ ...publication, catalogCode }, snapshot, provider, manifests, read);
         const placements = await manifests.publicationExperiencePlacements(publication, snapshot, read);
         const budget = { remaining: 160000, components: 300, truncated: false };
@@ -317,12 +343,14 @@ module.exports = {
             routes.push(this.project(route, previous, baseline.status === 'NEW' ? 'NEW' : 'UNAVAILABLE', budget, placements, baseline.manifest?.cmsExperiencePlacements || []));
         }
         const fresh = await this.binding(request, scope, instanceCode, taskCode);
-        await this.publication(fresh, instanceCode, scope, read);
-        if (!isDeepStrictEqual(context, fresh)) this.deny();
+        const current = await this.publication(fresh, instanceCode, scope, read);
+        if (!isDeepStrictEqual(context, fresh) || current.rootType !== subject.rootType ||
+            current.rootCode !== subject.rootCode || current.siteCode !== subject.siteCode ||
+            !isDeepStrictEqual(current.dependencies, publication.dependencies)) this.deny();
         const dependencies = publication.dependencies || [];
         const media = manifests.publicationMediaCodes(publication, snapshot);
         return {
-            contractVersion: 1, publicationCode: publication.code, sourceVersion: publication.sourceVersion,
+            contractVersion: 2, ...subject, publicationCode: publication.code, sourceVersion: publication.sourceVersion,
             revision: publication.revision, taskCode, instanceCode, catalogCode,
             prerequisites: { validated: publication.validation?.valid === true,
                 dependencyCount: dependencies.length,

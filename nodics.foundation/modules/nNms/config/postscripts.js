@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nNms/config/postscripts
- * @description Defines default nNms configuration used during module startup and layering.
+ * @description Reserves the extension point for nms post-start scripts. This file contributes no entries.
  * @layer config
- * @owner nNms
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner nms
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

@@ -12,7 +12,7 @@
 /**
  * @module nodics.platform/modules/profile/src/pipelines/pipelines
  * @description Defines profile pipeline wiring and execution contracts.
- * @layer pipelines
+ * @layer pipeline
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
@@ -51,26 +51,6 @@ module.exports = {
       createCustomer: {
         type: "function",
         handler: "DefaultCustomerRegistrationService.createCustomer",
-        success: "successEnd",
-      },
-      initMobileKyc: {
-        type: "function",
-        handler: "DefaultCustomerRegistrationService.initMobileKyc",
-        success: "initEmailKyc",
-      },
-      initEmailKyc: {
-        type: "function",
-        handler: "DefaultCustomerRegistrationService.initEmailKyc",
-        success: "initDocumentKyc",
-      },
-      initDocumentKyc: {
-        type: "function",
-        handler: "DefaultCustomerRegistrationService.initDocumentKyc",
-        success: "eventCustomerRegistered",
-      },
-      eventCustomerRegistered: {
-        type: "function",
-        handler: "DefaultCustomerRegistrationService.eventCustomerRegistered",
         success: "successEnd",
       },
     },

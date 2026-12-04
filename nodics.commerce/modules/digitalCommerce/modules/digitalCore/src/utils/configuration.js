@@ -12,12 +12,25 @@
 "use strict";
 /**
  * @module digitalCore/utils/configuration
- * @description Pure integer/deadline validation for effective owner properties. Exports integer and deadline; performs no configuration reads, mutation, I/O or clock reads.
+ * @description Pure bound, deadline and optional peer selection validation for effective owner properties; performs no configuration reads, mutation, I/O or clock reads.
  * @owner digitalCore
- * @layer utils
+ * @layer module
  * @override Change policy through Digital properties. Extensions must preserve safe-integer and Date representability checks; absent ranges never acquire fallback defaults.
  */
 module.exports = {
+  /**
+   * Allows an omitted typed receiver alias for nService discovery, and validates an explicit peer pin.
+   * @param {Object} target Effective transport descriptor.
+   * @param {string} [key] Descriptor field containing an explicit receiver alias.
+   * @param {RegExp} [pattern] Optional existing owner restriction for named aliases.
+   * @returns {boolean} True for omission or a valid, distinct peer alias.
+   */
+  optionalPeer: function (target, key = "connectionName", pattern) {
+    if (!target || typeof target !== "object") return false;
+    if (!Object.hasOwn(target, key)) return true;
+    const name = target[key];
+    return typeof name === "string" && !!name.trim() && !["default", "options"].includes(name) && (!pattern || pattern.test(name));
+  },
   /**
    * Tests a value against the complete positive integer range supplied by its owner.
    * @param {*} value Effective numeric property value.

@@ -9,5 +9,11 @@
 
  */
 
-/** @module fulfillmentCore/config/prescripts @layer config @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/config/prescripts
+ * @description Reserves the extension point for fulfillmentCore pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner fulfillmentCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

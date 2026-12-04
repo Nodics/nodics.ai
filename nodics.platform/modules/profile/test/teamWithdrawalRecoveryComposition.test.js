@@ -11,10 +11,12 @@
 "use strict";
 /**
  * @module profile/test/teamWithdrawalRecoveryComposition
- * @description Composes real Team lease/recovery/private-read owners and membership writers over in-memory conditional persistence.
+ * @description Composes real Team lease/recovery/private-read owners and membership writers over in-memory
+ *   conditional persistence.
  * @layer test
  * @owner profile
- * Provider acknowledgements, identity reads and stamp failures are simulated; this is not installed qualification.
+ * @remarks Provider acknowledgements, identity reads and stamp failures are simulated; this is not installed qualification.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
@@ -54,17 +56,9 @@ function fixture() {
       recoveryPresentation: { title: "Recover Team" },
     },
   };
-  global.CONFIG = {
-    get: (key) =>
-      key === "enterpriseManagement"
-        ? configuration
-        : key ===
-            "enterpriseManagement.teamAdministration.operatorRecoveryQualified"
-          ? configuration.teamAdministration.operatorRecoveryQualified
-          : key === "defaultEnterprise"
-            ? "platform"
-            : undefined,
-  };
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  global.CONFIG = new Config();
+  CONFIG.setProperties({ enterpriseManagement: configuration, defaultEnterprise: "platform" });
   global.CLASSES = {
     NodicsError: class extends Error {
       constructor(code) {
@@ -141,7 +135,7 @@ function fixture() {
       tenantCode: "staff",
     }),
   };
-  const response = (result) => ({ code: "SUC_DBS_00000", result });
+  const response = (result, code = "SUC_FIND_00000") => ({ code, result });
   global.SERVICE = {
     DefaultEnterpriseTeamAdministrationService: team,
     DefaultEnterpriseMembershipService: m,
@@ -194,7 +188,7 @@ function fixture() {
         if (faults.beforeEnterpriseWrite)
           await faults.beforeEnterpriseWrite(request);
         if (!matches(enterprise, request.query))
-          return response({ matchedCount: 0 });
+          return response({ acknowledged: true, matchedCount: 0, modifiedCount: 0 }, "SUC_UPD_00000");
         if (
           faults.rejectFinish &&
           request.model.teamOperation.phase === "COMPLETE"
@@ -212,7 +206,7 @@ function fixture() {
           }
           throw new Error("finish acknowledgement lost");
         }
-        return response({ matchedCount: 1 });
+        return response({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }, "SUC_UPD_00000");
       },
     },
     DefaultEnterpriseAccessAssignmentService: {
@@ -221,7 +215,7 @@ function fixture() {
         assert.equal(request.tenant, "authority");
         calls.assignmentWrites.push(structuredClone(request));
         if (!matches(assignment, request.query))
-          return response({ matchedCount: 0 });
+          return response({ acknowledged: true, matchedCount: 0, modifiedCount: 0 }, "SUC_UPD_00000");
         Object.assign(assignment, structuredClone(request.model), {
           revision: assignment.revision + 1,
         });
@@ -230,7 +224,7 @@ function fixture() {
           faults.assignmentRead = true;
           throw new Error("assignment acknowledgement lost");
         }
-        return response({ matchedCount: 1 });
+        return response({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }, "SUC_UPD_00000");
       },
     },
   };

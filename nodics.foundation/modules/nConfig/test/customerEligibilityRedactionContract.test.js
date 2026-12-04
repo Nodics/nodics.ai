@@ -10,7 +10,13 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module nConfig/test/customerEligibilityRedactionContract @description Authored NOT RUN mandatory eligibility audit masking fixtures with existing baseline preservation and attempted disabling. @layer test @owner nConfig */
+/**
+ * @module nConfig/test/customerEligibilityRedactionContract
+ * @description Verifies that customer eligibility audit data remains masked alongside baseline credential fields when a later layer requests disabled redaction.
+ * @layer test
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const logger = require("../src/service/DefaultLoggerService");

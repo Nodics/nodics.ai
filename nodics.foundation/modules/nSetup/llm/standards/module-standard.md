@@ -19,7 +19,7 @@ layered customization contract.
 Use this structure when generating a new capability module or pure group module.
 Project, environment, server, and node module generation follows this module
 standard where applicable, but also needs topology-specific rules that are
-defined separately in `modules/nSetup/llm/standards/module-generation-guide.md`.
+defined separately in `nodics.foundation/modules/nSetup/llm/standards/module-generation-guide.md`.
 
 ```text
 module/                         Module boundary and ownership root.
@@ -32,15 +32,14 @@ module/                         Module boundary and ownership root.
     prescripts.js               Pre-startup extension declarations executed before the module's normal startup behavior.
     postscripts.js              Post-startup extension declarations executed after the module's normal startup behavior.
   data/                         Optional module-owned importable data; include only when this concrete module owns bootstrap, core, or sample data.
-    init/                       Mandatory/bootstrap data loaded during startup only when initialization is required.
-      headers/                  Import header definitions for init data.
-      data/                     Init data files matched by header data-file prefixes.
-    core/                       Core/reference data imported intentionally through nData import APIs.
-      headers/                  Import header definitions for core data.
-      data/                     Core data files matched by header data-file prefixes.
-    sample/                     Demo/sample data imported intentionally through nData import APIs.
-      headers/                  Import header definitions for sample data.
-      data/                     Sample data files matched by header data-file prefixes.
+    init-v001/                  Immutable bootstrap release; only Init may run on qualified startup.
+      headers/                  Authored import headers selecting existing owner operations.
+      records/                  Authored records matched by header data-file prefixes.
+      assets/                   Optional owned binary payloads.
+    core-v001/                  Optional reference release with the same headers/records/assets shape.
+    sample-v001/                Explicit sample release with the same source shape.
+    docs-v001/                  Optional CMS documentation content pack with the same source shape.
+    manifest.json               Generated aggregate release metadata and checksums; existing owner tooling maintains it.
   llm/                          AI-facing guidance, contracts, examples, and generated context for this module.
     contracts/                  Maintained AI/developer contracts that define module-specific rules.
     examples/                   Maintained examples showing correct customization and extension patterns.
@@ -84,15 +83,14 @@ operational data. When the anchor contributes a record to another module's
 schema authority, such as Profile `enterprise`, the data stays in the anchor
 module and the import header names the target authority explicitly.
 
-Only packages that explicitly declare `documentation` in
-`package.json.nodics.owns` may maintain a governed `docs/` source catalogue.
-Other module packages must not create a parallel `docs/` directory. Every
-package keeps `README.md` as its concise local human entry point, while an
-explicit documentation owner authors detailed permanent guidance in its
-canonical documentation content pack. The root
-`docs/` workspace remains temporary, untracked, and non-runtime. Nodics raw
-module discovery must continue to skip any folder named `docs`, even when
-copied reference material contains `package.json` files.
+Detailed human documentation is authored as CMS records in the owning module's
+`data/docs-vNNN/records/documentation` content pack. A documentation ownership
+claim does not permit a second module-local `docs/` authoring tree. Every package
+keeps a concise `README.md`; exact developer/AI rules belong in `llm/contracts`.
+The root `docs/` workspace is temporary, untracked and non-runtime. Raw module
+discovery skips folders named `docs`, even if copied material has package metadata.
+Released source stays immutable; forward releases and retained roots use nImport's
+existing contracts. Unreleased shipping baselines use v001.
 
 ## Naming
 
@@ -152,7 +150,7 @@ developers and AI tools rely on:
 1. Read root `README.md`, root `AGENTS.md`, every applicable ancestor
    `AGENTS.md` from root to the target, the nearest module `README.md`, the
    nearest module `AGENTS.md`, this module standard, and
-   `modules/nSetup/llm/standards/module-generation-guide.md`.
+   `nodics.foundation/modules/nSetup/llm/standards/module-generation-guide.md`.
 2. Generate with `structure:generate` when creating a new boundary. When
    repairing an existing compatibility path, compare the manual files against
    the generated structure before adding behavior.
@@ -206,12 +204,12 @@ schema, generator, or external-source contract that cannot be represented as
 properties. The owning module must document the exception and provide tests that
 prove the artifact is not a hidden parallel source of configuration truth.
 
-Project topology modules under `envs/`, including environment, server, and node
-packages, are the bounded exception for runnable local topology composition.
-Their `config/properties.js` files may resolve environment variables, ports,
-database names, active module lists, and shared topology helper imports. Do not
-use that topology exception to hide reusable framework or business capability
-behavior in normal module configuration.
+Customer project, environment, server and node property files directly export
+their declarative overrides. Use existing nConfig bindings for a changed
+endpoint, database name or launch input. The server selects its active modules.
+nConfig resolves the bindings against the loaded environment and deployment.
+See the [configuration classification contract](../contracts/customer-config-classification-contract.md)
+for the accepted property-file shape.
 
 ## Documentation And Tests
 

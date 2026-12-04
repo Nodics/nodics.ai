@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nTooling/test/projectContainerContracts.test
+ * @description Covers the scenarios “backend network qualification requires isolation without inspecting external frontends” and “acceptance preserves URL overrides and keeps frontend evidence optional”.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -166,14 +173,14 @@ for (const [environment, code] of [['qualityEast', 'containersEast'], ['qualityW
     const backup = path.join(profile.generatedRoot, 'backups', 'snapshot');
     fs.mkdirSync(backup, { recursive: true });
     const content = Buffer.from('independent backup fixture');
-    const file = path.join(backup, 'sample.archive');
-    fs.writeFileSync(file, content);
-    fs.writeFileSync(path.join(backup, 'manifest.json'), JSON.stringify({
-      environment, backupId: 'snapshot', files: [{
-        name: 'sample.archive', bytes: content.length,
-        sha256: crypto.createHash('sha256').update(content).digest('hex'),
-      }],
-    }));
+    const members = ['mongodb.archive.gz', 'redis.tar.gz', 'media-staged.tar.gz', 'media-online.tar.gz'];
+    const file = path.join(backup, members[0]);
+    for (const name of members) fs.writeFileSync(path.join(backup, name), content);
+    const manifest = { contractVersion: 0, environment, backupId: 'snapshot',
+      consistency: 'MONGODB_LOGICAL_REDIS_SAVE_MEDIA_VOLUME_SNAPSHOT', files: members.map(name => ({
+        name, bytes: content.length, sha256: crypto.createHash('sha256').update(content).digest('hex') })) };
+    const write = value => fs.writeFileSync(path.join(backup, 'manifest.json'), JSON.stringify(value));
+    write(manifest);
     const run = (...args) => spawnSync(process.execPath, [
       fileURLToPath(new URL('../src/service/project/defaultProjectContainerResilienceService.mjs', import.meta.url)),
       code, ...args,
@@ -181,6 +188,12 @@ for (const [environment, code] of [['qualityEast', 'containersEast'], ['qualityW
     const verified = run('verify', 'snapshot');
     assert.equal(verified.status, 0, verified.stderr);
     assert.equal(JSON.parse(verified.stdout).backupId, 'snapshot');
+    for (const invalid of [{ ...manifest, environment: 'different' }, { ...manifest, backupId: 'different' },
+      { ...manifest, files: [] }, { ...manifest, files: [manifest.files[0], ...manifest.files.slice(0, 3)] }]) {
+      write(invalid);
+      assert.match(run('verify', 'snapshot').stderr, /Backup integrity check failed/);
+    }
+    write(manifest);
     // Denial happens before any environment read or Docker command.
     const denied = run('restore', 'snapshot');
     assert.notEqual(denied.status, 0);

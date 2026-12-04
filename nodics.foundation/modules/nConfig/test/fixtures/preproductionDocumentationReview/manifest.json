@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "config",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "config",
+      "version": "0.0.3",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 5,
+      "components": 5,
+      "routes": 5,
+      "releaseChecksum": "03f602fb9573b3a41daddcb366dd457113bcb02c1eb8db7aac8b0f21b94016ca",
+      "generatedHashes": {
+        "docs-v001/records/documentation/configDocumentationNodeData.js": "9a319d8cadc2a318b9d58f76978ecafbd38e671d2381e37ae1ad2a893fa97013",
+        "docs-v001/records/documentation/configDocumentationRelease003PageMetadataData.js": "2cca029ae1e48449870ae663c983fa2ddf57e5d4b37d13650dedf018b86a509f",
+        "docs-v001/records/documentation/configDocumentationRelease003PublicationStateData.js": "19123f672a284ee1a1ff5e15dba4e2f9fb187b2ea9ec0dd233998db6a241d77c",
+        "docs-v001/records/documentation/configDocumentationRelease003SearchMetadataData.js": "4a294a8be459865ad9b3f28f4c2617aaf9d508cf950befd0d4c419da8587e010",
+        "docs-v001/records/documentation/configDocumentationRelease003ComponentData.js": "1211ce0efab3993e3d60748c60b749998bfef72f8e5456afc10a53dceabfe56a",
+        "docs-v001/records/documentation/configDocumentationPageData.js": "be5c9f2074639a07d158e20a1d5f12108bb89b18c6983c2c54f73343c8058827",
+        "docs-v001/records/documentation/configDocumentationRouteData.js": "3dfa3d3938b9d7030029a51ec9fa460f3afb335ad1b4da3f47ddb4094125826b",
+        "docs-v001/headers/100_configDocumentationRelease003ContentPackHeader.js": "ec4ef3291e02577d926361d0fc7571984b02a6a0c45a09747039162bca37d4b4"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

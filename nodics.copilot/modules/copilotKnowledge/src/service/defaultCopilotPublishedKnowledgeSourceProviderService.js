@@ -12,11 +12,13 @@
 /** @module copilotKnowledge/service/DefaultCopilotPublishedKnowledgeSourceProviderService @description Reads exact governed public CMS Online pages through the owner and revalidates immutable content pins before evidence use. @layer service @owner copilotKnowledge @override Preserve CMS publication proof, configured scope, secret scanning and Discovery ownership. */
 module.exports = {
     /** Uses the same effective ingestion limits for ingestion and current-publication checks. */
-    configuration: function () { return CONFIG.get('copilot')?.knowledge?.ingestion || {}; },
-    /** Resolves the logical public Online connection; deployment coordinates stay outside the provider. */
-    connectionName: function () {
-        const name=CONFIG.get('copilot')?.knowledge?.publishedContent?.connectionName;
-        if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(name)) throw new Error('COPILOT_PUBLISHED_CONNECTION_REQUIRED');
+    configuration: function (tenant) { return CONFIG.get('copilot', tenant)?.knowledge?.ingestion || {}; },
+    /** Leaves Online receiver discovery with nService unless the deployment pins a named peer. */
+    connectionName: function (tenant) {
+        const name=CONFIG.get('copilot', tenant)?.knowledge?.publishedContent?.connectionName;
+        if (name === undefined) return undefined;
+        if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(name) || ['default', 'options'].includes(name))
+            throw new Error('COPILOT_PUBLISHED_CONNECTION_REQUIRED');
         return name;
     },
     /** Rejects success-shaped errors before unwrapping a native owner envelope. */
@@ -62,19 +64,19 @@ module.exports = {
         const binding=source?.publishedContent;
         if (!binding || source.sourceType !== 'PUBLISHED_DOCUMENTATION' || source.module !== 'cms' || source.public !== true || source.lifecycle !== 'ONLINE' || source.tenantScopes?.length !== 1)
             throw new Error('COPILOT_PUBLISHED_CONTENT_BINDING_REQUIRED');
-        const config = SERVICE.DefaultCopilotRepositoryKnowledgeSourceProviderService.effectiveConfiguration(source, options.configuration || this.configuration());
+        const config = SERVICE.DefaultCopilotRepositoryKnowledgeSourceProviderService.effectiveConfiguration(source, options.configuration || this.configuration(source.tenantScopes[0]));
         if (!Array.isArray(source.paths) || !source.paths.length || source.paths.some(path => !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path)) ||
             !binding.digests || source.paths.some(path => !Object.hasOwn(binding.digests,path) || !/^[a-f0-9]{64}$/.test(binding.digests[path])))
             throw new Error('COPILOT_PUBLISHED_CONTENT_BINDING_REQUIRED');
         if (source.paths.length > Math.min(100, config.maximumFilesPerSource)) throw new Error('COPILOT_PUBLISHED_CONTENT_BOUND_EXCEEDED');
-        const connectionName=this.connectionName();
+        const connectionName=this.connectionName(source.tenantScopes[0]);
         const files=[];let bytes=0;
         for (const path of source.paths) {
             if ((source.excludedPaths || []).some(excluded=>SERVICE.DefaultCopilotRepositoryKnowledgeSourceProviderService.matchesPattern(path,excluded))) continue;
             const scope={site:binding.site,path:'/'+path,locale:binding.locale,channel:binding.channel};
-            const query=new URLSearchParams(scope).toString();
-            const response=await SERVICE.DefaultModuleService.invokeModule({moduleName:'cms',connectionName,tenant:source.tenantScopes[0],local:false,requireInternalAuth:false,
-                targetAuthority:{publication:'ONLINE'},apiName:'/delivery/knowledge?'+query,apiVersion:'v0',methodName:'GET',maxAttempts:1});
+            const query = new URLSearchParams(scope);
+            const response=await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName:'cms',connectionName,tenant:source.tenantScopes[0],local:false,requireInternalAuth:false,
+                targetAuthority:{publication:'ONLINE'},apiName:'/delivery/knowledge',params:query,apiVersion:'v0',methodName:'GET',maxAttempts:1});
             const result=this.data(response), proof=result.publication;
             if (proof.state !== 'ONLINE' || proof.accessMode !== 'PUBLIC' || proof.contentDigest !== binding.digests[path] ||
                 Object.keys(scope).some(key=>result.scope?.[key]!==scope[key]) || result.content?.accessMode !== 'PUBLIC')

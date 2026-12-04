@@ -15,6 +15,7 @@
  * @description Verifies explicit source ownership through real JS import and schema dispatch.
  * @owner cms
  * @layer test
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const assert = require('node:assert/strict');
 const path = require('node:path');

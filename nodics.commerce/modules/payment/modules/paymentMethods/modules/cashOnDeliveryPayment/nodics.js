@@ -9,5 +9,22 @@
 
  */
 
-/** @module cashOnDeliveryPayment/nodics @description Declares the Cash On Delivery Payment capability lifecycle. @layer module @owner cashOnDeliveryPayment */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module cashOnDeliveryPayment/nodics
+ * @description Declares the Cash On Delivery Payment capability lifecycle.
+ * @layer module
+ * @owner cashOnDeliveryPayment
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of cashOnDeliveryPayment without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of cashOnDeliveryPayment without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

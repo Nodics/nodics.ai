@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/editorialPublicationService @description Qualifies persisted source ownership before lifecycle effects and exact completion after Online evidence, including uncertain acknowledgements. @layer test @owner editorial */
+/**
+ * @module editorial/test/editorialPublicationService
+ * @description Qualifies persisted source ownership before lifecycle effects and exact completion after
+ *   Online evidence, including uncertain acknowledgements.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test, beforeEach } = require('node:test');
 const service = require('../src/service/defaultEditorialPublicationService');
@@ -33,7 +40,7 @@ beforeEach(() => {
                     Object.assign(article, structuredClone(input.model.$set || input.model));
                     for (const field of Object.keys(input.model.$unset || {})) delete article[field];
                 }
-                return updateResponse?.(input, matches) || { code: 'SUC_UPD_00000', result: { modifiedCount: matches ? 1 : 0 } };
+                return updateResponse?.(input, matches) || { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 } };
             }
         },
         DefaultPublicationLifecycleService: { publishApproved: async input => {
@@ -126,5 +133,45 @@ test('negative or missing saved evidence cannot claim publication authority', as
     for (const response of [{ code: 'ERR_AUTH_00003', result: [article] }, { result: [article] }, { code: 'SUC_FIND_00000', success: false, result: [article] }]) {
         readResponse = response; await assert.rejects(service.publishApproved(request()));
     }
+    assert.equal(calls.length, 0);
+});
+
+test('nPublish version reads require exactly the original scoped Article and an acknowledged generated find', async () => {
+    const provider = require('../src/service/defaultEditorialPublicationVersionProviderService');
+    const original = request();
+    global.SERVICE.DefaultEditorialPublicationService = service;
+    const publication = { rootCode: article.code, sourceVersion: String(article.revision) };
+    const record = { ...article, tenant: original.tenant };
+    for (const reply of [
+        { code: 'ERR_AUTH_00003', result: [record] }, { code: 'SUC_FIND_00000', acknowledged: false, result: [record] },
+        { code: 'SUC_FIND_00000', count: 2, result: [record] }, { code: 'SUC_FIND_00000', result: [record, record] },
+        ...[{ tenant: 'another' }, { code: 'different' }, { revision: record.revision + 1 }]
+            .map(change => ({ code: 'SUC_FIND_00000', result: [{ ...record, ...change }] })),
+    ]) {
+        readResponse = reply;
+        await assert.rejects(provider.getVersion(publication, original), error => error.code === 'ERR_EDT_00003');
+    }
+    readResponse = { code: 'SUC_FIND_00000', count: 1, result: [record] };
+    assert.equal(await provider.getVersion(publication, original), record);
+    for (const sourceVersion of ['', '02', true, -1, 'unknown']) {
+        await assert.rejects(provider.getVersion({ ...publication, sourceVersion }, original), error => error.code === 'ERR_EDT_00003');
+    }
+});
+
+test('the original Staged claim must be acknowledged as an existing-row change before nPublish', async () => {
+    updateResponse = () => ({ code: 'SUC_SAVE_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } });
+    await assert.rejects(service.publishApproved(request()));
+    assert.equal(calls.filter(([name]) => name === 'publish').length, 0);
+});
+test('completed Process replay requires the exact original retained publication, including after withdrawal', async () => {
+    article.status = 'PUBLISHED'; article.publicationCode = 'editorial-article-r2';
+    const execution = { instance: { code: article.workflowInstanceCode, context: { articleCode: article.code, articleRevision: 2 } } };
+    const retained = { code: article.publicationCode, domain: 'editorial', rootType: 'article', rootCode: article.code, sourceVersion: '2', state: 'WITHDRAWN' };
+    for (const patch of [{ rootCode: 'elsewhere' }, { sourceVersion: '1' }, { failed: true }, { tenant: 'other' }, { workflowRef: 'other' }]) {
+        SERVICE.DefaultPublicationLifecycleService.get = async () => ({ ...retained, ...patch });
+        await assert.rejects(service.applyProcessPublication(request(), execution));
+    }
+    SERVICE.DefaultPublicationLifecycleService.get = async () => retained;
+    assert.equal((await service.applyProcessPublication(request(), execution)).output.state, 'WITHDRAWN');
     assert.equal(calls.length, 0);
 });

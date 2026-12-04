@@ -28,3 +28,41 @@ project/environment/server/node contributions through the same binding and merge
 sequence. This preserves explicit replacement/keyed semantics for framework-owned
 tooling defaults; never merge defaults back into already-resolved collections.
 This projection does not activate modules or alter runtime startup authority.
+
+## Early reference to an owner default
+
+A route gate can refer to the effective feature switch with a named owner
+reference as its fallback. This works before active module configuration has
+loaded. The project supplies only the intended route selection.
+
+```js
+enabled: {
+  $config: "ref",
+  path: "feature.enabled",
+  fallback: { $config: "ref", module: "feature", path: "feature.enabled" },
+},
+```
+
+An earlier explicit false wins. The framework module that implements the feature
+owns the switch and its launch binding. Peers can reference that leaf
+by name during ordinary configuration loading.
+
+## Derive selected packs from package relationships
+
+When the installed Framework group `parcel` has one project reference
+content pack whose package declares `extends: ["parcel"]`, the composition
+can use the same relationship for activation and Sample discovery:
+
+```js
+domains: { $config: "domainPacks", groups: ["parcel"] },
+```
+
+For example, a preset that already selects `partner.freight` and maps it to
+`freight` in `packDomains` can keep the partner-facing selection `freight`
+when the implementing group is `parcel`. A reference pack can also declare a
+required direct child of `parcel` when its existing owner contract requires
+explicit adoption.
+
+An ambiguous relationship needs an explicit domain entry. An application
+descriptor can use `{ $config: "context", name: "moduleCode" }` for the
+canonical name of its own contributing module.

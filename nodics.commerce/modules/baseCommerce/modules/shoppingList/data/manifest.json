@@ -30,7 +30,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "shoppingList",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -52,16 +52,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "062a3db94c0e61a589d5d723b52a81c2017be058e9c09de8d2a3524a273bf973",
+      "releaseChecksum": "52beaf502fadf015b7cd95b3c7d671990da9f48188b21a12a84631b778368638",
       "generatedHashes": {
-        "docs-v001/records/documentation/shoppingListDocumentationNodeData.js": "7183c2cfe3b2dce9bcf2c222f48972a5c320a3cdf0c496cba96b28c81e15f060",
-        "docs-v001/records/documentation/shoppingListDocumentationRelease003PageMetadataData.js": "0d5e9a104a6831d31c8fa54294f9703024706fb8566422eb6e0aa6d02b42c8e8",
-        "docs-v001/records/documentation/shoppingListDocumentationRelease003PublicationStateData.js": "4b46a2c30822e0a533a6f916eb47e8d0fccdb8fe158578db84c02c4cf93a7ed7",
-        "docs-v001/records/documentation/shoppingListDocumentationSearchMetadataData.js": "dd45982600d8c022cc662b5db46fc899d8d2af9f6418ca85a1e1a1cc41986c68",
-        "docs-v001/records/documentation/shoppingListDocumentationRelease003ComponentData.js": "bfbdd9d6d24c2831bf21d109a00c6882453012655ca7c04acc4c171e22c50f82",
-        "docs-v001/records/documentation/shoppingListDocumentationPageData.js": "af55d9beb45a3ee1755fec86f060e3e4d0d27bba9cad72fd1bf5d0c1b26f1e68",
-        "docs-v001/records/documentation/shoppingListDocumentationRouteData.js": "13b332bc542c3e979f0321756f2163d6cc672272fd5557c1cb792837b96baf73",
-        "docs-v001/headers/100_shoppingListDocumentationRelease003ContentPackHeader.js": "65d109ee91d027a930e2f0e485099b1632e968d6be296b57c7b4b99e1b525b57"
+        "docs-v001/records/documentation/shoppingListDocumentationNodeData.js": "0bf1796f6f7e419eb5409aa5c5c24f6c4fe8424068ee1f29232b3c634a0f013c",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004PageMetadataData.js": "899a626b05fa9faa3216801cb25f0047fb0cf06b566dd767b85a4f9b5c263dce",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004PublicationStateData.js": "d569efb24b3541eeed20f05a7baa9930d89e0b879505c94b230d4a75f205f5d9",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004SearchMetadataData.js": "176189dd6e8e47e30c06ba3f8adfbf0fd9cfcf745b7780643b5a039399cff3fd",
+        "docs-v001/records/documentation/shoppingListDocumentationRelease004ComponentData.js": "3d7400785ef5d64516ade147edb5bbd52e42ab389cbd10c0689c75197e1347eb",
+        "docs-v001/records/documentation/shoppingListDocumentationPageData.js": "a78a33ba3e4e456cf18027e4f93b3ac05f2e0042d23cfff88376f55231fd944a",
+        "docs-v001/records/documentation/shoppingListDocumentationRouteData.js": "51a74937391b670e211adacf61a861577ea3bd5652c6d3f400218ba92b677654",
+        "docs-v001/headers/100_shoppingListDocumentationRelease004ContentPackHeader.js": "cff3716216b79f41026571bbf02fa22c15aaf02379cd5e67fc2799890103d7b0"
       },
       "includes": [
         {

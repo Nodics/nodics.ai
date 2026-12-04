@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module wcmsExperience/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/wcmsExperienceDocumentationSearchMetadataData
+ * @description Retains the original CMS search index entries used to compare document visibility and search text across versions.
+ * @owner wcmsExperience
+ * @layer test
+ * @override Record changed inputs in a successor fixture. Preserve the exact archived source for historical comparisons.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsSearchnodenodicsdocsnodepagewcmsexperienceplacementdelivery": {

@@ -5,7 +5,7 @@
     "administrativePublicationPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Pricing native publication permission",
       "description": "Explicit native publication permission definition; installed catalogues and grants remain unchanged.",
       "owningDomain": "pricing",
@@ -22,14 +22,14 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/pricingAdministrativePublicationPermissionHeader.js": "00635820d682a2a499c8906f2ac62fd4da3a908a0b604b13fc271450b7fc987d",
-        "init-v001/records/identity/pricingAdministrativePublicationPermissionData.js": "11acb3d9bd22c64b20d009c70bc1d66651603c66821877f26bfce58163f71daf"
+        "init-v001/headers/identity/pricingAdministrativePublicationPermissionHeader.js": "b6d0c94353e6537dbc491e39d10d835da9fcce13e77d1faaf87c97738cbc4e19",
+        "init-v001/records/identity/pricingAdministrativePublicationPermissionData.js": "75a6ce8461d8274745bd3dd8635ec586eb78f588895c61c2cfdc25d7d4afdcfd"
       }
     },
     "administrativeAuthoringPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Pricing native authoring permission",
       "description": "Explicit bounded native price row write permission definition; preserves installed catalogues and grants.",
       "owningDomain": "pricing",
@@ -46,8 +46,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/pricingAdministrativeAuthoringPermissionHeader.js": "730e134e91d1aeceb000f0bcb96c53e826fbbe47415482ef9f75be97caa39bf8",
-        "init-v001/records/identity/pricingAdministrativeAuthoringPermissionData.js": "4ca2288b98651d2992ecc061963304cf9bd9d02fa4b36bb7b6e1334fd7c2f4db"
+        "init-v001/headers/identity/pricingAdministrativeAuthoringPermissionHeader.js": "c3a8efb955600a13fd93335ee26b1bd0c560b9b8b639706d26e6351fd88979cb",
+        "init-v001/records/identity/pricingAdministrativeAuthoringPermissionData.js": "73cd296176d08911c333e1caf9df75e364a5fb730b3b71f01a0b71a71c89103f"
       }
     },
     "merchantEvidencePermission": {
@@ -126,7 +126,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "pricing",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -148,16 +148,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "1eff96745d5d68f1d7f9f64308582f8bc89d326bbbdd60ba6a9228a5ff1c57bc",
+      "releaseChecksum": "7dd34f4e65cbfdd2ff66c704c7fe5e2389b34a77990d8643e7d7c50c080be91c",
       "generatedHashes": {
-        "docs-v001/records/documentation/pricingDocumentationNodeData.js": "95234fc20fab7da78686d74d8d6ee9f8495e2672f67c024c05af739f97f317e6",
-        "docs-v001/records/documentation/pricingDocumentationPageMetadataData.js": "dc31c65d968ff5c2201b870d1a4e3f8b94a8208f89a5a1e90618985898219867",
-        "docs-v001/records/documentation/pricingDocumentationPublicationStateData.js": "26d137379be1529551ee65bbcd059eb19013f8130b3b2f015a0d962d588e1b9e",
-        "docs-v001/records/documentation/pricingDocumentationSearchMetadataData.js": "166b024a9e19e7bea026d584898233412c32ff107abcd2bba4e14342e0ce0b83",
-        "docs-v001/records/documentation/pricingDocumentationComponentData.js": "2c85bdaa8c8331753f01a59697f30a96d2434b98d9c6643b1aba8e1183b13410",
-        "docs-v001/records/documentation/pricingDocumentationPageData.js": "1675b68ee50becd8958ce5477990a8d348b742cac9964f29b168dd26cd2e7c86",
-        "docs-v001/records/documentation/pricingDocumentationRouteData.js": "4a0900f9f1af44a9d26ce38b9d44a4e340d068ad85b45beb5db063b39fef2b77",
-        "docs-v001/headers/100_pricingDocumentationContentPackHeader.js": "5cf99541d7aa2421a5d54eeaeca1cc5009fc0ccdd9fe7543f686f34669a5d440"
+        "docs-v001/records/documentation/pricingDocumentationNodeData.js": "32df3be78063b2248a5abec32d3735c7de723f98980400c404bc15923e772894",
+        "docs-v001/records/documentation/pricingDocumentationPageMetadataData.js": "7b47959433f1fff03daa356ce3c0e98695226d37e61f18f577a978afcdd2f262",
+        "docs-v001/records/documentation/pricingDocumentationPublicationStateData.js": "92b1b09c920c480cb1474a1d3b5d13efa2197dbf631aad1deb3b5c3892ed64b9",
+        "docs-v001/records/documentation/pricingDocumentationSearchMetadataData.js": "7b4313ed9d1067cbc1864002df8c02ccbf4ed37d76ce6c37e443fb1f1071250c",
+        "docs-v001/records/documentation/pricingDocumentationComponentData.js": "d6c06a17e6838803bb79b128f1b3b8e25bf3709805c2e838d6cee8a9a6986ba2",
+        "docs-v001/records/documentation/pricingDocumentationPageData.js": "240b8a88297af077cf3a147f7fe72f83b586552c0896070b764dac9750381bca",
+        "docs-v001/records/documentation/pricingDocumentationRouteData.js": "49c3bf6130faafb708d6f5e8d3d4820e86e97bcea10474efa8ec399e62d40b18",
+        "docs-v001/headers/100_pricingDocumentationContentPackHeader.js": "11cdcf68728b2a9b1701c85837002d850bb4ef5a373414c2a4531208a13092e3"
       },
       "includes": [
         {

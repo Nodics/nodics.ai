@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteSubmission/config/prescripts @description Reserves Waste Submission pre-start hooks. @layer config @owner wasteSubmission */
+/**
+ * @module wasteSubmission/config/prescripts
+ * @description Reserves Waste Submission pre-start hooks.
+ * @layer config
+ * @owner wasteSubmission
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

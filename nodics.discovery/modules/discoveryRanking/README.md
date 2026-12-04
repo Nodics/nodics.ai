@@ -1,13 +1,13 @@
 # discoveryRanking
 
 `discoveryRanking` owns reusable ranking primitives for Discovery result sets,
-including pin, boost, bury, scoring, priority, and conflict handling. It keeps
-ranking mechanics generic while domains decide which records or campaigns are
-eligible.
+including pin positions and boost and bury scores. Domains decide which rules are
+eligible and order them before calling the ranking engine. Commerce Search, for
+example, supplies actions in merchandising priority order.
 
 ## Ownership
 
-- Owns generic ranking schemas, services, and conflict mechanics.
+- Owns the generic ranking schema and the engine that scores and places items.
 - Does not own product merchandising, editorial priority, customer rules, or
   provider-specific scoring APIs.
 - Keeps tenant and audit behavior explicit for ranking decisions.
@@ -15,7 +15,7 @@ eligible.
 ## Extension
 
 Domain modules may contribute ranking eligibility or business rules in their
-own layer. Keep shared scoring and conflict behavior here so multiple domains
+own layer. Keep shared scoring and pin placement here so multiple domains
 can reuse it consistently.
 
 ## Verification

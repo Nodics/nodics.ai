@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module inventory/test/inventoryOpeningReceipt @description Independent transactional generated-service ports prove opening intake admission, rollback and replay, not installed provider qualification. @layer test @owner inventory */
+/**
+ * @module inventory/test/inventoryOpeningReceipt
+ * @description Independent transactional generated-service ports prove opening intake admission, rollback
+ *   and replay, not installed provider qualification.
+ * @layer test
+ * @owner inventory
+ * @override Extend the inventory test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const owner = require('../src/service/defaultInventoryOpeningReceiptService');
@@ -24,7 +31,7 @@ function fixture(t) {
     const state = { tables: { balance: [], movement: [], receipt: [] }, writes: 0, transactions: 0, capable: true, fail: '', lost: false, role: 'UNRELATED', runtimePublication: 'OPERATIONAL', publicationRole: 'ONLINE',
         transactionPolicy: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
-    global.CONFIG = { get: key => key === 'runtimeRole' ? { code: state.role, publication: state.runtimePublication } : key === 'inventory' ? { publication: { runtimeRole: state.publicationRole } } : key === 'databaseTransactions' ? state.transactionPolicy : {} };
+    global.CONFIG = { get: key => key === 'runtimeRole' ? { code: state.role, publication: state.runtimePublication } : key === 'inventory' ? { publication: { runtimeRole: state.publicationRole } } : key === 'database' ? { transactions: state.transactionPolicy } : {} };
     global.UTILS = { createModelName: name => name };
     global.NODICS = { getModels: () => Object.fromEntries(['inventoryBalance', 'inventoryMovement', 'inventoryOpeningReceiptRecord'].map(name =>
         [name, { name, versioned: false, rawSchema: schemas[name], compareAndSetItem() {} }])) };
@@ -37,7 +44,8 @@ function fixture(t) {
         get: async req => {
             assert.deepEqual(req.authData, request.authData);
             assert.equal(req.tenant, request.tenant);
-            return { result: structuredClone((req.transactionContext?.tables || state.tables)[table].filter(row => Object.entries(req.query).every(([key, value]) => row[key] === value))) };
+            const result = structuredClone((req.transactionContext?.tables || state.tables)[table].filter(row => Object.entries(req.query).every(([key, value]) => row[key] === value)));
+            return { code: 'SUC_FIND_00000', count: result.length, result };
         },
         save: async req => {
             assert.equal(req.options.insertOnly, true);
@@ -47,7 +55,7 @@ function fixture(t) {
             const rows = req.transactionContext.tables[table];
             if (rows.some(row => row.code === req.model.code || table === 'balance' && ['tenant', 'enterpriseCode', 'warehouseCode', 'sku'].every(key => row[key] === req.model[key]))) throw new Error('synthetic unique conflict');
             rows.push(structuredClone(req.model)); state.writes++;
-            return { result: structuredClone(req.model) };
+            return { code: 'SUC_SAVE_00000', result: structuredClone(req.model) };
         }
     });
     let tail = Promise.resolve();
@@ -169,7 +177,8 @@ test('caller mutations during awaited policy validation cannot change admitted i
     for (const [name, table] of [['DefaultInventoryBalanceService', 'balance'], ['DefaultInventoryMovementService', 'movement'], ['DefaultInventoryOpeningReceiptRecordService', 'receipt']])
         SERVICE[name].get = async req => {
             assert.deepEqual(req.authData, originalRequest.authData);
-            return { result: f.state.tables[table].filter(row => Object.entries(req.query).every(([key, value]) => row[key] === value)) };
+            const result = f.state.tables[table].filter(row => Object.entries(req.query).every(([key, value]) => row[key] === value));
+            return { code: 'SUC_FIND_00000', count: result.length, result };
         };
     const plan = await owner.inspect(f.request, f.input, f.source);
     assert.equal(plan.action, 'RECEIVE_FIRST'); assert.equal(f.state.writes, 0);
@@ -224,4 +233,44 @@ test('nImport contribution preflight is read-only and complete pack validation p
     await assert.rejects(contribution.installContribution(request), { code: 'ERR_INVENTORY_OPENING_INVALID' }); assert.equal(f.state.writes, 0);
     payload.receipts.pop();
     assert.equal((await contribution.installContribution(request)).data.receipts.length, 1);
+});
+
+test('opening receipt qualification and maximum instructions come from the receiver tenant', async t => {
+    const f = fixture(t);
+    const previousGet = CONFIG.get;
+    CONFIG.get = (key, tenant) => {
+        if (tenant === f.request.tenant && key === 'database') return { transactions: { ...f.state.transactionPolicy, enabled: false } };
+        if (tenant === f.request.tenant && key === 'inventory') return { ...previousGet(key, tenant), openingReceipts: { maximumInstructions: 1 } };
+        return previousGet(key, tenant);
+    };
+    await assert.rejects(owner.receive(f.request, f.input, f.source), { code: 'ERR_INVENTORY_OPENING_UNAVAILABLE' });
+    SERVICE.DefaultDataReleaseService = { readContributionPayload: async () => ({ contractVersion: 1,
+        receipts: [f.input, { ...f.input, code: 'second', sku: 'SECOND' }] }) };
+    const descriptor = { destinationRole: 'COMMERCE', lifecycle: 'OPERATIONAL_VERSIONED', selectionPolicy: 'EXPLICIT', dataType: 'sample' };
+    await assert.rejects(contribution.load({ ...f.request, contribution: descriptor }), { code: 'ERR_INVENTORY_OPENING_INVALID' });
+    assert.equal(f.state.writes, 0);
+});
+
+test('opening intake requires the original published Product snapshot and affirmative complete reads before first stock', async t => {
+    const f = fixture(t), receipt = SERVICE.DefaultInventoryOpeningReceiptRecordService, get = receipt.get;
+    for (const value of [{ code: 'SUC_SAVE_00000', count: 0, result: [] },
+        { code: 'SUC_FIND_00000', failed: true, count: 0, result: [] },
+        { code: 'SUC_FIND_00000', count: 0, totalCount: 1, result: [] },
+        { code: 'SUC_FIND_00000', result: [] }]) {
+        receipt.get = async () => value;
+        await assert.rejects(owner.receive(f.request, f.input, f.source), { code: 'ERR_INVENTORY_OPENING_UNAVAILABLE' });
+    }
+    receipt.get = get;
+    let reads = 0;
+    SERVICE.DefaultProductDiscoveryService.activeSelection = async () => [((++reads === 1) ? 'a' : 'b').repeat(64)];
+    await assert.rejects(owner.receive(f.request, f.input, f.source), { code: 'ERR_INVENTORY_OPENING_POLICY' });
+    assert.equal(f.state.transactions, 0);
+    assert.equal(f.state.writes, 0);
+});
+
+test('a refused generated movement insert rolls back even if its returned row matches', async t => {
+    const f = fixture(t), movement = SERVICE.DefaultInventoryMovementService, save = movement.save;
+    movement.save = async request => ({ ...(await save(request)), failed: true });
+    await assert.rejects(owner.receive(f.request, f.input, f.source), { code: 'ERR_INVENTORY_OPENING_UNAVAILABLE' });
+    assert.deepEqual(f.state.tables, { balance: [], movement: [], receipt: [] });
 });

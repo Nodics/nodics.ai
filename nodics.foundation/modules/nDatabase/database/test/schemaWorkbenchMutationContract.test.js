@@ -14,7 +14,8 @@
  * @description Verifies opt-in bulk mutation, delete-impact inspection,
  * idempotency, bounded input, and aggregate delegation ownership.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
  */
 
 const assert = require('assert');
@@ -60,8 +61,7 @@ global.CONFIG = {
                 defaultPageSize: 25,
                 allowedPageSizes: [10, 25, 50],
                 maximumPageSize: 50,
-                maximumBulkItems: 2,
-                maximumAggregatePayloadBytes: 1000
+                maximumBulkItems: 2
             };
         }
         return undefined;

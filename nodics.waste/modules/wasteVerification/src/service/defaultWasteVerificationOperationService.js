@@ -37,7 +37,15 @@ module.exports = {
       source.submissionStatus !== "APPROVED" || source.active === false ||
       ref?.module !== "wasteVerification" || ref.schema !== "wasteVerification" ||
       typeof ref.code !== "string" || !ref.code) conflict();
-    const assets = await store.list("wasteAsset", request, { sourceSubmissionCode: source.code }, 2);
+    const readEvidence = async (schema, query) => {
+      try {
+        return await store.list(schema, request, query, 2);
+      } catch (error) {
+        if (error.wasteReadFailure === "DUPLICATE_CODE" || error.wasteReadFailure === "FOREIGN_TENANT") conflict();
+        throw error;
+      }
+    };
+    const assets = await readEvidence("wasteAsset", { sourceSubmissionCode: source.code });
     checkTenant(source);
     if (!Array.isArray(assets)) conflict();
     if (!assets.length) store.fail("ERR_WASTE_RECORD_NOT_FOUND", "Approved asset was not found");
@@ -48,7 +56,7 @@ module.exports = {
       asset.sourceSubmissionCode !== source.code ||
       asset.verificationRef?.module !== ref.module || asset.verificationRef?.schema !== ref.schema ||
       asset.verificationRef?.code !== ref.code) conflict();
-    const decisions = await store.list("wasteVerification", request, { code: ref.code }, 2);
+    const decisions = await readEvidence("wasteVerification", { code: ref.code });
     checkTenant(source);
     if (!Array.isArray(decisions) || decisions.length !== 1) conflict();
     const decision = decisions[0];
@@ -66,7 +74,7 @@ module.exports = {
   },
   /** Blocks non-human processing of held or unassessed evidence and requires an explicit human acknowledgement for flagged approval. */
   assertEvidenceReview: function (request, record, decision) {
-    const evidence = SERVICE.DefaultWasteItemDescriptorService.evidenceReview(record);
+    const evidence = SERVICE.DefaultWasteItemDescriptorService.evidenceReview(record, request.tenant);
     if (evidence.manualApprovalRequired && (request.authData?.principalType !== 'human' || !request.authData?.loginId))
       this.store().fail('ERR_WASTE_MANUAL_APPROVAL_REQUIRED', 'This image evidence requires approval by an authorized human reviewer');
     if (decision === 'APPROVED' && evidence.acknowledgementRequired && request.payload?.evidenceReviewed !== true)
@@ -230,7 +238,7 @@ module.exports = {
         verifiedAt: verification.verifiedAt,
         reviewAssignment: {
           type: "QUEUE",
-          queueCode: access.settings().defaultReviewQueue,
+          queueCode: access.settings(request.authData?.tenant).defaultReviewQueue,
           assignedAt: new Date().toISOString(),
           completedBy: request.authData.loginId,
         },
@@ -303,6 +311,7 @@ module.exports = {
           idempotencyKey: key + ":verified-assessment",
         },
         request,
+        true,
       );
     } catch (error) {
       return {
@@ -336,7 +345,7 @@ module.exports = {
   validateCorrections: async function (request, current, facts) {
     const corrections = request.payload && request.payload.verifiedFacts || {};
     const materials = await this.store().list('wasteMaterialType', request, { status: 'ACTIVE' }, 500);
-    Object.assign(facts, SERVICE.DefaultWasteItemDescriptorService.normalize(corrections, materials, true));
+    Object.assign(facts, SERVICE.DefaultWasteItemDescriptorService.normalize(corrections, materials, true, request.tenant));
     if (corrections.sizeClass !== undefined) facts.sizeProvenance = { basis: 'OPERATOR_VERIFIED' };
     if (corrections.conditionGrade !== undefined) facts.conditionProvenance = { basis: 'OPERATOR_VERIFIED' };
     const original =
@@ -409,6 +418,52 @@ module.exports = {
       }),
     );
   },
+  /** Reads one exact saved policy relation. Only an acknowledged absent record can fall back. */
+  verificationPolicyRecord: async function (schema, request, code) {
+    const store = this.store();
+    const tenant = request.tenant;
+    const fail = () => store.fail("ERR_WASTE_VERIFICATION_REQUIRED",
+      "The selected collection point requires a valid verification policy");
+    if (typeof tenant !== "string" || !tenant ||
+        (request.authData?.tenant !== undefined && request.authData.tenant !== tenant) ||
+        typeof code !== "string" || !code || code !== code.trim() || code.length > 180) fail();
+    const { items, total } = await store.page(schema, request, { code }, 1, 2);
+    if (!Array.isArray(items) || items.length !== total || total > 1) fail();
+    if (!total) return undefined;
+    const [record] = items;
+    if (record?.code !== code || [record.tenant, record.tenantCode]
+      .some(value => value !== undefined && value !== tenant)) fail();
+    return record;
+  },
+  /** Reads a centre's explicit policy or its active collection-point type's default. */
+  collectionVerificationRequired: async function (request, submission) {
+    const pointCode = SERVICE.DefaultWasteOperationalAccessService.pointCode?.(submission);
+    if (!pointCode) return undefined;
+    const store = this.store();
+    const point = await this.verificationPolicyRecord("wasteCollectionPoint", request, pointCode);
+    let policyCode = point?.verificationPolicyCode;
+    if (policyCode == null && point?.collectionPointType != null) {
+      const type = await this.verificationPolicyRecord("wasteCollectionPointType", request, point.collectionPointType);
+      policyCode = type?.defaultVerificationPolicyCode;
+      if (policyCode != null && (type.status !== "ACTIVE" || type.active === false))
+        store.fail("ERR_WASTE_VERIFICATION_REQUIRED", "The collection point type is not active");
+    }
+    if (policyCode == null) return undefined;
+    const policy = await this.verificationPolicyRecord("wasteVerificationPolicy", request, policyCode);
+    if (!policy || policy.active === false || policy.status !== "ACTIVE" ||
+        typeof policy.verificationRequired !== "boolean")
+      store.fail("ERR_WASTE_VERIFICATION_REQUIRED", "The selected collection point requires an active verification policy");
+    return policy.verificationRequired;
+  },
+  /** Preserves a saved command's verification rule. New unbound review is strict by default. */
+  reviewVerificationRequired: async function (request, submission, { replay, completed } = {}) {
+    const saved = submission.metadata?.reviewRequiresVerification;
+    if (replay && typeof saved === "boolean") return saved;
+    if (completed) return false;
+    const legacy = SERVICE.DefaultWasteOperationalAccessService.settings(request.authData?.tenant).requireVerification;
+    if (legacy === true) return true;
+    return (await this.collectionVerificationRequired(request, submission)) ?? (legacy !== false);
+  },
   /** Reviews a confirmed submission and resumes incomplete approval without duplicate assets. */
   review: async function (request) {
     await this.authorize(request, "waste.review.approve");
@@ -438,11 +493,18 @@ module.exports = {
         current,
         ["SUBMITTED", "UNDER_REVIEW"].includes(current.submissionStatus),
       );
-    const policy = access.settings();
-    const verified =
-      current.metadata && current.metadata.preApprovalVerificationRef;
+    const policy = access.settings(request.authData?.tenant);
+    const metadata = current.metadata || {};
+    const key = request.idempotencyKey;
+    const digest = this.commandDigest(request);
+    const replay = metadata.reviewKey === key && metadata.reviewDigest === digest;
+    const requireVerification = await this.reviewVerificationRequired(request, current, {
+      replay,
+      completed: current.submissionStatus === decision,
+    });
+    const verified = metadata.preApprovalVerificationRef;
     if (
-      policy.requireVerification &&
+      requireVerification &&
       !verified &&
       current.submissionStatus !== decision
     )
@@ -469,11 +531,11 @@ module.exports = {
         "A rejection reason is required",
       );
     if (
-      policy.requireVerification &&
+      requireVerification &&
       Object.keys(request.payload.verifiedFacts || {}).some(
         (key) =>
           JSON.stringify(request.payload.verifiedFacts[key]) !==
-          JSON.stringify((current.metadata.verifiedFacts || {})[key]),
+          JSON.stringify((metadata.verifiedFacts || {})[key]),
       )
     )
       store.fail(
@@ -490,16 +552,11 @@ module.exports = {
         "Review feedback must be at most 1000 characters",
       );
     const verificationCode = current.code + "_REVIEW";
-    const digest = this.commandDigest(request);
-    const key = request.idempotencyKey;
     if (typeof key !== "string" || !/^[A-Za-z0-9._:-]{8,180}$/.test(key))
       store.fail(
         "ERR_WASTE_IDEMPOTENCY_REQUIRED",
         "A review command reference is required",
       );
-    const metadata = current.metadata || {};
-    const replay =
-      metadata.reviewKey === key && metadata.reviewDigest === digest;
     if (current.submissionStatus === decision) {
       if (!replay)
         store.fail(
@@ -545,6 +602,7 @@ module.exports = {
             flaggedEvidenceRef: metadata.evidenceReview?.flaggedEvidenceRef, reasonCodes: evidenceReview.reasonCodes, idempotencyKey: key,
           } } : {}),
           reviewDecision: decision,
+          reviewRequiresVerification: requireVerification,
           reviewKey: key,
           reviewDigest: digest,
           reviewCommand: {
@@ -646,6 +704,7 @@ module.exports = {
               idempotencyKey: impactCode,
             },
             request,
+            true,
           );
         impact = await this.once(
           "wasteImpactResult",

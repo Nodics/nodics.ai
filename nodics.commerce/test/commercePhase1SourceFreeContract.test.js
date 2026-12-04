@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commercePhase1SourceFreeContract.test
+ * @description Verifies the separation of Commerce package composition from source owned by individual
+ *   implementation modules.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('assert');

@@ -10,15 +10,21 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module config/test/nodeAdoptionDocumentation @description Verifies the forward guide release against exact immutable predecessor records and aligned public search/provenance. @owner config @layer test */
+/** @module config/test/nodeAdoptionDocumentation @description Verifies the forward guide release against exact immutable predecessor records and aligned public search/provenance. @owner config @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
+const assertReleaseMembers = require('../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs');
+const exactMember = require("../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/exactMember.cjs");
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),contract=require('../../nTooling/src/service/defaultApplicationDocumentationContractService');
 test('node adoption guide advances without altering immutable predecessor or unrelated article content',()=>{
  const frozen=require('./fixtures/documentationAdoptionPredecessor.json'),previous=frozen.sections.documentation,current=require('../data/manifest.json').sections.documentation;
- assert.equal(current.version,frozen.successorVersion);contract.validateGeneration(previous,current);
+ const reviewed=require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentation;
+ assert.equal(reviewed.version,frozen.successorVersion);contract.validateGeneration(previous,reviewed);
+ assert.equal(current.version,'0.0.0');assertReleaseMembers(path.join(root, 'data'), current, reviewed);
  const oldFile=p=>{const f=path.join(__dirname,'fixtures/documentationAdoptionPredecessor',p);return fs.existsSync(f)?f:path.join(root,'data',p);},currentFile=p=>path.join(root,'data',p);
- for(const [p,h]of Object.entries(previous.generatedHashes))assert.equal(contract.sha256(fs.readFileSync(oldFile(p))),h);
- for(const [p,h]of Object.entries(current.generatedHashes))assert.equal(contract.sha256(fs.readFileSync(currentFile(p))),h);
+ for(const [p,h]of Object.entries(previous.generatedHashes))assert.equal(contract.sha256(exactMember(oldFile(p), h)),h);
+ for(const [p,h]of Object.entries(current.generatedHashes))assert.equal(contract.sha256(exactMember(currentFile(p), h)),h);
  assert.equal(contract.releaseChecksum(current.generatedHashes),current.releaseChecksum);
  const records=(section,suffix,resolve)=>Object.keys(section.generatedHashes).filter(p=>p.endsWith(suffix+'Data.js')).flatMap(p=>Object.values(require(resolve(p))));
  const old=records(previous,'Component',oldFile),components=records(current,'Component',currentFile),pages=records(current,'PageMetadata',currentFile),search=records(current,'SearchMetadata',currentFile);
@@ -31,6 +37,6 @@ test('node adoption guide advances without altering immutable predecessor or unr
   const result=search.find(r=>r.targetType==='PAGE'&&r.targetCode===page.code);assert(result.searchText.includes(article.searchText));assert.equal(result.lifecycleState,page.lifecycleState);
  }
  const targets=new Map(Object.keys(current.generatedHashes).filter(p=>p.includes('/records/')&&!p.includes('PublicationState')).flatMap(p=>Object.values(require(currentFile(p))).map(r=>[r.code,r])));
- for(const state of records(current,'PublicationState',currentFile)){assert.equal(state.checksum,contract.sha256(JSON.stringify(targets.get(state.targetCode))));assert.equal(state.lifecycleState,'STAGED');assert.equal(state.stagedVersion,current.version);assert.equal(Object.hasOwn(state,'approver'),false);}
+ for(const state of records(current,'PublicationState',currentFile)){assert.equal(state.checksum,contract.sha256(JSON.stringify(targets.get(state.targetCode))));assert.equal(state.lifecycleState,'STAGED');assert.equal(state.stagedVersion,reviewed.version);assert.equal(Object.hasOwn(state,'approver'),false);}
  contract.validateDataRelease(root);
 });

@@ -56,12 +56,7 @@ const values = {
       serviceGroup: "serviceAccountUserGroup",
       minimumServiceApiKeyLength: 32,
     },
-    migration: {
-      version: 1,
-    },
-    separationOfDuties: {
-      requireActor: true,
-    },
+    migration: {},
   },
 };
 global.CONFIG = { get: (key) => values[key] };
@@ -169,6 +164,7 @@ async function validateSecurityStamp() {
   global.SERVICE = {
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(undefined, ownerPermissionCodes),
     DefaultAuthSecurityService: require("../../../../nodics.foundation/modules/nAuth/src/service/security/defaultAuthSecurityService"),
+    DefaultCacheConfigurationService: require("../../../../nodics.foundation/modules/nCache/cache/src/service/config/defaultCacheConfigurationService"),
     DefaultCacheService: {
       putVersioned: async (options) => {
         if (
@@ -220,70 +216,28 @@ async function validateSecurityStamp() {
     }),
   );
   await assert.rejects(stamp.validateConfiguration(), /distributed auth cache/);
-  values.cache = {
-    enabled: false,
-    profile: { channels: { auth: { engine: "redis", fallback: false } } },
+  const qualified = {
+    enabled: true,
+    profile: { channels: { auth: { engine: "redis", fallback: false, enabled: true } } },
     default: {
-      engines: {
-        redis: {
-          distributed: true,
-          atomicConsume: true,
-          atomicVersionWrite: true,
-        },
-      },
+      engines: { redis: {
+        enabled: true,
+        distributed: true,
+        atomicConsume: true,
+        atomicVersionWrite: true,
+      } },
     },
   };
-  await assert.rejects(
-    stamp.validateConfiguration(),
-    /enabled distributed auth cache/,
-  );
-  values.cache = {
-    profile: {
-      channels: { auth: { engine: "redis", fallback: false, enabled: false } },
-    },
-    default: {
-      engines: {
-        redis: {
-          distributed: true,
-          atomicConsume: true,
-          atomicVersionWrite: true,
-        },
-      },
-    },
-  };
-  await assert.rejects(
-    stamp.validateConfiguration(),
-    /enabled distributed auth cache/,
-  );
-  values.cache = {
-    profile: { channels: { auth: { engine: "redis", fallback: false } } },
-    default: {
-      engines: {
-        redis: {
-          distributed: true,
-          atomicConsume: true,
-          atomicVersionWrite: true,
-          enabled: false,
-        },
-      },
-    },
-  };
-  await assert.rejects(
-    stamp.validateConfiguration(),
-    /enabled distributed auth cache/,
-  );
-  values.cache = {
-    profile: { channels: { auth: { engine: "redis", fallback: false } } },
-    default: {
-      engines: {
-        redis: {
-          distributed: true,
-          atomicConsume: true,
-          atomicVersionWrite: true,
-        },
-      },
-    },
-  };
+  for (const disable of [
+    cache => { cache.enabled = false; },
+    cache => { cache.profile.channels.auth.enabled = false; },
+    cache => { cache.default.engines.redis.enabled = false; },
+  ]) {
+    values.cache = structuredClone(qualified);
+    disable(values.cache);
+    await assert.rejects(stamp.validateConfiguration(), /enabled distributed auth cache/);
+  }
+  values.cache = qualified;
   await stamp.validateConfiguration();
   delete values.cache;
 }
@@ -291,7 +245,7 @@ async function validateSecurityStamp() {
 async function validatePasswordStampTargeting() {
   let updates = [];
   const read = (rows) => ({
-    code: "SUC_READ",
+    code: "SUC_FIND_00000",
     count: rows.length,
     result: rows,
   });
@@ -325,8 +279,8 @@ async function validatePasswordStampTargeting() {
       update: (request) => {
         updates.push({ schema: "customer", request: request });
         return Promise.resolve({
-          code: "SUC_UPDATE",
-          result: { acknowledged: true, matchedCount: 1 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         });
       },
     },
@@ -349,7 +303,7 @@ async function validateStableAndTransitiveStamping() {
   let principalUpdates = [];
   let employeeQueries = [];
   const read = (rows) => ({
-    code: "SUC_READ",
+    code: "SUC_FIND_00000",
     count: rows.length,
     result: rows,
   });
@@ -385,8 +339,8 @@ async function validateStableAndTransitiveStamping() {
       update: (request) => {
         principalUpdates.push(request);
         return Promise.resolve({
-          code: "SUC_UPDATE",
-          result: { acknowledged: true, matchedCount: 1 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         });
       },
     },
@@ -457,8 +411,15 @@ async function validateStableAndTransitiveStamping() {
 async function validateEffectivePartialUpdates() {
   const principalGovernance = require("../src/service/identity/defaultPrincipalGovernanceService");
   const groupGovernance = require("../src/service/group/defaultUserGroupGovernanceService");
-  let groupLookupRequest;
+  const groups = [
+    { _id: "a", code: "child", active: true, parentGroups: ["parent"], permissions: [] },
+    { _id: "b", code: "serviceAccountUserGroup", active: true, parentGroups: [] },
+    { _id: "c", code: "parent", active: true, parentGroups: [] },
+  ];
+  const reads = [];
+  const stampInventory = require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService");
   global.SERVICE = {
+    DefaultPrincipalSecurityStampGovernanceService: stampInventory,
     DefaultIdentityCatalogueGovernanceService: { authorizeGroupMutation: async () => true },
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(undefined, ownerPermissionCodes),
     DefaultIdentityGovernanceService: {
@@ -467,6 +428,7 @@ async function validateEffectivePartialUpdates() {
     DefaultEmployeeService: {
       get: () =>
         Promise.resolve({
+          code: "SUC_FIND_00000", count: 1,
           result: [
             {
               code: "service-a",
@@ -477,21 +439,13 @@ async function validateEffectivePartialUpdates() {
         }),
     },
     DefaultUserGroupService: {
-      get: (request) => {
-        groupLookupRequest = request;
-        return Promise.resolve({
-          code: "SUC_DBS_00000", count: 3,
-          result: [
-            { code: "parent", active: true, parentGroups: [] },
-            {
-              code: "child",
-              active: true,
-              parentGroups: ["parent"],
-              permissions: [],
-            },
-            { code: "serviceAccountUserGroup", active: true, parentGroups: [] },
-          ],
-        });
+      get: async request => {
+        reads.push(request);
+        const { pageSize, pageNumber } = request.searchOptions;
+        const selected = groups.filter(group => Object.entries(request.query)
+          .every(([key, value]) => group[key] === value));
+        return { code: "SUC_FIND_00000", count: selected.length,
+          result: selected.slice((pageNumber - 1) * pageSize, pageNumber * pageSize) };
       },
     },
   };
@@ -504,16 +458,27 @@ async function validateEffectivePartialUpdates() {
     }),
     /Only service principals/,
   );
-  await groupGovernance.validate({
-    tenant: "default",
-    query: { code: "child" },
-    model: { $set: { permissions: [] } },
-  });
-  assert.deepStrictEqual(
-    groupLookupRequest.searchOptions,
-    { pageSize: 10000, pageNumber: 1 },
-    "Group graph validation must not rely on default CRUD pagination",
-  );
+  const request = { tenant: "default", query: { active: true }, model: { $set: { permissions: [] } } };
+  const previous = values.identityGovernance.securityStampInventory;
+  values.identityGovernance.securityStampInventory = { pageSize: 1, maximumPages: 3 };
+  try {
+    await groupGovernance.validate(request);
+    assert.deepStrictEqual(reads.map(read => read.searchOptions.pageNumber), [1, 2, 3, 1, 2, 3]);
+    for (const read of reads) {
+      assert.strictEqual(read.tenant, request.tenant);
+      assert.strictEqual(read.authData.isSystem, true);
+      assert.deepStrictEqual(read.options, { recursive: false, skipItemCache: true });
+      assert.deepStrictEqual(read.searchOptions.sort, { _id: 1 });
+    }
+    assert.deepStrictEqual(reads.map(read => read.query), [{}, {}, {}, request.query, request.query, request.query]);
+    groups[2].parentGroups = ["child"];
+    await assert.rejects(groupGovernance.validate(request), /Cyclic/);
+    values.identityGovernance.securityStampInventory = { pageSize: 1, maximumPages: 2 };
+    await assert.rejects(groupGovernance.validate(request), /exceeds configured limit/);
+  } finally {
+    if (previous === undefined) delete values.identityGovernance.securityStampInventory;
+    else values.identityGovernance.securityStampInventory = previous;
+  }
 }
 
 function validateMigrationAssignmentPreservation() {
@@ -587,7 +552,7 @@ async function validateMigration() {
         sort: { _id: 1 },
       });
       return Promise.resolve({
-        code: "SUC_READ",
+        code: "SUC_FIND_00000",
         count: 1,
         result: [
           {
@@ -599,23 +564,19 @@ async function validateMigration() {
       });
     },
   };
+  let rawGroupReads = 0;
   global.NODICS = {
     getModels: () => ({
       UserGroupModel: {
-        getItems: (request) => {
-          assert.strictEqual(
-            request.options.skipItemCache,
-            true,
-            "Durable group migration read must explicitly bypass item cache",
-          );
-          return Promise.resolve({
-            result: [{ code: "runtimeConfigAdminUserGroup", permissions: [] }],
-          });
+        getItems: () => {
+          rawGroupReads++;
+          throw new Error("Group migration must use the generated owner inventory");
         },
       },
     }),
   };
   let durableGroups = await migration.loadGroups({ tenant: "default" });
+  assert.strictEqual(rawGroupReads, 0, "Migration must never bypass the generated group reader");
   assert.strictEqual(durableGroups[0].code, "runtimeConfigAdminUserGroup");
   assert.strictEqual(
     generatedGroupServiceUsed,
@@ -661,7 +622,7 @@ async function validateMigration() {
         principalType: "service",
         userGroups: ["serviceAccountUserGroup"],
         apiKey: "migrated-service-key",
-        identityMigrationVersion: 1,
+        identityMigrationVersion: 5,
       },
     ],
     customers: [
@@ -717,8 +678,8 @@ async function validateMigration() {
   let auditUpdates = [];
   const acknowledged = () =>
     Promise.resolve({
-      code: "SUC_UPDATE",
-      result: { acknowledged: true, matchedCount: 1 },
+      code: "SUC_UPD_00000",
+      result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
     });
   global.SERVICE.DefaultUserGroupService = {
     update: (request) => {
@@ -733,9 +694,9 @@ async function validateMigration() {
     },
     get: (request) =>
       Promise.resolve({
-        result: [
+        code: "SUC_FIND_00000", count: 1, result: [
           {
-            code: request.query.code,
+            _id: "service-principal-id", code: request.query.code,
             loginId: request.query.code,
             principalType: "service",
             userGroups: ["serviceAccountUserGroup"],
@@ -767,7 +728,7 @@ async function validateMigration() {
         JSON.stringify({ ...request.model, _id: "audit-1" }),
       );
       return Promise.resolve({
-        code: "SUC_SAVE",
+        code: "SUC_SAVE_00000",
         result: { acknowledged: true, insertedCount: 1 },
       });
     },
@@ -779,7 +740,7 @@ async function validateMigration() {
     },
     get: () =>
       Promise.resolve({
-        code: "SUC_READ",
+        code: "SUC_FIND_00000",
         count: 1,
         result: [JSON.parse(JSON.stringify(savedAudit))],
       }),
@@ -846,6 +807,32 @@ async function validateMigration() {
     assert.strictEqual(writes.length, before);
   }
   global.SERVICE.DefaultEmployeeService.get = originalServiceRead;
+  const originalWrite = global.SERVICE.DefaultEmployeeService.update;
+  const originalAudit = savedAudit;
+  const rotationCommand = { tenant: "default", authData: { loginId: "admin" },
+    identityMigration: { principalCode: "apiAdmin", newApiKey: clientKey } };
+  values.identityGovernance.principalPolicy.minimumServiceApiKeyLength = 96;
+  await assert.rejects(migration.rotateServiceKey(rotationCommand), /at least 96/);
+  values.identityGovernance.principalPolicy.minimumServiceApiKeyLength = 32;
+  const catalogue = global.SERVICE.DefaultIdentityCatalogueService;
+  const permissions = catalogue.requirePermissions;
+  catalogue.requirePermissions = async () => { values.identityGovernance.principalPolicy.minimumServiceApiKeyLength = 96; };
+  await assert.rejects(migration.rotateServiceKey(rotationCommand), /at least 96/);
+  assert.strictEqual(savedAudit, originalAudit);
+  catalogue.requirePermissions = permissions;
+  values.identityGovernance.principalPolicy.minimumServiceApiKeyLength = 32;
+  for (const result of [{ acknowledged: false, matchedCount: 1 }, { acknowledged: true, matchedCount: 0 }]) {
+    global.SERVICE.DefaultEmployeeService.update = async command => {
+      assert.strictEqual(command.query._id, "service-principal-id");
+      assert.strictEqual(command.query.principalType, "service");
+      assert.deepStrictEqual(command.query.apiKeyHash, { $exists: false });
+      assert.strictEqual(command.model.$set.userGroups, undefined);
+      return { code: "SUC_UPD_00000", result };
+    };
+    await assert.rejects(migration.rotateServiceKey(rotationCommand), /not acknowledged/);
+    assert.strictEqual(savedAudit, originalAudit);
+  }
+  global.SERVICE.DefaultEmployeeService.update = originalWrite;
   values.identityGovernance.migration.version = 7;
   let rotation = await migration.rotateServiceKey({
     tenant: "default",
@@ -853,9 +840,9 @@ async function validateMigration() {
     identityMigration: { principalCode: "apiAdmin", newApiKey: clientKey },
   });
   assert.strictEqual(rotation.data.status, "CREDENTIAL_ROTATED");
-  assert.strictEqual(savedAudit.migrationVersion, 7,
-    "Credential rotation must record the effective migration policy version");
-  values.identityGovernance.migration.version = 1;
+  assert.strictEqual(savedAudit.migrationVersion, 5,
+    "Credential rotation records the structural algorithm revision even if an older project supplies a version");
+  delete values.identityGovernance.migration.version;
   assert.strictEqual(rotation.data.newApiKey, undefined);
   assert(
     writes.some(
@@ -884,7 +871,7 @@ async function validateMigration() {
       apiKey: undefined,
       apiKeyHash:
         target.principalType === "service" ? "migrated-key-digest" : undefined,
-      identityMigrationVersion: values.identityGovernance.migration.version,
+      identityMigrationVersion: migration.getPolicy().version,
     });
   });
   state.customers = state.customers.map((principal) =>

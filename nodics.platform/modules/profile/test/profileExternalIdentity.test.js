@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/profileExternalIdentity @description Exercises verified identity linking, isolation, conflicts, revocation and provider overrides through the owner service. @owner profile @layer test */
+/**
+ * @module profile/test/profileExternalIdentity
+ * @description Exercises verified identity linking, isolation, conflicts, revocation and provider overrides
+ *   through the owner service.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -118,27 +125,35 @@ beforeEach(() => {
     },
     DefaultCustomerService: {
       findByLoginId: async ({ loginId }) => customers[loginId],
-      update: async ({ query, model }) =>
-        Object.assign(customers[query.loginId], model.$set, {
-          authVersion: customers[query.loginId].authVersion + 1,
-        }),
+      get: async ({ query, options }) => {
+        assert.equal(options.skipItemCache, true);
+        const row = customers[query.loginId];
+        return { code: "SUC_FIND_00000", count: row ? 1 : 0, result: row ? [structuredClone(row)] : [] };
+      },
+      update: async ({ query, model }) => {
+        assert.equal(query._id, customers[query.loginId]._id);
+        Object.assign(customers[query.loginId], model.$set, { authVersion: customers[query.loginId].authVersion + 1 });
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+      },
     },
     DefaultUserStateService: { findUserState: async () => ({ locked }) },
     DefaultExternalIdentityLinkService: {
       get: async ({ tenant, query, options }) => {
         assert.equal(options.skipItemCache, true);
         const row = records.get(tenant + "|" + query.code);
-        return { result: row ? [structuredClone(row)] : [] };
+        return { code: "SUC_FIND_00000", count: row ? 1 : 0, result: row ? [structuredClone(row)] : [] };
       },
       save: async ({ tenant, model }) => {
         const key = tenant + "|" + model.code;
         if (records.has(key)) throw Error("duplicate");
         records.set(key, { ...model, revision: 1 });
+        return { code: "SUC_SAVE_00000", result: { ...model, revision: 1 } };
       },
       update: async ({ tenant, query, model }) => {
         const row = records.get(tenant + "|" + query.code);
         assert.equal(row.revision, query.revision);
         Object.assign(row, model, { revision: row.revision + 1 });
+        return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
       },
     },
     DefaultAuthenticationProviderService: {
@@ -565,4 +580,178 @@ test("session binding remains scoped to the active account, enterprise, applicat
   await assert.rejects(identity.origin(bound), {
     code: "ERR_PROFILE_EXTERNAL_ASSERTION",
   });
+});
+
+test("Profile enrollment admits without file properties and live revocation blocks sessions and destinations", async () => {
+  const selected = { ...policy.applications["app-a"], requireBrowserHandoff: true };
+  policy.enabled = false;
+  policy.applications = {};
+  customers.a.code = "CUSTOMER_A";
+  SERVICE.DefaultExternalApplicationEnrollmentService = {
+    resolve: async (code, enterprise) => {
+      assert.equal(code, "app-a");
+      return enterprise.code === selected.enterpriseCode ? selected : undefined;
+    },
+  };
+  await identity.link(request());
+  await assert.rejects(identity.session(request()), { code: "ERR_PROFILE_EXTERNAL_ASSERTION" });
+  const linked = [...records.values()][0];
+  await identity.session({
+    ...request(),
+    expectedIdentityLink: linked,
+  }, { browserHandoff: true });
+  const session = { ...request().authData, externalIdentityLinkCode: linked.code };
+  assert.equal((await identity.validateSessionBinding(session)).code, linked.code);
+  const delivery = { tenant: "tenant-a", entCode: "enterprise-a",
+    linkCode: linked.code, recipientId: "CUSTOMER_A", authData: { principalType: "service" } };
+  assert.equal((await identity.destination(delivery)).allowed, true);
+  policy.enabled = true;
+  policy.applications["app-a"] = { ...selected };
+  selected.enabled = false;
+  await assert.rejects(identity.validateSessionBinding(session), { code: "ERR_PROFILE_EXTERNAL_ASSERTION" });
+  assert.deepEqual(await identity.destination(delivery), { allowed: false });
+});
+
+test("Telegram governed credential reads use the resolved Enterprise tenant", async () => {
+  const get = CONFIG.get;
+  CONFIG.get = (key, tenant) => {
+    if (key === "runtimeConfiguration") {
+      assert.equal(tenant, "tenant-a");
+    }
+    return get(key);
+  };
+  await identity.launch(request());
+});
+
+test("Profile launch input works only for the enrolled default-tenant bot", async (t) => {
+  const selection = policy.applications["app-a"];
+  const alias = selection.credentialReference;
+  policy.enabled = false;
+  policy.applications = {};
+  const inputName = "NODICS_TEST_EXTERNAL_SECRET";
+  process.env[inputName] = token;
+  t.after(() => { delete process.env[inputName]; });
+  policy.providers.TELEGRAM.launchCredential = { name: inputName, type: "string", fallback: null };
+  CONFIG.get = (key) => key === "profileExternalIdentity" ? policy
+    : key === "defaultTenant" ? "tenant-a" : undefined;
+  SERVICE.DefaultRuntimeCredentialService = require(
+    "../../../../nodics.foundation/modules/nSystem/src/service/config/defaultRuntimeCredentialService"
+  );
+  let selectedReference = alias;
+  SERVICE.DefaultExternalApplicationEnrollmentService = {
+    resolve: async (code, enterprise) => code === "app-a"
+      ? { ...selection, enterpriseCode: enterprise.code } : undefined,
+    resolveTelegramCredentialReference: async (tenant, options) => {
+      assert.equal(tenant, "tenant-a");
+      assert.deepEqual(options, { activeOnly: true });
+      return selectedReference;
+    },
+  };
+  assert.equal((await identity.launch(request())).provider, "TELEGRAM");
+  const status = await identity.inspectApplication("app-a", "enterprise-a", "tenant-a", "TELEGRAM");
+  assert.deepEqual(status, {
+    status: "ACTIVE", credentialReferenceConfigured: true, credentialReadinessStatus: "CONFIGURED",
+  });
+  selectedReference = "telegram.other";
+  await assert.rejects(identity.launch(request()), { code: "ERR_PROFILE_TELEGRAM_CONFIGURATION_REQUIRED" });
+  selectedReference = alias;
+  SERVICE.DefaultEnterpriseService.retrieveEnterprise = async (code) => ({
+    code, active: true, tenant: { code: "tenant-b", active: true },
+  });
+  await assert.rejects(identity.launch({ ...request(), entCode: "enterprise-b" }),
+    { code: "ERR_PROFILE_TELEGRAM_CONFIGURATION_REQUIRED" });
+});
+
+test("enrollment gives callback and promise callers the same private admission", async t => {
+  const controller = require("../src/controller/identity/defaultExternalApplicationEnrollmentController");
+  const calls = [];
+  const originalServices = global.SERVICE;
+  t.after(() => { global.SERVICE = originalServices; });
+  const error = new Error("private request required");
+  let refuse = true;
+  global.SERVICE = {
+    DefaultLoggerService: { assertSensitiveRequest() { if (refuse) throw error; } },
+    DefaultExternalApplicationEnrollmentService: {
+      inspect(request) { calls.push(request); return "inspected"; },
+      configure(request) { calls.push(request); return "configured"; },
+    },
+  };
+  const headers = [];
+  const request = {
+    tenant: "testTenant", authData: { loginId: "reviewer" }, httpRequest: { body: { active: false } },
+    httpResponse: { setHeader(name, value) { headers.push([name, value]); } },
+  };
+  await assert.rejects(controller.configure(request), actual => actual === error);
+  let refused = 0;
+  await controller.inspect(request, actual => { assert.equal(actual, error); refused++; });
+  assert.equal(refused, 1);
+  assert.equal(calls.length, 0);
+  refuse = false;
+  assert.equal(await controller.inspect(request), "inspected");
+  const callbackError = new Error("consumer interrupted");
+  let completed = 0;
+  await assert.rejects(controller.configure(request, (failure, value) => {
+    completed++;
+    assert.equal(failure, null);
+    assert.equal(value, "configured");
+    throw callbackError;
+  }), actual => actual === callbackError);
+  assert.equal(completed, 1);
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(call.tenant, request.tenant);
+    assert.equal(call.authData, request.authData);
+    assert.equal(call.payload, request.httpRequest.body);
+  }
+  assert.deepEqual(headers, Array.from({ length: 4 }, () => ["Cache-Control", "no-store"]));
+});
+
+test("Profile confirms external link changes and revocations before reporting success", async () => {
+  await identity.link(request());
+  const link = [...records.values()][0];
+  const repository = SERVICE.DefaultExternalIdentityLinkService;
+  const update = repository.update;
+  const issuedEvents = [];
+  SERVICE.DefaultAuthenticationProviderService.recordAuthEvent = async event => issuedEvents.push(event.eventType);
+  link.status = "REVOKED";
+  repository.update = async () => ({ code: "SUC_UPD_00000", result: { matchedCount: 0, modifiedCount: 0 } });
+  await assert.rejects(identity.link(request()), { code: "ERR_PROFILE_EXTERNAL_CONFLICT" });
+  repository.update = async () => ({ code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } });
+  await assert.rejects(identity.link(request()), { code: "ERR_PROFILE_EXTERNAL_CONFLICT" });
+  assert.deepEqual(issuedEvents, []);
+  repository.update = update;
+  await identity.link(request());
+  SERVICE.DefaultCustomerService.update = async () => ({
+    code: "ERR_DBS_00000", result: { acknowledged: true, matchedCount: 1 },
+  });
+  await assert.rejects(identity.unlink(request()), { code: "ERR_PROFILE_EXTERNAL_ASSERTION" });
+  assert.equal(link.status, "REVOKED");
+  assert.deepEqual(issuedEvents, ["external_identity.link"]);
+});
+
+test("Profile refuses mismatched or unconfirmed external identity reads", async () => {
+  await identity.link(request());
+  const link = [...records.values()][0];
+  const repo = SERVICE.DefaultExternalIdentityLinkService;
+  for (const response of [
+    { code: "ERR_DBS_00000", count: 1, result: [link] },
+    { code: "SUC_SAVE_00000", count: 1, result: [link] },
+    { code: "SUC_FIND_00000", count: 1, failed: true, result: [link] },
+    { code: "SUC_FIND_00000", count: 1, data: [link], result: [link] },
+    { code: "SUC_FIND_00000", count: 2, result: [link] },
+    { code: "SUC_FIND_00000", count: 1, result: [{ ...link, applicationCode: "unrelated" }] },
+  ]) {
+    repo.get = async () => response;
+    await assert.rejects(identity.session(request()));
+  }
+  assert.equal(issued.length, 0);
+});
+
+test("revocation still advances the original customer's stamp while sign-in is unavailable", async () => {
+  await identity.link(request());
+  locked = true;
+  customers.a.active = false;
+  assert.deepEqual(await identity.unlink(request()), { linked: false });
+  assert.equal(customers.a.authVersion, 2);
+  assert.equal([...records.values()][0].status, "REVOKED");
 });

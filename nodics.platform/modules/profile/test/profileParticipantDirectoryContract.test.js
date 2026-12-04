@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module profile/test/profileParticipantDirectoryContract @description Bounded recipient lookup and tenant/privacy authority regression tests. @layer test @owner profile */
+/**
+ * @module profile/test/profileParticipantDirectoryContract
+ * @description Bounded recipient lookup and tenant/privacy authority regression tests.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const owner = require("../src/service/customer/defaultProfileParticipantDirectoryService");
 function setup(t) {

@@ -1,7 +1,7 @@
 {
   "name": "otp",
   "index": "1.21",
-  "description": "Nodics applicaion module. This module hold all configuration and business logic related to nOtp",
+  "description": "Provides one-time password handlers and delegates challenge persistence and validation to the shared Token service.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "nOtp"

@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotConversation/test/copilotPersistenceAcknowledgement.test
+ * @description Checks that conversation lookups reject duplicate records, conflicting identities and
+ *   unconfirmed persistence.
+ * @layer test
+ * @owner copilotConversation
+ * @override Extend the copilotConversation test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Guards conversation writers against fabricated success after a missing, contradictory or foreign persistence acknowledgement. */
 'use strict';
 const { test } = require('node:test');
@@ -163,6 +172,7 @@ test('message and event delivery rechecks every scope and excludes unbound legac
                 turnCode: f.turn.code,
                 conversationCode: f.conversation.code,
                 ...f.owner.identity(f.request),
+                sequence: { $gt: 0 },
             });
             return {
                 code: 'SUC_TEST',
@@ -365,4 +375,35 @@ test('save requires exact persisted identity and never returns the submitted mod
         await service.save('Store', { tenant: 'tenant' }, model),
         model,
     );
+});
+
+test('durable append and replay find the latest event independently of the replay window', async (t) => {
+    const f = reads(t);
+    const config = { replayEventLimit: 2 };
+    const identity = f.owner.identity(f.request);
+    const stored = [1, 2, 3].map(sequence => ({ ...identity, sequence, code: 'event-' + sequence,
+        conversationCode: f.conversation.code, turnCode: f.turn.code }));
+    f.owner.save = async (_name, _request, event) => { stored.push(event); return event; };
+    SERVICE.DefaultCopilotEventService = {
+        get: async input => {
+            assert.equal(input.tenant, f.request.tenant);
+            assert.deepEqual(input.authData, f.request.authData);
+            for (const [key, value] of Object.entries(identity)) assert.equal(input.query[key], value);
+            assert.equal(input.query.turnCode, f.turn.code);
+            assert.equal(input.query.conversationCode, f.conversation.code);
+            const order = input.searchOptions.sort.sequence;
+            assert([1, -1].includes(order));
+            let result = stored.slice().sort((a, b) => (a.sequence - b.sequence) * order);
+            if (order === 1) result = result.filter(e => e.sequence > input.query.sequence.$gt);
+            else assert.equal(input.searchOptions.pageSize, 1);
+            return { code: 'SUC_TEST', result: result.slice(0, input.searchOptions.pageSize) };
+        },
+    };
+    const turn = { ...f.turn, turnCode: f.turn.code };
+    const next = await f.owner.appendEvent(turn, 'COMPLETED', {}, f.request, config);
+    assert.equal(next.sequence, 4);
+    const page = await f.owner.replayEvents(f.conversation.code, f.turn.code, { ...f.request, query: { afterSequence: 2 } }, config);
+    assert.deepEqual(page.items.map(e => e.sequence), [3, 4]);
+    await assert.rejects(f.owner.replayEvents(f.conversation.code, f.turn.code, f.request, { replayEventLimit: 'malformed' }),
+        { code: 'COPILOT_REPLAY_LIMIT_INVALID' });
 });

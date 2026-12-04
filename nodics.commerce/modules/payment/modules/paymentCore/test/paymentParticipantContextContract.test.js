@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module paymentCore/test/paymentParticipantContextContract @description Verifies owner/actor propagation without credential persistence. @layer test @owner paymentCore */
+/**
+ * @module paymentCore/test/paymentParticipantContextContract
+ * @description Verifies owner/actor propagation without credential persistence.
+ * @layer test
+ * @owner paymentCore
+ * @override Extend the paymentCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/defaultPaymentExecutionService');
@@ -54,4 +60,11 @@ test('partial identity and employee acting as customer fail before provider exec
         const input = request(); change(input);
         await assert.rejects(service.execute(input, adapter, {}), /participant identity/);
     }
+});
+
+test('a contradictory signed tenant never reaches the original payment store or provider', async () => {
+    const input = request();
+    input.authData = { tenant: 'other' };
+    const repository = { find: () => assert.fail('No original payment lookup'), record: () => assert.fail('No transaction write') };
+    await assert.rejects(service.execute(input, { code: 'loyalty', execute: () => assert.fail('No provider call') }, repository), /tenant/);
 });

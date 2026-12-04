@@ -83,5 +83,7 @@
       "sourceChecksum": "496a452735af73f49926ff8e1c68a031b6212f12203f9d48cded4c71047a7125",
       "sourceWordCount": 967
     }
-  ]
+  ],
+  "successorSnapshot": "test/fixtures/databaseDocumentationFrozen002/manifest",
+  "successorFilesRoot": "test/fixtures/databaseDocumentationFrozen002"
 }

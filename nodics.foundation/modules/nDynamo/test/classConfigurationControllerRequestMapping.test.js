@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/classConfigurationControllerRequestMapping.test
+ * @description Checks request mapping for class snapshots, updates and execution through the Dynamo facade.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const controller = require('../src/controller/class/defaultClassConfigurationController');
 

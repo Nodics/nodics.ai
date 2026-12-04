@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/test/fixtures/referenceReleaseHarness @description Exercises Waste reference releases through canonical nImport JS processing with in-memory persistence ports only. @owner eWaste @layer test */
+/**
+ * @module eWaste/test/fixtures/referenceReleaseHarness
+ * @description Exercises Waste reference releases through canonical nImport JS processing with in-memory persistence ports only.
+ * @owner eWaste
+ * @layer test
+ * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
+ */
 const path = require('node:path');
 const foundation = path.resolve(__dirname, '../../../../../../../nodics.foundation/modules');
 const importer = path.join(foundation, 'nData/nImport/import');
@@ -74,5 +80,5 @@ module.exports = function createReferenceReleaseHarness(sources, destinationGrou
         }
     } };
     state.service = { ...state.service, activeExecutions: new Map() };
-    return { ...state, models, writes };
+    return Object.assign(state, { models, writes });
 };

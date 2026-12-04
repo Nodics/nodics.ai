@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module cms/test/cmsRejectedRollbackRecovery.test
+ * @description Checks that rollback may recover only an unchanged release with the complete original
+ *   rejection evidence.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 const test=require('node:test');const assert=require('node:assert/strict');const provider=require('../src/service/publication/defaultCmsPublicationVersionProviderService');
 test('only an unchanged current release with a complete pre-effect rejection journal can retry',async()=>{
  const publication={code:'release',state:'FAILED',revision:8,targetVersion:'current',previousOnlineVersion:'previous',auditTrail:[

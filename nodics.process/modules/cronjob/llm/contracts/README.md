@@ -49,9 +49,9 @@ in-flight work, qualify cross-node exclusion or establish physical writer quiesc
 ## Scheduled execution acceptance
 
 `acceptance:cronjob-execution` owns only schedule activation and firing proof.
-Its reusable timeouts and command registration belong in this module's
-`config/properties.js`; a project contributes only a reviewed acceptance
-selection and a runtime-supplied operator session. The selected job must already
+The owner acceptance command supplies its own timeouts. The module registers
+the command through its tooling catalogue. A project contributes only a
+reviewed acceptance selection and a runtime-supplied operator session. The selected job must already
 be a saved inactive schedule draft. Acceptance uses Cron's lifecycle preview,
 confirmed execute, one-time run and persisted job read APIs. It must observe a
 new start/end pair and `SUCCESS`; an HTTP acknowledgement alone is insufficient.
@@ -62,7 +62,7 @@ credentials here. A downstream owner proves its own source and effects.
 ## Business scheduler workspace
 
 New schedules use the existing reviewed inactive-draft contract and explicitly
-configured targets. The Axis business workspace no longer supplies an active
+approved Cron target records. The Axis business workspace no longer supplies an active
 demo definition, execution node or one-second timer. This changes no generic
 Cron API, group, permission, target or activation default. Technical clients
 remain independently owner-authorized; generic save is not a draft fallback.
@@ -110,7 +110,7 @@ handling. A human bearer token can authorize a CronJob command; module calls
 performed by the job use the separate tenant-scoped internal service-token flow.
 
 Scheduler bookkeeping uses owner-bound `persistRuntimeState`, never business
-execution authority. The [detailed guide](../../data/docs-v001/records/documentation/cronjobDocumentationRelease002ComponentData.js)
+execution authority. The [detailed guide](../../data/docs-v001/records/documentation/cronjobDocumentationRelease005ComponentData.js)
 defines its permitted fields, exact acknowledgement and drain guarantees.
 
 Axis can present a Cron operation panel, but it remains a client. Saving a job
@@ -161,3 +161,22 @@ partitions, delayed failure detection, process termination, and downstream
 timeouts can create uncertain outcomes. Jobs that change external state must
 define an idempotency key, duplicate/overlap policy, timeout, retry safety, and
 reconciliation or compensation behavior.
+
+## Receiver contribution defaults
+
+cronjob owns the complete reusable section lists at `data.dataReleases.contributionDefaults.cronjob.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.

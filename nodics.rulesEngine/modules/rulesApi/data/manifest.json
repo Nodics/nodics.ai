@@ -29,7 +29,7 @@
     "rulesPolicyApproval": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Rules Policy Approval Workflow",
       "description": "Rules-owned reusable maker-checker workflow contribution",
       "owningDomain": "rulesApi",
@@ -45,9 +45,9 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v002/records/process/rulesPolicyApprovalDefinitionData.js": "be85d91f9dc0b91a53d5126f317835808df74ee89b45481079f97c160d027f79"
+        "init-v001/records/process/rulesPolicyApprovalDefinitionData.js": "a9a9e1c533076a72410c2a378d95bf716889e3e5e8d095338e2d99fb1be90330"
       },
-      "sourceRoot": "init-v002"
+      "sourceRoot": "init-v001"
     },
     "backoffice-capability": {
       "kind": "SOURCE_CONTRIBUTION",
@@ -55,7 +55,7 @@
       "description": "rulesApi owned declarative BackOffice capability source; not an executable import.",
       "sourceRoot": "backoffice",
       "files": {
-        "backoffice/rulesApiBackofficeCapabilityData.js": "8506674106bc5c6a1867b0a35974e5d3c50c20a3e63695e8c592357bf453721b"
+        "backoffice/rulesApiBackofficeCapabilityData.js": "3d01956d8dc02f70b887eecf5d3d1586eeafcf5fd038490f9ed9c4b3a3fd9656"
       }
     }
   }

@@ -24,6 +24,6 @@ module.exports = {
      * @returns {string} Derived display name.
      */
     getFullName: function (doc) {
-        return doc.code + ' Nodics Framework';
+        return doc.code;
     }
 };

@@ -12,6 +12,8 @@ itself.
 - Keeps customer-sensitive fields explicit so source providers cannot
   accidentally index private data.
 
+The display and sensitive field lists are optional arrays of field names. An omitted or empty display list includes every field permitted by the sensitive list. Sensitive fields take precedence. A malformed list produces an empty display projection.
+
 ## Extension
 
 Domain modules contribute their own source-provider mappings through the

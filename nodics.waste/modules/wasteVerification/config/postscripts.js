@@ -9,5 +9,11 @@
 
  */
 
-/** @module wasteVerification/config/postscripts @description Reserves Waste Verification post-start hooks. @layer config @owner wasteVerification */
+/**
+ * @module wasteVerification/config/postscripts
+ * @description Reserves Waste Verification post-start hooks.
+ * @layer config
+ * @owner wasteVerification
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

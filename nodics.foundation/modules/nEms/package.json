@@ -1,7 +1,7 @@
 {
   "name": "nEms",
   "index": "1.18.99",
-  "description": "Nodics applicaion module. It will hold all configuration and nEms point to start nodics",
+  "description": "Groups the shared enterprise messaging client and its broker adapters.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "server",

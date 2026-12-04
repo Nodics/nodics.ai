@@ -12,7 +12,7 @@
 /**
  * @module backoffice/src/pipelines/pipelines
  * @description Pipeline definition registry for this boundary.
- * @layer definition
+ * @layer pipeline
  * @owner backoffice
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */

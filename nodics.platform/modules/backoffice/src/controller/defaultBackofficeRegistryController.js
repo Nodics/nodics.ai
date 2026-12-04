@@ -24,7 +24,7 @@ module.exports = {
     /** Executes one facade operation using the standard optional callback contract. */
     execute: function (operation, request, callback) {
         let promise = FACADE.DefaultBackofficeRegistryFacade[operation](request);
-        if (callback) return promise.then(result => callback(null, result)).catch(callback);
+        if (callback) return promise.then(result => callback(null, result), callback);
         return promise;
     },
     /** Handles module registration requests. */
@@ -63,8 +63,6 @@ module.exports = {
     navigationCompositionAuthoringStatus: function (request, callback) { return this.execute('navigationCompositionAuthoringStatus', request, callback); },
     /** Handles safe navigation composition preview validation requests. */
     previewNavigationComposition: function (request, callback) { return this.execute('previewNavigationComposition', request, callback); },
-    /** Handles effective navigation composition export requests. */
-    exportNavigationComposition: function (request, callback) { return this.execute('exportNavigationComposition', request, callback); },
     /** Handles effective navigation composition snapshot requests. */
     getNavigationCompositionSnapshot: function (request, callback) { return this.execute('getNavigationCompositionSnapshot', request, callback); },
     /** Handles import payload validation without persistence. */

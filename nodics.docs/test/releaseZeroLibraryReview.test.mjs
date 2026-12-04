@@ -1,0 +1,135 @@
+/*
+    Nodics - Enterprice Micro-Services Management Framework
+
+    Copyright (c) 2026 Nodics All rights reserved.
+
+    This software is governed by the Nodics Source-Available Commercial License.
+    You may use, copy, modify, deploy, or distribute it only as permitted by the
+    root LICENSE file or a separate written agreement with Nodics.
+
+ */
+/**
+ * @override Extend the owner’s test scenarios with project-specific cases and retain the existing assertions.
+ * @module nodics.docs/test/releaseZeroLibraryReview @description Projects reviewed owner CMS bytes in isolated roots, checks retained historical compositions and validates a single Release 0 per dataset without installing or publishing content. @owner nodics.docs @layer test */
+import assertReleaseMembers from './fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { qualifySemanticReview } from '../scripts/semantic-review-contract.mjs';
+
+const require = createRequire(import.meta.url);
+const framework = fileURLToPath(new URL('../..', import.meta.url));
+import { prepareReview, copyMember, readHistoricalManifest, exactMember } from './fixtures/releaseZeroLibraryReview/history.mjs';
+const shipping = require('./fixtures/releaseZeroLibraryReview/shipping-baseline.json');
+const contract = require('../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService');
+const baseline = require('../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService');
+const manifestPlan = require('./fixtures/releaseZeroLibraryReview/manifest-changes.json');
+
+function reviewArticles(directory, source) {
+    const original = require('./evidence/semantic-documentation-review-2026-10-07.json');
+    const evidence = require('./evidence/semantic-documentation-closure.json');
+    for (const name of Object.keys(evidence.sourceFileSha256)) copyMember(directory, name);
+    for (const item of original.items) {
+        const outcome = qualifySemanticReview({ item: item.item, action: item.requestedAction }, evidence, source.documents, directory);
+        assert.equal(outcome.status, 'closed-with-evidence', item.item + ': ' + outcome.reviewDiagnostic);
+    }
+}
+
+test('shipping Release 0 preserves the full library scope and recovery identities in a disposable workspace', t => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-library-review-'));
+    t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+    const history = path.join(workspace, 'history'), candidate = path.join(workspace, 'proposed');
+    prepareReview(history, false);
+    prepareReview(candidate, true);
+    const historicalDocs = path.join(history, 'nodics.docs'), nextDocs = path.join(candidate, 'nodics.docs');
+    const original = contract.readDocumentationRelease(historicalDocs);
+    const intermediate = contract.readDocumentationRelease(historicalDocs, 'documentationCurrent');
+    const reviewed = contract.validateDataRelease(historicalDocs, 'documentationRelease011');
+    const next = contract.validateDataRelease(nextDocs);
+    const releases = [original, intermediate, reviewed.releaseComposition];
+    for (const release of releases) assert.equal(release.checksum, manifestPlan.compositionChecksums[release.version]);
+    assert.equal(next.version, '0.0.0');
+    assert.notEqual(next.releaseComposition.checksum, original.checksum);
+    const ids = catalogue => catalogue.documents.map(doc => [doc.id, doc.routePath, doc.sourceOwner]).sort();
+    assert.deepEqual(ids(next), ids(contract.readDataCatalogue(historicalDocs)));
+    assert.deepEqual(ids(next), ids(reviewed));
+    assert.equal(next.documents.length, 177);
+    assert.equal(contract.validateReferenceGraph([next]).edges.length, 1230);
+    const hashBody = doc => contract.sha256(JSON.stringify(doc.blocks));
+    const byId = new Map(reviewed.documents.map(doc => [doc.id, hashBody(doc)]));
+    for (const document of next.documents) assert.equal(hashBody(document), byId.get(document.id), document.id);
+    assert.equal(next.releaseComposition.checksum, shipping.fullLibraryChecksum);
+    const former = path.join(workspace, 'before-inline-documentation');
+    prepareReview(former, true, { beforeInlineDocumentation: true });
+    const oldLibrary = contract.validateDataRelease(path.join(former, 'nodics.docs'));
+    assert.equal(oldLibrary.releaseComposition.checksum, shipping.beforeInlineDocumentationChecksum);
+    assert.deepEqual(ids(next), ids(oldLibrary));
+    const live = contract.validateDataRelease(path.join(framework, 'nodics.docs'));
+    assert.equal(live.releaseComposition.checksum, next.releaseComposition.checksum);
+    for (const file of shipping.separateOwners) {
+        const owner = path.dirname(path.dirname(file));
+        const archived = readHistoricalManifest(path.join(framework, owner)).sections;
+        const previous = archived.documentationCurrent ?? archived.documentation;
+        const selected = contract.validateDataRelease(path.join(candidate, owner)).releaseComposition;
+        assert.equal(selected.version, '0.0.0');
+        assert.equal(selected.children[0].version, '0.0.0');
+        assertReleaseMembers(selected.fileRoot, selected.manifest, previous, path.join(framework, owner, 'data'));
+        for (const section of Object.keys(archived)) {
+            const historical = contract.readDocumentationRelease(path.join(history, owner), section);
+            assert.equal(historical.version, archived[section].version);
+            assert.equal(historical.children[0].version, '0.0.3');
+        }
+    }
+    const projection = baseline.validateUnreleasedBaseline({ projectRoot: candidate });
+    assert.equal(projection.effects, false);
+    assert.equal(projection.sections.every(s => s.version === '0.0.0'), true);
+    assert.equal(next.releaseComposition.children.length, 62);
+    const affected = new Set(['locationApproval', 'locationDraft', 'locationProjection', 'locationSearch', 'locationType', 'wasteMaterial']);
+    for (const [i, child] of next.releaseComposition.children.entries()) {
+        assert.equal(child.manifest.pack, original.children[i].manifest.pack);
+        assert.equal(child.version, '0.0.0');
+        assert.equal(child.children.length, 1);
+        assert.equal(child.children[0].version, '0.0.0');
+        assertReleaseMembers(child.fileRoot, child.manifest, reviewed.releaseComposition.children[i].manifest, path.join(framework, path.relative(candidate, child.fileRoot)));
+        if (!affected.has(child.manifest.pack)) continue;
+        const local = { ...child, children: [] }, before = { ...original.children[i], children: [] };
+        const states = contract.readReleaseRecords(local, 'PublicationState').records;
+        const priorStates = contract.readReleaseRecords(before, 'PublicationState').records;
+        const targets = ['Node', 'PageMetadata', 'SearchMetadata'].flatMap(family => contract.readReleaseRecords(local, family).records);
+        assert.equal(states.length, 4);
+        for (const [offset, row] of states.entries()) {
+            const target = targets.find(q => q.code === row.targetCode);
+            assert.equal(row.checksum, contract.sha256(JSON.stringify(target)));
+            assert.equal(row.lifecycleState, 'STAGED');
+            assert.deepEqual(row, { ...priorStates[offset], checksum: row.checksum, stagedVersion: '0.0.2' });
+        }
+    }
+    assert.ok(next.documents.every(doc => !/apparelProduct under apparel|Agora (?:Electronics|Telco)/.test(contract.documentationText(doc.blocks))));
+    const navigation = contract.readReleaseRecords(next.releaseComposition, 'Component').records.find(row => row.code === 'nodicsDocumentationNavigation').properties.items;
+    assert.ok(navigation.every(row => !['accelerators.agora-electronics-product-semantics','accelerators.agora-telco-service-journey'].includes(row.code)));
+    assert.throws(() => contract.readReleaseRecords({ ...next.releaseComposition, children: [original.children[0], ...next.releaseComposition.children.slice(1)] }, 'Component'), { code:'ERR_TOOL_DOC_00011' });
+    reviewArticles(candidate, next);
+    t.diagnostic('Shipping source only: ' + next.releaseComposition.checksum + ', ' + projection.sections.length + ' Release 0 sections');
+});
+
+test('each documented frozen member reconstructs only its original release bytes', () => {
+    const members = { ...require('./fixtures/releaseZeroLibraryReview/frozen-source-replay.json'),
+        ...require('./fixtures/releaseZeroLibraryReview/module-frozen-source-replay.json') };
+    const recover = require('../../nodics.foundation/modules/nTooling/test/helpers/readFrozenFixtureSource');
+    for (const [file, change] of Object.entries(members)) {
+        const fullPath = path.join(framework, 'nodics.docs', file);
+        const current = fs.readFileSync(fullPath);
+        const original = exactMember(fullPath, change.originalSha256);
+        assert.equal(contract.sha256(current), change.documentedSha256, file);
+        assert.equal(contract.sha256(original), change.originalSha256, file);
+        assert.ok(!recover(Buffer.concat([current, Buffer.from(' ')]), change.originalSha256, change), file);
+        // Moving a slash across adjacent JSDoc comments can produce identical historical bytes.
+        // Removing the same-sized range from the licensed preamble, or changing its size, cannot.
+        assert.ok(!recover(current, change.originalSha256, { ...change, offset: 0 }), file);
+        assert.ok(!recover(current, change.originalSha256, { ...change, length: change.length + 1 }), file);
+    }
+});

@@ -1,3 +1,3 @@
 # nodics.location examples
 
-Generated documentation entry for nodics.location.
+See the [module guide](../../README.md) for supported behavior and the [module contract](../../AGENTS.md) for ownership and extension rules.

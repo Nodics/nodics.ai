@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nValidator/src/pipelines/pipelines
  * @description Defines nValidator pipeline wiring and execution contracts.
- * @layer pipelines
- * @owner nValidator
+ * @layer pipeline
+ * @owner validator
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -26,7 +26,7 @@ module.exports = {
             validateRequest: {
                 type: 'function',
                 handler: 'DefaultValidatorUpdatedPipelineService.validateRequest',
-                success: 'loadInterceptor'
+                success: 'loadValidator'
             },
             loadValidator: {
                 type: 'function',
@@ -42,14 +42,6 @@ module.exports = {
                 type: 'function',
                 handler: 'DefaultValidatorUpdatedPipelineService.publishCleanup',
                 success: 'successEnd'
-            },
-            successEnd: {
-                type: 'function',
-                handler: 'DefaultValidatorUpdatedPipelineService.handleSucessEnd'
-            },
-            handleError: {
-                type: 'function',
-                handler: 'DefaultValidatorUpdatedPipelineService.handleErrorEnd'
             }
         }
     }

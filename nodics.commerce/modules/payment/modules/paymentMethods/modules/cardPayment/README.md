@@ -1,3 +1,3 @@
 # Card Payment
 
-Card Payment is its named Commerce capability boundary. Reusable contracts and behavior belong to this named capability boundary. Archived gComm is reference-only.
+Prepares the tenant-scoped `CARD` payment method from an opaque card token beginning with `tok_`. The prepared request preserves the calculated amount, currency and operation identifiers. Payment Core resolves the selected provider when Checkout requests an authorization. [Method preparation](src/service/defaultCardPaymentMethodService.js)

@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/facade @description Delegates valuation and payment-gated release to their persisted domain services. @owner wasteReward @layer facade */
+/**
+ * @module wasteReward/facade
+ * @description Delegates valuation and payment-gated release to their persisted domain services.
+ * @owner wasteReward
+ * @layer facade
+ * @override A later active module can extend DefaultWasteMaterialValueFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Projects only the selected original owner's material-value allocations.

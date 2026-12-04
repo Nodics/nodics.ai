@@ -26,7 +26,9 @@ known codes by owning the later-loaded contribution.
 
 Project-specific rewards, coupons, map providers, vendors, recycler adapters,
 logistics adapters, and branded journeys belong in the project layer. The
-accelerator stays reusable and only references common Waste schemas.
+eWaste accelerator stores its journey policy, marketplace binding and runtime
+receiver approval in the shared Waste database. The Waste modules retain
+ownership of the common taxonomy, asset and operational schemas.
 
 The reference flow is:
 
@@ -38,10 +40,10 @@ nodics.waste
       -> customer backend overlay and application composition
 ```
 
-Runtime initialization must preserve that order. For Kickoff, the Waste server
-loads Waste scenario accelerators first and `kickoffWaste:project-reference`
-second so schema-driven project values can extend or intentionally override
-accelerator presets.
+Kickoff uses the `circa.ewaste` content pack for optional reference data.
+The Waste runtime selects `eWaste`. Its reviewed setup installs selected
+Waste Samples such as `circa.ewaste:waste-policy` through nImport after
+the required owner data. Starting the server does not adopt these Samples.
 
 
 ## Domain accelerator discovery

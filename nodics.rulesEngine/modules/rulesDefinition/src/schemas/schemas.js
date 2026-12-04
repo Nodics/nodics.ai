@@ -63,6 +63,7 @@ module.exports = {
             search: { enabled: true, idPropertyName: 'code' },
             definition: {
                 ruleSetCode: { type: 'string', required: true, description: 'Owning stable rule-set code.' },
+                draftRevision: { type: 'int', required: false, description: 'Original approved draft revision for this publication; historical versions retain their existing identity.' },
                 version: { type: 'int', required: true, description: 'Immutable version number.' },
                 consumerModule: { type: 'string', required: true, description: 'Consumer module bound to this version.' },
                 policyType: { type: 'string', required: true, description: 'Consumer policy type bound to this version.' },
@@ -125,6 +126,7 @@ module.exports = {
             search: { enabled: true, idPropertyName: 'code' },
             definition: {
                 bandSetCode: { type: 'string', required: true, description: 'Owning score-band-set code.' },
+                draftRevision: { type: 'int', required: false, description: 'Original approved draft revision for this publication; historical versions retain their existing identity.' },
                 version: { type: 'int', required: true, description: 'Immutable band-set version.' },
                 consumerModule: { type: 'string', required: true, description: 'Consumer module interpreting outcomes.' },
                 outcomeType: { type: 'string', required: true, description: 'Outcome type bound to this version.' },

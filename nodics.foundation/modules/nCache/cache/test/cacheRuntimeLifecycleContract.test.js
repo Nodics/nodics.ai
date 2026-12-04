@@ -9,7 +9,13 @@
 
  */
 
-/** @module nCache/cache/test/cacheRuntimeLifecycleContract @description Verifies awaited subscriber readiness, owned-resource drain, and original failure preservation. @layer test @owner nCache/cache */
+/**
+ * @module nCache/cache/test/cacheRuntimeLifecycleContract
+ * @description Verifies awaited subscriber readiness, owned-resource drain, and original failure preservation.
+ * @layer test
+ * @owner cache
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the cache owner checks.
+ */
 const assert = require('node:assert/strict');
 const definition = require('../src/service/engine/defaultCacheEngineService');
 const redisEngine = require('../../redisCache/src/service/engine/defaultRedisCacheEngineService');
@@ -18,7 +24,9 @@ async function verifyNamespaces() {
     const _ = require('lodash');
     const configuration = require('../src/service/config/defaultCacheConfigurationService');
     const adapter = require('../../redisCache/src/service/cache/defaultRedisCacheService');
-    const defaults = require('../config/properties').cache;
+    const defaults = _.merge({}, require('../config/properties').cache,
+        require('../../nodeCache/config/properties').cache,
+        require('../../redisCache/config/properties').cache);
     for (const explicit of [true, false]) {
         const policy = _.cloneDeep(defaults), started = [];
         policy.default.engines.redis.enabled = true;
@@ -88,6 +96,12 @@ async function verifyNamespaces() {
 /** Exercises real lifecycle and subscription owners with controlled resource completion. */
 async function run() {
     await verifyNamespaces();
+    for (const refused of [{code:'SUC_CACHE_00001'}, {code:'SUC_CACHE_00000'},
+        {code:'SUC_CACHE_00000', result:{}, failed:true}]) {
+        const owner = { ...definition, engineClients: {}, buildEngineClient: async () => refused };
+        await assert.rejects(owner.buildModuleEngineClients('fixture', ['selected']));
+        assert.deepEqual(owner.engineClients, {});
+    }
     const contributors = {}, readiness = {}, closed = [];
     global.SERVICE = {
         DefaultRuntimeLifecycleService: { registerContributor: (name, value) => { contributors[name] = value; } },
@@ -119,7 +133,7 @@ async function run() {
     const channel = { enabled: true, engine: 'redis', events: { expired: 'Owner.expired' } };
     global.UTILS = { isBlank: value => !value || Object.keys(value).length === 0 };
     global.CLASSES = { CacheError: Error };
-    SERVICE.DefaultCacheConfigurationService = { getCacheChannels: () => ({ auth: channel }), getCacheEngine: () => ({ connectionHandler: 'Connection' }) };
+    SERVICE.DefaultCacheConfigurationService = { getCacheChannels: () => ({ auth: channel }), getCacheEngine: () => ({ connectionHandler: 'Connection' }), createStoragePrefix: require('../src/service/config/defaultCacheConfigurationService').createStoragePrefix };
     SERVICE.Connection = { registerEvents: () => gate };
     const startup = { ...definition, cacheClients: {}, engineClients: { cms: { redis: publisher } }, validateEngineContract: () => ({}) };
     let completed = false;
@@ -134,8 +148,8 @@ async function run() {
     global.NODICS = { getModule: () => ({}) };
     const broken = { on() {}, connect: async () => {}, subscribe: async () => { throw subscribeFailure; },
         destroy: () => { destroyed++; throw new Error('secondary cleanup failure'); } };
-    await assert.rejects(redisEngine.registerEvents({ moduleName: 'cms', cacheOptions: {}, options: channel,
-        publishClient: { configSet: async () => {}, duplicate: () => broken } }), error => error === subscribeFailure);
+    await assert.rejects(redisEngine.registerEvents({ moduleName: 'cms', cacheOptions: {}, storagePrefix: 'auth_cms_', options: channel,
+        publishClient: { configGet: async () => ({ 'notify-keyspace-events': 'Ex' }), duplicate: () => broken } }), error => error === subscribeFailure);
     assert.equal(destroyed, 1, 'An unregistered failed subscription must close before propagating its original failure');
     const { spawnSync } = require('node:child_process');
     const enginePath = require.resolve('../../redisCache/src/service/engine/defaultRedisCacheEngineService');
@@ -154,6 +168,34 @@ async function run() {
     `], { encoding: 'utf8', timeout: 4000 });
     assert.equal(failedConnection.status, 0, 'A rejected Redis connection must exit without a reconnect loop: ' + failedConnection.stderr);
     assert(failedConnection.stdout.includes('FAILED_CONNECTION_CLOSED'));
+    await verifyNotificationScopes();
     console.log('Cache runtime lifecycle contracts validated');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
+
+/** Runs the selected namespace and server class regression in the existing isolated owner program. */
+async function verifyNotificationScopes() {
+    global.NODICS = {getModule: () => ({})};
+    global.CLASSES = {CacheError: Error};
+    const deliveries = [], subscriptions = new Map(), writes = [];
+    global.SERVICE = { Owner: { receive: (key, value, context) => deliveries.push([key, context.moduleName]) } };
+    const engine = require('../../redisCache/src/service/engine/defaultRedisCacheEngineService');
+    const subscriber = { on() {}, connect: async () => {}, subscribe: async (name, run) => subscriptions.set(name, run) };
+    let flags = 'Kl';
+    const client = {configGet: async name => ({[name]: flags}), configSet: async (_, next) => { writes.push(next); flags=next; },
+        duplicate: () => subscriber};
+    const options = {moduleName:'owner',storagePrefix:'auth_deployment_',cacheOptions:{database:3},
+        options:{events:{expired:'Owner.receive',del:'Owner.receive'}},publishClient:client};
+    await engine.registerEvents(options);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(new Set(flags), new Set('KlExg'));
+    await engine.registerEvents(options);
+    flags = 'AKE';
+    await engine.registerEvents(options);
+    assert.equal(writes.length, 1);
+    const del = subscriptions.get('__keyevent@3__:del');
+    del('auth_deployment_tenant_record');
+    del('other_deployment_tenant_record');
+    del('auth_different_tenant_record');
+    assert.deepEqual(deliveries,[['auth_deployment_tenant_record','owner']]);
+}

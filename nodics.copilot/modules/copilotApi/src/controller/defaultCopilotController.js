@@ -12,6 +12,46 @@
 
 /** @module copilotApi/controller/DefaultCopilotController @description Normalizes secured HTTP input and delegates Copilot operations through the facade. @layer controller @owner copilotApi @override Later API modules may customize mapping without bypassing facade governance. */
 module.exports = {
+  /** Delegates the secured Knowledge definition operation. */
+  listKnowledgeBases: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("listKnowledgeBases", request, callback);
+  },
+  /** Delegates the secured Knowledge definition operation. */
+  getKnowledgeBaseCandidates: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("getKnowledgeBaseCandidates", request, callback);
+  },
+  /** Delegates the secured Knowledge definition operation. */
+  saveKnowledgeBaseDraft: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("saveKnowledgeBaseDraft", request, callback);
+  },
+  /** Delegates the secured Knowledge definition operation. */
+  approveKnowledgeBase: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("approveKnowledgeBase", request, callback);
+  },
+  /** Delegates reviewed Knowledge Base activation. */
+  setKnowledgeBaseEnabled: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("setKnowledgeBaseEnabled", request, callback);
+  },
+  /** Delegates the secured Knowledge definition operation. */
+  retireKnowledgeBase: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("retireKnowledgeBase", request, callback);
+  },
+  /** Delegates the secured Knowledge definition operation. */
+  reviewKnowledgeBaseMigration: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("reviewKnowledgeBaseMigration", request, callback);
+  },
+  /** Delegates the secured Knowledge definition operation. */
+  adoptKnowledgeBaseMigration: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("adoptKnowledgeBaseMigration", request, callback);
+  },
   /** Prepares existing-enterprise invitations using trusted context. @param {Object} request HTTP command. @param {Function} callback Response callback. @returns {*} Owner result. */
   prepareInvitationPlan: function (request, callback) {
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
@@ -260,6 +300,16 @@ module.exports = {
   changeBudget: function (request, callback) {
     return this.invoke("changeBudget", request, callback);
   },
+  /** Reviews one recurring Enterprise or Employee budget command. */
+  previewRecurringBudget: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("previewRecurringBudget", request, callback);
+  },
+  /** Applies one confirmed recurring budget command. */
+  changeRecurringBudget: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("changeRecurringBudget", request, callback);
+  },
   /** Reads permission-scoped token usage. */ getUsage: function (
     request,
     callback,
@@ -307,36 +357,42 @@ module.exports = {
       FACADE.DefaultCopilotFacade[operation](request),
     );
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Reviews permanent erasure with private no-store transport. */
   previewKnowledgeErasure: function (request, callback) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("previewKnowledgeErasure", request, callback);
   },
   /** Dispatches separately reviewed physical removal once. */
   eraseKnowledgeIndex: function (request, callback) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("eraseKnowledgeIndex", request, callback);
   },
   /** Reads original erasure without replay. */
   inspectKnowledgeErasure: function (request, callback) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("inspectKnowledgeErasure", request, callback);
   },
   /** Reviews a configured legacy index migration. */
   previewKnowledgeMigration: function (request, callback) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("previewKnowledgeMigration", request, callback);
   },
   /** Retires an explicitly reviewed dedicated legacy index. */
   retireKnowledgeIndex: function (request, callback) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("retireKnowledgeIndex", request, callback);
   },
   /** Inspects original retirement evidence only. */
   inspectKnowledgeMigration: function (request, callback) {
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("inspectKnowledgeMigration", request, callback);
   },

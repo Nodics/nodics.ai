@@ -11,7 +11,15 @@
 
 'use strict';
 
-/** @module rulesCore/src/service/defaultRuleOperatorService @description Evaluates the generic type-safe operator catalogue used by Rules Engine conditions. @layer service @owner rulesCore */
+const { ruleNumber } = require('../utils/utils');
+
+/**
+ * @module rulesCore/src/service/defaultRuleOperatorService
+ * @description Evaluates the generic type-safe operator catalogue used by Rules Engine conditions.
+ * @layer service
+ * @owner rulesCore
+ * @override A later active module can extend DefaultRuleOperatorService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Implements definitions as an overrideable service operation. */
     definitions: function () {
@@ -43,7 +51,9 @@ module.exports = {
 
     /** Implements supports as an overrideable service operation. */
     supports: function (operator, dataType) {
-        let definition = this.definitions()[operator];
+        const definitions = this.definitions();
+        if (!Object.hasOwn(definitions, operator)) return false;
+        const definition = definitions[operator];
         return Boolean(definition && definition.dataTypes.includes(String(dataType || '').toUpperCase()));
     },
 
@@ -54,7 +64,7 @@ module.exports = {
 
     /** Implements number as an overrideable service operation. */
     number: function (value) {
-        let parsed = typeof value === 'number' ? value : Number(value);
+        let parsed = value instanceof Date ? value.getTime() : ruleNumber(value);
         if (!Number.isFinite(parsed)) throw new Error('Numeric rule operator requires a finite number');
         return parsed;
     },

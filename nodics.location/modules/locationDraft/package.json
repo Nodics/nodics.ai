@@ -1,7 +1,7 @@
 {
   "name": "locationDraft",
   "index": "65.50",
-  "description": "LocationDraftCaptureCapability",
+  "description": "Defines draft location records used for capture and review.",
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,

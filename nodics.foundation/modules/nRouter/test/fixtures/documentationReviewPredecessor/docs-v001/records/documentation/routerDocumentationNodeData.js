@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module nRouter/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/routerDocumentationNodeData
+ * @description Preserves the navigation node identities, hierarchy and ordering used by the archived documentation pack.
+ * @owner nRouter
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation hierarchy nodes. */
 module.exports = {
   "record0": {

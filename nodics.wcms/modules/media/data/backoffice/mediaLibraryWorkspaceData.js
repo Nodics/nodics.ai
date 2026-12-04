@@ -9,7 +9,13 @@
 
  */
 
-/** @module media/data/backoffice/mediaLibraryWorkspaceData @description Defines Media-owned library and publication workspace presentation. @layer data @owner media */
+/**
+ * @module media/data/backoffice/mediaLibraryWorkspaceData
+ * @description Defines Media-owned library and publication workspace presentation.
+ * @layer data
+ * @owner media
+ * @override Override supported review labels through the Media review presentation overlay. The Media capability owns the workspace contract.
+ */
 const libraryWorkspace = {
     contractVersion: 1,
     ownerSelector: {
@@ -87,6 +93,26 @@ const libraryWorkspace = {
 
 module.exports = {
   workspace: libraryWorkspace,
+  review: {
+    presentation: {
+      en: {
+        title: 'Captured asset for review', captured: 'These details belong to the exact source retained for this publication. They may differ from the current working asset.',
+        version: 'Captured version', fileType: 'File type', size: 'File size', preview: 'View reviewed image', hide: 'Hide image',
+        loading: 'Loading captured image…', unavailable: 'The captured evidence could not be confirmed. Refresh it or ask the Media administrator to inspect this original publication.',
+        unsupported: 'Inline preview is unavailable for this file type, size or your current access. Review the original publication with the Media administrator.',
+        historical: 'This is retained review evidence. It does not confirm the current website or grant an approval.',
+        refresh: 'Refresh captured evidence', publication: 'Inspect publication request', openAsset: 'Open working asset',
+      },
+      ar: {
+        title: 'الأصل المحفوظ للمراجعة', captured: 'تخص هذه التفاصيل المصدر المحدد المحفوظ لطلب النشر. وقد تختلف عن الأصل الجاري العمل عليه.',
+        version: 'النسخة المحفوظة', fileType: 'نوع الملف', size: 'حجم الملف', preview: 'عرض الصورة قيد المراجعة', hide: 'إخفاء الصورة',
+        loading: 'جارٍ تحميل الصورة المحفوظة…', unavailable: 'تعذر تأكيد أدلة المراجعة. حدّثها أو اطلب من مسؤول الوسائط فحص طلب النشر الأصلي.',
+        unsupported: 'المعاينة غير متاحة لهذا النوع أو الحجم أو لصلاحياتك الحالية. راجع الطلب الأصلي مع مسؤول الوسائط.',
+        historical: 'هذه أدلة مراجعة محفوظة. لا تؤكد حالة الموقع الحالية ولا تمنح صلاحية الموافقة.',
+        refresh: 'تحديث أدلة المراجعة', publication: 'فحص طلب النشر', openAsset: 'فتح الأصل الجاري',
+      },
+    },
+  },
   publicationWorkspace: {
     contractVersion: 1,
     renderer: "axis.workspace.backend-operations",

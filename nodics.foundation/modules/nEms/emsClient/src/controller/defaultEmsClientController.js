@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nEms/emsClient/src/controller/defaultEmsClientController
  * @description Exposes request handlers for nEms default ems client controller operations.
  * @layer controller
- * @owner nEms
+ * @owner emsClient
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -31,7 +30,7 @@ module.exports = {
         if (callback) {
             return FACADE.DefaultEmsClientFacade.publish(request).then(success => {
                 callback(null, success);
-            }).catch(error => {
+            }, error => {
                 callback(error);
             });
         } else {
@@ -62,7 +61,7 @@ module.exports = {
         if (callback) {
             return FACADE.DefaultEmsClientFacade.registerConsumers(request).then(success => {
                 callback(null, success);
-            }).catch(error => {
+            }, error => {
                 callback(error);
             });
         } else {
@@ -93,7 +92,7 @@ module.exports = {
         if (callback) {
             return FACADE.DefaultEmsClientFacade.registerPublishers(request).then(success => {
                 callback(null, success);
-            }).catch(error => {
+            }, error => {
                 callback(error);
             });
         } else {
@@ -124,7 +123,7 @@ module.exports = {
         if (callback) {
             return FACADE.DefaultEmsClientFacade.closeConsumers(request).then(success => {
                 callback(null, success);
-            }).catch(error => {
+            }, error => {
                 callback(error);
             });
         } else {
@@ -155,7 +154,7 @@ module.exports = {
         if (callback) {
             return FACADE.DefaultEmsClientFacade.closePublishers(request).then(success => {
                 callback(null, success);
-            }).catch(error => {
+            }, error => {
                 callback(error);
             });
         } else {

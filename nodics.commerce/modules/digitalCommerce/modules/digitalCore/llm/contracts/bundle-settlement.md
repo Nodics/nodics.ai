@@ -22,9 +22,9 @@ the caller request or relax Cart/Checkout's explicit entry identity requirements
 
 Confirmation reads complete Order/entry/Payment records and actual Loyalty CAPTURE
 evidence. Missing, partial, duplicated, foreign and contradictory rows are refused.
-Provider identity is checked against effective `loyaltyRewardPayment.providerCode`
-from the implementing Payment-method module. Missing configuration refuses;
-Digital and isolated fixtures must not redeclare that provider default.
+Original authorization and capture must agree on the same provider. Payment
+Core resolves that retained provider for the original operation. A later
+fresh-payment selection cannot change the exact original evidence.
 Component transfer/finalize receipts precede PROCEEDS_PENDING and seller credit.
 Loyalty reward-earnings uses one stable purchase key, source DIGITAL_BUNDLE_SALE
 and reason BUNDLE_SALE_PROCEEDS. Positive ledger evidence reconciles a lost
@@ -74,7 +74,8 @@ unchanged. No notification failure reverses financial completion.
 
 ## Routes
 
-Deploy on commerceServer. POST `/nodics/digitalCore/v0/bundle-listings` accepts
+Use the Digital Core endpoint on the deployment's selected Commerce receiver.
+POST `/nodics/digitalCore/v0/bundle-listings` accepts
 the original manifest and explicit listing terms, not payment.
 This is the sole publication adapter; do not introduce a second customer
 controller/facade alias for the same retained listing operation.

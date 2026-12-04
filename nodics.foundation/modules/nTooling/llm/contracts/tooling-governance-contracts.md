@@ -1,5 +1,17 @@
 # nTooling AI Contracts
 
+
+## Application Sales Channel metadata
+
+`nodics.salesChannelApplication` on a selected application or content pack
+identifies its existing business application code or exact existing setup
+profile by an owner property path. It also names the implementing source
+module. `nodics.salesChannelSources` on that selected owner declares supported
+semantic channel codes, ingress codes, and any verification entry point.
+Neither declaration creates an application identity, activates a Sales Channel,
+or authorizes a transaction. Store owns approved associations and applies the
+current deployment scope independently of static metadata validation.
+
 ## Reference Demo Ownership
 
 `nodics.referenceDemo: true` marks an explicitly reviewed reference pack, not
@@ -37,19 +49,35 @@ frontend identity, but cannot redeclare the accelerator's capability ownership.
 Shipping policy, safety switches, limits, reward rates, publication switches,
 provider/connection policy and credential bindings do not belong in demo packs.
 Named setup/publication composition may reference owner init/core releases
-without owning or implicitly importing those releases. Never expand a policy
-allowlist or allow an entire capability namespace to make a reference pack pass.
+without owning or implicitly importing those releases. Named BackOffice
+reference recipes may select prerequisites and release variants through
+`referencePreparation.<name>.prerequisites` and
+`referencePreparation.<name>.releaseSelections`. Limit the latter to the
+existing literal selection boundary. BackOffice still validates the effective
+profile and exact variant scope. A recipe may also supply the exact
+`observationPlan` code as a scalar reference. The ownership gate rejects access
+definitions, capability defaults and unrelated recipe fields. Never expand a
+policy allowlist or admit an entire capability namespace to satisfy a demo.
 
 Application artwork belongs to the consumed profile's `presentation.visual`.
 An unused top-level visual alias is not a reference property contract and is
 rejected by the existing reference ownership gate. Keep actual customer media
 identities in the profile; do not promote branding into Framework defaults.
 
-Only parsed receipt envelopes under `config/setup-observation/*.json` and its
-`history/*.json` child are inert setup evidence. JavaScript, malformed envelopes,
-unrelated configuration JSON and importing receipts into configuration remain
-rejected. Preserving historical observation bytes neither qualifies current
-runtime state nor authorizes replay, imports or receipt rewriting.
+Reviewed plan envelopes, independent catalogues and historical observations belong
+under the owning reference module's existing `test/evidence/` tree, outside
+`config`. There is no configuration-directory exemption for a valid plan envelope.
+The existing nPublish setup-observation contract owns bounded read authority,
+exact selection, checksum and runtime admission. The module properties retain
+only the existing `publish.setup.observation.plans.<code>` reference leaves:
+`moduleName`, `path`, `checksum` and `revision`. These four scalar selection
+leaves do not admit receiver enablement, defaults, permissions or observed status.
+Reference ownership checks distinguish selection from capability policy; nPublish
+still validates the actual file and authority. Do not import a plan's payload into
+properties, discover neighboring files or copy a loader. Evidence placement never
+makes historical readiness current or authorizes writes. Preserve exact bytes and
+hashes on a path-only move; changed authority material requires the existing
+reviewed revision process. Superseded plans retain their original provenance.
 
 This is a source-ownership regression gate, not a JavaScript sandbox, semantic
 proof of every sample record, or installed-data audit. Normal permission,
@@ -256,8 +284,8 @@ password, token, approval callback or provider adapter may be supplied by CLI.
 
 The entry reads every selected backend's real nConfig projection and uses
 existing database/cache configuration consumers without initializing providers.
-It requires LOCAL class, native loopback Mongo/Redis,
-Sentinel or fallback auth engine, one exact Redis endpoint/database/namespace,
+It requires LOCAL class, native loopback Mongo/Redis, a Redis auth channel
+with fallback disabled and no Sentinel, one exact Redis endpoint/database/namespace,
 and a complete exact database selection. Database names and the auth namespace
 must carry the selected environment prefix; this is a conservative native naming
 restriction, not proof of exclusivity. Other provider layouts remain unqualified.
@@ -314,11 +342,13 @@ each acknowledged Mongo drop plus empty readback, auth cleanup last, all final
 empty readbacks/outage verification, and owned connection close. Outage is
 rechecked before every mutation. No distributed transaction/lease is claimed.
 
-Provider bounds are 1000 collections per Mongo database; Redis at most 1000
-unique keys, 1 MiB key material, 2048 characters per key, 256 scan pages and a
-10-second inventory budget with bounded individual commands. Only reviewed
-exact keys are deleted, in batches of 100; key drift refuses cleanup. No prefix
-deletion/global flush is used. Provider identity/configuration drift also refuses.
+The Mongo owner bounds each database inventory at 1,000 collections. Redis
+inventory uses the effective `cache.default.engines.redis.authNamespaceCleanup`
+settings from [redisCache](../../../nCache/redisCache/llm/contracts/local-reset-maintenance.md).
+Its default inventory allows 50,000 unique keys. The provider bounds key
+material, scan pages and command time independently. Each deletion accepts at
+most 100 exact reviewed keys. Key drift or provider identity or configuration
+drift refuses cleanup. Prefix deletion and global flush are forbidden.
 Native standalone Mongo and loopback replica-set Mongo are admitted by the
 provider's fresh hello checks. URI query intent is limited to one bounded
 `replicaSet`; implicit replica-set discovery is accepted only with the same
@@ -423,26 +453,15 @@ segments, each starting with a letter. Preserve these identities when relocating
 governed data into an accelerator. Capability identifiers retain their existing
 single-segment rule; path separators and empty segments remain invalid.
 
-This folder contains module-specific AI/developer contracts for `nodics.foundation/modules/nTooling`.
-
-Use these files for rules that are more specific than root `AGENTS.md` and the module `AGENTS.md`, especially extension boundaries, override expectations, testing rules, security constraints, and generated-artifact responsibilities.
-
-Application-owned documentation source lives under the owning repository or
-data module `docs/` directory. Generators must validate catalogues through
-`defaultApplicationDocumentationContractService`, emit only lifecycle-qualified
-data files, and publish immutable manifest sections with
-`OPTIONAL_AXIS_INITIATED` installation, `WCMS_STAGED` destination and required
-publication. Never treat source Markdown, generated CMS records, or a frontend
-renderer as interchangeable authorities.
-
-Project documentation generation validates the entire proposed manifest before
-writing records. Stable versions cannot change checksums, move backwards or
-overwrite a previously declared artifact path with different bytes. Select a
-forward catalogue version and unused `publication.contentPath` (`core-vNNN`)
-for changed content. Occupied destinations reject before any writes. Only the
-existing nImport development version policy permits mutable baseline generation.
-This filesystem guard does not reconcile installed receipts or approve a
-publication; operators still verify installed history through owning APIs.
+An application authors CMS records under its backend owner's
+`data/docs-v001/records/documentation` and declares the section in its
+`data/manifest.json`. The project documentation aliases call
+`project:documentation-content`, which validates those records with the
+existing documentation-contract service. Framework documentation uses
+`npm --prefix nodics.docs run docs:generate` to refresh derived manifest
+integrity evidence. Verify it with `docs:check`. Preserve reviewed receipts
+and coordinate changed pins under the [unreleased owner baseline](../../../nSetup/llm/contracts/data-manifest-contract.md#unreleased-owner-baseline).
+Source validation never installs or publishes a pack.
 
 Use [application-builder.md](application-builder.md) for the non-runtime
 Application Builder authorities, validation rules, deterministic planning, and
@@ -460,13 +479,12 @@ the explicit coverage root. A nested framework path must not be classified as
 `test/documentationCoverageScopeContract.test.js` proves scoped failures against
 disposable framework, nested exporter and package-root layouts.
 
-Commerce publication acceptance resolves operational records from the selected
-Commerce Staged manifest section and verifies file checksums before restoration.
-A domain's environment-owned `publication` configuration may declare
-`releaseCode`, `recordPrefix`, `catalogVersion`, and `storeCode`. Group Online
-projection replacement by store so one domain cannot erase another store's
-catalogue. `NODICS_ENVIRONMENT` selects existing environment configuration and bootstrap
-credential source; explicit URL/token overrides remain supported.
+Product owns Commerce publication acceptance. Its existing acceptance input
+selects the Store, catalogue version, locale and exact product roots and
+publication receipts. nImport verifies the selected manifest and original
+checksums when source evidence is required. Keep these fixture inputs under
+the [acceptance-only boundary](#acceptance-only-project-inputs). A deployment
+origin comes from the selected receiver or an explicit secure endpoint override.
 
 ## Project and repository build targeting
 
@@ -511,8 +529,8 @@ declared composition and reads only its declared environment variable.
 
 Foundation's package `bin.nodics` points to the existing nTooling project bridge.
 A declared compatible Foundation dependency installs `node_modules/.bin/nodics`;
-normal npm scripts resolve it automatically. The bridge reads the chosen project's
-`.env`, resolves its configured framework checkout or its own checkout, and dispatches
+normal npm scripts resolve it automatically. The bridge resolves the chosen
+project and uses the process's `NODICS_FRAMEWORK_ROOT` or its installed checkout. It dispatches
 to the existing tooling registry. No project-owned JavaScript launcher is required.
 Local checkout dependencies remain explicit `file:` references in package/lockfiles;
 this is not an unpinned package fetch or a claim of a published npm release.
@@ -548,7 +566,7 @@ both `--name=value` and `--name value`. Duplicate or missing target values fail.
 Start resolves the explicit server through its existing package topology; optional
 nodes use nConfig's existing node selector. Build/clean require a server and retain
 server-owned output shared by nodes. They do not infer an environment-wide build.
-CLI targets take precedence over environment-file defaults. Selection is restored
+CLI targets take precedence over process environment selections. Selection is restored
 after an awaited runtime lifecycle, including failure. Credentials stay in the
 existing external/environment/secret authority and are never CLI examples.
 
@@ -556,7 +574,10 @@ existing external/environment/secret authority and are never CLI examples.
 It may inspect selected environment topology and BackOffice bootstrap evidence,
 but it must not import data, initialize modules, approve publication, write
 runtime configuration, or persist tokens. Live mode requires an externally
-supplied Axis/BackOffice access token and emits only redacted evidence. Keep new
+supplied Axis/BackOffice access token from a private file or process environment.
+The command requires BackOffice’s confirmed bootstrap receipt on verified HTTPS
+and reports an expected runtime only if that signed-in view observes it. The
+recovery snapshot preserves the owner’s blocker codes and actions. Keep new
 post-reset checks in framework/tooling or the owning capability module; customer
 projects should contribute only real overrides or project-specific data, not
 duplicate framework readiness logic.
@@ -582,23 +603,35 @@ cleans the selected server; it does not erase project-wide LLM context.
 
 `test/projectRuntimeBootstrapLive.test.js --require-live` starts private local
 MongoDB/Redis and selected Foundation, Inventory, Commerce, CMS Online or Process
-runtimes. Its test-only initializer provisions fixture principals and direct
-Profile grants through generated services. It must never connect to existing
+runtimes. Its operator independently qualifies the disposable capture path and supplies
+`NODICS_PRIVATE_CAPTURE_QUALIFIED=true` for this execution. The driver checks
+the input before creating its isolated providers. OpenSSL generates a short-lived
+loopback TLS identity under the temporary project, and only the child processes
+trust its certificate. The runtime workers receive an explicit environment and
+do not inherit external APM, preload or proxy settings. The fixture authenticates
+with the shared Profile service credential and enrolls one exact worker deployment
+approval through the generated Profile service. An existing revoked decision
+remains revoked on restart. It must never connect to existing
 business storage or publish fixtures as installer defaults. Keep cleanup bounded,
 retain original failures, redact proof/token output, and distinguish startup
 acceptance from domain business operations and external deployment qualification.
 
-The Process composition exercises persisted registration, revision-protected
-admin lifecycle HTTP decisions, actual required core import, Workflow admission
-and Cron deactivation while previously admitted work completes. Every composition
-then deactivates its persisted Profile deployment assignment and verifies old
-token rejection and denied renewal on the separate runtime. The BackOffice
+The Process composition exercises revision-protected administrator decisions
+over verified HTTPS. BackOffice refuses to deactivate or deregister protected
+Process. Optional Communication can be registered, activated, deactivated and
+deregistered. Workflow remains operational. Cron drain prevents a new trigger
+and lets previously admitted work complete. Every composition
+first withdraws its Profile deployment approval. The old token becomes stale
+and the new shared credential retains the exact original placement. After a
+restart the withdrawn approval stays unavailable. The fixture then revokes the
+shared Employee API credential and checks old-token and renewal denial. The BackOffice
 fixture receives explicit import scopes and API exposure; ordinary framework
 service accounts retain their existing restricted defaults.
 
 The `cluster` composition starts two nodes concurrently from one built server,
-with distinct configuration and Profile principals/grants. Assert shared generated
-paths and independent instance scope. Every composition performs real project-only
+with distinct signed instance scopes, endpoints and configuration markers. The
+second node cannot use the first node’s approval. Both use the fixture service
+credential and share the generated directory. Every composition performs real project-only
 generated-service persistence; reuse fresh request contexts between operations.
 Clean up child runtimes as well as their provider processes on failure.
 
@@ -625,7 +658,7 @@ the mandatory final review rather than treating a root test as their acceptance.
 ## Minimal generated topology
 
 `defaultTopologyPlanService` must emit only requested additional capability and
-provider modules in server `activeModules.modules`. nConfig already activates
+provider modules in the server manifest’s `nodics.activeModules.modules`. nConfig already activates
 the selected environment/server/node. Empty optional selections remain empty;
 multiple environments must not introduce their scoped identities into the list.
 The repository-build composition follows the same rule. Generators do not infer
@@ -648,7 +681,7 @@ by the configuration audit.
 executing them. Both project validation and principle audit enforce the nSetup
 configuration restrictions; diagnostics report paths, never secret values.
 Project validation rejects direct customer `bootstrapIdentity.adminPassword`
-literals in authored source. nAuth owns the binding, and customer deployment
+literals in authored source. Profile owns the bootstrap identity binding, and customer deployment
 layers may supply governed configuration values without committing live
 credentials. Service credentials, signing/digest material and binding fallbacks
 remain prohibited in both scopes. Effective nAuth strength validation still runs.
@@ -662,8 +695,7 @@ owning server through nConfig runtime bindings. Preserve explicit URL overrides
 for published/reverse-proxy addresses (required when the listener binds a wildcard); do not copy Local ports or numeric loopback
 origins into acceptance defaults. Missing or ambiguous endpoint selections reject.
 
-API browser-session checks obtain an explicit CORS origin through
-`projectCorsOrigin`; this never starts or probes a frontend.
+API acceptance obtains its Origin from `projectCorsOrigin`. The receiver projection passes its existing listener key and certificate settings to nRouter so `useLaunchTls` resolves as it does at startup. Launch acceptance with the same deployment bindings. The CA trust setting verifies server certificates independently. A receiver-scoped lookup honors that receiver’s denials. A shared lookup requires one admitted origin across the participating policies. These checks run against the backend APIs.
 
 Reusable acceptance defaults are contributed under each capability's `tooling.acceptance`.
 The existing non-runtime module discovery/static contribution reader merges framework
@@ -712,9 +744,10 @@ cleanup timers and upload mechanics. Existing project acceptance contracts and
 connected application tests remain required; helper tests do not prove a deployed
 customer journey. Reuse topology/deployment resolvers instead of copying them.
 
-Configuration probes also belong to nTooling. The isolated child probe runs
-discovery and configuration only, with explicit project, environment and runtime
-coordinates; it must not start providers, lifecycle hooks or listeners.
+nTooling’s project probe delegates to nConfig’s
+`DefaultDeploymentConfigurationProjectionService`. The isolated child composes
+the selected project, environment and runtime without starting providers,
+lifecycle hooks or listeners.
 Owner schema-generation tests use `test/helpers/generatedRuntime.cjs`: explicit
 module/schema selections, isolated process, disposable selected-server output,
 real nConfig/nDatabase/nService generation, and cleanup on success or failure.
@@ -879,3 +912,84 @@ or including values in diagnostics. Use a private deployment binding or the
 secured encrypted runtime configuration owner. A null unconfigured entry remains
 allowed; logical reference identifiers do not become credentials. Preserve existing
 persisted values during source cleanup and use owner APIs for any required save.
+
+## Shared acceptance execution and source prerequisites
+
+`defaultProjectAcceptanceService.mjs` owns scenario preflight, approval checks,
+single execution per selected operation, redacted command evidence and topology
+restart readiness. Customer coordinators supply scenario/operation selections
+and project coordinates. Preflight all selected operations before any execution;
+a missing approval or prerequisite blocks the scenario without starting earlier
+writes. Do not retry failed commands automatically or treat source inspection as
+installed-state evidence. Topology restart uses the existing owner stop/start and
+readiness checks, with bounded failure handling.
+
+`DefaultProjectDataManifestService.readReleasePayloads` reads only the explicitly
+selected aggregate DATA_RELEASE. It admits exact bytes through nImport before
+and after bounded declarative record inspection. It does not execute a record,
+scan undeclared source by basename, or create installation/publication authority.
+Write-recovery prerequisite inspection uses the existing selection parser and
+plan validator; an inspected plan remains NOT_EXECUTED with zero qualified owner
+commands until actual owner operations return evidence. Product owns its bundle
+republish preparation and publication mechanics. Digital owns coupon-reminder
+workflow/schedule bindings. Customer adapters supply their selected identities.
+
+## Acceptance-only project inputs
+
+Runtime properties configure capability behavior. They must not hold acceptance
+scenarios, independent expected catalogues, contact/address fixtures or retained
+publication receipts. First reuse selected runtime roles, endpoint metadata,
+initialization profiles and composition bindings. Omit optional empty inputs.
+Framework capability owners retain shared acceptance inputs in their existing
+`tooling.acceptance` namespace when the acceptance loader or runtime consumers
+read them. Place inputs used only by a standalone command beside that command's
+validation and defaults. Keep command registration in `tooling.commands` and
+preserve intentional invocation overrides. No accelerator name, customer
+identity, reference catalogue or receipt belongs in nTooling.
+
+The existing projectRuntimeAcceptance(projectRoot, environmentProfile, selection,
+environmentVariables) API selects exactly one runtime through the canonical
+nConfig projection. At command invocation only, it overlays optional JSON data
+from test/fixtures/acceptance.json and then
+ test/fixtures/acceptance/<selected-environment>.json. Each file is a map of the
+existing acceptance profile names; it is not wrapped in tooling.acceptance.
+The exported readProjectAcceptanceInputs helper implements that same boundary.
+These files are testing inputs, never startup configuration or another loader.
+They reuse nConfig's existing environment, reference, selected-composition,
+composition and replacement bindings against the selected deployment context.
+They do not activate modules, install data, admit receivers or grant authority.
+No input file is required for a project that inherits the Framework defaults.
+
+Keep the canonical npm/CLI commands and existing --acceptance=<name> selection.
+Programmatic acceptance, acceptanceConfiguration and selection arguments remain
+supported by their existing owners. Do not add project wrappers, a second command
+registry, arbitrary input-path CLI flags or application-specific discovery.
+Explicit environmentVariables carry operator test bindings without serializing
+secrets into command arguments. A later environment input may replace/narrow a
+common scenario using the established binding semantics without mutating either
+source or Framework defaults. Real runtime policy overrides retain their actual
+project/module/environment/server/node ownership.
+
+Keep independent expected root inventories: deriving expected products from the
+response would hide omissions. Receipt evidence is also required where an owner
+validates exact approval: retain every code, rootCode, sourceVersion and targetVersion.
+An input move never refreshes evidence. Do not derive target digests from source
+versions/manifests, fabricate missing receipts or treat an old receipt as current
+readiness. Product already accepts one exact receipt per selected product root
+through its existing publications.product array. A single representative receipt
+cannot qualify a larger catalogue. Missing evidence remains a prerequisite failure.
+
+Optional missing files inherit defaults. Malformed/array inputs, unsafe binding
+keys, missing references, symlinks and non-files fail before owner operations;
+they never select another environment or fall back to copied runtime fixtures.
+Repair the selected input and explicitly rerun the command. Environment data
+cannot substitute for execute/approval flags, human authority, tenant checks,
+qualification/exposure gates, owner preflight or actual receipt verification.
+
+Operators review deployment evidence and explicit execution intent. Partner
+developers and AI tools maintain scenario data and references through this seam;
+Framework maintainers own the generic resolver and capability assertions.
+Business users get the same governed operations. Source/isolated checks let
+business evaluators assess composition but do not establish live readiness.
+See test/projectAcceptanceInputs.test.mjs for independent project, environment,
+61-root coverage, rejection and detached-default cases.

@@ -11,6 +11,39 @@
     "displayName": "E-Waste",
     "runtimeModule": true,
     "loadableByNodicsModuleLoader": true,
+    "salesChannelSources": [
+      { "code": "browser", "displayName": "eWaste Web", "channelCode": "WEB", "channelType": "WEB" },
+      { "code": "telegram", "displayName": "eWaste Telegram", "channelCode": "TELEGRAM", "channelType": "MOBILE",
+        "verification": {
+          "header": "x-ewaste-telegram-launch",
+          "path": "/marketplace/checkout-channel",
+          "serviceName": "DefaultEWasteMarketplaceService",
+          "operationName": "checkoutChannelSource"
+        }
+      }
+    ],
+    "storefrontCors": {
+      "frontend": {
+        "packageName": "nodics.circa.eWaste",
+        "endpoints": { "browser": "circa", "telegram": "circaTelegram" }
+      },
+      "receivers": [
+        { "moduleName": "profile", "publication": "OPERATIONAL" },
+        { "moduleName": "backoffice", "publication": "OPERATIONAL" },
+        { "moduleName": "engagementApi", "publication": "OPERATIONAL" },
+        { "moduleName": "commsApi", "publication": "OPERATIONAL" },
+        { "moduleName": "cms", "publication": "ONLINE" },
+        { "moduleName": "media", "publication": "ONLINE" },
+        { "moduleName": "media", "publication": "STAGED" },
+        { "moduleName": "product", "publication": "OPERATIONAL" },
+        { "moduleName": "cart", "publication": "OPERATIONAL" },
+        { "moduleName": "checkoutCore", "publication": "OPERATIONAL" },
+        { "moduleName": "order", "publication": "OPERATIONAL" },
+        { "moduleName": "digitalCore", "publication": "OPERATIONAL" },
+        { "moduleName": "loyaltyApi", "publication": "OPERATIONAL" },
+        { "moduleName": "eWaste", "publication": "OPERATIONAL" }
+      ]
+    },
     "owns": [
       "configuration",
       "data",
@@ -18,6 +51,7 @@
       "llm",
       "composition",
       "service",
+      "interceptor",
       "router",
       "controller",
       "utility"
@@ -28,8 +62,8 @@
       "web": false
     },
     "extends": [
-      "nodics.waste",
-      "nodics.rulesEngine"
+      { "functionalModule": "waste" },
+      "rulesEngine"
     ]
   },
   "scripts": {

@@ -25,6 +25,12 @@ const { isDeepStrictEqual } = require('node:util');
 module.exports = {
     code: 'loyalty-reward-points',
     supportedOperations: ['AUTHORIZE', 'CAPTURE', 'VOID', 'REFUND'],
+    /** Verifies the existing owner transport before admitting a new points authorization. */
+    admitNew: function ({ methodCode, operation }) {
+        if (methodCode !== 'LOYALTY_REWARD' || operation !== 'AUTHORIZE') return false;
+        this.providerConfig();
+        return true;
+    },
     /** Validates exact no-effects evidence from Loyalty; an error or missing record is never a decision. */
     validateDecision: function (request, response) {
         let row = response;
@@ -81,7 +87,8 @@ module.exports = {
             apiName: path, methodName: 'POST',
             serviceName: 'DefaultLoyaltyReservationDecisionService', operationName: operation,
             request: { tenant: request.tenant, payload }, requestBody: payload,
-            idempotencyKey: request.idempotencyKey, timeoutMs: target.timeoutMs, maxAttempts: 1 });
+            idempotencyKey: request.idempotencyKey, timeoutMs: target.timeoutMs, maxAttempts: 1,
+            secureTransport: { required: true }, followRedirects: false });
         const decision = this.validateDecision(request, response);
         if (operation === 'reconcile' && (decision.contract !== 'LOYALTY_RESERVATION_RECONCILIATION_V1' ||
             !isDeepStrictEqual(decision.intent, request.originalAuthorization))) this.fail('Original authorization intent changed');
@@ -96,9 +103,11 @@ module.exports = {
      */
     providerConfig: function () {
         const configured = typeof CONFIG !== 'undefined' && CONFIG.get('loyaltyRewardProvider');
-        if (configured?.enabled !== true || ['providerCode', 'programCode', 'rewardTypeCode'].some(key => typeof configured[key] !== 'string' || !configured[key])) this.fail('Reward provider configuration is unavailable');
+        if (configured?.enabled !== true) this.fail('Reward provider configuration is unavailable');
         for (const target of [configured.loyaltyTarget, configured.profileTarget])
-            if (!target || ['moduleName', 'connectionName', 'apiVersion'].some(key => typeof target[key] !== 'string' || !target[key]) ||
+            if (!target || ['moduleName', 'apiVersion'].some(key => typeof target[key] !== 'string' || !target[key]) ||
+                target.connectionName != null && (typeof target.connectionName !== 'string' || !target.connectionName.trim() ||
+                    ['default', 'options'].includes(target.connectionName)) ||
                 (target.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(target.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(target.timeoutMs) || target.timeoutMs < 1 ||
                 !Number.isSafeInteger(target.maxAttempts) || target.maxAttempts < 1) this.fail('Reward provider target is unavailable');
         if (typeof configured.loyaltyTarget.connectionType !== 'string' || !configured.loyaltyTarget.connectionType) this.fail('Reward provider connection is unavailable');
@@ -175,17 +184,23 @@ module.exports = {
     /**
      * Unwraps at most eight Loyalty data/result envelopes.
      * @param {*} response Raw owner response; arrays stop unwrapping.
+     * @param {string} [tenant] Trusted partition of the original owner operation.
      * @returns {*} Value reached without synthesizing accounting evidence.
      * @throws {Error} Rejects detected error, false success, ERR code or malformed/nonempty errors.
      * @sideEffects None; response is not mutated.
      * @override Preserve bounded error-aware unwrapping; validateEvidence owns receipt checks.
      */
-    normalizeLoyaltyResponse: function (response) {
-        for (let i = 0; i < 8 && response && !Array.isArray(response); i++) {
-            if (response.error || response.success === false || /^ERR_/.test(response.code || '') || response.errors && (!Array.isArray(response.errors) || response.errors.length)) this.fail('Reward owner evidence could not be confirmed');
-            if (response.data !== undefined) response = response.data;
-            else if (response.result !== undefined) response = response.result;
-            else return response;
+    normalizeLoyaltyResponse: function (response, tenant) {
+        for (let depth = 0; response && typeof response === 'object' && !Array.isArray(response); depth++) {
+            if (response.error || response.success === false || response.acknowledged === false ||
+                /^ERR_/.test(response.code || '') ||
+                response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
+                tenant !== undefined && response.tenant !== undefined && response.tenant !== tenant)
+                this.fail('Reward owner evidence could not be confirmed');
+            const hasData = response.data !== undefined, hasResult = response.result !== undefined;
+            if (!hasData && !hasResult) return response;
+            if (depth >= 8 || hasData && hasResult) this.fail('Reward owner evidence could not be confirmed');
+            response = hasData ? response.data : response.result;
         }
         return response;
     },
@@ -217,7 +232,10 @@ module.exports = {
      * @override Preserve exact comparison and original accounting joins; never replace uncertainty with a successful status.
      */
     validateEvidence: function (operation, payload, response) {
-        const result = this.normalizeLoyaltyResponse(response), entry = result?.ledgerEntry;
+        const result = this.normalizeLoyaltyResponse(response, payload.tenant), entry = result?.ledgerEntry;
+        if (payload.tenant !== undefined && [entry, result?.reservation, result?.redemption, result?.reversedEntry,
+            result?.before, result?.balance].some(record => record?.tenant !== undefined && record.tenant !== payload.tenant))
+            this.fail('Reward accounting evidence does not match the original payment');
         const expected = { AUTHORIZE: 'RESERVE', CAPTURE: 'CAPTURE', VOID: 'RELEASE', REFUND: 'REVERSE' }[operation];
         const exact = SERVICE.DefaultExactAmountService;
         if (!entry || typeof entry.code !== 'string' || !entry.code || entry.entryType !== expected ||
@@ -250,7 +268,7 @@ module.exports = {
         return { AUTHORIZE: 'AUTHORIZED', CAPTURE: 'CAPTURED', VOID: 'VOIDED', REFUND: 'REFUNDED' }[operation];
     },
     /**
-     * Builds Loyalty operation input from Payment context and effective defaults.
+     * Builds Loyalty operation input from the exact prepared or retained Payment terms.
      * @param {Object} request Original tenant/auth, payment references and optional payload overrides.
      * @param {string} operation Supported Payment operation controlling hold/reversal fields.
      * @returns {Object} New payload with wallet/reward terms, PAYMENT provenance, target, original keys and authData reference.
@@ -259,14 +277,13 @@ module.exports = {
      * @override Preserve selector precedence and stable provenance; do not introduce a second funds authority.
      */
     loyaltyPayload: function (request, operation) {
-        let config = this.providerConfig();
         let payload = request.payload || {};
         let model = {
             ...(operation === 'AUTHORIZE' ? { reservationDecisionContract: 'LOYALTY_RESERVATION_DECISION_V1' } : {}),
             tenant: request.tenant || request.authData && request.authData.tenant,
             walletCode: payload.walletCode || request.walletCode,
-            programCode: payload.programCode || request.programCode || config.programCode,
-            rewardTypeCode: payload.rewardTypeCode || request.rewardTypeCode || config.rewardTypeCode,
+            programCode: payload.programCode || request.programCode,
+            rewardTypeCode: payload.rewardTypeCode || request.rewardTypeCode,
             amount: payload.amount || request.amount,
             sourceType: 'PAYMENT',
             sourceCode: payload.sourceCode || request.sourceCode || this.paymentSourceCode(request),
@@ -340,7 +357,9 @@ module.exports = {
             requestBody: payload,
             idempotencyKey: payload.idempotencyKey,
             timeoutMs: target.timeoutMs,
-            maxAttempts: target.maxAttempts
+            maxAttempts: target.maxAttempts,
+            secureTransport: { required: true },
+            followRedirects: false
         });
     },
     /**
@@ -393,8 +412,13 @@ module.exports = {
      */
     assertWalletOwner: async function (request, walletCode) {
         const auth = structuredClone(request.authData || {}), tenant = request.tenant, authorization = request.authorization;
-        const groups=(auth.userGroups||auth.groups||[]).map(g=>typeof g==='string'?g:g.code);
-        if(auth.principalType==='service'&&groups.includes('serviceAccountUserGroup'))return;
+        if (auth.principalType === 'service') {
+            const groups = auth.userGroups || auth.groups;
+            if (tenant !== undefined && auth.tenant !== undefined && auth.tenant !== tenant)
+                this.fail('Reward payment identity changed');
+            if (Array.isArray(groups) && groups.some(group => group?.active !== false &&
+                SERVICE.DefaultSecuredRequestPipelineService?.resolveUserGroupCode(group) === 'serviceAccountUserGroup')) return;
+        }
         const enterprise = auth.entCode || auth.enterpriseCode;
         const original = { auth, tenant, enterprise, authorization };
         if (!['customer', 'human'].includes(auth.principalType) || auth.tokenType !== 'access' || auth.isSystem || !auth.loginId || !enterprise) this.fail('Authenticated participant is required for reward payment');
@@ -403,7 +427,8 @@ module.exports = {
         const config = this.providerConfig(), profileTarget = config.profileTarget;
         const profile = this.normalizeLoyaltyResponse(await SERVICE.DefaultModuleService.invokeModule({ ...profileTarget, local: false,
             tenant, header: { Authorization: authorization, 'X-Enterprise-Code': enterprise }, request: { tenant },
-            apiName: auth.principalType === 'customer' ? '/customer/identity' : '/identity/scopes/me', methodName: 'GET' }));
+            apiName: auth.principalType === 'customer' ? '/customer/identity' : '/identity/scopes/me', methodName: 'GET',
+            secureTransport: { required: true }, followRedirects: false }), tenant);
         this.assertParticipantBinding(request, original);
         let ownerType, ownerCode;
         if (auth.principalType === 'customer') {
@@ -418,10 +443,14 @@ module.exports = {
             ownerType = 'ENTERPRISE'; ownerCode = enterprise;
         }
         const target = config.loyaltyTarget;
-        const projection = this.normalizeLoyaltyResponse(await SERVICE.DefaultModuleService.invokeModule({ ...target, local: false, tenant, request: { tenant }, apiName:'/wallets/'+encodeURIComponent(walletCode),methodName:'GET',requestBody:{} }));
+        const projection = this.normalizeLoyaltyResponse(await SERVICE.DefaultModuleService.invokeModule({
+            ...target, local: false, tenant, request: { tenant }, apiName: '/wallets/' + encodeURIComponent(walletCode),
+            methodName: 'GET', requestBody: {}, secureTransport: { required: true }, followRedirects: false,
+        }), tenant);
         this.assertParticipantBinding(request, original);
         const wallet = projection && projection.wallet || projection;
-        if (!wallet || wallet.code !== walletCode || wallet.status !== 'OPEN' || wallet.active === false || wallet.ownerType !== ownerType || wallet.ownerCode !== ownerCode) this.fail('Reward wallet is not available to this participant');
+        if (!wallet || wallet.tenant !== undefined && wallet.tenant !== tenant || wallet.code !== walletCode ||
+            wallet.status !== 'OPEN' || wallet.active === false || wallet.ownerType !== ownerType || wallet.ownerCode !== ownerCode) this.fail('Reward wallet is not available to this participant');
     },
     /**
      * Dispatches a supported payment and requires actual owner accounting evidence.
@@ -439,22 +468,24 @@ module.exports = {
         this.required(this.idempotencyKey(request), 'idempotencyKey');
         let payload = this.loyaltyPayload(request, request.operation);
         this.required(payload.walletCode, 'walletCode');
+        this.required(payload.programCode, 'programCode');
+        this.required(payload.rewardTypeCode, 'rewardTypeCode');
         if (request.operation === 'AUTHORIZE') { this.required(payload.amount, 'amount'); await this.assertWalletOwner(request, payload.walletCode); }
         if (request.operation === 'CAPTURE' || request.operation === 'VOID') this.required(payload.reservationCode, 'reservationCode');
         if (request.operation === 'REFUND') this.required(payload.reversalOfEntryCode, 'reversalOfEntryCode');
         let response = await this.invokeLoyalty(request, request.operation, payload);
-        const decision = this.normalizeLoyaltyResponse(response)?.decision;
+        const decision = this.normalizeLoyaltyResponse(response, payload.tenant)?.decision;
         if (request.operation === 'AUTHORIZE' && decision) {
             const receipt = this.validateDecision(request, response);
             return Object.freeze({ reference: receipt.code, status: receipt.status === 'DENIED' ? 'DECLINED' : 'CANCELLED',
-                providerCode: this.providerConfig().providerCode, reservationDecision: receipt });
+                providerCode: this.code, reservationDecision: receipt });
         }
         this.validateEvidence(request.operation, payload, response);
         this.required(this.referenceFor(request.operation, response), 'Confirmed Loyalty operation reference');
         return Object.freeze({
             reference: this.referenceFor(request.operation, response),
             status: this.statusFor(request.operation),
-            providerCode: this.providerConfig().providerCode,
+            providerCode: this.code,
             loyalty: this.normalizeLoyaltyResponse(response)
         });
     }

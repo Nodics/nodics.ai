@@ -192,7 +192,7 @@ module.exports = {
             };
         });
         this.scope(request);
-        const current = this.policy(CONFIG.get('copilot').conversation, scope);
+        const current = this.policy(CONFIG.get('copilot', request.tenant).conversation, scope);
         if (JSON.stringify(current) !== JSON.stringify(policy))
             throw new CLASSES.NodicsError('ERR_CPC_00003');
         return {

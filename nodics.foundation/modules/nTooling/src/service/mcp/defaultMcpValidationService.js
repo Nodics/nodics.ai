@@ -12,35 +12,40 @@
 /**
  * @module nTooling/service/mcp/defaultMcpValidationService
  * @description Runs approved Nodics validation checks for MCP clients and returns structured, sanitized results without letting MCP define quality gates.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may add transport wrappers around these checks, but the approved command catalog and result-shaping contract must remain explicit and reviewable.
  */
 const { spawnSync } = require('child_process');
+const path = require('path');
+const tool = require.resolve('../../../bin/nodics-tool.js');
+const frameworkHome = path.resolve(__dirname, '../../../../../..');
 
 const approvedChecks = {
     'ai:validate': {
-        command: ['npm', 'run', 'ai:validate'],
+        command: ['ai:validate'],
         description: 'Validate portable AI governance contracts.'
     },
     'llm:validate': {
-        command: ['npm', 'run', 'llm:validate'],
+        command: ['llm:validate'],
         description: 'Validate generated module LLM context freshness.'
     },
     'quality:docs': {
-        command: ['npm', 'run', 'quality:docs'],
+        command: ['quality:docs'],
         description: 'Run governed documentation quality gates.'
     },
     'test:tooling': {
-        command: ['npm', 'run', 'test:tooling'],
+        command: ['test:suite', '--suite=tooling'],
+        scope: 'framework',
         description: 'Run nTooling contract tests, including MCP governance contracts.'
     },
     'test:config': {
-        command: ['npm', 'run', 'test:config'],
+        command: ['test:suite', '--suite=config'],
+        scope: 'framework',
         description: 'Run configuration, metadata, tooling, layered test discovery, and LLM context checks.'
     },
     'ai:principle-audit': {
-        command: ['npm', 'run', 'ai:principle-audit'],
+        command: ['ai:principle-audit'],
         description: 'Run repeatable design-principle drift checks.'
     }
 };
@@ -53,7 +58,8 @@ module.exports = {
     getApprovedChecks: function () {
         return Object.keys(approvedChecks).sort().reduce((catalog, checkName) => {
             catalog[checkName] = {
-                command: approvedChecks[checkName].command.join(' '),
+                command: 'nodics ' + approvedChecks[checkName].command.join(' '),
+                scope: approvedChecks[checkName].scope || 'target',
                 description: approvedChecks[checkName].description
             };
             return catalog;
@@ -68,7 +74,7 @@ module.exports = {
     resolveChecks: function (checks) {
         const requested = checks && checks.length ? checks : ['ai:validate', 'ai:principle-audit', 'llm:validate'];
         requested.forEach(checkName => {
-            if (!approvedChecks[checkName]) {
+            if (!Object.hasOwn(approvedChecks, checkName)) {
                 throw new Error('Unsupported MCP validation check: ' + checkName);
             }
         });
@@ -83,15 +89,18 @@ module.exports = {
      */
     runCheck: function (home, checkName) {
         const startedAt = Date.now();
+        if (!Object.hasOwn(approvedChecks, checkName)) throw new Error('Unsupported MCP validation check: ' + checkName);
         const definition = approvedChecks[checkName];
-        const result = spawnSync(definition.command[0], definition.command.slice(1), {
-            cwd: home,
+        const checkHome = definition.scope === 'framework' ? frameworkHome : path.resolve(home);
+        const result = spawnSync(process.execPath, [tool, ...definition.command, '--home=' + checkHome], {
+            cwd: checkHome,
             encoding: 'utf8',
-            env: Object.assign({}, process.env, { NODICS_HOME: home })
+            env: Object.assign({}, process.env, { NODICS_HOME: checkHome })
         });
         return {
             check: checkName,
-            command: definition.command.join(' '),
+            command: 'nodics ' + definition.command.join(' '),
+            home: checkHome,
             description: definition.description,
             status: result.status === 0 ? 'passed' : 'failed',
             exitCode: result.status,

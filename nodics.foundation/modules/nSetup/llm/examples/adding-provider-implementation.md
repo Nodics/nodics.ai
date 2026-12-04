@@ -4,7 +4,7 @@ Use this example when a developer asks to add a new database, cache, search engi
 
 ## Scenario
 
-Add Oracle as a database provider behind the existing database capability.
+Use the shipped MongoDB adapter to trace how a database provider participates in startup before adding another adapter.
 
 ## Correct Ownership
 
@@ -12,8 +12,8 @@ Separate the capability from the implementation.
 
 - The provider-neutral capability remains owned by the existing framework module, such as `nDatabase`, `nSearch`, `nCache`, or `nEms`.
 - The provider-specific implementation belongs in a provider module or customer project module.
-- Project activation belongs in layered module metadata and `config/properties.js`.
-- Credentials, endpoints, pools, timeouts, namespaces, topics, indexes, and database names must not be hardcoded.
+- Select modules through their existing deployment metadata. Reuse the capability’s selection and override only a genuine deployment difference.
+- Keep technical defaults with the adapter. Resolve deployment credentials through the existing credential path and pass authorized connection settings to that adapter.
 
 ## Correct Layering
 
@@ -31,27 +31,9 @@ Use this order:
 
 ## Configuration Contract
 
-Provider selection and connection data come from layered configuration:
+In [Database configuration](../../../nDatabase/database/config/properties.js), `database.default.options.databaseType` selects `mongodb`. The [MongoDB adapter](../../../nDatabase/mongodb/config/properties.js) contributes its handler names, supported schema options and connection defaults under `database.default.mongodb`. The [Database configuration service](../../../nDatabase/database/src/service/config/defaultDatabaseConfigurationService.js) merges default and module-specific fragments for the requested tenant, validates the selected adapter and returns its connection settings.
 
-```js
-module.exports = {
-    database: {
-        providers: {
-            oracle: {
-                enabled: false,
-                connectionSecretPath: 'database.oracle.connection',
-                pool: {
-                    min: 1,
-                    max: 10
-                },
-                timeoutMs: 30000
-            }
-        }
-    }
-};
-```
-
-Use the real property namespace owned by the target capability. The example above shows the shape of the decision, not a required exact key.
+A runtime that needs a different database name can extend just `database.default.mongodb.master.databaseName`. It inherits the existing type, handlers and pool settings. An installation that already uses the defaults needs no customer declaration for them.
 
 ## Tests
 
@@ -69,7 +51,7 @@ Add tests for:
 ## Verification
 
 ```bash
-npm run test:config
+npm run test:suite -- --suite=config
 npm run test:basic
 npm run llm:generate
 npm run llm:validate

@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module workflow/test/workflowDocumentationLinks @description Checks owner-contributed help against selected canonical CMS routes and article heading anchors; source validity does not prove Online publication. @owner workflow @layer test */
+/**
+ * @module workflow/test/workflowDocumentationLinks
+ * @description Checks owner-contributed help against selected canonical CMS routes and article heading
+ *   anchors; source validity does not prove Online publication.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');

@@ -10,11 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module checkoutCore/acceptance/defaultMonetaryCouponJourneyHttpAcceptanceService
+/**
+ * @module checkoutCore/acceptance/defaultMonetaryCouponJourneyHttpAcceptanceService
  * @description Inert LOCAL monetary coupon HTTP acceptance. Plan first, then confirm the exact plan hash.
- * @layer tooling @owner checkoutCore
+ * @layer service
+ * @owner checkoutCore
  * @override Inject fetch for isolated tests; deployments retain normal owner API admission.
  */
+import { isVerifiedNativeAcceptanceEndpoint } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import exact from '../../../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService.js';
 import budgetIdentityOwner from '../../../../../../baseCommerce/modules/promotion/src/service/defaultPromotionBudgetMutationService.js';
 import publicationIdentityOwner from '../../../../../../baseCommerce/modules/promotion/src/service/defaultPromotionPublicationService.js';
@@ -56,8 +59,7 @@ function identities(s, c) {
 function reviewed(options) {
   let url;
   try { url = new URL(options.baseUrl); } catch { check(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  check(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'LOCAL_HTTP_TARGET_REQUIRED');
+  check(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
   let s;
   try { s = structuredClone(options.selection); } catch { check(false, 'REVIEWED_SELECTION_REQUIRED'); }
   check(keys(s, ['contractVersion', 'approvalReference', 'localDemo', 'privateCaptureQualified', 'tenant', 'runCode', 'customer',

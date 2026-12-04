@@ -27,12 +27,26 @@ module.exports = {
       ttlSeconds: 900,
     },
   },
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       loyaltyReservation: {
         serviceNames: {
           DefaultRewardReservationService: true,
           DefaultRewardReservationDecisionService: true,
+        },
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        loyaltyReservation: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
         },
       },
     },

@@ -18,6 +18,9 @@ const crypto = require('crypto');
  * @owner cms
  * @override Projects may extend manifest projection while preserving exact-version reads, deterministic integrity, and pointer CAS semantics.
  */
+const localizationOwner = require('../localization/defaultCmsContentLocalizationService');
+const runtimeSettings = require('../../utils/cmsRuntimeSettings');
+
 module.exports = {
     /** Initializes CMS publication manifests. */
     init: function () { return Promise.resolve(true); },
@@ -45,13 +48,13 @@ module.exports = {
         if (identity.schema === 'cmsExperiencePlacement') return SERVICE.DefaultWcmsExperiencePublicationSourceService.load(identity);
         let response = await this.serviceFor(identity.schema).get({ tenant: request.tenant, authData: request.authData,
             transactionContext: request.transactionContext,
-            query: { code: identity.code, versionId: Number(identity.version), active: true }, searchOptions: { limit: 1 } });
+            query: { code: identity.code, versionId: Number(identity.version), active: true }, searchOptions: { pageNumber: 1, pageSize: 1 } });
         let model = this.items(response)[0];
         if (!model) throw new CLASSES.NodicsError('CMS_PUBLICATION_DEPENDENCY_MISSING', 'Frozen CMS dependency version is unavailable');
         return model;
     },
     /** Derives reader search from reachable exact frozen articles, never a stale shared scaffold or latest read. */
-    documentationNavigationProperties: function (properties, models, route, publicationRoutes) {
+    documentationNavigationProperties: function (properties, models, route, publicationRoutes, tenant) {
         const entries = Object.entries(models);
         const associations = new Map();
         for (const [key, item] of entries) {
@@ -80,7 +83,7 @@ module.exports = {
                     const variants = entries.filter(([key, variant]) => key.startsWith('cmsComponentLocalization:') && variant.componentCode === code)
                         .map(([, variant]) => variant);
                     const resolved = SERVICE.DefaultCmsContentLocalizationService
-                        ? SERVICE.DefaultCmsContentLocalizationService.resolve(component, variants, route.locale).properties : component.properties;
+                        ? SERVICE.DefaultCmsContentLocalizationService.resolve(component, variants, route.locale, tenant).properties : component.properties;
                     if (!resolved || typeof resolved.code !== 'string' || !resolved.source?.owner || resolved.route !== candidate.path) continue;
                     articles.set(resolved.code, articles.has(resolved.code) ? null : resolved);
                 }
@@ -96,7 +99,7 @@ module.exports = {
         }) });
     },
     /** Produces one detached client-safe page graph from preloaded exact frozen dependencies. */
-    buildRouteSnapshot: function (models, route, publicationRoutes) {
+    buildRouteSnapshot: function (models, route, publicationRoutes, tenant) {
         if (!route) throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_MISSING', 'Frozen CMS route is unavailable');
         let pageCode = route.page && route.page.code || route.page;
         let page = models['cmsPage:' + pageCode];
@@ -121,15 +124,15 @@ module.exports = {
                     'Frozen CMS component is unavailable: ' + String(code));
                 let variants = localizations.filter(variant => variant.componentCode === component.code);
                 let resolved = SERVICE.DefaultCmsContentLocalizationService ? SERVICE.DefaultCmsContentLocalizationService.resolve(
-                    component, variants, route.locale) : { properties: component.properties };
+                    component, variants, route.locale, tenant) : { properties: component.properties };
                 let componentMedia = media.filter(reference => reference.componentCode === component.code);
                 if (SERVICE.DefaultCmsContentLocalizationService) componentMedia = SERVICE.DefaultCmsContentLocalizationService.selectMedia(
-                    componentMedia, route.locale);
+                    componentMedia, route.locale, tenant);
                 return { code: component.code, typeCode: component.typeCode, active: component.active !== false, renderer: component.renderer,
                     rendererContractVersion: component.rendererContractVersion, rendererChannels: component.rendererChannels,
                     rendererDeprecated: component.rendererDeprecated, rendererReplacement: component.rendererReplacement,
                     properties: this.deliveryProperties(component.renderer === 'documentation.component.navigation'
-                        ? this.documentationNavigationProperties(resolved.properties, models, route, publicationRoutes) : resolved.properties), localization: resolved.localization,
+                        ? this.documentationNavigationProperties(resolved.properties, models, route, publicationRoutes, tenant) : resolved.properties), localization: resolved.localization,
                     media: componentMedia.map(reference => ({ componentMediaCode: reference.componentMediaCode,
                         mediaCode: reference.mediaCode, mediaSetCode: reference.mediaSetCode, mediaType: reference.mediaType,
                         role: reference.role, slot: reference.slot, localeCode: reference.localeCode,
@@ -150,23 +153,23 @@ module.exports = {
                 components: build(page.code) } };
     },
     /** Resolves concrete publication locales for the configured shared-route sentinel. */
-    routePublicationLocales: function (route) {
-        const policy = (CONFIG.get('cms') || {}).localization || {};
+    routePublicationLocales: function (route, tenant) {
+        const policy = localizationOwner.currentPolicy(tenant);
         if (!policy.legacyRouteLocale || route.locale !== policy.legacyRouteLocale) return [route.locale];
-        const supplied = policy.supportedLocales && policy.supportedLocales.length ? policy.supportedLocales : [policy.defaultLocale || 'en'];
-        const maximum = Number(((CONFIG.get('cms') || {}).publication || {}).maxBundleRoutes || 200);
-        if (!Array.isArray(supplied) || !supplied.length || supplied.length > maximum || !Number.isSafeInteger(maximum) || maximum < 1)
+        const supplied = Array.isArray(policy.supportedLocales) && !policy.supportedLocales.length ? [policy.defaultLocale] : policy.supportedLocales;
+        const maximum = this.maximumRoutes();
+        if (!Array.isArray(supplied) || !supplied.length || supplied.length > maximum || supplied.some(locale => typeof locale !== 'string' || !locale.trim()))
             throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_BOUNDARY', 'Shared-route locale boundary is invalid');
         const canonicalize = SERVICE.DefaultCmsContentLocalizationService && SERVICE.DefaultCmsContentLocalizationService.canonicalize;
-        const locales = supplied.map(locale => canonicalize ? canonicalize.call(SERVICE.DefaultCmsContentLocalizationService, locale) : Intl.getCanonicalLocales(locale)[0]);
+        const locales = supplied.map(locale => canonicalize ? canonicalize.call(SERVICE.DefaultCmsContentLocalizationService, locale, tenant) : Intl.getCanonicalLocales(locale)[0]);
         if (locales.some(locale => !locale || locale === policy.legacyRouteLocale) || new Set(locales).size !== locales.length)
             throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_BOUNDARY', 'Shared-route locale identities are ambiguous');
         return locales;
     },
     /** Projects only frozen routes; an explicit locale wins over its shared-route projection. */
-    publicationRoutes: function (routes) {
+    publicationRoutes: function (routes, tenant) {
         const projected = new Map();
-        for (const route of routes) for (const locale of this.routePublicationLocales(route)) {
+        for (const route of routes) for (const locale of this.routePublicationLocales(route, tenant)) {
             const candidate = Object.assign({}, route, { locale });
             const key = JSON.stringify([route.site, route.path, locale, route.channel, route.accessMode]);
             const explicit = locale === route.locale;
@@ -175,7 +178,7 @@ module.exports = {
                 throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_BOUNDARY', 'Frozen publication route identity is ambiguous');
             if (!previous || explicit) projected.set(key, { route: candidate, explicit });
         }
-        const maximum = Number(((CONFIG.get('cms') || {}).publication || {}).maxBundleRoutes || 200);
+        const maximum = this.maximumRoutes();
         if (projected.size > maximum) throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_BOUNDARY', 'Publication route boundary exceeded');
         return Array.from(projected.values(), entry => entry.route);
     },
@@ -200,10 +203,10 @@ module.exports = {
             sourceRoutes = [route];
         }
         if (!sourceRoutes.length) throw new CLASSES.NodicsError('CMS_PUBLICATION_SITE_EMPTY', 'Frozen CMS publication contains no routes');
-        const routes = this.publicationRoutes(sourceRoutes);
-        if (publication.rootType !== 'site' && routes.length === 1) return this.buildRouteSnapshot(models, routes[0], routes);
+        const routes = this.publicationRoutes(sourceRoutes, request.tenant);
+        if (publication.rootType !== 'site' && routes.length === 1) return this.buildRouteSnapshot(models, routes[0], routes, request.tenant);
         return this.compactSiteSnapshot({ contractVersion: 2, bundleType: 'SITE', site,
-            routes: routes.map(route => this.buildRouteSnapshot(models, route, routes)) });
+            routes: routes.map(route => this.buildRouteSnapshot(models, route, routes, request.tenant)) });
     },
     /** Returns the serialized size used by target request-boundary checks. */
     manifestBytes: function (manifest) {
@@ -224,7 +227,7 @@ module.exports = {
     saveManifestModel: async function (model, mediaAssets, request) {
         let existing = this.items(await SERVICE.DefaultCmsPublicationManifestService.get({ tenant: request.tenant, authData: request.authData,
             transactionContext: request.transactionContext,
-            query: { code: model.code }, searchOptions: { limit: 1 } }))[0];
+            query: { code: model.code }, searchOptions: { pageNumber: 1, pageSize: 1 } }))[0];
         if (existing) {
             if (existing.contentHash !== model.contentHash) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_CONFLICT', 'Publication manifest identity conflict');
             return this.withTransferMediaAssets(existing, mediaAssets);
@@ -399,7 +402,7 @@ module.exports = {
             options: { recursive: false, skipItemCache: true },
             transactionContext: request.transactionContext,
             query: { site: route.site, path: route.path, locale: route.locale, channel: route.channel, accessMode: route.accessMode, active: true },
-            searchOptions: { limit: 1 } });
+            searchOptions: { pageNumber: 1, pageSize: 1 } });
         return this.items(response)[0];
     },
     /** Returns a route pointer regardless of active delivery state for safe reactivation. */
@@ -407,24 +410,34 @@ module.exports = {
         let response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({ tenant: request.tenant, authData: request.authData,
             transactionContext: request.transactionContext,
             query: { site: route.site, path: route.path, locale: route.locale, channel: route.channel, accessMode: route.accessMode },
-            searchOptions: { limit: 1 } });
+            searchOptions: { pageNumber: 1, pageSize: 1 } });
         return this.items(response)[0];
     },
+    /** Rejects an invalid owner bound before fetching or expanding a publication. */
+    maximumRoutes: function () {
+        const maximum = global.CONFIG?.get ? CONFIG.get('cms')?.publication?.maxBundleRoutes :
+            require('../../../config/properties').cms.publication.maxBundleRoutes;
+        if (!Number.isSafeInteger(maximum) || maximum < 1)
+            throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_BOUNDARY', 'Publication route boundary is invalid');
+        return maximum;
+    },
+
     /** Returns every bounded Online pointer for one site bundle. */
     getSitePointers: async function (site, request) {
-        let maximum = Number((((CONFIG.get('cms') || {}).publication || {}).maxBundleRoutes) || 200);
+        const maximum = this.maximumRoutes();
         let response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({ tenant: request.tenant, authData: request.authData,
             options: { recursive: false, skipItemCache: true },
-            transactionContext: request.transactionContext, query: { site: site, active: true }, searchOptions: { limit: maximum } });
+            transactionContext: request.transactionContext, query: { site: site, active: true }, searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
         let pointers = this.items(response);
         if (pointers.length > maximum) throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_BOUNDARY', 'CMS site pointer boundary exceeded');
         return pointers;
     },
     /** Returns bounded active and inactive pointer lineage used to protect live and rollback media. */
     getRetentionPointers: async function (request) {
-        let maximum = Number(((((CONFIG.get('cms') || {}).publication || {}).mediaGarbageCollection || {}).maximumPointers) || 1000);
+        const retention = CONFIG.get('cms')?.publication?.mediaGarbageCollection;
+        const maximum = runtimeSettings.integer(retention, runtimeSettings.defaults.publication.mediaGarbageCollection, 'maximumPointers');
         let response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({ tenant: request.tenant,
-            authData: request.authData, query: {}, searchOptions: { limit: maximum + 1 } });
+            authData: request.authData, query: {}, searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
         let pointers = this.items(response);
         if (pointers.length > maximum) throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_BOUNDARY', 'CMS publication pointer retention boundary exceeded');
         return pointers;
@@ -501,7 +514,7 @@ module.exports = {
         let response = await SERVICE.DefaultCmsPublicationManifestService.get({ tenant: request.tenant, authData: request.authData,
             options: { recursive: false, skipItemCache: true },
             transactionContext: request.transactionContext,
-            query: { code: code }, searchOptions: { limit: 1 } });
+            query: { code: code }, searchOptions: { pageNumber: 1, pageSize: 1 } });
         return this.items(response)[0];
     }
 };

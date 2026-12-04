@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/src/service/defaultLocationMapBackofficeCapabilityService @description Publishes Location Map BackOffice metadata for Axis discovery. @layer service @owner locationMap */
+/**
+ * @module locationMap/src/service/defaultLocationMapBackofficeCapabilityService
+ * @description Publishes Location Map BackOffice metadata for Axis discovery.
+ * @layer service
+ * @owner locationMap
+ * @override A later active module can extend DefaultLocationMapBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers Location Map as a concrete BackOffice capability provider. */
     init: function () {

@@ -13,10 +13,14 @@
  * @module nodics.foundation/modules/nData/nExport/export/src/service/DataExportService
  * @description Implements nExport source read, transformation, rendering, and generated-media creation behavior.
  * @layer service
- * @owner nExport
+ * @owner export
  * @override Project modules may override export behavior through later active modules while preserving media-owned media lookup, access policy, and download delivery.
  */
 const crypto = require('crypto');
+const { isAcknowledgedGeneratedFind } = require('../../../../../nDatabase/database/src/utils/utils');
+const { isAcknowledgedModuleResponse } = require('../../../../../nService/src/utils/utils');
+
+const exportDefaults = require('../../config/properties').dataExport;
 
 module.exports = {
     /**
@@ -100,13 +104,12 @@ module.exports = {
             reason: 'Export availability could not be verified. Refresh its current status.'
         };
         try {
-            let config = this.getConfiguration();
-            data.formats = Array.isArray(config.allowedFormats)
-                ? Array.from(new Set(config.allowedFormats.filter(format => ['csv', 'json'].includes(format)))) : [];
-            let exposure = CONFIG && CONFIG.get ? CONFIG.get('apiExposure') || {} : {};
+            let config = this.getConfiguration(request?.tenant);
+            data.formats = this.supportedFormats(config);
             if (typeof config.enabled !== 'boolean') {
                 data.reason = 'Export availability could not be verified. Refresh its current status.';
-            } else if (config.enabled === false || exposure.categories?.dataExport?.enabled !== true) {
+            } else if (config.enabled === false ||
+                !SERVICE.DefaultRequestHandlerPipelineService.isApiExposureEnabled('dataExport', { requireAdmission: true })) {
                 data.availability = 'DISABLED';
                 data.reason = 'File export is not enabled in this workspace.';
             } else {
@@ -143,46 +146,68 @@ module.exports = {
         if (!SERVICE.DefaultMediaService || typeof SERVICE.DefaultMediaService.get !== 'function') {
             throw new CLASSES.NodicsError('ERR_EXP_00001', 'media service is required for export history');
         }
-        let config = this.getConfiguration();
+        let config = this.getConfiguration(request?.tenant);
         let mediaConfig = config.media || {};
         let query = this.getHistoryQuery(request, mediaConfig);
         const limit = this.resolveHistoryLimit(request);
         const skip = this.resolveHistorySkip(request);
         const pageNumber = Math.floor(skip / limit) + 1;
         const pageOffset = skip % limit;
-        const readPage = (page) => SERVICE.DefaultMediaService.get({
-            tenant: request.tenant,
-            authData: request.authData,
-            query: query,
-            searchOptions: {
-                pageSize: limit,
-                pageNumber: page,
-                sort: { created: -1, code: -1 },
-                projection: {
-                    code: 1,
-                    name: 1,
-                    description: 1,
-                    folderCode: 1,
-                    formatCode: 1,
-                    originalFileName: 1,
-                    mimeType: 1,
-                    extension: 1,
-                    sizeBytes: 1,
-                    checksum: 1,
-                    checksumAlgorithm: 1,
-                    enterpriseCode: 1,
-                    ownerReference: 1,
-                    status: 1,
-                    created: 1,
-                    createdBy: 1,
-                    createdAt: 1,
-                    updatedAt: 1,
+        const seen = new Set();
+        let total;
+        const readPage = async page => {
+            const result = await SERVICE.DefaultMediaService.get({
+                tenant: request.tenant,
+                authData: request.authData,
+                query: { ...query }, options: { skipItemCache: true },
+                searchOptions: {
+                    pageSize: limit,
+                    pageNumber: page,
+                    sort: { created: -1, code: -1 },
+                    projection: {
+                        code: 1,
+                        name: 1,
+                        description: 1,
+                        folderCode: 1,
+                        formatCode: 1,
+                        originalFileName: 1,
+                        mimeType: 1,
+                        extension: 1,
+                        sizeBytes: 1,
+                        checksum: 1,
+                        checksumAlgorithm: 1,
+                        enterpriseCode: 1,
+                        ownerReference: 1,
+                        status: 1,
+                        created: 1,
+                        createdBy: 1,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    },
                 },
-            },
-        });
-        let records = this.items(await readPage(pageNumber));
+            });
+            const offset = (page - 1) * limit;
+            if (result?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(result) ||
+                !Number.isSafeInteger(result.count) || result.count < 0 || !Array.isArray(result.result) ||
+                (result.total !== undefined && result.total !== result.count) ||
+                (result.totalCount !== undefined && result.totalCount !== result.count) ||
+                (total !== undefined && total !== result.count) ||
+                result.result.length !== Math.min(limit, Math.max(0, result.count - offset))) {
+                throw new CLASSES.NodicsError('ERR_EXP_00001', 'Export history could not be confirmed');
+            }
+            total = result.count;
+            for (const row of result.result) {
+                if (!row?.code || seen.has(row.code) || (row.tenant !== undefined && row.tenant !== request.tenant) ||
+                    Object.entries(query).some(([field, value]) => row[field] !== value)) {
+                    throw new CLASSES.NodicsError('ERR_EXP_00001', 'Export history does not match the selected workspace');
+                }
+                seen.add(row.code);
+            }
+            return result.result;
+        };
+        let records = await readPage(pageNumber);
         if (pageOffset && records.length === limit) {
-            records = records.concat(this.items(await readPage(pageNumber + 1)));
+            records = records.concat(await readPage(pageNumber + 1));
         }
         return {
             code: 'SUC_SYS_00000',
@@ -197,24 +222,24 @@ module.exports = {
      * @returns {Object} Bounded export payload.
      */
     normalizeRequest: function (request) {
-        let config = this.getConfiguration();
+        let config = this.getConfiguration(request?.tenant);
         if (config.enabled !== true) {
             throw new CLASSES.NodicsError('ERR_EXP_00001', 'Data export is disabled by configuration');
         }
         let body = (request && request.export) || {};
         let moduleName = this.safeCode(body.moduleName, 'Export module');
         let schemaName = this.safeCode(body.schemaName, 'Export schema');
-        let format = String(body.format || config.defaultFormat || 'csv')
+        let format = String(body.format ?? config.defaultFormat)
             .trim()
             .toLowerCase();
-        if (!config.allowedFormats.includes(format)) {
+        if (!this.supportedFormats(config).includes(format)) {
             throw new CLASSES.NodicsError('ERR_EXP_00001', 'Requested export file type is not supported');
         }
         let query = body.query && typeof body.query === 'object' && !Array.isArray(body.query) ? body.query : {};
-        let pageSize = Number(config.pageSize || 50);
-        if (!Number.isInteger(pageSize) || pageSize < 1) pageSize = 50;
-        let maximumRecords = Number(config.maximumRecords || 1000);
-        if (!Number.isInteger(maximumRecords) || maximumRecords < 1) maximumRecords = 1000;
+        let pageSize = typeof config.pageSize === 'string' && config.pageSize.trim() ? Number(config.pageSize) : config.pageSize;
+        if (!Number.isSafeInteger(pageSize) || pageSize < 1) throw new CLASSES.NodicsError('ERR_EXP_00001', 'Invalid data export pageSize');
+        let maximumRecords = typeof config.maximumRecords === 'string' && config.maximumRecords.trim() ? Number(config.maximumRecords) : config.maximumRecords;
+        if (!Number.isSafeInteger(maximumRecords) || maximumRecords < 1) throw new CLASSES.NodicsError('ERR_EXP_00001', 'Invalid data export maximumRecords');
         let authenticatedEnterpriseCode = this.resolveEnterpriseCode(request);
         let requestedEnterpriseCode = this.safeOptionalCode(body.enterpriseCode);
         if (requestedEnterpriseCode && authenticatedEnterpriseCode && requestedEnterpriseCode !== authenticatedEnterpriseCode) {
@@ -235,26 +260,20 @@ module.exports = {
         };
     },
 
+    /** Returns the intersection of configured formats and implemented renderers. */
+    supportedFormats: function (config) {
+        return Array.isArray(config.allowedFormats)
+            ? Array.from(new Set(config.allowedFormats.filter(format => ['csv', 'json'].includes(format)))) : [];
+    },
+
     /**
      * Resolves the active data export configuration.
      *
      * @returns {Object} Export configuration.
      */
-    getConfiguration: function () {
-        return Object.assign(
-            {
-                enabled: true,
-                allowedFormats: ['csv', 'json'],
-                defaultFormat: 'csv',
-                maximumRecords: 1000,
-                pageSize: 50,
-                media: {
-                    folderCode: 'exportFiles',
-                    formatCode: 'exportFile',
-                },
-            },
-            CONFIG && CONFIG.get ? CONFIG.get('dataExport') || {} : {},
-        );
+    getConfiguration: function (tenant) {
+        const current = typeof CONFIG !== 'undefined' && CONFIG.get ? CONFIG.get('dataExport', tenant) || {} : {};
+        return { ...exportDefaults, ...current, media: { ...exportDefaults.media, ...current.media } };
     },
 
     /**
@@ -269,7 +288,13 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_EXP_00001', 'Schema utility service is required for governed exports');
         }
         let response = await SERVICE.DefaultSchemaUtilityService.getSchema(this.buildSchemaRequest(request, payload, {}), payload.schemaName);
-        return response.data || response.result || response;
+        const owner = SERVICE.DefaultSchemaUtilityService;
+        const moduleName = owner.resolveSchemaModule ? owner.resolveSchemaModule(payload.moduleName).moduleName : payload.moduleName;
+        if (!isAcknowledgedModuleResponse(response) || response.code !== 'SUC_DBS_00000' || Object.hasOwn(response, 'result') ||
+            response.data?.schemaName !== payload.schemaName || response.data.moduleName !== moduleName) {
+            throw new CLASSES.NodicsError('ERR_EXP_00001', 'Export schema does not match the selected owner');
+        }
+        return response.data;
     },
 
     /**
@@ -311,7 +336,7 @@ module.exports = {
                 page.pageNumber !== undefined && page.pageNumber !== pageNumber ||
                 page.pageSize !== undefined && page.pageSize !== pageSize ||
                 pageNumber > 1 && page.totalCount !== totalCount ||
-                !page.records.length && records.length < page.totalCount) {
+                page.records.length < pageSize && records.length + page.records.length < page.totalCount) {
                 throw new CLASSES.NodicsError('ERR_EXP_00001',
                     'Export source results could not be confirmed. Preview the current records before generating another file');
             }
@@ -349,13 +374,19 @@ module.exports = {
      * Resolves a page size allowed by the schema descriptor.
      *
      * @param {number} configuredPageSize Configured export page size.
-     * @param {Object} descriptor Workbench descriptor.
+     * @param {Object} descriptor Schema Utility descriptor.
      * @returns {number} Allowed page size.
      */
     resolvePageSize: function (configuredPageSize, descriptor) {
         let capabilities = (descriptor && descriptor.queryCapabilities) || {};
-        let allowed = Array.isArray(capabilities.allowedPageSizes) ? capabilities.allowedPageSizes.slice().sort((left, right) => right - left) : [50, 25, 10];
-        return allowed.find((size) => size <= configuredPageSize) || capabilities.defaultPageSize || 25;
+        const allowed = capabilities.allowedPageSizes;
+        if (!Array.isArray(allowed) || allowed.some(size => !Number.isSafeInteger(size) || size < 1))
+            throw new CLASSES.NodicsError('ERR_EXP_00001', 'Export source page capabilities are unavailable');
+        const matching = allowed.filter(size => size <= configuredPageSize &&
+            (capabilities.maximumPageSize === undefined || size <= capabilities.maximumPageSize));
+        if (!matching.length)
+            throw new CLASSES.NodicsError('ERR_EXP_00001', 'The selected schema does not support the configured export page size');
+        return Math.max(...matching);
     },
 
     /**
@@ -529,8 +560,8 @@ module.exports = {
     getHistoryQuery: function (request, mediaConfig) {
         let input = (request.httpRequest && (request.httpRequest.query || request.httpRequest.body)) || request.query || {};
         let query = {
-            folderCode: mediaConfig.folderCode || 'exportFiles',
-            formatCode: mediaConfig.formatCode || 'exportFile',
+            folderCode: mediaConfig.folderCode || exportDefaults.media.folderCode,
+            formatCode: mediaConfig.formatCode || exportDefaults.media.formatCode,
         };
         const enterpriseCode = this.resolveEnterpriseCode(request);
         if (input.enterpriseCode !== undefined && this.safeOptionalCode(input.enterpriseCode) !== enterpriseCode) {
@@ -598,18 +629,19 @@ module.exports = {
         if (!SERVICE.DefaultMediaUploadService || typeof SERVICE.DefaultMediaUploadService.upload !== 'function') {
             throw new CLASSES.NodicsError('ERR_EXP_00001', 'media upload service is required for generated exports');
         }
-        let config = this.getConfiguration();
+        let config = this.getConfiguration(request?.tenant);
         let mediaConfig = config.media || {};
-        return SERVICE.DefaultMediaUploadService.upload({
+        const mediaCode = 'data-export-' + crypto.randomUUID();
+        const stored = await SERVICE.DefaultMediaUploadService.upload({
             tenant: request.tenant,
             authData: request.authData,
             // Artifact identity is independent of second-resolution display names and identical bytes.
-            mediaCode: 'data-export-' + crypto.randomUUID(),
+            mediaCode,
             enterpriseCode: payload.enterpriseCode,
             moduleName: payload.moduleName,
             schemaName: payload.schemaName,
-            folderCode: mediaConfig.folderCode || 'exportFiles',
-            formatCode: mediaConfig.formatCode || 'exportFile',
+            folderCode: mediaConfig.folderCode || exportDefaults.media.folderCode,
+            formatCode: mediaConfig.formatCode || exportDefaults.media.formatCode,
             name: rendered.originalFileName,
             description: 'Generated ' + payload.schemaName + ' ' + payload.format + ' export',
             files: [
@@ -623,6 +655,13 @@ module.exports = {
                 },
             ],
         });
+        if (!isAcknowledgedModuleResponse(stored) || stored.code !== mediaCode ||
+            stored.enterpriseCode !== payload.enterpriseCode || (stored.tenant !== undefined && stored.tenant !== request.tenant) ||
+            stored.originalFileName !== rendered.originalFileName || !crypto.getHashes().includes(stored.checksumAlgorithm) ||
+            stored.checksum !== crypto.createHash(stored.checksumAlgorithm).update(rendered.buffer).digest('hex')) {
+            throw new CLASSES.NodicsError('ERR_EXP_00001', 'Export Media did not confirm the generated artifact');
+        }
+        return stored;
     },
 
     /**
@@ -714,19 +753,4 @@ module.exports = {
         });
     },
 
-    /**
-     * Extracts model arrays from standard Nodics service responses.
-     *
-     * @param {Object} response Service response.
-     * @returns {Object[]} Response items.
-     */
-    items: function (response) {
-        if (!response) return [];
-        if (Array.isArray(response)) return response;
-        if (Array.isArray(response.result)) return response.result;
-        if (response.success && Array.isArray(response.success.result)) return response.success.result;
-        if (response.data && Array.isArray(response.data.result)) return response.data.result;
-        if (response.data && Array.isArray(response.data.records)) return response.data.records;
-        return [];
-    },
 };

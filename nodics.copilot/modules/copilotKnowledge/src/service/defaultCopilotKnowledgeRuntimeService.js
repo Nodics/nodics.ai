@@ -10,6 +10,8 @@
  */
 "use strict";
 
+const settings = require('./defaultCopilotKnowledgeSettingsService');
+
 /** @module copilotKnowledge/src/service/defaultCopilotKnowledgeRuntimeService @description Exposes loader-visible governed ingestion and authorization-scoped Discovery retrieval over runtime-managed sources. @layer service @owner copilotKnowledge @override Deployment layers may customize transport and limits; source selection uses runtime governance without bypassing policy or Discovery. */
 module.exports = {
   state: { reports: new Map(), lastRefreshAt: null },
@@ -54,8 +56,23 @@ module.exports = {
     return this.startupPromise;
   },
   /** Resolves effective Copilot configuration. @returns {Object} Configuration. */
-  configuration: function () {
-    return CONFIG.get("copilot") || {};
+  configuration: function (tenant) {
+    return CONFIG.get("copilot", tenant) || {};
+  },
+  /** Resolves tenant source definitions over Framework technical settings during migration. */
+  withConfiguration: function (request, consume) {
+    const tenant = request?.tenant || request?.securityContext?.tenant || request?.indexTenant;
+    const configuration = this.configuration(tenant);
+    const owner = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+    return owner
+      ? owner.migratedConfiguration(request, configuration).then(consume)
+      : consume(configuration);
+  },
+  /** Derives retrieval for legacy source deployments until their launch settings are retired. */
+  retrievalEnabled: function (configuration) {
+    const knowledge = configuration?.knowledge || {};
+    const selected = knowledge.retrieval?.enabled;
+    return selected === undefined ? knowledge.ingestion?.enabled === true : selected === true;
   },
   /** Snapshots configured logical index routing for asynchronous work without accepting caller overrides. @param {Object} configuration Effective Copilot settings. @returns {string} Comparable binding. */
   publicationBinding: function (configuration) {
@@ -63,9 +80,9 @@ module.exports = {
     return JSON.stringify([
       knowledge.generationPublication?.enabled === true,
       knowledge.generationPublication?.incrementalEnabled === true,
-      knowledge.ingestion?.indexName || "discoveryDocumentProjection",
-      knowledge.ingestion?.indexConfigurationCode || "copilotKnowledge",
-      knowledge.retrieval?.indexConfigurationCode || "copilotKnowledge",
+      settings.current().text("ingestion", "indexName", knowledge.ingestion),
+      settings.current().text("ingestion", "indexConfigurationCode", knowledge.ingestion),
+      settings.current().text("retrieval", "indexConfigurationCode", knowledge.retrieval),
     ]);
   },
   /** Builds the immutable effective source registry. @param {Object} configuration Copilot configuration. @returns {Object} Registry. */
@@ -177,7 +194,10 @@ module.exports = {
   },
   /** Lists bounded authorized source metadata including disabled definitions, without reading source files. @param {Object} request Trusted employee request. @returns {Object} Inventory projection. */
   inventory: function (request) {
-    const configuration = this.configuration();
+    return this.withConfiguration(request, configuration => this.inventoryWithConfiguration(request, configuration));
+  },
+  /** Evaluates this read or command using the resolved source policy. */
+  inventoryWithConfiguration: function (request, configuration) {
     const context = this.securityContext(request, configuration);
     const policy = SERVICE.DefaultCopilotPolicyService;
     if (
@@ -204,21 +224,21 @@ module.exports = {
           .allowed,
     );
     const inventory = {
-      legacyMigration: SERVICE.DefaultCopilotKnowledgeMigrationService?.inventory(request) || null,
+      legacyMigration: SERVICE.DefaultCopilotKnowledgeMigrationService?.inventory(request, configuration) || null,
       maintenancePresentation: policy.hasPermission(
         context,
         "copilot.knowledge.maintenance.read",
       )
-        ? studio.maintenancePresentation
+        ? settings.current().presentation("maintenancePresentation", studio.maintenancePresentation)
         : null,
       recoveryPresentation:
         configuration.knowledge.generationPublication?.enabled === true &&
         configuration.knowledge.writerRecovery?.enabled === true
-          ? studio.recoveryPresentation
+          ? settings.current().presentation("recoveryPresentation", studio.recoveryPresentation)
           : null,
       cleanupPresentation:
         configuration.knowledge.generationPublication?.enabled === true
-          ? studio.cleanupPresentation
+          ? settings.current().presentation("cleanupPresentation", studio.cleanupPresentation)
           : null,
       contractVersion: 1,
       sourceSchedules:
@@ -231,17 +251,17 @@ module.exports = {
         tenantCode: context.tenant,
         enterpriseCode: context.enterprise,
       },
-      presentation: Object.assign({}, studio.presentation),
+      presentation: settings.current().presentation("presentation", studio.presentation),
       limit: limit,
       page: page,
       hasMore: sources.length > offset + limit,
       historyPresentation:
         configuration.knowledge.workflowRefresh?.enabled === true
-          ? studio.historyPresentation
+          ? settings.current().presentation("historyPresentation", studio.historyPresentation)
           : null,
       manualRefreshPresentation:
         configuration.knowledge.workflowRefresh?.manualEnabled === true
-          ? studio.manualRefreshPresentation
+          ? settings.current().presentation("manualRefreshPresentation", studio.manualRefreshPresentation)
           : null,
       groups: { enabled: groupScope.enabled, items: groupScope.groups },
       sources: sources.slice(offset, offset + limit).map((source) => ({
@@ -355,7 +375,7 @@ module.exports = {
           "copilot.knowledge.recovery.execute",
         );
     }
-    const fresh = this.configuration();
+    const fresh = await this.withConfiguration(request, value => value);
     const scoped = this.groupScope(
       fresh,
       this.securityContext(request, fresh),
@@ -381,15 +401,16 @@ module.exports = {
   },
   /** Runs existing ingestion in dry-run mode after caller authorization; never updates index or runtime refresh reports. @param {Object} request Trusted employee request. @returns {Promise<Object>} Safe preview counts. */
   preview: async function (request) {
-    const configuration = this.configuration();
+    const configuration = await this.withConfiguration(request, value => value);
     const source = this.authorizeManagement(request, configuration);
     const report = await this.ingest({
       sourceCode: source.code,
       indexTenant: request.tenant,
       indexVersion: source.version,
       dryRun: true,
-      assertCurrent: () =>
-        this.authorizeManagement(request, this.configuration()),
+      assertCurrent: () => this.withConfiguration(
+        request, fresh => this.authorizeManagement(request, fresh),
+      ),
       securityContext: {
         channel: "SYSTEM",
         actor: "copilot-knowledge-preview",
@@ -417,18 +438,23 @@ module.exports = {
   },
   /** Runs an explicitly configured startup ingestion from a trusted lifecycle hook. No caller request, identity or source override is accepted. @returns {Promise<boolean>} Resolves after selected sources complete; failures propagate for startup handling. */
   ingestOnStart: async function () {
-    const configuration = this.configuration();
+    const initial = this.configuration().knowledge?.ingestion || {};
+    const configuration = await this.withConfiguration({
+      indexTenant: initial.indexTenant,
+      authData: { isSystem: true, serviceId: initial.startup?.serviceId },
+    }, value => value);
     const ingestion = (configuration.knowledge || {}).ingestion || {};
     if (ingestion.enabled !== true || ingestion.ingestOnStart !== true)
       return true;
     const startup = ingestion.startup || {};
+    const locale = startup.locale === undefined ? settings.current().defaultLocale(configuration.core) : startup.locale;
     const nonblank = (value) =>
       typeof value === "string" && value.trim().length > 0;
     if (
       ![
         startup.serviceId,
         startup.environment,
-        startup.locale,
+        locale,
         ingestion.indexTenant,
       ].every(nonblank) ||
       !(startup.sourceProject === null || nonblank(startup.sourceProject)) ||
@@ -451,7 +477,7 @@ module.exports = {
         sourceCode: source.code,
         indexTenant: ingestion.indexTenant,
         indexVersion: source.version,
-        locale: startup.locale,
+        locale,
         securityContext: {
           channel: "SYSTEM",
           actor: startup.serviceId,
@@ -488,7 +514,7 @@ module.exports = {
   },
   /** Ingests one configured source by code. @param {Object} request System ingestion request. @returns {Promise<Object>} Safe ingestion report. */
   ingest: async function (request) {
-    const configuration = this.configuration();
+    const configuration = await this.withConfiguration(request, value => value);
     const knowledge = configuration.knowledge || {};
     const registry = this.registry(configuration);
     const publicationEnabled =
@@ -518,17 +544,14 @@ module.exports = {
           incrementalEnabled:
             knowledge.generationPublication?.incrementalEnabled === true,
           assertCurrent: () => {
-            request.assertCurrent?.();
-            const current = this.configuration();
-            const fresh = this.registry(current).sources.find(
-              (item) => item.code === source.code,
-            );
-            if (
-              !fresh?.enabled ||
-              fresh.sourcePolicyDigest !== source.sourcePolicyDigest ||
-              this.publicationBinding(current) !== binding
-            )
-              throw new CLASSES.NodicsError("ERR_CPK_00014");
+            const verify = () => this.withConfiguration(request, current => {
+              const fresh = this.registry(current).sources.find(item => item.code === source.code);
+              if (!fresh?.enabled || fresh.sourcePolicyDigest !== source.sourcePolicyDigest ||
+                  this.publicationBinding(current) !== binding)
+                throw new CLASSES.NodicsError("ERR_CPK_00014");
+            });
+            const original = request.assertCurrent?.();
+            return original?.then ? original.then(verify) : verify();
           },
         });
       if (request.dryRun !== true) {
@@ -555,7 +578,10 @@ module.exports = {
   },
   /** Returns only knowledge-source status visible to the authenticated caller. */
   status: function (request) {
-    const configuration = this.configuration();
+    return this.withConfiguration(request, configuration => this.statusWithConfiguration(request, configuration));
+  },
+  /** Evaluates this read or command using the resolved source policy. */
+  statusWithConfiguration: function (request, configuration) {
     const knowledge = configuration.knowledge || {};
     const context = this.securityContext(request, configuration);
     const registry = this.groupScope(configuration, context).registry;
@@ -569,7 +595,7 @@ module.exports = {
     if (knowledge.generationPublication?.enabled === true)
       return this.publicationStatus(request, configuration, sources);
     return {
-      enabled: knowledge.retrieval && knowledge.retrieval.enabled === true,
+      enabled: this.retrievalEnabled(configuration),
       ingestionEnabled:
         knowledge.ingestion && knowledge.ingestion.enabled === true,
       lastRefreshAt:
@@ -627,7 +653,7 @@ module.exports = {
       ...item.status,
     }));
     return {
-      enabled: configuration.knowledge.retrieval?.enabled === true,
+      enabled: this.retrievalEnabled(configuration),
       ingestionEnabled: configuration.knowledge.ingestion?.enabled === true,
       hasMore: sources.length > limit,
       lastRefreshAt:
@@ -641,21 +667,20 @@ module.exports = {
   },
   /** Returns operator-safe assistant knowledge readiness without widening source access. */
   readiness: function (request) {
-    const configuration = this.configuration();
+    return this.withConfiguration(request, configuration => this.readinessWithConfiguration(request, configuration));
+  },
+  /** Evaluates this read or command using the resolved source policy. */
+  readinessWithConfiguration: function (request, configuration) {
     if (configuration.knowledge?.generationPublication?.enabled === true)
       return SERVICE.DefaultCopilotKnowledgeReadinessService.readiness(request);
     const knowledge = configuration.knowledge || {};
-    const providers = configuration.providers || {};
+    const providers = configuration.api?.enabled === true
+      ? SERVICE.DefaultCopilotOrchestrationService?.providerConfiguration?.(configuration) || {}
+      : configuration.providers || {};
     const adapters = providers.adapters || {};
-    const defaultAdapter = (providers.default || {}).adapter;
-    const enabledAdapters = Object.entries(adapters).filter(
-      (entry) => entry[1] && entry[1].enabled === true,
-    );
-    const selectedAdapter =
-      typeof defaultAdapter === "string" &&
-      Object.hasOwn(adapters, defaultAdapter)
-        ? adapters[defaultAdapter]
-        : undefined;
+    const { adapterName: defaultAdapter, adapter: selectedAdapter } =
+      SERVICE.DefaultCopilotProviderService?.getEffectiveConfiguration({ configuration: providers }) || {};
+    const enabledAdapters = Object.values(adapters).filter(adapter => adapter?.enabled === true);
     const modelConfigured = !!(
       selectedAdapter &&
       selectedAdapter.model &&
@@ -665,8 +690,7 @@ module.exports = {
       providers.enabled === true &&
       !!selectedAdapter &&
       selectedAdapter.enabled === true;
-    const retrievalEnabled =
-      knowledge.retrieval && knowledge.retrieval.enabled === true;
+    const retrievalEnabled = this.retrievalEnabled(configuration);
     const ingestionEnabled =
       knowledge.ingestion && knowledge.ingestion.enabled === true;
     const registryConfiguration = knowledge.sourceRegistry || {};
@@ -709,11 +733,7 @@ module.exports = {
       (report) => String(report.state) === "FAILED",
     ).length;
     const notIndexed = Math.max(0, enabledSources.length - indexed - failed);
-    if (
-      knowledge.retrieval &&
-      knowledge.retrieval.enabled === true &&
-      enabledSources.length === 0
-    )
+    if (retrievalEnabled && enabledSources.length === 0)
       blockers.push({
         code: "COPILOT_KNOWLEDGE_SOURCES_MISSING",
         severity: "NEEDS_ATTENTION",
@@ -824,7 +844,10 @@ module.exports = {
   },
   /** Reindexes one registered source through a bounded service identity after explicit administrator authorization. */
   refresh: function (request) {
-    const configuration = this.configuration();
+    return this.withConfiguration(request, configuration => this.refreshWithConfiguration(request, configuration));
+  },
+  /** Evaluates this read or command using the resolved source policy. */
+  refreshWithConfiguration: function (request, configuration) {
     if (configuration.knowledge.workflowRefresh?.manualEnabled === true)
       throw new CLASSES.NodicsError("ERR_CPK_00023");
     const source = this.authorizeManagement(request, configuration);
@@ -837,9 +860,10 @@ module.exports = {
       sourceCode: source.code,
       indexTenant: request.tenant,
       indexVersion: source.version,
-      locale: request.locale || "en",
-      assertCurrent: () =>
-        this.authorizeManagement(request, this.configuration()),
+      locale: request.locale,
+      assertCurrent: () => this.withConfiguration(
+        request, fresh => this.authorizeManagement(request, fresh),
+      ),
       securityContext: {
         channel: "SYSTEM",
         actor: "copilot-knowledge-refresh",
@@ -859,7 +883,48 @@ module.exports = {
   },
   /** Searches only sources permitted for the trusted caller context. @param {Object} request Retrieval request. @returns {Promise<Object>} Cited evidence context. */
   search: function (request) {
-    const configuration = this.configuration();
+    return this.withConfiguration(request, configuration =>
+      SERVICE.DefaultCopilotKnowledgeDefinitionService
+        ? this.searchWithDefinitions(request, configuration)
+        : this.searchRegistered(request, configuration));
+  },
+  /** Combines authorized legacy evidence and approved model generations through the Knowledge boundary. */
+  searchWithDefinitions: async function (request, configuration) {
+    const legacy = this.retrievalEnabled(configuration)
+      ? await this.searchRegistered(request, configuration)
+      : { evidence: [], citations: [], insufficientEvidence: true };
+    const owner = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+    if (!owner) return legacy;
+    const context = this.securityContext(request, configuration);
+    const sources = await owner.evidenceSources(request, context);
+    if (!sources.length) return legacy;
+
+    const knowledge = configuration.knowledge || {};
+    const models = await SERVICE.DefaultCopilotKnowledgeRetrievalService.search({
+      query: request.query, size: request.size, indexTenant: request.indexTenant,
+      registry: { revision: sources.map(source => source.sourcePolicyDigest).join("|"), sources },
+      securityContext: context, policyConfiguration: configuration.policy || {},
+      configuration: {
+        ...knowledge.retrieval, enabled: true,
+        indexConfigurationCode: settings.current().text("ingestion", "indexConfigurationCode", knowledge.ingestion),
+      },
+      indexConfiguration: { indexName: settings.current().text("ingestion", "indexName", knowledge.ingestion) },
+      authData: request.authData, publicationEnabled: true,
+      assertCurrent: async () => {
+        const current = await owner.evidenceSources(request, context);
+        if (sources.some(source => !current.some(item =>
+          item.code === source.code && item.sourcePolicyDigest === source.sourcePolicyDigest)))
+          throw new CLASSES.NodicsError("ERR_CPK_00014");
+      },
+    });
+    const size = settings.current().evidenceLimit(SERVICE.DefaultCopilotKnowledgeRetrievalService.resultSize(request.size, knowledge.retrieval), context.tenant);
+    const evidence = [...models.evidence, ...legacy.evidence].slice(0, size);
+    const ids = new Set(evidence.map(item => item.id));
+    const citations = [...models.citations, ...legacy.citations].filter(item => ids.has(item.id));
+    return { evidence, citations, insufficientEvidence: evidence.length === 0 };
+  },
+  /** Preserves registered repository, published content and source-group retrieval during adoption. */
+  searchRegistered: function (request, configuration) {
     const knowledge = configuration.knowledge || {};
     const context = this.securityContext(request, configuration);
     if (
@@ -891,15 +956,14 @@ module.exports = {
       registry: scope.registry,
       securityContext: context,
       policyConfiguration: configuration.policy || {},
-      configuration: knowledge.retrieval || {},
+      configuration: { ...knowledge.retrieval, enabled: this.retrievalEnabled(configuration) },
       indexConfiguration: {
         indexName:
-          (knowledge.ingestion || {}).indexName ||
-          "discoveryDocumentProjection",
+          settings.current().text("ingestion", "indexName", knowledge.ingestion),
       },
       publicationEnabled,
-      assertCurrent: () => {
-        const fresh = this.configuration();
+      assertCurrent: () => this.withConfiguration(request, fresh => {
+        if (!this.retrievalEnabled(fresh)) throw new CLASSES.NodicsError("ERR_CPK_00014");
         const currentContext = this.securityContext(request, fresh);
         const current = this.groupScope(
           fresh,
@@ -924,7 +988,7 @@ module.exports = {
           )
         )
           throw new CLASSES.NodicsError("ERR_CPK_00014");
-      },
+      }),
       authData: request.authData,
     });
   },

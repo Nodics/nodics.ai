@@ -14,6 +14,7 @@
 /** @module elastic/test/deleteAcknowledgementProxy
  * @description Forwards one disposable loopback provider transport and can drop the successful response of one exact index delete. No payloads or credentials are retained.
  * @layer test @owner elastic
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const http = require("node:http");
 const { once } = require("node:events");

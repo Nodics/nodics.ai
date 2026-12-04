@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/dataCore/src/service/proc/handler/defaultSchemaDataHandlerService
  * @description Implements nData default schema data handler service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -57,7 +57,7 @@ module.exports = {
 
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating request to process schema data handler');
-        if (!request.models) {
+        if (!Array.isArray(request.models)) {
             process.error(request, response, new CLASSES.DataError('ERR_DATA_00003', 'Invalid data object to process'));
         } else {
             process.nextSuccess(request, response);
@@ -258,52 +258,37 @@ module.exports = {
 
      */
 
-    processModels: function (request, options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (options.pendingModels && options.pendingModels.length > 0) {
-                let model = options.pendingModels.shift();
-                if (SERVICE.DefaultImportDiagnosticsService) {
-                    SERVICE.DefaultImportDiagnosticsService.increment(request, 'recordsDispatched', 1);
-                }
-                SERVICE.DefaultPipelineService.start('processModelImportPipeline', {
+    processModels: async function (request, options) {
+        const diagnostics = SERVICE.DefaultImportDiagnosticsService;
+        for (const model of options.pendingModels || []) {
+            diagnostics?.increment(request, 'recordsDispatched', 1);
+            try {
+                await SERVICE.DefaultPipelineService.start('processModelImportPipeline', {
                     tenant: request.tenant,
-                    authData: {
-                        userGroups: request.header.options.userGroups
-                    },
+                    authData: { userGroups: request.header.options.userGroups },
                     moduleName: request.moduleName,
                     header: request.header,
                     dataModel: model,
                     importRun: request.importRun,
                     sourceDataFile: request.sourceDataFile,
                     inputPath: request.inputPath
-                }, {}).then(success => {
-                    if (SERVICE.DefaultImportDiagnosticsService) {
-                        SERVICE.DefaultImportDiagnosticsService.increment(request, 'recordsSucceeded', 1);
-                    }
-                    _self.processModels(request, options).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    if (SERVICE.DefaultImportDiagnosticsService) {
-                        SERVICE.DefaultImportDiagnosticsService.addFailure(request, {
-                            tenant: request.tenant,
-                            owningModule: request.header && request.header.options && request.header.options.owningModule,
-                            targetModule: request.header && request.header.options && request.header.options.moduleName,
-                            headerName: request.header && request.header.options && (request.header.options.dataFilePrefix || request.header.options.schemaName || request.header.options.indexName),
-                            schemaName: request.header && request.header.options && request.header.options.schemaName,
-                            indexName: request.header && request.header.options && request.header.options.indexName,
-                            operation: request.header && request.header.options && request.header.options.operation,
-                            error: error
-                        });
-                    }
-                    reject(error);
+                }, {});
+            } catch (error) {
+                const header = request.header?.options;
+                diagnostics?.addFailure(request, {
+                    tenant: request.tenant,
+                    owningModule: header?.owningModule,
+                    targetModule: header?.moduleName,
+                    headerName: header?.dataFilePrefix || header?.schemaName || header?.indexName,
+                    schemaName: header?.schemaName,
+                    indexName: header?.indexName,
+                    operation: header?.operation,
+                    error
                 });
-            } else {
-                resolve(true);
+                throw error;
             }
-        });
+            diagnostics?.increment(request, 'recordsSucceeded', 1);
+        }
+        return true;
     }
 };

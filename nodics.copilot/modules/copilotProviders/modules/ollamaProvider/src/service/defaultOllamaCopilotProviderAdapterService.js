@@ -10,12 +10,15 @@
  */
 'use strict';
 
+const providerOwner = require('../../../copilotProvider/src/service/defaultCopilotProviderService');
+const ownerDefaults = require('../../config/properties').copilot.providers.adapters.ollama.connection;
+
 /** @module ollamaProvider/src/service/defaultOllamaCopilotProviderAdapterService @description Maps the Copilot provider contract to Ollama's local HTTP chat API with bounded responses and loopback-only defaults. @layer service @owner ollamaProvider @override Projects may override mapping, transport, or normalization while preserving provider contract version 1. */
 module.exports = {
     /** Builds and validates an Ollama URL from adapter properties. @param {Object} connection Connection properties. @param {string} resourcePath Configured API path. @returns {string} Validated URL. */
     buildUrl: function (connection, resourcePath) {
         const url = new URL(
-            (connection.protocol || 'http:') +
+            (connection.protocol ?? ownerDefaults.protocol) +
                 '//' +
                 connection.host +
                 ':' +
@@ -73,65 +76,15 @@ module.exports = {
             throw new Error('COPILOT_OLLAMA_FETCH_UNAVAILABLE');
         return implementation;
     },
-    /** Executes a cancellable HTTP request, retaining its deadline through body consumption. @param {string} url Target URL. @param {Object} init Fetch options. @param {Object} connection Connection properties. @param {Object} dependencies Runtime dependencies. @param {Function} [consume] Response consumer inside the deadline. @returns {Promise<Object>} Response or consumed result. */
+    /** Keeps the adapter fetch hook and delegates the request deadline to the shared provider owner. */
     request: function (url, init, connection, dependencies, consume) {
-        const controller = new AbortController();
-        const timeout = setTimeout(
-            () => controller.abort(),
-            Number(connection.timeoutMs)
-        );
-        const externalSignal = dependencies && dependencies.signal;
-        const abort = () => controller.abort();
-        if (externalSignal) {
-            externalSignal.addEventListener('abort', abort, { once: true });
-            if (externalSignal.aborted) abort();
-        }
-        return Promise.resolve()
-            .then(() => {
-                controller.signal.throwIfAborted();
-                return this.resolveFetch(dependencies)(
-                    url,
-                    Object.assign({}, init, { signal: controller.signal })
-                );
-            })
-            .then((response) => (consume ? consume(response) : response))
-            .finally(() => {
-                clearTimeout(timeout);
-                if (externalSignal)
-                    externalSignal.removeEventListener('abort', abort);
-            });
+        const owner = global.SERVICE?.DefaultCopilotProviderService || providerOwner;
+        return owner.requestHttp(url, init, connection, { ...dependencies, fetch: this.resolveFetch(dependencies) }, consume);
     },
-    /** Reads a bounded response without buffering an unbounded network body. @param {Response} response HTTP response. @param {number} maximumBytes Allowed response bytes. @returns {Promise<string>} Decoded response text. */
-    readResponseText: async function (response, maximumBytes) {
-        if (!Number.isSafeInteger(maximumBytes) || maximumBytes <= 0) {
-            throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_INVALID');
-        }
-        if (!response.body || typeof response.body.getReader !== 'function') {
-            const text = await response.text();
-            if (Buffer.byteLength(text) > maximumBytes) {
-                throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_EXCEEDED');
-            }
-            return text;
-        }
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let bytes = 0;
-        let text = '';
-        try {
-            while (true) {
-                const part = await reader.read();
-                if (part.done) break;
-                bytes += part.value.byteLength;
-                if (bytes > maximumBytes) {
-                    throw new Error('COPILOT_PROVIDER_RESPONSE_LIMIT_EXCEEDED');
-                }
-                text += decoder.decode(part.value, { stream: true });
-            }
-            return text + decoder.decode();
-        } finally {
-            await reader.cancel().catch(() => undefined);
-            reader.releaseLock();
-        }
+    /** Uses the common provider response limit for both invocation and health checks. */
+    readResponseText: function (response, maximumBytes) {
+        const owner = global.SERVICE?.DefaultCopilotProviderService || providerOwner;
+        return owner.readResponseText(response, maximumBytes);
     },
     /** Maps one Ollama response to the provider-neutral shape. @param {Object} payload Ollama response. @returns {Object} Normalized adapter result. */
     normalize: function (payload) {
@@ -169,19 +122,13 @@ module.exports = {
         };
     },
     /** Invokes Ollama chat in non-streaming mode. @param {Object} request Copilot invocation. @param {Object} dependencies Runtime dependencies. @returns {Promise<Object>} Adapter response. */
-    invoke: function (request, dependencies) {
+    invoke: async function (request, dependencies) {
         const connection = request.adapter.connection || {};
         const body = this.buildRequestBody(
             Object.assign({}, request, { stream: false })
         );
-        const serialized = JSON.stringify(body);
-        if (
-            Buffer.byteLength(serialized) >
-            Number(request.limits.maximumRequestBytes)
-        )
-            return Promise.reject(
-                new Error('COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED')
-            );
+        const owner = global.SERVICE?.DefaultCopilotProviderService || providerOwner;
+        const serialized = owner.serializeRequest(body, request.limits);
         const url = this.buildUrl(connection, connection.chatPath);
         return this.request(
             url,
@@ -217,19 +164,13 @@ module.exports = {
         return value ? JSON.parse(value) : null;
     },
     /** Invokes Ollama chat streaming and emits normalized chunks. @param {Object} request Copilot invocation. @param {Function} onEvent Chunk listener. @param {Object} dependencies Runtime dependencies. @returns {Promise<Object>} Final accumulated response. */
-    invokeStream: function (request, onEvent, dependencies) {
+    invokeStream: async function (request, onEvent, dependencies) {
         const connection = request.adapter.connection || {};
         const body = this.buildRequestBody(
             Object.assign({}, request, { stream: true })
         );
-        const serialized = JSON.stringify(body);
-        if (
-            Buffer.byteLength(serialized) >
-            Number(request.limits.maximumRequestBytes)
-        )
-            return Promise.reject(
-                new Error('COPILOT_PROVIDER_REQUEST_LIMIT_EXCEEDED')
-            );
+        const owner = global.SERVICE?.DefaultCopilotProviderService || providerOwner;
+        const serialized = owner.serializeRequest(body, request.limits);
         const url = this.buildUrl(connection, connection.chatPath);
         return this.request(
             url,

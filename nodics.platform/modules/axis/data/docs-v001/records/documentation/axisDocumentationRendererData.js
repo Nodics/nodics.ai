@@ -11,7 +11,12 @@
 
 "use strict";
 
-/** @description Nodics Axis documentation renderer mappings owned by the Axis client. */
+/**
+ * @module axis/data/docs-v001/records/documentation/axisDocumentationRendererData
+ * @owner axis
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Nodics Axis documentation renderer mappings owned by the Axis client. */
 module.exports = {
   "record0": {
     "code": "axisDocumentationArticlePageType",

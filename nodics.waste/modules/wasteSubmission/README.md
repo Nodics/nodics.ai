@@ -25,3 +25,10 @@ Draft edits/photo replacement invalidate the saved estimate; confirmation replay
 remains idempotent. A valid partial assessment may retain supported input metrics
 and explicit reasons for unavailable outcomes; this policy does not manufacture
 carbon factors or certify credits. Provider failures cannot be treated as success.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteSubmission.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

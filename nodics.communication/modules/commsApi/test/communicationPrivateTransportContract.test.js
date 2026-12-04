@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module commsApi/test/communicationPrivateTransportContract @description Deferred exact-entry, private verification context, redacted failures and unchanged callback transport fixtures. Behavioral execution is NOT RUN in this source increment. @layer test @owner commsApi */
+/**
+ * @module commsApi/test/communicationPrivateTransportContract
+ * @description Deferred exact-entry, private verification context, redacted failures and unchanged callback
+ *   transport fixtures. Behavioral execution is NOT RUN in this source increment.
+ * @layer test
+ * @owner commsApi
+ * @override Extend the commsApi test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const controller = require("../src/controller/defaultCommunicationApiController"),

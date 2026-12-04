@@ -16,6 +16,8 @@
  * @owner backoffice
  * @override Projects may replace polling policy while preserving exact-origin safety, freshness, low disclosure, and non-blocking registration.
  */
+const bounds = require('../../utils/operationBounds');
+
 module.exports = {
     _observations: new Map(),
     _inflight: new Map(),
@@ -36,7 +38,15 @@ module.exports = {
     /** Completes availability observer initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns layered health-observation policy. */
-    getConfiguration: function () { return (CONFIG.get('backofficeRegistry') || {}).availability || {}; },
+    getConfiguration: function () {
+        const policy = CONFIG.get('backofficeRegistry')?.availability;
+        if (policy?.enabled !== true ||
+            !['timeoutMs', 'maxResponseBytes', 'refreshIntervalMs', 'failureRetryIntervalMs', 'maxFailureBackoffMs',
+                'maxConcurrentObservations', 'staleAfterMs'].every(key => bounds.valid(policy[key])) ||
+            !bounds.valid(policy.maxQueuedObservations) ||
+            !Number.isFinite(policy.failureBackoffMultiplier) || policy.failureBackoffMultiplier < 1) return { enabled: false };
+        return policy;
+    },
     /** Returns the stable process-instance observation key. */
     getKey: function (registration) { return String(registration && registration.instanceId || ''); },
     /** Returns the target module's low-disclosure readiness status without retaining its response. */
@@ -44,6 +54,7 @@ module.exports = {
         let key = this.getKey(registration);
         if (!key || !registration.clientCallable || !registration.endpoint) return false;
         let policy = this.getConfiguration();
+        if (!policy.enabled) return false;
         this._metrics.attempts++;
         let previous = this._observations.get(key);
         let attemptedAt = new Date().toISOString();
@@ -52,8 +63,8 @@ module.exports = {
             let endpointPolicy = SERVICE.DefaultBackofficeDiscoveryService;
             if (!endpointPolicy || typeof endpointPolicy.buildObservedUrl !== 'function') throw new Error('BackOffice endpoint policy is unavailable');
             let uri = endpointPolicy.buildObservedUrl(registration, registration.healthPath || '/nodics/system/v0/health/ready', policy.allowedHosts || []);
-            let request = SERVICE.DefaultModuleService.buildExternalRequest({ uri: uri, methodName: 'GET', timeoutMs: Number(policy.timeoutMs || 1000),
-                maxAttempts: 1, maxResponseBytes: Number(policy.maxResponseBytes || 65536), followRedirects: policy.allowRedirects === true });
+            let request = SERVICE.DefaultModuleService.buildExternalRequest({ uri: uri, methodName: 'GET', timeoutMs: policy.timeoutMs,
+                maxAttempts: 1, maxResponseBytes: policy.maxResponseBytes, followRedirects: policy.allowRedirects === true });
             let response = await SERVICE.DefaultModuleService.fetch(request);
             let data = response && response.data || response;
             let state = data && data.status === 'UP' ? 'UP' : 'UNAVAILABLE';
@@ -140,8 +151,9 @@ module.exports = {
     /** Publishes one sanitized operational transition through the configured Nodics event capability. */
     publishTransition: async function (registration, previous, current) {
         let events = this.getConfiguration().events || {};
-        if (events.enabled === false) return false;
-        let publisher = SERVICE[events.publisherService || 'DefaultEventService'];
+        if (events.enabled !== true || !['publisherService', 'eventName', 'target', 'type'].every(
+            key => typeof events[key] === 'string' && events[key].length > 0)) return false;
+        let publisher = SERVICE[events.publisherService];
         if (!publisher || typeof publisher.publish !== 'function') return false;
         let data = {
             moduleName: String(registration && registration.moduleName || ''),
@@ -162,9 +174,9 @@ module.exports = {
         this._metrics.publicationAttempts++;
         try {
             await publisher.publish({ tenant: CONFIG.get('defaultTenant') || 'default', active: true,
-                event: events.eventName || 'backoffice.availability.changed', sourceName: 'backoffice',
+                event: events.eventName, sourceName: 'backoffice',
                 sourceId: typeof NODICS !== 'undefined' && NODICS.getNodeName ? NODICS.getNodeName() || 'default' : 'default',
-                target: events.target || 'backoffice', state: 'NEW', type: events.type || 'ASYNC',
+                target: events.target, state: 'NEW', type: events.type,
                 targetType: typeof ENUMS !== 'undefined' && ENUMS.TargetType && ENUMS.TargetType.MODULE ? ENUMS.TargetType.MODULE.key : 'MODULE', data: data });
             this._metrics.publicationSuccesses++;
             return true;
@@ -187,12 +199,12 @@ module.exports = {
         if (!this._moduleRegistrations.has(moduleName)) this._moduleRegistrations.set(moduleName, new Map());
         this._moduleRegistrations.get(moduleName).set(key, Object.assign({}, registration));
         let previous = this._observations.get(key);
-        let refreshIntervalMs = Math.max(1, Number(policy.refreshIntervalMs || 10000));
+        let refreshIntervalMs = policy.refreshIntervalMs;
         if (previous && previous.state === 'UNAVAILABLE') {
-            let failureRetryIntervalMs = Math.max(1, Number(policy.failureRetryIntervalMs || refreshIntervalMs));
-            let backoffMultiplier = Math.max(1, Number(policy.failureBackoffMultiplier || 2));
+            let failureRetryIntervalMs = policy.failureRetryIntervalMs;
+            let backoffMultiplier = policy.failureBackoffMultiplier;
             let backoffExponent = Math.max(0, Number(previous.failureCount || 1) - 1);
-            refreshIntervalMs = Math.min(Number(policy.maxFailureBackoffMs || 60000),
+            refreshIntervalMs = Math.min(policy.maxFailureBackoffMs,
                 failureRetryIntervalMs * Math.pow(backoffMultiplier, backoffExponent));
         }
         if (previous && Date.now() - Date.parse(previous.attemptedAt) < refreshIntervalMs) {
@@ -203,7 +215,7 @@ module.exports = {
             this._metrics.inflightDeduplications++;
             return this._inflight.get(key);
         }
-        if (this._queue.length >= Number(policy.maxQueuedObservations || 10000)) {
+        if (this._activeObservations >= policy.maxConcurrentObservations && this._queue.length >= policy.maxQueuedObservations) {
             this._metrics.queueRejected++;
             this.removeScheduledRegistration(key, moduleName);
             return Promise.resolve(false);
@@ -221,7 +233,9 @@ module.exports = {
     },
     /** Runs or queues one observation under the layered process concurrency ceiling. */
     enqueueObservation: function (registration) {
-        let limit = Math.max(1, Number(this.getConfiguration().maxConcurrentObservations || 32));
+        const policy = this.getConfiguration();
+        if (!policy.enabled) return Promise.resolve(false);
+        const limit = policy.maxConcurrentObservations;
         if (this._activeObservations < limit) return this.runObservation(registration);
         this._metrics.queued++;
         return new Promise((resolve, reject) => this._queue.push({ registration: registration, resolve: resolve, reject: reject }));
@@ -266,7 +280,9 @@ module.exports = {
     getInstanceAvailability: function (instanceId) {
         let observation = this._observations.get(String(instanceId || ''));
         if (!observation) return { state: 'UNKNOWN', freshness: 'MISSING', reasonCode: 'OBSERVATION_MISSING' };
-        let staleAfterMs = Math.max(1, Number(this.getConfiguration().staleAfterMs || 30000));
+        const policy = this.getConfiguration();
+        if (!policy.enabled) return { state: 'UNKNOWN', freshness: 'MISSING', reasonCode: 'OBSERVATION_POLICY_UNAVAILABLE' };
+        const staleAfterMs = policy.staleAfterMs;
         if (Date.now() - Date.parse(observation.observedAt) > staleAfterMs) {
             this._metrics.staleReads++;
             return { state: 'UNKNOWN', freshness: 'STALE', observedAt: observation.observedAt,

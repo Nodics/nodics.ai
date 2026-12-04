@@ -9,7 +9,14 @@
 
  */
 
-/** @module editorial/test/editorialOnlineProjectionService @description Qualifies Staged transport, original activation recovery and exact command acknowledgements without runtime data access. @layer test @owner editorial */
+/**
+ * @module editorial/test/editorialOnlineProjectionService
+ * @description Qualifies Staged transport, original activation recovery and exact command acknowledgements
+ *   without runtime data access.
+ * @layer test
+ * @owner editorial
+ * @override Extend the editorial test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -30,7 +37,7 @@ function setup(t) {
     const pointer = () => ({ version: null, revision: 0, projectionCodes: [], deployment: null, activation: state.activation, ...state.pointer });
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     global.CONFIG = { get: key => key === 'editorial' ? config : undefined };
-    global.SERVICE = { Transport: Object.fromEntries(['status', 'deploy', 'rollback', 'withdraw'].map(operation => [operation, async (payload, scope) => {
+    global.SERVICE = { ...require('./helpers/editorialOwnerServices'), Transport: Object.fromEntries(['status', 'deploy', 'rollback', 'withdraw'].map(operation => [operation, async (payload, scope) => {
         assert.equal(scope, request); calls.push({ operation, payload });
         if (operation === 'status') return pointer();
         if (operation === 'deploy') return state.result;
@@ -161,4 +168,27 @@ for (const defect of ['missing', 'kind', 'source', 'activation', 'hash', 'revisi
     }[defect]);
     await assert.rejects(source.withdraw(f.publication, f.request));
     assert.equal(f.calls.length, 0); assert.equal(f.state.sourceReads, 0);
+});
+
+test('publishes only the reviewed public author fields into the immutable site/locale payload and never backfills old projections', async t => {
+    const f = setup(t);
+    const policy = require('../src/service/defaultEditorialAuthorPolicyService');
+    SERVICE.DefaultEditorialAuthorPolicyService = policy;
+    const version = SERVICE.DefaultEditorialPublicationVersionProviderService.getVersion;
+    const author = { code: 'reviewer', displayName: 'Reviewed name', active: true, status: 'ACTIVE', biography: 'private control' };
+    SERVICE.DefaultEditorialAuthorService = { get: async () => ({ code: 'SUC_FIND_00000', result: [author] }) };
+    const legacy = await source.buildProjectionModels(f.publication, f.request);
+    for (const row of legacy.projections) assert.equal(row.payload.authors, undefined);
+    SERVICE.DefaultEditorialPublicationVersionProviderService.getVersion = async (...params) => {
+        const row = {...await version(...params), authorCodes: ['reviewer']};
+        row.decisionEvidence = { action: 'APPROVE', byline: await policy.capture(f.request,row) };
+        return row;
+    };
+    const result = await source.buildProjectionModels(f.publication,f.request);
+    for (const row of result.projections) {
+        assert.deepEqual(row.payload.authors,[{code:'reviewer',displayName:'Reviewed name'}]);
+        assert.ok(!JSON.stringify(row.payload).includes('private control'));
+        assert.equal(row.sourceHash, crypto.createHash('sha256').update(JSON.stringify(row.payload)).digest('hex'));
+        assert.ok(!policy.publicAuthorsMatch(row.payload.authorCodes,[author]));
+    }
 });

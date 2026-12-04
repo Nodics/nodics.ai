@@ -11,21 +11,28 @@
 
 'use strict';
 
+const ownerDefaults = require('../config/properties').wcmsExperience;
 const assert = require('node:assert/strict');
 const projection = require('../src/service/defaultWcmsExperienceProjectionService');
 
-/** @module wcmsExperience/test/wcmsExperienceProjectionAdapterContract @description Verifies WCMS Experience requires targeted Discovery lookup and never substitutes fixtures. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/wcmsExperienceProjectionAdapterContract
+ * @description Verifies WCMS Experience requires targeted Discovery lookup and never substitutes fixtures.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 
 (async () => {
     let searchCalls = [];
     global.CONFIG = {
         get: key => key === 'wcmsExperience' ? {
-            resolver: {
+            resolver: { ...ownerDefaults.resolver,
                 fallbackTargetType: 'DEFAULT',
                 fallbackTargetCode: '*',
                 maxComponents: 25
             },
-            projection: {
+            projection: { ...ownerDefaults.projection,
                 provider: 'DISCOVERY',
                 ownerType: 'WCMS_EXPERIENCE',
                 indexConfigurationCode: 'cmsExperiencePlacement',
@@ -59,7 +66,7 @@ const projection = require('../src/service/defaultWcmsExperienceProjectionServic
         }
     };
 
-    let result = await projection.findPlacements({
+    let result = await projection.findDiscoveryPlacements({
         tenant: 'default',
         authData: { groups: ['anonymousGroup'] },
         site: 'agoraApparelSite',
@@ -85,7 +92,7 @@ const projection = require('../src/service/defaultWcmsExperienceProjectionServic
     assert.equal(searchCalls[0].searchOptions.pageSize, 25);
 
     global.SERVICE.DefaultDiscoveryRuntimeService.search = async () => [];
-    result = await projection.findPlacements({
+    result = await projection.findDiscoveryPlacements({
         site: 'agoraApparelSite',
         pageType: 'PRODUCT_LISTING',
         targetType: 'COLLECTION',

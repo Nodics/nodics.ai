@@ -14,10 +14,14 @@
  * @description Guards post-reset readiness evidence generation without adding project-owned topology descriptors.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 import writeEnvironment from './helpers/environmentFixture.cjs';
+import { localRecoverySnapshot } from '../src/service/project/defaultProjectLocalRecoveryReadinessService.mjs';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -57,7 +61,7 @@ test('post-reset readiness report derives recovery evidence from environment top
     });
     writeProperties(platform, {
       runtimeRole: { code: 'PLATFORM' },
-      servers: { default: { endpoint: { httpPort: 4310 } } },
+      servers: { default: { endpoint: { httpHost: '::1', httpPort: 4310 } } },
     });
 
     const report = await buildPostResetReadinessReport(projectRoot, 'recoveryLocal');
@@ -70,10 +74,23 @@ test('post-reset readiness report derives recovery evidence from environment top
     assert(report.sections.some(section => section.id === 'documentation'));
     assert(report.sections.some(section => section.id === 'assistant'));
     assert.equal(report.sections.find(section => section.id === 'browserValidation').state, 'NEEDS_ATTENTION');
-    assert.equal(report.sections.find(section => section.id === 'runtimes').evidence.runtimes[0].server, 'platformServer');
+    assert.equal(report.sections.find(section => section.id === 'runtimes').state, 'SKIPPED');
+    const skipped = await buildPostResetReadinessReport(projectRoot, 'recoveryLocal', {
+      browserValidationEvidence: { state: 'SKIPPED' },
+    });
+    assert.equal(skipped.sections.find(section => section.id === 'browserValidation').state, 'SKIPPED');
+    const [runtime] = report.sections.find(section => section.id === 'runtimes').evidence.runtimes;
+    assert.equal(runtime.server, 'platformServer');
+    assert.equal(runtime.endpoint, 'http://[::1]:4310');
     assert.equal(report.sections.find(section => section.id === 'publishing').evidence.publicationProfiles[0], 'circaewaste');
     assert(report.commands.some(command => command.command === 'project:data-manifests'));
     assert.match(formatPostResetReadinessReport(report), /Post-reset readiness: acme\.recovery \/ recoveryLocal/);
+
+    const unavailable = await buildPostResetReadinessReport(projectRoot, 'recoveryLocal', {
+      live: true, accessToken: 'withheld-token', fetchImpl: () => assert.fail('Unexpected plaintext request'),
+    });
+    assert.equal(unavailable.exitCode, 4);
+    assert.equal(unavailable.sections.find(section => section.id === 'bootstrap').state, 'NOT_CONFIGURED');
 
     const passedReport = await buildPostResetReadinessReport(projectRoot, 'recoveryLocal', {
       now: new Date('2026-09-24T00:10:00.000Z'),
@@ -114,6 +131,20 @@ test('post-reset readiness report derives recovery evidence from environment top
     assert.equal(staleSection.evidence.latestEvidence.maxAgeSeconds, 3600);
   } finally {
     fs.rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('both readiness CLIs reject credential arguments before reading or writing project state', () => {
+  for (const name of ['defaultProjectPostResetReadinessService', 'defaultProjectLocalRecoveryReadinessService']) {
+    const cli = fileURLToPath(new URL('../src/service/project/' + name + '.mjs', import.meta.url));
+    for (const args of [['--access-token', 'private-fixture-marker'], ['--access-token=private-fixture-marker']]) {
+      const result = spawnSync(process.execPath, [cli, ...args], {
+        encoding: 'utf8', env: { ...process.env, NODICS_PROJECT_ROOT: path.join(os.tmpdir(), 'absent-readiness-project') },
+      });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Use --access-token-file or NODICS_BACKOFFICE_ACCESS_TOKEN/);
+      assert.doesNotMatch(result.stderr + result.stdout, /private-fixture-marker/);
+    }
   }
 });
 
@@ -159,22 +190,33 @@ test('post-reset readiness report parses authenticated BackOffice bootstrap evid
     });
     writeProperties(platform, {
       runtimeRole: { code: 'PLATFORM' },
-      servers: { default: { endpoint: { httpPort: 4312 } } },
+      servers: { default: { endpoint: { httpPort: 4312, httpsPort: 8312 } } },
     });
+    const previousTrust = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    try {
+      process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+      const untrusted = await buildPostResetReadinessReport(projectRoot, 'liveLocal', {
+        live: true, accessToken: 'withheld-token', fetchImpl: () => assert.fail('Unexpected request'),
+      });
+      assert.equal(untrusted.sections.find(section => section.id === 'bootstrap').state, 'NOT_CONFIGURED');
+    } finally {
+      if (previousTrust === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+      else process.env.NODE_TLS_REJECT_UNAUTHORIZED = previousTrust;
+    }
+    const privatePath = path.join(projectRoot, 'private.fixture');
+    fs.writeFileSync(privatePath, 'local-secret-token', { mode: 0o600 });
     let requestedUrl = '';
     let authorization = '';
     const report = await buildPostResetReadinessReport(projectRoot, 'liveLocal', {
       live: true,
-      accessToken: 'local-secret-token',
+      accessTokenFile: privatePath,
       fetchImpl: async (url, request) => {
         requestedUrl = String(url);
         authorization = request.headers.Authorization;
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return {
-              code: 'SUCCESS',
+        assert.equal(request.redirect, 'error');
+        return Response.json({
+              code: 'SUC_BOF_00004',
+              responseCode: 200,
               data: {
                 startupValidation: {
                   state: 'READY',
@@ -185,7 +227,7 @@ test('post-reset readiness report parses authenticated BackOffice bootstrap evid
                   findings: [],
                 },
                 modules: {
-                  backoffice: [{ instanceId: 'platformServer:backoffice', server: 'platformServer', state: 'ACTIVE' }],
+                  backoffice: [{ instanceId: 'platformServer:backoffice', server: 'platformServer', state: 'UP' }],
                   process: [{ instanceId: 'processServer:process', server: 'processServer', state: 'ACTIVE' }],
                 },
                 applicationInitializationProfiles: [
@@ -236,24 +278,60 @@ test('post-reset readiness report parses authenticated BackOffice bootstrap evid
                   ],
                 },
               },
-            };
-          },
-        };
+        });
       },
     });
 
-    assert.equal(requestedUrl, 'http://localhost:4312/nodics/backoffice/v0/bootstrap');
+    assert.equal(requestedUrl, 'https://localhost:8312/nodics/backoffice/v0/bootstrap');
     assert.equal(authorization, 'Bearer local-secret-token');
+    assert.equal(report.sections.find(section => section.id === 'runtimes').state, 'READY');
     assert.equal(report.contractVersion, 2);
     assert.equal(report.exitCode, 1);
     assert.equal(report.sections.find(section => section.id === 'bootstrap').state, 'READY');
     assert.equal(report.sections.find(section => section.id === 'moduleRegistry').state, 'READY');
     assert.equal(report.sections.find(section => section.id === 'imports').state, 'NOT_READY');
     assert.equal(report.sections.find(section => section.id === 'imports').evidence.readiness.source, 'NIMPORT_RELEASE_READINESS');
+    const snapshot = localRecoverySnapshot(report, 'private-recovery.json');
+    assert.equal(snapshot.blockerCount, 1);
+    assert.equal(snapshot.sections.find(section => section.id === 'imports').blockerCount, 1);
+    assert.equal(snapshot.blockers[0].code, 'IMPORTS_READINESS_NOT_EXPOSED');
+    assert.equal(snapshot.blockers[0].action, 'Open Data Releases');
     assert.equal(report.sections.find(section => section.id === 'applications').evidence.applications.total, 1);
     assert.equal(report.sections.find(section => section.id === 'applications').title, 'Customer application readiness');
     assert.equal(report.sections.find(section => section.id === 'documentation').evidence.documentation.total, 1);
     assert.doesNotMatch(JSON.stringify(report), /local-secret-token/);
+
+    const check = fetchImpl => buildPostResetReadinessReport(projectRoot, 'liveLocal', {
+      live: true, accessTokenFile: privatePath, fetchImpl,
+    });
+    const data = {
+      startupValidation: { state: 'READY' },
+      modules: { backoffice: [{ server: 'otherServer', state: 'UP' }] },
+      applicationInitializationProfiles: [{ code: 'configured' }],
+      documentationSources: [{ id: 'unknown' }],
+    };
+    const state = (report, section) => report.sections.find(entry => entry.id === section).state;
+    const partial = await check(() => Response.json({ code: 'SUC_BOF_00004', data }));
+    assert.equal(state(partial, 'runtimes'), 'NOT_READY');
+    assert.equal(state(partial, 'documentation'), 'NEEDS_ATTENTION');
+    assert.equal(state(partial, 'applications'), 'NEEDS_ATTENTION');
+    data.modules.backoffice = [null];
+    const malformed = await check(() => Response.json({ code: 'SUC_BOF_00004', data }));
+    assert.equal(state(malformed, 'moduleRegistry'), 'NOT_READY');
+    for (const response of [
+      new Response('private diagnostic fragment'), new Response(null, { status: 302 }),
+      Response.json({ code: 'SUC_FIND_00000', data }),
+      Response.json({ code: 'SUC_BOF_00004', responseCode: 403, data }),
+      Response.json({ code: 'SUC_BOF_00004', failed: true, data }),
+      Response.json({ code: 'SUC_BOF_00004', data, result: data }),
+    ]) {
+      const rejected = await check(() => response);
+      assert.equal(state(rejected, 'bootstrap'), 'NOT_READY');
+      assert.doesNotMatch(JSON.stringify(rejected), /private diagnostic fragment/);
+    }
+    const unreachable = await check(() => { throw new Error('private transport fragment'); });
+    assert.equal(state(unreachable, 'bootstrap'), 'UNREACHABLE');
+    assert.doesNotMatch(JSON.stringify(unreachable), /private transport fragment/);
   } finally {
     fs.rmSync(projectRoot, { recursive: true, force: true });
   }
@@ -277,7 +355,7 @@ test('post-reset readiness report classifies unauthorized live bootstrap without
     });
     writeProperties(platform, {
       runtimeRole: { code: 'PLATFORM' },
-      servers: { default: { endpoint: { httpPort: 4313 } } },
+      servers: { default: { endpoint: { httpPort: 4313, httpsPort: 8313 } } },
     });
     const report = await buildPostResetReadinessReport(projectRoot, 'unauthorizedLocal', {
       live: true,

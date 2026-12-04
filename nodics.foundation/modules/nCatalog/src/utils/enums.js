@@ -12,7 +12,7 @@
 /**
  * @module nodics.foundation/modules/nCatalog/src/utils/enums.js
  * @description Provides shared catalog enum definition exports.
- * @layer utils
+ * @layer config
  * @owner catalog
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

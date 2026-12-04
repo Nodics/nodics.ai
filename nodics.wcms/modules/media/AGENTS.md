@@ -54,7 +54,7 @@ messages or confuse executable data releases with numeric Process graph versions
 
 ## Configuration Contract
 
-Reusable defaults belong in `nodics.wcms/media/config/properties.js`.
+Reusable defaults belong in [the Media module’s properties](config/properties.js).
 
 Project, environment, server, node, tenant, or customer layers may override:
 
@@ -162,7 +162,9 @@ Tests must cover positive, negative, boundary, contract, integration-ready, and 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared category `moduleInternal`.
+This module also contributes category policy through its own `config/properties.js`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 Publication defaults use nConfig's explicit publication-context binding in this
@@ -172,3 +174,11 @@ installed qualification and approvals remain independently required. Run
 `nodics.wcms/test/wcmsPublicationConfiguration.test.js` from Framework root.
 
 Cross-owner image readiness belongs to `DefaultMediaDependencyReadinessService`; do not duplicate its pointer/immutable-version/byte checks in consumers. The legacy `cmsMedia_` publication identity remains unchanged. Consumer selection and source-revision checks remain with their domain owner.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.media.accessDefinitions` and `data.dataReleases.contributionDefaults.media.processDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

@@ -13,9 +13,11 @@
 "use strict";
 /**
  * @module profile/test/enterpriseAdministratorOwnerAdmission
- * @description Deferred exact registration/membership constructor and held-Team admission fixtures; not installed qualification.
+ * @description Deferred exact registration/membership constructor and held-Team admission fixtures; not
+ *   installed qualification.
  * @layer test
  * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -102,8 +104,8 @@ function fixture() {
     current: async () => structuredClone(item),
     read,
     verifyRpc: async () => ({ executionGranted: true }),
-    assertWrite: (response) => {
-      assert.equal(response.code, "SUC_DBS_00000");
+    assertWrite: (response, operation = "update") => {
+      assert.equal(response.code, operation === "save" ? "SUC_SAVE_00000" : "SUC_UPD_00000");
     },
   };
   const memberships = {
@@ -135,7 +137,7 @@ function fixture() {
     get: async (request) => {
       assert.equal(team.ownsEnterpriseRead(request), true);
       const response = {
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: [structuredClone(enterprise)],
       };
       team.redactEnterprise(request, response);
@@ -166,7 +168,8 @@ function fixture() {
       true,
     );
     if (operation === "save") scope = structuredClone(command.model);
-    return { code: "SUC_DBS_00000", result: { matchedCount: 1 } };
+    return operation === "save" ? { code: "SUC_SAVE_00000", result: scope } :
+      { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
   };
   SERVICE.DefaultPrincipalScopeAssignmentService = {
     save: (command) => generated("save", command),
@@ -293,7 +296,7 @@ test("registration activation is exact active-only with fresh version/group prei
       assert.deepEqual(request.model, { active: true });
       f.person.active = true;
       f.person.authVersion += 1;
-      return { code: "SUC_DBS_00000", result: { matchedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { matchedCount: 1 } };
     },
   };
   f.registration.provisionOwned = async (owned) =>

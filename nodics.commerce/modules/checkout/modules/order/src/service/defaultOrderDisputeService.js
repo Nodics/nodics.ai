@@ -10,17 +10,21 @@
  */
 "use strict";
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 /** @module order/service/defaultOrderDisputeService @description Records customer-reviewed cancellation, refund and dispute requests in the canonical Order lifecycle store for manual review, with scoped operator resolution and no automatic money or ownership reversal. @layer service @owner order @override A deployment may configure eligible order prefixes; a future automatic reversal provider must coordinate all owning domains before changing this manual policy. */
+const { affirmative } = require("../utils/utils");
+const { isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
   /** Resolves deployment-specific manual review availability. */
-  policy: function () {
-    return (CONFIG.get("order") || {}).disputes || {};
+  policy: function (tenant) {
+    return (CONFIG.get("order", tenant) || {}).disputes || {};
   },
   /** Projects review intent from retained Store admission and current Digital owner policy; never grants reversal authority. */
   eligibility: async function (request, order) {
     const unavailable = { eligible: false, resolutions: [], reasonCode: "ORDER_REVIEW_UNAVAILABLE" };
     try {
-      if (request.authData?.principalType !== "customer") return unavailable;
+      if (request.authData?.principalType !== "customer" || !request.tenant ||
+          request.authData.tenant !== undefined && request.authData.tenant !== request.tenant) return unavailable;
       const scope = { ...request, enterpriseCode: order.enterpriseCode };
       const digital = SERVICE.DefaultDigitalCommerceEntitlementService;
       if (!digital?.listEntitlements || !digital.revocationPolicy) return unavailable;
@@ -34,7 +38,7 @@ module.exports = {
       if (decisions.some(decision => decision?.reasonCode === "DIGITAL_COUPON_PURCHASE_FINAL"))
         return { eligible: false, resolutions: [], reasonCode: "DIGITAL_COUPON_PURCHASE_FINAL" };
       // Finality describes the owned purchase even when manual review is not admitted.
-      await this.policyAdmission(scope, order, this.policy());
+      await this.policyAdmission(scope, order, this.policy(scope.tenant));
       // Ownership delivery has a separate domain reversal contract, not coupon review authority.
       if (items.some(item => item.digitalDeliveryType !== "COUPON_CODE")) return unavailable;
       const resolutions = ["DISPUTE", "CANCELLATION", "RETURN", "REFUND"].filter(type =>
@@ -53,7 +57,10 @@ module.exports = {
     const auth = input.authData || {},
       enterpriseCode = auth.enterpriseCode || auth.entCode,
       ownerId = auth.principalId || auth.code || auth.loginId;
-    if (!this.policy().enabled || !input.tenant || !enterpriseCode || !ownerId)
+    if (!input.tenant || auth.tenant !== undefined && auth.tenant !== input.tenant)
+      this.fail("Order review is unavailable");
+    const enabled = this.policy(input.tenant).enabled;
+    if (enabled !== undefined && enabled !== true || !enterpriseCode || !ownerId)
       this.fail("Order review is unavailable");
     return { ...input, enterpriseCode, ownerId, orderCode: input.code };
   },
@@ -69,25 +76,31 @@ module.exports = {
   /** Unwraps generated store results without treating update counts as records. */
   rows: function (value) {
     for (let n = 0; n < 7 && value && !Array.isArray(value); n++) {
+      if (!affirmative(value)) throw new Error("Order dispute owner read was unconfirmed");
       if (value.data !== undefined) value = value.data;
       else if (value.result !== undefined) value = value.result;
       else break;
     }
-    return Array.isArray(value) ? value : value?.code ? [value] : [];
+    if (Array.isArray(value)) return value;
+    if (affirmative(value) && typeof value.code === "string" && !value.code.startsWith("SUC_")) return [value];
+    throw new Error("Order dispute owner read returned no records");
   },
   /** Reads only manual dispute records within the authenticated enterprise. */
   records: async function (request, query) {
-    return this.rows(
-      await SERVICE.DefaultOrderLifecycleRequestService.get({
-        ...this.storage(request),
-        query: {
-          ...query,
-          enterpriseCode: request.enterpriseCode,
-          requestType: "DISPUTE",
-        },
-        searchOptions: { pageSize: 100, pageNumber: 1 },
-      }),
-    );
+    const selection = structuredClone({ ...query, tenant: request.tenant, enterpriseCode: request.enterpriseCode, requestType: "DISPUTE" });
+    const maximum = selection.code ? 1 : 100;
+    const receipt = await SERVICE.DefaultOrderLifecycleRequestService.get({
+      ...this.storage(request), query: structuredClone(selection),
+      searchOptions: { pageSize: selection.code ? 2 : maximum, pageNumber: 1 },
+    });
+    const rows = receipt?.result, count = receipt?.count;
+    if (receipt?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(receipt) || Object.hasOwn(receipt, "data") ||
+        !Array.isArray(rows) || !Number.isSafeInteger(count) || count < 0 || (selection.code && count > 1) ||
+        rows.length !== Math.min(count, maximum) || [receipt.total, receipt.totalCount].some(total => total !== undefined && total !== count) ||
+        new Set(rows.map(row => row?.code)).size !== rows.length ||
+        rows.some(row => typeof row?.code !== "string" || !row.code ||
+          Object.entries(selection).some(([key, value]) => !isDeepStrictEqual(row[key], value)))) this.fail("The scoped Order dispute records are unconfirmed");
+    return rows;
   },
   /** Projects the case and decision without unrelated order or payment evidence. */
   project: function (row) {
@@ -105,18 +118,19 @@ module.exports = {
       refund: row.evidence.refund,
     };
   },
-  /** Admits only a retained customer Cart Store or an explicit legacy prefix; request Store selectors never authorize review. */
-  policyAdmission: async function (request, order, policy) {
+  /** Resolves the Store from the original scoped Cart and checks the Order's own Store pin. */
+  retainedStore: async function (request, order) {
     let storeCode;
-    if (order.cartCode && SERVICE.DefaultCartService) {
-      const response = await SERVICE.DefaultCartService.get({ ...this.storage(request),
-        query: { tenant: request.tenant, enterpriseCode: request.enterpriseCode, ownerId: order.ownerId, code: order.cartCode },
-        searchOptions: { pageSize: 2, pageNumber: 1 } });
-      if (!response || response.error || response.success === false || response.code?.startsWith("ERR_"))
+    if (order.cartCode) {
+      let rows;
+      try {
+        rows = await SERVICE.DefaultOrderRefundExceptionService.rows(SERVICE.DefaultCartService, request, {
+          code: order.cartCode, enterpriseCode: request.enterpriseCode, ownerId: order.ownerId,
+        });
+      } catch (error) {
         this.fail("Retained Order Store evidence is unavailable");
-      const rows = this.rows(response);
-      if (rows.length !== 1 || rows[0].code !== order.cartCode || rows[0].tenant !== request.tenant ||
-        rows[0].enterpriseCode !== request.enterpriseCode || rows[0].ownerId !== order.ownerId ||
+      }
+      if (rows.length !== 1 ||
         typeof rows[0].storeCode !== "string" || !rows[0].storeCode ||
         order.evidence?.storeCode !== undefined && order.evidence.storeCode !== rows[0].storeCode)
         this.fail("Retained Order Store binding is unavailable or changed");
@@ -124,10 +138,49 @@ module.exports = {
     } else if (order.evidence?.storeCode !== undefined) {
       this.fail("Retained Order Cart Store cannot be verified");
     }
-    const legacy = policy.orderCodePrefixes?.some(prefix => typeof prefix === "string" && prefix && order.code.startsWith(prefix));
-    if (policy.enabled !== true || !(storeCode && policy.storeCodes?.[storeCode] === true || legacy))
-      this.fail("This order is outside the review policy");
     return storeCode;
+  },
+  /** Returns the decision of the existing deployment policy without reading adopted approvals. */
+  configuredAdmission: function (order, policy, storeCode) {
+    const storeAllowed = Boolean(storeCode && policy.storeCodes?.[storeCode] === true);
+    const prefixAllowed = policy.orderCodePrefixes?.some(prefix => typeof prefix === "string" && prefix && order.code.startsWith(prefix));
+    if (policy.enabled !== true || !(storeAllowed || prefixAllowed))
+      this.fail("This order is outside the review policy");
+    const pinnedStore = order.evidence?.storeCode === storeCode ? storeCode : undefined;
+    const ownerPort = policy.ownerByStore?.[pinnedStore];
+    const physicalAllowed = Boolean(pinnedStore && storeAllowed && (ownerPort === undefined || ownerPort === "fulfillmentCore"));
+    return { basis: storeAllowed ? "RETAINED_STORE" : "LEGACY_ORDER", storeAllowed, ownerPort: ownerPort || null, physicalAllowed };
+  },
+  /** Resolves first-use eligibility from the exact Order owner policy. */
+  firstUseAdmission: async function (request, order, storeCode, operation, configured) {
+    const owner = SERVICE.DefaultOrderReviewPolicyService;
+    if (typeof owner?.firstUse !== "function") this.fail("Reviewed Order admission is unavailable");
+    const { policy, governed } = await owner.firstUse(request, operation, configured);
+    return { decision: this.configuredAdmission(order, policy, storeCode), governed };
+  },
+  /** Uses exact adopted owner evidence before the legacy Store/prefix policy for this operation. */
+  resolvePolicyAdmission: async function (request, order, policy, operation) {
+    if (policy.enabled !== undefined && policy.enabled !== true ||
+        operation === "REFUND" && CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL")
+      this.fail("This order is outside the review policy");
+    const storeCode = await this.retainedStore(request, order);
+    const owner = SERVICE.DefaultOrderReviewAdmissionService;
+    if (typeof owner?.decision !== "function") this.fail("Reviewed Order admission is unavailable");
+    const decision = await owner.decision(request, order, storeCode, operation);
+    if (decision === undefined) {
+      const firstUse = await this.firstUseAdmission(request, order, storeCode, operation, policy);
+      return { storeCode, ...firstUse.decision, adopted: firstUse.governed };
+    }
+    if (!decision || typeof decision !== "object" || Array.isArray(decision) ||
+        Object.keys(decision).sort().join(",") !== "ownerPort,physicalAllowed,storeAllowed" ||
+        typeof decision.storeAllowed !== "boolean" || typeof decision.physicalAllowed !== "boolean" ||
+        decision.ownerPort !== null && (typeof decision.ownerPort !== "string" || !decision.ownerPort))
+      this.fail("Reviewed Order admission is unavailable");
+    return { storeCode, ...decision, adopted: true };
+  },
+  /** Preserves the existing dispute admission contract for Order and Fulfillment. */
+  policyAdmission: async function (request, order, policy) {
+    return (await this.resolvePolicyAdmission(request, order, policy, "DISPUTE")).storeCode;
   },
   /** Authorizes a completed customer-owned order under the configured deployment policy. */
   order: async function (request) {
@@ -138,9 +191,10 @@ module.exports = {
       query: {},
     });
     const value = order.order || order;
-    if (!value?.code || value.ownerId !== request.ownerId)
+    if (value?.code !== request.code || value.ownerId !== request.ownerId || value.enterpriseCode !== request.enterpriseCode ||
+        value.tenant !== undefined && value.tenant !== request.tenant)
       this.fail("The order was not found");
-    await this.policyAdmission(request, value, this.policy());
+    await this.policyAdmission(request, value, this.policy(request.tenant));
     return value;
   },
   /** Lists the customer's case history after rechecking order ownership. */
@@ -191,7 +245,7 @@ module.exports = {
       await this.records(request, { code, ownerId: request.ownerId })
     )[0];
     const same = (row) =>
-      row.orderCode === request.code &&
+      row.orderCode === request.code && row.idempotencyKey === key &&
       row.evidence.requestedResolution === p.requestedResolution &&
       row.evidence.customerComment === p.comment.trim();
     if (row) {
@@ -225,92 +279,83 @@ module.exports = {
       },
     };
     try {
-      await SERVICE.DefaultOrderLifecycleRequestService.save({
-        ...this.storage(request),
-        model,
-      });
+      const stored = confirmedGeneratedInsertRow(await SERVICE.DefaultOrderLifecycleRequestService.save({
+        ...this.storage(request), model: structuredClone(model), options: { recursive: false, insertOnly: true },
+      }));
+      if (!stored || stored.code !== code || !same(stored)) this.fail("The review request was not confirmed");
     } catch (error) {
-      row = (
-        await this.records(request, { code, ownerId: request.ownerId })
-      )[0];
+      // A lost write acknowledgement or concurrent identical submission can reconcile against the original intent.
+      row = (await this.records(request, { code, ownerId: request.ownerId }))[0];
       if (!row) throw error;
-      if (!same(row))
-        this.fail("This request reference belongs to different details");
     }
-    return this.project(
-      row ||
-        (await this.records(request, { code, ownerId: request.ownerId }))[0],
-    );
+    row ||= (await this.records(request, { code, ownerId: request.ownerId }))[0];
+    if (!row || !same(row)) this.fail("This request reference belongs to different details");
+    return this.project(row);
+  },
+  /** Confirms the original reviewer and required permissions against the current signed Profile scope. */
+  requireStaffScopes: async function (input, request, permissions, capabilities, maximumEnvelopes) {
+    const router = SERVICE.DefaultSecuredRequestPipelineService;
+    const { tenant, enterpriseCode, authorization } = request;
+    const auth = structuredClone(request.authData);
+    const admitted = () => {
+      if (!tenant || !enterpriseCode || !authorization || auth?.principalType !== "human" || !auth.loginId ||
+          !isDeepStrictEqual(auth, input.authData) || !isDeepStrictEqual(auth, request.authData)) return false;
+      for (const context of [input, request]) {
+        const headers = context.httpRequest?.headers || {};
+        if ([context.tenant, context.tenantCode, auth.tenant, auth.tenantCode, headers.tenant]
+            .some(value => value !== undefined && value !== tenant) ||
+            [auth.enterpriseCode, auth.entCode, context.enterpriseCode, context.entCode, headers["x-enterprise-code"], headers["X-Enterprise-Code"], headers.entCode]
+            .some(value => value !== undefined && value !== enterpriseCode) ||
+            context.authorization !== authorization || [headers.authorization, headers.Authorization]
+            .some(value => value !== undefined && value !== authorization)) return false;
+      }
+      return permissions.every(permission => router.isPermissionGranted(permission, router.getGrantedPermissions(request), {}));
+    };
+    if (!admitted()) this.fail("Order review is not permitted");
+    let scope = await SERVICE.DefaultModuleService.invokeModule({
+      local: false, moduleName: "profile", connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" },
+      apiName: "/identity/scopes/me", methodName: "GET", tenant, request: { tenant },
+      secureTransport: { required: true }, followRedirects: false,
+      header: { Authorization: authorization, "X-Enterprise-Code": enterpriseCode }, timeoutMs: 10000, maxAttempts: 1,
+    });
+    if (!admitted()) this.fail("Order review is not permitted");
+    for (let depth = 0; ; depth++) {
+      if (!affirmative(scope) || (Object.hasOwn(scope, "code") && (typeof scope.code !== "string" || !scope.code.startsWith("SUC_"))))
+        this.fail("Profile scope resolution is unavailable");
+      const hasData = Object.hasOwn(scope, "data"), hasResult = Object.hasOwn(scope, "result");
+      if (!hasData && !hasResult) break;
+      if (depth >= maximumEnvelopes || hasData && hasResult) this.fail("Profile scope resolution is unavailable");
+      scope = hasData ? scope.data : scope.result;
+    }
+    if (scope.principalCode !== auth.loginId || scope.principalType !== undefined && scope.principalType !== auth.principalType ||
+        scope.enterprise !== undefined && scope.enterprise?.code !== enterpriseCode ||
+        !Array.isArray(scope.scopes) || !Array.isArray(scope.deniedScopes)) this.fail("Profile scope resolution is unavailable");
+    for (const permission of permissions) {
+      const matches = assignment => {
+        if (!assignment || typeof assignment !== "object") this.fail("Profile scope resolution is unavailable");
+        if (assignment.tenantCode && assignment.tenantCode !== tenant ||
+            assignment.enterpriseCode && assignment.enterpriseCode !== enterpriseCode ||
+            assignment.capabilityCode && assignment.capabilityCode !== "*" && !capabilities.includes(assignment.capabilityCode) ||
+            assignment.permissionCode && !router.isPermissionGranted(permission, [assignment.permissionCode], {})) return false;
+        return assignment.scopeType === "GLOBAL" && assignment.scopeCode === "*" ||
+          assignment.scopeType === "TENANT" && assignment.scopeCode === tenant ||
+          assignment.scopeType === "ENTERPRISE" && assignment.scopeCode === enterpriseCode;
+      };
+      if (!scope.scopes.some(matches) || scope.deniedScopes.some(matches)) this.fail("Order review is outside your assigned scope");
+    }
   },
   /** Resolves current employee grants and enterprise scope through Profile. */
   staff: async function (input, permission = "commerce.dispute.review", capabilities = ["commerce", "order"]) {
-    const request = this.context(input),
-      auth = request.authData,
-      router = SERVICE.DefaultSecuredRequestPipelineService;
-    if (
-      auth.principalType !== "human" ||
-      !auth.loginId ||
-      !request.authorization ||
-      !router.isPermissionGranted(
-        permission,
-        router.getGrantedPermissions(request),
-        {},
-      )
-    )
-      this.fail("Order review is not permitted");
-    let scope = await SERVICE.DefaultModuleService.invokeModule({
-      local: false,
-      moduleName: "profile",
-      connectionName: "profile",
-      targetAuthority: { publication: "OPERATIONAL" },
-      apiName: "/identity/scopes/me",
-      methodName: "GET",
-      tenant: request.tenant,
-      request: { tenant: request.tenant },
-      header: {
-        Authorization: request.authorization,
-        "X-Enterprise-Code": request.enterpriseCode,
-      },
-      timeoutMs: 10000,
-      maxAttempts: 1,
-    });
-    for (let n = 0; n < 7 && scope; n++) {
-      if (scope.data !== undefined) scope = scope.data;
-      else if (scope.result !== undefined) scope = scope.result;
-      else break;
-    }
-    if (
-      scope?.principalCode !== auth.loginId ||
-      !Array.isArray(scope.scopes) ||
-      !Array.isArray(scope.deniedScopes)
-    )
-      this.fail("Profile scope resolution is unavailable");
-    const matches = (s) => {
-      if (s.tenantCode && s.tenantCode !== request.tenant) return false;
-      if (s.capabilityCode && !capabilities.includes(s.capabilityCode))
-        return false;
-      if (
-        s.permissionCode &&
-        !router.isPermissionGranted(
-          permission,
-          [s.permissionCode],
-          {},
-        )
-      )
-        return false;
-      return (
-        (s.scopeType === "GLOBAL" && s.scopeCode === "*") ||
-        (s.scopeType === "TENANT" && s.scopeCode === request.tenant) ||
-        (s.scopeType === "ENTERPRISE" && s.scopeCode === request.enterpriseCode)
-      );
-    };
-    if (!scope.scopes.some(matches) || scope.deniedScopes.some(matches))
-      this.fail("Order review is outside your assigned scope");
+    const request = this.context(input);
+    await this.requireStaffScopes(input, request, [permission], capabilities, 7);
     return request;
   },
   /** Lists enterprise-bounded cases for an authorized moderator. */
   queue: async function (input) {
     const request = await this.staff(input);
+    const policy = this.policy(request.tenant);
+    if (policy.enabled === undefined)
+      await SERVICE.DefaultOrderReviewPolicyService.firstUse(request, "DISPUTE", policy);
     return { cases: (await this.records(request, {})).map(this.project) };
   },
   /** Records a reviewed manual outcome without issuing refunds or reversing asset and reward transfers. */
@@ -318,6 +363,9 @@ module.exports = {
     const request = await this.staff(input),
       p = request.payload || {},
       key = request.idempotencyKey;
+    const policy = this.policy(request.tenant);
+    if (policy.enabled === undefined)
+      await SERVICE.DefaultOrderReviewPolicyService.firstUse(request, "DISPUTE", policy);
     let row = (await this.records(request, { code: request.code }))[0];
     if (!row) this.fail("The review request was not found");
     if (row.ownerId === request.ownerId)
@@ -340,32 +388,26 @@ module.exports = {
         this.fail("This decision reference belongs to another outcome");
       return this.project(row);
     }
-    if (row.status !== "SUBMITTED" || row.revision !== p.expectedRevision)
+    if (row.status !== "SUBMITTED" || !Number.isSafeInteger(row.revision) || row.revision < 0 ||
+        row.revision >= Number.MAX_SAFE_INTEGER || row.revision !== p.expectedRevision)
       this.fail("This case changed; reload before deciding");
-    await SERVICE.DefaultOrderLifecycleRequestService.update({
-      ...this.storage(request),
-      query: {
-        code: row.code,
-        enterpriseCode: request.enterpriseCode,
-        revision: row.revision,
-        status: "SUBMITTED",
-      },
-      model: {
-        code: row.code,
-        revision: row.revision + 1,
-        status: p.outcome,
-        evidence: {
-          ...row.evidence,
-          decision: {
-            commandKey: key,
-            by: request.authData.loginId,
-            at: new Date().toISOString(),
-            reason: p.reason.trim(),
-            outcome: p.outcome,
-          },
-        },
-      },
+    const model = {
+      code: row.code, revision: row.revision + 1, status: p.outcome,
+      evidence: { ...structuredClone(row.evidence), decision: {
+        commandKey: key, by: request.authData.loginId, at: new Date().toISOString(),
+        reason: p.reason.trim(), outcome: p.outcome,
+      } },
+    };
+    const identity = { code: row.code, tenant: request.tenant, enterpriseCode: request.enterpriseCode,
+      ownerId: row.ownerId, orderCode: row.orderCode, requestType: "DISPUTE" };
+    const receipt = await SERVICE.DefaultOrderLifecycleRequestService.update({
+      ...this.storage(request), query: { ...identity, revision: row.revision, status: "SUBMITTED" },
+      model: structuredClone(model), options: { recursive: false, upsert: false, returnModified: false },
     });
-    return this.project((await this.records(request, { code: row.code }))[0]);
+    if (!isConfirmedGeneratedRevisionUpdate(receipt)) this.fail("Order review decision was unconfirmed");
+    const saved = (await this.records(request, identity))[0];
+    if (!saved || Object.entries(model).some(([key, value]) => !isDeepStrictEqual(saved[key], value)))
+      this.fail("Order review decision was unconfirmed");
+    return this.project(saved);
   },
 };

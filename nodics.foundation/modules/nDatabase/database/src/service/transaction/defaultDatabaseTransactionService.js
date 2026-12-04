@@ -13,7 +13,7 @@
  * @module database/src/service/transaction/defaultDatabaseTransactionService
  * @description Owns provider-neutral, module-and-tenant-scoped transaction execution and opaque context propagation.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Database adapters may implement transaction mechanics while preserving scope, opacity, fail-closed capability checks, and cleanup.
  */
 const crypto = require('crypto');
@@ -52,7 +52,7 @@ module.exports = {
 
     /** Executes work in one adapter transaction and exposes only an opaque context token to callers. */
     execute: async function (input, work) {
-        const configuration = CONFIG.get('databaseTransactions') || {};
+        const configuration = CONFIG.get('database', String(input?.tenant || '').trim())?.transactions || {};
         if (configuration.enabled !== true || configuration.failClosed !== true) {
             throw new Error('Database transactions are disabled or not fail closed');
         }

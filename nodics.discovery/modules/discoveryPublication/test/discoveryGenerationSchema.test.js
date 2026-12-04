@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module discoveryPublication/test/discoveryGenerationSchema
- * @description Verifies the generated MongoDB validator permits explicit empty generation slots while retaining identity constraints.
- * @layer test @owner discoveryPublication
+/**
+ * @module discoveryPublication/test/discoveryGenerationSchema
+ * @description Verifies the generated MongoDB validator permits explicit empty generation slots while
+ *   retaining identity constraints.
+ * @layer test
+ * @owner discoveryPublication
+ * @override Extend the discoveryPublication test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

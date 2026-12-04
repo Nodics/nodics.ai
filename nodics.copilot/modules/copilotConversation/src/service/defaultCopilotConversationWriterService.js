@@ -63,7 +63,7 @@ module.exports = {
             const initialScope = JSON.stringify(identity);
             const guard = () => {
                 if (
-                    CONFIG.get('copilot')?.conversation?.writerFence
+                    CONFIG.get('copilot', request.tenant)?.conversation?.writerFence
                         ?.enabled !== true ||
                     JSON.stringify(owner.identity(request)) !== initialScope
                 )

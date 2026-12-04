@@ -12,10 +12,17 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const { isDeepStrictEqual } = require("node:util");
+const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const crypto = require("node:crypto");
 const admissions = new WeakMap();
 
-/** @module loyaltyWallet/service/defaultLoyaltyAuctionFundsService @description Resolves governed auction funding and composes original reservation postings with durable command receipts. @layer service @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/service/defaultLoyaltyAuctionFundsService
+ * @description Resolves governed auction funding and composes original reservation postings with durable command receipts.
+ * @layer service
+ * @owner loyaltyWallet
+ * @override A later active module can extend DefaultLoyaltyAuctionFundsService through the service loader using the same artifact name.
+ */
 module.exports = {
   /**
    * Resolves the effective Loyalty amount owner for every operation.
@@ -41,8 +48,8 @@ module.exports = {
    */
   policy: function () {
     const p = CONFIG.get("loyalty")?.auctions;
-    if (!p || p.enabled !== true || !Number.isSafeInteger(p.maximumCommands) || p.maximumCommands < 1 ||
-        !p.biddingEvidence || !p.checkoutEvidence) this.fail("CONFIGURATION");
+    if (!p || p.enabled !== undefined && p.enabled !== true || !Number.isSafeInteger(p.maximumCommands) || p.maximumCommands < 1 ||
+        p.biddingEvidence?.moduleName !== "bidding" || p.checkoutEvidence?.moduleName !== "checkoutCore") this.fail("CONFIGURATION");
     return p;
   },
   /**
@@ -73,13 +80,19 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   remote: async function (request, target, body) {
-    if (!target.moduleName || !target.connectionName || !target.apiName || !target.targetAuthority || target.targetAuthority.publication !== 'OPERATIONAL' ||
+    if (!["bidding", "checkoutCore"].includes(target?.moduleName) ||
+        Object.keys(target).some(key => !["moduleName", "connectionName", "targetAuthority", "apiVersion", "apiName", "timeoutMs", "maxAttempts"].includes(key)) ||
+        (Object.hasOwn(target, "connectionName") && (typeof target.connectionName !== "string" || !/^[A-Za-z0-9_.-]+$/.test(target.connectionName))) ||
+        typeof target.apiName !== "string" || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(target.apiName) ||
+        typeof target.apiVersion !== "string" || !/^v[0-9]+$/.test(target.apiVersion) ||
+        target.targetAuthority?.publication !== 'OPERATIONAL' ||
             Object.keys(target.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
             Object.values(target.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()) ||
         !Number.isSafeInteger(target.timeoutMs) || target.timeoutMs < 1 || target.maxAttempts !== 1)
       this.fail("CONFIGURATION");
     const result = await SERVICE.DefaultModuleService.invokeModule({ ...target, local: false, methodName: "POST",
       tenant: request.tenant, request: { tenant: request.tenant }, requestBody: body,
+      secureTransport: { required: true }, followRedirects: false,
       header: { Authorization: request.authorization, "X-Enterprise-Code": request.enterpriseCode } });
     return SERVICE.DefaultLoyaltyParticipantService.unwrap(result);
   },
@@ -101,6 +114,8 @@ module.exports = {
     if (!isDeepStrictEqual(pinned, { payload: request.payload, authData: request.authData, tenant: request.tenant,
       authorization: request.authorization }) || proof?.confirmed !== true || proof.tenant !== request.tenant || proof.operation !== operation ||
         !isDeepStrictEqual(proof.command, p)) this.fail("FORBIDDEN");
+    if (this.policy().enabled !== true && operation === "qualify" && proof.governedStore !== true)
+      this.fail("FORBIDDEN");
     if (operation === "capture" && proof.checkoutRequired !== true) this.fail("FORBIDDEN");
     if (["qualify", "inspect", "reserve", "adjust"].includes(operation)) {
       const spend = proof.spendAdmission;
@@ -143,9 +158,9 @@ module.exports = {
     const input = SERVICE.DefaultLoyaltyRewardOperationService.serviceRequest(request, { query });
     const result = await service.get({ ...input, searchOptions: { pageSize: 2, pageNumber: 1 },
       options: { skipItemCache: true, recursive: false } });
-    if (!/^SUC_/.test(result?.code || "") || result.error || result.success === false ||
-        !Array.isArray(result.result) || result.result.length > 1 || result.count !== result.result.length ||
-        result.result.some(row => !row || Object.entries(query).some(([key, value]) => !isDeepStrictEqual(row[key], value))))
+    if (!isCompleteGeneratedFind(result, 1) || result.count !== result.result.length ||
+        result.result.some(row => (row.tenant !== undefined && row.tenant !== input.tenant) ||
+          Object.entries(query).some(([key, value]) => !isDeepStrictEqual(row[key], value))))
       this.fail("PERSISTENCE");
     return result.result[0];
   },
@@ -358,7 +373,7 @@ module.exports = {
       } } };
       const write = await SERVICE.DefaultRewardReservationService.update(operations.serviceRequest(request, {
         query: { code: saved.code, revision: saved.revision }, model }));
-      if (!/^SUC_/.test(write?.code || "") || write.error || write.success === false) this.fail("PERSISTENCE");
+      if (!isConfirmedGeneratedRevisionUpdate(write)) this.fail("PERSISTENCE");
       saved = await this.read(request, "RewardReservation", { code: saved.code });
       if (saved?.revision !== model.revision || !isDeepStrictEqual(saved.metadata, model.metadata)) this.fail("PERSISTENCE");
       return response;

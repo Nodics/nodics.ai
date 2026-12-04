@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module fulfillmentCore/controller/defaultPhysicalFulfillmentController @description Maps signed manual Fulfillment commands without accepting principal, enterprise, Order, capture or stock authority from the body. @layer controller @owner fulfillmentCore */
+/**
+ * @module fulfillmentCore/controller/defaultPhysicalFulfillmentController
+ * @description Maps signed manual Fulfillment commands without accepting principal, enterprise, Order, capture or stock authority from the body.
+ * @layer controller
+ * @owner fulfillmentCore
+ * @override A later active module can extend DefaultPhysicalFulfillmentController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Maps route, signed authentication, private Authorization and stable command headers into the owner service. */
     invoke: function (operation, request, callback) {
@@ -21,7 +27,7 @@ module.exports = {
             authorization:headers.authorization,idempotencyKey:headers['idempotency-key'],
             correlationId:headers['x-correlation-id'] || request.requestId
         })).then(data=>({data}));
-        return callback ? promise.then(value=>callback(null,value)).catch(callback) : promise;
+        return callback ? promise.then(value=>callback(null,value), callback) : promise;
     },
     /** Records an actual reviewed manual warehouse handover and owner-issued shipment. */
     dispatch: function (request, callback) { return this.invoke('dispatch',request,callback); },

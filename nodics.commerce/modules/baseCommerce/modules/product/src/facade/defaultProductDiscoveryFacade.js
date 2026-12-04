@@ -11,6 +11,8 @@
 
 'use strict';
 
+const productPolicy = require('../utils/utils');
+
 /**
  * @module product/facade/defaultProductDiscoveryFacade
  * @description Establishes safe tenant, Store, and locale context before Product customer discovery operations.
@@ -25,13 +27,15 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
 
     /** Returns the effective Product discovery policy. @returns {Object} Policy. */
-    policy: function () { return ((CONFIG.get('product') || {}).discovery) || {}; },
+    policy: function (tenant) { return productPolicy.productDiscoveryPolicy(CONFIG.get('product', tenant)); },
 
     /** Applies trusted request context and rejects ambiguous public tenant access. @param {Object} request Nodics request. @returns {Object} Request. */
     applyContext: function (request) {
-        let auth = request.authData || {}, policy = this.policy(), query = request.query || {};
-        request.tenant = auth.tenant || request.tenant || (policy.allowTenantQuery === true ? query.tenant : undefined) ||
-            (typeof CONFIG !== 'undefined' && CONFIG.get ? CONFIG.get('defaultTenant') : undefined) || 'default';
+        const trustedTenant = request.authData?.tenant || request.tenant;
+        const query = request.query || {};
+        const admission = this.policy(trustedTenant);
+        request.tenant = trustedTenant || (admission.allowTenantQuery === true ? query.tenant : undefined) || CONFIG.get('defaultTenant');
+        const policy = request.tenant === trustedTenant ? admission : this.policy(request.tenant);
         request.storeCode = query.storeCode || request.storeCode || policy.defaultStoreCode;
         request.locale = query.locale || request.locale || policy.defaultLocale;
         if (!request.tenant || !request.storeCode || !request.locale) throw new Error('Tenant, Store, and locale are required for Product discovery');

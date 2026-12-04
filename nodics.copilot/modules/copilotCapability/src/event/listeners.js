@@ -12,8 +12,8 @@
 /**
  * @module copilotCapability/src/event/listeners
  * @description Event listener registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer event
+ * @owner copilotCapability
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

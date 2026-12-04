@@ -13,8 +13,9 @@
 - Follow the contracts exposed by `nodics.foundation`; do not duplicate its loader,
   lifecycle, configuration, security, or observability authorities.
 - Keep this repository backend/API-only.
-- Frontend clients own rendering and interaction. Documentation-content
-  projects own authored content.
+- Frontend clients own rendering and interaction. Keep each child module’s
+  documentation records in its own data release. Independently supplied
+  documentation packs keep their source in the contributing project.
 - The `installer` child module owns installed-runtime Application Builder
   backend capability contracts only. Keep the public first-machine bootstrap
   package in the separate `nodics.installer` repository so beginner `npx`

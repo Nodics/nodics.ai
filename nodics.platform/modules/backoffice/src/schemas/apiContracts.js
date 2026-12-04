@@ -1260,6 +1260,7 @@ const registration = {
     },
     clientCallable: { type: "boolean" },
     endpoint: { type: "string" },
+    httpsEndpoint: { type: "string", maxLength: 2048, pattern: "^https://" },
     healthPath: { type: "string", maxLength: 512, pattern: "^/(?!/)" },
     leaseTtlMs: { type: "integer", minimum: 1000 },
     runtime: {
@@ -1283,6 +1284,12 @@ const registration = {
       },
     },
     backoffice: backofficeMetadata,
+    localReset: {
+      type: "object",
+      additionalProperties: false,
+      required: ["policyDigest"],
+      properties: { policyDigest: { type: "string", pattern: "^[a-f0-9]{64}$" } },
+    },
     authorityClaims: {
       type: "array",
       maxItems: 512,
@@ -1873,6 +1880,7 @@ module.exports = {
             node: { type: "string" },
             runtimeRole: { type: "object" },
             endpoint: { type: "string" },
+            httpsEndpoint: { type: "string", maxLength: 2048, pattern: "^https://" },
             state: { type: "string" },
             lastSeenAt: { type: "string", format: "date-time" },
             expiresAt: { type: "integer" },

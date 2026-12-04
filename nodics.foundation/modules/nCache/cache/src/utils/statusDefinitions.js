@@ -12,8 +12,8 @@
 /**
  * @module nCache/cache/utils/StatusDefinitions
  * @description Defines stable success, error, and governance reason codes for cache operations, misses, configuration validation, client availability, mutation-scope enforcement, and cacheability decisions.
- * @layer status
- * @owner nCache/cache
+ * @layer config
+ * @owner cache
  * @override Project modules may add status definitions while preserving existing codes and HTTP semantics for backward compatibility.
  */
 

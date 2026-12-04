@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cronjob/test/fixtures/documentationExecutionBefore005/docs-v004/records/documentation/cronjobDocumentationRelease003PageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner cronjob
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Immutable documentation provenance correction 0.0.2; article bodies preserved, normal Staged review and Online publication required. */
 module.exports = {
   "record0": {

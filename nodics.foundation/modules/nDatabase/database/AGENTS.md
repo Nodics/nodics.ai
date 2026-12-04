@@ -45,7 +45,7 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 
 ## Inheritance
 
-- Follow the repository AGENTS contract: `../../../AGENTS.md`.
+- Follow the repository AGENTS contract: `../../../../AGENTS.md`. The nodics.foundation guidance is in `../../../AGENTS.md`.
 - Follow global AI/development guidance: `../../nSetup/llm/ai-enablement-index.md`.
 - If a deeper child module has its own `AGENTS.md`, follow that file for changes inside the child module.
 
@@ -173,7 +173,8 @@ Require the selected server generated baseline after model preparation. Preserve
 composed custom methods; never synthesize missing services at startup. See
 [server build contract](llm/contracts/README.md#required-server-build).
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+nRouter supplies the shared categories `schemaApi`, `schemaMaintenance`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
 
 - Handle reads and readiness must share canonical admission: default fallback
@@ -182,6 +183,10 @@ Preserve nRouter enforcement and independent route authorization. See [exposure 
   tenant; retain cleanup access without reconnecting or rewriting tenant pins.
   Use `addTenantDatabase` for registration, never raw `dbs` mutation. See
   [acquired handle admission](llm/contracts/tenant-physical-namespace.md#acquired-handle-admission).
+
+Opted-in group database destinations derive active direct members from canonical
+package parent and dependency metadata. Preserve exact module precedence and use
+the same membership for acquisitions, tenant pins and offline maintenance.
 
 - Registration replacement refusal must not leak a newly opened client. The
   connection owner closes rejected unretained acquisitions, awaits completion,

@@ -9,7 +9,13 @@
 
  */
 
-/** @module shoppingList/src/facade/defaultShoppingListCustomerFacade @description Enforces customer ownership context for wishlist and compare APIs. @layer facade @owner shoppingList */
+/**
+ * @module shoppingList/src/facade/defaultShoppingListCustomerFacade
+ * @description Enforces customer ownership context for wishlist and compare APIs.
+ * @layer facade
+ * @owner shoppingList
+ * @override A later active module can extend DefaultShoppingListCustomerFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Executes `applyContext` as a loader-visible operation owned by this module.
@@ -19,10 +25,15 @@ module.exports = {
      */
     applyContext: function (request) {
         const auth = request.authData || {};
-        request.tenant = auth.tenant || request.tenant;
-        request.ownerId = auth.principalId || auth.code || auth.loginId || request.ownerId;
-        if (!request.tenant || !request.ownerId) throw new Error('Authenticated tenant and customer are required');
-        return request;
+        const tenant = auth.tenant || auth.tenantCode;
+        const ownerId = auth.principalId || auth.code || auth.loginId;
+        if (typeof tenant !== 'string' || !tenant || typeof ownerId !== 'string' || !ownerId ||
+            auth.tokenType !== 'access' || auth.principalType !== 'customer' || auth.isSystem === true ||
+            [auth.tenant, auth.tenantCode, request.tenant, request.tenantCode].some(value => value !== undefined && value !== tenant) ||
+            (request.ownerId !== undefined && request.ownerId !== ownerId))
+            throw new Error('Authenticated tenant and customer are required');
+        return { ...request, tenant, ownerId, authData: structuredClone(auth),
+            payload: structuredClone(request.payload || {}), query: structuredClone(request.query || {}) };
     },
     /**
      * Executes `read` as a loader-visible operation owned by this module.

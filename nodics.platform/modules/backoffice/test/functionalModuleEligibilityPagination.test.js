@@ -47,7 +47,7 @@ global.SERVICE = { DefaultPipelineService: { start: async (pipeline, request) =>
     paging.buildOptions(request, {}, { nextSuccess() {} });
     calls.push({ ...request.searchOptions });
     const { skip, limit } = request.searchOptions;
-    return { result: records.slice(skip, skip + limit) };
+    return { code: "SUC_FIND_00000", count: records.length, result: records.slice(skip, skip + limit) };
 } } };
 
 async function run() {
@@ -59,7 +59,7 @@ async function run() {
     for (const size of [0, 14, 256, 257, 513]) {
         calls = [];
         records = Array.from({ length: size }, (_, index) => ({
-            code: `example.project::module${index}`, functionalModule: `module${index}`,
+            code: `example.project::module${index}`, projectCode: "example.project", functionalModule: `module${index}`,
             technicalModules: [`member${index}`], registrationState: 'AVAILABLE', enabled: false, runtimeState: 'ACTIVE'
         }));
         const employeeRequest = Object.freeze({ tenant: 'tenant-one' });
@@ -67,18 +67,18 @@ async function run() {
         assert.equal(employeeRequest.tenant, 'tenant-one', 'paging must not retarget the authenticated request');
         assert.equal(eligibility.governedModules.length, size * 2);
         assert.deepEqual(eligibility.eligibleModules, []);
-        assert.equal(calls.length, Math.floor(size / pageSize) + 1);
+        assert.equal(calls.length, Math.max(1, Math.ceil(size / pageSize)));
         assert(calls.every(call => call.limit === pageSize), 'the pipeline must not silently reduce reads to ten');
     }
     pageSize = 3;
     records = Array.from({ length: 11 }, (_, index) => ({
-        functionalModule: `module${index}`, technicalModules: [`member${index}`],
+        code: `example.project::module${index}`, projectCode: "example.project", functionalModule: `module${index}`, technicalModules: [`member${index}`],
         registrationState: 'REGISTERED', enabled: true, runtimeState: 'ACTIVE'
-    })).concat([{ functionalModule: 'nodics.waste', technicalModules: ['wasteCore'],
+    })).concat([{ code: 'example.project::nodics.waste', projectCode: 'example.project', functionalModule: 'nodics.waste', technicalModules: ['wasteCore'],
         registrationState: 'AVAILABLE', enabled: false, runtimeState: 'ACTIVE' }]);
     calls = [];
     let eligibility = await service.getPresentationEligibility({ tenant: 'tenant-one' });
-    assert.equal(calls.length, 5, 'a later-layer page-size override must traverse every page, including an exact boundary');
+    assert.equal(calls.length, Math.ceil(records.length / pageSize), 'a later-layer page-size override must traverse every page, including an exact boundary');
     const modules = { wasteCore: [{ functionalModuleIdentity: 'nodics.waste' }] };
     assert.deepEqual(registry.applyFunctionalModuleEligibility(modules, eligibility), {});
     const waste = records.at(-1);
@@ -98,10 +98,23 @@ async function run() {
         return getRecords.call(this, request);
     };
     await assert.rejects(service.getPresentationEligibility({ tenant: 'tenant-one' }), /later page unavailable/);
+    for (const reply of [
+        { code: "SUC_FIND_00000", count: 0, failed: true, result: [] },
+        { code: "SUC_SAVE_00000", count: 0, result: [] },
+        { code: "SUC_FIND_00000", count: 1, result: [{ code: "one", projectCode: "elsewhere" }] },
+        { code: "SUC_FIND_00000", count: 2, result: [records[0], records[0]] },
+    ]) {
+        service.getRecords = async () => reply;
+        await assert.rejects(service.getPresentationEligibility({ tenant: 'tenant-one' }));
+    }
+    service.getReceiptRecords = async () => ({ code: "SUC_FIND_00000", count: 0, failed: true, result: [] });
+    await assert.rejects(service.getActivationReceiptMap("example.project", "module-a", {tenant:"tenant-one"}));
     service.getRecords = async () => ({});
     await assert.rejects(service.getPresentationEligibility({ tenant: 'tenant-one' }), /eligibility query failed/);
-    pageSize = -1;
-    await assert.rejects(service.getPresentationEligibility({ tenant: 'tenant-one' }), /Invalid functional-module eligibility page size/);
+    for (const invalid of [-1, 0, '', false, true, null, 1.5]) {
+        pageSize = invalid;
+        await assert.rejects(service.getPresentationEligibility({ tenant: 'tenant-one' }), /Invalid functional-module eligibility page size/);
+    }
     console.log('Functional-module eligibility pagination and fail-closed projection validated');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

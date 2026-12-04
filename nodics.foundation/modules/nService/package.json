@@ -1,7 +1,7 @@
 {
   "name": "nService",
   "index": "1.5",
-  "description": "Generate services for all defined items",
+  "description": "Provides common service templates, module registration and authenticated service-to-service transport.",
   "homepage": "http://www.nodics.com/",
   "keywords": [
     "Nodics",
@@ -12,7 +12,7 @@
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,
-  "license": "GNU General Public License v3",
+  "license": "SEE LICENSE IN LICENSE",
   "scripts": {},
   "repository": {
     "type": "git",

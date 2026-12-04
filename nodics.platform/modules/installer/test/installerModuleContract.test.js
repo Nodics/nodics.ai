@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module installer/test/installerModuleContract.test
+ * @description Verifies Installer package ownership, registered operations and the configuration owner used
+ *   by Platform.
+ * @layer test
+ * @owner installer
+ * @override Extend the installer test fixtures and expectations when this owner contract changes.
+ */
+
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -97,7 +106,6 @@ let selectedInstaller = {};
 global.CONFIG = {
   get: (key) =>
     ({
-      "installer.applicationBuilder": selectedInstaller,
       installer: { applicationBuilder: selectedInstaller },
       identityGovernance: {
         principalPolicy: { serviceGroup: "internalServiceUserGroup" },
@@ -204,7 +212,7 @@ assert.equal(
   "Nodics/nodics.installer",
 );
 assert.equal(
-  properties.installer.applicationBuilder.standaloneBootstrapCommand,
+  require("../src/service/defaultInstallerConfigurationService").getApplicationBuilderConfig().standaloneBootstrapCommand,
   "npx github:Nodics/nodics.installer",
 );
 assert.equal(
@@ -215,18 +223,17 @@ assert.equal(
   properties.installer.applicationBuilder.apiOperationsEnabled,
   true,
 );
-assert.equal(
-  properties.installer.applicationBuilder.mutatingOperationsEnabled,
-  false,
-);
 assert.deepEqual(
   properties.installer.applicationBuilder.protectVendorRepositories,
   ["nodics.ai", "nodics.axis"],
 );
-assert.deepEqual(
-  properties.installer.applicationBuilder.workspace.allowedRoots,
-  [],
-);
+assert.equal(properties.installer.applicationBuilder.workspace.allowedRoots, undefined);
+const builderConfiguration = require("../src/service/defaultInstallerConfigurationService");
+assert.equal(builderConfiguration.getApplicationBuilderConfig({ standaloneBootstrapRepository: "Example/company-installer" })
+  .standaloneBootstrapCommand, "npx github:Example/company-installer");
+assert.equal(builderConfiguration.getApplicationBuilderConfig({ standaloneBootstrapCommand: "company-installer" })
+  .standaloneBootstrapCommand, "company-installer");
+assert.throws(() => builderConfiguration.getApplicationBuilderConfig({ standaloneBootstrapRepository: "invalid repository" }));
 [
   "InstallerInfoResponse",
   "InstallerOperationCatalogResponse",
@@ -670,6 +677,7 @@ Promise.resolve()
   )
   .then((result) => {
     assert.equal(result.status, "SUCCESS");
+    assert.equal(result.data.mutatingOperationsEnabled, false);
     assert.equal(
       result.data.standaloneBootstrap.repository,
       "Nodics/nodics.installer",
@@ -822,6 +830,17 @@ Promise.resolve()
     );
     assert(!redacted.value.includes("abc123"));
     assert(!redacted.value.includes("PRIVATE KEY-----\nsecret"));
+    const marker = "unpublished sample text";
+    for (const evidence of [
+      JSON.stringify({ password: marker, normal: "visible" }),
+      JSON.stringify({ refresh_token: 'quoted "interior", ' + marker }),
+      `ordinary log {"apiKey":"${marker}`,
+      `credential: {"password": {"nested":"${marker}"}}`,
+    ]) {
+      const result = redactionService.redactText(evidence, 1024);
+      assert(!result.value.includes(marker));
+      assert(result.redactions.some(code => code.endsWith("-assignment")));
+    }
   })
   .then(() =>
     assert.deepEqual(

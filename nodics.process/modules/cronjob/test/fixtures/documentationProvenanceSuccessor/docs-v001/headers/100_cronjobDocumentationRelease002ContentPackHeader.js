@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module cronjob/test/fixtures/documentationProvenanceSuccessor/docs-v001/headers/100_cronjobDocumentationRelease002ContentPackHeader
+ * @description Maps owner CMS record files to schema import operations and scopes in the archived content-pack header.
+ * @owner cronjob
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Selects the provenance successor including matching Staged search metadata. */
 module.exports = {
   "media": {

@@ -11,7 +11,13 @@
 
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyWalletProjectionPaging @description Verifies recent ledger projection paging and owner isolation through generated reads. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyWalletProjectionPaging
+ * @description Verifies recent ledger projection paging and owner isolation through generated reads.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const walletService = require("../src/service/defaultLoyaltyWalletOperationService");
 const operations = require("../src/service/defaultLoyaltyRewardOperationService");

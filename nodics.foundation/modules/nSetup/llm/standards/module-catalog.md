@@ -24,7 +24,7 @@ This file gives AI agents and developers a first-pass map of important Nodics mo
 | `nData` | Data import/export family root. |
 | `nImport` | Governed import engine for init/core/sample/local/remote data, validation-only runs, diagnostics, run history, checksums, duplicate protection, retry metadata, rollback hooks, and import access policy checks. |
 | `nExport` | Export engine and export access policy checks. |
-| `nEms` | Event/message service clients including ActiveMQ/Kafka modules. |
+| `nEms` | Provider-neutral messaging, guarded Kafka support and an ActiveMQ/STOMP scaffold. |
 | `nTest` | Layered test discovery, generated schema/API tests, guarded live tests, suite reporting, topology-aware evidence, and selected-server report ownership. |
 | `nSystem` | System APIs, configuration APIs, OpenAPI contract exposure, file/log/test endpoints. |
 | `nDynamo` | Runtime control-plane governance for schema, router, class, pipeline, tenant properties, schema access policies, activation requests, previews, audit, cleanup, and rollback. |
@@ -42,14 +42,21 @@ This file gives AI agents and developers a first-pass map of important Nodics mo
 | `nodics.docs` | Framework-owned documentation data and documentation import ownership. |
 | `nodics.process/workflow` | Business process and workflow schemas, runtime services, lifecycle rules, execution, task handling, trigger behavior, governance, and API/control-plane exposure for Axis and runtime integrations. |
 
-## Planned Or Project-Owned Domain Modules
+## Shipped Domain Groups
 
-Commerce, marketplace, logistics, telco, marketing, data-processing, and other
-domain modules must be added as explicit module groups or customer/project
-modules before they appear in enforceable framework gates. Do not list a
-capability as current framework functionality until its module package,
-README, schemas/routes/services/tests, and generated LLM context exist in this
-repository.
+The following packages register domain capabilities. Runtime participation follows the selected modules and their dependencies.
+
+| Group | Owned capability |
+| --- | --- |
+| [Commerce](../../../../../nodics.commerce/README.md) | Base commerce, Checkout, Bidding, Payment, Fulfillment and Digital Commerce. |
+| [Loyalty](../../../../../nodics.loyalty/README.md) | Loyalty wallets, rewards and credits. |
+| [Discovery](../../../../../nodics.discovery/README.md) | Source, mapping, projection, publication, query and ranking for discovery. |
+| [Location](../../../../../nodics.location/README.md) and [Engagement](../../../../../nodics.engagement/README.md) | Location services and customer engagement, respectively. |
+| [Communication](../../../../../nodics.communication/README.md), [Localization](../../../../../nodics.localization/README.md) and [Rules Engine](../../../../../nodics.rulesEngine/README.md) | Provider-neutral communications, runtime localization and governed rule evaluation. |
+| [Copilot](../../../../../nodics.copilot/README.md) | Governed assistance and provider integration. |
+| [Waste](../../../../../nodics.waste/README.md) and [Accelerators](../../../../../nodics.accelerators/README.md) | Common Waste capabilities and accelerator compositions including Agora, Circa and Nexus. |
+
+For a proposed capability, verify its package, implementation and owner tests before identifying it as shipped.
 
 ## Customer Project Shape
 

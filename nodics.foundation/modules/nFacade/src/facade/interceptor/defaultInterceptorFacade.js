@@ -19,18 +19,15 @@
 module.exports = {
 
     /**
-
-     * Executes refresh interceptors behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
+     * Delegates only when the active service implements this extension.
+     * @param {Object} request Trusted caller request.
+     * @returns {Promise} The selected service result.
      */
-
     refreshInterceptors: function (request) {
-        return SERVICE.DefaultInterceptorService.refreshInterceptors(request);
+        const service = SERVICE.DefaultInterceptorService;
+        if (typeof service?.refreshInterceptors !== 'function') {
+            return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00002', 'Direct interceptor refresh is unavailable on this runtime'));
+        }
+        return service.refreshInterceptors(request);
     }
 };

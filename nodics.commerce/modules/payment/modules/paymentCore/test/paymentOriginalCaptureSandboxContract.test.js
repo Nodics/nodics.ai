@@ -9,11 +9,21 @@
 
  */
 "use strict";
-/** @module paymentCore/test/paymentOriginalCaptureSandboxContract @description Exercises explicit offline original-capture receipts through real Payment services with isolated generated owners; never network or real settlement qualification. @layer test @owner paymentCore */
+/**
+ * @module paymentCore/test/paymentOriginalCaptureSandboxContract
+ * @description Exercises explicit offline original-capture receipts through real Payment services with
+ *   isolated generated owners; never network or real settlement qualification.
+ * @layer test
+ * @owner paymentCore
+ * @override Extend the paymentCore test fixtures and expectations when this owner contract changes.
+ */
+const exactMember = require("../../../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/exactMember.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const execution = require("../src/service/defaultPaymentExecutionService");
 const refund = require("../src/service/defaultPaymentRefundExecutionService");
+const selection = require("../src/service/defaultPaymentProviderSelectionService");
+const stripeSettings = require("../../paymentProviders/modules/stripeProvider/config/properties").commerce.payment;
 const stripe = require("../../paymentProviders/modules/stripeProvider/src/service/defaultStripeSandboxAdapterService");
 const exact = require("../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService");
 
@@ -21,11 +31,16 @@ const exact = require("../../../../baseCommerce/modules/pricing/src/service/defa
 function fixture() {
   const state = { entries: [], transactions: [], reconciliations: [], refundCalls: 0 };
   const matches = (row, query) => Object.entries(query).every(([key, value]) => key.split(".").reduce((v, k) => v?.[k], row) === value);
-  const owner = rows => ({ get: async r => ({ code: "SUC_GET", result: structuredClone(rows.filter(row => matches(row, r.query))) }),
-    save: async r => { if (rows.some(row => row.code === r.model.code)) throw new Error("duplicate"); rows.push(structuredClone(r.model)); return { code: "SUC_SAVE", result: structuredClone(r.model) }; } });
+  const owner = rows => ({ get: async r => {
+    const result = structuredClone(rows.filter(row => matches(row, r.query)));
+    return { code: "SUC_FIND_00000", count: result.length, result };
+  },
+    save: async r => { assert.equal(r.options.insertOnly, true); if (rows.some(row => row.code === r.model.code)) throw new Error("duplicate"); rows.push(structuredClone(r.model)); return { code: "SUC_SAVE_00000", result: structuredClone(r.model) }; } });
   const authority = { tenant: "t", enterpriseCode: "e", ownerId: "buyer", orderCode: "order", totalAmount: "12.00", currency: "USD", refundCode: "approved-refund", approvalCommandKey: "approved-command", allowExecution: true };
   const adapter = { ...stripe, refundOriginal: async function (...args) { state.refundCalls++; return stripe.refundOriginal.apply(this, args); } };
+  global.CONFIG = { get: key => key === "commerce" ? { payment: stripeSettings } : {} };
   global.SERVICE = {
+    DefaultPaymentProviderSelectionService: selection,
     DefaultPaymentExecutionService: execution, DefaultPaymentRefundExecutionService: refund,
     DefaultExactAmountService: exact, DefaultStripeSandboxAdapterService: adapter,
     DefaultOrderRefundRecoveryService: { paymentAuthority: async () => structuredClone(authority) },
@@ -55,6 +70,13 @@ test("explicit offline capture retains a token-free binding and replays only the
   assert.equal(row.evidence.originalCaptureReceipt.maturity, "OFFLINE_CONFORMANCE");
   assert.equal(JSON.stringify(row).includes("tok_test_"), false);
   assert.deepEqual(await execution.execute(f.captureRequest, f.adapter, f.repository), row);
+  const projectedHistory = structuredClone(row);
+  delete projectedHistory.evidence.paymentIntent;
+  for (const key of ["amount", "totalAmount", "currency", "providerReference"]) delete projectedHistory[key];
+  assert.equal(selection.originalIntent(projectedHistory).amount, f.captureRequest.amount);
+  assert.equal(selection.originalIntent(projectedHistory).currency, f.captureRequest.currency);
+  assert.equal(selection.originalIntent(projectedHistory).providerReference, row.providerReference);
+  assert.throws(() => selection.originalIntent({ ...projectedHistory, currency: "EUR" }), /conflicting identity/);
   for (const patch of [{ ownerId: "foreign" }, { orderCode: "other" }, { amount: "13.00" }, { currency: "EUR" }, { sandboxRefundOutcome: "REFUND_PENDING" }])
     await assert.rejects(execution.execute({ ...f.captureRequest, ...patch }, f.adapter, f.repository), /capture|receipt|intent/i);
   await assert.rejects(execution.execute({ ...f.captureRequest, sandboxMode: undefined }, f.adapter, f.repository), /capture|receipt|intent/i);
@@ -95,7 +117,7 @@ test("prior refunds and caller invented capture or mode cannot supply remaining 
   for (const payload of [{ providerToken: "tok_test_refund" }, { originalCaptureReceipt: f.authority.originalCapture },
     { sandboxMode: "LOCAL_SANDBOX_DEMO" }, { refundIdempotencyKey: "other" }])
     await assert.rejects(refund.refundOrder({ ...f.command, payload }), /override|authority/i);
-  f.state.transactions.push({ tenant: "t", orderCode: "order", evidence: { operation: "REFUND" }, status: "REFUND_FAILED" });
+  f.state.transactions.push({ code: "prior-refund", tenant: "t", orderCode: "order", evidence: { operation: "REFUND" }, status: "REFUND_FAILED" });
   await assert.rejects(refund.refundOrder(f.command), /intent|remaining|reconcil/i);
   assert.equal(f.state.refundCalls, 0);
 });
@@ -171,11 +193,11 @@ test("concurrent capture replay shares only an identical bound intent", async ()
 test("failed protected evidence reads and failed refund readback never report a confirmed refund", async () => {
   const f = fixture(); await captured(f);
   const owner = SERVICE.DefaultPaymentTransactionService;
-  owner.get = async () => ({ code: "SUC_GET", errors: ["unavailable"], result: [] });
+  owner.get = async () => ({ code: "SUC_FIND_00000", errors: ["unavailable"], result: [] });
   await assert.rejects(refund.refundOrder(f.command), /read failed/i);
   assert.equal(f.state.refundCalls, 0);
   const g = fixture(); await captured(g);
-  SERVICE.DefaultPaymentTransactionService.save = async () => ({ code: "SUC_SAVE" });
+  SERVICE.DefaultPaymentTransactionService.save = async () => ({ code: "SUC_SAVE_00000" });
   await assert.rejects(refund.refundOrder(g.command), /readback|persist/i);
   assert.equal(g.state.refundCalls, 1); assert.equal(g.state.transactions.length, 0);
 });
@@ -199,7 +221,7 @@ test("generated-owner field projection and JSON persistence preserve offline cap
     f.state.entries.push(JSON.parse(JSON.stringify(row))); return f.state.entries[0];
   };
   for (const [name, rows] of [["DefaultPaymentTransactionService", f.state.transactions], ["DefaultPaymentReconciliationService", f.state.reconciliations]])
-    SERVICE[name].save = async r => { rows.push(JSON.parse(JSON.stringify(r.model))); return { code: "SUC_SAVE" }; };
+    SERVICE[name].save = async r => { rows.push(JSON.parse(JSON.stringify(r.model))); return { code: "SUC_SAVE_00000", result: rows.at(-1) }; };
   await captured(f);
   assert.equal(f.state.entries[0].totalAmount, undefined);
   assert.equal((await refund.refundOrder(f.command)).status, "REFUND_SUCCEEDED");
@@ -211,10 +233,12 @@ test("Payment CMS block text headings search metadata and declared local hashes 
   const path = require("node:path"), fs = require("node:fs");
   const c = require("../../../../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService");
   const root = path.resolve(__dirname, "../data");
-  const components = require("../data/docs-v001/records/documentation/paymentCoreDocumentationComponentData");
-  const metadata = Object.values(require("../data/docs-v001/records/documentation/paymentCoreDocumentationPageMetadataData"));
-  const search = Object.values(require("../data/docs-v001/records/documentation/paymentCoreDocumentationSearchMetadataData"));
-  for (const component of Object.values(components)) {
+  const release = require("../data/manifest.json").sections.documentation;
+  const selected = suffix => Object.keys(release.generatedHashes)
+    .filter(file => file.endsWith(suffix + "Data.js"))
+    .flatMap(file => Object.values(require(path.join(root, file))));
+  const components = selected("Component"), metadata = selected("PageMetadata"), search = selected("SearchMetadata");
+  for (const component of components) {
     const p = component.properties, m = metadata.find(row => row.documentId === p.code);
     const body = "# " + p.title + "\n\n" + c.documentationText(p.blocks);
     assert.deepEqual(m.headings, p.headings);
@@ -223,8 +247,24 @@ test("Payment CMS block text headings search metadata and declared local hashes 
     assert.equal(search.find(row => row.targetCode === m.code).searchText, p.searchText);
     assert.equal(p.searchText, p.title + " " + p.summary + " " + body);
   }
-  const release = require("../data/manifest.json").sections.documentation;
+
   for (const [file, hash] of Object.entries(release.generatedHashes))
     assert.equal(c.sha256(fs.readFileSync(path.join(root, file))), hash);
   assert.equal(c.releaseChecksum(release.generatedHashes), release.releaseChecksum);
+});
+
+test("the preceding Payment guide source remains byte-exact and selection remains distinct from recovery", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const frozen = path.join(__dirname, "fixtures/paymentCoreDocumentationFrozen001");
+  const previous = require(path.join(frozen, "manifest.json")).sections.documentation;
+  const contract = require("../../../../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService");
+  assert.equal(previous.releaseChecksum, "b2f5511357cd5922105dba14159e86ef7d333ff78703a7293fe3a6eda0f31092");
+  for (const [file, sha] of Object.entries(previous.generatedHashes))
+    assert.equal(contract.sha256(exactMember(path.join(frozen, file), sha)), sha);
+  const release = require("../data/manifest.json").sections.documentation;
+  const body = Object.keys(release.generatedHashes).filter(file => file.endsWith("ComponentData.js"))
+    .flatMap(file => Object.values(require(path.join(__dirname, "../data", file))))
+    .find(row => row.properties.code === "commerce.payment-provider-boundaries").properties.searchText;
+  assert.match(body, /commerce\.payment\.providerSelection/);
+  assert.match(body, /original provider and retained mode/);
 });

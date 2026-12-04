@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module cronjob/service/config/DefaultCronJobConfigurationService
@@ -101,10 +100,11 @@ module.exports = {
     handleJobInterceptorUpdated: function (request, callback) {
         try {
             this.refreshJobInterceptors(request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000' });
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 
     /**
@@ -127,7 +127,7 @@ module.exports = {
     getJobValidators: function (tenant, jobCode) {
         if (!this.validators[tenant] || !this.validators[tenant][jobCode]) {
             if (!this.validators[tenant]) this.validators[tenant] = {};
-            this.validators[tenant][jobCode] = SERVICE.DefaultValidatorConfigurationService.prepareItemValidators(tenant, jobCode, ENUMS.InterceptorType.schema.key);
+            this.validators[tenant][jobCode] = SERVICE.DefaultValidatorConfigurationService.prepareItemValidators(tenant, jobCode, ENUMS.ValidatorType.job.key);
         }
         return this.validators[tenant][jobCode];
     },
@@ -145,11 +145,11 @@ module.exports = {
                 if (!jobCode || jobCode === 'default') {
                     let tenantValidators = {};
                     Object.keys(this.validators[tenant]).forEach(jobCode => {
-                        tenantValidators[jobCode] = SERVICE.DefaultValidatorConfigurationService.prepareItemValidators(tenant, jobCode, ENUMS.InterceptorType.schema.key);
+                        tenantValidators[jobCode] = SERVICE.DefaultValidatorConfigurationService.prepareItemValidators(tenant, jobCode, ENUMS.ValidatorType.job.key);
                     });
                     this.validators[tenant] = tenantValidators;
                 } else if (this.validators[tenant][jobCode]) {
-                    this.validators[tenant][jobCode] = SERVICE.DefaultValidatorConfigurationService.prepareItemValidators(tenant, jobCode, ENUMS.InterceptorType.schema.key);
+                    this.validators[tenant][jobCode] = SERVICE.DefaultValidatorConfigurationService.prepareItemValidators(tenant, jobCode, ENUMS.ValidatorType.job.key);
                 }
             });
         }
@@ -165,10 +165,11 @@ module.exports = {
     handleJobValidatorUpdated: function (request, callback) {
         try {
             this.refreshJobValidators(request.tenant, request.event.data);
-            callback(null, { code: 'SUC_EVNT_00000'});
         } catch (error) {
             callback(new CLASSES.NodicsError(error, null, 'ERR_EVNT_00000'));
+            return;
         }
+        callback(null, { code: 'SUC_EVNT_00000' });
     },
 
     /**

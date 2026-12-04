@@ -4,6 +4,15 @@
 coordinates, map layers, nearby search, drafts, approval, and marker projection
 contracts.
 
+## Runtime authority
+
+The Location group owns the `location` authority family for Operational
+hosts. nService derives `location.operational` for the group's active direct
+members from installed package metadata and the host's publication role.
+Schema and explicit deployment overrides retain precedence. Co-hosted modules
+outside the group keep their own authority. The context classifies registry
+claims and leaves route and caller admission to their existing owners.
+
 ## Address boundary
 
 - Profile `address` and `contact` remain canonical for reusable address/contact
@@ -67,5 +76,6 @@ Run:
 ```bash
 npm --prefix nodics.location test
 node nodics.platform/modules/profile/test/profileAddressContract.test.js
-node test/runtime-prepare.test.js locationServer
+NODICS_FRAMEWORK_ROOT="$PWD" npm --prefix ../nodics.kickoff run nodics:build -- --environment=kickoffLocal --server=platformServer
+NODICS_FRAMEWORK_ROOT="$PWD" npm --prefix ../nodics.kickoff run nodics:build -- --environment=kickoffLocal --server=wasteServer
 ```

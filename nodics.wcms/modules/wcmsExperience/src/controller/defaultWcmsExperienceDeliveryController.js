@@ -33,7 +33,7 @@ module.exports = {
         request.experience = Object.assign({}, this.readContext(request), { previewMode: false });
         let operation = FACADE.DefaultWcmsExperienceDeliveryFacade.resolve(request);
         if (!callback) return operation;
-        operation.then(success => callback(null, this.success(success))).catch(error => callback(error));
+        return operation.then(value => this.success(value)).then(value => callback(null, value), callback);
     },
 
     /** Accepts inert journey fields only. HTTP callers cannot change the clock,

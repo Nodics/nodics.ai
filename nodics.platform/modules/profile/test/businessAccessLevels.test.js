@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module profile/test/businessAccessLevels @description Tests explicit owner mappings and fresh business presentation without live imports. @owner profile @layer test */
+/**
+ * @module profile/test/businessAccessLevels
+ * @description Tests explicit owner mappings and fresh business presentation without live imports.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const catalogueSource = require("../src/service/identity/defaultIdentityCatalogueService");

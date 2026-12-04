@@ -14,6 +14,7 @@
  * @description Proves EMS smoke discovery remains inert without loading runtime configuration, accessing services, or exercising its live path.
  * @layer test
  * @owner emsClient
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');

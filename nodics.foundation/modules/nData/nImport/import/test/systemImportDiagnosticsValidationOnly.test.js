@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nData/nImport/import/test/systemImportDiagnosticsValidationOnly.test
  * @description Validates system import diagnostics behavior when data import runs in validation-only mode.
  * @layer test
- * @owner nData
+ * @owner import
  * @override Projects may add focused diagnostics fixtures beside this test while preserving validation-only import behavior.
  */
 const assert = require('assert');
@@ -167,6 +167,7 @@ function invoke(service, methodName, request) {
         '        enabled: true,',
         '        schemaName: "sampleSchema",',
         '        operation: "saveAll",',
+        '        userGroups: ["fixtureBootstrapGroup"],',
         '        dataFilePrefix: "sampleData"',
         '      }',
         '    }',
@@ -218,6 +219,21 @@ function invoke(service, methodName, request) {
         }
     };
 
+    const dispatch = require('../../../dataCore/src/service/proc/handler/defaultSchemaDataHandlerService');
+    const savedPipeline = SERVICE.DefaultPipelineService;
+    const events = [];
+    try {
+        SERVICE.DefaultPipelineService = { start: async (_name, request) => {
+            events.push(request.dataModel.code);
+            if (request.dataModel.code === 'second') throw new Error('owner-refusal');
+        } };
+        const models = Object.freeze([{code: 'first'}, {code: 'second'}, {code: 'third'}]);
+        await assert.rejects(dispatch.processModels({tenant:'test', header:{options:{}}}, {pendingModels:models}), /owner-refusal/);
+        assert.deepEqual(events, ['first','second']);
+        assert.deepEqual(models.map(model => model.code), ['first','second','third']);
+    } finally {
+        SERVICE.DefaultPipelineService = savedPipeline;
+    }
     let service = createService();
     let request = {
         dataType: 'sample',
@@ -228,6 +244,9 @@ function invoke(service, methodName, request) {
         }
     };
 
+    const external = { ...request, path: 'external-fixture' };
+    await assert.rejects(invoke(service, 'validateRequest', external));
+    assert.equal(external.importRun, undefined);
     await invoke(service, 'validateRequest', request);
     await invoke(service, 'prepareInputPath', request);
     await invoke(service, 'prepareOutputPath', request);
@@ -235,6 +254,23 @@ function invoke(service, methodName, request) {
     await invoke(service, 'loadDataFileList', request);
     await invoke(service, 'resolveFileType', request);
     await invoke(service, 'buildHeaderInstances', request);
+    const local = Object.assign({}, require('../src/service/local/defaultLocalDataImportInitializerService'), { LOG: service.LOG });
+    for (const [builder, key] of [[service, 'sampleModule:sampleHeader'], [local, 'sampleHeader']]) {
+        for (const [caller, expected] of [
+            [{}, ['fixtureBootstrapGroup']],
+            [{ authData: { userGroups: ['fixtureReader'] } }, ['fixtureReader']],
+            [{ authData: { userGroups: [] } }, []],
+            [{ authData: {} }, []],
+            [{ authData: { userGroups: 'invalid' } }, []],
+            [{ httpRequest: {} }, []],
+        ]) {
+            const scoped = { ...caller, data: { headerFiles: { sampleHeader: [headerFile] } } };
+            await invoke(builder, 'buildHeaderInstances', scoped);
+            const groups = scoped.data.headers[key].options.userGroups;
+            assert.deepStrictEqual(groups, expected);
+            if (Array.isArray(caller.authData?.userGroups)) assert.notStrictEqual(groups, caller.authData.userGroups);
+        }
+    }
     let result = await invoke(service, 'assignDataFilesToHeader', request);
 
     assert.strictEqual(result.type, 'stop');

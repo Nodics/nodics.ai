@@ -12,10 +12,30 @@
 /**
  * @module nodics.foundation/modules/nAuth/src/schemas/schemas
  * @description Defines nAuth schema metadata, model contracts, and generated capability settings.
- * @layer schemas
- * @owner nAuth
+ * @layer schema
+ * @owner auth
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
-
+    default: {
+        runtimeReceiverApprovalRecord: {
+            super: 'base', model: false,
+            service: { enabled: false }, router: { enabled: false },
+            backoffice: { enabled: false }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false },
+            accessGroups: { serviceAccountUserGroup: 10 },
+            indexes: { individual: { receiverApprovalIdentity: { name: 'code', enabled: true, options: { unique: true } } } },
+            definition: {
+                tenant: { type: 'string', required: true, description: 'Tenant of the original permission check.' },
+                receiver: { type: 'object', required: true, description: 'Canonical project, environment, server, module and publication receiving the operation.' },
+                scopeCode: { type: 'string', required: true, description: 'Exact owner-defined operation selection.' },
+                entries: { type: 'array', required: true, description: 'Complete reviewed scope snapshot in its original order.' },
+                digest: { type: 'string', required: true, description: 'Canonical checksum of the exact scoped entries.' },
+                status: { type: 'string', required: true, description: 'Current approved or permanent revoked state.' },
+                adoptedBy: { type: 'string', required: true, description: 'Original signed operator who adopted the selection.' },
+                adoptionSource: { type: 'object', required: true, description: 'Original reviewed release identity.' },
+                revokedBy: { type: 'string', required: false, description: 'Original signed operator who revoked the selection.' },
+                revocationSource: { type: 'object', required: false, description: 'Original reviewed revocation release identity.' },
+            },
+        },
+    },
 };

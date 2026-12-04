@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module nodics.wcms/media/src/service/reference/defaultMediaReferenceLookupService
  * @description Provides a bounded media-owned reference validation contract for domain modules.
@@ -22,12 +24,14 @@ module.exports = {
     /** Initializes media reference lookup. */ init: function () { return Promise.resolve(true); },
     /** Completes media reference lookup initialization. */ postInit: function () { return Promise.resolve(true); },
     /** Returns effective reference lookup configuration. */
-    policy: function () { return ((CONFIG.get('media') || {}).referenceLookup) || {}; },
+    policy: function (tenant) { return ((CONFIG.get('media', tenant) || {}).referenceLookup) || {}; },
     /** Extracts generated-service result items. */
     items: function (response) { return response && Array.isArray(response.result) ? response.result : []; },
     /** Validates remote route use is restricted to module identities. */
     validateServiceIdentity: function (request) {
-        if (this.policy().requireServiceToken !== false && (!request.authData || request.authData.tokenType !== 'service')) {
+        const auth = request?.authData;
+        if (auth?.tokenType !== 'service' || typeof auth.serviceId !== 'string' || !auth.serviceId.trim() ||
+            typeof request.tenant !== 'string' || !request.tenant.trim() || auth.tenant !== request.tenant) {
             throw new CLASSES.NodicsError('ERR_MED_00007', 'Media reference lookup requires an internal service identity');
         }
         return true;
@@ -41,14 +45,15 @@ module.exports = {
     },
     /** Loads one active media-owned reference without exposing generated CRUD authority. */
     loadReference: async function (request, type, code) {
-        let policy = this.policy(), maximum = Math.max(2, Number(policy.maximumResults || 2));
+        let policy = this.policy(request?.tenant), maximum = Math.max(2, mediaPolicy.mediaPolicyInteger(policy, 'referenceLookup', 'maximumResults'));
         let service = type === 'MEDIA_SET' ? SERVICE.DefaultMediaSetService : SERVICE.DefaultMediaService;
         if (!service || typeof service.get !== 'function') throw new CLASSES.NodicsError('ERR_MED_00007', 'Media reference authority is unavailable');
-        let statuses = type === 'MEDIA_SET' ? (policy.activeMediaSetStatuses || ['ACTIVE']) : (policy.activeMediaStatuses || ['READY', 'CONSUMED']);
+        let statuses = mediaPolicy.mediaPolicyList(policy, 'referenceLookup', type === 'MEDIA_SET' ? 'activeMediaSetStatuses' : 'activeMediaStatuses');
         const query = { code: code, status: { $in: statuses.slice() } };
-        let response = await service.get({ tenant: request.tenant, authData: request.authData, query: structuredClone(query), searchOptions: { limit: maximum } });
+        let response = await service.get({ tenant: request.tenant, authData: request.authData, query: structuredClone(query), searchOptions: { pageNumber: 1, pageSize: maximum } });
         let items = this.items(response).filter(item => item.code === code && statuses.includes(item.status));
-        if (items.length !== 1) {
+        if (items.length !== 1 || this.items(response).length !== 1 || !mediaPolicy.mediaPageConfirmed(response, items, maximum, true) ||
+            (items[0]?.tenant !== undefined && items[0].tenant !== request.tenant)) {
             const error = new CLASSES.NodicsError('ERR_MED_00008', 'Active media reference is missing or ambiguous');
             // An affirmative generated empty read precedes any caller write. A
             // later import phase may hydrate the selected Media dependency.
@@ -91,13 +96,20 @@ module.exports = {
         if (input.enterpriseCode && projection.enterpriseCode && projection.enterpriseCode !== input.enterpriseCode) throw new CLASSES.NodicsError('ERR_MED_00007', 'Media enterprise scope does not satisfy the owner policy');
         if (input.allowedMimeTypes && !input.allowedMimeTypes.includes(projection.mimeType)) throw new CLASSES.NodicsError('ERR_MED_00007', 'Media MIME type does not satisfy the owner policy');
         if (input.maximumSizeBytes && Number(projection.sizeBytes || 0) > Number(input.maximumSizeBytes)) throw new CLASSES.NodicsError('ERR_MED_00007', 'Media size exceeds the owner policy');
-        if (projection.retentionUntil && new Date(projection.retentionUntil).getTime() <= Date.now()) throw new CLASSES.NodicsError('ERR_MED_00008', 'Media retention period has expired');
+        if (projection.retentionUntil != null) {
+            const withinRetention = mediaPolicy.mediaTimestamp(projection.retentionUntil) > Date.now();
+            if (!withinRetention) throw new CLASSES.NodicsError('ERR_MED_00008', 'Media retention is expired or invalid');
+        }
         if (input.ownerReference && projection.ownerReference && projection.ownerReference !== input.ownerReference && projection.reusable !== true) throw new CLASSES.NodicsError('ERR_MED_00007', 'Media reuse is not allowed for this owner');
         return projection;
     },
     /** Validates remote service identity and returns a bounded media reference result. */
     validate: async function (request) {
         this.validateServiceIdentity(request);
-        return { code: 'SUC_MED_00003', data: await this.validateInternal(request) };
+        const tenant = request.tenant, auth = structuredClone(request.authData);
+        const data = await this.validateInternal({ ...request, authData: structuredClone(auth) });
+        if (request.tenant !== tenant || !isDeepStrictEqual(request.authData, auth))
+            throw new CLASSES.NodicsError('ERR_MED_00007', 'Media reference principal changed during lookup');
+        return { code: 'SUC_MED_00003', data };
     }
 };

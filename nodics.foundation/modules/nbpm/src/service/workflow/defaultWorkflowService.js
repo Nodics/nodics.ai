@@ -9,13 +9,12 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nbpm/src/service/workflow/defaultWorkflowService
  * @description Implements nbpm default workflow service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -75,6 +74,8 @@ module.exports = {
             nodeId: nodeId,
             moduleName: CONFIG.get('workflowModuleName'),
             targetAuthority: { ...authority },
+            secureTransport: { required: true },
+            followRedirects: false,
             methodName: 'PUT',
             apiName: '/item/init',
             tenant: definition.tenant,
@@ -104,6 +105,8 @@ module.exports = {
         const invocation = this.prepareInvocation({ tenant: tenant, requestBody: itemDetails });
         if (SERVICE.DefaultModuleService.isLocalModuleActive('workflow') &&
             SERVICE.DefaultModuleService.isCurrentRuntimeAuthority(invocation.targetAuthority)) {
+            if (typeof this.initializeWorkflows !== 'function')
+                throw new Error('The selected Workflow owner has no schema association initializer');
             return this.initializeWorkflows({
                 tenant: tenant, items: itemDetails
             });

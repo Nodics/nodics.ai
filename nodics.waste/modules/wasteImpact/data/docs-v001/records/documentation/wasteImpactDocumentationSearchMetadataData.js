@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation search metadata. */
+/**
+ * @module wasteImpact/data/docs-v001/records/documentation/wasteImpactDocumentationSearchMetadataData
+ * @owner wasteImpact
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation search metadata. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsSearchnodenodicsdocsnodepagewasteimpactproviders",

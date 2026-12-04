@@ -9,5 +9,11 @@
 
  */
 
-/** @module cashOnDeliveryPayment/config/postscripts @layer config @owner cashOnDeliveryPayment */
+/**
+ * @module cashOnDeliveryPayment/config/postscripts
+ * @description Reserves the extension point for cashOnDeliveryPayment post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner cashOnDeliveryPayment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

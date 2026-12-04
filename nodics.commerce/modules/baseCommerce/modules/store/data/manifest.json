@@ -26,6 +26,28 @@
         "init-v001/records/identity/storePermissionData.js": "67a760ea131a145f069cc8e293791a1b49926f7f0949945b4487debc4a00b180"
       }
     },
+    "salesChannelManagementPermission": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Sales Channel management permission",
+      "description": "Registers the permission definition without assigning authority.",
+      "owningDomain": "store",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": ["ALL"],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/010_salesChannelManagementPermissionHeader.js": "1de4dc7b05d1e3ae1093587da084227e559a4c8ea550179a0e8a402cb9c92134",
+        "init-v001/records/identity/salesChannelManagementPermissionData.js": "420b3394cab3877ae8cec329b39a4791a3cc435654bda4d3b997b5b653a63b83"
+      }
+    },
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",

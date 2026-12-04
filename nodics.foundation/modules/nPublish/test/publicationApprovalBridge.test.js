@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module nPublish/test/publicationApprovalBridge @description Isolated approval bridge security, scope, transition and replay contracts over the real publication lifecycle. @layer test @owner nPublish */
+/**
+ * @module nPublish/test/publicationApprovalBridge
+ * @description Isolated approval bridge security, scope, transition and replay contracts over the real publication lifecycle.
+ * @layer test
+ * @owner publish
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the publish owner checks.
+ */
 const assert = require('node:assert/strict');
 const { test, after } = require('node:test');
 const workflow = require('../src/service/defaultPublicationApprovalWorkflowService');
@@ -80,6 +86,16 @@ function fixture(domain = 'example', owner = 'exampleOwner') {
         DefaultModuleRegistrationAgentService: { getLocalModules: () => [owner],
             buildOwnershipEvidence: () => ({ clientCallable: true }), isOwningRegistration: value => value.clientCallable },
         DefaultPublicationApprovalWorkflowService: workflow,
+        DefaultRuntimeReceiverApprovalService: {
+            open: async (input, module, scope, options) => {
+                assert.equal(input, request);
+                assert.equal(module, 'publish');
+                assert.equal(scope, 'runtimeEnterprises');
+                if (options?.requireAdopted) throw new Error('No adopted approval');
+                return { entries: structuredClone(settings.publish.approvalWorkflow.runtimeEnterpriseScope?.enterpriseCodes ?? []) };
+            },
+            assertCurrent: async () => true,
+        },
         DefaultPublicationLifecycleService: Object.assign({}, lifecycle),
         DefaultServiceTokenService: { requireRuntimePrincipal: (input, module) => {
             calls.push(['principal', module]);
@@ -93,10 +109,10 @@ function fixture(domain = 'example', owner = 'exampleOwner') {
         } },
         DefaultModuleService: { invokeModule: async options => {
             calls.push(['transport', options]);
-            if (options.apiName === '/instances') return { instance: {
+            if (options.apiName === '/instances') return options.responseSelector({ code: 'SUC_PROCESS_00007', data: { instance: {
                 code: options.requestBody.instanceCode, definitionCode: options.requestBody.definitionCode,
-                version: options.requestBody.version || 1, context: options.requestBody.context } };
-            return structuredClone(execution);
+                version: options.requestBody.version || 1, context: options.requestBody.context } } });
+            return options.responseSelector({ code: 'SUC_PROCESS_00000', data: structuredClone(execution) });
         } },
     };
     return { settings, policy, request, execution, calls, provider, repository,
@@ -104,7 +120,7 @@ function fixture(domain = 'example', owner = 'exampleOwner') {
         apply: () => callback.applyDecision(request, { domain, actionKey: policy.actionKey }) };
 }
 
-test('neutral bridge defaults require an explicit Process connection and do not select a provider', () => {
+test('neutral bridge defaults require exact Workflow ownership or an explicit connection', () => {
     const f = fixture();
     const target = structuredClone(defaults.publish.approvalWorkflow.target);
     assert.deepEqual(target, { connectionName: null, connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' } });
@@ -112,6 +128,17 @@ test('neutral bridge defaults require an explicit Process connection and do not 
     assert.deepEqual(defaults.publish.providers.workflowProviders, {});
     f.settings.publish.approvalWorkflow.target = target;
     assert.throws(() => workflow.target(), error => error.code === 'ERR_PUB_00001');
+    SERVICE.DefaultDeploymentModuleOwnershipService = {
+        staticModuleReceiver: (moduleName, authority) => {
+            assert.equal(moduleName, 'workflow');
+            assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+            return { connectionName: 'declaredWorkflow', server: 'workflowServer', environment: 'test' };
+        }
+    };
+    assert.deepEqual(workflow.target(), {
+        connectionName: 'declaredWorkflow', connectionType: 'abstract',
+        targetAuthority: { publication: 'OPERATIONAL', server: 'workflowServer', environment: 'test' },
+    });
     target.connectionName = 'default';
     assert.throws(() => workflow.target(), error => error.code === 'ERR_PUB_00001');
     target.connectionName = 'partnerProcess';
@@ -138,6 +165,8 @@ test('inherited bridge mechanics preserve explicit connection and original calle
     assert.deepEqual(transport.targetAuthority, { publication: 'OPERATIONAL' });
     assert.equal(transport.timeoutMs, 43210);
     assert.equal(transport.local, false);
+    assert.deepEqual(transport.secureTransport, { required: true });
+    assert.equal(transport.followRedirects, false);
     assert.equal(transport.maxAttempts, 1);
     assert.equal(transport.header.Authorization, 'Bearer original-access-token');
     assert.equal(f.calls.some(call => call[0] === 'elevate'), false);
@@ -194,7 +223,7 @@ function requesterReader(f) {
         if (options.methodName !== 'GET') return invoke(options);
         const definition = { code: f.policy.definitionCode, ownerModule: f.policy.ownerModule,
             active: true, status: 'PUBLISHED', currentVersion: 2 };
-        return options.apiName.endsWith('/versions') ? [{ definitionCode: definition.code,
+        const data = options.apiName.endsWith('/versions') ? [{ definitionCode: definition.code,
             version: 2, active: true, status: 'PUBLISHED',
             policy: { actorPolicy: { permission: f.policy.reviewPermission,
                 enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' } },
@@ -202,6 +231,7 @@ function requesterReader(f) {
                 contractVersion: 1, kind: 'APPROVAL', approveLabel: 'Approve', rejectLabel: 'Reject',
                 reasonLabel: 'Reason', rejectionReasonRequired: true, maximumReasonLength: 1000
             } } }] } }] : definition;
+        return options.responseSelector({ code: 'SUC_PROCESS_00000', responseCode: '200', data });
     };
 }
 
@@ -380,6 +410,24 @@ test('selected multi-enterprise deployment uses claimed business scope without r
     assert.equal(local.authData.principalId, original.authData.principalId);
 });
 
+test('cross-Enterprise approval uses the signed tenant policy through the final recheck', async () => {
+    const f = fixture();
+    Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service',
+        principalType: 'service', runtimeScope: { instanceCode: 'process-instance-a' } });
+    f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['enterprise-a'] };
+    const get = CONFIG.get;
+    let allowed = false;
+    CONFIG.get = (key, tenant) => key === 'publish' && tenant === f.request.tenant
+        ? { ...f.settings.publish, approvalWorkflow: { ...f.settings.publish.approvalWorkflow,
+            runtimeEnterpriseScope: { enabled: allowed } } } : get(key, tenant);
+    await assert.rejects(workflow.openRuntimeEnterprise(f.request, 'enterprise-a'));
+    allowed = true;
+    const check = await workflow.openRuntimeEnterprise(f.request, 'enterprise-a');
+    await check();
+    allowed = false;
+    await assert.rejects(check());
+});
+
 test('unselected or malformed multi-enterprise authority refuses before private persistence', async () => {
     for (const policy of [undefined, { enabled: false, enterpriseCodes: ['enterprise-a'] },
         { enabled: true, enterpriseCodes: ['foreign'] }, { enabled: true, enterpriseCodes: ['*'] },
@@ -394,6 +442,55 @@ test('unselected or malformed multi-enterprise authority refuses before private 
     const f = fixture();
     f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['enterprise-a'] };
     assert.throws(() => workflow.context(f.stored, f.request, 'enterprise-a'));
+});
+
+test('publisher approval supplies the exact Enterprise without a property mirror and revocation blocks mutation', async () => {
+    for (const revoke of [false, true]) {
+        const f = fixture();
+        Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service', principalType: 'service',
+            runtimeScope: { instanceCode: 'process-instance-a' }, userGroups: [] });
+        let checks = 0;
+        SERVICE.DefaultRuntimeReceiverApprovalService = {
+            open: async (request, moduleName, scope, options) => {
+                assert.equal(request, f.request);
+                assert.equal(moduleName, 'publish');
+                assert.equal(scope, 'runtimeEnterprises');
+                assert.deepEqual(options, { requireAdopted: true });
+                return { entries: ['enterprise-a'] };
+            },
+            assertCurrent: async () => {
+                checks++;
+                if (revoke && checks > 1) throw new Error('Receiver approval revoked');
+                return true;
+            },
+        };
+        if (revoke) {
+            await assert.rejects(f.apply(), /Receiver approval revoked/);
+            assert.equal(f.calls.some(call => ['transition', 'activate'].includes(call[0])), false);
+        } else {
+            assert.equal((await f.apply()).output.state, 'ONLINE');
+        }
+    }
+});
+
+test('an explicit publisher disable rejects before lookup and an in-flight disable blocks mutation', async () => {
+    for (const enabled of [false, undefined]) {
+        const f = fixture();
+        Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service', principalType: 'service',
+            runtimeScope: { instanceCode: 'process-instance-a' }, userGroups: [] });
+        f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled };
+        let opens = 0;
+        SERVICE.DefaultRuntimeReceiverApprovalService = {
+            open: async () => { opens++; return { entries: ['enterprise-a'] }; },
+            assertCurrent: async () => {
+                f.settings.publish.approvalWorkflow.runtimeEnterpriseScope.enabled = false;
+                return true;
+            },
+        };
+        await assert.rejects(f.apply());
+        assert.equal(opens, enabled === false ? 0 : 1);
+        assert.equal(f.calls.some(call => ['transition', 'activate'].includes(call[0])), false);
+    }
 });
 
 test('legacy cross-enterprise journals require an independently qualified sealed source owner', async () => {
@@ -574,4 +671,34 @@ test('missing local owner, source-only capability, malformed authority and retir
         await assert.rejects(workflow.requestApproval(f.stored, f.request));
         assert.equal(f.calls.some(call => call[0] === 'transport'), false);
     }
+});
+
+
+test('the publication bridge requires an affirmative Process reply before owner data or an existing decision can be used', async () => {
+    const f = fixture();
+    const stored = structuredClone(f.execution);
+    for (const response of [{ data: stored }, { code: 'ERR_PROCESS_00018', data: stored },
+        { code: 'SUC_PROCESS_00007', data: stored }, { code: 'SUC_PROCESS_00000', data: stored, success: false },
+        { code: 'SUC_PROCESS_00000', data: stored, errors: ['unavailable'] },
+        { code: 'SUC_PROCESS_00000', data: stored, failed: true },
+        { code: 'SUC_PROCESS_00000', data: { ...stored, acknowledged: false } },
+        { code: 'SUC_PROCESS_00000', data: stored, responseCode: '200 extra' },
+        { code: 'SUC_PROCESS_00000', data: stored, result: stored },
+        { code: 'SUC_PROCESS_00000', data: stored, responseCode: 503 }]) {
+        SERVICE.DefaultModuleService.invokeModule = async options => options.responseSelector(response);
+        await assert.rejects(f.apply(), error => error.code === 'ERR_PUB_00004');
+    }
+    assert.equal(f.calls.some(call => ['elevate', 'get', 'transition'].includes(call[0])), false);
+    const responder = require('../../nRouter/src/service/handlers/response/defaultJsonResponseHandlerService');
+    const statuses = require('../../../../nodics.process/modules/workflow/src/utils/statusDefinitions');
+    SERVICE.DefaultStatusService = { get: code => statuses[code] };
+    for (const code of ['SUC_PROCESS_00000', 'SUC_PROCESS_00007']) {
+        const response = { status(value) { this.statusCode = value; }, json(value) { this.body = value; } };
+        responder.handleSuccess({ method: 'POST' }, response, { code, data: stored });
+        assert.equal(response.statusCode, Number(statuses[code].code));
+        assert.equal(response.body.responseCode, statuses[code].code);
+        assert.strictEqual(workflow.processReply(response.body, code), stored);
+    }
+    assert.strictEqual(workflow.processReply({ code: 'SUC_PROCESS_00000', result: stored },
+        'SUC_PROCESS_00007', 'SUC_PROCESS_00000'), stored);
 });

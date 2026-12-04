@@ -34,14 +34,14 @@ const kickoffRoot = sourceWorkspace.customer;
 const catalogue = catalogueService.discover({
   framework: frameworkRoot,
   exp: expRoot,
-  kickoff: kickoffRoot,
+  customer: kickoffRoot,
 });
 
 const answers = guidedService.createAnswersTemplate({
   projectCode: "acmeMobile",
   customerCode: "acme",
   displayName: "Acme Mobile",
-  preset: "telco",
+  preset: "apparel",
   country: "AE",
   locale: "en-AE",
   currency: "AED",
@@ -58,7 +58,7 @@ assert.strictEqual(
 );
 assert.strictEqual(
   answers.preset,
-  "telco",
+  "apparel",
   "Answer template must preserve the beginner preset",
 );
 assert.deepStrictEqual(
@@ -75,14 +75,14 @@ assert.strictEqual(
 );
 assert(
   dryRun.dryRunPlan.selectedResult.transitiveBackendDependencies.includes(
-    "electronics",
+    "nodics.foundation",
   ),
-  "Generated Telco answers must still explain Electronics dependency resolution",
+  "Generated Apparel answers must still explain Foundation dependency resolution",
 );
 assert.deepStrictEqual(
   dryRun.dryRunPlan.selectedResult.dataPacks,
-  ["agora.telco"],
-  "Generated Telco answers must not select Electronics data",
+  ["agora.apparel"],
+  "Generated Apparel answers must select only the Apparel pack",
 );
 
 const tempParent = fs.mkdtempSync(
@@ -150,11 +150,11 @@ const cliResult = JSON.parse(
       cli,
       "builder:answers-template",
       "--exp=" + expRoot,
-      "--kickoff=" + kickoffRoot,
+      "--customer=" + kickoffRoot,
       "--project-code=acmeMobile",
       "--customer-code=acme",
       "--display-name=Acme Mobile",
-      "--preset=telco",
+      "--preset=apparel",
       "--country=AE",
       "--locale=en-AE",
       "--currency=AED",
@@ -191,10 +191,10 @@ const cliPersisted = JSON.parse(
       cli,
       "builder:answers-template",
       "--exp=" + expRoot,
-      "--kickoff=" + kickoffRoot,
+      "--customer=" + kickoffRoot,
       "--project-code=acmeMobile",
       "--customer-code=acme",
-      "--preset=telco",
+      "--preset=apparel",
       "--frontends=AGORA,AXIS",
       "--output=" + cliAnswersPath,
     ],

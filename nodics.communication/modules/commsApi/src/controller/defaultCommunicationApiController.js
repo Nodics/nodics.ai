@@ -30,7 +30,7 @@ module.exports = {
       throw new CLASSES.NodicsError(allowed.includes(error?.code) ? error.code : "ERR_COMMS_TELEGRAM_CONTEXT");
     });
     if (!callback) return promise;
-    promise.then((value) => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /** Executes the bounded service-only verification contract; never a public OTP endpoint. */
   executeVerification: function (request, callback) {
@@ -101,7 +101,7 @@ module.exports = {
         );
       });
     if (!callback) return promise;
-    promise.then((value) => callback(null, value)).catch(callback);
+    return promise.then(value => callback(null, value), callback);
   },
   /** Records authorized uncertainty reconciliation. */
   resolveDelivery: function (request, callback) {

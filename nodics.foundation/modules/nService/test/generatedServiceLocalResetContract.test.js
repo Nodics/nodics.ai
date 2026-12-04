@@ -9,7 +9,12 @@
 
  */
 
-/** @module nService/test/generatedServiceLocalResetContract */
+/** @module nService/test/generatedServiceLocalResetContract
+ * @description Checks how reset handles an unavailable model in generated service removal.
+ * @layer test
+ * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const generatedService = require('../src/service/common');
 

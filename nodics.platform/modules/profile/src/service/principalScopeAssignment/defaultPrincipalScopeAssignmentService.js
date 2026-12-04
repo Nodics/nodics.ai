@@ -9,7 +9,13 @@
 
  */
 
-/** @module profile/service/principalScopeAssignment @description Fixed generated-owner import operation for explicit deployment assignment records. @owner profile @layer service */
+/**
+ * @module profile/service/principalScopeAssignment
+ * @description Fixed generated-owner import operation for explicit deployment assignment records.
+ * @owner profile
+ * @layer service
+ * @override A later active module can extend DefaultPrincipalScopeAssignmentService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Preserves installed assignments and delegates missing insert-only grants to Profile governance. */
     ensureDeploymentAll: function (request) {

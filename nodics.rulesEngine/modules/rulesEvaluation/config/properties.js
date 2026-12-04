@@ -9,5 +9,11 @@
 
  */
 
-/** @module rulesEvaluation/config/properties @description Configurable defaults for deterministic rule evaluation. @layer config @owner rulesEvaluation */
+/**
+ * @module rulesEvaluation/config/properties
+ * @description Configurable defaults for deterministic rule evaluation.
+ * @layer config
+ * @owner rulesEvaluation
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

@@ -12,44 +12,65 @@
 /**
  * @module nTooling/service/mcp/defaultMcpRuntimeContextService
  * @description Explains Nodics runtime hierarchy, active-module declarations, artifact ownership, and override paths from source files without bootstrapping or redefining runtime configuration.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Runtime-aware MCP adapters may enrich this report with approved runtime resolver output later, but this service must remain a source-backed explanation layer.
  */
 const fs = require('fs');
 const path = require('path');
 const governanceService = require('./defaultMcpGovernanceService');
+const sourceReader = require('../quality/defaultDesignPrincipleAuditService');
+const runtime = require('../project/defaultProjectRuntimeStartService');
+const topology = require('../../../../nConfig/src/service/DefaultFrameworkInitializerService');
+const moduleRegistry = require('../../../../nConfig/src/utils/utils');
 
 module.exports = {
-    /**
-     * Reads a file when it exists.
-     * @param {string} filePath File path.
-     * @returns {string} File content or empty string.
-     */
-    readIfExists: function (filePath) {
-        return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
-    },
-
-    /**
-     * Extracts a simple JavaScript array assigned to a named property.
-     * @param {string} source Source text.
-     * @param {string} propertyName Property name.
-     * @returns {string[]} Extracted string values.
-     */
-    extractStringArray: function (source, propertyName) {
-        const pattern = new RegExp(propertyName + '\\s*:\\s*\\[([\\s\\S]*?)\\]');
-        const match = source.match(pattern);
-        if (!match) {
-            return [];
+    /** Describes actual declared selectors without executing project code or expanding a runtime binding. */
+    activationDeclaration: function (home, selected, framework) {
+        const layers = [];
+        if (selected) {
+            const topologyActivation = selected.kind === 'server' && topology.readServerTopologyProperties(selected.path).activeModules;
+            if (topologyActivation) layers.push({ source: path.join(selected.path, 'package.json'), value: topologyActivation });
+            const properties = path.join(selected.path, 'config', 'properties.js');
+            if (fs.existsSync(properties)) {
+                const declaration = sourceReader.readPropertySource(properties, home, new Set(), ['activeModules']);
+                if (declaration !== undefined) layers.push({ source: properties, value: declaration });
+            }
         }
-        const values = [];
-        const valuePattern = /['"]([^'"]+)['"]/g;
-        let valueMatch = valuePattern.exec(match[1]);
-        while (valueMatch) {
-            values.push(valueMatch[1]);
-            valueMatch = valuePattern.exec(match[1]);
+        const declarations = layers.map(({ source, value }) => {
+            const layer = { source: governanceService.toRelative(home, source), groups: [], modules: [], bindings: [] };
+            for (const field of ['groups', 'modules']) {
+                const selectors = value?.[field];
+                if (selectors === undefined) continue;
+                for (const selector of Array.isArray(selectors) ? selectors : [selectors]) {
+                    if (typeof selector === 'string') layer[field].push(selector);
+                    else if (selector?.$config === 'composition') {
+                        layer.bindings.push({ field, operator: 'composition', name: selector.name, selection: selector.field });
+                    } else layer.bindings.push({ field, operator: 'runtime' });
+                }
+            }
+            if (value?.$config) layer.bindings.push({ field: 'activeModules', operator: 'runtime' });
+            return layer;
+        });
+        const groups = [...new Set(declarations.flatMap(layer => layer.groups))];
+        const modules = [...new Set(declarations.flatMap(layer => layer.modules))];
+        let unresolvedGroups = [], unresolvedModules = [];
+        if (groups.length || modules.length) {
+            const installed = moduleRegistry.readInstalledSourceIndex({
+                framework: framework || runtime.resolveFrameworkRoot(home, process.env), project: home,
+            }).modules;
+            const missing = (value, groupOnly) => {
+                const found = moduleRegistry.resolveConfigurationModuleName(value, installed, { groupOnly });
+                return !installed[found] || (groupOnly && moduleRegistry.getModuleKind(installed[found].metaData) !== 'group');
+            };
+            unresolvedGroups = groups.filter(name => missing(name, true));
+            unresolvedModules = modules.filter(name => missing(name, false));
         }
-        return values;
+        return {
+            source: declarations.at(-1)?.source || null,
+            groups, modules, unresolvedGroups, unresolvedModules,
+            declarations,
+        };
     },
 
     /**
@@ -78,19 +99,20 @@ module.exports = {
         const modules = governanceService.discoverModules(home, home, [])
             .sort((left, right) => left.relativePath.localeCompare(right.relativePath));
         const targetPath = governanceService.resolveInsideHome(home, options.server || options.path || '.');
-        let selectedModule = modules.find(moduleObject => moduleObject.name === options.server || moduleObject.relativePath === options.server) ||
-            governanceService.findOwningModule(modules, targetPath);
+        const byName = options.server ? modules.filter(moduleObject => moduleObject.name === options.server) : [];
+        const exact = modules.find(moduleObject => moduleObject.relativePath === options.server);
+        if (!exact && byName.length > 1) throw new Error('Select the server by its deployment-relative path');
+        let selectedModule = exact || byName[0] || governanceService.findOwningModule(modules, targetPath);
         if (selectedModule && selectedModule.kind !== 'server') {
             selectedModule = this.findAncestorByKind(modules, selectedModule, 'server') || selectedModule;
         }
-        const environmentModule = this.findAncestorByKind(modules, selectedModule, 'environment');
+        const environmentRoot = selectedModule?.kind === 'server' && path.dirname(selectedModule.path);
+        const environment = environmentRoot && topology.discoverDeploymentEnvironments(home)
+            .find(entry => path.join(home, 'envs', entry.code) === environmentRoot);
+        const environmentModule = environment ? modules.find(entry => entry.path === environmentRoot) :
+            this.findAncestorByKind(modules, selectedModule, 'environment');
         const nodeModules = selectedModule ? modules.filter(moduleObject => moduleObject.kind === 'node' &&
             moduleObject.relativePath.indexOf(selectedModule.relativePath + '/') === 0) : [];
-        const propertiesPath = selectedModule ? path.join(selectedModule.path, 'config', 'properties.js') : null;
-        const propertiesSource = propertiesPath ? this.readIfExists(propertiesPath) : '';
-        const activeGroups = this.extractStringArray(propertiesSource, 'groups');
-        const activeModules = this.extractStringArray(propertiesSource, 'modules');
-        const moduleNames = new Set(modules.map(moduleObject => moduleObject.name));
         return {
             contract: 'Nodics MCP Phase 3 runtime-aware context',
             sourceBacked: true,
@@ -111,18 +133,12 @@ module.exports = {
                 path: moduleObject.relativePath,
                 index: moduleObject.index
             })),
-            activeModuleDeclaration: {
-                source: propertiesPath && fs.existsSync(propertiesPath) ? governanceService.resolveInsideHome(home, propertiesPath) && propertiesPath.split(path.sep).join('/').replace(home.split(path.sep).join('/') + '/', '') : null,
-                groups: activeGroups,
-                modules: activeModules,
-                unresolvedGroups: activeGroups.filter(groupName => !moduleNames.has(groupName)),
-                unresolvedModules: activeModules.filter(moduleName => !moduleNames.has(moduleName))
-            },
+            activeModuleDeclaration: this.activationDeclaration(home, selectedModule, options.framework),
             overridePath: [
                 'framework module defaults',
                 'project module defaults',
                 'environment module configuration',
-                'server module activeModules and process configuration',
+                'server package activation and server property overrides',
                 'node module instance overrides',
                 'tenant runtime governance where available'
             ],

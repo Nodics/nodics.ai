@@ -9,7 +9,13 @@
 
  */
 
-/** @module inventory/utils/statusDefinitions @description Stable Inventory authority and persistence rejection vocabulary. @layer status @owner inventory */
+/**
+ * @module inventory/utils/statusDefinitions
+ * @description Stable Inventory authority and persistence rejection vocabulary.
+ * @layer config
+ * @owner inventory
+ * @override A later active module can add status definitions at src/utils/statusDefinitions.js. Preserve the meaning of existing status codes.
+ */
 module.exports = {
     ERR_INVENTORY_RETURN_UNQUALIFIED: { code: '409', message: 'Inventory RETURN requires qualified shipment, receipt and disposition authority' },
     ERR_INVENTORY_RESERVATION_UNCONFIRMED: { code: '409', message: 'Inventory reservation could not be confirmed' },

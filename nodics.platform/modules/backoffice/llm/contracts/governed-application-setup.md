@@ -14,6 +14,30 @@ configuration resolution; do not invent a customer path to bypass that failure.
 Customers retain application/documentation profiles, data-package selections,
 connection names and deployment authority. These defaults install nothing and
 do not activate a capability, enable reset, grant access or publish a release.
+When a profile omits its code, BackOffice uses its existing
+`backofficeApplicationInitialization.profiles` map key. An explicitly authored
+code retains its existing semantics. nPublish plan review still requires the
+resolved code to match the selected key and compares the full resolved digest.
+An active storefront Sample pack selects the exact CMS release and source
+version in its sealed preparation recipe. nImport supplies that source to both
+BackOffice and CMS. Presentation and its owner template selection belong to the
+same recipe. The selected package display name supplies an omitted title.
+An exact profile key can select its sealed recipe without repeating type,
+owner, application or baseline values. The layered profile map decides
+whether a selection survives. BackOffice keeps explicit identity overrides,
+independent deactivation and whole-map replacement.
+Intentional profile and baseline overrides retain their existing authority.
+For a documentation profile, the exact profile key can select a matching
+configured CMS baseline. The baseline supplies an omitted content-pack code,
+and nImport reads the unique Site from that selected local immutable manifest.
+Setup can describe the source while content imports are disabled on Platform.
+The Staged owner still validates payload bytes and performs its independent
+review and publication admission. Explicit profile identity choices retain
+precedence.
+For a storefront profile selecting a CMS Sample baseline, an omitted site
+follows the explicit baseline root or the unique Staged Site qualified by
+nImport for that selected release. An explicitly authored profile site keeps
+precedence. The resolved site participates in the same reviewed digest.
 Later project/server/node overrides retain normal nConfig precedence. The owner
 `test/applicationTargetDefaults.test.js` covers independent project contexts,
 explicit overrides and missing context without live operations.
@@ -36,16 +60,21 @@ BackOffice default is 120000 ms), including later configuration/profile override
 Complete multi-root owner validation must not inherit the short generic module
 transport timeout. This changes no permission, approval or readiness requirement.
 
-Data-release validation and installation separately select
-`backofficeApplicationInitialization.dataReleaseTimeoutMs` from current trusted
-layered configuration immediately before target binding and transport. The
-default is 120000 ms; only safe integers from 1000 through 600000 are accepted.
-An invalid configured value fails with `ERR_BOF_00081` before any remote call.
-For example, an approved deployment may select 360000 ms for a paced owner
-installation. HTTP input, preparation groups and profile fields do not override
-this setting. The policy stays outside resolved profiles and their sealed digests;
-it changes neither release identity nor authorization, qualification, retry count
-or recovery admission. A longer transport wait does not prove completion.
+For guided data-release validation and installation, nService uses local
+nImport service dispatch only when the active owner matches the exact target
+server and publication. The existing nImport owner applies the effective
+admission checks to the original human bearer and release selection. A peer call
+uses verified HTTPS with no redirects and a single attempt. A refusal or failure
+from the local owner never becomes a peer call.
+
+Read `backofficeApplicationInitialization.dataReleaseTimeoutMs` from trusted
+layered configuration before target binding. The default is 360000 ms and
+accepts safe integers from 1000 through 600000. An invalid value fails with
+`ERR_BOF_00081`. The value applies per peer request and stays outside resolved
+profiles and their sealed digests. HTTP input, preparation groups and profile
+fields cannot override it. Release identity, authorization, qualification and
+recovery still use their existing owners. A longer transport wait does not
+prove completion.
 
 CMS READY, its Online publication and qualified Media are prerequisites. Every
 declared root must then be CURRENT before operational owners are preflighted or
@@ -225,7 +254,7 @@ reviewed concrete deployment/plan adoption and native owner-read qualification:
 | --- | --- |
 | Viewer | Retain the original authenticated human and `backoffice.application.initialization.view` gate. Foreign operational and financial action grants are not prerequisites for a minimal aggregate observation and must not be added to the viewer. |
 | Observer | Use nAuth's verified, revocable, short-lived service principal, with exact tenant and approved project/environment/server/instance/assignment plus destination module. A service identity authenticates the caller; it does not impersonate the foreign human. |
-| Authorization | Platform checks the full current effective profile and every required descriptor before and after dispatch. The destination resolves the disabled `publish.setup.observation` policy, exact signed caller and checksummed module-confined plan for tenant, enterprise, required stage and canonical server/role. A remote partial/missing profile is irrelevant. Request data, a generic view grant or runtime assignment alone is insufficient. No default grant or human-identity substitution occurs. |
+| Authorization | Platform checks the full current effective profile and every required descriptor before and after dispatch. The destination resolves the disabled `publish.setup.observation` policy, exact signed caller and checksummed module-confined plan for tenant, enterprise, required stage and canonical server/role. The native receiver derives the approved association from the signed local BackOffice placement, its active plan owner and its deployment-level profile selection. The destination continues to use its locally approved plan bytes; a partial remote profile does not replace them. Request data, a generic view grant or runtime assignment alone is insufficient. No default grant or human-identity substitution occurs. |
 | Plan | Bind all roots by domain, rootType, rootCode, sourceVersion and owner-qualified source membership/revisions. Bind installed stages by module/release code, exact version, immutable payload/composition identity, target runtime and operator enterprise. Reject different, extra, missing or duplicate members before reading private state. Define canonical digest/revision semantics with the existing plan/source owners; do not invent a parallel registry. |
 | Publication proof | nPublish owns the fresh authoritative request/revision, approved Online state, exact retained source, current target and committed activation operation/receipt. After exact admission, fixed read-only owner methods receive a private canonical persistence child context; original external claims are unchanged. TARGET uses explicitly selected `targetObservers`, without copying source adapters/workflows to Online. Body-selected enterprise or rewritten human auth is not admission. |
 | Installation proof | nImport owns fresh exact installation receipts and current declared source bytes/checksum/version. The minimal installed-release proof is not current financial/business qualification: local selected installer preflight still enforces all action prerequisites, consent, budgets and issuance. No installer execution or financial preparation occurs during observation. |
@@ -271,6 +300,18 @@ invalid values are covered. A 74-profile, six-stage composition performs 444
 reads with peak owner concurrency equal to the budget (1, 2 or 4), not its square.
 These controlled regressions establish scheduling, not a live bottleneck. Runtime
 latency and heartbeat recovery require separate coordinated live verification.
+
+In shared BEFORE preparation, only an explicitly absent installation can offer
+first-time preparation. An exact failed attempt offers authorized read-only
+import history. A required failed BEFORE member holds the aggregate and its
+first-use preparation actions before Media or sibling writes. Explicit
+continuation can revisit just one failed group when the original human's
+same-receiver nImport preflight returns its unique, open execution for that
+exact selection. nImport rechecks the actor, retained plan, prerequisites and
+source, and owns the reconciliation. Terminal or unrecorded failures stay in
+owner history. An in-progress attempt offers refresh. Unknown, older untyped or
+incompatible receipts cannot authorize preparation. Axis never receives service
+observation run identifiers in these stage descriptions.
 
 A valid reviewed foreign observation with `ready: false` and typed `NOT_CURRENT`
 means work remains with that enterprise's operator: project `AUTHORITY_PENDING`,
@@ -322,6 +363,17 @@ without that diagnostic remains `NEEDS_PROCESS_REVIEW`. Normal approval remains
 a separate explicit Process decision. Startup/prerequisite unavailability is not
 proof of a missing task and must be refreshed before deciding on recovery.
 
+### Release-header target selection
+
+An owner-defined data package can supply a `targetAuthority.publication` for
+a derived destination. BackOffice uses nImport to inspect the exact selected
+installed release and its enabled header modules. nConfig resolves those
+modules to the same declared receiver and supplies the runtime role. The
+resolved descriptor still follows the original destination and actor checks.
+If a required derived receiver is missing or split, its profile is
+unavailable. Later explicit target overrides use the existing descriptor.
+Nexus uses this path for its Operational Engagement release.
+
 ### Physical target publication binding
 
 Application initialization resolves each declared connection alias to one exact
@@ -334,8 +386,12 @@ human authorization, selected release scope, installation or publication approva
 The shared application initialization target declares `publication: STAGED`.
 `resolveProfile` rejects a legacy `target.runtimeRole` or a non-STAGED baseline
 selection. Application artwork and runtime dependencies expose publication context
-rather than a physical runtime-role label. Customer connection aliases remain
-explicit overrides; do not repeat the inherited publication default.
+with the selected deployment ownership. Resolve a missing connection alias
+from the unique Staged owner in the nConfig graph. Preserve explicit aliases
+and verify their physical publication authority at dispatch. For non-browser
+media preparation, use the admitted Axis origin from nRouter when the request
+and deployment supply no origin. Preserve explicit values, origin validation
+and nRouter denial.
 ## Documentation Install-Only Handoff
 
 For a documentation profile, content-pack status stays a read-only System query.
@@ -346,3 +402,56 @@ single dispatch; no browser pack/path/runtime selector is forwarded. CMS verifie
 the BackOffice runtime principal and its configured release before invoking
 nImport with target-local authority. Installation never requests approval or
 publishes Online. Ordinary System/nImport caller authorization is unchanged.
+
+## Module-owned preparation blocks
+
+The existing `backofficeApplicationInitialization.preparationReleases[owner][code]`
+may define one release descriptor or an ordered array of owner release selections.
+A profile selects either with `{ code: "owner:foundation", useOwnerRelease: true }`.
+An array is a preparation block, not an importable nImport release. BackOffice
+expands only selected blocks, in place, before owner defaults, reviewed variants,
+profile hashing and normalization. A complete single-release definition can inherit its exact qualified code from
+the map key. It declares its kind, requiredness, trigger and data type. An explicit
+code must match the key. Historical descriptors with an equal explicit code keep
+their existing behavior. Configuration availability never installs data or activates owners.
+
+Blocks belong to the accelerator that owns the reusable journey; each capability
+retains its release wording, type, required/trigger defaults and governed manifest.
+Projects select the needed features and retain their own sample data, identities,
+publication plans, variants, operator scopes and actual deployment differences.
+Do not enumerate every available release or add a customer prerequisite catalogue.
+Keep inactive-owner discovery explicit through the existing metadata boundary.
+
+Each block selector has a qualified code and `useOwnerRelease: true`; its only
+optional field is Boolean `enabled`. Disabling a block omits it. Bulk target,
+requiredness or operator overrides on a wrapper are rejected. Recursive cycles,
+missing selected owners/blocks and expansion beyond the existing 256-step bound
+refuse before any owner operation. Unselected blocks and their optional peers
+remain unread. Leaf permissions and approval gates still apply independently.
+
+Within a selected block, a `targetServer` alias with an omitted
+`targetRuntimeRole` derives both coordinates from nConfig's uniquely selected
+deployment metadata. This resolution is deferred until profile consumption;
+loading an accelerator does not require every optional setup peer. Missing or
+ambiguous metadata is a blocker. A complete target pair is an intentional
+override and retains the normal runtime authority and alias-endpoint validation.
+
+Later layers can use existing `$config: "keyed"` operations on an owner block,
+keyed by leaf `code`, to override only a target pair, replace/remove a selected
+leaf or add project steps. Profile block selections also retain qualified keyed
+identities. Owner default changes flow into leaf resolution; explicit role/target
+differences remain selected recipe/deployment policy. Do not mutate shared source
+objects or fabricate receipt/current-state evidence. A changed effective digest
+requires ordinary governed plan review; a source move must not rewrite a sealed
+plan to obtain a match.
+
+Verify normal/nested selection, missing and cyclic blocks, unselected optional
+owners, 256/257 stages, metadata routing, explicit overrides, stable ordering,
+variants and shared-value immutability with
+`test/applicationPreparationTemplates.test.js`. Keep preparation ordering,
+ordinary human preflight, authorization and publication coverage in the existing
+BackOffice suites. Source-only checks do not establish live acceptance.
+
+## CMS baseline approval submission
+
+When initiating a CMS baseline or reconciling its approval, BackOffice authenticates the employee on the existing Axis or application setup route. It sends the runtime bearer and original employee bearer over verified HTTPS to the selected CMS Staged receiver. The employee access token uses the existing mandatory-redacted, write-only JSON `authToken` field. CMS consumes and removes it before invoking the business owner. The runtime credential remains in Authorization. The request identifies the employee by verified login ID. Keep status and other baseline commands under their existing admission.

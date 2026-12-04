@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module checkoutCore/test/checkoutCompensationRecoveryContract @description Offline original-command recovery, financial preservation, private resolver and fenced acknowledgement regressions. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutCompensationRecoveryContract
+ * @description Offline original-command recovery, financial preservation, private resolver and fenced
+ *   acknowledgement regressions.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
@@ -93,7 +100,7 @@ function fixture() {
         const current = state.rows.find(row => matches(row, r.query));
         if (current) Object.assign(current, copy(r.model));
         if (state.ack !== undefined) return copy(state.ack);
-        return { code: "SUC_UPDATE", result: { acknowledged: true, matchedCount: current ? 1 : 0, modifiedCount: current ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: current ? 1 : 0, modifiedCount: current ? 1 : 0 } };
       }, save: deny,
     },
     DefaultCommerceOrderService: { get: read(state.orders), update: deny, save: deny },
@@ -128,8 +135,8 @@ test("original captured/refunded command recovers only cleanup, preserves all or
 test("original Order and entries from the placement writer plus actual Payment models qualify without duplicate adapter fields", async () => {
   const f = fixture();
   SERVICE.DefaultCartOperationService.cartSnapshot = async () => ({ code: "cart", tenant: "t", enterpriseCode: "e", ownerId: "buyer", storeCode: "original-store" });
-  SERVICE.DefaultCommerceOrderService.save = async r => { Object.assign(f.order, copy(r.model)); return { code: "SUC_SAVE", result: copy(f.order) }; };
-  SERVICE.DefaultCommerceOrderEntryService.save = async r => { Object.assign(f.entry, copy(r.model)); return { code: "SUC_SAVE", result: copy(f.entry) }; };
+  SERVICE.DefaultCommerceOrderService.save = async r => { Object.assign(f.order, copy(r.model)); return { code: "SUC_SAVE_00000", result: copy(f.order) }; };
+  SERVICE.DefaultCommerceOrderEntryService.save = async r => { Object.assign(f.entry, copy(r.model)); return { code: "SUC_SAVE_00000", result: copy(f.entry) }; };
   await ports.create().createOrder({ ...f.request, idempotencyKey: f.request.commandCode, payload: { orderCode: "order", cartCode: "cart" } },
     { code: "calculation", currency: "POINT", subtotal: "16", totalAmount: "16", entries: [
       { code: "entry", productCode: "product", sku: "sku", quantity: "1", unitAmount: "16", lineAmount: "16" } ] }, [],
@@ -213,9 +220,9 @@ test("failed and missing read acknowledgements never authorize recovery or origi
 
 test("claim requires positive exact acknowledgement even when a write happened", async t => {
   for (const [i, ack] of [{}, { code: "SUC_UPDATE" }, { code: "ERR_UPDATE", result: { matchedCount: 1 } },
-    { code: "UNKNOWN", result: { matchedCount: 1 } }, { code: "SUC_UPDATE", result: { matchedCount: 0 } },
-    { code: "SUC_UPDATE", result: { matchedCount: 2 } }, { code: "SUC_UPDATE", result: { matchedCount: 1, acknowledged: false } },
-    { code: "SUC_UPDATE", result: { matchedCount: 1, errors: ["failure"] } }].entries()) await t.test(String(i), async () => {
+    { code: "UNKNOWN", result: { matchedCount: 1 } }, { code: "SUC_UPD_00000", result: { matchedCount: 0 } },
+    { code: "SUC_UPD_00000", result: { matchedCount: 2 } }, { code: "SUC_UPD_00000", result: { matchedCount: 1, acknowledged: false } },
+    { code: "SUC_UPD_00000", result: { matchedCount: 1, errors: ["failure"] } }].entries()) await t.test(String(i), async () => {
     const f = fixture(); f.state.ack = ack;
     await assert.rejects(recovery.recover(f.request)); assert.equal(f.state.cancels, 0);
     await assert.rejects(recovery.recover(f.request)); assert.equal(f.state.cancels, 0);
@@ -234,8 +241,8 @@ test("nested failed unknown or malformed leaf acknowledgements cannot authorize 
   for (const [i, leaf] of leaves.entries()) {
     for (const depth of [1, 2]) await t.test(`leaf ${i}, depth ${depth}`, async () => {
       const f = fixture();
-      f.state.ack = depth === 1 ? { code: "SUC_UPDATE", result: leaf } :
-        { code: "SUC_UPDATE", result: { code: "SUC_OWNER", data: leaf } };
+      f.state.ack = depth === 1 ? { code: "SUC_UPD_00000", result: leaf } :
+        { code: "SUC_UPD_00000", result: { code: "SUC_OWNER", data: leaf } };
       await assert.rejects(recovery.recover(f.request));
       assert.equal(f.state.cancels, 0); assert.equal(f.state.financial, 0); assert.equal(f.row.status, "COMPENSATION_REQUIRED");
       await assert.rejects(recovery.recover(f.request)); assert.equal(f.state.cancels, 0);
@@ -245,8 +252,9 @@ test("nested failed unknown or malformed leaf acknowledgements cannot authorize 
 
 test("inherited failed leaf codes refuse at the original acknowledgement boundary", () => {
   const leaf = Object.assign(Object.create({ code: "ERR_WRITE" }), { matchedCount: 1 });
-  assert.throws(() => recovery.unwrap({ code: "SUC_UPDATE", result: leaf }), { code: "ERR_CHECKOUT_COMPENSATION_UNCONFIRMED" });
-  assert.throws(() => recovery.unwrap({ code: "SUC_UPDATE", result: { code: "SUC_OWNER", data: leaf } }),
+  assert.throws(() => recovery.unwrap({ code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 }, data: leaf }), { code: "ERR_CHECKOUT_COMPENSATION_UNCONFIRMED" });
+  assert.throws(() => recovery.unwrap({ code: "SUC_UPD_00000", result: leaf }), { code: "ERR_CHECKOUT_COMPENSATION_UNCONFIRMED" });
+  assert.throws(() => recovery.unwrap({ code: "SUC_UPD_00000", result: { code: "SUC_OWNER", data: leaf } }),
     { code: "ERR_CHECKOUT_COMPENSATION_UNCONFIRMED" });
 });
 
@@ -260,7 +268,7 @@ test("actual Mongo update leaf and explicitly success-coded leaves remain compat
   { query: { code: "original-place" }, model: { revision: 1 }, options: { returnModified: false } });
   assert.deepEqual(actual, mongoLeaf);
   for (const leaf of [actual, { ...actual, code: "SUC_UPDATE", status: "UPDATED" }]) {
-    const f = fixture(); f.state.ack = { code: "SUC_UPDATE", result: leaf };
+    const f = fixture(); f.state.ack = { code: "SUC_UPD_00000", result: leaf };
     assert.equal((await recovery.recover(f.request)).status, "COMPENSATED");
     assert.equal(f.state.cancels, 1); assert.equal(f.state.financial, 0);
   }
@@ -353,4 +361,21 @@ test("persisted resolver scope, original digital key and command evidence must b
     const f = fixture(); Object.assign(f.state.unit, patch);
     await assert.rejects(recovery.recover(f.request)); assert.equal(f.state.writes, 0); assert.equal(f.state.cancels, 0);
   });
+});
+
+test("compensation refuses an unrelated generated operation or duplicate owner code before recovery effects", async () => {
+  const f = fixture();
+  const row = { code: "same", tenant: f.request.tenant, ownerId: f.request.ownerId };
+  const query = { ownerId: row.ownerId };
+  for (const reply of [
+    { code: "SUC_SAVE_00000", count: 0, result: [] },
+    { code: "SUC_FIND_00000", count: 2, result: [row, structuredClone(row)] },
+  ]) {
+    await assert.rejects(recovery.rows({ get: async () => reply }, f.request, query),
+      { code: "ERR_CHECKOUT_COMPENSATION_UNCONFIRMED" });
+  }
+  f.state.ack = { code: "SUC_FIND_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+  await assert.rejects(recovery.recover(f.request), { code: "ERR_CHECKOUT_COMPENSATION_UNCONFIRMED" });
+  assert.equal(f.state.cancels, 0);
+  assert.equal(f.state.financial, 0);
 });

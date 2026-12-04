@@ -8,5 +8,22 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module claudeProvider @description Lifecycle boundary for the Claude Copilot adapter. */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module claudeProvider
+ * @description Lifecycle boundary for the Claude Copilot adapter.
+ * @layer module
+ * @owner claudeProvider
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of claudeProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of claudeProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

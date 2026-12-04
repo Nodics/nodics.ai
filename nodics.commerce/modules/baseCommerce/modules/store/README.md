@@ -3,8 +3,9 @@
 Online Store master data can be read by an explicitly bound runtime through the
 private placement operation. This supports Staged authoring without duplicating
 Store records, adding generic schema grants or changing the caller's identity.
-Defaults are disabled; operators must qualify the exact deployment and allowed
-Store/enterprise pairs. See [Deployment-bound placement reads](llm/contracts/README.md#deployment-bound-placement-reads).
+The default reader requires a current adopted receiver approval for the exact
+caller and Store/Enterprise pair. Private capture qualification is separate. An
+explicit receiver denial still blocks the read. See [Deployment-bound placement reads](llm/contracts/README.md#deployment-bound-placement-reads).
 
 Store, Sales Channel and Point of Service delegate technical `revision` counters
 to generated nDatabase CRUD. Sample data files omit the counter. Edits retain the
@@ -59,3 +60,10 @@ This capability declares an inert model-service inventory for [governed Local re
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
 Placement refusals are HTTP 403 and invalid selectors HTTP 400; they no longer appear as generic server failures. Existing provider failures remain separate.
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.store.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module eWaste/test/eWasteRewardRulesContract.test
+ * @description Checks how eWaste resolves policy values, assesses estimated rewards and refuses invalid Rules results.
+ * @layer test
+ * @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 'use strict';
 
 const assert = require('assert');
@@ -126,6 +133,21 @@ assert.deepStrictEqual(descriptorContext.properties['metadata.lowConfidenceField
 assert.deepStrictEqual(descriptorContext.properties['evidence.qualityFlags'].value, ['LABEL_UNREADABLE']);
 assert.strictEqual(descriptorContext.properties['metadata.completenessScore'].value, 0.57);
 
+const missingContext = contextService.build({ descriptor: { confidence: null, physical: {
+    weightEstimate: { min: null, max: 2 } }, evidenceReview: { confidence: null } },
+    impact: { metrics: [{ code: 'AVOIDED_CO2E', value: null }] } });
+for (const property of ['asset.approximateWeight', 'metadata.overallConfidence', 'metadata.manualVerificationRequired',
+    'evidence.imageEvidenceConfidence', 'evidence.manualReviewRequired', 'environment.carbonImpact']) {
+    assert.equal(missingContext.properties[property].available, false, property);
+}
+const reviewedContext = contextService.build({ descriptor: { metadataQuality: { completenessScore: 0, manualVerificationRequired: true },
+    evidenceReview: { manualApprovalRequired: false, confidence: 0 } }, impact: { metrics: [{ code: 'AVOIDED_CO2E', value: '0' }] } });
+assert.equal(reviewedContext.properties['metadata.completenessScore'].value, 0);
+assert.equal(reviewedContext.properties['metadata.manualVerificationRequired'].value, true);
+assert.equal(reviewedContext.properties['evidence.manualReviewRequired'].value, false);
+assert.equal(reviewedContext.properties['evidence.imageEvidenceConfidence'].value, 0);
+assert.equal(reviewedContext.properties['environment.carbonImpact'].value, 0);
+
 const fallback = provider.resolveFallback({
     propertyCode:'asset.recordedWeight',
     minimumInputQuality:'AI_INFERRED',
@@ -157,6 +179,7 @@ SERVICE.DefaultRulePolicyResolutionService = {
         ] }
     })
 };
+SERVICE.DefaultRuleDefinitionLifecycleService = require('../../../../../../nodics.rulesEngine/modules/rulesDefinition/src/service/defaultRuleDefinitionLifecycleService');
 SERVICE.DefaultScoreBandSetVersionService = {
     get: async () => ({ result:[{
         bandSetCode:'EWASTE_BANDS', version:1,
@@ -167,12 +190,37 @@ SERVICE.DefaultScoreBandSetVersionService = {
     }] })
 };
 SERVICE.DefaultWasteRewardAssessmentService = {
-    get: async request => ({ result:saved.filter(row => row.code === request.query.code) }),
-    save: async request => { const definition = require('../../../../../../nodics.waste/modules/wasteReward/src/schemas/schemas').wasteReward.wasteRewardAssessment.definition; for (const field of ['calculatedScore', 'finalScore']) assert.strictEqual(typeof request.model[field], definition[field].type, field + ' must satisfy its persisted schema'); saved.push(request.model); return { result:request.model.assessmentType === 'CONFIRMED' ? [request.model] : request.model }; }
+    get: async request => {
+        const rows = saved.filter(row => row.code === request.query.code);
+        return { code: 'SUC_FIND_00000', count: rows.length, result: rows };
+    },
+    save: async request => { const definition = require('../../../../../../nodics.waste/modules/wasteReward/src/schemas/schemas').wasteReward.wasteRewardAssessment.definition; for (const field of ['calculatedScore', 'finalScore']) assert.strictEqual(typeof request.model[field], definition[field].type, field + ' must satisfy its persisted schema'); saved.push(request.model); return { code: 'SUC_SAVE_00000', success: true, result: request.model.assessmentType === 'CONFIRMED' ? [request.model] : request.model }; }
 };
 SERVICE.DefaultWastePersistenceService = require('../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWastePersistenceService');
 
 (async () => {
+    const descriptor = require('../../../../../../nodics.waste/modules/wasteMaterial/src/utils/descriptorDefinitions');
+    assert.deepEqual((await provider.resolveAllowedValues({ propertyCode:'evidence.imageEvidenceType' })).map(row => row.value),
+        descriptor.imageSourceTypes);
+    const verificationSchema = require('../../../../../../nodics.waste/modules/wasteVerification/src/schemas/schemas').wasteVerification;
+    assert.deepEqual((await provider.resolveAllowedValues({ propertyCode:'verification.status' })).map(row => row.value),
+        verificationSchema.wasteVerification.definition.verificationStatus.enum);
+    const originalNodics = global.NODICS;
+    try {
+        global.NODICS = { getModule: name => name === 'wasteVerification' ? { rawSchema:{
+            wasteVerification:{ definition:{ verificationStatus:{ enum:['REVIEWED'] } } }
+        } } : undefined };
+        assert.deepEqual(await provider.resolveAllowedValues({ propertyCode:'verification.status' }), [{ value:'REVIEWED', label:'REVIEWED' }]);
+    } finally {
+        if (originalNodics === undefined) delete global.NODICS;
+        else global.NODICS = originalNodics;
+    }
+
+    const originalBandLookup = SERVICE.DefaultScoreBandSetVersionService.get;
+    SERVICE.DefaultScoreBandSetVersionService.get = async request => ({ failed:true, ...(await originalBandLookup(request)) });
+    await assert.rejects(assessmentService.assessEstimated({ tenant:'default', submission, facts:submission.confirmedFacts, impact }), /not confirmed/);
+    assert.strictEqual(saved.length, 0);
+    SERVICE.DefaultScoreBandSetVersionService.get = originalBandLookup;
     const estimated = await assessmentService.assessEstimated({
         tenant:'default',
         submission,

@@ -13,7 +13,7 @@
  * @module copilotCore
  * @description Generated Nodics lifecycle entrypoint for copilotCore.
  * @layer module
- * @owner generated
+ * @owner copilotCore
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

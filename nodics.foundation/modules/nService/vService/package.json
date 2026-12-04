@@ -1,7 +1,7 @@
 {
     "name": "vService",
     "index": "1.5.0",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to vService",
+    "description": "Contributes version-aware model get, save, update and removal pipeline steps.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "vService"

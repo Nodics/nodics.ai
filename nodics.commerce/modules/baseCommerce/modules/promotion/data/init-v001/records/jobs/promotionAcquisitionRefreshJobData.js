@@ -9,9 +9,12 @@
 
  */
 'use strict';
-/** @module promotion/data/jobs/promotionAcquisitionRefreshJobData
+/**
+ * @module promotion/data/init-v001/records/jobs/promotionAcquisitionRefreshJobData
  * @description Inactive governed Cron definition. Operators select the channel, tenant, node and cadence before activation.
- * @owner promotion @layer module-data
+ * @owner promotion
+ * @layer data
+ * @override Extend the Inactive acquisition report refresh schedule dataset through its owner’s Init release and keep its CRON destination.
  */
 module.exports = { record1: {
     code: 'promotionAcquisitionRefreshJob', name: 'Coupon acquisition projection refresh',

@@ -11,7 +11,14 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/test/digitalCommercePricedMerchantContract @description Deferred native monetary binding, live authority and original receipt fixtures. No behavioral execution during source delivery. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCommercePricedMerchantContract
+ * @description Deferred native monetary binding, live authority and original receipt fixtures. No behavioral
+ *   execution during source delivery.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const provider = require("../src/service/defaultDigitalCommercePricedMerchantProviderService"),

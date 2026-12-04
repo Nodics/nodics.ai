@@ -23,7 +23,7 @@ module.exports = {
     if (typeof selected === "boolean") return selected;
     return (
       typeof CONFIG !== "undefined" &&
-      CONFIG.get("data")?.stopImportOnFailure === true
+      CONFIG.get("data", request?.tenant)?.stopImportOnFailure === true
     );
   },
 

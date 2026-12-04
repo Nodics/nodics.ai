@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nEvent/src/router/routers
  * @description Defines nEvent route registration and HTTP exposure metadata.
  * @layer router
- * @owner nEvent
+ * @owner event
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

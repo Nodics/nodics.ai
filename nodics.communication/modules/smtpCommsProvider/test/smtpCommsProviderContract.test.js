@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module smtpCommsProvider/test/smtpCommsProviderContract.test
+ * @description Exercises SMTP provider delivery and its response contract.
+ * @layer test
+ * @owner smtpCommsProvider
+ * @override Extend the smtpCommsProvider test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 const assert = require('assert');
 const service = require('../src/service/defaultSmtpCommunicationProviderService');

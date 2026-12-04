@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/mongodb/src/utils/statusDefinitions.js
- * @description Provides shared mongodb status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for mongodb status definitions. This file contributes no entries.
+ * @layer config
  * @owner mongodb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

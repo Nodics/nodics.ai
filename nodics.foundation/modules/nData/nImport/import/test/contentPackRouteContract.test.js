@@ -14,6 +14,13 @@
  * @description Verifies secured, permissioned, direct nImport content-pack routes.
  */
 
+/**
+ * @module import/test/contentPackRouteContract.test
+ * @description Checks the Import route and original request scope for explicit content-pack installation.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 const routers = require('../../../../nSystem/src/router/routers').system.contentPacks;

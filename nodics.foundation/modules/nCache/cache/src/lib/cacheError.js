@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nCache/cache/src/lib/cacheError
  * @description Provides reusable nCache library primitives for cache error.
- * @layer lib
- * @owner nCache
+ * @layer module
+ * @owner cache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = class CacheError extends CLASSES.NodicsError {

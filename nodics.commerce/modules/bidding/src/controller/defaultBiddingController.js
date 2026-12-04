@@ -36,7 +36,7 @@ module.exports = {
       code: http.params?.code || request.params?.code,
       payload: http.body || request.payload,
       authorization: request.authorization || http.headers?.authorization || http.headers?.Authorization })).then(data => ({ data }));
-    return callback ? promise.then(value => callback(null, value)).catch(callback) : promise;
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
   },
   /**
    * Projects only public publication/round coordinates to authenticated owner adapters.
@@ -54,7 +54,13 @@ module.exports = {
   publicAuctionPublication: function (request, callback) {
     request.httpResponse?.setHeader('Cache-Control', 'no-store');
     const promise = SERVICE.DefaultBiddingAuctionService.publicPublication(request).then(data => ({ data }));
-    return callback ? promise.then(value => callback(null, value)).catch(callback) : promise;
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
+  },
+  /** Reads bounded public checkout terms from the Operational Bidding owner. */
+  publicAuctionStoreTerms: function (request, callback) {
+    request.httpResponse?.setHeader("Cache-Control", "no-store");
+    const promise = SERVICE.DefaultBiddingStorePolicyService.publicTerms(request).then(data => ({ data }));
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
   },
   /**
    * Runs bounded due work in Commerce using the original signed Cron runtime, never a substituted local
@@ -79,7 +85,7 @@ module.exports = {
       return SERVICE.DefaultBiddingCloseService.runDue({ tenant: request.tenant, authData: request.authData,
         authorization: http.headers?.authorization || http.headers?.Authorization, afterCode: body.afterCode });
     }).then(data => ({ data }));
-    return callback ? promise.then(value => callback(null, value)).catch(callback) : promise;
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
   },
   /**
    * Keeps the original private request capture for Profile's exact committed source callback.
@@ -97,7 +103,7 @@ module.exports = {
   auctionNotificationSource: function (request, callback) {
     request.httpResponse?.setHeader('Cache-Control', 'no-store');
     const promise = SERVICE.DefaultBiddingAuctionNotificationService.source(request).then(data => ({ data }));
-    return callback ? promise.then(value => callback(null, value)).catch(callback) : promise;
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
   },
   /**
    * Communication rechecks frozen recipient eligibility without requesting another intent.
@@ -115,7 +121,7 @@ module.exports = {
   auctionNotificationEligibility: function (request, callback) {
     request.httpResponse?.setHeader('Cache-Control', 'no-store');
     const promise = SERVICE.DefaultBiddingAuctionNotificationService.eligibility(request).then(data => ({ data }));
-    return callback ? promise.then(value => callback(null, value)).catch(callback) : promise;
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
   },
   /**
    * Maps bounded HTTP fields while preserving the trusted authentication envelope.
@@ -151,7 +157,7 @@ module.exports = {
       .then(() => SERVICE.DefaultBiddingService[operation](input))
       .then((data) => ({ data }));
     return callback
-      ? promise.then((value) => callback(null, value)).catch(callback)
+      ? promise.then((value) => callback(null, value), callback)
       : promise;
   },
   /** Returns only the current participant's incoming and outgoing bids. */
@@ -260,6 +266,6 @@ module.exports = {
     const promise = SERVICE.DefaultBiddingAuctionFundsEvidenceService.authorize({ tenant: request.tenant,
       authData: request.authData, authorization: http.headers?.authorization || http.headers?.Authorization,
       payload: http.body }).then(data => ({ data }));
-    return callback ? promise.then(value => callback(null, value)).catch(callback) : promise;
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
   },
 };

@@ -16,6 +16,8 @@
  * @owner cronjob
  * @override Project modules may override this interceptor to add stricter schedule date validation.
  */
+const { scheduleTime } = require('../../utils/utils');
+
 module.exports = {
     /**
      * Converts missing or string start/end schedule values into Date objects.
@@ -24,21 +26,15 @@ module.exports = {
      * @param {Object} response Interceptor response context.
      * @returns {Promise<boolean>} Resolves when date normalization succeeds.
      */
-    convertToDate: function (request, response) {
-        return new Promise((resolve, reject) => {
-            try {
-                if (!request.model.start) {
-                    request.model.start = new Date();
-                } else if (!(request.model.start instanceof Date)) {
-                    request.model.start = new Date(request.model.start);
-                }
-                if (request.model.end && !(request.model.end instanceof Date)) {
-                    request.model.end = new Date(request.model.end);
-                }
-                resolve(true);
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, null, 'ERR_JOB_00000'));
-            }
-        });
+    convertToDate: async function (request) {
+        const model = request.model;
+        const start = scheduleTime(model.start, Date.now());
+        const end = scheduleTime(model.end);
+        if (!Number.isFinite(start) || (end !== undefined && !Number.isFinite(end)) ||
+            (end !== undefined && end < start))
+            throw new CLASSES.NodicsError('ERR_JOB_00003', 'Invalid job schedule dates');
+        model.start = new Date(start);
+        if (end !== undefined) model.end = new Date(end);
+        return true;
     },
 };

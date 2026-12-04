@@ -11,7 +11,14 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotWorkbench/test/copilotStandaloneActions @description Exercises standalone invitations and prices through actual Core, policy, review, execution and receipt recovery with isolated persistence and native transport. @layer test @owner copilotWorkbench */
+/**
+ * @module copilotWorkbench/test/copilotStandaloneActions
+ * @description Exercises standalone invitations and prices through actual Core, policy, review, execution
+ *   and receipt recovery with isolated persistence and native transport.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../../copilotCore/src/service/defaultCopilotOrchestrationService");
@@ -105,10 +112,10 @@ function fixture(kind) {
     DefaultCopilotActionService: {
       save: async (r) => {
         state.action = structuredClone(r.model);
-        return { code: "SUC_DB", result: r.model };
+        return { code: "SUC_SAVE_00000", result: r.model };
       },
       get: async () => ({
-        code: "SUC_DB",
+        code: "SUC_FIND_00000",
         result: state.action ? [structuredClone(state.action)] : [],
       }),
       update: async (r) => {
@@ -119,7 +126,7 @@ function fixture(kind) {
               : state.action[key]) === value,
         );
         if (matches) Object.assign(state.action, structuredClone(r.model));
-        return { code: "SUC_DB", result: { matchedCount: matches ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 } };
       },
     },
     DefaultModuleService: {
@@ -131,7 +138,7 @@ function fixture(kind) {
         assert.equal(r.maxAttempts, 1);
         if (r.apiName.endsWith("/commands/inspect"))
           return {
-            code: "SUC_DB",
+            code: "SUC_FIND_00000",
             data: receipts.get(r.request.idempotencyKey),
           };
         assert.equal(
@@ -180,7 +187,7 @@ function fixture(kind) {
         if (state.lose) throw new Error("response lost");
         return kind === "invitation"
           ? {
-              code: "SUC_PROFILE",
+              code: "SUC_PRFL_00000",
               data: {
                 code: resultIdentity,
                 enterpriseCode: "ACME",

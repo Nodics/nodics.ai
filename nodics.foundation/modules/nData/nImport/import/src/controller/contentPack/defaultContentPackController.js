@@ -14,6 +14,7 @@
  * @description Handles secured content-pack status and import requests.
  * @layer controller
  * @owner import
+ * @override A later active module can extend DefaultContentPackController through the controller loader using the same artifact name.
  */
 module.exports = {
     /** Initializes the content-pack controller. */
@@ -28,12 +29,12 @@ module.exports = {
     getStatus: function (request, callback) {
         let promise = FACADE.DefaultContentPackFacade.getStatus(request);
         if (!callback) return promise;
-        promise.then(success => callback(null, success)).catch(error => callback(error));
+        return promise.then(success => callback(null, success), callback);
     },
     /** Starts a governed content-pack import. */
     importPack: function (request, callback) {
         let promise = FACADE.DefaultContentPackFacade.importPack(request);
         if (!callback) return promise;
-        promise.then(success => callback(null, success)).catch(error => callback(error));
+        return promise.then(success => callback(null, success), callback);
     }
 };

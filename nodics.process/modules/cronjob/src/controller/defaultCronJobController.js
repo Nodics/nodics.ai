@@ -40,11 +40,7 @@ module.exports = {
         }
         if (!UTILS.isBlank(request.query)) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.createJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.createJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.createJob(request);
             }
@@ -80,11 +76,7 @@ module.exports = {
 
         if (!UTILS.isBlank(request.query)) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.updateJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.updateJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.updateJob(request);
             }
@@ -114,11 +106,7 @@ module.exports = {
         }
         if (!UTILS.isBlank(request.query)) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.runJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.runJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.runJob(request);
             }
@@ -149,11 +137,7 @@ module.exports = {
         }
         if (request.jobCodes.length > 0) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.startJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.startJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.startJob(request);
             }
@@ -184,11 +168,7 @@ module.exports = {
         }
         if (request.jobCodes.length > 0) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.stopJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.stopJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.stopJob(request);
             }
@@ -219,11 +199,7 @@ module.exports = {
         }
         if (request.jobCodes.length > 0) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.removeJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.removeJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.removeJob(request);
             }
@@ -254,11 +230,7 @@ module.exports = {
         }
         if (request.jobCodes.length > 0) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.pauseJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.pauseJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.pauseJob(request);
             }
@@ -289,11 +261,7 @@ module.exports = {
         }
         if (request.jobCodes.length > 0) {
             if (callback) {
-                FACADE.DefaultCronJobFacade.resumeJob(request).then(success => {
-                    callback(null, success);
-                }).catch(error => {
-                    callback(error);
-                });
+                return FACADE.DefaultCronJobFacade.resumeJob(request).then(success => callback(null, success), callback);
             } else {
                 return FACADE.DefaultCronJobFacade.resumeJob(request);
             }

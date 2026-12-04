@@ -19,7 +19,7 @@ fresh source/replacement authority and nSearch-qualified historical writer
 decommissioning. Discovery owns the one-shot claim on the original private
 receipt; uncertain outcomes remain inspection-only. Never infer completed erasure
 from absence alone or send physical index/key identities to Axis. See the
-[operator guide](../../data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease002ComponentData.js#permanently-remove-a-retired-index).
+[operator guide](../../data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js#permanently-remove-a-retired-index).
 
 Migration permission definitions live in Knowledge's identity data pack; Profile
 owns their persisted catalogue and asynchronously validates fresh active records.
@@ -72,13 +72,16 @@ validation. This change enables no workflow, grants no permissions and permits
 no retry of uncertain starts, claims or retirement commands.
 
 Copilot owns `copilot.knowledge.workflowRefresh.actionAuthority.publication` with
-an `OPERATIONAL` default. Deployments select `connectionName`; workflow/manual
-refresh stays disabled until explicitly qualified. Remove obsolete `runtimeRole`
-selectors rather than copying the publication default into customer properties.
+an `OPERATIONAL` default. For the governed Knowledge action, a unique Process
+peer supplies the connection and exact destination; an intentional connection
+override remains supported. The legacy Copilot API action keeps its explicit
+connection and historical receipt identity. Workflow and manual refresh stay
+disabled until explicitly qualified. The Knowledge action requires the exact
+governed Workflow record and published Process release before execution.
 
 
-Internal routes declare their `moduleInternal` exposure default here with neutral
-`inheritUnknown: true` policy. Registration preserves nRouter's existing unknown
+Internal routes use the shared `moduleInternal` category. nRouter supplies
+its `inheritUnknown: true` default. Registration preserves nRouter's existing unknown
 category denial or common default; it never enables a service, grants permissions
 or qualifies a provider. Later explicit category overrides remain supported.
 See nRouter's capability-owned exposure contract and

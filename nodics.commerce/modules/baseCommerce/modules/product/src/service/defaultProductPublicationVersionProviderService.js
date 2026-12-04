@@ -10,6 +10,8 @@
  */
 
 'use strict';
+const { isDeepStrictEqual } = require('node:util');
+const product = require('../utils/utils');
 /**
  * @module product/service/defaultProductPublicationVersionProviderService
  * @description Bridges nPublish to exact Product sources and the independently authorized Online target.
@@ -52,8 +54,8 @@ module.exports = {
         if ((CONFIG.get('runtimeRole') || {}).publication !== 'STAGED') throw new Error('Product publication requires Staged runtime');
     },
     /** Resolves the owner-selected transport without a local fallback or credential synthesis. */
-    transport: function () {
-        const name = ((CONFIG.get('product') || {}).publication || {}).targetTransportProvider;
+    transport: function (tenant) {
+        const name = ((CONFIG.get('product', tenant) || {}).publication || {}).targetTransportProvider;
         if (!name || !SERVICE[name]) throw new Error('Product Online transport is not qualified');
         return SERVICE[name];
     },
@@ -75,7 +77,7 @@ module.exports = {
     /** Returns authoritative Online scope status before a transition. */
     getOnlineVersion: async function (publication, request) {
         const manifest = await this.getVersion(publication, request);
-        return this.transport().getStatus({ scope: manifest.scope }, request);
+        return this.transport(request.tenant).getStatus({ scope: manifest.scope }, request);
     },
     /** Preserves operation identity over infrastructure retries of the same immutable publication. */
     operationKey: function (publication, operation, version) {
@@ -96,40 +98,46 @@ module.exports = {
         const input = { manifest: manifest, projections: service.projections(manifest, request),
             operationKey: operation.key, expectedVersion: operation.previousOnlineVersion,
             publicationCode: publication.code, sourceVersion: publication.sourceVersion };
-        const result = await this.transport().deploy(input, request);
-        if (!result || result.activeVersion !== manifest.version || !result.receipt || !result.receipt.committed ||
+        const result = await this.transport(request.tenant).deploy(input, request);
+        if (!product.productPublicationResponseConfirmed(result) || result.activeVersion !== manifest.version ||
+            !product.productPublicationResponseConfirmed(result.receipt) || result.receipt.committed !== true ||
             result.receipt.operationKey !== operation.key || result.receipt.targetVersion !== manifest.version ||
             result.receipt.publicationCode !== publication.code || result.receipt.sourceVersion !== publication.sourceVersion ||
             result.receipt.previousOnlineVersion !== operation.previousOnlineVersion) throw new Error('Product active receipt mismatch');
+        return result;
+    },
+    /** Requires the original published source, operation, business scope and predecessor in a reverse-operation receipt. */
+    confirmReversal: function (result, input, operation) {
+        const receipt = result?.receipt, target = operation === 'WITHDRAW' ? '' : input.version;
+        if (!product.productPublicationResponseConfirmed(result) || !product.productPublicationResponseConfirmed(receipt) ||
+            receipt.committed !== true || receipt.operation !== operation || receipt.operationKey !== input.operationKey ||
+            !isDeepStrictEqual(receipt.scope, input.scope) || receipt.publicationCode !== input.publicationCode ||
+            receipt.sourceVersion !== input.sourceVersion || receipt.previousOnlineVersion !== input.expectedVersion ||
+            receipt.targetVersion !== target || result.version !== target || result.activeVersion !== (target || null))
+            throw new Error('Product reversal receipt mismatch');
         return result;
     },
     /** Restores only retained target projections through the existing governed rollback operation. */
     rollback: async function (publication, targetVersion, request) {
         const manifest = await this.getVersion(publication, request);
         if (!targetVersion || !publication.targetVersion) throw new Error('Retained Product rollback versions are required');
-        const result = await this.transport().rollback({ scope: manifest.scope, version: targetVersion,
-            expectedVersion: publication.targetVersion, publicationCode: publication.code, sourceVersion: publication.sourceVersion,
-            operationKey: this.operationKey(publication, 'rollback', targetVersion) }, request);
-        if (!result || result.version !== targetVersion || result.activeVersion !== targetVersion ||
-            !result.receipt || result.receipt.previousOnlineVersion !== publication.targetVersion) throw new Error('Product rollback receipt mismatch');
-        return result;
+        const input = { scope: manifest.scope, version: targetVersion, expectedVersion: publication.targetVersion,
+            publicationCode: publication.code, sourceVersion: publication.sourceVersion,
+            operationKey: this.operationKey(publication, 'rollback', targetVersion) };
+        return this.confirmReversal(await this.transport(request.tenant).rollback(structuredClone(input), request), input, 'ROLLBACK');
     },
     /** Reads exact durable target operation evidence; it never repairs activation by guessing. */
     reconcile: async function (publication, request) {
         const manifest = await this.getVersion(publication, request);
         if (!publication.activationOperation || !publication.activationOperation.key) throw new Error('Product activation operation is unavailable');
-        return this.transport().getStatus({ scope: manifest.scope, operationKey: publication.activationOperation.key }, request);
+        return this.transport(request.tenant).getStatus({ scope: manifest.scope, operationKey: publication.activationOperation.key }, request);
     },
     /** Withdraws only this activation cycle while retaining immutable content and rollback receipts. */
     withdraw: async function (publication, request) {
         const manifest = await this.getVersion(publication, request);
         if (!publication.targetVersion) throw new Error('Product withdrawal version is required');
-        const result = await this.transport().withdraw({ scope: manifest.scope, expectedVersion: publication.targetVersion,
-            sourceVersion: publication.sourceVersion, publicationCode: publication.code,
-            operationKey: this.operationKey(publication, 'withdraw', publication.targetVersion) }, request);
-        if (!result || result.activeVersion !== null || !result.receipt || result.receipt.previousOnlineVersion !== publication.targetVersion) {
-            throw new Error('Product withdrawal receipt mismatch');
-        }
-        return result;
+        const input = { scope: manifest.scope, expectedVersion: publication.targetVersion, sourceVersion: publication.sourceVersion,
+            publicationCode: publication.code, operationKey: this.operationKey(publication, 'withdraw', publication.targetVersion) };
+        return this.confirmReversal(await this.transport(request.tenant).withdraw(structuredClone(input), request), input, 'WITHDRAW');
     }
 };

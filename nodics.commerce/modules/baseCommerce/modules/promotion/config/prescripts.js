@@ -9,5 +9,11 @@
 
  */
 
-/** @module promotion/config/prescripts @layer config @owner promotion */
+/**
+ * @module promotion/config/prescripts
+ * @description Reserves the extension point for promotion pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner promotion
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

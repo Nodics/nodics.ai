@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nTest/test/testExecutionControllerRequestMapping.test
+ * @description Checks request mapping, scoped facade dispatch and error propagation through the test runner.
+ * @layer test
+ * @owner nTest
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 // @nodics-capability-behavior @nodics-area system
@@ -66,6 +73,27 @@ function invoke(operation, requestContext) {
         }
     }]);
 
+    const execution = require('../src/service/testExecutionService');
+    const facade = require('../src/facade/testExecutionFacade');
+    global.FACADE.TestExecutionFacade = facade;
+    const failure = new Error('pool unavailable');
+    const observerFailure = new Error('observer failed');
+    const owner = { ...execution, LOG: { info() {}, error() {} } };
+    global.SERVICE = { TestExecutionService: owner };
+    for (const [operation, pool] of [['runUTest', 'executeUTest'], ['runNTest', 'executeNTest']]) {
+        owner[pool] = async () => 'finished';
+        assert.equal(await controller[operation](requestContext), 'finished');
+        let observed = 0;
+        await assert.rejects(controller[operation](requestContext, (error, value) => {
+            observed++;
+            assert.equal(error, null);
+            assert.match(value, /Executed successfully/);
+            throw observerFailure;
+        }), error => error === observerFailure);
+        assert.equal(observed, 1);
+        owner[pool] = async () => { throw failure; };
+        await assert.rejects(controller[operation](requestContext), error => error === failure);
+    }
     console.log('System test runner controller request mapping validated');
 })().catch((error) => {
     console.error(error);

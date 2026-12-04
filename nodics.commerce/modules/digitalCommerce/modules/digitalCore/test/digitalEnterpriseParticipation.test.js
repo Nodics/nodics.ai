@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module digitalCore/test/digitalEnterpriseParticipation @description Composes actual Profile admission, private participation CAS and coupon/gift consumers with isolated repositories. No runtime activation. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalEnterpriseParticipation
+ * @description Composes actual Profile admission, private participation CAS and coupon/gift consumers with
+ *   isolated repositories. No runtime activation.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { setup } = require('./helpers/couponCheckoutFixture');
 const participation = require('../src/service/defaultDigitalParticipationService');

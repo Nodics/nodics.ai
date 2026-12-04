@@ -68,6 +68,19 @@ global.SERVICE = {
     assert(!serialized.includes('bucket'), 'provider summary must not expose bucket fields');
     assert(!serialized.includes('baseUrl'), 'provider summary must not expose provider URL config');
 
+    const custom = { enabled: true, service: 'PartnerHealth', basePath: '/private/test' };
+    global.SERVICE.PartnerHealth = { summarizeHealth: request => {
+        assert.equal(request.tenant, 'dedicated');
+        return { status: 'DEGRADED', providerType: 'private-endpoint', rootMode: 'private-root',
+            message: 'private-adapter-reason', details: { endpoint: 'private-endpoint' } };
+    } };
+    const health = registry.projectProviderSummary('partner', custom, true, 'dedicated').health;
+    assert.deepStrictEqual(health, { status: 'DEGRADED', message: 'Provider reports degraded health.', pathExposed: false });
+    global.SERVICE.PartnerHealth.summarizeHealth = () => { throw new Error('private-adapter-reason'); };
+    assert.equal(registry.projectProviderSummary('partner', custom, true, 'dedicated').health.status, 'UNKNOWN');
+    global.CONFIG.media.storage.keyStrategies = { default: 'partnerPlacement' };
+    assert.equal(registry.summarizeProviders({ tenant: 'dedicated' }).keyStrategyName, 'partnerPlacement');
+
     console.log('media storage provider summary contract validated');
 })().catch(error => {
     console.error(error);

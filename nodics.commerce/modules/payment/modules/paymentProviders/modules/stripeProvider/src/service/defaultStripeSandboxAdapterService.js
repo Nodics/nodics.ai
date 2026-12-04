@@ -13,9 +13,22 @@
 "use strict";
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-/** @module stripeProvider/src/service/defaultStripeSandboxAdapterService @description Deterministic offline Stripe-shaped sandbox adapter for conformance testing only. @layer service @owner stripeProvider */
+/**
+ * @module stripeProvider/src/service/defaultStripeSandboxAdapterService
+ * @description Deterministic offline Stripe-shaped sandbox adapter for conformance testing only.
+ * @layer service
+ * @owner stripeProvider
+ * @override A later active module can extend DefaultStripeSandboxAdapterService through the service loader using the same artifact name.
+ */
 module.exports = {
   code: "stripe-sandbox",
+  paymentMode: "LOCAL_SANDBOX_DEMO",
+  /** The offline simulator admits fresh Card authorization only in an isolated simulation placement. */
+  admitNew: function ({ methodCode, operation }) {
+    const environment = CONFIG.get("environment");
+    return methodCode === "CARD" && operation === "AUTHORIZE" &&
+      ["LOCAL", "TEST"].includes(environment?.class) && CONFIG.get("runtimeRole")?.publication === "OPERATIONAL";
+  },
   /** Builds the explicit offline capture intent. These fields are not authority until retained by the generated Payment owner. */
   captureBinding: function (request) {
     if (request.sandboxMode !== "LOCAL_SANDBOX_DEMO" || request.methodCode !== "CARD" ||
@@ -131,6 +144,27 @@ module.exports = {
       throw new Error("Retained original offline refund receipt changed; manual reconciliation is required");
     return row;
   },
+  /** Reproduces the original simulator operation identity without credentials or external transport. */
+  operationReference: function (tenant, operation, key) {
+    return "sim_" + crypto.createHash("sha256").update([tenant, operation, key].join(":")).digest("hex").slice(0, 24);
+  },
+  /** Validates the simulator's original empty authorization and returns its bound terminal void upon execution or replay. */
+  emptyAuthorizationVoidReceipt: function (request, original) {
+    if (!this.admitNew({ methodCode: request.methodCode, operation: "AUTHORIZE" }) ||
+        request.methodCode !== "CARD" || request.paymentMode !== this.paymentMode || request.operation !== "VOID" ||
+        original?.status !== "AUTHORIZED" || original.evidence?.sandbox !== true || original.evidence.providerStatus !== "AUTHORIZED" ||
+        original.evidence.paymentIntent?.mode !== this.paymentMode || original.totalAmount !== "0" || request.amount !== "0" ||
+        request.providerReference !== this.operationReference(request.tenant, "AUTHORIZE", original.idempotencyKey) ||
+        request.providerReference !== original.evidence.providerReference || request.idempotencyKey !== original.idempotencyKey + ":void")
+      throw new Error("A verified original empty offline authorization is required");
+    const receipt = this.receipt("empty_void", { contract: "EMPTY_ORDER_VOID_V1", mode: this.paymentMode,
+      tenant: request.tenant, enterpriseCode: request.enterpriseCode, ownerId: request.ownerId, orderCode: request.orderCode,
+      cartCode: request.cartCode, currency: request.currency, amount: request.amount, originalAuthorization: original.code,
+      authorizationReference: request.providerReference, idempotencyKey: request.idempotencyKey });
+    return Object.freeze({ status: "VOIDED", reference: receipt.reference, sandbox: true, maturity: "OFFLINE_CONFORMANCE",
+      sandboxMode: this.paymentMode, originalVoidReceipt: receipt });
+  },
+
   /** Executes a deterministic offline provider operation. @param {Object} request Sandbox request with opaque test token. @returns {Promise<Object>} Provider-shaped evidence. */
   execute: async function (request) {
     if (
@@ -152,15 +186,7 @@ module.exports = {
     }
     if (request.operation === "REFUND" && request.providerReference?.startsWith("sim_capture_"))
       throw new Error("Bound offline captures require guarded original-capture refund");
-    const reference =
-      "sim_" +
-      crypto
-        .createHash("sha256")
-        .update(
-          [request.tenant, request.operation, request.idempotencyKey].join(":"),
-        )
-        .digest("hex")
-        .slice(0, 24);
+    const reference = this.operationReference(request.tenant, request.operation, request.idempotencyKey);
     let status = {
       AUTHORIZE: "AUTHORIZED",
       CAPTURE: "CAPTURED",

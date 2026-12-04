@@ -11,6 +11,9 @@
 
 const _ = require("lodash");
 const path = require("node:path");
+const moduleUtils = require("../utils/utils");
+
+const databaseControlKeys = new Set(["default", "transactions", "tenantNamespace", "tenantNamespaceBindings"]);
 
 /**
  * @module config/service/DefaultConfigurationBindingService
@@ -20,6 +23,32 @@ const path = require("node:path");
  * @override Later layers customize source values and bindings. New binding operators require the same bounded bootstrap contract; no arbitrary provider, script or expression execution is supported.
  */
 module.exports = {
+  /** Returns retired property paths shared by source and durable configuration validation. @returns {Map<string, string>} Paths and the replacement authority for each. */
+  getRetiredPropertyPaths: function () {
+    return new Map([
+      ["configurationValues.remoteEndpoints", "derive peer endpoints from runtime metadata"],
+      ["configurationValues.runtimeAuthentication", "use the existing nAuth deployment inputs and Profile grants"],
+      ["redisLocalResetMaintenance", "use cache.default.engines.redis.authNamespaceCleanup"],
+      ["backofficeLocalReset", "use BackOffice backofficeReset"],
+      ["localResetProvider", "use nSystem dataResetProvider"],
+      ["backofficeRegistry.operations.production", "use backofficeRegistry.operations.hardening"],
+      ["tooling.acceptance.localBootstrap", "use tooling.acceptance.applicationBootstrap"],
+      ["installer.applicationBuilder.planning.defaultEnvironment", "derive the default from the selected environment code"],
+      ["profileTenantProvisioning", "use Profile's profile.tenantProvisioning policy"],
+      ["identityGovernance.migration.runtimeDeploymentBootstrapEnabled", "use profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled when an override is required"],
+      ["profileCouponNotifications.enabled", "use the Coupon Offer's stored reminder eligibility"],
+      ["digitalCore.couponReminders.enabled", "use the Coupon Offer's stored reminder eligibility"],
+      ["order.refunds.policyExceptions", "use the governed Order refund exception approval command"],
+      ["eWaste.journey.reviewAssignment", "use the governed eWaste journey policy record"],
+      ["loyalty.sampleCredits.approvedSources", "use the governed Loyalty Sample credit approval records"],
+      ["cronjob.scheduleDrafts.targets", "use the governed Cron schedule target approval records"],
+      ["enterpriseResolution.runtimeLookup.enabled", "derive Profile lookup routing from module ownership and use the governed Profile runtime approval records"],
+      ...["pricing", "tax", "inventory", "promotion"].flatMap(owner =>
+        ["enabled", "storeCodes", "rootCodes", "rootCodesByStore"].map(key =>
+          [owner + ".publication.delivery." + key, "use the approved nPublish Store rollout record"])),
+    ]);
+  },
+
   /** Applies a resolved contribution atomically with explicit collection semantics; ordinary arrays retain positional compatibility. @param {Object|Array} inherited Earlier configuration. @param {Object|Array} contribution Resolved contribution. @returns {Object|Array} Independent effective configuration. */
   merge: function (inherited, contribution) {
     return _.mergeWith(
@@ -38,12 +67,120 @@ module.exports = {
     );
   },
 
+  /**
+   * Resolves the concrete default listener's shared context and hosts at the layer
+   * being read. A later node or server therefore inherits its effective options.
+   * Only these public address fields are projected. TLS and other app options
+   * remain under their own receiver policy.
+   */
+  readListenerProperty: function (parts, read) {
+    const value = read(parts);
+    if (parts[0] !== "servers" || (parts.length > 1 && parts[1] !== "default")) return value;
+    const defaults = [
+      ["options", "contextRoot", ["servers", "options", "contextRoot"]],
+      ["endpoint", "httpHost", ["servers", "options", "endpointDefaults", "httpHost"]],
+      ["endpoint", "httpsHost", ["servers", "options", "endpointDefaults", "httpsHost"]],
+    ];
+    if (parts.length > 4 || (parts.length > 2 && !defaults.some(([group, field]) =>
+      group === parts[2] && (parts.length === 3 || field === parts[3])))) return value;
+    if (parts.length === 4 && value !== undefined) return value;
+
+    const listenerPath = ["servers", "default"];
+    let listener;
+    if (parts.length <= 2) {
+      listener = parts.length === 1 ? value?.default : value;
+      if (!_.isPlainObject(listener)) return value;
+    } else {
+      const group = parts[2];
+      const attributes = parts.length === 3 ? value : read([...listenerPath, group]);
+      if (attributes === undefined && (group !== "options" ||
+          read([...listenerPath, "endpoint", "httpPort"]) === undefined &&
+          read([...listenerPath, "endpoint", "httpsPort"]) === undefined)) return value;
+      listener = { [group]: attributes };
+    }
+    let result = value;
+    for (const [group, field, source] of defaults) {
+      const target = [...listenerPath, group, field];
+      if (!parts.every((part, i) => target[i] === part)) continue;
+      const attributes = listener[group];
+      if (attributes === undefined && group !== "options") continue;
+      if (attributes !== undefined && (!_.isPlainObject(attributes) || Object.hasOwn(attributes, field))) continue;
+      const lookup = path => parts.length === 1 ? _.get(value, path.slice(1)) : read(path);
+      const localDefault = group === "endpoint" ? lookup([...listenerPath, "options", "endpointDefaults", field]) : undefined;
+      const shared = localDefault === undefined ? lookup(source) : localDefault;
+      if (shared === undefined) continue;
+      const remaining = target.slice(parts.length);
+      if (!remaining.length) return shared;
+      if (result === value) result = _.cloneDeep(value) ?? {};
+      _.set(result, remaining, shared);
+    }
+    return result;
+  },
+
+  /** Materializes final listener coordinates without changing the source layers used for later overrides. */
+  projectDefaultListener: function (properties) {
+    if (!properties.servers?.default) return properties;
+    const servers = this.readListenerProperty(["servers"], () => properties.servers);
+    return servers === properties.servers ? properties : { ...properties, servers };
+  },
+
+  /** Resolves a database package selector without changing a database control key or runtime identity. */
+  databaseGroupName: function (name, context) {
+    if (databaseControlKeys.has(name)) return name;
+    if (context.resolveDatabaseGroup) return context.resolveDatabaseGroup(name);
+    const rawModules = typeof NODICS === "undefined" ? {} : NODICS.getRawModules?.() || {};
+    return moduleUtils.resolveConfigurationGroupName(name, rawModules);
+  },
+
+  /** Resolves authored module keys only for maps whose contract selects installed modules. */
+  normalizeModuleMap: function (map, keyFor, label) {
+    const replacement = map?.$config === "replace";
+    const entries = replacement ? map.value : map;
+    if (!_.isPlainObject(entries) || Object.hasOwn(entries, "$config")) return map;
+    const normalized = Object.create(null);
+    for (const [name, value] of Object.entries(entries)) {
+      const key = keyFor(name);
+      if (Object.hasOwn(normalized, key)) throw new Error("Duplicate " + label + " selector: " + key);
+      normalized[key] = value;
+    }
+    return replacement ? { ...map, value: { ...normalized } } : { ...normalized };
+  },
+
+  /** Canonicalizes each selected module map before the normal contribution merge. */
+  normalizeModuleProperties: function (properties, context, namespace) {
+    let result = properties;
+    if ((!namespace || namespace === "database") && properties?.database !== undefined) {
+      result = { ...result, database: this.normalizeModuleMap(properties.database,
+        name => this.databaseGroupName(name, context), "database group") };
+    }
+    const authority = properties?.runtimeAuthorityContexts;
+    const replacement = authority?.$config === "replace";
+    const container = replacement ? authority.value : authority;
+    if ((!namespace || namespace === "runtimeAuthorityContexts") && container?.modules !== undefined) {
+      const modules = this.normalizeModuleMap(container.modules,
+        name => context.resolveConfigurationModule?.(name) ?? name, "authority module");
+      const value = { ...container, modules };
+      result = { ...result, runtimeAuthorityContexts: replacement ? { ...authority, value } : value };
+    }
+    return result;
+  },
+
+  /** Resolves module segments in their declared namespace. Schema names and signed context values stay exact. */
+  configurationPath: function (property, context) {
+    const parts = this.propertyPath(property);
+    if (parts[0] === "database" && parts.length > 1) parts[1] = this.databaseGroupName(parts[1], context);
+    if (parts[0] === "runtimeAuthorityContexts" && parts[1] === "modules" && parts.length > 2)
+      parts[2] = context.resolveConfigurationModule?.(parts[2]) ?? parts[2];
+    return parts;
+  },
+
   /** Projects one property through the normal contribution boundaries, resolving only its dependencies. @param {Object[]} layers Authored contributions with their file directories. @param {string|string[]} property Bounded path. @param {Object} context Selected runtime binding context. @returns {*} Independent effective property. */
-  resolveLayeredProperty: function (layers, property, context) {
+  resolveLayeredProperty: function (layers, property, context, { allowMissing = false } = {}) {
     const cache = new Map(),
-      active = new Set();
+      active = new Set(),
+      moduleLayers = new Map();
     const read = (input, index) => {
-      const parts = this.propertyPath(input);
+      const parts = this.configurationPath(input, context);
       if (index < 0) return undefined;
       const key = JSON.stringify([index, parts]);
       if (cache.has(key)) return _.cloneDeep(cache.get(key));
@@ -52,9 +189,16 @@ module.exports = {
       active.add(key);
       try {
         const layer = layers[index];
+        let properties = layer.properties;
+        if (parts[0] === "database" || parts[0] === "runtimeAuthorityContexts") {
+          const layerKey = parts[0] + ":" + index;
+          if (!moduleLayers.has(layerKey)) moduleLayers.set(layerKey, this.normalizeModuleProperties(properties, context, parts[0]));
+          properties = moduleLayers.get(layerKey);
+        }
         for (let length = 1; length < parts.length; length++) {
-          const prefix = _.get(layer.properties, parts.slice(0, length));
-          if (_.isPlainObject(prefix) && prefix.$config) {
+          const prefix = _.get(properties, parts.slice(0, length));
+          // An explicit replacement of the parent also replaces its descendants.
+          if (prefix !== undefined && (!_.isPlainObject(prefix) || prefix.$config)) {
             const value = _.get(
               read(parts.slice(0, length), index),
               parts.slice(length),
@@ -64,7 +208,7 @@ module.exports = {
           }
         }
         const earlier = read(parts, index - 1);
-        const declaration = _.get(layer.properties, parts);
+        const declaration = _.get(properties, parts);
         if (declaration === undefined) {
           cache.set(key, _.cloneDeep(earlier));
           return earlier;
@@ -75,18 +219,22 @@ module.exports = {
           {
             ...context,
             roots: { ...context.roots, file: layer.directory },
-            readLayeredProperty: (dependency) => read(dependency, index),
+            readLayeredProperty: dependency => this.readListenerProperty(dependency, parts => read(parts, index)),
           },
         );
-        const value = this.merge({ value: earlier }, current).value;
+        let value = this.merge({ value: earlier }, current).value;
+        if (declaration?.$config && (parts[0] === "database" || parts[0] === "runtimeAuthorityContexts")) {
+          const normalized = this.normalizeModuleProperties(_.set({}, parts, value), context, parts[0]);
+          value = _.get(normalized, parts);
+        }
         cache.set(key, _.cloneDeep(value));
         return value;
       } finally {
         active.delete(key);
       }
     };
-    const result = read(property, layers.length - 1);
-    if (result === undefined)
+    const result = this.readListenerProperty(this.propertyPath(property), parts => read(parts, layers.length - 1));
+    if (result === undefined && !allowMissing)
       throw new Error(
         "Configuration reference is unavailable: " +
           this.propertyPath(property).join("."),
@@ -134,14 +282,15 @@ module.exports = {
   /** Resolves one authored contribution against already loaded properties and runtime coordinates. @param {Object} contribution Source properties. @param {Object} inherited Earlier effective properties. @param {Object} context Trusted bootstrap coordinates. @returns {Object} Resolved contribution. */
   resolve: function (contribution, inherited = {}, context = {}) {
     const state = {
-      contribution,
+      contribution: this.normalizeModuleProperties(contribution, context),
       inherited,
       context,
       nodes: 0,
       references: [],
       compositions: new Map(),
     };
-    return this.resolveValue(contribution, state, 0, false);
+    const resolved = this.resolveValue(state.contribution, state, 0, false);
+    return this.normalizeModuleProperties(resolved, context);
   },
 
   /** Walks authored values once, retaining normal object/array semantics and expanding only explicit bindings. @param {*} value Source value. @param {Object} state Resolution state. @param {number} depth Current depth. @param {boolean} arrayItem Whether spread is permitted. @returns {*} Resolved value. */
@@ -211,12 +360,13 @@ module.exports = {
   /** Resolves the finite binding vocabulary; source values never become executable code. @param {Object} binding Declarative binding. @param {Object} state Resolution state. @param {number} depth Current depth. @returns {*} Resolved value. */
   resolveBinding: function (binding, state, depth) {
     const allowed = {
-      env: ["name", "fallback", "type"],
-      ref: ["path", "fields"],
-      runtime: ["name", "path", "node", "fields"],
-      context: ["name", "cases"],
+      env: ["name", "names", "aliases", "fallback", "type", "definition"],
+      ref: ["path", "fields", "module", "fallback", "overrides", "definition"],
+      runtime: ["name", "path", "node", "fields", "overrides"],
+      context: ["name", "cases", "suffix", "fallback"],
       path: ["base", "relative"],
       composition: ["name", "field"],
+      domainPacks: ["groups"],
       selected: ["name", "field", "includes", "value", "otherwise"],
       all: ["values"],
       replace: ["value"],
@@ -262,34 +412,52 @@ module.exports = {
       return { $config: "keyed", key: binding.key, entries, remove };
     }
     if (binding.$config === "env") {
+      const definition = binding.definition === undefined ? binding : resolve(binding.definition);
+      if (binding.definition !== undefined &&
+          (binding.name !== undefined || binding.names !== undefined ||
+            binding.aliases !== undefined || binding.type !== undefined ||
+            !_.isPlainObject(definition) ||
+            Object.keys(definition).some(key => !["name", "names", "aliases", "type", "fallback"].includes(key))))
+        throw new Error("Invalid configuration environment definition");
+      const { name, names, aliases, type } = definition;
+      const fallback = Object.hasOwn(binding, "fallback") ? binding.fallback : definition.fallback;
+      const validName = input => typeof input === "string" && /^[A-Z][A-Z0-9_]*$/.test(input);
+      const validNames = input => Array.isArray(input) && input.length > 0 && input.length <= 32 &&
+        new Set(input).size === input.length && input.every(validName);
+      const environment = state.context.environmentVariables || process.env;
+      const read = key => Object.prototype.hasOwnProperty.call(environment, key) ? environment[key] : undefined;
+      if (names !== undefined) {
+        if (name !== undefined || aliases !== undefined || type !== undefined || !validNames(names))
+          throw new Error("Invalid configuration environment binding list");
+        const values = names.map(read).filter(value => value !== undefined && value !== "");
+        return values.length || fallback === undefined ? values : resolve(fallback);
+      }
       if (
-        typeof binding.name !== "string" ||
-        !/^[A-Z][A-Z0-9_]*$/.test(binding.name) ||
-        (binding.type !== undefined &&
-          !["string", "boolean", "number"].includes(binding.type))
+        !validName(name) ||
+        (aliases !== undefined && (!validNames(aliases) || aliases.includes(name))) ||
+        (type !== undefined &&
+          !["string", "boolean", "number"].includes(type))
       )
         throw new Error("Invalid configuration environment binding");
-      const environment = state.context.environmentVariables || process.env;
-      let value = Object.prototype.hasOwnProperty.call(
-        environment,
-        binding.name,
-      )
-        ? environment[binding.name]
-        : undefined;
-      if (value === undefined || value === "") return resolve(binding.fallback);
-      if (binding.type === "boolean") {
+      const selected = [name].concat(aliases || []).find(key => {
+        const value = read(key);
+        return value !== undefined && value !== "";
+      });
+      if (selected === undefined) return resolve(fallback);
+      const value = read(selected);
+      if (type === "boolean") {
         if (!["true", "false"].includes(value))
           throw new Error(
             "Configuration environment boolean must be true or false: " +
-              binding.name,
+              selected,
           );
         return value === "true";
       }
-      if (binding.type === "number") {
+      if (type === "number") {
         const number = Number(value);
         if (!Number.isFinite(number))
           throw new Error(
-            "Configuration environment number must be finite: " + binding.name,
+            "Configuration environment number must be finite: " + selected,
           );
         return number;
       }
@@ -298,17 +466,28 @@ module.exports = {
     if (binding.$config === "runtime") {
       if (typeof state.context.readRuntimeProperty !== "function")
         throw new Error("Runtime binding requires a selected deployment");
-      this.propertyPath(binding.path);
-      return this.projectFields(
-        state.context.readRuntimeProperty(
-          binding.name,
-          binding.path,
-          binding.node,
-        ),
-        binding.fields,
-      );
+      const path = this.propertyPath(binding.path);
+      let value = state.context.readRuntimeProperty(binding.name, binding.path, binding.node);
+      // Only an opted-in projection receives the expected native grant identifier.
+      if (path.length === 1 && path[0] === "runtimeIdentity" &&
+          Array.isArray(binding.fields) && binding.fields.includes("assignmentCode") &&
+          _.isPlainObject(value) && !Object.hasOwn(value, "assignmentCode")) {
+        const { environmentCode, serverCode } = value;
+        if (typeof environmentCode !== "string" || !environmentCode || typeof serverCode !== "string" || !serverCode)
+          throw new Error("Runtime assignment projection requires environment and server identity");
+        const serviceToken = require("../../../nAuth/src/service/identity/defaultServiceTokenService");
+        value = { ...value, assignmentCode: serviceToken.runtimeDeploymentGrantCode(environmentCode, serverCode) };
+      }
+      return this.overrideProjection(this.projectFields(value, binding.fields), resolve(binding.overrides));
     }
     if (binding.$config === "context") {
+      const { suffix, fallback } = binding;
+      const coordinates = ["projectCode", "environmentCode", "serverCode", "nodeCode"];
+      if ((suffix !== undefined || fallback !== undefined) &&
+          (!coordinates.includes(binding.name) || typeof suffix !== "string" ||
+            (fallback !== undefined && typeof fallback !== "string"))) {
+        throw new Error("Context suffix requires a deployment coordinate and literal strings");
+      }
       if (binding.name === "publication") {
         const publication = typeof state.context.readRuntimeProperty === "function"
           ? state.context.readRuntimeProperty(state.context.serverCode, ["runtimeRole", "publication"], state.context.nodeCode)
@@ -324,13 +503,15 @@ module.exports = {
         return resolve(binding.cases[publication]);
       }
       if (binding.cases !== undefined) throw new Error("Context cases require publication selection");
+      if (binding.name === "moduleCode") {
+        if (typeof state.context.readContributionModuleCode !== "function")
+          throw new Error("Module context requires an installed configuration contribution");
+        return state.context.readContributionModuleCode(state.context.roots?.file);
+      }
 
       if (
         ![
-          "projectCode",
-          "environmentCode",
-          "serverCode",
-          "nodeCode",
+          ...coordinates,
           "projectVersion",
           "frameworkVersion",
         ].includes(binding.name)
@@ -345,7 +526,11 @@ module.exports = {
           binding.name === "projectVersion" ? "project" : "framework",
         );
       }
-      return state.context[binding.name];
+      const coordinate = state.context[binding.name];
+      if (suffix === undefined) return coordinate;
+      if (coordinate == null || coordinate === "") return fallback;
+      if (typeof coordinate !== "string") throw new Error("Deployment coordinate must be a string");
+      return coordinate + suffix;
     }
     if (binding.$config === "path") {
       const base =
@@ -381,44 +566,70 @@ module.exports = {
       return values.every(Boolean);
     }
     if (binding.$config === "ref") {
+      const definition = binding.definition === undefined ? binding : resolve(binding.definition);
+      if (binding.definition !== undefined &&
+          (binding.path !== undefined || binding.module !== undefined || Object.hasOwn(binding, "fallback") ||
+            !_.isPlainObject(definition) ||
+            Object.keys(definition).some(key => !["path", "fallbackModule"].includes(key)) ||
+            typeof definition.fallbackModule !== "string"))
+        throw new Error("Invalid configuration reference definition");
+      const hasFallback = Object.hasOwn(binding, "fallback") || definition.fallbackModule !== undefined;
+      const fallback = () => {
+        if (definition.fallbackModule === undefined) return resolve(binding.fallback);
+        if (typeof state.context.readModuleProperty !== "function")
+          throw new Error("Module reference requires selected deployment roots");
+        return state.context.readModuleProperty(definition.fallbackModule, definition.path);
+      };
+      const project = (value) => this.overrideProjection(
+        this.projectFields(
+          value === undefined && hasFallback ? fallback() : value,
+          binding.fields,
+        ),
+        resolve(binding.overrides),
+      );
+      if (binding.module !== undefined) {
+        if (typeof state.context.readModuleProperty !== "function") {
+          throw new Error("Module reference requires selected deployment roots");
+        }
+        return project(state.context.readModuleProperty(binding.module, binding.path, {
+          optionalOwner: hasFallback,
+        }));
+      }
       if (typeof state.context.readLayeredProperty === "function") {
         const value = state.context.readLayeredProperty(
-          this.propertyPath(binding.path),
+          this.propertyPath(definition.path),
         );
-        if (value === undefined)
+        if (value === undefined && !hasFallback)
           throw new Error("Configuration reference is unavailable");
-        return this.projectFields(value, binding.fields);
+        return project(value);
       }
-      const parts = this.propertyPath(binding.path);
-      const key = JSON.stringify(parts);
-      if (state.references.includes(key))
-        throw new Error("Configuration reference cycle");
-      state.references.push(key);
-      try {
-        const earlier = _.get(state.inherited, parts);
-        const current = _.get(state.contribution, parts);
-        if (current === undefined && earlier === undefined)
-          throw new Error(
-            "Configuration reference is unavailable: " + parts.join("."),
-          );
-        const resolved = resolve(current === undefined ? earlier : current);
-        if (
-          current !== undefined &&
-          _.isPlainObject(current) &&
-          !current.$config &&
-          _.isPlainObject(earlier)
-        )
-          return this.projectFields(
-            this.merge(earlier, resolved),
-            binding.fields,
-          );
-        return this.projectFields(
-          this.merge({ value: earlier }, { value: resolved }).value,
-          binding.fields,
-        );
-      } finally {
-        state.references.pop();
-      }
+      const parts = this.configurationPath(definition.path, state.context);
+      const read = path => {
+        const key = JSON.stringify(path);
+        if (state.references.includes(key)) throw new Error("Configuration reference cycle");
+        state.references.push(key);
+        try {
+          const earlier = _.get(state.inherited, path);
+          const current = _.get(state.contribution, path);
+          if (earlier === undefined && current === undefined) return undefined;
+          const resolved = resolve(current === undefined ? earlier : current);
+          if (current !== undefined && _.isPlainObject(current) && !current.$config && _.isPlainObject(earlier))
+            return this.merge(earlier, resolved);
+          return this.merge({ value: earlier }, { value: resolved }).value;
+        } finally { state.references.pop(); }
+      };
+      const value = this.readListenerProperty(parts, read);
+      if (value === undefined && !hasFallback)
+        throw new Error("Configuration reference is unavailable: " + parts.join("."));
+      return project(value);
+    }
+    if (binding.$config === "domainPacks") {
+      const groups = binding.groups;
+      if (!Array.isArray(groups) || !groups.length || groups.length > 256 ||
+          groups.some(code => typeof code !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(code)) ||
+          new Set(groups).size !== groups.length || typeof state.context.readDomainPacks !== "function")
+        throw new Error("Domain pack binding requires distinct groups in an installed project");
+      return state.context.readDomainPacks(groups);
     }
     if (
       typeof binding.name !== "string" ||
@@ -461,10 +672,13 @@ module.exports = {
         throw new Error(
           "Configuration composition is unavailable: " + binding.name,
         );
+      const definition = effectiveDefinitions[binding.name];
+      const domains = definition.domains?.$config === "domainPacks"
+        ? resolve(definition.domains) : definition.domains;
       state.compositions.set(
         binding.name,
         this.resolveDomainComposition(
-          effectiveDefinitions[binding.name],
+          { ...definition, domains },
           "",
           state.context.environmentVariables || process.env,
         ),
@@ -486,6 +700,14 @@ module.exports = {
       );
     }
     return resolve(value);
+  },
+
+  /** Applies explicit object deltas to one resolved projection through the ordinary configuration merge. @param {*} value Projected input. @param {Object|undefined} overrides Resolved local differences. @returns {*} Independent merged object when differences are supplied. */
+  overrideProjection: function (value, overrides) {
+    if (overrides === undefined) return value;
+    if (!_.isPlainObject(value) || !_.isPlainObject(overrides) || overrides.$config)
+      throw new Error("Configuration projection overrides require plain objects");
+    return this.merge(value, overrides);
   },
 
   /** Projects bounded direct fields from a resolved property without creating another configuration source. @param {*} value Resolved input. @param {string[]} fields Optional selected fields. @returns {*} Independent projection. */

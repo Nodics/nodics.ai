@@ -11,11 +11,12 @@
 
 /**
  * @module nodics.foundation/modules/nAuth/src/utils/enums.js
- * @description Provides shared auth enum definition exports.
- * @layer utils
+ * @description Declares the native human administrator claim used in reviewed owner operations.
+ * @layer config
  * @owner auth
- * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
+ * @override Additional enum contributions cannot change the wire identity accepted by an existing signed approval.
  */
 module.exports = {
-
+    /** Exact native group claim, including its verified active parent membership where that operation allows inheritance. */
+    NativeHumanAdministratorGroup: Object.freeze({ definition: Object.freeze(['adminGroup']) }),
 };

@@ -18,20 +18,9 @@
  */
 module.exports = {
 
-    /**
-     * Runs the event handler job and logs success or failure.
-     *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {void}
-     */
-    runJob: function (definition, cronJob) {
-        let _self = this;
-        this.triggerEventHandlerJob(definition, cronJob).then(response => {
-            _self.LOG.debug('Job : executed successfuly');
-        }).catch(error => {
-            _self.LOG.error('Job : executed with error : ', error);
-        });
+    /** Dispatches the configured event job. The Cron trigger pipeline owns final status, logs and error recovery. */
+    runJob: function (request, cronJob) {
+        return this.triggerEventHandlerJob(request.definition || request, request.job || cronJob);
     },
 
     /**
@@ -47,108 +36,36 @@ module.exports = {
             connectionType = 'node';
             nodeId = definition.targetNodeId;
         }
+        const moduleName = CONFIG.get('nemsModuleName');
+        if (!moduleName || !SERVICE.DefaultModuleService.isModuleEndpointAvailable({ moduleName })) {
+            throw new CLASSES.NodicsError('ERR_TNT_00002', 'Selected event receiver endpoint is unavailable');
+        }
         return SERVICE.DefaultModuleService.buildRequest({
+            secureTransport: { required: true },
+            followRedirects: false,
             connectionType: connectionType,
             nodeId: nodeId,
-            moduleName: CONFIG.get('nemsModuleName') || 'nems',
+            moduleName,
             methodName: 'GET',
             apiName: '/event/process',
             requestBody: {},
             responseType: true,
-            header: {
-                Authorization: 'Bearer ' + NODICS.getInternalAuthToken(definition.tenant)
-            }
+            header: SERVICE.DefaultModuleService.buildInternalAuthorizationHeader({ tenant: definition.tenant })
         });
     },
 
     /**
-     * Triggers event processing and updates job state/logs based on the result.
-     *
-     * @param {Object} definition Cronjob definition.
-     * @param {Object} cronJob Runtime cron job instance.
-     * @returns {Promise<Object>} Success response after outcome is recorded.
+     * Invokes the selected receiver with the original tenant's service credential.
+     * Only an affirmative receiver response completes this target. Cron owns job state and execution logging.
+     * @param {Object} definition Scheduled job definition.
+     * @returns {Promise<Object>} Completion of the selected event operation.
      */
-    triggerEventHandlerJob: function (definition, cronJob) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                SERVICE.DefaultModuleService.fetch(this.prepareURL(definition, cronJob)).then(success => {
-                    definition.lastResult = ENUMS.CronJobStatus.SUCCESS.key;
-                    definition.state = ENUMS.CronJobState.FINISHED.key;
-                    _self.LOG.debug('Event process triggered successfully');
-                    _self.updateJobLog(definition, success);
-                    _self.updateJob(definition);
-                    resolve({
-                        code: 'SUC_JOB_00000',
-                        message: 'Job updated with success response'
-                    });
-                }).catch(error => {
-                    _self.LOG.debug('Event process trigger failed : ', error);
-                    definition.lastResult = ENUMS.CronJobStatus.ERROR.key;
-                    definition.state = ENUMS.CronJobState.FINISHED.key;
-                    _self.updateJobLog(definition, error);
-                    _self.updateJob(definition);
-                    resolve({
-                        code: 'SUC_JOB_00000',
-                        message: 'Job updated with error response'
-                    });
-                });
-            } catch (error) {
-                definition.lastResult = ENUMS.CronJobStatus.ERROR.key;
-                definition.state = ENUMS.CronJobState.FINISHED.key;
-                _self.updateJobLog(definition, (new CLASSES.NodicsError(error)).toJson());
-                _self.updateJob(definition);
-                resolve({
-                    code: 'SUC_JOB_00000',
-                    message: 'Job updated with error response'
-                });
-            }
-        });
-    },
-
-    /**
-     * Saves job execution log when the job definition enables result logging.
-     *
-     * @param {Object} definition Cronjob definition.
-     * @param {*} log Execution result or error payload.
-     * @returns {void}
-     */
-    updateJobLog: function (definition, log) {
-        let _self = this;
-        if (definition.logResult) {
-            SERVICE.DefaultCronJobLogService.save({
-                tenant: definition.tenant,
-                model: {
-                    jobCode: definition.code,
-                    log: log
-                }
-            }).then(response => {
-                _self.LOG.debug('Log for job: ' + definition.code + ' saved');
-            }).catch(error => {
-                _self.LOG.error('While saving log for job: ' + definition.code + ' error: ', error);
-            });
+    triggerEventHandlerJob: async function (definition) {
+        const response = await SERVICE.DefaultModuleService.fetch(this.prepareURL(definition));
+        if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false ||
+            (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length))) {
+            throw new CLASSES.NodicsError('ERR_JOB_00000', 'Event receiver did not confirm processing');
         }
-    },
-
-    /**
-     * Saves the latest result and state for the job definition.
-     *
-     * @param {Object} definition Cronjob definition with updated state fields.
-     * @returns {void}
-     */
-    updateJob: function (definition) {
-        let _self = this;
-        SERVICE.DefaultCronJobService.save({
-            tenant: definition.tenant,
-            model: {
-                code: definition.code,
-                lastResult: definition.lastResult,
-                state: definition.state
-            }
-        }).then(response => {
-            _self.LOG.debug('Job : executed successfuly');
-        }).catch(error => {
-            _self.LOG.error('Job : executed with error : ', error);
-        });
+        return { code: 'SUC_JOB_00000' };
     }
 };

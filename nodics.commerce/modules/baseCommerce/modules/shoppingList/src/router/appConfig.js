@@ -9,5 +9,11 @@
 
  */
 
-/** @module shoppingList/src/router/appConfig @description Shopping List router contribution marker. @layer router @owner shoppingList */
+/**
+ * @module shoppingList/src/router/appConfig
+ * @description Shopping List router contribution marker.
+ * @layer router
+ * @owner shoppingList
+ * @override A later active module can contribute HTTP application settings at the same registry path.
+ */
 module.exports = {};

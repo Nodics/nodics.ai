@@ -11,51 +11,96 @@
 
 "use strict";
 
-/** @module nConfig/service/defaultDeploymentConfigurationProjectionService @description Projects the selected deployment through the canonical configuration loader without lifecycle hooks, providers or listeners. @owner nConfig @layer service @override Later layers may customize configuration while preserving exact selection and isolated read semantics. */
+/** @module nConfig/service/defaultDeploymentConfigurationProjectionService @description Projects the selected deployment through the canonical configuration loader without lifecycle hooks, providers or listeners. @owner config @layer service @override Later layers may customize configuration while preserving exact selection and isolated read semantics. */
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFile, execFileSync } = require("node:child_process");
 
 module.exports = {
+  /** Validates one deployment selector before it is used in filesystem discovery. */
+  validateSelector: function (key, value) {
+    if (typeof value !== "string" || !/^[A-Za-z][A-Za-z0-9._-]*$/.test(value))
+      throw new Error("Configuration probe requires a valid " + key);
+  },
+
   /** Requires explicit customer coordinates; runtime selection must not escape its environment. @param {Object} options Selected coordinates. @returns {Object} Normalized coordinates. */
   coordinates: function (options) {
     if (!options || typeof options.projectRoot !== "string" || !options.projectRoot)
       throw new Error("Configuration probe requires a projectRoot");
-    for (const key of ["server", "environment"]) {
-      if (!/^[A-Za-z][A-Za-z0-9._-]*$/.test(options[key] || ""))
-        throw new Error("Configuration probe requires a valid " + key);
+    for (const key of ["server", "environment", ...(options.node ? ["node"] : [])]) {
+      this.validateSelector(key, options[key]);
     }
     return {
       ...options,
       // Projection coordinates are authoritative over ambient server/node selectors.
       variables: { ...options.variables, S: options.server, SERVER: options.server,
-        E: options.environment, ENV: options.environment, NODICS_NODE: "", N: "", NODE: "" },
+        E: options.environment, ENV: options.environment, NODICS_NODE: options.node || "", N: "", NODE: "" },
       projectRoot: path.resolve(options.projectRoot),
       frameworkRoot: path.resolve(options.frameworkRoot || path.join(__dirname, "../../../../..")),
     };
   },
-  /** Runs discovery in a child so runtime globals and module caches cannot leak between consumers. @param {Object} options Coordinates and private environment inputs. @returns {Object} Effective properties and indexed module graph. */
-  read: function (options) {
-    const { variables = {}, ...coordinates } = this.coordinates(options);
-    let output;
-    try {
-      output = execFileSync(process.execPath, [__filename, JSON.stringify(coordinates)], {
-      env: {
-        ...(options.inheritEnvironment === true ? process.env : { PATH: process.env.PATH, HOME: process.env.HOME }),
-        ...variables,
+  /** Prepares the owned child, using exact placement and private environment inputs.
+   * @param {Object} options Explicit projection selection.
+   * @returns {Object} Child invocation settings and the safe diagnostic coordinates.
+   */
+  childRequest: function (options) {
+    const { variables, ...coordinates } = this.coordinates(options);
+    return {
+      coordinates,
+      args: [__filename, JSON.stringify(coordinates)],
+      options: {
+        env: {
+          ...(options.inheritEnvironment === true ? process.env : { PATH: process.env.PATH, HOME: process.env.HOME }),
+          ...variables,
+        },
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+        timeout: 30000,
       },
-      stdio: "pipe",
-      encoding: "utf8",
-      maxBuffer: 16 * 1024 * 1024,
-      timeout: 30000,
-      });
-    } catch (error) {
-      // Child stdout contains private configuration, including resolved secret bindings.
-      const code = /^[A-Z0-9_]+$/.test(error?.code || "") ? error.code : "CHILD_FAILED";
-      throw new Error(`Configuration projection failed for ${coordinates.environment}/${coordinates.server}: ${code}`);
-    }
-    return JSON.parse(output);
+    };
   },
+
+  /** Removes private child-output and environment material from errors.
+   * @param {Object} coordinates Exact projection placement.
+   * @param {Error} error Failed child or invalid private result.
+   * @returns {Error} Bounded coordinate and error-code diagnostic.
+   */
+  projectionError: function (coordinates, error) {
+    const code = /^[A-Z0-9_]+$/.test(error?.code || "") ? error.code : "CHILD_FAILED";
+    return new Error("Configuration projection failed for " +
+      [coordinates.environment, coordinates.server, coordinates.node].filter(Boolean).join("/") + ": " + code);
+  },
+
+  /** Runs discovery in an isolated child for synchronous tooling. @param {Object} options Exact placement and environment. @returns {Object} Private effective configuration and ownership. */
+  read: function (options) {
+    const child = this.childRequest(options);
+    try {
+      return JSON.parse(execFileSync(process.execPath, child.args, { ...child.options, stdio: "pipe" }));
+    } catch (error) {
+      throw this.projectionError(child.coordinates, error);
+    }
+  },
+
+  /** Projects configuration from a running service without blocking its event loop.
+   * @param {Object} options Exact placement and environment.
+   * @returns {Promise<Object>} Private effective configuration and ownership.
+   * @throws {Error} When the selected physical package fails canonical projection.
+   */
+  readAsync: async function (options) {
+    const child = this.childRequest(options);
+    try {
+      const output = await new Promise((resolve, reject) => {
+        execFile(process.execPath, child.args, child.options, (error, stdout) => {
+          if (error) reject(error);
+          else resolve(stdout);
+        });
+      });
+      return JSON.parse(output);
+    } catch (error) {
+      throw this.projectionError(child.coordinates, error);
+    }
+  },
+
   /** Flushes one private result and terminates only the owned CLI child despite module-level handles. @param {Object} options Explicit projection selection. @returns {Promise<void>} Ends after output flush; library resolve/read callers retain their lifecycle. */
   runCli: async function (options) {
     try {
@@ -71,15 +116,18 @@ module.exports = {
    * @throws {Error} When projection or ownership admission fails; starts no services.
    */
   validateEnvironmentOwnership: function (options) {
-    const environmentRoot = path.join(path.resolve(options.projectRoot), "envs", options.environment);
+    this.validateSelector("environment", options.environment);
+    const project = fs.realpathSync(options.projectRoot);
+    const environmentRoot = path.join(project, "envs", options.environment);
+    const utils = require("../utils/utils");
+    if (!utils.readInstalledSourceMetadata(environmentRoot, {root: project}))
+      throw new Error("Missing installed environment metadata");
     const evidence = fs.readdirSync(environmentRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
-      const file = path.join(environmentRoot, entry.name, "package.json");
-      if (!fs.existsSync(file)) return [];
-      const metadata = JSON.parse(fs.readFileSync(file, "utf8")).nodics || {};
+      const selected = utils.readInstalledSourceMetadata(path.join(environmentRoot, entry.name), { root: project });
+      const metadata = selected?.nodics || {};
       if (metadata.kind !== "server" || metadata.runtimeModule !== true || metadata.retired === true || metadata.runtimeTooling?.enabled === false) return [];
       return [this.read({ ...options, server: entry.name }).ownershipEvidence];
     });
-    const utils = require("../utils/utils");
     const records = [], modules = Object.create(null);
     const roots = [options.frameworkRoot || path.resolve(__dirname, "../../../../.."), options.projectRoot];
     for (const root of [...new Set(roots.map(value => fs.realpathSync(value)))]) {
@@ -91,9 +139,9 @@ module.exports = {
       // projection already supplies their exact validated coordinates.
       if (runtime && [runtime.server, runtime.environment].includes(name)) {
         const directory = name === runtime.server ? path.join(environmentRoot, runtime.server) : environmentRoot;
-        const metadata = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
+        const metadata = utils.readInstalledSourceMetadata(directory, {root: project});
         const kind = name === runtime.server ? "server" : "group";
-        if (metadata.name !== name || metadata.nodics?.kind !== kind || metadata.nodics?.runtimeModule !== true) throw new Error("Invalid selected topology ownership source: " + name);
+        if (metadata?.name !== name || metadata.nodics?.kind !== kind || metadata.nodics?.runtimeModule !== true) throw new Error("Invalid selected topology ownership source: " + name);
         return {name, path:directory, metaData:metadata};
       }
       const matches = Object.values(modules).filter(module => module.name === name);
@@ -105,7 +153,8 @@ module.exports = {
   },
   /** Child-process entry using nConfig's existing loader, never a parallel merge or activation implementation. @param {Object} input Selected coordinates. @returns {Promise<Object>} Effective properties and indexed graph after maintenance metadata preparation. */
   resolve: async function (input) {
-    const { projectRoot: project, frameworkRoot: framework, server, environment, variables = {} } = this.coordinates(input);
+    const { projectRoot, frameworkRoot, server, environment, node, variables = {} } = this.coordinates(input);
+    const project = fs.realpathSync(projectRoot), framework = fs.realpathSync(frameworkRoot);
     Object.assign(process.env, variables);
     const root = path.join(framework, "nodics.foundation/modules/nConfig");
     const Nodics = require(path.join(root, "bin/nodics"));
@@ -115,12 +164,16 @@ module.exports = {
     const noop = { info() {}, debug() {}, warn() {}, error() {} };
     initializer.LOG = noop;
     utils.LOG = noop;
-    const metadata = JSON.parse(fs.readFileSync(path.join(project, "envs", environment, server, "package.json")));
-    const roots = [
+    const metadata = utils.readInstalledSourceMetadata(path.join(project, "envs", environment, server), { root: project });
+    if (!metadata) throw new Error("Missing installed server metadata");
+    const roots = [...new Set([
       path.join(framework, "nodics.foundation"),
-      ...(metadata.nodics.runtimeModuleRoots || metadata.nodics.extends || []).map(name => path.join(framework, name)),
+      ...utils.configurationModuleRoots(metadata.nodics, framework, project).map(name => path.join(framework, name)),
       project,
-    ];
+    ])];
+    if (node) initializer.deploymentPropertyContext({
+      projectRoot: project, frameworkRoot: framework, environmentCode: environment, serverCode: server, nodeCode: node,
+    });
     const options = { NODICS_HOME: roots[0], CUSTOM_HOME: project, MODULE_ROOTS: roots, defaultEnvironment: environment, defaultServer: server };
     global.NODICS = new Nodics();
     global.CONFIG = new Config();
@@ -129,21 +182,28 @@ module.exports = {
     NODICS.init(options);
     utils.loadRawModuleRoots(roots);
     NODICS.initEnvironment(options);
-    initializer.prepareOptions();
+    initializer.prepareOptions(noop);
     initializer.loadModuleIndex();
-    NODICS.setActiveModules([...NODICS.getIndexedModules().values()].map(module => module.name));
     initializer.loadModulesMetaData();
     initializer.loadConfigurations();
+    initializer.loadExternalProperties();
     initializer.validateResolvedConfiguration();
     initializer.LOG = noop;
-    await initializer.loadMaintenanceServices();
+    await initializer.loadMaintenanceServices(noop);
     const agent = SERVICE.DefaultModuleRegistrationAgentService;
     const modules = [...NODICS.getIndexedModules().values()].map(module => module.name);
+    const databaseOwner = SERVICE.DefaultDatabaseConfigurationService;
+    const databaseGroupMembership = typeof databaseOwner?.getDatabaseGroupName === "function" ?
+      Object.fromEntries(modules.flatMap(name => {
+        const group = databaseOwner.getDatabaseGroupName(name);
+        return group ? [[name, group]] : [];
+      })) : undefined;
     const schemas = SERVICE.DefaultFilesLoaderService.loadSchemaFiles("/src/schemas/schemas.js", {});
     await SERVICE.DefaultDatabaseSchemaHandlerService.buildDatabaseSchema(schemas);
-    SERVICE.DefaultModulesConfigurationService.prepareModulesConfiguration();
+    SERVICE.DefaultModulesConfigurationService.prepareModulesConfiguration(noop);
     const localModules = agent.getLocalModules();
     const ownershipEvidence = { projectCode: NODICS.getEnvironmentName(), environment, server,
+      ...(node ? { node } : {}),
       runtimeRole: CONFIG.get("runtimeRole"),
       registrations: localModules.map(name => {
         const effective = NODICS.getModule(name);
@@ -153,7 +213,18 @@ module.exports = {
         return agent.buildOwnershipEvidence(name, { ...NODICS.getRawModule(name), rawSchema: effective.rawSchema || {} });
       }),
       remoteSourceModules: modules.filter(name => !localModules.includes(name)) };
-    return { properties: CONFIG.getProperties(), modules, ownershipEvidence };
+    const initializationProfiles = SERVICE.DefaultDataReleaseService?.initializationProfileMetadata?.();
+    const result = { properties: CONFIG.getProperties(), modules, databaseGroupMembership, ownershipEvidence, initializationProfiles };
+    if (Array.isArray(input.dataReleaseSources))
+      result.dataReleaseSources = SERVICE.DefaultDataReleaseService?.projectSourceSections(input.dataReleaseSources) || [];
+    const setup = SERVICE.DefaultBackofficeApplicationInitializationService;
+    if (input.includeApplicationProfiles === true && setup?.profileDeclarations) {
+      result.applicationProfiles = Object.fromEntries(Object.entries(setup.profileDeclarations())
+        .filter(([, profile]) => profile && profile.enabled !== false)
+        .map(([code, profile]) => [code, setup.resolveProfile(profile, code)])
+        .filter(([, profile]) => profile && profile.enabled !== false));
+    }
+    return result;
   },
 };
 

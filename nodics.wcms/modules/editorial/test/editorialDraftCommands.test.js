@@ -53,11 +53,11 @@ beforeEach(() => {
     const changed = r => {
         writes.push(r);
         if (writes.length === failAt) throw new Error('injected generated write failure');
-        return { code: 'SUC_UPD_00000', result: { modifiedCount: writes.length === zeroAt ? 0 : 1 } };
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: writes.length === zeroAt ? 0 : 1, modifiedCount: writes.length === zeroAt ? 0 : 1 } };
     };
     const update = collection => async r => {
         const rows = state(r)[collection], index = rows.findIndex(row => matches(row, r.query));
-        if (index < 0) return { code: 'SUC_UPD_00000', result: { modifiedCount: 0 } };
+        if (index < 0) return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
         const set = r.model.$set || r.model;
         rows[index] = { ...rows[index], ...structuredClone(set) };
         for (const field of Object.keys(r.model.$unset || {})) delete rows[index][field];
@@ -87,7 +87,7 @@ beforeEach(() => {
             assert.equal(r.transactionContext, undefined);
             return { code: 'SUC_FIND_00000', result: [{ code: 'website', active: true, enterpriseCode: referenceEnterprise }] };
         } },
-        DefaultEditorialAuthorService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'writer', active: true, status: 'ACTIVE' }] }) },
+        DefaultEditorialAuthorService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'writer', displayName: 'Writer', active: true, status: 'ACTIVE' }] }) },
         DefaultPublicationLifecycleService: { get: async () => structuredClone(publication) },
         DefaultEditorialOnlineProjectionService: { getDeployment: async () => ({ status: 'NONE', revision: 0 }) },
         DefaultDatabaseTransactionService: { execute: async (scope, work) => {
@@ -124,6 +124,35 @@ test('managed fields, foreign scope, inactive policy and absent original employe
     SERVICE.DefaultEditorialContentTypeService.get = async () => ({ code: 'SUC_FIND_00000', result: [] });
     await assert.rejects(commands.create(request({ model })), e => e.code === 'ERR_EDT_00007');
     assert.equal(writes.length, 0);
+});
+
+test('new assignments require one eligible owner row for every selected reference', async () => {
+    const model = { code: 'new-story', contentTypeCode: 'NEWS', internalName: 'Story', slug: 'story', siteCodes: ['website'], authorCodes: ['writer'] };
+    const writer = { code: 'writer', displayName: 'Writer', active: true, status: 'ACTIVE' };
+    const get = SERVICE.DefaultEditorialAuthorService.get;
+    for (const result of [[writer, writer], [writer, null], [writer, { ...writer, code: 'other', displayName: '' }]]) {
+        SERVICE.DefaultEditorialAuthorService.get = async () => ({ code: 'SUC_FIND_00000', result });
+        await assert.rejects(commands.create(request({ model: { ...model, authorCodes: ['writer', 'other'] } })), e => e.code === 'ERR_AUTH_00003');
+    }
+    SERVICE.DefaultEditorialAuthorService.get = get;
+    const terms = Array.from({ length: 22 }, (_, i) => 'topic-' + i);
+    const sizes = [];
+    SERVICE.DefaultEditorialSeriesService = { get: async r => {
+        assert.equal(r.authData.principalId, auth.principalId);
+        return { code: 'SUC_FIND_00000', result: [{ code: 'series', active: true }] };
+    } };
+    let active = false;
+    SERVICE.DefaultEditorialTaxonomyTermService = { get: async r => {
+        assert.equal(r.tenant, auth.tenant);
+        sizes.push(r.query.code.$in.length);
+        return { code: 'SUC_FIND_00000', result: r.query.code.$in.map(code => ({ code, taxonomyCode: 'topics', active })) };
+    } };
+    const selected = { ...model, seriesCode: 'series', taxonomyTermCodes: terms };
+    await assert.rejects(commands.create(request({ model: selected })), e => e.code === 'ERR_AUTH_00003');
+    assert.equal(writes.length, 0);
+    active = true;
+    assert.equal((await commands.create(request({ model: selected }))).code, model.code);
+    assert.deepEqual(sizes, [20, 20, 2]);
 });
 
 test('one atomic save advances root and every locale, clears old review correlation and returns actual saved copy', async () => {
@@ -214,6 +243,25 @@ test('workspace reports current exact locales, configured copy and denied edit o
     assert.equal(result.article.revision, 1); assert.equal(result.localizations.length, 1);
     assert.deepEqual(result.operations, []); assert.equal(result.presentation.saveLabel, 'حفظ المسودة');
     assert.equal(result.article.lastAuthoringCommand, undefined); assert.equal(writes.length, 0);
+});
+
+test('draft workspace projects only bounded owner labels from the routed tenant and preserves language fallback', async () => {
+    const get = global.CONFIG.get;
+    const tenantSettings = structuredClone(settings);
+    tenantSettings.authoring.presentation.fr = { saveLabel: 'Enregistrer', extraField: 'private setting', editLabel: 'x'.repeat(2001) };
+    tenantSettings.authoring.mediaIntake.presentation.fr = { choose: 'Choisir' };
+    tenantSettings.authoring.featuredMedia.presentation.fr = { open: 'Ouvrir' };
+    tenantSettings.authoring.maximumDraftBytes = 4;
+    global.CONFIG.get = (name, tenant) => name === 'editorial' && tenant === 'tenant-a' ? tenantSettings : get(name);
+    const r = request({ articleCode: 'story', locale: 'fr' });
+    const result = await commands.workspace(r);
+    assert.equal(result.presentation.saveLabel, 'Enregistrer');
+    assert.equal(result.presentation.cancelLabel, settings.authoring.presentation.en.cancelLabel);
+    assert.equal(result.presentation.extraField, undefined);
+    assert.equal(result.presentation.editLabel, undefined);
+    assert.equal(result.mediaIntake.presentation.choose, 'Choisir');
+    assert.equal(require('../src/service/defaultEditorialFeaturedMediaService').presentation(r).open, 'Ouvrir');
+    assert.throws(() => commands.command(r, 'SAVE', 'actor', { articleCode: 'story' }), /configured input boundary/);
 });
 
 test('retained publication intent blocks copy/archive and workspace exposes inspection only while preserving the old Online reference', async () => {

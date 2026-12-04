@@ -10,13 +10,24 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/tenantNamespaceBindingAdmissionContract @description Deferred isolated pin, runtime grant, private Tenant admission and descriptor regressions. No providers or runtime writes. @layer test @owner profile */
+/**
+ * @module profile/test/tenantNamespaceBindingAdmissionContract
+ * @description Deferred isolated pin, runtime grant, private Tenant admission and descriptor regressions. No
+ *   providers or runtime writes.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const { test, beforeEach, afterEach } = require("node:test");
 const crypto = require("node:crypto");
 const provisioning = require("../src/service/enterprise/defaultEnterpriseTenantProvisioningService");
 const guard = require("../src/service/enterprise/defaultTenantProvisioningGuardService");
 const runtime = require("../src/service/identity/defaultRuntimeAuthorizationService");
+const mandatoryBootstrap = require("../src/service/identity/defaultMandatoryIdentityBootstrapService");
+const scopeGovernance = require("../src/service/identity/defaultPrincipalScopeGovernanceService");
+const stampGovernance = require("../src/service/identity/defaultPrincipalSecurityStampGovernanceService");
+const profileDefaults = require("../config/properties");
 const database = require("../../../../nodics.foundation/modules/nDatabase/database/src/service/config/defaultDatabaseConfigurationService");
 const tokenOwner = require("../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService");
 const routes = require("../src/router/routers");
@@ -140,11 +151,16 @@ function fixture() {
   global.CONFIG = { get: key => key === "defaultTenant" ? "default" : undefined };
   const scope = { projectCode: "project", environmentCode: "projectLocal", serverCode: "platform", instanceCode: "replica1" };
   const permission = "profile.tenant.namespace.bind";
+  const approvalCode = tokenOwner.runtimeDeploymentGrantCode(scope.environmentCode, scope.serverCode);
   const auth = { tenant: "default", tokenType: "service", principalType: "service", serviceId: "apiAdmin", entCode: "platform",
-    runtimeInstanceId: "replica1", runtimeScope: { ...scope, assignmentCode: "grant1" }, modules: ["profile"], permissions: [permission, "profile.enterprise.search"] };
-  const grant = { code: "grant1", scopeType: "RUNTIME_DEPLOYMENT", principalType: "service", principalCode: "runtime",
-    inheritanceMode: "DIRECT", tenantCode: "default", enterpriseCode: "platform", status: "ACTIVE", effect: "ALLOW",
+    runtimeInstanceId: scope.instanceCode, runtimeScope: { ...scope, assignmentCode: approvalCode },
+    modules: ["profile"], permissions: [permission, "profile.enterprise.search"] };
+  const grant = { _id: "approval1", code: approvalCode, scopeCode: approvalCode, scopeType: "RUNTIME_DEPLOYMENT",
+    principalType: "service", principalCode: "apiAdmin", inheritanceMode: "DIRECT", tenantCode: "default",
+    enterpriseCode: "platform", active: true, status: "ACTIVE", effect: "ALLOW",
     runtimeScope: { ...scope, modules: ["profile"], permissions: [permission, "profile.enterprise.search"] } };
+  const placements = [{ ...scope, modules: ["profile"] }];
+  const approvals = [grant];
   const scopeKey = "deployment_" + crypto.createHash("sha256").update(JSON.stringify([scope.projectCode, scope.environmentCode, scope.serverCode])).digest("hex");
   const module = { databaseType: "mongodb", connectionHandler: "DefaultMongoConnectionService", channels: { master: {
     base: { databaseType: "mongodb", connectionHandler: "DefaultMongoConnectionService", databaseName: "base", endpointFingerprint: "a".repeat(64) },
@@ -155,17 +171,30 @@ function fixture() {
   const properties = { ...database.createTenantNamespaceIntent.call({ ...database }, "tenant-a"), enterpriseProvisioning: {
     version: 1, enterpriseCode: "tenant-a", setupRequestKey: "b".repeat(64), setupRequestHash: "c".repeat(64),
     deploymentScopes: { [scopeKey]: { scope: structuredClone(candidate.binding.scope), modules: ["profile"] } } } };
-  const state = { tenant: { _id: "id", code: "tenant-a", active: true, properties }, writes: 0, evidence: [], enabled: true };
+  const state = { tenant: { _id: "id", code: "tenant-a", active: true, properties },
+    writes: 0, evidence: [], enabled: true };
   global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
-  global.CONFIG = { get: key => ({ defaultTenant: "default", defaultAuthDetail: {entCode:"platform"}, profileModuleName: "profile", profileTenantProvisioning: { enabled: true, permission, inventoryPermission: "profile.enterprise.search" },
-    apiExposure: { categories: { profileTenantProvisioning: { enabled: state.enabled } } } })[key] };
-  global.NODICS = { getInternalAuthTokens: () => ({}), getSelectedEnvironmentName: () => "projectLocal" };
+  global.CONFIG = { get: key => ({
+    defaultTenant: "default",
+    defaultAuthDetail: { entCode: "platform", apiKey: "fixture-only".repeat(4) },
+    profileModuleName: "profile",
+    profile: { tenantProvisioning: {
+      enabled: true, permission, inventoryPermission: "profile.enterprise.search",
+      runtimeDeploymentBootstrapEnabled: state.bootstrapSelection ?? profileDefaults.profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled,
+    } },
+    apiExposure: { categories: { profileTenantProvisioning: { enabled: state.enabled } } },
+  })[key] };
+  global.NODICS = { getInternalAuthTokens: () => ({}), getEnvironmentName: () => scope.projectCode,
+    getSelectedEnvironmentName: () => scope.environmentCode };
   const owner = { ...provisioning };
   global.SERVICE = {
     DefaultLoggerService: { runSensitiveOperation: async (request, work) => work() },
     DefaultEnterpriseTenantProvisioningService: owner, DefaultTenantProvisioningGuardService: guard,
-    DefaultDeploymentModuleOwnershipService: {runtimePlacements: () => grant.status === "ACTIVE" ? [grant.runtimeScope] : []},
+    DefaultDeploymentModuleOwnershipService: { runtimePlacements: () => placements },
     DefaultServiceTokenService: tokenOwner, DefaultRuntimeAuthorizationService: runtime,
+    DefaultMandatoryIdentityBootstrapService: mandatoryBootstrap,
+    DefaultPrincipalScopeGovernanceService: scopeGovernance,
+    DefaultPrincipalSecurityStampGovernanceService: stampGovernance,
     DefaultDatabaseConfigurationService: database,
     DefaultAuthorizationProviderService: { authorizeToken: async request => {
       assert.equal(request.authToken, "actual-proof"); return { code: "SUC_AUTH_00000", result: structuredClone(auth) };
@@ -175,26 +204,35 @@ function fixture() {
     DefaultEnterpriseMembershipService: require("../src/service/enterprise/defaultEnterpriseMembershipService"),
     DefaultEnterpriseRegistrationService: require("../src/service/enterprise/defaultEnterpriseRegistrationService"),
     DefaultEnterpriseManagementService: require("../src/service/enterprise/defaultEnterpriseManagementService"),
-    DefaultEnterpriseService: { get: async () => ({ code: "SUC_SYS_00000", result: [{ _id: "enterprise", code: "tenant-a", tenant: "tenant-a",
+    DefaultEnterpriseService: { get: async () => ({ code: "SUC_FIND_00000", result: [{ _id: "enterprise", code: "tenant-a", tenant: "tenant-a",
       active: true, setupRequestKey: properties.enterpriseProvisioning.setupRequestKey, setupRequestHash: properties.enterpriseProvisioning.setupRequestHash }] }) },
     DefaultTenantService: {
       get: async request => {
         guard.protectRead(request);
-        const response = { code: "SUC_SYS_00000", result: [structuredClone(state.tenant)] };
+        const response = { code: "SUC_FIND_00000", result: [structuredClone(state.tenant)] };
         guard.redact(request, response); return response;
       },
       update: async request => {
         guard.protectUpdate(request); assert.deepEqual(request.query.properties, state.tenant.properties);
         state.writes++; state.tenant.properties = structuredClone(request.model.properties);
-        return { code: "SUC_SYS_00000", result: { matchedCount: 1 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
       },
     },
-    DefaultPrincipalScopeAssignmentService: { get: async request => ({ code: "SUC_SYS_00000", result: request.query.scopeType ? [structuredClone(grant)] : [] }) },
+    DefaultPrincipalScopeAssignmentService: {
+      get: async ({ tenant, query, options, searchOptions }) => {
+        assert.equal(tenant, "default");
+        assert.equal(options.skipItemCache, true);
+        const matches = approvals.filter(row => Object.entries(query).every(([key, value]) => _.get(row, key) === value));
+        const size = searchOptions.pageSize;
+        const start = (searchOptions.pageNumber - 1) * size;
+        return { code: "SUC_FIND_00000", count: matches.length, result: structuredClone(matches.slice(start, start + size)) };
+      },
+    },
   };
   for (const name of ["DefaultEnterpriseAccessAssignmentService", "DefaultDataInstallationService", "DefaultImportRunService", "DefaultEmployeeService", "DefaultCustomerService"])
-    SERVICE[name] = { get: async () => ({ code: "SUC_SYS_00000", result: name === "DefaultImportRunService" ? state.evidence : [] }) };
+    SERVICE[name] = { get: async () => ({ code: "SUC_FIND_00000", result: name === "DefaultImportRunService" ? state.evidence : [] }) };
   const request = { tenant: "default", headers: { Authorization: "Bearer actual-proof" }, params: { tenantCode: "tenant-a" }, body: candidate };
-  return { owner, state, auth, grant, candidate, request };
+  return { owner, state, auth, grant, placements, approvals, candidate, request };
 }
 test("actual proof and fresh exact grant pin once with private CAS/readback; default role needs no default module grant", async () => {
   const f = fixture(); const result = await f.owner.bindWithProof(f.request);
@@ -233,7 +271,12 @@ test("two originally approved runtimes pin independently after first Init, prese
   f.state.tenant.properties.enterpriseProvisioning.deploymentScopes[second.scopeKey] = { scope: second.binding.scope, modules: ["profile"] };
   await f.owner.bindWithProof(f.request);
   f.state.evidence = [{ status: "CURRENT" }];
-  f.auth.runtimeScope.serverCode = "commerce"; f.grant.runtimeScope.serverCode = "commerce";
+  const peerScope = { ...f.grant.runtimeScope, serverCode: "commerce", instanceCode: "replica2" };
+  const assignmentCode = tokenOwner.runtimeDeploymentGrantCode(peerScope.environmentCode, peerScope.serverCode);
+  f.placements.push({ ...peerScope, modules: peerScope.modules.slice() });
+  f.approvals.push({ ...f.grant, _id: "approval2", code: assignmentCode, scopeCode: assignmentCode, runtimeScope: peerScope });
+  Object.assign(f.auth.runtimeScope, { serverCode: peerScope.serverCode, instanceCode: peerScope.instanceCode, assignmentCode });
+  f.auth.runtimeInstanceId = peerScope.instanceCode;
   const result = await f.owner.bindWithProof({ ...f.request, body: second });
   assert.deepEqual(result.properties.database.tenantNamespaceBindings[f.candidate.scopeKey], f.candidate.binding);
   assert.deepEqual(result.properties.database.tenantNamespaceBindings[second.scopeKey], second.binding);
@@ -248,11 +291,11 @@ test("two runtime CAS race merges only acknowledged zero-match additions and pre
     guard.protectUpdate(request); f.state.writes++;
     if (f.state.writes === 1) {
       f.state.tenant.properties.database.tenantNamespaceBindings = { [peer.scopeKey]: peer.binding };
-      return { code: "SUC_UPD_00000", result: { count: 0 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
     }
     assert.deepEqual(request.query.properties, f.state.tenant.properties);
     f.state.tenant.properties = structuredClone(request.model.properties);
-    return { code: "SUC_UPD_00000", result: { count: 1 } };
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
   };
   const result = await f.owner.bindWithProof(f.request);
   assert.equal(f.state.writes, 2);
@@ -264,10 +307,10 @@ test("cold-start inventory includes default and original approved tenants withou
   const originalTenant = structuredClone(f.state.tenant);
   SERVICE.DefaultTenantService.get = async request => {
     guard.protectRead(request);
-    const response = { code: "SUC_SYS_00000", result: [{ code: "default", active: true, properties: {} }, structuredClone(f.state.tenant)] };
+    const response = { code: "SUC_FIND_00000", result: [{ code: "default", active: true, properties: {} }, structuredClone(f.state.tenant)] };
     guard.redact(request, response); return response;
   };
-  SERVICE.DefaultEnterpriseService.get = async request => ({ code: "SUC_SYS_00000", count: 1, result: request.query.tenant === "default"
+  SERVICE.DefaultEnterpriseService.get = async request => ({ code: "SUC_FIND_00000", count: 1, result: request.query.tenant === "default"
     ? [{ code: "platform", active: true, tenant: "default" }]
     : [{ code: "tenant-a", active: true, tenant: "tenant-a", setupRequestKey: "b".repeat(64), setupRequestHash: "c".repeat(64) }] });
   const result = await f.owner.inventoryWithProof({ ...f.request, body: {} });
@@ -289,14 +332,14 @@ test("default-only selected inventory composes actual local ModuleService and bo
     recordInvocationResolution() {} };
   SERVICE.DefaultTenantService.get = async request => {
     guard.protectRead(request);
-    const response = { code: "SUC_DBS_00000", result: [{ code: "default", active: true }] };
+    const response = { code: "SUC_FIND_00000", result: [{ code: "default", active: true }] };
     guard.redact(request, response); return response;
   };
   let overflow = false;
   SERVICE.DefaultEnterpriseService.get = async request => {
     assert.equal(request.searchOptions.pageSize <= 101, true);
     assert.equal(SERVICE.DefaultEnterpriseTeamAdministrationService.ownsEnterpriseRead(request), true);
-    return { code: "SUC_DBS_00000", count: overflow ? 257 : 1, result: overflow
+    return { code: "SUC_FIND_00000", count: overflow ? 257 : 1, result: overflow
       ? Array.from({ length: 101 }, (_, index) => ({ code: "enterprise-" + String(index).padStart(3, "0"), active: true, tenant: "default" }))
       : [{ code: "platform", active: true, tenant: "default" }] };
   };
@@ -315,7 +358,6 @@ test("remote startup composes actual ModuleService secure transport, private HTT
   const log = { debug() {}, warn() {}, error() {} };
   const originalGet = CONFIG.get;
   CONFIG.get = key => key === "log" ? { requestPrivacy: { qualified: true, captureMode: "disabled" } }
-    : key === "profileTenantProvisioning" ? { ...originalGet(key), allowInsecureLoopback: true }
     : key === "defaultErrorCodes" ? { NodicsError: "ERR_SYS_00000" }
     : key === "defaultContentType" ? "application/json" : originalGet(key);
   global.UTILS = { ...require("lodash"), ...require("../../../../nodics.foundation/modules/nConfig/src/utils/utils"),
@@ -333,10 +375,10 @@ test("remote startup composes actual ModuleService secure transport, private HTT
   const getTenant = SERVICE.DefaultTenantService.get;
   SERVICE.DefaultTenantService.get = async request => request.query.code ? getTenant(request) : (() => {
     guard.protectRead(request);
-    const response = { code: "SUC_DBS_00000", result: [{ code: "default", active: true }] };
+    const response = { code: "SUC_FIND_00000", result: [{ code: "default", active: true }] };
     guard.redact(request, response); return response;
   })();
-  SERVICE.DefaultEnterpriseService.get = async request => ({ code: "SUC_DBS_00000", count: 1,
+  SERVICE.DefaultEnterpriseService.get = async request => ({ code: "SUC_FIND_00000", count: 1,
     result: request.query.tenant === "default" ? [{ code: "platform", tenant: "default", active: true }]
       : [{ _id: "enterprise", code: "tenant-a", tenant: "tenant-a", active: true, setupRequestKey: "b".repeat(64), setupRequestHash: "c".repeat(64) }] });
   let calls = 0;
@@ -344,6 +386,7 @@ test("remote startup composes actual ModuleService secure transport, private HTT
     calls++;
     assert.equal(options.redirect, "error");
     assert.equal(options.headers.Authorization, "Bearer actual-proof");
+    assert.equal(new URL(uri).protocol, "https:");
     const binding = options.method === "POST";
     assert.equal(new URL(uri).pathname, binding ? "/nodics/profile/v0/internal/tenants/tenant-a/namespace-bindings" : "/nodics/profile/v0/internal/tenants/bootstrap");
     const httpRequest = { headers: options.headers, body: binding ? JSON.parse(options.body) : undefined,
@@ -373,14 +416,19 @@ test("remote startup composes actual ModuleService secure transport, private HTT
   transport.invokeModule = function (options) {
     return invoke.call(this, options).catch(error => { transportError = error; throw error; });
   };
-  SERVICE.DefaultRouterService = { prepareUrl: () => "http://127.0.0.1:1/nodics/profile" };
+  SERVICE.DefaultRouterService = { prepareUrl: options => {
+    assert.equal(options.secured, true);
+    return "https://localhost:4301/nodics/profile";
+  } };
   NODICS.getServerName = () => "fixture"; NODICS.getEnvironmentName = () => "project";
   NODICS.getSelectedEnvironmentName = () => "projectLocal"; NODICS.getNodeName = () => null;
   const handler = require("../../../../nodics.foundation/modules/nService/src/service/enterprise/defaultEnterpriseHandlerService");
   try {
     assert.throws(() => transport.assertSecureTransport({ uri: "http://127.0.0.1:1/nodics/profile/v0/internal/tenants/bootstrap",
-      secureTransport: { required: true, allowInsecureLoopback: true } }), { code: "ERR_AUTH_00001" });
-    assert.equal(calls, 0, "missing redirect policy fails before HTTP, not inside Profile");
+      followRedirects: false, secureTransport: { required: true } }), { code: "ERR_AUTH_00001" });
+    assert.throws(() => transport.assertSecureTransport({ uri: "https://localhost:4301/nodics/profile/v0/internal/tenants/bootstrap",
+      secureTransport: { required: true } }), { code: "ERR_AUTH_00001" });
+    assert.equal(calls, 0, "plain HTTP and missing redirect policy fail before the network call");
     assert.deepEqual(await handler.fetchEnterprise().catch(() => assert.fail(transportError?.stack || "failure before transport")), [{ code: "platform", active: true,
       tenant: { code: "default", active: true, properties: {} } }]);
     SERVICE.DefaultDatabaseConfigurationService = { ...database, buildTenantNamespaceBinding: () => f.candidate };
@@ -411,7 +459,7 @@ test("actual Team inventory keyset pages completely within 256; drift, truncatio
     const result = remaining.slice(0, request.searchOptions.pageSize);
     if (mode === "duplicate" && request.query.code) result[0] = records[0];
     if (mode === "truncated") result.pop();
-    return { code: "SUC_DBS_00000", count: mode === "missingCount" ? undefined
+    return { code: "SUC_FIND_00000", count: mode === "missingCount" ? undefined
       : remaining.length + (mode === "drift" && request.query.code ? 1 : 0), result };
   };
   assert.deepEqual(await f.owner.inventoryEnterpriseRows("default", 256), records);
@@ -437,6 +485,54 @@ test("NEW provisioning snapshots only original approved deployment scopes from t
   await assert.rejects(f.owner.captureCreationProperties("tenant-a", { enterpriseCode: "tenant-a",
     setupRequestKey: "b".repeat(64), setupRequestHash: "c".repeat(64) }));
 });
+test("default and disabled credential projection both require current exact stored deployment approval", async () => {
+  const held = { code: "ERR_PROFILE_TENANT_PROVISIONING_HELD" };
+  for (const bootstrapSelection of [undefined, false]) {
+    const f = fixture();
+    f.state.bootstrapSelection = bootstrapSelection;
+    assert.equal(mandatoryBootstrap.isRuntimeDeploymentBootstrapEnabled(), bootstrapSelection ?? true);
+    const getTenant = SERVICE.DefaultTenantService.get;
+    SERVICE.DefaultTenantService.get = async request => {
+      if (request.query.code) return getTenant(request);
+      guard.protectRead(request);
+      const response = { code: "SUC_FIND_00000", result: [{ code: "default", active: true, properties: {} }] };
+      guard.redact(request, response);
+      return response;
+    };
+    const getEnterprise = SERVICE.DefaultEnterpriseService.get;
+    SERVICE.DefaultEnterpriseService.get = async request => request.query.tenant === "default"
+      ? { code: "SUC_FIND_00000", count: 1, result: [{ code: "platform", active: true, tenant: "default" }] }
+      : getEnterprise(request);
+    const capture = () => f.owner.captureCreationProperties("tenant-a", {
+      enterpriseCode: "tenant-a", setupRequestKey: "b".repeat(64), setupRequestHash: "c".repeat(64),
+    });
+    const inventory = () => f.owner.inventoryWithProof({ ...f.request, body: {} });
+    const bind = () => f.owner.bindWithProof(f.request);
+    const captured = await capture();
+    assert.deepEqual(captured.enterpriseProvisioning.deploymentScopes[f.candidate.scopeKey].scope, f.candidate.binding.scope);
+    assert.deepEqual((await inventory()).result.map(row => row.code), ["platform"]);
+    assert.deepEqual((await bind()).properties.defaultAuthDetail,
+      bootstrapSelection === false ? undefined : { entCode: "tenant-a" });
+    const stored = structuredClone(f.state.tenant.properties);
+    assert.equal(stored.defaultAuthDetail, undefined);
+
+    for (const approval of [
+      { ...f.grant, effect: "DENY" },
+      { ...f.grant, status: "REVOKED" },
+      { ...f.grant, runtimeScope: { ...f.grant.runtimeScope, instanceCode: "anotherReplica" } },
+      undefined,
+    ]) {
+      f.approvals.splice(0, f.approvals.length, ...(approval ? [approval] : []));
+      assert.equal(f.placements.length, 1);
+      await assert.rejects(capture(), held);
+      await assert.rejects(inventory(), held);
+      await assert.rejects(bind(), held);
+      assert.equal(f.state.writes, 1);
+      assert.deepEqual(f.state.tenant.properties, stored);
+    }
+  }
+});
+
 test("FAILED import evidence and missing original provenance hold first binding", async () => {
   const f = fixture(); f.state.evidence = [{ status: "FAILED" }];
   await assert.rejects(f.owner.bindWithProof(f.request)); assert.equal(f.state.writes, 0);
@@ -472,7 +568,7 @@ test("private forward Init only reapplies unprotected authority Tenant fields wi
   fixture();
   const owner = require("../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService");
   const original = { _id: "authority-id", code: "default", properties: { database: { tenantNamespaceBindings: { preserved: true } } } };
-  SERVICE.DefaultTenantService.get = async () => ({ code: "SUC_SYS_00000", result: [structuredClone(original)] });
+  SERVICE.DefaultTenantService.get = async () => ({ code: "SUC_FIND_00000", result: [structuredClone(original)] });
   const request = { tenant: "default", model: { code: "default", active: true, description: "Default tenant" }, query: { code: "default" }, options: {} };
   const release = { ...owner,
     configuration: () => require("../../../../nodics.foundation/modules/nData/nImport/import/config/properties").data.dataReleases,
@@ -786,7 +882,7 @@ test("generated Tenant wrapper and actual pre/post pipeline dispatch retain priv
   SERVICE.DefaultPipelineService = { start: async (name, request, response) => {
     if (name === "modelsGetInitializerPipeline") {
       await step(get, "applyPreInterceptors", request, response);
-      response.success = { code: "SUC_SYS_00000", result: [structuredClone(f.state.tenant)] };
+      response.success = { code: "SUC_FIND_00000", result: [structuredClone(f.state.tenant)] };
       await step(get, "applyPostInterceptors", request, response);
     } else {
       assert.equal(name, "modelsUpdateInitializerPipeline");
@@ -824,7 +920,7 @@ test("Profile deactivation inventories with native system authority and fresh bo
   SERVICE.DefaultEnterpriseService.get = async input => {
     read = input; assert.equal(input.authData.isSystem,true); assert.equal(input.options.skipItemCache,true);
     assert.equal(input.options.recursive,false); assert.equal(input.searchOptions.pageSize,1);
-    return { code:"SUC_DBS_00000", result:[] };
+    return { code:"SUC_FIND_00000", count:0, result:[] };
   };
   SERVICE.DefaultTenantHandlerService = { removeTenants:async codes => removed.push(["tenant",...codes]) };
   SERVICE.DefaultEventService = { publish:async event => {published=event;return true;} };
@@ -837,12 +933,12 @@ test("Profile deactivation inventories with native system authority and fresh bo
   } finally {if(old===undefined)delete global.ENUMS;else global.ENUMS=old;}
 });
 
-for (const mode of ["shared-active", "malformed", "failed"]) test("Profile deactivation retains tenant resources when remaining inventory is " + mode, async () => {
+for (const mode of ["shared-active","malformed","failed","wrong-operation","foreign","missing-row"]) test("Profile deactivation retains tenant resources when remaining inventory is " + mode, async () => {
   fixture(); let removed=0,published=0; const old=global.ENUMS;
   global.ENUMS={TargetType:{MODULE_NODES:{key:"MODULE_NODES"}}};
   SERVICE.DefaultIdentityGovernanceService={getSystemAuthData:()=>({isSystem:true,userGroups:["system"]})};
   NODICS.getActiveTenants=()=>["tenant-a"];
-  SERVICE.DefaultEnterpriseService.get=async()=> mode==="shared-active" ? {code:"SUC_DBS_00000",result:[{code:"other"}]} : mode==="malformed" ? {code:"SUC_DBS_00000",result:{}} : {code:"ERR_DBS_00001",result:[]};
+  SERVICE.DefaultEnterpriseService.get=async()=> mode==="shared-active" ? {code:"SUC_FIND_00000",count:2,result:[{code:"other",active:true,tenant:"tenant-a"}]} : mode==="wrong-operation" ? {code:"SUC_UPD_00000",result:[]} : mode==="foreign" ? {code:"SUC_FIND_00000",count:1,result:[{code:"other",active:true,tenant:"other-tenant"}]} : mode==="missing-row" ? {code:"SUC_FIND_00000",count:1,result:[]} : mode==="malformed" ? {code:"SUC_FIND_00000",result:{}} : {code:"ERR_DBS_00001",result:[]};
   SERVICE.DefaultTenantHandlerService={removeTenants:async()=>{removed++;}};
   SERVICE.DefaultEventService={publish:async()=>{published++;}};
   const owner={...require("../src/service/interceptors/defaultEnterpriseUpdateInterceptorService"),LOG:{debug(){},error(){},warn(){}}};

@@ -12,7 +12,13 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyParticipantTransferContract @description Unit checks for owner-wide policy, immutable intent and ledger-backed participant transfers. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyParticipantTransferContract
+ * @description Unit checks for owner-wide policy, immutable intent and ledger-backed participant transfers.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const service = require("../src/service/defaultLoyaltyParticipantTransferService");
 const ops = require("../src/service/defaultLoyaltyRewardOperationService");
@@ -38,9 +44,9 @@ function fixture(t) {
     rows[name] = [];
     const matches = (row, query) => Object.entries(query || {}).every(([k, v]) => JSON.stringify(row[k]) === JSON.stringify(v));
     SERVICE["Default" + name + "Service"] = {
-      get: async r => { const result = rows[name].filter(row => matches(row, r.query)).map(row => structuredClone(row)); return { code: "SUC_OK", result, count: result.length }; },
-      save: async r => { if (rows[name].some(row => row.code === r.model.code)) throw Error("duplicate key"); rows[name].push(structuredClone(r.model)); return { code: "SUC_OK", result: structuredClone(r.model) }; },
-      update: async r => { const row = rows[name].find(row => matches(row, r.query)); if (!row) throw Error("revision conflict"); Object.assign(row, structuredClone(r.model)); return { code: "SUC_OK", result: structuredClone(row) }; },
+      get: async r => { const result = rows[name].filter(row => matches(row, r.query)).map(row => structuredClone(row)); return { code: "SUC_FIND_00000", result, count: result.length }; },
+      save: async r => { if (rows[name].some(row => row.code === r.model.code)) throw Error("duplicate key"); rows[name].push(structuredClone(r.model)); return { code: "SUC_SAVE_00000", result: structuredClone(r.model) }; },
+      update: async r => { const row = rows[name].find(row => matches(row, r.query)); if (!row) throw Error("revision conflict"); Object.assign(row, structuredClone(r.model)); return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } }; },
     };
   }
   rows.LoyaltyWallet.push({ code: "from", ownerType: "ENTERPRISE", ownerCode: "source", status: "OPEN" },
@@ -183,6 +189,29 @@ test("governed owner selections use framework defaults and conditional revisions
   f.settings.transfers.maximumDailyCount = 2;
   await assert.rejects(service.updateSettings({ ...request, payload: { ...request.payload, expectedRevision: 0 } }), /exceeds framework/);
   await assert.rejects(service.updateSettings({ ...request, payload: { ...request.payload, expectedRevision: 0, selections: { feeAmount: "1" } } }), /Invalid transfer selection/);
+});
+test("tenant direction ceilings override historical selections and refuse new grants while settled commands replay", async t => {
+  const f = fixture(t);
+  await f.fund();
+  const original = await service.transfer(f.request);
+  const deployment = structuredClone(f.settings), signed = f.request.tenant;
+  CONFIG.get = (key, tenant) => key === "loyalty" ? (tenant === signed ? f.settings : deployment) : undefined;
+  for (const [direction, ownerCode] of [["outgoingEnabled", "source"], ["incomingEnabled", "recipient"]]) {
+    const owner = { ownerType: "ENTERPRISE", ownerCode };
+    f.settings.transfers[direction] = false;
+    const denied = { ...f.request, payload: { programCode: "program", rewardTypeCode: "points",
+      expectedRevision: null, selections: { [direction]: true } } };
+    await assert.rejects(service.updateSettings(denied), /exceeds framework/);
+    assert.equal(f.rows.RewardTransferPolicy.length, 0);
+    f.rows.RewardTransferPolicy.push({ ...owner, code: "retained", programCode: "program",
+      rewardTypeCode: "points", selections: { [direction]: true } });
+    assert.equal((await service.policy(f.request, owner, "program", "points", 2))[direction], false);
+    await assert.rejects(service.transfer({ ...f.request, payload: { ...f.request.payload, idempotencyKey: "new" } }), /disabled/);
+    assert.deepEqual(await service.transfer(f.request), original);
+    assert.equal(f.rows.RewardTransferUsage[0].count, 1);
+    f.rows.RewardTransferPolicy.length = 0;
+    f.settings.transfers[direction] = true;
+  }
 });
 test("participant policy reads do not turn owner aliases into administrative authority", async t => {
   const f = fixture(t);

@@ -3,7 +3,7 @@
 **Maturity: Placeholder or scaffold.** The module owns the future format
 boundary but does not yet provide a production writer.
 
-`jsExport` is the JavaScript-oriented export format module under `nData/nExport`. It contributes the format-specific runtime surface used when export definitions need executable JavaScript transformation or rendering behavior.
+`jsExport` is the extension point for trusted JavaScript transformations supplied by active modules. The shared Export module owns run admission and orchestration.
 
 Use this module for JavaScript export adapters, script execution contracts, and format-specific export defaults. Keep export orchestration, access policy, run history, and shared lifecycle behavior in `nData/nExport/export`.
 
@@ -16,8 +16,7 @@ The module currently contributes standard Nodics structure for a JavaScript-orie
 - layered configuration extension files;
 - schema, router, and pipeline extension slots;
 - enum, status, and utility files;
-- common and environment-local smoke tests;
-- generated LLM context.
+- module-owned contracts and examples for the loader-visible extension points.
 
 It does not currently provide a complete executable export processor. A production JavaScript exporter should be implemented through this module or a later active project/provider module with strict governance.
 

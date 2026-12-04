@@ -9,9 +9,12 @@
 
  */
 'use strict';
-/** @module promotion/data/jobs/promotionAcquisitionRefreshJobHeader
+/**
+ * @module promotion/data/init-v001/headers/jobs/promotionAcquisitionRefreshJobHeader
  * @description Explicit inactive Cron contribution, not automatic scheduler activation.
- * @owner promotion @layer module-data
+ * @owner promotion
+ * @layer data
+ * @override Extend the Inactive acquisition report refresh schedule dataset through its owner’s Init release and keep its CRON destination.
  */
 module.exports = { cronjob: { promotionAcquisitionRefreshJob: {
     options: { enabled: true, schemaName: 'cronJob', operation: 'saveAll', dataFilePrefix: 'promotionAcquisitionRefreshJobData' },

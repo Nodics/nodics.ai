@@ -30,7 +30,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "paymentCore",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -52,16 +52,16 @@
       "pages": 2,
       "components": 2,
       "routes": 2,
-      "releaseChecksum": "b2f5511357cd5922105dba14159e86ef7d333ff78703a7293fe3a6eda0f31092",
+      "releaseChecksum": "32baeb4d38542f4b3891cf09145df10678ff674dcdac6233db1bbd0665ad1918",
       "generatedHashes": {
-        "docs-v001/records/documentation/paymentCoreDocumentationNodeData.js": "222eb1c73432f00495069dea13dc3354adc23500f0c8258d0b89d23a096a9ce6",
-        "docs-v001/records/documentation/paymentCoreDocumentationPageMetadataData.js": "a7fbefe4164abfd2856360317512ecfc65a88c4e743364d1a87d6e7175cf5ae7",
-        "docs-v001/records/documentation/paymentCoreDocumentationPublicationStateData.js": "39273808b62672aa3f78dd2617f4153af14923744560ca14ccf42325ac88546f",
-        "docs-v001/records/documentation/paymentCoreDocumentationSearchMetadataData.js": "466725a14f774f0bc0f576b9b572ab5924e84eae0a0fd99d33a3d21596d92aef",
-        "docs-v001/records/documentation/paymentCoreDocumentationComponentData.js": "de5155d902442c4639dca323f637c563f8b425940cebea75d8b2258d042c6908",
-        "docs-v001/records/documentation/paymentCoreDocumentationPageData.js": "cc6a3794330d1cf23db9d4ae7fbd885f0bc20332400c1e44dddbb8411822f076",
-        "docs-v001/records/documentation/paymentCoreDocumentationRouteData.js": "39d534b4b7e2ff1ca65420258756c3a4030953ba2121731ce20fdf190a86a23e",
-        "docs-v001/headers/100_paymentCoreDocumentationContentPackHeader.js": "6f681e5fa13a40fb0f0276ef09435b16018c1ba71b050de2c86dd52ae3d14e7c"
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002NodeData.js": "2d795e69a74d733fb5a57a070dd3536bf537315aab1158ec6dbd275608255ad3",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002PageMetadataData.js": "8e516b8f832fa05135a722ec8931e126f0204d70850a7616752250a1164cde0f",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002PublicationStateData.js": "bc5c678ce71954d73cb2225a26427c04b2395bbb636c2eff4092af9ee8ec3761",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002SearchMetadataData.js": "2601f7c437d464fac7d1fd4e54838d992ca78ad60e2fa890d5595994c303ff19",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002ComponentData.js": "36006867e9a1c35222c840c981736d050928162ff4f6bd86737dddd4472b2234",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002PageData.js": "d43cf8f9f5d33e32482d6b69c4573910058dce31975b66a6e4e88f9efa9b0c5c",
+        "docs-v001/records/documentation/paymentCoreDocumentationRelease002RouteData.js": "e00ab31fd0c0038e53b3bf2e8f90516dc85bec59dc231e0ca44d5cdf0c3358a4",
+        "docs-v001/headers/100_paymentCoreDocumentationRelease002ContentPackHeader.js": "eabe527ddaf09c26d45a996d14068526d629fcd5aa94551506285ad0a2456775"
       },
       "includes": [
         {

@@ -43,10 +43,13 @@ test('submission reasons use only fixed transport evidence and exclude remote er
             [null, 'TRANSPORT'],
             [{ envelope: { code: 'ERR_PRIVATE', responseCode: '403', message: 'PRIVATE_ENVELOPE' } }, 'OWNER_RESPONSE'],
             [{ envelope: { data: { success: false, reason: 'PRIVATE_BODY' } } }, 'OWNER_RESPONSE'],
+            [{ envelope: { data: {}, result: { intentCode: 'COMM_' + 'a'.repeat(64), status: 'DELIVERED' } } }, 'OWNER_RESPONSE'],
+            [{ envelope: { result: { acknowledged: false, intentCode: 'COMM_' + 'a'.repeat(64), status: 'ACCEPTED' } } }, 'OWNER_RESPONSE'],
+            [{ envelope: { failed: true, result: { intentCode: 'COMM_' + 'a'.repeat(64), status: 'ACCEPTED' } } }, 'OWNER_RESPONSE'],
             [{ envelope: null }, 'OWNER_RESPONSE']
         ];
         for (const [fault, expected] of cases) {
-            const cfg = structuredClone(properties.digitalCore); cfg.couponReminders.enabled = true;
+            const cfg = structuredClone(properties.digitalCore);
             global.CONFIG = { get: key => key === 'digitalCore' ? cfg : undefined };
             const r = { tenant: 't' }, candidate = { enterpriseCode: 'merchant', sourceCode: 'entitlement',
                 ownerRef: { type: 'ENTERPRISE', code: 'owner' }, expiresAt: new Date(Date.now() + 3600000).toISOString(),
@@ -61,6 +64,12 @@ test('submission reasons use only fixed transport evidence and exclude remote er
             });
             global.SERVICE = {
                 DefaultDigitalCouponReminderDeliveryService: owner,
+                DefaultRuntimeReceiverApprovalService: require('./helpers/runtimeReceiverApprovalFixture'),
+                DefaultDeploymentModuleOwnershipService: { staticModuleReceiver(moduleName, authority) {
+                    assert.equal(moduleName,'commsApi');
+                    assert.deepEqual(authority,{publication:'OPERATIONAL'});
+                    return {connectionName:'notificationPeer'};
+                } },
                 DefaultDigitalCommerceCouponAcquisitionService: { identifier() {} },
                 DefaultLoggerService: { runSensitiveOperation: async (_request, callback) => callback() },
                 DefaultModuleService: {isLocalModuleActive: moduleName => ["digitalCore"].includes(moduleName),  invokeModule: async call => {

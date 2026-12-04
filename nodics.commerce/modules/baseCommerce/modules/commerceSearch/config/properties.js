@@ -9,5 +9,11 @@
 
  */
 
-/** @module commerceSearch/config/properties @description Reserves layered Commerce Search composition configuration. @layer config @owner commerceSearch */
+/**
+ * @module commerceSearch/config/properties
+ * @description Reserves layered Commerce Search composition configuration.
+ * @layer config
+ * @owner commerceSearch
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

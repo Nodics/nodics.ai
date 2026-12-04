@@ -22,8 +22,16 @@ module.exports = {
         throw new CLASSES.NodicsError('ERR_CPK_00017');
     },
     /** Resolves current employee source visibility and one explicitly selected published refresh definition. @param {Object} request Trusted employee request. @returns {Object} Scope and assignment. */
-    authorize: function (request) {
-        const configuration = CONFIG.get('copilot') || {};
+    authorize: function (request, resolved) {
+        const base = resolved || CONFIG.get('copilot', request.tenant) || {};
+        const owner = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+        return owner && !resolved
+            ? owner.migratedConfiguration(request, base).then(configuration =>
+                this.authorizeWithConfiguration(request, configuration))
+            : this.authorizeWithConfiguration(request, base);
+    },
+    /** Resolves the source under the exact current approved policy. */
+    authorizeWithConfiguration: function (request, configuration) {
         const runtime = SERVICE.DefaultCopilotKnowledgeRuntimeService;
         const context = runtime.securityContext(request, configuration);
         if (
@@ -62,19 +70,10 @@ module.exports = {
         )
             this.fail();
         const settings = configuration.knowledge?.workflowRefresh;
-        const target = settings?.actionAuthority;
         if (
             settings?.enabled !== true ||
             !Array.isArray(settings.assignments) ||
-            settings.assignments.length > 100 ||
-            !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(
-                target?.connectionName || '',
-            ) ||
-            target.connectionName === 'default' ||
-            target.publication !== 'OPERATIONAL' ||
-            !Number.isSafeInteger(target.timeoutMs) ||
-            target.timeoutMs < 1 ||
-            target.timeoutMs > 30000
+            settings.assignments.length > 100
         )
             this.fail();
         const assignments = settings.assignments.filter(
@@ -101,6 +100,8 @@ module.exports = {
             )
         )
             this.fail();
+        const workflow = SERVICE.DefaultCopilotKnowledgeWorkflowService;
+        const actionModule = workflow.actionModule(assignments[0].definitionCode);
         return {
             source,
             context,
@@ -112,14 +113,15 @@ module.exports = {
             assignments: structuredClone(assignments).sort(
                 (left, right) => left.version - right.version,
             ),
-            target: structuredClone(target),
+            target: workflow.processTarget(settings.actionAuthority, actionModule),
+            actionModule,
         };
     },
     /** Returns bounded durable history for the selected source and configured immutable Process version. @param {Object} request Trusted employee request. @returns {Promise<Object>} Minimized evidence, never raw context or errors. */
     history: async function (request) {
         try {
-            const initial = this.authorize(request);
-            const { source, context, assignment, target } = initial;
+            const initial = await this.authorize(request);
+            const { source, context, assignment, target, actionModule } = initial;
             const page = Number(request.query?.page ?? 1);
             if (
                 (request.historyInstanceCode !== undefined &&
@@ -141,7 +143,8 @@ module.exports = {
             const response = await SERVICE.DefaultModuleService.invokeModule({
                 moduleName: 'workflow',
                 connectionName: target.connectionName,
-                targetAuthority: { publication: target.publication },
+                targetAuthority: target.authority || { publication: target.publication },
+                secureTransport: { required: true }, followRedirects: false,
                 local: false,
                 tenant: request.tenant,
                 header: { tenant: request.tenant },
@@ -150,8 +153,8 @@ module.exports = {
                 timeoutMs: target.timeoutMs,
                 maxAttempts: 1,
                 requestBody: {
-                    moduleName: 'copilotApi',
-                    actionKey: 'copilotApi.refreshKnowledge',
+                    moduleName: actionModule,
+                    actionKey: actionModule + '.refreshKnowledge',
                     definitionCode: assignment.definitionCode,
                     version: null,
                     historyMode: 'ATTEMPTS',
@@ -237,7 +240,7 @@ module.exports = {
                             : 'NONE',
                 };
             });
-            const fresh = this.authorize(request);
+            const fresh = await this.authorize(request);
             if (
                 new Set(items.map((item) => item.executionCode)).size !==
                 items.length

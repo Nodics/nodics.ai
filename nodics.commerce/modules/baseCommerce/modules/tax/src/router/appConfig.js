@@ -11,5 +11,11 @@
 
 'use strict';
 
-/** @module tax/src/router/appConfig @description Tax route runtime metadata. @layer router @owner tax */
-module.exports = { tax: { basePath: '/nodics/tax/v0', secured: true } };
+/**
+ * @module tax/src/router/appConfig
+ * @description Reserves the tax Express middleware contribution.
+ * @layer router
+ * @owner tax
+ * @override A later active module can contribute application hooks through src/router/appConfig.js. Route admission remains independent.
+ */
+module.exports = {};

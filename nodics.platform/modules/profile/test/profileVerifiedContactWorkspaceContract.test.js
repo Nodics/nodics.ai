@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/profileVerifiedContactWorkspaceContract @description Deferred Customer Contact metadata fixtures for private capture, live canonical/projection admission, bounded presentation and no-write safe transport. @layer test @owner profile */
+/**
+ * @module profile/test/profileVerifiedContactWorkspaceContract
+ * @description Deferred Customer Contact metadata fixtures for private capture, live canonical/projection
+ *   admission, bounded presentation and no-write safe transport.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");

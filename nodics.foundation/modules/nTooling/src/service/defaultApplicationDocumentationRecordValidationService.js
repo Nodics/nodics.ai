@@ -203,7 +203,13 @@ const exportedService = {
         const routes = new Set(routeRecords.map(item => item.code));
         const components = new Set(componentRecords.map(item => item.code));
         const policies = new Map(accessPolicyRecords.map(item => [item.code, item]));
-        const publicationByTarget = new Map(publicationStateRecords.map(item => [this.key(item.targetType, item.targetCode), item]));
+        const publicationByTarget = new Set();
+        const duplicatePublicationTargets = new Set();
+        for (const item of publicationStateRecords) {
+            const target = this.key(item.targetType, item.targetCode);
+            if (publicationByTarget.has(target)) duplicatePublicationTargets.add(target);
+            publicationByTarget.add(target);
+        }
         const searchByTarget = new Map(searchMetadataRecords.map(item => [this.key(item.targetType, item.targetCode), item]));
         const pageLinkCountByPage = new Map();
 
@@ -399,7 +405,7 @@ const exportedService = {
             !Array.isArray(item.workflowTriggers) || item.workflowTriggers.length === 0 || !item.validationResult ||
             item.validationResult.publicationPath !== 'STAGED_REVIEW_APPROVAL_ONLINE' || !item.decisionPolicy ||
             item.decisionPolicy.permissionEnforced !== true || item.decisionPolicy.adminOverrideAudited !== true ||
-            requiredActorFields(item).some(field => !Object.prototype.hasOwnProperty.call(item, field) || item[field] === null) ||
+            requiredActorFields(item).some(field => typeof item[field] !== 'string' || !item[field].trim()) ||
             optionalPublicationStringFields.some(field => item[field] === null));
         this.addCheck(report, {
             id: 'publication-state-evidence',
@@ -423,9 +429,9 @@ const exportedService = {
         this.addCheck(report, {
             id: 'publication-state-coverage',
             category: 'lifecycle',
-            passed: missingPublication.length === 0,
-            target: missingPublication.map(item => this.key(item.type, item.code)).join(', ') || 'publishable documentation records',
-            message: 'Every publishable documentation item must have publication-state evidence.',
+            passed: missingPublication.length === 0 && duplicatePublicationTargets.size === 0,
+            target: [...missingPublication.map(item => this.key(item.type, item.code)), ...duplicatePublicationTargets].join(', ') || 'publishable documentation records',
+            message: 'Every publishable documentation item must have a unique publication state.',
             remediation: 'Generate cmsDocumentationPublicationState records for product, navigation, node, dashboard, and page items.',
         });
 
@@ -447,7 +453,9 @@ const exportedService = {
             remediation: 'Add workflowRequired and workflowTriggers to Axis-managed documentation records.',
         });
 
-        const triggerConflicts = workflowTargets.filter(item => (REQUIRED_TRIGGERS_BY_TARGET[item.type] || []).some(trigger => !item.record.workflowTriggers.includes(trigger)));
+        const triggerConflicts = workflowTargets.filter(item =>
+            Array.isArray(item.record.workflowTriggers) &&
+            (REQUIRED_TRIGGERS_BY_TARGET[item.type] || []).some(trigger => !item.record.workflowTriggers.includes(trigger)));
         this.addCheck(report, {
             id: 'field-change-workflow-trigger',
             category: 'lifecycle',

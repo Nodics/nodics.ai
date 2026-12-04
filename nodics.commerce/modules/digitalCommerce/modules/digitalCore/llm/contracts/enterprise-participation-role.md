@@ -1,6 +1,8 @@
 # Enterprise Participation Capabilities
 
-Explicit Init `digitalCore:enterpriseParticipationAccess@0.0.1` owns internal
+The [Digital manifest](../../data/manifest.json) selects the version and exact
+prerequisites of the explicit Init section `digitalCore:enterpriseParticipationAccess`.
+This section owns internal
 capability groups only, not a new selectable profile or enterpriseRole. Existing
 read/transaction definitions remain unchanged. It defines parent-free
 `digitalEnterpriseSettingsUserGroup`, whose sole permission is

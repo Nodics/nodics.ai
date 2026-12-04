@@ -13,7 +13,7 @@
  * @module locationType/src/service/defaultSampleService
  * @description Empty module-creation placeholder that demonstrates the service lifecycle shape until concrete services are added.
  * @layer service
- * @owner generated
+ * @owner locationType
  * @override Later active modules may override these methods through the standard service merge path.
  */
 module.exports = {

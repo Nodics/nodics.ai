@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module import/test/systemImportControllerRequestMapping.test
+ * @description Verifies Init, Core, Sample and finalized import routes forward their corresponding paths and options.
+ * @layer test
+ * @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 // @nodics-capability-behavior @nodics-area system

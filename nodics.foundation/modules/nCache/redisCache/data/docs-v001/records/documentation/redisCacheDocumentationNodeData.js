@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical module-owned documentation CMS component records. */
+/**
+ * @module redisCache/data/docs-v001/records/documentation/redisCacheDocumentationNodeData
+ * @owner redisCache
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsNodePagefoundationRedisProviderOperations": {
     "code": "nodicsDocsNodePagefoundationRedisProviderOperations",

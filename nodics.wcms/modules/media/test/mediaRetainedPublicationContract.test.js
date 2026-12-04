@@ -9,7 +9,14 @@
 
  */
 
-/** @module media/test/MediaRetainedPublicationContract @description Tests exact metadata/bytes, invisible preparation, transactional receipts, retained rollback and provider gates. */
+/**
+ * @module media/test/MediaRetainedPublicationContract
+ * @description Tests exact metadata/bytes, invisible preparation, transactional receipts, retained rollback
+ *   and provider gates.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const crypto = require('node:crypto');
@@ -32,7 +39,7 @@ function fixture() {
         get: async request => {
             reads.push({ name, request });
             let rows = Object.values(tables[request.tenant + name] || {});
-            return { result: structuredClone(rows.filter(row => Object.entries(request.query).every(([key, value]) => row[key] === value))) };
+            return { code: 'SUC_FIND_00000', result: structuredClone(rows.filter(row => Object.entries(request.query).every(([key, value]) => row[key] === value))) };
         },
         save: async request => {
             assert(request.transactionContext);
@@ -40,7 +47,7 @@ function fixture() {
             let table = tables[request.tenant + name] ||= {};
             if (table[request.model.code]) throw new Error('duplicate');
             table[request.model.code] = structuredClone(request.model);
-            return { result: [structuredClone(request.model)] };
+            return { code: 'SUC_SAVE_00000', result: structuredClone(request.model) };
         },
         update: async request => {
             assert(request.transactionContext);
@@ -70,7 +77,7 @@ function fixture() {
         DefaultMediaService: service('media'), DefaultMediaTransferManifestService: service('manifest'),
         DefaultMediaPlacementService: service('pointer'), DefaultMediaPublicationReceiptService: service('receipt'),
         DefaultMediaStorageProviderRegistryService: {
-            read: async request => { const bytes = retained.get(request.storageKey); if (!bytes) throw new Error('missing bytes'); return Buffer.from(bytes); },
+            read: async request => { assert.equal(request.tenant, context.tenant); assert.equal(request.authData, context.authData); const bytes = retained.get(request.storageKey); if (!bytes) throw new Error('missing bytes'); return Buffer.from(bytes); },
             storeRetained: async request => { const key = 'retained-' + retained.size; retained.set(key, Buffer.from(request.buffer));
                 return { providerCode: 'local', storageKey: key }; }
         },
@@ -83,6 +90,27 @@ function fixture() {
     return { policy, context, reads, retained, record, bytes, tables: () => tables,
         failReceipt: value => { failReceipt = value; }, online: () => { policy.runtimeRole = 'ONLINE'; } };
 }
+
+test('first adoption accepts only the single retained selection on a participating receiver', () => {
+    const { policy } = fixture();
+    const roleMetadata = { publication: policy.runtimeRole };
+    global.CONFIG = { get: key => ({ media: { publication: policy }, runtimeRole: roleMetadata })[key] };
+    const schema = require('../src/schemas/schemas').media.mediaRuntimeReceiverApproval;
+    assert.deepEqual(schema.runtimeReceiverApprovalValidators, {
+        retainedPublication: 'DefaultMediaRetainedPublicationService.validateRetainedPublicationSelection',
+    });
+    for (const role of ['STAGED', 'ONLINE', 'OPERATIONAL']) {
+        policy.runtimeRole = role;
+        roleMetadata.publication = role;
+        assert.equal(manifests.validateRetainedPublicationSelection({ entries: ['RETAINED'] }), role !== 'OPERATIONAL');
+        for (const entries of [[], 'RETAINED', ['IMMUTABLE'], ['retained'], ['RETAINED', 'RETAINED'], [{ mode: 'RETAINED' }]]) {
+            assert.equal(manifests.validateRetainedPublicationSelection({ entries }), false);
+        }
+    }
+    policy.runtimeRole = 'ONLINE';
+    roleMetadata.publication = 'STAGED';
+    assert.equal(manifests.validateRetainedPublicationSelection({ entries: ['RETAINED'] }), false);
+});
 
 test('exact version capture pins bytes and metadata; latest source mutation is irrelevant', async () => {
     const f = fixture();
@@ -135,7 +163,30 @@ test('metadata versioning follows explicit publication context and capture verif
     }
     NODICS.getModels = installed;
     assert.equal((await manifests.capture({ code: 'hero', versionId: 0 }, f.context)).artifacts.asset.versionId, 0);
-    assert.equal(properties.media.publication.versionProviderEnabled, false);
+    assert.equal(properties.media.publication.versionProviderEnabled, null);
+});
+
+test('Media writers use final owner schema and tenant model, including narrowed schema overrides', () => {
+    fixture();
+    const lifecycle = require('../src/service/storage/defaultMediaLifecycleCoordinationService');
+    const request = { tenant: 'writerTenant' };
+    const registry = { rawSchema: { media: { isVersionedEnabled: true, versionedReadMode: 'CURRENT' } } };
+    let installed = { versioned: false, rawSchema: {} };
+    NODICS.getModule = name => { assert.equal(name, 'media'); return registry; };
+    NODICS.getModels = (name, tenant) => {
+        assert.equal(name, 'media'); assert.equal(tenant, request.tenant);
+        return installed && { mediaModel: installed };
+    };
+    CONFIG.get = name => { assert.notEqual(name, 'schemaPolicies'); };
+    assert.throws(() => lifecycle.isVersioned(request), { code: 'ERR_MED_00014' });
+    registry.rawSchema.media.isVersionedEnabled = false;
+    assert.equal(lifecycle.isVersioned(request), false);
+    installed = { versioned: true, rawSchema: { versionedReadMode: 'CURRENT' } };
+    assert.equal(lifecycle.isVersioned(request), true);
+    installed.rawSchema.versionedReadMode = 'HISTORY';
+    assert.throws(() => lifecycle.isVersioned(request), { code: 'ERR_MED_00014' });
+    installed = undefined;
+    assert.throws(() => lifecycle.isVersioned(request), { code: 'ERR_MED_00014' });
 });
 
 test('hidden target preparation, receipt replay, replacement and retained rollback preserve exact metadata and bytes', async () => {
@@ -283,7 +334,12 @@ test('private retained metadata still obeys delivery access policy without mutab
     const manifest = await manifests.capture({ code: 'hero', versionId: 0 }, f.context);
     const packet = await manifests.exportPackage(manifest, f.context); f.online();
     await target.deploy({ manifest: packet, publicationCode: 'private', operationKey: 'op', expectedVersion: null }, f.context);
+    const registry = SERVICE.DefaultMediaStorageProviderRegistryService;
+    let privateByteReads = 0;
+    const read = registry.read;
+    registry.read = async request => { privateByteReads++; return read.call(registry, request); };
     await assert.rejects(delivery.deliver({ tenant: 'one', mediaCode: 'hero' }), /authenticated/);
+    assert.equal(privateByteReads, 0);
     await assert.rejects(delivery.deliver({ tenant: 'other', mediaCode: 'hero' }), /not activated/);
 });
 
@@ -300,5 +356,53 @@ test('unsupported transactions reject before retained file allocation and eviden
         assert.equal(schemas[name].isVersionedEnabled, false);
         assert.equal(schemas[name].backoffice.mutationMode, 'READ_ONLY');
     }
-    assert.equal(require('../config/properties').media.publication.versionProviderEnabled, false);
+    assert.equal(require('../config/properties').media.publication.versionProviderEnabled, null);
+});
+
+test('retained readiness uses the exact Media receiver and refuses mutable delivery after revocation', async () => {
+    const f = fixture();
+    f.online();
+    f.policy.versionProviderEnabled = null;
+    f.context.authData.tenant = 'one';
+    NODICS.getModule = (name) => name === 'media' && {};
+    const operations = [];
+    let approval;
+    SERVICE.DefaultRuntimeReceiverApprovalService = {
+        scope: (tenant, moduleName, operation) => ({ code: [tenant, moduleName, operation].join(':') }),
+        read: async (scope) => { operations.push(scope.code); return approval; },
+        requiresOwnOnlineDecision: async () => false
+    };
+
+    assert.equal(await manifests.isEnabled(f.context), false);
+    approval = { status: 'APPROVED', entries: ['RETAINED'] };
+    assert.equal(await manifests.isEnabled(f.context), true);
+    assert.deepEqual(operations, ['one:media:retainedPublication', 'one:media:retainedPublication']);
+    await assert.rejects(manifests.isEnabled({ ...f.context, tenant: 'foreign' }), /tenant/);
+    assert.equal(operations.length, 2);
+
+    f.policy.versionProviderEnabled = true;
+    approval = { status: 'REVOKED', entries: ['RETAINED'] };
+    await assert.rejects(delivery.deliver({ ...f.context, mediaCode: 'hero' }), /disabled/);
+    assert.equal(f.reads.length, 0, 'refusal must not read mutable Media metadata');
+});
+
+test('an active receiver with a missing selector refuses mutable reads, transfer and cleanup', async () => {
+    const f = fixture();
+    f.online();
+    f.policy.versionProviderEnabled = null;
+    NODICS.getModule = name => name === 'media' && {};
+    delete SERVICE.DefaultMediaRetainedPublicationService;
+    NODICS.getModels = () => ({}); // Ordinary metadata isolates retention policy from versioned-model protection.
+    const lifecycle = require('../src/service/storage/defaultMediaLifecycleCoordinationService');
+    const transfer = require('../src/service/publication/defaultMediaPublicationTransferService');
+    await assert.rejects(delivery.deliver({ ...f.context, mediaCode: 'hero' }), { code: 'ERR_MED_00014' });
+    await assert.rejects(transfer.exportReferenced(['hero'], f.context), { code: 'ERR_MED_00014' });
+    await assert.rejects(transfer.usesRetainedReplication('a'.repeat(64), f.context), { code: 'ERR_MED_00014' });
+    await assert.rejects(lifecycle.assertPhysicalCleanup(f.context), { code: 'ERR_MED_00019' });
+    SERVICE.DefaultMediaRetainedPublicationService = { isEnabled: async () => undefined };
+    await assert.rejects(delivery.deliver({ ...f.context, mediaCode: 'hero' }), { code: 'ERR_MED_00014' });
+    assert.equal(f.reads.length, 0);
+    delete SERVICE.DefaultMediaRetainedPublicationService;
+    NODICS.getModule = () => undefined;
+    await lifecycle.assertPhysicalCleanup(f.context);
 });

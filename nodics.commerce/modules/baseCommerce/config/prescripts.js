@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module baseCommerce/config/prescripts @description Reserves Base Commerce lifecycle hooks. @layer config @owner baseCommerce */
+/**
+ * @module baseCommerce/config/prescripts
+ * @description Reserves Base Commerce lifecycle hooks.
+ * @layer config
+ * @owner baseCommerce
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

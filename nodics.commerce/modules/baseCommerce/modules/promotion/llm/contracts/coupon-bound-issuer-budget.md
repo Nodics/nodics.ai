@@ -91,7 +91,8 @@ prerequisites; that read admission never grants this mutation authority.
 The original request is not rewritten to vendor or issuer persistence scope.
 The receipt-derived distribution Store is a private selection coordinate, not
 the employee's outlet or a substitute authentication scope. The receiver checks
-the COMMERCE role, signed tenant/enterprise aliases, human access principal and
+the active local Promotion module and OPERATIONAL publication context, signed
+tenant and Enterprise aliases, the human access principal and
 original bounded Bearer. Fresh Profile scope admission remains with the merchant
 owner. The receiver constructs a separate Identity Governance system persistence
 context only after private identity admission. Arbitrary admitted-looking objects

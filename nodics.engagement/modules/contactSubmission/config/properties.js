@@ -17,8 +17,9 @@
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
+    engagement: { capabilities: { contactSubmission: true } },
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "contactSubmission": {
                 "serviceNames": {
@@ -41,10 +42,10 @@ module.exports = {
         types: ['ENQUIRY', 'SUPPORT', 'CALLBACK', 'COMPLAINT', 'OTHER'],
         requiredFields: ['subject', 'message', 'contactEmail'],
         limits: { subjectLength: 200, messageLength: 10000 },
-        verification: { guestRequired: true, registeredRequired: false },
+        verification: { guestRequired: true },
         retentionPolicyCode: 'CONTACT_STANDARD',
         processDefinitionCode: 'contactResolution',
-        handoffRecovery: { batchSize: 25, leaseMs: 30000, maximumAttempts: 5, baseBackoffMs: 1000, maximumBackoffMs: 300000 },
+        handoffRecovery: { requestTimeoutMs: 10000, batchSize: 25, leaseMs: 30000, maximumAttempts: 5, baseBackoffMs: 1000, maximumBackoffMs: 300000 },
         routing: { fallbackQueue: 'GENERAL_SUPPORT', fallbackTeam: 'CUSTOMER_CARE', defaultSlaMinutes: 1440, reasons: {} },
         lifecycle: { transitions: {
             SUBMITTED: ['VERIFICATION_PENDING', 'OPEN', 'SPAM', 'DUPLICATE', 'REJECTED'], VERIFICATION_PENDING: ['OPEN', 'REJECTED'],
@@ -52,7 +53,6 @@ module.exports = {
             WAITING_CUSTOMER: ['IN_PROGRESS', 'RESOLVED'], WAITING_INTERNAL: ['IN_PROGRESS', 'RESOLVED'], RESOLVED: ['IN_PROGRESS', 'CLOSED'],
             CLOSED: ['IN_PROGRESS', 'ARCHIVED'], REJECTED: ['ARCHIVED'], SPAM: ['ARCHIVED'], DUPLICATE: ['ARCHIVED'], ARCHIVED: []
         } },
-        adapters: { processService: null, communicationService: null, crmService: null, calendarService: null },
-        helpdeskProvider: { enabled: false, maturity: 'SANDBOX_CAPABLE', sandboxOnly: true, liveQualified: false, endpoint: '', credentialReference: '', workspaceReference: '', timeoutMilliseconds: 5000 }
+        helpdeskProvider: { enabled: false, sandboxOnly: true, liveQualified: false, endpoint: '', credentialReference: '', workspaceReference: '', timeoutMilliseconds: 5000 }
     }
 };

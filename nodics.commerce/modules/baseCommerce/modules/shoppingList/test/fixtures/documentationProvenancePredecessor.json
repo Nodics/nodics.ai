@@ -63,5 +63,7 @@
       "sourceChecksum": "db8a5a6393f87caf28f2dd75949a5dd74b9ebe0f89e362b7c5c340f94d99a5b9",
       "sourceWordCount": 1210
     }
-  ]
+  ],
+  "successorSnapshot": "test/fixtures/documentationProvenanceSuccessor",
+  "successorFilesRoot": "test/fixtures/documentationHistoricalSource"
 }

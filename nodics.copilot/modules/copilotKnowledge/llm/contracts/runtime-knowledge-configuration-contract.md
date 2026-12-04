@@ -10,16 +10,80 @@ classification, identity, publication or authorization requirements are relaxed.
 | Responsibility | Existing owner |
 | --- | --- |
 | Active module graph and effective properties | nConfig |
-| Source registration, selection, groups, inclusion/exclusion and refresh policy | Copilot Knowledge and Policy administration |
-| Reviewed durable property activation and audit | nDynamo, applied by nSystem |
-| Derived searchable evidence | Discovery and nSearch |
-| Refresh execution and schedules | Process and Cron |
+| Knowledge Base definition, selected source models and fields, approval and build | Copilot Knowledge |
+| Source access, eligible fields and business data | Copilot Policy and the active domain owners |
+| Guarded publication of derived Knowledge evidence | Knowledge publication through Discovery |
+| Existing scheduled and recorded source refresh | Process and Cron |
+| Legacy source property history during adoption | nDynamo and nSystem |
 | Business content, schemas, customer facts and operations | Their domain owners |
 | Settings and inventory presentation | Axis consuming permission-filtered owner APIs |
 
-No additional registry, configuration store, loader, scheduler or source-specific
-startup service may be introduced. A new ordinary module must become a candidate
-without adding a Copilot contribution to that module's source code.
+Knowledge Base records are the authoring authority for this capability.
+Search owns its own index definitions and query lifecycle. Model eligibility
+comes from the existing schema descriptor of the active owner. Use its
+schema and service contracts and the existing module transport.
+
+## Database-owned Knowledge Bases
+
+- A fresh installation has zero bases. Axis uses secured Copilot Knowledge Base
+  commands to save a draft and explicitly approve an exact persisted revision.
+  An optional seed may supply a draft through the existing Core data lifecycle.
+  A draft or deploy never starts a Knowledge build.
+- The private generated record is scoped to project, environment, current
+  Enterprise and its Profile-owned tenant. It contains the exact model and field
+  selections, originating publication, approving actor, reviewed revision and
+  the build outcome. An Enterprise can have multiple independent bases. Each
+  base can select multiple models and the exact fields for each. Select all
+  eligible fields saves the currently eligible names. Additional fields need
+  a new reviewed selection. Sharing a default tenant does not widen Enterprise
+  access.
+- Use nConfig's projected runtime identity for project and environment, with
+  the existing selected deployment getters when the projection is unavailable.
+  Both paths preserve the existing stored partition and adoption receipt.
+- Owner eligibility is an explicit field allowlist in that model's existing
+  BackOffice schema metadata. This admits scalar fields whose rows can be reused
+  by the same Enterprise and schema readers. Fields must still be visible to the
+  original employee. Row-protected collections keep their live read contract.
+  Foundation resolves the schema-driven field choices and Copilot asks the
+  locally hosted service or a registered HTTPS owner. No project catalog
+  enumerates models or hosts.
+- A topology placement is a discovery hint. Offer a business area for selection
+  only after its live owner has returned fields for this employee and exact
+  publication. Keep source checks bounded and separate from listing definitions.
+  Incomplete or failed checks remain distinguishable from a successful empty
+  result. Do not share checked results across authenticated workspaces.
+- Approval claims one revision before building through the existing Knowledge
+  ingestion and guarded publication services. The approved model and field
+  changes become effective before retrieval. A replacement generation uses
+  stable source identity and a new digest. A removed source publishes an empty
+  generation. A retired base is excluded from retrieval. Unconfirmed builds
+  remain visible and require inspection before any further write.
+- After first approval, Axis can activate or deactivate each base through the
+  secured owner command. Store the serving decision, administrator and
+  timestamp on that base. Deactivation removes its evidence from retrieval.
+  An in-progress approved build can finish while deactivated. Reactivation
+  reuses the current approved generation after its ordinary owner and access
+  checks. A newly approved definition preserves a prior deactivation.
+- Model sources use the approved database record for build and retrieval.
+  Infrastructure settings remain with their Framework owners. Existing property
+  launch settings apply only to legacy source policy during adoption.
+
+## Axis business journey
+
+Axis presents Knowledge bases in the authenticated AI & Copilot sidebar group.
+The administrator names the base, selects business information and reviews the
+exact selection before approving. The owner supplies model and field labels.
+Setup, draft recovery, preparation outcome and pause or restore stay in that
+workspace. An available base can offer Try asking Copilot when the current
+employee has an authorised conversation entry. The separate Knowledge sources
+view under the same group contains earlier source adoption and maintenance
+using their existing permissions.
+
+Business area selection follows the current owner topology. A co-hosted schema
+can use its service. A remote schema needs an already callable owner and its
+registered HTTPS API. Collection Point Type admits three reusable reference
+fields through the Waste Collection owner. Data selection and approval remain
+with the Knowledge Base record.
 
 ## Configuration Boundary
 
@@ -31,18 +95,30 @@ External transport coordinates remain deployment-owned.
 Authored module, accelerator, project and environment properties must not contain
 source selections in `sourceRegistry.definitions`, group definitions/assignments,
 or external-log source selections. Empty framework defaults and generic source
-templates are allowed. Runtime records use these existing effective property paths
-through nDynamo; moving selections into another source file is not a correction.
+templates are allowed. Legacy records use the existing effective paths through
+nDynamo until adopted. The persisted Knowledge owner record then supplies that
+scope to existing consumers.
 Tests may declare isolated fixtures, but fixtures are not deployment configuration.
 
-Deployment still owns capability composition, optional ingestion/retrieval gates,
-trusted transport, provider credentials, limits and durable-store qualification.
+Deployment owns capability composition, trusted transport, provider credentials,
+limits and durable-store qualification. Existing legacy installations retain
+their ingestion and startup choices during the transition. For that source path
+the Knowledge owner derives retrieval from current effective
+`copilot.knowledge.ingestion.enabled` when `copilot.knowledge.retrieval.enabled`
+is omitted. An explicit `false` supports indexing-only deployments. An explicit
+`true` supports retrieval of an existing qualified index while ingestion is off.
+Startup still requires both ingestion and the separate `ingestOnStart` opt-in.
+The same retrieval decision applies to invocation, readiness and access
+diagnostics. All source and caller authorization still applies.
 Domain applications may select an AI usage profile and contribute content or
 permissioned operations. They must not replace the framework knowledge registry
 or implement knowledge lifecycle logic. Shared Copilot guidance must not contain
 one accelerator's field names, lifecycle stages or customer instructions.
 
-## Runtime Registration
+## Legacy repository source registration
+
+The existing runtime registration form applies before reviewed adoption of that
+runtime's legacy source records.
 
 1. Resolve the authenticated employee and current tenant, enterprise, environment
    and project. Check configuration management, elevated administration and source
@@ -93,20 +169,33 @@ used to downgrade code into customer-visible guidance.
 
 ## Existing Installation Migration
 
-Before removing authored selections, preserve their exact effective metadata
-through approved configuration APIs or a source-only deployment projection. The
-latter is not proof of live configuration and must not overwrite live edits.
-Preserve IDs, versions, classification, permissions, channel/project scopes and
-path semantics. Do not broaden a customer guide into an employee code corpus.
+On each owning runtime and tenant, open Knowledge Studio and review existing
+sources with both configuration administration and Knowledge source-management
+permissions. Review takes a fresh governed property snapshot and returns only
+its exact count and digest. Confirm the current digest. The Knowledge owner
+inserts an exact-once scope record and re-reads its acknowledged contents.
+Existing IDs, versions, classifications, group restrictions, permissions and
+scopes stay in that record. The legacy property editor refuses source selection
+changes after adoption. A fresh empty scope creates no migration record.
+Exact migration and revision reads use the generated bounded first-page
+durable read with only page number and size. List and evidence inventory
+use separate uncached pages sorted by code. An unconfirmed exact read
+continues to fail closed during startup and runtime migration.
 
-On each owning runtime, inspect current governed values, propose the reviewed
-selection through the existing nSystem property API, and inspect its preview.
-Create, approve and activate the request with independently required permissions.
-Verify durable acknowledgement and restart restoration before claiming migration
-complete. This is operator data, not a new application boot hook or a copied
-sample catalog. A source-boundary or root change changes fingerprints: refresh
-under the owner before declaring the replacement evidence ready. Old indexed
-chunks are never authorization for a missing registration.
+For a runtime that hosts Knowledge without the Copilot API, send GET and POST
+to the Knowledge owner's `/knowledge/bases/migration` route. Send the current
+digest as `{ confirmed: true, digest }` on POST. Both commands require a
+privately admitted request, an employee access token for the current tenant,
+Knowledge read and source-management grants, configuration administration,
+and enabled durable property persistence. The route reuses the same review
+and adoption service and returns only the migration state, source count and
+digest. Adoption preserves the original source policy. Process refresh
+requires its own current source admission and exact callback assignment.
+
+Verify persisted source-policy parity, visibility and restart on every selected
+deployment before removing its legacy properties or launch inputs. Preserve
+legacy technical limits, original authorizations and the independent index
+retirement contract. Review pending property approvals before live adoption.
 
 ## Required Verification
 

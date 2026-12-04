@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module customerFeedback/test/customerFeedbackMetricsContract.test
+ * @description Checks calculation of customer-feedback metrics, trends and operational views.
+ * @layer test
+ * @owner customerFeedback
+ * @override Extend the customerFeedback test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('assert');
 const metrics = require('../src/service/defaultCustomerFeedbackMetricsService');

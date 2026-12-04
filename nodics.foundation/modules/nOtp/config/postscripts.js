@@ -11,10 +11,10 @@
 
 /**
  * @module nodics.foundation/modules/nOtp/config/postscripts
- * @description Defines default nOtp configuration used during module startup and layering.
+ * @description Reserves the extension point for otp post-start scripts. This file contributes no entries.
  * @layer config
- * @owner nOtp
- * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @owner otp
+ * @override A later indexed module may contribute or replace named functions in this startup phase.
  */
 module.exports = {
 

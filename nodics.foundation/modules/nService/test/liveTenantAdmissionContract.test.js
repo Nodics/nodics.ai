@@ -13,6 +13,7 @@
  * @description Exercises request-bound preparation from fresh owner inventory, including concurrent and failed admission.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,7 +22,7 @@ const implementation = require('../src/service/enterprise/defaultEnterpriseHandl
 function fixture() {
     const state = { enabled: true, inventory: 0, preparations: 0, ready: false };
     const record = { code: 'business', active: true, tenant: { code: 'subject', active: true } };
-    global.CONFIG = { get: key => key === 'profileTenantProvisioning' ? { enabled: state.enabled } : key === 'defaultTenant' ? 'authority' : undefined };
+    global.CONFIG = { get: key => key === 'profile' ? { tenantProvisioning: { enabled: state.enabled } } : key === 'defaultTenant' ? 'authority' : undefined };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     const owner = { ...implementation,
         isEnterpriseRuntimeReady: value => state.ready && value.code === record.code && value.tenant.code === record.tenant.code,

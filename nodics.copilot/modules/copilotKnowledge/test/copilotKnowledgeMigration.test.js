@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgeMigration.test
+ * @description Exercises Knowledge migration and its bounded error and recovery responses.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Exercises real Copilot, Discovery and Elasticsearch retirement owners with isolated persistence and provider transport. No live index is modified. */
 "use strict";
 const { test, beforeEach } = require("node:test");
@@ -16,6 +24,7 @@ const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
 const migration = require("../src/service/defaultCopilotKnowledgeMigrationService");
 const statusDefinitions = require("../src/utils/statusDefinitions");
+const logger = require('../../../../nodics.foundation/modules/nConfig/src/service/DefaultLoggerService');
 const runtime = require("../src/service/defaultCopilotKnowledgeRuntimeService");
 const discovery = require("../../../../nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryIndexRetirementService");
 const elastic = require("../../../../nodics.foundation/modules/nSearch/elastic/src/service/defaultElasticIndexRetirementService");
@@ -55,8 +64,11 @@ test("migration refusal uses its own bounded recovery message", () => {
   );
 });
 test("shared inspection messages describe retirement and erasure without confusing their outcomes", () => {
-  const copy = require("../config/properties").copilot.knowledge.legacyMigration
-    .presentation;
+  const owner = require("../data/backoffice/knowledgeStudioPresentationData").migrationPresentation;
+  const copy = migration.inventory(request).presentation;
+  assert.deepEqual(copy, owner);
+  configuration.knowledge.legacyMigration.presentation = { title: "Review previous index" };
+  assert.deepEqual(migration.inventory(request).presentation, { ...owner, title: "Review previous index" });
   assert.match(copy.unavailable, /Original operation evidence/);
   assert.match(copy.notStarted, /No original operation/);
   assert.doesNotMatch(copy.unavailable + copy.notStarted, /retirement/i);
@@ -215,8 +227,10 @@ beforeEach(() => {
   elasticModel.defineDefaultIndexRetirement(oldModel);
   newModel = { indexDef: { indexName: "replacement-physical" } };
   global.CLASSES = { NodicsError: class extends Error {} };
-  global.CONFIG = { get: key => key === 'discovery' ? {publication:{targetAuthority:{publication:'OPERATIONAL'}},projection:{targetAuthority:{publication:'OPERATIONAL'},retirement:{receiptTargetAuthority:{publication:'OPERATIONAL'}}}} : configuration };
+  global.CONFIG = { get: key => key === 'log' ? {requestPrivacy:{qualified:true,captureMode:'disabled'}} : key === 'discovery' ? {publication:{targetAuthority:{publication:'OPERATIONAL'}},projection:{targetAuthority:{publication:'OPERATIONAL'},retirement:{receiptTargetAuthority:{publication:'OPERATIONAL'}}}} : configuration };
+  logger.runSensitiveOperation(request, () => {});
   global.SERVICE = {
+    DefaultLoggerService: logger,
     DefaultElasticIndexRetirementService: elastic,
     DefaultModelCommandReceiptService: receipt,
     DefaultCopilotKnowledgeMigrationService: migration,
@@ -311,9 +325,23 @@ beforeEach(() => {
       assert.equal(payload.replacementEvidence, undefined);
       if(options.apiName.startsWith('/internal/retirement/'))assert.equal(options.maxAttempts,1);
       if(options.apiName.startsWith('/internal/retirement-receipt/'))assert.equal(options.maxAttempts,1);
-      return contexts.run(options.moduleName, async () => JSON.parse(JSON.stringify(await SERVICE[options.serviceName][options.operationName]({
-        ...payload, authData: {tokenType:'service', modules:[options.moduleName], runtimeScope:{assignmentCode:'fixture'}}
-      }))));
+      return contexts.run(options.moduleName, async () => {
+        const authData = { tokenType: 'service', modules: [options.moduleName], runtimeScope: { assignmentCode: 'fixture' } };
+        if (options.apiName.startsWith('/internal/retirement-receipt/'))
+          return JSON.parse(JSON.stringify(await SERVICE[options.serviceName][options.operationName]({ ...payload, authData })));
+        const isSource = options.apiName === '/internal/discovery/retirement-authority';
+        const receiver = isSource ? require('../src/controller/defaultCopilotRetirementAuthorityController') :
+            require('../../../../nodics.discovery/modules/discoveryProjection/src/controller/defaultDiscoveryPhysicalRetirementController');
+        const route = isSource ? require('../src/router/routers').copilotKnowledge.retirementAuthority.validate :
+            require('../../../../nodics.discovery/modules/discoveryProjection/src/router/routers').discoveryProjection.physicalRetirement[options.operationName];
+        const incoming = { tenant: options.tenant, body: payload, authData };
+        return logger.runRequestPrivacy(incoming, async () => {
+          assert.equal(logger.resolveRequestPrivacy(incoming, route.requestPrivacy?.sensitive === true), true);
+          assert.equal(logger.admitPrivateRoute(incoming), true);
+          const response = await receiver[route.operation](incoming);
+          return JSON.parse(JSON.stringify(response));
+        });
+      });
     };
   }
   manifest = {
@@ -330,10 +358,12 @@ beforeEach(() => {
 });
 /** Builds only the reviewed public command, never provider topology. */
 function command(review) {
-  return {
+  const input = {
     ...request,
     body: { confirmed: true, reviewDigest: review.reviewDigest },
   };
+  logger.inheritRequestPrivacy(input, request);
+  return input;
 }
 test("native barrier follows verified replacement and durable claim; original inspection works with writes disabled", async () => {
   const review = await migration.preview(request);
@@ -406,12 +436,9 @@ test("replacement revision, UUID, policy and extra browser fields invalidate an 
   configuration.knowledge.sourceRegistry.definitions[0].version = "v2";
   await assert.rejects(migration.execute(command(review)));
   configuration.knowledge.sourceRegistry.definitions[0].version = "v1";
-  await assert.rejects(
-    migration.execute({
-      ...command(review),
-      body: { ...command(review).body, index: "forged" },
-    }),
-  );
+  const invalidCommand = command(review);
+  invalidCommand.body.index = "forged";
+  await assert.rejects(migration.execute(invalidCommand));
   assert.equal(barrierCalls, 0);
 });
 test("concurrent original commands produce one barrier across the global private index claim", async () => {
@@ -602,7 +629,7 @@ test("revocation at erasure claim and recreated index never report removal", asy
   );
   removed = false;
   uuid = "recreated_index_uuid_789";
-  await assert.rejects(migration.inspectErasure(request));
+  await assert.rejects(migration.inspectErasure(request), /^Error: ERR_CPK_00025$/);
 });
 test("lost erasure claim acknowledgement prevents deletion and repeat execution", async () => {
   await retired();
@@ -663,10 +690,42 @@ test("native erasure refuses a provider connection changed during the final owne
   assert.equal(removed, false);
 });
 
+test('an inherited source owner must remain identical in the original tenant around the authority read', async () => {
+  const boundary = SERVICE.DefaultDiscoveryPhysicalRetirementBoundaryService;
+  const { targetAuthority, ...selection } = oldModel.indexDef.retirement.authority;
+  oldModel.indexDef.retirement.authority = selection;
+  const original = CONFIG.get;
+  let selectedTarget = targetAuthority;
+  CONFIG.get = (key, tenant) => {
+    if (key !== 'discovery') return original(key, tenant);
+    const originalPolicy = original(key, tenant);
+    return { ...originalPolicy, projection: { ...originalPolicy.projection, retirement: {
+      ...originalPolicy.projection.retirement,
+      authorityDefaults: tenant === request.tenant ? { targetAuthority: selectedTarget } : {},
+    } } };
+  };
+  const declaration = await migration.declaration(request, true);
+  const first = boundary.declaration(declaration, 'preview');
+  await first.assertCurrent();
+  selectedTarget = { publication: 'STAGED' };
+  await assert.rejects(first.assertCurrent(), /binding changed/);
+  selectedTarget = targetAuthority;
+  const second = boundary.declaration(declaration, 'preview');
+  const invoke = SERVICE.DefaultModuleService.invokeModule;
+  SERVICE.DefaultModuleService.invokeModule = async function (command) {
+    const result = await invoke.call(this, command);
+    selectedTarget = { publication: 'STAGED' };
+    return result;
+  };
+  await assert.rejects(second.assertCurrent(), /binding changed/);
+  assert.equal(barrierCalls, 0);
+  assert.equal(deleteCalls, 0);
+});
+
 test('fresh signed source credential rejection prevents provider dispatch even with a previously reviewed plan', async () => {
   const review=await migration.preview(request);
   SERVICE.DefaultAuthorizationProviderService.authorizeToken=async()=>{throw new Error('revoked');};
-  await assert.rejects(migration.execute({...request,body:{confirmed:true,reviewDigest:review.reviewDigest}}));
+  await assert.rejects(migration.execute(command(review)));
   assert.equal(barrierCalls,0);
 });
 
@@ -680,7 +739,9 @@ test('missing qualified authority binding and changed source target cannot fall 
 });
 
 test('physical facade rejects callback-shaped declarations and never exposes credentials in successful receipts', async () => {
-  await assert.rejects(async()=>discovery.preview({...migration.declaration(request,true),assertCurrent:()=>true}));
+  const declaration = await migration.declaration(request, true);
+  declaration.assertCurrent = () => true;
+  await assert.rejects(async () => discovery.preview(declaration), /cannot transport callbacks/);
   const review=await migration.preview(request);
   assert.equal(JSON.stringify(review).includes(request.authToken),false);
   assert.equal(barrierCalls,0);
@@ -693,4 +754,46 @@ test('source callback rejects foreign token tenants and non-employee tokens desp
     await assert.rejects(migration.preview(request));
     assert.equal(barrierCalls,0);
   }
+});
+
+test('physical command and source receivers require exact private admission before reading body', async () => {
+  const physical = require('../../../../nodics.discovery/modules/discoveryProjection/src/controller/defaultDiscoveryPhysicalRetirementController');
+  const source = require('../src/controller/defaultCopilotRetirementAuthorityController');
+  const routes = require('../../../../nodics.discovery/modules/discoveryProjection/src/router/routers').discoveryProjection.physicalRetirement;
+  const sourceRoute = require('../src/router/routers').copilotKnowledge.retirementAuthority.validate;
+  let reads = 0;
+  for (const [receiver, route] of [...Object.values(routes).map(row => [physical, row]), [source, sourceRoute]]) {
+    assert.deepEqual(route.requestPrivacy, { sensitive: true });
+    assert.deepEqual(route.cache, { enabled: false });
+    assert.deepEqual(route.authTokenTypes, ['service']);
+    const input = { tenant: 'tenant', get body() { reads++; return {}; } };
+    await assert.rejects(receiver[route.operation](input), /capture protection/);
+    await logger.runSensitiveOperation({}, async () => {
+      await assert.rejects(receiver[route.operation](input), /capture protection/);
+    });
+  }
+  assert.equal(reads, 0);
+  assert.equal(barrierCalls, 0);
+  assert.equal(deleteCalls, 0);
+});
+
+test('credential stays inside the protected source check and outside physical evidence and logging', async () => {
+  const declaration = await migration.declaration(request, true);
+  assert.ok(logger.hasPrivateCaptureProtection(declaration));
+  const boundary = SERVICE.DefaultDiscoveryPhysicalRetirementBoundaryService;
+  assert.throws(() => boundary.body({ ...declaration }), /capture protection/);
+  await assert.rejects(migration.validateRetirementAuthority({ ...declaration }), /capture protection/);
+  const bound = boundary.declaration(declaration, 'preview');
+  assert.equal(Object.hasOwn(bound, 'sourceCredential'), false);
+  await bound.assertCurrent();
+  const candidate = { tenant: request.tenant, body: { sourceCredential: 'synthetic-private-marker' } };
+  logger.runSensitiveOperation(candidate, () => {
+    const redacted = logger.sanitizeRequestLogEntry({ level: 'debug', message: 'synthetic-private-marker' });
+    assert.equal(JSON.stringify(redacted).includes('synthetic-private-marker'), false);
+  });
+  const original = CONFIG.get;
+  CONFIG.get = key => key === 'log' ? { requestPrivacy: { qualified: false, captureMode: 'disabled' } } : original(key);
+  assert.throws(() => boundary.body(declaration), /capture protection/);
+  assert.equal(barrierCalls, 0);
+  assert.equal(deleteCalls, 0);
 });

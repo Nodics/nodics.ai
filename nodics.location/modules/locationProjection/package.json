@@ -1,7 +1,7 @@
 {
   "name": "locationProjection",
   "index": "65.70",
-  "description": "LocationMarkerProjectionCapability",
+  "description": "Defines location marker projections for map consumers.",
   "main": "nodics.js",
   "version": "0.0.0",
   "private": true,

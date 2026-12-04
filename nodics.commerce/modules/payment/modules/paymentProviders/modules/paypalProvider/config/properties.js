@@ -9,5 +9,11 @@
 
  */
 
-/** @module paypalProvider/config/properties @layer config @owner paypalProvider */
-module.exports = { paypalProvider: { enabled: false, maturity: 'DECLARED', liveQualified: false } };
+/**
+ * @module paypalProvider/config/properties
+ * @description Reserves the extension point for paypalProvider property defaults. This file contributes no entries.
+ * @layer config
+ * @owner paypalProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

@@ -15,7 +15,7 @@
  * direct API routes by default, but this file preserves the standard layered router
  * extension point for project or environment modules.
  * @layer router
- * @owner nConfig
+ * @owner config
  * @override Later-loaded modules may add nConfig-specific router definitions without
  * changing the framework module.
  */

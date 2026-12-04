@@ -13,11 +13,14 @@
  * @module nCache/cache/service/cache/DefaultCacheService
  * @description Routes cache operations and runtime cache-configuration changes through the layered engine and event contracts.
  * @layer service
- * @owner nCache/cache
+ * @owner cache
  * @override Project modules may replace cache behavior while preserving tenant scope, operation envelopes, and engine dispatch contracts.
  */
 
 const _ = require('lodash');
+
+const { eventPublicationReceipt } = require('../../../../../nEvent/src/utils/utils');
+const cacheDefaults = require('../../../config/properties').cache;
 
 module.exports = {
     /** Atomically stores a versioned value only when its version cannot move backwards. */
@@ -291,8 +294,8 @@ module.exports = {
     },
 
     /**
-     * Atomically increments a bounded integer counter and applies its TTL when
-     * the counter is first created.
+     * Atomically increments a bounded integer counter. The built-in adapters renew
+     * its TTL on accepted increments and leave the expiry unchanged on denial.
      */
     incrementBounded: function (options) {
         return this.observeCacheOperation(
@@ -526,17 +529,17 @@ module.exports = {
      *
      * @returns {Object} Effective diagnostics options.
      */
-    getCacheDiagnosticsOptions: function () {
-        let defaults = { enabled: true, includeTenant: true };
+    getCacheDiagnosticsOptions: function (tenant) {
+        const defaults = cacheDefaults.diagnostics;
         try {
             let cacheConfig =
                 (typeof CONFIG !== 'undefined' &&
                     CONFIG.get &&
-                    CONFIG.get('cache')) ||
-                {};
+                    CONFIG.get('cache', tenant));
+            if (!cacheConfig) return { enabled: false, includeTenant: false };
             return _.merge({}, defaults, cacheConfig.diagnostics || {});
         } catch (error) {
-            return defaults;
+            return { enabled: false, includeTenant: false };
         }
     },
 
@@ -570,7 +573,7 @@ module.exports = {
                 options.layer ||
                 options.cacheType ||
                 '<unknown>',
-            resourceName: options.resourceName || options.prefix || '<unknown>',
+            resourceName: options.resourceName || '<unknown>',
             reasonCode: options.reasonCode || '<none>'
         };
     },
@@ -586,7 +589,7 @@ module.exports = {
      * @returns {boolean} Always true when diagnostics are disabled or recorded.
      */
     recordCacheMetric: function (operation, options, result, startedAt, error) {
-        let diagnosticsOptions = this.getCacheDiagnosticsOptions();
+        let diagnosticsOptions = this.getCacheDiagnosticsOptions(options?.tenant);
         if (diagnosticsOptions.enabled === false) return true;
         let dimensions = this.buildCacheMetricDimensions(
             operation,
@@ -741,15 +744,7 @@ module.exports = {
 
     /** Resolves the layered search-cache channel for a schema. */
     getSearchCacheChannel: function (schemaName) {
-        let channelName = 'search';
-        if (
-            CONFIG.get('cache').schemaCacheChannelNameMapping &&
-            CONFIG.get('cache').schemaCacheChannelNameMapping[schemaName]
-        ) {
-            channelName =
-                CONFIG.get('cache').schemaCacheChannelNameMapping[schemaName];
-        }
-        return channelName;
+        return SERVICE.DefaultCacheConfigurationService.getSearchCacheChannel(schemaName);
     },
 
     /** Resolves the layered item-cache channel for a schema. */
@@ -793,19 +788,7 @@ module.exports = {
 
     /** Returns normalized capabilities for initialized and legacy custom adapters. */
     getChannelCapabilities: function (channel) {
-        let engineOptions = (channel && channel.engineOptions) || {};
-        return Object.assign(
-            {
-                distributed: engineOptions.distributed === true,
-                atomicConsume: engineOptions.atomicConsume === true,
-                ttl: true,
-                nonExpiringTtl: true,
-                prefixFlush: true,
-                keyFlush: true,
-                serialization: 'custom'
-            },
-            engineOptions.capabilities || {}
-        );
+        return SERVICE.DefaultCacheConfigurationService.getEngineCapabilities(channel?.engineOptions);
     },
 
     /** Fails when an operation requires a capability the selected adapter did not declare. */
@@ -940,6 +923,9 @@ module.exports = {
         ) {
             return Promise.resolve(true);
         }
+        if (crossNode !== true) {
+            return Promise.reject(new CLASSES.CacheError('ERR_CACHE_00009', 'Cross-node invalidation requires a Boolean selection'));
+        }
         if (
             !SERVICE.DefaultEventService ||
             typeof SERVICE.DefaultEventService.publish !== 'function'
@@ -951,10 +937,13 @@ module.exports = {
                 )
             );
         }
+        const { eventName = cacheDefaults.invalidation.eventName } = policy;
+        if (typeof eventName !== 'string' || !eventName.trim())
+            throw new CLASSES.NodicsError('ERR_CACHE_00001', 'Invalid cache invalidation event name');
         return SERVICE.DefaultEventService.publish({
             tenant: options.tenant,
             active: true,
-            event: policy.eventName || 'cacheInvalidation',
+            event: eventName,
             sourceName: options.moduleName,
             sourceId: CONFIG.get('nodeId'),
             target: options.moduleName,
@@ -971,64 +960,27 @@ module.exports = {
 
     /** Publishes a governed runtime API-cache configuration update. */
     updateRouterCacheConfiguration: function (request) {
-        return new Promise((resolve, reject) => {
-            try {
-                this.validateMutationScope(request);
-                this.publishCacheChangeEvent(request, 'apiCacheChange')
-                    .then((success) => {
-                        resolve({
-                            code: 'SUC_CACHE_00000',
-                            result: success
-                        });
-                    })
-                    .catch((error) => {
-                        reject(
-                            new CLASSES.CacheError(
-                                error,
-                                'Facing issue while updating router cache'
-                            )
-                        );
-                    });
-            } catch (error) {
-                reject(
-                    new CLASSES.CacheError(
-                        error,
-                        'Facing issue while updating router cache'
-                    )
-                );
-            }
-        });
+        return this.applyCacheConfiguration(request, 'apiCacheChange', this.handleRouterCacheChangeEvent);
     },
 
-    /** Publishes a governed runtime item-cache configuration update. */
+    /** Update the selected tenant's model using the same local owner as the receiver. */
     updateItemCacheConfiguration: function (request) {
-        return new Promise((resolve, reject) => {
-            try {
-                this.validateMutationScope(request);
-                this.publishCacheChangeEvent(request, 'itemCacheChange')
-                    .then((success) => {
-                        resolve({
-                            code: 'SUC_CACHE_00000',
-                            result: success
-                        });
-                    })
-                    .catch((error) => {
-                        reject(
-                            new CLASSES.CacheError(
-                                error,
-                                'Facing issue while updating item cache'
-                            )
-                        );
-                    });
-            } catch (error) {
-                reject(
-                    new CLASSES.CacheError(
-                        error,
-                        'Facing issue while updating item cache'
-                    )
-                );
-            }
-        });
+        return this.applyCacheConfiguration(request, 'itemCacheChange', this.handleItemCacheChangeEvent);
+    },
+
+    /** Apply the local change after the event owner accepts publication or explicitly selects single-node operation. */
+    applyCacheConfiguration: async function (request, eventName, applyLocal) {
+        this.validateMutationScope(request);
+        const change = { ...request, config: _.cloneDeep(request.config) };
+        const publication = await this.publishCacheChangeEvent(change, eventName);
+        const receipt = eventPublicationReceipt(publication);
+        const localOnly = receipt.code === 'SUC_EVNT_00002' && receipt.result?.skipped === true &&
+            receipt.result.reason === 'remote_event_publish_disabled' && CONFIG.get('event')?.remotePublishEnabled !== true;
+        if (publication.code !== receipt.code || (receipt.code !== 'SUC_EVNT_00000' && !localOnly)) {
+            throw new CLASSES.CacheError('ERR_CACHE_00009', 'Cache configuration publication did not complete');
+        }
+        await applyLocal.call(this, change);
+        return { code: 'SUC_CACHE_00000', result: publication };
     },
 
     /** Backward-compatible public schema-cache configuration operation. */
@@ -1137,101 +1089,35 @@ module.exports = {
         });
     },
 
-    /** Applies an API-cache configuration event to the effective router definition. */
-    handleRouterCacheChangeEvent: function (request) {
-        return new Promise((resolve, reject) => {
-            try {
-                if (UTILS.isBlank(request.config)) {
-                    reject(new CLASSES.CacheError('ERR_CACHE_00002'));
-                } else if (!request.config.routerName) {
-                    reject(new CLASSES.CacheError('ERR_CACHE_00003'));
-                } else {
-                    let key = request.moduleName;
-                    if (request.config.schemaName) {
-                        key = key + '_' + request.config.schemaName;
-                    }
-                    key = key + '_' + request.config.routerName;
-                    let routerDefinition = NODICS.getRouter(
-                        key.toLowerCase(),
-                        request.moduleName
-                    );
-                    if (routerDefinition) {
-                        routerDefinition.cache = _.merge(
-                            routerDefinition.cache || {},
-                            request.config.cache
-                        );
-                        resolve({
-                            code: 'SUC_CACHE_00000'
-                        });
-                    } else {
-                        let msg =
-                            'Could not found router definition for router name: ' +
-                            request.config.routerName;
-                        if (request.config.schemaName) {
-                            msg =
-                                msg +
-                                ' and schemaName: ' +
-                                request.config.schemaName;
-                        }
-                        reject(new CLASSES.CacheError('ERR_CACHE_00005', msg));
-                    }
-                }
-            } catch (error) {
-                reject(
-                    new CLASSES.CacheError(
-                        error,
-                        'Facing issue while updating router cache'
-                    )
-                );
-            }
-        });
+    /** Applies the cache event to the registered route for the admitted tenant only. */
+    handleRouterCacheChangeEvent: async function (request) {
+        this.validateMutationScope(request);
+        const { moduleName, tenant, config } = request;
+        if (UTILS.isBlank(config)) throw new CLASSES.CacheError('ERR_CACHE_00002');
+        if (!config.routerName) throw new CLASSES.CacheError('ERR_CACHE_00003');
+        const key = [moduleName, ...(config.schemaName ? [config.schemaName] : []), config.routerName].join('_').toLowerCase();
+        let route = NODICS.getRouter(key, moduleName);
+        if (!route && !config.schemaName) {
+            const matches = Object.values(NODICS.getModule(moduleName)?.routers || {}).filter(candidate =>
+                candidate.moduleName === moduleName && candidate.prefix === config.routerName);
+            if (matches.length === 1) route = matches[0];
+        }
+        if (!route) throw new CLASSES.CacheError('ERR_CACHE_00005', 'Unknown route for cache configuration');
+        SERVICE.DefaultCachePolicyService.updateApiCacheOptions(route, tenant, config.cache);
+        return { code: 'SUC_CACHE_00000' };
     },
 
-    /** Applies an item-cache configuration event to every active tenant model. */
-    handleItemCacheChangeEvent: function (request) {
-        return new Promise((resolve, reject) => {
-            try {
-                if (UTILS.isBlank(request.config)) {
-                    reject(new CLASSES.CacheError('ERR_CACHE_00002'));
-                } else if (!request.config.schemaName) {
-                    reject(new CLASSES.CacheError('ERR_CACHE_00004'));
-                } else {
-                    let modelName = UTILS.createModelName(
-                        request.config.schemaName
-                    );
-                    try {
-                        NODICS.getActiveTenants().forEach((tntName) => {
-                            let model = NODICS.getModels(
-                                request.moduleName,
-                                tntName
-                            )[modelName];
-                            if (model) {
-                                model.cache = _.merge(
-                                    model.cache || {},
-                                    request.config.cache || {}
-                                );
-                            } else {
-                                throw new Error(
-                                    'Invalid schemaName: ' +
-                                        request.config.schemaName +
-                                        ' to update item cache'
-                                );
-                            }
-                        });
-                    } catch (error) {
-                        reject(new CLASSES.CacheError(error));
-                        return;
-                    }
-                    resolve({ code: 'SUC_CACHE_00000' });
-                }
-            } catch (error) {
-                reject(
-                    new CLASSES.CacheError(
-                        error,
-                        'Facing issue while updating item cache'
-                    )
-                );
-            }
-        });
+    /** Applies an item-cache event to the original tenant's model without changing shared defaults. */
+    handleItemCacheChangeEvent: async function (request) {
+        this.validateMutationScope(request);
+        const { moduleName, tenant, config } = request;
+        if (UTILS.isBlank(config)) throw new CLASSES.CacheError('ERR_CACHE_00002');
+        if (!config.schemaName) throw new CLASSES.CacheError('ERR_CACHE_00004');
+        const model = NODICS.getModels(moduleName, tenant)?.[UTILS.createModelName(config.schemaName)];
+        if (!model || (model.tenant !== undefined && model.tenant !== tenant)) {
+            throw new CLASSES.CacheError('ERR_CACHE_00004', 'Unknown tenant model for cache configuration');
+        }
+        model.cache = _.merge({}, model.cache, config.cache);
+        return { code: 'SUC_CACHE_00000' };
     }
 };

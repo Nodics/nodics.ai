@@ -16,12 +16,13 @@ Contact verification/delivery and Commerce recipient resolution already use
 their own detached private boundaries and remain unchanged. Authentication
 services do not introduce an additional direct templated-mail transport.
 
-HTTPS is mandatory by default; redirects and automatic retries are disabled.
-The corresponding notification, registration mail, recovery mail, review mail
-and registration-verification policies each default `allowInsecureLoopback`
-to false. A later trusted runtime overlay may explicitly allow exact loopback
-HTTP through the existing Module Service policy. This does not approve external
-HTTP, senders, templates, business data, credentials or source grants.
+The shared private Communication adapter requires verified HTTPS, refuses
+redirects and makes one attempt. Its callers use the selected runtime bearer.
+Registration, recovery, enterprise notifications and application review keep
+their existing connection, enablement and admission policies. Profile’s coupon
+recipient service uses the same verified transport for its independent Digital
+proof callback. The deployment supplies endpoint and TLS trust through nService
+and nRouter’s existing inputs.
 Transport errors become a new fixed `ERR_PRFL_00003` without private cause or
 provider response; registration/recovery delivery maps this to its existing
 safe DELIVERY code. Frozen lifecycle evidence and post-commit independence are
@@ -35,16 +36,15 @@ Mail/identity/contact/source-grant/provider qualifications remain gated.
 Approved sender credentials, recipient/business inputs and live provider
 acceptance are not invented here. No delivery or runtime qualification occurred.
 
-Deferred fixtures: [private outbound transport](../../test/profilePrivateNotificationTransport.test.js),
+Owner regression suites include [private outbound transport](../../test/profilePrivateNotificationTransport.test.js),
 [lifecycle intents](../../test/enterpriseNotificationContract.test.js),
 [registration](../../test/enterpriseRegistrationJourney.test.js) and
-[recovery](../../test/employeeRecoveryContract.test.js). These are source-authored,
-NOT RUN. Joint acceptance must include lost acknowledgements, frozen retries,
+[recovery](../../test/employeeRecoveryContract.test.js). They exercise the owner boundaries with controlled dependencies. Installed delivery acceptance also requires lost acknowledgements, frozen retries,
 capture suppression before transport, provider failure and post-commit isolation.
 
 ## Internal verification transport
 
-See [Internal verification transport](../../profile-identity-onboarding-guide.md#internal-verification-transport).
+See [Internal verification transport](profile-identity-onboarding-guide.md#internal-verification-transport).
 Recovery reuses the declared verification connection and limits; its admitted
 server context selects recovery enablement and purpose independently of onboarding.
 Recovery resolves both native provider IDs and populated credential references

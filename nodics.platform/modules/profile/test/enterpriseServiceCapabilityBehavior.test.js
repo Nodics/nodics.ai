@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module profile/test/enterpriseServiceCapabilityBehavior.test
+ * @description Exercises Enterprise service capabilities against the registered Profile schemas and identity
+ *   catalogue.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const path = require('path');
 const repositoryRoot = path.resolve(__dirname, '../../../..');
@@ -95,34 +104,53 @@ const bootstrapUserGroups = Object.fromEntries(require('./helpers/identityCatalo
         active: true,
         tenant: { code: 'electronicsTenant', active: true }
     };
+    const receipt = value => ({ code:'SUC_FIND_00000', success:true, result:[value], count:1 });
+    const dbUtils = require(path.join(repositoryRoot, 'nodics.foundation/modules/nDatabase/database/src/utils/utils'));
+    const model = require(path.join(repositoryRoot, 'nodics.foundation/modules/nDatabase/database/src/service/model/defaultModelService'));
+    require(path.join(repositoryRoot,'nodics.foundation/modules/nConfig/config/prescripts')).addStringCamelCaseFunction();
+    Object.assign(UTILS, {confirmedGeneratedFindRows:dbUtils.confirmedGeneratedFindRows});
+    SERVICE.DefaultModelService = model;
+    SERVICE.DefaultTenantService = {get: async request => {
+        getCalls.push(request);
+        return receipt(enterprise.tenant);
+    }};
     let service = Object.assign({}, enterpriseService, {
-        get: function (request) {
+        get: async request => {
             getCalls.push(request);
-            return Promise.resolve({
-                result: [enterprise]
-            });
+            const row = {...enterprise, tenant:enterprise.tenant.code};
+            request.schemaModel = {rawSchema:profileSchemas.profile.enterprise};
+            await model.populateNestedModels({request, model:row, propertiesList:['tenant']});
+            return receipt(row);
         }
     });
-
     let result = await service.retrieveEnterprise('electronics');
-    assert.strictEqual(result, enterprise);
-    assert.deepStrictEqual(getCalls, [{
-        tenant: 'masterTenant',
-        authData: { isSystem: true, userGroups: ['serviceAccountUserGroup'], permissions: [] },
-        options: {
-            recursive: true
-        },
-        query: {
-            code: 'electronics'
-        }
-    }]);
+    assert.deepStrictEqual(result, enterprise);
+    assert.deepStrictEqual(getCalls.map(r => r.query), [{code:'electronics'}, {code:'electronicsTenant'}]);
+    assert.equal(getCalls[1].searchOptions.pageSize,2);
+    assert.equal(getCalls[0].searchOptions,undefined);
+    assert(getCalls.every(r => r.tenant === 'masterTenant' && r.options.skipItemCache && r.authData.isSystem === true));
 
     configValues.defaultTenant = undefined;
     getCalls = [];
+    enterprise = {...enterprise,code:'healthcare'};
     result = await service.retrieveEnterprise('healthcare');
-    assert.strictEqual(result, enterprise);
-    assert.strictEqual(getCalls[0].tenant, 'default');
-    assert.deepStrictEqual(getCalls[0].query, { code: 'healthcare' });
+    assert.deepStrictEqual(result, enterprise);
+    assert(getCalls.every(r => r.tenant === 'default'));
+
+    const get = service.get;
+    for (const bad of [{...receipt(enterprise),failed:true}, {...receipt(enterprise),count:2},
+        {...receipt(enterprise),totalCount:2}, {...receipt(enterprise),code:'SUC_GET_00000'},
+        receipt({...enterprise,code:'another'}), {...receipt(enterprise),result:[enterprise,enterprise]}]) {
+        service.get = async () => bad;
+        await assert.rejects(service.retrieveEnterprise('healthcare'), e => e.code === 'ERR_PRFL_00003');
+    }
+    service.get = get;
+    const readTenant = SERVICE.DefaultTenantService.get;
+    SERVICE.DefaultTenantService.get = async () => receipt({...enterprise.tenant,active:false});
+    await assert.rejects(service.retrieveEnterprise('healthcare'), e => e.code === 'ERR_AUTH_00003');
+    SERVICE.DefaultTenantService.get = async () => receipt({...enterprise.tenant,code:'moved'});
+    await assert.rejects(service.retrieveEnterprise('healthcare'), e => e.code === 'ERR_FIND_00003');
+    SERVICE.DefaultTenantService.get = readTenant;
 
     let blankCodeError;
     try {

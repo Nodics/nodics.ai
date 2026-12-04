@@ -9,7 +9,14 @@
 
  */
 'use strict';
-/** @module checkoutCore/test/merchantScopeContract @description Offline fixed-price Cart/Checkout/Payment namespace integration with real orchestration and controlled persistence/owner boundaries. @owner checkoutCore @layer test */
+/**
+ * @module checkoutCore/test/merchantScopeContract
+ * @description Offline fixed-price Cart/Checkout/Payment namespace integration with real orchestration and
+ *   controlled persistence/owner boundaries.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { isDeepStrictEqual: same } = require('node:util');
 const cartFacade = require('../../cart/src/facade/defaultCartCustomerFacade');
@@ -36,12 +43,12 @@ function fixture(t, kind = 'human') {
     const request = (body, params = {}, query) => ({ authData: clone(auth), tenant: 't', enterpriseCode: 'buyer-enterprise',
         authorization: 'Bearer shopper', httpRequest: { body, params, query, headers: { authorization: 'Bearer shopper', 'x-enterprise-code': 'buyer-enterprise' } } });
     global.CONFIG = { get: key => config[key] };
-    global.UTILS = { createModelName: name => name };
+    global.UTILS = { readScopedGeneratedRows: require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils').readScopedGeneratedRows, createModelName: name => name };
     global.NODICS = { getModels: () => ({ checkoutCheckpoint: { primaryKey: 'code', rawSchema: { definition: { revision: { type: 'int' } } }, compareAndSetItem() {}, updateItems() {} } }), getInternalAuthToken: tenant => { assert.equal(tenant, 't'); return 'runtime'; } };
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
     global.FACADE = { DefaultCartCustomerFacade: cartFacade, DefaultCheckoutCustomerFacade: checkoutFacade };
     global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) },
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection,
         DefaultModelConcurrencyService: { getField: () => undefined },
         DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: [{ unique: true, key: { code: 1 } }] }) },
         DefaultCartMerchantScopeService: cartScope, DefaultCheckoutMerchantScopeService: checkoutScope,
@@ -56,6 +63,10 @@ function fixture(t, kind = 'human') {
             calls.push(clone(r));
             if (r.moduleName === 'store') {
                 assert.equal(r.apiName, '/internal/stores/placement'); assert.equal(r.header.Authorization, 'Bearer runtime');
+                assert.deepEqual(r.secureTransport, { required: true });
+                assert.deepEqual(r.targetAuthority, { publication: 'OPERATIONAL' });
+                assert.equal(r.local, false);
+                assert.equal(r.followRedirects, false);
                 assert.deepEqual(Object.keys(r.requestBody).sort(), ['contractVersion', 'storeCode']);
                 if (state.storeError) throw Error('Store unavailable');
                 const result = { contractVersion: 1, tenant: 't', store: { code: r.requestBody.storeCode,
@@ -81,7 +92,7 @@ function fixture(t, kind = 'human') {
         DefaultExactAmountService: require('../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService'),
         DefaultLoyaltyRewardPaymentMethodService: require('../../../../payment/modules/paymentMethods/modules/loyaltyRewardPayment/src/service/defaultLoyaltyRewardPaymentMethodService'),
         DefaultPaymentExecutionService: require('../../../../payment/modules/paymentCore/src/service/defaultPaymentExecutionService'),
-        DefaultLoyaltyRewardPaymentProviderService: { code: 'loyalty-reward-points', execute: async r => {
+        DefaultLoyaltyRewardPaymentProviderService: { code: 'loyalty-reward-points', admitNew: () => true, execute: async r => {
             assert.equal(r.enterpriseCode, 'buyer-enterprise'); assert.deepEqual(r.authData, auth); assert.deepEqual(r.ownerRef, ownerRef);
             payments.push(clone(r)); return { status: r.operation === 'AUTHORIZE' ? 'AUTHORIZED' : 'CAPTURED', reference: 'ledger-' + r.operation };
         } },
@@ -100,7 +111,7 @@ function fixture(t, kind = 'human') {
                 reads.push({ name, request: clone(r) });
                 let rows = db[name].filter(row => match(row, r.query));
                 if (!r.authData.isSystem && r.authData.enterpriseCode) rows = rows.filter(row => row.enterpriseCode === r.authData.enterpriseCode);
-                const result = { code: 'SUC_READ', count: rows.length, result: clone(rows) };
+                const result = { code: 'SUC_FIND_00000', count: rows.length, result: clone(rows) };
                 state.readChange?.(name, result, r); return result;
             },
             save: async r => {
@@ -113,12 +124,14 @@ function fixture(t, kind = 'human') {
                 if (existing && r.options?.insertOnly) throw Error('Duplicate identity');
                 if (existing) Object.assign(existing, model); else db[name].push(model);
                 if (name === 'PaymentTransactionEntry') assert.equal(r.authData.enterpriseCode, 'buyer-enterprise');
-                return { code: 'SUC_SAVE', result: clone(model) };
+                return { code: 'SUC_SAVE_00000', result: clone(model) };
             },
             update: async r => { const row = db[name].find(row => match(row, r.query));
-                if (row) Object.assign(row, clone(r.model.$set || r.model)); return { code: 'SUC_UPDATE', result: { matchedCount: row ? 1 : 0 } }; },
+                if (row) Object.assign(row, clone(r.model.$set || r.model)); return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } }; },
         };
     }
+    const { installCartWriteClaimFixture } = require('../../cart/test/helpers/cartWriteClaimFixture');
+    installCartWriteClaimFixture();
     const create = () => cartController.create(request({ cartCode: 'cart', storeCode: 'shop', currency: 'POINTS' }));
     const add = () => cartController.addEntry(request({ productCode: 'product', variantCode: 'variant', quantity: '1' }, { cartCode: 'cart' }));
     const place = (body = {}) => checkoutController.place({ ...request({ cartCode: 'cart', orderCode: 'order', paymentMethod: 'LOYALTY_REWARD', walletCode: 'wallet', ...body }), idempotencyKey: 'purchase' });
@@ -159,6 +172,11 @@ for (const kind of ['customer', 'human']) test(`${kind} fixed-price create/add/p
 test('failure checkpoints retain the reviewed binding and route bounded recovery without Store input', async t => {
     const f = fixture(t); await f.create(); await f.add(); f.state.failValidation = true;
     await assert.rejects(f.place(), /validation unavailable/);
+    assert.equal(f.db.CheckoutCheckpoint.length, 0);
+    assert.equal(f.payments.length, 0);
+    f.state.failValidation = false;
+    SERVICE.DefaultDigitalCommerceCheckoutService.reserveForCheckout = async () => { throw Error('reservation unavailable'); };
+    await assert.rejects(f.place(), /reservation unavailable/);
     const row = f.db.CheckoutCheckpoint[0]; assert.equal(row.cartCode, 'cart'); assert.equal(row.evidence.orderCode, 'order');
     assert.equal(row.evidence.merchantScope.enterpriseCode, 'merchant');
     const result = (await f.command()).data;
@@ -261,18 +279,45 @@ test('scope reads reject partial envelopes and changed original caller without e
 test('Store transport uses complete framework defaults and intentional deployment overrides', async t => {
     const f = fixture(t);
     assert.deepEqual(f.config.cart.merchantScope.storeTarget,
-        { connectionName: 'commerce', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 15000 });
+        { targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 15000 });
+    const first = await f.create();
+    assert.deepEqual(first.data.cart.merchantScope, { contractVersion: 1, storeCode: 'shop', enterpriseCode: 'merchant', revision: 4 });
+    const projected = f.calls.find(r => r.moduleName === 'store');
+    assert.equal(projected.connectionName, undefined);
+    assert.deepEqual(projected.targetAuthority, { publication: 'OPERATIONAL' });
+    assert.deepEqual(projected.requestBody, { contractVersion: 1, storeCode: 'shop' });
     f.config.cart.merchantScope.storeTarget = { connectionName: 'selling-owner', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 23000 };
     await f.create();
-    const call = f.calls.find(r => r.moduleName === 'store');
+    const call = f.calls.findLast(r => r.moduleName === 'store');
     assert.equal(call.connectionName, 'selling-owner'); assert.equal(call.timeoutMs, 23000); assert.equal(call.maxAttempts, 1);
     assert.equal(call.followRedirects, false); assert.equal(call.rejectUnauthorized, true);
 });
 
+test('Cart refuses an HTTP-only Store lease before a request with its runtime credential can dispatch', async t => {
+    const f = fixture(t);
+    const previousLodash = global._;
+    global._ = require('lodash');
+    t.after(() => { if (previousLodash === undefined) delete global._; else global._ = previousLodash; });
+    const transport = require('../../../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
+    const offline = { ...transport, initializeTransport: () => assert.fail('Store transport must refuse before opening a connection') };
+    const invoke = SERVICE.DefaultModuleService.invokeModule;
+    SERVICE.DefaultModuleService.invokeModule = r => {
+        if (r.moduleName !== 'store') return invoke(r);
+        const request = offline.buildRuntimeRegistryRequest(r, { endpoint: 'http://store.invalid/api/store' }, r.header);
+        return offline.fetch(request);
+    };
+    await assert.rejects(f.create(), { code: 'ERR_AUTH_00001' });
+    assert.equal(f.db.Cart.length, 0);
+});
+
 test('missing Store transport definitions fail closed without inline defaults or persistence', async t => {
     const f = fixture(t), original = clone(f.config.cart.merchantScope.storeTarget);
-    for (const key of ['connectionName', 'targetAuthority', 'timeoutMs']) {
+    for (const key of ['targetAuthority', 'timeoutMs']) {
         f.config.cart.merchantScope.storeTarget = clone(original); delete f.config.cart.merchantScope.storeTarget[key];
+        await assert.rejects(f.create(), /transport is unavailable/);
+    }
+    for (const invalid of [null, '', 'default', 'options']) {
+        f.config.cart.merchantScope.storeTarget = { ...clone(original), connectionName: invalid };
         await assert.rejects(f.create(), /transport is unavailable/);
     }
     assert.equal(f.calls.filter(r => r.moduleName === 'store').length, 0); assert.equal(f.db.Cart.length, 0);

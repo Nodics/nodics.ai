@@ -5,8 +5,8 @@ their lifecycle evidence in the same record. The policy requires the persisted
 ACTIVATING actor and revision before owner execution. Never retry an uncertain
 claim or completion automatically. See the
 [activation lifecycle and migration guide](../examples/revision-safe-activation.md).
-Opt-in [durable property activation](../examples/durable-property-activation.md)
-adds atomic override/audit storage and startup/event refresh. Request-state CAS
+The active governance owner enables [durable property activation](../examples/durable-property-activation.md)
+by default, with atomic override/audit storage and startup/event refresh. Request-state CAS
 is not an all-node transaction. Optional due dispatch uses CronJob, not a new
 scheduler. Path removal and rollback require a new reviewed durable commit;
 uncertain activation can reconcile only from exact stored evidence. Distributed
@@ -45,3 +45,12 @@ Focused target and failure tests remain in the already registered
 ## Per-node property acknowledgement
 
 The existing secured nSystem governance summary exposes `propertyAcknowledgement` from the persistence owner. Read the committed revision without refresh/apply, compare it with this node's in-memory watermark, and return only tenant/runtime coordinates, timestamps, revisions, sequences and state. `CURRENT` establishes only the responding replica. `STALE`, `NOT_APPLIED`, `MISSING` and `INCONSISTENT` never imply convergence or permission to replay a mutation. A failed owner read remains an error. No values, private fences or secrets enter this projection.
+
+Property authoring and rollback validate against the same retired paths used
+by the configuration source audit. Restore verifies the original snapshot and
+projects only supported paths into effective tenant configuration. Stored
+audit entries, revisions and fences retain their original values.
+
+## Runtime schema search activation
+
+The approved schema activation pipeline resolves each selected tenant's logical Search model from its effective schema and owner registry. Search assigns the contributing module and schema when the adaptor omits them and rejects conflicting ownership. Model preparation and index updates each finish once, after the selected work completes. An owner failure goes to the existing activation error and audit path. Retirement bindings retain the Search owner's historical-read behavior.

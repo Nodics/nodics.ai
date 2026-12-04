@@ -18,6 +18,21 @@
  */
 module.exports = {
     cronjob: {
+        scheduleTargetAdmin: Object.fromEntries([
+            ['approve', '/schedules/targets/approve'],
+            ['revoke', '/schedules/targets/revoke'],
+            ['inspect', '/schedules/targets/inspect'],
+        ].map(([action, key]) => [action, {
+            secured: true,
+            authTokenTypes: ['access'],
+            accessGroups: ['runtimeConfigAdminUserGroup', 'platformAdministratorUserGroup'],
+            permission: 'cronjob.lifecycle.manage',
+            apiExposure: 'processManagement',
+            key,
+            method: 'POST',
+            controller: 'DefaultCronJobScheduleDraftController',
+            operation: action + 'Target',
+        }])),
         scheduleDrafts: {
             lifecyclePreview: { secured: true, accessGroups: ['userGroup'], permission: 'cronjob.lifecycle.manage', key: '/schedules/lifecycle/preview', method: 'POST', controller: 'DefaultCronJobScheduleDraftController', operation: 'lifecyclePreview' },
             lifecycleExecute: { secured: true, accessGroups: ['userGroup'], permission: 'cronjob.lifecycle.manage', key: '/schedules/lifecycle/execute', method: 'POST', controller: 'DefaultCronJobScheduleDraftController', operation: 'lifecycleExecute' },
@@ -72,8 +87,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/create',
                     body: {
                         recursive: 'optional true/false - default is false',
                         pageSize: 'optional default value is 10',
@@ -95,8 +108,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/create/:jobCode',
                     body: 'Specific job will be created'
                 }
             },
@@ -114,8 +125,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PATCH',
-                    url: 'http://host:port/nodics/cronjob/job/update',
                     body: {
                         recursive: 'optional true/false - default is false',
                         pageSize: 'optional default value is 10',
@@ -137,8 +146,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PATCH',
-                    url: 'http://host:port/nodics/cronjob/job/update/:jobCode',
                     body: 'Specific job will be updated'
                 }
             },
@@ -156,8 +163,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/run/:jobCode',
                     body: 'Specific job will be executed'
                 }
             },
@@ -175,8 +180,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/start/:jobCode',
                     body: 'Specific job will be started'
                 }
             },
@@ -191,8 +194,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/start',
                     body: ['job1', 'job2', 'job3', 'job...n']
                 }
             },
@@ -210,8 +211,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/stop/:jobCode',
                     body: 'Specific job will be stoped'
                 }
             },
@@ -226,8 +225,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/stop',
                     body: ['job1', 'job2', 'job3', 'job...n']
                 }
             },
@@ -245,8 +242,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/cronjob/job/remove/:jobCode',
                     body: 'Specific job will be removed'
                 }
             },
@@ -261,8 +256,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'DELETE',
-                    url: 'http://host:port/nodics/cronjob/job/remove',
                     body: ['job1', 'job2', 'job3', 'job...n']
                 }
             },
@@ -280,8 +273,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/pause/:jobCode',
                     body: 'Specific job will be paused'
                 }
             },
@@ -296,8 +287,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/pause',
                     body: ['job1', 'job2', 'job3', 'job...n']
                 }
             },
@@ -315,8 +304,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/resume/:jobCode',
                     body: 'Specific job will be resumed'
                 }
             },
@@ -331,8 +318,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/cronjob/job/resume',
                     body: ['job1', 'job2', 'job3', 'job...n']
                 }
             }

@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationSearchMetadataData
+ * @description Preserves historical documentation search entries and their reader-visible content and lifecycle metadata.
+ * @owner workflow
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Generated Nodics framework documentation search metadata. */
 module.exports = {
   "record0": {

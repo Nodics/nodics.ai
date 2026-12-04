@@ -16,7 +16,9 @@
  * @owner editorial
  * @override Extend existing schema/configuration and generated services; preserve original human authority, atomic revision and publication owners.
  */
+const { confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const crypto = require('node:crypto');
+const draftLabels = require('../../data/backoffice/editorialAuthoringPresentation.json').draft.en;
 const immutable = new Set(['code', 'contentTypeCode', 'siteCodes']);
 const managed = new Set(['active', 'status', 'revision', 'workflowInstanceCode', 'decisionEvidence',
     'publicationCode', 'publicationSourceRevision', 'publicationIntent', 'lastAuthoringCommand',
@@ -65,7 +67,7 @@ module.exports = {
             ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
         const value = Object.assign({}, input); delete value.commandId;
         const text = JSON.stringify(canonical(value));
-        const maximum = CONFIG.get('editorial')?.authoring?.maximumDraftBytes;
+        const maximum = CONFIG.get('editorial', request.tenant)?.authoring?.maximumDraftBytes;
         if (!Number.isSafeInteger(maximum) || maximum < 1 || Buffer.byteLength(text) > maximum) this.fail('Editorial draft exceeds the configured input boundary');
         return { contractVersion: 1, operation, commandId, actor,
             payloadHash: crypto.createHash('sha256').update(text).digest('hex') };
@@ -91,10 +93,10 @@ module.exports = {
     /** Reads an unambiguous current root through its existing owner service. */
     root: async function (request, code, optional) {
         const response = await SERVICE.DefaultEditorialArticleService.get(Object.assign(this.context(request), {
-            query: { code }, searchOptions: { limit: 2 }
+            query: { code }, searchOptions: { pageNumber: 1, pageSize: 2 }
         }));
         const rows = response && response.result;
-        if (!/^SUC_/.test(response?.code || '') || !Array.isArray(rows) || rows.length > 1 || rows[0] && rows[0].code !== code) this.fail('Saved Editorial article evidence is invalid', 'ERR_EDT_00008');
+        if (!SERVICE.DefaultEditorialArticleAuthoringService.confirmedRead(response, 1, request.tenant) || rows.length > 1 || rows.length === 1 && rows[0]?.code !== code) this.fail('Saved Editorial article evidence is invalid', 'ERR_EDT_00008');
         if (!rows[0] && !optional) this.fail('The Editorial article is unavailable', 'ERR_EDT_00003');
         return rows[0];
     },
@@ -113,25 +115,39 @@ module.exports = {
         return value;
     },
 
-    /** Checks real authorized Site/Author references without moving foreign reference reads into the copy transaction. */
-    references: async function (request, model) {
+    /** Verifies a fresh one-to-one owner result for each selected reference under the original actor. */
+    references: async function (request, model, changes = model) {
         const context = { tenant: request.tenant, authData: request.authData, options: { recursive: false } };
         const enterprise = request.authData.enterpriseCode || request.authData.entCode;
-        for (const [field, service, site] of [
-            ['siteCodes', 'DefaultCmsSiteService', true], ['authorCodes', 'DefaultEditorialAuthorService', false]
-        ]) {
-            const codes = model[field];
-            if (!Array.isArray(codes) || !codes.length || codes.length > 20 || new Set(codes).size !== codes.length ||
-                codes.some(code => typeof code !== 'string' || !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(code)) || !SERVICE[service]?.get) {
-                this.fail('Choose authorized saved websites and authors');
-            }
-            const response = await SERVICE[service].get(Object.assign({}, context, {
-                query: Object.assign({ code: { $in: codes }, active: true }, site ? {} : { status: 'ACTIVE' }), searchOptions: { limit: 21 }
-            }));
-            const rows = response?.result;
-            if (!/^SUC_/.test(response?.code || '') || !Array.isArray(rows) || rows.length !== codes.length ||
-                rows.some(row => !codes.includes(row.code) || row.active !== true || site && row.enterpriseCode !== enterprise || !site && row.status !== 'ACTIVE')) {
-                this.fail('A selected website or author is unavailable in the original scope', 'ERR_AUTH_00003');
+        const groups = [
+            [model.siteCodes, 'DefaultCmsSiteService', row => row.enterpriseCode === enterprise],
+            [model.authorCodes, 'DefaultEditorialAuthorService', row => SERVICE.DefaultEditorialAuthorPolicyService.isAssignable(row), { status: 'ACTIVE' }]
+        ];
+        if (groups.some(([codes]) => !Array.isArray(codes) || !codes.length || codes.length > 20 ||
+            codes.some(code => typeof code !== 'string' || !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(code)))) {
+            this.fail('Choose authorized saved websites and authors');
+        }
+        if (changes.seriesCode !== undefined && changes.seriesCode !== null && changes.seriesCode !== '') {
+            groups.push([[changes.seriesCode], 'DefaultEditorialSeriesService', row => SERVICE.DefaultEditorialSeriesPolicyService.isAssignable(row)]);
+        }
+        if (changes.taxonomyTermCodes !== undefined && changes.taxonomyTermCodes !== null) {
+            groups.push([changes.taxonomyTermCodes, 'DefaultEditorialTaxonomyTermService', row => SERVICE.DefaultEditorialTaxonomyPolicyService.isAssignable(row)]);
+        }
+        for (const [codes, service, eligible, filters] of groups) {
+            if (!Array.isArray(codes) || new Set(codes).size !== codes.length ||
+                codes.some(code => typeof code !== 'string' || !code.trim())) this.fail('Choose valid saved references');
+            for (let start = 0; start < codes.length; start += 20) {
+                const batch = codes.slice(start, start + 20);
+                if (!SERVICE[service]?.get) this.fail('The reference owner is unavailable', 'ERR_AUTH_00003');
+                const response = await SERVICE[service].get({ ...context,
+                    query: { code: { $in: batch }, active: true, ...filters }, searchOptions: { pageNumber: 1, pageSize: batch.length + 1 }
+                });
+                const rows = response?.result;
+                if (!SERVICE.DefaultEditorialArticleAuthoringService.confirmedRead(response, batch.length, request.tenant) || rows.length !== batch.length ||
+                    new Set(rows.map(row => row?.code)).size !== batch.length ||
+                    rows.some(row => !row || !batch.includes(row.code) || row.active !== true || !eligible(row))) {
+                    this.fail('A selected reference is unavailable in the original scope', 'ERR_AUTH_00003');
+                }
             }
         }
     },
@@ -141,21 +157,18 @@ module.exports = {
         const result = await SERVICE[service].update(Object.assign(this.context(request), {
             query, model, options: { recursive: false }
         }));
-        if (!/^SUC_/.test(result?.code || '') || result.error || result.success === false || result.acknowledged === false ||
-            result.errors?.length || SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(result) !== 1) {
+        if (!isConfirmedGeneratedRevisionUpdate(result)) {
             this.fail('The saved revision changed or its update could not be confirmed; inspect the article', 'ERR_EDT_00008');
         }
     },
 
     /** Validates an actual saved row, never substituting the submitted model for missing persistence evidence. */
-    saved: function (response, code) {
-        const result = response && response.result;
-        const rows = Array.isArray(result) ? result : result && typeof result === 'object' ? [result] : [];
-        if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false || response.acknowledged === false ||
-            response.errors?.length || rows.length !== 1 || rows[0]?.code !== code) {
+    saved: function (response, code, tenant) {
+        const row = confirmedGeneratedInsertRow(response);
+        if (!row || row.code !== code || (row.tenant !== undefined && row.tenant !== tenant)) {
             this.fail('Editorial persistence did not return the saved record; inspect the original command', 'ERR_EDT_00008');
         }
-        return rows[0];
+        return row;
     },
 
     /** Resolves the exact saved source/policy under the same optional atomic context. */
@@ -169,15 +182,13 @@ module.exports = {
     archivedSource: async function (request, article) {
         this.authorize(request, 'editorial.backoffice.read');
         if (article.status !== 'ARCHIVED') this.fail('Archived inspection requires the saved archived state', 'ERR_EDT_00008');
-        const maximum = CONFIG.get('editorial')?.publication?.maximumDependencies;
+        const maximum = CONFIG.get('editorial', request.tenant)?.publication?.maximumDependencies;
         if (!Number.isSafeInteger(maximum) || maximum < 1) this.fail('Editorial dependency boundary is unavailable', 'ERR_EDT_00008');
         const response = await SERVICE.DefaultEditorialArticleLocalizationService.get(Object.assign(this.context(request), {
-            query: { articleCode: article.code, revision: article.revision }, searchOptions: { limit: maximum + 1 }
+            query: { articleCode: article.code, revision: article.revision }, searchOptions: { pageNumber: 1, pageSize: maximum + 1 }
         }));
         const rows = response?.result, seen = new Set();
-        if (!/^SUC_/.test(response?.code || '') || response.error || response.success === false || response.acknowledged === false ||
-            response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length > 0) ||
-            !Array.isArray(rows) || rows.length > maximum || rows.some(row => {
+        if (!SERVICE.DefaultEditorialArticleAuthoringService.confirmedRead(response, maximum, request.tenant) || rows.some(row => {
                 if (!row || row.articleCode !== article.code || row.revision !== article.revision ||
                     typeof row.localeCode !== 'string' || !row.localeCode.trim() || seen.has(row.localeCode)) return true;
                 seen.add(row.localeCode); return false;
@@ -218,9 +229,13 @@ module.exports = {
         const source = article.status === 'ARCHIVED'
             ? await this.archivedSource(request, article)
             : await this.source(request, code, article.revision);
-        const settings = CONFIG.get('editorial') || {};
+        const settings = CONFIG.get('editorial', request.tenant) || {};
         const locale = typeof input.locale === 'string' ? input.locale : 'en';
         const copy = settings.authoring?.presentation || {};
+        const localized = copy[locale];
+        const presentation = Object.fromEntries(Object.keys(draftLabels)
+            .map(key => [key, localized && Object.hasOwn(localized, key) ? localized[key] : copy.en?.[key]])
+            .filter(([, value]) => typeof value === 'string' && value.trim() && value.length <= 2000));
         const security = SERVICE.DefaultSecuredRequestPipelineService;
         const manage = security.isPermissionGranted('editorial.backoffice.manage', security.getGrantedPermissions(request), {});
         let deployment = { status: 'UNKNOWN' };
@@ -245,7 +260,7 @@ module.exports = {
                 ...(article.publicationIntent === undefined && editableStates.has(article.status) ? ['SAVE'] : []),
                 ...(article.publicationIntent === undefined && !['IN_REVIEW', 'ARCHIVED'].includes(article.status) &&
                     (!article.publicationCode || deployment.status === 'NONE') ? ['ARCHIVE'] : []), 'INSPECT'
-            ] : [], presentation: Object.assign({}, copy.en, copy[locale]) };
+            ] : [], presentation };
     },
 
     /** Creates a draft once; an identical original-actor retry returns only the unchanged acknowledged record. */
@@ -264,9 +279,10 @@ module.exports = {
             this.fail('This article reference already exists; inspect the saved article', 'ERR_EDT_00008');
         }
         const types = await SERVICE.DefaultEditorialContentTypeService.get(Object.assign(this.context(request), {
-            query: { code: model.contentTypeCode, active: true }, searchOptions: { limit: 2 }
+            query: { code: model.contentTypeCode, active: true }, searchOptions: { pageNumber: 1, pageSize: 2 }
         }));
-        if (!/^SUC_/.test(types?.code || '') || !Array.isArray(types?.result) || types.result.length !== 1 || types.result[0].code !== model.contentTypeCode || types.result[0].active !== true) {
+        if (!SERVICE.DefaultEditorialArticleAuthoringService.confirmedRead(types, 1, request.tenant) || types.result.length !== 1 || types.result[0]?.code !== model.contentTypeCode ||
+            !SERVICE.DefaultEditorialContentTypePolicyService.isAuthoringEnabled(types.result[0])) {
             this.fail('Choose an active saved Editorial content type', 'ERR_EDT_00007');
         }
         const receipt = Object.assign({}, command, { fromRevision: 0, toRevision: 1 });
@@ -275,7 +291,7 @@ module.exports = {
             model: Object.assign({}, model, { active: true, status: 'DRAFT', revision: 1, lastAuthoringCommand: receipt }),
             options: { insertOnly: true, recursive: false }
         }));
-        this.saved(response, model.code);
+        this.saved(response, model.code, request.tenant);
         const article = await this.root(request, model.code);
         if (article.lastAuthoringCommand?.commandId !== receipt.commandId || article.status !== 'DRAFT' || article.revision !== 1) {
             this.fail('The created draft could not be confirmed; inspect the original command', 'ERR_EDT_00008');
@@ -290,7 +306,7 @@ module.exports = {
         const command = this.command(request, 'SAVE', actor, input);
         const changes = this.copy(request, input.changes || {}, 'editorialArticle', false);
         const localized = input.localization;
-        const locales = CONFIG.get('editorial')?.delivery?.supportedLocales;
+        const locales = CONFIG.get('editorial', request.tenant)?.delivery?.supportedLocales;
         if (localized !== undefined && (!localized || typeof localized !== 'object' || Array.isArray(localized) ||
             !Array.isArray(locales) || !locales.includes(localized.localeCode))) this.fail('Choose a configured content language');
         const localeChanges = localized ? this.copy(request, localized.changes || {}, 'editorialArticleLocalization', false) : undefined;
@@ -301,7 +317,7 @@ module.exports = {
             this.fail('The article changed or is in review. Inspect its saved revision before editing', 'ERR_EDT_00008');
         }
         const publication = await this.publicationReference(request, original);
-        await this.references(request, Object.assign({}, original, changes));
+        await this.references(request, Object.assign({}, original, changes), changes);
         const transaction = SERVICE.DefaultDatabaseTransactionService;
         if (!transaction?.execute) this.fail('Atomic Editorial draft saving is unavailable', 'ERR_EDT_00008');
         return transaction.execute({ moduleName: 'editorial', tenant: request.tenant }, async transactionContext => {
@@ -340,7 +356,7 @@ module.exports = {
                 } else {
                     this.saved(await SERVICE.DefaultEditorialArticleLocalizationService.save(Object.assign(this.context(scoped), {
                         model, options: { insertOnly: true, recursive: false }
-                    })), model.code);
+                    })), model.code, scoped.tenant);
                 }
             }
             const saved = await this.source(scoped, article.code, revision);

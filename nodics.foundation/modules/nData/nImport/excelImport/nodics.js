@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nData/nImport/excelImport/nodics
- * @description Registers the nData module lifecycle hooks and module-level startup behavior.
+ * @description Provides the excelImport lifecycle hooks. Both resolve without adding startup work.
  * @layer module
- * @owner nData
+ * @owner excelImport
  * @override Projects may override lifecycle behavior through later active modules instead of modifying this module directly.
  */
 module.exports = {
@@ -21,6 +21,7 @@ module.exports = {
      * This function is used to initiate module loading process. If there is any functionalities, required to be executed on module loading.
      * defined it that with Promise way
      * @param {*} options
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -32,6 +33,7 @@ module.exports = {
      * This function is used to finalize module loading process. If there is any functionalities, required to be executed after module loading.
      * defined it that with Promise way
      * @param {*} options
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {

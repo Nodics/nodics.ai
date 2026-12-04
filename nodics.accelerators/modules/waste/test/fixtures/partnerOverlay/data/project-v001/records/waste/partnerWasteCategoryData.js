@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module waste/test/fixtures/partnerOverlay/data/project-v001/records/waste/partnerWasteCategoryData
+ * @description Exercises a project category override and an additional category over accelerator-defined Waste records.
+ * @owner waste
+ * @layer test
+ * @override Use the owner fixture and its original scope when changing this scenario.
+ */
 /** @module partnerWasteOverlay/data/project-v001/records/partnerWasteCategoryData @description Fixture project category extension and override for Waste. @layer test-fixture @owner waste */
 module.exports = {
     record0: {

@@ -62,15 +62,15 @@ The intended enterprise publish story is:
 5. Audit, rollback, diagnostics, and traceability show who changed, validated,
    approved, published, or reverted data.
 
-The current framework has versioned persistence foundations. Projects and future
-framework work must not describe the full business publish lifecycle as complete
-until staged/online separation, validation, approval, publish activation,
-consumer selection, rollback, cache/search invalidation, and permissions are
-implemented and tested for the affected domain.
+nPublish already supplies the shared Staged-to-Online lifecycle and the Process
+approval bridge. Each domain adapter must verify its own source capture, target
+activation, Online selection, rollback and cache or search refresh. The
+[publication authority contract](../../../nPublish/llm/contracts/publication-authority-contract.md)
+defines the existing approvals and delivery boundaries.
 
-## Design Decisions Still Required
+## Onboarding A Domain Adapter
 
-Before implementing a full publish lifecycle, define:
+Apply the existing nPublish lifecycle and verify the domain-specific details:
 
 - how staged and online data are separated: channel, version flag, published
   status, tenant, collection, or another governed contract;

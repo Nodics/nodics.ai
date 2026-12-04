@@ -1,0 +1,55 @@
+{
+  "contractVersion": 2,
+  "module": "installer",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "installer",
+      "version": "0.0.7",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 2,
+      "components": 2,
+      "routes": 2,
+      "releaseChecksum": "cd5ac4e47574d01b7c331d6b10084db2da2f87043c04cf0dd4f0baffb52d4b02",
+      "generatedHashes": {
+        "docs-v001/records/documentation/installerDocumentationNodeData.js": "af72577c90517828b0abfb5115ffeeb5f7677b806e92ddb54d1ca67204852d71",
+        "docs-v001/records/documentation/installerDocumentationRelease007PageMetadataData.js": "167bfcb4dcf7efb6c680b963047dd8e2f6bbaedcb631d1225dd01cef5ee65e4c",
+        "docs-v001/records/documentation/installerDocumentationRelease007PublicationStateData.js": "1637724b5c44d798c62a125d199e47ddc3381cc5b022aee181bd5519d3344930",
+        "docs-v001/records/documentation/installerDocumentationRelease007SearchMetadataData.js": "4f874f20acf26a41bd0340f5655ce8aa71375f2a5549822365cae881b3a5d8e3",
+        "docs-v001/records/documentation/installerDocumentationRelease007ComponentData.js": "ff7a8e92443f2987dd775c6cc18e66501e0e0fab5ce1e263370fe5da9b4e62cc",
+        "docs-v001/records/documentation/installerDocumentationPageData.js": "a110df4b671a0defbd4937fbeb555f70ebd3e7f9e5c8e291f417e8e5ef1544df",
+        "docs-v001/records/documentation/installerDocumentationRouteData.js": "5028ad92d41583a8542b3705976d74631e565049ea6816fea198560c7ac8a9ce",
+        "docs-v001/headers/100_installerDocumentationRelease007ContentPackHeader.js": "93d3ace57a5afe64300a3c0b147a42cc2b449f7a9ce757edf1a98ec13d11b108"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

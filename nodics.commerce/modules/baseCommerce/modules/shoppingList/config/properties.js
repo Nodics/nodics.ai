@@ -9,10 +9,16 @@
 
  */
 
-/** @module shoppingList/config/properties @description Defines customer-owned shopping-list policy for wishlist, compare, and save-for-later intent. @layer config @owner shoppingList */
+/**
+ * @module shoppingList/config/properties
+ * @description Defines customer-owned shopping-list policy for wishlist, compare, and save-for-later intent.
+ * @layer config
+ * @owner shoppingList
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The shoppingList defaults remain the base.
+ */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       shoppingList: {
         serviceNames: {
@@ -24,13 +30,11 @@ module.exports = {
   },
 
   shoppingList: {
-    enabled: true,
     customerApi: {
       defaultLocale: "en",
       maximumWishlistItems: 100,
       maximumCompareItems: 4,
       maximumSaveForLaterItems: 100,
-      supportedListTypes: ["WISHLIST", "COMPARE", "SAVE_FOR_LATER"],
     },
   },
   schemaPolicies: {
@@ -56,10 +60,17 @@ module.exports = {
       },
     },
   },
-  apiExposure: {
-    categories: {
-      commerceCustomer: {
-        enabled: true,
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        shoppingList: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
       },
     },
   },

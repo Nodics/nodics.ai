@@ -9,7 +9,9 @@
 
  */
 
-/** @module nodics.docs/scripts/semantic-review-contract @description Binds manual semantic review dispositions to exact canonical sections and inspected source bytes; never performs semantic review itself. @layer tooling @owner nodics.docs */
+/**
+ * @override Extend the owning command through its supported project inputs and preserve the documented output contract.
+ * @module nodics.docs/scripts/semantic-review-contract @description Binds manual semantic review dispositions to exact canonical sections and inspected source bytes; never performs semantic review itself. @layer module @owner nodics.docs */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';

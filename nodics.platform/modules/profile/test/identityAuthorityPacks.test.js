@@ -8,7 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module profile/test/identityAuthorityPacks @description Verifies canonical data ownership, pinned import order and absence of configuration authority without importing data. @owner profile @layer test */
+/**
+ * @module profile/test/identityAuthorityPacks
+ * @description Verifies canonical data ownership, pinned import order and absence of configuration authority
+ *   without importing data.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -135,7 +142,7 @@ test("properties no longer own permission vocabulary, business groups or assigna
   for (const key of ["groupTargets", "servicePrincipalScopes", "runtimeDeploymentGrantPermissions",
     "servicePrincipalCodes", "administratorCodes", "administratorGroups", "serviceGroup",
     "humanDefaultGroup", "customerGroup", "reconcileMissingGroupsOnStartup"]) {
-    assert.equal(auth.identityGovernance.migration[key], undefined, key);
+    assert.equal(auth.identityGovernance.migration?.[key], undefined, key);
   }
   for (const name of ["profile", "wasteCore"]) {
     const configuration = require(path.join(modules.get(name).path, "config/properties"));

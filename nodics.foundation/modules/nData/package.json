@@ -1,7 +1,7 @@
 {
     "name": "nData",
     "index": "1.17.99",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to nData",
+    "description": "Groups the shared data, import and export capabilities and their format-specific modules.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "server",

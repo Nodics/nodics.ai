@@ -13,7 +13,7 @@
  * @module copilotApi/config/properties
  * @description Defines generated configurable defaults for copilotApi.
  * @layer config
- * @owner generated
+ * @owner copilotApi
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
@@ -27,7 +27,7 @@ module.exports = {
           remote: {
             moduleName: "copilotApi",
             target: "copilotKnowledge",
-            runtimeRole: "COPILOT",
+            targetAuthority: { publication: "OPERATIONAL" },
             apiName: "/workflow/actions/refreshKnowledge",
             recordAttempts: true,
           },
@@ -41,17 +41,10 @@ module.exports = {
   copilot: {
     api: {
       enabled: false,
-      exposure: "copilotApi",
-      streamHeartbeatMs: 15000,
-      maximumRequestBytes: 131072,
-      maximumPageSize: 50,
-      maximumEventReplaySize: 500,
-      maximumEventBytes: 65536,
     },
   },
   apiExposure: {
     categories: {
-      moduleInternal: {},
       copilotApi: {
         enabled: true,
       },

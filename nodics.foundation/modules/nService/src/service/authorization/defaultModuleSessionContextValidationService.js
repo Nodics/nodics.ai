@@ -44,26 +44,41 @@ module.exports = {
     };
   },
   /** Resolves bounded layered transport policy without activating an owner. @returns {Object} Effective context validation policy. */
-  policy: function () {
-    const policy = CONFIG.get("authSecurity.sessionContextValidation"),
-      moduleName = CONFIG.get("profileModuleName"),
-      connectionName = policy?.connectionName || moduleName;
-    if (
-      !policy ||
-      policy.qualified !== true ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(moduleName || "") ||
-      !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(connectionName || "") ||
-      !Number.isSafeInteger(policy.timeoutMs) ||
-      policy.timeoutMs < 1 ||
-      policy.timeoutMs > 60000
-    )
+  policy: function (tenant) {
+    const policies = SERVICE.DefaultAuthSecurityService.authorizationContextPolicies(tenant);
+    const deployment = policies[0];
+    const moduleName = CONFIG.get("profileModuleName");
+    const connectionName = deployment?.connectionName || moduleName;
+    if (!/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(moduleName || "") ||
+        !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(connectionName || "") ||
+        policies.some(policy => policy?.qualified !== true ||
+          (policy.connectionName || moduleName) !== connectionName ||
+          policy.localValidatorService !== deployment.localValidatorService ||
+          !Number.isSafeInteger(policy.timeoutMs) || policy.timeoutMs < 1 || policy.timeoutMs > 60000))
       throw new CLASSES.NodicsError("ERR_AUTH_00001");
-    return { ...policy, moduleName, connectionName };
+    return {
+      moduleName, connectionName, localValidatorService: deployment.localValidatorService,
+      timeoutMs: Math.min(...policies.map(policy => policy.timeoutMs)),
+      remoteQualified: policies.every(policy => policy.remoteQualified === true),
+      captureProtectionQualified: policies.every(policy => policy.captureProtectionQualified === true),
+      allowInsecureLoopback: policies.every(policy => policy.allowInsecureLoopback === true),
+    };
+  },
+
+  /** Recheck the same local owner or remote transport after the authorized operation completes. */
+  confirmPolicy: function (tenant, selected, local) {
+    const current = this.policy(tenant);
+    if (current.moduleName !== selected.moduleName || current.connectionName !== selected.connectionName ||
+        current.localValidatorService !== selected.localValidatorService ||
+        SERVICE.DefaultModuleService.isLocalModuleActive(current.moduleName, current.connectionName) !== local ||
+        (!local && (!current.remoteQualified || !current.captureProtectionQualified ||
+          (selected.allowInsecureLoopback && !current.allowInsecureLoopback))))
+      throw new CLASSES.NodicsError("ERR_AUTH_00001");
   },
   /** Obtains live admission without accepting unsigned remote claims or returning records. @param {Object} payload Immutable already verified access claims. @param {string} [authToken] Original signed access credential, transient and separate from runtime authentication. @returns {Promise<Object>} Exact current owner proof. */
   validate: async function (payload, authToken) {
     try {
-      const p = this.policy(),
+      const p = this.policy(payload.tenant),
         transport = SERVICE.DefaultModuleService;
       if (!transport || typeof transport.isLocalModuleActive !== "function")
         throw new Error();
@@ -75,7 +90,10 @@ module.exports = {
         const owner = SERVICE[p.localValidatorService];
         if (!owner || owner === this || typeof owner.validate !== "function")
           throw new Error();
-        return this.matchedProof(await owner.validate(payload), payload);
+        const proof = await owner.validate(payload);
+        this.confirmPolicy(payload.tenant, p, true);
+        if (SERVICE[p.localValidatorService] !== owner) throw new Error();
+        return this.matchedProof(proof, payload);
       }
       if (
         p.remoteQualified !== true ||
@@ -119,6 +137,7 @@ module.exports = {
         Object.keys(response).sort().join(",") !== "code,result"
       )
         throw new Error();
+      this.confirmPolicy(payload.tenant, p, false);
       return this.matchedProof(response.result, payload);
     } catch {
       throw new CLASSES.NodicsError("ERR_AUTH_00001");

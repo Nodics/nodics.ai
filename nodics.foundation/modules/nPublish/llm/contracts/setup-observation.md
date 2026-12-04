@@ -2,7 +2,9 @@
 
 ## Status And Authority
 
-Implemented, disabled by default, and not native-qualified by local tests.
+Native observation requires an adopted reviewed recipe. The Framework default
+admits no plan on its own. Source and projection tests establish configuration
+and authorization behavior. Live Native acceptance is separate.
 See the [native review recipe](../examples/setup-observation-native-review.md)
 for destination-derived release pins and explicit deployment adoption.
 `POST /publications/setup/observe` accepts service tokens only, the
@@ -14,45 +16,73 @@ The normal router must verify
 signature, expiry, security stamp, deployment module scope and exposure first.
 The service independently requires the original non-system service principal,
 explicit signed permission (a wildcard alone is insufficient), exact tenant and
-one reviewed caller/plan allowlist entry. Existing generated schema-owner checks
+an approved association between the deployment and the reviewed plan. Existing generated schema-owner checks
 run under a private child persistence context obtained from canonical
 `DefaultIdentityGovernanceService.getSystemAuthData()` only after exact admission.
 The external signed principal, groups and permissions are never modified. This
 context reaches only fixed read-only source/target/installation/Media/CMS methods;
 no lifecycle, installer, repair or financial action is reachable.
 
-Configure only after reviewing the concrete deployment and source plan:
+### Native coordinator discovery
+
+The Framework default `callers: null` reuses nConfig's active runtime topology
+and the signed Profile deployment identity. The receiver requires one
+OPERATIONAL placement matching the signed project, environment, server and
+instance, with BackOffice and the reviewed plan's owning module locally active.
+The native service must be `apiAdmin` in the tenant's configured service
+enterprise, with the existing native assignment identifier. nAuth shares the
+same identifier formatter with Profile.
+
+The coordinator resolves the setup profile's existing `preparationSelection`.
+The owning application binds the plan in `referencePreparation[selection].observationPlan`
+of its sealed Sample preparation recipe. nPublish reads that recipe through
+nImport. An explicit value at the same path under `backofficeApplicationInitialization`
+overrides the recipe in the coordinator's layers. BackOffice resolves the full
+effective profile. nPublish projects the exact active owner and the coordinator's
+project, environment, server and applicable node layers through nConfig.
+The receiving runtime requires its own approved plan reference to match the
+coordinator's owner and checksum. It validates the positive revision from the
+verified bytes and compares that revision to the signed request and any
+explicit revision pins. It still verifies tenant, mode and stage target.
+Active module placement and the signed observation permission remain
+independent checks.
+
+### Configuration and explicit overrides
+
+Keep the default limits and observer settings in nPublish. The setup profile,
+recipe association and reviewed plan reference belong to the application owner.
+Selecting a reviewed Sample composition may supply the recipe. A deployment may
+select a different recipe through its normal later layer. The default
+`enabled: null` admits only qualified native requests on the exact reviewed
+receiver. `enabled: false` explicitly denies observation on the coordinator or
+receiver. Route exposure remains independent.
+
 
 ```js
 publish: { setup: { observation: {
-  enabled: false,
+  enabled: null,
   maximumPlanBytes: 524288,
   maximumSourceBytes: 8388608,
   maximumSourcePayloadBytes: 4194304,
-  profilePlans: { application: 'reviewed-plan' },
-  targetObservers: {
-    product: 'DefaultProductPublicationVersionProviderService',
-    pricing: 'DefaultPricingPublicationService',
-    inventory: 'DefaultInventoryPublicationService',
-    tax: 'DefaultTaxPublicationService',
-    promotion: 'DefaultPromotionPublicationService'
-  },
-  plans: { 'reviewed-plan': {
-    moduleName: 'application.owner', path: 'config/setup-observation.json',
-    checksum: '<sha256 of exact JSON file bytes>', revision: 1
-  } },
-  callers: { platform: {
-    tenant: '<tenant>', enterpriseCode: '<service home enterprise>',
-    serviceId: '<signed service identity>', projectCode: '<project>',
-    environmentCode: '<environment>', serverCode: '<caller server>',
-    instanceCode: '<instance>', assignmentCode: '<approved assignment>',
-    plans: ['reviewed-plan']
-  } }
+  targetObservers: {},
+  plans: {},
+  callers: null
 } } }
 ```
 
-Caller coordinates match the signed `runtimeScope` and `runtimeInstanceId`, not
-headers. Destination server/runtimeRole and active environment must also match.
+Each participating Commerce domain contributes its own target observer for ONLINE
+and OPERATIONAL placements. STAGED retains its source authority. A new domain
+can contribute its observer through the same owner configuration. The selected
+Sample module supplies the reviewed plan's confined path and exact checksum.
+
+Deployments that require an explicit caller policy can set `enabled: true` and
+override `callers` with the existing map of assignment and plan pins. An admitted
+map replaces derived native caller matching. Specify the complete tenant, home
+enterprise, service, project,
+environment, server and instance together when pinning a custom principal.
+An empty map denies all callers.
+
+Caller coordinates come from the signed `runtimeScope` and `runtimeInstanceId`. Destination server/runtimeRole and active environment must also match.
 The service home enterprise remains unchanged. A separate target enterprise is
 read only from the approved local stage; it is never rewritten into `authData`.
 No automatic deployment assignment, group, permission or token grant occurs.
@@ -67,6 +97,16 @@ The UTF-8 JSON plan has `contractVersion:1`, `code`, positive `revision`, `tenan
 `profileCode`, `baselineCode`, `profileDigest`, `stages` and optional `baseline`.
 On Platform, the configured module must own the profile. File reads are bounded, checksummed,
 module-confined, symlink-rejecting and fenced by descriptor/inode/size/time checks.
+Store reference plan envelopes in the owning module's existing test/evidence tree,
+with the exact moduleName/path/checksum selector in properties. An existing
+explicit revision remains an additional pin and must match the verified bytes.
+The existing reader supports that contained path without an adapter, alternate
+reader or automatic file discovery. Testing scope does not confer live authority:
+missing packaged bytes, changed hashes, stale/missing selection or denied scope
+fail through the same owner checks. A path-only relocation preserves the exact
+bytes, revision and profile/stage digests; it cannot recompile or refresh the plan.
+A real material change requires the normal reviewed successor. Superseded
+observations remain historical and independent catalogues remain test assertions.
 Plans contain reviewed read authority, not observed READY state or copied receipts.
 
 `profileDigest` is the observer's canonical SHA-256 of the entire effective profile
@@ -161,7 +201,12 @@ INSTALLATION rereads canonical nImport release discovery, every declared byte an
 an exact bounded uncached generated installation receipt. CURRENT requires matching
 version/checksum, successful status and a valid execution ID. Canonical typed
 installers can finish without an import run; `runId` remains optional and is never
-manufactured. The response's `checksum` is always the exact reviewed plan hash;
+manufactured. The scoped installation state distinguishes a missing receipt, an
+active attempt against the exact reviewed version and checksum (RUNNING or
+FAILED), and an unknown or incompatible receipt. A missing receipt during a
+same-type execution remains unknown. An unsuccessful attempt can retain an old
+successful run reference, so observation supplies historical run and execution
+references only for a proven current installation. The response's `checksum` is always the exact reviewed plan hash;
 `releaseChecksum` carries the separate release hash. Plan/deployment response
 bindings are sealed after owner output. This proves an exact
 installed release, not current spending capacity, coupon eligibility, consent,
@@ -231,19 +276,20 @@ BackOffice uses proof only for readiness. Explicit local AFTER selection, origin
 human identity/enterprise, singleton dispatch and existing owner permissions still
 govern writes. Unselected AFTER never submits or installs. Shared service proof
 cannot initialize CMS, install BEFORE, impersonate another issuer, approve,
-activate, prepare budgets or issue coupons. Default-disabled behavior is unchanged.
+activate, prepare budgets or issue coupons.
 
 The capability must participate explicitly on every receiving runtime and Platform
 before the route/service/default configuration exists. Activating `publish` does
 not itself enable observation or grant permission. Target-only domains additionally
-need the reviewed `targetObservers` map, not Staged source/workflow registration.
+resolve their registered observer from the active domain and publication context.
+Each receiver still needs a locally available, approved plan for its stage.
 
 Local tests cover positive proof, no-publication bootstrap, current configuration,
 wrong principal/deployment/tenant/enterprise/plan/source/revision, confinement,
 fresh changes, permission non-granting and no write dispatch. Group-free signed
 principal fixtures exercise actual generated `checkAccess` and all five Commerce
 source/target descendant read methods under canonical private persistence context.
-The explicit-project graph test loads all ten native source configurations and
+The explicit-project graph test loads each enabled Native backend from the deployment and
 tests target-only hook resolution with empty source registries; it writes no config.
 These do not establish native signature/stamp admission, database/provider calls, service
 deployment policy adoption or live financial qualification. Main owns the explicit

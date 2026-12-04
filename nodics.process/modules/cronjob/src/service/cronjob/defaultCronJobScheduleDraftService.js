@@ -12,6 +12,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const { CronTime } = require("cron");
 
 /**
@@ -56,6 +57,11 @@ module.exports = {
       actor: auth.loginId,
     };
   },
+  /** Rechecks verified actor and scope after asynchronous owner work. */
+  assertScope: function (request, { tenantCode, enterpriseCode, actor }) {
+    if (!isDeepStrictEqual(this.scope(request), { tenantCode, enterpriseCode, actor }))
+      this.fail("ERR_JOB_00010");
+  },
   /** Validates an inert identifier without normalization or truncation. @param {*} value Identifier. @returns {string} Validated identifier. */
   code: function (value) {
     if (
@@ -72,91 +78,79 @@ module.exports = {
       .update(JSON.stringify(value))
       .digest("hex");
   },
-  /** Resolves bounded scoped targets, retaining no caller-selected node or handler. @param {Object} scope Verified scope. @returns {Array<Object>} Approved targets. */
-  targets: function (scope) {
-    const config = CONFIG.get("cronjob")?.scheduleDrafts;
+  /** Reads the current approved targets for this identity. @param {Object} request Trusted request. @returns {Promise<Array<Object>>} Approved choices. */
+  targets: async function (request) {
+    if (CONFIG.get("cronjob")?.scheduleDrafts?.enabled !== true) return [];
+    return SERVICE.DefaultCronJobScheduleTargetService.list(request);
+  },
+  /** Validates one bounded target projection for initial approval and current reads. @param {Object} target Target fields. @returns {Object} Canonical projection. */
+  normalizeTarget: function (target) {
+    this.code(target.code);
+    this.code(target.runOnNode);
+    this.code(target.triggerCode);
     if (
-      config?.enabled !== true ||
-      !Array.isArray(config.targets) ||
-      config.targets.length > 100
+      typeof target.label !== "string" ||
+      !target.label.trim() ||
+      target.label.length > 160 ||
+      !Array.isArray(target.expressions) ||
+      !target.expressions.length ||
+      target.expressions.length > 24 ||
+      new Set(target.expressions).size !== target.expressions.length
     )
-      return [];
-    const targets = config.targets.filter(
-      (target) =>
-        target?.tenantCode === scope.tenantCode &&
-        target.enterpriseCode === scope.enterpriseCode,
-    );
-    const codes = new Set();
-    return targets.map((target) => {
-      this.code(target.code);
-      this.code(target.runOnNode);
-      this.code(target.triggerCode);
+      this.fail();
+    for (const expression of target.expressions) {
       if (
-        codes.has(target.code) ||
-        typeof target.label !== "string" ||
-        !target.label.trim() ||
-        target.label.length > 160 ||
-        !Array.isArray(target.expressions) ||
-        !target.expressions.length ||
-        target.expressions.length > 24 ||
-        new Set(target.expressions).size !== target.expressions.length
+        typeof expression !== "string" ||
+        !expression.trim() ||
+        expression.length > 120
       )
         this.fail();
-      codes.add(target.code);
-      for (const expression of target.expressions) {
-        if (
-          typeof expression !== "string" ||
-          !expression.trim() ||
-          expression.length > 120
-        )
-          this.fail();
-        try {
-          new CronTime(expression);
-        } catch {
-          this.fail();
-        }
+      try {
+        new CronTime(expression);
+      } catch {
+        this.fail();
       }
-      const context = target.context || {};
+    }
+    const context = target.context || {};
+    if (
+      typeof context !== "object" ||
+      Array.isArray(context) ||
+      Object.keys(context).length > 16
+    )
+      this.fail();
+    const normalized = {};
+    for (const key of Object.keys(context).sort()) {
+      const value = context[key];
       if (
-        typeof context !== "object" ||
-        Array.isArray(context) ||
-        Object.keys(context).length > 16
+        !/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(key) ||
+        /^(source|cronJobCode|cronJobTenant|scheduledExpression|firedAt|triggerCode|correlationId|instanceCode|version|tenant|entCode|authData|permissions|token|password|secret|credential)$/i.test(
+          key,
+        ) ||
+        !(
+          typeof value === "boolean" ||
+          (typeof value === "number" && Number.isFinite(value)) ||
+          (typeof value === "string" && value.length <= 256)
+        )
       )
         this.fail();
-      const normalized = {};
-      for (const key of Object.keys(context).sort()) {
-        const value = context[key];
-        if (
-          !/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(key) ||
-          /^(source|cronJobCode|cronJobTenant|scheduledExpression|firedAt|triggerCode|correlationId|instanceCode|version|tenant|entCode|authData|permissions|token|password|secret|credential)$/i.test(
-            key,
-          ) ||
-          !(
-            typeof value === "boolean" ||
-            (typeof value === "number" && Number.isFinite(value)) ||
-            (typeof value === "string" && value.length <= 256)
-          )
-        )
-          this.fail();
-        normalized[key] = value;
-      }
-      return {
-        code: target.code,
-        label: target.label,
-        runOnNode: target.runOnNode,
-        triggerCode: target.triggerCode,
-        expressions: [...target.expressions],
-        context: normalized,
-        ...(target.sourceBinding === undefined
-          ? {}
-          : {
-              sourceBinding: this.sourceBinding(
-                target.sourceBinding,
-                normalized,
-              ),
-            }),
-      };
-    });
+      normalized[key] = value;
+    }
+    return {
+      code: target.code,
+      label: target.label,
+      runOnNode: target.runOnNode,
+      triggerCode: target.triggerCode,
+      expressions: [...target.expressions],
+      context: normalized,
+      ...(target.sourceBinding === undefined
+        ? {}
+        : {
+            sourceBinding: this.sourceBinding(
+              target.sourceBinding,
+              normalized,
+            ),
+          }),
+    };
   },
   /** Validates an optional source association against immutable approved context; association grants no source access or execution authority. @param {Object} value Deployment source binding. @param {Object} context Approved Process context. @returns {Object} Inert exact association. */
   sourceBinding: function (value, context) {
@@ -183,7 +177,8 @@ module.exports = {
   /** Exposes inert owner presentation and approved choices; disabled deployments return no targets. @param {Object} request Trusted context. @returns {Promise<Object>} Capability envelope. */
   capabilities: async function (request) {
     const scope = this.scope(request);
-    const targets = this.targets(scope);
+    const targets = await this.targets(request);
+    this.assertScope(request, scope);
     return {
       code: "SUC_JOB_00000",
       data: {
@@ -198,8 +193,8 @@ module.exports = {
       },
     };
   },
-  /** Constructs the same review at preview and commit so changed configuration cannot be silently saved. @param {Object} request Trusted context. @returns {Object} Reviewed model and digest. */
-  review: function (request) {
+  /** Constructs the same review at preview and commit so a changed approval cannot be silently used. @param {Object} request Trusted context. @returns {Promise<Object>} Reviewed model and digest. */
+  review: async function (request) {
     const scope = this.scope(request);
     const body = request.body;
     if (
@@ -226,9 +221,10 @@ module.exports = {
       body.name.length > 160
     )
       this.fail();
-    const target = this.targets(scope).find(
+    const target = (await this.targets(request)).find(
       (item) => item.code === body.targetCode,
     );
+    this.assertScope(request, scope);
     if (!target || !target.expressions.includes(body.expression)) this.fail();
     const reviewed = {
       scope,
@@ -301,36 +297,26 @@ module.exports = {
   },
   /** Performs a non-mutating review. @param {Object} request Trusted context. @returns {Promise<Object>} Review envelope. */
   preview: async function (request) {
-    return { code: "SUC_JOB_00000", data: this.review(request).data };
+    return { code: "SUC_JOB_00000", data: (await this.review(request)).data };
   },
-  /** Rejects contradictory generated acknowledgements before interpreting records. @param {*} response Generated response. @returns {*} Result payload. */
-  result: function (response) {
-    if (
-      !/^SUC_/.test(response?.code || "") ||
-      [response, response?.result].some(
-        (value) =>
-          !value ||
-          value.error ||
-          value.success === false ||
-          value.acknowledged === false ||
-          (value.errors !== undefined &&
-            (!Array.isArray(value.errors) || value.errors.length)),
-      )
-    )
-      this.fail("ERR_JOB_00011");
-    return response.result;
+  /** Rejects failure-shaped stored records before using their original scope or evidence. */
+  assertStoredRow: function (row) {
+    if (!row || typeof row !== "object" || Array.isArray(row) || row.error || row.success === false ||
+        row.failed === true || row.acknowledged === false ||
+        (row.errors !== undefined && (!Array.isArray(row.errors) || row.errors.length))) this.fail("ERR_JOB_00011");
   },
   /** Saves once using insert-only semantics and never activates, retries or fabricates an acknowledgement. @param {Object} request Trusted context. @returns {Promise<Object>} Confirmed inactive draft receipt. */
   create: async function (request) {
-    const { model, data } = this.review(request);
+    const { model, data } = await this.review(request);
     if (
       request.body.confirmed !== true ||
       request.body.reviewDigest !== data.reviewDigest
     )
       this.fail();
+    this.assertScope(request, model.jobDetail.scheduleDraft);
     if (!SERVICE.DefaultCronJobService?.save) this.fail("ERR_JOB_00002");
     try {
-      const payload = this.result(
+      const row = confirmedGeneratedInsertRow(
         await SERVICE.DefaultCronJobService.save({
           tenant: request.tenant,
           authData: request.authData,
@@ -338,9 +324,6 @@ module.exports = {
           model: { ...structuredClone(model), start: new Date() },
         }),
       );
-      const row =
-        Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
-      this.result({ code: "SUC_JOB_00000", result: row });
       if (
         !row ||
         typeof row !== "object" ||
@@ -384,19 +367,18 @@ module.exports = {
       query[`jobDetail.scheduleDraft.${key}`] = value;
     let rows;
     try {
-      rows = this.result(
-        await SERVICE.DefaultCronJobService.get({
+      const response = await SERVICE.DefaultCronJobService.get({
           tenant: request.tenant,
           authData: request.authData,
           query,
           options: { skipItemCache: true },
           searchOptions: { pageNumber: 1, pageSize: 2 },
-        }),
-      );
+        });
+      if (!isCompleteGeneratedFind(response, 1)) this.fail("ERR_JOB_00011");
+      rows = response.result;
     } catch {
       this.fail("ERR_JOB_00011");
     }
-    if (!Array.isArray(rows) || rows.length > 1) this.fail("ERR_JOB_00011");
     const row = rows[0];
     const receipt = row?.jobDetail?.scheduleDraft;
     const matches =
@@ -406,7 +388,7 @@ module.exports = {
       Object.entries(scope).every(([key, value]) => receipt[key] === value) &&
       Object.keys(row.jobDetail).length === 2 &&
       receipt.definitionDigest === this.definitionDigest(row);
-    if (row) this.result({ code: "SUC_JOB_00000", result: row });
+    if (row) this.assertStoredRow(row);
     return {
       code: "SUC_JOB_00000",
       data: {

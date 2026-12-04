@@ -4,10 +4,11 @@ Rules API exposes governed lifecycle and simulation operations. Routes are secur
 
 ## Workflow owner routing
 
-`rulesEngine.approval.processTarget` and `actionAuthority` require an explicit
-connection and `targetAuthority: { publication: "OPERATIONAL" }`; optional exact
-server/environment pins remain inside that object. Defaults supply the neutral
-selector, never a connection or activation. Retired runtimeRole fields and
+`rulesEngine.approval.processTarget` and `actionAuthority` select the Workflow
+owner using `targetAuthority: { publication: "OPERATIONAL" }`. Rules resolves
+the connection from deployment module ownership. A deployment can override
+`connectionName` or add exact server and environment pins inside
+`targetAuthority`. Unresolved placement prevents dispatch. Retired runtimeRole fields and
 missing/malformed selectors fail before dispatch. The inert Rules action
 contribution likewise targets rulesApi/OPERATIONAL and still requires an
 explicit Process allowlist and a completed task.
@@ -29,3 +30,15 @@ remain missing. Direct service calls retain their trusted request context.
 ## Structured authoring and review
 
 Authoring catalogue responses retain catalogue and operators and add inert authoring version 1: canonical operator value shapes, current definition limits, registered outcome fields and normalized input-quality vocabulary. Definition/band details project allowedOperations through the same secured route admission used by commands, with human/tenant separation. Axis consumes this metadata without a parallel authority. The public publishDraft entry refuses direct policy publication; only the verified Process action adapter invokes the lifecycle publisher. Use ruleAuthoringContract.test.js and the Axis structured editor tests; then qualify live draft, simulation, review and immutable readback.
+
+## Activation routing
+
+rulesPolicyApproval uses the Workflow receiver. The existing
+backofficeFunctionalModuleActivationData contribution declares the logical receiver,
+with no fixed runtime name and no change to release eligibility. Missing/ambiguous
+placement remains unresolved; the consuming runtime may select an actual target
+through its existing keyed package override. Owner registration supplies package
+facts before a routing-only descriptor can participate. Original permissions,
+tenant/destination checks, source checksums, lifecycle and receipt guards remain
+independent. See nService's Optional release projection contract and its
+activationDataRouting.test.js for default, override, replica and refusal coverage.

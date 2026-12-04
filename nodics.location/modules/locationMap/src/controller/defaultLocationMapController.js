@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/src/controller/defaultLocationMapController @description Maps Location Map HTTP requests to the Location Map facade. @layer controller @owner locationMap */
+/**
+ * @module locationMap/src/controller/defaultLocationMapController
+ * @description Maps Location Map HTTP requests to the Location Map facade.
+ * @layer controller
+ * @owner locationMap
+ * @override A later active module can extend DefaultLocationMapController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Maps HTTP values and authenticated context into the owning Location request; transport values do not replace identity. */
     request: function (request) {
@@ -32,7 +38,7 @@ module.exports = {
     invoke: function (operation, request, callback) {
         let promise = FACADE.DefaultLocationMapFacade[operation](this.request(request)).then(data => ({ data: data }));
         if (!callback) return promise;
-        promise.then(value => callback(null, value)).catch(callback);
+        return promise.then(value => callback(null, value), callback);
     },
 
     /** Delegates retrieval of the public-safe map configuration through the Location owner. */

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module loyaltyRewardPayment/test/loyaltyRewardPaymentMethodContract @description Verifies Loyalty reward payment method evidence stays Commerce-owned and provider-neutral. @layer test @owner loyaltyRewardPayment */
+/**
+ * @module loyaltyRewardPayment/test/loyaltyRewardPaymentMethodContract
+ * @description Verifies Loyalty reward payment method evidence stays Commerce-owned and provider-neutral.
+ * @layer test
+ * @owner loyaltyRewardPayment
+ * @override Extend the loyaltyRewardPayment test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const method = require('../src/service/defaultLoyaltyRewardPaymentMethodService');
@@ -26,6 +32,11 @@ test.afterEach(() => {
 });
 
 test('Loyalty reward payment method prepares provider-neutral reward evidence', () => {
+    const original = CONFIG.get;
+    CONFIG.get = (key, tenant) => {
+        if (key === 'loyaltyRewardPayment') assert.equal(tenant, 'runtimeTenantFromToken');
+        return original(key, tenant);
+    };
     const prepared = method.prepare({
         tenant: 'runtimeTenantFromToken',
         authData: { tenant: 'runtimeTenantFromToken' },
@@ -40,7 +51,7 @@ test('Loyalty reward payment method prepares provider-neutral reward evidence', 
     });
 
     assert.equal(prepared.methodCode, 'LOYALTY_REWARD');
-    assert.equal(prepared.providerCode, 'loyalty-reward-points');
+    assert.equal(Object.hasOwn(prepared, 'providerCode'), false);
     assert.equal(prepared.providerToken, undefined);
     assert.equal(prepared.walletCode, 'wallet-1');
     assert.equal(prepared.currency, 'POINTS');

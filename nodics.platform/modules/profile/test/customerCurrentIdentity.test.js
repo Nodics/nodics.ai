@@ -9,7 +9,14 @@
 
  */
 
-/** @module profile/test/customerCurrentIdentity @description Tests self-only identity projection and the actual Commerce consumer without granting generic Profile schema access. @layer test @owner profile */
+/**
+ * @module profile/test/customerCurrentIdentity
+ * @description Tests self-only identity projection and the actual Commerce consumer without granting generic
+ *   Profile schema access.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");
@@ -70,7 +77,7 @@ test.beforeEach(() => {
       ...service,
       get: async (r) => {
         reads.push(r);
-        return { code: "SUC_READ", count: 1, result: [customer] };
+        return { code: "SUC_FIND_00000", count: 1, result: [customer] };
       },
     },
     DefaultBiddingService: {
@@ -176,7 +183,7 @@ test("current actor revocation, failed storage, duplicate rows and inactive or m
   }
   for (const response of [
     { code: "ERR_READ", count: 1, result: [original] },
-    { code: "SUC_READ", count: 2, result: [original, original] },
+    { code: "SUC_FIND_00000", count: 2, result: [original, original] },
   ]) {
     SERVICE.DefaultCustomerService.get = async () => response;
     await assert.rejects(

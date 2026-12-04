@@ -30,13 +30,4 @@ module.exports = {
       },
     },
   },
-  engagement: {
-    capabilities: {
-      contactSubmission: true,
-      customerReview: false,
-      customerFeedback: false,
-      testimonial: false,
-      communication: false,
-    },
-  },
 };

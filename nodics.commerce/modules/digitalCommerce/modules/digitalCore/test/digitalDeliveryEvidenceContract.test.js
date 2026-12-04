@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module digitalCore/test/digitalDeliveryEvidenceContract.test
+ * @description Checks the current owner’s limited projection of delivery evidence.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 
 const test = require("node:test");

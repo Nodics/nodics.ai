@@ -9,13 +9,12 @@
 
  */
 
-const fs = require('fs');
 
 /**
  * @module nRouter/utils/utils
  * @description Router utility helpers for route/model cache eligibility decisions.
- * @layer utils
- * @owner nRouter
+ * @layer module
+ * @owner router
  * @override Project modules may provide additional router utilities through later module layers; cache policy should remain configurable.
  */
 module.exports = {

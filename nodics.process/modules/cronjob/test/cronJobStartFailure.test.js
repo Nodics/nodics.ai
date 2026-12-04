@@ -10,7 +10,13 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module cronjob/test/cronJobStartFailure @description Real Cron wrapper cannot advertise activation after pipeline failure. @layer test @owner cronjob */
+/**
+ * @module cronjob/test/cronJobStartFailure
+ * @description Real Cron wrapper cannot advertise activation after pipeline failure.
+ * @layer test
+ * @owner cronjob
+ * @override Extend the cronjob test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");

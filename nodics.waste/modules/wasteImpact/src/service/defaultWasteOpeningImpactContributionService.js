@@ -11,6 +11,49 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module wasteImpact/service/defaultWasteOpeningImpactContributionService @description Installs explicit opening samples through the owning generated repositories. @owner wasteImpact @layer service */
-const opening = require("../../../wasteCore/src/utils/openingSampleContribution");
-module.exports = opening("wasteImpact", "WASTE_OPENING_IMPACT", ["wasteImpactResult"], ["wasteCore", "wasteSubmission"]);
+/**
+ * @module wasteImpact/service/defaultWasteOpeningImpactContributionService
+ * @description Binds the reviewed opening impact release to the owning generated schema.
+ * @layer service
+ * @owner wasteImpact
+ * @override Keep the installer identity and fixed scope when extending the release operation.
+ */
+const opening = Object.freeze({
+  owner: "wasteImpact",
+  installer: "WASTE_OPENING_IMPACT",
+  schemas: Object.freeze(["wasteImpactResult"]),
+  dependencies: Object.freeze(["wasteCore", "wasteSubmission"]),
+});
+
+module.exports = {
+  /**
+   * Runs the read-only preflight for this installer's selected release.
+   * @param {Object} request Original scoped nImport request and exact release descriptor.
+   * @returns {Promise<Object>} The qualified opening-sample preflight plan.
+   */
+  preflightContribution: async function (request) {
+    return this.getOpeningSampleService().preflight(request, opening);
+  },
+
+  /**
+   * Installs the admitted release through the effective shared owner.
+   * @param {Object} request Original scoped nImport request and exact release descriptor.
+   * @returns {Promise<Object>} Count of exact installed or already-current rows.
+   */
+  installContribution: async function (request) {
+    return this.getOpeningSampleService().install(request, opening);
+  },
+
+  /**
+   * Resolves the loaded shared Waste owner for this installer.
+   * @returns {Object} The mergeable opening-sample service.
+   * @throws {CLASSES.NodicsError} When the required Waste Core owner is unavailable.
+   */
+  getOpeningSampleService: function () {
+    const service = SERVICE.DefaultWasteOpeningSampleContributionService;
+    if (!service) {
+      throw new CLASSES.NodicsError("ERR_WASTE_IMPACT_PROVIDER_UNAVAILABLE", "Waste Core opening-sample service is unavailable");
+    }
+    return service;
+  },
+};

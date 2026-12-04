@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module cache/test/cacheVersionedWriteContract @description Verifies monotonic cache writes, independent namespaces and malformed version rejection. @layer test @owner nCache */
+/**
+ * @module cache/test/cacheVersionedWriteContract
+ * @description Verifies monotonic cache writes, independent namespaces and malformed version rejection.
+ * @layer test
+ * @owner cache
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the cache owner checks.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const local = { ...require('../../nodeCache/src/service/cache/defaultLocalCacheService'), LOG: { debug() {} } };

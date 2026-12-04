@@ -163,6 +163,12 @@ preserves the existing native API; a present invalid key must reject, not silent
 downgrade to unjournaled execution. The body executed is the exact copied input
 whose digest was claimed. No new workflow engine or retry authority is introduced.
 
+Workflow binds the nDatabase master descriptor and its own
+`commandReceipts.launchInputs.workflow` descriptor in runtimes that activate
+Workflow. Operators explicitly supply `NODICS_COMMAND_RECEIPTS_ENABLED` and
+`NODICS_WORKFLOW_RECEIPTS_ENABLED` at launch. The two inputs remain independent.
+Later deployment layers can override either policy value.
+
 `processCommandReceipt` inherits the existing private journal schema. The secured
 POST `/tasks/:taskCode/commands/:command/receipt/query` accepts only the original
 key and command body. It requires Process view and original command grants, the
@@ -182,11 +188,12 @@ tests. See the [full usage and customization guide](../../data/docs-v001/records
 
 ## Inspection Pagination
 
-Process operational inspection and definition-version reads pass `pageSize` and
-`pageNumber: 1` to generated services. The generated get initializer overwrites
-raw `limit` with its page-size default; supplying `limit` is not a bound. Preserve
-native filters, actor context, sort order and single-record identity checks when
-customizing these readers. `test/processInspectionPagination.test.js` protects
+Workflow passes the validated task page and page size to the generated task service.
+Instance, trigger, incident and audit lists, point lookups and definition-version
+reads start at page one. The generated get initializer derives its limit from the
+page size. Operational inspection requires an acknowledged `SUC_FIND_00000`
+for the original tenant and filters. A point lookup returns “not found” only after
+a confirmed empty selection. A task page may report more matches than it contains. `test/processInspectionPagination.test.js` protects
 these request shapes; Copilot's native Process test proves an actual limit-one
 activity read over multiple events. Bounded inspection is never execution or
 retry authority.
@@ -306,8 +313,54 @@ publication selectors reject before credential lookup or execution-handle creati
 Declared actions remain inert until explicitly allowlisted; discovery does not
 activate a module or select an action.
 
+Workflow enrolls four private, tenant-scoped scopes with nAuth's signed
+receiver approval installer. `ownedStarts` selects the exact definitions for
+service starts. An explicit `runtime.internalStarts.enabled: false` denies it,
+and explicit `true` preserves legacy selection after acknowledged absence.
+Permission and published owner/version checks remain independent.
+`remoteActionEnterprises` supplies the
+exact cross-business-Enterprise selections independently of the runtime
+credential, deployment identity and stored instance Enterprise. An adopted
+record admits the selected operation by default. An explicit
+`runtimeEnterpriseScope.enabled: false` denies it, and explicit `true` allows
+existing legacy selections after acknowledged absence. An adopted scope is
+authoritative and revocation denies the operation.
+
+The `deployedActionAdapters` scope holds the exact ordered operation keys of
+an existing Workflow deployment. Keys resolve through the same Framework
+declarations as the configured compatibility list. A scoped nAuth read must
+acknowledge the record's absence before Workflow can use that list. After
+adoption, only recorded operations can use this selection. Revocation denies
+execution and Workflow-derived Init installation. An exact reviewed Sample
+can supply detached catalogue candidates when the deployment inherits the
+Workflow default. nImport validates the Sample source and requires stored
+approval before those candidate recipes can be installed. A request for an exact
+Init release can also use an approved operation owner's existing recipe. The
+owner manifest still supplies the destination and selection policy.
+Dispatch and claim confirm the exact live approval while using the existing
+transport, signed module claims, publication context and human task checks.
+The local CMS dispatcher remains local to Workflow and rechecks its separate
+authenticated Staged call. The framework no-op retains its standard default.
+
+The separate governed-only `additionalActionAdapters` scope holds reviewed
+`{ actionKey, targetAuthority: { publication, server, environment } }`
+selections. Workflow resolves a matching inactive owner declaration and
+requires exactly the stored target through deployment ownership resolution.
+The record never activates the domain or authorizes credentials. Dispatch
+requires the existing scoped runtime token for the module and rechecks the
+record before persisting the handle and before HTTPS. The governed handle
+binds the exact receiver environment and server, and claim rechecks the
+record before its existing single-claim write. Historical handles without a
+governed target keep the original receipt contract. Synchronous startup
+discovery and existing explicit adapter/definition qualification remain
+separate. An owner declaration may require governed-only admission through
+`remote.governedOnly: true`. A configured string, inline adapter or definition
+override for the same action key cannot bypass that source declaration.
+
 Dispatch uses existing nService/DMS module ownership resolution. It preserves the
 exact POST API, single attempt, scoped runtime bearer, tenant and signed enterprise.
+The canonical deployment graph selects one matching receiver for verified HTTPS.
+An explicit connection remains available for an intentional deployment override.
 The current allowlist's module/API/target/publication selector is rechecked before
 creating an expiring handle. Callbacks receive only instanceCode/executionCode;
 claims still bind the stored action, source instance, deployment, completed task,
@@ -317,9 +370,9 @@ No retries, automatic migrations or rewritten signed identity are introduced.
 The separate CMS `publicationDecisionCallback.target` uses the same explicit
 STAGED selector and fixed CMS API `/publication/process/decision`; its existing
 payload contract remains unchanged. It is not the opaque remote-action protocol.
-It has no WCMS_STAGED fallback. Missing explicit connection or wrong publication
-fails before dispatch. Configure the existing target's `targetAuthority`, never a
-new role profile. Connection defaults do not enable an action or import a graph.
+An absent or ambiguous receiver or a wrong publication fails before dispatch.
+Configure the existing target's `targetAuthority` for an intentional deployment
+pin. Connection defaults do not enable an action or import a graph.
 
 Trigger list controls are separate from record filters. The runtime list delegate
 uses `DefaultProcessOperationsInspectionService.listTriggers`, which preserves the
@@ -331,3 +384,26 @@ negative or contradictory responses, foreign filtered rows, duplicate identities
 and oversized/inconsistent results fail with `ERR_PROCESS_00014`; no read starts,
 creates, updates or replays a trigger. Current list output is bounded retrieved
 metadata, independently of the Cron scheduler and Process runtime admission.
+
+## Receiver contribution defaults
+
+workflow owns the complete reusable section lists at `data.dataReleases.contributionDefaults.workflow.accessDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Workflow graph validation feedback
+
+Draft save, validation and publication use the Workflow graph validator. A rejected graph returns the existing 422 validation envelope. Each finding carries its owner wording and the validation response status. Axis displays the bounded findings and leaves the draft available for correction. Node metadata stays in the owner validation result.

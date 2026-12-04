@@ -17,7 +17,7 @@ viewer. It does not add recording toggles, retention deletion or export rights.
 2. Have the identity/permission owner grant `copilot.activity.read` where appropriate.
    Normal `copilot.assistant.read` is insufficient. This feature does not create
    grants automatically or infer them from an admin-looking role name.
-3. Open AI & Copilot > Copilot Activity. The navigation contribution belongs to
+3. Open **AI & Copilot > Conversation activity**. The navigation contribution belongs to
    copilotApi and is admitted only when the authorized runtime is available.
 4. Inspect the fixed 25-record page. No global totals are inferred from this page.
 5. Enter an exact employee identifier, conversation identifier or state and choose

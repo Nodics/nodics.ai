@@ -9,7 +9,7 @@
 
  */
 
-/** @module nodics.loyalty/config/properties @description Composes Loyalty baseline data-release contributions. @layer config @owner loyalty @override Later layers may select release placement for deployment-specific programmes. */
+/** @module nodics.loyalty/config/properties @description Composes Loyalty baseline data-release contributions. @layer config @owner nodics.loyalty @override Later layers may select release placement for deployment-specific programmes. */
 module.exports = {
   data: {
     dataReleases: {
@@ -38,15 +38,9 @@ module.exports = {
           {
             "moduleName": "loyaltyWallet",
             "sections": {
-              "$config": "replace",
-              "value": [
-                "specialAccessGroups",
-                "specialAccessRoles",
-                "participantAccessGroups",
-                "participantReadAccess",
-                "participantTransactionAccess",
-                "enterpriseParticipationAccess"
-              ]
+              "$config": "ref",
+              "module": "loyaltyWallet",
+              "path": "data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions"
             }
           }
         ],

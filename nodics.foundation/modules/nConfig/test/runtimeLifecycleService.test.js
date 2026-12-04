@@ -16,7 +16,8 @@ const assert = require('assert');
  * @description Validates deterministic state, contributor ordering, idempotency,
  * timeout isolation, and signal ownership for the Nodics runtime lifecycle.
  * @layer test
- * @owner nConfig
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
  */
 
 let state = 'starting';
@@ -45,6 +46,11 @@ const service = require('../src/service/DefaultRuntimeLifecycleService');
     assert.strictEqual(service.transition('started'), 'started');
     assert.throws(() => service.transition('starting'), /Invalid runtime lifecycle transition/);
 
+    for (const invalid of [0, -1, 'invalid', true, 2147483648, Infinity]) {
+        assert.strictEqual(service.resolveTimeout('contributorTimeoutMs', invalid), 20);
+    }
+    assert.strictEqual(service.resolveTimeout('contributorTimeoutMs', '12'), 12);
+    assert.strictEqual(service.resolveTimeout('httpDrainTimeoutMs'), require('../config/properties').runtimeLifecycle.httpDrainTimeoutMs);
     let calls = [];
     service.registerContributor('later', {
         order: 20,
@@ -70,6 +76,29 @@ const service = require('../src/service/DefaultRuntimeLifecycleService');
     assert.deepStrictEqual(calls, ['earlier:drain', 'later:drain', 'earlier:shutdown', 'later:shutdown']);
     assert(result.drainResults.some(item => item.name === 'timeout' && item.completed === false));
     assert(loggedErrors.some(error => /timed out/.test(error.message)), 'contributor timeout must be observable');
+
+    for (const phase of ['drain', 'shutdown']) {
+        service.reset();
+        state = 'started';
+        let finish, entered;
+        const started = new Promise(resolve => { entered = resolve; });
+        const pending = new Promise(resolve => { finish = resolve; });
+        let closed = false;
+        service.registerContributor('slow', {
+            timeoutMs: 1000,
+            [phase]: () => { entered(); return pending; },
+        });
+        service.registerContributor('last', { order: 2000, shutdown: () => { closed = true; } });
+        const shutdown = service.requestShutdown({ timeoutMs: 10 });
+        await started;
+        await assert.rejects(shutdown, /shutdown deadline exceeded/);
+        assert.equal(state, 'failed');
+        finish();
+        await new Promise(resolve => setImmediate(resolve));
+        assert(closed, 'later cleanup still runs after the overall deadline');
+        assert.equal(state, 'failed', 'late cleanup cannot replace the terminal deadline failure');
+        assert.strictEqual(service.requestShutdown({}), shutdown);
+    }
 
     service.reset();
     assert.strictEqual(service.installProcessHandlers(), true);

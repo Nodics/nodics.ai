@@ -15,7 +15,7 @@ const assert = require('assert');
  * @module nRouter/test/openapiContractGeneration
  * @description Verifies that OpenAPI generation follows effective layered schema and router definitions, excludes inactive capabilities, preserves security metadata, rejects conflicting routes and invalid references, and emits accurate request and response contracts.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override Project modules may add focused fixtures for their layered router parameters, request bodies, responses, and schema metadata without changing this framework contract test.
  */
 
@@ -250,6 +250,32 @@ generator.addRoute(aliases, { url: '/alias', method: 'GET', routerName: 'first',
 generator.addRoute(aliases, { url: '/alias', method: 'GET', routerName: 'second', moduleName: 'sample', controller: 'SharedController', operation: 'shared', 'x-nodics': { moduleName: 'two', controller: 'SharedController', operation: 'shared' } });
 assert.strictEqual(aliases['/alias'].get['x-nodics'].duplicateDeclarations.length, 1);
 
+// Reusable help text can describe multiple handlers. Dispatch must still match.
+const dispatchRoute = metadata => ({
+    method: 'GET', url: '/dispatch', moduleName: 'sample', summary: 'Shared help',
+    routerName: 'serverRoute', ...metadata, 'x-nodics': metadata
+});
+const sharedTarget = { controller: 'SharedController', operation: 'read' };
+for (const alternate of [
+    { controller: 'OtherController', operation: 'read' },
+    { controller: 'SharedController', operation: 'status' },
+    { handler: 'SharedController', operation: 'read' }
+]) {
+    const paths = {};
+    generator.addRoute(paths, dispatchRoute(sharedTarget));
+    assert.throws(() => generator.addRoute(paths, dispatchRoute(alternate)), /Duplicate effective route/);
+}
+
+for (const alternate of [
+    { runtimeCallerModule: 'workflow' }, { publicAccess: true }, { publicProbe: true },
+    { cache: { enabled: true } }, { bodyParserHandler: 'uploadParser' },
+    { jsonBodyLimit: '2mb' }, { responseHandler: 'fileDownloadResponseHandler' }
+]) {
+    const paths = {};
+    generator.addRoute(paths, dispatchRoute(sharedTarget));
+    assert.throws(() => generator.addRoute(paths, dispatchRoute({ ...sharedTarget, ...alternate })), /Duplicate effective route/);
+}
+
 // Identical transport shapes do not make different runtime exposure gates equivalent.
 for (const alternate of ['differentCategory', undefined, { category: 'differentCategory' }]) {
     assert.throws(() => {
@@ -307,6 +333,9 @@ console.log('OpenAPI generation contract validated');
             assert(process.argv.includes('S=platformServer'));
             assert(!process.argv.includes('S=platform'));
         }
+        delete process.env.S;
+        process.env.SERVER = 'platform';
+        assert.strictEqual(generator.createOptions(['--env=secondLocal']).defaultServer, 'platformServer');
         assert.throws(() => generator.createOptions(['--env=firstLocal', '--server=missing']), /Unknown project runtime server/);
         assert.throws(() => generator.createOptions(['--env=missingLocal', '--server=platform']), /Unknown project runtime server/);
     } finally {
@@ -316,3 +345,16 @@ console.log('OpenAPI generation contract validated');
         fs.rmSync(project, { recursive: true, force: true });
     }
 }
+
+require('node:test')('declared nullable properties preserve their owner type and field admission', () => {
+    const component = generator.createSchemaComponent('owned', 'record', { definition: {
+        expires: { type: ['date', 'null'], required: true }, label: { type: ['null', 'string'] },
+        evidence: { type: ['object', 'null'] }, count: { type: 'int' }
+    } });
+    assert.deepStrictEqual(Object.keys(component.properties), ['expires', 'label', 'evidence', 'count']);
+    assert.deepStrictEqual(component.required, ['expires']);
+    assert.deepStrictEqual(component.properties.expires, { type: 'string', format: 'date-time', nullable: true });
+    assert.deepStrictEqual(component.properties.label, { type: 'string', nullable: true });
+    assert.deepStrictEqual(component.properties.evidence, { type: 'object', nullable: true });
+    assert.deepStrictEqual(component.properties.count, { type: 'integer' });
+});

@@ -9,19 +9,17 @@
 
  */
 
-const path = require('path');
-const { collectGeneratedTests } = require('./defaultGeneratedTestRunnerService');
+const generatedTests = require('./defaultGeneratedTestRunnerService');
 const { collectTenantGuardFailures } = require('./defaultLiveTestTenantGuardService');
 
 /**
  * @module nTest/service/tooling/defaultGeneratedAccessPolicyLiveTestRunnerService
  * @description Executes generated live access-policy scenarios with explicit enablement, authentication, tenant protection, and dry-run contract safeguards.
- * @layer tooling
+ * @layer service
  * @owner nTest
  * @override Projects may extend generated access scenarios or explicitly replace this command while preserving tenant guards.
  */
 
-const rootPath = path.resolve(process.env.NODICS_HOME || process.cwd());
 const enabled = process.env.NODICS_TEST_ENABLE_ACCESS_POLICY_LIVE === 'true';
 const allowAll = process.env.NODICS_TEST_ACCESS_POLICY_ALL === 'true';
 const baseUrl = process.env.NODICS_TEST_BASE_URL;
@@ -85,7 +83,7 @@ module.exports = exportedService = {
 
     /** Implements collectSpecs as an overrideable service operation. */
     collectSpecs: function () {
-    return collectGeneratedTests(rootPath, [], {
+    return generatedTests.collectGeneratedTests(generatedTests.resolveTestRoot(), [], {
         selectedType: 'crud',
         includeDestructive: true
     }).map(testPath => (this.requireGeneratedSpec || exportedService.requireGeneratedSpec).call(this, testPath));
@@ -466,10 +464,10 @@ module.exports = exportedService = {
     if (!enabled) {
         missing.push('NODICS_TEST_ENABLE_ACCESS_POLICY_LIVE=true');
     }
-    if (!selectedModule || !selectedSchema) {
-        if (!allowAll) {
-            missing.push('--module=<moduleName> and --schema=<schemaName> or NODICS_TEST_ACCESS_POLICY_ALL=true');
-        }
+    const selectedModule = (this.getArgValue || exportedService.getArgValue).call(this, '--module=');
+    const selectedSchema = (this.getArgValue || exportedService.getArgValue).call(this, '--schema=');
+    if ((!selectedModule || !selectedSchema) && !allowAll) {
+        missing.push('--module=<moduleName> and --schema=<schemaName> or NODICS_TEST_ACCESS_POLICY_ALL=true');
     }
     if (!baseUrl) {
         missing.push('NODICS_TEST_BASE_URL');

@@ -9,8 +9,6 @@
 
  */
 
-const _ = require("lodash");
-const ObjectId = require("mongodb").ObjectId;
 
 /**
  * @module nodics.foundation/modules/nController/src/controller/common
@@ -64,18 +62,12 @@ module.exports = {
   get: function (request, callback) {
     request.options = request.options || {};
     request.searchOptions = request.searchOptions || {};
-    if (
-      !request.options.recursive &&
-      request.httpRequest.get("recursive") &&
-      request.httpRequest.get("recursive") === "true"
-    ) {
-      request.options.recursive = true;
-    } else {
-      request.options.recursive = false;
-    }
+    const routedRecursive = request.options.recursive;
+    if (routedRecursive === undefined)
+      request.options.recursive = request.httpRequest.get("recursive") === "true";
     if (request.httpRequest.params.id) {
       request.query = {
-        _id: ObjectId(request.httpRequest.params.id),
+        _id: this.databaseIdentifier(request, request.httpRequest.params.id),
       };
     } else if (request.httpRequest.params.code) {
       request.query = {
@@ -92,15 +84,11 @@ module.exports = {
         "options",
       ]);
     }
+    if (routedRecursive !== undefined) request.options.recursive = routedRecursive === true;
     if (callback) {
-      FACADE.dsdName
+      return FACADE.dsdName
         .get(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+        .then(success => callback(null, success), callback);
     } else {
       return FACADE.dsdName.get(request);
     }
@@ -118,14 +106,9 @@ module.exports = {
     request.browserQuery = request.httpRequest.body || {};
     request.schemaName = "schmanm";
     if (callback) {
-      FACADE.dsdName
+      return FACADE.dsdName
         .safeSearch(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+        .then(success => callback(null, success), callback);
     } else {
       return FACADE.dsdName.safeSearch(request);
     }
@@ -154,14 +137,9 @@ module.exports = {
   capabilities: function (request, callback) {
     request.schemaName = "schmanm";
     if (callback) {
-      FACADE.dsdName
+      return FACADE.dsdName
         .capabilities(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+        .then(success => callback(null, success), callback);
     } else {
       return FACADE.dsdName.capabilities(request);
     }
@@ -213,13 +191,8 @@ module.exports = {
         )
       : FACADE.dsdName.remove(request);
     if (callback) {
-      result
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+      return result
+        .then(success => callback(null, success), callback);
     } else {
       return result;
     }
@@ -236,14 +209,9 @@ module.exports = {
     request.utilityBody = request.httpRequest.body || {};
     request.schemaName = "schmanm";
     if (callback) {
-      FACADE.dsdName
+      return FACADE.dsdName
         .deleteImpact(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+        .then(success => callback(null, success), callback);
     } else {
       return FACADE.dsdName.deleteImpact(request);
     }
@@ -276,19 +244,14 @@ module.exports = {
   removeByIdAuthorized: function (request, callback) {
     request.ids = [];
     if (request.httpRequest.params.id) {
-      request.ids.push(ObjectId(request.httpRequest.params.id));
+      request.ids.push(this.databaseIdentifier(request, request.httpRequest.params.id));
     } else {
       request = this.mapRequestBody(request, ["ids", "query", "options"]);
     }
     if (callback) {
-      FACADE.dsdName
+      return FACADE.dsdName
         .removeById(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+        .then(success => callback(null, success), callback);
     } else {
       return FACADE.dsdName.removeById(request);
     }
@@ -326,14 +289,9 @@ module.exports = {
       request = this.mapRequestBody(request, ["codes", "query", "options"]);
     }
     if (callback) {
-      FACADE.dsdName
+      return FACADE.dsdName
         .removeByCode(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+        .then(success => callback(null, success), callback);
     } else {
       return FACADE.dsdName.removeByCode(request);
     }
@@ -384,13 +342,8 @@ module.exports = {
       ? receipts.execute(request, "schmanm", () => FACADE.dsdName.save(request))
       : FACADE.dsdName.save(request);
     if (callback) {
-      result
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+      return result
+        .then(success => callback(null, success), callback);
     } else {
       return result;
     }
@@ -411,7 +364,7 @@ module.exports = {
       );
     });
     return callback
-      ? result.then((value) => callback(null, value)).catch(callback)
+      ? result.then((value) => callback(null, value), callback)
       : result;
   },
 
@@ -453,14 +406,9 @@ module.exports = {
       ),
     );
     if (callback) {
-      FACADE.dsdName
+      return FACADE.dsdName
         .saveAll(request)
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+        .then(success => callback(null, success), callback);
     } else {
       return FACADE.dsdName.saveAll(request);
     }
@@ -523,13 +471,8 @@ module.exports = {
         )
       : FACADE.dsdName.update(request);
     if (callback) {
-      result
-        .then((success) => {
-          callback(null, success);
-        })
-        .catch((error) => {
-          callback(error);
-        });
+      return result
+        .then(success => callback(null, success), callback);
     } else {
       return result;
     }
@@ -574,6 +517,15 @@ module.exports = {
       );
     }
     return mapped;
+  },
+
+  /** Resolves transport identifiers through the selected schema's database provider. */
+  databaseIdentifier: function (request, value) {
+    const model = NODICS.getModels("mdulnm", request.tenant)?.mdlnm;
+    const database = SERVICE.DefaultDatabaseConfigurationService;
+    if (!model || typeof database?.toObjectId !== "function")
+      throw new CLASSES.NodicsError("ERR_DBS_00004", "Schema identifier provider is unavailable");
+    return database.toObjectId(model, value);
   },
 
   /** Resolves required shared mutation helpers and rejects stale or missing runtime services. @returns {Object} Effective schema utility service. */
@@ -634,10 +586,8 @@ module.exports = {
       return execute();
     });
     if (callback) {
-      result
-        .then((success) => callback(null, success))
-        .catch((error) => callback(error));
-      return;
+      return result
+        .then(success => callback(null, success), callback);
     }
     return result;
   },

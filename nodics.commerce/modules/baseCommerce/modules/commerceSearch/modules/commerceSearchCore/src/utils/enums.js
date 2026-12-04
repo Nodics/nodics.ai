@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commerceSearchCore/enums @description Reserved mergeable Commerce Search enumeration registry. @layer utility @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/enums
+ * @description Reserved mergeable Commerce Search enumeration registry.
+ * @layer config
+ * @owner commerceSearchCore
+ * @override A later active module can contribute enumerations at the same registry path.
+ */
 module.exports = {};

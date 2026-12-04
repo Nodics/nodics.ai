@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module locationCore/test/locationCoreOperationServiceContract.test
+ * @description Exercises the routed Location operation service and validates its generated persistence
+ *   inputs.
+ * @layer test
+ * @owner locationCore
+ * @override Extend the locationCore test fixtures and expectations when this owner contract changes.
+ */
+
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -45,6 +54,10 @@ assert.deepStrictEqual(model.visibility, { audiences: ['BACKOFFICE'] });
 assert.strictEqual(model.status, 'DRAFT');
 assert.strictEqual(model.revision, 0);
 
+for (const value of [false, true, [], [0], {}, '   ']) {
+    assert.throws(() => service.model(validLocation({ latitude: value })), { code: 'ERR_LOCATION_COORDINATE_INVALID' });
+}
+assert.equal(service.model(validLocation({ latitude: '0' })).latitude, 0);
 assert.throws(() => service.model(validLocation({ latitude: 91 })), /latitude must be a number/);
 assert.throws(() => service.model(validLocation({ longitude: 181 })), /longitude must be a number/);
 assert.throws(() => service.model(validLocation({ coordinates: [55.2708, 25.2048] })), /coordinates must be separate latitude and longitude/);
@@ -71,7 +84,7 @@ assert.throws(() => service.model(validLocation({ sourceRef: { moduleName: 'stor
     await service.search({ tenant: 'runtimeTenant', query: { tenant: 'bad', categoryCode: 'STORE', unknown: 'ignored', limit: 500 } });
     assert.strictEqual(calls[0].operation, 'get');
     assert.deepStrictEqual(calls[0].request.query, { categoryCode: 'STORE' });
-    assert.deepStrictEqual(calls[0].request.searchOptions, { limit: 100 });
+    assert.deepStrictEqual(calls[0].request.searchOptions, { pageSize: 100, pageNumber: 1 });
 
     console.log('location core operation service contract passed');
 }()).catch(error => {

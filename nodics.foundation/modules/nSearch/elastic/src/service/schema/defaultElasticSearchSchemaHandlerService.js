@@ -10,13 +10,12 @@
  */
 
 const _ = require('lodash');
-const util = require('util');
 
 /**
  * @module nodics.foundation/modules/nSearch/elastic/src/service/schema/defaultElasticSearchSchemaHandlerService
  * @description Implements nSearch default elastic search schema handler service business behavior and extension logic.
  * @layer service
- * @owner nSearch
+ * @owner elastic
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -60,15 +59,16 @@ module.exports = {
 
      */
 
-    prepareFromSchema: function (moduleName, schemaName, isSubSchema, processed = []) {
+    prepareFromSchema: function (moduleName, schemaName, isSubSchema, processed = [], tenant) {
         let _self = this;
         let searchSchema = {};
         try {
             let moduleObject = NODICS.getModule(moduleName);
-            let searchConfig = CONFIG.get('search');
+            let searchConfig = CONFIG.get('search', tenant);
             if (moduleObject && moduleObject.rawSchema && moduleObject.rawSchema[schemaName]) {
                 let rawSchema = moduleObject.rawSchema[schemaName];
-                processed.push(schemaName);
+                if (rawSchema.tenants != null && (!Array.isArray(rawSchema.tenants) || !rawSchema.tenants.includes(tenant))) return searchSchema;
+                const ancestors = processed.concat(schemaName);
                 if (isSubSchema || (rawSchema.search && rawSchema.search.enabled && !UTILS.isBlank(rawSchema.definition))) {
                     _self.LOG.debug('  Collecting data from schema: ' + schemaName);
                     searchSchema = _.merge({}, rawSchema.search || {});
@@ -82,19 +82,21 @@ module.exports = {
                         let propDef = rawSchema.definition[name];
                         if (propDef.searchOptions && !UTILS.isBlank(propDef.searchOptions) && propDef.searchOptions.enabled) {
                             let propName = propDef.searchOptions.name || name;
-                            searchSchema.properties[propName] = propDef.searchOptions;
+                            searchSchema.properties[propName] = _.cloneDeep(propDef.searchOptions);
                             searchSchema.properties[propName].name = searchSchema.properties[propName].name || name;
-                            searchSchema.properties[propName].index = searchSchema.properties[propName].index || 'not_analyzed';
-                            searchSchema.properties[propName].weight = searchSchema.properties[propName].weight || searchConfig.defaultPropertyWeight;
-                            searchSchema.properties[propName].sequence = searchSchema.properties[propName].sequence || searchConfig.defaultPropertySequence;
-                            if (rawSchema.refSchema && rawSchema.refSchema[name] && rawSchema.refSchema[name].searchEnabled && !processed.includes(rawSchema.refSchema[name].schemaName)) {
-                                let subSchema = _self.prepareFromSchema(moduleName, rawSchema.refSchema[name].schemaName, true, processed);
-                                if (subSchema && !UTILS.isBlank(subSchema)) {
-                                    searchSchema.properties[propName].type = 'nested';
-                                    searchSchema.properties[propName].properties = subSchema.properties;
+                            searchSchema.properties[propName].index ??= 'not_analyzed';
+                            searchSchema.properties[propName].weight ??= searchConfig.defaultPropertyWeight;
+                            searchSchema.properties[propName].sequence ??= searchConfig.defaultPropertySequence;
+                            const reference = rawSchema.refSchema?.[name];
+                            const property = searchSchema.properties[propName];
+                            property.type ||= searchConfig.dataTypeMap[propDef.type] || searchConfig.dataTypeMap.default;
+                            if (reference?.searchEnabled === true && reference.enabled !== false &&
+                                (!reference.moduleName || reference.moduleName === moduleName) && !ancestors.includes(reference.schemaName)) {
+                                const nested = _self.prepareFromSchema(moduleName, reference.schemaName, true, ancestors, tenant);
+                                if (nested.properties && !UTILS.isBlank(nested.properties)) {
+                                    property.type = 'nested';
+                                    property.properties = nested.properties;
                                 }
-                            } else {
-                                searchSchema.properties[propName].type = searchSchema.properties[propName].type || CONFIG.get('search').dataTypeMap[propDef.type] || CONFIG.get('search').dataTypeMap.default;
                             }
                         }
                     });
@@ -187,24 +189,25 @@ module.exports = {
      */
 
     mergeIndexMetaData: function (moduleName, tntCode, source, target, typeName) {
-        let searchConfig = CONFIG.get('search', tntCode);
-        source.indexName = source.indexName || typeName;
-        source.typeName = source.typeName || typeName || source.indexName;
-        source.idPropertyName = source.idPropertyName || 'code';
-        if (moduleName || source.moduleName) {
-            source.moduleName = source.moduleName || moduleName;
+        const searchConfig = CONFIG.get('search', tntCode);
+        const definition = _.merge({}, target, source);
+        definition.indexName = definition.indexName || typeName;
+        definition.typeName = definition.typeName || typeName || definition.indexName;
+        definition.idPropertyName = definition.idPropertyName || 'code';
+        if (moduleName || definition.moduleName) {
+            definition.moduleName = definition.moduleName || moduleName;
         }
-        if (source.properties && !UTILS.isBlank(source.properties)) {
-            Object.keys(source.properties).forEach(propName => {
-                source.properties[propName].enabled = source.properties[propName].enabled || false;
-                source.properties[propName].name = source.properties[propName].name || propName;
-                source.properties[propName].type = source.properties[propName].type || 'text';
-                source.properties[propName].index = source.properties[propName].index || 'not_analyzed';
-                source.properties[propName].weight = source.properties[propName].weight || searchConfig.defaultPropertyWeight;;
-                source.properties[propName].sequence = source.properties[propName].sequence || searchConfig.defaultPropertySequence;;
+        if (definition.properties && !UTILS.isBlank(definition.properties)) {
+            Object.entries(definition.properties).forEach(([propName, property]) => {
+                property.enabled ??= false;
+                property.name = property.name || propName;
+                property.type = property.type || 'text';
+                property.index ??= 'not_analyzed';
+                property.weight ??= searchConfig.defaultPropertyWeight;
+                property.sequence ??= searchConfig.defaultPropertySequence;
             });
         }
-        return _.merge(_.merge({}, target), source);
+        return definition;
     },
 
     /**
@@ -230,10 +233,11 @@ module.exports = {
                     if (propObj[key] !== undefined) mapping[key] = propObj[key];
                 });
                 if (propObj.enabled !== undefined && mapping.type === 'object') mapping.enabled = propObj.enabled;
+                if (typeof propObj.index === 'boolean' && !['object', 'nested'].includes(mapping.type)) mapping.index = propObj.index;
                 if (mapping.properties && !UTILS.isBlank(mapping.properties)) {
-                    Object.keys(mapping.properties).forEach(name => {
-                        mapping.properties[name] = toMapping(mapping.properties[name]);
-                    });
+                    mapping.properties = Object.fromEntries(
+                        Object.entries(mapping.properties).map(([name, property]) => [name, toMapping(property)])
+                    );
                 }
                 return mapping;
             };

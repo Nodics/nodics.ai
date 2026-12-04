@@ -11,9 +11,11 @@
 
 /**
  * @module backoffice/test/backofficeAuditService
- * @description Validates BackOffice audit field allowlisting, secret redaction, publisher delegation, and disabled behavior.
+ * @description Validates BackOffice audit field allowlisting, secret redaction, publisher delegation, and
+ *   disabled behavior.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require('assert');
 let configuration = { audit: { enabled: true, failClosed: true, requireAcknowledgement: true, publisherService: 'AuditPublisher' } };
@@ -31,6 +33,10 @@ async function run() {
     assert(published.occurredAt);
     global.SERVICE.AuditPublisher.record = () => Promise.resolve(false);
     await assert.rejects(service.record({ eventType: 'unacknowledged' }), error => error.code === 'AUDIT_DELIVERY_UNACKNOWLEDGED');
+    for (const rejected of [{ acknowledged: false }, { data: { failed: true } }, { result: { code: 'ERR_STORAGE' } }]) {
+        global.SERVICE.AuditPublisher.record = async () => rejected;
+        await assert.rejects(service.record({ eventType: 'declined' }), { code: 'AUDIT_DELIVERY_UNACKNOWLEDGED' });
+    }
     delete global.SERVICE.AuditPublisher;
     await assert.rejects(service.record({ eventType: 'unavailable' }), /publisher is unavailable/);
     configuration.audit.enabled = false;

@@ -47,8 +47,10 @@ from `internalPersistence`, a schema name or a domain-specific caller.
 `test/privateModelSaveDiagnosticsContract.test.js` exercises actual `saveModel`,
 `persistModel` and the MongoDB adapter with a synthetic failing driver, real
 nConfig logger ingress and nRouter private response formatting. It covers base
-and merged vService compositions selecting the base initializer, exact private
-objects outside async context, ordinary error preservation and successful saves.
+and merged vService compositions using their selected save initializers, exact private
+objects outside async context, and acknowledged saves. Both use the Database save
+diagnostic method. The base pipeline retains its original error and the vService
+pipeline retains its version-aware error envelope.
 Later save overrides must preserve the same logger/privacy contract. Rebuild and
 restart affected runtimes through the parent/operator owner before installed
 qualification; source tests do not qualify external driver sinks or deployments.
@@ -133,6 +135,12 @@ original revision; no client or project may disable these checks for editing.
 
 ## Transaction contract
 
+- The `database.transactions` policy applies across the runtime. It defaults to
+  enabled, fail-closed execution with a 10,000 ms commit limit. nDatabase validates
+  the policy and passes the limit to the active adapter. MongoDB applies it to
+  commit. The `transactions` key is reserved for policy and is excluded from
+  database connection enrollment and fragment inheritance. Deployment layers
+  override only a measured difference.
 - The connection lifecycle registers inherited, fully identical resolved module
   configurations against the tenant's opened default master/test wrappers. This
   shares the actual client, not merely endpoint strings. Private weak provenance
@@ -167,7 +175,7 @@ original revision; no client or project may disable these checks for editing.
 - A distributed replacement may use remote checks or a governed reference
   index, but must not become a separately managed relationship authority.
 - Do not implement cascade implicitly. Use a module-owned business operation
-  with explicit transaction or compensation semantics.
+  with explicit transaction or compensation semantics. The generated remove service refuses an active `options.deepRemove` selection before deleting the parent.
 
 ## Canonical mutation and metadata ownership
 
@@ -241,7 +249,7 @@ callback behavior. Missing owners fail closed.
 
 Use `schemaApi.discoveryPermission`, secured `userGroup` access and the `schemaApi`
 exposure category. Axis never retries a removed route. See the detailed
-[schema API guide](../../data/docs-v001/records/documentation/databaseDocumentationComponentData.js)
+[schema API guide](../../data/docs-v001/records/documentation/databaseDocumentationRelease003ComponentData.js)
 for shapes, customization, provider limitations, rollout and verification.
 
 ## Required server build
@@ -275,6 +283,10 @@ automatic reconnection or migration; retained handles remain available for clean
 See [acquired handle admission](tenant-physical-namespace.md#acquired-handle-admission)
 for registration, customization, recovery and isolated test evidence.
 
-Documentation provenance release 0.0.2 preserves article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](../../data/manifest.json) selects it; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The [Database manifest](../../data/manifest.json) selects the current `documentation@0.0.0`. Prior versions and their integrity records remain in the owner’s [historical test manifest](../../test/fixtures/preproductionDocumentationReview/manifest.json). Installing in Staged and publishing Online use the respective owner approvals.
 
 Public safe-search retains [private generated-read provenance](README.md#generated-public-read-provenance) through the existing read policy owner. This keeps domain scope checks effective after translation without forwarding HTTP body fields or changing private business-owner authority.
+
+## Runtime schema activation
+
+The database owner merges a proposed definition with the selected module declarations and resolves the same parent, versioning, transaction and named policies used at startup. A shared default affects only active local owners. The owner validates every affected declaration before updating either registry. A rejected parent, inheritance cycle or unsupported policy leaves the previous definitions available. An admitted replacement refreshes descendants, preserves active model references and keeps each tenant’s provider options available during the model rebuild.

@@ -1,0 +1,131 @@
+{
+  "reviewDate": "2026-11-27",
+  "reviewer": "Codex",
+  "reviewType": "MANUAL_SEMANTIC_SOURCE_EDITORIAL_REVIEW",
+  "item": "Service runtime and override precedence",
+  "requestedAction": "Document generated services, virtual service behavior, override precedence, and extension safety.",
+  "previousReview": {
+    "reviewedAt": "2026-11-26",
+    "closureBundleSha256": "3a427e6ad13cc9c93611ad750a366c3401b8b25bc7ba62502ca895471b215f74"
+  },
+  "disposition": "PASS_SOURCE_REVIEW",
+  "rationale": "The project reference-pack reader resolves the registered Framework group and the business domain before composition. The service loader still applies the generated baseline first and overlays authored members in indexed module order. The existing nine guide sections describe that behavior.",
+  "inspectedSources": [
+    {
+      "file": "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js",
+      "previousSha256": "5af84bd1f152de222a36bc5c43a98f331faae769ab1c5999dd9c11dc7e71da5a",
+      "reviewedSha256": "1ae0803fb2dd3a02ae1db1daa938741c3b1e7c694c402d9b335da9a58cf76541"
+    },
+    {
+      "file": "nodics.foundation/modules/nConfig/src/service/defaultFilesLoaderService.js",
+      "sha256": "b9fd6973628e470346465ca9ee3baec6d4e59fc01f55867135d2b53861764079"
+    },
+    {
+      "file": "nodics.foundation/modules/nConfig/src/service/defaultInfraService.js",
+      "sha256": "2d9f1931bbe014ba985273eabcdc6bdc17172c0ac44af42d8f70cdcf0f908c45"
+    },
+    {
+      "file": "nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaActivatedPipelineService.js",
+      "sha256": "d8cae1c8b750d8c1a0ebca00986ca2adbfcf94359f2a3ea934afda7b488e702e"
+    },
+    {
+      "file": "nodics.foundation/modules/nService/vService/src/service/procs/get/defaultModelsGetInitializerService.js",
+      "sha256": "fd036a69298453adf8fbf65536ce6511153d83b0cae045f209199cc7494a8a40"
+    },
+    {
+      "file": "nodics.foundation/modules/nConfig/src/utils/utils.js",
+      "previousSha256": "84223018185407ec3b31b41fee32d82cc300522eec137ef90551639ad9a794d4",
+      "reviewedSha256": "60b690e2b9401ddcd53eacaa9ceed3e384b3e547841ddb7391c4612a732063dd"
+    }
+  ],
+  "canonicalEvidence": [
+    {
+      "documentId": "foundation.service-runtime-overrides",
+      "anchors": [
+        "foundationServiceRuntimeOverrides-2-resolution-flow",
+        "foundationServiceRuntimeOverrides-3-precedence-contract",
+        "foundationServiceRuntimeOverrides-4-operational-evidence",
+        "foundationServiceRuntimeOverrides-6-customization-and-extension-guidance"
+      ],
+      "articleBlocksSha256": "9884bdad8db305a9b44d767641ec739693a8eb93ac0b57e227e486f32b6993d7"
+    },
+    {
+      "documentId": "framework.module-loading-service-precedence",
+      "anchors": [
+        "frameworkModuleLoadingServicePrecedence-1-loading-order",
+        "frameworkModuleLoadingServicePrecedence-3-customization-and-extension"
+      ],
+      "articleBlocksSha256": "35331ab136034e25507c5e8c0f82a5309882d2b63c29b601770cbbed54712574"
+    },
+    {
+      "documentId": "configuration.framework-startup-lifecycle",
+      "anchors": [
+        "configurationFrameworkStartupLifecycle-7-file-and-artifact-loading",
+        "configurationFrameworkStartupLifecycle-11-entity-lifecycle-hooks"
+      ],
+      "articleBlocksSha256": "6bb8535904f5534dd216dabc479d1270688f2e7663f69f44c6cf7367f81417f6"
+    },
+    {
+      "documentId": "framework.release-upgrade-compatibility",
+      "anchors": [
+        "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+      ],
+      "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529"
+    }
+  ],
+  "authority": [
+    {
+      "file": "AGENTS.md",
+      "sha256": "2a6c2edda8c63110adeaa1d9576d4e11cbc5fe30280db36812dc76a476ec3f44"
+    },
+    {
+      "file": "nodics.foundation/modules/nSetup/llm/contracts/module-group-participation-contract.md",
+      "sha256": "d05e835f6546d8586c9ace20e7640f4bb0155a0c9b03db5e5681c5d841e11308"
+    },
+    {
+      "file": "nodics.foundation/modules/nConfig/llm/contracts/configuration-inheritance-contract.md",
+      "sha256": "f2947aaf2ba2438afe75bc8d6f7b0fb7a8fbb49c7b8df8d7111daccdb5a04ee5"
+    }
+  ],
+  "findings": [
+    "The initializer reads presets from the installed project root and resolves each requested group through the installed Framework registry. Exactly one project reference content pack must adopt that group.",
+    "A reference pack can adopt additional capabilities when each is a direct physical child listed in the selected group’s requiredModules. Duplicate extensions, multiple groups, and unrelated capabilities cannot qualify the pack.",
+    "A domain declaration applies only to the exact pack named in both the preset selection and its packDomains map. Agreeing declarations yield one business code. Conflicting and malformed declarations fail. With no declaration the reader returns the registered Framework group name.",
+    "The recovered predecessor files isolate the changes to createDomainPackReader and the two reference-pack utilities. The four other reviewed implementation files retain their earlier digests. The loader still records the winning member origin and retains inherited methods, entity hooks retain their ordering, and versioned virtual reads retain their owner."
+  ],
+  "verification": {
+    "testCommand": "node --test nodics.foundation/modules/nConfig/test/bootstrapCompositionDefaultOwnership.test.js nodics.foundation/modules/nConfig/test/artifactOverrideTraceability.test.js nodics.foundation/modules/nConfig/test/layeredCustomizationContract.test.js nodics.foundation/modules/nConfig/test/serverGeneratedArtifactContract.test.js",
+    "testSources": [
+      {
+        "file": "nodics.foundation/modules/nConfig/test/bootstrapCompositionDefaultOwnership.test.js",
+        "sha256": "ae1646e98ffa344d1b0b21de5b37414c222e00646bb2c773d2b74d9e4233fcf5"
+      },
+      {
+        "file": "nodics.foundation/modules/nConfig/test/artifactOverrideTraceability.test.js",
+        "sha256": "76b5a63e484a26a73ce881f2c111fd5cab1671c0d8eab9f06781cfb2ade6f7c2"
+      },
+      {
+        "file": "nodics.foundation/modules/nConfig/test/layeredCustomizationContract.test.js",
+        "sha256": "49a6f39bcf591ccd3fdb5a743a6ee752ff8e7876ae41ee28f4399ed11d37f7eb"
+      },
+      {
+        "file": "nodics.foundation/modules/nConfig/test/serverGeneratedArtifactContract.test.js",
+        "sha256": "06398d5d63fc4625eb1cdadcf778329ecd0c48968abad321763c6e7fc777f293"
+      }
+    ],
+    "passed": 9,
+    "failed": 0,
+    "observedResolution": [
+      {
+        "code": "apparel",
+        "frameworkGroup": "agora",
+        "projectPack": "agora.apparel"
+      }
+    ],
+    "installedComposition": "Read-only source discovery of the Framework checkout and the Kickoff Local project.",
+    "liveAcceptance": {
+      "status": "NOT_EXECUTED",
+      "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+    }
+  }
+}

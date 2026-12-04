@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nbpm/src/router/appConfig
- * @description Defines nbpm route registration and HTTP exposure metadata.
+ * @description Reserves the extension point for bpm HTTP application settings. This file contributes no entries.
  * @layer router
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -8,6 +8,15 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module nodics.commerce/test/commerceAxisOwnerConnectionContract.test
+ * @description Verifies that each Commerce workspace advertised to Axis retains the connection of its actual
+ *   BackOffice owner.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const assert = require('node:assert/strict');
 global.SERVICE = global.SERVICE || {};
@@ -43,9 +52,15 @@ for (const [moduleName, relativeRoot] of Object.entries(owners)) {
 
 for (const item of navigation) {
     if (item.backendWorkspace) {
-        assert.equal(item.group.id, 'promotions-discounts');
+        if (item.id === 'sales-channels') {
+            assert.equal(item.parentId, 'catalogs-assortments');
+            assert.equal(item.backendWorkspace.workspaceCode, 'store.salesChannels');
+            assert.deepEqual(item.requiredPermissions, ['commerce.store.read']);
+        } else {
+            assert.equal(item.group.id, 'promotions-discounts');
+            assert(['promotion.couponOffers', 'promotion.couponAcquisition'].includes(item.backendWorkspace.workspaceCode));
+        }
         assert.equal(item.backendWorkspace.renderer, 'axis.workspace.native');
-        assert(['promotion.couponOffers', 'promotion.couponAcquisition'].includes(item.backendWorkspace.workspaceCode));
         assert.equal(require('../../nodics.platform/modules/backoffice/src/service/contract/defaultBackofficeContractService')
             .validateBackendWorkspace(item.backendWorkspace), true);
         continue;

@@ -1,0 +1,1492 @@
+{
+  "reviewScope": "Separate candidate CMS source, verified against the same original 22 editorial questions and authoring contracts. Original active library retains its separate status.",
+  "items": [
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "backlogPriority": "P0",
+      "requestedAction": "Document data dependencies, creation lanes, publication, search projection, fulfillment evidence, and browser proof.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "dataDependencies": "COVERED_OWNER_RELATIONS_AND_OPERATIONAL_EXCLUSIONS",
+        "creationLanes": "COVERED_SEQUENTIAL_ATOMIC_AND_OWNER_REVERSE_LANES",
+        "publication": "COVERED_STAGED_APPROVAL_VS_OPERATIONAL_STOCK",
+        "searchProjection": "COVERED_INDEPENDENT_OWNER_FRESHNESS",
+        "fulfillmentEvidence": "COVERED_PHYSICAL_OWNER_RECEIPTS_REAL_ITEM_REFUSAL_AND_DISTINCT_LOCAL_UNVERIFIED_SIMULATION",
+        "browserProof": "COVERED_SCENARIOS_EXECUTION_REMAINS_SEPARATE"
+      },
+      "rationale": "Reviewed 16 changed Commerce sources against the catalogue, Promotion, Digital, shipping and physical simulation evidence. The linked Product discovery guide now covers fresh governed catalogue admission for the specialized listing route and the explicit compatibility selection. The older Foundation article calls out the explicit DIGITAL route and must be read with that linked owner guide for the default path. Order and Fulfillment owner guides use current owner enrollment, scoped human authorization and governed approval for fresh reversals and retain original receipt checks for recovery. The Product, Promotion and reversal owner suites passed 261 assertions. These checks preserve the existing foundation and do not qualify a browser purchase. Traced the updated Order refund and Digital merchant and ownership readers. Remote calls preserve the signed actor and original tenant/Enterprise evidence, require verified HTTPS and refuse redirects. New work checks current scope and governed approval; recovery keeps original order, payment, receipt and Store coordinates. The linked owner guides describe those admission and historical recovery boundaries separately. This source verification does not qualify an external transfer. Reviewed the current Promotion policy and Digital receipt boundaries against the campaign, purchase and fulfillment sections. An active nPublish owner checks the exact current Store before adopting activated budgets. An unavailable publication or budget owner fails closed. Seller grants, original coupon, issuer and tenant stay pinned. Refund verification compares the committed owner revision, writes and business timestamps; nDatabase independently stamps updated. No reader may substitute infrastructure time for a business date. The linked owner procedures still describe separate authorization, retained receipt and recovery. Read the corrected Promotion delivery and campaign policy section with DefaultPromotionOperationService.promotions and DefaultPromotionPublicationService.approvedDelivery. A mismatch between signed and requested tenant now refuses before calling the Store rollout resolver. Adopted selection reads only approved Store roots and rechecks the rollout. The unselected path excludes budget admission rows. The Promotion 0.0.5 successor documents these current decisions alongside the original issuer, coupon and Store evidence. Its archived 0.0.4 source still retains its prior bytes. Checked eWaste’s Product catalogue read against the owner endpoint: the receiver verifies HTTPS, refuses redirects, projects query parameters separately and keeps actor, Store and catalogue scope. Availability, confirmation and delivery still recheck the governed commerce decision and recorded settlement. Promotion documentation version 0.0.6 has the identical article blocks as the reviewed 0.0.5 guide, and corrects the publication source and search representations. Product catalogue authoring and physical fulfillment remain governed by their existing owners. Traced Pricing publication guard, owner dependency bounds and Digital merchant provider selection against the Commerce and Fulfillment article links. Checked structured authority, source/target, exact Enterprise, Store and revalidation around effects. The configured Digital provider is resolved by Digital and must remain current. No product authoring, physical reversal, tenant, promotion or Store authority was transferred. Reviewed Digital documentation 0.0.5 and its unchanged 0.0.4 archive. The Digital customization section now locates availability in the selected module, and new merchant redemption in its governed rollout and Store scope. The exact issuer confirmation, original-sale refund, local simulation and recovery sections cited here retain their separate signed actor, Store, origin and replay requirements. Reviewed the merchant workspace presentation change against the actor, Store and policy checks at first use. Six operator labels now come from Digital workspace data and its existing optional text overlay. Invalid labels cannot create an operation or an entitlement. ITEM/Pricing discovery, the simulation opt-in, current SKU, signed staff and governed outlet approval remain separately enforced. Inventory mutation, carrier sandbox/readiness, digital refunds and Promotion operations keep their distinct owners, Store and tenant admission, and execution boundaries. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. Checked the Pricing publication, physical-order reversal and refund recovery readers. Their generated model reads now send the supported first-page and page-size values for their existing scoped lookup. Physical effects still require fresh exact Store owner evidence. Historical refund recovery retains its tenant, Enterprise and original owner receipt. The owner articles describe these distinct boundaries and do not authorize a collection/name-only lookup. Rechecked the Carrier sandbox adapter and Fulfillment qualification text. It now requires the routed tenant to match an available authenticated claim before reading that tenant’s carrier profile. The provider still requires its configured endpoint, its credential and account, the existing allowed operation and an idempotency key. A sandbox quote or acknowledgement does not confer physical delivery authority. Verified Product listing, Pricing publication and Promotion operation readers against the owner articles. Product resolves the effective tenant policy and the governed Store/catalogue scope. Publication retains its signed tenant, exact Enterprise, source and immutable publication receipt. Promotion does not treat enabled modules, receipt visibility or a copied request as authority to act. The previously documented compatibility listing path remains explicitly selectable. Promotion keeps governed seller, original purchase rights and receipt decisions with the registered owners. A manifest cannot issue coupons by importing raw tokens, batches or seller approvals. Fulfillment requires a supported drop-off method and delivery event plus current signed webhook, idempotency, runtime credentials and explicit operator certification before production qualification. The guides keep commercial availability, purchased rights, shipment, return and provider readiness as distinct evidence. Digital, Promotion and Fulfillment resolve existing merchant, item-benefit and simulation policies with the original routed tenant. Existing signed Enterprise and Store checks, scoped governed merchant decisions, purchased records, SKU evidence, receipt projection and provider qualification keep their existing ownership. A changed tenant denial refuses in-flight admission. Simulation never establishes a live purchased right. These controls support the existing sections on coupons, benefits, fulfillment and production evidence. Verified that Promotion merchant scope, operations and coupon budget resolve consent, limits and benefit evidence under the original tenant. Budget debit validates the stored seller binding; release of existing budget retains the historical receipt and does not mint new spend authority. The guide correctly separates eligibility, seller approval and spending evidence. The eWaste Digital Sale service reads the original signed tenant’s admission and qualification, including after asynchronous work and for historical application fallback. Dedicated denial and revocation preserve the exact operator grant, Store evidence and refund replay. Canonical authoring and validation guides retain their recorded source references and qualification boundaries. The Product Listing authoring service now resolves qualification and the publication approval enterprise scope for the original authenticated tenant. After awaited admission it verifies the unchanged policy, runtime role and Store evidence. Its staged authoring and operator review sequence still matches the canonical product and merchant guides; their anchors, content and release membership remain unchanged. Pricing authoring and evidence gates now resolve the approved publish setup permission for the authenticated tenant. The authoritative Staged receiver and the owner checks for the original signed Enterprise, Store and customer scope still apply. The existing authoring and publication steps, source-owned Price records, explicit review, and operator recovery described in these four guides are unchanged. Inventory adjustments now require the original transaction and an exact stored movement receipt for the signed tenant and owner scope. The current Commerce guide directs stock changes to Inventory, distinguishes opening stock from publication, and treats uncertain outcomes as inspection. No synthetic inventory record or automatic retry is implied. Existing staging and live Stock controls remain intact. Digital permission and source availability now resolve the originally admitted tenant for all eight transfer/refund commands, and ownership/qualification is checked again before accepting the result. A nested failed receipt cannot confirm any transfer. The guide describes Digital ownership evidence, Commerce data and independent publication, not an automatic seller approval; those boundaries and the cited article hashes still hold. Traced the original case and scoped owner lookup, financial preflight, guarded refund step, receipt persistence and Payment reconciliation after the Order owner correction. A negative receipt cannot authorize a refund even if its phase text appears successful. Historical replay retains the original command, signed review and owner-operated reconciliation described by the independently verified five referenced articles. The Digital merchant guide now explicitly describes original Store approval for the signed tenant and preserves Enterprise-only scope, final tenant veto, original receipt binding and historical replica/reconciliation. Its examples distinguish prepared mock/provider evidence from external qualification. The independent canonical article anchors continue to describe those owner and authorization boundaries. The Commerce summary is a byte-identical article in the current Foundation Component. The same Promotion, Digital and Fulfillment owners retain campaign, transaction and shipping authority; their signed scope and qualification remain independent.",
+      "evidence": [
+        {
+          "documentId": "commerce.data-authoring-fulfillment",
+          "anchors": [
+            "commerceDataAuthoringFulfillment-1-source-map",
+            "commerceDataAuthoringFulfillment-2-data-bundle",
+            "commerceDataAuthoringFulfillment-3-authoring-sequence",
+            "commerceDataAuthoringFulfillment-4-header-and-record-contract",
+            "commerceDataAuthoringFulfillment-5-fulfillment-flow",
+            "commerceDataAuthoringFulfillment-6-customization-and-extension-guidance",
+            "commerceDataAuthoringFulfillment-7-common-mistakes",
+            "commerceDataAuthoringFulfillment-8-verification",
+            "commerce-stock-lane-boundaries"
+          ]
+        },
+        {
+          "documentId": "promotion.campaigns-coupon-issuance",
+          "anchors": [
+            "promotion-issuer-merchant-scope",
+            "promotion-coupon-bound-benefit-accounting",
+            "promotion-local-item-simulation",
+            "promotion-used-benefit-inverses-disabled"
+          ]
+        },
+        {
+          "documentId": "digital.purchase-delivery-reveal",
+          "anchors": [
+            "digital-issuer-merchant-confirmation",
+            "digital-original-sale-ownership-refund",
+            "digital-local-item-simulation",
+            "digital-simulation-recovery"
+          ]
+        },
+        {
+          "documentId": "fulfillment.shipping-management",
+          "anchors": [
+            "physical-cancellation-return-owner-bridge",
+            "physical-return-receipt-inspection",
+            "fulfillment-item-delivery-boundary",
+            "fulfillment-local-item-simulation",
+            "fulfillment-sim-receipt-boundary",
+            "fulfillment-simulation-recovery"
+          ]
+        },
+        {
+          "documentId": "commerce.fulfillment-core-source-map",
+          "anchors": [
+            "commerceFulfillmentCoreSourceMap-2-source-map",
+            "commerceFulfillmentCoreSourceMap-6-operating-rules"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductListingAuthoringService.js",
+        "nodics.commerce/modules/baseCommerce/modules/inventory/src/service/defaultInventoryOperationService.js",
+        "nodics.commerce/modules/baseCommerce/modules/pricing/src/service/defaultPricingPublicationService.js",
+        "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultCarrierSandboxAdapterService.js",
+        "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService.js",
+        "nodics.commerce/modules/baseCommerce/modules/product/src/router/routers.js",
+        "nodics.commerce/modules/baseCommerce/modules/inventory/src/router/routers.js",
+        "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultPhysicalOrderReversalService.js",
+        "nodics.commerce/modules/checkout/modules/order/src/service/defaultOrderRefundRecoveryService.js",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionMerchantScopeService.js",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionCouponBudgetService.js",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/llm/contracts/issuer-merchant-stock-admission.md",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/llm/contracts/coupon-bound-issuer-budget.md",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceOwnershipService.js",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceRefundService.js",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/persisted-digital-ownership.md",
+        "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentItemDeliveryEvidenceService.js",
+        "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/llm/contracts/verified-item-delivery.md",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionMerchantScopeContract.test.js",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionItemBenefitService.js",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/llm/contracts/verified-item-benefits.md",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionItemSimulationContract.test.js",
+        "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionUsedBenefitReversalDisabledContract.test.js",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceItemMerchantProviderService.js",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/merchant-redemption-contract.md",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalCommerceItemMerchantContract.test.js",
+        "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentItemSimulationService.js",
+        "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/test/fulfillmentItemSimulationContract.test.js",
+        "nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteDigitalSaleService.js",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalOwnershipDocumentationContract.test.js"
+      ],
+      "sourceFindings": [
+        {
+          "id": "DOC-COMMERCE-SIMULATION-SELECTOR",
+          "severity": "P1",
+          "documentIds": [
+            "promotion.campaigns-coupon-issuance",
+            "digital.purchase-delivery-reveal",
+            "fulfillment.shipping-management",
+            "commerce.fulfillment-core-source-map"
+          ],
+          "anchors": [
+            "promotion-local-item-simulation",
+            "digital-local-item-simulation",
+            "digital-simulation-recovery",
+            "fulfillment-local-item-simulation",
+            "fulfillment-simulation-recovery",
+            "commerceFulfillmentCoreSourceMap-2-source-map"
+          ],
+          "actualSource": "Fulfillment assertSelected checks SIMULATION, the exact evaluator, enabled flags and canonical selected-environment allowlist; it never reads environment.class. Digital public projections emit SIMULATION. Retired LOCAL_SIMULATION refuses. Historical ITEM_SIMULATION/SIMULATED_ITEMS hashes and receipts remain readable.",
+          "contradiction": "Fulfillment guide requires environment.class exactly LOCAL and LOCAL_SIMULATION selection; Digital requires LOCAL_SIMULATION response tags; Promotion and source map describe the current evaluator as LOCAL-only.",
+          "regression": "fulfillmentItemSimulationContract.test.js rejects retired mode and admits explicit selected environments independently of LOCAL/PRODUCTION/STAGING/QA/undefined class.",
+          "correction": "Forward-correct all four articles and derived metadata/search projections to SIMULATION and explicit deployment allowlist. Preserve stable anchors, frozen historical releases, unverified/nonimmutable/no-delivery labels and current staff recording as a separate flow. Do not restore a class gate or enable a deployment.",
+          "status": "RESOLVED_SOURCE_EDITORIAL",
+          "resolution": "Forward-correct all four articles and derived metadata/search projections to SIMULATION and explicit deployment allowlist. Preserve stable anchors, frozen historical releases, unverified/nonimmutable/no-delivery labels and current staff recording as a separate flow. Do not restore a class gate or enable a deployment."
+        },
+        {
+          "id": "DOC-DIGITAL-RETIRED-REFUND-GUIDANCE",
+          "severity": "P1",
+          "status": "RESOLVED_SOURCE_EDITORIAL",
+          "documentIds": [
+            "digital.purchase-delivery-reveal"
+          ],
+          "anchors": [
+            "digital-original-sale-ownership-refund"
+          ],
+          "contradiction": "The article described a supported original-sale refund bridge although current eWaste phases refuse it.",
+          "actualSource": "Digital rejects bundle refunds; eWaste returns final-sale ineligibility at preview and throws on mutation phases.",
+          "resolution": "Marked retained policy/phase records historical only, replaced execution diagram with final-sale/original-command-recovery boundary, preserved stable anchor and provider qualification limits."
+        }
+      ],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+      },
+      "sourceRevalidation": {
+        "reviewDate": "2026-10-09",
+        "artifact": "semantic-documentation-frozen-source-revalidation-2026-10-09.json",
+        "previousDisposition": "PASS_SOURCE_REVIEW",
+        "canonicalArticleBytes": "UNCHANGED",
+        "changedSourceFiles": [
+          "nodics.commerce/modules/baseCommerce/modules/pricing/src/service/defaultPricingPublicationService.js",
+          "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js",
+          "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceOwnershipService.js",
+          "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/persisted-digital-ownership.md",
+          "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js"
+        ],
+        "manuallyReviewedSourceFiles": [
+          "nodics.commerce/modules/baseCommerce/modules/pricing/src/service/defaultPricingPublicationService.js",
+          "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js",
+          "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceOwnershipService.js",
+          "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/persisted-digital-ownership.md",
+          "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js"
+        ],
+        "boundary": "Manual source-editorial review only. Shared hash renewal for a passing scope cannot close an OPEN_CONTENT_GAP scope. No CMS/config/runtime/native writes or financial/provider acceptance."
+      },
+      "remediation": [],
+      "previousRationale": "Product/Pricing/operational Inventory, exact physical reversal, version-2 coupon finality and staff-attestation boundaries remain source-backed. But four Commerce/Fulfillment articles still require LOCAL_SIMULATION and LOCAL class while current owners select SIMULATION via explicit deployment allowlist independent of class. Hash refresh would conceal a real editorial contradiction.",
+      "reviewedAt": "2026-11-27",
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The Commerce summary is a byte-identical article in the current Foundation Component. The same Promotion, Digital and Fulfillment owners retain campaign, transaction and shipping authority; their signed scope and qualification remain independent.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      }
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "backlogPriority": "P0",
+      "requestedAction": "Document canonical CMS data, optional CONTENT_PACK selection, Staged import, review, Online publication, rollback, and rendering.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "canonicalCms": "COVERED_EXISTING_CANONICAL_OWNER_RECORDS",
+        "optionalContentPack": "COVERED_EXISTING_EXPLICIT_SELECTION_AND_SHARED_FOUNDATION_RULES",
+        "stagedImport": "COVERED_EXISTING_GOVERNED_IMPORT",
+        "review": "COVERED_EXISTING_REVIEW_AND_OWNER_APPROVAL",
+        "onlinePublication": "COVERED_EXISTING_MANIFEST_AND_POINTER_BOUNDARY",
+        "rollback": "COVERED_CONCRETE_SHARED_CMS_BASELINE_PROCEDURE",
+        "rendering": "COVERED_POST_ROLLBACK_ARTICLE_NAVIGATION_ACCESS_SEARCH_MEDIA_CHECKS"
+      },
+      "rationale": "Reviewed nImport exact registered pack lookup and retained CMS and Media baseline/target methods against the Staged authoring, exact rollback, qualified Media dependency and original-receipt instructions. Read-only project documentation links validate the manifest and route but grant no import or publish authority. The CMS 0.0.6 source move retains the publishing lifecycle article blocks and the rollback source and signed-actor boundaries. The documentation publishing runbook still requires governed manifest import, staged review, signed Process decision and verified WCMS Online delivery. Media now checks the effective count and byte limits before activating target bytes. A missing or malformed limit holds the operation; Media evidence cannot substitute for the required content decision or delivery receipt. Rechecked documentation installation status, publication flows and rollback before and after BackOffice stopped forwarding the ignored connectionType transport option. The Framework effective profile keeps the sealed coordinate. The operator must still identify the exact release, approve Staged publication through Process and verify the target Online pointer. Verified HTTPS on remote setup and Media calls leaves those authorities intact. Traced the publishing guide against exact CMS version pins and BackOffice documentationBaselineReader and resolveProfileIdentity. A standard documentation profile inherits its profile identity and reader from existing owner data. The 67 explicitly pinned release versions, staged review, exact import receipts and Online approval path remain in force. Verified complete/current and missing-source projections independently. Reverified source pack discovery, ContentPack resolution and BackOffice setup after removing the 66 redundant per-pack enablements. The selected pack is merged with its owner defaults before enablement evaluation; the master capability, explicit per-pack denial and separate publication remain. Media receiver tests distinguish final schema requirements, installed tenant model and independent retained approval. The current operator still reviews exact versions, staged evidence and Process approval before Online publication. Read nImport prepareStaging through copy, validation, cleanup and replay. It resolves nested directories inside the configured private root, exclusively creates the current run, leaves a colliding run untouched and verifies each immutable input immediately before staging. Existing content-pack identity, document publication approval, composition and reconstruction continue to use the manifest, checksum and owner evidence in this guide. Compared the CMS dependency and nPublish initial-state behavior to the publication runbook's cited sequence. An effective positive owner bound constrains CMS graph traversal; absent or unqualified retained Media readiness prevents release. A new revision uses nPublish's configured initial state and rejects an empty or malformed value. Approval, Process decision and Online publication are still separate operations. The publishing runbook requires the Staged actor, original manifest and expected publication revision for rollback. The canonical nPublish lifecycle now rejects a missing, blank or nonmatching revision and refuses invalid current revision bounds before mutation. The separate CMS receipt, Staged/Online transport and actor checks remain in the source reviewed for this article. Checked the Staged documentation import, CMS approval and revision-checked nPublish rollback path against getVersionProvider. A domain mapping with no usable owner rejects before any shared default can activate it. An absent mapping can still use the declared shared version provider. The guide assigns rollback and immutable-document authority to their existing owners. The owner documentation validator and BackOffice router still preserve the staged approval route, release source checksums and governed publishing path. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. Rechecked content-pack installation, CMS publication and its history-capacity fixture against the documentation publishing procedure. Pack identity, installation history, manifest version and checksum checks remain independent of owner publication approval. The generated-model reads use the effective first-page and size bounds while preserving the original tenant and correlation query. A source pack, including reference-only catalogues, does not activate Online content. The existing history test retains its cap and no-truncation assertions. Reviewed all four secured System content-pack status/import routes and CMS baseline callers. The server or CMS supplies the routed tenant. nImport now rejects a missing, malformed or mismatched tenant before looking up a pack or reading/staging its files. Status and import remain distinct, and CMS publication and approval remain separate. The documentation procedure already uses a tenant-scoped operator. The existing documentation publication process still uses a private nImport staging directory. The selected physical data directory now resolves through Data Core, with the same segment, real path, symlink, and collision checks in the content-pack reader. Staged content, Workflow approval, Online admission and historical receipt identities remain independently verified. New publication requests use the schema-owned STAGED default. A conflicting initial state is rejected before persistence; validation uses the authenticated tenant’s nonnegative dependency ceiling, including zero. The current runbook still requires independent human review, a committed publication receipt and a validated Online pointer. Diagnostics or configured setup limits confer no approval. The publishing runbook identifies agoraCatalog in the agora accelerator as the physical owner of Apparel product data. It points to the Apparel authoring guide. WCMS continues to own Staged authoring and Online publication through original Process reviews. The current full library preserves both prior recursive releases.",
+      "evidence": [
+        {
+          "documentId": "docs.documentation-publishing-runbook",
+          "anchors": [
+            "docsDocumentationPublishingRunbook-1-source-map",
+            "docsDocumentationPublishingRunbook-2-publishing-model",
+            "docsDocumentationPublishingRunbook-3-authoring-steps",
+            "docsDocumentationPublishingRunbook-4-generated-data-contract",
+            "docsDocumentationPublishingRunbook-5-review-and-online-activation",
+            "docsDocumentationPublishingRunbook-6-customization-and-extension-guidance",
+            "docsDocumentationPublishingRunbook-7-common-mistakes",
+            "docsDocumentationPublishingRunbook-8-verification",
+            "docs-publishing-module-ownership-composition",
+            "docs-publishing-references-pictures-checks",
+            "docsPublishingRunbook-functional-visibility-and-record-ownership"
+          ]
+        },
+        {
+          "documentId": "wcms.publishing-lifecycle",
+          "anchors": [
+            "wcmsPublishingLifecycle-3-running-example"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService.js",
+        "nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService.js",
+        "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService.js",
+        "nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService.js",
+        "nodics.wcms/modules/cms/src/service/publication/defaultCmsMediaDependencyReadinessService.js",
+        "nodics.platform/modules/backoffice/src/router/routers.js",
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+        "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationAdapterService.js",
+        "nodics.wcms/modules/cms/test/cmsPublicationHistoryCapacity.test.js",
+        "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTargetService.js",
+        "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationModuleTransportService.js",
+        "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationVersionProviderService.js",
+        "nodics.wcms/modules/cms/test/cmsMediaDependencyReadinessContract.test.js",
+        "nodics.wcms/modules/media/test/mediaRetainedPublicationContract.test.js",
+        "nodics.wcms/modules/media/test/mediaPublicationIntegrationContract.test.js"
+      ],
+      "sourceFindings": [
+        "BackOffice forwards applicationInitialization reason/correlation and delegated human requestedBy to a fixed profile-owned baseline endpoint; internal CMS rollback is not a public human-token shortcut.",
+        "CMS baseline rollback requires state ONLINE and previousOnlineVersion, then passes current expectedRevision to nPublish.rollback.",
+        "nPublish transitions ROLLING_BACK, invokes the version provider and domain hook, and records ROLLED_BACK or FAILED/ROLLBACK_FAILED; pointer recovery does not revert source/imported records or physical assets.",
+        "BackOffice invoke enters deferred setup only for profiles declaring required AFTER_PUBLICATION steps. This optional operational branch does not grant documentation publication, alter pack composition or bypass CMS/Media approval/rollback.",
+        "Content-pack status/install and application prepare/reconcile/rollback retain distinct permissions and runtime-admin mutation groups. Scoped initiate broadens only selected operator dispatch; it grants no documentation approval or rollback.",
+        "CMS baseline actorRequest requires bounded delegated human identity; rollback requires ONLINE plus previousOnlineVersion and passes current publication.revision to nPublish. The runbook correctly requires fresh decision/readback and separates pointer recovery from source/imported records, physical Media and cache.",
+        "Exact-plan observations and scoped business stages do not alter CONTENT_PACK includes/referenceCatalogues or independent selection/import/review/publication. Renewing these shared source pins does not close the Axis content gap."
+      ],
+      "correctnessAndCoverageLimitations": [
+        "Current test rereview substitutes for unavailable historical test bytes, not for any claimed recovered diff.",
+        "No content pack installation, approval, rollback, Online pointer operation, browser rendering or Media delivery was executed."
+      ],
+      "remediation": [],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+      },
+      "remediationPriority": "P0",
+      "sourceRevalidation": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed the retained publication target and its private-delivery test against the publishing and rollback sections. Access to retained metadata is checked before reading the protected bytes. The Staged import, approval, exact checksum, retained playback and Online access steps keep separate evidence.",
+        "sourceChanges": {
+          "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTargetService.js": {
+            "previous": "504801ff5d3e174e3394d8b39f7571c4b67389086dd3c2e06ae8c2813763743b",
+            "current": "a79fc9de2b7973a6e675e8ffe1aa51ce35a10acac94a99a17de9730f92fb1105"
+          },
+          "nodics.wcms/modules/media/test/mediaRetainedPublicationContract.test.js": {
+            "previous": "63ec05f0eb021c3e8e6bcfce83f995ff33c3946ab7304676e3411b146f68f97d",
+            "current": "9e37fea179b965238dfde2ae8b7063244338963cbc627820df3890767a16add0"
+          }
+        },
+        "canonicalSections": 12
+      },
+      "reviewedAt": "2026-11-27",
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The publishing runbook identifies agoraCatalog in the agora accelerator as the physical owner of Apparel product data. It points to the Apparel authoring guide. WCMS continues to own Staged authoring and Online publication through original Process reviews. The current full library preserves both prior recursive releases.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      }
+    },
+    {
+      "item": "Service runtime and override precedence",
+      "backlogPriority": "P1",
+      "requestedAction": "Document generated services, virtual service behavior, override precedence, and extension safety.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "generatedServices": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "virtualServiceBehavior": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "overrides": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "extensionSafety": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES"
+      },
+      "rationale": "The service-runtime successor documents the shared credential, receiver placement, separate protected approval, TLS, capture qualification, two-node isolation, protected Process lifecycle and credential denial on the disposable runtime. The actual initializer binds the owner logger to modules with a postInit-only hook. The effective layers, grouped entity order and first failure after sibling settlement are preserved. The current nDynamo pipeline resolves the exact module, eligible tenant and logical Search model before invoking the selected index work. Activation builds raw schemas, models, generated common-derived services, facades and controllers before exposing routes. The ordinary startup sequence and service overlay order in the article still apply. The current pipeline test exercised real success and refusal continuations. The previous source file could not be recovered at its pinned hash, so this review uses the complete current implementation. The scoped nDynamo approval is rechecked against the proposed effective schema immediately before activation. Startup and approved rollback retain their distinct paths. Source declaration, generated model and selected routes are still resolved through their existing owners. The documented order and override rules hold on both Native receivers that compose Dynamo. The project reference-pack reader resolves the registered Framework group and the business domain before composition. The service loader still applies the generated baseline first and overlays authored members in indexed module order. The existing nine guide sections describe that behavior. The Foundation overview retains the original article blocks at the selected Component path. Reviewed the service-runtime boundaries in the same current composition; the updated physical pointer leaves API and business service ownership unchanged.",
+      "evidence": [
+        {
+          "documentId": "foundation.service-runtime-overrides",
+          "anchors": [
+            "foundationServiceRuntimeOverrides-2-resolution-flow",
+            "foundationServiceRuntimeOverrides-3-precedence-contract",
+            "foundationServiceRuntimeOverrides-4-operational-evidence",
+            "foundationServiceRuntimeOverrides-6-customization-and-extension-guidance"
+          ]
+        },
+        {
+          "documentId": "framework.module-loading-service-precedence",
+          "anchors": [
+            "frameworkModuleLoadingServicePrecedence-1-loading-order",
+            "frameworkModuleLoadingServicePrecedence-3-customization-and-extension"
+          ]
+        },
+        {
+          "documentId": "configuration.framework-startup-lifecycle",
+          "anchors": [
+            "configurationFrameworkStartupLifecycle-7-file-and-artifact-loading",
+            "configurationFrameworkStartupLifecycle-11-entity-lifecycle-hooks"
+          ]
+        },
+        {
+          "documentId": "framework.release-upgrade-compatibility",
+          "anchors": [
+            "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js",
+        "nodics.foundation/modules/nConfig/src/service/defaultFilesLoaderService.js",
+        "nodics.foundation/modules/nConfig/src/service/defaultInfraService.js",
+        "nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaActivatedPipelineService.js",
+        "nodics.foundation/modules/nService/vService/src/service/procs/get/defaultModelsGetInitializerService.js",
+        "nodics.foundation/modules/nConfig/src/utils/utils.js"
+      ],
+      "sourceFindings": [
+        "Generated baseline service/facade/controller artifacts load before indexed authored layers; lodash member merging preserves earlier methods not replaced by the later export.",
+        "Filename-derived identity, active module index and xNodics.memberOrigins/overrideTrace determine effective members; no automatic super-call or exception fallback is implied.",
+        "Entity initialization and finalization run services, facades and controllers in order. Within each group the initializer awaits started siblings before rethrowing the first observed failure. A module containing only a postInit hook receives its logical owner logger.",
+        "vService initializes version-aware CURRENT/HISTORY/exact-version reads and safety checks; it is not a remote or development fallback service."
+      ],
+      "correctnessAndCoverageLimitations": [
+        "Six disposable Native compositions independently checked build, startup, authority restart, denied credential use and failure cleanup. The suite did not inspect every loaded member origin or qualify an installed or external environment.",
+        "Another initializer or canonical article change requires revalidation of the affected source."
+      ],
+      "remediation": [
+        "Added base and overlay implementations plus expected retained validate and winning describe member.",
+        "Explained effective hooks, generated baseline, member origins and propagated override failures.",
+        "Replaced the cited module-precedence article's non-runtime service/extends metadata example.",
+        "Documented verified default-tenant credentials, exact deployment scope, protected approval revocation, cold trusted TLS and the separate Process and Communication lifecycle outcomes."
+      ],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+      },
+      "remediationPriority": "P1",
+      "reviewedSourceAnchors": [
+        {
+          "file": "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js",
+          "anchors": [
+            "loadModules",
+            "loadServices",
+            "initEntities",
+            "initServices",
+            "finalizeEntities",
+            "finalizeServices"
+          ]
+        },
+        {
+          "file": "nodics.foundation/modules/nConfig/src/service/defaultFilesLoaderService.js",
+          "anchors": [
+            "recordArtifactContribution",
+            "memberOrigins",
+            "overrideTrace"
+          ]
+        }
+      ],
+      "reviewedAt": "2026-11-27",
+      "sourceRevalidation": {
+        "reviewer": "Codex",
+        "assessment": "The initializer checks the actual project ancestry when resolving module roots. Schema activation selects the effective tenant and logical model, awaits materialization and propagates failure. The current and projected Native loaders preserve activation and override order on all seven receivers. The documented extension and service ownership boundaries still hold.",
+        "sourceChanges": {
+          "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": {
+            "previous": "df4189b2831bf079fec8a1c3988cde58fe392880e73a34f594e29474f1fe3153",
+            "current": "dd97bc5efaba22a49b86a309d07f837d2c9fb0b97cfdf9c1a91054df065028ec"
+          },
+          "nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaActivatedPipelineService.js": {
+            "previous": "a65347945783eac69da781485808ce470e9dd8ebb0b896cd99a2631c44c7b5ba",
+            "current": "ecf16b8fcbf501ef9797c1227653ed9dacb360eadb1fbe23ea81e4fdfddfb074"
+          },
+          "nodics.foundation/modules/nConfig/src/utils/utils.js": {
+            "previous": "90a5856e72903015e387a4792e75e20bf87f6ece09a9b41d78d299d070e4572d",
+            "current": "84223018185407ec3b31b41fee32d82cc300522eec137ef90551639ad9a794d4"
+          }
+        },
+        "canonicalSections": 9,
+        "unusedImportReview": {
+          "date": "2026-11-26",
+          "assessment": "Removing the listed imports preserves every executable expression and source-backed article claim for this item. The seven Native loader projections and eleven MongoDB, Workflow, NMS and OTP owner cases passed.",
+          "files": [
+            {
+              "file": "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js",
+              "previousSha256": "dd97bc5efaba22a49b86a309d07f837d2c9fb0b97cfdf9c1a91054df065028ec",
+              "currentSha256": "5af84bd1f152de222a36bc5c43a98f331faae769ab1c5999dd9c11dc7e71da5a",
+              "removedUnusedImports": [
+                {
+                  "binding": "util",
+                  "dependency": "util"
+                }
+              ]
+            }
+          ]
+        },
+        "latestImplementationReview": {
+          "assessment": "The scoped nDynamo approval is rechecked against the proposed effective schema immediately before activation. Startup and approved rollback retain their distinct paths. Source declaration, generated model and selected routes are still resolved through their existing owners. The documented order and override rules hold on both Native receivers that compose Dynamo.",
+          "changedSources": [
+            {
+              "file": "nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaActivatedPipelineService.js",
+              "previous": "3b50a2ffe0ce67510f9fa41fb53da9d98a091b6cb5d10fc1b14bc750c21a51ff",
+              "current": "d8cae1c8b750d8c1a0ebca00986ca2adbfcf94359f2a3ea934afda7b488e702e"
+            }
+          ],
+          "canonicalSections": [
+            {
+              "documentId": "foundation.service-runtime-overrides",
+              "anchors": [
+                "foundationServiceRuntimeOverrides-2-resolution-flow",
+                "foundationServiceRuntimeOverrides-3-precedence-contract",
+                "foundationServiceRuntimeOverrides-4-operational-evidence",
+                "foundationServiceRuntimeOverrides-6-customization-and-extension-guidance"
+              ]
+            },
+            {
+              "documentId": "framework.module-loading-service-precedence",
+              "anchors": [
+                "frameworkModuleLoadingServicePrecedence-1-loading-order",
+                "frameworkModuleLoadingServicePrecedence-3-customization-and-extension"
+              ]
+            },
+            {
+              "documentId": "configuration.framework-startup-lifecycle",
+              "anchors": [
+                "configurationFrameworkStartupLifecycle-7-file-and-artifact-loading",
+                "configurationFrameworkStartupLifecycle-11-entity-lifecycle-hooks"
+              ]
+            },
+            {
+              "documentId": "framework.release-upgrade-compatibility",
+              "anchors": [
+                "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+              ]
+            }
+          ]
+        },
+        "referencePackSelectionReview": {
+          "receipt": "semantic-documentation-agora-pack-service-precedence-revalidation-2026-11-27.json",
+          "assessment": "The project reference-pack reader resolves the registered Framework group and the business domain before composition. The service loader still applies the generated baseline first and overlays authored members in indexed module order. The existing nine guide sections describe that behavior."
+        }
+      },
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The Foundation overview retains the original article blocks at the selected Component path. Reviewed the service-runtime boundaries in the same current composition; the updated physical pointer leaves API and business service ownership unchanged.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "backlogPriority": "P1",
+      "requestedAction": "Document workflow definitions, transitions, tasks, callbacks, history, and operator visibility.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "definitions": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "transitions": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "tasks": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "callbacks": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "history": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "operatorVisibility": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES"
+      },
+      "rationale": "Read the Process action registry, authored graph, callback sender, task/instance validation and Staged CMS receiver resolution. Current scoped owner approval supplies an adopted remote action, and revocation prevents fresh use. A CMS callback requires the completed human decision, fixed task and original tenant identity, discovers the Staged receiver or admits an intentional target extension, and fails on ambiguity. CMS still validates the expected revision and records its own lifecycle. The BPM guide documents both fresh admission and retained original recovery. Traced nbpm initialization from its normal local branch to the selected Workflow /item/init operation. The remote owner call keeps original tenant and publication authority, requires verified HTTPS and refuses redirects. The Workflow guide correctly reserves definition versions, instance operations, receipts and publication approval for their respective owners. Checked Workflow decision callbacks and CMS publication workflow calls through nService and nRouter. An explicit node or connection selection survives; an omitted connection uses the registered aggregate endpoint. Callbacks still bind the original signed actor, tenant, target publication and decision. Node-specific and remote HTTPS calls retain their independent checks. Reviewed the Workflow owner transport declarations against Process action dispatch, callback target resolution, the CMS human-review route and nbpm's optional target node. Ordinary aggregate HTTPS selection follows the exact module/connection and publication authority; an explicit adapter annotation remains available. Removal of the two inherited aggregate labels leaves the action claim, completed human-task correlation, signed tenant, callback idempotency and approved Staged CMS target as described in the Process source map. Checked the Workflow and BPM map against Process definition, action configuration and runtime execution. Graph references still resolve to registered or adopted operations. Removing an unread global allow-unregistered flag does not grant an action, and remote adapters apply their scoped timeout. Runtime expiry must be finite and valid. Generated reads use the supported page size and first page under the original tenant, filter and sort. The guard, human task, signed approval and retired-action behavior described in the guide are unchanged. The Process callback routes to Staged CMS. The evidence read separately forwards the original scoped human token. A completed decision uses the internal credential, fixed publication/task identifiers and exact CMS success envelope, state and revision; an approved decision additionally needs a target version. The workflow, runtime and action-adapter sections assign process history to Process and publication verification and state changes to CMS. Uncertain callbacks stay recoverable. The Process publication callback still resolves the original operator through Profile and binds the recorded instance, task and target to the existing decision service. Moving the operator lookup onto its exported service preserves the documented decision delivery and the original recovery/checksum boundaries. All three canonical articles retain the cited source map, lifecycle and action anchors. BPM schema save and remove hooks publish initiateWorkflow. A compatible legacy consumer and local initializer or authenticated PUT /item/init receiver must be installed before that dispatch can succeed. Modern Process owns versioned definitions, human tasks, approved actions and bounded publication callbacks; activation supplies no legacy receiver. Compared the original and current source-map table and dispatch paragraph directly to the two owners and exact release identities.",
+      "evidence": [
+        {
+          "documentId": "process.workflow-bpm-source-map",
+          "anchors": [
+            "processWorkflowBpmSourceMap-1-source-map",
+            "processWorkflowBpmSourceMap-2-workflow-model",
+            "processWorkflowBpmSourceMap-3-contract",
+            "processWorkflowBpmSourceMap-5-implementation-handoff",
+            "processWorkflowBpmSourceMap-6-evidence-checklist"
+          ]
+        },
+        {
+          "documentId": "process.runtime-lifecycle",
+          "anchors": [
+            "processRuntimeLifecycle-2-definition-lifecycle",
+            "processRuntimeLifecycle-3-starting-an-instance",
+            "processRuntimeLifecycle-4-task-lifecycle",
+            "processRuntimeLifecycle-5-instance-detail-and-audit",
+            "processRuntimeLifecycle-6-scheduled-triggers"
+          ]
+        },
+        {
+          "documentId": "process.action-adapters",
+          "anchors": [
+            "processActionAdapters-1-safe-default",
+            "processActionAdapters-2-what-is-not-allowed",
+            "processActionAdapters-5-adapter-operating-contract"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.foundation/modules/nbpm/src/service/workflow/defaultWorkflowService.js",
+        "nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionLifecycleService.js",
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js",
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessPublicationDecisionCallbackService.js",
+        "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationWorkflowService.js",
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js",
+        "nodics.process/modules/workflow/config/properties.js"
+      ],
+      "sourceFindings": [
+        "nbpm chooses local initializeWorkflows or authenticated workflow PUT /item/init; CMS requestApproval separately uses Process POST /instances/publication-approval.",
+        "Process publishDraft validates the graph and creates an insertOnly immutable definition version; runtime starts pin a published version and retain task/attempt/incident history.",
+        "Allowlisted cms.applyPublicationDecision requires completed task evidence and resolves to DefaultProcessPublicationDecisionCallbackService.applyPublicationDecision, not the previously invented callback.",
+        "The callback validates target/token/reference/decision and sends POST /publication/process/decision with Process version evidence and deterministic idempotency. Domain authority still applies the decision.",
+        "Operator failure recovery uses Process detail/incidents and domain outcome inspection; retry cannot replace the original stored decision or guarantee compensation of business effects."
+      ],
+      "correctnessAndCoverageLimitations": [
+        "No workflow definition import, instance start, task decision, callback, retry, incident operation or browser task queue was executed.",
+        "Existing source-map and action-adapter operating guarantees are preserved; relocation is not proof that any deployment selected or qualified them."
+      ],
+      "remediation": [
+        "Mapped exact nbpm, Process, callback, domain and publication sources and canonical Process anchors.",
+        "Replaced the fictitious callback string with actual declarative node.action and completed-task policy.",
+        "Added operator correlation, uncertain callback outcome and governed retry boundaries."
+      ],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+      },
+      "remediationPriority": "P1",
+      "reviewedSourceAnchors": [
+        {
+          "file": "nodics.foundation/modules/nbpm/src/service/workflow/defaultWorkflowService.js",
+          "anchors": [
+            "publishToWorkflow",
+            "prepareInvocation"
+          ]
+        },
+        {
+          "file": "nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionLifecycleService.js",
+          "anchors": [
+            "publishDraft"
+          ]
+        },
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessPublicationDecisionCallbackService.js",
+          "anchors": [
+            "applyPublicationDecision"
+          ]
+        },
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js",
+          "anchors": [
+            "requiresCompletedTask",
+            "completedDecisionExecution"
+          ]
+        }
+      ],
+      "reviewedAt": "2026-11-27",
+      "sourceRevalidation": {
+        "unusedImportReview": {
+          "date": "2026-11-26",
+          "assessment": "Removing the listed imports preserves every executable expression and source-backed article claim for this item. The seven Native loader projections and eleven MongoDB, Workflow, NMS and OTP owner cases passed.",
+          "files": [
+            {
+              "file": "nodics.foundation/modules/nbpm/src/service/workflow/defaultWorkflowService.js",
+              "previousSha256": "aa4b2a8a005e363f0617dcc3d6b33bb811baf2aee9d452d05d606bc9793a0440",
+              "currentSha256": "6eb29275795eca32553f971a16125f4cb6476f231a807b4418c8a9d819ec51b2",
+              "removedUnusedImports": [
+                {
+                  "binding": "_",
+                  "dependency": "lodash"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "BPM schema save and remove hooks publish initiateWorkflow. A compatible legacy consumer and local initializer or authenticated PUT /item/init receiver must be installed before that dispatch can succeed. Modern Process owns versioned definitions, human tasks, approved actions and bounded publication callbacks; activation supplies no legacy receiver. Compared the original and current source-map table and dispatch paragraph directly to the two owners and exact release identities.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      }
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "backlogPriority": "P1",
+      "requestedAction": "Document version freeze, upgrade path, rollback, checksum drift, generated manifest policy, and customer extension compatibility.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "versionFreeze": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "upgradePath": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "rollback": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "checksumDrift": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "generatedManifestPolicy": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "customerExtensionCompatibility": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES"
+      },
+      "rationale": "Rechecked the import release reader, prerequisite graph, current-receipt and forceCurrent proof code against the compatibility guide. Changed initialization discovery and owner manifests do not replace exact release version, checksum, previous receipt and run identity. It still documents cross-tenant isolation and explicitly reviewed zero-work recovery. The source-derived module precedence and metadata provenance section remains valid. Rechecked Release and upgrade compatibility against nImport's tooling-only source projection. It uses the same discoverReleases and validateDestination paths as runtime discovery, reads a requested installer payload through its original checksum, and refuses invalid or ambiguous descriptors. This does not write installation history, authorize first use, rebaseline versioned release files or change development-baseline policy. Reviewed the release/upgrade examples against nImport’s keyed owner contribution. The exact release/module, manifest version and checksum are preserved by the normalized preparation descriptor. An explicitly mismatched key is still rejected and a partial new descriptor cannot supply an execution identity. Existing versions and recovery are unchanged. Rechecked nImport release selection and upgrade checks. A pack inherits its owner defaults before the reader evaluates its source selector, with explicit deny honored. Those inputs govern availability. Immutable module, section, version, checksum, explicit adoption and approved receipts still determine the upgrade path. Reviewed the release and compatibility article's version and approval sequence against nPublish lifecycle initialization. New publication revisions receive the effective owner initial state, and a blank or malformed configured state fails before writing. The original retained revision, historical approval, per-version receipt and signed release controls remain unchanged. The compatibility guide preserves the installed version/checksum and original installation and run receipts for recovery. Import success does not authorize publication. Checked the nPublish transition precondition against its separate publication evidence: it rejects missing or nonmatching revisions and reads its owner's initial state; it cannot replace the import receipt or silently approve a publication. The optional Workflow Data Release contribution now checks workflow selection and the Init gate before requesting the receiver role. With Workflow absent, detached Init selection continues through the actual Commerce or Waste recipe. With Workflow present, the same role and Init checks remain mandatory. Exact version, section, predecessor and import receipt matching are unchanged in upgrade and replay. Checked the upgrade guide’s provider-extension and recovery examples against the version-provider admission path. Configured domain null disables that provider even when a shared default is installed. A missing domain key inherits the selected default. Owner contracts continue to require authorization, expected revision, immutable history and denial when the selected provider is unavailable. The release manifest service still validates the specific owner, scope and immutable release identity. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. Rechecked the release compatibility example against the actual nImport release service. Data and receipt lookups keep the signed installation scope. Exact lookups request enough rows to reject ambiguity and the installation listing advances the supported page number until complete. The development zero exception, immutable checksum comparison, active owner, explicit selection and destination rules still match the guide. No installation or release identity changed. Traced release discovery and receipt lookup through the shared nImport tenant check. Regular routed operations use their explicit tenant and compare an authenticated claim when present. A detached internal release operation retains the existing configured bootstrap tenant. Receipt lookups, source checks, versions, hashes and default versus dedicated storage remain as the release compatibility guide describes. Traced generic release planning, Profile-governed dedicated group setup and the real installation and recovery readers. The runbook still requires matching tenant and retained receipt/version for ordinary releases. A Platform administrator may select one active Enterprise through its Profile-governed setup route. Only the resulting request and its awaited import use that directory tenant. The original human identity stays intact and direct, copied, withdrawn and conflicting requests are denied. The release-compatibility guide retains its version/receipt and recovery requirements. Removing the unread importGovernance.rollback.enabled option does not select a rollback method. Best-effort data imports use their attached run hooks; typed first use, update, retained recovery proof, and private release history are unaffected. Compatibility continues to use the existing nPublish publication authority. Fresh requests derive the baseline state from the validated schema and fail closed on conflicting legacy configuration. Current tenant limits and persisted prior request and receipt identities are separate. The release-control guide still accurately requires exact predecessor/replay evidence. nImport refreshes the development baseline in place only when the source and installed versions are both 0.0.0. A nonzero installed release compared with source 0.0.0 is a downgrade and remains subject to the existing refusal. The compatibility article distinguishes the same-version exception, immutable drift and downgrade policy. Axis now uses the same classification and preserves installed receipts. The current nImport owner contract requires exact release/version/checksum, tenant and destination, retains successful rows and rejects ambiguous or running receipts. Zero-work recovery needs the original fenced receipt and explicit forceCurrent; immutable operational sources use forward versions. The compatibility guide’s retained release, receipt and recovery instructions distinguish these from tool-only checksums and development-source refresh. Project manifest authoring still validates and updates only declared development sources and keeps immutable historical release identities and retained roots. The additional source-only check refuses portable native credential literals before writing any checksum. No release schema, member identity, import authority or canonical guide instruction changed. The UTF-8 import decoding default moved to the registered CSV provider without changing the configured path or value observed by that reader. Canonical release identities, source digests, installed receipts, version ordering, prior-data recovery and explicit forward migration stay with nImport. The existing release article and source manifest ledger were checked independently. Verified the release and upgrade article against nImport: storefront preparation now excludes typed documentation profiles. The release folder, declared checksums, exact installed identity and separate authorized upgrade and publication described in the article are preserved. Existing selection and destination checks still decide the execution. Checked the release upgrade and recovery article against the owner manifest reader and its storage controls. Storefront preparation now ignores typed documentation profiles. Only reference selections and the owner's import recipe can drive a release. The exact release identity, development baseline policy, failed-run recovery and separate operator action remain as described. Content packs use their own immutable recursive checksum and are excluded from storefront recipe inference. The Release Upgrade article remains identical in its new physical Component. Reviewed nImport and nTooling selections against the exact active recipe, manifest section, expected version and source membership. Source preflight checks the declared owner files before and after reading. It supplies no installed receipt, business approval or signed recovery evidence.",
+      "evidence": [
+        {
+          "documentId": "framework.release-upgrade-compatibility",
+          "anchors": [
+            "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+            "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+            "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+            "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+            "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+            "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+            "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+        "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js",
+        "nodics.foundation/modules/nConfig/src/service/defaultFilesLoaderService.js",
+        "nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService.js",
+        "nodics.foundation/modules/nData/nImport/import/llm/contracts/README.md",
+        "nodics.foundation/modules/nData/nImport/import/config/properties.js",
+        "nodics.foundation/modules/nTooling/test/applicationDocumentationContract.test.js"
+      ],
+      "sourceFindings": [
+        "isDevelopmentRelease identifies version0.0.0 only; installed nondevelopment same-version checksum drift rejects, while downgrade requires explicit allowDowngrade and is not rollback.",
+        "planForwardRelease requires newer semantic version/source sequence and immutable prior payload, retains historical roots/section identity and rejects frozen drift.",
+        "Catalogue/preflight/execute selection uses exact releaseCode and expectedReleases version; expectedReleases is not a digest signature. CURRENT is skipped and RUNNING cannot be taken over merely by timeout.",
+        "Failed/partial outcomes require secured import-run/installation reconciliation and owner idempotency; a retry is not guaranteed row-level resume.",
+        "Publication rollback delegates to the domain provider; it does not restore deployed overrides/configuration, imported/migrated records or external side effects.",
+        "readContributionPayload/contributionSourceSnapshot validate fixed registered installer, exact current release metadata, destination, declared files, stable detached bytes and full checksum; filesystem/parser failures are sanitized. Contribution bounds do not authorize frozen-byte refresh.",
+        "discoverReleases representedRoots now recognizes declared CONTENT_PACK contentPath roots even without retainedRoots, excluding docs-v001 from accidental DATA_RELEASE discovery without changing explicit selection.",
+        "Current validateUpgradePolicy/isDevelopmentRelease and preparePlan retain version0.0.0 mutability, nondevelopment freeze, allowDowngrade opt-in and version-only expectedReleases checks."
+      ],
+      "correctnessAndCoverageLimitations": [
+        "This closes the named source-editorial discrepancy only; no native import, installed recovery, workflow approval, publication, browser or provider acceptance was performed.",
+        "The prior source snapshot was not recovered for defaultDataReleaseService; current-method review and the previously documented historical-diff limits remain explicit in priorReview.",
+        "Composed docs validation has an independently owned Digital draft-route failure; this owner correction does not weaken or close that gate."
+      ],
+      "remediation": [],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+      },
+      "remediationPriority": "P1",
+      "reviewedSourceAnchors": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+          "anchors": [
+            "isDevelopmentRelease",
+            "getCatalogue",
+            "preflight",
+            "execute",
+            "preparePlan"
+          ]
+        },
+        {
+          "file": "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js",
+          "anchors": [
+            "planForwardRelease",
+            "retainedRoots",
+            "immutable checksum drift"
+          ]
+        },
+        {
+          "file": "nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService.js",
+          "anchors": [
+            "rollback"
+          ]
+        }
+      ],
+      "sourceRevalidation": {
+        "reviewer": "Codex",
+        "assessment": "The Import owner selects the exact files of a manifest section even when a sibling shares its source directory. Explicitly shared files remain eligible. An empty selection cannot borrow a sibling file. Checked the declared-file, allowlist and data-discovery tests and the archived sources behind the 85 frozen Circa business sections.",
+        "sourceChanges": {
+          "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": {
+            "previous": "2b13a58ebf6d021a39281738fbb898843885230c6973a6fc01fa7c3d442cdfff",
+            "current": "07cd7ee4e16cbc2de07fc639728fe138e9ec6e75c9ea183ccb77171cbaf64f2b"
+          }
+        },
+        "canonicalSections": 7,
+        "latestImplementationReview": {
+          "decision": "nImport refreshes the development baseline in place only when the source and installed versions are both 0.0.0. A nonzero installed release compared with source 0.0.0 is a downgrade and remains subject to the existing refusal. The compatibility article distinguishes the same-version exception, immutable drift and downgrade policy. Axis now uses the same classification and preserves installed receipts.",
+          "changedSources": [
+            {
+              "file": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+              "previous": "07cd7ee4e16cbc2de07fc639728fe138e9ec6e75c9ea183ccb77171cbaf64f2b",
+              "current": "4033726e1f0cc728321a3f9be77c29699925bd9ece97b5e3843395517213135a",
+              "comparison": "Exact previous bytes recovered; compared current source"
+            }
+          ],
+          "canonicalSections": [
+            {
+              "documentId": "framework.release-upgrade-compatibility",
+              "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationComponentData.js",
+              "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+              "anchors": [
+                "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+                "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+                "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+                "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+                "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+                "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+                "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+              ]
+            }
+          ]
+        }
+      },
+      "reviewedAt": "2026-11-27",
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The Release Upgrade article remains identical in its new physical Component. Reviewed nImport and nTooling selections against the exact active recipe, manifest section, expected version and source membership. Source preflight checks the declared owner files before and after reading. It supplies no installed receipt, business approval or signed recovery evidence.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      }
+    },
+    {
+      "item": "Internal-only classification register",
+      "backlogPriority": "P2",
+      "requestedAction": "Decide which technical modules remain internal and which broader page owns their explanation.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "internalOnlyDecisions": "COMPLETE_40_FRAMEWORK_CANDIDATES_WITH_EXPLICIT_DECISIONS",
+        "broaderOwnerMapping": "COMPLETE_REAL_OWNER_DOCUMENT_ANCHOR_REASON_AND_REMAINING_GAP",
+        "sourceBasedClassification": "MANUALLY_REVIEWED_IMPLEMENTATION_AND_CONTRACTS_NOT_SCORE"
+      },
+      "rationale": "Rechecked the internal classification against 14 changed source files and the register’s owner anchors. Waste API delegates and WasteReward retains original provenance with fresh governed parity for resumed settlement. The Loyalty method and provider preserve the owning API and saved wallet and amount. Comms controls proof consumption, rechecks sender admission and preserves ambiguous delivery. OpenAI rejects incomplete results and emits one completion in its stream adapter. Stripe sandbox issues offline conformance evidence; Nexus Core contributes profiles and acceptance metadata. None acquired independent data, money or scheduling authority. The table remains a scope index, with provider and application guides documenting the public operations. The CyberSource, PayPal and Visa source READMEs now document the current boundary explicitly. Every listed module reserves a provider name and provides no executable gateway. Fresh Payment operations require a registered and admitted adapter, and historical operations match their original provider receipt. The current classification register names these same three RESERVED_SCAFFOLD boundaries and links their common Payment owner. This review grants no gateway qualification. The local Comms adapter now uses the retained intent code and idempotency key supplied by the dispatcher and rejects incomplete input. Its content-free response still records local deterministic acceptance only. The current register and Communication owner runbook classify it as local simulation. No external send, delivery approval or recipient receipt is produced. The nFacade validator façade continues delegating to the chosen owner service only when that owner implements the public extension. The base now returns a typed unavailable error for an absent hook. Its API, active route metadata and admission are unchanged. The inventory still classifies the facade as a delegation boundary; the hook does not supply a standalone validator, store or runtime authority. Read the current internal-source classification row and its corrected Communication owner destination alongside the Engagement phase decision. The classification of the one-way implemented bridge is accurate. Its old residual sentence describes the former scaffold guidance and is historical: current owner AGENTS records the approved Phase 1C implementation. Its linked Communication integration section explicitly supersedes that sentence, describes the explicit policy, deferred evidence, and lack of automatic resend. The same register correctly classifies discoveryQuery as a query builder: effective owner/profile page limits bound input and the helper grants no domain scope. The protected shared Foundation text and every prior hash are preserved. Traced the Nexus Core classification against the keyed owner recipe in nexusCore/config/properties.js and normalizer in BackOffice. The removed property only echoed the qualified release map key. Nexus remains a source of accelerator contributions, selection evidence and preparation metadata; this change creates no runtime, financial or domain grant. Rechecked WasteReward settlement as a consumer of governed payment and Loyalty ledger authority, using the recorded synthetic evidence decision and current policy before wallet binding, credit and history reconciliation. Its HTTPS call pins the approved receiver and refuses redirects. It creates no separate payment, wallet, provider or transferable approval authority. This preserves the internal classification and historical replay bounds. Traced the four current provider adapters through the shared HTTP helper and bounded response reader. OpenAI, Claude and Gemini retain their provider-specific credential header, payload normalization and failure handling. Ollama retains its separate local protocol and streaming behavior. Provider transport has no budget, employee, tenant or authorization authority of its own. The evidence continues to classify all four as adapters. Compared the current four vendor adapters with the Copilot provider guide's adapter-contracts section. Its old response.text and caller-signal-only claim for Claude and Gemini became inaccurate. The newly staged 0.0.2 operator guide documents the selected connection deadline through body read, pre-dispatch cancellation and redirect refusal, streamed byte limits, incremental Ollama NDJSON versus the single normalized completion from the other three, and uncertain single-dispatch outcomes. The four adapters still own transports alone; authorization, budgets and settlement remain separate. External credentials or live delivery were not used for this source verification. Reviewed the current Discovery Ranking and Ollama adapter classification anchors and their concrete source changes. Ranking still orders existing candidates with PIN, BOOST and BURY, respects stable original-order ties and now takes finite score values from its own configuration including deliberate zero. Ollama validates the effective explicit connection, carries the common abort deadline and bounded reader, preserves actual incremental NDJSON and does not own conversation or budget admission. Both remain correctly classified by the engineering register. Checked the four HTTP providers and the bounded provider guide. The Copilot owner validates the neutral input and each encoded adapter body against the selected byte limit before a credential or network request. The response deadline, redirect refusal, single provider assignment, retention and separate budget accounting still apply. Isolated transport success does not qualify an external paid provider. The Nexus Core manifest now declares the authored publication preparation contract test. Its existing runtime identity, source ownership, authority context, preparation capability and acceptance tooling responsibilities are unchanged. Nexus Core still contributes descriptors and does not import content or assume CMS, media or settlement ownership. WasteReward contributes its access definitions to eligible Init receivers through the nImport graph; explicit receiver policy and EXPLICIT installation still apply. This correction affects its agent guidance only. WasteReward remains the authority for the frozen reward evidence that settlement and recovery consume, as described by its referenced classification article. Waste material-value reads still require the signed subject and exact current Profile customer or employee evidence. The capability resolves the existing logical Profile client by default and accepts the deployment's explicitly configured alternative. Its separate settlement/financial evidence and provider qualification are still required. Receiver discovery does not promote this internal client to a new executable or financial authority. The internal integration register still classifies Discovery mapping/ranking/source, Rules operators, Waste rewards, Staged CMS, SMTP, payment methods, callback security and Facade by their actual direction and authority, without promoting their adapters to owner systems. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. The Provider usage/budget article now describes the current database-driven enterprise and employee allocation and token reservation workflow. The selected provider, its credentials and invocation checks stay separate from budget ownership. There is no recurring budget enablement requirement in nConfig or nDynamo. The original release and sealed source members are retained for replay. The generic service-authenticated Communication callback returns the supplied provider reference and status with a receipt time; it has no delivery-attempt write. The 0.0.6 owner article distinguishes the generic route from a future qualified provider reconciliation. The Engagement bridge still requires explicit policy, and its deferred outcome leaves domain state unchanged. Payment Provider Core separately rejects non-finite or out-of-window callback times before any replay lookup. It remains a reusable verifier with no installed payment gateway authority. Re-exercised all four Payment method preparations against their distinct method requirements and identical scoped frozen projection. Their owner guides and method comments now describe these exact boundaries. Bank Transfer, Card, Cash on Delivery and Wallet do not perform a provider operation or persist a payment. This preserves the method versus provider classification in the register. Compared the three payment provider packages to their actual registrations and directories. CyberSource, PayPal and Visa reserve names and load no gateway adapter. Their corrected package descriptions now state that precisely. The internal-only classification and its requirement for owner qualification before offering any of the three services remain applicable. Discovery ranks or constructs typed queries on behalf of its caller and selects request-bound defaults. It continues to provide generic query and scoring behavior: the Commerce owner supplies its stored signed product/rule projections, original tenant and independent ranking participation. Its adapters do not become business data or publication authorities. The Comms Verification service issues stored challenges only when the deployment and signed tenant allow it, carries issued attempt/expiry on that specific challenge, and restricts successful proof lifetime to that tenant policy. Its pure helper and typed API retain their previous scope. Source release 0.0.7 explains this dependency and the tenant-scoped Inbox query ceiling/field projection in communication.overview. The provider-runbook article retains its original scope in the combined component source. The Loyalty Reward payment method still verifies and prepares the trusted pay request, including the signed tenant, before the separate provider accesses the governed wallet. The method itself has no wallet mutation or independently deployed payment processing authority. The three provider package handoffs now accurately state their empty source boundaries. Visa, PayPal and CyberSource still contribute no provider transaction service, independently of the callback verifier and working method preparation services. The internal-only source classification retains its qualification boundary. Compared the restored current register and its 14 owning guides. Discovery keys active provider registration by exact owner/type. Waste API delegates the routed request. The Rules operator, outcome and property registries retain typed, registered-only evaluation. Engagement emits Communication intents and leaves domain state intact after a deferred handoff. The Payment callback owner checks its governed replay store; Gemini retains credential-handle resolution and provider normalization. Coverage and backlog correctly point to Apparel and agoraCatalog. The selected quick-start runs seven Native backends, starts Axis separately and uses trusted HTTPS sign-in. None of those source checks are installed or externally delivered evidence.",
+      "evidence": [
+        {
+          "documentId": "reference.internal-source-boundary-register",
+          "anchors": [
+            "referenceInternalSourceBoundaryRegister-1-business-problem",
+            "referenceInternalSourceBoundaryRegister-2-classification-flow",
+            "referenceInternalSourceBoundaryRegister-3-register",
+            "referenceInternalSourceBoundaryRegister-4-classification-contract",
+            "referenceInternalSourceBoundaryRegister-5-customization-and-extension-guidance",
+            "referenceInternalSourceBoundaryRegister-6-promotion-rules",
+            "referenceInternalSourceBoundaryRegister-7-common-mistakes",
+            "referenceInternalSourceBoundaryRegister-8-verification"
+          ]
+        },
+        {
+          "documentId": "discovery.search-indexing",
+          "anchors": [
+            "discoverySearchIndexing-8-current-implementation-coverage"
+          ]
+        },
+        {
+          "documentId": "accelerators.circa-operations-rewards",
+          "anchors": [
+            "acceleratorsCircaOperationsRewards-1-staff-roles-and-resource-boundaries",
+            "acceleratorsCircaOperationsRewards-5-rewards-and-settlement",
+            "circa-downstream-waste-owner-boundaries",
+            "acceleratorsCircaOperationsRewards-3-assets-receipt-and-ownership"
+          ]
+        },
+        {
+          "documentId": "loyalty.wallets-rewards-ledger",
+          "anchors": [
+            "loyaltyWalletsRewardsLedger-3-source-map",
+            "loyaltyWalletsRewardsLedger-9-capture",
+            "loyaltyWalletsRewardsLedger-8-reserve",
+            "loyaltyWalletsRewardsLedger-4-owner-model",
+            "loyaltyWalletsRewardsLedger-12-reward-payment-provider-checkout-pattern"
+          ]
+        },
+        {
+          "documentId": "rules.deterministic-evaluation",
+          "anchors": [
+            "rules-evaluation-customize-and-extend-safely"
+          ]
+        },
+        {
+          "documentId": "wcms.publishing-lifecycle",
+          "anchors": [
+            "wcmsPublishingLifecycle-1-why-separate-staged-and-online"
+          ]
+        },
+        {
+          "documentId": "communication.overview",
+          "anchors": [
+            "communicationOverview-6-verification-journey",
+            "communicationOverview-8-engagement-integration"
+          ]
+        },
+        {
+          "documentId": "communication.provider-runbooks",
+          "anchors": [
+            "communicationProviderRunbooks-10-sms-injected-sandbox-configuration",
+            "communicationProviderRunbooks-5-email-controlled-smtp-configuration",
+            "communicationProviderRunbooks-1-implemented-modes-and-limits"
+          ]
+        },
+        {
+          "documentId": "copilot.provider-usage-budgets",
+          "anchors": [
+            "copilot-provider-adapter-contracts",
+            "copilotProviderUsageBudgets-4-verification-and-failure-recovery"
+          ]
+        },
+        {
+          "documentId": "commerce.payment-provider-boundaries",
+          "anchors": [
+            "commercePaymentProviderBoundaries-2-boundary-model",
+            "commercePaymentProviderBoundaries-3-safe-payload-contract",
+            "commercePaymentProviderBoundaries-5-implementation-handoff"
+          ]
+        },
+        {
+          "documentId": "applications.nexus-data-content-guide",
+          "anchors": [
+            "applicationsNexusDataContentGuide-2-release-layout"
+          ]
+        },
+        {
+          "documentId": "foundation.overview",
+          "anchors": [
+            "foundationOverview-5-request-processing-model",
+            "foundationOverview-8-developer-workflow"
+          ]
+        },
+        {
+          "documentId": "reference.source-backed-documentation-coverage-audit",
+          "anchors": [
+            "referenceSourceBackedDocumentationCoverageAudit-1-audit-method"
+          ]
+        },
+        {
+          "documentId": "reference.documentation-gap-backlog",
+          "anchors": [
+            "referenceDocumentationGapBacklog-2-classification-policy"
+          ]
+        },
+        {
+          "documentId": "framework.local-quick-start",
+          "anchors": [
+            "frameworkLocalQuickStart-1-quick-path"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.docs/scripts/audit-source-coverage.mjs",
+        "nodics.discovery/modules/discoveryMapping/src/service/defaultDiscoveryFieldPolicyService.js",
+        "nodics.discovery/modules/discoveryRanking/src/service/defaultDiscoveryRankingEngineService.js",
+        "nodics.discovery/modules/discoverySource/src/service/defaultDiscoverySourceRegistryService.js",
+        "nodics.waste/modules/wasteApi/src/router/routers.js",
+        "nodics.waste/modules/wasteApi/src/controller/defaultWasteInternalController.js",
+        "nodics.waste/modules/wasteApi/src/facade/defaultWasteInternalFacade.js",
+        "nodics.loyalty/modules/loyaltyProgram/src/schemas/schemas.js",
+        "nodics.loyalty/modules/loyaltyRedemption/src/schemas/schemas.js",
+        "nodics.loyalty/modules/loyaltyReservation/src/schemas/schemas.js",
+        "nodics.loyalty/modules/loyaltyRewardType/src/schemas/schemas.js",
+        "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOperatorService.js",
+        "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOutcomeRegistryService.js",
+        "nodics.rulesEngine/modules/rulesCore/src/service/defaultRulePropertyCatalogueRegistryService.js",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService.js",
+        "nodics.waste/modules/wasteReward/src/schemas/schemas.js",
+        "nodics.wcms/modules/cmsStaged/src/schemas/schemas.js",
+        "nodics.commerce/modules/payment/modules/paymentMethods/modules/loyaltyRewardPayment/src/service/defaultLoyaltyRewardPaymentMethodService.js",
+        "nodics.communication/modules/commsVerification/src/service/defaultCommunicationVerificationService.js",
+        "nodics.communication/modules/smsCommsProvider/src/service/defaultSmsCommunicationProviderService.js",
+        "nodics.communication/modules/smtpCommsProvider/src/service/defaultSmtpCommunicationProviderService.js",
+        "nodics.copilot/modules/copilotProviders/modules/ollamaProvider/src/service/defaultOllamaCopilotProviderAdapterService.js",
+        "nodics.copilot/modules/copilotProviders/modules/ollamaProvider/AGENTS.md",
+        "nodics.waste/modules/wasteCompliance/src/schemas/schemas.js",
+        "nodics.waste/modules/wasteCompliance/AGENTS.md",
+        "nodics.waste/modules/wasteMovement/src/schemas/schemas.js",
+        "nodics.waste/modules/wasteMovement/AGENTS.md",
+        "nodics.waste/modules/wasteReceipt/src/schemas/schemas.js",
+        "nodics.waste/modules/wasteReceipt/AGENTS.md",
+        "nodics.accelerators/modules/waste/modules/wasteRecycling/src/service/defaultWasteRecyclingHandoffContractService.js",
+        "nodics.copilot/modules/copilotProviders/modules/openAiProvider/src/service/defaultOpenAiCopilotProviderAdapterService.js",
+        "nodics.copilot/modules/copilotProviders/modules/openAiProvider/AGENTS.md",
+        "nodics.discovery/modules/discoveryQuery/src/service/defaultDiscoveryQueryBuilderService.js",
+        "nodics.engagement/modules/engagementComms/src/service/defaultEngagementCommunicationService.js",
+        "nodics.engagement/modules/engagementComms/AGENTS.md",
+        "nodics.commerce/modules/payment/modules/paymentMethods/modules/bankTransferPayment/src/service/defaultBankTransferPaymentMethodService.js",
+        "nodics.commerce/modules/payment/modules/paymentMethods/modules/cardPayment/src/service/defaultCardPaymentMethodService.js",
+        "nodics.commerce/modules/payment/modules/paymentMethods/modules/cashOnDeliveryPayment/src/service/defaultCashOnDeliveryPaymentMethodService.js",
+        "nodics.commerce/modules/payment/modules/paymentMethods/modules/walletPayment/src/service/defaultWalletPaymentMethodService.js",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/paymentProviderCore/src/service/defaultPaymentCallbackSecurityService.js",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/stripeProvider/src/service/defaultStripeSandboxAdapterService.js",
+        "nodics.communication/modules/localCommsProvider/src/service/defaultLocalCommunicationProviderService.js",
+        "nodics.copilot/modules/copilotProviders/modules/claudeProvider/src/service/defaultClaudeCopilotProviderAdapterService.js",
+        "nodics.copilot/modules/copilotProviders/modules/claudeProvider/AGENTS.md",
+        "nodics.copilot/modules/copilotProviders/modules/geminiProvider/src/service/defaultGeminiCopilotProviderAdapterService.js",
+        "nodics.copilot/modules/copilotProviders/modules/geminiProvider/AGENTS.md",
+        "nodics.copilot/modules/copilotProviders/modules/mockProvider/src/service/defaultCopilotMockProviderAdapterService.js",
+        "nodics.accelerators/modules/nexus/modules/nexusCore/package.json",
+        "nodics.accelerators/modules/nexus/modules/nexusCore/config/properties.js",
+        "nodics.accelerators/modules/nexus/modules/nexusCore/AGENTS.md",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/cyberSourceProvider/package.json",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/cyberSourceProvider/README.md",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/cyberSourceProvider/AGENTS.md",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/paypalProvider/package.json",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/paypalProvider/README.md",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/paypalProvider/AGENTS.md",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/visaProvider/package.json",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/visaProvider/README.md",
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/visaProvider/AGENTS.md",
+        "nodics.foundation/modules/nFacade/src/facade/common.js",
+        "nodics.foundation/modules/nFacade/src/facade/cache/defaultCacheFacade.js",
+        "nodics.foundation/modules/nFacade/src/facade/validator/defaultValidatorFacade.js",
+        "nodics.foundation/modules/nSetup/package.json",
+        "nodics.foundation/modules/nSetup/AGENTS.md",
+        "nodics.waste/modules/wasteReward/llm/contracts/material-value.md",
+        "nodics.waste/modules/wasteReward/src/service/defaultWasteMaterialValueSettlementService.js",
+        "nodics.waste/modules/wasteReward/AGENTS.md",
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/bundle-holdings-and-gifts.md"
+      ],
+      "sourceFindings": [
+        {
+          "id": "DOC-INTERNAL-WASTE-REWARD-MATURITY",
+          "severity": "P2",
+          "documentIds": [
+            "reference.internal-source-boundary-register",
+            "accelerators.circa-operations-rewards"
+          ],
+          "anchors": [
+            "referenceInternalSourceBoundaryRegister-3-register",
+            "acceleratorsCircaOperationsRewards-5-rewards-and-settlement"
+          ],
+          "contradiction": "wasteReward row remains SCHEMA_DEFINED and assessment-only; linked reward section omits its implemented material-value assessment/release workflow.",
+          "actualSource": "WasteReward material-value policy/batch/claims and release coordinator validate recycler-payment allocation coverage, freeze CREDIT_PENDING, call original-key Loyalty earning and require matching ledger for COMPLETED. They never execute recycler payment or directly mutate balances.",
+          "correction": "Retain BROADER_GUIDE but update row maturity/source paths and linked guide to the implemented payment-evidence-gated original-contributor workflow. Preserve governed rates, pending same-key recovery, Loyalty-only accounting and separate qualified-provider/installed-transaction acceptance.",
+          "status": "RESOLVED_SOURCE_EDITORIAL",
+          "resolution": "Retain BROADER_GUIDE but update row maturity/source paths and linked guide to the implemented payment-evidence-gated original-contributor workflow. Preserve governed rates, pending same-key recovery, Loyalty-only accounting and separate qualified-provider/installed-transaction acceptance."
+        },
+        {
+          "id": "DOC-INTERNAL-CARBON-OWNERSHIP",
+          "severity": "P1",
+          "documentIds": [
+            "accelerators.circa-operations-rewards"
+          ],
+          "anchors": [
+            "acceleratorsCircaOperationsRewards-3-assets-receipt-and-ownership"
+          ],
+          "blockIndex": 13,
+          "contradiction": "Attached illustrative carbon can move with an asset while historical approval rewards remain with the original contributor.",
+          "actualSource": "Digital bundle contract keeps certificate and realized-carbon components independently selected under component owners. Transfers do not move original contributor history, future allocations or material-value entitlements.",
+          "correction": "Forward-correct coupled ownership to independently selected certificate/realized-carbon holdings; preserve original contributor entitlements. Do not imply projected carbon is transferable or realized/certified impact.",
+          "status": "RESOLVED_SOURCE_EDITORIAL",
+          "resolution": "Forward-correct coupled ownership to independently selected certificate/realized-carbon holdings; preserve original contributor entitlements. Do not imply projected carbon is transferable or realized/certified impact."
+        },
+        "Follow-up source review: the coverage walker now excludes only canonical runtime-generated src/controller/gen, src/facade/gen and src/service/gen adapters. Authored package boundaries, sourceCoverage declarations, internal-only classification criteria and maturity vocabulary are unchanged. This makes source triage reproducible before and after runtime generation; it does not claim generated adapters as authored capability coverage. The existing internal-classification explanation remains correct. The scope regression proves generated adapter presence cannot alter the source report."
+      ],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+      },
+      "sourceRevalidation": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed Discovery field visibility and the nSetup inheritance change against the public and internal scope register. An invalid field list fails before exposure. nSetup refers to the root and Foundation contracts. These changes preserve the declared audiences and the implementing owners in the 15 cited documents.",
+        "sourceChanges": {
+          "nodics.discovery/modules/discoveryMapping/src/service/defaultDiscoveryFieldPolicyService.js": {
+            "previous": "c2bcf97bb72a6c024c6dbed141e8b3110bbdf79883cf7decba4ff3e47f12379e",
+            "current": "baffec23d546fcb68b1cb16033815f18172f4ccaf039e9c3531a306ef5fdda16"
+          },
+          "nodics.foundation/modules/nSetup/AGENTS.md": {
+            "previous": "ee724c11eebcbc2eda74f4c2244b43a9dd9323a6069cad0d3945fafdbc39cfb8",
+            "current": "63553b033eba35403630c619c9149ea27f942b6fa2f03d818755c52311b3c64b"
+          }
+        },
+        "canonicalSections": 36,
+        "fixedPositionReview": {
+          "date": "2026-11-26",
+          "assessment": "The public Commerce article still describes PIN, BOOST and BURY on eligible results. The Discovery primitive remains an internal capability. Both ranking paths honor exact distinct in-range positions, with stable ordering for unpinned results. The existing actor, scope and published-rule requirements are preserved.",
+          "file": "nodics.discovery/modules/discoveryRanking/src/service/defaultDiscoveryRankingEngineService.js",
+          "previousSha256": "4a493631faf41461b3babc87989b8b445027d6331df0cb582b04255eb0bd1fb6",
+          "currentSha256": "daf7a91b1cb29f4af99fcdc27514fb6d9f4855e8b566d9c4830012f27414bd77",
+          "canonicalDocuments": [
+            {
+              "documentId": "reference.internal-source-boundary-register",
+              "blocksSha256": "e1c3bcd2c00194b3149f7e7e0c6374c9e8aed866c073bc9e946c8b9c4c16db4e",
+              "checkedAnchors": 8
+            },
+            {
+              "documentId": "discovery.search-indexing",
+              "blocksSha256": "27c8f5e8a0b3f591b2f5aa83276449923fde2b3155108f78c048e74006eb6ff7",
+              "checkedAnchors": 1
+            },
+            {
+              "documentId": "accelerators.circa-operations-rewards",
+              "blocksSha256": "1bba40b7ca9186cd83e5489ae4e563ee683ba77012833b26d8161faa8c51c392",
+              "checkedAnchors": 4
+            },
+            {
+              "documentId": "loyalty.wallets-rewards-ledger",
+              "blocksSha256": "c1225f824ecd9c235f81c5815d7fbca3bba88686add878528ba548bb7ccdb59f",
+              "checkedAnchors": 5
+            },
+            {
+              "documentId": "rules.deterministic-evaluation",
+              "blocksSha256": "1d820e8005b4d5ee6e42bf86db05d8977adab2c6c3ba462e7539673dba65c444",
+              "checkedAnchors": 1
+            },
+            {
+              "documentId": "wcms.publishing-lifecycle",
+              "blocksSha256": "bba5ba479bf791c3c5edbff291d17a4ab2681aba604c46a036e970acfe0fa59b",
+              "checkedAnchors": 1
+            },
+            {
+              "documentId": "communication.overview",
+              "blocksSha256": "9e5d3025d880f365c336604ca709e749fd92549bd69bd3e69b5cbeb13f811e88",
+              "checkedAnchors": 2
+            },
+            {
+              "documentId": "communication.provider-runbooks",
+              "blocksSha256": "11167c640804d5e6ee7d0039724d06d9740418244d9be20de1eaec0e702c0262",
+              "checkedAnchors": 3
+            },
+            {
+              "documentId": "copilot.provider-usage-budgets",
+              "blocksSha256": "5e369735b4b46600038d083d978a8c822bc647d135eee3f0877386dc3abf86c9",
+              "checkedAnchors": 2
+            },
+            {
+              "documentId": "commerce.payment-provider-boundaries",
+              "blocksSha256": "67c7fc5849380564673f2b1dd080f57acb8e91fcdbeb51a036afa1e3cb7d0af8",
+              "checkedAnchors": 3
+            },
+            {
+              "documentId": "applications.nexus-data-content-guide",
+              "blocksSha256": "e7d19cc6321bb2de3fde6dc536be651055263d55cb76d4f891784991ddea7ef6",
+              "checkedAnchors": 1
+            },
+            {
+              "documentId": "foundation.overview",
+              "blocksSha256": "2075439784ccd8c3c65ebdfa3a8a9dfd6837e23a55dc328d3640f50ba9bdf22c",
+              "checkedAnchors": 2
+            },
+            {
+              "documentId": "reference.source-backed-documentation-coverage-audit",
+              "blocksSha256": "01a5c9fd5e1a6820744e8f645ac82f0ae7ec2dd267147c8b16ed94af5712e632",
+              "checkedAnchors": 1
+            },
+            {
+              "documentId": "reference.documentation-gap-backlog",
+              "blocksSha256": "1d0348d48232b50cc6bcc1cb36ff80c10ee0aae20d174aea0ec2a1ea4cfcd060",
+              "checkedAnchors": 1
+            },
+            {
+              "documentId": "framework.local-quick-start",
+              "blocksSha256": "24b59a834157ebd8ad30692ca9a0ddda6679e4327db36530f62b73e95dad90b9",
+              "checkedAnchors": 1
+            }
+          ]
+        }
+      },
+      "remediation": [],
+      "previousRationale": "Changed Program/Reservation schemas remain schema owners, WasteApi an implemented API, Nexus inert configuration and nSetup governance. Unchanged exact-byte classifications retain prior bounded evidence. WasteReward now implements payment-gated material-value release but its whole-module row remains SCHEMA_DEFINED/assessment-only. The linked Circa guide also wrongly couples carbon with asset ownership. These are editorial gaps, not runtime acceptance blockers.",
+      "reviewedAt": "2026-11-27",
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Compared the restored current register and its 14 owning guides. Discovery keys active provider registration by exact owner/type. Waste API delegates the routed request. The Rules operator, outcome and property registries retain typed, registered-only evaluation. Engagement emits Communication intents and leaves domain state intact after a deferred handoff. The Payment callback owner checks its governed replay store; Gemini retains credential-handle resolution and provider normalization. Coverage and backlog correctly point to Apparel and agoraCatalog. The selected quick-start runs seven Native backends, starts Axis separately and uses trusted HTTPS sign-in. None of those source checks are installed or externally delivered evidence.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "priorAggregateDisposition": {
+        "disposition": "OPEN_CONTENT_GAP",
+        "requestedExplanationSatisfied": false,
+        "remediation": [
+          "The original register correctly assigns the bridge to Engagement and its broader operational guide to Communication. Its row still describes the current module instructions as a scaffold. The linked Communication guide and current module instructions now agree on the implemented bridge. Preserve the frozen record and resolve its current applicability through the CMS owner."
+        ]
+      }
+    },
+    {
+      "item": "Import/export provider guides",
+      "backlogPriority": "P0",
+      "requestedAction": "Document JavaScript, JSON, CSV, Excel, generated exports, parser behavior, safety, masking, and customization.",
+      "disposition": "PASS_SOURCE_REVIEW",
+      "requestedExplanationSatisfied": true,
+      "coverage": {
+        "javascript": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "json": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "csv": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "excel": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "generatedExports": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "parserBehavior": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "safety": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "masking": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
+        "customization": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES"
+      },
+      "rationale": "Traced nImport and nExport release and status lookup through actual router admission, exact pack registration, scoped data reads, serializers and Media staging. The export guide now explains the receiving deployment can supply the route category and that explicit false still denies it. Export separately checks the caller, read-access policy, count and complete page evidence. Failing any required read produces no generated artifact. This change leaves the owner parser and masking rules intact. The import owner removed duplicate release codes from keyed BackOffice preparation descriptors. Effective release identities come from their qualified map keys. Validation, EXPLICIT selection, original nImport execution controls and target/receipt checks remain in the import owner. The current guide describes those same steps. Checked the DataExportService request preparation and per-page iteration against the import/export guide. The export owner still declares a 50-row page and 1000-record maximum. It now rejects invalid or zero configured bounds before rendering, writing Media or advancing pagination. A narrower descriptor limit and the original Enterprise and tenant checks still apply. The import/export guidance retains its tenant and admission requirements. Checked the export workspace, selected renderer, owner model pages, Media and history readers against the tenant-bound request. Only the selected supported format is dispatched. Each owner page must acknowledge its result count and page contract; a short nonterminal page cannot produce a completed export. The data-release guide retains its independent validation and installation receipts. The CSV, JSON and Excel source handlers retain the guide’s registered format responsibilities. Parsed CSV text honors the selected decoder, JSON and CSV wait for bounded downstream work and surface failure, and ExcelJS supplies typed values from the selected OOXML worksheet. The canonical article recommends manifest-backed JS for governed reference data and assigns parsing and diagnostics to the format owners; it does not advertise an XML-free legacy binary reader, tenant-independent tuning, silent sheet substitution or an additional admission path. The owner configuration also removed an unused rollback flag. Best-effort import callbacks still follow the registered run hooks, separately from governed recovery journals. The XLSX renderer accepts authorized rows and a bounded count from the caller. It now refuses invalid limits before creating a workbook. Reading the actual resulting XLSX verified header cells, sanitized values and the bounded numeric-string input. The five cited sections still locate selection, storage and download authorization at their respective owners. The unchanged UTF-8 input default now lives with the existing CSV import provider. Decoding still uses that effective setting, and finalized JavaScript writes use the UTF-8 encoding accepted by Node irrespective of CSV source encoding. Dotted filenames retain their full stem. The selected article describes CSV staging, provider boundaries, validated native execution and separate export; these are unchanged. Unicode source-to-finalized readback was verified against the real owner. Checked the canonical import and export article against the concrete finalizer and CSV reader. CSV still accepts data.importDataConvertEncoding for its own source and inherits UTF-8; JavaScript release files are read by Node and finalized as UTF-8. nImport owns the batch and buffer controls. The article's CSV example describes input decoding and does not transfer it to the common importer. Reviewed JS, CSV, JSON and spreadsheet importers against the six scoped parser, export and recovery sections. Each parser completes once after the selected header pipeline accepts the rows. Original tenant-specific decoding, chunking and worksheet selection remain with the implementing providers. An omitted sheet selects the default first sheet. An explicit unavailable sheet is refused. No format grants write authority or authorizes Media delivery. The existing multi-format and single-completion owner tests cover these distinctions.",
+      "evidence": [
+        {
+          "documentId": "data.import-export-provider-guides",
+          "anchors": [
+            "dataImportExportProviderGuides-2-provider-model",
+            "dataImportExportProviderGuides-3-javascript-release-data",
+            "dataImportExportProviderGuides-4-json-csv-and-excel",
+            "dataImportExportProviderGuides-5-export-contract",
+            "dataImportExportProviderGuides-6-customization-and-extension-guidance"
+          ]
+        }
+      ],
+      "sourceFiles": [
+        "nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService.js",
+        "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js",
+        "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js",
+        "nodics.foundation/modules/nData/nImport/excelImport/src/service/init/defaultExcelFileDataProcessService.js",
+        "nodics.foundation/modules/nData/nExport/export/src/service/DataExportService.js",
+        "nodics.foundation/modules/nData/nExport/excelExport/src/service/defaultExcelExportRenderService.js",
+        "nodics.foundation/modules/nData/nImport/import/config/properties.js"
+      ],
+      "sourceFindings": [
+        "JavaScript mergeModels validates keyed plain maps, overlays by export key and mergeModel replaces array values; import header identity/deletion remains separate.",
+        "JSON processes streamed root arrays. CSV passes csvTypeParserOptions and encoding. ExcelJS loads a workbook, chooses the configured 1-based sheet or first sheet, trims headers and preserves formula/result objects rather than evaluating formulas.",
+        "DataExportService carries original actor/scope through owner reads and renders CSV/JSON; absence of DefaultSchemaReadAccessPolicyService returns cloned unmasked records, so mandatory masking is not guaranteed.",
+        "CSV values beginning =,+,-,@ are neutralized, but leading whitespace/tab/CR is not covered by that path. Standalone XLSX safeValue also handles tab/CR, but is not wired into generated export selection.",
+        "The new dataReleases contribution limits are not an 8 MiB parser admission limit or 1 MiB Excel/JSON/CSV record limit. No such limit is claimed by the provider article."
+      ],
+      "correctnessAndCoverageLimitations": [
+        "EXPORT_POLICY_INTEGRATION_GAP: required masking cannot be claimed when the optional access-policy service is absent.",
+        "UNSUPPORTED_GENERATED_EXPORT_PROVIDER: standalone Excel rendering/package presence is not generated XLSX dispatch support.",
+        "CSV formula defenses are limited; qualify the real consuming spreadsheet and leading-whitespace/control-character cases. No live parser/export/Media acceptance was executed."
+      ],
+      "remediation": [
+        "Added two real JavaScript layers and exact array-replacing merged result.",
+        "Added concrete parser input/options/results and Excel header/blank/formula distinctions.",
+        "Separated original-actor authorization, policy absence, format dispatch, CSV/XLSX safety, limits/truncation and Media delivery ownership."
+      ],
+      "liveAcceptance": {
+        "status": "NOT_EXECUTED",
+        "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
+      },
+      "remediationPriority": "P0",
+      "reviewedSourceAnchors": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService.js",
+          "anchors": [
+            "mergeModel",
+            "mergeModels",
+            "selectSourceModels",
+            "handleFiles"
+          ]
+        },
+        {
+          "file": "nodics.foundation/modules/nData/nExport/export/src/service/DataExportService.js",
+          "anchors": [
+            "normalizeRequest",
+            "applyExportAccessPolicies",
+            "renderCsv",
+            "renderJson"
+          ]
+        }
+      ],
+      "sourceRevalidation": {
+        "reviewDate": "2026-10-08",
+        "artifact": "semantic-documentation-source-revalidation-2026-10-08.json",
+        "previousDisposition": "PASS_SOURCE_REVIEW",
+        "canonicalArticleBytes": "UNCHANGED",
+        "changedSourceFiles": [
+          "nodics.foundation/modules/nData/nImport/import/config/properties.js"
+        ],
+        "boundary": "Pinned article and previous findings compared with current source. No frozen edits or runtime/publication acceptance.",
+        "latestImplementationReview": {
+          "assessment": "The XLSX renderer accepts authorized rows and a bounded count from the caller. It now refuses invalid limits before creating a workbook. Reading the actual resulting XLSX verified header cells, sanitized values and the bounded numeric-string input. The five cited sections still locate selection, storage and download authorization at their respective owners.",
+          "changedSources": [
+            {
+              "file": "nodics.foundation/modules/nData/nExport/excelExport/src/service/defaultExcelExportRenderService.js",
+              "previous": "fe5af5c5a583bc34f98d062dab3f61e3826f043969b775bd022b355eb047487a",
+              "current": "108c6737fe750028c88efa087818e2bf98d9ba717e4940cf6195ecdcc7f5e563"
+            }
+          ],
+          "canonicalSections": [
+            {
+              "documentId": "data.import-export-provider-guides",
+              "anchors": [
+                "dataImportExportProviderGuides-2-provider-model",
+                "dataImportExportProviderGuides-3-javascript-release-data",
+                "dataImportExportProviderGuides-4-json-csv-and-excel",
+                "dataImportExportProviderGuides-5-export-contract",
+                "dataImportExportProviderGuides-6-customization-and-extension-guidance"
+              ]
+            }
+          ]
+        }
+      },
+      "reviewedAt": "2026-11-27",
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the canonical import and export article against the concrete finalizer and CSV reader. CSV still accepts data.importDataConvertEncoding for its own source and inherits UTF-8; JavaScript release files are read by Node and finalized as UTF-8. nImport owns the batch and buffer controls. The article's CSV example describes input decoding and does not transfer it to the common importer.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      }
+    }
+  ],
+  "canonicalDocuments": {
+    "commerce.data-authoring-fulfillment": {
+      "owner": "nodics.docs",
+      "componentFile": "nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+      "componentCode": "nodicsDocsComponentcommerceDataAuthoringFulfillment",
+      "route": "/docs/framework/commerce-data-authoring-fulfillment",
+      "blocksha256": "8ec3483ca29f64fdc79db00cfa4e971b3ee203f7c1196eb252d8724d067c4ac7",
+      "articleBlocksSha256": "8ec3483ca29f64fdc79db00cfa4e971b3ee203f7c1196eb252d8724d067c4ac7",
+      "sections": [
+        {
+          "anchor": "commerceDataAuthoringFulfillment-1-source-map",
+          "title": "Source map",
+          "headingLevel": 2,
+          "blockIndex": 1
+        },
+        {
+          "anchor": "commerceDataAuthoringFulfillment-2-data-bundle",
+          "title": "Data bundle",
+          "headingLevel": 2,
+          "blockIndex": 3
+        },
+        {
+          "anchor": "commerceDataAuthoringFulfillment-3-authoring-sequence",
+          "title": "Authoring sequence",
+          "headingLevel": 2,
+          "blockIndex": 6
+        },
+        {
+          "anchor": "commerceDataAuthoringFulfillment-4-header-and-record-contract",
+          "title": "Header and record contract",
+          "headingLevel": 2,
+          "blockIndex": 8
+        },
+        {
+          "anchor": "commerceDataAuthoringFulfillment-5-fulfillment-flow",
+          "title": "Fulfillment flow",
+          "headingLevel": 2,
+          "blockIndex": 13
+        },
+        {
+          "anchor": "commerceDataAuthoringFulfillment-6-customization-and-extension-guidance",
+          "title": "Customization and extension guidance",
+          "headingLevel": 2,
+          "blockIndex": 17
+        },
+        {
+          "anchor": "commerceDataAuthoringFulfillment-7-common-mistakes",
+          "title": "Common mistakes",
+          "headingLevel": 2,
+          "blockIndex": 19
+        },
+        {
+          "anchor": "commerceDataAuthoringFulfillment-8-verification",
+          "title": "Verification",
+          "headingLevel": 2,
+          "blockIndex": 21
+        }
+      ]
+    },
+    "docs.documentation-publishing-runbook": {
+      "owner": "nodics.docs",
+      "componentFile": "nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+      "componentCode": "nodicsDocsComponentdocsDocumentationPublishingRunbook",
+      "route": "/docs/framework/docs-documentation-publishing-runbook",
+      "blocksha256": "56ab6500193080aeff8a264fd3e500e721f37e579a8677117ce0471f65730a69",
+      "articleBlocksSha256": "0557a7b9a9f84e44c39cc964dc4f1b9a28fde8bc20d89b6132e8f2f12a4f863b",
+      "sections": [
+        {
+          "anchor": "docsDocumentationPublishingRunbook-1-source-map",
+          "title": "Source map",
+          "headingLevel": 2,
+          "blockIndex": 1
+        },
+        {
+          "anchor": "docsDocumentationPublishingRunbook-2-publishing-model",
+          "title": "Publishing model",
+          "headingLevel": 2,
+          "blockIndex": 3
+        },
+        {
+          "anchor": "docsDocumentationPublishingRunbook-3-authoring-steps",
+          "title": "Authoring steps",
+          "headingLevel": 2,
+          "blockIndex": 6
+        },
+        {
+          "anchor": "docsDocumentationPublishingRunbook-4-generated-data-contract",
+          "title": "Canonical data contract",
+          "headingLevel": 2,
+          "blockIndex": 8
+        },
+        {
+          "anchor": "docsDocumentationPublishingRunbook-5-review-and-online-activation",
+          "title": "Review and Online activation",
+          "headingLevel": 2,
+          "blockIndex": 11
+        },
+        {
+          "anchor": "docsDocumentationPublishingRunbook-6-customization-and-extension-guidance",
+          "title": "Customization and extension guidance",
+          "headingLevel": 2,
+          "blockIndex": 15
+        },
+        {
+          "anchor": "docsDocumentationPublishingRunbook-7-common-mistakes",
+          "title": "Common mistakes",
+          "headingLevel": 2,
+          "blockIndex": 18
+        },
+        {
+          "anchor": "docsDocumentationPublishingRunbook-8-verification",
+          "title": "Verification",
+          "headingLevel": 2,
+          "blockIndex": 20
+        },
+        {
+          "anchor": "docs-publishing-module-ownership-composition",
+          "title": "Module Ownership and Optional Composition",
+          "headingLevel": 2,
+          "blockIndex": 22
+        },
+        {
+          "anchor": "docs-publishing-references-pictures-checks",
+          "title": "References, Pictures and Publication Checks",
+          "headingLevel": 2,
+          "blockIndex": 29
+        },
+        {
+          "anchor": "docsPublishingRunbook-functional-visibility-and-record-ownership",
+          "title": "Functional visibility and physical record ownership",
+          "headingLevel": 2,
+          "blockIndex": 35
+        }
+      ]
+    },
+    "framework.release-upgrade-compatibility": {
+      "owner": "nodics.foundation/modules/nTooling",
+      "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js",
+      "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+      "sections": [
+        {
+          "anchor": "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime",
+          "title": "Explaining an effective runtime"
+        },
+        {
+          "anchor": "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+          "title": "Folder contract"
+        },
+        {
+          "anchor": "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+          "title": "Compatibility rules"
+        },
+        {
+          "anchor": "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+          "title": "Configuration behavior"
+        },
+        {
+          "anchor": "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+          "title": "Upgrade flow"
+        },
+        {
+          "anchor": "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+          "title": "Code and contract compatibility"
+        },
+        {
+          "anchor": "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+          "title": "Security boundaries under customization"
+        }
+      ]
+    },
+    "process.workflow-bpm-source-map": {
+      "owner": "nodics.foundation/modules/nbpm",
+      "componentFile": "nodics.foundation/modules/nbpm/data/docs-v001/records/documentation/bpmDocumentationRelease007ComponentData.js",
+      "articleBlocksSha256": "6970ce36bbf244ff2d48b6e3a7dae6e40d54b4abe2bdb0c426c5c2921393d909",
+      "sections": [
+        {
+          "anchor": "processWorkflowBpmSourceMap-1-source-map",
+          "title": "Source map"
+        },
+        {
+          "anchor": "processWorkflowBpmSourceMap-2-workflow-model",
+          "title": "Workflow model"
+        },
+        {
+          "anchor": "processWorkflowBpmSourceMap-3-contract",
+          "title": "Contract"
+        },
+        {
+          "anchor": "processWorkflowBpmSourceMap-5-implementation-handoff",
+          "title": "Implementation handoff"
+        },
+        {
+          "anchor": "processWorkflowBpmSourceMap-6-evidence-checklist",
+          "title": "Evidence checklist"
+        }
+      ]
+    },
+    "reference.internal-source-boundary-register": {
+      "owner": "nodics.docs",
+      "componentFile": "nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+      "articleBlocksSha256": "9f16a0f3292b572f7a9fbda4bd5c8c3134d0aee30ffc1d9859b486157566f7b8",
+      "sections": [
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-1-business-problem",
+          "title": "Business problem"
+        },
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-2-classification-flow",
+          "title": "Classification flow"
+        },
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-3-register",
+          "title": "Register"
+        },
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-4-classification-contract",
+          "title": "Classification contract"
+        },
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-5-customization-and-extension-guidance",
+          "title": "Customization and extension guidance"
+        },
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-6-promotion-rules",
+          "title": "Promotion rules"
+        },
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-7-common-mistakes",
+          "title": "Common mistakes"
+        },
+        {
+          "anchor": "referenceInternalSourceBoundaryRegister-8-verification",
+          "title": "Verification"
+        }
+      ]
+    },
+    "foundation.overview": {
+      "owner": "nodics.docs",
+      "componentFile": "nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+      "articleBlocksSha256": "2075439784ccd8c3c65ebdfa3a8a9dfd6837e23a55dc328d3640f50ba9bdf22c",
+      "sections": [
+        {
+          "anchor": "foundationOverview-5-request-processing-model",
+          "title": "Request processing model"
+        },
+        {
+          "anchor": "foundationOverview-8-developer-workflow",
+          "title": "Developer workflow"
+        }
+      ]
+    },
+    "reference.source-backed-documentation-coverage-audit": {
+      "owner": "nodics.docs",
+      "componentFile": "nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+      "articleBlocksSha256": "a76df9c5d80325cf992f6ee8f35064c7ec486fce46d08844cbc7a7f4508e7ae7",
+      "sections": [
+        {
+          "anchor": "referenceSourceBackedDocumentationCoverageAudit-1-audit-method",
+          "title": "Audit method"
+        }
+      ]
+    },
+    "reference.documentation-gap-backlog": {
+      "owner": "nodics.docs",
+      "componentFile": "nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+      "articleBlocksSha256": "95dbacd49cd18542f029e0978657f349dc75a5435408772b4ee1ee96dd913f83",
+      "sections": [
+        {
+          "anchor": "referenceDocumentationGapBacklog-2-classification-policy",
+          "title": "Classification policy"
+        }
+      ]
+    },
+    "framework.local-quick-start": {
+      "owner": "nodics.foundation/modules/nTooling",
+      "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js",
+      "articleBlocksSha256": "cc7f8047c910b55d77d5b43ac1d9f3d523442525bfa5369926683b7a321c943a",
+      "sections": [
+        {
+          "anchor": "frameworkLocalQuickStart-1-quick-path",
+          "title": "Quick path"
+        }
+      ]
+    }
+  },
+  "sourceFileSha256": {
+    "nodics.foundation/modules/nbpm/src/service/workflow/defaultWorkflowService.js": "fd346bdf0e177bf3ad908e79949cae2311bb44d0c422c384ca73d659d22170d9",
+    "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": "fa7da31a7fd9074b00dbd07a957bb719b5531a51bd40865db71ede0675ed2d21",
+    "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": "478b91bcb289634168d031d72005d4f6a5e63ed79afe75b2a7595bd51f9cbaf8",
+    "nodics.docs/scripts/audit-source-coverage.mjs": "28dbca4948354c197f0260f63196b4f9dd5898d3a6b25ca680d2e2f5e7ee7540",
+    "nodics.discovery/modules/discoverySource/src/service/defaultDiscoverySourceRegistryService.js": "0eb96244aadf426841ab02e0976190bbf2c09f15307955636866ebbb40c72713",
+    "nodics.waste/modules/wasteApi/src/controller/defaultWasteInternalController.js": "347f695acbd18dfa81b290efe0f7a0d01d5d54dac158ea7bacb75906e3a5aa09",
+    "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOperatorService.js": "560721388955427520138a27b385fd8483abbd5c3a1452a48055368a3086351b",
+    "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOutcomeRegistryService.js": "8542ac80bc9fe2d8b4f410bd1d8ffa5fbdabb5333e71d772c05f08ba206f57ea",
+    "nodics.rulesEngine/modules/rulesCore/src/service/defaultRulePropertyCatalogueRegistryService.js": "d4948901f67baa054adb999082bf7a933f3805527ddc5e81b63f720552e4e3d3",
+    "nodics.engagement/modules/engagementComms/AGENTS.md": "c3f728bdb1f10a9b17951771ad41509942a2e6e758094f5366681e566ad4f5fb",
+    "nodics.commerce/modules/payment/modules/paymentProviders/modules/paymentProviderCore/src/service/defaultPaymentCallbackSecurityService.js": "2f91e8753491344883e814d2f0db792853d8d773ee972190de24a1d9cfa5d91e",
+    "nodics.copilot/modules/copilotProviders/modules/geminiProvider/src/service/defaultGeminiCopilotProviderAdapterService.js": "44f0825ac0bed551749aefcebc906caf5a3185ab904ef000565df0cba7ae2ecf",
+    "nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService.js": "f11d7cb42dc65048a09f8fbf92070416eba69bd2d145f8d4107c73104954a9f7",
+    "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js": "727bcba30f2f6996253a9071e9c09ee360bfcbd8a3eab7e8a9ae18a90e3e84fd",
+    "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js": "1f36b0e237b8d0665365b2a2e7e1b7d8038d80225e0bf788226bb367c45d1dd6",
+    "nodics.foundation/modules/nData/nImport/excelImport/src/service/init/defaultExcelFileDataProcessService.js": "9d9ca61a6f0b8b4be0c0759731b832a7f90b22d1d934d8147c1b6558ff999927"
+  }
+}

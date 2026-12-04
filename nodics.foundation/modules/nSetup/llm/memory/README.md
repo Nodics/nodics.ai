@@ -12,7 +12,7 @@ logs here.
 - Preserve reviewed architecture and implementation decisions.
 - Give AI tools durable project context without depending on private local
   assistant memory.
-- Keep shared context under the canonical `modules/nSetup/llm` AI-guidance authority.
+- Keep shared context under the canonical `nodics.foundation/modules/nSetup/llm` AI-guidance authority.
 - Prevent a repository-root `memory/` or `llm/` folder from becoming a parallel
   source of truth.
 

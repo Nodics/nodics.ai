@@ -10,7 +10,13 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module promotion/service/DefaultPromotionBackofficeCapabilityService @description Publishes the Promotion-owned BackOffice workspaces. @layer service @owner promotion */
+/**
+ * @module promotion/service/DefaultPromotionBackofficeCapabilityService
+ * @description Publishes the Promotion-owned BackOffice workspaces.
+ * @layer service
+ * @owner promotion
+ * @override A later active module can extend DefaultPromotionBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /**
      * Executes `init` as a loader-visible operation owned by this module.

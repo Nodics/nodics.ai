@@ -14,7 +14,7 @@
  * @module cms/utils/currentRecordHeads
  * @description Selects unambiguous logical heads from an already authorized complete CMS record set.
  * @owner cms
- * @layer utils
+ * @layer module
  * @override Preserve version validity and never choose an older active record after filtering.
  */
 module.exports = function currentRecordHeads(rows) {

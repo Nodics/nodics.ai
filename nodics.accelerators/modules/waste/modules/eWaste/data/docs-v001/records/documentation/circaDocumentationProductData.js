@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Circa documentation product catalogue metadata. */
+/**
+ * @module eWaste/data/docs-v001/records/documentation/circaDocumentationProductData
+ * @owner eWaste
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Circa documentation product catalogue metadata. */
 module.exports = {
   "record0": {
     "code": "circaDocumentationProduct",

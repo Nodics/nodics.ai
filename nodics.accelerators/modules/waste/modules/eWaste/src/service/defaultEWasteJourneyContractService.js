@@ -16,7 +16,13 @@ const WASTE_ROUTES =
     .wasteApi.internal;
 const UTILS = require("../../../../../../../nodics.waste/modules/wasteCore/src/utils/utils");
 
-/** @module eWaste/src/service/defaultEWasteJourneyContractService @description Builds the reusable E-Waste backend application contract from existing Waste, eWaste, and wasteRecycling capabilities. @layer service @owner eWaste */
+/**
+ * @module eWaste/src/service/defaultEWasteJourneyContractService
+ * @description Builds the reusable E-Waste backend application contract from existing Waste, eWaste, and wasteRecycling capabilities.
+ * @layer service
+ * @owner eWaste
+ * @override A later active module can extend DefaultEWasteJourneyContractService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Initializes this service. */
   init: function () {
@@ -133,18 +139,16 @@ module.exports = {
   journeyContract: function (request) {
     request = request || {};
     this.assertCompositionOnly(request);
-    let application = Object.assign(
-      {
-        code: "EWASTE",
-        displayName: "E-Waste",
-        backendModuleName: "eWaste",
-        frontendModuleName: undefined,
-        projectModuleName: undefined,
-        frameworkModuleName: "nodics.waste",
-        requiredScenarioModules: ["eWaste"],
-      },
-      request.application || {},
-    );
+    const application = {
+      code: "EWASTE",
+      displayName: "E-Waste",
+      backendModuleName: "eWaste",
+      frontendModuleName: undefined,
+      projectModuleName: undefined,
+      frameworkModuleName: "nodics.waste",
+    };
+    application.requiredScenarioModules = [application.backendModuleName];
+    Object.assign(application, request.application || {});
     let context = {
       now: request.now || new Date(),
       correlationId: request.correlationId,

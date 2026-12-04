@@ -15,7 +15,7 @@
  * stable controller-facing contract while delegating database validator refresh
  * to the schema validator service.
  * @layer facade
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override this facade to add authorization,
  * audit, validation, or async job orchestration without changing controllers or
  * services.

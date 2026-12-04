@@ -11,10 +11,17 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const inFlightRefunds = new Map();
-/** @module paymentCore/src/service/defaultPaymentRefundExecutionService @description Executes only scoped, approved full original-capture refunds and retains ambiguous outcomes for reconciliation. @layer service @owner paymentCore */
+/**
+ * @module paymentCore/src/service/defaultPaymentRefundExecutionService
+ * @description Executes only scoped, approved full original-capture refunds and retains ambiguous outcomes for reconciliation.
+ * @layer service
+ * @owner paymentCore
+ * @override A later active module can extend DefaultPaymentRefundExecutionService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Revalidates Order's signed staff scope and persisted approval rather than trusting caller financial fields. */
   authority: async function (request, execution = false) {
@@ -24,32 +31,25 @@ module.exports = {
     const authority = await owner.paymentAuthority(request, execution);
     if (!authority?.tenant || authority.tenant !== request.tenant || !authority.enterpriseCode ||
       !authority.ownerId || !authority.orderCode || !authority.refundCode ||
+      [request.authData?.tenant, request.authData?.tenantCode, request.tenantCode].some(value => value !== undefined && value !== authority.tenant) ||
       (execution && (authority.allowExecution !== true || !authority.originalCapture || !authority.approvalCommandKey)))
       throw new Error("Scoped persisted refund approval authority is required");
-    return authority;
+    return structuredClone(authority);
   },
   /** Reads bounded generated-owner evidence; errors or malformed responses never mean an empty ledger. */
   readRows: async function (name, request, query, limit = 100) {
     const owner = SERVICE[name];
     if (typeof owner?.get !== "function") throw new Error("Refund evidence owner is unavailable: " + name);
-    let value = await owner.get({
-      tenant: request.tenant, authData: this.serviceAuthData(request), query,
-      options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: limit },
+    const tenant = request.tenant, fixed = { ...query, tenant };
+    const result = await owner.get({
+      tenant, authData: this.serviceAuthData(request), query: { ...fixed },
+      options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: limit, limit },
     });
-    for (let n = 0; n < 8; n++) {
-      if (!value || value.error || value.success === false || value.acknowledged === false ||
-        (value.errors && (!Array.isArray(value.errors) || value.errors.length > 0)) ||
-        (value.code !== undefined && (typeof value.code !== "string" || !/^SUC_/.test(value.code))))
-        throw new Error("Refund evidence read failed: " + name);
-      if (Array.isArray(value)) {
-        if (value.length >= limit) throw new Error("Refund evidence exceeds the bounded reconciliation limit");
-        return value;
-      }
-      if (value.result !== undefined) value = value.result;
-      else if (value.data !== undefined) value = value.data;
-      else throw new Error("Refund evidence read is unconfirmed: " + name);
-    }
-    throw new Error("Refund evidence read is malformed: " + name);
+    if (request.tenant !== tenant || !isCompleteGeneratedFind(result, limit - 1) ||
+        result.count !== result.result.length || result.result.some(row =>
+          Object.entries(fixed).some(([field, expected]) => field.split(".").reduce((value, key) => value?.[key], row) !== expected)))
+      throw new Error("Refund evidence read failed: " + name);
+    return structuredClone(result.result);
   },
   /** Reads the single original successful capture against fresh Order-owned totals. */
   orderCapture: async function (request) {
@@ -63,11 +63,10 @@ module.exports = {
       (c.enterpriseCode && c.enterpriseCode !== authority.enterpriseCode))
       throw new Error("A single original scoped successful captured payment is required");
     if (evidence.methodCode === "CARD") {
-      const adapter = SERVICE.DefaultStripeSandboxAdapterService;
       if (evidence.providerCode !== "stripe-sandbox" || evidence.sandbox !== true ||
-        evidence.originalCaptureReceipt?.mode !== "LOCAL_SANDBOX_DEMO" ||
-        adapter?.code !== evidence.providerCode || typeof adapter.confirmOriginalCapture !== "function")
+        evidence.originalCaptureReceipt?.mode !== "LOCAL_SANDBOX_DEMO")
         throw new Error("CARD original-capture refund is unavailable: missing provider-confirmed capture lookup, capture-bound refund and outcome reconciliation; sandbox receipts are OFFLINE_CONFORMANCE only");
+      const adapter = this.originalAdapter(evidence.methodCode, evidence.providerCode, "confirmOriginalCapture");
       const receipt = await adapter.confirmOriginalCapture({ ...authority, captureCode: c.code,
         methodCode: "CARD", amount: String(authority.totalAmount), currency: authority.currency });
       return { captureCode: c.code, amount: receipt.amount, currency: receipt.currency,
@@ -78,11 +77,12 @@ module.exports = {
       !evidence.walletCode || !evidence.providerReference)
       throw new Error("This original capture requires manual provider refund review");
     const exact = SERVICE.DefaultExactAmountService;
-    if (exact.compare(String(c.totalAmount), "0") <= 0 ||
-      exact.compare(String(c.totalAmount), String(authority.totalAmount)) !== 0 || c.currency !== authority.currency)
+    const { amount, currency } = SERVICE.DefaultPaymentProviderSelectionService.originalIntent(c);
+    if (!amount || exact.compare(amount, "0") <= 0 ||
+      exact.compare(amount, String(authority.totalAmount)) !== 0 || currency !== authority.currency)
       throw new Error("Original captured payment does not match the Order total and currency");
     return JSON.parse(JSON.stringify({
-      captureCode: c.code, amount: String(c.totalAmount), currency: c.currency,
+      captureCode: c.code, amount, currency,
       providerCode: evidence.providerCode, methodCode: evidence.methodCode,
       walletCode: evidence.walletCode, programCode: evidence.programCode,
       rewardTypeCode: evidence.rewardTypeCode, reversalOfEntryCode: evidence.providerReference,
@@ -92,7 +92,7 @@ module.exports = {
   rejectOverrides: function (request) {
     const keys = ["providerToken", "providerCode", "providerReference", "refundIdempotencyKey", "digitalIdempotencyKey",
       "walletCode", "programCode", "rewardTypeCode", "reversalOfEntryCode", "captureCode",
-      "sandboxMode", "sandboxRefundOutcome", "originalCaptureReceipt", "originalRefundReceipt", "maturity"];
+      "paymentMode", "sandboxMode", "sandboxRefundOutcome", "originalCaptureReceipt", "originalRefundReceipt", "maturity"];
     if (keys.some(key => request[key] !== undefined || request.payload?.[key] !== undefined))
       throw new Error("Caller provider and financial identity overrides are not scoped refund authority");
   },
@@ -145,11 +145,15 @@ module.exports = {
     const existing = await this.remainingAuthority(trusted);
     if (authority.completed && !existing)
       throw new Error("Completed Order is missing its original refund evidence; reconcile manually");
-    const adapter = capture.methodCode === "CARD" ? SERVICE.DefaultStripeSandboxAdapterService : SERVICE.DefaultLoyaltyRewardPaymentProviderService;
     const methods = capture.methodCode === "CARD" ? ["refundOriginal", "verifyRefundResponse", "confirmRefund"] : ["execute"];
-    if (adapter?.code !== capture.providerCode || methods.some(method => typeof adapter[method] !== "function"))
+    return { trusted, adapter: this.originalAdapter(capture.methodCode, capture.providerCode, ...methods) };
+  },
+  /** Uses the retained provider and its guarded refund capabilities, independently of new-payment admission. */
+  originalAdapter: function (methodCode, providerCode, ...methods) {
+    const adapter = SERVICE.DefaultPaymentProviderSelectionService?.resolveOriginal(methodCode, providerCode, "REFUND");
+    if (!adapter || methods.some(method => typeof adapter[method] !== "function"))
       throw new Error("Original refund provider adapter is unavailable");
-    return { trusted, adapter };
+    return adapter;
   },
   /** Validates remaining financial authority before any domain owner prepare or settle operation. */
   preflightOrder: async function (request) {
@@ -183,7 +187,8 @@ module.exports = {
             }
           } else response = await adapter.execute(paymentRequest);
           if ([response, response?.loyalty].some(value => value &&
-            (value.error || value.success === false || value.code?.startsWith("ERR_"))))
+            (value.error || value.failed === true || value.acknowledged === false || value.success === false ||
+              value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length > 0) || /^ERR_/.test(value.code || ""))))
             return { status: "RECONCILIATION_REQUIRED", reference: response?.reference };
           return response;
         },
@@ -237,9 +242,10 @@ module.exports = {
           evidence: { ...model.evidence, refundIntent: structuredClone(request.refundIntent) },
         });
         const response = await SERVICE.DefaultPaymentTransactionService.save({
-          tenant: request.tenant, authData: self.serviceAuthData(request), model: stored,
+          tenant: request.tenant, authData: self.serviceAuthData(request), model: structuredClone(stored),
+          options: { insertOnly: true, recursive: false, returnModified: false },
         });
-        if (response?.error || response?.success === false || response?.code?.startsWith("ERR_"))
+        if (confirmedGeneratedInsertRow(response)?.code !== stored.code)
           throw new Error("Refund persistence requires reconciliation");
         const rows = await self.readRows("DefaultPaymentTransactionService", request, { code: stored.code }, 3);
         if (rows.length !== 1 || ["status", "evidence"].some(key =>
@@ -278,12 +284,14 @@ module.exports = {
       throw new Error("Existing refund reconciliation intent changed");
     if (rows[0]) return rows[0];
     const response = await SERVICE.DefaultPaymentReconciliationService.save({
-      tenant: request.tenant, authData: this.serviceAuthData(request), model,
+      tenant: request.tenant, authData: this.serviceAuthData(request), model: structuredClone(model),
+      options: { insertOnly: true, recursive: false, returnModified: false },
     });
-    if (response?.error || response?.success === false || response?.code?.startsWith("ERR_"))
+    if (confirmedGeneratedInsertRow(response)?.code !== model.code)
       throw new Error("Refund reconciliation persistence failed");
     const saved = await this.readRows("DefaultPaymentReconciliationService", request, { code: model.code }, 3);
-    if (saved.length !== 1 || !isDeepStrictEqual(saved[0].evidence, model.evidence))
+    if (saved.length !== 1 || ["tenant", "ownerId", "orderCode", "status", "idempotencyKey", "correlationId", "evidence"]
+        .some(key => !isDeepStrictEqual(saved[0][key], model[key])))
       throw new Error("Refund reconciliation readback failed");
     return saved[0];
   },

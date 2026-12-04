@@ -9,7 +9,13 @@
 
  */
 
-/** @module smtpCommsProvider/test/smtpRuntimeAdapter @description Verifies provider binding, TLS, recipients, secrecy and real loopback SMTP acceptance. @owner smtpCommsProvider @layer test */
+/**
+ * @module smtpCommsProvider/test/smtpRuntimeAdapter
+ * @description Verifies provider binding, TLS, recipients, secrecy and real loopback SMTP acceptance.
+ * @layer test
+ * @owner smtpCommsProvider
+ * @override Extend the smtpCommsProvider test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -175,6 +181,75 @@ test("durable sandbox email checks tenant/lease and projects MIME strings withou
   f.input.intent.tenant = "other";
   assert.equal((await f.owner.deliver(f.input)).status, "FAILED");
   assert.equal(sent, undefined);
+});
+
+test("durable sandbox confirms the current selection after credential resolution", async () => {
+  const f = fixture();
+  Object.assign(f.config.smtpCommsProvider, {
+    mode: "SANDBOX", sandboxOnly: true, endpoint: "https://sandbox.invalid",
+    sandboxTransportService: "SandboxFixture",
+  });
+  const order = [];
+  SERVICE.SandboxFixture = {
+    resolveCredential: async () => { order.push("credential"); return "fixture"; },
+    send: async () => { order.push("send"); return {reference: "fixture"}; },
+  };
+  f.input.deliverySelectionIsCurrent = async () => { order.push("selection"); return false; };
+  assert.deepEqual(await f.owner.deliver(f.input), {
+    status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED",
+  });
+  assert.deepEqual(order, ["credential", "selection"]);
+  f.input.deliverySelectionIsCurrent = async () => { order.push("selection"); return true; };
+  assert.equal((await f.owner.deliver(f.input)).status, "DELIVERED");
+  assert.deepEqual(order, ["credential", "selection", "credential", "selection", "send"]);
+});
+
+for (const mode of ["SMTP", "SANDBOX"]) {
+  test(mode + " rechecks the current lease and absolute expiry after asynchronous admission", async () => {
+    const f = fixture();
+    const policy = f.config.smtpCommsProvider;
+    policy.mode = mode;
+    if (mode === "SANDBOX") Object.assign(policy, {
+      sandboxOnly: true, endpoint: "https://sandbox.invalid", sandboxTransportService: "SandboxFixture",
+    });
+    let sends = 0;
+    SERVICE.SandboxFixture = {
+      resolveCredential: async () => "fixture",
+      send: async () => { sends++; return {reference: "unexpected"}; },
+    };
+    f.input.deliverySelectionIsCurrent = async () => { throw new Error("private lookup"); };
+    assert.deepEqual(await f.owner.deliver(f.input), {
+      status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED",
+    });
+    f.input.deliverySelectionIsCurrent = async () => {
+      f.input.intent.expiresAt = new Date(0);
+      return true;
+    };
+    assert.deepEqual(await f.owner.deliver(f.input), {
+      status: "SUPPRESSED", responseCode: "ERR_COMMS_SMTP_EXPIRED",
+    });
+    f.input.intent.expiresAt = new Date(Date.now() + 60000);
+    f.input.deliverySelectionIsCurrent = async () => {
+      f.input.intent.leaseExpiresAt = new Date(0);
+      return true;
+    };
+    assert.deepEqual(await f.owner.deliver(f.input), {
+      status: "FAILED", responseCode: "ERR_COMMS_SMTP_CONTEXT",
+    });
+    assert.equal(f.calls.length, 0);
+    assert.equal(sends, 0);
+  });
+}
+
+test("SMTP awaits async close and keeps the single acknowledged attempt after cleanup rejects", async () => {
+  const f = fixture();
+  const order = [];
+  f.owner.createSmtpTransport = () => ({
+    sendMail: async () => { order.push("send"); return {accepted:["recipient@example.test"], rejected:[]}; },
+    close: async () => { await new Promise(resolve => setImmediate(resolve)); order.push("close"); throw new Error("private"); },
+  });
+  assert.equal((await f.owner.deliver(f.input)).status, "DELIVERED");
+  assert.deepEqual(order, ["send", "close"]);
 });
 
 test("HTML is an optional bounded MIME alternative, never a replacement for plain text", async () => {
@@ -524,11 +599,13 @@ test("the actual durable dispatcher and existing provider compose without a sign
     "CommsIntent",
     "CommsDeliveryAttempt",
     "CommsSuppression",
+    "CommsTemplate",
+    "CommsTemplateVersion",
   ]) {
     stores[name] = new Map();
     global.SERVICE["Default" + name + "Service"] = {
       get: async ({ query }) => ({
-        code: "SUC_DBS_00000",
+        code: "SUC_FIND_00000",
         result: [...stores[name].values()].filter((row) =>
           Object.entries(query).every(([key, value]) => row[key] === value),
         ),
@@ -536,7 +613,7 @@ test("the actual durable dispatcher and existing provider compose without a sign
       save: async ({ model }) => {
         if (stores[name].has(model.code)) throw new Error("duplicate");
         stores[name].set(model.code, { ...model, revision: 1 });
-        return { code: "SUC_DBS_00000", result: model };
+        return { code: "SUC_SAVE_00000", result: model };
       },
       update: async ({ query, model }) => {
         const row = stores[name].get(query.code);
@@ -548,8 +625,8 @@ test("the actual durable dispatcher and existing provider compose without a sign
           revision: row.revision + 1,
         });
         return {
-          code: "SUC_DBS_00000",
-          result: { acknowledged: true, matchedCount: 1 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
         };
       },
     };
@@ -583,4 +660,46 @@ test("the actual durable dispatcher and existing provider compose without a sign
     /idempotency conflict/,
   );
   assert.equal(f.calls.length, 1);
+});
+
+test("SMTP launch bindings inherit provider defaults and preserve independent transport input", () => {
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const comms = require("../../commsCore/config/properties");
+  const resolve = environmentVariables => bindings.resolve(defaults, { activeModules: comms.activeModules }, { environmentVariables });
+  const baseline = resolve({});
+  assert.equal(baseline.enabled, false);
+  assert.deepEqual(baseline.smtp, { host: "", port: 587, secure: false, requireTLS: true, allowInsecureLoopback: false });
+  const selected = resolve({ NODICS_EMPLOYEE_SMTP_ENABLED: "true" });
+  assert.equal(selected.enabled, true);
+  assert.equal(selected.liveQualified, false);
+  assert.equal(selected.sandboxOnly, true);
+  assert.deepEqual(selected.allowedRecipients, []);
+  assert.deepEqual(selected.smtp, baseline.smtp);
+  assert.equal(resolve({ NODICS_EMPLOYEE_SMTP_PORT: "465" }).smtp.port, 465);
+  assert.throws(() => resolve({ NODICS_EMPLOYEE_SMTP_PORT: "invalid" }), /number/i);
+  for (const name of ["NODICS_EMPLOYEE_SMTP_ENABLED", "NODICS_EMPLOYEE_SMTP_SECURE",
+    "NODICS_EMPLOYEE_SMTP_REQUIRE_TLS", "NODICS_EMPLOYEE_SMTP_ALLOW_INSECURE_LOOPBACK"]) {
+    assert.throws(() => resolve({ [name]: "invalid" }), /boolean/i);
+  }
+});
+
+test("durable SMTP uses only the validated intent tenant for its policy, sender and rotating credentials", async () => {
+  const f = fixture(), tenant = f.input.request.authData.tenant, reads = [];
+  global.CONFIG.get = (key, selectedTenant) => {
+    reads.push([key, selectedTenant]);
+    return selectedTenant === tenant ? f.config[key] : undefined;
+  };
+  assert.equal((await f.owner.deliver(f.input)).status, "DELIVERED");
+  assert.equal(f.calls.length, 1);
+  assert.ok(["smtpCommsProvider","communication","runtimeConfiguration","secureConfiguration"].every(key =>
+    reads.some(([name, selected]) => name === key && selected === tenant)));
+  assert.ok(reads.every(([, selected]) => selected === tenant));
+  reads.length = 0;
+  const foreign = {...f.input, request: {...f.input.request, tenant:"foreign"}};
+  assert.equal((await f.owner.deliver(foreign)).status, "FAILED");
+  assert.deepEqual(reads, []);
+  assert.equal(f.calls.length, 1);
+  const other = {...f.input,request:{tenant:"foreign",authData:{tenant:"foreign"}},intent:{...f.input.intent,tenant:"foreign"}};
+  assert.equal((await f.owner.deliver(other)).status, "UNCONFIGURED");
+  assert.equal(f.calls.length,1);
 });

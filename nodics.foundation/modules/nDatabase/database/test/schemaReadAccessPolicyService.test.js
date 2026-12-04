@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module database/test/schemaReadAccessPolicyService.test
+ * @description Verifies row access and output field visibility in the generated schema read pipeline.
+ * @layer test
+ * @owner database
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.SERVICE = {};
@@ -120,6 +127,7 @@ readPolicyService.applyReadPolicies(request, response).then(filteredResponse => 
         );
 
         let stoppedValue;
+        global.SERVICE.DefaultCachePolicyService = require('../../../nCache/cache/src/service/policy/defaultCachePolicyService');
         global.SERVICE.DefaultCacheConfigurationService = {
             createItemKey: function () {
                 return 'cache-key';

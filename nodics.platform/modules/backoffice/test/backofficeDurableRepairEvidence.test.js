@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module backoffice/test/backofficeDurableRepairEvidence.test
+ * @description Exercises replay of durable repair evidence and refusal when the original intent changes.
+ * @layer test
+ * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
+ */
+
 /* Nodics - Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
@@ -113,4 +121,27 @@ test("generated receipt and target schemas admit only side-effect-free managed t
     assert.equal(schema.router.enabled, false);
     assert.equal(schema.definition.revision.default, 1);
   }
+});
+
+test("repair evidence must confirm the original generated receipt, lock and revision before dispatch", async () => {
+  const { h, owner } = setup();
+  const evidence = h.services.DefaultBackofficeRepairEvidenceService;
+  const store = h.services.DefaultBackofficeRepairReceiptService;
+  const input = request();
+  const scope = evidence.scope(input, input.readinessRepair);
+  const row = { code: scope.code, scopeKey: scope.scopeKey, requestHash: scope.requestHash, revision: 1 };
+  for (const response of [
+    { code: "SUC_FIND_00000", count: 1, failed: true, result: [row] },
+    { code: "SUC_FIND_00000", count: 1, result: [{ ...row, tenant: "foreign" }] },
+    { code: "SUC_FIND_00000", count: 1, result: [{ ...row, scopeKey: "foreign" }] },
+    { code: "SUC_UPD_00000", result: [row] },
+  ]) {
+    store.get = async () => response;
+    await assert.rejects(evidence.read(scope, "receipt"), { code: "ERR_BOF_00101" });
+  }
+  store.save = async () => ({ code: "SUC_SAVE_00000", result: { ...row, requestHash: "foreign" } });
+  await assert.rejects(evidence.create(scope, "receipt", row), { code: "ERR_BOF_00101" });
+  store.update = async () => ({ code: "SUC_UPD_00000", result: { acknowledged: false, matchedCount: 1, modifiedCount: 1 } });
+  await assert.rejects(evidence.update(scope, "receipt", row, { status: "RUNNING" }), { code: "ERR_BOF_00102" });
+  assert.equal(owner.calls, 0);
 });

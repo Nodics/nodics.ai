@@ -26,59 +26,10 @@
         "init-v001/records/identity/engagementCorePermissionData.js": "d0061086a5f7bb3fbdd90efb25795d82205568d10353f40504f8a4e88719fc9d"
       }
     },
-    "documentation": {
-      "kind": "CONTENT_PACK",
-      "contentPath": "docs-v001",
-      "pack": "engagementCore",
-      "version": "0.0.1",
-      "owningDomain": "documentation",
-      "lifecycle": "PUBLISHABLE",
-      "destinationRole": "WCMS_STAGED",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "PUBLIC",
-      "versioningPolicy": "IMMUTABLE",
-      "publicationPolicy": "REQUIRED",
-      "initialPublicationPolicy": "ADMIN_INITIATED",
-      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
-      "removalPolicy": "UNPUBLISH_OR_RETIRE",
-      "sourceMode": "cms-records",
-      "sourceAuthority": "data/docs-v001/records/documentation",
-      "sites": [
-        "nodicsDocumentationSite"
-      ],
-      "accessMode": "PUBLIC",
-      "pages": 3,
-      "components": 3,
-      "routes": 3,
-      "releaseChecksum": "f4ebd0be1d336e891907db729c1fb9b0fcabfa357a01d260165da0c3cec966b0",
-      "generatedHashes": {
-        "docs-v001/records/documentation/engagementCoreDocumentationNodeData.js": "d4b19f7d4855c50f6b2a1d870974aed983fd1760cf4c0d7d397b542ef7f8d7b9",
-        "docs-v001/records/documentation/engagementCoreDocumentationPageMetadataData.js": "38eb9a17ae43186c51979194e6503d759af2791d58ae17b97dd06162e70eaf42",
-        "docs-v001/records/documentation/engagementCoreDocumentationPublicationStateData.js": "9e44975bfc4d47dcf8823de38992370836e123129128fff9d3046e40ac367b96",
-        "docs-v001/records/documentation/engagementCoreDocumentationSearchMetadataData.js": "29421aaa3d04fe4d4977f4edf1429d94fddbeeb1c25664c16dc67ebcd1fb4a64",
-        "docs-v001/records/documentation/engagementCoreDocumentationComponentData.js": "9c8cd9f7b5ac2dafac7690849af812117b39414e6532d73b1c6ce7ebea4da77f",
-        "docs-v001/records/documentation/engagementCoreDocumentationPageData.js": "4cbe22f36f8c4dfd23bc6e08f63cf99dfe43d75bab8a4ae462ad577eab74a1d8",
-        "docs-v001/records/documentation/engagementCoreDocumentationRouteData.js": "eded740e6a189c666ecf4fad952402f153b6e7036d15a05971fccce0a82487c6",
-        "docs-v001/headers/100_engagementCoreDocumentationContentPackHeader.js": "79bcbb5768511263cfc0679627643ffa5ccef27039fd6e8c6a75f6ee14e5d031"
-      },
-      "includes": [
-        {
-          "manifestPack": "nodics.docs",
-          "source": {
-            "type": "LOCAL_SIBLING",
-            "repositoryName": "nodics.ai",
-            "manifestPath": "nodics.docs/data/manifest.json",
-            "manifestSection": "foundation"
-          }
-        }
-      ]
-    },
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "engagementCore accessGroups",
       "description": "Explicit engagementCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "engagementCore",
@@ -139,6 +90,55 @@
           "version": "0.0.1",
           "checksum": "4c966fc3028bdc9c9899afcf01df11647e9c45e995ea410407395c464ed008a8",
           "partition": "DEFAULT"
+        }
+      ]
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "engagementCore",
+      "version": "0.0.0",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 3,
+      "components": 3,
+      "routes": 3,
+      "releaseChecksum": "73a26c3d968db2d81896781b8c57f1d995fe22ffc1132ad41dd588be085bf8c9",
+      "generatedHashes": {
+        "docs-v001/records/documentation/engagementCoreDocumentationNodeData.js": "f110a28ceafafa991224ddc3957a9be8ab4831e47597158b4106087daf10d326",
+        "docs-v001/records/documentation/engagementCoreDocumentationPageMetadataData.js": "c67952cf26bd706cfc581bd81a6ecfc00010d16a3c628adfec9a5c84d4318181",
+        "docs-v001/records/documentation/engagementCoreDocumentationPublicationStateData.js": "5df1ce0c45b068c72d3a00f1b47bede6717bebaf281ffbc0236e6b015782ac71",
+        "docs-v001/records/documentation/engagementCoreDocumentationSearchMetadataData.js": "e53e1afc39c839daa96f598a5939a2386326544e766d26045b7b328896478e4e",
+        "docs-v001/records/documentation/engagementCoreDocumentationComponentData.js": "e6004c5b386555b20cbde2885daf9a9928cd125b40a48f0b3b1d49f54ebc74f9",
+        "docs-v001/records/documentation/engagementCoreDocumentationPageData.js": "fd81346bc4f5849324b6e00597cf3053ccce6fcc379f14d83d1e47218b0a586a",
+        "docs-v001/records/documentation/engagementCoreDocumentationRouteData.js": "741f546d5078375bd304f4f5d5c548ffa40f385f59ef68b666d7d5377e0deadc",
+        "docs-v001/headers/100_engagementCoreDocumentationContentPackHeader.js": "bafc0cc158cc7189b9b36c2a3b94624417ceafd09f69906b43ddd302261ad063"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
         }
       ]
     }

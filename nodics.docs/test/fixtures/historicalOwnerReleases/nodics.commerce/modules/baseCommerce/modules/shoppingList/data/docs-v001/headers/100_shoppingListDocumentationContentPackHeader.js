@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Imports module-owned documentation Media followed by CMS records. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/shoppingList/data/docs-v001/headers/100_shoppingListDocumentationContentPackHeader
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Imports module-owned documentation Media followed by CMS records. */
 module.exports = {
   "cms": {
     "shoppingListDocumentationNodeData": {

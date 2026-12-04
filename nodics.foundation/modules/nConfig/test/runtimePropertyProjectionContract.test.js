@@ -9,7 +9,10 @@
 
  */
 
-/** @module nConfig/test/runtimePropertyProjectionContract @description Exercises peer and node projections through real configuration files, including snapshot timing and invalid boundaries. @layer test @owner config */
+/** @module nConfig/test/runtimePropertyProjectionContract @description Exercises peer and node projections through real configuration files, including snapshot timing and invalid boundaries. @layer test @owner config
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
+const { captureTestProperties } = require('./helpers/propertyState.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -41,6 +44,35 @@ test('runtime projections preserve layered binding timing, node overrides and bi
   properties(authority,{servers:{default:{endpoint:{$config:'runtime',name:'worker',path:'servers.authority.endpoint'}}}});
   assert.throws(()=>initializer.readDeploymentConfiguration(options),/cycle/);
   assert.equal(fs.existsSync(path.join(env,'nodics.environment.json')),false);
+});
+
+test('peer property reads use the canonical configuration owner without admitting a new runtime identity', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-peer-property-owner-'));
+  const restoreRuntime = captureTestProperties(global, 'NODICS');
+  t.after(() => { restoreRuntime(); fs.rmSync(root, { recursive: true, force: true }); });
+  const write = (directory, file, value) => {
+    fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
+    fs.writeFileSync(path.join(directory, file), value);
+  };
+  const project = path.join(root, 'project'), env = path.join(project, 'envs', 'local'), server = path.join(env, 'receiver');
+  for (const [directory, name, kind] of [[project, 'project', 'application'], [env, 'local', 'group'],
+    [server, 'receiver', 'server']]) {
+    write(directory, 'package.json', JSON.stringify({ name, nodics: { kind, runtimeModule: true } }));
+  }
+  const owner = path.join(root, 'module');
+  write(owner, 'config/properties.js', 'module.exports = { feature: { enabled: true }, activeModules: { modules: [] } };');
+  write(server, 'config/properties.js', 'module.exports = { feature: { enabled: false } };');
+  const metadata = { nodics: { kind: 'capability', runtimeModule: true } };
+  const modules = { 'framework.owner': { name: 'framework.owner', path: owner, metaData: metadata } };
+  global.NODICS = { getRawModules: () => modules, getRawModule: name => modules[name] };
+  const context = initializer.deploymentPropertyContext({ projectRoot: project, environmentCode: 'local', serverCode: 'receiver' });
+  assert.equal(context.readRuntimeProperty('receiver', 'feature.enabled', undefined, 'owner'), false);
+  assert.equal(context.readRuntimeProperty('receiver', 'feature.enabled', undefined, 'framework.owner'), false);
+  assert.throws(() => context.readRuntimeProperty('receiver', 'activeModules', undefined, 'owner'), /installed property owner/);
+  modules['partner.owner'] = { name: 'partner.owner', path: owner, metaData: metadata };
+  assert.throws(() => context.readRuntimeProperty('receiver', 'feature.enabled', undefined, 'owner'), /Ambiguous configuration module name/);
+  assert.equal(context.readRuntimeProperty('receiver', 'feature.enabled', undefined, 'framework.owner'), false);
+  assert.equal(context.projectCode, 'project');
 });
 
 test('deployment configuration derives sibling server endpoints from runtime package metadata', t => {
@@ -75,20 +107,20 @@ test('deployment configuration resolves module-owned compositions before runtime
   t.after(() => fs.rmSync(root,{recursive:true,force:true}));
   const json = (file, value) => {fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(value));};
   const properties = (directory, value) => {const file=path.join(directory,'config/properties.js');fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'module.exports = '+JSON.stringify(value));delete require.cache[require.resolve(file)];};
-  json(path.join(root,'package.json'),{name:'composition.project',version:'1.0.0'});
+  json(path.join(root,'package.json'),{name:'composition.project',version:'1.0.0',nodics:{kind:'application'}});
   const owner=path.join(root,'modules','compositionOwner'), env=path.join(root,'envs','local'), server=path.join(env,'commerceServer');
   json(path.join(owner,'package.json'),{name:'compositionOwner'});
   json(path.join(env,'package.json'),{name:'local',nodics:{kind:'group',runtimeModule:true}});
   json(path.join(server,'package.json'),{name:'commerceServer',nodics:{kind:'server',runtimeModule:true}});
   properties(owner,{activeModules:{compositions:{domains:{selection:'one',domains:[{code:'one',projectPack:'selectedModule'},{code:'two',projectPack:'otherModule'}]}}}});
   properties(server,{activeModules:{modules:[{$config:'selected',name:'domains',field:'projectPacks',includes:'selectedModule',value:'selectedModule',otherwise:'fallbackModule'}]},servers:{default:{endpoint:{httpPort:5400}}}});
-  const previous = global.NODICS;
+  const restoreRuntime = captureTestProperties(global, 'NODICS');
   try {
     delete global.NODICS;
     const loaded=initializer.readDeploymentConfiguration({projectRoot:root,environmentCode:'local',serverCode:'commerceServer'});
     assert.deepEqual(loaded.activeModules.modules,['selectedModule']);
   } finally {
-    global.NODICS = previous;
+    restoreRuntime();
   }
 });
 
@@ -288,4 +320,157 @@ test('runtime identity projections preserve node overrides and reject contradict
  identity.remoteModules.push('foreign');assert.deepEqual(initializer.readRuntimeProperty(context,'authority',['runtimeIdentity','remoteModules'],'blue'),['cms']);
  write(node,{runtimeIdentity:{instanceCode:'replica',serverCode:'foreign'}});
  assert.throws(()=>initializer.readRuntimeProperty(context,'authority',['runtimeIdentity'],'blue'),/contradict/);
+});
+
+
+test('shared authority membership follows a deployment alias with bounded exceptions and later node overrides', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-shared-authority-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const write = (file, value, properties = false) => {
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, (properties ? 'module.exports = ' : '') + JSON.stringify(value));
+    if (properties) delete require.cache[require.resolve(file)];
+  };
+  write(path.join(root, 'package.json'), {name: 'independent.project', nodics: {kind: 'application'}});
+  const environment = path.join(root, 'envs', 'uat');
+  write(path.join(environment, 'package.json'), {name: 'uat', nodics: {kind: 'group', runtimeModule: true}});
+  const source = path.join(environment, 'authoring'), target = path.join(environment, 'delivery'), node = path.join(target, 'blue');
+  for (const [directory, kind] of [[source, 'server'], [target, 'server'], [node, 'node']])
+    write(path.join(directory, 'package.json'), {name: path.basename(directory), nodics: {
+      kind, runtimeModule: true, ...(directory === source ? {runtimeAliases: ['selectedPublisher']} : {}),
+    }});
+  write(path.join(source, 'config/properties.js'), {
+    servers: {default: {endpoint: {httpPort: 5400}}},
+    runtimeAuthorityContexts: {default: 'catalogue.staged', modules: {stock: true, pricing: true}},
+  }, true);
+  write(path.join(target, 'config/properties.js'), {
+    servers: {default: {endpoint: {httpPort: 5402}}},
+    runtimeAuthorityContexts: {
+      default: 'catalogue.operational',
+      modules: {$config: 'runtime', name: 'selectedPublisher', path: 'runtimeAuthorityContexts.modules', overrides: {rewards: 'rewards.operational'}},
+      schemas: {'stock.reservation': 'stock.reservation.special'},
+    },
+    exposure: false, qualified: false,
+  }, true);
+  write(path.join(node, 'config/properties.js'), {runtimeAuthorityContexts: {modules: {pricing: false}}}, true);
+  const options = {projectRoot: root, environmentCode: 'uat', serverCode: 'delivery'};
+  const config = initializer.readDeploymentConfiguration(options);
+  assert.deepEqual(config.runtimeAuthorityContexts, {
+    default: 'catalogue.operational', modules: {stock: true, pricing: true, rewards: 'rewards.operational'},
+    schemas: {'stock.reservation': 'stock.reservation.special'},
+  });
+  const blue = initializer.readDeploymentConfiguration({...options, nodeCode: 'blue'});
+  assert.equal(blue.runtimeAuthorityContexts.modules.pricing, false);
+  const agent = require('../../nService/src/service/module/defaultModuleRegistrationAgentService');
+  t.after(captureTestProperties(global, 'CONFIG'));
+  global.CONFIG = {get: () => config.runtimeAuthorityContexts};
+  assert.equal(agent.getAuthorityContext('stock', 'row', {}), 'catalogue.operational');
+  assert.equal(agent.getAuthorityContext('rewards', 'row', {}), 'rewards.operational');
+  assert.equal(agent.getAuthorityContext('unselected', 'row', {}), 'unselected.row');
+  assert.equal(agent.getAuthorityContext('stock', 'reservation', {}), 'stock.reservation.special');
+  assert.equal(agent.getAuthorityContext('stock', 'row', {authorityContext: 'schema.override'}), 'schema.override');
+  assert.equal(config.exposure, false);
+  assert.equal(config.qualified, false);
+  config.runtimeAuthorityContexts.modules.stock = false;
+  const original = initializer.readDeploymentConfiguration({...options, serverCode: 'authoring'});
+  assert.deepEqual(original.runtimeAuthorityContexts.modules, {stock: true, pricing: true});
+  assert.equal(original.runtimeAuthorityContexts.default, 'catalogue.staged');
+  write(path.join(source, 'config/properties.js'), {
+    servers: {default: {endpoint: {httpPort: 5410}}},
+    runtimeAuthorityContexts: {default: 'catalogue.staged', modules: {pricing: true}},
+  }, true);
+  assert.deepEqual(initializer.readDeploymentConfiguration(options).runtimeAuthorityContexts.modules, {
+    pricing: true, rewards: 'rewards.operational',
+  });
+});
+
+test('selected manifest topology underlies server and node properties in local and peer reads', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-manifest-topology-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (directory, file, value) => {
+    const target = path.join(directory, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, file.endsWith('.js') ? 'module.exports = ' + JSON.stringify(value) : JSON.stringify(value));
+  };
+  const environment = path.join(root, 'envs', 'qa');
+  const server = path.join(environment, 'authority');
+  const node = path.join(server, 'member');
+  const peer = path.join(environment, 'worker');
+  write(root, 'package.json', { name: 'example.project', nodics: { kind: 'application' } });
+  write(environment, 'package.json', { name: 'qa', nodics: { kind: 'group', runtimeModule: true } });
+  const role = { code: 'CONTENT', publication: 'STAGED' };
+  write(server, 'package.json', {
+    name: 'authority', requiredModules: ['dynamo'],
+    nodics: { kind: 'server', runtimeModule: true, activeModules: { modules: ['cms'] }, runtimeRole: role },
+  });
+  write(peer, 'package.json', { name: 'worker', nodics: { kind: 'server', runtimeModule: true } });
+  write(node, 'package.json', { name: 'member', nodics: { kind: 'node', runtimeModule: true } });
+  write(server, 'config/properties.js', {
+    runtimeRole: { code: 'REVIEW' }, servers: { default: { endpoint: { httpPort: 5400 } } },
+  });
+  write(node, 'config/properties.js', {
+    activeModules: { modules: { $config: 'replace', value: ['editorial'] } },
+  });
+  const local = initializer.readDeploymentConfiguration({ projectRoot: root, environmentCode: 'qa', serverCode: 'authority', nodeCode: 'member' });
+  const peerContext = initializer.deploymentPropertyContext({ projectRoot: root, environmentCode: 'qa', serverCode: 'worker' });
+  assert.deepEqual(local.runtimeRole, { code: 'REVIEW', publication: 'STAGED' });
+  assert.throws(() => peerContext.readRuntimeProperty('cms', 'runtimeRole', 'member'), /one declared deployment server/);
+  write(server, 'package.json', {
+    name: 'authority', requiredModules: ['dynamo'],
+    nodics: { kind: 'server', runtimeModule: true, runtimeAliases: ['cms'], activeModules: { modules: ['cms'] }, runtimeRole: role },
+  });
+  assert.deepEqual(peerContext.readRuntimeProperty('cms', 'runtimeRole', 'member'), local.runtimeRole);
+  assert.deepEqual(peerContext.readRuntimeProperty('authority', 'activeModules'), { modules: ['cms'] });
+  assert.deepEqual(peerContext.readRuntimeProperty('authority', 'activeModules', 'member'), local.activeModules);
+  assert.deepEqual(local.activeModules.modules, ['editorial']);
+  assert.equal(local.dynamoEnabled, true);
+  assert.equal(peerContext.readRuntimeProperty('authority', 'dynamoEnabled'), true);
+  write(root, 'config/properties.js', { activeModules: {
+    compositions: { businesses: { domains: [
+      { code: 'local', frameworkGroup: 'localFramework', projectPack: 'localPack' },
+    ] } },
+  } });
+  const group = { $config: 'composition', name: 'businesses', field: 'frameworkGroups', spread: true };
+  const pack = { $config: 'composition', name: 'businesses', field: 'projectPacks', spread: true };
+  write(server, 'package.json', {
+    name: 'authority', requiredModules: ['dynamo'],
+    nodics: { kind: 'server', runtimeModule: true, runtimeAliases: ['cms'],
+      activeModules: { groups: [group], modules: ['cms', pack, 'media'] }, runtimeRole: role },
+  });
+  const activation = { groups: ['localFramework'], modules: ['cms', 'localPack', 'media'] };
+  const composedPeer = initializer.deploymentPropertyContext({ projectRoot: root, environmentCode: 'qa', serverCode: 'worker' });
+  assert.deepEqual(initializer.readDeploymentConfiguration({ projectRoot: root, environmentCode: 'qa', serverCode: 'authority' }).activeModules.modules, activation.modules);
+  const composed = composedPeer.readRuntimeProperty('authority', 'activeModules');
+  assert.deepEqual({ groups: composed.groups, modules: composed.modules }, activation);
+  for (const invalid of [{ ...pack, spread: false }, group, { ...pack, $config: 'env' }]) {
+    write(server, 'package.json', {
+      name: 'authority', nodics: { kind: 'server', runtimeModule: true, activeModules: { modules: [invalid] } },
+    });
+    assert.throws(() => composedPeer.readRuntimeProperty('authority', 'activeModules'), /Invalid selected server activation metadata/);
+  }
+  write(server, 'package.json', {
+    name: 'authority', nodics: { kind: 'server', runtimeModule: true, activeModules: { modules: ['cms'], unrelated: true } },
+  });
+  assert.throws(() => peerContext.readRuntimeProperty('authority', 'activeModules'), /Invalid selected server activation metadata/);
+});
+
+test("selected runtime identity fields reuse the native grant code for the canonical peer", t => {
+  const f = aliasProjectionFixture(t, "nodics-grant-projection-");
+  const projected = {
+    $config: "runtime", name: "inventoryPeer", path: "runtimeIdentity",
+    fields: ["serverCode", "instanceCode", "assignmentCode"],
+  };
+  f.props("envs/qa/admin", {
+    source: projected,
+    plainIdentity: { $config: "runtime", name: "inventoryPeer", path: "runtimeIdentity" },
+    reviewed: { ...projected, overrides: { assignmentCode: "reviewed-native-grant" } },
+  });
+  const resolved = initializer.readDeploymentConfiguration(f.options);
+  assert.deepEqual(resolved.source, {
+    serverCode: "warehouse", instanceCode: "warehouse-fixture", assignmentCode: "qa-warehouse-runtime-deployment",
+  });
+  assert.equal(Object.hasOwn(resolved.plainIdentity, "assignmentCode"), false);
+  assert.equal(resolved.reviewed.assignmentCode, "reviewed-native-grant");
+  f.props("envs/qa/warehouse", { runtimeIdentity: { serverCode: "otherServer" } });
+  assert.throws(() => initializer.readDeploymentConfiguration(f.options), /contradict/);
 });

@@ -9,7 +9,13 @@
 
  */
 
-/** @module rulesDefinition/src/utils/enums @description Stable generic definition enums. @layer utility @owner rulesDefinition */
+/**
+ * @module rulesDefinition/src/utils/enums
+ * @description Stable generic definition enums.
+ * @layer config
+ * @owner rulesDefinition
+ * @override A later active module can contribute named values through src/utils/enums.js while preserving existing value identities.
+ */
 module.exports = {
     RULE_SET_STATUS: { definition: Object.freeze({ DRAFT: 'DRAFT', SCHEDULED: 'SCHEDULED', ACTIVE: 'ACTIVE', EXPIRED: 'EXPIRED', DISABLED: 'DISABLED', ARCHIVED: 'ARCHIVED' }) },
     GROUP_OPERATOR: { definition: Object.freeze({ ALL: 'ALL', ANY: 'ANY' }) },

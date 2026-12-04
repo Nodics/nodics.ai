@@ -27,7 +27,7 @@ const infra = require('./src/service/defaultInfraService');
  * @module config/nodics
  * @description nConfig module lifecycle bridge used by the root Nodics launcher. It prepares process-wide registries, resolves the active environment/server/node hierarchy, loads layered configuration and pre/post scripts, and delegates runtime, clean, and build phases to overrideable nConfig services.
  * @layer module
- * @owner nConfig
+ * @owner config
  * @override Project modules should customize startup through metadata, configuration, scripts, and later-loaded services. Replacing this bridge requires preserving global registry initialization, hierarchy validation, lifecycle ordering, and generated artifact contracts.
  * @property {Object} NODICS Process-wide runtime registry created during `prepareStart`.
  * @property {Object} CONFIG Tenant-aware configuration registry created during `prepareStart`.

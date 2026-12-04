@@ -11,10 +11,12 @@
 
 /**
  * @module profile/test/enterpriseDefaultAdministratorContract
- * @description Exercises canonical enterprise/default-admin composition and failure recovery through the actual owner.
- * @layer test @owner profile
- * Fixtures simulate generated storage; these checks do not qualify installed persistence or send mail.
- * Fixture maintenance is authored only; behavioral execution remains deferred.
+ * @description Exercises canonical enterprise/default-admin composition and failure recovery through the
+ *   actual owner.
+ * @layer test
+ * @owner profile
+ * @remarks Fixtures simulate generated storage; these checks do not qualify installed persistence or send mail. Fixture maintenance is authored only; behavioral execution remains deferred.
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
  */
 "use strict";
 const test = require("node:test");
@@ -22,6 +24,7 @@ const assert = require("node:assert/strict");
 const original = require("../src/service/enterprise/defaultEnterpriseManagementService");
 const enterpriseSource = require("../src/service/enterprise/defaultEnterpriseService");
 const properties = require("./helpers/identityCatalogueFixture").properties();
+const configurationBindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
 const metadata = require("../../../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultSchemaUtilityService");
 const setupSource = require("../src/service/enterprise/defaultEnterpriseSetupContinuationService");
 const teamSource = require("../src/service/enterprise/defaultEnterpriseTeamAdministrationService");
@@ -42,8 +45,11 @@ function fixture() {
     principalType: "service",
     isSystem: true,
   };
-  const configuration = JSON.parse(
-    JSON.stringify(properties.enterpriseManagement),
+  const configuration = cloneDeep(properties.enterpriseManagement);
+  configuration.setupContinuation = configurationBindings.resolve(
+    configuration.setupContinuation,
+    {},
+    { environmentVariables: {} },
   );
   global.CONFIG = {
     get: (name) =>
@@ -64,7 +70,7 @@ function fixture() {
   global.ENUMS = { ContactType: { EMAIL: { key: "EMAIL" } } };
   global.NODICS = { getModule: () => ({}) };
   const result = (rows) => ({
-    code: "SUC_DBS_00000",
+    code: Array.isArray(rows) ? "SUC_FIND_00000" : "SUC_SAVE_00000",
     result: rows,
     ...(Array.isArray(rows) ? { count: rows.length } : {}),
   });
@@ -122,6 +128,7 @@ function fixture() {
         const response = result(
           cloneDeep(matching(enterprises, request.query)),
         );
+        response.code = "SUC_FIND_00000";
         SERVICE.DefaultEnterpriseTeamAdministrationService.redactEnterprise(
           request,
           response,
@@ -147,7 +154,8 @@ function fixture() {
       get: async (request) => {
         assertHierarchyRead("tenant", request);
         if (faults.tenantHierarchy) return faults.tenantHierarchy;
-        return result(matching(tenants, request.query));
+        const rows = matching(tenants, request.query);
+        return { code: "SUC_FIND_00000", count: rows.length, result: rows };
       },
     },
     DefaultContactService: {

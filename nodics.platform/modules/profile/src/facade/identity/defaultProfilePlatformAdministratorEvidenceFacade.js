@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/facade/identity/defaultProfilePlatformAdministratorEvidenceFacade @description Delegates current platform authority evidence to Profile. @layer facade @owner profile */
+/**
+ * @module profile/facade/identity/defaultProfilePlatformAdministratorEvidenceFacade
+ * @description Delegates current platform authority evidence to Profile.
+ * @layer facade
+ * @owner profile
+ * @override A later active module can extend DefaultProfilePlatformAdministratorEvidenceFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
   /** Performs no authority transformation or synthetic service authentication. */
   evidence: function (request) { return SERVICE.DefaultProfilePlatformAdministratorEvidenceService.evidence(request); },

@@ -13,6 +13,22 @@
 
 /** @module eWaste/config/properties @description Defines reusable e-waste defaults and project-injectable integration seams. @layer config @owner eWaste @override Later layers supply application codes, valuation services, marketplace policy and contextual guidance. */
 module.exports = {
+  httpHardening: {
+    cors: {
+      originEndpointDefaults: {
+        circa: {
+          useLaunchTls: true,
+          port: { $config: "env", name: "VITE_CIRCA_PORT", type: "number", fallback: 3600 },
+        },
+        circaTelegram: {
+          $config: "env",
+          name: "VITE_CIRCA_TELEGRAM_ORIGIN",
+          type: "string",
+          fallback: "https://telegram-circa-local.nodics.dev",
+        },
+      },
+    },
+  },
   copilot: {
     providers: {
       profiles: {
@@ -20,6 +36,7 @@ module.exports = {
           maximumOutputTokens: 2400,
           structuredOutput: true,
           imageDetail: "high",
+          defaultReasoningEffortByModel: { "gpt-5.6-luna": "none" },
         },
         eWasteEnvironmentalAssessment: {
           maximumOutputTokens: 10000,
@@ -35,9 +52,7 @@ module.exports = {
       views: {
         "ewaste.listingRequests": {
           ownerModule: "eWaste",
-          label: "Electronics listing requests",
           mode: "LISTING_REQUESTS",
-          familyCode: "ELECTRONICS",
           labels: {
             title: "Electronics listing requests",
             refresh: "Refresh requests",
@@ -66,14 +81,9 @@ module.exports = {
             commandUnavailable: "This owner command is not available here",
             authorProduct: "Author Product source",
             openPublication: "Open publication workflow",
-            queue: "Listing requests",
-            detail: "Listing request",
             rewardPrice: "Requested reward price",
             requiredEnterprise: "Required Store enterprise",
-            reconciliation: "Original listing terms need owner reconciliation",
             ownerUnavailable: "Owner inspection is unavailable",
-            enterpriseMismatch:
-              "Sign in to the required Store enterprise to author this listing",
           },
           states: {
             OWNER_INSPECTION_REQUIRED: "Owner inspection required",
@@ -138,6 +148,7 @@ module.exports = {
   wasteSubmission: {
     requireEnvironmentalAssessment: true,
     metadataSuggestion: {
+      adapter: "openai",
       profile: "eWastePhotoMetadata",
       subjectLabel: "electronic item",
       allowBundles: true,
@@ -155,6 +166,7 @@ module.exports = {
   wasteImpact: {
     providerProfiles: {
       eWasteEnvironmentalAssessment: {
+        storedProfile: { code: "EWASTE_ENVIRONMENTAL_ESTIMATE", assessmentUse: "ADVISORY_SUBMISSION_GATE" },
         providerService: "DefaultEWasteOpenAiImpactProviderService",
         fallbackProviderServices: ["DefaultEWasteWarmImpactProviderService"],
         timeoutMs: 90000,
@@ -387,12 +399,12 @@ module.exports = {
     journey: {
       contractVersion: 2,
       arrivalRadiusMetres: 50,
+      arrivalRadiusOverrideMetres: null,
       conversationMaximumCharacters: 1500,
       maximumPositionAgeMs: 60000,
       captureTimeoutMs: 12000,
       nearestCentreCount: 3,
-      reviewAssignment: null,
-      depositInstruction: "Follow the collection centre's deposit instructions.",
+      depositInstruction: "Please place your item in the designated eWaste bin at {centreName}, following the centre's handling instructions.",
     },
     rewardRules: {
       propertyProviderCode: "eWaste.reward",
@@ -411,12 +423,6 @@ module.exports = {
       maximumPageSize: 48,
       maximumPage: 10000,
       maximumQueryLength: 180,
-      draftStates: [
-        "DRAFT",
-        "MEDIA_STAGED",
-        "METADATA_SUGGESTED",
-        "AWAITING_SUBMITTER_CONFIRMATION",
-      ],
       statuses: {
         submissions: [
           { code: "ALL", label: "All items" },
@@ -469,7 +475,6 @@ module.exports = {
         continue: "Continue draft",
         list: "List for trade",
         gift: "Gift this asset",
-        resumeListing: "Resume listing",
         openListing: "View trade listing",
       },
       history: {
@@ -558,9 +563,8 @@ module.exports = {
         },
       },
     },
-    channelAuthentication: { enabled: false, timeoutMs: 15000, channels: {} },
+    channelAuthentication: { enabled: null, timeoutMs: 15000, channels: {} },
     acceptanceReadiness: {
-      enabled: true,
       draftMedia: {
         retentionStatus: "CUSTOMER_DRAFT_UNTIL_SUBMIT_OR_REPLACE",
         rejectedCleanupStatus: "OWNER_POLICY_REVIEW_REQUIRED",
@@ -580,22 +584,15 @@ module.exports = {
           },
         },
       },
-      scenarios: {
-        accept: { enabled: true },
-        reject: { enabled: true },
-      },
     },
-    presetPack: {
-      code: "EWASTE_CORE_PRESETS",
-      enabled: true,
-      targetModule: "nodics.waste",
-    },
-    applicationCode: "EWASTE",
     assetCreationPolicyCode: "EWASTE_APPROVED_ASSET_STANDARD",
     rewardValuation: null,
     application: {
+      code: "EWASTE",
       frameworkModuleName: "nodics.waste",
       backendModuleName: "eWaste",
+      requiredScenarioModules: [{ $config: "ref", path: "eWaste.application.backendModuleName" }],
+      telegramIdentity: { provider: "TELEGRAM", requireBrowserHandoff: true },
     },
     presentation: {},
     targetAuthorities: {
@@ -619,27 +616,17 @@ module.exports = {
       programCode: null,
       rewardTypeCode: null,
       locale: "en",
-      catalogVersion: null,
-      priceBookCode: null,
-      warehouseCode: null,
-      transferPolicyCode: null,
-      rewardSettlementPolicyCode: null,
-      carbonSettlementPolicyCode: null,
-      saleMode: null,
-      listingPresentation: { description: null, imageUrl: null, sample: false },
-      autoPublishListings: false,
       auctionHistory: { maximumPages: 100, maximumRounds: 10000, timeoutMs: 30000 },
       listingHandoff: {
-        enabled: false,
+        enabled: null,
         reconciliation: { enabled: false },
         pageSize: 25,
         maximumPageSize: 100,
         maximumInspectorSources: 1000,
       },
-      orderCodePrefix: "EWASTE_ORDER_",
       digitalOwnership: {
-        enabled: false,
-        qualified: false,
+        enabled: null,
+        qualified: null,
         allowedServicePrincipals: [],
         customerEvidenceApiName: "/internal/customer-evidence",
         targets: {
@@ -652,23 +639,23 @@ module.exports = {
     conversation: {
       profile: "customerGuidance",
       rewardGuidance:
-        "Rewards and environmental estimates depend on the configured programme and verified assessment. Review the current offer and settlement terms before confirming an action.",
+        "Approval rewards are added only after review. Potential CO₂e savings are estimates, not issued carbon credits. Certificates, rewards, material value and carbon holdings are separate. Only selected realized and available carbon credits transfer in a bundle; original contributor entitlements stay with the contributor.",
     },
 
     outcomeCommunication: {
-      enabled: false,
+      enabled: null,
       connectionName: null,
       templateCode: "WASTE_REVIEW_OUTCOME_V1",
-      detailLinks: {},
+      detailLinks: {
+        IN_APP: { url: null, parameter: "submission" },
+        TELEGRAM: { url: null, parameter: "startapp" },
+      },
     },
   },
 
   apiExposure: {
     categories: {
       eWasteCustomer: {
-        enabled: true,
-      },
-      wasteInternal: {
         enabled: true,
       },
     },
@@ -681,6 +668,8 @@ module.exports = {
   },
   digitalCore: {
     digitalOwnership: {
+      // The signed eWaste receiver independently qualifies every digital-sale phase.
+      qualified: null,
       owner: {
         moduleName: "eWaste",
         apiPrefix: "/internal/digital-sales",
@@ -692,6 +681,343 @@ module.exports = {
         moduleName: "eWaste",
         apiName: "/internal/digital-listings/plan",
         targetAuthority: { publication: "OPERATIONAL" },
+      },
+    },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      eWaste: {
+        "eWaste:core-reference": {
+          "kind": "Electronics submission presets",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "core"
+        },
+        "eWaste:drop-off-location": {
+          "kind": "Electronic waste drop-off vocabulary",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "core"
+        },
+        "eWaste:foundation": {
+          "$config": "replace",
+          "value": [
+            {
+              "code": "media:mediaPublicationWorkflow",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "locationMap:core-map-reference",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "wasteMaterial:core-v001",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "locationType:collection-categories",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "wasteCollection:collection-capabilities",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "eWaste:core-reference",
+              "useOwnerRelease": true
+            }
+          ]
+        },
+        "eWaste:dropOffLocation": {
+          "$config": "replace",
+          "value": [
+            {
+              "code": "eWaste:drop-off-location",
+              "useOwnerRelease": true
+            }
+          ]
+        },
+        "eWaste:customerParticipation": {
+          "$config": "replace",
+          "value": [
+            {
+              "code": "digitalCore:bundleParticipantPermissions",
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "digitalCore:participantAccessGroups",
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "loyaltyWallet:participantAccessGroups",
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "wasteCarbon:participantAccessGroups",
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "wasteReward:participantAccessGroups",
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            }
+          ]
+        },
+        "eWaste:businessAccess": {
+          "$config": "replace",
+          "value": [
+            {
+              "code": "digitalCore:enterpriseParticipationAccess",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "loyaltyWallet:enterpriseParticipationAccess",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "cart:permissionCatalogue",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "cart:participantTransactionAccess",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "checkoutCore:permissionCatalogue",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "checkoutCore:participantTransactionAccess",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "order:permissionCatalogue",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "order:participantTransactionAccess",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "order:participantReadAccess",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "bidding:permissionCatalogue",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "bidding:participantTransactionAccess",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "profile:enterpriseRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "cms:accessGroups",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "cms:enterpriseRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "cms:businessAccessRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "store:accessGroups",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "product:businessAccessRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "order:businessAccessRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "wasteCore:enterpriseRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "wasteCore:businessAccessRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "product:enterpriseRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "publish:accessGroups",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "promotion:enterpriseRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "promotion:businessAccessRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "order:enterpriseRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "digitalCore:enterpriseRoles",
+              "order": 90,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            }
+          ]
+        },
+        "eWaste:publicationPrerequisites": {
+          "$config": "replace",
+          "value": [
+            {
+              "code": "product:productPublicationWorkflow",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "pricing:pricingPublicationWorkflow",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "tax:taxPublicationWorkflow",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "promotion:promotionPublicationWorkflow",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "inventory:inventoryPublicationWorkflow",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "product:accessGroups",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "promotion:accessGroups",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "order:accessGroups",
+              "useOwnerRelease": true
+            }
+          ]
+        },
+        "eWaste:advancedOperatorAccess": {
+          "$config": "replace",
+          "value": [
+            {
+              "code": "import:specialAccessRoles",
+              "order": 119,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            },
+            {
+              "code": "loyaltyWallet:specialAccessRoles",
+              "order": 120,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            }
+          ]
+        },
+        "eWaste:openingInventoryAccess": {
+          "$config": "replace",
+          "value": [
+            {
+              "code": "inventory:specialAccessRoles",
+              "order": 122,
+              "phase": "BEFORE_PUBLICATION",
+              "useOwnerRelease": true
+            }
+          ]
+        },
+      },
+    },
+    presentationDefaults: {
+      electronicsCollection: {
+        "requiredFunctionalModules": [
+          {
+            "code": "nodics.location",
+            "label": "Location capability"
+          },
+          {
+            "code": "nodics.waste",
+            "label": "Waste Management capability"
+          },
+          {
+            "code": "nodics.loyalty",
+            "label": "Loyalty capability"
+          },
+          {
+            "code": "nodics.commerce",
+            "label": "Commerce capability"
+          }
+        ],
+        "activationPolicy": {
+          "requiredDataTrigger": "USER"
+        }
       },
     },
   },

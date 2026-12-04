@@ -12,7 +12,7 @@
 /** @module wasteMovement/config/properties @description Provides Waste Movement schema policy defaults. @layer config @owner wasteMovement @override Partner modules may tune movement policy or provider bridges. */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "wasteMovement": {
                 "serviceNames": {

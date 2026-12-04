@@ -13,7 +13,7 @@
  * @module mongodb/vMongodb/router/VersionedMongoRouter
  * @description Versioned MongoDB adapter route definition extension slot.
  * @layer router
- * @owner nDatabase
+ * @owner vMongodb
  * @override Project modules may expose versioned MongoDB-specific admin routes.
  */
 module.exports = {

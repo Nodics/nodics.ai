@@ -11,8 +11,7 @@ The module currently contributes:
 - standard module metadata;
 - empty layered configuration;
 - empty schema, router, pipeline, enum, status, and utility extension files;
-- common and environment-local smoke tests;
-- generated LLM context.
+- module-owned contracts and examples for the loader-visible extension points.
 
 It does not currently define a Cassandra connection handler, model handler, query implementation, schema mapper, or live-provider release gate.
 
@@ -40,7 +39,7 @@ Do not hardcode endpoint, credential, keyspace, or datacenter values in source c
 
 ## Tests
 
-Current tests are smoke-level. A real Cassandra implementation must add focused tests for:
+The structure gate checks the adapter skeleton. A real Cassandra implementation must add focused tests for:
 
 - connection option resolution;
 - tenant/keyspace resolution;

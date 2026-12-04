@@ -12,7 +12,7 @@ Source availability does not establish qualification or live acceptance.
   admission. `profileCommandReceipt` is private durable evidence. Inspection
   rechecks human, native grants, enterprise, descriptor, consent and role
   authority; it never reruns setup, refreshes invitations or activates accounts.
-  See the [operator guide](../../data/docs-v001/records/documentation/profileDocumentationComponentData.js).
+  See the [operator guide](../../data/docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js).
 
 - [Enterprise tenant provisioning and durable namespace admission](enterprise-tenant-provisioning.md)
 
@@ -43,8 +43,9 @@ runtime service principal. The owner requires matching signed tenant, runtime
 instance scope, `profile` module scope and `profile.enterprise.reference.read`;
 it does not require callers to borrow generic administrative group access.
 The bounded generated read uses Profile-owned system authentication internally,
-`active: true` and nonrecursive projection. Enterprise fields are exactly
+`active: true` and nonrecursive projection. The deployment exposes Enterprise
 `code`, `name`, `active` under `profileReferenceRead.types.enterprise.fields`.
+A tenant can narrow the batch ceiling and projected fields. The deployed owner and permission remain mandatory, and Profile rechecks the projection after the read.
 Preserve `active` for consumers such as Promotion to require an exact unique
 requested identity with `active === true`; missing, foreign, duplicate or inactive
 results are not authority. This exposes no credentials, recursive tenant properties,
@@ -56,13 +57,16 @@ source fixtures do not establish native runtime qualification.
 `POST /nodics/profile/v0/internal/customer-evidence` accepts exactly
 `{contractVersion:1,enterpriseCode,identifier}` (one canonical code or login).
 It returns `{contractVersion:1,tenant,enterpriseCode,customer:{code,loginId,active}}`.
-`profileCustomerEvidence` defaults disabled with no callers. Selection requires
-private capture, runtime role PLATFORM, the original Profile-scoped service
-principal and `profile.customer.reference.read`. Each exact caller grant contains
-tenant, principalEnterpriseCode, enterpriseCode, serviceId, projectCode,
-environmentCode, serverCode, instanceCode and assignmentCode. Principal enterprise
-can be default only when the business enterprise is explicitly granted; no token
-or group rewriting occurs. Foreign scope and duplicate grants refuse before reads.
+A locally active OPERATIONAL Profile owner uses the exact stored approval as
+the admission decision. A deployment can close the capability with
+`profileCustomerEvidence.enabled: false`. The owner requires the original
+Profile-scoped service credential, its
+`profile.customer.reference.read` permission, and private capture protection.
+Read one exact `RUNTIME_CUSTOMER_EVIDENCE` Profile scope assignment for the
+credential's tenant, enterprise and service principal, its project,
+environment, server and instance, and the selected target Enterprise.
+nAuth derives the expected assignment identifier. Wrong scope, duplicate
+approval and missing capture refuse before any Enterprise or Customer reads.
 
 Request/header enterprise aliases must agree with the signed principal enterprise.
 The body `enterpriseCode` independently selects the exact granted business scope.
@@ -70,9 +74,10 @@ Runtime transport should omit a business enterprise header and let the original
 outgoing token establish its namespace; normalized default-principal request fields
 must not be compared to the business selector. Alias drift during reads refuses.
 
-Profile alone reads fresh active Enterprise/Tenant placement, then at most two
+Profile pins its configured authority tenant before reading fresh active Enterprise/Tenant placement. A missing or changed partition or unacknowledged owner read refuses. It then reads at most two
 matching active Customers to detect code/login ambiguity, then rechecks placement
-and original policy/credential/capture. Canonical Customer rows do not persist
+and the original approval, policy, credential and capture protection.
+Canonical Customer rows do not persist
 tenant: the evidence envelope projects tenant from the admitted principal's
 verified original generated-read partition, never from a payload or a new schema
 field. Pin every generated request's tenant and recheck that same request after
@@ -210,3 +215,11 @@ in `OPERATIONAL` context through `remote.targetAuthority`. Process resolves this
 ordinary owner contribution without activating Profile or deriving authority from
 `PLATFORM`. The fixed callback API, service-token admission, opaque execution
 handles and `requiresCompletedTask` requirement remain unchanged.
+
+## Provider scalars in enterprise projections
+
+Enterprise-team readback keeps Profile's bounded plain-object/array traversal,
+private-field removal, proxy/accessor rejection and Date/Buffer checks. For a
+provider scalar it passes the trusted schema model to the database owner's
+`isSafePublicScalar`; it must not infer provider identity from a value or load a
+database driver itself. A rejected scalar fails the entire projection.

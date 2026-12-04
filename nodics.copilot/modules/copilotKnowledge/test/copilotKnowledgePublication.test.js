@@ -9,8 +9,18 @@
 
  */
 
+/**
+ * @module copilotKnowledge/test/copilotKnowledgePublication.test
+ * @description Checks complete, generation-scoped physical writes before a Knowledge publication can become
+ *   visible.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies complete-generation publication and pre/post-query filtering without a real index or customer data. */
 "use strict";
+global.UTILS = { ...global.UTILS, ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/defaultCopilotKnowledgePublicationService");
@@ -52,7 +62,7 @@ beforeEach(() => {
       startWrite: async (_scope, claimed) => claimed,
       completeWrite: async (_scope, claimed) => claimed,
       sealWriter: async (_scope, claimed) => claimed,
-      acknowledged: (r) => r?.code === "SUC_SEARCH",
+      acknowledged: (r) => r?.code === "SUC_SRCH_00000",
       count: async () => 1,
       publish: async (_r, claimed) => {
         calls.push("publish");
@@ -68,7 +78,7 @@ beforeEach(() => {
     },
     DefaultDiscoveryDocumentProjectionService: {
       doRefresh: async () => ({
-        code: "SUC_SEARCH",
+        code: "SUC_SRCH_00000",
         result: { _shards: { failed: 0, successful: 1 } },
       }),
     },
@@ -105,7 +115,7 @@ test("generation-qualified writes are visible and complete before publication; f
         calls.push("save");
         assert.equal(r.model.payload.publicationGeneration, token);
         assert.ok(r.model.code.endsWith(token));
-        return { code: "SUC_SEARCH", result: [{ code: r.model.code }] };
+        return { code: "SUC_SRCH_00000", result: [{ code: r.model.code }] };
       },
     },
   };
@@ -115,7 +125,7 @@ test("generation-qualified writes are visible and complete before publication; f
   calls.length = 0;
   manifest.pendingGeneration = { ...manifest.currentGeneration };
   dependencies.discoveryProjectionService.doSave = async () => ({
-    code: "SUC_SEARCH",
+    code: "SUC_SRCH_00000",
     result: [],
   });
   await assert.rejects(
@@ -140,7 +150,7 @@ test("visibility failure, incomplete count and current source revocation block p
   await assert.rejects(service.finish(request, claimed), /revoked/);
   delete request.assertCurrent;
   SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh = async () => ({
-    code: "SUC_SEARCH",
+    code: "SUC_SRCH_00000",
     result: { _shards: { failed: 1, successful: 1 } },
   });
   await assert.rejects(
@@ -441,7 +451,7 @@ test("real publication orchestration replaces shortened and deleted content and 
   SERVICE.DefaultDiscoveryRuntimeService = require("../../../../nodics.discovery/modules/discoveryRuntime/src/service/defaultDiscoveryRuntimeService");
   SERVICE.DefaultDiscoveryGenerationService = {
     get: async (r) => ({
-      code: "SUC_DB",
+      code: "SUC_FIND_00000",
       result: manifests.has(r.query.code)
         ? [structuredClone(manifests.get(r.query.code))]
         : [],
@@ -449,7 +459,7 @@ test("real publication orchestration replaces shortened and deleted content and 
     save: async (r) => {
       if (manifests.has(r.model.code)) throw new Error("duplicate");
       manifests.set(r.model.code, structuredClone(r.model));
-      return { code: "SUC_DB", result: r.model };
+      return { code: "SUC_SAVE_00000", result: r.model };
     },
     update: async (r) => {
       const current = manifests.get(r.query.code);
@@ -460,8 +470,8 @@ test("real publication orchestration replaces shortened and deleted content and 
           ...structuredClone(r.model),
         });
       return {
-        code: "SUC_DB",
-        result: { matchedCount: matched ? 1 : 0 },
+        code: "SUC_UPD_00000",
+        result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 },
       };
     },
   };
@@ -476,7 +486,7 @@ test("real publication orchestration replaces shortened and deleted content and 
       return indexedValue === value;
     });
   SERVICE.DefaultDiscoveryDocumentProjectionService.doSearch = async (r) => ({
-    code: "SUC_SEARCH",
+    code: "SUC_SRCH_00000",
     result: {
       timed_out: false,
       _shards: { failed: 0, successful: 1 },
@@ -501,7 +511,7 @@ test("real publication orchestration replaces shortened and deleted content and 
         deleted++;
       }
     return {
-      code: "SUC_SEARCH",
+      code: "SUC_SRCH_00000",
       result: {
         deleted,
         timed_out: false,

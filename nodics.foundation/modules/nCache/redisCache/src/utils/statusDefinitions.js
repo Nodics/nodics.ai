@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nCache/redisCache/src/utils/statusDefinitions.js
- * @description Provides shared redisCache status and error definition exports.
- * @layer utils
+ * @description Reserves the extension point for redisCache status definitions. This file contributes no entries.
+ * @layer config
  * @owner redisCache
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

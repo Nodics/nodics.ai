@@ -9,7 +9,14 @@
 
  */
 
-/** @module media/test/MediaWorkflowReleaseUpgradeContract @description Proves additive explicit selection and installed-definition forward/replay/drift behavior using existing nImport and Process with in-memory lifecycle ports only. */
+/**
+ * @module media/test/MediaWorkflowReleaseUpgradeContract
+ * @description Proves additive explicit selection and installed-definition forward/replay/drift behavior
+ *   using existing nImport and Process with in-memory lifecycle ports only.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -19,6 +26,7 @@ const fixture = require('../../../../nodics.foundation/modules/nData/nImport/imp
 const installer = require('../../../../nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionContributionService');
 const validator = require('../../../../nodics.process/modules/workflow/src/service/designer/defaultProcessGraphValidationService');
 const manifest = require('../data/manifest.json');
+const historicalManifest = require('./fixtures/mediaDocumentationFrozen004/manifest.json');
 const historicalFile = './fixtures/compatibility/mediaPublicationBeforeApproval.js';
 const historical = require(historicalFile);
 const currentFile = '../data/init-v001/records/process/mediaPublicationWorkflowDefinitionData.js';
@@ -47,8 +55,10 @@ test('consolidated workflow uses explicit release selection without replaying in
     assert.equal(release.selectionPolicy, 'EXPLICIT');
     for (const name of ['mediaReplicationRetryJob', 'mediaCleanupRetentionJob']) {
         assert.equal(manifest.sections[name].sourceRoot, 'init-v001');
-        assert.equal(manifest.sections[name].version, '0.0.1');
-        f.installations.push({ code: 'installed-' + name, releaseCode: 'media:' + name, version: '0.0.1', status: 'INSTALLED' });
+        assert.equal(manifest.sections[name].destinationRole, 'CRON');
+        const installedVersion = historicalManifest.sections[name].version;
+        assert.equal(installedVersion, '0.0.1');
+        f.installations.push({ code: 'installed-' + name, releaseCode: 'media:' + name, version: installedVersion, status: 'INSTALLED' });
     }
     const before = structuredClone(f.installations);
     await assert.rejects(f.service.preparePlan({ releaseRequest: { dataType: 'init', modules: ['media'] } }), /explicit releaseCode/);
@@ -65,7 +75,7 @@ test('consolidated workflow uses explicit release selection without replaying in
 test('installed earlier Media workflow advances through Process lifecycle, replays unchanged, and rejects drift/downgrade', async () => {
     errors();
     const definition = structuredClone(graph.definitions[0]);
-    const history = [{ ...structuredClone(historical.definitions[0]), definitionCode: definition.code,
+    const history = [{ ...structuredClone(historical.definitions[0]), code: definition.code + "_v1", definitionCode: definition.code,
         version: 1, currentVersion: 1, status: 'PUBLISHED', contributionOwner: 'media',
         contributionCode: 'media:mediaPublicationWorkflow', contributionVersion: '1.0.0', contributionChecksum: 'a'.repeat(64) }];
     const running = { code: 'running-v1', definitionCode: definition.code, version: 1,
@@ -76,14 +86,14 @@ test('installed earlier Media workflow advances through Process lifecycle, repla
     global.NODICS = { getRawModule: () => ({ path: path.resolve(__dirname, '..') }) };
     global.SERVICE = {
         DefaultProcessGraphValidationService: validator,
-        DefaultProcessDefinitionVersionService: { get: async request => ({ result: history.filter(version =>
+        DefaultProcessDefinitionVersionService: { get: async request => ({ code: "SUC_FIND_00000", result: history.filter(version =>
             version.definitionCode === request.query.definitionCode && version.version === request.query.version) }) },
         DefaultProcessDefinitionLifecycleService: {
             findDefinition: async () => current,
             prepareNextDraft: async () => { prepared++; current.status = 'DRAFT'; },
             updateDraft: async request => { Object.assign(current, request.processDefinition); },
             publishDraft: async () => { current.status = 'PUBLISHED'; current.currentVersion++;
-                history.push({ ...structuredClone(current), version: current.currentVersion }); return { data: { version: current.currentVersion } }; }
+                history.push({ ...structuredClone(current), code: current.code + "_v" + current.currentVersion, version: current.currentVersion }); return { data: { version: current.currentVersion } }; }
         }
     };
     const contribution = { ...manifest.sections.mediaPublicationWorkflow, moduleName: 'media',

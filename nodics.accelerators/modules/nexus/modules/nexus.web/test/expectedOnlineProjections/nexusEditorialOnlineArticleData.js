@@ -98,7 +98,6 @@ const nexusEditorialOnlineArticleData = {
   records: function () {
     return Object.fromEntries(
       Object.values(authoringArticles)
-        .toSorted((first, second) => first.sequence - second.sequence)
         .map((article, index) => [`record${index}`, this.projection(article)]),
     );
   },

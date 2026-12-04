@@ -11,8 +11,8 @@
 
 /**
  * @module nodics.foundation/modules/nDatabase/mongodb/vMongodb/src/utils/enums.js
- * @description Provides shared vMongodb enum definition exports.
- * @layer utils
+ * @description Reserves the extension point for vMongodb enumerations. This file contributes no entries.
+ * @layer config
  * @owner vMongodb
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */

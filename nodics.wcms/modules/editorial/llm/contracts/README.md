@@ -650,3 +650,49 @@ unavailable origins offer no guessed link. Customize navigation labels or owner
 presentation without adding a browser registry, grants or direct persistence.
 `editorialBackofficeCapability.test.js` protects canonical action parity and
 permission-filtered projections; native journeys must separately qualify handoffs.
+
+## Activation routing
+
+editorialWorkflows uses the Workflow receiver. The existing
+backofficeFunctionalModuleActivationData contribution declares the logical receiver,
+with no fixed runtime name and no change to release eligibility. Missing/ambiguous
+placement remains unresolved; the consuming runtime may select an actual target
+through its existing keyed package override. Owner registration supplies package
+facts before a routing-only descriptor can participate. Original permissions,
+tenant/destination checks, source checksums, lifecycle and receipt guards remain
+independent. See nService's Optional release projection contract and its
+activationDataRouting.test.js for default, override, replica and refusal coverage.
+
+## Receiver contribution defaults
+
+editorial owns the complete reusable section lists at `data.dataReleases.contributionDefaults.editorial.accessDefinitions` and `data.dataReleases.contributionDefaults.editorial.processDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+## Reviewed public authors
+
+On submission, Editorial reads the assigned active authors in the employee’s
+authorized article scope. The article revision and its Process instance retain
+the same ordered list of author codes and display names and its digest. Approval
+and first publication require matching, active author records. A changed or
+deactivated author requires a new review. Rejection remains available.
+
+The Online owner admits the reviewed codes and display names into the immutable
+Site, language and article projection. Its original payload digest covers those
+labels. Recovery and replay use the existing receipt. Earlier reviews and
+projections retain the bytes they already had. Public readers display names
+only when the labels match the exact ordered author assignment in the projection.

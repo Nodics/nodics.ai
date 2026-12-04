@@ -12,7 +12,7 @@
 /**
  * @module product/src/utils/statusDefinitions
  * @description Defines stable Product-domain localization and publication errors.
- * @layer utility
+ * @layer config
  * @owner product
  * @override Later Commerce modules may add Product-owned codes without changing these meanings.
  */
@@ -29,5 +29,6 @@ module.exports = {
     ERR_PRODUCT_L10N_0004: { code: '422', message: 'Product localization exceeds configured field bounds' },
     ERR_PRODUCT_L10N_0005: { code: '422', message: 'Product localization status is invalid' },
     ERR_PRODUCT_L10N_0006: { code: '409', message: 'Required Product locale is not ready' },
-    ERR_PRODUCT_L10N_0007: { code: '409', message: 'Required Product localized field is missing' }
+    ERR_PRODUCT_L10N_0007: { code: '409', message: 'Required Product localized field is missing' },
+    ERR_PRODUCT_L10N_0008: { code: '500', message: 'Product localization policy is unavailable' }
 };

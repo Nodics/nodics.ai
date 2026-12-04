@@ -8,5 +8,5 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module contactSubmission/src/utils/enums @description Defines loader-compatible contact actions and visibility categories. @layer utility @owner contactSubmission @override Later modules may add actions without redefining lifecycle meaning. */
+/** @module contactSubmission/src/utils/enums @description Defines loader-compatible contact actions and visibility categories. @layer config @owner contactSubmission @override Later modules may add actions without redefining lifecycle meaning. */
 module.exports = { ContactAction: { definition: ['REQUEST_INFORMATION', 'ATTEMPT_CONTACT', 'RESOLVE', 'CLOSE', 'REOPEN', 'MARK_DUPLICATE', 'MARK_SPAM'] }, ContactVisibility: { definition: ['CUSTOMER', 'INTERNAL'] } };

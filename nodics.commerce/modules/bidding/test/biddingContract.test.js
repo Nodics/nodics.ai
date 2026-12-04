@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module bidding/test/biddingContract @description Exercises real negotiation, quote and pricing services across participant isolation, duplicate commands, concurrent writes, acceptance recovery and private checkout bindings. @layer test @owner bidding */
+/**
+ * @module bidding/test/biddingContract
+ * @description Exercises real negotiation, quote and pricing services across participant isolation,
+ *   duplicate commands, concurrent writes, acceptance recovery and private checkout bindings.
+ * @layer test
+ * @owner bidding
+ * @override Extend the bidding test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const negotiations = require("../src/service/defaultBiddingService");
@@ -116,6 +123,7 @@ function quotedRequest(bid, patch = {}) {
   };
 }
 test.beforeEach(() => {
+  global.UTILS = { ...global.UTILS, ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
   bids = new Map();
   quotes = new Map();
   checkpoints = new Map();
@@ -171,6 +179,7 @@ test.beforeEach(() => {
       },
     },
     DefaultBiddingService: negotiations,
+    DefaultBiddingStorePolicyService: { ...require("../src/service/defaultBiddingStorePolicyService"), read: async () => null },
     DefaultBiddingIdentityService: identities,
     DefaultBiddingOfferService: offers,
     DefaultCheckoutBidService: repository(bids),
@@ -323,7 +332,13 @@ test("interrupted seller acceptance resumes the same quote without accepting alt
   await assert.rejects(negotiations.decide(command), /interrupted/);
   assert.equal(bids.get(bid.code).status, "ACCEPTING");
   assert.equal(quotes.size, 1);
+  const originalQuote = [...quotes.values()][0];
+  assert.equal(bids.get(bid.code).orderCode, originalQuote.orderCode);
+  assert.equal((await negotiations.read(request("buyer", {}, { code: bid.code }))).orderCode, undefined);
+  policy.stores.store.orderCodePrefix = "CHANGED_";
   const result = await negotiations.decide(command);
+  assert.equal(result.orderCode, originalQuote.orderCode);
+  assert.equal(result.cartCode, originalQuote.cartCode);
   assert.equal(result.status, "ACCEPTED");
   assert.equal(quotes.size, 1);
   assert.equal((await negotiations.decide(command)).revision, result.revision);
@@ -407,6 +422,87 @@ test("unsupported hold policy, zero/fractional amounts and self-bids cannot pers
   );
   assert.equal(bids.size, 0);
   assert.equal(quotes.size, 0);
+});
+
+test("malformed inherited negotiation terms refuse new bids and preserve an original receipt", async () => {
+  const original = await negotiations.create(request("buyer", terms()));
+  const baseline = { amountScale: policy.amountScale, maximumAmount: policy.maximumAmount, policyVersion: policy.policyVersion };
+  for (const change of [{amountScale: undefined}, {amountScale: "bad"}, {amountScale: -1},
+    {amountScale: 31}, {amountScale: 0.5}, {maximumAmount: "0"}, {maximumAmount: "2.5"}, {policyVersion: ""}]) {
+    Object.assign(policy, baseline, change);
+    await assert.rejects(negotiations.create(request("buyer", terms(), {idempotencyKey: "new-command"})), /Store policy/);
+    assert.deepEqual(await negotiations.create(request("buyer", terms())), original);
+    assert.deepEqual((await negotiations.list(request("buyer"))).bids, [original]);
+  }
+  assert.equal(bids.size, 1);
+});
+test("a dedicated bidding policy can decline new participation without changing the deployment default", async () => {
+  const original = CONFIG.get, input = request("buyer", terms());
+  CONFIG.get = (key, tenant) => key === "bidding" && tenant === input.tenant ? { ...policy, enabled: false } : original(key, tenant);
+  await assert.rejects(negotiations.create(input), /Bidding is not enabled/);
+  assert.equal(bids.size, 0);
+  assert.equal(policy.enabled, true);
+});
+
+test("a governed Store supplies negotiation terms and preserves the original command on replay", async () => {
+  const owner = SERVICE.DefaultBiddingStorePolicyService;
+  const storeCode = terms().storeCode;
+  delete policy.enabled;
+  await assert.rejects(negotiations.create(request("buyer", terms())), { code: "ERR_BIDDING_INVALID" });
+  let maximumAmount = "25.5";
+  owner.read = async () => ({ stores: [{
+    ...policy.stores[storeCode],
+    storeCode,
+    allowOwnerReference: true,
+    taxRootCode: "tax",
+    negotiation: { amountScale: 1, maximumAmount, policyVersion: "store-negotiation-v1" },
+  }] });
+  owner.requireStore = async () => {};
+  policy.enabled = false;
+  await assert.rejects(negotiations.create(request("buyer", terms())), { code: "ERR_BIDDING_INVALID" });
+  delete policy.enabled;
+  await assert.rejects(negotiations.create(request("buyer", terms("25.51"))), /outside/);
+  assert.equal((await negotiations.list(request("buyer"))).policyVersion, "store-negotiation-v1");
+  const bid = await negotiations.create(request("buyer", terms("25.5")));
+  assert.equal(bid.policyVersion, "store-negotiation-v1");
+  maximumAmount = "20";
+  assert.deepEqual(await negotiations.create(request("buyer", terms("25.5"))), bid);
+  const next = request("buyer", terms("25.5"), { idempotencyKey: "another-command" });
+  await assert.rejects(negotiations.create(next), /outside/);
+  maximumAmount = "1.234";
+  await assert.rejects(negotiations.create(next), /Store policy is unavailable/);
+  maximumAmount = "25.5";
+  const read = owner.read;
+  owner.read = async () => {
+    const retained = await read();
+    maximumAmount = "20";
+    return retained;
+  };
+  await assert.rejects(negotiations.create(next), /Store policy is unavailable or changed/);
+  assert.equal(bids.size, 1);
+});
+
+test("list policy version uses only the signed Enterprise's consistent Store terms", async () => {
+  const owner = SERVICE.DefaultBiddingStorePolicyService;
+  const original = {
+    ...policy.stores.store,
+    storeCode: "store",
+    allowOwnerReference: true,
+    taxRootCode: "tax",
+    negotiation: { amountScale: 0, maximumAmount: "100", policyVersion: "store-version" },
+  };
+  const other = {
+    ...original,
+    enterpriseCode: "different",
+    storeCode: "other",
+    negotiation: { ...original.negotiation, policyVersion: "different-version" },
+  };
+  owner.read = async tenant => tenant === "runtime" ? { stores: [original, other] } : null;
+  const buyer = request("buyer");
+  assert.equal((await negotiations.list(buyer)).policyVersion, "store-version");
+  assert.equal((await negotiations.list({ ...buyer, tenant: "another" })).policyVersion, policy.policyVersion);
+  other.enterpriseCode = original.enterpriseCode;
+  assert.equal((await negotiations.list(buyer)).policyVersion, policy.policyVersion);
 });
 
 test("login-only access tokens retain canonical Profile seller references and existing checkout ownership", async () => {
@@ -740,4 +836,74 @@ test("Staged and unspecified runtimes cannot execute bids even when project bidd
   }
   assert.equal(bids.size, 0);
   assert.equal(quotes.size, 0);
+});
+
+test("older in-flight decisions recover the issued quote after Store terms change", async () => {
+  const bid = await negotiations.create(request("buyer", terms()));
+  failAcceptance = true;
+  const command = request("seller", { action: "ACCEPT", expectedRevision: bid.revision }, { code: bid.code });
+  await assert.rejects(negotiations.decide(command), /interrupted/);
+  const stored = bids.get(bid.code), original = [...quotes.values()][0];
+  for (const key of ["priceQuoteCode", "cartCode", "orderCode"]) delete stored[key];
+  policy.stores.store.orderCodePrefix = "CHANGED_";
+  const result = await negotiations.decide(command);
+  assert.equal(result.orderCode, original.orderCode);
+  assert.equal(result.cartCode, original.cartCode);
+  assert.equal(quotes.size, 1);
+});
+
+test("private quote and bid storage are available only through their business APIs", () => {
+  for (const schema of [require("../src/schemas/schemas").bidding.checkoutBid,
+    require("../../baseCommerce/modules/pricing/src/schemas/schemas").pricing.priceQuote]) {
+    assert.equal(schema.service.enabled, true);
+    assert.equal(schema.router.enabled, false);
+    assert.equal(schema.backoffice.enabled, false);
+  }
+});
+
+test("private quote recovery checks exact retained terms and refuses unconfirmed reads", async () => {
+  const bid = await accepted();
+  const original = quotes.get(bid.priceQuoteCode);
+  const scoped = quotedRequest(bid);
+  for (const changed of [{ code: "different" }, { enterpriseCode: "different" }, { tenant: "different" }]) {
+    SERVICE.DefaultPriceQuoteService.get = async () => ({ result: [{ ...original, ...changed }] });
+    await assert.rejects(quote.resolve(scoped), /unconfirmed/);
+  }
+  SERVICE.DefaultPriceQuoteService.get = async () => ({ result: [original], failed: true });
+  await assert.rejects(quote.resolve(scoped));
+  SERVICE.DefaultPriceQuoteService.get = async () => ({ result: [original, original] });
+  await assert.rejects(quote.resolve(scoped));
+  SERVICE.DefaultPriceQuoteService.get = async () => ({ result: [{ ...original, expiresAt: "invalid" }] });
+  await assert.rejects(quote.resolve(scoped), /expired/);
+  SERVICE.DefaultPriceQuoteService.get = async () => ({ result: [original] });
+  for (const changed of [{ code: "different" }, { ownerId: "different" }, { enterpriseCode: "different" }, { status: "PENDING" }]) {
+    SERVICE.DefaultCheckoutCheckpointService.get = async () => ({ result: [{ code: bid.orderCode, ownerId: bid.buyerId,
+      enterpriseCode: scoped.enterpriseCode, status: "COMPLETED", ...changed }] });
+    await assert.rejects(negotiations.read(request("buyer", {}, { code: bid.code })), /unconfirmed/);
+  }
+});
+
+test("a quote with altered stored terms cannot close the original accepting bid", async () => {
+  const bid = await negotiations.create(request("buyer", terms()));
+  failAcceptance = true;
+  const command = request("seller", { action: "ACCEPT", expectedRevision: bid.revision }, { code: bid.code });
+  await assert.rejects(negotiations.decide(command), /interrupted/);
+  [...quotes.values()][0].cartCode = "different";
+  await assert.rejects(negotiations.decide(command), /different terms/);
+  assert.equal(bids.get(bid.code).status, "ACCEPTING");
+  assert.equal(quotes.size, 1);
+});
+
+test("a Store withdrawal during quote issuance preserves the in-flight decision without exposing Checkout", async () => {
+  const bid = await negotiations.create(request("buyer", terms()));
+  const issue = quote.issue.bind(quote);
+  SERVICE.DefaultNegotiatedPriceService = { ...quote, issue: async (...args) => {
+    const retained = await issue(...args);
+    delete policy.stores.store;
+    return retained;
+  } };
+  await assert.rejects(negotiations.decide(request("seller", { action: "ACCEPT", expectedRevision: bid.revision },
+    { code: bid.code })), /store does not accept bids/);
+  assert.equal(bids.get(bid.code).status, "ACCEPTING");
+  assert.equal(quotes.size, 1);
 });

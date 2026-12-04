@@ -10,27 +10,39 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteModuleContract @description Guards one domain accelerator, unchanged authorization and application-neutral extension seams. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteModuleContract @description Guards one domain accelerator, unchanged authorization and application-neutral extension seams. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const pkg = require("../package.json");
-const properties = require("../config/properties").eWaste;
+const audit = require("../../../../../../nodics.foundation/modules/nTooling/src/service/quality/defaultDesignPrincipleAuditService");
+const moduleRoot = path.resolve(__dirname, "..");
+const propertiesFile = path.join(moduleRoot, "config", "properties.js");
+const ownerDefaults = audit.readPropertySource(propertiesFile, moduleRoot);
+const properties = ownerDefaults.eWaste;
+const schemas = require("../src/schemas/schemas").eWaste;
+const { applicationCode } = require("../src/utils/utils");
 const routes = require("../src/router/routers").eWaste.experience;
 const originalPublic = new Set(["experience", "marketplace", "catalogue", "product"]);
 assert.equal(pkg.nodics.runtime.router, true);
 assert.deepEqual(pkg.nodics.extends, [
-  "nodics.waste",
-  "nodics.rulesEngine",
+  { functionalModule: "waste" },
+  "rulesEngine",
 ]);
-assert(!pkg.nodics.owns.includes("schema"));
-assert(
-  !fs.existsSync(path.join(__dirname, "..", "src", "schemas", "schemas.js")),
-  "eWaste must persist generic reward assessments through wasteReward",
-);
-assert.equal(properties.marketplace.autoPublishListings, false);
+assert.equal(pkg.nodics.owns.includes("schema"), false,
+  "eWaste application records share the existing runtime database namespace");
+assert.deepEqual(Object.keys(schemas).sort(), [
+  "eWasteJourneyPolicy",
+  "eWasteMarketplaceBinding",
+  "eWasteRuntimeReceiverApproval",
+], "eWaste owns application policy and receiver approval schemas. Waste Reward owns generic assessments.");
+assert.equal(schemas.eWasteMarketplaceBinding.router.enabled, false);
+assert.equal(schemas.eWasteRuntimeReceiverApproval.super, "runtimeReceiverApprovalRecord");
+assert.equal(Object.hasOwn(properties.marketplace, "autoPublishListings"), false);
 assert.equal(properties.rewardValuationService, undefined);
-assert.equal(properties.applicationCode, "EWASTE");
+assert.equal(applicationCode(properties), "EWASTE");
 assert(!("register" in routes));
 assert(!("contact" in routes));
 for (const [name, route] of Object.entries(routes)) {
@@ -83,20 +95,34 @@ assert.deepEqual(routes.review.accessGroups, [
 assert.equal(routes.review.permission, "waste.review.approve");
 assert.equal(routes.createDraft.permission, "waste.submission.create");
 assert.equal(routes.purchase, undefined, "Purchases use common Commerce checkout");
+// nRouter consumes the storefront launch bindings declared by the accelerator.
+const endpoints = pkg.nodics.storefrontCors.frontend.endpoints;
+const definitions = ownerDefaults.httpHardening.cors.originEndpointDefaults;
+assert.deepEqual(definitions[endpoints.browser], {
+  useLaunchTls: true,
+  port: { $config: "env", name: "VITE_CIRCA_PORT", type: "number", fallback: 3600 },
+});
+assert.deepEqual(definitions[endpoints.telegram], {
+  $config: "env", name: "VITE_CIRCA_TELEGRAM_ORIGIN", type: "string",
+  fallback: "https://telegram-circa-local.nodics.dev",
+});
+// The static reader confines imports to this module. Check every other exported
+// setting and all executable source for a dependency on the reference project.
+delete definitions[endpoints.browser];
+delete definitions[endpoints.telegram];
+const referenceProject = /circa|nodics\.kickoff/i;
+assert.doesNotMatch(JSON.stringify(ownerDefaults), referenceProject);
+
 for (const folder of ["src", "config"]) {
   for (const entry of fs.readdirSync(path.join(__dirname, "..", folder), {
     recursive: true,
     withFileTypes: true,
   })) {
     if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
-    const text = fs.readFileSync(
-      path.join(entry.parentPath, entry.name),
-      "utf8",
-    );
-    assert(
-      !/circa|CIRCA|Circa/.test(text),
-      entry.name + " must not depend on an application",
-    );
+    const file = path.join(entry.parentPath, entry.name);
+    if (file === propertiesFile) continue;
+    assert.doesNotMatch(fs.readFileSync(file, "utf8"), referenceProject,
+      path.relative(moduleRoot, file) + " must remain independent of the reference project");
   }
 }
 console.log("eWaste domain ownership and API boundaries validated");

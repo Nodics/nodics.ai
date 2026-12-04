@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module nRouter/test/runtimeScopeRouteAdmissionContract @description Verifies scoped runtime routing without permission widening from groups or permissive legacy configuration. @layer test @owner nRouter */
+/**
+ * @module nRouter/test/runtimeScopeRouteAdmissionContract
+ * @description Verifies scoped runtime routing without permission widening from groups or permissive legacy configuration.
+ * @layer test
+ * @owner router
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the router owner checks.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const owner = require('../src/service/request/defaultSecuredRequestPipelineService');
@@ -49,4 +55,33 @@ test('canonical service-only routes admit exact runtime scope without group-deri
     const original = CONFIG.get;
     CONFIG.get = key => key === 'authSecurity' ? { internalToken: { runtimeAccessGroups: ['userGroup'] } } : undefined;
     try { assert.notEqual(admit({ router }), true); } finally { CONFIG.get = original; }
+});
+
+test('configured lookalikes cannot delegate a signed module on a private Framework owner route', () => {
+    const path = require('node:path');
+    const foundation = path.resolve(__dirname, '../../..');
+    const knowledge = path.join(path.dirname(foundation), 'nodics.copilot/modules/copilotKnowledge');
+    const installed = require(path.join(knowledge, 'src/router/routers')).copilotKnowledge.workflowActions.refreshKnowledge;
+    const router = { ...installed, moduleName: 'copilotKnowledge', method: 'post' };
+    const authData = { tokenType: 'service', modules: ['workflow'], runtimeScope: scope, permissions: ['auth.internal.token.read'] };
+    const request = { moduleName: router.moduleName, router, authData };
+    global.NODICS = { getNodicsHome: () => foundation,
+        getRawModule: name => name === router.moduleName ? { path: knowledge } : undefined };
+    try {
+        assert.equal(admit(request), true);
+        for (const change of [
+            { key: '/another-route' },
+            { operation: 'anotherOperation' },
+            { controller: 'AnotherController' },
+            { handler: 'anotherHandler' },
+            { apiExposure: 'public' },
+            { method: 'get' },
+            { secured: false },
+            { requestPrivacy: { sensitive: false } },
+            { permissionConfig: 'other.permission' },
+        ]) assert.notEqual(admit({ ...request, router: { ...router, ...change } }), true);
+        assert.notEqual(admit({ ...request, authData: { ...authData, permissions: [] } }), true);
+        assert.notEqual(admit({ ...request, authData: { ...authData, modules: ['cronjob'] },
+            router: { ...router, runtimeCallerModule: 'cronjob' } }), true);
+    } finally { delete global.NODICS; }
 });

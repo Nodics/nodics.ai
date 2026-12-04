@@ -10,6 +10,8 @@
  */
 "use strict";
 const crypto = require("crypto");
+const ownerDefaults = require('../../config/properties').communication;
+
 /** @module commsCore/src/service/defaultCommunicationCoreService @description Validates and renders declared templates, creates idempotent communication intents, applies suppression, and records immutable provider-neutral outcomes. @layer service @owner commsCore @override Projects may replace repositories and transports while preserving policy and evidence. */
 module.exports = {
   /**
@@ -22,6 +24,12 @@ module.exports = {
       .createHash("sha256")
       .update(JSON.stringify(value))
       .digest("hex");
+  },
+  /** Returns the original durable intent code for an admitted tenant and immutable command key. */
+  intentCode: function (tenant, idempotencyKey) {
+    if (typeof tenant !== "string" || !tenant || typeof idempotencyKey !== "string" || !idempotencyKey)
+      throw new Error("Communication intent identity is required");
+    return "COMM_" + module.exports.hash([tenant, idempotencyKey]);
   },
   /**
    * Delegates legacy text rendering to the canonical customizable template service.
@@ -49,7 +57,7 @@ module.exports = {
    */
   intent: function (command, template, suppressions, existing, policy) {
     if (existing) return { duplicate: true, intent: existing };
-    if (!(policy.allowedChannels || []).includes(command.channel))
+    if (!Array.isArray(policy.allowedChannels) || !policy.allowedChannels.includes(command.channel))
       throw new Error("communication channel is not allowed");
     let suppressed = (suppressions || []).some(
       (item) =>
@@ -118,6 +126,18 @@ module.exports = {
       correlationId: context.correlationId,
     };
   },
+  /** Validates configured attempts and retry delays before delivery is claimed. */
+  validateRetryPolicy: function (selection) {
+    const {
+      maximumAttempts = ownerDefaults.maximumAttempts,
+      maximumRetryMilliseconds = ownerDefaults.maximumRetryMilliseconds,
+      baseRetryMilliseconds = ownerDefaults.baseRetryMilliseconds
+    } = selection || {};
+    const policy = { maximumAttempts, maximumRetryMilliseconds, baseRetryMilliseconds };
+    if (![policy?.maximumAttempts, policy?.maximumRetryMilliseconds, policy?.baseRetryMilliseconds]
+      .every(value => Number.isSafeInteger(value) && value > 0)) throw new Error("Communication retry policy is invalid");
+    return policy;
+  },
   /**
    * Schedules bounded retry or dead letter.
    * @param {number} attempt Previous attempt count.
@@ -126,17 +146,18 @@ module.exports = {
    * @returns {object} Next attempt state and optional earliest time.
    */
   retry: function (attempt, now, policy) {
+    policy = this.validateRetryPolicy(policy);
     let next = Number(attempt || 0) + 1;
-    if (next >= Number(policy.maximumAttempts || 5))
+    if (next >= policy.maximumAttempts)
       return { attempt: next, status: "DEAD_LETTER" };
     let delay = Math.min(
-      Number(policy.maximumRetryMilliseconds || 300000),
-      Number(policy.baseRetryMilliseconds || 1000) * Math.pow(2, next - 1),
+      policy.maximumRetryMilliseconds,
+      policy.baseRetryMilliseconds * Math.pow(2, next - 1),
     );
     return {
       attempt: next,
       status: "RETRY_PENDING",
-      nextAttemptAt: new Date(Number(now || Date.now()) + delay),
+      nextAttemptAt: new Date(Number(now ?? Date.now()) + delay),
     };
   },
   /**

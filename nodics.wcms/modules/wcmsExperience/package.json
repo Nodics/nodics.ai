@@ -37,6 +37,7 @@
   "dependencies": {},
   "nodics": {
     "kind": "capability",
+    "authorityContextOwner": { "family": "wcms" },
     "runtimeModule": true,
     "loadableByNodicsModuleLoader": true,
     "owns": [

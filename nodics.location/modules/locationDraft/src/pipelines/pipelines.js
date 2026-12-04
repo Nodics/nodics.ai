@@ -12,8 +12,8 @@
 /**
  * @module locationDraft/src/pipelines/pipelines
  * @description Pipeline definition registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer pipeline
+ * @owner locationDraft
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

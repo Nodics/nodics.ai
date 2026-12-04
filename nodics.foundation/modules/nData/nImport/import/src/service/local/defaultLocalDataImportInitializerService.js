@@ -10,16 +10,18 @@
  */
 
 const _ = require('lodash');
+const { applyImportCallerGroups, importWorkTenant } = require('../../utils/utils');
 const fse = require('fs-extra');
-const util = require('util');
 
 /**
  * @module nodics.foundation/modules/nData/nImport/import/src/service/local/defaultLocalDataImportInitializerService
  * @description Implements nData default local data import initializer service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { createImportOutputRoot } = require('../../utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -61,8 +63,15 @@ module.exports = {
 
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating request');
-        if (!request.inputPath.rootPath) {
-            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property modules not have valid value'));
+        if (request.authData || request.httpRequest || request.importRun?.tenant !== undefined) {
+            try {
+                importWorkTenant(request);
+            } catch (error) {
+                return process.error(request, response, error);
+            }
+        }
+        if (!request.inputPath?.rootPath) {
+            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Local import requires its input root directory'));
         } else {
             request.data = {};
             process.nextSuccess(request, response);
@@ -122,7 +131,7 @@ module.exports = {
     prepareOutputPath: function (request, response, process) {
         this.LOG.debug('Preparing output data path');
         request.outputPath = request.outputPath || {};
-        request.outputPath.rootPath = request.outputPath.rootPath || NODICS.getServerPath() + '/' + (CONFIG.get('data').dataDirName || 'temp') + '/import/local';
+        request.outputPath.rootPath = request.outputPath.rootPath || createImportOutputRoot('local');
         let path = {
             rootPath: request.outputPath.rootPath,
             dataPath: request.outputPath.rootPath + '/data',
@@ -151,11 +160,10 @@ module.exports = {
 
     flushOutputFolder: function (request, response, process) {
         this.LOG.debug('Cleaning output directory : ' + request.outputPath.dataPath);
-        fse.remove(request.outputPath.dataPath).then(() => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        return fse.remove(request.outputPath.dataPath).then(
+            () => process.nextSuccess(request, response),
+            error => process.error(request, response, error)
+        );
     },
 
     /**
@@ -176,12 +184,9 @@ module.exports = {
 
     loadHeaderFileList: function (request, response, process) {
         this.LOG.debug('Loading list of headers from Path to be imported: ' + request.inputPath.headerPath);
-        SERVICE.DefaultImportUtilityService.getLocalHeaderFiles(request.inputPath.headerPath).then(success => {
+        return SERVICE.DefaultImportUtilityService.getLocalHeaderFiles(request.inputPath.headerPath, request.tenant).then(success => {
             request.data.headerFiles = success;
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
     },
 
     /**
@@ -211,9 +216,10 @@ module.exports = {
                     list.forEach(element => {
                         let fileObj = require(element);
                         _.each(fileObj, (moduleObject, moduleName) => {
-                            _.each(moduleObject, (headerObj, headerName) => {
+                            _.each(moduleObject, (declaration, headerName) => {
+                                const headerObj = _.cloneDeep(declaration);
                                 headerObj.options.moduleName = headerObj.options.moduleName || moduleName;
-                                headerObj.options.userGroups = (request.authData) ? request.authData.userGroups : headerObj.options.userGroups;
+                                applyImportCallerGroups(request, headerObj.options);
                                 headerObj.options.fileName = name;
                                 headerObj.options.filePath = element;
                                 headerObj.options.done = false;
@@ -234,10 +240,10 @@ module.exports = {
                 });
             }
             delete request.data.headerFiles;
-            process.nextSuccess(request, response);
         } catch (error) {
-            process.error(request, response, new CLASSES.DataImportError(error));
+            return process.error(request, response, new CLASSES.DataImportError(error));
         }
+        return process.nextSuccess(request, response);
 
     },
 

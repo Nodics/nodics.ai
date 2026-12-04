@@ -9,54 +9,62 @@
 
  */
 
-/** @module promotion/test/promotionPolicyProvider @description Exercises real owner provider orchestration against managed-CAS persistence doubles, not installed database qualification. @layer test @owner promotion */
+/**
+ * @module promotion/test/promotionPolicyProvider
+ * @description Exercises real owner provider orchestration against managed-CAS persistence doubles, not
+ *   installed database qualification.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 'use strict';
 const test = require('node:test');
 
-test('Store root mappings isolate retained policies and reject incomplete selection before reads', async () => {
-    const f = setup();
-    const delivery = { enabled: true, storeCodes: ['store-a', 'store-b'],
-        rootCodes: ['legacy-root'], rootCodesByStore: { 'store-a': ['root-a'], 'store-b': ['root-b'] } };
-    f.target.publicationSettings = () => ({ runtimeRole: 'ONLINE', delivery });
-    const roots = [];
+test('approved Store roots isolate retained policies and reject unselected or changed approvals', async () => {
+    const f = setup(), roots = [];
+    const stores = { 'store-a': ['root-a'], 'store-b': ['root-b'] };
+    let revision = 1;
+    useGovernedDelivery(f, async input => {
+        const rootCodes = stores[input.storeCode];
+        return rootCodes ? { adopted: true, selected: true, rootCodes, revision }
+            : { adopted: true, selected: false };
+    });
     f.target.readActivated = async publication => { roots.push(publication.rootCode); return []; };
     const selected = { ...request, storeCode: 'store-a' };
-    assert.deepEqual(f.target.deliveryRoots(selected), ['root-a']);
-    await f.target.readConfigured(selected);
+    assert.deepEqual(await f.target.deliveryRoots(selected), ['root-a']);
+    const returnedRoots = await f.target.deliveryRoots(selected);
+    returnedRoots.push('foreign');
+    assert.deepEqual(stores['store-a'], ['root-a']);
+    assert.deepEqual(await f.target.deliveryRoots({ ...request, storeCode: 'store-b' }), ['root-b']);
+    assert.deepEqual(await f.target.readConfigured(selected), []);
     assert.deepEqual(roots, ['root-a']);
-    const result = f.target.deliveryRoots(selected);
-    result.push('foreign');
-    assert.deepEqual(delivery.rootCodesByStore['store-a'], ['root-a']);
-    assert.deepEqual(f.target.deliveryRoots({ ...request, storeCode: 'store-b' }), ['root-b']);
-    for (const invalid of [null, [], {}, { 'store-a': ['root-a'] },
-        { 'store-a': ['root-a'], 'store-b': [] },
-        { 'store-a': ['root-a'], 'store-b': ['root-b', 'root-b'] },
-        { 'store-a': ['root-a'], 'store-b': [' '] },
-        { 'store-a': ['root-a'], 'store-b': [null] },
-        { 'store-a': ['root-a'], 'store-b': ['root-b'], foreign: ['root-x'] }]) {
-        delivery.rootCodesByStore = invalid;
-        await assert.rejects(f.target.readConfigured(selected), /delivery roots/);
-    }
-    assert.deepEqual(roots, ['root-a']);
-    delivery.rootCodesByStore = { 'store-a': ['root-a'], 'store-b': ['root-b'] };
     await assert.rejects(f.target.readConfigured({ ...request, storeCode: 'foreign' }), /delivery roots/);
-    delete delivery.storeCodes;
-    assert.throws(() => f.target.deliveryRoots(selected), /exact Store mapping/);
+    assert.deepEqual(roots, ['root-a']);
+    f.target.readActivated = async () => { revision++; return []; };
+    await assert.rejects(f.target.readConfigured(selected), /policy changed/);
 });
 
-test('delivery Store opt-in preserves unrelated consumers and rejects direct unselected root reads', async () => {
-    const f = setup();
-    f.target.publicationSettings = () => ({ runtimeRole: 'ONLINE',
-        delivery: { enabled: true, storeCodes: ['qualification-store'], rootCodes: ['qualified-root'] } });
-    assert.equal(f.target.deliveryEnabled({ ...request, storeCode: 'qualification-store' }), true);
-    assert.equal(f.target.deliveryEnabled({ ...request, storeCode: 'real-store' }), false);
-    assert.equal(f.target.deliveryEnabled(request), false);
-    assert.deepEqual(f.target.deliveryRoots({ ...request, storeCode: 'qualification-store' }), ['qualified-root']);
-    await assert.rejects(f.target.readConfigured({ ...request, storeCode: 'real-store' }), /delivery roots/);
-    for (const storeCodes of [[], ['duplicate', 'duplicate'], '*', [null]]) {
-        f.target.publicationSettings = () => ({ delivery: { enabled: true, storeCodes } });
-        assert.throws(() => f.target.deliveryEnabled(request), /Store selection/);
-    }
+test('never-adopted rollout retains ordinary selection while unavailable or revoked records refuse', async () => {
+    const f = setup(), selected = { ...request, storeCode: 'qualification-store' };
+    let approval = { adopted: false };
+    useGovernedDelivery(f, async () => {
+        if (approval instanceof Error) throw approval;
+        return approval;
+    });
+    assert.equal(await f.target.deliveryEnabled(selected), false);
+    await assert.rejects(f.target.deliveryRoots(selected), /delivery roots/);
+    approval = { adopted: true, selected: false };
+    assert.equal(await f.target.deliveryEnabled(selected), false);
+    await assert.rejects(f.target.readConfigured(selected), /delivery roots/);
+    approval = new Error('Approved Store is revoked');
+    await assert.rejects(f.target.deliveryEnabled(selected), /revoked/);
+    delete SERVICE.DefaultPublicationDeliverySelectionService;
+    await assert.rejects(f.target.deliveryEnabled(selected), /policy is unavailable/);
+    SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'promotion';
+    assert.equal(await f.target.deliveryEnabled(selected), false);
+    SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'publish';
+    SERVICE.DefaultPublicationDeliverySelectionService = { resolve: () => assert.fail('inactive Promotion cannot read approval') };
+    assert.equal(await f.target.deliveryEnabled(selected), false);
 });
 
 test('source grants legacy recovery only for the selected pinned first activation', async () => {
@@ -427,7 +435,7 @@ test('target private reads use canonical local authority without changing caller
         return authData;
     } };
     let read;
-    f.targetStore.pointer.get = async input => { read = input; return { result: [] }; };
+    f.targetStore.pointer.get = async input => { read = input; return { code: 'SUC_FIND_00000', count: 0, result: [] }; };
     const result = await controller.status({ ...request, authData, httpRequest: { body: { publication } } });
     assert.equal(result.result.version, null);
     assert.notEqual(read.authData, authData);
@@ -461,15 +469,26 @@ test('ordinary Staged source writes require effective CURRENT storage through ow
 test('disabled capture API delegates through owner facade with authenticated scope and fixed domain', async () => {
     const route = require('../src/router/routers').promotion.policyPublicationAuthoring.createGoverned;
     assert.equal(route.active, true);
-    assert.equal(route.apiExposure, 'promotionPublicationAuthoring');
-    assert.equal(require('../config/properties').apiExposure.categories[route.apiExposure].enabled, false);
+    const category = 'promotionPublicationAuthoring';
+    assert.deepEqual(route.apiExposure, { category, requireAdmission: true });
+    const settings = require('../config/properties').apiExposure.categories[category];
+    assert.deepEqual(settings, { receiverSelectable: true });
     const exposure = require('../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService');
     const previousConfig = global.CONFIG;
-    for (const enabled of [false, true, 'true', undefined]) {
-        global.CONFIG = { get: () => ({ default: { enabled: false }, categories: { [route.apiExposure]: { enabled } } }) };
-        assert.equal(exposure.isApiExposureEnabled(route.apiExposure), enabled === true);
-    }
-    global.CONFIG = previousConfig;
+    try {
+        for (const [categorySettings, expected] of [
+            [undefined, false],
+            [settings, false],
+            [{ ...settings, receiverSelected: true }, true],
+            [{ ...settings, receiverSelected: true, enabled: false }, false],
+            [{ ...settings, receiverSelected: true, enabled: 'true' }, false],
+            [{ ...settings, enabled: true }, true],
+        ]) {
+            global.CONFIG = { get: () => ({ default: { enabled: true }, unknown: { enabled: true },
+                categories: categorySettings ? { [category]: categorySettings } : {} }) };
+            assert.equal(exposure.isApiExposureEnabled(category, route.apiExposure), expected);
+        }
+    } finally { global.CONFIG = previousConfig; }
     assert.equal(route.secured, true);
     assert.deepEqual(route.authTokenTypes, ['access']);
     assert.equal(route.permission, 'publish.lifecycle.create');
@@ -490,6 +509,8 @@ test('disabled capture API delegates through owner facade with authenticated sco
     assert.equal(result.result.enterpriseCode, request.enterpriseCode);
     assert.equal(captured.authData.principalId, 'reviewer');
     await assert.rejects(controller.createGoverned({ ...input, tenant: 'foreign' }), /operator scope/);
+    await assert.rejects(controller.createGoverned({ ...input, entCode: 'foreign' }), /operator scope/);
+    await assert.rejects(controller.createGoverned({ ...input, tenantCode: 'foreign' }), /operator scope/);
     await assert.rejects(controller.createGoverned({ ...input, authData: { ...authData, tokenType: 'service' } }), /operator scope/);
 });
 
@@ -529,7 +550,7 @@ test('fixed callback delegates Process authority and null registrations stay dis
     assert.equal(config.publish.providers.versionProviders.promotion, null);
     assert.equal(config.publish.providers.domainAdapters.promotion, null);
     assert.equal(config.publish.providers.workflowProviders.promotion, null);
-    assert.equal(config.promotion.publication.delivery.enabled, false);
+    assert.equal(Object.hasOwn(config.promotion.publication, 'delivery'), false);
     let selected;
     global.SERVICE = { DefaultPublicationApprovalCallbackService: { applyDecision: async (request, scope) => { selected = scope; return { accepted: true }; } } };
     const controller = require('../src/controller/defaultPromotionPublicationTargetController');
@@ -584,12 +605,11 @@ test('ordinary preview uses approved policy plus current consumption, never muta
     current.actions.discountAmount = '999.00';
     current.status = 'ARCHIVED';
     current.budget.spent = '95.00';
-    f.target.publicationSettings = () => ({ runtimeRole: 'ONLINE', delivery: { enabled: true, rootCodes: ['promotion'] } });
-    global.CONFIG = { get: () => ({ publication: f.target.publicationSettings() }) };
-    global.SERVICE.DefaultPromotionPublicationService = f.target;
+    let revision = 1;
+    useGovernedDelivery(f, async () => ({ adopted: true, selected: true, rootCodes: ['promotion'], revision }));
     global.SERVICE.DefaultPromotionSimulationService = require('../src/service/defaultPromotionSimulationService');
     const operations = require('../src/service/defaultPromotionOperationService');
-    const input = { ...request, authData: { ...request.authData, tenant: request.tenant,
+    const input = { ...request, storeCode: 'store-a', authData: { ...request.authData, tenant: request.tenant,
         enterpriseCode: request.enterpriseCode, userGroups: ['customerUserGroup'] },
         ownerId: 'customer-a', payload: { subtotal: '100.00' } };
     const result = await operations.preview(input);
@@ -598,6 +618,21 @@ test('ordinary preview uses approved policy plus current consumption, never muta
     assert.equal(current.actions.discountAmount, '999.00');
     current.budget.spent = '100.00';
     assert.equal((await operations.preview(input)).selected.length, 0);
+    const read = f.target.readActivatedWithConsumption;
+    f.target.readActivatedWithConsumption = async function (...args) {
+        const policies = await read.apply(this, args);
+        revision++;
+        return policies;
+    };
+    await assert.rejects(operations.preview(input), /policy changed during Promotion read/);
+    f.target.readActivatedWithConsumption = async function (...args) {
+        const policies = await read.apply(this, args);
+        input.storeCode = 'store-b';
+        return policies;
+    };
+    await assert.rejects(operations.preview(input), /policy changed during Promotion read/);
+    input.storeCode = 'store-a';
+    f.target.readActivatedWithConsumption = read;
     f.targetStore.receipt.rows.clear();
     await assert.rejects(operations.preview(input), /receipt mismatch/);
 });
@@ -607,9 +642,7 @@ test('enabled consumption refuses a missing transactional budget owner without c
     await f.source.activate(pub, request);
     const current = global.SERVICE.DefaultPromotionService.rows.get('promotion');
     current.status = 'ARCHIVED'; current.budget.limit = '999.00';
-    f.target.publicationSettings = () => ({ runtimeRole: 'ONLINE', delivery: { enabled: true } });
-    global.CONFIG = { get: () => ({ publication: { delivery: { enabled: true } } }) };
-    global.SERVICE.DefaultPromotionPublicationService = f.target;
+    useGovernedDelivery(f, async () => ({ adopted: true, selected: true, rootCodes: ['promotion'], revision: 1 }));
     global.SERVICE.DefaultExactAmountService = require('../../pricing/src/service/defaultExactAmountService');
     const operations = { ...require('../src/service/defaultPromotionOperationService'), persistBudgetLedger: async () => true };
     let mutation;
@@ -808,7 +841,7 @@ test('owner persistence requires lifecycle, commerce publication and effective d
 test('foreign exact source and provider scope violations fail before any retained policy write', async () => {
     const f = publisherFixture();
     const service = SERVICE[f.sources[f.input.rootType]], row = service.rows.get(f.input.rootCode);
-    service.get = async () => ({ result: [{ ...row, enterpriseCode: 'foreign' }] });
+    service.get = async () => ({ code: 'SUC_FIND_00000', count: 1, result: [{ ...row, enterpriseCode: 'foreign' }] });
     await assert.rejects(f.source.capture(f.context, f.input), /enterprise boundary/);
     assert.equal(f.sourceStore.release.rows.size, 0);
     assert.equal(f.calls.filter(call => call.method === 'save').length, 0);
@@ -833,7 +866,7 @@ test('service observation retains original default-enterprise identity and exact
     f.context.authData = { tenant: request.tenant, entCode: 'default', principalType: 'service', tokenType: 'service',
         userGroups: ['serviceAccountUserGroup'], permissions: ['publish.lifecycle.create'] };
     let read;
-    const service = { get: async input => { read = input; return { result: [] }; } };
+    const service = { get: async input => { read = input; return { code: 'SUC_FIND_00000', count: 0, result: [] }; } };
     await f.source.readRecord(service, 'reviewed-release', f.context);
     assert.equal(read.authData, f.context.authData);
     assert.equal(read.authData.entCode, 'default');
@@ -844,12 +877,27 @@ const request = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a', authData: 
 require('../../../../../test/helpers/policyRuntimeEnterprise')({ domain: 'promotion', setup, request });
 require('../../../../../test/helpers/policyActivatedReadAdmission')({ domain: 'promotion', setup, request });
 
+/** Supplies the governed selection contract without activating a runtime. */
+function useGovernedDelivery(fixture, resolve) {
+    global.CONFIG = { get: key => key === 'runtimeRole' ? { publication: 'OPERATIONAL' }
+        : { publication: fixture.target.publicationSettings() } };
+    global.SERVICE.DefaultModuleService = { isLocalModuleActive: name => ['promotion', 'publish'].includes(name) };
+    global.SERVICE.DefaultPromotionPublicationService = fixture.target;
+    global.SERVICE.DefaultPublicationDeliverySelectionService = { resolve(request, moduleName) {
+        assert.equal(moduleName, 'promotion');
+        return resolve(request);
+    } };
+}
+
 /** Models insert-only managed saves and revision-checked atomic updates, with response-loss injection. */
 function store() {
     const rows = new Map();
     return {
         rows, loseResponse: false,
-        async get({ query }) { return { result: [...rows.values()].filter(row => Object.entries(query).every(([key,value]) => row[key] === value)).map(row => structuredClone(row)) }; },
+        async get({ query }) {
+            const result = [...rows.values()].filter(row => Object.entries(query).every(([key,value]) => row[key] === value)).map(row => structuredClone(row));
+            return { code: 'SUC_FIND_00000', count: result.length, result };
+        },
         async save({ model }) {
             if (rows.has(model.code)) throw new Error('CAS conflict');
             rows.set(model.code, structuredClone({ ...model, revision: 1 }));
@@ -895,12 +943,21 @@ function setup() {
     return { source, target, sourceStore, targetStore, sources, input, release, publication };
 }
 
-test('retention reads exact zero and remains unchanged after source edits; preparation stays hidden', async () => {
+test('Staged source uses explicit authoring admission and installed versioning without a qualification override', async t => {
+    const verify = require('../../../../../test/helpers/versionedPublicationSource');
+    await verify(t, setup(), request, 'promotion');
+});
+
+test('retention reads exact zero and remains unchanged after source edits; preparation stays hidden', async t => {
+    const previousClasses = global.CLASSES;
+    global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
+    t.after(() => { global.CLASSES = previousClasses; });
     const f = setup(), release = await f.release();
     for (const service of Object.values(global.SERVICE)) service.rows.clear();
     assert.equal((await f.source.getVersion({ ...f.input, code: 'a', domain: 'promotion', sourceVersion: release.code }, request)).code, release.code);
     await f.target.prepareTarget(release, request);
-    await assert.rejects(f.target.readActivated(f.input, request), /No activated policy/);
+    await assert.rejects(f.target.readActivated(f.input, request), { code: 'ERR_PROMOTION_POLICY_NOT_ACTIVE' });
+    assert.equal(require('../src/utils/statusDefinitions').ERR_PROMOTION_POLICY_NOT_ACTIVE.code, '409');
     assert.equal(f.targetStore.pointer.rows.size, 0);
     await assert.rejects(f.source.capture(request, f.input), /Exact policy version unavailable/);
 });
@@ -1028,3 +1085,44 @@ function publicationDefaults(publication) {
         },
     });
 }
+
+test('the publication owner resolves its dependency ceiling and rejects malformed selected limits', () => {
+    const owner = require('../src/service/defaultPromotionPublicationService');
+    const maximum = require('../config/properties').promotion.publication.maxDependencies;
+    const bounded = value => owner.maximumDependencies.call({ publicationSettings: () => value });
+    assert.equal(bounded({}), maximum);
+    assert.equal(bounded({ maxDependencies: 3 }), 3);
+    for (const value of [0, null, '4', NaN, Infinity]) assert.throws(() => bounded({ maxDependencies: value }), /dependency limit/);
+});
+
+test('routed tenant controls publication bounds, qualification and peer while deployed role remains fixed', async () => {
+    const owner = require('../src/service/defaultPromotionPublicationService');
+    const transport = require('../src/service/defaultPromotionPublicationTransportService');
+    const settings = { runtimeRole: 'STAGED', maxDependencies: 8, sourceVersioningQualified: true,
+        target: { moduleName: 'promotion', connectionName: 'defaultPeer', publication: 'OPERATIONAL' } };
+    const selected = { ...settings, maxDependencies: 2, sourceVersioningQualified: false,
+        target: { ...settings.target, connectionName: 'tenantPeer' } };
+    const tenant = 'routed-tenant';
+    const calls = [];
+    global.CONFIG = { get: (key, scope) => key === 'runtimeRole' ? { publication: 'STAGED' } :
+        key === 'promotion' ? { publication: scope === tenant ? selected : settings } : undefined };
+    global.NODICS = { getInternalAuthToken: scope => scope === tenant ? 'fixture-service-identity' : undefined };
+    global.SERVICE = { DefaultModuleService: { isLocalModuleActive: name => name === 'promotion',
+        invokeModule: async input => { calls.push(input); return input; } } };
+    assert.equal(owner.maximumDependencies(tenant), 2);
+    assert.equal(owner.maximumDependencies(), 8);
+    assert.throws(() => owner.requireSource(tenant), /not qualified/);
+    owner.requireSource();
+    await transport.getTargetStatus({ rootCode: 'source' }, { tenant });
+    assert.equal(calls[0].tenant, tenant);
+    assert.equal(calls[0].connectionName, 'tenantPeer');
+    assert.deepEqual(calls[0].secureTransport, { required: true });
+    assert.deepEqual(calls[0].targetAuthority, { publication: 'OPERATIONAL' });
+    selected.runtimeRole = 'ONLINE';
+    assert.throws(() => owner.requireTarget(tenant), /deployed receiver/);
+    assert.throws(() => transport.getTargetStatus({}, { tenant }), /Distinct Online/);
+    selected.runtimeRole = 'STAGED';
+    settings.runtimeRole = null;
+    assert.throws(() => transport.getTargetStatus({}, { tenant }), /Distinct Online/);
+    assert.equal(calls.length, 1);
+});

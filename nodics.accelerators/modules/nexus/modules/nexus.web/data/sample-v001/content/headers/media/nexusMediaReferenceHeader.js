@@ -21,15 +21,15 @@
 
 /** @lifecycle PUBLISHABLE @destination WCMS_STAGED @owner nexus.web */
 
-const entry = (schemaName, dataFilePrefix) => ({
+const entry = (schemaName, dataFilePrefix, query) => ({
   options: { enabled: true, schemaName, operation: 'saveAll', dataFilePrefix },
-  query: { code: '$code', tenant: '$tenant' }
+  query
 });
 
 module.exports = {
   media: {
-    nexusMediaData: entry('media', 'nexusMediaData'),
-    nexusMediaReferenceData: entry('mediaReference', 'nexusMediaReferenceData')
+    nexusMediaData: entry('media', 'nexusMediaData', { code: '$code' }),
+    nexusMediaReferenceData: entry('mediaReference', 'nexusMediaReferenceData', { code: '$code', tenant: '$tenant' })
   },
   cms: {
     nexusComponentMediaData: {

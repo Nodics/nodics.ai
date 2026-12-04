@@ -13,7 +13,7 @@
  * @module service/vService/pipelines/VersionedServicePipelines
  * @description Versioned service pipeline extension slot.
  * @layer pipeline
- * @owner nService
+ * @owner vService
  * @override Project modules may define versioned service pipelines here.
  */
 module.exports = {

@@ -12,7 +12,7 @@
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderGuidedService
  * @description Converts beginner-facing Builder answers into governed solution and plan documents while preserving the same validation, approval, and generation contracts as advanced commands.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling may add presets or wording, but must preserve schema validation, beginner summaries, corrective diagnostics, and delegation to the canonical planning service.
  */
@@ -361,6 +361,14 @@ module.exports = {
         ),
       ),
     );
+    const { capabilities, data } = planningService.canonicalizeSolution({
+      capabilities: {
+        selected: preset.selected,
+        domains: preset.domains,
+        excluded: preset.excluded,
+      },
+      data: { packs },
+    }, catalogue);
     const backendRuntimes = preset.backendRuntimes;
     return {
       contractVersion: 1,
@@ -375,11 +383,7 @@ module.exports = {
         class: "LOCAL",
         deploymentShape: "MODULAR_PROCESSES",
       },
-      capabilities: {
-        selected: preset.selected,
-        domains: preset.domains,
-        excluded: preset.excluded,
-      },
+      capabilities,
       commerce: {
         stores: preset.stores,
         catalogs: preset.catalogs,
@@ -405,8 +409,8 @@ module.exports = {
       },
       integrations: preset.integrations || [],
       data: {
-        packs: packs,
-        customerOwnedRoots: packs.map((pack) => "modules/" + pack + "/data"),
+        packs: data.packs,
+        customerOwnedRoots: data.packs.map((pack) => "modules/" + pack + "/data"),
         sampleData: request.sampleData,
         packDomains: preset.packDomains || {},
       },

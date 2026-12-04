@@ -11,8 +11,22 @@
 
 /** @module wasteCore/config/properties @description Provides shared Waste defaults. @layer config @owner wasteCore @override Partner modules may refine policy through configuration layering. */
 module.exports = {
-  wasteOpeningSamples: { reviewed: {} },
-  data: { dataReleases: { installers: { WASTE_OPENING_ASSETS: "DefaultWasteOpeningAssetContributionService" } } },
+  data: { dataReleases: { installers: { WASTE_OPENING_ASSETS: "DefaultWasteOpeningAssetContributionService" },
+    contributionDefaults: {
+      wasteCore: {
+        accessDefinitions: {
+          "$config": "replace",
+          "value": [
+            "permissionCatalogue",
+            "enterpriseRoles",
+            "businessAccessRoles",
+            "accessGroups",
+            "businessAccessGroups"
+          ]
+        },
+      },
+    },
+  } },
   tooling: {
         commands: {
             'acceptance:waste-backoffice': {
@@ -22,28 +36,9 @@ module.exports = {
                 script: 'src/service/acceptance/defaultWasteBackofficeAcceptanceService.mjs'
             }
         },
-        acceptance: {
-            "wasteManagement": {
-                "runtime": {
-                    "role": "WASTE"
-                }
-            },
-            "wasteBackofficeDiscovery": {
-                "functionalModule": "nodics.waste",
-                "providerModule": "wasteCore",
-                "capabilityId": "waste-management",
-                "groupId": "sustainability-operations",
-                "platform": {
-                    "role": "PLATFORM"
-                },
-                "waste": {
-                    "role": "WASTE"
-                }
-            }
-        },
   },
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "wasteCore": {
                 "serviceNames": {
@@ -79,7 +74,7 @@ module.exports = {
     certificateHoldings: { maximumPageSize: 100 },
     certificateCoupons: {
       maximumCertificates: 100,
-      commerce: { connectionName: "commerce", targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 15000 },
+      commerce: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 15000 },
     },
     installedDataInspection: {
       pageSize: 100,
@@ -140,12 +135,27 @@ module.exports = {
         auditAction: "View review audit",
         auditTitle: "Waste review audit",
       },
-      requireScopes: false,
-      requireVerification: false,
+      requireVerification: null,
       requireDifferentApprover: false,
-      profileTarget: { connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" } },
+      profileTarget: { targetAuthority: { publication: "OPERATIONAL" } },
     },
-    sourceReference: { requiredFields: ["module", "schema", "code"] },
-    idempotency: { required: true },
+  },
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      wasteCore: {
+        "wasteCore:enterpriseRoles": {
+          "kind": "Waste management access definitions",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "wasteCore:businessAccessRoles": {
+          "kind": "Waste management access definitions",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
+    },
   },
 };

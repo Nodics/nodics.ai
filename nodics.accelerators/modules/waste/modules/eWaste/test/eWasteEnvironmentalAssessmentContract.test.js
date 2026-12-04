@@ -10,7 +10,9 @@
  */
 
 "use strict";
-/** @module eWaste/test/eWasteEnvironmentalAssessmentContract @description Verifies eWaste contributes environmental display mappings over generic impact calculations without supplying coefficients or issued credits. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteEnvironmentalAssessmentContract @description Verifies eWaste contributes environmental display mappings over generic impact calculations without supplying coefficients or issued credits. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../../../../../..');

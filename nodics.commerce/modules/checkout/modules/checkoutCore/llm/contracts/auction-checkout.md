@@ -195,14 +195,27 @@ itself the current auction Payment refusal, and must not become payment authorit
 
 ### Auction Cart creation context
 
-Checkout owns `checkoutCore.auction.cartContexts` (default empty). Explicit Store
-selections bind tenant, merchant enterpriseCode, currency and jurisdiction.
-Prepare validates the exact binding before creating a commitment or Cart; it
-passes the selected jurisdiction to Cart creation. Unselected Stores retain
-ordinary Cart defaults. This is context selection, not tax-policy publication or
-permission. Local selects only default/GREENPERKS_ONLINE/circaMainStore/POINTS
-with the already-approved CIRCA_SAMPLE jurisdiction; shared defaults and Docker
-remain unchanged.
+Checkout verifies the original tenant, Store, merchant and currency against the
+current Bidding owner. For adopted Store policy, it reads the exact approved
+published Tax root for that Store and requires a unique active policy for the
+resolved jurisdiction. It pins the result on the original commitment before Cart
+creation. Recovery uses the stored jurisdiction to recreate the same missing
+Cart and compares it when a Cart already exists. Payment uses the same pinned
+context for ongoing work while completed readbacks and exact release remain
+independent of a live tax read.
+
+For unadopted Stores, the existing `checkoutCore.auction.cartContexts`
+selection can supply an explicit jurisdiction for a new Cart. Checkout still
+requires the exact tenant, merchant, Store and currency. A Store without a
+selection uses the Cart owner's defaults. Checkout pins the resulting
+jurisdiction before any Cart insert, including these compatibility paths.
+Tax calculation independently evaluates the published policy.
+
+An existing unpinned commitment replays against its exact Cart. If the Cart is
+missing, Checkout holds the operation until the verified original Cart is
+restored or the original commitment has a retained jurisdiction pin. The current
+Store policy, Tax policy and Cart defaults provide no historical evidence. Replay
+keeps the original Cart, Order, hold and idempotency identities.
 
 Existing selected-auction Carts/entries are immutable. No current public owner
 operation safely corrects retained participantEnterpriseCode and jurisdiction.

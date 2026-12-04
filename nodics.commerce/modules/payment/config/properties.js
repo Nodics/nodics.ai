@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module payment/config/properties @description Reserves layered Payment composition configuration. @layer config @owner payment */
+/**
+ * @module payment/config/properties
+ * @description Reserves layered Payment composition configuration.
+ * @layer config
+ * @owner payment
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

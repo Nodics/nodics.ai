@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module loyaltyWallet/test/loyaltyParticipantTransferAcceptance.test
+ * @description Exercises Loyalty transfer acceptance across owner roles, fees, limits and recovery.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
+
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");

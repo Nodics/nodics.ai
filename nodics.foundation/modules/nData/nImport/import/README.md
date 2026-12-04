@@ -1,30 +1,38 @@
 # import
 
-Run history defaults to newest persisted `created` timestamp first, with `code`
-as a stable tie-breaker. The history API translates `limit` and `skip` into the
-generated owner's paging contract; an empty internal search-options object does
-not suppress these defaults. Explicit owner sort/paging customization remains
-supported. History reads never replay imports or rewrite retained receipts.
+Import owns seed packs, media uploads, header validation, dispatch and execution history.
+Functional modules own the data, schemas and business validation.
 
-Internal installed-schema migrations can journal immutable plans and fenced
-checkpoints through the existing `importRun` authority. See the
-[strict migration journal contract](llm/contracts/installed-migration-journal.md)
-for developer integration, stopped-worker recovery and evidence limits. This
-does not execute a migration, manage runtimes, expose a new route or change normal
-best-effort import history.
+Ordinary history returns the routed tenant’s runs, newest persisted `created` first
+with `code` as a tie-breaker. The API maps `limit` and `skip` to generated paging and
+honors explicit owner sort and paging. The stored `importRun` model has no generic record routes. Strict maintenance journals use a separate
+internal read and write path. [Installed migration journal](llm/contracts/installed-migration-journal.md)
 
-Forward releases may retain historical source trees in the existing manifest's
-validated `retainedRoots` map. Old bytes and installation identities remain intact;
-retained roots are excluded from conventional discovery. See the
-[retention contract](llm/contracts/README.md#retained-source-roots).
-
-Import provides governed data ingestion for seed packs, migration inputs, media-backed uploads, headers, validation, dispatch, and execution evidence.
-
-## Responsibility
-
-This module owns generic import mechanics. Functional modules own their data meaning, schemas, default packs, lifecycle state, and business validation.
+Immutable source manifests can retain older payloads and installation identities
+under `retainedRoots`. Conventional discovery skips these roots. [Retained source roots](llm/contracts/README.md#retained-source-roots)
 
 ## Developer Notes
+
+Media imports select an active definition by code in the routed tenant. The
+generated read must acknowledge exactly one matching record. The run stores
+the source, generated header, finalized output and archives under its private
+workspace. Repeating an unchanged run preserves the original bytes. A different
+header or source under the same identity requires a separate run. Completion
+waits for the selected header and data archives. A receiver that cannot confirm
+an archive returns a failure for that run.
+
+An immutable versioned release reads its current Staged revision through the
+generated service with the item cache bypassed. The response must match the
+original record selector and tenant. A confirmed empty result permits the
+portable initial version. A managed counter import captures its original revision
+once per request and reuses it on retry, including when a later edit has advanced
+the stored value. Credential revocation and retirement retain their separate
+write checks. [Revision verification](test/contentPackVersionReconciliation.test.js)
+
+- Governed BackOffice validation and installation use the typed nImport
+  controller on the selected runtime. Co-located dispatch retains the signed
+  human and route admission. Peer dispatch uses verified HTTPS. Raw model events
+  cannot authorize writes. Select the owning receiver for the release. [Co-located dispatch contract](llm/contracts/import-release-contracts.md#governed-co-located-release-dispatch)
 
 - Platform administrators can validate and install the tenant-local Sample Import
   Operator group through the secured Init sample-operator commands. Profile
@@ -32,36 +40,24 @@ This module owns generic import mechanics. Functional modules own their data mea
   nImport installs the existing group release. Assign the responsibility separately
   through Profile.
 
-- DATA_RELEASE sections may pin same-type `prerequisites` by exact module,
-  section, version and checksum. The existing release owner preflights and
-  topologically executes that graph, including explicitly referenced inactive
-  data owners without activating their code. Only Init can run at startup;
-  existing owner installations require operator selection for graph upgrades.
-  CURRENT dependencies never replay to repair deleted authority. Optional
-  `partition: "DEFAULT"` references use exact existing default-partition receipts
-  for other tenants, never cross-partition writes; unqualified groups stay
-  tenant-local. See the
-  [prerequisite contract](llm/contracts/import-release-contracts.md#exact-release-prerequisites).
-  Versioned operation membership separates the canonical selected roots from
-  prerequisite identities, allowing clients to correlate expanded validation
-  plans and completed installation subsets without planning dependencies.
-  Retained CURRENT receipts with same-version source drift instead return a
-  no-write startup review result; catalogue readiness remains blocked and Profile
-  retained identity validation still runs. Newly added prerequisites are not
-  installed through a drifted graph, and manual checksum refusal is unchanged.
-  No startup-skip configuration is required for this case.
-  Versioned successor migrations can use the bounded
-  [maintenance sequence](llm/contracts/import-release-contracts.md#existing-installation-maintenance-sequence):
-  suppress `types.init.startupExecution`, keep Init enabled, migrate the default
-  partition before tenants through governed operator imports, then restore startup.
-  nImport keeps `types.init.startupProfileSelections` empty by default. A project
-  module may explicitly select an Init-only guided profile for one exact
-  environment and server when its reviewed authority pack must be installed
-  before first internal authentication on an empty schema; normal release
-  admission, create-preserve behavior and receipts still apply.
-  An exact selected release may come from a declared inactive contribution when
-  its headers target an admitted active owner. This selects data without activating
-  the contributing capability. Unselected inactive releases remain excluded.
+- `DATA_RELEASE` prerequisites pin an exact owner, section, version and checksum.
+  Init alone runs at startup. The planner separates selected roots from prerequisites,
+  checks the required partition and admits inactive contributors only when their data
+  targets an active owner. A CURRENT receipt with source drift requires review.
+  [Exact release prerequisites](llm/contracts/import-release-contracts.md#exact-release-prerequisites)
+- For a successor migration, suppress `types.init.startupExecution`, keep Init
+  enabled, migrate the authority default partition before dedicated tenants, and
+  restore startup. [Existing installation maintenance](llm/contracts/import-release-contracts.md#existing-installation-maintenance-sequence)
+- Startup derives access profiles from active owner manifests and the Operational
+  Profile receiver. A nonempty `types.init.startupProfileSelections` supplies an
+  explicit deployment override. Both paths preserve owner admission and receipts.
+  [Governance defaults and selections](llm/contracts/inherited-governance.md)
+
+- A selected import header contributes records using its declared prefix or its dataset name.
+  Sections sharing a source folder can explicitly share a file. Each section excludes files
+  claimed only by its siblings. At least one of its own declared files must still exist.
+  Discovery reads asset descriptors only for Media datasets and follows the exact
+  release-relative asset path. Private bootstrap fields are read during import execution.
 
 - Custom owner installers read fixed JSON payloads through
   `DefaultDataReleaseService.readContributionPayload(contribution, installerCode, payloadName)`.
@@ -96,6 +92,10 @@ This module owns generic import mechanics. Functional modules own their data mea
 - Keep import runs idempotent and auditable.
 - Do not send local filesystem paths from Axis; use governed upload/media references.
 - Keep tenant precedence, publication state, checksum, and rollback evidence explicit.
+
+Media imports and saved file templates honor the target schema’s read-only declaration.
+The receiver checks the effective owner schema again when it processes a media run.
+Use the owning business operation to change those records.
 
 Generic media validation requires missing business properties only when the
 effective schema provides no non-empty default. The normal save lifecycle still
@@ -181,7 +181,7 @@ owning modules and configuration layers.
 
 The [manifest](data/manifest.json) selects the current immutable documentation:
 
-- [Import, export and migration guide](data/docs-v001/records/documentation/importDocumentationRelease003ComponentData.js)
+- [Import, export and migration guide](data/docs-v001/records/documentation/importDocumentationRelease004ComponentData.js)
 - [Release contracts](llm/contracts/import-release-contracts.md) cover prerequisites,
   staging, media boundaries, layered composition, receipts and recovery.
   Cross-framework TEE/DEAP guidance is discovered through the `nodics.docs`
@@ -195,6 +195,8 @@ Run the affected owner tests, `npm --prefix nodics.docs test` and `npm run quali
 
 ## Recorded release preparation
 
-Authorized native operators can select checkpointed continuation on an exact Init, Core or Sample install. nImport persists the immutable actor/destination/source plan and claims at most one release per call. Typed execution history and receipt reads recover progress after navigation or restart. An uncertain command is reconciled only from its exact installation receipt; there is no timeout takeover or automatic replay. Process continues to own cross-domain workflow and approval. See [recorded release preparation](llm/contracts/release-execution-continuation.md).
+Operators can continue an exact Init, Core or Sample install one release at a time. After interruption, inspect the original plan and receipt before retrying. [Recorded release preparation](llm/contracts/release-execution-continuation.md)
 
 Readiness repair uses the same checkpointed release execution. Its provider rechecks native import permission before preview, mutation and replay; only verified owner completion closes the BackOffice receipt. Reconciliation reads the original plan and installation evidence without dispatching another import.
+
+Implementing modules own their receiver sections. Manifest-selected Init profiles can discover bounded peer recipes. Explicit receiver selections take precedence. [Receiver contribution defaults](llm/contracts/import-release-contracts.md#receiver-contribution-defaults)

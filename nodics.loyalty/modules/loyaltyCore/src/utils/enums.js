@@ -9,7 +9,7 @@
 
  */
 
-/** @module loyaltyCore/src/utils/enums @description Defines provider-neutral Loyalty enum contributions. @layer utility @owner loyaltyCore @override Later modules may add supported values without redefining meanings. */
+/** @module loyaltyCore/src/utils/enums @description Defines provider-neutral Loyalty enum contributions. @layer config @owner loyaltyCore @override Later modules may add supported values without redefining meanings. */
 module.exports = {
     LoyaltyOwnerType: { definition: ['CUSTOMER', 'EMPLOYEE', 'ENTERPRISE', 'PARTNER', 'SYSTEM'] },
     LoyaltyProgramStatus: { definition: ['DRAFT', 'ACTIVE', 'PAUSED', 'RETIRED'] },

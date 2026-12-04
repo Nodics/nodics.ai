@@ -7,7 +7,7 @@ using the existing generated `importRun` model. It provides durable evidence for
 framework maintenance orchestration, not domain migration logic, runtime control,
 publication, approval, or a second import execution engine. No route is added.
 Operators and framework maintainers use it through an authorized maintenance
-owner. Business users and browser clients do not call it directly. For evaluators,
+owner. The shared `importRun` schema keeps its generated service for trusted callers and disables generic record routes. Axis uses the ordinary history list and detail endpoints, which exclude reserved maintenance records before paging. Business users and browser clients do not call the journal directly. For evaluators,
 the guarantee is explicit migration evidence, not automatic recovery or atomic
 business-data migration.
 

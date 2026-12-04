@@ -14,7 +14,13 @@
 const UTILS = require('../utils/utils');
 const SOURCE_REF = require('./defaultWasteSourceReferenceService');
 
-/** @module wasteCore/src/service/defaultWasteAssetGiftTransferService @description Coordinates customer-to-customer Waste asset gifts without owning Wallet/Loyalty ledger mutation or Commerce marketplace state. @layer service @owner wasteCore */
+/**
+ * @module wasteCore/src/service/defaultWasteAssetGiftTransferService
+ * @description Coordinates customer-to-customer Waste asset gifts without owning Wallet/Loyalty ledger mutation or Commerce marketplace state.
+ * @layer service
+ * @owner wasteCore
+ * @override A later active module can extend DefaultWasteAssetGiftTransferService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Initializes this service. */
     init: function () { return Promise.resolve(true); },
@@ -63,14 +69,12 @@ module.exports = {
             code: request.rewardSettlementPolicyCode,
             triggerType: 'GIFT',
             settlementMode: transferPolicy.rewardTransferMode,
-            walletCurrencyCode: 'SUSTAINABILITY_REWARD',
             reversalAllowed: true
         }, request.rewardSettlementPolicy || {});
         let carbonPolicy = Object.assign({
             code: request.carbonSettlementPolicyCode,
             triggerType: 'GIFT',
             settlementMode: transferPolicy.carbonTransferMode,
-            carbonUnitCode: 'CARBON_CREDIT',
             reversalAllowed: true
         }, request.carbonSettlementPolicy || {});
         return { transferPolicy: transferPolicy, rewardPolicy: rewardPolicy, carbonPolicy: carbonPolicy };

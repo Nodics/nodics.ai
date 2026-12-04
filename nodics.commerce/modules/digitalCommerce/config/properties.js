@@ -9,5 +9,11 @@
 
  */
 
-/** @module digitalCommerce/config/properties @description Reserves layered Digital Commerce composition configuration. @layer config @owner digitalCommerce */
+/**
+ * @module digitalCommerce/config/properties
+ * @description Reserves layered Digital Commerce composition configuration.
+ * @layer config
+ * @owner digitalCommerce
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

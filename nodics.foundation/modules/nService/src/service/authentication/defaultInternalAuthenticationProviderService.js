@@ -9,7 +9,6 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module service/authentication/DefaultInternalAuthenticationProviderService
@@ -90,6 +89,12 @@ module.exports = {
     fetchInternalAuthToken: async function (tntCode) {
         const credentials = CONFIG.get('defaultAuthDetail', tntCode) || {};
         const headers = this.buildRuntimeIdentityHeaders(tntCode);
+        if (tntCode !== (CONFIG.get('defaultTenant') || 'default') &&
+            CONFIG.get('profile')?.tenantProvisioning?.enabled === true && CONFIG.get('database', tntCode)?.tenantNamespace) {
+            // A dedicated grant may be narrower than the runtime. The authenticated issuer selects its current approved subset.
+            delete headers['x-nodics-modules'];
+            headers['x-nodics-module-selection'] = 'approved';
+        }
         if (!credentials.apiKey || !credentials.entCode) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Runtime identity provider credentials are unavailable');
         // The authority process authenticates the same configured provider proof and
         // invokes the same Profile placement check before opening an HTTP listener.
@@ -100,15 +105,25 @@ module.exports = {
                 person: principal, tenant: proof.tenant, entCode: proof.enterprise && proof.enterprise.code,
                 permissions: [...new Set([...(principal.apiKeyScopes || []), ...(principal.userGroupPermissions || (principal.userGroups?.length ? UTILS.getUserGroupPermissions(principal.userGroups) : []))])]
             } });
-            return response.result;
+            return this.confirmIssuedToken(response);
         }
         const requestUrl = SERVICE.DefaultModuleService.buildRequest({
             moduleName: CONFIG.get('profileModuleName') || 'profile', methodName: 'GET',
+            secureTransport: { required: true }, followRedirects: false,
             apiName: '/auth/token/' + encodeURIComponent(tntCode), requestBody: {}, responseType: true,
             header: { ...headers, 'x-api-key': credentials.apiKey, 'x-enterprise-code': credentials.entCode }
         });
         const response = await SERVICE.DefaultModuleService.fetch(requestUrl);
-        if (!response || !response.result || !response.result.authToken) throw new CLASSES.NodicsError('ERR_AUTH_00001', 'Internal credential issuance did not complete');
+        return this.confirmIssuedToken(response);
+    },
+
+    /** Reads the original credential only from an affirmative Profile issuance receipt. */
+    confirmIssuedToken: function (response) {
+        if (response?.code !== 'SUC_AUTH_00000' || response.error || response.success === false ||
+            response.failed === true || response.acknowledged === false ||
+            (response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length)) ||
+            typeof response.result?.authToken !== 'string' || !response.result.authToken.trim())
+            throw new CLASSES.NodicsError('ERR_AUTH_00001', 'Internal credential issuance did not complete');
         return response.result;
     },
 
@@ -116,7 +131,8 @@ module.exports = {
     refreshInternalAuthTokens: async function () {
         let tenants = Object.keys(NODICS.getInternalAuthTokens() || {});
         if (tenants.length === 0) tenants = [CONFIG.get('defaultTenant') || 'default'];
-        const limit = Number(((CONFIG.get('authSecurity') || {}).internalToken || {}).renewalConcurrency || 4);
+        const selected = CONFIG.get('authSecurity')?.internalToken?.renewalConcurrency;
+        const limit = typeof selected === 'string' && selected.trim() ? Number(selected) : selected;
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 32) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid runtime renewal concurrency');
         const results = [], failures = [];
         let cursor = 0;
@@ -125,7 +141,7 @@ module.exports = {
                 const tenant = tenants[cursor++];
                 try {
                     const result = await this.fetchInternalAuthToken(tenant);
-                    if (!result || !result.authToken) throw new CLASSES.NodicsError('ERR_AUTH_00001', 'Rotated internal credential is unavailable');
+                    if (typeof result?.authToken !== 'string' || !result.authToken.trim()) throw new CLASSES.NodicsError('ERR_AUTH_00001', 'Rotated internal credential is unavailable');
                     NODICS.addInternalAuthToken(tenant, result.authToken);
                     results.push(tenant);
                 } catch (error) { failures.push(error); }
@@ -147,10 +163,16 @@ module.exports = {
     /** Chooses a jittered renewal delay before the earliest credential expiry, with bounded outage backoff. */
     getInternalTokenRefreshDelay: function () {
         const security = CONFIG.get('authSecurity') || {};
-        const maximum = Number((security.internalToken || {}).maximumLifetimeSeconds || 300) * 1000;
-        const configured = Number((security.jwt || {}).serviceTokenRefreshIntervalMs || maximum / 2);
-        let interval = Math.min(configured, maximum / 2);
-        if (!Number.isFinite(interval) || interval < 1000) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid runtime renewal interval');
+        const lifetime = security.internalToken?.maximumLifetimeSeconds;
+        const selected = security.jwt?.serviceTokenRefreshIntervalMs;
+        const configured = typeof selected === 'string' && selected.trim() ? Number(selected) : selected;
+        if (!Number.isSafeInteger(lifetime) || lifetime < 2 ||
+            !Number.isSafeInteger(configured) || configured < 1000) {
+            throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid runtime renewal interval');
+        }
+        const maximumMs = lifetime * 1000;
+        let interval = Math.min(configured, maximumMs / 2);
+        if (interval > 2147483647) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid runtime renewal interval');
         for (const token of Object.values(NODICS.getInternalAuthTokens() || {})) {
             const payload = require('jsonwebtoken').decode(token);
             if (payload && Number.isFinite(payload.exp)) interval = Math.min(interval, Math.max(1000, (payload.exp * 1000 - Date.now()) / 2));

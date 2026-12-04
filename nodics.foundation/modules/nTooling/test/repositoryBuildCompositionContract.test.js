@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/RepositoryBuildCompositionContract @description Validates the isolated framework release-build topology. @layer test @owner nTooling */
+/** @module nTooling/test/RepositoryBuildCompositionContract @description Validates the isolated framework release-build topology. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -26,6 +28,26 @@ process.env.NODICS_REPOSITORY_BUILD_TMPDIR = path.join(serverApprovedTmpRoot, 's
 delete process.env.NODICS_TOOLING_TMPDIR;
 const composition = compositionService.create();
 try {
+    const owner = { ...compositionService, persistentCoordinates: () => composition };
+    const file = path.join(composition.environmentRoot, 'config', 'properties.js');
+    const read = () => { delete require.cache[require.resolve(file)]; return require(file); };
+    const original = read(), previous = original.authSecurity;
+    // A retained build may have been written before generated source documentation was introduced.
+    fs.writeFileSync(file, 'module.exports = ' + JSON.stringify(original) + ';\n');
+    for (let pass = 0; pass < 2; pass++) {
+        owner.create(repositoryRoot, { persistent: true });
+        const current = read().authSecurity;
+        assert(current.apiKey.pepper === previous.apiKey.pepper && current.jwt.secret === previous.jwt.secret,
+            'Regenerating documented build properties must retain the existing private launch material');
+    }
+    for (const folder of [composition.root, composition.environmentRoot, composition.serverRoot]) {
+        const moduleName = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')).name;
+        for (const relative of ['nodics.js', 'config/properties.js', 'config/prescripts.js', 'config/postscripts.js']) {
+            const header = fs.readFileSync(path.join(folder, relative), 'utf8').split('module.exports')[0];
+            for (const tag of ['@module ', '@description ', '@layer ', '@owner ' + moduleName, '@override ']) assert(header.includes(tag), relative);
+        }
+    }
+
     assert(compositionService.runtimeGroups().includes('nodics.localization'),
         'Repository builds must regenerate Localization schema artifacts after clean');
     assert(compositionService.runtimeGroups().includes('nodics.discovery'),
@@ -35,10 +57,13 @@ try {
     const serverProperties = require(path.join(composition.serverRoot, 'config', 'properties.js'));
     assert.equal(require(path.join(composition.environmentRoot, 'package.json')).nodics.kind, 'group');
     assert.equal(serverProperties.runtimeRole.publication, 'OPERATIONAL');
-    assert(serverProperties.activeModules.modules.includes('nTest'),
+    assert.equal(Object.hasOwn(serverProperties, 'activeModules'), false);
+    const { activeModules } = require('../../nConfig/src/service/DefaultFrameworkInitializerService')
+        .readServerTopologyProperties(composition.serverRoot);
+    assert(activeModules.modules.includes('nTest'),
         'Repository builds must activate nTest to generate module-owned test artifacts');
-    assert(!serverProperties.activeModules.modules.includes(composition.environmentName) &&
-        !serverProperties.activeModules.modules.includes(composition.serverName),
+    assert(!activeModules.modules.includes(composition.environmentName) &&
+        !activeModules.modules.includes(composition.serverName),
         'Repository builds inherit selected topology activation from nConfig');
     assert.strictEqual(compositionService.validate(composition), true);
     assert(compositionService.runtimeGroups().includes('nodics.location'));

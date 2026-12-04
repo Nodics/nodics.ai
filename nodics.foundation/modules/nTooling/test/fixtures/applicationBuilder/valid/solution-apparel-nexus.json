@@ -1,0 +1,117 @@
+{
+  "contractVersion": 1,
+  "identity": {
+    "solutionCode": "referenceApparelNexus",
+    "customerCode": "reference",
+    "projectCode": "referenceApparelNexus",
+    "displayName": "Reference Apparel Storefront with Nexus"
+  },
+  "environment": {
+    "mode": "WORKSPACE",
+    "class": "LOCAL",
+    "deploymentShape": "MODULAR_PROCESSES"
+  },
+  "capabilities": {
+    "selected": [
+      "nodics.commerce",
+      "agora"
+    ],
+    "domains": [
+      "APPAREL"
+    ],
+    "excluded": []
+  },
+  "commerce": {
+    "stores": [
+      "mainStore"
+    ],
+    "catalogs": [
+      "apparelCatalog",
+      "contentCatalog"
+    ],
+    "locales": [
+      "en",
+      "ar-AE"
+    ],
+    "currencies": [
+      "AED",
+      "USD"
+    ],
+    "markets": [
+      "AE"
+    ]
+  },
+  "topology": {
+    "backendRuntimes": [
+      "PLATFORM",
+      "WCMS_STAGED",
+      "WCMS_ONLINE",
+      "PROCESS",
+      "ENGAGEMENT",
+      "COMMERCE"
+    ],
+    "frontends": [
+      "AXIS",
+      "NEXUS",
+      "AGORA"
+    ]
+  },
+  "experience": {
+    "storefront": "AGORA",
+    "composition": "apparel",
+    "routes": [
+      "/",
+      "/apparel"
+    ],
+    "rendererKeys": [
+      "agora.apparel.product-card"
+    ],
+    "themeCode": "referenceTheme",
+    "rendererByDomain": {
+      "apparel": "agora.apparel.product-card"
+    }
+  },
+  "security": {
+    "authentication": "PASSWORD_AND_OIDC",
+    "authorization": "BACKEND_OWNED",
+    "session": "SECURE_BROWSER_SESSION",
+    "corsOrigins": [
+      "http://127.0.0.1:3300"
+    ],
+    "publicApiCategories": [
+      "customer",
+      "contentDelivery"
+    ]
+  },
+  "integrations": [],
+  "data": {
+    "packs": [
+      "agora.apparel",
+      "nexus.web"
+    ],
+    "customerOwnedRoots": [
+      "modules/agora.apparel/data",
+      "modules/nexus.web/data"
+    ],
+    "sampleData": true,
+    "packDomains": {
+      "agora.apparel": "apparel",
+      "nexus.web": "content"
+    }
+  },
+  "qualification": {
+    "profile": "LOCAL_END_TO_END",
+    "journeys": [
+      "apparel.size-colour-checkout",
+      "commerce.mixed-cart"
+    ],
+    "freshDatabaseRequired": true,
+    "browserRequired": true
+  },
+  "decisions": {
+    "unresolved": [],
+    "assumptions": [
+      "External providers remain behind local deterministic adapters."
+    ]
+  }
+}

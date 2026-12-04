@@ -10,20 +10,31 @@
  */
 
 const crypto = require("crypto");
+const { resolveImportTenant } = require("../../utils/utils");
+const { readPartitionedGeneratedRows, isAcknowledgedGeneratedFind, isCompleteGeneratedFind,
+  isConfirmedGeneratedRevisionUpdate, confirmedGeneratedInsertRow } = require("../../../../../../nDatabase/database/src/utils/utils");
+const { isUnlinkedOwnedPath } = require("../../../../../../nConfig/src/utils/utils");
 const fs = require("fs");
 const path = require("path");
 const { isDeepStrictEqual } = require("node:util");
+const mediaHydration = require("../media/defaultMediaReleaseAssetHydrationService");
+const releaseDefaults = require("../../../config/properties").data.dataReleases;
 const { AsyncLocalStorage } = require("node:async_hooks");
 const startupReleaseExecution = new AsyncLocalStorage();
 const identityReleaseExecution = new AsyncLocalStorage();
 const identityAuthorityExecution = new AsyncLocalStorage();
 const stagedSourceWriteExecution = new AsyncLocalStorage();
 const identityRequests = new WeakMap();
+const tenantAccessRequests = new WeakMap();
 const placementRequests = new WeakMap();
 const placementRuns = new WeakMap();
 const zeroWorkRecoveryPlans = new WeakMap();
+const failedFirstInstallPlans = new WeakMap();
+const retainedFirstInstallSources = new WeakSet();
 const stagedSourceReleases = new WeakSet();
 const releaseSourceOwners = new WeakMap();
+const governedProcessSelections = new WeakSet();
+const deployedProcessSelections = new WeakMap();
 
 /**
  * @module import/service/release/DefaultDataReleaseService
@@ -38,12 +49,16 @@ module.exports = {
   /** Projects action eligibility from actual routes and existing profile execution checks; never grants permission. @param {Object} request Original actor. @param {string} kind Release type or profile. @param {string[]} required Existing profile requirements. @returns {string[]} Actor-bound actions. */
   clientActions: function (request, kind, required = []) {
     const auth = request && request.authData,
-      secured = SERVICE.DefaultSecuredRequestPipelineService;
+      secured = SERVICE.DefaultSecuredRequestPipelineService,
+      admission = SERVICE.DefaultRequestHandlerPipelineService;
     if (
       !auth ||
       auth.principalType !== "human" ||
       auth.tokenType !== "access" ||
-      typeof secured?.hasRoutePermission !== "function"
+      typeof secured?.hasRoutePermission !== "function" ||
+      typeof admission?.getApiExposureCategory !== "function" ||
+      typeof admission.isApiExposureEnabled !== "function" ||
+      !global.NODICS?.getModule?.("import") || typeof NODICS.getRouter !== "function"
     )
       return [];
     const routes = require("../../router/routers").import.dataReleases;
@@ -61,11 +76,19 @@ module.exports = {
             }
           : {};
     return Object.entries(commands)
-      .filter(([action, router]) => {
-        if (
-          !router ||
-          secured.hasRoutePermission({ ...request, router }) !== true
-        )
+      .filter(([action, definition]) => {
+        if (!definition) return false;
+        const name = ("import_dataReleases_" + definition.operation).toLowerCase();
+        const router = NODICS.getRouter(name, "import");
+        if (router?.active !== true || router.secured !== true || router.moduleName !== "import" ||
+            router.method !== "post" || router.key !== definition.key ||
+            router.operation !== definition.operation || router.controller !== definition.controller)
+          return false;
+        const category = admission.getApiExposureCategory(router);
+        if (!category || admission.isApiExposureEnabled(category, {
+          requireAdmission: router.apiExposure?.requireAdmission === true,
+        }) !== true || secured.hasRoutePermission({ ...request, router: definition }) !== true ||
+            secured.hasRoutePermission({ ...request, router }) !== true)
           return false;
         if (kind === "profile" && action === "install") {
           try {
@@ -89,6 +112,146 @@ module.exports = {
   /** Completes data-release service initialization. */
   postInit: function () {
     return Promise.resolve(true);
+  },
+
+  /** Normalizes the explicit, bounded plan supported by governed BackOffice dispatch. */
+  governedReleaseBody: function (mode, releaseRequest) {
+    const fail = () => {
+      throw this.error("ERR_IMP_00003", "Governed import requires an exact release plan");
+    };
+    if (!releaseRequest || Object.getPrototypeOf(releaseRequest) !== Object.prototype ||
+        Object.keys(releaseRequest).some(key => !["releaseCodes", "expectedReleases", "continuation", "executionCode"].includes(key)))
+      fail();
+    const { releaseCodes, expectedReleases, continuation, executionCode } = releaseRequest;
+    if (!Array.isArray(releaseCodes) ||
+        releaseCodes.length < 1 || releaseCodes.length > 256 || new Set(releaseCodes).size !== releaseCodes.length ||
+        Array.from(releaseCodes).some(code => typeof code !== "string" ||
+          !/^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(code)))
+      fail();
+    if (expectedReleases !== undefined && (!expectedReleases ||
+        Object.getPrototypeOf(expectedReleases) !== Object.prototype ||
+        Object.entries(expectedReleases).some(([code, version]) => !releaseCodes.includes(code) ||
+          typeof version !== "string" || version.length > 128 ||
+          !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(version))))
+      fail();
+    if (continuation !== undefined && (mode !== "execute" || continuation !== true) ||
+        executionCode !== undefined && (continuation !== true || typeof executionCode !== "string" ||
+          !/^releaseExecution_[a-f0-9]{64}$/.test(executionCode)))
+      fail();
+    return structuredClone({
+      releaseCodes,
+      ...(expectedReleases === undefined ? {} : { expectedReleases }),
+      ...(continuation === true ? { continuation } : {}),
+      ...(executionCode === undefined ? {} : { executionCode }),
+    });
+  },
+
+  /**
+   * Dispatches one typed import operation to its prepared controller when nImport
+   * is co-located. The local transport does not supply actor or route authority.
+   */
+  dispatchGovernedRelease: async function ({
+    originalRequest, authorization, dataType, mode, releaseRequest, idempotencyKey,
+  } = {}) {
+    const fail = () => {
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "Governed import operator or route is not admitted");
+    };
+    const suffix = { init: "Init", core: "Core", sample: "Sample" };
+    if (typeof dataType !== "string" || !Object.hasOwn(suffix, dataType) || !["preflight", "execute"].includes(mode) ||
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("import") !== true)
+      fail();
+    const operation = mode + suffix[dataType];
+    const routeName = ("import_dataReleases_" + operation).toLowerCase();
+    const route = NODICS.getRouter(routeName, "import");
+    const router = SERVICE.DefaultRequestHandlerPipelineService;
+    const secured = SERVICE.DefaultSecuredRequestPipelineService;
+    if (route?.active !== true || route.secured !== true || route.moduleName !== "import" ||
+        route.method !== "post" || route.operation !== operation ||
+        route.key !== "/" + dataType + (mode === "execute" ? "/install" : "/validate") ||
+        route.controller !== "DefaultDataReleaseController" ||
+        typeof CONTROLLER[route.controller]?.[operation] !== "function")
+      fail();
+    const category = router.getApiExposureCategory(route);
+    if (!category || !router.isApiExposureEnabled(category, {
+      requireAdmission: route.apiExposure?.requireAdmission === true,
+    })) fail();
+
+    const body = this.governedReleaseBody(mode, releaseRequest);
+    if (idempotencyKey !== undefined && (mode !== "execute" || typeof idempotencyKey !== "string" ||
+        !/^[\x20-\x7E]{1,4096}$/.test(idempotencyKey)))
+      throw this.error("ERR_IMP_00003", "Governed import idempotency key is invalid");
+
+    const headers = originalRequest?.httpRequest?.headers || {};
+    const originalHeaders = Object.entries(headers);
+    const bearers = originalHeaders.filter(([name]) => name.toLowerCase() === "authorization");
+    const token = typeof authorization === "string" &&
+      /^[\x09\x20-\x7E]{1,65536}$/.test(authorization) && router.getBearerToken(authorization);
+    if (typeof token !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(token) ||
+        bearers.length !== 1 || bearers[0][1] !== authorization ||
+        (originalRequest.authToken !== undefined && originalRequest.authToken !== token) ||
+        originalHeaders.some(([name]) => ["apikey", "x-api-key", "authtoken"].includes(name.toLowerCase())))
+      fail();
+
+    const logger = SERVICE.DefaultLoggerService;
+    const verificationRequest = { authToken: token, moduleName: "import", router: route };
+    logger.inheritRequestPrivacy(verificationRequest, originalRequest);
+    let verified;
+    try {
+      verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken(verificationRequest);
+    } catch {
+      fail();
+    }
+    const authData = verified?.result;
+    const tenant = authData?.tenant;
+    const entCode = authData?.entCode;
+    if (!/^SUC_/.test(verified?.code || "") || authData?.principalType !== "human" ||
+        authData.tokenType !== "access" || authData.isSystem === true || authData.runtimeScope !== undefined ||
+        !(authData.principalId || authData.loginId || authData.code) ||
+        typeof tenant !== "string" || !tenant || typeof entCode !== "string" || !entCode ||
+        originalRequest.tenant !== tenant || !isDeepStrictEqual(originalRequest.authData, authData) ||
+        [authData.enterpriseCode, originalRequest.enterpriseCode, originalRequest.entCode]
+          .some(value => value !== undefined && value !== entCode) ||
+        [authData.tenantCode, originalRequest.tenantCode].some(value => value !== undefined && value !== tenant) ||
+        originalHeaders.some(([name, value]) => {
+          name = name.toLowerCase();
+          return ["entcode", "enterprisecode", "x-enterprise-code"].includes(name) && value !== entCode ||
+            ["tenant", "tenantcode", "x-tenant-code"].includes(name) && value !== tenant;
+        }))
+      fail();
+    const admittedHeaders = {
+      authorization,
+      "x-enterprise-code": entCode,
+      ...(idempotencyKey === undefined ? {} : { "idempotency-key": idempotencyKey }),
+    };
+    const request = {
+      moduleName: "import", method: "POST", secured: true, router: route,
+      requestId: originalRequest.requestId, parentRequestId: originalRequest.parentRequestId,
+      tenant, entCode, authData, authToken: token, idempotencyKey, body,
+      httpRequest: { headers: admittedHeaders, body },
+    };
+    logger.inheritRequestPrivacy(request, originalRequest);
+    const signedActor = structuredClone(authData);
+    const selectedBody = structuredClone(body);
+    const admit = () => {
+      if (request.tenant !== tenant || request.entCode !== entCode ||
+          request.idempotencyKey !== idempotencyKey || !isDeepStrictEqual(request.body, selectedBody) ||
+          !isDeepStrictEqual(request.httpRequest?.body, selectedBody) ||
+          originalRequest.tenant !== tenant || !isDeepStrictEqual(originalRequest.authData, signedActor) ||
+          !isDeepStrictEqual(request.authData, signedActor) || NODICS.getRouter(routeName, "import") !== route ||
+          route.active !== true || !router.isApiExposureEnabled(category, {
+            requireAdmission: route.apiExposure?.requireAdmission === true,
+          }) || (SERVICE.DefaultRouterOperationService.isPrivateRoute(route) &&
+                 !logger.hasPrivateCaptureProtection(request)) ||
+          !secured.hasAcceptedTokenType(request) || !secured.hasAccessGroup(request) ||
+          !secured.hasRoutePermission(request))
+        fail();
+    };
+    admit();
+    if (CONFIG.get("profile")?.tenantProvisioning?.enabled === true) {
+      if (await SERVICE.DefaultEnterpriseHandlerService?.ensureAuthenticatedEnterprise(request) !== true) fail();
+      admit();
+    }
+    return CONTROLLER[route.controller][operation](request);
   },
 
   /** Returns the client-safe release catalogue for the active runtime and tenant. */
@@ -229,20 +392,174 @@ module.exports = {
     return true;
   },
 
-  /** Validates effective profile definitions and removes disabled profiles. */
-  initializationProfiles: function () {
-    let profiles = this.configuration().initializationProfiles || {};
-    if (!profiles || typeof profiles !== "object" || Array.isArray(profiles)) {
+  /** Resolves manifest-owned plans on their declared owners without activating source modules. */
+  ownedInitializationProfiles: function () {
+    const runtime = typeof NODICS === "undefined" ? undefined : NODICS;
+    const ownership = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultDeploymentModuleOwnershipService;
+    if (!ownership?.functionalModuleReceiver || !runtime?.getActiveModules) return {};
+    const configuration = this.configuration();
+    const active = new Set(runtime.getActiveModules() || []);
+    const configured = configuration.contributions || [];
+    if (!Array.isArray(configured))
+      throw this.error("ERR_IMP_00003", "Data release contributions configuration must be a list");
+    const contributions = new Map(configured
+      .map((selector) => [selector?.moduleName, selector?.sections]));
+    const providers = [...new Set([...active, ...contributions.keys()])]
+      .map((name) => name && runtime.getRawModule?.(name))
+      .filter((module) => module?.metaData?.nodics?.initializationProfiles === true);
+    if (!providers.length) return {};
+    const profileReceiver = { moduleName: CONFIG.get("profileModuleName") || "profile", publication: "OPERATIONAL" };
+    const current = {
+      projectCode: runtime.getEnvironmentName(),
+      environment: runtime.getSelectedEnvironmentName(),
+      server: runtime.getServerName(),
+    };
+    const isReceiver = ({ moduleName, publication }) => {
+      const owner = ownership.functionalModuleReceiver(moduleName, publication);
+      return active.has(moduleName) && owner && owner.projectCode === current.projectCode &&
+        owner.environment === current.environment && owner.server === current.server;
+    };
+    const deployed = new Set(ownership.runtimeTopology()
+      .filter((placement) => placement.projectCode === current.projectCode && placement.environmentCode === current.environment)
+      .flatMap((placement) => placement.modules));
+    const manifests = new Map();
+    const manifestFor = (name) => {
+      if (!manifests.has(name)) {
+        const module = runtime.getRawModule(name);
+        if (!module?.path) throw this.error("ERR_IMP_00003", "Initialization profile data owner is unavailable: " + name);
+        const manifest = this.readAggregateManifest(module, path.join(module.path, "data", "manifest.json"));
+        if (!manifest) throw this.error("ERR_IMP_00003", "Initialization profile data manifest is unavailable: " + name);
+        manifests.set(name, manifest);
+      }
+      return manifests.get(name);
+    };
+    const profiles = {};
+    const seen = new Set();
+    const explicit = new Set(this.selectedStartupProfileCodes(configuration.types?.init || {}));
+    const codePattern = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/;
+    const modulePattern = /^[A-Za-z][A-Za-z0-9._-]{0,127}$/;
+    const sourcePattern = /^(?:([A-Za-z][A-Za-z0-9._-]{0,127}):)?([A-Za-z][A-Za-z0-9_-]{0,127})$/;
+    for (const module of providers) {
+      const declarations = manifestFor(module.name).initializationProfiles;
+      if (!declarations || Object.getPrototypeOf(declarations) !== Object.prototype ||
+          !Object.keys(declarations).length || Object.keys(declarations).length > 32)
+        throw this.error("ERR_IMP_00003", "Initialization profile declarations are invalid: " + module.name);
+      for (const [code, declaration] of Object.entries(declarations)) {
+        const reference = declaration && typeof declaration.template === "string" && declaration.template.match(sourcePattern);
+        if (!codePattern.test(code) || !reference || Object.getPrototypeOf(declaration) !== Object.prototype ||
+            Object.keys(declaration).some((field) =>
+              !["template", "receiver", "sampleReleases", "startup", "includeAccessDefinitions",
+                "label", "description", "completionMessage"].includes(field)) ||
+            ["startup", "includeAccessDefinitions"].some((field) =>
+              declaration[field] !== undefined && typeof declaration[field] !== "boolean") ||
+            ((declaration.startup || declaration.includeAccessDefinitions) &&
+              (module.metaData.nodics.kind !== "capability" || declaration.receiver !== undefined)))
+          throw this.error("ERR_IMP_00003", "Initialization profile declaration is invalid: " + code);
+        const { template: templateCode, receiver, sampleReleases, ...overrides } = declaration;
+        if (receiver !== undefined &&
+            (!receiver || Object.getPrototypeOf(receiver) !== Object.prototype ||
+              Object.keys(receiver).length !== 2 || typeof receiver.moduleName !== "string" ||
+              !modulePattern.test(receiver.moduleName) ||
+              !["OPERATIONAL", "STAGED", "ONLINE"].includes(receiver.publication)))
+          throw this.error("ERR_IMP_00003", "Initialization profile receiver is invalid: " + code);
+        const activeProvider = active.has(module.name);
+        if ((!activeProvider && !receiver) || !isReceiver(receiver || profileReceiver)) continue;
+        const template = manifestFor(reference[1] || module.name).initializationProfileTemplates?.[reference[2]];
+        if (!template || Object.getPrototypeOf(template) !== Object.prototype ||
+            Object.keys(template).some((field) => !["label", "description", "completionMessage", "steps", "stepDefaults"].includes(field)))
+          throw this.error("ERR_IMP_00003", "Initialization profile data template is invalid: " + code);
+        const { stepDefaults, ...definition } = template;
+        if (stepDefaults !== undefined) {
+          if (typeof stepDefaults !== "string" || !codePattern.test(stepDefaults) || definition.steps !== undefined)
+            throw this.error("ERR_IMP_00003", "Initialization profile step defaults are invalid: " + code);
+          definition.steps = configuration.initializationProfileDefaults?.[stepDefaults]?.steps;
+        }
+        if (sampleReleases !== undefined) {
+          if (!activeProvider || module.metaData.nodics.kind !== "content-pack" ||
+              !Array.isArray(definition.steps) || !Array.isArray(sampleReleases) || !sampleReleases.length ||
+              sampleReleases.length > 256 || new Set(sampleReleases).size !== sampleReleases.length ||
+              sampleReleases.some((releaseCode) => {
+                const release = typeof releaseCode === "string" && releaseCode.match(sourcePattern);
+                if (!release || release[1] !== module.name) return true;
+                const section = manifestFor(module.name).sections[release[2]];
+                return section?.kind !== "DATA_RELEASE" || section.dataType !== "sample" ||
+                  section.selectionPolicy !== "EXPLICIT";
+              }))
+            throw this.error("ERR_IMP_00003", "Initialization profile Sample releases are invalid: " + code);
+          definition.steps = [...definition.steps, { dataType: "sample", releaseCodes: sampleReleases }];
+        }
+        if (!activeProvider) {
+          const allowed = contributions.get(module.name);
+          if (!Array.isArray(definition.steps))
+            throw this.error("ERR_IMP_00003", "Initialization profile data template has no steps: " + code);
+          const roots = definition.steps.flatMap((step) => step?.releaseCodes || [])
+            .filter((releaseCode) => typeof releaseCode === "string" && releaseCode.startsWith(module.name + ":"));
+          if (!roots.length || !Array.isArray(allowed) ||
+              !roots.every((releaseCode) => allowed.includes(releaseCode.split(":")[1]))) continue;
+        }
+        if (seen.has(code))
+          throw this.error("ERR_IMP_00003", "Initialization profile declaration is duplicated: " + code);
+        seen.add(code);
+        const profile = { ...definition, ...overrides, dataTemplate: templateCode };
+        if (!profile.startup || explicit.has(code) || this.startupProfileDeployed(profile, deployed, manifestFor))
+          profiles[code] = profile;
+      }
+    }
+    return profiles;
+  },
+
+  /** A reusable startup recipe applies only when all of its declared Init data owners are deployed. */
+  startupProfileDeployed: function (profile, deployed, manifestFor) {
+    const releaseCode = /^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/;
+    if (!Array.isArray(profile.steps) || !profile.steps.length || profile.steps.length > 32 ||
+        profile.steps.some((step) => step?.dataType !== "init" || !Array.isArray(step.releaseCodes) ||
+          !step.releaseCodes.length || step.releaseCodes.length > 256 ||
+          step.releaseCodes.some((code) => typeof code !== "string" || !releaseCode.test(code))))
+      throw this.error("ERR_IMP_00003", "Startup data profile must declare exact Init releases");
+    const visited = new Set();
+    const maximumReleases = this.releaseLimit("maximumModulesPerRun");
+    const pending = profile.steps.flatMap((step) => step.releaseCodes);
+    while (pending.length) {
+      const code = pending.pop();
+      if (visited.has(code)) continue;
+      if (visited.size >= maximumReleases)
+        throw this.error("ERR_IMP_00003", "Startup data profile exceeds the release limit");
+      visited.add(code);
+      const [module, sectionCode] = code.split(":");
+      if (!deployed.has(module)) return false;
+      const section = manifestFor(module).sections[sectionCode];
+      if (section?.kind !== "DATA_RELEASE" || section.dataType !== "init")
+        throw this.error("ERR_IMP_00003", "Startup data profile release is unavailable: " + code);
+      for (const prerequisite of this.validatePrerequisites(section.prerequisites))
+        pending.push(prerequisite.moduleName + ":" + prerequisite.sectionCode);
+    }
+    return true;
+  },
+
+  /** Projects only the profile identities used by environment tooling. */
+  initializationProfileMetadata: function () {
+    return Object.entries(this.initializationProfiles()).map(([code, profile]) =>
+      ({ code, template: profile.template || profile.dataTemplate?.split(":").pop() }));
+  },
+
+  /** Validates effective owner and explicitly configured profiles and removes disabled profiles. */
+  initializationProfiles: function (owned = this.ownedInitializationProfiles()) {
+    let configured = this.configuration().initializationProfiles || {};
+    if (!configured || typeof configured !== "object" || Array.isArray(configured)) {
       throw this.error(
         "ERR_IMP_00003",
         "Initialization profiles configuration is invalid",
       );
     }
     let result = {};
-    Object.entries(profiles).forEach((entry) => {
+    Object.entries({ ...owned, ...configured }).forEach((entry) => {
       let code = entry[0],
         profile = entry[1];
       if (profile && profile.enabled === false) return;
+      const defaultsFromData = owned[code];
+      if (profile && defaultsFromData && (profile.template === undefined ||
+          profile.template === defaultsFromData.dataTemplate || profile.template === code))
+        profile = { ...defaultsFromData, ...profile, template: undefined };
       if (profile && profile.template !== undefined) {
         const defaults =
           this.configuration().initializationProfileDefaults || {};
@@ -286,6 +603,8 @@ module.exports = {
         !/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(code) ||
         !profile ||
         typeof profile !== "object" ||
+        (profile.includeAccessDefinitions !== undefined &&
+          typeof profile.includeAccessDefinitions !== "boolean") ||
         !validText(profile.label, 160) ||
         !validText(profile.description, 600) ||
         !validText(profile.completionMessage, 600) ||
@@ -545,42 +864,49 @@ module.exports = {
         expectedReleases: { [releaseCode]: input.expectedVersion },
       },
     };
-    const plan = groupOnly ? await this.preparePlan(scopedRequest) : undefined;
-    if (
-      plan &&
-      (plan.tenant !== tenantCode ||
-        !plan.releases.some(
-          (release) =>
-            release.releaseCode === releaseCode &&
-            release.selectionPolicy === "EXPLICIT",
-        ) ||
-        plan.releases.some((release) => {
-          if (release.installer) return true;
-          const targets = this.releaseDestinationTargets(release);
-          return (
-            !targets.length ||
-            targets.some(
-              (target) =>
-                target.moduleName !== "profile" ||
-                target.schemaName !== "userGroup" ||
-                target.operation !== "ensureReferenceAll" ||
-                target.tenants !== undefined,
-            )
-          );
-        }))
-    ) {
-      throw this.error(
-        "ERR_IMP_00003",
-        "Tenant access setup requires insert-only Profile groups in the selected tenant",
-      );
+    tenantAccessRequests.set(scopedRequest, {
+      tenant: tenantCode, sourceTenant: request.tenant, actor: request.authData,
+    });
+    try {
+      const plan = groupOnly ? await this.preparePlan(scopedRequest) : undefined;
+      if (
+        plan &&
+        (plan.tenant !== tenantCode ||
+          !plan.releases.some(
+            (release) =>
+              release.releaseCode === releaseCode &&
+              release.selectionPolicy === "EXPLICIT",
+          ) ||
+          plan.releases.some((release) => {
+            if (release.installer) return true;
+            const targets = this.releaseDestinationTargets(release);
+            return (
+              !targets.length ||
+              targets.some(
+                (target) =>
+                  target.moduleName !== "profile" ||
+                  target.schemaName !== "userGroup" ||
+                  target.operation !== "ensureReferenceAll" ||
+                  target.tenants !== undefined,
+              )
+            );
+          }))
+      ) {
+        throw this.error(
+          "ERR_IMP_00003",
+          "Tenant access setup requires insert-only Profile groups in the selected tenant",
+        );
+      }
+      const result = install
+        ? await this.execute(scopedRequest, plan)
+        : await this.preflight(scopedRequest, plan);
+      return {
+        ...result,
+        data: { ...result.data, enterpriseCode: enterprise.code },
+      };
+    } finally {
+      tenantAccessRequests.delete(scopedRequest);
     }
-    const result = install
-      ? await this.execute(scopedRequest, plan)
-      : await this.preflight(scopedRequest, plan);
-    return {
-      ...result,
-      data: { ...result.data, enterpriseCode: enterprise.code },
-    };
   },
 
   /** Validates a requested immutable plan without executing import handlers or persisting imported business data. */
@@ -666,6 +992,20 @@ module.exports = {
     return results;
   },
 
+  /** Matches one exact signed tenant against an immutable contribution's declared scope. */
+  matchesContributionTenant: function (payload, tenant) {
+    const isTenant = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+    if (!isTenant(tenant)) return false;
+    if (payload?.contractVersion === 1)
+      return Object.hasOwn(payload, "tenant") &&
+        !Object.hasOwn(payload, "tenants") && payload.tenant === tenant;
+    const tenants = payload?.tenants;
+    return payload?.contractVersion === 2 && !Object.hasOwn(payload, "tenant") &&
+      Array.isArray(tenants) && tenants.length > 0 && tenants.length <= 100 &&
+      new Set(tenants).size === tenants.length && Array.from(tenants).every(isTenant) &&
+      tenants.includes(tenant);
+  },
+
   /**
    * Reads detached JSON for a fixed owner installer from an exact current DATA_RELEASE.
    * @param {Object} contribution Qualified release metadata, never a filesystem path.
@@ -677,6 +1017,16 @@ module.exports = {
     contribution,
     installerCode,
     payloadName,
+  ) {
+    return this.readContributionSourcePayload(contribution, installerCode, payloadName);
+  },
+
+  /** Checks one immutable contribution source without authorizing its use or running an installer. */
+  readContributionSourcePayload: function (
+    contribution,
+    installerCode,
+    payloadName,
+    { catalogue = false } = {},
   ) {
     const fail = () =>
       this.error(
@@ -699,12 +1049,12 @@ module.exports = {
       )
         throw fail();
       this.validateDataType(contribution.dataType);
-      this.validateTypePolicy(contribution.dataType);
-      const selector = this.discoveryOwners().find(
+      if (!catalogue) this.validateTypePolicy(contribution.dataType);
+      const selector = this.discoveryOwners(contribution.dataType).find(
         (item) => item.moduleName === contribution.moduleName,
       );
       if (
-        !selector ||
+        !selector || selector.workspaceBaselines ||
         (!selector.active &&
           !selector.sections.includes(contribution.sectionCode))
       )
@@ -748,7 +1098,7 @@ module.exports = {
           JSON.stringify(current.environmentScope)
       )
         throw fail();
-      this.validateDestination(current);
+      if (!catalogue) this.validateDestination(current);
       const manifest = this.readAggregateManifest(
         owner,
         path.join(owner.path, "data", "manifest.json"),
@@ -852,7 +1202,7 @@ module.exports = {
         throw fail();
       const bytes = after.files.get(payload);
       const limit =
-        this.configuration().maximumContributionPayloadBytes ?? 1024 * 1024;
+        this.releaseLimit("maximumContributionPayloadBytes");
       if (bytes.length > limit) throw fail();
       return JSON.parse(bytes.toString("utf8"));
     } catch (error) {
@@ -868,15 +1218,10 @@ module.exports = {
         "ERR_IMP_00003",
         "Contribution source is invalid or exceeds its bounds",
       );
-    const policy = this.configuration();
-    const maximumBytes = policy.maximumContributionBytes ?? 8 * 1024 * 1024;
-    const maximumPayload =
-      policy.maximumContributionPayloadBytes ?? 1024 * 1024;
-    const maximumFiles = policy.maximumFilesPerRelease || 1024;
+    const maximumBytes = this.releaseLimit("maximumContributionBytes");
+    const maximumPayload = this.releaseLimit("maximumContributionPayloadBytes");
+    const maximumFiles = this.releaseLimit("maximumFilesPerRelease");
     if (
-      ![maximumBytes, maximumPayload, maximumFiles].every(
-        (value) => Number.isSafeInteger(value) && value > 0,
-      ) ||
       !Array.isArray(declaredFiles) ||
       declaredFiles.length > maximumFiles ||
       new Set(declaredFiles).size !== declaredFiles.length
@@ -1114,6 +1459,11 @@ module.exports = {
 
   /** Executes an operator-selected plan through the existing release authority. */
   execute: async function (request, preparedPlan) {
+    if (Object.hasOwn(request.releaseRequest || {}, "recoverOwnedMembers") &&
+        (request.releaseRequest.dataType !== "sample" || request.releaseRequest.continuation !== true))
+      throw this.error("ERR_IMP_00003", "Member recovery requires the recorded Sample execution");
+    if (Object.hasOwn(request.releaseRequest || {}, "recoverFailedRun") && request.releaseRequest.continuation !== true)
+      throw this.error("ERR_IMP_00003", "Failed first-use recovery requires the recorded Core execution");
     const plan = preparedPlan || (await this.preparePlan(request));
     const typePolicy = (this.configuration().types || {})[plan.dataType] || {};
     if (typePolicy.operatorExecution !== true)
@@ -1124,6 +1474,34 @@ module.exports = {
     if (request.releaseRequest?.continuation === true)
       return SERVICE.DefaultDataReleaseExecutionService.continue(request, plan);
     return this.executePreparedPlan(request, plan);
+  },
+
+  /**
+   * Checks a custom installer's optional startup applicability and tenant scope before receipt review.
+   * @param {Object} release Candidate already admitted for the selected runtime.
+   * @param {string} tenant Tenant being prepared.
+   * @returns {Promise<boolean>} Whether this root belongs to the startup graph.
+   * @override Only the selected installer may resolve its startup scope. Execution still requires its own admission.
+   */
+  startupReleaseApplies: async function (release, tenant) {
+    if (release.invalidManifest) return true;
+    if (!release.installer) {
+      if (!this.isDedicatedDeploymentRelease(release)) return true;
+      const targets = this.releaseDestinationTargets(release).filter(target => target.enabled !== false && target.enabled !== "false");
+      if (!targets.length || !targets.every(target => target.moduleName === "profile" &&
+          target.schemaName === "principalScopeAssignment" && target.operation === "ensureDeploymentAll" &&
+          Array.isArray(target.tenants) && target.tenants.length === 1)) return true;
+      return targets.some(target => target.tenants[0] === tenant);
+    }
+    const provider = SERVICE[(this.configuration().installers || {})[release.installer]];
+    if (provider.startupTenant === undefined) return true;
+    if (typeof provider.startupTenant !== "function")
+      throw this.error("ERR_IMP_00003", "Invalid startup tenant resolver");
+    const scope = await provider.startupTenant();
+    if (scope === null) return false;
+    if (typeof scope !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(scope))
+      throw this.error("ERR_IMP_00003", "Invalid startup tenant scope");
+    return scope === tenant;
   },
 
   /**
@@ -1138,67 +1516,11 @@ module.exports = {
     if (policy.enabled === false || policy.startupExecution === false)
       return { skipped: true, reason: "INIT_DISABLED" };
     const modules = new Set(request.modules || NODICS.getActiveModules());
-    const profileSelections = policy.startupProfileSelections || [];
-    if (
-      !Array.isArray(profileSelections) ||
-      profileSelections.length > 32 ||
-      profileSelections.some((selection) => {
-        const codes = selection && selection.profileCodes;
-        return (
-          !selection ||
-          Object.keys(selection).some(
-            (key) =>
-              !["environmentCode", "serverCode", "profileCodes"].includes(key),
-          ) ||
-          typeof selection.environmentCode !== "string" ||
-          !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(selection.environmentCode) ||
-          typeof selection.serverCode !== "string" ||
-          !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(selection.serverCode) ||
-          !Array.isArray(codes) ||
-          !codes.length ||
-          codes.length > 32 ||
-          new Set(codes).size !== codes.length ||
-          codes.some(
-            (code) =>
-              typeof code !== "string" ||
-              !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(code),
-          )
-        );
-      }) ||
-      new Set(
-        profileSelections.map(
-          (selection) => selection.environmentCode + ":" + selection.serverCode,
-        ),
-      ).size !== profileSelections.length
-    ) {
-      throw this.error(
-        "ERR_IMP_00003",
-        "Startup initialization profile selection is invalid",
-      );
-    }
-    const environmentCode = NODICS.getSelectedEnvironmentName();
-    const serverCode = profileSelections.length
-      ? NODICS.getServerName?.()
-      : undefined;
-    if (
-      profileSelections.length &&
-      (typeof serverCode !== "string" ||
-        !serverCode ||
-        typeof environmentCode !== "string" ||
-        !environmentCode)
-    )
-      throw this.error(
-        "ERR_IMP_00003",
-        "Startup selection requires explicit environment and server identity",
-      );
-    const selectedProfileCodes = profileSelections
-      .filter(
-        (selection) =>
-          selection.environmentCode === environmentCode &&
-          selection.serverCode === serverCode,
-      )
-      .flatMap((selection) => selection.profileCodes);
-    const profiles = this.initializationProfiles();
+    const owned = this.ownedInitializationProfiles();
+    const profiles = this.initializationProfiles(owned);
+    const explicit = this.selectedStartupProfileCodes(policy);
+    const selectedProfileCodes = (policy.startupProfileSelections || []).length ? explicit :
+      Object.keys(owned).filter((code) => owned[code].startup === true && profiles[code]);
     const selectedReleaseCodes = new Set();
     for (const code of selectedProfileCodes) {
       const profile = profiles[code];
@@ -1212,13 +1534,16 @@ module.exports = {
           "ERR_IMP_00003",
           "Startup initialization profiles may select Init releases only",
         );
+      if (profile.steps.some((step) => !Array.isArray(step.releaseCodes)))
+        throw this.error("ERR_IMP_00003", "Startup initialization profiles require exact release codes");
       profile.steps.forEach((step) =>
         step.releaseCodes.forEach((releaseCode) =>
           selectedReleaseCodes.add(releaseCode),
         ),
       );
     }
-    const releases = this.discoverReleases("init").filter(
+    const tenant = this.resolveTenant(request);
+    const candidates = this.discoverReleases("init").filter(
       (release) =>
         (modules.has(release.moduleName) ||
           selectedReleaseCodes.has(release.releaseCode)) &&
@@ -1226,6 +1551,14 @@ module.exports = {
           selectedReleaseCodes.has(release.releaseCode)) &&
         (release.invalidManifest || this.isDestinationCompatible(release)),
     );
+    const candidateCodes = new Set(candidates.map((release) => release.releaseCode));
+    const missing = [...selectedReleaseCodes].filter((code) => !candidateCodes.has(code));
+    if (missing.length)
+      throw this.error("ERR_IMP_00004", "Selected startup Init release is unavailable: " + missing.join(", "));
+    const releases = [];
+    for (const release of candidates) {
+      if (await this.startupReleaseApplies(release, tenant)) releases.push(release);
+    }
     if (releases.length === 0)
       return { skipped: true, reason: "NO_INIT_RELEASES" };
     const review = await this.startupSourceReview(request, releases);
@@ -1288,12 +1621,7 @@ module.exports = {
 
   /** Inspects retained startup authority without adopting changed source. Drifted nodes are terminal: their new prerequisite graph is never installed or treated as retained evidence. */
   startupSourceReview: async function (request, roots) {
-    const maximumModulesPerRun = this.configuration().maximumModulesPerRun;
-    if (!Number.isSafeInteger(maximumModulesPerRun) || maximumModulesPerRun < 1)
-      throw this.error(
-        "ERR_IMP_00003",
-        "Startup release review requires a positive integer maximumModulesPerRun",
-      );
+    const maximumModulesPerRun = this.releaseLimit("maximumModulesPerRun", { requireConfigured: true });
     const tenant = this.resolveTenant(request);
     const partitions = new Map(),
       visited = new Set(),
@@ -1423,8 +1751,14 @@ module.exports = {
     tenant,
     schemaName,
     operation,
+    operationRequest,
   ) {
     const context = identityAuthorityExecution.getStore();
+    if (context?.dedicatedRecords && (!operationRequest || operationRequest !== context.operationRequest ||
+        !Array.isArray(operationRequest.models) || !operationRequest.models.length ||
+        !operationRequest.models.every(row => context.dedicatedRecords.has(row?.code) &&
+          isDeepStrictEqual(context.dedicatedRecords.get(row.code), row))))
+      return false;
     return (
       context?.active === true &&
       context.release.active === true &&
@@ -1432,6 +1766,16 @@ module.exports = {
       (!schemaName || context.schemaName === schemaName) &&
       (!operation || context.operation === operation)
     );
+  },
+
+  /** Reports only the exact contribution request currently executing under a claimed release. */
+  isContributionExecution: function (request, installer) {
+    const execution = identityReleaseExecution.getStore();
+    return execution?.active === true &&
+      execution.contributionRequest === request &&
+      execution.contributionInstaller === installer &&
+      request.tenant === execution.tenant &&
+      request.authData === execution.request.authData;
   },
 
   /** Admits only the model write held by the exact sealed Staged release and schema operation. */
@@ -1515,40 +1859,6 @@ module.exports = {
     });
   },
 
-  /** Admits only the model write held by the exact sealed Staged release and schema operation. */
-  hasStagedSourceWriteAccess: function (request) {
-    const write = stagedSourceWriteExecution.getStore();
-    return write?.active === true && write.release.active === true &&
-      request?.tenant === write.release.tenant &&
-      request.schemaModel?.rawSchema === write.schema &&
-      request.schemaModel?.schemaName === write.schemaName &&
-      request.authData?.userGroups?.includes(write.group) === true;
-  },
-
-  /** Binds an opt-in owner writer group to the awaited saveAll, without adding groups to the caller. */
-  executeStagedSourceOperation: async function (request, operationRequest, schemaService) {
-    const release = identityReleaseExecution.getStore();
-    const options = request.header.options;
-    const target = release?.active === true && release.run && release.run === request.importRun &&
-      release.tenant === request.tenant && operationRequest.tenant === request.tenant &&
-      options.operation === "saveAll" && release.stagedTargets?.some(item =>
-        item.moduleName === options.moduleName && item.schemaName === options.schemaName &&
-        item.operation === options.operation && item.dataFilePrefix === options.dataFilePrefix);
-    if (!target) return this.executeIdentityAuthorityOperation(request, operationRequest, schemaService);
-    const schema = NODICS.getModule(options.moduleName)?.rawSchema?.[options.schemaName];
-    const groups = schema?.dataRelease?.stagedSourceWriterGroups;
-    const serviceName = "Default" + options.schemaName[0].toUpperCase() + options.schemaName.slice(1) + "Service";
-    const group = schemaService === SERVICE[serviceName] && Array.isArray(groups) &&
-      groups.find(code => typeof code === "string" && release.operatorGroups.includes(code) &&
-        operationRequest.authData?.userGroups?.includes(code));
-    if (!group) return this.executeIdentityAuthorityOperation(request, operationRequest, schemaService);
-    const write = { active: true, release, schema, schemaName: options.schemaName, group };
-    return stagedSourceWriteExecution.run(write, async () => {
-      try { return await schemaService.saveAll(operationRequest); }
-      finally { write.active = false; }
-    });
-  },
-
   /** Executes an existing schema operation with bounded authority only for its privately bound, immutable Init header. */
   executeIdentityAuthorityOperation: async function (
     request,
@@ -1586,6 +1896,8 @@ module.exports = {
             tenant: request.tenant,
             schemaName: target.schemaName,
             operation,
+            operationRequest,
+            dedicatedRecords: target.dedicatedRecords,
           }
         : undefined;
     return identityAuthorityExecution.run(context, async () => {
@@ -1601,6 +1913,7 @@ module.exports = {
   executePreparedPlan: async function (request, plan) {
     const continuedExecutionId =
       SERVICE.DefaultDataReleaseExecutionService?.executionIdentity(plan);
+    const recoveryPreimage = SERVICE.DefaultDataReleaseExecutionService?.recoveryPreimage?.(plan);
     await this.preflightPrerequisitePlan(request, plan);
     for (const release of plan.releases)
       await this.validateReleaseTargets(release, plan.tenant);
@@ -1643,6 +1956,7 @@ module.exports = {
         request.releaseRequest && request.releaseRequest.forceCurrent === true,
     });
     zeroWorkRecoveryPlans.set(plan, recoveries);
+    if (recoveryPreimage) failedFirstInstallPlans.set(plan, recoveryPreimage);
     try {
       for (let release of plan.releases) {
         await this.assertPrerequisiteReceipts(plan, release);
@@ -1671,10 +1985,14 @@ module.exports = {
           active: true,
           tenant: plan.tenant,
           request: importRequest,
+          memberRecovery: recoveryPreimage?.kind === "OWNER_MEMBERS" ? recoveryPreimage : undefined,
           targets: identityRequests.get(importRequest) || [],
           stagedTargets,
           operatorGroups,
         };
+        const tenantAccess = tenantAccessRequests.get(request);
+        if (tenantAccess && this.tenantAccessTarget(request) === plan.tenant)
+          tenantAccessRequests.set(importRequest, tenantAccess);
         let result;
         try {
           result = await identityReleaseExecution.run(identity, () =>
@@ -1682,6 +2000,7 @@ module.exports = {
           );
         } finally {
           identity.active = false;
+          tenantAccessRequests.delete(importRequest);
           identityRequests.delete(importRequest);
         }
         this.assertPrerequisiteImportOutcome(
@@ -1774,7 +2093,7 @@ module.exports = {
         .map((item) => item.releaseCode);
     if (
       requested.length >
-        Number(this.configuration().maximumModulesPerRun || 256) ||
+        this.releaseLimit("maximumModulesPerRun") ||
       new Set(requested).size !== requested.length ||
       requested.some(
         (code) =>
@@ -1787,6 +2106,10 @@ module.exports = {
         "ERR_IMP_00003",
         "Requested data release modules are invalid",
       );
+    }
+    if (requestedCodes && dataType === "init") {
+      const missing = requestedCodes.filter(code => !available.some(release => release.releaseCode === code));
+      available = [...available, ...await this.governedProcessReleases(request, missing)];
     }
     let availableByCode = Object.fromEntries(
       available.map((item) => [item.releaseCode, item]),
@@ -1827,6 +2150,22 @@ module.exports = {
     releases = available.filter((release) =>
       selectedCodes.has(release.releaseCode),
     );
+    if (requestedCodes && body.continuation === true && body.executionCode) {
+      // Axis resumes with the expanded receipt. Preserve its sibling order while
+      // the current manifests requalify every dependency and begin rechecks the seal.
+      const executions = SERVICE.DefaultDataReleaseExecutionService;
+      const receipt = await executions.load(executions.scope(request, true), body.executionCode);
+      const recorded = receipt.plan.releases;
+      if (recorded.length === requestedCodes.length &&
+          recorded.every((item, index) => item.releaseCode === requestedCodes[index])) {
+        releases = requestedCodes.map(code => availableByCode[code]);
+        if (body.recoverFailedRun && dataType === "core" && recorded.length === 1 &&
+            recorded[0].version === body.expectedReleases?.[recorded[0].releaseCode] &&
+            (releases[0].version !== recorded[0].version || releases[0].checksum !== recorded[0].checksum)) {
+          releases = [this.retainedFirstInstallSource(releases[0], recorded[0])];
+        }
+      }
+    }
     let tenant = this.resolveTenant(request);
     const resolved = this.resolvePrerequisiteReleases(
       releases,
@@ -1834,6 +2173,13 @@ module.exports = {
       tenant,
     );
     releases = resolved.releases;
+    const selectedProcessRecipes = new Map(available.filter(release => deployedProcessSelections.has(release))
+      .map(release => [release.releaseCode, deployedProcessSelections.get(release)]));
+    for (const release of releases) {
+      if (selectedProcessRecipes.has(release.releaseCode))
+        deployedProcessSelections.set(release, selectedProcessRecipes.get(release.releaseCode));
+    }
+    await this.assertDeployedProcessReleases(request, releases);
     available = [
       ...new Map(
         available
@@ -1907,7 +2253,7 @@ module.exports = {
     };
     if (
       !Array.isArray(value) ||
-      value.length > Number(this.configuration().maximumModulesPerRun || 256)
+      value.length > this.releaseLimit("maximumModulesPerRun")
     )
       fail();
     const codes = new Set();
@@ -1995,13 +2341,21 @@ module.exports = {
       reference.sectionCode,
       true,
       aggregate.retainedRoots?.[section.sourceRoot],
+      aggregate.sections,
     );
     if (
       !rawOwner &&
       release.version === reference.version &&
       release.checksum === reference.checksum
     )
+      this.pinDetachedSource(release, owner, reference);
+    return release;
+  },
+
+  /** Pins only an inspected internal release to its exact installed owner, section and member hashes. */
+  pinDetachedSource: function (release, owner, reference, workspace = false) {
       releaseSourceOwners.set(release, {
+        workspace,
         owner: structuredClone({
           name: owner.name,
           path: owner.path,
@@ -2010,7 +2364,7 @@ module.exports = {
           parent: owner.parent,
         }),
         reference: structuredClone(reference),
-        dataType,
+        dataType: release.dataType,
         source: structuredClone({
           ...this.publicRelease(release),
           declaredFiles: release.declaredFiles,
@@ -2044,10 +2398,9 @@ module.exports = {
         "ERR_IMP_00003",
         "Data release source descriptor changed: " + release.releaseCode,
       );
-    const current = this.discoverPrerequisite(
-      binding.reference,
-      binding.dataType,
-    );
+    const current = binding.workspace
+      ? this.discoverManifestRelease(binding.reference, binding.dataType)
+      : this.discoverPrerequisite(binding.reference, binding.dataType);
     const fresh = releaseSourceOwners.get(current);
     if (
       !fresh ||
@@ -2073,6 +2426,10 @@ module.exports = {
         const scoped = { ...release, tenant };
         if (releaseSourceOwners.has(release))
           releaseSourceOwners.set(scoped, releaseSourceOwners.get(release));
+        if (retainedFirstInstallSources.has(release)) retainedFirstInstallSources.add(scoped);
+        if (governedProcessSelections.has(release)) governedProcessSelections.add(scoped);
+        if (deployedProcessSelections.has(release))
+          deployedProcessSelections.set(scoped, deployedProcessSelections.get(release));
         return [key(tenant, release.releaseCode), scoped];
       }),
     );
@@ -2088,7 +2445,7 @@ module.exports = {
           "Data release prerequisite cycle: " + release.releaseCode,
         );
       if (visited.has(identity)) return;
-      if (known.size > Number(this.configuration().maximumModulesPerRun || 256))
+      if (known.size > this.releaseLimit("maximumModulesPerRun"))
         throw this.error(
           "ERR_IMP_00003",
           "Data release prerequisite plan exceeds the release limit",
@@ -2254,14 +2611,19 @@ module.exports = {
 
   /** Requalifies the entire dependency graph and all source composition before the first write. */
   preflightPrerequisitePlan: async function (request, plan) {
-    if (!plan.prerequisiteReferences?.length) return;
+    await this.assertDeployedProcessReleases(request, plan.releases);
+    const governed = plan.releases.filter(release => governedProcessSelections.has(release));
+    if (!plan.prerequisiteReferences?.length && !governed.length) return;
     const canonical = new Map(
       this.discoverReleases(plan.dataType).map((release) => [
         release.releaseCode,
         release,
       ]),
     );
-    for (const reference of plan.prerequisiteReferences) {
+    for (const release of await this.governedProcessReleases(request, governed.map(release => release.releaseCode))) {
+      canonical.set(release.releaseCode, release);
+    }
+    for (const reference of plan.prerequisiteReferences || []) {
       const release = this.discoverPrerequisite(reference, plan.dataType);
       canonical.set(release.releaseCode, release);
     }
@@ -2295,6 +2657,23 @@ module.exports = {
         "ERR_IMP_00003",
         "Data release prerequisite contribution is not ready",
       );
+  },
+
+  /** Rechecks a Workflow-derived recipe against the current deployed action approval before effects. */
+  assertDeployedProcessReleases: async function (request, releases) {
+    const selected = releases.filter(release => deployedProcessSelections.has(release));
+    if (!selected.length) return;
+    const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+    if (!registry?.reviewDeployedActions) {
+      if (selected.some(release => deployedProcessSelections.get(release)))
+        throw this.error("ERR_IMP_00004", "Process action approval owner is unavailable");
+      return;
+    }
+    const actions = await registry.reviewDeployedActions(request);
+    if (!actions.length && selected.every(release => !deployedProcessSelections.get(release))) return;
+    const owners = new Set(actions.map(action => action.moduleName));
+    if (selected.some(release => !owners.has(release.moduleName)))
+      throw this.error("ERR_IMP_00004", "Process definition release is outside the approved action scope");
   },
 
   /** A prerequisite must have a current exact tenant/environment receipt before its dependent is claimed. */
@@ -2574,6 +2953,41 @@ module.exports = {
     return normalized;
   },
 
+  /**
+   * Locates an EXPLICIT installer's declared implementing module on its manifest destination.
+   * @param {Object} release Validated release returned by source discovery.
+   * @param {string} [publication] Optional additional publication restriction on the exact manifest destination.
+   * @returns {Object|undefined} Unique deployed installer receiver. Installation is separately authorized.
+   * @override Preserve exact source, destination and single-provider identity.
+   */
+  releaseInstallerReceiver: function (release, publication) {
+    if (!release || release.invalidManifest || release.selectionPolicy !== "EXPLICIT" ||
+        !/^[A-Z][A-Z0-9_]{1,63}$/.test(release.installer || "") ||
+        !release.destinationRole || (publication !== undefined && !["OPERATIONAL", "STAGED", "ONLINE"].includes(publication))) return undefined;
+    const owner = SERVICE.DefaultDeploymentModuleOwnershipService;
+    const placements = owner?.runtimeTopology?.().filter(placement => !placement.nodeCode &&
+      placement.runtimeRole?.code === release.destinationRole &&
+      ["OPERATIONAL", "STAGED", "ONLINE"].includes(placement.runtimeRole.publication) &&
+      (publication === undefined || placement.runtimeRole.publication === publication));
+    if (placements?.length !== 1) return undefined;
+    const [placement] = placements;
+    const receiverPublication = placement.runtimeRole.publication;
+    const local = new Set(placement.modules.filter(name => !placement.remoteModules.includes(name)));
+    const selector = ["data", "dataReleases", "installers", release.installer];
+    const declared = owner.selectedModuleMetadata("kind", receiverPublication).flatMap(({ moduleName }) => {
+      if (!local.has(moduleName)) return [];
+      const receiver = owner.staticModuleReceiver(moduleName, {
+        publication: receiverPublication, server: placement.serverCode, environment: placement.environmentCode,
+      });
+      if (!receiver) return [];
+      const implementation = owner.readSelectedModuleProperty(moduleName, selector, receiverPublication, { optionalProperty: true });
+      return implementation === undefined ? [] : [{ receiver, implementation }];
+    });
+    if (declared.length !== 1 || typeof declared[0].implementation !== "string" || !declared[0].implementation.trim())
+      return undefined;
+    return declared[0].receiver;
+  },
+
   /** Resolves selected destination owners from immutable headers, never role names or source package identity. */
   releaseDestinationTargets: function (release) {
     const owner = this.releaseSourceOwner(release);
@@ -2604,6 +3018,30 @@ module.exports = {
       }
     }
     return targets;
+  },
+
+  /** Identifies the only release owner and lifecycle admitted to seed a dedicated Profile deployment assignment. */
+  isDedicatedDeploymentRelease: function (release) {
+    return release.moduleName === "profile" && release.owningDomain === "profile" &&
+      release.dataType === "init" && release.selectionPolicy === "EXPLICIT" &&
+      release.lifecycle === "REFERENCE" && release.destinationRole === "PLATFORM" && !release.installer;
+  },
+
+  /** Re-inspects original active-owner bytes retained by the aggregate manifest for one explicitly pinned execution. */
+  retainedFirstInstallSource: function (current, pin) {
+    const owner = this.releaseSourceOwner(current), file = path.join(owner.path, "data", "manifest.json");
+    const manifest = this.readAggregateManifest(owner, file);
+    const candidates = Object.values(manifest.retainedRoots || {}).map(root => root.sections?.[current.sectionCode])
+      .filter(section => section?.kind === "DATA_RELEASE" && section.dataType === "core" &&
+        section.versioningPolicy === "IMMUTABLE" && section.version === pin.version &&
+        section.files && this.releaseFileChecksum(section.files, this.validatePrerequisites(section.prerequisites)) === pin.checksum);
+    if (current.releaseCode !== pin.releaseCode || candidates.length !== 1)
+      throw this.error("ERR_IMP_00003", "The original release is not uniquely retained by the active module");
+    const release = this.inspectManifest(owner, "core", file, candidates[0], current.sectionCode, true);
+    if (release.invalidManifest || release.version !== pin.version || release.checksum !== pin.checksum)
+      throw this.error("ERR_IMP_00003", "The retained original release does not match its recorded source bytes");
+    retainedFirstInstallSources.add(release);
+    return release;
   },
 
   /** Computes the canonical seal of an ordered file map and its validated prerequisite pins. */
@@ -2680,6 +3118,44 @@ module.exports = {
       );
   },
 
+  /**
+   * Resolves one code from an exact, sealed Sample release's single selected schema dataset.
+   * The read gives neither installation nor publication authority and does not prepare an import.
+   * @param {string} releaseCode Canonical module and section identity.
+   * @param {string} releaseVersion Explicit immutable release version.
+   * @param {string} targetModule Logical destination schema owner.
+   * @param {string} schemaName Selected destination schema.
+   * @returns {string} Unique authored record code.
+   */
+  resolveStagedSampleRecordCode: function (releaseCode, releaseVersion, targetModule, schemaName) {
+    const fail = () => this.error("ERR_IMP_00004", "Selected Staged Sample record is unavailable or ambiguous");
+    const source = /^([A-Za-z][A-Za-z0-9._-]{0,127}):([A-Za-z][A-Za-z0-9_-]{0,127})$/.exec(releaseCode || "");
+    if (!source || typeof releaseVersion !== "string") throw fail();
+    const [, moduleName, sectionCode] = source;
+    const release = this.discoverManifestRelease({ moduleName, sectionCode }, "sample");
+    const environment = String(CONFIG.get("environment")?.class || "").toUpperCase();
+    if (release.releaseCode !== releaseCode || release.version !== releaseVersion ||
+        release.versioningPolicy !== "IMMUTABLE" || release.lifecycle !== "PUBLISHABLE" ||
+        release.destinationRole !== "WCMS_STAGED" || release.initialPublicationPolicy !== "ADMIN_INITIATED" ||
+        release.installer || !Array.isArray(release.environmentScope) ||
+        !(release.environmentScope.includes("ALL") || release.environmentScope.includes(environment))) throw fail();
+    this.validateStagedSourceRelease(release);
+    const targets = this.releaseDestinationTargets(release).filter(target =>
+      target.moduleName === targetModule && target.schemaName === schemaName,
+    );
+    const target = targets[0];
+    const prefix = target?.dataFilePrefix;
+    if (targets.length !== 1 || target.enabled !== true || target.indexName ||
+        typeof prefix !== "string" || !prefix.trim()) throw fail();
+    const datasets = SERVICE.DefaultImportUtilityService.declaredReleaseFiles([moduleName], [release], "data");
+    const files = Object.entries(datasets).filter(([key]) => key.startsWith(prefix)).flatMap(([, paths]) => paths);
+    if (files.length !== 1 || path.extname(files[0]) !== ".js") throw fail();
+    const records = Object.values(this.requireReleaseFile(files[0]) || {});
+    const code = records[0]?.code;
+    if (records.length !== 1 || typeof code !== "string" || !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(code)) throw fail();
+    return code;
+  },
+
   /** Admits actual selected module/schema owners and explicit publication context before claims or dispatch. */
   validateDestination: function (release) {
     const policy = this.configuration();
@@ -2688,7 +3164,7 @@ module.exports = {
         "ERR_IMP_00003",
         "allowedDestinationRoles is retired; select destination owners explicitly",
       );
-    if (policy.destinationEnforced === false)
+    if (Object.hasOwn(policy, "destinationEnforced") && policy.destinationEnforced !== true)
       throw this.error(
         "ERR_IMP_00003",
         "Destination ownership admission cannot be disabled",
@@ -2916,13 +3392,9 @@ module.exports = {
         searchOptions: { pageSize: 2, pageNumber: 1 },
       });
       if (
-        !/^SUC_/.test(response?.code || "") ||
-        response.error ||
-        response.success === false ||
-        response.acknowledged === false ||
-        response.errors?.length ||
-        !Array.isArray(response.result) ||
-        response.result.length !== 1
+        response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+        !Array.isArray(response.result) || response.result.length !== 1 ||
+        [response.count, response.total, response.totalCount].some(value => value !== undefined && value !== 1)
       )
         continue;
       const run = response.result[0];
@@ -2976,10 +3448,587 @@ module.exports = {
     );
   },
 
-  /** Resolves active owners plus explicitly allowlisted inactive contribution owners without activating their runtime behavior. */
-  discoveryOwners: function () {
+  /**
+   * Resolves deliberately selected Init profiles for this environment and server.
+   * @param {Object} policy Effective Init policy.
+   * @returns {string[]} Selected profile codes.
+   */
+  selectedStartupProfileCodes: function (policy) {
+    const profileSelections = policy.startupProfileSelections || [];
+    if (
+      !Array.isArray(profileSelections) ||
+      profileSelections.length > 32 ||
+      profileSelections.some((selection) => {
+        const codes = selection && selection.profileCodes;
+        return (
+          !selection ||
+          Object.keys(selection).some(
+            (key) =>
+              !["environmentCode", "serverCode", "profileCodes"].includes(key),
+          ) ||
+          typeof selection.environmentCode !== "string" ||
+          !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(selection.environmentCode) ||
+          typeof selection.serverCode !== "string" ||
+          !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(selection.serverCode) ||
+          !Array.isArray(codes) ||
+          !codes.length ||
+          codes.length > 32 ||
+          new Set(codes).size !== codes.length ||
+          codes.some(
+            (code) =>
+              typeof code !== "string" ||
+              !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(code),
+          )
+        );
+      }) ||
+      new Set(
+        profileSelections.map(
+          (selection) => selection.environmentCode + ":" + selection.serverCode,
+        ),
+      ).size !== profileSelections.length
+    ) {
+      throw this.error(
+        "ERR_IMP_00003",
+        "Startup initialization profile selection is invalid",
+      );
+    }
+    if (!profileSelections.length) return [];
+    const environmentCode = NODICS.getSelectedEnvironmentName();
+    const serverCode = NODICS.getServerName?.();
+    if (
+      typeof serverCode !== "string" ||
+      !serverCode ||
+      typeof environmentCode !== "string" ||
+      !environmentCode
+    )
+      throw this.error(
+        "ERR_IMP_00003",
+        "Startup selection requires explicit environment and server identity",
+      );
+    return profileSelections
+      .filter(
+        (selection) =>
+          selection.environmentCode === environmentCode &&
+          selection.serverCode === serverCode,
+      )
+      .flatMap((selection) => selection.profileCodes);
+  },
+
+  /**
+   * Discovers Init-only access recipes for an explicitly selected setup profile.
+   * @param {Object} configuration Effective release policy.
+   * @param {Set<string>} alreadySelected Locally active or explicitly selected owners.
+   * @returns {Object[]} Qualified inactive owner recipes, without execution authority.
+   */
+  accessDefinitionContributions: function (configuration, alreadySelected) {
+    const policy = configuration.types?.init || {};
+    if (policy.enabled === false) return [];
+    const codes = this.selectedStartupProfileCodes(policy);
+    const owned = this.ownedInitializationProfiles();
+    const legacy = codes.length ? this.initializationProfiles(owned) : {};
+    if (!Object.values(owned).some(profile => profile.includeAccessDefinitions === true) &&
+        !codes.some(code => legacy[code]?.includeAccessDefinitions === true)) return [];
+    const topology = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.();
+    const initializer = SERVICE.DefaultFrameworkInitializerService;
+    if (!Array.isArray(topology) || !initializer?.getPropertyBindingContext) {
+      throw this.error("ERR_IMP_00003", "Access-definition contributions require selected deployment topology");
+    }
+    const context = initializer.getPropertyBindingContext(__filename);
+    const placements = topology.filter(runtime => runtime.projectCode === context.projectCode &&
+      runtime.environmentCode === context.environmentCode);
+    if (!placements.some(runtime => runtime.serverCode === context.serverCode)) {
+      throw this.error("ERR_IMP_00003", "Access-definition receiver is unavailable");
+    }
+    const peers = placements.filter(runtime => runtime.serverCode !== context.serverCode);
+    const modules = [...new Set(peers.flatMap(runtime => runtime.modules))].sort();
+    const definitions = configuration.contributionDefaults || {};
+    return modules.flatMap(moduleName => {
+      if (alreadySelected.has(moduleName)) return [];
+      const owner = NODICS.getRawModule(moduleName);
+      if (owner?.metaData?.nodics?.kind !== "capability") return [];
+      const override = definitions[moduleName]?.accessDefinitions;
+      const sections = override === undefined ? context.readModuleProperty(moduleName,
+        ["data", "dataReleases", "contributionDefaults", moduleName, "accessDefinitions"],
+        { optionalProperty: true }) : override;
+      if (sections === undefined || (Array.isArray(override) && !override.length)) return [];
+      return [{ moduleName, sections, initOnly: true }];
+    });
+  },
+
+  /** Discovers owner Init recipes for admitted actions on the operational Workflow receiver. */
+  processDefinitionContributions: function (configuration, alreadySelected, actionDeclarations) {
+    if (!alreadySelected.has("workflow") || configuration.types?.init?.enabled === false ||
+        CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") return [];
+    const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+    const initializer = SERVICE.DefaultFrameworkInitializerService;
+    const topology = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.();
+    if (!registry?.allowedActions || !initializer?.getPropertyBindingContext || !Array.isArray(topology)) return [];
+
+    const context = initializer.getPropertyBindingContext(__filename);
+    const placements = topology.filter(runtime => runtime.projectCode === context.projectCode &&
+      runtime.environmentCode === context.environmentCode);
+    if (!placements.some(runtime => runtime.serverCode === context.serverCode && runtime.modules.includes("workflow")))
+      return [];
+    const peerModules = new Set(placements.filter(runtime => runtime.serverCode !== context.serverCode)
+      .flatMap(runtime => runtime.modules));
+    const actions = actionDeclarations ?? registry.allowedActions();
+    const frameworkOnly = actions.length === 1 && registry.actionKey?.(actions[0]) === "nodics.process.noop";
+    const projected = actionDeclarations === undefined && frameworkOnly
+      ? this.reviewedProcessDiscoveryActions(context, registry)
+      : [];
+    const owners = new Set((projected.length ? projected : actions).map(action => action?.moduleName));
+
+    return [...owners].filter(moduleName => peerModules.has(moduleName) && !alreadySelected.has(moduleName))
+      .flatMap(moduleName => {
+        const owner = NODICS.getRawModule(moduleName);
+        if (owner?.metaData?.nodics?.kind !== "capability") return [];
+        const override = configuration.contributionDefaults?.[moduleName]?.processDefinitions;
+        const sections = override === undefined ? context.readModuleProperty(moduleName,
+          ["data", "dataReleases", "contributionDefaults", moduleName, "processDefinitions"],
+          { optionalProperty: true }) : override;
+        if (sections === undefined || (Array.isArray(override) && !override.length)) return [];
+        return [{ moduleName, sections, initOnly: true, processOnly: true, requiresActionApproval: projected.length > 0 }];
+      });
+  },
+
+  /** Projects inert detached recipe visibility from the exact reviewed receiver Sample. */
+  reviewedProcessDiscoveryActions: function (context, registry) {
+    if (!registry.deployedActions) return [];
+    const installer = "RUNTIME_RECEIVER_APPROVALS";
+    const environment = String(CONFIG.get("environment")?.class || "").toUpperCase();
+    const candidates = this.discoverReleases("sample").filter(release =>
+      !release.invalidManifest && release.owningDomain === "workflow" &&
+      release.selectionPolicy === "EXPLICIT" && release.lifecycle === "REFERENCE" &&
+      release.destinationRole === CONFIG.get("runtimeRole")?.code && release.installer === installer &&
+      release.environmentScope.some(scope => scope === "ALL" || scope === environment));
+    if (candidates.length > 32) throw this.error("ERR_IMP_00003", "Too many Workflow receiver approval candidates");
+    const receiver = { project: context.projectCode, environment: context.environmentCode, server: context.serverCode };
+    const approvals = candidates.flatMap(release => {
+      const payload = this.readContributionSourcePayload(release, installer, "runtimeReceiverApprovals.json", { catalogue: true });
+      if (!isDeepStrictEqual(payload?.receiver, receiver) || !Array.isArray(payload.policies)) return [];
+      return payload.policies.filter(policy =>
+        policy?.moduleName === "workflow" && policy.scopeCode === "deployedActionAdapters" && policy.action === "ADOPT");
+    });
+    if (approvals.length > 1) throw this.error("ERR_IMP_00003", "Ambiguous Workflow discovery approval source");
+    return approvals.length ? registry.deployedActions(approvals[0]) : [];
+  },
+
+  /** Keeps detached Process recipes on their declared Init receiver. */
+  isProcessDefinition: function (section) {
+    return section.destinationRole === CONFIG.get("runtimeRole")?.code ||
+      (section.destinationRole === "CRON" && NODICS.getActiveModules().includes("cronjob"));
+  },
+
+  /** Qualifies exact requested Init definitions from the currently approved Process action owners. */
+  governedProcessReleases: async function (request, releaseCodes) {
+    if (!releaseCodes.length) return [];
+    const role = CONFIG.get("runtimeRole");
+    const caller = request?.authData;
+    if (role?.code !== "PROCESS" || role.publication !== "OPERATIONAL" ||
+        this.configuration().types?.init?.enabled === false || caller?.tokenType !== "access" ||
+        caller.principalType !== "human" || caller.isSystem === true || caller.tenant !== request.tenant)
+      return [];
+    const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+    if (!registry?.reviewApprovedRemoteActions) return [];
+    const known = new Set(NODICS.getActiveModules?.() || []);
+    const configuration = this.configuration();
+    const requestedOwners = releaseCodes.map(code => ({ moduleName: code.split(":")[0] }));
+    const choices = selections => new Set(selections.flatMap(({ moduleName, sections }) =>
+      sections.map(sectionCode => moduleName + ":" + sectionCode)));
+    const candidates = registry.reviewDeployedActions
+      ? choices(this.processDefinitionContributions(configuration, known, requestedOwners))
+      : new Set();
+    const approved = releaseCodes.some(code => candidates.has(code))
+      ? choices(this.processDefinitionContributions(configuration, known, await registry.reviewDeployedActions(request)))
+      : new Set();
+    const remaining = releaseCodes.filter(code => !candidates.has(code));
+    const modules = remaining.length
+      ? new Set((await registry.reviewApprovedRemoteActions(request)).map(action => action.moduleName))
+      : new Set();
+    const releases = [];
+    for (const code of releaseCodes) {
+      const [moduleName, sectionCode] = code.split(":");
+      const deployed = approved.has(code);
+      if (!sectionCode || (!deployed && !modules.has(moduleName))) continue;
+      const owner = NODICS.getRawModule(moduleName);
+      if (owner?.name !== moduleName || !owner.path || owner.metaData?.nodics?.kind !== "capability") continue;
+      const manifestPath = path.join(owner.path, "data", "manifest.json");
+      const manifest = this.readAggregateManifest(owner, manifestPath);
+      const section = manifest?.sections?.[sectionCode];
+      if (section?.kind !== "DATA_RELEASE" || section.dataType !== "init" || section.owningDomain !== moduleName ||
+          (deployed
+            ? !this.isProcessDefinition(section)
+            : section.selectionPolicy !== "EXPLICIT" || section.installer !== "PROCESS_DEFINITION" || section.destinationRole !== role.code))
+        continue;
+      const release = this.inspectManifest(owner, "init", manifestPath, section, sectionCode, true,
+        manifest.retainedRoots?.[section.sourceRoot], manifest.sections);
+      governedProcessSelections.add(release);
+      if (deployed) deployedProcessSelections.set(release, true);
+      releases.push(release);
+    }
+    return releases;
+  },
+
+  /** Reads one sealed JSON section using the existing confined contribution snapshot. */
+  readSealedSampleSection: function (owner, manifest, sectionCode, kinds) {
+    const fail = () => this.error("ERR_IMP_00003", "Sealed Sample source is invalid");
+    if (typeof sectionCode !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(sectionCode) ||
+        !Object.hasOwn(manifest.sections, sectionCode)) throw fail();
+    try {
+      const section = manifest.sections[sectionCode];
+      const files = Object.entries(section.files || {});
+      const [name, digest] = files[0] || [];
+      if (!kinds.includes(section.kind) || !/^sample-v\d{3}$/.test(section.sourceRoot || "") ||
+          files.length !== 1 || !name.endsWith(".json") || !/^[a-f0-9]{64}$/.test(digest || "") ||
+          (section.kind === "DATA_RELEASE" &&
+            (section.dataType !== "sample" || section.selectionPolicy !== "EXPLICIT" ||
+              section.lifecycle !== "PUBLISHABLE"))) throw fail();
+      const snapshot = this.contributionSourceSnapshot(owner, section.sourceRoot, [name]);
+      const current = JSON.parse(snapshot.manifest);
+      const bytes = snapshot.files.get(name);
+      if (current.module !== owner.name || current.contractVersion !== manifest.contractVersion ||
+          !isDeepStrictEqual(current.sections?.[sectionCode], section) ||
+          crypto.createHash("sha256").update(bytes).digest("hex") !== digest) throw fail();
+      return JSON.parse(bytes);
+    } catch (_) {
+      throw fail();
+    }
+  },
+
+  /** Reads an inert Sample source from an active content pack without installation authority. */
+  activeContentPackSampleSource: function (moduleName, sectionCode) {
+    const owner = NODICS.getRawModule(moduleName);
+    if (owner?.name !== moduleName || !owner.path || owner.metaData?.nodics?.kind !== "content-pack" ||
+        !NODICS.getActiveModules().includes(moduleName)) return undefined;
+    const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
+    if (!manifest || !Object.hasOwn(manifest.sections, sectionCode)) return undefined;
+    return this.readSealedSampleSection(owner, manifest, sectionCode, ["SOURCE_CONTRIBUTION"]);
+  },
+
+  /**
+   * Reads the named Sample profile's inert owner recipe and any sealed publication sources.
+   * The recipe authorizes neither installation nor publication.
+   * @param {string} moduleName Content pack owner.
+   * @param {string} profileCode Application profile map key.
+   * @param {Object} options Selected preparation and lazy deployment binding context.
+   * @returns {Object|undefined} Validated recipe or no owner recipe.
+   */
+  applicationPreparationRecipe: function (moduleName, profileCode, options = {}) {
+    if (typeof NODICS === "undefined" || !NODICS.getRawModule || typeof profileCode !== "string" ||
+        !/^[a-z][a-z0-9_-]{0,63}$/.test(profileCode)) return undefined;
+    const owner = NODICS.getRawModule(moduleName);
+    if (owner?.name !== moduleName) return undefined;
+    return this.readApplicationPreparationRecipe(owner, profileCode, options);
+  },
+
+  /** Reads the same confined recipe for a caller that already resolved the exact registered or detached owner. */
+  readApplicationPreparationRecipe: function (owner, profileCode, options = {}) {
+    if (!owner?.path || !owner.name || owner.metaData?.nodics?.kind !== "content-pack" ||
+        typeof profileCode !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(profileCode)) return undefined;
+    const moduleName = owner.name;
+    const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
+    const recipeSection = profileCode + "PreparationRecipe";
+    if (!manifest || !Object.hasOwn(manifest.sections, recipeSection)) return undefined;
+
+    const fail = () => this.error("ERR_IMP_00003", "Application preparation source is invalid");
+    const read = (sectionCode, kinds) => this.readSealedSampleSection(owner, manifest, sectionCode, kinds);
+
+    try {
+      const recipe = read(recipeSection, ["SOURCE_CONTRIBUTION"]);
+      const steps = value => Array.isArray(value) && value.length <= 256 &&
+        value.every(step => step && typeof step === "object" &&
+          /^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(step.code || ""));
+      if (!steps(recipe.dataPackages) || (recipe.referencePreparation !== undefined &&
+          (!recipe.referencePreparation || Object.getPrototypeOf(recipe.referencePreparation) !== Object.prototype ||
+            Object.keys(recipe.referencePreparation).length > 32 ||
+            !Object.values(recipe.referencePreparation).every(reference => steps(reference?.prerequisites))))) throw fail();
+
+      // Detached discovery needs only the declarations, before source or runtime projections.
+      if (options.declarationOnly) return recipe;
+      let context;
+      const project = ({ runtimeTarget, publicationSource, ...step }) => {
+        const [sourceModule, sectionCode] = step.code.split(":");
+        if (runtimeTarget !== undefined) {
+          // A reviewed alias may already be the signed target server value.
+          const receiver = runtimeTarget === true ? step.targetServer : runtimeTarget;
+          if (typeof receiver !== "string" || !receiver) throw fail();
+          context ??= options.getBindingContext();
+          step.targetServer ??= context.readRuntimeProperty(receiver, ["runtimeIdentity", "serverCode"]);
+          step.targetRuntimeRole = context.readRuntimeProperty(receiver, ["runtimeRole", "code"]);
+          if (sourceModule === moduleName && step.dataType === undefined &&
+              step.type !== "MEDIA_ASSET_MANIFEST") {
+            const source = manifest.sections[sectionCode];
+            if (source?.kind !== "DATA_RELEASE" || source.dataType !== "sample") throw fail();
+            step.dataType = source.dataType;
+          }
+        }
+        if (publicationSource !== undefined) {
+          if (sourceModule !== moduleName) throw fail();
+          step.publicationPlan = publicationSource === true
+            ? read(sectionCode, ["DATA_RELEASE"])
+            : read(publicationSource, ["SOURCE_CONTRIBUTION"]);
+        }
+        return step;
+      };
+      if (options.materializeDataPackages) recipe.dataPackages = recipe.dataPackages.map(project);
+      if (options.materializePrerequisites && options.preparationSelection !== undefined &&
+          recipe.referencePreparation && Object.hasOwn(recipe.referencePreparation, options.preparationSelection)) {
+        const selected = recipe.referencePreparation[options.preparationSelection];
+        selected.prerequisites = selected.prerequisites.map(project);
+      }
+      return recipe;
+    } catch (_) {
+      throw fail();
+    }
+  },
+
+  /**
+   * Reads explicitly offered storefront profiles from the same sealed source
+   * as their preparation steps. Later property overrides still apply.
+   * @param {Object} configured Effective profile overrides.
+   * @param {string[]} modules Active owners or one already selected detached pack.
+   * @returns {Object} Profile declarations without activation or release permission.
+   */
+  storefrontPreparationProfiles: function (configured = {}, modules) {
+    if (!configured || typeof NODICS === "undefined" || !NODICS.getRawModule) return configured || {};
+    const validCode = code => /^[a-z][a-z0-9_-]{0,63}$/.test(code);
+    let declarations = configured;
+    for (const [code, profile] of Object.entries(configured)) {
+      if (!validCode(code) || typeof profile?.owner !== "string" || profile.enabled === false ||
+          (profile.type !== undefined && profile.type !== "STOREFRONT_DOMAIN_BUNDLE")) continue;
+      // Canonicalize only the authored selector. Recipes, manifests and prepared profiles
+      // retain the exact owner identity for their later namespace and digest checks.
+      const owner = NODICS.resolveConfigurationModuleName?.(profile.owner) ?? profile.owner;
+      if (owner !== profile.owner) {
+        if (declarations === configured) declarations = { ...configured };
+        declarations[code] = { ...profile, owner };
+      }
+    }
+    const candidates = Object.entries(declarations).filter(([code, profile]) => profile &&
+      profile.enabled !== false && validCode(code) &&
+      (profile.type === undefined || profile.type === "STOREFRONT_DOMAIN_BUNDLE") &&
+      ["type", "owner", "applicationCode", "baselineCode"].some(key => !Object.hasOwn(profile, key)));
+    if (!candidates.length) return declarations;
+    const profiles = {};
+    for (const moduleName of modules || NODICS.getActiveModules?.() || []) {
+      const owner = NODICS.getRawModule(moduleName);
+      if (owner?.name !== moduleName || !owner.path || owner.metaData?.nodics?.kind !== "content-pack")
+        continue;
+      const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
+      for (const [code, override] of candidates) {
+        if (Object.hasOwn(override, "owner") && override.owner !== moduleName) continue;
+        const sectionCode = code + "PreparationRecipe";
+        if (manifest?.sections[sectionCode]?.kind !== "SOURCE_CONTRIBUTION") continue;
+        const recipe = this.readSealedSampleSection(owner, manifest, sectionCode, ["SOURCE_CONTRIBUTION"]);
+        if (recipe?.applicationCode !== undefined &&
+            (typeof recipe.applicationCode !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(recipe.applicationCode)))
+          throw this.error("ERR_IMP_00003", "Storefront preparation application identity is invalid");
+        const applicationCode = Object.hasOwn(override, "applicationCode") ? override.applicationCode : recipe?.applicationCode;
+        if (applicationCode === undefined) continue;
+        if (typeof applicationCode !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(applicationCode))
+          throw this.error("ERR_IMP_00003", "Storefront preparation application identity is invalid");
+        if (Object.hasOwn(profiles, code))
+          throw this.error("ERR_IMP_00003", "Storefront preparation profile declaration is ambiguous");
+        profiles[code] = {
+          type: "STOREFRONT_DOMAIN_BUNDLE",
+          owner: moduleName,
+          applicationCode,
+          baselineCode: code,
+          ...override,
+        };
+      }
+    }
+    const selected = { ...declarations, ...profiles };
+    for (const [code, profile] of candidates) {
+      if (!Object.hasOwn(profiles, code) && !Object.keys(profile).length) delete selected[code];
+    }
+    return selected;
+  },
+
+  /** Resolves a configured Sample CMS baseline or the exact selection of its active storefront pack. */
+  stagedSampleBaseline: function (code, configured) {
+    if ((configured !== undefined && (!configured || Object.getPrototypeOf(configured) !== Object.prototype)) ||
+        typeof NODICS === "undefined" || !NODICS.getActiveModules) return configured;
+    const active = NODICS.getActiveModules();
+    const profiles = this.storefrontPreparationProfiles(CONFIG.get("backofficeApplicationInitialization")?.profiles);
+    const selected = Object.entries(profiles).filter(([, profile]) =>
+      profile?.enabled !== false && profile?.type === "STOREFRONT_DOMAIN_BUNDLE" &&
+      profile.baselineCode === code && active.includes(profile.owner));
+    if (selected.length !== 1) return configured;
+    const [[profileCode, profile]] = selected;
+    const baseline = this.applicationPreparationRecipe(profile.owner, profileCode, { declarationOnly: true })?.baseline;
+    if (baseline === undefined) return configured;
+    if (!baseline || Object.keys(baseline).sort().join(",") !== "releaseCode,releaseVersion,sourceVersion" ||
+        typeof baseline.releaseCode !== "string" || !baseline.releaseCode.startsWith(profile.owner + ":") ||
+        !/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(baseline.releaseCode.slice(profile.owner.length + 1)) ||
+        typeof baseline.releaseVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(baseline.releaseVersion) ||
+        typeof baseline.sourceVersion !== "string" || !baseline.sourceVersion)
+      throw this.error("ERR_IMP_00003", "Storefront Sample baseline selection is invalid");
+    return { ...baseline, dataType: "sample", ...configured };
+  },
+
+  /**
+   * Selects direct operational Sample steps from the chosen storefront packs' owner recipes.
+   * @param {Set<string>} alreadySelected Locally active or explicitly selected owners.
+   * @returns {Object[]} Inactive Sample section selectors for this exact receiver.
+   */
+  operationalSampleContributions: function (alreadySelected) {
+    const role = CONFIG.get("runtimeRole");
+    if (role?.publication !== "OPERATIONAL") return [];
+    const compositions = Object.values(CONFIG.get("activeModules")?.compositions || {})
+      .filter(composition => Array.isArray(composition?.domains) &&
+        composition.domains.some(domain => domain?.projectPack));
+    if (!compositions.length) return [];
+    const bindings = SERVICE.DefaultConfigurationBindingService;
+    const initializer = SERVICE.DefaultFrameworkInitializerService;
+    const ownership = SERVICE.DefaultDeploymentModuleOwnershipService;
+    if (!bindings?.resolveDomainComposition || !initializer?.getPropertyBindingContext || !ownership?.peerAliases)
+      return [];
+
+    const packs = new Set(compositions.flatMap(composition =>
+      bindings.resolveDomainComposition(composition).projectPacks));
+    const context = initializer.getPropertyBindingContext(__filename);
+    const aliases = ownership.peerAliases(context);
+    const receiver = aliases?.[context.serverCode];
+    if (!receiver || !context.readModuleProperty) return [];
+    const unique = new Set(receiver.filter(alias =>
+      Object.values(aliases).filter(names => names.includes(alias)).length === 1));
+
+    return [...packs].filter(moduleName => !alreadySelected.has(moduleName)).flatMap(moduleName => {
+      const owner = NODICS.getRawModule(moduleName);
+      if (owner?.name !== moduleName || owner.metaData?.nodics?.kind !== "content-pack") return [];
+      const configured = context.readModuleProperty(moduleName,
+        ["backofficeApplicationInitialization", "profiles"], { optionalProperty: true });
+      const profiles = this.storefrontPreparationProfiles(configured, [moduleName]);
+      const sections = new Set();
+      for (const [code, profile] of Object.entries(profiles || {})) {
+        if (profile?.owner !== moduleName || profile.type !== "STOREFRONT_DOMAIN_BUNDLE" ||
+            profile.enabled === false || profile.preparationSelection !== undefined ||
+            profile.releaseSelections !== undefined) continue;
+        const packages = profile.dataPackages === undefined
+          ? this.applicationPreparationRecipe(moduleName, code, { declarationOnly: true })?.dataPackages
+          : profile.dataPackages;
+        if (!Array.isArray(packages)) continue;
+        if (packages.length > 256)
+          throw this.error("ERR_IMP_00003", "Storefront preparation release selection exceeds bounds");
+        for (const step of packages) {
+          if (!step || step.enabled === false || step.useOwnerRelease === true ||
+              step.runtimeTarget !== undefined || step.publicationSource !== undefined ||
+              step.targetAuthority !== undefined || !unique.has(step.targetServer) ||
+              (step.targetRuntimeRole !== undefined && step.targetRuntimeRole !== role.code) ||
+              (step.dataType !== undefined && step.dataType !== "sample") ||
+              step.manifestPath !== undefined || step.publicationPlan !== undefined ||
+              typeof step.code !== "string" || !step.code.startsWith(moduleName + ":")) continue;
+          const section = step.code.slice(moduleName.length + 1);
+          if (/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(section)) sections.add(section);
+        }
+      }
+      return sections.size ? [{ moduleName, sections: [...sections], sampleOnly: true }] : [];
+    });
+  },
+
+  /**
+   * Checks fresh manifest metadata for a recipe's detached operational Sample.
+   * @param {Object} section Current aggregate manifest section.
+   * @returns {boolean} Whether the section qualifies for recipe-based discovery.
+   */
+  isOperationalRecipeSample: function (section) {
+    return section?.kind === "DATA_RELEASE" && section.dataType === "sample" &&
+      section.selectionPolicy === "EXPLICIT" &&
+      section.destinationRole === CONFIG.get("runtimeRole")?.code &&
+      ["REFERENCE", "OPERATIONAL_VERSIONED"].includes(section.lifecycle);
+  },
+
+  /** Reads selected employee-site release coordinates from the receiving CMS baseline's own manifest. */
+  employeeWorkspaceBaselines: function (configuration, role, placements) {
+    const selected = new Map((configuration.contributions || []).map(item => [item.moduleName, item.sections]));
+    const active = new Set(NODICS.getActiveModules() || []);
+    const result = new Map();
+    for (const baseline of Object.values(CONFIG.get("cms")?.publication?.baselines || {})) {
+      if (baseline?.rootType !== "site" || !baseline.rootCode || !baseline.releaseVersion ||
+          !Array.isArray(baseline.employeeCompositionPaths) || !baseline.employeeCompositionPaths.length ||
+          typeof baseline.releaseCode !== "string") continue;
+      const [ownerName, sectionCode, extra] = baseline.releaseCode.split(":");
+      if (extra !== undefined || !ownerName || !sectionCode ||
+          (!active.has(ownerName) && !selected.get(ownerName)?.includes(sectionCode))) continue;
+      const owner = NODICS.getRawModule(ownerName);
+      if (owner?.name !== ownerName || !owner.path) continue;
+      const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
+      const section = manifest?.sections?.[sectionCode], review = section?.publicationReview;
+      if (section?.kind !== "DATA_RELEASE" || section.version !== baseline.releaseVersion ||
+          section.destinationRole !== role.code || review?.sourceRole !== role.code ||
+          review.siteCode !== baseline.rootCode || !review.catalogCode || !review.targetRole) continue;
+      const targets = new Set(placements.filter(item => item.runtimeRole?.code === review.targetRole &&
+        item.runtimeRole.publication === "ONLINE" && item.modules.includes("cms") &&
+        !item.remoteModules?.includes("cms")).map(item => item.serverCode));
+      if (targets.size === 1) result.set(baseline.releaseCode, review);
+    }
+    return result;
+  },
+
+  /** Checks one detached Core against the explicitly named, receiver-selected employee presentation baseline. */
+  isEmployeeWorkspaceCore: function (section, moduleName, baselines) {
+    const baseline = baselines.get(section?.workspacePresentationFor);
+    const review = section?.publicationReview;
+    const environment = String(CONFIG.get("environment")?.class || "").toUpperCase();
+    return Boolean(baseline && section.kind === "DATA_RELEASE" && section.dataType === "core" &&
+      section.owningDomain === moduleName && section.lifecycle === "PUBLISHABLE" &&
+      section.selectionPolicy === "EXPLICIT" && section.versioningPolicy === "IMMUTABLE" &&
+      section.publicationPolicy === "REQUIRED" && section.initialPublicationPolicy === "ADMIN_INITIATED" &&
+      !section.installer && Array.isArray(section.environmentScope) &&
+      (section.environmentScope.includes("ALL") || section.environmentScope.includes(environment)) &&
+      section.destinationRole === baseline.sourceRole && review?.sourceRole === baseline.sourceRole &&
+      review.targetRole === baseline.targetRole && review.siteCode === baseline.siteCode &&
+      review.catalogCode === baseline.catalogCode);
+  },
+
+  /** Discovers only approved presentation sections from capabilities actually hosted in this deployment. */
+  employeeWorkspaceContributions: function (configuration, explicitOwners) {
+    const role = CONFIG.get("runtimeRole");
+    if (configuration.types?.core?.enabled === false || role?.publication !== "STAGED" ||
+        !NODICS.getActiveModules?.().includes("cms") || !CONFIG.get("cms")?.publication?.baselines) return [];
+    const context = SERVICE.DefaultFrameworkInitializerService?.getPropertyBindingContext?.(__filename);
+    const topology = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.();
+    if (!context?.projectCode || !context.environmentCode || !context.serverCode || !Array.isArray(topology)) return [];
+    const placements = topology.filter(item => item.projectCode === context.projectCode &&
+      item.environmentCode === context.environmentCode);
+    const sources = placements.filter(item => item.runtimeRole?.code === role.code && item.runtimeRole.publication === "STAGED" &&
+      item.modules.includes("cms") && !item.remoteModules?.includes("cms"));
+    if (new Set(sources.map(item => item.serverCode)).size !== 1 ||
+        !sources.some(item => item.serverCode === context.serverCode &&
+          (item.nodeCode || null) === (context.nodeCode || null))) return [];
+    const baselines = this.employeeWorkspaceBaselines(configuration, role, placements);
+    if (!baselines.size) return [];
+    const peers = placements.filter(item => item.serverCode !== context.serverCode);
+    const modules = new Set(peers.flatMap(item => item.modules.filter(name => !item.remoteModules?.includes(name))));
+    const ownership = SERVICE.DefaultDeploymentModuleOwnershipService;
+    const capabilities = new Set([...new Set(peers.map(item => item.runtimeRole?.publication))]
+      .flatMap(publication => ownership.selectedModuleMetadata("kind", publication))
+      .filter(entry => entry.value === "capability").map(entry => entry.moduleName));
+    const resolveOwner = SERVICE.DefaultModuleRegistrationAgentService.createOwnershipSourceResolver();
+    const result = [];
+    for (const moduleName of [...modules].sort()) {
+      if (explicitOwners.has(moduleName) || !capabilities.has(moduleName)) continue;
+      const owner = resolveOwner(moduleName);
+      if (owner?.name !== moduleName || !owner.path || owner.metaData?.nodics?.kind !== "capability") continue;
+      const allowed = configuration.contributionDefaults?.[moduleName]?.workspacePresentations;
+      if (allowed !== undefined && (!Array.isArray(allowed) || !allowed.length)) continue;
+      let manifest;
+      try { manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json")); }
+      catch { continue; } // An unverified detached manifest cannot contribute any workspace.
+      const sections = Object.entries(manifest?.sections || {}).filter(([code, section]) =>
+        (allowed === undefined || allowed.includes(code)) && this.isEmployeeWorkspaceCore(section, moduleName, baselines)
+      ).map(([code]) => code);
+      if (sections.length) result.push({ moduleName, sections, active: false, workspaceBaselines: baselines, workspaceOwner: owner });
+    }
+    return result;
+  },
+
+  /** Resolves active owners plus selected inactive recipes without activating their runtime behavior. */
+  discoveryOwners: function (requestedType) {
     let active = new Set(NODICS.getActiveModules() || []);
-    let configured = this.configuration().contributions || [];
+    const configuration = this.configuration();
+    const configured = configuration.contributions || [];
     if (!Array.isArray(configured))
       throw this.error(
         "ERR_IMP_00003",
@@ -2991,7 +4040,20 @@ module.exports = {
         { moduleName: moduleName, active: true },
       ]),
     );
-    configured.forEach((selector) => {
+    const selected = new Set([...active, ...configured.map(selector => selector?.moduleName)]);
+    const workspaceRecipes = !requestedType || requestedType === "core"
+      ? this.employeeWorkspaceContributions(configuration, selected) : [];
+    const processRecipes = !requestedType || requestedType === "init"
+      ? this.processDefinitionContributions(configuration, selected)
+      : [];
+    processRecipes.forEach(selector => selected.add(selector.moduleName));
+    const initRecipes = !requestedType || requestedType === "init"
+      ? this.accessDefinitionContributions(configuration, selected)
+      : [];
+    const sampleRecipes = !requestedType || requestedType === "sample"
+      ? this.operationalSampleContributions(selected)
+      : [];
+    [...configured, ...processRecipes, ...initRecipes, ...sampleRecipes].forEach((selector) => {
       if (
         !selector ||
         typeof selector !== "object" ||
@@ -3011,28 +4073,29 @@ module.exports = {
       selectors.set(
         selector.moduleName,
         Object.assign({}, selector, {
-          active: existing && existing.active === true,
+          active: existing?.active === true,
         }),
       );
     });
-    return Array.from(selectors.values());
+    return [...selectors.values(), ...workspaceRecipes];
   },
 
   /** Inspects one aggregate section under normal discovery admission, with fresh source checks and no retained evidence. */
   discoverManifestRelease: function (reference, dataType) {
     this.validateDataType(dataType);
-    const selector = this.discoveryOwners().find(
+    const selector = this.discoveryOwners(dataType).find(
       (item) => item.moduleName === reference?.moduleName,
     );
     if (
       !selector ||
+      (selector.initOnly && dataType !== "init") ||
       (!selector.active && !selector.sections.includes(reference.sectionCode))
     )
       throw this.error(
         "ERR_IMP_00004",
         "Data release owner or section is not selected",
       );
-    const owner = NODICS.getRawModule(selector.moduleName);
+    const owner = selector.workspaceOwner || NODICS.getRawModule(selector.moduleName);
     if (!owner?.path)
       throw this.error("ERR_IMP_00004", "Data release owner is unavailable");
     const manifestPath = path.join(owner.path, "data", "manifest.json");
@@ -3041,13 +4104,16 @@ module.exports = {
     if (
       !section ||
       section.kind !== "DATA_RELEASE" ||
-      section.dataType !== dataType
+      section.dataType !== dataType ||
+      (selector.processOnly && !this.isProcessDefinition(section)) ||
+      (selector.sampleOnly && !this.isOperationalRecipeSample(section)) ||
+      (selector.workspaceBaselines && !this.isEmployeeWorkspaceCore(section, owner.name, selector.workspaceBaselines))
     )
       throw this.error(
         "ERR_IMP_00003",
         "Data release section is unavailable or has a different data type",
       );
-    return this.inspectManifest(
+    const release = this.inspectManifest(
       owner,
       dataType,
       manifestPath,
@@ -3055,7 +4121,37 @@ module.exports = {
       reference.sectionCode,
       !selector.active,
       aggregate.retainedRoots?.[section.sourceRoot],
+      aggregate.sections,
     );
+    if (selector.workspaceOwner) this.pinDetachedSource(release, owner, {
+      moduleName: release.moduleName, sectionCode: release.sectionCode, version: release.version, checksum: release.checksum,
+    }, true);
+    if (selector.processOnly) deployedProcessSelections.set(release, selector.requiresActionApproval === true);
+    return release;
+  },
+
+  /**
+   * Projects named release sources on the current receiver without installing data or checking durable approvals.
+   * @param {Object[]} selections Exact module, section and type plus optional owner installer and JSON payload name.
+   * @returns {Object[]} Destination-compatible source coordinates and verified requested installer inputs.
+   */
+  projectSourceSections: function (selections) {
+    const types = new Map(), matches = [];
+    for (const selection of selections) {
+      const { moduleName, sectionCode, dataType, installer, payloadName } = selection;
+      if (!types.has(dataType)) types.set(dataType, this.discoverReleases(dataType));
+      const candidates = types.get(dataType).filter(item => item.moduleName === moduleName && item.sectionCode === sectionCode);
+      if (!candidates.length) continue;
+      const [release] = candidates;
+      if (candidates.length !== 1 || !release.checksum) throw this.error("ERR_IMP_00003", "Release source is ambiguous or invalid");
+      if (!this.isDestinationCompatible(release)) continue;
+      const { version, checksum, selectionPolicy, capability } = release;
+      const source = { moduleName, sectionCode, dataType, version, checksum, selectionPolicy, capability,
+        moduleRoot: this.releaseSourceOwner(release).path };
+      if (installer || payloadName) source.payload = this.readContributionSourcePayload(release, installer, payloadName, { catalogue: true });
+      matches.push(source);
+    }
+    return matches;
   },
 
   /** Discovers active loader-owned releases and explicitly selected destination-qualified contributions. */
@@ -3063,8 +4159,10 @@ module.exports = {
     if (requestedType) this.validateDataType(requestedType);
     let releases = [];
     let discovery = { order: 0 };
-    this.discoveryOwners().forEach((selector) => {
-      let rawModule = NODICS.getRawModule(selector.moduleName);
+    this.discoveryOwners(requestedType).forEach((selector) => {
+      if (selector.initOnly && requestedType && requestedType !== "init") return;
+      if (selector.sampleOnly && requestedType && requestedType !== "sample") return;
+      let rawModule = selector.workspaceOwner || NODICS.getRawModule(selector.moduleName);
       if (!rawModule || !rawModule.path) return;
       let aggregatePath = path.join(rawModule.path, "data", "manifest.json");
       let aggregate;
@@ -3080,12 +4178,18 @@ module.exports = {
               entry[1] &&
               entry[1].kind === "DATA_RELEASE" &&
               (!requestedType || entry[1].dataType === requestedType) &&
+              (!selector.initOnly || entry[1].dataType === "init") &&
+              (!selector.processOnly || this.isProcessDefinition(entry[1])) &&
+              (!selector.sampleOnly || this.isOperationalRecipeSample(entry[1])) &&
+              (!selector.workspaceBaselines || this.isEmployeeWorkspaceCore(entry[1], rawModule.name, selector.workspaceBaselines)) &&
               (selector.active || selector.sections.includes(entry[0])),
           )
         : [];
       if (aggregateError) {
         let types = ["init", "core", "sample"].filter(
-          (type) => !requestedType || requestedType === type,
+          (type) => (!requestedType || requestedType === type) &&
+            (!selector.initOnly || type === "init") && (!selector.sampleOnly || type === "sample") &&
+            (!selector.workspaceBaselines || type === "core"),
         );
         types.forEach((dataType) =>
           releases.push(
@@ -3103,8 +4207,7 @@ module.exports = {
       if (aggregate) {
         sections.forEach((entry) => {
           try {
-            releases.push(
-              Object.assign(
+            const release = Object.assign(
                 this.inspectManifest(
                   rawModule,
                   entry[1].dataType,
@@ -3114,10 +4217,15 @@ module.exports = {
                   !selector.active,
                   aggregate.retainedRoots &&
                     aggregate.retainedRoots[entry[1].sourceRoot],
+                  aggregate.sections,
                 ),
                 { discoveryOrder: discovery.order++ },
-              ),
             );
+            if (selector.workspaceOwner) this.pinDetachedSource(release, rawModule, {
+              moduleName: release.moduleName, sectionCode: release.sectionCode, version: release.version, checksum: release.checksum,
+            }, true);
+            if (selector.processOnly) deployedProcessSelections.set(release, selector.requiresActionApproval === true);
+            releases.push(release);
           } catch (error) {
             releases.push(
               Object.assign(
@@ -3178,7 +4286,7 @@ module.exports = {
 
   /** Preserves logical delta order when an immutable successor moves to a later physical source root. */
   releaseSequence: function (release) {
-    const pattern = /^(?:init|core|sample)-v(\d{3})$/;
+    const pattern = /^(?:init|core|sample|docs)-v(\d{3})$/;
     const match =
       pattern.exec(release.sectionCode || "") ||
       pattern.exec(release.sourceRoot || "");
@@ -3300,6 +4408,9 @@ module.exports = {
 
   /** Reads and validates the aggregate manifest envelope when a module owns a data directory. */
   readAggregateManifest: function (rawModule, manifestPath) {
+    const owner = rawModule.path || path.dirname(path.dirname(manifestPath));
+    if (!isUnlinkedOwnedPath(owner, manifestPath))
+      throw this.error("ERR_IMP_00003", "Data release manifest symlink paths are not allowed");
     if (!fs.existsSync(manifestPath)) return undefined;
     let manifest;
     try {
@@ -3310,10 +4421,9 @@ module.exports = {
         "Aggregate data manifest JSON is invalid for module " + rawModule.name,
       );
     }
-    let allowedContracts = this.configuration().allowedContractVersions || [2];
     if (
       !manifest ||
-      !allowedContracts.includes(manifest.contractVersion) ||
+      !this.admitsManifestContract(manifest.contractVersion) ||
       manifest.module !== rawModule.name
     ) {
       throw this.error(
@@ -3344,7 +4454,7 @@ module.exports = {
   sourceRootFiles: function (dataRoot, sourceRoot) {
     if (
       typeof sourceRoot !== "string" ||
-      !/^(init|core|sample)(-v\d{3})?$/.test(sourceRoot)
+      !/^(?:(?:init|core|sample)(?:-v\d{3})?|docs-v\d{3})$/.test(sourceRoot)
     ) {
       throw this.error("ERR_IMP_00003", "Data release sourceRoot is invalid");
     }
@@ -3475,13 +4585,13 @@ module.exports = {
           !Object.keys(files).some((file) => file.startsWith(root + "/"))
         )
           continue;
-        const active = this.retainedSectionSource(section);
+        const active = this.retainedSectionSource(section, { activeContribution: true });
         if (active.sourceRoot !== root)
           fail("active section claims another source root");
         for (const [file, hash] of Object.entries(active.files)) {
           if (
             claimedFiles.has(file) ||
-            (retained.scope !== "SECTIONS" && actual[file] !== hash)
+            ((retained.scope !== "SECTIONS" || section.kind === "SOURCE_CONTRIBUTION") && actual[file] !== hash)
           )
             fail("active and retained ownership conflict: " + file);
           claimedFiles.add(file);
@@ -3503,13 +4613,14 @@ module.exports = {
     return new Set(Object.keys(manifest.retainedRoots));
   },
 
-  /** Normalizes existing data-release and content-pack fields for retention without changing their identities. */
-  retainedSectionSource: function (section) {
+  /** Checks retained release identities and disjoint file claims from active, non-executable source contributions. */
+  retainedSectionSource: function (section, { activeContribution = false } = {}) {
     const isMap = (value) =>
       value && typeof value === "object" && !Array.isArray(value);
     if (
       !isMap(section) ||
-      !["DATA_RELEASE", "CONTENT_PACK"].includes(section.kind) ||
+      (!["DATA_RELEASE", "CONTENT_PACK"].includes(section.kind) &&
+        !(activeContribution && section.kind === "SOURCE_CONTRIBUTION")) ||
       !/^\d+\.\d+\.\d+$/.test(section.version || "")
     ) {
       throw this.error("ERR_IMP_00003", "Retained release section is invalid");
@@ -3522,7 +4633,7 @@ module.exports = {
       section.kind === "CONTENT_PACK" ? section.generatedHashes : section.files;
     if (
       typeof sourceRoot !== "string" ||
-      !/^(init|core|sample)(-v\d{3})?$/.test(sourceRoot) ||
+      !/^(?:(?:init|core|sample)(?:-v\d{3})?|docs-v\d{3})$/.test(sourceRoot) ||
       !isMap(files) ||
       !Object.keys(files).length ||
       Object.entries(files).some(
@@ -3614,6 +4725,7 @@ module.exports = {
     sectionCode,
     lifecycleRequired,
     retainedSource,
+    aggregateSections,
   ) {
     let releaseRoot = path.dirname(manifestPath);
     let manifest;
@@ -3621,6 +4733,8 @@ module.exports = {
       manifest = aggregateSection;
     } else {
       try {
+        if (!isUnlinkedOwnedPath(rawModule.path || path.dirname(releaseRoot), manifestPath))
+          throw this.error("ERR_IMP_00003", "Data release manifest symlink paths are not allowed");
         manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
       } catch (error) {
         throw this.error(
@@ -3635,10 +4749,7 @@ module.exports = {
     let isAggregate = Boolean(aggregateSection);
     if (
       !manifest ||
-      (!isAggregate &&
-        !(this.configuration().allowedContractVersions || [2]).includes(
-          manifest.contractVersion,
-        )) ||
+      (!isAggregate && !this.admitsManifestContract(manifest.contractVersion)) ||
       (!isAggregate && manifest.module !== rawModule.name) ||
       (isAggregate && manifest.kind !== "DATA_RELEASE") ||
       manifest.dataType !== dataType ||
@@ -3687,17 +4798,27 @@ module.exports = {
     ) {
       throw this.error("ERR_IMP_00003", "Data release sourceRoot is invalid");
     }
+    const excludedFiles = new Set(Object.values(retainedSource?.sections || {})
+      .flatMap(section => Object.keys(this.retainedSectionSource(section).files)));
+    const inSourceRoot = file => file.startsWith(sourceRoot + "/") ? file : sourceRoot + "/" + file;
+    const claimedFiles = new Set(Object.keys(manifest.files || {}).map(inSourceRoot));
+    const siblings = Object.entries(aggregateSections || {}).filter(([code, section]) =>
+      code !== sectionCode && (section?.sourceRoot || section?.contentPath) === sourceRoot);
+    for (const [, sibling] of siblings) {
+      for (const file of Object.keys(sibling.files || sibling.generatedHashes || {})) {
+        // A file explicitly shared by both sections belongs to each selected release.
+        const relative = inSourceRoot(file);
+        if (!claimedFiles.has(relative)) excludedFiles.add(relative);
+      }
+    }
     let files = this.currentReleaseFiles(
       rawModule,
       releaseRoot,
       sourceRoot,
       manifest.files,
       isAggregate,
-      retainedSource
-        ? Object.values(retainedSource.sections).flatMap((section) =>
-            Object.keys(this.retainedSectionSource(section).files),
-          )
-        : [],
+      [...excludedFiles],
+      siblings.length > 0,
     );
     let descriptor = this.releaseDescriptor(
       releaseRoot,
@@ -3709,7 +4830,7 @@ module.exports = {
     if (
       fileNames.length === 0 ||
       fileNames.length >
-        Number(this.configuration().maximumFilesPerRelease || 1024)
+        this.releaseLimit("maximumFilesPerRelease")
     ) {
       throw this.error("ERR_IMP_00003", "Data release file count is invalid");
     }
@@ -3767,11 +4888,13 @@ module.exports = {
     declaredFiles,
     isAggregate,
     excludedFiles = [],
+    sharedSource = false,
   ) {
     let sourceFolder = isAggregate
       ? path.resolve(releaseRoot, sourceRoot)
       : releaseRoot;
     if (
+      !isUnlinkedOwnedPath(rawModule.path || (isAggregate ? releaseRoot : path.dirname(releaseRoot)), sourceFolder) ||
       !fs.existsSync(sourceFolder) ||
       !fs.statSync(sourceFolder).isDirectory()
     ) {
@@ -3799,7 +4922,7 @@ module.exports = {
         return result;
       }, {});
     let declaredNames = Object.keys(declaredFiles || {});
-    if (declaredNames.length === 0) return allFiles;
+    if (declaredNames.length === 0) return sharedSource ? {} : allFiles;
     let selected = declaredNames.reduce((result, relativeFile) => {
       let releaseFile =
         isAggregate && !relativeFile.startsWith(sourceRoot + "/")
@@ -3810,11 +4933,12 @@ module.exports = {
     }, {});
     if (Object.keys(selected).length === Object.keys(allFiles).length)
       return selected;
-    this.expandFilesFromHeaderPrefixes(selected, allFiles, releaseRoot);
+    const mediaPrefixes = new Set();
+    this.expandFilesFromHeaderPrefixes(selected, allFiles, releaseRoot, mediaPrefixes);
     if (Object.keys(selected).length === Object.keys(allFiles).length)
       return selected;
-    this.expandMediaAssetFiles(selected, allFiles, releaseRoot);
-    return Object.keys(selected).length > 0 ? selected : allFiles;
+    this.expandMediaAssetFiles(selected, allFiles, releaseRoot, mediaPrefixes, sourceFolder);
+    return sharedSource || Object.keys(selected).length > 0 ? selected : allFiles;
   },
 
   /** Reads optional source-side release descriptor metadata without making it import payload. */
@@ -3874,20 +4998,21 @@ module.exports = {
       .flatMap((entry) => {
         let relative = prefix ? prefix + "/" + entry.name : entry.name;
         let absolute = path.join(folder, entry.name);
-        if (fs.lstatSync(absolute).isSymbolicLink()) {
+        const member = fs.lstatSync(absolute);
+        if (member.isSymbolicLink()) {
           throw this.error(
             "ERR_IMP_00003",
             "Data release symlink paths are not allowed: " + relative,
           );
         }
-        return entry.isDirectory()
-          ? this.collectReleaseFiles(absolute, relative)
-          : [relative];
+        if (member.isDirectory()) return this.collectReleaseFiles(absolute, relative);
+        if (!member.isFile()) throw this.error("ERR_IMP_00003", "Data release requires regular files");
+        return [relative];
       });
   },
 
   /** Adds record files referenced by selected headers through options.dataFilePrefix. */
-  expandFilesFromHeaderPrefixes: function (selected, allFiles, releaseRoot) {
+  expandFilesFromHeaderPrefixes: function (selected, allFiles, releaseRoot, mediaPrefixes) {
     let prefixes = new Set();
     Object.keys(selected)
       .filter(
@@ -3897,6 +5022,7 @@ module.exports = {
         this.collectDataFilePrefixes(
           this.requireReleaseFile(path.resolve(releaseRoot, file)),
           prefixes,
+          mediaPrefixes,
         ),
       );
     if (prefixes.size === 0) return selected;
@@ -3917,28 +5043,43 @@ module.exports = {
     return selected;
   },
 
-  /** Collects every dataFilePrefix declared by nested header objects. */
-  collectDataFilePrefixes: function (value, prefixes) {
-    if (!value || typeof value !== "object") return prefixes;
-    if (
-      value.options &&
-      typeof value.options.dataFilePrefix === "string" &&
-      value.options.dataFilePrefix.trim()
-    ) {
-      prefixes.add(value.options.dataFilePrefix.trim());
+  /** Resolves the selected nImport media hydration contract during runtime or offline source inspection. */
+  mediaReleaseHydration: function () {
+    return (typeof SERVICE !== "undefined" && SERVICE.DefaultMediaReleaseAssetHydrationService) || mediaHydration;
+  },
+
+  /** Reads the same record prefix as the local and system importers from each declared header. */
+  collectDataFilePrefixes: function (headers, prefixes, mediaPrefixes) {
+    for (const [moduleName, definitions] of Object.entries(headers || {})) {
+      for (const [name, header] of Object.entries(definitions || {})) {
+        if (!header?.options) continue;
+        const prefix = header.options.dataFilePrefix || name;
+        if (typeof prefix !== "string" || !prefix.length) continue;
+        prefixes.add(prefix);
+        if (mediaPrefixes && this.mediaReleaseHydration().isMediaSchemaRequest({
+          header: {options: {...header.options, moduleName}}
+        })) mediaPrefixes.add(prefix);
+      }
     }
-    Object.values(value).forEach((child) =>
-      this.collectDataFilePrefixes(child, prefixes),
-    );
     return prefixes;
   },
 
-  /** Adds physical asset files referenced by selected media records. */
-  expandMediaAssetFiles: function (selected, allFiles, releaseRoot) {
+  /** Adds the exact source-relative asset consumed by hydration for each selected media record. */
+  expandMediaAssetFiles: function (selected, allFiles, releaseRoot, mediaPrefixes, sourceFolder) {
+    if (!mediaPrefixes) {
+      mediaPrefixes = new Set();
+      for (const file of Object.keys(selected)) {
+        if (file.split("/").includes("headers") && file.endsWith(".js"))
+          this.collectDataFilePrefixes(this.requireReleaseFile(path.resolve(releaseRoot, file)), new Set(), mediaPrefixes);
+      }
+    }
+    if (mediaPrefixes.size === 0) return selected;
+    const prefixes = [...mediaPrefixes];
     let sourceFiles = new Set();
     Object.keys(selected)
       .filter(
-        (file) => file.split("/").includes("records") && file.endsWith(".js"),
+        (file) => file.split("/").includes("records") && file.endsWith(".js") &&
+          prefixes.some(prefix => path.basename(file).startsWith(prefix)),
       )
       .forEach((file) =>
         this.collectAssetSourceFiles(
@@ -3946,28 +5087,22 @@ module.exports = {
           sourceFiles,
         ),
       );
-    sourceFiles.forEach((sourceFile) => {
-      Object.keys(allFiles).forEach((file) => {
-        if (file.endsWith("/" + sourceFile) || file === sourceFile)
-          selected[file] = allFiles[file];
-      });
-    });
+    for (const sourceFile of sourceFiles) {
+      const relative = path.relative(releaseRoot, path.resolve(sourceFolder || releaseRoot, sourceFile)).split(path.sep).join("/");
+      if (Object.hasOwn(allFiles, relative)) selected[relative] = allFiles[relative];
+    }
     return selected;
   },
 
-  /** Collects declarative media asset source files from JS data objects. */
-  collectAssetSourceFiles: function (value, sourceFiles) {
-    if (!value || typeof value !== "object") return sourceFiles;
-    if (
-      value.asset &&
-      typeof value.asset.sourceFile === "string" &&
-      value.asset.sourceFile.trim()
-    ) {
-      sourceFiles.add(value.asset.sourceFile.trim());
+  /** Reads the same asset descriptor as hydration from each selected media record. */
+  collectAssetSourceFiles: function (records, sourceFiles) {
+    const hydration = this.mediaReleaseHydration();
+    for (const record of Object.values(records || {})) {
+      if (!record || typeof record !== "object") continue;
+      const source = hydration.resolveAssetDescriptor(record)?.sourceFile;
+      if (typeof source === "string" && source.trim())
+        sourceFiles.add(hydration.assertSafeRelativePath(source));
     }
-    Object.values(value).forEach((child) =>
-      this.collectAssetSourceFiles(child, sourceFiles),
-    );
     return sourceFiles;
   },
 
@@ -4281,6 +5416,8 @@ module.exports = {
   ) {
     let manifest = {};
     try {
+      if (!isUnlinkedOwnedPath(rawModule.path || path.dirname(path.dirname(manifestPath)), manifestPath))
+        throw this.error("ERR_IMP_00003", "Data release manifest symlink paths are not allowed");
       manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
       if (manifest.sections && manifest.sections[sectionCode])
         manifest = manifest.sections[sectionCode];
@@ -4355,7 +5492,9 @@ module.exports = {
       );
     for (const release of plan.releases) {
       if (release.sourceOnly || release.installer) continue;
-      const canonical = canonicalReleases.filter(
+      const sources = retainedFirstInstallSources.has(release)
+        ? [this.retainedFirstInstallSource(release, release)] : canonicalReleases;
+      const canonical = sources.filter(
         (item) =>
           !item.invalidManifest &&
           item.releaseCode === release.releaseCode &&
@@ -4420,15 +5559,30 @@ module.exports = {
                   "enterpriseRole",
                   "principalScopeAssignment",
                 ].includes(options.schemaName) || serviceScopes;
+              // Only one checksummed, explicitly selected Profile Init source may admit its own dedicated grant rows.
+              let dedicatedRecords;
+              if (!authorityPartition && deployment && this.isDedicatedDeploymentRelease(canonical[0]) &&
+                  Array.isArray(options.tenants) && options.tenants.length === 1 && options.tenants[0] === plan.tenant) {
+                const prefix = options.dataFilePrefix || name;
+                const datasets = canonical[0].declaredFiles.filter(file =>
+                  file.split("/").includes("records") && file.endsWith(".js") && path.basename(file).startsWith(prefix));
+                if (datasets.length !== 1) throw this.error("ERR_IMP_00003", "Dedicated deployment source must identify one dataset");
+                const rows = Object.values(this.requireReleaseFile(path.resolve(owner.path, "data", datasets[0])) || {});
+                dedicatedRecords = new Map(rows.map(row => [row?.code, structuredClone(row)]));
+                if (!rows.length || rows.length > 1000 || rows.length !== dedicatedRecords.size ||
+                    rows.some(row => !row?.code || row.tenantCode !== plan.tenant))
+                  throw this.error("ERR_IMP_00003", "Dedicated deployment records require unique identities in the selected tenant");
+              }
               if (
                 (reference || bootstrap || deployment || serviceScopes) &&
-                (authorityPartition || !authorityOwned)
+                (authorityPartition || !authorityOwned || dedicatedRecords)
               ) {
                 identityTargets.push(
                   Object.freeze({
                     moduleName: "profile",
                     schemaName: options.schemaName,
                     operation: options.operation,
+                    dedicatedRecords,
                     dataFilePrefix: options.dataFilePrefix || name,
                     tenants: Array.isArray(options.tenants)
                       ? Object.freeze(options.tenants.slice())
@@ -4559,11 +5713,24 @@ module.exports = {
           "Data release installer is unavailable: " + release.installer,
         );
       }
-      results.push(
-        await provider.installContribution(
-          Object.assign({}, request, { contribution: release }),
-        ),
-      );
+      const contributionRequest = { ...request, contribution: release };
+      delete contributionRequest.ownerMemberRecovery;
+      const execution = identityReleaseExecution.getStore();
+      if (execution?.active && execution.request === request) {
+        execution.contributionRequest = contributionRequest;
+        execution.contributionInstaller = release.installer;
+        if (execution.memberRecovery?.command?.releaseCode === release.releaseCode &&
+            execution.memberRecovery.command.checksum === release.checksum)
+          contributionRequest.ownerMemberRecovery = execution.memberRecovery;
+      }
+      try {
+        results.push(await provider.installContribution(contributionRequest));
+      } finally {
+        if (execution?.contributionRequest === contributionRequest) {
+          delete execution.contributionRequest;
+          delete execution.contributionInstaller;
+        }
+      }
     }
     if (standard.length > 0) {
       try {
@@ -4586,54 +5753,22 @@ module.exports = {
     return { contributions: results };
   },
 
-  /** Rejects failed or missing generated receipt acknowledgements, including nested write failures. */
-  assertInstallationAcknowledgement: function (response) {
-    if (
-      !/^SUC_/.test(response?.code || "") ||
-      [response, response.result].some(
-        (value) =>
-          value &&
-          (value.error ||
-            value.success === false ||
-            value.acknowledged === false ||
-            value.errors?.length),
-      )
-    ) {
-      throw this.error(
-        "ERR_IMP_00004",
-        "Data installation acknowledgement is unavailable or failed",
-      );
-    }
-  },
-
-  /** Returns durable current installation projections for one tenant. */
+  /** Reads the full routed installation inventory with stable paging and fresh generated evidence. */
   getInstallations: async function (tenant) {
-    let installationService = SERVICE.DefaultDataInstallationService;
-    if (!installationService || typeof installationService.get !== "function") {
-      throw this.error(
-        "ERR_IMP_00004",
-        "Durable data installation service is unavailable",
-      );
-    }
-    let pageSize = 500;
-    let pageNumber = 1;
-    let installations = [];
-    while (true) {
-      let result = await installationService.get({
-        tenant: tenant,
-        query: {},
-        searchOptions: { pageSize: pageSize, pageNumber: pageNumber },
-      });
-      this.assertInstallationAcknowledgement(result);
-      let page = result && result.result;
-      if (!Array.isArray(page))
-        throw this.error(
-          "ERR_IMP_00004",
-          "Data installation read did not return records",
-        );
-      installations = installations.concat(page);
-      if (page.length < pageSize) return installations;
-      pageNumber += 1;
+    const service = SERVICE.DefaultDataInstallationService;
+    if (typeof service?.get !== "function")
+      throw this.error("ERR_IMP_00004", "Durable data installation service is unavailable");
+    const reader = { get: async request => {
+      const response = await service.get(request);
+      if (response?.code !== "SUC_FIND_00000")
+        throw this.error("ERR_IMP_00004", "Data installation acknowledgement is unavailable or failed");
+      return response;
+    } };
+    try {
+      return await readPartitionedGeneratedRows(reader, { tenant, query: {}, options: { recursive: false, skipItemCache: true } }, 500);
+    } catch (error) {
+      if (error.code) throw error;
+      throw this.error("ERR_IMP_00004", "Data installation inventory was not confirmed");
     }
   },
 
@@ -4660,14 +5795,13 @@ module.exports = {
     const response = await service.get({
       tenant: plan.tenant,
       query: { code: code },
-      searchOptions: { limit: 2 },
+      options: { recursive: false, skipItemCache: true },
+      searchOptions: { pageSize: 2, pageNumber: 1 },
     });
-    this.assertInstallationAcknowledgement(response);
-    if (
-      !response ||
-      !Array.isArray(response.result) ||
-      response.result.length > 1
-    ) {
+    if (!isCompleteGeneratedFind(response, 1) || response.result.some(row => row.code !== code ||
+        (row.tenant !== undefined && row.tenant !== plan.tenant) ||
+        (row.environment !== undefined && row.environment !== NODICS.getSelectedEnvironmentName()) ||
+        ["releaseCode", "moduleName", "sectionCode", "dataType"].some(key => row[key] !== undefined && row[key] !== release[key]))) {
       throw this.error(
         "ERR_IMP_00004",
         "Data installation receipt is unavailable or ambiguous",
@@ -4675,6 +5809,15 @@ module.exports = {
     }
     let existing = response.result[0];
     if (status === "RUNNING") {
+      const repair = failedFirstInstallPlans.get(plan);
+      if (!repair && existing?.status === "FAILED" && !existing.version && !existing.checksum &&
+          /^releaseExecution_[a-f0-9]{64}$/.test(existing.executionId || ""))
+        throw this.error("ERR_IMP_00003", "The original recorded first installation requires its operator and owner evidence");
+      if (repair && (!existing || existing.status !== "FAILED" || existing.executionId !== plan.executionId ||
+          existing.code !== repair.originalInstallationCode || existing.revision !== repair.failedInstallationRevision ||
+          existing.version || existing.checksum || existing.runId || existing.installedAt ||
+          existing.availableVersion !== release.version || existing.availableChecksum !== release.checksum))
+        throw this.error("ERR_IMP_00003", "Failed first-use installation changed after owner verification");
       this.validateUpgradePolicy(release, existing);
       const state = this.toCatalogueItem(release, existing, false).status;
       if (
@@ -4743,8 +5886,7 @@ module.exports = {
         },
         model: model,
       });
-      this.assertInstallationAcknowledgement(updated);
-      if (updated.result?.matchedCount !== 1)
+      if (!isConfirmedGeneratedRevisionUpdate(updated))
         throw this.error(
           "ERR_IMP_00004",
           "Data installation update did not confirm its fenced receipt",
@@ -4752,13 +5894,10 @@ module.exports = {
       return updated;
     }
     const saved = await service.save({ tenant: plan.tenant, model: model });
-    this.assertInstallationAcknowledgement(saved);
-    if (
-      saved.result?.code !== code ||
-      saved.result.status !== status ||
-      saved.result.executionId !== plan.executionId ||
-      saved.result.revision !== 1
-    )
+    const stored = confirmedGeneratedInsertRow(saved);
+    if (!stored || stored.code !== code || stored.status !== status ||
+        stored.executionId !== plan.executionId || stored.revision !== 1 ||
+        ["tenant", "environment", "moduleName", "releaseCode", "sectionCode", "dataType"].some(key => stored[key] !== model[key]))
       throw this.error(
         "ERR_IMP_00004",
         "Data installation creation did not confirm its claimed receipt",
@@ -4784,7 +5923,7 @@ module.exports = {
     let status = "NOT_INSTALLED";
     if (installed) {
       let comparison = this.compareVersions(release.version, installed.version);
-      let developmentBaseline = this.isDevelopmentRelease(release.version);
+      const developmentBaseline = this.isDevelopmentRefresh(release, installed);
       status =
         developmentBaseline && release.checksum !== installed.checksum
           ? "UPDATE_AVAILABLE"
@@ -5061,10 +6200,21 @@ module.exports = {
     return repair ? Object.assign({}, repair, { owner: owner }) : undefined;
   },
 
+  /** Only an existing mutable baseline can be refreshed in place. */
+  isDevelopmentRefresh: function (release, installed) {
+    return this.isDevelopmentRelease(release.version) && this.isDevelopmentRelease(installed.version);
+  },
+
   /** Enforces downgrade and same-version checksum policy. */
   validateUpgradePolicy: function (release, installed) {
     if (!installed) return true;
-    if (this.isDevelopmentRelease(release.version)) return true;
+    if (installed.status === "FAILED" && installed.version == null && installed.checksum == null) {
+      // A first attempt records its source before writing. Only those exact bytes can resume.
+      if (installed.availableVersion === release.version &&
+          /^[a-f0-9]{64}$/.test(release.checksum) && installed.availableChecksum === release.checksum)
+        return true;
+      throw this.error("ERR_IMP_00003", "The failed first installation requires its exact attempted version and checksum");
+    }
     let comparison = this.compareVersions(release.version, installed.version);
     if (comparison < 0 && this.configuration().allowDowngrade !== true) {
       throw this.error(
@@ -5072,7 +6222,11 @@ module.exports = {
         "Data release downgrade is not allowed",
       );
     }
-    if (comparison === 0 && release.checksum !== installed.checksum) {
+    if (
+      comparison === 0 &&
+      release.checksum !== installed.checksum &&
+      !this.isDevelopmentRefresh(release, installed)
+    ) {
       throw this.error(
         "ERR_IMP_00003",
         "Data release content changed without a version change",
@@ -5092,6 +6246,22 @@ module.exports = {
     let typePolicy = (this.configuration().types || {})[dataType] || {};
     if (typePolicy.enabled === false)
       throw this.error("ERR_IMP_00002", "Data release type is disabled");
+  },
+
+  /** Validates a bounded operation against the effective nImport policy. Startup receipt review requires the loaded value. */
+  releaseLimit: function (key, { requireConfigured = false } = {}) {
+    const policy = this.configuration();
+    const value = Object.hasOwn(policy, key) || requireConfigured ? policy[key] : releaseDefaults[key];
+    if (!Number.isSafeInteger(value) || value < 1)
+      throw this.error("ERR_IMP_00003", "Release policy requires a positive integer " + key);
+    return value;
+  },
+
+  /** Legacy detached release readers accept only the aggregate contract when no policy was loaded. */
+  admitsManifestContract: function (version) {
+    const allowed = this.configuration().allowedContractVersions;
+    if (allowed === undefined) return version === 2;
+    return Array.isArray(allowed) && allowed.every(Number.isSafeInteger) && allowed.includes(version);
   },
 
   /** Returns effective layered data-release configuration. */
@@ -5142,11 +6312,18 @@ module.exports = {
     };
   },
 
-  /** Resolves trusted tenant context with the established default fallback. */
+  /** Returns the directory-admitted target only for the exact request held by this tenant-group setup. */
+  tenantAccessTarget: function (request) {
+    const admission = tenantAccessRequests.get(request);
+    if (admission && admission.actor === request.authData &&
+        admission.sourceTenant === request.authData?.tenant && admission.tenant === request.tenant)
+      return admission.tenant;
+  },
+
+  /** Uses the routed tenant, a Profile-admitted group target, or a detached internal bootstrap tenant. */
   resolveTenant: function (request) {
-    return (
-      (request && request.tenant) || CONFIG.get("defaultTenant") || "default"
-    );
+    const target = this.tenantAccessTarget(request);
+    return resolveImportTenant(target === undefined ? request : { tenant: target }, () => CONFIG.get("defaultTenant"));
   },
 
   /** Returns whether a release is the mutable pre-release development baseline. */

@@ -35,7 +35,7 @@
             "web": false
         },
         "extends": [
-            "nodics.foundation"
+            "foundation"
         ],
         "functionalModule": {
             "identity": "nodics.copilot",

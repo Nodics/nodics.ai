@@ -11,7 +11,9 @@
 
 /** @module cms/documentation/DefaultCmsDocumentationReaderService
  * @description Projects only currently addressed Online documentation manifests for an authorized employee.
- * @owner cms @layer service */
+ * @owner cms @layer service
+ * @override A later active module can extend DefaultCmsDocumentationReaderService through the service loader using the same artifact name.
+ */
 const docPath = /^\/docs(?:\/[A-Za-z0-9_-]+)+$/;
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -32,7 +34,7 @@ module.exports = {
         const auth = request.authData || {};
         const security = SERVICE.DefaultSecuredRequestPipelineService;
         const settings = delivery.settings();
-        if (publication.enabled !== true || publication.runtimeRole !== 'ONLINE')
+        if (publication.runtimeRole !== 'ONLINE' || !await delivery.immutableDelivery(request))
             throw delivery.error('ERR_CMS_00090', 'Documentation requires Online delivery');
         if (auth.tokenType !== 'access' || auth.principalType !== 'human' || auth.isSystem || auth.runtimeScope ||
             (auth.type !== undefined && auth.type !== 'Employee') || !(auth.loginId || auth.principalId) ||

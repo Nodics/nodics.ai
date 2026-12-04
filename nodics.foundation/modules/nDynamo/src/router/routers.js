@@ -13,7 +13,7 @@
  * @module nodics.foundation/modules/nDynamo/src/router/routers
  * @description Defines nDynamo route registration and HTTP exposure metadata.
  * @layer router
- * @owner nDynamo
+ * @owner dynamo
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -32,8 +32,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/dynamo/class/get/:className',
                 }
             },
             getSnapshot: {
@@ -48,8 +46,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'GET',
-                    url: 'http://host:port/nodics/dynamo/class/snapshot/:type/:className',
                 }
             },
             updateClass: {
@@ -66,8 +62,6 @@ module.exports = {
                     requestType: 'secured',
                     contentType: 'PLAIN|TEXT',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'PUT',
-                    url: 'http://host:port/nodics/dynamo/class/update/:type/:className',
                     body: 'definition of JavaScript litteral object'
                 }
             },
@@ -84,8 +78,6 @@ module.exports = {
                 help: {
                     requestType: 'secured',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    method: 'POST',
-                    url: 'http://host:port/nodics/dynamo/class/execute',
                     body: {
                         className: 'Name of the class',
                         type: 'Type like SERVICE, FACADE, CONTROLLER, UTILS',

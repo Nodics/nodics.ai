@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Canonical promotion documentation import header; shared foundation is selected by the content-pack manifest. */
+/**
+ * @module nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/headers/100_promotionDocumentationRelease003ContentPackHeader
+ * @layer test
+ * @owner nodics.docs
+ * @override Add new reviewed data in a successor fixture and retain this historical source for exact replay.
+ *  @description Canonical promotion documentation import header; shared foundation is selected by the content-pack manifest. */
 module.exports = {
   "cms": {
     "promotionDocumentationRelease003NodeData": {

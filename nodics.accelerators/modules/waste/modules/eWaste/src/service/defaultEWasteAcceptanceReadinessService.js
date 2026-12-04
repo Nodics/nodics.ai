@@ -14,8 +14,8 @@
 /** @module eWaste/service/defaultEWasteAcceptanceReadinessService @description Owns eWaste channel, AI, media and accept/reject scenario readiness without calling external providers or moving authority into BackOffice. @owner eWaste @layer service @override Later layers may configure channel applications, credentials, provider adapters and media cleanup policy; readiness remains owner-owned and reports masked operator guidance only. */
 module.exports = {
   /** Reads one layered configuration object without throwing when the runtime registry is unavailable. */
-  config: function (key) {
-    return (global.CONFIG && typeof CONFIG.get === "function" && CONFIG.get(key)) || {};
+  config: function (key, tenant) {
+    return (global.CONFIG && typeof CONFIG.get === "function" && CONFIG.get(key, tenant)) || {};
   },
   /** Checks whether an owner dependency is loaded in the current runtime. */
   hasService: function (name) {
@@ -57,29 +57,32 @@ module.exports = {
       },
     };
   },
-  /** Checks local channel policy and, only when co-located, Profile-owned configuration. Remote credential readiness stays unknown. */
-  channelReadiness: function () {
-    const eWaste = this.config("eWaste");
-    const channelConfig = eWaste.channelAuthentication || {};
+  /** Checks channel policy and obtains redacted enrollment readiness from a co-located Profile owner. */
+  channelReadiness: async function (request = {}) {
+    const channelOwner = global.SERVICE?.DefaultEWasteChannelAuthenticationService;
+    let settings;
+    try {
+      settings = await channelOwner.configuration(request);
+    } catch (_) {
+      settings = {};
+    }
+    const channelConfig = settings.channelAuthentication || {};
     const telegram = (channelConfig.channels || {}).TELEGRAM || {};
-    const localProfile = this.hasService("DefaultExternalIdentityService");
-    const profile = localProfile ? this.config("profileExternalIdentity") : {};
-    const appCode = telegram.applicationCode;
-    const application = appCode && (profile.applications || {})[appCode];
-    const credentialReference = application && (application.credentialReference || application.secretEnvironmentVariable);
+    const profile = global.SERVICE && SERVICE.DefaultExternalIdentityService;
+    const appCode = channelOwner?.applicationCode?.(settings, "TELEGRAM");
     const blockers = [];
     if (channelConfig.enabled !== true || telegram.enabled !== true) blockers.push(this.blocker(
       "EWASTE_TELEGRAM_CHANNEL_DISABLED",
       "NEEDS_ATTENTION",
-      "Enable the Telegram channel in eWaste channelAuthentication",
+      "Review Telegram channel admission for this eWaste application",
       "The Telegram launch channel is not enabled in the eWaste channel policy.",
-      { recoveryHint: "Configure eWaste.channelAuthentication.channels.TELEGRAM at the owning eWaste layer or a later runtime configuration layer." }
+      { recoveryHint: "Review the tenant’s eWaste journey policy and active Profile enrollment." }
     ));
     if (typeof appCode !== "string" || !appCode) blockers.push(this.blocker(
       "EWASTE_TELEGRAM_APPLICATION_MISSING",
       "NEEDS_ATTENTION",
-      "Configure the Telegram application code",
-      "The eWaste Telegram channel does not declare the Profile application code it should use."
+      "Select the application for Telegram sign-in",
+      "The Telegram channel has no selected application module or explicit Profile application reference."
     ));
     if (typeof telegram.seamlessSignIn !== "boolean") blockers.push(this.blocker(
       "EWASTE_TELEGRAM_CHANNEL_POLICY_INVALID",
@@ -88,58 +91,59 @@ module.exports = {
       "The Telegram seamless sign-in setting must be true or false, matching channel admission."
     ));
     const channelPolicyConfigured = blockers.length === 0;
-    let credentialReadinessStatus = localProfile ? "NOT_INSPECTED" : "REMOTE_OWNER_NOT_INSPECTED";
-    if (localProfile && profile.enabled !== true) blockers.push(this.blocker(
+    let inspection;
+    if (profile && typeof appCode === "string" && appCode && typeof profile.inspectApplication === "function") {
+      try {
+        inspection = await profile.inspectApplication(
+          appCode,
+          request.authData?.entCode || request.entCode,
+          request.authData?.tenant || request.tenant,
+          "TELEGRAM"
+        );
+      } catch {
+        // Profile diagnostics remain private. Report only inspection availability.
+      }
+    }
+    const credentialReadinessStatus = profile
+      ? inspection?.credentialReadinessStatus ?? "INSPECTION_UNAVAILABLE"
+      : "REMOTE_OWNER_NOT_INSPECTED";
+    const profileApplicationConfigured = inspection?.status === "ACTIVE";
+    if (inspection?.status === "DISABLED") blockers.push(this.blocker(
       "PROFILE_EXTERNAL_IDENTITY_DISABLED",
       "NEEDS_ATTENTION",
-      "Enable Profile external identity",
-      "Profile external identity is not enabled, so Telegram proof cannot be exchanged for a customer handoff.",
+      "Activate the Profile external application enrollment",
+      "The Profile enrollment is disabled, so Telegram proof cannot be exchanged for a customer handoff.",
       { businessImpact: "Telegram users will be forced into reconnect/login paths even when their channel proof is valid." }
     ));
-    if (localProfile && (!application || application.enabled !== true)) blockers.push(this.blocker(
+    if (inspection?.status === "MISSING") blockers.push(this.blocker(
       "PROFILE_EXTERNAL_APPLICATION_MISSING",
       "NEEDS_ATTENTION",
-      "Configure the Profile external identity application for the eWaste channel",
-      "Profile does not expose an enabled external-identity application matching the eWaste Telegram channel."
+      "Enroll the application through Profile",
+      "Profile has no external identity enrollment matching this application and enterprise."
     ));
-    if (localProfile && application && application.provider !== "TELEGRAM") blockers.push(this.blocker(
+    if (inspection?.status === "PROVIDER_MISMATCH") blockers.push(this.blocker(
       "PROFILE_EXTERNAL_PROVIDER_MISMATCH",
       "BLOCKED",
       "Align the Profile application provider with Telegram",
       "The configured Profile external-identity application is not mapped to the Telegram provider."
     ));
-    if (localProfile && profile.enabled === true && application?.enabled === true && application.provider === "TELEGRAM") {
-      const verifierName = profile.providers?.TELEGRAM?.service;
-      const verifier = verifierName && SERVICE[verifierName];
-      credentialReadinessStatus = "INSPECTION_UNAVAILABLE";
-      if (verifier && typeof verifier.configuredCredential === "function") {
-        try {
-          const credential = verifier.configuredCredential(application, profile);
-          credentialReadinessStatus = credentialReference && typeof credential?.token === "string" && credential.token.length > 0
-            ? "CONFIGURED" : "UNCONFIGURED";
-        } catch {
-          // Resolver diagnostics may contain private configuration; never project them.
-        }
-      }
-    }
     if (credentialReadinessStatus === "UNCONFIGURED") blockers.push(this.blocker(
       "TELEGRAM_BOT_CREDENTIAL_MISSING",
       "NEEDS_ATTENTION",
       "Configure the Telegram bot credential through runtime configuration",
       "The Telegram bot credential reference is missing or unresolved.",
       { businessImpact: "Profile cannot verify Telegram launch assertions without the configured bot credential.",
-        recoveryHint: "Configure the credential only at its Profile verification and Communication delivery owners through layered properties or persisted runtime configuration; do not copy it into Waste." }
+        recoveryHint: "Use the governed credential source scoped to Profile verification and Communication delivery." }
     ));
-    if (!localProfile || credentialReadinessStatus === "INSPECTION_UNAVAILABLE") blockers.push(this.blocker(
+    if (!profile || credentialReadinessStatus === "INSPECTION_UNAVAILABLE") blockers.push(this.blocker(
       "EWASTE_PROFILE_OWNER_READINESS_UNKNOWN",
       "NEEDS_ATTENTION",
       "Inspect Telegram configuration at the Profile owner",
       "Telegram verification configuration has not been inspected at its owning Profile runtime.",
-      { recoveryHint: "Use the Profile owner's authorized configuration inspection and a separate native acceptance check. A module connection or Waste-local secret is not remote readiness evidence." }
+      { recoveryHint: "Use the Profile owner's authorized enrollment inspection and a separate native acceptance check." }
     ));
-    const profileConfigurationReady = profile.enabled === true && application?.enabled === true &&
-      application.provider === "TELEGRAM" && credentialReadinessStatus === "CONFIGURED";
-    const profileOwnerReadinessStatus = !localProfile ? "REMOTE_OWNER_NOT_INSPECTED" :
+    const profileConfigurationReady = profileApplicationConfigured && credentialReadinessStatus === "CONFIGURED";
+    const profileOwnerReadinessStatus = !profile ? "REMOTE_OWNER_NOT_INSPECTED" :
       credentialReadinessStatus === "INSPECTION_UNAVAILABLE" ? "LOCAL_INSPECTION_UNAVAILABLE" :
         profileConfigurationReady ? "LOCAL_CONFIGURATION_READY" : "LOCAL_CONFIGURATION_REQUIRED";
     if (!this.hasService("DefaultEWasteChannelAuthenticationService")) blockers.push(this.blocker(
@@ -155,29 +159,23 @@ module.exports = {
       "eWaste cannot invoke Profile or Media owner APIs without the module service."
     ));
     return {
-      configured: blockers.length === 0,
+      configured: blockers.length === 0 && profileConfigurationReady,
       channelPolicyConfigured,
       profileOwnerReadinessStatus,
       credentialReadinessStatus,
       blockers,
       applicationCode: appCode || null,
       seamlessSignIn: telegram.seamlessSignIn === true,
-      profileApplicationConfigured: localProfile ? profile.enabled === true && application?.enabled === true && application.provider === "TELEGRAM" : null,
-      credentialReferenceConfigured: localProfile ? !!credentialReference : null,
+      profileApplicationConfigured: profile ? profileApplicationConfigured : null,
+      credentialReferenceConfigured: profile ? inspection?.credentialReferenceConfigured === true : null,
     };
   },
-  /** Validates photo analysis, manual fallback and OpenAI environmental assessment prerequisites without provider calls. */
-  imageAnalysisReadiness: function () {
-    const eWaste = this.config("eWaste");
-    const wasteSubmission = this.config("wasteSubmission");
-    const metadata = wasteSubmission.metadataSuggestion || {};
-    const wasteImpact = this.config("wasteImpact");
-    const copilot = this.config("copilot");
-    const openAi = ((wasteImpact.calculation || {}).openAiEnvironmental) || {};
-    const adapter = openAi.adapter && (((copilot.providers || {}).adapters || {})[openAi.adapter]);
-    const profile = openAi.profile && (((copilot.providers || {}).profiles || {})[openAi.profile]);
-    const credentialRef = adapter && adapter.credential && adapter.credential.secretRef;
-    const credentialReadinessStatus = this.credentialReadiness(credentialRef);
+  /** Inspects the same Waste photo selection used by recognition, with local credential presence only. */
+  imageAnalysisReadiness: async function (request) {
+    const tenant = request?.tenant || request?.authData?.tenant;
+    const metadata = this.config("wasteSubmission", tenant).metadataSuggestion || {};
+    const maximumPhotoBytes = this.config("eWaste", tenant).preparation?.maximumPhotoBytes;
+    const maximumPhotoBytesConfigured = Number.isSafeInteger(maximumPhotoBytes) && maximumPhotoBytes > 0;
     const blockers = [];
     [
       "DefaultEWasteSubmissionPreparationService",
@@ -194,13 +192,15 @@ module.exports = {
         { repairAction: "START_IMAGE_PREPARATION_DEPENDENCIES" }
       ));
     });
-    if (wasteSubmission.requireEnvironmentalAssessment !== true) blockers.push(this.blocker(
-      "EWASTE_ENVIRONMENTAL_ASSESSMENT_NOT_REQUIRED",
+    const dependenciesReady = blockers.length === 0;
+    if (!maximumPhotoBytesConfigured) blockers.push(this.blocker(
+      "EWASTE_IMAGE_PREPARATION_LIMIT_MISSING",
       "NEEDS_ATTENTION",
-      "Require environmental assessment before submit",
-      "eWaste submissions are not configured to require environmental impact assessment before submit."
+      "Configure the bounded eWaste photo preparation limit",
+      "The customer photo preparation limit is missing or invalid."
     ));
-    if (metadata.manualReviewFallback !== true || !metadata.fallbackItemTypeCode) blockers.push(this.blocker(
+    const manualReviewFallbackReady = metadata.manualReviewFallback === true && !!metadata.fallbackItemTypeCode;
+    if (!manualReviewFallbackReady) blockers.push(this.blocker(
       "EWASTE_IMAGE_MANUAL_FALLBACK_MISSING",
       "NEEDS_ATTENTION",
       "Configure a manual-review image-analysis fallback",
@@ -212,27 +212,97 @@ module.exports = {
       "Configure supported eWaste item families",
       "Image analysis is missing the allowed eWaste item family list."
     ));
-    if (!openAi.adapter || !openAi.profile || !adapter || !profile) blockers.push(this.blocker(
+
+    let selection;
+    try {
+      const provider = SERVICE.DefaultWastePhotoMetadataProviderService;
+      const { settings } = await provider.settingsFor({ ...request, tenant },
+        original => SERVICE.DefaultEWasteJourneyService.photoMetadataConsent(original));
+      selection = provider.resolve(settings, this.config("copilot", tenant).providers);
+    } catch {
+      // The reported blocker is bounded and never includes selection diagnostics.
+    }
+    if (!selection) blockers.push(this.blocker(
+      "EWASTE_IMAGE_PROVIDER_NOT_CONFIGURED",
+      "NEEDS_ATTENTION",
+      "Configure the Waste photo recognition provider",
+      "The selected Waste photo policy, adapter or profile cannot prepare a recognition request."
+    ));
+
+    const credentialStatus = selection?.credentialReference != null
+      ? this.credentialReadiness(selection.credentialReference)
+      : selection ? "NOT_REQUIRED" : "NOT_INSPECTED";
+    if (credentialStatus === "UNCONFIGURED") blockers.push(this.blocker(
+      "EWASTE_IMAGE_CREDENTIAL_MISSING",
+      "NEEDS_ATTENTION",
+      "Configure the Waste photo recognition credential",
+      "The selected photo recognition credential is unavailable."
+    ));
+    if (credentialStatus === "INSPECTION_UNAVAILABLE") blockers.push(this.blocker(
+      "EWASTE_IMAGE_CREDENTIAL_INSPECTION_UNAVAILABLE",
+      "NEEDS_ATTENTION",
+      "Inspect the photo recognition credential at the provider owner",
+      "The selected photo recognition credential could not be inspected."
+    ));
+    return {
+      configured: dependenciesReady && maximumPhotoBytesConfigured && !!selection &&
+        ["CONFIGURED", "NOT_REQUIRED"].includes(credentialStatus),
+      blockers,
+      manualReviewFallbackReady,
+    };
+  },
+  /** Inspects the selected OpenAI assessment path independently from photo recognition and the WARM fallback. */
+  environmentalAssessmentReadiness: async function (request) {
+    const tenant = request?.tenant || request?.authData?.tenant;
+    const blockers = [];
+    const submission = global.SERVICE?.DefaultWasteSubmissionOperationService;
+    if (submission?.requiresEnvironmentalAssessment?.(tenant) !== true) blockers.push(this.blocker(
+      "EWASTE_ENVIRONMENTAL_ASSESSMENT_NOT_REQUIRED",
+      "NEEDS_ATTENTION",
+      "Require environmental assessment before submit",
+      "eWaste submissions are not configured to require environmental impact assessment before submit."
+    ));
+
+    const services = global.SERVICE || {};
+    const calculation = services.DefaultWasteImpactCalculationService;
+    const assessment = services.DefaultEWasteOpenAiImpactProviderService;
+    let selection, selectedAssessmentReady = false;
+    try {
+      const settings = await calculation.settingsForStoredProfile(request, {
+        providerService: "DefaultEWasteOpenAiImpactProviderService",
+      });
+      if (calculation.provider(settings) === assessment) {
+        selection = assessment.selectProvider(settings, this.config("copilot", tenant).providers);
+        assessment.qualifyProvider(selection);
+        selectedAssessmentReady = true;
+      }
+    } catch {
+      // Configuration checks must never surface provider diagnostics or call transport.
+    }
+    const effective = selection?.effective, adapter = effective?.adapter;
+    const credentialRef = adapter?.credential?.secretRef;
+    const credentialReadinessStatus = this.credentialReadiness(credentialRef);
+    if (!effective?.profile || !adapter || (adapter.enabled === true && !selectedAssessmentReady)) blockers.push(this.blocker(
       "EWASTE_OPENAI_ASSESSMENT_PROFILE_MISSING",
       "NEEDS_ATTENTION",
       "Configure the OpenAI environmental assessment profile",
-      "The eWaste OpenAI environmental assessment adapter/profile is not fully configured."
+      "The selected eWaste OpenAI environmental assessment adapter or profile is unavailable or incomplete."
     ));
     if (adapter && adapter.enabled !== true) blockers.push(this.blocker(
       "EWASTE_OPENAI_ADAPTER_DISABLED",
       "NEEDS_ATTENTION",
       "Enable the configured OpenAI provider adapter when AI assessment is required",
       "The configured OpenAI adapter is disabled.",
-      { businessImpact: "Customer photo analysis can use manual review fallback, but AI-assisted environmental assessment is not ready." }
+      { businessImpact: "AI-assisted environmental assessment is not ready." }
     ));
-    if (adapter && adapter.enabled === true && credentialReadinessStatus === "UNCONFIGURED") blockers.push(this.blocker(
+    if (adapter?.enabled === true && credentialReadinessStatus === "UNCONFIGURED") blockers.push(this.blocker(
       "EWASTE_OPENAI_CREDENTIAL_MISSING",
       "NEEDS_ATTENTION",
       "Configure the OpenAI credential reference",
       "The configured OpenAI credential reference is unresolved.",
       { recoveryHint: "Provide the configured secret reference through private layered configuration or persisted runtime configuration; readiness only reports presence." }
     ));
-    if (adapter && adapter.enabled === true && credentialReadinessStatus === "INSPECTION_UNAVAILABLE") blockers.push(this.blocker(
+    if (adapter?.enabled === true && credentialReadinessStatus === "INSPECTION_UNAVAILABLE") blockers.push(this.blocker(
       "EWASTE_OPENAI_CREDENTIAL_INSPECTION_UNAVAILABLE",
       "NEEDS_ATTENTION",
       "Inspect credential resolution at the Copilot provider owner",
@@ -240,20 +310,15 @@ module.exports = {
       { recoveryHint: "Restore the Copilot owner's credential resolver and inspect readiness again. No provider request was made." }
     ));
     return {
-      configured: !blockers.some(blocker => blocker.severity === "BLOCKED"),
+      configured: selectedAssessmentReady && credentialReadinessStatus === "CONFIGURED",
       blockers,
-      manualReviewFallbackReady: metadata.manualReviewFallback === true && !!metadata.fallbackItemTypeCode,
-      allowedFamilyCodes: [].concat(metadata.allowedFamilyCodes || []),
-      openAiProfileConfigured: !!openAi.adapter && !!openAi.profile && !!adapter && !!profile,
-      openAiAdapterEnabled: adapter && adapter.enabled === true,
       openAiCredentialReferenceConfigured: !!credentialRef,
       openAiCredentialReadinessStatus: credentialReadinessStatus,
-      maximumPhotoBytesConfigured: Number.isSafeInteger(eWaste.preparation && eWaste.preparation.maximumPhotoBytes),
     };
   },
   /** Reports draft, rejected and accepted media lifecycle policy readiness. */
-  mediaLifecycleReadiness: function () {
-    const policy = ((this.config("eWaste").acceptanceReadiness || {}).draftMedia) || {};
+  mediaLifecycleReadiness: function (tenant) {
+    const policy = ((this.config("eWaste", tenant).acceptanceReadiness || {}).draftMedia) || {};
     const blockers = [];
     if (!this.hasService("DefaultEWasteSubmissionPreparationService")) blockers.push(this.blocker(
       "EWASTE_DRAFT_MEDIA_PREPARATION_UNAVAILABLE",
@@ -267,7 +332,7 @@ module.exports = {
       "Configure rejected draft media cleanup policy",
       "Rejected or abandoned eWaste draft media cleanup policy is not declared."
     ));
-    const cleanup = SERVICE.DefaultEWasteDraftMediaRetentionService?.readiness?.() || {
+    const cleanup = SERVICE.DefaultEWasteDraftMediaRetentionService?.readiness?.(tenant) || {
       ownerInspectionCapabilityAvailable: false, ownerCleanupCapabilityAvailable: false,
       inspectionEnabled: false, dryRunOnly: true, executionEnabled: false, deletionEnabled: false,
       executionSupported: false, retentionPolicyConfigured: false,
@@ -298,7 +363,7 @@ module.exports = {
     };
   },
   /** Checks service/config prerequisites for governed accept and reject scenarios. */
-  scenarioReadiness: function () {
+  scenarioReadiness: function (tenant) {
     const required = [
       "DefaultEWasteExperienceService",
       "DefaultWasteVerificationOperationService",
@@ -316,14 +381,17 @@ module.exports = {
         { repairAction: "START_ACCEPT_REJECT_DEPENDENCIES" }
       ));
     });
-    const policy = (this.config("eWaste").acceptanceReadiness || {}).scenarios || {};
-    if ((policy.accept || {}).enabled === false) blockers.push(this.blocker(
+    const policy = (this.config("eWaste", tenant).acceptanceReadiness || {}).scenarios || {};
+    const dependenciesReady = blockers.length === 0;
+    const acceptEnabled = policy.accept?.enabled === undefined || policy.accept.enabled === true;
+    const rejectEnabled = policy.reject?.enabled === undefined || policy.reject.enabled === true;
+    if (!acceptEnabled) blockers.push(this.blocker(
       "EWASTE_ACCEPT_SCENARIO_DISABLED",
       "NEEDS_ATTENTION",
       "Enable the accepted-asset scenario readiness gate",
       "Accepted-asset scenario validation is disabled by eWaste readiness policy."
     ));
-    if ((policy.reject || {}).enabled === false) blockers.push(this.blocker(
+    if (!rejectEnabled) blockers.push(this.blocker(
       "EWASTE_REJECT_SCENARIO_DISABLED",
       "NEEDS_ATTENTION",
       "Enable the rejected-asset scenario readiness gate",
@@ -332,17 +400,19 @@ module.exports = {
     return {
       configured: blockers.length === 0,
       blockers,
-      acceptScenarioReady: blockers.length === 0 && (policy.accept || {}).enabled !== false,
-      rejectScenarioReady: blockers.length === 0 && (policy.reject || {}).enabled !== false,
+      acceptScenarioReady: dependenciesReady && acceptEnabled,
+      rejectScenarioReady: dependenciesReady && rejectEnabled,
     };
   },
   /** Builds the public eWaste acceptance readiness contract consumed by BackOffice. */
-  readiness: function () {
-    const channel = this.channelReadiness();
-    const image = this.imageAnalysisReadiness();
-    const media = this.mediaLifecycleReadiness();
-    const scenarios = this.scenarioReadiness();
-    const blockers = [].concat(channel.blockers, image.blockers, media.blockers, scenarios.blockers);
+  readiness: async function (request) {
+    const channel = await this.channelReadiness(request);
+    const image = await this.imageAnalysisReadiness(request);
+    const assessment = await this.environmentalAssessmentReadiness(request);
+    const tenant = request?.authData?.tenant || request?.tenant;
+    const media = this.mediaLifecycleReadiness(tenant);
+    const scenarios = this.scenarioReadiness(tenant);
+    const blockers = [].concat(channel.blockers, image.blockers, assessment.blockers, media.blockers, scenarios.blockers);
     return {
       contractVersion: 1,
       source: "EWASTE_ACCEPTANCE_READINESS",
@@ -356,10 +426,11 @@ module.exports = {
         profileOwnerReadinessStatus: channel.profileOwnerReadinessStatus,
         profileExternalIdentityConfigured: channel.profileApplicationConfigured,
         customerAccountLinkReady: channel.configured,
-        imageAnalysisConfigured: image.openAiProfileConfigured && image.openAiAdapterEnabled,
+        imageAnalysisConfigured: image.configured,
         manualReviewFallbackReady: image.manualReviewFallbackReady,
-        openAiCredentialReferenceConfigured: image.openAiCredentialReferenceConfigured,
-        openAiCredentialReadinessStatus: image.openAiCredentialReadinessStatus,
+        openAiEnvironmentalAssessmentConfigured: assessment.configured,
+        openAiCredentialReferenceConfigured: assessment.openAiCredentialReferenceConfigured,
+        openAiCredentialReadinessStatus: assessment.openAiCredentialReadinessStatus,
         draftPhotoRetentionStatus: media.draftPhotoRetentionStatus,
         rejectedDraftCleanupStatus: media.rejectedDraftCleanupStatus,
         draftMediaCleanup: media.cleanup,

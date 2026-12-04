@@ -9,5 +9,11 @@
 
  */
 
-/** @module commerceSearchCore/config/postscripts @description Declares no Commerce Search Core postscripts. @layer config @owner commerceSearchCore */
+/**
+ * @module commerceSearchCore/config/postscripts
+ * @description Declares no Commerce Search Core postscripts.
+ * @layer config
+ * @owner commerceSearchCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

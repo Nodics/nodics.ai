@@ -1,0 +1,71 @@
+{
+  "owner": "commsCore",
+  "predecessorSection": "documentation",
+  "predecessorVersion": "0.0.0",
+  "predecessorLocalChecksum": "db02836bb6c49801c4b89c3be38d5432db99e6498797fd70000c0a361f43c628",
+  "sectionName": "documentationReaderCorrections",
+  "section": {
+    "kind": "CONTENT_PACK",
+    "contentPath": "docs-v001",
+    "pack": "commsCore",
+    "version": "0.0.12",
+    "owningDomain": "documentation",
+    "lifecycle": "PUBLISHABLE",
+    "destinationRole": "WCMS_STAGED",
+    "environmentScope": [
+      "ALL"
+    ],
+    "sensitivity": "PUBLIC",
+    "versioningPolicy": "IMMUTABLE",
+    "publicationPolicy": "REQUIRED",
+    "initialPublicationPolicy": "ADMIN_INITIATED",
+    "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+    "removalPolicy": "UNPUBLISH_OR_RETIRE",
+    "sourceMode": "cms-records",
+    "sourceAuthority": "data/docs-v001/records/documentation",
+    "sites": [
+      "nodicsDocumentationSite"
+    ],
+    "accessMode": "PUBLIC",
+    "pages": 4,
+    "components": 4,
+    "routes": 4,
+    "releaseChecksum": "ce48ea5fcfe58fc09b4ce5d407d857796951732ae033c05be2028daa662f0614",
+    "generatedHashes": {
+      "docs-v001/headers/110_communicationDurableOutcomesDocumentationContentPackHeader.js": "01cc72953b0404b2e1acec9c669fb1469aa0e0784343a7b25036629c3737c140",
+      "docs-v001/records/documentation/commsCoreDocumentationRelease004NodeData.js": "7a8a0c722e0657b6492249069b234a3cca1a34b27dde6294ddb041f523134a29",
+      "docs-v001/records/documentation/commsCoreDocumentationRelease004PageData.js": "b5931e272bf018c49082768aa3925e87097dccb815aa2122483f5af84f1aed52",
+      "docs-v001/records/documentation/commsCoreDocumentationRelease004RouteData.js": "9cef2a9c23a2b0440c77c86789c0d955133c3d155c1d9af57c63b64269a37974",
+      "docs-v001/records/documentation/communicationDurableOutcomesDocumentationComponentData.js": "048e490607e8520c4b5e4090c0e7b438432e45600e4f60ecf94002bdef93964b",
+      "docs-v001/records/documentation/communicationDurableOutcomesDocumentationNodeData.js": "4bd7b518d50b9b1882e5a728b44a1c6d9b4c0b21ed4c4e4fd4ca2a99a771775e",
+      "docs-v001/records/documentation/communicationDurableOutcomesDocumentationPageData.js": "7f9adf6f5d64fa43cf8ba4d93cf3e107ebc56e2a7a5d3debb5bcbd9e6c0ea599",
+      "docs-v001/records/documentation/communicationDurableOutcomesDocumentationPageMetadataData.js": "087160f2d6f2eb0a3c7b187f95bfe667e630dedd7b5b1df6ff5127194d616bdb",
+      "docs-v001/records/documentation/communicationDurableOutcomesDocumentationPublicationStateData.js": "b5ba7ddb287b7478c004d8bf1d7198f8562dec4721fd06e0e3bbde301e4e9518",
+      "docs-v001/records/documentation/communicationDurableOutcomesDocumentationRouteData.js": "d3c8e37020b3b6e4dab484340a1966385e07d665bdfd91761be74f6f307a7b6d",
+      "docs-v001/records/documentation/communicationDurableOutcomesDocumentationSearchMetadataData.js": "39214b9a15e4734d59ed9b47ef932c87d93db2fea71d8462a20e1c6f1c1da83b",
+      "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsComponentData.js": "bcc10c464c097324d497086b8e43b3dab02baf14307e2aa34cad616367791696",
+      "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsPageMetadataData.js": "998f0046f5aa109b9d456404584690415815125159b6c455d6ffb04e484179ad",
+      "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsSearchMetadataData.js": "788d2b320322044b92e218d59d604041e2705459350f415b85f12155dce7408a",
+      "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsPublicationStateData.js": "9f4e3b5ef6b7f2d78b525b8150a5ccf2d6092d7a897ad25bb1b1d389e4d2573c",
+      "docs-v001/headers/100_commsCoreDocumentationRelease007ReaderCorrectionsContentPackHeader.js": "4e31f462919f7ef117cbff67a4abb98bc7ebd97c5354a60d42b3e1824ff4ef9f"
+    },
+    "includes": [
+      {
+        "manifestPack": "nodics.docs",
+        "source": {
+          "type": "LOCAL_SIBLING",
+          "repositoryName": "nodics.ai",
+          "manifestPath": "nodics.docs/data/manifest.json",
+          "manifestSection": "foundation"
+        }
+      }
+    ]
+  },
+  "reviewedMembers": [
+    "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsComponentData.js",
+    "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsPageMetadataData.js",
+    "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsSearchMetadataData.js",
+    "docs-v001/records/documentation/commsCoreDocumentationRelease007ReaderCorrectionsPublicationStateData.js",
+    "docs-v001/headers/100_commsCoreDocumentationRelease007ReaderCorrectionsContentPackHeader.js"
+  ]
+}

@@ -14,7 +14,7 @@
 /**
  * @module nodics.process/modules/workflow/src/utils/utils
  * @description Reserves workflow schema utility contributions.
- * @layer utils
+ * @layer module
  * @owner workflow
  * @override Later active modules may add schema utility functions without changing process schema contracts.
  */

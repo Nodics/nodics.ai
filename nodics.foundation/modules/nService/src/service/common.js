@@ -169,6 +169,16 @@ module.exports = {
     },
 
     /**
+     * Resolves the generated remove model for a tenant without running the remove pipeline.
+     * @param {string} tenant Authenticated tenant.
+     * @returns {Object|undefined} Loaded model in the active database channel.
+     * @override A custom reset-capable remove must describe the same owner model here.
+     */
+    getLocalResetModel: function (tenant) {
+        return NODICS.getModule('mdulnm')?.models?.[tenant]?.[NODICS.getActiveChannel()]?.mdlnm;
+    },
+
+    /**
      * Executes schema-driven remove operation.
      *
      * @param {Object} request Generated service request.

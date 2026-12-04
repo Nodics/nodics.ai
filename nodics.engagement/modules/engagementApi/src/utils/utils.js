@@ -8,7 +8,7 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module engagementApi/src/utils/utils @description Provides side-effect-free API normalization helpers. @layer utility @owner engagementApi @override Later modules may extend helpers without weakening validation. */
+/** @module engagementApi/src/utils/utils @description Provides side-effect-free API normalization helpers. @layer module @owner engagementApi @override Later modules may extend helpers without weakening validation. */
 module.exports = {
     /** Handles normalize string within the module-owned contract. */
     normalizeString: function (value) { return value === undefined || value === null ? '' : String(value).trim(); },

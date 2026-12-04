@@ -9,31 +9,29 @@
 
  */
 
-/** @module commerceSearchCore/acceptance/defaultCommerceSearchRankingAcceptanceService
- * @description Proves installed default boost order, stable deduplication and explicit-sort bypass through Product discovery.
- * @layer tooling @owner commerceSearchCore
+/**
+ * @module commerceSearchCore/acceptance/defaultCommerceSearchRankingAcceptanceService
+ * @description Proves installed default boost order, stable deduplication and explicit-sort bypass through
+ *   Product discovery.
+ * @layer service
+ * @owner commerceSearchCore
+ * @override Extend the runner through its existing acceptance inputs and preserve the commerceSearchCore
+ *   receiver checks.
  */
 import { pathToFileURL } from 'node:url';
 import properties from '../../../config/properties.js';
-import { createAcceptanceContext } from '../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'commerceSearchRanking';
+const defaultAcceptancePolicy = Object.freeze({ requestTimeoutMs: 30000, maximumExpectedProducts: 1000 });
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/;
 const requireEvidence = (condition, code) => { if (!condition) throw Object.assign(new Error(code), { code }); };
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const identifier = value => typeof value === 'string' && identifierPattern.test(value);
 
 export function commerceSearchData(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    requireEvidence(plain(value) && value.success !== false && !value.error &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'OWNER_RESPONSE_REFUSED');
-    const hasData = Object.hasOwn(value, 'data'), hasResult = Object.hasOwn(value, 'result');
-    requireEvidence(!(hasData && hasResult), 'OWNER_RESPONSE_AMBIGUOUS');
-    if (!hasData && !hasResult) return value;
-    value = hasData ? value.data : value.result;
-  }
-  requireEvidence(false, 'OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value);
 }
 
 export function selectCommerceSearchRankingAcceptance(profiles, name = defaultAcceptanceName) {
@@ -53,8 +51,7 @@ function selectionOf(options) {
   requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   let url;
   try { url = new URL(options.baseUrl); } catch { requireEvidence(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  requireEvidence(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'LOCAL_HTTP_TARGET_REQUIRED');
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
   const selection = structuredClone(options.selection);
   const allowed = ['contractVersion', 'approvalReference', 'tenant', 'enterpriseCode', 'storeCode', 'locale', 'query',
     'expectedDefaultOrder', 'explicitSort'];
@@ -73,10 +70,10 @@ function selectionOf(options) {
     selection.explicitSort.expectedOrder.every(identifier) &&
     new Set(selection.explicitSort.expectedOrder).size === selection.explicitSort.expectedOrder.length,
   'REVIEWED_EXPLICIT_SORT_REQUIRED');
-  const policy = { ...properties.commerceSearch.ranking.acceptance, ...(options.policy || {}) };
+  const policy = { ...defaultAcceptancePolicy, ...(options.policy || {}) };
   requireEvidence(plain(policy) && Object.keys(policy).length === 2 && Number.isSafeInteger(policy.requestTimeoutMs) &&
     policy.requestTimeoutMs >= 1 && policy.requestTimeoutMs <= 300000 && Number.isSafeInteger(policy.maximumExpectedProducts) &&
-    policy.maximumExpectedProducts >= 1 && policy.maximumExpectedProducts <= properties.commerceSearch.ranking.maximumCandidateProducts &&
+    policy.maximumExpectedProducts >= 1 && policy.maximumExpectedProducts <= (options.maximumCandidateProducts ?? properties.commerceSearch.ranking.maximumCandidateProducts) &&
     selection.expectedDefaultOrder.length <= policy.maximumExpectedProducts &&
     (!selection.explicitSort || selection.explicitSort.expectedOrder.length <= policy.maximumExpectedProducts),
   'COMMERCE_SEARCH_ACCEPTANCE_POLICY_REQUIRED');
@@ -133,15 +130,17 @@ export async function runCommerceSearchRankingAcceptance(options = {}) {
 
 export async function runConfiguredCommerceSearchRankingAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
   const selection = options.selection || selectCommerceSearchRankingAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }),
+    receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName,
   );
   const raw = context.environment.NODICS_COMMERCE_SEARCH_TOKEN || '';
   const session = options.session || { authorization: raw.startsWith('Bearer ') ? raw : raw ? 'Bearer ' + raw : '',
     enterpriseCode: selection.enterpriseCode };
   return runCommerceSearchRankingAcceptance({ ...options, selection, session,
-    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }) });
+    maximumCandidateProducts: receiver.properties.commerceSearch?.ranking?.maximumCandidateProducts,
+    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure') });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

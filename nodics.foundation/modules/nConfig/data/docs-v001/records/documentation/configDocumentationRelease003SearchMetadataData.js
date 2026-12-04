@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Source search visibility follows the matching unapproved PageMetadata lifecycle; search content and access policy preserved. */
+/**
+ * @module config/data/docs-v001/records/documentation/configDocumentationRelease003SearchMetadataData
+ * @owner config
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Source search visibility follows the matching unapproved PageMetadata lifecycle; search content and access policy preserved. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsSearchnodenodicsdocsnodepageframeworkruntimeservercomposition",

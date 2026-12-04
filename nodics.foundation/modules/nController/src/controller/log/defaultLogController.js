@@ -51,11 +51,7 @@ module.exports = {
             request.entityName = request.httpRequest.body.entityName;
         }
         if (callback) {
-            FACADE.DefaultLogFacade.changeLogLevel(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultLogFacade.changeLogLevel(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultLogFacade.changeLogLevel(request);
         }

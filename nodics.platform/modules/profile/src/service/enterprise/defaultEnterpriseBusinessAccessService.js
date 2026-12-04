@@ -10,6 +10,7 @@
  */
 
 const crypto = require("node:crypto");
+const teamReadLimits = { pageSize: 100, maximumInventoryPages: 1 };
 const employeeWrites = new WeakMap();
 
 /**
@@ -19,6 +20,8 @@ const employeeWrites = new WeakMap();
  * @owner profile
  * @override Contribute area definitions through governed module data. Preserve exact enterprise placement, review, CAS, audit and session invalidation.
  */
+const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
   /** Rejects without reflecting identity or credential material. */
   fail: function () { throw new CLASSES.NodicsError("ERR_PROFILE_TEAM_CONFLICT"); },
@@ -54,45 +57,59 @@ module.exports = {
     })).filter(area => area.levels.length);
     return { ...target, roles, areas, groupAreas };
   },
-  /** Reads through generated owners and refuses incomplete or unbounded inventories. */
-  rows: async function (serviceName, request, tenant, query) {
-    const prepared = SERVICE.DefaultEnterpriseMembershipService.base().prepareReadQuery(serviceName, tenant, query);
-    const result = await SERVICE[serviceName].get({ tenant, authData: request.authData, query: prepared,
-      options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 101, pageNumber: 1 } });
-    if (!/^SUC_/.test(result?.code || "") || result.error ||
-        result.success !== undefined && result.success !== true ||
-        result.acknowledged !== undefined && result.acknowledged !== true ||
-        result.errors !== undefined && result.errors !== null && (!Array.isArray(result.errors) || result.errors.length) ||
-        !Array.isArray(result.result) || result.result.length > 100 || result.count !== result.result.length) this.fail();
-    return result.result;
+  /** Reads every page through Profile's inventory pager, retaining the admitted actor and tenant. */
+  rows: function (serviceName, request, tenant, query, limits = teamReadLimits) {
+    const owner = SERVICE.DefaultEnterpriseMembershipService.base();
+    const prepared = owner.prepareReadQuery(serviceName, tenant, query);
+    return owner.readInventoryPages(async (pageNumber, pageSize) => {
+      const page = { tenant, authData: request.authData, query: prepared,
+        options: { recursive: false, skipItemCache: true },
+        searchOptions: { pageNumber, pageSize, sort: { code: 1 } } };
+      const result = await SERVICE[serviceName].get(page);
+      if (page.tenant !== tenant || !Number.isSafeInteger(result?.count)) this.fail();
+      return result;
+    }, limits).catch(() => this.fail());
   },
-  /** Resolves current native employees and accepted membership projections without leaking canonical identity locators. */
-  inventory: async function (request, context) {
+  /** Resolves the Enterprise Employee roster. Internal bulk consumers may request the complete Profile roster. */
+  inventory: async function (request, context, options = {}) {
     const m = SERVICE.DefaultEnterpriseMembershipService, code = context.enterprise.code;
+    const complete = options.completeRoster === true;
+    const limits = complete ? CONFIG.get("enterpriseManagement")?.memberships || {} : teamReadLimits;
     const assignments = await this.rows("DefaultEnterpriseAccessAssignmentService", request, m.authority(),
-      { enterpriseCode: code, tenantCode: context.tenantCode, status: "REGISTERED", active: true });
+      { enterpriseCode: code, tenantCode: context.tenantCode, status: "REGISTERED", active: true }, limits);
+    const assignmentCodes = new Set(), projections = new Map();
+    for (const item of assignments) {
+      if (item.enterpriseCode !== code || item.tenantCode !== context.tenantCode ||
+          item.status !== "REGISTERED" || item.active !== true) this.fail();
+      assignmentCodes.add(item.code);
+      if (item.membership?.phase === "COMPLETE") {
+        const id = m.recordId(item.membership.projectionId);
+        if (projections.has(id)) this.fail();
+        projections.set(id, item);
+      }
+    }
+    const allowNative = complete && code === CONFIG.get("defaultEnterprise");
+    const bindings = [
+      { "metadata.enterpriseCode": code }, { enterpriseCode: code },
+      { registrationAssignmentCode: { $in: [...assignmentCodes] } },
+      { _id: { $in: [...projections.keys()] } },
+    ];
+    if (allowNative) bindings.push({ "metadata.enterpriseCode": { $exists: false },
+      enterpriseCode: { $exists: false }, registrationAssignmentCode: null, authenticationIdentity: null });
     const people = await this.rows("DefaultEmployeeService", request, context.tenantCode, {
-      principalType: "human", active: true, $or: [
-        { "metadata.enterpriseCode": code }, { enterpriseCode: code },
-        { registrationAssignmentCode: { $in: assignments.map(item => item.code) } },
-        { _id: { $in: assignments.filter(item => item.membership?.phase === "COMPLETE").map(item =>
-          m.recordId(item.membership.projectionId)) } },
-      ],
-    });
-    const seen = new Set();
+      principalType: "human", active: true, $or: bindings,
+    }, limits);
     return people.filter(person => !person.disabled && !person.registrationSuspended).map(person => {
-      if (!person.code || seen.has(person.code) || person.active !== true ||
-          !person._id || person.principalType !== "human") this.fail();
-      seen.add(person.code);
-      const linked = assignments.filter(item => item.membership?.phase === "COMPLETE" &&
-        String(item.membership.projectionId) === String(person._id));
-      if (linked.length > 1 || person.authenticationIdentity && linked.length !== 1) this.fail();
-      const assignment = linked[0];
+      if (!person._id || person.active !== true || person.principalType !== "human") this.fail();
+      const assignment = projections.get(String(person._id));
+      if (person.authenticationIdentity && !assignment) this.fail();
       if (assignment) m.policy();
       const declared = person.metadata?.enterpriseCode || person.enterpriseCode;
       if (declared && declared !== code || person.metadata?.enterpriseCode && person.enterpriseCode &&
           person.metadata.enterpriseCode !== person.enterpriseCode) this.fail();
-      if (!assignment && !declared && !assignments.some(item => item.code === person.registrationAssignmentCode)) this.fail();
+      const native = allowNative && person.enterpriseCode === undefined && person.metadata?.enterpriseCode === undefined &&
+        !person.authenticationIdentity && !person.registrationAssignmentCode;
+      if (!assignment && !declared && !assignmentCodes.has(person.registrationAssignmentCode) && !native) this.fail();
       const groupCodes = assignment ? this.membershipGroups(assignment) : person.userGroups;
       if (!Array.isArray(groupCodes) || groupCodes.some(group => typeof group !== "string") || new Set(groupCodes).size !== groupCodes.length) this.fail();
       return { person, assignment, groupCodes };
@@ -239,11 +256,8 @@ module.exports = {
     let result;
     try { result = await SERVICE.DefaultEmployeeService.update(command); }
     finally { employeeWrites.delete(command); }
-    if (!/^SUC_/.test(result?.code || "") ||
-        result.success !== undefined && result.success !== true ||
-        result.acknowledged !== undefined && result.acknowledged !== true || result.error ||
-        result.errors !== undefined && (!Array.isArray(result.errors) || result.errors.length) ||
-        result.result?.acknowledged !== true || result.result.matchedCount !== 1) this.fail();
+    if (!isConfirmedGeneratedRevisionUpdate(result) || result.result.acknowledged !== true ||
+        [result.success, result.acknowledged].some(value => value !== undefined && value !== true)) this.fail();
     const checked = await this.rows("DefaultEmployeeService", request, context.tenantCode, { code: person.code, loginId: person.loginId });
     if (checked.length !== 1 || ["_id", "code", "loginId", "principalType", "active", "metadata", "enterpriseCode", "authenticationIdentity", "registrationAssignmentCode", "disabled", "registrationSuspended"].some(key =>
         this.digest(checked[0][key] ?? null) !== this.digest(person[key] ?? null)) || this.digest(checked[0].userGroups) !== this.digest(next) ||

@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module workflow/test/processTaskDecisionContract @description Deferred isolated fixtures for pinned Process approval projection; no activation or live provider evidence. @layer test @owner workflow */
+/**
+ * @module workflow/test/processTaskDecisionContract
+ * @description Deferred isolated fixtures for pinned Process approval projection; no activation or live
+ *   provider evidence.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const lifecycle = require("../src/service/operation/defaultProcessRuntimeLifecycleService");
@@ -57,7 +64,7 @@ test("real Media contribution published through the definition owner projects ex
       versionService: () => ({
         save: async (input) => {
           published = input.model;
-          return { code: "SUC_DBS_00000", result: input.model };
+          return { code: "SUC_SAVE_00000", result: input.model };
         },
       }),
       definitionService: () => ({
@@ -67,9 +74,9 @@ test("real Media contribution published through the definition owner projects ex
             currentVersion: 1,
             validation: { valid: true },
           });
-          return { code: "SUC_DBS_00000", result: { modifiedCount: 1 } };
+          return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
         },
-        get: async () => ({ code: "SUC_DBS_00000", result: [definition] }),
+        get: async () => ({ code: "SUC_FIND_00000", result: [definition] }),
       }),
     },
     { definitionCode: definition.code },
@@ -121,14 +128,15 @@ test("fixed CMS approval projects recorded site/source/requester without changin
     requestedBy: "maker@example.test",
     password: "private",
     releaseVersion: "invented",
+    rootType: "site",
+    rootCode: "forged-root",
   };
   const [result] = await f.owner.projectTaskDecisions(f.request, [f.task]);
   assert.deepEqual(result.reviewContext, {
-    contractVersion: 1,
+    contractVersion: 2,
     owner: "cms",
     publicationCode: "cmsBaseline_circa_0_0_2",
-    rootType: "site",
-    rootCode: "circa",
+    siteCode: "circa",
     sourceVersion: "0",
     requestedBy: "maker@example.test",
   });
@@ -176,7 +184,8 @@ test("fixed CMS approval projects recorded site/source/requester without changin
     f.instance.context.requestedBy = requester;
     const [read] = await f.owner.projectTaskDecisions(f.request, [f.task]);
     assert.equal(read.reviewContext.requestedBy, undefined);
-    assert.equal(read.reviewContext.rootCode, "circa");
+    assert.equal(read.reviewContext.siteCode, "circa");
+    assert.equal(read.reviewContext.rootCode, undefined);
   }
   f.version.graph.nodes.push({ ...f.version.graph.nodes[1] });
   assert.equal(
@@ -442,7 +451,7 @@ function fixture() {
     version: 2,
   };
   const version = {
-    definitionCode: instance.definitionCode,
+    code: instance.definitionCode + "_v2", definitionCode: instance.definitionCode,
     version: 2,
     status: "PUBLISHED",
     policy: { actorPolicy },
@@ -466,7 +475,7 @@ function fixture() {
   const reader = (kind, row) => ({
     get: async (input) => {
       reads.push({ kind, input });
-      return faults[kind] || { code: "SUC_DBS_00000", result: [row] };
+      return faults[kind] || { code: "SUC_FIND_00000", result: [row] };
     },
   });
   const owner = {
@@ -474,10 +483,11 @@ function fixture() {
     instanceService: () => reader("instance", instance),
     versionService: () => reader("version", version),
     taskService: () => reader("task", task),
-    auditService: () => reader("audit", {}),
+    auditService: () => reader("audit", { _id: "audit-1", instanceCode: instance.code }),
   };
   global.SERVICE = { DefaultProcessRuntimeLifecycleService: owner };
   const inspector = { ...inspection, taskService: owner.taskService };
+  SERVICE.DefaultProcessOperationsInspectionService = inspector;
   return { owner, inspector, task, instance, version, request, reads, faults };
 }
 
@@ -560,8 +570,8 @@ test("missing, failed and ambiguous owner evidence cannot declare approval", asy
   for (const kind of ["instance", "version"]) {
     for (const result of [
       { code: "ERR_DBS_00000", result: [] },
-      { code: "SUC_DBS_00000", result: [] },
-      { code: "SUC_DBS_00000", result: [{}, {}] },
+      { code: "SUC_FIND_00000", result: [] },
+      { code: "SUC_FIND_00000", result: [{}, {}] },
     ]) {
       const f = fixture();
       f.faults[kind] = result;
@@ -609,7 +619,7 @@ test("list projection reuses owner reads only within the same bounded request", 
   global.CONFIG = { get: () => require('../config/properties').process };
   f.inspector.taskService = () => ({
     get: async () => ({
-      code: "SUC_DBS_00000",
+      code: "SUC_FIND_00000",
       count: 2,
       result: [f.task, { ...f.task, code: "second" }],
     }),

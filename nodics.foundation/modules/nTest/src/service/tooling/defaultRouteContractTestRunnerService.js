@@ -16,7 +16,7 @@ const { spawnSync } = require('child_process');
 /**
  * @module nTest/service/tooling/defaultRouteContractTestRunnerService
  * @description Discovers and executes module-owned route contract tests throughout a target Nodics project.
- * @layer tooling
+ * @layer service
  * @owner nTest
  * @override Projects extend coverage by adding route contract tests or explicitly replacing this command.
  */
@@ -67,6 +67,7 @@ module.exports = exportedService = {
             return;
         }
 
+        if (!entry.isFile()) return;
         const isRouteContractTest = entry.name.endsWith('RouteContract.test.js')
             && entryPath.split(path.sep).includes('test');
         if (isRouteContractTest) {

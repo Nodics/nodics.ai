@@ -9,7 +9,13 @@
 
  */
 
-/** Builds isolated test deployments using real module metadata and layered properties. */
+/**
+ * @module nTooling/test/helpers/environmentFixture
+ * @description Writes deployment package metadata and layered configuration into a test-provided root.
+ * @layer test
+ * @owner nTooling
+ * @override Supply project-specific frontend and backend groups, selections and environment settings in the fixture definition.
+ */
 const fs = require('node:fs');
 const path = require('node:path');
 function json(file, value) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value)); }

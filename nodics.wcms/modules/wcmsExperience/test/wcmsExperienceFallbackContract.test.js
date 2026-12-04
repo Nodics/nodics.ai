@@ -11,14 +11,21 @@
 
 'use strict';
 
+const ownerDefaults = require('../config/properties').wcmsExperience;
 const assert = require('node:assert/strict');
 const resolver = require('../src/service/defaultWcmsExperienceResolverService');
 
-/** @module wcmsExperience/test/wcmsExperienceFallbackContract @description Verifies deterministic placement ordering and fallback rules. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/wcmsExperienceFallbackContract
+ * @description Verifies deterministic placement ordering and fallback rules.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 
 global.CONFIG = {
     get: key => key === 'wcmsExperience' ? {
-        resolver: { fallbackTargetType: 'DEFAULT', fallbackTargetCode: '*' }
+        resolver: { ...ownerDefaults.resolver, fallbackTargetType: 'DEFAULT', fallbackTargetCode: '*' }
     } : undefined
 };
 

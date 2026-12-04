@@ -16,6 +16,8 @@
  * @owner cms
  * @override Projects may narrow request mapping while retaining exact BackOffice runtime verification and CMS-local authority.
  */
+const baselineOperator = require('../utils/publicationBaselineOperator');
+
 module.exports = {
     /** Normalizes a bounded route code and optional initiation payload. */
     /** Executes the documented bounded module operation. */
@@ -35,10 +37,12 @@ module.exports = {
                 SERVICE.DefaultIdentityGovernanceService.getSystemAuthData())
         });
         this.prepare(cmsRequest);
-        let promise = SERVICE.DefaultCmsPublicationBaselineService[operation](cmsRequest.baselineCode, cmsRequest)
-            .then(data => ({ code: 'SUC_CMS_00000', data: data }));
+        const invokeOwner = () => SERVICE.DefaultCmsPublicationBaselineService[operation](cmsRequest.baselineCode, cmsRequest);
+        const result = ['initiate', 'reconcileApproval'].includes(operation)
+            ? baselineOperator.verify(request, cmsRequest).then(invokeOwner) : invokeOwner();
+        let promise = result.then(data => ({ code: 'SUC_CMS_00000', data: data }));
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Executes the documented bounded module operation. */
     status: function (request, callback) { return this.invoke('status', request, callback); },

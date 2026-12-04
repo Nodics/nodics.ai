@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/config/prescripts @description Reserves loyaltyWallet pre-start configuration. @layer config @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/config/prescripts
+ * @description Reserves loyaltyWallet pre-start configuration.
+ * @layer config
+ * @owner loyaltyWallet
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {
 
 };

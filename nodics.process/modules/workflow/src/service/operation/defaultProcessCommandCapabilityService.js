@@ -64,7 +64,8 @@ module.exports = {
       effective.key !== native.key ||
       String(effective.method).toUpperCase() !== native.method ||
       (effective.apiVersion || "v0") !== "v0" ||
-      effective.operation !== native.operation ||
+      effective.operation !== native.operation || effective.controller !== native.controller ||
+      effective.handler || !effective.apiExposure ||
       !Array.isArray(effective.accessGroups) || !effective.accessGroups.length ||
       !Array.isArray(effective.authTokenTypes) ||
       !effective.authTokenTypes.includes("access")

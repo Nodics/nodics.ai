@@ -13,113 +13,81 @@
  * @module nCache/cache/service/event/DefaultCacheChangeListenerService
  * @description Adapts distributed cache configuration events into tenant-aware local service updates.
  * @layer service
- * @owner nCache/cache
+ * @owner cache
  * @override Project modules may extend event handling while preserving target-module, tenant, and callback semantics.
  */
+const cacheDefaults = require('../../../config/properties').cache;
+
 module.exports = {
 
-    /** Applies a router-cache event and reports completion through the event callback contract. */
-    handleRouterCacheChangeEvent: function (event, callback) {
-        try {
-            SERVICE.DefaultCacheService.handleRouterCacheChangeEvent({
-                tenant: event.tenant,
-                moduleName: event.target,
-                config: event.data
-            }).then(success => {
-                callback(null, {
-                    success: true,
-                    code: 'SUC_EVNT_00000',
-                    message: success
-                });
-            }).catch(error => {
-                callback({
-                    success: false,
-                    code: 'ERR_EVNT_00000',
-                    message: error
-                });
-            });
-        } catch (error) {
-            callback({
-                success: false,
-                code: 'ERR_EVNT_00000',
-                message: error
-            });
+    /** Reuse the addressed receiver's current Cache route, original actor, exposure and action admission. */
+    admitChange: async function (request, name, group, action, operation) {
+        const { event, tenant, moduleName, authData } = request || {};
+        // The event transport uses its own runtime bearer. It does not carry the initiating operator's grant.
+        if (!authData?.entCode || authData.isSystem || authData.runtimeScope || !tenant || authData.tenant !== tenant ||
+            !moduleName || event?.target !== moduleName || event.sourceName !== moduleName ||
+            event.tenant !== tenant || event.event !== name) {
+            throw new CLASSES.CacheError('ERR_CACHE_00010', 'Cache event authority is unavailable');
         }
+        const routerName = [moduleName, group, action].join('_').toLowerCase();
+        const router = NODICS.getRouter(routerName, moduleName);
+        const admission = SERVICE.DefaultRequestHandlerPipelineService;
+        if (router?.active !== true || router.moduleName !== moduleName || router.routerName !== routerName ||
+            router.secured !== true || !router.accessGroups?.length ||
+            !(router.permission || router.permissions?.length || router.permissionConfig) ||
+            router.controller !== 'DefaultCacheController' || router.operation !== operation || router.handler ||
+            router.method !== (operation === 'flushCache' ? 'delete' : 'post') || admission.isPublicRequest(router) ||
+            (SERVICE.DefaultRouterOperationService.isPrivateRoute(router) &&
+                !SERVICE.DefaultLoggerService.hasPrivateCaptureProtection(request.httpRequest))) {
+            throw new CLASSES.CacheError('ERR_CACHE_00010', 'Cache operation is unavailable on this receiver');
+        }
+        const scoped = { tenant, moduleName, authData, router };
+        await new Promise((resolve, reject) => {
+            const denied = (_req, _res, error) => reject(error);
+            admission.validateApiExposure(scoped, {}, { error: denied, nextSuccess: () =>
+                SERVICE.DefaultSecuredRequestPipelineService.checkAccess(scoped, {}, { error: denied, nextSuccess: resolve }) });
+        });
+        return { tenant, moduleName, authData };
     },
 
-    /** Applies an item-cache event and reports completion through the event callback contract. */
-    handleItemCacheChangeEvent: function (event, callback) {
-        try {
-            SERVICE.DefaultCacheService.handleItemCacheChangeEvent({
-                tenant: event.tenant,
-                moduleName: event.target,
-                config: event.data
-            }).then(success => {
-                callback(null, {
-                    success: true,
-                    code: 'SUC_EVNT_00000',
-                    message: success
-                });
-            }).catch(error => {
-                callback({
-                    success: false,
-                    code: 'ERR_EVNT_00000',
-                    message: error
-                });
-            });
-        } catch (error) {
-            callback({
-                success: false,
-                code: 'ERR_EVNT_00000',
-                message: error
-            });
-        }
+    /** Complete the registered event once, retaining the original refusal. */
+    finishChange: function (result, callback) {
+        return result.then(message => callback(null, { success: true, code: 'SUC_EVNT_00000', message }),
+            message => callback({ success: false, code: 'ERR_EVNT_00000', message }));
     },
 
-    /** Applies a trusted peer-node invalidation without publishing the event again. */
-    handleCacheInvalidationEvent: function (event, callback) {
-        try {
-            this.validateCacheInvalidationEvent(event);
-            let data = event.data || {};
-            SERVICE.DefaultCacheService.flushCache({
-                tenant: event.tenant,
-                authData: { tenant: event.tenant, isSystem: true },
-                moduleName: event.target,
-                channelName: data.channelName,
-                prefix: data.prefix,
-                keys: data.keys,
-                internalCacheOperation: true,
-                suppressPropagation: true
-            }).then(success => callback(null, {
-                success: true,
-                code: 'SUC_EVNT_00000',
-                message: success
-            })).catch(error => callback({
-                success: false,
-                code: 'ERR_EVNT_00000',
-                message: error
-            }));
-        } catch (error) {
-            callback({
-                success: false,
-                code: 'ERR_EVNT_00000',
-                message: error
-            });
-        }
+    /** Apply API-cache policy within the same tenant as the admitted route. */
+    handleRouterCacheChangeEvent: function (request, callback) {
+        return this.finishChange(this.admitChange(request, 'apiCacheChange', 'updateRouterCacheConfig', 'apiConfig',
+            'updateRouterCacheConfiguration').then(scope =>
+                SERVICE.DefaultCacheService.handleRouterCacheChangeEvent({ ...scope, config: request.event.data })), callback);
     },
 
-    /**
-     * Validates the minimum tenant, module, and channel scope required before a peer invalidation may flush local cache.
-     *
-     * @param {Object} event Peer invalidation event.
-     * @returns {boolean} True when the event is safe to apply.
-     */
-    validateCacheInvalidationEvent: function (event) {
-        event = event || {};
-        let data = event.data || {};
-        if (!event.tenant || !event.target || !data.channelName) {
-            throw new CLASSES.CacheError('ERR_CACHE_00010', 'Cache invalidation event must include tenant, target module, and channelName');
+    /** Apply model-cache policy within the same tenant as the admitted route. */
+    handleItemCacheChangeEvent: function (request, callback) {
+        return this.finishChange(this.admitChange(request, 'itemCacheChange', 'updateSchemaCacheConfig', 'itemConfig',
+            'updateSchemaCacheConfiguration').then(scope =>
+                SERVICE.DefaultCacheService.handleItemCacheChangeEvent({ ...scope, config: request.event.data })), callback);
+    },
+
+    /** Reject an invalid selector before it can become a broader prefix or whole-channel flush. */
+    applyInvalidation: async function (request) {
+        const data = request?.event?.data;
+        if (!data || typeof data.channelName !== 'string' || !data.channelName.trim() ||
+            (data.keys !== undefined && (!Array.isArray(data.keys) || !data.keys.length ||
+                data.keys.some(key => typeof key !== 'string' || !key.length))) ||
+            (data.prefix !== undefined && (typeof data.prefix !== 'string' || !data.prefix.length || data.keys !== undefined))) {
+            throw new CLASSES.CacheError('ERR_CACHE_00010', 'Invalid cache invalidation scope');
         }
-        return true;
+        const action = data.keys ? 'flushKey' : data.prefix ? 'flushPrefix' : 'flushAPIAll';
+        const eventName = CONFIG.get('cache')?.invalidation?.eventName ?? cacheDefaults.invalidation.eventName;
+        const scope = await this.admitChange(request, eventName, 'flushCache', action, 'flushCache');
+        return SERVICE.DefaultCacheService.flushCache({ ...scope, channelName: data.channelName,
+            prefix: data.prefix, keys: data.keys, suppressPropagation: true });
+    },
+
+    /** The receiving node flushes once and retains the verified actor on the owner request. */
+    handleCacheInvalidationEvent: function (request, callback) {
+        return this.finishChange(this.applyInvalidation(request), callback);
     }
 };

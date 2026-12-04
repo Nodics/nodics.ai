@@ -16,7 +16,13 @@ import capabilityProvider from '../src/service/defaultWasteBackofficeCapabilityS
 import capabilityDefinitionService from '../../../../nodics.foundation/modules/nService/src/service/module/defaultBackofficeCapabilityDefinitionService.js';
 import capabilityDataService from '../../../../nodics.foundation/modules/nService/src/service/module/defaultBackofficeCapabilityDataService.js';
 import { runWasteBackofficeAcceptance, validateWasteBootstrap, main } from '../src/service/acceptance/defaultWasteBackofficeAcceptanceService.mjs';
-/** @module wasteCore/test/wasteBackofficeAcceptance @description Verifies framework discovery invariants and denied states with no grant mutation. @layer test @owner wasteCore */
+/**
+ * @module wasteCore/test/wasteBackofficeAcceptance
+ * @description Verifies framework discovery invariants and denied states with no grant mutation.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
+ */
 function effectiveCapability() {
   const originalService = globalThis.SERVICE;
   try {

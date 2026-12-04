@@ -14,6 +14,7 @@
  * @description Preserves bounded owner receipts and stops setup after a failed import group.
  * @layer test
  * @owner backoffice
+ * @override Extend the backoffice test fixtures and expectations when this owner contract changes.
  */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
@@ -205,6 +206,31 @@ test("recorded preparation retains completed plan members and returns after one 
   assert.deepEqual(calls, [["example:first", "example:second"]]);
   assert.equal(result.executions[0].code, "recorded-a");
   assert.equal(result.executions[0].completed, 2);
+});
+test("prior failure holds initial preparation; only the exact original owner continuation may inspect the failed group", async () => {
+  const owner = Object.create(service), calls = [], id = "releaseExecution_" + "a".repeat(64);
+  const ready = { ...step("new", "newServer"), continuationSupported: true };
+  const failed = { ...step("old", "oldServer"), status: "FAILED", continuationSupported: true };
+  const steps = [ready, failed], receipt = { code: id, targetServer: "oldServer", dataType: "core",
+    status: "UNCERTAIN", selectedReleaseCodes: ["old"], steps: [{ releaseCode: "old" }] };
+  owner.prepareMediaAssets = async () => assert.fail("a failed initial preparation cannot upload Media");
+  owner.preparationGroups = () => steps.map(s => ({ ...s, steps: [s] }));
+  owner.preparationStatus = async () => ({ status: "BLOCKED", steps });
+  owner.invokeDataReleaseOperation = async (_, group) => {
+    assert.equal(group.executionCode, id);
+    calls.push(group.steps.map(s => s.code));
+    return { execution: receipt, releases: [] };
+  };
+  const prepare = (continuation, receipts) => owner.prepareApplication({}, { applicationInitialization: { continuation } },
+    { status: "ACTION_REQUIRED", steps, executions: receipts });
+  for (const [continuation, receipts] of [
+    [false, [receipt]], [true, []], [true, [{ ...receipt, code: "older-uuid" }]],
+    [true, [{ ...receipt, selectedReleaseCodes: ["old", "unrelated"] }]], [true, [{ ...receipt, status: "FAILED" }]],
+    [true, [{ ...receipt, targetServer: "anotherServer" }]], [true, [receipt, receipt]],
+  ]) assert.equal((await prepare(continuation, receipts)).status, "BLOCKED");
+  assert.deepEqual(calls, []);
+  await prepare(true, [receipt]);
+  assert.deepEqual(calls, [["old"]]);
 });
 test("unsupported continuation refuses before Media or import writes", async () => {
   const previous = global.CLASSES;

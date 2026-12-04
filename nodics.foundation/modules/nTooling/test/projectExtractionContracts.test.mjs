@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nTooling/test/projectExtractionContracts.test
+ * @description Covers the scenarios “configuration probe import is inert and requires explicit valid selection” and “configuration probe passes deployment variables only through the child environment”.
+ * @layer test
+ * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";

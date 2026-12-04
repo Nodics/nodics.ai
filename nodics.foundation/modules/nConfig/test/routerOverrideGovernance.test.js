@@ -13,7 +13,7 @@
  * @module config/test/routerOverrideGovernance
  * @description Verifies additive and replacement router merging across ordered module layers, including route removal, breaking-change warnings, and contribution trace metadata.
  * @layer test
- * @owner nConfig
+ * @owner config
  * @override Project modules may add route-specific scenarios while preserving generic layered router governance.
  */
 const assert = require('assert');

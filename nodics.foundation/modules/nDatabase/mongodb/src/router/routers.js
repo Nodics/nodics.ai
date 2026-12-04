@@ -13,7 +13,7 @@
  * @module mongodb/router/MongoRouter
  * @description MongoDB adapter route definition extension slot.
  * @layer router
- * @owner nDatabase
+ * @owner mongodb
  * @override Project modules may expose MongoDB-specific admin or diagnostic
  * routes without changing generic database routes.
  */

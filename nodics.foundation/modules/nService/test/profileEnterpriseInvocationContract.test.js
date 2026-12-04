@@ -15,6 +15,7 @@
  * module invocation boundary.
  * @layer test
  * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 
 const assert = require('assert');
@@ -32,6 +33,17 @@ class NodicsError extends Error {
 }
 
 let calls = [];
+let localCalls = 0;
+const recordInvocation = (options) => {
+    calls.push(options);
+    return Promise.resolve({
+        code: 'SUC_FIND_00000',
+        success: true,
+        result: [
+            { code: 'enterprise-a', active: true, tenant: { code: 'default', active: true } }
+        ]
+    });
+};
 global.CLASSES = { NodicsError };
 global.CONFIG = {
     get: key => ({
@@ -54,16 +66,14 @@ global.SERVICE = {
         })
     },
     DefaultModuleService: {
-        invokeModule: options => {
+        isLocalModuleActive: name => name === 'profile',
+        isCurrentRuntimeAuthority: target => target.publication === 'OPERATIONAL',
+        invokeLocalModule: options => {
+            localCalls++;
             calls.push(options);
-            return Promise.resolve({
-                code: 'SUC_PRFL_00000',
-                success: true,
-                result: [
-                    { code: 'enterprise-a', tenant: { code: 'default', active: true } }
-                ]
-            });
-        }
+            return Promise.resolve({code:options.request,active:true,tenant:{code:'default',active:true}});
+        },
+        invokeModule: recordInvocation
     }
 };
 
@@ -75,20 +85,24 @@ const handler = Object.assign({}, require('../src/service/enterprise/defaultEnte
 (async function () {
     let enterprise = await provider.loadEnterprise({ moduleName: 'checkout', entCode: 'enterprise-a' });
     assert.strictEqual(enterprise.code, 'enterprise-a');
+    assert.strictEqual(localCalls, 1);
     assert.strictEqual(calls[0].moduleName, 'profile');
     assert.strictEqual(calls[0].serviceName, 'DefaultEnterpriseService');
-    assert.strictEqual(calls[0].operationName, 'get');
-    assert.strictEqual(calls[0].apiName, '/enterprise/get');
-    assert.deepStrictEqual(calls[0].request.authData, {
-        isSystem: true,
-        userGroups: ['serviceAccountUserGroup'],
-        permissions: []
-    });
-    assert.deepStrictEqual(calls[0].request.query, { code: 'enterprise-a' });
-    assert.deepStrictEqual(calls[0].requestBody.query, { code: 'enterprise-a' });
+    assert.strictEqual(calls[0].operationName, 'retrieveEnterprise');
+    assert.strictEqual(calls[0].apiName, undefined);
+    assert.equal(calls[0].request,'enterprise-a');
+    const invoke = SERVICE.DefaultModuleService.invokeLocalModule;
+    for (const record of [{code:'other',active:true,tenant:{code:'default',active:true}},
+        {code:'enterprise-a',active:false,tenant:{code:'default',active:true}},
+        {code:'enterprise-a',active:true,tenant:{code:'default',active:false}}]) {
+        SERVICE.DefaultModuleService.invokeLocalModule = async () => record;
+        await assert.rejects(provider.loadEnterprise({entCode:'enterprise-a'}),{code:'ERR_ENT_00000'});
+    }
+    SERVICE.DefaultModuleService.invokeLocalModule = invoke;
 
     let enterprises = await handler.fetchEnterprise();
     assert.strictEqual(enterprises.length, 1);
+    assert.strictEqual(localCalls, 1);
     assert.strictEqual(calls[1].moduleName, 'profile');
     assert.strictEqual(calls[1].serviceName, 'DefaultEnterpriseService');
     assert.strictEqual(calls[1].operationName, 'getRuntimeEnterprise');
@@ -186,13 +200,72 @@ const handler = Object.assign({}, require('../src/service/enterprise/defaultEnte
         result: { tenant: 'default', entCode: 'default', principalType: 'service',
             permissions: ['profile.enterprise.search'] }
     });
-    global.SERVICE.DefaultModuleService.invokeModule = async () => {
+    global.SERVICE.DefaultModuleService.isLocalModuleActive = () => false;
+    global.SERVICE.DefaultModuleService.invokeModule = async options => {
+        assert.deepStrictEqual(options.targetAuthority, { publication: 'OPERATIONAL' });
+        assert.strictEqual(options.connectionName, undefined);
+        assert.deepStrictEqual(options.secureTransport, { required: true });
+        assert.strictEqual(options.followRedirects, false);
+        assert.deepStrictEqual(options.header, { 'x-enterprise-code': 'default' });
+        assert.deepStrictEqual(options.requestBody, { contractVersion: 1, enterpriseCode: 'foreign-enterprise' });
         throw Object.assign(new Error('owner detail'), { code: 'ERR_AUTH_00003', status: 500 });
     };
     await assert.rejects(provider.loadRuntimeEnterprise({ entCode: 'foreign-enterprise' }),
         error => error instanceof NodicsError && error.code === 'ERR_AUTH_00003' && error.message !== 'owner detail');
     await assert.rejects(provider.loadEnterprise({ entCode: 'foreign-enterprise' }),
         error => error instanceof NodicsError && error.code === 'ERR_AUTH_00003' && error.message !== 'owner detail');
+
+    const ownEnterprise = { code: 'default', active: true, tenant: { code: 'default', active: true } };
+    global.SERVICE.DefaultModuleService.invokeModule = async options => {
+        assert.strictEqual(options.operationName, 'getRuntimeEnterprise');
+        assert.strictEqual(options.methodName, 'GET');
+        assert.strictEqual(options.apiName, '/enterprise/get');
+        assert.strictEqual(options.authToken, 'signed-runtime-token');
+        assert.deepStrictEqual(options.header, { 'x-enterprise-code': 'default' });
+        assert.deepStrictEqual(options.requestBody, {});
+        assert.deepStrictEqual(options.secureTransport, { required: true });
+        return { code: 'SUC_FIND_00000', result: [ownEnterprise] };
+    };
+    assert.deepStrictEqual(await provider.loadEnterprise({ entCode: 'default' }), ownEnterprise);
+    ownEnterprise.tenant.code = 'foreign-tenant';
+    await assert.rejects(provider.loadEnterprise({ entCode: 'default' }), { code: 'ERR_ENT_00000' });
+
+    const placements = new Map([['retailer', 'dedicated-a'], ['issuer', 'default']]);
+    const checked = { ...provider, loadEnterprise: async ({ entCode }) => ({
+        code: entCode, active: true, tenant: { code: placements.get(entCode), active: true }
+    }) };
+    assert.equal(await checked.resolveEnterpriseTenant('retailer'), 'dedicated-a');
+    assert.equal(await checked.resolveEnterpriseTenant('issuer'), 'default');
+    placements.set('retailer', 'dedicated-b');
+    assert.equal(await checked.resolveEnterpriseTenant('retailer'), 'dedicated-b');
+    await assert.rejects(checked.resolveEnterpriseTenant('unknown'), { code: 'ERR_ENT_00000' });
+
+    const human = { principalType: 'human', tokenType: 'access', loginId: 'operator',
+        entCode: 'retailer', tenant: 'dedicated-b' };
+    const originalRequest = { authToken: 'original-test-proof' };
+    let signed = { ...human };
+    let rows = [{ code: 'retailer', active: true, tenant: { code: 'dedicated-b', active: true } }];
+    let inventoryReads = 0;
+    SERVICE.DefaultLoggerService.assertSensitiveRequest = request => assert.equal(request, originalRequest);
+    SERVICE.DefaultAuthorizationProviderService.authorizeToken = async request => {
+        assert.deepStrictEqual(request, { authToken: originalRequest.authToken });
+        return { code: 'SUC_SYS_00000', result: signed };
+    };
+    SERVICE.DefaultEnterpriseHandlerService = { fetchEnterprise: async () => { inventoryReads++; return rows; } };
+    assert.equal(await checked.resolveEnterpriseTenant('retailer', originalRequest), 'dedicated-b');
+    for (const change of [{ entCode: 'issuer' }, { tenant: 'elsewhere' }, { tokenType: 'refresh' },
+        { principalType: 'service' }, { isSystem: true }, { runtimeScope: {} }]) {
+        signed = { ...human, ...change };
+        await assert.rejects(checked.resolveEnterpriseTenant('retailer', originalRequest));
+    }
+    signed = human;
+    const initialRow = rows[0];
+    for (const invalid of [[], [initialRow, initialRow], [{ ...initialRow, active: false }],
+        [{ ...initialRow, tenant: { code: human.tenant, active: false } }]]) {
+        rows = invalid;
+        await assert.rejects(checked.resolveEnterpriseTenant('retailer', originalRequest), { code: 'ERR_ENT_00000' });
+    }
+    assert.equal(inventoryReads, 6);
 
     console.log('Profile enterprise module invocation contract validated');
 })().catch(error => {

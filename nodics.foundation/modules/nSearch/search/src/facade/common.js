@@ -15,7 +15,7 @@
  * During generation, placeholders are replaced with the owning search facade,
  * service, and schema identifiers.
  * @layer template
- * @owner nSearch
+ * @owner search
  * @sourceTemplate /src/facade/common.js
  * @override This file is consumed by build generators and is not loaded into
  * FACADE directly. Project modules override generated `*Facade.js` artifacts

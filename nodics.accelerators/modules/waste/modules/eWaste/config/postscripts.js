@@ -9,5 +9,11 @@
 
  */
 
-/** @module eWaste/config/postscripts @description Reserves eWaste post-start hooks. @layer config @owner eWaste */
+/**
+ * @module eWaste/config/postscripts
+ * @description Reserves eWaste post-start hooks.
+ * @layer config
+ * @owner eWaste
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

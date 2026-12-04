@@ -12,6 +12,7 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+const { confirmedModuleResponsePayload } = require('../../../../../../../nodics.foundation/modules/nService/src/utils/utils');
 /**
  * @module cart/src/facade/defaultCartCustomerFacade
  * @description Admits signed purchasing participants and delegates Cart operations in the retained merchant or selected-auction partition.
@@ -58,38 +59,37 @@ module.exports = {
     resolveContext: async function (input, permission = 'commerce.cart.own') {
         const auth = structuredClone(input.authData || {}), enterpriseCode = auth.enterpriseCode || auth.entCode;
         const authorization = input.authorization || input.httpRequest?.headers?.authorization || input.httpRequest?.headers?.Authorization;
+        const callerAliasesMatch = () => {
+            const headers = input.httpRequest?.headers || {};
+            return (input.authorization || headers.authorization || headers.Authorization) === authorization && [input.authorization, headers.authorization, headers.Authorization].every(value => value === undefined || value === authorization) &&
+                [input.tenant, input.tenantCode, auth.tenantCode].every(value => value === undefined || value === auth.tenant) &&
+                [auth.enterpriseCode, auth.entCode, input.enterpriseCode, input.entCode, headers['x-enterprise-code'],
+                    headers['X-Enterprise-Code'], headers.entCode].every(value => value === undefined || value === enterpriseCode);
+        };
         const tenant = auth.tenant, security = SERVICE.DefaultSecuredRequestPipelineService;
         const principalId = auth.principalId || auth.code || auth.loginId;
         if (!['commerce.cart.own', 'commerce.checkout.place', 'commerce.order.own.read', 'commerce.lifecycle.own.create'].includes(permission) ||
             !tenant || !enterpriseCode || !principalId || !auth.loginId || !authorization || auth.isSystem ||
             auth.tokenType !== 'access' || !['customer', 'human'].includes(auth.principalType) ||
-            [input.tenant, input.tenantCode, auth.tenantCode].some(v => v !== undefined && v !== tenant) ||
-            [auth.enterpriseCode, auth.entCode, input.enterpriseCode, input.entCode, input.httpRequest?.headers?.['x-enterprise-code'],
-                input.httpRequest?.headers?.['X-Enterprise-Code'], input.httpRequest?.headers?.entCode]
-                .some(v => v !== undefined && v !== enterpriseCode) ||
+            !callerAliasesMatch() ||
             !security?.isPermissionGranted(permission, security.getGrantedPermissions(input), {}))
             throw new Error('Original Commerce participant authority is required');
-        const policy = structuredClone(CONFIG.get('cart')?.participation?.profile);
-        if (!policy?.connectionName || (policy.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(policy.timeoutMilliseconds) || policy.timeoutMilliseconds <= 0)
+        const policy = structuredClone(CONFIG.get('cart', tenant)?.participation?.profile);
+        if (!policy || (Object.hasOwn(policy, 'connectionName') && (typeof policy.connectionName !== 'string' ||
+            !policy.connectionName.trim() || ['default', 'options'].includes(policy.connectionName))) || (policy.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(policy.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) || !Number.isSafeInteger(policy.timeoutMilliseconds) || policy.timeoutMilliseconds <= 0)
             throw new Error('Profile participant transport is unavailable');
         let result = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: 'profile',
             connectionName: policy.connectionName, targetAuthority: policy.targetAuthority,
             apiName: auth.principalType === 'customer' ? '/customer/identity' : '/identity/scopes/me',
             methodName: 'GET', tenant, request: { tenant },
+            secureTransport: { required: true }, followRedirects: false,
             header: { Authorization: authorization, 'X-Enterprise-Code': enterpriseCode }, timeoutMs: policy.timeoutMilliseconds, maxAttempts: 1 });
-        if (!isDeepStrictEqual(input.authData, auth) || !isDeepStrictEqual(policy, CONFIG.get('cart')?.participation?.profile) ||
-            authorization !== (input.authorization || input.httpRequest?.headers?.authorization || input.httpRequest?.headers?.Authorization) ||
-            [input.tenant, input.tenantCode].some(v => v !== undefined && v !== tenant) ||
-            [input.enterpriseCode, input.entCode].some(v => v !== undefined && v !== enterpriseCode) ||
+        if (!isDeepStrictEqual(input.authData, auth) || !isDeepStrictEqual(policy, CONFIG.get('cart', tenant)?.participation?.profile) ||
+            !callerAliasesMatch() ||
             !security.isPermissionGranted(permission, security.getGrantedPermissions(input), {}))
             throw new Error('Commerce participant authority changed');
-        for (let n = 0; n < 8 && result; n++) {
-            if (result.error || result.success === false || result.acknowledged === false || /^ERR_/.test(result.code || '') ||
-                result.errors && (!Array.isArray(result.errors) || result.errors.length)) throw new Error('Profile participant evidence failed');
-            if (result.data !== undefined) result = result.data;
-            else if (result.result !== undefined) result = result.result;
-            else break;
-        }
+        result = confirmedModuleResponsePayload(result, 8);
+        if (!result) throw new Error('Profile participant evidence failed');
         let ownerRef;
         if (auth.principalType === 'customer') {
             if (result?.contractVersion !== 1 || result.tenant !== tenant || result.enterpriseCode !== enterpriseCode ||

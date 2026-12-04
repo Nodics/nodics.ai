@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module nTooling/test/concreteDefaultOwnership @description Protects configuration placement in implementing consumers rather than loader or composition groups. @owner nTooling @layer test */
+/** @module nTooling/test/concreteDefaultOwnership @description Protects configuration placement in implementing consumers rather than loader or composition groups. @owner nTooling @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -28,10 +30,9 @@ test('composition groups retain composition, not unused or child implementation 
             .maximumGroupDepth,
         5,
     );
-    assert.equal(
-        read('nodics.process/modules/workflow').process.designer.enabled,
-        false,
-    );
+    const designer = read('nodics.process/modules/workflow').process.designer;
+    for (const key of ['enabled', 'provider', 'persistDrafts', 'allowBpmnImport', 'allowBpmnExport'])
+        assert.equal(designer[key], undefined, 'Inactive legacy Workflow designer setting: ' + key);
     assert.equal(
         read('nodics.process/modules/workflow').data.dataReleases
             .installers.PROCESS_DEFINITION,

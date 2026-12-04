@@ -120,6 +120,7 @@ module.exports = {
     if (itemInterceptors && !UTILS.isBlank(itemInterceptors)) {
       Object.keys(itemInterceptors).forEach((intName) => {
         let interceptor = itemInterceptors[intName];
+        if (interceptor.active === false) return;
         interceptor.name = intName;
         if (!interceptorList[interceptor.trigger])
           interceptorList[interceptor.trigger] = [];

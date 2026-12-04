@@ -19,15 +19,20 @@
  * @override Projects may replace transport or connection coordinates while preserving allowlisted context, service identity, idempotency, and domain ownership.
  */
 module.exports = {
+    /** Extracts an acknowledged CMS read or decision result. */
+    cmsResult: function (response) {
+        if (response?.code !== 'SUC_CMS_00000' || response.error || response.success === false ||
+            response.acknowledged === false || (response.errors !== undefined &&
+                (!Array.isArray(response.errors) || response.errors.length))) return undefined;
+        return response.result;
+    },
     /** Resolves the same Staged CMS authority for evidence reads and decisions. */
     target: function () {
         const target = CONFIG.get('process')?.publicationDecisionCallback?.target || {};
-        if (target.moduleName !== 'cms' || !target.connectionName || target.connectionName === 'default' ||
-            !SERVICE.DefaultProcessActionAdapterRegistryService.validRemoteAuthority(target) ||
-            target.targetAuthority.publication !== 'STAGED') {
+        if (target.moduleName !== 'cms' || target.targetAuthority?.publication !== 'STAGED') {
             throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Publication decision callback target is unavailable');
         }
-        return target;
+        return SERVICE.DefaultProcessActionAdapterRegistryService.resolveRemoteTarget(target, target);
     },
     /** Relays one private CMS evidence read. The CMS owner rechecks the task and the original human. */
     readReview: async function (request) {
@@ -44,16 +49,20 @@ module.exports = {
         try {
             const result = await SERVICE.DefaultModuleService.invokeModule({
                 moduleName: target.moduleName, connectionName: target.connectionName,
-                connectionType: target.connectionType || 'abstract', targetAuthority: { ...target.targetAuthority },
-                local: false, tenant: request.tenant, methodName: 'GET',
+                connectionType: target.connectionType, targetAuthority: { ...target.targetAuthority },
+                local: false, tenant: request.tenant, followRedirects: false, secureTransport: { required: true }, methodName: 'GET',
                 apiName: '/publication/reviews/' + encodeURIComponent(instanceCode) + '/tasks/' + encodeURIComponent(taskCode),
                 timeoutMs: target.timeoutMs, maxAttempts: 1,
                 header: { Authorization: authorization, tenant: request.tenant, 'x-enterprise-code': auth.entCode },
-                responseSelector: response => response?.code === 'SUC_CMS_00000' ? response.result : undefined
+                responseSelector: this.cmsResult
             });
-            if (result?.instanceCode === instanceCode && result.taskCode === taskCode) return result;
+            if (result?.contractVersion === 2 && result.instanceCode === instanceCode && result.taskCode === taskCode &&
+                identity(result.publicationCode) && identity(result.siteCode) && identity(result.rootCode) &&
+                (result.rootType === 'pageRoute' || result.rootType === 'site' && result.rootCode === result.siteCode)) return result;
         } catch (error) {
-            if (error.code === 'ERR_AUTH_00003' || [401, 403, 404].includes(Number(error.status)))
+            const remote = error.metadata?.remoteHttpFailure;
+            if (error.code === 'ERR_AUTH_00003' || [401, 403, 404].includes(Number(error.status)) ||
+                (remote?.code === 'ERR_AUTH_00003' && remote.httpStatus === 403))
                 throw new CLASSES.NodicsError('ERR_AUTH_00003');
             throw error;
         }
@@ -82,9 +91,9 @@ module.exports = {
         return SERVICE.DefaultModuleService.invokeModule({
             moduleName: target.moduleName,
             connectionName: target.connectionName,
-            connectionType: target.connectionType || 'abstract',
+            connectionType: target.connectionType,
             targetAuthority: { ...target.targetAuthority },
-            local: false, tenant: request.tenant,
+            local: false, tenant: request.tenant, followRedirects: false, secureTransport: { required: true },
             methodName: 'POST',
             apiName: '/publication/process/decision',
             requestBody: payload,
@@ -93,10 +102,10 @@ module.exports = {
             idempotencyKey: payload.processInstanceCode + ':' + payload.publicationCode,
             header: { Authorization: 'Bearer ' + token },
             responseSelector: response => {
-                const receipt = response?.result;
+                const receipt = this.cmsResult(response);
                 const expectedState = payload.approved ? 'ONLINE' : 'REJECTED';
                 const expectedRevision = Number(payload.expectedRevision) + (payload.approved ? 3 : 1);
-                if (response?.code !== 'SUC_CMS_00000' || !receipt || receipt.publicationCode !== payload.publicationCode ||
+                if (!receipt || receipt.publicationCode !== payload.publicationCode ||
                     receipt.state !== expectedState || !Number.isSafeInteger(receipt.revision) || receipt.revision !== expectedRevision ||
                     payload.approved && (typeof receipt.targetVersion !== 'string' || !receipt.targetVersion))
                     throw new CLASSES.NodicsError('ERR_PROCESS_00031', 'Exact CMS publication decision receipt is unavailable');

@@ -56,7 +56,7 @@ module.exports = {
     }
     ownerRef = bundle.owner(ownerRef);
     await bundle.authorize(r, ownerRef, "HOLDINGS_READ");
-    const page = input.page === undefined ? 1 : input.page, limit = CONFIG.get("digitalCore")?.bundles?.certificatePageSize;
+    const page = input.page === undefined ? 1 : input.page, limit = CONFIG.get("digitalCore", r.tenant)?.bundles?.certificatePageSize;
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(page * limit))
       throw new Error("Invalid certificate page");
     const result = await SERVICE.DefaultDigitalCommerceOwnershipService.remote(r, "bundle-holdings", { ownerRef, page, limit });

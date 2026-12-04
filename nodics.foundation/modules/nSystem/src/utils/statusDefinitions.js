@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nSystem/src/utils/statusDefinitions
  * @description Provides shared nSystem utility exports for status definitions.
- * @layer utils
- * @owner nSystem
+ * @layer config
+ * @owner system
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

@@ -17,9 +17,10 @@ const frameworkRoot = fileURLToPath(new URL('../../../../../../', import.meta.ur
 /**
  * @module nTooling/project/defaultDeploymentQualificationService
  * @description Orchestrates sanitized, framework-owned deployment qualification evidence without treating local checks as production proof.
+ * Customer projects supply deployment coordinates; canonical gates remain framework-owned.
  * @layer tooling
  * @owner nTooling
- * Customer projects supply deployment coordinates; canonical gates remain framework-owned.
+ * @override Supply deployment coordinates and the applicable reviewed evidence to the qualification command.
  */
 
 export function resolveWorkspace(environment = process.env) {
@@ -94,22 +95,28 @@ export function createQualificationPlan(options = {}) {
 }
 
 import * as evidence from './defaultProjectQualificationEvidenceService.mjs';
-import { readProjectEnvironmentConfiguration } from './defaultProjectEnvironmentConfigurationService.mjs';
+import { selectEnvironmentConfiguration } from './defaultProjectContainerConfigurationService.mjs';
 export const { sanitizeStep, executeLocalPlan, resolveSourceCommits, writeReport, createReport } = evidence;
+
+/** Selects the existing Local deployment classification before preparing or executing qualification. */
+export function resolveLocalEnvironment(projectRoot, environmentCode) {
+  const selected = selectEnvironmentConfiguration(projectRoot, environmentCode);
+  if (selected.properties.environment?.class !== 'LOCAL') throw new Error('This qualification plan requires a Local deployment');
+  return selected.code;
+}
 
 async function main() {
   const projectRoot = resolveWorkspace().project;
-  const selected = readProjectEnvironmentConfiguration(projectRoot, process.env.ENV || '');
-  if (!/Local$/u.test(selected.environment || '')) throw new Error('This qualification plan requires an explicitly selected Local environment');
+  const environmentName = resolveLocalEnvironment(projectRoot, process.env.ENV || '');
   const executeLocal = process.argv.includes('--execute-local');
   const includeFresh = process.argv.includes('--include-fresh');
   const requireExternal = process.argv.includes('--require-external');
   const plan = createQualificationPlan({ includeFresh });
   const localResults = executeLocal ? executeLocalPlan(plan) : null;
   const workspace = resolveWorkspace();
-  const report = createReport(plan, localResults, { environmentName: selected.environment, sourceCommits: resolveSourceCommits(workspace) });
+  const report = createReport(plan, localResults, { environmentName, sourceCommits: resolveSourceCommits(workspace) });
   if (executeLocal) {
-    const outputPath = path.join(projectRoot, 'envs', selected.environment, 'generated', 'deployment-qualification', 'latest.json');
+    const outputPath = path.join(projectRoot, 'envs', environmentName, 'generated', 'deployment-qualification', 'latest.json');
     writeReport(report, outputPath);
     console.log('Deployment qualification evidence: ' + outputPath);
   } else {

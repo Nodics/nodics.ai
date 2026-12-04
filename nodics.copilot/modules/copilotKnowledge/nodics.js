@@ -13,7 +13,7 @@
  * @module copilotKnowledge
  * @description Registers governed non-public repository knowledge providers with Nodics Discovery.
  * @layer module
- * @owner generated
+ * @owner copilotKnowledge
  * @override Later active modules may override lifecycle behavior without modifying this generated boundary.
  */
 module.exports = {

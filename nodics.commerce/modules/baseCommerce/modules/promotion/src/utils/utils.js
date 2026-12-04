@@ -12,7 +12,7 @@
 /**
  * @module promotion/utils/utils
  * @description Reserved utils contribution registry for promotion.
- * @layer utils
+ * @layer module
  * @owner promotion
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */

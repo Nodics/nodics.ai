@@ -9,5 +9,11 @@
 
  */
 
-/** @module nodics.rulesEngine/config/postscripts @description Rules Engine group post-start extension declarations. @layer config @owner nodics.rulesEngine */
+/**
+ * @module nodics.rulesEngine/config/postscripts
+ * @description Rules Engine group post-start extension declarations.
+ * @layer config
+ * @owner nodics.rulesEngine
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

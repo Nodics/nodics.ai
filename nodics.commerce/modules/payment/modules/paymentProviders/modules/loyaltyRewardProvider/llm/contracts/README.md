@@ -9,9 +9,11 @@ proof uses Profile's exact `/customer/identity` self-read, never generic Custome
 CRUD. Employees retain their access bearer and `commerce.checkout.place`
 permission, with matching allowed/denied Enterprise scope evidence. The wallet
 must be open and match the canonical customer or represented Enterprise; employee
-personal balances never substitute for Enterprise balances. Profile/Loyalty
-transport coordinates come solely from this module's property defaults and
-explicit overrides. Missing definitions fail closed, without service-local defaults.
+personal balances never substitute for Enterprise balances. The provider
+addresses Profile and Loyalty by their logical module and Operational
+authority. nService resolves their endpoints. A deployment can deliberately
+set a connection override. The provider retains verified HTTPS and router
+authorization for these operations, including a co-located Loyalty receiver.
 
 Enterprise allow and deny scopes share the effective `matchesParticipantScope`
 predicate, including wildcard capability and tenant/Enterprise qualifiers.
@@ -34,11 +36,10 @@ The protected `acceptance:loyalty-reward-checkout` command owns reusable conform
 here. Customer aliases and fixtures are adoption, not alternate policy authorities.
 `runLoyaltyRewardCheckoutAcceptance` accepts `execute`, `fixture`, `configuration`,
 `environment`, `projectRoot`, injected `fetch` and a bounded optional `journeyId`.
-Absent a supplied fixture, resolve the effective Platform runtime's existing
-nConfig `tooling.acceptance.loyaltyRewardCheckout`; do not add a parallel registry.
-Platform's application composition loads customer data-pack declarations, while
-operational Commerce need not load them. This selects configuration ownership,
-not the checkout endpoint: cart/order/payment calls still target Commerce.
+Without an injected fixture, use the existing nTooling reader with the Platform
+receiver context. Its project inputs select `loyaltyRewardCheckout` from
+`test/fixtures/acceptance.json` and then `test/fixtures/acceptance/<environment>.json`.
+Cart, Order and Payment calls target Commerce. Loyalty evidence uses the single active Operational receiver that advertises `loyaltyApi`, which can share Commerce. Earlier topology descriptors that list roles only select their explicit Loyalty receiver.
 
 Required fixture fields:
 
@@ -64,7 +65,7 @@ external operation inputs, never stored in authored properties:
   `NODICS_LOYALTY_CHECKOUT_CUSTOMER_LOGIN_ID` and
   `NODICS_LOYALTY_CHECKOUT_CUSTOMER_PASSWORD` for ordinary Profile authentication.
 - `NODICS_LOYALTY_ACCEPTANCE_SERVICE_TOKEN`: previously issued, authorized service
-  token accepted by Loyalty's `loyalty.wallet.read` routes. The suite neither
+  token authorized for `loyalty.wallet.read` and `commerce.payment.read` on their respective receivers. The suite neither
   issues this token nor changes group membership or grants.
 
 Provisioning must already be complete through the owning workflows: Profile

@@ -13,7 +13,7 @@
  * @module database/vDatabase/router/VersionedDatabaseAppConfig
  * @description Versioned database router app configuration extension slot.
  * @layer router
- * @owner nDatabase
+ * @owner vDatabase
  * @override Project modules may add versioned database router app configuration.
  */
 module.exports = {

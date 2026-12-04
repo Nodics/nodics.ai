@@ -11,7 +11,7 @@
 
 /**
  * @module localizationApi/config/properties
- * @description Reserves layered defaults for future Localization APIs.
+ * @description Sets public bundle response limits, cache policy and route-category admission.
  * @layer config
  * @owner localizationApi
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
@@ -19,9 +19,7 @@
 module.exports = {
   localization: {
     api: {
-      enabled: true,
       contractVersion: 0,
-      phase: "REGISTRY_AND_BUNDLES",
       maximumNamespaces: 50,
       maximumBundleKeys: 10000,
       compressionThresholdBytes: 1024,

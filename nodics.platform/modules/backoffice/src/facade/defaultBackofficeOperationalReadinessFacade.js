@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/facade/DefaultBackofficeOperationalReadinessFacade @description Delegates startup/configuration readiness acknowledgement to the owning BackOffice service. */
+/**
+ * @module backoffice/facade/DefaultBackofficeOperationalReadinessFacade
+ * @description Delegates startup/configuration readiness acknowledgement to the owning BackOffice service.
+ * @layer facade
+ * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeOperationalReadinessFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Initializes the operational readiness facade. */
     init: function () { return Promise.resolve(true); },

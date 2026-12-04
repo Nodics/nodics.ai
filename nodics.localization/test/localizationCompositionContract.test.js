@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.localization/test/localizationCompositionContract.test
+ * @description Checks component package boundaries and dependencies in the Localization composition.
+ * @layer test
+ * @owner nodics.localization
+ * @override Extend the nodics.localization test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +27,7 @@ const core = require('../modules/localizationCore/package.json');
 const api = require('../modules/localizationApi/package.json');
 
 assert.strictEqual(group.nodics.kind, 'group');
-assert.deepStrictEqual(group.nodics.extends, ['nodics.foundation']);
+assert.deepStrictEqual(group.nodics.extends, ['foundation']);
 assert.deepStrictEqual(group.requiredModules, ['localizationCore', 'localizationApi']);
 assert.strictEqual(group.nodics.functionalModule.identity, 'nodics.localization');
 assert.strictEqual(group.nodics.functionalModule.protected, false,

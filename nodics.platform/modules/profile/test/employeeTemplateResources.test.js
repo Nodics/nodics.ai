@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module profile/test/employeeTemplateResources @description Proves all Profile-owned employee mail defaults match owner configuration and render with non-secret fixtures. @owner profile @layer test */
+/**
+ * @module profile/test/employeeTemplateResources
+ * @description Proves all Profile-owned employee mail defaults match owner configuration and render with
+ *   non-secret fixtures.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

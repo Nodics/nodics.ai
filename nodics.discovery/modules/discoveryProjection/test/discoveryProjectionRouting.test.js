@@ -11,13 +11,21 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryProjection/test/discoveryProjectionRouting @description Exercises actual DMS owner selection and fixed projection APIs without servers or provider writes. @layer test @owner discoveryProjection */
+/**
+ * @module discoveryProjection/test/discoveryProjectionRouting
+ * @description Exercises actual DMS owner selection and fixed projection APIs without servers or provider
+ *   writes.
+ * @layer test
+ * @owner discoveryProjection
+ * @override Extend the discoveryProjection test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const facade = require('../src/service/defaultDiscoveryDocumentProjectionService');
 const owner = require('../src/service/defaultDiscoveryProjectionOwnerService');
 const boundary = require('../src/service/defaultDiscoveryProjectionTransportService');
 const controller = require('../src/controller/defaultDiscoveryProjectionController');
+const logger = require('../../../../nodics.foundation/modules/nConfig/src/service/DefaultLoggerService');
 const dms = require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
 const routes = require('../src/router/routers').discoveryProjection.projection;
 const query = () => ({bool: {filter: [
@@ -157,4 +165,121 @@ test('actorless domain operations use authenticated DMS transport even on a loca
  await facade.doSearch({tenant: 'tenant', query: {site: 'site-a'}}); assert.equal(calls, 1);
  SERVICE.DefaultModuleService.invokeRemoteModule = async () => {throw new Error('service grant denied');};
  await assert.rejects(facade.doSearch({tenant: 'tenant'}), /service grant denied/);
+});
+
+test('all six physical retirement actions dispatch once with original identity in Promise and callback pipelines', async t => {
+    const saved = { SERVICE: global.SERVICE, CONFIG: global.CONFIG }; t.after(() => Object.assign(global, saved));
+    global.CONFIG = { get: () => ({ requestPrivacy: { qualified: true, captureMode: 'disabled' } }) };
+    const retirement = require('../src/controller/defaultDiscoveryPhysicalRetirementController');
+    const operations = ['preview', 'execute', 'inspect', 'previewErasure', 'erase', 'inspectErasure'];
+    const actor = { actor: 'trusted' };
+    const calls = [];
+    global.SERVICE = { DefaultLoggerService: logger, DefaultDiscoveryPhysicalRetirementBoundaryService: Object.fromEntries(operations.map(operation => [operation, async request => {
+        assert.equal(request.tenant, 'tenant'); assert.equal(request.authData, actor);
+        calls.push(operation); return { operation };
+    }])) };
+    for (const operation of operations) {
+        const request = { tenant: 'tenant', authData: actor, body: { authData: { actor: 'forged' }, operation: 'erase' } };
+        logger.runSensitiveOperation(request, () => {});
+        const otherTenant = { ...request, body: { tenant: 'other' } };
+        logger.inheritRequestPrivacy(otherTenant, request);
+        assert.deepEqual(await retirement[operation](request), { operation });
+        assert.deepEqual(await new Promise((resolve, reject) => retirement[operation](request, (error, value) => error ? reject(error) : resolve(value))), { operation });
+        await assert.rejects(retirement[operation](otherTenant), /tenant mismatch/);
+        await assert.rejects(new Promise((resolve, reject) => retirement[operation](otherTenant, (error, value) => error ? reject(error) : resolve(value))), /tenant mismatch/);
+        const failure = new Error('owner denial');
+        const owner = SERVICE.DefaultDiscoveryPhysicalRetirementBoundaryService[operation];
+        SERVICE.DefaultDiscoveryPhysicalRetirementBoundaryService[operation] = async () => { throw failure; };
+        await assert.rejects(retirement[operation](request), error => error === failure);
+        await assert.rejects(new Promise((resolve, reject) => retirement[operation](request, (error, value) => error ? reject(error) : resolve(value))), error => error === failure);
+        SERVICE.DefaultDiscoveryPhysicalRetirementBoundaryService[operation] = owner;
+        const override = { ...retirement, dispatch: (_request, _callback, selected) => selected };
+        assert.equal(override[operation](request), operation);
+    }
+    assert.deepEqual(calls, operations.flatMap(operation => [operation, operation]));
+});
+
+// Isolated Native HTTP admission/dispatch check; no deployment, source authority or physical provider mutation.
+test('fixed retirement owner APIs admit authorized requests and deny forged scope over Native loopback HTTP', async t => {
+    const http = require('node:http');
+    const { once } = require('node:events');
+    const crypto = require('node:crypto');
+    const retirement = require('../src/controller/defaultDiscoveryPhysicalRetirementController');
+    const definitions = require('../src/router/routers').discoveryProjection.physicalRetirement;
+    const guard = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
+    const saved = { SERVICE: global.SERVICE, CONFIG: global.CONFIG, UTILS: global.UTILS, CLASSES: global.CLASSES };
+    t.after(() => Object.assign(global, saved));
+    global.CONFIG = { get: key => key === 'log' ? {requestPrivacy: {qualified: true, captureMode: 'disabled'}} : key === 'authSecurity' ? require('../../../../nodics.foundation/modules/nAuth/config/properties').authSecurity : undefined };
+    global.UTILS = { getUserGroupPermissions: () => ['*'], getUserGroupCodes: groups => groups };
+    global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); } } };
+    const admission = { ...guard, getRouteActionAuthorizationConfig: () => ({ enabled: true, strict: true }), getGroupPermissions: () => ['*'] };
+    const actor = { tokenType: 'service', modules: ['discoveryProjection'], permissions: [...new Set(Object.values(definitions).map(route => route.permission))],
+        runtimeScope: { assignmentCode: 'isolated-api-fixture' }, userGroups: ['serviceAccountUserGroup'] };
+    const token = crypto.randomBytes(24).toString('hex');
+    const deniedToken = crypto.randomBytes(24).toString('hex');
+    let ownerCalls = 0;
+    global.SERVICE = { DefaultLoggerService: logger, DefaultDiscoveryPhysicalRetirementBoundaryService: Object.fromEntries(Object.keys(definitions).map(operation => [operation, async request => {
+        assert.equal(request.authData, actor); assert.equal(request.tenant, 'isolatedTenant');
+        ownerCalls++; return { operation, tenant: request.tenant };
+    }])) };
+    const server = http.createServer((incoming, response) => logger.runRequestPrivacy(incoming, async () => {
+        const route = Object.values(definitions).find(route => route.key === incoming.url && route.method === incoming.method);
+        if (!route) { response.writeHead(404).end(); return; }
+        if (!logger.resolveRequestPrivacy(incoming, route.requestPrivacy?.sensitive === true) || !logger.admitPrivateRoute(incoming)) {
+            response.writeHead(503).end(); return;
+        }
+        // Authentication is an isolated fixture; the actual nRouter admission and owner controller run below.
+        const authData = incoming.headers.authorization === 'Bearer ' + token ? actor :
+            incoming.headers.authorization === 'Bearer ' + deniedToken ? { ...actor, permissions: [] } : undefined;
+        if (!authData) { response.writeHead(401).end(); return; }
+        let allowed = false;
+        admission.checkAccess({ moduleName: 'discoveryProjection', router: route, authData }, {}, {
+            nextSuccess: () => { allowed = true; }, error: () => {}
+        });
+        if (!allowed) { response.writeHead(403).end(); return; }
+        const chunks = [];
+        for await (const chunk of incoming) chunks.push(chunk);
+        try {
+            const request = { tenant: 'isolatedTenant', authData, body: JSON.parse(Buffer.concat(chunks)) };
+            logger.inheritRequestPrivacy(request, incoming);
+            const result = await retirement[route.operation](request);
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+        } catch { response.writeHead(400).end(); }
+    }));
+    server.listen(0, '127.0.0.1'); await once(server, 'listening');
+    t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+    const call = (route, bearer, body = {}) => fetch(`http://127.0.0.1:${server.address().port}${route.key}`, {
+        method: route.method, headers: { authorization: 'Bearer ' + bearer, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(2000)
+    });
+    for (const [operation, route] of Object.entries(definitions)) {
+        const admitted = await call(route, token, { authData: { tokenType: 'access' }, operation: 'erase' });
+        assert.equal(admitted.status, 200);
+        assert.deepEqual(await admitted.json(), { operation, tenant: 'isolatedTenant' });
+        assert.equal((await call(route, deniedToken)).status, 403);
+        assert.equal((await call(route, 'unknown')).status, 401);
+        assert.equal((await call(route, token, { tenant: 'anotherTenant' })).status, 400);
+    }
+    const qualified = CONFIG.get;
+    CONFIG.get = key => key === 'log' ? { requestPrivacy: { qualified: false, captureMode: 'disabled' } } : qualified(key);
+    assert.equal((await call(definitions.preview, token)).status, 503);
+    assert.equal(ownerCalls, 6, 'denials and payload-selected operations never reach the owner');
+});
+
+test('physical binding pins the actual server and includes a node only when the loader selected one', t => {
+    const original = global.SERVICE;
+    t.after(() => { global.SERVICE = original; });
+    let node = null;
+    const actual = require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService');
+    global.SERVICE = {DefaultModuleService: {...actual, getCurrentRuntimeAuthority: () => ({
+        runtimeRole: {publication: 'STAGED'}, environment: 'system', server: 'selected', node
+    })}};
+    const model = {indexDef: {indexName: 'saved-index'}};
+    const owner = {...require('../src/service/defaultDiscoveryProjectionOwnerService'), getSearchModel: () => model};
+    const first = owner.doDescribeIndex({});
+    assert.deepEqual(first.targetAuthority, {publication: 'STAGED', environment: 'system', server: 'selected'});
+    node = 'replica';
+    assert.deepEqual(owner.doDescribeIndex({}).targetAuthority, {...first.targetAuthority, node});
+    node = 'bad/node';
+    assert.throws(() => owner.doDescribeIndex({}));
 });

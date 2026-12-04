@@ -1,7 +1,7 @@
 {
     "name": "search",
     "index": "1.14.0",
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to search",
+    "description": "Runs indexing and search through registered engine handlers and data-source pipelines.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "search"

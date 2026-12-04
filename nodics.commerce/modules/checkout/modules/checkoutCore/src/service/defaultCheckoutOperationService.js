@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
+const { isDeepStrictEqual } = require('node:util');
 /**
  * @module checkoutCore/src/service/defaultCheckoutOperationService
  * @description Starts idempotent checkout placement through the standard Commerce owner ports.
@@ -51,9 +52,38 @@ module.exports = {
      * @override Override through the effective module member; retain the original owner, scope and
      * evidence checks described above.
      */
-    recoverCompensation: function (request) {
+    recoverCompensation: async function (request) {
         if (request.auctionFunds) throw new Error('Resume the original auction placement; competing compensation is prohibited');
-        return SERVICE.DefaultCheckoutCompensationRecoveryService.recover(request);
+        const result = await SERVICE.DefaultCheckoutCompensationRecoveryService.recover(request);
+        if (result?.status === 'COMPENSATED') await this.releaseCompensatedCart(request);
+        return result;
+    },
+    /**
+     * Releases only the original basket after Checkout has established terminal compensation.
+     * @param {Object} request Original admitted purchase or recovery request.
+     * @param {Object} [original] Protected Checkout record already read by the replay guard.
+     * @returns {Promise<void>} Other commands, unconfirmed outcomes and historical unbound records retain their state.
+     * @remarks Cart performs the scoped conditional release. A live Order prevents reopening the basket.
+     */
+    releaseCompensatedCart: async function (request, original) {
+        const key = request.commandCode || request.idempotencyKey;
+        const recovery = SERVICE.DefaultCheckoutCompensationRecoveryService;
+        const row = original || await recovery.checkpoint({ ...request, commandCode: key });
+        if (row?.status !== 'COMPENSATED' || row.code !== key || row.idempotencyKey !== key ||
+            !row.cartCode || !row.orderCode || row.evidence?.orderCode !== row.orderCode ||
+            row.tenant !== request.tenant || row.ownerId !== request.ownerId || row.enterpriseCode !== request.enterpriseCode ||
+            (request.payload?.cartCode !== undefined && request.payload.cartCode !== row.cartCode) ||
+            (request.payload?.orderCode !== undefined && request.payload.orderCode !== row.orderCode) ||
+            !['ownerRef', 'actorRef', 'merchantScope', 'participantEnterpriseCode'].every(
+                field => isDeepStrictEqual(row.evidence[field], request[field])) ||
+            !Array.isArray(row.evidence.compensation) || row.evidence.compensation.some(effect => effect.status !== 'COMPLETED')) return;
+        const scope = { ...request, cartCode: row.cartCode, idempotencyKey: key,
+            payload: { cartCode: row.cartCode, orderCode: row.orderCode } };
+        const orders = await recovery.rows(SERVICE.DefaultCommerceOrderService, scope,
+            { code: row.orderCode, ownerId: row.ownerId, enterpriseCode: row.enterpriseCode });
+        if (orders.length && (orders.length !== 1 || orders[0].status !== 'CANCELLED' ||
+            orders[0].cartCode !== row.cartCode)) return;
+        await SERVICE.DefaultCartOperationService.releaseCompensatedCheckoutClaim(scope, row.orderCode);
     },
     /**
      * Resumes only a server-qualified original bundle, coupon or selected-auction obligation.
@@ -103,7 +133,13 @@ module.exports = {
      */
     place: function (request) {
         if (!request.payload || !request.payload.cartCode || !request.payload.orderCode || !request.idempotencyKey) return Promise.reject(new Error('Cart, Order, and Idempotency-Key are required'));
-        if (request.auctionFunds) return SERVICE.DefaultCheckoutAuctionService.place(request, SERVICE.DefaultCheckoutPlacementPortsService.create());
-        return SERVICE.DefaultOrderPlacementService.place(request, SERVICE.DefaultCheckoutPlacementPortsService.create());
+        const place = input => {
+            const ports = SERVICE.DefaultCheckoutPlacementPortsService.create();
+            return input.auctionFunds ? SERVICE.DefaultCheckoutAuctionService.place(input, ports)
+                : SERVICE.DefaultOrderPlacementService.place(input, ports);
+        };
+        if (Object.hasOwn(request.payload, 'shippingAddress'))
+            return SERVICE.DefaultCheckoutPlacementPortsService.withPrivateDeliveryInput(request, place);
+        return place(request);
     }
 };

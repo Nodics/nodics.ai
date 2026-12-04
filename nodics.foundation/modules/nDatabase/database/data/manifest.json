@@ -6,7 +6,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "database",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -28,16 +28,16 @@
       "pages": 3,
       "components": 3,
       "routes": 3,
-      "releaseChecksum": "c91756e3564149d462ec00bfa7178fdfa7757ee87926ed3ee4b1a981f240f50b",
+      "releaseChecksum": "62892af9a2e5f284a488870ec07ba9516b551cb472ee2dd1d0a17da6679bc477",
       "generatedHashes": {
-        "docs-v001/records/documentation/databaseDocumentationNodeData.js": "25f28490a6fb3b0fafe9164b78ece800842a84fc8e9a841a8e21467e08b96e1d",
-        "docs-v001/records/documentation/databaseDocumentationRelease002PageMetadataData.js": "225a87fa062d2574270bdc8a8002effdffff2ed84f9119d70a3d7664e9beef64",
-        "docs-v001/records/documentation/databaseDocumentationRelease002PublicationStateData.js": "05d982bb36c74fb8c6d27160482a4d189408d9ec5dfdaba4faf06c2cb7b0b656",
-        "docs-v001/records/documentation/databaseDocumentationRelease002SearchMetadataData.js": "cb0e474999e0435f969f479c6c2662af3f6db23072af113819e4db7ae0f71e16",
-        "docs-v001/records/documentation/databaseDocumentationRelease002ComponentData.js": "c82dced5b42327b9a87844584c0a97f2c44f2b9f3c3bc348f6af887ff229df83",
-        "docs-v001/records/documentation/databaseDocumentationPageData.js": "ceed7041fc1b2fed42dec22eba924c936f3652c37578d0ccb48fb901d42bab24",
-        "docs-v001/records/documentation/databaseDocumentationRouteData.js": "d3b56074a590992ffe1bf6e89eceff1ca2a83dbc854db9f6089101d937fbf06c",
-        "docs-v001/headers/100_databaseDocumentationRelease002ContentPackHeader.js": "05c8c0815e59c0109fe430ad2438a67eed221591a50350548483bfd3a5597d44"
+        "docs-v001/records/documentation/databaseDocumentationRelease003NodeData.js": "0ca478eae052c24ae9c498e987335af746d2685786344df4d6d60c7f0ac0c9bb",
+        "docs-v001/records/documentation/databaseDocumentationRelease003PageMetadataData.js": "4e444813327f49e434abb26ce001b7199135334ab1c84b074251cbbd40f134dc",
+        "docs-v001/records/documentation/databaseDocumentationRelease003PublicationStateData.js": "794d32699c55200cc3eec854cf38666545d5dcb140d401a61d7a54e6f82295a6",
+        "docs-v001/records/documentation/databaseDocumentationRelease003SearchMetadataData.js": "a302ce2e8b80375a62f6a4749eae941940146b5e62075f7a41ec261f10c26143",
+        "docs-v001/records/documentation/databaseDocumentationRelease003ComponentData.js": "2b158f035865371c8aa42ee0b180bbabc2a8923ed6f8a74e3524c3e15715c1f2",
+        "docs-v001/records/documentation/databaseDocumentationPageData.js": "108c2df5eb9135c09561f598aa5f32574edda9ced2ae656b7f208fdf64f3c120",
+        "docs-v001/records/documentation/databaseDocumentationRelease003RouteData.js": "99bfe0832065438ab8e01781cc4c5ed81baf475f813d2b18341d705f72cd852d",
+        "docs-v001/headers/100_databaseDocumentationRelease003ContentPackHeader.js": "9fdaf7d2df4f350a7407a8df7ab286a2b0580aea0630797f8029e03cd58a61fd"
       },
       "includes": [
         {

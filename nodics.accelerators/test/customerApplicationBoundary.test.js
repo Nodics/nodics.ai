@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nodics.accelerators/test/customerApplicationBoundary.test
+ * @description Covers the case “framework accelerator discovery does not own customer applications”.
+ * @layer test
+ * @owner nodics.accelerators
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 "use strict";
 
 /** Guards the distinction between reusable accelerators and their customer applications. */
@@ -23,9 +30,7 @@ test("framework accelerator discovery does not own customer applications", () =>
   utils.collectModuleRecords(path.resolve(__dirname, ".."), records, null);
   utils.indexModuleRecords(records, modules);
   for (const [application, accelerator] of [
-    ["agora.apparel", "apparel"],
-    ["agora.electronics", "electronics"],
-    ["agora.telco", "telco"],
+    ["agora.apparel", "agora"],
     ["circa.ewaste", "eWaste"],
   ]) {
     assert(modules[accelerator], "Reusable domain must remain discoverable");

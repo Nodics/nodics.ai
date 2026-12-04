@@ -9,6 +9,8 @@
 
  */
 
+const mediaPolicy = require('../../utils/utils');
+
 /**
  * @module media/service/publication/DefaultMediaPublicationVersionProviderService
  * @description Adapts retained Media manifests to nPublish without owning publication state or approval.
@@ -20,8 +22,8 @@ module.exports = {
     targetReceiptContract: 'v1',
     /** Captures one exact version and delegates creation, validation and approval to existing nPublish authority. */
     createGoverned: async function (input, request) {
-        this.assertEnabled();
-        this.manifests().assertScope(request, 'STAGED');
+        await this.assertEnabled(request);
+        await this.manifests().assertScope(request, 'STAGED');
         if (!input || typeof input.publicationCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(input.publicationCode) ||
             typeof input.mediaCode !== 'string' || !input.mediaCode || !Number.isSafeInteger(input.versionId) || input.versionId < 0 ||
             (input.expectedChecksum !== undefined && !/^[a-f0-9]{64}$/.test(input.expectedChecksum))) {
@@ -70,15 +72,18 @@ module.exports = {
     /** Resolves the owning manifest service. */
     manifests: function () { return SERVICE.DefaultMediaRetainedPublicationService; },
     /** Rejects unqualified or wrong-role provider selection. */
-    assertEnabled: function () {
-        let policy = this.manifests().policy();
-        if (policy.versionProviderEnabled !== true || policy.runtimeRole !== 'STAGED') {
+    assertEnabled: async function (request) {
+        const retained = this.manifests();
+        if (typeof retained?.policy !== 'function')
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication provider is unavailable');
+        const policy = retained.policy();
+        const enabled = await mediaPolicy.mediaRetainedPublicationEnabled(request, policy, retained);
+        if (!enabled || policy.runtimeRole !== 'STAGED') {
             throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication provider is not qualified for Staged');
         }
     },
     /** Resolves only an explicitly installed transport implementing the Media target service contract. */
     transport: function () {
-        this.assertEnabled();
         let name = this.manifests().policy().targetTransportProvider;
         let service = name && SERVICE[name];
         if (!service || !['deploy', 'getStatus', 'rollback'].every(method => typeof service[method] === 'function')) {
@@ -88,7 +93,7 @@ module.exports = {
     },
     /** Resolves the previously captured exact manifest, never latest metadata or mutable source bytes. */
     getVersion: async function (publication, request) {
-        this.assertEnabled();
+        await this.assertEnabled(request);
         if (publication.domain !== 'media' || publication.rootType !== 'media') {
             throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication root is invalid');
         }
@@ -107,15 +112,18 @@ module.exports = {
             checksum: exact.artifacts.asset.checksum, sizeBytes: exact.totalBytes };
     },
     /** Reads target activation evidence through the configured authenticated transport. */
-    getOnlineVersion: function (publication, request) {
+    getOnlineVersion: async function (publication, request) {
+        await this.assertEnabled(request);
         return this.transport().getStatus({ mediaCode: publication.rootCode }, request);
     },
     /** Reads exact target pointers in one bounded owner call without caching or approving assets. */
-    getOnlineVersions: function (mediaCodes, request) {
+    getOnlineVersions: async function (mediaCodes, request) {
+        await this.assertEnabled(request);
         return this.transport().getStatuses({ mediaCodes }, request);
     },
     /** Verifies retained bytes through a bounded target batch, preserving legacy transport overlays. */
     reconcileVersions: async function (assets, request) {
+        await this.assertEnabled(request);
         const transport = this.transport();
         if (typeof transport.reconcileVersions === 'function') return transport.reconcileVersions({ assets }, request);
         const results = [];
@@ -123,7 +131,8 @@ module.exports = {
         return { results };
     },
     /** Reports retained target integrity through the existing nPublish reconciliation hook without repair. */
-    reconcile: function (publication, request) {
+    reconcile: async function (publication, request) {
+        await this.assertEnabled(request);
         let transport = this.transport();
         if (typeof transport.reconcile !== 'function') {
             throw new CLASSES.NodicsError('ERR_MED_00011', 'Media target reconciliation is unavailable');
@@ -138,7 +147,7 @@ module.exports = {
     },
     /** Independently authorizes a target command against the existing stored nPublish intent. */
     authorizeTarget: async function (input, request) {
-        this.assertEnabled();
+        await this.assertEnabled(request);
         SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'media');
         SERVICE.DefaultMediaPublicationTargetService.validateOperation(input);
         const publication = await SERVICE.DefaultPublicationLifecycleService.get({ ...request, publicationCode: input.publicationCode });
@@ -161,6 +170,7 @@ module.exports = {
     },
     /** Sends the immutable package; the target commits its pointer and receipt together. */
     activate: async function (publication, request) {
+        await this.assertEnabled(request);
         let transport = this.transport();
         let manifest = await this.getVersion(publication, request);
         let input = { manifest: await this.manifests().exportPackage(manifest, request),
@@ -187,7 +197,8 @@ module.exports = {
         }
     },
     /** Restores only a retained target manifest; rollback never reads or reimports current Staged content. */
-    rollback: function (publication, targetVersion, request) {
+    rollback: async function (publication, targetVersion, request) {
+        await this.assertEnabled(request);
         if (!targetVersion || !publication.targetVersion) {
             throw new CLASSES.NodicsError('ERR_MED_00013', 'Retained Media rollback target is unavailable');
         }

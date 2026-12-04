@@ -10,7 +10,13 @@
  */
 
 'use strict';
-/** @module pricing/src/facade/defaultPricingPublicationFacade @description Enforces tenant context before Pricing publication ingestion. @layer facade @owner pricing */
+/**
+ * @module pricing/src/facade/defaultPricingPublicationFacade
+ * @description Enforces tenant context before Pricing publication ingestion.
+ * @layer facade
+ * @owner pricing
+ * @override A later active module can extend DefaultPricingPublicationFacade through the facade loader using the same artifact name.
+ */
 module.exports = {
     /** Captures policy through the fixed owner using authenticated operator scope only. */
     createGoverned: async function (request) {

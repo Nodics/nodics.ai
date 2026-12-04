@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module nodics.waste/test/wasteBackofficeCapabilityContract @description Verifies Waste-owned BackOffice capability metadata remains discoverable, bounded, and framework-generic. @layer test @owner nodics.waste */
+/**
+ * @module nodics.waste/test/wasteBackofficeCapabilityContract
+ * @description Verifies Waste-owned BackOffice capability metadata remains discoverable, bounded, and
+ *   framework-generic.
+ * @layer test
+ * @owner nodics.waste
+ * @override Extend the nodics.waste test fixtures and expectations when this owner contract changes.
+ */
 
 const assert = require('node:assert/strict');
 const path = require('node:path');

@@ -2,11 +2,18 @@
 
 ## Product PLP
 
-Commerce registers a Product source provider. Discovery uses the active Product index configuration, field mapping, facet profile, query profile, and ranking profile to prepare nSearch calls. Product APIs project customer-safe cards.
+Product publication prepares the Product search projection.
+`DefaultProductDiscoveryService` resolves the selected index configuration
+and uses the available Discovery query builder for page and sort options.
+Commerce Search translates eligible published merchandising rules into actions
+on Product cards. A project can extend those owners independently.
 
 ## WCMS page search
 
-WCMS registers a page/content source provider. Discovery builds page-search documents from published Online content projections. WCMS APIs render page search results without depending on Commerce.
+WCMS Experience owns the publication indexing service for page documents.
+Its Online publication service calls that owner to build the projection payload. A separate
+source provider can be registered if a project needs to expose additional
+content through the Discovery Source registry.
 
 ## Rejected
 

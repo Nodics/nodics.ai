@@ -67,7 +67,8 @@ See the [lifecycle commands](llm/contracts/README.md#lifecycle-commands) for exa
 
 - Graceful drain rejects new scheduler acquisition and stops process-owned
   schedules before connection shutdown.
-- Startup rebuilds eligible local schedules from active tenant definitions.
+- A saved `NEW` definition with Boolean `active: true` schedules a best-effort start for the original tenant and job code. Save acknowledgement precedes scheduler completion. A failed start is logged for inspection.
+- Native startup rebuilds eligible local schedules from active tenant definitions after the lifecycle owner marks the node started. Drain cancels pending scheduler activation. Hosts without a ready hook use the existing Cronjob retry delay while startup can still progress.
   Creation and start behavior must remain idempotent and report partial failure.
 - Distinguish handler failure, target timeout, node loss, invalid definition,
   and unknown completion. Retry only when the handler contract is safe.
@@ -119,9 +120,10 @@ when Cron permissions, Process handoff, registry lifecycle, or Axis controls
 change.
 
 `acceptance:cronjob-execution --execute` is the Cron-owned live acceptance for
-one reviewed schedule. A project supplies only a `tooling.acceptance`
-`cronJobExecution` selection containing the approved tenant, Enterprise, job
-code and expected expression; the operator bearer remains in
+one reviewed schedule. `projectRuntimeAcceptance` resolves the PROCESS receiver
+and reads its `cronJobExecution` selection from
+`test/fixtures/acceptance/<environment>.json`. That selection identifies the
+approved tenant, Enterprise, job and expression. The operator bearer stays in
 `NODICS_CRONJOB_ACCEPTANCE_TOKEN`. The command requires a saved inactive draft,
 performs the existing preview/confirmed activation journey, invokes the normal
 one-time run API and waits for a fresh persisted `SUCCESS` result. It neither
@@ -138,7 +140,7 @@ environment.
 ## Continue
 
 - Inactive Process schedule drafts: [contract](llm/contracts/inactive-schedule-drafts.md)
-  and [step-by-step guide](data/docs-v005/records/documentation/cronjobDocumentationRelease005ComponentData.js).
+  and [step-by-step guide](data/docs-v001/records/documentation/cronjobDocumentationRelease005ComponentData.js).
   Deployment-approved targets can be reviewed and inserted without scheduling.
   This optional command defaults off and never activates a job.
 - Process capability family: [nodics.process](../../README.md)
@@ -147,9 +149,12 @@ environment.
 - Runtime module lifecycle: [nService](../../../nodics.foundation/modules/nService/README.md)
 - Capability maturity: [Provider And Capability Maturity Matrix](https://github.com/Nodics/nodics.docs)
 
-The versioned core release targets the `PROCESS` runtime, where Workflow and
-Scheduled Jobs are composed together. Import it through governed module
-activation or the secured data-release API; an unrelated destination is rejected.
+The historical `cronjob:core-v001@0.0.1` indexer example targets Process. Its
+indexer header uses the retired `dataConsumer` owner. Its two inactive jobs
+use a fixed node and an obsolete GET route. Native Local Process has no Search
+receiver for these jobs. Preserve the original release for inspection and
+recovery. For a new schedule, use the reviewed target and inactive draft flow
+with the intended tenant, Enterprise and executing node. [Schedule admission and approval](llm/contracts/inactive-schedule-drafts.md)
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
@@ -160,29 +165,33 @@ New job executions require fresh business activation and a current scoped runtim
 ## Business scheduler workspace
 
 New schedules use the existing reviewed inactive-draft contract and explicitly
-configured targets. The Axis business workspace no longer supplies an active
+approved Cron target records. The Axis business workspace no longer supplies an active
 demo definition, execution node or one-second timer. This changes no generic
 Cron API, group, permission, target or activation default. Technical clients
 remain independently owner-authorized; generic save is not a draft fallback.
 
-The Cron BackOffice contribution declares the existing create/run/start/stop/
-pause/resume transports under `cronjob.lifecycle.manage`. BackOffice filters each
-action independently of `cronjob.backoffice.view`; metadata is not a grant.
-Missing or ambiguous declarations offer no browser command. State hints never
-replace Cron enforcement. Inventory needs a positive owner envelope and actual
-identities/active flags. A command acknowledgement is not completed execution.
-After an uncertain response, retain its job reference and inspect scheduler/log
-evidence with the owner before another operation; do not replay automatically.
+Cron commands require `cronjob.lifecycle.manage`. BackOffice evaluates each action independently of view access. After an uncertain response, inspect the job and execution log. [Cron command contract](llm/contracts/README.md)
 
-Customize labels/approved targets through Cron configuration or the smallest
-project renderer, preserving source/actor scope and the reviewed draft protocol.
+Cron supplies the standard labels. A project can override individual captions.
+A verified administrator manages targets in Cron data through the approval and
+revocation operations on the intended node.
 `cronJobBusinessNavigation.test.js` composes actual BackOffice permission filtering
 with existing secured routers. Axis client/action/page tests cover malformed
 evidence and scope retirement. Actual scheduled firing and role journeys remain
 separate live acceptance, not inferred from these source checks.
 
-The [manifest](data/manifest.json) selects documentation release 0.0.5 with current execution and lifecycle instructions. Prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+The documentation section identifies the selected guide release and the exact files
+used to build it. Earlier versions remain available in the retained test fixtures.
+Installation, approval and publication have separate owner operations. [Cron release manifest](data/manifest.json)
 
 ## Execution failure and overlap
 
-On one execution node, manual runs and natural ticks use the same tenant/job pool wrapper. A second manual run is rejected while the full target pipeline is pending; natural ticks during work are skipped and never replayed. There is no catch-up queue or automatic scheduler retry. Stop prevents new ticks and preserves admitted completion; refresh/removal cannot replace a running wrapper. Persisted start/end times and terminal status establish completion, not a command acknowledgement. Safe failure attribution contains only a stable error code and target kind; provider payloads, credentials, URLs and stacks are not business evidence. Last skipped tick is a bounded observation, not a complete run history. A stopped or paused timer remains stopped or paused when its admitted execution ends. This is single-process exclusion, not distributed exactly-once delivery or crash-recovery certification.
+Within one process, manual runs and timer ticks share the tenant/job wrapper. An overlapping manual run is rejected and an overlapping tick is skipped. Stop prevents new ticks while admitted work finishes. Inspect persisted start, end and status for the outcome. [Concurrency and recovery](llm/contracts/README.md)
+
+Cronjob owns the draft and activation launch inputs with separate false defaults.
+See [schedule admission](llm/contracts/inactive-schedule-drafts.md#admission-and-configuration).
+Deployments select actual reviewed targets through the existing policy.
+
+Cronjob contributes `data.dataReleases.contributionDefaults.cronjob.accessDefinitions` to eligible Init profiles. Explicit receiver contributions take precedence. nImport checks selection, tenant and destination before installation. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+
+Project acceptance fixtures belong in testing. `projectRuntimeAcceptance` supplies them to the owner command with its environment bindings. The owner enforces approval, tenant and preflight checks. [Acceptance inputs](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs)

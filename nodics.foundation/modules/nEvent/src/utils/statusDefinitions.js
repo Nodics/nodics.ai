@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nEvent/src/utils/statusDefinitions
  * @description Provides shared nEvent utility exports for status definitions.
- * @layer utils
- * @owner nEvent
+ * @layer config
+ * @owner event
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

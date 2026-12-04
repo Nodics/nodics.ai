@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module wcmsExperience/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/wcmsExperienceDocumentationPublicationStateData
+ * @description Retains the original CMS publication state and target checksums used to reconstruct the historical record selection.
+ * @owner wcmsExperience
+ * @layer test
+ * @override Record changed inputs in a successor fixture. Preserve the exact archived source for historical comparisons.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsPublicationnodenodicsdocsnodepagewcmsexperienceplacementdelivery": {

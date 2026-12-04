@@ -9,7 +9,13 @@
 
  */
 
-/** @module backoffice/controller/DefaultBackofficeAxisInitializationController @description Exposes the single secured Platform Axis initialization contract. */
+/**
+ * @module backoffice/controller/DefaultBackofficeAxisInitializationController
+ * @description Exposes the single secured Platform Axis initialization contract.
+ * @layer controller
+ * @owner backoffice
+ * @override A later active module can extend DefaultBackofficeAxisInitializationController through the controller loader using the same artifact name.
+ */
 module.exports = {
     /** Normalizes the bounded employee request without accepting runtime or release routing from the client. */
     /** Executes the documented bounded module operation. */
@@ -25,7 +31,7 @@ module.exports = {
         let promise = FACADE.DefaultBackofficeAxisInitializationFacade[operation](request)
             .then(data => ({ code: operation === 'initiate' ? 'SUC_BOF_00022' : 'SUC_BOF_00021', data: data }));
         if (!callback) return promise;
-        promise.then(result => callback(null, result)).catch(callback);
+        return promise.then(result => callback(null, result), callback);
     },
     /** Executes the documented bounded module operation. */
     status: function (request, callback) { return this.invoke('status', request, callback); },

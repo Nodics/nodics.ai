@@ -19,7 +19,16 @@
 module.exports = {
     defaultContentType: 'application/json',
     runtimeAuthorityContexts: { default: null, modules: {}, schemas: {} },
-    enterpriseResolution: { runtimeLookup: { enabled: false } },
+    profile: {
+        tenantProvisioning: {
+            enabled: {
+                $config: 'ref',
+                module: 'profile',
+                path: 'profile.tenantProvisioning.enabled',
+                fallback: false
+            }
+        }
+    },
     serviceCommunication: {
         timeoutMs: 5000,
         retry: {
@@ -53,7 +62,6 @@ module.exports = {
         heartbeatIntervalMs: 10000,
         retryIntervalMs: 5000,
         requestTimeoutMs: 5000,
-        maxModulesPerRegistration: 512,
-        healthPath: '/nodics/system/v0/health/ready'
+        maxModulesPerRegistration: 512
     }
 };

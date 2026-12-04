@@ -9,14 +9,12 @@
 
  */
 
-const _ = require('lodash');
-var util = require('util');
 
 /**
  * @module nodics.foundation/modules/nbpm/src/service/event/defaultWorkflowEventService
  * @description Implements nbpm default workflow event service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -81,14 +79,20 @@ module.exports = {
 
     publishWorkflowEvent: function (event, schemaDef, models) {
         return new Promise((resolve, reject) => {
+            if (schemaDef.tenant !== undefined && schemaDef.tenant !== event.tenant) {
+                throw new CLASSES.WorkflowError('ERR_WF_00003', 'Workflow event requires the selected schema tenant');
+            }
             if (!event.data) event.data = [];
             Object.keys(schemaDef.workflows).forEach(workflowCode => {
-                let workflow = schemaDef.workflows[workflowCode];
+                const workflow = schemaDef.workflows[workflowCode];
+                const defaults = CONFIG.get('defaultWorkflowConfig', event.tenant).sourceBuilder;
+                const carrierBuilder = workflow.sourceBuilder?.carrierBuilder ?? defaults.carrierBuilder;
+                const itemBuilder = workflow.sourceBuilder?.itemBuilder ?? defaults.itemBuilder;
                 event.data.push({
                     workflowCode: workflow.workflowCode,
-                    releaseCarrier: (!workflow.carrierDetail || workflow.carrierDetail.isCarrierReleased === undefined) ? CONFIG.get('workflow').isCarrierReleased : workflow.carrierDetail.isCarrierReleased,
-                    carrier: SERVICE[workflow.sourceBuilder.carrierBuilder].buildCarrier(schemaDef, models[0], workflow),
-                    items: SERVICE[workflow.sourceBuilder.itemBuilder].buildItems(schemaDef, models, workflow)
+                    releaseCarrier: (!workflow.carrierDetail || workflow.carrierDetail.isCarrierReleased === undefined) ? CONFIG.get('workflow', event.tenant).isCarrierReleased : workflow.carrierDetail.isCarrierReleased,
+                    carrier: SERVICE[carrierBuilder].buildCarrier(schemaDef, models[0], workflow, event.tenant),
+                    items: SERVICE[itemBuilder].buildItems(schemaDef, models, workflow)
                 });
             });
             //console.log(util.inspect(event, showHidden = false, depth = 5, colorize = true));

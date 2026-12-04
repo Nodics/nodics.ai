@@ -15,8 +15,9 @@
  * @module nTooling/service/project/defaultProjectLocalRuntimeCredentialService
  * @description Supplies stable generated credentials for native local project
  * runtime processes without committing secrets or requiring a .env file.
- * @layer tooling
+ * @layer service
  * @owner nTooling
+ * @override A later active module can extend DefaultProjectLocalRuntimeCredentialService through the service loader using the same artifact name.
  */
 
 const crypto = require('node:crypto');

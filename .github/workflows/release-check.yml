@@ -38,12 +38,8 @@ jobs:
       - name: Install release gate dependencies
         run: npm ci
 
-      - name: Print governed release gate
-        run: npm run release:check
+      - name: Print governed release-candidate gate
+        run: npm run release:check -- --full
 
-      - name: Execute governed release gate
-        run: npm run release:check -- --execute
-
-      - name: Execute full release-candidate gate
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/development' || github.ref == 'refs/heads/master'
+      - name: Execute governed release-candidate gate
         run: npm run release:check -- --execute --full

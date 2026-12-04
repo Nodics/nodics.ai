@@ -5,8 +5,8 @@
     "incrementalAcceptance": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "1.0.1",
-      "sourceRoot": "sample-v902",
+      "version": "1.0.5",
+      "sourceRoot": "sample-v906",
       "displayName": "Governed incremental acceptance",
       "description": "Explicit Local-only disabled import-definition upgrade and conflict recovery fixture.",
       "owningDomain": "import",
@@ -22,25 +22,25 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "sample-v902/headers/incrementalAcceptance0Header.js": "ab067d735c7d921f8faab23a306a5793c45152cacac7beb6b1f56f38dd580e01",
-        "sample-v902/records/incrementalAcceptance0Data.js": "28826edcf144ae32794902dcd50323e9907b4650c615075321cb8ab9e35fd7b8",
-        "sample-v902/headers/incrementalAcceptance1Header.js": "ab2d422080de8bbe074ce5fe87acf52d1578cd4ad0f4f3107485e388878360fb",
-        "sample-v902/records/incrementalAcceptance1Data.js": "2ed83b376fdfac1e8e2154baa0cc23c0d5cd5e79395d79ece6c641fd50290e65"
+        "sample-v906/headers/incrementalAcceptance0Header.js": "df246856c3cb66b707b93609e2a59e9439c2a929c9bb30ed45281d42c525bf9e",
+        "sample-v906/records/incrementalAcceptance0Data.js": "f29138469ebe7217d9ff5b860272cfded47a613f973c4e6a5a693f1cf48fe367",
+        "sample-v906/headers/incrementalAcceptance1Header.js": "b30fc2cffbdd9d560bf1d8f187b7653dc3983c45ae24bdd617d52847103709a3",
+        "sample-v906/records/incrementalAcceptance1Data.js": "6b64b9aaf28f008a23639d7c28daa6d36be8a64eaa00dc23000195c73ff111fa"
       }
     }
   },
   "retainedRoots": {
-    "sample-v901": {
+    "sample-v905": {
       "files": {
-        "sample-v901/headers/incrementalAcceptanceHeader.js": "06b8119610059937ec94b5e8638066b46cbd2554d06fad66f5fc6d728479290c",
-        "sample-v901/records/incrementalAcceptanceData.js": "2d3d5f2e20b3439e0d62647266cf4b53156e50bb6f7a786c1af082da02bd5b26"
+        "sample-v905/headers/incrementalAcceptanceHeader.js": "b4ae61ae20adb1cf1250bce06e2e451faa98de241ec27a4e9670f28cb0037e77",
+        "sample-v905/records/incrementalAcceptanceData.js": "05791d1c7de6b96984ff5fed3a7c145102a5e69725b9bcd940b8c5f596e8f876"
       },
       "sections": {
         "incrementalAcceptance": {
           "kind": "DATA_RELEASE",
           "dataType": "sample",
-          "version": "1.0.0",
-          "sourceRoot": "sample-v901",
+          "version": "1.0.4",
+          "sourceRoot": "sample-v905",
           "displayName": "Governed incremental acceptance",
           "description": "Explicit Local-only disabled import-definition upgrade and conflict recovery fixture.",
           "owningDomain": "import",
@@ -56,8 +56,8 @@
           "removalPolicy": "RETAIN",
           "selectionPolicy": "EXPLICIT",
           "files": {
-            "sample-v901/headers/incrementalAcceptanceHeader.js": "06b8119610059937ec94b5e8638066b46cbd2554d06fad66f5fc6d728479290c",
-            "sample-v901/records/incrementalAcceptanceData.js": "2d3d5f2e20b3439e0d62647266cf4b53156e50bb6f7a786c1af082da02bd5b26"
+            "sample-v905/headers/incrementalAcceptanceHeader.js": "b4ae61ae20adb1cf1250bce06e2e451faa98de241ec27a4e9670f28cb0037e77",
+            "sample-v905/records/incrementalAcceptanceData.js": "05791d1c7de6b96984ff5fed3a7c145102a5e69725b9bcd940b8c5f596e8f876"
           }
         }
       }

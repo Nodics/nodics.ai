@@ -16,7 +16,7 @@ const crypto = require('node:crypto');
 /**
  * @module nTooling/service/quality/defaultCopyrightHeaderQualityService
  * @description Validates and normalizes the standard Nodics copyright header for JavaScript source and generated artifacts.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects may replace this command only when their legal header contract is explicitly different.
  */
@@ -39,9 +39,11 @@ const compatibleImmutableReleaseHeader = '/*\n' +
     ' *  LICENSE file in the root directory of this source tree.\n' +
     ' */\n';
 
-// Exact retained Profile payloads already attribute the root license; never rewrite their sealed bytes.
+// These retained Profile and Order payloads attribute the root license. Their full content digests preserve historical release identities.
 const compatibleRetainedReleaseDigests = new Set([
-    'bcf04cbde2633ef37ecc123e88b0c65d1a185450661cda925da3de8d3c0149dd'
+    'bcf04cbde2633ef37ecc123e88b0c65d1a185450661cda925da3de8d3c0149dd',
+    'ea0b04f0e9c7046c652f9e2169a5380aa1923763f552696b6c170ffc8b1ce0ba',
+    '44640a83b60730bdd4e61d8ab5cda6a2a5afcbd49dc50b79dd82a6f7c2cdd46d'
 ]);
 
 const excludedDirectories = new Set([
@@ -138,7 +140,9 @@ module.exports = exportedService = {
         return body;
     }
     const candidate = content.slice(0, endIndex + 2);
-    if (!/Copyright \(c\) \d{4} Nodics All rights reserved\./.test(candidate)) {
+    const shortNodicsNotice = candidate === '/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */' ||
+        candidate === '/* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */';
+    if (!shortNodicsNotice && !/Copyright \(c\) \d{4} Nodics All rights reserved\./.test(candidate)) {
         return body;
     }
     return leadingWhitespace + content.slice(endIndex + 2).replace(/^\s*\n?/, '');
@@ -166,17 +170,46 @@ module.exports = exportedService = {
     return files.sort();
 },
 
+    /** Finds release sources governed by their owner manifest before any header rewrite. */
+    isManifestSource: function (filePath, rootDir) {
+        let directory = path.dirname(path.resolve(filePath));
+        const root = path.resolve(rootDir);
+        while (directory === root || directory.startsWith(root + path.sep)) {
+            if (path.basename(directory) === 'data') {
+                const file = path.join(directory, 'manifest.json');
+                if (fs.existsSync(file)) {
+                    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+                    const relative = path.relative(directory, filePath).split(path.sep).join('/');
+                    const sources = Object.values(manifest.sections || {});
+                    return sources.some(section => Object.hasOwn(section.files || {}, relative) ||
+                        Object.hasOwn(section.generatedHashes || {}, relative)) ||
+                        Object.keys(manifest.retainedRoots || {}).some(folder => relative.startsWith(folder + '/'));
+                }
+            }
+            if (directory === root) break;
+            directory = path.dirname(directory);
+        }
+        return false;
+    },
+
     /** Implements inspectFiles as an overrideable service operation. */
     inspectFiles: function (options) {
     const files = (this.collect || exportedService.collect).call(this, options.rootDir);
     const missing = [];
     const fixed = [];
+    const protectedFiles = [];
     files.forEach(filePath => {
         const content = fs.readFileSync(filePath, 'utf8');
         if ((this.hasRequiredHeader || exportedService.hasRequiredHeader).call(this, content)) {
             return;
         }
         const normalized = (this.normalizeContent || exportedService.normalizeContent).call(this, content);
+        if (options.fix && (this.isManifestSource || exportedService.isManifestSource).call(this, filePath, options.rootDir)) {
+            const relative = (this.relative || exportedService.relative).call(this, filePath, options.rootDir);
+            missing.push(relative);
+            protectedFiles.push(relative);
+            return;
+        }
         if (options.fix && normalized !== content) {
             fs.writeFileSync(filePath, normalized, 'utf8');
             fixed.push((this.relative || exportedService.relative).call(this, filePath, options.rootDir));
@@ -188,6 +221,7 @@ module.exports = exportedService = {
         filesChecked: files.length,
         filesMissingHeader: missing,
         filesFixed: fixed,
+        protectedFiles,
         excludedFiles: Array.from(excludedFiles.keys())
     };
 },
@@ -218,6 +252,7 @@ module.exports = exportedService = {
             console.log('  ... ' + (report.filesMissingHeader.length - limit) + ' more');
         }
     }
+    if (report.protectedFiles.length) console.log('Checksum-bound release files require owner review:', report.protectedFiles.length);
     if (report.filesFixed.length > 0) {
         console.log('\nFiles normalized:');
         report.filesFixed.slice(0, limit).forEach(file => console.log('  - ' + file));
@@ -232,7 +267,7 @@ module.exports = exportedService = {
     const options = (this.createOptions || exportedService.createOptions).call(this, args);
     const report = (this.inspectFiles || exportedService.inspectFiles).call(this, options);
     (this.printReport || exportedService.printReport).call(this, report, options.reportLimit);
-    if (options.failOnMissing && report.filesMissingHeader.length > 0) {
+    if ((options.failOnMissing && report.filesMissingHeader.length > 0) || report.protectedFiles.length > 0) {
         process.exitCode = 1;
     }
 },

@@ -211,10 +211,10 @@ enterprise actors or derive it from startup discovery.
 ### Existing Administrator Adoption
 
 Existing-account adoption is explicit, never Init replay or startup repair.
-Select Profile `permissionCatalogue` and `accessGroups` Release 0 version
-`0.0.1`, Profile runtime-evidence permissions `0.0.1`, and Profile `init-v001`
-version `0.0.1`, through the existing reviewed
-nImport plan after the coordinated prerequisite pins are finalized. Keep the
+Select the reviewed Profile `permissionCatalogue`, `accessGroups`,
+`runtimeEvidencePermissions` and `init-v001` sections through the existing
+nImport plan. Verify each selected version, checksum and prerequisite against
+the [owner manifest](../../data/manifest.json). Keep the
 `init-v001` folder and retained installed receipts. These insert-only definitions
 preserve installed narrowing and inactivity. Installed Employees keep all their
 credentials and groups until a separate adoption command is reviewed and applied.
@@ -289,7 +289,7 @@ maintenance migration using nImport, not startup reconciliation:
 
 1. Retain installed receipts, credentials, current groups and role/grant decisions.
    Inventory the authority tenant and each existing tenant requiring Profile Init.
-2. Select `profile:init-v001`, version `0.0.1`, in the existing Init release workflow.
+2. Select `profile:init-v001` in the existing Init release workflow and check the version returned by source preflight.
    Its exact prerequisites include the Profile-owned customer-reference and
    tenant-binding definitions plus the Pricing and Communication Verification
    permissions consumed by reviewed runtime assignments. These releases define
@@ -663,12 +663,13 @@ the recovery command and excludes private assignment fields.
 
 ## Runtime deployment grants
 
-The existing `principalScopeAssignment` is the sole approved deployment store.
+The data-backed dedicated-tenant provisioning path uses
+`principalScopeAssignment` as its deployment approval store.
 `RUNTIME_DEPLOYMENT` requires a direct service principal, tenant, enterprise and
 `runtimeScope: { projectCode, environmentCode, serverCode, instanceCode, modules,
 permissions }`. A single principal cannot represent several active instance
 identities. Modules and permissions are bounded unique explicit values. Runtime
-headers request a scope; they never grant it. Issuance requires one effective
+headers request a scope; they never grant it. Derived tenant issuance requires one effective
 ALLOW, rejects matching DENY/expiry/ambiguity, and requires every requested module
 to belong to that exact grant. Excess modules fail before token issuance in every
 environment, including names ending in `Local`; the caller's `requireExactModules`
@@ -686,7 +687,9 @@ assignment through governed Profile records. The first Profile authority uses
 trusted initializer data or existing privileged setup; runtimes cannot enroll
 themselves by choosing headers. A single-use enrollment-grant provider is not
 implemented by this path. Restart and renewal reauthenticate retained proof and
-re-read the assignment; no second business registration is required.
+re-read the assignment for a derived dedicated tenant. Ordinary shared-service
+tokens reuse the authenticated Profile credential and canonical runtime placement.
+The dedicated-tenant approval check applies independently of their shared contract.
 
 Startup is not an identity-repair or authorization source, including canonical
 LOCAL deployments. First-install employees, groups, scopes and assignments are
@@ -767,6 +770,16 @@ an alternate-code binding cannot be shadowed. This is not startup repair and
 cannot infer bindings or authority from configuration. Another environment needs
 an explicitly reviewed Profile binding. Catalogue admission must be available;
 there is no fallback when private release provenance is absent.
+
+A dedicated Enterprise tenant can adopt a missing deployment assignment from a
+checksummed Profile-owned `EXPLICIT` Init reference release. Its single-tenant
+header selects `principalScopeAssignment.ensureDeploymentAll`; the operation
+must receive the exact rows from its own declared dataset on the privately
+bound import run. Profile rechecks the active Enterprise, namespace binding,
+original project/environment/server/instance, service principal and the current
+authority assignment's module and permission ceilings. The generated write is
+insert-only. Replay preserves a narrower, inactive, revoked or denied assignment.
+This capability confers no permission or role catalogue administration.
 
 Assignment save/update/removal captures old and new affected principals and
 awaits their existing Employee update path. That path allocates the security
@@ -1221,15 +1234,41 @@ replace this derivation with caller flags or relaxed capture qualification.
 
 ### Local delegated evidence ownership
 
-`profileRuntimeEnterpriseResolution` and `profileCustomerEvidence` retain their
-explicit enablement and exact signed caller grants. Their former local `runtimeRole`
-selectors are removed. Admission and revalidation instead require DMS local
-`profile` ownership plus explicit OPERATIONAL publication. Loaded source and
-physical role names/membership do not authorize Profile persistence. Preserve
-original service proof, permissions, tenant/Enterprise binding, policy pins and
-private capture; no cohosting label widens any grant. The focused customer-evidence
-and runtime-enterprise tests cover unrelated physical labels, remoteOnly refusal,
-missing/wrong publication, and existing permission/scope failures without providers.
+Both delegated readers require a locally active OPERATIONAL Profile owner,
+their independent enablement, exact runtime proof and named route permission.
+
+Enterprise placement uses a direct service `RUNTIME_ENTERPRISE_RESOLUTION`
+`principalScopeAssignment`. Use `scopeCode` for the target Enterprise and
+`permissionCode: "profile.enterprise.search"`. `tenantCode` and
+`enterpriseCode` match the original service credential's context.
+`runtimeScope` holds the canonical project, environment, server and instance.
+nAuth supplies the expected assignment identifier from that deployment. The
+lookup reads one active, effective ALLOW with cache bypass and rechecks it
+after the placement reads. The target Enterprise determines its single
+tenant. The caller's authentication remains unchanged. The response contains
+only the active Enterprise and Tenant codes and active flags.
+
+Use the existing Profile scope assignment owner to create an approval and
+update its lifecycle with fresh native Platform administrator proof and
+`profile.enterpriseAccess.assign`. The grant identity is immutable. Revoke
+by deactivating the record or setting DENY so future lookups refuse it
+immediately. The approval cannot establish general principal scope or issue
+a service token. The optional `RUNTIME_ENTERPRISE_LOOKUP` installer uses the
+existing explicit Sample release review. It derives the selected caller from
+functional ownership and inserts only missing records. A later application
+can register its enterprises and approve scopes as data while the runtime is
+running.
+
+Private customer evidence uses its own `RUNTIME_CUSTOMER_EVIDENCE`
+assignment and `profile.customer.reference.read` permission. The scope
+identity fields follow the same format and the target Enterprise must
+belong to the credential's tenant. Approval and revocation take effect on
+the next request. Profile checks private capture separately before and after
+each read. The final response requires the same effective approval and
+fresh Enterprise/Tenant placement. The optional `RUNTIME_CUSTOMER_EVIDENCE`
+Sample installer has its own reviewed release and preserves the lifecycle
+of retained approvals. Cohosting and physical labels cannot enlarge either
+capability.
 
 ## Same-tenant Employee read isolation
 
@@ -1329,3 +1368,42 @@ See `test/tenantNamespaceBindingAdmissionContract.test.js`.
 Credential metadata and Account lockout status are inspect-only generated schema workspaces. Use Profile authentication/recovery and identity lifecycle owners to change protected state; no generic credential or lockout editor is advertised. See the inspect-only section of the [identity lifecycle contract](identity-access-lifecycle.md).
 
 The inspect-only credential and lockout views advertise Login ID for quick search. This is a Profile-owned presentation/query default; it adds no mutation or credential authority and never includes secret values in searchable fields.
+
+## Launch selection and qualification
+
+Profile owns the typed Boolean launch bindings for its identity journeys and
+installed-owner attestations. Each input below defaults to false. Supply an
+explicit true only for its selected capability or independently established
+qualification. Later configuration layers can override the individual existing
+property. The former environment-specific launch names migrate to these neutral
+inputs when adopting this configuration.
+
+| Existing property | Launch input |
+| --- | --- |
+| `identityGovernance.migration.assessment.enabled` | `NODICS_IDENTITY_ASSESSMENT_ENABLED` |
+| `enterpriseManagement.teamAdministration.enabled` | `NODICS_INVITATION_WITHDRAWAL_ENABLED` |
+| `enterpriseManagement.teamAdministration.serializedWritesQualified` | `NODICS_TEAM_SERIALIZATION_QUALIFIED` |
+| `enterpriseManagement.teamAdministration.invitationWithdrawalQualified` | `NODICS_INVITATION_WITHDRAWAL_QUALIFIED` |
+| `enterpriseManagement.setupContinuation.inspectionQualified` | `NODICS_ENTERPRISE_SETUP_INSPECTION_QUALIFIED` |
+| `enterpriseManagement.setupContinuation.privateGuardsQualified` | `NODICS_ENTERPRISE_SETUP_PRIVACY_QUALIFIED` |
+| `enterpriseManagement.setupContinuation.resumeQualified` | `NODICS_ENTERPRISE_SETUP_RESUME_QUALIFIED` |
+| `enterpriseManagement.registration.enabled` | `NODICS_ENTERPRISE_ONBOARDING_ENABLED` |
+| `enterpriseManagement.registration.inventoryQualified` | `NODICS_REGISTRATION_INVENTORY_QUALIFIED` |
+| `enterpriseManagement.registration.assignmentClaimIndexQualified` | `NODICS_REGISTRATION_CLAIM_INDEX_QUALIFIED` |
+| `enterpriseManagement.accessAssignments.registrationVerification.enabled` | `NODICS_ENTERPRISE_ONBOARDING_ENABLED` |
+| `profileEmployeeRecovery.enabled` | `NODICS_EMPLOYEE_RECOVERY_ENABLED` |
+| `profileEmployeeRecovery.inventoryQualified` | `NODICS_RECOVERY_INVENTORY_QUALIFIED` |
+| `profileEmployeeRecovery.credentialWriteQualified` | `NODICS_RECOVERY_CREDENTIAL_WRITE_QUALIFIED` |
+
+The onboarding input supplies both registration and its configured verifier.
+Profile binds its Team, tenant provisioning and recovery route defaults to
+their corresponding typed feature choices. With no launch selection each route
+stays closed. A deployment can explicitly close its category independently.
+Inventory, write, privacy, serialization and continuation evidence each
+require their own attestation.
+Qualification inputs confer no permission or persisted grant.
+
+The inert `platformFoundation` template under
+`data.dataReleases.initializationProfileDefaults` owns Platform foundation
+copy and references nImport's existing foundation steps. A deployment selects
+the profile explicitly and supplies only its intended differences.

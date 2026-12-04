@@ -15,7 +15,7 @@
  * @module nodics.foundation/modules/nbpm/test/coreBootstrapWorkflowBridgeContract
  * @description Protects the Core bootstrap dependency on nbpm workflow-to-schema association behavior before any future Process migration.
  * @layer test
- * @owner nbpm
+ * @owner bpm
  * @override Process migration may replace this bridge only after preserving Core bootstrap, generated schema contracts, and compatibility evidence.
  */
 const assert = require('assert');

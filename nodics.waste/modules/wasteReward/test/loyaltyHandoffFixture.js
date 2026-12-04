@@ -15,6 +15,7 @@ require("./../../../../nodics.loyalty/modules/loyaltyWallet/test/helpers/runtime
  * @module wasteReward/test/loyaltyHandoffFixture
  * @description Loads real Loyalty API/controller/facade/wallet/earning/transaction owners; only transport and generated storage are fake.
  * @owner wasteReward @layer test
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 const assert = require('node:assert/strict');
 const loyaltyRoot = '../../../../nodics.loyalty/modules/';
@@ -30,7 +31,7 @@ const copy = value => structuredClone(value);
 
 module.exports = {
     /** Replaces only network/database boundaries. Synthetic transaction rollback is not live provider qualification. */
-    install: function ({ allowProjection = false } = {}) {
+    install: function ({ allowProjection = false, expectedPeer = "loyalty" } = {}) {
         const rows = { LoyaltyWallet: [], LoyaltyWalletRewardBalance: [], RewardLedgerEntry: [] };
         const state = { calls: [], commits: 0, loseResponse: false, failLedger: false, token: null, evidenceRequests: [],
             evidenceAuth: { tenant: 'T', principalType: 'service', tokenType: 'service', serviceId: 'commerce-runtime',
@@ -43,7 +44,7 @@ module.exports = {
         global.CONFIG = { get: key => key === 'loyalty' ? { ...defaults, transactions: { ...defaults.transactions, enabled: true },
             ...(allowProjection ? { api: { readEvidence: state.evidencePolicy } } : {}) } :
             allowProjection && key === 'runtimeRole' ? { code: 'RENAMED_REWARD_HOST', publication: 'OPERATIONAL' } :
-            key === 'databaseTransactions' ? { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } : get(key) };
+            key === 'database' ? { ...get(key), transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } } : get(key) };
         global.FACADE = { DefaultLoyaltyInternalFacade: facade };
         Object.assign(SERVICE, { DefaultLoyaltyWalletOperationService: wallet, DefaultLoyaltyRewardOperationService: operations,
             DefaultLoyaltyAmountService: require(loyaltyRoot + 'loyaltyCore/src/service/defaultLoyaltyAmountService'),
@@ -80,22 +81,24 @@ module.exports = {
                 if (name === 'RewardLedgerEntry' && state.failLedger) { state.failLedger = false; throw Error('injected ledger failure'); }
                 if (request.query) {
                     const found = rows[name].find(row => match(row, request.query));
-                    if (!found) throw Error('optimistic conflict');
-                    Object.assign(found, copy(request.model));
+                    assert.equal(request.options.upsert, false);
+                    if (found) Object.assign(found, copy(request.model.$set || request.model));
+                    return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: Number(!!found), modifiedCount: Number(!!found) } };
                 } else {
+                    assert.equal(request.options.insertOnly, true);
                     if (rows[name].some(row => row.code === request.model.code)) throw Error('duplicate');
                     rows[name].push(copy(request.model));
                 }
-                return { result: copy(request.model) };
+                return { code: 'SUC_SAVE_00000', result: copy(request.model) };
             };
             SERVICE['Default' + name + 'Service'] = { save: write, update: write, get: async request => {
                 check(request);
                 const selected = rows[name].filter(row => match(row, request.query));
-                return { code: 'SUC_TEST', count: selected.length, result: copy(selected) };
+                return { code: 'SUC_FIND_00000', count: selected.length, result: copy(selected) };
             } };
         }
         SERVICE.DefaultModuleService = { isLocalModuleActive: name => name === "loyaltyWallet", invokeModule: async input => {
-            assert.equal(input.moduleName, 'loyaltyApi'); assert.equal(input.connectionName, 'loyalty');
+            assert.equal(input.moduleName, 'loyaltyApi'); assert.equal(input.connectionName ?? null, expectedPeer);
             assert.deepEqual(input.targetAuthority, { publication: 'OPERATIONAL' }); assert.equal(input.tenant, 'T');
             assert.equal(input.maxAttempts, 1); assert.equal(input.methodName, 'POST');
             const operation = input.apiName === '/wallets' ? 'openWallet' : input.apiName === '/reward-earnings' ? 'earnRewards' :

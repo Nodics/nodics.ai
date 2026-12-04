@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.commerce/test/commercePhase9OperationsContract.test
+ * @description Exercises Commerce operating limits, retries, checkpoints and migration compatibility.
+ * @layer test
+ * @owner nodics.commerce
+ * @override Extend the nodics.commerce test fixtures and expectations when this owner contract changes.
+ */
+
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const assert = require('node:assert/strict'); const path = require('node:path');
@@ -27,15 +35,54 @@ const migration = operations.migration({ tenant: 't1', sourceModule: 'legacyComm
 assert.equal(migration.strategy, 'DRY_RUN'); assert.equal(migration.status, 'VALIDATED');
 assert.equal(operations.migration({ tenant: 't1', sourceModule: 'legacyCommerce', sourceSchema: 'Order', targetModule: 'order', targetSchema: 'commerceOrder', mappingVersion: '1', errors: ['INVALID_STATUS'] }, { code: 'o2' }).status, 'QUARANTINED');
 assert.equal(operations.migration({ tenant: 't1', sourceModule: 'legacyCommerce', sourceSchema: 'Order', targetModule: 'order', targetSchema: 'commerceOrder', mappingVersion: '1', strategy: 'CUTOVER' }, { code: 'o1', total: '10.00' }).status, 'MIGRATED');
+for (const bad of [NaN, Infinity, 'invalid', {}, true, 1.5]) {
+    assert.throws(() => operations.pageSize(bad, 100));
+    assert.throws(() => operations.retry(bad, { maximumAttempts: 5 }));
+    assert.throws(() => operations.checkpoint({ tenant: 't1', workload: 'orders', partitionKey: 'p', processedCount: bad }));
+}
+assert.equal(operations.retry(2, { maximumAttempts: 3, baseDelayMs: 0 }).delayMs, 0);
+assert.equal(operations.checkpoint({ tenant: 't1', workload: 'orders', partitionKey: 'p', failedCount: '0' }).status, 'CURRENT');
+assert.throws(() => operations.checkpoint({ tenant: 't1', workload: 'orders', partitionKey: 'p', revision: Number.MAX_SAFE_INTEGER }));
+const mapping = { tenant: 't1', sourceModule: 'legacy', sourceSchema: 'order', targetModule: 'order', targetSchema: 'order', mappingVersion: '1' };
+for (const tenant of ['other', null]) assert.throws(() => operations.migration(mapping, { tenant, code: 'o' }));
+assert.throws(() => operations.migration({ ...mapping, authData: { tenant: 'other' } }, { code: 'o' }));
+assert.throws(() => operations.migration({ ...mapping, strategy: 'INVALID' }, { code: 'o' }));
+const oldErrors = ['IMPORTED_STATUS'];
+const quarantine = operations.migration({ ...mapping, errors: oldErrors }, { code: 'o' });
+oldErrors.push('DIFFERENT');
+assert.deepEqual(quarantine.errors, ['IMPORTED_STATUS']);
+const contract = { contractCode: 'cart', contractType: 'API', version: '1', major: 1 };
+assert.equal(operations.compatibility(contract, { ...contract, contractType: 'EVENT' }).compatibility, 'BREAKING');
+assert.throws(() => operations.compatibility(contract, { ...contract, major: 'NaN' }));
 const manifest = { tenant: 't1', counts: { orders: 5, payments: 5, shipments: 3, lifecycleRequests: 2, history: 10 }, checksum: 'abc', checkpoint: 'c1' };
 assert.equal(operations.restore(manifest, Object.assign({}, manifest, { checkpoint: 'c2' })).status, 'VERIFIED');
 assert.equal(operations.restore(manifest, Object.assign({}, manifest, { checksum: 'drift' })).status, 'DRIFTED');
+assert.throws(() => operations.restore({ counts: {} }, { counts: {} }), /Tenant-scoped/);
+assert.throws(() => operations.restore(manifest, { ...manifest, tenant: 'another' }), /Tenant-scoped/);
+const emptyManifest = { tenant: manifest.tenant };
+assert.deepEqual(operations.restore(emptyManifest, emptyManifest).mismatches,
+    ['orders', 'payments', 'shipments', 'lifecycleRequests', 'history', 'checksum']);
+for (const count of [null, false, '', -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const invalid = { ...manifest, counts: { ...manifest.counts, orders: count } };
+    assert.deepEqual(operations.restore(invalid, invalid).mismatches, ['orders']);
+}
+assert.equal(operations.restore({ ...manifest, counts: { ...manifest.counts, orders: 0 } },
+    { ...manifest, counts: { ...manifest.counts, orders: '0' } }).status, 'VERIFIED');
 let providerCalls = 0; const adapter = Object.assign({}, stripeSandbox, { execute: async request => { providerCalls += 1; await new Promise(resolve => setTimeout(resolve, 5)); return stripeSandbox.execute(request); } });
 let recorded; const repository = { find: async () => recorded, record: async model => (recorded = model) };
-const request = { tenant: 't1', operation: 'AUTHORIZE', amount: '10.00', currency: 'USD', providerToken: 'tok_test_qualification', idempotencyKey: 'payment-contention-1', correlationId: 'phase9' };
+const request = { tenant: 't1', operation: 'AUTHORIZE', methodCode: 'CARD', paymentMode: adapter.paymentMode, amount: '10.00', currency: 'USD', providerToken: 'tok_test_qualification', idempotencyKey: 'payment-contention-1', correlationId: 'phase9' };
+const placement = { environment: { class: 'TEST' }, runtimeRole: { publication: 'OPERATIONAL' } };
+global.CONFIG = { get: key => placement[key] };
 const concurrent = await Promise.all(Array.from({ length: 32 }, () => paymentExecution.execute(request, adapter, repository)));
 assert.equal(providerCalls, 1, 'Concurrent retries must collapse to one provider invocation per process');
-assert(concurrent.every(result => result.providerReference === concurrent[0].providerReference));
+assert.equal(typeof recorded.evidence.providerReference, 'string');
+assert(concurrent.every(result => result.status === 'AUTHORIZED' &&
+    result.evidence.providerReference === recorded.evidence.providerReference));
+placement.environment.class = 'PRODUCTION';
+await assert.rejects(paymentExecution.execute({ ...request, idempotencyKey: 'outside-test-placement' }, adapter,
+    { find: async () => undefined, record: async () => assert.fail('A denied request must not persist') }),
+    /outside its admitted provider mode/);
+assert.equal(providerCalls, 1);
 const started = process.hrtime.bigint(); let total = '0';
 for (let index = 0; index < 50000; index += 1) total = exact.add(total, '0.01');
 const durationMs = Number(process.hrtime.bigint() - started) / 1000000;

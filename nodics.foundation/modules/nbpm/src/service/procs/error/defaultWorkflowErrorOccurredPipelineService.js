@@ -9,12 +9,11 @@
 
  */
 
-const _ = require('lodash');
 /**
  * @module nodics.foundation/modules/nbpm/src/service/procs/error/defaultWorkflowErrorOccurredPipelineService
  * @description Implements nbpm default workflow error occurred pipeline service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -73,16 +72,7 @@ module.exports = {
         let carrierData = request.data.carrier;
         if (request.schemaModels && request.schemaModels.length > 0) {
             request.schemaModels.forEach(schemaModel => {
-                _.merge(schemaModel, {
-                    workflow: {
-                        carrierCode: carrierData.code,
-                        activeHead: carrierData.activeHead,
-                        activeAction: carrierData.activeAction,
-                        state: carrierData.state,
-                        heads: carrierData.heads,
-                        actions: carrierData.actions
-                    }
-                });
+                UTILS.applyWorkflowCarrierState(schemaModel, carrierData);
                 if (!schemaModel.workflow.errors) schemaModel.workflow.errors = [];
                 schemaModel.workflow.errors.push(request.data.error);
             });
@@ -114,7 +104,7 @@ module.exports = {
                 tenant: request.tenant,
                 models: request.schemaModels
             }).then(success => {
-                process.stop(request, response, success);
+                process.stop(request, response, UTILS.requireWorkflowSaveSuccess(success));
             }).catch(error => {
                 process.error(request, response, error);
             });
@@ -131,8 +121,7 @@ module.exports = {
      * @returns {*} Method result.
      */
     updateSearchItems: function (request, response, process) {
-        this.LOG.debug('Updating search item for paused item');
-        process.error(request, response, new CLASSES.WorkflowError('Not yet implemented this functionality updateSearchItem: DefaultWorkflowCarrierAssignedPipelineService'));
+        process.error(request, response, new CLASSES.WorkflowError('Search updates are unavailable for the errorOccurred workflow event'));
         // try {
         //     request.searchService.doSave({
         //         tenant: request.tenant,

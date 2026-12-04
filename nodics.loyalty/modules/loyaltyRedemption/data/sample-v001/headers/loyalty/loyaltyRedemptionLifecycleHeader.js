@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module loyaltyRedemption/data/sample-v001/headers/loyaltyRedemptionLifecycleHeader @description Imports local sample reward redemption evidence. @layer data-header @owner loyaltyRedemption */
+/**
+ * @module loyaltyRedemption/data/sample-v001/headers/loyalty/loyaltyRedemptionLifecycleHeader
+ * @description Imports local sample reward redemption evidence.
+ * @owner loyaltyRedemption
+ * @layer data
+ * @override Extend the Loyalty Redemption Lifecycle Sample dataset through its owner’s Sample release and keep its LOYALTY destination.
+ */
 const entry = (schemaName, dataFilePrefix) => ({
     options: { enabled: true, schemaName, operation: 'saveAll', dataFilePrefix },
     query: { code: '$code' }

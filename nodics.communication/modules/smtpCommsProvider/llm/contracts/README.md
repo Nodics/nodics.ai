@@ -3,6 +3,10 @@
 Durable sandbox dispatch applies tenant/channel/lease/expiry checks before injected
 ports. Only bounded subject/body/HTML strings reach the transport; private template
 identity remains in the intent. This does not live-qualify sandbox delivery.
+After sandbox credential resolution and immediately before either durable transport sends,
+the provider rechecks the dispatcher's current selection, lease and intent expiry.
+An unavailable or changed selection returns `DELIVERY_SELECTION_UNCONFIRMED`
+without invoking transport. Asynchronous close preserves an acknowledged outcome.
 The sandbox-specific regression is in `smtpRuntimeAdapter.test.js`.
 
 ## Ownership and compatibility
@@ -18,6 +22,18 @@ controlled test capability, not production qualification. Defaults and provider
 registration are in this module's `config/properties.js`. Later runtime layers
 supply only intended differences. The real sending worker must resolve them.
 
+## Launch inputs
+
+The SMTP owner binds `NODICS_EMPLOYEE_SMTP_ENABLED` with a false default.
+Its existing typed endpoint inputs are `NODICS_EMPLOYEE_SMTP_HOST`,
+`NODICS_EMPLOYEE_SMTP_PORT`, `NODICS_EMPLOYEE_SMTP_SECURE`,
+`NODICS_EMPLOYEE_SMTP_REQUIRE_TLS` and
+`NODICS_EMPLOYEE_SMTP_ALLOW_INSECURE_LOOPBACK`. Unset inputs inherit
+the owner values of empty host, 587, false, true and false respectively.
+The existing deployment mode, sender and credential references, recipient
+allowlist and provider qualification retain their independent admission.
+A deployment can override an individual input through normal layering.
+
 ## Required SMTP boundary
 
 Before transport creation, require a matching authenticated/request/intent tenant,
@@ -32,6 +48,14 @@ password/app-password credential `{user, pass}` or OAuth2 `{type, user,
 accessToken}`. Renew tokens through the approved secret owner. Resolve on each
 send; do not retain credentials in a pool. Authoring literal live secrets in
 source, examples, logs or evidence remains prohibited.
+
+The existing `employeeMail` composition resolves the provider-owned
+`employeeMail` sender and credential records from the private sender and
+password launch inputs. The same sender input supplies the authentication
+username. The explicit private recipient inputs supply the test allowlist.
+Selecting these bindings leaves SMTP disabled until the operator enables it
+and selects SMTP transport. Later deployment layers can supply their own
+sender, credential references and exact recipient allowlist.
 
 `communication.senders[senderReference]` resolves a plain mailbox or an
 `{address, name}` object. Headers, display-name syntax in a mailbox, multiple
@@ -107,4 +131,4 @@ Provider acceptance uses injected transports or disposable loopback SMTP only;
 test execution never enables live mail or changes deployment qualification.
 
 Detailed setup, examples, operator recovery and evidence interpretation are in
-`nodics.communication/modules/commsCore/data/docs-v001/records/documentation/commsCoreDocumentationComponentData.js`.
+`nodics.communication/modules/commsCore/data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js`.

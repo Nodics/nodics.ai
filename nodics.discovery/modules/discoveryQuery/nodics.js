@@ -9,7 +9,13 @@
 
  */
 
-/** @module discoveryQuery/nodics @description Declares Discovery query lifecycle. @layer module @owner discoveryQuery */
+/**
+ * @module discoveryQuery/nodics
+ * @description Declares Discovery query lifecycle.
+ * @layer module
+ * @owner discoveryQuery
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
 module.exports = {
     /** Initializes the module. @param {Object} options Startup options. @returns {Promise<boolean>} Initialization result. */
     init: function (options) { return Promise.resolve(true); },

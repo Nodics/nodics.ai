@@ -19,9 +19,13 @@ module.exports = {
   store: function () {
     return SERVICE.DefaultWastePersistenceService;
   },
+  /** Returns the submission lifecycle states currently admitted for draft preparation or draft inventory. */
+  editableStatuses: function () {
+    return ["DRAFT", "MEDIA_STAGED", "METADATA_SUGGESTED", "AWAITING_SUBMITTER_CONFIRMATION"];
+  },
   /** Identifies unfinished submissions that can still be prepared. */
   editable: function (record) {
-    return ["DRAFT", "MEDIA_STAGED", "METADATA_SUGGESTED", "AWAITING_SUBMITTER_CONFIRMATION"].includes(record.submissionStatus);
+    return this.editableStatuses().includes(record.submissionStatus);
   },
   /** Creates a deterministic command identity scoped to the authenticated owner. */
   commandCode: function (owner, key) {
@@ -239,11 +243,10 @@ module.exports = {
         "Submitted evidence and facts cannot be changed",
       );
     const facts = Object.assign({}, current.submittedFacts || {}, this.customerFacts(request.payload));
-    const policy = (CONFIG.get('wasteSubmission') || {}).metadataSuggestion || {};
+    const policy = CONFIG.get('wasteSubmission', request.tenant)?.metadataSuggestion || {};
     let manualReviewRequired = Boolean(current.metadata?.manualReviewRequired);
     if (!facts.itemTypeCode && facts.name && current.evidenceRefs?.length && policy.manualReviewFallback === true) {
-      const fallback = await this.store().one('wasteItemType', request, policy.fallbackItemTypeCode);
-      if (!fallback || fallback.status !== 'ACTIVE') this.store().fail('ERR_WASTE_TAXONOMY_INVALID', 'Manual review classification is unavailable');
+      const fallback = await SERVICE.DefaultWasteMetadataAnalysisService.fallbackItem(request, policy, this.store());
       Object.assign(facts, { itemTypeCode: fallback.code, categoryCode: fallback.categoryCode, quantity: 1, conditionGrade: 'UNKNOWN', sizeClass: 'UNKNOWN' });
       manualReviewRequired = true;
     }
@@ -290,8 +293,9 @@ module.exports = {
         "ERR_WASTE_TAXONOMY_INVALID",
         "Select a supported category and matching item",
       );
-    const allowedFamilies = ((CONFIG.get('wasteSubmission') || {}).metadataSuggestion || {}).allowedFamilyCodes;
-    if (Array.isArray(allowedFamilies) && allowedFamilies.length && !allowedFamilies.includes(category.familyCode))
+    const familyRestrictions = [CONFIG.get('wasteSubmission'), CONFIG.get('wasteSubmission', request.tenant)]
+      .map(policy => policy?.metadataSuggestion?.allowedFamilyCodes);
+    if (familyRestrictions.some(families => Array.isArray(families) && families.length && !families.includes(category.familyCode)))
       this.store().fail('ERR_WASTE_TAXONOMY_INVALID', 'This item is outside the supported waste families for this journey');
     if (
       !centre ||
@@ -390,9 +394,14 @@ module.exports = {
       }),
     });
   },
+  /** Determines the effective requirement without weakening an accelerator's mandatory assessment. */
+  requiresEnvironmentalAssessment: function (tenant) {
+    return CONFIG.get("wasteSubmission")?.requireEnvironmentalAssessment === true ||
+      (tenant != null && CONFIG.get("wasteSubmission", tenant)?.requireEnvironmentalAssessment === true);
+  },
   /** Enforces domain-selected assessment policy without inventing unavailable metrics or credits. */
-  assertEnvironmentalAssessment: function (assessment) {
-    if ((CONFIG.get("wasteSubmission") || {}).requireEnvironmentalAssessment !== true) return;
+  assertEnvironmentalAssessment: function (assessment, tenant) {
+    if (!this.requiresEnvironmentalAssessment(tenant)) return;
     const environment = assessment?.metadata?.environmentalAssessment;
     if (!environment || !["ESTIMATED", "CONFIRMED", "RECALCULATED"].includes(environment.status) ||
         environment.methodology?.isMock !== false || !Array.isArray(environment.indicators) ||
@@ -442,8 +451,9 @@ module.exports = {
           correlationId: request.correlationId,
         },
         request,
+        true,
       );
-    this.assertEnvironmentalAssessment(assessment);
+    this.assertEnvironmentalAssessment(assessment, request.tenant);
     return this.store().update("wasteSubmission", request, current, {
       submissionStatus: "AWAITING_SUBMITTER_CONFIRMATION",
       metadata: Object.assign({}, current.metadata, { estimate: assessment, estimatePending: false }),
@@ -478,7 +488,7 @@ module.exports = {
         "Add a photo before submitting",
       );
     const validated = await this.validateFacts(request, current);
-    this.assertEnvironmentalAssessment(current.metadata?.estimate);
+    this.assertEnvironmentalAssessment(current.metadata?.estimate, request.tenant);
     const next = SERVICE.DefaultWasteSubmissionLifecycleService.confirmFacts(
       current,
       validated.facts,
@@ -500,7 +510,7 @@ module.exports = {
           submittedAt: new Date().toISOString(),
           reviewAssignment: {
             type: "QUEUE",
-            queueCode: ((CONFIG.get("waste") || {}).operations || {})
+            queueCode: ((CONFIG.get("waste", request.authData?.tenant) || {}).operations || {})
               .defaultReviewQueue,
             assignedAt: new Date().toISOString(),
           },

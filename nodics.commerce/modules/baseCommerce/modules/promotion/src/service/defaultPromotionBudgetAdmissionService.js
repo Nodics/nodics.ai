@@ -11,6 +11,7 @@
 
 'use strict';
 
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const writes = new WeakSet();
 
 /**
@@ -31,17 +32,16 @@ module.exports = {
     conflict: function () {
         return new CLASSES.NodicsError('ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED');
     },
-    /** Requires existing Online publication selection and signed management authority. @param {Object} request Operator context. @returns {Object} Trusted scope and actor. */
+    /** Requires the Online owner role and signed management authority. @param {Object} request Operator context. @returns {Object} Trusted scope and actor. */
     context: function (request) {
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
         const settings = CONFIG.get('promotion') || {}, enterpriseCode = auth.enterpriseCode || auth.entCode;
-        if (settings.publication?.runtimeRole !== 'ONLINE' || settings.publication.delivery?.enabled !== true)
-            throw this.conflict();
+        if (settings.publication?.runtimeRole !== 'ONLINE') throw this.conflict();
         if (auth.tokenType !== 'access' || auth.principalType !== 'human' ||
             typeof auth.loginId !== 'string' || !auth.loginId || auth.loginId.length > 192 ||
             auth.loginId.trim() !== auth.loginId || /[\u0000-\u001f\u007f]/.test(auth.loginId) ||
             typeof auth.tenant !== 'string' || !auth.tenant || typeof enterpriseCode !== 'string' || !enterpriseCode ||
-            [request.tenant, auth.tenant].some(value => value !== undefined && value !== auth.tenant) ||
+            [request.tenant, request.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
             [auth.entCode, auth.enterpriseCode, request.enterpriseCode, request.entCode].some(value =>
                 value !== undefined && value !== enterpriseCode) ||
             !security?.isPermissionGranted('commerce.promotion.manage', security.getGrantedPermissions(request), {}))
@@ -51,11 +51,13 @@ module.exports = {
     /** Reads bounded fresh rows through a generated owner; failed envelopes never mean empty. @param {Object} service Generated owner. @param {Object} request Context. @param {Object} query Exact selector. @returns {Promise<Array>} Rows. */
     read: async function (service, request, query) {
         if (!service?.get) throw this.conflict();
+        const selection = structuredClone(query);
         const response = await service.get({ tenant: request.tenant,
-            authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(request), query,
-            options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, limit: 2 } });
-        SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(response);
-        if (!Array.isArray(response.result) || response.result.length > 2) throw this.conflict();
+            authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(request), query: structuredClone(selection),
+            options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2, limit: 2 } });
+        if (!isCompleteGeneratedFind(response, 2) || Object.hasOwn(response, 'data') || response.count !== response.result.length ||
+            response.totalCount !== undefined && response.totalCount !== response.count ||
+            response.result.some(row => Object.entries(selection).some(([key, value]) => row[key] !== value))) throw this.conflict();
         return response.result;
     },
     /** Checks the actual model and installed unique identity via the database owner, never raw persistence. @param {Object} request Trusted context. @returns {Promise<void>} Evidence or refusal. */
@@ -81,9 +83,9 @@ module.exports = {
     /** Selects exactly one pinned active policy from the configured Store root, without live counters. @param {Object} request Trusted context. @param {Object} input Pack instruction. @returns {Promise<Object>} Detached retained policy. */
     policy: async function (request, input) {
         const publication = SERVICE.DefaultPromotionPublicationService;
-        if (!publication.deliveryRoots(request).includes(input.rootCode)) throw this.conflict();
         let records;
         try {
+            if (!(await publication.deliveryRoots(request)).includes(input.rootCode)) throw this.conflict();
             records = await publication.readActivated({ rootType: 'promotion', rootCode: input.rootCode }, request);
         } catch (error) {
             const conflict = this.conflict();
@@ -99,8 +101,8 @@ module.exports = {
             !/^\d+(?:\.\d+)?$/.test(policy.budget.limit) || exact.compare(exact.normalize(policy.budget.limit), '0') < 0)
             throw this.conflict();
         if (policy.couponOffer !== undefined) {
-            if (typeof SERVICE.DefaultCouponOfferService?.validate !== 'function') throw this.conflict();
-            SERVICE.DefaultCouponOfferService.validate(policy.couponOffer);
+            if (typeof SERVICE.DefaultCouponOfferService?.normalizeOffer !== 'function') throw this.conflict();
+            SERVICE.DefaultCouponOfferService.normalizeOffer(policy.couponOffer);
         }
         return structuredClone(policy);
     },
@@ -123,7 +125,8 @@ module.exports = {
     },
     /** Plans one instruction without mutation, including exact replay and absence of historical use. @param {Object} request Signed context and qualified provenance. @returns {Promise<Object>} Owner-only prepared instruction. */
     prepare: async function (request) {
-        const r = this.context(request), input = r.payload || {};
+        const r = this.context(request), input = structuredClone(r.payload || {}), provenance = structuredClone(r.setupContribution);
+        r.authData = structuredClone(r.authData);
         if (Object.keys(input).sort().join(',') !== 'commandReference,policyFingerprint,rootCode,storeCode' ||
             !['commandReference', 'rootCode', 'storeCode'].every(key => typeof input[key] === 'string' &&
                 /^[A-Za-z0-9_.:-]{1,128}$/.test(input[key])) ||
@@ -134,7 +137,6 @@ module.exports = {
         r.storeCode = input.storeCode;
         const policy = await this.policy(r, input);
         await this.requireInsertOwner(r);
-        const provenance = r.setupContribution;
         if (!provenance || Object.keys(provenance).sort().join(',') !== 'checksum,moduleName,releaseCode,version' ||
             !Object.values(provenance).every(value => typeof value === 'string' && value) ||
             !/^[a-f0-9]{64}$/.test(provenance.checksum)) throw this.conflict();
@@ -155,6 +157,7 @@ module.exports = {
     initialize: async function (request) {
         const { r, policy, receipt, current } = await this.prepare(request);
         if (current) return { ...current, replayed: true };
+        await this.policy(r, receipt);
         const query = { tenant: r.tenant, code: r.promotionCode }, service = SERVICE.DefaultPromotionService;
         // Only policy fields enter the live record; source version and approvals are not operational authority.
         const model = SERVICE.DefaultPromotionOperationService.withSchemaBase({
@@ -165,14 +168,16 @@ module.exports = {
             validFrom: policy.validFrom ? new Date(policy.validFrom) : undefined,
             validTo: policy.validTo ? new Date(policy.validTo) : undefined,
             budget: { limit: policy.budget.limit, spent: '0' }, revision: 0,
-            budgetAdmission: { command: receipt, admittedAt: new Date() },
+            budgetAdmission: { command: structuredClone(receipt), admittedAt: new Date() },
         }, r);
         const command = { tenant: r.tenant, authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(r),
             query, model, options: { insertOnly: true, recursive: false } };
         writes.add(command);
         let failure;
         try {
-            SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(await service.save(command));
+            const stored = confirmedGeneratedInsertRow(await service.save(command));
+            if (!stored || stored.revision !== 0 || stored.code !== r.promotionCode) throw this.conflict();
+            this.replay(stored, receipt);
         } catch (error) {
             failure = error;
         } finally {
@@ -180,7 +185,7 @@ module.exports = {
         }
         const saved = await this.read(service, r, query);
         if (saved.length !== 1) throw failure || this.conflict();
-        return { ...this.replay(saved[0], receipt), replayed: false };
+        return { ...this.replay(saved[0], receipt), replayed: Boolean(failure) };
     },
     /** Protects admission evidence from generic writers and prevents save/upsert resetting admitted counters. @param {Object} request Generated write. @returns {boolean} Admitted non-evidence mutation. */
     protect: function (request) {

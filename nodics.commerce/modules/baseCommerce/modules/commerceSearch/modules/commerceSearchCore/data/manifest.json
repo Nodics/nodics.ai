@@ -30,7 +30,7 @@
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",
       "pack": "commerceSearchCore",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "owningDomain": "documentation",
       "lifecycle": "PUBLISHABLE",
       "destinationRole": "WCMS_STAGED",
@@ -52,16 +52,16 @@
       "pages": 1,
       "components": 1,
       "routes": 1,
-      "releaseChecksum": "f93a8d6faa59eac4841bbf36dcd413fc1808dd861e3f5d884692dc2a6f41cf27",
+      "releaseChecksum": "ace84f04c89270e7b9cf534050eb6a3fde16097a1d1d139858896d30073ce862",
       "generatedHashes": {
-        "docs-v001/records/documentation/commerceSearchCoreDocumentationNodeData.js": "57ce96daf49556ca9256b5349b8b7ceb82dd5eb62d5879763711d67c97ffdabe",
-        "docs-v001/records/documentation/commerceSearchCoreDocumentationPageMetadataData.js": "b4607cf879fe5745c0cea434683d8a52c6b46ada1fd9486de6f7b0088867f97a",
-        "docs-v001/records/documentation/commerceSearchCoreDocumentationPublicationStateData.js": "ef68ff5e126f71ccfbaa1dd0c53bdb28e46e119712668adf7db87a30464547b5",
-        "docs-v001/records/documentation/commerceSearchCoreDocumentationSearchMetadataData.js": "bf4abe21cadf6eaf4dea337a1e9c6605c36fb7f1adefa4c2b1a995f922e2830f",
-        "docs-v001/records/documentation/commerceSearchCoreDocumentationComponentData.js": "d7900a7f7e1029e82cff5fd8420a4c734b124c5451b17d8a771edec5b1f8a617",
-        "docs-v001/records/documentation/commerceSearchCoreDocumentationPageData.js": "86eae24243aa90df1a52af72b4bb22f573ef6bdd59b45fe6bf3c1b75df75fbc2",
-        "docs-v001/records/documentation/commerceSearchCoreDocumentationRouteData.js": "1293806f7d00e3674e0f81b051f0b64f96586ac8d79638cc847f956b611503ef",
-        "docs-v001/headers/100_commerceSearchCoreDocumentationContentPackHeader.js": "e3ad12e5e9d463bf808199b5fcc285f0cc41193644a444caab1821abe140ca67"
+        "docs-v001/records/documentation/commerceSearchCoreDocumentationNodeData.js": "bd998b719a477a97e8940e741fbadb6cfe07b85cde6d42ba9ee26290a68c0542",
+        "docs-v001/records/documentation/commerceSearchCoreDocumentationPageMetadataData.js": "e74f18f6de64f71d09f8b2663ae81d95a0fe5ab2a4db6f1a5ce5514a36028557",
+        "docs-v001/records/documentation/commerceSearchCoreDocumentationPublicationStateData.js": "1bbb6860023390b6ad35b25ba62551f18895e93280d4330d4d6a599f71caac4c",
+        "docs-v001/records/documentation/commerceSearchCoreDocumentationSearchMetadataData.js": "1556ed4722443d183fb2af88f7a8ba3f66ff3fbdbfab855861d0875df1ec02a6",
+        "docs-v001/records/documentation/commerceSearchCoreDocumentationComponentData.js": "481ccc3480d3b0542c55b6e06fdd60e3a2ebb245599637acbed6a45a6e56431c",
+        "docs-v001/records/documentation/commerceSearchCoreDocumentationPageData.js": "2f7ab1a835e719ef17481bac0905abffbc4c9791f2497d1ba339148545ea9769",
+        "docs-v001/records/documentation/commerceSearchCoreDocumentationRouteData.js": "62196a6169df4846de42d7153e1805af6b930fef90c36da7ed55ff17d093f106",
+        "docs-v001/headers/100_commerceSearchCoreDocumentationContentPackHeader.js": "86f2967d9b7f0c154e4947d26942ce423edb3db32ce11fb53117097c7c9dff18"
       },
       "includes": [
         {

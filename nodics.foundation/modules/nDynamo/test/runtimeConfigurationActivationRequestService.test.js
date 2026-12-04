@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module dynamo/test/runtimeConfigurationActivationRequestService.test
+ * @description Verifies the original configuration selection and inputs carried by an activation request.
+ * @layer test
+ * @owner dynamo
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CONFIG = {
@@ -50,27 +57,27 @@ global.SERVICE = {
         save: function (request) {
             storedRequests[request.model.code] = request.model;
             return Promise.resolve({
-                code: 'SUC_TEST', result: request.model
+                code: 'SUC_SAVE_00000', result: request.model
             });
         },
         update: async function (request) {
             const row = storedRequests[request.query.code];
             const matched = row && Object.entries(request.query).every(([key, value]) => row[key] === value);
             if (matched) storedRequests[row.code] = { ...row, ...structuredClone(request.model) };
-            return { code: 'SUC_TEST', result: { matchedCount: matched ? 1 : 0 } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 } };
         },
         get: function (request) {
             queryRequests.push(request);
             if (request.query.approvalStatus) {
                 return Promise.resolve({
-                    code: 'SUC_TEST',
+                    code: 'SUC_FIND_00000',
                     result: Object.keys(storedRequests).map(key => storedRequests[key]).filter(model => {
                         return model.approvalStatus === request.query.approvalStatus;
                     })
                 });
             }
             return Promise.resolve({
-                code: 'SUC_TEST',
+                code: 'SUC_FIND_00000',
                 result: storedRequests[request.query.code] ? [storedRequests[request.query.code]] : []
             });
         }
@@ -95,6 +102,13 @@ global.SERVICE = {
 };
 
 const service = require('../src/service/audit/defaultRuntimeConfigurationActivationRequestService');
+for (const actor of [undefined, '', ' ', {}, 1]) {
+    assert.throws(() => service.createRequestModel({ authData: { loginId: actor } }, {}, {}), /authenticated actor/);
+    assert.throws(() => service.assertDecisionSeparation({}, actor), /authenticated actor/);
+    assert.throws(() => service.assertActivationSeparation({}, actor), /authenticated actor/);
+}
+service.assertActivationSeparation({}, 'verified-runtime');
+
 
 service.createActivationRequest({
     tenant: 'default',

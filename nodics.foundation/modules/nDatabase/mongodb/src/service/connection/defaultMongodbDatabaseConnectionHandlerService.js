@@ -17,7 +17,7 @@ const MongoClient = require('mongodb').MongoClient;
  * contract. It creates Mongo clients, discovers collections, detects initial
  * data requirements, reads runtime schema configuration, and closes clients.
  * @layer service
- * @owner nDatabase
+ * @owner mongodb
  * @override Project modules may override this adapter to customize MongoDB
  * connection options, readiness checks, runtime schema storage, or client
  * lifecycle while preserving the generic database connection handler contract.
@@ -248,35 +248,31 @@ module.exports = {
      * @returns {Promise<Object>} Connection response containing client, db connection, and collection list.
      * @throws {CLASSES.NodicsError} When MongoDB connection or collection discovery fails.
      */
-    createConnection: function (config) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            _self.LOG.debug('Creating MongoDB database connection for URI: ' + config.URI + '/' + config.databaseName);
-            let mongoClient = new MongoClient(config.URI, config.options || {});
-            mongoClient.connect().then(client => {
-                _self.LOG.debug('  connected to: ' + config.URI + '/' + config.databaseName);
-                let db = client.db(config.databaseName);
-                Promise.all([
-                    db.listCollections({}, { nameOnly: true }).toArray(),
-                    _self.discoverCapabilities(db)
-                ]).then(results => {
-                    let collections = results[0];
-                    let capabilities = results[1];
-                    resolve({
-                        client: mongoClient,
-                        connection: db,
-                        collections: collections,
-                        capabilities: capabilities
-                    });
-                }).catch(error => {
-                    if (error) {
-                        reject(new CLASSES.NodicsError(error, 'While fetching list of collections', 'ERR_DBS_00000'));
-                    }
-                });
-            }).catch(error => {
-                reject(new CLASSES.NodicsError(error, 'MongoDB default connection error', 'ERR_DBS_00000'));
-            });
-        });
+    createConnection: async function (config) {
+        let client;
+        let context = 'MongoDB default connection error';
+        try {
+            this.LOG.debug('Creating MongoDB database connection');
+            client = new MongoClient(config.URI, config.options || {});
+            await client.connect();
+            const db = client.db(config.databaseName);
+            context = 'While fetching list of collections and database capabilities';
+            const [collections, capabilities] = await Promise.all([
+                db.listCollections({}, { nameOnly: true }).toArray(),
+                this.discoverCapabilities(db)
+            ]);
+            this.LOG.debug('MongoDB database connection and discovery completed');
+            return { client, connection: db, collections, capabilities };
+        } catch (error) {
+            if (client) {
+                try { await client.close(); }
+                catch (cleanupError) {
+                    SERVICE.DefaultDatabaseConnectionHandlerService.retainRejectedAcquisition(client, () => client.close());
+                    this.LOG.error('Failed MongoDB acquisition still requires cleanup');
+                }
+            }
+            throw new CLASSES.NodicsError(error, context, 'ERR_DBS_00000');
+        }
     },
 
     /**
@@ -323,28 +319,16 @@ module.exports = {
      * @returns {Promise<Object[]>} Runtime schema configuration rows.
      * @throws {CLASSES.NodicsError} When the default database is unavailable or query fails.
      */
-    getRuntimeSchema: function () {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                let defaultTenant = CONFIG.get('defaultTenant') || 'default';
-                let db = SERVICE.DefaultDatabaseConfigurationService.getTenantDatabase('default', defaultTenant);
-                if (db && db.master) {
-                    db.master.getConnection().collection('SchemaConfigurationModel').find({}, {}).toArray((err, result) => {
-                        if (err) {
-                            _self.LOG.error('Not able to fetch runtime schema update data');
-                            reject(new CLASSES.NodicsError('ERR_DBS_00000', 'Not able to fetch runtime schema update data'));
-                        } else {
-                            resolve(result);
-                        }
-                    });
-                } else {
-                    reject(new CLASSES.NodicsError('ERR_DBS_00000', 'Invalid database connection'));
-                }
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, 'MongoDB default connection error', 'ERR_DBS_00000'));
-            }
-        });
+    getRuntimeSchema: async function (acquiredMaster) {
+        const master = acquiredMaster || SERVICE.DefaultDatabaseConfigurationService
+            .getTenantDatabase('default', CONFIG.get('defaultTenant') || 'default')?.master;
+        if (!master) throw new CLASSES.NodicsError('ERR_DBS_00000', 'Invalid database connection');
+        try {
+            return await master.getConnection().collection('SchemaConfigurationModel').find({}, {}).toArray();
+        } catch (error) {
+            this.LOG.error('Not able to fetch runtime schema update data');
+            throw new CLASSES.NodicsError(error, 'Not able to fetch runtime schema update data', 'ERR_DBS_00000');
+        }
     },
 
     /**

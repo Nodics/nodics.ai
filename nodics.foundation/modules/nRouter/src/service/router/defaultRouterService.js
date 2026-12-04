@@ -13,6 +13,8 @@ const _ = require('lodash');
 const Express = require('express');
 const http = require('http');
 const https = require('https');
+const fs = require('node:fs');
+const { isAbsolute } = require('node:path');
 
 /**
  * @module router/service/router/DefaultRouterService
@@ -21,7 +23,7 @@ const https = require('https');
  * registers common and module-specific routers, and starts HTTP/HTTPS listeners for
  * consolidated or modular runtime topologies.
  * @layer service
- * @owner nRouter
+ * @owner router
  * @override Project modules may override this service to change router generation,
  * URL construction, module-server selection, validation rules, or server startup behavior.
  *
@@ -147,17 +149,17 @@ module.exports = {
      * @returns {string} Base URL for the node.
      */
     getURL: function (nodeConfig, secured) {
-        if (secured) {
-            return 'https://' +
-                nodeConfig.getHttpHost() +
-                ':' +
-                nodeConfig.getHttpPort();
-        } else {
-            return 'http://' +
-                nodeConfig.getHttpHost() +
-                ':' +
-                nodeConfig.getHttpPort();
-        }
+        const protocol = secured ? 'https' : 'http';
+        const host = secured ? nodeConfig.getHttpsHost() : nodeConfig.getHttpHost();
+        const port = secured ? nodeConfig.getHttpsPort() : nodeConfig.getHttpPort();
+        const unavailable = 'Configured ' + protocol.toUpperCase() + ' endpoint is unavailable';
+        if (typeof host !== 'string' || !host || /[\s/@?#\\]/u.test(host) ||
+            !['number', 'string'].includes(typeof port) || !/^\d+$/.test(String(port)) ||
+            Number(port) < 1 || Number(port) > 65535) throw new Error(unavailable);
+        const address = host.includes(':') && !host.startsWith('[') ? '[' + host + ']' : host;
+        const base = protocol + '://' + address + ':' + port;
+        if (!URL.canParse(base)) throw new Error(unavailable);
+        return base;
     },
 
     /**
@@ -167,29 +169,40 @@ module.exports = {
      * @param {string} options.moduleName Logical API module name used in the request path.
      * @param {string} [options.connectionName] Optional server-connection alias used to resolve the endpoint.
      * @param {string|number} [options.nodeId] Optional target node id.
+     * @param {boolean} [options.secured] Use the selected HTTPS host and port.
+     * @param {Object} [peer] Validated nConfig peer evidence for cold typed dispatch.
      * @returns {string} API base URL containing context root and module name.
      */
-    prepareUrl: function (options) {
+    prepareUrl: function (options, peer) {
         // Resolve an explicitly declared remote owner's metadata before URL assembly.
         // Failure must not return a partial endpoint or guess a module-name prefix.
         let target = NODICS.getRawModule && NODICS.getRawModule(options.moduleName);
-        if (!target && CONFIG.get('runtimeIdentity')?.remoteModules?.includes(options.moduleName)) {
+        if (!peer && !target && CONFIG.get('runtimeIdentity')?.remoteModules?.includes(options.moduleName)) {
             target = UTILS.resolveInstalledSourceDescriptor(options.moduleName);
         }
-        const prefix = target && target.metaData && target.metaData.prefix || options.moduleName;
+        const prefix = peer?.prefix || target?.metaData?.prefix || options.moduleName;
         let url = '';
         try {
             let connectionName = options.connectionName || options.moduleName;
             let moduleConfig = this.getModuleServerConfig(connectionName);
-            let contextRoot = moduleConfig.getOptions().contextRoot || CONFIG.get('servers').options.contextRoot;
+            const servers = CONFIG.get('servers');
+            const selected = servers?.[connectionName];
+            const contextRoot = (peer && (selected?.options?.contextRoot || peer.contextRoot)) ||
+                moduleConfig.getOptions().contextRoot || servers.options.contextRoot;
+            const secure = options.secured === true;
             if (options.nodeId === undefined) {
-                url = this.getURL(moduleConfig.getAbstractEndpoint());
+                url = this.getURL(moduleConfig.getAbstractEndpoint(), secure);
+            } else if (peer?.node && !Object.hasOwn(selected?.nodes || {}, options.nodeId)) {
+                const { httpHost, httpsHost, httpPort, httpsPort } = peer.nodeEndpoint || {};
+                const endpoint = new CLASSES.NodeConfiguration(options.nodeId, httpHost, httpsHost, httpPort, httpsPort);
+                const aggregate = moduleConfig.getAbstractEndpoint();
+                const usesAggregate = secure ?
+                    httpsHost === aggregate.getHttpsHost() && Number(httpsPort) === Number(aggregate.getHttpsPort()) :
+                    httpHost === aggregate.getHttpHost() && Number(httpPort) === Number(aggregate.getHttpPort());
+                if (usesAggregate) throw new Error('Pinned node has no distinct endpoint');
+                url = this.getURL(endpoint, secure);
             } else {
-                if (moduleConfig.getNode(options.nodeId)) {
-                    url = this.getURL(moduleConfig.getNode(options.nodeId));
-                } else {
-                    this.LOG.error('Invalid node id : ' + options.nodeId + ' while preparing URL for connection : ' + connectionName);
-                }
+                url = this.getURL(moduleConfig.getNode(options.nodeId), secure);
             }
             url += '/' + contextRoot + '/' + prefix;
         } catch (error) {
@@ -203,30 +216,22 @@ module.exports = {
      *
      * @param {Object} [routers] Effective router definitions; defaults to router configuration service output.
      * @returns {Promise<boolean>} Resolves after all routers are registered.
-     * @sideEffects Adds route definitions to `NODICS`, binds routes to Express routers, and exits process on registration failure.
+     * @sideEffects Adds route definitions to `NODICS`, binds routes to Express routers, and propagates registration failures to the startup lifecycle.
      */
-    registerRouter: function (routers) {
-        let _self = this;
-        let modules = NODICS.getModules();
-        routers = routers || SERVICE.DefaultRouterConfigurationService.getRawRouters();
-        return new Promise((resolve, reject) => {
-            _.each(modules, (moduleObject, moduleName) => {
-                let app = {};
-                let moduleRouter = {};
-                if (UTILS.isRouterEnabled(moduleName)) {
-                    app = moduleObject.app || modules.default.app;
-                    moduleRouter = moduleObject.moduleRouter || modules.default.moduleRouter;
-                    try {
-                        _self.activateRouters(moduleRouter, moduleObject, moduleName, routers);
-                    } catch (error) {
-                        _self.LOG.error('While registration process of router path for module : ' + moduleName);
-                        _self.LOG.error(error);
-                        process.exit(1);
-                    }
-                }
-            });
-            resolve(true);
-        });
+    registerRouter: async function (routers) {
+        const modules = NODICS.getModules();
+        const definitions = routers || SERVICE.DefaultRouterConfigurationService.getRawRouters();
+        for (const [moduleName, moduleObject] of Object.entries(modules)) {
+            if (!UTILS.isRouterEnabled(moduleName)) continue;
+            const router = moduleObject.moduleRouter || modules.default.moduleRouter;
+            try {
+                await this.activateRouters(router, moduleObject, moduleName, definitions);
+            } catch (error) {
+                this.LOG.error('Failed to register routes for module ' + moduleName, error);
+                throw error;
+            }
+        }
+        return true;
     },
 
     /**
@@ -297,6 +302,7 @@ module.exports = {
                             alias: cSchemaObject.router.alias || cSchemaName,
                             schemaName: cSchemaName,
                             schemaObject: cSchemaObject,
+                            schemaOwner: cModuleName,
                             moduleName: moduleName,
                             moduleRouter: moduleRouter
                         });
@@ -328,6 +334,43 @@ module.exports = {
     isCommonRouterGroupEnabled: function (group, moduleName) {
         let options = group && group.options || {};
         return !Array.isArray(options.targetModules) || options.targetModules.includes(moduleName);
+    },
+
+    /** Registers an updated schema using its effective owner, receiver and schema route groups. */
+    registerRuntimeSchemaRoutes: function (ownerName, schemaName) {
+        if (ownerName === 'default' || !this.isLocalActiveModule(ownerName)) return;
+        const modules = NODICS.getModules();
+        const schema = modules[ownerName]?.rawSchema?.[schemaName];
+        if (!schema?.service?.enabled || !schema.router?.enabled) return;
+        const receiverName = schema.router.target || ownerName;
+        if (!this.isLocalActiveModule(receiverName) || !UTILS.isRouterEnabled(receiverName)) return;
+        const receiver = modules[receiverName];
+        this.prepareDefaultRouter({
+            routers: SERVICE.DefaultRouterConfigurationService.getRawRouters(),
+            schemaObject: schema, schemaName, schemaOwner: ownerName,
+            alias: schema.router.alias || schemaName, moduleName: receiverName,
+            urlPrefix: receiver.metaData.prefix || receiverName,
+            moduleRouter: receiver.moduleRouter || modules.default.moduleRouter
+        });
+    },
+
+    /** An existing Express binding may outlive a schema change or a receiver reassignment. */
+    isCurrentSchemaRoute: function (bound, current) {
+        const origin = bound.schemaBinding;
+        if (!origin) return true;
+        if (!current || bound.url !== current.url || bound.method !== current.method ||
+            current.bodyParserHandler !== bound.bodyParserHandler || current.schemaBinding?.owner !== origin.owner ||
+            current.schemaBinding.schema !== origin.schema || current.schemaBinding.group !== origin.group ||
+            current.schemaBinding.mount !== origin.mount) return false;
+        if (!this.isLocalActiveModule(origin.owner) || !this.isLocalActiveModule(bound.moduleName)) return false;
+        const schema = NODICS.getModule(origin.owner)?.rawSchema?.[origin.schema];
+        if (!schema?.service?.enabled || !schema.router?.enabled ||
+            (schema.router.target || origin.owner) !== bound.moduleName ||
+            (schema.router.alias || origin.schema).toLowerCase() !== origin.alias) return false;
+        const groups = schema.router.groups;
+        return (groups === undefined || this.selectDefaultRouterGroups(schema,
+            SERVICE.DefaultRouterConfigurationService.getRawRouters()).includes(origin.group)) &&
+            (origin.group !== 'schemaOperations' || current.schemaGoverned === Boolean(groups));
     },
 
     /** Selects declared router groups without enabling undeclared broad CRUD or a disabled schema. */
@@ -382,8 +425,19 @@ module.exports = {
                             definition.cache = _.merge(definition.cache, routerLevelCache[options.schemaName][definition.method]);
                         }
 
+                        // Generated origin stays private to the bound route and its registry entry.
+                        Object.defineProperty(definition, 'schemaBinding', { value: Object.freeze({
+                            owner: options.schemaOwner || options.moduleName, schema: options.schemaName,
+                            alias: options.alias.toLowerCase(), group: groupName, mount: options.moduleRouter
+                        }) });
+                        const previous = NODICS.getRouter?.(definition.routerName, options.moduleName);
                         NODICS.addRouter(definition.routerName, definition, options.moduleName);
-                        SERVICE.DefaultRouterOperationService[definition.method](options.moduleRouter, definition);
+                        if (!previous?.schemaBinding || previous.schemaBinding.owner !== definition.schemaBinding.owner ||
+                            previous.schemaBinding.schema !== options.schemaName || previous.schemaBinding.group !== groupName ||
+                            previous.schemaBinding.mount !== options.moduleRouter || previous.url !== definition.url ||
+                            previous.method !== definition.method || previous.bodyParserHandler !== definition.bodyParserHandler) {
+                            SERVICE.DefaultRouterOperationService[definition.method](options.moduleRouter, definition);
+                        }
                     }
                 });
             }
@@ -415,6 +469,15 @@ module.exports = {
         definition.routerName = definition.routerName.toLowerCase();
         NODICS.addRouter(definition.routerName, definition, options.moduleName);
         SERVICE.DefaultRouterOperationService[definition.method](options.moduleRouter, definition);
+        if (definition.secured === false && definition.apiExposure) {
+            const route = options.moduleRouter.stack?.at(-1)?.route;
+            if (route && route.path === definition.url && route.methods[definition.method]) {
+                Object.defineProperty(route, 'nodicsPublicOperation', { value: Object.freeze({
+                    moduleName: definition.moduleName, routerName: definition.routerName, url: definition.url,
+                    controller: definition.controller, operation: definition.operation
+                }) });
+            }
+        }
     },
 
     /**
@@ -479,9 +542,12 @@ module.exports = {
                             throw new Error('Please define listening PORT for module: ' + moduleName);
                         }
                         if (!moduleConfig.isServerRunning()) {
+                            const tls = _self.readHttpsOptions(moduleConfig);
+                            if (tls && !httpsPort) throw new Error('HTTPS credentials require a listening port');
+                            const secureServer = tls ? https.createServer(tls, app) : undefined;
                             moduleConfig.setIsServerRunning(true);
                             listeners.push(_self.startListener(displayName, httpPort, false, http.createServer(app), moduleConfig));
-                            if (httpsPort) listeners.push(_self.startListener(displayName, httpsPort, true, https.createServer(app), moduleConfig));
+                            if (secureServer) listeners.push(_self.startListener(displayName, httpsPort, true, secureServer, moduleConfig));
                         }
                 }
             });
@@ -494,6 +560,32 @@ module.exports = {
             await this.closeRuntimeServers(true).catch(cleanupError => this.LOG.error(cleanupError));
             throw error;
         }
+    },
+
+    /** Loads operator-supplied HTTPS credentials at listener startup. */
+    readHttpsOptions: function (moduleConfig) {
+        const { keyFile, certificateFile } = moduleConfig.getOptions().tls || {};
+        if (!keyFile && !certificateFile) return undefined;
+        if (typeof keyFile !== 'string' || typeof certificateFile !== 'string' ||
+            !isAbsolute(keyFile) || !isAbsolute(certificateFile)) {
+            throw new Error('HTTPS requires absolute private key and certificate file paths');
+        }
+        try {
+            return { key: fs.readFileSync(keyFile), cert: fs.readFileSync(certificateFile) };
+        } catch {
+            throw new Error('Configured HTTPS credentials could not be read');
+        }
+    },
+
+    /** Returns the advertised HTTPS API URL only for a runtime with a bound HTTPS listener. */
+    prepareListeningHttpsUrl: function (options) {
+        let owner = this.getModuleServerConfig(options.connectionName || options.moduleName);
+        const defaultOwner = this.getModuleServerConfig('default');
+        if (NODICS.getModules().default && this.sharesDefaultListener(owner, defaultOwner)) owner = defaultOwner;
+        if (this.runtimeServers.some(listener => listener.isSecure && listener.moduleConfig === owner && listener.server.listening)) {
+            return this.prepareUrl({ ...options, secured: true });
+        }
+        return undefined;
     },
 
     /** Starts one listener and resolves only after the operating system accepts it. */
@@ -534,8 +626,8 @@ module.exports = {
 
     /** Stops accepting traffic and optionally destroys remaining connections. */
     closeRuntimeServers: function (force) {
-        let lifecycleConfig = this.getRuntimeLifecycleConfig();
-        let drainTimeoutMs = Number(lifecycleConfig.httpDrainTimeoutMs || 5000);
+        const lifecycle = global.SERVICE?.DefaultRuntimeLifecycleService;
+        const drainTimeoutMs = force ? 0 : lifecycle?.resolveTimeout?.('httpDrainTimeoutMs', this.getRuntimeLifecycleConfig().httpDrainTimeoutMs);
         return Promise.all(this.runtimeServers.map(runtimeServer => new Promise((resolve, reject) => {
             let server = runtimeServer.server;
             let completed = false;
@@ -555,9 +647,9 @@ module.exports = {
             }
             server.close(error => error ? complete(error) : complete());
             if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
-            if (force && typeof server.closeAllConnections === 'function') {
+            if ((force || drainTimeoutMs === undefined) && typeof server.closeAllConnections === 'function') {
                 server.closeAllConnections();
-            } else if (drainTimeoutMs > 0 && typeof server.closeAllConnections === 'function') {
+            } else if (!completed && drainTimeoutMs > 0 && typeof server.closeAllConnections === 'function') {
                 timeout = setTimeout(() => {
                     server.closeAllConnections();
                     complete();

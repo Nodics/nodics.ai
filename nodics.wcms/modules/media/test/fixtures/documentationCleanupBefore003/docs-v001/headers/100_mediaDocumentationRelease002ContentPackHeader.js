@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module media/test/fixtures/documentationCleanupBefore003/docs-v001/headers/100_mediaDocumentationRelease002ContentPackHeader
+ * @description Maps owner CMS record files to schema import operations and scopes in the archived content-pack header.
+ * @owner media
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Selects the provenance successor including matching Staged search metadata. */
 module.exports = {
   "cms": {

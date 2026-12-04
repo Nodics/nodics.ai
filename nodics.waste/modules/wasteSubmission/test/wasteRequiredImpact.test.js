@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module wasteSubmission/test/wasteRequiredImpact @description Proves required assessment enforcement at persistence and confirmation boundaries. @owner wasteSubmission @layer test */
+/**
+ * @module wasteSubmission/test/wasteRequiredImpact
+ * @description Proves required assessment enforcement at persistence and confirmation boundaries.
+ * @layer test
+ * @owner wasteSubmission
+ * @override Extend the wasteSubmission test fixtures and expectations when this owner contract changes.
+ */
 const {test,beforeEach}=require("node:test");
 const assert=require("node:assert/strict");
 const operation=require("../src/service/defaultWasteSubmissionOperationService");
@@ -56,4 +62,12 @@ test("idempotent confirmation replay does not require a new assessment",async()=
  current.submissionStatus="SUBMITTED";current.metadata.confirmationKey="same";
  assert.equal(await scoped.confirm({idempotencyKey:"same"}),current);
  assert.equal(writes,0);
+});
+
+test("a dedicated tenant can require an assessment and cannot weaken a mandatory domain", async () => {
+ for (const domain of [false, true]) {
+  CONFIG.get = (_, tenant) => ({requireEnvironmentalAssessment: tenant === "dedicated" ? !domain : domain});
+  await assert.rejects(scoped.confirm({tenant:"dedicated",expectedRevision:3,confirmed:true}), {code:"ERR_WASTE_IMPACT_INPUT_INVALID"});
+ }
+ assert.equal(confirmed,0);assert.equal(writes,0);
 });

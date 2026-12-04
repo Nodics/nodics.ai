@@ -16,7 +16,13 @@ const test = require('node:test');
 const routers = require('../src/router/routers');
 const service = require('../src/service/defaultTaxPublicationService');
 
-/** @module tax/test/taxPublicationContract @description Keeps the secured legacy transport fail-closed until nPublish qualification. @layer test @owner tax */
+/**
+ * @module tax/test/taxPublicationContract
+ * @description Keeps the secured legacy transport fail-closed until nPublish qualification.
+ * @layer test
+ * @owner tax
+ * @override Extend the tax test fixtures and expectations when this owner contract changes.
+ */
 test('Tax legacy transport remains secured and rejects before writes', async () => {
     const route = routers.tax.operator.restoreOperational;
     assert.equal(route.apiExposure, 'commercePublicationIngestion');

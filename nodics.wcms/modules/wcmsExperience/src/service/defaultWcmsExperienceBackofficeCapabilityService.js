@@ -9,6 +9,8 @@
 
  */
 
+const settings = require('./defaultWcmsExperienceSettingsService');
+
 /**
  * @module wcmsExperience/service/defaultWcmsExperienceBackofficeCapabilityService
  * @description Publishes the WCMS Experience Studio BackOffice capability projection.
@@ -28,12 +30,11 @@ module.exports = {
 
     /** Returns the BackOffice capability definition for Axis. @returns {Object} Capability projection. */
     getCapability: function () {
-        let config = typeof CONFIG !== 'undefined' && CONFIG.get ? (CONFIG.get('wcmsExperience') || {}) : {};
-        let backoffice = config.backoffice || {};
+        const backoffice = settings.current().backoffice();
         return {
             enabled: true,
-            capabilityId: backoffice.capabilityCode || 'wcms-experience-studio',
-            displayName: backoffice.displayName || 'Experience Studio',
+            capabilityId: backoffice.capabilityCode,
+            displayName: backoffice.displayName,
             category: 'content',
             icon: 'experience',
             contractVersion: 0,
@@ -51,7 +52,7 @@ module.exports = {
 
     /** Returns Experience Studio navigation entries. @param {Object} backoffice BackOffice config. @returns {Array<Object>} Navigation entries. */
     navigation: function (backoffice) {
-        let documentationRoute = backoffice.documentationRoute || '/docs/framework/wcms-experience-placement-delivery';
+        let documentationRoute = settings.current().backoffice(backoffice).documentationRoute;
         let group = { id: 'content', label: 'Content and Experience', order: 200 };
         return [
             this.navigationEntry('wcms-experience-studio', 'Experience Studio', '/content/experience-studio', 'experience', 560, group, documentationRoute, undefined, ['WCMS_EXPERIENCE_VIEW']),

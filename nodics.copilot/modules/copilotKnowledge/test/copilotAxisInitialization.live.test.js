@@ -11,9 +11,13 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module copilotKnowledge/test/copilotAxisInitialization
- * @description Qualifies real four-runtime CMS initialization, Process approval and Copilot activation without substituting the Axis browser or owner persistence.
- * @layer test @owner copilotKnowledge
+/**
+ * @module copilotKnowledge/test/copilotAxisInitialization
+ * @description Qualifies real four-runtime CMS initialization, Process approval and Copilot activation
+ *   without substituting the Axis browser or owner persistence.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

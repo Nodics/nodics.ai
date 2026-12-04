@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nData/nImport/import/src/service/defaultDataImportInitializerService
  * @description Implements nData default data import initializer service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -86,24 +86,14 @@ module.exports = {
 
      */
 
-    processDataHeaders: function (request, response, process) {
-        this.LOG.debug('Starting data import process');
+    processDataHeaders: async function (request, response, process) {
         try {
-            if (request.data && request.data.headers && Object.keys(request.data.headers).length > 0) {
-                this.processHeaders(request, response, {
-                    pendingHeaders: Object.keys(request.data.headers)
-                }).then(success => {
-                    process.nextSuccess(request, response);
-                }).catch(error => {
-                    process.error(request, response, error);
-                });
-            } else {
-                this.LOG.debug('No data found to import');
-                process.nextSuccess(request, response);
-            }
+            const pendingHeaders = Object.keys(request.data?.headers || {});
+            if (pendingHeaders.length) await this.processHeaders(request, response, { pendingHeaders });
         } catch (error) {
-            process.error(request, response, new CLASSES.DataImportError(error));
+            return process.error(request, response, error);
         }
+        return process.nextSuccess(request, response);
     },
 
     /**
@@ -122,56 +112,29 @@ module.exports = {
 
      */
 
-    processHeaders: function (request, response, options) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            if (options.pendingHeaders && options.pendingHeaders.length > 0) {
-                let headers = request.data.headers;
-                let headerName = options.pendingHeaders.shift();
-                let header = headers[headerName];
-                _self.LOG.debug('Starting process for header: ' + headerName);
-                SERVICE.DefaultPipelineService.start('headerProcessPipeline', {
-                    tenant: request.tenant,
-                    moduleName: request.moduleName,
-                    importRun: request.importRun,
-                    header: header,
-                    headerName: headerName,
-                    outputPath: _.merge({}, request.outputPath),
-                    inputPath: _.merge({}, request.inputPath)
-                }, {}).then(success => {
-                    if (request.inputPath.importType && request.inputPath.importType !== 'system') {
-                        header.options.done = true;
-                        let fileName = header.options.fileName;
-                        let headers = Object.keys(request.data.headers);
-                        let done = true;
-                        for (let count = 0; count < headers.length; count++) {
-                            let headerName = headers[count];
-                            let headerObj = request.data.headers[headerName];
-                            if (fileName === headerObj.options.fileName && !headerObj.options.done) {
-                                done = false;
-                            }
-                        }
-                        if (done && header.options.filePath) {
-                            SERVICE.DefaultFileHandlerService.moveFile([header.options.filePath], request.inputPath.successPath + '/headers').then(success => {
-                                _self.LOG.debug('File has been moved to error folder : ' + header.options.filePath.replace(NODICS.getNodicsHome(), '.'));
-                            }).catch(error => {
-                                _self.LOG.error('Facing issue while moving file to error folder : ' + header.options.filePath.replace(NODICS.getNodicsHome(), '.'));
-                                _self.LOG.error(error);
-                            });
-                        }
+    processHeaders: async function (request, response, options) {
+        const headers = request.data.headers;
+        while (options.pendingHeaders?.length) {
+            const headerName = options.pendingHeaders.shift();
+            const header = headers[headerName];
+            this.LOG.debug('Processing header: ' + headerName);
+            await SERVICE.DefaultPipelineService.start('headerProcessPipeline', {
+                tenant: request.tenant, moduleName: request.moduleName, importRun: request.importRun,
+                header, headerName, outputPath: _.merge({}, request.outputPath), inputPath: _.merge({}, request.inputPath)
+            }, {});
+            if (request.inputPath.importType && request.inputPath.importType !== 'system') {
+                header.options.done = true;
+                const { fileName, filePath } = header.options;
+                if (filePath && Object.values(headers).every(item => item.options.fileName !== fileName || item.options.done)) {
+                    try {
+                        await SERVICE.DefaultFileHandlerService.moveFile([filePath], request.inputPath.successPath + '/headers');
+                    } catch {
+                        throw new CLASSES.DataImportError('ERR_IMP_00003', 'Completed import header archive could not be confirmed');
                     }
-                    _self.processHeaders(request, response, options).then(success => {
-                        resolve(success);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
-            } else {
-                resolve(true);
+                }
             }
-        });
+        }
+        return true;
     },
 
     /**
@@ -190,27 +153,17 @@ module.exports = {
 
      */
 
-    handleErrorEnd: function (request, response, process) {
-        this.LOG.error('Request has been processed and got errors');
-        let errorFiles = [];
-        if (request.inputPath.importType && request.inputPath.importType !== 'system') {
-            let headers = Object.keys(request.data.headers);
-            for (let count = 0; count < headers.length; count++) {
-                let headerName = headers[count];
-                let headerObj = request.data.headers[headerName];
-                if (!headerObj.options.done && !errorFiles.includes(headerObj.options.filePath)) {
-                    errorFiles.push(headerObj.options.filePath);
-                }
+    handleErrorEnd: async function (request, response, process) {
+        try {
+            if (request.inputPath?.importType && request.inputPath.importType !== 'system') {
+                const files = Object.values(request.data?.headers || {})
+                    .filter(header => !header.options.done && header.options.filePath)
+                    .map(header => header.options.filePath);
+                if (files.length) await SERVICE.DefaultFileHandlerService.moveFile([...new Set(files)], request.inputPath.errorPath + '/headers');
             }
+        } catch {
+            this.LOG.error('Failed import header archive could not be confirmed');
         }
-        if (errorFiles.length > 0) {
-            SERVICE.DefaultFileHandlerService.moveFile(errorFiles, request.inputPath.errorPath + '/headers').then(success => {
-                this.LOG.debug('File moved to error bucket: ' + success);
-            }).catch(error => {
-                this.LOG.error(errorFiles);
-                this.LOG.error('Facing issued while moving file to error bucket: ', error);
-            });
-        }
-        SERVICE.DefaultPipelineService.handleErrorEnd(request, response, process);
+        return SERVICE.DefaultPipelineService.handleErrorEnd(request, response, process);
     }
 };

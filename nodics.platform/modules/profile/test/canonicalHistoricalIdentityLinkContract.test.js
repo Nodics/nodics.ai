@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/canonicalHistoricalIdentityLinkContract @description Authored private-admission, dual-proof and inactive historical-link fixtures; not installed migration qualification. @layer test @owner profile */
+/**
+ * @module profile/test/canonicalHistoricalIdentityLinkContract
+ * @description Authored private-admission, dual-proof and inactive historical-link fixtures; not installed
+ *   migration qualification.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -40,7 +47,7 @@ function sensitive(owner, method, request) {
   );
 }
 
-test("historical Customer eligibility dependency waits for the exact owner response; only actual false admits (authored NOT RUN)", async () => {
+test("historical Customer eligibility dependency waits for the exact owner response; only actual false admits", async () => {
   const previousService = global.SERVICE;
   const identity = Object.freeze({
     tenantCode: "fixture",
@@ -98,7 +105,7 @@ test("historical Customer eligibility dependency waits for the exact owner respo
   }
 });
 
-test("historical Customer eligibility dependency refuses missing/non-callable owners and deferred read errors (authored NOT RUN)", async () => {
+test("historical Customer eligibility dependency refuses missing/non-callable owners and deferred read errors", async () => {
   const previousService = global.SERVICE;
   const identity = Object.freeze({
     tenantCode: "fixture",
@@ -147,7 +154,7 @@ test("historical Customer eligibility dependency refuses missing/non-callable ow
   }
 });
 
-test("historical Employee eligibility dependency skips the Customer owner even when absent or refusing (authored NOT RUN)", async () => {
+test("historical Employee eligibility dependency skips the Customer owner even when absent or refusing", async () => {
   const previousService = global.SERVICE;
   const identity = Object.freeze({
     tenantCode: "fixture",
@@ -263,18 +270,49 @@ test("private capture admission is exact and rejection scrub does not evaluate p
   assert.equal(Object.hasOwn(body, "historicalPassword"), false);
 });
 
-test("linking defaults closed independently of qualified membership", () => {
-  global.CONFIG = { get: () => ({}) };
+test("Profile's layered linking policy preserves each qualification, proof expiry and the write pause", async (t) => {
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  const defaults = require("../config/properties").identityGovernance;
+  const previousConfig = global.CONFIG, previousService = global.SERVICE;
+  t.after(() => {
+    global.CONFIG = previousConfig;
+    global.SERVICE = previousService;
+  });
+  global.CONFIG = new Config();
+  CONFIG.setProperties({ identityGovernance: defaults });
   global.SERVICE = {
-    DefaultEnterpriseMembershipService: { policy: () => ({}) },
+    DefaultEnterpriseMembershipService: { policy: () => ({}), mutationLookup: () => undefined },
   };
-  const owner = {
-    ...source,
-    fail: () => {
-      throw Error("closed");
-    },
-  };
+  const owner = { ...source, fail: () => { throw Error("closed"); } };
+  const set = canonicalLinking => CONFIG.changeTenantProperties({ identityGovernance: { migration: { canonicalLinking } } }, "default");
+  const ordinarySave = () => owner.protectMutation({ schemaModel: { schemaName: "employee" }, model: {} });
+
   assert.throws(() => owner.policy(), /closed/);
+  assert.equal(await ordinarySave(), true);
+  set({ enabled: true });
+  assert.throws(() => owner.policy(), /closed/);
+  await assert.rejects(ordinarySave(), /closed/);
+
+  const required = ["inventoryQualified", "auditCodeIndexQualified", "mutationGuardsQualified",
+    "credentialRetirementQualified", "consumerReconciliationQualified"];
+  set(Object.fromEntries(required.map(key => [key, true])));
+  assert.equal(owner.policy().proofMaximumAgeMs, 120000);
+  assert.equal(owner.policy().recoveryQualified, false);
+  for (const key of required) {
+    set({ [key]: false });
+    assert.throws(() => owner.policy(), /closed/);
+    set({ [key]: true });
+  }
+  set({ proofMaximumAgeMs: 999 });
+  assert.throws(() => owner.policy(), /closed/);
+  set({ proofMaximumAgeMs: 300001 });
+  assert.throws(() => owner.policy(), /closed/);
+  set({ proofMaximumAgeMs: 60000, recoveryQualified: true });
+  assert.equal(owner.policy().proofMaximumAgeMs, 60000);
+  assert.equal(owner.policy().recoveryQualified, true);
+  set({ enabled: false });
+  assert.throws(() => owner.policy(), /closed/);
+  assert.equal(await ordinarySave(), true);
 });
 
 test("fresh original Password reads require actual prepared primitive and positive frozen tokens", async () => {

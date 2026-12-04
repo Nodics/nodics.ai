@@ -9,5 +9,11 @@
 
  */
 
-/** @module nodics.discovery/config/postscripts @description Declares no Discovery group postscripts. @layer config @owner nodics.discovery */
+/**
+ * @module nodics.discovery/config/postscripts
+ * @description Declares no Discovery group postscripts.
+ * @layer config
+ * @owner nodics.discovery
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

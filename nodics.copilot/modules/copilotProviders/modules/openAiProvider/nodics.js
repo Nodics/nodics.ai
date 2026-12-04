@@ -8,5 +8,22 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module openAiProvider @description Lifecycle boundary for the OpenAI Copilot adapter. */
-module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module openAiProvider
+ * @description Lifecycle boundary for the OpenAI Copilot adapter.
+ * @layer module
+ * @owner openAiProvider
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Acknowledges initialization of openAiProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    init: function () { return Promise.resolve(true); },
+    /**
+     * Acknowledges post-initialization of openAiProvider without performing startup work.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */
+    postInit: function () { return Promise.resolve(true); }
+};

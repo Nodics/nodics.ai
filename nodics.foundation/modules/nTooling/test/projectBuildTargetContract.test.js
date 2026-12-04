@@ -9,7 +9,9 @@
 
  */
 
-/** @module nTooling/test/ProjectBuildTargetContract @description Validates selected project generation coordinates, preserved runtime roots and generated-test isolation. @layer test @owner nTooling */
+/** @module nTooling/test/ProjectBuildTargetContract @description Validates selected project generation coordinates, preserved runtime roots and generated-test isolation. @layer test @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
@@ -27,8 +29,8 @@ test('project build resolves the selected server graph and leaves environment se
     write(path.join(projectRoot, 'package.json'), { name: 'customer.project', nodics: { kind: 'application', runtimeModule: true } });
     write(path.join(projectRoot, 'envs', 'chosen', 'capabilityServer', 'package.json'), { name: 'capabilityServer', nodics: { kind: 'server', extends: ['arbitrary.capability'] } });
     write(path.join(frameworkRoot, 'package.json'), { name: 'nodics.ai', nodics: { kind: 'framework', runtimeModule: false } });
-    write(path.join(frameworkRoot, 'arbitrary.capability', 'package.json'), { name: 'arbitrary.capability' });
-    write(path.join(frameworkRoot, 'nodics.foundation', 'package.json'), { name: 'nodics.foundation', main: 'index.js' });
+    write(path.join(frameworkRoot, 'arbitrary.capability', 'package.json'), { name: 'arbitrary.capability', nodics: { kind: 'capability', runtimeModule: true } });
+    write(path.join(frameworkRoot, 'nodics.foundation', 'package.json'), { name: 'nodics.foundation', main: 'index.js', nodics: { kind: 'group', runtimeModule: true } });
     write(path.join(frameworkRoot, 'nodics.foundation', 'index.js'), 'module.exports = { buildAll: async function (options) { return { options, server: process.env.S, environment: process.env.E }; } };');
     const environment = { NODICS_PROJECT_ROOT: projectRoot, NODICS_FRAMEWORK_ROOT: frameworkRoot };
     const previous = { S: process.env.S, E: process.env.E };
@@ -59,11 +61,23 @@ test('project build resolves the selected server graph and leaves environment se
         assert.equal(result.server, 'capabilityServer'); assert.equal(result.environment, 'chosen');
         assert.deepEqual({ S: process.env.S, E: process.env.E }, previous);
         const calls = [];
+        const debug = require('../src/service/debug/defaultNodicsDebugService');
+        for (const [selection, method] of [['build','buildAll'],['clean','cleanAll']]) {
+            const launch = debug.invocation({command:selection,passthrough:['SERVER=capabilityServer','ENV=chosen','NODE=first']},projectRoot,environment);
+            assert.deepEqual(launch, lifecycle.lifecycleInvocation({home:projectRoot,frameworkHome:frameworkRoot,
+                args:['--server=capabilityServer','--environment=chosen','--node=first']},method));
+            const repositoryLaunch = debug.invocation({command:selection,passthrough:[]},frameworkRoot,environment);
+            assert.deepEqual(repositoryLaunch,lifecycle.lifecycleInvocation({home:frameworkRoot},method));
+        }
+        const start = debug.invocation({command:'start',passthrough:['SERVER=capabilityServer']},projectRoot,environment);
+        assert.equal(start.args[0],require.resolve('../src/service/project/defaultProjectRuntimeStartService'));
+        assert.equal(start.args[1],'--server=capabilityServer');
+        assert.equal(start.environment.NODICS_FRAMEWORK_ROOT,frameworkRoot);
         lifecycle.runNodicsMethod.call(Object.assign({}, lifecycle, { spawn: (...args) => calls.push(args) }),
             { home: projectRoot, frameworkHome: frameworkRoot, args: ['--server=capability', '--environment=chosen'] }, 'buildAll');
         assert(calls[0][2][0].endsWith('defaultProjectRuntimeStartService.js'));
         assert(calls[0][2].includes('--server=capability'));
-        const selected = runner.resolveTestRoot(['--server=capability', '--environment=chosen'], { NODICS_HOME: projectRoot });
+        const selected = runner.resolveTestRoot(['--server=capability', '--environment=chosen'], environment);
         const selectedFile = path.join(selected, 'schema', 'ownedModule', 'schema.test.js');
         write(selectedFile, '');
         write(path.join(projectRoot, 'envs', 'chosen', 'otherServer', 'test', 'gen', 'schema', 'other.test.js'), '');
@@ -117,4 +131,34 @@ test('OpenAPI preparation loads metadata without starting runtime service hooks'
         Object.assign(config, previous);
         if (previousServices === undefined) delete global.SERVICE; else global.SERVICE = previousServices;
     }
+});
+
+test('required Foundation builds fail safely if persisted schemas are unavailable; source-only builds skip the owner', async t => {
+    const build = require('../../../nodics');
+    const config = require('../../nConfig');
+    for (const method of ['prepareBuild', 'initUtilities', 'loadModules', 'buildModules'])
+        t.mock.method(config, method, async () => true);
+    const prior = global.SERVICE;
+    t.after(() => { global.SERVICE = prior; });
+    let reads = 0, built = 0;
+    const printed = [];
+    t.mock.method(console, 'error', value => printed.push(String(value)));
+    global.SERVICE = {
+        DefaultStatusService: { loadStatusDefinitions() {} },
+        DefaultDatabaseConfigurationService: { setRawSchema() {}, getRawSchema() { return {}; } },
+        DefaultDatabaseConnectionHandlerService: { async readRuntimeSchemasForBuild() {
+            reads++;
+            throw Error('mongodb://fixture:private-marker@unavailable');
+        } },
+        DefaultFilesLoaderService: { loadSchemaFiles() { return {}; } },
+        DefaultDatabaseSchemaHandlerService: { async buildDatabaseSchema() { built++; } }
+    };
+    const run = options => build.buildAll.call({ resolveOptions: x => x }, options);
+    await assert.rejects(run({}), /could not read persisted runtime schemas/);
+    assert.equal(reads, 1);
+    assert.equal(built, 0);
+    assert.doesNotMatch(printed.join(' '), /private-marker|mongodb:\/\//);
+    await run({ sourceOnly: true });
+    assert.equal(reads, 1);
+    assert.equal(built, 1);
 });

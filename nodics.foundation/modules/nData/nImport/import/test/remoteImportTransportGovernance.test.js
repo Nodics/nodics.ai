@@ -54,7 +54,8 @@ const configuration = {
 
 global.CONFIG = {
     /** Returns remote-import fixture configuration. */
-    get: function (key) {
+    get: function (key, tenant) {
+        if (key === 'data' && tenant === 'disabled-tenant') return { remoteImport: { enabled: false } };
         if (key === 'data') return configuration;
         if (key === 'defaultTenant') return 'default';
     }
@@ -106,9 +107,11 @@ global.SERVICE = {
 };
 
 const service = require('../src/service/remote/defaultRemoteImportTransportService');
+global.SERVICE.DefaultRemoteImportTransportService = service;
 
 (async function () {
     const request = { tenant: 'tenant-a', modules: ['profile'], remoteImport: { source: 'trusted' }, importRun: { runId: 'remote/test' } };
+    assert.throws(() => service.resolve({...request, tenant:'disabled-tenant'}), /disabled/);
     const stage = await service.stage(request);
     assert.strictEqual(attempts, 2);
     assert.strictEqual(stage.fileCount, 1);
@@ -117,8 +120,20 @@ const service = require('../src/service/remote/defaultRemoteImportTransportServi
     assert.strictEqual(request.importRun.remote.attempts, 2);
     assert(!JSON.stringify(request.importRun.remote).includes('targetPath'));
     assert(stage.rootPath.startsWith(serverPath));
+    const simultaneous = { tenant: request.tenant, modules: request.modules, remoteImport: request.remoteImport,
+        importRun: { runId: request.importRun.runId } };
+    const parallel = await service.stage(simultaneous);
+    assert.notEqual(parallel.rootPath, stage.rootPath);
+    const initializer = require('../src/service/remote/defaultRemoteDataImportInitializerService');
+    const lifecycle = { nextSuccess() {}, error(_r, _s, error) { throw error; } };
+    await initializer.preparePaths(request, {}, lifecycle);
+    await initializer.flushOutputFolder(request, {}, lifecycle);
+    assert.equal(path.dirname(stage.rootPath), request.outputPath.rootPath);
+    assert(fs.statSync(request.outputPath.dataPath).isDirectory());
     await service.cleanup(request);
     assert.strictEqual(fs.existsSync(stage.rootPath), false);
+    assert.strictEqual(fs.existsSync(parallel.rootPath), true);
+    await service.cleanup(simultaneous);
 
     assert.throws(() => service.resolve({ tenant: 'tenant-b', modules: ['profile'], remoteImport: { source: 'trusted' } }), /not allowed for tenant/);
     assert.throws(() => service.resolve({ tenant: 'tenant-a', modules: ['workflow'], remoteImport: { source: 'trusted' } }), /does not allow modules/);
@@ -130,3 +145,12 @@ const service = require('../src/service/remote/defaultRemoteImportTransportServi
     console.error(error);
     process.exit(1);
 });
+
+const ownerPolicy = require('../config/properties').data.remoteImport.policy;
+const transportPolicy = source => service.buildPolicy({ config: {}, transport: {}, source: { policy: source } });
+assert.deepStrictEqual(transportPolicy({}), ownerPolicy);
+assert.strictEqual(transportPolicy({ retries: 0, maxFiles: '2' }).maxFiles, 2);
+assert.strictEqual(transportPolicy({ retries: 6 }).retries, 5);
+for (const invalid of [-1, NaN, Infinity, null, 'invalid', '', 0.5]) {
+    assert.throws(() => transportPolicy({ maxFiles: invalid }), /Invalid remote import policy maxFiles/);
+}

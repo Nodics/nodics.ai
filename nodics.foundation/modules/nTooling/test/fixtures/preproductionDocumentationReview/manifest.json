@@ -1,0 +1,104 @@
+{
+  "contractVersion": 2,
+  "module": "nTooling",
+  "sections": {
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "nTooling",
+      "version": "0.0.4",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 10,
+      "components": 10,
+      "routes": 10,
+      "releaseChecksum": "0bd33fd2543fbb2b71a3b9a7a9dca0761392e35d330b302d152b9fc56e2e986e",
+      "generatedHashes": {
+        "docs-v001/records/documentation/nToolingDocumentationPageData.js": "7081a23e8cf0d2f8f2f7dd98b77f5d5cc8928ebda030cf7798d0c1d3700c8a56",
+        "docs-v001/records/documentation/nToolingDocumentationRouteData.js": "966c872001f2343d2c45e5361596c59209dcc347cd4712aa074fefdeecd10114",
+        "docs-v001/records/documentation/nToolingDocumentationRelease004NodeData.js": "07649055faa0ff3889746ece6d02d08f2e2b799e1e8164fd3737a7d4efdc616d",
+        "docs-v001/records/documentation/nToolingDocumentationRelease004PageMetadataData.js": "0bfc48ec17d51fad9b3102277dc73b8ea7147107ecf54d8a9e2f6e346f1f673e",
+        "docs-v001/records/documentation/nToolingDocumentationRelease004SearchMetadataData.js": "a2dfed499970a240b81dc399f720b4ac71255f89fe640640d034c9c7d35550ab",
+        "docs-v001/records/documentation/nToolingDocumentationRelease004ComponentData.js": "763b45f9b8ee2036aa8c8734cfebab4f94440383c118271456485572f947a516",
+        "docs-v001/records/documentation/nToolingDocumentationRelease004PublicationStateData.js": "e8814d37f42422071d57a3bc4d9d88f857385aa451767097d40ba611bbd1be98",
+        "docs-v001/headers/100_nToolingDocumentationRelease004ContentPackHeader.js": "f61c3988e5614cc3babc044f1020e7baa8402e8be26a5ab9afecf4a98ecfd363"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    },
+    "documentationCurrent": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "nTooling",
+      "version": "0.0.5",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 10,
+      "components": 10,
+      "routes": 10,
+      "releaseChecksum": "11d28671774df4c603edc853d067e1003a36c3d80e187e8df2eb17f4846d31b4",
+      "generatedHashes": {
+        "docs-v001/records/documentation/nToolingDocumentationPageData.js": "7081a23e8cf0d2f8f2f7dd98b77f5d5cc8928ebda030cf7798d0c1d3700c8a56",
+        "docs-v001/records/documentation/nToolingDocumentationRouteData.js": "966c872001f2343d2c45e5361596c59209dcc347cd4712aa074fefdeecd10114",
+        "docs-v001/records/documentation/nToolingDocumentationRelease004NodeData.js": "07649055faa0ff3889746ece6d02d08f2e2b799e1e8164fd3737a7d4efdc616d",
+        "docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js": "74aa0aa9ed4eef10c1d65661cd7ed99dc944094bb38880a567a37c096227482f",
+        "docs-v001/records/documentation/nToolingDocumentationRelease005PageMetadataData.js": "0d73d70b1dd6de53c5a93ef1620d08d0092c745b7086d48d40301add500cdd21",
+        "docs-v001/records/documentation/nToolingDocumentationRelease005SearchMetadataData.js": "016906de9cedae02b14c65625e17b8b4447cc7dfb588b71b427bced0fe6c014a",
+        "docs-v001/records/documentation/nToolingDocumentationRelease005PublicationStateData.js": "5d1c7289706911b1744526e8e96c0951e529e17dcc76f4c6265c45bf7764f2ed",
+        "docs-v001/headers/100_nToolingDocumentationRelease005ContentPackHeader.js": "b32e91b271c46e0baa2a9acf042da8e791e877862f0ff6b78e764d23fd54d691"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundationCurrent"
+          }
+        }
+      ]
+    }
+  }
+}

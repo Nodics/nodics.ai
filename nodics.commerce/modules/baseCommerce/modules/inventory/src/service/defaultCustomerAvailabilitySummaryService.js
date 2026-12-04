@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const exact = require('../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount');
 
 /**
  * @module inventory/src/service/defaultCustomerAvailabilitySummaryService
@@ -25,15 +26,11 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
 
     /** Returns the effective customer summary policy. @returns {Object} Policy. */
-    policy: function () { return (((CONFIG.get('inventory') || {}).customerSummary) || {}); },
+    policy: function (tenant) { return (((CONFIG.get('inventory', tenant) || {}).customerSummary) || {}); },
 
     /** Extracts generated-service records. @param {*} response Service response. @returns {Array} Records. */
     records: function (response) {
-        if (Array.isArray(response)) return response;
-        if (response && Array.isArray(response.result)) return response.result;
-        if (response && response.data && Array.isArray(response.data.result)) return response.data.result;
-        if (response && response.data && Array.isArray(response.data)) return response.data;
-        return [];
+        return UTILS.confirmedGeneratedFindRows(response);
     },
 
     /** Returns service account auth data for internal Inventory reads. @param {Object} request Request. @returns {Object} Auth data. */
@@ -49,8 +46,9 @@ module.exports = {
     },
 
     /** Returns bounded Product inputs with unique SKUs. @param {Array} products Products. @returns {Array} Normalized inputs. */
-    products: function (products) {
-        let maximum = Number(this.policy().maximumProductsPerRequest || 100);
+    products: function (products, tenant) {
+        const maximum = this.policy(tenant).maximumProductsPerRequest;
+        if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Invalid inventory customer summary product limit');
         return (products || []).filter(item => item && item.productCode).slice(0, maximum).map(item => ({
             productCode: String(item.productCode),
             skus: Array.from(new Set((item.skus || []).filter(Boolean).map(String)))
@@ -72,22 +70,26 @@ module.exports = {
 
     /** Summarizes customer-safe availability keyed by Product code. @param {Object} request Request. @returns {Promise<Object>} Summary by Product code. */
     summarize: async function (request) {
-        let policy = this.policy();
-        if (policy.enabled === false) return {};
+        const policy = this.policy(request?.tenant);
+        if (policy.enabled !== true) return {};
         if (!request || !request.tenant) throw new Error('Tenant is required for customer availability summary');
-        let products = this.products(request.products);
+        let products = this.products(request.products, request.tenant);
         if (products.length === 0) return {};
-        const delivery = ((CONFIG.get('inventory') || {}).publication || {}).delivery || {};
-        const activated = delivery.enabled === true && SERVICE.DefaultInventoryPublicationService.deliveryEnabled(request);
+        const owner = SERVICE.DefaultInventoryPublicationService;
+        if (typeof owner?.deliveryEnabled !== 'function' && SERVICE.DefaultModuleService?.isLocalModuleActive?.('publish') === true)
+            throw new Error('Inventory publication owner is unavailable');
+        const admission = { ...request, authData: structuredClone(request.authData || {}) };
+        const activated = (await owner?.deliveryEnabled?.(admission)) === true;
         if (!SERVICE.DefaultInventorySourcingService || !SERVICE.DefaultInventoryBalanceService) {
             if (activated) throw new Error('Activated Inventory dependencies unavailable');
             return {};
         }
 
         let skus = Array.from(new Set(products.flatMap(item => item.skus)));
-        let balances = await this.loadBalances(request, skus);
+        const context = activated ? { ...admission, ...owner.scope(admission) } : request;
+        let balances = await this.loadBalances(context, skus);
         if (activated) {
-            const records = await SERVICE.DefaultInventoryPublicationService.readConfigured(request);
+            const records = await owner.readConfigured(context);
             const warehouses = new Map(records.filter(item => item.schema === 'warehouse' && item.policy.status === 'ACTIVE')
                 .map(item => [item.policy.code, item.policy]));
             balances = balances.filter(item => warehouses.has(item.warehouseCode)).map(item =>
@@ -96,14 +98,16 @@ module.exports = {
         let result = {};
         for (let product of products) {
             let candidates = product.skus.flatMap(sku => SERVICE.DefaultInventorySourcingService.source({
-                tenant: request.tenant,
-                enterpriseCode: request.enterpriseCode,
+                tenant: context.tenant,
+                enterpriseCode: context.enterpriseCode,
                 sku: sku
             }, balances));
             let available = candidates.length > 0;
-            let summary = { available: available, status: available ? (policy.inStockStatus || 'IN_STOCK') : (policy.outOfStockStatus || 'OUT_OF_STOCK') };
+            const status = available ? policy.inStockStatus : policy.outOfStockStatus;
+            if (typeof status !== 'string' || !status.trim()) throw new Error('Invalid inventory customer summary status');
+            let summary = { available, status };
             if (policy.includeQuantity === true) {
-                summary.availableQuantity = String(candidates.reduce((sum, item) => sum + Number(item.available || 0), 0));
+                summary.availableQuantity = candidates.reduce((sum, item) => exact.add(sum, String(item.available)), '0');
             }
             result[product.productCode] = summary;
         }

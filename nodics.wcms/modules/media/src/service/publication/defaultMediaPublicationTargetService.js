@@ -9,6 +9,8 @@
 
  */
 
+const mediaBounds = require('../../utils/utils');
+
 /**
  * @module media/service/publication/DefaultMediaPublicationTargetService
  * @description Prepares retained bytes invisibly and commits Media placement plus receipt through nDatabase transactions.
@@ -20,13 +22,13 @@ module.exports = {
     /** Resolves existing Media retention and manifest authority. */
     manifests: function () { return SERVICE.DefaultMediaRetainedPublicationService; },
     /** Requires explicit qualified Online scope; no runtime or schema-maintenance bypass is inferred. */
-    assertTarget: function (request) { this.manifests().assertScope(request, 'ONLINE'); },
+    assertTarget: function (request) { return this.manifests().assertScope(request, 'ONLINE'); },
     /** Verifies one retained manifest through existing cleanup authority; never repairs activation or purges bytes. */
     reconcile: async function (input, request) {
-        this.assertTarget(request);
+        await this.assertTarget(request);
         if (!input || typeof input !== 'object') throw this.manifests().invalid('Exact retained Media identity is required');
         if (input && input.assets !== undefined) {
-            const maximum = Number(this.manifests().policy().maximumAssets || 100);
+            const maximum = mediaBounds.mediaPublicationLimit(this.manifests().policy(), 'maximumAssets');
             if (!Number.isSafeInteger(maximum) || maximum < 1 || !Array.isArray(input.assets) ||
                 !input.assets.length || input.assets.length > maximum ||
                 Object.keys(input).some(key => key !== 'assets') ||
@@ -79,9 +81,9 @@ module.exports = {
     },
     /** Returns content-free target status for nPublish prior-version capture. */
     getStatus: async function (input, request) {
-        this.assertTarget(request);
+        await this.assertTarget(request);
         if (input && input.mediaCodes !== undefined) {
-            const maximum = Number(this.manifests().policy().maximumAssets || 100);
+            const maximum = mediaBounds.mediaPublicationLimit(this.manifests().policy(), 'maximumAssets');
             if (input.mediaCode !== undefined || !Array.isArray(input.mediaCodes) ||
                 !Number.isSafeInteger(maximum) || maximum < 1 || !input.mediaCodes.length ||
                 input.mediaCodes.length > maximum || new Set(input.mediaCodes).size !== input.mediaCodes.length ||
@@ -101,9 +103,9 @@ module.exports = {
     },
     /** Validates all package metadata and bytes before retaining a hidden target placement. */
     prepare: async function (input, request) {
-        this.assertTarget(request);
+        await this.assertTarget(request);
         let manifest = input && input.manifest;
-        let maximum = Number(this.manifests().policy().maximumAssetBytes || 52428800);
+        let maximum = mediaBounds.mediaPublicationLimit(this.manifests().policy(), 'maximumAssetBytes');
         if (!manifest || typeof manifest.contentBase64 !== 'string' || manifest.contentBase64.length > 4 * Math.ceil(maximum / 3) ||
             !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(manifest.contentBase64) ||
             manifest.code !== this.manifests().digest(manifest.asset)) {
@@ -115,7 +117,7 @@ module.exports = {
     },
     /** Prepares without publishing, or activates the exact prepared manifest through one target transaction. */
     deploy: async function (input, request) {
-        this.assertTarget(request);
+        await this.assertTarget(request);
         if (input.prepareOnly !== true) this.validateOperation(input);
         let manifest = await this.prepare(input, request);
         if (input.prepareOnly === true) return { version: manifest.code, prepared: true, active: false };
@@ -131,14 +133,14 @@ module.exports = {
     },
     /** Restores a retained target version without consulting mutable Staged metadata or bytes. */
     rollback: async function (input, request) {
-        this.assertTarget(request);
+        await this.assertTarget(request);
         this.validateOperation(input);
         let manifest = await this.manifests().load(input.manifestCode, input.mediaCode, request);
         return this.commit(manifest, input, 'ROLLBACK', request);
     },
     /** Commits pointer and durable result together; replay cannot reactivate a release superseded by another operation. */
     commit: async function (manifest, input, operation, request) {
-        this.assertTarget(request);
+        await this.assertTarget(request);
         this.validateOperation(input);
         let owner = this.manifests();
         let mediaCode = manifest.artifacts.asset.code;
@@ -196,11 +198,12 @@ module.exports = {
         });
     },
     /** Resolves only an activated immutable package and verified bytes for existing Media delivery. */
-    resolveDelivery: async function (mediaCode, request) {
-        this.assertTarget(request);
+    resolveDelivery: async function (mediaCode, request, checkAccess) {
+        await this.assertTarget(request);
         let pointer = await this.pointer(mediaCode, request);
         if (!pointer || pointer.active !== true || pointer.status !== 'ACTIVE') throw this.manifests().invalid('Media is not activated');
-        let manifest = await this.manifests().load(pointer.manifestCode, mediaCode, request);
+        const manifest = await this.manifests().loadMetadata(pointer.manifestCode, mediaCode, request);
+        if (checkAccess) await checkAccess(manifest.artifacts.asset);
         return { media: manifest.artifacts.asset, manifestCode: manifest.code,
             buffer: await this.manifests().readBytes(manifest, request) };
     }

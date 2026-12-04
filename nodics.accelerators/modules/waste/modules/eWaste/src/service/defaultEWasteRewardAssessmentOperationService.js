@@ -11,6 +11,8 @@
 
 'use strict';
 
+const { confirmedGeneratedInsertRow, isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const exactAmount = require('../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const reviewDiagnostics = require('../utils/reviewDiagnostics');
@@ -22,6 +24,8 @@ const reviewDiagnostics = require('../utils/reviewDiagnostics');
  * @owner eWaste
  * @override Partner projects may select policy scope/defaults while preserving Rules evaluation and Loyalty ownership.
  */
+const rewardDefaults = require('../../config/properties').eWaste.rewardRules;
+
 module.exports = {
     /** Throws the unchanged public error category with a content-free, registered local qualification check. */
     failQualification: function (check, code = 'ERR_EWASTE_REWARD_RECOVERY_CONFLICT') {
@@ -32,9 +36,22 @@ module.exports = {
             throw error;
         }
     },
+    /** Preserves the existing private qualification check for positively observed invalid rows. */
+    recoveryReadFailure: function (error, read, duplicate, foreign) {
+        if (error.wasteReadFailure === 'DUPLICATE_CODE') this.failQualification(duplicate);
+        if (error.wasteReadFailure === 'FOREIGN_TENANT') this.failQualification(foreign);
+        error.rewardRecoveryCheck = read;
+        throw error;
+    },
     /** Implements settings as an overrideable service operation. */
-    settings: function () {
-        return (CONFIG.get('eWaste') || {}).rewardRules || {};
+    settings: function (tenant) {
+        const selected = { ...rewardDefaults, ...(CONFIG.get('eWaste', tenant) || {}).rewardRules };
+        for (const field of ['defaultPlatformScopeCode', 'domainScopeCode', 'policyType', 'propertyProviderCode']) {
+            if (typeof selected[field] !== 'string' || !selected[field].trim()) {
+                throw new CLASSES.NodicsError('ERR_EWASTE_REWARD_ASSESSMENT_CONFLICT', 'Reward rule selection is incomplete');
+            }
+        }
+        return selected;
     },
 
     /** Implements serviceRequest as an overrideable service operation. */
@@ -48,12 +65,12 @@ module.exports = {
 
     /** Implements scope as an overrideable service operation. */
     scope: function (request) {
-        let settings = this.settings();
+        let settings = this.settings(request.tenant);
         let submission = request.submission || {};
         let source = submission.sourceContext || {};
         return Object.assign({
-            platformCode: settings.defaultPlatformScopeCode || 'DEFAULT',
-            domainCode: settings.domainScopeCode || 'ELECTRONICS',
+            platformCode: settings.defaultPlatformScopeCode,
+            domainCode: settings.domainScopeCode,
             enterpriseCode: request.enterpriseCode || source.enterpriseCode,
             campaignCode: request.campaignCode
         }, request.scope || {});
@@ -61,12 +78,12 @@ module.exports = {
 
     /** Implements resolvePolicy as an overrideable service operation. */
     resolvePolicy: function (request) {
-        let settings = this.settings();
+        let settings = this.settings(request.tenant);
         return SERVICE.DefaultRulePolicyResolutionService.resolveEffective({
             tenant: request.tenant,
             authData: request.authData,
             consumerModule: 'eWaste',
-            policyType: settings.policyType || 'REWARD_SCORING',
+            policyType: settings.policyType,
             scope: this.scope(request),
             now: request.now
         });
@@ -77,31 +94,28 @@ module.exports = {
         if (!policy.scoreBandSetCode || !policy.scoreBandSetVersion) {
             throw new Error('Effective eWaste reward policy must bind an immutable score-band version');
         }
-        let response = await SERVICE.DefaultScoreBandSetVersionService.get(this.serviceRequest(request, {
-            query: {
-                bandSetCode: policy.scoreBandSetCode,
-                version: Number(policy.scoreBandSetVersion)
-            },
-            searchOptions: { limit: 1 }
-        }));
-        let result = response && response.result;
-        let version = Array.isArray(result) ? result[0] : result;
-        if (!version) throw new Error('Configured eWaste reward score-band version was not found');
-        return version;
+        return SERVICE.DefaultRuleDefinitionLifecycleService.requireBandVersion(request, policy.scoreBandSetCode, policy.scoreBandSetVersion);
     },
 
     /** Implements normalizedAmount as an overrideable service operation. */
     normalizedAmount: function (outcome) {
         let amount = outcome && (outcome.amount !== undefined ? outcome.amount : outcome.rewardAmount);
         if (amount === undefined || amount === null || amount === '') throw new Error('Reward outcome amount is required');
-        let numeric = Number(amount);
-        if (!Number.isFinite(numeric) || numeric < 0) throw new Error('Reward outcome amount must be a non-negative number');
-        return String(amount);
+        const decimal = typeof amount === 'number' && Number.isFinite(amount) ? String(amount) : amount;
+        if (typeof decimal !== 'string' || !/^\d+(?:\.\d+)?$/u.test(decimal))
+            throw new Error('Reward outcome amount must be a non-negative decimal');
+        return decimal; // Historical Rules evidence retains its original decimal representation.
+    },
+
+    /** Compares an original Rules decimal and a Loyalty amount without rounding either receipt. */
+    compareRewardAmounts: function (left, right) {
+        const canonical = value => this.normalizedAmount({ amount: value }).replace(/^0+(?=\d)/u, '');
+        return exactAmount.compare(canonical(left), canonical(right));
     },
 
     /** Captures effective settlement choices at creation, separately from the exact hashed Rules outcome. */
-    settlementTerms: function (outcome) {
-        const settings = this.settings();
+    settlementTerms: function (outcome, tenant) {
+        const settings = this.settings(tenant);
         const terms = {
             contractVersion: 1,
             programCode: outcome.programCode || settings.loyaltyProgramCode || 'default',
@@ -136,7 +150,13 @@ module.exports = {
             typeof asset.sourceSubmissionCode !== 'string' || !asset.sourceSubmissionCode ||
             assessment.submissionCode !== asset.sourceSubmissionCode ||
             asset.originalOwnerRef?.module !== 'profile' || asset.originalOwnerRef.schema !== 'customer') fail();
-        const rows = await store.list('wasteSubmission', request, { code: asset.sourceSubmissionCode }, 2);
+        let rows;
+        try {
+            rows = await store.list('wasteSubmission', request, { code: asset.sourceSubmissionCode }, 2);
+        } catch (error) {
+            if (error.wasteReadFailure === 'DUPLICATE_CODE' || error.wasteReadFailure === 'FOREIGN_TENANT') fail();
+            throw error;
+        }
         if (!Array.isArray(rows) || rows.length !== 1) fail();
         const source = rows[0];
         if (!source || request.authData?.tenant !== tenant || request.tenant !== tenant ||
@@ -151,14 +171,14 @@ module.exports = {
     /** Normalizes supported generated save envelopes and rejects absent, ambiguous or mismatched evidence. */
     savedAssessment: function (response, model) {
         const store = SERVICE.DefaultWastePersistenceService;
-        const rows = store.records(response);
-        const saved = rows[0];
-        if (response?.success === false || response?.errors?.length || String(response?.code || '').startsWith('ERR_') ||
-            rows.length !== 1 || saved?.code !== model.code || saved.sourceHash !== model.sourceHash ||
-            saved.assessmentType !== model.assessmentType || saved.submissionCode !== model.submissionCode ||
-            saved.assetCode !== model.assetCode || !isDeepStrictEqual(saved.metadata?.settlementTerms, model.metadata?.settlementTerms))
+        // The generated bulk save has an explicit success flag and an array of original inserts.
+        const receipt = response?.success === true && Array.isArray(response.result) && response.result.length === 1
+            ? { ...response, result: response.result[0] } : response;
+        const saved = confirmedGeneratedInsertRow(receipt);
+        const normalized = saved && store.records([saved])[0], intended = store.records([model])[0];
+        if (!normalized || !intended?.code || Object.keys(intended).some(key => !isDeepStrictEqual(normalized[key], intended[key])))
             store.fail('ERR_EWASTE_REWARD_ASSESSMENT_UNCONFIRMED', 'Saved confirmed reward evidence was not returned unambiguously');
-        return saved;
+        return normalized;
     },
 
     /** Implements collectExplanation as an overrideable service operation. */
@@ -203,21 +223,26 @@ module.exports = {
 
     /** Implements existing as an overrideable service operation. */
     existing: async function (request, code) {
-        let response = await SERVICE.DefaultWasteRewardAssessmentService.get(this.serviceRequest(request, {
-            query: { code: code },
-            searchOptions: { limit: 1 }
+        if (!request.tenant || (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant))
+            this.failQualification('ASSESSMENT_READ', 'ERR_EWASTE_REWARD_ASSESSMENT_UNCONFIRMED');
+        const tenant = request.tenant;
+        const response = await SERVICE.DefaultWasteRewardAssessmentService.get(this.serviceRequest(request, {
+            query: { code }, options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageSize: 2, pageNumber: 1 }
         }));
-        let result = response && response.result;
-        return Array.isArray(result) ? result[0] : result;
+        if (!isCompleteGeneratedFind(response, 1) || response.count !== response.result.length ||
+            request.tenant !== tenant || response.result.some(row => row.code !== code ||
+                (row.tenant !== undefined && row.tenant !== tenant)))
+            this.failQualification('ASSESSMENT_READ', 'ERR_EWASTE_REWARD_ASSESSMENT_UNCONFIRMED');
+        return response.result[0];
     },
 
     /** Checks saved evaluation evidence using Rules' hash serializer, never policy resolution or evaluation. */
     assertSavedEvaluation: function (assessment) {
-        const store = SERVICE.DefaultWastePersistenceService;
         const conflict = check => this.failQualification(check);
         const rules = SERVICE.DefaultRuleEvaluationService;
         const breakdown = assessment.calculationBreakdown;
-        if (!rules?.sourceHashEvidence || !rules?.flattenGroups || !breakdown ||
+        if (!rules?.sourceHashEvidence || !rules?.flattenGroups || !rules?.skippedGroupCodes || !breakdown ||
             !Array.isArray(breakdown.groupResults) || !Array.isArray(assessment.matchedRules) ||
             !Array.isArray(assessment.skippedRules) || !/^[a-f0-9]{64}$/.test(assessment.sourceHash || '') ||
             !Number.isFinite(breakdown.calculatedScore) || !Number.isFinite(breakdown.finalScore) ||
@@ -241,10 +266,10 @@ module.exports = {
         const outcome = assessment.rewardOutcome || {};
         if (hash !== assessment.sourceHash ||
             JSON.stringify(assessment.matchedRules) !== JSON.stringify(matched.map(group => group.groupCode)) ||
-            JSON.stringify(assessment.skippedRules) !== JSON.stringify(groups.filter(group => !group.matched && group.outcome).map(group => group.groupCode))) conflict('EVALUATION_HASH');
+            JSON.stringify(assessment.skippedRules) !== JSON.stringify(rules.skippedGroupCodes(groups))) conflict('EVALUATION_HASH');
         if (assessment.rewardTypeCode !== (outcome.rewardTypeCode || outcome.typeCode) ||
             assessment.rewardAmount !== this.normalizedAmount(outcome)) conflict('EVALUATION_OUTCOME');
-        if (Number(assessment.rewardAmount) > 0) {
+        if (this.compareRewardAmounts(assessment.rewardAmount, '0') > 0) {
             try { this.recordedSettlementTerms(assessment); }
             catch (error) { error.rewardRecoveryCheck = 'SETTLEMENT_TERMS'; throw error; }
         }
@@ -274,7 +299,7 @@ module.exports = {
         try {
             events = await SERVICE.DefaultWastePersistenceService.list('wasteAssetOwnershipEvent', request,
                 { code: asset.code + '_OWNERSHIP_CREATE' }, 2);
-        } catch (error) { error.rewardRecoveryCheck = 'SOURCE_CREATION_READ'; throw error; }
+        } catch (error) { this.recoveryReadFailure(error, 'SOURCE_CREATION_READ', 'SOURCE_CREATION_READ', 'SOURCE_CREATION_BINDING'); }
         if (!Array.isArray(events) || events.length !== 1) conflict('SOURCE_CREATION_READ');
         const event = events[0], tenant = request.authData?.tenant;
         if (!tenant || request.tenant !== tenant ||
@@ -323,7 +348,7 @@ module.exports = {
             rows = await store.list('wasteRewardAssessment', request, {
                 submissionCode: submission.code, assetCode: asset.code, assessmentType: 'CONFIRMED'
             }, 2);
-        } catch (error) { error.rewardRecoveryCheck = 'ASSESSMENT_READ'; throw error; }
+        } catch (error) { this.recoveryReadFailure(error, 'ASSESSMENT_READ', 'ASSESSMENT_MULTIPLE', 'ASSESSMENT_TENANT'); }
         if (!Array.isArray(rows)) conflict('ASSESSMENT_READ');
         if (!rows.length) this.failQualification('ASSESSMENT_ABSENT', 'ERR_EWASTE_REWARD_RECOVERY_NOT_FOUND');
         if (rows.length !== 1) conflict('ASSESSMENT_MULTIPLE');
@@ -331,7 +356,7 @@ module.exports = {
         checkTenant(assessment, 'ASSESSMENT_TENANT');
         let decisions;
         try { decisions = await store.list('wasteVerification', request, { code: submission.verificationRef.code }, 2); }
-        catch (error) { error.rewardRecoveryCheck = 'APPROVAL_READ'; throw error; }
+        catch (error) { this.recoveryReadFailure(error, 'APPROVAL_READ', 'APPROVAL_READ', 'APPROVAL_TENANT'); }
         if (!Array.isArray(decisions) || decisions.length !== 1) conflict('APPROVAL_READ');
         const decision = decisions[0];
         checkTenant(decision, 'APPROVAL_TENANT');
@@ -390,7 +415,7 @@ module.exports = {
             assessmentType: assessmentType
         }));
         let provider = SERVICE.DefaultRulePropertyCatalogueRegistryService.getProvider(
-            this.settings().propertyProviderCode || 'eWaste.reward'
+            this.settings(request.tenant).propertyProviderCode
         );
         let catalogue = provider.getCatalogue({
             tenant: request.tenant,
@@ -412,7 +437,7 @@ module.exports = {
                 scoreBands: bands.bands,
                 gapBehavior: bands.gapBehavior || 'REJECT'
             },
-            propertyProviderCode: this.settings().propertyProviderCode || 'eWaste.reward',
+            propertyProviderCode: this.settings(request.tenant).propertyProviderCode,
             propertyCatalogueCode: catalogue.code,
             propertyCatalogueVersion: catalogue.version,
             bandSetCode: bands.bandSetCode,
@@ -428,7 +453,9 @@ module.exports = {
         let code = this.assessmentCode(request, assessmentType, policy);
         let existing = await this.existing(request, code);
         if (existing) {
-            if (existing.sourceHash !== evaluation.sourceHash)
+            if (existing.sourceHash !== evaluation.sourceHash &&
+                !SERVICE.DefaultRuleEvaluationService.matchesPreviousExplanation(evaluation, existing.sourceHash,
+                    existing.calculationBreakdown?.groupResults, existing.skippedRules))
                 throw new Error('Reward assessment replay conflicts with previously recorded evaluation evidence');
             return existing;
         }
@@ -480,10 +507,12 @@ module.exports = {
             correlationId: request.correlationId,
             idempotencyKey: idempotencyKey,
             sourceHash: evaluation.sourceHash,
-            metadata: { settlementTerms: this.settlementTerms(rewardOutcome) },
+            metadata: { settlementTerms: this.settlementTerms(rewardOutcome, request.tenant) },
             revision: 0
         };
-        let response = await SERVICE.DefaultWasteRewardAssessmentService.save(this.serviceRequest(request, { model: model }));
+        let response = await SERVICE.DefaultWasteRewardAssessmentService.save(this.serviceRequest(request, {
+            model: structuredClone(model), options: { recursive: false, insertOnly: true }
+        }));
         return this.savedAssessment(response, model);
     },
 

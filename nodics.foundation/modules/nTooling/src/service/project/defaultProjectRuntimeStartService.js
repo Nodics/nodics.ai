@@ -14,13 +14,14 @@
 /**
  * @module nTooling/service/project/defaultProjectRuntimeStartService
  * @description Starts a project Nodics runtime server from discoverable server metadata while keeping startup mechanics in framework tooling.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Projects customize runtime server folders and package metadata; framework tooling owns package resolution and start execution.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
+const moduleUtils = require('../../../../nConfig/src/utils/utils');
 const localRuntimeCredentials = require('./defaultProjectLocalRuntimeCredentialService');
 
 module.exports = {
@@ -107,21 +108,28 @@ module.exports = {
      * Resolves the framework checkout used by a project runtime.
      * @param {string} projectRoot Project root.
      * @param {Object} environment Environment values.
-     * @returns {string} Framework root.
+     * @returns {{ path: string, available: boolean }} Selected root and package availability.
      */
-    resolveFrameworkRoot: function (projectRoot, environment) {
+    inspectFrameworkRoot: function (projectRoot, environment) {
         const configuredRoot = environment.NODICS_FRAMEWORK_ROOT;
         const frameworkRoot = configuredRoot
             ? path.resolve(projectRoot, configuredRoot)
             : path.resolve(__dirname, '../../../../../../');
-        if (!fs.existsSync(path.join(frameworkRoot, 'package.json')) ||
-                !fs.existsSync(path.join(frameworkRoot, 'nodics.foundation', 'package.json'))) {
+        const available = fs.existsSync(path.join(frameworkRoot, 'package.json')) &&
+            fs.existsSync(path.join(frameworkRoot, 'nodics.foundation', 'package.json'));
+        return { path: frameworkRoot, available };
+    },
+
+    /** Returns the selected Framework checkout or refuses a missing installation. */
+    resolveFrameworkRoot: function (projectRoot, environment) {
+        const selected = this.inspectFrameworkRoot(projectRoot, environment);
+        if (!selected.available) {
             throw new Error(
                 'Unable to resolve Nodics framework root for project runtime. ' +
-                'Set NODICS_FRAMEWORK_ROOT for this process or place the project beside the nodics.ai checkout.'
+                'Set NODICS_FRAMEWORK_ROOT for this process or install the declared Nodics Framework dependency.'
             );
         }
-        return frameworkRoot;
+        return selected.path;
     },
 
     /**
@@ -169,7 +177,7 @@ module.exports = {
      * @param {string} serverCode Runtime server code.
      * @returns {Object} Server declaration.
      */
-    discoverServer: function (projectRoot, environmentName, serverCode) {
+    discoverServer: function (projectRoot, environmentName, serverCode, environment = {}) {
         const environmentRoot = path.join(projectRoot, 'envs', environmentName);
         const candidates = [
             serverCode,
@@ -184,10 +192,13 @@ module.exports = {
             if (nodics.kind !== 'server') {
                 throw new Error('Discovered project runtime is not a server: ' + candidate);
             }
+            const frameworkRoot = nodics.runtimeModuleRoots === undefined && nodics.extends?.length
+                ? this.resolveFrameworkRoot(projectRoot, environment) : undefined;
+            const roots = moduleUtils.configurationModuleRoots(nodics, frameworkRoot, projectRoot);
             return {
                 environment: environmentName,
                 server: candidate,
-                moduleRoots: ['nodics.foundation'].concat(nodics.runtimeModuleRoots || nodics.extends || [], ['{project}'])
+                moduleRoots: [...new Set(['nodics.foundation', ...roots, '{project}'])]
             };
         }
         throw new Error('Unknown project runtime server `' + serverCode + '` in envs/' + environmentName);
@@ -240,7 +251,7 @@ module.exports = {
             serverCode = environment;
             environment = legacyEnvironment;
         }
-        return this.discoverServer(projectRoot, this.resolveEnvironmentName(projectRoot, environment), serverCode);
+        return this.discoverServer(projectRoot, this.resolveEnvironmentName(projectRoot, environment), serverCode, environment);
     },
 
     /** Returns derived topology for startup admission without starting a runtime. */
@@ -255,10 +266,36 @@ module.exports = {
         return runtimes.find(runtime => runtime.code === server.server || runtime.server === server.server);
     },
 
+    /**
+     * Confirms an nSystem readiness response before start or qualification can proceed.
+     * Older status-only envelopes retain their meaning; a supplied owner code must identify readiness.
+     */
+    assertSystemReadinessResponse: async function (response, label) {
+        let body;
+        try {
+            body = await response.json();
+        } catch (error) {
+            if (response.ok) throw new Error(label + ' returned invalid JSON');
+        }
+        if (body?.data?.status === 'DOWN' && Array.isArray(body.data.checks) && body.data.checks.some(check =>
+            check?.name === 'backofficeRegistration' && check.required === true && check.status === 'DOWN' &&
+            check.reasonCode === 'BACKOFFICE_REGISTRATION_REPAIR_REQUIRED')) {
+            const failure = new Error(label + ' registration requires metadata or deployment scope repair');
+            failure.code = 'BACKOFFICE_REGISTRATION_REPAIR_REQUIRED';
+            throw failure;
+        }
+        if (!response.ok) throw new Error(label + ' HTTP ' + response.status);
+        if (body?.data?.status !== 'UP' || (body.code !== undefined && body.code !== 'SUC_SYS_HEALTH_READY')) {
+            throw new Error(label + ' nSystem readiness is not UP');
+        }
+        return body;
+    },
+
     /** Probes one dependent runtime readiness endpoint and its declared admission checks. */
     probeStartupDependency: async function (dependency) {
         const origin = this.runtimeOrigin(dependency);
-        const checks = [{ label: 'Runtime readiness', path: '/nodics/system/v0/health/ready' }]
+        const systemCheck = { label: 'Runtime readiness', path: dependency.readyPath || '/nodics/system/v0/health/ready' };
+        const checks = [systemCheck]
             .concat(dependency.readinessChecks || []);
         for (const check of checks) {
             const url = origin + check.path;
@@ -271,7 +308,12 @@ module.exports = {
             } catch (error) {
                 throw new Error((check.label || 'Readiness check') + ' is unreachable at ' + url);
             }
-            if (!response.ok) {
+            if (check === systemCheck) {
+                await this.assertSystemReadinessResponse(response, dependency.label || dependency.code || check.label);
+                continue;
+            }
+            const admitted = check.expectedStatuses?.length ? check.expectedStatuses.includes(response.status) : response.ok;
+            if (!admitted) {
                 throw new Error((check.label || 'Readiness check') + ' returned HTTP ' + String(response.status) + ' at ' + url);
             }
         }

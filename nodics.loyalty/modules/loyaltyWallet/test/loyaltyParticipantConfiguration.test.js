@@ -33,6 +33,8 @@ test("Wallet inherits complete Profile transport from its owner and preserves in
   const f = fixture(t);
   await f.call();
   assert.equal(f.calls[0].timeoutMs, f.policy.identityTimeoutMs);
+  assert.equal(Object.hasOwn(f.policy.identityTarget, "connectionName"), false);
+  assert.equal(f.calls[0].connectionName, f.calls[0].moduleName);
   for (const [key, value] of Object.entries(f.policy.identityTarget)) assert.deepEqual(f.calls[0][key], value);
   f.policy.identityTimeoutMs = 20000;
   f.policy.identityTarget.connectionName = "selected-profile";
@@ -48,7 +50,7 @@ test("Wallet rejects incomplete/invalid transport values before invoking Profile
   for (const mutate of [p => delete p.identityTarget, p => delete p.validation,
     ...[0, -1, 1.5, "1000", NaN, Infinity, Number.MAX_SAFE_INTEGER].map(v => p => { p.identityTimeoutMs = v; }),
     p => { p.identityTarget.maxAttempts = 0; }, p => { p.identityTarget.maxAttempts = 2; },
-    p => { p.identityTarget.connectionName = ""; }, p => { p.identityTarget.targetAuthority = {}; },
+    ...["", null, undefined, false].map(value => p => { p.identityTarget.connectionName = value; }), p => { p.identityTarget.targetAuthority = {}; },
     p => { p.identityTarget.moduleName = "foreign"; }, p => { p.validation.identityTimeoutMs.maximum = 0; }]) {
     Object.keys(f.policy).forEach(k => delete f.policy[k]); Object.assign(f.policy, structuredClone(baseline));
     mutate(f.policy); await assert.rejects(f.call(), /configuration/);

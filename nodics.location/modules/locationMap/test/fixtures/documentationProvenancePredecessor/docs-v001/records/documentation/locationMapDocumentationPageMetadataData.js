@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module locationMap/test/fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/locationMapDocumentationPageMetadataData
+ * @description Retains the page identities, titles, audiences and visibility used to compare this historical documentation release.
+ * @owner locationMap
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsMetadatalocationSharedMapConfiguration": {

@@ -11,7 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
-/** @module nPublish/test/publicationSetupObservationProject @description Source-only deployment graph qualification against an explicitly supplied project, without runtime calls or configuration writes. @layer test @owner nPublish */
+/**
+ * @module nPublish/test/publicationSetupObservationProject
+ * @description Source-only deployment graph qualification against an explicitly supplied project, without runtime calls or configuration writes.
+ * @layer test
+ * @owner publish
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the publish owner checks.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -35,9 +41,13 @@ test('actual native graphs keep full profile validation on Platform and target-o
         const platform = graphs.platformServer;
         global.CONFIG = { get: key => platform[key] };
         global.CLASSES = { NodicsError: Error };
-        const full = backoffice.profile('circa'), configured = observer.configuredSteps(observer.profile('circa'));
+        global.SERVICE = { DefaultBackofficeApplicationInitializationService: backoffice };
+        const full = harness.applicationProfile(platform, 'circa'), configured = observer.configuredSteps(full);
         const normalized = backoffice.preparationSteps(full).filter(step => step.required !== false);
-        assert.equal(observer.digest(full), observer.digest(observer.profile('circa')));
+        const reviewedPlans = Object.entries(platform.publish.setup.observation.plans)
+            .filter(([, reference]) => reference.moduleName === full.owner);
+        assert.equal(reviewedPlans.length, 1);
+        const [[planCode]] = reviewedPlans;
         assert.equal(configured.length, normalized.length);
         assert(normalized.every(step => configured.some(raw => raw.code === step.code &&
             observer.digest(observer.stepIdentity(raw)) === observer.digest(observer.stepIdentity(step)))));
@@ -47,14 +57,14 @@ test('actual native graphs keep full profile validation on Platform and target-o
             const profile = raw && { ...raw, target: { ...properties.backofficeApplicationInitialization.target, ...raw.target } };
             if (server !== 'platformServer' && profile) assert.notEqual(observer.digest(profile), observer.digest(full));
             const observation = properties.publish?.setup?.observation;
-            if (observation?.enabled === true) {
+            if (Object.hasOwn(observation?.plans || {}, planCode)) {
                 assert(modules.includes('publish'), 'selected observer requires active publish on ' + server);
                 assert(Object.keys(observation.plans || {}).length > 0, 'enabled observer requires reviewed plans');
-                assert(Object.keys(observation.callers || {}).length > 0, 'enabled observer requires exact callers');
+                assert.equal(observation.callers, null, 'native receivers inherit the derived coordinator rule');
             }
             t.diagnostic(JSON.stringify({ server, publish: modules.includes('publish'), profile: Boolean(profile),
-                required: profile && observer.configuredSteps(profile).length,
-                profileDigest: profile && observer.digest(profile) }));
+                required: server === 'platformServer' ? normalized.length : undefined,
+                profileDigest: profile && observer.digest(server === 'platformServer' ? full : profile) }));
         }
         const online = structuredClone(graphs.commerceServer), active = harness.activeModuleNames(graphs.commerceServer);
         const domains = ['product', 'pricing', 'inventory', 'tax', 'promotion'];
@@ -94,7 +104,17 @@ test('actual native graphs keep full profile validation on Platform and target-o
                 ...original(key)?.setup?.observation, enabled: true } } } : original(key);
             const policy = original('publish')?.setup?.observation;
             let baselinePins = 0;
-            if (policy?.enabled === true) {
+            if (owner.allowsObservation(policy)) {
+                const setup = SERVICE.DefaultBackofficeApplicationInitializationService;
+                for (const [profileCode, profile] of Object.entries(original('backofficeApplicationInitialization')?.profiles || {})) {
+                    if (!setup) break;
+                    const planCode = owner.coordinatorPlanCode(profileCode, profile.owner);
+                    if (!planCode) continue;
+                    const selected = setup.setupObservationPlan(setup.profile(profileCode), { tenant: original('defaultTenant') });
+                    if (selected.plan.code !== planCode) throw Error('Reviewed profile selection mismatch');
+                    if (owner.digest(owner.profile(profileCode)) !== selected.plan.profileDigest)
+                        throw Error('Review profile differs from the admitted setup profile');
+                }
                 for (const code of Object.keys(policy.plans || {})) {
                     const approved = owner.resolvePlan(code);
                     if (approved.plan.stages.some(stage => stage.server === input.server &&

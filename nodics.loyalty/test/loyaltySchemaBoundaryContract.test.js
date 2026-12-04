@@ -9,14 +9,20 @@
 
  */
 
-/** @module nodics.loyalty/test/loyaltySchemaBoundaryContract @description Verifies wallet ownership and tenant-context schema boundaries. @layer test @owner nodics.loyalty */
+/**
+ * @module nodics.loyalty/test/loyaltySchemaBoundaryContract
+ * @description Verifies wallet ownership and tenant-context schema boundaries.
+ * @layer test
+ * @owner nodics.loyalty
+ * @override Extend the nodics.loyalty test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const path = require('path');
 
 const moduleRoot = path.resolve(__dirname, '..');
 const privateSchemas = new Set(['rewardTransferOperation', 'rewardTransferUsage', 'rewardTransferPolicy',
     'loyaltyPartnerRewardIntegration', 'loyaltyPartnerRewardAccount', 'loyaltyPartnerRewardConversionRecord', 'rewardTestCreditOperation',
-    'rewardReservationDecision']);
+    'rewardReservationDecision', 'loyaltySampleCreditApprovalRecord', 'loyaltyWalletRuntimeReceiverApproval']);
 const schemaFiles = [
     'modules/loyaltyCore/src/schemas/schemas.js',
     'modules/loyaltyProgram/src/schemas/schemas.js',
@@ -33,11 +39,21 @@ const schemaEntries = schemaFiles.flatMap(file => {
         moduleName, schemaName, schema: contributed[moduleName][schemaName], exposed: !privateSchemas.has(schemaName)
     })));
 });
-schemaEntries.forEach(({schema, exposed}) => {
+schemaEntries.forEach(({schemaName, schema, exposed}) => {
     const definition = schema.definition || {};
     assert.strictEqual(definition.tenant, undefined, 'Loyalty data schemas must derive tenant/schema from runtime context');
-    assert.strictEqual(definition.enterpriseCode, undefined, 'Loyalty data schemas must not store enterpriseCode as ordinary data');
+    if (schemaName === 'loyaltySampleCreditApprovalRecord') {
+        assert.equal(definition.enterpriseCode.type, 'string');
+        assert.equal(definition.enterpriseCode.required, true);
+        assert.equal(definition.tenantCode.required, true);
+        assert.equal(schema.backoffice.enabled, false);
+    } else assert.strictEqual(definition.enterpriseCode, undefined, 'Loyalty business records use owner context');
     assert.strictEqual(schema.service.enabled, true, 'Loyalty schemas retain generated service capability');
+    if (schemaName === 'loyaltyWalletRuntimeReceiverApproval') {
+        assert.equal(schema.super, 'runtimeReceiverApprovalRecord');
+        assert.equal(schema.router, undefined, 'private receiver approval inherits nAuth route denial');
+        return;
+    }
     assert.strictEqual(schema.router.enabled, exposed, 'Only explicitly public Loyalty schemas expose governed operations');
     assert.deepStrictEqual(schema.router.groups, exposed ? { schemaOperations: true } : undefined,
         'Private operational evidence and policies must not expose generic CRUD');

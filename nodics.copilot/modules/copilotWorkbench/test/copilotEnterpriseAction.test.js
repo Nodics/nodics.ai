@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module copilotWorkbench/test/copilotEnterpriseAction.test
+ * @description Checks that request preview and approval remain separate from Enterprise record creation.
+ * @layer test
+ * @owner copilotWorkbench
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Enterprise journey tests use isolated action storage and Profile envelopes, never live business writes. */
 "use strict";
 const { test, beforeEach } = require("node:test");
@@ -103,12 +111,12 @@ beforeEach(() => {
         assert.equal(r.maxAttempts, 1);
         if (r.apiName === "/enterprises")
           return {
-            code: "SUC_PROFILE",
+            code: "SUC_PRFL_00000",
             data: { code: "ACME", name: "Synthetic enterprise" },
           };
         assert.equal(r.apiName, "/enterprises/ACME/access-assignments");
         return {
-          code: "SUC_PROFILE",
+          code: "SUC_PRFL_00000",
           data: {
             code: "owner-assignment",
             enterpriseCode: "ACME",

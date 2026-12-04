@@ -27,7 +27,7 @@ module.exports = {
             }
             result = await SERVICE.DefaultMediaPublicationVersionProviderService.createGoverned(input, request);
         } else if (operation === 'applyPublicationDecision') {
-            SERVICE.DefaultMediaRetainedPublicationService.assertScope(request, 'STAGED');
+            await SERVICE.DefaultMediaRetainedPublicationService.assertScope(request, 'STAGED');
             result = await SERVICE.DefaultPublicationApprovalCallbackService.applyDecision(request,
                 { domain: 'media', actionKey: 'media.applyPublicationDecision' });
         } else if (operation === 'authorizeTarget') {
@@ -38,7 +38,7 @@ module.exports = {
             }
             SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'media');
             if (operation === 'deploy' || operation === 'rollback') {
-                SERVICE.DefaultMediaRetainedPublicationService.assertScope(request, 'ONLINE');
+                await SERVICE.DefaultMediaRetainedPublicationService.assertScope(request, 'ONLINE');
                 const command = { operation, publicationCode: input.publicationCode, operationKey: input.operationKey,
                     expectedVersion: input.expectedVersion, mediaCode: operation === 'deploy' ? input.manifest && input.manifest.asset && input.manifest.asset.code : input.mediaCode,
                     sourceVersion: operation === 'deploy' ? input.manifest && input.manifest.code : input.sourceVersion,
@@ -90,11 +90,11 @@ module.exports = {
      *
      * @returns {Promise<Object>} Media context metadata response.
      */
-    listMediaContexts: function () {
+    listMediaContexts: function (request) {
         return Promise.resolve({
             code: 'SUC_MED_00006',
             data: {
-                contexts: SERVICE.DefaultMediaStoragePolicyService.listMediaContexts()
+                contexts: SERVICE.DefaultMediaStoragePolicyService.listMediaContexts(request?.tenant)
             }
         });
     },

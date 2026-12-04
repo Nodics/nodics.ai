@@ -14,7 +14,8 @@
  * @description Verifies inactive modules cannot become local schema, model,
  * router, generated-artifact, or Schema Workbench authorities.
  * @layer test
- * @owner nDatabase
+ * @owner database
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the database owner checks.
  */
 
 const assert = require('assert');
@@ -111,6 +112,17 @@ const mergedSchema = {
         'Default schema inheritance must remain available for active modules');
     assert.strictEqual(modules.inactiveOwner.rawSchema, undefined,
         'Inactive module must not receive local rawSchema');
+
+    const originalExit = process.exit;
+    process.exit = () => assert.fail('Only the launcher may exit after cleanup');
+    try {
+        activeModules.push('missingOwner');
+        await assert.rejects(() => schemaHandler.buildDatabaseSchema({ missingOwner: {} }),
+            /Active schema owner is missing from the module registry: missingOwner/);
+    } finally {
+        activeModules.pop();
+        process.exit = originalExit;
+    }
 
     global.SERVICE = {
         DefaultDatabaseConfigurationService: {

@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nDatabase/database/src/utils/statusDefinitions
  * @description Provides shared nDatabase utility exports for status definitions.
- * @layer utils
- * @owner nDatabase
+ * @layer config
+ * @owner database
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -267,7 +267,8 @@ module.exports = {
      */
     SUC_UPD_00000: {
         code: '200',
-        message: 'Operation successfully processed'
+        message: 'Operation successfully processed',
+        resultMessage: 'Items have been updated successfull'
     },
     SUC_UPD_00001: {
         code: '200',

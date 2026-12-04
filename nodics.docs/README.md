@@ -18,15 +18,29 @@ validating the contract version, content hashes, functional owners and document
 IDs. Review and publication use the existing CMS, Process and Media owners.
 Axis reads the access-filtered CMS projection, never repository files.
 
-The complete library selects composition release 0.0.8, including the cache
-pack's composition-only successor 0.0.3. Its article bytes remain unchanged;
-the successor identifies its current shared Foundation 0.0.3 dependency.
-The library preserves its shared payloads and 64 source selections. An included
-pack's version or checksum changes the parent's recursive checksum, so each
-previously installed immutable composition needs a forward version even when
-its own article bytes are unchanged. Installation, approval and publication
-still run through the existing owners; source validation does not change the
-published library. Installed versions belong in deployment evidence, not here.
+Before the first production release, the full library and each independently
+selected dataset ship their latest reviewed records as `0.0.0`. The library
+selects the same 62 capability owners. The optional Foundation reader selects
+the same shared records that those 62 packs include. Separate Circa
+documentation retains its own Site and source selection.
+
+The current [Agora catalog owner](../nodics.accelerators/modules/agora/modules/agoraCatalog)
+is `agoraCatalog`; the immutable documentary pack identifier is
+`apparelProduct`. The Local quick-start belongs to nTooling and covers seven
+Native backend receivers, separate Axis startup and trusted Profile sign-in.
+The Engagement bridge hands intents to Communication, which owns rendering and
+delivery.
+
+The retained owner manifests and displaced source files live with each
+module's test fixtures. The full-library review reconstructs previous graphs
+and verifies the current baseline with the same nImport and source readers.
+Existing installations require a normal Staged review and approved publication.
+The [reader correction review](test/fixtures/documentationReaderCorrections/README.md)
+assembles the proposed content-pack selection from seven owners and verifies
+eight corrected article links and headings alongside the original Release 0.
+
+Removing source routes does not withdraw earlier Online publications. Inspect
+the previously delivered Electronics and Telco routes before any withdrawal.
 
 Documentation is CMS data, maintained directly alongside the implemented
 functionality in `data/docs-v001/records/documentation`. Pages, components,
@@ -53,7 +67,7 @@ The data import guide includes placement decisions, ownership and media flows,
 cross-module references and a troubleshooting matrix. Reference validation checks
 globally unique IDs/routes and owner-qualified anchors without installing packs.
 
-Framework product guides include the [Circa/eWaste product journey](../nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationComponentData.js),
+Framework product guides include the [Circa/eWaste product journey](../nodics.accelerators/modules/waste/modules/eWaste/data/manifest.json),
 with separate data/network, submission, staff/rewards, coupon commerce,
 customization and deployment topics, plus exact collection, enterprise/staff,
 source release, catalogue and configuration references. Five editable architecture
@@ -62,6 +76,10 @@ Product presentation does not transfer
 runtime/data ownership out of the underlying framework and customer modules.
 Source capability, staged qualification and published/live acceptance remain
 explicitly distinct. Agora product guides follow the same depth/audience pattern.
+
+The Agora catalog module owns the [Apparel product guide](../nodics.accelerators/modules/agora/modules/agoraCatalog/data/manifest.json).
+Its existing `apparelProduct` content-pack identity, document route and publication
+baseline continue to identify the same sealed release after the source move.
 
 The `foundation` manifest section contains the shared CMS Site, templates,
 navigation and cross-framework guidance. Each capability pack explicitly includes
@@ -112,8 +130,12 @@ separately from coverage triage. `test/semanticReviewContract.test.mjs` covers
 stale content/source, scope drift, foreign owners, missing anchors and fabricated
 status strings. This check validates evidence, not prose or deployment.
 
-Framework documentation composition 0.0.8 selects the current owner corrections;
-shared Foundation remains 0.0.3 with unchanged payload bytes. Historical release
+Framework documentation Release 0 selects the latest eWaste guides and source citations.
+The CMS import header selects a record family by schema and file prefix. Page
+records bind the component slots and template. Route records bind a Site path,
+channel, locale and access mode to the page. These roles also apply to older
+sealed files that carry a generic component description.
+Shared Foundation 0.0.3 retains its payload bytes. Historical release
 tests use frozen, hash-qualified snapshots. Current editorial evidence records
 the original action, current article sections and inspected source bytes; stale
 evidence reopens the review. Import/export policy, Media cleanup and Cron routing

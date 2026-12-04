@@ -4,7 +4,7 @@
     "requiredModules": [
         "cms"
     ],
-    "description": "Nodics applicaion module. This module hold all configuration and business logic related to cms workflows",
+    "description": "Reserves the WCMS workflow extension points alongside the CMS content model.",
     "homepage": "http://www.nodics.com/",
     "keywords": [
         "wcms"

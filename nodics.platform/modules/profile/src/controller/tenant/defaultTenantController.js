@@ -34,11 +34,7 @@ module.exports = {
 
     getTenants: function (request, callback) {
         if (callback) {
-            FACADE.DefaultTenantFacade.get(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultTenantFacade.get(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultTenantFacade.get(request);
         }

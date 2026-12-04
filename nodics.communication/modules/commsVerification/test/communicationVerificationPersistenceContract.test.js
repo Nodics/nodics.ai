@@ -9,7 +9,14 @@
 
  */
 "use strict";
-/** @module commsVerification/test/communicationVerificationPersistenceContract @description Tests actual verification members against an injected generated-service contract, including persistence failure and revision races. Not a live database/provider qualification. @layer test @owner commsVerification */
+/**
+ * @module commsVerification/test/communicationVerificationPersistenceContract
+ * @description Tests actual verification members against an injected generated-service contract, including
+ *   persistence failure and revision races. Not a live database/provider qualification.
+ * @layer test
+ * @owner commsVerification
+ * @override Extend the commsVerification test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/defaultCommunicationVerificationService");
@@ -33,6 +40,27 @@ let records,
 const codeIs = (expected) => (error) => error.code === expected;
 const record = (issue) =>
   records.get(request.tenant + ":" + issue.challengeCode);
+test("stored verification checks its own governed scope and keeps the independent rollout switch", async () => {
+  let allowed = true;
+  policy.stored.trustedSourceModules = [];
+  SERVICE.DefaultCommunicationRuntimeService = {
+    async sourceApproval(original, sourceModule, scope) {
+      assert.equal(original, request);
+      assert.equal(sourceModule, command.sourceModule);
+      assert.equal(scope, "verificationSources");
+      return () => {
+        if (!allowed) throw new Error("Revoked");
+      };
+    },
+  };
+  const issued = await owner.issueStored(request, command);
+  assert.equal(issued.status, "PENDING");
+  allowed = false;
+  await assert.rejects(owner.issueStored(request, command), codeIs("ERR_COMMS_VERIFY_POLICY"));
+  allowed = true;
+  policy.stored.enabled = false;
+  await assert.rejects(owner.issueStored(request, command), codeIs("ERR_COMMS_VERIFY_POLICY"));
+});
 function mutationQueryMatches(row, query) {
   return Object.entries(query).every(([key, value]) => {
     if (value && typeof value === "object" && "$gt" in value)
@@ -94,7 +122,7 @@ test.beforeEach(() => {
       assert.equal(input.options.skipItemCache, true);
       assert.equal(input.query.tenant, request.tenant);
       return {
-        code: "SUC_TEST_READ",
+        code: "SUC_FIND_00000",
         result: [...records.values()]
           .filter((row) => mutationQueryMatches(row, input.query))
           .map(clone),
@@ -102,6 +130,7 @@ test.beforeEach(() => {
     },
     save: async (input) => {
       capture("save", input);
+      assert.equal(input.options.insertOnly, undefined);
       assert.equal(input.options.upsert, false);
       const key = input.tenant + ":" + input.model.code;
       if (records.has(key)) throw Error("duplicate code");
@@ -112,7 +141,7 @@ test.beforeEach(() => {
       );
       const saved = { ...clone(input.model), revision: 1 };
       records.set(key, saved);
-      return { code: "SUC_TEST_SAVE", result: [clone(saved)] };
+      return { code: "SUC_SAVE_00000", result: clone(saved) };
     },
     update: async (input) => {
       capture("update", input);
@@ -120,7 +149,7 @@ test.beforeEach(() => {
       const key = input.tenant + ":" + input.query.code,
         row = records.get(key);
       if (!row || !mutationQueryMatches(row, input.query))
-        return { code: "SUC_TEST_UPDATE", result: { matchedCount: 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
       assert.equal(
         input.model.revision,
         row.revision,
@@ -131,7 +160,7 @@ test.beforeEach(() => {
         ...clone(input.model),
         revision: row.revision + 1,
       });
-      return { code: "SUC_TEST_UPDATE", result: { matchedCount: 1 } };
+      return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     },
   };
   global.CONFIG = {
@@ -329,7 +358,7 @@ test("malformed or failure read envelope is not absence", async () => {
 });
 test("issue requires actual persisted readback, not a save acknowledgement", async () => {
   repository.save = async () => ({
-    code: "SUC_TEST_SAVE",
+    code: "SUC_SAVE_00000",
     result: { acknowledged: true },
   });
   await assert.rejects(issue(), codeIs("ERR_COMMS_VERIFY_STORAGE"));
@@ -437,8 +466,8 @@ test("failed update cannot return verification success", async () => {
 test("zero-match update acknowledgement is not verification success", async () => {
   const a = await issue();
   repository.update = async () => ({
-    code: "SUC_TEST",
-    result: { matchedCount: 0 },
+    code: "SUC_UPD_00000",
+    result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 },
   });
   await assert.rejects(verify(a), codeIs("ERR_COMMS_VERIFY_CONFLICT"));
 });
@@ -666,6 +695,7 @@ function useManagedConcurrency() {
   const sandbox = {
     module: { exports: {} },
     require: (name) => {
+      if (name === "../../utils/utils") return require("../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
       assert.equal(name, "lodash");
       return {
         cloneDeep: structuredClone,
@@ -725,8 +755,8 @@ function useManagedConcurrency() {
       if (operation === "save") concurrency.initializeSave(generatedRequest);
       const result = await concurrency.execute(generatedRequest, operation);
       return {
-        code: "SUC_TEST_" + operation.toUpperCase(),
-        result: operation === "save" ? [result] : result,
+        code: operation === "save" ? "SUC_SAVE_00000" : "SUC_UPD_00000",
+        result,
       };
     };
   }
@@ -755,7 +785,7 @@ test("actual managed save rejects zero-token stale create rather than overwritin
     get = repository.get;
   let reads = 0;
   repository.get = async (input) =>
-    ++reads === 1 ? { result: [] } : get(input);
+    ++reads === 1 ? { code: "SUC_FIND_00000", count: 0, result: [] } : get(input);
   await assert.rejects(issue(), codeIs("ERR_CONCURRENCY_00001"));
   assert.deepEqual(record(a), original);
 });
@@ -1322,10 +1352,7 @@ function profileRpcSetup() {
         true,
         "Outbound transport starts inside exact private admission",
       );
-      assert.deepEqual(input.secureTransport, {
-        required: true,
-        allowInsecureLoopback: false,
-      });
+      assert.deepEqual(input.secureTransport, { required: true });
       invocations.push(input);
       const entry = {
         tenant: input.tenant,
@@ -1539,4 +1566,38 @@ test("RPC cannot convert an owner receipt to a fresh consume grant", async () =>
     codeIs("ERR_COMMS_VERIFY_STORAGE"),
   );
   assert.equal((await rpc("RECEIPT", input)).executionGranted, false);
+});
+
+test("persisted verification keeps the deployment opt-in and uses the admitted tenant's attempt and lifetime policy", async () => {
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  const registry = new Config();
+  const selected = structuredClone(policy);
+  selected.ttlSeconds = 45;
+  selected.maximumAttempts = 1;
+  selected.stored.proofTtlSeconds = 7;
+  registry.setProperties({ communicationVerification: policy });
+  registry.setProperties({ communicationVerification: selected }, request.tenant);
+  global.CONFIG = registry;
+  let issued = await owner.issueStored(request, command);
+  assert.equal(record(issued).maximumAttempts, 1);
+  assert.equal(Date.parse(record(issued).expiresAt) - clock.getTime(), 45000);
+  const result = await owner.verifyStored(request, { ...command, challengeCode: issued.challengeCode, generation: issued.generation, secret: issued.secret });
+  assert.equal(Date.parse(result.proofExpiresAt) - clock.getTime(), 7000);
+  selected.stored.enabled = false;
+  await assert.rejects(owner.issueStored(request, command), codeIs("ERR_COMMS_VERIFY_POLICY"));
+  selected.stored.enabled = true;
+  policy.stored.enabled = false;
+  await assert.rejects(owner.issueStored(request, command), codeIs("ERR_COMMS_VERIFY_POLICY"));
+});
+
+test("a wrong generated read or save cannot qualify a persisted challenge", async () => {
+  const read = repository.get, save = repository.save;
+  repository.get = async input => ({ ...await read(input), code: "SUC_SAVE_00000" });
+  await assert.rejects(issue(), codeIs("ERR_COMMS_VERIFY_STORAGE"));
+  repository.get = read;
+  repository.save = async input => {
+    assert.equal(input.model.revision, 0);
+    return { ...await save(input), code: "SUC_FIND_00000" };
+  };
+  await assert.rejects(issue(), codeIs("ERR_COMMS_VERIFY_STORAGE"));
 });

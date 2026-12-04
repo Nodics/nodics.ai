@@ -9,7 +9,7 @@
 
  */
 
-/** @module nodics.waste/config/properties @description Defines reusable Waste data-release placement for Location vocabulary and Platform access contributions. @layer config @owner waste @override Later layers may add deployment/project waste releases while keeping schemas and lifecycle authority in Waste modules. */
+/** @module nodics.waste/config/properties @description Defines reusable Waste data-release placement for Location vocabulary and Platform access contributions. @layer config @owner nodics.waste @override Later layers may add deployment/project waste releases while keeping schemas and lifecycle authority in Waste modules. */
 module.exports = {
   backofficeFunctionalModuleActivationData: {
     modules: {
@@ -63,5 +63,10 @@ module.exports = {
         "remove": []
       }
     }
-  }
+  },
+  apiExposure: {
+    categories: {
+      wasteInternal: { enabled: true },
+    },
+  },
 };

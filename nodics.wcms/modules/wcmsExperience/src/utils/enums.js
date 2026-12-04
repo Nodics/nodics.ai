@@ -12,7 +12,7 @@
 /**
  * @module wcmsExperience/utils/enums
  * @description Stable WCMS Experience enum vocabulary for page, target, slot, publication, and delivery contracts.
- * @layer utility
+ * @layer config
  * @owner wcmsExperience
  * @override Later layers may map project-specific labels to these stable contract values.
  */

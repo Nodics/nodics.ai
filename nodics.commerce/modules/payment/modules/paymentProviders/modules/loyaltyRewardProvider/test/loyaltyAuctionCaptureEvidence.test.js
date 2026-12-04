@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module loyaltyRewardProvider/test/loyaltyAuctionCaptureEvidence @description Canonical auction capture ledger handoff and persisted Payment evidence. @layer test @owner loyaltyRewardProvider */
+/**
+ * @module loyaltyRewardProvider/test/loyaltyAuctionCaptureEvidence
+ * @description Canonical auction capture ledger handoff and persisted Payment evidence.
+ * @layer test
+ * @owner loyaltyRewardProvider
+ * @override Extend the loyaltyRewardProvider test fixtures and expectations when this owner contract
+ *   changes.
+ */
 const test=require('node:test'),assert=require('node:assert/strict');
 const provider=require('../src/service/defaultLoyaltyAuctionPaymentProviderService');
 const payment=require('../../../../paymentCore/src/service/defaultPaymentExecutionService');
@@ -24,8 +31,8 @@ function fixture(t){
   reservationCode:'hold',idempotencyKey:command.idempotencyKey,sourceType:'BIDDING',sourceCode:'bid',targetType:'AUCTION_ROUND',targetCode:'round'};
  const result={confirmed:true,redemptionCode:'redemption',captureLedgerEntryCode:'ledger',captureEvidence:evidence,
   reservation:{code:'hold',status:'CAPTURED',expiresAt:null,holdUntilRelease:true,walletCode:'wallet',programCode:'program',rewardTypeCode:'points',amount:'1.00'}};
- global.SERVICE={DefaultExactAmountService:exact,DefaultLoyaltyRewardPaymentProviderService:{normalizeLoyaltyResponse:r=>r,
-  providerConfig:()=>({providerCode:'loyalty',auctionPaths:{capture:'/auction-funds/capture'},loyaltyTarget:{}})},
+ global.SERVICE={DefaultExactAmountService:exact,DefaultLoyaltyRewardPaymentProviderService:{...require('../src/service/defaultLoyaltyRewardPaymentProviderService'),code:'loyalty',
+  providerConfig:()=>({auctionPaths:{capture:'/auction-funds/capture'},loyaltyTarget:{}})},
   DefaultCheckoutAuctionService:{paymentTerms:async()=>({request:{tenant:'t',authorization:'Bearer original',participantEnterpriseCode:'buyer'},row:{code:'commitment',orderCode:'order'},command}),fence:async()=>{}},
   DefaultModuleService:{invokeModule:async()=>structuredClone(result)}};
  return {command,result,evidence};
@@ -44,3 +51,17 @@ for(const field of ['captureLedgerEntryCode','redemptionCode','roundCode','bidCo
  assert.throws(()=>provider.receipt(f.result,f.command,'capture'),/capture ledger evidence/);});
 test('legacy redemption-only capture is not silently accepted as ledger proof',t=>{const f=fixture(t);delete f.result.captureEvidence;delete f.result.captureLedgerEntryCode;
  assert.throws(()=>provider.receipt(f.result,f.command,'capture'),/capture ledger evidence/);});
+test('auction capture requires the Checkout tenant on all scoped owner evidence', async t => {
+  const {command, result} = fixture(t);
+  const input = {...command, operation: 'CAPTURE', providerReference: 'hold'};
+  for (const received of [
+    {tenant: 'other', data: result},
+    {...result, reservation: {...result.reservation, tenant: 'other'}},
+    {acknowledged: false, data: result}
+  ]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => received;
+    await assert.rejects(provider.execute(input), /unconfirmed|could not be confirmed/);
+  }
+  SERVICE.DefaultModuleService.invokeModule = async () => ({tenant: 't', data: {...result, reservation: {...result.reservation, tenant: 't'}}});
+  assert.equal((await provider.execute(input)).reference, 'ledger');
+});

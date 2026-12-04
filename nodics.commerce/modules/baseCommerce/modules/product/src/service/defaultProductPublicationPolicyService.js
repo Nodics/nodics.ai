@@ -11,7 +11,13 @@
 
 'use strict';
 const crypto = require('node:crypto');
-/** @module product/src/service/defaultProductPublicationPolicyService @description Produces staged immutable Product publication evidence. @layer service @owner product */
+/**
+ * @module product/src/service/defaultProductPublicationPolicyService
+ * @description Produces staged immutable Product publication evidence.
+ * @layer service
+ * @owner product
+ * @override A later active module can extend DefaultProductPublicationPolicyService through the service loader using the same artifact name.
+ */
 module.exports = { stage: function (request, product) {
     if (!request || !product || request.tenant !== product.tenant) throw new Error('Tenant-scoped product is required');
     if (product.status !== 'ACTIVE') throw new Error('Only active products can be staged');
@@ -20,7 +26,8 @@ module.exports = { stage: function (request, product) {
 },
 /** Stages Product publication only after every configured mandatory locale is READY. */
 stageLocalized: function (request, product, localizations) {
-    let evidence = SERVICE.DefaultProductLocalizationPolicyService.completeness(request, localizations, 'product');
+    const policy = SERVICE.DefaultProductLocalizationPolicyService;
+    let evidence = policy.completeness(request, policy.productRows(request, product, localizations), 'product');
     let staged = this.stage(request, product);
     let source = Object.assign({}, staged, { localization: evidence });
     return Object.freeze(Object.assign(source, {

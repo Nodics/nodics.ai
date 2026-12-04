@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module nRouter/test/declaredRemoteModulePrefix @description Exercises canonical inactive remote source metadata through static ModuleService routing with no registry or network. @owner nRouter @layer test */
+/**
+ * @module nRouter/test/declaredRemoteModulePrefix
+ * @description Exercises canonical inactive remote source metadata through static ModuleService routing with no registry or network.
+ * @owner router
+ * @layer test
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the router owner checks.
+ */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const utils=require('../../nConfig/src/utils/utils');
 const routerDefinition=require('../src/service/router/defaultRouterService');
@@ -45,4 +51,32 @@ test('declared inactive remote prefix uses canonical source discovery without ac
   write('project/modules/duplicate','remoteWorkflow','capability',{prefix:'other'});
   assert.throws(()=>transport.buildRequest(call),/Duplicate runtime module name|Ambiguous installed source owner/);
  }finally{Object.assign(global,saved);fs.rmSync(root,{recursive:true,force:true})}
+});
+
+test('verified HTTPS routing selects the named connection and optional node independently of the adapter label', t => {
+    const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS };
+    t.after(() => Object.assign(global, previous));
+    global.NODICS = { getRawModule: () => ({ metaData: { prefix: 'products' } }) };
+    global.CONFIG = { get: () => ({}) };
+    const endpoint = (host, port) => ({ getHttpsHost: () => host, getHttpsPort: () => port });
+    const router = {
+        ...routerDefinition, LOG: { error() {} },
+        getModuleServerConfig(name) {
+            assert.equal(name, 'selectedCommerce');
+            return {
+                getOptions: () => ({ contextRoot: 'nodics' }),
+                getAbstractEndpoint: () => endpoint('commerce.example', 443),
+                getNode(node) {
+                    if (node !== 'nodeB') throw new Error('Unknown node');
+                    return endpoint('node-b.example', 8443);
+                },
+            };
+        },
+    };
+    const target = { moduleName: 'product', connectionName: 'selectedCommerce', secured: true };
+    for (const override of [{}, { connectionType: 'abstract' }, { connectionType: 'rest' }]) {
+        assert.equal(router.prepareUrl({ ...target, ...override }), 'https://commerce.example:443/nodics/products');
+        assert.equal(router.prepareUrl({ ...target, ...override, nodeId: 'nodeB' }), 'https://node-b.example:8443/nodics/products');
+        assert.equal(router.prepareUrl({ ...target, ...override, nodeId: 'unknown' }), '');
+    }
 });

@@ -11,7 +11,12 @@
 
 'use strict';
 
-/** @description Generated Nodics framework documentation hierarchy nodes. */
+/**
+ * @module workflow/data/docs-v001/records/documentation/workflowDocumentationNodeData
+ * @owner workflow
+ * @layer data
+ * @override Author changes in the owning content pack and validate its manifest before administrative adoption.
+ *  @description Generated Nodics framework documentation hierarchy nodes. */
 module.exports = {
   "record0": {
     "code": "nodicsDocsNodePageprocessVisualDesigner",

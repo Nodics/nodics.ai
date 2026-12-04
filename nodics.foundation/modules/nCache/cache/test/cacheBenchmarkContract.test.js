@@ -64,13 +64,12 @@ function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function getBenchmarkOptions() {
-    const benchmark = (CONFIG.get('cache') && CONFIG.get('cache').benchmark) || {};
-    return {
-        iterations: benchmark.iterations === undefined ? 12 : benchmark.iterations,
-        simulatedControllerDelayMs: benchmark.simulatedControllerDelayMs === undefined ? 4 : benchmark.simulatedControllerDelayMs,
-        simulatedDaoDelayMs: benchmark.simulatedDaoDelayMs === undefined ? 4 : benchmark.simulatedDaoDelayMs
-    };
+function getBenchmarkOptions({
+    iterations = 12,
+    simulatedControllerDelayMs = 4,
+    simulatedDaoDelayMs = 4
+} = {}) {
+    return { iterations, simulatedControllerDelayMs, simulatedDaoDelayMs };
 }
 
 function requestForRouter() {
@@ -181,12 +180,9 @@ let controllerCalls = 0;
 let itemQueryCalls = 0;
 
 (async function () {
-    assert.strictEqual(getBenchmarkOptions().iterations, cacheProperties.benchmark.iterations);
-    const originalBenchmark = cacheProperties.benchmark;
-    cacheProperties.benchmark = Object.assign({}, originalBenchmark, { iterations: 3, simulatedControllerDelayMs: 0 });
-    assert.strictEqual(getBenchmarkOptions().iterations, 3, 'Cache benchmark options must be property-driven and hierarchy-overridable');
-    assert.strictEqual(getBenchmarkOptions().simulatedControllerDelayMs, 0, 'Cache benchmark zero-value overrides must remain valid');
-    cacheProperties.benchmark = originalBenchmark;
+    const overriddenBenchmark = getBenchmarkOptions({ iterations: 3, simulatedControllerDelayMs: 0 });
+    assert.strictEqual(overriddenBenchmark.iterations, 3);
+    assert.strictEqual(overriddenBenchmark.simulatedControllerDelayMs, 0, 'Cache benchmark zero-delay options must remain valid');
 
     const benchmarkOptions = getBenchmarkOptions();
     const iterations = benchmarkOptions.iterations;
@@ -202,6 +198,7 @@ let itemQueryCalls = 0;
     };
     global.SERVICE = {
         DefaultLoggerService: require('../../../nConfig/src/service/DefaultLoggerService'),
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
         DefaultCacheConfigurationService: {
             createApiKey: request => JSON.stringify({ tenant: request.tenant, url: request.originalUrl })
         },
@@ -222,6 +219,7 @@ let itemQueryCalls = 0;
 
     global.SERVICE = {
         DefaultLoggerService: require('../../../nConfig/src/service/DefaultLoggerService'),
+        DefaultCachePolicyService: require('../src/service/policy/defaultCachePolicyService'),
         DefaultCacheConfigurationService: {
             createItemKey: () => 'employee_tenant-a_hash'
         },

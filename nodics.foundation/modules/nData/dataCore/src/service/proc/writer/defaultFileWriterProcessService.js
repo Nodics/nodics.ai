@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nData/dataCore/src/service/proc/writer/defaultFileWriterProcessService
  * @description Implements nData default file writer process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -128,14 +128,10 @@ module.exports = {
 
     writeIntoFile: function (request, response, process) {
         this.LOG.debug('Writing data object into file');
-        SERVICE.DefaultDataWriterService.writeToFile({
+        return SERVICE.DefaultDataWriterService.writeToFile({
             header: _.merge({}, request.header),
             finalData: request.finalData,
             outputPath: request.outputPath
-        }).then(success => {
-            process.nextSuccess(request, response);
-        }).catch(error => {
-            process.error(request, response, error);
-        });
+        }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
     }
 };

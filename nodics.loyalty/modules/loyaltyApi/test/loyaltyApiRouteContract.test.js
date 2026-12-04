@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyApi/test/loyaltyApiRouteContract @description Verifies Loyalty API routes remain generic reward/wallet integration APIs. @layer test @owner loyaltyApi */
+/**
+ * @module loyaltyApi/test/loyaltyApiRouteContract
+ * @description Verifies Loyalty API routes remain generic reward/wallet integration APIs.
+ * @layer test
+ * @owner loyaltyApi
+ * @override Extend the loyaltyApi test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const routes = require('../src/router/routers').loyaltyApi.internal;
 const controller = require('../src/controller/defaultLoyaltyInternalController');

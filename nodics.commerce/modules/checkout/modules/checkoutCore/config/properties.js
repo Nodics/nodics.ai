@@ -9,7 +9,13 @@
 
  */
 
-/** @module checkoutCore/config/properties @description Defines Commerce capability and schema access policies. @layer config @owner checkoutCore */
+/**
+ * @module checkoutCore/config/properties
+ * @description Defines Commerce capability and schema access policies.
+ * @layer config
+ * @owner checkoutCore
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The checkoutCore defaults remain the base.
+ */
 module.exports = {
   tooling: {
     commands: {
@@ -36,7 +42,7 @@ module.exports = {
     },
   },
   // Inert inventory; an allowed local server must explicitly select this capability.
-  localResetProvider: {
+  dataResetProvider: {
     contributions: {
       checkoutCore: {
         serviceNames: {
@@ -51,14 +57,14 @@ module.exports = {
     },
   },
 
-  checkoutCore: { enabled: true,
+  checkoutCore: {
     couponAcceptance: { requestTimeoutMs: 30000, maximumCases: 12,
       checkpointDirectory: '.nodics/acceptance/checkout-coupon' },
     auction: { purchaseValiditySeconds: 86400, cartContexts: {},
     validation: { purchaseValiditySeconds: { minimum: 1, maximum: 31536000 } } },
     bundleRecovery: { leaseMs: 60000 },
     participantSpend: { perPurchaseLimit: null,
-      profile: { connectionName: "profile", targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 10000 } } },
+      profile: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 10000 } } },
   schemaPolicies: {
     checkoutCore: {
       operational: {
@@ -97,10 +103,36 @@ module.exports = {
     },
   },
 
-  apiExposure: {
-    categories: {
-      commerceCustomer: {
-        enabled: true,
+  backofficeApplicationInitialization: {
+    preparationReleases: {
+      checkoutCore: {
+        "checkoutCore:permissionCatalogue": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        },
+        "checkoutCore:participantTransactionAccess": {
+          "kind": "Enterprise role definition prerequisite",
+          "required": true,
+          "trigger": "USER",
+          "dataType": "init"
+        }
+      },
+    },
+  },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        checkoutCore: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue",
+              "participantTransactionAccess"
+            ]
+          },
+        },
       },
     },
   },

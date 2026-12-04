@@ -10,7 +10,13 @@
  */
 
 /* Nodics source-available software. See root LICENSE. */
-/** @module tax/service/DefaultTaxBackofficeCapabilityService @description Publishes the Tax-owned BackOffice workspace. @layer service @owner tax */
+/**
+ * @module tax/service/DefaultTaxBackofficeCapabilityService
+ * @description Publishes the Tax-owned BackOffice workspace.
+ * @layer service
+ * @owner tax
+ * @override A later active module can extend DefaultTaxBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Registers the Tax BackOffice capability provider. */
     init:function(){SERVICE.DefaultModuleRegistrationAgentService.registerBackofficeCapabilityProvider('tax',this);return Promise.resolve(true);},

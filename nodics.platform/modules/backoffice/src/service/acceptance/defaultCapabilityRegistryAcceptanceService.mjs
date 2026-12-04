@@ -12,17 +12,26 @@
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
-import { parseAcceptanceResponse } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import backofficeProperties from '../../../config/properties.js';
+import { fetchAcceptanceReceiver, parseAcceptanceResponse } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { readProjectEnvironmentConfiguration, projectEndpointUrl, projectCorsOrigin, projectRuntime } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
-/** @module backoffice/acceptance/runCapabilityRegistryAcceptance @description Executes the owning capability's canonical API acceptance against an explicitly selected customer deployment. @owner backoffice @layer tooling */
+/**
+ * @module backoffice/acceptance/runCapabilityRegistryAcceptance
+ * @description Executes the owning capability's canonical API acceptance against an explicitly selected
+ *   customer deployment.
+ * @layer service
+ * @owner backoffice
+ * @override Extend the runner through its existing acceptance inputs and preserve the backoffice receiver
+ *   checks.
+ */
 export async function runCapabilityRegistryAcceptance({
   projectRoot = process.env.NODICS_PROJECT_ROOT || process.cwd(), environment = process.env,
   configuration, execute = false, fetch: fetchRequest = globalThis.fetch,
   log = console.log, sleep = delay,
 } = {}) {
   if (!execute) throw new Error('Explicit --execute is required for mutating acceptance');
-  const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || '');
+  const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || '', environment);
   const config = environmentProfile.acceptance?.capabilityRegistry || {};
   const requestTimeoutMs = config.requestTimeoutMs;
   assert(Number.isSafeInteger(requestTimeoutMs) && requestTimeoutMs >= 1000 && requestTimeoutMs <= 300000,
@@ -31,13 +40,16 @@ export async function runCapabilityRegistryAcceptance({
   assert(Array.isArray(technicalModules) && technicalModules.length > 0 &&
     technicalModules.every(name => typeof name === 'string' && name.length > 0),
   'Select at least one technical capability for registry acceptance');
-  const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' });
+  const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' }, 'backends', 'secure');
   const requestOrigin = environment.NODICS_ACCEPTANCE_ORIGIN || projectCorsOrigin(environmentProfile, 'axis');
   const enterprise = environment.AXIS_ENTERPRISE || 'default';
   const project = environment.AXIS_PROJECT || environmentProfile.projectCode;
   const loginId = environment.AXIS_LOGIN_ID || 'admin';
   const password = environment.AXIS_PASSWORD || environment.NODICS_BOOTSTRAP_ADMIN_PASSWORD;
-  const functionalModule = config.functionalModule || 'nodics.process';
+  const functionalModule = config.functionalModule === undefined
+    ? backofficeProperties.tooling.acceptance.capabilityRegistry.functionalModule : config.functionalModule;
+  assert(typeof functionalModule === 'string' && functionalModule.length > 0 && functionalModule.trim() === functionalModule,
+    'Select the functional module for capability registry acceptance');
   const expectedFoundationModule = 'nodics.foundation';
   const retiredModule = 'nodics.core';
   const observedRuntime = projectRuntime(environmentProfile, config.runtime);
@@ -49,7 +61,7 @@ export async function runCapabilityRegistryAcceptance({
   });
 
   async function request(path, token, options = {}) {
-    const response = await fetchRequest(new URL(path, platformUrl), {
+    const response = await fetchAcceptanceReceiver(platformUrl, path, {
       signal: AbortSignal.timeout(requestTimeoutMs),
       ...options,
       headers: {
@@ -59,11 +71,9 @@ export async function runCapabilityRegistryAcceptance({
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(options.headers || {}),
       },
-    });
+    }, fetchRequest);
     return parseAcceptanceResponse(response, {
-      route: path,
-      errorLimit: 500,
-      unwrap: body => unwrap(body),
+      unwrap,
     });
   }
 
@@ -131,9 +141,6 @@ export async function runCapabilityRegistryAcceptance({
       if (registeredByTest) registration = await transition(token, 'deregister', registration.catalogueRevision);
     }
     const restored = await waitForRegistrationState(token, expectedRestored);
-    log(
-      `Capability Registry restored state: original=${JSON.stringify(original)}, expected=${JSON.stringify(expectedRestored)}, restored=${JSON.stringify({ registrationState: restored.registrationState, enabled: restored.enabled })}`,
-    );
     assert.equal(restored.registrationState, expectedRestored.registrationState);
     assert.equal(restored.enabled, expectedRestored.enabled);
     log('Capability Registry acceptance passed: consolidated runtime, activation projection, isolation, and state restoration');

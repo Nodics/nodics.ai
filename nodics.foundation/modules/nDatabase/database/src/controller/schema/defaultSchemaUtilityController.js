@@ -13,7 +13,7 @@
  * @module database/controller/schema/DefaultSchemaUtilityController
  * @description Maps secured metadata discovery routes into the existing schema utility facade.
  * @layer controller
- * @owner nDatabase
+ * @owner database
  * @override Preserve trusted request context and facade delegation through normal inheritance.
  */
 module.exports = {

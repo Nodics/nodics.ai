@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module checkoutCore/test/checkoutCouponConsideration @description Exercises actual Checkout and Digital acquisition consideration with isolated owner storage and certificate transport. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/checkoutCouponConsideration
+ * @description Exercises actual Checkout and Digital acquisition consideration with isolated owner storage
+ *   and certificate transport.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const portsOwner = require('../src/service/defaultCheckoutPlacementPortsService');
 const placement = require('../src/service/defaultOrderPlacementService');
@@ -21,7 +28,7 @@ const exact = require('../../../../baseCommerce/modules/pricing/src/service/defa
 const clone = value => structuredClone(value);
 
 function fixture(t, type = 'CERTIFICATES', enterpriseBuyer = false) {
-  const names = ['CONFIG', 'SERVICE', 'FACADE', 'CLASSES'], old = names.map(name => [name, global[name]]);
+  const names = ['CONFIG', 'SERVICE', 'FACADE', 'CLASSES', 'NODICS', 'UTILS'], old = names.map(name => [name, global[name]]);
   t.after(() => old.forEach(([name, value]) => value === undefined ? delete global[name] : global[name] = value));
   const ownerRef = { module: 'profile', schema: enterpriseBuyer ? 'enterprise' : 'customer', code: 'buyer' };
   const typed = { type: enterpriseBuyer ? 'ENTERPRISE' : 'CUSTOMER', code: 'buyer' };
@@ -41,14 +48,15 @@ function fixture(t, type = 'CERTIFICATES', enterpriseBuyer = false) {
   const allocation = { code: 'allocation', tenant: 't', enterpriseCode: 'shop', revision: 0, evidence: { status: 'RESERVED', couponCode: 'coupon', identity: {
     tenant: 't', ownerId: 'buyer', ownerRef: typed, orderCode: 'order', entryCode: 'entry', productCode: 'product',
     promotionCode: 'offer', idempotencyKey: coupon.idempotencyKey, certificateCodes: ['certificate'] },
-    campaign: { code: 'offer', issuerEnterpriseRef: { code: 'shop' }, couponOffer: { requirements: { type, ...(type === 'CERTIFICATES' ? {} : { priceRef: 'price' }) } } } } };
+    campaign: { code: 'offer', issuerEnterpriseRef: { moduleName: 'profile', schemaName: 'enterprise', code: 'shop' },
+      vendorEnterpriseRef: { moduleName: 'profile', schemaName: 'enterprise', code: 'shop' }, couponOffer: { requirements: { type, ...(type === 'CERTIFICATES' ? {} : { priceRef: 'price' }) } } } } };
   const db = {}, events = [], state = { held: false, consumed: false, failOrder: false, paymentCalls: 0 };
   global.CONFIG = { get: key => key === 'digitalCore' ? require('../../../../digitalCommerce/modules/digitalCore/config/properties').digitalCore :
     key === 'checkoutCore' ? require('../config/properties').checkoutCore : key === 'runtimeRole' ? { code: 'COMMERCE', publication: 'ONLINE' } : undefined };
   global.CLASSES = { NodicsError: class extends Error {} };
   global.FACADE = { DefaultCartCustomerFacade: { resolveContext: async r => ({ ...r, ownerRef, ownerId: 'buyer' }) } };
   global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) }, DefaultCheckoutPlacementPortsService: portsOwner, DefaultCheckoutCompensationRecoveryService: recovery,
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection, DefaultCheckoutPlacementPortsService: portsOwner, DefaultCheckoutCompensationRecoveryService: recovery,
     DefaultCartMerchantScopeService: { retained: async r => {
       assert.equal(r.enterpriseCode, participantEnterpriseCode);
       return { ...r, enterpriseCode: 'shop' };
@@ -58,7 +66,7 @@ function fixture(t, type = 'CERTIFICATES', enterpriseBuyer = false) {
     DefaultCouponSecureIssuanceService: { persistence: async () => {} },
     DefaultDigitalCommerceCheckoutService: digital, DefaultDigitalCommerceCouponAcquisitionService: acquisition,
     DefaultExactAmountService: exact, DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
-    DefaultCouponOfferService: { validate: value => clone(value), identifier: value => acquisition.identifier(value) },
+    DefaultCouponOfferService: { normalizeOffer: value => clone(value), identifier: value => acquisition.identifier(value) },
     DefaultCouponAcquisitionPersistenceService: { read: async () => clone(allocation),
       transaction: async (r, _schemas, action) => action(r),
       write: async (_schema, _r, current, next) => { assert.deepEqual(current, allocation); Object.assign(allocation, clone(next)); } },
@@ -86,16 +94,21 @@ function fixture(t, type = 'CERTIFICATES', enterpriseBuyer = false) {
     db[name] = [];
     const match = (row, query) => Object.entries(query).every(([key, value]) => require('node:util').isDeepStrictEqual(row[key], value));
     SERVICE['Default' + name + 'Service'] = {
-      get: async r => { const result = clone(db[name].filter(row => match(row, r.query))); return { code: 'SUC_READ', count: result.length, result }; },
+      get: async r => { const result = clone(db[name].filter(row => match(row, r.query))); return { code: 'SUC_FIND_00000', count: result.length, result }; },
       save: async r => { if (name === 'CommerceOrder' && state.failOrder) throw Error('order unavailable');
-        db[name].push(clone(r.model)); return { code: 'SUC_SAVE', result: clone(r.model) }; },
+        db[name].push(clone(r.model)); return { code: 'SUC_SAVE_00000', result: clone(r.model) }; },
       update: async r => { const row = db[name].find(value => match(value, r.query)); if (row) Object.assign(row, clone(r.model.$set || r.model));
-        return { code: 'SUC_UPDATE', result: { matchedCount: row ? 1 : 0 } }; }
+        return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } }; }
     };
   }
   db.Cart.push({ ...scope, code: 'cart', ownerRef, participantEnterpriseCode, status: 'ACTIVE', storeCode: 'store',
     channelCode: 'channel', locale: 'en' }); db.CartEntry.push(entry); db.CartCalculation.push(calculation);
-  SERVICE.DefaultCartOperationService = { cartSnapshot: async () => ({ ...db.Cart[0], entries: db.CartEntry }) };
+  SERVICE.DefaultCartOperationService = { ...require('../../cart/src/service/defaultCartOperationService'), cartSnapshot: async () => ({ ...db.Cart[0], entries: db.CartEntry }) };
+  const { installCartWriteClaimFixture } = require('../../cart/test/helpers/cartWriteClaimFixture');
+  installCartWriteClaimFixture();
+  SERVICE.DefaultCheckoutOperationService = require('../src/service/defaultCheckoutOperationService');
+  SERVICE.DefaultStoreContextService = require('../../../../baseCommerce/modules/store/src/service/defaultStoreContextService');
+  calculation.cartRevision = db.Cart[0].revision;
   const ports = { ...portsOwner.create(), validateCart: async () => ({ status: 'VALID' }), calculateCart: async () => clone(calculation) };
   return { request, ports, db, state, events, coupon, allocation, calculation, ownerRef };
 }
@@ -142,7 +155,7 @@ for (const enterpriseBuyer of [false, true]) test(`BOTH compensation records rea
   const capture = { tenant: 't', enterpriseCode: participantEnterpriseCode, ownerId: 'buyer', code: 'capture', orderCode: 'order', cartCode: 'cart',
     idempotencyKey: 'checkout:payment:capture', methodCode: 'LOYALTY_REWARD', providerCode: 'loyalty-reward-points',
     providerReference: 'redemption', amount: '10', totalAmount: '10', currency: 'POINTS', status: 'CAPTURED',
-    evidence: { operation: 'CAPTURE', participant: { ownerRef: f.ownerRef, actorRef: f.request.actorRef, participantEnterpriseCode } } };
+    evidence: { operation: 'CAPTURE', walletCode: 'wallet', programCode: 'default', rewardTypeCode: 'points', participant: { ownerRef: f.ownerRef, actorRef: f.request.actorRef, participantEnterpriseCode } } };
   f.db.PaymentTransactionEntry.push(capture);
   SERVICE.DefaultPaymentExecutionService = require('../../../../payment/modules/paymentCore/src/service/defaultPaymentExecutionService');
   SERVICE.DefaultLoyaltyRewardPaymentProviderService = { code: 'loyalty-reward-points', execute: async request => {
@@ -221,4 +234,49 @@ test('a lost certificate reserve acknowledgement is resolved only through the re
   assert.equal(f.db.CheckoutCheckpoint[0].status, 'COMPENSATED');
   assert.equal(f.db.CheckoutCheckpoint[0].evidence.digitalReservationRecoveryRequired, false);
   assert.equal(f.state.held, false); assert.equal(f.state.paymentCalls, 0);
+});
+
+test('priced coupon preflight reuses Pricing and the Cart Store, including in a mixed digital basket', async t => {
+  const f = fixture(t, 'PAYMENT');
+  f.allocation.evidence.identity.certificateCodes = [];
+  const entry = f.calculation.entries[0];
+  Object.assign(f.calculation, { currency: 'USD', discountAmount: '0', subtotal: '15', totalAmount: '15' });
+  f.calculation.entries.push({ code: 'other-entry', productCode: 'other-product', sku: 'other-sku', quantity: '1',
+    availability: { inventoryStrategy: 'DIGITAL_COMMERCE', digitalDeliveryType: 'DIGITAL_OWNERSHIP' },
+    priceDecision: { unitAmount: '5', totalAmount: '5', quantity: '1', currency: 'USD' } });
+  Object.assign(entry.priceDecision, { currency: 'USD', unitAmount: '10', totalAmount: '10', quantity: '1' });
+  const units = [f.coupon, { code: 'other', entryCode: 'other-entry', digitalDeliveryType: 'DIGITAL_OWNERSHIP' }];
+  const preflight = () => portsOwner.certificateOnly(f.request, f.calculation, units);
+  assert.equal(await preflight(), false);
+  f.request.payload.paymentMethod = 'WALLET';
+  assert.equal(await preflight(), false);
+  for (const method of ['LOYALTY_REWARD', 'CASH_ON_DELIVERY']) {
+    f.request.payload.paymentMethod = method;
+    await assert.rejects(preflight());
+  }
+  f.request.payload.paymentMethod = 'CARD';
+  entry.priceDecision.priceRowCode = 'unreviewed';
+  await assert.rejects(preflight());
+  entry.priceDecision.priceRowCode = 'price';
+  entry.priceDecision.storeCode = 'foreign';
+  await assert.rejects(preflight());
+  entry.priceDecision.storeCode = 'store';
+  entry.quantity = '2';
+  Object.assign(entry.priceDecision, { totalAmount: '20', quantity: '2' });
+  Object.assign(f.calculation, { subtotal: '25', totalAmount: '25' });
+  await assert.rejects(preflight(), /quantity/);
+  assert.equal(f.state.paymentCalls, 0);
+});
+
+
+test('real placement refuses an empty Cart calculation before dispatching a payment', async t => {
+  const original = global.SERVICE, originalClasses = global.CLASSES;
+  t.after(() => { global.SERVICE = original; global.CLASSES = originalClasses; });
+  global.CLASSES = { NodicsError: Error };
+  let entries = [];
+  global.SERVICE = { DefaultCartOperationService: { calculate: async () => ({ entries, totalAmount: '0' }) } };
+  const ports = portsOwner.create(), request = { payload: { cartCode: 'cart' } };
+  await assert.rejects(ports.calculateCart(request), /ERR_CART_VALIDATION_FAILED/);
+  entries = [{ code: 'original-certificate-entry', quantity: '1' }];
+  assert.equal((await ports.calculateCart(request)).entries, entries);
 });

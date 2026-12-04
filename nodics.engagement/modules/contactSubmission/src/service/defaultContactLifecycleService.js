@@ -9,13 +9,15 @@
 
  */
 const UTILS = require('../utils/utils');
+const lifecycle = require('../../../engagementCore/src/utils/utils');
 /** @module contactSubmission/src/service/defaultContactLifecycleService @description Enforces contact actions, visibility, and optimistic lifecycle transitions. @layer service @owner contactSubmission @override Later modules may add configured transitions without bypassing revisions. */
 module.exports = {
     /** Handles transition within the module-owned contract. */
     transition: function (contact, command, configuration) {
-        if (Number(command.expectedRevision) !== Number(contact.revision || 0)) { let error = new Error('revision conflict'); error.code = 'ERR_CONTACT_00003'; throw error; }
-        if (!((configuration.transitions || {})[contact.status] || []).includes(command.toStatus)) { let error = new Error('invalid transition'); error.code = 'ERR_CONTACT_00002'; throw error; }
-        let now = UTILS.now(command); let changed = Object.assign({}, contact, { status: command.toStatus, revision: Number(contact.revision || 0) + 1, updatedAt: now });
+        const revision = lifecycle.nextRevision(contact.revision, command.expectedRevision, 'ERR_CONTACT_00003');
+        const allowed = Object.hasOwn(configuration.transitions || {}, contact.status) ? configuration.transitions[contact.status] : undefined;
+        if (!Array.isArray(allowed) || !allowed.includes(command.toStatus)) { let error = new Error('invalid transition'); error.code = 'ERR_CONTACT_00002'; throw error; }
+        let now = UTILS.now(command); let changed = Object.assign({}, contact, { status: command.toStatus, revision, updatedAt: now });
         if (command.toStatus === 'RESOLVED') changed.resolvedAt = now; if (command.toStatus === 'CLOSED') changed.closedAt = now;
         return changed;
     },

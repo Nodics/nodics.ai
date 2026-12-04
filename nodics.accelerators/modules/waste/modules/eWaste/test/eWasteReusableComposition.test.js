@@ -9,7 +9,9 @@
 
  */
 "use strict";
-/** @module eWaste/test/eWasteReusableComposition @description Independent marketplace, advisory guidance and weight valuation extension contracts. @owner eWaste @layer test */
+/** @module eWaste/test/eWasteReusableComposition @description Independent marketplace, advisory guidance and weight valuation extension contracts. @owner eWaste @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const marketplace = require("../src/service/defaultEWasteMarketplaceService");
@@ -34,14 +36,15 @@ test("Product discovery receives configured store and original context without a
   const calls = [];
   const service = {
     ...marketplace,
+    readBinding: async function () { return this.settings(); },
     experience: () => ({
       settings: () => ({ marketplace: { ...marketplaceDefaults, storeCode: "configured" } }),
-      remote: async (context, module, connection, path, method) => {
+      remote: async (context, module, connection, path, method, body, authorization, { params: query }) => {
         assert.equal(context, request);
         assert.equal(module, "product");
         assert.equal(connection, "commerce");
         assert.equal(method, "GET");
-        const query = new URL(path, "https://owner").searchParams;
+        assert.equal(path, "/products/discovery");
         calls.push(query);
         return {
           products: query.get("page") === "1" ? [{ productCode: "A" }] : [],
@@ -61,7 +64,7 @@ test("Product discovery receives configured store and original context without a
         query.get("pageSize") === "1",
     ),
   );
-  assert.throws(() => service.products(request, "/products/discovery", { page: [1] }), /Invalid Product query/);
+  await assert.rejects(service.products(request, "/products/discovery", { page: [1] }), /Invalid Product query/);
   assert.equal(calls.length, 1);
 });
 
@@ -103,6 +106,7 @@ test("shared offer composition excludes private evidence and rejects stale asset
   };
   const service = {
     ...marketplace,
+    readBinding: async function () { return this.settings(); },
     experience: () => ({
       settings: () => ({ marketplace: selectedMarketplace }),
       store: () => ({
@@ -165,6 +169,7 @@ test("default marketplace list returns the authoritative catalogue pages and tot
   };
   const service = {
     ...marketplace,
+    readBinding: async function () { return this.settings(); },
     experience: () => ({
       settings: () => ({
         marketplace: selectedMarketplace,
@@ -312,7 +317,10 @@ test("guidance preserves draft state and trusted context; revisions, ownership a
   };
   let calls = 0,
     writes = 0;
-  global.CONFIG = { get: () => ({ conversation: { project: "configured" } }) };
+  global.CONFIG = { get: () => ({
+    application: { projectModuleName: "default.application" },
+    conversation: { project: "configured" },
+  }) };
   global.SERVICE = {
     DefaultEWasteExperienceService: {
       readDraft: async (context) => {
@@ -335,12 +343,14 @@ test("guidance preserves draft state and trusted context; revisions, ownership a
       },
     },
     DefaultCopilotCustomerGuidanceService: {
-      reply: async (context, settings) => {
+      reply: async (context, settings, resolveProvider) => {
         calls++;
         assert.equal(context.tenant, request.tenant);
         assert.equal(context.authData, request.authData);
         assert.equal(context.idempotencyKey, request.idempotencyKey);
         assert.equal(context.conversationCode, "saved");
+        assert.equal(settings.project, "configured");
+        assert.equal(typeof resolveProvider, "function");
         assert.equal(settings.fixedMessage, "Trusted copy");
         assert.deepEqual(settings.context, { facts: { name: "Item" }, stage: "MEDIA_STAGED" });
         assert.equal(context.facts, undefined);
@@ -391,8 +401,11 @@ test("guidance preserves draft state and trusted context; revisions, ownership a
   assert.deepEqual(await customized.guidance(request), { canonical: true });
 });
 
-test("pre-draft guidance returns the Copilot contract without writing a Waste draft", async () => {
-  global.CONFIG = { get: () => ({ conversation: {} }) };
+test("pre-draft guidance uses the selected application project without writing a Waste draft", async () => {
+  global.CONFIG = { get: () => ({
+    application: { code: "PARTNER_APP", projectModuleName: "partner.application" },
+    conversation: {},
+  }) };
   const reply = {
     conversationCode: "before",
     message: "Advice",
@@ -406,7 +419,9 @@ test("pre-draft guidance returns the Copilot contract without writing a Waste dr
       },
     },
     DefaultCopilotCustomerGuidanceService: {
-      reply: async (request, settings) => {
+      reply: async (request, settings, resolveProvider) => {
+        assert.equal(settings.project, "partner.application");
+        assert.equal(typeof resolveProvider, "function");
         assert.equal(settings.context.stage, "BEFORE_DRAFT");
         assert.deepEqual(settings.context.facts, {});
         assert.equal(request.stage, undefined);

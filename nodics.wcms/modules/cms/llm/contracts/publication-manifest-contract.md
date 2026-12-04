@@ -111,6 +111,14 @@ does not modify the publication or Process context, use latest authoring content
 or relax the original task/revision checks. Page publications still require their
 explicit catalog. Later provider layers must preserve these checks.
 
+The v2 task-scoped review returns the actual pending publication's rootType,
+rootCode and siteCode. For a pageRoute it requires one exact frozen route
+identity and compares the entire Site, path, locale, channel and access-mode set
+to the existing CMS locale projection for that version. A Site review requires
+the exact frozen Site dependency. The final owner read rechecks the root and
+the frozen dependencies together with the Process binding. Existing instances
+use this read without a rewrite, new permission, or change to their decision.
+
 The no-store projection includes only frozen route/page identities, allowlisted
 plain component text, exact validated dependency pins, Media references and
 changes. CMS compares against the exact same-scope Online pointer and retained
@@ -283,3 +291,18 @@ A provider may admit retry of a failed legacy rollback only through canRetryReje
 ## Reviewed Online experience generations
 
 Placements are frozen as hashed values in the existing publication dependency journal before review. CMS manifests retain these values, including chunked Site releases. The reviewer sees their exact targeting. Online Experience reads only active public pointers and frozen component graphs. Discovery guarded generations own current-alias publication, acknowledged visibility and exact-count proof. Pending generations never replace the previous complete public projection. Explicit Site-authorized inspection, exact-revision retirement and rebuild provide recovery; unknown writes are never replayed or deleted. Public generation reads enter the existing service-token transport when actorless. Defaults and bounds remain in Framework.
+
+## Immutable delivery selection
+
+For first adoption on Staged or Online, CMS accepts exactly one `IMMUTABLE` entry
+in the reviewed receiver Sample. The retained source and digest continue to
+govern replay and revocation.
+CMS reads the exact receiver approval in the request's routed tenant. A
+selected immutable receiver never returns mutable authoring content after
+revocation, explicit disablement or an unavailable decision. Unadopted
+deployments retain their existing explicit mode. Public page lookups and
+authenticated page lookups cross the current decision instead of being served
+from the router cache. Page, employee and Storefront access checks remain
+independent of the mode. On an active Staged or Online Media receiver,
+dependency readiness stays unavailable when the Media selection service cannot
+read the current decision.

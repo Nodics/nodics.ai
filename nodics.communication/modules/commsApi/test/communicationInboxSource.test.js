@@ -27,8 +27,8 @@ function setup(){
  global.CONFIG={get:()=>defaults};
  const calls=[];
  calls.profile=[];
- global.SERVICE={DefaultModuleService:{invokeModule:async(options)=>{calls.profile.push(options);return profileEnvelope();}},DefaultCommunicationRuntimeService:{rows:runtime.rows,list:async(schema,input,query)=>{
-  assert.equal(input.tenant,'runtime-a');calls.push({schema,query});
+ global.SERVICE={DefaultModuleService:{invokeModule:async(options)=>{calls.profile.push(options);return profileEnvelope();}},DefaultCommunicationRuntimeService:{rows:runtime.rows,list:async(schema,input,query,limit)=>{
+  assert.equal(input.tenant,'runtime-a');calls.push({schema,query,limit});
   const rows=schema==='CommsInboxMessage' ? [
    {code:'mine',intentCode:'intent-own',recipientId:'owner',body:'Recorded message'},
    {code:'bad-pointer',intentCode:'intent-other',recipientId:'owner'},
@@ -261,4 +261,30 @@ test('Employee inbox rejects foreign Profile proof, substituted bearer and autho
   if(kind==='ALIAS') input.enterpriseCode='other';
   await assert.rejects(facade.listInbox(input));assert.equal(reads,0,kind);
  }
+});
+
+test('inbox uses the authenticated tenant for read bounds and its public projection', async () => {
+ const calls = setup();
+ const Config = require('../../../../nodics.foundation/modules/nConfig/bin/config');
+ const registry = new Config();
+ registry.setProperties({ communicationApi: defaults });
+ const tenantPolicy = structuredClone(defaults);
+ tenantPolicy.maximumQueryLimit = 3;
+ tenantPolicy.projections.inbox = ['code'];
+ registry.setProperties({ communicationApi: tenantPolicy }, request.tenant);
+ global.CONFIG = registry;
+ const result = await facade.listInbox({ ...request, query: { limit: '18' } });
+ assert.equal(calls[0].limit, 3);
+ assert.deepEqual(result, [{ code: 'mine' }, { code: 'bad-pointer' }]);
+ const before = calls.length;
+ await assert.rejects(facade.listInbox({ ...request, query: { limit: 'invalid' } }), /query limit/);
+ assert.equal(calls.length, before);
+ tenantPolicy.maximumQueryLimit = 0;
+ await assert.rejects(facade.listInbox(request), /query limit/);
+ assert.equal(calls.length, before);
+ tenantPolicy.maximumQueryLimit = 3;
+ tenantPolicy.projections.inbox = [];
+ assert.deepEqual(await facade.listInbox(request), [{}, {}]);
+ tenantPolicy.projections.inbox = ['recipientId'];
+ await assert.rejects(facade.listInbox(request), /response projection/);
 });

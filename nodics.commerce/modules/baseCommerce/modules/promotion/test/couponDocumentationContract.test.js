@@ -12,7 +12,14 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
-/** @module promotion/test/couponDocumentationContract @description Verifies existing Coupon owner CMS identities, projections, evidence and independently selectable source-pack hashes. @owner promotion @layer test */
+/**
+ * @module promotion/test/couponDocumentationContract
+ * @description Verifies existing Coupon owner CMS identities, projections, evidence and independently
+ *   selectable source-pack hashes.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const root = path.resolve(__dirname, '../../../../../..');
 for (const [owner, base, documentId, anchors] of [
   ['promotion', path.resolve(__dirname, '..'), 'promotion.campaigns-coupon-issuance',

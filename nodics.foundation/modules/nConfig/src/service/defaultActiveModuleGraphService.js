@@ -17,12 +17,12 @@ const utils = require('../utils/utils');
  * @module config/service/defaultActiveModuleGraphService
  * @description Resolves canonical activation and direct selection provenance from supplied properties and module descriptors without loading or registering modules.
  * @layer service
- * @owner nConfig
+ * @owner config
  * @override Supply the canonical source resolver and identity normalizer; preserve activation gates, parent boundaries and dependency encounter order. Index sorting remains the initializer's existing phase.
  */
 module.exports = {
     /** Resolves one immutable graph snapshot. No globals, discovery, configuration loading or descriptor mutation.
-     * @param {Object} input Effective properties; serverName/rootName/nodeName and projectName/projectPath boundaries; resolveModule(name) and optional normalizeModuleIdentity(name).
+     * @param {Object} input Effective properties and topology; canonical resolveModule(name), optional normalizeModuleIdentity(name) and installed moduleRegistry.
      * @returns {{modules:string[], explicitModules:string[], explicitGroups:string[]}} Deduplicated canonical names without selectors. Explicit lists record only direct intent, never transitive group/dependency membership.
      * @throws {Error} Missing descriptors, invalid selections and extends/requiredModules/parent cycles propagate to the caller.
      */
@@ -30,9 +30,13 @@ module.exports = {
         if (!input || typeof input.resolveModule !== 'function') throw new Error('Active module graph requires a module resolver');
         const properties = input.properties || {}, normalize = input.normalizeModuleIdentity || (name => name);
         const fail = message => { throw new Error('Invalid Nodics configuration: ' + message); };
+        const identities = new Map();
         const identity = name => {
-            const value = normalize(name);
+            if (identities.has(name)) return identities.get(name);
+            const value = input.moduleRegistry && Object.hasOwn(input.moduleRegistry, name) ? name :
+                utils.resolveConfigurationModuleName(normalize(name), input.moduleRegistry);
             if (typeof value !== 'string' || !value || value.trim() !== value || value.includes(':')) fail('invalid module identity: ' + value);
+            identities.set(name, value);
             return value;
         };
         const descriptors = new Map();
@@ -58,13 +62,19 @@ module.exports = {
         const metadata = name => utils.getNodicsMetadata(source(name).metaData);
         const parents = name => {
             const declared = metadata(name).extends || [];
-            return (Array.isArray(declared) ? declared : [declared]).filter(Boolean).map(identity);
+            return (Array.isArray(declared) ? declared : [declared]).filter(Boolean).map(selector =>
+                typeof selector === 'string' ? identity(selector) :
+                    (input.resolveModuleExtension ? input.resolveModuleExtension(selector) :
+                        utils.resolveModuleExtension(selector, input.moduleRegistry)));
         };
+        const expandedGroups = new Set();
         const visitGroups = (name, visiting = []) => {
             name = identity(name);
             if (visiting.includes(name)) fail('circular module extends hierarchy: ' + visiting.concat(name).join(' -> '));
+            if (expandedGroups.has(name)) return;
             parents(name).forEach(parent => visitGroups(parent, visiting.concat(name)));
             if (metadata(name).kind === 'group') append(groups, name);
+            expandedGroups.add(name);
         };
         const server = identity(input.serverName);
         visitGroups(server);
@@ -76,12 +86,13 @@ module.exports = {
             selectedGroups.push(selected);
         });
         const publishEnabled = properties.runtimeRole?.publication
-            ? properties.runtimeRole.publication === 'STAGED' : properties.publishEnabled;
+            ? properties.runtimeRole.publication === 'STAGED' : properties.publishEnabled === true;
+        const dynamo = identity(properties.dynamoModuleName || require('../../config/properties').dynamoModuleName);
         const admit = (name, explicit = false) => {
             name = identity(name);
             if (modules.includes(name)) return;
             const descriptor = source(name), meta = metadata(name);
-            if (name === (properties.dynamoModuleName || 'dynamo') && !properties.dynamoEnabled) return;
+            if (name === dynamo && properties.dynamoEnabled !== true) return;
             if ((explicit && meta.runtimeModule !== false && meta.loadableByNodicsModuleLoader !== false) ||
                 (utils.isPublishModule(descriptor.metaData) && publishEnabled) || utils.isAlwaysLoadableModule(descriptor.metaData)) modules.push(name);
         };
@@ -108,16 +119,18 @@ module.exports = {
             const descriptor = source(name);
             let result;
             if (!descriptor.parent) result = [name];
-            else if (name === input.projectName || (input.projectPath && descriptor.path && input.projectPath.includes(descriptor.path))) result = [];
+            else if (name === input.projectName || utils.isProjectDirectoryOrAncestor(descriptor.path, input.projectPath)) result = [];
             else result = [name, ...hierarchy(descriptor.parent, visiting.concat(name))];
             hierarchies.set(name, result);
             return result;
         };
         modules.forEach(name => hierarchy(name));
         const dependencies = [];
+        const expandedRequirements = new Set();
         const required = (name, visiting = []) => {
             name = identity(name);
             if (visiting.includes(name)) fail('Circular requiredModules dependency: ' + visiting.concat(name).join(' -> '));
+            if (expandedRequirements.has(name)) return;
             const declared = source(name).metaData.requiredModules || [];
             if (!Array.isArray(declared)) fail('requiredModules must be an array: ' + name);
             declared.forEach(value => {
@@ -125,6 +138,7 @@ module.exports = {
                 append(dependencies, dependency);
                 required(dependency, visiting.concat(name));
             });
+            expandedRequirements.add(name);
         };
         modules.forEach(name => {
             required(name);
@@ -137,7 +151,7 @@ module.exports = {
             const name = dependencies[i];
             hierarchy(name).filter(parent => parent !== name).forEach(parent => {
                 const descriptor = source(parent);
-                if (parent === (properties.dynamoModuleName || 'dynamo') && !properties.dynamoEnabled) return;
+                if (parent === dynamo && properties.dynamoEnabled !== true) return;
                 if (utils.isAlwaysLoadableModule(descriptor.metaData) ||
                     (utils.isPublishModule(descriptor.metaData) && publishEnabled)) append(dependencies, parent);
             });

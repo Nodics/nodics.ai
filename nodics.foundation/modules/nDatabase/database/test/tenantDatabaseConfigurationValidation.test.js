@@ -14,7 +14,7 @@
  * @description Proves fail-fast tenant/module database configuration validation,
  * registry isolation, and later-layer module connection overrides.
  * @layer test
- * @owner nDatabase
+ * @owner database
  * @override Project modules may contribute database configuration overrides;
  * these tests ensure the effective configuration remains tenant isolated.
  */

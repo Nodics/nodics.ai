@@ -11,7 +11,9 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module nCommon/test/exactAmount @description Exercises shared decimal arithmetic without active Commerce or framework globals. @layer test @owner nCommon */
+/** @module nCommon/test/exactAmount @description Exercises shared decimal arithmetic without active Commerce or framework globals. @layer test @owner nCommon
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const exact = require("../src/utils/exactAmount");
 const pricing = require("../../../../nodics.commerce/modules/baseCommerce/modules/pricing/src/service/defaultExactAmountService");

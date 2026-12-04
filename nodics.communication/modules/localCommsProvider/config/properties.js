@@ -8,5 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module localCommsProvider/config/properties @description Enables deterministic local delivery without external network transmission. @layer config @owner localCommsProvider */
-module.exports = { communicationProviders: { local: { enabled: true, external: false, channels: ['EMAIL', 'SMS', 'IN_APP'] } } };
+/**
+ * @module localCommsProvider/config/properties
+ * @description Reserves project configuration extensions for the deterministic local delivery adapter.
+ * @layer config
+ * @owner localCommsProvider
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
+module.exports = {};

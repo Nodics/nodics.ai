@@ -3,7 +3,7 @@
 Mandatory framework placement follows
 [Module-Owned Email And SMS Presentation](../../../../../nodics.foundation/modules/nSetup/llm/contracts/nodics-principles.md#module-owned-email-and-sms-presentation).
 For end-to-end explanation, complete configuration and new notification examples,
-read [Email and SMS Templates](../../data/docs-v001/records/documentation/commsCoreDocumentationComponentData.js).
+read [Email and SMS Templates](../../data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js).
 This contract is the implementation authority; the public guide explains adoption.
 
 ## Ownership
@@ -78,6 +78,14 @@ Other discovered inactive modules do not participate. Unknown selected owners fa
 closed. Discovery roots must include the owner package; availability does not activate
 it. Resource selection never broadens trusted sources, enables providers, provisions
 credentials or enables registration/recovery.
+
+An existing template record controls its tenant's active parent and selected
+version. Verify that the returned parent matches the requested template and
+tenant and that the version also matches the parent version, locale and channel.
+An absent parent permits the legacy configured selection. A retired parent or
+version, a missing selected version, an ambiguous identity or a failed owner
+read blocks new sends. Requests replay the original frozen intent through the
+existing independent retry policy.
 
 Overrides use the same channel/resource-name and can contain one changed file,
 without a copied manifest. Each file resolves across layers for the requested
@@ -162,9 +170,10 @@ members through normal merging; internal calls use `this`. Preserve all safeguar
 
 ## Compatibility and durability
 
-New intents select existing explicit configured templates first, resources second,
-and the existing published store last. Configured/published legacy text delegates
-to the same restricted renderer through `renderLegacy`; it never becomes HTML.
+New intents use the published parent and selected version when the parent exists.
+After an acknowledged missing parent, configured templates take precedence over
+selected source resources. Configured and published legacy text both use the
+restricted `renderLegacy` renderer.
 Legacy scalar values are converted to strings; unsafe syntax, reserved parameter
 names and oversized inputs reject. New markup belongs in resources.
 
@@ -176,6 +185,14 @@ explicit parent `sourceModules` allowlist, matching purpose/channel and resource
 version. Missing source ownership fails closed; no wildcard legacy authorization.
 Reference versions cannot also contain inline subject/body. Runtime validation owns
 this exclusive representation contract because schema fields alone cannot express it.
+
+A matched published reference can resolve its signed source's exact inactive
+resource owner when the owner is discovered by the deployment. The owner's
+manifest must identify itself as owner of the requested version; an explicit
+receiver exclusion still applies. This permits the existing published record to
+select the resource without repeating the inactive owner or template code in
+receiver properties. Other inactive resources remain unselected. New intents
+still need independent source admission. Existing intents keep frozen content.
 
 The current core-v001 and optional sample-v001 releases select resources only for
 EMAIL/SMS. Historical v001 files are retained unchanged, not active manifest inputs.

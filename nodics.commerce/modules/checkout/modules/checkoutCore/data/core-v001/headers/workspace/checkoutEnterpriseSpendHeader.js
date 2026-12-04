@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module checkoutCore/data/workspace/header @description Explicit presentation imports only. @layer data @owner checkoutCore */
+/**
+ * @module checkoutCore/data/core-v001/headers/workspace/checkoutEnterpriseSpendHeader
+ * @description Explicit presentation imports only.
+ * @owner checkoutCore
+ * @layer data
+ * @override Extend the Employee purchase-limit presentation dataset through its owner’s Core release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
   "cms": {
     "checkoutEnterpriseSpendCmsTypeData": {

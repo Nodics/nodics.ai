@@ -11,7 +11,7 @@ Native Product create receipts use private `productCommandReceipt` storage and
 the existing generated controller path. Explicit `commandReceipts` admission
 requires a stable key and qualified durable journal. Inspection preserves schema
 write and Staged authoring policy and never creates a product. See
-[original business results](../../data/docs-v001/records/documentation/productDocumentationComponentData.js).
+[original business results](../../data/docs-v001/records/documentation/productDocumentationRelease004ComponentData.js).
 
 This is the concise contract index. The complete, unchanged owner guidance is in [product lifecycle and publication](product-lifecycle-and-publication.md). Existing heading anchors below remain compatible with previous links; the guide retains its original relative-link context.
 
@@ -104,3 +104,33 @@ remain entirely with their owning capability and are not cancelled by catalogue
 omission.
 
 Publishable sample releases declare `selectionPolicy: EXPLICIT`. Operators select and validate these releases through nImport or Axis before Staged preparation; they are never implicit startup or default selections. Publication approval remains separate.
+
+## Receiver contribution defaults
+
+product owns the complete reusable section lists at `data.dataReleases.contributionDefaults.product.accessDefinitions` and `data.dataReleases.contributionDefaults.product.processDefinitions`.
+Names are scoped by the existing source module identity and purpose; they are not
+runtime-role or environment names. Keep the list bounded to the intentional
+feature/definition set rather than deriving all installed manifest sections.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An operational
+Workflow receiver can also discover Process definitions for admitted peer actions.
+Peer discovery uses enabled placements in the same project and environment.
+An explicit keyed receiver contribution takes precedence for its source. To omit a
+derived recipe, replace its section list with an empty array on that receiver.
+Keep release installation and operation authorization on their existing paths.
+Invalid/missing source references and invalid selected sections fail through the
+existing nConfig/nImport contracts. Source release definitions, EXPLICIT policy,
+headers, checksums, prerequisites, destination/schema ownership, tenant and
+permissions remain authoritative. Keep Sample and actual reference choices out
+of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
+rejected, narrowing/removal and no-execution examples.
+
+Keep acceptance scenarios and retained evidence in project testing inputs.
+The existing projectRuntimeAcceptance API supplies them only when the owner
+command is invoked and preserves explicit environment bindings. Reuse metadata
+for deployment facts; generic defaults, assertions and independent execution,
+approval, tenant and preflight gates remain here. See [input ownership](../../../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+Product accepts a complete publications.product receipt array through the existing
+API. Require one approved tuple for every independent expected root; one tuple
+cannot stand in for a multi-product catalogue. Source metadata cannot manufacture
+receipt versions, approval or Online readiness.

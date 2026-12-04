@@ -263,6 +263,11 @@ assert(/^[a-f0-9]{64}$/.test(positive.integrity.checksum));
     ['public-record-online-state', (records) => { records.pages[0].lifecycleState = 'STAGED'; }],
     ['source-evidence-and-checksum', (records) => { records.pages[0].sourceChecksum = null; }],
     ['workflow-trigger-presence', (records) => { records.pages[0].workflowTriggers = []; }],
+    ['workflow-trigger-presence', (records) => { delete records.pages[0].workflowTriggers; }],
+    ['publication-state-evidence', (records) => { records.publicationStates[0].approver = '  '; }],
+    ['publication-state-coverage', (records) => {
+        records.publicationStates.push({ ...records.publicationStates[0], code: 'conflictingState', lifecycleState: 'STAGED' });
+    }],
     ['publication-state-coverage', (records) => { records.publicationStates = records.publicationStates.filter(item => item.targetType !== 'PAGE'); }],
     ['restricted-policy-principals', (records) => {
         records.accessPolicies[0].accessMode = 'ROLE_BASED';

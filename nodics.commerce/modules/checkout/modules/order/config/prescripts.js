@@ -9,5 +9,11 @@
 
  */
 
-/** @module order/config/prescripts @layer config @owner order */
+/**
+ * @module order/config/prescripts
+ * @description Reserves the extension point for order pre-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner order
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

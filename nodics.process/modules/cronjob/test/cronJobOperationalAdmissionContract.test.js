@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module cronjob/test/cronJobOperationalAdmissionContract @description Verifies that activation freshness and runtime revocation block new work while preserving an already-running execution. @layer test @owner cronjob */
+/**
+ * @module cronjob/test/cronJobOperationalAdmissionContract
+ * @description Verifies that activation freshness and runtime revocation block new work while preserving an
+ *   already-running execution.
+ * @layer test
+ * @owner cronjob
+ * @override Extend the cronjob test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const agentDefinition = require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleRegistrationAgentService');
@@ -27,10 +34,10 @@ function fixture() {
     const handler = { ...handlerDefinition, LOG: { debug() {} } };
     global.SERVICE = {
         DefaultModuleRegistrationAgentService: agent, DefaultCronJobService: cron,
-        DefaultAuthorizationProviderService: { authorizeToken: async () => { checks++; if (revoked) throw new Error('revoked'); return { result: auth }; } },
+        DefaultAuthorizationProviderService: { authorizeToken: async () => { checks++; if (revoked) throw new Error('revoked'); return { code: 'SUC_SYS_00000', result: auth }; } },
         JobTarget: { run: () => { executed++; return new Promise(resolve => { release = resolve; }); } }
     };
-    const snapshot = enabled => agent.recordOperationalState({ data: { operationalState: { instanceId: 'jobs-1', projectCode: 'warehouse', expiresAt: Date.now() + 30000, modules: [{ moduleName: 'cronjob', enabled }] } } }, ['cronjob']);
+    const snapshot = enabled => agent.recordOperationalState({ code: 'SUC_BOF_00000', data: { instanceId: 'jobs-1', registeredModules: 1, operationalState: { instanceId: 'jobs-1', projectCode: 'warehouse', expiresAt: Date.now() + 30000, modules: [{ moduleName: 'cronjob', enabled }] } } }, ['cronjob']);
     const trigger = () => {
         const outcomes = [];
         const request = { definition: { tenant: 'tenant-a', jobDetail: { startNode: 'JobTarget.run' } } };
@@ -66,7 +73,53 @@ test('deactivation blocks the next execution while an admitted job completes nor
 });
 test('shutdown and a state change during asynchronous authorization close admission', async () => {
     const f = fixture(); f.snapshot(true);
-    SERVICE.DefaultAuthorizationProviderService.authorizeToken = async () => { f.snapshot(false); return { result: f.auth }; };
+    SERVICE.DefaultAuthorizationProviderService.authorizeToken = async () => { f.snapshot(false); return { code: 'SUC_SYS_00000', result: f.auth }; };
     await assert.rejects(f.cron.assertOperational('tenant-a'), /changed/);
     f.cron.acceptingWork = false; await assert.rejects(f.cron.assertOperational('tenant-a'), /draining/);
+});
+
+test('configured owner callbacks accept the registered envelope and preserve original failure on a missing, throwing or synchronous hook', async t => {
+    const original = { SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+    t.after(() => Object.assign(global, original));
+    global.CLASSES = { NodicsError };
+    const entries = [];
+    const logger = { debug() {}, info: (...args) => entries.push(args), error: (...args) => entries.push(args) };
+    const hooks = { ...require('../src/service/handler/defaultJobHandlerService'), LOG: logger };
+    global.SERVICE = { Hooks: hooks, DefaultCronJobService: { assertOperational: async () => ({ tenant: 'a' }) },
+        Throw: { run() { throw new Error('private failure'); } } };
+    const trigger = { ...handlerDefinition, LOG: logger };
+    const def = { code: 'job-a', name: 'nightly', tenant: 'a', jobDetail: { startNode: 'Hooks.handleSuccess' } };
+    const req = { definition: def, job: {} };
+    const call = async (method, response = {}) => new Promise((resolve, reject) => {
+        const done = { nextSuccess: () => resolve(response.success), error: (_q, _r, e) => reject(e) };
+        Promise.resolve(trigger[method](req, response, done)).catch(reject);
+    });
+    assert.equal((await call('triggerProcess')).code, 'SUC_JOB_00000');
+    for (const target of ['Throw.run', 'Missing.run']) {
+        def.jobDetail.startNode = target;
+        await assert.rejects(call('triggerProcess'));
+    }
+    const primary = new Error('private original');
+    const persisted = [];
+    trigger.handleError = (_q, r) => persisted.push(r.error);
+    for (const node of ['Hooks.handleError','Missing.run','Throw.run']) {
+        def.jobDetail.errorNode = node;
+        await trigger.handleErrorEnd(req, { error: primary }, {});
+    }
+    assert.deepEqual(persisted, [primary, primary, primary]);
+    hooks.handleError(def, req.job, primary);
+    assert.ok(entries.some(args => String(args[0]).includes('job-a')));
+    assert.ok(!JSON.stringify(entries).includes('private'));
+});
+
+test('a failed token-owner reply with retained claims cannot admit a protected Cron job', async () => {
+    const f = fixture();
+    f.snapshot(true);
+    for (const result of [{ code: 'ERR_AUTH_00001', result: f.auth },
+        { code: 'SUC_SYS_00000', acknowledged: false, result: f.auth },
+        { code: 'SUC_SYS_00000', result: f.auth, data: {} }]) {
+        SERVICE.DefaultAuthorizationProviderService.authorizeToken = async () => result;
+        await assert.rejects(f.cron.assertOperational('tenant-a'), /authorize this capability/);
+    }
+    assert.equal(f.counts().executed, 0);
 });

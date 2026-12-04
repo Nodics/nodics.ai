@@ -1,3 +1,3 @@
 # copilotCapability examples
 
-Generated documentation entry for copilotCapability.
+See the [module guide](../../README.md) for supported behavior and the [module contract](../../AGENTS.md) for ownership and extension rules.

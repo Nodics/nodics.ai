@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module promotion/test/couponAcquisitionReportScope @description Verifies report dimensions derive only from signed identity and canonical Profile/Store owners. @owner promotion @layer test */
+/**
+ * @module promotion/test/couponAcquisitionReportScope
+ * @description Verifies report dimensions derive only from signed identity and canonical Profile/Store
+ *   owners.
+ * @layer test
+ * @owner promotion
+ * @override Extend the promotion test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const owner = require('../src/service/defaultCouponAcquisitionReportScopeService');

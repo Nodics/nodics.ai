@@ -15,6 +15,7 @@
             "configuration",
             "data",
             "schema",
+            "pipeline",
             "service",
             "utility",
             "test",

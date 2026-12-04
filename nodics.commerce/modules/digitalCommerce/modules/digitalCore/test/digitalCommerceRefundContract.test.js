@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module digitalCore/test/digitalCommerceRefundContract @description Verifies unused entitlement locking, Promotion authority, replay and claimed-coupon denial before a refund can complete. @layer test @owner digitalCore */
+/**
+ * @module digitalCore/test/digitalCommerceRefundContract
+ * @description Verifies unused entitlement locking, Promotion authority, replay and claimed-coupon denial
+ *   before a refund can complete.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   service = require("../src/service/defaultDigitalCommerceRefundService");

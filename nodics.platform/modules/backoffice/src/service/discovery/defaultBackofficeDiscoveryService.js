@@ -18,6 +18,8 @@ const crypto = require('crypto');
  * @owner backoffice
  * @override Projects may replace fetching, normalization, or classification while preserving bounded input, source authority, and fail-safe snapshots.
  */
+const bounds = require('../../utils/operationBounds');
+
 module.exports = {
     _snapshots: new Map(),
     _inflight: new Map(),
@@ -28,7 +30,12 @@ module.exports = {
     /** Completes discovery service initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns effective bounded discovery policy. */
-    getConfiguration: function () { return (CONFIG.get('backofficeRegistry') || {}).discovery || {}; },
+    getConfiguration: function () {
+        const policy = CONFIG.get('backofficeRegistry')?.discovery;
+        if (policy?.enabled !== true || !Array.isArray(policy.allowedHosts) || !['timeoutMs', 'maxResponseBytes', 'refreshIntervalMs'].every(key => bounds.valid(policy[key])) ||
+            !['maxPaths', 'maxOperations'].every(key => bounds.valid(policy[key], 0))) return { enabled: false };
+        return policy;
+    },
     /** Publishes one sanitized background-discovery audit event without delaying module traffic. */
     audit: function (event) {
         let service = SERVICE.DefaultBackofficeAuditService;
@@ -53,8 +60,8 @@ module.exports = {
         if (!registration.endpoint || !path || !path.startsWith('/') || path.startsWith('//')) throw new Error('Safe discovery endpoint is required');
         let endpoint = new URL(registration.endpoint);
         if (endpoint.username || endpoint.password || endpoint.hash) throw new Error('Discovery endpoint credentials and fragments are not allowed');
-        let allowedSchemes = ((CONFIG.get('backofficeRegistry') || {}).allowedSchemes || ['http', 'https']);
-        if (!allowedSchemes.includes(endpoint.protocol.replace(':', ''))) throw new Error('Discovery endpoint scheme is not allowed');
+        let allowedSchemes = CONFIG.get('backofficeRegistry')?.allowedSchemes;
+        if (!Array.isArray(allowedSchemes) || !allowedSchemes.includes(endpoint.protocol.replace(':', ''))) throw new Error('Discovery endpoint scheme is not allowed');
         allowedHosts = allowedHosts || [];
         if (allowedHosts.length > 0 && !allowedHosts.includes(endpoint.hostname)) throw new Error('Discovery endpoint host is not allowed');
         return endpoint.origin + path;
@@ -63,35 +70,42 @@ module.exports = {
     buildContractUrl: function (registration) {
         let metadata = registration.backoffice || {};
         let path = metadata.discovery && metadata.discovery.openApiPath;
-        return this.buildObservedUrl(registration, path, this.getConfiguration().allowedHosts || []);
+        const endpoint = registration.httpsEndpoint || registration.endpoint;
+        const selected = new URL(endpoint);
+        if (selected.protocol !== 'https:' || selected.username || selected.password || selected.search || selected.hash)
+            throw new Error('A verified HTTPS discovery endpoint is required');
+        return this.buildObservedUrl({ ...registration, endpoint }, path, this.getConfiguration().allowedHosts);
     },
 
     /** Fetches the existing System-owned OpenAPI artifact through the shared Nodics transport. */
     fetchContract: async function (registration) {
         let policy = this.getConfiguration();
-        let tenant = CONFIG.get('defaultTenant') || 'default';
+        if (!policy.enabled) throw new Error('BackOffice discovery policy is unavailable');
+        const uri = this.buildContractUrl(registration);
+        const tenant = CONFIG.get('defaultTenant');
+        if (!tenant) throw new Error('Discovery credential tenant is unavailable');
         let token = NODICS.getInternalAuthToken(tenant);
         if (!token) throw new Error('Internal discovery token is unavailable');
         let request = SERVICE.DefaultModuleService.buildExternalRequest({
-            uri: this.buildContractUrl(registration),
+            uri, secureTransport: { required: true }, followRedirects: false,
             methodName: 'GET',
             header: { Authorization: 'Bearer ' + token },
-            timeoutMs: Number(policy.timeoutMs || 3000),
+            timeoutMs: policy.timeoutMs,
             maxAttempts: 1
         });
-        request.maxResponseBytes = Number(policy.maxResponseBytes || 5242880);
-        request.followRedirects = policy.allowRedirects === true;
+        request.maxResponseBytes = policy.maxResponseBytes;
         return SERVICE.DefaultModuleService.fetch(request);
     },
 
     /** Normalizes only operations owned by the registered module from the effective runtime OpenAPI contract. */
     normalizeOpenApi: function (registration, document) {
         let policy = this.getConfiguration();
+        if (!policy.enabled) throw new Error('BackOffice discovery policy is unavailable');
         if (!document || document.openapi !== '3.0.3' || !document.paths || typeof document.paths !== 'object') {
             throw new Error('Invalid Nodics OpenAPI contract');
         }
         let paths = Object.keys(document.paths);
-        if (paths.length > Number(policy.maxPaths || 5000)) throw new Error('OpenAPI path limit exceeded');
+        if (paths.length > policy.maxPaths) throw new Error('OpenAPI path limit exceeded');
         let operations = [];
         paths.sort().forEach(path => {
             Object.keys(document.paths[path] || {}).sort().forEach(method => {
@@ -111,7 +125,7 @@ module.exports = {
                 });
             });
         });
-        if (operations.length > Number(policy.maxOperations || 10000)) throw new Error('OpenAPI operation limit exceeded');
+        if (operations.length > policy.maxOperations) throw new Error('OpenAPI operation limit exceeded');
         let schemas = Array.from(new Set(operations.map(item => item.schemaName).filter(Boolean))).sort();
         return {
             moduleName: registration.moduleName,
@@ -216,7 +230,7 @@ module.exports = {
 
     /** Shares optional discovery admission between scheduled and explicit registry observations; URL validation remains in the transport. */
     isDiscoveryEligible: function (registration) {
-        return this.getConfiguration().enabled !== false && registration.clientCallable === true &&
+        return this.getConfiguration().enabled === true && registration.clientCallable === true &&
             Boolean(registration.backoffice && registration.backoffice.discovery);
     },
 
@@ -227,7 +241,7 @@ module.exports = {
             return Promise.resolve(false);
         }
         let state = this._snapshots.get(registration.moduleName);
-        if (state && state.lastAttemptAt && Date.now() - Date.parse(state.lastAttemptAt) < Number(policy.refreshIntervalMs || 300000)) {
+        if (state && state.lastAttemptAt && Date.now() - Date.parse(state.lastAttemptAt) < policy.refreshIntervalMs) {
             return Promise.resolve(false);
         }
         let key = registration.moduleName + ':' + registration.instanceId;

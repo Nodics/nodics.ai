@@ -11,7 +11,14 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module digitalCore/test/couponOwnerCapPrewrite @description Composes real Promotion cap admission and Digital reservation classification over isolated owner records. @owner digitalCore @layer test */
+/**
+ * @module digitalCore/test/couponOwnerCapPrewrite
+ * @description Composes real Promotion cap admission and Digital reservation classification over isolated
+ *   owner records.
+ * @layer test
+ * @owner digitalCore
+ * @override Extend the digitalCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test'), assert = require('node:assert/strict');
 const { setup } = require('./helpers/couponCheckoutFixture');
 const checkout = require('../src/service/defaultDigitalCommerceCheckoutService');

@@ -22,7 +22,7 @@ module.exports = {
     /** Handles one media reference validation request with optional callback compatibility. */
     validate: function (request, callback) {
         let promise = FACADE.DefaultMediaReferenceLookupFacade.validate(request);
-        if (callback) return promise.then(result => callback(null, result)).catch(callback);
+        if (callback) return promise.then(result => callback(null, result), callback);
         return promise;
     }
 };

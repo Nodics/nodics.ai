@@ -12,7 +12,7 @@
 /**
  * @module wcmsExperience/utils/utils
  * @description Reserved utility extension point for WCMS Experience helper functions.
- * @layer utility
+ * @layer module
  * @owner wcmsExperience
  * @override Project modules may add or replace WCMS Experience utilities without changing delivery or authoring services.
  */

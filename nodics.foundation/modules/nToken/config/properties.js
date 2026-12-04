@@ -13,12 +13,12 @@
  * @module nodics.foundation/modules/nToken/config/properties
  * @description Defines default nToken configuration used during module startup and layering.
  * @layer config
- * @owner nToken
+ * @owner token
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "token": {
                 "serviceNames": {
@@ -32,10 +32,5 @@ module.exports = {
         TOKEN: {
             attemptLimit: 5,
         }
-        // OTP: {
-        //     rangeStart: 1000,
-        //     rangeEnd: 9000,
-        //     validUpTo: 300 //this value is in secound
-        // }
     }
 };

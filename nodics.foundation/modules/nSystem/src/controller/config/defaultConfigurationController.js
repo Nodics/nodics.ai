@@ -63,11 +63,7 @@ module.exports = {
         request.config = body.configuration || body;
         request.requestReason = body.requestReason || request.requestReason;
         if (callback) {
-            FACADE.DefaultConfigurationFacade.changeConfig(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.changeConfig(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.changeConfig(request);
         }
@@ -86,11 +82,7 @@ module.exports = {
         let body = request.httpRequest && request.httpRequest.body ? request.httpRequest.body : {};
         request.activationCode = body.activationCode || request.activationCode;
         if (callback) {
-            FACADE.DefaultConfigurationFacade.rollbackRuntimeConfiguration(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.rollbackRuntimeConfiguration(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.rollbackRuntimeConfiguration(request);
         }
@@ -105,11 +97,7 @@ module.exports = {
      */
     getRuntimeConfigurationHistory: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.getRuntimeConfigurationHistory(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationHistory(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationHistory(request);
         }
@@ -124,11 +112,7 @@ module.exports = {
      */
     getRuntimeConfigurationGovernanceSummary: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.getRuntimeConfigurationGovernanceSummary(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationGovernanceSummary(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationGovernanceSummary(request);
         }
@@ -143,11 +127,7 @@ module.exports = {
      */
     previewRuntimeConfigurationGovernanceCleanup: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.previewRuntimeConfigurationGovernanceCleanup(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.previewRuntimeConfigurationGovernanceCleanup(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.previewRuntimeConfigurationGovernanceCleanup(request);
         }
@@ -162,11 +142,7 @@ module.exports = {
      */
     cleanupRuntimeConfigurationGovernance: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.cleanupRuntimeConfigurationGovernance(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.cleanupRuntimeConfigurationGovernance(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.cleanupRuntimeConfigurationGovernance(request);
         }
@@ -181,11 +157,7 @@ module.exports = {
      */
     previewRuntimeConfiguration: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.previewRuntimeConfiguration(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.previewRuntimeConfiguration(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.previewRuntimeConfiguration(request);
         }
@@ -200,11 +172,7 @@ module.exports = {
      */
     createRuntimeConfigurationActivationRequest: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.createRuntimeConfigurationActivationRequest(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.createRuntimeConfigurationActivationRequest(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.createRuntimeConfigurationActivationRequest(request);
         }
@@ -219,11 +187,7 @@ module.exports = {
      */
     listRuntimeConfigurationSchemas: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.listRuntimeConfigurationSchemas(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.listRuntimeConfigurationSchemas(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.listRuntimeConfigurationSchemas(request);
         }
@@ -238,11 +202,7 @@ module.exports = {
      */
     getRuntimeConfigurationSchema: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.getRuntimeConfigurationSchema(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationSchema(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationSchema(request);
         }
@@ -257,11 +217,7 @@ module.exports = {
      */
     getRuntimeConfigurationEffectiveValues: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.getRuntimeConfigurationEffectiveValues(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationEffectiveValues(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationEffectiveValues(request);
         }
@@ -276,11 +232,7 @@ module.exports = {
      */
     validateRuntimeConfigurationUpdate: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.validateRuntimeConfigurationUpdate(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.validateRuntimeConfigurationUpdate(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.validateRuntimeConfigurationUpdate(request);
         }
@@ -295,11 +247,7 @@ module.exports = {
      */
     saveRuntimeConfigurationUpdate: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.saveRuntimeConfigurationUpdate(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.saveRuntimeConfigurationUpdate(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.saveRuntimeConfigurationUpdate(request);
         }
@@ -314,11 +262,7 @@ module.exports = {
      */
     getRuntimeConfigurationActivationRequests: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.getRuntimeConfigurationActivationRequests(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationActivationRequests(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.getRuntimeConfigurationActivationRequests(request);
         }
@@ -333,11 +277,7 @@ module.exports = {
      */
     approveRuntimeConfigurationActivationRequest: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.approveRuntimeConfigurationActivationRequest(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.approveRuntimeConfigurationActivationRequest(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.approveRuntimeConfigurationActivationRequest(request);
         }
@@ -352,11 +292,7 @@ module.exports = {
      */
     rejectRuntimeConfigurationActivationRequest: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.rejectRuntimeConfigurationActivationRequest(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.rejectRuntimeConfigurationActivationRequest(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.rejectRuntimeConfigurationActivationRequest(request);
         }
@@ -371,11 +307,7 @@ module.exports = {
      */
     activateRuntimeConfigurationActivationRequest: function (request, callback) {
         if (callback) {
-            FACADE.DefaultConfigurationFacade.activateRuntimeConfigurationActivationRequest(request).then(success => {
-                callback(null, success);
-            }).catch(error => {
-                callback(error);
-            });
+            return FACADE.DefaultConfigurationFacade.activateRuntimeConfigurationActivationRequest(request).then(success => callback(null, success), callback);
         } else {
             return FACADE.DefaultConfigurationFacade.activateRuntimeConfigurationActivationRequest(request);
         }
@@ -388,7 +320,7 @@ module.exports = {
      */
     activateDueRuntimeConfigurationRequests: function (request, callback) {
         const result = FACADE.DefaultConfigurationFacade.activateDueRuntimeConfigurationRequests(request);
-        if (callback) result.then(value => callback(null, value)).catch(callback);
+        if (callback) return result.then(value => callback(null, value), callback);
         else return result;
     },
 
@@ -399,7 +331,7 @@ module.exports = {
      */
     reconcileRuntimePropertyActivation: function (request, callback) {
         const result = FACADE.DefaultConfigurationFacade.reconcileRuntimePropertyActivation(request);
-        if (callback) result.then(value => callback(null, value)).catch(callback);
+        if (callback) return result.then(value => callback(null, value), callback);
         else return result;
     }
 };

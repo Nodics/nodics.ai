@@ -10,7 +10,13 @@
  */
 
 "use strict";
-/** @module bidding/data/jobs/biddingAuctionCloseJobData @description Explicitly selected inactive Cron-owned auction close/recovery schedule. @layer module-data @owner bidding */
+/**
+ * @module bidding/data/init-v001/records/jobs/biddingAuctionCloseJobData
+ * @description Explicitly selected inactive Cron-owned auction close/recovery schedule.
+ * @owner bidding
+ * @layer data
+ * @override Extend the Inactive auction close schedule dataset through its owner’s Init release and keep its CRON destination.
+ */
 module.exports = { record1: {
   code: 'biddingAuctionCloseJob', name: 'Auction close and notification recovery',
   active: false, runOnInit: false, runOnNode: 'node0', logResult: true,

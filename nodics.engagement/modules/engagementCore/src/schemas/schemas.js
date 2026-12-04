@@ -34,6 +34,7 @@ module.exports = {
                 correlationId: { type: 'string', required: true, description: 'End-to-end diagnostic and audit correlation identity' },
                 idempotencyKey: { type: 'string', required: true, description: 'Tenant-scoped replay identity for one submission operation' },
                 requestHash: { type: 'string', required: true, description: 'Digest used to reject conflicting reuse of an idempotency key' },
+                domainDecisionHash: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'Optional immutable digest of the original domain-owned intake decisions for verified continuation.' },
                 processingStatus: { type: 'string', required: true, default: 'RECEIVED', enum: ['RECEIVED', 'VALIDATING', 'ACCEPTED', 'TRIAGED', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_CUSTOMER', 'WAITING_INTERNAL', 'ON_HOLD', 'ACTIONED', 'RESOLVED', 'CLOSED', 'REJECTED', 'SPAM', 'DUPLICATE', 'ARCHIVED'], description: 'Shared operational lifecycle state; domain modules publish allowed subsets' },
                 revision: { type: 'int', required: true, default: 0, description: 'Optimistic concurrency revision for governed transitions' },
                 processDefinitionCode: { type: 'string', required: false, description: 'Reference to a Process-owned definition' },

@@ -11,11 +11,49 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module workflow/test/processLifecycleCommandReceipt @description Verifies definition and instance commands bind exact native permissions, inputs and original results to private receipts without replay. @layer test @owner workflow */
+/**
+ * @module workflow/test/processLifecycleCommandReceipt
+ * @description Verifies definition and instance commands bind exact native permissions, inputs and original
+ *   results to private receipts without replay.
+ * @layer test
+ * @owner workflow
+ * @override Extend the workflow test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const definitionOwner = require("../src/service/definition/defaultProcessDefinitionCommandReceiptService");
 const instanceOwner = require("../src/service/operation/defaultProcessInstanceCommandReceiptService");
+
+test("Workflow launch policy retains independent typed receipt opt-ins and owner defaults", () => {
+  const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
+  const database = require("../../../../nodics.foundation/modules/nDatabase/database/config/properties");
+  const { commandReceipts } = require("../config/properties");
+  const resolve = environmentVariables => {
+    const contribution = bindings.resolve({ commandReceipts }, database, {
+      environmentVariables,
+      readModuleProperty: (owner, property) => {
+        assert.equal(owner, "database");
+        assert.equal(property, "commandReceipts.launchInputs.enabled");
+        return database.commandReceipts.launchInputs.enabled;
+      },
+    });
+    const policy = bindings.merge(database, contribution).commandReceipts;
+    return [policy.enabled, policy.owners.workflow];
+  };
+  assert.deepEqual(resolve({}), [false, undefined]);
+  assert.deepEqual(resolve({ NODICS_COMMAND_RECEIPTS_ENABLED: "true" }), [true, undefined]);
+  assert.deepEqual(resolve({ NODICS_WORKFLOW_RECEIPTS_ENABLED: "true" }), [false, true]);
+  assert.deepEqual(resolve({
+    NODICS_LOCAL_COMMAND_RECEIPTS_ENABLED: "true",
+    NODICS_LOCAL_WORKFLOW_RECEIPTS_ENABLED: "true",
+  }), [true, true]);
+  assert.deepEqual(resolve({
+    NODICS_COMMAND_RECEIPTS_ENABLED: "false",
+    NODICS_LOCAL_COMMAND_RECEIPTS_ENABLED: "invalid",
+    NODICS_WORKFLOW_RECEIPTS_ENABLED: "false",
+    NODICS_LOCAL_WORKFLOW_RECEIPTS_ENABLED: "invalid",
+  }), [false, false]);
+});
 
 class NodicsError extends Error {
   constructor(code) {

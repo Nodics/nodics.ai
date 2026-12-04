@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module copilot/test/copilotEnablementContract @description Proves one API opt-in and explicit rejection of retired ambiguous enablement switches. @layer test @owner copilotCore */
+/**
+ * @module copilot/test/copilotEnablementContract
+ * @description Proves one API opt-in and explicit rejection of retired ambiguous enablement switches.
+ * @layer test
+ * @owner nodics.copilot
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the nodics.copilot owner checks.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const service = require('../modules/copilotCore/src/service/defaultCopilotOrchestrationService');

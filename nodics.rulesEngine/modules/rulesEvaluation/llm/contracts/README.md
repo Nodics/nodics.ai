@@ -10,4 +10,4 @@ identity or KYC approval. Consumer providers emit it only for actual affirmative
 Contact owner evidence; unknown/failed evidence remains unavailable. Minimum
 quality comparisons are ordinal, not certificates of evidence kind; approved
 policies must select the proper provider/property and affirmative value. The
-authored `contactQualityContract.test.js` fixture is NOT RUN.
+`contactQualityContract.test.js` regression checks the Contact quality registration and its position in the ranking.

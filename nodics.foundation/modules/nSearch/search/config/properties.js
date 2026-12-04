@@ -13,12 +13,12 @@
  * @module nodics.foundation/modules/nSearch/search/config/properties
  * @description Defines default nSearch configuration used during module startup and layering.
  * @layer config
- * @owner nSearch
+ * @owner search
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "search": {
                 "serviceNames": {
@@ -50,9 +50,9 @@ module.exports = {
         eventOnRefresh: true,
         default: {
             options: {
-                enabled: false, //if false, system will not configure any search related functionalities
-                fallback: false, // If true and search query return blank result, same query will be performed to Database
-                engine: 'elastic', //Engine could be like elastic, solr, googleCommerce, endeca
+                enabled: false, // The selected module and tenant can opt in to a Search connection.
+                fallback: false, // Declares fallback policy. The feature owner implements any database read.
+                engine: 'elastic', // The selected adapter supplies its registered handlers.
             }
         }
     },

@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module eWaste/test/helpers/commonBundleJourney
+ * @description Covers the scenarios “common bundle transfers actual Waste certificate to Enterprise and credits actual Loyalty after whole completion” and “uncertain real certificate transfer keeps locks until whole recovery and never becomes an original-sale return”.
+ * @layer test
+ * @owner eWaste
+ * @override Supply isolated caller, receiver and persistence doubles in a project-owned test.
+ */
 "use strict";
 /** Current journey assertions loaded by the eWaste ownership bridge suite. */
 const test = require("node:test"), assert = require("node:assert/strict");
@@ -118,7 +125,7 @@ test("canonical BUNDLE projects as ASSET with common Commerce fields and never r
   const marketplace = require("../../src/service/defaultEWasteMarketplaceService");
   global.SERVICE = { DefaultWasteItemDescriptorService: { catalogue: () => assert.fail("Bundle does not need physical descriptors") } };
   const settings = { storeCode: "market", currency: "POINTS", jurisdiction: "AE", programCode: "selected", rewardTypeCode: "points" };
-  const instance = { ...marketplace, settings: () => settings };
+  const instance = { ...marketplace, settings: () => settings, readBinding: async () => settings };
   const attrs = { kind: "BUNDLE", bundleRef: { module: "digitalCore", schema: "digitalBundleManifest", code: "bundle" },
     ownerRef: { module: "profile", schema: "enterprise", code: "seller" }, listingWindow: { startsAt: null, endsAt: null }, saleMode: "FIXED",
     privateEvidence: "must-not-leak" };

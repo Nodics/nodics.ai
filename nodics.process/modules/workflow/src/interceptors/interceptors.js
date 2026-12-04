@@ -14,7 +14,7 @@
 /**
  * @module workflow/src/interceptors/interceptors
  * @description Protects source-owned review retirement evidence at generated mutation boundaries.
- * @layer interceptors
+ * @layer interceptor
  * @owner workflow
  * @override Later layers may tighten admission without allowing generic writes to manufacture retirement.
  */

@@ -11,9 +11,13 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module wasteCore/test/wasteInstalledOwnershipAcceptance
- * @description Source boundary tests for the read-only installed-owner preflight. Provider doubles do not establish native installation or financial proof.
- * @layer test @owner wasteCore
+/**
+ * @module wasteCore/test/wasteInstalledOwnershipAcceptance
+ * @description Source boundary tests for the read-only installed-owner preflight. Provider doubles do not
+ *   establish native installation or financial proof.
+ * @layer test
+ * @owner wasteCore
+ * @override Extend the wasteCore test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test"), assert = require("node:assert/strict");
 const { inspectOwnershipPersistence } = require("./helpers/installedOwnerAcceptance");

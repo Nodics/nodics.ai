@@ -29,6 +29,26 @@ for fresh health evidence, and probe deadlines must not be raised to mask this
 work amplification. `tenantPhysicalNamespaceContract.test.js` covers this
 source composition without opening providers or changing runtime data.
 
+## Database group inheritance
+
+Set `inheritToMembers: true` on the runtime's default database configuration
+entry for the group to apply its destination to its own active members. nConfig
+resolves a unique short selector to the canonical group before merging properties.
+Exact runtime package names take precedence. nDatabase requires the member's
+immediate physical group parent and the group's existing `requiredModules`
+declaration. The canonical group retains its own registration. An enrolled
+member enters the connection inventory and durable tenant bindings under its
+exact module identity. Tenant overlays can refine an enrolled group or exact
+member destination. An ordinary group entry without enrollment retains its
+original package scope.
+
+Configuration resolves tenant default, admitted group and exact module fragments
+in that order. Provider options and both channels use the same precedence in
+base and dedicated-tenant resolution, acquisition and pin validation. A physical
+configuration change still requires the installed namespace migration path.
+Offline maintenance carries the same canonical membership from nConfig's isolated
+projection so it can resolve the same base channels and compare retained pins.
+
 ## Acquired Handle Admission
 
 `getTenantDatabase` and the optimized readiness observation use the same
@@ -246,6 +266,23 @@ requires exact DTO keys, the computed scope key, default module/master channel,
 at most 256 modules, 128-character module/provider codes, 256-byte database names,
 64-lowercase-hex fingerprints and a maximum 262144-byte serialized DTO. It checks
 structure/scope only, not first-binding authority or another runtime's config.
+
+For a Profile review, `projectTenantNamespaceBinding` derives its candidate from
+the selected peer through the canonical nConfig loader in a separate process.
+Its private input is the original tenant database fragment. Historical pins
+are excluded from derivation. The result contains only the validated candidate.
+A later signed peer bind must match the complete reviewed candidate.
+
+For an established pin, Profile can review a module owner succession with
+`validateTenantNamespaceBindingSuccessor(predecessor, successor, expected, changes)`.
+Both pins must pass complete validation for the same verified tenant, project,
+environment and server. Every rename in `changes.renames` pairs an old module
+with a previously absent replacement and preserves its complete provider, base
+and destination on every channel. Each separately reviewed removal is named in
+`changes.retirements`. The default and each retained module must match exactly.
+Profile owns the original pin, review, scope and current authorization. This
+comparison is side-effect free. Admission still requires exact equality with
+the complete candidate presented by the runtime.
 
 `assertTenantNamespaceBinding(tenantCode)` requires exact stored candidate
 equality for DERIVED tenants. `getDatabaseConfiguration` invokes it before any

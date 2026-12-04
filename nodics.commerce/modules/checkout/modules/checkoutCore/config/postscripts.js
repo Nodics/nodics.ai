@@ -9,5 +9,11 @@
 
  */
 
-/** @module checkoutCore/config/postscripts @layer config @owner checkoutCore */
+/**
+ * @module checkoutCore/config/postscripts
+ * @description Reserves the extension point for checkoutCore post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner checkoutCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

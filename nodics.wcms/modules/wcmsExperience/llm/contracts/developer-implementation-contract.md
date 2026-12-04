@@ -226,13 +226,13 @@ indexConfigurationCode: cmsExperiencePlacement
 payload: delivery-safe placement projection
 ```
 
-Idempotent document identity:
+The standalone projection builder derives this logical document identity:
 
 ```text
 wcmsExperience|site|pageType|slot|targetType|targetCode|locale|channel|indexVersion
 ```
 
-Alias switching happens only after all documents save successfully.
+Online publication reads the approved CMS manifests behind active public route pointers. It groups placements by code, locale and channel and asks Discovery to claim a generation for the site. Each physical record uses `experience-online-<generation>-<position>` and carries the generation and site-owner identifiers in its payload. Its SHA-256 digest covers the complete set of source pins and placements. The current generation changes after all writes, refresh, exact count and a fresh source comparison succeed. A retry with the same reviewed source reuses the completed generation.
 
 If indexing fails, the CMS outbox event must remain replayable.
 

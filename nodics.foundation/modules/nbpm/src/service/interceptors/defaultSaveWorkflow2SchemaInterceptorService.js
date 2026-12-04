@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nbpm/src/service/interceptors/defaultSaveWorkflow2SchemaInterceptorService
  * @description Implements nbpm default save workflow2 schema interceptor service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -57,7 +57,8 @@ module.exports = {
 
     returnModifiedItems: function (request, response) {
         return new Promise((resolve, reject) => {
-            request.options.returnModified = request.options.returnModified || true;
+            // Association change events consume the affected row identities.
+            request.options = { ...request.options, returnModified: true };
             resolve(true);
         });
     },
@@ -95,42 +96,21 @@ module.exports = {
     },
 
     /**
-
-     * Processes pre save module assignment behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} response Method input.
-
-     * @returns {*} Method result.
-
+     * Resolves the selected schema on one active module before persisting the association.
+     * @param {Object} request The workflow association and its optional explicit module owner.
+     * @returns {Promise<boolean>} True after assigning the verified owner.
      */
-
-    handlePreSaveModuleAssignment: function (request, response) {
-        return new Promise((resolve, reject) => {
-            try {
-                let schemaName = request.model.schemaName;
-                Object.keys(NODICS.getModules()).forEach(moduleName => {
-                    let moduleObject = NODICS.getModule(moduleName);
-                    if (moduleObject.rawSchema && moduleObject.rawSchema[schemaName]) {
-                        request.model.moduleName = moduleName;
-                        let schemaDef = moduleObject.rawSchema[schemaName].definition;
-                        if (!schemaDef.code) {
-                            throw new CLASSES.WorkflowError('Invalid schema definition, found schema without code');
-                        }
-                    }
-                });
-                if (request.model.moduleName) {
-                    resolve(true);
-                } else {
-                    reject(new CLASSES.WorkflowError('ERR_WF_00003', 'Invalid schemaName, please validate your request: ' + CONFIG.get('clusterId')));
-                }
-            } catch (error) {
-                reject(error);
-            }
-        });
+    handlePreSaveModuleAssignment: async function (request) {
+        const { schemaName, moduleName } = request.model;
+        const modules = NODICS.getModules();
+        const candidates = (moduleName === undefined ? Object.keys(modules) : [moduleName]).filter(name =>
+            typeof name === 'string' && Object.hasOwn(modules, name) && NODICS.isModuleActive(name) &&
+            Object.hasOwn(NODICS.getModule(name).rawSchema || {}, schemaName));
+        if (candidates.length !== 1 || !NODICS.getModule(candidates[0]).rawSchema[schemaName].definition?.code) {
+            throw new CLASSES.WorkflowError('ERR_WF_00003', 'Workflow association requires one active schema owner with a code field');
+        }
+        request.model.moduleName = candidates[0];
+        return true;
     },
 
     /**
@@ -150,7 +130,7 @@ module.exports = {
     handlePreSaveAssignedDefaultEvents: function (request, response) {
         return new Promise((resolve, reject) => {
             try {
-                request.model = _.merge(_.merge({}, CONFIG.get('defaultWorkflowConfig')), request.model);
+                request.model = _.merge(_.merge({}, CONFIG.get('defaultWorkflowConfig', request.tenant)), request.model);
                 Object.keys(request.model.events).forEach(eventName => {
                     let event = request.model.events[eventName];
                     event.event = SERVICE.DefaultWorkflowEventService.createEventName(request.model.schemaName, request.model.workflowCode, event.event);

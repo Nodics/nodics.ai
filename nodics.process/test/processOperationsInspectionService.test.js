@@ -50,7 +50,7 @@ function createGeneratedService(store, captures) {
         get: async function (request) {
             captures.push(clone(request));
             const result = store.filter(item => matches(item, request.query)).map(clone);
-            return { code: 'SUC_DBS_00000', count: result.length, result };
+            return { code: 'SUC_FIND_00000', count: result.length, result };
         }
     };
 }
@@ -64,11 +64,11 @@ const tasks = [
     { code: 'task-2', instanceCode: 'instance-2', nodeCode: 'approve', assignee: 'ops-admin', status: 'COMPLETED' }
 ];
 const auditEvents = [
-    { code: 'audit-1', definitionCode: 'contentApproval', instanceCode: 'instance-1', eventType: 'task.created', outcome: 'success' }
+    { _id: 'audit-1', definitionCode: 'contentApproval', instanceCode: 'instance-1', eventType: 'task.created', outcome: 'success' }
 ];
 const captures = [];
 const versions = [{
-    definitionCode: 'contentApproval', version: 1, status: 'PUBLISHED',
+    code: 'contentApproval_v1', definitionCode: 'contentApproval', version: 1, status: 'PUBLISHED',
     graph: { nodes: [{ code: 'review', type: 'TASK' }, { code: 'approve', type: 'TASK' }] }
 }];
 

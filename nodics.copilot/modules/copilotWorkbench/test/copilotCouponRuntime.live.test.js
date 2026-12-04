@@ -13,10 +13,13 @@
 "use strict";
 /**
  * @module copilotWorkbench/test/copilotCouponRuntime
- * @description Qualifies employee coupon fulfillment and original receipt recovery against real Profile, Digital Core and Promotion owners.
+ * @description Qualifies employee coupon fulfillment and original receipt recovery against real Profile,
+ *   Digital Core and Promotion owners.
  * @layer test
  * @owner copilotWorkbench
- * @sideEffects Redeems only a synthetic delivered coupon in private disposable storage; no payment or external POS is exercised.
+ * @sideEffects Redeems only a synthetic delivered coupon in private disposable storage; no payment or
+ *   external POS is exercised.
+ * @override Extend the copilotWorkbench test fixtures and expectations when this owner contract changes.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -48,7 +51,7 @@ for (const scenario of ["normal", "response-loss", "secure-conversation"]) {
         expected = 200,
         origin = runtime.baseUrl,
       ) {
-        const response = await fetch(origin + "/nodics/" + path, {
+        const response = await runtime.fetch(origin + "/nodics/" + path, {
           method: body === undefined ? "GET" : "POST",
           redirect: "error",
           signal: AbortSignal.timeout(120000),

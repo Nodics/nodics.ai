@@ -10,7 +10,13 @@
  */
 "use strict";
 require("./helpers/runtimeEnums.js")();
-/** @module loyaltyWallet/test/loyaltyParticipantWalletContract @description Read-only owner projection, unit isolation and private-metadata guards. @layer test @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/test/loyaltyParticipantWalletContract
+ * @description Read-only owner projection, unit isolation and private-metadata guards.
+ * @layer test
+ * @owner loyaltyWallet
+ * @override Extend the loyaltyWallet test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const wallet = require("../src/service/defaultLoyaltyParticipantWalletService");
 const transfers = require("../src/service/defaultLoyaltyParticipantTransferService");

@@ -13,7 +13,7 @@
 
 /**
  * @module modules/nexus.web/data/sample-v001/content/records/wcms/corporate/nexusPageData
- * @description Defines Kickoff project-owned data records for this module data pack.
+ * @description Defines Nexus-owned data records for this module data pack.
  * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.
@@ -1314,84 +1314,6 @@ module.exports = {
       {
     authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
         target: "nexusProductApparelStory",
-        slot: "main",
-        index: 1,
-        active: true,
-      },
-    ],
-  },
-  record29: {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-    code: "nexusProductElectronicsPage",
-    name: "Agora Electronics",
-    active: true,
-    cmsSite: ["nexusCorporateSite"],
-    typeCode: "nexusCorporateStandardPageType",
-    template: "nexusCorporatePageTemplate",
-    cmsComponents: [
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusCorporateSiteHeader",
-        slot: "shell",
-        index: 0,
-        active: true,
-      },
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusCorporateSiteFooter",
-        slot: "shell",
-        index: 1,
-        active: true,
-      },
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusProductElectronicsHero",
-        slot: "main",
-        index: 0,
-        active: true,
-      },
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusProductElectronicsStory",
-        slot: "main",
-        index: 1,
-        active: true,
-      },
-    ],
-  },
-  record30: {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-    code: "nexusProductTelcoPage",
-    name: "Agora Telco",
-    active: true,
-    cmsSite: ["nexusCorporateSite"],
-    typeCode: "nexusCorporateStandardPageType",
-    template: "nexusCorporatePageTemplate",
-    cmsComponents: [
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusCorporateSiteHeader",
-        slot: "shell",
-        index: 0,
-        active: true,
-      },
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusCorporateSiteFooter",
-        slot: "shell",
-        index: 1,
-        active: true,
-      },
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusProductTelcoHero",
-        slot: "main",
-        index: 0,
-        active: true,
-      },
-      {
-    authoringScope: {"enterpriseCode":"default","siteCode":"nexusCorporateSite","catalogCode":"nexusContentCatalog"},
-        target: "nexusProductTelcoStory",
         slot: "main",
         index: 1,
         active: true,

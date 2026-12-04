@@ -8,29 +8,26 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module promotion/acceptance/defaultCouponAcquisitionReportAcceptanceService
- * @description Executes one owner refresh and verifies the protected report coverage through canonical HTTP APIs.
- * @layer tooling @owner promotion
+/**
+ * @module promotion/acceptance/defaultCouponAcquisitionReportAcceptanceService
+ * @description Executes one owner refresh and verifies the protected report coverage through canonical HTTP
+ *   APIs.
+ * @layer service
+ * @owner promotion
+ * @override Extend the runner through its existing acceptance inputs and preserve the promotion receiver
+ *   checks.
  */
 import { pathToFileURL } from 'node:url';
 import properties from '../../../config/properties.js';
-import { createAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
-import { projectEndpointUrl, projectRuntimeAcceptance } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
+import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
+import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'couponAcquisitionReport';
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const required = (value, code) => { if (!value) throw Object.assign(new Error(code), { code }); };
 function unwrap(value) {
-  for (let depth = 0; depth < 8; depth += 1) {
-    required(object(value) && value.success !== false && !value.error &&
-      !(typeof value.code === 'string' && value.code.startsWith('ERR_')), 'OWNER_RESPONSE_REFUSED');
-    const data = Object.hasOwn(value, 'data'), result = Object.hasOwn(value, 'result');
-    required(!(data && result), 'OWNER_RESPONSE_AMBIGUOUS');
-    if (!data && !result) return value;
-    value = data ? value.data : value.result;
-  }
-  required(false, 'OWNER_RESPONSE_DEPTH');
+  return unwrapAcceptanceOwnerData(value);
 }
 export function selectCouponAcquisitionReportAcceptance(profiles, name = defaultAcceptanceName) {
   required(object(profiles) && Object.hasOwn(profiles, name), 'COUPON_REPORT_ACCEPTANCE_UNAVAILABLE');
@@ -43,8 +40,7 @@ export function couponAcquisitionReportAcceptanceArgument(args = []) {
 function input(options) {
   required(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   let url; try { url = new URL(options.baseUrl); } catch { required(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  required(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'LOCAL_HTTP_TARGET_REQUIRED');
+  required(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
   const selection = structuredClone(options.selection), keys = ['contractVersion', 'approvalReference', 'tenant', 'channelCode',
     'promotionCode', 'enterpriseCode', 'view'];
   required(object(selection) && Object.keys(selection).length === keys.length && keys.every(key => Object.hasOwn(selection, key)) &&
@@ -88,13 +84,15 @@ export async function runCouponAcquisitionReportAcceptance(options = {}) {
 }
 export async function runConfiguredCouponAcquisitionReportAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
   const selection = options.selection || selectCouponAcquisitionReportAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }), options.acceptanceName || defaultAcceptanceName);
+    receiver.acceptance, options.acceptanceName || defaultAcceptanceName);
   const bearer = key => { const raw = context.environment[key] || ''; return raw.startsWith('Bearer ') ? raw : raw ? 'Bearer ' + raw : ''; };
   const sessions = options.sessions || { scheduler: { authorization: bearer('NODICS_COUPON_REPORT_SCHEDULER_TOKEN') },
     reporter: { authorization: bearer('NODICS_COUPON_REPORT_EMPLOYEE_TOKEN'), enterpriseCode: selection.enterpriseCode } };
   return runCouponAcquisitionReportAcceptance({ ...options, selection, sessions,
-    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }) });
+    policy: { ...receiver.properties.promotion?.acquisitionReporting?.acceptance, ...options.policy },
+    baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure') });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--help')) console.log('acceptance:coupon-acquisition-report --execute [--acceptance=<name>]; uses reviewed existing report fixtures and original scheduler/employee tokens.');

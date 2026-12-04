@@ -8,5 +8,20 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsApi/nodics @description Declares Communication API lifecycle. @layer module @owner commsApi */
-module.exports = { /** Initializes this module. */ init: function () { return Promise.resolve(true); }, /** Finalizes this module. */ postInit: function () { return Promise.resolve(true); } };
+/**
+ * @module commsApi/nodics
+ * @description Declares Communication API lifecycle.
+ * @layer module
+ * @owner commsApi
+ * @override A project module can implement its own lifecycle hooks through nConfig.
+ */
+module.exports = {
+    /**
+     * Initializes this module.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */ init: function () { return Promise.resolve(true); },
+    /**
+     * Finalizes this module.
+     * @returns {Promise<boolean>} Resolves to true without changing runtime state.
+     */ postInit: function () { return Promise.resolve(true); }
+};

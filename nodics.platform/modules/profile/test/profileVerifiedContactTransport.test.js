@@ -10,7 +10,14 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module profile/test/profileVerifiedContactTransport @description Deferred private self-route and withheld-secret transport fixtures; behavioral execution NOT RUN. @layer test @owner profile */
+/**
+ * @module profile/test/profileVerifiedContactTransport
+ * @description Deferred private self-route and withheld-secret transport fixtures; behavioral execution NOT
+ *   RUN.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");

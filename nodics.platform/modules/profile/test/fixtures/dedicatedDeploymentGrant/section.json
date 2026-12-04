@@ -1,0 +1,31 @@
+{
+  "kind": "DATA_RELEASE",
+  "dataType": "init",
+  "owningDomain": "profile",
+  "lifecycle": "REFERENCE",
+  "destinationRole": "PLATFORM",
+  "environmentScope": [
+    "ALL"
+  ],
+  "sensitivity": "RESTRICTED",
+  "versioningPolicy": "NONE",
+  "publicationPolicy": "NONE",
+  "initialPublicationPolicy": "NONE",
+  "removalPolicy": "RETAIN",
+  "selectionPolicy": "EXPLICIT",
+  "sourceRoot": "init-v001",
+  "version": "0.0.0",
+  "description": "Preserve one explicitly approved disposable Enterprise runtime grant on first use.",
+  "prerequisites": [
+    {
+      "moduleName": "profile",
+      "sectionCode": "init-v001",
+      "version": "0.0.10",
+      "checksum": "02205db6393b2aa4a93ee291945910181206bd440bf758542317bcfa9fe83464"
+    }
+  ],
+  "files": {
+    "init-v001/headers/deployment/acceptanceBusinessGrantHeader.js": "6fa5c49341ceb69cbc2a91533813bb1fabfc95235e6f3de8e3739eace1127dc0",
+    "init-v001/records/deployment/acceptanceBusinessGrantData.js": "5d51e808625856caaac339a6aebcdd978998fccf5b5fa3ac7438c439f8b45fff"
+  }
+}

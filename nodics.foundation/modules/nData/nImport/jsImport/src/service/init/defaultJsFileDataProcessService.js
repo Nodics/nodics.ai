@@ -15,7 +15,7 @@ const _ = require('lodash');
  * @module nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService
  * @description Implements nData default js file data process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner jsImport
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -129,32 +129,28 @@ module.exports = {
 
      */
 
-    processDataChunk: function (request, response, process) {
+    processDataChunk: async function (request, response, process) {
         this.LOG.debug('Starting processing data chunks');
-        this.handleFiles(request, response, [].concat(request.files)).then(models => {
+        let models;
+        try {
+            models = await this.handleFiles(request, response, [].concat(request.files));
             if (Array.isArray(request.selectionFiles)) models = this.selectSourceModels(models, request.selectionFiles);
-            let dataHandler = request.header.options.dataHandler;
-            if (models && Object.keys(models).length > 0) {
-                request.models = [];
-                Object.keys(models).forEach(key => {
-                    request.models.push(models[key]);
-                });
-                if (SERVICE.DefaultImportDiagnosticsService) {
-                    SERVICE.DefaultImportDiagnosticsService.increment(request, 'recordsRead', request.models.length);
-                }
+            models = Object.values(models || {});
+            if (models.length) {
+                request.models = models;
+                SERVICE.DefaultImportDiagnosticsService?.increment(request, 'recordsRead', request.models.length);
                 request.outputPath.version = '0_0';
-                SERVICE.DefaultPipelineService.start(dataHandler, request, {}).then(success => {
-                    process.nextSuccess(request, response);
-                }).catch(error => {
-                    process.error(request, response, error);
-                });
-            } else {
-                this.LOG.warn('No data foud to import in files: ' + request.files);
-                process.nextSuccess(request, response);
             }
-        }).catch(error => {
-            process.error(request, response, new CLASSES.DataImportError(error));
-        });
+        } catch (error) {
+            return process.error(request, response, new CLASSES.DataImportError(error));
+        }
+        if (models.length) {
+            try { await SERVICE.DefaultPipelineService.start(request.header.options.dataHandler, request, {}); }
+            catch (error) { return process.error(request, response, error); }
+        } else {
+            this.LOG.warn('No data found in the selected import files');
+        }
+        return process.nextSuccess(request, response);
     },
 
     /**

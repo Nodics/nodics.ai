@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module copilotApi/test/copilotCouponApi.test
+ * @description Verifies coupon commands retain the trusted caller and enforce the private Copilot route
+ *   boundary.
+ * @layer test
+ * @owner copilotApi
+ * @override Extend the copilotApi test fixtures and expectations when this owner contract changes.
+ */
+
 /** @file Verifies sensitive coupon API mapping and employee-only original receipt inspection. */
 "use strict";
 const { test } = require("node:test");

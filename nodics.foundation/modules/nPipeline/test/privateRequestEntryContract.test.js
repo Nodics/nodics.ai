@@ -14,7 +14,7 @@
  * @description Deferred default pipeline dispatch fixtures with exact private
  * envelope preservation and non-authorizing async-context inheritance. NOT RUN.
  * @layer test
- * @owner nPipeline
+ * @owner pipeline
  * @override Project pipeline handlers preserve owner admission and error authority.
  */
 const assert = require("node:assert/strict");

@@ -9,7 +9,13 @@
 
  */
 
-/** @module wcmsExperience/test/privatePreparation @description Exercises private preparation with the actual guarded Discovery generation protocol. @layer test @owner wcmsExperience */
+/**
+ * @module wcmsExperience/test/privatePreparation
+ * @description Exercises private preparation with the actual guarded Discovery generation protocol.
+ * @layer test
+ * @owner wcmsExperience
+ * @override Extend the wcmsExperience test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const definition = require('../src/service/defaultWcmsExperiencePreviewPreparationService');
@@ -20,6 +26,7 @@ const defaults = require('../config/properties');
 
 /** Inert persistence/transport ports with revision CAS; generation orchestration remains the real owner implementation. */
 function fixture() {
+    global.UTILS = require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
     const state = { manifest: null, documents: [], targets: [], failWrite: false, drift: false, reads: 0 };
     global.CONFIG = { get: key => key === 'runtimeRole' ? { publication: 'STAGED' } : defaults[key] };
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
@@ -29,11 +36,11 @@ function fixture() {
         DefaultDiscoveryRuntimeService: runtime,
         DefaultDiscoveryGenerationTransportService: {
             get: async () => ({ code: 'SUC_FIND_00000', result: state.manifest ? [structuredClone(state.manifest)] : [] }),
-            save: async input => { if (state.manifest) throw Error('DUPLICATE'); state.manifest = structuredClone(input.model); return { code: 'SUC_SAVE_00000' }; },
+            save: async input => { if (state.manifest) throw Error('DUPLICATE'); state.manifest = structuredClone(input.model); return { code: 'SUC_SAVE_00000', result: structuredClone(state.manifest) }; },
             update: async input => {
-                if (state.manifest.revision !== input.query.revision) return { code: 'SUC_UPDATE_00000', result: { matchedCount: 0 } };
+                if (state.manifest.revision !== input.query.revision) return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 } };
                 Object.assign(state.manifest, structuredClone(input.model));
-                return { code: 'SUC_UPDATE_00000', result: { matchedCount: 1 } };
+                return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
             },
         },
         DefaultDiscoveryDocumentProjectionService: {
@@ -155,4 +162,18 @@ test('nested preview pins every scoped current component, includes child content
     assert.equal(result.components[0].slot,'body');assert.equal(result.components[0].properties.body,'nested');assert.deepEqual(seen,['root','child']);
     relations.child=[{code:'cycle',source:'child',target:'root',slot:'body',index:0,active:true}];
     await assert.rejects(definition.componentSnapshot({},scope,'root','en'),{code:'ERR_WCMS_EXPERIENCE_PREPARATION_UNCONFIRMED'});
+});
+
+test('private preview uses owner message defaults and retains independently layered captions', () => {
+    const provider = require('../src/service/defaultWcmsExperienceLocalizationContributionService');
+    const defaults = require('../config/properties').wcmsExperience.stagedPreview.presentation;
+    const bundle = provider.getLocalizationContribution();
+    const copy = bundle.entries.filter(entry => entry.namespace === 'experience' && entry.key.startsWith('private.'));
+    assert.equal(copy.length, Object.keys(defaults).length);
+    for (const [field, caption] of Object.entries(defaults)) {
+        assert.equal(copy.find(entry => entry.key === 'private.' + field.toLowerCase()).defaultMessage, caption);
+    }
+    assert.equal(copy.some(entry => Object.hasOwn(entry, 'translations') || Object.hasOwn(entry, 'presentationField')), false);
+    copy[0].defaultMessage = 'locally changed result';
+    assert.notEqual(provider.getLocalizationContribution().entries.find(entry => entry.key === copy[0].key).defaultMessage, copy[0].defaultMessage);
 });

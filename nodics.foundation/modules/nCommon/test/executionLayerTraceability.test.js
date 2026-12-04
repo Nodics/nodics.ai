@@ -152,6 +152,7 @@ global.NODICS = {
 
     try {
         await eventService.handleEvent({
+            tenant: 'test',
             moduleName: 'catalog',
             event: {
                 tenant: 'test',

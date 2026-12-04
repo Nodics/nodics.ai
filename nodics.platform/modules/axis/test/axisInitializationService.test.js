@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module axis/test/axisInitializationService.test
+ * @description Exercises initialization status and commands through the Axis module’s selected owner.
+ * @layer test
+ * @owner axis
+ * @override Extend the axis test fixtures and expectations when this owner contract changes.
+ */
+
 /** Validates Platform-owned routing, internal authentication, human delegation, and fixed baseline identity. */
 const assert = require('assert');
 class NodicsError extends Error {
@@ -25,15 +33,20 @@ class NodicsError extends Error {
     }
 }
 global.CLASSES = { NodicsError: NodicsError };
-global.CONFIG = { get: key => key === 'axis' ? { initialization: { baselineCode: 'axis', target: {
-    ...require('../config/properties').axis.initialization.target, timeoutMs: 1000, maxAttempts: 2
-} } } : undefined };
+global.CONFIG = { get: key => ({
+    defaultTenant: 'default',
+    axis: { initialization: { baselineCode: 'axis', target: {
+        ...require('../config/properties').axis.initialization.target, timeoutMs: 1000, maxAttempts: 2
+    } } },
+    backofficeApplicationInitialization: { target: { connectionName: 'wcmsStaged' } }
+})[key] };
 global.NODICS = { getInternalAuthToken: tenant => tenant === 'default' ? 'internal-token' : undefined };
 let descriptor;
-let moduleInvocationHandler = async value => value.responseSelector({ data: {
+let moduleInvocationHandler = async value => value.responseSelector({ code: 'SUC_CMS_00000', data: { baselineCode: 'axis',
     readiness: value.methodName === 'POST' ? 'PUBLICATION_PENDING' : 'NOT_IMPORTED'
 } });
-global.SERVICE = { DefaultModuleService: {
+global.SERVICE = { DefaultBackofficeApplicationInitializationService:
+    require('../../backoffice/src/service/defaultBackofficeApplicationInitializationService'), DefaultModuleService: {
     classifyTransportFailure: require('../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService').classifyTransportFailure,
     invokeModule: async value => {
         descriptor = value;
@@ -41,7 +54,8 @@ global.SERVICE = { DefaultModuleService: {
     }
 } };
 const service = require('../src/service/defaultAxisInitializationService');
-const request = { tenant: 'default', authData: { principalId: 'admin', tokenType: 'access' },
+const request = { tenant: 'default', authData: { principalId: 'employee-id', loginId: 'admin', principalType: 'human',
+    tenant: 'default', entCode: 'default', tokenType: 'access' }, httpRequest: { headers: { authorization: 'Bearer employee-token' } },
     correlationId: 'correlation-1', initialization: { reason: 'Initialize Axis' } };
 (async () => {
     assert.strictEqual((await service.status(request)).readiness, 'NOT_IMPORTED');
@@ -52,6 +66,8 @@ const request = { tenant: 'default', authData: { principalId: 'admin', tokenType
     assert.strictEqual((await service.initiate(request)).readiness, 'PUBLICATION_PENDING');
     assert.strictEqual(descriptor.methodName, 'POST');
     assert.strictEqual(descriptor.apiName, '/publication/baselines/axis/initiate');
+    assert.equal(descriptor.header.accesstoken, undefined);
+    assert.equal(descriptor.requestBody.authToken, 'employee-token');
     assert.strictEqual(descriptor.requestBody.requestedBy, 'admin');
     assert.strictEqual(descriptor.requestBody.reason, 'Initialize Axis');
     const configured = CONFIG.get;
@@ -67,14 +83,38 @@ const request = { tenant: 'default', authData: { principalId: 'admin', tokenType
         { publication: 'STAGED', runtimeRole: 'WCMS_STAGED' }]) {
         CONFIG.get = key => key === 'axis' ? { initialization: { ...ordinary.initialization,
             target: { ...ordinary.initialization.target, targetAuthority: invalid } } } : configured(key);
-        assert.throws(() => service.status(request), error => error.code === 'AXIS_INITIALIZATION_TARGET_UNAVAILABLE');
+        assert.throws(() => service.status(request), error => error.code === 'ERR_BOF_00083');
     }
     CONFIG.get = configured;
+    CONFIG.get = key => key === 'backofficeApplicationInitialization' ? {} : configured(key);
+    assert.strictEqual((await service.status(request)).readiness, 'NOT_IMPORTED');
+    assert.strictEqual(descriptor.connectionName, undefined);
+    assert.strictEqual(descriptor.local, false);
+    assert.strictEqual(descriptor.tenant, 'default');
+    for (const override of [{ moduleName:'neighbor' }, { connectionName:null }, { connectionName:'options' }]) {
+        CONFIG.get = key => key === 'axis' ? { initialization: { ...ordinary.initialization,
+            target: { ...ordinary.initialization.target, ...override } } } : configured(key);
+        assert.throws(() => service.status(request), { code:'ERR_BOF_00083' });
+    }
+    CONFIG.get = key => key === 'defaultTenant' ? undefined : configured(key);
+    assert.throws(() => service.status(request), { code:'ERR_BOF_00083' });
+    CONFIG.get = configured;
+    const normalOwner = moduleInvocationHandler;
+    const positive = { code:'SUC_CMS_00000', data:{ baselineCode:'axis', readiness:'READY' } };
+    for (const receipt of [undefined, {}, { ...positive, code:'ERR_CMS_00118' }, { ...positive, success:false },
+        { ...positive, acknowledged:false }, { ...positive, errors:['unconfirmed'] },
+        { ...positive, data:{ baselineCode:'elsewhere',readiness:'READY' } }, { ...positive, data:{ baselineCode:'axis' } }]) {
+        moduleInvocationHandler = async options => options.responseSelector(receipt);
+        await assert.rejects(service.status(request), { code:'ERR_BOF_00085' });
+        await assert.rejects(service.initiate(request), { code:'ERR_BOF_00085' });
+    }
+    moduleInvocationHandler = normalOwner;
     const tokenReader = NODICS.getInternalAuthToken;
     const tokenReads = [];
     const refreshes = [];
     const employee = Object.freeze({ tenant: 'new-enterprise',
-        authData: Object.freeze({ principalId: 'enterprise-admin', tokenType: 'access' }),
+        authData: Object.freeze({ principalId: 'employee-2', loginId: 'enterprise-admin', tokenType: 'access', principalType: 'human',
+            tenant: 'new-enterprise', entCode: 'new-enterprise' }), httpRequest: { headers: { authorization: 'Bearer enterprise-employee' } },
         query: Object.freeze({ tenant: 'forged', authorityTenant: 'forged' }) });
     CONFIG.get = key => key === 'defaultTenant' ? 'project-authority' : configured(key);
     NODICS.getInternalAuthToken = tenant => {
@@ -86,18 +126,25 @@ const request = { tenant: 'default', authData: { principalId: 'admin', tokenType
     };
     assert.strictEqual((await service.status(employee)).readiness, 'NOT_IMPORTED');
     assert.strictEqual(descriptor.header.Authorization, 'Bearer project-token');
+    assert.strictEqual(descriptor.tenant, 'project-authority');
     assert.strictEqual(descriptor.methodName, 'GET');
     assert.strictEqual(descriptor.requestBody, undefined);
     assert.deepStrictEqual(tokenReads, ['project-authority']);
     assert.deepStrictEqual(refreshes, ['project-authority']);
     assert.strictEqual((await service.initiate(employee)).readiness, 'PUBLICATION_PENDING');
     assert.strictEqual(descriptor.header.Authorization, 'Bearer employee-tenant-token');
+    assert.strictEqual(descriptor.tenant, 'new-enterprise');
     assert.strictEqual(descriptor.requestBody.requestedBy, 'enterprise-admin');
     assert.deepStrictEqual(tokenReads, ['project-authority', 'new-enterprise']);
     assert.deepStrictEqual(refreshes, ['project-authority', 'new-enterprise']);
     assert.strictEqual(employee.tenant, 'new-enterprise');
     NODICS.getInternalAuthToken = tenant => tenant === 'new-enterprise' ? 'employee-tenant-token' : undefined;
-    await assert.rejects(service.status(employee), error => error.code === 'AXIS_INITIALIZATION_INTERNAL_AUTH_UNAVAILABLE');
+    await assert.rejects(service.status(employee), error => error.code === 'ERR_BOF_00083');
+    const changing = { ...request, authData:{ ...request.authData } };
+    const count = tokenReads.length;
+    SERVICE.DefaultInternalAuthenticationProviderService.refreshInternalAuthTokens = async () => { changing.tenant = 'new-enterprise'; };
+    await assert.rejects(service.initiate(changing), { code:'ERR_BOF_00082' });
+    assert.equal(tokenReads.length,count);
     delete SERVICE.DefaultInternalAuthenticationProviderService;
     CONFIG.get = configured;
     NODICS.getInternalAuthToken = tokenReader;
@@ -117,7 +164,7 @@ const request = { tenant: 'default', authData: { principalId: 'admin', tokenType
         return true;
     });
     await assert.rejects(async () => service.status(Object.assign({}, request, { authData: { principalId: 'service', tokenType: 'service' } })),
-        error => error.code === 'AXIS_INITIALIZATION_HUMAN_REQUIRED');
+        error => error.code === 'ERR_BOF_00082');
     for (const transportFailure of [{ code: 'EOPENBREAKER' }, { code: 'ECONNREFUSED' }, { code: 'REMOTE_HTTP_503', httpStatus: 503 }]) {
         moduleInvocationHandler = async () => {
             const error = new Error('Opaque provider diagnostic');

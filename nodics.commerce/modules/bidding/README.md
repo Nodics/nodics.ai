@@ -1,5 +1,7 @@
 # Bidding
 
+Bidding sends auction funds requests with the original signed participant context to the operational `loyaltyApi` owner over HTTPS. nService resolves the receiver from the deployment graph. A deployment with a separately managed Loyalty endpoint can set `bidding.auction.loyaltyTarget.connectionName` to its reviewed connection. Each operation retains its tenant, Enterprise, reservation and idempotency key.
+
 Explicit [Enterprise participant transaction access](llm/contracts/participant-transaction-access.md)
 contributes parent-free owner roles without assigning users or qualifying finance.
 
@@ -21,10 +23,10 @@ negotiation; Pricing issues private accepted prices; Checkout performs normal
 reservation and payment. Domain accelerators consume these APIs and perform
 their own fulfillment after payment.
 
-All definitions, validation contracts and complete defaults belong to this
-module's `config/properties.js`. Later layers supply intentional overrides only;
-published offers, actual amounts, funding selections and receipts remain records.
-The capability remains disabled by default. Read the
+Bidding owns the reusable negotiation limits in `config/properties.js`. An active
+Bidding module on the OPERATIONAL receiver admits the exact Store through its
+approved policy. An explicit deployment denial takes precedence. Product owns
+offer eligibility. Amounts, funding choices and receipts remain owner records. Read the
 [contract](llm/contracts/README.md) and [examples](llm/examples/README.md).
 Run `npm test` in this module for participant isolation, generic products,
 enterprise scopes, retries, legacy records and negotiated-price checkout tests.
@@ -70,8 +72,9 @@ the original verified Cron credential to Commerce's bounded close-due API; it do
 not execute Commerce persistence under a CRON runtime role. Private auction events
 reuse Communication intents and Profile recipient proof, not a new delivery queue.
 See [auction notifications and consumers](llm/contracts/auction-notifications-and-consumers.md).
-Checkout composition and Circa account/purchase wiring remain coordinated owner work;
-the [auction contract](llm/contracts/auction-round-contract.md) specifies them.
+Checkout resumes the selected round through its original commitment. Circa reads
+private account history from Bidding and confirms the merchant Store and published
+round before displaying a marketplace auction. See the [auction contract](llm/contracts/auction-round-contract.md).
 
 The canonical owner CMS guide is `data/docs-v001`, selected by the documentation
 manifest section. It covers auctions, private offers, funds, grace, notifications,
@@ -82,5 +85,13 @@ hashes and derived metadata without installing it.
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-Route-category defaults belong to this capability; deployments supply only intentional overrides.
+Commerce supplies the shared category `commerceCustomer`.
+Deployment overrides belong at the layer that needs different behavior.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.bidding.accessDefinitions`.
+nImport can discover this module’s access definitions when the receiver selects
+an Init profile that includes access definitions from eligible peers. An explicit
+receiver contribution takes precedence. Discovery leaves release installation,
+EXPLICIT selection, tenant and destination checks with nImport. See
+[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

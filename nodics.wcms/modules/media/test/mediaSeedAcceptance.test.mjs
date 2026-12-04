@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module media/test/mediaSeedAcceptance.test
+ * @description Checks that Media seed acceptance resolves partner-owned manifests without a project-specific
+ *   name.
+ * @layer test
+ * @owner media
+ * @override Extend the media test fixtures and expectations when this owner contract changes.
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,10 +41,11 @@ function fixture(t, entries = [{ mediaCode: 'partner-banner', fileName: 'banner.
 }
 
 const configuration = { environment: 'partnerLocal', topology: { groups: { backends: [
-  { role: 'PLATFORM', server: 'identityRuntime', host: 'localhost', port: 1234 },
-  { role: 'WCMS_STAGED', server: 'authorRuntime', host: 'localhost', port: 1235 },
+  { role: 'PLATFORM', server: 'identityRuntime', host: 'localhost', port: 1234, httpsPort: 1244 },
+  { role: 'WCMS_STAGED', server: 'authorRuntime', host: 'localhost', port: 1235, httpsPort: 1245 },
 ] } } };
-const environment = { NODICS_AUTH_TOKEN: 'employee-fixture', AXIS_ORIGIN: 'http://ui.invalid', NODICS_ENTERPRISE_CODE: 'partner' };
+const environment = { NODICS_AUTH_TOKEN: 'employee-fixture', AXIS_ORIGIN: 'http://ui.invalid', AXIS_ENTERPRISE: 'partner',
+  NODICS_ACCEPTANCE_ORIGIN: 'https://other.invalid', NODICS_ENTERPRISE_CODE: 'other' };
 const checksum = crypto.createHash('sha256').update('<svg/>').digest('hex');
 
 test('independent partner manifests resolve without project-specific names and deduplicate identical assets', t => {
@@ -86,9 +96,14 @@ test('Staged upload proves content integrity and preserves employee and applicat
   const evidence = await runMediaSeedAcceptance({ ...input, configuration, environment, execute: true, log() {},
     fetch: async (url, options) => {
       requests++;
-      assert.equal(String(url), 'http://localhost:1235/nodics/media/v0/storage/upload');
+      assert.equal(String(url), 'https://localhost:1245/nodics/media/v0/storage/upload');
       assert.equal(options.headers.Authorization, 'Bearer employee-fixture');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers.Origin, 'http://ui.invalid');
       assert.equal(options.headers['x-enterprise-code'], 'partner');
+      const wire = new Request(url, options);
+      assert.match(wire.headers.get('content-type'), /^multipart\/form-data; boundary=/);
+      assert.equal((await wire.formData()).get('mediaCode'), 'partner-banner');
       assert.equal(options.body.get('businessPurpose'), 'PARTNER_CONTENT');
       assert.equal(options.body.get('ownerReference'), 'partner-page');
       assert.equal(await options.body.get('file').text(), '<svg/>');
@@ -117,13 +132,16 @@ test('missing employee tokens stop before upload and successful login retains sc
   await assert.rejects(runMediaSeedAcceptance({ ...input, fetch: async url => {
     routes.push(String(url));
     return Response.json({ data: {} });
-  } }), /returned no employee auth token/);
+  } }), /returned no employee token/);
   assert.equal(routes.length, 2);
-  assert.ok(routes.every(url => url.startsWith('http://localhost:1234/nodics/profile/')));
+  assert.ok(routes.every(url => url.startsWith('https://localhost:1244/nodics/profile/')));
   let calls = 0;
   await runMediaSeedAcceptance({ ...input, fetch: async (url, options) => {
     calls++;
     if (calls === 1) {
+      assert.equal(String(url), 'https://localhost:1244/nodics/profile/v0/employee/browser/authenticate');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers['Content-Type'], 'application/json');
       assert.deepEqual(JSON.parse(options.body), { loginId: 'partner', password: 'fixture-only' });
       return Response.json({ data: { authToken: 'issued-employee' } });
     }
@@ -131,6 +149,19 @@ test('missing employee tokens stop before upload and successful login retains sc
     return Response.json({ data: { code: 'partner-banner', checksum, checksumAlgorithm: 'sha256' } });
   } });
   assert.equal(calls, 2);
+});
+
+test('missing secure Platform or Staged placement rejects before transmitting credentials or bytes', async t => {
+  for (const role of ['PLATFORM', 'WCMS_STAGED']) {
+    const config = structuredClone(configuration);
+    delete config.topology.groups.backends.find(receiver => receiver.role === role).httpsPort;
+    let calls = 0;
+    await assert.rejects(runMediaSeedAcceptance({ ...fixture(t), configuration: config, execute: true,
+      environment: { AXIS_ORIGIN: 'https://ui.invalid', AXIS_PASSWORD: 'fixture-only' }, log() {},
+      fetch: async () => { calls++; },
+    }), /configured HTTPS endpoint/);
+    assert.equal(calls, 0);
+  }
 });
 
 test('execution opt-in and complete local preflight precede network access; help is inert', async t => {

@@ -9,7 +9,13 @@
 
  */
 
-/** @module editorial/test/helpers/editorialOnlineTargetFixture @description Independent transactional generated-service ports for Editorial Online target failure/concurrency tests; no runtime or customer database access. @layer test @owner editorial */
+/**
+ * @module editorial/test/helpers/editorialOnlineTargetFixture
+ * @description Independent transactional generated-service ports for Editorial Online target failure/concurrency tests; no runtime or customer database access.
+ * @layer test
+ * @owner editorial
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const target = require('../../src/service/defaultEditorialPublicationTargetService');
@@ -81,7 +87,7 @@ function fixture(t) {
         get: async request => {
             const current = context(request, store, 'get');
             const rows = [...current[store].values()].filter(row => match(row, request.query));
-            return fault(store, 'get', request, undefined, { code: 'SUC_FIND_00000', result: structuredClone(rows.slice(0, request.searchOptions.limit)) });
+            return fault(store, 'get', request, undefined, { code: 'SUC_FIND_00000', result: structuredClone(rows.slice(0, request.searchOptions.pageSize)) });
         },
         save: async request => {
             const current = context(request, store, 'save');
@@ -112,7 +118,7 @@ function fixture(t) {
                 current[store].set(row.code, row); current.changed.add(store + ':' + row.code);
                 state.writes.push({ store, operation: 'update', code: row.code });
             }
-            return fault(store, 'update', request, row, { code: 'SUC_UPD_00000', result: { modifiedCount: previous ? 1 : 0 } });
+            return fault(store, 'update', request, row, { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: previous ? 1 : 0, modifiedCount: previous ? 1 : 0 } });
         }
     });
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };

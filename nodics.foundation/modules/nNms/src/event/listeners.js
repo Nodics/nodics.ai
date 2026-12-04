@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nNms/src/event/listeners
- * @description Documents nNms listeners module behavior.
+ * @description Registers node-up and node-down callbacks for active NMS runtimes.
  * @layer event
- * @owner nNms
+ * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
@@ -27,11 +27,6 @@ module.exports = {
         handleNodeUpEvent: {
             event: 'nodeUpEvent',
             listener: 'DefaultNodeUpHandlerService.handleNodeUp'
-        },
-
-        handleResponsibilityRequestEvent: {
-            event: 'handleResponsibilityRequest',
-            listener: 'DefaultResponsibilityRequestHandlerService.handleResponsibilityRequest'
         }
     }
 };

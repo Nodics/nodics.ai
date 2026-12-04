@@ -8,5 +8,29 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module baseCommerce/config/properties @description Reserves layered Base Commerce composition configuration. @layer config @owner baseCommerce */
-module.exports = {};
+/**
+ * @module baseCommerce/config/properties
+ * @description Selects the standard Base Commerce Staged publication receivers.
+ * @layer config
+ * @owner baseCommerce
+ * @override Extend the required settings in the customer module or deployment layer that consumes them. The baseCommerce defaults remain the base.
+ */
+module.exports = {
+  apiExposure: {
+    categories: {
+      $config: "context",
+      name: "publication",
+      cases: {
+        STAGED: {
+          productPublicationSource: { receiverSelected: true },
+          pricingPublicationAuthoring: { receiverSelected: true },
+          taxPublicationAuthoring: { receiverSelected: true },
+          inventoryPublicationAuthoring: { receiverSelected: true },
+          promotionPublicationAuthoring: { receiverSelected: true },
+        },
+        ONLINE: {},
+        OPERATIONAL: {},
+      },
+    },
+  },
+};

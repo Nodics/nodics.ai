@@ -1,0 +1,79 @@
+{
+  "contractVersion": 2,
+  "module": "contactSubmission",
+  "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.1",
+      "displayName": "contactSubmission permissionCatalogue",
+      "description": "Explicit contactSubmission identity definitions; create missing records and preserve existing Axis-managed authority.",
+      "owningDomain": "contactSubmission",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/contactSubmissionPermissionHeader.js": "10aafe6e08db60526f9338a49c6acd0286e4937bd7a9ae075e49d5fcdc5e0b0d",
+        "init-v001/records/identity/contactSubmissionPermissionData.js": "49e0bdd20a2d301b5b1a0a008ca861160c102d0056b16f6d4d4e14dad0d4755f"
+      }
+    },
+    "documentation": {
+      "kind": "CONTENT_PACK",
+      "contentPath": "docs-v001",
+      "pack": "contactSubmission",
+      "version": "0.0.2",
+      "owningDomain": "documentation",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "installationPolicy": "OPTIONAL_AXIS_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "sourceMode": "cms-records",
+      "sourceAuthority": "data/docs-v001/records/documentation",
+      "sites": [
+        "nodicsDocumentationSite"
+      ],
+      "accessMode": "PUBLIC",
+      "pages": 1,
+      "components": 1,
+      "routes": 1,
+      "releaseChecksum": "3ecc790207aa42c9d5723de3227658ef089e02365ccbe9942e758630386c1b03",
+      "generatedHashes": {
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002NodeData.js": "8754a7e7f03797925e70de6f05d181e0a0b12d152f7cd00b2ed41893a07f1816",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002PageMetadataData.js": "2cb91cdd0ac27b76fbf536e06aba799ab5a0e31d8f022981f108031ba00ddbcb",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002PublicationStateData.js": "c29068e108b2694d94df7119f1021e7b86550622c98435b027b66db2a71031dc",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002SearchMetadataData.js": "dd45dc383dbb8d4e5286b40a5e28e1c2dae91ba70c6946573f9d8c595521ef4c",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002ComponentData.js": "b69396f352b3fa62baaf601e6dbea3b155c509797317230339e61f5fe201cbc5",
+        "docs-v001/records/documentation/contactSubmissionDocumentationPageData.js": "3f2001f41c55e57157b99ed4b4ef5eea5d05cf55b4398ae560fb3da777a52b6d",
+        "docs-v001/records/documentation/contactSubmissionDocumentationRelease002RouteData.js": "64167e2252c706432962e6c2c6d5759c02d5b31462b8155055376bb99c12ca7a",
+        "docs-v001/headers/100_contactSubmissionDocumentationRelease002ContentPackHeader.js": "5ae9670981448035abe8cb236d9cffb4491319dbfbfc48c036f886cc733efd24"
+      },
+      "includes": [
+        {
+          "manifestPack": "nodics.docs",
+          "source": {
+            "type": "LOCAL_SIBLING",
+            "repositoryName": "nodics.ai",
+            "manifestPath": "nodics.docs/data/manifest.json",
+            "manifestSection": "foundation"
+          }
+        }
+      ]
+    }
+  }
+}

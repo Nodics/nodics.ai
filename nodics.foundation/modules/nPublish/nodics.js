@@ -13,7 +13,7 @@
  * @module nPublish/module/nodics
  * @description Publish module lifecycle entrypoint for staged-to-online data promotion capabilities.
  * @layer module
- * @owner nPublish
+ * @owner publish
  * @override Project modules may contribute later lifecycle hooks for custom publishing behavior.
  */
 module.exports = {

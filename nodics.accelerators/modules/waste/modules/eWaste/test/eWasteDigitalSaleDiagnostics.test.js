@@ -11,7 +11,9 @@
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
-/** @module eWaste/test/eWasteDigitalSaleDiagnostics @description Exercises real layered status registration, NodicsError and private response serialization without native calls. @layer test @owner eWaste */
+/** @module eWaste/test/eWasteDigitalSaleDiagnostics @description Exercises real layered status registration, NodicsError and private response serialization without native calls. @layer test @owner eWaste
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const test = require("node:test"), assert = require("node:assert/strict"), path = require("node:path");
 const merge = require("lodash/merge");
 const root = path.resolve(__dirname, "../../../../../..");

@@ -9,6 +9,14 @@
 
  */
 
+/**
+ * @module nodics.localization/test/localizationCustomizationContract.test
+ * @description Checks custom context and runtime bundle selection through the existing Localization client.
+ * @layer test
+ * @owner nodics.localization
+ * @override Extend the nodics.localization test fixtures and expectations when this owner contract changes.
+ */
+
 const assert = require('assert');
 
 global.CONFIG = { get: () => ({ client: {

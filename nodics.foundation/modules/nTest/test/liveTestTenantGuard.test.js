@@ -50,4 +50,21 @@ assert.strictEqual(collectTenantGuardFailures({
     }
 }).length, 0);
 
+// Run only the guard in a child so test arguments and settings cannot leak into other suites.
+const { spawnSync } = require('node:child_process');
+const runner = require.resolve('../src/service/tooling/defaultGeneratedAccessPolicyLiveTestRunnerService');
+const guard = args => spawnSync(process.execPath, ['-e', 'require(process.argv[1]).validateGuard()', runner, ...args], {
+    encoding: 'utf8',
+    env: {
+        NODICS_TEST_ENABLE_ACCESS_POLICY_LIVE: 'true', NODICS_TEST_TENANT: 'isolated',
+        NODICS_TEST_ENTERPRISE: 'exercise', NODICS_TEST_POLICY_TENANT: 'isolated',
+        NODICS_TEST_BASE_URL: 'https://invalid.example', NODICS_TEST_TOKEN: 'fixture'
+    }
+});
+const scoped = guard(['--module=owner', '--schema=item']);
+assert.equal(scoped.status, 0, scoped.stderr);
+const incomplete = guard(['--module=owner']);
+assert.equal(incomplete.status, 1);
+assert.match(incomplete.stderr, /--module=<moduleName> and --schema=<schemaName>/);
+
 console.log('Live generated test tenant guard validated');

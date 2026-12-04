@@ -9,6 +9,8 @@
 
  */
 
+const structure = require('../generation/defaultStructureGeneratorService');
+const source = require('../../../../nConfig/src/utils/utils');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,8 +21,9 @@ const crypto = require('crypto');
  * @description Materializes an ephemeral, tooling-owned runtime composition so
  * framework clean/build gates can evaluate every runtime product group without
  * depending on a customer project or committing a production server to nodics.ai.
- * @layer tooling
+ * @layer service
  * @owner nTooling
+ * @override A later active module can extend DefaultRepositoryBuildCompositionService through the service loader using the same artifact name.
  */
 module.exports = {
     /**
@@ -52,10 +55,16 @@ module.exports = {
     /** Creates one standard runtime package. @param {string} root Root. @param {Object} definition Definition. @returns {void} */
     writeModule: function (root, definition) {
         this.writeFile(path.join(root, 'package.json'), definition.packageJson);
-        this.writeFile(path.join(root, 'nodics.js'), 'module.exports = { init: function () { return Promise.resolve(true); }, postInit: function () { return Promise.resolve(true); } };\n');
-        this.writeFile(path.join(root, 'config', 'properties.js'), 'module.exports = ' + JSON.stringify(definition.properties || {}, null, 2) + ';\n');
-        this.writeFile(path.join(root, 'config', 'prescripts.js'), 'module.exports = {};\n');
-        this.writeFile(path.join(root, 'config', 'postscripts.js'), 'module.exports = {};\n');
+        const owner = definition.packageJson.name;
+        this.writeFile(path.join(root, 'nodics.js'), structure.nodicsFile(owner));
+        const documentation = source.generatedSourceDocumentation({
+            moduleName: owner + '/config/properties', description: 'Binds the isolated repository build to its declared runtime and dependencies.',
+            layer: 'config', owner, override: 'Change the repository build composition at its nTooling owner and regenerate the fixture.'
+        });
+        this.writeFile(path.join(root, 'config', 'properties.js'), source.getCopywriteComment() + documentation +
+            'module.exports = ' + JSON.stringify(definition.properties || {}, null, 2) + ';\n');
+        this.writeFile(path.join(root, 'config', 'prescripts.js'), structure.lifecycleFile(owner, 'prescripts'));
+        this.writeFile(path.join(root, 'config', 'postscripts.js'), structure.lifecycleFile(owner, 'postscripts'));
     },
 
     /**
@@ -108,7 +117,7 @@ module.exports = {
         const existingProperties = path.join(environmentRoot, 'config', 'properties.js');
         let existing = {};
         if (options.persistent === true && fs.existsSync(existingProperties)) {
-            existing = JSON.parse(fs.readFileSync(existingProperties, 'utf8').replace(/^module.exports\s*=\s*/, '').trim().replace(/;$/, ''));
+            existing = JSON.parse(fs.readFileSync(existingProperties, 'utf8').replace(/^(?:\s*\/\*[\s\S]*?\*\/)*\s*module\.exports\s*=\s*/, '').trim().replace(/;$/, ''));
         }
         const existingPepper = existing.authSecurity && existing.authSecurity.apiKey && existing.authSecurity.apiKey.pepper;
         const existingSecret = existing.authSecurity && existing.authSecurity.jwt && existing.authSecurity.jwt.secret;
@@ -148,11 +157,11 @@ module.exports = {
         });
         const serverPackage = metadata('repositoryBuildServer', '9000.20', 'server', 'Repository Build Server');
         serverPackage.nodics.extends = runtimeGroups.slice();
+        serverPackage.nodics.activeModules = { groups: [], modules: ['nTest', 'nodics.repository-build'] };
         this.writeModule(serverRoot, {
             packageJson: serverPackage,
             properties: {
                 runtimeRole: { publication: 'OPERATIONAL' },
-                activeModules: { groups: [], modules: ['nTest', 'nodics.repository-build'] },
                 servers: { default: { endpoint: { httpHost: '127.0.0.1', httpPort: 4399, httpsHost: '127.0.0.1', httpsPort: 4398 } } }
             }
         });

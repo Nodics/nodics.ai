@@ -9,5 +9,11 @@
 
  */
 
-/** @module paymentCore/config/postscripts @layer config @owner paymentCore */
+/**
+ * @module paymentCore/config/postscripts
+ * @description Reserves the extension point for paymentCore post-start scripts. This file contributes no entries.
+ * @layer config
+ * @owner paymentCore
+ * @override Later configuration layers can contribute entries at this extension point.
+ */
 module.exports = {};

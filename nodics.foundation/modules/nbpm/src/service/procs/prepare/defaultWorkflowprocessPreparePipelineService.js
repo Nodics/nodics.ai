@@ -9,15 +9,16 @@
 
  */
 
-const _ = require('lodash');
 
 /**
  * @module nodics.foundation/modules/nbpm/src/service/procs/prepare/defaultWorkflowprocessPreparePipelineService
  * @description Implements nbpm default workflowprocess prepare pipeline service business behavior and extension logic.
  * @layer service
- * @owner nbpm
+ * @owner bpm
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { isCompleteGeneratedFind } = require('../../../../../nDatabase/database/src/utils/utils');
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -128,37 +129,35 @@ module.exports = {
 
      */
 
-    loadSchemaModel: function (request, response, process) {
-        this.LOG.debug('Loading schema item for triggered workflow');
-        let carrierData = request.data.carrier;
-        if (carrierData.items && carrierData.items.length > 0) {
-            let itemCodes = carrierData.items.map((item, index) => {
-                return item.originalCode || item.code;
-            });
-            request.schemaService.get({
-                tenant: request.tenant,
-                searchOptions: {
-                    projection: { _id: 0 }
-                },
-                query: {
-                    code: {
-                        $in: itemCodes
-                    }
-                }
-            }).then(success => {
-                if (success.result && success.result.length > 0) {
-                    request.schemaModels = success.result;
-                    process.nextSuccess(request, response);
-                } else {
-                    process.error(request, response, new CLASSES.WorkflowError('Schema item not found for code: ' + itemCodes));
-                }
-            }).catch(error => {
-                process.error(request, response, new CLASSES.WorkflowError(error, 'Could not load item for the workflow: ' + itemCodes));
-            });
-        } else {
-            process.nextSuccess(request, response);
+    loadSchemaModel: async function (request, response, process) {
+        const items = request.data.carrier.items || [];
+        if (!items.length) return process.nextSuccess(request, response);
+        const codes = items.map(item => item?.originalCode || item?.code);
+        const pageSize = CONFIG.get('defaultPageSize');
+        if (codes.some(code => typeof code !== 'string' || !code) || new Set(codes).size !== codes.length ||
+            !Number.isSafeInteger(pageSize) || pageSize < 1) {
+            return process.error(request, response, new CLASSES.WorkflowError('Invalid workflow carrier selection'));
         }
-
+        const models = [];
+        try {
+            for (let offset = 0; offset < codes.length; offset += pageSize) {
+                const selected = codes.slice(offset, offset + pageSize);
+                const receipt = await request.schemaService.get({
+                    tenant: request.tenant, authData: request.authData, options: { skipItemCache: true },
+                    searchOptions: { pageNumber: 1, pageSize: selected.length, projection: { _id: 0 } },
+                    query: { code: { $in: selected } }
+                });
+                if (!isCompleteGeneratedFind(receipt, selected.length) || receipt.result.length !== selected.length ||
+                    receipt.result.some(row => !selected.includes(row.code) || (row.tenant !== undefined && row.tenant !== request.tenant))) {
+                    throw new CLASSES.WorkflowError('Incomplete original workflow carrier records');
+                }
+                models.push(...receipt.result);
+            }
+        } catch (error) {
+            return process.error(request, response, new CLASSES.WorkflowError(error, 'Could not load the original workflow carrier records'));
+        }
+        request.schemaModels = models;
+        return process.nextSuccess(request, response);
     },
     /**
      * Retrieves search service information.
@@ -214,15 +213,16 @@ module.exports = {
      */
     validateresponse: function (request, response, process) {
         this.LOG.debug('Validating loaded response, number of models');
-        let carrierData = request.data.carrier;
-        if ((carrierData.items && carrierData.items.length > 0) && (request.schemaModels && request.schemaModels.length === carrierData.items.length)) {
-            if (request.schemaModels && request.schemaModels.length === carrierData.items.length) {
-                process.nextSuccess(request, response);
-            } else {
-                process.error(request, response, new CLASSES.WorkflowError('Item count mismatch in carrier items and loaded items'));
+        const items = request.data.carrier.items || [];
+        if (items.length) {
+            const expected = new Set(items.map(item => item.originalCode || item.code));
+            const models = request.schemaModels || [];
+            const loaded = new Set(models.map(model => model.code));
+            if (expected.size !== items.length || models.length !== items.length ||
+                loaded.size !== expected.size || [...expected].some(code => !code || !loaded.has(code))) {
+                return process.error(request, response, new CLASSES.WorkflowError('Carrier items do not match the loaded schema items'));
             }
-        } else {
-            process.nextSuccess(request, response);
         }
+        process.nextSuccess(request, response);
     }
 };

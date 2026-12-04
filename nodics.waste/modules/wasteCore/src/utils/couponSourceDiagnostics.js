@@ -13,7 +13,8 @@
 'use strict';
 /** @module wasteCore/utils/couponSourceDiagnostics
  * @description Exact Digital source-failure wire allowlist. Values are static diagnostics, never authority.
- * @owner wasteCore @layer utility
+ * @owner wasteCore @layer module
+ * @override This helper is imported by its owner. Customize the calling capability through its supported extension point.
  */
 const messages = Object.freeze(Object.fromEntries([
   'GATES', 'AUTH', 'ALLOCATION', 'GRANT', 'COUPON', 'ALLOCATION_BINDING',

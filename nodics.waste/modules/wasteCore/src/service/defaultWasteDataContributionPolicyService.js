@@ -97,7 +97,7 @@ module.exports = {
         entries.forEach((entry) => {
             if (!entry.options || entry.options.enabled !== true) this.fail('ERR_WASTE_DATA_CONTRIBUTION_DISABLED', entry.entryName + ' must be explicitly enabled');
             if (entry.options.operation !== 'saveAll') this.fail('ERR_WASTE_DATA_CONTRIBUTION_OPERATION', entry.entryName + ' must use saveAll for idempotent code-based contribution');
-            if (!allowedSchemaNames.includes(entry.options.schemaName)) this.fail('ERR_WASTE_DATA_CONTRIBUTION_SCHEMA', entry.entryName + ' targets unsupported Waste schema ' + entry.options.schemaName);
+            if (!this.allowedSchemaNames.includes(entry.options.schemaName)) this.fail('ERR_WASTE_DATA_CONTRIBUTION_SCHEMA', entry.entryName + ' targets unsupported Waste schema ' + entry.options.schemaName);
             if (entry.query && Object.prototype.hasOwnProperty.call(entry.query, 'tenant')) this.fail('ERR_WASTE_DATA_CONTRIBUTION_SCOPE', entry.entryName + ' must not scope imports by tenant');
             if (!entry.query || entry.query.code !== '$code') this.fail('ERR_WASTE_DATA_CONTRIBUTION_QUERY', entry.entryName + ' must use code as the idempotent contribution key');
         });
@@ -115,8 +115,8 @@ module.exports = {
     /** Requires a stable record code and supported layer while rejecting foreign capability and runtime-scope fields. */
     validateRecord: function (record, layerKind) {
         if (!record || !record.code) this.fail('ERR_WASTE_DATA_RECORD_CODE', 'Waste contribution records require a stable code');
-        if (layerKind && !layerPrecedence.includes(layerKind)) this.fail('ERR_WASTE_DATA_LAYER_KIND', 'Waste contribution layer is not supported');
-        forbiddenRecordFields.forEach((fieldName) => {
+        if (layerKind && !this.layerPrecedence.includes(layerKind)) this.fail('ERR_WASTE_DATA_LAYER_KIND', 'Waste contribution layer is not supported');
+        this.forbiddenRecordFields.forEach((fieldName) => {
             if (Object.prototype.hasOwnProperty.call(record, fieldName)) this.fail('ERR_WASTE_DATA_RECORD_FIELD', 'Waste contribution record must not own ' + fieldName);
         });
         return record;
@@ -125,13 +125,14 @@ module.exports = {
     /** Merges validated contributions in declared layer order and retains provenance for each effective code. */
     resolveByCode: function (contributions) {
         let effective = {};
-        (contributions || []).slice().sort(function (left, right) {
-            let leftIndex = layerPrecedence.indexOf(left.layerKind);
-            let rightIndex = layerPrecedence.indexOf(right.layerKind);
-            return (leftIndex === -1 ? layerPrecedence.length : leftIndex) - (rightIndex === -1 ? layerPrecedence.length : rightIndex);
-        }).forEach(function (contribution) {
-            (contribution.records || []).forEach(function (record) {
-                module.exports.validateRecord(record, contribution.layerKind);
+        const precedence = this.layerPrecedence;
+        (contributions || []).slice().sort((left, right) => {
+            let leftIndex = precedence.indexOf(left.layerKind);
+            let rightIndex = precedence.indexOf(right.layerKind);
+            return (leftIndex === -1 ? precedence.length : leftIndex) - (rightIndex === -1 ? precedence.length : rightIndex);
+        }).forEach(contribution => {
+            (contribution.records || []).forEach(record => {
+                this.validateRecord(record, contribution.layerKind);
                 effective[record.code] = Object.assign({}, record, {
                     _contributionLayer: contribution.layerKind,
                     _contributionModule: contribution.moduleName

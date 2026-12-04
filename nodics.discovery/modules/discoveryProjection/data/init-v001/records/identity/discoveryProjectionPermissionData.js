@@ -10,7 +10,13 @@
  */
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module discoveryProjection/data/permissionCatalogue @description Explicit permission vocabulary for existing internal operations; grants remain Profile-owned. @layer data @owner discoveryProjection */
+/**
+ * @module discoveryProjection/data/init-v001/records/identity/discoveryProjectionPermissionData
+ * @description Explicit permission vocabulary for existing internal operations; grants remain Profile-owned.
+ * @owner discoveryProjection
+ * @layer data
+ * @override Extend the Discovery Projection permission catalogue dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = {
   "record0": {
     "code": "discovery.projection.read",

@@ -11,6 +11,13 @@
 
 'use strict';
 
+/**
+ * @module redisCache/test/fixtures/documentationReviewPredecessor/docs-v001/records/documentation/redisCacheDocumentationRouteData
+ * @description Preserves the canonical CMS route and page relationships used by the archived content pack.
+ * @owner redisCache
+ * @layer test
+ * @override Use a successor fixture to review changed content. Preserve the exact historical member for checksum replay.
+ */
 /** @description Canonical module-owned documentation CMS component records. */
 module.exports = {
   "nodicsDocsRoutefoundationRedisProviderOperations": {

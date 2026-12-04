@@ -11,6 +11,7 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+const { isCopilotModuleTarget } = require("../../../copilotCore/src/utils/utils");
 
 /**
  * @module copilotCapability/service/DefaultCopilotOrderNotificationInspectionService
@@ -97,12 +98,7 @@ module.exports = {
       ) ||
       !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(settings.connectionName || "") ||
       settings.connectionName === "default" ||
-      !/^[A-Z][A-Z0-9_]{0,63}$/.test(
-        settings.targetAuthority?.runtimeRole || "",
-      ) ||
-      Object.keys(settings.targetAuthority || {}).some(
-        (key) => key !== "runtimeRole",
-      ) ||
+      !isCopilotModuleTarget(settings.targetAuthority, "OPERATIONAL") ||
       !Array.isArray(settings.scopes) ||
       settings.scopes.length > 1000
     )
@@ -288,6 +284,8 @@ module.exports = {
     let response;
     try {
       response = await SERVICE.DefaultModuleService.invokeModule({
+        secureTransport: { required: true },
+        followRedirects: false,
         moduleName: "digitalCore",
         connectionName: binding.connectionName,
         targetAuthority: binding.targetAuthority,

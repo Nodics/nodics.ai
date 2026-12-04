@@ -9,5 +9,11 @@
 
  */
 
-/** @module inventory/src/utils/enums @description Reserves the canonical Inventory enum registry without duplicating lifecycle status definitions. @layer utils @owner inventory */
+/**
+ * @module inventory/src/utils/enums
+ * @description Reserves the canonical Inventory enum registry without duplicating lifecycle status definitions.
+ * @layer config
+ * @owner inventory
+ * @override A later active module can contribute enumerations at the same registry path.
+ */
 module.exports = {};

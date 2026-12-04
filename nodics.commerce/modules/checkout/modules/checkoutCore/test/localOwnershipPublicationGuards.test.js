@@ -10,7 +10,14 @@
  */
 
 "use strict";
-/** @module checkoutCore/test/localOwnershipPublicationGuards @description Exercises Commerce local admission with the actual DMS ownership boundary and isolated authority doubles; no servers or persistence. @layer test @owner checkoutCore */
+/**
+ * @module checkoutCore/test/localOwnershipPublicationGuards
+ * @description Exercises Commerce local admission with the actual DMS ownership boundary and isolated
+ *   authority doubles; no servers or persistence.
+ * @layer test
+ * @owner checkoutCore
+ * @override Extend the checkoutCore test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const path = require("node:path"), root = path.resolve(__dirname, "../../../../../..");
 const load = file => require(path.join(root, file));
@@ -44,7 +51,7 @@ function fixture(t, moduleName) {
     : key === "inventory" ? { publication: { runtimeRole: state.inventoryPublication } } : policy };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
   global.SERVICE = {
-      DefaultPaymentProviderSelectionService: { resolve: (...args) => require('../../../../payment/modules/paymentCore/src/service/defaultPaymentProviderSelectionService').resolve.call({ configuration: () => require('../../../../payment/modules/paymentCore/config/properties').paymentCore }, ...args) },
+      DefaultPaymentProviderSelectionService: require('./paymentOwnerFixture').selection,
     DefaultModuleService: dms,
     DefaultRouterService: { getModuleServerConfig: name => ({ getOptions: () => ({ remoteOnly: name !== moduleName || state.remoteOnly }) }) },
     DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => [], isPermissionGranted: () => state.permission },
@@ -83,25 +90,23 @@ for (const [moduleName, label, invoke] of cases) {
     }
   });
 }
-test("Checkout sandbox capture keeps exact adapter qualification and explicit local operational ownership", async t => {
-  const f = fixture(t, "checkoutCore"), ports = owner("checkout/modules/checkoutCore", "defaultCheckoutPlacementPortsService");
-  const adapter = {}, policy = { enabled: true, sandboxOnly: true, liveQualified: false, maturity: "OFFLINE_CONFORMANCE" };
-  const get = CONFIG.get; CONFIG.get = key => key === "stripeProvider" ? policy : get(key);
-  SERVICE.DefaultStripeSandboxAdapterService = adapter;
-  SERVICE.DefaultPaymentExecutionService = { execute: async r => r };
-  const boundary = { ...ports, serviceAuthData: r => r.authData, paymentAdapter: () => adapter };
-  const capture = boundary.create().capturePayment;
-  const run = () => capture({ ...f.request, payload: { cartCode: "cart" } }, { code: "order" }, { methodCode: "CARD", providerCode: "stripe-sandbox" });
-  assert.equal((await run()).sandboxMode, "LOCAL_SANDBOX_DEMO");
+test("Fresh Stripe sandbox selection requires qualified local operational deployment", async t => {
+  const f = fixture(t, "stripeProvider");
+  const owner = require("./paymentOwnerFixture").selection;
+  SERVICE.DefaultStripeSandboxAdapterService = ownerAdapter();
+  const get = CONFIG.get;
+  CONFIG.get = key => key === "environment" ? { class: "LOCAL" } : get(key);
+  assert.equal(owner.newIntent("CARD").paymentMode, "LOCAL_SANDBOX_DEMO");
   for (const publication of ["STAGED", "ONLINE", undefined]) {
-    f.state.publication = publication; assert.equal((await run()).sandboxMode, undefined);
+    f.state.publication = publication;
+    assert.throws(() => owner.newIntent("CARD"), /available/);
   }
-  f.state.publication = "OPERATIONAL"; f.state.remoteOnly = true;
-  assert.equal((await run()).sandboxMode, undefined);
-  f.state.remoteOnly = false; f.state.active = false;
-  assert.equal((await run()).sandboxMode, undefined);
-  f.state.active = true; policy.liveQualified = true;
-  assert.equal((await run()).sandboxMode, undefined);
-  policy.liveQualified = false; SERVICE.DefaultStripeSandboxAdapterService = {};
-  assert.equal((await run()).sandboxMode, undefined);
+  f.state.publication = "OPERATIONAL";
+  CONFIG.get = key => key === "environment" ? { class: "PRODUCTION" } : get(key);
+  assert.throws(() => owner.newIntent("CARD"), /available/);
+  assert.throws(() => owner.newIntent("WALLET"), /available/);
 });
+
+function ownerAdapter() {
+  return require("../../../../payment/modules/paymentProviders/modules/stripeProvider/src/service/defaultStripeSandboxAdapterService");
+}

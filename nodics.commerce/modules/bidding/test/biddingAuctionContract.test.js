@@ -9,7 +9,15 @@
 
  */
 "use strict";
-/** @module bidding/test/biddingAuctionContract @description Exercises persisted auction CAS and recovery with isolated owner-port doubles; no live providers or database. @layer test @owner bidding */
+/**
+ * @module bidding/test/biddingAuctionContract
+ * @description Exercises persisted auction CAS and recovery with isolated owner-port doubles; no live
+ *   providers or database.
+ * @layer test
+ * @owner bidding
+ * @override Extend the bidding test fixtures and expectations when this owner contract changes.
+ */
+const { intentCode: communicationIntentCode } = require("../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const test = require("node:test"), assert = require("node:assert/strict");
 const auctions = require("../src/service/defaultBiddingAuctionService");
 const closing = require("../src/service/defaultBiddingCloseService");
@@ -42,17 +50,24 @@ function matches(row, query) {
 }
 function repository(rows) {
   return {
-    get: async (r) => ({ result: [...rows.values()].filter((row) => matches(row, r.query))
-      .sort((a, b) => a.code.localeCompare(b.code)).slice(0, r.searchOptions?.pageSize).map((row) => structuredClone(row)) }),
+    get: async r => {
+      const rowsForQuery = [...rows.values()].filter(row => matches(row, r.query)).sort((a, b) => a.code.localeCompare(b.code));
+      return { code: 'SUC_FIND_00000', count: rowsForQuery.length,
+        result: rowsForQuery.slice(0, r.searchOptions?.pageSize).map(row => structuredClone(row)) };
+    },
     save: async ({ model }) => {
       if (rows.has(model.code) || (model.listingKey && [...rows.values()].some((row) => row.listingKey === model.listingKey))) throw Error("duplicate");
-      rows.set(model.code, structuredClone(model));
+      const inserted = structuredClone(model);
+      if (model.listingKey) inserted.revision = 1;
+      rows.set(model.code, inserted);
+      return { code: "SUC_SAVE_00000", result: structuredClone(inserted) };
     },
     update: async ({ query, model }) => {
       const old = rows.get(query.code);
       if (!old || !matches(old, query)) throw Error("revision conflict");
       if (hooks.beforeWrite) await hooks.beforeWrite(model, old);
       rows.set(old.code, structuredClone({ ...old, ...model, revision: old.revision + 1 }));
+      return { code: "SUC_UPD_00000", result: { matchedCount: 1, modifiedCount: 1 } };
     },
   };
 }
@@ -228,6 +243,7 @@ function ownerPorts() {
     reconcileCheckout: async () => hooks.reconciliation,
   };
 }
+global.UTILS = { ...global.UTILS, ...require('../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
 test.beforeEach(() => {
   records = new Map(); quotes = new Map(); funds = new Map(); effects = []; replay = new Map(); hooks = {};
   grants = ["commerce.bid.participate", "commerce.bid.manage"]; denies = [];
@@ -241,8 +257,15 @@ test.beforeEach(() => {
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
   global.SERVICE = {
     DefaultBiddingService: negotiations, DefaultBiddingIdentityService: identities, DefaultBiddingOfferService: offers,
+    DefaultBiddingStorePolicyService: { ...require("../src/service/defaultBiddingStorePolicyService"), read: async () => null },
     DefaultBiddingAuctionService: auctions, DefaultBiddingCloseService: closing,
     DefaultBiddingAuctionNotificationService: notifications,
+    DefaultDeploymentModuleOwnershipService: { staticModuleReceiver: (moduleName, authority) => {
+      assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+      if (moduleName === 'commsApi') return { connectionName: 'notificationDeliveryPeer' };
+      assert.equal(moduleName, 'bidding');
+      return { connectionName: 'commerce' };
+    } },
     DefaultBiddingAuctionRoundService: repository(records), DefaultPriceQuoteService: repository(quotes),
     DefaultBiddingAuctionPortsService: { ...adapter, ...ownerPorts() },
     DefaultCommerceParticipantSpendService: { evaluateAuction: async (_request, { command }) => ({
@@ -266,6 +289,63 @@ test.beforeEach(() => {
     return require('../src/controller/defaultBiddingController').closeDueAuctions({ ...scheduler(),
       httpRequest: { body: call.requestBody, headers: { authorization: call.header.Authorization } } });
   };
+});
+test('Auction notification delivery selects the operational Communication owner or its intentional connection', async () => {
+  const input = scheduler();
+  Object.assign(policy.auction.notifications, { enabled: true, qualified: true });
+  const calls = [];
+  SERVICE.DefaultModuleService.invokeModule = async call => { calls.push(call); return { result: { confirmed: true } }; };
+  SERVICE.DefaultLoggerService = { runSensitiveOperation: (_request, action) => action() };
+  const send = () => notifications.rpc(input, 'commsApi', '/internal/communications', {}, notifications.policy(input.tenant));
+  assert.equal(Object.hasOwn(defaults.auction.notifications, 'communicationConnectionName'), false);
+  await send();
+  assert.equal(calls[0].connectionName, 'notificationDeliveryPeer');
+  assert.equal(calls[0].moduleName, 'commsApi');
+  assert.deepEqual(calls[0].targetAuthority, { publication: 'OPERATIONAL' });
+  assert.equal(calls[0].tenant, input.tenant);
+  assert.equal(calls[0].requireInternalAuth, true);
+  assert.equal(calls[0].secureTransport.required, true);
+  assert.equal(calls[0].followRedirects, false);
+  SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver = () => undefined;
+  await assert.rejects(send);
+  policy.auction.notifications.communicationConnectionName = 'selectedCommunicationPeer';
+  await send();
+  assert.equal(calls[1].connectionName, 'selectedCommunicationPeer');
+  for (const invalid of ['', null, 'options', 'default']) {
+    policy.auction.notifications.communicationConnectionName = invalid;
+    await assert.rejects(async () => send());
+  }
+  assert.equal(calls.length, 2);
+});
+test('Bidding callbacks retain the exact named owner, explicit client and tenant-specific qualification', async () => {
+  Object.assign(policy.auction.notifications, { enabled: true, qualified: true });
+  const input = scheduler();
+  const get = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === 'bidding' && tenant !== input.tenant ? undefined : get(key);
+  const calls = [];
+  SERVICE.DefaultModuleService.invokeModule = async call => { calls.push(call); return { data: { eligible: true } }; };
+  SERVICE.DefaultLoggerService = { runSensitiveOperation: (_request, work) => work() };
+  await notifications.isDispatchEligible(input);
+  assert.equal(calls[0].connectionName, 'commerce');
+  assert.deepEqual(calls[0].targetAuthority, { publication: 'OPERATIONAL' });
+  assert.equal(calls[0].requireInternalAuth, true);
+  assert.equal(calls[0].followRedirects, false);
+  SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver = () => undefined;
+  await assert.rejects(notifications.isDispatchEligible(input));
+  policy.auction.notifications.biddingConnectionName = 'privateBidding';
+  await notifications.isDispatchEligible(input);
+  assert.equal(calls[1].connectionName, 'privateBidding');
+  policy.auction.notifications.biddingConnectionName = '';
+  await assert.rejects(notifications.isDispatchEligible(input));
+  await assert.rejects(notifications.isDispatchEligible({ ...input, tenant: 'other' }));
+  assert.equal(calls.length, 2);
+  const dispatch = [];
+  SERVICE.DefaultBiddingAuctionNotificationService = { flush: async (request, code) => dispatch.push([request.tenant, code]) };
+  const detached = { ...auctions, load: async (_request, code) => ({ code }) };
+  const round = { code: 'retainedRound', notificationPending: true };
+  assert.deepEqual(await detached.notify({ tenant: 'other' }, round), round);
+  await detached.notify(input, round);
+  assert.deepEqual(dispatch, [[input.tenant, round.code]]);
 });
 test('auction CAS honors effective capture and event-member overrides without losing retained events', async () => {
   const opened = await open();
@@ -358,7 +438,7 @@ test('frozen Communication handoffs recover a lost acknowledgement without re-re
   const round = await open(); await place(round.code, 'a'); await command(round.code, 'seller', 'CANCEL');
   policy.auction.notifications.enabled = true; policy.auction.notifications.qualified = true;
   SERVICE.DefaultLoggerService = { runSensitiveOperation: async (_, action) => action() };
-  let recipientReads = 0, unknown = true; const messages = [];
+  let recipientReads = 0, unknown = true, receiptTenant; const messages = [];
   const original = SERVICE.DefaultModuleService.invokeModule;
   SERVICE.DefaultModuleService.invokeModule = async call => {
     if (call.moduleName === 'profile' && call.apiName.includes('notification-recipients')) {
@@ -370,13 +450,18 @@ test('frozen Communication handoffs recover a lost acknowledgement without re-re
     if (call.moduleName === 'commsApi') {
       messages.push(structuredClone(call.requestBody));
       if (unknown) throw Error('Acknowledgement lost');
-      return { intentCode: 'COMM_' + notifications.hash(call.requestBody.idempotencyKey), status: 'QUEUED' };
+      return { intentCode: communicationIntentCode(receiptTenant || call.tenant, call.requestBody.idempotencyKey), status: 'QUEUED' };
     }
     return original(call);
   };
   await notifications.flush(scheduler(round.code), round.code);
   assert.equal(stored(round.code).notificationPending, true);
   const count = recipientReads; unknown = false;
+  receiptTenant = 'foreign-partition';
+  await notifications.flush(scheduler(round.code), round.code);
+  assert.equal(stored(round.code).notificationPending, true);
+  assert.ok(Object.values(stored(round.code).notificationEvents).every(event => event.messages.every(message => !message.intentCode)));
+  receiptTenant = undefined;
   await notifications.flush(scheduler(round.code), round.code);
   assert.equal(stored(round.code).notificationPending, false); assert.equal(recipientReads, count);
   for (const message of messages.slice(0, count)) assert.deepEqual(messages.findLast(m => m.idempotencyKey === message.idempotencyKey), message);
@@ -414,7 +499,7 @@ test('private source callbacks refuse arbitrary owners and Communication recheck
         recipientAddressReference: 'profile-inbox:' + notifications.hash(proof.owner) }] : [] };
     }
     if (call.apiName === '/internal/auctions/notification-eligibility') return notifications.eligibility(internal('commsApi', call.requestBody));
-    if (call.moduleName === 'commsApi') return { intentCode: 'COMM_' + notifications.hash(call.requestBody.idempotencyKey), status: 'QUEUED' };
+    if (call.moduleName === 'commsApi') return { intentCode: communicationIntentCode(call.tenant, call.requestBody.idempotencyKey), status: 'QUEUED' };
     return original(call);
   };
   await notifications.flush(scheduler(), round.code);
@@ -496,7 +581,7 @@ test('real Profile auction resolver and shared recipient authority compose with 
       assert.equal(call.moduleName, 'bidding'); return notifications.source(internal('profile', call.requestBody));
     }
     if (call.apiName === '/internal/auctions/notification-eligibility') return notifications.eligibility(internal('commsApi', call.requestBody));
-    if (call.moduleName === 'commsApi') return { intentCode: 'COMM_' + notifications.hash(call.requestBody.idempotencyKey), status: 'QUEUED' };
+    if (call.moduleName === 'commsApi') return { intentCode: communicationIntentCode(call.tenant, call.requestBody.idempotencyKey), status: 'QUEUED' };
     return original(call);
   };
   await notifications.flush(scheduler(), round.code);
@@ -546,7 +631,7 @@ test("persisted auction tenant and Enterprise intent compose with the real Comme
     reads++;
     assert.equal(r.query.tenant, 'test'); assert.equal(r.query.enterpriseCode, 'buyer-enterprise');
     assert.equal(r.query.actorCode, 'employee');
-    return { code: 'SUC_TEST', count: 1, result: [{ ...r.query, status: 'ACTIVE', perPurchaseLimit: limit }] };
+    return { code: 'SUC_FIND_00000', count: 1, result: [{ ...r.query, status: 'ACTIVE', perPurchaseLimit: limit }] };
   } };
   const round = await open(); assert.equal(stored(round.code).tenant, 'test');
   const human = { tenant: 'test', tokenType: 'access', principalType: 'human', loginId: 'employee', enterpriseCode: 'buyer-enterprise' };
@@ -620,7 +705,7 @@ test("reserve-on-selection checks affordability but acquires only the selected o
 test("lost reservation response is recovered with the same command, and competing selection stays blocked", async () => {
   const round = await open(); let once = true;
   hooks.reserveAfter = () => { if (once) { once = false; throw Error("lost acknowledgement"); } };
-  const cmd = request("a", { action: "PLACE", amount: "20", expectedRevision: 0 }, { code: round.code });
+  const cmd = request("a", { action: "PLACE", amount: "20", expectedRevision: round.revision }, { code: round.code });
   await assert.rejects(auctions.command(cmd), /lost/);
   assert(stored(round.code).pending); assert.equal(Object.keys(stored(round.code).bids).length, 0);
   await assert.rejects(place(round.code, "b"), /pending/);
@@ -808,6 +893,25 @@ test("interrupted loser release and quote binding resume one persisted selection
   assert.equal(effects.filter(([op]) => op === "reserve").length, 2);
   assert.equal(effects.filter(([op]) => op === "release").length, 1);
 });
+test("the auction funds port requires the original Operational Loyalty receiver before sending", async () => {
+  const target = structuredClone(policy.auction.loyaltyTarget), req = { tenant: "scoped", authorization: "Bearer fixture" };
+  let calls = 0;
+  SERVICE.DefaultModuleService.invokeModule = async () => { calls++; return { data: { confirmed: true } }; };
+  for (const delta of [{moduleName: "bidding"}, {targetAuthority: undefined}, {targetAuthority: {publication: "STAGED"}},
+    {targetAuthority: {publication: "OPERATIONAL", server: ""}}, {connectionName: ""}, {apiVersion: null}, {timeoutMs: 0}, {maxAttempts: 2}, {uri: "https://fixture.invalid"}]) {
+    policy.auction.loyaltyTarget = { ...target, ...delta };
+    await assert.rejects(adapter.inspect(req, {}), /Auction funds operation is unavailable/);
+  }
+  policy.auction.loyaltyTarget = target;
+  for (const path of [null, "//fixture.invalid", "/a/../b", "/other?selector=x"]) {
+    policy.auction.fundsPaths.inspect = path;
+    await assert.rejects(adapter.inspect(req, {}), /Auction funds operation is unavailable/);
+  }
+  assert.equal(calls, 0);
+  policy.auction.fundsPaths.inspect = "/private/:code/inspect";
+  assert.deepEqual(await adapter.inspect(req, {reservationCode: "retained"}), {confirmed: true});
+  assert.equal(calls, 1);
+});
 test("explicit adapters preserve Loyalty routes, operation keys and signed context without fabricating success", async () => {
   const calls = [];
   SERVICE.DefaultModuleService.invokeModule = async (r) => { calls.push(r); return { data: { operation: "test" } }; };
@@ -816,6 +920,18 @@ test("explicit adapters preserve Loyalty routes, operation keys and signed conte
   await adapter.reserve(req, payload); await adapter.adjust(req, payload); await adapter.release(req, payload);
   assert.deepEqual(calls.map((r) => r.apiName), ["/auction-funds/reserve", "/auction-funds/adjust", "/auction-funds/release"]);
   for (const r of calls) { assert.equal(r.idempotencyKey, payload.idempotencyKey); assert.equal(r.header["X-Enterprise-Code"], "buyer"); assert.equal(r.requestBody, payload); }
+  for (const call of calls) {
+    assert.equal(call.moduleName, "loyaltyApi");
+    assert.deepEqual(call.targetAuthority, { publication: "OPERATIONAL" });
+    assert.equal(call.connectionName, undefined);
+    assert.equal(call.header.Authorization, req.authorization);
+    assert.equal(call.secureTransport.required, true);
+    assert.equal(call.followRedirects, false);
+  }
+  policy.auction.loyaltyTarget.connectionName = "partnerLoyalty";
+  await adapter.inspect(req, payload);
+  assert.equal(calls.at(-1).connectionName, "partnerLoyalty");
+  assert.equal(calls.at(-1).idempotencyKey, payload.idempotencyKey);
   assert.throws(() => adapter.prepareCheckout(req, {}), /owner port unavailable/);
   assert.throws(() => adapter.unwrap({ data: { code: "ERR_REMOTE", reservation: { code: "fake" } } }), /unavailable/);
 });
@@ -841,4 +957,33 @@ test("a failed pinned selection can close only on final owner reconciliation and
 test("missing Product date projection never becomes an unbounded auction by accident", async () => {
   delete product.endDate;
   await assert.rejects(open(), /window evidence/); assert.equal(records.size, 0);
+});
+
+test("all Bidding owner bindings use the participant tenant through identity, listing, funds and scheduling", async () => {
+  const inherited = CONFIG.get;
+  CONFIG.get = (key, tenant) => {
+    if (key === "bidding") assert.equal(tenant, "test");
+    return inherited(key, tenant);
+  };
+  const round = await open();
+  await auctions.publicationContext({ ...request("seller"), code: "bundle" });
+  await place(round.code, "buyer", "20");
+  const owner = SERVICE.DefaultBiddingAuctionPortsService;
+  assert.equal(owner.policy("test"), policy.auction);
+  assert.equal((await auctions.read({ ...request("buyer"), code: round.code })).bids.length, 1);
+});
+
+test("Cron requires original authorization after the final page and an exact returned cursor", async () => {
+  policy.auction.scheduler.enabled = true;
+  const input = { definition: { tenant: "test", jobDetail: { startNode: "DefaultBiddingCloseService.sweep" } }, authData: scheduler().authData };
+  SERVICE.DefaultCronJobService = { assertOperational: async () => structuredClone(input.authData) };
+  global.NODICS = { getInternalAuthToken: () => "current" };
+  const code = "AUCTION_" + "a".repeat(64);
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ results: [{ code, status: "OPEN" }], afterCode: code + "x" });
+  await assert.rejects(closing.sweep(input), /unconfirmed/);
+  SERVICE.DefaultModuleService.invokeModule = async () => {
+    NODICS.getInternalAuthToken = () => "rotated";
+    return { results: [], afterCode: null };
+  };
+  await assert.rejects(closing.sweep(input), /authority changed/);
 });

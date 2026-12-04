@@ -10,10 +10,18 @@
  */
 
 'use strict';
+const exact = require('../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount');
+const balanceRoute = require('../router/routers').inventory.operator.balanceAction;
 
 const crypto = require('node:crypto');
 
-/** @module inventory/src/service/defaultInventoryOperationService @description Owns explicit BackOffice stock operations while keeping balance and movement schemas read-only through generic CRUD. @layer service @owner inventory */
+/**
+ * @module inventory/src/service/defaultInventoryOperationService
+ * @description Owns explicit BackOffice stock operations while keeping balance and movement schemas read-only through generic CRUD.
+ * @layer service
+ * @owner inventory
+ * @override A later active module can extend DefaultInventoryOperationService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Rejects operational writes on the policy runtime without changing ordinary Online ownership. @returns {boolean} Runtime admission. @override Preserve stock/policy separation. */
     requireOperationalRuntime: function () {
@@ -32,8 +40,6 @@ module.exports = {
         }
         return true;
     },
-    /** Unwraps a standard result envelope while preserving raw provider values. */
-    unwrap: function (response) { return response && Object.prototype.hasOwnProperty.call(response, 'result') ? response.result : response; },
     /** Builds service credentials for Inventory-owned persistence. @param {Object} request Request. @returns {Object} Service auth data. */
     serviceAuthData: function (request) {
         return Object.assign({}, request.authData || {}, {
@@ -49,49 +55,44 @@ module.exports = {
     },
     /** Resolves a schema-compatible date value. @param {*} value Candidate timestamp. @returns {Date} Date. */
     schemaDate: function (value) { return value instanceof Date ? value : value ? new Date(value) : new Date(); },
-    /** Converts decimal-like stock quantities into numbers for operation math. @param {*} value Quantity. @returns {number} Number. */
-    quantity: function (value) {
-        const amount = Number(value);
-        if (!Number.isFinite(amount)) throw new Error('Valid quantity is required for Inventory operation');
-        return amount;
+    /** Reuses the registered action's token, access group and permission with the original operator and Enterprise. */
+    operatorContext: function (request) {
+        const auth = request.authData || {}, tenant = auth.tenant, enterpriseCode = auth.enterpriseCode || auth.entCode;
+        const actorId = auth.principalId || auth.userId || auth.loginId || auth.code;
+        const atRoute = { ...request, router: balanceRoute };
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        if (!['human', 'service'].includes(auth.principalType) || ![tenant, enterpriseCode, actorId].every(value => typeof value === 'string' && value.trim() === value && value.length > 0) ||
+            [auth.tenantCode, request.tenant, request.tenantCode].some(value => value !== undefined && value !== tenant) ||
+            [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode) ||
+            request.actorId !== undefined && request.actorId !== actorId ||
+            !security?.hasAcceptedTokenType(atRoute) || !security.hasAccessGroup(atRoute) || !security.hasRoutePermission(atRoute))
+            throw new Error('Authenticated tenant, Enterprise and operator are required for Inventory operations');
+        return { ...request, tenant, enterpriseCode, actorId };
     },
-    /** Serializes stock quantity back to schema string fields. @param {number} value Quantity. @returns {string} Schema value. */
-    stockValue: function (value) {
-        if (!Number.isFinite(value)) throw new Error('Inventory quantity calculation produced an invalid value');
-        return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
-    },
-    /** Gets one balance by tenant and code. @param {Object} request Request. @returns {Promise<Object>} Balance. */
+    /** Reads the exact owner bean through Inventory's qualified persistence member. */
     getBalance: async function (request) {
-        if (!SERVICE.DefaultInventoryBalanceService || !SERVICE.DefaultInventoryBalanceService.get) throw new Error('Inventory balance service is not available');
-        const result = this.unwrap(await SERVICE.DefaultInventoryBalanceService.get({
-            tenant: request.tenant,
-            authData: this.serviceAuthData(request),
-            query: Object.assign({ tenant: request.tenant, code: request.balanceCode }, request.enterpriseCode ? { enterpriseCode: request.enterpriseCode } : {}),
-            pageSize: 1
-        }));
-        const balance = Array.isArray(result) ? result[0] : result;
-        if (!balance) throw new Error('Inventory balance was not found');
-        return balance;
+        const row = await SERVICE.DefaultInventoryReservationOperationService.read('DefaultInventoryBalanceService', request, { code: request.balanceCode });
+        if (!row) throw new Error('Inventory balance was not found');
+        return row;
     },
-    /** Persists a balance through the generated schema service. @param {Object} request Request. @param {Object} balance Balance. @returns {Promise<Object>} Saved balance. */
-    saveBalance: async function (request, balance) {
+    /** Compare-and-set the observed balance inside the same owner transaction as its movement. */
+    saveBalance: async function (request, before, patch) {
         this.requireOperationalRuntime();
-        const service = SERVICE.DefaultInventoryBalanceService;
-        const payload = { tenant: request.tenant, authData: this.serviceAuthData(request), query: Object.assign({ tenant: request.tenant, code: balance.code }, request.enterpriseCode ? { enterpriseCode: request.enterpriseCode } : {}), model: Object.assign({}, balance, request.enterpriseCode ? { enterpriseCode: request.enterpriseCode } : {}) };
-        if (service.update) return this.unwrap(await service.update(payload));
-        if (service.save) return this.unwrap(await service.save(payload));
-        throw new Error('Inventory balance persistence is not available');
+        if (!request.transactionContext) throw new Error('Inventory owner transaction is required');
+        return SERVICE.DefaultInventoryReservationOperationService.update('DefaultInventoryBalanceService', request, before, patch);
     },
-    /** Persists append-only stock movement evidence. @param {Object} request Request. @param {Object} movement Movement. @returns {Promise<Object>} Saved movement. */
+    /** Inserts one unique movement and confirms its persisted original evidence. */
     saveMovement: async function (request, movement) {
         this.requireOperationalRuntime();
-        if (!SERVICE.DefaultInventoryMovementService || !SERVICE.DefaultInventoryMovementService.save) return movement;
-        return this.unwrap(await SERVICE.DefaultInventoryMovementService.save({ tenant: request.tenant, authData: this.serviceAuthData(request), model: movement }));
+        if (!request.transactionContext) throw new Error('Inventory owner transaction is required');
+        return SERVICE.DefaultInventoryReservationOperationService.insert('DefaultInventoryMovementService', request, movement);
     },
     /** Resolves an idempotency key from route headers or operation payload. @param {Object} request Request. @returns {string} Key. */
     idempotencyKey: function (request) {
-        const payload = request.payload || {};
-        return request.idempotencyKey || payload.idempotencyKey || [request.tenant, request.balanceCode, request.actionCode, payload.referenceCode || payload.reasonCode || payload.quantity].join(':');
+        const key = request.idempotencyKey || request.payload?.idempotencyKey;
+        if (typeof key !== 'string' || !key.trim() || (request.idempotencyKey && request.payload?.idempotencyKey && request.idempotencyKey !== request.payload.idempotencyKey))
+            throw new Error('Idempotency-Key is required');
+        return key;
     },
     /** Rejects generic RETURN; only the qualified physical owner may apply original shipment/receipt disposition authority. */
     requireReturnAuthority: function (request) {
@@ -102,44 +103,89 @@ module.exports = {
     operationDelta: function (request) {
         this.requireReturnAuthority(request);
         const payload = request.payload || {}, action = String(request.actionCode || payload.actionCode || '').toUpperCase();
-        const amount = this.quantity(payload.quantity);
-        if (amount <= 0 && action !== 'ADJUST') throw new Error('Positive quantity is required for this Inventory operation');
+        const raw = payload.quantity;
+        if (typeof raw !== 'string' && (typeof raw !== 'number' || !Number.isFinite(raw) || Math.abs(raw) > Number.MAX_SAFE_INTEGER))
+            throw new Error('Valid quantity is required for Inventory operation');
+        const amount = exact.normalize(typeof raw === 'number'
+            ? raw.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 21 }) : raw);
+        if (exact.compare(amount, '0') <= 0 && action !== 'ADJUST') throw new Error('Positive quantity is required for this Inventory operation');
         if (action === 'RECEIVE') return { movementType: 'RECEIPT', onHandDelta: amount, availableDelta: amount };
         if (action === 'ADJUST') return { movementType: 'ADJUST', onHandDelta: amount, availableDelta: amount };
         throw new Error('Unsupported Inventory operation action');
     },
-    /** Executes a bounded BackOffice stock operation. @param {Object} request Request. @returns {Promise<Object>} Operation evidence. */
-    balanceAction: async function (request) {
-        this.requireReturnAuthority(request);
-        if (!request.balanceCode) throw new Error('Inventory balance code is required');
-        if (!request.idempotencyKey && !(request.payload && request.payload.idempotencyKey)) throw new Error('Idempotency-Key is required');
-        const balance = await this.getBalance(request), delta = this.operationDelta(request), payload = request.payload || {};
-        const before = Object.assign({}, balance), now = this.schemaDate(request.now);
-        const after = Object.assign({}, balance, {
-            onHand: this.stockValue(this.quantity(balance.onHand) + delta.onHandDelta),
-            available: this.stockValue(this.quantity(balance.available) + delta.availableDelta),
-            revision: Number(balance.revision || 0) + 1,
-            updated: now
-        });
-        const idempotencyKey = this.idempotencyKey(request);
-        const movement = {
-            code: ['inventoryMovement', crypto.createHash('sha1').update([request.tenant, balance.code, request.actionCode, idempotencyKey].join('|')).digest('hex')].join(':'),
-            tenant: request.tenant,
-            enterpriseCode: request.enterpriseCode || balance.enterpriseCode,
-            warehouseCode: balance.warehouseCode,
-            sku: balance.sku,
-            quantity: this.stockValue(delta.onHandDelta),
-            movementType: delta.movementType,
-            referenceCode: payload.referenceCode || idempotencyKey,
-            balanceRevision: after.revision,
-            occurredAt: now,
-            correlationId: request.correlationId || request.requestId || idempotencyKey,
-            active: true,
-            created: now,
-            updated: now
+    /** Returns a stable response only when the retained manual movement proves the original command and stock changes. */
+    retainedBalanceAction: async function (request, code, command) {
+        const row = await SERVICE.DefaultInventoryReservationOperationService.read('DefaultInventoryMovementService', request, { code });
+        if (!row) return undefined;
+        const original = row.evidence?.balanceAction;
+        const before = original?.before, after = original?.balance;
+        if (!original || !before || !after || original.actorId !== request.actorId ||
+            original.principalType !== request.authData.principalType || original.idempotencyKey !== command.idempotencyKey ||
+            original.actionCode !== request.actionCode || row.quantity !== command.delta.onHandDelta ||
+            row.referenceCode !== command.referenceCode || row.movementType !== command.delta.movementType ||
+            [before, after].some(item => item.code !== request.balanceCode || item.tenant !== request.tenant ||
+                item.enterpriseCode !== request.enterpriseCode || item.warehouseCode !== row.warehouseCode || item.sku !== row.sku) ||
+            !Number.isSafeInteger(before.revision) || before.revision < 0 || before.revision + 1 !== after.revision ||
+            after.revision !== row.balanceRevision || after.onHand !== exact.add(before.onHand, row.quantity) ||
+            after.available !== exact.add(before.available, row.quantity))
+            throw new Error('Original Inventory movement cannot confirm this stock operation');
+        const { evidence, ...movement } = row;
+        return { tenant: request.tenant, actionCode: request.actionCode, balance: after, movement, before, operator: original.actorId };
+    },
+    /** Applies one scoped RECEIVE or ADJUST using the original command key and atomic balance/receipt persistence. */
+    balanceAction: async function (input) {
+        this.requireReturnAuthority(input);
+        const delta = this.operationDelta(input);
+        const request = this.operatorContext(input);
+        const actor = structuredClone(request.authData);
+        this.requireOperationalRuntime();
+        const idempotencyKey = this.idempotencyKey(input);
+        if (typeof request.balanceCode !== 'string' || !request.balanceCode) throw new Error('Inventory balance code is required');
+        if (input.payload?.referenceCode !== undefined && (typeof input.payload.referenceCode !== 'string' || !input.payload.referenceCode.trim()))
+            throw new Error('Inventory reference code is invalid');
+        const command = { delta, idempotencyKey, referenceCode: input.payload?.referenceCode || idempotencyKey };
+        const code = 'inventoryMovement:' + crypto.createHash('sha1').update([request.tenant, request.balanceCode, request.actionCode, idempotencyKey].join('|')).digest('hex');
+        const owner = SERVICE.DefaultInventoryReservationOperationService;
+        await owner.persistence(request, false);
+        const current = () => {
+            const next = this.operatorContext(input);
+            if (next.tenant !== request.tenant || next.enterpriseCode !== request.enterpriseCode || next.actorId !== request.actorId ||
+                next.actionCode !== request.actionCode || next.balanceCode !== request.balanceCode || next.authData.principalType !== actor.principalType)
+                throw new Error('Inventory operator or stock command scope changed');
+            return next;
         };
-        const savedBalance = await this.saveBalance(request, after);
-        const savedMovement = await this.saveMovement(request, movement);
-        return { tenant: request.tenant, actionCode: request.actionCode, balance: savedBalance || after, movement: savedMovement || movement, before, operator: request.actorId };
+        const original = () => this.retainedBalanceAction(current(), code, command);
+        try {
+            return await SERVICE.DefaultDatabaseTransactionService.execute({ moduleName: 'inventory', tenant: request.tenant }, async transactionContext => {
+                const tx = { ...current(), transactionContext };
+                const previous = await this.retainedBalanceAction(tx, code, command);
+                if (previous) return previous;
+                const before = await this.getBalance(tx), now = this.schemaDate(input.now);
+                if (!Number.isSafeInteger(before.revision) || before.revision < 0 || !Number.isSafeInteger(before.revision + 1))
+                    throw new Error('Inventory balance revision is invalid');
+                const patch = { onHand: exact.add(before.onHand, delta.onHandDelta), available: exact.add(before.available, delta.availableDelta),
+                    revision: before.revision + 1, updated: now };
+                current();
+                const balance = await this.saveBalance(tx, before, patch);
+                const stockFields = ['code', 'tenant', 'enterpriseCode', 'warehouseCode', 'sku', 'inventoryStrategy', 'digitalDeliveryType',
+                    'couponBatchCode', 'promotionCode', 'onHand', 'reserved', 'allocated', 'available', 'revision', 'active', 'created', 'updated'];
+                const snapshot = row => Object.fromEntries(stockFields.filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]));
+                const movement = { code, tenant: tx.tenant, enterpriseCode: tx.enterpriseCode, warehouseCode: before.warehouseCode, sku: before.sku,
+                    quantity: delta.onHandDelta, movementType: delta.movementType, referenceCode: command.referenceCode,
+                    balanceRevision: patch.revision, occurredAt: now, correlationId: input.correlationId || input.requestId || idempotencyKey,
+                    active: true, created: now, updated: now, evidence: { balanceAction: { actorId: tx.actorId, principalType: tx.authData.principalType,
+                        idempotencyKey, actionCode: tx.actionCode, before: snapshot(before), balance: snapshot(balance) } } };
+                current();
+                await this.saveMovement(tx, movement);
+                const result = await this.retainedBalanceAction(tx, code, command);
+                current();
+                if (!result) throw new Error('Inventory movement was not confirmed');
+                return result;
+            });
+        } catch (error) {
+            const retained = await original();
+            if (retained) return retained;
+            throw error;
+        }
     }
 };

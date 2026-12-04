@@ -10,6 +10,8 @@
  */
 
 "use strict";
+
+const { applicationCode } = require("../utils/utils");
 const crypto = require("node:crypto");
 
 /** @module eWaste/service/defaultEWasteSubmissionPreparationService @description Analyzes transient image bytes before invoking Media and Waste persistence. @owner eWaste @layer service @override Projects supply trusted arrival/centre context and retain owner, content, cancellation and idempotency checks. */
@@ -17,7 +19,7 @@ module.exports = {
   /** Validates bounded temporary image input without accepting paths, media owners or analysis from the caller. */
   photo: function (request) {
     const photo = request.payload?.photo || {};
-    const maximum = (CONFIG.get("eWaste") || {}).preparation.maximumPhotoBytes;
+    const maximum = CONFIG.get("eWaste", request.tenant)?.preparation?.maximumPhotoBytes;
     if (!Number.isSafeInteger(maximum) || maximum <= 0 || typeof photo.contentBase64 !== "string" ||
       photo.contentBase64.length > Math.ceil(maximum / 3) * 4 || photo.contentBase64.length % 4 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(photo.contentBase64) || !/^image\/(jpeg|png|webp)$/.test(photo.mimeType || ""))
@@ -53,7 +55,8 @@ module.exports = {
     this.assertActive(request);
     let analysis;
     try {
-      analysis = await SERVICE.DefaultWasteMetadataAnalysisService.inspect({ ...request, photo }, existing);
+      analysis = await SERVICE.DefaultWasteMetadataAnalysisService.inspect({ ...request, photo }, existing,
+        original => SERVICE.DefaultEWasteJourneyService.photoMetadataConsent(original));
     } catch (error) {
       if (!SERVICE.DefaultWasteMetadataAnalysisService.isRecognitionUnavailable?.(error)) throw error;
       analysis = await SERVICE.DefaultWasteMetadataAnalysisService.manualReviewAnalysis({ ...request, photo }, existing);
@@ -62,15 +65,19 @@ module.exports = {
     const centreCode = request.preparationCentreCode || request.payload.collectionPointCode;
     await operations.validateFacts(request, { submittedFacts: { ...analysis.proposal, preferredCollectionPointCode: centreCode } });
     this.assertActive(request);
-    // Customer credentials are forwarded only to the owning Media capability.
+    // The Media receiver authenticates the calling runtime and checks the verified customer owner.
     const response = await SERVICE.DefaultModuleService.invokeModule({
-      local: false, moduleName: "media", connectionName: "wcms", apiName: "/internal/customer/photos/encoded", methodName: "POST",
+      secureTransport: { required: true },
+      followRedirects: false,
+      local: false, moduleName: "media", connectionName: "wcms",
+      targetAuthority: SERVICE.DefaultEWasteExperienceService.targetAuthority("wcms", request.tenant),
+      apiName: "/internal/customer/photos/encoded", methodName: "POST",
       tenant: request.tenant, request: { tenant: request.tenant }, timeoutMs: 30000, maxAttempts: 1,
       requestBody: { mimeType: photo.mimeType, contentBase64: photo.contentBase64, originalFileName: photo.originalFileName, idempotencyKey: commandCode + ":" + photo.checksum,
         owner: { tenant: request.tenant, code: owner.code, loginId: request.authData.loginId, principalType: "customer" } },
     });
     const media = SERVICE.DefaultEWasteExperienceService.unwrap(response);
-    return operations.createPrepared({ ...request, applicationCode: (CONFIG.get("eWaste") || {}).applicationCode,
+    return operations.createPrepared({ ...request, applicationCode: applicationCode(CONFIG.get("eWaste", request.tenant)),
       mediaDescriptor: media, preparedAnalysis: analysis, preparationChecksum: photo.checksum, preparationCentreCode: centreCode });
   },
 };

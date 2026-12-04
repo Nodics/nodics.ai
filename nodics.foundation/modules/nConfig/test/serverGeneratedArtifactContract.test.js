@@ -9,7 +9,14 @@
 
  */
 
-/** @module nConfig/test/ServerGeneratedArtifactContract @description Exercises actual generation, cleanup and layered loading across independent servers and shared nodes. @layer test @owner nConfig */
+/**
+ * @module nConfig/test/ServerGeneratedArtifactContract
+ * @description Exercises actual generation, cleanup and layered loading across independent servers and shared nodes.
+ * @layer test
+ * @owner config
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the config owner checks.
+ */
+const { captureTestProperties } = require('./helpers/propertyState.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
@@ -23,7 +30,10 @@ const initializer = require('../src/service/DefaultFrameworkInitializerService')
 const infra = require('../src/service/defaultInfraService');
 
 test('maintenance loads services in effective order without lifecycle or generated startup', async () => {
-    const previous = { NODICS: global.NODICS, UTILS: global.UTILS, SERVICE: global.SERVICE, loadFiles: loader.loadFiles };
+    const restoreRegistry = captureTestProperties(global, 'NODICS', 'UTILS', 'SERVICE');
+    const restoreLoader = captureTestProperties(loader, 'loadFiles', 'LOG');
+    const restoreEnum = captureTestProperties(require('../src/service/defaultEnumService'), 'LOG');
+    const restoreClasses = captureTestProperties(require('../src/service/defaultClassesHandlerService'), 'LOG');
     const descriptors = Object.getOwnPropertyDescriptors(String.prototype);
     const calls = [];
     const first = { name: 'capability' }, second = { name: 'extension' };
@@ -47,7 +57,10 @@ test('maintenance loads services in effective order without lifecycle or generat
         owner.loadServices = async () => { throw new Error('invalid contribution'); };
         await assert.rejects(owner.loadMaintenanceServices(), /invalid contribution/);
     } finally {
-        global.NODICS = previous.NODICS; global.UTILS = previous.UTILS; global.SERVICE = previous.SERVICE; loader.loadFiles = previous.loadFiles;
+        restoreRegistry();
+        restoreLoader();
+        restoreEnum();
+        restoreClasses();
         for (const key of Object.getOwnPropertyNames(String.prototype)) if (!descriptors[key]) delete String.prototype[key];
         Object.defineProperties(String.prototype, descriptors);
     }
@@ -56,10 +69,9 @@ test('maintenance loads services in effective order without lifecycle or generat
 // Keep only host logging and schema metadata in memory; execute the actual writers and loaders.
 test('server build, clean and node loading preserve other servers and authored overrides', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-server-artifacts-'));
-    const names = ['NODICS', 'CONFIG', 'UTILS', 'SERVICE', 'FACADE', 'CONTROLLER', 'PIPELINE'];
-    const globals = Object.fromEntries(names.map(name => [name, global[name]]));
-    const priorUpper = String.prototype.toUpperCaseEachWord;
-    const priorFirst = String.prototype.toUpperCaseFirstChar;
+    const restoreRegistry = captureTestProperties(global, 'NODICS', 'CONFIG', 'UTILS', 'SERVICE', 'FACADE', 'CONTROLLER', 'PIPELINE');
+    const restoreStrings = captureTestProperties(String.prototype, 'toUpperCaseEachWord', 'toUpperCaseFirstChar');
+    const restoreLogs = [loader, initializer, infra].map(owner => captureTestProperties(owner, 'LOG'));
     String.prototype.toUpperCaseFirstChar = function () { return this[0].toUpperCase() + this.slice(1); };
     String.prototype.toUpperCaseEachWord = function () { return this.replace(/(^|_)([a-z])/g, (match, prefix, char) => char.toUpperCase()); };
     const quiet = { debug() {}, info() {}, warn() {}, error() {} };
@@ -176,15 +188,16 @@ test('server build, clean and node loading preserve other servers and authored o
         assert.equal(SERVICE.DefaultItemService.generatedScope(), 'serverB');
 
     } finally {
-        names.forEach(name => { global[name] = globals[name]; });
-        if (priorFirst) String.prototype.toUpperCaseFirstChar = priorFirst; else delete String.prototype.toUpperCaseFirstChar;
-        if (priorUpper) String.prototype.toUpperCaseEachWord = priorUpper; else delete String.prototype.toUpperCaseEachWord;
+        restoreRegistry();
+        restoreStrings();
+        restoreLogs.forEach(restore => restore());
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
 
 
-test('cross-process writers exclude the same server and release their lock on failure', async () => {
+test('cross-process writers exclude the same server and release their lock on failure', async t => {
+    t.after(captureTestProperties(global, 'NODICS'));
     const { spawn } = require('node:child_process');
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-build-lock-'));
     const manifest = path.join(root, 'generated', 'build.json');
@@ -219,9 +232,9 @@ test('cross-process writers exclude the same server and release their lock on fa
 
 test('two projects with identical target names load distinct generated schemas from one immutable source tree', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-two-projects-'));
-    const keys = ['NODICS', 'CONFIG', 'UTILS', 'SERVICE', 'FACADE', 'CONTROLLER', 'PIPELINE'];
-    const beforeGlobals = Object.fromEntries(keys.map(key => [key, global[key]]));
-    const previousUpper = String.prototype.toUpperCaseEachWord, previousFirst = String.prototype.toUpperCaseFirstChar;
+    const restoreRegistry = captureTestProperties(global, 'NODICS', 'CONFIG', 'UTILS', 'SERVICE', 'FACADE', 'CONTROLLER', 'PIPELINE');
+    const restoreStrings = captureTestProperties(String.prototype, 'toUpperCaseEachWord', 'toUpperCaseFirstChar');
+    const restoreLogs = [loader, initializer, infra].map(owner => captureTestProperties(owner, 'LOG'));
     String.prototype.toUpperCaseFirstChar = function () { return this[0].toUpperCase() + this.slice(1); };
     String.prototype.toUpperCaseEachWord = function () { return this.replace(/(^|_)([a-z])/g, (match, prefix, char) => char.toUpperCase()); };
     const quiet = { debug() {}, info() {}, warn() {}, error() {} };
@@ -281,9 +294,9 @@ test('two projects with identical target names load distinct generated schemas f
         assert.equal(fs.existsSync(path.join(alphaRoot, 'src/service/gen/DefaultReplacementService.js')), true);
         assert.deepEqual(infra.hashBuildFiles(source.path), sourceSnapshot, 'source tree content remains byte-identical');
     } finally {
-        keys.forEach(key => { global[key] = beforeGlobals[key]; });
-        if (previousUpper) String.prototype.toUpperCaseEachWord = previousUpper; else delete String.prototype.toUpperCaseEachWord;
-        if (previousFirst) String.prototype.toUpperCaseFirstChar = previousFirst; else delete String.prototype.toUpperCaseFirstChar;
+        restoreRegistry();
+        restoreStrings();
+        restoreLogs.forEach(restore => restore());
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
@@ -293,7 +306,7 @@ test('generated output rejects escaped server roots and symlink traversal before
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-generated-containment-'));
     const project = path.join(root, 'project'), outside = path.join(root, 'outside');
     const server = path.join(project, 'envs', 'local', 'apiServer');
-    const previous = global.NODICS;
+    const restoreRuntime = captureTestProperties(global, 'NODICS');
     const select = (projectPath, serverPath) => {
         const runtime = new Nodics(), options = { NODICS_HOME: projectPath, CUSTOM_HOME: projectPath, defaultServer: 'apiServer' };
         runtime.init(options);
@@ -320,5 +333,5 @@ test('generated output rejects escaped server roots and symlink traversal before
         const alias = path.join(root, 'project-alias'); fs.symlinkSync(project, alias, 'dir');
         select(alias, path.join(alias, 'envs', 'local', 'apiServer'));
         assert.equal(NODICS.getGeneratedArtifactPath('service'), path.join(alias, 'envs', 'local', 'apiServer', 'src', 'service', 'gen'));
-    } finally { global.NODICS = previous; fs.rmSync(root, { recursive: true, force: true }); }
+    } finally { restoreRuntime(); fs.rmSync(root, { recursive: true, force: true }); }
 });

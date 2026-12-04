@@ -10,27 +10,29 @@
  */
 
 'use strict';
-/** @module smtpCommsProvider/src/service/defaultSmtpCommunicationProviderService @description Adapts durable Communication delivery to the existing sandbox or an explicitly configured SMTP test transport without exposing credentials/content. @layer service @owner smtpCommsProvider */
+/**
+ * @module smtpCommsProvider/src/service/defaultSmtpCommunicationProviderService
+ * @description Adapts durable Communication delivery to the existing sandbox or an explicitly configured SMTP test transport without exposing credentials/content.
+ * @layer service
+ * @owner smtpCommsProvider
+ * @override A later active module can extend DefaultSmtpCommunicationProviderService through the service loader using the same artifact name.
+ */
 module.exports = {
     code: 'smtp-sandbox',
 
     /** Accepts the durable Communication envelope while retaining the existing sandbox injection contract. */
     deliver: async function (value, ports, configuration) {
         if (!value || !Object.hasOwn(value, 'intent')) return this.deliverSandbox(value, ports, configuration);
-        const policy = this.runtimePolicy(value.policy);
+        const tenant = value.request?.authData?.tenant || value.request?.tenant;
+        if (!tenant || !value.intent || value.intent.tenant !== tenant ||
+            (value.request.tenant && value.request.tenant !== tenant)) return { status: 'FAILED', responseCode: 'ERR_COMMS_SMTP_CONTEXT' };
+        const policy = this.runtimePolicy(value.policy, tenant);
         if (policy.mode === 'SMTP') return this.deliverSmtp(value, policy);
         if (policy.mode !== 'SANDBOX') return { status: 'UNCONFIGURED', responseCode: 'ERR_COMMS_SMTP_CONFIGURATION' };
         if (policy.enabled !== true) return { status: 'UNCONFIGURED', responseCode: 'ERR_COMMS_SMTP_DISABLED' };
         const intent = value.intent;
-        const tenant = value.request?.authData?.tenant || value.request?.tenant;
-        if (!tenant || !intent || intent.tenant !== tenant ||
-            (value.request.tenant && value.request.tenant !== tenant) || intent.channel !== 'EMAIL' ||
-            intent.status !== 'DELIVERING' || !Number.isFinite(new Date(intent.leaseExpiresAt).getTime()) ||
-            new Date(intent.leaseExpiresAt).getTime() <= Date.now())
-            return { status: 'FAILED', responseCode: 'ERR_COMMS_SMTP_CONTEXT' };
-        if (intent.expiresAt && (!Number.isFinite(new Date(intent.expiresAt).getTime()) ||
-            new Date(intent.expiresAt).getTime() <= Date.now()))
-            return { status: 'SUPPRESSED', responseCode: 'ERR_COMMS_SMTP_EXPIRED' };
+        const denied = this.claimDenial(value.request, intent);
+        if (denied) return denied;
         const transport = typeof policy.sandboxTransportService === 'string' && SERVICE[policy.sandboxTransportService];
         if (!transport || typeof transport.resolveCredential !== 'function' || typeof transport.send !== 'function') {
             return { status: 'UNCONFIGURED', responseCode: 'ERR_COMMS_SMTP_CONFIGURATION' };
@@ -39,12 +41,39 @@ module.exports = {
             idempotencyKey: intent.idempotencyKey, recipientAddressReference: intent.recipientAddressReference,
             rendered: intent.renderedContent }, {
             resolveCredential: transport.resolveCredential.bind(transport), send: transport.send.bind(transport)
-        }, policy);
+        }, policy, () => this.currentDelivery(value.request, intent, value.deliverySelectionIsCurrent));
+    },
+
+    /** Returns the durable claim or message expiry refusal for the current instant. */
+    claimDenial: function (request, intent) {
+        const tenant = request?.authData?.tenant || request?.tenant;
+        const now = Date.now();
+        const lease = new Date(intent?.leaseExpiresAt).getTime();
+        if (!tenant || !intent || intent.tenant !== tenant || (request.tenant && request.tenant !== tenant) ||
+            intent.channel !== 'EMAIL' || intent.status !== 'DELIVERING' || !Number.isFinite(lease) || lease <= now) {
+            return { status: 'FAILED', responseCode: 'ERR_COMMS_SMTP_CONTEXT' };
+        }
+        if (intent.expiresAt) {
+            const expiry = new Date(intent.expiresAt).getTime();
+            if (!Number.isFinite(expiry) || expiry <= now) return { status: 'SUPPRESSED', responseCode: 'ERR_COMMS_SMTP_EXPIRED' };
+        }
+    },
+
+    /** Rechecks the dispatcher selection and the claim after the final asynchronous policy lookup. */
+    currentDelivery: async function (request, intent, deliverySelectionIsCurrent) {
+        if (deliverySelectionIsCurrent !== undefined) {
+            try {
+                if (await deliverySelectionIsCurrent() !== true) return { status: 'RETRY_PENDING', responseCode: 'DELIVERY_SELECTION_UNCONFIRMED' };
+            } catch (_) {
+                return { status: 'RETRY_PENDING', responseCode: 'DELIVERY_SELECTION_UNCONFIRMED' };
+            }
+        }
+        return this.claimDenial(request, intent);
     },
 
     /** Merges the existing provider defaults with the trusted sending-runtime selection, never browser input. */
-    runtimePolicy: function (selected) {
-        const defaults = typeof CONFIG !== 'undefined' ? CONFIG.get('smtpCommsProvider') || {} : {};
+    runtimePolicy: function (selected, tenant) {
+        const defaults = typeof CONFIG !== 'undefined' ? CONFIG.get('smtpCommsProvider', tenant) || {} : {};
         return { ...defaults, ...(selected || {}), smtp: { ...(defaults.smtp || {}), ...((selected || {}).smtp || {}) } };
     },
 
@@ -61,9 +90,9 @@ module.exports = {
     },
 
     /** Resolves a credential object through the established runtime/secure configuration stores on each send. */
-    smtpCredential: function (reference) {
+    smtpCredential: function (reference, tenant) {
         if (typeof reference !== 'string' || !reference || reference.length > 256) throw this.smtpError('CONFIGURATION');
-        const runtime = CONFIG.get('runtimeConfiguration') || {}, secure = CONFIG.get('secureConfiguration') || {};
+        const runtime = CONFIG.get('runtimeConfiguration', tenant) || {}, secure = CONFIG.get('secureConfiguration', tenant) || {};
         const store = runtime.credentials && Object.hasOwn(runtime.credentials, reference) ? runtime.credentials : secure.credentials;
         const entry = store && Object.hasOwn(store, reference) ? store[reference] : undefined;
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw this.smtpError('CONFIGURATION');
@@ -78,8 +107,8 @@ module.exports = {
     },
 
     /** Resolves an approved sender reference from the existing Communication configuration owner. */
-    smtpSender: function (reference) {
-        const policy = CONFIG.get('communication') || {};
+    smtpSender: function (reference, tenant) {
+        const policy = CONFIG.get('communication', tenant) || {};
         const entry = typeof reference === 'string' && policy.senders && Object.hasOwn(policy.senders, reference) ? policy.senders[reference] : undefined;
         const address = this.mailbox(typeof entry === 'string' ? entry : entry && entry.address);
         const name = typeof entry === 'object' && entry ? entry.name : undefined;
@@ -124,22 +153,18 @@ module.exports = {
     },
 
     /** Sends one already-claimed, tenant-bound intent to an approved test mailbox. SMTP acceptance is not inbox evidence. */
-    deliverSmtp: async function ({ request, intent }, policy) {
+    deliverSmtp: async function ({ request, intent, deliverySelectionIsCurrent }, policy) {
         if (policy.enabled !== true) return { status: 'UNCONFIGURED', responseCode: 'ERR_COMMS_SMTP_DISABLED' };
         let transport;
         try {
             const tenant = request && (request.authData && request.authData.tenant || request.tenant);
-            if (!tenant || !intent || intent.tenant !== tenant ||
-                (request.tenant && request.tenant !== tenant) || intent.channel !== 'EMAIL' ||
-                intent.status !== 'DELIVERING' || typeof intent.code !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(intent.code) ||
-                typeof intent.idempotencyKey !== 'string' || !intent.idempotencyKey ||
-                !Number.isFinite(new Date(intent.leaseExpiresAt).getTime()) || new Date(intent.leaseExpiresAt).getTime() <= Date.now()) {
+            const denied = this.claimDenial(request, intent);
+            if (denied) return denied;
+            if (typeof intent.code !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(intent.code) ||
+                typeof intent.idempotencyKey !== 'string' || !intent.idempotencyKey) {
                 return { status: 'FAILED', responseCode: 'ERR_COMMS_SMTP_CONTEXT' };
             }
-            if (intent.expiresAt && (!Number.isFinite(new Date(intent.expiresAt).getTime()) || new Date(intent.expiresAt).getTime() <= Date.now())) {
-                return { status: 'SUPPRESSED', responseCode: 'ERR_COMMS_SMTP_EXPIRED' };
-            }
-            const credential = this.smtpCredential(policy.credentialReference), sender = this.smtpSender(policy.senderReference);
+            const credential = this.smtpCredential(policy.credentialReference, tenant), sender = this.smtpSender(policy.senderReference, tenant);
             const options = this.smtpOptions(policy, credential), recipient = this.mailbox(intent.recipientAddressReference);
             if (sender.address !== credential.user || !policy.allowedRecipients.map(address => this.mailbox(address)).includes(recipient)) {
                 return { status: 'SUPPRESSED', responseCode: 'ERR_COMMS_SMTP_RECIPIENT' };
@@ -152,6 +177,8 @@ module.exports = {
                 Buffer.byteLength(content.subject + content.body + (content.html || ''), 'utf8') > policy.maximumContentBytes) {
                 return { status: 'FAILED', responseCode: 'ERR_COMMS_SMTP_CONTENT' };
             }
+            const beforeSend = await this.currentDelivery(request, intent, deliverySelectionIsCurrent);
+            if (beforeSend) return beforeSend;
             transport = this.createSmtpTransport(options);
             const result = await transport.sendMail({ from: sender, to: recipient,
                 envelope: { from: sender.address, to: [recipient] },
@@ -168,12 +195,12 @@ module.exports = {
         } catch (error) { return this.smtpFailure(error); }
         finally {
             // A transport cleanup failure cannot erase an already acknowledged send.
-            if (transport && typeof transport.close === 'function') { try { transport.close(); } catch (_) { /* No retry or secret-bearing diagnostics. */ } }
+            if (transport && typeof transport.close === 'function') { try { await transport.close(); } catch (_) { /* No retry or secret-bearing diagnostics. */ } }
         }
     },
 
     /** Delivers one email intent through injected sandbox ports. */
-    deliverSandbox: async function (request, ports, configuration) {
+    deliverSandbox: async function (request, ports, configuration, beforeSend) {
         configuration = { ...require('../../config/properties').smtpCommsProvider, ...(configuration || {}) }; ports = ports || {};
         if (configuration.enabled !== true) throw Object.assign(new Error('email provider is disabled'), { code: 'COMMS_PROVIDER_DISABLED' });
         if (configuration.sandboxOnly !== true || configuration.liveQualified === true) throw Object.assign(new Error('email provider sandbox policy is invalid'), { code: 'COMMS_PROVIDER_POLICY' });
@@ -183,6 +210,10 @@ module.exports = {
         const rendered = this.sandboxContent(request.rendered, configuration);
         const credential = await ports.resolveCredential(configuration.credentialReference);
         if (!credential) throw Object.assign(new Error('email provider credential is unavailable'), { code: 'COMMS_PROVIDER_CREDENTIAL' });
+        if (beforeSend) {
+            const denied = await beforeSend();
+            if (denied) return denied;
+        }
         const response = await ports.send({ endpoint: configuration.endpoint, credential, senderReference: configuration.senderReference, recipientAddressReference: request.recipientAddressReference, rendered, idempotencyKey: request.idempotencyKey, timeoutMilliseconds: configuration.timeoutMilliseconds });
         if (!response || !response.reference) throw Object.assign(new Error('email provider returned no reference'), { code: 'COMMS_PROVIDER_RESPONSE' });
         return { status: response.accepted === false ? 'FAILED' : 'DELIVERED', providerReference: response.reference, responseCode: response.code || 'SANDBOX_ACCEPTED', sandbox: true };

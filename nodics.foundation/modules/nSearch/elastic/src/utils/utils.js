@@ -11,9 +11,9 @@
 
 /**
  * @module nodics.foundation/modules/nSearch/elastic/src/utils/utils
- * @description Provides shared nSearch utility exports for utils.
- * @layer utils
- * @owner nSearch
+ * @description Reserves the extension point for elastic utility functions. This file contributes no entries.
+ * @layer module
+ * @owner elastic
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {

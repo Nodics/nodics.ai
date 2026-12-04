@@ -9,7 +9,13 @@
 
  */
 
-/** @module cms/data/sample-v001/sampleCmsPageRouteDataHeader @description Imports the representative English and Arabic CMS routes. @layer data @owner cms */
+/**
+ * @module cms/data/sample-v001/headers/pages/sampleCmsPageRouteDataHeader
+ * @description Imports the representative English and Arabic CMS routes.
+ * @owner cms
+ * @layer data
+ * @override Extend the cms:sample-v001 dataset through its owner’s Sample release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
     cms: {
         sampleCmsPageRouteData: {

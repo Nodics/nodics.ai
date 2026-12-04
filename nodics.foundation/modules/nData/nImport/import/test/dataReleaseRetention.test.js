@@ -9,7 +9,9 @@
 
  */
 
-/** @module import/test/dataReleaseRetention @description Independent retained-root integrity, discovery and receipt identity contracts. @layer test @owner import */
+/** @module import/test/dataReleaseRetention @description Independent retained-root integrity, discovery and receipt identity contracts. @layer test @owner import
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -111,32 +113,33 @@ test('retention rejects linked roots and linked descendants, including links wit
 test('CONTENT_PACK retention preserves identity and verifies native hashes, aggregate checksum and contentPath sequence', t => {
     const f = fixture(t);
     const packService = require('../src/service/contentPack/defaultContentPackService');
-    fs.cpSync(path.join(f.data, 'core-v001'), path.join(f.data, 'core-v002'), { recursive: true });
+    fs.cpSync(path.join(f.data, 'core-v001'), path.join(f.data, 'docs-v001'), { recursive: true });
+    fs.cpSync(path.join(f.data, 'core-v001'), path.join(f.data, 'docs-v002'), { recursive: true });
     const pack = (contentPath, version) => {
         const generatedHashes = service.sourceRootFiles(f.data, contentPath);
         return { kind: 'CONTENT_PACK', pack: 'example.documentation', contentPath, version, generatedHashes,
             releaseChecksum: packService.createReleaseChecksum(generatedHashes) };
     };
-    const previous = pack('core-v001', '0.8.1');
-    const manifest = { contractVersion: 2, module: 'example.inventory', sections: { documentation: pack('core-v002', '0.8.2') },
-        retainedRoots: { 'core-v001': { files: service.sourceRootFiles(f.data, 'core-v001'), sections: { documentation: previous } } } };
-    assert.deepEqual([...service.validateRetainedRoots(f.data, manifest)], ['core-v001']);
+    const previous = pack('docs-v001', '0.8.1');
+    const manifest = { contractVersion: 2, module: 'example.inventory', sections: { documentation: pack('docs-v002', '0.8.2') },
+        retainedRoots: { 'docs-v001': { files: service.sourceRootFiles(f.data, 'docs-v001'), sections: { documentation: previous } } } };
+    assert.deepEqual([...service.validateRetainedRoots(f.data, manifest)], ['docs-v001']);
     fs.writeFileSync(path.join(f.data, 'manifest.json'), JSON.stringify(manifest));
-    assert.deepEqual(service.discoverReleases('core'), [], 'Neither historical nor active content packs become conventional data releases');
+    assert.deepEqual(service.discoverReleases('core').map(item => item.sourceRoot), ['core-v001'], 'Only the independent Core fixture remains; Docs packs never become conventional data releases');
     const before = structuredClone(previous);
     for (const mutate of [
         m => { m.sections.documentation.pack = 'renamed.pack'; },
         m => { m.sections.documentation.version = '0.8.0'; },
-        m => { m.sections.documentation.contentPath = 'core-v001'; },
+        m => { m.sections.documentation.contentPath = 'docs-v001'; },
         m => { m.sections.documentation.releaseChecksum = 'a'.repeat(64); },
-        m => { m.retainedRoots['core-v001'].sections.documentation.releaseChecksum = 'a'.repeat(64); },
-        m => { m.retainedRoots['core-v001'].sections.documentation.generatedHashes = { '../escape': 'a'.repeat(64) }; },
+        m => { m.retainedRoots['docs-v001'].sections.documentation.releaseChecksum = 'a'.repeat(64); },
+        m => { m.retainedRoots['docs-v001'].sections.documentation.generatedHashes = { '../escape': 'a'.repeat(64) }; },
     ]) {
         const candidate = structuredClone(manifest); mutate(candidate);
         assert.throws(() => service.validateRetainedRoots(f.data, candidate));
     }
     assert.deepEqual(previous, before);
-    fs.writeFileSync(path.join(f.data, 'core-v001/records/item.js'), 'tampered');
+    fs.writeFileSync(path.join(f.data, 'docs-v001/records/item.js'), 'tampered');
     assert.throws(() => service.validateRetainedRoots(f.data, manifest), /checksum/);
 });
 
@@ -166,4 +169,67 @@ test('section retention permits active sibling changes but prevents retired payl
     delete f.manifest.sections.sibling.files[root + '/records/item.js'];
     retained.files[root + '/records/itemSibling.js'] = actual[root + '/records/itemSibling.js'];
     assert.throws(() => service.validateRetainedRoots(f.data, f.manifest), /checksum|exactly/);
+});
+
+test('a non-executable recipe can share a retained root while its files and historical identities stay distinct', t => {
+    const { data, manifest, write } = fixture(t);
+    const root = 'sample-v001';
+    const file = root + '/recipe.json';
+    const retained = manifest.retainedRoots[root];
+    retained.scope = 'SECTIONS';
+    retained.files = { ...retained.sections.inventory.files };
+    fs.writeFileSync(path.join(data, file), '{"sample":"inventory"}');
+    const current = service.sourceRootFiles(data, root);
+    const recipe = { kind: 'SOURCE_CONTRIBUTION', version: '0.0.0', sourceRoot: root, files: { [file]: current[file] } };
+    manifest.sections.recipe = recipe;
+    write();
+    assert.deepEqual([...service.validateRetainedRoots(data, manifest)], [root]);
+    assert.deepEqual(service.discoverReleases('sample').map(item => item.sectionCode), ['inventory']);
+    const sibling = copy => ({ ...manifest, sections: { ...manifest.sections, recipe: copy } });
+    for (const invalid of [
+        { ...recipe, files: { [file]: 'a'.repeat(64) } },
+        { ...recipe, files: retained.files },
+        { ...recipe, files: { ['core-v001/other.json']: current[file] } },
+        { ...recipe, kind: 'UNKNOWN' },
+    ]) assert.throws(() => service.validateRetainedRoots(data, sibling(invalid)), { code: 'ERR_IMP_00003' });
+    const invalidHistory = structuredClone(manifest);
+    invalidHistory.retainedRoots[root].sections.inventory.kind = 'SOURCE_CONTRIBUTION';
+    assert.throws(() => service.validateRetainedRoots(data, invalidHistory), { code: 'ERR_IMP_00003' });
+    fs.writeFileSync(path.join(data, file), '{"sample":"updated"}');
+    assert.throws(() => service.validateRetainedRoots(data, manifest), { code: 'ERR_IMP_00003' });
+    recipe.files[file] = service.sourceRootFiles(data, root)[file];
+    assert.deepEqual([...service.validateRetainedRoots(data, manifest)], [root]);
+});
+
+test('first-install repair trusts only the exact retained Core bytes throughout scoped planning and dispatch', t => {
+    const f = fixture(t);
+    const old = f.manifest.retainedRoots['sample-v001'].sections.inventory;
+    const current = f.manifest.sections.inventory;
+    for (const section of [old, current]) Object.assign(section, {
+        dataType: 'core', lifecycle: 'OPERATIONAL_VERSIONED', destinationRole: 'PLATFORM', publicationPolicy: 'NONE',
+        initialPublicationPolicy: 'NONE', removalPolicy: 'RETAIN'
+    });
+    // Keep only executable release members in this fixture's retained directory.
+    fs.unlinkSync(path.join(f.data, 'sample-v001/release.descriptor.json'));
+    for (const [section, target] of [[old, 'core-v021'], [current, 'core-v022']]) {
+        fs.renameSync(path.join(f.data, section.sourceRoot), path.join(f.data, target));
+        section.sourceRoot = target;
+        section.files = service.sourceRootFiles(f.data, target);
+    }
+    f.manifest.retainedRoots = { 'core-v021': { sections: { inventory: old }, files: { ...old.files } } };
+    f.write();
+    const active = service.discoverReleases('core').find(row => row.sectionCode === 'inventory');
+    const expected = { releaseCode: active.releaseCode, version: old.version, checksum: service.releaseFileChecksum(old.files, []) };
+    const retained = service.retainedFirstInstallSource(active, expected);
+    assert.deepEqual(retained.declaredFiles, Object.keys(old.files)); assert.equal(retained.checksum, expected.checksum);
+    assert.throws(() => service.retainedFirstInstallSource(active, { ...expected, checksum: 'c'.repeat(64) }), /not uniquely retained/);
+    assert.throws(() => service.retainedFirstInstallSource(active, { ...expected, releaseCode: 'another:section' }), /not uniquely retained/);
+    const plan = { dataType: 'core', tenant: 'default', ...service.resolvePrerequisiteReleases([retained], 'core', 'default') };
+    const spy = { ...service, retainedFirstInstallSource: (...args) => {
+        assert.equal(args[0], plan.releases[0]);
+        throw new Error('retained members rechecked at dispatch');
+    } };
+    assert.throws(() => spy.createImportRequest({}, plan, true), /retained members rechecked at dispatch/);
+    fs.appendFileSync(path.join(f.data, Object.keys(old.files)[0]), '\n');
+    assert.throws(() => service.createImportRequest({}, plan, true), /membership|changed|checksum|integrity|invalid/);
 });

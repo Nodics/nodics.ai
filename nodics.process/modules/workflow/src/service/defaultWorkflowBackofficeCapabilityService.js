@@ -9,7 +9,13 @@
 
  */
 
-/** @module workflow/service/DefaultWorkflowBackofficeCapabilityService @description Publishes the concrete workflow-owned BackOffice capability projection. @layer service @owner workflow */
+/**
+ * @module workflow/service/DefaultWorkflowBackofficeCapabilityService
+ * @description Publishes the concrete workflow-owned BackOffice capability projection.
+ * @layer service
+ * @owner workflow
+ * @override A later active module can extend DefaultWorkflowBackofficeCapabilityService through the service loader using the same artifact name.
+ */
 const capability = {
     "enabled": true,
     "capabilityId": "business-process-workflow",

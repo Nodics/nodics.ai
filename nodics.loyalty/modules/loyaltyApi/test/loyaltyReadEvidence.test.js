@@ -12,7 +12,14 @@
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
 require("./../../loyaltyWallet/test/helpers/runtimeEnums.js")();
-/** @module loyaltyApi/test/loyaltyReadEvidence @description Source-only owner-generated evidence and original groupless runtime-context tests. No JWT issuance, native provider or live acceptance claim. @layer test @owner loyaltyApi */
+/**
+ * @module loyaltyApi/test/loyaltyReadEvidence
+ * @description Source-only owner-generated evidence and original groupless runtime-context tests. No JWT
+ *   issuance, native provider or live acceptance claim.
+ * @layer test
+ * @owner loyaltyApi
+ * @override Extend the loyaltyApi test fixtures and expectations when this owner contract changes.
+ */
 const test = require("node:test"), assert = require("node:assert/strict");
 const evidence = require("../../loyaltyWallet/src/service/defaultLoyaltyReadEvidenceService");
 const operations = require("../../loyaltyWallet/src/service/defaultLoyaltyRewardOperationService");
@@ -51,6 +58,16 @@ function fixture(t) {
   global.NODICS = { isModuleActive: name => name === "loyaltyWallet", getSelectedEnvironmentName: () => "local" };
   global.CONFIG = { get: key => key === "runtimeRole" ? { code: "COHOST", publication: "OPERATIONAL" } : key === "authSecurity" ? { internalToken: { runtimeAccessGroups: ["serviceAccountUserGroup"] } } : undefined };
   global.SERVICE = { DefaultModuleService: require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService.js"), DefaultLoyaltyAmountService: require("../../loyaltyCore/src/service/defaultLoyaltyAmountService"), DefaultServiceTokenService: runtime, DefaultLoyaltyRewardOperationService: operations, DefaultLoyaltyReadEvidenceService: evidence,
+    DefaultRuntimeReceiverApprovalService: {
+      open: async (_request, ownerName, scopeCode) => {
+        assert.equal(ownerName, "loyaltyWallet"); assert.equal(scopeCode, "readEvidence");
+        return { entries: structuredClone(state.approvedEntries ?? CONFIG.get("loyalty")?.api?.readEvidence?.callers ?? []) };
+      },
+      assertCurrent: async proof => {
+        if (state.approvalRevoked) throw new Error("Exact authorized Loyalty evidence is unavailable");
+        assert.deepEqual(proof.entries, state.approvedEntries ?? CONFIG.get("loyalty")?.api?.readEvidence?.callers ?? []);
+      },
+    },
     DefaultLoggerService: { hasPrivateCaptureProtection: () => true } };
   global.FACADE = { DefaultLoyaltyInternalFacade: facade };
   for (const name of Object.keys(rows)) SERVICE[name] = {
@@ -337,14 +354,14 @@ test("mid-read signed identity drift and copied unadmitted owner contexts refuse
   const f = fixture(t), original = SERVICE.DefaultLoyaltyWalletService.get;
   SERVICE.DefaultLoyaltyWalletService.get = async request => { const value = await original(request); f.authData.entCode = "foreign"; return value; };
   await assert.rejects(evidence.walletEvidence(f.request({ ...f.p, walletCode: "wallet" })), /unavailable/);
-  assert.throws(() => evidence.authorize(f.request(f.p)), /unavailable/);
+  await assert.rejects(evidence.authorize(f.request(f.p)), /unavailable/);
   await assert.rejects(evidence.rows({ tenant: "tenant", authData: f.authData }, "DefaultLoyaltyWalletService", {}), /unavailable/);
 });
 test("effective read helpers dispatch through the selected owner while captured contexts expire outside the public call", async t => {
   const f = fixture(t), request = f.request({ ...f.p, walletCode: "wallet" });
   let context, projections = 0;
   const customized = { ...evidence,
-    authorize(input) { context = evidence.authorize.call(this, input); return context; },
+    async authorize(input) { context = await evidence.authorize.call(this, input); return context; },
     project(record, fields) { projections++; return evidence.project.call(this, record, fields); }
   };
   const before = structuredClone(request);
@@ -360,8 +377,8 @@ test("detached continuations cannot retain private invocation authority after th
   const f = fixture(t), request = f.request({ ...f.p, walletCode: "wallet" });
   let resume, continuation;
   const gate = new Promise(resolve => { resume = resolve; });
-  const customized = { ...evidence, authorize(input) {
-    const context = evidence.authorize.call(this, input);
+  const customized = { ...evidence, async authorize(input) {
+    const context = await evidence.authorize.call(this, input);
     continuation = gate.then(() => this.rows(context, "DefaultLoyaltyWalletService", { code: "wallet" }));
     return context;
   } };
@@ -403,13 +420,18 @@ test("business enterprise evidence requires one exact deployment grant, preserve
   const request = { ...f.request({ ...f.p, enterpriseCode: "business", walletCode: "wallet" }),
     enterpriseCode: "enterprise", entCode: "enterprise", httpRequest: { headers: { "x-enterprise-code": "enterprise" } } }, original = structuredClone(f.authData);
   assert.equal((await evidence.walletEvidence(request)).enterpriseCode, "business"); assert.deepEqual(f.authData, original);
+  f.state.approvedEntries = [];
+  await assert.rejects(evidence.walletEvidence(request), /unavailable/);
+  f.state.approvedEntries = [structuredClone(grant)];
+  assert.equal((await evidence.walletEvidence(request)).enterpriseCode, "business");
+  f.state.approvedEntries = undefined;
   for (const aliases of [{ enterpriseCode: "business" }, { entCode: "business" }, { httpRequest: { headers: { "x-enterprise-code": "business" } } }])
     await assert.rejects(evidence.walletEvidence({ ...request, ...aliases }));
   policy.callers.push(structuredClone(grant)); await assert.rejects(evidence.walletEvidence(request)); policy.callers.pop();
   grant.instanceCode = "other"; await assert.rejects(evidence.walletEvidence(request)); grant.instanceCode = "instance";
   await assert.rejects(evidence.walletEvidence({ ...f.request({ ...f.p, walletCode: "wallet" }), httpRequest: { headers: { "x-enterprise-code": "business" } } }));
   const get = SERVICE.DefaultLoyaltyWalletService.get;
-  SERVICE.DefaultLoyaltyWalletService.get = async r => { const value = await get(r); policy.callers = []; return value; };
+  SERVICE.DefaultLoyaltyWalletService.get = async r => { const value = await get(r); f.state.approvalRevoked = true; return value; };
   await assert.rejects(evidence.walletEvidence(request));
 });
 
@@ -528,4 +550,43 @@ test("Wallet evidence refuses remote-only ownership even for the principal's own
   const read = SERVICE.DefaultLoyaltyWalletService.get;
   SERVICE.DefaultLoyaltyWalletService.get = async input => { const result = await read(input); remoteOnly = true; return result; };
   await assert.rejects(evidence.walletEvidence(request));
+});
+
+test("delegated Wallet evidence rechecks the original tenant policy after storage returns", async t => {
+  const f = fixture(t);
+  const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
+  const registry = new Config();
+  const runtime = { runtimeRole: CONFIG.get("runtimeRole"), authSecurity: CONFIG.get("authSecurity") };
+  const grant = { tenant: f.authData.tenant, principalEnterpriseCode: f.authData.entCode,
+    enterpriseCode: "business", serviceId: f.authData.serviceId, ...f.authData.runtimeScope };
+  const policy = { callers: [structuredClone(grant)] };
+  registry.setProperties({ ...runtime, loyalty: { api: { readEvidence: { callers: [] } } } });
+  registry.setProperties({ ...runtime, loyalty: { api: { readEvidence: policy } } }, f.authData.tenant);
+  global.CONFIG = registry;
+  f.state.approvedEntries = [grant];
+  const request = f.request({ ...f.p, enterpriseCode: "business", walletCode: "wallet" });
+  assert.equal((await evidence.walletEvidence(request)).enterpriseCode, "business");
+  const get = SERVICE.DefaultLoyaltyWalletService.get;
+  SERVICE.DefaultLoyaltyWalletService.get = async r => {
+    const response = await get(r);
+    policy.callers = [];
+    return response;
+  };
+  await assert.rejects(evidence.walletEvidence(request), /unavailable/);
+});
+
+test("Wallet admits an exact adopted caller with the API defaults alone and still refuses subsequent revocation", async t => {
+  const f = fixture(t);
+  const defaults = require("../config/properties");
+  assert.equal(defaults.loyalty, undefined);
+  const original = CONFIG.get;
+  CONFIG.get = (key, tenant) => key === "loyalty" ? defaults.loyalty : original(key, tenant);
+  const grant = { tenant: f.authData.tenant, principalEnterpriseCode: f.authData.entCode,
+    enterpriseCode: "business", serviceId: f.authData.serviceId, ...f.authData.runtimeScope };
+  const request = f.request({ ...f.p, enterpriseCode: "business", walletCode: "wallet" });
+  await assert.rejects(evidence.walletEvidence(request), /unavailable/);
+  f.state.approvedEntries = [grant];
+  assert.equal((await evidence.walletEvidence(request)).enterpriseCode, "business");
+  f.state.approvalRevoked = true;
+  await assert.rejects(evidence.walletEvidence(request), /unavailable/);
 });

@@ -13,7 +13,7 @@
  * @module database/vDatabase/pipelines/VersionedDatabasePipelines
  * @description Versioned database pipeline extension slot.
  * @layer pipeline
- * @owner nDatabase
+ * @owner vDatabase
  * @override Project modules may define versioned database pipelines while
  * preserving generic database pipeline contracts.
  */

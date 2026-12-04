@@ -11,14 +11,14 @@
 
 /**
  * @module testimonial/config/properties
- * @description Defines consent, editorial, publication, expiry, and recovery policy defaults for testimonials.
+ * @description Defines Testimonial intake limits, locale, recovery page size and Framework owner registrations.
  * @layer config
  * @owner testimonial
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
-    localResetProvider: {
+    dataResetProvider: {
         "contributions": {
             "testimonial": {
                 "serviceNames": {
@@ -36,12 +36,23 @@ schemaPolicies: { testimonial: {
     operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } }
 } },
 testimonial: {
-    enabled: false,
     intake: { publicCandidateMaximumTextLength: 1000 },
-    editorial: { requireCustomerConfirmation: true, allowedVariants: ['SHORT_QUOTE', 'FULL_STORY', 'CASE_STUDY_TEASER', 'VIDEO'] },
-    consent: { required: true, defaultPolicyVersion: '1', requireExplicitChannels: true, requireExplicitRegions: true },
-    publication: { domain: 'testimonial', emergencyHideSynchronous: true, withdrawalSynchronous: true, defaultLocale: 'en' },
-    recovery: { batchSize: 100, expireEnabled: true, reconcileEnabled: true }
+    publication: { defaultLocale: 'en' },
+    recovery: { batchSize: 100 }
 },
-publish: { providers: { domainAdapters: { testimonial: 'DefaultTestimonialPublicationAdapterService' }, versionProviders: { testimonial: 'DefaultTestimonialPublicationAdapterService' } } }
+publish: { providers: { domainAdapters: { testimonial: 'DefaultTestimonialPublicationAdapterService' }, versionProviders: { testimonial: 'DefaultTestimonialPublicationAdapterService' } } },
+  data: {
+    dataReleases: {
+      contributionDefaults: {
+        testimonial: {
+          accessDefinitions: {
+            "$config": "replace",
+            "value": [
+              "permissionCatalogue"
+            ]
+          },
+        },
+      },
+    },
+  },
 };

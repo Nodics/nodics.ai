@@ -214,7 +214,7 @@ module.exports = {
       context,
       request,
       (row, key) => {
-        const current = CONFIG.get("copilot");
+        const current = CONFIG.get("copilot", request.tenant);
         this.authorize(request, current, true);
         if (JSON.stringify(this.target(current)) !== JSON.stringify(target))
           throw new CLASSES.NodicsError("ERR_CPW_00004");

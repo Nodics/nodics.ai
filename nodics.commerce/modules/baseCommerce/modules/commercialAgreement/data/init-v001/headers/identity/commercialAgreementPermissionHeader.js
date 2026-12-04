@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/data/permissionHeader @description Explicit Profile permission definition import, never automatic grants. @layer data @owner commercialAgreement */
+/**
+ * @module commercialAgreement/data/init-v001/headers/identity/commercialAgreementPermissionHeader
+ * @description Explicit Profile permission definition import, never automatic grants.
+ * @owner commercialAgreement
+ * @layer data
+ * @override Extend the Commercial agreement permissions dataset through its owner’s Init release and keep its PLATFORM destination.
+ */
 module.exports = { profile: { commercialAgreementPermission: {
     options: { enabled: true, schemaName: 'permission', operation: 'ensureReferenceAll',
         dataFilePrefix: 'commercialAgreementPermissionData', userGroups: ['adminGroup'],

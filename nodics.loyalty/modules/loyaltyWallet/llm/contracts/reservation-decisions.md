@@ -83,11 +83,13 @@ binding, status and noEffects. HTTP success means the reported decision is
 retained; `CANCELLED/noEffects:false` still means historical effects are unknown.
 
 Admission also uses `DefaultServiceTokenService.requireRuntimePrincipal` and
-one exact selected `loyalty.reservationDecisions.callers` grant. Grants bind
+one exact caller grant in the Wallet-owned `reservationDecisions` receiver approval. Grants bind
 `tenant`, `serviceId`, `entCode`, `projectCode`, `environmentCode`, `serverCode`,
 `instanceCode`, and `assignmentCode`; all must match the signed runtime principal
-and selected environment. The framework default is an empty list. The source
-coordinator must be explicitly approved at adoption, not any same-tenant service.
+and selected environment. A signed nImport owner adoption installs the exact
+approved entries. Revocation denies the operation. Only a confirmed absent
+record uses the compatible `loyalty.reservationDecisions.callers` list, whose
+Framework default is empty.
 Reserve independently requires `loyalty.rewards.reserve`; cancel/inspect require
 their route permissions even when called directly. Never manufacture credentials
 or infer a grant from authentication succeeding. Re-select the reviewed grant
@@ -176,8 +178,8 @@ convert a previously unknown Payment attempt into DENIED or authorize its cleanu
 ## Atomic original authorization reconciliation
 
 `POST /nodics/loyaltyApi/v0/reward-reservation-decisions/reconcile` is a sensitive,
-no-store service-token route using existing `loyalty.rewards.release` and exact
-`loyalty.reservationDecisions.callers` admission. No profiles, grants or optional
+no-store service-token route using existing `loyalty.rewards.release` and the
+same Wallet-owned `reservationDecisions` receiver approval. No profiles, grants or optional
 client proof fields are introduced. Payment must derive the exact original tuple
 from its retained attempted authorization, not a newly calculated Cart or user
 replacement selection. The payload is exactly:

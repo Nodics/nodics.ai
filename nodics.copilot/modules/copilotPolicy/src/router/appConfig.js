@@ -12,8 +12,8 @@
 /**
  * @module copilotPolicy/src/router/appConfig
  * @description Router application configuration registry for this boundary.
- * @layer definition
- * @owner generated
+ * @layer router
+ * @owner copilotPolicy
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {

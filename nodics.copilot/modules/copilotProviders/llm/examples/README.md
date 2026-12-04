@@ -6,8 +6,12 @@ Follow the `nCache/cache + provider adapters` pattern:
 copilotProviders
 ├── copilotProvider
 ├── mockProvider
-└── ollamaProvider
+├── ollamaProvider
+├── openAiProvider
+├── claudeProvider
+└── geminiProvider
 ```
 
-Add future providers beside existing adapters. Never add a vendor conditional
+The group requires the neutral capability, mock and the three external adapters.
+A deployment selects Ollama separately. Add further adapters as siblings. Never add a vendor conditional
 to `copilotProvider` or a transport service to this group.

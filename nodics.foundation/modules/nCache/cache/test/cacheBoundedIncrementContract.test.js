@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module cache/test/cacheBoundedIncrementContract.test
+ * @description Exercises atomic counter increments and their configured limit using the cache owner.
+ * @layer test
+ * @owner cache
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 
 global.CLASSES = {

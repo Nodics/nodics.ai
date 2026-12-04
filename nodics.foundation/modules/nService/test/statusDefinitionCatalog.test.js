@@ -9,11 +9,21 @@
 
  */
 
+/**
+ * @module nService/test/statusDefinitionCatalog.test
+ * @description Checks that status codes used across module sources have registered definitions.
+ * @layer test
+ * @owner nService
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const rootDir = path.resolve(__dirname, '../../..');
+const frameworkDir = path.dirname(rootDir);
+const governance = require('../../nTooling/src/service/mcp/defaultMcpGovernanceService');
+const statusService = require('../src/service/status/defaultStatusService');
 const ignoredDirectories = new Set(['.git', 'node_modules', 'temp']);
 const statusCodePattern = /['"]((?:SUC|ERR|RSN)_[A-Z0-9]+_\d{5})['"]/g;
 const contentPackFiles = new Set();
@@ -51,31 +61,21 @@ function collectJavaScriptFiles() {
     return files;
 }
 
-function collectStatusDefinitions(javaScriptFiles) {
-    let definitions = {};
-    let invalidDefinitions = [];
-    javaScriptFiles.filter(filePath => filePath.endsWith('/src/utils/statusDefinitions.js')).forEach(filePath => {
-        let moduleDefinitions = require(filePath);
-        Object.keys(moduleDefinitions || {}).forEach(statusCode => {
-            let definition = moduleDefinitions[statusCode];
-            let httpCode = Number(definition && definition.code);
-            let invalidReasonType = statusCode.startsWith('RSN_') && definition && definition.type !== 'reason';
-            if (!definition || !Number.isInteger(httpCode) || httpCode < 100 || httpCode > 599 || !definition.message || invalidReasonType) {
-                invalidDefinitions.push({
-                    statusCode: statusCode,
-                    file: path.relative(rootDir, filePath)
-                });
-            }
-            definitions[statusCode] = {
-                file: filePath,
-                definition: definition
-            };
-        });
-    });
-    return {
-        definitions: definitions,
-        invalidDefinitions: invalidDefinitions
-    };
+function collectStatusDefinitions() {
+    const definitions = new Map();
+    const registry = { ...statusService, statusMap: Object.create(null) };
+    const modules = governance.discoverModules(frameworkDir, frameworkDir);
+    for (const owner of modules) {
+        if (!owner.runtimeModule || owner.relativePath.split('/').includes('test')) continue;
+        const source = path.join(owner.path, 'src/utils/statusDefinitions.js');
+        if (!fs.existsSync(source)) continue;
+        for (const [code, entry] of Object.entries(require(source))) {
+            assert.doesNotThrow(() => registry.updateStatus(code, entry), path.relative(frameworkDir, source) + ' ' + code);
+            assert.equal(registry.get(code), entry);
+            definitions.set(code, source);
+        }
+    }
+    return definitions;
 }
 
 function collectUsedStatusCodes(javaScriptFiles) {
@@ -93,19 +93,39 @@ function collectUsedStatusCodes(javaScriptFiles) {
 }
 
 const javaScriptFiles = collectJavaScriptFiles();
-// Registration recognizes a remote registry response; its definition stays BackOffice-owned.
-const statusCatalog = collectStatusDefinitions(javaScriptFiles.concat([
-    path.resolve(rootDir, '../nodics.platform/modules/backoffice/src/utils/statusDefinitions.js')
-]));
+const statusCatalog = collectStatusDefinitions();
 const statusUsages = collectUsedStatusCodes(javaScriptFiles);
-const missingDefinitions = Object.keys(statusUsages).filter(statusCode => !statusCatalog.definitions[statusCode]).map(statusCode => {
+const missingDefinitions = Object.keys(statusUsages).filter(statusCode => !statusCatalog.has(statusCode)).map(statusCode => {
     return {
         statusCode: statusCode,
         files: Array.from(new Set(statusUsages[statusCode])).sort()
     };
 });
 
-assert.deepStrictEqual(statusCatalog.invalidDefinitions, [], 'Invalid status definitions found');
 assert.deepStrictEqual(missingDefinitions, [], 'Used status codes must be defined by module-owned statusDefinitions.js files');
 
-console.log(`Status definition catalog validated: ${Object.keys(statusCatalog.definitions).length} definitions`);
+// An unsuccessful reload must leave the last valid registry available to request handling.
+const service = { ...statusService, statusMap: {} };
+const status = { code: '200', message: 'Valid' };
+let selected = { FIRST: status, RETIRED: status };
+const prior = Object.getOwnPropertyDescriptor(global, 'SERVICE');
+try {
+    global.SERVICE = { DefaultFilesLoaderService: { loadFiles: () => selected } };
+    service.loadStatusDefinitions();
+    service.updateStatus('RUNTIME', status);
+    selected = { FIRST: { code: '201', message: 'Updated' }, INVALID: { code: 'invalid', message: 'Invalid' } };
+    assert.throws(() => service.loadStatusDefinitions(), /Invalid response code/);
+    assert.equal(service.get('FIRST'), status);
+    assert.equal(service.get('RETIRED'), status);
+    assert.throws(() => service.updateStatus('RSN_INVALID', status), /Invalid reason type/);
+    delete selected.INVALID;
+    service.loadStatusDefinitions();
+    assert.equal(service.get('FIRST').code, '201');
+    assert.equal(service.get('RUNTIME'), status);
+    assert.equal(Object.hasOwn(service.statusMap, 'RETIRED'), false);
+} finally {
+    if (prior) Object.defineProperty(global, 'SERVICE', prior);
+    else delete global.SERVICE;
+}
+
+console.log(`Status definition catalog validated: ${statusCatalog.size} definitions`);

@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commercialAgreement/data/workspace/commercialAgreementCmsComponentData @description Owner-managed CMS presentation, never agreement or access authority. @layer data @owner commercialAgreement */
+/**
+ * @module commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsComponentData
+ * @description Owner-managed CMS presentation, never agreement or access authority.
+ * @owner commercialAgreement
+ * @layer data
+ * @override Extend the Commercial agreement workspace presentation dataset through its owner’s Core release and keep its WCMS_STAGED destination.
+ */
 module.exports = {
     "record0": {
         "functionalModule": "nodics.commerce",

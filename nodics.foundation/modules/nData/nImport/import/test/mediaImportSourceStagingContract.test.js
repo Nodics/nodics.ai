@@ -42,6 +42,7 @@ global.NODICS = {
     getServerPath: () => serverRoot
 };
 global.SERVICE = {
+    DefaultFileHandlerService: require('../../../../nCommon/src/service/file/defaultFileHandlerService'),
     DefaultMediaImportSourceResolverService: {
         resolve: async request => ({
             mediaCode: request.mediaCode,
@@ -78,6 +79,24 @@ global.SERVICE = {
     assert.strictEqual(fs.existsSync(path.join(result.inputPath.dataPath, 'tenant-upload.xlsx')), true);
     assert.strictEqual(fs.readFileSync(path.join(result.inputPath.dataPath, 'tenant-upload.xlsx'), 'utf8'), content.toString());
     assert.strictEqual(result.mediaSource.source, undefined, 'public staging result must not expose backend source path');
+
+    const governedRoot = fs.realpathSync(result.inputPath.rootPath);
+    for (const name of ['data', 'success', 'error']) {
+        assert.strictEqual(fs.realpathSync(result.inputPath[name + 'Path']), path.join(governedRoot, name));
+    }
+    const exact = { tenant: 'default', importRun: { runId: 'run-001' }, source: { type: 'MEDIA', mediaCode: 'tenant-upload' } };
+    const retained = path.join(result.inputPath.dataPath, 'tenant-upload.xlsx');
+    await service.stage(exact);
+    fs.writeFileSync(sourcePath, 'mismatch');
+    await assert.rejects(service.stage(exact), error => error.code === 'ERR_IMP_00008');
+    assert.deepEqual(fs.readFileSync(retained), content);
+    assert.deepEqual(fs.readdirSync(result.inputPath.dataPath), ['tenant-upload.xlsx']);
+    fs.writeFileSync(sourcePath, content);
+    const originalResolve = SERVICE.DefaultMediaImportSourceResolverService.resolve;
+    SERVICE.DefaultMediaImportSourceResolverService.resolve = async input => ({ ...await originalResolve(input), mediaCode: 'other' });
+    await assert.rejects(service.stage(exact), error => error.code === 'ERR_IMP_00008');
+    SERVICE.DefaultMediaImportSourceResolverService.resolve = originalResolve;
+    await assert.rejects(service.stage({ ...exact, importRun: { runId: '' } }), error => error.code === 'ERR_IMP_00008');
 
     let prefixedResult = await service.stage({
         tenant: 'default',

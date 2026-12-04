@@ -243,7 +243,7 @@ module.exports = {
       ) !== true
     )
       this.fail();
-    return this.redactEnterprise(request, response);
+    return this.redactEnterprise(request, response, model);
   },
   /** Blocks generic private-field writes; serialized commands require the exact active owner patch. */
   protectMutation: async function (request) {
@@ -301,8 +301,12 @@ module.exports = {
       this.fail();
     return true;
   },
-  /** Redacts private continuation from all public nested results, never mutating cached/shared rows. */
-  redactEnterprise: function (request, response) {
+  /** Redacts private continuation from public nested results without mutating shared rows. @param {Object} request Exact original operation. @param {Object} response Pipeline response. @param {Object} [schemaModel] Prepared provider receiver, or the generated request model. @returns {boolean} Positive projection. */
+  redactEnterprise: function (
+    request,
+    response,
+    schemaModel = request.schemaModel,
+  ) {
     if (creations.has(request)) return true;
     if (
       reads.has(request) &&
@@ -334,6 +338,7 @@ module.exports = {
       const collection = Array.isArray(envelope.result);
       SERVICE.DefaultEnterpriseTeamAdministrationService.validateEnterprisePublicRows(
         collection ? envelope.result : [envelope.result],
+        schemaModel,
       );
       const teamProjection = {
         result: collection ? envelope.result : [envelope.result],
@@ -342,6 +347,7 @@ module.exports = {
         SERVICE.DefaultEnterpriseTeamAdministrationService.redactEnterprise(
           request,
           teamProjection,
+          schemaModel,
         ) !== true
       )
         this.fail();

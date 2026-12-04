@@ -10,7 +10,14 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by root LICENSE. */
-/** @module wasteMaterial/test/wasteItemDescriptorContract @description Protects provenance, customer allowlists, safe projection, shared reviewed facts and later-layer descriptor policy. @owner wasteMaterial @layer test */
+/**
+ * @module wasteMaterial/test/wasteItemDescriptorContract
+ * @description Protects provenance, customer allowlists, safe projection, shared reviewed facts and
+ *   later-layer descriptor policy.
+ * @layer test
+ * @owner wasteMaterial
+ * @override Extend the wasteMaterial test fixtures and expectations when this owner contract changes.
+ */
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const descriptor = require('../src/service/defaultWasteItemDescriptorService');
@@ -70,9 +77,10 @@ test('catalogue reads all pages and fails explicitly when the deployment limit i
 
 test('manual recovery uses only the configured fallback and leaves classification for the reviewer',async()=>{
  const current={code:'D',revision:3,submissionStatus:'MEDIA_STAGED',submittedFacts:{preferredCollectionPointCode:'C'},evidenceRefs:[{code:'P'}],metadata:{}};
- CONFIG.get=key=>key==='wasteSubmission'?{metadataSuggestion:{manualReviewFallback:true,fallbackItemTypeCode:'UNCLASSIFIED'}}:{};
- const service={...operations,read:async()=>current,store:()=>({revision(){},one:async()=>({code:'UNCLASSIFIED',categoryCode:'GENERIC',status:'ACTIVE'}),update:async(_s,_r,_c,patch)=>patch})};
- const result=await service.updateDraft({payload:{name:'My old item'},expectedRevision:3});
+ SERVICE.DefaultWasteMetadataAnalysisService = require('../../wasteSubmission/src/service/defaultWasteMetadataAnalysisService');
+ CONFIG.get=(key,tenant)=>key==='wasteSubmission'&&tenant==='selected'?{metadataSuggestion:{manualReviewFallback:true,fallbackItemTypeCode:'UNCLASSIFIED',allowedFamilyCodes:['SAMPLE']}}:{};
+ const service={...operations,read:async()=>current,store:()=>({revision(){},one:async schema=>schema==='wasteItemType'?{code:'UNCLASSIFIED',categoryCode:'GENERIC',status:'ACTIVE'}:{code:'GENERIC',familyCode:'SAMPLE',status:'ACTIVE'},update:async(_s,_r,_c,patch)=>patch})};
+ const result=await service.updateDraft({tenant:'selected', payload:{name:'My old item'},expectedRevision:3});
  assert.equal(result.submittedFacts.itemTypeCode,'UNCLASSIFIED');assert.equal(result.submittedFacts.quantity,1);assert.equal(result.metadata.manualReviewRequired,true);assert.equal(result.submittedFacts.weight,undefined);
 });
 
@@ -166,4 +174,17 @@ test('prepared submissions and final reviewed assets retain trusted size provena
  const reviewed = descriptor.describe({code:'A',assetStatus:'OWNED',metadata:{facts:record.submittedFacts}});
  assert.equal(reviewed.physical.size.basis, 'TAXONOMY_POLICY');
  assert.equal(reviewed.physical.size.confidence, null);
+});
+
+
+test('catalogue refuses duplicated identities, changed totals and short nonterminal pages', async () => {
+ const rows = Array.from({ length: 501 }, (_, i) => ({ code:'ITEM_' + i }));
+ for (const mode of ['overlap', 'changed', 'short']) {
+   SERVICE.DefaultWastePersistenceService.page = async (_schema, request, _query, page) => {
+     assert.equal(request.tenant, 'selected');
+     if (page === 1) return { total:501, items:rows.slice(0, mode === 'short' ? 499 : 500) };
+     return { total:mode === 'changed' ? 500 : 501, items:[rows[mode === 'overlap' ? 0 : 500]] };
+   };
+   await assert.rejects(descriptor.catalogue({ tenant:'selected' }), { code:'ERR_WASTE_CATALOGUE_UNAVAILABLE' });
+ }
 });

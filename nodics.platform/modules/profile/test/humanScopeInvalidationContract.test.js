@@ -10,7 +10,14 @@
  */
 
 /* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module profile/test/humanScopeInvalidationContract @description Verifies private scope mutation targets, bounded direct/group propagation and independent linked membership invalidation with injected owners. @layer test @owner profile */
+/**
+ * @module profile/test/humanScopeInvalidationContract
+ * @description Verifies private scope mutation targets, bounded direct/group propagation and independent
+ *   linked membership invalidation with injected owners.
+ * @layer test
+ * @owner profile
+ * @override Extend the profile test fixtures and expectations when this owner contract changes.
+ */
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const scope = require("../src/service/identity/defaultPrincipalScopeGovernanceService");
@@ -34,13 +41,13 @@ function fixture() {
     invalidations = [];
   const rows = { employee: [], customer: [], group: [] };
   let updateResponse = {
-    code: "SUC_UPDATE",
-    result: { acknowledged: true, matchedCount: 1 },
+    code: "SUC_UPD_00000",
+    result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 },
   };
   const service = (kind) => ({
     get: async (input) => {
       queries.push({ kind, input });
-      return { code: "SUC_READ", count: rows[kind].length, result: rows[kind] };
+      return { code: "SUC_FIND_00000", count: rows[kind].length, result: rows[kind] };
     },
     update: async (input) => {
       updates.push({ kind, input });
@@ -68,7 +75,7 @@ function fixture() {
     invalidations,
     failUpdate: () => {
       updateResponse = {
-        code: "SUC_UPDATE",
+        code: "SUC_UPD_00000",
         result: { acknowledged: false, matchedCount: 1 },
       };
     },
@@ -157,7 +164,7 @@ test("updates retain old and new direct targets and reject unsupported operators
   const owner = { ...scope, validateAssignment: (value) => value };
   SERVICE.DefaultPrincipalScopeAssignmentService = {
     get: async () => ({
-      code: "SUC_READ",
+      code: "SUC_FIND_00000",
       count: 1,
       result: [
         {
@@ -195,7 +202,7 @@ test("save/upsert captures existing scope preimages and keeps synchronous valida
   const owner = { ...scope, validateAssignment: (value) => value };
   SERVICE.DefaultPrincipalScopeAssignmentService = {
     get: async () => ({
-      code: "SUC_READ",
+      code: "SUC_FIND_00000",
       count: 1,
       result: [
         {

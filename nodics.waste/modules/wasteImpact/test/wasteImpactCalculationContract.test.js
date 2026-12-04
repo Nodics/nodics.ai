@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module wasteImpact/test/wasteImpactCalculationContract @description Verifies profile-driven Waste impact calculation result shape. @layer test @owner wasteImpact */
+/**
+ * @module wasteImpact/test/wasteImpactCalculationContract
+ * @description Verifies profile-driven Waste impact calculation result shape.
+ * @layer test
+ * @owner wasteImpact
+ * @override Extend the wasteImpact test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const impact = require('../src/service/defaultWasteImpactCalculationService');
 

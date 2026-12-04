@@ -12,16 +12,71 @@
 /**
  * @module nTooling/service/project/DefaultProjectDataManifestService
  * @description Validates project-owned release file checksums and refreshes declared development-baseline manifests without inventing application packs or release policy.
- * @layer tooling
+ * @layer service
  * @owner nTooling
+ * @override A later active module can extend DefaultProjectDataManifestService through the service loader using the same artifact name.
  */
 const crypto = require('node:crypto');
+const { isUnlinkedOwnedPath } = require('../../../../nConfig/src/utils/utils');
 const fs = require('node:fs');
 const path = require('node:path');
 const catalogue = require('../applicationBuilder/defaultApplicationBuilderCatalogueService');
 const releasePolicy = require('../../../../nData/nImport/import/src/service/release/defaultDataReleaseService');
 
 module.exports = {
+    /** Selects shipping package owners through the existing module catalogue. Historical fixtures are independent inputs. */
+    shippingPackages: function (root) {
+        return catalogue.collectPackages(root, root, []).filter(item =>
+            !item.moduleRoot.split(/[\\/]/).some(part => ['test', 'tests', 'fixtures', '__fixtures__', 'docs'].includes(part)));
+    },
+
+    /** Reuses the nImport owner in a detached source check without an installed CONFIG registry. */
+    sourceReleaseReader: function () {
+        const defaults = require('../../../../nData/nImport/import/config/properties').data.dataReleases;
+        return Object.assign(Object.create(releasePolicy), { configuration: () => defaults });
+    },
+
+    /** Resolves the active recipe's exact source choice before comparing any projected or original payload bytes. */
+    readPreparationPublicationPlan: function (moduleRoot, profileCode, releaseCode, location, preparationSelection) {
+        const root = fs.realpathSync(moduleRoot);
+        const metadata = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+        if (releaseCode.split(':')[0] !== metadata.name) throw new Error('Select the exact application release owner');
+        const owner = { name: metadata.name, path: root, metaData: metadata };
+        const releases = module.exports.sourceReleaseReader();
+        const recipe = releases.readApplicationPreparationRecipe(owner, profileCode, { declarationOnly: true });
+        if (!recipe) throw new Error('The active application recipe is unavailable');
+        const references = recipe.referencePreparation || {};
+        const declarations = location === 'prerequisites'
+            ? (typeof preparationSelection === 'string' && Object.hasOwn(references, preparationSelection) && references[preparationSelection].prerequisites)
+            : recipe.dataPackages;
+        const sources = Array.isArray(declarations) ? declarations.filter(step => step.code === releaseCode) : [];
+        if (sources.length !== 1) throw new Error('Select one exact publication source in the active owner recipe');
+        const selection = sources[0].publicationSource;
+        const manifest = releases.readAggregateManifest(owner, path.join(root, 'data/manifest.json'));
+        return selection === true
+            ? releases.readSealedSampleSection(owner, manifest, releaseCode.split(':')[1], ['DATA_RELEASE'])
+            : releases.readSealedSampleSection(owner, manifest, selection, ['SOURCE_CONTRIBUTION']);
+    },
+
+    /** Reads only manifest-selected record payloads after nImport integrity admission; source presence is never installed-state evidence. */
+    readReleasePayloads: function (moduleRoot, sectionCode) {
+        const root = fs.realpathSync(moduleRoot), metadata = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+        const releases = module.exports.sourceReleaseReader();
+        const raw = { name: metadata.name, path: root, metaData: metadata }, manifestPath = path.join(root, 'data/manifest.json');
+        const manifest = releases.readAggregateManifest(raw, manifestPath), section = manifest?.sections[sectionCode];
+        if (section?.kind !== 'DATA_RELEASE') throw new Error('Select an existing owner data release');
+        const release = releases.inspectSourceManifest(raw, manifestPath, section, sectionCode);
+        const reader = require('../quality/defaultDesignPrincipleAuditService');
+        const records = {};
+        for (const file of release.declaredFiles) {
+            if (!file.includes('/records/') || !/\.(?:js|json)$/.test(file)) continue;
+            records[file] = reader.readPropertySource(path.join(root, 'data', file), root);
+        }
+        const after = releases.inspectSourceManifest(raw, manifestPath, section, sectionCode);
+        if (after.checksum !== release.checksum) throw new Error('Release source changed during inspection');
+        return { release, records };
+    },
+
     /** Checks an explicitly selected unreleased source tree without changing manifests or runtime authority.
      * @param {Object} options projectRoot selects the baseline; dependencyRoots resolve exact external prerequisites.
      * @returns {Object} Checked owner/section inventory. Throws on stale pins, hashes, non-v001 paths or retained roots.
@@ -32,16 +87,14 @@ module.exports = {
             throw new Error('Explicit baseline projectRoot and dependencyRoots required');
         const selectedRoot = fs.realpathSync(projectRoot);
         const roots = [...new Set([selectedRoot, ...dependencyRoots.map(root => fs.realpathSync(root))])];
-        const defaults = require('../../../../nData/nImport/import/config/properties').data.dataReleases;
-        const releases = Object.assign(Object.create(releasePolicy), { configuration: () => defaults });
+        const releases = module.exports.sourceReleaseReader();
         const documentation = require('../defaultApplicationDocumentationContractService');
         const owners = new Map(), checked = [], descriptors = new Map(), candidates = new Map();
         const inspect = ({ owner, manifestPath, section, code }) => {
             return releases.inspectSourceManifest(owner, manifestPath, section, code);
         };
         for (const root of roots) {
-            for (const item of catalogue.collectPackages(root, root, [])) {
-                if (item.moduleRoot.split(/[\\/]/).some(part => ['test', 'tests', 'fixtures', '__fixtures__'].includes(part))) continue;
+            for (const item of this.shippingPackages(root)) {
                 const owner = { name: item.name, index: item.index, path: path.resolve(root, item.moduleRoot) };
                 const manifestPath = path.join(owner.path, 'data/manifest.json');
                 if (!fs.existsSync(manifestPath)) continue;
@@ -298,8 +351,7 @@ module.exports = {
             throw new Error(
                 'Select a customer application project for manifest generation',
             );
-        const packages = catalogue
-            .collectPackages(projectRoot, projectRoot, [])
+        const packages = this.shippingPackages(projectRoot)
             .filter(
                 (item) =>
                     !options.module ||
@@ -310,7 +362,7 @@ module.exports = {
             throw new Error(
                 'Selected project module is unavailable: ' + options.module,
             );
-        const updates = [];
+        const updates = [], credentialFindings = [];
         for (const owner of packages) {
             const moduleRoot = path.resolve(projectRoot, owner.moduleRoot);
             const dataRoot = path.join(moduleRoot, 'data');
@@ -324,6 +376,7 @@ module.exports = {
                     canonicalModuleRoot === projectRoot ||
                     canonicalModuleRoot.startsWith(projectRoot + path.sep)
                 ) ||
+                !isUnlinkedOwnedPath(canonicalModuleRoot, manifestPath) ||
                 !canonicalDataRoot.startsWith(canonicalModuleRoot + path.sep) ||
                 canonicalManifestPath !==
                     path.join(canonicalDataRoot, 'manifest.json') ||
@@ -346,6 +399,7 @@ module.exports = {
                         owner.name,
                 );
             }
+            require('../quality/defaultDesignPrincipleAuditService').auditPortableCredentialSources(credentialFindings, projectRoot, canonicalDataRoot, manifest);
             const changes = [];
             releasePolicy.validateRetainedRoots(dataRoot, manifest);
             for (const [sectionCode, section] of Object.entries(
@@ -383,6 +437,7 @@ module.exports = {
                         path.resolve(dataRoot, relative),
                     );
                     if (
+                        !isUnlinkedOwnedPath(canonicalDataRoot, path.resolve(dataRoot, relative)) ||
                         !file.startsWith(canonicalDataRoot + path.sep) ||
                         !fs.statSync(file).isFile()
                     )
@@ -413,6 +468,7 @@ module.exports = {
                 changes,
             });
         }
+        if (credentialFindings.length) throw new Error(credentialFindings.join('\n'));
         if (!updates.length)
             throw new Error(
                 'No declared project data manifests found in the selected scope',

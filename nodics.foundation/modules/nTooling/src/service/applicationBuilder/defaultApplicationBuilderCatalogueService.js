@@ -12,13 +12,15 @@
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderCatalogueService
  * @description Discovers a deterministic, read-only Application Builder capability catalogue from explicit repository roots, optional nodics.exp app catalogue, Nodics package metadata, customer-declared compositions and data-pack boundaries.
- * @layer tooling
+ * @layer service
  * @owner nTooling
  * @override Project tooling modules may enrich descriptor facts through the standard merged-service path, but must preserve explicit repository roots and source-backed provenance.
  */
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const contractService = require("./defaultApplicationBuilderContractService");
+const configUtils = require("../../../../nConfig/src/utils/utils");
 
 module.exports = {
   /**
@@ -27,25 +29,7 @@ module.exports = {
    * @returns {string} Canonical JSON text.
    */
   stableStringify: function (value) {
-    if (Array.isArray(value)) {
-      return (
-        "[" + value.map((item) => this.stableStringify(item)).join(",") + "]"
-      );
-    }
-    if (value && typeof value === "object") {
-      return (
-        "{" +
-        Object.keys(value)
-          .sort()
-          .map(
-            (key) =>
-              JSON.stringify(key) + ":" + this.stableStringify(value[key]),
-          )
-          .join(",") +
-        "}"
-      );
-    }
-    return JSON.stringify(value);
+    return contractService.stableStringify.call(this, value);
   },
 
   /**
@@ -192,7 +176,7 @@ module.exports = {
           .sort()
           .map((code) => this.resolveExperienceAppRoot(experienceInfo, code))
       : [];
-    const direct = input.frontend || input.agora;
+    const direct = input.frontend;
     const storefronts = experienceApps.filter(
       (app) => app.type === "storefront",
     );
@@ -212,7 +196,7 @@ module.exports = {
           "frontend",
         ),
         customer: this.resolveRepositoryRoot(
-          input.customer || input.kickoff,
+          input.customer,
           "customer",
         ),
         experience: experienceInfo?.root || null,
@@ -228,7 +212,7 @@ module.exports = {
    * @param {Object[]} packages Mutable package collection.
    * @returns {Object[]} Discovered packages.
    */
-  collectPackages: function (directory, repositoryRoot, packages = []) {
+  collectPackages: function (directory, repositoryRoot, packages = [], parent) {
     const ignored = new Set([
       "node_modules",
       ".git",
@@ -247,6 +231,8 @@ module.exports = {
       if (packageJson.nodics) {
         packages.push({
           name: packageJson.name,
+          parent,
+          requiredModules: packageJson.requiredModules,
           version: packageJson.version,
           index: packageJson.index || "0",
           moduleRoot:
@@ -257,6 +243,7 @@ module.exports = {
           metadataDigest: this.digest(packageJson),
           nodics: packageJson.nodics,
         });
+        parent = packageJson.name;
       }
     }
     fs.readdirSync(directory, { withFileTypes: true })
@@ -272,6 +259,7 @@ module.exports = {
           path.join(directory, entry.name),
           repositoryRoot,
           packages,
+          parent,
         ),
       );
     return packages;
@@ -321,16 +309,26 @@ module.exports = {
     return metadata;
   },
 
-  /** Discovers data packs by explicit package metadata, independent of package names. */
-  discoverDataPacks: function (customerPackages) {
-    return customerPackages
+  /** Discovers explicit data packs and projects their canonical dependency names.
+   * @param {Object[]} packages Discovered Framework or customer-owned packages.
+   * @param {Object} [modules] Canonical index for ordinary package selectors.
+   * @param {Object[]|Object} [records] Original source records for functional group ownership.
+   * @returns {Object[]} Data pack descriptors with source provenance.
+   */
+  discoverDataPacks: function (packages, modules = {}, records = modules) {
+    return packages
       .filter((item) => item.nodics.applicationBuilder?.dataPack === true)
-      .map((item) => ({
-        code: item.name,
-        moduleRoot: item.moduleRoot,
-        extends: [].concat(item.nodics.extends || []),
-        metadataDigest: item.metadataDigest,
-      }))
+      .map((item) => {
+        const extensions = [].concat(item.nodics.extends || []).map(selector =>
+          configUtils.resolveModuleExtension(selector, typeof selector === "string" ? modules : records));
+        return {
+          code: item.name,
+          moduleRoot: item.moduleRoot,
+          extends: extensions,
+          frameworkGroup: configUtils.referencePackGroup(extensions, modules),
+          metadataDigest: item.metadataDigest,
+        };
+      })
       .sort((left, right) => left.code.localeCompare(right.code));
   },
 
@@ -381,8 +379,12 @@ module.exports = {
           [],
         ).sort((left, right) => left.name.localeCompare(right.name))
       : [];
-    const frameworkDataPacks = this.discoverDataPacks(frameworkPackages);
-    const customerDataPacks = this.discoverDataPacks(customerPackages);
+    const records = [...customerPackages, ...frameworkPackages].map(item => ({
+      name: item.name, parent: item.parent, metaData: { name: item.name, nodics: item.nodics, requiredModules: item.requiredModules },
+    }));
+    const modules = Object.fromEntries(records.map(item => [item.name, item]));
+    const frameworkDataPacks = this.discoverDataPacks(frameworkPackages, modules, records);
+    const customerDataPacks = this.discoverDataPacks(customerPackages, modules, records);
     const packOwners = new Set();
     for (const pack of [...frameworkDataPacks, ...customerDataPacks]) {
       if (packOwners.has(pack.code)) throw new Error("Data pack has multiple source owners: " + pack.code);
@@ -395,7 +397,8 @@ module.exports = {
       displayName: packageObject.nodics.displayName || packageObject.name,
       moduleRoot: packageObject.moduleRoot,
       runtimeModule: packageObject.nodics.runtimeModule === true,
-      extends: [].concat(packageObject.nodics.extends || []).sort(),
+      extends: [].concat(packageObject.nodics.extends || [])
+        .map(selector => configUtils.resolveModuleExtension(selector, typeof selector === "string" ? modules : records)).sort(),
       owns: [].concat(packageObject.nodics.owns || []).sort(),
       metadataDigest: packageObject.metadataDigest,
     }));

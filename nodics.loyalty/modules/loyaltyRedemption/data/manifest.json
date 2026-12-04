@@ -5,7 +5,7 @@
     "sample-lifecycle": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Loyalty Redemption Lifecycle Sample",
       "description": "Local captured redemption evidence for reward payment flows.",
       "owningDomain": "loyalty",
@@ -20,8 +20,8 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "sample-v001/records/loyalty/loyaltyRedemptionLifecycleData.js": "99fe6c29a3cf1bb8b19c681f5a6be1eea3a269e8458ae4e0c48ac9708d253c6e",
-        "sample-v001/headers/loyalty/loyaltyRedemptionLifecycleHeader.js": "1b14ff25ed5f995668442b3118394699eb72a035893b955dbac20c05e44c4a23"
+        "sample-v001/records/loyalty/loyaltyRedemptionLifecycleData.js": "b808fdc12996888cfd55a9171eee1d6a565ea80724b9f3531fdb33b884c2b877",
+        "sample-v001/headers/loyalty/loyaltyRedemptionLifecycleHeader.js": "0070c6ec268cbc5c85531e4584e7809be8938aad556b8ebc8fc4b55c90c79c21"
       },
       "sourceRoot": "sample-v001"
     }

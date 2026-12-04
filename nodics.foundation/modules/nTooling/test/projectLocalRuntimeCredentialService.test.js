@@ -14,6 +14,7 @@
  * @description Validates generated native-local runtime credential injection without committed secrets or .env files.
  * @layer test
  * @owner nTooling
+ * @override Add project-specific cases in the contributing module’s test suite.
  */
 const assert = require('assert');
 const fs = require('fs');

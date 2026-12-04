@@ -8,6 +8,14 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
+
+/**
+ * @module testimonial/test/testimonialLifecycleContract.test
+ * @description Checks candidate transitions and the approval lifecycle for exact testimonial versions.
+ * @layer test
+ * @owner testimonial
+ * @override Extend the testimonial test fixtures and expectations when this owner contract changes.
+ */
 const assert = require('assert');
 const schemas = require('../src/schemas/schemas').testimonial;
 const policy = require('../src/service/defaultTestimonialPolicyService');

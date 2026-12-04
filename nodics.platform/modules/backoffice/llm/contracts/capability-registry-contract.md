@@ -173,6 +173,15 @@ capability projection is withdrawn without changing durable business data.
 
 ## Configuration boundary
 
+Public bootstrap resolves role-qualified CMS and Editorial selections from
+nConfig's functional ownership. Preserve explicit server and connection
+choices. A configured CMS endpoint can supply the pre-lease bootstrap fallback.
+Current availability still requires a matching lease, and Editorial remains
+optional. The distributed lease prefix defaults to the selected environment
+coordinate and the BackOffice lease suffix. Every registry member must use the
+same namespace. Existing deployments that retain a different Redis lease
+namespace can pin their current prefix during rollout.
+
 ### Lifecycle revision and runtime observation isolation
 
 `catalogueRevision` protects administrator lifecycle decisions and changes to
@@ -194,7 +203,13 @@ the later-layer authority. No new configuration registry is allowed.
 Receipts are target-scoped. Historical receipts can be read only for their
 recorded target and must never satisfy another runtime's import. New receipt
 keys preserve project/module identity and include the execution target. A newer
-target-scoped attempt takes precedence over an older historical receipt.
+target-scoped attempt takes precedence over an older historical receipt. A grouped
+activation records the run returned for each individual release. The batch’s last
+run cannot establish another release’s history. The registry projects a run link
+only when the original actor can read matching nImport history on the receipt’s
+receiver. A historical link can be recovered from a matching installed version,
+checksum and completed run that existed at the time of the receipt. An unverified
+link is omitted. Reading the registry never rewrites historical records.
 
 Axis clears prior lifecycle feedback when a new operation starts, refreshes
 the authoritative catalogue after a rejected action, and does not automatically
@@ -304,6 +319,14 @@ writing leases. Stored coordinates come from approved scope even when optional
 body fields are absent. Caller declarations cannot broaden that scope. There is
 no configuration switch to disable this identity binding.
 
+Callable leases can include the bound `httpsEndpoint` alongside the primary
+`endpoint`. The HTTPS URL must name the same module API path and use HTTPS
+with no credentials, query or fragment. The private runtime snapshot carries
+it for nService transport after ownership selection. Browser discovery reached
+over HTTPS uses the same validated HTTPS lease endpoint when one is available.
+An explicit browser endpoint retains precedence. Cold discovery can use a
+local HTTPS URL only while the selected nRouter listener is bound.
+
 The batch response projects business activation from the existing functional
 catalogue for each registered technical module; it does not create another
 activation authority. A registered, enabled functional record grants operational
@@ -387,7 +410,28 @@ The Registry sample action calls nImport `/sample/install`; eligibility therefor
 
 ### Catalogue observations across members
 
-A memory lease store is a partial observation. Registration merges its observations with retained peer observations; only leases actually removed by that member may retire their exact server coordinates. It cannot mark the whole project offline because peers are absent locally. Distributed stores provide a complete provider snapshot. Reconciliation records snapshot-start time, skips rows observed since then and includes lastObservedAt in its compare-and-set alongside the independent administrator revision. Runtime state never overwrites activation decisions. Multi-member deployments select the existing distributed store explicitly; connection and provider choices remain deployment configuration.
+A memory store can provide a complete catalogue snapshot for the current project
+and environment when nConfig's topology identifies this server and node as its
+sole declared local BackOffice owner. Remote registration clients do not host
+stores. BackOffice waits one configured lease TTL after its listeners are ready,
+then reconciles through its existing lease sweep even if no client registers.
+Before the window closes, or when the topology is unavailable or has multiple
+local owners, memory observations are partial. Partial reconciliation retains
+peer observations and only retires exact coordinates for leases the member
+removed. A complete singleton snapshot preserves observations from other
+environments.
+
+Distributed stores provide a complete provider snapshot. Deployments with
+multiple BackOffice members, including replicas managed outside nConfig's
+declared topology, select the distributed store explicitly. The same override
+can retain unexpired leases across a BackOffice process restart. BackOffice
+accepts only the `memory` and `distributed` modes. Provider and connection
+selection remains deployment configuration.
+
+Reconciliation records the snapshot start time and skips rows observed since
+then. Its compare-and-set checks `lastObservedAt` and the independent
+administrator revision. Runtime observations cannot overwrite activation
+decisions.
 
 Distributed lease admissions are serialized within each process so sibling module heartbeats do not continuously invalidate one another. The provider revision compare-and-set still arbitrates independent members, reruns current ownership validation and never extends the original lease expiry.
 

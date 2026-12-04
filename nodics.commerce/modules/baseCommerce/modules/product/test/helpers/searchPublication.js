@@ -11,7 +11,14 @@
 
 'use strict';
 
-/** @module product/test/helpers/searchPublication @description Offline publication ports with real Product, Pricing and Inventory services. @layer test @owner product */
+/**
+ * @module product/test/helpers/searchPublication
+ * @description Offline publication ports with real Product, Pricing and Inventory services.
+ * @layer test
+ * @owner product
+ * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
+ */
+const searchIndexReceipt = require('./searchIndexReceipt');
 const product = require('../../config/properties');
 const pricing = require('../../../pricing/config/properties');
 const inventory = require('../../../inventory/config/properties');
@@ -20,10 +27,13 @@ const inventory = require('../../../inventory/config/properties');
 module.exports = function searchPublication({ priceBooks = [], priceRows = [], inventoryBalances = [],
     generatedSearch = false } = {}) {
     const persisted = [], indexed = [], updated = [], removed = [];
+    searchIndexReceipt.install();
+    global.UTILS = { ...global.UTILS, ...require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
     global.CONFIG = { get: key => ({ product: product.product, pricing: pricing.pricing, inventory: inventory.inventory })[key] };
     const search = {
-        doSave: async request => indexed.push(request),
-        doRemoveByQuery: async request => removed.push(request)
+        doSave: async request => searchIndexReceipt.save(indexed, request),
+        doRefresh: async () => searchIndexReceipt.refresh(),
+        doRemoveByQuery: async request => { removed.push(request); return searchIndexReceipt.remove(); }
     };
     global.SERVICE = {
         DefaultProductLocalizationPolicyService: require('../../src/service/defaultProductLocalizationPolicyService'),
@@ -39,8 +49,9 @@ module.exports = function searchPublication({ priceBooks = [], priceRows = [], i
         DefaultInventorySourcingService: require('../../../inventory/src/service/defaultInventorySourcingService'),
         DefaultInventoryBalanceService: { get: async () => ({ result: inventoryBalances }) },
         DefaultProductSearchProjectionService: {
+            get: async request => searchIndexReceipt.read(persisted, request),
             save: async request => persisted.push(request),
-            update: async request => updated.push(request),
+            update: async request => { updated.push(request); return searchIndexReceipt.withdraw(); },
             ...(generatedSearch ? search : {})
         },
         ...(generatedSearch ? {} : { DefaultSearchService: search })

@@ -10,12 +10,22 @@
  */
 
 "use strict";
-/** @module bidding/test/biddingAuctionDocumentation @description Verifies owner CMS auction content, derived evidence and unapproved Staged publication without runtime import. @layer test @owner bidding */
+/**
+ * @module bidding/test/biddingAuctionDocumentation
+ * @description Verifies owner CMS auction content, derived evidence and unapproved Staged publication
+ *   without runtime import.
+ * @layer test
+ * @owner bidding
+ * @override Extend the bidding test fixtures and expectations when this owner contract changes.
+ */
+const exactMember = require("../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/exactMember.cjs");
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
+const fs = require('node:fs');
 const root = path.resolve(__dirname, '..');
 const contract = require('../../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService');
 const manifest = require('../data/manifest.json').sections.documentation;
-const records = name => Object.values(require(path.join(root, 'data', manifest.contentPath, 'records/documentation/biddingDocumentation' + name + 'Data')));
+const reviewed = require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentation;
+const records = name => contract.readDataRecords(root, Object.keys(manifest.generatedHashes), name).records;
 
 test('owner auction CMS pack validates concrete behavior, defaults and qualification boundaries', () => {
   const catalogue = contract.validateDataRelease(root, 'documentation');
@@ -42,10 +52,39 @@ test('auction CMS metadata and publication checksums derive from exact canonical
   const targets = new Map(['Node', 'PageMetadata', 'SearchMetadata'].flatMap(name => records(name).map(record => [record.code, record])));
   for (const state of records('PublicationState')) {
     assert.equal(state.lifecycleState, 'STAGED');
-    assert.equal(state.stagedVersion, manifest.version);
+    assert.equal(state.stagedVersion, reviewed.version);
+    assert.equal(state.author, properties.source.owner);
     assert.equal(state.checksum, contract.sha256(JSON.stringify(targets.get(state.targetCode))));
     assert.deepEqual(state.auditTrail, []);
     for (const field of ['onlineVersion', 'actor', 'reviewer', 'approver', 'publisher']) assert.equal(state[field], undefined);
   }
   assert.equal(records('Route')[0].deliveryState, 'DRAFT');
+});
+
+test('Staged author correction preserves the predecessor receipt and all four publication decisions', () => {
+  const fixture = require('./fixtures/documentationProvenancePredecessor.json');
+  const previous = fixture.sections.documentation;
+  assert.equal(manifest.version, '0.0.0');
+  assert.equal(reviewed.version, fixture.successorVersion);
+  contract.validateGeneration(previous, reviewed);
+  assert.deepEqual(manifest.generatedHashes, reviewed.generatedHashes);
+  assert.equal(manifest.releaseChecksum, reviewed.releaseChecksum);
+  assert.equal(contract.releaseChecksum(previous.generatedHashes), previous.releaseChecksum);
+  for (const [file, checksum] of Object.entries(previous.generatedHashes)) {
+    const source = manifest.generatedHashes[file] === checksum
+      ? path.join(root, 'data', file)
+      : path.join(__dirname, 'fixtures/documentationProvenancePredecessor', file);
+    assert.equal(contract.sha256(exactMember(source, checksum)), checksum, file);
+  }
+  const previousStates = require('./fixtures/documentationProvenancePredecessor/docs-v001/records/documentation/biddingDocumentationPublicationStateData');
+  const currentStates = records('PublicationState');
+  assert.equal(currentStates.length, 4);
+  assert.equal(Object.values(previousStates).length, currentStates.length);
+  for (const current of currentStates) {
+    const original = Object.values(previousStates).find(row => row.code === current.code);
+    assert.ok(original, current.code);
+    assert.equal(original.stagedVersion, previous.version);
+    assert.equal(Object.hasOwn(original, 'author'), false);
+    assert.deepEqual(current, { ...original, stagedVersion: reviewed.version, author: 'bidding' });
+  }
 });

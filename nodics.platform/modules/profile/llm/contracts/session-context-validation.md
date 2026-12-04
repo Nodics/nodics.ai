@@ -41,6 +41,11 @@ which defaults disabled. A runtime must deliberately select exposure alongside
 the independent bridge qualifications and permissions; the category does not
 grant access or inherit another capability's declaration.
 
+The receiver checks the signed runtime tenant and Enterprise before consulting
+its tenant policy. The runtime must satisfy the deployment permission and any
+stricter permission in the hosted tenant. Tenant policy can veto qualification.
+The adapter checks scoped authority again after reading live subject evidence.
+
 The exact route body is `{authToken}`. Logger's private request admission must be
 present before reading/copying it; the transient body credential is scrubbed before
 asynchronous authorization and on failure. Successful output uses the raw fixed
@@ -59,5 +64,4 @@ legacy contextless customer access remains outside this admission contract.
 
 `profileSessionContextValidationContract.test.js` contains deferred positive,
 private-error, unsupported/system and asynchronous context-drift fixtures.
-Fixtures are authored, not executed. Local/source checks are not distributed
-admission, credential, cache-invalidation or customer acceptance evidence.
+These focused tests exercise the real proof and admission boundaries with synthetic credentials. Installed distributed authorization, cache invalidation and customer acceptance require their independent deployment checks.

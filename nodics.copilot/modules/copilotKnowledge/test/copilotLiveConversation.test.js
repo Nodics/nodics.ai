@@ -10,7 +10,14 @@
  */
 
 'use strict';
-/** @module copilotKnowledge/test/copilotLiveConversation @description Verifies explicit live reads across conversation, recording, owner failure and subsequent model-history boundaries. @layer test @owner copilotKnowledge */
+/**
+ * @module copilotKnowledge/test/copilotLiveConversation
+ * @description Verifies explicit live reads across conversation, recording, owner failure and subsequent
+ *   model-history boundaries.
+ * @layer test
+ * @owner copilotKnowledge
+ * @override Extend the copilotKnowledge test fixtures and expectations when this owner contract changes.
+ */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const live = require('../src/service/defaultCopilotLiveConversationService');

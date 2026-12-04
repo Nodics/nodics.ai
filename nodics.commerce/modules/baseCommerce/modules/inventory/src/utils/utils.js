@@ -9,5 +9,11 @@
 
  */
 
-/** @module inventory/src/utils/utils @description Reserves the canonical Inventory utility registry alongside its status definitions. @layer utils @owner inventory */
+/**
+ * @module inventory/src/utils/utils
+ * @description Reserves the canonical Inventory utility registry alongside its status definitions.
+ * @layer module
+ * @owner inventory
+ * @override A later active module can contribute utility functions at the same registry path.
+ */
 module.exports = {};

@@ -11,7 +11,15 @@
 
 "use strict";
 
-/** @module rulesEvaluation/src/service/defaultRuleQualityService @description Compares normalized rule-input quality without understanding consumer-domain provenance semantics. @layer service @owner rulesEvaluation */
+const { ruleNumber } = require('../../../rulesCore/src/utils/utils');
+
+/**
+ * @module rulesEvaluation/src/service/defaultRuleQualityService
+ * @description Compares normalized rule-input quality without understanding consumer-domain provenance semantics.
+ * @layer service
+ * @owner rulesEvaluation
+ * @override A later active module can extend DefaultRuleQualityService through the service loader using the same artifact name.
+ */
 module.exports = {
   /** Implements ranks as an overrideable service operation. */
   ranks: function () {
@@ -41,7 +49,7 @@ module.exports = {
   /** Implements normalizeConfidence as an overrideable service operation. */
   normalizeConfidence: function (value) {
     if (value === undefined || value === null || value === "") return undefined;
-    let normalized = Number(value);
+    let normalized = ruleNumber(value);
     if (!Number.isFinite(normalized)) return undefined;
     if (normalized > 1 && normalized <= 100) normalized = normalized / 100;
     return normalized >= 0 && normalized <= 1 ? normalized : undefined;

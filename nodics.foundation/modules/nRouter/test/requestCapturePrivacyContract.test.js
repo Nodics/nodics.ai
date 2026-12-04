@@ -11,10 +11,10 @@
 
 /**
  * @module router/test/RequestCapturePrivacyContract
- * @description Deferred trusted route, pre-parser binding, HTTP-to-pipeline
- * proof, cache exclusion and private error-envelope fixtures. NOT RUN in batch.
+ * @description Checks trusted route metadata, pre-parser privacy binding, HTTP-to-pipeline
+ * propagation, cache exclusion and private error responses.
  * @layer test
- * @owner nRouter
+ * @owner router
  * @override Customize trusted route metadata; never accept HTTP privacy flags.
  */
 const assert = require("node:assert/strict");
@@ -39,7 +39,7 @@ function response() {
   };
 }
 
-/** Executes deferred source fixtures with restored runtime globals. */
+/** Executes the request privacy fixtures and restores runtime globals. */
 async function main() {
   const priorLog = Object.getOwnPropertyDescriptor(pipeline, "LOG");
   const keys = ["CONFIG", "SERVICE", "NODICS", "UTILS", "CONTROLLER"];

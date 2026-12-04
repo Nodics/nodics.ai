@@ -9,6 +9,9 @@
 
  */
 
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const serviceToken = require("../../../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService");
+
 /**
  * @module profile/service/identity/DefaultMandatoryIdentityBootstrapService
  * @description Awaits governed Init releases and validates retained runtime assignments without repairing identity authority or credentials from configuration.
@@ -62,11 +65,9 @@ module.exports = {
       searchOptions: { pageSize: 2, pageNumber: 1 },
     });
     this.assertBootstrapImport(request, schemaName);
-    if (!/^SUC_/.test(response?.code || "") ||
-        response.success !== undefined && response.success !== true ||
-        response.acknowledged !== undefined && response.acknowledged !== true || response.error ||
-        (response.errors && (!Array.isArray(response.errors) || response.errors.length)) ||
-        !Array.isArray(response.result) || response.count !== response.result.length || response.result.length > 1) {
+    if (!isCompleteGeneratedFind(response, 1) || response.count !== response.result.length ||
+        (response.success !== undefined && response.success !== true) ||
+        (response.acknowledged !== undefined && response.acknowledged !== true)) {
       throw new CLASSES.NodicsError("ERR_PROFILE_CREDENTIAL_OWNERSHIP");
     }
     const original = response.result[0];
@@ -107,16 +108,40 @@ module.exports = {
         model: structuredClone(models[index]),
         options: { insertOnly: true, recursive: false, returnModified: false } });
       this.assertBootstrapImport(request, schemaName);
-      if (!/^SUC_/.test(saved?.code || "") ||
-          saved.success !== undefined && saved.success !== true ||
-          saved.acknowledged !== undefined && saved.acknowledged !== true ||
-          saved.result?.acknowledged !== undefined && saved.result.acknowledged !== true || saved.error ||
-          (saved.errors && (!Array.isArray(saved.errors) || saved.errors.length)) ||
+      const inserted = confirmedGeneratedInsertRow(saved);
+      if (!inserted || inserted.code !== models[index].code ||
+          (saved.success !== undefined && saved.success !== true) ||
+          (saved.acknowledged !== undefined && saved.acknowledged !== true) ||
+          (inserted.acknowledged !== undefined && inserted.acknowledged !== true) ||
           !(await this.readBootstrapIdentity(service, schemaName, request, models[index]))) {
         throw new CLASSES.NodicsError("ERR_PROFILE_CREDENTIAL_OWNERSHIP");
       }
     }
     return { result: models.map(model => ({ code: model.code })) };
+  },
+
+  /**
+   * Resolves the Platform Enterprise seed partition from Profile.
+   * @returns {Promise<string>} Tenant from the active default Enterprise, or the Profile authority partition before first Init.
+   * @throws {CLASSES.NodicsError} When current placement is ambiguous, inactive or inconsistent with the Platform bootstrap authority.
+   */
+  defaultEnterpriseSeedTenant: async function () {
+    const owner = SERVICE.DefaultEnterpriseService;
+    const code = owner.hierarchyReferenceCode(CONFIG.get("defaultEnterprise"));
+    const authority = owner.hierarchyReferenceCode(SERVICE.DefaultIdentityCatalogueService.tenant());
+    const rows = await SERVICE.DefaultEnterpriseTenantProvisioningService.rows(
+      "DefaultEnterpriseService", { code }, 2, true,
+    );
+    if (rows.length === 0) return authority;
+    const [enterprise] = rows;
+    if (rows.length !== 1 || enterprise?.code !== code || enterprise.active !== true) {
+      throw new CLASSES.NodicsError("ERR_PROFILE_CREDENTIAL_OWNERSHIP");
+    }
+    const tenant = owner.hierarchyReferenceCode(enterprise.tenant);
+    if (tenant !== authority) {
+      throw new CLASSES.NodicsError("ERR_PROFILE_CREDENTIAL_OWNERSHIP");
+    }
+    return tenant;
   },
 
   /** Installs selected Init releases through nImport before inspecting retained identity data. */
@@ -142,9 +167,9 @@ module.exports = {
     );
   },
 
-  /** Selects tenant provisioning admission only; existing proof and persisted deployment grants remain independently required. */
+  /** Allows automatic Enterprise-code projection when the retained bootstrap credential is configured. */
   isRuntimeDeploymentBootstrapEnabled: function (tenant) {
-    if (CONFIG.get("identityGovernance")?.migration?.runtimeDeploymentBootstrapEnabled !== true) return false;
+    if (CONFIG.get("profile")?.tenantProvisioning?.runtimeDeploymentBootstrapEnabled !== true) return false;
     const credentials = CONFIG.get("defaultAuthDetail", tenant) || {};
     const apiKey = credentials.apiKey;
     return typeof apiKey === "string" && apiKey.length >= 32;
@@ -152,12 +177,7 @@ module.exports = {
 
   /** Preserves existing persisted deployment identities for read-only acceptance tooling. */
   runtimeDeploymentGrantCode: function (environmentCode, serverCode) {
-    return String(environmentCode || "")
-      .replace(/[A-Z]/gu, (match) => "-" + match.toLowerCase())
-      .replace(/^-/, "") + "-" + String(serverCode || "")
-      .replace(/Server$/u, "")
-      .replace(/[A-Z]/gu, (match) => "-" + match.toLowerCase()) +
-      "-runtime-deployment";
+    return serviceToken.runtimeDeploymentGrantCode(environmentCode, serverCode);
   },
 
   /** Resolves the selected project root for the tenant provisioning topology check. */

@@ -13,10 +13,34 @@
  * @module nodics.foundation/modules/nNms/src/service/config/defaultNodeConfigurationService
  * @description Implements nNms default node configuration service business behavior and extension logic.
  * @layer service
- * @owner nNms
+ * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const peerTransitions = new WeakMap();
 module.exports = {
+    /**
+     * Run failover and release in observation order on one loaded module and peer.
+     * Failed work releases the queue so the next observation can retry.
+     * @param {string} moduleName Monitored module.
+     * @param {string} nodeId Observed peer.
+     * @param {Function} work The admitted owner operation.
+     * @returns {Promise} This transition's result after earlier work on this peer settles.
+     */
+    runPeerTransition: function (moduleName, nodeId, work) {
+        const owner = NODICS.getModule(moduleName);
+        if (!owner) throw new Error('Invalid module name: ' + moduleName);
+        let pending = peerTransitions.get(owner);
+        if (!pending) {
+            pending = new Map();
+            peerTransitions.set(owner, pending);
+        }
+        const previous = pending.get(nodeId);
+        const transition = previous ? previous.then(work, work) : Promise.resolve().then(work);
+        pending.set(nodeId, transition);
+        return transition.finally(() => {
+            if (pending.get(nodeId) === transition) pending.delete(nodeId);
+        });
+    },
 
     /**
     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 

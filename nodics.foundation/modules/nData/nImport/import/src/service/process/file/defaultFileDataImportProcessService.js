@@ -9,16 +9,17 @@
 
  */
 
-const util = require('util');
 const defaultRetryPolicy = require('../init/defaultImportRetryPolicyService');
 
 /**
  * @module nodics.foundation/modules/nData/nImport/import/src/service/process/file/defaultFileDataImportProcessService
  * @description Implements nData default file data import process service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const ownerBatch = require('../../../../config/properties').data.batchImport;
+
 module.exports = {
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
@@ -61,11 +62,11 @@ module.exports = {
     validateRequest: function (request, response, process) {
         this.LOG.debug('Validating request');
         if (!request.fileName) {
-            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property fileName not have valid value'));
+            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Import requires fileName'));
         } else if (!request.fileData) {
-            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property fileName not have valid value'));
+            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Import requires fileData'));
         } else if (!request.dataFiles) {
-            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Please validate request. Mandate property dataFiles not have valid value'));
+            process.error(request, response, new CLASSES.DataImportError('ERR_IMP_00003', 'Import requires dataFiles'));
         } else {
             process.nextSuccess(request, response);
         }
@@ -98,13 +99,13 @@ module.exports = {
                 process.error(request, response, error);
                 return;
             }
-            this.processTenantModel(request, response, {
+            return this.processTenantModel(request, response, {
                 tenants: tenants,
                 pendingModels: Object.keys(request.fileData.models),
                 errors: []
             }).then(success => {
-                process.nextSuccess(request, response);
-            }).catch(error => {
+                return process.nextSuccess(request, response);
+            }, error => {
                 process.error(request, response, error);
             });
         } else {
@@ -499,7 +500,7 @@ module.exports = {
         if (headerOption === true || headerOption === false) {
             return headerOption;
         }
-        let dataConfig = this.getDataConfig();
+        let dataConfig = this.getDataConfig(request.tenant);
         return dataConfig.stopImportOnFailure === true;
     },
 
@@ -510,16 +511,19 @@ module.exports = {
      * @returns {{enabled: boolean, size: number}} Effective batch import options.
      */
     resolveBatchImportOptions: function (request) {
-        let dataConfig = this.getDataConfig();
+        let dataConfig = this.getDataConfig(request.tenant);
         let configuredBatch = dataConfig.batchImport || {};
         let headerBatch = request && request.fileData && request.fileData.header &&
             request.fileData.header.options && request.fileData.header.options.batchImport || {};
         let enabled = headerBatch.enabled === true || headerBatch.enabled === false ?
             headerBatch.enabled : configuredBatch.enabled === true;
-        let configuredSize = headerBatch.size !== undefined ? headerBatch.size : configuredBatch.size;
-        let size = parseInt(configuredSize, 10);
-        if (!enabled || !Number.isFinite(size) || size <= 0) {
-            size = 1;
+        const configuredSize = headerBatch.size === undefined ? configuredBatch.size : headerBatch.size;
+        const selected = configuredSize === undefined ? ownerBatch.size : configuredSize;
+        let size = 1;
+        if (enabled) {
+            size = typeof selected === 'string' && selected.trim() ? Number(selected) : selected;
+            if (!Number.isSafeInteger(size) || size < 1)
+                throw new CLASSES.DataImportError('ERR_IMP_00003', 'Invalid import batch size');
         }
         return {
             enabled: enabled,
@@ -532,11 +536,11 @@ module.exports = {
      *
      * @returns {Object} Active data configuration or an empty object.
      */
-    getDataConfig: function () {
+    getDataConfig: function (tenant) {
         if (typeof CONFIG === 'undefined' || !CONFIG || typeof CONFIG.get !== 'function') {
             return {};
         }
-        return CONFIG.get('data') || {};
+        return CONFIG.get('data', tenant) || {};
     },
 
     /**

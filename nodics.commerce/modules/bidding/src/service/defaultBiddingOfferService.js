@@ -39,8 +39,8 @@ module.exports = {
    * evidence checks described above.
    */
   resolve: async function (request, productCode, storeCode) {
-    const policy = CONFIG.get("bidding") || {},
-      store = policy.stores?.[storeCode],
+    const policy = CONFIG.get("bidding", request.tenant) || {},
+      store = await SERVICE.DefaultBiddingService.storePolicy(request, storeCode),
       fail = (message) => SERVICE.DefaultBiddingService.fail(message);
     if (!store || store.enterpriseCode !== request.enterpriseCode)
       fail("This store does not accept bids");

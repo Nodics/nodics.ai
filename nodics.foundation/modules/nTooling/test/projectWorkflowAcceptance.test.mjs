@@ -13,7 +13,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completeAcceptanceWorkflow } from "../src/service/project/defaultProjectAcceptanceService.mjs";
 
-/** @module nTooling/test/projectWorkflowAcceptance @description Checks caller-owned decisions and bounded Process API orchestration. @owner nTooling @layer test */
+/** @module nTooling/test/projectWorkflowAcceptance @description Checks caller-owned decisions and bounded Process API orchestration. @owner nTooling @layer test
+ * @override Add project-specific cases in the contributing module’s test suite.
+ */
 function fixture(overrides = {}) {
   const calls = [];
   const options = {

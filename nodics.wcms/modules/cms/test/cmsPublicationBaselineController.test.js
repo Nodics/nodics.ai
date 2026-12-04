@@ -9,6 +9,15 @@
 
  */
 
+/**
+ * @module cms/test/cmsPublicationBaselineController.test
+ * @description Checks the routes and controller mappings for CMS baseline status, approval reconciliation
+ *   and content-pack installation.
+ * @layer test
+ * @owner cms
+ * @override Extend the cms test fixtures and expectations when this owner contract changes.
+ */
+
 /** Proves BackOffice baseline operations receive CMS-local authority only after runtime verification. */
 const assert = require('assert');
 let received;
@@ -26,6 +35,7 @@ global.SERVICE = {
         return { baselineCode, readiness: 'READY' };
     } }
 };
+global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
 const controller = require('../src/controller/defaultCmsPublicationBaselineController');
 
 (async () => {
@@ -41,8 +51,21 @@ const controller = require('../src/controller/defaultCmsPublicationBaselineContr
     assert.throws(() => controller.status({ authData: { tokenType: 'service', principalId: 'foreign' } }),
         /BackOffice runtime principal required/);
     SERVICE.DefaultCmsPublicationBaselineService.reconcileApproval = SERVICE.DefaultCmsPublicationBaselineService.status;
-    await controller.reconcileApproval(source);
+    source.tenant = 'default';
+    Object.assign(source.authData, {tenant:'default', entCode:'default'});
+    source.httpRequest.body = { requestedBy:'admin' };
+    const employeeInput = (body = {}, headers = {}) => {
+        const input = { requestedBy:'admin', authToken:'employee-proof', ...body };
+        return { ...source, body:input, httpRequest:{ ...source.httpRequest, headers, body:input } };
+    };
+    SERVICE.DefaultAuthorizationProviderService = {authorizeToken:async ({authToken}) => {
+        assert.equal(authToken, 'employee-proof');
+        return {code:'SUC_SYS_00000',result:{tokenType:'access', principalType:'human', tenant:'default',
+            entCode:'default', loginId:'admin', principalId:'original-id', permissions:['actual-permission']}};
+    }};
+    await controller.reconcileApproval(employeeInput());
     assert.strictEqual(received.request.authData.isSystem, true);
+    assert.equal(received.request.baseline.authToken, undefined);
     assert.throws(() => controller.reconcileApproval({ authData: { tokenType: 'service', principalId: 'foreign' } }),
         /BackOffice runtime principal required/);
     SERVICE.DefaultCmsPublicationBaselineService.installContentPack = SERVICE.DefaultCmsPublicationBaselineService.status;
@@ -60,5 +83,47 @@ const controller = require('../src/controller/defaultCmsPublicationBaselineContr
     assert.deepStrictEqual(body.required, ['requestedBy']);
     assert.strictEqual(body.properties.packCode, undefined);
     assert.strictEqual(principalChecks, 6);
+    const scoped = require('../src/utils/publicationBaselineOperator');
+    const pristine = received.request;
+    await controller.reconcileApproval(employeeInput());
+    const native = scoped.request(received.request, 'Review');
+    assert.equal(native.authData.loginId, 'admin');
+    assert.equal(native.authData.principalId, 'original-id');
+    assert.deepEqual(native.authData.permissions, ['actual-permission']);
+    assert.equal(native.authData.isSystem, undefined);
+    assert.equal(native.authData.userGroups, undefined);
+    assert.equal(native.httpRequest.headers.authorization, 'Bearer employee-proof');
+    assert.equal(native.httpRequest.headers.accesstoken, undefined);
+    assert.throws(() => scoped.request(pristine, 'Review'), {code:'ERR_AUTH_00003'});
+    assert.equal(native.httpRequest.body.authToken, undefined);
+    assert.equal(native.body.authToken, undefined);
+    const verify = SERVICE.DefaultAuthorizationProviderService.authorizeToken;
+    for (const request of [
+        employeeInput({authToken:undefined}), employeeInput({authToken:['one','two']}),
+        employeeInput({authToken:'one,two'}), employeeInput({authToken:'a'.repeat(32769)}),
+        employeeInput({}, {accesstoken:'Bearer duplicate'}), employeeInput({requestedBy:'other'}),
+        {...employeeInput(), authData:{...source.authData, entCode:'other'}},
+        {...employeeInput(), tenant:'other'}
+    ]) {
+        await assert.rejects(controller.reconcileApproval(request), {code:'ERR_AUTH_00003'});
+    }
+    SERVICE.DefaultAuthorizationProviderService.authorizeToken = async () => { throw new Error('revoked'); };
+    await assert.rejects(controller.reconcileApproval(employeeInput()), {code:'ERR_AUTH_00003'});
+    for (const patch of [{tokenType:'service'}, {principalType:'customer'}, {isSystem:true}, {runtimeScope:{}}]) {
+        SERVICE.DefaultAuthorizationProviderService.authorizeToken = async request => {
+            const verified = await verify(request);
+            return {...verified, result:{...verified.result, ...patch}};
+        };
+        await assert.rejects(controller.reconcileApproval(employeeInput()), {code:'ERR_AUTH_00003'});
+    }
+    const routes = require('../src/router/routers').cms.cmsPublicationBaseline;
+    for (const route of [routes.initiate, routes.reconcileApproval]) {
+        assert.deepEqual(route.authTokenTypes, ['service']);
+        assert.deepEqual(route.requestPrivacy, {sensitive:true});
+        assert.equal(route.cache.enabled, false);
+        const contract = route.requestBody.content['application/json'].schema;
+        assert(contract.required.includes('authToken'));
+        assert.equal(contract.properties.authToken.writeOnly, true);
+    }
     console.log('CMS publication baseline controller authority validated');
 })().catch(error => { console.error(error); process.exit(1); });

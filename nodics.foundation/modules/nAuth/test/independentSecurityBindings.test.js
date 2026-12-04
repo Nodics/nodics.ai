@@ -12,7 +12,8 @@
  * @module nAuth/test/independentSecurityBindings
  * @description Injected owner fixtures for independent stamp enforcement and inert claim projection; not distributed runtime qualification.
  * @layer test
- * @owner nAuth
+ * @owner auth
+ * @override Exercise project-specific behavior in the contributing module’s tests and retain the auth owner checks.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -210,4 +211,27 @@ test("a later-layer stamp override can tighten validation without replacing the 
         securityBindings: f.bindings,
     });
     assert.equal(invoked, true);
+});
+
+test("known stale stamps are rejected independently of legacy availability and missing-state options", async () => {
+    const f = fixture();
+    const policy = { enabled: true, failClosed: false, allowMissingStamp: true };
+    CONFIG.get = key => key === "authSecurity" ? { securityStamp: policy } : undefined;
+    const payload = { tenant: "original", loginId: "person-one", authVersion: 1 };
+    const cache = SERVICE.DefaultAuthenticationProviderService;
+    cache.findToken = async () => ({ authVersion: 2 });
+    await assert.rejects(f.owner.validate(payload), { code: "ERR_AUTH_00001" });
+    cache.findToken = async () => null;
+    assert.equal(await f.owner.validate(payload), true);
+    cache.findToken = async () => { throw Object.assign(new Error(), { code: "ERR_CACHE_00001" }); };
+    assert.equal(await f.owner.validate(payload), true);
+    await assert.rejects(f.owner.validate({ ...payload, runtimeScope: {} }), { code: "ERR_AUTH_00001" });
+    policy.allowMissingStamp = false;
+    await assert.rejects(f.owner.validate(payload), { code: "ERR_AUTH_00001" });
+    const outage = new Error("unavailable");
+    cache.findToken = async () => { throw outage; };
+    assert.equal(await f.owner.validate(payload), true);
+    policy.allowMissingStamp = true;
+    policy.failClosed = true;
+    await assert.rejects(f.owner.validate(payload), error => error === outage);
 });

@@ -1,0 +1,42 @@
+{
+  "contractVersion": 2,
+  "module": "nexus.web",
+  "sections": {
+    "nexusCorporateSite": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "sourceRoot": "sample-v001",
+      "version": "0.0.5",
+      "displayName": "Nexus Corporate Site",
+      "description": "Nexus corporate Site and page composition source",
+      "owningDomain": "nexus.wcms",
+      "lifecycle": "PUBLISHABLE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "LOCAL",
+        "LOCAL_PRODUCTION_SIMULATION"
+      ],
+      "sensitivity": "PUBLIC",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "REQUIRED",
+      "initialPublicationPolicy": "ADMIN_INITIATED",
+      "removalPolicy": "UNPUBLISH_OR_RETIRE",
+      "files": {
+        "sample-v001/content/headers/wcms/nexusCorporateContentHeader.js": "a37681b5787e98614c5ff8cc5563676b4b557eef83ea02b1ab6d63fffdd2ad95",
+        "sample-v001/content/records/wcms/corporate/nexusCatalogData.js": "99682125076c6e0a417ff3f2e6c9756e2e1ea1198e88676e71bba6cfd2fa224a",
+        "sample-v001/content/records/wcms/corporate/nexusComponentData.js": "fac5e24dae3c0d61b4e0d51f7b2e178450f7b8177113132390aef32dfa457617",
+        "sample-v001/content/records/wcms/corporate/nexusComponentTypeGroupData.js": "11b37149dce99c136f5b7c2fa094d077ddf808adeee87ae54bd30ebeb17bee14",
+        "sample-v001/content/records/wcms/corporate/nexusNavigationData.js": "f62bebc512cedce91d8a7bd2fd15b90b92ea0bbf27a30d29ba7d5cacca23be6b",
+        "sample-v001/content/records/wcms/corporate/nexusPageData.js": "3fb399ab539fe06db737b1b5349575bb81561eaa6ff8191744e67bbf634632dc",
+        "sample-v001/content/records/wcms/corporate/nexusRendererData.js": "b8e33dec83db28699d9efd162a912b0ef03aef48587518db614560f27729040f",
+        "sample-v001/content/records/wcms/corporate/nexusRouteData.js": "122df5620a47114f558db45f3d1b5fc0850e6dc4129b856b7d644c6e9e0e5e9a",
+        "sample-v001/content/records/wcms/corporate/nexusSiteData.js": "5b5dbea0f2bc641ec2302f71f4c846ed934e43d682c60a5166010d480cc4fb35",
+        "sample-v001/content/records/wcms/corporate/nexusSlotData.js": "f7f55233f437e9a841fead78d727ec73c0991b8ade6a595095ff7e7af0a29d71",
+        "sample-v001/content/records/wcms/corporate/nexusTemplateData.js": "b7ce40423ca57cb77920105421b8671df93ab81443afeee36995bd3f36beabee",
+        "sample-v001/content/records/wcms/corporate/010_nexusTypeCodeData.js": "39f8924678afa86a4614b2856cb9c59c5117cfd209ddb1badde54197ccb50f33",
+        "sample-v001/content/records/wcms/corporate/nexusComponentLocalizationData.js": "a5d74a369baaf963a24fc3ff75ae7fb5ce6f231e6b998a69222548f61c870330"
+      },
+      "selectionPolicy": "EXPLICIT"
+    }
+  }
+}

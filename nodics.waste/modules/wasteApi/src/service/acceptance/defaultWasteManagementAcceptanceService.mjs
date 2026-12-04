@@ -19,7 +19,14 @@ import { createRequire } from 'node:module';
 import commands from '../../../../../../nodics.foundation/modules/nTooling/src/service/defaultToolingCommandService.js';
 import { createAcceptanceContext } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { projectRuntimeAcceptance } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
-/** @module wasteApi/service/acceptance/defaultWasteManagementAcceptanceService @description Runs the generic secured Waste API contract using selected application fixtures. @layer tooling @owner wasteApi */
+/**
+ * @module wasteApi/service/acceptance/defaultWasteManagementAcceptanceService
+ * @description Runs the generic secured Waste API contract using selected application fixtures.
+ * @layer service
+ * @owner wasteApi
+ * @override Extend the runner through its existing acceptance inputs and preserve the wasteApi receiver
+ *   checks.
+ */
 const require = createRequire(import.meta.url);
 const frameworkRoot = fileURLToPath(new URL('../../../../../../', import.meta.url));
 
@@ -105,10 +112,10 @@ export async function runWasteManagementAcceptance({ execute = false, fixture, r
 
 /** Resolves fixtures through effective WASTE nConfig; --execute is required for API operations. */
 export async function main(args = process.argv.slice(2), options = {}) {
-  if (args.includes('--help')) return { usage: 'acceptance:waste-management [--execute]; tooling.acceptance.wasteManagement.fixture; NODICS_WASTE_IMPACT_SERVICE_TOKEN for service-only impact. Does not install data or prove persistence.' };
+  if (args.includes('--help')) return { usage: 'acceptance:waste-management [--execute]; uses wasteManagement.fixture from the project acceptance inputs; NODICS_WASTE_IMPACT_SERVICE_TOKEN for service-only impact. Does not install data or prove persistence.' };
   if (args.some(arg => arg !== '--execute')) throw new Error('Unknown Waste management option');
   const context = await createAcceptanceContext(options);
-  const config = projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'WASTE' }).wasteManagement;
+  const config = projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'WASTE' }, context.environment).wasteManagement;
   const token = context.environment.NODICS_WASTE_IMPACT_SERVICE_TOKEN;
   const fixture = resolveWasteFixture({ fixture: config?.fixture,
     modules: commands.collectModules(context.projectRoot, commands.collectModules(frameworkRoot, [])) });

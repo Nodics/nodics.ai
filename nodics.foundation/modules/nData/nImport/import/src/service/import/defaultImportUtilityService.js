@@ -11,15 +11,18 @@
 
 const _ = require('lodash');
 const fs = require('fs');
+const sourceFiles = require('../../../../../../nCommon/src/utils/utils');
 const path = require('path');
 
 /**
  * @module nodics.foundation/modules/nData/nImport/import/src/service/import/defaultImportUtilityService
  * @description Implements nData default import utility service business behavior and extension logic.
  * @layer service
- * @owner nData
+ * @owner import
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const importDefaults = require('../../../config/properties').data;
+
 module.exports = {
     /** Resolves governed source metadata through nImport's exact private pin without activating absent runtime modules. Legacy raw owners retain their existing lookup. @param {Object} release Selected release descriptor. @returns {Object} Source owner. */
     releaseSourceOwner: function (release) {
@@ -174,7 +177,8 @@ module.exports = {
                 if (!folders.some(folder => file.split('/').includes(folder))) continue;
                 const absolute = path.resolve(root, file), relative = path.relative(root, absolute);
                 if (!relative || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) ||
-                    !fs.existsSync(absolute) || !fs.statSync(absolute).isFile())
+                    !fs.existsSync(absolute) || !fs.lstatSync(absolute).isFile() ||
+                    fs.realpathSync(absolute) !== path.join(fs.realpathSync(moduleObject.path), 'data', relative))
                     throw new Error('Qualified import source file is unavailable');
                 const basename = path.basename(absolute), stem = basename.slice(0, basename.lastIndexOf('.'));
                 const header = /Headers?$/.test(stem.replace(/\./g, ''));
@@ -230,16 +234,26 @@ module.exports = {
     /** Discovers legacy and versioned release roots for callers that do not pass an explicit release plan. */
     defaultReleaseRoots: function (moduleObject, dataType) {
         let dataRoot = path.resolve(moduleObject.path, 'data');
+        const root = fs.lstatSync(dataRoot, { throwIfNoEntry: false });
+        if (root && !root.isDirectory()) throw new Error('Module data must be a regular directory');
+        if (typeof dataType !== 'string' || !dataType || dataType === '.' || dataType === '..' ||
+            path.basename(dataType) !== dataType || path.win32.basename(dataType) !== dataType)
+            throw new Error('Module data type must be one directory name');
         let roots = [];
+        const isSourceDirectory = folder => {
+            const node = fs.lstatSync(folder, { throwIfNoEntry: false });
+            if (node?.isSymbolicLink()) throw new Error('Module data source must be a regular directory');
+            return node?.isDirectory() === true;
+        };
         let legacyRoot = path.join(dataRoot, dataType);
-        if (fs.existsSync(legacyRoot) && fs.statSync(legacyRoot).isDirectory()) {
+        if (isSourceDirectory(legacyRoot)) {
             roots.push(dataType);
         }
-        if (fs.existsSync(dataRoot) && fs.statSync(dataRoot).isDirectory()) {
-            let releasePattern = new RegExp('^' + dataType + '-v\\d{3}$');
+        if (root) {
+            const prefix = dataType + '-v';
             fs.readdirSync(dataRoot).filter(entry => {
                 let fullPath = path.join(dataRoot, entry);
-                return releasePattern.test(entry) && fs.statSync(fullPath).isDirectory();
+                return entry.startsWith(prefix) && /^[0-9]{3}$/.test(entry.slice(prefix.length)) && isSourceDirectory(fullPath);
             }).sort().forEach(entry => roots.push(entry));
         }
         return roots.length > 0 ? roots : [dataType];
@@ -286,30 +300,23 @@ module.exports = {
 
      */
 
-    getLocalHeaderFiles: function (filePath) {
+    getLocalHeaderFiles: function (filePath, tenant) {
         let fileList = {};
-        let headerBatchSize = CONFIG.get('data').headerBatchSize || 0;
         return new Promise((resolve, reject) => {
             try {
-                if (fs.existsSync(filePath)) {
-                    let files = fs.readdirSync(filePath);
-                    if (files) {
-                        for (let count = 0; count < files.length; count++) {
-                            let element = files[count];
-                            let file = path.join(filePath, element);
-                            if (!fs.statSync(file).isDirectory()) {
-                                let name = element.split('.').shift();
-                                let extname = element.split('.').pop();
-                                if (!UTILS.isBlank(name) && (name.endsWith('Header') || name.endsWith('Headers'))) {
-                                    fileList[name + '_' + extname] = [SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file)];
-                                    if (headerBatchSize && headerBatchSize > 0 && Object.keys(fileList).length >= headerBatchSize) {
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                const { headerBatchSize: configured = importDefaults.headerBatchSize } = CONFIG.get('data', tenant) || {};
+                const headerBatchSize = typeof configured === 'string' && configured.trim() ? Number(configured) : configured;
+                if (!Number.isSafeInteger(headerBatchSize) || headerBatchSize < 0)
+                    throw new CLASSES.DataImportError('ERR_IMP_00010', 'Invalid input file batch size');
+                const files = new Map();
+                sourceFiles.visitSourceFiles(filePath, (element, file) => {
+                    const [name] = element.split('.');
+                    if (!name.endsWith('Header') && !name.endsWith('Headers')) return;
+                    const key = name + '_' + element.split('.').pop();
+                    if (files.has(key)) throw new Error('Duplicate local header identity');
+                    files.set(key, file);
+                }, () => headerBatchSize > 0 && files.size >= headerBatchSize, false);
+                for (const [key, file] of files) fileList[key] = [SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file)];
                 resolve(fileList);
             } catch (error) {
                 reject(new CLASSES.DataImportError(error, 'while collecting local data files'));
@@ -334,26 +341,16 @@ module.exports = {
      */
 
     getAllFrefixFiles: function (filePath, fileList, preFix) {
-        let _self = this;
-        if (fs.existsSync(filePath)) {
-            let files = fs.readdirSync(filePath);
-            if (files) {
-                files.forEach(element => {
-                    let file = path.join(filePath, element);
-                    if (fs.statSync(file).isDirectory()) {
-                        _self.getAllFrefixFiles(file, fileList, preFix);
-                    } else {
-                        let name = element.substring(0, element.lastIndexOf("."));
-                        name = name.replace(/\./g, '');
-                        let extname = element.split('.').pop();
-                        if (!UTILS.isBlank(name) && (!preFix || element.startsWith(preFix)) &&
-                            !name.endsWith('Header') && !name.endsWith('Headers') && !name.endsWith('processing')) {
-                            fileList[name + '_' + extname] = SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file);
-                        }
-                    }
-                });
-            }
-        }
+        const files = new Map();
+        sourceFiles.visitSourceFiles(filePath, (element, file) => {
+            const parsed = path.parse(element), name = parsed.name.replace(/\./g, '');
+            if (!parsed.ext || !name || (preFix && !element.startsWith(preFix)) || name.endsWith('Header') ||
+                name.endsWith('Headers') || name.endsWith('processing')) return;
+            const key = name + '_' + (parsed.ext.slice(1) || element);
+            if (files.has(key) || Object.hasOwn(fileList, key)) throw new Error('Duplicate local data file identity');
+            files.set(key, file);
+        });
+        for (const [key, file] of files) fileList[key] = SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file);
     },
 
     /**
@@ -372,20 +369,15 @@ module.exports = {
         let fileList = {};
         return new Promise((resolve, reject) => {
             try {
-                if (fs.existsSync(filePath)) {
-                    let files = fs.readdirSync(filePath);
-                    if (files) {
-                        for (let count = 0; count < files.length; count++) {
-                            let element = files[count];
-                            let file = path.join(filePath, element);
-                            if (!fs.statSync(file).isDirectory()) {
-                                let name = element.split('.').shift();
-                                let extname = element.split('.').pop();
-                                fileList[name + '_' + extname] = SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file);
-                            }
-                        }
-                    }
-                }
+                const files = new Map();
+                sourceFiles.visitSourceFiles(filePath, (element, file) => {
+                    const parsed = path.parse(element);
+                    if (parsed.name.endsWith('_processing')) return;
+                    const key = parsed.name + '_' + (parsed.ext.slice(1) || element);
+                    if (files.has(key)) throw new Error('Duplicate input file identity');
+                    files.set(key, file);
+                }, undefined, false);
+                for (const [key, file] of files) fileList[key] = SERVICE.DefaultFileHandlerService.moveSyncToProcessing(file);
                 resolve(fileList);
             } catch (error) {
                 reject(new CLASSES.DataImportError(error, 'while collecting import files'));

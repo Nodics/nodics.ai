@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const { SUC_UPD_00000 } = require('../../../utils/statusDefinitions');
 
 /**
  * @module database/service/procs/update/DefaultModelsUpdateInitializerService
@@ -18,7 +19,7 @@ const _ = require('lodash');
  * executes schema interceptors/validators, applies updates, populates response
  * data, invalidates cache, and publishes model change events.
  * @layer service
- * @owner nDatabase
+ * @owner database
  * @override Project modules may override individual update pipeline steps to
  * customize update policy while preserving the generated CRUD pipeline
  * request/response/process contract.
@@ -59,6 +60,8 @@ module.exports = {
      * @returns {undefined}
      */
     validateRequest: function (request, response, process) {
+        // Capture the requested reply before any owner hook collects internal row images.
+        response.omitModifiedModels = request.options?.returnModified === false;
         this.LOG.debug('Validating remove request: ');
         if (
             !request.query ||
@@ -271,26 +274,25 @@ module.exports = {
      * @param {Object} request Nodics update request.
      * @param {Object} response Pipeline response accumulator.
      * @param {Object} process Pipeline process controller.
-     * @returns {undefined}
+     * @returns {Promise<*>} Pipeline completion.
      * @sideEffects Writes `response.success`.
      */
-    executeQuery: function (request, response, process) {
-        this.LOG.debug('Executing remove query');
-        const update = this.persistUpdates(request);
-        update
-            .then((result) => {
-                if (this.getAffectedCount(result) > 0) {
-                    result.message = 'Items have been updated successfull';
-                }
-                response.success = {
-                    code: 'SUC_UPD_00000',
-                    result: result,
-                };
-                process.nextSuccess(request, response);
-            })
-            .catch((error) => {
-                process.error(request, response, error);
-            });
+    executeQuery: async function (request, response, process) {
+        this.LOG.debug('Executing update query');
+        let result;
+        try {
+            result = await this.persistUpdates(request);
+            if (this.getAffectedCount(result) > 0) {
+                result.message = SUC_UPD_00000.resultMessage;
+            }
+        } catch (error) {
+            return process.error(request, response, error);
+        }
+        response.success = {
+            code: 'SUC_UPD_00000',
+            result: result,
+        };
+        return process.nextSuccess(request, response);
     },
     /** Selects ordinary provider updates; variants retain shared private-write checks. @param {Object} request Prepared update. @returns {string} Provider method. */
     resolveUpdateMethod: function (request) {

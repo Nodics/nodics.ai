@@ -12,8 +12,8 @@
 /**
  * @module nodics.foundation/modules/nSearch/search/src/lib/searchEngine
  * @description Provides reusable nSearch library primitives for search engine.
- * @layer lib
- * @owner nSearch
+ * @layer module
+ * @owner search
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = function () {
@@ -21,7 +21,7 @@ module.exports = function () {
     let _options = {};
     let _connOptions = {};
     let _connection = {};
-    let _indexesList = {};
+    let _indexesList = Object.create(null);
 
     this.setActive = function (active) {
         _active = active;
@@ -55,7 +55,7 @@ module.exports = function () {
     };
 
     this.setIndexes = function (indexesList) {
-        _indexesList = indexesList;
+        _indexesList = Object.assign(Object.create(null), indexesList);
     };
 
     this.addIndex = function (indexName, metaData) {

@@ -11,7 +11,13 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
-/** @module discoveryProjection/service/defaultDiscoveryRetirementReceiptTransportService @description Fixed Publication receipt operations for physical commands; no generic persistence execution. @layer service @owner discoveryProjection */
+/**
+ * @module discoveryProjection/service/defaultDiscoveryRetirementReceiptTransportService
+ * @description Fixed Publication receipt operations for physical commands; no generic persistence execution.
+ * @layer service
+ * @owner discoveryProjection
+ * @override A later active module can extend DefaultDiscoveryRetirementReceiptTransportService through the service loader using the same artifact name.
+ */
 module.exports = {
     /** Dispatches exact typed receipt data through canonical Publication authority.
      * @param {string} operation Fixed receipt operation.
@@ -20,11 +26,11 @@ module.exports = {
      * @throws {Error} Invalid scope or owner failure.
      */
     invoke:function(operation,request){
-        const target=(((CONFIG.get('discovery')||{}).projection||{}).retirement||{}).receiptTargetAuthority;
+        const target=(((CONFIG.get('discovery', request.tenant)||{}).projection||{}).retirement||{}).receiptTargetAuthority;
         if(!target)throw new Error('Publication authority required');
         const targetAuthority=SERVICE.DefaultModuleService.normalizeTargetAuthority(Object.fromEntries(Object.entries(target).filter(([key,value])=>!(['server','environment'].includes(key)&&value===null))));
         const body=SERVICE.DefaultDiscoveryProjectionTransportService.data({tenant:request.tenant,...(request.query?{binding:request.query}:{}),...(request.model?{record:request.model}:{})});
-        return SERVICE.DefaultModuleService.invokeModule({moduleName:'discoveryPublication',targetAuthority,
+        return SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName:'discoveryPublication',targetAuthority,
             serviceName:'DefaultDiscoveryRetirementReceiptOwnerService',operationName:operation,apiName:'/internal/retirement-receipt/'+operation,methodName:'POST',tenant:request.tenant,
             request:{...body,authData:request.authData},requestBody:body,maxAttempts:1});
     },
